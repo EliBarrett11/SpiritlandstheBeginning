@@ -11,14 +11,22 @@ import { groundHeight as defaultGroundHeight, PLANET_RADIUS, type GroundHeightFn
  * so there is no latitude/longitude, no pole flip and no "north" drift.
  */
 
-/** Vertical field of view. Tuned from 40 deg to hit "a 1.75 m person is ~1/6 of the screen at the closest zoom". */
-export const FOV_DEG = 21;
+/** Vertical field of view: 35 deg "cinematic close-up" (step 1b). */
+export const FOV_DEG = 35;
 /** Closest zoom: eye height above the ground at the focus, metres. */
-export const MIN_ALTITUDE = 15;
+export const MIN_ALTITUDE = 10;
 /** Farthest zoom: the whole planet fills this fraction of the screen height. */
 export const PLANET_FILL = 0.85;
-/** Tilt from straight down at the closest zoom, degrees. */
-export const CLOSE_TILT_DEG = 48;
+/**
+ * Tilt from straight down at the closest zoom, degrees. 66 (not 63) because the eye sits ~22 m behind the
+ * focus, where "down" is ~2.5 deg different on a 500 m planet; 66 gives a ~8% band of sky at the top.
+ */
+export const CLOSE_TILT_DEG = 66;
+/** The close-up flattening has eased down to this tilt by KNEE_ALTITUDE. */
+export const KNEE_TILT_DEG = 50;
+export const KNEE_ALTITUDE = 60;
+/** The view never goes above this, degrees from straight down (curve + right-drag offset). */
+export const MAX_TILT_DEG = 70;
 /** Right-drag may push the tilt this far either side of the curve, degrees. */
 export const TILT_OFFSET_MAX_DEG = 10;
 /** The eye never gets closer to the ground than this, metres. */
@@ -38,15 +46,24 @@ export function clampAltitude(alt: number): number {
   return MathUtils.clamp(alt, MIN_ALTITUDE, MAX_ALTITUDE);
 }
 
+const smoothstep = (a: number, b: number, x: number): number => {
+  const t = MathUtils.clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
 /**
- * Tilt from straight down (degrees) for an altitude: CLOSE_TILT_DEG at the closest zoom,
- * 0 (looking at the planet centre) at the farthest. Smoothstep in log-altitude:
- * one smooth monotonic curve with zero slope at both ends.
+ * Tilt from straight down (degrees) for an altitude. One smooth, monotonic curve in log-altitude:
+ *  - closest (10 m): CLOSE_TILT_DEG, the cinematic close-up with a sliver of horizon,
+ *  - eases down to KNEE_TILT_DEG by KNEE_ALTITUDE (60 m),
+ *  - then turns smoothly to 0 (looking at the planet centre) at the farthest zoom.
+ * Both pieces are smoothsteps with zero slope at their ends, so the joins have no kinks.
  */
 export function tiltForAltitude(alt: number): number {
   const u = (Math.log(clampAltitude(alt)) - LOG_MIN) / (LOG_MAX - LOG_MIN);
-  const s = u * u * (3 - 2 * u);
-  return CLOSE_TILT_DEG * (1 - s);
+  const uKnee = (Math.log(KNEE_ALTITUDE) - LOG_MIN) / (LOG_MAX - LOG_MIN);
+  const closeUp = (CLOSE_TILT_DEG - KNEE_TILT_DEG) * (1 - smoothstep(0, uKnee, u));
+  const turn = KNEE_TILT_DEG * (1 - smoothstep(uKnee, 1, u));
+  return closeUp + turn;
 }
 
 /**
@@ -275,7 +292,7 @@ export class CameraRig {
     const alt = Math.exp(this.current.logAlt);
     this.focus.copy(up).multiplyScalar(PLANET_RADIUS + this.groundHeight(up));
 
-    this.tiltDeg = MathUtils.clamp(tiltForAltitude(alt) + this.current.tiltOffset, 0, 75);
+    this.tiltDeg = MathUtils.clamp(tiltForAltitude(alt) + this.current.tiltOffset, 0, MAX_TILT_DEG);
     const tilt = MathUtils.degToRad(this.tiltDeg);
     const d = alt / Math.cos(tilt);
     const eye = this.eye.copy(this.focus).addScaledVector(up, d * Math.cos(tilt)).addScaledVector(fwd, -d * Math.sin(tilt));
@@ -296,6 +313,7 @@ export class CameraRig {
     cam.up.copy(yAxis);
 
     // Near/far scale with height so the depth ratio stays small at every zoom (24-bit depth is plenty).
+    // Far always reaches past the horizon (tangent distance) with margin, so the close-up horizon is never clipped.
     const r = eye.length();
     const height = r - (PLANET_RADIUS + this.groundHeight(_v1.copy(eye).divideScalar(r)));
     cam.near = MathUtils.clamp(height * 0.25, 0.1, 1000);

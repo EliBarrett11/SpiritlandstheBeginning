@@ -1,7 +1,8 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import {
-  CameraRig, CLOSE_TILT_DEG, FOV_DEG, MAX_ALTITUDE, MIN_ALTITUDE, MIN_CLEARANCE, PLANET_FILL, dampStep, tiltForAltitude,
+  CameraRig, CLOSE_TILT_DEG, FOV_DEG, KNEE_ALTITUDE, MAX_ALTITUDE, MAX_TILT_DEG, MIN_ALTITUDE, MIN_CLEARANCE, PLANET_FILL,
+  dampStep, tiltForAltitude,
 } from '../src/render/cameraRig';
 import { PLANET_RADIUS } from '../src/render/planet';
 
@@ -31,11 +32,21 @@ function randomDir(r: () => number): Vector3 {
 const hills = (d: Vector3): number => 20 + 20 * Math.sin(d.x * 23) * Math.cos(d.y * 17) * Math.sin(d.z * 11 + 1);
 
 describe('tilt curve', () => {
-  it('is 45-50 deg at the closest zoom and 0 (planet centre) at the farthest', () => {
-    const close = tiltForAltitude(MIN_ALTITUDE);
-    expect(close).toBeGreaterThanOrEqual(45);
-    expect(close).toBeLessThanOrEqual(50);
-    expect(close).toBe(CLOSE_TILT_DEG);
+  it('uses the step 1b lens and range: 35 deg FOV, 10 m closest, planet fills 85% at the farthest', () => {
+    expect(FOV_DEG).toBe(35);
+    expect(MIN_ALTITUDE).toBe(10);
+    expect(MAX_ALTITUDE).toBeGreaterThan(1400);
+    expect(MAX_ALTITUDE).toBeLessThan(1460);
+  });
+
+  it('is ~63-66 deg at 10 m, 50 deg by 60 m, and 0 (planet centre) at the farthest', () => {
+    expect(tiltForAltitude(MIN_ALTITUDE)).toBeCloseTo(CLOSE_TILT_DEG, 6);
+    expect(CLOSE_TILT_DEG).toBeGreaterThanOrEqual(63);
+    expect(CLOSE_TILT_DEG).toBeLessThanOrEqual(66);
+    expect(KNEE_ALTITUDE).toBe(60);
+    expect(tiltForAltitude(60)).toBeCloseTo(50, 6);
+    expect(tiltForAltitude(30)).toBeGreaterThan(50);
+    expect(tiltForAltitude(30)).toBeLessThan(CLOSE_TILT_DEG);
     expect(tiltForAltitude(MAX_ALTITUDE)).toBeCloseTo(0, 9);
   });
 
@@ -50,6 +61,22 @@ describe('tilt curve', () => {
     }
   });
 
+  it('right-drag tilt never takes the view above 70 deg from straight down', () => {
+    const rig = new CameraRig(16 / 9);
+    for (let i = 0; i <= 60; i++) {
+      const alt = MIN_ALTITUDE * Math.pow(MAX_ALTITUDE / MIN_ALTITUDE, i / 60);
+      rig.setView(new Vector3(0.1, 0.9, 0.3), alt, 0);
+      rig.tiltBy(1000); // way past +10
+      for (let k = 0; k < 120; k++) rig.update(DT);
+      expect(rig.tiltDeg).toBeLessThanOrEqual(MAX_TILT_DEG + 1e-9);
+      expect(rig.tiltDeg).toBeLessThanOrEqual(tiltForAltitude(alt) + 10 + 1e-6);
+      rig.tiltBy(-1000);
+      for (let k = 0; k < 120; k++) rig.update(DT);
+      expect(rig.tiltDeg).toBeGreaterThanOrEqual(Math.max(0, tiltForAltitude(alt) - 10) - 1e-6);
+    }
+    expect(MAX_TILT_DEG).toBe(70);
+  });
+
   it('at the farthest zoom the camera looks straight at the planet centre', () => {
     const rig = new CameraRig(16 / 9);
     rig.setView(randomDir(rng(3)), MAX_ALTITUDE, 37);
@@ -60,17 +87,35 @@ describe('tilt curve', () => {
 });
 
 describe('zoom range', () => {
-  it('closest zoom: a 1.75 m person at the screen centre is about 1/6 of the screen height', () => {
+  it('closest zoom: a 1.75 m person at the screen centre is about 1/8 of the screen height', () => {
     const rig = new CameraRig(2560 / 1440);
     rig.setView(new Vector3(0.3, 0.8, 0.5), MIN_ALTITUDE, 0);
     const feet = rig.focus.clone();
     const head = feet.clone().addScaledVector(rig.up, 1.75);
     const frac = Math.abs(head.project(rig.camera).y - feet.project(rig.camera).y) / 2;
-    expect(frac).toBeGreaterThan(1 / 6.6);
-    expect(frac).toBeLessThan(1 / 5.4);
-    // Eye is ~15 m above the ground.
-    expect(rig.eyeClearance()).toBeGreaterThan(14);
-    expect(rig.eyeClearance()).toBeLessThan(25);
+    // Within 20% of 1/8.
+    expect(frac).toBeGreaterThan(0.125 * 0.8);
+    expect(frac).toBeLessThan(0.125 * 1.2);
+    // Eye is ~10 m above the ground.
+    expect(rig.eyeClearance()).toBeGreaterThan(9.9);
+    expect(rig.eyeClearance()).toBeLessThan(11);
+  });
+
+  it('closest zoom: a thin band of sky (5-10% of the screen) shows above the horizon, and the far plane reaches it', () => {
+    const rig = new CameraRig(2560 / 1440);
+    rig.setView(new Vector3(-0.2, 0.4, 0.9), MIN_ALTITUDE, 0);
+    // Scan down the centre column from the top until rays hit the ground.
+    let y = 1;
+    while (y > 0 && !rig.ndcToGround(0, y)) y -= 0.0005;
+    const band = (1 - y) / 2;
+    expect(band).toBeGreaterThan(0.05);
+    expect(band).toBeLessThan(0.10);
+    // The horizon point (just below the band) is inside the far plane, with margin.
+    const p = rig.ndcToGround(0, y)!;
+    const viewDir = new Vector3(0, 0, -1).applyQuaternion(rig.camera.quaternion);
+    const depth = p.clone().sub(rig.camera.position).dot(viewDir);
+    expect(depth).toBeLessThan(rig.camera.far * 0.8);
+    expect(rig.camera.near).toBeLessThan(rig.eyeClearance() * 0.5);
   });
 
   it('farthest zoom: the planet fills about 85% of the screen height', () => {

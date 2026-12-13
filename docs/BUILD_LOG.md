@@ -4,6 +4,64 @@ Newest entry at the top.
 
 ---
 
+## Step 1b — Camera lens and close-up tilt (2026-12-14)
+
+Only the lens, closest zoom and tilt curve changed. Controls, easing, grab, poles, ground clearance and zoom-to-cursor are untouched, and their tests still pass.
+
+### What changed
+- **Field of view:** 35° vertical (was 21°).
+- **Closest zoom:** **10 m** (was 15). The eye is 10.5 m above the ground directly below it.
+- **Farthest zoom:** **1,431 m** (recomputed for the new FOV), where the planet fills 85% of the screen height.
+- **Tilt curve** (`tiltForAltitude`, from straight down): **66° at 10 m**, easing to **50° at 60 m**, then the existing smooth turn to 0° (planet centre) at 1,431 m. For reference: 58.7° at 20 m, 54.3° at 30 m, 43.9° at 120 m, 24.4° at 300 m, 9.2° at 600 m. It is one monotonic curve made of two smoothsteps in log-altitude, both flat at their ends, so there are no kinks.
+- **70° cap:** curve plus right-drag offset never goes above 70° from straight down. The ±10° right-drag stays.
+
+### Measured
+- **Tilt at 10 m is 66°, not 63°.** At 63° the top of the screen only just touched the horizon: the sky band measured **0%**. The eye sits about 20 m behind the point it looks at, and on a 500 m planet its own "down" is 2.3-2.5° different. That cancels most of the margin the brief's estimate assumed.
+- Sky band by tilt: 64° = 2.4%, 65° = 5.2%, **66° = 7.9%**, 67° = 10.5%. I chose 66° to sit in the middle of the 5-10% window.
+- **Horizon band at the closest zoom: 7.9% of the screen height** at the centre of the top edge. Because the planet is round, the horizon dips a little towards the sides.
+- **Person size at the closest zoom: 0.106 of the screen height (1/9.4).** The target was 1/8 (0.125), so it is 15% small. That is inside the 20% allowance, so the closest height stays at 10 m. (At 63° it would have been 1/8.6.)
+- **Depth:** near/far still scale with altitude.
+  - Closest: near 2.6 m, far 252 m. The horizon is about 102 m away, so the far plane covers it with ~150 m to spare. Ratio about 97.
+  - Farthest: near 358 m, far 2,016 m. Ratio about 6.
+  - Both are far inside 24-bit depth, so there is no flicker or clipping. A test checks the horizon point is well inside the far plane.
+
+### Placeholder sphere detail restored
+- The close-up looks at the horizon about 100 m away. There, the 128 x 64 sphere from step 1 showed straight-edged facets with ~3 px kinks on the horizon line.
+- It is back to 256 x 128 (sag under 1 px), so triangles are 139k again.
+- This is a placeholder: step 2's terrain replaces the sphere.
+
+### Tests
+`npm test`: **26 passed**. Updated or new:
+- Lens and range constants: 35°, 10 m, about 1,431 m.
+- Tilt: 63-66° at 10 m, exactly 50° at 60 m, 0° at the farthest; monotonic with no jumps.
+- Person size: 1/8 ±20% at the closest zoom, eye about 10 m up.
+- Horizon band: 5-10% at the closest zoom, and the horizon is inside the far plane.
+- The 70° cap holds at every zoom for right-drag far past +10°, and down-drag stays within -10°.
+
+All step 1 tests still pass (clearance, poles, grab, zoom-to-cursor, easing at 60/144 fps, cost). The browser check in the real page also still passes: zoom-to-cursor held to 2 mm, grabs exact, no drift, keys, Home and edge scrolling all fine, limits 10 m and 1,431 m.
+
+### Speed check — NOT representative (cloud container, software GPU)
+| | Cloud container (software) |
+|---|---|
+| GPU / backend | google swiftshader / WebGPU |
+| Canvas | 2560 x 1440 |
+| Average FPS / 1% low | 1.40 / 0.65 |
+| Average / worst frame ms | 712 / 1550 |
+| Average GPU ms | 645 |
+| Draw calls / triangles | 4 / 139,009 |
+| Units / Game rules and interface (CPU) | 0.11 / 1.03 ms |
+
+As in step 1, "Game rules and interface" is inflated: at 1.4 fps the F3 text refresh runs every frame. The camera itself costs under 0.02 ms. Elliott checks the real numbers on the live site with F3.
+
+### Screenshots (software renderer)
+- `docs/shots/step-01b/close.png`: 10 m, 66°, a thin band of sky at the top, people in the foreground
+- `docs/shots/step-01b/mid.png`: 300 m, the whole red village
+- `docs/shots/step-01b/planet.png`: farthest zoom, planet fills 85%
+- `docs/shots/step-01b/pole.png`: closest zoom on the north pole; horizon and sky as anywhere else, no flip
+- `docs/shots/step-01b/overlay.png`: 300 m with F3
+
+---
+
 ## Step 1 — The camera (2026-12-14)
 
 ### What was built

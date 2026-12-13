@@ -14,8 +14,9 @@ export function buildScene(): { scene: THREE.Scene; planet: THREE.Mesh; sun: THR
   scene.backgroundNode = mix(deep, haze, smoothstep(0.15, 1.0, screenUV.y));
 
   const planet = new THREE.Mesh(
-    // 128 x 64 segments: facets sag < 0.2 px at the farthest zoom (was 256 x 128, 4x the triangles).
-    new THREE.SphereGeometry(PLANET_RADIUS, 128, 64),
+    // 256 x 128 segments: the close-up shows the horizon ~100 m away, where 128 x 64 facets were visible
+    // (~3 px kinks). At 256 x 128 the sag is < 1 px. Placeholder only: step 2's terrain replaces it.
+    new THREE.SphereGeometry(PLANET_RADIUS, 256, 128),
     new THREE.MeshStandardNodeMaterial({ color: 0x5e6b3a, roughness: 0.9, metalness: 0 }),
   );
   planet.name = 'planet';
