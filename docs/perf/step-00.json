@@ -1,0 +1,80 @@
+{
+  "step": "step-00",
+  "date": "2026-12-13T23:10:33.230Z",
+  "representative": false,
+  "browser": "Playwright Chromium (software fallback)",
+  "viewport": "2560 x 1440",
+  "canvas": "2560 x 1440",
+  "gpu": "google swiftshader",
+  "gpuInfo": {
+    "backend": "WebGPU",
+    "vendor": "google",
+    "architecture": "swiftshader",
+    "description": "",
+    "name": "google swiftshader",
+    "timestamps": true,
+    "wrongGpu": true,
+    "reason": "matches SwiftShader|llvmpipe|Microsoft Basic Render"
+  },
+  "backend": "WebGPU",
+  "standIns": 400,
+  "frames": 40,
+  "seconds": 30,
+  "avgFps": 1.32,
+  "low1Fps": 0.71,
+  "avgFrameMs": 756.22,
+  "worstFrameMs": 1399.9,
+  "avgGpuMs": 673.18,
+  "drawCalls": 4,
+  "triangles": 139009,
+  "budget": [
+    {
+      "part": "Terrain",
+      "targetMs": 2.5,
+      "measuredMs": null
+    },
+    {
+      "part": "Sea",
+      "targetMs": 1,
+      "measuredMs": null
+    },
+    {
+      "part": "Trees and grass",
+      "targetMs": 3,
+      "measuredMs": null
+    },
+    {
+      "part": "Buildings",
+      "targetMs": 1.5,
+      "measuredMs": null
+    },
+    {
+      "part": "Units",
+      "targetMs": 3,
+      "measuredMs": 0.13
+    },
+    {
+      "part": "Shadows",
+      "targetMs": 2,
+      "measuredMs": null
+    },
+    {
+      "part": "Colour and effects",
+      "targetMs": 1.5,
+      "measuredMs": null
+    },
+    {
+      "part": "Game rules and interface",
+      "targetMs": 1,
+      "measuredMs": 0.94
+    },
+    {
+      "part": "Spare",
+      "targetMs": 1.1,
+      "measuredMs": null
+    }
+  ],
+  "consoleErrors": [
+    "warning: [gpu] Running on the wrong GPU (google swiftshader). Set Chrome to High performance in Windows Graphics settings. Reason: matches SwiftShader|llvmpipe|Microsoft Basic Render {backend: WebGPU, vendor: google, architecture: swiftshader, description: , name: google swiftshader}"
+  ]
+}

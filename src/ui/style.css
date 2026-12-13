@@ -1,0 +1,31 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d12; }
+body { font-family: system-ui, 'Segoe UI', sans-serif; }
+canvas { display: block; touch-action: none; }
+
+.gpu-badge {
+  position: fixed; top: 10px; left: 10px; max-width: 460px; z-index: 10;
+  background: #b3121b; color: #fff; font: 600 14px/1.35 system-ui, sans-serif;
+  padding: 8px 12px; border-radius: 6px; box-shadow: 0 2px 10px rgba(0,0,0,.4);
+}
+
+.perf-overlay {
+  position: fixed; top: 10px; right: 10px; width: 330px; z-index: 10;
+  background: rgba(12, 14, 18, 0.72); color: #e6e2d8; backdrop-filter: blur(4px);
+  font: 12px/1.45 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  padding: 10px 12px; border-radius: 6px; pointer-events: none;
+}
+.perf-overlay .p-title { font-weight: 700; letter-spacing: .04em; margin-bottom: 4px; }
+.perf-overlay .p-hint { float: right; opacity: .5; font-weight: 400; }
+.perf-overlay .p-big { font-size: 20px; font-weight: 700; margin: 2px 0; }
+.perf-overlay .p-sub { margin: 8px 0 3px; opacity: .7; }
+.perf-overlay .good { color: #8fd18b; }
+.perf-overlay .warn { color: #e8c15a; }
+.perf-overlay .bad { color: #ff7a6e; }
+.perf-overlay .b-row { display: grid; grid-template-columns: 128px 1fr 78px; gap: 6px; align-items: center; height: 17px; }
+.perf-overlay .b-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.perf-overlay .b-bar { position: relative; height: 7px; background: rgba(255,255,255,.08); border-radius: 2px; }
+.perf-overlay .b-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; }
+.perf-overlay .b-target { border-right: 2px solid rgba(255,255,255,.55); }
+.perf-overlay .b-meas { background: #8fd18b; }
+.perf-overlay .b-meas.over { background: #ff7a6e; }
+.perf-overlay .b-num { text-align: right; opacity: .85; }

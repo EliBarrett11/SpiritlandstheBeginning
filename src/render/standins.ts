@@ -1,0 +1,135 @@
+import * as THREE from 'three/webgpu';
+import { PLANET_RADIUS } from './scene';
+
+/**
+ * 400 graphics-only stand-in people (NOT game rules: they use Math.random and frame time).
+ * One InstancedMesh = one draw call. Capsules 1.75 m tall, 0.5 m wide.
+ */
+export const TRIBE_COLOURS = [0x9e2f24, 0x2f4a7a, 0x2e7a4f, 0xd9a21b] as const; // madder, indigo, malachite, saffron
+export const PERSON_HEIGHT = 1.75;
+const PERSON_RADIUS = 0.25;
+const WALK_SPEED = 1.4; // m/s
+const VILLAGE_RADIUS = 45; // metres; people wander back if they stray further
+
+/** Village centres (lat, lon in radians); village 0 is under the default camera. */
+export const VILLAGES: ReadonlyArray<{ lat: number; lon: number }> = [
+  { lat: 0.35, lon: 0.4 },
+  { lat: 0.55, lon: 1.05 },
+  { lat: -0.05, lon: 0.95 },
+  { lat: 0.05, lon: -0.2 },
+];
+
+export function latLonToUnit(lat: number, lon: number, out = new THREE.Vector3()): THREE.Vector3 {
+  const c = Math.cos(lat);
+  return out.set(c * Math.sin(lon), Math.sin(lat), c * Math.cos(lon));
+}
+
+export class StandIns {
+  readonly mesh: THREE.InstancedMesh;
+  readonly count: number;
+  // Structure-of-arrays state: unit position on sphere, unit heading tangent, turn rate.
+  private readonly pos: Float32Array;
+  private readonly head: Float32Array;
+  private readonly turn: Float32Array;
+  private readonly turnTarget: Float32Array;
+  private readonly village: Uint8Array;
+  private readonly centres: THREE.Vector3[];
+
+  constructor(count: number) {
+    this.count = count;
+    const geo = new THREE.CapsuleGeometry(PERSON_RADIUS, PERSON_HEIGHT - 2 * PERSON_RADIUS, 4, 10, 1);
+    geo.translate(0, PERSON_HEIGHT / 2, 0); // feet at local origin
+    const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0 });
+    this.mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, count));
+    this.mesh.count = count;
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false; // spread over the planet; bounds would be stale anyway
+    this.mesh.name = 'standins';
+
+    this.pos = new Float32Array(count * 3);
+    this.head = new Float32Array(count * 3);
+    this.turn = new Float32Array(count);
+    this.turnTarget = new Float32Array(count);
+    this.village = new Uint8Array(count);
+    this.centres = VILLAGES.map((v) => latLonToUnit(v.lat, v.lon));
+
+    const c = new THREE.Color();
+    const p = new THREE.Vector3();
+    const h = new THREE.Vector3();
+    const tmp = new THREE.Vector3();
+    for (let i = 0; i < count; i++) {
+      const tribe = i % 4;
+      this.village[i] = tribe;
+      // Random point within the village disc: offset the centre along a random tangent.
+      const centre = this.centres[tribe];
+      tmp.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).cross(centre).normalize();
+      const ang = (Math.sqrt(Math.random()) * VILLAGE_RADIUS) / PLANET_RADIUS;
+      p.copy(centre).multiplyScalar(Math.cos(ang)).addScaledVector(tmp, Math.sin(ang)).normalize();
+      h.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).cross(p).normalize();
+      p.toArray(this.pos, i * 3);
+      h.toArray(this.head, i * 3);
+      this.turn[i] = 0;
+      this.turnTarget[i] = (Math.random() - 0.5) * 1.2;
+      this.mesh.setColorAt(i, c.setHex(TRIBE_COLOURS[tribe]));
+    }
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    this.update(0);
+  }
+
+  update(dt: number): void {
+    const { pos, head, turn, turnTarget, village, centres, count } = this;
+    const step = (WALK_SPEED * dt) / PLANET_RADIUS; // radians along great circle
+    const cosS = Math.cos(step);
+    const sinS = Math.sin(step);
+    const arr = this.mesh.instanceMatrix.array as Float32Array;
+    const k = 1 - Math.exp(-dt * 1.5);
+    const limit = Math.cos(VILLAGE_RADIUS / PLANET_RADIUS);
+    for (let i = 0; i < count; i++) {
+      const o = i * 3;
+      let px = pos[o], py = pos[o + 1], pz = pos[o + 2];
+      let hx = head[o], hy = head[o + 1], hz = head[o + 2];
+
+      // Smooth wandering: turn rate eases towards a target that changes now and then.
+      if (Math.random() < dt * 0.4) turnTarget[i] = (Math.random() - 0.5) * 1.2;
+      const c = centres[village[i]];
+      const dotC = px * c.x + py * c.y + pz * c.z;
+      if (dotC < limit) {
+        // Outside the village: steer back towards the centre (sign of side = up . (h x toCentre)).
+        const sx = hy * c.z - hz * c.y, sy = hz * c.x - hx * c.z, sz = hx * c.y - hy * c.x;
+        const side = px * sx + py * sy + pz * sz;
+        turnTarget[i] = side > 0 ? 0.9 : -0.9;
+      }
+      turn[i] += (turnTarget[i] - turn[i]) * k;
+
+      // Rotate heading about local up (p) by turn*dt.
+      const a = turn[i] * dt;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const bx = py * hz - pz * hy, by = pz * hx - px * hz, bz = px * hy - py * hx; // p x h
+      hx = hx * ca + bx * sa; hy = hy * ca + by * sa; hz = hz * ca + bz * sa;
+
+      // Walk along the great circle.
+      const npx = px * cosS + hx * sinS, npy = py * cosS + hy * sinS, npz = pz * cosS + hz * sinS;
+      hx = hx * cosS - px * sinS; hy = hy * cosS - py * sinS; hz = hz * cosS - pz * sinS;
+      px = npx; py = npy; pz = npz;
+      // Re-orthonormalise to stop drift.
+      let inv = 1 / Math.hypot(px, py, pz);
+      px *= inv; py *= inv; pz *= inv;
+      const d = hx * px + hy * py + hz * pz;
+      hx -= d * px; hy -= d * py; hz -= d * pz;
+      inv = 1 / Math.hypot(hx, hy, hz);
+      hx *= inv; hy *= inv; hz *= inv;
+
+      pos[o] = px; pos[o + 1] = py; pos[o + 2] = pz;
+      head[o] = hx; head[o + 1] = hy; head[o + 2] = hz;
+
+      // Matrix columns: X = right = h x p ... we want Y = up (p), Z = forward (h), X = Y x Z.
+      const rx = py * hz - pz * hy, ry = pz * hx - px * hz, rz = px * hy - py * hx;
+      const m = i * 16;
+      arr[m] = rx; arr[m + 1] = ry; arr[m + 2] = rz; arr[m + 3] = 0;
+      arr[m + 4] = px; arr[m + 5] = py; arr[m + 6] = pz; arr[m + 7] = 0;
+      arr[m + 8] = hx; arr[m + 9] = hy; arr[m + 10] = hz; arr[m + 11] = 0;
+      arr[m + 12] = px * PLANET_RADIUS; arr[m + 13] = py * PLANET_RADIUS; arr[m + 14] = pz * PLANET_RADIUS; arr[m + 15] = 1;
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
