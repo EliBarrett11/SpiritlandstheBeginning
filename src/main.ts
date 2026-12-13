@@ -2,8 +2,10 @@ import './ui/style.css';
 import { World, TICK_MS } from './sim';
 import { createRenderer } from './render/gpu';
 import { buildScene } from './render/scene';
-import { OrbitCamera } from './render/camera';
-import { StandIns, VILLAGES } from './render/standins';
+import { GameCamera, type ViewSpec } from './render/camera';
+import { settings, saveSettings } from './ui/settings';
+import { StandIns } from './render/standins';
+import { VILLAGES } from './render/villages';
 import { budget } from './ui/budget';
 import { PerfStats } from './ui/perfStats';
 import { Overlay } from './ui/overlay';
@@ -21,8 +23,8 @@ async function boot(): Promise<void> {
   showGpuBadge(gpuInfo);
 
   const { scene } = buildScene();
-  const orbit = new OrbitCamera(renderer.domElement);
-  orbit.setView({ lat: VILLAGES[0].lat - 0.02, lon: VILLAGES[0].lon, altitude: 400 });
+  const edgeParam = params.get('edge');
+  const cam = new GameCamera(renderer.domElement, edgeParam === null ? settings.edgeScroll : edgeParam !== '0');
 
   const standIns = standInCount > 0 ? new StandIns(standInCount) : null;
   if (standIns) scene.add(standIns.mesh);
@@ -33,7 +35,7 @@ async function boot(): Promise<void> {
 
   const resize = (): void => {
     renderer.setSize(window.innerWidth, window.innerHeight);
-    orbit.setAspect(window.innerWidth / window.innerHeight);
+    cam.setAspect(window.innerWidth / window.innerHeight);
     const pr = renderer.getPixelRatio();
     stats.resolution = `${Math.round(window.innerWidth * pr)} x ${Math.round(window.innerHeight * pr)}`;
   };
@@ -49,11 +51,18 @@ async function boot(): Promise<void> {
   const w = window as unknown as Record<string, unknown>;
   Object.defineProperty(w, '__perf', { get: () => ({ ...stats.snapshot(), gpuInfo, tick: world.tick, checksum: world.checksum() }) });
   w.__game = {
-    setView: (v: Parameters<OrbitCamera['setView']>[0]) => orbit.setView(v),
+    setView: (v: ViewSpec) => cam.setView(v),
+    setEdgeScroll: (on: boolean) => {
+      settings.edgeScroll = cam.edgeScroll = on;
+      saveSettings();
+    },
+    screenToGround: (x: number, y: number) => cam.screenToGround(x, y)?.toArray() ?? null,
+    camera: () => ({ altitude: cam.rig.altitude, tilt: cam.rig.tiltDeg, eye: cam.rig.eye.toArray(), clearance: cam.rig.eyeClearance() }),
     setOverlay: (v: boolean) => overlay.setVisible(v),
     startRecording: () => stats.startRecording(),
     stopRecording: () => stats.stopRecording(),
-    villages: VILLAGES,
+    standInDir: (i: number) => standIns?.dirOf(i) ?? null,
+    villages: VILLAGES.map((v) => ({ lat: (v.lat * 180) / Math.PI, lon: (v.lon * 180) / Math.PI })),
     ready: true,
   };
 
@@ -77,9 +86,9 @@ async function boot(): Promise<void> {
     budget.report('Game rules and interface', performance.now() - t0);
 
     if (standIns) budget.measure('Units', () => standIns.update(dts));
-    orbit.update(dts);
+    budget.measure('Game rules and interface', () => cam.update(dts));
 
-    renderer.render(scene, orbit.camera);
+    renderer.render(scene, cam.camera);
     stats.drawCalls = renderer.info.render.drawCalls;
     stats.triangles = renderer.info.render.triangles;
     if (gpuInfo.timestamps) {

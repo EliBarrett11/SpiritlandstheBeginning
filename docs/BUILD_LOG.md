@@ -4,6 +4,89 @@ Newest entry at the top.
 
 ---
 
+## Step 1 — The camera (2026-12-14)
+
+### What was built
+- **New game camera** replacing the placeholder:
+  - `src/render/cameraRig.ts` holds the camera maths. It has no DOM, so it is unit tested.
+  - `src/render/camera.ts` handles mouse, keys and edge input.
+  - The camera is a tangent frame on the planet stored as one quaternion: up is the surface normal under the screen centre, forward is the heading. Moving, turning and grabbing are all rotations of that frame about the planet centre. There is no latitude/longitude anywhere in the camera, so nothing spins or flips at the poles, and there is no "north" drift.
+- **Shared ground and villages:**
+  - `src/render/planet.ts` has `PLANET_RADIUS` and `groundHeight(dir)`. It returns 0 now; step 2's terrain plugs in here. The camera, the cursor ray and the clearance check all use it.
+  - `src/render/villages.ts` holds the village centres, shared by the stand-ins and Home.
+- **Zoom:** eye **15 m** above the ground at the closest. **2,713 m** at the farthest, where the planet fills 85% of the screen height.
+- **Tilt:** looks down **48°** from straight down at the closest, and straight at the planet centre at the farthest. One smoothstep curve in log-altitude (`tiltForAltitude`), monotonic with no kinks. Right-drag up/down adds up to ±10°, which eases back to the curve when you zoom.
+- **Mouse:**
+  - The wheel zooms towards the cursor. The ground point under the cursor is held there every frame while the zoom eases.
+  - Right-drag turns around the screen centre.
+  - Left- or middle-drag grabs the land.
+  - All three use one helper, `screenToGround(x, y)`: ray vs sphere of radius R + groundHeight, refined so it will follow terrain.
+  - Grab and zoom-to-cursor work as a "ground anchor": each frame the whole rig is rotated about the planet centre so the anchored point sits under its screen point. This is exact on a sphere.
+- **Keys:** WASD/arrows move, Q/E turn, Home flies smoothly back to village 0 at 120 m with a slower spring so the trip reads. Speed scales with height: one screen height per 1.6 s at any zoom.
+- **Edge scrolling:** on by default. It triggers within 8 px of the edge, only when the window has focus and the pointer is inside. It can be turned off three ways: `?edge=0`, `window.__game.setEdgeScroll(bool)`, or the saved setting in localStorage (`src/ui/settings.ts`).
+- **Feel:**
+  - Every movement (frame, zoom, tilt) uses an exact critically damped spring step (closed form, not Euler). It is frame-rate independent by construction: 60 and 144 fps follow the same path, and it doesn't overshoot from rest or drift after you let go.
+- **Never under the ground:** the eye is pushed up to at least 3 m above `groundHeight` below it, and the near plane is a quarter of the eye height, so it never reaches the ground.
+- **Budget:** the camera update runs inside "Game rules and interface". It measured **under 0.02 ms** per update in the test benchmark (target: well under 0.1 ms).
+- **Tools:**
+  - `window.__game.setView({ lat, lon | dir, altitude, heading })`, plus `camera()`, `screenToGround()`, `setEdgeScroll()` and `standInDir()`.
+  - The shots tool takes close, mid, planet, pole and overlay.
+
+### Decisions to know about
+- **Field of view: 21° vertical (not 40°).** At 40°, a person 15 m below the eye at a 48° tilt is only about 1/12 of the screen height. The person also looks shorter because we see them from above. To hit the approved "about a sixth", the FOV had to come down to 21°. The test measures 1/6 ±10%. That gives a flatter, telephoto look. If you'd rather have more perspective and smaller people, it is one constant (`FOV_DEG`). The zoom range and planet fill adjust automatically.
+- **Horizon at the closest zoom: not visible.** On a 500 m planet seen from 15 m, the horizon sits 76° from straight down. With a 48° tilt the top of the screen only reaches 58° (69° with the full +10° right-drag), so no FOV or tilt within the approved ranges shows it. Showing it needs about 66° of tilt or a 56° FOV. Say if you want that.
+- **Depth: near/far scaled with height, not reversed or logarithmic depth.**
+  - Three 0.187 does have `reversedDepthBuffer`, but it needs extra support on the WebGL2 fallback and touches shadows later, for no gain at this scale.
+  - Near = 0.25 x eye height (0.1-1000 m). Far = horizon distance + 150 m. The far/near ratio stays between ~5 and ~75 at every zoom, which is far inside what a 24-bit depth buffer handles, so there is no flicker.
+
+### GPU time reading (side task)
+- **What the number covers.** It is per frame, not summed over several frames: three's timestamp pool reports the total of the most recent frame it resolved. That frame has two GPU passes:
+  1. The scene pass: clear, sky, planet and stand-ins into a 4x MSAA half-float buffer, with the MSAA resolve at the end of the pass.
+  2. A full-screen output pass: AgX tone mapping and sRGB into the canvas.
+- **What it doesn't cover:** the F3 overlay (plain HTML) and the browser compositor.
+- **Draw calls:** the "4 draws" are the sky, the planet, the stand-ins and the output pass.
+- **Why it is high on your PC.** At a 60 fps cap the RTX has almost nothing to do, so it drops to low clocks, and the timestamps measure wall time at those clocks. Treat 4.26 ms as a ceiling, not the real cost.
+- **Is the output pass wasted?** No. It is how AgX tone mapping gets applied, so it stays; it will be shared with the colour effects later.
+- **Waste fixed (invisible):** the placeholder sphere was 256 x 128 segments (65k triangles). It is now 128 x 64 (16k); facets sag under 0.2 px even at the farthest zoom. Triangles went from 139k to 90k.
+
+### Tests
+`npm test`: **23 passed** (4 files). The new camera tests:
+- **Tilt curve:** 48° at the closest zoom, 0° at the farthest, monotonic, no jumps. At the farthest it looks straight through the planet centre.
+- **Zoom range:** a person is 1/6 ±10% of the screen at the closest zoom, and the planet fills 85% at the farthest.
+- **Zoom limits:** altitude stays clamped for huge, negative, NaN and Infinity input.
+- **Ground clearance:** 1,000 random positions, headings, zooms and tilts over bumpy test hills (0-40 m) all keep the eye at least 3 m up, and the near plane stays below the eye's height.
+- **Poles:** a full great circle through both poles gives no up-vector or orientation jump, and circling at a pole gives no flip.
+- **Grab and zoom:** after a grab-drag from A to B, the grabbed point ends up under B (within 5 cm, at 15, 120 and 600 m). Zoom keeps the cursor's ground point within 5 cm. The sky returns null.
+- **Feel:** the spring doesn't overshoot, the 60 and 144 fps paths match, nothing drifts after settling, and the cost is under 0.02 ms.
+
+Browser check (Playwright, real page): zoom-to-cursor held the point to 1 mm, left- and middle-grab to 0 mm, and nothing drifted after release. WASD, Q/E, Home (lands exactly on village 0), edge scrolling and its off switch, and the 15 m and 2,713 m limits all worked.
+
+### Speed check — NOT representative (cloud container, software GPU)
+`SOFTWARE_GPU=1 xvfb-run -a npm run perf`. SwiftShader runs WebGPU on 4 CPU cores with no GPU, so only the counts are meaningful.
+
+| | Cloud container (software) |
+|---|---|
+| GPU / backend | google swiftshader / WebGPU (wrong-GPU warning fired, as it should) |
+| Canvas | 2560 x 1440 |
+| Average FPS / 1% low | 1.48 / 0.75 |
+| Average / worst frame ms | 675 / 1333 |
+| Average GPU ms | 607 |
+| Draw calls | 4 |
+| Triangles | 90,113 (was 139,009) |
+| Units (CPU) | 0.14 ms of 3.0 |
+| Game rules and interface (CPU) | 0.97 ms of 1.0 |
+
+The 0.97 ms is the F3 overlay's text refresh. It normally runs once every ~15 frames, but at 1.5 fps it runs every frame. The camera update itself is under 0.02 ms. **Elliott does the real check on the live site with F3.**
+
+### Screenshots (software renderer)
+- `docs/shots/step-01/close.png`: closest zoom (15 m, 48°), centred on a red stand-in; people are about 1/6 of the screen height
+- `docs/shots/step-01/mid.png`: 300 m, the whole red village
+- `docs/shots/step-01/planet.png`: farthest zoom, planet fills 85% of the height
+- `docs/shots/step-01/pole.png`: closest zoom right on the north pole. It renders like anywhere else; the no-flip proof is the pole tests.
+- `docs/shots/step-01/overlay.png`: 300 m with F3 on
+
+---
+
 ## Step 0 — Fresh start (2026-12-13)
 
 ### What was built

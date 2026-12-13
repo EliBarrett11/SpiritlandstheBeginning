@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { color, mix, screenUV, smoothstep } from 'three/tsl';
 
-export const PLANET_RADIUS = 500;
+import { PLANET_RADIUS } from './planet';
+export { PLANET_RADIUS };
 
 /** Placeholder planet, sun, hemisphere light and sky gradient (terrain is step 2, sky is step 3). */
 export function buildScene(): { scene: THREE.Scene; planet: THREE.Mesh; sun: THREE.DirectionalLight } {
@@ -13,7 +14,8 @@ export function buildScene(): { scene: THREE.Scene; planet: THREE.Mesh; sun: THR
   scene.backgroundNode = mix(deep, haze, smoothstep(0.15, 1.0, screenUV.y));
 
   const planet = new THREE.Mesh(
-    new THREE.SphereGeometry(PLANET_RADIUS, 256, 128),
+    // 128 x 64 segments: facets sag < 0.2 px at the farthest zoom (was 256 x 128, 4x the triangles).
+    new THREE.SphereGeometry(PLANET_RADIUS, 128, 64),
     new THREE.MeshStandardNodeMaterial({ color: 0x5e6b3a, roughness: 0.9, metalness: 0 }),
   );
   planet.name = 'planet';

@@ -1,5 +1,8 @@
 import * as THREE from 'three/webgpu';
-import { PLANET_RADIUS } from './scene';
+import { PLANET_RADIUS } from './planet';
+import { VILLAGES, latLonToUnit } from './villages';
+
+export { VILLAGES };
 
 /**
  * 400 graphics-only stand-in people (NOT game rules: they use Math.random and frame time).
@@ -10,19 +13,6 @@ export const PERSON_HEIGHT = 1.75;
 const PERSON_RADIUS = 0.25;
 const WALK_SPEED = 1.4; // m/s
 const VILLAGE_RADIUS = 45; // metres; people wander back if they stray further
-
-/** Village centres (lat, lon in radians); village 0 is under the default camera. */
-export const VILLAGES: ReadonlyArray<{ lat: number; lon: number }> = [
-  { lat: 0.35, lon: 0.4 },
-  { lat: 0.55, lon: 1.05 },
-  { lat: -0.05, lon: 0.95 },
-  { lat: 0.05, lon: -0.2 },
-];
-
-export function latLonToUnit(lat: number, lon: number, out = new THREE.Vector3()): THREE.Vector3 {
-  const c = Math.cos(lat);
-  return out.set(c * Math.sin(lon), Math.sin(lat), c * Math.cos(lon));
-}
 
 export class StandIns {
   readonly mesh: THREE.InstancedMesh;
@@ -74,6 +64,12 @@ export class StandIns {
     }
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     this.update(0);
+  }
+
+  /** Unit surface direction of stand-in i (for tools). */
+  dirOf(i: number): [number, number, number] {
+    const o = i * 3;
+    return [this.pos[o], this.pos[o + 1], this.pos[o + 2]];
   }
 
   update(dt: number): void {

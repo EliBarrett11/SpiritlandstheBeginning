@@ -21,6 +21,7 @@ Chrome on Windows, WebGPU, Three.js 0.187.0 (`three/webgpu`, `WebGPURenderer`). 
 4. A new entry at the **top** of `docs/BUILD_LOG.md`: what was built, test results, perf table, screenshot paths, notes for Elliott.
 
 ## Handy
-- URL params: `?perf=1` overlay on load (F3 toggles), `?standins=N` (0 hides), `?webgl=1` force WebGL2, `?seed=N`.
-- Tools hooks: `window.__perf` (numbers), `window.__game` (`setView`, `setOverlay`, `startRecording`, `stopRecording`).
+- URL params: `?perf=1` overlay on load (F3 toggles), `?edge=0` edge scrolling off, `?standins=N` (0 hides), `?webgl=1` force WebGL2, `?seed=N`.
+- Camera: `src/render/cameraRig.ts` (pure maths, tested) + `src/render/camera.ts` (input). Ground queries go through `groundHeight(dir)` in `src/render/planet.ts`; cursor-to-ground through `screenToGround(x, y)`. Village centres live in `src/render/villages.ts`.
+- Tools hooks: `window.__perf` (numbers), `window.__game` (`setView({lat, lon | dir, altitude, heading})`, `setOverlay`, `setEdgeScroll`, `screenToGround`, `camera`, `standInDir`, `startRecording`, `stopRecording`).
 - No GPU (cloud/Linux box): `SOFTWARE_GPU=1 xvfb-run -a npm run shots` — works, but numbers are not representative.

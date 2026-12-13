@@ -12,4 +12,4 @@ npm run perf     # 35 s speed check in installed Chrome -> docs/perf/
 npm run shots    # screenshots -> docs/shots/
 ```
 
-In game: drag to orbit, mouse wheel to zoom, F3 for the speed overlay. URL options: `?perf=1`, `?standins=N`, `?webgl=1`.
+In game: mouse wheel zooms towards the cursor, right-drag turns (and tilts a little), left- or middle-drag grabs the land, WASD/arrows move, Q/E turn, Home flies back to the red village, the screen edges scroll, F3 shows the speed overlay. URL options: `?perf=1`, `?edge=0` (no edge scrolling), `?standins=N`, `?webgl=1`.

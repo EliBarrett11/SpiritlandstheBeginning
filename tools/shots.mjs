@@ -15,21 +15,27 @@ try {
   const { page, errors } = await openGame(browser, 'perf=0&standins=400');
   const village = await page.evaluate(() => window.__game.villages[0]);
 
+  // Views: lat/lon in degrees (converted once to a surface direction), altitude in metres
+  // (clamped to the camera's zoom range), heading in degrees clockwise from north.
   const shots = [
-    { file: 'close.png', view: { ...village, lat: village.lat - 0.004, altitude: 30 }, overlay: false },
-    { file: 'mid.png', view: { ...village, lat: village.lat - 0.02, altitude: 400 }, overlay: false },
-    { file: 'planet.png', view: { lat: 0.25, lon: 0.55, altitude: 1500 }, overlay: false },
-    { file: 'overlay.png', view: { ...village, lat: village.lat - 0.02, altitude: 400 }, overlay: true },
+    { file: 'close.png', view: { dir: 'standin0', altitude: 0, heading: 20 }, overlay: false },
+    { file: 'mid.png', view: { ...village, altitude: 300, heading: 0 }, overlay: false },
+    { file: 'planet.png', view: { lat: 25, lon: 30, altitude: 1e9, heading: 0 }, overlay: false },
+    { file: 'pole.png', view: { lat: 90, lon: 0, altitude: 0, heading: 0 }, overlay: false },
+    { file: 'overlay.png', view: { ...village, altitude: 300, heading: 0 }, overlay: true },
   ];
   await sleep(1500);
   for (const s of shots) {
     await page.evaluate(({ view, overlay }) => {
+      // 'standin0': centre on red stand-in 0 (its position right now) so people fill the close shot.
+      if (view.dir === 'standin0') view = { ...view, dir: window.__game.standInDir(0) };
       window.__game.setView(view);
       window.__game.setOverlay(overlay);
     }, s);
-    await sleep(s.overlay ? 2500 : 800);
+    await sleep(s.overlay ? 2500 : 300);
     await page.screenshot({ path: `${dir}/${s.file}` });
-    console.log(`Saved ${dir}/${s.file}`);
+    const c = await page.evaluate(() => window.__game.camera());
+    console.log(`Saved ${dir}/${s.file}  (altitude ${c.altitude.toFixed(1)} m, tilt ${c.tilt.toFixed(1)} deg, eye clearance ${c.clearance.toFixed(1)} m)`);
   }
   const perf = await page.evaluate(() => window.__perf);
   console.log(`GPU: ${perf.gpu} (${perf.backend})`);
