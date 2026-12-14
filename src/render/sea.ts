@@ -226,8 +226,8 @@ export class Sea {
     const ax = Math.abs(n.x) < 0.6 ? _x : _z;
     this.uE1.value.crossVectors(ax, n).normalize();
     this.uE2.value.crossVectors(n, this.uE1.value);
-    // Out to the horizon, plus a margin.
-    const thetaMax = Math.min(Math.PI * 0.6, Math.acos(R / (R + alt)) + 0.04);
+    // Out to the horizon, plus a margin of 28 m.
+    const thetaMax = Math.min(Math.PI * 0.6, Math.acos(R / (R + alt)) + 28 / R);
     this.uThetaMax.value = thetaMax;
     // Ring spacing under the camera follows the height (0.12 m at the closest zoom); solve the curve for it.
     const first = THREE.MathUtils.clamp(alt * 0.03, 0.12, 4);

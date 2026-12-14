@@ -1,4 +1,9 @@
 import { R, valueNoise } from './terrainMath';
+import { VILLAGE_CLEAR_FADE_M, VILLAGE_CLEAR_M } from '../sim/forest';
+import { VILLAGE_DIAMETER_M } from '../sim/terrain';
+
+/** Village size as a share of the old 120 m sites (the trampled-earth sizes below were tuned on those). */
+const VS = VILLAGE_DIAMETER_M / 120;
 
 /**
  * Where each ground material goes (render only; the game rules never see this).
@@ -101,12 +106,12 @@ export function dominant(w: number[]): number {
 
 // ---------------------------------------------------------------- masks (per vertex, computed when chunks are built)
 
-/** Forest floor mask threshold: tuned so about a fifth of open grassland becomes forest floor. */
-export const FOREST_THRESHOLD = 0.15;
+/** Forest floor mask threshold (0.15 on the 700 m planet; lowered so forests keep their share of the smaller planet's land, which has more coast and village clearings). */
+export const FOREST_THRESHOLD = 0.08;
 
 /**
  * Large-scale forest mask (0..1) at unit direction d: patches of 50-200 m, kept clear of the villages
- * (the masks fade out 70-110 m from a village centre).
+ * (the masks fade out VILLAGE_CLEAR_M to VILLAGE_CLEAR_FADE_M from a village centre: 55-86 m).
  */
 export function forestMask(dx: number, dy: number, dz: number, villages: ArrayLike<number>): number {
   const px = dx * R;
@@ -116,7 +121,7 @@ export function forestMask(dx: number, dy: number, dz: number, villages: ArrayLi
   let m = smooth(FOREST_THRESHOLD, FOREST_THRESHOLD + 0.07, n);
   for (let i = 0; i < villages.length; i += 3) {
     const dist = chord(dx, dy, dz, villages[i], villages[i + 1], villages[i + 2]);
-    m *= smooth(70, 110, dist);
+    m *= smooth(VILLAGE_CLEAR_M, VILLAGE_CLEAR_FADE_M, dist);
   }
   return m;
 }
@@ -134,8 +139,9 @@ function chord(ax: number, ay: number, az: number, bx: number, by: number, bz: n
 const PATHS = 5;
 
 /**
- * Trampled-earth mask (0..1) at unit direction d: a soft, irregular earth area about 40-60 m across in each
- * village centre, with worn paths of earth leading out and fading into the grass.
+ * Trampled-earth mask (0..1) at unit direction d: a soft, irregular earth area about 30-45 m across in each
+ * village centre, with worn paths of earth leading out and fading into the grass. Sizes scale with the village
+ * (VS = 0.75 of the old 120 m sites).
  */
 export function villageMask(dx: number, dy: number, dz: number, villages: ArrayLike<number>): number {
   let best = 0;
@@ -144,7 +150,7 @@ export function villageMask(dx: number, dy: number, dz: number, villages: ArrayL
     const cy = villages[i + 1];
     const cz = villages[i + 2];
     const dist = chord(dx, dy, dz, cx, cy, cz);
-    if (dist > 70) continue;
+    if (dist > 70 * VS) continue;
     // Local frame at the village centre: e1 = normalize(ref x c), e2 = c x e1.
     const rx = Math.abs(cy) > 0.9 ? 1 : 0;
     const ry = Math.abs(cy) > 0.9 ? 0 : 1;
@@ -161,13 +167,13 @@ export function villageMask(dx: number, dy: number, dz: number, villages: ArrayL
     const u = (dx * e1x + dy * e1y + dz * e1z) * R;
     const w = (dx * e2x + dy * e2y + dz * e2z) * R;
     const ang = Math.atan2(w, u);
-    // Irregular centre: radius 20-30 m (40-60 m across), wobbling with angle.
+    // Irregular centre: radius 15-22 m (30-45 m across), wobbling with angle.
     const seed = i * 7.31;
-    const rim = 25 + 5 * Math.sin(ang * 3 + seed) + 3 * Math.sin(ang * 5 - seed * 2) + 6 * valueNoise(u / 9 + seed, w / 9, seed);
-    let m = 1 - smooth(rim - 6, rim + 4, dist);
+    const rim = VS * (25 + 5 * Math.sin(ang * 3 + seed) + 3 * Math.sin(ang * 5 - seed * 2) + 6 * valueNoise(u / 9 + seed, w / 9, seed));
+    let m = 1 - smooth(rim - 6 * VS, rim + 4 * VS, dist);
     // Patchy wear inside: a few grassy islands survive.
-    m *= 1 - 0.55 * smooth(0.18, 0.35, valueNoise(u / 6, w / 6, seed + 3)) * smooth(8, 16, dist);
-    // Paths: wandering spokes, 1-2 m wide, fading out 35-60 m from the centre.
+    m *= 1 - 0.55 * smooth(0.18, 0.35, valueNoise(u / 6, w / 6, seed + 3)) * smooth(8 * VS, 16 * VS, dist);
+    // Paths: wandering spokes, 1-2 m wide, fading out 26-45 m from the centre.
     for (let k = 0; k < PATHS; k++) {
       const base = (k / PATHS) * Math.PI * 2 + seed + 0.6 * Math.sin(seed * 3 + k);
       const wander = 0.25 * Math.sin(dist / 11 + k * 1.7 + seed) + 0.1 * Math.sin(dist / 4.3 + k);
@@ -175,7 +181,7 @@ export function villageMask(dx: number, dy: number, dz: number, villages: ArrayL
       da = Math.atan2(Math.sin(da), Math.cos(da));
       const lateral = Math.abs(da) * dist;
       const width = 0.9 + 0.4 * Math.sin(dist / 6 + k);
-      const path = (1 - smooth(width * 0.5, width * 1.4, lateral)) * (1 - smooth(35 + k * 5, 60, dist)) * smooth(0, 0.25, valueNoise(u / 3, w / 3, k + seed) + 0.3);
+      const path = (1 - smooth(width * 0.5, width * 1.4, lateral)) * (1 - smooth(VS * (35 + k * 5), 60 * VS, dist)) * smooth(0, 0.25, valueNoise(u / 3, w / 3, k + seed) + 0.3);
       m = Math.max(m, path * 0.9);
     }
     best = Math.max(best, m);

@@ -4,27 +4,32 @@
  * the transmittance lookup table, the sky light fit and a reference sky ray march for the tests. The GPU side
  * (atmosphereGpu.ts) reads the same constants and tables.
  *
- * The planet is tiny (700 m), so the numbers are chosen for the look, not copied from Earth: the air is
- * 40 m deep per scale height, and the scattering is scaled up so the sky overhead has Earth's optical depth
- * (a little more, for richer colour). Low sun still has to cross enough air to turn golden, then orange.
- * Haze over the ground is turned down separately (AERIAL_SCALE) so it stays subtle up close.
+ * The planet is tiny (200 m), so the numbers are chosen for the look, not copied from Earth. The look was tuned
+ * on the 700 m planet (air 40 m deep per scale height); on any other size every length of the air scales with the
+ * radius (AIR) and every scattering coefficient inversely, so each ray at a given angle crosses the same optical
+ * depth: the sky, the sunset and the rim from space look as they did. Haze over the ground is turned down
+ * separately (aerialScale) so it stays subtle up close; it also scales with AIR, so haze per metre of distance
+ * is unchanged.
  */
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
+
+/** Air lengths relative to the 700 m planet the look was tuned on (0.286 at 200 m). */
+const AIR = PLANET_RADIUS_M / 700;
 
 export const ATMO = {
   /** Ground (sea level) radius and top of the atmosphere, metres. */
   bottom: PLANET_RADIUS_M,
-  top: PLANET_RADIUS_M + 200,
+  top: PLANET_RADIUS_M + 200 * AIR,
   /** Rayleigh scattering per metre at sea level (red, green, blue) and scale height (m). */
-  rayleigh: [1.51e-3, 3.51e-3, 8.6e-3] as const,
-  rayleighH: 40,
+  rayleigh: [1.51e-3 / AIR, 3.51e-3 / AIR, 8.6e-3 / AIR] as const,
+  rayleighH: 40 * AIR,
   /** Mie (haze) scattering per metre at sea level, extinction = scattering x 1.11, scale height, asymmetry. */
-  mie: 9e-3,
+  mie: 9e-3 / AIR,
   mieExt: 1.11,
-  mieH: 9,
+  mieH: 9 * AIR,
   mieG: 0.78,
   /** Weak ozone-like absorption (per metre, at the Rayleigh density): keeps the twilight zenith blue. */
-  ozone: [0.18e-3, 0.5e-3, 0.02e-3] as const,
+  ozone: [0.18e-3 / AIR, 0.5e-3 / AIR, 0.02e-3 / AIR] as const,
   /** Sun irradiance at the top of the atmosphere (scene units: the old sun was 3.0 at 38 degrees). */
   sunIntensity: 4.2,
   /** Angular radius of the sun disc, radians (drawn a bit larger than the real sun so it reads at 35 deg FOV). */
@@ -37,7 +42,7 @@ export const ATMO = {
   /** Albedo of the ground that bounces sunlight back up into shadows (earthy, low). */
   groundAlbedo: [0.11, 0.095, 0.07] as const,
   /** Haze on geometry: the path length through the air is multiplied by this (1 = physical). */
-  aerialScale: 0.18,
+  aerialScale: 0.18 * AIR,
 } as const;
 
 /** Transmittance table size: x = cos(view zenith) from -1 to 1, y = height from the ground to the top. */

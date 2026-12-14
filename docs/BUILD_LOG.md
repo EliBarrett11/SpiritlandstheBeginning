@@ -4,6 +4,158 @@ Newest entry at the top.
 
 ---
 
+## Step 5r — Planet resized to 200 m for hour-long 1v1 matches (2026-12-14)
+
+### Why
+On the 700 m planet, villages were far apart and the land was far wider than an hour-long 1v1 needs. A Kin would take most of a match just to walk to a rival. Step 5r shrinks the planet to a 200 m radius and re-tunes everything sized in metres so it looks just as good. There are no new features.
+
+### Match scale
+| | |
+|---|---|
+| Planet radius | **200 m** (was 700) |
+| Circumference / halfway round | 1,257 m / 628 m: 4.2 min at the Kin walk, 3.5 min at the warrior walk |
+| Walk speeds (`MATCH_SCALE` in `src/sim/planetConstants.ts`) | Kin 2.5 m/s (25 cm per tick), warrior 3 m/s (30 cm per tick) |
+| Village pairs, default seed 1 (along the surface) | 0-1 379 m, 0-2 381, 0-3 385, 1-2 388, 1-3 383, 2-3 377 |
+| Walk between villages | 151–155 s (≈2.5 min) at 2.5 m/s; 126–129 s (≈2.1 min) at 3 m/s |
+| Land | 51.8 % |
+| Highest peak | 46.6 m |
+| Village heights | 9.7 / 13.0 / 8.5 / 7.4 m |
+| Lakes | 1 |
+| Trees | **1,690** (1,026 pine, 664 birch); was 24,043 on the 700 m planet |
+
+**Deviation from the spec (Elliott's choice):** the spec asked for every pair of villages to be 220–260 m apart. Four points on a 200 m sphere cannot do that: three points 240 m apart fix the fourth at no less than about 330 m from one of them. Elliott chose "all equal, farther". The villages now sit at the corners of a tetrahedron, every pair 373–393 m apart on every seed tried. The test range is 340–420 m (`VILLAGE_SPACING_M`).
+
+### What was built
+- **One radius, everywhere.**
+  - `PLANET_RADIUS_M = 200` and `GRID_N = 104`, so cells are ~3.0 m.
+  - Everything else derives from these: the render `PLANET_RADIUS`, the camera, shadows, sea, atmosphere and tests.
+  - The spherify divisor changes 64 → 8, giving 344,409 units (~1,722 per metre); every product stays under 2^53.
+- **Land (`src/sim/terrain.ts`).**
+  - Large noise cells shrink and local ones stay about the same.
+  - Coast widths are kept in metres (`COAST_FX`).
+  - The mountain mask is gated further inland, so slopes are no steeper than before. On seed 1, inland slopes over 30° are 6.6 % (the 700 m baseline was 15.9 %).
+- **Villages.**
+  - 90 m across (was 120); sizes in the terrain, ground masks and stand-ins scale with `VILLAGE_DIAMETER_M`.
+  - Placement is tetrahedral: village 0 is on the best headland and the other three are at the other corners. The search spins the tetrahedron 36 ways about village 0 and keeps the spin with the best meadows.
+  - Villages 1–3 get a meadow lift, a flat plateau fading out to 90 m, so none sits in the sea.
+- **Sea level.** It is set at the 55th percentile of the continent value (was the median). This cancels the land the meadow lift adds back, keeping land at 47–55 %.
+- **Camera.**
+  - Closest tilt 67° → 62°. At 10 m this gives a 6–10 % sky band and a Kin about 1/8 of the screen height.
+  - The far plane is the horizon plus `PEAK_REACH` (derived from R), so there is no z-fighting.
+  - Maximum altitude is 572.6 m (2.86 R).
+- **Atmosphere.** Every air length is × R/700 and every coefficient ÷ R/700. The ground view keeps the same look and the rim from space keeps the same proportion as before.
+- **Shadows.** Derived from R: shadow far 3.4 R, `lightMargin` R, `maxFar` 2 R, and the cascade reach follows altitude. Bias = −0.05 / far.
+- **Sea.** Waves keep their size in metres (unchanged code). The culling margin is now 28 m / R instead of 0.04 rad.
+- **Trees.**
+  - Same density per square metre. The village clearing is 55 m (was 70), fading out by 86 m (was 110).
+  - The forest threshold is 0.08 (was 0.15), so forests keep their share of the smaller land.
+  - LOD distances are unchanged (near < 50 m, mid < 150 m, then impostors). They still suit a camera that now tops out at 573 m.
+- **Stand-ins.** They walk at the Kin match speed (2.5 m/s, from `MATCH_SCALE`, not hard-coded) and wander within 34 m of a village centre (3/4 of the site's radius).
+- **Terrain mesh.**
+  - CHUNK_QUADS 64 → 80 and LOD_MAX_LEVEL 4 → 2: level 0 is 3.9 m and the finest is 0.98 m (was 1.07 m).
+  - `groundAt` now intersects the ray from the centre with the actual mesh triangle. On the small planet, interpolating in grid space was off by up to 15 cm on steep ground, so it now matches within 5 cm.
+  - Render-only cliff smoothing is capped at 3.5 m.
+- **Tools.** A new `__game.project(dir, h)` hook. Two new shots: `planet-villages.png` (both sides from space at local noon, with all 4 villages ringed and named) and `village0-to-rival.png` (closest zoom in village 0, facing the nearest rival).
+
+### Re-tuned constants (old → new)
+| Constant | Old | New |
+|---|---|---|
+| `PLANET_RADIUS_M` | 700 | 200 |
+| `GRID_N` | 360 | 104 |
+| spherify `DIV` | 64 | 8 |
+| `CHUNK_QUADS` / `LOD_MAX_LEVEL` | 64 / 4 | 80 / 2 |
+| Continent cell / octaves | 520 m / 6 | 250 m / 5 |
+| Cliff cell | 160 m | 120 m |
+| Hill / ridge / mountain-mask cells | per-planet | 90 / 150 / 200 m |
+| Mountain gating (coast scale) | 1/4 .. 6/5 | 1/4 .. 3/4 |
+| Inland ramp | 1.5 × coast scale | × 0.6 of that |
+| Sea level | median | 55th percentile |
+| `VILLAGE_DIAMETER_M` | 120 | 90 |
+| Village spacing | (none) | 340–420 m, tetrahedral |
+| Village forest clearing / fade | 70 / 110 m | 55 / 86 m |
+| Forest threshold | 0.15 | 0.08 |
+| Stand-in walk / wander radius | 1.4 m/s / 45 m | 2.5 m/s / 34 m |
+| `CLOSE_TILT_DEG` | 67 | 62 |
+| Camera far | horizon + 260 m | horizon + `PEAK_REACH` (≈ 125 m) |
+| Atmosphere | absolute | × R/700 (`AIR`) |
+| Shadow far / lightMargin / maxFar | 2,400 / 700 / 400 m | 3.4 R / R / 2 R |
+| Sea culling margin | 0.04 rad | 28 m / R |
+| Tree bucket | 12 cells (37 m) | 13 cells (39 m) |
+
+### Seeds tried (land %, peak m, lakes, trees, share of the village-0 headland ring that is sea)
+| Seed | Land | Peak | Lakes | Trees | Sea in ring | Notes |
+|---|---|---|---|---|---|---|
+| **1** | 51.8 | 46.6 | 1 | 1,690 | 32 % | **chosen**: a real headland, tree count in range, gentlest inland slopes |
+| 3 | 52.2 | 52.3 | 1 | 1,848 | 6 % | village 0 inland, not on a headland |
+| 4 | 49.8 | 54.1 | 0 | 1,098 | 29 % | too few trees |
+| 7 | 51.2 | 54.6 | 2 | 1,195 | 47 % | good beach headland, too few trees |
+| 8 | 49.8 | 54.4 | 1 | 1,187 | 35 % | best rocky headland, too few trees |
+| 10 | 52.7 | 53.1 | 3 | 1,773 | 11 % | steep inland (19 % over 30°) |
+| 2, 5, 6, 9, 11, 12 | 47.3–56.5 | 32.6–53.9 | 0–4 | 613–1,721 | 0–53 % | 2, 6, 11 too steep inland (20–25 % over 30°); 5 and 6 too few trees; 9 peaks only 33 m; 12 is 56.5 % land |
+
+### Tests
+`npm test`: **109 passed (13 files)**; `tsc` is clean. Tests now read the constants instead of 700/360, and no test was weakened:
+- **Spherify precision:** the limit is now an absolute 7 mm, which is exactly 1e-5 of the radius the test was written for.
+- **Peaks:** the limit is 45 m (the spec's 45–60 m range).
+- **Tree count:** 1,500–2,000 (the spec's range).
+- **Close tilt:** 60–65° (the new rationale is in the comment).
+- **Forest share:** measured outside the village clearings.
+- **Village earth sizes:** scaled with the village diameter.
+
+New tests:
+- The village spacing rule on 5 seeds.
+- Land at 45–55 % on 6 seeds (already there, now passing on the new planet).
+- Same seed gives the same world (heights, village sites).
+- The mesh matches `groundAt` within 5 cm, now over every chunk of the finest level.
+
+### Perf (RTX 4070 Ti Super, Chrome WebGPU, 2560 × 1440, 400 stand-ins) — `docs/perf/step-05r.json`
+| | Step 5a (700 m) | **Step 5r (200 m)** |
+|---|---|---|
+| Average FPS / 1% low (30 s recording) | 59.68 / 40.6 | **59.65 / 38.9** |
+| Worst frame (recording) | 67 ms | 66.7 ms |
+| Average GPU ms | 6.17 | **5.58** |
+| Draws / tris, main view (default view) | 70 / 580,632 | 99 / 847,139 |
+| Shadow + prepass draws / tris | 302 / 2,233,715 | 394 / 3,302,185 |
+| Close (10 m): GPU ms, draws / tris, shadow draws / tris | 6.06; 137 / 1.17 M; 423 / 3.41 M | **5.52**; 108 / 743 k; 383 / 2.39 M |
+| Mid: GPU ms, draws / tris, shadow draws / tris | 8.06; 74 / 821 k; 347 / 3.33 M | **7.08**; 52 / 807 k; 196 / 2.68 M |
+| Planet: GPU ms, draws / tris, shadow draws / tris | 4.73; 27 / 412 k; 100 / 1.18 M | **4.52**; 29 / 498 k; 106 / 1.47 M |
+| Flight (3 × 38 s): avg / 1% low FPS | 59.94 / 58.6 | 59.9 / 54.4 |
+| Flight worst frame | 33.3 ms (1 over 20 ms) | 50 ms (5 of 6,834 over 20 ms) |
+| Ground textures / sea / effects GPU ms | 1.50 / 0.77 / 0.08 | 1.46 / 1.22 / 0.33 |
+
+- **Cheaper at close and mid views (GPU ms):** fewer, smaller chunks and trees are in view.
+- **The default view has more triangles.** `CHUNK_QUADS` went 64 → 80, so each chunk has 1.56× the triangles. From the default 120 m altitude the camera also sees a larger share of the small planet. GPU time is lower anyway.
+- **The 5 slow flight frames** were all "outside the game code" (browser or compositor); pass 1 was clean (16.9 ms). The first perf run took a 3.2 s stall because my own wait loop was running `tasklist` every 5 s during it; I discarded that run and re-ran with nothing else going. The table shows the clean run.
+- **The 60 fps rule holds.**
+
+### Shots — `docs/shots/step-05r/`
+- The usual set: `close`, `mid`, `coast`, `mountain`, `planet`, the ground close-ups, the times of day, the sea and the trees.
+- New: `planet-villages.png` and `village0-to-rival.png`.
+- Side by side with step 5a: `compare.png`.
+
+### Notes for Elliott
+- **The rival is never in sight at the closest zoom.** On a 200 m planet the horizon from 10 m up is about 63 m away and the nearest rival is ~380 m round the curve. `village0-to-rival.png` shows the direction you would walk, not the rival itself. You need about 250 m of altitude to see two villages at once.
+- **Fewer, bigger features.** The land has a few large continents and one or two lakes (seed 1 has 1). The 700 m planet had 15 lakes; the lake rules are unchanged, there is just less room.
+- **The mountain shot's snow-and-rock dome** reads a little smooth from 150 m. It is the same material rules on a smaller peak; worth a look in the style pass.
+
+### Time report
+| Part | Minutes |
+|---|---|
+| Reading / planning | 6 |
+| Coding | 18 |
+| Tests | 10 |
+| Shots / perf | 14 |
+| Fixing | 12 |
+| **Total** | **~60** |
+
+**Wasted time:**
+- About 10 min on a full `vitest run` that hung. `trees.test` still had 360/700 hard-coded, which crashed its worker.
+- A meadow-based village search that found no valid sets on the small continents; replaced with tetrahedral placement.
+- The 220–260 m spacing rule turned out to be impossible and needed a question to Elliott.
+- A perf re-run, because my own polling loop disturbed the first run.
+
+---
+
 ## Step 5a — Trees (2026-12-14)
 
 Scots pine and silver birch only: no grass, rocks, bushes, buildings or units. The rules place every tree; the renderer draws them in three levels of detail, with wind, shadows and backlight.

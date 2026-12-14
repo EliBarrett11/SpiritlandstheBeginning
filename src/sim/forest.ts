@@ -5,9 +5,17 @@ import { isqrt, SPHERE_UNITS, type Vec3i } from './cube';
 /**
  * The forest mask in integer form: the same formula the ground shader's forest floor uses
  * (render/groundRules.ts forestMask, float), computed in 16.16 fixed point from integer sphere positions.
- * Patches of 50-200 m, kept clear of the villages (fading out 70-110 m from each centre). Integers only.
+ * Patches of 50-200 m, kept clear of the villages (fading out VILLAGE_CLEAR_M to VILLAGE_CLEAR_FADE_M from each
+ * centre). Integers only.
  */
 export const FX = 65536;
+
+/**
+ * Forest and trees stay this far from a village centre (metres), fading in fully by the second value. 70 and
+ * 110 m around the old 120 m villages; scaled with the 90 m villages.
+ */
+export const VILLAGE_CLEAR_M = 55;
+export const VILLAGE_CLEAR_FADE_M = 86;
 
 /** 16.16 fixed-point position along one axis of a noise of `scaleM` metres, plus an offset in cells. */
 function fxCoord(s: number, scaleM: number, offset: number): number {
@@ -49,9 +57,9 @@ export function smoothFx(e0: number, e1: number, x: number): number {
 export const UNITS_PER_M = SPHERE_UNITS / PLANET_RADIUS_M;
 const units = (metres: number): number => Math.round(metres * UNITS_PER_M);
 
-/** Forest-floor threshold (the ground shader's FOREST_THRESHOLD = 0.15, ramp 0.07), fixed point. */
-const T0 = Math.round(0.15 * FX);
-const T1 = Math.round(0.22 * FX);
+/** Forest-floor threshold (the ground shader's FOREST_THRESHOLD = 0.08, ramp 0.07), fixed point. */
+const T0 = Math.round(0.08 * FX);
+const T1 = Math.round(0.15 * FX);
 
 /**
  * Forest mask (0..FX) at integer sphere position s, given the village centres (integer sphere positions).
@@ -63,7 +71,7 @@ export function forestMaskFx(s: Vec3i, villages: readonly Vec3i[]): number {
   for (const v of villages) {
     const dx = s[0] - v[0], dy = s[1] - v[1], dz = s[2] - v[2];
     const d = isqrt(dx * dx + dy * dy + dz * dz);
-    m = Math.floor((m * smoothFx(units(70), units(110), d)) / FX);
+    m = Math.floor((m * smoothFx(units(VILLAGE_CLEAR_M), units(VILLAGE_CLEAR_FADE_M), d)) / FX);
   }
   return m;
 }

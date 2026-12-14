@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PLANET_RADIUS } from '../src/render/planet';
 
 import { MIN_CLEARANCE } from '../src/render/cameraRig';
 import {
@@ -78,7 +79,7 @@ describe('waves', () => {
       const a = i * 2.399963;
       const z = 1 - (2 * (i + 0.5)) / 4000;
       const r = Math.sqrt(1 - z * z);
-      const p: [number, number, number] = [r * Math.cos(a) * 700, z * 700, r * Math.sin(a) * 700];
+      const p: [number, number, number] = [r * Math.cos(a) * PLANET_RADIUS, z * PLANET_RADIUS, r * Math.sin(a) * PLANET_RADIUS];
       worst = Math.max(worst, Math.abs(waveHeight(p, i * 0.37)));
     }
     expect(worst).toBeLessThanOrEqual(MAX_WAVE_HEIGHT + 1e-9);

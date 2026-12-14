@@ -17,6 +17,10 @@ try {
   browser = launched.browser;
   const { page, errors } = await openGame(browser, 'perf=0&standins=400');
   const village = await page.evaluate(() => window.__game.villages[0]);
+  const allVillages = await page.evaluate(() => window.__game.villages);
+  // The rival village nearest to village 0 (largest dot product of directions).
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const nearest = allVillages.slice(1).reduce((a, b) => (dot(b, village) > dot(a, village) ? b : a));
   const lm = await page.evaluate(() => window.__game.landmarks());
   const spots = await page.evaluate(() => window.__game.groundSpots());
   console.log('Ground spots:', JSON.stringify(spots));
@@ -63,6 +67,8 @@ try {
     { file: 'forest-mid.png', view: { dir: spots.forest ?? village, altitude: 300, heading: 30 }, overlay: false },
     // Looking through a forest edge towards the low sun (leaves lit from behind).
     { file: 'sunset-forest.png', spot: 'edge', toward: 0.5, view: { altitude: 10 }, sunSide: true, overlay: false, time: 17.6 },
+    // Step 5r: closest zoom in village 0 looking toward the nearest rival village.
+    { file: 'village0-to-rival.png', view: { dir: village, altitude: 0, toward: nearest }, overlay: false },
   ].filter((s) => !process.env.ONLY || process.env.ONLY.split(',').includes(s.file.replace('.png', '')));
   await sleep(1500);
   for (const s of shots) {
@@ -100,6 +106,37 @@ try {
       `Saved ${dir}/${s.file}  (altitude ${c.altitude.toFixed(1)} m, tilt ${c.tilt.toFixed(1)} deg, eye clearance ${c.clearance.toFixed(1)} m, ` +
         `${p.drawCalls} draws, ${p.triangles} tris, ${p.terrainChunks} chunks, ${((Date.now() - t0) / 1000).toFixed(0)} s)`,
     );
+  }
+  // Step 5r: the planet from space, both sides (a tetrahedron shows at most 3 corners at once), the 4 villages marked.
+  if (!process.env.ONLY || process.env.ONLY.split(',').includes('planet-villages')) {
+    const V = allVillages;
+    const unit = (v) => { const l = Math.hypot(...v); return v.map((c) => c / l); };
+    const sides = [unit(V[0].map((c, k) => c + V[1][k])), unit(V[2].map((c, k) => c + V[3][k]))];
+    const parts = [];
+    const names = ['red', 'blue', 'green', 'gold'];
+    for (const [k, side] of sides.entries()) {
+      // Midday on each side: 13:00 at home, then 01:00 at home (noon on the far side).
+      await page.evaluate(({ d, h }) => { window.__game.setTimeOfDay(h); window.__game.setOverlay(false); window.__game.setTiltOffset(0); window.__game.setView({ dir: d, altitude: 1e9, heading: 0 }); }, { d: side, h: k === 0 ? 13 : 1 });
+      let calm = 0;
+      for (let k = 0; k < 120 && calm < 4; k++) { await sleep(700); calm = (await page.evaluate(() => window.__game.terrainPending())) === 0 ? calm + 1 : 0; }
+      await sleep(3000);
+      const shot = await page.screenshot();
+      const vw = await page.evaluate(() => ({ w: innerWidth, h: innerHeight }));
+      const marks = await page.evaluate((vs) => vs.map((v) => window.__game.project(v, 15)), V);
+      const meta = await sharp(shot).metadata();
+      const sx = meta.width / vw.w;
+      const svg = marks.map((m, i) => m.facing
+        ? `<circle cx="${m.x * sx}" cy="${m.y * sx}" r="${34 * sx}" fill="none" stroke="white" stroke-width="${4 * sx}"/><text x="${m.x * sx + 44 * sx}" y="${m.y * sx + 12 * sx}" font-family="Arial, sans-serif" font-weight="bold" font-size="${30 * sx}" fill="white" stroke="black" stroke-width="${5 * sx}" paint-order="stroke">Village ${i} (${names[i]})</text>`
+        : '').join('');
+      const marksPng = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${meta.width}" height="${meta.height}">${svg}</svg>`))
+        .resize(meta.width, meta.height, { fit: 'fill' }).png().toBuffer();
+      parts.push(await sharp(await sharp(shot).composite([{ input: marksPng }]).png().toBuffer()).resize(1280, 720, { fit: 'cover' }).toBuffer());
+    }
+    await sharp({ create: { width: 2568, height: 720, channels: 3, background: '#000' } })
+      .composite(parts.map((input, i) => ({ input, left: i * 1288, top: 0 })))
+      .png()
+      .toFile(`${dir}/planet-villages.png`);
+    console.log(`Saved ${dir}/planet-villages.png`);
   }
   // Wind (step 5a): three frames 0.6 s apart close to birches, side by side.
   if (!process.env.ONLY || process.env.ONLY.split(',').includes('wind-strip')) {

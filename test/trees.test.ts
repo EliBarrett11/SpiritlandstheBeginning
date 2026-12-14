@@ -6,6 +6,7 @@ import { forestMask } from '../src/render/groundRules';
 import { cubeToDir } from '../src/render/terrainMath';
 import { cubePos, isqrt, pointIndex, spherifyInt } from '../src/sim/cube';
 import { Rng } from '../src/sim/rng';
+import { GRID_N, PLANET_RADIUS_M } from '../src/sim/planetConstants';
 
 const terrain = generateTerrain(DEFAULT_SEED);
 const trees = plantTrees(terrain, DEFAULT_SEED);
@@ -17,9 +18,10 @@ describe('trees in the rules (step 5a)', () => {
     expect(treeChecksum(plantTrees(other, 2))).not.toBe(treeChecksum(trees));
   }, 60000);
 
-  it('plants about 15,000-25,000 trees on the default seed, both species, every variant', () => {
-    expect(trees.count).toBeGreaterThan(15000);
-    expect(trees.count).toBeLessThan(25000);
+  // Step 5r: the 200 m planet keeps step 5a's forest density per square metre, so the count falls to ~1,500-2,000.
+  it('plants about 1,500-2,000 trees on the default seed, both species, every variant', () => {
+    expect(trees.count).toBeGreaterThan(1500);
+    expect(trees.count).toBeLessThan(2000);
     expect(trees.perSpecies[PINE] + trees.perSpecies[BIRCH]).toBe(trees.count);
     expect(trees.perSpecies[BIRCH]).toBeGreaterThan(trees.count * 0.2);
     expect(trees.perSpecies[PINE]).toBeGreaterThan(trees.count * 0.2);
@@ -81,14 +83,14 @@ describe('trees in the rules (step 5a)', () => {
     const rng = new Rng(9);
     let forestCells = 0, landCells = 0;
     for (let n = 0; n < 40000; n++) {
-      const f = rng.nextInt(6), i = rng.nextInt(360), j = rng.nextInt(360);
+      const f = rng.nextInt(6), i = rng.nextInt(GRID_N), j = rng.nextInt(GRID_N);
       const h = terrain.heights[f][pointIndex(i, j)];
       if (h < 170 || h > 4500) continue;
       landCells++;
       if (forestMaskFx(spherifyInt(cubePos(f, i, j)), villages) > FX / 2) forestCells++;
     }
-    const cellArea = (2 * Math.PI * 700 / 4 / 360) ** 2;
-    const landArea = 6 * 360 * 360 * cellArea * (landCells / 40000);
+    const cellArea = (2 * Math.PI * PLANET_RADIUS_M / 4 / GRID_N) ** 2;
+    const landArea = 6 * GRID_N * GRID_N * cellArea * (landCells / 40000);
     const forestArea = landArea * (forestCells / landCells);
     const perTree = forestArea / inForest;
     expect(perTree).toBeGreaterThan(16);
@@ -103,7 +105,7 @@ describe('trees in the rules (step 5a)', () => {
     for (const p of terrain.villages) { const d = [0, 0, 0]; cubeToDir(p.face, p.i, p.j, d); vd.push(...d); }
     const r = new Rng(5);
     for (let k = 0; k < 5000; k++) {
-      const f = r.nextInt(6), i = r.nextInt(361), j = r.nextInt(361);
+      const f = r.nextInt(6), i = r.nextInt(GRID_N + 1), j = r.nextInt(GRID_N + 1);
       const d = [0, 0, 0];
       cubeToDir(f, i, j, d);
       expect(Math.abs(forestMask(d[0], d[1], d[2], vd) - forestMaskFx(spherifyInt(cubePos(f, i, j)), vs) / FX)).toBeLessThan(0.005);

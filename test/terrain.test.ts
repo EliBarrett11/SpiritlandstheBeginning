@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateTerrain, DEFAULT_SEED, MIN_HEIGHT_CM, MAX_HEIGHT_CM, type Terrain } from '../src/sim/terrain';
+import { generateTerrain, DEFAULT_SEED, MIN_HEIGHT_CM, MAX_HEIGHT_CM, VILLAGE_DIAMETER_M, VILLAGE_SPACING_M, type Terrain } from '../src/sim/terrain';
 import { GRID_N, PLANET_RADIUS_M } from '../src/sim/planetConstants';
 import { FACES, copiesOf, cubePos, isqrt, spherifyInt, SPHERE_UNITS } from '../src/sim/cube';
 import { cubeToDir } from '../src/render/terrainMath';
@@ -65,7 +65,7 @@ describe('cube grid maths', () => {
     }
   });
 
-  it('edges have 2 copies, corners 3; 12 edges x 255 + 8 corners shared points', () => {
+  it('edges have 2 copies, corners 3; 12 edges x (GRID_N - 1) + 8 corners shared points', () => {
     const shared = sharedPoints();
     expect(shared.filter((c) => c.length === 2).length).toBe(12 * (GRID_N - 1));
     expect(shared.filter((c) => c.length === 3).length).toBe(8);
@@ -75,12 +75,13 @@ describe('cube grid maths', () => {
   it('integer spherify lies on a sphere and matches the drawn (float) mapping', () => {
     const d = [0, 0, 0];
     for (let f = 0; f < 6; f++) {
-      for (const [i, j] of [[0, 0], [GRID_N / 2, GRID_N / 2], [37, 200], [GRID_N, 3], [GRID_N, GRID_N]]) {
+      for (const [i, j] of [[0, 0], [GRID_N / 2, GRID_N / 2], [37, 57], [GRID_N, 3], [GRID_N, GRID_N]]) {
         const s = spherifyInt(cubePos(f, i, j));
         const r = Math.hypot(s[0], s[1], s[2]);
-        expect(Math.abs(r - SPHERE_UNITS)).toBeLessThan(6); // < 5 mm
+        expect((Math.abs(r - SPHERE_UNITS) / SPHERE_UNITS) * PLANET_RADIUS_M).toBeLessThan(0.005); // < 5 mm
         cubeToDir(f, i, j, d);
-        for (let c = 0; c < 3; c++) expect(Math.abs(s[c] / SPHERE_UNITS - d[c])).toBeLessThan(1e-5);
+        // Within 7 mm of the drawn position (1e-5 of the radius on the 700 m planet, where this was written).
+        for (let c = 0; c < 3; c++) expect(Math.abs(s[c] / SPHERE_UNITS - d[c]) * PLANET_RADIUS_M).toBeLessThan(0.007);
       }
     }
   });
@@ -94,7 +95,16 @@ describe('terrain generation', () => {
     expect(terrain(3).checksum()).not.toBe(terrain(2).checksum());
   });
 
-  it('heights are int32 centimetres within -40 m .. +60 m, with peaks over 50 m', () => {
+  it('the same seed gives the same world: heights, village sites and sea level', () => {
+    const a = generateTerrain(DEFAULT_SEED);
+    const b = generateTerrain(DEFAULT_SEED);
+    expect(b.checksum()).toBe(a.checksum());
+    expect(b.villages).toEqual(a.villages);
+    expect(generateTerrain(2).villages).not.toEqual(a.villages);
+  });
+
+  // Step 5r: peaks of about 45-60 m on the 200 m planet (over 50 m was the 700 m planet's).
+  it('heights are int32 centimetres within -40 m .. +60 m, with peaks over 45 m', () => {
     const t = terrain(DEFAULT_SEED);
     let lo = Infinity;
     let hi = -Infinity;
@@ -107,7 +117,7 @@ describe('terrain generation', () => {
     }
     expect(lo).toBeGreaterThanOrEqual(MIN_HEIGHT_CM);
     expect(hi).toBeLessThanOrEqual(MAX_HEIGHT_CM);
-    expect(hi).toBeGreaterThan(5000);
+    expect(hi).toBeGreaterThan(4500);
     expect(lo).toBeLessThan(-3000);
   });
 
@@ -146,15 +156,15 @@ describe('terrain generation', () => {
     expect(info.landPer10k).toBeLessThanOrEqual(5500);
   });
 
-  it.each([DEFAULT_SEED, 1, 2])('4 villages on land, 6-15 m high, no slope over 10 degrees across 120 m (seed %i)', (seed) => {
+  it.each([DEFAULT_SEED, 1, 2])('4 villages on land, 6-15 m high, no slope over 10 degrees across the whole site (seed %i)', (seed) => {
     const t = terrain(seed);
     expect(t.villages.length).toBe(4);
     for (const v of t.villages) {
       const c = pos(v.face, v.i, v.j);
       let worst = 0;
       let count = 0;
-      // Every grid point within 60 m (on any face), and the slope to its grid neighbours on the same face.
-      for (const p of near(c, 60)) {
+      // Every grid point within the site's radius (on any face), and the slope to its grid neighbours on the same face.
+      for (const p of near(c, VILLAGE_DIAMETER_M / 2)) {
         count++;
         const h = t.heightAt(p.face, p.i, p.j);
         expect(h).toBeGreaterThanOrEqual(600);
@@ -168,24 +178,40 @@ describe('terrain generation', () => {
           worst = Math.max(worst, (Math.atan2(rise, run) * 180) / Math.PI);
         }
       }
-      expect(count).toBeGreaterThan(1000);
+      // Nearly every grid point of the disc (3 m cells) was checked.
+      expect(count).toBeGreaterThan(0.8 * (Math.PI * (VILLAGE_DIAMETER_M / 2) ** 2) / ((Math.PI / 2) * PLANET_RADIUS_M / GRID_N) ** 2);
       expect(worst).toBeLessThan(10);
     }
   });
 
-  it('village 0 is a headland: sea between 90 and 150 m on one side', () => {
+  // The headland ring scales with the site (90 and 150 m around the old 120 m villages).
+  const VS = VILLAGE_DIAMETER_M / 120;
+  it('village 0 is a headland: sea between 68 and 113 m on one side', () => {
     const t = terrain(DEFAULT_SEED);
     const v = t.villages[0];
     const c = pos(v.face, v.i, v.j);
     let sea = 0;
     let n = 0;
-    for (const p of near(c, 150)) {
+    for (const p of near(c, 150 * VS)) {
       const q = pos(p.face, p.i, p.j);
-      if (Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2]) < 90) continue;
+      if (Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2]) < 90 * VS) continue;
       n++;
       if (t.heightAt(p.face, p.i, p.j) < 0) sea++;
     }
     expect(sea / n).toBeGreaterThan(0.1);
     expect(sea / n).toBeLessThan(0.7);
   });
+
+  it.each([DEFAULT_SEED, 1, 2, 4, 5])('every pair of villages is 340-420 m apart along the surface (seed %i)', (seed) => {
+    const t = terrain(seed);
+    const dirs = t.villages.map((v) => pos(v.face, v.i, v.j).map((x) => x / PLANET_RADIUS_M));
+    for (let a = 0; a < dirs.length; a++)
+      for (let b = a + 1; b < dirs.length; b++) {
+        const dot = dirs[a][0] * dirs[b][0] + dirs[a][1] * dirs[b][1] + dirs[a][2] * dirs[b][2];
+        const arc = Math.acos(Math.min(1, dot)) * PLANET_RADIUS_M;
+        expect(arc).toBeGreaterThanOrEqual(VILLAGE_SPACING_M[0]);
+        expect(arc).toBeLessThanOrEqual(VILLAGE_SPACING_M[1]);
+      }
+  });
+
 });

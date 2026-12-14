@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { generateTerrain, DEFAULT_SEED } from '../src/sim/terrain';
+import { generateTerrain, DEFAULT_SEED, VILLAGE_DIAMETER_M } from '../src/sim/terrain';
+import { VILLAGE_CLEAR_FADE_M } from '../src/sim/forest';
 import { GRID_N } from '../src/sim/planetConstants';
 import { HeightField, R, cubeToDir } from '../src/render/terrainMath';
 import { MAT, dominant, forestMask, materialWeights, numOps, villageMask } from '../src/render/groundRules';
@@ -16,6 +17,8 @@ for (const v of terrain.villages) {
 const cell = ((Math.PI / 2) * R) / GRID_N;
 const rng = new Rng(77);
 const rand = (): number => rng.nextU32() / 4294967296;
+/** Village size relative to the old 120 m sites. */
+const VS = VILLAGE_DIAMETER_M / 120;
 
 /** Height, slope cos, masks and material weights at a grid point (s, t may be fractional). */
 function at(f: number, s: number, t: number) {
@@ -28,7 +31,10 @@ function at(f: number, s: number, t: number) {
   const forest = forestMask(d[0], d[1], d[2], villages);
   const village = villageMask(d[0], d[1], d[2], villages);
   const w = materialWeights(numOps, h, c, forest, village);
-  return { h, c, forest, village, w, top: dominant(w) };
+  // Distance (m, straight line) to the nearest village centre.
+  let near = Infinity;
+  for (let k = 0; k < villages.length; k += 3) near = Math.min(near, Math.hypot(d[0] - villages[k], d[1] - villages[k + 1], d[2] - villages[k + 2]) * R);
+  return { h, c, forest, village, near, w, top: dominant(w) };
 }
 
 /** Random interior grid samples. */
@@ -67,27 +73,30 @@ describe('ground material placement', () => {
     for (const p of land) expect([MAT.grass, MAT.forest]).toContain(p.top);
   });
 
-  it('forest floor covers about 15-25% of the grassland', () => {
-    const grassland = samples.filter((p) => p.h > 5 && p.h < 35 && p.c > 0.95 && p.village < 0.05);
+  // Measured outside the villages' forest clearings (which cover far more of the 200 m planet's land than of the
+  // 700 m one's, so they would skew the share).
+  it('forest floor covers about 15-25% of the grassland away from the villages', () => {
+    const grassland = samples.filter((p) => p.h > 5 && p.h < 35 && p.c > 0.95 && p.village < 0.05 && p.near > VILLAGE_CLEAR_FADE_M);
     const forest = grassland.filter((p) => p.top === MAT.forest).length / grassland.length;
     console.log(`forest floor: ${(forest * 100).toFixed(1)}% of grassland`);
     expect(forest).toBeGreaterThan(0.15);
     expect(forest).toBeLessThan(0.25);
   });
 
-  it('village centres are trampled earth, about 40-60 m across, with grass beyond', () => {
+  // Sizes scale with the 90 m villages (40-60 m across, 15 and 40 m out around the old 120 m ones).
+  it('village centres are trampled earth, about 30-45 m across, with grass beyond', () => {
     for (const v of terrain.villages) {
       const centre = at(v.face, v.i, v.j);
       expect(centre.village).toBeGreaterThan(0.9);
       expect(centre.top).toBe(MAT.earth);
-      // Along 8 directions: earth out to ~20 m, mostly not earth beyond 35 m (paths aside).
+      // Along 8 directions: earth out to ~15 m, mostly not earth beyond 26 m (paths aside).
       let inner = 0;
       let outer = 0;
       for (let k = 0; k < 8; k++) {
         const a = (k / 8) * Math.PI * 2 + 0.2;
         const p = (m: number) => at(v.face, v.i + (Math.cos(a) * m) / cell, v.j + (Math.sin(a) * m) / cell);
-        if (p(15).village > 0.5) inner++;
-        if (p(40).village > 0.5) outer++;
+        if (p(15 * VS).village > 0.5) inner++;
+        if (p(40 * VS).village > 0.5) outer++;
       }
       expect(inner).toBeGreaterThanOrEqual(6);
       expect(outer).toBeLessThanOrEqual(2);

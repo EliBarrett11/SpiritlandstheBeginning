@@ -1,6 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { PLANET_RADIUS } from './planet';
 import { villageCount, villageDir } from './villages';
+import { MATCH_SCALE } from '../sim/planetConstants';
+import { TICKS_PER_SECOND } from '../sim/world';
+import { VILLAGE_DIAMETER_M } from '../sim/terrain';
 
 /**
  * 400 graphics-only stand-in people, standing on the terrain (groundHeight) and keeping out of the sea and off steep slopes (NOT game rules: they use Math.random and frame time).
@@ -9,8 +12,10 @@ import { villageCount, villageDir } from './villages';
 export const TRIBE_COLOURS = [0x9e2f24, 0x2f4a7a, 0x2e7a4f, 0xd9a21b] as const; // madder, indigo, malachite, saffron
 export const PERSON_HEIGHT = 1.75;
 const PERSON_RADIUS = 0.25;
-const WALK_SPEED = 1.4; // m/s
-const VILLAGE_RADIUS = 45; // metres; people wander back if they stray further
+/** The Kin walk speed from the rules' match scale (2.5 m/s). */
+const WALK_SPEED = (MATCH_SCALE.kinWalkCmPerTick * TICKS_PER_SECOND) / 100;
+/** People wander back if they stray further than this from the centre (metres): 3/4 of the site's radius. */
+const VILLAGE_RADIUS = (VILLAGE_DIAMETER_M / 2) * 0.75;
 /** People look this far ahead for water and steep ground, metres. */
 const LOOK_AHEAD = 1.5;
 /** Never walk into ground lower than this (the sea), metres above sea level. */

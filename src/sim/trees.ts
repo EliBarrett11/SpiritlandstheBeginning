@@ -1,7 +1,7 @@
 import { FACE_POINTS, GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type Vec3i } from './cube';
 import { hash3 } from './noise';
-import { FX, forestMaskFx, noiseAt, smoothFx } from './forest';
+import { FX, forestMaskFx, noiseAt, smoothFx, VILLAGE_CLEAR_M } from './forest';
 import { classifyWater, LAKE } from './water';
 import type { Terrain } from './terrain';
 
@@ -27,7 +27,7 @@ export const TREE_RULES = {
   maxSlopeTan2Num: 1,
   maxSlopeTan2Den: 3,
   /** Village centres stay clear. */
-  villageClearM: 70,
+  villageClearM: VILLAGE_CLEAR_M,
   /** Trunks never closer than this. */
   minSpacingM: 1.8,
 } as const;

@@ -18,10 +18,11 @@ export const MIN_ALTITUDE = 10;
 /** Farthest zoom: the whole planet fills this fraction of the screen height. */
 export const PLANET_FILL = 0.85;
 /**
- * Tilt from straight down at the closest zoom, degrees. 67 on the 700 m planet (66 on the 500 m one): the
- * horizon dips less on a bigger planet, so 66 left only a 4.5% band of sky; 67 gives about 7%.
+ * Tilt from straight down at the closest zoom, degrees. 62 on the 200 m planet: the horizon dips about 18 deg
+ * from 10 m up, so the 67 used on the 700 m planet showed 20% sky; 62 gives about 8.5% (7.9% before) and a Kin
+ * about 1/8.4 of the screen height.
  */
-export const CLOSE_TILT_DEG = 67;
+export const CLOSE_TILT_DEG = 62;
 /** The close-up flattening has eased down to this tilt by KNEE_ALTITUDE. */
 export const KNEE_TILT_DEG = 50;
 export const KNEE_ALTITUDE = 60;
@@ -38,6 +39,9 @@ export const MAX_ALTITUDE = (() => {
   const alpha = Math.atan(PLANET_FILL * Math.tan(half));
   return PLANET_RADIUS / Math.sin(alpha) - PLANET_RADIUS;
 })();
+
+/** How far past the horizon a 60 m peak still shows, plus a margin (metres). */
+const PEAK_REACH = Math.sqrt((PLANET_RADIUS + 60) ** 2 - PLANET_RADIUS ** 2) + 10;
 
 const LOG_MIN = Math.log(MIN_ALTITUDE);
 const LOG_MAX = Math.log(MAX_ALTITUDE);
@@ -322,8 +326,8 @@ export class CameraRig {
     const height = r - (PLANET_RADIUS + this.groundHeight(_v1.copy(eye).divideScalar(r)));
     cam.near = MathUtils.clamp(height * 0.25, 0.1, 1000);
     const horizon = Math.sqrt(Math.max(0, r * r - PLANET_RADIUS * PLANET_RADIUS));
-    // + 260 m: a 60 m peak beyond the horizon is visible up to sqrt((R + 60)^2 - R^2) ~ 250 m past it.
-    cam.far = horizon + 260;
+    // A 60 m peak beyond the horizon is visible up to sqrt((R + 60)^2 - R^2) past it (166 m at R = 200), plus 10 m.
+    cam.far = horizon + PEAK_REACH;
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld(true);
   }

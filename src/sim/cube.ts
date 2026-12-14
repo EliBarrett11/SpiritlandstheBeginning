@@ -84,8 +84,14 @@ export function isqrt(x: number): number {
 
 const N2 = GRID_N * GRID_N;
 const SIX_N4 = 6 * N2 * N2;
-/** Integer sphere radius of spherify(): N * isqrt(6 N^4) / 64 (about 1,786,000 for N = 360). */
-export const SPHERE_UNITS = Math.floor((GRID_N * isqrt(SIX_N4)) / 64);
+/**
+ * Spherify output scale: positions are divided by this. 64 on the 360-cell grid; 8 on the 104-cell one, so a unit
+ * stays a fraction of a millimetre and every product the rules form (distances squared, dot products) stays
+ * well under 2^53.
+ */
+const DIV = 8;
+/** Integer sphere radius of spherify(): N * isqrt(6 N^4) / DIV (344,409 for N = 104: about 1,722 units per metre on the 200 m planet). */
+export const SPHERE_UNITS = Math.floor((GRID_N * isqrt(SIX_N4)) / DIV);
 
 // spherify factor table: F[a][b] = isqrt(6N^4 - 3N^2(a^2 + b^2) + 2 a^2 b^2) for |a|, |b| <= N, a, b of the grid's parity.
 const TABLE = (() => {
@@ -103,15 +109,15 @@ const TABLE = (() => {
 /**
  * Integer "spherified cube" position (the same mapping render/terrainMath.ts draws, in integers):
  *   x' = x * sqrt(1 - y^2/2 - z^2/2 + y^2 z^2 / 3) for coordinates scaled to [-1, 1].
- * Output radius is SPHERE_UNITS (about 1284 units per metre). Used for noise and distances in the rules.
+ * Output radius is SPHERE_UNITS (about 1,722 units per metre at 200 m radius). Used for noise and distances in the rules.
  */
 export function spherifyInt(p: Vec3i): [number, number, number] {
   const ax = Math.abs(p[0]);
   const ay = Math.abs(p[1]);
   const az = Math.abs(p[2]);
   return [
-    Math.trunc((p[0] * TABLE[ay * (GRID_N + 1) + az]) / 64),
-    Math.trunc((p[1] * TABLE[ax * (GRID_N + 1) + az]) / 64),
-    Math.trunc((p[2] * TABLE[ax * (GRID_N + 1) + ay]) / 64),
+    Math.trunc((p[0] * TABLE[ay * (GRID_N + 1) + az]) / DIV),
+    Math.trunc((p[1] * TABLE[ax * (GRID_N + 1) + az]) / DIV),
+    Math.trunc((p[2] * TABLE[ax * (GRID_N + 1) + ay]) / DIV),
   ];
 }

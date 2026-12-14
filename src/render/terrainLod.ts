@@ -7,7 +7,7 @@ import { SEABED_CULL_M } from './seaLook';
  * Terrain level of detail (pure maths, no Three.js renderer, so it is testable in Node).
  *
  * Each cube face is a quadtree of square chunks. Every chunk is a (P+1) x (P+1) vertex grid with a skirt.
- * Level 0 is a whole face (17 m vertex spacing); level MAX_LEVEL has 1.07 m spacing.
+ * Level 0 is a whole face (3.9 m vertex spacing); level MAX_LEVEL has 0.98 m spacing.
  * A chunk splits when the camera is closer than SPLIT x its size. Vertices morph smoothly towards the parent
  * chunk's shape as the distance approaches the parent's split distance, so a switch never pops (CDLOD style).
  * Skirts hang down from every edge to hide any hairline gap.

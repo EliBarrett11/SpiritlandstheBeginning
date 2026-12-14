@@ -35,8 +35,8 @@ export const NEAR_FADE = 12;
 export const MID_END = 150;
 export const MID_FADE = 30;
 const REBUILD_M = 6;
-/** Rules cells per spatial bucket (about 37 m). */
-const BUCKET_CELLS = 12;
+/** Rules cells per spatial bucket (about 39 m). */
+const BUCKET_CELLS = 13;
 const BUCKETS = GRID_N / BUCKET_CELLS;
 /** Trees sit this far into the ground (the root flare reaches 0.8 m below the origin, for slopes). */
 const SINK_M = 0.12;

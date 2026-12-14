@@ -14,10 +14,14 @@ import { FACES, copiesOf, pointIndex, type Terrain } from '../sim';
 
 export const R = PLANET_RADIUS_M;
 const N = GRID_N;
-/** Terrain LOD: quads per chunk side, and the deepest quadtree level. */
-export const CHUNK_QUADS = 64;
-export const LOD_MAX_LEVEL = 4;
-/** Finest mesh vertex spacing in grid cells (N / (16 x 64) = 0.35 cell, about 1.07 m). */
+/**
+ * Terrain LOD: quads per chunk side, and the deepest quadtree level. GRID_N / 2^LOD_MAX_LEVEL must be whole
+ * (104 / 4 = 26 cells per finest chunk). On the 200 m planet a face edge is 314 m, so level 0 has 3.9 m vertex
+ * spacing and level 2 has 0.98 m (it was 64 quads and 4 levels: 17 m to 1.07 m on the 700 m planet).
+ */
+export const CHUNK_QUADS = 80;
+export const LOD_MAX_LEVEL = 2;
+/** Finest mesh vertex spacing in grid cells (N / (4 x 80) = 0.325 cell, about 0.98 m). */
 export const FINE_STEP = N / (2 ** LOD_MAX_LEVEL * CHUNK_QUADS);
 const FINE_COUNT = 2 ** LOD_MAX_LEVEL * CHUNK_QUADS; // lattice points per face edge, minus one
 
@@ -154,6 +158,7 @@ export class HeightField {
   private readonly wx = [0, 0, 0, 0];
   private readonly wy = [0, 0, 0, 0];
   private readonly dir = new Float64Array(3);
+  private readonly tri = new Float64Array(9);
   private readonly fst: FaceST = { face: 0, s: 0, t: 0 };
 
   constructor(terrain: Terrain) {
@@ -171,7 +176,7 @@ export class HeightField {
 
   /**
    * Render-only: rounds off the grid stair-steps along steep cliff edges. Where the local slope is steep, a point
-   * moves most of the way to a 3 x 3 average of its neighbours. Face-edge points are left alone, so the copies on
+   * moves most of the way to a 3 x 3 average of its neighbours (at most 3.5 m). Face-edge points are left alone, so the copies on
    * neighbouring faces still agree. The game's height grid is not changed.
    */
   private smoothCliffs(): void {
@@ -190,7 +195,8 @@ export class HeightField {
           const steep = t * t * (3 - 2 * t) * 0.85;
           const avg =
             (4 * a[o] + 2 * (a[o - 1] + a[o + 1] + a[o - W] + a[o + W]) + a[o - W - 1] + a[o - W + 1] + a[o + W - 1] + a[o + W + 1]) / 16;
-          out[o] = a[o] + (avg - a[o]) * steep;
+          // Never more than 3.5 m: a tall step is rounded, not flattened.
+          out[o] = a[o] + Math.max(-3.5, Math.min(3.5, (avg - a[o]) * steep));
         }
       }
       this.h[f] = out;
@@ -300,9 +306,20 @@ export class HeightField {
     return this.hDraw(face, s, t, d[0], d[1], d[2]);
   }
 
+  /** Position (metres, planet centre at the origin) of a finest-lattice vertex, written into out[o..o+2]. */
+  private latticeVertex(face: number, li: number, lj: number, out: Float64Array, o: number): void {
+    const h = this.latticeHeight(face, li, lj);
+    const d = this.dir;
+    out[o] = d[0] * (R + h);
+    out[o + 1] = d[1] * (R + h);
+    out[o + 2] = d[2] * (R + h);
+  }
+
   /**
-   * Ground height (metres above sea level) at (face, s, t) on the finest terrain mesh:
-   * the flat triangle of the finest lattice, diagonal (0,0)-(1,1), the same split the mesh uses.
+   * Ground height (metres above sea level) at (face, s, t) on the finest terrain mesh: where the ray from the
+   * planet centre through (face, s, t) meets the flat triangle of the finest lattice, diagonal (0,0)-(1,1), the
+   * same split the mesh uses. (Interpolating the heights in grid coordinates instead is off by up to ~15 cm on
+   * steep ground on the 200 m planet, where a triangle spans a larger angle.)
    */
   groundAt(face: number, s: number, t: number): number {
     const S = s / FINE_STEP;
@@ -316,14 +333,21 @@ export class HeightField {
     if (j0 < 0) j0 = 0;
     const fx = S - i0;
     const fy = T - j0;
-    const h00 = this.latticeHeight(face, i0, j0);
-    const h11 = this.latticeHeight(face, i0 + 1, j0 + 1);
-    if (fx >= fy) {
-      const h10 = this.latticeHeight(face, i0 + 1, j0);
-      return h00 + fx * (h10 - h00) + fy * (h11 - h10);
-    }
-    const h01 = this.latticeHeight(face, i0, j0 + 1);
-    return h00 + fy * (h01 - h00) + fx * (h11 - h01);
+    const v = this.tri;
+    this.latticeVertex(face, i0, j0, v, 0);
+    this.latticeVertex(face, i0 + 1, j0 + 1, v, 3);
+    if (fx >= fy) this.latticeVertex(face, i0 + 1, j0, v, 6);
+    else this.latticeVertex(face, i0, j0 + 1, v, 6);
+    // Plane of the triangle: n = (B - A) x (C - A); the ray q (unit) meets it at distance n.A / n.q.
+    const ex = v[3] - v[0], ey = v[4] - v[1], ez = v[5] - v[2];
+    const fx2 = v[6] - v[0], fy2 = v[7] - v[1], fz2 = v[8] - v[2];
+    const nx = ey * fz2 - ez * fy2, ny = ez * fx2 - ex * fz2, nz = ex * fy2 - ey * fx2;
+    const q = this.dir;
+    cubeToDir(face, s, t, q);
+    const den = nx * q[0] + ny * q[1] + nz * q[2];
+    const num = nx * v[0] + ny * v[1] + nz * v[2];
+    if (Math.abs(den) < 1e-12) return Math.hypot(v[0], v[1], v[2]) - R;
+    return num / den - R;
   }
 
   /** groundAt for a direction (need not be unit length). */

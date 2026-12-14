@@ -1,6 +1,6 @@
 # Spiritlands: The Beginning — standing rules
 
-An original god game on a small 3D planet (radius 700 m), in a mature, hyper-realistic tribal style.
+An original god game on a small 3D planet (radius 200 m, `PLANET_RADIUS_M` in `src/sim/planetConstants.ts`; sized for hour-long 1v1 matches), in a mature, hyper-realistic tribal style.
 Chrome on Windows, WebGPU, Three.js 0.187.0 (`three/webgpu`, `WebGPURenderer`). 1 world unit = 1 metre; a person is ~1.75 m.
 
 ## Rules for every step

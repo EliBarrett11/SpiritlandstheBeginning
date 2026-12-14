@@ -12,7 +12,7 @@ import { GameCamera, type ViewSpec } from './render/camera';
 import { settings, saveSettings } from './ui/settings';
 import { StandIns } from './render/standins';
 import { setVillages, villageCount, villageDir } from './render/villages';
-import { setCanopyHeight, setGroundHeight } from './render/planet';
+import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet';
 import { CUTOUT_LAYER, TreeView } from './render/trees';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
 import { MAT, forestMask, materialWeights, numOps, villageMask } from './render/groundRules';
@@ -151,6 +151,16 @@ async function boot(): Promise<void> {
     stopRecording: () => stats.stopRecording(),
     standInDir: (i: number) => standIns?.dirOf(i) ?? null,
     villages: Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()),
+    /** Tools: screen pixel (x, y) of a ground point (direction, height m), and whether it faces the camera. */
+    project: (dir: number[], h = 0) => {
+      const c = cam.rig.camera;
+      const p = new THREE.Vector3(dir[0], dir[1], dir[2]).normalize();
+      const n = p.clone();
+      p.multiplyScalar(PLANET_RADIUS + h);
+      const facing = n.dot(c.position.clone().sub(p)) > 0;
+      p.project(c);
+      return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight, facing };
+    },
     terrainPending: () => terrain.pending,
     /** Places for screenshots: highest peak and a cliff coast near village 0 (directions). */
     landmarks: () => findLandmarks(world, heightField),
@@ -271,9 +281,10 @@ async function boot(): Promise<void> {
     });
     budget.measure('Shadows', () => {
       // Cascades reach further as the camera climbs; at the far zoom they cover the visible planet.
-      csm.maxFar = Math.min(cam.camera.far, Math.max(150, cam.rig.altitude * 4 + 120));
+      // (From the planet's size: at least 0.75 R, which covers the close-up view out past the horizon.)
+      csm.maxFar = Math.min(cam.camera.far, Math.max(0.75 * R, cam.rig.altitude * 4 + 0.6 * R));
       // Terrain out of view towards the sun still casts into it (long shadows at sunrise and sunset).
-      terrain.shadowReach.copy(sunV).multiplyScalar(sunV.dot(upV) > 0 ? Math.min(400, csm.maxFar) : 0);
+      terrain.shadowReach.copy(sunV).multiplyScalar(sunV.dot(upV) > 0 ? Math.min(2 * R, csm.maxFar) : 0);
       if (csm.camera) {
         csm.updateFrustums();
         scaleShadowBias(csm, sunV.dot(upV));

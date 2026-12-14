@@ -9,18 +9,26 @@ import { classifyWater } from './water';
  * Points on shared edges and corners are stored once per face; setHeight() keeps every copy identical.
  */
 
-/** Sphere units per metre (spherifyInt radius / planet radius), about 1284. */
+/** Sphere units per metre (spherifyInt radius / planet radius), about 1,722. */
 const UNITS_PER_M = SPHERE_UNITS / PLANET_RADIUS_M;
 const m = (metres: number): number => Math.round(metres * UNITS_PER_M);
 const ONE = 65536;
 
 export const MIN_HEIGHT_CM = -4000;
 export const MAX_HEIGHT_CM = 6000;
-/** Village sites are this many metres across, flat and grassy. */
-export const VILLAGE_DIAMETER_M = 120;
+/** Village sites are this many metres across, flat and grassy (120 m on the old 700 m planet). */
+export const VILLAGE_DIAMETER_M = 90;
+/** Village radius as a share of the old 120 m sites: the headland and plateau tests below scale with it. */
+const VS = VILLAGE_DIAMETER_M / 120;
+/**
+ * Every pair of villages is this far apart along the surface (metres). Four villages are as far apart as a sphere
+ * allows (a regular tetrahedron: 1.91 radii, about 382 m on the 200 m planet), give or take: every rival is the
+ * same walk away.
+ */
+export const VILLAGE_SPACING_M: readonly [number, number] = [340, 420];
 export const VILLAGE_COUNT = 4;
 /** Default planet seed (chosen for a good-looking headland at village 0). */
-export const DEFAULT_SEED = 3;
+export const DEFAULT_SEED = 1;
 
 const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
 /** Fixed-point smoothstep: 0 at e0, ONE at e1. */
@@ -163,15 +171,46 @@ interface Seeds {
 }
 
 const KNEE_CM = 4500;
-const CONTINENT_CELL = m(520);
-const CLIFF_CELL = m(160);
+/**
+ * Noise cells (metres). The large ones shrink with the planet so it still has several landmasses, bays and
+ * highlands: continents 520 -> 250 m (a smaller cell made landmasses too narrow to hold a 90 m village), mountain
+ * mask 300 -> 200 m. The local ones keep their size, or shrink a little (cliffiness, 160 -> 120 m), so hills,
+ * cliffs and ridges keep their slopes.
+ */
+const CONTINENT_CELL_M = 250;
+const CONTINENT_CELL = m(CONTINENT_CELL_M);
+/** Continent octaves (6 on the old planet): the finest stays about 16 m across, as it was. */
+const CONTINENT_OCTAVES = 5;
+const CLIFF_CELL = m(120);
 const HILL_CELL = m(90);
-const MTN_MASK_CELL = m(300);
+const MTN_MASK_CELL = m(200);
 const RIDGE_CELL = m(150);
+/** The meadow rise inland (15 m) runs over 0.6 of its old width, so smaller landmasses still climb. */
+const INLAND_FX = 39321;
+/**
+ * The coast profile (beach, cliff band, shelf, inland rise) is shaped along the continent value d, which changes
+ * faster per metre when the continent cell shrinks. Scaling d by this (fixed point) keeps those widths in metres
+ * as they were tuned (on a 520 m continent cell).
+ */
+const COAST_FX = Math.floor((ONE * CONTINENT_CELL_M) / 520);
+const coastD = (d: number): number => Math.floor((d * COAST_FX) / ONE);
+
+/** Fixed-point cosine (ONE = 1) of an angle in fixed-point radians, 0..pi: integer Taylor series. */
+export function cosFx(a: number): number {
+  const a2 = Math.floor((a * a) / ONE);
+  let term = ONE;
+  let sum = ONE;
+  for (let n = 1; n <= 10; n++) {
+    term = -Math.floor(Math.floor((term * a2) / ONE) / ((2 * n - 1) * 2 * n));
+    sum += term;
+  }
+  return sum;
+}
 
 /** Raw generated height (before villages), in cm, for a point with sphere position s. */
-function baseHeight(s: Vec3i, d: number, coastScale: number, cliffBoost: number, seeds: Seeds): { h: number; mtn: number } {
+function baseHeight(s: Vec3i, dRaw: number, coastScale: number, cliffBoost: number, seeds: Seeds): { h: number; mtn: number } {
   const [x, y, z] = s;
+  const d = coastD(dRaw);
   if (d <= -coastScale) return { h: MIN_HEIGHT_CM + 200, mtn: 0 }; // open sea: flat deep floor (saves the noise below)
   // Cliffiness: mostly 0 or 1, so a coast is either a beach or a cliff.
   const cl = fbm(x, y, z, CLIFF_CELL, 3, seeds.cliff);
@@ -184,7 +223,7 @@ function baseHeight(s: Vec3i, d: number, coastScale: number, cliffBoost: number,
   if (d <= -band) return { h: Math.max(MIN_HEIGHT_CM, sea), mtn: 0 };
   // Land: a narrow beach ramp and a wide inland ramp (both 0..ONE).
   const tBeach = smooth(0, Math.floor(coastScale / 10), d);
-  const t = smooth(0, Math.floor((coastScale * 3) / 2), d);
+  const t = smooth(0, Math.floor((Math.floor((coastScale * 3) / 2) * INLAND_FX) / ONE), d);
   // Gentle coast: beach 0.2..1.5 m, then meadow rising inland. Cliff coast: straight up to ~9 m at the shore line.
   const shore = mixFx(20 + Math.floor((tBeach * 130) / ONE), 900, cliff);
   let h = shore + Math.floor((t * 1500) / ONE);
@@ -194,7 +233,9 @@ function baseHeight(s: Vec3i, d: number, coastScale: number, cliffBoost: number,
   h += Math.floor((hills * Math.floor((mixFx(tBeach, ONE, cliff) * 650) / ONE)) / 20000) ;
   // Mountains: ridged crests inside a low-frequency mask, only well inland.
   const mm = fbm(x, y, z, MTN_MASK_CELL, 2, seeds.mtnMask);
-  const mtn = Math.floor((smooth(5500, 12500, mm) * smooth(Math.floor(coastScale / 4), Math.floor((coastScale * 6) / 5), d)) / ONE);
+  // (They start a quarter of the coast scale inland and are full at three quarters: 1/4 and 6/5 on the old planet,
+  // where landmasses were wider.)
+  const mtn = Math.floor((smooth(5500, 12500, mm) * smooth(Math.floor(coastScale / 4), Math.floor((coastScale * 3) / 4), d)) / ONE);
   if (mtn > 0) {
     const r = ridged(x, y, z, RIDGE_CELL, 4, seeds.ridges);
     const r2 = Math.floor((r * r) / ONE);
@@ -232,7 +273,7 @@ export function generateTerrain(seed: number): Terrain {
         p[k * 3] = s[0];
         p[k * 3 + 1] = s[1];
         p[k * 3 + 2] = s[2];
-        c[k] = fbm(s[0], s[1], s[2], CONTINENT_CELL, 6, seeds.continent);
+        c[k] = fbm(s[0], s[1], s[2], CONTINENT_CELL, CONTINENT_OCTAVES, seeds.continent);
       }
     }
     pos.push(p);
@@ -240,11 +281,12 @@ export function generateTerrain(seed: number): Terrain {
   }
   const sOf = (f: number, k: number): Vec3i => [pos[f][k * 3], pos[f][k * 3 + 1], pos[f][k * 3 + 2]];
 
-  // 2. Sea level: the median continent value gives about half land. Coast scale from the spread above it.
+  // 2. Sea level: a continent value just above the median gives about half land. Coast scale from the spread above it.
   const sub: number[] = [];
   for (let f = 0; f < 6; f++) for (let k = 0; k < FACE_POINTS; k += 7) sub.push(cont[f][k]);
   sub.sort((a, b) => a - b);
-  const thr = sub[Math.floor(sub.length / 2)];
+  // (55%, not the median: the land lifted around the three meadow villages adds a few percent back.)
+  const thr = sub[Math.floor((sub.length * 55) / 100)];
   const coastScale = Math.max(1, sub[Math.floor((sub.length * 85) / 100)] - thr);
 
   // 3. Coarse samples for choosing villages.
@@ -256,15 +298,16 @@ export function generateTerrain(seed: number): Terrain {
         const s = sOf(f, k);
         const d = cont[f][k] - thr;
         const b = baseHeight(s, d, coastScale, 0, seeds);
-        samples.push({ p: { face: f, i, j }, s, d, h: b.h, mtn: b.mtn });
+        // d is kept in coast units (metres from the shore read the same as on the old planet).
+        samples.push({ p: { face: f, i, j }, s, d: coastD(d), h: b.h, mtn: b.mtn });
       }
     }
   }
-  const buckets = new Buckets(m(150), samples);
+  const buckets = new Buckets(m(140 * VS), samples);
 
-  // 4. Village 0: a headland. Land within 70 m; between 75 and 140 m, a quarter to a half is sea, mostly on one side.
-  let v0: Sample | null = null;
-  let v0Score = -Infinity;
+  // 4. Village 0 candidates: headlands. Land within 54 m; between 58 and 105 m, a quarter to a half is sea, mostly
+  //    on one side. (On the old 120 m sites: 72, 78 and 140 m.) Best-scoring first.
+  const headlands: { c: Sample; score: number }[] = [];
   for (const c of samples) {
     if (c.d <= 0 || c.d > coastScale / 2 || c.mtn > 0 || c.p.i % 8 !== 0 || c.p.j % 8 !== 0) continue;
     let ok = true;
@@ -273,10 +316,10 @@ export function generateTerrain(seed: number): Terrain {
     let sx = 0;
     let sy = 0;
     let sz = 0;
-    buckets.near(c.s, m(140), (s, d2) => {
-      if (d2 <= m(72) * m(72)) {
+    buckets.near(c.s, m(140 * VS), (s, d2) => {
+      if (d2 <= m(72 * VS) * m(72 * VS)) {
         if (s.d <= Math.floor(coastScale / 12)) ok = false;
-      } else if (d2 >= m(78) * m(78)) {
+      } else if (d2 >= m(78 * VS) * m(78 * VS)) {
         ring++;
         if (s.d <= 0) {
           sea++;
@@ -289,83 +332,60 @@ export function generateTerrain(seed: number): Terrain {
     if (!ok || ring === 0 || sea === 0) continue;
     const frac = Math.floor((sea * 1000) / ring); // per mille
     if (frac < 250 || frac > 500) continue;
-    // One-sidedness: length of the mean offset of the sea samples, relative to ~110 m.
+    // One-sidedness: length of the mean offset of the sea samples, relative to the ring's middle radius.
     const mean2 = Math.floor((sx * sx + sy * sy + sz * sz) / (sea * sea));
-    const side = Math.floor((isqrt(mean2) * 1000) / m(110)); // per mille, ~1000 when all sea is on one side
-    const score = side * 2 - Math.abs(frac - 380);
-    if (score > v0Score) {
-      v0Score = score;
-      v0 = c;
-    }
+    const side = Math.floor((isqrt(mean2) * 1000) / m(110 * VS)); // per mille, ~1000 when all sea is on one side
+    headlands.push({ c, score: side * 2 - Math.abs(frac - 380) });
   }
-  // Fallback (never expected): highest-score land sample.
-  if (!v0) v0 = samples.reduce((a, b) => (b.d > a.d && b.mtn === 0 ? b : a));
-  const villages: Sample[] = [v0];
+  headlands.sort((a, b) => b.score - a.score || a.c.p.face - b.c.p.face || a.c.p.j - b.c.p.j || a.c.p.i - b.c.p.i);
 
-  // 5. Villages 1-3: flat inland meadows, as far as possible from the others.
-  const flatOk = new Map<Sample, number>();
-  for (const c of samples) {
-    if (c.d <= coastScale / 3 || c.mtn > 0 || c.p.i % 8 !== 0 || c.p.j % 8 !== 0) continue;
-    let ok = true;
-    let lo = Infinity;
-    let hi = -Infinity;
+  // 5. Villages 1-3 at the other corners of a regular tetrahedron around village 0, so every pair is the same
+  //    walk apart. The spin around village 0 is chosen for the best natural land at the three sites; the land
+  //    there is then lifted gently where needed (step 6) so each site is dry ground.
+  const villages = placeVillages(headlands.map((h) => h.c), samples, buckets, coastScale);
+  const v0 = villages[0];
+  const targets = villages.map((v, idx) => {
+    if (idx === 0) return 1000;
     let sum = 0;
     let n = 0;
-    buckets.near(c.s, m(95), (s) => {
-      if (s.d <= coastScale / 8 || s.mtn > 0) ok = false;
-      lo = Math.min(lo, s.h);
-      hi = Math.max(hi, s.h);
-      sum += s.h;
-      n++;
-    });
-    if (!ok || hi - lo > 900) continue;
-    flatOk.set(c, Math.floor(sum / n));
-  }
-  while (villages.length < VILLAGE_COUNT) {
-    let best: Sample | null = null;
-    let bestScore = -Infinity;
-    for (const c of flatOk.keys()) {
-      let minD2 = Infinity;
-      for (const v of villages) minD2 = Math.min(minD2, dist2(c.s, v.s));
-      const score = isqrt(minD2);
-      if (score > bestScore) {
-        bestScore = score;
-        best = c;
+    buckets.near(v.s, m(95 * VS), (q) => {
+      if (q.d > 0 && q.h > 0) {
+        sum += q.h;
+        n++;
       }
-    }
-    if (!best) {
-      // Fallback (never expected): farthest land sample.
-      best = samples.filter((s) => s.d > 0).reduce((a, b) => {
-        const da = Math.min(...villages.map((v) => dist2(a.s, v.s)));
-        const db = Math.min(...villages.map((v) => dist2(b.s, v.s)));
-        return db > da ? b : a;
-      });
-    }
-    villages.push(best);
-  }
-  const targets = villages.map((v, idx) => (idx === 0 ? 1000 : clamp(flatOk.get(v) ?? 1000, 700, 1300)));
+    });
+    return clamp(n ? Math.floor(sum / n) : 1000, 700, 1300);
+  });
+  /** Continent value the meadow sites are lifted to (raw units: coast units scaled back). */
+  const liftRaw = Math.floor((Math.floor(coastScale / 4) * ONE) / COAST_FX);
 
   // 6. Heights, village flattening, clamp. Every value is a function of the point's integer position, so copies agree.
-  const PLATEAU = m(66);
-  const REACH = PLATEAU + m(80);
+  const PLATEAU = m(66 * VS);
+  const REACH = PLATEAU + m(80 * VS);
   const heights: Int32Array[] = [];
   for (let f = 0; f < 6; f++) {
     const hArr = new Int32Array(FACE_POINTS);
     for (let k = 0; k < FACE_POINTS; k++) {
       const s = sOf(f, k);
-      const d = cont[f][k] - thr;
+      let d = cont[f][k] - thr;
+      // Meadow sites (villages 1-3): land well past the site and its blend (71 m), fading to the natural land by 90 m.
+      for (let v = 1; v < villages.length; v++) {
+        const d2 = dist2(s, villages[v].s);
+        if (d2 >= m(LIFT_OUT_M) * m(LIFT_OUT_M)) continue;
+        d = Math.max(d, mixFx(liftRaw, 0, smooth(m(LIFT_IN_M), m(LIFT_OUT_M), isqrt(d2))));
+      }
       // Village 0's coast is always a cliff (rocky headland like the key art).
       const dv0 = dist2(s, v0.s);
-      const boost = dv0 < m(260) * m(260) ? smooth(m(260), m(160), isqrt(dv0)) : 0;
+      const boost = dv0 < m(260 * VS) * m(260 * VS) ? smooth(m(260 * VS), m(160 * VS), isqrt(dv0)) : 0;
       let h = baseHeight(s, d, coastScale, boost, seeds).h;
       for (let v = 0; v < villages.length; v++) {
         const d2 = dist2(s, villages[v].s);
         if (d2 >= REACH * REACH) continue;
         const dist = isqrt(d2);
-        const und = Math.floor((gradNoise(s[0], s[1], s[2], m(70), seeds.undulate + v) * 40) / 20000);
+        const und = Math.floor((gradNoise(s[0], s[1], s[2], m(70 * VS), seeds.undulate + v) * 40) / 20000);
         const target = targets[v] + und;
         // Short blend where the land falls away (cliff to the sea), long blend where it rises inland.
-        const width = mixFx(m(14), m(70), smooth(-300, targets[v], h));
+        const width = mixFx(m(14 * VS), m(70 * VS), smooth(-300, targets[v], h));
         const t = smooth(PLATEAU, PLATEAU + width, dist);
         h = mixFx(target, h, t);
       }
@@ -376,6 +396,104 @@ export function generateTerrain(seed: number): Terrain {
 
   fillTinyLakes(heights);
   return new Terrain(seed | 0, heights, villages.map((v) => v.p));
+}
+
+/** Fixed-point radians of an arc of `metres` along the sea-level sphere. */
+export const arcFx = (metres: number): number => Math.floor((metres * ONE) / PLANET_RADIUS_M);
+const PI_FX = 205887;
+/** Fixed-point cosine and sine of any fixed-point angle. */
+const cosAny = (a: number): number => {
+  let x = ((a % (2 * PI_FX)) + 2 * PI_FX) % (2 * PI_FX);
+  if (x > PI_FX) x = 2 * PI_FX - x;
+  return cosFx(x);
+};
+const sinAny = (a: number): number => cosAny(a - (PI_FX >> 1));
+/** Regular tetrahedron: the other corners are at cos = -1/3 from the first, and 2 sqrt(2) / 3 out sideways. */
+const TET_COS = -21845;
+const TET_SIN = 61787;
+/** The meadow-site lift: full inside this radius, none beyond the outer one (metres). */
+const LIFT_IN_M = 95 * VS;
+const LIFT_OUT_M = 120 * VS;
+/** Spins tried around village 0. */
+const SPINS = 36;
+
+const cross = (a: Vec3i, b: Vec3i): Vec3i => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/** Scales an integer vector to length SPHERE_UNITS. */
+const toSphere = (big: Vec3i): Vec3i => {
+  // (Cross products of sphere positions are ~1e11: cut them down first so every product stays under 2^53.)
+  const a: Vec3i = [Math.trunc(big[0] / 4096), Math.trunc(big[1] / 4096), Math.trunc(big[2] / 4096)];
+  const l = isqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+  return [Math.floor((a[0] * SPHERE_UNITS) / l), Math.floor((a[1] * SPHERE_UNITS) / l), Math.floor((a[2] * SPHERE_UNITS) / l)];
+};
+
+/** How good a meadow the land around p is: dry, low relief, no mountain (higher is better). */
+function meadowScore(p: Vec3i, buckets: Buckets, coastScale: number): number {
+  let wet = 0;
+  let n = 0;
+  let lo = Infinity;
+  let hi = -Infinity;
+  let mtn = 0;
+  buckets.near(p, m(95 * VS), (q) => {
+    n++;
+    if (q.d <= Math.floor(coastScale / 12)) wet++;
+    else {
+      lo = Math.min(lo, q.h);
+      hi = Math.max(hi, q.h);
+    }
+    mtn = Math.max(mtn, q.mtn);
+  });
+  if (n === 0) return -1e9;
+  const relief = hi > lo ? hi - lo : 0;
+  return -Math.floor((wet * 4000) / n) - Math.floor(relief / 2) - Math.floor((mtn * 3000) / ONE);
+}
+
+/**
+ * Village 0 on a headland (best first, the first six tried); villages 1-3 at the other tetrahedron corners, spun
+ * about village 0 for the best meadows. Each site snaps to the nearest coarse sample.
+ */
+function placeVillages(headlands: Sample[], samples: Sample[], buckets: Buckets, coastScale: number): Sample[] {
+  const starts = headlands.length ? headlands.slice(0, 6) : [samples.filter((q) => q.d > 0).reduce((a, b) => (b.d > a.d ? b : a))];
+  let best: Sample[] = [];
+  let bestScore = -Infinity;
+  for (const v0 of starts) {
+    const n = v0.s;
+    // A basis around n: e1 perpendicular to n (from the axis least aligned with it), e2 = n x e1.
+    const ax = Math.abs(n[0]) <= Math.abs(n[1]) && Math.abs(n[0]) <= Math.abs(n[2]) ? 0 : Math.abs(n[1]) <= Math.abs(n[2]) ? 1 : 2;
+    const axis: Vec3i = [ax === 0 ? 1 : 0, ax === 1 ? 1 : 0, ax === 2 ? 1 : 0];
+    const e1 = toSphere(cross(n, axis));
+    const e2 = toSphere(cross(n, e1));
+    for (let k = 0; k < SPINS; k++) {
+      const set: Sample[] = [v0];
+      let score = 0;
+      for (let c = 0; c < 3; c++) {
+        const phi = Math.floor((2 * PI_FX * (k * 3 + c * SPINS)) / (3 * SPINS));
+        const cs = cosAny(phi);
+        const sn = sinAny(phi);
+        const p: Vec3i = [0, 1, 2].map((q) =>
+          Math.floor((n[q] * TET_COS) / ONE) + Math.floor((Math.floor((e1[q] * cs) / ONE) * TET_SIN + Math.floor((e2[q] * sn) / ONE) * TET_SIN) / ONE),
+        ) as unknown as Vec3i;
+        let snap: Sample | null = null;
+        let sd = Infinity;
+        buckets.near(p, m(40), (q, d2) => {
+          if (d2 < sd) {
+            sd = d2;
+            snap = q;
+          }
+        });
+        if (!snap) {
+          score = -Infinity;
+          break;
+        }
+        set.push(snap);
+        score += meadowScore((snap as Sample).s, buckets, coastScale);
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = set;
+      }
+    }
+  }
+  return best;
 }
 
 /** Enclosed lakes narrower than this are filled in with land (they read as puddles at game scale). */

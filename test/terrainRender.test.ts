@@ -123,8 +123,8 @@ describe('terrain mesh', () => {
       // 20 random finest chunks (every 50th point picks a new one; edges and corners of faces included), 50 points in each.
       if (k % 50 === 0) {
         cf = k % 6;
-        cx0 = k === 0 ? 0 : k === 50 ? GRID_N - fine : Math.floor(rand() * 16) * fine;
-        cy0 = k === 0 ? 0 : k === 50 ? GRID_N - fine : Math.floor(rand() * 16) * fine;
+        cx0 = k === 0 ? 0 : k === 50 ? GRID_N - fine : Math.floor(rand() * 2 ** MAX_LEVEL) * fine;
+        cy0 = k === 0 ? 0 : k === 50 ? GRID_N - fine : Math.floor(rand() * 2 ** MAX_LEVEL) * fine;
       }
       const f = cf;
       const s = cx0 + rand() * fine;
@@ -233,7 +233,7 @@ describe('terrain mesh', () => {
     const m = new Matrix4();
     const sphere = new Sphere();
     let most = 0;
-    for (const alt of [10, 30, 60, 120, 300, 700, 1400, MAX_ALTITUDE]) {
+    for (const alt of [10, 30, 60, 120, 200, 400, MAX_ALTITUDE]) {
       for (const heading of [0, 90, 180, 270]) {
         rig.setView(new Vector3(d[0], d[1], d[2]), alt, heading);
         const cam = rig.camera;
