@@ -4,6 +4,161 @@ Newest entry at the top.
 
 ---
 
+## Step 4 — The sea (2026-12-14)
+
+The placeholder sea sphere is gone. The sea is now a moving water surface that follows the camera:
+- a swell with fine ripples;
+- colour by depth, from clear shallows through turquoise to slate blue;
+- reflections of the real sky, and the sun's glitter path;
+- shadows and haze;
+- foam on beaches and surf on rock;
+- wet sand that runs up the beach with each wave.
+
+Also in this step: the overlay now counts the main view apart from shadows and the depth prepass, and sunsets are warmer. No trees, grass, buildings, units or firelight.
+
+### Results
+Speed-test PC: Chrome on the RTX 4070 Ti Super, WebGPU, 2560 × 1440, 400 stand-ins. `npm run perf` → `docs/perf/step-04.json`.
+
+| | Step 4 | Step 3 |
+|---|---|---|
+| Average FPS / 1 % low | **59.95 / 59.1** | 59.9 / 56.2 |
+| Average GPU ms | **6.1** | 5.7 |
+| Main view: draws / triangles (steady view) | **45 / 0.53 M** (limits 200 / 1.5 M) | — |
+| Shadows + prepass: draws / triangles | 218 / 2.09 M (soft limits 400 / 3 M) | — |
+| All passes together | 263 / 2.61 M | 241 / 2.44 M |
+| Flight: frames over 20 ms | 3 of 6,839 (worst 50 ms) | 3 of 6,837 (worst 50.1 ms) |
+| Flight: avg / 1 % low FPS | 59.9 / 56.1 | 59.9 / 55.5 |
+| Flight: max main-view draws / triangles | 80 / 0.83 M | — |
+
+The three slow flight frames are reported as outside the game code: the frame before did little main-thread work. This is the same pattern as step 3.
+
+**Tests:** `npm test`: 83 passed (10 files). New `test/sea.test.ts`, 10 tests:
+- **Water colour:** deeper water is darker and less see-through.
+  - The seabed is clear at the edge and nearly hidden by the opaque depth.
+  - Sand under 1–4 m of water turns blue-green; deep water is slate blue.
+  - The seabed stops being drawn only where the water is already opaque.
+- **Foam:** zero in deep water and on dry land, strongest in the shallowest band, and it moves with the wave phase.
+- **Waves:**
+  - Never above 0.5 m, checked over 4,000 points and times; below the camera's 3 m clearance.
+  - Main sets 0.2–0.4 m crest to trough; every set 8–25 m long.
+  - The two wave groups share out every direction on the sphere.
+
+### Shots (`docs/shots/step-04/`, RTX)
+- The standard set: `close`, `mid`, `coast`, `mountain`, `planet`, `overlay`, the ground close-ups, and the times of day.
+- New for the sea:
+  - `beach-close` (12 m, foam);
+  - `cliff-surf` (40 m);
+  - `shallows` (60 m);
+  - `sunset-sea` (17:30, looking into the sun);
+  - `night-sea` (21:00, looking at the low moon);
+  - `planet-glint`.
+- Warmer sunset, before and after: `sunset-before-after-close.png` and `sunset-before-after-mid.png`. These are the same build, with the warming switched off and on.
+
+### Part 1: waves (`src/render/sea.ts`, numbers in `src/render/seaLook.ts`)
+- **Mesh:** a polar grid of 192 rings × 256 segments, centred under the camera and wrapped onto the sea-level sphere.
+  - The rings are spaced on an exponential curve: about 0.12 m apart under the camera at the closest zoom, getting coarser out to the horizon.
+  - The curve is solved each frame so the first ring follows the height (3 % of the altitude).
+  - One draw call; the GPU places the vertices.
+  - It never meets terrain chunks edge to edge, so there are no cracks. The shore is where the water surface passes through the ground, so there is no z-fighting either.
+- **Swell:** two groups of three Gerstner wave sets.
+  - Each group has one main set plus two sets 24–35° either side of it (one main wind direction with spread).
+  - Lengths are 8–21 m. Heights from mean to crest are 0.04–0.13 m, so the main sets are 0.24–0.26 m crest to trough.
+  - Why two groups: a world-space plane wave has no slope where its direction points straight up out of the sphere. The two groups travel along different world axes, and each fades out near its own dead spot. Weights are (1 − n·axis²)², normalised.
+  - Highest possible crest: 0.245 m, tested.
+- **Ripples:** two octaves of drifting 3D noise perturb the normal.
+- **Distance fades:** each swell set fades out by distance in the vertex shader (from 4 to 10 wavelengths) and in the pixel shader (from 25 to 70). The ripples fade out by 35 m and 90 m. Roughness rises with distance and takes over from the lost detail.
+- **Results:** no tiling, because noise and swell are both world-space and aperiodic in combination. No distant shimmer, because detail is replaced by roughness before it gets smaller than a pixel.
+- Waves are graphics only; the camera's sea-level clearance and the stand-ins do not see them.
+
+### Part 2: colour by depth
+- **Depth map:** the ground height under every point of the sea comes from a 320² × 6 half-float height cube. It is baked once at load from the height field (about 0.3 s) and also stores the ground's steepness.
+- **Ground under water:** the ground shader tints itself by its own depth, so the seabed and the water colour come from one place.
+  - Light crosses the water down to the ground and back up to the eye, bent towards vertical at the surface.
+  - Absorption per metre is (0.45, 0.075, 0.06), so red goes first.
+  - What is absorbed is replaced by the water's own colour: turquoise (0.03, 0.15, 0.165) in the shallows, blending to slate blue (0.024, 0.052, 0.078) between 1.5 and 7 m.
+  - The flat seabed is pale sea sand, so 0–4 m of water over it reads turquoise.
+- **Refraction wobble:** in the shallows the seabed texture coordinates wobble by up to 4.5 cm with the moving surface.
+- **Opaque deep water:** the sea surface becomes fully opaque between 6.5 and 9.5 m depth. Terrain chunks entirely below −10 m are now culled; before, anything below −0.6 m was culled because the old sea was opaque.
+
+### Part 3: reflections and light
+- **Sky reflection:** a new 128 × 64 all-around sky table (12-step march), drawn with the other sky tables, only when the camera or the sun moves. The sea reads it by reflected direction, with Schlick Fresnel (F0 0.02).
+- The sky light's cheap stand-in reflection is switched off on the sea, so the sky is not counted twice.
+- **Sun and moon paths:** the standard lighting with a low roughness:
+  - 0.075 near the camera, 0.155 past 120 m, 0.255 from space.
+  - Rough enough for a glittering path instead of a pinpoint, and a soft glint from space.
+  - The colour is the sun's colour through the air: golden at sunset, faint blue for the moon.
+- **Shadows and haze:** the sea receives the cascaded shadows of terrain and stand-ins. The haze applies to it like any other surface.
+- SSR: not added; for later if wanted.
+
+### Part 4: shoreline
+- **Beach foam** (`foamAmount` in `seaLook.ts`, the same formula in the shader):
+  - A thin line at the water's edge.
+  - Wash lines every 0.55 m of depth that move towards the shore at 1.25 rad/s, fading out by 1.6 m depth.
+  - Broken up by two noise layers so it never forms a solid ring.
+- **Surf on rock:**
+  - Distance to the shore is estimated as depth ÷ the ground's steepness (from the height cube).
+  - Where the ground below is steep, foam fills the first 1–7 m out from the rock and pulses as waves arrive.
+- **Wet-sand run-up** (ground shader):
+  - Every 7.5 s the damp band runs up the beach to about 0.48 m above sea level, then dries back from the top.
+  - The rhythm drifts along the coast, so the whole beach does not breathe at once.
+  - Gentle sand only; the darkening is three-quarters of the existing damp-sand tone.
+- No art: all foam is noise in code.
+
+### Part 5: from space
+- The roughness rises with distance, so the sun shows as a soft glint on the sea from the farthest zoom.
+- Shallow shelves around coasts read turquoise against deep slate blue, as in style bible r2-6.
+
+### Part 6: budget and overlay
+- **Sea, main thread:** 0.00 ms of its 1.0 ms target. Each frame it only recentres the grid and solves the ring curve.
+- **Sea, GPU:** **0.18 ms** over a coast at 40 m (5.34 ms with the sea against 5.16 ms without; `seaCost` in the perf JSON).
+- **Other parts:** Terrain 0.06, Units 0.35, Shadows 0.01, Colour and effects 0.17 (the new reflection table adds to this when the camera moves).
+- **Other GPU A/B results:** ground textures 1.77 ms; shadows 0.66 ms (measurable this time); AO, haze, bloom and grade 0.26 ms.
+- **Overlay:**
+  - The first count line shows the **main view only** (the scene pass and the canvas), against the 200 draws / 1.5 M triangles limits.
+  - A new line shows **shadows + prepass** (shadow cascades, the depth prepass and the small table and effect passes) against a soft limit of 400 draws / 3 M triangles. It turns red only above that.
+  - Counted by wrapping `renderer.info.update` and checking which render target is bound.
+- **`npm run perf`:**
+  - Writes `shadowDrawCalls` and `shadowTriangles` beside the main-view numbers.
+  - Adds a `seaCost` A/B: GPU time with the sea on and off, over a coast at 40 m.
+
+### Part 7: warmer sunset (`src/render/atmosphereGpu.ts`)
+- **Air:** below about 12° of sun elevation at the camera, the air on the sun's path gets denser in its colour-making part.
+  - The optical depth above red's, per channel, is multiplied by up to 2.5 (`DUSK_WARM` 1.5).
+  - So sunlight, the sun disc and the sky lit by it turn orange **without getting darker**.
+- **Haze:** the grey Mie haze thins by up to 45 % (`DUSK_MIE`), so the colours stay saturated.
+- **Midday:** both terms are zero above 12°, so midday is unchanged. No extra grading was needed.
+- **Sky opposite the sun:** the redder sunlight makes it pinker, but the game camera can tilt to at most 70° from straight down, so the shots show little of that side of the sky.
+
+### Notes for Elliott
+- **Please look at:** beaches, cliffs and open sea, at midday and at sunset (T and [ / ] change the time). Please send an F3 screenshot over a coast at about 40 m, with your thoughts.
+- **Shadow + prepass soft limit at 300 m:**
+  - In the `overlay` shot (village from 300 m), shadows + prepass read 325 draws and **3.02 M** triangles, just over the 3 M soft limit, so that line is red. The main view there is 71 / 0.76 M.
+  - Part of the rise is that ground between −0.6 and −10 m is now drawn (seen through the water), and it also goes through the prepass and the cascades.
+  - Speed is unaffected (60 fps). If you want, a later step can keep seabed chunks out of the shadow passes.
+- **Dotted contour lines on grass at about 120 m zoom** (`known-dotted-lines-120m.png`):
+  - They are still there. The same view with the step 3 ground shader shows them identically, so they are not from this step.
+  - The step 3 fix (`seamFade`) removed them up close, but not at this zoom. Left alone to keep to this step; worth a small ground step.
+- **Waterline lakes:** low inland basins below sea level fill with sea water (as they did with the old sphere). They now look like turquoise lagoons with foam rims.
+- **Sun path at sunset:** golden around the edge, but the centre of the glint still burns white, because the highlight is brighter than the tone mapper's range. A softer sun highlight on water would need a custom specular; noted for later.
+- **Night:** the moon path is faint (the moon is 3 % of the sun), visible in `night-sea` looking north-east at 21:00.
+- **One late fix after perf and shots:** two `smoothstep` calls in the ground shader had their edges reversed (undefined in WGSL), now written as 1 − smoothstep. There was no visible change on the RTX. Tests rerun: 83 passed.
+
+### Time report
+| Activity | Minutes |
+|---|---|
+| Reading and planning | 6 |
+| Coding | 12 |
+| Tests | 2 |
+| Shots and perf (mostly in the background) | 8 |
+| Fixing and tuning (colours, foam, surf, sunset, shot views) | 6 |
+| **Total** | **~34** |
+
+**Wasted time:**
+- About 4 minutes on look-around shots at the wrong place. The "sea" landmark is a direction from the village, not a nearby spot, so those views landed far away in a different time of day.
+- About 2 minutes on a broken crop.
+
+---
+
 ## Step 3 — Sky and light (2026-12-14)
 
 The flat blue gradient, fixed sun and hemisphere light are gone. Sky, haze and sunlight now come from one physically based atmosphere. The sun casts cascaded shadows; sky light, ambient occlusion, bloom and a colour grade finish the image. Time of day runs from sunrise through night. Three ground fixes are included. No water, trees, grass, buildings, units or firelight.

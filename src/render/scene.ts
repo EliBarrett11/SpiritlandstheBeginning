@@ -7,7 +7,6 @@ export { PLANET_RADIUS };
 
 export interface SceneParts {
   scene: THREE.Scene;
-  sea: THREE.Mesh;
   /** The sun (casts the cascaded shadows) and the moon (soft cool light, no shadows). */
   sun: SkyBodyLight;
   moon: SkyBodyLight;
@@ -15,20 +14,9 @@ export interface SceneParts {
   sky: SkyLight;
 }
 
-/** Sea (placeholder), sun, moon and sky light. The sky itself is the atmosphere's background (main). */
+/** Sun, moon and sky light (the sea is src/render/sea.ts). The sky itself is the atmosphere's background (main). */
 export function buildScene(): SceneParts {
   const scene = new THREE.Scene();
-
-  // Placeholder sea: an opaque, slightly shiny sphere at sea level (real water is step 4).
-  // 320 x 160 segments: the facets' sag (< 4 cm on the 700 m planet) is invisible at the close-up horizon and on beaches.
-  const sea = new THREE.Mesh(
-    new THREE.SphereGeometry(PLANET_RADIUS, 320, 160),
-    new THREE.MeshStandardNodeMaterial({ color: 0x3e5a6b, roughness: 0.35, metalness: 0 }),
-  );
-  sea.name = 'sea';
-  sea.matrixAutoUpdate = false;
-  sea.receiveShadow = true;
-  scene.add(sea);
 
   // Sun: white at the top of the air; the air colours it per point (lighting.ts). Shines from position to target.
   const sun = new SkyBodyLight(0xffffff, ATMO.sunIntensity);
@@ -46,7 +34,7 @@ export function buildScene(): SceneParts {
   sky.name = 'sky light';
   scene.add(sky);
 
-  return { scene, sea, sun, moon, sky };
+  return { scene, sun, moon, sky };
 }
 
 /** Points a sun/moon light along a unit world direction (towards the body). */

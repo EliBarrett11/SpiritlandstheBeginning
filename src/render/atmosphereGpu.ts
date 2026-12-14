@@ -7,7 +7,7 @@ import {
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose; the graph is checked when built. */
 type N = any;
 const {
-  Fn, Loop, clamp, dot, exp, float, floor, fract, getViewPosition, length, max, min, mix, normalize,
+  Fn, Loop, asin, atan, clamp, cos, log, dot, exp, float, floor, fract, getViewPosition, length, max, min, mix, normalize,
   output, positionWorld, pow, screenUV, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4,
 } = TSL as any;
 
@@ -21,6 +21,17 @@ const AP_SLICES = AP_COLS * AP_ROWS;
 const SKY_SCALE = 0.25;
 const SKY_STEPS = 20;
 const AP_STEPS = 10;
+/**
+ * Warmer low sun (step 4): below about 12 degrees the air on the sun's path is denser in its colour-making
+ * (blue and green) part, so sunlight and the sky near the sun turn orange without getting darker, and the grey
+ * haze thins so the colours stay saturated. Zero at midday.
+ */
+const DUSK_WARM = 1.5;
+const DUSK_MIE = 0.45;
+/** Reflection sky table (longitude x latitude) and its march steps. */
+const ENV_W = 128;
+const ENV_H = 64;
+const ENV_STEPS = 12;
 
 function halfTexture(data: Float32Array, w: number, h: number): THREE.DataTexture {
   const half = new Uint16Array(data.length);
@@ -75,12 +86,17 @@ export class Atmosphere {
   /** Star field rotation (the planet's turning). */
   readonly uStarRot = uniform(new THREE.Matrix3());
   readonly uTime = uniform(0);
+  /** 0 with the sun above ~12 degrees at the camera, 1 at sunset and below. */
+  readonly uLowSun = uniform(0);
   private readonly sizeTmp = new THREE.Vector2();
   readonly skyTarget: THREE.RenderTarget;
   readonly apTarget: THREE.RenderTarget;
+  /** All-around sky from the camera (world longitude x latitude), for reflections in the sea. */
+  readonly envTarget: THREE.RenderTarget;
+  private readonly envQuad: THREE.QuadMesh;
   private readonly skyQuad: THREE.QuadMesh;
   private readonly apQuad: THREE.QuadMesh;
-  private readonly last = new Float32Array(16 + 6 + 2);
+  private readonly last = new Float32Array(16 + 6 + 3);
   private dirty = true;
   /** Background (sky) node for scene.backgroundNode, and the haze node for scene.fogNode. */
   readonly backgroundNode: N;
@@ -104,7 +120,13 @@ export class Atmosphere {
     const opts = { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter };
     this.skyTarget = new THREE.RenderTarget(16, 16, opts);
     this.apTarget = new THREE.RenderTarget(AP_W * AP_COLS, AP_H * AP_ROWS, opts);
-    for (const t of [this.skyTarget.texture, this.apTarget.texture]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    this.envTarget = new THREE.RenderTarget(ENV_W, ENV_H, opts);
+    for (const t of [this.skyTarget.texture, this.apTarget.texture, this.envTarget.texture]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    this.envTarget.texture.wrapS = THREE.RepeatWrapping;
+    const envMat = new THREE.NodeMaterial();
+    envMat.name = 'sky reflection table';
+    envMat.fragmentNode = this.envTableNode();
+    this.envQuad = new THREE.QuadMesh(envMat);
 
     const skyMat = new THREE.NodeMaterial();
     skyMat.name = 'sky table';
@@ -127,7 +149,11 @@ export class Atmosphere {
     const uv = vec2(mu.mul(0.5).add(0.5), v);
     // Clamp into texel centres so the table's edges are not blended with the wrap.
     const c = clamp(uv, vec2(0.5 / T_W, 0.5 / T_H), vec2(1 - 0.5 / T_W, 1 - 0.5 / T_H));
-    return texture(this.transmittance, c).rgb;
+    const tr = max(texture(this.transmittance, c).rgb, vec3(1e-6));
+    // Low sun: extra optical depth in proportion to each channel's excess over red (the chromatic part only).
+    const tau = log(tr).negate();
+    const extra = max(tau.sub(tau.x), vec3(0)).mul(this.uLowSun.mul(DUSK_WARM));
+    return tr.mul(exp(extra.negate()));
   }
 
   /**
@@ -171,7 +197,7 @@ export class Atmosphere {
     const cm = dot(rd, m);
     const ray = vec3(...ATMO.rayleigh).mul(scale);
     const oz = vec3(...ATMO.ozone).mul(scale);
-    const mie = float(ATMO.mie * scale);
+    const mie = float(ATMO.mie * scale).mul(float(1).sub(this.uLowSun.mul(DUSK_MIE)));
     const prS = float(3 / (16 * Math.PI)).mul(cs.mul(cs).add(1));
     const prM = float(3 / (16 * Math.PI)).mul(cm.mul(cm).add(1));
     const g = ATMO.mieG;
@@ -209,6 +235,31 @@ export class Atmosphere {
       const { inscatter } = this.march(rd, len, SKY_STEPS, 1);
       return vec4(inscatter, 1);
     })();
+  }
+
+  private envTableNode(): N {
+    return Fn(() => {
+      const lon = screenUV.x.mul(2 * Math.PI).sub(Math.PI);
+      const lat = screenUV.y.sub(0.5).mul(Math.PI);
+      const rd = vec3(cos(lat).mul(cos(lon)), sin(lat), cos(lat).mul(sin(lon)));
+      const ro = this.uCamPos;
+      const tg = sphereNear(ro, rd, ATMO.bottom);
+      const len = select(tg.greaterThan(0), tg, float(1e6));
+      const { inscatter } = this.march(rd, len, ENV_STEPS, 1);
+      return vec4(inscatter, 1);
+    })();
+  }
+
+  /**
+   * Sky radiance seen along world direction d from near the camera (for reflections). Directions that would
+   * hit the ground read the sky just above the local horizon instead (the reflected ray leaves the sea).
+   */
+  skyEnv(d: N, up: N): N {
+    const du = dot(d, up);
+    const dd = normalize(d.add(up.mul(max(float(0.02).sub(du), 0))));
+    const u = atan(dd.z, dd.x).div(2 * Math.PI).add(0.5);
+    const v = asin(clamp(dd.y, -1, 1)).div(Math.PI).add(0.5);
+    return texture(this.envTarget.texture, vec2(u, v)).rgb;
   }
 
   /** Slice k (0..31) of the haze table ends at this distance (quadratic: fine slices near the camera). */
@@ -298,13 +349,17 @@ export class Atmosphere {
     this.uMoonDir.value.copy(moonDir);
     this.uApFar.value = camera.far;
     this.uTime.value = timeS;
+    const camUp = camera.position.length();
+    const sinEl = camUp > 0 ? camera.position.dot(sunDir) / camUp : 1;
+    const k = Math.min(1, Math.max(0, (sinEl - 0.02) / (0.21 - 0.02)));
+    this.uLowSun.value = 1 - k * k * (3 - 2 * k);
 
     // Redraw the tables only when the camera or the sun/moon changed.
     const l = this.last;
     let changed = this.dirty;
     const e = camera.matrixWorld.elements;
     for (let i = 0; i < 16; i++) if (l[i] !== e[i]) { l[i] = e[i]; changed = true; }
-    const vals = [sunDir.x, sunDir.y, sunDir.z, moonDir.x, moonDir.y, moonDir.z, camera.far, camera.projectionMatrix.elements[0]];
+    const vals = [this.uLowSun.value, sunDir.x, sunDir.y, sunDir.z, moonDir.x, moonDir.y, moonDir.z, camera.far, camera.projectionMatrix.elements[0]];
     for (let i = 0; i < vals.length; i++) if (l[16 + i] !== vals[i]) { l[16 + i] = vals[i]; changed = true; }
     const size = renderer.getDrawingBufferSize(this.sizeTmp);
     const w = Math.max(16, Math.round(size.x * SKY_SCALE));
@@ -320,6 +375,8 @@ export class Atmosphere {
     this.skyQuad.render(renderer);
     renderer.setRenderTarget(this.apTarget);
     this.apQuad.render(renderer);
+    renderer.setRenderTarget(this.envTarget);
+    this.envQuad.render(renderer);
     renderer.setRenderTarget(prev);
   }
 }

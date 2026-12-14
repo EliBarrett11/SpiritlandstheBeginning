@@ -1,6 +1,7 @@
 import { GRID_N } from '../sim/planetConstants';
 import { CHUNK_QUADS, HeightField, LOD_MAX_LEVEL, R, cubeToDir, valueNoise } from './terrainMath';
 import { forestMask, villageMask } from './groundRules';
+import { SEABED_CULL_M } from './seaLook';
 
 /**
  * Terrain level of detail (pure maths, no Three.js renderer, so it is testable in Node).
@@ -361,8 +362,8 @@ export function behindHorizon(c: Chunk, ex: number, ey: number, ez: number): boo
   return (vtDotVc * vtDotVc) / vt2 > vh2;
 }
 
-/** The sea is opaque: a chunk entirely below this height is never seen. */
-export const UNDERWATER_CULL_M = -0.6;
+/** The sea is opaque below SEABED_CULL_M (seaLook.ts): a chunk entirely below it is never seen. */
+export const UNDERWATER_CULL_M = SEABED_CULL_M;
 
 export interface SelectOptions {
   /** Camera (eye) position. */

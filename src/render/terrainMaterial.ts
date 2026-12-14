@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, max, mix,
-  normalGeometry, normalize, positionGeometry, positionWorld, pow, select, sin, smoothstep, texture,
+  normalGeometry, normalize, positionGeometry, positionWorld, pow, select, sin, smoothstep, sqrt, texture,
   transformNormalToView, uniform, vec2, vec3,
 } from 'three/tsl';
+import { seaTime } from './sea';
+import { ABSORB, WATER_DEEP, WATER_SHALLOW, WATER_TONE_DEPTH } from './seaLook';
 import { MAT, MAT_COUNT, materialWeights, snowWeight, type Ops } from './groundRules';
 import { FACE_SIZE_M, MORPH_START, SPLIT } from './terrainLod';
 import { R } from './terrainMath';
@@ -29,6 +31,7 @@ const tslOps: Ops<N> = {
 
 const SNOW = vec3(0.81, 0.8, 0.78); // linear of #e9e8e4
 const SEA_FLOOR = vec3(0.046, 0.06, 0.042); // linear of the old muddy sea-floor tone
+const SEABED_SAND = vec3(0.4, 0.35, 0.26); // pale sea sand on the flat seabed (turns turquoise under water)
 /** Fixed rotation per material (radians), so no two materials share a grid direction. */
 const ROTATION = [0.61, 2.03, 1.17, 2.71, 0.37, 1.83];
 /** Normal map strength per material (the maps are baked at full strength; this trims them in the shader). */
@@ -167,8 +170,12 @@ export function makeTerrainMaterial(tex: TerrainTextures, textured = true): THRE
     const q = planeOf(axis, p).mul(1 / 19);
     return vec2(noise2(q), noise2(q.add(vec2(17.3, 41.9)))).sub(0.5).mul(2.6);
   };
-  const warpMajor = warpOf(major).toVar('warpA');
-  const warpMedian = warpOf(median).toVar('warpB');
+  // Under shallow water the seabed wobbles a little (refraction through the moving surface).
+  const wob = float(1).sub(smoothstep(-0.25, 0.02, h)).mul(smoothstep(-5, -2.5, h)).mul(float(1).sub(smoothstep(15, 60, dist)));
+  const wobT = seaTime.mul(0.9);
+  const wobble = vec2(noise3(p.mul(0.7).add(vec3(wobT, 0, wobT.mul(0.6)))), noise3(p.mul(0.7).add(vec3(5.3, wobT, 2.1)))).sub(0.5).mul(wob.mul(0.09));
+  const warpMajor = warpOf(major).add(wobble).toVar('warpA');
+  const warpMedian = warpOf(median).add(wobble).toVar('warpB');
 
   interface Sample {
     col: N;
@@ -274,7 +281,13 @@ export function makeTerrainMaterial(tex: TerrainTextures, textured = true): THRE
   col = col.mul(float(1).add(m1.mul(0.16).add(m2.mul(0.2)).mul(far.mul(0.6).add(0.4))));
   col = col.mul(mix(vec3(1), vec3(1.06, 1.0, 0.9), m2.add(0.5).mul(far).mul(0.7)));
   // Damp sand: darker and smoother where the wet band left the sand texture.
-  const damp = wetW.mul(float(1).sub(pebbles)).mul(w[MAT.sand]).toVar('damp');
+  // Run-up: each wave wets the sand a little higher up the beach, which then dries back from the top. The
+  // rhythm drifts along the beach so the whole coast does not breathe at once.
+  const runPh = fract(seaTime.div(7.5).add(noise3(p.mul(1 / 21)).mul(2.2)));
+  const runTop = float(0.1).add(float(0.38).mul(smoothstep(0, 0.18, runPh)).mul(float(1).sub(smoothstep(0.18, 1, runPh).mul(0.85))));
+  const runWet = float(1).sub(smoothstep(runTop.sub(0.06), runTop.add(0.04), h.add(shoreJitter.mul(0.3)))).mul(smoothstep(-0.1, 0.05, h))
+    .mul(w[MAT.sand].add(w[MAT.wetsand])).mul(smoothstep(0.9, 0.97, c));
+  const damp = max(wetW.mul(float(1).sub(pebbles)).mul(w[MAT.sand]), runWet.mul(0.75)).toVar('damp');
   col = col.mul(mix(float(1), float(0.68), damp));
   rough = mix(rough, float(0.35), damp);
   const veg = w[0].add(w[5]); // grass + forest floor
@@ -288,8 +301,26 @@ export function makeTerrainMaterial(tex: TerrainTextures, textured = true): THRE
   pert = pert.mul(float(1).sub(snowW.mul(0.65)));
   rough = mix(rough, float(0.62), snowW);
 
-  // Deep sea floor darkens (seen from the shore through the water).
-  col = mix(col, SEA_FLOOR, float(1).sub(smoothstep(-1.4, -0.4, h)));
+  // Seabed: pale sand on the flats, muddy on slopes, darker in deep water.
+  const bedFlat = smoothstep(0.86, 0.95, c);
+  const bed = float(1).sub(smoothstep(-1.4, -0.4, h));
+  col = mix(col, mix(SEA_FLOOR, SEABED_SAND, bedFlat), bed);
+  // Under water: light crosses the water down to the ground and back up to the eye (bent towards straight
+  // down at the surface), losing red first; the water's own colour fills in what was absorbed (seaLook.ts).
+  const wd = max(h.negate(), 0);
+  const view = normalize(cameraPosition.sub(p));
+  const cv = clamp(dot(view, up), 0, 1);
+  const cRefr = sqrt(float(1).sub(float(1).sub(cv.mul(cv)).div(1.77)));
+  const path = wd.mul(float(1).add(float(1).div(cRefr)));
+  const trans = vec3(
+    exp2(path.mul(-ABSORB[0] / Math.LN2)),
+    exp2(path.mul(-ABSORB[1] / Math.LN2)),
+    exp2(path.mul(-ABSORB[2] / Math.LN2)),
+  );
+  const tone = mix(vec3(...WATER_SHALLOW), vec3(...WATER_DEEP), smoothstep(WATER_TONE_DEPTH[0], WATER_TONE_DEPTH[1], wd));
+  col = col.mul(trans).add(tone.mul(vec3(1).sub(trans)));
+  // Wet ground under water has no shine of its own (the water surface does the reflecting).
+  rough = mix(rough, float(1), float(1).sub(smoothstep(-0.15, 0.0, h)));
 
   // Mild grade toward the style bible's earthy palette: a touch of desaturation.
   const lum = dot(col, vec3(0.2126, 0.7152, 0.0722));

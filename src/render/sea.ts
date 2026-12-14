@@ -1,0 +1,288 @@
+import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+
+import type { Atmosphere } from './atmosphereGpu';
+import { PLANET_RADIUS } from './planet';
+import {
+  FOAM_DEPTH_M, FOAM_EDGE_M, FOAM_LINE_DEPTH, FOAM_SPEED, MAX_WAVE_HEIGHT, OPAQUE_DEPTH, WATER_DEEP, WAVE_GROUPS, waveK, waveOmega,
+} from './seaLook';
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose; the graph is checked when built. */
+type N = any;
+const {
+  attribute, cameraPosition, clamp, cos, cubeTexture, dot, exp, float, length, max, mix, mx_noise_float,
+  mx_noise_vec3, normalize, positionWorld, pow, reflect, sin, smoothstep, transformNormalToView, uniform, vec3,
+} = TSL as any;
+
+const R = PLANET_RADIUS;
+/** Rings (out from below the camera) and segments (around) of the sea grid. */
+const RINGS = 192;
+const SEGMENTS = 256;
+/** Height cube: texels per face edge (about 3.4 m at a face centre). */
+const CUBE_N = 320;
+
+/** Seconds of sea time (waves, foam, wet sand); shared with the ground shader. */
+export const seaTime = uniform(0);
+
+/**
+ * The sea: a camera-centred polar grid wrapped onto the sea-level sphere (fine rings under the camera, coarser
+ * out to the horizon), moved by two groups of Gerstner swell, with fine ripples, sky reflection, the sun's
+ * glitter path, depth colour and foam in the fragment shader.
+ *
+ * The ground below the water is tinted by the ground shader itself (it knows how deep it is); this surface adds
+ * what the water surface does: reflection, glint, foam, and the opaque deep-water body where the seabed stops
+ * being drawn.
+ */
+export class Sea {
+  readonly mesh: THREE.Mesh;
+  /** Ground height (m, red) and steepness (rise per metre, green) in every direction from the planet centre. */
+  readonly heightCube: THREE.CubeTexture;
+  private readonly uCentre = uniform(new THREE.Vector3(0, 1, 0));
+  private readonly uE1 = uniform(new THREE.Vector3(1, 0, 0));
+  private readonly uE2 = uniform(new THREE.Vector3(0, 0, 1));
+  private readonly uThetaMax = uniform(0.2);
+  private readonly uCurve = uniform(1);
+
+  constructor(ground: (x: number, y: number, z: number) => number, atmo: Atmosphere) {
+    this.heightCube = bakeHeightCube(ground);
+
+    // Grid: s (0 at the centre, 1 at the horizon) and the angle around. Positions are made in the shader.
+    const verts = (RINGS + 1) * SEGMENTS;
+    const grid = new Float32Array(verts * 2);
+    for (let r = 0; r <= RINGS; r++) {
+      for (let k = 0; k < SEGMENTS; k++) {
+        const i = r * SEGMENTS + k;
+        grid[i * 2] = r / RINGS;
+        grid[i * 2 + 1] = (k / SEGMENTS) * Math.PI * 2;
+      }
+    }
+    const index: number[] = [];
+    for (let r = 0; r < RINGS; r++) {
+      for (let k = 0; k < SEGMENTS; k++) {
+        const a = r * SEGMENTS + k;
+        const b = r * SEGMENTS + ((k + 1) % SEGMENTS);
+        const c = a + SEGMENTS;
+        const d = b + SEGMENTS;
+        index.push(a, c, b, b, c, d);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts * 3), 3));
+    geo.setAttribute('grid', new THREE.BufferAttribute(grid, 2));
+    geo.setIndex(index);
+
+    const mat = new THREE.MeshStandardNodeMaterial();
+    mat.name = 'sea';
+    mat.transparent = true;
+    mat.depthWrite = true;
+    // Premultiplied: the shader's colour is added in full, the ground behind is kept by (1 - alpha).
+    mat.blending = THREE.CustomBlending;
+    mat.blendSrc = THREE.OneFactor;
+    mat.blendDst = THREE.OneMinusSrcAlphaFactor;
+    mat.blendSrcAlpha = THREE.OneFactor;
+    mat.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+    mat.userData.ownSkyReflection = true; // the sky light skips its blurry stand-in reflection on the sea
+
+    // ---- vertex: grid -> sphere, plus the swell near the camera
+    const g = attribute('grid', 'vec2');
+    const span = exp(this.uCurve).sub(1);
+    const theta = this.uThetaMax.mul(exp(this.uCurve.mul(g.x)).sub(1)).div(span);
+    const dir = this.uCentre.mul(cos(theta)).add(this.uE1.mul(cos(g.y)).add(this.uE2.mul(sin(g.y))).mul(sin(theta)));
+    const base = dir.mul(R);
+    const vdist = length(base.sub(cameraPosition));
+    const wv = swell(base, dir, vdist, 4, 10);
+    mat.positionNode = base.add(wv.offset);
+
+    // ---- fragment
+    const p = positionWorld;
+    const up = normalize(p);
+    const dist = length(p.sub(cameraPosition)).toVar('seaDist');
+    const view = normalize(cameraPosition.sub(p));
+    // Swell slopes per pixel (no swimming: the grid moves, the wave field does not); fade each set out where it
+    // is too small to see and let roughness take over.
+    const sw = swell(p, up, dist, 25, 70);
+    // Ripples: two octaves of 3D noise drifting with the wind; their slopes perturb the normal.
+    const t = seaTime;
+    const drift = vec3(0.55, 0.12, 0.4).mul(t);
+    const r1 = mx_noise_vec3(p.mul(0.9).add(drift)).mul(float(1).sub(smoothstep(25, 90, dist))).mul(0.16);
+    const r2 = mx_noise_vec3(p.mul(2.6).sub(drift.mul(1.7))).mul(float(1).sub(smoothstep(10, 35, dist))).mul(0.09);
+    const ripple = r1.add(r2);
+    const slope = sw.slope.add(ripple.sub(up.mul(dot(ripple, up))));
+    const nrm = normalize(up.sub(slope)).toVar('seaN');
+    mat.normalNode = transformNormalToView(nrm);
+    // Roughness: glassy close up; wider glitter where the ripples fade (keeps the sun path, no shimmer), widest
+    // from space for a soft glint.
+    mat.roughnessNode = float(0.075).add(smoothstep(20, 120, dist).mul(0.08)).add(smoothstep(300, 2500, dist).mul(0.1));
+    mat.metalnessNode = float(0);
+
+    // Depth of water here (m) and the steepness of the ground below, from the height cube.
+    const hc = cubeTexture(this.heightCube, up).toVar('seaCube');
+    const depth = hc.r.negate().toVar('seaDepth');
+    const steep = hc.g;
+
+    // Fresnel (Schlick, water F0 0.02).
+    const nv = clamp(dot(nrm, view), 0, 1);
+    const fres = float(0.02).add(float(0.98).mul(pow(float(1).sub(nv), 5))).toVar('seaF');
+
+    // Foam (beach part as foamAmount in seaLook.ts, tested): wash lines coming in over the shallows, the shore line, and surf where waves hit steep rock.
+    const breakup = mx_noise_float(p.mul(0.55).add(drift.mul(0.3))).mul(0.5).add(0.5);
+    const fine = mx_noise_float(p.mul(2.2).sub(drift.mul(0.5))).mul(0.5).add(0.5);
+    const phase = t.mul(FOAM_SPEED).add(breakup.mul(2.5));
+    const shallow = float(1).sub(smoothstep(0, FOAM_DEPTH_M, depth));
+    const edge = float(1).sub(smoothstep(0, FOAM_EDGE_M, depth));
+    const line = pow(sin(phase.add(depth.div(FOAM_LINE_DEPTH).mul(Math.PI * 2))).mul(0.5).add(0.5), 6);
+    const beach = clamp(edge.mul(0.6).add(line.mul(shallow).mul(shallow)), 0, 1).mul(smoothstep(0.0, 0.02, depth));
+    // Distance to the shore (m) from depth / steepness of the ground below; surf a few metres out from rock.
+    const shoreDist = depth.div(max(steep, 0.05));
+    const surfZone = smoothstep(0.3, 0.8, steep).mul(float(1).sub(smoothstep(1.0, 7.0, shoreDist.add(breakup.mul(2.5)))));
+    const pulse = sin(t.mul(1.1).add(dot(p, vec3(0.23, 0.17, 0.29))).add(breakup.mul(4))).mul(0.5).add(0.5);
+    const surf = surfZone.mul(float(0.5).add(pulse.mul(0.6)));
+    const foamRaw = max(beach, surf);
+    const foam = clamp(foamRaw.mul(smoothstep(0.38, 0.72, breakup.mul(0.55).add(fine.mul(0.45)).add(foamRaw.mul(0.3)))), 0, 1)
+      .mul(float(1).sub(smoothstep(150, 600, dist)).mul(0.6).add(0.4))
+      .toVar('seaFoam');
+
+    // Opaque deep-water body (the seabed stops being drawn below SEABED_CULL_M).
+    const body = smoothstep(OPAQUE_DEPTH[0], OPAQUE_DEPTH[1], depth);
+    const deep = vec3(...WATER_DEEP);
+    const notF = float(1).sub(fres);
+    // Diffuse: the water body (lit like the ground) and foam (near-white).
+    mat.colorNode = mix(deep.mul(body).mul(notF), vec3(0.82, 0.84, 0.82), foam);
+    // Reflection of the sky.
+    const refl = atmo.skyEnv(reflect(view.negate(), nrm), up);
+    mat.emissiveNode = refl.mul(fres).mul(float(1).sub(foam));
+    mat.opacityNode = clamp(fres.add(notF.mul(max(body, foam))), 0, 1);
+
+    this.mesh = new THREE.Mesh(geo, mat);
+    this.mesh.name = 'sea';
+    this.mesh.frustumCulled = false;
+    this.mesh.receiveShadow = true;
+    this.mesh.renderOrder = 5; // after the ground it shows through
+    void MAX_WAVE_HEIGHT;
+  }
+
+  /** Recentres the grid under the camera and sizes it to the horizon. */
+  update(camera: THREE.PerspectiveCamera, timeS: number): void {
+    seaTime.value = timeS;
+    const c = camera.position;
+    const len = c.length();
+    const alt = Math.max(0.5, len - R);
+    const n = this.uCentre.value.copy(c).divideScalar(len);
+    // A tangent frame from the world axis least aligned with the centre.
+    const ax = Math.abs(n.x) < 0.6 ? _x : _z;
+    this.uE1.value.crossVectors(ax, n).normalize();
+    this.uE2.value.crossVectors(n, this.uE1.value);
+    // Out to the horizon, plus a margin.
+    const thetaMax = Math.min(Math.PI * 0.6, Math.acos(R / (R + alt)) + 0.04);
+    this.uThetaMax.value = thetaMax;
+    // Ring spacing under the camera follows the height (0.12 m at the closest zoom); solve the curve for it.
+    const first = THREE.MathUtils.clamp(alt * 0.03, 0.12, 4);
+    const want = (first * RINGS) / (R * thetaMax); // a / (e^a - 1) must equal this
+    let a = 1e-3;
+    if (want < 1) {
+      let lo = 1e-3;
+      let hi = 40;
+      for (let i = 0; i < 40; i++) {
+        const m = (lo + hi) / 2;
+        if (m / Math.expm1(m) > want) lo = m;
+        else hi = m;
+      }
+      a = (lo + hi) / 2;
+    }
+    this.uCurve.value = a;
+  }
+}
+
+const _x = new THREE.Vector3(1, 0, 0);
+const _z = new THREE.Vector3(0, 0, 1);
+
+/**
+ * The two swell groups at world point p with unit up `up`: the surface offset (vertical and the Gerstner
+ * sideways sway) and the surface slope (for the normal). Each set fades between fadeA and fadeB wavelengths of
+ * distance from the camera.
+ */
+function swell(p: N, up: N, dist: N, fadeA: number, fadeB: number): { offset: N; slope: N } {
+  const wx = pow(float(1).sub(up.x.mul(up.x)), 2);
+  const wz = pow(float(1).sub(up.z.mul(up.z)), 2);
+  const wsum = max(wx.add(wz), 1e-4);
+  let offset: N = vec3(0);
+  let slope: N = vec3(0);
+  WAVE_GROUPS.forEach((group, gi) => {
+    const gw = (gi === 0 ? wx : wz).div(wsum);
+    for (const w of group) {
+      const k = waveK(w);
+      const d = vec3(...w.dir);
+      const fade = float(1).sub(smoothstep(w.length * fadeA, w.length * fadeB, dist));
+      const amp = gw.mul(w.amp).mul(fade);
+      const th = dot(d, p).mul(k).sub(seaTime.mul(waveOmega(w))).add(w.phase);
+      const along = d.sub(up.mul(dot(d, up)));
+      const h = along.div(max(length(along), 1e-4));
+      offset = offset.add(up.mul(amp.mul(sin(th)))).add(h.mul(amp.mul(w.steep).mul(cos(th))));
+      slope = slope.add(h.mul(amp.mul(k).mul(cos(th))));
+    }
+  });
+  return { offset, slope };
+}
+
+/**
+ * Bakes the ground height (m) and steepness into a half-float cube map (WebGPU cube face order and axes; the
+ * lookup in three.js flips x, which the bake undoes).
+ */
+function bakeHeightCube(ground: (x: number, y: number, z: number) => number): THREE.CubeTexture {
+  const n = CUBE_N;
+  const heights: Float32Array[] = [];
+  const dir = (face: number, i: number, j: number): [number, number, number] => {
+    const sc = ((i + 0.5) / n) * 2 - 1;
+    const tc = ((j + 0.5) / n) * 2 - 1;
+    let x: number, y: number, z: number;
+    switch (face) {
+      case 0: [x, y, z] = [1, -tc, -sc]; break;
+      case 1: [x, y, z] = [-1, -tc, sc]; break;
+      case 2: [x, y, z] = [sc, 1, tc]; break;
+      case 3: [x, y, z] = [sc, -1, -tc]; break;
+      case 4: [x, y, z] = [sc, -tc, 1]; break;
+      default: [x, y, z] = [-sc, -tc, -1]; break;
+    }
+    const l = Math.hypot(x, y, z);
+    return [-x / l, y / l, z / l]; // undo the lookup's x flip
+  };
+  for (let f = 0; f < 6; f++) {
+    const h = new Float32Array(n * n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = ground(...dir(f, i, j));
+    heights.push(h);
+  }
+  const images = heights.map((h, f) => {
+    const data = new Uint16Array(n * n * 4);
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const k = j * n + i;
+        // Steepness from neighbours within the face (metres between texel centres from their directions).
+        const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
+        const j0 = Math.max(0, j - 1), j1 = Math.min(n - 1, j + 1);
+        const da = angle(dir(f, i0, j), dir(f, i1, j)) * R;
+        const db = angle(dir(f, i, j0), dir(f, i, j1)) * R;
+        const gx = (h[j * n + i1] - h[j * n + i0]) / Math.max(da, 1e-3);
+        const gy = (h[j1 * n + i] - h[j0 * n + i]) / Math.max(db, 1e-3);
+        data[k * 4] = THREE.DataUtils.toHalfFloat(Math.max(-60, Math.min(80, h[k])));
+        data[k * 4 + 1] = THREE.DataUtils.toHalfFloat(Math.min(8, Math.hypot(gx, gy)));
+        data[k * 4 + 2] = 0;
+        data[k * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
+      }
+    }
+    void f;
+    const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
+    return t;
+  });
+  const cube = new THREE.CubeTexture(images as unknown as HTMLImageElement[]);
+  cube.format = THREE.RGBAFormat;
+  cube.type = THREE.HalfFloatType;
+  cube.magFilter = THREE.LinearFilter;
+  cube.minFilter = THREE.LinearFilter;
+  cube.generateMipmaps = false;
+  cube.needsUpdate = true;
+  return cube;
+}
+
+function angle(a: readonly number[], b: readonly number[]): number {
+  return Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
+}

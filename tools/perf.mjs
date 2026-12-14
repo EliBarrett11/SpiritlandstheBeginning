@@ -64,6 +64,18 @@ try {
     effectsGpuMs: noShadows !== null && noEffects !== null ? r2(noShadows - noEffects) : null,
   };
 
+  // What the sea costs on the GPU (step 4): over a coast at about 40 m, sea on against sea off.
+  await page.evaluate(() => {
+    const g = window.__game;
+    const l = g.landmarks();
+    g.setView({ dir: l.cliffSea, altitude: 40, toward: l.cliff });
+  });
+  for (let i = 0; i < 40 && (await page.evaluate(() => window.__game.terrainPending())) > 0; i++) await sleep(500);
+  const seaOn = await fxRecord({ sea: true });
+  const seaOff = await fxRecord({ sea: false });
+  await page.evaluate(() => window.__game.setEffects({ sea: true }));
+  const seaCost = { seaOnGpuMs: seaOn, seaOffGpuMs: seaOff, seaGpuMs: seaOn !== null && seaOff !== null ? r2(seaOn - seaOff) : null };
+
   // Scripted flight: forward at a brisk pan speed with a gentle turn, through five zoom levels.
   const FLIGHT = [
     { altitude: 10, seconds: 8 },
@@ -162,8 +174,11 @@ try {
     avgGpuMs: r2(mean(rec.gpuMs)),
     drawCalls: Math.round(mean(rec.drawCalls)),
     triangles: Math.round(mean(rec.triangles)),
+    shadowDrawCalls: Math.round(mean(rec.shadowDraws)),
+    shadowTriangles: Math.round(mean(rec.shadowTriangles)),
     textureCost,
     fxCost,
+    seaCost,
     flight,
     budget: perf.budget.map((p) => ({ part: p.name, targetMs: p.targetMs, measuredMs: r2(p.measuredMs) })),
     consoleErrors: errors.slice(0, 20),
@@ -183,11 +198,14 @@ try {
     ['Average frame ms', result.avgFrameMs],
     ['Worst frame ms', result.worstFrameMs],
     ['Average GPU ms', result.avgGpuMs ?? 'n/a'],
-    ['Draw calls', result.drawCalls],
-    ['Triangles', result.triangles.toLocaleString('en-GB')],
+    ['Draw calls (main view)', result.drawCalls],
+    ['Triangles (main view)', result.triangles.toLocaleString('en-GB')],
+    ['Shadow + prepass draws', result.shadowDrawCalls],
+    ['Shadow + prepass tris', result.shadowTriangles.toLocaleString('en-GB')],
     ['Ground textures GPU ms', textureCost.gpuMsForTextures ?? `n/a (frame ms ${textureCost.texturedFrameMs} textured vs ${textureCost.untexturedFrameMs} plain)`],
     ['Shadows GPU ms', fxCost.shadowsGpuMs ?? 'n/a'],
     ['AO, haze, bloom, grade GPU ms', fxCost.effectsGpuMs ?? 'n/a'],
+    ['Sea GPU ms (coast, 40 m)', seaCost.seaGpuMs ?? 'n/a'],
     ['Flight: worst ms', `${flight.worstFrameMs} (${flight.framesOver20Ms} of ${flight.frames} frames over 20 ms)`],
     ['Flight: worst per pass', flight.worstPerPassMs.join(', ') + ' ms'],
     ['Flight: avg / 1% low FPS', `${flight.avgFps} / ${flight.low1Fps}`],

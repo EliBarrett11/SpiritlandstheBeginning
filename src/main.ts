@@ -4,6 +4,7 @@ import { createRenderer } from './render/gpu';
 import * as THREE from 'three/webgpu';
 import { aimLight, buildScene } from './render/scene';
 import { Atmosphere } from './render/atmosphereGpu';
+import { Sea } from './render/sea';
 import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighting';
 import { PostChain, type Effects } from './render/post';
 import { DAY_SECONDS, DEFAULT_HOUR, moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type V3 } from './render/timeOfDay';
@@ -40,12 +41,15 @@ async function boot(): Promise<void> {
   setGroundHeight((x, y, z) => heightField.groundDir(x, y, z));
   setVillages(world.terrain);
 
-  const { scene, sea, sun, moon, sky } = buildScene();
+  const { scene, sun, moon, sky } = buildScene();
   // Sky, haze and sun colour: one atmosphere model (step 3).
   const atmosphere = new Atmosphere();
   useAtmosphere(atmosphere);
   scene.backgroundNode = atmosphere.backgroundNode;
   scene.fogNode = atmosphere.fogNode;
+  // The sea (step 4): waves, depth colour, sky reflection, foam. Its depth map is baked from the height grid.
+  const sea = new Sea((x, y, z) => heightField.groundDir(x, y, z), atmosphere);
+  scene.add(sea.mesh);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const csm = setupSunShadows(sun);
@@ -77,6 +81,21 @@ async function boot(): Promise<void> {
     scene.add(standIns.mesh);
   }
   const post = new PostChain(renderer, scene, cam.camera);
+  // Draw counts split by pass: the main view (the scene pass and the canvas) against shadow cascades, the depth
+  // prepass and the small effect and table passes. The limits apply to the main view.
+  const passCounts = { draws: 0, tris: 0 };
+  {
+    const info = renderer.info as unknown as { update: (o: THREE.Object3D, count: number, inst: number) => void };
+    const base = info.update.bind(info);
+    info.update = (o, count, inst) => {
+      const rt = renderer.getRenderTarget();
+      if (rt === null || rt === post.mainTarget) {
+        passCounts.draws++;
+        if ((o as THREE.Mesh).isMesh) passCounts.tris += inst * (count / 3);
+      }
+      base(o, count, inst);
+    };
+  }
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyT') day.running = !day.running;
     else if (e.code === 'BracketLeft') day.hour = wrapHour(day.hour - 0.5);
@@ -135,8 +154,9 @@ async function boot(): Promise<void> {
     /** Tools only: the sun's shadow cascades, for tuning. */
     shadows: csm,
     /** Speed check: switch effects on or off to measure their cost. */
-    setEffects: (e: Partial<Effects> & { shadows?: boolean; haze?: boolean }) => {
+    setEffects: (e: Partial<Effects> & { shadows?: boolean; haze?: boolean; sea?: boolean }) => {
       if (e.shadows !== undefined) sun.castShadow = e.shadows;
+      if (e.sea !== undefined) sea.mesh.visible = e.sea;
       if (e.haze !== undefined) {
         scene.fogNode = e.haze ? atmosphere.fogNode : null;
       }
@@ -175,10 +195,8 @@ async function boot(): Promise<void> {
     const created0 = terrain.meshesCreated;
     budget.measure('Terrain', () => terrain.update(cam.camera));
     const terrainMs = performance.now() - tTerrain;
-    // The placeholder sea is a static sphere: no per-frame CPU work (its GPU cost is in the GPU total).
-    budget.measure('Sea', () => {
-      sea.visible = true;
-    });
+    // The sea follows the camera (its grid is recentred under it each frame).
+    budget.measure('Sea', () => sea.update(cam.camera, now / 1000));
 
     // Time of day: sun, moon, stars; then the atmosphere tables and the shadow cascades for this view.
     if (day.running) day.hour = wrapHour(day.hour + (24 * dts) / DAY_SECONDS);
@@ -213,12 +231,16 @@ async function boot(): Promise<void> {
     });
 
     const tRender = performance.now();
+    passCounts.draws = 0;
+    passCounts.tris = 0;
     post.render();
     const renderMs = performance.now() - tRender;
     stats.terrainChunks = terrain.drawn;
     stats.terrainPending = terrain.pending;
-    stats.drawCalls = renderer.info.render.drawCalls;
-    stats.triangles = renderer.info.render.triangles;
+    stats.drawCalls = passCounts.draws;
+    stats.triangles = passCounts.tris;
+    stats.shadowDraws = renderer.info.render.drawCalls - passCounts.draws;
+    stats.shadowTriangles = renderer.info.render.triangles - passCounts.tris;
     if (gpuInfo.timestamps) {
       renderer.resolveTimestampsAsync('render').then((ms) => {
         if (typeof ms === 'number' && ms > 0) stats.gpuMs = ms;

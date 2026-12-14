@@ -78,6 +78,8 @@ class SkyLightNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
       .mul(fill)
       .add(floor);
     builder.context.irradiance.addAssign(irr);
+    // The sea reflects the real sky itself (sea.ts).
+    if (builder.material?.userData?.ownSkyReflection) return null;
     // Specular: the sky's average radiance in the reflected direction (irradiance / pi), a cheap stand-in.
     const r = reflectVector; // world space
     const rad = atmo.skyIrradiance(p, r, sun).add(atmo.skyIrradiance(p, r, moon).mul(moonScale)).mul(fill).add(floor).mul(1 / Math.PI);

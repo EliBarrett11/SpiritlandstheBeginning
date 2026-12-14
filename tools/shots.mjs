@@ -1,4 +1,4 @@
-// npm run shots: close / mid / coast / mountain / planet / overlay PNGs at 2560 x 1440, 10 m ground close-ups,
+// npm run shots: close / mid / coast / mountain / planet / overlay PNGs at 2560 x 1440, 10 m ground close-ups, sea views,
 // and sunset / noon / night / day-night-line views.
 // ONLY=close,ground-beach limits the run to some shots (handy while tuning).
 import { mkdirSync } from 'node:fs';
@@ -46,6 +46,13 @@ try {
     { file: 'night-mid.png', view: { dir: village, altitude: 300, toward: lm.village0Sea }, overlay: false, time: 22.5 },
     // From space with the day/night line across the planet.
     { file: 'planet-terminator.png', view: { dir: village, altitude: 1e9, heading: 0 }, overlay: false, time: 18.5 },
+    // The sea (step 4): beach foam close up, surf on rock, turquoise shallows, the sun and moon paths, glint from space.
+    { file: 'beach-close.png', view: { dir: spots.sand ?? lm.village0Sea, altitude: 12, toward: lm.village0Sea }, overlay: false },
+    { file: 'cliff-surf.png', view: { dir: lm.cliffSea, altitude: 40, toward: lm.cliff }, overlay: false },
+    { file: 'shallows.png', view: { dir: spots.sand ?? lm.village0Sea, altitude: 60, toward: lm.village0Sea }, overlay: false },
+    { file: 'sunset-sea.png', view: { dir: lm.cliffSea, altitude: 30, heading: 250 }, overlay: false, time: 17.5 },
+    { file: 'night-sea.png', view: { dir: lm.cliffSea, altitude: 30, heading: 340 }, overlay: false, time: 21 },
+    { file: 'planet-glint.png', view: { dir: village, altitude: 1e9, heading: 0 }, overlay: false, time: 13 },
   ].filter((s) => !process.env.ONLY || process.env.ONLY.split(',').includes(s.file.replace('.png', '')));
   await sleep(1500);
   for (const s of shots) {

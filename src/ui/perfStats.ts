@@ -11,8 +11,12 @@ export interface PerfSnapshot {
   frameMsAvg: number;
   frameMsWorst: number;
   gpuMs: number | null;
+  /** Main view only (the limits apply to these). */
   drawCalls: number;
   triangles: number;
+  /** Shadow cascades, depth prepass and effect passes (soft limit). */
+  shadowDraws: number;
+  shadowTriangles: number;
   standIns: number;
   /** Terrain chunks drawn, and chunks still being built (0 when settled). */
   terrainChunks: number;
@@ -35,7 +39,10 @@ export interface FrameDetail {
   heapMB: number;
   altitude: number;
 }
-type Recording = { frameMs: number[]; gpuMs: number[]; drawCalls: number[]; triangles: number[]; detail: FrameDetail[] };
+type Recording = {
+  frameMs: number[]; gpuMs: number[]; drawCalls: number[]; triangles: number[]; shadowDraws: number[]; shadowTriangles: number[];
+  detail: FrameDetail[];
+};
 
 export class PerfStats {
   private samples: Sample[] = [];
@@ -45,6 +52,8 @@ export class PerfStats {
   gpuMs: number | null = null;
   drawCalls = 0;
   triangles = 0;
+  shadowDraws = 0;
+  shadowTriangles = 0;
   resolution = '';
   standIns = 0;
   terrainChunks = 0;
@@ -60,6 +69,8 @@ export class PerfStats {
       if (this.gpuMs !== null) this.recording.gpuMs.push(this.gpuMs);
       this.recording.drawCalls.push(this.drawCalls);
       this.recording.triangles.push(this.triangles);
+      this.recording.shadowDraws.push(this.shadowDraws);
+      this.recording.shadowTriangles.push(this.shadowTriangles);
       if (this.detail) this.recording.detail.push(this.detail);
     }
   }
@@ -69,7 +80,7 @@ export class PerfStats {
   }
 
   startRecording(): void {
-    this.recording = { frameMs: [], gpuMs: [], drawCalls: [], triangles: [], detail: [] };
+    this.recording = { frameMs: [], gpuMs: [], drawCalls: [], triangles: [], shadowDraws: [], shadowTriangles: [], detail: [] };
   }
 
   stopRecording(): Recording | null {
@@ -99,6 +110,8 @@ export class PerfStats {
       gpuMs: this.gpuMs,
       drawCalls: this.drawCalls,
       triangles: this.triangles,
+      shadowDraws: this.shadowDraws,
+      shadowTriangles: this.shadowTriangles,
       standIns: this.standIns,
       terrainChunks: this.terrainChunks,
       terrainPending: this.terrainPending,

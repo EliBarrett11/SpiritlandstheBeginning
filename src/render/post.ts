@@ -34,6 +34,10 @@ export class PostChain {
   private readonly bloomNode: N;
   private readonly graded: N;
   readonly effects: Effects = { ao: true, bloom: true, grade: true };
+  /** The main view's render target (draws into it, or into the canvas, count as the main view). */
+  get mainTarget(): THREE.RenderTarget | null {
+    return this.scenePass.renderTarget ?? null;
+  }
 
   constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
     this.pipeline = new THREE.RenderPipeline(renderer);
