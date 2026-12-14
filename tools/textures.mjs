@@ -1,10 +1,12 @@
-// npm run textures: turns Elliott's raw ground textures (art/raw/t1) into GPU-ready texture arrays in public/textures.
+// npm run textures: turns Elliott's raw ground textures (art/raw/t1, and the rock tiles of art/raw/t3) into GPU-ready
+// texture arrays in public/textures.
 // Offline only: the game loads the results as they are.
-//   terrain-colour.bc1   colour (sRGB), BC1, 6 layers, 1024 x 1024 with all mipmaps
+//   terrain-colour.bc1   colour (sRGB), BC1, 9 layers (6 ground, cliff, scree, boulder), 1024 x 1024 with all mipmaps
 //   terrain-normal.bc5   tangent-space normal x, y (z rebuilt in the shader), BC5
 //   terrain-surface.bc5  roughness, height, BC5
 //   terrain.json         layout, byte offsets, materials, tile sizes, average colours (for distance fading)
-// Also writes docs/shots/step-02b/textures-sheet.png.
+// Also writes docs/shots/step-02b/textures-sheet.png (the T1 rows) and docs/shots/step-05b/textures-rock.png (the T3
+// rock rows; tools/plantTextures.mjs adds them to the step 5b sheet).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { blur, compress, flattenTone, makeImage, makeSeamless, mipChain, normalMap, normalise, toLinear, toSrgb } from './texlib.mjs';
@@ -13,6 +15,7 @@ const SIZE = 1024;
 const RAW = 'art/raw/t1';
 const OUT = 'public/textures';
 const SHEET = process.env.SHEET_DIR || 'docs/shots/step-02b';
+const SHEET_T3 = 'docs/shots/step-05b';
 
 /**
  * Materials in layer order. tile: metres per texture repeat in the world. relief: metres of height that the
@@ -28,7 +31,90 @@ const MATERIALS = [
   { name: 'wetsand', tile: 3, relief: 0.03, rough: (h) => 0.22 + 0.5 * h * h },
   // The forest-floor photo is warmer and brighter than the rest: graded down toward the style bible's earth tones.
   { name: 'forestfloor', tile: 4, relief: 0.035, rough: (h) => 0.88 + 0.08 * h, grade: { sat: 0.72, gain: 0.8 } },
+  // Step 5b (art/raw/t3): rock walls with horizontal strata (drawn with the strata level), scree, and boulder stone.
+  // The t3 height maps sit a few pixels lower than their colour images: aligned by cross-correlation (align).
+  // Cliffs are lifted a little toward the reference art's lighter grey-brown.
+  { name: 'cliff', raw: 'art/raw/t3/t3_cliff', tile: 9, relief: 0.6, rough: (h) => 0.74 + 0.16 * (1 - h), grade: { sat: 0.85, gain: 1.18 }, align: true },
+  // heightAware 0 and a slight height blur: scree's sharp stones made the height-led seam blend flip between edge
+  // columns, and the hard height edges compressed badly at block borders (a visible seam).
+  { name: 'scree', raw: 'art/raw/t3/t3_scree', tile: 4.5, relief: 0.22, rough: (h) => 0.78 + 0.14 * (1 - h), align: true, heightAware: 0, heightBlur: 0.8 },
+  { name: 'boulder', raw: 'art/raw/t3/t3_boulder', tile: 2.5, relief: 0.05, rough: (h) => 0.7 + 0.2 * (1 - h), align: true },
 ];
+
+/** Luminance of an RGB image (0..1 floats) with its slow variation removed (for matching edges). */
+function highPass(img) {
+  const lum = makeImage(img.w, img.h, 1);
+  for (let i = 0; i < img.w * img.h; i++) lum.d[i] = 0.2126 * img.d[i * 3] + 0.7152 * img.d[i * 3 + 1] + 0.0722 * img.d[i * 3 + 2];
+  const lo = blur(lum, 6, false);
+  for (let i = 0; i < lum.d.length; i++) lum.d[i] -= lo.d[i];
+  return lum;
+}
+
+/**
+ * Finds the shift (dx, dy) in pixels that lines the height map up with the colour image: the one where the
+ * normalised cross-correlation of their high-passed brightness is largest (searched over +-14 px, sampled on
+ * every 3rd pixel of the middle of the image).
+ */
+function findShift(colour, height) {
+  const a = highPass(colour), b = highPass(height);
+  const W = a.w, H = a.h, M = 40, S = 14;
+  let best = -Infinity, bx = 0, by = 0;
+  for (let dy = -S; dy <= S; dy++)
+    for (let dx = -S; dx <= S; dx++) {
+      let sab = 0, saa = 0, sbb = 0;
+      for (let y = M; y < H - M; y += 3)
+        for (let x = M; x < W - M; x += 3) {
+          const va = a.d[y * W + x], vb = b.d[(y + dy) * W + x + dx];
+          sab += va * vb; saa += va * va; sbb += vb * vb;
+        }
+      const ncc = sab / Math.sqrt(saa * sbb);
+      if (ncc > best) { best = ncc; bx = dx; by = dy; }
+    }
+  return { dx: bx, dy: by, ncc: best };
+}
+
+/** Loads a PNG at its own size as 0..1 RGB floats. */
+async function loadFull(file) {
+  const { data, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const img = makeImage(info.width, info.height, 3);
+  for (let i = 0; i < img.d.length; i++) img.d[i] = data[i] / 255;
+  return img;
+}
+
+/** Square-crops (centre) and resizes a float RGB image to SIZE. */
+async function toSize(img) {
+  const buf = Buffer.alloc(img.w * img.h * 3);
+  for (let i = 0; i < buf.length; i++) buf[i] = Math.round(Math.min(1, Math.max(0, img.d[i])) * 255);
+  const side = Math.min(img.w, img.h);
+  const { data } = await sharp(buf, { raw: { width: img.w, height: img.h, channels: 3 } })
+    .extract({ left: Math.floor((img.w - side) / 2), top: Math.floor((img.h - side) / 2), width: side, height: side })
+    .resize(SIZE, SIZE, { kernel: 'lanczos3' })
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const out = makeImage(SIZE, SIZE, 3);
+  for (let i = 0; i < out.d.length; i++) out.d[i] = data[i] / 255;
+  return out;
+}
+
+/** Colour and height of a t3 tile, the height shifted onto the colour (edges cropped by the shift). */
+async function loadAligned(m) {
+  const colour = await loadFull(`${m.raw}.png`);
+  const height = await loadFull(`${m.raw}_height.png`);
+  const sh = findShift(colour, height);
+  const S = 16;
+  const w = colour.w - 2 * S, h = colour.h - 2 * S;
+  const c2 = makeImage(w, h, 3), h2 = makeImage(w, h, 3);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      for (let k = 0; k < 3; k++) {
+        c2.d[(y * w + x) * 3 + k] = colour.d[((y + S) * colour.w + x + S) * 3 + k];
+        h2.d[(y * w + x) * 3 + k] = height.d[((y + S + sh.dy) * height.w + x + S + sh.dx) * 3 + k];
+      }
+  console.log(`${m.name}: height map shifted by (${sh.dx}, ${sh.dy}) px onto the colour (correlation ${sh.ncc.toFixed(3)})`);
+  manifestShifts[m.name] = { dx: sh.dx, dy: sh.dy, ncc: +sh.ncc.toFixed(3) };
+  return { colour: await toSize(c2), height: await toSize(h2) };
+}
+const manifestShifts = {};
 
 async function loadRgb(file) {
   const meta = await sharp(file).metadata();
@@ -59,7 +145,8 @@ const sheetTiles = [];
 
 for (const [li, m] of MATERIALS.entries()) {
   const t0 = Date.now();
-  const colour = await loadRgb(`${RAW}/t1_${m.name}.png`);
+  const aligned = m.align ? await loadAligned(m) : null;
+  const colour = aligned ? aligned.colour : await loadRgb(`${RAW}/t1_${m.name}.png`);
   if (m.grade) {
     for (let i = 0; i < SIZE * SIZE; i++) {
       const c = [0, 1, 2].map((k) => toLinear(colour.d[i * 3 + k]));
@@ -76,10 +163,11 @@ for (const [li, m] of MATERIALS.entries()) {
     for (let i = 0; i < SIZE * SIZE; i++) lum.d[i] = 0.2126 * colour.d[i * 3] + 0.7152 * colour.d[i * 3 + 1] + 0.0722 * colour.d[i * 3 + 2];
     height = blur(lum, 1.2, false);
   } else {
-    const hRgb = await loadRgb(`${RAW}/t1_${m.name}_height.png`);
+    const hRgb = aligned ? aligned.height : await loadRgb(`${RAW}/t1_${m.name}_height.png`);
     height = makeImage(SIZE, SIZE, 1);
     for (let i = 0; i < SIZE * SIZE; i++) height.d[i] = hRgb.d[i * 3];
   }
+  if (m.heightBlur) height = blur(height, m.heightBlur, true);
   normalise(height, 0);
   if (m.name === 'grass') {
     // Brightness is only a stand-in for height: remove its slow variation so it doesn't bias blending.
@@ -95,7 +183,7 @@ for (const [li, m] of MATERIALS.entries()) {
   }
   // Even out large-scale tone (so tiles don't show a repeating patch), then make it tile.
   flattenTone(work, [0, 1, 2], 120);
-  const tiled = makeSeamless(work, 3, 11 + li, m.name === 'grass' ? 0 : 1);
+  const tiled = makeSeamless(work, 3, 11 + li, m.name === 'grass' ? 0 : (m.heightAware ?? 1));
 
   // Normal map from the seamless height; roughness from height and brightness.
   const pixelM = m.tile / SIZE;
@@ -174,22 +262,29 @@ for (const [key, [file, mips, bb]] of Object.entries(files)) {
   manifest.files[key] = { file, format: bb === 8 ? 'bc1' : 'bc5', bytes: data.length, levels };
   console.log(`Saved ${OUT}/${file} (${(data.length / 1048576).toFixed(2)} MB)`);
 }
+manifest.heightShifts = manifestShifts;
 writeFileSync(`${OUT}/terrain.json`, JSON.stringify(manifest, null, 1));
 console.log(`Saved ${OUT}/terrain.json`);
 
 // Sheet: one row per material: [2x2 colour][height][normal], 512 px each, with a label strip.
 mkdirSync(SHEET, { recursive: true });
 const cell = 512;
+async function writeSheet(rows, names, file) {
 const composites = [];
-for (const [i, t] of sheetTiles.entries()) {
+for (const [i, t] of rows.entries()) {
   for (const [j, buf] of [t.two, t.height, t.normal].entries()) {
     composites.push({ input: buf, raw: { width: cell, height: cell, channels: 3 }, left: 140 + j * (cell + 8), top: i * (cell + 8) });
   }
-  const label = `<svg width="140" height="${cell}"><text x="8" y="${cell / 2}" font-family="sans-serif" font-size="22" fill="#e6dcc6">${MATERIALS[i].name}</text></svg>`;
+  const label = `<svg width="140" height="${cell}"><text x="8" y="${cell / 2}" font-family="sans-serif" font-size="22" fill="#e6dcc6">${names[i]}</text></svg>`;
   composites.push({ input: Buffer.from(label), left: 0, top: i * (cell + 8) });
 }
-await sharp({ create: { width: 140 + 3 * (cell + 8), height: MATERIALS.length * (cell + 8), channels: 3, background: '#1d1611' } })
+await sharp({ create: { width: 140 + 3 * (cell + 8), height: rows.length * (cell + 8), channels: 3, background: '#1d1611' } })
   .composite(composites)
   .png()
-  .toFile(`${SHEET}/textures-sheet.png`);
-console.log(`Saved ${SHEET}/textures-sheet.png (each row: colour tiled 2x2, height, normal)`);
+  .toFile(file);
+console.log(`Saved ${file} (each row: colour tiled 2x2, height, normal)`);
+}
+const t1 = MATERIALS.filter((m) => !m.raw).length;
+await writeSheet(sheetTiles.slice(0, t1), MATERIALS.slice(0, t1).map((m) => m.name), `${SHEET}/textures-sheet.png`);
+mkdirSync(SHEET_T3, { recursive: true });
+await writeSheet(sheetTiles.slice(t1), MATERIALS.slice(t1).map((m) => m.name), `${SHEET_T3}/textures-rock.png`);

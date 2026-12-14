@@ -1,0 +1,698 @@
+import * as THREE from 'three/webgpu';
+import {
+  abs, attribute, cos, cross, dot, float, Fn, fract, int, length, max, mix, normalize, positionGeometry, pow, select, sin,
+  smoothstep, texture, transformNormalToView, uniform, uv, varying, vec3, vec4,
+} from 'three/tsl';
+import { GRID_N } from '../sim/planetConstants';
+import { decodeBC3, decodeBC5 } from './bcDecode';
+import { forestMask, MAT, materialWeights, numOps, snowWeight, villageMask } from './groundRules';
+import { seaTime } from './sea';
+import { grassVariation } from './terrainLod';
+import { cubeToDir, dirToFace, R, valueNoise, type FaceST, type HeightField } from './terrainMath';
+import { gustAt, uWind } from './trees';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type N = any;
+
+/**
+ * Ground cover (step 5b, render only; grass is not a game resource): meadow grass, small plants, and the code-built
+ * thin blades between grass clumps.
+ *
+ * Placement is fixed to the world: the planet's grid cells (~3 m) around the camera each get a list of instances,
+ * made once from a hash of the cell (so the same grass always stands in the same place) and cached. A cell's list
+ * follows the ground materials of groundRules.ts (grass where the ground shader paints grass, less and shorter on
+ * forest floor and near villages, none on rock, sand, wet sand, scree or village earth). Cells are built nearest
+ * first, a slice of time per frame. Per frame the CPU only re-collects the cell lists when the camera has moved.
+ *
+ * Every instance carries a random rank: the shader keeps it only while the density at its distance is above that
+ * rank, and shrinks it into the ground towards the end of the draw distance, so the field thins out and fades into
+ * the ground texture with no ring and no pop.
+ */
+
+/** Layout written by tools/plantTextures.mjs (public/textures/plants.json). */
+interface PlantManifest {
+  cardSize: number;
+  cards: { name: string; layer: number; aspect: number; base: [number, number]; coverage: number; avgLinear: number[] }[];
+  files: Record<'colour' | 'normal', { file: string; format: 'bc3' | 'bc5'; size: number; layers: number; bytes: number; levels: { size: number; offset: number; bytesPerLayer: number }[] }>;
+}
+
+export interface PlantTextures {
+  manifest: PlantManifest;
+  colour: THREE.Texture;
+}
+
+export async function loadPlantTextures(renderer: THREE.WebGPURenderer, software: boolean): Promise<PlantTextures> {
+  const base = `${import.meta.env.BASE_URL}textures/`;
+  const manifest = (await (await fetch(`${base}plants.json`)).json()) as PlantManifest;
+  const bc = (renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend === true && renderer.hasFeature('texture-compression-bc');
+  const info = manifest.files.colour;
+  const data = new Uint8Array(await (await fetch(`${base}${info.file}`)).arrayBuffer());
+  let tex: THREE.Texture;
+  if (bc) {
+    const mipmaps = info.levels.map((l) => ({ data: data.subarray(l.offset, l.offset + l.bytesPerLayer * info.layers), width: l.size, height: l.size }));
+    tex = new THREE.CompressedArrayTexture(mipmaps as unknown as ImageData[], info.size, info.size, info.layers, THREE.RGBA_S3TC_DXT5_Format);
+  } else {
+    const l = info.levels[0];
+    const out = new Uint8Array(l.size * l.size * 4 * info.layers);
+    for (let i = 0; i < info.layers; i++) {
+      const src = data.subarray(l.offset + i * l.bytesPerLayer, l.offset + (i + 1) * l.bytesPerLayer);
+      decodeBC3(src, l.size, l.size, out.subarray(i * l.size * l.size * 4, (i + 1) * l.size * l.size * 4));
+    }
+    tex = new THREE.DataArrayTexture(out, l.size, l.size, info.layers);
+    tex.generateMipmaps = true;
+  }
+  void decodeBC5;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.anisotropy = software ? 1 : 4;
+  tex.needsUpdate = true;
+  tex.name = 'plants-colour';
+  return { manifest, colour: tex };
+}
+
+// ---------------------------------------------------------------- placement helpers
+
+/** Cheap integer hash to 0..1. */
+export function hashU(a: number, b: number, c: number): number {
+  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+const smooth = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** What a cell's generator needs to know about the ground at its centre. */
+export interface CellInfo {
+  face: number;
+  i: number;
+  j: number;
+  /** Ground materials (groundRules.ts) at the centre. */
+  w: number[];
+  /** Height above sea (m), slope cos, forest and village masks, grass variation 0..1, lake nearness 0..1. */
+  h: number;
+  c: number;
+  forest: number;
+  village: number;
+  grassVar: number;
+  lake: number;
+  snow: number;
+  /** Centre direction. */
+  dir: number[];
+}
+
+/**
+ * A cache of per-cell instance lists around the camera, world-locked. `stride` floats per instance.
+ * gen(cell, rnd, place) fills a cell; place(s, t) returns the ground position (world, metres) at grid (s, t).
+ */
+export class CellCache {
+  private readonly cells = new Map<number, Float32Array>();
+  private wanted: number[] = [];
+  private readonly lastEye = new THREE.Vector3(1e9, 0, 0);
+  private pending = 0;
+  /** Instances collected after the last change, nearest cells first. */
+  count = 0;
+  changed = false;
+  built = 0;
+
+  constructor(
+    readonly name: string,
+    readonly stride: number,
+    readonly capacity: number,
+    private readonly hf: HeightField,
+    private readonly villages: ArrayLike<number>,
+    private readonly lake: (x: number, y: number, z: number) => number,
+    private readonly gen: (cell: CellInfo, out: number[], place: (s: number, t: number, o: number[]) => void) => void,
+  ) {}
+
+  /** Draw distance (m from the eye) of this layer: set by the quality knob. */
+  reach = 50;
+  /**
+   * Fraction of a cell's instances kept at a distance (m): each cell's list is sorted by rank (float 7), so the
+   * CPU sends only the prefix the shader would keep anyway (plus a margin), and far cells cost little.
+   */
+  keep: (dist: number) => number = () => 1;
+  private readonly centres = new Map<number, number[]>();
+  private lastFill = 0;
+  private unsent = 0;
+
+  private readonly fs: FaceST = { face: 0, s: 0, t: 0 };
+  private readonly d = new Float64Array(3);
+
+  /** Cell info at (face, i, j). */
+  private info(face: number, i: number, j: number): CellInfo {
+    const s = i + 0.5, t = j + 0.5;
+    const d = [0, 0, 0];
+    cubeToDir(face, s, t, d);
+    const hf = this.hf;
+    const h = hf.smooth(face, s, t);
+    const cell = ((Math.PI / 2) * R) / GRID_N;
+    const gx = (hf.smooth(face, s + 0.5, t) - hf.smooth(face, s - 0.5, t)) / cell;
+    const gy = (hf.smooth(face, s, t + 0.5) - hf.smooth(face, s, t - 0.5)) / cell;
+    const c = 1 / Math.sqrt(1 + gx * gx + gy * gy);
+    const forest = forestMask(d[0], d[1], d[2], this.villages);
+    const village = villageMask(d[0], d[1], d[2], this.villages);
+    // Broad slope ~ the cell slope here (cells are ~3 m); a little gentler so short banks stay grassy.
+    const w = materialWeights(numOps, h, c, forest, village, Math.min(1, c * 1.04));
+    return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dir: d };
+  }
+
+  private build(key: number): Float32Array {
+    const face = Math.floor(key / (GRID_N * GRID_N));
+    const rest = key - face * GRID_N * GRID_N;
+    const j = Math.floor(rest / GRID_N);
+    const i = rest - j * GRID_N;
+    const cell = this.info(face, i, j);
+    const out: number[] = [];
+    const d = this.d;
+    const hf = this.hf;
+    this.gen(cell, out, (s, t, o) => {
+      cubeToDir(face, s, t, d);
+      const g = hf.groundAt(face, s, t);
+      o[0] = d[0] * (R + g);
+      o[1] = d[1] * (R + g);
+      o[2] = d[2] * (R + g);
+      o[3] = g;
+    });
+    this.built++;
+    // Sort by rank so a prefix of the list is the instances with the lowest ranks.
+    const S = this.stride;
+    const n = out.length / S;
+    const order = Array.from({ length: n }, (_, k) => k).sort((a, b) => out[a * S + 7] - out[b * S + 7]);
+    const sorted = new Float32Array(out.length);
+    order.forEach((src, k) => {
+      for (let q = 0; q < S; q++) sorted[k * S + q] = out[src * S + q];
+    });
+    this.centres.set(key, [cell.dir[0] * (R + cell.h), cell.dir[1] * (R + cell.h), cell.dir[2] * (R + cell.h)]);
+    return sorted;
+  }
+
+  /**
+   * Per frame: re-collects the wanted cells when the eye has moved, builds missing ones (nearest first) for up
+   * to `budgetMs`, and writes the instance lists into `target` (nearest cells first). Sets `changed`.
+   */
+  update(eye: THREE.Vector3, target: Float32Array, budgetMs: number): void {
+    this.changed = false;
+    // Cells are built every frame (within budgetMs) but the lists are re-collected only after a 2.5 m move and
+    // re-sent only then, or at most 4 times a second while new cells come in (and once when the last is built):
+    // sending the whole list every frame cost frames of up to 150 ms in flight (step 5b perf).
+    const now = performance.now();
+    const moved = eye.distanceToSquared(this.lastEye) > 2.5 * 2.5;
+    if (moved) {
+      this.lastEye.copy(eye);
+      this.wanted = this.collect(eye);
+    }
+    let pending = 0;
+    let built = 0;
+    if (moved || this.pending > 0) {
+      const t0 = performance.now();
+      for (const key of this.wanted) {
+        if (this.cells.has(key)) continue;
+        if (performance.now() - t0 > budgetMs) {
+          pending++;
+          continue;
+        }
+        this.cells.set(key, this.build(key));
+        built++;
+      }
+    }
+    this.unsent += built;
+    const finished = this.pending > 0 && pending === 0;
+    this.pending = pending;
+    if (!moved && !(this.unsent > 0 && (finished || now - this.lastFill > 250))) return;
+    this.lastFill = now;
+    this.unsent = 0;
+    // Fill the target, nearest first, each cell's prefix for its distance.
+    let n = 0;
+    const S = this.stride;
+    for (const key of this.wanted) {
+      const all = this.cells.get(key);
+      if (!all) continue;
+      const c = this.centres.get(key)!;
+      const frac = Math.min(1, this.keep(Math.hypot(c[0] - eye.x, c[1] - eye.y, c[2] - eye.z) - 2.2) + 0.04);
+      let k = 0;
+      const total = all.length / S;
+      while (k < total && all[k * S + 7] < frac) k++;
+      if (k === 0) continue;
+      const list = all.subarray(0, k * S);
+      if (n + k > this.capacity) break;
+      target.set(list, n * S);
+      n += k;
+    }
+    this.count = n;
+    this.changed = true;
+    // Forget far cells when the cache grows large.
+    if (this.cells.size > 6000) {
+      const keep = new Set(this.wanted);
+      for (const key of this.cells.keys()) if (!keep.has(key)) {
+        this.cells.delete(key);
+        this.centres.delete(key);
+      }
+    }
+  }
+
+  /** Cells whose ground lies within reach of the eye, nearest first. */
+  private collect(eye: THREE.Vector3): number[] {
+    const r = eye.length();
+    const alt = r - R - this.hf.groundDir(eye.x / r, eye.y / r, eye.z / r);
+    const reach = this.reach;
+    if (alt > reach) return [];
+    const ground = Math.sqrt(Math.max(0, reach * reach - Math.max(0, alt) ** 2));
+    const nx = eye.x / r, ny = eye.y / r, nz = eye.z / r;
+    // Tangent frame at the nadir.
+    const rx = Math.abs(ny) > 0.9 ? 1 : 0, ry = Math.abs(ny) > 0.9 ? 0 : 1;
+    let e1x = ry * nz, e1y = -rx * nz, e1z = rx * ny - ry * nx;
+    const l = Math.hypot(e1x, e1y, e1z);
+    e1x /= l; e1y /= l; e1z /= l;
+    const e2x = ny * e1z - nz * e1y, e2y = nz * e1x - nx * e1z, e2z = nx * e1y - ny * e1x;
+    const step = 1.4;
+    const n = Math.ceil(ground / step);
+    const dist = new Map<number, number>();
+    for (let b = -n; b <= n; b++)
+      for (let a = -n; a <= n; a++) {
+        const x = a * step, y = b * step;
+        const g2 = x * x + y * y;
+        if (g2 > ground * ground) continue;
+        const px = nx * R + e1x * x + e2x * y, py = ny * R + e1y * x + e2y * y, pz = nz * R + e1z * x + e2z * y;
+        const f = dirToFace(px, py, pz, this.fs);
+        const i = Math.min(GRID_N - 1, Math.max(0, Math.floor(f.s)));
+        const j = Math.min(GRID_N - 1, Math.max(0, Math.floor(f.t)));
+        const key = (f.face * GRID_N + j) * GRID_N + i;
+        const prev = dist.get(key);
+        if (prev === undefined || g2 < prev) dist.set(key, g2);
+      }
+    return [...dist.entries()].sort((p, q) => p[1] - q[1]).map((e) => e[0]);
+  }
+
+  get pendingCells(): number {
+    return this.pending;
+  }
+}
+
+// ---------------------------------------------------------------- shared shader parts
+
+const uEye = uniform(new THREE.Vector3());
+const uSunDir = uniform(new THREE.Vector3(0, 1, 0));
+const uSunCol = uniform(new THREE.Color(1, 1, 1));
+/** Grass density knob, 0.25..1 (thins every layer's far field and the instance count). */
+export const uDensity = uniform(1);
+
+/** Fraction of instances kept at distance d (m) for a layer drawn to `end`, at density knob k (matches the shader). */
+export function keepFraction(d: number, end: number, k: number): number {
+  const sm = (a: number, b: number, x: number): number => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  const density = (1 + (0.35 * k - 1) * sm(end * 0.12, end * 0.7, d)) * (1 - sm(end * 0.7, end, d));
+  return density * (d < end * 0.12 ? 1 : k * 0.5 + 0.5);
+}
+
+/** Instance attributes: iPos (base, world), iA (yaw, height m, width m, layer), iB (rank, dry, lush, sway). */
+const STRIDE = 11;
+
+/** Local frame at the instance base: up, and the two horizontal axes turned by yaw. */
+function frame(ip: N, yaw: N): { up: N; ax: N; az: N } {
+  const up: N = normalize(ip);
+  const ref = select(abs(up.y).greaterThan(0.9), vec3(1, 0, 0), vec3(0, 1, 0));
+  const e1: N = normalize(cross(ref, up));
+  const e2: N = cross(up, e1);
+  const cy = cos(yaw), sy = sin(yaw);
+  return { up, ax: e1.mul(cy).add(e2.mul(sy)), az: e2.mul(cy).sub(e1.mul(sy)) };
+}
+
+/**
+ * Builds the vertex position for a card or blade instance: scaled into its frame, thinned and shrunk with
+ * distance (end = draw distance), bent by the wind (the trees' gusts, stronger on grass).
+ */
+function instancePosition(end: number, windScale: number): { pos: N; up: N; dist: N; az: N } {
+  const ip = attribute('iPos', 'vec4').xyz;
+  const ia = attribute('iA', 'vec4');
+  const ib = attribute('iB', 'vec4');
+  const { up, ax, az } = frame(ip, ia.x);
+  const dist = length(ip.sub(uEye));
+  // Density falls from 1 (near) to ~0.35 at 70% of the draw distance, then 0; the knob scales the far part.
+  const density = mix(float(1), float(0.35).mul(uDensity), smoothstep(end * 0.12, end * 0.7, dist)).mul(float(1).sub(smoothstep(end * 0.7, end, dist)));
+  const keep = ib.x.lessThan(density.mul(select(dist.lessThan(end * 0.12), float(1), uDensity.mul(0.5).add(0.5))));
+  const shrink = float(1).sub(smoothstep(end * 0.6, end, dist));
+  const g = positionGeometry;
+  const height = ia.y.mul(shrink);
+  const width = ia.z.mul(shrink.mul(0.5).add(0.5));
+  let p: N = ax.mul(g.x.mul(width)).add(up.mul(g.y.mul(height))).add(az.mul(g.z.mul(width)));
+  // Wind: lean with the gust plus a sway, more towards the tip (y^2); a little flutter on top.
+  const wdir: N = normalize(uWind.sub(up.mul(dot(up, uWind))));
+  const side = cross(up, wdir);
+  const gust = gustAt(ip);
+  const phase = fract(ib.x.mul(13.7).add(ip.x.mul(0.31)));
+  const t = seaTime;
+  const sway = gust.mul(0.75).add(sin(t.mul(1.9).add(phase.mul(6.283))).mul(0.35).mul(gust.add(0.25)));
+  const flutter = sin(t.mul(7.3).add(phase.mul(40)).add(g.y.mul(3))).mul(0.06).mul(gust.add(0.2));
+  const bend = g.y.mul(g.y).mul(height).mul(ib.w).mul(windScale);
+  p = p.add(wdir.mul(bend.mul(sway))).add(side.mul(bend.mul(flutter))).sub(up.mul(bend.mul(bend).mul(0.25).mul(sway.mul(sway))));
+  const pos = select(keep, ip.add(p), vec3(0));
+  return { pos, up, dist, az };
+}
+
+/** Sun through the blades (seen against the sun), mostly at low sun; tips glow more than bases. */
+function translucency(albedo: N, tip: N): N {
+  const pw: N = attribute('iPos', 'vec4').xyz;
+  const v: N = normalize(uEye.sub(pw));
+  const back = max(dot(v, uSunDir.negate()), 0);
+  const up = normalize(pw);
+  const sunUp = smoothstep(-0.05, 0.12, dot(up, uSunDir));
+  return albedo.mul(uSunCol).mul(pow(back, float(4)).mul(0.28).add(0.02)).mul(tip).mul(sunUp);
+}
+
+/** Card material (grass clumps and plants): photographed cards, alpha-tested with alpha to coverage. */
+function cardMaterial(tex: PlantTextures, end: number, windScale: number, groundAvg: number[], layerMatch: THREE.Vector3[], name: string): THREE.MeshStandardNodeMaterial {
+  const mat = new THREE.MeshStandardNodeMaterial();
+  const { pos, up, dist } = instancePosition(end, windScale);
+  mat.positionNode = Fn(() => pos)();
+  const ia = attribute('iA', 'vec4');
+  const ib = attribute('iB', 'vec4');
+  const layerF: N = varying(ia.w);
+  const layer = int(layerF.add(0.5));
+  const c = texture(tex.colour, uv()).depth(layer);
+  const v = uv().y;
+  // Ground-matched tint per card (so grass meets the ground grass texture), dry / lush variation, base darkening.
+  let match: N = vec3(layerMatch[layerMatch.length - 1].x, layerMatch[layerMatch.length - 1].y, layerMatch[layerMatch.length - 1].z);
+  for (let k = layerMatch.length - 2; k >= 0; k--) match = select(layer.equal(int(k)), vec3(layerMatch[k].x, layerMatch[k].y, layerMatch[k].z), match);
+  let col: N = mix(c.rgb, c.rgb.mul(match), 0.75);
+  const dry = varying(ib.y);
+  const lush = varying(ib.z);
+  col = col.mul(mix(vec3(1), vec3(1.06, 1.0, 0.82), dry)).mul(mix(vec3(1), vec3(0.86, 1.04, 0.84), lush));
+  const ao = mix(float(0.38), float(1), smoothstep(0.0, 0.55, v));
+  col = col.mul(ao);
+  // Far: towards the ground's own grass colour (with the same darkening), as the field thins into the texture.
+  const dv: N = varying(dist);
+  col = mix(col, vec3(groundAvg[0], groundAvg[1], groundAvg[2]).mul(ao.mul(0.4).add(0.6)), smoothstep(end * 0.45, end, dv));
+  mat.colorNode = vec4(col, c.a as N);
+  mat.alphaTest = 0.5;
+  mat.alphaToCoverage = true;
+  mat.side = THREE.DoubleSide;
+  // Grass is lit as a mat of blades: mostly up, so a clump never shows a dark back face.
+  mat.normalNode = transformNormalToView(normalize(varying(up)));
+  mat.roughness = 0.85;
+  mat.metalness = 0;
+  mat.emissiveNode = translucency(col, smoothstep(0.15, 0.9, v));
+  mat.name = name;
+  return mat;
+}
+
+/** Code-built blade tufts: plain colour, base to tip. */
+function bladeMaterial(end: number, groundAvg: number[]): THREE.MeshStandardNodeMaterial {
+  const mat = new THREE.MeshStandardNodeMaterial();
+  const { pos, up, dist } = instancePosition(end, 1.2);
+  mat.positionNode = Fn(() => pos)();
+  const ib = attribute('iB', 'vec4');
+  const v = uv().y;
+  const g = vec3(groundAvg[0], groundAvg[1], groundAvg[2]);
+  const base = g.mul(vec3(0.55, 0.7, 0.5));
+  const tipGreen = g.mul(vec3(1.25, 1.35, 1.0));
+  const tipDry = vec3(0.42, 0.36, 0.18);
+  const tip = mix(tipGreen, tipDry, varying(ib.y).mul(0.8));
+  let col: N = mix(base, tip, smoothstep(0, 1, v));
+  const dv: N = varying(dist);
+  col = mix(col, g, smoothstep(end * 0.5, end, dv));
+  mat.colorNode = col;
+  mat.side = THREE.DoubleSide;
+  mat.normalNode = transformNormalToView(normalize(varying(up)));
+  mat.roughness = 0.8;
+  mat.metalness = 0;
+  mat.emissiveNode = translucency(col, v);
+  mat.name = 'grass-blades';
+  return mat;
+}
+
+// ---------------------------------------------------------------- geometry
+
+/**
+ * A fan of 5 cards around the base, each leaning out by `lean` (radians): seen from the game's high camera a
+ * fan still covers the ground, where upright crossed cards show only their edges. x in -0.5..0.5, y 0..1.
+ */
+function fanClump(lean: number, count = 5): THREE.InstancedBufferGeometry {
+  const pos: number[] = [], uvs: number[] = [], idx: number[] = [];
+  for (let k = 0; k < count; k++) {
+    const a = (k * Math.PI * 2) / count + 0.3 * Math.sin(k * 2.1);
+    const rx = Math.cos(a), rz = Math.sin(a);
+    const tx = -rz, tz = rx;
+    const l = lean * (0.75 + 0.5 * ((k * 0.618) % 1));
+    const b = pos.length / 3;
+    for (const [x, y] of [[-0.5, 0], [0.5, 0], [-0.5, 1], [0.5, 1]]) {
+      const out = 0.06 + y * Math.sin(l);
+      pos.push(tx * x + rx * out, y * Math.cos(l), tz * x + rz * out);
+      uvs.push(x + 0.5, y);
+    }
+    idx.push(b, b + 1, b + 2, b + 2, b + 1, b + 3);
+  }
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setIndex(idx);
+  return g;
+}
+
+/** A tuft of 9 thin curved blades (1.2 cm wide, tapered), in a 0.25 m circle, unit height. */
+function bladeTuft(): THREE.InstancedBufferGeometry {
+  const pos: number[] = [], uvs: number[] = [], idx: number[] = [];
+  const SEG = 3;
+  for (let k = 0; k < 9; k++) {
+    const a = hashU(k, 3, 7) * Math.PI * 2;
+    const r = Math.sqrt(hashU(k, 5, 1)) * 0.12;
+    const bx = Math.cos(a) * r, bz = Math.sin(a) * r;
+    const h = 0.55 + hashU(k, 9, 2) * 0.45;
+    const lean = (hashU(k, 2, 8) - 0.5) * 0.5;
+    const facing = hashU(k, 4, 4) * Math.PI;
+    const fx = Math.cos(facing), fz = Math.sin(facing);
+    const la = a + (hashU(k, 6, 6) - 0.5);
+    const lx = Math.cos(la), lz = Math.sin(la);
+    const w = 0.012 / 0.4; // relative to the tuft's width scale (instances use width ~0.4 m)
+    const b0 = pos.length / 3;
+    for (let sgm = 0; sgm <= SEG; sgm++) {
+      const t = sgm / SEG;
+      const half = (w * (1 - t * 0.85)) / 2;
+      const off = lean * t * t;
+      for (const sx of [-1, 1]) {
+        pos.push(bx / 0.4 + lx * off + fx * half * sx, h * t, bz / 0.4 + lz * off + fz * half * sx);
+        uvs.push(sx < 0 ? 0 : 1, t * h);
+      }
+    }
+    for (let sgm = 0; sgm < SEG; sgm++) {
+      const o = b0 + sgm * 2;
+      idx.push(o, o + 1, o + 2, o + 2, o + 1, o + 3);
+    }
+  }
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setIndex(idx);
+  return g;
+}
+
+// ---------------------------------------------------------------- the layers
+
+/** Draw distances (m from the eye) at full density; the knob scales grass and blades. */
+export const GRASS_END = 55;
+export const BLADES_END = 16;
+export const PLANTS_END = 36;
+
+interface Layer {
+  cache: CellCache;
+  mesh: THREE.Mesh;
+  geom: THREE.InstancedBufferGeometry;
+  attrs: THREE.InstancedBufferAttribute[];
+  staging: Float32Array;
+  baseEnd: number;
+}
+
+export class Groundcover {
+  readonly group = new THREE.Group();
+  readonly grass: Layer;
+  readonly blades: Layer;
+  readonly plants: Layer;
+  /** Instances drawn per layer after the last update (before the shader's distance thinning). */
+  counts = { grass: 0, blades: 0, plants: 0 };
+  private density = 1;
+
+  constructor(tex: PlantTextures, groundGrassAvg: number[], hf: HeightField, villages: ArrayLike<number>, lake: (x: number, y: number, z: number) => number) {
+    const cards = tex.manifest.cards;
+    const match = cards.map((c) => new THREE.Vector3(...[0, 1, 2].map((k) => Math.min(1.5, Math.max(0.5, groundGrassAvg[k] / Math.max(1e-3, c.avgLinear[k]))))));
+    // Plants keep their own colours (only grass cards are matched to the ground).
+    for (let k = 4; k < match.length; k++) match[k].set(1, 1, 1);
+    const aspect = cards.map((c) => c.aspect);
+
+    this.grass = this.layer('grass', 90000, GRASS_END, fanClump(0.5), cardMaterial(tex, GRASS_END, 0.55, groundGrassAvg, match, 'grass'),
+      new CellCache('grass', STRIDE, 90000, hf, villages, lake, (cell, out, place) => grassCell(cell, out, place, aspect)));
+    this.blades = this.layer('blades', 60000, BLADES_END, bladeTuft(), bladeMaterial(BLADES_END, groundGrassAvg),
+      new CellCache('blades', STRIDE, 60000, hf, villages, lake, (cell, out, place) => bladeCell(cell, out, place)));
+    this.plants = this.layer('plants', 20000, PLANTS_END, fanClump(0.38, 4), cardMaterial(tex, PLANTS_END, 0.35, groundGrassAvg, match, 'plants'),
+      new CellCache('plants', STRIDE, 20000, hf, villages, lake, (cell, out, place) => plantCell(cell, out, place, aspect)));
+  }
+
+  private layer(name: string, cap: number, end: number, geom: THREE.InstancedBufferGeometry, mat: THREE.Material, cache: CellCache): Layer {
+    const staging = new Float32Array(cap * STRIDE);
+    const iPos = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    const iA = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    const iB = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    for (const a of [iPos, iA, iB]) a.setUsage(THREE.DynamicDrawUsage);
+    geom.setAttribute('iPos', iPos);
+    geom.setAttribute('iA', iA);
+    geom.setAttribute('iB', iB);
+    geom.instanceCount = 0;
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.name = name;
+    this.group.add(mesh);
+    cache.reach = end;
+    cache.keep = (d) => keepFraction(d, end, this.density);
+    return { cache, mesh, geom, attrs: [iPos, iA, iB], staging, baseEnd: end };
+  }
+
+  /** Quality knob: 0.25..1 (1 = full density). Fewer far instances and a shorter grass draw distance below 1. */
+  setDensity(d: number): void {
+    this.density = Math.min(1, Math.max(0.25, d));
+    uDensity.value = this.density;
+    this.grass.cache.reach = GRASS_END * (0.6 + 0.4 * this.density);
+  }
+
+  get densityKnob(): number {
+    return this.density;
+  }
+
+  /** Per frame: grass and blades. budgetMs: time allowed for building new cells. */
+  updateGrass(camera: THREE.Camera, sunDir: THREE.Vector3, sunColour: THREE.Color, budgetMs = 1.0): void {
+    uEye.value.copy(camera.position);
+    uSunDir.value.copy(sunDir);
+    uSunCol.value.copy(sunColour);
+    this.updateLayers(camera, [['blades', this.blades], ['grass', this.grass]], budgetMs / 2);
+  }
+
+  /** Per frame: small plants (after updateGrass). */
+  updatePlants(camera: THREE.Camera, budgetMs = 0.3): void {
+    this.updateLayers(camera, [['plants', this.plants]], budgetMs);
+  }
+
+  private updateLayers(camera: THREE.Camera, layers: [keyof Groundcover['counts'], Layer][], budgetMs: number): void {
+    for (const [key, l] of layers) {
+      if (!l.mesh.visible) continue;
+      l.cache.update(camera.position, l.staging, budgetMs);
+      if (!l.cache.changed) continue;
+      const n = l.cache.count;
+      const [iPos, iA, iB] = l.attrs;
+      const P = iPos.array as Float32Array, A = iA.array as Float32Array, B = iB.array as Float32Array;
+      const st = l.staging;
+      for (let k = 0; k < n; k++) {
+        const o = k * STRIDE;
+        P[k * 4] = st[o]; P[k * 4 + 1] = st[o + 1]; P[k * 4 + 2] = st[o + 2];
+        A[k * 4] = st[o + 3]; A[k * 4 + 1] = st[o + 4]; A[k * 4 + 2] = st[o + 5]; A[k * 4 + 3] = st[o + 6];
+        B[k * 4] = st[o + 7]; B[k * 4 + 1] = st[o + 8]; B[k * 4 + 2] = st[o + 9]; B[k * 4 + 3] = st[o + 10];
+      }
+      for (const [a, size] of [[iPos, 4], [iA, 4], [iB, 4]] as const) {
+        a.clearUpdateRanges();
+        a.addUpdateRange(0, Math.max(1, n * size));
+        a.needsUpdate = true;
+      }
+      l.geom.instanceCount = n;
+      this.counts[key] = n;
+    }
+  }
+
+  /** Cells still to be built (all layers): tools wait for 0 before a screenshot. */
+  get pending(): number {
+    return this.grass.cache.pendingCells + this.blades.cache.pendingCells + this.plants.cache.pendingCells;
+  }
+}
+
+// ---------------------------------------------------------------- generators
+
+const _o = [0, 0, 0, 0];
+
+/** Grass card layers (plants.json order): 0 green, 1 seed heads, 2 dry, 3 short dark. */
+function grassCell(cell: CellInfo, out: number[], place: (s: number, t: number, o: number[]) => void, aspect: number[]): void {
+  const w = cell.w;
+  // Grass where the ground is grass; less, and shorter, on forest floor; none on the other materials or snow.
+  const cover = (w[MAT.grass] + 0.4 * w[MAT.forest]) * (1 - cell.snow);
+  if (cover < 0.04) return;
+  const [dx, dy, dz] = cell.dir;
+  const p = [dx * R, dy * R, dz * R];
+  // Meadow patches: large-scale noise varies density, height and mix so meadows are never an even carpet.
+  const patch = valueNoise(p[0] / 17 + 3.3, p[1] / 17, p[2] / 17) + 0.5 * valueNoise(p[0] / 6, p[1] / 6 + 1.7, p[2] / 6);
+  const tall = smooth(-0.25, 0.45, patch);
+  const dryLand = Math.min(1, smooth(0.6, 1.0, cell.grassVar) + smooth(22, 34, cell.h) * 0.7);
+  const lush = Math.max(1 - smooth(0.0, 0.35, cell.grassVar), cell.lake * 0.8);
+  const seedPatch = smooth(0.1, 0.35, valueNoise(p[0] / 11 + 9.1, p[1] / 11, p[2] / 11));
+  const forestShort = 1 - 0.5 * w[MAT.forest] / Math.max(0.05, w[MAT.grass] + w[MAT.forest]);
+  const trampled = 1 - 0.55 * smooth(0.05, 0.4, cell.village);
+  const n = Math.round(110 * cover * (0.6 + 0.4 * tall) * (1 - 0.45 * w[MAT.forest]));
+  for (let k = 0; k < n; k++) {
+    const r1 = hashU(cell.face * 131 + cell.i, cell.j, k * 7 + 1);
+    const r2 = hashU(cell.j * 17 + k, cell.i, cell.face + 11);
+    const s = cell.i + hashU(cell.i, cell.j * 3 + k, cell.face + 2);
+    const t = cell.j + hashU(cell.j, cell.i * 5 + k, cell.face + 5);
+    place(s, t, _o);
+    // Card: dry clumps on dry/high ground, seed heads in patches, short dark tufts where lush, green elsewhere.
+    let layer = 0;
+    if (r2 < dryLand * 0.3) layer = 2;
+    else if (r2 < dryLand * 0.3 + seedPatch * 0.25) layer = 1;
+    else if (r1 < 0.35 + lush * 0.3) layer = 3;
+    // Height: ankle to knee (0.15-0.55 m) against a 1.75 m person; seed heads to ~0.8 m.
+    const base = [0.4, 0.62, 0.48, 0.26][layer];
+    const hgt = base * (0.55 + 0.6 * hashU(k, cell.i + 3, cell.j + 9)) * (0.7 + 0.45 * tall) * forestShort * trampled;
+    out.push(_o[0], _o[1], _o[2], hashU(k, cell.i, cell.j + 77) * Math.PI * 2, hgt, hgt * aspect[layer], layer, r1, dryLand, lush, layer === 1 ? 1.25 : 1);
+  }
+}
+
+/** Thin blades between the clumps, near the camera only. */
+function bladeCell(cell: CellInfo, out: number[], place: (s: number, t: number, o: number[]) => void): void {
+  const w = cell.w;
+  const cover = (w[MAT.grass] + 0.5 * w[MAT.forest]) * (1 - cell.snow);
+  if (cover < 0.04) return;
+  const n = Math.round(150 * cover);
+  const dryLand = Math.min(1, smooth(0.6, 1.0, cell.grassVar) + smooth(22, 34, cell.h) * 0.7);
+  const trampled = 1 - 0.5 * smooth(0.05, 0.4, cell.village);
+  for (let k = 0; k < n; k++) {
+    const s = cell.i + hashU(cell.i * 3 + k, cell.j, cell.face + 21);
+    const t = cell.j + hashU(cell.j * 7, cell.i + k, cell.face + 23);
+    place(s, t, _o);
+    const hgt = (0.14 + 0.22 * hashU(k, cell.i, cell.j + 31)) * trampled;
+    out.push(_o[0], _o[1], _o[2], hashU(k, cell.j, cell.i + 5) * Math.PI * 2, hgt, 0.4, 0, hashU(cell.face, cell.i * 13 + k, cell.j), dryLand, 0, 1.3);
+  }
+}
+
+/** Plant card layers: 4 fern, 5 buttercup, 6 heather, 7 yarrow. In natural clusters, never an even scatter. */
+function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, o: number[]) => void, aspect: number[]): void {
+  const w = cell.w;
+  if (cell.snow > 0.5) return;
+  const [dx, dy, dz] = cell.dir;
+  const p = [dx * R, dy * R, dz * R];
+  const cl = (off: number, scale: number, lo: number, hi: number): number => smooth(lo, hi, valueNoise(p[0] / scale + off, p[1] / scale, p[2] / scale + off * 0.7) + 0.4 * valueNoise(p[0] / 3 + off, p[1] / 3 + 2, p[2] / 3));
+  const veg = w[MAT.grass] + w[MAT.forest];
+  // Ferns under trees and at forest edges.
+  const fern = (w[MAT.forest] + 0.5 * w[MAT.grass] * smooth(0.15, 0.4, cell.forest)) * cl(4.1, 8, 0.0, 0.2);
+  // Buttercups and yarrow in meadow patches (buttercups lower and lusher, yarrow drier).
+  const meadow = w[MAT.grass] * (1 - smooth(0.2, 0.5, cell.forest));
+  const dryLand = Math.min(1, smooth(0.55, 1.0, cell.grassVar) + smooth(20, 32, cell.h) * 0.6);
+  const butter = meadow * (1 - smooth(18, 30, cell.h)) * (1 - 0.7 * dryLand) * cl(7.7, 10, 0.12, 0.3);
+  const yarrow = meadow * (0.4 + 0.6 * dryLand) * cl(1.3, 9, 0.14, 0.32);
+  // Heather on higher, rockier and drier ground.
+  const rocky = 1 - smooth(0.88, 0.97, cell.c);
+  const heather = (veg + 0.6 * w[MAT.rock] + 0.4 * w[MAT.earth] + 0.5 * w[MAT.scree]) * Math.max(smooth(14, 26, cell.h), rocky * 0.8, dryLand * 0.5) * cl(2.9, 7, 0.0, 0.22) * (1 - cell.village);
+  const kinds: [number, number, number][] = [[4, fern, 0.7], [5, butter, 0.36], [6, heather, 0.36], [7, yarrow, 0.52]];
+  for (const [layer, amount, size] of kinds) {
+    const n = Math.round(22 * amount);
+    for (let k = 0; k < n; k++) {
+      const s = cell.i + hashU(cell.i * 5 + k, cell.j + layer, cell.face + 41);
+      const t = cell.j + hashU(cell.j * 3 + layer, cell.i + k, cell.face + 43);
+      place(s, t, _o);
+      const hgt = size * (0.7 + 0.55 * hashU(k, cell.i + layer, cell.j + 3));
+      const sway = layer === 6 ? 0.35 : layer === 4 ? 0.7 : 1;
+      out.push(_o[0], _o[1], _o[2], hashU(k, cell.j + layer, cell.i) * Math.PI * 2, hgt, hgt * aspect[layer], layer, hashU(cell.face + layer, cell.i * 7 + k, cell.j), dryLand * 0.4, 0, sway);
+    }
+  }
+}

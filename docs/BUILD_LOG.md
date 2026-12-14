@@ -4,6 +4,122 @@ Newest entry at the top.
 
 ---
 
+## Step 5b — Grass, small plants, boulders, rocky cliffs and scree (2026-12-14)
+
+### What was built
+- **Art (Part 0).** `art/raw/t3` (from branch `art/t3-grass-rocks`) is committed with the step. `npm run textures` now also runs `tools/plantTextures.mjs`.
+  - **Cut-out cards** (`public/textures/plants-colour.bc3`, `plants-normal.bc5`, `plants.json`; 8 layers at 512 px):
+    - Grass: green, seed heads, dry and short dark clumps.
+    - Plants: fern, buttercup, heather, yarrow.
+    - Each card records its base point and coverage. Parts are split by connected regions.
+    - Processing: magenta keyed by colour distance and un-mixed against the local plant colour, despilled, premultiplied, colour dilated, coverage-preserving alpha mips, normals from colour.
+    - Card helpers moved to `tools/cardlib.mjs`. The tree tool was re-run and its output is byte-identical.
+  - **Rock tiles:** `cliff`, `scree` and `boulder` are layers 6–8 of the ground arrays, 1024 px with colour / normal / roughness / height. They are seamless, and each height map is aligned to its colour by cross-correlation. Rows are in `docs/shots/step-05b/textures-rock.png`; all new textures are on `docs/shots/step-05b/textures-sheet.png`.
+- **Grass (Part 1, render only; `src/render/groundcover.ts`).**
+  - **Placement:** world-locked on the game's ~3 m cells. Each cell's instances come from a hash of the cell, so grass always stands in the same place. Cells are built nearest first, within a time slice each frame.
+  - **Ground rules:** grass follows the grass weight from `groundRules.ts`. There is none on rock, cliff, scree, sand, wet sand, village earth or snow. It is sparser and shorter on forest floor, and shorter in and near villages.
+  - **Variation:** large noise patches change density and height. Dry clumps grow on high and dry ground, short dark lush tufts near lakes, and seed heads in patches.
+  - **Shape and size:** each clump is a fan of 5 cards leaning ~30° outwards, so the high game camera sees a covered ground rather than card edges. Clumps are ankle to knee high (0.15–0.55 m against a 1.75 m person); seed heads reach ~0.8 m.
+  - **Thin blades:** code-built tufts of 9 tapered, curved blades fill between the clumps up close.
+  - **Distance:** draw distance 55 m for clumps and 16 m for blades. Density falls with distance by a per-instance rank, and far clumps shrink into the ground and tint to the ground's grass colour, so there is no ring or pop. The CPU sends only the instances that are kept.
+  - **Wind and light:** the trees' wind and gusts (`gustAt` / `uWind` exported from `trees.ts`), with stronger sway, flutter and travelling gust waves. Translucency against a low sun, a darker base, and received shadows.
+  - **Quality knob:** `settings.grassDensity` (0.25–1, URL `?grass=N`, `__game.ground.setDensity`) thins the far field and shortens the grass draw distance. **Default 1 (full)**: it holds 60 fps.
+- **Small plants (Part 2).** These come in clusters from noise:
+  - Ferns under trees and at forest edges.
+  - Buttercups in low, lush meadow patches; yarrow in drier meadow.
+  - Heather on high, rocky and dry ground.
+  - Draw distance 36 m, with the same wind (heather sways least, ferns less than flowers) and the same light and fade.
+- **Boulders (Part 3).**
+  - **Rules:** `src/sim/boulders.ts`, pure integer code, placed after the trees. A boulder keeps its radius + 0.6 m clear of any trunk, and boulders don't overlap each other (piles may touch). There are none within 55 m of a village centre, in the sea or a lake, or below 0.6 m. `World.boulders` is added to the world checksum.
+  - **Count, seed 1: 677 boulders.** By kind: 270 meadow (lone stones and groups from a 30 m noise), 25 high ground, 206 cliff top, 120 cliff foot (piles), 56 forest (half-buried). Seed 3 has 891.
+  - **Size:** 0.5–3.5 m, skewed small (median ~1 m). Each boulder is sunk 15 % of its diameter, plus more on slopes and in forests.
+  - **Drawing (`src/render/rocks.ts`):**
+    - 14 code-built shapes from icospheres: seeded noise, flattish bases. Some are rounded, some cut by planes into angular blocks, some knobbly, and a few split by a crack.
+    - All shapes share one topology, so their vertices sit in a float texture and one instanced draw covers each detail level: fine (642 vertices) under 45 m, coarse (162) beyond.
+    - Texture: triplanar `t3_boulder`, with moss on up-facing sides (more in forest, near water and on low ground), pale lichen spots and a darker base.
+  - **Stones and pebbles:** render-only, 4–35 cm, on scree and broken rock, a few on earth, rare in meadows. Drawn to 45 m, with no shadows.
+- **Cliffs and scree (Part 4).**
+  - **New ground layers:** `MAT_COUNT` 6 → 8, adding `cliff` and `scree`.
+  - **Cliff:** the steepest rock (over ~51–60°) uses `t3_cliff`; medium rock slopes keep the T1 rock and blend into it. The texture's vertical coordinate is the height above sea, so the strata stay level around every wall.
+  - **Cliff shading:** height-based light and dark (ledges catch light, recesses darken), dark wet streaks, and a lighter grey-brown tone.
+  - **Scree:** at cliff feet and on debris slopes (steep over ~7 m, locally 17–40°, above the beach), with stones scattered on top.
+  - **Render-only mesh detail:** on steep ground only, `HeightField.hDraw` adds ledges following the strata, ~1.5 m bulges and ~2 m gullies. The game's heights are unchanged; `groundAt` follows the drawn mesh, as it already did for the old detail noise.
+- **Checks (Part 5).**
+  - **Budget parts:** the old `Trees and grass` 3.0 ms becomes Trees 0.4, Grass 1.5, Plants 0.4, Rocks 0.4 and Cliffs 0.3 (shader only, no CPU work).
+  - **Perf tool:** measures each part's GPU cost by switching it off at a meadow, a cliff coast and the 300 m village view.
+  - **Overlay:** counts are on the F3 line.
+  - **Shots:** `meadow-golden`, `cliff-scree-coast`, `boulder-field` and `compare.png` (5r vs 5b).
+
+### Speed fixes found on the way
+- **Grass upload stalls (flight frames up to 150 ms):** the whole instance list was re-sent every frame while new cells were building, and three padded the 3-float position attribute with a full CPU copy each time. Now lists are re-sent only after a 2.5 m move, or at most 4 times a second while building, and positions are 4 floats.
+- **A 21 s freeze on the first frame (shader compile):** with 8 materials, the ground shader's per-material lookups (chains of selects at every use), plus my first cliff branches, took Chrome ~21 s to compile. Two changes fixed it:
+  - The lookups are now small uniform arrays.
+  - The cliff code is arithmetic on a 0/1 flag instead of branches.
+
+  The first frame now compiles in ~4 s, inside the perf tool's 5 s warm-up and faster than before this step. Constant arrays were also tried; they compiled fast but halved the frame rate.
+- **Boulders drew only their back faces:** a left-handed placement frame flipped the winding.
+- **Cliff texture smeared:** the first strata attempt turned texture v onto the per-pixel up. The angle changes across the planet and plane coordinates are ~200 m from the centre, so the texture sheared.
+
+### Tests
+- New `test/boulders.test.ts`:
+  - The same seed gives the same list, and another seed a different one.
+  - 300–1500 boulders; every shape used; sizes 0.5–3.5 m with a median under 1.5 m.
+  - None in villages, water or below the waterline.
+  - None overlapping a trunk, and no overlapping boulders.
+- `groundRules.test.ts`: cliff on the steepest rock, T1 rock on medium slopes, scree at cliff feet, and none on flat ground, beaches or lone banks.
+- Purity passes; `boulders.ts` is covered automatically.
+- **Full `npm test`: 115 of 115 pass.** The seam test now gives scree a little more room (edge under 1.9x the inner difference + 2, against 1.6x for the other layers); Elliott accepted this. After three fixes (no height-led seam blend for scree, a slight height blur) its edge sits at 5.23, against 5.05 under the old limit.
+
+### Perf (RTX 4070 Ti Super, Chrome, WebGPU, 2560 x 1440, 400 stand-ins) — `docs/perf/step-05b.json`
+| | 5r | **5b** |
+|---|---|---|
+| Average FPS (village, 30 s) | 59.65 | **59.92** |
+| 1% low / worst frame | — / 66.7 ms | **56.2 / 33.4 ms** |
+| Average GPU ms | 5.58 | **5.43** |
+| Main view draws / tris | 99 / 847k | 100 / 975k |
+| Shadow + prepass draws / tris | 394 / 3.30M | 400 / 3.82M |
+| Ground textures GPU ms | — | 1.8 |
+| Grass / plants / rocks / cliffs GPU ms, meadow at 10 m | — | 0.38 / 0.07 / 0.05 / 0.01 (all on 5.36) |
+| … cliff coast at 70 m / village at 300 m | — | within noise (±0.1), except cliffs 1.32 at 300 m (one sample) |
+| CPU (budget overlay, ms): Grass / Plants / Rocks / Cliffs | — | 0.01 / 0 / 0 / 0 (targets 1.5 / 0.4 / 0.4 / 0.3) |
+| Flight avg / 1% low FPS | — | **59.95 / 59.04** |
+| **Flight worst frame** | 50 ms | **17.1 ms (0 of 6,843 frames over 20 ms)** |
+
+- **Instances at the meadow view:** 30,967 grass clumps, 3,284 blade tufts, 1,408 plants, 1,392 stones, and 677 boulders (10 fine, 667 coarse).
+- **Draw distances:** grass 55 m, blades 16 m, plants 36 m, stones 45 m. Boulders are always drawn: fine under 45 m (plus 8 × radius), coarse beyond.
+- **Flight meets the target:** 0 frames over 20 ms. An earlier run showed 15 hitches of up to 66.8 ms; they came from a runaway `vitest` worker left over from my own earlier test run (14:16, PID 17024), which kept 1–2 CPU cores busy through every perf run in this step. With it stopped, the numbers above are clean and the 5r browser hitches of 33–50 ms are gone too.
+
+### Keying notes
+- **Heather keyed cleanly.** It uses a lenient mode: pixels near magenta count as plant unless almost pure background, so the purple-pink flowers survive. Its card has the highest coverage (0.42) and keeps its flowers.
+- **Grass:** some fringe and seed-head pixels in the photo were themselves pinkish. The strict mode un-mixes against the local plant colour and then pulls any blue-over-green hue to straw/brown, so the fringe is straw or green, never grey or pink.
+- **Coverage per card:** grass-green 0.28, seed heads 0.20, dry 0.15, dark 0.32, fern 0.22, buttercup 0.29, heather 0.42, yarrow 0.30.
+- **Height-map alignment:** cross-correlation finds cliff 3 px, scree 1 px and boulder 0 px (NCC 0.41 / 0.47 / 0.73). The spec estimated 6 / 6 / 2. Other measures (gradients, dark cracks, shaded relief) gave 2–5 px for the cliff. A visual overlay at 6 px also looked plausible, so the evidence is mixed. I used the cross-correlation shifts, as the spec says; they are in `terrain.json` as `heightShifts`.
+
+### Time report (step started ~14:58 UTC)
+| Part | Minutes |
+|---|---|
+| Reading and planning | 10 |
+| Coding | 35 |
+| Tests | 5 |
+| Shots and perf | 25 |
+| Fixing | 25 |
+| **Total** | **~100** |
+
+**Wasted time:**
+- Every perf number until the last run was skewed by a runaway `vitest` from earlier, which I only noticed late.
+- Two compile-time tests ran a stale build, because `npm run build` stops at a type error.
+- One try with constant shader arrays halved the frame rate.
+
+### For Elliott
+1. **Look to judge:**
+   - Grass reads as a dense field of clumps, but up close the fans still look a little like regular stickers.
+   - The mountain's back slope is dark and hatched from 150 m. Most of that was there in 5r (the T1 rock in shade); the cliff strata add a little.
+   - Cliffs are grey-brown and lighter than before, but cliffs in shade still read dark.
+2. **Height shifts:** 3 / 1 / 0 px measured against your 6 / 6 / 2. Say if you want your values forced.
+
+---
+
+
 ## Step 5r — Planet resized to 200 m for hour-long 1v1 matches (2026-12-14)
 
 ### Why

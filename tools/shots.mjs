@@ -69,10 +69,15 @@ try {
     { file: 'sunset-forest.png', spot: 'edge', toward: 0.5, view: { altitude: 10 }, sunSide: true, overlay: false, time: 17.6 },
     // Step 5r: closest zoom in village 0 looking toward the nearest rival village.
     { file: 'village0-to-rival.png', view: { dir: village, altitude: 0, toward: nearest }, overlay: false },
+    // Step 5b: a meadow at the closest zoom in golden-hour light; a cliff-and-scree coast from mid zoom; a boulder
+    // field on high ground (centred on the largest high-ground or cliff-top boulder from the rules).
+    { file: 'meadow-golden.png', view: { dir: spots.grass ?? village, altitude: 0, heading: 250 }, overlay: false, time: 17.3 },
+    { file: 'cliff-scree-coast.png', view: { dir: lm.cliffSea, altitude: 70, toward: lm.cliff }, overlay: false },
+    { file: 'boulder-field.png', boulder: true, view: { altitude: 14, heading: 40 }, overlay: false },
   ].filter((s) => !process.env.ONLY || process.env.ONLY.split(',').includes(s.file.replace('.png', '')));
   await sleep(1500);
   for (const s of shots) {
-    await page.evaluate(async ({ view, overlay, time, spot, toward, canopy, tilt, heading, sunSide }) => {
+    await page.evaluate(async ({ view, overlay, time, spot, toward, canopy, tilt, heading, sunSide, boulder }) => {
       window.__game.setTimeOfDay(time ?? 14.25);
       // The sun direction updates on the next frame.
       await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
@@ -82,6 +87,23 @@ try {
         const t = toward ?? 0;
         const d = sp.stand.map((c, k) => c * (1 - t) + sp.tree[k] * t);
         view = heading === undefined ? { ...view, dir: d, toward: sp.tree } : { ...view, dir: d, heading };
+      }
+      if (boulder) {
+        // The boulder with the most others within 15 m (meadow, high ground or cliff top), weighted by size.
+        const b = window.__game.ground.boulders();
+        const dirs = Array.from({ length: b.count }, (_, k) => window.__game.ground.boulderDir(k));
+        let best = 0;
+        let bestScore = -1;
+        for (let k = 0; k < b.count; k++) {
+          if (b.kind[k] > 2) continue;
+          let score = 0;
+          for (let q = 0; q < b.count; q++) {
+            const d = Math.hypot(dirs[k][0] - dirs[q][0], dirs[k][1] - dirs[q][1], dirs[k][2] - dirs[q][2]) * 200;
+            if (d < 15) score += b.diamCm[q] / 100;
+          }
+          if (score > bestScore) [best, bestScore] = [k, score];
+        }
+        view = { ...view, dir: window.__game.ground.boulderDir(best) };
       }
       // 'standin0': centre on red stand-in 0 (its position right now) so people fill the close shot.
       if (view.dir === 'standin0') view = { ...view, dir: window.__game.standInDir(0) };

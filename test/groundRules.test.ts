@@ -62,7 +62,7 @@ describe('ground material placement', () => {
   it('rock on steep ground and cliffs (over ~43 degrees at both scales), earth on the slopes just below that', () => {
     const steep = samples.filter((p) => p.c < 0.73);
     expect(steep.length).toBeGreaterThan(50);
-    for (const p of steep) expect(p.top).toBe(MAT.rock);
+    for (const p of steep) expect([MAT.rock, MAT.cliff]).toContain(p.top);
     const mid = samples.filter((p) => p.c > 0.845 && p.c < 0.85 && p.h > 2);
     for (const p of mid) expect(p.top).toBe(MAT.earth);
   });
@@ -108,13 +108,27 @@ describe('ground material placement', () => {
     for (let k = 0; k < 4000; k++) {
       const c = cFlat + rand() * (1 - cFlat);
       const w = materialWeights(numOps, -2 + rand() * 40, c, rand(), rand(), cFlat + rand() * (1 - cFlat));
-      expect(w[MAT.rock]).toBe(0);
+      expect(w[MAT.rock] + w[MAT.cliff]).toBe(0);
     }
   });
 
   it('a short steep bank on broadly gentle ground is not rock; a real cliff is (step 4b)', () => {
     const c = (deg: number): number => Math.cos((deg * Math.PI) / 180);
-    expect(materialWeights(numOps, 10, c(45), 0, 0, c(25))[MAT.rock]).toBe(0);
-    expect(materialWeights(numOps, 10, c(50), 0, 0, c(50))[MAT.rock]).toBeGreaterThan(0.9);
+    const rockOrCliff = (w: number[]): number => w[MAT.rock] + w[MAT.cliff];
+    expect(rockOrCliff(materialWeights(numOps, 10, c(45), 0, 0, c(25)))).toBe(0);
+    expect(rockOrCliff(materialWeights(numOps, 10, c(50), 0, 0, c(50)))).toBeGreaterThan(0.9);
+  });
+
+  it('the steepest rock is cliff, medium rock slopes keep the T1 rock, and scree lies at cliff feet (step 5b)', () => {
+    const c = (deg: number): number => Math.cos((deg * Math.PI) / 180);
+    expect(materialWeights(numOps, 15, c(63), 0, 0, c(58))[MAT.cliff]).toBeGreaterThan(0.95);
+    const medium = materialWeights(numOps, 15, c(41), 0, 0, c(41));
+    expect(medium[MAT.rock]).toBeGreaterThan(medium[MAT.cliff]);
+    // Foot of a cliff: steep over 7 m, locally ~30 degrees, above the beach.
+    expect(dominant(materialWeights(numOps, 6, c(30), 0, 0, c(45)))).toBe(MAT.scree);
+    // Never on flat ground, on beaches, or on a lone bank in gentle country.
+    expect(materialWeights(numOps, 6, c(8), 0, 0, c(45))[MAT.scree]).toBe(0);
+    expect(materialWeights(numOps, 1, c(30), 0, 0, c(45))[MAT.scree]).toBe(0);
+    expect(materialWeights(numOps, 6, c(30), 0, 0, c(25))[MAT.scree]).toBe(0);
   });
 });

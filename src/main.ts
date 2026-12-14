@@ -14,6 +14,8 @@ import { StandIns } from './render/standins';
 import { setVillages, villageCount, villageDir } from './render/villages';
 import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet';
 import { CUTOUT_LAYER, TreeView } from './render/trees';
+import { Groundcover, loadPlantTextures } from './render/groundcover';
+import { RockView } from './render/rocks';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
 import { MAT, forestMask, materialWeights, numOps, villageMask } from './render/groundRules';
 import { GRID_N } from './sim/planetConstants';
@@ -76,13 +78,27 @@ async function boot(): Promise<void> {
   if (software) terrain.uploadsPerFrame = 8;
   scene.add(terrain.group);
   // Trees (step 5a): the rules' tree list, drawn as meshes near the camera and impostors further out.
-  budget.register('Trees and grass', 3.0);
+  budget.register('Trees', 0.4);
   const tTrees = performance.now();
   const trees = await TreeView.create(renderer, world.trees, (x, y, z) => heightField.groundDir(x, y, z), software);
   scene.add(trees.group);
   setCanopyHeight((x, y, z) => trees.canopyHeight(x, y, z));
   console.info('[trees]', world.trees.count, 'trees', trees.counts, `${(performance.now() - tTrees).toFixed(0)} ms (shapes, atlas)`);
   const sunColour = new THREE.Color();
+  // Grass, small plants and thin blades (step 5b, render only), and rocks: boulders from the rules, stones for show.
+  budget.register('Grass', 1.5);
+  budget.register('Plants', 0.4);
+  budget.register('Rocks', 0.4);
+  budget.register('Cliffs', 0.3);
+  const lake = lakeField(world.terrain.heights);
+  const grassAvg = textures.manifest.materials[0].avgLinear;
+  const ground = new Groundcover(await loadPlantTextures(renderer, software), grassAvg, heightField, villageDirs, lake);
+  const grassParam = params.get('grass');
+  ground.setDensity(grassParam === null ? settings.grassDensity : Number(grassParam));
+  scene.add(ground.group);
+  const rocks = new RockView(world.boulders, textures, heightField, villageDirs, lake);
+  scene.add(rocks.group);
+  console.info('[rocks]', world.boulders.count, 'boulders from the rules');
   const edgeParam = params.get('edge');
   const cam = new GameCamera(renderer.domElement, edgeParam === null ? settings.edgeScroll : edgeParam !== '0');
   // Leaf cards and impostors are on their own layer (kept out of the ambient-occlusion depth); the view sees both.
@@ -161,7 +177,15 @@ async function boot(): Promise<void> {
       p.project(c);
       return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight, facing };
     },
-    terrainPending: () => terrain.pending,
+    terrainPending: () => terrain.pending + ground.pending + rocks.pending,
+    /** Step 5b: ground cover (grass density knob 0.25..1) and rocks. */
+    ground: {
+      counts: () => ({ ...ground.counts, ...rocks.counts, boulders: rocks.boulderCount }),
+      setDensity: (d: number) => ground.setDensity(d),
+      density: () => ground.densityKnob,
+      boulderDir: (k: number) => rocks.boulderDir(k),
+      boulders: () => ({ count: world.boulders.count, kind: Array.from(world.boulders.kind), diamCm: Array.from(world.boulders.diamCm) }),
+    },
     /** Places for screenshots: highest peak and a cliff coast near village 0 (directions). */
     landmarks: () => findLandmarks(world, heightField),
     groundSpots: () => findGroundSpots(heightField, villageDirs),
@@ -183,7 +207,11 @@ async function boot(): Promise<void> {
     /** Tools only: the sun's shadow cascades, for tuning. */
     shadows: csm,
     /** Speed check: switch effects on or off to measure their cost. */
-    setEffects: (e: Partial<Effects> & { shadows?: boolean; haze?: boolean; sea?: boolean; trees?: boolean; treeShadows?: boolean }) => {
+    setEffects: (e: Partial<Effects> & { shadows?: boolean; haze?: boolean; sea?: boolean; trees?: boolean; treeShadows?: boolean; grass?: boolean; plants?: boolean; rocks?: boolean; cliffs?: boolean }) => {
+      if (e.grass !== undefined) ground.grass.mesh.visible = ground.blades.mesh.visible = e.grass;
+      if (e.plants !== undefined) ground.plants.mesh.visible = e.plants;
+      if (e.rocks !== undefined) rocks.group.visible = e.rocks;
+      if (e.cliffs !== undefined) terrain.setCliffs(e.cliffs);
       if (e.trees !== undefined) trees.group.visible = e.trees;
       if (e.treeShadows !== undefined) for (const o of trees.group.children) o.castShadow = e.treeShadows;
       if (e.shadows !== undefined) sun.castShadow = e.shadows;
@@ -251,10 +279,14 @@ async function boot(): Promise<void> {
     const created0 = terrain.meshesCreated;
     budget.measure('Terrain', () => terrain.update(cam.camera));
     const terrainMs = performance.now() - tTerrain;
-    budget.measure('Trees and grass', () => {
+    budget.measure('Trees', () => {
       sunColour.copy(sun.color).multiplyScalar(sun.intensity);
       trees.update(cam.camera, sunV, sunColour);
     });
+    budget.measure('Grass', () => ground.updateGrass(cam.camera, sunV, sunColour));
+    budget.measure('Plants', () => ground.updatePlants(cam.camera));
+    budget.measure('Rocks', () => rocks.update(cam.camera));
+    budget.report('Cliffs', 0);
     // The sea follows the camera (its grid is recentred under it each frame).
     budget.measure('Sea', () => sea.update(cam.camera, now / 1000));
 
@@ -298,6 +330,7 @@ async function boot(): Promise<void> {
     const renderMs = performance.now() - tRender;
     stats.terrainChunks = terrain.drawn;
     stats.terrainPending = terrain.pending;
+    stats.ground = `grass ${ground.counts.grass}+${ground.counts.blades} blades, plants ${ground.counts.plants}, boulders ${rocks.boulderCount} (${rocks.counts.near} near), stones ${rocks.counts.stones}`;
     stats.trees = `trees ${trees.counts[0]} pine, ${trees.counts[1]} birch (${trees.nearCount} near, ${trees.midCount} mid)`;
     stats.drawCalls = passCounts.draws;
     stats.triangles = passCounts.tris;

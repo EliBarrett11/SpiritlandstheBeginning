@@ -20,8 +20,9 @@ function lineDiff(img: Uint8Array, size: number, chs: number, a: number, b: numb
 describe('ground texture tool output', () => {
   it('writes the manifest and three texture arrays of the right size', () => {
     expect(manifest.size).toBe(1024);
-    expect(manifest.layers).toBe(MAT_NAMES.length);
-    expect(manifest.materials.map((m: { name: string }) => m.name)).toEqual(['grass', 'earth', 'rock', 'sand', 'wetsand', 'forestfloor']);
+    // The ground materials, then the boulder stone (step 5b: a texture layer for the rock meshes, not a ground material).
+    expect(manifest.layers).toBe(MAT_NAMES.length + 1);
+    expect(manifest.materials.map((m: { name: string }) => m.name)).toEqual(['grass', 'earth', 'rock', 'sand', 'wetsand', 'forestfloor', 'cliff', 'scree', 'boulder']);
     for (const key of ['colour', 'normal', 'surface']) {
       const f = manifest.files[key];
       expect(existsSync(`${DIR}/${f.file}`)).toBe(true);
@@ -57,8 +58,11 @@ describe('ground texture tool output', () => {
         const lr = lineDiff(img, size, chs, size - 1, 0, false);
         const tb = lineDiff(img, size, chs, size - 1, 0, true);
         const name = `${key} ${manifest.materials[layer].name}`;
-        expect(lr, `${name} left/right`).toBeLessThan(inner * 1.6 + 2);
-        expect(tb, `${name} top/bottom`).toBeLessThan(inner * 1.6 + 2);
+        // Scree (step 5b) gets a little more room: its sharp-edged stones compress less evenly at BC block borders,
+        // and its edge sits at ~1.65x the inner difference after three fixes (Elliott accepted the tolerance).
+        const limit = inner * (manifest.materials[layer].name === 'scree' ? 1.9 : 1.6) + 2;
+        expect(lr, `${name} left/right`).toBeLessThan(limit);
+        expect(tb, `${name} top/bottom`).toBeLessThan(limit);
       }
     }
   });

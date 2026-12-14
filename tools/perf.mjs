@@ -105,6 +105,28 @@ try {
     };
   }
 
+  // What the step 5b parts cost on the GPU: a meadow at the closest zoom, a cliff coast at 70 m and the village at
+  // 300 m; everything on, then grass, plants, rocks and cliffs off one at a time (each back on after).
+  const groundViews = [
+    ['meadow', () => { const g = window.__game; g.setView({ dir: g.groundSpots().grass ?? g.villages[0], altitude: 0, heading: 250 }); }],
+    ['cliff', () => { const g = window.__game; const l = g.landmarks(); g.setView({ dir: l.cliffSea, altitude: 70, toward: l.cliff }); }],
+    ['mid', () => { const g = window.__game; g.setView({ dir: g.villages[0], altitude: 300, toward: g.landmarks().village0Sea }); }],
+  ];
+  const groundCost = {};
+  for (const [name, fn] of groundViews) {
+    await page.evaluate(fn);
+    for (let i = 0; i < 40 && (await page.evaluate(() => window.__game.terrainPending())) > 0; i++) await sleep(500);
+    const on = await fxRecord({ grass: true, plants: true, rocks: true, cliffs: true });
+    const counts = await page.evaluate(() => window.__game.ground.counts());
+    const cost = {};
+    for (const part of ['grass', 'plants', 'rocks', 'cliffs']) {
+      const off = await fxRecord({ [part]: false });
+      await page.evaluate((k) => window.__game.setEffects({ [k]: true }), part);
+      cost[`${part}GpuMs`] = on !== null && off !== null ? r2(on - off) : null;
+    }
+    groundCost[name] = { allOnGpuMs: on, ...cost, counts };
+  }
+
   // Scripted flight: forward at a brisk pan speed with a gentle turn, through five zoom levels.
   const FLIGHT = [
     { altitude: 10, seconds: 8 },
@@ -209,6 +231,7 @@ try {
     fxCost,
     seaCost,
     treeCost,
+    groundCost,
     flight,
     budget: perf.budget.map((p) => ({ part: p.name, targetMs: p.targetMs, measuredMs: r2(p.measuredMs) })),
     consoleErrors: errors.slice(0, 20),
@@ -237,6 +260,7 @@ try {
     ['AO, haze, bloom, grade GPU ms', fxCost.effectsGpuMs ?? 'n/a'],
     ['Sea GPU ms (coast, 40 m)', seaCost.seaGpuMs ?? 'n/a'],
     ...Object.entries(treeCost).map(([k, t]) => [`Trees GPU ms (${k})`, `${t.treesGpuMs ?? 'n/a'} (shadows ${t.treeShadowsGpuMs ?? 'n/a'}; ${t.nearTrees} near, ${t.midTrees} mid; all on ${t.allOnGpuMs})`]),
+    ...Object.entries(groundCost).map(([k, t]) => [`Grass / plants / rocks / cliffs GPU ms (${k})`, `${t.grassGpuMs} / ${t.plantsGpuMs} / ${t.rocksGpuMs} / ${t.cliffsGpuMs} (all on ${t.allOnGpuMs})`]),
     ['Flight: worst ms', `${flight.worstFrameMs} (${flight.framesOver20Ms} of ${flight.frames} frames over 20 ms)`],
     ['Flight: worst per pass', flight.worstPerPassMs.join(', ') + ' ms'],
     ['Flight: avg / 1% low FPS', `${flight.avgFps} / ${flight.low1Fps}`],

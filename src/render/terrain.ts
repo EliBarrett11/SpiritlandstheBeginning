@@ -4,7 +4,7 @@ import { HeightField } from './terrainMath';
 import {
   AUX, HeightBounds, P, buildIndices, makeChunk, selectChunks, type Chunk, type SelectOptions,
 } from './terrainLod';
-import { makeTerrainMaterial, morphEye } from './terrainMaterial';
+import { makeTerrainMaterial, morphEye, uCliffs } from './terrainMaterial';
 import type { TerrainTextures } from './terrainTextures';
 import type { BuildRequest, BuiltChunk, InitRequest } from './terrainWorker';
 
@@ -140,6 +140,11 @@ export class TerrainView {
   }
 
   /** Speed check: draw the ground with or without its textures (to measure what they cost on the GPU). */
+  /** Speed checks: cliff walls' strata, ledge shading and streaks on or off (shader only). */
+  setCliffs(on: boolean): void {
+    uCliffs.value = on ? 1 : 0;
+  }
+
   setTextured(on: boolean): void {
     this.material = on ? this.materials.textured : this.materials.plain;
     for (const m of this.group.children) (m as THREE.Mesh).material = this.material;

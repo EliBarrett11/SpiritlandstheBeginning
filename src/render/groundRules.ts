@@ -13,9 +13,11 @@ const VS = VILLAGE_DIAMETER_M / 120;
  */
 
 /** Material layers, in texture-array order (tools/textures.mjs writes them in this order). */
-export const MAT = { grass: 0, earth: 1, rock: 2, sand: 3, wetsand: 4, forest: 5 } as const;
-export const MAT_NAMES = ['grass', 'earth', 'rock', 'sand', 'wetsand', 'forest'] as const;
-export const MAT_COUNT = 6;
+export const MAT = { grass: 0, earth: 1, rock: 2, sand: 3, wetsand: 4, forest: 5, cliff: 6, scree: 7 } as const;
+export const MAT_NAMES = ['grass', 'earth', 'rock', 'sand', 'wetsand', 'forest', 'cliff', 'scree'] as const;
+/** Ground materials. The texture arrays hold one more layer after these: boulder stone (for the rock meshes). */
+export const MAT_COUNT = 8;
+export const BOULDER_LAYER = 8;
 
 /** Placement thresholds (metres above sea level; slopes as cos of the angle from flat). */
 export const RULES = {
@@ -25,6 +27,16 @@ export const RULES = {
   rockSlope: [0.8, 0.84],
   /** ...and steep over ~7 m as well (over ~37-42 degrees): real cliffs are 45-60 degrees at that scale. */
   rockBroad: [0.74, 0.8],
+  /**
+   * Step 5b: the steepest rock (over ~51-60 degrees) is a stratified cliff wall; the T1 rock stays on medium slopes.
+   * (At 44-52 degrees the strata read as dark hatching on mountain slopes seen from above.)
+   */
+  cliffSlope: [0.5, 0.63],
+  /** Scree: debris slopes at cliff feet, steep over ~7 m (> ~37 degrees) but locally only ~17-40 degrees, above the beach. */
+  screeBroad: [0.7, 0.8],
+  screeSlope: [0.74, 0.8],
+  screeGentle: [0.92, 0.96],
+  screeLow: [1.8, 3],
   /** Dry sand from sea level up to ~1.5 m, on gentle slopes only (< ~20 degrees). */
   sandTop: [1.2, 1.7],
   sandSlope: [0.88, 0.94],
@@ -60,10 +72,10 @@ export const numOps: Ops<number> = {
 };
 
 /**
- * Weights of the six materials (sum 1) for height h (m above sea), slope cos c, forest mask f and village mask v
+ * Weights of the eight materials (sum 1) for height h (m above sea), slope cos c, forest mask f and village mask v
  * (both 0..1). cBroad is the slope over ~7 m (defaults to c): rock needs both to be steep, so a short steep bank
- * is not painted as rock. Layers from bottom to top: grass, forest floor, earth, sand, wet sand, rock; each covers the
- * ones below by its own coverage.
+ * is not painted as rock. Layers from bottom to top: grass, forest floor, earth, sand, wet sand, scree, rock (the
+ * steepest of it cliff); each covers the ones below by its own coverage.
  */
 export function materialWeights<T>(o: Ops<T>, h: T, c: T, f: T, v: T, cBroad: T = c): T[] {
   const forest = o.mul(o.mul(f, o.ss(RULES.forestLow[0], RULES.forestLow[1], h)), o.inv(o.ss(RULES.forestHigh[0], RULES.forestHigh[1], h)));
@@ -71,9 +83,14 @@ export function materialWeights<T>(o: Ops<T>, h: T, c: T, f: T, v: T, cBroad: T 
   const sand = o.mul(o.inv(o.ss(RULES.sandTop[0], RULES.sandTop[1], h)), o.ss(RULES.sandSlope[0], RULES.sandSlope[1], c));
   const wet = o.inv(o.ss(RULES.wetTop[0], RULES.wetTop[1], h));
   const rock = o.mul(o.inv(o.ss(RULES.rockSlope[0], RULES.rockSlope[1], c)), o.inv(o.ss(RULES.rockBroad[0], RULES.rockBroad[1], cBroad)));
+  const scree = o.mul(o.mul(o.inv(o.ss(RULES.screeBroad[0], RULES.screeBroad[1], cBroad)), o.mul(o.ss(RULES.screeSlope[0], RULES.screeSlope[1], c), o.inv(o.ss(RULES.screeGentle[0], RULES.screeGentle[1], c)))), o.ss(RULES.screeLow[0], RULES.screeLow[1], h));
+  const cliffShare = o.inv(o.ss(RULES.cliffSlope[0], RULES.cliffSlope[1], c));
   // Coverage from the top down.
-  const wRock = rock;
+  const wCliff = o.mul(rock, cliffShare);
+  const wRock = o.mul(rock, o.inv(cliffShare));
   let rest = o.inv(rock);
+  const wScree = o.mul(scree, rest);
+  rest = o.mul(rest, o.inv(scree));
   const wWet = o.mul(wet, rest);
   rest = o.mul(rest, o.inv(wet));
   const wSand = o.mul(sand, rest);
@@ -89,6 +106,8 @@ export function materialWeights<T>(o: Ops<T>, h: T, c: T, f: T, v: T, cBroad: T 
   w[MAT.sand] = wSand;
   w[MAT.wetsand] = wWet;
   w[MAT.forest] = wForest;
+  w[MAT.cliff] = wCliff;
+  w[MAT.scree] = wScree;
   return w;
 }
 

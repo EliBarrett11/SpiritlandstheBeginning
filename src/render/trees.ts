@@ -41,7 +41,7 @@ const BUCKETS = GRID_N / BUCKET_CELLS;
 /** Trees sit this far into the ground (the root flare reaches 0.8 m below the origin, for slopes). */
 const SINK_M = 0.12;
 /** Wind: the same world direction the sea's ripples drift (src/render/sea.ts). */
-const WIND = new THREE.Vector3(0.55, 0.12, 0.4).normalize();
+export const WIND = new THREE.Vector3(0.55, 0.12, 0.4).normalize();
 /** Foliage and impostors draw on this layer, which the depth prepass (ambient occlusion) skips: cards are cut-outs. */
 export const CUTOUT_LAYER = 1;
 
@@ -128,7 +128,7 @@ function partGeometry(part: TreePart, species: number, lod: number): THREE.Buffe
 
 /** Shared uniforms. */
 const uEye = uniform(new THREE.Vector3());
-const uWind = uniform(WIND.clone());
+export const uWind = uniform(WIND.clone());
 const uSunDir = uniform(new THREE.Vector3(0, 1, 0));
 const uSunCol = uniform(new THREE.Color(1, 1, 1));
 
@@ -158,7 +158,7 @@ const collapseMid = (lod: N, p: N): N => select(lod.greaterThan(0.5), vec3(0), p
 const treePhase = (): N => fract(dot(batchColor.rgb, vec3(97.31, 13.7, 51.1)));
 
 /** Gusts travel with the wind: big slow swells times a faster ripple, 0.25 .. 1. */
-const gustAt = (p: N): N => {
+export const gustAt = (p: N): N => {
   const x = dot(p, uWind);
   const big = sin(x.mul(0.021).sub(seaTime.mul(0.55))).mul(0.5).add(0.5);
   const small = sin(x.mul(0.083).sub(seaTime.mul(1.7)).add(p.y.mul(0.05))).mul(0.5).add(0.5);

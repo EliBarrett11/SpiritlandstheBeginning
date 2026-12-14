@@ -13,7 +13,13 @@ export interface BudgetPart {
 const DEFAULT_PARTS: ReadonlyArray<[string, number]> = [
   ['Terrain', 2.5],
   ['Sea', 1.0],
-  ['Trees and grass', 3.0],
+  // Step 5b split the old 'Trees and grass' 3.0 ms: trees, then grass (with the thin blades), small plants,
+  // rocks (boulders and stones) and cliffs (shader only: no per-frame CPU work).
+  ['Trees', 0.4],
+  ['Grass', 1.5],
+  ['Plants', 0.4],
+  ['Rocks', 0.4],
+  ['Cliffs', 0.3],
   ['Buildings', 1.5],
   ['Units', 3.0],
   ['Shadows', 2.0],

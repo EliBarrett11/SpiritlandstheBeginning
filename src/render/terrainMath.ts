@@ -6,7 +6,8 @@ import { FACES, copiesOf, pointIndex, type Terrain } from '../sim';
  *
  *  - spherified-cube mapping (face, s, t) <-> unit direction, s and t in grid cells (0..N),
  *  - a ghosted float copy of the game's height grid,
- *  - hDraw: smooth Catmull-Rom interpolation of the grid plus a little render-only detail noise,
+ *  - hDraw: smooth Catmull-Rom interpolation of the grid plus a little render-only detail noise, and on steep
+ *    ground the render-only rock shape (cliffDetail: ledges, bulges, cracks; step 5b),
  *  - groundAt: the exact surface of the finest terrain mesh (what people stand on).
  *
  * The game rules keep the plain integer grid; none of this feeds back into them.
@@ -133,6 +134,31 @@ export function detailAt(dx: number, dy: number, dz: number): number {
   return valueNoise(px / 3.5, py / 3.5, pz / 3.5) * 0.24 + valueNoise(px / 1.3 + 17.3, py / 1.3, pz / 1.3) * 0.12;
 }
 
+/**
+ * Render-only rock shape on steep ground (step 5b), metres, before the steepness fade: ledges that follow the
+ * cliff strata (a soft staircase in height, ~1.8 m layers), bulges of ~1.5 m and wide gullies. Added to the drawn
+ * mesh only where the ground is steep (HeightField.steepAt), so the game's heights never change.
+ */
+export function cliffDetail(dx: number, dy: number, dz: number, h: number): number {
+  const px = dx * R;
+  const py = dy * R;
+  const pz = dz * R;
+  const layer = h / 1.8 + valueNoise(px / 11, py / 11, pz / 11) * 0.6;
+  const f = layer - Math.floor(layer);
+  const t = Math.min(1, Math.max(0, (f - 0.7) / 0.25));
+  const stair = (t * t * (3 - 2 * t) - f) * 1.8 * 0.5;
+  const bulge = valueNoise(px / 6 + 3.1, py / 6, pz / 6) * 1.6;
+  // Wide gullies only (~2 m across): narrower cracks than the ~1 m mesh can carry made spiky, dark hatching on
+  // steep slopes seen from above (step 5b), so fine cracks are left to the cliff texture.
+  const n = Math.abs(valueNoise(px / 7 + 7.7, py / 7, pz / 7));
+  const t2 = Math.max(0, 1 - n / 0.12);
+  const crack = -0.5 * t2 * t2 * (3 - 2 * t2);
+  return stair + bulge + crack;
+}
+
+/** Ground slope (rise per metre) where the cliff shape starts and where it is fully on. */
+export const CLIFF_SHAPE_SLOPE: readonly [number, number] = [0.85, 1.5];
+
 // ---------------------------------------------------------------- height field
 
 const PAD = 2;
@@ -155,6 +181,8 @@ function crw(f: number, w: number[]): void {
 export class HeightField {
   /** Per face, W x W metres, index (j + PAD) * W + (i + PAD). */
   readonly h: Float32Array[];
+  /** Per face, W x W: how steep each grid point is, 0 (gentler than ~40 degrees) .. 1 (~56 degrees and up). */
+  readonly steep: Float32Array[] = [];
   private readonly wx = [0, 0, 0, 0];
   private readonly wy = [0, 0, 0, 0];
   private readonly dir = new Float64Array(3);
@@ -172,6 +200,36 @@ export class HeightField {
     this.fillGhosts();
     this.smoothCliffs();
     this.fillGhosts();
+    this.measureSteepness();
+  }
+
+  /** Fills steep[]: the grid slope at each point (central differences across the ghosts), smoothstepped. */
+  private measureSteepness(): void {
+    const cell = ((Math.PI / 2) * R) / N;
+    const [a0, a1] = CLIFF_SHAPE_SLOPE;
+    for (let f = 0; f < 6; f++) {
+      const a = this.h[f];
+      const out = new Float32Array(W * W);
+      for (let j = 1; j < W - 1; j++)
+        for (let i = 1; i < W - 1; i++) {
+          const o = j * W + i;
+          const g = Math.hypot(a[o + 1] - a[o - 1], a[o + W] - a[o - W]) / (2 * cell);
+          const t = Math.min(1, Math.max(0, (g - a0) / (a1 - a0)));
+          out[o] = t * t * (3 - 2 * t);
+        }
+      this.steep.push(out);
+    }
+  }
+
+  /** Steepness (0..1) at (face, s, t), bilinear. */
+  steepAt(face: number, s: number, t: number): number {
+    const x = Math.min(N + PAD - 0.001, Math.max(-PAD + 1, s)) + PAD;
+    const y = Math.min(N + PAD - 0.001, Math.max(-PAD + 1, t)) + PAD;
+    const i = Math.floor(x), j = Math.floor(y);
+    const fx = x - i, fy = y - j;
+    const a = this.steep[face];
+    const o = j * W + i;
+    return (a[o] * (1 - fx) + a[o + 1] * fx) * (1 - fy) + (a[o + W] * (1 - fx) + a[o + W + 1] * fx) * fy;
   }
 
   /**
@@ -288,7 +346,9 @@ export class HeightField {
 
   /** Drawn height at (face, s, t) whose unit direction is (dx, dy, dz): smooth grid + detail. */
   hDraw(face: number, s: number, t: number, dx: number, dy: number, dz: number): number {
-    return this.smooth(face, s, t) + detailAt(dx, dy, dz);
+    const h = this.smooth(face, s, t);
+    const st = this.steepAt(face, s, t);
+    return h + detailAt(dx, dy, dz) + (st > 0.001 ? st * cliffDetail(dx, dy, dz, h) : 0);
   }
 
   /** Drawn height at a unit direction. */

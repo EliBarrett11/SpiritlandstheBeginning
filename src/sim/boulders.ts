@@ -1,0 +1,277 @@
+import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
+import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type Vec3i } from './cube';
+import { hash3 } from './noise';
+import { FX, forestMaskFx, noiseAt, smoothFx, VILLAGE_CLEAR_M } from './forest';
+import { classifyWater, LAND } from './water';
+import type { Terrain } from './terrain';
+import type { TreeList } from './trees';
+
+/**
+ * Big boulders: they will block walking, so where each one lies is part of the game rules. Made here,
+ * deterministically from the world seed, integers only, after the trees (no boulder overlaps a trunk).
+ * Small stones and pebbles are decoration only and live in the renderer.
+ *
+ * Where (step 5b): lone boulders and small groups in meadows, more on high ground and along cliff tops, piles at
+ * cliff feet, a few half-buried in forests; none in villages, in water or on the cliffs themselves.
+ * Sizes: knee-high stones (0.5 m) to boulders 3.5 m across, most of them small.
+ */
+export const BOULDER_VARIANTS = 14;
+
+export const BOULDER_RULES = {
+  /** No boulder below this (beaches, the waterline) or in a lake. cm above sea level. */
+  minHeightCm: 60,
+  /** Village centres stay clear (the trees' clear zone). */
+  villageClearM: VILLAGE_CLEAR_M,
+  /** Not on ground steeper than this (tan^2 of ~40 degrees = 0.7): those are the cliffs. */
+  maxSlopeTan2Num: 7,
+  maxSlopeTan2Den: 10,
+  /** A cell is part of a cliff when steeper than ~45 degrees (tan^2 = 1). */
+  cliffTan2Num: 1,
+  cliffTan2Den: 1,
+  /** Diameter range, cm. */
+  minDiamCm: 50,
+  maxDiamCm: 350,
+  /** Clearance from a tree trunk beyond the boulder's own radius, m. */
+  treeGapM: 0.6,
+} as const;
+
+export interface BoulderList {
+  readonly count: number;
+  readonly face: Uint8Array;
+  readonly i: Uint16Array;
+  readonly j: Uint16Array;
+  /** Sub-cell offset, 0..255 along i and j. */
+  readonly u: Uint8Array;
+  readonly v: Uint8Array;
+  readonly variant: Uint8Array;
+  /** Diameter, cm. */
+  readonly diamCm: Uint16Array;
+  /** Turn about the local up, 0..255 = 0..360 degrees. */
+  readonly yaw: Uint8Array;
+  /** How deep the base is sunk (cm): more on slopes and in forests (half-buried). */
+  readonly sinkCm: Uint16Array;
+  /** Integer sphere position of the centre of the base. */
+  readonly pos: Int32Array;
+  /** Ground height there, cm. */
+  readonly groundCm: Int32Array;
+  /** Where it was placed: 0 meadow, 1 high ground, 2 cliff top, 3 cliff foot, 4 forest. */
+  readonly kind: Uint8Array;
+}
+
+export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest'] as const;
+
+const UNITS_PER_M = SPHERE_UNITS / PLANET_RADIUS_M;
+const units = (metres: number): number => Math.round(metres * UNITS_PER_M);
+const SALT = 0xb01d3;
+
+/** Bilinear blend of four integer vectors with sub-cell weights u, v in 0..256. */
+function bilerp3(a: Vec3i, b: Vec3i, c: Vec3i, d: Vec3i, u: number, v: number): [number, number, number] {
+  const out: [number, number, number] = [0, 0, 0];
+  for (let k = 0; k < 3; k++) {
+    const top = a[k] * (256 - u) + b[k] * u;
+    const bot = c[k] * (256 - u) + d[k] * u;
+    out[k] = Math.floor((top * (256 - v) + bot * v) / 65536);
+  }
+  return out;
+}
+
+/** Places the planet's boulders from the seed (after the trees). */
+export function placeBoulders(terrain: Terrain, trees: TreeList, seed: number): BoulderList {
+  const villages = terrain.villages.map((p) => spherifyInt(cubePos(p.face, p.i, p.j)));
+  const water = classifyWater(terrain.heights);
+  const clear = units(BOULDER_RULES.villageClearM);
+  const N = GRID_N;
+  const toU = (cm: number): number => Math.floor((cm * SPHERE_UNITS) / (PLANET_RADIUS_M * 100));
+
+  // Spatial buckets (4 m) of trunks and of placed boulders, for the overlap checks.
+  const BUCKET = units(4);
+  const key = (x: number, y: number, z: number): number =>
+    ((Math.floor(x / BUCKET) + 1024) * 2048 + Math.floor(y / BUCKET) + 1024) * 2048 + Math.floor(z / BUCKET) + 1024;
+  const treeB = new Map<number, number[]>();
+  for (let t = 0; t < trees.count; t++) {
+    const k = key(trees.pos[t * 3], trees.pos[t * 3 + 1], trees.pos[t * 3 + 2]);
+    const l = treeB.get(k);
+    if (l) l.push(t);
+    else treeB.set(k, [t]);
+  }
+  const rockB = new Map<number, number[]>();
+
+  // Per face: slope of every cell as (rise per cell)^2 * den vs cell^2 * num, and whether it is a cliff cell.
+  const cliff: Uint8Array[] = [];
+  const cellU = new Int32Array(6);
+  for (let f = 0; f < 6; f++) {
+    const hs = terrain.heights[f];
+    const c = new Uint8Array(N * N);
+    const p0 = spherifyInt(cubePos(f, N >> 1, N >> 1));
+    const p1 = spherifyInt(cubePos(f, (N >> 1) + 1, N >> 1));
+    const cu = isqrt((p1[0] - p0[0]) ** 2 + (p1[1] - p0[1]) ** 2 + (p1[2] - p0[2]) ** 2);
+    cellU[f] = cu;
+    for (let j = 0; j < N; j++)
+      for (let i = 0; i < N; i++) {
+        const h00 = hs[pointIndex(i, j)], h10 = hs[pointIndex(i + 1, j)], h01 = hs[pointIndex(i, j + 1)], h11 = hs[pointIndex(i + 1, j + 1)];
+        const gx = toU(Math.floor((h10 - h00 + h11 - h01) / 2));
+        const gy = toU(Math.floor((h01 - h00 + h11 - h10) / 2));
+        if ((gx * gx + gy * gy) * BOULDER_RULES.cliffTan2Den > cu * cu * BOULDER_RULES.cliffTan2Num) c[j * N + i] = 1;
+      }
+    cliff.push(c);
+  }
+  const cellH = (f: number, i: number, j: number): number => {
+    const hs = terrain.heights[f];
+    return (hs[pointIndex(i, j)] + hs[pointIndex(i + 1, j)] + hs[pointIndex(i, j + 1)] + hs[pointIndex(i + 1, j + 1)]) >> 2;
+  };
+
+  const out = {
+    face: [] as number[], i: [] as number[], j: [] as number[], u: [] as number[], v: [] as number[], variant: [] as number[],
+    diam: [] as number[], yaw: [] as number[], sink: [] as number[], pos: [] as number[], g: [] as number[], kind: [] as number[],
+  };
+
+  for (let f = 0; f < 6; f++) {
+    const hs = terrain.heights[f];
+    const kindMap = water.kind[f];
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) {
+        const h00 = hs[pointIndex(i, j)], h10 = hs[pointIndex(i + 1, j)], h01 = hs[pointIndex(i, j + 1)], h11 = hs[pointIndex(i + 1, j + 1)];
+        if (Math.min(h00, h10, h01, h11) < BOULDER_RULES.minHeightCm) continue;
+        if (kindMap[pointIndex(i, j)] !== LAND || kindMap[pointIndex(i + 1, j)] !== LAND || kindMap[pointIndex(i, j + 1)] !== LAND || kindMap[pointIndex(i + 1, j + 1)] !== LAND) continue;
+        const cu = cellU[f];
+        const gx = toU(Math.floor((h10 - h00 + h11 - h01) / 2));
+        const gy = toU(Math.floor((h01 - h00 + h11 - h10) / 2));
+        const slope2 = gx * gx + gy * gy;
+        if (slope2 * BOULDER_RULES.maxSlopeTan2Den > cu * cu * BOULDER_RULES.maxSlopeTan2Num) continue;
+
+        // Cliff nearby (within 2 cells, same face): this cell is a cliff top if the cliff falls away from it, a
+        // cliff foot if the cliff rises above it.
+        const hc = cellH(f, i, j);
+        let cliffN = 0, cliffAbove = 0;
+        for (let b = Math.max(0, j - 2); b <= Math.min(N - 1, j + 2); b++)
+          for (let a = Math.max(0, i - 2); a <= Math.min(N - 1, i + 2); a++) {
+            if (!cliff[f][b * N + a]) continue;
+            cliffN++;
+            if (cellH(f, a, b) > hc + 150) cliffAbove++;
+          }
+        const p00 = spherifyInt(cubePos(f, i, j));
+        const centre = spherifyInt(cubePos(f, i, j)); // corner: good enough for the masks below
+        const forest = forestMaskFx(centre, villages);
+        // Clusters: a 30 m noise decides where groups gather; meadows get lone stones and small groups.
+        const group = smoothFx(Math.round(0.12 * FX), Math.round(0.32 * FX), noiseAt(centre, 30, 7.3, 1.1, 4.9));
+        const high = smoothFx(1500, 3200, hc); // cm: more on high ground
+        let kind = 0;
+        // Expected boulders per cell (fixed point, FX = 1 per cell).
+        let rate = 200 + Math.floor((group * 5200) / FX); // meadow: ~0.003 lone, up to ~0.08 per cell in a group
+        if (high > 0) {
+          rate += Math.floor((high * 9000) / FX);
+          if (high > FX / 2) kind = 1;
+        }
+        if (cliffN > 0) {
+          if (cliffAbove * 2 >= cliffN) {
+            rate += 9000; // piles at cliff feet
+            kind = 3;
+          } else {
+            rate += 2400; // along cliff tops
+            kind = 2;
+          }
+        }
+        if (forest > FX / 2 && kind === 0) {
+          rate = Math.floor((rate * 6) / 10) + 700; // a few half-buried in forests
+          kind = 4;
+        }
+        // Up to 3 tries per cell (piles), each with probability rate (capped below 1).
+        const tries = kind === 3 ? 3 : 1;
+        const pEach = Math.min(60000, Math.floor(rate / tries));
+        for (let k = 0; k < tries; k++) {
+          const hA = hash3(i, j, f * 8 + k, seed ^ SALT);
+          const hB = hash3(j, f * 8 + k, i, (seed ^ SALT) + 1);
+          if ((hA & 0xffff) >= pEach) continue;
+          const u = hB >>> 24;
+          const v = (hB >>> 16) & 255;
+          const uu = 2 * u + 1;
+          const vv = 2 * v + 1;
+          const hCm = Math.floor(((h00 * (512 - uu) + h10 * uu) * (512 - vv) + (h01 * (512 - uu) + h11 * uu) * vv) / (512 * 512));
+          if (hCm < BOULDER_RULES.minHeightCm) continue;
+          const s = bilerp3(p00, spherifyInt(cubePos(f, i + 1, j)), spherifyInt(cubePos(f, i, j + 1)), spherifyInt(cubePos(f, i + 1, j + 1)), Math.floor(uu / 2), Math.floor(vv / 2));
+          let inVillage = false;
+          for (const vc of villages) {
+            const dx = s[0] - vc[0], dy = s[1] - vc[1], dz = s[2] - vc[2];
+            if (dx * dx + dy * dy + dz * dz < clear * clear) inVillage = true;
+          }
+          if (inVillage) continue;
+          // Size: mostly small (a cubed uniform), larger in piles and on high ground.
+          const r1 = (hA >>> 16) & 255;
+          let t = Math.floor((r1 * r1 * r1) / (255 * 255)); // 0..255, skewed small
+          if (kind === 3 || kind === 1) t = Math.min(255, t + 40);
+          const diam = BOULDER_RULES.minDiamCm + Math.floor((t * (BOULDER_RULES.maxDiamCm - BOULDER_RULES.minDiamCm)) / 255);
+          const radU = units(diam / 200);
+          // No trunk within the radius plus a gap; no other boulder overlapping (piles may touch).
+          const treeGap = radU + units(BOULDER_RULES.treeGapM);
+          const bx = Math.floor(s[0] / BUCKET), by = Math.floor(s[1] / BUCKET), bz = Math.floor(s[2] / BUCKET);
+          let blocked = false;
+          for (let dx = -1; dx <= 1 && !blocked; dx++)
+            for (let dy = -1; dy <= 1 && !blocked; dy++)
+              for (let dz = -1; dz <= 1 && !blocked; dz++) {
+                const kk = key((bx + dx) * BUCKET, (by + dy) * BUCKET, (bz + dz) * BUCKET);
+                for (const tIdx of treeB.get(kk) ?? []) {
+                  const ex = trees.pos[tIdx * 3] - s[0], ey = trees.pos[tIdx * 3 + 1] - s[1], ez = trees.pos[tIdx * 3 + 2] - s[2];
+                  if (ex * ex + ey * ey + ez * ez < treeGap * treeGap) {
+                    blocked = true;
+                    break;
+                  }
+                }
+                for (const r of rockB.get(kk) ?? []) {
+                  const ex = out.pos[r * 3] - s[0], ey = out.pos[r * 3 + 1] - s[1], ez = out.pos[r * 3 + 2] - s[2];
+                  const gap = Math.floor(((radU + units(out.diam[r] / 200)) * 8) / 10);
+                  if (ex * ex + ey * ey + ez * ez < gap * gap) {
+                    blocked = true;
+                    break;
+                  }
+                }
+              }
+          if (blocked) continue;
+          // Sunk into the ground: 15% of the diameter, plus more on slopes (so no edge floats) and in forests.
+          const slopeSink = Math.floor((Math.min(slope2, cu * cu) * diam * 35) / Math.max(1, cu * cu * 100));
+          const sink = Math.floor((diam * 15) / 100) + slopeSink + (kind === 4 ? Math.floor((diam * 25) / 100) : 0);
+          const idx = out.face.length;
+          out.face.push(f); out.i.push(i); out.j.push(j); out.u.push(u); out.v.push(v);
+          out.variant.push(Math.floor((((hB >>> 4) & 0xfff) * BOULDER_VARIANTS) / 4096));
+          out.diam.push(diam);
+          out.yaw.push((hA >>> 8) & 255);
+          out.sink.push(sink);
+          out.pos.push(s[0], s[1], s[2]);
+          out.g.push(hCm);
+          out.kind.push(kind);
+          const kk = key(s[0], s[1], s[2]);
+          const l = rockB.get(kk);
+          if (l) l.push(idx);
+          else rockB.set(kk, [idx]);
+        }
+      }
+    }
+  }
+  return {
+    count: out.face.length,
+    face: Uint8Array.from(out.face),
+    i: Uint16Array.from(out.i),
+    j: Uint16Array.from(out.j),
+    u: Uint8Array.from(out.u),
+    v: Uint8Array.from(out.v),
+    variant: Uint8Array.from(out.variant),
+    diamCm: Uint16Array.from(out.diam),
+    yaw: Uint8Array.from(out.yaw),
+    sinkCm: Uint16Array.from(out.sink),
+    pos: Int32Array.from(out.pos),
+    groundCm: Int32Array.from(out.g),
+    kind: Uint8Array.from(out.kind),
+  };
+}
+
+/** FNV-1a over the boulder list (for the world checksum). */
+export function boulderChecksum(b: BoulderList): number {
+  let h = 0x811c9dc5;
+  const mix = (v: number): void => {
+    h = Math.imul(h ^ (v | 0), 0x01000193);
+  };
+  mix(b.count);
+  for (let k = 0; k < b.count; k++) {
+    mix(b.face[k]); mix(b.i[k]); mix(b.j[k]); mix(b.u[k]); mix(b.v[k]); mix(b.variant[k]); mix(b.diamCm[k]); mix(b.yaw[k]); mix(b.sinkCm[k]);
+  }
+  return h >>> 0;
+}

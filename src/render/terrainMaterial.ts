@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, bitXor, cubeTexture, shiftRight, uint, cameraPosition, clamp, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, max, mix,
+  abs, attribute, bitXor, cross, cubeTexture, uniformArray, shiftRight, uint, cameraPosition, clamp, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, max, mix,
   normalGeometry, normalize, positionGeometry, positionWorld, pow, select, sin, smoothstep, sqrt, texture,
   transformNormalToView, uniform, vec2, vec3,
 } from 'three/tsl';
@@ -19,6 +19,8 @@ type N = any;
  * depth passes draw the terrain from other cameras and must morph it exactly as the main view does.
  */
 export const morphEye = uniform(new THREE.Vector3());
+/** 1 = cliff walls drawn with level strata, ledge shading and wet streaks (step 5b); 0 = off (speed checks). */
+export const uCliffs = uniform(1);
 
 /** The placement rules as shader maths. */
 const tslOps: Ops<N> = {
@@ -33,9 +35,9 @@ const SNOW = vec3(0.81, 0.8, 0.78); // linear of #e9e8e4
 const SEA_FLOOR = vec3(0.046, 0.06, 0.042); // linear of the old muddy sea-floor tone
 const SEABED_SAND = vec3(0.4, 0.35, 0.26); // pale sea sand on the flat seabed (turns turquoise under water)
 /** Fixed rotation per material (radians), so no two materials share a grid direction. */
-const ROTATION = [0.61, 2.03, 1.17, 2.71, 0.37, 1.83];
+const ROTATION = [0.61, 2.03, 1.17, 2.71, 0.37, 1.83, 0, 2.37, 1.1]; // cliff (6): turned per pixel so its strata stay level
 /** Normal map strength per material (the maps are baked at full strength; this trims them in the shader). */
-const NORMAL_STRENGTH = [1.0, 1.0, 1.0, 0.9, 0.8, 1.0];
+const NORMAL_STRENGTH = [1.0, 1.0, 1.0, 0.9, 0.8, 1.0, 0.7, 1.0, 1.0];
 
 /** Cheap hash noise (much cheaper than gradient noise; these only steer large, soft variation). */
 const hash2 = (v: N): N => fract(sin(dot(v, vec2(127.1, 311.7))).mul(43758.5453));
@@ -76,11 +78,15 @@ function noise3(p: N): N {
   return mix(x0, x1, u.z);
 }
 
-/** Picks a per-material constant by a (dynamic) material index. */
-function pick(idx: N, values: N[]): N {
-  let r = values[MAT_COUNT - 1];
-  for (let i = MAT_COUNT - 2; i >= 0; i--) r = select(idx.equal(int(i)), values[i], r);
-  return r;
+/**
+ * Per-material constants, looked up by a (dynamic) material index from a small constant array in the shader. (Until
+ * step 5b this was a chain of selects at every use; with 8 materials the ground shader then took Chrome ~9-20 s to
+ * compile. A uniform array compiled fast but cost several ms of CPU a frame, re-sent for every chunk and pass.)
+ */
+function table(rows: number[][], name: string): (idx: N) => N {
+  const arr = uniformArray(rows.map((v) => new THREE.Vector4(v[0], v[1] ?? 0, v[2] ?? 0, v[3] ?? 0)), 'vec4');
+  void name;
+  return (idx: N): N => arr.element(idx);
 }
 
 /** Plane coordinates (a, b) for projection axis 0 (x), 1 (y) or 2 (z). */
@@ -109,15 +115,13 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
   mat.name = textured ? 'terrain' : 'terrain (untextured)';
   const mats = tex.manifest.materials;
-  const tileScale = mats.map((m) => float(1 / m.tileM));
-  const avg = mats.map((m) => vec3(m.avgLinear[0], m.avgLinear[1], m.avgLinear[2]));
-  const avgRough = mats.map((m) => float(m.avgRoughness));
-  const cosR = ROTATION.map((a) => float(Math.cos(a)));
-  const sinR = ROTATION.map((a) => float(Math.sin(a)));
-  const nStr = NORMAL_STRENGTH.map((s) => float(s));
-  // Texture detail fades to the material's average late (step 3: the mid zoom looked flat when it went at 16-48 tiles).
-  const fadeStart = mats.map((m) => float(m.tileM * 40));
-  const fadeEnd = mats.map((m) => float(m.tileM * 130));
+  // Per material: (1 / tile, cos turn, sin turn, normal strength), (fade start, fade end, average roughness, cliff
+  // flag) and the average colour. Texture detail fades to the material's average late (step 3: the mid zoom looked
+  // flat when it went at 16-48 tiles).
+  const ids = Array.from({ length: MAT_COUNT }, (_, i) => i);
+  const tabA = table(ids.map((i) => [1 / mats[i].tileM, Math.cos(ROTATION[i]), Math.sin(ROTATION[i]), NORMAL_STRENGTH[i]]), 'matA');
+  const tabB = table(ids.map((i) => [mats[i].tileM * 40, mats[i].tileM * 130, mats[i].avgRoughness, i === MAT.cliff ? 1 : 0]), 'matB');
+  const tabC = table(ids.map((i) => mats[i].avgLinear), 'matC');
 
   // ---- vertex: morph towards the parent chunk's shape with distance (CDLOD). end = SPLIT x parent size.
   const aux = attribute('aux', 'vec4');
@@ -210,15 +214,28 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
    * seam follows the texture's own relief). No tile ever meets a copy of itself in the same orientation.
    */
   const samplePlane = (idx: N, axis: N, warp: N): Sample => {
-    const s = pick(idx, tileScale);
-    const cr = pick(idx, cosR);
-    const sr = pick(idx, sinR);
+    const ta = tabA(idx).toVar();
+    const s = ta.x;
+    // Cliff strata follow "up": the texture's v is the height above sea (so the horizontal layers of t3_cliff run
+    // level around every wall) and u the plane axis nearest to level, turned by a fixed quarter so the normal map
+    // agrees. (Step 5b, first try: turning v onto the per-pixel up smeared the texture, because the angle changes
+    // across the planet and the plane coordinates are ~200 m from the centre.)
+    // (Written as arithmetic on a 0/1 cliff flag, not as branches on the material: the branches made Chrome take
+    // ~20 s to compile the ground shader on the first frame, against ~5 s without.)
+    const cf = tabB(idx).w.mul(uCliffs);
+    const upP = planeOf(axis, up);
+    const alongY = abs(upP.y).greaterThanEqual(abs(upP.x));
+    const sY = select(upP.y.greaterThanEqual(0), float(1), float(-1));
+    const sX = select(upP.x.greaterThanEqual(0), float(1), float(-1));
+    const cr = mix(ta.y, select(alongY, sY, float(0)), cf);
+    const sr = mix(ta.z, select(alongY, float(0), sX), cf);
     const rot = (v: N): N => vec2(v.x.mul(cr).sub(v.y.mul(sr)), v.x.mul(sr).add(v.y.mul(cr)));
     const flip = (v: N): N => vec2(v.x, v.y.negate()); // texture rows run down; the maps assume v up
     const ab = planeOf(axis, p).add(warp);
-    const base = rot(ab).mul(s);
-    const gbx = rot(planeOf(axis, dpdx)).mul(s);
-    const gby = rot(planeOf(axis, dpdy)).mul(s);
+    const withH = (v: N, hv: N): N => vec2(v.x, mix(v.y, hv, cf));
+    const base = withH(rot(ab), h).mul(s);
+    const gbx = withH(rot(planeOf(axis, dpdx)), dot(dpdx, up)).mul(s);
+    const gby = withH(rot(planeOf(axis, dpdy)), dot(dpdy, up)).mul(s);
     // Bands ~2.5 m wide with a soft ~2 m blend between the two placements (step 3: a 0.5 m, crack-following blend
     // read as dark dashed contour lines on the RTX).
     // Two layers of placements, the second offset by half a band. Each layer's weight is exactly zero where its own
@@ -230,7 +247,8 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
     const fA = band.sub(cellA);
     const wA = float(1).sub(abs(fA.mul(2).sub(1))).toVar(); // 1 mid-band A, 0 where A steps (B is mid-band there)
     const one = (j: N) => {
-      const q = j.mod(4);
+      // Random quarter turns, but only half turns for the cliff (a quarter turn would stand its strata upright).
+      const q = j.mod(4).sub(j.mod(2).mul(cf));
       // Quarter turn by q (and its inverse for the normal).
       const turn = (v: N): N =>
         select(q.lessThan(0.5), v, select(q.lessThan(1.5), vec2(v.y.negate(), v.x), select(q.lessThan(2.5), v.negate(), vec2(v.y, v.x.negate()))));
@@ -252,7 +270,7 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
     const both = wA.mul(float(1).sub(wA)).mul(4);
     const k = clamp(float(0.5).sub(wA).mul(1.4).add(B.height.sub(A.height).mul(0.45).mul(both)).add(0.5), 0, 1).toVar();
     // Tangent normal xy is -grad(height) in the rotated (u, v-up) frame; rotate back into the plane's (a, b).
-    const t = mix(A.t, B.t, k).mul(pick(idx, nStr));
+    const t = mix(A.t, B.t, k).mul(ta.w);
     const pa = t.x.mul(cr).add(t.y.mul(sr));
     const pb = t.x.mul(sr).negate().add(t.y.mul(cr));
     return {
@@ -264,16 +282,17 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   };
   const sampleMat = (idx: N): Sample => {
     // Untextured variant (speed check only: measures what the textures cost): each material's average.
-    if (!textured) return { col: pick(idx, avg), nrm: vec3(0), rough: pick(idx, avgRough), height: float(0.5) };
+    const tb2 = tabB(idx);
+    if (!textured) return { col: tabC(idx).xyz, nrm: vec3(0), rough: tb2.z, height: float(0.5) };
     const a = samplePlane(idx, major, warpMajor);
     const b = samplePlane(idx, median, warpMedian);
     // Distance fade to the material's average (and flat, and its average roughness).
-    const fade = smoothstep(pick(idx, fadeStart), pick(idx, fadeEnd), dist);
+    const fade = smoothstep(tb2.x, tb2.y, dist);
     const near = float(1).sub(fade);
     return {
-      col: mix(a.col.mul(bw.x).add(b.col.mul(bw.y)), pick(idx, avg), fade),
+      col: mix(a.col.mul(bw.x).add(b.col.mul(bw.y)), tabC(idx).xyz, fade),
       nrm: a.nrm.mul(bw.x).add(b.nrm.mul(bw.y)).mul(near),
-      rough: mix(a.rough.mul(bw.x).add(b.rough.mul(bw.y)), pick(idx, avgRough), fade),
+      rough: mix(a.rough.mul(bw.x).add(b.rough.mul(bw.y)), tb2.z, fade),
       height: mix(a.height.mul(bw.x).add(b.height.mul(bw.y)), float(0.5), fade),
     };
   };
@@ -292,6 +311,19 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   let col: N = mix(A.col, B.col, tb);
   let pert: N = mix(A.nrm, B.nrm, tb);
   let rough: N = mix(A.rough, B.rough, tb);
+
+  // Cliff walls (step 5b): height-based shading from t3_cliff's height map, so ledges catch the light and the
+  // recesses under them go dark; and a few dark wet streaks running down the wall. Lighter grey-brown overall.
+  const cliffShare = select(i1.equal(int(MAT.cliff)), float(1).sub(tb), float(0)).add(select(i2.equal(int(MAT.cliff)), tb, float(0))).mul(uCliffs).toVar('cliffShare');
+  const hMix = mix(A.height, B.height, tb);
+  col = col.mul(mix(float(1), hMix.mul(0.45).add(0.95), cliffShare));
+  const side = normalize(cross(up, nGeom).add(vec3(1e-5, 0, 0)));
+  const streak = smoothstep(0.58, 0.82, noise2(vec2(dot(p, side).mul(0.7), h.mul(0.05)))).mul(smoothstep(0.3, 0.7, noise2(vec2(dot(p, side).mul(0.11), h.mul(0.13).add(5.1)))));
+  col = col.mul(mix(float(1), float(0.78), streak.mul(cliffShare)));
+  // Scree reads paler than the T1 rock: bring it down to the cliff's tone.
+  const screeShare = select(i1.equal(int(MAT.scree)), float(1).sub(tb), float(0)).add(select(i2.equal(int(MAT.scree)), tb, float(0)));
+  col = col.mul(mix(float(1), float(0.72), screeShare));
+  rough = mix(rough, rough.mul(0.75), streak.mul(cliffShare));
 
   // Large-scale tone and colour variation (40-200 m), at scales no tile can repeat.
   const macro = noise3(p.mul(1 / 47)).add(noise3(p.mul(1 / 13)).mul(0.45)).sub(0.72).mul(1.6);
