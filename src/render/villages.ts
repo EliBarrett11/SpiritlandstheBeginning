@@ -1,20 +1,27 @@
 import { Vector3 } from 'three';
+import type { Terrain } from '../sim';
+import { cubeToDir } from './terrainMath';
 
-/** Village centres (lat, lon in radians). Village 0 is the red (madder) village and the Home position. */
-export const VILLAGES: ReadonlyArray<{ lat: number; lon: number }> = [
-  { lat: 0.35, lon: 0.4 },
-  { lat: 0.55, lon: 1.05 },
-  { lat: -0.05, lon: 0.95 },
-  { lat: 0.05, lon: -0.2 },
-];
+/**
+ * Village centres for drawing. The game rules choose and store them (Terrain.villages, as cube grid points);
+ * this only turns them into directions. Village 0 is the red (madder) village and the Home position.
+ */
+let dirs: Vector3[] = [new Vector3(0, 0, 1)];
 
-/** Lat/lon (radians) to a unit direction. Only used to place things once, never for the camera frame. */
-export function latLonToUnit(lat: number, lon: number, out = new Vector3()): Vector3 {
-  const c = Math.cos(lat);
-  return out.set(c * Math.sin(lon), Math.sin(lat), c * Math.cos(lon));
+/** Reads the village sites from the game rules (called once at boot). */
+export function setVillages(terrain: Terrain): void {
+  const d = [0, 0, 0];
+  dirs = terrain.villages.map((v) => {
+    cubeToDir(v.face, v.i, v.j, d);
+    return new Vector3(d[0], d[1], d[2]).normalize();
+  });
 }
 
+export function villageCount(): number {
+  return dirs.length;
+}
+
+/** Unit direction of village i's centre. */
 export function villageDir(i: number, out = new Vector3()): Vector3 {
-  const v = VILLAGES[i];
-  return latLonToUnit(v.lat, v.lon, out);
+  return out.copy(dirs[i]);
 }

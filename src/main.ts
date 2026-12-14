@@ -1,11 +1,14 @@
 import './ui/style.css';
-import { World, TICK_MS } from './sim';
+import { World, TICK_MS, DEFAULT_SEED } from './sim';
 import { createRenderer } from './render/gpu';
 import { buildScene } from './render/scene';
 import { GameCamera, type ViewSpec } from './render/camera';
 import { settings, saveSettings } from './ui/settings';
 import { StandIns } from './render/standins';
-import { VILLAGES } from './render/villages';
+import { setVillages, villageCount, villageDir } from './render/villages';
+import { setGroundHeight } from './render/planet';
+import { HeightField, cubeToDir } from './render/terrainMath';
+import { TerrainView } from './render/terrain';
 import { budget } from './ui/budget';
 import { PerfStats } from './ui/perfStats';
 import { Overlay } from './ui/overlay';
@@ -22,11 +25,20 @@ async function boot(): Promise<void> {
   console.info('[gpu]', gpuInfo);
   showGpuBadge(gpuInfo);
 
-  const { scene } = buildScene();
+  // Deterministic game rules on a fixed 10 Hz clock. The world generates the planet's height grid from the seed.
+  const seedParam = params.get('seed');
+  const world = new World(seedParam === null ? DEFAULT_SEED : Number(seedParam) | 0);
+  const heightField = new HeightField(world.terrain);
+  setGroundHeight((x, y, z) => heightField.groundDir(x, y, z));
+  setVillages(world.terrain);
+
+  const { scene, sea } = buildScene();
+  const terrain = new TerrainView(world.terrain, heightField);
+  scene.add(terrain.group);
   const edgeParam = params.get('edge');
   const cam = new GameCamera(renderer.domElement, edgeParam === null ? settings.edgeScroll : edgeParam !== '0');
 
-  const standIns = standInCount > 0 ? new StandIns(standInCount) : null;
+  const standIns = standInCount > 0 ? new StandIns(standInCount, (x, y, z) => heightField.groundDir(x, y, z)) : null;
   if (standIns) scene.add(standIns.mesh);
 
   const stats = new PerfStats(gpuInfo);
@@ -42,8 +54,6 @@ async function boot(): Promise<void> {
   window.addEventListener('resize', resize);
   resize();
 
-  // Deterministic game rules on a fixed 10 Hz clock.
-  const world = new World(Number(params.get('seed') ?? 1) | 0);
   let accumulator = 0;
   let last = -1;
 
@@ -62,7 +72,11 @@ async function boot(): Promise<void> {
     startRecording: () => stats.startRecording(),
     stopRecording: () => stats.stopRecording(),
     standInDir: (i: number) => standIns?.dirOf(i) ?? null,
-    villages: VILLAGES.map((v) => ({ lat: (v.lat * 180) / Math.PI, lon: (v.lon * 180) / Math.PI })),
+    villages: Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()),
+    terrainPending: () => terrain.pending,
+    /** Places for screenshots: highest peak and a cliff coast near village 0 (directions). */
+    landmarks: () => findLandmarks(world, heightField),
+    seed: world.seed,
     ready: true,
   };
 
@@ -87,8 +101,15 @@ async function boot(): Promise<void> {
 
     if (standIns) budget.measure('Units', () => standIns.update(dts));
     budget.measure('Game rules and interface', () => cam.update(dts));
+    budget.measure('Terrain', () => terrain.update(cam.camera));
+    // The placeholder sea is a static sphere: no per-frame CPU work (its GPU cost is in the GPU total).
+    budget.measure('Sea', () => {
+      sea.visible = true;
+    });
 
     renderer.render(scene, cam.camera);
+    stats.terrainChunks = terrain.drawn;
+    stats.terrainPending = terrain.pending;
     stats.drawCalls = renderer.info.render.drawCalls;
     stats.triangles = renderer.info.render.triangles;
     if (gpuInfo.timestamps) {
@@ -101,6 +122,45 @@ async function boot(): Promise<void> {
     budget.measure('Game rules and interface', () => overlay.update(now));
     budget.endFrame();
   });
+}
+
+/** Tool-only: finds a snowy peak and a cliff coast near village 0, as unit directions. */
+function findLandmarks(world: World, hf: HeightField): { peak: number[]; cliff: number[]; cliffSea: number[]; village0Sea: number[] } {
+  const info = world.terrain.info();
+  const d = [0, 0, 0];
+  cubeToDir(info.highest.face, info.highest.i, info.highest.j, d);
+  const peak = [...d];
+  // Cliff: the steepest drop into the sea within 400 m of village 0; also the sea direction from village 0.
+  const v0 = villageDir(0);
+  let best = 0;
+  let cliff = v0.toArray() as number[];
+  let cliffSea = cliff;
+  let sx = 0, sy = 0, sz = 0;
+  const v = world.terrain.villages[0];
+  for (let dj = -140; dj <= 140; dj += 2) {
+    for (let di = -140; di <= 140; di += 2) {
+      const s = v.i + di;
+      const t = v.j + dj;
+      if (s < 1 || t < 1 || s > 255 || t > 255) continue;
+      cubeToDir(v.face, s, t, d);
+      const h = hf.smooth(v.face, s, t);
+      if (h < 0 && di * di + dj * dj < 50 * 50) {
+        sx += d[0] - v0.x;
+        sy += d[1] - v0.y;
+        sz += d[2] - v0.z;
+      }
+      const drop = h - Math.min(hf.smooth(v.face, s + 2, t), hf.smooth(v.face, s - 2, t), hf.smooth(v.face, s, t + 2), hf.smooth(v.face, s, t - 2));
+      if (h > 6 && drop > best && di * di + dj * dj > 30 * 30) {
+        best = drop;
+        cliff = [...d];
+        // Direction of the sea below it.
+        const lo = [[2, 0], [-2, 0], [0, 2], [0, -2]].reduce((a, b) => (hf.smooth(v.face, s + b[0], t + b[1]) < hf.smooth(v.face, s + a[0], t + a[1]) ? b : a));
+        cubeToDir(v.face, s + lo[0] * 4, t + lo[1] * 4, d);
+        cliffSea = [...d];
+      }
+    }
+  }
+  return { peak, cliff, cliffSea, village0Sea: [v0.x + sx, v0.y + sy, v0.z + sz] };
 }
 
 boot().catch((err) => {

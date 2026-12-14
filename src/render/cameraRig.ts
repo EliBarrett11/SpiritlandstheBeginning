@@ -1,5 +1,5 @@
 import { MathUtils, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three';
-import { groundHeight as defaultGroundHeight, PLANET_RADIUS, type GroundHeightFn } from './planet';
+import { surfaceHeight as defaultGroundHeight, PLANET_RADIUS, type GroundHeightFn } from './planet';
 
 /**
  * The game camera's maths, with no DOM so it can be unit tested.
@@ -318,7 +318,8 @@ export class CameraRig {
     const height = r - (PLANET_RADIUS + this.groundHeight(_v1.copy(eye).divideScalar(r)));
     cam.near = MathUtils.clamp(height * 0.25, 0.1, 1000);
     const horizon = Math.sqrt(Math.max(0, r * r - PLANET_RADIUS * PLANET_RADIUS));
-    cam.far = horizon + PLANET_RADIUS * 0.3;
+    // + 260 m: a 60 m peak beyond the horizon is visible up to sqrt((R + 60)^2 - R^2) ~ 250 m past it.
+    cam.far = horizon + 260;
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld(true);
   }

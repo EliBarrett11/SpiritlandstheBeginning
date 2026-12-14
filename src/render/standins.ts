@@ -1,11 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { PLANET_RADIUS } from './planet';
-import { VILLAGES, latLonToUnit } from './villages';
-
-export { VILLAGES };
+import { villageCount, villageDir } from './villages';
 
 /**
- * 400 graphics-only stand-in people (NOT game rules: they use Math.random and frame time).
+ * 400 graphics-only stand-in people, standing on the terrain (groundHeight) and keeping out of the sea and off steep slopes (NOT game rules: they use Math.random and frame time).
  * One InstancedMesh = one draw call. Capsules 1.75 m tall, 0.5 m wide.
  */
 export const TRIBE_COLOURS = [0x9e2f24, 0x2f4a7a, 0x2e7a4f, 0xd9a21b] as const; // madder, indigo, malachite, saffron
@@ -13,6 +11,17 @@ export const PERSON_HEIGHT = 1.75;
 const PERSON_RADIUS = 0.25;
 const WALK_SPEED = 1.4; // m/s
 const VILLAGE_RADIUS = 45; // metres; people wander back if they stray further
+/** People look this far ahead for water and steep ground, metres. */
+const LOOK_AHEAD = 1.5;
+/** Never walk into ground lower than this (the sea), metres above sea level. */
+const MIN_GROUND = 0.3;
+/** Never walk up or down a slope steeper than about 35 degrees (tan 35 = 0.70). */
+const MAX_SLOPE = 0.7;
+/** Each person checks the way ahead every CHECK_EVERY frames (staggered). */
+const CHECK_EVERY = 4;
+
+/** Ground height at a unit direction (x, y, z), metres above sea level. */
+export type GroundFn = (x: number, y: number, z: number) => number;
 
 export class StandIns {
   readonly mesh: THREE.InstancedMesh;
@@ -23,9 +32,14 @@ export class StandIns {
   private readonly turn: Float32Array;
   private readonly turnTarget: Float32Array;
   private readonly village: Uint8Array;
+  private readonly blocked: Uint8Array;
+  private readonly height: Float32Array;
   private readonly centres: THREE.Vector3[];
+  private readonly ground: GroundFn;
+  private frameNo = 0;
 
-  constructor(count: number) {
+  constructor(count: number, ground: GroundFn) {
+    this.ground = ground;
     this.count = count;
     const geo = new THREE.CapsuleGeometry(PERSON_RADIUS, PERSON_HEIGHT - 2 * PERSON_RADIUS, 4, 10, 1);
     geo.translate(0, PERSON_HEIGHT / 2, 0); // feet at local origin
@@ -41,14 +55,16 @@ export class StandIns {
     this.turn = new Float32Array(count);
     this.turnTarget = new Float32Array(count);
     this.village = new Uint8Array(count);
-    this.centres = VILLAGES.map((v) => latLonToUnit(v.lat, v.lon));
+    this.blocked = new Uint8Array(count);
+    this.height = new Float32Array(count);
+    this.centres = Array.from({ length: villageCount() }, (_, i) => villageDir(i));
 
     const c = new THREE.Color();
     const p = new THREE.Vector3();
     const h = new THREE.Vector3();
     const tmp = new THREE.Vector3();
     for (let i = 0; i < count; i++) {
-      const tribe = i % 4;
+      const tribe = i % this.centres.length;
       this.village[i] = tribe;
       // Random point within the village disc: offset the centre along a random tangent.
       const centre = this.centres[tribe];
@@ -63,6 +79,7 @@ export class StandIns {
       this.mesh.setColorAt(i, c.setHex(TRIBE_COLOURS[tribe]));
     }
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    for (let i = 0; i < count; i++) this.height[i] = ground(this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]);
     this.update(0);
   }
 
@@ -73,7 +90,8 @@ export class StandIns {
   }
 
   update(dt: number): void {
-    const { pos, head, turn, turnTarget, village, centres, count } = this;
+    const { pos, head, turn, turnTarget, village, centres, count, blocked, height, ground } = this;
+    this.frameNo++;
     const step = (WALK_SPEED * dt) / PLANET_RADIUS; // radians along great circle
     const cosS = Math.cos(step);
     const sinS = Math.sin(step);
@@ -86,10 +104,10 @@ export class StandIns {
       let hx = head[o], hy = head[o + 1], hz = head[o + 2];
 
       // Smooth wandering: turn rate eases towards a target that changes now and then.
-      if (Math.random() < dt * 0.4) turnTarget[i] = (Math.random() - 0.5) * 1.2;
+      if (!blocked[i] && Math.random() < dt * 0.4) turnTarget[i] = (Math.random() - 0.5) * 1.2;
       const c = centres[village[i]];
       const dotC = px * c.x + py * c.y + pz * c.z;
-      if (dotC < limit) {
+      if (dotC < limit && !blocked[i]) {
         // Outside the village: steer back towards the centre (sign of side = up . (h x toCentre)).
         const sx = hy * c.z - hz * c.y, sy = hz * c.x - hx * c.z, sz = hx * c.y - hy * c.x;
         const side = px * sx + py * sy + pz * sz;
@@ -103,10 +121,25 @@ export class StandIns {
       const bx = py * hz - pz * hy, by = pz * hx - px * hz, bz = px * hy - py * hx; // p x h
       hx = hx * ca + bx * sa; hy = hy * ca + by * sa; hz = hz * ca + bz * sa;
 
-      // Walk along the great circle.
-      const npx = px * cosS + hx * sinS, npy = py * cosS + hy * sinS, npz = pz * cosS + hz * sinS;
-      hx = hx * cosS - px * sinS; hy = hy * cosS - py * sinS; hz = hz * cosS - pz * sinS;
-      px = npx; py = npy; pz = npz;
+      // Look ahead now and then: turn away from the sea and from slopes over ~35 degrees, and wait until clear.
+      if ((i + this.frameNo) % CHECK_EVERY === 0 || dt === 0) {
+        const la = LOOK_AHEAD / PLANET_RADIUS;
+        const ax = px + hx * la, ay = py + hy * la, az = pz + hz * la;
+        const al = Math.hypot(ax, ay, az);
+        const hAhead = ground(ax / al, ay / al, az / al);
+        const was = blocked[i];
+        blocked[i] = hAhead < MIN_GROUND || Math.abs(hAhead - height[i]) > MAX_SLOPE * LOOK_AHEAD ? 1 : 0;
+        if (blocked[i] && !was) turnTarget[i] = turn[i] >= 0 ? 2.5 : -2.5;
+        if (!blocked[i] && was) turnTarget[i] = (Math.random() - 0.5) * 1.2;
+      }
+      if (blocked[i]) {
+        turn[i] = turnTarget[i];
+      } else {
+        // Walk along the great circle.
+        const npx = px * cosS + hx * sinS, npy = py * cosS + hy * sinS, npz = pz * cosS + hz * sinS;
+        hx = hx * cosS - px * sinS; hy = hy * cosS - py * sinS; hz = hz * cosS - pz * sinS;
+        px = npx; py = npy; pz = npz;
+      }
       // Re-orthonormalise to stop drift.
       let inv = 1 / Math.hypot(px, py, pz);
       px *= inv; py *= inv; pz *= inv;
@@ -116,6 +149,9 @@ export class StandIns {
       hx *= inv; hy *= inv; hz *= inv;
 
       pos[o] = px; pos[o + 1] = py; pos[o + 2] = pz;
+      const hg = ground(px, py, pz);
+      height[i] = hg;
+      const rr = PLANET_RADIUS + hg;
       head[o] = hx; head[o + 1] = hy; head[o + 2] = hz;
 
       // Matrix columns: X = right = h x p ... we want Y = up (p), Z = forward (h), X = Y x Z.
@@ -124,7 +160,7 @@ export class StandIns {
       arr[m] = rx; arr[m + 1] = ry; arr[m + 2] = rz; arr[m + 3] = 0;
       arr[m + 4] = px; arr[m + 5] = py; arr[m + 6] = pz; arr[m + 7] = 0;
       arr[m + 8] = hx; arr[m + 9] = hy; arr[m + 10] = hz; arr[m + 11] = 0;
-      arr[m + 12] = px * PLANET_RADIUS; arr[m + 13] = py * PLANET_RADIUS; arr[m + 14] = pz * PLANET_RADIUS; arr[m + 15] = 1;
+      arr[m + 12] = px * rr; arr[m + 13] = py * rr; arr[m + 14] = pz * rr; arr[m + 15] = 1;
     }
     this.mesh.instanceMatrix.needsUpdate = true;
   }

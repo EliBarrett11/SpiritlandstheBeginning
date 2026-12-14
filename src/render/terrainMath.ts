@@ -1,0 +1,297 @@
+import { GRID_N, PLANET_RADIUS_M, CM_PER_M } from '../sim/planetConstants';
+import { FACES, copiesOf, pointIndex, type Terrain } from '../sim';
+
+/**
+ * Float terrain maths for drawing (no Three.js, so it is testable in Node).
+ *
+ *  - spherified-cube mapping (face, s, t) <-> unit direction, s and t in grid cells (0..N),
+ *  - a ghosted float copy of the game's height grid,
+ *  - hDraw: smooth Catmull-Rom interpolation of the grid plus a little render-only detail noise,
+ *  - groundAt: the exact surface of the finest terrain mesh (what people stand on).
+ *
+ * The game rules keep the plain integer grid; none of this feeds back into them.
+ */
+
+export const R = PLANET_RADIUS_M;
+const N = GRID_N;
+/** Finest mesh: vertices per grid cell along each axis (0.25 cell ~ 0.77 m). */
+export const FINE_PER_CELL = 4;
+
+/** Float face bases (same as the sim's integer ones). */
+export const FACE_N = FACES.map((f) => f.n);
+export const FACE_U = FACES.map((f) => f.u);
+export const FACE_V = FACES.map((f) => f.v);
+
+export interface FaceST {
+  face: number;
+  s: number;
+  t: number;
+}
+
+/**
+ * (face, s, t) -> unit direction, written into out[o..o+2]. Spherified cube:
+ * x' = x sqrt(1 - y^2/2 - z^2/2 + y^2 z^2 / 3) on the cube [-1, 1]^3 (already unit length).
+ */
+export function cubeToDir(face: number, s: number, t: number, out: Float64Array | Float32Array | number[], o = 0): void {
+  const a = (2 * s) / N - 1;
+  const b = (2 * t) / N - 1;
+  const n = FACE_N[face];
+  const u = FACE_U[face];
+  const v = FACE_V[face];
+  const x = n[0] + u[0] * a + v[0] * b;
+  const y = n[1] + u[1] * a + v[1] * b;
+  const z = n[2] + u[2] * a + v[2] * b;
+  const x2 = x * x;
+  const y2 = y * y;
+  const z2 = z * z;
+  out[o] = x * Math.sqrt(Math.max(0, 1 - y2 / 2 - z2 / 2 + (y2 * z2) / 3));
+  out[o + 1] = y * Math.sqrt(Math.max(0, 1 - z2 / 2 - x2 / 2 + (z2 * x2) / 3));
+  out[o + 2] = z * Math.sqrt(Math.max(0, 1 - x2 / 2 - y2 / 2 + (x2 * y2) / 3));
+}
+
+/** Unit-ish direction -> (face, s, t). Closed-form inverse of cubeToDir. */
+export function dirToFace(x: number, y: number, z: number, out: FaceST): FaceST {
+  const len = Math.sqrt(x * x + y * y + z * z);
+  x /= len;
+  y /= len;
+  z /= len;
+  const ax = Math.abs(x);
+  const ay = Math.abs(y);
+  const az = Math.abs(z);
+  let face: number;
+  if (ax >= ay && ax >= az) face = x > 0 ? 0 : 1;
+  else if (ay >= az) face = y > 0 ? 2 : 3;
+  else face = z > 0 ? 4 : 5;
+  const u = FACE_U[face];
+  const v = FACE_V[face];
+  const du = x * u[0] + y * u[1] + z * u[2];
+  const dv = x * v[0] + y * v[1] + z * v[2];
+  const du2 = du * du;
+  const dv2 = dv * dv;
+  const delta = du2 - dv2;
+  const q = 3 - 2 * delta;
+  const B = (12 * dv2) / (q + Math.sqrt(Math.max(0, q * q - 24 * dv2)));
+  const A = B + 2 * delta;
+  const a = Math.sign(du) * Math.sqrt(Math.max(0, Math.min(1, A)));
+  const b = Math.sign(dv) * Math.sqrt(Math.max(0, Math.min(1, B)));
+  out.face = face;
+  out.s = ((a + 1) * N) / 2;
+  out.t = ((b + 1) * N) / 2;
+  return out;
+}
+
+// ---------------------------------------------------------------- render-only detail noise
+
+function hashF(x: number, y: number, z: number): number {
+  let h = Math.imul(x, 0x27d4eb2d) ^ Math.imul(y, 0x165667b1) ^ Math.imul(z, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296 - 0.5; // -0.5..0.5
+}
+
+/** Smooth 3D value noise, about -0.5..0.5. */
+export function valueNoise(x: number, y: number, z: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const iz = Math.floor(z);
+  let fx = x - ix;
+  let fy = y - iy;
+  let fz = z - iz;
+  fx = fx * fx * (3 - 2 * fx);
+  fy = fy * fy * (3 - 2 * fy);
+  fz = fz * fz * (3 - 2 * fz);
+  const c000 = hashF(ix, iy, iz);
+  const c100 = hashF(ix + 1, iy, iz);
+  const c010 = hashF(ix, iy + 1, iz);
+  const c110 = hashF(ix + 1, iy + 1, iz);
+  const c001 = hashF(ix, iy, iz + 1);
+  const c101 = hashF(ix + 1, iy, iz + 1);
+  const c011 = hashF(ix, iy + 1, iz + 1);
+  const c111 = hashF(ix + 1, iy + 1, iz + 1);
+  const x00 = c000 + (c100 - c000) * fx;
+  const x10 = c010 + (c110 - c010) * fx;
+  const x01 = c001 + (c101 - c001) * fx;
+  const x11 = c011 + (c111 - c011) * fx;
+  const y0 = x00 + (x10 - x00) * fy;
+  const y1 = x01 + (x11 - x01) * fy;
+  return y0 + (y1 - y0) * fz;
+}
+
+/** Render-only surface detail at a unit direction, metres. |detail| < 0.2 m (well under the 30 cm limit). */
+export function detailAt(dx: number, dy: number, dz: number): number {
+  const px = dx * R;
+  const py = dy * R;
+  const pz = dz * R;
+  return valueNoise(px / 3.5, py / 3.5, pz / 3.5) * 0.24 + valueNoise(px / 1.3 + 17.3, py / 1.3, pz / 1.3) * 0.12;
+}
+
+// ---------------------------------------------------------------- height field
+
+const PAD = 2;
+const W = N + 1 + 2 * PAD;
+
+/** Catmull-Rom weights for fraction f. */
+function crw(f: number, w: number[]): void {
+  const f2 = f * f;
+  const f3 = f2 * f;
+  w[0] = 0.5 * (-f3 + 2 * f2 - f);
+  w[1] = 0.5 * (3 * f3 - 5 * f2 + 2);
+  w[2] = 0.5 * (-3 * f3 + 4 * f2 + f);
+  w[3] = 0.5 * (f3 - f2);
+}
+
+/**
+ * Float copy of the game's height grid (metres) with a 2-point ghost border on every face, so the
+ * smooth interpolation runs straight across face edges.
+ */
+export class HeightField {
+  /** Per face, W x W metres, index (j + PAD) * W + (i + PAD). */
+  readonly h: Float32Array[];
+  private readonly wx = [0, 0, 0, 0];
+  private readonly wy = [0, 0, 0, 0];
+  private readonly dir = new Float64Array(3);
+  private readonly fst: FaceST = { face: 0, s: 0, t: 0 };
+
+  constructor(terrain: Terrain) {
+    this.h = [];
+    for (let f = 0; f < 6; f++) {
+      const a = new Float32Array(W * W);
+      for (let j = 0; j <= N; j++)
+        for (let i = 0; i <= N; i++) a[(j + PAD) * W + i + PAD] = terrain.heightAt(f, i, j) / CM_PER_M;
+      this.h.push(a);
+    }
+    // Ghosts beyond one edge: fold onto the neighbouring face.
+    for (let f = 0; f < 6; f++) {
+      const { n, u, v } = FACES[f];
+      for (let j = -PAD; j <= N + PAD; j++) {
+        for (let i = -PAD; i <= N + PAD; i++) {
+          const outI = i < 0 || i > N;
+          const outJ = j < 0 || j > N;
+          if (outI === outJ) continue; // inside, or a corner ghost (done below)
+          const cu = 2 * i - N;
+          const cv = 2 * j - N;
+          let p: [number, number, number];
+          if (outI) {
+            if (j === 0 || j === N) continue; // edge line beyond a corner: extrapolated below
+            const k = (Math.abs(cu) - N) / 2;
+            const su = Math.sign(cu);
+            p = [0, 1, 2].map((c) => n[c] * (N - 2 * k) + u[c] * su * N + v[c] * cv) as [number, number, number];
+          } else {
+            if (i === 0 || i === N) continue;
+            const k = (Math.abs(cv) - N) / 2;
+            const sv = Math.sign(cv);
+            p = [0, 1, 2].map((c) => n[c] * (N - 2 * k) + u[c] * cu + v[c] * sv * N) as [number, number, number];
+          }
+          const c = copiesOf(p)[0];
+          this.h[f][(j + PAD) * W + i + PAD] = terrain.heightAt(c.face, c.i, c.j) / CM_PER_M;
+        }
+      }
+    }
+    // Edge lines beyond a corner: linear extrapolation along the edge (the same on both faces that share it).
+    for (let f = 0; f < 6; f++) {
+      const a = this.h[f];
+      const at = (i: number, j: number): number => a[(j + PAD) * W + i + PAD];
+      const set = (i: number, j: number, val: number): void => {
+        a[(j + PAD) * W + i + PAD] = val;
+      };
+      for (const e of [0, N]) {
+        for (let k = 1; k <= PAD; k++) {
+          set(e, -k, at(e, 0) + k * (at(e, 0) - at(e, 1)));
+          set(e, N + k, at(e, N) + k * (at(e, N) - at(e, N - 1)));
+          set(-k, e, at(0, e) + k * (at(0, e) - at(1, e)));
+          set(N + k, e, at(N, e) + k * (at(N, e) - at(N - 1, e)));
+        }
+      }
+      // Corner ghosts: bilinear extrapolation.
+      for (let j = -PAD; j <= N + PAD; j++) {
+        for (let i = -PAD; i <= N + PAD; i++) {
+          if (!((i < 0 || i > N) && (j < 0 || j > N))) continue;
+          const i0 = i < 0 ? 0 : N;
+          const j0 = j < 0 ? 0 : N;
+          set(i, j, at(i, j0) + at(i0, j) - at(i0, j0));
+        }
+      }
+    }
+  }
+
+  /** Grid height (metres) at integer (i, j), -2 <= i, j <= N + 2 (ghosts included). */
+  raw(face: number, i: number, j: number): number {
+    return this.h[face][(j + PAD) * W + i + PAD];
+  }
+
+  /** Smooth (Catmull-Rom) height of the game grid at (face, s, t), metres. No detail noise. */
+  smooth(face: number, s: number, t: number): number {
+    let i = Math.floor(s);
+    let j = Math.floor(t);
+    if (i > N) i = N;
+    if (j > N) j = N;
+    if (i < -1) i = -1;
+    if (j < -1) j = -1;
+    const wx = this.wx;
+    const wy = this.wy;
+    crw(s - i, wx);
+    crw(t - j, wy);
+    const a = this.h[face];
+    let base = (j - 1 + PAD) * W + (i - 1 + PAD);
+    let sum = 0;
+    for (let r = 0; r < 4; r++) {
+      sum += wy[r] * (wx[0] * a[base] + wx[1] * a[base + 1] + wx[2] * a[base + 2] + wx[3] * a[base + 3]);
+      base += W;
+    }
+    return sum;
+  }
+
+  /** Drawn height at (face, s, t) whose unit direction is (dx, dy, dz): smooth grid + detail. */
+  hDraw(face: number, s: number, t: number, dx: number, dy: number, dz: number): number {
+    return this.smooth(face, s, t) + detailAt(dx, dy, dz);
+  }
+
+  /** Drawn height at a unit direction. */
+  hDrawDir(dx: number, dy: number, dz: number): number {
+    const f = dirToFace(dx, dy, dz, this.fst);
+    return this.hDraw(f.face, f.s, f.t, dx, dy, dz);
+  }
+
+  /** Height of a finest-lattice vertex (face, i/4, j/4): exactly what the mesh uses. */
+  latticeHeight(face: number, li: number, lj: number): number {
+    const s = li / FINE_PER_CELL;
+    const t = lj / FINE_PER_CELL;
+    const d = this.dir;
+    cubeToDir(face, s, t, d);
+    return this.hDraw(face, s, t, d[0], d[1], d[2]);
+  }
+
+  /**
+   * Ground height (metres above sea level) at (face, s, t) on the finest terrain mesh:
+   * the flat triangle of the 0.25-cell lattice, diagonal (0,0)-(1,1), the same split the mesh uses.
+   */
+  groundAt(face: number, s: number, t: number): number {
+    const S = s * FINE_PER_CELL;
+    const T = t * FINE_PER_CELL;
+    const MAXL = N * FINE_PER_CELL - 1;
+    let i0 = Math.floor(S);
+    let j0 = Math.floor(T);
+    if (i0 > MAXL) i0 = MAXL;
+    if (j0 > MAXL) j0 = MAXL;
+    if (i0 < 0) i0 = 0;
+    if (j0 < 0) j0 = 0;
+    const fx = S - i0;
+    const fy = T - j0;
+    const h00 = this.latticeHeight(face, i0, j0);
+    const h11 = this.latticeHeight(face, i0 + 1, j0 + 1);
+    if (fx >= fy) {
+      const h10 = this.latticeHeight(face, i0 + 1, j0);
+      return h00 + fx * (h10 - h00) + fy * (h11 - h10);
+    }
+    const h01 = this.latticeHeight(face, i0, j0 + 1);
+    return h00 + fy * (h01 - h00) + fx * (h11 - h01);
+  }
+
+  /** groundAt for a direction (need not be unit length). */
+  groundDir(x: number, y: number, z: number): number {
+    const f = dirToFace(x, y, z, this.fst);
+    return this.groundAt(f.face, f.s, f.t);
+  }
+}
+
+export { pointIndex };

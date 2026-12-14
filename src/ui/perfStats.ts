@@ -14,6 +14,9 @@ export interface PerfSnapshot {
   drawCalls: number;
   triangles: number;
   standIns: number;
+  /** Terrain chunks drawn, and chunks still being built (0 when settled). */
+  terrainChunks: number;
+  terrainPending: number;
   budget: BudgetPart[];
 }
 
@@ -27,6 +30,8 @@ export class PerfStats {
   triangles = 0;
   resolution = '';
   standIns = 0;
+  terrainChunks = 0;
+  terrainPending = 0;
 
   constructor(private readonly gpuInfo: GpuInfo) {}
 
@@ -73,6 +78,8 @@ export class PerfStats {
       drawCalls: this.drawCalls,
       triangles: this.triangles,
       standIns: this.standIns,
+      terrainChunks: this.terrainChunks,
+      terrainPending: this.terrainPending,
       budget: budget.snapshot(),
     };
   }

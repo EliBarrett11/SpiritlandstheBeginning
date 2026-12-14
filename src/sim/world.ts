@@ -1,4 +1,5 @@
 import { Rng } from './rng';
+import { generateTerrain, type Terrain } from './terrain';
 
 /** Game rules run at a fixed 10 ticks per second. */
 export const TICKS_PER_SECOND = 10;
@@ -6,18 +7,21 @@ export const TICK_MS = 1000 / TICKS_PER_SECOND;
 
 /**
  * The deterministic game world. Integers only.
- * Step 0: just a tick counter and a seeded RNG stream.
+ * Step 2a: a tick counter, a seeded RNG stream and the planet's height grid.
  */
 export class World {
   tick = 0;
   readonly seed: number;
   readonly rng: Rng;
+  /** The planet's height grid, generated from the seed. */
+  readonly terrain: Terrain;
   /** Placeholder integer state so the checksum covers real data. */
   private accum = 0;
 
   constructor(seed: number) {
     this.seed = seed | 0;
     this.rng = new Rng(seed);
+    this.terrain = generateTerrain(this.seed);
   }
 
   step(): void {
@@ -35,6 +39,7 @@ export class World {
     mix(this.tick);
     mix(this.accum);
     mix(this.rng.getState());
+    mix(this.terrain.checksum());
     return h >>> 0;
   }
 }

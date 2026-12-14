@@ -1,0 +1,117 @@
+import { GRID_N } from './planetConstants';
+
+/**
+ * Integer cube-sphere geometry.
+ *
+ * A grid point is (face, i, j) with 0 <= i, j <= GRID_N. Its integer cube position is
+ *   pos = n * N + u * (2i - N) + v * (2j - N)
+ * so every coordinate lies in [-N, N] and one of them is +-N. Points on a shared edge or corner have the
+ * same integer position on every face they belong to; heights are generated from that position, so the copies agree.
+ */
+
+export type Vec3i = readonly [number, number, number];
+
+export interface FaceBasis {
+  /** Outward normal. */
+  readonly n: Vec3i;
+  /** Direction of increasing i. */
+  readonly u: Vec3i;
+  /** Direction of increasing j. u x v = n for every face, so grid order (i, j) is anticlockwise seen from outside. */
+  readonly v: Vec3i;
+}
+
+export const FACES: readonly FaceBasis[] = [
+  { n: [1, 0, 0], u: [0, 0, -1], v: [0, 1, 0] }, // +X
+  { n: [-1, 0, 0], u: [0, 0, 1], v: [0, 1, 0] }, // -X
+  { n: [0, 1, 0], u: [1, 0, 0], v: [0, 0, -1] }, // +Y
+  { n: [0, -1, 0], u: [1, 0, 0], v: [0, 0, 1] }, // -Y
+  { n: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0] }, // +Z
+  { n: [0, 0, -1], u: [-1, 0, 0], v: [0, 1, 0] }, // -Z
+];
+
+/** A grid point. */
+export interface CubePoint {
+  readonly face: number;
+  readonly i: number;
+  readonly j: number;
+}
+
+/** Index of (i, j) in a face's height array. */
+export function pointIndex(i: number, j: number): number {
+  return j * (GRID_N + 1) + i;
+}
+
+/** Integer cube position of (face, i, j). i and j may lie outside 0..N (used for folding). */
+export function cubePos(face: number, i: number, j: number): [number, number, number] {
+  const { n, u, v } = FACES[face];
+  const cu = 2 * i - GRID_N;
+  const cv = 2 * j - GRID_N;
+  return [
+    n[0] * GRID_N + u[0] * cu + v[0] * cv,
+    n[1] * GRID_N + u[1] * cu + v[1] * cv,
+    n[2] * GRID_N + u[2] * cu + v[2] * cv,
+  ];
+}
+
+const dot = (a: Vec3i, b: Vec3i): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** Every (face, i, j) that shares the integer cube position p (1 inside a face, 2 on an edge, 3 at a corner). */
+export function copiesOf(p: Vec3i): CubePoint[] {
+  const out: CubePoint[] = [];
+  for (let f = 0; f < 6; f++) {
+    const fb = FACES[f];
+    if (dot(p, fb.n) !== GRID_N) continue;
+    out.push({ face: f, i: (dot(p, fb.u) + GRID_N) / 2, j: (dot(p, fb.v) + GRID_N) / 2 });
+  }
+  return out;
+}
+
+/** Integer square root: floor(sqrt(x)) for 0 <= x < 2^53, by Newton's method (no float sqrt). */
+export function isqrt(x: number): number {
+  if (x < 2) return x < 0 ? 0 : x;
+  // Start from a power of two above the root.
+  let r = 1;
+  while (r * r <= x) r *= 2;
+  for (;;) {
+    const next = Math.floor((r + Math.floor(x / r)) / 2);
+    if (next >= r) break;
+    r = next;
+  }
+  while (r * r > x) r--;
+  while ((r + 1) * (r + 1) <= x) r++;
+  return r;
+}
+
+const N2 = GRID_N * GRID_N;
+const SIX_N4 = 6 * N2 * N2;
+/** Integer sphere radius of spherify(): N * isqrt(6 N^4) / 64 (about 642,190 for N = 256). */
+export const SPHERE_UNITS = Math.floor((GRID_N * isqrt(SIX_N4)) / 64);
+
+// spherify factor table: F[a][b] = isqrt(6N^4 - 3N^2(a^2 + b^2) + 2 a^2 b^2) for |a|, |b| <= N, a, b of the grid's parity.
+const TABLE = (() => {
+  const t = new Float64Array((GRID_N + 1) * (GRID_N + 1));
+  for (let a = 0; a <= GRID_N; a++) {
+    for (let b = 0; b <= GRID_N; b++) {
+      const a2 = a * a;
+      const b2 = b * b;
+      t[a * (GRID_N + 1) + b] = isqrt(SIX_N4 - 3 * N2 * (a2 + b2) + 2 * a2 * b2);
+    }
+  }
+  return t;
+})();
+
+/**
+ * Integer "spherified cube" position (the same mapping render/terrainMath.ts draws, in integers):
+ *   x' = x * sqrt(1 - y^2/2 - z^2/2 + y^2 z^2 / 3) for coordinates scaled to [-1, 1].
+ * Output radius is SPHERE_UNITS (about 1284 units per metre). Used for noise and distances in the rules.
+ */
+export function spherifyInt(p: Vec3i): [number, number, number] {
+  const ax = Math.abs(p[0]);
+  const ay = Math.abs(p[1]);
+  const az = Math.abs(p[2]);
+  return [
+    Math.trunc((p[0] * TABLE[ay * (GRID_N + 1) + az]) / 64),
+    Math.trunc((p[1] * TABLE[ax * (GRID_N + 1) + az]) / 64),
+    Math.trunc((p[2] * TABLE[ax * (GRID_N + 1) + ay]) / 64),
+  ];
+}

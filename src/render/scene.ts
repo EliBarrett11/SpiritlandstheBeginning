@@ -4,8 +4,8 @@ import { color, mix, screenUV, smoothstep } from 'three/tsl';
 import { PLANET_RADIUS } from './planet';
 export { PLANET_RADIUS };
 
-/** Placeholder planet, sun, hemisphere light and sky gradient (terrain is step 2, sky is step 3). */
-export function buildScene(): { scene: THREE.Scene; planet: THREE.Mesh; sun: THREE.DirectionalLight } {
+/** Sea (placeholder), sun, hemisphere light and sky gradient. The terrain is added by main (step 2a). */
+export function buildScene(): { scene: THREE.Scene; sea: THREE.Mesh; sun: THREE.DirectionalLight } {
   const scene = new THREE.Scene();
 
   // Sky: deep blue overhead fading to a warm haze at the bottom of the screen.
@@ -13,14 +13,15 @@ export function buildScene(): { scene: THREE.Scene; planet: THREE.Mesh; sun: THR
   const haze = color(0xe8c9a0);
   scene.backgroundNode = mix(deep, haze, smoothstep(0.15, 1.0, screenUV.y));
 
-  const planet = new THREE.Mesh(
-    // 256 x 128 segments: the close-up shows the horizon ~100 m away, where 128 x 64 facets were visible
-    // (~3 px kinks). At 256 x 128 the sag is < 1 px. Placeholder only: step 2's terrain replaces it.
+  // Placeholder sea: an opaque, slightly shiny sphere at sea level (real water is step 4).
+  // 256 x 128 segments: the facets' sag (< 4 cm) is invisible at the close-up horizon and on beaches.
+  const sea = new THREE.Mesh(
     new THREE.SphereGeometry(PLANET_RADIUS, 256, 128),
-    new THREE.MeshStandardNodeMaterial({ color: 0x5e6b3a, roughness: 0.9, metalness: 0 }),
+    new THREE.MeshStandardNodeMaterial({ color: 0x3e5a6b, roughness: 0.35, metalness: 0 }),
   );
-  planet.name = 'planet';
-  scene.add(planet);
+  sea.name = 'sea';
+  sea.matrixAutoUpdate = false;
+  scene.add(sea);
 
   // Warm low-angle sun. Directional lights shine from position towards target (origin).
   const sun = new THREE.DirectionalLight(0xffd9a8, 3.0);
@@ -31,5 +32,5 @@ export function buildScene(): { scene: THREE.Scene; planet: THREE.Mesh; sun: THR
   const hemi = new THREE.HemisphereLight(0x9db4d6, 0x4a4030, 1.4);
   scene.add(hemi);
 
-  return { scene, planet, sun };
+  return { scene, sea, sun };
 }

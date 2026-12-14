@@ -27,6 +27,8 @@ export interface ViewSpec {
   dir?: [number, number, number];
   lat?: number;
   lon?: number;
+  /** Face towards this surface direction (overrides heading). */
+  toward?: [number, number, number];
   altitude?: number;
   /** Degrees clockwise from north. */
   heading?: number;
@@ -101,8 +103,18 @@ export class GameCamera {
           const lon = MathUtils.degToRad(v.lon ?? 0);
           return new Vector3(Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon));
         })();
+    let heading = v.heading ?? 0;
+    if (v.toward) {
+      // Heading (clockwise from north) that looks from dir towards the `toward` direction.
+      const up = dir.clone().normalize();
+      const ref = Math.abs(up.y) > 0.999 ? new Vector3(0, 0, -Math.sign(up.y)) : new Vector3(0, 1, 0);
+      const north = ref.addScaledVector(up, -ref.dot(up)).normalize();
+      const east = new Vector3().crossVectors(north, up);
+      const t = new Vector3(...v.toward).addScaledVector(up, -new Vector3(...v.toward).dot(up));
+      heading = MathUtils.radToDeg(Math.atan2(t.dot(east), t.dot(north)));
+    }
     this.rig.anchor = null;
-    this.rig.setView(dir, v.altitude ?? this.rig.targetAltitude, v.heading ?? 0);
+    this.rig.setView(dir, v.altitude ?? this.rig.targetAltitude, heading);
   }
 
   home(): void {

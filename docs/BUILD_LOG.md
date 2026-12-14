@@ -4,6 +4,100 @@ Newest entry at the top.
 
 ---
 
+## Step 2a — The shape of the land (2026-12-14)
+
+The smooth placeholder ball is gone. The planet now has generated land and a placeholder sea. Textures (2b), sky (3), real water (4) and trees (5) are not in this step.
+
+### What was built
+- **Height grid in the game rules** (`src/sim/terrain.ts`, `cube.ts`, `noise.ts`, `planetConstants.ts`):
+  - Cube-sphere grid: 6 faces x 256 x 256 cells (about 3 m), 257 x 257 corner points per face, int32 centimetres.
+  - Shared constants live in `src/sim/planetConstants.ts`: grid size 256, radius 500 m.
+  - Every height is generated from the point's **integer cube position**, so the copies of a point on shared edges and corners are identical.
+  - `Terrain.setHeight(point, h)` writes all copies. Future sculpting must use only this.
+  - Generation is pure and deterministic: integer gradient noise (fbm and ridged), the seeded `Rng`, an integer square root and an integer spherified-cube mapping. The purity test passes unchanged.
+  - Shape: continents with the sea level at the median (about half land); beaches 0-1.5 m on gentle coasts; steep rock cliffs where a cliff mask is high (always round village 0); rolling hills; ridged mountain ranges. Peaks round off just under 60 m (soft ceiling from 45 m) instead of clipping flat. Sea floor goes down to -38 m.
+  - **4 village sites**, stored in the rules as cube grid points (`Terrain.villages`):
+    - Village 0 is a headland: land for 70 m round it, a quarter to a half sea 80-140 m out, mostly on one side, with cliffs.
+    - Villages 1-3 are flat inland meadows, as far from the others as possible.
+    - Each is flattened to a 66 m radius plateau (village 0 at 10 m, the others 7-13 m), with ±40 cm undulation. The plateau blends out over 14 m where the land falls to the sea and 70 m where it rises inland.
+  - `World` generates and owns the terrain; its checksum includes the height checksum.
+- **Drawing** (`src/render/terrainMath.ts`, `terrainLod.ts`, `terrain.ts`, `terrainWorker.ts`):
+  - Spherified-cube mapping in floats, with a closed-form inverse.
+  - Catmull-Rom interpolation of the grid (ghost borders folded across face edges) plus render-only detail noise of at most 18 cm. The game rules keep the plain grid.
+  - **LOD:** a quadtree per face, 5 levels, 64 x 64 quads per chunk. Level 0 is a whole face (12 m spacing); level 4 has **0.77 m spacing**.
+    - A chunk splits closer than 2.5 x its size.
+    - Vertices morph to the parent's shape before a switch, so there is no popping. Normals morph too.
+    - Skirts on every chunk edge.
+    - Culling: chunks behind the planet's horizon, off screen, or wholly under the (opaque) sea are skipped.
+    - Chunk meshes are built in **background workers** (about 9 ms each here), so building never stalls the frame. Up to 260 meshes are cached.
+  - `groundHeight(dir)` is the exact surface of the finest mesh (same lattice, same triangle split). The camera uses `surfaceHeight` = max(ground, sea level), so it never dives under the sea.
+  - Smooth normals from finite differences over one vertex spacing.
+  - Placeholder colouring by height and slope, blended smoothly: dark grey-green sea floor, pale sand (0-1.5 m, gentle slopes), meadow green with large-scale variation, a thin band of bare earth, grey rock over ~35° and on cliffs, snow above ~48 m.
+  - Sun, hemisphere light and sky gradient unchanged. No shadows.
+- **Sea:** a sphere at 500 m, opaque slate blue #3e5a6b, roughness 0.35. No z-fighting at beaches: the land crosses sea level at a slope, and the depth range is small at every zoom.
+- **Stand-ins** stand on `groundHeight` and start in their own villages. Each one looks 1.5 m ahead every 4 frames. They turn away from ground under 0.3 m (the sea) and from slopes over ~35°, and wait until the way is clear.
+- **Camera:** the 3 m clearance follows the real land. Far plane is now horizon + 260 m, so peaks behind the horizon are not clipped. Home flies to village 0 (read from the rules).
+- **Overlay:** shows draws / 200 and triangles / 1.5 M (red if over), terrain chunks drawn and chunks still building. Budget parts "Terrain" (selection + uploads) and "Sea" are reported.
+- Tools: `__game.landmarks()`, `__game.terrainPending()`; `setView` takes `toward` (face a direction). Shots wait until the terrain has settled.
+
+### Planet facts (default seed 1)
+- **Default seed: 1.** I compared seeds 1-7. Seed 1 gives a clean cliff headland for village 0 with land rising behind it, two snowy ranges, and a large ocean.
+- **Land: 47.6%** of grid points (seeds 1-6 all fall between 47% and 49%).
+- **Highest peak: 55.0 m.**
+- Villages (lat, lon): 0 = 31.3°, -42.1° (10.2 m); 1 = -30.9°, 136.5°; 2 = -18.8°, -120.9°; 3 = 55.6°, 165.9° (all about 10 m).
+- Generation takes about 0.8-1.4 s at boot in this container (single thread; the 7700X should be roughly twice as fast).
+
+### Tests
+`npm test`: **57 passed** (6 files). New:
+- Same seed gives the same height checksum; different seeds differ.
+- Every shared edge and corner point is identical on every face, and stays identical after `setHeight` on a corner, an edge and an interior point.
+- Land 45-55% for seeds 1-6.
+- Every village (seeds 1-3): all grid points within 60 m are 6-15 m high, with no slope over 10°. Village 0 has 10-70% sea 90-150 m out.
+- `groundHeight` matches the drawn finest mesh (ray against its triangles) within **5 cm at 1,000 points** (20 chunks, including face corners).
+- No cracks: a fully morphed fine chunk's edge lies on its coarser neighbour (< 1 mm); chunks either side of a face edge share their edge vertices (< 1 mm); the morph is complete before the parent takes over and off where finer chunks touch.
+- Chunk vertices stay inside their bounds; under 200 draws and 1.5 M triangles at 7 zooms x 4 headings over village 0.
+- Integer and float mappings agree; the purity test still passes.
+
+### Speed (`docs/perf/step-02a.json`), software GPU, NOT the speed-test PC
+| | value |
+|---|---|
+| GPU | google swiftshader (WebGPU, software) |
+| FPS | 0.8 (software rendering; meaningless for the hard rule) |
+| Draw calls / triangles (Home, 120 m) | 42 / 465,772 |
+| Terrain (CPU) | 1.10 ms / 2.5 |
+| Sea (CPU) | 0.00 ms / 1.0 (static sphere; its GPU cost is in the GPU total) |
+| Units (400 stand-ins, now with ground lookups) | 1.15 ms / 3.0 |
+| Game rules and interface | 0.52 ms / 1.0 |
+
+Draws and triangles per view (from the shots):
+| View | draws | triangles | terrain chunks |
+|---|---|---|---|
+| Close (10 m, village 0) | 57 | 600,321 | 53 |
+| Mid (300 m) | 61 | 635,137 | 57 |
+| Coast (18 m) | 56 | 591,617 | 52 |
+| Mountain (150 m) | 79 | 791,809 | 75 |
+| Planet (1,431 m) | 27 | 339,201 | 23 |
+
+All are well under 200 draws and 1.5 M triangles. The 60 fps check with 400 stand-ins has to be done on the RTX PC.
+
+### Screenshots (`docs/shots/step-02a/`, software GPU)
+- `close.png`: closest zoom in village 0, facing the sea
+- `mid.png`: village 0's headland and coast from 300 m
+- `coast.png`: a cliff coast close up, low angle, from the sea
+- `mountain.png`: the highest ridge from 150 m
+- `planet.png`: farthest zoom
+- `overlay.png`: mid view with F3
+
+### Notes for Elliott
+- **Is 500 m right for 120 m villages? It works, but it is tight.** The planet's surface is about 3.1 km², about half of it land. Four villages take only about 1.5% of the land, so there is room. But landscape features here are 100-300 m across, the same size as a village. Village 0 fills most of its headland. At the closest zoom the horizon is about 100 m away, so you cannot see across a village. From the mid view, a village is a third of the screen.
+  - If you want villages to sit *in* a landscape (a headland with a village on it, a valley with room for fields), I suggest a **radius of about 700 m**. That doubles the area, and the grid would become 352 cells per face to keep 3 m cells.
+  - If you want the small-world, everything-close feel, keep 500 m. It is one constant (`PLANET_RADIUS_M`) plus the grid size.
+- Colours are flat placeholders until textures (2b). The rock grey is deliberately plain.
+- Cliffs are made from the 3 m grid, so their outline can show slight grid steps close up. Textures and the detail pass should hide it; I'll watch it in 2b.
+- The software GPU can't judge speed. Please check F3 on the live site: Terrain under 2.5 ms, Units under 3 ms, 60 fps.
+
+---
+
 ## Step 1b — Camera lens and close-up tilt (2026-12-14)
 
 Only the lens, closest zoom and tilt curve changed. Controls, easing, grab, poles, ground clearance and zoom-to-cursor are untouched, and their tests still pass.

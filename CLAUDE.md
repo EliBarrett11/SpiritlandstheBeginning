@@ -22,6 +22,6 @@ Chrome on Windows, WebGPU, Three.js 0.187.0 (`three/webgpu`, `WebGPURenderer`). 
 
 ## Handy
 - URL params: `?perf=1` overlay on load (F3 toggles), `?edge=0` edge scrolling off, `?standins=N` (0 hides), `?webgl=1` force WebGL2, `?seed=N`.
-- Camera: `src/render/cameraRig.ts` (pure maths, tested) + `src/render/camera.ts` (input). Ground queries go through `groundHeight(dir)` in `src/render/planet.ts`; cursor-to-ground through `screenToGround(x, y)`. Village centres live in `src/render/villages.ts`.
-- Tools hooks: `window.__perf` (numbers), `window.__game` (`setView({lat, lon | dir, altitude, heading})`, `setOverlay`, `setEdgeScroll`, `screenToGround`, `camera`, `standInDir`, `startRecording`, `stopRecording`).
+- Camera: `src/render/cameraRig.ts` (pure maths, tested) + `src/render/camera.ts` (input). Ground queries go through `groundHeight(dir)` in `src/render/planet.ts` (`surfaceHeight` = max(ground, sea) for the camera); cursor-to-ground through `screenToGround(x, y)`. Heights and village sites live in the rules (`src/sim/terrain.ts`, `World.terrain`); `src/render/villages.ts` reads them. Terrain drawing: `src/render/terrain*.ts`.
+- Tools hooks: `window.__perf` (numbers), `window.__game` (`setView({lat, lon | dir, altitude, heading})`, `setOverlay`, `setEdgeScroll`, `screenToGround`, `camera`, `standInDir`, `landmarks`, `terrainPending`, `startRecording`, `stopRecording`).
 - No GPU (cloud/Linux box): `SOFTWARE_GPU=1 xvfb-run -a npm run shots` — works, but numbers are not representative.
