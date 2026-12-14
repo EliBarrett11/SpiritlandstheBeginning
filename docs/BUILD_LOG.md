@@ -4,6 +4,44 @@ Newest entry at the top.
 
 ---
 
+## Step 2b — Flight hitches on the RTX: cause found, not fixed (2026-12-14)
+
+The task was to make every flight frame finish in under 20 ms. **Not achieved.** The cause is the graphics card's power saving, not the game code. Driver settings did not stop it, and no code change removes it cleanly.
+
+### Results
+`npm run perf` on the speed-test PC: Chrome on the RTX 4070 Ti Super ("nvidia lovelace"), WebGPU, 2560 × 1440, 400 stand-ins, 3 flight passes.
+
+| Run | NVIDIA power setting | Steady: worst / 1 % low | Flight: worst | Flight frames over 20 ms |
+|---|---|---|---|---|
+| `docs/perf/step-02b-rtx2.json` | Default (Normal) | 66.6 ms / 32.7 fps | 200.3 ms | 2 of 6,830 |
+| `docs/perf/step-02b-rtx3.json` | Chrome only: max performance | 50.1 ms / 47.8 fps | 33.6 ms | 12 of 6,830 |
+| `docs/perf/step-02b-rtx4.json` | Global: max performance | 17.1 ms / 58.8 fps | 49.8 ms | 21 of 6,817 |
+
+- Average FPS is 59.5-60 in all runs.
+- GPU time is about 5 ms per frame.
+- Terrain, units and game rules each take under 0.35 ms of main-thread time.
+- `npm test`: 67 passed.
+
+### What the hitch report and traces show
+- **The game's code is not the cause.** Every slow frame did about 1 ms of main-thread work: no chunk uploads, no new meshes, no garbage collection.
+- **A Chrome trace shows where the time goes.** Chrome's GPU process waits 33 ms instead of 16.7 ms to put the finished frame on screen (`DXGISwapChainImageBacking::Present`). The graphics card missed a screen refresh.
+- **The card keeps changing power state.** A clock log taken during the flights (`nvidia-smi`, every 50-100 ms) shows the RTX switching between full power and low-power states (P0, P3, P5 and P8) every few seconds. The game needs only about 25-40 % of the card, so the driver keeps lowering the clocks, down to about 300 MHz core and 405-810 MHz memory.
+  - At low clocks, the game's measured GPU time rises from 3.7 ms to 9.4 ms.
+  - The slow frames come in bursts of about a second, at or just after memory-clock drops. Of 23 slow frames in one run, all but two were within 0.5 s of a memory-clock change, or happened while the card was in P5/P8.
+- **Driver settings did not stop the power saving.** NVIDIA Control Panel → Power management mode → Prefer maximum performance was set, first for Chrome only and then globally. Both times the card kept cycling through P0 to P8 during the run, and the driver did not hold high clocks for Chrome's WebGPU. Only the steady part improved: no frame over 17.1 ms with the global setting.
+- **MSAA experiment (not kept).** One flight run with anti-aliasing (MSAA) off had 3 slow frames instead of about 20. One of them was still 200 ms. The frame is partly limited by memory bandwidth when the memory clock is low, but MSAA is not the whole story.
+- The hitch report's line "outside the game code" was right for every slow frame.
+
+### Notes for Elliott
+- **Settings changed on the PC (with your OK):** NVIDIA Control Panel → Manage 3D settings → Power management mode is now **Prefer maximum performance**, both under Global Settings and for Google Chrome (both were Normal). They did not fix the hitches. The global one keeps the card at higher clocks whenever any app uses 3D, so set both back to Normal / "Use global setting" unless you want to keep them.
+- Players' PCs will do the same power saving, so this is worth a decision rather than a driver tweak. Options, from cheapest:
+  - accept occasional single 33 ms frames while flying;
+  - cut GPU memory traffic (MSAA and the half-float buffer that tone mapping renders into), so a frame fits at low clocks; this needs an image-quality call;
+  - revisit once later steps add GPU load (trees, shadows), which should keep the card at full power naturally.
+- `docs/shots` is unchanged: no visuals changed.
+
+---
+
 ## Step 2b — Real ground textures (2026-12-14)
 
 The ground is now photographed material instead of flat colours: grass, earth, rock, sand, wet sand and forest floor, placed by the same rules as 2a. The planet also grew to 700 m. No trees, grass blades, water, sky or shadow changes.

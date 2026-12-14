@@ -1,0 +1,161 @@
+{
+  "step": "step-02b-rtx2",
+  "date": "2026-12-14T09:58:53.778Z",
+  "representative": true,
+  "browser": "Installed Chrome (headed)",
+  "viewport": "2560 x 1440",
+  "canvas": "2560 x 1440",
+  "gpu": "nvidia lovelace",
+  "gpuInfo": {
+    "backend": "WebGPU",
+    "vendor": "nvidia",
+    "architecture": "lovelace",
+    "description": "",
+    "name": "nvidia lovelace",
+    "timestamps": true,
+    "wrongGpu": false,
+    "reason": ""
+  },
+  "backend": "WebGPU",
+  "standIns": 400,
+  "frames": 1785,
+  "seconds": 30,
+  "avgFps": 59.48,
+  "low1Fps": 32.71,
+  "avgFrameMs": 16.81,
+  "worstFrameMs": 66.6,
+  "avgGpuMs": 4.85,
+  "drawCalls": 43,
+  "triangles": 515201,
+  "textureCost": {
+    "texturedFrameMs": 16.68,
+    "untexturedFrameMs": 16.68,
+    "texturedGpuMs": 4.78,
+    "untexturedGpuMs": 3.9,
+    "gpuMsForTextures": 0.88
+  },
+  "flight": {
+    "legs": [
+      "10 m for 8 s",
+      "120 m for 8 s",
+      "400 m for 8 s",
+      "1500 m for 6 s",
+      "40 m for 8 s"
+    ],
+    "passes": 3,
+    "worstPerPassMs": [
+      17.5,
+      17.1,
+      200.3
+    ],
+    "frames": 6830,
+    "avgFps": 59.84,
+    "low1Fps": 49.98,
+    "worstFrameMs": 200.3,
+    "framesOver20Ms": 2,
+    "avgGpuMs": 3.52,
+    "maxDrawCalls": 88,
+    "maxTriangles": 906881,
+    "hitches": [
+      {
+        "pass": 3,
+        "frame": 618,
+        "ms": 33.3,
+        "cause": "outside the game code (browser, compositor or OS): the frame before did little main-thread work",
+        "before": {
+          "cpuMs": 0.9,
+          "terrainMs": 0,
+          "renderMs": 0.4,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 124.84,
+          "altitude": 120
+        },
+        "during": {
+          "cpuMs": 1.1,
+          "terrainMs": 0.1,
+          "renderMs": 0.6,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 125.21,
+          "altitude": 120
+        }
+      },
+      {
+        "pass": 3,
+        "frame": 619,
+        "ms": 200.3,
+        "cause": "outside the game code (browser, compositor or OS): the frame before did little main-thread work",
+        "before": {
+          "cpuMs": 1.1,
+          "terrainMs": 0.1,
+          "renderMs": 0.6,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 125.21,
+          "altitude": 120
+        },
+        "during": {
+          "cpuMs": 1.2,
+          "terrainMs": 0,
+          "renderMs": 0.5,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 125.59,
+          "altitude": 120
+        }
+      }
+    ]
+  },
+  "budget": [
+    {
+      "part": "Terrain",
+      "targetMs": 2.5,
+      "measuredMs": 0.04
+    },
+    {
+      "part": "Sea",
+      "targetMs": 1,
+      "measuredMs": 0
+    },
+    {
+      "part": "Trees and grass",
+      "targetMs": 3,
+      "measuredMs": null
+    },
+    {
+      "part": "Buildings",
+      "targetMs": 1.5,
+      "measuredMs": null
+    },
+    {
+      "part": "Units",
+      "targetMs": 3,
+      "measuredMs": 0.3
+    },
+    {
+      "part": "Shadows",
+      "targetMs": 2,
+      "measuredMs": null
+    },
+    {
+      "part": "Colour and effects",
+      "targetMs": 1.5,
+      "measuredMs": null
+    },
+    {
+      "part": "Game rules and interface",
+      "targetMs": 1,
+      "measuredMs": 0.01
+    },
+    {
+      "part": "Spare",
+      "targetMs": 1.1,
+      "measuredMs": null
+    }
+  ],
+  "consoleErrors": [
+    "warning: The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "warning: The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127"
+  ]
+}

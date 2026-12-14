@@ -1,0 +1,392 @@
+{
+  "step": "step-02b-rtx3",
+  "date": "2026-12-14T10:17:04.964Z",
+  "representative": true,
+  "browser": "Installed Chrome (headed)",
+  "viewport": "2560 x 1440",
+  "canvas": "2560 x 1440",
+  "gpu": "nvidia lovelace",
+  "gpuInfo": {
+    "backend": "WebGPU",
+    "vendor": "nvidia",
+    "architecture": "lovelace",
+    "description": "",
+    "name": "nvidia lovelace",
+    "timestamps": true,
+    "wrongGpu": false,
+    "reason": ""
+  },
+  "backend": "WebGPU",
+  "standIns": 400,
+  "frames": 1794,
+  "seconds": 30,
+  "avgFps": 59.82,
+  "low1Fps": 47.81,
+  "avgFrameMs": 16.72,
+  "worstFrameMs": 50.1,
+  "avgGpuMs": 4.83,
+  "drawCalls": 43,
+  "triangles": 515201,
+  "textureCost": {
+    "texturedFrameMs": 16.68,
+    "untexturedFrameMs": 16.68,
+    "texturedGpuMs": 4.91,
+    "untexturedGpuMs": 2.92,
+    "gpuMsForTextures": 1.99
+  },
+  "flight": {
+    "legs": [
+      "10 m for 8 s",
+      "120 m for 8 s",
+      "400 m for 8 s",
+      "1500 m for 6 s",
+      "40 m for 8 s"
+    ],
+    "passes": 3,
+    "worstPerPassMs": [
+      17.3,
+      33.6,
+      33.5
+    ],
+    "frames": 6830,
+    "avgFps": 59.84,
+    "low1Fps": 50.15,
+    "worstFrameMs": 33.6,
+    "framesOver20Ms": 12,
+    "avgGpuMs": 3.59,
+    "maxDrawCalls": 88,
+    "maxTriangles": 906881,
+    "hitches": [
+      {
+        "pass": 2,
+        "frame": 228,
+        "ms": 33.3,
+        "cause": "garbage collection (the heap shrank sharply)",
+        "before": {
+          "cpuMs": 0.5,
+          "terrainMs": 0,
+          "renderMs": 0.2,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 126.18,
+          "altitude": 10
+        },
+        "during": {
+          "cpuMs": 0.6,
+          "terrainMs": 0,
+          "renderMs": 0.3,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 113.65,
+          "altitude": 10
+        }
+      },
+      {
+        "pass": 2,
+        "frame": 231,
+        "ms": 33.4,
+        "cause": "outside the game code (browser, compositor or OS): the frame before did little main-thread work",
+        "before": {
+          "cpuMs": 0.4,
+          "terrainMs": 0.1,
+          "renderMs": 0.1,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 114.4,
+          "altitude": 10
+        },
+        "during": {
+          "cpuMs": 0.7,
+          "terrainMs": 0,
+          "renderMs": 0.4,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 114.78,
+          "altitude": 10
+        }
+      },
+      {
+        "pass": 2,
+        "frame": 269,
+        "ms": 33.4,
+        "cause": "outside the game code (browser, compositor or OS): the frame before did little main-thread work",
+        "before": {
+          "cpuMs": 0.7,
+          "terrainMs": 0.1,
+          "renderMs": 0.3,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 116,
+          "altitude": 10
+        },
+        "during": {
+          "cpuMs": 0.9,
+          "terrainMs": 0.1,
+          "renderMs": 0.4,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 116.38,
+          "altitude": 10
+        }
+      },
+      {
+        "pass": 2,
+        "frame": 270,
+        "ms": 33.3,
+        "cause": "outside the game code (browser, compositor or OS): the frame before did little main-thread work",
+        "before": {
+          "cpuMs": 0.9,
+          "terrainMs": 0.1,
+          "renderMs": 0.4,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 116.38,
+          "altitude": 10
+        },
+        "during": {
+          "cpuMs": 0.8,
+          "terrainMs": 0,
+          "renderMs": 0.4,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 116.76,
+          "altitude": 10
+        }
+      },
+      {
+        "pass": 2,
+        "frame": 271,
+        "ms": 33.6,
+        "cause": "outside the game code (browser, compositor or OS): the frame before did little main-thread work",
+        "before": {
+          "cpuMs": 0.8,
+          "terrainMs": 0,
+          "renderMs": 0.4,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 116.76,
+          "altitude": 10
+        },
+        "during": {
+          "cpuMs": 0.8,
+          "terrainMs": 0,
+          "renderMs": 0.4,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 117.13,
+          "altitude": 10
+        }
+      },
+      {
+        "pass": 2,
+        "frame": 272,
+        "ms": 33.2,
+        "cause": "outside the game code (browser, compositor or OS): the frame before did little main-thread work",
+        "before": {
+          "cpuMs": 0.8,
+          "terrainMs": 0,
+          "renderMs": 0.4,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 117.13,
+          "altitude": 10
+        },
+        "during": {
+          "cpuMs": 0.8,
+          "terrainMs": 0,
+          "renderMs": 0.4,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 117.51,
+          "altitude": 10
+        }
+      },
+      {
+        "pass": 2,
+        "frame": 2268,
+        "ms": 33.4,
+        "cause": "outside the game code (browser, compositor or OS): the frame before did little main-thread work",
+        "before": {
+          "cpuMs": 0.6,
+          "terrainMs": 0,
+          "renderMs": 0.3,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 133.38,
+          "altitude": 40
+        },
+        "during": {
+          "cpuMs": 0.8,
+          "terrainMs": 0,
+          "renderMs": 0.5,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 133.75,
+          "altitude": 40
+        }
+      },
+      {
+        "pass": 2,
+        "frame": 2269,
+        "ms": 33.4,
+        "cause": "outside the game code (browser, compositor or OS): the frame before did little main-thread work",
+        "before": {
+          "cpuMs": 0.8,
+          "terrainMs": 0,
+          "renderMs": 0.5,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 133.75,
+          "altitude": 40
+        },
+        "during": {
+          "cpuMs": 0.5,
+          "terrainMs": 0,
+          "renderMs": 0.4,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 134.13,
+          "altitude": 40
+        }
+      },
+      {
+        "pass": 2,
+        "frame": 2270,
+        "ms": 33.4,
+        "cause": "outside the game code (browser, compositor or OS): the frame before did little main-thread work",
+        "before": {
+          "cpuMs": 0.5,
+          "terrainMs": 0,
+          "renderMs": 0.4,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 134.13,
+          "altitude": 40
+        },
+        "during": {
+          "cpuMs": 0.6,
+          "terrainMs": 0,
+          "renderMs": 0.2,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 134.5,
+          "altitude": 40
+        }
+      },
+      {
+        "pass": 3,
+        "frame": 0,
+        "ms": 33.4,
+        "cause": "outside the game code (browser, compositor or OS): the frame before did little main-thread work",
+        "during": {
+          "cpuMs": 1,
+          "terrainMs": 0.1,
+          "renderMs": 0.5,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 113.67,
+          "altitude": 37.59
+        }
+      },
+      {
+        "pass": 3,
+        "frame": 477,
+        "ms": 33.5,
+        "cause": "outside the game code (browser, compositor or OS): the frame before did little main-thread work",
+        "before": {
+          "cpuMs": 0.7,
+          "terrainMs": 0,
+          "renderMs": 0.3,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 137.1,
+          "altitude": 10
+        },
+        "during": {
+          "cpuMs": 0.9,
+          "terrainMs": 0,
+          "renderMs": 0.6,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 137.47,
+          "altitude": 10
+        }
+      },
+      {
+        "pass": 3,
+        "frame": 1110,
+        "ms": 33.5,
+        "cause": "outside the game code (browser, compositor or OS): the frame before did little main-thread work",
+        "before": {
+          "cpuMs": 0.8,
+          "terrainMs": 0,
+          "renderMs": 0.4,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 119.2,
+          "altitude": 400
+        },
+        "during": {
+          "cpuMs": 1.3,
+          "terrainMs": 0.1,
+          "renderMs": 0.8,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 119.57,
+          "altitude": 400
+        }
+      }
+    ]
+  },
+  "budget": [
+    {
+      "part": "Terrain",
+      "targetMs": 2.5,
+      "measuredMs": 0.01
+    },
+    {
+      "part": "Sea",
+      "targetMs": 1,
+      "measuredMs": 0
+    },
+    {
+      "part": "Trees and grass",
+      "targetMs": 3,
+      "measuredMs": null
+    },
+    {
+      "part": "Buildings",
+      "targetMs": 1.5,
+      "measuredMs": null
+    },
+    {
+      "part": "Units",
+      "targetMs": 3,
+      "measuredMs": 0.29
+    },
+    {
+      "part": "Shadows",
+      "targetMs": 2,
+      "measuredMs": null
+    },
+    {
+      "part": "Colour and effects",
+      "targetMs": 1.5,
+      "measuredMs": null
+    },
+    {
+      "part": "Game rules and interface",
+      "targetMs": 1,
+      "measuredMs": 0.01
+    },
+    {
+      "part": "Spare",
+      "targetMs": 1.1,
+      "measuredMs": null
+    }
+  ],
+  "consoleErrors": [
+    "warning: The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "warning: The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127"
+  ]
+}
