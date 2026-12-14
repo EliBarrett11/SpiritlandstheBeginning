@@ -1,6 +1,6 @@
 import { GRID_N } from '../sim/planetConstants';
 import { CHUNK_QUADS, HeightField, LOD_MAX_LEVEL, R, cubeToDir, valueNoise } from './terrainMath';
-import { forestMask, villageMask } from './groundRules';
+import { earthMask, forestMask } from './groundRules';
 import { SEABED_CULL_M } from './seaLook';
 
 /**
@@ -180,7 +180,7 @@ export function buildChunk(
       aux[k * AUX] = level;
       aux[k * AUX + 1] = grassVariation(d[0], d[1], d[2]);
       aux[k * AUX + 2] = forestMask(d[0], d[1], d[2], villages);
-      aux[k * AUX + 3] = villageMask(d[0], d[1], d[2], villages);
+      aux[k * AUX + 3] = earthMask(d[0], d[1], d[2], villages);
     }
   }
   // Coarse (parent) shape: even vertices stay; odd ones sit on the parent's edge or diagonal midpoints.

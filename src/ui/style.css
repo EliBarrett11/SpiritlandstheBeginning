@@ -29,3 +29,18 @@ canvas { display: block; touch-action: none; }
 .perf-overlay .b-meas { background: #8fd18b; }
 .perf-overlay .b-meas.over { background: #ff7a6e; }
 .perf-overlay .b-num { text-align: right; opacity: .85; }
+
+.hut-panel {
+  position: fixed; left: 10px; bottom: 10px; width: 290px; z-index: 10;
+  background: rgba(12, 14, 18, 0.78); color: #e6e2d8; backdrop-filter: blur(4px);
+  font: 12px/1.4 system-ui, 'Segoe UI', sans-serif; padding: 10px 12px; border-radius: 6px;
+}
+.hut-panel .h-title { font-weight: 700; letter-spacing: .04em; margin-bottom: 6px; }
+.hut-panel label { display: grid; grid-template-columns: 78px 1fr 52px; gap: 6px; align-items: center; margin: 3px 0; }
+.hut-panel input[type=range] { width: 100%; }
+.hut-panel select { width: 100%; background: #1b1e25; color: #e6e2d8; border: 1px solid #444; }
+.hut-panel .h-val { text-align: right; opacity: .8; font-variant-numeric: tabular-nums; }
+.hut-help {
+  position: fixed; left: 10px; bottom: 10px; z-index: 10; background: rgba(12, 14, 18, 0.72); color: #e6e2d8;
+  font: 12px/1.4 system-ui, sans-serif; padding: 6px 10px; border-radius: 6px; pointer-events: none;
+}

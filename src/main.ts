@@ -25,12 +25,18 @@ import { budget } from './ui/budget';
 import { PerfStats } from './ui/perfStats';
 import { Overlay } from './ui/overlay';
 import { showGpuBadge } from './ui/gpuBadge';
+import { BuildingView, SHADOW_LAYER } from './render/buildings';
+import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, spawnHuts, toNextStage } from './render/hutGame';
+import { BuildingPanel, type HutViewState } from './ui/buildingPanel';
+import { STAGE_STARTS } from './sim/buildings';
 
 const MAX_TICKS_PER_FRAME = 5; // avoid a spiral of death after a long stall
 
 async function boot(): Promise<void> {
   const params = new URLSearchParams(location.search);
-  const standInCount = Math.max(0, Math.min(100000, Number(params.get('standins') ?? 400) | 0));
+  // Step 6b: ?view=building is the Hut viewer (one Hut, sliders); it has no stand-ins unless asked for.
+  const viewMode = params.get('view') === 'building';
+  const standInCount = Math.max(0, Math.min(100000, Number(params.get('standins') ?? (viewMode ? 0 : 400)) | 0));
   const app = document.getElementById('app') as HTMLElement;
 
   const { renderer, gpuInfo } = await createRenderer(app);
@@ -99,6 +105,17 @@ async function boot(): Promise<void> {
   const rocks = new RockView(world.boulders, textures, heightField, villageDirs, lake);
   scene.add(rocks.group);
   console.info('[rocks]', world.boulders.count, 'boulders from the rules');
+  // Buildings (step 6b): the rules' building list drawn with the code-built kit; trampled ground round each plot.
+  budget.register('Buildings', 1.0);
+  const kitTextures = await loadTerrainTextures(renderer, software, 'kit');
+  const huts = new BuildingView(kitTextures);
+  scene.add(huts.group);
+  const ghost = new PlacementGhost(heightField);
+  scene.add(ghost.mesh);
+  const villageList = Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray());
+  let layoutSeen = 0;
+  const hutsParam = params.get('huts');
+  if (hutsParam !== null) console.info('[huts] spawned', spawnHuts(world, Number(hutsParam) | 0));
   const edgeParam = params.get('edge');
   const cam = new GameCamera(renderer.domElement, edgeParam === null ? settings.edgeScroll : edgeParam !== '0');
   // Leaf cards and impostors are on their own layer (kept out of the ambient-occlusion depth); the view sees both.
@@ -127,11 +144,72 @@ async function boot(): Promise<void> {
       base(o, count, inst);
     };
   }
+  // Debug building tools: B shows the placement ghost at the cursor (click places, R turns it); over a Hut,
+  // N = next stage, G = grow, H = damage, J = set on fire.
+  let placing = false;
+  const pointer = { x: -1, y: -1, downX: 0, downY: 0 };
+  const help = document.createElement('div');
+  help.className = 'hut-help';
+  help.textContent = 'Placing a Hut: click to place, R to turn, B to stop. Over a Hut: N next stage, G grow, H damage, J burn.';
+  help.style.display = 'none';
+  document.body.appendChild(help);
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    pointer.x = e.clientX;
+    pointer.y = e.clientY;
+  });
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    pointer.downX = e.clientX;
+    pointer.downY = e.clientY;
+  });
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (!placing || e.button !== 0 || Math.hypot(e.clientX - pointer.downX, e.clientY - pointer.downY) > 5) return;
+    const g = ghost.last;
+    if (g && g.result === 'ok') world.issue({ kind: 'place', face: g.face, i: g.i, j: g.j, facing: ghost.facing });
+  });
+  const hutUnderCursor = () => {
+    const p = cam.screenToGround(pointer.x, pointer.y);
+    return p ? hutNear(world, p) : null;
+  };
+  window.addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    if (e.code === 'KeyB' && !viewMode) {
+      placing = !placing;
+      help.style.display = placing ? '' : 'none';
+      if (!placing) ghost.update(world, null);
+    } else if (e.code === 'KeyR' && placing) ghost.facing = (ghost.facing + 1) % 8;
+    else if (e.code === 'KeyN' || e.code === 'KeyG' || e.code === 'KeyH' || e.code === 'KeyJ') {
+      const b = hutUnderCursor();
+      if (!b) return;
+      if (e.code === 'KeyN') world.issue({ kind: 'advance', id: b.id, amount: Math.max(1, toNextStage(b)) });
+      else if (e.code === 'KeyG') world.issue({ kind: 'grow', id: b.id });
+      else if (e.code === 'KeyH') world.issue({ kind: 'damage', id: b.id });
+      else world.issue({ kind: 'burn', id: b.id });
+    }
+  });
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyT') day.running = !day.running;
     else if (e.code === 'BracketLeft') day.hour = wrapHour(day.hour - 0.5);
     else if (e.code === 'BracketRight') day.hour = wrapHour(day.hour + 0.5);
   });
+
+  // The Hut viewer: one Hut near village 0; the sliders drive what it shows (the rules keep a finished Hut there).
+  let viewer: { panel: BuildingPanel; spot: { face: number; i: number; j: number } } | null = null;
+  if (viewMode) {
+    const spot = findHutSpot(world, 0);
+    world.issue({ kind: 'place', ...spot, facing: 0, progress: 1000 });
+    const initial: HutViewState = { size: Number(params.get('size') ?? 0), progress: 1, damage: 0, fire: 0, ruin: -1, tribe: 0, facing: 0, hour: day.hour, use: 0.5, grown: 1 };
+    const panel = new BuildingPanel(initial, (st, key) => {
+      if (key === 'facing') {
+        for (const b of world.buildings.list) world.issue({ kind: 'remove', id: b.id });
+        world.issue({ kind: 'place', ...spot, facing: st.facing, progress: 1000 });
+      } else if (key === 'hour') day.hour = st.hour;
+    });
+    viewer = { panel, spot };
+    const d = [0, 0, 0], e = [0, 0, 0];
+    cubeToDir(spot.face, spot.i, spot.j, d);
+    cubeToDir(spot.face, spot.i - 1, spot.j, e);
+    cam.setView({ dir: d as [number, number, number], toward: e as [number, number, number], altitude: 16 });
+  }
 
   const stats = new PerfStats(gpuInfo);
   stats.standIns = standInCount;
@@ -207,10 +285,11 @@ async function boot(): Promise<void> {
     /** Tools only: the sun's shadow cascades, for tuning. */
     shadows: csm,
     /** Speed check: switch effects on or off to measure their cost. */
-    setEffects: (e: Partial<Effects> & { shadows?: boolean; haze?: boolean; sea?: boolean; trees?: boolean; treeShadows?: boolean; grass?: boolean; plants?: boolean; rocks?: boolean; cliffs?: boolean }) => {
+    setEffects: (e: Partial<Effects> & { shadows?: boolean; haze?: boolean; sea?: boolean; trees?: boolean; treeShadows?: boolean; grass?: boolean; plants?: boolean; rocks?: boolean; cliffs?: boolean; buildings?: boolean }) => {
       if (e.grass !== undefined) ground.grass.mesh.visible = ground.blades.mesh.visible = e.grass;
       if (e.plants !== undefined) ground.plants.mesh.visible = e.plants;
       if (e.rocks !== undefined) rocks.group.visible = e.rocks;
+      if (e.buildings !== undefined) huts.group.visible = e.buildings;
       if (e.cliffs !== undefined) terrain.setCliffs(e.cliffs);
       if (e.trees !== undefined) trees.group.visible = e.trees;
       if (e.treeShadows !== undefined) for (const o of trees.group.children) o.castShadow = e.treeShadows;
@@ -222,6 +301,26 @@ async function boot(): Promise<void> {
       post.setEffects(e);
     },
     seed: world.seed,
+    /** Step 6b: buildings (Huts). */
+    huts: {
+      stats: () => ({ ...huts.stats, ...huts.fx.counts }),
+      list: () => world.buildings.list.map((b) => ({ id: b.id, face: b.face, i: b.i, j: b.j, facing: b.facing, size: b.size, state: b.state, progress: b.progress, health: b.health, fire: b.fire, levelM: b.levelCm / 100, ...hutFrame(b) })),
+      frames: () => huts.frames(),
+      models: () => huts.models.map((row) => row.map((m) => ({ opaque: m.opaque.triangles, cutout: m.cutout.triangles, decal: m.decal.triangles }))),
+      view: (v: Partial<HutViewState>) => viewer?.panel.set(v),
+      spawn: (n: number, seed?: number) => spawnHuts(world, n, seed),
+      issue: (cmd: Parameters<typeof world.issue>[0]) => world.issue(cmd),
+      check: (face: number, i: number, j: number, facing: number) => world.buildings.check(face, i, j, facing).result,
+      stages: STAGE_STARTS,
+      setPlacing: (on: boolean) => {
+        placing = on;
+        help.style.display = on ? '' : 'none';
+      },
+      setPointer: (x: number, y: number) => {
+        pointer.x = x;
+        pointer.y = y;
+      },
+    },
     /** Trees: counts, drawn-as-mesh counts, and one tree's base (tools find forest edges with it). */
     trees: {
       counts: trees.counts,
@@ -286,6 +385,28 @@ async function boot(): Promise<void> {
     budget.measure('Grass', () => ground.updateGrass(cam.camera, sunV, sunColour));
     budget.measure('Plants', () => ground.updatePlants(cam.camera));
     budget.measure('Rocks', () => rocks.update(cam.camera));
+    budget.measure('Buildings', () => {
+      // A plot placed or a record removed: redo the ground (levelled plot, trampled earth) and the grass round it.
+      if (world.buildings.layoutVersion !== layoutSeen) {
+        layoutSeen = world.buildings.layoutVersion;
+        const spots = hutSpots(world);
+        terrain.refresh(world.buildings.plotPoints, hutSites(world), spots);
+        for (const p of spots) {
+          ground.invalidate(p.x, p.y, p.z, p.r + 8);
+          rocks.invalidate(p.x, p.y, p.z, p.r + 8);
+        }
+      }
+      const v = viewer?.panel.state;
+      const override = v ? {
+        size: v.size, fromSize: v.size > 0 && v.grown ? v.size - 1 : -1, progress: Math.min(1, v.progress), finished: v.progress >= 1,
+        damage: v.damage, fire: v.fire, ruinS: v.ruin, tribe: v.tribe, use: v.use,
+      } : undefined;
+      huts.sync(hutTargets(world, villageList, alpha, override));
+      if (viewer) huts.snap();
+      huts.update(cam.camera, dts, sunV);
+      huts.fx.setLight(Math.min(1, Math.max(0, (sunV.dot(upV.copy(cam.camera.position).normalize()) + 0.1) / 0.3)));
+      if (placing) ghost.update(world, cam.screenToGround(pointer.x, pointer.y));
+    });
     budget.report('Cliffs', 0);
     // The sea follows the camera (its grid is recentred under it each frame).
     budget.measure('Sea', () => sea.update(cam.camera, now / 1000));
@@ -312,6 +433,11 @@ async function boot(): Promise<void> {
       post.setAoRadius(Math.min(10, Math.max(1.2, cam.rig.altitude * 0.03)));
     });
     budget.measure('Shadows', () => {
+      // The cascades see the Huts' shadow stand-ins (their own layer) as well as everything the view sees.
+      for (const l of csm.lights) {
+        const c = l.shadow?.camera;
+        if (c) c.layers.mask = 1 | (1 << CUTOUT_LAYER) | (1 << SHADOW_LAYER);
+      }
       // Cascades reach further as the camera climbs; at the far zoom they cover the visible planet.
       // (From the planet's size: at least 0.75 R, which covers the close-up view out past the horizon.)
       csm.maxFar = Math.min(cam.camera.far, Math.max(0.75 * R, cam.rig.altitude * 4 + 0.6 * R));
@@ -331,6 +457,7 @@ async function boot(): Promise<void> {
     stats.terrainChunks = terrain.drawn;
     stats.terrainPending = terrain.pending;
     stats.ground = `grass ${ground.counts.grass}+${ground.counts.blades} blades, plants ${ground.counts.plants}, boulders ${rocks.boulderCount} (${rocks.counts.near} near), stones ${rocks.counts.stones}`;
+    stats.buildings = huts.stats.huts ? `huts ${huts.stats.huts} (${huts.stats.draws} draws, ${(huts.stats.triangles / 1000).toFixed(0)}k tris)` : '';
     stats.trees = `trees ${trees.counts[0]} pine, ${trees.counts[1]} birch (${trees.nearCount} near, ${trees.midCount} mid)`;
     stats.drawCalls = passCounts.draws;
     stats.triangles = passCounts.tris;

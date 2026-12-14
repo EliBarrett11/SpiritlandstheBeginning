@@ -1,0 +1,672 @@
+import * as THREE from 'three/webgpu';
+import * as tsl from 'three/tsl';
+import type { TerrainTextures } from './terrainTextures';
+import { buildHutModels, FINISHED_P, hutDraws, KIND, KL, LODS, MODEL, type HutModel, type KitGeometry } from './hutKit';
+import { CUTOUT_LAYER, gustAt, uWind } from './trees';
+import { seaTime } from './sea';
+import { R } from './terrainMath';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type N = any;
+// The TSL typings fight mixed float/vector maths; this file uses them untyped, like the other render files' nodes.
+const {
+  abs, attribute, clamp, cross, dot, float, floor, Fn, fract, int, interleavedGradientNoise, length, max, mix,
+  normalize, screenCoordinate, sin, smoothstep, step, texture, transformNormalToView, uniform, uniformArray,
+  varying, vec2, vec3, vec4,
+} = tsl as any;
+
+/** The four tribe dyes from the style bible: Bison madder red, Heron indigo, Serpent malachite, Owl saffron. */
+export const TRIBE_DYES = ['#9e2f24', '#2f4a7a', '#2e7a4f', '#d9a21b'] as const;
+export const TRIBE_NAMES = ['Bison', 'Heron', 'Serpent', 'Owl'] as const;
+
+/** Camera distances (m) where each detail level hands over to the next; cross-faded over +-8 %. */
+export const LOD_DIST = [32, 75, 170] as const;
+const LOD_BAND = 0.08;
+/** Instances per batch. */
+const CAP = 160;
+/**
+ * Layer seen only by the sun's shadow cascades: each Hut casts its shadow from a cheaper stand-in (detail level 2)
+ * instead of its detailed model (main.ts adds this layer to the cascade cameras).
+ */
+export const SHADOW_LAYER = 2;
+
+/**
+ * What the renderer needs to draw one Hut, from the rules (or the building viewer). Progress here is the rules'
+ * progress of the current size, 0..1; the view eases what it shows towards it, so parts settle in one by one.
+ */
+export interface HutTarget {
+  key: number;
+  /** Footprint centre (unit direction), the door's direction (unit, tangent) and the plot's level (m). */
+  dir: readonly number[];
+  fwd: readonly number[];
+  levelM: number;
+  size: number;
+  fromSize: number;
+  progress: number;
+  finished: boolean;
+  /** 0..3 damage steps. */
+  damage: number;
+  /** Fire strength 0..1. */
+  fire: number;
+  /** Seconds since it was destroyed, or -1. */
+  ruinS: number;
+  tribe: number;
+  /** How busy it is (more smoke, brighter firelight), 0..1. */
+  use: number;
+  /** Ground plan stretch (across, along) to fill the levelled plot exactly (hutScale). */
+  scale: readonly number[];
+}
+
+interface Shown extends HutTarget {
+  /** Progress shown (eases towards the target), and the size it belongs to. */
+  shownP: number;
+  shownSize: number;
+  origin: THREE.Vector3;
+  x: THREE.Vector3;
+  up: THREE.Vector3;
+  z: THREE.Vector3;
+  seed: number;
+}
+
+/** Parts appear over this much progress per second at most (a stage of 25 % takes about 3 s to settle in). */
+const SHOW_RATE = 0.09;
+
+const uNightDir = uniform(new THREE.Vector3(0, 1, 0));
+const uTimeK = seaTime;
+
+function valueNoise3(p: N): N {
+  const i = floor(p);
+  const f = fract(p);
+  const u = f.mul(f).mul(f.mul(-2).add(3));
+  const h = (o: N): N => fract(sin(dot(i.add(o), vec3(127.1, 311.7, 74.7))).mul(43758.5453));
+  const x00 = mix(h(vec3(0, 0, 0)), h(vec3(1, 0, 0)), u.x);
+  const x10 = mix(h(vec3(0, 1, 0)), h(vec3(1, 1, 0)), u.x);
+  const x01 = mix(h(vec3(0, 0, 1)), h(vec3(1, 0, 1)), u.x);
+  const x11 = mix(h(vec3(0, 1, 1)), h(vec3(1, 1, 1)), u.x);
+  return mix(mix(x00, x10, u.y), mix(x01, x11, u.y), u.z);
+}
+
+const isKind = (k: N, v: number): N => step(abs(k.sub(v)), float(0.5));
+
+/**
+ * The kit material. draw: 'opaque' (solid parts, layer 0 so they are in the ambient-occlusion depth), 'cutout'
+ * (thatch cards, cloth, hides; alpha-tested) or 'decal' (contact shadow and ash on the ground; blended).
+ */
+function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal'): THREE.MeshStandardNodeMaterial {
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 });
+  const iO = attribute('iO', 'vec4'), iX = attribute('iX', 'vec4'), iY = attribute('iY', 'vec4');
+  const iS = attribute('iS', 'vec4'), iT = attribute('iT', 'vec4');
+  const kA = attribute('kA', 'vec4'), kB = attribute('kB', 'vec4'), kC = attribute('kC', 'vec4');
+  const pos = attribute('position', 'vec3'), nrm = attribute('normal', 'vec3'), tan = attribute('kTan', 'vec3');
+  const X: N = iX.xyz, Y: N = iY.xyz;
+  const Z: N = cross(X, Y);
+  const toW = (v: N): N => X.mul(v.x).add(Y.mul(v.y)).add(Z.mul(v.z));
+  const p = iS.x, ruin = iS.w;
+  const down = iY.w;
+  const kind = kA.y;
+
+  // Settle: each part grows from its pivot as progress passes its time (and shrinks away after tOut, or while the
+  // old Hut is taken down), with a small overshoot.
+  const W = 0.035;
+  const isDown = step(0.5, down);
+  const eIn = clamp(p.sub(kA.z).div(W), 0, 1).mul(mix(float(1), step(0, kA.z), isDown));
+  const eOut = mix(clamp(kA.w.sub(p).div(W), 0, 1), float(1), isDown);
+  const e = eIn.mul(eOut);
+  const bk = e.sub(1);
+  const ease = bk.mul(bk).mul(bk).mul(2.70158).add(bk.mul(bk).mul(1.70158)).add(1);
+  const pivot: N = kB.xyz;
+  const lp0: N = pivot.add(pos.sub(pivot).mul(ease));
+  // Destroyed: the roof slumps over a few seconds, then everything sinks away over about a minute (not the ash).
+  const ruined = step(0, ruin);
+  const rk = smoothstep(0, 4, ruin).mul(ruined);
+  const thatchy = max(isKind(kind, KIND.shell), isKind(kind, KIND.card));
+  const roofish = mix(float(0.45), float(1), thatchy);
+  const slump = rk.mul(roofish).mul(step(1.0, lp0.y));
+  const yS = mix(lp0.y, float(1.0).add(lp0.y.sub(1.0).mul(0.22)).sub(valueNoise3(lp0.mul(0.9)).mul(0.25)), slump);
+  const sinkAway = smoothstep(10, 62, ruin).mul(ruined).mul(float(1).sub(isKind(kind, KIND.ash))).mul(2.6);
+  // Plan stretched to the plot, and bent down with the planet's curve (the plot is level on the sphere).
+  const sx = iT.w, sz = iO.w;
+  const px = lp0.x.mul(sx), pz = lp0.z.mul(sz);
+  const lp: N = vec3(px, yS.sub(sinkAway).sub(px.mul(px).add(pz.mul(pz)).div(2 * R)), pz);
+  // Cloth and hides move in the shared wind (more at the free bottom edge).
+  const cloth = isKind(kind, KIND.cloth), hide = isKind(kind, KIND.hide);
+  const windy = max(cloth, hide);
+  const wp = iO.xyz;
+  const wdir: N = normalize(uWind.sub(Y.mul(dot(Y, uWind))));
+  const seed = fract(dot(iO.xyz, vec3(0.1731, 0.3197, 0.2113)));
+  const ph = seed.mul(17.3).add(dot(pos, vec3(1.3, 0.7, 2.1)));
+  const gust = gustAt(wp);
+  const flap = sin(uTimeK.mul(3.1).add(ph)).mul(0.5).add(sin(uTimeK.mul(5.3).add(ph.mul(1.7))).mul(0.25));
+  const windOff: N = wdir.mul(gust.mul(0.6).add(flap.mul(0.4))).add(Z.mul(flap.mul(0.15))).mul(kC.w.mul(windy).mul(mix(float(0.12), float(0.32), cloth))).mul(e);
+  mat.positionNode = wp.add(toW(lp)).add(windOff);
+
+  // Varyings packed into vec4s (the GPU allows 16 vertex outputs, three's lighting uses several).
+  const vL = varying(vec4(lp, kB.w));
+  const vU = varying(vec4(attribute('uv', 'vec2'), iX.w, seed));
+  const vK = varying(vec4(kA.x, kA.y, iT.x, dot(Y, uNightDir)));
+  const vC = varying(kC);
+  const vNo = varying(vec4(normalize(toW(nrm)), iT.z));
+  const vTa = varying(vec4(normalize(toW(tan)), iT.y));
+  const vS = varying(iS);
+  const vLocal = vL.xyz, vB = vL.w, vUv = vU.xy, vTribe = vU.z, vSeed = vU.w;
+  const vA = vK;
+  const vUpDotSun = vK.w;
+  const vN = vNo.xyz, vT = vTa.xyz;
+
+  const tiles = uniformArray(tex.manifest.materials.map((m) => m.tileM), 'float');
+  const dyes = uniformArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color');
+
+  const fragKind = vA.y;
+  const fp = vS.x, fdmg = vS.y, ffire = vS.z, fruin = vS.w;
+  const fRuined = step(0, fruin);
+  // Walls: daub over wattle; patches have fallen off (more with damage) and show the wattle.
+  const isWall = isKind(fragKind, KIND.wall);
+  const daubOn = step(vB, fp);
+  const patch = valueNoise3(vLocal.mul(vec3(1.6, 2.2, 1.6)).add(vSeed.mul(7.1)));
+  // Fallen daub: some patches always (more low down, where rain splashes), more with each damage step.
+  const fallLevel = fdmg.mul(0.11).add(0.17).add(smoothstep(0.7, 0.05, vLocal.y).mul(0.12)).add(fRuined.mul(0.2));
+  const fallen = step(patch, fallLevel);
+  const wallLayer = mix(float(KL.wattle), float(KL.daub), daubOn.mul(float(1).sub(fallen)));
+  const layerF = mix(vA.x, wallLayer, isWall);
+  const layer = int(layerF.add(0.5));
+  const tile = tiles.element(layer);
+  const uvT = vUv.div(tile);
+  const base = texture(tex.colour, uvT).depth(layer);
+  const surf = texture(tex.surface, uvT).depth(layer);
+  const nt = texture(tex.normal, uvT).depth(layer).xy.mul(2).sub(1);
+  let col: N = base.rgb.mul(vC.rgb);
+  const dye: N = dyes.element(int(vTribe.add(0.5)));
+  const lum = dot(base.rgb, vec3(0.2126, 0.7152, 0.0722));
+  let emissive: N = vec3(0);
+  let alpha: N = float(1);
+  const night = smoothstep(0.08, -0.12, vUpDotSun);
+  const flick = sin(uTimeK.mul(11.0).add(vSeed.mul(40))).mul(0.12).add(sin(uTimeK.mul(17.3).add(vSeed.mul(9))).mul(0.08)).add(0.9);
+  const use = vK.z;
+
+  // Wall edges of fallen patches darken (the daub's broken lip); a little more grime low down.
+  col = mix(col, col.mul(0.55), isWall.mul(daubOn).mul(smoothstep(0.03, 0.0, abs(patch.sub(fallLevel)))));
+  // Painted marks near the door on the daub: a zigzag band in the tribe dye and ochre dots.
+  const paintW = vC.w.mul(isWall).mul(daubOn).mul(float(1).sub(fallen));
+  const zz = abs(fract(vUv.x.mul(2.4)).sub(0.5)).mul(2);
+  const band = smoothstep(0.045, 0.02, abs(vLocal.y.sub(0.55).sub(zz.mul(0.12))));
+  const dots = smoothstep(0.05, 0.03, length(vec2(fract(vUv.x.mul(1.2)).sub(0.5).mul(0.83), vLocal.y.sub(0.32))));
+  const weather = smoothstep(0.25, 0.6, valueNoise3(vLocal.mul(6.0)));
+  col = mix(col, dye.mul(0.75).mul(lum.mul(1.4).add(0.3)), band.mul(paintW).mul(weather).mul(0.9));
+  col = mix(col, vec3(0.42, 0.2, 0.07), dots.mul(paintW).mul(weather).mul(0.85));
+
+  // Thatch: scorched patches with damage; char spreading with the fire (glowing at the front); all char once burnt.
+  const spread = vC.w;
+  const scorchN = valueNoise3(vLocal.mul(1.6).add(vSeed.mul(3.3))).mul(0.7).add(valueNoise3(vLocal.mul(5.0)).mul(0.3));
+  const scorched = smoothstep(fdmg.mul(0.09).add(0.02), fdmg.mul(0.09).sub(0.02), scorchN).mul(step(0.5, fdmg)).mul(thatchyF(fragKind));
+  const front = ffire.mul(1.25).sub(0.1);
+  const burnt = max(smoothstep(front, front.sub(0.12), spread).mul(step(0.001, ffire)), fRuined).mul(thatchyF(fragKind));
+  col = mix(col, col.mul(0.22).add(vec3(0.02, 0.016, 0.012)), scorched);
+  col = mix(col, vec3(0.025, 0.02, 0.018), burnt);
+  const frontBand = smoothstep(front.sub(0.16), front, spread).mul(smoothstep(front.add(0.05), front, spread)).mul(step(0.001, ffire)).mul(thatchyF(fragKind));
+  emissive = emissive.add(vec3(2.2, 0.75, 0.15).mul(frontBand).mul(flick).mul(smoothstep(0.45, 0.75, valueNoise3(vLocal.mul(3.0).add(uTimeK.mul(0.6))))));
+  // Wood, rope and walls char once the Hut burns down.
+  col = mix(col, col.mul(0.12), fRuined.mul(float(1).sub(thatchyF(fragKind))).mul(smoothstep(0, 3, fruin)));
+
+  // Thatch cards: ragged lower edge (straw tips of different lengths), holes with damage.
+  const isCard = isKind(fragKind, KIND.card);
+  const strawJag = valueNoise3(vec3(vUv.x.mul(42), 0.5, vSeed)).mul(0.11).add(valueNoise3(vec3(vUv.x.mul(6), 1.5, vSeed)).mul(0.07)).add(0.02);
+  // Holes burnt or torn through the courses only once damaged.
+  const cardA = smoothstep(strawJag.sub(0.012), strawJag.add(0.012), vB).mul(float(1).sub(step(scorchN, fdmg.mul(0.09))));
+  alpha = mix(alpha, cardA, isCard);
+  // Courses are darker just below the next course (its shadow), lighter at their tips.
+  col = col.mul(mix(float(1), mix(float(0.8), float(1.06), smoothstep(0.55, 0.05, vB)), isCard));
+
+  // Cloth (door hanging, banner): dyed, with painted chevrons; tears with damage; burns away.
+  const chev = abs(fract(vUv.x.mul(2.2)).sub(0.5));
+  const stripe = smoothstep(0.07, 0.04, abs(fract(vUv.y.mul(1.3).add(chev.mul(0.7))).sub(0.5)));
+  const clothCol = dye.mul(lum.mul(2.4).add(0.12)).mul(mix(float(1), float(0.45), stripe));
+  col = mix(col, clothCol, cloth);
+  const tear = step(valueNoise3(vLocal.mul(4.0).add(vSeed)), fdmg.mul(0.13).add(0.02));
+  alpha = alpha.mul(mix(float(1), float(1).sub(tear), windy)).mul(mix(float(1), float(1).sub(max(fRuined, step(0.5, ffire))), windy));
+  // Carved posts: dye in the recesses.
+  col = mix(col, mix(col, dye.mul(0.7), smoothstep(0.5, 0.32, surf.y).mul(0.85)), isKind(fragKind, KIND.carved));
+  // Dark inside; firelight through the door and the smoke hole at night (and while it burns); embers.
+  col = col.mul(mix(float(1), float(0.1), isKind(fragKind, KIND.dark)));
+  const glowK = isKind(fragKind, KIND.glow);
+  const glowI = night.mul(0.9).add(0.04).mul(use.mul(0.6).add(0.4)).mul(flick).mul(float(1).sub(fRuined)).add(ffire.mul(1.5));
+  emissive = emissive.add(vec3(1.0, 0.42, 0.12).mul(glowI).mul(glowK).mul(2.2));
+  col = mix(col, vec3(0.02), glowK);
+  const emb = isKind(fragKind, KIND.ember);
+  emissive = emissive.add(vec3(1.0, 0.3, 0.05).mul(emb).mul(flick).mul(night.mul(1.6).add(0.25)).mul(smoothstep(0.35, 0.7, valueNoise3(vLocal.mul(14).add(uTimeK.mul(0.4))))));
+  col = mix(col, vec3(0.03, 0.025, 0.02), emb);
+  // Ground contact: everything darkens towards the ground (with the post AO and the decal band).
+  const solidish = float(1).sub(max(glowK, emb));
+  col = col.mul(mix(float(1), mix(float(0.55), float(1), smoothstep(0.0, 0.55, vLocal.y)), solidish));
+
+  // Decals: contact shadow (fades as the ruin sinks) and ash (only after destruction, thinning out over a minute).
+  const contact = isKind(fragKind, KIND.contact);
+  const ash = isKind(fragKind, KIND.ash);
+  const ashN = valueNoise3(vLocal.mul(1.7).add(vSeed));
+  const ashA = vB.mul(fRuined).mul(smoothstep(0.2, 0.45, ashN.add(0.35).sub(smoothstep(20, 62, fruin).mul(0.9))));
+  if (draw === 'decal') {
+    alpha = vB.mul(0.62).mul(contact).mul(float(1).sub(smoothstep(8, 40, fruin).mul(fRuined))).add(ashA.mul(ash).mul(0.92));
+    col = mix(vec3(0.035, 0.03, 0.025), vec3(0.05, 0.048, 0.045).mul(ashN.add(0.5)), ash);
+    emissive = emissive.add(vec3(1.0, 0.3, 0.05).mul(ash).mul(fRuined).mul(smoothstep(12, 0, fruin)).mul(smoothstep(0.72, 0.9, valueNoise3(vLocal.mul(9).add(uTimeK.mul(0.3))))));
+  }
+
+  // Level-of-detail cross-fade (screen-door dither): keep the pixel if dither < fade (or >= for the other level).
+  const dith = interleavedGradientNoise(screenCoordinate.xy);
+  const fade = vTa.w, other = vNo.w;
+  const keep = mix(step(dith, fade), step(fade, dith), step(0.5, other));
+  alpha = alpha.mul(keep);
+
+  // Normals: tangent-space map onto the part's frame.
+  const Nn: N = normalize(vN);
+  const Tn: N = normalize(vT.sub(Nn.mul(dot(vT, Nn))));
+  const Bn: N = cross(Nn, Tn);
+  const strength = mix(float(1), float(0.5), max(cloth, isKind(fragKind, KIND.dark)));
+  const nW: N = normalize(Tn.mul(nt.x.mul(strength)).add(Bn.mul(nt.y.mul(strength))).add(Nn));
+  mat.colorNode = Fn(() => col)();
+  mat.emissiveNode = emissive;
+  mat.roughnessNode = mix(surf.x, float(0.95), max(isKind(fragKind, KIND.dark), burnt));
+  mat.normalNode = transformNormalToView(nW);
+  mat.opacityNode = alpha;
+  if (draw === 'decal') {
+    mat.transparent = true;
+    mat.depthWrite = false;
+    mat.polygonOffset = true;
+    mat.polygonOffsetFactor = -2;
+    mat.polygonOffsetUnits = -2;
+  } else {
+    mat.alphaTest = 0.5;
+    mat.side = THREE.DoubleSide;
+    if (draw === 'cutout') mat.alphaToCoverage = true;
+  }
+  mat.name = `kit-${draw}`;
+  return mat;
+}
+
+/** 1 on thatch (shell or card) fragments. */
+function thatchyF(k: N): N {
+  return max(isKind(k, KIND.shell), isKind(k, KIND.card));
+}
+
+interface Batch {
+  mesh: THREE.Mesh;
+  geom: THREE.InstancedBufferGeometry;
+  /** Per-instance data, 20 floats each: iO, iX, iY, iS, iT (one vertex buffer: the GPU allows only 8). */
+  inst: THREE.InstancedInterleavedBuffer;
+  n: number;
+  triangles: number;
+}
+
+const INST = ['iO', 'iX', 'iY', 'iS', 'iT'] as const;
+const INST_STRIDE = 20;
+/** Per-vertex floats: position 3, normal 3, kTan 3, uv 2, kA 4, kB 4, kC 4. */
+const V_STRIDE = 23;
+
+function makeBatch(g: KitGeometry, mat: THREE.Material, name: string, layer: number, shadows: boolean): Batch {
+  const geom = new THREE.InstancedBufferGeometry();
+  geom.setIndex(new THREE.BufferAttribute(g.index, 1));
+  const nv = g.position.length / 3;
+  const data = new Float32Array(nv * V_STRIDE);
+  const parts: [Float32Array, number][] = [[g.position, 3], [g.normal, 3], [g.tangent, 3], [g.uv, 2], [g.a, 4], [g.b, 4], [g.c, 4]];
+  for (let v = 0; v < nv; v++) {
+    let o = v * V_STRIDE;
+    for (const [arr, n] of parts) for (let k = 0; k < n; k++) data[o++] = arr[v * n + k];
+  }
+  const ib = new THREE.InterleavedBuffer(data, V_STRIDE);
+  let off = 0;
+  for (const [nm, n] of [['position', 3], ['normal', 3], ['kTan', 3], ['uv', 2], ['kA', 4], ['kB', 4], ['kC', 4]] as const) {
+    geom.setAttribute(nm, new THREE.InterleavedBufferAttribute(ib, n, off));
+    off += n;
+  }
+  const inst = new THREE.InstancedInterleavedBuffer(new Float32Array(CAP * INST_STRIDE), INST_STRIDE, 1);
+  inst.setUsage(THREE.DynamicDrawUsage);
+  INST.forEach((nm, k) => geom.setAttribute(nm, new THREE.InterleavedBufferAttribute(inst, 4, k * 4)));
+  geom.instanceCount = 0;
+  const mesh = new THREE.Mesh(geom, mat);
+  mesh.frustumCulled = false;
+  mesh.castShadow = shadows;
+  mesh.receiveShadow = true;
+  mesh.layers.set(layer);
+  mesh.name = name;
+  mesh.visible = false;
+  return { mesh, geom, inst, n: 0, triangles: g.triangles };
+}
+
+/**
+ * Draws every Hut: each model (small room, annex, longhouse) at each detail level is one instanced draw per
+ * material (solid parts, cut-out cards and cloth, ground decals), whatever stage, damage or tribe each Hut is in.
+ */
+export class BuildingView {
+  readonly group = new THREE.Group();
+  readonly models: HutModel[][];
+  /** [model][lod][draw 0 opaque, 1 cutout, 2 decal] */
+  private readonly batches: (Batch | null)[][][] = [];
+  /** [model]: shadow casters (detail level 2, every Hut whatever its distance). */
+  private readonly shadowBatches: Batch[] = [];
+  private readonly shown = new Map<number, Shown>();
+  readonly fx: HutFx;
+  /** Stats: instances, draws and triangles drawn last frame (main view). */
+  stats = { huts: 0, instances: 0, draws: 0, triangles: 0 };
+  private readonly v = new THREE.Vector3();
+
+  constructor(tex: TerrainTextures) {
+    this.group.name = 'buildings';
+    this.models = buildHutModels();
+    const mats = [kitMaterial(tex, 'opaque'), kitMaterial(tex, 'cutout'), kitMaterial(tex, 'decal')];
+    for (let m = 0; m < this.models.length; m++) {
+      const row: (Batch | null)[][] = [];
+      for (let l = 0; l < LODS; l++) {
+        const hm = this.models[m][l];
+        const gs = [hm.opaque, hm.cutout, hm.decal];
+        row.push(gs.map((g, d) => {
+          if (g.triangles === 0) return null;
+          const b = makeBatch(g, mats[d], `hut-${m}-${l}-${d}`, d === 0 ? 0 : CUTOUT_LAYER, false);
+          this.group.add(b.mesh);
+          return b;
+        }));
+      }
+      this.batches.push(row);
+      // Shadows come from the solid parts of detail level 2: the thatch's core shell stands in for its cards.
+      const sb = makeBatch(this.models[m][2].opaque, mats[0], `hut-shadow-${m}`, SHADOW_LAYER, true);
+      sb.mesh.receiveShadow = false;
+      this.group.add(sb.mesh);
+      this.shadowBatches.push(sb);
+    }
+    this.fx = new HutFx();
+    this.group.add(this.fx.group);
+  }
+
+  /** Replaces the Huts to draw (from the rules each tick, or the viewer). Keeps what each one shows. */
+  sync(list: readonly HutTarget[]): void {
+    const seen = new Set<number>();
+    for (const t of list) {
+      seen.add(t.key);
+      let s = this.shown.get(t.key);
+      if (!s) {
+        const up = new THREE.Vector3(t.dir[0], t.dir[1], t.dir[2]).normalize();
+        const fwd = new THREE.Vector3(t.fwd[0], t.fwd[1], t.fwd[2]);
+        fwd.sub(up.clone().multiplyScalar(fwd.dot(up))).normalize();
+        const x = new THREE.Vector3().crossVectors(up, fwd).normalize();
+        s = {
+          ...t, shownP: t.finished ? FINISHED_P : Math.min(t.progress, 0.0), shownSize: t.size,
+          origin: up.clone().multiplyScalar(R + t.levelM), x, up, z: fwd, seed: ((t.key * 2654435761) >>> 0) / 4294967296,
+        };
+        this.shown.set(t.key, s);
+      }
+      if (t.size !== s.shownSize) {
+        s.shownSize = t.size;
+        s.shownP = 0;
+      }
+      Object.assign(s, t, { origin: s.origin, x: s.x, up: s.up, z: s.z });
+    }
+    for (const k of [...this.shown.keys()]) if (!seen.has(k)) this.shown.delete(k);
+  }
+
+  /** Jumps every shown progress to its target (the viewer's sliders, screenshots). */
+  snap(): void {
+    for (const s of this.shown.values()) s.shownP = s.finished ? FINISHED_P : s.progress;
+  }
+
+  get count(): number {
+    return this.shown.size;
+  }
+
+  update(camera: THREE.Camera, dt: number, sunDir: THREE.Vector3): void {
+    uNightDir.value.copy(sunDir);
+    for (const row of this.batches) for (const lods of row) for (const b of lods) if (b) b.n = 0;
+    for (const b of this.shadowBatches) b.n = 0;
+    const cam = camera.position;
+    let huts = 0;
+    for (const s of this.shown.values()) {
+      const target = s.finished ? FINISHED_P : s.progress;
+      s.shownP = s.shownP < target ? Math.min(target, s.shownP + SHOW_RATE * dt) : target;
+      const d = this.v.copy(s.origin).sub(cam).length();
+      // Detail level and cross-fade.
+      const lods: [number, number, number][] = [];
+      let lod = LODS - 1;
+      for (let k = 0; k < LOD_DIST.length; k++) if (d < LOD_DIST[k] * (1 + LOD_BAND)) {
+        lod = k;
+        break;
+      }
+      const edge = LOD_DIST[lod];
+      if (lod < LODS - 1 && d > edge * (1 - LOD_BAND)) {
+        const f = (d - edge * (1 - LOD_BAND)) / (2 * edge * LOD_BAND);
+        lods.push([lod, 1 - f, 0], [lod + 1, 1 - f, 1]);
+      } else lods.push([lod, 1, 0]);
+      huts++;
+      for (const dr of hutDraws(s.shownSize, s.fromSize, s.shownP)) {
+        const sb = this.shadowBatches[dr.model];
+        if (sb.n < CAP) this.write(sb, s, dr.p, dr.down, 1, 0);
+        for (const [l, fade, other] of lods) {
+          for (const b of this.batches[dr.model][l]) {
+            if (!b || b.n >= CAP) continue;
+            this.write(b, s, dr.p, dr.down, fade, other);
+          }
+        }
+      }
+    }
+    let draws = 0, tris = 0, inst = 0;
+    for (const b of this.shadowBatches) this.finish(b);
+    for (const row of this.batches)
+      for (const lods of row)
+        for (const b of lods) {
+          if (!b) continue;
+          this.finish(b);
+          if (b.n > 0) {
+            draws++;
+            tris += b.n * b.triangles;
+            inst += b.n;
+          }
+        }
+    this.stats = { huts, instances: inst, draws, triangles: tris };
+    this.fx.update(camera, this.shown.values(), this.models, dt);
+  }
+
+  private finish(b: Batch): void {
+    b.geom.instanceCount = b.n;
+    b.mesh.visible = b.n > 0;
+    if (b.n > 0) {
+      b.inst.clearUpdateRanges();
+      b.inst.addUpdateRange(0, b.n * INST_STRIDE);
+      b.inst.needsUpdate = true;
+    }
+  }
+
+  private write(b: Batch, s: Shown, p: number, down: boolean, fade: number, other: number): void {
+    const A = b.inst.array as Float32Array;
+    A.set([
+      s.origin.x, s.origin.y, s.origin.z, s.scale[1],
+      s.x.x, s.x.y, s.x.z, s.tribe,
+      s.up.x, s.up.y, s.up.z, down ? 1 : 0,
+      p, s.damage, s.fire, s.ruinS,
+      s.use, fade, other, s.scale[0],
+    ], b.n * INST_STRIDE);
+    b.n++;
+  }
+
+  /** Tools: every Hut's origin (world) and local axes, for the viewer camera and tests. */
+  frames(): { key: number; origin: number[]; x: number[]; up: number[]; z: number[] }[] {
+    return [...this.shown.values()].map((s) => ({ key: s.key, origin: s.origin.toArray(), x: s.x.toArray(), up: s.up.toArray(), z: s.z.toArray() }));
+  }
+}
+
+// ---------------------------------------------------------------- smoke and fire
+
+const uCamRight = uniform(new THREE.Vector3(1, 0, 0));
+const uCamUp = uniform(new THREE.Vector3(0, 1, 0));
+const uLight = uniform(1);
+/** Puffs per smoke column. */
+const PUFFS = 14;
+const SMOKE_CAP = 400;
+const FLAME_CAP = 2400;
+
+/** Billboard quads: corner (x, y) and puff index. */
+function quads(n: number): THREE.InstancedBufferGeometry {
+  const g = new THREE.InstancedBufferGeometry();
+  const corner = new Float32Array(n * 4 * 3);
+  const idx: number[] = [];
+  for (let q = 0; q < n; q++) {
+    const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    for (let k = 0; k < 4; k++) {
+      corner[(q * 4 + k) * 3] = c[k][0];
+      corner[(q * 4 + k) * 3 + 1] = c[k][1];
+      corner[(q * 4 + k) * 3 + 2] = q;
+    }
+    idx.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3);
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(corner, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+/**
+ * Smoke from the smoke holes (more while the Hut is in use) drifting with the shared wind, and fire: flames over
+ * the burning thatch and thick dark smoke. All billboards animated in the shader; the CPU only lists sources.
+ */
+class HutFx {
+  readonly group = new THREE.Group();
+  private readonly smoke: { mesh: THREE.Mesh; geom: THREE.InstancedBufferGeometry; a: THREE.InstancedBufferAttribute; b: THREE.InstancedBufferAttribute };
+  private readonly flames: { mesh: THREE.Mesh; geom: THREE.InstancedBufferGeometry; a: THREE.InstancedBufferAttribute; b: THREE.InstancedBufferAttribute };
+  counts = { smoke: 0, flames: 0 };
+  private readonly v = new THREE.Vector3();
+
+  constructor() {
+    this.smoke = this.make(PUFFS, SMOKE_CAP, 'smoke');
+    this.flames = this.make(1, FLAME_CAP, 'flames');
+  }
+
+  private make(puffs: number, cap: number, kind: 'smoke' | 'flames'): HutFx['smoke'] {
+    const geom = quads(puffs);
+    const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    const b = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    a.setUsage(THREE.DynamicDrawUsage);
+    b.setUsage(THREE.DynamicDrawUsage);
+    geom.setAttribute('fA', a);
+    geom.setAttribute('fB', b);
+    geom.instanceCount = 0;
+    const mat = new THREE.MeshBasicNodeMaterial();
+    const fA = attribute('fA', 'vec4'), fB = attribute('fB', 'vec4');
+    const corner = attribute('position', 'vec3');
+    const base: N = fA.xyz;
+    const up: N = normalize(base);
+    const strength = fA.w, seed = fB.x, dark = fB.y, scale = fB.z;
+    const wdir: N = normalize(uWind.sub(up.mul(dot(up, uWind))));
+    if (kind === 'smoke') {
+      // Each puff rises, drifts downwind, grows and fades; dark fire smoke rises higher and thicker.
+      const rate = mix(float(0.09), float(0.16), dark);
+      const age = fract(uTimeK.mul(rate).add(corner.z.div(PUFFS)).add(seed));
+      const rise = age.mul(mix(float(7), float(16), dark)).mul(scale);
+      const drift = age.mul(age).mul(mix(float(5), float(8), dark)).mul(gustAt(base).add(0.3));
+      const wob = vec3(sin(age.mul(9).add(seed.mul(30))), 0, sin(age.mul(7).add(seed.mul(17)))).mul(0.25);
+      const centre: N = base.add(up.mul(rise)).add(wdir.mul(drift)).add(wob);
+      const size = mix(float(0.35), float(2.4), age).mul(scale).mul(mix(float(1), float(1.8), dark));
+      mat.positionNode = centre.add(uCamRight.mul(corner.x.mul(size))).add(uCamUp.mul(corner.y.mul(size)));
+      const vAge = varying(age), vC = varying(corner.xy), vS = varying(strength), vD = varying(dark), vSeed = varying(seed.add(corner.z.mul(0.37)));
+      const r = length(vC);
+      const n = valueNoise3(vec3(vC.mul(2.2), vSeed.mul(10).add(vAge.mul(2))));
+      const a = smoothstep(1, 0.25, r.add(n.mul(0.35))).mul(smoothstep(0, 0.12, vAge)).mul(smoothstep(1, 0.55, vAge)).mul(vS).mul(mix(float(0.32), float(0.6), vD));
+      mat.colorNode = mix(vec3(0.62, 0.6, 0.58), vec3(0.06, 0.055, 0.05), vD).mul(uLight.mul(0.85).add(0.15));
+      mat.opacityNode = a;
+      mat.blending = THREE.NormalBlending;
+    } else {
+      // A flame: a flickering teardrop of fire, additive.
+      const t = uTimeK.mul(2.3).add(seed.mul(20));
+      const size = scale.mul(mix(float(0.8), float(1.25), fract(sin(t.mul(1.7)).mul(43.1)).mul(0.3).add(sin(t).mul(0.35).add(0.65))));
+      const lean = wdir.mul(corner.y.add(1).mul(0.35).mul(size));
+      const centre: N = base.add(up.mul(size.mul(0.9)));
+      mat.positionNode = centre.add(uCamRight.mul(corner.x.mul(size.mul(0.55)))).add(up.mul(corner.y.mul(size))).add(lean);
+      const vC = varying(corner.xy), vS = varying(strength), vSeed = varying(seed);
+      const yy = vC.y.mul(0.5).add(0.5);
+      const width = float(1).sub(yy).mul(0.9).add(0.1).mul(smoothstep(0, 0.25, yy).mul(0.4).add(0.6));
+      const n = valueNoise3(vec3(vC.x.mul(3), vC.y.mul(2).sub(uTimeK.mul(3.5)), vSeed.mul(7)));
+      const n2 = valueNoise3(vec3(vC.x.mul(7), vC.y.mul(5).sub(uTimeK.mul(6.0)), vSeed.mul(3)));
+      const a = smoothstep(width, width.mul(0.2), abs(vC.x).add(n.mul(0.45)).add(n2.mul(0.2))).mul(smoothstep(0.95, 0.4, yy.add(n.mul(0.35)))).mul(vS).mul(0.8);
+      mat.colorNode = mix(vec3(2.4, 1.1, 0.25), vec3(1.4, 0.3, 0.04), yy).mul(a).mul(1.1);
+      mat.opacityNode = a;
+      mat.blending = THREE.AdditiveBlending;
+    }
+    mat.transparent = true;
+    mat.depthWrite = false;
+    mat.fog = true;
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.frustumCulled = false;
+    mesh.layers.set(CUTOUT_LAYER);
+    mesh.renderOrder = 5;
+    mesh.name = `hut-${kind}`;
+    this.group.add(mesh);
+    return { mesh, geom, a, b };
+  }
+
+  update(camera: THREE.Camera, huts: Iterable<Shown>, models: HutModel[][], dt: number): void {
+    void dt;
+    const m = camera.matrixWorld.elements;
+    uCamRight.value.set(m[0], m[1], m[2]).normalize();
+    uCamUp.value.set(m[4], m[5], m[6]).normalize();
+    const cam = camera.position;
+    let ns = 0, nf = 0;
+    const SA = this.smoke.a.array as Float32Array, SB = this.smoke.b.array as Float32Array;
+    const FA = this.flames.a.array as Float32Array, FB = this.flames.b.array as Float32Array;
+    const local = new THREE.Vector3();
+    const toWorld = (s: Shown, p: readonly number[], out: THREE.Vector3): THREE.Vector3 => {
+      const px = p[0] * s.scale[0], pz = p[2] * s.scale[1];
+      return out.copy(s.origin).addScaledVector(s.x, px).addScaledVector(s.up, p[1] - (px * px + pz * pz) / (2 * R)).addScaledVector(s.z, pz);
+    };
+    for (const s of huts) {
+      const far = this.v.copy(s.origin).sub(cam).length() > 900;
+      if (far) continue;
+      const burning = s.fire > 0 && (s.ruinS < 0 || s.ruinS < 25);
+      const draws = hutDraws(s.shownSize, s.fromSize, s.shownP);
+      for (const dr of draws) {
+        const hm = models[dr.model][0];
+        const finishedRoom = dr.p >= 1.0 && !dr.down && s.ruinS < 0;
+        if (finishedRoom && s.fire < 0.3) {
+          for (const p of hm.smoke) {
+            if (ns >= SMOKE_CAP) break;
+            toWorld(s, p, local);
+            SA.set([local.x, local.y, local.z, 0.35 + 0.65 * s.use], ns * 4);
+            SB.set([(s.seed * 7.3 + p[2] * 0.13) % 1, 0, dr.model === MODEL.large ? 1.1 : 0.9, 0], ns * 4);
+            ns++;
+          }
+        }
+        if (burning && !dr.down) {
+          const front = s.fire * 1.25 - 0.1;
+          const fadeOut = s.ruinS < 0 ? 1 : Math.max(0, 1 - s.ruinS / 25);
+          for (const [k, f] of hm.flames.entries()) {
+            if (f.spread > front || nf >= FLAME_CAP) continue;
+            toWorld(s, f.p, local);
+            // Freshly caught thatch burns hardest; burnt-out parts keep low flames.
+            const fresh = Math.max(0.35, 1 - (front - f.spread) * 1.5);
+            FA.set([local.x, local.y, local.z, fresh * fadeOut], nf * 4);
+            FB.set([((k * 0.618 + s.seed) % 1), 0, (0.3 + 0.45 * fresh) * (dr.model === MODEL.large ? 1.25 : 1), 0], nf * 4);
+            nf++;
+          }
+          for (const [k, p] of hm.smoke.concat(hm.flames.filter((f) => f.spread < front).slice(0, 2).map((f) => f.p)).entries()) {
+            if (ns >= SMOKE_CAP) break;
+            toWorld(s, p, local);
+            SA.set([local.x, local.y, local.z, Math.min(1, s.fire * 1.5) * fadeOut], ns * 4);
+            SB.set([((s.seed + k * 0.37) % 1), 1, 1.1, 0], ns * 4);
+            ns++;
+          }
+        }
+      }
+    }
+    for (const [o, n] of [[this.smoke, ns], [this.flames, nf]] as const) {
+      o.geom.instanceCount = n;
+      o.mesh.visible = n > 0;
+      if (n > 0) {
+        for (const a of [o.a, o.b]) {
+          a.clearUpdateRanges();
+          a.addUpdateRange(0, n * 4);
+          a.needsUpdate = true;
+        }
+      }
+    }
+    this.counts = { smoke: ns, flames: nf };
+  }
+
+  /** Smoke brightness follows the daylight (0 night .. 1 day). */
+  setLight(l: number): void {
+    uLight.value = l;
+  }
+}
+
+/** Unused helper kept out of the shader: clamp a number. */
+export const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));

@@ -207,3 +207,63 @@ export function villageMask(dx: number, dy: number, dz: number, villages: ArrayL
   }
   return best;
 }
+
+// ---------------------------------------------------------------- step 6b: trampled earth round buildings
+
+/** Floats per building site in setBuildingSites: centre dir (3), door direction (3), half width, half length, seed, strength. */
+export const SITE_STRIDE = 10;
+let sites: Float32Array = new Float32Array(0);
+
+/**
+ * Sets the building sites the ground rules see (main thread and each terrain worker keep their own copy). The
+ * trampled earth follows them: the ground shader (through the chunks' village channel) and the grass and plants.
+ */
+export function setBuildingSites(s: Float32Array): void {
+  sites = s;
+}
+export function buildingSites(): Float32Array {
+  return sites;
+}
+
+/**
+ * Trampled earth round each building (0..1): an uneven soft area a little larger than the building, its edge
+ * wobbling with noise (never a disc or a pad), and a worn path leaving the door and wandering off for 8-11 m.
+ */
+export function buildingMask(dx: number, dy: number, dz: number): number {
+  let best = 0;
+  for (let k = 0; k < sites.length; k += SITE_STRIDE) {
+    const cx = sites[k], cy = sites[k + 1], cz = sites[k + 2];
+    const dist = chord(dx, dy, dz, cx, cy, cz);
+    if (dist > 20) continue;
+    const fx = sites[k + 3], fy = sites[k + 4], fz = sites[k + 5];
+    const hw = sites[k + 6], hl = sites[k + 7], seed = sites[k + 8], strength = sites[k + 9];
+    // Side axis = forward x centre.
+    const sx = fy * cz - fz * cy, sy = fz * cx - fx * cz, sz = fx * cy - fy * cx;
+    const ox = (dx - cx) * R, oy = (dy - cy) * R, oz = (dz - cz) * R;
+    const u = ox * sx + oy * sy + oz * sz;
+    const w = ox * fx + oy * fy + oz * fz;
+    // Uneven worn area: a rounded box a little past the walls with a noisy edge and grassy islands near its rim.
+    const qx = Math.max(0, Math.abs(u) - hw * 0.55), qz = Math.max(0, Math.abs(w) - hl * 0.6);
+    const d = Math.hypot(qx, qz) - Math.min(hw, hl) * 0.45;
+    const edge = 1.2 + 1.1 * valueNoise(u / 2.3 + seed, w / 2.3, seed) + 0.5 * valueNoise(u / 0.9, w / 0.9 + seed, seed + 1);
+    let m = 1 - smooth(edge - 1.4, edge + 0.6, d);
+    m *= 1 - 0.5 * smooth(0.15, 0.4, valueNoise(u / 1.6, w / 1.6, seed + 2)) * smooth(-1.5, 0.5, d);
+    // Path from the door (+w end): ~1 m wide, wandering, fading out.
+    const along = w - hl * 0.8;
+    if (along > -1) {
+      const len = 8 + 3 * (0.5 + 0.5 * Math.sin(seed * 5.1));
+      const centre = 0.9 * Math.sin(along / 3.1 + seed) + 0.4 * Math.sin(along / 1.3 + seed * 2);
+      const width = 0.55 + 0.2 * Math.sin(along / 2 + seed);
+      const p = (1 - smooth(width * 0.4, width * 1.3, Math.abs(u - centre * smooth(0, 3, along)))) * (1 - smooth(len * 0.55, len, along));
+      m = Math.max(m, p * (0.75 + 0.25 * smooth(-0.2, 0.3, valueNoise(u / 1.1, along / 1.1, seed + 4))));
+    }
+    best = Math.max(best, m * strength);
+  }
+  return best;
+}
+
+/** Village earth and building earth together (what the chunks' village channel and the ground cover use). */
+export function earthMask(dx: number, dy: number, dz: number, villages: ArrayLike<number>): number {
+  const v = villageMask(dx, dy, dz, villages);
+  return sites.length ? Math.max(v, buildingMask(dx, dy, dz)) : v;
+}

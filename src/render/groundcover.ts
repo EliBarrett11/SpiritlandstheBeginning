@@ -5,7 +5,7 @@ import {
 } from 'three/tsl';
 import { GRID_N } from '../sim/planetConstants';
 import { decodeBC3, decodeBC5 } from './bcDecode';
-import { forestMask, MAT, materialWeights, numOps, snowWeight, villageMask } from './groundRules';
+import { forestMask, MAT, materialWeights, numOps, snowWeight, earthMask } from './groundRules';
 import { seaTime } from './sea';
 import { grassVariation } from './terrainLod';
 import { cubeToDir, dirToFace, R, valueNoise, type FaceST, type HeightField } from './terrainMath';
@@ -156,7 +156,7 @@ export class CellCache {
     const gy = (hf.smooth(face, s, t + 0.5) - hf.smooth(face, s, t - 0.5)) / cell;
     const c = 1 / Math.sqrt(1 + gx * gx + gy * gy);
     const forest = forestMask(d[0], d[1], d[2], this.villages);
-    const village = villageMask(d[0], d[1], d[2], this.villages);
+    const village = earthMask(d[0], d[1], d[2], this.villages);
     // Broad slope ~ the cell slope here (cells are ~3 m); a little gentler so short banks stay grassy.
     const w = materialWeights(numOps, h, c, forest, village, Math.min(1, c * 1.04));
     return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dir: d };
@@ -291,6 +291,17 @@ export class CellCache {
 
   get pendingCells(): number {
     return this.pending;
+  }
+
+  /** Step 6b: forgets the cells within radius (m) of a ground point (world), so they are rebuilt next frame. */
+  invalidate(x: number, y: number, z: number, radius: number): void {
+    const r2 = radius * radius;
+    for (const [key, c] of this.centres) {
+      if ((c[0] - x) ** 2 + (c[1] - y) ** 2 + (c[2] - z) ** 2 > r2) continue;
+      this.cells.delete(key);
+      this.centres.delete(key);
+    }
+    this.lastEye.set(1e9, 0, 0);
   }
 }
 
@@ -601,6 +612,11 @@ export class Groundcover {
       l.geom.instanceCount = n;
       this.counts[key] = n;
     }
+  }
+
+  /** Step 6b: rebuild the grass and plants near a changed spot (a new plot's levelled, trampled ground). */
+  invalidate(x: number, y: number, z: number, radius: number): void {
+    for (const l of [this.grass, this.blades, this.plants]) l.cache.invalidate(x, y, z, radius);
   }
 
   /** Cells still to be built (all layers): tools wait for 0 before a screenshot. */

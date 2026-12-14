@@ -81,7 +81,12 @@ const smoothstep = (a, b, x) => {
  * follows the height channel (higher wins), so it reads as natural overlap rather than a cross-fade.
  * The same weights apply to every channel, so colour and height stay aligned.
  */
-export function makeSeamless(img, heightCh, seed = 1, heightAware = 1) {
+/**
+ * opts (step 6b, for textures with a grain): sharp = switch between the two copies over a narrow band instead of
+ * averaging them (averaging washes out straws and rods into a light band); across = [x, y] noise scale in pixels
+ * across each seam, so the switch line wanders per straw column (thatch) or per rod row (wattle, rope).
+ */
+export function makeSeamless(img, heightCh, seed = 1, heightAware = 1, opts = {}) {
   let cur = img;
   for (const axis of [0, 1]) {
     const { w, h, c } = cur;
@@ -92,14 +97,19 @@ export function makeSeamless(img, heightCh, seed = 1, heightAware = 1) {
         const p = axis === 0 ? x : y;
         const q = axis === 0 ? y : x;
         const e = Math.min(p, n - p) / (n / 2); // 0 at the tile edge, 1 in the middle
-        const wv = smoothstep(0.12, 0.45, e + vnoise(q / 60, p / 60, seed + axis) * 0.16 + vnoise(q / 17, p / 17, seed + 7) * 0.05);
+        const across = opts.across ? opts.across[axis] : 0;
+        const jag = across ? (vnoise(q / across, p / 400, seed + 31 + axis) - 0.5) * 0.5 : 0;
+        const wv = smoothstep(0.12, 0.45, e + vnoise(q / 60, p / 60, seed + axis) * 0.16 + vnoise(q / 17, p / 17, seed + 7) * 0.05 + jag);
         const ox = axis === 0 ? wrap(x + w / 2, w) : x;
         const oy = axis === 0 ? y : wrap(y + h / 2, h);
         const i0 = (y * w + x) * c;
         const i1 = (oy * w + ox) * c;
         // Height-aware: in the switch-over zone the higher of the two samples tends to win.
         const dh = cur.d[i0 + heightCh] - cur.d[i1 + heightCh];
-        const a = smoothstep(0.25, 0.75, Math.min(1, Math.max(0, wv + dh * 4 * wv * (1 - wv) * 1.2 * heightAware)));
+        const k = Math.min(1, Math.max(0, wv + dh * 4 * wv * (1 - wv) * 1.2 * heightAware));
+        // sharp: true, or per seam [left/right, top/bottom] (sharp only where the seam runs along the grain).
+        const sharp = Array.isArray(opts.sharp) ? opts.sharp[axis] : opts.sharp;
+        const a = sharp ? smoothstep(0.42, 0.58, k) : smoothstep(0.25, 0.75, k);
         for (let ch = 0; ch < c; ch++) out.d[i0 + ch] = cur.d[i1 + ch] * (1 - a) + cur.d[i0 + ch] * a;
       }
     }

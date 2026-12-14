@@ -7,6 +7,10 @@
 //   terrain.json         layout, byte offsets, materials, tile sizes, average colours (for distance fading)
 // Also writes docs/shots/step-02b/textures-sheet.png (the T1 rows) and docs/shots/step-05b/textures-rock.png (the T3
 // rock rows; tools/plantTextures.mjs adds them to the step 5b sheet).
+//
+// `node tools/textures.mjs kit` (step 6b) makes the building kit's arrays the same way: kit-colour.bc1, kit-normal.bc5,
+// kit-surface.bc5 and kit.json, from the T4 building textures (art/raw/t4) plus the T2 barks and the T3 boulder stone,
+// and the sheet docs/shots/step-06b/textures-sheet.png.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { blur, compress, flattenTone, makeImage, makeSeamless, mipChain, normalMap, normalise, toLinear, toSrgb } from './texlib.mjs';
@@ -14,7 +18,9 @@ import { blur, compress, flattenTone, makeImage, makeSeamless, mipChain, normalM
 const SIZE = 1024;
 const RAW = 'art/raw/t1';
 const OUT = 'public/textures';
-const SHEET = process.env.SHEET_DIR || 'docs/shots/step-02b';
+const SET = process.argv[2] === 'kit' ? 'kit' : 'ground';
+const PREFIX = SET === 'kit' ? 'kit' : 'terrain';
+const SHEET = SET === 'kit' ? 'docs/shots/step-06b' : process.env.SHEET_DIR || 'docs/shots/step-02b';
 const SHEET_T3 = 'docs/shots/step-05b';
 
 /**
@@ -40,6 +46,27 @@ const MATERIALS = [
   { name: 'scree', raw: 'art/raw/t3/t3_scree', tile: 4.5, relief: 0.22, rough: (h) => 0.78 + 0.14 * (1 - h), align: true, heightAware: 0, heightBlur: 0.8 },
   { name: 'boulder', raw: 'art/raw/t3/t3_boulder', tile: 2.5, relief: 0.05, rough: (h) => 0.7 + 0.2 * (1 - h), align: true },
 ];
+
+/**
+ * Step 6b: the building kit (art/raw/t4, 1254 px; their height maps sit 2-4 px lower, aligned like T3).
+ * grain: which way the texture's long features run. 'v' = top to bottom (thatch straws run down the roof slope,
+ * wood grain runs along a post), 'u' = left to right (wattle rods run round the wall, rope strands wrap round a pole).
+ * tile: metres per repeat along u (along v for the strips the kit maps by length). Rope: about 19 strands per tile.
+ */
+const KIT_MATERIALS = [
+  { name: 'thatch', raw: 'art/raw/t4/t4_thatch', tile: 0.9, relief: 0.06, grain: 'v', rough: (h) => 0.82 + 0.14 * (1 - h), align: true, seam: { sharp: [true, false], across: [0, 5] } },
+  { name: 'hide', raw: 'art/raw/t4/t4_hide', tile: 1.2, relief: 0.006, grain: 'none', rough: (h) => 0.62 + 0.2 * (1 - h), align: true },
+  { name: 'wattle', raw: 'art/raw/t4/t4_wattle', tile: 1.0, relief: 0.05, grain: 'u', rough: (h) => 0.78 + 0.16 * (1 - h), align: true, seam: { sharp: [false, true], across: [14, 0] } },
+  { name: 'daub', raw: 'art/raw/t4/t4_daub', tile: 1.4, relief: 0.012, grain: 'none', rough: (h) => 0.86 + 0.1 * h, align: true },
+  { name: 'wood', raw: 'art/raw/t4/t4_wood', tile: 0.9, relief: 0.012, grain: 'v', rough: (h) => 0.7 + 0.2 * (1 - h), align: true },
+  { name: 'rope', raw: 'art/raw/t4/t4_rope', tile: 0.3, relief: 0.008, grain: 'u', rough: (h) => 0.8 + 0.15 * (1 - h), align: true, seam: { sharp: [false, true], across: [18, 0] } },
+  { name: 'carved', raw: 'art/raw/t4/t4_carved', tile: 0.6, relief: 0.02, grain: 'none', rough: (h) => 0.66 + 0.24 * (1 - h), align: true },
+  { name: 'turf', raw: 'art/raw/t4/t4_turf', tile: 2.0, relief: 0.02, grain: 'none', rough: (h) => 0.88 + 0.08 * (1 - h), align: true },
+  { name: 'pinebark', raw: 'art/raw/t2/t2_pinebark', tile: 0.9, relief: 0.03, grain: 'v', rough: (h) => 0.8 + 0.15 * (1 - h), align: true },
+  { name: 'birchbark', raw: 'art/raw/t2/t2_birchbark', tile: 0.7, relief: 0.01, grain: 'u', rough: (h) => 0.7 + 0.2 * (1 - h), align: true },
+  { name: 'boulder', raw: 'art/raw/t3/t3_boulder', tile: 1.2, relief: 0.05, grain: 'none', rough: (h) => 0.7 + 0.2 * (1 - h), align: true },
+];
+const LIST = SET === 'kit' ? KIT_MATERIALS : MATERIALS;
 
 /** Luminance of an RGB image (0..1 floats) with its slow variation removed (for matching edges). */
 function highPass(img) {
@@ -140,10 +167,10 @@ function toPng(img, chs, map = (v) => v) {
 const colourMips = [];
 const normalMips = [];
 const surfaceMips = [];
-const manifest = { size: SIZE, layers: MATERIALS.length, materials: [] };
+const manifest = { size: SIZE, layers: LIST.length, materials: [] };
 const sheetTiles = [];
 
-for (const [li, m] of MATERIALS.entries()) {
+for (const [li, m] of LIST.entries()) {
   const t0 = Date.now();
   const aligned = m.align ? await loadAligned(m) : null;
   const colour = aligned ? aligned.colour : await loadRgb(`${RAW}/t1_${m.name}.png`);
@@ -183,7 +210,7 @@ for (const [li, m] of MATERIALS.entries()) {
   }
   // Even out large-scale tone (so tiles don't show a repeating patch), then make it tile.
   flattenTone(work, [0, 1, 2], 120);
-  const tiled = makeSeamless(work, 3, 11 + li, m.name === 'grass' ? 0 : (m.heightAware ?? 1));
+  const tiled = makeSeamless(work, 3, 11 + li, m.name === 'grass' ? 0 : (m.heightAware ?? 1), m.seam ?? {});
 
   // Normal map from the seamless height; roughness from height and brightness.
   const pixelM = m.tile / SIZE;
@@ -217,7 +244,7 @@ for (const [li, m] of MATERIALS.entries()) {
   for (let i = 0; i < SIZE * SIZE; i++) for (let k = 0; k < 3; k++) avg[k] += toLinear(tiled.d[i * 4 + k]) / (SIZE * SIZE);
   let avgRough = 0;
   for (let i = 0; i < SIZE * SIZE; i++) avgRough += surface.d[i * 2] / (SIZE * SIZE);
-  manifest.materials.push({ name: m.name, layer: li, tileM: m.tile, avgLinear: avg.map((v) => +v.toFixed(5)), avgRoughness: +avgRough.toFixed(3) });
+  manifest.materials.push({ name: m.name, layer: li, tileM: m.tile, ...(m.grain ? { grain: m.grain } : {}), avgLinear: avg.map((v) => +v.toFixed(5)), avgRoughness: +avgRough.toFixed(3) });
 
   // Sheet: 2x2 tiled colour, height, normal.
   for (let i = 0; i < SIZE * SIZE; i++) for (let k = 0; k < 3; k++) normal01.d[i * 3 + k] = normal.d[i * 3 + k] * 0.5 + 0.5;
@@ -254,7 +281,7 @@ function pack(perLayer, blockBytes) {
 }
 
 mkdirSync(OUT, { recursive: true });
-const files = { colour: ['terrain-colour.bc1', colourMips, 8], normal: ['terrain-normal.bc5', normalMips, 16], surface: ['terrain-surface.bc5', surfaceMips, 16] };
+const files = { colour: [`${PREFIX}-colour.bc1`, colourMips, 8], normal: [`${PREFIX}-normal.bc5`, normalMips, 16], surface: [`${PREFIX}-surface.bc5`, surfaceMips, 16] };
 manifest.files = {};
 for (const [key, [file, mips, bb]] of Object.entries(files)) {
   const { data, levels } = pack(mips, bb);
@@ -263,8 +290,8 @@ for (const [key, [file, mips, bb]] of Object.entries(files)) {
   console.log(`Saved ${OUT}/${file} (${(data.length / 1048576).toFixed(2)} MB)`);
 }
 manifest.heightShifts = manifestShifts;
-writeFileSync(`${OUT}/terrain.json`, JSON.stringify(manifest, null, 1));
-console.log(`Saved ${OUT}/terrain.json`);
+writeFileSync(`${OUT}/${PREFIX}.json`, JSON.stringify(manifest, null, 1));
+console.log(`Saved ${OUT}/${PREFIX}.json`);
 
 // Sheet: one row per material: [2x2 colour][height][normal], 512 px each, with a label strip.
 mkdirSync(SHEET, { recursive: true });
@@ -284,7 +311,11 @@ await sharp({ create: { width: 140 + 3 * (cell + 8), height: rows.length * (cell
   .toFile(file);
 console.log(`Saved ${file} (each row: colour tiled 2x2, height, normal)`);
 }
+if (SET === 'kit') {
+  await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/textures-sheet.png`);
+} else {
 const t1 = MATERIALS.filter((m) => !m.raw).length;
 await writeSheet(sheetTiles.slice(0, t1), MATERIALS.slice(0, t1).map((m) => m.name), `${SHEET}/textures-sheet.png`);
 mkdirSync(SHEET_T3, { recursive: true });
 await writeSheet(sheetTiles.slice(t1), MATERIALS.slice(t1).map((m) => m.name), `${SHEET_T3}/textures-rock.png`);
+}

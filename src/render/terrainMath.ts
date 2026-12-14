@@ -183,6 +183,11 @@ export class HeightField {
   readonly h: Float32Array[];
   /** Per face, W x W: how steep each grid point is, 0 (gentler than ~40 degrees) .. 1 (~56 degrees and up). */
   readonly steep: Float32Array[] = [];
+  /**
+   * Step 6b: per face, (N+1)^2, 1 on points a building plot levelled. The drawn ground there has no detail noise or
+   * cliff shape, so a plot is as flat as the rules made it (footings and posts sink into it by a known depth).
+   */
+  readonly plot: Float32Array[] = Array.from({ length: 6 }, () => new Float32Array((N + 1) * (N + 1)));
   private readonly wx = [0, 0, 0, 0];
   private readonly wy = [0, 0, 0, 0];
   private readonly dir = new Float64Array(3);
@@ -190,12 +195,23 @@ export class HeightField {
   private readonly fst: FaceST = { face: 0, s: 0, t: 0 };
 
   constructor(terrain: Terrain) {
-    this.h = [];
+    this.h = Array.from({ length: 6 }, () => new Float32Array(W * W));
+    this.rebuild(terrain);
+  }
+
+  /**
+   * (Re)reads the game's height grid (step 6b: after a plot is levelled) and the levelled-plot points if given.
+   * About as costly as building a new one; the terrain view then rebuilds the chunks that changed.
+   */
+  rebuild(terrain: Terrain, plotPoints?: readonly Uint8Array[]): void {
     for (let f = 0; f < 6; f++) {
-      const a = new Float32Array(W * W);
+      const a = this.h[f];
       for (let j = 0; j <= N; j++)
         for (let i = 0; i <= N; i++) a[(j + PAD) * W + i + PAD] = terrain.heightAt(f, i, j) / CM_PER_M;
-      this.h.push(a);
+      if (plotPoints) {
+        const p = this.plot[f];
+        for (let k = 0; k < p.length; k++) p[k] = plotPoints[f][k];
+      }
     }
     this.fillGhosts();
     this.smoothCliffs();
@@ -203,10 +219,23 @@ export class HeightField {
     this.measureSteepness();
   }
 
+  /** Levelled-plot weight (0..1) at (face, s, t), bilinear over the plot points (0 off the face interior). */
+  plotAt(face: number, s: number, t: number): number {
+    if (s <= 0 || t <= 0 || s >= N || t >= N) return 0;
+    const i = Math.floor(s), j = Math.floor(t);
+    const fx = s - i, fy = t - j;
+    const a = this.plot[face];
+    const o = j * (N + 1) + i;
+    const v00 = a[o], v10 = a[o + 1], v01 = a[o + N + 1], v11 = a[o + N + 2];
+    if (v00 + v10 + v01 + v11 === 0) return 0;
+    return (v00 * (1 - fx) + v10 * fx) * (1 - fy) + (v01 * (1 - fx) + v11 * fx) * fy;
+  }
+
   /** Fills steep[]: the grid slope at each point (central differences across the ghosts), smoothstepped. */
   private measureSteepness(): void {
     const cell = ((Math.PI / 2) * R) / N;
     const [a0, a1] = CLIFF_SHAPE_SLOPE;
+    this.steep.length = 0;
     for (let f = 0; f < 6; f++) {
       const a = this.h[f];
       const out = new Float32Array(W * W);
@@ -322,6 +351,16 @@ export class HeightField {
     return this.h[face][(j + PAD) * W + i + PAD];
   }
 
+  /** Bilinear height of the game grid at (face, s, t), metres (inside 0..N). */
+  linear(face: number, s: number, t: number): number {
+    const i = Math.min(N - 1, Math.max(0, Math.floor(s)));
+    const j = Math.min(N - 1, Math.max(0, Math.floor(t)));
+    const fx = s - i, fy = t - j;
+    const a = this.h[face];
+    const b = (j + PAD) * W + i + PAD;
+    return (a[b] * (1 - fx) + a[b + 1] * fx) * (1 - fy) + (a[b + W] * (1 - fx) + a[b + W + 1] * fx) * fy;
+  }
+
   /** Smooth (Catmull-Rom) height of the game grid at (face, s, t), metres. No detail noise. */
   smooth(face: number, s: number, t: number): number {
     let i = Math.floor(s);
@@ -346,9 +385,14 @@ export class HeightField {
 
   /** Drawn height at (face, s, t) whose unit direction is (dx, dy, dz): smooth grid + detail. */
   hDraw(face: number, s: number, t: number, dx: number, dy: number, dz: number): number {
-    const h = this.smooth(face, s, t);
+    const plot = this.plotAt(face, s, t);
+    // On a building plot the ground is straight between the levelled points (the smooth curve would overshoot
+    // next to a slope and leave the level floor a few centimetres off).
+    const h = plot > 0 ? this.smooth(face, s, t) * (1 - plot) + this.linear(face, s, t) * plot : this.smooth(face, s, t);
     const st = this.steepAt(face, s, t);
-    return h + detailAt(dx, dy, dz) + (st > 0.001 ? st * cliffDetail(dx, dy, dz, h) : 0);
+    const flat = 1 - plot;
+    if (flat === 0) return h;
+    return h + flat * (detailAt(dx, dy, dz) + (st > 0.001 ? st * cliffDetail(dx, dy, dz, h) : 0));
   }
 
   /** Drawn height at a unit direction. */

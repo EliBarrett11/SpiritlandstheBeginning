@@ -308,6 +308,11 @@ export class RockView {
     return this.stoneCache.pendingCells;
   }
 
+  /** Step 6b: rebuild the small stones near a changed spot. */
+  invalidate(x: number, y: number, z: number, radius: number): void {
+    this.stoneCache.invalidate(x, y, z, radius);
+  }
+
   /** Base direction of boulder k (tools aim the camera with it). */
   boulderDir(k: number): number[] {
     const o = k * STRIDE;

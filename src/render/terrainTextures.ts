@@ -5,7 +5,7 @@ import { decodeBC1, decodeBC5 } from './bcDecode';
 export interface TextureManifest {
   size: number;
   layers: number;
-  materials: { name: string; layer: number; tileM: number; avgLinear: number[]; avgRoughness: number }[];
+  materials: { name: string; layer: number; tileM: number; grain?: 'u' | 'v' | 'none'; avgLinear: number[]; avgRoughness: number }[];
   files: Record<'colour' | 'normal' | 'surface', { file: string; format: 'bc1' | 'bc5'; bytes: number; levels: { size: number; offset: number; bytesPerLayer: number }[] }>;
 }
 
@@ -25,10 +25,11 @@ export interface TerrainTextures {
 /**
  * Loads the ground texture arrays. On GPUs that sample BC textures (every desktop GPU on WebGPU) the
  * compressed data and its mipmaps go straight to the GPU. Otherwise it is decoded to RGBA8 once.
+ * set: 'terrain' (the ground) or 'kit' (step 6b: the building kit, same layout).
  */
-export async function loadTerrainTextures(renderer: THREE.WebGPURenderer, software = false): Promise<TerrainTextures> {
+export async function loadTerrainTextures(renderer: THREE.WebGPURenderer, software = false, set: 'terrain' | 'kit' = 'terrain'): Promise<TerrainTextures> {
   const base = `${import.meta.env.BASE_URL}textures/`;
-  const manifest = (await (await fetch(`${base}terrain.json`)).json()) as TextureManifest;
+  const manifest = (await (await fetch(`${base}${set}.json`)).json()) as TextureManifest;
   const bc = (renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend === true && renderer.hasFeature('texture-compression-bc');
   const load = async (key: 'colour' | 'normal' | 'surface'): Promise<THREE.Texture> => {
     const info = manifest.files[key];
@@ -63,7 +64,7 @@ export async function loadTerrainTextures(renderer: THREE.WebGPURenderer, softwa
     // Anisotropic filtering is nearly free on a real GPU but very slow on a software rasteriser (tools only).
     tex.anisotropy = software ? 1 : 8;
     tex.needsUpdate = true;
-    tex.name = `terrain-${key}`;
+    tex.name = `${set}-${key}`;
     return tex;
   };
   const [colour, normal, surface] = await Promise.all([load('colour'), load('normal'), load('surface')]);

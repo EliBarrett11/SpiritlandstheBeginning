@@ -6,7 +6,8 @@ import {
 } from './terrainLod';
 import { makeTerrainMaterial, morphEye, uCliffs } from './terrainMaterial';
 import type { TerrainTextures } from './terrainTextures';
-import type { BuildRequest, BuiltChunk, InitRequest } from './terrainWorker';
+import type { BuildRequest, BuiltChunk, InitRequest, TerrainUpdate } from './terrainWorker';
+import { setBuildingSites } from './groundRules';
 
 /** Built chunk meshes kept for reuse (about 250 KB each on the GPU). */
 const CACHE_MAX = 260;
@@ -67,6 +68,13 @@ export class TerrainView {
   private readonly cache = new Map<string, Entry>();
   private readonly free: THREE.Mesh[] = [];
   private readonly requested = new Set<string>();
+  /** Step 6b: cached chunks whose ground changed; they stay drawn until their rebuild arrives. */
+  private readonly stale = new Set<string>();
+  /** Chunks asked for by key (to re-request a stale one). */
+  private readonly chunkOf = new Map<string, Chunk>();
+  /** Builds that were in flight when the ground changed: asked for again once they arrive. */
+  private readonly redo = new Set<string>();
+  private readonly data: TerrainData;
   /** Waiting requests, kept sorted coarse levels first. */
   private readonly queue: Chunk[] = [];
   private readonly arrived: Arrived[] = [];
@@ -96,6 +104,7 @@ export class TerrainView {
 
   constructor(data: TerrainData, hf: HeightField, textures: TerrainTextures, villages: number[], groundCube: THREE.CubeTexture) {
     this.hf = hf;
+    this.data = data;
     this.bounds = new HeightBounds(hf);
     this.roots = [0, 1, 2, 3, 4, 5].map((f) => makeChunk(this.bounds, f, 0, 0, 0));
     this.index = new THREE.BufferAttribute(buildIndices(), 1);
@@ -130,6 +139,7 @@ export class TerrainView {
       },
       draw: (c) => {
         const e = this.cache.get(c.key)!;
+        if (this.stale.has(c.key)) this.requestChunk(c);
         e.mesh.visible = true;
         e.lastUsed = this.frame;
         this.drawn++;
@@ -157,8 +167,32 @@ export class TerrainView {
     return this.queue.length + this.arrived.length + busy;
   }
 
+  /**
+   * Step 6b: the height grid or the building sites changed. The height field and the workers re-read them, and
+   * every chunk touching one of the changed spots (world points with a radius, metres) is rebuilt; the old mesh
+   * stays drawn until the new one arrives, so nothing flickers.
+   */
+  refresh(plotPoints: readonly Uint8Array[], sites: Float32Array, spots: readonly { x: number; y: number; z: number; r: number }[]): void {
+    this.hf.rebuild(this.data, plotPoints);
+    setBuildingSites(sites);
+    const msg: TerrainUpdate = { type: 'terrain', heights: this.data.heights.map((a) => a.slice()), plot: plotPoints.map((a) => a.slice()), sites: sites.slice() };
+    for (const w of this.workers) w.postMessage(msg);
+    for (const key of this.requested) this.redo.add(key);
+    for (const [key, e] of this.cache) {
+      const s = e.mesh.geometry.boundingSphere;
+      if (!s) continue;
+      for (const p of spots) {
+        if (Math.hypot(s.center.x - p.x, s.center.y - p.y, s.center.z - p.z) < s.radius + p.r) {
+          this.stale.add(key);
+          break;
+        }
+      }
+    }
+  }
+
   private requestChunk(c: Chunk): void {
-    if (this.requested.has(c.key) || this.cache.has(c.key)) return;
+    this.chunkOf.set(c.key, c);
+    if (this.requested.has(c.key) || (this.cache.has(c.key) && !this.stale.has(c.key))) return;
     this.requested.add(c.key);
     // Insert after every chunk of the same or a coarser level (coarse first, then oldest first).
     let i = this.queue.length;
@@ -197,8 +231,20 @@ export class TerrainView {
     }
     mesh.visible = false;
     mesh.name = d.key;
-    this.cache.set(d.key, { mesh, level: d.key.charCodeAt(2) - 48, lastUsed: this.frame });
+    // A rebuilt (stale) chunk: its old mesh goes back to the pool.
+    const old = this.cache.get(d.key);
+    if (old && old.mesh !== mesh) {
+      old.mesh.visible = false;
+      this.free.push(old.mesh);
+    }
+    this.cache.set(d.key, { mesh, level: d.key.charCodeAt(2) - 48, lastUsed: old ? old.lastUsed : this.frame });
     this.requested.delete(d.key);
+    this.stale.delete(d.key);
+    if (this.redo.delete(d.key)) {
+      this.stale.add(d.key);
+      const c = this.chunkOf.get(d.key);
+      if (c) this.requestChunk(c);
+    }
   }
 
   /** Per frame: choose chunks for this camera, start builds, upload finished ones. */

@@ -22,6 +22,8 @@ export interface PerfSnapshot {
   trees: string;
   /** Ground cover and rocks drawn (step 5b). */
   ground: string;
+  /** Step 6b: Huts drawn, instanced draws and triangles. */
+  buildings: string;
   /** Terrain chunks drawn, and chunks still being built (0 when settled). */
   terrainChunks: number;
   terrainPending: number;
@@ -62,6 +64,7 @@ export class PerfStats {
   standIns = 0;
   trees = '';
   ground = '';
+  buildings = '';
   terrainChunks = 0;
   terrainPending = 0;
 
@@ -121,6 +124,7 @@ export class PerfStats {
       standIns: this.standIns,
       trees: this.trees,
       ground: this.ground,
+      buildings: this.buildings,
       terrainChunks: this.terrainChunks,
       terrainPending: this.terrainPending,
       budget: budget.snapshot(),

@@ -1,0 +1,440 @@
+import { GRID_N } from './planetConstants';
+import { pointIndex } from './cube';
+import type { Terrain } from './terrain';
+import type { TreeList } from './trees';
+import type { BoulderList } from './boulders';
+
+/**
+ * Buildings (step 6b: the Hut only). Pure, integer-only and deterministic.
+ *
+ * A building stands on whole cells of one cube face (cells about 3 m). The Hut reserves 2 x 4 cells from the moment
+ * it is placed, so it can grow in place. Its long axis is the door axis; it can face any of 8 directions. Diagonal
+ * facings use a two-cell-wide diagonal staircase of 8 cells.
+ *
+ * Placing a plot levels its corner points to one height (the median), with half the change on one ring of points
+ * around it, so the ground visibly changes. Progress, growth and damage are driven by commands (debug for now, no
+ * Kin yet); fire spreads and burns on the 10 Hz clock.
+ */
+
+export const HUT = 0;
+export const BUILDING_TYPE_NAMES = ['Hut'] as const;
+
+export const SIZE_SMALL = 0;
+export const SIZE_MEDIUM = 1;
+export const SIZE_LARGE = 2;
+export const SIZE_NAMES = ['small', 'medium', 'large'] as const;
+
+export const PLOT = 0;
+export const BUILDING = 1;
+export const FINISHED = 2;
+export const DAMAGED = 3;
+export const DESTROYED = 4;
+export const STATE_NAMES = ['plot', 'building', 'finished', 'damaged', 'destroyed'] as const;
+
+/** Progress and health are whole numbers out of these. */
+export const PROGRESS_FULL = 1000;
+export const HEALTH_FULL = 1000;
+/**
+ * Build stages, as progress (the design sheet): plot 0, footings 0-20 %, frame 20-50 %, walls 50-75 %,
+ * thatch 75-100 %, then finished.
+ */
+export const STAGE_STARTS = [0, 1, 200, 500, 750, 1000] as const;
+export const STAGE_NAMES = ['plot', 'footings', 'frame', 'walls', 'roof', 'finished'] as const;
+
+export const BUILDING_RULES = {
+  /** Hut footprint, cells across x along the door axis. */
+  hutCells: [2, 4] as const,
+  /** No point of the plot or its ring may be lower than this (cm above sea; water is at or below 0). */
+  minHeightCm: 60,
+  /** Highest minus lowest corner of the footprint before levelling: steeper ground is refused. */
+  maxRangeCm: 300,
+  /** Levelling may move no corner further than this (about 2 m). */
+  maxLevelChangeCm: 200,
+  /** Footprint points keep this many points away from a face edge (the plot and its ring stay on one face). */
+  edgeMargin: 2,
+  /** Health lost per damage command: three visible steps, the fourth destroys. */
+  damageStep: 250,
+  /** Fire: strength 1..1000 grows this much per tick (it spreads over the roof in about 12 s)... */
+  fireGrowPerTick: 8,
+  /** ...and burns 1 + strength / this health per tick (a full fire destroys a Hut in about half a minute). */
+  fireHealthDiv: 250,
+  /** Fire dies down this much per tick once the Hut is destroyed. */
+  fireDecayPerTick: 10,
+  /** A destroyed Hut's charred frame and ash fade away over this many ticks (about a minute); the plot remains. */
+  ruinTicks: 600,
+} as const;
+
+/** The 8 facings in a face's (i, j) grid: 0 = +i, then anticlockwise in 45 degree steps. */
+export const FACING_DIRS: readonly (readonly [number, number])[] = [
+  [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1],
+];
+
+export interface Building {
+  readonly id: number;
+  readonly type: number;
+  readonly face: number;
+  /** The grid point the plot was placed on (the footprint's middle). */
+  readonly i: number;
+  readonly j: number;
+  /** 0..7, see FACING_DIRS: the way the door looks. */
+  readonly facing: number;
+  /** Footprint cells, as i, j pairs on `face`. */
+  readonly cells: readonly number[];
+  /** Footprint centre in 1/16 cell units along i and j (the mean of the cells' centres). */
+  readonly cx16: number;
+  readonly cy16: number;
+  /** The plot's levelled height, cm. */
+  readonly levelCm: number;
+  size: number;
+  /** While growing: the size it grew from (its old parts stand until the new frame is up); -1 otherwise. */
+  fromSize: number;
+  state: number;
+  /** 0..PROGRESS_FULL of the current size. */
+  progress: number;
+  /** 0..HEALTH_FULL. */
+  health: number;
+  /** Fire strength, 0 (none) .. 1000. */
+  fire: number;
+  /** Tick it was destroyed, or -1. */
+  destroyedTick: number;
+}
+
+/** A changed block of height points on one face (inclusive), for the renderer to rebuild. */
+export interface TerrainEdit {
+  readonly face: number;
+  readonly i0: number;
+  readonly j0: number;
+  readonly i1: number;
+  readonly j1: number;
+}
+
+export type BuildingCommand =
+  /** Places a Hut plot. Debug: size, progress and health start it part-built, grown or damaged. */
+  | { readonly kind: 'place'; readonly face: number; readonly i: number; readonly j: number; readonly facing: number; readonly size?: number; readonly progress?: number; readonly health?: number }
+  /** Adds build progress (debug; Kin will do this). */
+  | { readonly kind: 'advance'; readonly id: number; readonly amount: number }
+  /** Starts growing a finished Hut to the next size. */
+  | { readonly kind: 'grow'; readonly id: number }
+  /** One step of damage. */
+  | { readonly kind: 'damage'; readonly id: number }
+  /** Sets it on fire. */
+  | { readonly kind: 'burn'; readonly id: number }
+  /** Debug (the building viewer): takes the record away at once; the levelled plot stays. */
+  | { readonly kind: 'remove'; readonly id: number };
+
+/** Why a plot can't go somewhere ('ok' if it can). */
+export type PlaceResult = 'ok' | 'edge' | 'water' | 'steep' | 'level' | 'tree' | 'boulder' | 'occupied' | 'walkway' | 'facing';
+
+const N = GRID_N;
+/** Diagonal footprint for facing +i +j: cells (x, y) relative to the point, rows of two stepping up the diagonal. */
+const DIAG = [-2, -2, -1, -2, -1, -1, 0, -1, -1, 0, 0, 0, 0, 1, 1, 1];
+const cellKey = (i: number, j: number): number => j * N + i;
+
+/** Footprint cells (i, j pairs) of a Hut placed on grid point (i, j) facing `facing`. */
+export function hutCells(i: number, j: number, facing: number): number[] {
+  const out: number[] = [];
+  const [dx, dy] = FACING_DIRS[facing & 7];
+  if (dx === 0 || dy === 0) {
+    // Straight: 4 cells along the door axis, 2 across, centred on the point.
+    const ax = dx !== 0;
+    for (let a = -2; a < 2; a++)
+      for (let b = -1; b < 1; b++) {
+        if (ax) out.push(i + a, j + b);
+        else out.push(i + b, j + a);
+      }
+  } else {
+    // Diagonal: a two-cell-wide staircase along the diagonal, its middle on the point. The shape for +i +j,
+    // mirrored for the other three diagonals (cell x -> -1 - x about the point).
+    for (let k = 0; k < DIAG.length; k += 2) {
+      const x = dx > 0 ? DIAG[k] : -1 - DIAG[k];
+      const y = dy > 0 ? DIAG[k + 1] : -1 - DIAG[k + 1];
+      out.push(i + x, j + y);
+    }
+  }
+  return out;
+}
+
+/** The corner points (i, j pairs, each once) of a set of cells. */
+function cornerPoints(cells: readonly number[]): number[] {
+  const seen = new Set<number>();
+  const out: number[] = [];
+  for (let k = 0; k < cells.length; k += 2)
+    for (let b = 0; b <= 1; b++)
+      for (let a = 0; a <= 1; a++) {
+        const pi = cells[k] + a, pj = cells[k + 1] + b;
+        const key = pj * (N + 1) + pi;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(pi, pj);
+      }
+  return out;
+}
+
+/** Points or cells (i, j pairs) next to (8 neighbours) but not in a set; `limit` is the index range 0..limit. */
+function ringOf(pairs: readonly number[], limit: number): number[] {
+  const inSet = new Set<number>();
+  for (let k = 0; k < pairs.length; k += 2) inSet.add(pairs[k + 1] * (limit + 1) + pairs[k]);
+  const seen = new Set<number>();
+  const out: number[] = [];
+  for (let k = 0; k < pairs.length; k += 2)
+    for (let b = -1; b <= 1; b++)
+      for (let a = -1; a <= 1; a++) {
+        const x = pairs[k] + a, y = pairs[k + 1] + b;
+        if (x < 0 || y < 0 || x > limit || y > limit) continue;
+        const key = y * (limit + 1) + x;
+        if (inSet.has(key) || seen.has(key)) continue;
+        seen.add(key);
+        out.push(x, y);
+      }
+  return out;
+}
+
+/** Lower median of integers. */
+function median(v: number[]): number {
+  const s = v.slice().sort((a, b) => a - b);
+  return s[(s.length - 1) >> 1];
+}
+
+/** Every building on the planet, plus the occupancy maps the placement rules use. */
+export class Buildings {
+  readonly list: Building[] = [];
+  /** Per face, N x N: building id + 1 on each footprint cell (0 = free). */
+  private readonly occupied: Int32Array[];
+  /** Per face, N x N: 1 where a trunk stands, 2 where a boulder stands. */
+  private readonly blocked: Uint8Array[];
+  /**
+   * Per face, (N+1)^2: 1 on every point a plot levelled flat. Kept after a Hut is destroyed (the levelled plot
+   * remains); the renderer keeps its drawn ground flat there.
+   */
+  readonly plotPoints: Uint8Array[];
+  /** Height changes not yet picked up by the renderer (it reads and clears them). */
+  readonly edits: TerrainEdit[] = [];
+  /** Bumped on every change the renderer should redraw (place, progress, damage, fire...). */
+  version = 0;
+  /** Bumped only when a plot is placed or a record removed (the renderer then redoes the ground there). */
+  layoutVersion = 0;
+  private nextId = 1;
+
+  constructor(private readonly terrain: Terrain, trees: TreeList, boulders: BoulderList) {
+    this.occupied = Array.from({ length: 6 }, () => new Int32Array(N * N));
+    this.blocked = Array.from({ length: 6 }, () => new Uint8Array(N * N));
+    this.plotPoints = Array.from({ length: 6 }, () => new Uint8Array((N + 1) * (N + 1)));
+    for (let k = 0; k < trees.count; k++) this.blocked[trees.face[k]][cellKey(trees.i[k], trees.j[k])] = 1;
+    for (let k = 0; k < boulders.count; k++) this.blocked[boulders.face[k]][cellKey(boulders.i[k], boulders.j[k])] = 2;
+  }
+
+  byId(id: number): Building | undefined {
+    for (const b of this.list) if (b.id === id) return b;
+    return undefined;
+  }
+
+  /** Whether a Hut plot can go on grid point (i, j) of `face`, and the level it would get. Read-only. */
+  check(face: number, i: number, j: number, facing: number): { result: PlaceResult; levelCm: number; cells: number[] } {
+    const fail = (result: PlaceResult, cells: number[] = []): { result: PlaceResult; levelCm: number; cells: number[] } => ({ result, levelCm: 0, cells });
+    if (!(facing >= 0 && facing < 8) || facing !== (facing | 0)) return fail('facing');
+    if (face < 0 || face > 5) return fail('edge');
+    const cells = hutCells(i, j, facing);
+    const pts = cornerPoints(cells);
+    const m = BUILDING_RULES.edgeMargin;
+    for (let k = 0; k < pts.length; k++) if (pts[k] < m || pts[k] > N - m) return fail('edge', cells);
+    const ring = ringOf(pts, N);
+    const hs = this.terrain.heights[face];
+    let lo = Infinity, hi = -Infinity;
+    const fh: number[] = [];
+    for (let k = 0; k < pts.length; k += 2) {
+      const h = hs[pointIndex(pts[k], pts[k + 1])];
+      fh.push(h);
+      if (h < lo) lo = h;
+      if (h > hi) hi = h;
+    }
+    for (let k = 0; k < ring.length; k += 2) if (hs[pointIndex(ring[k], ring[k + 1])] < BUILDING_RULES.minHeightCm) return fail('water', cells);
+    if (lo < BUILDING_RULES.minHeightCm) return fail('water', cells);
+    if (hi - lo > BUILDING_RULES.maxRangeCm) return fail('steep', cells);
+    const level = median(fh);
+    for (const h of fh) if (Math.abs(h - level) > BUILDING_RULES.maxLevelChangeCm) return fail('level', cells);
+    const occ = this.occupied[face];
+    const blk = this.blocked[face];
+    for (let k = 0; k < cells.length; k += 2) {
+      const c = cellKey(cells[k], cells[k + 1]);
+      if (occ[c]) return fail('occupied', cells);
+      if (blk[c] === 1) return fail('tree', cells);
+      if (blk[c] === 2) return fail('boulder', cells);
+    }
+    const ringCells = ringOf(cells, N - 1);
+    for (let k = 0; k < ringCells.length; k += 2) {
+      const c = cellKey(ringCells[k], ringCells[k + 1]);
+      if (occ[c]) return fail('walkway', cells);
+      // A boulder next to the plot reaches into it (they are up to 3.5 m across), and the ring's ground is
+      // half-levelled, which would leave a trunk floating or buried.
+      if (blk[c] === 2) return fail('boulder', cells);
+      if (blk[c] === 1) return fail('tree', cells);
+    }
+    return { result: 'ok', levelCm: level, cells };
+  }
+
+  /** Places a plot (levels the ground). Returns the new building, or the reason it can't go there. */
+  place(cmd: Extract<BuildingCommand, { kind: 'place' }>): Building | PlaceResult {
+    const { face, i, j, facing } = cmd;
+    const c = this.check(face, i, j, facing);
+    if (c.result !== 'ok') return c.result;
+    const id = this.nextId++;
+    let sx = 0, sy = 0;
+    for (let k = 0; k < c.cells.length; k += 2) {
+      sx += 2 * c.cells[k] + 1;
+      sy += 2 * c.cells[k + 1] + 1;
+      this.occupied[face][cellKey(c.cells[k], c.cells[k + 1])] = id;
+    }
+    const count = c.cells.length / 2;
+    this.level(face, c.cells, c.levelCm);
+    const size = clampInt(cmd.size ?? SIZE_SMALL, 0, 2);
+    const progress = clampInt(cmd.progress ?? 0, 0, PROGRESS_FULL);
+    const health = clampInt(cmd.health ?? HEALTH_FULL, 1, HEALTH_FULL);
+    const b: Building = {
+      id, type: HUT, face, i, j, facing,
+      cells: c.cells,
+      cx16: Math.floor((sx * 8) / count),
+      cy16: Math.floor((sy * 8) / count),
+      levelCm: c.levelCm,
+      size,
+      fromSize: size > 0 && progress < PROGRESS_FULL ? size - 1 : -1,
+      state: progress >= PROGRESS_FULL ? (health < HEALTH_FULL ? DAMAGED : FINISHED) : progress > 0 ? BUILDING : PLOT,
+      progress,
+      health,
+      fire: 0,
+      destroyedTick: -1,
+    };
+    this.list.push(b);
+    this.version++;
+    this.layoutVersion++;
+    return b;
+  }
+
+  /** Flattens the footprint's points to `level`; the ring gets half the change (points of other plots are kept). */
+  private level(face: number, cells: readonly number[], level: number): void {
+    const pts = cornerPoints(cells);
+    const ring = ringOf(pts, N);
+    const plot = this.plotPoints[face];
+    let i0 = N, j0 = N, i1 = 0, j1 = 0;
+    const touch = (pi: number, pj: number): void => {
+      i0 = Math.min(i0, pi); j0 = Math.min(j0, pj); i1 = Math.max(i1, pi); j1 = Math.max(j1, pj);
+    };
+    for (let k = 0; k < pts.length; k += 2) {
+      this.terrain.setHeight({ face, i: pts[k], j: pts[k + 1] }, level);
+      plot[pointIndex(pts[k], pts[k + 1])] = 1;
+      touch(pts[k], pts[k + 1]);
+    }
+    const hs = this.terrain.heights[face];
+    for (let k = 0; k < ring.length; k += 2) {
+      const p = pointIndex(ring[k], ring[k + 1]);
+      if (plot[p]) continue;
+      this.terrain.setHeight({ face, i: ring[k], j: ring[k + 1] }, Math.floor((hs[p] + level) / 2));
+      touch(ring[k], ring[k + 1]);
+    }
+    this.edits.push({ face, i0, j0, i1, j1 });
+  }
+
+  /** Applies one command (unknown ids are ignored). */
+  apply(cmd: BuildingCommand): void {
+    if (cmd.kind === 'place') {
+      this.place(cmd);
+      return;
+    }
+    const b = this.byId(cmd.id);
+    if (b && cmd.kind === 'remove') {
+      this.removeRecord(b);
+      return;
+    }
+    if (!b || b.state === DESTROYED) return;
+    switch (cmd.kind) {
+      case 'advance': {
+        const amount = clampInt(cmd.amount, 0, PROGRESS_FULL);
+        if (amount === 0 || b.progress >= PROGRESS_FULL) return;
+        b.progress = Math.min(PROGRESS_FULL, b.progress + amount);
+        if (b.progress >= PROGRESS_FULL) {
+          b.fromSize = -1;
+          b.state = b.health < HEALTH_FULL ? DAMAGED : FINISHED;
+        } else b.state = BUILDING;
+        break;
+      }
+      case 'grow':
+        if (b.progress < PROGRESS_FULL || b.size >= SIZE_LARGE || b.fire > 0) return;
+        b.fromSize = b.size;
+        b.size++;
+        b.progress = 0;
+        b.state = BUILDING;
+        break;
+      case 'damage':
+        b.health = Math.max(0, b.health - BUILDING_RULES.damageStep);
+        if (b.health === 0) this.destroy(b);
+        else if (b.state === FINISHED) b.state = DAMAGED;
+        break;
+      case 'burn':
+        if (b.fire === 0) b.fire = 1;
+        if (b.state === FINISHED) b.state = DAMAGED;
+        break;
+    }
+    this.version++;
+  }
+
+  private removeRecord(b: Building): void {
+    const occ = this.occupied[b.face];
+    for (let c = 0; c < b.cells.length; c += 2) occ[cellKey(b.cells[c], b.cells[c + 1])] = 0;
+    this.list.splice(this.list.indexOf(b), 1);
+    this.version++;
+    this.layoutVersion++;
+  }
+
+  private destroy(b: Building): void {
+    b.state = DESTROYED;
+    b.health = 0;
+    b.destroyedTick = this.tick;
+  }
+
+  /** The current tick (set by World.step before commands and updates run). */
+  tick = 0;
+
+  /** One rules tick: fire spreads and burns; ruins fade and free their cells. */
+  step(tick: number): void {
+    this.tick = tick;
+    const R = BUILDING_RULES;
+    for (let k = this.list.length - 1; k >= 0; k--) {
+      const b = this.list[k];
+      if (b.fire > 0) {
+        if (b.state === DESTROYED) b.fire = Math.max(0, b.fire - R.fireDecayPerTick);
+        else {
+          b.fire = Math.min(1000, b.fire + R.fireGrowPerTick);
+          b.health = Math.max(0, b.health - 1 - Math.floor(b.fire / R.fireHealthDiv));
+          if (b.health === 0) this.destroy(b);
+        }
+        this.version++;
+      }
+      if (b.state === DESTROYED && tick - b.destroyedTick >= R.ruinTicks) this.removeRecord(b);
+    }
+  }
+
+  /** FNV-1a over every building's state. */
+  checksum(): number {
+    let h = 0x811c9dc5;
+    const mix = (v: number): void => {
+      h = Math.imul(h ^ (v | 0), 0x01000193);
+    };
+    mix(this.nextId);
+    for (const b of this.list) {
+      mix(b.id); mix(b.type); mix(b.face); mix(b.i); mix(b.j); mix(b.facing); mix(b.levelCm);
+      mix(b.size); mix(b.fromSize); mix(b.state); mix(b.progress); mix(b.health); mix(b.fire); mix(b.destroyedTick);
+    }
+    return h >>> 0;
+  }
+}
+
+function clampInt(v: number, lo: number, hi: number): number {
+  const x = v | 0;
+  return x < lo ? lo : x > hi ? hi : x;
+}
+
+/** Stage index (0 plot .. 5 finished) of a progress value. */
+export function stageOf(progress: number): number {
+  let s = 0;
+  for (let k = 1; k < STAGE_STARTS.length; k++) if (progress >= STAGE_STARTS[k]) s = k;
+  return s;
+}

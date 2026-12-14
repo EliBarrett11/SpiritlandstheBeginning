@@ -127,6 +127,37 @@ try {
     groundCost[name] = { allOnGpuMs: on, ...cost, counts };
   }
 
+  // What the Huts cost on the GPU (step 6b): 60 Huts spawned round village 0 (400 stand-ins still on), seen close
+  // (25 m), at mid zoom (70 m) and far (250 m); buildings on against off. The flight below also flies over them.
+  await page.evaluate(() => window.__game.huts.spawn(60));
+  const hutViews = [
+    ['close', () => { const g = window.__game; g.setView({ dir: g.villages[0], altitude: 25, heading: 250 }); }],
+    ['mid', () => { const g = window.__game; g.setView({ dir: g.villages[0], altitude: 70, heading: 250 }); }],
+    ['far', () => { const g = window.__game; g.setView({ dir: g.villages[0], altitude: 250, heading: 250 }); }],
+  ];
+  const hutCost = {};
+  for (const [name, fn] of hutViews) {
+    await page.evaluate(fn);
+    for (let i = 0; i < 40 && (await page.evaluate(() => window.__game.terrainPending())) > 0; i++) await sleep(500);
+    const on = await fxRecord({ buildings: true });
+    const counts = await page.evaluate(() => ({ p: window.__perf, h: window.__game.huts.stats() }));
+    const off = await fxRecord({ buildings: false });
+    await page.evaluate(() => window.__game.setEffects({ buildings: true }));
+    hutCost[name] = {
+      allOnGpuMs: on,
+      hutsGpuMs: on !== null && off !== null ? r2(on - off) : null,
+      huts: counts.h.huts,
+      hutInstances: counts.h.instances,
+      hutDraws: counts.h.draws,
+      hutTriangles: counts.h.triangles,
+      smokePuffs: counts.h.smoke,
+      drawCalls: counts.p.drawCalls,
+      triangles: counts.p.triangles,
+      shadowDrawCalls: counts.p.shadowDraws,
+      shadowTriangles: counts.p.shadowTriangles,
+    };
+  }
+
   // Scripted flight: forward at a brisk pan speed with a gentle turn, through five zoom levels.
   const FLIGHT = [
     { altitude: 10, seconds: 8 },
@@ -232,6 +263,7 @@ try {
     seaCost,
     treeCost,
     groundCost,
+    hutCost,
     flight,
     budget: perf.budget.map((p) => ({ part: p.name, targetMs: p.targetMs, measuredMs: r2(p.measuredMs) })),
     consoleErrors: errors.slice(0, 20),
@@ -261,6 +293,7 @@ try {
     ['Sea GPU ms (coast, 40 m)', seaCost.seaGpuMs ?? 'n/a'],
     ...Object.entries(treeCost).map(([k, t]) => [`Trees GPU ms (${k})`, `${t.treesGpuMs ?? 'n/a'} (shadows ${t.treeShadowsGpuMs ?? 'n/a'}; ${t.nearTrees} near, ${t.midTrees} mid; all on ${t.allOnGpuMs})`]),
     ...Object.entries(groundCost).map(([k, t]) => [`Grass / plants / rocks / cliffs GPU ms (${k})`, `${t.grassGpuMs} / ${t.plantsGpuMs} / ${t.rocksGpuMs} / ${t.cliffsGpuMs} (all on ${t.allOnGpuMs})`]),
+    ...Object.entries(hutCost).map(([k, t]) => [`Huts GPU ms (${k})`, `${t.hutsGpuMs ?? 'n/a'} (${t.huts} Huts, ${t.hutDraws} draws, ${t.hutTriangles.toLocaleString('en-GB')} tris; all on ${t.allOnGpuMs}; view ${t.drawCalls} draws, ${t.triangles.toLocaleString('en-GB')} tris)`]),
     ['Flight: worst ms', `${flight.worstFrameMs} (${flight.framesOver20Ms} of ${flight.frames} frames over 20 ms)`],
     ['Flight: worst per pass', flight.worstPerPassMs.join(', ') + ' ms'],
     ['Flight: avg / 1% low FPS', `${flight.avgFps} / ${flight.low1Fps}`],

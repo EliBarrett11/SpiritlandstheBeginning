@@ -1,5 +1,6 @@
 import { Terrain } from '../sim/terrain';
 import { HeightField } from './terrainMath';
+import { setBuildingSites } from './groundRules';
 import { allocChunk, buildChunk, type ChunkData } from './terrainLod';
 
 /**
@@ -21,13 +22,20 @@ export interface InitRequest {
   /** Village centre directions, x, y, z per village. */
   villages: number[];
 }
+/** Step 6b: the height grid changed (a plot was levelled) or the building sites did. */
+export interface TerrainUpdate {
+  type: 'terrain';
+  heights: Int32Array[];
+  plot: Uint8Array[];
+  sites: Float32Array;
+}
 export interface RecycleRequest extends ChunkData {
   type: 'recycle';
 }
 export type BuiltChunk = ChunkData & { type: 'built'; key: string; ms: number };
 
 interface WorkerScope {
-  onmessage: ((e: MessageEvent<InitRequest | BuildRequest | RecycleRequest>) => void) | null;
+  onmessage: ((e: MessageEvent<InitRequest | BuildRequest | RecycleRequest | TerrainUpdate>) => void) | null;
   postMessage(msg: unknown, transfer: Transferable[]): void;
 }
 const ctx = self as unknown as WorkerScope;
@@ -40,6 +48,11 @@ ctx.onmessage = (e) => {
   if (m.type === 'init') {
     hf = new HeightField(new Terrain(m.seed, m.heights, []));
     villages = m.villages;
+    return;
+  }
+  if (m.type === 'terrain') {
+    setBuildingSites(m.sites);
+    if (hf) hf.rebuild(new Terrain(0, m.heights, []), m.plot);
     return;
   }
   if (m.type === 'recycle') {
