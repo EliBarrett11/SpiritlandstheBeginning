@@ -1,11 +1,11 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, max, mix,
+  abs, attribute, bitXor, cubeTexture, shiftRight, uint, cameraPosition, clamp, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, max, mix,
   normalGeometry, normalize, positionGeometry, positionWorld, pow, select, sin, smoothstep, sqrt, texture,
   transformNormalToView, uniform, vec2, vec3,
 } from 'three/tsl';
 import { seaTime } from './sea';
-import { ABSORB, WATER_DEEP, WATER_SHALLOW, WATER_TONE_DEPTH } from './seaLook';
+import { ABSORB, LAKE_DEEP, LAKE_SHALLOW, WATER_DEEP, WATER_SHALLOW, WATER_TONE_DEPTH } from './seaLook';
 import { MAT, MAT_COUNT, materialWeights, snowWeight, type Ops } from './groundRules';
 import { FACE_SIZE_M, MORPH_START, SPLIT } from './terrainLod';
 import { R } from './terrainMath';
@@ -40,6 +40,20 @@ const NORMAL_STRENGTH = [1.0, 1.0, 1.0, 0.9, 0.8, 1.0];
 /** Cheap hash noise (much cheaper than gradient noise; these only steer large, soft variation). */
 const hash2 = (v: N): N => fract(sin(dot(v, vec2(127.1, 311.7))).mul(43758.5453));
 const hash3 = (v: N): N => fract(sin(dot(v, vec3(127.1, 311.7, 74.7))).mul(43758.5453));
+/**
+ * Exact integer hash (0..1) of a whole number j and a salt. The tile offsets must come out bit-identical wherever
+ * the same placement is sampled: a sin() hash amplifies tiny rounding differences between the inlined copies of
+ * the sampling code into visibly different offsets, which showed as dotted lines where one copy hands over to
+ * another (band edges and projection-axis swaps; step 4b).
+ */
+function cellHash(j: N, salt: number): N {
+  let x: N = uint(int(j).add(int(salt)));
+  x = x.mul(uint(1664525)).add(uint(1013904223));
+  x = bitXor(x, shiftRight(x, uint(16))).mul(uint(73244475));
+  x = bitXor(x, shiftRight(x, uint(16))).mul(uint(73244475));
+  x = bitXor(x, shiftRight(x, uint(16)));
+  return float(x).mul(1 / 4294967296);
+}
 /** 2D value noise, 0..1. */
 function noise2(p: N): N {
   const i: N = floor(p).toVar();
@@ -91,7 +105,7 @@ function comp(axis: N, v: N): N {
  * fills the hollows of earth). Far away each material fades to its average colour, so distant ground is calm
  * instead of shimmering. Large-scale tone noise gives the ground variation at a scale no tile can repeat.
  */
-export function makeTerrainMaterial(tex: TerrainTextures, textured = true): THREE.MeshStandardNodeMaterial {
+export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.CubeTexture, textured = true): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
   mat.name = textured ? 'terrain' : 'terrain (untextured)';
   const mats = tex.manifest.materials;
@@ -129,7 +143,13 @@ export function makeTerrainMaterial(tex: TerrainTextures, textured = true): THRE
   const vFrayed = smoothstep(0.32, 0.62, aux.w.add(fray)).mul(float(1).sub(tufts.mul(0.85))).toVar('vill');
   // Wet line: the waterline wanders by +-12 cm along the beach (h jitter for the wet/dry rule only).
   const shoreJitter = noise3(p.mul(1 / 3.1)).sub(0.5).mul(0.42).add(noise3(p.mul(1 / 0.9)).sub(0.5).mul(0.12));
-  const wBase = materialWeights(tslOps, h.add(shoreJitter), c, aux.z, vFrayed);
+  // Broad slope (over ~7 m, from the ground cube): rock needs the ground to be steep at that scale too, so a short
+  // bank of a few metres reads as earth or grass instead of a pale rock patch (step 4b).
+  const gCube = cubeTexture(groundCube, p).toVar('gCube');
+  const steepBroad = gCube.g;
+  const lake = gCube.b; // 1 in and around enclosed lakes (no waves there)
+  const cBroad = float(1).div(sqrt(steepBroad.mul(steepBroad).add(1)));
+  const wBase = materialWeights(tslOps, h.add(shoreJitter), c, aux.z, vFrayed, cBroad);
   // Wet band is mostly damp sand (darker, smoother, slightly glossy); the pebbly wet-sand texture only in patches.
   const pebbles = smoothstep(0.62, 0.8, noise3(p.mul(1 / 1.6).add(vec3(1.7, 8.2, 4.4)))).toVar('pebbles');
   const wetW = wBase[MAT.wetsand].toVar('wetRaw');
@@ -201,9 +221,14 @@ export function makeTerrainMaterial(tex: TerrainTextures, textured = true): THRE
     const gby = rot(planeOf(axis, dpdy)).mul(s);
     // Bands ~2.5 m wide with a soft ~2 m blend between the two placements (step 3: a 0.5 m, crack-following blend
     // read as dark dashed contour lines on the RTX).
+    // Two layers of placements, the second offset by half a band. Each layer's weight is exactly zero where its own
+    // placement number steps, so no step is ever visible (step 4b: the old scheme switched A for B exactly at the
+    // band edge and relied on both sides sampling identically, which left dotted contour lines at mid zoom).
     const band = noise2(ab.mul(1 / 6)).mul(2.5).toVar();
-    const cell = floor(band);
-    const f = band.sub(cell).toVar();
+    const cellA = floor(band);
+    const cellB = floor(band.add(0.5));
+    const fA = band.sub(cellA);
+    const wA = float(1).sub(abs(fA.mul(2).sub(1))).toVar(); // 1 mid-band A, 0 where A steps (B is mid-band there)
     const one = (j: N) => {
       const q = j.mod(4);
       // Quarter turn by q (and its inverse for the normal).
@@ -211,7 +236,7 @@ export function makeTerrainMaterial(tex: TerrainTextures, textured = true): THRE
         select(q.lessThan(0.5), v, select(q.lessThan(1.5), vec2(v.y.negate(), v.x), select(q.lessThan(2.5), v.negate(), vec2(v.y, v.x.negate()))));
       const unturn = (v: N): N =>
         select(q.lessThan(0.5), v, select(q.lessThan(1.5), vec2(v.y, v.x.negate()), select(q.lessThan(2.5), v.negate(), vec2(v.y.negate(), v.x))));
-      const off = vec2(hash2(vec2(j, 7.13)), hash2(vec2(j, 3.37)));
+      const off = vec2(cellHash(j, 7919), cellHash(j, 104729));
       const uv = flip(turn(base).add(off));
       const gx = flip(turn(gbx));
       const gy = flip(turn(gby));
@@ -220,16 +245,14 @@ export function makeTerrainMaterial(tex: TerrainTextures, textured = true): THRE
       const sf = texture(tex.surface, uv).grad(gx, gy).depth(idx).rg;
       return { col, t: unturn(nx), rough: sf.x, height: sf.y };
     };
-    const A = one(cell);
-    const B = one(cell.add(1));
-    // The height bias fades out towards the band edges, so the blend is fully A or fully B where the band number steps.
-    const edge = float(1).sub(f.mul(2).sub(1).pow(2));
-    const k = clamp(f.sub(0.5).mul(1.4).add(B.height.sub(A.height).mul(0.45).mul(edge)).add(0.5), 0, 1).toVar();
+    const A = one(cellA.mul(2));
+    const B = one(cellB.mul(2).add(1));
+    // k = share of B: 1 where A steps, 0 where B steps; in between a height-aware blend (the height bias is zero at
+    // both steps, so they stay hidden).
+    const both = wA.mul(float(1).sub(wA)).mul(4);
+    const k = clamp(float(0.5).sub(wA).mul(1.4).add(B.height.sub(A.height).mul(0.45).mul(both)).add(0.5), 0, 1).toVar();
     // Tangent normal xy is -grad(height) in the rotated (u, v-up) frame; rotate back into the plane's (a, b).
-    // Normal detail fades out in a thin strip at each band edge: there the normal maps left dotted dark contour
-    // lines on the RTX (step 3; colour and offsets are seamless there, the lines came from the normals alone).
-    const seamFade = smoothstep(0.0, 0.06, f).mul(smoothstep(1.0, 0.94, f));
-    const t = mix(A.t, B.t, k).mul(pick(idx, nStr)).mul(seamFade);
+    const t = mix(A.t, B.t, k).mul(pick(idx, nStr));
     const pa = t.x.mul(cr).add(t.y.mul(sr));
     const pb = t.x.mul(sr).negate().add(t.y.mul(cr));
     return {
@@ -286,7 +309,7 @@ export function makeTerrainMaterial(tex: TerrainTextures, textured = true): THRE
   const runPh = fract(seaTime.div(7.5).add(noise3(p.mul(1 / 21)).mul(2.2)));
   const runTop = float(0.1).add(float(0.38).mul(smoothstep(0, 0.18, runPh)).mul(float(1).sub(smoothstep(0.18, 1, runPh).mul(0.85))));
   const runWet = float(1).sub(smoothstep(runTop.sub(0.06), runTop.add(0.04), h.add(shoreJitter.mul(0.3)))).mul(smoothstep(-0.1, 0.05, h))
-    .mul(w[MAT.sand].add(w[MAT.wetsand])).mul(smoothstep(0.9, 0.97, c));
+    .mul(w[MAT.sand].add(w[MAT.wetsand])).mul(smoothstep(0.9, 0.97, c)).mul(float(1).sub(lake));
   const damp = max(wetW.mul(float(1).sub(pebbles)).mul(w[MAT.sand]), runWet.mul(0.75)).toVar('damp');
   col = col.mul(mix(float(1), float(0.68), damp));
   rough = mix(rough, float(0.35), damp);
@@ -317,8 +340,11 @@ export function makeTerrainMaterial(tex: TerrainTextures, textured = true): THRE
     exp2(path.mul(-ABSORB[1] / Math.LN2)),
     exp2(path.mul(-ABSORB[2] / Math.LN2)),
   );
-  const tone = mix(vec3(...WATER_SHALLOW), vec3(...WATER_DEEP), smoothstep(WATER_TONE_DEPTH[0], WATER_TONE_DEPTH[1], wd));
+  const toneT = smoothstep(WATER_TONE_DEPTH[0], WATER_TONE_DEPTH[1], wd);
+  const tone = mix(mix(vec3(...WATER_SHALLOW), vec3(...WATER_DEEP), toneT), mix(vec3(...LAKE_SHALLOW), vec3(...LAKE_DEEP), toneT), lake);
   col = col.mul(trans).add(tone.mul(vec3(1).sub(trans)));
+  // Fresh-water lakes: peaty, a little greener and darker than the sea over the same bed.
+  col = col.mul(mix(vec3(1), vec3(0.74, 0.88, 0.7), lake.mul(float(1).sub(smoothstep(-0.3, 0.0, h)))));
   // Wet ground under water has no shine of its own (the water surface does the reflecting).
   rough = mix(rough, float(1), float(1).sub(smoothstep(-0.15, 0.0, h)));
 

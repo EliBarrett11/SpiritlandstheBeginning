@@ -53,8 +53,8 @@ describe('ground material placement', () => {
     for (const p of wet) expect(p.top).toBe(MAT.wetsand);
   });
 
-  it('rock on steep ground and cliffs (over ~37 degrees), earth on the slopes just below that', () => {
-    const steep = samples.filter((p) => p.c < 0.79);
+  it('rock on steep ground and cliffs (over ~43 degrees at both scales), earth on the slopes just below that', () => {
+    const steep = samples.filter((p) => p.c < 0.73);
     expect(steep.length).toBeGreaterThan(50);
     for (const p of steep) expect(p.top).toBe(MAT.rock);
     const mid = samples.filter((p) => p.c > 0.845 && p.c < 0.85 && p.h > 2);
@@ -92,5 +92,20 @@ describe('ground material placement', () => {
       expect(inner).toBeGreaterThanOrEqual(6);
       expect(outer).toBeLessThanOrEqual(2);
     }
+  });
+
+  it('no rock on flat ground (under 10 degrees), whatever the height or masks (step 4b)', () => {
+    const cFlat = Math.cos((10 * Math.PI) / 180);
+    for (let k = 0; k < 4000; k++) {
+      const c = cFlat + rand() * (1 - cFlat);
+      const w = materialWeights(numOps, -2 + rand() * 40, c, rand(), rand(), cFlat + rand() * (1 - cFlat));
+      expect(w[MAT.rock]).toBe(0);
+    }
+  });
+
+  it('a short steep bank on broadly gentle ground is not rock; a real cliff is (step 4b)', () => {
+    const c = (deg: number): number => Math.cos((deg * Math.PI) / 180);
+    expect(materialWeights(numOps, 10, c(45), 0, 0, c(25))[MAT.rock]).toBe(0);
+    expect(materialWeights(numOps, 10, c(50), 0, 0, c(50))[MAT.rock]).toBeGreaterThan(0.9);
   });
 });

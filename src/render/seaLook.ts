@@ -90,6 +90,9 @@ export const ABSORB: readonly [number, number, number] = [0.45, 0.075, 0.06];
 export const WATER_DEEP: readonly [number, number, number] = [0.024, 0.052, 0.078];
 /** The same near shore, over pale sand: the turquoise of the style bible's shallows (linear). */
 export const WATER_SHALLOW: readonly [number, number, number] = [0.03, 0.15, 0.165];
+/** Enclosed fresh-water lakes: a little greener and darker than the sea (deep, then shallow; linear). */
+export const LAKE_DEEP: readonly [number, number, number] = [0.02, 0.046, 0.042];
+export const LAKE_SHALLOW: readonly [number, number, number] = [0.03, 0.115, 0.095];
 /** Depths (m) over which the water's own colour turns from the shallow to the deep tone. */
 export const WATER_TONE_DEPTH: readonly [number, number] = [1.5, 7];
 /** The water's own colour at depth d (m). */

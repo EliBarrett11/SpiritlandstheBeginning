@@ -4,6 +4,142 @@ Newest entry at the top.
 
 ---
 
+## Step 4b — Coast polish (2026-12-14)
+
+Five fixes to the coast, nothing new added (no trees, rocks or boulders). Four are done. The dotted lines on grass (fix 3) are much fainter but not fully gone after the three allowed attempts, so they are logged below for Elliott.
+
+### Results
+Speed-test PC: Chrome on the RTX 4070 Ti Super ("nvidia lovelace"), WebGPU, 2560 × 1440, 400 stand-ins. `npm run perf` → `docs/perf/step-04b.json`.
+
+| | Step 4b | Step 4 |
+|---|---|---|
+| Average FPS / 1 % low | **59.92 / 56.1** | 59.95 / 59.1 |
+| Average GPU ms | **6.2** | 6.1 |
+| Sea GPU ms (cliff coast, 40 m, on − off) | **0.63** (target 1) | 0.18 |
+| Ground textures GPU ms | 1.58 | 1.77 |
+| Main view: draws / triangles | 45 / 0.53 M | 45 / 0.53 M |
+| Shadows + prepass: draws / triangles | 217 / 2.07 M | 218 / 2.09 M |
+| Flight: frames over 20 ms | 2 of 6,840 (worst 33 ms) | 3 of 6,839 (worst 50 ms) |
+| Flight: avg / 1 % low FPS | 59.93 / 57.6 | 59.9 / 56.1 |
+
+The first perf run had one 2.25 s frame in the 30 s steady window (average 55.2 FPS, 1 % low 6). Every other frame was normal, and its flight run was clean (59.95 / 59.1, nothing over 20 ms). A second run straight after was clean, and that is the table above. I read it as a one-off stall outside the game, but it is worth watching for on F3.
+
+**Tests:** `npm test`: 89 passed (11 files).
+- New `test/water.test.ts`, 3 tests:
+  - On a test planet of sea with a ring of land, the open ocean is one connected body (on all six faces, across face edges) and the basin inside the ring is a lake.
+  - A gap in the ring joins the basin to the ocean.
+  - On seeds 3 and 2, there is one open ocean and no remaining lake under 30 m across.
+- 2 new tests in `test/groundRules.test.ts`:
+  - No rock on any flat sample (under 10°) at any height or mask.
+  - A short steep bank on broadly gentle ground is not rock; a real cliff is.
+- One existing test changed on purpose: rock now starts at about 43° (it was 37°), see fix 4.
+
+### Shots (`docs/shots/step-04b/`, RTX; before | after, 1280 × 720 crops)
+- `fix1-surf.png` (cliff, 25 m) and `fix1-surf-sunset.png` (cliff foot at 17:30, zoomed)
+- `fix2-lake.png` (103 m lake, 90 m up), `fix2-lake-b.png` (55 m lake, 60 m up), `fix2-pool-filled.png` (the beach from 40 m: the small pool is filled in; the lagoon is joined to the ocean, so it keeps its foam)
+- `fix3-lines-120m.png` (grass at 120 m, 3× crop)
+- `fix4-rock-patches.png` (60 m)
+- `fix5-glint-sunset.png` (30 m, 17:30) and `fix5-glint-day.png` (300 m, 12:00)
+- `coast.png`, `mid.png` (standard views, 2560 × 1440)
+
+### Fix 1: surf on cliffs and rocks (`src/render/sea.ts`)
+- **Cause:**
+  - The surf zone and its pulse were both smooth functions of "distance to shore = depth ÷ steepness". At a cliff foot that estimate is poor: depth and steepness come from 3.4 m texels, so it came out as an even band.
+  - The noise mask was also biased towards filling it in.
+  - In the cliff's shade the foam got only sky light, so it read as a pale grey strip.
+- **Fix:**
+  - **Distance to rock:** the bake now works out the real distance (m) from every texel to the nearest steep shore (above or just below sea level, steeper than about 30°). It is a two-pass chamfer distance stored in the height cube's spare alpha channel, so beaches are not affected.
+  - **Surge:** each wave surge (its phase drifts along the coast) pushes the churn 2.5 to 9.5 m out, then it drains back.
+  - **Clumps:** three scales of moving noise break the churn into clumps, densest at the rock.
+  - **Lacing:** a thin web of foam streaks is left behind out past the churn and fades with distance.
+  - **Bubbles:** fine speckle inside and around the foam.
+  - **Colour and glow:** surf foam is brighter (0.95) and has a small spray glow (6 % of the sunlight), so it stays white in shade.
+  - **No raised sheet:** the surf only changes colour; the water stays at sea level. The edge against the cliff is the true waterline.
+- **Unchanged:** beach foam lines are as they were.
+
+### Fix 2: lakes (`src/sim/water.ts`, `src/sim/terrain.ts`, `src/render/sea.ts`, `src/render/terrainMaterial.ts`)
+- **Flood fill (in the rules, integers only):** `classifyWater()` labels every connected body of points at or below sea level.
+  - Points join through their 4 neighbours, the mesh diagonal, and shared copies across face edges.
+  - The largest body is the open ocean; every other body is an enclosed lake.
+  - The default seed has one ocean and 15 lakes from 32 to 489 m across.
+- **Tiny lakes filled:** the generator now has a 7th stage, `fillTinyLakes`. Any lake under 30 m across is raised to ¾ of the lowest land around it (at least 20 cm above sea level). It becomes a flat damp hollow. Nothing else in the default seed's heights changes.
+- **Lake mask:** the render side marks lake points, spreads the mark 2 grid points onto the shores, and bakes it into the height cube's blue channel.
+- **Lake water in the sea shader:**
+  - no swell (also in the vertex shader);
+  - ripples about half as strong;
+  - no foam rim and no surf;
+  - the deep colour is a little greener and darker (`LAKE_DEEP`).
+- **Lake bed in the ground shader:** a greener, darker water tone (`LAKE_SHALLOW` / `LAKE_DEEP`) and a slight peaty filter. No wet-sand run-up on lake shores.
+- **Unchanged:** reflections and depth colour work as on the sea.
+
+### Fix 3: dotted lines on grass at 120 m (`src/render/terrainMaterial.ts`), partly fixed
+- **Debug views (temporary builds):**
+  - Band edges drawn as colours: the dots sit exactly on the edges of the placement bands.
+  - Colour only (no normal maps): the dots remain. Normals only: they are fainter. Roughness only: clean.
+  - The blend weight k as a colour: smooth.
+  - Texture gradients forced to zero (mip 0): the dots vanish, but the grass shimmers.
+  - Explicit mip level (no hardware derivatives): the dots remain, so it is not a derivative problem.
+  - The strongest material only: the dots remain. The main projection plane only: they remain.
+- **What changed (3 attempts):**
+  1. The blend's edge term used `pow()` on a negative number, which is undefined on the GPU. It is now a product. No visible change; kept, because it removes an undefined value.
+  2. **The main fix.** The old blend handed one placement over to the next exactly at the band edge, so both sides had to sample identically. Now two layers of placements are offset by half a band, and each layer's weight is exactly zero over a margin around the points where its own placement number steps. This removed most of the lines. The thin normal fade strip at band edges (step 3) is no longer needed and is gone.
+  3. Tile offsets now come from an exact integer hash (`cellHash`) instead of `fract(sin(x) * 43758)`, which magnifies tiny rounding differences. A small further improvement.
+- **What is left:** at 120 m, faint dotted traces at about a third of the old strength, still on some band edges (see `fix3-lines-120m.png`). They are not from:
+  - material blending;
+  - the projection-plane blend;
+  - mip selection;
+  - the hand-over itself (its weights are exactly zero there).
+- **Next suspects:**
+  - the value noise that defines the bands (`noise2`, `floor` of a float that can land a hair either side on neighbouring pixels);
+  - the 2 × 2 pixel quad sharing gradients across a band step;
+  - the `bitXor`/`uint` hash at negative cell numbers.
+- **Stopped here under the 3-attempt rule.** Elliott, should I keep going on this?
+
+### Fix 4: pale rock patches on flat grass (`src/render/groundRules.ts`, `terrainMaterial.ts`)
+- **Cause:** not flat ground, and not stray bumps. A probe of the patch in `shallows`/`coast` found a real short bank, 10–15 m long:
+  - 35–41° steep over 1 m (the mesh normal);
+  - only 28–33° over 6–12 m.
+- **How rock was chosen:** rock went by the mesh normal alone, from 33–37°, so short banks like this were painted rock.
+- **Fix:** rock now also needs the broad slope to be steep, over about 37–42° across ~7 m. The broad slope comes from the steepness channel of the same height cube, now passed to the ground shader.
+- **Result:**
+  - Short banks show earth instead.
+  - Real cliffs (45–60° at that scale) and the mountain keep their rock.
+  - In `coast.png`, the pale patch at the top right is now earth.
+
+### Fix 5: sun glint (`src/render/sea.ts`)
+- **Cause:** the sea used the standard material's sun highlight at roughness 0.075, which is thousands of times brighter than white at its peak. It clipped into a flat white blob, and bloom spread it.
+- **Fix:** the material's own sun highlight is off (a physical material with specular intensity 0). The sea draws its glint itself:
+  - **Soft path:** a soft path from the rippled surface, kept well below white. It widens with distance, which also keeps the soft glint seen from space.
+  - **Glitter:** tiny facets from a noise normal field whose cells grow with distance (about 0.6 % of the distance, so they stay a few pixels wide). Each catches the sun in a needle-sharp highlight inside the path.
+  - **Compression:** each sparkle is compressed (x ÷ (1 + 0.45x)), so none burns into a blob and the bloom stays gentle.
+  - **Colour:** sunlight filtered by the air: golden at sunset, warm white by day (× (1, 0.97, 0.9)).
+
+### For Elliott
+- On the live site, please look at:
+  - a cliff coast (surf pulsing in and draining back);
+  - a lake (for example the 103 m lake near the south pole, direction (0.26, −0.95, 0.17), or the 489 m one in the north, (−0.06, 0.86, 0.51));
+  - a sunset over the sea.
+- Please send an F3 screenshot over a cliff coast at about 40 m.
+- Fix 3: is the remaining faint dotting acceptable for now, or should I keep digging?
+- The sea now costs about 0.45 ms more GPU than in step 4: surf noise, rock distance and glitter.
+
+### Time report
+| | Minutes |
+|---|---|
+| Reading and planning | 8 |
+| Coding | 17 |
+| Tests | 3 |
+| Shots and perf | 22 |
+| Fixing / debugging | 12 |
+| **Total** | **62** |
+
+Wasted time:
+- A debug build with extra shader branches lost the WebGPU device, so later debug views were separate builds.
+- One build failed on an unused variable and its shots had to be retaken.
+- One "before" lake shot was taken from the new build by mistake (new untracked files were not stashed) and redone.
+
+---
+
 ## Step 4 — The sea (2026-12-14)
 
 The placeholder sea sphere is gone. The sea is now a moving water surface that follows the camera:

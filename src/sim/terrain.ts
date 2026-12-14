@@ -2,6 +2,7 @@ import { CM_PER_M, FACE_POINTS, GRID_N, PLANET_RADIUS_M } from './planetConstant
 import { copiesOf, cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type CubePoint, type Vec3i } from './cube';
 import { fbm, gradNoise, ridged } from './noise';
 import { Rng } from './rng';
+import { classifyWater } from './water';
 
 /**
  * The planet's height grid: 6 cube faces x (N+1)^2 corner points, int32 centimetres above sea level.
@@ -373,7 +374,38 @@ export function generateTerrain(seed: number): Terrain {
     heights.push(hArr);
   }
 
+  fillTinyLakes(heights);
   return new Terrain(seed | 0, heights, villages.map((v) => v.p));
+}
+
+/** Enclosed lakes narrower than this are filled in with land (they read as puddles at game scale). */
+export const MIN_LAKE_M = 30;
+
+/**
+ * 7. Fills every enclosed lake under MIN_LAKE_M across: its points rise to just below the lowest land around it
+ * (at least 20 cm above sea level), a flat damp hollow instead of a puddle. The open ocean is never touched.
+ */
+function fillTinyLakes(heights: Int32Array[]): void {
+  const water = classifyWater(heights);
+  const STRIDE = GRID_N + 1;
+  for (let b = 1; b < water.bodies.length; b++) {
+    const lake = water.bodies[b];
+    if (lake.extent >= m(MIN_LAKE_M)) continue;
+    let rim = MAX_HEIGHT_CM;
+    for (const g of lake.points) {
+      const f = (g / FACE_POINTS) | 0;
+      const k = g % FACE_POINTS;
+      const i = k % STRIDE;
+      const j = (k / STRIDE) | 0;
+      const a = heights[f];
+      if (i > 0 && a[k - 1] > 0) rim = Math.min(rim, a[k - 1]);
+      if (i < GRID_N && a[k + 1] > 0) rim = Math.min(rim, a[k + 1]);
+      if (j > 0 && a[k - STRIDE] > 0) rim = Math.min(rim, a[k - STRIDE]);
+      if (j < GRID_N && a[k + STRIDE] > 0) rim = Math.min(rim, a[k + STRIDE]);
+    }
+    const fill = Math.max(20, Math.floor((rim * 3) / 4));
+    for (const g of lake.points) heights[(g / FACE_POINTS) | 0][g % FACE_POINTS] = fill;
+  }
 }
 
 /** Village radius in sphere units (for tests). */

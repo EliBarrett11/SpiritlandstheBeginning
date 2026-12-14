@@ -94,12 +94,12 @@ export class TerrainView {
   /** Chunk uploads allowed per frame. */
   uploadsPerFrame = UPLOADS_PER_FRAME;
 
-  constructor(data: TerrainData, hf: HeightField, textures: TerrainTextures, villages: number[]) {
+  constructor(data: TerrainData, hf: HeightField, textures: TerrainTextures, villages: number[], groundCube: THREE.CubeTexture) {
     this.hf = hf;
     this.bounds = new HeightBounds(hf);
     this.roots = [0, 1, 2, 3, 4, 5].map((f) => makeChunk(this.bounds, f, 0, 0, 0));
     this.index = new THREE.BufferAttribute(buildIndices(), 1);
-    this.materials = { textured: makeTerrainMaterial(textures, true), plain: makeTerrainMaterial(textures, false) };
+    this.materials = { textured: makeTerrainMaterial(textures, groundCube, true), plain: makeTerrainMaterial(textures, groundCube, false) };
     this.material = this.materials.textured;
     this.group.name = 'terrain';
 

@@ -4,7 +4,7 @@ import { createRenderer } from './render/gpu';
 import * as THREE from 'three/webgpu';
 import { aimLight, buildScene } from './render/scene';
 import { Atmosphere } from './render/atmosphereGpu';
-import { Sea } from './render/sea';
+import { Sea, bakeHeightCube, lakeField } from './render/sea';
 import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighting';
 import { PostChain, type Effects } from './render/post';
 import { DAY_SECONDS, DEFAULT_HOUR, moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type V3 } from './render/timeOfDay';
@@ -48,7 +48,10 @@ async function boot(): Promise<void> {
   scene.backgroundNode = atmosphere.backgroundNode;
   scene.fogNode = atmosphere.fogNode;
   // The sea (step 4): waves, depth colour, sky reflection, foam. Its depth map is baked from the height grid.
-  const sea = new Sea((x, y, z) => heightField.groundDir(x, y, z), atmosphere);
+  // Ground height and broad slope in every direction (sea depth, surf, and where rock may go).
+  // Blue: enclosed lakes (flood fill from the open ocean in the rules' height grid; no swell or surf there).
+  const groundCube = bakeHeightCube((x, y, z) => heightField.groundDir(x, y, z), lakeField(world.terrain.heights));
+  const sea = new Sea(groundCube, atmosphere);
   scene.add(sea.mesh);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -68,7 +71,7 @@ async function boot(): Promise<void> {
   const textures = await loadTerrainTextures(renderer, software);
   console.info('[textures]', textures.compressed ? 'BC compressed' : 'decoded RGBA8 (no BC support)');
   const villageDirs = Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()).flat();
-  const terrain = new TerrainView(world.terrain, heightField, textures, villageDirs);
+  const terrain = new TerrainView(world.terrain, heightField, textures, villageDirs, groundCube);
   if (software) terrain.uploadsPerFrame = 8;
   scene.add(terrain.group);
   const edgeParam = params.get('edge');

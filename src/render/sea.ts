@@ -2,9 +2,13 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 
 import type { Atmosphere } from './atmosphereGpu';
+import { GRID_N } from '../sim/planetConstants';
+import { classifyWater, LAKE } from '../sim/water';
+import { dirToFace, type FaceST } from './terrainMath';
 import { PLANET_RADIUS } from './planet';
+import { ATMO } from './atmosphere';
 import {
-  FOAM_DEPTH_M, FOAM_EDGE_M, FOAM_LINE_DEPTH, FOAM_SPEED, MAX_WAVE_HEIGHT, OPAQUE_DEPTH, WATER_DEEP, WAVE_GROUPS, waveK, waveOmega,
+  LAKE_DEEP, FOAM_DEPTH_M, FOAM_EDGE_M, FOAM_LINE_DEPTH, FOAM_SPEED, MAX_WAVE_HEIGHT, OPAQUE_DEPTH, WATER_DEEP, WAVE_GROUPS, waveK, waveOmega,
 } from './seaLook';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose; the graph is checked when built. */
@@ -43,8 +47,8 @@ export class Sea {
   private readonly uThetaMax = uniform(0.2);
   private readonly uCurve = uniform(1);
 
-  constructor(ground: (x: number, y: number, z: number) => number, atmo: Atmosphere) {
-    this.heightCube = bakeHeightCube(ground);
+  constructor(heightCube: THREE.CubeTexture, atmo: Atmosphere) {
+    this.heightCube = heightCube;
 
     // Grid: s (0 at the centre, 1 at the horizon) and the angle around. Positions are made in the shader.
     const verts = (RINGS + 1) * SEGMENTS;
@@ -71,7 +75,10 @@ export class Sea {
     geo.setAttribute('grid', new THREE.BufferAttribute(grid, 2));
     geo.setIndex(index);
 
-    const mat = new THREE.MeshStandardNodeMaterial();
+    // Physical material only for its specular-intensity control: the sun's own highlight is drawn by the
+    // glitter below (compressed), so the lighting model's needle-sharp, unclamped one is turned off.
+    const mat = new THREE.MeshPhysicalNodeMaterial();
+    mat.specularIntensityNode = float(0);
     mat.name = 'sea';
     mat.transparent = true;
     mat.depthWrite = true;
@@ -91,7 +98,9 @@ export class Sea {
     const base = dir.mul(R);
     const vdist = length(base.sub(cameraPosition));
     const wv = swell(base, dir, vdist, 4, 10);
-    mat.positionNode = base.add(wv.offset);
+    // Enclosed lakes have no swell.
+    const lakeV = cubeTexture(this.heightCube, dir).level(0).b;
+    mat.positionNode = base.add(wv.offset.mul(float(1).sub(lakeV)));
 
     // ---- fragment
     const p = positionWorld;
@@ -101,13 +110,20 @@ export class Sea {
     // Swell slopes per pixel (no swimming: the grid moves, the wave field does not); fade each set out where it
     // is too small to see and let roughness take over.
     const sw = swell(p, up, dist, 25, 70);
+    // Depth of water here (m), the steepness of the ground below and the lake mask, from the height cube.
+    const hc = cubeTexture(this.heightCube, up).toVar('seaCube');
+    const depth = hc.r.negate().toVar('seaDepth');
+
+    const lake = clamp(hc.b, 0, 1).toVar('seaLake');
+    const open = float(1).sub(lake);
     // Ripples: two octaves of 3D noise drifting with the wind; their slopes perturb the normal.
     const t = seaTime;
     const drift = vec3(0.55, 0.12, 0.4).mul(t);
     const r1 = mx_noise_vec3(p.mul(0.9).add(drift)).mul(float(1).sub(smoothstep(25, 90, dist))).mul(0.16);
     const r2 = mx_noise_vec3(p.mul(2.6).sub(drift.mul(1.7))).mul(float(1).sub(smoothstep(10, 35, dist))).mul(0.09);
-    const ripple = r1.add(r2);
-    const slope = sw.slope.add(ripple.sub(up.mul(dot(ripple, up))));
+    // Lakes: no swell, gentler ripples.
+    const ripple = r1.mul(open.mul(0.5).add(0.5)).add(r2.mul(open.mul(0.3).add(0.7)));
+    const slope = sw.slope.mul(open).add(ripple.sub(up.mul(dot(ripple, up))));
     const nrm = normalize(up.sub(slope)).toVar('seaN');
     mat.normalNode = transformNormalToView(nrm);
     // Roughness: glassy close up; wider glitter where the ripples fade (keeps the sun path, no shimmer), widest
@@ -115,10 +131,6 @@ export class Sea {
     mat.roughnessNode = float(0.075).add(smoothstep(20, 120, dist).mul(0.08)).add(smoothstep(300, 2500, dist).mul(0.1));
     mat.metalnessNode = float(0);
 
-    // Depth of water here (m) and the steepness of the ground below, from the height cube.
-    const hc = cubeTexture(this.heightCube, up).toVar('seaCube');
-    const depth = hc.r.negate().toVar('seaDepth');
-    const steep = hc.g;
 
     // Fresnel (Schlick, water F0 0.02).
     const nv = clamp(dot(nrm, view), 0, 1);
@@ -132,26 +144,68 @@ export class Sea {
     const edge = float(1).sub(smoothstep(0, FOAM_EDGE_M, depth));
     const line = pow(sin(phase.add(depth.div(FOAM_LINE_DEPTH).mul(Math.PI * 2))).mul(0.5).add(0.5), 6);
     const beach = clamp(edge.mul(0.6).add(line.mul(shallow).mul(shallow)), 0, 1).mul(smoothstep(0.0, 0.02, depth));
-    // Distance to the shore (m) from depth / steepness of the ground below; surf a few metres out from rock.
-    const shoreDist = depth.div(max(steep, 0.05));
-    const surfZone = smoothstep(0.3, 0.8, steep).mul(float(1).sub(smoothstep(1.0, 7.0, shoreDist.add(breakup.mul(2.5)))));
-    const pulse = sin(t.mul(1.1).add(dot(p, vec3(0.23, 0.17, 0.29))).add(breakup.mul(4))).mul(0.5).add(0.5);
-    const surf = surfZone.mul(float(0.5).add(pulse.mul(0.6)));
-    const foamRaw = max(beach, surf);
-    const foam = clamp(foamRaw.mul(smoothstep(0.38, 0.72, breakup.mul(0.55).add(fine.mul(0.45)).add(foamRaw.mul(0.3)))), 0, 1)
+    // Surf where swell meets steep rock (step 4b): broken white water churning at the rock and draining back.
+    // Distance to the rock (m) from depth / steepness of the ground below. Each surge (wave phase, drifting
+    // along the coast) pushes the churn out to a few metres, then it drains back and tears into streaks; three
+    // scales of moving noise break it into clumps, streaks and bubbles. Densest and brightest at the rock.
+    // Distance from the nearest rock wall (m, baked into the cube's alpha).
+    const shoreDist = hc.a.toVar('rockDist');
+    const rocky = float(1).sub(smoothstep(14, 20, hc.a));
+    const surge = sin(t.mul(1.05).add(dot(p, vec3(0.11, 0.07, 0.13))).add(breakup.mul(3.5))).mul(0.5).add(0.5).toVar('surge');
+    const reach = float(2.5).add(surge.mul(surge).mul(7.0));
+    const zone = float(1).sub(smoothstep(reach.mul(0.35), reach, shoreDist.add(breakup.sub(0.5).mul(1.5))));
+    const n1 = mx_noise_float(p.mul(0.45).add(drift.mul(0.6))).mul(0.5).add(0.5);
+    const n2 = mx_noise_float(p.mul(1.6).sub(drift.mul(1.4))).mul(0.5).add(0.5);
+    const n3 = mx_noise_float(p.mul(5.0).add(drift.mul(2.6))).mul(0.5).add(0.5);
+    const churn = n1.mul(0.35).add(n2.mul(0.4)).add(n3.mul(0.25));
+    // Coverage: nearly solid at the rock during a surge, thinning outward and as it drains to streaks/bubbles.
+    const dens = zone.mul(float(0.5).add(surge.mul(0.4))).mul(float(1).sub(smoothstep(0, reach, shoreDist).mul(0.5)));
+    const thr = float(1).sub(dens);
+    const clumps = smoothstep(thr.sub(0.04), thr.add(0.16), churn);
+    // Lacing: a thin web of foam streaks (ridges of a drifting noise) left behind as the water drains back,
+    // out past the churn, thinning with distance.
+    const laceN = mx_noise_float(p.mul(vec3(0.9, 0.8, 1.0)).add(drift.mul(0.9)).add(n1.mul(1.4)));
+    const lace = float(1).sub(smoothstep(0.02, 0.1, laceN.abs())).mul(float(1).sub(smoothstep(reach.mul(0.6), reach.mul(1.7), shoreDist)))
+      .mul(float(1).sub(surge.mul(0.5))).mul(0.8);
+    // Bubbles: fine speckle inside the foam (darker pits) and scattered just outside it.
+    const bubbles = n3.mul(0.6).add(0.4).mul(smoothstep(0.2, 0.45, n2).mul(0.35).add(0.65));
+    const surf = max(clumps.mul(bubbles), lace.mul(n2.mul(0.5).add(0.5))).mul(rocky).mul(smoothstep(-0.05, 0.05, depth)).toVar('surf');
+    const beachFoam = clamp(beach.mul(smoothstep(0.38, 0.72, breakup.mul(0.55).add(fine.mul(0.45)).add(beach.mul(0.3)))), 0, 1);
+    const foam = clamp(max(beachFoam, surf), 0, 1).mul(open)
       .mul(float(1).sub(smoothstep(150, 600, dist)).mul(0.6).add(0.4))
       .toVar('seaFoam');
 
-    // Opaque deep-water body (the seabed stops being drawn below SEABED_CULL_M).
+    // Opaque deep-water body (the seabed stops being drawn below SEABED_CULL_M); lakes a little greener/darker.
     const body = smoothstep(OPAQUE_DEPTH[0], OPAQUE_DEPTH[1], depth);
-    const deep = vec3(...WATER_DEEP);
+    const deep = mix(vec3(...WATER_DEEP), vec3(...LAKE_DEEP), lake);
     const notF = float(1).sub(fres);
-    // Diffuse: the water body (lit like the ground) and foam (near-white).
-    mat.colorNode = mix(deep.mul(body).mul(notF), vec3(0.82, 0.84, 0.82), foam);
+    // Diffuse: the water body (lit like the ground) and foam (bright white surf, softer beach foam).
+    const foamCol = mix(vec3(0.82, 0.84, 0.82), vec3(0.95, 0.96, 0.95), surf);
+    mat.colorNode = mix(deep.mul(body).mul(notF), foamCol, foam);
     // Reflection of the sky.
     const refl = atmo.skyEnv(reflect(view.negate(), nrm), up);
-    mat.emissiveNode = refl.mul(fres).mul(float(1).sub(foam));
-    mat.opacityNode = clamp(fres.add(notF.mul(max(body, foam))), 0, 1);
+    // Sun glint (step 4b): a soft path from the rippled surface, kept well below white, plus glitter: tiny facets
+    // (a noise normal field whose cells grow with distance, so they stay a few pixels wide) that each catch the
+    // sun in a needle-sharp highlight inside the path. Each sparkle is compressed, so none burns into a blob.
+    const sunDir = atmo.uSunDir;
+    const hv = normalize(view.add(sunDir));
+    const ndh = clamp(dot(nrm, hv), 0, 1);
+    const wide = mix(float(260), float(45), smoothstep(40, 2500, dist));
+    const path = exp(ndh.sub(1).mul(wide));
+    const cellM = clamp(dist.mul(0.006), 0.08, 12);
+    const sparkN = mx_noise_vec3(p.div(cellM).add(drift.mul(1.6))).mul(0.22);
+    const nS = normalize(nrm.add(sparkN.sub(up.mul(dot(sparkN, up)))));
+    const sparkle = exp(clamp(dot(nS, hv), 0, 1).sub(1).mul(2200)).mul(exp(ndh.sub(1).mul(wide.mul(0.25))));
+    const fSun = float(0.02).add(float(0.98).mul(pow(float(1).sub(clamp(dot(view, hv), 0, 1)), 5)));
+    const sunUp = smoothstep(-0.05, 0.05, dot(up, sunDir));
+    const sunCol = atmo.transmittanceAt(p, sunDir).mul(ATMO.sunIntensity).mul(vec3(1, 0.97, 0.9));
+    const sp = sparkle.mul(fSun).mul(60);
+    const gl = path.mul(fSun).mul(4).add(sp.div(sp.mul(0.45).add(1))).mul(sunUp).mul(float(1).sub(foam));
+    const glint = sunCol.mul(gl).mul(0.5);
+    // A little glow in the surf (spray and light scattered inside the foam), so it stays white in a cliff's shade.
+    const spray = sunCol.mul(surf.mul(foam).mul(0.06)).mul(sunUp.mul(0.85).add(0.15));
+    mat.emissiveNode = refl.mul(fres).mul(float(1).sub(foam)).add(glint).add(spray);
+    mat.opacityNode = clamp(fres.add(notF.mul(max(body, foam))).add(gl.mul(0.5)), 0, 1);
 
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.name = 'sea';
@@ -228,7 +282,44 @@ function swell(p: N, up: N, dist: N, fadeA: number, fadeB: number): { offset: N;
  * Bakes the ground height (m) and steepness into a half-float cube map (WebGPU cube face order and axes; the
  * lookup in three.js flips x, which the bake undoes).
  */
-function bakeHeightCube(ground: (x: number, y: number, z: number) => number): THREE.CubeTexture {
+/**
+ * How much "lake" each direction is (0 open sea or dry land, 1 an enclosed lake), from the rules' water map:
+ * lake points spread two grid points onto their shores (so lake shores get no surf either), then bilinear.
+ */
+export function lakeField(heights: Int32Array[]): (x: number, y: number, z: number) => number {
+  const water = classifyWater(heights);
+  const S = GRID_N + 1;
+  const grid = water.kind.map((kind) => {
+    const out = new Float32Array(S * S);
+    for (let j = 0; j < S; j++) {
+      for (let i = 0; i < S; i++) {
+        if (kind[j * S + i] !== LAKE) continue;
+        for (let b = Math.max(0, j - 2); b <= Math.min(GRID_N, j + 2); b++)
+          for (let a = Math.max(0, i - 2); a <= Math.min(GRID_N, i + 2); a++) out[b * S + a] = 1;
+      }
+    }
+    return out;
+  });
+  const fst: FaceST = { face: 0, s: 0, t: 0 };
+  return (x, y, z) => {
+    const f = dirToFace(x, y, z, fst);
+    const s = Math.min(GRID_N - 1e-6, Math.max(0, f.s));
+    const t = Math.min(GRID_N - 1e-6, Math.max(0, f.t));
+    const i = Math.floor(s);
+    const j = Math.floor(t);
+    const u = s - i;
+    const v = t - j;
+    const g = grid[f.face];
+    const a = g[j * S + i] + (g[j * S + i + 1] - g[j * S + i]) * u;
+    const b = g[(j + 1) * S + i] + (g[(j + 1) * S + i + 1] - g[(j + 1) * S + i]) * u;
+    return a + (b - a) * v;
+  };
+}
+
+export function bakeHeightCube(
+  ground: (x: number, y: number, z: number) => number,
+  lake: (x: number, y: number, z: number) => number = () => 0,
+): THREE.CubeTexture {
   const n = CUBE_N;
   const heights: Float32Array[] = [];
   const dir = (face: number, i: number, j: number): [number, number, number] => {
@@ -253,6 +344,7 @@ function bakeHeightCube(ground: (x: number, y: number, z: number) => number): TH
   }
   const images = heights.map((h, f) => {
     const data = new Uint16Array(n * n * 4);
+    const steepness = new Float32Array(n * n);
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
         const k = j * n + i;
@@ -263,12 +355,14 @@ function bakeHeightCube(ground: (x: number, y: number, z: number) => number): TH
         const db = angle(dir(f, i, j0), dir(f, i, j1)) * R;
         const gx = (h[j * n + i1] - h[j * n + i0]) / Math.max(da, 1e-3);
         const gy = (h[j1 * n + i] - h[j0 * n + i]) / Math.max(db, 1e-3);
+        steepness[k] = Math.min(8, Math.hypot(gx, gy));
         data[k * 4] = THREE.DataUtils.toHalfFloat(Math.max(-60, Math.min(80, h[k])));
-        data[k * 4 + 1] = THREE.DataUtils.toHalfFloat(Math.min(8, Math.hypot(gx, gy)));
-        data[k * 4 + 2] = 0;
-        data[k * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
+        data[k * 4 + 1] = THREE.DataUtils.toHalfFloat(steepness[k]);
+        data[k * 4 + 2] = THREE.DataUtils.toHalfFloat(lake(...dir(f, i, j)));
       }
     }
+    const rock = rockDistance(h, steepness, n, angle(dir(f, n / 2 - 1, n / 2), dir(f, n / 2, n / 2)) * R);
+    for (let k = 0; k < n * n; k++) data[k * 4 + 3] = THREE.DataUtils.toHalfFloat(rock[k]);
     void f;
     const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
     return t;
@@ -281,6 +375,47 @@ function bakeHeightCube(ground: (x: number, y: number, z: number) => number): TH
   cube.generateMipmaps = false;
   cube.needsUpdate = true;
   return cube;
+}
+
+/** Metres the surf can reach from rock; the rock distance is capped here. */
+const ROCK_DIST_CAP = 24;
+
+/**
+ * Distance (m, capped) from each texel to the nearest steep shore texel: above or just below sea level and
+ * steeper than about 30 degrees (cliffs and rock walls, not beaches). Two-pass chamfer distance within the face.
+ */
+function rockDistance(h: Float32Array, steep: Float32Array, n: number, texelM: number): Float32Array {
+  const d = new Float32Array(n * n);
+  for (let k = 0; k < n * n; k++) d[k] = h[k] > -1.5 && steep[k] > 0.6 ? 0 : ROCK_DIST_CAP;
+  const a = texelM;
+  const b = texelM * Math.SQRT2;
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const k = j * n + i;
+      let v = d[k];
+      if (i > 0) v = Math.min(v, d[k - 1] + a);
+      if (j > 0) {
+        v = Math.min(v, d[k - n] + a);
+        if (i > 0) v = Math.min(v, d[k - n - 1] + b);
+        if (i < n - 1) v = Math.min(v, d[k - n + 1] + b);
+      }
+      d[k] = v;
+    }
+  }
+  for (let j = n - 1; j >= 0; j--) {
+    for (let i = n - 1; i >= 0; i--) {
+      const k = j * n + i;
+      let v = d[k];
+      if (i < n - 1) v = Math.min(v, d[k + 1] + a);
+      if (j < n - 1) {
+        v = Math.min(v, d[k + n] + a);
+        if (i < n - 1) v = Math.min(v, d[k + n + 1] + b);
+        if (i > 0) v = Math.min(v, d[k + n - 1] + b);
+      }
+      d[k] = v;
+    }
+  }
+  return d;
 }
 
 function angle(a: readonly number[], b: readonly number[]): number {

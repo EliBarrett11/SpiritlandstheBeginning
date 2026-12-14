@@ -18,6 +18,8 @@ export const RULES = {
   earthSlope: [0.835, 0.875],
   /** Rock on slopes over ~35 degrees (cos 35 = 0.819) and cliffs. */
   rockSlope: [0.8, 0.84],
+  /** ...and steep over ~7 m as well (over ~37-42 degrees): real cliffs are 45-60 degrees at that scale. */
+  rockBroad: [0.74, 0.8],
   /** Dry sand from sea level up to ~1.5 m, on gentle slopes only (< ~20 degrees). */
   sandTop: [1.2, 1.7],
   sandSlope: [0.88, 0.94],
@@ -54,15 +56,16 @@ export const numOps: Ops<number> = {
 
 /**
  * Weights of the six materials (sum 1) for height h (m above sea), slope cos c, forest mask f and village mask v
- * (both 0..1). Layers from bottom to top: grass, forest floor, earth, sand, wet sand, rock; each covers the
+ * (both 0..1). cBroad is the slope over ~7 m (defaults to c): rock needs both to be steep, so a short steep bank
+ * is not painted as rock. Layers from bottom to top: grass, forest floor, earth, sand, wet sand, rock; each covers the
  * ones below by its own coverage.
  */
-export function materialWeights<T>(o: Ops<T>, h: T, c: T, f: T, v: T): T[] {
+export function materialWeights<T>(o: Ops<T>, h: T, c: T, f: T, v: T, cBroad: T = c): T[] {
   const forest = o.mul(o.mul(f, o.ss(RULES.forestLow[0], RULES.forestLow[1], h)), o.inv(o.ss(RULES.forestHigh[0], RULES.forestHigh[1], h)));
   const earth = o.max(o.inv(o.ss(RULES.earthSlope[0], RULES.earthSlope[1], c)), v);
   const sand = o.mul(o.inv(o.ss(RULES.sandTop[0], RULES.sandTop[1], h)), o.ss(RULES.sandSlope[0], RULES.sandSlope[1], c));
   const wet = o.inv(o.ss(RULES.wetTop[0], RULES.wetTop[1], h));
-  const rock = o.inv(o.ss(RULES.rockSlope[0], RULES.rockSlope[1], c));
+  const rock = o.mul(o.inv(o.ss(RULES.rockSlope[0], RULES.rockSlope[1], c)), o.inv(o.ss(RULES.rockBroad[0], RULES.rockBroad[1], cBroad)));
   // Coverage from the top down.
   const wRock = rock;
   let rest = o.inv(rock);
