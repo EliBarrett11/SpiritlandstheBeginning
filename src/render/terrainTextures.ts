@@ -62,7 +62,8 @@ export async function loadTerrainTextures(renderer: THREE.WebGPURenderer, softwa
     tex.magFilter = THREE.LinearFilter;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     // Anisotropic filtering is nearly free on a real GPU but very slow on a software rasteriser (tools only).
-    tex.anisotropy = software ? 1 : 8;
+    // (The Kin's arrays get 16x: their tiles are seen at grazing angles on arms and legs.)
+    tex.anisotropy = software ? 1 : set === 'unit' ? 16 : 8;
     tex.needsUpdate = true;
     tex.name = `${set}-${key}`;
     return tex;

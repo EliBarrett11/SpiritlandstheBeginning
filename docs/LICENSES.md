@@ -17,18 +17,22 @@ The outside sources below are used only offline by the tools. The game ships onl
   September 2020. No attribution is required; we credit MakeHuman anyway.
 - **Copies kept:** `art/src/makehuman/LICENSE.md` and `art/src/makehuman/LICENSE.ASSETS.md` (the CC0 text, as below).
 
-## CMU Graphics Lab Motion Capture Database (step 7b)
+## CMU Graphics Lab Motion Capture Database (steps 7b, 7b2)
 
 - **Used clips:**
 
   | Clip | What it is |
   |---|---|
   | 77_02 | standing |
-  | 111_28 | standing still |
+  | 82_08 | stand still (step 7b2, replaces 111_28, which had the arms folded) |
   | 113_21 | standing still |
-  | 08_05 | walk/stride |
-  | 16_45 | run/jog |
-  | 74_14 | "slope 1": walking up a slope |
+  | 35_01 | walk (step 7b2: the stroll, replaces 08_05) |
+  | 35_18 | run/jog (step 7b2: the task jog, same subject as the walk; replaces 16_45) |
+  | 74_18 | "slope 3": walking up a slope (step 7b2, replaces 74_14) |
+  | 18_08 | conversation, explaining with hand gestures (step 7b2: a speaker and a listener) |
+  | 19_08 | conversation, explaining with hand gestures, the other subject (step 7b2: a speaker) |
+  | 140_06 | idle (step 7b2: a listener) |
+  | 137_28 | "normal wait" (step 7b2: a listener) |
   | 69_16 | turn in place |
 
   They are in `art/src/cmu/`, as BVH.

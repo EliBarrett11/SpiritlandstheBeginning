@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
-import { IDLE, ORDER_NONE, UNIT_RULES, unitsFromCm } from '../src/sim/units';
+import { IDLE, ORDER_NONE, RUNNING, UNIT_RULES, unitsFromCm } from '../src/sim/units';
 import { isqrt } from '../src/sim/cube';
 
 const cm = (units: number): number => (units * 100) / unitsFromCm(100);
@@ -67,9 +67,8 @@ describe('Kin rules (step 7b)', () => {
     expect(cm(report.minPair)).toBeGreaterThanOrEqual(58);
   });
 
-  it('walks at 2.5 m/s on the flat and runs at 4 m/s', () => {
+  it('jogs at 2.5 m/s on the flat when ordered (step 7b2: every order runs)', () => {
     expect(cm(UNIT_RULES.walk)).toBeCloseTo(25, 0);
-    expect(cm(UNIT_RULES.run)).toBeCloseTo(40, 0);
     const w = new World(1);
     w.issue({ kind: 'spawnKin', village: 0, count: 1 });
     w.step();
@@ -77,7 +76,10 @@ describe('Kin rules (step 7b)', () => {
     const start = [...u.p];
     const target = [0, 1, 2].map((k) => u.p[k] + Math.trunc((u.h[k] * unitsFromCm(3000)) / 1024)) as [number, number, number];
     w.issue({ kind: 'moveUnits', ids: [u.id], target });
-    for (let t = 0; t < 31; t++) w.step();
+    for (let t = 0; t < 31; t++) {
+      w.step();
+      if (t > 5) expect(u.action).toBe(RUNNING);
+    }
     const metres = cm(dist(u.p, start)) / 100;
     console.log(`one Kin walked ${metres.toFixed(2)} m in 3 s`);
     // 3 s at 2.5 m/s, less the start (0.4 s to full speed), the turn and any slope or obstacle.

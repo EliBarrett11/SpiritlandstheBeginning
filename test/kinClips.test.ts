@@ -5,8 +5,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-interface Clip { name: string; loop: boolean; frames: number; rows: number; start: number; speed: number; speeds?: number[]; contacts: string }
-interface Manifest { fps: number; framesPerBody: number; bones: { name: string; parent: number }[]; clips: Clip[]; bodies: { name: string; head: number[][] }[]; layout: Record<string, { offset: number; bytes: number }> }
+interface Clip { name: string; kind: string; loop: boolean; frames: number; rows: number; start: number; speed: number; speeds?: number[]; contacts: string; file: string; mirrored: boolean; window: { t0: number; n: number; yaw: number; k0: number } | null; warps: number[][] | null }
+interface Manifest { fps: number; framesPerBody: number; bones: { name: string; parent: number }[]; clips: Clip[]; bodies: { name: string; head: number[][]; handTip: number[][] }[]; layout: Record<string, { offset: number; bytes: number }> }
 
 const m = JSON.parse(readFileSync('public/units/kin.json', 'utf8')) as Manifest;
 const bin = readFileSync('public/units/kin.bin');
@@ -60,11 +60,9 @@ describe('Kin clips', () => {
 
   it('a planted foot stays put in the walk and run cycles (under 5 cm/s along the way, at the body’s own speed)', () => {
     const report: string[] = [];
-    // KNOWN FAILURES of the 5 cm/s rule: walk-up (~14 cm/s) and run (~25-40 cm/s). In both the left and right stances
-    // move back under the body at different speeds (the capture is uneven and the retarget keeps it), so no one cycle
-    // speed plants both feet.
-    // Held here at its current value so it can't get worse; see docs/BUILD_LOG.md (step 7b).
-    const LIMIT: Record<string, number> = { walk: 0.05, 'walk-up': 0.15, run: 0.45 };
+    // Step 7b2: under 5 cm/s on every gait (7b held walk-up at 15 and run at 45: their two stances moved at different
+    // speeds; the bake now time-warps each stance to one ground speed).
+    const LIMIT: Record<string, number> = { walk: 0.05, 'walk-up': 0.05, run: 0.05 };
     for (const name of ['walk', 'run', 'walk-up']) {
       const c = clip(name);
       for (let body = 0; body < m.bodies.length; body++) {
@@ -101,6 +99,183 @@ describe('Kin clips', () => {
         // Known: the retargeted foot swivels on the ground a little (MakeHuman's hips are wider than the subjects').
         expect(worstSide, `${name} ${m.bodies[body].name} sideways`).toBeLessThan(0.12);
       }
+    }
+    console.log(report.join('\n'));
+  });
+});
+
+// ---------------------------------------------------------------- step 7b2: the retarget against the source
+// A small BVH reader (as tools/unitlib.mjs; the test reads the CMU sources in art/src/cmu itself).
+type V3 = number[];
+const qmul = (a: number[], b: number[]): number[] => [
+  a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+  a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+  a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+  a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+];
+const qaxis = (ax: V3, ang: number): number[] => [ax[0] * Math.sin(ang / 2), ax[1] * Math.sin(ang / 2), ax[2] * Math.sin(ang / 2), Math.cos(ang / 2)];
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const angleDeg = (a: V3, b: V3): number => { const x = norm(a), y = norm(b); return (Math.acos(Math.max(-1, Math.min(1, x[0] * y[0] + x[1] * y[1] + x[2] * y[2]))) * 180) / Math.PI; };
+interface Bvh { joints: { name: string; parent: number; offset: V3; channels: string[] }[]; frames: number[][]; frameTime: number }
+const bvhCache = new Map<string, Bvh>();
+function readBvh(file: string): Bvh {
+  const hit = bvhCache.get(file);
+  if (hit) return hit;
+  const [head, motion] = readFileSync(`art/src/cmu/${file}.bvh`, 'utf8').split(/MOTION/);
+  const tok = head.split(/\s+/).filter(Boolean);
+  const joints: Bvh['joints'] = [];
+  const stack: number[] = [];
+  let k = 0, cur = -1;
+  while (k < tok.length) {
+    const t = tok[k++];
+    if (t === 'ROOT' || t === 'JOINT') { joints.push({ name: tok[k++], parent: stack.length ? stack[stack.length - 1] : -1, offset: [0, 0, 0], channels: [] }); cur = joints.length - 1; }
+    else if (t === 'End') { k++; joints.push({ name: `${joints[stack[stack.length - 1]].name}_end`, parent: stack[stack.length - 1], offset: [0, 0, 0], channels: [] }); cur = joints.length - 1; }
+    else if (t === '{') stack.push(cur);
+    else if (t === '}') stack.pop();
+    else if (t === 'OFFSET') joints[cur].offset = [Number(tok[k++]), Number(tok[k++]), Number(tok[k++])];
+    else if (t === 'CHANNELS') { const n = Number(tok[k++]); for (let c = 0; c < n; c++) joints[cur].channels.push(tok[k++]); }
+  }
+  const lines = motion.split('\n').map((l) => l.trim()).filter(Boolean);
+  const b: Bvh = { joints, frameTime: Number((lines.find((l) => l.startsWith('Frame Time')) as string).split(':')[1]), frames: lines.filter((l) => /^[-\d.]/.test(l)).map((l) => l.split(/\s+/).map(Number)) };
+  bvhCache.set(file, b);
+  return b;
+}
+function bvhPose(b: Bvh, frame: number): { rot: number[][]; pos: V3[] } {
+  const vals = b.frames[frame];
+  let c = 0;
+  const rot: number[][] = [], pos: V3[] = [];
+  b.joints.forEach((J, j) => {
+    let local = [0, 0, 0, 1];
+    let tr = J.offset;
+    if (J.channels.length) {
+      const p = [...J.offset];
+      for (const ch of J.channels) {
+        const v = vals[c++];
+        if (ch.endsWith('position')) p['XYZ'.indexOf(ch[0])] = v;
+        else local = qmul(local, qaxis(ch[0] === 'X' ? [1, 0, 0] : ch[0] === 'Y' ? [0, 1, 0] : [0, 0, 1], (v * Math.PI) / 180));
+      }
+      if (J.channels.some((ch) => ch.endsWith('position'))) tr = p;
+    }
+    if (J.parent < 0) { rot[j] = local; pos[j] = tr; }
+    else { rot[j] = qmul(rot[J.parent], local); const r = qrot(rot[J.parent], tr); pos[j] = [pos[J.parent][0] + r[0], pos[J.parent][1] + r[1], pos[J.parent][2] + r[2]]; }
+  });
+  return { rot, pos };
+}
+/** Decoded turn of a bone at a row. */
+const boneQ = (body: number, row: number, b: number): number[] => {
+  const o = ((body * m.framesPerBody + row) * BONES + b) * 8;
+  return [0, 1, 2, 3].map((i) => h2f(A[o + i]));
+};
+
+/** [game bone, game bone or 'hand', BVH joint, BVH joint] (as tools/units.mjs segmentPairs). */
+const PAIRS: [string, string, string, string][] = [
+  ['root', 'spine01', 'Hips', 'Spine1'],
+  ['neck01', 'head', 'Neck', 'Head'],
+  ...(['L', 'R'] as const).flatMap((s): [string, string, string, string][] => {
+    const S = s === 'L' ? 'Left' : 'Right';
+    return [
+      [`clavicle.${s}`, `upperarm01.${s}`, `${S}Shoulder`, `${S}Arm`],
+      [`upperarm01.${s}`, `lowerarm01.${s}`, `${S}Arm`, `${S}ForeArm`],
+      [`lowerarm01.${s}`, `wrist.${s}`, `${S}ForeArm`, `${S}Hand`],
+      [`wrist.${s}`, 'hand', `${S}Hand`, `${S}HandIndex1`],
+      [`upperleg01.${s}`, `lowerleg01.${s}`, `${S}UpLeg`, `${S}Leg`],
+      [`lowerleg01.${s}`, `foot.${s}`, `${S}Leg`, `${S}Foot`],
+      [`foot.${s}`, `toe.${s}`, `${S}Foot`, `${S}ToeBase`],
+    ];
+  }),
+];
+/** Frames at the end of a loop that are blended into the first (the seam), as the bake does (a quarter second). */
+const SEAM = 8;
+
+describe('Kin retarget (step 7b2)', () => {
+  it('arms, legs, spine and head point as in the source within 10 degrees, every frame of every clip and body', () => {
+    const report: string[] = [];
+    for (const c of m.clips.filter((x) => !x.name.endsWith('+carry') && x.window)) {
+      const w = c.window as NonNullable<Clip['window']>;
+      const bvh = readBvh(c.file);
+      const J = (n: string): number => bvh.joints.findIndex((x) => x.name === n);
+      const T = bvhPose(bvh, 0);
+      const legLen = T.pos[J('Hips')][1] - T.pos[J('LeftFoot')][1];
+      let worst = 0, worstSeam = 0, worstName = '', posture = 0, postureName = '';
+      const dirs: { i: number; k: number; d1: V3; d2: V3; seam: boolean }[] = [];
+      for (let body = 0; body < m.bodies.length; body++) {
+        const B = m.bodies[body];
+        const scale = (B.head[bone('upperleg01.L')][1] - B.head[bone('foot.L')][1]) / legLen;
+        const yq = qaxis([0, 1, 0], w.yaw);
+        for (let k = 0; k < c.frames; k++) {
+          const ko = c.loop ? (k + w.k0) % w.n : k;
+          const u = c.warps ? c.warps[body][ko] : ko;
+          // A warped gait frame is a blend of two 30 fps frames (as the bake makes it): the source is blended the same way.
+          const at = (uu: number): V3[] => bvhPose(bvh, Math.min(bvh.frames.length - 1, Math.max(1, Math.round(1 + (w.t0 + uu / m.fps) / bvh.frameTime)))).pos;
+          const u0 = Math.floor(u), fu = u - u0;
+          const P0 = at(u0), P1 = fu > 1e-3 ? at((u0 + 1) % w.n) : P0;
+          let S = P0.map((p, j) => qrot(yq, [0, 1, 2].map((x) => (p[x] + (P1[j][x] - p[x]) * fu) * scale)));
+          const side = (n: string): string => (c.mirrored ? n.replace(/Left|Right/, (x) => (x === 'Left' ? 'Right' : 'Left')) : n);
+          if (c.mirrored) S = S.map((p) => [-p[0], p[1], p[2]]);
+          // Turn the source about y so its hips line up with ours (the turn clips take the hips' turning out).
+          const ours = (n: string): V3 => joint(body, c.start + k, bone(n));
+          const hl = sub(ours('upperleg01.L'), ours('upperleg01.R')), sl = sub(S[J(side('LeftUpLeg'))], S[J(side('RightUpLeg'))]);
+          const turn = qaxis([0, 1, 0], Math.atan2(hl[0], hl[2]) - Math.atan2(sl[0], sl[2]));
+          S = S.map((p) => qrot(turn, p));
+          PAIRS.forEach(([ga, gb, ja, jb], i) => {
+            const a = bone(ga);
+            const d1 = gb === 'hand' ? qrot(boneQ(body, c.start + k, a), sub(B.handTip[ga.endsWith('L') ? 0 : 1], B.head[a])) : sub(ours(gb), ours(ga));
+            const d2 = sub(S[J(side(jb))], S[J(side(ja))]);
+            dirs.push({ i, k, d1: norm(d1), d2: norm(d2), seam: c.loop && u > w.n - SEAM - 1 });
+          });
+        }
+        // The spine, the neck and the clavicles keep the Kin's own rest posture (MakeHuman's spine curve and shoulder line, 5-25 degrees from each
+        // subject's T-pose; matching it bent the bodies back in 7b): they are compared after taking out the clip's
+        // constant offset (the motion must match), and the offset itself stays under 20 degrees.
+        for (const i of [0, 1, 2, 9]) {
+          const mine = dirs.filter((d) => d.i === i && !d.seam);
+          const m1 = norm(mine.reduce((s, d) => [s[0] + d.d1[0], s[1] + d.d1[1], s[2] + d.d1[2]], [0, 0, 0]));
+          const m2 = norm(mine.reduce((s, d) => [s[0] + d.d2[0], s[1] + d.d2[1], s[2] + d.d2[2]], [0, 0, 0]));
+          // (The clavicles' offset is each subject's shoulder line, up to 45 degrees apart between CMU subjects: not limited.)
+          if (i < 2 && angleDeg(m1, m2) > posture) { posture = angleDeg(m1, m2); postureName = PAIRS[i][0]; }
+          const cr = [m2[1] * m1[2] - m2[2] * m1[1], m2[2] * m1[0] - m2[0] * m1[2], m2[0] * m1[1] - m2[1] * m1[0]];
+          const off = [cr[0], cr[1], cr[2], 1 + m2[0] * m1[0] + m2[1] * m1[1] + m2[2] * m1[2]];
+          const ql = Math.hypot(off[0], off[1], off[2], off[3]);
+          const q = off.map((x) => x / ql);
+          for (const d of dirs) if (d.i === i) d.d2 = qrot(q, d.d2);
+        }
+        for (const d of dirs) {
+          const ang = angleDeg(d.d1, d.d2);
+          if (d.seam) worstSeam = Math.max(worstSeam, ang);
+          else if (ang > worst) { worst = ang; worstName = `${m.bodies[body].name} frame ${d.k} ${PAIRS[d.i][0]}->${PAIRS[d.i][1]}`; }
+        }
+        dirs.length = 0;
+      }
+      expect(posture, `${c.name} posture offset (${postureName})`).toBeLessThan(20);
+      report.push(`${c.name.padEnd(10)} worst ${worst.toFixed(1)} deg (${worstName}); loop seam ${worstSeam.toFixed(1)} deg; posture offset ${posture.toFixed(1)} deg (${postureName})`);
+      expect(worst, `${c.name}: ${worstName}`).toBeLessThan(10);
+      // The seam frames are a blend of the clip's end into its start (a loop that is not a blend would jump), so they
+      // can only be as close as the source's end and start poses are; KNOWN: up to ~45 on the gesturing talk clips.
+      expect(worstSeam, `${c.name} seam`).toBeLessThan(50);
+    }
+    console.log(report.join('\n'));
+  });
+
+  it('walking, the arms hang and swing: wrists near hip height and elbows bent under 40 degrees on average', () => {
+    const c = clip('walk');
+    const report: string[] = [];
+    for (let body = 0; body < m.bodies.length; body++) {
+      let wrist = 0, elbow = 0, hip = 0, n = 0;
+      for (let k = 0; k < c.frames; k++) {
+        const at = (s: string): V3 => joint(body, c.start + k, bone(s));
+        hip += (at('upperleg01.L')[1] + at('upperleg01.R')[1]) / 2;
+        for (const s of ['L', 'R']) {
+          wrist += at(`wrist.${s}`)[1];
+          elbow += angleDeg(sub(at(`lowerarm01.${s}`), at(`upperarm01.${s}`)), sub(at(`wrist.${s}`), at(`lowerarm01.${s}`)));
+          n++;
+        }
+      }
+      const wr = wrist / n, hp = hip / c.frames, el = elbow / n;
+      report.push(`walk ${m.bodies[body].name}: wrist ${((wr - hp) * 100).toFixed(1)} cm from the hip, elbow ${el.toFixed(1)} deg`);
+      expect(wr - hp, m.bodies[body].name).toBeGreaterThan(-0.25);
+      expect(wr - hp, m.bodies[body].name).toBeLessThan(0.05);
+      expect(el, m.bodies[body].name).toBeLessThan(40);
     }
     console.log(report.join('\n'));
   });

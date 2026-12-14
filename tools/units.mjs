@@ -146,6 +146,48 @@ const jointPos = (skel, pos, name) => {
 };
 
 /**
+ * Step 7b2: relaxed hands. MakeHuman's rest fingers are straight and the game skeleton folds them into the wrist, so
+ * the hands looked stiff. Each finger (not the thumb) is bent towards the palm at its three joints in the rest mesh,
+ * skinned by MakeHuman's own finger weights; the little finger curls a little more than the index, as a hand at rest.
+ */
+const CURL_DEG = [10, 20, 12];
+function curlFingers(skel, weights, P) {
+  for (const side of ['L', 'R']) {
+    const J = (n) => jointPos(skel, P, skel.bones[`${n}.${side}`].head);
+    const wrist = J('wrist');
+    const knuckles = v3.sub(J('finger2-1'), J('finger5-1'));
+    for (let f = 2; f <= 5; f++) {
+      const heads = [1, 2, 3].map((k) => J(`finger${f}-${k}`));
+      const d = v3.norm(v3.sub(heads[2], heads[0]));
+      // The palm faces the body's middle (the arms hang in the rest pose).
+      let n = v3.norm(v3.cross(d, knuckles));
+      if (n[0] * -wrist[0] < 0) n = v3.mul(n, -1);
+      const axis = v3.norm(v3.cross(d, n));
+      const extra = (f - 2) * 3;
+      // Transform of segment s (1..3): rotations at joints s..1, the outermost applied first.
+      const xf = (v, s) => {
+        let p = v;
+        for (let k = s; k >= 1; k--) {
+          const q = quat.axisAngle(axis, ((CURL_DEG[k - 1] + extra) * Math.PI) / 180);
+          p = v3.add(heads[k - 1], quat.rotate(q, v3.sub(p, heads[k - 1])));
+        }
+        return p;
+      };
+      const moved = new Map();
+      for (let s = 1; s <= 3; s++) {
+        for (const [vi, w] of weights[`finger${f}-${s}.${side}`] ?? []) {
+          const m = moved.get(vi) ?? { acc: [0, 0, 0], w: 0 };
+          m.acc = v3.add(m.acc, v3.mul(v3.sub(xf(P[vi], s), P[vi]), w));
+          m.w += w;
+          moved.set(vi, m);
+        }
+      }
+      for (const [vi, m] of moved) P[vi] = v3.add(P[vi], m.acc);
+    }
+  }
+}
+
+/**
  * Builds one body: morph, scale to metres and exact height (soles at y = 0, pelvis over the origin), rest heads of the
  * 38 bones, and per-vertex top-4 bone weights (whole mesh).
  */
@@ -163,6 +205,7 @@ export function buildBody(src, body) {
   const s = body.height / (hi - lo);
   const rootJ = jointPos(skel, pos, skel.bones.root.head);
   const P = pos.map((p) => [(p[0] - rootJ[0]) * s, (p[1] - lo) * s, (p[2] - rootJ[2]) * s]);
+  curlFingers(skel, weights, P);
   // Rest heads (metres).
   const head = BONES.map(([n]) => {
     if (n.startsWith('toe.')) {
@@ -193,7 +236,9 @@ export function buildBody(src, body) {
       bw[i * 4 + k] = w / sum;
     });
   }
-  return { body, P, head, headTail, bi, bw, scale: s * DM };
+  // Middle-finger knuckles (the hand's direction, for the retarget check and test).
+  const handTip = ['L', 'R'].map((sd) => jointPos(skel, P, skel.bones[`finger3-1.${sd}`].head));
+  return { body, P, head, headTail, handTip, bi, bw, scale: s * DM };
 }
 
 // ---------------- meshes ----------------
@@ -940,7 +985,7 @@ const BVH_OF = {
     const S = s === 'L' ? 'Left' : 'Right';
     return [
       [`clavicle.${s}`, `${S}Shoulder`], [`shoulder01.${s}`, `${S}Shoulder`], [`upperarm01.${s}`, `${S}Arm`], [`upperarm02.${s}`, `${S}Arm`],
-      [`lowerarm01.${s}`, `${S}ForeArm`], [`lowerarm02.${s}`, `${S}ForeArm`], [`wrist.${s}`, `${S}Hand`],
+      [`lowerarm01.${s}`, `${S}ForeArm`], [`lowerarm02.${s}`, `${S}ForeArm`], [`wrist.${s}`, `${S}FingerBase`],
       [`pelvis.${s}`, `${s}HipJoint`], [`upperleg01.${s}`, `${S}UpLeg`], [`upperleg02.${s}`, `${S}UpLeg`],
       [`lowerleg01.${s}`, `${S}Leg`], [`lowerleg02.${s}`, `${S}Leg`], [`foot.${s}`, `${S}Foot`], [`toe.${s}`, `${S}ToeBase`],
     ];
@@ -953,16 +998,63 @@ const BVH_OF = {
  */
 export const CLIPS = [
   { name: 'idle-a', file: '77_02', kind: 'loop', period: [3.5, 5], from: 1, to: 7.5 },
-  { name: 'idle-b', file: '111_28', kind: 'loop', period: [3.5, 5], from: 1, to: 15 },
+  // (Step 7b2: 111_28 had the arms folded across the chest, and blends into and out of it read as chicken wings.)
+  { name: 'idle-b', file: '82_08', kind: 'loop', period: [3.5, 5], from: 0.5, to: 7 },
   { name: 'idle-c', file: '113_21', kind: 'loop', period: [3.5, 5], from: 1, to: 11 },
-  { name: 'walk', file: '08_05', kind: 'loop', period: [0.9, 1.4], from: 0.6, to: 2.4, gait: true },
-  { name: 'run', file: '16_45', kind: 'loop', period: [0.55, 0.9], from: 0.15, to: 1.1, gait: true },
-  { name: 'walk-up', file: '74_14', kind: 'loop', period: [0.9, 1.6], from: 0.8, to: 3.4, gait: true },
+  // Step 7b2: the idle stroll and the task jog come from one subject (35), so the styles match; both are even (each
+  // stance's own speed within 5 % of the other's). The 7b walk (08_05) was a long striding walk.
+  { name: 'walk', file: '35_01', kind: 'loop', period: [0.9, 1.5], from: 0.4, to: 2.9, gait: true },
+  { name: 'run', file: '35_18', kind: 'loop', period: [0.55, 0.9], from: 0.15, to: 1.4, gait: true },
+  { name: 'walk-up', file: '74_18', kind: 'loop', period: [0.9, 1.6], from: 0.8, to: 3.8, gait: true },
   // (Start and stop windows cut from 131_01 "start walk stop" were squats and arm waving, not a start or a stop: the
   // game blends idle into the walk cycle and back instead.)
   { name: 'turn-left', file: '69_16', kind: 'turn', len: 1.6 },
+  // Step 7b2, talking: speakers gesture (two takes and one mirrored), listeners stand and shift (three takes).
+  { name: 'talk-a', file: '18_08', kind: 'loop', period: [3.5, 5], from: 9.5, to: 14.8 },
+  { name: 'talk-b', file: '19_08', kind: 'loop', period: [3.5, 5], from: 11, to: 16.8 },
+  { name: 'listen-a', file: '18_08', kind: 'loop', period: [3.5, 5], from: 1.5, to: 9.5 },
+  { name: 'listen-b', file: '140_06', kind: 'loop', period: [3.5, 5], from: 10, to: 18 },
+  { name: 'listen-c', file: '137_28', kind: 'loop', period: [3.5, 5], from: 17.5, to: 23.5 },
 ];
 const FPS = 30;
+export const bvhFile = (clip) => `${clip.dir ?? CMU}/${clip.file}.bvh`;
+
+/**
+ * Matching bone pairs for the retarget check and test: [game bone, game bone (or 'hand'), BVH joint, BVH joint]. A
+ * pair compares the world direction from the first to the second (for 'hand': the wrist to the middle knuckle).
+ */
+export const segmentPairs = [
+  ['root', 'spine01', 'Hips', 'Spine1'],
+  ['neck01', 'head', 'Neck', 'Head'],
+  ...['L', 'R'].flatMap((s) => {
+    const S = s === 'L' ? 'Left' : 'Right';
+    return [
+      [`clavicle.${s}`, `upperarm01.${s}`, `${S}Shoulder`, `${S}Arm`],
+      [`upperarm01.${s}`, `lowerarm01.${s}`, `${S}Arm`, `${S}ForeArm`],
+      [`lowerarm01.${s}`, `wrist.${s}`, `${S}ForeArm`, `${S}Hand`],
+      [`wrist.${s}`, 'hand', `${S}Hand`, `${S}HandIndex1`],
+      [`upperleg01.${s}`, `lowerleg01.${s}`, `${S}UpLeg`, `${S}Leg`],
+      [`lowerleg01.${s}`, `foot.${s}`, `${S}Leg`, `${S}Foot`],
+      [`foot.${s}`, `toe.${s}`, `${S}Foot`, `${S}ToeBase`],
+    ];
+  }),
+];
+
+/**
+ * The source pose behind baked frame k, as it would stand in our clip: BVH joint world positions (metres, the clip's
+ * yaw, turned about y so the hips face as ours do), for comparing directions.
+ */
+export function sourceJoints(bvh, map, baked, k) {
+  const { t0, n, yaw, k0 } = baked.window;
+  const t = t0 + (baked.loop ? (baked.window.warp ? baked.window.warp[(k + k0) % n] : (k + k0) % n) : k) / FPS;
+  const f = Math.min(bvh.frames.length - 1, Math.max(1, Math.round(1 + t / bvh.frameTime)));
+  const P = bvhPose(bvh, f);
+  const yq = quat.axisAngle([0, 1, 0], yaw);
+  const srcRoot = quat.mul(yq, quat.mul(P.rot[map.hips], map.tInv[map.hips]));
+  const turn = quat.axisAngle([0, 1, 0], quat.yaw(baked.frames[k].rot[0]) - quat.yaw(srcRoot));
+  const q = quat.mul(turn, yq);
+  return { pos: P.pos.map((p) => quat.rotate(q, v3.mul(p, map.scale))) };
+}
 
 /** Retargets one BVH frame (any fractional frame, nearest) onto a body: world rotations and positions of the 38 bones. */
 function retargetFrame(bvh, frame, map, body, scale, yaw) {
@@ -1009,10 +1101,17 @@ export function makeMap(bvh, body) {
     const parentA = parentName ? A[BONE_INDEX[parentName]] : quat.id();
     // The spine, neck and head take the BVH's turns as they are (no shape matching): the subject's T-pose spine
     // curve differs from MakeHuman's by 10-30 degrees a bone, which bent the body backwards and the head up.
-    if (j < 0 || n === 'root' || /^(spine|neck|head)/.test(n)) { A[b] = quat.id(); return; }
+    // (Step 7b2: the neck now matches the source's direction like the limbs; only the head keeps the plain turns, and its
+    // average tilt is taken out in bakeClip.)
+    // Step 7b2: the clavicles too. The CMU shoulder segment runs from the neck's base out and ~22 degrees up, and
+    // matching MakeHuman's clavicle to it shrugged every Kin's shoulders 9 cm up (a large part of the chicken-wing
+    // look): they keep the rest shape and take the source's shoulder motion only.
+    if (j < 0 || n === 'root' || /^(spine|head|clavicle|shoulder01)/.test(n)) { A[b] = quat.id(); return; }
     // Rest direction of the game bone: to its MakeHuman tail (or the next game bone).
     const child = BONES.findIndex(([, p]) => p === n);
-    const restDir = child >= 0 ? v3.norm(v3.sub(body.head[child], body.head[b])) : null;
+    // The hand (no child bone): towards the middle knuckle, so it points along the source's hand (step 7b2; it was up to
+    // 54 degrees off, bent back at the wrist).
+    const restDir = child >= 0 ? v3.norm(v3.sub(body.head[child], body.head[b])) : n.startsWith('wrist') ? v3.norm(v3.sub(body.handTip[n.endsWith('L') ? 0 : 1], body.head[b])) : null;
     const tDir = firstChildFar(j);
     // End bones (wrist, toe, head) have no direction to match: they keep their parent's alignment, so they stay
     // in line with it instead of bending by the parent's rest-to-T turn.
@@ -1039,7 +1138,7 @@ const dist2 = (a, b) => a.reduce((s, x, k) => s + (x - b[k]) ** 2, 0);
  * contacts: [[L, R] per frame], loop }.
  */
 export function bakeClip(clip, body, cache, fixed = null) {
-  const bvh = cache[clip.file] ??= readBvh(`${CMU}/${clip.file}.bvh`);
+  const bvh = cache[clip.file] ??= readBvh(bvhFile(clip));
   const map = makeMap(bvh, body);
   const step = 1 / FPS / bvh.frameTime; // source frames per output frame
   const at = (t) => Math.min(bvh.frames.length - 1, Math.max(1, Math.round(1 + t / bvh.frameTime)));
@@ -1126,7 +1225,7 @@ export function bakeClip(clip, body, cache, fixed = null) {
   // out its average, so on average the head sits as in the MakeHuman rest pose.
   {
     const chest = BONE_INDEX.spine01;
-    for (const nm of ['neck01', 'neck02', 'neck03', 'head']) {
+    for (const nm of ['head']) {
       const b = BONE_INDEX[nm];
       const rel = frames.map((f) => quat.mul(quat.inv(f.rot[chest]), f.rot[b]));
       const sum = [0, 0, 0, 0];
@@ -1198,6 +1297,54 @@ export function bakeClip(clip, body, cache, fixed = null) {
     if (vs.length) speed = vs[vs.length >> 1];
     contacts = contactsAt();
   }
+  // Step 7b2: per-stance time-warp. In a real capture the left and right stances move back under the body at slightly
+  // different speeds (the 7b run: 3.9 and 4.2 m/s), so no one cycle speed plants both feet. Each stance is slowed or
+  // sped up so its planted toe moves back at one ground speed v; the swing frames take up the rest of the cycle, which
+  // keeps the frame count (every body shares the rows' layout). warp[m] = the source frame (fractional) of output frame m.
+  let warp = null;
+  if (clip.gait) {
+    const own = new Array(N).fill(0), cnt = new Array(N).fill(0);
+    ['L', 'R'].forEach((s, i) => {
+      const tb = BONE_INDEX[`toe.${s}`];
+      const on = (j) => contacts[((j % N) + N) % N][i];
+      for (let k = 0; k < N; k++) {
+        if (!on(k) || on(k - 1)) continue;
+        let e = k;
+        while (on(e + 1) && e - k < N) e++;
+        if (e - k < 3) continue;
+        const z = (r) => frames[((r % N) + N) % N].pos[tb][2];
+        const sp = -(z(e - 1) - z(k + 1)) / ((e - k - 2) / FPS);
+        if (!(sp > 0.2)) continue;
+        for (let r = k; r <= e; r++) { own[r % N] += sp; cnt[r % N]++; }
+      }
+    });
+    const sbar = own.map((x, k) => (cnt[k] ? x / cnt[k] : 0));
+    const free = sbar.filter((x) => !x).length;
+    if (free < N && sbar.some(Boolean)) {
+      const v = sbar.reduce((a, x) => a + x, 0) / (N - free);
+      // Output frames spent on each source frame (stance: own / v; swing: 1), clamped, then scaled back to N in all.
+      let dt = sbar.map((x) => (x ? Math.min(1.35, Math.max(0.75, x / v)) : 1));
+      const sum = dt.reduce((a, x) => a + x, 0);
+      dt = dt.map((x) => (x * N) / sum);
+      const T = [0];
+      for (let k = 0; k < N; k++) T.push(T[k] + dt[k]);
+      warp = [];
+      const src = frames.map((f) => ({ rot: f.rot.map((q) => [...q]), pos: f.pos.map((p) => [...p]) }));
+      for (let m = 0, k = 0; m < N; m++) {
+        while (T[k + 1] <= m) k++;
+        const u = k + (m - T[k]) / dt[k];
+        warp.push(u);
+        const a = src[Math.floor(u) % N], b = src[(Math.floor(u) + 1) % N], f = u - Math.floor(u);
+        for (let bb = 0; bb < BONES.length; bb++) {
+          frames[m].rot[bb] = quat.norm(quat.slerp(a.rot[bb], quat.align(b.rot[bb], a.rot[bb]), f));
+          frames[m].pos[bb] = v3.lerp(a.pos[bb], b.pos[bb], f);
+        }
+      }
+      // The ground speed after the warp: the stances' mean (scaled as the swing frames were).
+      speed = (v * sum) / N;
+      contacts = contactsAt();
+    }
+  }
   // Gait loops start where the left foot comes down, so walk and run share their phase (the game blends them).
   let k0 = 0;
   if (clip.gait) {
@@ -1207,7 +1354,7 @@ export function bakeClip(clip, body, cache, fixed = null) {
       contacts.push(...contacts.splice(0, k0));
     }
   }
-  return { name: clip.name, kind: clip.kind, frames, speed, contacts, loop: clip.kind === 'loop', source: `${clip.file} @ ${t0.toFixed(2)} s`, window: { t0, n, yaw, k0 } };
+  return { name: clip.name, file: clip.file, kind: clip.kind, frames, speed, contacts, loop: clip.kind === 'loop', source: `${clip.file} @ ${t0.toFixed(2)} s`, window: { t0, n, yaw, k0, warp } };
 }
 
 /** Mirrors a baked clip left to right (bones swapped, x flipped): the right turn from the left one. */
@@ -1217,7 +1364,7 @@ export function mirrorClip(c, name) {
     rot: BONES.map((_, b) => { const q = f.rot[swap[b]]; return [q[0], -q[1], -q[2], q[3]]; }),
     pos: BONES.map((_, b) => { const t = f.pos[swap[b]]; return [-t[0], t[1], t[2]]; }),
   }));
-  return { ...c, name, frames, contacts: c.contacts.map(([l, r]) => [r, l]), source: c.source + ' mirrored' };
+  return { ...c, name, frames, mirrored: true, contacts: c.contacts.map(([l, r]) => [r, l]), source: c.source + ' mirrored' };
 }
 
 // ---------------- export ----------------
@@ -1265,12 +1412,16 @@ function writeAll(bodies, clipsPerBody) {
       name: B.body.name, man: B.body.g === 1, height: B.body.height, age: B.body.age,
       head: B.head.map((h) => h.map((x) => +x.toFixed(4))),
       crown: B.headTail.map((x) => +x.toFixed(4)),
+      handTip: B.handTip.map((h) => h.map((x) => +x.toFixed(4))),
       eyes: eyes.map((x) => +x.toFixed(4)),
       lods,
     });
   }
   // Animation rows: body-major, then every clip's frames. Each row: per bone, q (xyzw) and t (xyz, 0) as half floats.
-  const clips = clipsPerBody[0].map((c, i) => ({ name: c.name, kind: c.kind, loop: c.loop, frames: c.frames.length, rows: c.frames.length + (c.loop ? 1 : 0), speed: +c.speed.toFixed(3), speeds: clipsPerBody.map((cs) => +cs[i].speed.toFixed(3)), source: c.source, contacts: c.contacts.map(([l, r]) => l + 2 * r).join('') }));
+  const clips = clipsPerBody[0].map((c, i) => ({ name: c.name, kind: c.kind, loop: c.loop, frames: c.frames.length, rows: c.frames.length + (c.loop ? 1 : 0), speed: +c.speed.toFixed(3), speeds: clipsPerBody.map((cs) => +cs[i].speed.toFixed(3)), source: c.source, contacts: c.contacts.map(([l, r]) => l + 2 * r).join(''),
+    // Step 7b2, for the retarget test: the source window (shared) and each body's stance time-warp (gait clips).
+    file: c.file, mirrored: !!c.mirrored, window: c.window ? { t0: c.window.t0, n: c.window.n, yaw: c.window.yaw, k0: c.window.k0 } : null,
+    warps: c.window?.warp ? clipsPerBody.map((cs) => cs[i].window.warp.map((u) => +u.toFixed(4))) : null }));
   let start = 0;
   for (const c of clips) { c.start = start; start += c.rows; }
   for (const cs of clipsPerBody) cs.forEach((c, i) => { if (c.frames.length !== clips[i].frames) throw new Error(`${c.name}: ${c.frames.length} frames, body 0 has ${clips[i].frames}`); });
@@ -1337,6 +1488,7 @@ if (process.argv[1] && process.argv[1].endsWith('units.mjs')) {
     bodies.push({ B, levels, eyes: Lm.eyes });
     const clips = CLIPS.map((c, i) => bakeClip(c, B, cache, clipsPerBody[0]?.[i].window ?? null));
     clips.push(mirrorClip(clips.find((c) => c.name === 'turn-left'), 'turn-right'));
+    clips.push(mirrorClip(clips.find((c) => c.name === 'talk-a'), 'talk-c'));
     const setup = carrySetup(B);
     clips.push(...clips.map((c) => ({ ...carryClip(c, B, setup), name: c.name + '+carry' })));
     clipsPerBody.push(clips);

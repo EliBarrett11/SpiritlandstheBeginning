@@ -164,6 +164,9 @@ try {
   // and the worst frame while each view records.
   const kinViews = [
     ['close', () => { const g = window.__game; g.setView({ dir: g.standInDir(0), altitude: 0, heading: 250 }); }],
+    // Step 7b2: village life spreads the Kin over the whole village (Kin 0 can be at its edge, with few people near):
+    // this is the close view over the village centre, where talk groups gather (the most Kin at the close level).
+    ['crowd', () => { const g = window.__game; g.setView({ dir: g.villages[0], altitude: 0, heading: 250 }); }],
     ['mid', () => { const g = window.__game; g.setView({ dir: g.villages[0], altitude: 70, heading: 250 }); }],
     ['planet', () => { const g = window.__game; g.setView({ dir: g.villages[0], altitude: 1e9, heading: 0 }); }],
   ];

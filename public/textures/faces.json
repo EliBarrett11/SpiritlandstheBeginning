@@ -1,0 +1,252 @@
+{
+ "size": 512,
+ "layers": 8,
+ "eyeV": 0.36,
+ "eyeHalf": 0.14,
+ "faces": [
+  {
+   "body": 0,
+   "sheet": "man",
+   "cell": 1,
+   "eyes": [
+    [
+     887,
+     257
+    ],
+    [
+     1027,
+     257
+    ]
+   ],
+   "browsFirst": false
+  },
+  {
+   "body": 1,
+   "sheet": "man",
+   "cell": 2,
+   "eyes": [
+    [
+     258,
+     877
+    ],
+    [
+     402,
+     877
+    ]
+   ],
+   "browsFirst": false
+  },
+  {
+   "body": 2,
+   "sheet": "man",
+   "cell": 3,
+   "eyes": [
+    [
+     882,
+     877
+    ],
+    [
+     1026,
+     877
+    ]
+   ],
+   "browsFirst": false
+  },
+  {
+   "body": 3,
+   "sheet": "man",
+   "cell": 0,
+   "eyes": [
+    [
+     255,
+     257
+    ],
+    [
+     395,
+     257
+    ]
+   ],
+   "browsFirst": false
+  },
+  {
+   "body": 4,
+   "sheet": "woman",
+   "cell": 1,
+   "eyes": [
+    [
+     871,
+     267
+    ],
+    [
+     1019,
+     267
+    ]
+   ],
+   "browsFirst": false
+  },
+  {
+   "body": 5,
+   "sheet": "woman",
+   "cell": 2,
+   "eyes": [
+    [
+     258,
+     884
+    ],
+    [
+     402,
+     884
+    ]
+   ],
+   "browsFirst": false
+  },
+  {
+   "body": 6,
+   "sheet": "woman",
+   "cell": 3,
+   "eyes": [
+    [
+     886,
+     884
+    ],
+    [
+     1028,
+     884
+    ]
+   ],
+   "browsFirst": false
+  },
+  {
+   "body": 7,
+   "sheet": "woman",
+   "cell": 0,
+   "eyes": [
+    [
+     249,
+     268
+    ],
+    [
+     395,
+     268
+    ]
+   ],
+   "browsFirst": false
+  }
+ ],
+ "files": {
+  "colour": {
+   "file": "faces-colour.bc3",
+   "format": "bc3",
+   "bytes": 2796416,
+   "levels": [
+    {
+     "size": 512,
+     "offset": 0,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 2097152,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 2621440,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 2752512,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 2785280,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 2793472,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 2795520,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 2796032,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 2796160,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 2796288,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "shape": {
+   "file": "faces-shape.bc3",
+   "format": "bc3",
+   "bytes": 2796416,
+   "levels": [
+    {
+     "size": 512,
+     "offset": 0,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 2097152,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 2621440,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 2752512,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 2785280,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 2793472,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 2795520,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 2796032,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 2796160,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 2796288,
+     "bytesPerLayer": 16
+    }
+   ]
+  }
+ }
+}

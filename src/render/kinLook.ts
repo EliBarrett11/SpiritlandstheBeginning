@@ -31,6 +31,13 @@ export interface KinLook {
   /** 0..2: which idle clip, and where in it this person starts. */
   idle: number;
   idlePhase: number;
+  /** Step 7b2. Size (and so stride) 0.96..1.04 of the body's; arm swing 0.85..1.15; stoop (rad, older people). */
+  stride: number;
+  swing: number;
+  stoop: number;
+  /** Talk manner: which talk / listen clip first (0..2), and how often this person nods (0..1). */
+  manner: number;
+  nod: number;
 }
 
 /** Ages of the 8 bodies (older people go grey more often). */
@@ -67,11 +74,16 @@ export function kinLook(seed: number): KinLook {
   const old = BODY_AGE[body] > 45;
   const grey = seedU(seed, 4) < (old ? 0.6 : 0.03);
   const hairTone = grey ? 3 : seedU(seed, 5) * 2.2;
-  const beard = man ? pick(seedU(seed, 6), [35, 40, 25]) : 0;
+  // Step 7b2: facial hair comes with the face photo (tools/faceTextures.mjs: bodies 0 and 2 are bearded). The beard
+  // cards sat on it like a flat box, so they are off (the field stays for the unit viewer).
+  const beard = 0;
   const neck = Math.floor(seedU(seed, 7) * 4) & 3;
   const tint = seedU(seed, 8);
   const idle = Math.floor(seedU(seed, 9) * 3);
-  return { body, man, skin, hair, hairTone, beard, neck, tint, idle, idlePhase: seedU(seed, 10) };
+  const stride = 0.96 + seedU(seed, 11) * 0.08;
+  const swing = 0.85 + seedU(seed, 12) * 0.3;
+  const stoop = old ? 0.06 + seedU(seed, 13) * 0.06 : 0;
+  return { body, man, skin, hair, hairTone, beard, neck, tint, idle, idlePhase: seedU(seed, 10), stride, swing, stoop, manner: Math.floor(seedU(seed, 14) * 3), nod: seedU(seed, 15) };
 }
 
 /** What makes two people look alike from a distance: body, skin band, hair style and colour band, beard. */

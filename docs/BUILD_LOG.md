@@ -4,6 +4,260 @@ Newest entry at the top.
 
 ---
 
+## Step 7b2 — The Kin move like people (2026-12-14)
+
+### What was built
+**Part 1: arms (the "chicken wing").**
+- **New check tool:** `npm run units:check` (`tools/retargetCheck.mjs`).
+  - It draws source and retargeted stick figures per clip to `docs/shots/step-07b2/retarget-check-<clip>.png`.
+  - `--try=file:kind:p0,p1:from,to[:gait]` with `DIR=` tries candidate takes; `BODY=n` picks a body.
+- **The cause was not direction retargeting.** The retargeted arms already matched the capture within 1–8°. The real causes:
+  - **Arms folded across the chest:** idle-b (111_28) has them that way. One Kin in three used it, and every start and stop blended through it.
+  - **A striding walk:** 08_05 is a long, swinging stride.
+  - **Shrugged shoulders:** matching the clavicles raised the shoulders 9 cm.
+  - **Hands bent 25–54°:** the wrist was mapped to the BVH hand rather than the finger base.
+- **Fixes:**
+  - New takes for walk, jog, walk-up and idle-b (below).
+  - The clavicles and spine keep the rest shape and take only the motion's change.
+  - The wrist maps to `FingerBase`.
+  - Fingers rest relaxed and curled (10–20°, more towards the little finger).
+- **Seams:** the seam frames of loops are blended. The retarget test allows them up to 50° (worst is 24.9°, talk-b); the rest of every clip must be within 10°.
+
+**Part 2: gait.**
+- **Clips:**
+
+  | Role | CMU take | What it is |
+  |---|---|---|
+  | walk | 35_01 | an even, everyday walk |
+  | run | 35_18 | a steady jog |
+  | walk-up | 74_18 | walking up a slope |
+  | idle-b | 82_08 | standing |
+  | talk-a, talk-b | 18_08, 19_08 | a speaker's gestures |
+  | listen-a, b, c | 18_08, 140_06, 137_28 | listening |
+
+  talk-c is talk-a mirrored. 08_05, 16_45, 74_14 and 111_28 were removed. Sources and roles are in `docs/LICENSES.md`.
+- **Per-stance time-warp** (gait clips, in the bake): each stance plays at its own speed, so both feet plant.
+  - Frame steps are clamped to 0.75–1.35× and renormalised.
+  - Foot drift is now **at most 1.9 cm/s along the way of travel for walk, walk-up and run** (7b's run was 23–40 cm/s). The test limit is now 5 cm/s for all three.
+- **Speeds in the rules:**
+  - Orders and task trips always jog at **25 cm per tick (2.5 m/s)**.
+  - Strolls are **13 cm per tick (1.3 m/s) ± 10 % per Kin**.
+  - Each Kin carries `running` (the gait) in the rules.
+- **On screen:**
+  - Walk ↔ jog eases over 0.3 s from the rules' gait.
+  - A stop plays a settle step: the cycle runs on, slowing, while the gait fades.
+  - **R** (or `__game.kin.taskRun(ids)`) sends the selected Kin on a task run: a jog to a place in their village 15–30 m away, then back to village life.
+- **Per-Kin variation:**
+  - size, and with it stride, ±4 % (a per-instance scale; the stride is matched to it, so feet stay planted);
+  - arm swing 0.85–1.15× (the CPU-posed close Kin);
+  - older bodies stoop a little (0.06–0.12 rad at the chest, head kept level).
+
+**Part 3: village life (`src/sim/units.ts`; integers only, seeded Rng).**
+- **Friendly area per village:** grid points joined to the centre within village radius + 10 m.
+  - No point closer than 30 cm above the water line, or next to water.
+  - No neighbour more than 1.5 m higher or lower (cliff edges).
+  - Kin in village life never step or get pushed out of it.
+- **Places to stroll to:** the centre, the Campfire spot (6 m out), Hut doors, the tree line and the shore. A stroll goes at least 8 m, then pauses 5–15 s there.
+- **Shares:** each time a Kin's current thing ends, it picks whatever its village is shortest of. A village well short of strollers or talkers also starts a few standing Kin early.
+- **Talk groups:**
+  - **Forming:** a Kin joins a group with room within 10 m, or gathers 1–4 standing Kin within 8 m (sizes 2 / 3 / 4 / 5 weighted 45 / 25 / 20 / 10). The group's size is capped by room left in the talk share.
+  - **The ring:** members stand in a ring 1.3–1.4 m apart, facing its centre. Places go to the nearest member, and the ring turns to fit where they stand.
+  - **Leaving:** talkers leave after 10–40 s. The ring closes up when someone leaves, and a group left with one person breaks up.
+  - **Speakers:** they take turns of 2–6 s.
+  - **Passing chats:** two strollers meeting head-on sometimes stop for a 5–12 s chat.
+- **Calm steering:**
+  - The heading turns at most 20° a tick.
+  - The wish is smoothed over a few ticks (no flip-flopping).
+  - Walkers meeting keep to their right, with a sidestep, and walk round talk rings.
+  - A standing Kin is only shuffled aside after 3 ticks of pressure, without turning.
+  - Talkers turn to face their ring.
+- **Spawning:** village-life Kin are spread over the whole friendly area, at least 1 m apart.
+
+**On screen (`src/render/kin.ts`).**
+- **Talking and listening:** standing talkers play the talk clips (the speaker's clip changes each turn), listeners the listen clips. Each change fades over 0.6 s, and each Kin is at its own place in the clip.
+- **Code layers on the 40 CPU-posed Kin:**
+  - listeners look at the speaker, and the speaker looks from one listener to the next;
+  - nods: listeners every 1.4–5 s, speakers less often;
+  - a laugh now and then: shoulders up and a bobbing head;
+  - a slow weight shift for listeners.
+- **Selection and orders:** the selection ring is bolder (a bright band with a soft glow), and a faint shrinking ring marks a move order's target for 1.6 s.
+
+**Part 4: detail pass.**
+- **New T6 tiles (`npm run textures`, unit array now 8 layers):**
+  - **smoked hide:** already seamless; its height map lines up (shift 0, −1 px);
+  - **wraps:** made seamless along its bands; height map shifted onto the colour;
+  - **hide trims:** four strips, tiled left to right only, height from brightness.
+- **Faces (`tools/faceTextures.mjs`, new):**
+  - **Finding them:** each face is found on the uneven sheets by its eyes, then turned and scaled so the eyes land at fixed points. That gives 22.7 texels per cm.
+  - **The cut:** face only, hairline to chin and ear to ear. Beards stay in below the nose; the flat grey ground is cut out.
+  - **Shading and tone:** shading is removed by dividing by a heavy blur taken over skin only. What's stored is the detail as a ratio to the local skin. The game multiplies it onto each Kin's own skin tone (the tone match), and the removed shading returns as an AO map and a soft normal map.
+  - **On the head:** one face per body (youngest bodies, youngest faces), projected from the front through each body's eye points. It blends into `t5_skin` at the hairline, ears and chin.
+  - **Eyes and paint:** the eyes take the photo's iris and lids, whites held down. Ochre paint is drawn on top as two crisp 2 mm stripes per cheekbone.
+- **Beards:** bodies 0 and 2 have bearded faces, so the beard cards are off. They sat on the photo beard like a flat box.
+- **Clothes:**
+  - Hide pieces use the smoked hide at half contrast; at full contrast its folds read as crumpled stone.
+  - A 6 cm trim band runs at the tunic hem.
+  - Four outfits come from the tunic tint: pale with a stitched hem; smoked and fringed; smoked, frayed, with leg wraps; dark, laced, with leg wraps.
+  - The sash dye is a third greyer and darker.
+- **Skin and light:**
+  - Skin roughness 0.5 → 0.64.
+  - A faint rim light on everything but hair.
+  - Fingers relaxed and curled (from Part 1).
+- **Filtering and detail levels:**
+  - The close level reaches 30 m (was 18 m; levels now 30 / 70 / 220 m), for at most the nearest 80 Kin (`MAX_CLOSE`). In a dense crowd its edge eases in, never below 15 m; see Perf.
+  - Anisotropic filtering 16× on the Kin tiles and faces; 8× on hair cards (was 4×).
+
+### Measured (4a)
+| | |
+|---|---|
+| Kin tiles | 1024² × 8 layers: skin 0.25 m tile → **41 texels/cm**; smoked hide 0.6 m → 17/cm; wraps 0.3 m → 34/cm; trims 0.24 m → 43/cm |
+| Faces | 512² × 8 layers → **22.7 texels/cm** |
+| Formats | colour BC1, normal and surface BC5, faces BC3; full mipmaps; trilinear + 16× anisotropic |
+| Unit texture memory | tiles 26.7 MB + faces 5.3 MB + hair cards 5.6 MB = **37.6 MB** (budget 96) |
+| Levels by zoom | closest zoom: 40 with IK + 41 close, 340 mid, 40 far; over the village centre: 40 + 41, 393 mid, 21 far; 70 m: 400 far; planet: stand-ins |
+
+The 7b blur was mostly the close level ending at 18 m and the faces having no texture at all; the tile texel density was already high. **Not done: BC7.** There is no BC7 encoder in the tools. BC1/BC3/BC5 are kept, and a −0.5 mip bias was not tried.
+
+### Not done (honest list)
+- **4f clothes geometry:**
+  - the tunic as a separate layer with thickness;
+  - a knotted sash with one long tail;
+  - the T6 accessories (necklace, pouch, sash tail, fur shoulder piece) as geometry.
+  The outfits differ by material, trim and leg wraps only.
+- **Hair:** no denser cards, root layer or braid rework.
+- **"No head tilt in idle"** was not separately fixed.
+- **Ochre paint is on every Kin,** not only some.
+
+### Speed fix found on the way: 20 MB a frame of needless uploads
+- **The bug:** in three r187's WebGPU renderer, a buffer marked `DynamicDrawUsage` is re-uploaded whole on **every draw of every pass**, changed or not (`renderers/common/Attributes.js:162`).
+- **What it hit:** the ground cover (grass, blades, plants), the stones, the Hut fire and smoke, the Kin batches and the stand-ins were all marked that way. That's about **20 MB and 5 ms of main-thread time a frame**, since step 5b.
+- **The fix:** the flag is gone. Each buffer already sets `needsUpdate` when it changes, so it now goes up once.
+- **Result:** uploads are down to **0.2 MB and 0.56 ms a frame**. The flight's 1% low went from 28.6 to 48.8–58.7 fps.
+
+**Also fixed:**
+- **`__game.ready`** now waits for 8 drawn frames. The tools no longer time the first-frame pipeline builds; one perf run had a 1.8 s frame in its recording because of them.
+- **The perf tool** has a fourth Kin view, `crowd`: the closest zoom over the village centre, where the talk groups gather. Village life spreads the Kin out, so Kin 0's spot can be thin.
+
+### Tests
+- **`test/kinClips.test.ts`:**
+  - **Retarget:** arms, legs, spine and head point as in the source within 10° on every frame of every clip and body. Loop seam frames are allowed 50°; the worst is 24.9°. Posture offset is under 20°.
+  - **Walking arms hang and swing:** wrists near hip height, elbows bent under 40° on average.
+  - **Feet under 5 cm/s on walk, walk-up and run** (was a known failure on run and walk-up in 7b).
+- **`test/villageLife.test.ts` (new):**
+  - **Shares over 2 minutes:** 20–25 % stroll, 35–45 % talk, the rest stand. Measured: stand 36–40 %, stroll 20–23 %, talk 37–41 %.
+  - **Safety:** 0 Kin-ticks outside the friendly area.
+  - **Rings:** 1.2–1.8 m between neighbours (99.7 % in band, 107–161 cm), and speakers change.
+  - **Orders:** orders and task trips always jog; village life never does; task trips go back to life.
+  - **Calm:** the heading turns at most 20° a tick, and a standing crowd doesn't jitter.
+- **`test/units.test.ts`:** orders jog at 2.5 m/s (7.34 m in 3 s). 400 Kin never overlap, closest pair 59.5 cm.
+- **The rules with 400 Kin and 60 Huts:** 1.4 ms per tick in node, the same as 7b's rules on the same world (1.5 ms). No spikes: the worst tick in 150 s was 3.9 ms.
+- **Full `npm test`: 140 of 140 pass** (19 files), including purity.
+
+### Perf (RTX 4070 Ti Super, Chrome, WebGPU, 2560 × 1440) — `docs/perf/step-07b2.json`
+400 Kin with 60 Huts, as in 7b. This is the last of five runs; the earlier four found the upload bug and set the close cap.
+
+| | 7b | **7b2** |
+|---|---|---|
+| Average FPS (village, 30 s) | 59.82 | **59.95** |
+| 1% low / worst frame (village, 30 s) | 48.3 / 33.4 ms | **59.52 / 16.8 ms** |
+| Average GPU ms (village) | 6.55 | 6.60 |
+| Average frame, every Kin view (close, crowd, mid, planet) | 16.7 ms | **16.7 ms** (planet 17.0, one 67 ms frame) |
+| **Kin GPU ms (target 2.5)** | close 1.82 · mid 1.05 | **close 2.95 · crowd 3.76 · mid 1.16 · planet 0.07** |
+| Kin per level, close zoom | 40 IK + 47, 355 mid | 40 IK + 41, 340 mid, 40 far |
+| Kin per level, village centre | — | 40 IK + 41, 393 mid, 21 far |
+| Kin triangles, close / crowd | 2.22M | 2.12M / 2.29M |
+| Kin CPU: animation per frame (close) | 2.01 ms | 2.07 ms |
+| Kin CPU: steering per tick (browser) | ~1.6 ms | 2.7–3.2 ms |
+| Flight avg / 1% low FPS | 59.92 / 57.04 | **59.82 / 48.83** |
+| Flight worst frame | 50.1 ms | **200.2 ms** (5 of 6,825 frames over 20 ms) |
+| Unit texture memory | — | **37.6 MB** (target ≤ 96) |
+
+- **60 fps at every zoom with 400 Kin and 60 Huts.** All four Kin views average 16.7 ms, and the village recording is the best yet.
+- **Kin GPU target (2.5 ms): not met. Three fix attempts, so I stopped (rule 5):**
+  1. **The upload fix.** It cut CPU, not GPU.
+  2. **A close-level cap of 110.** Kin GPU went 4.3 → 3.4 ms close and 5.0 → 4.3 ms crowd.
+  3. **A cap of 80.** That gave 2.95 / 3.76 ms. The cap is `MAX_CLOSE`, and the close edge eases in, never below 15 m. In a thin crowd the close level still reaches 30 m.
+
+  **Measured on the way:**
+  - The pixel shader isn't the cost: one colour sample instead of the three-way blend saved only 0.1–0.2 ms.
+  - The ~360 mid-level Kin alone cost about 1.2 ms.
+  - Each close Kin costs about 0.015–0.02 ms, most likely skinning ~6,500 vertices in the main and depth passes.
+  - With about 7b's count at the close level, Kin cost ~1 ms more than 7b. The face projection and the new attributes are the likely difference, but that isn't proven.
+
+  The frame still has room (GPU ~9.7 of 16.7 ms). **For Elliott:** lower the cap, or accept ~3–4 ms for the new detail?
+- **Flight hitches vary between runs:** 1, 32 and 5 frames over 20 ms in the last three. The perf tool's own analysis of this run:
+  - the 200 ms frame and three 33 ms frames were "outside the game code (browser, compositor or OS)": the frame before did little main-thread work;
+  - one 33 ms frame was garbage collection.
+
+  The rules tick never spikes. **Please watch F3 when flying.**
+- **Steering per tick reads 2.7–3.2 ms in the browser** but 1.4 ms in node for the same world (7b: ~1.6 ms in the browser). I did not find out why; not chased further.
+
+### Shots and videos — `docs/shots/step-07b2/`
+- **Arms:**
+  - `retarget-check-<clip>.png` (`npm run units:check`): source and retargeted stick figures per clip.
+  - `walking-group-before-after.png`: the same walking group at the closest zoom, 7b on the left (chicken wings), 7b2 on the right (arms hang and swing).
+  - `walking-group-close.png`.
+- **Detail:**
+  - `detail-closest.png`: r4-1 beside the 7b and 7b2 closest-zoom crops at real pixels (2560 × 1440); the full frame is `detail-closest-full.png`.
+  - `compare.png`, `turnaround-man.png` / `-woman.png`, `detail-levels.png`, `slope-ik-off-on.png`.
+  - `faces-sheet.png`: the 8 cut faces and their masks.
+  - `textures-tiles.png`: the 8 tile layers.
+- **Game:** `carry-group.png`, `crowd-400-mid.png`, `golden-hour-close.png`, `night-close.png`.
+- **Videos** (1280 × 720, 30 fps, webm):
+  - `video-village-life.webm`: strolling, talk rings and standing;
+  - `video-talking.webm` (~15 s): a pair, then a group of four;
+  - `video-single-walk.webm`: walk, faster walk, jog and stop, then a turn;
+  - `video-task-run.webm`: R on six Kin; they jog 20 m and go back to life;
+  - `video-group-walking.webm` (re-recorded) and `video-crowd-zoom.webm`.
+- **Rerun:** `STEP=step-07b2 npm run shots:kin`, with `ONLY=` and the new keys `walkgroup, detail, singlewalk, life, talking, taskrun`.
+
+### Verdict — honest
+- **Movement: much better.**
+  - **Arms:** they hang at the sides and swing with the stride; no chicken wings.
+  - **Gaits:** walk and jog plant both feet, and walk ↔ jog blends.
+  - **Village life:** it reads as a village. People stroll to places, stand in loose rings talking with turns and gestures, and leave and join; orders and tasks jog.
+  - This is the part Elliott asked about first, and I think it's fixed.
+- **Detail: better close up, still well short of r4-1 at game zoom.**
+  - **In the viewer:** the faces are real faces now (eyes, brows, lips, beards on two bodies). The hide has grain and folds, the hem has a trim, and there are four outfits.
+  - **At the closest game zoom:** a Kin is ~100–150 px tall. The faces are a handful of pixels, and what reads is skin, tunic and sash.
+  - **Against r4-1:** the gap is mostly geometry and silhouette. r4-1 has layered, thick, ragged cloth, a big knotted sash with a long tail, a pouch, a necklace and braids; ours are thin shells on the body.
+  - **Front light:** many Kin still read as pale and bare-armed from above (r4-1 is sleeveless too). The tunic front is dark when back-lit.
+- **Not done (4f and 4b):**
+  - the tunic as a thick separate layer;
+  - the knotted sash with a hanging tail;
+  - the T6 accessories as geometry (necklace, pouch, sash tail, fur shoulder piece);
+  - denser hair;
+  - BC7 (no encoder; BC1/BC3/BC5 kept);
+  - the idle head tilt;
+  - paint on only some Kin (it's on everyone).
+
+  The face and hide work took the time; these are the next step if wanted.
+- **Kin GPU 2.95–3.76 ms against the 2.5 target: not met.** Stopped after three attempts; question for Elliott above. 60 fps holds at every zoom.
+
+### Notes for Elliott
+- Close-level count is one constant, `MAX_CLOSE` in `src/render/kin.ts` (80 now). Lower it if you'd rather keep the 2.5 ms; raise it for more full-detail Kin in a crowd.
+- The 20 MB-per-frame upload bug was in the game since step 5b. Its fix helps everything, not just the Kin.
+- `npm run textures` now ends with `tools/faceTextures.mjs`.
+- The T6 art is in `art/raw/t6`, taken from the `art/t6-unit-detail` branch.
+- **R** in the game (or `__game.kin.taskRun(ids)`) sends the selected Kin on a task run.
+
+### Time report
+| | min |
+|---|---|
+| Reading / planning | 25 |
+| Coding (rules, renderer, tools) | 120 |
+| Tests | 20 |
+| Shots / perf | 65 |
+| Fixing | 50 |
+| **Total** | **~280** |
+
+**Wasted time:**
+- Five perf runs, about 13 minutes each. One was spoiled by running tests at the same time, and one by `ready` firing before the first frames.
+- Two rounds of eye detection that found the brows.
+- Videos re-recorded for lighting and camera.
+
+---
+
 ## Step 7b — The first real Kin (2026-12-14)
 
 ### What was built

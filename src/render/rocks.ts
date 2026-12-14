@@ -199,7 +199,7 @@ function batch(shapes: ShapeSet, mat: THREE.Material, cap: number, name: string,
   const iPos = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
   const iA = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
   const iB = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
-  for (const a of [iPos, iA, iB]) a.setUsage(THREE.DynamicDrawUsage);
+  // Not DynamicDrawUsage: in three r187 WebGPU that re-uploads the whole buffer on every draw of every pass (Attributes.js), ~20 MB a frame (step 7b2). needsUpdate uploads it once when it changes.
   geom.setAttribute('iPos', iPos);
   geom.setAttribute('iA', iA);
   geom.setAttribute('iB', iB);

@@ -1,19 +1,33 @@
 /**
  * Step 7b: units on the planet. Only the Kin exist so far. Pure integer rules at the 10 Hz clock.
+ * Step 7b2: village life (idle Kin stand, stroll to places and talk in pairs and groups, inside their own village's
+ * friendly area), the jog for every order and task, and calmer steering.
  *
  * Positions are integer points on the sphere of radius SPHERE_UNITS (about 1,722 units per metre; the ground's height
  * is not part of a unit's position: the renderer puts it on the drawn ground). A unit moves in the tangent plane and
  * is put back on the sphere with an integer square root. Headings are tangent vectors of length Q.
  *
  * Steering (each tick, in index order):
- *  - a wish: towards the unit's target (slowing in the last metre) or nothing when idle;
+ *  - a wish: towards the unit's target (slowing in the last metre) or nothing when standing;
  *  - pushed aside by nearby units (a unit carrying a load pushes others harder and is pushed less, so people step
- *    aside for a carrier) and by trees, boulders and Hut walls (circles);
- *  - the heading turns towards the wish by at most TURN_DEG a tick, the speed changes by at most ACCEL a tick, and a
- *    sharp turn slows the unit down (it turns almost on the spot);
+ *    aside for a carrier) and by trees, boulders and Hut walls (circles); two walkers meeting each keep to their right;
+ *  - the wish is smoothed over a few ticks (no flip-flopping when two Kin meet), the heading turns towards it by at
+ *    most TURN a tick, the speed changes by at most ACCEL a tick, and a sharp turn slows the unit down;
  *  - uphill is slower, from the integer slope between grid points along the heading;
- *  - it never steps onto water (below WATER_CM).
+ *  - it never steps onto water (below WATER_CM); a Kin living its village life never leaves the friendly area;
+ *  - a standing Kin pressed by a crowd for a few ticks steps aside slowly, without turning (no jitter in place).
  * After everyone has moved, overlaps are pushed apart (twice), so no two bodies and no body and obstacle overlap.
+ *
+ * Village life (ORDER_WANDER, step 7b2). Each village keeps about 22 % of its Kin strolling, 40 % talking and the rest
+ * standing: when a Kin's current thing ends it picks the one its village is shortest of.
+ *  - Standing: 5-30 s (the renderer adds looking round and shifting weight).
+ *  - Strolling: to a place (the village centre, the Campfire spot, a Hut door, the tree line, a shore), at least 8 m
+ *    away, then a pause there. Only inside the friendly area: the village and 10 m round it, on dry ground well clear
+ *    of the water line (no water within a grid cell) and of cliff edges (no step of over 1.5 m to a neighbouring
+ *    point), joined to the centre. Enemy villages are far outside it.
+ *  - Talking: a Kin joins a group with room within 10 m, or gathers 1-4 standing Kin within 8 m. The group stands in
+ *    a loose ring facing its centre, 1.3-1.4 m apart; each member stays 10-40 s; the group picks who speaks in turns
+ *    of 2-6 s. Two strollers passing head-on sometimes stop for a short chat.
  *
  * Lookups: every grid point of the cube (shared edge and corner points counted once) has an id, its sphere position
  * and its 8 neighbours. A unit keeps the id of its nearest point (found by walking downhill in distance from the last
@@ -23,10 +37,10 @@
 import { cubePos, FACES, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type CubePoint } from './cube';
 import { GRID_N, MATCH_SCALE, PLANET_RADIUS_M } from './planetConstants';
 import { Rng } from './rng';
-import type { Terrain } from './terrain';
+import { VILLAGE_DIAMETER_M, type Terrain } from './terrain';
 import type { TreeList } from './trees';
 import type { BoulderList } from './boulders';
-import { DESTROYED, type Buildings } from './buildings';
+import { DESTROYED, FACING_DIRS, type Buildings } from './buildings';
 
 const N = GRID_N;
 const R = SPHERE_UNITS;
@@ -42,28 +56,42 @@ export const WALKING = 1;
 export const RUNNING = 2;
 export const ACTION_NAMES = ['idle', 'walking', 'running'] as const;
 
-/** What a unit is told to do. */
+/** What a unit is told to do. ORDER_WANDER is village life; ORDER_TASK a trip with a purpose (back to life after). */
 export const ORDER_NONE = 0;
 export const ORDER_MOVE = 1;
 export const ORDER_WANDER = 2;
+export const ORDER_TASK = 3;
+
+/** Village life: what a Kin is doing (step 7b2). */
+export const ACT_IDLE = 0;
+export const ACT_STROLL = 1;
+export const ACT_TALK = 2;
+export const ACTIVITY_NAMES = ['standing', 'strolling', 'talking'] as const;
 
 /** Length of heading vectors. */
 export const Q = 1024;
 
+/** cos x 1000 in 6 degree steps (sin k = COS60[(k + 45) % 60]); integer constants, no trig in the rules. */
+const COS60 = [1000, 995, 978, 951, 914, 866, 809, 743, 669, 588, 500, 407, 309, 208, 105, 0, -105, -208, -309, -407, -500, -588, -669, -743, -809, -866, -914, -951, -978, -995, -1000, -995, -978, -951, -914, -866, -809, -743, -669, -588, -500, -407, -309, -208, -105, 0, 105, 208, 309, 407, 500, 588, 669, 743, 809, 866, 914, 951, 978, 995];
+
 export const UNIT_RULES = {
-  /** Kin walk 2.5 m/s (MATCH_SCALE), run 4 m/s; units per tick. */
+  /** Every order and task: the jog at the Kin's match speed, 2.5 m/s (MATCH_SCALE); units per tick. */
   walk: unitsFromCm(MATCH_SCALE.kinWalkCmPerTick),
-  run: unitsFromCm(40),
+  /** Village life: a relaxed stroll, 1.3 m/s, each Kin within +-10 % (strollVar per cent). */
+  stroll: unitsFromCm(13),
+  strollVar: 10,
   /** Body radius 0.3 m. */
   bodyR: unitsFromCm(30),
-  /** Speed change per tick (full walking speed in 0.4 s). */
+  /** Speed change per tick (full speed in 0.4 s). */
   accel: unitsFromCm(7),
-  /** Most the heading turns in a tick: 30 degrees (180 degrees in about 0.6 s). cos, sin x Q. */
-  turnCos: 887,
-  turnSin: 512,
+  /** Most the heading turns in a tick: 20 degrees (180 degrees in 0.9 s). cos, sin x Q. */
+  turnCos: 962,
+  turnSin: 350,
   /** Extra room kept round other bodies, and round obstacles, when steering. */
   personalSpace: unitsFromCm(30),
   obstacleSpace: unitsFromCm(35),
+  /** Two walkers closer than this, heading at each other, each keep to their right. */
+  passWithin: unitsFromCm(300),
   /** Arrival: within this of the target, or within `arriveNear` and not getting closer for `stuckTicks`. */
   arrive: unitsFromCm(25),
   arriveNear: unitsFromCm(250),
@@ -75,10 +103,10 @@ export const UNIT_RULES = {
   /** Uphill: speed x (1000 - grade x uphillK / 1000) per mille, grade in per mille, never below minUphill. */
   uphillK: 700,
   minUphill: 450,
-  /** Wandering: targets within this of home; a pause of 2-8 s between walks. */
-  wanderRadius: unitsFromCm(3800),
-  wanderPauseMin: 20,
-  wanderPauseMax: 80,
+  /** A standing Kin pressed this hard (of Q) for pressTicks steps aside at sidestep units a tick, without turning. */
+  pressAt: 512,
+  pressTicks: 3,
+  sidestep: unitsFromCm(2),
   /** Spacing of a group's places round its target (a loose cluster), and the jitter on each place. */
   groupSpacing: unitsFromCm(90),
   groupJitter: unitsFromCm(18),
@@ -86,26 +114,59 @@ export const UNIT_RULES = {
   hutCellR: unitsFromCm(175),
   /** A trunk blocks this radius. */
   trunkR: unitsFromCm(28),
+  // ---- village life (step 7b2)
+  /** Wanted shares of a village's Kin, per mille: strolling and talking (the rest stand). */
+  shareStroll: 225,
+  shareTalk: 400,
+  /** Below share - slack (per mille), standing Kin are started early. */
+  shareSlack: 15,
+  /** Ticks: standing, the pause at a stroll's end, a talk, a passing chat, a speaker's turn ([min, max]). */
+  idleTicks: [50, 300],
+  pauseTicks: [50, 150],
+  talkTicks: [100, 400],
+  chatTicks: [50, 120],
+  turnTicks: [20, 60],
+  /** Friendly area: the village and this far round it; ground at least shoreCm above the water line; no step over cliffCm. */
+  areaR: unitsFromCm((VILLAGE_DIAMETER_M / 2 + 10) * 100),
+  shoreCm: 30,
+  cliffCm: 150,
+  /** Strolls go at least this far; the Campfire spot is this far from the centre. */
+  strollMin: unitsFromCm(800),
+  campfire: unitsFromCm(600),
+  /** Talking: join a group within groupJoin, gather standing Kin within partnerR, ring radius by group size (cm). */
+  groupJoin: unitsFromCm(1000),
+  partnerR: unitsFromCm(800),
+  ringCm: [0, 0, 65, 80, 95, 115],
+  /** Two strollers within chatR, heading at each other: one chance in chatOdds of a chat; then chatCool ticks before the next. */
+  chatR: unitsFromCm(250),
+  chatOdds: 3,
+  chatCool: 100,
+  /** A talker more than this from its place in the ring walks back to it; walkers keep this far outside a ring. */
+  slotSlack: unitsFromCm(20),
+  talkArrive: unitsFromCm(8),
+  ringSpace: unitsFromCm(45),
 } as const;
 
 export type UnitCommand =
-  /** Spawns `count` Kin round a village (debug; later they are born in Huts). wander: start wandering. */
+  /** Spawns `count` Kin round a village (debug; later they are born in Huts). wander: start village life. */
   | { readonly kind: 'spawnKin'; readonly village: number; readonly count: number; readonly wander?: boolean }
-  /** Sends units to a point (integer sphere position); they arrive as a loose cluster round it. */
+  /** Sends units to a point (integer sphere position); they jog there and arrive as a loose cluster round it. */
   | { readonly kind: 'moveUnits'; readonly ids: readonly number[]; readonly target: readonly [number, number, number] }
+  /** A trip with a purpose (a stand-in for step 7c's work trips): jog to a place in the village 15-30 m away, then back to village life. */
+  | { readonly kind: 'taskRun'; readonly ids: readonly number[] }
   /** Toggles carrying (debug: a log bundle on the shoulder). */
   | { readonly kind: 'toggleCarry'; readonly ids: readonly number[] }
-  /** Toggles running for moves. */
-  | { readonly kind: 'toggleRun'; readonly ids: readonly number[] }
-  /** Wander mode on or off. */
+  /** Village life on or off. */
   | { readonly kind: 'wander'; readonly ids: readonly number[]; readonly on: boolean };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'toggleCarry', 'toggleRun', 'wander']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'taskRun', 'toggleCarry', 'wander']);
 
 export interface Unit {
   readonly id: number;
   readonly type: number;
   readonly tribe: number;
+  /** Home village (the friendly area of its village life). */
+  readonly village: number;
   /** Seeds the look (body, skin, hair, beard, necklace, tunic tint): the same person for life, also once trained. */
   readonly appearance: number;
   /** Integer sphere position (on the sphere of radius SPHERE_UNITS). */
@@ -116,18 +177,48 @@ export interface Unit {
   speed: number;
   action: number;
   carrying: boolean;
+  /** The gait: true jogs (every order and task), false strolls (village life). */
   running: boolean;
   order: number;
-  /** Where it is going (sphere position), for ORDER_MOVE and ORDER_WANDER. */
+  /** Where it is going (sphere position). */
   readonly target: [number, number, number];
-  /** Wandering: home centre, and ticks left to wait before the next walk. */
+  /** Village life: centre of home, what it is doing, whether it is on its way somewhere, and ticks left. */
   readonly home: [number, number, number];
+  activity: number;
+  walking: boolean;
   wait: number;
+  /** Talking: its group (0 none), whether it is speaking now, and the speaker it listens to (unit id, 0 none). */
+  group: number;
+  speaking: boolean;
+  listenTo: number;
+  /** The point it turns to face while standing (a talk group's centre), or all zeros. */
+  readonly face: [number, number, number];
+  /** Its own stroll speed (units per tick). */
+  readonly strollSpeed: number;
+  /** The smoothed wish (length Q, or zero), ticks pressed by a crowd, and the tick before which it won't stop to chat. */
+  readonly wh: [number, number, number];
+  press: number;
+  chatCool: number;
+  /** A talker's next chance to walk back to its place. */
+  retry: number;
   /** Nearest grid point id. */
   point: number;
   /** Closest it has been to its target, and ticks since that improved. */
   best: number;
   stuck: number;
+}
+
+/** A talk group (step 7b2). */
+interface TalkGroup {
+  readonly id: number;
+  readonly village: number;
+  readonly centre: [number, number, number];
+  readonly members: Unit[];
+  /** Unit id of the speaker, and ticks left in their turn. */
+  speaker: number;
+  turn: number;
+  /** Ring orientation, 6 degree steps (turned to fit where the members stand when it changes size). */
+  rot: number;
 }
 
 // ---------------------------------------------------------------- small integer vector helpers
@@ -321,6 +412,19 @@ export class Units {
   private readonly next: number[] = [];
   /** Ticks of steering and moving, for the budget overlay (counted by the caller). */
   version = 0;
+  /** Ticks stepped. */
+  private tickNo = 0;
+  // ---- village life (step 7b2)
+  /** Per point: the village whose friendly area it is in, or -1. */
+  readonly safe: Int8Array;
+  /** Per village: its friendly points (in order out from the centre), and its places to stroll to by kind. */
+  private readonly safeList: number[][] = [];
+  private readonly places: { centre: number[]; campfire: number[]; trees: number[]; shore: number[]; doors: number[] }[] = [];
+  /** Talk groups, in the order they formed. */
+  readonly groups = new Map<number, TalkGroup>();
+  private nextGroup = 1;
+  /** Per village: Kin living village life, standing / strolling / talking (kept up to date within a tick). */
+  private lifeCount: number[][] = [];
 
   constructor(
     private readonly terrain: Terrain,
@@ -334,14 +438,74 @@ export class Units {
     this.fixed = new ObstacleMap(this.graph);
     this.huts = new ObstacleMap(this.graph);
     const g = this.graph;
+    const treePoints = new Set<number>();
     for (let k = 0; k < trees.count; k++) {
       const c = [trees.pos[k * 3], trees.pos[k * 3 + 1], trees.pos[k * 3 + 2]];
-      this.fixed.add(c, UNIT_RULES.trunkR, g.idOf[trees.face[k]][pointIndex(trees.i[k], trees.j[k])]);
+      const pt = g.idOf[trees.face[k]][pointIndex(trees.i[k], trees.j[k])];
+      this.fixed.add(c, UNIT_RULES.trunkR, pt);
+      treePoints.add(pt);
     }
     for (let k = 0; k < boulders.count; k++) {
       const c = [boulders.pos[k * 3], boulders.pos[k * 3 + 1], boulders.pos[k * 3 + 2]];
       // The part above ground is a little narrower than the stone (it is sunk).
       this.fixed.add(c, unitsFromCm(Math.floor((boulders.diamCm[k] * 42) / 100)), g.idOf[boulders.face[k]][pointIndex(boulders.i[k], boulders.j[k])]);
+    }
+    this.safe = new Int8Array(g.count).fill(-1);
+    this.buildFriendlyAreas(treePoints);
+  }
+
+  /**
+   * The friendly area of each village (step 7b2): grid points joined to the village centre, within areaR of it, on
+   * ground at least shoreCm above the water line with no water at a neighbouring point, and no neighbour more than
+   * cliffCm higher or lower. Also its places: the centre, the Campfire spot, the tree line (friendly points next to a
+   * tree) and the shore (friendly points next to ground too low to be friendly).
+   */
+  private buildFriendlyAreas(treePoints: ReadonlySet<number>): void {
+    const g = this.graph;
+    const RU = UNIT_RULES;
+    const H = (pt: number): number => this.heightAt(pt);
+    const okGround = (pt: number): boolean => {
+      const h = H(pt);
+      if (h < RU.waterCm + RU.shoreCm) return false;
+      for (let n = g.nStart[pt]; n < g.nStart[pt + 1]; n++) {
+        const hn = H(g.nList[n]);
+        if (hn < RU.waterCm || Math.abs(hn - h) > RU.cliffCm) return false;
+      }
+      return true;
+    };
+    const areaR2 = RU.areaR * RU.areaR;
+    for (let v = 0; v < this.terrain.villages.length; v++) {
+      const c = this.villagePos(v);
+      const start = g.locate(c);
+      const list: number[] = [];
+      const shore: number[] = [], treeLine: number[] = [];
+      if (okGround(start)) {
+        this.safe[start] = v;
+        list.push(start);
+        for (let q = 0; q < list.length; q++) {
+          const pt = list[q];
+          for (let n = g.nStart[pt]; n < g.nStart[pt + 1]; n++) {
+            const nb = g.nList[n];
+            if (this.safe[nb] !== -1 || g.d2(nb, c) > areaR2 || !okGround(nb)) continue;
+            this.safe[nb] = v;
+            list.push(nb);
+          }
+        }
+      }
+      for (const pt of list) {
+        let nearTree = treePoints.has(pt), nearLow = false;
+        for (let n = g.nStart[pt]; n < g.nStart[pt + 1]; n++) {
+          const nb = g.nList[n];
+          if (treePoints.has(nb)) nearTree = true;
+          if (H(nb) < RU.waterCm + RU.shoreCm + 40) nearLow = true;
+        }
+        if (nearTree) treeLine.push(pt);
+        if (nearLow) shore.push(pt);
+      }
+      const e = this.basis(c);
+      const fire = g.nearest(this.offset(c, e, RU.campfire, 0), start);
+      this.safeList.push(list);
+      this.places.push({ centre: [start], campfire: this.safe[fire] === v ? [fire] : [], trees: treeLine, shore, doors: [] });
     }
   }
 
@@ -403,11 +567,54 @@ export class Units {
     return out.map(([x, y]) => [x, y]);
   }
 
+  private newUnit(village: number, p: V, h: V, point: number, life: boolean): Unit {
+    const centre = this.villagePos(village);
+    const u: Unit = {
+      id: this.nextId++,
+      type: KIN,
+      tribe: village % 4,
+      village,
+      appearance: this.rng.nextInt(0x40000000),
+      p, h, speed: 0, action: IDLE, carrying: false, running: false,
+      order: life ? ORDER_WANDER : ORDER_NONE,
+      target: [p[0], p[1], p[2]],
+      home: [centre[0], centre[1], centre[2]],
+      activity: ACT_IDLE,
+      walking: false,
+      // Spread the first choices over the first 10 s.
+      wait: life ? this.rng.nextInt(100) : 0,
+      group: 0, speaking: false, listenTo: 0,
+      face: [0, 0, 0],
+      strollSpeed: Math.trunc((UNIT_RULES.stroll * (100 - UNIT_RULES.strollVar + this.rng.nextInt(2 * UNIT_RULES.strollVar + 1))) / 100),
+      wh: [0, 0, 0], press: 0, chatCool: 0, retry: 0,
+      point, best: 0, stuck: 0,
+    };
+    this.list.push(u);
+    return u;
+  }
+
   apply(cmd: UnitCommand): void {
     switch (cmd.kind) {
       case 'spawnKin': {
         const centre = this.villagePos(cmd.village);
         const e = this.basis(centre);
+        const v = cmd.village % this.terrain.villages.length;
+        if (cmd.wander && this.safeList[v].length) {
+          // Village life: spread over the whole friendly area, not packed into the centre.
+          const pts = this.safeList[v];
+          let made = 0;
+          for (let tries = 0; made < cmd.count && tries < cmd.count * 40; tries++) {
+            const pt = pts[this.rng.nextInt(pts.length)];
+            const base = [this.graph.pos[pt * 3], this.graph.pos[pt * 3 + 1], this.graph.pos[pt * 3 + 2]];
+            const p = this.offset(base, this.basis(base), this.jitter(unitsFromCm(140)), this.jitter(unitsFromCm(140)));
+            const point = this.graph.nearest(p, pt);
+            if (this.safe[point] !== v || !this.free(p, point, unitsFromCm(10)) || this.crowded(p, unitsFromCm(100))) continue;
+            const h = scaleTo(tangent([e[0][0] * this.jitter(8) + e[1][0] * this.jitter(8), e[0][1] * this.jitter(8) + e[1][1] * this.jitter(8), e[0][2] * this.jitter(8) + e[1][2] * this.jitter(8)], p), Q);
+            this.newUnit(v, p, len(h) ? h : scaleTo(tangent(e[0], p), Q), point, true);
+            made++;
+          }
+          break;
+        }
         const slots = Units.hexSlots(cmd.count * 3 + 30, unitsFromCm(110));
         let made = 0;
         let start = this.graph.locate(centre);
@@ -416,21 +623,9 @@ export class Units {
           const p = this.offset(centre, e, a + this.jitter(unitsFromCm(20)), b + this.jitter(unitsFromCm(20)));
           const point = this.graph.nearest(p, start);
           start = point;
-          if (!this.free(p, point, unitsFromCm(10)) || this.crowded(p)) continue;
+          if (!this.free(p, point, unitsFromCm(10)) || this.crowded(p, 2 * UNIT_RULES.bodyR + unitsFromCm(10))) continue;
           const h = scaleTo(tangent([e[0][0] * 3 + e[1][0] * this.jitter(4), e[0][1] * 3 + e[1][1] * this.jitter(4), e[0][2] * 3 + e[1][2] * this.jitter(4)], p), Q);
-          const u: Unit = {
-            id: this.nextId++,
-            type: KIN,
-            tribe: cmd.village % 4,
-            appearance: this.rng.nextInt(0x40000000),
-            p, h, speed: 0, action: IDLE, carrying: false, running: false,
-            order: cmd.wander ? ORDER_WANDER : ORDER_NONE,
-            target: [p[0], p[1], p[2]],
-            home: [centre[0], centre[1], centre[2]],
-            wait: cmd.wander ? this.rng.nextInt(UNIT_RULES.wanderPauseMax) : 0,
-            point, best: 0, stuck: 0,
-          };
-          this.list.push(u);
+          this.newUnit(v, p, h, point, !!cmd.wander);
           made++;
         }
         break;
@@ -456,31 +651,41 @@ export class Units {
               break;
             }
           }
+          this.leaveLife(u);
           this.setTarget(u, p);
           u.order = ORDER_MOVE;
+          u.running = true;
         }
         break;
       }
+      case 'taskRun':
+        for (const id of cmd.ids) {
+          const u = this.byId(id);
+          if (!u) continue;
+          const v = u.village % this.terrain.villages.length;
+          const t = this.pickPlace(u, v, unitsFromCm(1500), unitsFromCm(3000));
+          if (!t) continue;
+          this.leaveLife(u);
+          this.setTarget(u, t);
+          u.order = ORDER_TASK;
+          u.running = true;
+        }
+        break;
       case 'toggleCarry':
         for (const id of cmd.ids) {
           const u = this.byId(id);
           if (u) u.carrying = !u.carrying;
         }
         break;
-      case 'toggleRun':
-        for (const id of cmd.ids) {
-          const u = this.byId(id);
-          if (u) u.running = !u.running;
-        }
-        break;
       case 'wander':
         for (const id of cmd.ids) {
           const u = this.byId(id);
           if (!u) continue;
-          u.order = cmd.on ? ORDER_WANDER : ORDER_NONE;
           if (cmd.on) {
-            u.home[0] = u.p[0]; u.home[1] = u.p[1]; u.home[2] = u.p[2];
-            u.wait = 0;
+            if (u.order !== ORDER_WANDER) this.enterLife(u);
+          } else {
+            this.leaveLife(u);
+            u.order = ORDER_NONE;
           }
         }
         break;
@@ -491,8 +696,8 @@ export class Units {
     return this.rng.nextInt(2 * r + 1) - r;
   }
 
-  private crowded(p: readonly number[]): boolean {
-    const r2 = (2 * UNIT_RULES.bodyR + unitsFromCm(10)) ** 2;
+  private crowded(p: readonly number[], r: number): boolean {
+    const r2 = r * r;
     for (const u of this.list) if (dist2(u.p, p) < r2) return true;
     return false;
   }
@@ -503,26 +708,307 @@ export class Units {
     u.stuck = 0;
   }
 
-  /** A wanderer's next target: a free spot within wanderRadius of home, or none after a few tries. */
-  private pickWander(u: Unit): boolean {
-    const e = this.basis(u.home);
-    const r = UNIT_RULES.wanderRadius;
-    for (let tries = 0; tries < 6; tries++) {
-      const a = this.rng.nextInt(2 * r + 1) - r, b = this.rng.nextInt(2 * r + 1) - r;
-      if (a * a + b * b > r * r) continue;
-      const t = this.offset(u.home, e, a, b);
-      const point = this.graph.nearest(t, this.graph.locate(t));
-      if (!this.free(t, point, unitsFromCm(20))) continue;
-      this.setTarget(u, t);
+  // ---------------------------------------------------------------- village life
+  private count(u: Unit, d: number): void {
+    if (u.order === ORDER_WANDER && this.lifeCount.length) this.lifeCount[u.village % this.lifeCount.length][u.activity] += d;
+  }
+
+  private setActivity(u: Unit, a: number): void {
+    this.count(u, -1);
+    u.activity = a;
+    this.count(u, 1);
+  }
+
+  private between([lo, hi]: readonly [number, number]): number {
+    return lo + this.rng.nextInt(hi - lo + 1);
+  }
+
+  /** Starts village life (standing, about to choose). */
+  private enterLife(u: Unit): void {
+    u.order = ORDER_WANDER;
+    u.running = false;
+    u.walking = false;
+    u.activity = ACT_IDLE;
+    this.count(u, 1);
+    u.wait = this.between(UNIT_RULES.pauseTicks);
+  }
+
+  /** Leaves village life (an order or a task): out of any talk group. */
+  private leaveLife(u: Unit): void {
+    if (u.order !== ORDER_WANDER) return;
+    this.leaveGroup(u);
+    this.count(u, -1);
+    u.activity = ACT_IDLE;
+    u.walking = false;
+    u.face[0] = u.face[1] = u.face[2] = 0;
+  }
+
+  /**
+   * A place to go: the village centre, the Campfire spot, a Hut door, the tree line or a shore, picked by kind and
+   * then by point, between minD and maxD from the unit (as the crow flies), in the friendly area and free.
+   */
+  private pickPlace(u: Unit, v: number, minD: number, maxD: number): V | null {
+    const P = this.places[v];
+    const kinds = [P.centre, P.campfire, P.doors, P.trees, P.shore].filter((l) => l.length);
+    if (!kinds.length) return null;
+    for (let tries = 0; tries < 10; tries++) {
+      const l = kinds[this.rng.nextInt(kinds.length)];
+      const pt = l[this.rng.nextInt(l.length)];
+      const base = [this.graph.pos[pt * 3], this.graph.pos[pt * 3 + 1], this.graph.pos[pt * 3 + 2]];
+      const t = this.offset(base, this.basis(base), this.jitter(unitsFromCm(100)), this.jitter(unitsFromCm(100)));
+      const d2v = dist2(t, u.p);
+      if (d2v < minD * minD || d2v > maxD * maxD) continue;
+      const point = this.graph.nearest(t, pt);
+      if (this.safe[point] !== v || !this.free(t, point, unitsFromCm(20))) continue;
+      return t;
+    }
+    return null;
+  }
+
+  /** What next, when a Kin's current thing ends: whatever its village is shortest of (talking, strolling, standing). */
+  private choose(u: Unit, notTalk: boolean): void {
+    const RU = UNIT_RULES;
+    const v = u.village % this.lifeCount.length;
+    const c = this.lifeCount[v];
+    const n = c[0] + c[1] + c[2];
+    const dS = RU.shareStroll * n - c[ACT_STROLL] * 1000;
+    const dT = notTalk ? -1 : RU.shareTalk * n - c[ACT_TALK] * 1000;
+    if (dT > 0 && dT >= dS && this.startTalk(u)) return;
+    if (dS > 0 && this.startStroll(u)) return;
+    if (dT > 0 && this.startTalk(u)) return;
+    u.walking = false;
+    this.setActivity(u, ACT_IDLE);
+    u.wait = this.between(RU.idleTicks);
+  }
+
+  private startStroll(u: Unit): boolean {
+    const t = this.pickPlace(u, u.village % this.places.length, UNIT_RULES.strollMin, UNIT_RULES.areaR * 2);
+    if (!t) return false;
+    this.setTarget(u, t);
+    u.walking = true;
+    u.face[0] = u.face[1] = u.face[2] = 0;
+    this.setActivity(u, ACT_STROLL);
+    return true;
+  }
+
+  /** Joins a group with room nearby, or gathers standing Kin nearby into a new one (2-5 people). */
+  private startTalk(u: Unit): boolean {
+    const RU = UNIT_RULES;
+    let best: TalkGroup | null = null;
+    let bd = RU.groupJoin * RU.groupJoin;
+    for (const g of this.groups.values()) {
+      if (g.village !== u.village || g.members.length >= 5) continue;
+      const d = dist2(g.centre, u.p);
+      if (d < bd) {
+        bd = d;
+        best = g;
+      }
+    }
+    if (best) {
+      this.join(u, best, this.between(RU.talkTicks));
       return true;
     }
-    return false;
+    // Group size: 2 (about half), 3, 4 or 5.
+    const r = this.rng.nextInt(100);
+    const size = r < 45 ? 2 : r < 70 ? 3 : r < 90 ? 4 : 5;
+    const cand: [number, Unit][] = [];
+    const pr2 = RU.partnerR * RU.partnerR;
+    for (const w of this.list) {
+      if (w === u || w.order !== ORDER_WANDER || w.village !== u.village || w.activity !== ACT_IDLE || w.walking) continue;
+      const d = dist2(w.p, u.p);
+      if (d < pr2) cand.push([d, w]);
+    }
+    if (!cand.length) return false;
+    cand.sort((a, b) => a[0] - b[0] || a[1].id - b[1].id);
+    // No more founders than the village's talk share has room for (a big group at once overshoots it).
+    const c = this.lifeCount[u.village % this.lifeCount.length];
+    const n = c[0] + c[1] + c[2];
+    const room = Math.trunc(((RU.shareTalk + RU.shareSlack) * n) / 1000) - c[ACT_TALK];
+    const take = Math.min(size - 1, Math.max(1, room - 1));
+    const founders = [u, ...cand.slice(0, take).map(([, w]) => w)];
+    const sum = [0, 0, 0];
+    for (const f of founders) for (let k = 0; k < 3; k++) sum[k] += f.p[k];
+    let centre = onSphere(sum.map((s) => Math.trunc(s / founders.length)));
+    if (this.safe[this.graph.nearest(centre, u.point)] !== u.village) centre = [u.p[0], u.p[1], u.p[2]];
+    const g = this.newGroup(u.village, centre, u.id);
+    for (const f of founders) this.join(f, g, this.between(RU.talkTicks));
+    return true;
+  }
+
+  private newGroup(village: number, centre: V, speaker: number): TalkGroup {
+    const g: TalkGroup = { id: this.nextGroup++, village, centre, members: [], speaker, turn: this.between(UNIT_RULES.turnTicks), rot: this.rng.nextInt(60) };
+    this.groups.set(g.id, g);
+    return g;
+  }
+
+  private join(u: Unit, g: TalkGroup, ticks: number): void {
+    this.leaveGroup(u);
+    g.members.push(u);
+    u.group = g.id;
+    u.wait = ticks;
+    u.face[0] = g.centre[0]; u.face[1] = g.centre[1]; u.face[2] = g.centre[2];
+    this.setActivity(u, ACT_TALK);
+    this.reslot(g);
+  }
+
+  /** Places round the ring (radius by size, evenly spaced from the group's own turn), nearest member first. */
+  private reslot(g: TalkGroup): void {
+    const n = g.members.length;
+    if (n < 2) return;
+    const r = unitsFromCm(UNIT_RULES.ringCm[Math.min(5, n)]);
+    const e = this.basis(g.centre);
+    // Each turn of the ring (within one place's spacing), members to places nearest first; keep the turn with the
+    // least walking (so nobody crosses the ring to swap sides).
+    const fit = (rot: number): [Unit, V][] => {
+      const free = [...g.members];
+      const out: [Unit, V][] = [];
+      for (let k = 0; k < n; k++) {
+        const a = (rot + Math.trunc((k * 60) / n)) % 60;
+        const slot = this.offset(g.centre, e, Math.trunc((r * COS60[a]) / 1000), Math.trunc((r * COS60[(a + 45) % 60]) / 1000));
+        let bi = 0;
+        for (let i = 1; i < free.length; i++) if (dist2(free[i].p, slot) < dist2(free[bi].p, slot)) bi = i;
+        out.push([free.splice(bi, 1)[0], slot]);
+      }
+      return out;
+    };
+    let best: [Unit, V][] = [], bestCost = Infinity;
+    for (let d = 0; d < Math.trunc(60 / n); d += 2) {
+      const f = fit((g.rot + d) % 60);
+      let cost = 0;
+      for (const [m, slot] of f) {
+        cost += isqrt(dist2(m.p, slot));
+        // A place in a tree, a boulder or a Hut wall, or outside the friendly area, can't be stood on: a big cost.
+        const pt = this.graph.nearest(slot, m.point);
+        if (this.safe[pt] !== g.village || !this.free(slot, pt, 0)) cost += UNIT_RULES.areaR;
+      }
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = f;
+        g.rot = (g.rot + d) % 60;
+      }
+    }
+    for (const [m, slot] of best) {
+      this.setTarget(m, slot);
+      m.walking = dist2(m.p, slot) > UNIT_RULES.talkArrive * UNIT_RULES.talkArrive;
+    }
+  }
+
+  /** Out of its talk group; a group left with one member breaks up, a bigger one closes its ring up. */
+  private leaveGroup(u: Unit): void {
+    const g = this.groups.get(u.group);
+    u.group = 0;
+    u.speaking = false;
+    u.listenTo = 0;
+    u.face[0] = u.face[1] = u.face[2] = 0;
+    if (!g) return;
+    g.members.splice(g.members.indexOf(u), 1);
+    if (g.members.length < 2) {
+      for (const m of g.members) {
+        m.group = 0;
+        m.speaking = false;
+        m.listenTo = 0;
+        m.face[0] = m.face[1] = m.face[2] = 0;
+        m.walking = false;
+      }
+      this.groups.delete(g.id);
+      // The one left looks for other company, or stands.
+      for (const m of g.members) this.choose(m, false);
+    } else {
+      if (g.speaker === u.id) {
+        g.speaker = g.members[this.rng.nextInt(g.members.length)].id;
+        g.turn = this.between(UNIT_RULES.turnTicks);
+      }
+      // The rest close the ring up (turned to fit where they stand: a step or two each).
+      this.reslot(g);
+    }
+  }
+
+  /** Before moving: counts, speakers' turns, and each life Kin's timer. */
+  private lifeTick(): void {
+    const nv = this.terrain.villages.length;
+    this.lifeCount = Array.from({ length: nv }, () => [0, 0, 0]);
+    for (const u of this.list) this.count(u, 1);
+    for (const g of this.groups.values()) {
+      if (--g.turn <= 0) {
+        const i = g.members.findIndex((m) => m.id === g.speaker);
+        g.speaker = g.members[(i + 1 + this.rng.nextInt(g.members.length - 1)) % g.members.length].id;
+        g.turn = this.between(UNIT_RULES.turnTicks);
+      }
+      for (const m of g.members) {
+        m.speaking = m.id === g.speaker && !m.walking;
+        m.listenTo = m.id === g.speaker ? 0 : g.speaker;
+      }
+    }
+    // A village well short of strollers or talkers starts a standing Kin early (a few a tick), so the shares hold.
+    const RU = UNIT_RULES;
+    for (let v = 0; v < nv; v++) {
+      const c = this.lifeCount[v];
+      const n = c[0] + c[1] + c[2];
+      if (!n || !c[ACT_IDLE]) continue;
+      for (let tries = 0; tries < 3; tries++) {
+        const lowS = c[ACT_STROLL] * 1000 < (RU.shareStroll - RU.shareSlack) * n;
+        const lowT = c[ACT_TALK] * 1000 < (RU.shareTalk - RU.shareSlack) * n;
+        if (!lowS && !lowT) break;
+        const u = this.list[this.rng.nextInt(this.list.length)];
+        if (u.order !== ORDER_WANDER || u.village !== v || u.activity !== ACT_IDLE || u.walking) continue;
+        if (lowT) this.startTalk(u);
+        else this.startStroll(u);
+      }
+    }
+    for (const u of this.list) {
+      if (u.order !== ORDER_WANDER) continue;
+      if (u.activity === ACT_TALK) {
+        if (--u.wait <= 0) {
+          this.leaveGroup(u);
+          this.choose(u, true);
+        } else if (!u.walking && this.tickNo >= u.retry && dist2(u.p, u.target) > UNIT_RULES.slotSlack * UNIT_RULES.slotSlack) {
+          // Pushed off its place in the ring (a passer-by): back to it (not more often than once in 3 s).
+          u.walking = true;
+          u.best = isqrt(dist2(u.p, u.target));
+          u.stuck = 0;
+          u.retry = this.tickNo + 30;
+        }
+      } else if (u.activity === ACT_IDLE && !u.walking) {
+        if (u.wait > 0) u.wait--;
+        else this.choose(u, false);
+      }
+    }
+  }
+
+  /** Arrived (or as close as it gets): a stroll ends in a pause there; a talker stands in its place (or gives up). */
+  private arrived(u: Unit): void {
+    u.walking = false;
+    if (u.activity === ACT_TALK && dist2(u.p, u.target) > 9 * UNIT_RULES.slotSlack * UNIT_RULES.slotSlack) {
+      // Couldn't get to its place in the ring (blocked): it gives up on the group.
+      this.leaveGroup(u);
+      this.choose(u, true);
+    } else if (u.activity === ACT_STROLL) {
+      this.setActivity(u, ACT_IDLE);
+      u.wait = this.between(UNIT_RULES.pauseTicks);
+    }
+  }
+
+  /** Two strollers meeting head-on: sometimes they stop for a short chat. */
+  private maybeChat(u: Unit, w: Unit, d2v: number): void {
+    const RU = UNIT_RULES;
+    if (u.order !== ORDER_WANDER || w.order !== ORDER_WANDER || u.activity !== ACT_STROLL || w.activity !== ACT_STROLL) return;
+    if (u.village !== w.village || d2v > RU.chatR * RU.chatR || this.tickNo < u.chatCool || this.tickNo < w.chatCool) return;
+    if (dot(u.h, w.h) > -((Q * Q) >> 1)) return;
+    u.chatCool = w.chatCool = this.tickNo + RU.chatCool;
+    if (this.rng.nextInt(RU.chatOdds) !== 0) return;
+    const c = this.lifeCount[u.village % this.lifeCount.length];
+    if ((c[ACT_TALK] + 2) * 1000 > (RU.shareTalk + RU.shareSlack) * (c[0] + c[1] + c[2])) return;
+    const centre = onSphere([(u.p[0] + w.p[0]) >> 1, (u.p[1] + w.p[1]) >> 1, (u.p[2] + w.p[2]) >> 1]);
+    const g = this.newGroup(u.village, centre, u.id);
+    this.join(u, g, this.between(RU.chatTicks));
+    this.join(w, g, this.between(RU.chatTicks));
   }
 
   private refreshHuts(): void {
     if (this.hutVersion === this.buildings.version) return;
     this.hutVersion = this.buildings.version;
     this.huts.clear();
+    for (const P of this.places) P.doors.length = 0;
     for (const b of this.buildings.list) {
       if (b.state === DESTROYED) continue;
       const ids = this.graph.idOf[b.face];
@@ -535,6 +1021,13 @@ export class Units {
         }
         this.huts.add(onSphere(c), UNIT_RULES.hutCellR, ids[pointIndex(i, j)]);
       }
+      // The door: two grid points out from the plot's middle the way it faces (a place to stroll to).
+      const [di, dj] = FACING_DIRS[b.facing];
+      const ii = b.i + 2 * di, jj = b.j + 2 * dj;
+      if (ii < 0 || jj < 0 || ii > N || jj > N) continue;
+      const door = ids[pointIndex(ii, jj)];
+      const v = this.safe[door];
+      if (v >= 0) this.places[v].doors.push(door);
     }
   }
 
@@ -555,9 +1048,26 @@ export class Units {
     for (let n = g.nStart[point]; n < g.nStart[point + 1]; n++) for (let k = this.head[g.nList[n]]; k >= 0; k = this.next[k]) fn(k);
   }
 
+  /** Turns the heading towards wish (length Q) by at most the turn limit; returns the cosine (x Q x Q) between them. */
+  private turnTowards(u: Unit, w: V): number {
+    const RU = UNIT_RULES;
+    const c = dot(u.h, w);
+    if (c >= RU.turnCos * Q) {
+      u.h[0] = w[0]; u.h[1] = w[1]; u.h[2] = w[2];
+    } else {
+      let perp = tangent([w[0] - Math.trunc((u.h[0] * c) / (Q * Q)), w[1] - Math.trunc((u.h[1] * c) / (Q * Q)), w[2] - Math.trunc((u.h[2] * c) / (Q * Q))], u.p);
+      if (len(perp) < 8) perp = crossR(u.p, u.h);
+      perp = scaleTo(perp, Q);
+      const nh = scaleTo(tangent([u.h[0] * RU.turnCos + perp[0] * RU.turnSin, u.h[1] * RU.turnCos + perp[1] * RU.turnSin, u.h[2] * RU.turnCos + perp[2] * RU.turnSin], u.p), Q);
+      u.h[0] = nh[0]; u.h[1] = nh[1]; u.h[2] = nh[2];
+    }
+    return c;
+  }
+
   step(): void {
     this.refreshHuts();
     this.bucket();
+    this.lifeTick();
     const RU = UNIT_RULES;
     const list = this.list;
     // ---- decide and move
@@ -565,11 +1075,9 @@ export class Units {
       const u = list[k];
       let goal: V = [0, 0, 0];
       let want = 0;
-      if (u.order === ORDER_WANDER && u.wait > 0) {
-        u.wait--;
-        if (u.wait === 0 && !this.pickWander(u)) u.wait = RU.wanderPauseMin;
-      }
-      const moving = u.order === ORDER_MOVE || (u.order === ORDER_WANDER && u.wait === 0);
+      let shuffleIn: V | null = null;
+      const life = u.order === ORDER_WANDER;
+      const moving = u.order === ORDER_MOVE || u.order === ORDER_TASK || (life && u.walking);
       if (moving) {
         const to = tangent([u.target[0] - u.p[0], u.target[1] - u.p[1], u.target[2] - u.p[2]], u.p);
         const d = len(to);
@@ -577,17 +1085,25 @@ export class Units {
           u.best = d;
           u.stuck = 0;
         } else u.stuck++;
-        if (d <= RU.arrive || (d <= RU.arriveNear && u.stuck > RU.stuckTicks) || u.stuck > RU.stuckTicks * 6) {
+        // A talker goes right to its place in the ring (others stop within RU.arrive of where they were sent).
+        const arriveR = life && u.activity === ACT_TALK ? RU.talkArrive : RU.arrive;
+        if (d <= arriveR || (d <= RU.arriveNear && u.stuck > RU.stuckTicks) || u.stuck > RU.stuckTicks * 6) {
           // Arrived (or as close as the crowd lets it).
-          if (u.order === ORDER_MOVE) u.order = ORDER_NONE;
-          else u.wait = RU.wanderPauseMin + this.rng.nextInt(RU.wanderPauseMax - RU.wanderPauseMin);
+          if (u.order === ORDER_MOVE) {
+            u.order = ORDER_NONE;
+            u.running = false;
+          } else if (u.order === ORDER_TASK) this.enterLife(u);
+          else this.arrived(u);
+        } else if (life && u.activity === ACT_TALK && d < 2 * RU.slotSlack) {
+          // The last few steps into a ring place: shuffle straight in (a slow walker circles a spot it can't turn onto).
+          shuffleIn = scaleTo(to, Math.min(d, 2 * RU.sidestep));
         } else {
           goal = scaleTo(to, Q);
-          const top = u.running && u.order === ORDER_MOVE ? RU.run : RU.walk;
+          const top = u.running ? RU.walk : u.strollSpeed;
           want = d < RU.slowWithin ? Math.max(Math.trunc(top / 4), Math.trunc((top * d) / RU.slowWithin)) : top;
         }
       }
-      // Avoidance: other bodies and obstacles push the wish aside.
+      // Avoidance: other bodies and obstacles push the wish aside; two walkers meeting keep to their right.
       const push: V = [0, 0, 0];
       const reach = 2 * RU.bodyR + RU.personalSpace;
       this.forNear(u.point, (o) => {
@@ -595,6 +1111,17 @@ export class Units {
         const w = list[o];
         const dx = u.p[0] - w.p[0], dy = u.p[1] - w.p[1], dz = u.p[2] - w.p[2];
         const d2v = dx * dx + dy * dy + dz * dz;
+        if (want > 0 && w.speed > 0 && d2v < RU.passWithin * RU.passWithin) {
+          // Ahead of u and coming the other way: a sidestep to u's right (crossR(h, p) points right of the heading).
+          if (dot(u.h, [-dx, -dy, -dz]) > 0 && dot(u.h, w.h) < 0) {
+            const right = scaleTo(crossR(u.h, u.p), Q);
+            const s = Math.trunc(((RU.passWithin - isqrt(d2v)) * Q) / (2 * RU.passWithin));
+            push[0] += Math.trunc((right[0] * s) / Q);
+            push[1] += Math.trunc((right[1] * s) / Q);
+            push[2] += Math.trunc((right[2] * s) / Q);
+          }
+          this.maybeChat(u, w, d2v);
+        }
         if (d2v >= reach * reach) return;
         const d = isqrt(d2v);
         // Strength 0..Q as the gap closes; a carrier pushes twice as hard, and is pushed at a third.
@@ -628,29 +1155,43 @@ export class Units {
             push[2] += Math.trunc((dz * s) / d);
           }
         }
+      // Walkers keep out of talk rings (they don't cut through a group).
+      if (want > 0)
+        for (const g of this.groups.values()) {
+          if (g.id === u.group || g.village !== u.village) continue;
+          const reachG = unitsFromCm(RU.ringCm[Math.min(5, g.members.length)]) + RU.bodyR + RU.ringSpace;
+          const dx = u.p[0] - g.centre[0], dy = u.p[1] - g.centre[1], dz = u.p[2] - g.centre[2];
+          const d2v = dx * dx + dy * dy + dz * dz;
+          if (d2v >= reachG * reachG) continue;
+          const d = Math.max(1, isqrt(d2v));
+          const s = Math.trunc(((reachG - d) * Q * 2) / reachG);
+          push[0] += Math.trunc((dx * s) / d);
+          push[1] += Math.trunc((dy * s) / d);
+          push[2] += Math.trunc((dz * s) / d);
+        }
       const pushT = tangent(push, u.p);
       const pushL = len(pushT);
-      let wish: V = [goal[0] + pushT[0], goal[1] + pushT[1], goal[2] + pushT[2]];
-      if (want === 0 && pushL > Q / 3) {
-        // Standing, but crowded: shuffle aside slowly.
-        want = Math.min(Math.trunc(RU.walk / 3), Math.trunc((RU.walk * pushL) / (Q * 3)));
-        wish = pushT;
-      }
-      // Turn towards the wish (at most TURN a tick).
-      if (want > 0 && len(wish) > 0) {
-        const w = scaleTo(wish, Q);
-        const c = dot(u.h, w);
-        if (c >= RU.turnCos * Q) {
-          u.h[0] = w[0]; u.h[1] = w[1]; u.h[2] = w[2];
-        } else {
-          let perp = tangent([w[0] - Math.trunc((u.h[0] * c) / (Q * Q)), w[1] - Math.trunc((u.h[1] * c) / (Q * Q)), w[2] - Math.trunc((u.h[2] * c) / (Q * Q))], u.p);
-          if (len(perp) < 8) perp = crossR(u.p, u.h);
-          perp = scaleTo(perp, Q);
-          const nh = scaleTo(tangent([u.h[0] * RU.turnCos + perp[0] * RU.turnSin, u.h[1] * RU.turnCos + perp[1] * RU.turnSin, u.h[2] * RU.turnCos + perp[2] * RU.turnSin], u.p), Q);
-          u.h[0] = nh[0]; u.h[1] = nh[1]; u.h[2] = nh[2];
+      let step: V | null = null;
+      if (want > 0) {
+        // Smooth the wish over a few ticks (no flip-flopping between two ways round someone), then turn towards it.
+        const wish = scaleTo([goal[0] + pushT[0], goal[1] + pushT[1], goal[2] + pushT[2]], Q);
+        const sm = len(u.wh) ? scaleTo(tangent([u.wh[0] + wish[0] * 2, u.wh[1] + wish[1] * 2, u.wh[2] + wish[2] * 2], u.p), Q) : wish;
+        u.wh[0] = sm[0]; u.wh[1] = sm[1]; u.wh[2] = sm[2];
+        u.press = 0;
+        if (len(sm) > 0) {
+          const c = this.turnTowards(u, sm);
           // A sharp turn slows it right down (people turn on the spot, they don't drive round in circles).
-          want = c < 0 ? Math.trunc(want / 5) : Math.trunc((want * (Q + Math.trunc(c / Q))) / (2 * Q));
+          if (c < RU.turnCos * Q) want = c < 0 ? Math.trunc(want / 5) : Math.trunc((want * (Q + Math.trunc(c / Q))) / (2 * Q));
         }
+      } else {
+        u.wh[0] = u.wh[1] = u.wh[2] = 0;
+        // Standing: a talker turns to face its group; a Kin pressed by a crowd for a while steps aside, without turning.
+        if (u.face[0] || u.face[1] || u.face[2]) {
+          const f = scaleTo(tangent([u.face[0] - u.p[0], u.face[1] - u.p[1], u.face[2] - u.p[2]], u.p), Q);
+          if (len(f) && dot(u.h, f) < 1000 * Q) this.turnTowards(u, f);
+        }
+        u.press = pushL > RU.pressAt ? u.press + 1 : 0;
+        if (u.press >= RU.pressTicks) step = scaleTo(pushT, RU.sidestep);
       }
       // Uphill is slower.
       if (want > 0) {
@@ -673,24 +1214,31 @@ export class Units {
       // Speed changes smoothly.
       if (u.speed < want) u.speed = Math.min(want, u.speed + RU.accel);
       else u.speed = Math.max(want, u.speed - Math.trunc((RU.accel * 3) / 2));
-      if (u.speed > 0) {
-        const np = onSphere([u.p[0] + Math.trunc((u.h[0] * u.speed) / Q), u.p[1] + Math.trunc((u.h[1] * u.speed) / Q), u.p[2] + Math.trunc((u.h[2] * u.speed) / Q)]);
+      if (shuffleIn) step = shuffleIn;
+      if (u.speed > 0 && !step) step = [Math.trunc((u.h[0] * u.speed) / Q), Math.trunc((u.h[1] * u.speed) / Q), Math.trunc((u.h[2] * u.speed) / Q)];
+      if (step) {
+        const np = onSphere([u.p[0] + step[0], u.p[1] + step[1], u.p[2] + step[2]]);
         const point = this.graph.nearest(np, u.point);
-        if (this.heightAt(point) < RU.waterCm) {
-          // Never into the water: stop; a wanderer picks somewhere else.
+        if (this.heightAt(point) < RU.waterCm || (life && this.safe[point] !== u.village)) {
+          // Never into the water, and village life never leaves the friendly area: stop (a stroller stands instead).
           u.speed = 0;
-          if (u.order === ORDER_WANDER) u.wait = RU.wanderPauseMin;
+          if (life && u.walking) this.arrived(u);
         } else {
           u.p[0] = np[0]; u.p[1] = np[1]; u.p[2] = np[2];
           u.point = point;
         }
       }
-      u.action = u.speed === 0 ? IDLE : u.speed > Math.trunc((RU.walk * 23) / 20) ? RUNNING : WALKING;
+      u.action = u.speed === 0 ? IDLE : u.running ? RUNNING : WALKING;
     }
     // ---- push overlaps apart. Each pass: out of obstacles first (those units are pinned), then bodies apart (a
-    // pinned body does not move; a carrier moves a quarter as much as the other). Up to eight passes untangle a jam (most ticks need one or two).
+    // pinned body does not move; a carrier moves a quarter as much as the other). Up to eight passes untangle a jam
+    // (most ticks need one or two). A Kin in village life is not pushed out of its friendly area.
     const minD = 2 * RU.bodyR;
     const pinned = new Uint8Array(list.length);
+    const shove = (u: Unit, np: V): void => {
+      if (u.order === ORDER_WANDER && this.safe[this.graph.nearest(np, u.point)] !== u.village) return;
+      u.p[0] = np[0]; u.p[1] = np[1]; u.p[2] = np[2];
+    };
     for (let pass = 0; pass < 8; pass++) {
       for (let k = 0; k < list.length; k++) {
         const u = list[k];
@@ -734,14 +1282,8 @@ export class Units {
           if (pinned[k] && !pinned[o]) shareU = 0;
           else if (pinned[o] && !pinned[k]) shareU = 4;
           const mu = Math.trunc((over * shareU) / 4), mw = over - mu;
-          if (mu) {
-            const um = onSphere([u.p[0] - Math.trunc((n[0] * mu) / d), u.p[1] - Math.trunc((n[1] * mu) / d), u.p[2] - Math.trunc((n[2] * mu) / d)]);
-            u.p[0] = um[0]; u.p[1] = um[1]; u.p[2] = um[2];
-          }
-          if (mw) {
-            const wm = onSphere([w.p[0] + Math.trunc((n[0] * mw) / d), w.p[1] + Math.trunc((n[1] * mw) / d), w.p[2] + Math.trunc((n[2] * mw) / d)]);
-            w.p[0] = wm[0]; w.p[1] = wm[1]; w.p[2] = wm[2];
-          }
+          if (mu) shove(u, onSphere([u.p[0] - Math.trunc((n[0] * mu) / d), u.p[1] - Math.trunc((n[1] * mu) / d), u.p[2] - Math.trunc((n[2] * mu) / d)]));
+          if (mw) shove(w, onSphere([w.p[0] + Math.trunc((n[0] * mw) / d), w.p[1] + Math.trunc((n[1] * mw) / d), w.p[2] + Math.trunc((n[2] * mw) / d)]));
           moved++;
         });
       }
@@ -749,6 +1291,7 @@ export class Units {
       if (!moved) break;
       this.bucket();
     }
+    this.tickNo++;
     this.version++;
   }
 
@@ -770,6 +1313,13 @@ export class Units {
     return { minPair, worstObstacle };
   }
 
+  /** Kin in village life per activity (standing, strolling, talking), all villages. For tests and the overlay. */
+  lifeShares(): number[] {
+    const c = [0, 0, 0];
+    for (const u of this.list) if (u.order === ORDER_WANDER) c[u.activity]++;
+    return c;
+  }
+
   checksum(): number {
     let h = 0x811c9dc5;
     const mix = (v: number): void => {
@@ -779,9 +1329,10 @@ export class Units {
     for (const u of this.list) {
       mix(u.id); mix(u.p[0]); mix(u.p[1]); mix(u.p[2]); mix(u.h[0]); mix(u.h[1]); mix(u.h[2]);
       mix(u.speed); mix(u.action); mix(u.order); mix(u.wait); mix(u.carrying ? 1 : 0); mix(u.running ? 1 : 0); mix(u.appearance);
+      mix(u.activity); mix(u.group); mix(u.speaking ? 1 : 0);
     }
+    mix(this.groups.size);
     mix(this.rng.getState());
     return h >>> 0;
   }
 }
-

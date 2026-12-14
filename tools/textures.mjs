@@ -22,7 +22,7 @@ const RAW = 'art/raw/t1';
 const OUT = 'public/textures';
 const SET = ['kit', 'unit'].includes(process.argv[2]) ? process.argv[2] : 'ground';
 const PREFIX = SET === 'ground' ? 'terrain' : SET;
-const SHEET = SET === 'kit' ? 'docs/shots/step-06b' : SET === 'unit' ? 'docs/shots/step-07b' : process.env.SHEET_DIR || 'docs/shots/step-02b';
+const SHEET = SET === 'kit' ? 'docs/shots/step-06b' : SET === 'unit' ? 'docs/shots/step-07b2' : process.env.SHEET_DIR || 'docs/shots/step-02b';
 const SHEET_T3 = 'docs/shots/step-05b';
 
 /**
@@ -80,6 +80,13 @@ const UNIT_MATERIALS = [
   { name: 'cloth', raw: 'art/raw/t5/t5_cloth', tile: 0.18, relief: 0.0015, grain: 'none', rough: (h) => 0.86 + 0.1 * (1 - h), align: true, grade: { sat: 0.25, gain: 1 }, seam: { sharp: true, across: [10, 10] } },
   { name: 'fur', raw: 'art/raw/t5/t5_fur', tile: 0.4, relief: 0.012, grain: 'v', rough: (h) => 0.82 + 0.12 * (1 - h), align: true },
   { name: 'rope', raw: 'art/raw/t4/t4_rope', tile: 0.12, relief: 0.004, grain: 'u', rough: (h) => 0.8 + 0.15 * (1 - h), align: true, seam: { sharp: [false, true], across: [18, 0] } },
+  // Step 7b2 (art/raw/t6). Smoked hide: already seamless, its height lines up exactly (the shift search confirms 0, 0):
+  // only the tone is evened out. Wraps: bands of wrapped hide and cloth, made seamless like the rope (sharp along the
+  // bands); its height map sits about 2 px off and is shifted onto the colour. Trims: four strips stacked (stitched hem,
+  // lacing, fringe, frayed edge), tiled left to right only; no height map, so the height comes from the brightness.
+  { name: 'smoked-hide', raw: 'art/raw/t6/t6_smoked_hide', tile: 0.6, relief: 0.004, grain: 'none', rough: (h) => 0.8 + 0.14 * (1 - h), align: true, seamless: false },
+  { name: 'wraps', raw: 'art/raw/t6/t6_wraps', tile: 0.3, relief: 0.004, grain: 'u', rough: (h) => 0.82 + 0.12 * (1 - h), align: true, seam: { sharp: [false, true], across: [18, 0] } },
+  { name: 'trims', raw: 'art/raw/t6/t6_hide_trims', tile: 0.24, relief: 0.003, grain: 'u', rough: (h) => 0.8 + 0.14 * (1 - h), lumHeight: true, seam: { axes: [0] } },
 ];
 const LIST = SET === 'kit' ? KIT_MATERIALS : SET === 'unit' ? UNIT_MATERIALS : MATERIALS;
 
@@ -188,7 +195,7 @@ const sheetTiles = [];
 for (const [li, m] of LIST.entries()) {
   const t0 = Date.now();
   const aligned = m.align ? await loadAligned(m) : null;
-  const colour = aligned ? aligned.colour : await loadRgb(`${RAW}/t1_${m.name}.png`);
+  const colour = aligned ? aligned.colour : await loadRgb(m.raw ? `${m.raw}.png` : `${RAW}/t1_${m.name}.png`);
   if (m.grade) {
     for (let i = 0; i < SIZE * SIZE; i++) {
       const c = [0, 1, 2].map((k) => toLinear(colour.d[i * 3 + k]));
@@ -199,8 +206,9 @@ for (const [li, m] of LIST.entries()) {
   // Working image: r, g, b, height.
   const work = makeImage(SIZE, SIZE, 4);
   let height;
-  if (m.name === 'grass') {
-    // t1_grass_height.png is a different patch of grass: derive height from the colour image's brightness instead.
+  if (m.name === 'grass' || m.lumHeight) {
+    // t1_grass_height.png is a different patch of grass (and the trims have none): derive height from the colour
+    // image's brightness instead.
     const lum = makeImage(SIZE, SIZE, 1);
     for (let i = 0; i < SIZE * SIZE; i++) lum.d[i] = 0.2126 * colour.d[i * 3] + 0.7152 * colour.d[i * 3 + 1] + 0.0722 * colour.d[i * 3 + 2];
     height = blur(lum, 1.2, false);
@@ -211,7 +219,7 @@ for (const [li, m] of LIST.entries()) {
   }
   if (m.heightBlur) height = blur(height, m.heightBlur, true);
   normalise(height, 0);
-  if (m.name === 'grass') {
+  if (m.name === 'grass' || m.lumHeight) {
     // Brightness is only a stand-in for height: remove its slow variation so it doesn't bias blending.
     const hp = makeImage(SIZE, SIZE, 1);
     hp.d.set(height.d);
@@ -225,7 +233,7 @@ for (const [li, m] of LIST.entries()) {
   }
   // Even out large-scale tone (so tiles don't show a repeating patch), then make it tile.
   flattenTone(work, [0, 1, 2], 120);
-  const tiled = makeSeamless(work, 3, 11 + li, m.name === 'grass' ? 0 : (m.heightAware ?? 1), m.seam ?? {});
+  const tiled = m.seamless === false ? work : makeSeamless(work, 3, 11 + li, m.name === 'grass' ? 0 : (m.heightAware ?? 1), m.seam ?? {});
 
   // Normal map from the seamless height; roughness from height and brightness.
   const pixelM = m.tile / SIZE;

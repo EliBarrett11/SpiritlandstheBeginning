@@ -12,8 +12,8 @@ import { SPHERE_UNITS } from '../sim/cube';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
 const {
-  abs, atan, attribute, clamp, cross, dFdx, dFdy, dot, float, floor, Fn, fract, int, interleavedGradientNoise, inverseSqrt, ivec2,
-  length, max, min, mix, normalize, screenCoordinate, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniform,
+  abs, atan, attribute, fwidth, clamp, cross, dFdx, dFdy, dot, float, floor, Fn, fract, int, interleavedGradientNoise, inverseSqrt, ivec2,
+  cameraPosition, length, max, min, mix, normalize, screenCoordinate, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniform,
   uniformArray, varying, vec2, vec3, vec4,
 } = tsl as any;
 
@@ -33,6 +33,14 @@ export interface KinManifest {
   carryStyle: number;
 }
 
+interface FaceManifest {
+  size: number;
+  layers: number;
+  eyeV: number;
+  eyeHalf: number;
+  files: Record<'colour' | 'shape', { file: string; levels: { size: number; offset: number; bytesPerLayer: number }[] }>;
+}
+
 interface CardManifest {
   cardSize: number;
   cards: { name: string; layer: number; avgLinear: number[] }[];
@@ -49,16 +57,38 @@ export interface KinAssets {
   tiles: TerrainTextures;
   cards: THREE.Texture;
   cardManifest: CardManifest;
+  /** Step 7b2: per body a face (tools/faceTextures.mjs): colour = detail ratio / 2 + mask, shape = normal xy + AO. */
+  faces: THREE.Texture;
+  faceShape: THREE.Texture;
+  faceManifest: FaceManifest;
+}
+
+/** A BC3 array texture (or, without BC support, its top level decoded and mipmapped on the GPU). */
+function bc3Array(data: Uint8Array, info: FaceManifest['files']['colour'], size: number, layers: number, bc: boolean): THREE.Texture {
+  let t: THREE.Texture;
+  if (bc) {
+    const mipmaps = info.levels.map((l) => ({ data: data.subarray(l.offset, l.offset + l.bytesPerLayer * layers), width: l.size, height: l.size }));
+    t = new THREE.CompressedArrayTexture(mipmaps as unknown as ImageData[], size, size, layers, THREE.RGBA_S3TC_DXT5_Format);
+  } else {
+    const l = info.levels[0];
+    const out = new Uint8Array(l.size * l.size * 4 * layers);
+    for (let i = 0; i < layers; i++) decodeBC3(data.subarray(l.offset + i * l.bytesPerLayer, l.offset + (i + 1) * l.bytesPerLayer), l.size, l.size, out.subarray(i * l.size * l.size * 4, (i + 1) * l.size * l.size * 4));
+    t = new THREE.DataArrayTexture(out, l.size, l.size, layers);
+    t.generateMipmaps = true;
+  }
+  return t;
 }
 
 export async function loadKin(renderer: THREE.WebGPURenderer, software: boolean): Promise<KinAssets> {
   const base = import.meta.env.BASE_URL;
-  const [manifest, bin, tiles, cardManifest] = await Promise.all([
+  const [manifest, bin, tiles, cardManifest, faceManifest] = await Promise.all([
     fetch(`${base}units/kin.json`).then((r) => r.json() as Promise<KinManifest>),
     fetch(`${base}units/kin.bin`).then((r) => r.arrayBuffer()),
     loadTerrainTextures(renderer, software, 'unit'),
     fetch(`${base}textures/unitcards.json`).then((r) => r.json() as Promise<CardManifest>),
+    fetch(`${base}textures/faces.json`).then((r) => r.json() as Promise<FaceManifest>),
   ]);
+  const faceData = await Promise.all((['colour', 'shape'] as const).map(async (k) => new Uint8Array(await (await fetch(`${base}textures/${faceManifest.files[k].file}`)).arrayBuffer())));
   const L = manifest.layout;
   const info = cardManifest.files.colour;
   const data = new Uint8Array(await (await fetch(`${base}textures/${info.file}`)).arrayBuffer());
@@ -78,9 +108,20 @@ export async function loadKin(renderer: THREE.WebGPURenderer, software: boolean)
   cards.wrapS = cards.wrapT = THREE.ClampToEdgeWrapping;
   cards.magFilter = THREE.LinearFilter;
   cards.minFilter = THREE.LinearMipmapLinearFilter;
-  cards.anisotropy = software ? 1 : 4;
+  cards.anisotropy = software ? 1 : 8;
   cards.needsUpdate = true;
   cards.name = 'unitcards-colour';
+  const [faces, faceShape] = (['colour', 'shape'] as const).map((k, i) => {
+    const t = bc3Array(faceData[i], faceManifest.files[k], faceManifest.size, faceManifest.layers, bc);
+    t.colorSpace = THREE.NoColorSpace;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.anisotropy = software ? 1 : 16;
+    t.needsUpdate = true;
+    t.name = `faces-${k}`;
+    return t;
+  });
   return {
     manifest,
     vertices: new Float32Array(bin, L.vertices.offset, L.vertices.bytes / 4),
@@ -90,6 +131,9 @@ export async function loadKin(renderer: THREE.WebGPURenderer, software: boolean)
     tiles,
     cards,
     cardManifest,
+    faces,
+    faceShape,
+    faceManifest,
   };
 }
 
@@ -142,8 +186,12 @@ const smooth = (a: number, b: number, x: number): number => {
 
 // ---------------------------------------------------------------- detail levels
 
-/** Camera distances (m) where each detail level hands over: close (with IK for the nearest), mid, far, stand-in. */
-export const KIN_LOD_DIST = [18, 55, 220] as const;
+/** Detail levels by camera distance (m): close (step 7b2: out to 30 m), mid, far; beyond, the stand-in figure. */
+export const KIN_LOD_DIST = [30, 70, 220] as const;
+/** At most this many people at the close level (posed ones included): in a dense crowd its edge pulls in (not below
+ *  CLOSE_MIN_M), so the close level's GPU cost stays in budget (step 7b2: 7b had about 87 there). */
+export const MAX_CLOSE = 80;
+const CLOSE_MIN_M = 15;
 const LOD_BAND = 0.1;
 const STANDIN_HIDE = new THREE.Color(0.32, 0.22, 0.14);
 /** At most this many people get the close treatment (CPU pose with foot IK, look-at, lean, springs). */
@@ -239,15 +287,23 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   }
   // Spring sway (close: from the CPU springs; the vertex weight is 0 at the root of a sash end, hem or lock).
   if (posed) sp = sp.add(iA.yzw.mul(kS.x));
-  const local: N = sp.mul(shown);
+  // iL.w = fade (0..2) + 2 x size step: the person's size 0.9 + step / 250 (step 7b2: stride +-4 %).
+  const sizeStep = floor(iL.w.mul(0.5));
+  const local: N = sp.mul(shown).mul(sizeStep.div(250).add(0.9));
   mat.positionNode = iP.xyz.add(rotQ(iQ, local));
 
   const vN = varying(vec4(normalize(rotQ(iQ, sn)), kA.x));
   const vE = varying(vec4(kA.yzw, iL.x));
   const vU = varying(vec4(attribute('uv', 'vec2'), iP.w, iL.z));
-  const vR = varying(vec4(pos, iL.w));
+  const vR = varying(vec4(pos, iL.w.sub(sizeStep.mul(2))));
   const vW = varying(rotQ(iQ, local).add(iP.xyz));
   const vRN = varying(nrm);
+  // Face (step 7b2): front planar through this body's eye centres, like tools/faceTextures.mjs placed the photo.
+  const F = a.faceManifest;
+  const eyesU = uniformArray(a.manifest.bodies.map((b) => new THREE.Vector3(b.eyes[0], b.eyes[1], b.eyes[2])), 'vec3');
+  const eyeB = eyesU.element(int(body));
+  const fk = float(F.eyeHalf).div(eyeB.x);
+  const vF = varying(vec4(pos.x.mul(fk).add(0.5), eyeB.y.sub(pos.y).mul(fk).add(F.eyeV), body, smoothstep(0.1, 0.45, nrm.z).mul(step(eyeB.y.sub(0.2), pos.y))));
 
   // ---- surface
   const kind = vN.w;
@@ -263,8 +319,13 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const isTurq = isKind(kind, K.turquoise), isWood = isKind(kind, K.wood), isStone = isKind(kind, K.stone), isWrap = isKind(kind, K.wrap);
   const isPouch = isKind(kind, K.pouch), isHair = max(isKind(kind, K.hair), isKind(kind, K.beard)), isLogs = isKind(kind, K.logs);
   const hideish = max(max(isTunic, isLeg), max(max(isShoe, isWrap), isPouch));
-  // Tile layers: skin 0, suede 1, cloth 2, fur 3, rope 4.
-  const layerF = isSkin.mul(0).add(hideish.mul(1)).add(isSash.mul(2)).add(isCord.mul(4)).add(isLogs.mul(1)).add(isWood.mul(1));
+  // Outfit (step 7b2, from the tunic tint): 0 pale buckskin, stitched hem; 1 smoked, fringed; 2 smoked, frayed, leg
+  // wraps; 3 dark smoked, laced, leg wraps.
+  const outfit = min(floor(tint.mul(4)), float(3));
+  const wrapsOn = step(1.5, outfit);
+  // Tile layers: skin 0, suede 1, cloth 2, fur 3, rope 4, smoked hide 5, wraps 6, trims 7. Hide pieces are the smoked
+  // hide; leggings of outfits 2 and 3 the wraps.
+  const layerF = isSkin.mul(0).add(hideish.mul(5)).add(isLeg.mul(wrapsOn)).add(isSash.mul(2)).add(isCord.mul(4)).add(isLogs.mul(1)).add(isWood.mul(1));
   const layer = int(layerF.add(0.5));
   // Skin and hide: projected from the rest pose (three axes, blended), so the base mesh's uv seams don't show.
   // Strips and tubes (sash, cords, wood, logs) have their own uv in metres.
@@ -294,30 +355,59 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const hairTones = uniformArray(HAIR_TONES.map((h) => new THREE.Color(h)), 'color');
   const hti = min(floor(hairTone), float(2));
   const hairCol = mix(hairTones.element(int(hti)), hairTones.element(int(hti.add(1))), hairTone.sub(hti));
-  // Face: brows in the hair colour, a light ochre mark on the cheekbones, lips a little darker and warmer.
+  // Face, where no photo reaches (the sides): brows in the hair colour, lips a little darker and warmer.
   col = mix(col, hairCol.mul(1.3).add(col.mul(0.25)), ex.x.mul(0.8).mul(isSkin));
-  col = mix(col, vec3(0.5, 0.24, 0.08), ex.y.mul(0.45).mul(isSkin));
   col = mix(col, col.mul(vec3(0.78, 0.6, 0.58)), ex.z.mul(0.7).mul(isSkin));
   // Eyes: soft off-white, a dark brown iris, no bright whites (keeps them from staring at game zoom).
   const eyeCol = mix(mix(vec3(0.5, 0.46, 0.4), vec3(0.12, 0.07, 0.04), ex.x), vec3(0.02), ex.y);
   col = mix(col, eyeCol, isEye);
+  // The face photo (step 7b2): its detail as a ratio to the local skin, on this person's own tone, with its shading
+  // as AO; blended out at the hairline, ears and chin into the skin tile. On the eyes: the photo's iris and lids, the
+  // whites held down.
+  const fuv = vF.xy;
+  const inFace = step(0, fuv.x).mul(step(fuv.x, 1)).mul(step(0, fuv.y)).mul(step(fuv.y, 1)).mul(vF.w);
+  const fcol = texture(a.faces, fuv).depth(int(vF.z.add(0.5)));
+  const fshape = texture(a.faceShape, fuv).depth(int(vF.z.add(0.5)));
+  const faceW = fcol.a.mul(inFace).mul(isSkin);
+  col = mix(col, skinCol.mul(fcol.rgb.mul(2)).mul(fshape.b), faceW);
+  col = mix(col, skinCol.mul(min(fcol.rgb.mul(2), vec3(1.15))).mul(0.85), isEye.mul(inFace).mul(0.85));
+  // Ochre paint, on top: two crisp thin stripes across each cheekbone.
+  // (Two 2 mm stripes on each cheekbone, from below the eye out towards the ear; edges anti-aliased by the screen.)
+  const cheek = abs(fuv.x.sub(0.5));
+  const sw = max(fwidth(fuv.y), float(0.0005));
+  const band = (c: number): N => smoothstep(sw.add(0.0022), float(0.0022), abs(fuv.y.sub(c)));
+  const stripes = max(band(0.465), band(0.5)).mul(smoothstep(0.1, 0.12, cheek)).mul(smoothstep(0.28, 0.25, cheek));
+  col = mix(col, vec3(0.42, 0.13, 0.04), stripes.mul(isSkin).mul(inFace).mul(0.85));
   // Hide: tunic from pale buckskin to smoked hide, seams darker, dirtier towards the hem; leggings and shoes darker.
   // The suede photo at half contrast (its blotches are too strong at this size), brightened.
   const suedeAvg = vec3(...a.tiles.manifest.materials[1].avgLinear);
   // Then pulled towards a greyer, smoked brown (the photo is orange-tan; on its own the tunic and leggings matched the
   // skin, and from game height the Kin read as bare): about half the saturation, a little darker.
-  const hideRaw = mix(suedeAvg, tex.rgb, 0.5).mul(1.7);
-  const hideTex = mix(vec3(tsl.dot(hideRaw, vec3(0.3, 0.59, 0.11))), hideRaw, 0.45).mul(vec3(0.92, 0.86, 0.78));
+  // Step 7b2: the hide is the T6 smoked hide (darker, greyer, folds and grime of its own, no blotches); the suede's
+  // average is kept as the reference for its brightness.
+  void suedeAvg;
+  const smokedAvg = vec3(...a.tiles.manifest.materials[5].avgLinear);
+  // At about half its contrast (at full, its folds read as crumpled stone), brought up to a little under the suede's
+  // brightness, its own greyish brown kept.
+  const hideRaw = mix(smokedAvg, tex.rgb, 0.5).mul(dot(suedeAvg, vec3(0.3, 0.59, 0.11)).div(dot(smokedAvg, vec3(0.3, 0.59, 0.11)))).mul(0.95);
+  const hideTex = hideRaw.mul(vec3(1.04, 1.0, 0.94));
+  // Hem trim (tile layer 7, one strip of four per outfit): a 6 cm band above the hem, round the skirt.
+  const trimV = outfit.add(1).sub(clamp(ex.y.div(0.06), 0, 1)).mul(0.25);
+  const trim = texture(a.tiles.colour, vec2(atan(vR.x, vR.z).mul(0.67), trimV)).depth(7);
+  const trimW = isTunic.mul(step(ex.y, 0.06)).mul(step(vR.y, 0.8));
   const tunicCol = hideTex.mul(mix(vec3(1.05, 0.95, 0.82), vec3(0.72, 0.6, 0.48), tint)).mul(mix(float(1), float(0.62), ex.x)).mul(mix(float(1), float(0.8), ex.z));
   col = mix(col, tunicCol, isTunic);
-  col = mix(col, hideTex.mul(vec3(0.62, 0.5, 0.4)).mul(mix(float(1), float(0.75), ex.z)), isLeg);
+  col = mix(col, trim.rgb.mul(mix(vec3(1.05, 0.95, 0.82), vec3(0.72, 0.6, 0.48), tint)).mul(1.1), trimW);
+  col = mix(col, mix(hideTex.mul(vec3(0.62, 0.5, 0.4)), tex.rgb.mul(0.9), wrapsOn).mul(mix(float(1), float(0.75), ex.z)), isLeg);
   col = mix(col, hideTex.mul(vec3(0.5, 0.4, 0.31)), isShoe);
   col = mix(col, hideTex.mul(vec3(0.95, 0.85, 0.72)), isWrap);
   col = mix(col, hideTex.mul(vec3(0.58, 0.44, 0.32)), isPouch);
   // Cord, the tribe's woven sash, bone, turquoise, the axe.
   col = mix(col, tex.rgb.mul(vec3(0.8, 0.7, 0.58)), isCord);
   const dyes = uniformArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color');
-  col = mix(col, dyes.element(int(tribe)).mul(lum.mul(2.2).add(0.25)), isSash);
+  // The sash: plant-dyed, worn cloth (step 7b2: the dye a third greyer and darker; it read as bright new fabric).
+  const dye = dyes.element(int(tribe));
+  col = mix(col, mix(vec3(dot(dye, vec3(0.3, 0.59, 0.11))), dye, 0.7).mul(lum.mul(1.7).add(0.12)), isSash);
   col = mix(col, vec3(0.78, 0.72, 0.6), isBone);
   col = mix(col, vec3(0.12, 0.45, 0.42), isTurq);
   col = mix(col, tex.rgb.mul(vec3(0.85, 0.62, 0.45)), isWood);
@@ -361,16 +451,27 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const B = dp2p.mul(duv1.y).add(dp1p.mul(duv2.y));
   const inv = inverseSqrt(max(max(dot(T, T), dot(B, B)), float(1e-12)));
   const bump = mix(float(0.6), float(0.25), isSkin).mul(float(1).sub(max(isHair, max(isEye, max(isBone, isTurq)))));
-  const nW: N = normalize(T.mul(inv).mul(nt.x.mul(bump)).add(B.mul(inv).mul(nt.y.mul(bump))).add(Nn));
+  let nW: N = normalize(T.mul(inv).mul(nt.x.mul(bump)).add(B.mul(inv).mul(nt.y.mul(bump))).add(Nn));
+  // The face's own soft normal (from its photo), on a frame from the face uv (v runs down the face).
+  const fd1 = dFdx(fuv), fd2 = dFdy(fuv);
+  const Tf = dp2p.mul(fd1.x).add(dp1p.mul(fd2.x)), Bf = dp2p.mul(fd1.y).add(dp1p.mul(fd2.y));
+  const invF = inverseSqrt(max(max(dot(Tf, Tf), dot(Bf, Bf)), float(1e-12)));
+  const fn = fshape.xy.mul(2).sub(1);
+  const nFace = normalize(Tf.mul(invF).mul(fn.x).sub(Bf.mul(invF).mul(fn.y)).add(Nn).add(T.mul(inv).mul(nt.x.mul(0.12))).add(B.mul(inv).mul(nt.y.mul(0.12))));
+  nW = normalize(mix(nW, nFace, faceW));
   // Skin: a soft wrap of sunlight into the shadowed side (light scatters a little under skin).
   const ndl = dot(Nn, uSunDir);
   const wrapK = clamp(ndl.add(0.5).div(1.5), 0, 1).sub(clamp(ndl, 0, 1));
-  const emissive = col.mul(uSunCol).mul(wrapK.mul(0.07).mul(isSkin));
+  // A faint rim of sky and sun light round the silhouette (people and their clothes stand out from the ground).
+  const toEye = normalize(cameraPosition.sub(vW));
+  const rim = float(1).sub(clamp(dot(Nn, toEye), 0, 1)).pow(3).mul(0.1).mul(float(1).sub(isHair));
+  const emissive = col.mul(uSunCol).mul(wrapK.mul(0.07).mul(isSkin).add(rim));
   mat.colorNode = Fn(() => col)();
   mat.emissiveNode = emissive;
   // Hide, cloth, wood and stone are matt (a low roughness shows the blue sky on dark things); skin a little sheen.
   const matt = clamp(surf.x, 0.62, 1);
-  mat.roughnessNode = mix(mix(mix(matt, float(0.5), isSkin), float(0.3), max(isEye, isTurq)), float(0.5), max(isBone, isStone));
+  // Skin rougher than before (step 7b2: it read shiny), a gentle sheen only.
+  mat.roughnessNode = mix(mix(mix(matt, float(0.64), isSkin), float(0.3), max(isEye, isTurq)), float(0.5), max(isBone, isStone));
   mat.normalNode = transformNormalToView(nW);
   mat.opacityNode = alpha;
   mat.alphaTest = 0.5;
@@ -400,6 +501,24 @@ interface Person {
   speed: number;
   turnRate: number;
   carrying: boolean;
+  /** Step 7b2: the rules' gait (jogging on a task or order), eased 0..1 over 0.3 s. */
+  running: boolean;
+  runW: number;
+  /** Village life: talking (group id, 0 none), speaking, the speaker listened to (id, 0 none). */
+  group: number;
+  speaking: boolean;
+  listenTo: number;
+  /** The standing clip now, and the one it is fading from (with the time since). */
+  standName: string;
+  prevName: string;
+  swapT: number;
+  /** Turns spoken (picks the talk clip), the person looked at while speaking, and when to look at the next. */
+  turns: number;
+  lookAt: number;
+  lookT: number;
+  /** Nod and laugh clocks (s since started; negative = waiting). */
+  nodT: number;
+  laughT: number;
   /** Gait phase 0..1 (walk and run share it), idle clock (s). */
   phase: number;
   idleT: number;
@@ -442,10 +561,15 @@ export class KinView {
   /** [body][0 posed close, 1 crowd close, 2 mid, 3 far] */
   private readonly batches: Batch[][] = [];
   private warmFrames = 3;
+  /** The close level's current edge (m), eased; -1 before the first frame. */
+  private closeEdge = -1;
   /** [body]: shadows from the far mesh for everyone. */
   private readonly shadowBatches: Batch[] = [];
   private readonly standIns: THREE.InstancedMesh;
   private readonly rings: THREE.InstancedMesh;
+  private readonly marker: THREE.Mesh;
+  private readonly markerOpacity = uniform(0);
+  private markerT = 9;
   private readonly people = new Map<number, Person>();
   private readonly animF: Float32Array;
   private readonly poseData: Float32Array;
@@ -507,7 +631,7 @@ export class KinView {
     fig.translate(0, 0.86, 0);
     const figMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 });
     this.standIns = new THREE.InstancedMesh(fig, figMat, CAP);
-    this.standIns.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    // Not DynamicDrawUsage: in three r187 WebGPU that re-uploads the whole buffer on every draw of every pass (Attributes.js), ~20 MB a frame (step 7b2). needsUpdate uploads it once when it changes.
     this.standIns.frustumCulled = false;
     this.standIns.castShadow = true;
     this.standIns.receiveShadow = true;
@@ -515,13 +639,14 @@ export class KinView {
     this.standIns.count = 0;
     this.standIns.name = 'kin-standins';
     this.group.add(this.standIns);
-    // Selection: a soft ring in the tribe's colour on the ground.
-    const ring = new THREE.RingGeometry(0.42, 0.62, 40, 1);
+    // Selection: a ring in the tribe's colour on the ground (step 7b2: bolder, a bright band with a soft glow out).
+    const ring = new THREE.RingGeometry(0.4, 0.72, 48, 1);
     ring.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
     const ruv = (tsl as any).uv();
     const rr = length(ruv.sub(0.5)).mul(2);
-    ringMat.opacityNode = smoothstep(0.66, 0.8, rr).mul(smoothstep(1.0, 0.86, rr)).mul(0.85);
+    // rr runs 0.4/0.72 ... 1 across the ring's square: the band 0.6-0.82, a glow fading out to the edge.
+    ringMat.opacityNode = max(smoothstep(0.58, 0.64, rr).mul(smoothstep(0.86, 0.8, rr)), smoothstep(1.0, 0.8, rr).mul(smoothstep(0.55, 0.65, rr)).mul(0.35));
     ringMat.polygonOffset = true;
     ringMat.polygonOffsetFactor = -4;
     ringMat.polygonOffsetUnits = -4;
@@ -533,6 +658,28 @@ export class KinView {
     this.rings.name = 'kin-selection';
     // The ring geometry's uv runs across the ring (RingGeometry: uv from the outer square); use radius instead.
     this.group.add(this.rings);
+    // Move target: a faint ring where Kin were sent, shrinking and fading over 1.6 s.
+    const mk = new THREE.RingGeometry(0.55, 0.7, 48, 1);
+    mk.rotateX(-Math.PI / 2);
+    const mkMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, color: 0xf0e1be });
+    mkMat.opacityNode = this.markerOpacity;
+    mkMat.polygonOffset = true;
+    mkMat.polygonOffsetFactor = -4;
+    mkMat.polygonOffsetUnits = -4;
+    this.marker = new THREE.Mesh(mk, mkMat);
+    this.marker.layers.set(CUTOUT_LAYER);
+    this.marker.name = 'kin-move-target';
+    this.marker.visible = false;
+    this.group.add(this.marker);
+  }
+
+  /** Shows the move-target marker at a ground point (world). */
+  markTarget(at: THREE.Vector3): void {
+    const up = at.clone().normalize();
+    this.marker.position.copy(up).multiplyScalar(R + this.ground(up.x, up.y, up.z) + 0.04);
+    this.marker.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+    this.markerT = 0;
+    this.marker.visible = true;
   }
 
   private makeBatch(body: number, lod: number, mat: THREE.Material, name: string, shadow: boolean): Batch {
@@ -558,7 +705,7 @@ export class KinView {
       off += n;
     }
     const inst = new THREE.InstancedInterleavedBuffer(new Float32Array(CAP * INST_STRIDE), INST_STRIDE, 1);
-    inst.setUsage(THREE.DynamicDrawUsage);
+    // Not DynamicDrawUsage: in three r187 WebGPU that re-uploads the whole buffer on every draw of every pass (Attributes.js), ~20 MB a frame (step 7b2). needsUpdate uploads it once when it changes.
     INST.forEach((nm, k) => geom.setAttribute(nm, new THREE.InterleavedBufferAttribute(inst, 4, k * 4)));
     geom.instanceCount = 0;
     const mesh = new THREE.Mesh(geom, mat);
@@ -583,6 +730,12 @@ export class KinView {
   update(units: readonly Unit[], tick: number, alpha: number, camera: THREE.Camera, dt: number): void {
     const t0 = performance.now();
     this.frameNo++;
+    this.markerT += dt;
+    this.marker.visible = this.markerT < 1.6;
+    if (this.marker.visible) {
+      this.markerOpacity.value = 0.55 * (1 - this.markerT / 1.6);
+      this.marker.scale.setScalar(1.25 - 0.4 * smooth(0, 1.6, this.markerT));
+    }
     const S = SPHERE_UNITS;
     for (const u of units) {
       let p = this.people.get(u.id);
@@ -602,6 +755,11 @@ export class KinView {
         p.lastTick = tick;
       }
       p.carrying = u.carrying;
+      p.running = u.running;
+      if (u.speaking && !p.speaking) p.turns++;
+      p.group = u.group;
+      p.speaking = u.speaking;
+      p.listenTo = u.listenTo;
       p.seen = this.frameNo;
       p.dir.copy(p.p0).lerp(p.p1, alpha).normalize();
       const nh = this.v.copy(p.h0).lerp(p.h1, alpha);
@@ -629,10 +787,13 @@ export class KinView {
       }
       p.look = v.look;
       p.tribe = v.tribe;
+      // Turning the viewer's person (its facing) turns it on the spot, like a Kin in the game.
+      const turn = Math.atan2(p.head.clone().cross(h).dot(d), p.head.dot(h)) / Math.max(1e-3, dt);
+      p.turnRate += (turn - p.turnRate) * Math.min(1, dt * 6);
       p.dir.copy(d);
       p.head.copy(h);
       p.speed = v.speed;
-      p.turnRate = 0;
+      p.running = v.speed > 1.9;
       p.carrying = v.carrying;
       p.seen = this.frameNo;
     } else this.people.delete(-1);
@@ -658,11 +819,16 @@ export class KinView {
     let nRing = 0;
     const ringM = this.rings.instanceMatrix.array as Float32Array;
     const col = new THREE.Color();
+    // The close level's edge: 30 m, or nearer when more than MAX_CLOSE people are inside it (eased, so it doesn't pop).
+    const crowdEdge = list.length > MAX_CLOSE ? (dist.get(list[MAX_CLOSE]) as number) / (1 + LOD_BAND) : Infinity;
+    const want = Math.max(CLOSE_MIN_M, Math.min(KIN_LOD_DIST[0], crowdEdge));
+    this.closeEdge = this.closeEdge < 0 ? want : this.closeEdge + (want - this.closeEdge) * Math.min(1, dt * 2);
+    const lodDist = [this.closeEdge, KIN_LOD_DIST[1], KIN_LOD_DIST[2]];
     for (const p of list) {
       const d = dist.get(p) as number;
       // Level and cross-fade.
       let lod = 3;
-      for (let k = 0; k < KIN_LOD_DIST.length; k++) if (d < KIN_LOD_DIST[k] * (1 + LOD_BAND)) {
+      for (let k = 0; k < lodDist.length; k++) if (d < lodDist[k] * (1 + LOD_BAND)) {
         lod = k;
         break;
       }
@@ -670,7 +836,7 @@ export class KinView {
       const levels: [number, number, number][] = [];
       if (forced >= 0) levels.push([forced, 1, 0]);
       else {
-        const edge = KIN_LOD_DIST[Math.min(lod, 2)];
+        const edge = lodDist[Math.min(lod, 2)];
         if (lod < 3 && d > edge * (1 - LOD_BAND)) {
           const f = (d - edge * (1 - LOD_BAND)) / (2 * edge * LOD_BAND);
           levels.push([lod, 1 - f, 0], [lod + 1, 1 - f, 1]);
@@ -717,7 +883,7 @@ export class KinView {
         const up = this.v.copy(p.dir);
         const m = new THREE.Matrix4().compose(p.feet.clone().addScaledVector(up, 0.04), q, new THREE.Vector3(1, 1, 1));
         m.toArray(ringM, nRing * 16);
-        this.rings.setColorAt(nRing, col.set(TRIBE_DYES[p.tribe]).multiplyScalar(1.6));
+        this.rings.setColorAt(nRing, col.set(TRIBE_DYES[p.tribe]).lerp(new THREE.Color(1, 0.96, 0.85), 0.3).multiplyScalar(1.9));
         nRing++;
       }
     }
@@ -753,6 +919,8 @@ export class KinView {
       }
       this.standIns.count = nStand;
       this.rings.count = nRing;
+      this.marker.visible = true;
+      this.markerOpacity.value = 0;
     }
     for (const b of this.shadowBatches) this.finish(b);
     for (const row of this.batches)
@@ -770,7 +938,9 @@ export class KinView {
   private newPerson(id: number, look: KinLook, tribe: number, d: THREE.Vector3, h: THREE.Vector3): Person {
     return {
       id, look, tribe, p0: d.clone(), p1: d.clone(), h0: h.clone(), h1: h.clone(), dir: d.clone(), head: h.clone(), feet: new THREE.Vector3(),
-      groundM: 0, speed: 0, turnRate: 0, carrying: false, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
+      groundM: 0, speed: 0, turnRate: 0, carrying: false, running: false, runW: 0, group: 0, speaking: false, listenTo: 0,
+      standName: ['idle-a', 'idle-b', 'idle-c'][look.idle], prevName: '', swapT: 9, turns: look.manner, lookAt: 0, lookT: 0,
+      nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
     };
   }
@@ -799,13 +969,26 @@ export class KinView {
   private animate(p: Person, dt: number): void {
     const v = p.speed;
     const W = this.clip.walk, Rn = this.clip.run;
-    const wRun = smooth(1.9, 3.7, v);
+    // Walk or jog by the rules' gait (eased over 0.3 s, so a change never pops); each person's size scales the stride.
+    p.runW = Math.max(0, Math.min(1, p.runW + (p.running ? dt : -dt) / 0.3));
+    const wRun = smooth(0, 1, p.runW);
     const cycle = (W.frames / this.manifest.fps) * (1 - wRun) + (Rn.frames / this.manifest.fps) * wRun;
     // Each body's own stride: the same cycle covers more ground on longer legs.
-    const natural = W.speeds[p.look.body] * (1 - wRun) + Rn.speeds[p.look.body] * wRun;
+    const natural = (W.speeds[p.look.body] * (1 - wRun) + Rn.speeds[p.look.body] * wRun) * p.look.stride;
     const viewerClip = p.id === -1 && this.viewer ? this.viewer.clip : 'auto';
     p.modeT += dt;
     p.idleT += dt;
+    // Talk layers' clocks: nods (speakers now and then, listeners more often), a laugh among listeners now and then.
+    if (p.group && p.mode === 'idle') {
+      p.nodT += dt;
+      if (p.nodT > 0.6) p.nodT = -((p.speaking ? 2.2 : 1.4) + Math.random() * (p.speaking ? 3 : 2.5) * (0.6 + p.look.nod));
+      p.laughT += dt;
+      if (p.laughT > 1.4 || (p.speaking && p.laughT > 0)) p.laughT = -(10 + Math.random() * 25);
+      p.lookT -= dt;
+    } else {
+      p.nodT = Math.min(p.nodT, -0.5);
+      p.laughT = Math.min(p.laughT, -3);
+    }
     const c = p.carrying;
     if (viewerClip !== 'auto') {
       // The viewer holds one clip (gait clips play at the slider's speed).
@@ -818,13 +1001,29 @@ export class KinView {
       return;
     }
     if (v > 0.05) p.phase = (p.phase + (dt * (v / natural)) / cycle) % 1;
-    const gaitA = this.row('walk', p.phase * (W.frames / this.manifest.fps), c);
-    const gaitB = this.row('run', p.phase * (Rn.frames / this.manifest.fps), c);
+    // Stopping: a settle step (the cycle runs on, slowing, to the next foot-down while the gait fades out).
+    else if (p.mode === 'stop') p.phase = (p.phase + (dt * Math.max(0, 1 - p.modeT / 0.45)) / cycle) % 1;
+    const walkRow = this.row('walk', p.phase * (W.frames / this.manifest.fps), c);
+    const runRow = this.row('run', p.phase * (Rn.frames / this.manifest.fps), c);
+    // Setting off and stopping blend one gait row with the standing one: whichever gait leads.
+    const gaitA = wRun > 0.5 ? runRow : walkRow;
     const set = (m: Person['mode']): void => {
       p.mode = m;
       p.modeT = 0;
     };
-    const idleName = ['idle-a', 'idle-b', 'idle-c'][p.look.idle];
+    // Standing: talking (the speaker's clip changes with each turn), listening, or idle; a change fades over 0.6 s.
+    const want = p.group
+      ? p.speaking
+        ? ['talk-a', 'talk-b', 'talk-c'][p.turns % 3]
+        : ['listen-a', 'listen-b', 'listen-c'][(p.look.manner + p.group) % 3]
+      : ['idle-a', 'idle-b', 'idle-c'][p.look.idle];
+    p.swapT += dt;
+    if (want !== p.standName) {
+      p.prevName = p.swapT < 0.6 ? p.prevName : p.standName;
+      p.standName = want;
+      p.swapT = 0;
+    }
+    const idleName = p.standName;
     switch (p.mode) {
       case 'idle':
         if (v > 0.35) set('start');
@@ -851,17 +1050,23 @@ export class KinView {
     }
     const idleRow = this.row(idleName, p.idleT, c);
     if (p.mode === 'idle') {
-      p.rowA = idleRow;
-      p.rowB = gaitA;
-      p.blend = 0;
+      if (p.swapT < 0.6 && p.prevName) {
+        p.rowA = this.row(p.prevName, p.idleT, c);
+        p.rowB = idleRow;
+        p.blend = smooth(0, 0.6, p.swapT);
+      } else {
+        p.rowA = idleRow;
+        p.rowB = gaitA;
+        p.blend = 0;
+      }
     } else if (p.mode === 'start') {
       // Setting off: idle eases into the walk cycle (the step phase is already running at the ground speed).
       p.rowA = idleRow;
       p.rowB = gaitA;
       p.blend = smooth(0, 0.35, p.modeT);
     } else if (p.mode === 'move') {
-      p.rowA = gaitA;
-      p.rowB = gaitB;
+      p.rowA = walkRow;
+      p.rowB = runRow;
       p.blend = wRun;
     } else if (p.mode === 'stop') {
       // Coming to a halt: the gait eases into idle.
@@ -896,6 +1101,7 @@ export class KinView {
    *  - springs: sash ends, the tunic hem and hair tips lag behind the body's acceleration.
    */
   private pose(p: Person, row: number, ik: boolean, others: readonly Person[]): void {
+    const TAU = Math.PI * 2;
     const m = this.manifest;
     const body = m.bodies[p.look.body];
     const rot: Q4[] = [], pos: V3[] = [];
@@ -920,6 +1126,29 @@ export class KinView {
       }
     };
     if (ik) {
+      // Step 7b2, each person's own manner. Older people stoop a little (the chest forward, the head kept level).
+      if (p.look.stoop > 0) {
+        turnAbout(subtree(B.spine03), axisAngle([1, 0, 0], p.look.stoop), pos[B.spine03]);
+        turnAbout(subtree(B.neck02), axisAngle([1, 0, 0], -p.look.stoop * 0.7), pos[B.neck02]);
+      }
+      // Arm swing while walking or jogging, more or less than the clip's (0.85..1.15): about the shoulder, fore and aft.
+      const gaitW = p.mode === 'idle' || p.mode === 'turn' ? 0 : smooth(0.3, 1, p.speed);
+      if (gaitW > 0 && p.look.swing !== 1)
+        for (const sd of ['L', 'R']) {
+          const sh = B[`upperarm01.${sd}`], el = B[`lowerarm01.${sd}`];
+          const d = [pos[el][0] - pos[sh][0], pos[el][1] - pos[sh][1], pos[el][2] - pos[sh][2]];
+          const ang = Math.atan2(d[2], -d[1]);
+          turnAbout(subtree(sh), axisAngle([1, 0, 0], -(p.look.swing - 1) * ang * gaitW), pos[sh]);
+        }
+      // Talking: a listener's weight shifts slowly from foot to foot; a laugh lifts the shoulders and bobs the head.
+      if (p.group && p.mode === 'idle' && !p.speaking)
+        turnAbout(subtree(B.root), axisAngle([0, 0, 1], 0.018 * Math.sin((p.idleT / 7.5) * TAU + p.look.idlePhase * TAU)), [0, 0, 0]);
+      if (p.laughT >= 0) {
+        const env = Math.sin((Math.PI * p.laughT) / 1.4);
+        const bob = env * (0.5 + 0.5 * Math.sin(p.laughT * TAU * 4.5));
+        for (const sd of ['L', 'R']) for (const b of subtree(B[`clavicle.${sd}`])) pos[b][1] += 0.022 * bob;
+        turnAbout(subtree(B.neck02), axisAngle([1, 0, 0], -0.12 * env + 0.05 * bob), pos[B.neck02]);
+      }
       // Lean into the turn.
       const leanT = Math.max(-0.14, Math.min(0.14, -p.turnRate * p.speed * 0.035));
       p.lean += (leanT - p.lean) * 0.15;
@@ -972,17 +1201,30 @@ export class KinView {
         const off = qrot(rot[foot], [body.head[toe][0] - body.head[foot][0], body.head[toe][1] - body.head[foot][1], body.head[toe][2] - body.head[foot][2]]);
         pos[toe] = [pos[foot][0] + off[0], pos[foot][1] + off[1], pos[foot][2] + off[2]];
       }
-      // Look-at: the nearest person within 5 m, else ahead.
+      // Look-at: in a talk, a listener looks at the speaker and the speaker from one listener to the next; otherwise
+      // a glance at the nearest person within 5 m, else ahead.
       let target: THREE.Vector3 | null = null;
-      let best = 25;
-      for (const o of others) {
-        if (o === p) continue;
-        const dd = o.feet.distanceToSquared(p.feet);
-        if (dd < best && dd > 0.04) {
-          best = dd;
-          target = o.feet;
+      if (p.group && p.mode === 'idle') {
+        if (!p.speaking) target = this.people.get(p.listenTo)?.feet ?? null;
+        else {
+          const mates = others.filter((o) => o !== p && o.group === p.group);
+          if (p.lookT <= 0 && mates.length) {
+            p.lookAt = mates[(mates.findIndex((o) => o.id === p.lookAt) + 1) % mates.length].id;
+            p.lookT = 1.5 + Math.random() * 2.5;
+          }
+          target = mates.find((o) => o.id === p.lookAt)?.feet ?? null;
         }
       }
+      let best = 25;
+      if (!target)
+        for (const o of others) {
+          if (o === p) continue;
+          const dd = o.feet.distanceToSquared(p.feet);
+          if (dd < best && dd > 0.04) {
+            best = dd;
+            target = o.feet;
+          }
+        }
       const qi = q.clone().invert();
       let want = new THREE.Vector3(0, 0, 1);
       if (target) {
@@ -994,7 +1236,9 @@ export class KinView {
       const pitch = Math.max(-0.35, Math.min(0.3, Math.asin(Math.max(-1, Math.min(1, want.y)))));
       p.gaze.x += (yaw - p.gaze.x) * 0.06;
       p.gaze.y += (pitch - p.gaze.y) * 0.06;
-      const look = qmul(axisAngle([0, 1, 0], p.gaze.x), axisAngle([1, 0, 0], -p.gaze.y));
+      // A nod: the head dips and comes back (0.6 s).
+      const nod = p.nodT >= 0 ? Math.sin((Math.PI * p.nodT) / 0.6) * (p.speaking ? 0.08 : 0.14) : 0;
+      const look = qmul(axisAngle([0, 1, 0], p.gaze.x), axisAngle([1, 0, 0], -p.gaze.y + nod));
       const part = (k: number): Q4 => nlerp([0, 0, 0, 1], look, k);
       turnAbout(subtree(B.neck02), part(0.4), pos[B.neck02]);
       turnAbout([B.head], part(0.6), pos[B.head]);
@@ -1027,7 +1271,7 @@ export class KinView {
       p.feet.x, p.feet.y, p.feet.z, p.tribe + Math.min(0.999, L.tint),
       q.x, q.y, q.z, q.w,
       iA[0], iA[1], iA[2], iA[3],
-      L.skin, hairPack, looks, Math.min(1.999, fade),
+      L.skin, hairPack, looks, Math.min(1.999, fade) + 2 * Math.round((L.stride - 0.9) * 250),
     ], b.n * INST_STRIDE);
     b.n++;
   }

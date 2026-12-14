@@ -53,7 +53,7 @@ export class StandIns {
     const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0 });
     this.mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, count));
     this.mesh.count = count;
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    // Not DynamicDrawUsage: in three r187 WebGPU that re-uploads the whole buffer on every draw of every pass (Attributes.js), ~20 MB a frame (step 7b2). needsUpdate uploads it once when it changes.
     this.mesh.frustumCulled = false; // spread over the planet; bounds would be stale anyway
     this.mesh.name = 'standins';
 

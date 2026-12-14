@@ -202,7 +202,8 @@ async function boot(): Promise<void> {
     }
   });
   // Step 7b, Kin orders: left-drag box-selects (a click picks one; middle-drag still grabs the land), right-click
-  // sends the selected Kin there (they arrive as a loose cluster), C toggles carrying, R toggles running.
+  // sends the selected Kin there (they jog and arrive as a loose cluster), C toggles carrying, R sends them on a task
+  // run (step 7b2: a jog to a place in their village 15-30 m away, then back to village life; a stand-in for 7c's work trips).
   if (!viewMode && !unitView) cam.leftGrabs = false;
   const box = document.createElement('div');
   box.className = 'select-box';
@@ -244,6 +245,7 @@ async function boot(): Promise<void> {
       if (g) {
         const d = g.clone().normalize().multiplyScalar(SPHERE_UNITS);
         world.issue({ kind: 'moveUnits', ids: [...kin.selected], target: [Math.round(d.x), Math.round(d.y), Math.round(d.z)] });
+        kin.markTarget(g);
       }
     }
   });
@@ -251,7 +253,7 @@ async function boot(): Promise<void> {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
     if (!kin.selected.size) return;
     if (e.code === 'KeyC') world.issue({ kind: 'toggleCarry', ids: [...kin.selected] });
-    else if (e.code === 'KeyR' && !placing) world.issue({ kind: 'toggleRun', ids: [...kin.selected] });
+    else if (e.code === 'KeyR' && !placing) world.issue({ kind: 'taskRun', ids: [...kin.selected] });
   });
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyT') day.running = !day.running;
@@ -285,7 +287,7 @@ async function boot(): Promise<void> {
     const slope = findSlopeSpot(heightField, villageDir(0).toArray());
     const clips = kin.manifest.clips.filter((c) => !c.name.endsWith('+carry')).map((c) => c.name);
     const initial: UnitViewState = {
-      body: Number(params.get('body') ?? 0), skin: 1.5, hair: 2, hairTone: 1, beard: 1, tribe: 0, clip: 0, speed: 0, carry: 0, ik: 1, lod: 0,
+      body: Number(params.get('body') ?? 0), skin: 1.5, hair: 2, hairTone: 1, beard: 0, tribe: 0, clip: 0, speed: 0, carry: 0, ik: 1, lod: 0,
       facing: 0, yaw: 20, dist: 3.2, height: 1.3, hour: day.hour, spot: 0,
     };
     const panel = new UnitPanel(initial, clips, kin.manifest.hairStyles, (st, key) => {
@@ -309,6 +311,7 @@ async function boot(): Promise<void> {
 
   let accumulator = 0;
   let last = -1;
+  let framesDrawn = 0;
   /** Scripted flight for the speed check: screens per second forward, turn in radians per second. */
   let autopilot: { screensPerSecond: number; turnPerSecond: number } | null = null;
 
@@ -334,7 +337,10 @@ async function boot(): Promise<void> {
     kin: {
       stats: () => ({ ...kin.stats, ...unitTimes, count: world.units.list.length }),
       resetTimes: () => Object.assign(unitTimes, { steerMs: 0, steerTicks: 0, animMs: 0 }),
-      list: () => world.units.list.map((u) => ({ id: u.id, action: u.action, order: u.order, carrying: u.carrying, running: u.running, tribe: u.tribe, appearance: u.appearance })),
+      list: () => world.units.list.map((u) => ({ id: u.id, action: u.action, order: u.order, carrying: u.carrying, running: u.running, tribe: u.tribe, appearance: u.appearance, activity: u.activity, group: u.group, speaking: u.speaking, p: [...u.p] })),
+      /** Step 7b2: sends the selected Kin (or the given ids) on a task run; village life shares (standing, strolling, talking). */
+      taskRun: (ids?: number[]) => world.issue({ kind: 'taskRun', ids: ids ?? [...kin.selected] }),
+      lifeShares: () => world.units.lifeShares(),
       person: (id: number) => kin.personAt(id),
       issue: (cmd: Parameters<typeof world.issue>[0]) => world.issue(cmd),
       select: (ids: number[]) => {
@@ -453,10 +459,15 @@ async function boot(): Promise<void> {
         return { width: rt.width, height: rt.height, data: btoa(s) };
       },
     },
-    ready: true,
+    /** True once the first frames are drawn: they build every pipeline (the Kin warm-up), which can take a few seconds
+     *  on a cold shader cache, and tools must not time them (step 7b2). */
+    get ready() {
+      return framesDrawn >= 8;
+    },
   };
 
   renderer.setAnimationLoop((time: number) => {
+    framesDrawn++;
     const now = time;
     const dt = last < 0 ? 16.67 : now - last;
     last = now;
@@ -492,7 +503,7 @@ async function boot(): Promise<void> {
           if (grad.lengthSq() > 1e-12) fwd.copy(grad).cross(up);
         }
         fwd.normalize().applyAxisAngle(up, (v.facing * Math.PI) / 180);
-        const look = { ...kinLook(1), body: v.body, man: v.body < 4, skin: v.skin, hair: v.hair, hairTone: v.hairTone, beard: v.body < 4 ? v.beard : 0, neck: 0, tint: 0.3, idle: 0, idlePhase: 0 };
+        const look = { ...kinLook(1), body: v.body, man: v.body < 4, skin: v.skin, hair: v.hair, hairTone: v.hairTone, beard: v.body < 4 ? v.beard : 0, neck: 0, tint: 0.3, idle: 0, idlePhase: 0, stride: 1, swing: 1, stoop: 0, manner: 0, nod: 0.5 };
         const clipName = v.clip === 0 ? 'auto' : kin.manifest.clips.filter((c) => !c.name.endsWith('+carry'))[v.clip - 1].name;
         kin.viewer = { dir: up.toArray(), heading: fwd.normalize().toArray(), look, tribe: v.tribe, clip: clipName, speed: v.speed, carrying: v.carry === 1, ik: v.ik === 1, lod: v.lod - 1 };
       }

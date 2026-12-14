@@ -88,7 +88,8 @@ const smoothstep = (a, b, x) => {
  */
 export function makeSeamless(img, heightCh, seed = 1, heightAware = 1, opts = {}) {
   let cur = img;
-  for (const axis of [0, 1]) {
+  // opts.axes: which seams to make (0 left/right, 1 top/bottom; default both).
+  for (const axis of opts.axes ?? [0, 1]) {
     const { w, h, c } = cur;
     const out = makeImage(w, h, c);
     const n = axis === 0 ? w : h;

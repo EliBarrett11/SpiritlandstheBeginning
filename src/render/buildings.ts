@@ -317,7 +317,7 @@ function makeBatch(g: KitGeometry, mat: THREE.Material, name: string, layer: num
     off += n;
   }
   const inst = new THREE.InstancedInterleavedBuffer(new Float32Array(CAP * INST_STRIDE), INST_STRIDE, 1);
-  inst.setUsage(THREE.DynamicDrawUsage);
+  // Not DynamicDrawUsage: in three r187 WebGPU that re-uploads the whole buffer on every draw of every pass (Attributes.js), ~20 MB a frame (step 7b2). needsUpdate uploads it once when it changes.
   INST.forEach((nm, k) => geom.setAttribute(nm, new THREE.InterleavedBufferAttribute(inst, 4, k * 4)));
   geom.instanceCount = 0;
   const mesh = new THREE.Mesh(geom, mat);
@@ -537,8 +537,7 @@ class HutFx {
     const geom = quads(puffs);
     const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     const b = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
-    a.setUsage(THREE.DynamicDrawUsage);
-    b.setUsage(THREE.DynamicDrawUsage);
+    // Not DynamicDrawUsage: in three r187 WebGPU that re-uploads the whole buffer on every draw of every pass (Attributes.js), ~20 MB a frame (step 7b2). needsUpdate uploads it once when it changes.
     geom.setAttribute('fA', a);
     geom.setAttribute('fB', b);
     geom.instanceCount = 0;
