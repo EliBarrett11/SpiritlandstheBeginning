@@ -134,6 +134,25 @@ My estimate for the RTX 4070 Ti Super at 2560 × 1440:
 - Terrain CPU should be under 1.5 ms (2a was 1.1 ms, and uploads are now capped and cheaper).
 - I could not measure either here.
 
+### Speed on the RTX (added after the step, same day)
+`npm run perf` on the speed-test PC: Chrome on the RTX 4070 Ti Super ("nvidia lovelace"), WebGPU, 2560 × 1440, 400 stand-ins. Saved as `docs/perf/step-02b-rtx.json`. These replace the estimates above.
+
+| | RTX | Target |
+|---|---|---|
+| Average / 1 % low FPS | 59.95 / 59.01 | 60 |
+| Worst frame, steady | 17.1 ms | |
+| GPU time per frame | 4.82 ms | |
+| **Ground textures GPU ms** | **1.79** | Estimated 0.5-1 |
+| Draw calls / triangles, steady | 43 / 515 k | 200 / 1.5 M |
+| Most draw calls / triangles while flying | 88 / 907 k | 200 / 1.5 M |
+| Flight: average / 1 % low FPS | 59.92 / 56.56 | |
+| **Flight: worst frame** | **33.4 ms** (1 of 2,278 frames over 20 ms) | Under 20 ms |
+| Budget: Terrain / Units / Game rules (CPU) | 0.02 / 0.29 / 0.01 ms | 2.5 / 3 / 1 |
+
+- **Flight hitch:** a second flight over the same path had no frames over 20 ms (worst 17.5 ms, 2,281 frames). The 2a skipped frame is now occasional rather than gone; the under-20 ms target is not reliably met yet.
+- **Textures** cost about twice the estimate. That is affordable at 4.8 ms of GPU time per frame.
+- **Discarded runs:** the first full run stopped mid-flight when the Chrome window closed, with no errors from the game. A flight-only run had a flat 1,001 ms frame; that is Chrome throttling a covered window, so it was not counted.
+
 ### Screenshots (`docs/shots/step-02b/`)
 - Standard views: `close.png`, `mid.png`, `coast.png`, `mountain.png`, `planet.png`, `overlay.png`.
 - 10 m close-ups: `ground-grass.png`, `ground-earth-village.png`, `ground-beach.png`, `ground-rock-cliff.png`, `ground-forest-floor.png`.
