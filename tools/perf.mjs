@@ -45,6 +45,25 @@ try {
     gpuMsForTextures: textured.gpuMs !== null && plain.gpuMs !== null ? r2(textured.gpuMs - plain.gpuMs) : null,
   };
 
+  // What sky and light cost on the GPU (step 3): everything on, then shadows off, then the effects off as well.
+  const fxRecord = async (fx) => {
+    await page.evaluate((f) => window.__game.setEffects(f), fx);
+    await sleep(2500);
+    await page.evaluate(() => window.__game.startRecording());
+    await sleep(AB_MS);
+    const r = await page.evaluate(() => window.__game.stopRecording());
+    return r2(mean(r.gpuMs));
+  };
+  const allOn = await fxRecord({ shadows: true, ao: true, bloom: true, grade: true, haze: true });
+  const noShadows = await fxRecord({ shadows: false });
+  const noEffects = await fxRecord({ ao: false, bloom: false, grade: false, haze: false });
+  await page.evaluate(() => window.__game.setEffects({ shadows: true, ao: true, bloom: true, grade: true, haze: true }));
+  const fxCost = {
+    allOnGpuMs: allOn,
+    shadowsGpuMs: allOn !== null && noShadows !== null ? r2(allOn - noShadows) : null,
+    effectsGpuMs: noShadows !== null && noEffects !== null ? r2(noShadows - noEffects) : null,
+  };
+
   // Scripted flight: forward at a brisk pan speed with a gentle turn, through five zoom levels.
   const FLIGHT = [
     { altitude: 10, seconds: 8 },
@@ -144,6 +163,7 @@ try {
     drawCalls: Math.round(mean(rec.drawCalls)),
     triangles: Math.round(mean(rec.triangles)),
     textureCost,
+    fxCost,
     flight,
     budget: perf.budget.map((p) => ({ part: p.name, targetMs: p.targetMs, measuredMs: r2(p.measuredMs) })),
     consoleErrors: errors.slice(0, 20),
@@ -166,6 +186,8 @@ try {
     ['Draw calls', result.drawCalls],
     ['Triangles', result.triangles.toLocaleString('en-GB')],
     ['Ground textures GPU ms', textureCost.gpuMsForTextures ?? `n/a (frame ms ${textureCost.texturedFrameMs} textured vs ${textureCost.untexturedFrameMs} plain)`],
+    ['Shadows GPU ms', fxCost.shadowsGpuMs ?? 'n/a'],
+    ['AO, haze, bloom, grade GPU ms', fxCost.effectsGpuMs ?? 'n/a'],
     ['Flight: worst ms', `${flight.worstFrameMs} (${flight.framesOver20Ms} of ${flight.frames} frames over 20 ms)`],
     ['Flight: worst per pass', flight.worstPerPassMs.join(', ') + ' ms'],
     ['Flight: avg / 1% low FPS', `${flight.avgFps} / ${flight.low1Fps}`],

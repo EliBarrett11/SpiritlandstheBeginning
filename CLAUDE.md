@@ -1,6 +1,6 @@
 # Spiritlands: The Beginning — standing rules
 
-An original god game on a small 3D planet (radius 500 m), in a mature, hyper-realistic tribal style.
+An original god game on a small 3D planet (radius 700 m), in a mature, hyper-realistic tribal style.
 Chrome on Windows, WebGPU, Three.js 0.187.0 (`three/webgpu`, `WebGPURenderer`). 1 world unit = 1 metre; a person is ~1.75 m.
 
 ## Rules for every step
@@ -14,11 +14,14 @@ Chrome on Windows, WebGPU, Three.js 0.187.0 (`three/webgpu`, `WebGPURenderer`). 
 - **Always know which GPU Chrome is using.** The PC also has a weak AMD iGPU; the red badge and the perf tool warn if Chrome is on it or on WebGL2.
 - Before using a Three.js API, check `node_modules/three` source/types for 0.187.0; do not rely on memory.
 
-## Every step ends with
-1. `npm test` passes.
-2. `npm run perf` → `docs/perf/step-NN.json` (set `STEP=step-NN`).
-3. `npm run shots` → `docs/shots/step-NN/` (set `STEP=step-NN`).
-4. A new entry at the **top** of `docs/BUILD_LOG.md`: what was built, test results, perf table, screenshot paths, notes for Elliott.
+## Every step: speed rules and how it ends
+1. **Detect the machine first.** Quick check: `nvidia-smi`, or the WebGPU adapter name in Playwright Chrome.
+   - **Real GPU** (Elliott's PC, RTX 4070 Ti Super): run `npm run perf` → `docs/perf/step-NN.json` and `npm run shots` → `docs/shots/step-NN/` normally (set `STEP=step-NN`).
+   - **No real GPU** (cloud machine): do NOT run `npm run perf`. Take only the 3 most useful screenshots on the software GPU (`ONLY=...`) at 1280 x 720. Elliott checks speed with F3 on the live site.
+2. **Run only what changed.** While working, run only the tests for the code being changed. Run the full `npm test` once at the end; it must pass.
+3. **Don't wait on slow things.** Run long commands (builds, shots, perf) in the background and keep working.
+4. **Build log.** A new entry at the **top** of `docs/BUILD_LOG.md`: what was built, test results, perf table, screenshot paths, notes for Elliott. It also gets a **time report**: a small table of minutes spent on reading/planning, coding, tests, shots/perf, fixing and total, plus a line on anything that wasted time.
+5. **Stop and ask, don't loop.** If the same problem survives 3 fix attempts, write what was tried in the log and ask Elliott.
 
 ## Handy
 - URL params: `?perf=1` overlay on load (F3 toggles), `?edge=0` edge scrolling off, `?standins=N` (0 hides), `?webgl=1` force WebGL2, `?seed=N`.

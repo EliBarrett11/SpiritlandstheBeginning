@@ -1,7 +1,12 @@
 import './ui/style.css';
 import { World, TICK_MS, DEFAULT_SEED } from './sim';
 import { createRenderer } from './render/gpu';
-import { aimSun, buildScene } from './render/scene';
+import * as THREE from 'three/webgpu';
+import { aimLight, buildScene } from './render/scene';
+import { Atmosphere } from './render/atmosphereGpu';
+import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighting';
+import { PostChain, type Effects } from './render/post';
+import { DAY_SECONDS, DEFAULT_HOUR, moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type V3 } from './render/timeOfDay';
 import { GameCamera, type ViewSpec } from './render/camera';
 import { settings, saveSettings } from './ui/settings';
 import { StandIns } from './render/standins';
@@ -35,8 +40,25 @@ async function boot(): Promise<void> {
   setGroundHeight((x, y, z) => heightField.groundDir(x, y, z));
   setVillages(world.terrain);
 
-  const { scene, sea, sun, hemi } = buildScene();
-  aimSun(sun, hemi, villageDir(0));
+  const { scene, sea, sun, moon, sky } = buildScene();
+  // Sky, haze and sun colour: one atmosphere model (step 3).
+  const atmosphere = new Atmosphere();
+  useAtmosphere(atmosphere);
+  scene.backgroundNode = atmosphere.backgroundNode;
+  scene.fogNode = atmosphere.fogNode;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const csm = setupSunShadows(sun);
+  const home = villageDir(0).toArray() as V3;
+  const timeParam = params.get('time');
+  const day = { hour: timeParam === null ? DEFAULT_HOUR : wrapHour(Number(timeParam)), running: false };
+  const sunV = new THREE.Vector3();
+  const moonV = new THREE.Vector3();
+  const pole = new THREE.Vector3(...poleAxis(home));
+  const starQ = new THREE.Quaternion();
+  const starM = new THREE.Matrix4();
+  let exposure = 1;
+  const upV = new THREE.Vector3();
   // Software rendering (cloud tools only): cheaper texture filtering and faster chunk uploads, so screenshots finish.
   const software = /swiftshader|llvmpipe/i.test(`${gpuInfo.vendor} ${gpuInfo.architecture} ${gpuInfo.description}`);
   const textures = await loadTerrainTextures(renderer, software);
@@ -49,7 +71,17 @@ async function boot(): Promise<void> {
   const cam = new GameCamera(renderer.domElement, edgeParam === null ? settings.edgeScroll : edgeParam !== '0');
 
   const standIns = standInCount > 0 ? new StandIns(standInCount, (x, y, z) => heightField.groundDir(x, y, z)) : null;
-  if (standIns) scene.add(standIns.mesh);
+  if (standIns) {
+    standIns.mesh.castShadow = true;
+    standIns.mesh.receiveShadow = true;
+    scene.add(standIns.mesh);
+  }
+  const post = new PostChain(renderer, scene, cam.camera);
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyT') day.running = !day.running;
+    else if (e.code === 'BracketLeft') day.hour = wrapHour(day.hour - 0.5);
+    else if (e.code === 'BracketRight') day.hour = wrapHour(day.hour + 0.5);
+  });
 
   const stats = new PerfStats(gpuInfo);
   stats.standIns = standInCount;
@@ -95,6 +127,21 @@ async function boot(): Promise<void> {
     },
     zoomTo: (altitude: number) => cam.rig.setTargetAltitude(altitude),
     setGroundTextures: (on: boolean) => terrain.setTextured(on),
+    /** Time of day at home, hours 0-24 (the day cycle keeps running if it was on). */
+    setTimeOfDay: (hours: number) => {
+      day.hour = wrapHour(hours);
+    },
+    timeOfDay: () => day.hour,
+    /** Tools only: the sun's shadow cascades, for tuning. */
+    shadows: csm,
+    /** Speed check: switch effects on or off to measure their cost. */
+    setEffects: (e: Partial<Effects> & { shadows?: boolean; haze?: boolean }) => {
+      if (e.shadows !== undefined) sun.castShadow = e.shadows;
+      if (e.haze !== undefined) {
+        scene.fogNode = e.haze ? atmosphere.fogNode : null;
+      }
+      post.setEffects(e);
+    },
     seed: world.seed,
     ready: true,
   };
@@ -133,8 +180,40 @@ async function boot(): Promise<void> {
       sea.visible = true;
     });
 
+    // Time of day: sun, moon, stars; then the atmosphere tables and the shadow cascades for this view.
+    if (day.running) day.hour = wrapHour(day.hour + (24 * dts) / DAY_SECONDS);
+    budget.measure('Colour and effects', () => {
+      sunV.fromArray(sunDirection(home, day.hour));
+      moonV.fromArray(moonDirection(home, day.hour));
+      aimLight(sun, sunV);
+      aimLight(moon, moonV);
+      sky.sunDir.copy(sunV);
+      sky.moonDir.copy(moonV);
+      starQ.setFromAxisAngle(pole, starAngle(day.hour));
+      starM.makeRotationFromQuaternion(starQ);
+      atmosphere.uStarRot.value.setFromMatrix4(starM);
+      atmosphere.update(renderer, cam.camera, sunV, moonV, now / 1000);
+      // Exposure for the time of day where the camera looks: bright day, a lift at dusk, dark but readable night.
+      const mu = upV.copy(cam.camera.position).normalize().dot(sunV);
+      const t = Math.min(1, Math.max(0, (mu + 0.15) / 0.2));
+      const target = 3.2 + (0.9 - 3.2) * (t * t * (3 - 2 * t));
+      exposure += (target - exposure) * Math.min(1, dts * 2);
+      renderer.toneMappingExposure = exposure;
+      post.setAoRadius(Math.min(10, Math.max(1.2, cam.rig.altitude * 0.03)));
+    });
+    budget.measure('Shadows', () => {
+      // Cascades reach further as the camera climbs; at the far zoom they cover the visible planet.
+      csm.maxFar = Math.min(cam.camera.far, Math.max(150, cam.rig.altitude * 4 + 120));
+      // Terrain out of view towards the sun still casts into it (long shadows at sunrise and sunset).
+      terrain.shadowReach.copy(sunV).multiplyScalar(sunV.dot(upV) > 0 ? Math.min(400, csm.maxFar) : 0);
+      if (csm.camera) {
+        csm.updateFrustums();
+        scaleShadowBias(csm, sunV.dot(upV));
+      }
+    });
+
     const tRender = performance.now();
-    renderer.render(scene, cam.camera);
+    post.render();
     const renderMs = performance.now() - tRender;
     stats.terrainChunks = terrain.drawn;
     stats.terrainPending = terrain.pending;

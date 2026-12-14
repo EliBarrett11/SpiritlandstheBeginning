@@ -1,0 +1,124 @@
+import * as THREE from 'three/webgpu';
+import { cameraViewMatrix, normalWorld, positionWorld, reflectVector, uniform, vec3 } from 'three/tsl';
+import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
+import type { Atmosphere } from './atmosphereGpu';
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
+type N = any;
+
+/** The atmosphere the light nodes read (set once at boot, before the first frame is built). */
+let atmo: Atmosphere | null = null;
+export function useAtmosphere(a: Atmosphere): void {
+  atmo = a;
+}
+
+/**
+ * A directional light whose colour is filtered by the air at every lit point: golden where the sun is low,
+ * gone on the night side. `worldDir` is the unit direction towards the light, in world space.
+ */
+export class SkyBodyLight extends THREE.DirectionalLight {
+  readonly worldDir = new THREE.Vector3(0, 1, 0);
+  /** Extra tint on top of the air's filtering (cool blue for the moon). */
+  readonly tint = new THREE.Color(1, 1, 1);
+}
+
+class SkyBodyLightNode extends THREE.DirectionalLightNode {
+  static get type(): string {
+    return 'SkyBodyLightNode';
+  }
+  override setupDirect(): { lightDirection: N; lightColor: N } {
+    const light = this.light as SkyBodyLight;
+    const dir = uniform(light.worldDir);
+    const tint = uniform(light.tint);
+    const trans = atmo ? atmo.transmittanceAt(positionWorld, dir) : vec3(1);
+    const lightColor = (this as unknown as { colorNode: N }).colorNode.mul(trans).mul(tint);
+    // The lighting model wants the direction in view space.
+    const lightDirection = cameraViewMatrix.transformDirection(dir);
+    return { lightDirection, lightColor };
+  }
+}
+SkyBodyLight.registerNode(SkyBodyLightNode as unknown as typeof THREE.DirectionalLightNode);
+
+/**
+ * Ambient light from the sky (and a little from the ground), for every point on the planet: blue-ish from
+ * above, warmer from the sun's side, fading through dusk to the moon's faint sky at night. Also a cheap sky
+ * reflection for shiny surfaces (wet sand). Ambient occlusion applies to both.
+ */
+export class SkyLight extends THREE.AmbientLight {
+  readonly sunDir = new THREE.Vector3(0, 1, 0);
+  readonly moonDir = new THREE.Vector3(0, -1, 0);
+  /** Moon sky light relative to the sun's. */
+  moonScale = 0.03;
+  /**
+   * Fill strength of the sky light (1 = physical). Below 1 for the style bible's deeper, cooler shadows
+   * against warm sunlit ground.
+   */
+  fill = 0.6;
+  /** A floor so the darkest night is still readable (deep blue). */
+  readonly nightFloor = new THREE.Color(0.006, 0.009, 0.018);
+}
+
+class SkyLightNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
+  static get type(): string {
+    return 'SkyLightNode';
+  }
+  override setup(builder: N): null {
+    if (!atmo) return null;
+    const light = this.light as unknown as SkyLight;
+    const sun = uniform(light.sunDir);
+    const moon = uniform(light.moonDir);
+    const moonScale = uniform(light.moonScale);
+    const floor = uniform(light.nightFloor);
+    const fill = uniform(light.fill);
+    const n = normalWorld;
+    const p = positionWorld;
+    const irr = atmo
+      .skyIrradiance(p, n, sun)
+      .add(atmo.skyIrradiance(p, n, moon).mul(moonScale).mul(vec3(0.7, 0.82, 1.15)))
+      .mul(fill)
+      .add(floor);
+    builder.context.irradiance.addAssign(irr);
+    // Specular: the sky's average radiance in the reflected direction (irradiance / pi), a cheap stand-in.
+    const r = reflectVector; // world space
+    const rad = atmo.skyIrradiance(p, r, sun).add(atmo.skyIrradiance(p, r, moon).mul(moonScale)).mul(fill).add(floor).mul(1 / Math.PI);
+    builder.context.radiance.addAssign(rad);
+    return null;
+  }
+}
+SkyLight.registerNode(SkyLightNode as unknown as typeof THREE.AmbientLightNode);
+
+/**
+ * Cascaded shadow maps for the sun: three 2048 cascades around the camera, soft-filtered, fading into each
+ * other. Their reach follows the zoom (maxFar), so at the far zoom the last cascade covers the visible planet
+ * and hills still cast long shadows at low sun. Cascades snap to whole shadow texels, so edges do not swim.
+ */
+export function setupSunShadows(sun: SkyBodyLight): CSMShadowNode {
+  sun.castShadow = true;
+  const sh = sun.shadow;
+  sh.mapSize.set(2048, 2048);
+  sh.camera.near = 1;
+  sh.camera.far = 2400;
+  sh.bias = -0.00002; // x2400 m depth range = 5 cm on the first cascade (CSM scales it per cascade)
+  sh.normalBias = 0.06; // metres along the normal: stops acne on slopes without lifting shadows off feet
+  sh.radius = 2;
+  const csm = new CSMShadowNode(sun, { cascades: 3, maxFar: 400, mode: 'practical', lightMargin: 700 });
+  csm.fade = true;
+  sh.shadowNode = csm;
+  return csm;
+}
+
+/**
+ * Normal bias per cascade in shadow texels: a fixed bias that suits the sharp first cascade leaves the coarse
+ * far ones covered in acne when the sun is low (flat ground at a 3° sun changes depth ~19 texels per texel).
+ * Call after csm.updateFrustums().
+ */
+export function scaleShadowBias(csm: CSMShadowNode, sunElevationSin: number): void {
+  // 1.2 texels with the sun high; up to ~9 texels as it nears the horizon (checked at a 3° sunset on the RTX).
+  const low = 1 - Math.min(1, Math.max(0, sunElevationSin) / 0.3);
+  const texels = 1.2 + 10 * low * low;
+  for (const l of csm.lights) {
+    const cam = l.shadow!.camera as THREE.OrthographicCamera;
+    const texel = (cam.right - cam.left) / l.shadow!.mapSize.width;
+    l.shadow!.normalBias = Math.max(0.04, texel * texels);
+  }
+}

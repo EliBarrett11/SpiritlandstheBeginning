@@ -1,10 +1,10 @@
 import * as THREE from 'three/webgpu';
 import type { Terrain as TerrainData } from '../sim';
-import { HeightField, R } from './terrainMath';
+import { HeightField } from './terrainMath';
 import {
   AUX, HeightBounds, P, buildIndices, makeChunk, selectChunks, type Chunk, type SelectOptions,
 } from './terrainLod';
-import { makeTerrainMaterial } from './terrainMaterial';
+import { makeTerrainMaterial, morphEye } from './terrainMaterial';
 import type { TerrainTextures } from './terrainTextures';
 import type { BuildRequest, BuiltChunk, InitRequest } from './terrainWorker';
 
@@ -24,6 +24,20 @@ interface Entry {
 }
 
 type Arrived = BuiltChunk & { worker: number };
+
+/** Bounding sphere of a chunk from its vertices (fine and coarse shapes both inside), plus a small margin. */
+function setBounds(g: THREE.BufferGeometry): void {
+  g.computeBoundingSphere();
+  const s = g.boundingSphere!;
+  const coarse = g.getAttribute('coarsePos') as THREE.BufferAttribute;
+  const a = coarse.array as Float32Array;
+  let r2 = 0;
+  for (let i = 0; i < a.length; i += 3) {
+    const dx = a[i] - s.center.x, dy = a[i + 1] - s.center.y, dz = a[i + 2] - s.center.z;
+    r2 = Math.max(r2, dx * dx + dy * dy + dz * dz);
+  }
+  s.radius = Math.max(s.radius, Math.sqrt(r2)) + 1;
+}
 
 const ATTRS = [
   ['position', 3],
@@ -59,8 +73,13 @@ export class TerrainView {
   private readonly workers: Worker[] = [];
   private readonly busy: number[] = [];
   private readonly frustum = new THREE.Frustum();
+  /**
+   * Shadow reach: towards the sun, in metres (the sun's direction times the longest shadow worth drawing).
+   * Chunks out of view whose shadows can fall into view are kept, so hills behind the camera still cast.
+   * The main pass skips them by its own frustum culling; only the shadow cascades draw them.
+   */
+  readonly shadowReach = new THREE.Vector3();
   private readonly projView = new THREE.Matrix4();
-  private readonly sphere = new THREE.Sphere();
   private readonly wanted = new Set<string>();
   private readonly select: SelectOptions;
   private frame = 0;
@@ -103,7 +122,7 @@ export class TerrainView {
       ex: 0,
       ey: 0,
       ez: 0,
-      inFrustum: (c) => this.frustum.intersectsSphere(this.sphere.set(this.sphere.center.set(c.cx, c.cy, c.cz), c.radius)),
+      inFrustum: (c) => this.inView(c.cx, c.cy, c.cz, c.radius),
       ready: (c) => this.cache.has(c.key),
       request: (c) => {
         this.wanted.add(c.key);
@@ -152,6 +171,7 @@ export class TerrainView {
         (attr.array as Float32Array).set(d[name]);
         attr.needsUpdate = true;
       }
+      setBounds(g);
       this.workers[d.worker].postMessage(
         { type: 'recycle', position: d.position, normal: d.normal, coarsePos: d.coarsePos, coarseNormal: d.coarseNormal, aux: d.aux },
         [d.position.buffer, d.normal.buffer, d.coarsePos.buffer, d.coarseNormal.buffer, d.aux.buffer],
@@ -160,10 +180,12 @@ export class TerrainView {
       const g = new THREE.BufferGeometry();
       for (const [name, size] of ATTRS) g.setAttribute(name, new THREE.BufferAttribute(d[name], size));
       g.setIndex(this.index);
-      // The chunk selection does the culling; bounds are never needed.
-      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), R * 2);
+      setBounds(g);
       mesh = new THREE.Mesh(g, this.material);
-      mesh.frustumCulled = false;
+      // The chunk selection culls for the main view; real bounds let each shadow cascade skip chunks outside it.
+      mesh.frustumCulled = true;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       this.group.add(mesh);
       this.meshesCreated++;
@@ -175,8 +197,21 @@ export class TerrainView {
   }
 
   /** Per frame: choose chunks for this camera, start builds, upload finished ones. */
+  /** In the view, or able to shadow it: the sphere swept from the sun's side towards the view. */
+  private inView(x: number, y: number, z: number, r: number): boolean {
+    const s = this.shadowReach;
+    for (const pl of this.frustum.planes) {
+      const d0 = pl.normal.x * x + pl.normal.y * y + pl.normal.z * z + pl.constant;
+      // The shadow lands on the far side of the chunk from the sun: d at the end of the sweep.
+      const d1 = d0 - (pl.normal.x * s.x + pl.normal.y * s.y + pl.normal.z * s.z);
+      if (Math.max(d0, d1) < -r) return false;
+    }
+    return true;
+  }
+
   update(camera: THREE.PerspectiveCamera): void {
     this.frame++;
+    morphEye.value.copy(camera.position);
     // Finished builds reach the GPU, a few per frame.
     const t0 = performance.now();
     this.uploads = 0;

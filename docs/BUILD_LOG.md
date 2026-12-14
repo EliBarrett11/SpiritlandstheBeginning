@@ -4,6 +4,149 @@ Newest entry at the top.
 
 ---
 
+## Step 3 — Sky and light (2026-12-14)
+
+The flat blue gradient, fixed sun and hemisphere light are gone. Sky, haze and sunlight now come from one physically based atmosphere. The sun casts cascaded shadows; sky light, ambient occlusion, bloom and a colour grade finish the image. Time of day runs from sunrise through night. Three ground fixes are included. No water, trees, grass, buildings, units or firelight.
+
+### Results
+Speed-test PC: Chrome on the RTX 4070 Ti Super ("nvidia lovelace"), WebGPU, 2560 × 1440, 400 stand-ins. `npm run perf` → `docs/perf/step-03.json`.
+
+| | Step 3 | Step 2b (rtx2) |
+|---|---|---|
+| Average FPS / 1 % low | **59.9 / 56.2** | 59.5 / 32.7 |
+| Average GPU ms | **5.7** | ~5 |
+| Draw calls / triangles (steady view) | 241 / 2.44 M | — |
+| Flight: frames over 20 ms | **3 of 6,837** (worst 50.1 ms) | 2 of 6,830 (worst 200 ms) |
+| Flight: avg / 1 % low FPS | 59.9 / 55.5 | — |
+
+**Budget parts:**
+
+| Part | Measured (main thread) | Target |
+|---|---|---|
+| Shadows | 0.01 ms | 2.0 ms |
+| Colour and effects | 0.09 ms | 1.5 ms |
+| Terrain | 0.02 ms | 2.5 ms |
+| Units | 0.28 ms | 3.0 ms |
+
+**GPU A/B (new in `npm run perf`):**
+- AO + haze + bloom + grade: **0.83 ms**.
+- Ground textures: 2.3 ms.
+- Shadows: **not measurable this way** (−0.04 ms). Switching the sun's shadows off changes nothing the GPU timer can see between two 8 s runs, because the card's clocks move more than the difference. The whole frame, shadows included, is 5.7 ms of GPU time, well inside 16.6 ms.
+
+**Tests:** `npm test`: 73 passed. New `test/atmosphere.test.ts`, 6 tests:
+- transmittance stays in 0..1;
+- the sun gets warmer (blue/red falls) as it gets lower;
+- the zenith is bluer than the horizon;
+- sky light behaves sensibly day versus night;
+- the default hour puts the sun 38° up from the south-west;
+- `setTimeOfDay` gives the right elevation at 6, 12, 17 and 21 h.
+
+### Shots (`docs/shots/step-03/`, RTX)
+- Default hour: `close`, `mid`, `coast`, `mountain`, `planet`, `overlay`, plus the five 10 m ground close-ups.
+- Times of day: `sunset-close`, `sunset-mid` (17:42), `noon-mid`, `night-mid` (22:30), `planet-terminator` (18:30).
+- Ground fixes, before / after crops: `fix1-mid-zoom-detail.png`, `fix2-wet-sand.png`, `fix3-village-edge.png`.
+
+### Part 1: atmosphere (`src/render/atmosphere.ts` CPU + tests, `atmosphereGpu.ts` GPU)
+- **Model:** single scattering, Rayleigh + Mie plus weak ozone, on the 700 m planet. One set of constants feeds the sky, the haze and the sun's colour.
+
+  | Value | Setting |
+  |---|---|
+  | Air top | 200 m above sea level |
+  | Rayleigh | (1.51, 3.51, 8.6) × 10⁻³ /m, scale height 40 m |
+  | Mie | 9 × 10⁻³ /m (extinction × 1.11), scale height 9 m, g = 0.78 |
+  | Ozone | (0.18, 0.5, 0.02) × 10⁻³ /m |
+  | Sun at the top of the air | 4.2, disc radius 0.0095 rad |
+  | Multiple scattering stand-in | × 1.5 |
+  | Ground bounce albedo | (0.11, 0.095, 0.07) |
+  | Haze on geometry | × 0.18 of the physical path |
+
+- **Lookup tables, no full per-pixel march:**
+  - Transmittance: 256 × 64, built once on the CPU.
+  - Sky light: 64 rows of a small spherical fit (A, B and C terms), built once.
+  - Sky view: quarter-screen, 20 steps.
+  - Haze: 160 × 90 × 32 slices, 10 steps.
+  - The two view tables are redrawn only when the camera, sun or moon move.
+- **Sky:** sun disc with limb darkening and glow, a moon disc, and stars (hidden by bright sky and by the planet). Stars turn about the home pole with the hour.
+- **From space:** a thin bright rim on the day side, a dark night side, stars behind.
+- **Haze:** `scene.fogNode` reads the haze table. It is subtle up close and strong across the planet at mid zoom.
+
+### Part 2: sun and shadows (`src/render/lighting.ts`)
+- **Sun colour per pixel** comes from the transmittance table: white at noon, gold in the afternoon, orange at sunset.
+- **Cascaded shadows** (`CSMShadowNode`):
+  - 3 cascades of 2048², practical split, soft PCF, cascades fading into each other, snapped to texels (no swimming).
+  - Reach follows the zoom: max(150, altitude × 4 + 120) m, capped at the camera's far plane.
+  - Bias −0.00002 of a 2400 m depth range, which is 5 cm on the first cascade.
+  - **Normal bias in texels per cascade:** 1.2 texels with a high sun, rising to about 9 texels near the horizon. A fixed bias left the coarse cascades covered in acne at sunset, which showed as a box-shaped lit patch.
+  - `PCFSoftShadowMap` was removed in r187; Three.js falls back to `PCFShadowMap` with radius 2.
+- **Terrain and the 400 stand-ins cast and receive.**
+  - Terrain chunks now have real bounding spheres, so each cascade skips chunks outside it.
+  - The CDLOD morph reads a main-camera uniform (`morphEye`), so the shadow pass bends the ground exactly as the view does.
+  - Chunks out of view on the sun's side are kept (up to 400 m), so hills behind the camera still cast. The main pass culls them itself.
+
+### Part 3: sky light and AO
+- **Sky light:** a custom ambient light reads the sky-light table (sun and moon), so shadows are cool and lit ground is warm. Fill is ×0.6 of physical, for the style bible's deeper shadows. A cheap sky reflection goes to specular.
+- **GTAO:**
+  - half resolution, 12 samples, denoised;
+  - applied through `builtinAOContext`, so it darkens ambient light only;
+  - radius follows the zoom (1.2-10 m);
+  - a depth prepass with no MSAA feeds it;
+  - no halos in the shots.
+
+### Part 4: finishing (`src/render/post.ts`)
+- **Bloom:** threshold 4.0, strength 0.35, so only the sun, glints and bright snow bloom.
+- **Grade** (curves in linear light, before AgX):
+  - cool teal shadows, golden highlights;
+  - saturation ×1.12 and a gentle contrast power of 1.1 about mid-grey;
+  - tuned against style bible r1-1 (warm, rich, deep shadows).
+- **AgX kept. MSAA 4× kept:** nothing cheaper was clearly better on terrain edges and stand-ins.
+- **Exposure is automatic per time of day:** 0.9 by day, easing to 3.2 at night over about 0.5 s.
+
+### Part 5: time of day (`src/render/timeOfDay.ts`)
+- **Default:** 14:15 at village 0 (latitude 42°, equinox), sun 38° up from the south-west.
+- **Controls:**
+  - **T** toggles the day cycle (8-minute day);
+  - **[** and **]** step 30 minutes;
+  - `?time=HH` sets the hour;
+  - `window.__game.setTimeOfDay(h)`, `timeOfDay()`, `setEffects({...})` for tools.
+- **Night:** a moon (soft, cool, 3 % of the sun, no shadows), stars, deep blue. Sunrise and sunset get long warm shadows.
+
+### Part 6: ground polish (`src/render/terrainMaterial.ts`)
+1. **Mid-zoom flatness:** texture detail now fades between 40 and 130 tiles (was 16-48). A macro layer adds 9 m and 23 m tone and hue patches, stronger with distance.
+2. **Wet sand:** the waterline wanders ±12 cm. The band is mostly damp sand (darker, smoother); the pebbly wet-sand texture only appears in patches.
+3. **Village edge:** the earth mask is frayed by two noise scales, and grass tufts survive in a band just inside the edge. The existing texture height blend settles the last centimetres.
+- **Also fixed: dark dotted contour lines on the ground (RTX only, already in step 2b).** They ran along the edges of the noise bands that pick each tile's placement.
+  - Debug views proved that colour and offsets join seamlessly there; zeroing the normal maps removed the lines.
+  - Normal detail now fades out in a thin strip at each band edge.
+  - Bands are wider (2.5 m) with a softer blend.
+  - Three earlier fix attempts that did not help were reverted: an edge window, a single band variable, an integer hash.
+
+### Part 7: hitch re-check
+- The flight had **3 frames over 20 ms** in 6,837 (step 2b default settings: 2, but up to 200 ms).
+- The worst is 50 ms: one frame with 57 ms of main-thread render work, and two garbage-collection pauses in the first pass.
+- **None looked like the power-state stalls:** no 200 ms frames, and passes 2 and 3 stayed at 17 ms or under. The extra GPU work in this step probably keeps the card at higher clocks. Not chased, as asked.
+
+### Notes for Elliott
+- **Please look at the live site at different times of day:** T for the cycle, [ and ] to step. Send an F3 screenshot at close zoom in the late-afternoon village, and your thoughts on the look.
+- **Still to judge by eye:**
+  - Sunset in the shots is warm, but less orange than the key art. The 200 m air is thin, so the sun does not redden as much as Earth's. It can be pushed (more Rayleigh, or a warmer grade at low sun) if you want more.
+  - Night may read too dark on some screens: exposure 3.2, floor (0.006, 0.009, 0.018).
+- **Known, not fixed:** a faint straight grid shows in the village earth texture at 10-40 m. It was already in step 2b (`ground-earth-village.png`). It looks like the earth tile's own edges and belongs with the texture art.
+
+### Time report
+| Phase | Minutes |
+|---|---|
+| Reading and planning (spec, Three.js r187 sources: CSM, GTAO, pipeline, lights) | ~15 |
+| Coding (atmosphere, lights, post, time of day, ground) | ~70 |
+| Tests | ~5 |
+| Shots and perf | ~15 |
+| Fixing (pipeline errors, shadow acne, ground contour lines) | ~40 |
+| **Total** | **~145** |
+
+- **Wasted time:** the ground contour lines took about 25 minutes over three wrong fixes before a debug view (offsets drawn as colour) showed the normals were the cause. A leftover `vite preview` from an earlier run also served a stale build to one comparison until it was stopped.
+- The minutes are estimates. Part of the work came before a context reset, so the clock readings do not cover the whole step.
+
+---
+
 ## Step 2b — Flight hitches on the RTX: cause found, not fixed (2026-12-14)
 
 The task was to make every flight frame finish in under 20 ms. **Not achieved.** The cause is the graphics card's power saving, not the game code. Driver settings did not stop it, and no code change removes it cleanly.

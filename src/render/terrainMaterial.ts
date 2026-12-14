@@ -2,15 +2,21 @@ import * as THREE from 'three/webgpu';
 import {
   abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, max, mix,
   normalGeometry, normalize, positionGeometry, positionWorld, pow, select, sin, smoothstep, texture,
-  transformNormalToView, vec2, vec3,
+  transformNormalToView, uniform, vec2, vec3,
 } from 'three/tsl';
-import { MAT_COUNT, materialWeights, snowWeight, type Ops } from './groundRules';
+import { MAT, MAT_COUNT, materialWeights, snowWeight, type Ops } from './groundRules';
 import { FACE_SIZE_M, MORPH_START, SPLIT } from './terrainLod';
 import { R } from './terrainMath';
 import type { TerrainTextures } from './terrainTextures';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose; the graph is checked when built. */
 type N = any;
+
+/**
+ * The game camera's position, for the level-of-detail morph. Not the built-in camera position: shadow and
+ * depth passes draw the terrain from other cameras and must morph it exactly as the main view does.
+ */
+export const morphEye = uniform(new THREE.Vector3());
 
 /** The placement rules as shader maths. */
 const tslOps: Ops<N> = {
@@ -92,14 +98,15 @@ export function makeTerrainMaterial(tex: TerrainTextures, textured = true): THRE
   const cosR = ROTATION.map((a) => float(Math.cos(a)));
   const sinR = ROTATION.map((a) => float(Math.sin(a)));
   const nStr = NORMAL_STRENGTH.map((s) => float(s));
-  const fadeStart = mats.map((m) => float(m.tileM * 16));
-  const fadeEnd = mats.map((m) => float(m.tileM * 48));
+  // Texture detail fades to the material's average late (step 3: the mid zoom looked flat when it went at 16-48 tiles).
+  const fadeStart = mats.map((m) => float(m.tileM * 40));
+  const fadeEnd = mats.map((m) => float(m.tileM * 130));
 
   // ---- vertex: morph towards the parent chunk's shape with distance (CDLOD). end = SPLIT x parent size.
   const aux = attribute('aux', 'vec4');
   const end = float(SPLIT * FACE_SIZE_M * 2).mul(exp2(aux.x.negate()));
   const start = end.mul(MORPH_START);
-  const vdist = length(positionGeometry.sub(cameraPosition));
+  const vdist = length(positionGeometry.sub(morphEye));
   const k = vdist.sub(start).div(end.sub(start)).clamp(0, 1);
   mat.positionNode = mix(positionGeometry, attribute('coarsePos', 'vec3'), k);
   // The terrain group sits at the origin with no transform, so local = world.
@@ -111,7 +118,21 @@ export function makeTerrainMaterial(tex: TerrainTextures, textured = true): THRE
   const up = normalize(p);
   const c = dot(nGeom, up).toVar('gc'); // cos(slope)
   const grassVar = aux.y;
-  const w = materialWeights(tslOps, h, c, aux.z, aux.w).map((x, i) => x.toVar(`w${i}`));
+  // Village earth edge, frayed (step 3): small-scale noise pushes the soft mask in and out, so the edge breaks
+  // into lobes and fingers, and grass tufts survive in a band just inside it. The texture height blend below
+  // then decides the last few centimetres.
+  const fray = noise3(p.mul(1 / 2.3)).sub(0.5).mul(0.55).add(noise3(p.mul(1 / 0.8)).sub(0.5).mul(0.3));
+  const tufts = smoothstep(0.66, 0.8, noise3(p.mul(1 / 1.1).add(vec3(7.1, 3.3, 9.7)))).mul(float(1).sub(smoothstep(0.55, 0.95, aux.w)));
+  const vFrayed = smoothstep(0.32, 0.62, aux.w.add(fray)).mul(float(1).sub(tufts.mul(0.85))).toVar('vill');
+  // Wet line: the waterline wanders by +-12 cm along the beach (h jitter for the wet/dry rule only).
+  const shoreJitter = noise3(p.mul(1 / 3.1)).sub(0.5).mul(0.42).add(noise3(p.mul(1 / 0.9)).sub(0.5).mul(0.12));
+  const wBase = materialWeights(tslOps, h.add(shoreJitter), c, aux.z, vFrayed);
+  // Wet band is mostly damp sand (darker, smoother, slightly glossy); the pebbly wet-sand texture only in patches.
+  const pebbles = smoothstep(0.62, 0.8, noise3(p.mul(1 / 1.6).add(vec3(1.7, 8.2, 4.4)))).toVar('pebbles');
+  const wetW = wBase[MAT.wetsand].toVar('wetRaw');
+  wBase[MAT.sand] = wBase[MAT.sand].add(wetW.mul(float(1).sub(pebbles)));
+  wBase[MAT.wetsand] = wetW.mul(pebbles);
+  const w = wBase.map((x, i) => x.toVar(`w${i}`));
 
   // Two strongest materials.
   let w1: N = w[0];
@@ -171,9 +192,11 @@ export function makeTerrainMaterial(tex: TerrainTextures, textured = true): THRE
     const base = rot(ab).mul(s);
     const gbx = rot(planeOf(axis, dpdx)).mul(s);
     const gby = rot(planeOf(axis, dpdy)).mul(s);
-    const band = noise2(ab.mul(1 / 6)).mul(5);
+    // Bands ~2.5 m wide with a soft ~2 m blend between the two placements (step 3: a 0.5 m, crack-following blend
+    // read as dark dashed contour lines on the RTX).
+    const band = noise2(ab.mul(1 / 6)).mul(2.5).toVar();
     const cell = floor(band);
-    const f = fract(band);
+    const f = band.sub(cell).toVar();
     const one = (j: N) => {
       const q = j.mod(4);
       // Quarter turn by q (and its inverse for the normal).
@@ -192,9 +215,14 @@ export function makeTerrainMaterial(tex: TerrainTextures, textured = true): THRE
     };
     const A = one(cell);
     const B = one(cell.add(1));
-    const k = clamp(f.sub(0.5).mul(2.6).add(B.height.sub(A.height).mul(0.9)).add(0.5), 0, 1).toVar();
+    // The height bias fades out towards the band edges, so the blend is fully A or fully B where the band number steps.
+    const edge = float(1).sub(f.mul(2).sub(1).pow(2));
+    const k = clamp(f.sub(0.5).mul(1.4).add(B.height.sub(A.height).mul(0.45).mul(edge)).add(0.5), 0, 1).toVar();
     // Tangent normal xy is -grad(height) in the rotated (u, v-up) frame; rotate back into the plane's (a, b).
-    const t = mix(A.t, B.t, k).mul(pick(idx, nStr));
+    // Normal detail fades out in a thin strip at each band edge: there the normal maps left dotted dark contour
+    // lines on the RTX (step 3; colour and offsets are seamless there, the lines came from the normals alone).
+    const seamFade = smoothstep(0.0, 0.06, f).mul(smoothstep(1.0, 0.94, f));
+    const t = mix(A.t, B.t, k).mul(pick(idx, nStr)).mul(seamFade);
     const pa = t.x.mul(cr).add(t.y.mul(sr));
     const pb = t.x.mul(sr).negate().add(t.y.mul(cr));
     return {
@@ -238,6 +266,17 @@ export function makeTerrainMaterial(tex: TerrainTextures, textured = true): THRE
   // Large-scale tone and colour variation (40-200 m), at scales no tile can repeat.
   const macro = noise3(p.mul(1 / 47)).add(noise3(p.mul(1 / 13)).mul(0.45)).sub(0.72).mul(1.6);
   col = col.mul(float(1).add(macro.mul(0.11)));
+  // Macro layer (step 3) for the mid zoom: 8-25 m patches of tone and hue, strongest where the texture detail
+  // has faded, so the ground never reads as one flat colour from 100-400 m.
+  const far = smoothstep(25, 160, dist);
+  const m1 = noise3(p.mul(1 / 9).add(vec3(3.1, 7.7, 1.9))).sub(0.5);
+  const m2 = noise3(p.mul(1 / 23).add(vec3(11.3, 2.2, 5.6))).sub(0.5);
+  col = col.mul(float(1).add(m1.mul(0.16).add(m2.mul(0.2)).mul(far.mul(0.6).add(0.4))));
+  col = col.mul(mix(vec3(1), vec3(1.06, 1.0, 0.9), m2.add(0.5).mul(far).mul(0.7)));
+  // Damp sand: darker and smoother where the wet band left the sand texture.
+  const damp = wetW.mul(float(1).sub(pebbles)).mul(w[MAT.sand]).toVar('damp');
+  col = col.mul(mix(float(1), float(0.68), damp));
+  rough = mix(rough, float(0.35), damp);
   const veg = w[0].add(w[5]); // grass + forest floor
   const dry = smoothstep(0.62, 1.0, grassVar).mul(veg).mul(0.5);
   const lush = float(1).sub(smoothstep(0.0, 0.35, grassVar)).mul(veg).mul(0.4);
