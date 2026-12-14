@@ -109,7 +109,10 @@ The village test now has **400 Kin** in place of step 0's 400 capsules. The Kin 
   - `golden-hour-close.png`;
   - `night-close.png`.
 - **Rerun:** `npm run shots:kin` (new; `ONLY=turnaround,compare,slope,lods,group,crowd,carry,golden,night,video`).
-- **Videos: not made.** Playwright's screencast needs its own ffmpeg (`npx playwright install ffmpeg`). That is a download, so I have not fetched it without asking. With it installed, `ONLY=video` records `video-group-walking.webm` and `video-crowd-zoom.webm`.
+- **Videos** (10.9 s each, 1280 × 720, 30 fps, VP9 webm, ~5 MB):
+  - `video-group-walking.webm`: the village crowd at the closest zoom, with a group of 14 sent across it. The group is hard to pick out from the wanderers.
+  - `video-crowd-zoom.webm`: the 400 from mid zoom easing down to the closest zoom, into the low sun.
+- Recording needs Playwright's own ffmpeg build (free, LGPL 2.1). With Elliott's OK it is installed in `%LOCALAPPDATA%\ms-playwright\ffmpeg-1013`; on a new machine run `npx playwright install ffmpeg` once.
 
 ### Verdict — honest
 - **What works:**
