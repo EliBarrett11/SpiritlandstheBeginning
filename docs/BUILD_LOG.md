@@ -33,7 +33,7 @@ The task was to make every flight frame finish in under 20 ms. **Not achieved.**
 - The hitch report's line "outside the game code" was right for every slow frame.
 
 ### Notes for Elliott
-- **Settings changed on the PC (with your OK):** NVIDIA Control Panel → Manage 3D settings → Power management mode is now **Prefer maximum performance**, both under Global Settings and for Google Chrome (both were Normal). They did not fix the hitches. The global one keeps the card at higher clocks whenever any app uses 3D, so set both back to Normal / "Use global setting" unless you want to keep them.
+- **NVIDIA settings tried, then reverted (with your OK):** Power management mode was set to Prefer maximum performance, globally and for Google Chrome. It did not fix the hitches, so both are back as they were: Global Settings = Normal, Google Chrome = Use global setting (Normal).
 - Players' PCs will do the same power saving, so this is worth a decision rather than a driver tweak. Options, from cheapest:
   - accept occasional single 33 ms frames while flying;
   - cut GPU memory traffic (MSAA and the half-float buffer that tone mapping renders into), so a frame fits at low clocks; this needs an image-quality call;
