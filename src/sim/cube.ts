@@ -84,7 +84,7 @@ export function isqrt(x: number): number {
 
 const N2 = GRID_N * GRID_N;
 const SIX_N4 = 6 * N2 * N2;
-/** Integer sphere radius of spherify(): N * isqrt(6 N^4) / 64 (about 642,190 for N = 256). */
+/** Integer sphere radius of spherify(): N * isqrt(6 N^4) / 64 (about 1,786,000 for N = 360). */
 export const SPHERE_UNITS = Math.floor((GRID_N * isqrt(SIX_N4)) / 64);
 
 // spherify factor table: F[a][b] = isqrt(6N^4 - 3N^2(a^2 + b^2) + 2 a^2 b^2) for |a|, |b| <= N, a, b of the grid's parity.

@@ -1,0 +1,264 @@
+import * as THREE from 'three/webgpu';
+import {
+  abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, max, mix,
+  normalGeometry, normalize, positionGeometry, positionWorld, pow, select, sin, smoothstep, texture,
+  transformNormalToView, vec2, vec3,
+} from 'three/tsl';
+import { MAT_COUNT, materialWeights, snowWeight, type Ops } from './groundRules';
+import { FACE_SIZE_M, MORPH_START, SPLIT } from './terrainLod';
+import { R } from './terrainMath';
+import type { TerrainTextures } from './terrainTextures';
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose; the graph is checked when built. */
+type N = any;
+
+/** The placement rules as shader maths. */
+const tslOps: Ops<N> = {
+  k: (v) => float(v),
+  ss: (a, b, x) => smoothstep(a, b, x),
+  mul: (a, b) => a.mul(b),
+  inv: (a) => float(1).sub(a),
+  max: (a, b) => max(a, b),
+};
+
+const SNOW = vec3(0.81, 0.8, 0.78); // linear of #e9e8e4
+const SEA_FLOOR = vec3(0.046, 0.06, 0.042); // linear of the old muddy sea-floor tone
+/** Fixed rotation per material (radians), so no two materials share a grid direction. */
+const ROTATION = [0.61, 2.03, 1.17, 2.71, 0.37, 1.83];
+/** Normal map strength per material (the maps are baked at full strength; this trims them in the shader). */
+const NORMAL_STRENGTH = [1.0, 1.0, 1.0, 0.9, 0.8, 1.0];
+
+/** Cheap hash noise (much cheaper than gradient noise; these only steer large, soft variation). */
+const hash2 = (v: N): N => fract(sin(dot(v, vec2(127.1, 311.7))).mul(43758.5453));
+const hash3 = (v: N): N => fract(sin(dot(v, vec3(127.1, 311.7, 74.7))).mul(43758.5453));
+/** 2D value noise, 0..1. */
+function noise2(p: N): N {
+  const i: N = floor(p).toVar();
+  const f = fract(p);
+  const u: N = f.mul(f).mul(f.mul(-2).add(3)).toVar();
+  const a = hash2(i);
+  const b = hash2(i.add(vec2(1, 0)));
+  const c = hash2(i.add(vec2(0, 1)));
+  const d = hash2(i.add(vec2(1, 1)));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+/** 3D value noise, 0..1. */
+function noise3(p: N): N {
+  const i: N = floor(p).toVar();
+  const f = fract(p);
+  const u: N = f.mul(f).mul(f.mul(-2).add(3)).toVar();
+  const h = (x: number, y: number, z: number): N => hash3(i.add(vec3(x, y, z)));
+  const x0 = mix(mix(h(0, 0, 0), h(1, 0, 0), u.x), mix(h(0, 1, 0), h(1, 1, 0), u.x), u.y);
+  const x1 = mix(mix(h(0, 0, 1), h(1, 0, 1), u.x), mix(h(0, 1, 1), h(1, 1, 1), u.x), u.y);
+  return mix(x0, x1, u.z);
+}
+
+/** Picks a per-material constant by a (dynamic) material index. */
+function pick(idx: N, values: N[]): N {
+  let r = values[MAT_COUNT - 1];
+  for (let i = MAT_COUNT - 2; i >= 0; i--) r = select(idx.equal(int(i)), values[i], r);
+  return r;
+}
+
+/** Plane coordinates (a, b) for projection axis 0 (x), 1 (y) or 2 (z). */
+function planeOf(axis: N, p: N): N {
+  return select(axis.equal(int(0)), p.yz, select(axis.equal(int(1)), p.zx, p.xy));
+}
+/** Builds a world vector from (a, b) in the plane of `axis` and c along the axis. */
+function fromPlane(axis: N, a: N, b: N, c: N): N {
+  return select(axis.equal(int(0)), vec3(c, a, b), select(axis.equal(int(1)), vec3(b, c, a), vec3(a, b, c)));
+}
+function comp(axis: N, v: N): N {
+  return select(axis.equal(int(0)), v.x, select(axis.equal(int(1)), v.y, v.z));
+}
+
+/**
+ * The ground material: six photographed materials in texture arrays, placed by the rules in groundRules.ts.
+ *
+ * Per pixel: the two strongest materials are sampled with biplanar projection (the two best world axes of the
+ * surface normal, so cliffs get proper rock instead of stretched smears), with explicit gradients so the
+ * projection switch never upsets mip selection. Each material is warped by low-frequency noise and rotated
+ * so its tile never lines up into a visible grid, then blended by height (stones poke through sand, grass
+ * fills the hollows of earth). Far away each material fades to its average colour, so distant ground is calm
+ * instead of shimmering. Large-scale tone noise gives the ground variation at a scale no tile can repeat.
+ */
+export function makeTerrainMaterial(tex: TerrainTextures, textured = true): THREE.MeshStandardNodeMaterial {
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
+  mat.name = textured ? 'terrain' : 'terrain (untextured)';
+  const mats = tex.manifest.materials;
+  const tileScale = mats.map((m) => float(1 / m.tileM));
+  const avg = mats.map((m) => vec3(m.avgLinear[0], m.avgLinear[1], m.avgLinear[2]));
+  const avgRough = mats.map((m) => float(m.avgRoughness));
+  const cosR = ROTATION.map((a) => float(Math.cos(a)));
+  const sinR = ROTATION.map((a) => float(Math.sin(a)));
+  const nStr = NORMAL_STRENGTH.map((s) => float(s));
+  const fadeStart = mats.map((m) => float(m.tileM * 16));
+  const fadeEnd = mats.map((m) => float(m.tileM * 48));
+
+  // ---- vertex: morph towards the parent chunk's shape with distance (CDLOD). end = SPLIT x parent size.
+  const aux = attribute('aux', 'vec4');
+  const end = float(SPLIT * FACE_SIZE_M * 2).mul(exp2(aux.x.negate()));
+  const start = end.mul(MORPH_START);
+  const vdist = length(positionGeometry.sub(cameraPosition));
+  const k = vdist.sub(start).div(end.sub(start)).clamp(0, 1);
+  mat.positionNode = mix(positionGeometry, attribute('coarsePos', 'vec3'), k);
+  // The terrain group sits at the origin with no transform, so local = world.
+  const nGeom = normalize(mix(normalGeometry, attribute('coarseNormal', 'vec3'), k).toVarying('vMorphNormal'));
+
+  // ---- fragment
+  const p = positionWorld;
+  const h = length(p).sub(R).toVar('gh');
+  const up = normalize(p);
+  const c = dot(nGeom, up).toVar('gc'); // cos(slope)
+  const grassVar = aux.y;
+  const w = materialWeights(tslOps, h, c, aux.z, aux.w).map((x, i) => x.toVar(`w${i}`));
+
+  // Two strongest materials.
+  let w1: N = w[0];
+  let i1: N = int(0);
+  let w2: N = float(-1);
+  let i2: N = int(0);
+  for (let i = 1; i < MAT_COUNT; i++) {
+    const gt1 = w[i].greaterThan(w1);
+    const gt2 = w[i].greaterThan(w2);
+    const nw2 = select(gt1, w1, select(gt2, w[i], w2));
+    const ni2 = select(gt1, i1, select(gt2, int(i), i2));
+    w1 = select(gt1, w[i], w1).toVar();
+    i1 = select(gt1, int(i), i1).toVar();
+    w2 = nw2.toVar();
+    i2 = ni2.toVar();
+  }
+
+  // Biplanar axes from the geometric normal: major and median components.
+  const an = abs(nGeom);
+  const major = select(an.x.greaterThan(an.y).and(an.x.greaterThan(an.z)), int(0), select(an.y.greaterThan(an.z), int(1), int(2))).toVar();
+  const minor = select(an.x.lessThan(an.y).and(an.x.lessThan(an.z)), int(0), select(an.y.lessThan(an.z), int(1), int(2)));
+  const median = int(3).sub(major).sub(minor).toVar();
+  let bw: N = vec2(comp(major, an), comp(median, an));
+  bw = pow(clamp(bw.sub(0.5773).div(1 - 0.5773), 0.0001, 1), vec2(4));
+  bw = bw.div(bw.x.add(bw.y)).toVar('bw');
+
+  const dist = length(p.sub(cameraPosition)).toVar('gdist');
+  const dpdx = dFdx(p);
+  const dpdy = dFdy(p);
+  // Low-frequency warp (in metres) breaks up the tile grid: a 2D noise in each projection plane's own coordinates.
+  const warpOf = (axis: N): N => {
+    const q = planeOf(axis, p).mul(1 / 19);
+    return vec2(noise2(q), noise2(q.add(vec2(17.3, 41.9)))).sub(0.5).mul(2.6);
+  };
+  const warpMajor = warpOf(major).toVar('warpA');
+  const warpMedian = warpOf(median).toVar('warpB');
+
+  interface Sample {
+    col: N;
+    nrm: N; // world-space perturbation (added to the geometric normal)
+    rough: N;
+    height: N;
+  }
+  /** One material sampled on one projection plane. */
+  /**
+   * One material on one projection plane. Two samples of the tile, each turned by a random quarter turn and
+   * shifted by a random offset chosen per noise band, are blended along a ~6 m noise field (height-aware, so the
+   * seam follows the texture's own relief). No tile ever meets a copy of itself in the same orientation.
+   */
+  const samplePlane = (idx: N, axis: N, warp: N): Sample => {
+    const s = pick(idx, tileScale);
+    const cr = pick(idx, cosR);
+    const sr = pick(idx, sinR);
+    const rot = (v: N): N => vec2(v.x.mul(cr).sub(v.y.mul(sr)), v.x.mul(sr).add(v.y.mul(cr)));
+    const flip = (v: N): N => vec2(v.x, v.y.negate()); // texture rows run down; the maps assume v up
+    const ab = planeOf(axis, p).add(warp);
+    const base = rot(ab).mul(s);
+    const gbx = rot(planeOf(axis, dpdx)).mul(s);
+    const gby = rot(planeOf(axis, dpdy)).mul(s);
+    const band = noise2(ab.mul(1 / 6)).mul(5);
+    const cell = floor(band);
+    const f = fract(band);
+    const one = (j: N) => {
+      const q = j.mod(4);
+      // Quarter turn by q (and its inverse for the normal).
+      const turn = (v: N): N =>
+        select(q.lessThan(0.5), v, select(q.lessThan(1.5), vec2(v.y.negate(), v.x), select(q.lessThan(2.5), v.negate(), vec2(v.y, v.x.negate()))));
+      const unturn = (v: N): N =>
+        select(q.lessThan(0.5), v, select(q.lessThan(1.5), vec2(v.y, v.x.negate()), select(q.lessThan(2.5), v.negate(), vec2(v.y.negate(), v.x))));
+      const off = vec2(hash2(vec2(j, 7.13)), hash2(vec2(j, 3.37)));
+      const uv = flip(turn(base).add(off));
+      const gx = flip(turn(gbx));
+      const gy = flip(turn(gby));
+      const col = texture(tex.colour, uv).grad(gx, gy).depth(idx).rgb;
+      const nx = texture(tex.normal, uv).grad(gx, gy).depth(idx).rg.mul(2).sub(1);
+      const sf = texture(tex.surface, uv).grad(gx, gy).depth(idx).rg;
+      return { col, t: unturn(nx), rough: sf.x, height: sf.y };
+    };
+    const A = one(cell);
+    const B = one(cell.add(1));
+    const k = clamp(f.sub(0.5).mul(2.6).add(B.height.sub(A.height).mul(0.9)).add(0.5), 0, 1).toVar();
+    // Tangent normal xy is -grad(height) in the rotated (u, v-up) frame; rotate back into the plane's (a, b).
+    const t = mix(A.t, B.t, k).mul(pick(idx, nStr));
+    const pa = t.x.mul(cr).add(t.y.mul(sr));
+    const pb = t.x.mul(sr).negate().add(t.y.mul(cr));
+    return {
+      col: mix(A.col, B.col, k),
+      nrm: fromPlane(axis, pa, pb, float(0)),
+      rough: mix(A.rough, B.rough, k),
+      height: mix(A.height, B.height, k),
+    };
+  };
+  const sampleMat = (idx: N): Sample => {
+    // Untextured variant (speed check only: measures what the textures cost): each material's average.
+    if (!textured) return { col: pick(idx, avg), nrm: vec3(0), rough: pick(idx, avgRough), height: float(0.5) };
+    const a = samplePlane(idx, major, warpMajor);
+    const b = samplePlane(idx, median, warpMedian);
+    // Distance fade to the material's average (and flat, and its average roughness).
+    const fade = smoothstep(pick(idx, fadeStart), pick(idx, fadeEnd), dist);
+    const near = float(1).sub(fade);
+    return {
+      col: mix(a.col.mul(bw.x).add(b.col.mul(bw.y)), pick(idx, avg), fade),
+      nrm: a.nrm.mul(bw.x).add(b.nrm.mul(bw.y)).mul(near),
+      rough: mix(a.rough.mul(bw.x).add(b.rough.mul(bw.y)), pick(idx, avgRough), fade),
+      height: mix(a.height.mul(bw.x).add(b.height.mul(bw.y)), float(0.5), fade),
+    };
+  };
+  const A = sampleMat(i1);
+  const B = sampleMat(i2);
+
+  // Height blend: the material whose texture stands higher wins near the boundary.
+  const t = w2.div(w1.add(w2).max(1e-4));
+  const ha = A.height.add(float(1).sub(t));
+  const hb = B.height.add(t);
+  const m = max(ha, hb).sub(0.22);
+  const ba = max(ha.sub(m), 0);
+  const bb = max(hb.sub(m), 0);
+  const tb = bb.div(ba.add(bb).max(1e-4)).toVar('tb');
+
+  let col: N = mix(A.col, B.col, tb);
+  let pert: N = mix(A.nrm, B.nrm, tb);
+  let rough: N = mix(A.rough, B.rough, tb);
+
+  // Large-scale tone and colour variation (40-200 m), at scales no tile can repeat.
+  const macro = noise3(p.mul(1 / 47)).add(noise3(p.mul(1 / 13)).mul(0.45)).sub(0.72).mul(1.6);
+  col = col.mul(float(1).add(macro.mul(0.11)));
+  const veg = w[0].add(w[5]); // grass + forest floor
+  const dry = smoothstep(0.62, 1.0, grassVar).mul(veg).mul(0.5);
+  const lush = float(1).sub(smoothstep(0.0, 0.35, grassVar)).mul(veg).mul(0.4);
+  col = col.mul(mix(vec3(1), vec3(1.14, 1.02, 0.78), dry)).mul(mix(vec3(1), vec3(0.88, 1.02, 0.9), lush));
+
+  // Snow above the snow line: keeps its colour, with a gentle bump from the ground beneath.
+  const snowW = snowWeight(tslOps, h.add(grassVar.sub(0.5).mul(1.5)), c).toVar('snow');
+  col = mix(col, SNOW, snowW);
+  pert = pert.mul(float(1).sub(snowW.mul(0.65)));
+  rough = mix(rough, float(0.62), snowW);
+
+  // Deep sea floor darkens (seen from the shore through the water).
+  col = mix(col, SEA_FLOOR, float(1).sub(smoothstep(-1.4, -0.4, h)));
+
+  // Mild grade toward the style bible's earthy palette: a touch of desaturation.
+  const lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  col = mix(vec3(lum), col, 0.9);
+
+  mat.colorNode = col;
+  mat.roughnessNode = rough.clamp(0.08, 1);
+  const nFinal = normalize(nGeom.add(pert));
+  mat.normalNode = transformNormalToView(nFinal).normalize();
+  return mat;
+}

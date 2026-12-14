@@ -1,0 +1,260 @@
+{
+ "size": 1024,
+ "layers": 6,
+ "materials": [
+  {
+   "name": "grass",
+   "layer": 0,
+   "tileM": 3.5,
+   "avgLinear": [
+    0.14369,
+    0.18108,
+    0.04018
+   ],
+   "avgRoughness": 0.928
+  },
+  {
+   "name": "earth",
+   "layer": 1,
+   "tileM": 3.5,
+   "avgLinear": [
+    0.14688,
+    0.09743,
+    0.06103
+   ],
+   "avgRoughness": 0.92
+  },
+  {
+   "name": "rock",
+   "layer": 2,
+   "tileM": 7,
+   "avgLinear": [
+    0.27835,
+    0.24995,
+    0.20593
+   ],
+   "avgRoughness": 0.787
+  },
+  {
+   "name": "sand",
+   "layer": 3,
+   "tileM": 3.5,
+   "avgLinear": [
+    0.60952,
+    0.44873,
+    0.29947
+   ],
+   "avgRoughness": 0.879
+  },
+  {
+   "name": "wetsand",
+   "layer": 4,
+   "tileM": 3,
+   "avgLinear": [
+    0.12178,
+    0.09729,
+    0.07555
+   ],
+   "avgRoughness": 0.301
+  },
+  {
+   "name": "forestfloor",
+   "layer": 5,
+   "tileM": 4,
+   "avgLinear": [
+    0.16543,
+    0.10823,
+    0.06261
+   ],
+   "avgRoughness": 0.914
+  }
+ ],
+ "files": {
+  "colour": {
+   "file": "terrain-colour.bc1",
+   "format": "bc1",
+   "bytes": 4194384,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 524288
+    },
+    {
+     "size": 512,
+     "offset": 3145728,
+     "bytesPerLayer": 131072
+    },
+    {
+     "size": 256,
+     "offset": 3932160,
+     "bytesPerLayer": 32768
+    },
+    {
+     "size": 128,
+     "offset": 4128768,
+     "bytesPerLayer": 8192
+    },
+    {
+     "size": 64,
+     "offset": 4177920,
+     "bytesPerLayer": 2048
+    },
+    {
+     "size": 32,
+     "offset": 4190208,
+     "bytesPerLayer": 512
+    },
+    {
+     "size": 16,
+     "offset": 4193280,
+     "bytesPerLayer": 128
+    },
+    {
+     "size": 8,
+     "offset": 4194048,
+     "bytesPerLayer": 32
+    },
+    {
+     "size": 4,
+     "offset": 4194240,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 2,
+     "offset": 4194288,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 1,
+     "offset": 4194336,
+     "bytesPerLayer": 8
+    }
+   ]
+  },
+  "normal": {
+   "file": "terrain-normal.bc5",
+   "format": "bc5",
+   "bytes": 8388768,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 6291456,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 7864320,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 8257536,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 8355840,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 8380416,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 8386560,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 8388096,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 8388480,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 8388576,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 8388672,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "surface": {
+   "file": "terrain-surface.bc5",
+   "format": "bc5",
+   "bytes": 8388768,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 6291456,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 7864320,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 8257536,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 8355840,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 8380416,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 8386560,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 8388096,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 8388480,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 8388576,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 8388672,
+     "bytesPerLayer": 16
+    }
+   ]
+  }
+ }
+}

@@ -1,145 +1,206 @@
 import * as THREE from 'three/webgpu';
-import {
-  attribute, cameraPosition, color, dot, exp2, float, length, mix, normalize, normalWorld, positionGeometry,
-  normalGeometry, positionWorld, smoothstep, transformNormalToView,
-} from 'three/tsl';
 import type { Terrain as TerrainData } from '../sim';
-import { HeightField } from './terrainMath';
+import { HeightField, R } from './terrainMath';
 import {
-  FACE_SIZE_M, HeightBounds, MORPH_START, P, SPLIT, buildIndices, makeChunk, selectChunks,
-  type Chunk, type ChunkData,
+  AUX, HeightBounds, P, buildIndices, makeChunk, selectChunks, type Chunk, type SelectOptions,
 } from './terrainLod';
-import type { BuildRequest } from './terrainWorker';
+import { makeTerrainMaterial } from './terrainMaterial';
+import type { TerrainTextures } from './terrainTextures';
+import type { BuildRequest, BuiltChunk, InitRequest } from './terrainWorker';
 
 /** Built chunk meshes kept for reuse (about 250 KB each on the GPU). */
 const CACHE_MAX = 260;
-/** At most this many new chunk meshes are created per frame (each is uploaded on its first draw). */
-const UPLOADS_PER_FRAME = 4;
+/** At most this many chunks reach the GPU per frame... */
+const UPLOADS_PER_FRAME = 2;
+/** ...and uploads stop for the frame once this much main-thread time is spent on them. */
+const UPLOAD_BUDGET_MS = 1.0;
 /** Requests in flight per worker. */
 const IN_FLIGHT_PER_WORKER = 3;
 
 interface Entry {
   mesh: THREE.Mesh;
+  level: number;
   lastUsed: number;
 }
 
+type Arrived = BuiltChunk & { worker: number };
+
+const ATTRS = [
+  ['position', 3],
+  ['normal', 3],
+  ['coarsePos', 3],
+  ['coarseNormal', 3],
+  ['aux', AUX],
+] as const;
+
 /**
- * The drawn terrain: a chunked level-of-detail mesh built by background workers, with a morphing shader
- * and placeholder colouring by height and slope.
+ * The drawn terrain: a chunked level-of-detail mesh built by background workers, with a morphing shader and
+ * the textured ground material (terrainMaterial.ts).
+ *
+ * Smooth flying: chunk meshes are pooled. A chunk that falls out of the cache gives its mesh (and GPU
+ * buffers) to the next chunk that arrives, which copies its data in (one buffer write, no buffer creation),
+ * and hands the worker's arrays back to it for its next build, so steady flying allocates nothing. At most
+ * two chunks are uploaded per frame, inside a small time budget.
  */
 export class TerrainView {
   readonly group = new THREE.Group();
   readonly hf: HeightField;
   readonly bounds: HeightBounds;
   private readonly roots: Chunk[];
-  private readonly material: THREE.MeshStandardNodeMaterial;
+  private material: THREE.Material;
+  private readonly materials: { textured: THREE.Material; plain: THREE.Material };
   private readonly index: THREE.BufferAttribute;
   private readonly cache = new Map<string, Entry>();
+  private readonly free: THREE.Mesh[] = [];
   private readonly requested = new Set<string>();
+  /** Waiting requests, kept sorted coarse levels first. */
   private readonly queue: Chunk[] = [];
-  private readonly arrived: (ChunkData & { key: string })[] = [];
+  private readonly arrived: Arrived[] = [];
   private readonly workers: Worker[] = [];
   private readonly busy: number[] = [];
   private readonly frustum = new THREE.Frustum();
   private readonly projView = new THREE.Matrix4();
   private readonly sphere = new THREE.Sphere();
+  private readonly wanted = new Set<string>();
+  private readonly select: SelectOptions;
   private frame = 0;
   /** Stats for the overlay. */
   drawn = 0;
   triangles = 0;
   buildMs = 0;
+  uploadMs = 0;
+  /** Chunk uploads allowed per frame. */
+  uploadsPerFrame = UPLOADS_PER_FRAME;
 
-  constructor(data: TerrainData, hf: HeightField) {
+  constructor(data: TerrainData, hf: HeightField, textures: TerrainTextures, villages: number[]) {
     this.hf = hf;
     this.bounds = new HeightBounds(hf);
     this.roots = [0, 1, 2, 3, 4, 5].map((f) => makeChunk(this.bounds, f, 0, 0, 0));
     this.index = new THREE.BufferAttribute(buildIndices(), 1);
-    this.material = makeMaterial();
+    this.materials = { textured: makeTerrainMaterial(textures, true), plain: makeTerrainMaterial(textures, false) };
+    this.material = this.materials.textured;
     this.group.name = 'terrain';
 
     const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2));
     for (let i = 0; i < n; i++) {
       const w = new Worker(new URL('./terrainWorker.ts', import.meta.url), { type: 'module' });
-      w.postMessage({ type: 'init', seed: data.seed, heights: data.heights });
-      w.onmessage = (e: MessageEvent<ChunkData & { key: string; ms: number }>) => {
+      const init: InitRequest = { type: 'init', seed: data.seed, heights: data.heights, villages };
+      w.postMessage(init);
+      w.onmessage = (e: MessageEvent<BuiltChunk>) => {
         this.busy[i]--;
         this.buildMs = e.data.ms;
-        this.arrived.push(e.data);
+        const a = e.data as Arrived;
+        a.worker = i;
+        this.arrived.push(a);
       };
       this.workers.push(w);
       this.busy.push(0);
     }
+    const sel: SelectOptions = {
+      ex: 0,
+      ey: 0,
+      ez: 0,
+      inFrustum: (c) => this.frustum.intersectsSphere(this.sphere.set(this.sphere.center.set(c.cx, c.cy, c.cz), c.radius)),
+      ready: (c) => this.cache.has(c.key),
+      request: (c) => {
+        this.wanted.add(c.key);
+        this.requestChunk(c);
+      },
+      draw: (c) => {
+        const e = this.cache.get(c.key)!;
+        e.mesh.visible = true;
+        e.lastUsed = this.frame;
+        this.drawn++;
+      },
+    };
+    this.select = sel;
     for (const r of this.roots) this.requestChunk(r);
+  }
+
+  /** Speed check: draw the ground with or without its textures (to measure what they cost on the GPU). */
+  setTextured(on: boolean): void {
+    this.material = on ? this.materials.textured : this.materials.plain;
+    for (const m of this.group.children) (m as THREE.Mesh).material = this.material;
   }
 
   /** Chunks waiting to be built or uploaded (0 when the view has settled). */
   get pending(): number {
-    return this.queue.length + this.arrived.length + this.busy.reduce((a, b) => a + b, 0);
+    let busy = 0;
+    for (const b of this.busy) busy += b;
+    return this.queue.length + this.arrived.length + busy;
   }
 
   private requestChunk(c: Chunk): void {
     if (this.requested.has(c.key) || this.cache.has(c.key)) return;
     this.requested.add(c.key);
-    this.queue.push(c);
+    // Insert after every chunk of the same or a coarser level (coarse first, then oldest first).
+    let i = this.queue.length;
+    while (i > 0 && this.queue[i - 1].level > c.level) i--;
+    this.queue.splice(i, 0, c);
   }
 
-  private makeMesh(d: ChunkData & { key: string }): void {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(d.position, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(d.normal, 3));
-    g.setAttribute('coarsePos', new THREE.BufferAttribute(d.coarsePos, 3));
-    g.setAttribute('coarseNormal', new THREE.BufferAttribute(d.coarseNormal, 3));
-    g.setAttribute('aux', new THREE.BufferAttribute(d.aux, 2));
-    g.setIndex(this.index);
-    const mesh = new THREE.Mesh(g, this.material);
-    mesh.frustumCulled = false; // culled by the chunk selection
-    mesh.matrixAutoUpdate = false;
+  private upload(d: Arrived): void {
+    let mesh = this.free.pop();
+    if (mesh) {
+      // Reuse a retired chunk's mesh and GPU buffers: copy the data in, hand the arrays back to the worker.
+      const g = mesh.geometry;
+      for (const [name] of ATTRS) {
+        const attr = g.getAttribute(name) as THREE.BufferAttribute;
+        (attr.array as Float32Array).set(d[name]);
+        attr.needsUpdate = true;
+      }
+      this.workers[d.worker].postMessage(
+        { type: 'recycle', position: d.position, normal: d.normal, coarsePos: d.coarsePos, coarseNormal: d.coarseNormal, aux: d.aux },
+        [d.position.buffer, d.normal.buffer, d.coarsePos.buffer, d.coarseNormal.buffer, d.aux.buffer],
+      );
+    } else {
+      const g = new THREE.BufferGeometry();
+      for (const [name, size] of ATTRS) g.setAttribute(name, new THREE.BufferAttribute(d[name], size));
+      g.setIndex(this.index);
+      // The chunk selection does the culling; bounds are never needed.
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), R * 2);
+      mesh = new THREE.Mesh(g, this.material);
+      mesh.frustumCulled = false;
+      mesh.matrixAutoUpdate = false;
+      this.group.add(mesh);
+    }
     mesh.visible = false;
-    mesh.name = `terrain ${d.key}`;
-    this.group.add(mesh);
-    this.cache.set(d.key, { mesh, lastUsed: this.frame });
+    mesh.name = d.key;
+    this.cache.set(d.key, { mesh, level: d.key.charCodeAt(2) - 48, lastUsed: this.frame });
     this.requested.delete(d.key);
   }
 
   /** Per frame: choose chunks for this camera, start builds, upload finished ones. */
   update(camera: THREE.PerspectiveCamera): void {
     this.frame++;
-    // Finished builds become meshes (a few per frame).
-    for (let i = 0; i < UPLOADS_PER_FRAME && this.arrived.length; i++) this.makeMesh(this.arrived.shift()!);
+    // Finished builds reach the GPU, a few per frame.
+    const t0 = performance.now();
+    for (let i = 0; i < this.uploadsPerFrame && this.arrived.length; i++) {
+      this.upload(this.arrived.shift()!);
+      if (this.uploadsPerFrame === UPLOADS_PER_FRAME && performance.now() - t0 > UPLOAD_BUDGET_MS) break;
+    }
+    this.uploadMs = performance.now() - t0;
 
     for (const e of this.cache.values()) e.mesh.visible = false;
     this.projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.projView, camera.coordinateSystem);
-    const eye = camera.position;
-    const wanted: Chunk[] = [];
-    let drawn = 0;
-    selectChunks(this.roots, this.bounds, {
-      ex: eye.x,
-      ey: eye.y,
-      ez: eye.z,
-      inFrustum: (c) => this.frustum.intersectsSphere(this.sphere.set(this.sphere.center.set(c.cx, c.cy, c.cz), c.radius)),
-      ready: (c) => this.cache.has(c.key),
-      request: (c) => wanted.push(c),
-      draw: (c) => {
-        const e = this.cache.get(c.key)!;
-        e.mesh.visible = true;
-        e.lastUsed = this.frame;
-        drawn++;
-      },
-    });
-    this.drawn = drawn;
-    this.triangles = drawn * (P * P * 2 + 8 * P);
+    const sel = this.select;
+    sel.ex = camera.position.x;
+    sel.ey = camera.position.y;
+    sel.ez = camera.position.z;
+    this.drawn = 0;
+    this.wanted.clear();
+    selectChunks(this.roots, this.bounds, sel);
+    this.triangles = this.drawn * (P * P * 2 + 8 * P);
 
-    // Newest wishes first; coarse chunks before fine ones; drop stale queued requests.
-    for (const c of wanted) this.requestChunk(c);
-    const wantedKeys = new Set(wanted.map((c) => c.key));
+    // Drop queued requests the view no longer wants (the six roots always stay wanted until built).
     for (let i = this.queue.length - 1; i >= 0; i--) {
-      if (!wantedKeys.has(this.queue[i].key)) {
-        this.requested.delete(this.queue[i].key);
+      const c = this.queue[i];
+      if (c.level > 0 && !this.wanted.has(c.key)) {
+        this.requested.delete(c.key);
         this.queue.splice(i, 1);
       }
     }
-    this.queue.sort((a, b) => a.level - b.level);
     for (let w = 0; w < this.workers.length; w++) {
       while (this.busy[w] < IN_FLIGHT_PER_WORKER && this.queue.length) {
         const c = this.queue.shift()!;
@@ -149,60 +210,21 @@ export class TerrainView {
       }
     }
 
-    // Forget the least recently used meshes beyond the cache size.
-    if (this.cache.size > CACHE_MAX) {
-      const old = [...this.cache.entries()].filter(([, e]) => e.lastUsed < this.frame).sort((a, b) => a[1].lastUsed - b[1].lastUsed);
-      for (let i = 0; i < old.length && this.cache.size > CACHE_MAX; i++) {
-        const [key, e] = old[i];
-        if (key.split('/')[1] === '0') continue; // keep the six whole-face chunks
-        this.group.remove(e.mesh);
-        e.mesh.geometry.dispose();
-        this.cache.delete(key);
+    // Retire the least recently used chunks beyond the cache size; their meshes go to the pool.
+    while (this.cache.size > CACHE_MAX) {
+      let oldKey = '';
+      let oldest = this.frame;
+      for (const [key, e] of this.cache) {
+        if (e.level > 0 && e.lastUsed < oldest) {
+          oldest = e.lastUsed;
+          oldKey = key;
+        }
       }
+      if (!oldKey) break;
+      const e = this.cache.get(oldKey)!;
+      e.mesh.visible = false;
+      this.free.push(e.mesh);
+      this.cache.delete(oldKey);
     }
   }
-}
-
-/** Placeholder palette (style bible world colours, tuned for untextured ground). */
-const SEA_FLOOR = 0x3d463a; // dark muddy grey-green
-const SAND = 0xcdb894; // pale warm sand
-const MOSS = 0x6b7a3a; // meadow green (style bible Moss)
-const MEADOW_DEEP = 0x4a6a2c; // lusher green
-const DRY_GRASS = 0x8c8a4c; // sun-dried grass
-const EARTH = 0x6a5038; // bare earth (Umber family)
-const ROCK = 0x84817a; // grey stone (between Ash and Lichen grey)
-const SNOW = 0xe9e8e4;
-
-function makeMaterial(): THREE.MeshStandardNodeMaterial {
-  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
-  mat.name = 'terrain';
-
-  // Morph towards the parent chunk's shape with distance (CDLOD). end = SPLIT x parent size.
-  const aux = attribute('aux', 'vec2');
-  const end = float(SPLIT * FACE_SIZE_M * 2).mul(exp2(aux.x.negate()));
-  const start = end.mul(MORPH_START);
-  const dist = length(positionGeometry.sub(cameraPosition));
-  const k = dist.sub(start).div(end.sub(start)).clamp(0, 1);
-  mat.positionNode = mix(positionGeometry, attribute('coarsePos', 'vec3'), k);
-  const n = mix(normalGeometry, attribute('coarseNormal', 'vec3'), k);
-  mat.normalNode = transformNormalToView(n).toVarying('vMorphNormal').normalize();
-
-  // Placeholder colouring by height above sea level and slope, blended smoothly.
-  const h = length(positionWorld).sub(500);
-  const up = normalize(positionWorld);
-  const c = dot(normalWorld, up); // cos(slope)
-  const g = aux.y; // large-scale variation 0..1
-  const grass = mix(mix(color(MOSS), color(MEADOW_DEEP), smoothstep(0.2, 0.8, g)), color(DRY_GRASS), smoothstep(0.7, 1.0, g).mul(0.6));
-  const earthW = float(1).sub(smoothstep(0.835, 0.875, c)); // a thin band of bare earth, ~29-33 degrees
-  const rockW = float(1).sub(smoothstep(0.8, 0.85, c)); // past ~32-37 degrees (cliffs)
-  const sandW = float(1).sub(smoothstep(1.0, 1.7, h)).mul(smoothstep(0.86, 0.94, c));
-  const snowW = smoothstep(47.5, 49.5, h.add(g.sub(0.5).mul(1.5))).mul(smoothstep(0.6, 0.72, c));
-  const seaW = float(1).sub(smoothstep(-0.9, -0.15, h));
-  let col = mix(grass, color(EARTH), earthW);
-  col = mix(col, color(SAND), sandW);
-  col = mix(col, color(ROCK), rockW);
-  col = mix(col, color(SNOW), snowW);
-  col = mix(col, color(SEA_FLOOR), seaW);
-  mat.colorNode = col;
-  return mat;
 }

@@ -35,14 +35,16 @@ describe('tilt curve', () => {
   it('uses the step 1b lens and range: 35 deg FOV, 10 m closest, planet fills 85% at the farthest', () => {
     expect(FOV_DEG).toBe(35);
     expect(MIN_ALTITUDE).toBe(10);
-    expect(MAX_ALTITUDE).toBeGreaterThan(1400);
-    expect(MAX_ALTITUDE).toBeLessThan(1460);
+    // Farthest altitude scales with the planet: ~1,431 m at R = 500, ~2,004 m at R = 700.
+    expect(MAX_ALTITUDE / PLANET_RADIUS).toBeGreaterThan(2.8);
+    expect(MAX_ALTITUDE / PLANET_RADIUS).toBeLessThan(2.92);
   });
 
-  it('is ~63-66 deg at 10 m, 50 deg by 60 m, and 0 (planet centre) at the farthest', () => {
+  it('is ~63-68 deg at 10 m, 50 deg by 60 m, and 0 (planet centre) at the farthest', () => {
     expect(tiltForAltitude(MIN_ALTITUDE)).toBeCloseTo(CLOSE_TILT_DEG, 6);
     expect(CLOSE_TILT_DEG).toBeGreaterThanOrEqual(63);
-    expect(CLOSE_TILT_DEG).toBeLessThanOrEqual(66);
+    expect(CLOSE_TILT_DEG).toBeLessThanOrEqual(68);
+    expect(CLOSE_TILT_DEG).toBeLessThanOrEqual(MAX_TILT_DEG);
     expect(KNEE_ALTITUDE).toBe(60);
     expect(tiltForAltitude(60)).toBeCloseTo(50, 6);
     expect(tiltForAltitude(30)).toBeGreaterThan(50);

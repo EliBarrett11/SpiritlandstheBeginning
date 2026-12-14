@@ -14,8 +14,12 @@ import { FACES, copiesOf, pointIndex, type Terrain } from '../sim';
 
 export const R = PLANET_RADIUS_M;
 const N = GRID_N;
-/** Finest mesh: vertices per grid cell along each axis (0.25 cell ~ 0.77 m). */
-export const FINE_PER_CELL = 4;
+/** Terrain LOD: quads per chunk side, and the deepest quadtree level. */
+export const CHUNK_QUADS = 64;
+export const LOD_MAX_LEVEL = 4;
+/** Finest mesh vertex spacing in grid cells (N / (16 x 64) = 0.35 cell, about 1.07 m). */
+export const FINE_STEP = N / (2 ** LOD_MAX_LEVEL * CHUNK_QUADS);
+const FINE_COUNT = 2 ** LOD_MAX_LEVEL * CHUNK_QUADS; // lattice points per face edge, minus one
 
 /** Float face bases (same as the sim's integer ones). */
 export const FACE_N = FACES.map((f) => f.n);
@@ -160,6 +164,41 @@ export class HeightField {
         for (let i = 0; i <= N; i++) a[(j + PAD) * W + i + PAD] = terrain.heightAt(f, i, j) / CM_PER_M;
       this.h.push(a);
     }
+    this.fillGhosts();
+    this.smoothCliffs();
+    this.fillGhosts();
+  }
+
+  /**
+   * Render-only: rounds off the grid stair-steps along steep cliff edges. Where the local slope is steep, a point
+   * moves most of the way to a 3 x 3 average of its neighbours. Face-edge points are left alone, so the copies on
+   * neighbouring faces still agree. The game's height grid is not changed.
+   */
+  private smoothCliffs(): void {
+    const cell = ((Math.PI / 2) * R) / N;
+    for (let f = 0; f < 6; f++) {
+      const a = this.h[f];
+      const out = new Float32Array(a);
+      for (let j = 1; j < N; j++) {
+        for (let i = 1; i < N; i++) {
+          const o = (j + PAD) * W + i + PAD;
+          const gx = Math.abs(a[o + 1] - a[o - 1]) / (2 * cell);
+          const gy = Math.abs(a[o + W] - a[o - W]) / (2 * cell);
+          const g = Math.max(gx, gy);
+          if (g < 0.5) continue;
+          const t = Math.min(1, (g - 0.5) / 0.7);
+          const steep = t * t * (3 - 2 * t) * 0.85;
+          const avg =
+            (4 * a[o] + 2 * (a[o - 1] + a[o + 1] + a[o - W] + a[o + W]) + a[o - W - 1] + a[o - W + 1] + a[o + W - 1] + a[o + W + 1]) / 16;
+          out[o] = a[o] + (avg - a[o]) * steep;
+        }
+      }
+      this.h[f] = out;
+    }
+  }
+
+  /** Fills the ghost border of every face from the face points (folded across edges, extrapolated at corners). */
+  private fillGhosts(): void {
     // Ghosts beyond one edge: fold onto the neighbouring face.
     for (let f = 0; f < 6; f++) {
       const { n, u, v } = FACES[f];
@@ -183,7 +222,7 @@ export class HeightField {
             p = [0, 1, 2].map((c) => n[c] * (N - 2 * k) + u[c] * cu + v[c] * sv * N) as [number, number, number];
           }
           const c = copiesOf(p)[0];
-          this.h[f][(j + PAD) * W + i + PAD] = terrain.heightAt(c.face, c.i, c.j) / CM_PER_M;
+          this.h[f][(j + PAD) * W + i + PAD] = this.h[c.face][(c.j + PAD) * W + c.i + PAD];
         }
       }
     }
@@ -252,10 +291,10 @@ export class HeightField {
     return this.hDraw(f.face, f.s, f.t, dx, dy, dz);
   }
 
-  /** Height of a finest-lattice vertex (face, i/4, j/4): exactly what the mesh uses. */
+  /** Height of a finest-lattice vertex (face, li x FINE_STEP, lj x FINE_STEP): exactly what the mesh uses. */
   latticeHeight(face: number, li: number, lj: number): number {
-    const s = li / FINE_PER_CELL;
-    const t = lj / FINE_PER_CELL;
+    const s = li * FINE_STEP;
+    const t = lj * FINE_STEP;
     const d = this.dir;
     cubeToDir(face, s, t, d);
     return this.hDraw(face, s, t, d[0], d[1], d[2]);
@@ -263,12 +302,12 @@ export class HeightField {
 
   /**
    * Ground height (metres above sea level) at (face, s, t) on the finest terrain mesh:
-   * the flat triangle of the 0.25-cell lattice, diagonal (0,0)-(1,1), the same split the mesh uses.
+   * the flat triangle of the finest lattice, diagonal (0,0)-(1,1), the same split the mesh uses.
    */
   groundAt(face: number, s: number, t: number): number {
-    const S = s * FINE_PER_CELL;
-    const T = t * FINE_PER_CELL;
-    const MAXL = N * FINE_PER_CELL - 1;
+    const S = s / FINE_STEP;
+    const T = t / FINE_STEP;
+    const MAXL = FINE_COUNT - 1;
     let i0 = Math.floor(S);
     let j0 = Math.floor(T);
     if (i0 > MAXL) i0 = MAXL;

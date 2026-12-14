@@ -1,0 +1,181 @@
+import { R, valueNoise } from './terrainMath';
+
+/**
+ * Where each ground material goes (render only; the game rules never see this).
+ *
+ * The weight rules are written once against a tiny maths interface (Ops), so the very same code runs on plain
+ * numbers (tests, tools) and on TSL shader nodes (the terrain material).
+ */
+
+/** Material layers, in texture-array order (tools/textures.mjs writes them in this order). */
+export const MAT = { grass: 0, earth: 1, rock: 2, sand: 3, wetsand: 4, forest: 5 } as const;
+export const MAT_NAMES = ['grass', 'earth', 'rock', 'sand', 'wetsand', 'forest'] as const;
+export const MAT_COUNT = 6;
+
+/** Placement thresholds (metres above sea level; slopes as cos of the angle from flat). */
+export const RULES = {
+  /** Bare earth band on slopes ~29-33 degrees. */
+  earthSlope: [0.835, 0.875],
+  /** Rock on slopes over ~35 degrees (cos 35 = 0.819) and cliffs. */
+  rockSlope: [0.8, 0.84],
+  /** Dry sand from sea level up to ~1.5 m, on gentle slopes only (< ~20 degrees). */
+  sandTop: [1.2, 1.7],
+  sandSlope: [0.88, 0.94],
+  /** Wet sand: a narrow band right at the waterline (and below it). */
+  wetTop: [0.15, 0.45],
+  /** Forest floor stays off beaches and high ground. */
+  forestLow: [2.5, 4],
+  forestHigh: [36, 42],
+  /** Snow above ~48 m, not on cliffs. */
+  snowLow: [47.5, 49.5],
+  snowSlope: [0.6, 0.72],
+} as const;
+
+export interface Ops<T> {
+  k(v: number): T;
+  /** smoothstep(a, b, x) with a < b. */
+  ss(a: number, b: number, x: T): T;
+  mul(a: T, b: T): T;
+  /** 1 - a */
+  inv(a: T): T;
+  max(a: T, b: T): T;
+}
+
+export const numOps: Ops<number> = {
+  k: (v) => v,
+  ss: (a, b, x) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  },
+  mul: (a, b) => a * b,
+  inv: (a) => 1 - a,
+  max: (a, b) => Math.max(a, b),
+};
+
+/**
+ * Weights of the six materials (sum 1) for height h (m above sea), slope cos c, forest mask f and village mask v
+ * (both 0..1). Layers from bottom to top: grass, forest floor, earth, sand, wet sand, rock; each covers the
+ * ones below by its own coverage.
+ */
+export function materialWeights<T>(o: Ops<T>, h: T, c: T, f: T, v: T): T[] {
+  const forest = o.mul(o.mul(f, o.ss(RULES.forestLow[0], RULES.forestLow[1], h)), o.inv(o.ss(RULES.forestHigh[0], RULES.forestHigh[1], h)));
+  const earth = o.max(o.inv(o.ss(RULES.earthSlope[0], RULES.earthSlope[1], c)), v);
+  const sand = o.mul(o.inv(o.ss(RULES.sandTop[0], RULES.sandTop[1], h)), o.ss(RULES.sandSlope[0], RULES.sandSlope[1], c));
+  const wet = o.inv(o.ss(RULES.wetTop[0], RULES.wetTop[1], h));
+  const rock = o.inv(o.ss(RULES.rockSlope[0], RULES.rockSlope[1], c));
+  // Coverage from the top down.
+  const wRock = rock;
+  let rest = o.inv(rock);
+  const wWet = o.mul(wet, rest);
+  rest = o.mul(rest, o.inv(wet));
+  const wSand = o.mul(sand, rest);
+  rest = o.mul(rest, o.inv(sand));
+  const wEarth = o.mul(earth, rest);
+  rest = o.mul(rest, o.inv(earth));
+  const wForest = o.mul(forest, rest);
+  const wGrass = o.mul(rest, o.inv(forest));
+  const w: T[] = [];
+  w[MAT.grass] = wGrass;
+  w[MAT.earth] = wEarth;
+  w[MAT.rock] = wRock;
+  w[MAT.sand] = wSand;
+  w[MAT.wetsand] = wWet;
+  w[MAT.forest] = wForest;
+  return w;
+}
+
+/** Snow cover (0..1) over the blended ground. */
+export function snowWeight<T>(o: Ops<T>, h: T, c: T): T {
+  return o.mul(o.ss(RULES.snowLow[0], RULES.snowLow[1], h), o.ss(RULES.snowSlope[0], RULES.snowSlope[1], c));
+}
+
+/** Index of the largest weight (numbers only; for tests and tools). */
+export function dominant(w: number[]): number {
+  let best = 0;
+  for (let i = 1; i < w.length; i++) if (w[i] > w[best]) best = i;
+  return best;
+}
+
+// ---------------------------------------------------------------- masks (per vertex, computed when chunks are built)
+
+/** Forest floor mask threshold: tuned so about a fifth of open grassland becomes forest floor. */
+export const FOREST_THRESHOLD = 0.15;
+
+/**
+ * Large-scale forest mask (0..1) at unit direction d: patches of 50-200 m, kept clear of the villages
+ * (the masks fade out 70-110 m from a village centre).
+ */
+export function forestMask(dx: number, dy: number, dz: number, villages: ArrayLike<number>): number {
+  const px = dx * R;
+  const py = dy * R;
+  const pz = dz * R;
+  const n = valueNoise(px / 130 + 31.7, py / 130, pz / 130) + 0.5 * valueNoise(px / 55, py / 55 + 9.1, pz / 55) + 0.25 * valueNoise(px / 23, py / 23, pz / 23 + 4.4);
+  let m = smooth(FOREST_THRESHOLD, FOREST_THRESHOLD + 0.07, n);
+  for (let i = 0; i < villages.length; i += 3) {
+    const dist = chord(dx, dy, dz, villages[i], villages[i + 1], villages[i + 2]);
+    m *= smooth(70, 110, dist);
+  }
+  return m;
+}
+
+const smooth = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+function chord(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number {
+  return Math.sqrt((ax - bx) ** 2 + (ay - by) ** 2 + (az - bz) ** 2) * R;
+}
+
+/** Number of worn paths leading out of each village. */
+const PATHS = 5;
+
+/**
+ * Trampled-earth mask (0..1) at unit direction d: a soft, irregular earth area about 40-60 m across in each
+ * village centre, with worn paths of earth leading out and fading into the grass.
+ */
+export function villageMask(dx: number, dy: number, dz: number, villages: ArrayLike<number>): number {
+  let best = 0;
+  for (let i = 0; i < villages.length; i += 3) {
+    const cx = villages[i];
+    const cy = villages[i + 1];
+    const cz = villages[i + 2];
+    const dist = chord(dx, dy, dz, cx, cy, cz);
+    if (dist > 70) continue;
+    // Local frame at the village centre: e1 = normalize(ref x c), e2 = c x e1.
+    const rx = Math.abs(cy) > 0.9 ? 1 : 0;
+    const ry = Math.abs(cy) > 0.9 ? 0 : 1;
+    let e1x = ry * cz;
+    let e1y = -rx * cz;
+    let e1z = rx * cy - ry * cx;
+    const l = Math.hypot(e1x, e1y, e1z);
+    e1x /= l;
+    e1y /= l;
+    e1z /= l;
+    const e2x = cy * e1z - cz * e1y;
+    const e2y = cz * e1x - cx * e1z;
+    const e2z = cx * e1y - cy * e1x;
+    const u = (dx * e1x + dy * e1y + dz * e1z) * R;
+    const w = (dx * e2x + dy * e2y + dz * e2z) * R;
+    const ang = Math.atan2(w, u);
+    // Irregular centre: radius 20-30 m (40-60 m across), wobbling with angle.
+    const seed = i * 7.31;
+    const rim = 25 + 5 * Math.sin(ang * 3 + seed) + 3 * Math.sin(ang * 5 - seed * 2) + 6 * valueNoise(u / 9 + seed, w / 9, seed);
+    let m = 1 - smooth(rim - 6, rim + 4, dist);
+    // Patchy wear inside: a few grassy islands survive.
+    m *= 1 - 0.55 * smooth(0.18, 0.35, valueNoise(u / 6, w / 6, seed + 3)) * smooth(8, 16, dist);
+    // Paths: wandering spokes, 1-2 m wide, fading out 35-60 m from the centre.
+    for (let k = 0; k < PATHS; k++) {
+      const base = (k / PATHS) * Math.PI * 2 + seed + 0.6 * Math.sin(seed * 3 + k);
+      const wander = 0.25 * Math.sin(dist / 11 + k * 1.7 + seed) + 0.1 * Math.sin(dist / 4.3 + k);
+      let da = ang - base - wander;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      const lateral = Math.abs(da) * dist;
+      const width = 0.9 + 0.4 * Math.sin(dist / 6 + k);
+      const path = (1 - smooth(width * 0.5, width * 1.4, lateral)) * (1 - smooth(35 + k * 5, 60, dist)) * smooth(0, 0.25, valueNoise(u / 3, w / 3, k + seed) + 0.3);
+      m = Math.max(m, path * 0.9);
+    }
+    best = Math.max(best, m);
+  }
+  return best;
+}

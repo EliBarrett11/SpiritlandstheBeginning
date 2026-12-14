@@ -1,0 +1,195 @@
+// npm run textures: turns Elliott's raw ground textures (art/raw/t1) into GPU-ready texture arrays in public/textures.
+// Offline only: the game loads the results as they are.
+//   terrain-colour.bc1   colour (sRGB), BC1, 6 layers, 1024 x 1024 with all mipmaps
+//   terrain-normal.bc5   tangent-space normal x, y (z rebuilt in the shader), BC5
+//   terrain-surface.bc5  roughness, height, BC5
+//   terrain.json         layout, byte offsets, materials, tile sizes, average colours (for distance fading)
+// Also writes docs/shots/step-02b/textures-sheet.png.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import sharp from 'sharp';
+import { blur, compress, flattenTone, makeImage, makeSeamless, mipChain, normalMap, normalise, toLinear, toSrgb } from './texlib.mjs';
+
+const SIZE = 1024;
+const RAW = 'art/raw/t1';
+const OUT = 'public/textures';
+const SHEET = process.env.SHEET_DIR || 'docs/shots/step-02b';
+
+/**
+ * Materials in layer order. tile: metres per texture repeat in the world. relief: metres of height that the
+ * height map's 0..1 spans (sets normal-map strength). rough(h, lum): roughness from height and brightness.
+ * grade (optional): saturation and brightness factors, applied in linear light.
+ */
+const MATERIALS = [
+  { name: 'grass', tile: 3.5, relief: 0.025, rough: (h, l) => 0.88 + 0.08 * (1 - l) },
+  { name: 'earth', tile: 3.5, relief: 0.035, rough: (h) => 0.9 + 0.06 * h },
+  { name: 'rock', tile: 7, relief: 0.14, rough: (h) => 0.72 + 0.16 * (1 - h) },
+  { name: 'sand', tile: 3.5, relief: 0.018, rough: (h) => 0.86 + 0.06 * h },
+  // Wet sand: water sits in the low parts (shiny), pebble tops are drier.
+  { name: 'wetsand', tile: 3, relief: 0.03, rough: (h) => 0.22 + 0.5 * h * h },
+  // The forest-floor photo is warmer and brighter than the rest: graded down toward the style bible's earth tones.
+  { name: 'forestfloor', tile: 4, relief: 0.035, rough: (h) => 0.88 + 0.08 * h, grade: { sat: 0.72, gain: 0.8 } },
+];
+
+async function loadRgb(file) {
+  const meta = await sharp(file).metadata();
+  const side = Math.min(meta.width, meta.height); // t1_grass.png is 1265 x 1244: centre-crop to a square
+  const { data } = await sharp(file)
+    .extract({ left: Math.floor((meta.width - side) / 2), top: Math.floor((meta.height - side) / 2), width: side, height: side })
+    .resize(SIZE, SIZE, { kernel: 'lanczos3' })
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const img = makeImage(SIZE, SIZE, 3);
+  for (let i = 0; i < img.d.length; i++) img.d[i] = data[i] / 255;
+  return img;
+}
+
+function toPng(img, chs, map = (v) => v) {
+  const buf = Buffer.alloc(img.w * img.h * 3);
+  for (let i = 0; i < img.w * img.h; i++)
+    for (let k = 0; k < 3; k++) buf[i * 3 + k] = Math.min(255, Math.max(0, Math.round(map(img.d[i * img.c + chs[k]]) * 255)));
+  return sharp(buf, { raw: { width: img.w, height: img.h, channels: 3 } });
+}
+
+const colourMips = [];
+const normalMips = [];
+const surfaceMips = [];
+const manifest = { size: SIZE, layers: MATERIALS.length, materials: [] };
+const sheetTiles = [];
+
+for (const [li, m] of MATERIALS.entries()) {
+  const t0 = Date.now();
+  const colour = await loadRgb(`${RAW}/t1_${m.name}.png`);
+  if (m.grade) {
+    for (let i = 0; i < SIZE * SIZE; i++) {
+      const c = [0, 1, 2].map((k) => toLinear(colour.d[i * 3 + k]));
+      const l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      for (let k = 0; k < 3; k++) colour.d[i * 3 + k] = toSrgb((l + (c[k] - l) * m.grade.sat) * m.grade.gain);
+    }
+  }
+  // Working image: r, g, b, height.
+  const work = makeImage(SIZE, SIZE, 4);
+  let height;
+  if (m.name === 'grass') {
+    // t1_grass_height.png is a different patch of grass: derive height from the colour image's brightness instead.
+    const lum = makeImage(SIZE, SIZE, 1);
+    for (let i = 0; i < SIZE * SIZE; i++) lum.d[i] = 0.2126 * colour.d[i * 3] + 0.7152 * colour.d[i * 3 + 1] + 0.0722 * colour.d[i * 3 + 2];
+    height = blur(lum, 1.2, false);
+  } else {
+    const hRgb = await loadRgb(`${RAW}/t1_${m.name}_height.png`);
+    height = makeImage(SIZE, SIZE, 1);
+    for (let i = 0; i < SIZE * SIZE; i++) height.d[i] = hRgb.d[i * 3];
+  }
+  normalise(height, 0);
+  if (m.name === 'grass') {
+    // Brightness is only a stand-in for height: remove its slow variation so it doesn't bias blending.
+    const hp = makeImage(SIZE, SIZE, 1);
+    hp.d.set(height.d);
+    flattenTone(hp, [0], 60);
+    normalise(hp, 0);
+    height = hp;
+  }
+  for (let i = 0; i < SIZE * SIZE; i++) {
+    for (let k = 0; k < 3; k++) work.d[i * 4 + k] = colour.d[i * 3 + k];
+    work.d[i * 4 + 3] = height.d[i];
+  }
+  // Even out large-scale tone (so tiles don't show a repeating patch), then make it tile.
+  flattenTone(work, [0, 1, 2], 120);
+  const tiled = makeSeamless(work, 3, 11 + li, m.name === 'grass' ? 0 : 1);
+
+  // Normal map from the seamless height; roughness from height and brightness.
+  const pixelM = m.tile / SIZE;
+  const normal = normalMap(tiled, 3, m.relief / pixelM);
+  const surface = makeImage(SIZE, SIZE, 2);
+  for (let i = 0; i < SIZE * SIZE; i++) {
+    const h = tiled.d[i * 4 + 3];
+    const lum = 0.2126 * tiled.d[i * 4] + 0.7152 * tiled.d[i * 4 + 1] + 0.0722 * tiled.d[i * 4 + 2];
+    surface.d[i * 2] = Math.min(1, Math.max(0.05, m.rough(h, lum)));
+    surface.d[i * 2 + 1] = h;
+  }
+  const normal01 = makeImage(SIZE, SIZE, 3);
+  const cm = mipChain(tiled, 'srgb');
+  const nm = mipChain(normal, 'normal');
+  const sm = mipChain(surface, 'linear');
+  colourMips.push(cm.map((img) => compress(img, 'bc1')));
+  normalMips.push(
+    nm.map((img) => {
+      const enc = makeImage(img.w, img.h, 2);
+      for (let i = 0; i < img.w * img.h; i++) {
+        enc.d[i * 2] = img.d[i * 3] * 0.5 + 0.5;
+        enc.d[i * 2 + 1] = img.d[i * 3 + 1] * 0.5 + 0.5;
+      }
+      return compress(enc, 'bc5', [0, 1]);
+    }),
+  );
+  surfaceMips.push(sm.map((img) => compress(img, 'bc5', [0, 1])));
+
+  // Average colour (linear) of the whole tile, for fading detail out with distance.
+  const avg = [0, 0, 0];
+  for (let i = 0; i < SIZE * SIZE; i++) for (let k = 0; k < 3; k++) avg[k] += toLinear(tiled.d[i * 4 + k]) / (SIZE * SIZE);
+  let avgRough = 0;
+  for (let i = 0; i < SIZE * SIZE; i++) avgRough += surface.d[i * 2] / (SIZE * SIZE);
+  manifest.materials.push({ name: m.name, layer: li, tileM: m.tile, avgLinear: avg.map((v) => +v.toFixed(5)), avgRoughness: +avgRough.toFixed(3) });
+
+  // Sheet: 2x2 tiled colour, height, normal.
+  for (let i = 0; i < SIZE * SIZE; i++) for (let k = 0; k < 3; k++) normal01.d[i * 3 + k] = normal.d[i * 3 + k] * 0.5 + 0.5;
+  const half = 256;
+  const tileBuf = await toPng(tiled, [0, 1, 2]).resize(half, half).raw().toBuffer();
+  const two = Buffer.alloc(half * 2 * half * 2 * 3);
+  for (let y = 0; y < half * 2; y++)
+    for (let x = 0; x < half * 2; x++)
+      for (let k = 0; k < 3; k++) two[(y * half * 2 + x) * 3 + k] = tileBuf[((y % half) * half + (x % half)) * 3 + k];
+  sheetTiles.push({
+    two,
+    height: await toPng(tiled, [3, 3, 3]).resize(half * 2, half * 2).raw().toBuffer(),
+    normal: await toPng(normal01, [0, 1, 2]).resize(half * 2, half * 2).raw().toBuffer(),
+  });
+  console.log(`${m.name}: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+}
+
+// Pack: for each mip level, all layers one after another (the layout three.js expects for compressed arrays).
+function pack(perLayer, blockBytes) {
+  const levels = [];
+  const chunks = [];
+  let offset = 0;
+  for (let lvl = 0; lvl < perLayer[0].length; lvl++) {
+    const size = Math.max(1, SIZE >> lvl);
+    const bytes = Math.ceil(size / 4) * Math.ceil(size / 4) * blockBytes;
+    levels.push({ size, offset, bytesPerLayer: bytes });
+    for (const layer of perLayer) {
+      if (layer[lvl].length !== bytes) throw new Error('bad block count');
+      chunks.push(layer[lvl]);
+      offset += bytes;
+    }
+  }
+  return { data: Buffer.concat(chunks), levels };
+}
+
+mkdirSync(OUT, { recursive: true });
+const files = { colour: ['terrain-colour.bc1', colourMips, 8], normal: ['terrain-normal.bc5', normalMips, 16], surface: ['terrain-surface.bc5', surfaceMips, 16] };
+manifest.files = {};
+for (const [key, [file, mips, bb]] of Object.entries(files)) {
+  const { data, levels } = pack(mips, bb);
+  writeFileSync(`${OUT}/${file}`, data);
+  manifest.files[key] = { file, format: bb === 8 ? 'bc1' : 'bc5', bytes: data.length, levels };
+  console.log(`Saved ${OUT}/${file} (${(data.length / 1048576).toFixed(2)} MB)`);
+}
+writeFileSync(`${OUT}/terrain.json`, JSON.stringify(manifest, null, 1));
+console.log(`Saved ${OUT}/terrain.json`);
+
+// Sheet: one row per material: [2x2 colour][height][normal], 512 px each, with a label strip.
+mkdirSync(SHEET, { recursive: true });
+const cell = 512;
+const composites = [];
+for (const [i, t] of sheetTiles.entries()) {
+  for (const [j, buf] of [t.two, t.height, t.normal].entries()) {
+    composites.push({ input: buf, raw: { width: cell, height: cell, channels: 3 }, left: 140 + j * (cell + 8), top: i * (cell + 8) });
+  }
+  const label = `<svg width="140" height="${cell}"><text x="8" y="${cell / 2}" font-family="sans-serif" font-size="22" fill="#e6dcc6">${MATERIALS[i].name}</text></svg>`;
+  composites.push({ input: Buffer.from(label), left: 0, top: i * (cell + 8) });
+}
+await sharp({ create: { width: 140 + 3 * (cell + 8), height: MATERIALS.length * (cell + 8), channels: 3, background: '#1d1611' } })
+  .composite(composites)
+  .png()
+  .toFile(`${SHEET}/textures-sheet.png`);
+console.log(`Saved ${SHEET}/textures-sheet.png (each row: colour tiled 2x2, height, normal)`);

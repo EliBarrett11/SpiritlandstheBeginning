@@ -18,10 +18,10 @@ export const MIN_ALTITUDE = 10;
 /** Farthest zoom: the whole planet fills this fraction of the screen height. */
 export const PLANET_FILL = 0.85;
 /**
- * Tilt from straight down at the closest zoom, degrees. 66 (not 63) because the eye sits ~22 m behind the
- * focus, where "down" is ~2.5 deg different on a 500 m planet; 66 gives a ~8% band of sky at the top.
+ * Tilt from straight down at the closest zoom, degrees. 67 on the 700 m planet (66 on the 500 m one): the
+ * horizon dips less on a bigger planet, so 66 left only a 4.5% band of sky; 67 gives about 7%.
  */
-export const CLOSE_TILT_DEG = 66;
+export const CLOSE_TILT_DEG = 67;
 /** The close-up flattening has eased down to this tilt by KNEE_ALTITUDE. */
 export const KNEE_TILT_DEG = 50;
 export const KNEE_ALTITUDE = 60;

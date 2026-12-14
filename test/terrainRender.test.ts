@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { generateTerrain, DEFAULT_SEED } from '../src/sim/terrain';
 import { GRID_N } from '../src/sim/planetConstants';
-import { HeightField, cubeToDir, dirToFace, detailAt, type FaceST } from '../src/render/terrainMath';
+import { HeightField, R, cubeToDir, dirToFace, detailAt, type FaceST } from '../src/render/terrainMath';
 import {
   HeightBounds, MAX_LEVEL, P, VERTS, buildChunk, buildIndices, makeChunk, morphFactor, morphRange, sizeM, SPLIT, selectChunks,
   type Chunk,
 } from '../src/render/terrainLod';
 import { Rng } from '../src/sim/rng';
 import { Frustum, Matrix4, Sphere, Vector3 } from 'three';
-import { CameraRig } from '../src/render/cameraRig';
+import { CameraRig, MAX_ALTITUDE } from '../src/render/cameraRig';
 
 const terrain = generateTerrain(DEFAULT_SEED);
 const hf = new HeightField(terrain);
@@ -45,13 +45,27 @@ describe('render terrain maths', () => {
     expect(worst).toBeLessThan(0.3);
   });
 
-  it('smooth height passes through the game grid and is continuous across face edges', () => {
-    for (let k = 0; k < 200; k++) {
+  it('smooth height passes through the game grid (except smoothed cliff steps) and is continuous across face edges', () => {
+    const cell = ((Math.PI / 2) * R) / GRID_N;
+    const H = (f: number, i: number, j: number): number => terrain.heightAt(f, i, j) / 100;
+    let checked = 0;
+    for (let k = 0; k < 400; k++) {
       const f = k % 6;
       const i = Math.floor(rand() * (GRID_N + 1));
       const j = Math.floor(rand() * (GRID_N + 1));
-      expect(hf.smooth(f, i, j)).toBeCloseTo(terrain.heightAt(f, i, j) / 100, 4);
+      const edge = i === 0 || j === 0 || i === GRID_N || j === GRID_N;
+      if (!edge) {
+        const g = Math.max(Math.abs(H(f, i + 1, j) - H(f, i - 1, j)), Math.abs(H(f, i, j + 1) - H(f, i, j - 1))) / (2 * cell);
+        if (g >= 0.5) {
+          // Render-only cliff smoothing: moved toward the local average, never far.
+          expect(Math.abs(hf.smooth(f, i, j) - H(f, i, j))).toBeLessThan(4);
+          continue;
+        }
+      }
+      expect(hf.smooth(f, i, j)).toBeCloseTo(H(f, i, j), 4);
+      checked++;
     }
+    expect(checked).toBeGreaterThan(300);
     // Points just either side of every face edge: heights from the two faces agree closely.
     const d = [0, 0, 0];
     const st: FaceST = { face: 0, s: 0, t: 0 };
@@ -137,7 +151,7 @@ describe('terrain mesh', () => {
           }
         }
       expect(hit).not.toBeNull();
-      const meshH = (hit as number) - 500;
+      const meshH = (hit as number) - R;
       const g = hf.groundDir(d[0], d[1], d[2]);
       worst = Math.max(worst, Math.abs(meshH - g));
     }
@@ -148,9 +162,9 @@ describe('terrain mesh', () => {
     // Two neighbouring chunks on face 4: a coarse one (level 2) and the fine level-3 chunks next to its right edge.
     const level = 2;
     const size = GRID_N / 2 ** level;
-    const coarse = buildChunk(hf, 4, level, 64, 64);
-    const fineA = buildChunk(hf, 4, level + 1, 128, 64);
-    const fineB = buildChunk(hf, 4, level + 1, 128, 96);
+    const coarse = buildChunk(hf, 4, level, size, size);
+    const fineA = buildChunk(hf, 4, level + 1, 2 * size, size);
+    const fineB = buildChunk(hf, 4, level + 1, 2 * size, size * 1.5);
     let worst = 0;
     for (const [fine, offset] of [[fineA, 0], [fineB, P / 2]] as const) {
       for (let k = 0; k <= P; k++) {
@@ -167,14 +181,15 @@ describe('terrain mesh', () => {
         worst = Math.max(worst, Math.hypot(fp[0] - cp[0], fp[1] - cp[1], fp[2] - cp[2]));
       }
     }
-    expect(size).toBe(64);
+    expect(size).toBe(GRID_N / 4);
     expect(worst).toBeLessThan(1e-3);
   });
 
   it('no cracks across a face edge: neighbouring chunks share their edge vertices', () => {
     // Face 4 (+Z) right edge (s = N) meets face 0 (+X) left edge (s = 0), same t direction.
-    const a = buildChunk(hf, 4, 3, GRID_N - 32, 64);
-    const b = buildChunk(hf, 0, 3, 0, 64);
+    const s3 = GRID_N / 8;
+    const a = buildChunk(hf, 4, 3, GRID_N - s3, 2 * s3);
+    const b = buildChunk(hf, 0, 3, 0, 2 * s3);
     let worst = 0;
     for (let k = 0; k <= P; k++) {
       const ia = k * (P + 1) + P;
@@ -198,7 +213,7 @@ describe('terrain mesh', () => {
   });
 
   it('chunk vertices stay inside their bounding sphere', () => {
-    for (const [f, l, x, y] of [[0, 0, 0, 0], [2, 2, 64, 128], [4, 4, 112, 48]] as const) {
+    for (const [f, l, x, y] of [[0, 0, 0, 0], [2, 2, GRID_N / 4, GRID_N / 2], [4, 4, (GRID_N / 16) * 7, (GRID_N / 16) * 3]] as const) {
       const c = makeChunk(bounds, f, l, x, y);
       const m = buildChunk(hf, f, l, x, y);
       for (let k = 0; k < VERTS; k++) {
@@ -218,7 +233,7 @@ describe('terrain mesh', () => {
     const m = new Matrix4();
     const sphere = new Sphere();
     let most = 0;
-    for (const alt of [10, 30, 60, 120, 300, 700, 1431]) {
+    for (const alt of [10, 30, 60, 120, 300, 700, 1400, MAX_ALTITUDE]) {
       for (const heading of [0, 90, 180, 270]) {
         rig.setView(new Vector3(d[0], d[1], d[2]), alt, heading);
         const cam = rig.camera;

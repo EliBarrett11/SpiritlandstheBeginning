@@ -1,4 +1,5 @@
-// npm run shots: close / mid / coast / mountain / planet / overlay PNGs at 2560 x 1440.
+// npm run shots: close / mid / coast / mountain / planet / overlay PNGs at 2560 x 1440, plus 10 m ground close-ups.
+// ONLY=close,ground-beach limits the run to some shots (handy while tuning).
 import { mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launchBrowser, openGame, printWrongGpuWarning, startPreview } from './launch.mjs';
@@ -15,6 +16,8 @@ try {
   const { page, errors } = await openGame(browser, 'perf=0&standins=400');
   const village = await page.evaluate(() => window.__game.villages[0]);
   const lm = await page.evaluate(() => window.__game.landmarks());
+  const spots = await page.evaluate(() => window.__game.groundSpots());
+  console.log('Ground spots:', JSON.stringify(spots));
 
   // Views: dir = surface direction, altitude in metres (clamped to the camera's zoom range),
   // heading in degrees clockwise from north, or toward = a direction to face.
@@ -29,7 +32,13 @@ try {
     { file: 'mountain.png', view: { dir: lm.peak, altitude: 150, heading: 200 }, overlay: false },
     { file: 'planet.png', view: { dir: village, altitude: 1e9, heading: 0 }, overlay: false },
     { file: 'overlay.png', view: { dir: village, altitude: 300, toward: lm.village0Sea }, overlay: true },
-  ];
+    // Closest zoom (10 m) on each ground material.
+    { file: 'ground-grass.png', view: { dir: spots.grass ?? village, altitude: 10, heading: 30 }, overlay: false },
+    { file: 'ground-earth-village.png', view: { dir: village, altitude: 10, toward: lm.village0Sea }, overlay: false },
+    { file: 'ground-beach.png', view: { dir: spots.sand ?? lm.village0Sea, altitude: 10, toward: lm.village0Sea }, overlay: false },
+    { file: 'ground-rock-cliff.png', view: { dir: lm.cliff, altitude: 10, toward: lm.cliff.map((c, k) => 2 * c - lm.cliffSea[k]) }, overlay: false },
+    { file: 'ground-forest-floor.png', view: { dir: spots.forest ?? village, altitude: 10, heading: 120 }, overlay: false },
+  ].filter((s) => !process.env.ONLY || process.env.ONLY.split(',').includes(s.file.replace('.png', '')));
   await sleep(1500);
   for (const s of shots) {
     await page.evaluate(({ view, overlay }) => {
@@ -47,7 +56,7 @@ try {
       calm = (await page.evaluate(() => window.__game.terrainPending())) === 0 ? calm + 1 : 0;
     }
     await sleep(s.overlay ? 2500 : 800);
-    await page.screenshot({ path: `${dir}/${s.file}` });
+    await page.screenshot({ path: `${dir}/${s.file}`, timeout: 120000 });
     const c = await page.evaluate(() => window.__game.camera());
     const p = await page.evaluate(() => window.__perf);
     console.log(
@@ -61,6 +70,9 @@ try {
   printWrongGpuWarning(perf);
   if (errors.length) console.log(`Console messages (${errors.length}):\n  ${errors.slice(0, 5).join('\n  ')}`);
 } finally {
-  await browser?.close();
+  // A software GPU in the middle of a long frame can stall close(): give up after 20 s.
+  await Promise.race([browser?.close(), sleep(20000)]);
   preview.kill();
 }
+// The browser may still be shutting down; the files are written.
+process.exit(0);

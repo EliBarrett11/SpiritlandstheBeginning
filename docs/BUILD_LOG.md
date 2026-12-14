@@ -4,6 +4,156 @@ Newest entry at the top.
 
 ---
 
+## Step 2b — Real ground textures (2026-12-14)
+
+The ground is now photographed material instead of flat colours: grass, earth, rock, sand, wet sand and forest floor, placed by the same rules as 2a. The planet also grew to 700 m. No trees, grass blades, water, sky or shadow changes.
+
+### Part 0: bigger planet
+- **Radius 500 → 700 m; grid 256 → 360 cells per face edge** (cells still about 3 m). Villages stay 120 m across.
+- Everything that assumed 256 or 500 now reads the shared constants (`GRID_N`, `PLANET_RADIUS_M`):
+  - Chunk coordinates are fractional, because 360 is not a power of two.
+  - Chunk height bounds scan the raw grid per chunk.
+  - Sea sphere is 320 × 160 segments.
+  - Tests are rewritten to use the constants.
+  - Fixed a leftover `255` in the cliff-landmark search.
+- **Default seed is now 3.** Seed 1 at the new size had no true headland. Seed 3 puts village 0 on a cliff headland with sea on three sides and a snowy ridge behind it.
+  - Land: **48.1 %**. Highest peak: **54.4 m**.
+  - Seeds 1-6 all give 47.5-48.4 % land and peaks of 54-56 m.
+- **Sun:** with the new seed, village 0 sat on the planet's night side (the sun is fixed in space). The sun is now placed from village 0's position: 38° above its horizon, from the south-west. Home is in afternoon light whatever the seed. The sun's colour and strength are unchanged, and there are no shadows.
+- **Camera:**
+  - Closest tilt is 67° (was 66°, which left only a 4.5 % sky band at 700 m). The close shot shows a thin band of sky.
+  - The farthest zoom fills about 87 % of the screen height (`planet.png`).
+- **Render-only cliff smoothing:** the drawn ground eases the grid's stair-steps on slopes steeper than about 27°. The game's height grid is unchanged.
+
+### Part 1-2: art and texture tool
+- `art/raw/t1` comes from branch `art/t1-terrain-textures`: six materials, each with a height map.
+- `t1_grass_height.png` does not line up with its colour image, so it is ignored. Grass height comes from the colour's brightness, lightly blurred.
+- **`npm run textures`** (`tools/textures.mjs` + `tools/texlib.mjs`, offline, about 16 s) writes `public/textures/` (committed). For each material it:
+  - crops to a square and resizes to **1024 × 1024**;
+  - evens out large-scale tone, so no tile shows a repeating light or dark patch;
+  - makes the image seamless with a two-pass half-offset blend whose seam follows the height map. The same operation runs on colour and height;
+  - builds a normal map from the seamless height. Strength comes from each material's relief in metres per tile.
+- **Roughness:**
+
+  | Material | Average roughness |
+  |---|---|
+  | Grass | 0.93 |
+  | Earth | 0.92 |
+  | Dry sand | 0.88 |
+  | Forest floor | 0.91 |
+  | Rock | 0.79 |
+  | Wet sand | 0.30 (shiny in the hollows, drier on pebble tops) |
+
+- The forest-floor photo was too orange next to the rest. It is graded in the tool: saturation × 0.72 and brightness × 0.8, in linear light.
+- **Formats:** three texture arrays with 6 layers and all 11 mip levels (1024 down to 1). Mips are averaged in linear light (normals are renormalised).
+  - **Colour:** BC1, sRGB, 4.0 MB
+  - **Normal x, y:** BC5, 8.0 MB
+  - **Roughness and height:** BC5, 8.0 MB
+  - **Total 20 MB**, both as a download and as GPU memory.
+  - The game uploads them as compressed array textures where the GPU supports BC compression (every desktop GPU on WebGPU).
+  - Otherwise, for example on the WebGL2 fallback, it decodes them once to RGBA8 and lets the GPU build mips. The WebGL2 path is checked and renders correctly.
+- Sheet: `docs/shots/step-02b/textures-sheet.png`. Each row shows a material's colour tiled 2 × 2, its height and its normal map.
+
+### Part 3: terrain material
+`src/render/groundRules.ts` (placement, shared by the shader and the tests) and `src/render/terrainMaterial.ts` (the shader).
+- **Placement:** the 2a rules, now as weights for six layers. From the top layer down:
+  - **Rock** on slopes over about 35° and on cliffs.
+  - **Wet sand** in a narrow band at the waterline (up to about 0.3 m).
+  - **Dry sand** from 0 to about 1.5 m on gentle slopes.
+  - **Earth** on 29-33° slopes, and as trampled ground in villages.
+  - **Forest floor** in patches from a three-scale noise mask: **21 % of grassland**. It stays 70-110 m clear of villages, off beaches and below 40 m.
+  - **Grass** everywhere else.
+  - **Snow** above about 48 m keeps its 2a colour, with a gentle bump from the ground beneath.
+- **Villages:** an irregular trampled-earth centre 40-60 m across with a few grassy islands. Five wandering worn paths, 1-2 m wide, lead out and fade into the grass 35-60 m from the centre. Masks are worked out per vertex when a chunk is built (in the workers).
+- **Per pixel:**
+  - The two strongest materials are sampled.
+  - Each is sampled with **biplanar projection**: the two best world axes of the surface normal. This acts as triplanar on steep faces, so cliffs get proper rock instead of smears.
+  - Gradients are explicit, so mip choice never jumps where the projection switches.
+  - Materials blend by **height**, so stones poke through sand and grass fills the hollows of earth.
+- **No visible repeats:**
+  - Tile sizes: grass, earth and sand 3.5 m; wet sand 3 m; forest floor 4 m; rock 7 m.
+  - Each material has its own fixed rotation, plus a gentle warp (±1.3 m over about 20 m).
+  - **Stochastic sampling:** every projection takes two samples, each with a random quarter turn and offset. They are blended along a 6 m noise field, and the seam follows the texture's relief.
+  - On top of that, large-scale tone noise (13 m and 47 m), and dry or lush tints on grass from the 2a variation field.
+  - A first version without the stochastic sampling showed a clear diagonal repeat on the village earth at 40 m. It is gone now (`ground-earth-village.png`, `close.png`).
+- **Distance fade:** each material fades to its own average colour (the last mip level) between 16 and 48 tile lengths away, and its normal fades to flat. Mid and far views are calm, with no shimmer or moiré.
+- **Lighting:** normal maps and per-pixel roughness from the maps. Wet sand is the shiny one, so it catches the sun. Colours are lightly desaturated (10 %) toward the style bible's earthy palette.
+- **Anisotropic filtering** is 8× on a real GPU and 1× on software rendering. Software ground therefore looks smeared at grazing angles in the shots. The RTX should not show this.
+
+### Part 4: hitches while flying
+Likely causes of the 33 ms frames in 2a:
+- Every arriving chunk made a new geometry: 5 new GPU buffers, about 250 KB.
+- Up to 4 chunks arrived per frame.
+- Evicted meshes freed their buffers.
+- The per-frame cache eviction sorted a copied array of every entry.
+- The request queue was re-sorted every frame.
+- Every chunk's arrays became garbage.
+
+Fixes in `src/render/terrain.ts` and `terrainWorker.ts`:
+- **Pooled chunk meshes.** An evicted chunk's mesh and GPU buffers pass to the next chunk that arrives. Its data is copied in (one buffer write; no buffer is created or destroyed).
+- **Array recycling.** After the copy, the worker's arrays go back to the worker, which builds the next chunk into them. Steady flying allocates nothing for terrain.
+- **At most 2 uploads per frame,** and none once 1 ms has been spent. On software rendering the limit is 8 per frame, so the tools finish.
+- No per-frame sets, sorts or closures. The queue stays sorted by insertion, eviction is a linear scan, and the chunk-selection callbacks are created once.
+- New hooks for the speed check: `__game.autopilot`, `__game.zoomTo`, `__game.setGroundTextures`.
+- **`npm run perf` now flies.** After the steady 30 s it flies forward at half a screen per second with a gentle turn, through 10 → 120 → 400 → 1500 → 40 m. It reports **worst frame while flying**, frames over 20 ms, 1 % low, and the most draw calls and triangles.
+- It also measures **what the textures cost on the GPU**: the same view, untextured against textured, using GPU timestamps.
+
+### Tests
+`npm test`: **67 passed** (8 files; 2a had 57). New:
+- **Texture tool output** (`test/groundTextures.test.ts`):
+  - The manifest and all three files exist with exact byte sizes, 11 levels from 1024 down to 1, and the right offsets.
+  - Every layer of every map, decoded from BC, tiles seamlessly: left/right and top/bottom edges differ no more than neighbouring columns inside.
+  - Wet sand is the shiniest material; the others are matte.
+  - The last mip level is each material's average colour.
+- **Placement** (`test/groundRules.test.ts`, 30,000 points on the default planet):
+  - Weights sum to 1.
+  - Gentle ground at 0.6-1.0 m is sand.
+  - The waterline is wet sand.
+  - Slopes over about 38° are rock; 32° slopes are earth.
+  - Gentle inland ground is grass or forest floor.
+  - Forest floor covers 15-25 % of grassland (it is 21.2 %).
+  - Every village centre is trampled earth, more than half earth at 15 m out and mostly grass at 40 m.
+- The ground-height test allows for the render-only cliff smoothing: unchanged off cliffs, within 4 m on them. The 5 cm ground-match test still passes.
+
+### Speed (software GPU in the cloud container, not representative)
+`docs/perf/step-02b.json`. SwiftShader takes about 20 s per frame with this shader, so the frame and GPU figures mean nothing here. **Elliott's F3 check is the real one.**
+
+| | Software here | Notes |
+|---|---|---|
+| Draw calls / triangles at Home | 13 / 254 k | Still loading at 0.05 fps |
+| Most in shots | **69 draws / 0.74 M tris** (`overlay.png`) | Limits are 200 / 1.5 M |
+| Most while flying | 42 draws / 0.51 M tris | |
+| Worst frame while flying | 16,166 ms (8 frames) | Meaningless on SwiftShader; needs the RTX |
+| Ground textures GPU ms | n/a (-12.5 from a single frame) | Needs the RTX's timestamps |
+| Budget: Terrain (CPU) | 2.76 / 2.5 ms | On software it uploads 8 chunks a frame; on the RTX it is capped at 2 and 1 ms |
+| Budget: Units | 0.77 / 3 ms | |
+| Budget: Game rules and interface | 5.99 / 1 ms | Inflated: 20 s frames run 5 catch-up ticks every frame |
+
+My estimate for the RTX 4070 Ti Super at 2560 × 1440:
+- The ground shader makes 24 filtered samples and a few hundred maths operations per pixel. That should be about 0.5-1 ms of GPU time.
+- Terrain CPU should be under 1.5 ms (2a was 1.1 ms, and uploads are now capped and cheaper).
+- I could not measure either here.
+
+### Screenshots (`docs/shots/step-02b/`)
+- Standard views: `close.png`, `mid.png`, `coast.png`, `mountain.png`, `planet.png`, `overlay.png`.
+- 10 m close-ups: `ground-grass.png`, `ground-earth-village.png`, `ground-beach.png`, `ground-rock-cliff.png`, `ground-forest-floor.png`.
+- `textures-sheet.png`.
+
+### Notes for Elliott
+- **Please run `npm run perf` on the PC** (or use F3 while flying). The new lines are "Flight: worst ms" (target under 20 ms) and "Ground textures GPU ms".
+- **Download size:** the textures add 20 MB to the first load. They are cached after that.
+- **Things that looked wrong in the software shots:**
+  - Ground at a grazing angle 20-60 m away looks smeared. That is the 1× filtering on software; the RTX uses 8×.
+  - The snow line on the high ridge shows straight triangular edges. Snow follows a per-vertex variation that coarse chunks spread over large triangles. This was the same in 2a; tell me if it bothers you.
+  - Wet sand reads as dark pebbly mud in a fairly wide band on very flat beaches.
+  - The village earth looks slightly pink-brown from 300 m.
+- **Tools:**
+  - The shots and perf tools disable Chrome's GPU watchdog, but only with `SOFTWARE_GPU=1`. Slow software frames were losing the WebGPU device.
+  - They no longer hang if the browser is slow to close.
+  - `ONLY=close,mid` runs a subset of the shots.
+
+---
+
 ## Step 2a — The shape of the land (2026-12-14)
 
 The smooth placeholder ball is gone. The planet now has generated land and a placeholder sea. Textures (2b), sky (3), real water (4) and trees (5) are not in this step.

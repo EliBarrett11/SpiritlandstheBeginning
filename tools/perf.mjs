@@ -1,4 +1,5 @@
 // npm run perf: 5 s warm-up, 30 s recording, 400 stand-ins, overlay on, 2560 x 1440.
+// Then a scripted flight across the planet at several zooms: "worst frame while flying".
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launchBrowser, openGame, printWrongGpuWarning, startPreview, VIEWPORT } from './launch.mjs';
@@ -24,6 +25,63 @@ try {
   const rec = await page.evaluate(() => window.__game.stopRecording());
   const perf = await page.evaluate(() => window.__perf);
 
+  // What the ground textures cost: the same view with untextured ground (each material's average colour).
+  const AB_MS = Number(process.env.AB_MS || 8000);
+  const abRecord = async (textured) => {
+    await page.evaluate((t) => window.__game.setGroundTextures(t), textured);
+    await sleep(2500); // let a first-use shader compile pass
+    await page.evaluate(() => window.__game.startRecording());
+    await sleep(AB_MS);
+    const r = await page.evaluate(() => window.__game.stopRecording());
+    return { frameMs: r2(mean(r.frameMs)), gpuMs: r2(mean(r.gpuMs)) };
+  };
+  const plain = await abRecord(false);
+  const textured = await abRecord(true);
+  const textureCost = {
+    texturedFrameMs: textured.frameMs,
+    untexturedFrameMs: plain.frameMs,
+    texturedGpuMs: textured.gpuMs,
+    untexturedGpuMs: plain.gpuMs,
+    gpuMsForTextures: textured.gpuMs !== null && plain.gpuMs !== null ? r2(textured.gpuMs - plain.gpuMs) : null,
+  };
+
+  // Scripted flight: forward at a brisk pan speed with a gentle turn, through five zoom levels.
+  const FLIGHT = [
+    { altitude: 10, seconds: 8 },
+    { altitude: 120, seconds: 8 },
+    { altitude: 400, seconds: 8 },
+    { altitude: 1500, seconds: 6 },
+    { altitude: 40, seconds: 8 },
+  ];
+  const scale = Number(process.env.FLIGHT_SCALE || 1); // stretch the legs on slow (software) GPUs
+  console.log(`Flying ${FLIGHT.reduce((a, l) => a + l.seconds * scale, 0)} s...`);
+  await page.evaluate(() => {
+    window.__game.zoomTo(10);
+    window.__game.startRecording();
+    window.__game.autopilot({ screensPerSecond: 0.5, turnPerSecond: 0.08 });
+  });
+  for (const leg of FLIGHT) {
+    await page.evaluate((a) => window.__game.zoomTo(a), leg.altitude);
+    await sleep(leg.seconds * 1000 * scale);
+  }
+  const flightRec = await page.evaluate(() => {
+    window.__game.autopilot(null);
+    return window.__game.stopRecording();
+  });
+  const ff = flightRec.frameMs;
+  const fSorted = [...ff].sort((a, b) => b - a);
+  const flight = {
+    legs: FLIGHT.map((l) => `${l.altitude} m for ${l.seconds * scale} s`),
+    frames: ff.length,
+    avgFps: r2(1000 / mean(ff)),
+    low1Fps: r2(1000 / mean(fSorted.slice(0, Math.max(1, Math.floor(ff.length / 100))))),
+    worstFrameMs: r2(fSorted[0]),
+    framesOver20Ms: ff.filter((v) => v > 20).length,
+    avgGpuMs: r2(mean(flightRec.gpuMs)),
+    maxDrawCalls: Math.max(...flightRec.drawCalls),
+    maxTriangles: Math.max(...flightRec.triangles),
+  };
+
   const frames = rec.frameMs;
   const sorted = [...frames].sort((a, b) => b - a);
   const worst1 = sorted.slice(0, Math.max(1, Math.floor(frames.length / 100)));
@@ -48,6 +106,8 @@ try {
     avgGpuMs: r2(mean(rec.gpuMs)),
     drawCalls: Math.round(mean(rec.drawCalls)),
     triangles: Math.round(mean(rec.triangles)),
+    textureCost,
+    flight,
     budget: perf.budget.map((p) => ({ part: p.name, targetMs: p.targetMs, measuredMs: r2(p.measuredMs) })),
     consoleErrors: errors.slice(0, 20),
   };
@@ -68,9 +128,13 @@ try {
     ['Average GPU ms', result.avgGpuMs ?? 'n/a'],
     ['Draw calls', result.drawCalls],
     ['Triangles', result.triangles.toLocaleString('en-GB')],
+    ['Ground textures GPU ms', textureCost.gpuMsForTextures ?? `n/a (frame ms ${textureCost.texturedFrameMs} textured vs ${textureCost.untexturedFrameMs} plain)`],
+    ['Flight: worst ms', `${flight.worstFrameMs} (${flight.framesOver20Ms} of ${flight.frames} frames over 20 ms)`],
+    ['Flight: avg / 1% low FPS', `${flight.avgFps} / ${flight.low1Fps}`],
+    ['Flight: max draws, tris', `${flight.maxDrawCalls}, ${flight.maxTriangles.toLocaleString('en-GB')}`],
   ];
   console.log(`\nSpeed check ${STEP} (${result.frames} frames over ${result.seconds} s)`);
-  for (const [k, v] of rows) console.log(`  ${k.padEnd(18)} ${v}`);
+  for (const [k, v] of rows) console.log(`  ${k.padEnd(25)} ${v}`);
   console.log('\n  Budget part               measured / target ms');
   for (const b of result.budget) console.log(`  ${b.part.padEnd(26)} ${String(b.measuredMs ?? '-').padStart(6)} / ${b.targetMs}`);
   console.log(`\nSaved ${out}`);
@@ -78,6 +142,9 @@ try {
   printWrongGpuWarning(perf);
   if (errors.length) console.log(`Console messages (${errors.length}):\n  ${errors.slice(0, 5).join('\n  ')}`);
 } finally {
-  await browser?.close();
+  // A software GPU in the middle of a long frame can stall close(): give up after 20 s.
+  await Promise.race([browser?.close(), sleep(20000)]);
   preview.kill();
 }
+// The browser may still be shutting down; the files are written.
+process.exit(0);

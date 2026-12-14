@@ -1,0 +1,104 @@
+{
+  "step": "step-02b",
+  "date": "2026-12-14T09:01:16.090Z",
+  "representative": false,
+  "browser": "Playwright Chromium (software fallback)",
+  "viewport": "2560 x 1440",
+  "canvas": "2560 x 1440",
+  "gpu": "google swiftshader",
+  "gpuInfo": {
+    "backend": "WebGPU",
+    "vendor": "google",
+    "architecture": "swiftshader",
+    "description": "",
+    "name": "google swiftshader",
+    "timestamps": true,
+    "wrongGpu": true,
+    "reason": "matches SwiftShader|llvmpipe|Microsoft Basic Render"
+  },
+  "backend": "WebGPU",
+  "standIns": 400,
+  "frames": 1,
+  "seconds": 30,
+  "avgFps": 0.05,
+  "low1Fps": 0.05,
+  "avgFrameMs": 20515.7,
+  "worstFrameMs": 20515.7,
+  "avgGpuMs": 17521.77,
+  "drawCalls": 13,
+  "triangles": 254081,
+  "textureCost": {
+    "texturedFrameMs": 7574.7,
+    "untexturedFrameMs": 10666.2,
+    "texturedGpuMs": 1352.85,
+    "untexturedGpuMs": 13896.44,
+    "gpuMsForTextures": -12543.59
+  },
+  "flight": {
+    "legs": [
+      "10 m for 24 s",
+      "120 m for 24 s",
+      "400 m for 24 s",
+      "1500 m for 18 s",
+      "40 m for 24 s"
+    ],
+    "frames": 8,
+    "avgFps": 0.07,
+    "low1Fps": 0.06,
+    "worstFrameMs": 16166,
+    "framesOver20Ms": 8,
+    "avgGpuMs": 12045.89,
+    "maxDrawCalls": 42,
+    "maxTriangles": 506497
+  },
+  "budget": [
+    {
+      "part": "Terrain",
+      "targetMs": 2.5,
+      "measuredMs": 2.76
+    },
+    {
+      "part": "Sea",
+      "targetMs": 1,
+      "measuredMs": 0
+    },
+    {
+      "part": "Trees and grass",
+      "targetMs": 3,
+      "measuredMs": null
+    },
+    {
+      "part": "Buildings",
+      "targetMs": 1.5,
+      "measuredMs": null
+    },
+    {
+      "part": "Units",
+      "targetMs": 3,
+      "measuredMs": 0.77
+    },
+    {
+      "part": "Shadows",
+      "targetMs": 2,
+      "measuredMs": null
+    },
+    {
+      "part": "Colour and effects",
+      "targetMs": 1.5,
+      "measuredMs": null
+    },
+    {
+      "part": "Game rules and interface",
+      "targetMs": 1,
+      "measuredMs": 5.99
+    },
+    {
+      "part": "Spare",
+      "targetMs": 1.1,
+      "measuredMs": null
+    }
+  ],
+  "consoleErrors": [
+    "warning: [gpu] Running on the wrong GPU (google swiftshader). Set Chrome to High performance in Windows Graphics settings. Reason: matches SwiftShader|llvmpipe|Microsoft Basic Render {backend: WebGPU, vendor: google, architecture: swiftshader, description: , name: google swiftshader}"
+  ]
+}

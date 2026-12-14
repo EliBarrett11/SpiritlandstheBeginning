@@ -1,19 +1,20 @@
 import { GRID_N } from '../sim/planetConstants';
-import { HeightField, R, cubeToDir, valueNoise } from './terrainMath';
+import { CHUNK_QUADS, HeightField, LOD_MAX_LEVEL, R, cubeToDir, valueNoise } from './terrainMath';
+import { forestMask, villageMask } from './groundRules';
 
 /**
  * Terrain level of detail (pure maths, no Three.js renderer, so it is testable in Node).
  *
  * Each cube face is a quadtree of square chunks. Every chunk is a (P+1) x (P+1) vertex grid with a skirt.
- * Level 0 is a whole face (12 m vertex spacing); level MAX_LEVEL has 0.77 m spacing (4 vertices per grid cell).
+ * Level 0 is a whole face (17 m vertex spacing); level MAX_LEVEL has 1.07 m spacing.
  * A chunk splits when the camera is closer than SPLIT x its size. Vertices morph smoothly towards the parent
  * chunk's shape as the distance approaches the parent's split distance, so a switch never pops (CDLOD style).
  * Skirts hang down from every edge to hide any hairline gap.
  */
 
 /** Quads per chunk side. */
-export const P = 64;
-export const MAX_LEVEL = 4;
+export const P = CHUNK_QUADS;
+export const MAX_LEVEL = LOD_MAX_LEVEL;
 /** A chunk splits when the camera is closer than SPLIT x its size (metres). */
 export const SPLIT = 2.5;
 /** Morph starts at MORPH_START x the end distance. */
@@ -38,7 +39,7 @@ export interface ChunkData {
   normal: Float32Array;
   coarsePos: Float32Array;
   coarseNormal: Float32Array;
-  /** x = level, y = large-scale grass variation (0..1). */
+  /** x = level, y = large-scale variation (0..1), z = forest mask, w = village (trampled earth) mask. */
   aux: Float32Array;
 }
 
@@ -133,16 +134,31 @@ export function surfaceNormal(hf: HeightField, dx: number, dy: number, dz: numbe
 /** Normal smoothing distance for a level: the vertex spacing (so far chunks are not grainy). */
 export const normalEps = (level: number): number => sizeM(level) / P;
 
-/** Builds one chunk's vertex data. x0, y0, size in grid cells. */
-export function buildChunk(hf: HeightField, face: number, level: number, x0: number, y0: number): ChunkData {
+/** Floats per vertex in aux. */
+export const AUX = 4;
+
+/** Builds one chunk's vertex data. x0, y0, size in grid cells; villages = village centre directions (x, y, z, ...). */
+/** Allocates the arrays for one chunk (callers can reuse them for later builds). */
+export function allocChunk(): ChunkData {
+  return {
+    position: new Float32Array(TOTAL_VERTS * 3),
+    normal: new Float32Array(TOTAL_VERTS * 3),
+    coarsePos: new Float32Array(TOTAL_VERTS * 3),
+    coarseNormal: new Float32Array(TOTAL_VERTS * 3),
+    aux: new Float32Array(TOTAL_VERTS * AUX),
+  };
+}
+
+let _parentN: Float32Array | null = null;
+
+/** Builds one chunk. Pass `out` to reuse its arrays (every value is overwritten). */
+export function buildChunk(
+  hf: HeightField, face: number, level: number, x0: number, y0: number, villages: ArrayLike<number> = [], out: ChunkData = allocChunk(),
+): ChunkData {
   const size = GRID_N / 2 ** level;
   const step = size / P;
-  const position = new Float32Array(TOTAL_VERTS * 3);
-  const normal = new Float32Array(TOTAL_VERTS * 3);
-  const coarsePos = new Float32Array(TOTAL_VERTS * 3);
-  const coarseNormal = new Float32Array(TOTAL_VERTS * 3);
-  const aux = new Float32Array(TOTAL_VERTS * 2);
-  const parentN = new Float32Array(VERTS * 3);
+  const { position, normal, coarsePos, coarseNormal, aux } = out;
+  const parentN = (_parentN ??= new Float32Array(VERTS * 3));
   const eps = normalEps(level);
   const epsParent = normalEps(Math.max(0, level - 1));
   const d = _d;
@@ -160,8 +176,10 @@ export function buildChunk(hf: HeightField, face: number, level: number, x0: num
       surfaceNormal(hf, d[0], d[1], d[2], eps, normal, k * 3);
       // Parent's normal at the parent's vertices (even, even): what the chunk must match when fully morphed.
       if (level > 0 && (a & 1) === 0 && (b & 1) === 0) surfaceNormal(hf, d[0], d[1], d[2], epsParent, parentN, k * 3);
-      aux[k * 2] = level;
-      aux[k * 2 + 1] = grassVariation(d[0], d[1], d[2]);
+      aux[k * AUX] = level;
+      aux[k * AUX + 1] = grassVariation(d[0], d[1], d[2]);
+      aux[k * AUX + 2] = forestMask(d[0], d[1], d[2], villages);
+      aux[k * AUX + 3] = villageMask(d[0], d[1], d[2], villages);
     }
   }
   // Coarse (parent) shape: even vertices stay; odd ones sit on the parent's edge or diagonal midpoints.
@@ -217,11 +235,10 @@ export function buildChunk(hf: HeightField, face: number, level: number, x0: num
         normal[dst * 3 + c] = normal[src * 3 + c];
         coarseNormal[dst * 3 + c] = coarseNormal[src * 3 + c];
       }
-      aux[dst * 2] = level;
-      aux[dst * 2 + 1] = aux[src * 2 + 1];
+      for (let c = 0; c < AUX; c++) aux[dst * AUX + c] = aux[src * AUX + c];
     }
   }
-  return { position, normal, coarsePos, coarseNormal, aux };
+  return out;
 }
 
 /** Morph factor the shader computes for a vertex at distance `dist` from the camera. */
@@ -250,61 +267,23 @@ export interface Chunk {
   children: Chunk[] | null;
 }
 
-/** Per-face min/max pyramid over grid cells, for chunk bounds. */
+/** Chunk height bounds, scanned straight from the grid (chunks need not be a power-of-two number of cells). */
 export class HeightBounds {
-  /** mins[face][m] / maxs[face][m]: blocks of 2^m cells, (N >> m)^2 entries. */
-  private readonly mins: Float32Array[][] = [];
-  private readonly maxs: Float32Array[][] = [];
-  constructor(hf: HeightField) {
-    const N = GRID_N;
-    for (let f = 0; f < 6; f++) {
-      const mn: Float32Array[] = [];
-      const mx: Float32Array[] = [];
-      // Level 0: cell (i, j) covers grid points i..i+1 (plus the Catmull-Rom neighbours i-1..i+2).
-      const a0 = new Float32Array(N * N);
-      const b0 = new Float32Array(N * N);
-      for (let j = 0; j < N; j++) {
-        for (let i = 0; i < N; i++) {
-          let lo = Infinity;
-          let hi = -Infinity;
-          for (let dj = -1; dj <= 2; dj++)
-            for (let di = -1; di <= 2; di++) {
-              const h = hf.raw(f, i + di, j + dj);
-              if (h < lo) lo = h;
-              if (h > hi) hi = h;
-            }
-          a0[j * N + i] = lo;
-          b0[j * N + i] = hi;
-        }
-      }
-      mn.push(a0);
-      mx.push(b0);
-      for (let w = N / 2, m = 1; w >= 1; w /= 2, m++) {
-        const pa = mn[m - 1];
-        const pb = mx[m - 1];
-        const pw = w * 2;
-        const a = new Float32Array(w * w);
-        const b = new Float32Array(w * w);
-        for (let j = 0; j < w; j++)
-          for (let i = 0; i < w; i++) {
-            const q = 2 * j * pw + 2 * i;
-            a[j * w + i] = Math.min(pa[q], pa[q + 1], pa[q + pw], pa[q + pw + 1]);
-            b[j * w + i] = Math.max(pb[q], pb[q + 1], pb[q + pw], pb[q + pw + 1]);
-          }
-        mn.push(a);
-        mx.push(b);
-      }
-      this.mins.push(mn);
-      this.maxs.push(mx);
-    }
-  }
-  /** Min/max (metres, with margin for overshoot and detail) of a chunk. */
+  constructor(private readonly hf: HeightField) {}
+  /** Min/max (metres, with margin for Catmull-Rom overshoot and detail) of a chunk. */
   range(face: number, x0: number, y0: number, size: number): [number, number] {
-    const m = Math.log2(size);
-    const w = GRID_N / size;
-    const k = (y0 / size) * w + x0 / size;
-    const lo = this.mins[face][m][k];
-    const hi = this.maxs[face][m][k];
+    const i0 = Math.floor(x0) - 1;
+    const j0 = Math.floor(y0) - 1;
+    const i1 = Math.ceil(x0 + size) + 1;
+    const j1 = Math.ceil(y0 + size) + 1;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const h = this.hf.raw(face, i, j);
+        if (h < lo) lo = h;
+        if (h > hi) hi = h;
+      }
     const pad = 0.3 + (hi - lo) * 0.1;
     return [lo - pad, hi + pad];
   }

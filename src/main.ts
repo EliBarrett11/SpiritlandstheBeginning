@@ -1,14 +1,17 @@
 import './ui/style.css';
 import { World, TICK_MS, DEFAULT_SEED } from './sim';
 import { createRenderer } from './render/gpu';
-import { buildScene } from './render/scene';
+import { aimSun, buildScene } from './render/scene';
 import { GameCamera, type ViewSpec } from './render/camera';
 import { settings, saveSettings } from './ui/settings';
 import { StandIns } from './render/standins';
 import { setVillages, villageCount, villageDir } from './render/villages';
 import { setGroundHeight } from './render/planet';
-import { HeightField, cubeToDir } from './render/terrainMath';
+import { HeightField, R, cubeToDir } from './render/terrainMath';
+import { MAT, forestMask, materialWeights, numOps, villageMask } from './render/groundRules';
+import { GRID_N } from './sim/planetConstants';
 import { TerrainView } from './render/terrain';
+import { loadTerrainTextures } from './render/terrainTextures';
 import { budget } from './ui/budget';
 import { PerfStats } from './ui/perfStats';
 import { Overlay } from './ui/overlay';
@@ -32,8 +35,15 @@ async function boot(): Promise<void> {
   setGroundHeight((x, y, z) => heightField.groundDir(x, y, z));
   setVillages(world.terrain);
 
-  const { scene, sea } = buildScene();
-  const terrain = new TerrainView(world.terrain, heightField);
+  const { scene, sea, sun, hemi } = buildScene();
+  aimSun(sun, hemi, villageDir(0));
+  // Software rendering (cloud tools only): cheaper texture filtering and faster chunk uploads, so screenshots finish.
+  const software = /swiftshader|llvmpipe/i.test(`${gpuInfo.vendor} ${gpuInfo.architecture} ${gpuInfo.description}`);
+  const textures = await loadTerrainTextures(renderer, software);
+  console.info('[textures]', textures.compressed ? 'BC compressed' : 'decoded RGBA8 (no BC support)');
+  const villageDirs = Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()).flat();
+  const terrain = new TerrainView(world.terrain, heightField, textures, villageDirs);
+  if (software) terrain.uploadsPerFrame = 8;
   scene.add(terrain.group);
   const edgeParam = params.get('edge');
   const cam = new GameCamera(renderer.domElement, edgeParam === null ? settings.edgeScroll : edgeParam !== '0');
@@ -56,6 +66,8 @@ async function boot(): Promise<void> {
 
   let accumulator = 0;
   let last = -1;
+  /** Scripted flight for the speed check: screens per second forward, turn in radians per second. */
+  let autopilot: { screensPerSecond: number; turnPerSecond: number } | null = null;
 
   // Hooks for tools/ (speed check and screenshots).
   const w = window as unknown as Record<string, unknown>;
@@ -76,6 +88,13 @@ async function boot(): Promise<void> {
     terrainPending: () => terrain.pending,
     /** Places for screenshots: highest peak and a cliff coast near village 0 (directions). */
     landmarks: () => findLandmarks(world, heightField),
+    groundSpots: () => findGroundSpots(heightField, villageDirs),
+    /** Speed check: fly forward continuously (null stops), and zoom smoothly to an altitude. */
+    autopilot: (a: { screensPerSecond: number; turnPerSecond: number } | null) => {
+      autopilot = a;
+    },
+    zoomTo: (altitude: number) => cam.rig.setTargetAltitude(altitude),
+    setGroundTextures: (on: boolean) => terrain.setTextured(on),
     seed: world.seed,
     ready: true,
   };
@@ -100,6 +119,10 @@ async function boot(): Promise<void> {
     budget.report('Game rules and interface', performance.now() - t0);
 
     if (standIns) budget.measure('Units', () => standIns.update(dts));
+    if (autopilot) {
+      cam.rig.moveBy(0, cam.rig.screenGroundSpan() * autopilot.screensPerSecond * dts);
+      cam.rig.rotateBy(autopilot.turnPerSecond * dts);
+    }
     budget.measure('Game rules and interface', () => cam.update(dts));
     budget.measure('Terrain', () => terrain.update(cam.camera));
     // The placeholder sea is a static sphere: no per-frame CPU work (its GPU cost is in the GPU total).
@@ -141,7 +164,7 @@ function findLandmarks(world: World, hf: HeightField): { peak: number[]; cliff: 
     for (let di = -140; di <= 140; di += 2) {
       const s = v.i + di;
       const t = v.j + dj;
-      if (s < 1 || t < 1 || s > 255 || t > 255) continue;
+      if (s < 2 || t < 2 || s > GRID_N - 2 || t > GRID_N - 2) continue;
       cubeToDir(v.face, s, t, d);
       const h = hf.smooth(v.face, s, t);
       if (h < 0 && di * di + dj * dj < 50 * 50) {
@@ -161,6 +184,53 @@ function findLandmarks(world: World, hf: HeightField): { peak: number[]; cliff: 
     }
   }
   return { peak, cliff, cliffSea, village0Sea: [v0.x + sx, v0.y + sy, v0.z + sz] };
+}
+
+/**
+ * For the ground close-up screenshots: the nearest spot to village 0 where each material clearly dominates
+ * (a patch about 10 m across), using the same placement rules as the terrain material.
+ */
+function findGroundSpots(hf: HeightField, villages: number[]): Record<string, number[] | null> {
+  const cell = ((Math.PI / 2) * R) / GRID_N;
+  const v0 = villageDir(0);
+  const d = [0, 0, 0];
+  const weightsAt = (f: number, s: number, t: number): number[] => {
+    const h = hf.smooth(f, s, t);
+    const gx = (hf.smooth(f, s + 1, t) - hf.smooth(f, s - 1, t)) / (2 * cell);
+    const gy = (hf.smooth(f, s, t + 1) - hf.smooth(f, s, t - 1)) / (2 * cell);
+    const c = 1 / Math.sqrt(1 + gx * gx + gy * gy);
+    cubeToDir(f, s, t, d);
+    return materialWeights(numOps, h, c, forestMask(d[0], d[1], d[2], villages), villageMask(d[0], d[1], d[2], villages));
+  };
+  const out: Record<string, number[] | null> = {};
+  for (const [name, m] of [['grass', MAT.grass], ['sand', MAT.sand], ['forest', MAT.forest], ['rock', MAT.rock]] as const) {
+    let best: number[] | null = null;
+    let bestDist = Infinity;
+    for (let f = 0; f < 6; f++) {
+      for (let t = 4; t <= GRID_N - 4; t += 2) {
+        for (let s = 4; s <= GRID_N - 4; s += 2) {
+          cubeToDir(f, s, t, d);
+          const dist = (d[0] - v0.x) ** 2 + (d[1] - v0.y) ** 2 + (d[2] - v0.z) ** 2;
+          if (dist >= bestDist) continue;
+          // The spot and four points around it (6 m away; 3 m for narrow beaches) must all be this material.
+          const k = m === MAT.sand ? 1 : 2;
+          let ok = true;
+          for (const [a, b] of [[0, 0], [k, 0], [-k, 0], [0, k], [0, -k]]) {
+            if (weightsAt(f, s + a, t + b)[m] < (m === MAT.rock || m === MAT.sand ? 0.8 : 0.9)) {
+              ok = false;
+              break;
+            }
+          }
+          if (!ok) continue;
+          bestDist = dist;
+          cubeToDir(f, s, t, d);
+          best = [...d];
+        }
+      }
+    }
+    out[name] = best;
+  }
+  return out;
 }
 
 boot().catch((err) => {

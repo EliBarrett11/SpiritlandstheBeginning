@@ -20,7 +20,8 @@ const COMMON_ARGS = [
 // Chrome on Windows has WebGPU on by default. Linux Chrome needs it switched on.
 if (process.platform === 'linux') COMMON_ARGS.push('--enable-unsafe-webgpu', '--enable-features=Vulkan');
 // SOFTWARE_GPU=1: force SwiftShader (for machines without a GPU, e.g. cloud containers). Not representative.
-const SOFTWARE_ARGS = ['--use-vulkan=swiftshader', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader'];
+// The GPU watchdog would kill a software frame that takes many seconds (heavy shaders at 2560 x 1440).
+const SOFTWARE_ARGS = ['--use-vulkan=swiftshader', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader', '--disable-gpu-watchdog'];
 if (process.env.SOFTWARE_GPU === '1') COMMON_ARGS.push(...SOFTWARE_ARGS);
 
 export async function startPreview() {
