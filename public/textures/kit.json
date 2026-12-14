@@ -1,0 +1,383 @@
+{
+ "size": 1024,
+ "layers": 11,
+ "materials": [
+  {
+   "name": "thatch",
+   "layer": 0,
+   "tileM": 0.9,
+   "grain": "v",
+   "avgLinear": [
+    0.37216,
+    0.26655,
+    0.16403
+   ],
+   "avgRoughness": 0.886
+  },
+  {
+   "name": "hide",
+   "layer": 1,
+   "tileM": 1.2,
+   "grain": "none",
+   "avgLinear": [
+    0.50819,
+    0.20183,
+    0.06361
+   ],
+   "avgRoughness": 0.707
+  },
+  {
+   "name": "wattle",
+   "layer": 2,
+   "tileM": 1,
+   "grain": "u",
+   "avgLinear": [
+    0.20044,
+    0.14738,
+    0.10252
+   ],
+   "avgRoughness": 0.845
+  },
+  {
+   "name": "daub",
+   "layer": 3,
+   "tileM": 1.4,
+   "grain": "none",
+   "avgLinear": [
+    0.44099,
+    0.27631,
+    0.13048
+   ],
+   "avgRoughness": 0.909
+  },
+  {
+   "name": "wood",
+   "layer": 4,
+   "tileM": 0.9,
+   "grain": "v",
+   "avgLinear": [
+    0.32154,
+    0.2473,
+    0.19711
+   ],
+   "avgRoughness": 0.786
+  },
+  {
+   "name": "rope",
+   "layer": 5,
+   "tileM": 0.3,
+   "grain": "u",
+   "avgLinear": [
+    0.48978,
+    0.30861,
+    0.1388
+   ],
+   "avgRoughness": 0.856
+  },
+  {
+   "name": "carved",
+   "layer": 6,
+   "tileM": 0.6,
+   "grain": "none",
+   "avgLinear": [
+    0.15213,
+    0.08526,
+    0.05596
+   ],
+   "avgRoughness": 0.766
+  },
+  {
+   "name": "turf",
+   "layer": 7,
+   "tileM": 2,
+   "grain": "none",
+   "avgLinear": [
+    0.13871,
+    0.14138,
+    0.02843
+   ],
+   "avgRoughness": 0.92
+  },
+  {
+   "name": "pinebark",
+   "layer": 8,
+   "tileM": 0.9,
+   "grain": "v",
+   "avgLinear": [
+    0.27447,
+    0.1441,
+    0.09467
+   ],
+   "avgRoughness": 0.863
+  },
+  {
+   "name": "birchbark",
+   "layer": 9,
+   "tileM": 0.7,
+   "grain": "u",
+   "avgLinear": [
+    0.59898,
+    0.57064,
+    0.55207
+   ],
+   "avgRoughness": 0.787
+  },
+  {
+   "name": "boulder",
+   "layer": 10,
+   "tileM": 1.2,
+   "grain": "none",
+   "avgLinear": [
+    0.26801,
+    0.26512,
+    0.23724
+   ],
+   "avgRoughness": 0.787
+  }
+ ],
+ "files": {
+  "colour": {
+   "file": "kit-colour.bc1",
+   "format": "bc1",
+   "bytes": 7689704,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 524288
+    },
+    {
+     "size": 512,
+     "offset": 5767168,
+     "bytesPerLayer": 131072
+    },
+    {
+     "size": 256,
+     "offset": 7208960,
+     "bytesPerLayer": 32768
+    },
+    {
+     "size": 128,
+     "offset": 7569408,
+     "bytesPerLayer": 8192
+    },
+    {
+     "size": 64,
+     "offset": 7659520,
+     "bytesPerLayer": 2048
+    },
+    {
+     "size": 32,
+     "offset": 7682048,
+     "bytesPerLayer": 512
+    },
+    {
+     "size": 16,
+     "offset": 7687680,
+     "bytesPerLayer": 128
+    },
+    {
+     "size": 8,
+     "offset": 7689088,
+     "bytesPerLayer": 32
+    },
+    {
+     "size": 4,
+     "offset": 7689440,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 2,
+     "offset": 7689528,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 1,
+     "offset": 7689616,
+     "bytesPerLayer": 8
+    }
+   ]
+  },
+  "normal": {
+   "file": "kit-normal.bc5",
+   "format": "bc5",
+   "bytes": 15379408,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 11534336,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 14417920,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 15138816,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 15319040,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 15364096,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 15375360,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 15378176,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 15378880,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 15379056,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 15379232,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "surface": {
+   "file": "kit-surface.bc5",
+   "format": "bc5",
+   "bytes": 15379408,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 11534336,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 14417920,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 15138816,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 15319040,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 15364096,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 15375360,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 15378176,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 15378880,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 15379056,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 15379232,
+     "bytesPerLayer": 16
+    }
+   ]
+  }
+ },
+ "heightShifts": {
+  "thatch": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.81
+  },
+  "hide": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.295
+  },
+  "wattle": {
+   "dx": 0,
+   "dy": 1,
+   "ncc": 0.513
+  },
+  "daub": {
+   "dx": 0,
+   "dy": 1,
+   "ncc": 0.469
+  },
+  "wood": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.508
+  },
+  "rope": {
+   "dx": -1,
+   "dy": 0,
+   "ncc": 0.693
+  },
+  "carved": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.374
+  },
+  "turf": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.635
+  },
+  "pinebark": {
+   "dx": 0,
+   "dy": 1,
+   "ncc": 0.48
+  },
+  "birchbark": {
+   "dx": 0,
+   "dy": 1,
+   "ncc": 0.62
+  },
+  "boulder": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.733
+  }
+ }
+}
