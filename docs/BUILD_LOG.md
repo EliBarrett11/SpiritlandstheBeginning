@@ -184,7 +184,7 @@ The 7b blur was mostly the close level ending at 18 m and the faces having no te
   - Each close Kin costs about 0.015–0.02 ms, most likely skinning ~6,500 vertices in the main and depth passes.
   - With about 7b's count at the close level, Kin cost ~1 ms more than 7b. The face projection and the new attributes are the likely difference, but that isn't proven.
 
-  The frame still has room (GPU ~9.7 of 16.7 ms). **For Elliott:** lower the cap, or accept ~3–4 ms for the new detail?
+  The frame still has room (GPU ~9.7 of 16.7 ms). **Elliott's decision (after the step): keep ~3–4 ms for the detail; `MAX_CLOSE` stays at 80.**
 - **Flight hitches vary between runs:** 1, 32 and 5 frames over 20 ms in the last three. The perf tool's own analysis of this run:
   - the 200 ms frame and three 33 ms frames were "outside the game code (browser, compositor or OS)": the frame before did little main-thread work;
   - one 33 ms frame was garbage collection.
