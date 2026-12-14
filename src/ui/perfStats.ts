@@ -18,6 +18,8 @@ export interface PerfSnapshot {
   shadowDraws: number;
   shadowTriangles: number;
   standIns: number;
+  /** Trees: per species, and how many are drawn as near / mid meshes (the rest are impostors). */
+  trees: string;
   /** Terrain chunks drawn, and chunks still being built (0 when settled). */
   terrainChunks: number;
   terrainPending: number;
@@ -56,6 +58,7 @@ export class PerfStats {
   shadowTriangles = 0;
   resolution = '';
   standIns = 0;
+  trees = '';
   terrainChunks = 0;
   terrainPending = 0;
 
@@ -113,6 +116,7 @@ export class PerfStats {
       shadowDraws: this.shadowDraws,
       shadowTriangles: this.shadowTriangles,
       standIns: this.standIns,
+      trees: this.trees,
       terrainChunks: this.terrainChunks,
       terrainPending: this.terrainPending,
       budget: budget.snapshot(),

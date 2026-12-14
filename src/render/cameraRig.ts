@@ -120,8 +120,12 @@ export class CameraRig {
   readonly right = new Vector3();
   tiltDeg = 0;
 
-  constructor(aspect = 16 / 9, ground: GroundHeightFn = defaultGroundHeight) {
+  /** What the eye keeps MIN_CLEARANCE above: the ground plus tree crowns (defaults to the ground alone in tests). */
+  readonly clearanceHeight: GroundHeightFn;
+
+  constructor(aspect = 16 / 9, ground: GroundHeightFn = defaultGroundHeight, clearance: GroundHeightFn | null = null) {
     this.groundHeight = ground;
+    this.clearanceHeight = clearance ?? ground;
     this.camera = new PerspectiveCamera(FOV_DEG, aspect, 1, 10000);
     this.pose();
   }
@@ -297,10 +301,10 @@ export class CameraRig {
     const d = alt / Math.cos(tilt);
     const eye = this.eye.copy(this.focus).addScaledVector(up, d * Math.cos(tilt)).addScaledVector(fwd, -d * Math.sin(tilt));
 
-    // Ground clearance: push the eye straight up if it is too close to the ground below it.
+    // Ground clearance: push the eye straight up if it is too close to the ground (or a tree crown) below it.
     const eyeR = eye.length();
     const eyeDir = _v1.copy(eye).divideScalar(eyeR);
-    const minR = PLANET_RADIUS + this.groundHeight(eyeDir) + MIN_CLEARANCE;
+    const minR = PLANET_RADIUS + this.clearanceHeight(eyeDir) + MIN_CLEARANCE;
     if (eyeR < minR) eye.copy(eyeDir).multiplyScalar(minR);
 
     // Camera basis: back = eye - focus, right = rig right (always perpendicular), up = back x right.

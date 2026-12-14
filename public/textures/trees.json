@@ -1,0 +1,460 @@
+{
+ "barkSize": 1024,
+ "cardSize": 512,
+ "barks": [
+  {
+   "name": "pine",
+   "layer": 0,
+   "tileM": 0.9,
+   "avgLinear": [
+    0.27064,
+    0.14219,
+    0.09339
+   ]
+  },
+  {
+   "name": "birch",
+   "layer": 1,
+   "tileM": 0.7,
+   "avgLinear": [
+    0.60343,
+    0.57531,
+    0.55669
+   ]
+  }
+ ],
+ "cards": [
+  {
+   "species": "pine",
+   "layer": 0,
+   "aspect": 1.1487,
+   "attach": [
+    0.212,
+    0.0149
+   ],
+   "coverage": 0.3185,
+   "avgLinear": [
+    0.17145,
+    0.18898,
+    0.10187
+   ]
+  },
+  {
+   "species": "pine",
+   "layer": 1,
+   "aspect": 1.0171,
+   "attach": [
+    0.2941,
+    0.041
+   ],
+   "coverage": 0.239,
+   "avgLinear": [
+    0.19164,
+    0.20583,
+    0.10898
+   ]
+  },
+  {
+   "species": "pine",
+   "layer": 2,
+   "aspect": 1.1133,
+   "attach": [
+    0.1664,
+    0.0414
+   ],
+   "coverage": 0.3474,
+   "avgLinear": [
+    0.1688,
+    0.18903,
+    0.09669
+   ]
+  },
+  {
+   "species": "pine",
+   "layer": 3,
+   "aspect": 0.982,
+   "attach": [
+    0.0238,
+    0.0144
+   ],
+   "coverage": 0.255,
+   "avgLinear": [
+    0.20124,
+    0.21374,
+    0.11126
+   ]
+  },
+  {
+   "species": "birch",
+   "layer": 4,
+   "aspect": 1.0466,
+   "attach": [
+    0.3897,
+    0.013
+   ],
+   "coverage": 0.2409,
+   "avgLinear": [
+    0.2777,
+    0.36098,
+    0.03475
+   ]
+  },
+  {
+   "species": "birch",
+   "layer": 5,
+   "aspect": 0.8813,
+   "attach": [
+    0.4388,
+    0.0126
+   ],
+   "coverage": 0.2261,
+   "avgLinear": [
+    0.2886,
+    0.39811,
+    0.02906
+   ]
+  },
+  {
+   "species": "birch",
+   "layer": 6,
+   "aspect": 1.0904,
+   "attach": [
+    0.582,
+    0.0132
+   ],
+   "coverage": 0.258,
+   "avgLinear": [
+    0.26535,
+    0.34658,
+    0.03556
+   ]
+  },
+  {
+   "species": "birch",
+   "layer": 7,
+   "aspect": 0.9253,
+   "attach": [
+    0.5908,
+    0.0136
+   ],
+   "coverage": 0.2408,
+   "avgLinear": [
+    0.27293,
+    0.35909,
+    0.03724
+   ]
+  }
+ ],
+ "files": {
+  "barkColour": {
+   "file": "bark-colour.bc1",
+   "format": "bc1",
+   "size": 1024,
+   "layers": 2,
+   "bytes": 1398128,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 524288
+    },
+    {
+     "size": 512,
+     "offset": 1048576,
+     "bytesPerLayer": 131072
+    },
+    {
+     "size": 256,
+     "offset": 1310720,
+     "bytesPerLayer": 32768
+    },
+    {
+     "size": 128,
+     "offset": 1376256,
+     "bytesPerLayer": 8192
+    },
+    {
+     "size": 64,
+     "offset": 1392640,
+     "bytesPerLayer": 2048
+    },
+    {
+     "size": 32,
+     "offset": 1396736,
+     "bytesPerLayer": 512
+    },
+    {
+     "size": 16,
+     "offset": 1397760,
+     "bytesPerLayer": 128
+    },
+    {
+     "size": 8,
+     "offset": 1398016,
+     "bytesPerLayer": 32
+    },
+    {
+     "size": 4,
+     "offset": 1398080,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 2,
+     "offset": 1398096,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 1,
+     "offset": 1398112,
+     "bytesPerLayer": 8
+    }
+   ]
+  },
+  "barkNormal": {
+   "file": "bark-normal.bc5",
+   "format": "bc5",
+   "size": 1024,
+   "layers": 2,
+   "bytes": 2796256,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 2097152,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 2621440,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 2752512,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 2785280,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 2793472,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 2795520,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 2796032,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 2796160,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 2796192,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 2796224,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "barkSurface": {
+   "file": "bark-surface.bc5",
+   "format": "bc5",
+   "size": 1024,
+   "layers": 2,
+   "bytes": 2796256,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 2097152,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 2621440,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 2752512,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 2785280,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 2793472,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 2795520,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 2796032,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 2796160,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 2796192,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 2796224,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "foliageColour": {
+   "file": "foliage-colour.bc3",
+   "format": "bc3",
+   "size": 512,
+   "layers": 8,
+   "bytes": 2796416,
+   "levels": [
+    {
+     "size": 512,
+     "offset": 0,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 2097152,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 2621440,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 2752512,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 2785280,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 2793472,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 2795520,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 2796032,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 2796160,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 2796288,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "foliageNormal": {
+   "file": "foliage-normal.bc5",
+   "format": "bc5",
+   "size": 512,
+   "layers": 8,
+   "bytes": 2796416,
+   "levels": [
+    {
+     "size": 512,
+     "offset": 0,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 2097152,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 2621440,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 2752512,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 2785280,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 2793472,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 2795520,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 2796032,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 2796160,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 2796288,
+     "bytesPerLayer": 16
+    }
+   ]
+  }
+ }
+}

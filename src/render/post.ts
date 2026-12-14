@@ -28,6 +28,8 @@ export interface Effects {
 export class PostChain {
   readonly pipeline: THREE.RenderPipeline;
   private readonly prePass: N;
+  private readonly mainCamera: THREE.PerspectiveCamera;
+  private readonly preCamera: THREE.PerspectiveCamera;
   private readonly scenePass: N;
   private readonly aoNode: N;
   private readonly aoTexture: N;
@@ -42,20 +44,25 @@ export class PostChain {
   constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
     this.pipeline = new THREE.RenderPipeline(renderer);
 
-    this.prePass = pass(scene, camera, { samples: 0 });
+    // The prepass has its own copy of the camera that sees only layer 0 (solid things; cut-out cards are on layer 1).
+    // A separate camera also keeps its render list apart from the scene pass's (it renders nested inside it).
+    this.mainCamera = camera;
+    this.preCamera = camera.clone();
+    this.preCamera.layers.set(0);
+    this.prePass = pass(scene, this.preCamera, { samples: 0 });
     const depthOnly = new THREE.MeshBasicNodeMaterial();
     depthOnly.colorWrite = false;
     this.prePass.overrideMaterial = depthOnly;
     const depth = this.prePass.getTextureNode('depth');
 
-    this.aoNode = ao(depth, null, camera);
+    this.aoNode = ao(depth, null, this.preCamera);
     this.aoNode.resolutionScale = 0.5;
     this.aoNode.samples.value = 12;
     this.aoNode.distanceExponent.value = 1.2;
     this.aoNode.thickness.value = 1.5;
     this.aoNode.scale.value = 1.0;
     // Denoised at half resolution too (a texture of its own, so the scene can sample it per pixel).
-    this.aoTexture = convertToTexture(denoise(this.aoNode.getTextureNode(), depth, null, camera));
+    this.aoTexture = convertToTexture(denoise(this.aoNode.getTextureNode(), depth, null, this.preCamera));
     this.aoTexture.setResolutionScale(0.5);
 
     this.scenePass = pass(scene, camera);
@@ -88,6 +95,8 @@ export class PostChain {
   }
 
   render(): void {
+    this.preCamera.copy(this.mainCamera, false);
+    this.preCamera.layers.set(0);
     this.pipeline.render();
   }
 }

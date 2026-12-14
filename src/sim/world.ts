@@ -1,5 +1,6 @@
 import { Rng } from './rng';
 import { generateTerrain, type Terrain } from './terrain';
+import { plantTrees, treeChecksum, type TreeList } from './trees';
 
 /** Game rules run at a fixed 10 ticks per second. */
 export const TICKS_PER_SECOND = 10;
@@ -15,6 +16,8 @@ export class World {
   readonly rng: Rng;
   /** The planet's height grid, generated from the seed. */
   readonly terrain: Terrain;
+  /** Every tree on the planet (a resource: where each stands is part of the rules). */
+  readonly trees: TreeList;
   /** Placeholder integer state so the checksum covers real data. */
   private accum = 0;
 
@@ -22,6 +25,7 @@ export class World {
     this.seed = seed | 0;
     this.rng = new Rng(seed);
     this.terrain = generateTerrain(this.seed);
+    this.trees = plantTrees(this.terrain, this.seed);
   }
 
   step(): void {
@@ -40,6 +44,7 @@ export class World {
     mix(this.accum);
     mix(this.rng.getState());
     mix(this.terrain.checksum());
+    mix(treeChecksum(this.trees));
     return h >>> 0;
   }
 }

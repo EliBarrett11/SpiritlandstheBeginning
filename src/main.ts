@@ -12,7 +12,8 @@ import { GameCamera, type ViewSpec } from './render/camera';
 import { settings, saveSettings } from './ui/settings';
 import { StandIns } from './render/standins';
 import { setVillages, villageCount, villageDir } from './render/villages';
-import { setGroundHeight } from './render/planet';
+import { setCanopyHeight, setGroundHeight } from './render/planet';
+import { CUTOUT_LAYER, TreeView } from './render/trees';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
 import { MAT, forestMask, materialWeights, numOps, villageMask } from './render/groundRules';
 import { GRID_N } from './sim/planetConstants';
@@ -74,13 +75,24 @@ async function boot(): Promise<void> {
   const terrain = new TerrainView(world.terrain, heightField, textures, villageDirs, groundCube);
   if (software) terrain.uploadsPerFrame = 8;
   scene.add(terrain.group);
+  // Trees (step 5a): the rules' tree list, drawn as meshes near the camera and impostors further out.
+  budget.register('Trees and grass', 3.0);
+  const tTrees = performance.now();
+  const trees = await TreeView.create(renderer, world.trees, (x, y, z) => heightField.groundDir(x, y, z), software);
+  scene.add(trees.group);
+  setCanopyHeight((x, y, z) => trees.canopyHeight(x, y, z));
+  console.info('[trees]', world.trees.count, 'trees', trees.counts, `${(performance.now() - tTrees).toFixed(0)} ms (shapes, atlas)`);
+  const sunColour = new THREE.Color();
   const edgeParam = params.get('edge');
   const cam = new GameCamera(renderer.domElement, edgeParam === null ? settings.edgeScroll : edgeParam !== '0');
+  // Leaf cards and impostors are on their own layer (kept out of the ambient-occlusion depth); the view sees both.
+  cam.camera.layers.enable(CUTOUT_LAYER);
 
   const standIns = standInCount > 0 ? new StandIns(standInCount, (x, y, z) => heightField.groundDir(x, y, z)) : null;
   if (standIns) {
     standIns.mesh.castShadow = true;
     standIns.mesh.receiveShadow = true;
+    standIns.obstacle = (x, y, z) => trees.trunkNear(x, y, z);
     scene.add(standIns.mesh);
   }
   const post = new PostChain(renderer, scene, cam.camera);
@@ -148,6 +160,10 @@ async function boot(): Promise<void> {
       autopilot = a;
     },
     zoomTo: (altitude: number) => cam.rig.setTargetAltitude(altitude),
+    /** Tools: the right-drag tilt offset, degrees (+ looks more towards the horizon). */
+    setTiltOffset: (deg: number) => {
+      cam.rig.target.tiltOffset = cam.rig.current.tiltOffset = deg;
+    },
     setGroundTextures: (on: boolean) => terrain.setTextured(on),
     /** Time of day at home, hours 0-24 (the day cycle keeps running if it was on). */
     setTimeOfDay: (hours: number) => {
@@ -157,7 +173,9 @@ async function boot(): Promise<void> {
     /** Tools only: the sun's shadow cascades, for tuning. */
     shadows: csm,
     /** Speed check: switch effects on or off to measure their cost. */
-    setEffects: (e: Partial<Effects> & { shadows?: boolean; haze?: boolean; sea?: boolean }) => {
+    setEffects: (e: Partial<Effects> & { shadows?: boolean; haze?: boolean; sea?: boolean; trees?: boolean; treeShadows?: boolean }) => {
+      if (e.trees !== undefined) trees.group.visible = e.trees;
+      if (e.treeShadows !== undefined) for (const o of trees.group.children) o.castShadow = e.treeShadows;
       if (e.shadows !== undefined) sun.castShadow = e.shadows;
       if (e.sea !== undefined) sea.mesh.visible = e.sea;
       if (e.haze !== undefined) {
@@ -166,6 +184,31 @@ async function boot(): Promise<void> {
       post.setEffects(e);
     },
     seed: world.seed,
+    /** Trees: counts, drawn-as-mesh counts, and one tree's base (tools find forest edges with it). */
+    trees: {
+      counts: trees.counts,
+      total: trees.total,
+      drawn: () => ({ near: trees.nearCount, mid: trees.midCount, rebuilds: trees.rebuilds }),
+      treeAt: (k: number) => trees.treeAt(k),
+      findSpot: (kind: 'edge' | 'grove', near: number[], facing: number[] | null = null) => trees.findSpot(kind, near, facing),
+      /** Tools: the crown top over a direction (m above sea level), as the camera sees it, and the ground there. */
+      canopyAt: (d: number[]) => {
+        const l = Math.hypot(d[0], d[1], d[2]);
+        return { canopy: trees.canopyHeight(d[0] / l, d[1] / l, d[2] / l), ground: heightField.groundDir(d[0] / l, d[1] / l, d[2] / l) };
+      },
+      /** Tools: the sun's direction (world, unit) right now. */
+      sunDir: () => sunV.toArray(),
+      /** Tools only (the inside-the-forest screenshot): let the eye go below the crowns. */
+      setCanopyClearance: (on: boolean) => setCanopyHeight(on ? (x, y, z) => trees.canopyHeight(x, y, z) : () => -Infinity),
+      /** Tools: a band of rows of the impostor atlas (colour or normal), RGBA8 as base64, for the texture sheet. */
+      atlas: async (which: 'colour' | 'normal', y: number, rows: number) => {
+        const rt = which === 'colour' ? trees.atlas.colour : trees.atlas.normal;
+        const px = (await renderer.readRenderTargetPixelsAsync(rt, 0, y, rt.width, rows)) as Uint8Array;
+        let s = '';
+        for (let i = 0; i < px.length; i += 0x8000) s += String.fromCharCode(...px.subarray(i, i + 0x8000));
+        return { width: rt.width, height: rt.height, data: btoa(s) };
+      },
+    },
     ready: true,
   };
 
@@ -198,6 +241,10 @@ async function boot(): Promise<void> {
     const created0 = terrain.meshesCreated;
     budget.measure('Terrain', () => terrain.update(cam.camera));
     const terrainMs = performance.now() - tTerrain;
+    budget.measure('Trees and grass', () => {
+      sunColour.copy(sun.color).multiplyScalar(sun.intensity);
+      trees.update(cam.camera, sunV, sunColour);
+    });
     // The sea follows the camera (its grid is recentred under it each frame).
     budget.measure('Sea', () => sea.update(cam.camera, now / 1000));
 
@@ -240,6 +287,7 @@ async function boot(): Promise<void> {
     const renderMs = performance.now() - tRender;
     stats.terrainChunks = terrain.drawn;
     stats.terrainPending = terrain.pending;
+    stats.trees = `trees ${trees.counts[0]} pine, ${trees.counts[1]} birch (${trees.nearCount} near, ${trees.midCount} mid)`;
     stats.drawCalls = passCounts.draws;
     stats.triangles = passCounts.tris;
     stats.shadowDraws = renderer.info.render.drawCalls - passCounts.draws;

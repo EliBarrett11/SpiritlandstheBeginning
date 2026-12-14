@@ -37,6 +37,8 @@ export class StandIns {
   private readonly centres: THREE.Vector3[];
   private readonly ground: GroundFn;
   private frameNo = 0;
+  /** Optional obstacles (tree trunks): a unit direction that is blocked. */
+  obstacle: ((x: number, y: number, z: number) => boolean) | null = null;
 
   constructor(count: number, ground: GroundFn) {
     this.ground = ground;
@@ -128,7 +130,7 @@ export class StandIns {
         const al = Math.hypot(ax, ay, az);
         const hAhead = ground(ax / al, ay / al, az / al);
         const was = blocked[i];
-        blocked[i] = hAhead < MIN_GROUND || Math.abs(hAhead - height[i]) > MAX_SLOPE * LOOK_AHEAD ? 1 : 0;
+        blocked[i] = hAhead < MIN_GROUND || Math.abs(hAhead - height[i]) > MAX_SLOPE * LOOK_AHEAD || (this.obstacle !== null && this.obstacle(ax / al, ay / al, az / al)) ? 1 : 0;
         if (blocked[i] && !was) turnTarget[i] = turn[i] >= 0 ? 2.5 : -2.5;
         if (!blocked[i] && was) turnTarget[i] = (Math.random() - 0.5) * 1.2;
       }

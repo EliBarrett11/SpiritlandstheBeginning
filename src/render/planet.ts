@@ -18,6 +18,19 @@ export const groundHeight: GroundHeightFn = (dir) => impl(dir.x, dir.y, dir.z);
 /** Height of whatever is underfoot: the land, or the sea surface (0) over the sea. Used by the camera. */
 export const surfaceHeight: GroundHeightFn = (dir) => Math.max(0, impl(dir.x, dir.y, dir.z));
 
+let canopy: (x: number, y: number, z: number) => number = () => -Infinity;
+
+/**
+ * Top of whatever the camera must stay above: the ground, the sea surface, or tree crowns (metres above sea level).
+ * The camera keeps its clearance over this, so it never ends up inside a crown.
+ */
+export const clearanceHeight: GroundHeightFn = (dir) => Math.max(0, impl(dir.x, dir.y, dir.z), canopy(dir.x, dir.y, dir.z));
+
+/** Plugs in the tree crowns (called once the trees are placed). */
+export function setCanopyHeight(fn: (x: number, y: number, z: number) => number): void {
+  canopy = fn;
+}
+
 /** Plugs in the terrain (called once at boot). */
 export function setGroundHeight(fn: (x: number, y: number, z: number) => number): void {
   impl = fn;

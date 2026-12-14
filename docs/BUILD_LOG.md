@@ -4,6 +4,128 @@ Newest entry at the top.
 
 ---
 
+## Step 5a — Trees (2026-12-14)
+
+Scots pine and silver birch only: no grass, rocks, bushes, buildings or units. The rules place every tree; the renderer draws them in three levels of detail, with wind, shadows and backlight.
+
+### What was built
+- **Art (Part 0):**
+  - Elliott's `art/raw/t2` came in from branch `art/t2-trees` and is committed with this step.
+  - `npm run textures` now also runs `tools/treeTextures.mjs`, which writes the bark arrays (BC1 colour, BC5 normal, BC5 surface) and the foliage cards (BC3 colour with alpha, BC5 normal) to `public/textures/`, plus `trees.json`.
+  - The sheet is `docs/shots/step-05a/textures-sheet.png`.
+- **Rules (`src/sim/forest.ts`, `src/sim/trees.ts`, integers and the seeded Rng only):**
+  - A forest mask with clearings, plus scattered open-land trees.
+  - Species rules: pine on higher, drier and rockier ground; birch in groves, at forest edges and on lower damp ground.
+  - No trees under 1.7 m (beach and wet sand), over 45 m, on slopes over 30°, in lakes, or within 70 m of a village centre.
+  - Trunks at least 1.8 m apart.
+  - **Default seed: 24,043 trees (16,899 pine, 7,144 birch).** Generation takes 745 ms at boot.
+  - The overlay shows the counts.
+- **Shapes (`src/render/treeShapes.ts`, pure maths):**
+  - 12 seeded variants per species, each in a near and a mid version. Both versions share one "structure" random sequence, so the mid tree is the same tree, simplified.
+  - **Pine:** 12.5–19.2 m. The bark turns orange high up and stays grey-brown low down. The crown sits in the upper third and is flat on top. It has dead stubs and needle sprays along the branches. About 359 cards (near) and 81 (mid).
+  - **Birch:** 8.5–14.2 m. White bark, darker at the foot; some trunks fork. Drooping twigs carry leaf cards and the crown is airy. About 334 cards (near) and 92 (mid).
+  - The trunks are tapered tubes, with the root flare sunk 0.12 m into the ground.
+  - The cards have bent normals taken from the crown's ellipsoid, so a crown shades as one volume.
+- **Render (`src/render/trees.ts`):**
+  - Two BatchedMeshes (bark and leaves, 9,000 slots each). Their slots are rewritten only after the camera moves 6 m, from a 37 m bucket grid, so the CPU does very little per frame.
+  - Impostors are a single instanced draw.
+- **Wind:**
+  - The whole tree sways and the branches bend.
+  - Leaves flutter, with gusts that travel across the land.
+  - Birches move more than pines.
+  - The wind blows the same way as the sea's and runs on the sea's clock.
+- **Light:**
+  - Trees cast and receive cascaded shadows, so forests darken the ground.
+  - Foliage gets backlit translucency (the sunset glow through a forest edge), sky light, and AO that darkens toward the trunk.
+  - Haze applies as it does for everything else.
+- **LOD:**
+  - **Near:** under 50 m, fading over 38–50 m.
+  - **Mid:** up to 150 m, fading over 120–150 m.
+  - **Impostors:** beyond that, to the horizon.
+  - The fades are dithered cross-fades, so nothing pops. The far side of the planet is never drawn.
+  - The impostor atlas is baked at load: 3072 × 2176, 24 variants × 17 views (8 azimuths × 2 elevations plus a top view), colour plus normals, mipmapped.
+- **Camera:** the 3 m clearance now also counts crown tops, so the camera rises smoothly over a forest instead of going into it.
+- **Stand-ins:** they walk around trunks.
+- **Budget:** "Trees and grass" is registered at 3.0 ms.
+
+### Tests
+`npm test`: **103 passed (13 files)**; `tsc` is clean.
+- `test/trees.test.ts`, 6 tests: same seed gives the same list; 15k–25k trees with both species and every variant; no trees in forbidden places; trunk spacing; forest density (about one tree per 20–30 m²) against sparse open land; the rules' forest mask matches the ground shader's.
+- `test/treeShapes.test.ts`, 6 tests:
+  - 12 variants per species and level.
+  - Deterministic.
+  - Every variant is within its height range at sizes 0, 128 and 255.
+  - The mid version matches the near height to within 0.6 m and has fewer than 1/2.5 of the cards.
+  - The root flare is below ground and the crown is up high.
+  - The atlas has one entry per variant.
+
+### Perf (RTX 4070 Ti Super, Chrome WebGPU "nvidia lovelace", 2560 × 1440, 400 stand-ins)
+`docs/perf/step-05a.json` is the second run.
+
+| | Run 1 | Run 2 | Step 4b |
+|---|---|---|---|
+| Average FPS / 1 % low (30 s steady) | 59.95 / 59.5 | 59.68 / 40.6 | 59.92 / 56.1 |
+| Average GPU ms | 6.12 | 6.17 | 6.2 |
+| Main view draws / tris | 70 / 0.58 M | 70 / 0.58 M | 45 / 0.53 M |
+| Shadow + prepass draws / tris | 303 / 2.24 M | 302 / 2.23 M | 217 / 2.07 M |
+| Flight: frames over 20 ms | 15 of 6,813 (worst 117 ms) | 1 of 6,841 (worst 33 ms) | 2 of 6,840 |
+| Flight avg / 1 % low FPS | 59.73 / 43.6 | 59.94 / 58.6 | 59.93 / 57.6 |
+
+**What the trees cost on the GPU** (trees on minus trees off; the shadow part is trees on minus tree shadows off; run 2):
+
+| View | Trees GPU ms | of which shadows | Trees drawn as meshes | Whole frame GPU ms |
+|---|---|---|---|---|
+| Forest edge, closest zoom (10 m) | 0.84 | 0.68 | 79 near, 700 mid | 6.06 |
+| Over a forest, 300 m | 0.59 | 0.21 | 0 (all impostors) | 8.06 |
+| Planet | ~0 (noise) | ~0 | 0 | 4.73 |
+
+- That is well under the 3.0 ms "Trees and grass" target.
+- The busiest tree views in the shots reach about 140 draws and 2.4 M triangles (main view plus shadows).
+
+**Slow frames:**
+- Each run had a burst of slow frames in a different place: run 1 in the flight, run 2 in the steady 30 s.
+- The perf tool puts every one "outside the game code": the frame before did little main-thread work.
+- To test whether trees cause them, I flew four passes, trees on, off, on, off. Only the first pass had slow frames (9). They came while shaders were first compiled and new ground streamed in, and the GPU spiked to 52 ms once. The passes after it had none, with trees on or off.
+- So I don't think the trees cause these stalls. The step 4b log saw the same kind of one-off stall. **Worth watching on F3.**
+
+### Shots (`docs/shots/step-05a/`, RTX, 2560 × 1440)
+- **Standard:** `close`, `mid`, `coast`, `mountain`, `planet`, `overlay`, plus the ground, sea and time-of-day set.
+- **New:**
+  - `forest-edge-close.png`
+  - `forest-floor-close.png`: under the crowns, with the crown clearance switched off for this shot only. The camera cannot tilt above 70°, so it looks into the crowns, not along the floor.
+  - `birch-grove.png`
+  - `forest-mid.png` (300 m)
+  - `sunset-forest.png`: 17:36, looking toward the low sun through a forest edge.
+  - `wind-strip.png`: 3 frames 0.6 s apart, centre crop at 2×.
+- **Atlas:** `impostor-atlas-colour.png` and `impostor-atlas-normal.png`.
+- **Texture sheet:** `textures-sheet.png`.
+
+### Notes for Elliott
+- Please walk the camera along a forest edge, over a forest at mid zoom and out to the planet, at afternoon and at sunset. Send an F3 screenshot at mid zoom over a forest, and tell me what you think.
+- Boot: tree generation (745 ms) plus shape building and the atlas bake add to load time.
+- Mid-distance trees don't cast shadows from their meshes; impostors do that from 38 m out. It keeps shadow draws under about 400.
+- The shot tools have a new `findSpot('edge' | 'grove')` that looks for a level, dry forest edge with open ground behind the camera.
+
+### Time report
+The step started at 13:03 and ended at about 14:05 (transcript clock), roughly 62 minutes. Because the work crossed context resets, the split below is an estimate.
+
+| Part | Minutes |
+|---|---|
+| Reading / planning | 5 |
+| Coding (art tool, rules, shapes, render, wind, light, LOD, tools) | 27 |
+| Tests | 3 |
+| Shots / perf | 15 |
+| Fixing | 12 |
+| **Total** | **~62** |
+
+**Wasted time:**
+- The depth prepass crashed when it ran nested inside a pass that used the same camera; it now gets its own camera.
+- Reading back the atlas as one big array crashed the page.
+- The impostors were upside down (dark spikes at mid zoom).
+- The shot-spot finder took four tries, because sloped ground put the camera inside crowns.
+
+---
+
 ## Step 4b — Coast polish (2026-12-14)
 
 Five fixes to the coast, nothing new added (no trees, rocks or boulders). Four are done. The dotted lines on grass (fix 3) are much fainter but not fully gone after the three allowed attempts, so they are logged below for Elliott.

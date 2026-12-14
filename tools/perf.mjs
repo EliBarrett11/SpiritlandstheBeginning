@@ -76,6 +76,35 @@ try {
   await page.evaluate(() => window.__game.setEffects({ sea: true }));
   const seaCost = { seaOnGpuMs: seaOn, seaOffGpuMs: seaOff, seaGpuMs: seaOn !== null && seaOff !== null ? r2(seaOn - seaOff) : null };
 
+  // What the trees cost on the GPU (step 5a): at a forest edge close up, 300 m over a forest and at planet zoom,
+  // trees on, trees on without their shadows, and trees off.
+  const treeViews = [
+    ['close', () => { const g = window.__game; const s = g.trees.findSpot('edge', g.villages[0]); g.setView({ dir: s.stand, altitude: 10, toward: s.tree }); }],
+    ['mid', () => { const g = window.__game; g.setView({ dir: g.groundSpots().forest, altitude: 300, heading: 30 }); }],
+    ['planet', () => { const g = window.__game; g.setView({ dir: g.villages[0], altitude: 1e9, heading: 0 }); }],
+  ];
+  const treeCost = {};
+  for (const [name, fn] of treeViews) {
+    await page.evaluate(fn);
+    for (let i = 0; i < 40 && (await page.evaluate(() => window.__game.terrainPending())) > 0; i++) await sleep(500);
+    const on = await fxRecord({ trees: true, treeShadows: true });
+    const counts = await page.evaluate(() => ({ p: window.__perf, d: window.__game.trees.drawn() }));
+    const noShadow = await fxRecord({ treeShadows: false });
+    const off = await fxRecord({ trees: false });
+    await page.evaluate(() => window.__game.setEffects({ trees: true, treeShadows: true }));
+    treeCost[name] = {
+      allOnGpuMs: on,
+      treesGpuMs: on !== null && off !== null ? r2(on - off) : null,
+      treeShadowsGpuMs: on !== null && noShadow !== null ? r2(on - noShadow) : null,
+      nearTrees: counts.d.near,
+      midTrees: counts.d.mid,
+      drawCalls: counts.p.drawCalls,
+      triangles: counts.p.triangles,
+      shadowDrawCalls: counts.p.shadowDraws,
+      shadowTriangles: counts.p.shadowTriangles,
+    };
+  }
+
   // Scripted flight: forward at a brisk pan speed with a gentle turn, through five zoom levels.
   const FLIGHT = [
     { altitude: 10, seconds: 8 },
@@ -179,6 +208,7 @@ try {
     textureCost,
     fxCost,
     seaCost,
+    treeCost,
     flight,
     budget: perf.budget.map((p) => ({ part: p.name, targetMs: p.targetMs, measuredMs: r2(p.measuredMs) })),
     consoleErrors: errors.slice(0, 20),
@@ -206,6 +236,7 @@ try {
     ['Shadows GPU ms', fxCost.shadowsGpuMs ?? 'n/a'],
     ['AO, haze, bloom, grade GPU ms', fxCost.effectsGpuMs ?? 'n/a'],
     ['Sea GPU ms (coast, 40 m)', seaCost.seaGpuMs ?? 'n/a'],
+    ...Object.entries(treeCost).map(([k, t]) => [`Trees GPU ms (${k})`, `${t.treesGpuMs ?? 'n/a'} (shadows ${t.treeShadowsGpuMs ?? 'n/a'}; ${t.nearTrees} near, ${t.midTrees} mid; all on ${t.allOnGpuMs})`]),
     ['Flight: worst ms', `${flight.worstFrameMs} (${flight.framesOver20Ms} of ${flight.frames} frames over 20 ms)`],
     ['Flight: worst per pass', flight.worstPerPassMs.join(', ') + ' ms'],
     ['Flight: avg / 1% low FPS', `${flight.avgFps} / ${flight.low1Fps}`],

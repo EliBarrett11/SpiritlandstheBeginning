@@ -88,3 +88,15 @@ export function decodeBC5(src: Uint8Array, w: number, h: number, out = new Uint8
   for (let i = 0; i < w * h; i++) out[i * 4 + 3] = 255;
   return out;
 }
+
+/** Decodes a BC3 image (BC1 colour in 4-colour mode + BC4 alpha) to RGBA8. */
+export function decodeBC3(src: Uint8Array, w: number, h: number, out = new Uint8Array(w * h * 4)): Uint8Array {
+  const bw = Math.ceil(w / 4);
+  const bh = Math.ceil(h / 4);
+  // Colour blocks first (as a BC1 image), then the alpha blocks into channel 3.
+  const colour = new Uint8Array(bw * bh * 8);
+  for (let k = 0; k < bw * bh; k++) colour.set(src.subarray(k * 16 + 8, k * 16 + 16), k * 8);
+  decodeBC1(colour, w, h, out);
+  for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) decodeBC4Block(src, (by * bw + bx) * 16, out, w, h, bx, by, 3);
+  return out;
+}

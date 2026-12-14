@@ -1,3 +1,4 @@
+import { clearanceHeight, surfaceHeight } from './planet';
 import { MathUtils, Vector3 } from 'three';
 import { CameraRig, type Anchor } from './cameraRig';
 import { villageDir } from './villages';
@@ -54,7 +55,7 @@ export class GameCamera {
   private zoomAnchorAt: [number, number] | null = null;
 
   constructor(private readonly el: HTMLElement, edgeScroll: boolean) {
-    this.rig = new CameraRig(el.clientWidth / Math.max(1, el.clientHeight));
+    this.rig = new CameraRig(el.clientWidth / Math.max(1, el.clientHeight), surfaceHeight, clearanceHeight);
     this.edgeScroll = edgeScroll;
     this.rig.setView(villageDir(0), HOME_ALTITUDE, 0);
 

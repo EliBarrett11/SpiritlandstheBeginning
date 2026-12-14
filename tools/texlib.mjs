@@ -307,7 +307,10 @@ function encodeBC4Block(vals, out, o) {
   for (let k = 0; k < 3; k++) { out[o + 2 + k] = Math.floor(lo / 2 ** (8 * k)) & 255; out[o + 5 + k] = Math.floor(hi / 2 ** (8 * k)) & 255; }
 }
 
-/** Compresses one mip level. format 'bc1' (channels 0-2) or 'bc5' (channels chs[0], chs[1]). */
+/**
+ * Compresses one mip level. format 'bc1' (channels 0-2), 'bc3' (channels 0-2 colour, 3 alpha) or 'bc5'
+ * (channels chs[0], chs[1]).
+ */
 export function compress(img, format, chs = [0, 1]) {
   const bw = Math.ceil(img.w / 4), bh = Math.ceil(img.h / 4);
   const bytes = format === 'bc1' ? 8 : 16;
@@ -316,7 +319,11 @@ export function compress(img, format, chs = [0, 1]) {
     for (let bx = 0; bx < bw; bx++) {
       const o = (by * bw + bx) * bytes;
       if (format === 'bc1') encodeBC1Block(block(img, bx, by, [0, 1, 2]), out, o);
-      else {
+      else if (format === 'bc3') {
+        // Alpha block (BC4 layout) then a colour block (always read in 4-colour mode, which the encoder writes).
+        encodeBC4Block(block(img, bx, by, [3]).map((p) => p[0]), out, o);
+        encodeBC1Block(block(img, bx, by, [0, 1, 2]), out, o + 8);
+      } else {
         const px = block(img, bx, by, chs);
         encodeBC4Block(px.map((p) => p[0]), out, o);
         encodeBC4Block(px.map((p) => p[1]), out, o + 8);

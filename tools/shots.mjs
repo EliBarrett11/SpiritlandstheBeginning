@@ -2,6 +2,7 @@
 // and sunset / noon / night / day-night-line views.
 // ONLY=close,ground-beach limits the run to some shots (handy while tuning).
 import { mkdirSync } from 'node:fs';
+import sharp from 'sharp';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launchBrowser, openGame, printWrongGpuWarning, startPreview } from './launch.mjs';
 
@@ -53,14 +54,33 @@ try {
     { file: 'sunset-sea.png', view: { dir: lm.cliffSea, altitude: 30, heading: 250 }, overlay: false, time: 17.5 },
     { file: 'night-sea.png', view: { dir: lm.cliffSea, altitude: 30, heading: 340 }, overlay: false, time: 21 },
     { file: 'planet-glint.png', view: { dir: village, altitude: 1e9, heading: 0 }, overlay: false, time: 13 },
+    // Trees (step 5a). spot: a forest edge / birch grove found from the tree list; the view centres part-way to it.
+    { file: 'forest-edge-close.png', spot: 'edge', toward: 1.1, view: { altitude: 10 }, overlay: false },
+    // Into a forest at the closest zoom: centred 12 m inside an edge, eye at 10 m under the crowns (the crown
+    // clearance is off for this shot only), tilted to the 70 degree limit (the camera cannot look up).
+    { file: 'forest-floor-close.png', spot: 'edge', toward: 1.55, view: { altitude: 10 }, canopy: false, tilt: 10, overlay: false },
+    { file: 'birch-grove.png', spot: 'grove', toward: 1, view: { altitude: 30 }, overlay: false },
+    { file: 'forest-mid.png', view: { dir: spots.forest ?? village, altitude: 300, heading: 30 }, overlay: false },
+    // Looking through a forest edge towards the low sun (leaves lit from behind).
+    { file: 'sunset-forest.png', spot: 'edge', toward: 0.5, view: { altitude: 10 }, sunSide: true, overlay: false, time: 17.6 },
   ].filter((s) => !process.env.ONLY || process.env.ONLY.split(',').includes(s.file.replace('.png', '')));
   await sleep(1500);
   for (const s of shots) {
-    await page.evaluate(({ view, overlay, time }) => {
+    await page.evaluate(async ({ view, overlay, time, spot, toward, canopy, tilt, heading, sunSide }) => {
       window.__game.setTimeOfDay(time ?? 14.25);
+      // The sun direction updates on the next frame.
+      await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+      window.__game.trees.setCanopyClearance(canopy !== false);
+      if (spot) {
+        const sp = window.__game.trees.findSpot(spot, window.__game.villages[0], sunSide ? window.__game.trees.sunDir() : null);
+        const t = toward ?? 0;
+        const d = sp.stand.map((c, k) => c * (1 - t) + sp.tree[k] * t);
+        view = heading === undefined ? { ...view, dir: d, toward: sp.tree } : { ...view, dir: d, heading };
+      }
       // 'standin0': centre on red stand-in 0 (its position right now) so people fill the close shot.
       if (view.dir === 'standin0') view = { ...view, dir: window.__game.standInDir(0) };
       window.__game.setView(view);
+      window.__game.setTiltOffset(tilt ?? 0);
       window.__game.setOverlay(overlay);
     }, s);
     // Let the terrain chunks for this view finish building, then a few more frames.
@@ -80,6 +100,48 @@ try {
       `Saved ${dir}/${s.file}  (altitude ${c.altitude.toFixed(1)} m, tilt ${c.tilt.toFixed(1)} deg, eye clearance ${c.clearance.toFixed(1)} m, ` +
         `${p.drawCalls} draws, ${p.triangles} tris, ${p.terrainChunks} chunks, ${((Date.now() - t0) / 1000).toFixed(0)} s)`,
     );
+  }
+  // Wind (step 5a): three frames 0.6 s apart close to birches, side by side.
+  if (!process.env.ONLY || process.env.ONLY.split(',').includes('wind-strip')) {
+    await page.evaluate(() => {
+      const g = window.__game;
+      g.setTimeOfDay(14.25);
+      g.trees.setCanopyClearance(true);
+      g.setTiltOffset(0);
+      g.setOverlay(false);
+      const sp = g.trees.findSpot('grove', g.villages[0]);
+      g.setView({ dir: sp.tree, altitude: 12, toward: sp.tree.map((c, k) => 2 * c - sp.stand[k]) });
+    });
+    await sleep(4000);
+    const frames = [];
+    for (let i = 0; i < 3; i++) {
+      // The middle of the view at twice the size, so the movement shows.
+      frames.push(await page.screenshot({ timeout: 120000, clip: { x: 640, y: 200, width: 1280, height: 720 } }));
+      await sleep(600);
+    }
+    const w = 1280, h = 720;
+    const parts = await Promise.all(frames.map((f) => sharp(f).resize(w, h).toBuffer()));
+    await sharp({ create: { width: w * 3 + 16, height: h, channels: 3, background: '#111' } })
+      .composite(parts.map((input, i) => ({ input, left: i * (w + 8), top: 0 })))
+      .png()
+      .toFile(`${dir}/wind-strip.png`);
+    console.log(`Saved ${dir}/wind-strip.png`);
+  }
+  // The impostor atlas baked at load (one column per variant, one row per view), over grey.
+  if (!process.env.ONLY || process.env.ONLY.split(',').includes('impostor-atlas')) {
+    for (const which of ['colour', 'normal']) {
+      const parts = [];
+      let W = 0, H = 0;
+      for (let y = 0; ; y += 128) {
+        const a = await page.evaluate(([wh, yy]) => window.__game.trees.atlas(wh, yy, 128), [which, y]);
+        W = a.width;
+        H = a.height;
+        parts.push(Buffer.from(a.data, 'base64'));
+        if (y + 128 >= H) break;
+      }
+      await sharp(Buffer.concat(parts), { raw: { width: W, height: H, channels: 4 } }).flatten({ background: '#808080' }).png().toFile(`${dir}/impostor-atlas-${which}.png`);
+      console.log(`Saved ${dir}/impostor-atlas-${which}.png`);
+    }
   }
   const perf = await page.evaluate(() => window.__perf);
   console.log(`GPU: ${perf.gpu} (${perf.backend})`);
