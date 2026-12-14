@@ -3,11 +3,15 @@ import { generateTerrain, type Terrain } from './terrain';
 import { plantTrees, treeChecksum, type TreeList } from './trees';
 import { boulderChecksum, placeBoulders, type BoulderList } from './boulders';
 import { Buildings, type BuildingCommand } from './buildings';
+import { Units, UNIT_COMMAND_KINDS, type UnitCommand } from './units';
+
+/** Every command the rules take. */
+export type Command = BuildingCommand | UnitCommand;
 
 /** A command stamped with the tick it runs on (the rules apply them in the order they were issued). */
 export interface QueuedCommand {
   readonly tick: number;
-  readonly cmd: BuildingCommand;
+  readonly cmd: Command;
 }
 
 /** Game rules run at a fixed 10 ticks per second. */
@@ -30,6 +34,8 @@ export class World {
   readonly boulders: BoulderList;
   /** Buildings (step 6b: Huts), with the plots they levelled. */
   readonly buildings: Buildings;
+  /** Units (step 7b: the Kin). */
+  readonly units: Units;
   /** Commands waiting for their tick. */
   private readonly queue: QueuedCommand[] = [];
   /** Placeholder integer state so the checksum covers real data. */
@@ -42,13 +48,14 @@ export class World {
     this.trees = plantTrees(this.terrain, this.seed);
     this.boulders = placeBoulders(this.terrain, this.trees, this.seed);
     this.buildings = new Buildings(this.terrain, this.trees, this.boulders);
+    this.units = new Units(this.terrain, this.trees, this.boulders, this.buildings, this.seed);
   }
 
   /**
    * Queues a command for the next tick. Every change to the rules' state goes through here, so a replay of the same
    * commands on the same ticks gives the same world.
    */
-  issue(cmd: BuildingCommand): QueuedCommand {
+  issue(cmd: Command): QueuedCommand {
     const q = { tick: this.tick + 1, cmd };
     this.queue.push(q);
     return q;
@@ -57,9 +64,14 @@ export class World {
   step(): void {
     this.tick++;
     let n = 0;
-    while (n < this.queue.length && this.queue[n].tick <= this.tick) this.buildings.apply(this.queue[n++].cmd);
+    while (n < this.queue.length && this.queue[n].tick <= this.tick) {
+      const cmd = this.queue[n++].cmd;
+      if (UNIT_COMMAND_KINDS.has(cmd.kind)) this.units.apply(cmd as UnitCommand);
+      else this.buildings.apply(cmd as BuildingCommand);
+    }
     if (n) this.queue.splice(0, n);
     this.buildings.step(this.tick);
+    this.units.step();
     this.accum = (this.accum + this.rng.nextInt(1000)) | 0;
   }
 
@@ -77,6 +89,7 @@ export class World {
     mix(treeChecksum(this.trees));
     mix(boulderChecksum(this.boulders));
     mix(this.buildings.checksum());
+    mix(this.units.checksum());
     return h >>> 0;
   }
 }

@@ -11,7 +11,9 @@
     "perf": "npm run build && node tools/perf.mjs",
     "shots": "npm run build && node tools/shots.mjs",
     "shots:huts": "npm run build && node tools/shots-huts.mjs",
-    "textures": "node tools/textures.mjs && node tools/textures.mjs kit && node tools/treeTextures.mjs && node tools/plantTextures.mjs"
+    "shots:kin": "npm run build && node tools/shots-kin.mjs",
+    "units": "node tools/units.mjs",
+    "textures": "node tools/textures.mjs && node tools/textures.mjs kit && node tools/treeTextures.mjs && node tools/plantTextures.mjs && node tools/textures.mjs unit && node tools/unitTextures.mjs"
   },
   "dependencies": {
     "three": "0.187.0"
@@ -21,6 +23,7 @@
     "@types/node": "26.6.12",
     "@types/three": "0.187.0",
     "@webgpu/types": "0.1.74",
+    "meshoptimizer": "1.1.1",
     "sharp": "^0.35.6",
     "typescript": "7.0.2",
     "vite": "8.4.2",

@@ -1,0 +1,261 @@
+{
+ "cardSize": 512,
+ "cards": [
+  {
+   "name": "hair-straight",
+   "layer": 0,
+   "aspect": 0.2964,
+   "sourcePx": [
+    245,
+    19,
+    171,
+    577
+   ],
+   "coverage": 0.5854,
+   "avgLinear": [
+    0.06419,
+    0.02606,
+    0.01646
+   ]
+  },
+  {
+   "name": "hair-braid",
+   "layer": 1,
+   "aspect": 0.2813,
+   "sourcePx": [
+    862,
+    20,
+    162,
+    576
+   ],
+   "coverage": 0.614,
+   "avgLinear": [
+    0.05261,
+    0.03222,
+    0.02414
+   ]
+  },
+  {
+   "name": "hair-wavy",
+   "layer": 2,
+   "aspect": 0.4142,
+   "sourcePx": [
+    208,
+    633,
+    234,
+    565
+   ],
+   "coverage": 0.4949,
+   "avgLinear": [
+    0.01903,
+    0.01726,
+    0.01265
+   ]
+  },
+  {
+   "name": "hair-tangled",
+   "layer": 3,
+   "aspect": 0.6301,
+   "sourcePx": [
+    776,
+    633,
+    356,
+    565
+   ],
+   "coverage": 0.3087,
+   "avgLinear": [
+    0.19295,
+    0.11515,
+    0.08877
+   ]
+  },
+  {
+   "name": "feather-hawk",
+   "layer": 4,
+   "aspect": 4.1243,
+   "sourcePx": [
+    27,
+    192,
+    730,
+    177
+   ],
+   "coverage": 0.6623,
+   "avgLinear": [
+    0.35317,
+    0.27285,
+    0.21782
+   ]
+  },
+  {
+   "name": "feather-crow",
+   "layer": 5,
+   "aspect": 3.6458,
+   "sourcePx": [
+    802,
+    192,
+    700,
+    192
+   ],
+   "coverage": 0.6027,
+   "avgLinear": [
+    0.0203,
+    0.0203,
+    0.01676
+   ]
+  },
+  {
+   "name": "feather-heron",
+   "layer": 6,
+   "aspect": 3.9835,
+   "sourcePx": [
+    27,
+    653,
+    725,
+    182
+   ],
+   "coverage": 0.5739,
+   "avgLinear": [
+    0.37795,
+    0.35858,
+    0.32662
+   ]
+  },
+  {
+   "name": "feather-down",
+   "layer": 7,
+   "aspect": 1.1318,
+   "sourcePx": [
+    992,
+    618,
+    292,
+    258
+   ],
+   "coverage": 0.3217,
+   "avgLinear": [
+    0.75464,
+    0.7671,
+    0.73543
+   ]
+  }
+ ],
+ "files": {
+  "colour": {
+   "file": "unitcards-colour.bc3",
+   "format": "bc3",
+   "size": 512,
+   "layers": 8,
+   "bytes": 2796416,
+   "levels": [
+    {
+     "size": 512,
+     "offset": 0,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 2097152,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 2621440,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 2752512,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 2785280,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 2793472,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 2795520,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 2796032,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 2796160,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 2796288,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "normal": {
+   "file": "unitcards-normal.bc5",
+   "format": "bc5",
+   "size": 512,
+   "layers": 8,
+   "bytes": 2796416,
+   "levels": [
+    {
+     "size": 512,
+     "offset": 0,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 2097152,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 2621440,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 2752512,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 2785280,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 2793472,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 2795520,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 2796032,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 2796160,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 2796288,
+     "bytesPerLayer": 16
+    }
+   ]
+  }
+ }
+}

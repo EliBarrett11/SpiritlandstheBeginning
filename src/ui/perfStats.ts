@@ -24,6 +24,8 @@ export interface PerfSnapshot {
   ground: string;
   /** Step 6b: Huts drawn, instanced draws and triangles. */
   buildings: string;
+  /** Step 7b: Kin per detail level, draws, triangles. */
+  units: string;
   /** Terrain chunks drawn, and chunks still being built (0 when settled). */
   terrainChunks: number;
   terrainPending: number;
@@ -65,6 +67,7 @@ export class PerfStats {
   trees = '';
   ground = '';
   buildings = '';
+  units = '';
   terrainChunks = 0;
   terrainPending = 0;
 
@@ -125,6 +128,7 @@ export class PerfStats {
       trees: this.trees,
       ground: this.ground,
       buildings: this.buildings,
+      units: this.units,
       terrainChunks: this.terrainChunks,
       terrainPending: this.terrainPending,
       budget: budget.snapshot(),

@@ -27,7 +27,7 @@ export interface TerrainTextures {
  * compressed data and its mipmaps go straight to the GPU. Otherwise it is decoded to RGBA8 once.
  * set: 'terrain' (the ground) or 'kit' (step 6b: the building kit, same layout).
  */
-export async function loadTerrainTextures(renderer: THREE.WebGPURenderer, software = false, set: 'terrain' | 'kit' = 'terrain'): Promise<TerrainTextures> {
+export async function loadTerrainTextures(renderer: THREE.WebGPURenderer, software = false, set: 'terrain' | 'kit' | 'unit' = 'terrain'): Promise<TerrainTextures> {
   const base = `${import.meta.env.BASE_URL}textures/`;
   const manifest = (await (await fetch(`${base}${set}.json`)).json()) as TextureManifest;
   const bc = (renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend === true && renderer.hasFeature('texture-compression-bc');

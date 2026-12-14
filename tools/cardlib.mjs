@@ -52,9 +52,10 @@ export function resampleRect(img, r, size) {
           if (wgt <= 0) continue;
           const o = (Math.min(img.h - 1, py) * img.w + Math.min(img.w - 1, px)) * 4;
           const al = img.d[o + 3];
+          wsum += wgt;
+          if (!(al > 0)) continue; // transparent pixels add nothing (their colour may be undefined)
           c0 += toLinear(img.d[o]) * al * wgt; c1 += toLinear(img.d[o + 1]) * al * wgt; c2 += toLinear(img.d[o + 2]) * al * wgt;
           a += al * wgt;
-          wsum += wgt;
         }
       const o = (y * size + x) * 4;
       out.d[o + 3] = a / wsum;

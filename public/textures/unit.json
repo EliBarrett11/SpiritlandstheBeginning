@@ -1,0 +1,281 @@
+{
+ "size": 1024,
+ "layers": 5,
+ "materials": [
+  {
+   "name": "skin",
+   "layer": 0,
+   "tileM": 0.25,
+   "grain": "none",
+   "avgLinear": [
+    0.36047,
+    0.36047,
+    0.36047
+   ],
+   "avgRoughness": 0.564
+  },
+  {
+   "name": "suede",
+   "layer": 1,
+   "tileM": 0.7,
+   "grain": "none",
+   "avgLinear": [
+    0.24314,
+    0.12304,
+    0.06019
+   ],
+   "avgRoughness": 0.856
+  },
+  {
+   "name": "cloth",
+   "layer": 2,
+   "tileM": 0.18,
+   "grain": "none",
+   "avgLinear": [
+    0.53302,
+    0.51237,
+    0.48514
+   ],
+   "avgRoughness": 0.899
+  },
+  {
+   "name": "fur",
+   "layer": 3,
+   "tileM": 0.4,
+   "grain": "v",
+   "avgLinear": [
+    0.14606,
+    0.08295,
+    0.0475
+   ],
+   "avgRoughness": 0.884
+  },
+  {
+   "name": "rope",
+   "layer": 4,
+   "tileM": 0.12,
+   "grain": "u",
+   "avgLinear": [
+    0.49015,
+    0.30888,
+    0.1389
+   ],
+   "avgRoughness": 0.856
+  }
+ ],
+ "files": {
+  "colour": {
+   "file": "unit-colour.bc1",
+   "format": "bc1",
+   "bytes": 3495320,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 524288
+    },
+    {
+     "size": 512,
+     "offset": 2621440,
+     "bytesPerLayer": 131072
+    },
+    {
+     "size": 256,
+     "offset": 3276800,
+     "bytesPerLayer": 32768
+    },
+    {
+     "size": 128,
+     "offset": 3440640,
+     "bytesPerLayer": 8192
+    },
+    {
+     "size": 64,
+     "offset": 3481600,
+     "bytesPerLayer": 2048
+    },
+    {
+     "size": 32,
+     "offset": 3491840,
+     "bytesPerLayer": 512
+    },
+    {
+     "size": 16,
+     "offset": 3494400,
+     "bytesPerLayer": 128
+    },
+    {
+     "size": 8,
+     "offset": 3495040,
+     "bytesPerLayer": 32
+    },
+    {
+     "size": 4,
+     "offset": 3495200,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 2,
+     "offset": 3495240,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 1,
+     "offset": 3495280,
+     "bytesPerLayer": 8
+    }
+   ]
+  },
+  "normal": {
+   "file": "unit-normal.bc5",
+   "format": "bc5",
+   "bytes": 6990640,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 5242880,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 6553600,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 6881280,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 6963200,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 6983680,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 6988800,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 6990080,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 6990400,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 6990480,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 6990560,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "surface": {
+   "file": "unit-surface.bc5",
+   "format": "bc5",
+   "bytes": 6990640,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 5242880,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 6553600,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 6881280,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 6963200,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 6983680,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 6988800,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 6990080,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 6990400,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 6990480,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 6990560,
+     "bytesPerLayer": 16
+    }
+   ]
+  }
+ },
+ "heightShifts": {
+  "skin": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.217
+  },
+  "suede": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.325
+  },
+  "cloth": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.837
+  },
+  "fur": {
+   "dx": -1,
+   "dy": 1,
+   "ncc": 0.502
+  },
+  "rope": {
+   "dx": -1,
+   "dy": 0,
+   "ncc": 0.693
+  }
+ }
+}

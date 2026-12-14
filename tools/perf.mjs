@@ -158,6 +158,49 @@ try {
     };
   }
 
+  // What the Kin cost (step 7b): the 400 wandering Kin (they replace the stand-ins) round village 0, with the 60 Huts,
+  // at the closest zoom over them, at mid zoom (70 m) and at planet zoom; Kin on against off. Also people per
+  // detail level, draws, triangles, the CPU time of the animation (per frame) and of the steering (per 10 Hz tick),
+  // and the worst frame while each view records.
+  const kinViews = [
+    ['close', () => { const g = window.__game; g.setView({ dir: g.standInDir(0), altitude: 0, heading: 250 }); }],
+    ['mid', () => { const g = window.__game; g.setView({ dir: g.villages[0], altitude: 70, heading: 250 }); }],
+    ['planet', () => { const g = window.__game; g.setView({ dir: g.villages[0], altitude: 1e9, heading: 0 }); }],
+  ];
+  const kinCost = {};
+  for (const [name, fn] of kinViews) {
+    await page.evaluate(fn);
+    for (let i = 0; i < 40 && (await page.evaluate(() => window.__game.terrainPending())) > 0; i++) await sleep(500);
+    await page.evaluate(() => window.__game.setEffects({ units: true }));
+    await sleep(2500);
+    await page.evaluate(() => { window.__game.kin.resetTimes(); window.__game.startRecording(); });
+    await sleep(AB_MS);
+    const r = await page.evaluate(() => window.__game.stopRecording());
+    const k = await page.evaluate(() => ({ s: window.__game.kin.stats(), b: window.__perf.budget.find((x) => x.name === 'Units') }));
+    const off = await fxRecord({ units: false });
+    await page.evaluate(() => window.__game.setEffects({ units: true }));
+    const on = r2(mean(r.gpuMs));
+    kinCost[name] = {
+      allOnGpuMs: on,
+      kinGpuMs: on !== null && off !== null ? r2(on - off) : null,
+      worstFrameMs: r2(Math.max(...r.frameMs)),
+      avgFrameMs: r2(mean(r.frameMs)),
+      kin: k.s.count,
+      closeIk: k.s.posed,
+      close: k.s.close,
+      mid: k.s.mid,
+      far: k.s.far,
+      standIns: k.s.standIns,
+      kinDraws: k.s.draws,
+      kinTriangles: k.s.triangles,
+      animCpuMsPerFrame: r2(k.s.animMs / Math.max(1, r.frameMs.length)),
+      steerCpuMsPerTick: r2(k.s.steerMs / Math.max(1, k.s.steerTicks)),
+      unitsBudgetMs: r2(k.b?.measuredMs),
+      drawCalls: Math.round(mean(r.drawCalls)),
+      triangles: Math.round(mean(r.triangles)),
+    };
+  }
+
   // Scripted flight: forward at a brisk pan speed with a gentle turn, through five zoom levels.
   const FLIGHT = [
     { altitude: 10, seconds: 8 },
@@ -264,6 +307,7 @@ try {
     treeCost,
     groundCost,
     hutCost,
+    kinCost,
     flight,
     budget: perf.budget.map((p) => ({ part: p.name, targetMs: p.targetMs, measuredMs: r2(p.measuredMs) })),
     consoleErrors: errors.slice(0, 20),
@@ -294,6 +338,7 @@ try {
     ...Object.entries(treeCost).map(([k, t]) => [`Trees GPU ms (${k})`, `${t.treesGpuMs ?? 'n/a'} (shadows ${t.treeShadowsGpuMs ?? 'n/a'}; ${t.nearTrees} near, ${t.midTrees} mid; all on ${t.allOnGpuMs})`]),
     ...Object.entries(groundCost).map(([k, t]) => [`Grass / plants / rocks / cliffs GPU ms (${k})`, `${t.grassGpuMs} / ${t.plantsGpuMs} / ${t.rocksGpuMs} / ${t.cliffsGpuMs} (all on ${t.allOnGpuMs})`]),
     ...Object.entries(hutCost).map(([k, t]) => [`Huts GPU ms (${k})`, `${t.hutsGpuMs ?? 'n/a'} (${t.huts} Huts, ${t.hutDraws} draws, ${t.hutTriangles.toLocaleString('en-GB')} tris; all on ${t.allOnGpuMs}; view ${t.drawCalls} draws, ${t.triangles.toLocaleString('en-GB')} tris)`]),
+    ...Object.entries(kinCost).map(([k, t]) => [`Kin (${k})`, `GPU ${t.kinGpuMs ?? 'n/a'} ms of ${t.allOnGpuMs}; worst frame ${t.worstFrameMs} ms; ${t.kin} Kin: close ${t.closeIk} IK + ${t.close}, mid ${t.mid}, far ${t.far}, stand-ins ${t.standIns}; ${t.kinDraws} draws, ${t.kinTriangles.toLocaleString('en-GB')} tris; CPU anim ${t.animCpuMsPerFrame} ms/frame, steering ${t.steerCpuMsPerTick} ms/tick`]),
     ['Flight: worst ms', `${flight.worstFrameMs} (${flight.framesOver20Ms} of ${flight.frames} frames over 20 ms)`],
     ['Flight: worst per pass', flight.worstPerPassMs.join(', ') + ' ms'],
     ['Flight: avg / 1% low FPS', `${flight.avgFps} / ${flight.low1Fps}`],

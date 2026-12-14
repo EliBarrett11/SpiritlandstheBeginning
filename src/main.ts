@@ -10,7 +10,10 @@ import { PostChain, type Effects } from './render/post';
 import { DAY_SECONDS, DEFAULT_HOUR, moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type V3 } from './render/timeOfDay';
 import { GameCamera, type ViewSpec } from './render/camera';
 import { settings, saveSettings } from './ui/settings';
-import { StandIns } from './render/standins';
+import { KinView, loadKin } from './render/kin';
+import { kinLook } from './render/kinLook';
+import { UnitPanel, type UnitViewState } from './ui/unitPanel';
+import { SPHERE_UNITS } from './sim/cube';
 import { setVillages, villageCount, villageDir } from './render/villages';
 import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet';
 import { CUTOUT_LAYER, TreeView } from './render/trees';
@@ -34,9 +37,12 @@ const MAX_TICKS_PER_FRAME = 5; // avoid a spiral of death after a long stall
 
 async function boot(): Promise<void> {
   const params = new URLSearchParams(location.search);
-  // Step 6b: ?view=building is the Hut viewer (one Hut, sliders); it has no stand-ins unless asked for.
+  // Step 6b: ?view=building is the Hut viewer (one Hut, sliders); step 7b: ?view=unit is the unit viewer (one Kin).
+  // Viewers have no crowd unless asked for.
   const viewMode = params.get('view') === 'building';
-  const standInCount = Math.max(0, Math.min(100000, Number(params.get('standins') ?? (viewMode ? 0 : 400)) | 0));
+  const unitView = params.get('view') === 'unit';
+  // Step 7b: ?standins=N spawns N Kin wandering round village 0 (they replace step 0's capsules).
+  const standInCount = Math.max(0, Math.min(4000, Number(params.get('standins') ?? (viewMode || unitView ? 0 : 400)) | 0));
   const app = document.getElementById('app') as HTMLElement;
 
   const { renderer, gpuInfo } = await createRenderer(app);
@@ -121,12 +127,21 @@ async function boot(): Promise<void> {
   // Leaf cards and impostors are on their own layer (kept out of the ambient-occlusion depth); the view sees both.
   cam.camera.layers.enable(CUTOUT_LAYER);
 
-  const standIns = standInCount > 0 ? new StandIns(standInCount, (x, y, z) => heightField.groundDir(x, y, z)) : null;
-  if (standIns) {
-    standIns.mesh.castShadow = true;
-    standIns.mesh.receiveShadow = true;
-    standIns.obstacle = (x, y, z) => trees.trunkNear(x, y, z);
-    scene.add(standIns.mesh);
+  // Step 7b: the Kin. The rules move them (src/sim/units.ts); here they are drawn and animated.
+  budget.register('Units', 2.0);
+  const kin = new KinView(await loadKin(renderer, software), (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(kin.group);
+  if (standInCount > 0) world.issue({ kind: 'spawnKin', village: 0, count: standInCount, wander: true });
+  // CPU time of the rules' steering (inside the tick) and of the animation, for the speed check.
+  const unitTimes = { steerMs: 0, steerTicks: 0, animMs: 0 };
+  {
+    const step = world.units.step.bind(world.units);
+    world.units.step = () => {
+      const t = performance.now();
+      step();
+      unitTimes.steerMs += performance.now() - t;
+      unitTimes.steerTicks++;
+    };
   }
   const post = new PostChain(renderer, scene, cam.camera);
   // Draw counts split by pass: the main view (the scene pass and the canvas) against shadow cascades, the depth
@@ -186,6 +201,58 @@ async function boot(): Promise<void> {
       else world.issue({ kind: 'burn', id: b.id });
     }
   });
+  // Step 7b, Kin orders: left-drag box-selects (a click picks one; middle-drag still grabs the land), right-click
+  // sends the selected Kin there (they arrive as a loose cluster), C toggles carrying, R toggles running.
+  if (!viewMode && !unitView) cam.leftGrabs = false;
+  const box = document.createElement('div');
+  box.className = 'select-box';
+  box.style.cssText = 'position:fixed;border:1px solid rgba(240,225,190,0.9);background:rgba(240,225,190,0.12);pointer-events:none;display:none;z-index:5';
+  document.body.appendChild(box);
+  const sel = { on: false, x0: 0, y0: 0, rightX: 0, rightY: 0 };
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (viewMode || unitView || placing) return;
+    if (e.button === 0) Object.assign(sel, { on: true, x0: e.clientX, y0: e.clientY });
+    if (e.button === 2) Object.assign(sel, { rightX: e.clientX, rightY: e.clientY });
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!sel.on) return;
+    const x = Math.min(sel.x0, e.clientX), y = Math.min(sel.y0, e.clientY);
+    Object.assign(box.style, { display: '', left: `${x}px`, top: `${y}px`, width: `${Math.abs(e.clientX - sel.x0)}px`, height: `${Math.abs(e.clientY - sel.y0)}px` });
+  });
+  window.addEventListener('pointerup', (e) => {
+    if (e.button === 0 && sel.on) {
+      sel.on = false;
+      box.style.display = 'none';
+      const pts = kin.screenPositions(cam.camera, innerWidth, innerHeight);
+      const x0 = Math.min(sel.x0, e.clientX), x1 = Math.max(sel.x0, e.clientX), y0 = Math.min(sel.y0, e.clientY), y1 = Math.max(sel.y0, e.clientY);
+      if (!e.shiftKey) kin.selected.clear();
+      if (x1 - x0 < 6 && y1 - y0 < 6) {
+        // A click: the nearest person within 40 px.
+        let best: number | null = null, bd = 40 * 40;
+        for (const p of pts) {
+          const d = (p.x - e.clientX) ** 2 + (p.y - e.clientY) ** 2;
+          if (d < bd) {
+            bd = d;
+            best = p.id;
+          }
+        }
+        if (best !== null) kin.selected.add(best);
+      } else for (const p of pts) if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) kin.selected.add(p.id);
+    }
+    if (e.button === 2 && Math.hypot(e.clientX - sel.rightX, e.clientY - sel.rightY) < 5 && kin.selected.size && !placing) {
+      const g = cam.screenToGround(e.clientX, e.clientY);
+      if (g) {
+        const d = g.clone().normalize().multiplyScalar(SPHERE_UNITS);
+        world.issue({ kind: 'moveUnits', ids: [...kin.selected], target: [Math.round(d.x), Math.round(d.y), Math.round(d.z)] });
+      }
+    }
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    if (!kin.selected.size) return;
+    if (e.code === 'KeyC') world.issue({ kind: 'toggleCarry', ids: [...kin.selected] });
+    else if (e.code === 'KeyR' && !placing) world.issue({ kind: 'toggleRun', ids: [...kin.selected] });
+  });
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyT') day.running = !day.running;
     else if (e.code === 'BracketLeft') day.hour = wrapHour(day.hour - 0.5);
@@ -209,6 +276,22 @@ async function boot(): Promise<void> {
     cubeToDir(spot.face, spot.i, spot.j, d);
     cubeToDir(spot.face, spot.i - 1, spot.j, e);
     cam.setView({ dir: d as [number, number, number], toward: e as [number, number, number], altitude: 16 });
+  }
+
+  // The unit viewer: one Kin on flat ground near village 0 (or on a slope), an orbit camera, and the panel.
+  let unitViewer: { panel: UnitPanel; flat: number[]; slope: number[] } | null = null;
+  if (unitView) {
+    const flat = findFlatSpot(heightField, villageDir(0).toArray());
+    const slope = findSlopeSpot(heightField, villageDir(0).toArray());
+    const clips = kin.manifest.clips.filter((c) => !c.name.endsWith('+carry')).map((c) => c.name);
+    const initial: UnitViewState = {
+      body: Number(params.get('body') ?? 0), skin: 1.5, hair: 2, hairTone: 1, beard: 1, tribe: 0, clip: 0, speed: 0, carry: 0, ik: 1, lod: 0,
+      facing: 0, yaw: 20, dist: 3.2, height: 1.3, hour: day.hour, spot: 0,
+    };
+    const panel = new UnitPanel(initial, clips, kin.manifest.hairStyles, (st, key) => {
+      if (key === 'hour') day.hour = st.hour;
+    });
+    unitViewer = { panel, flat, slope };
   }
 
   const stats = new PerfStats(gpuInfo);
@@ -243,7 +326,30 @@ async function boot(): Promise<void> {
     setOverlay: (v: boolean) => overlay.setVisible(v),
     startRecording: () => stats.startRecording(),
     stopRecording: () => stats.stopRecording(),
-    standInDir: (i: number) => standIns?.dirOf(i) ?? null,
+    standInDir: (i: number) => {
+      const u = world.units.list[i];
+      return u ? [u.p[0] / SPHERE_UNITS, u.p[1] / SPHERE_UNITS, u.p[2] / SPHERE_UNITS] : null;
+    },
+    /** Step 7b: the Kin (rules and drawing). */
+    kin: {
+      stats: () => ({ ...kin.stats, ...unitTimes, count: world.units.list.length }),
+      resetTimes: () => Object.assign(unitTimes, { steerMs: 0, steerTicks: 0, animMs: 0 }),
+      list: () => world.units.list.map((u) => ({ id: u.id, action: u.action, order: u.order, carrying: u.carrying, running: u.running, tribe: u.tribe, appearance: u.appearance })),
+      person: (id: number) => kin.personAt(id),
+      issue: (cmd: Parameters<typeof world.issue>[0]) => world.issue(cmd),
+      select: (ids: number[]) => {
+        kin.selected.clear();
+        for (const id of ids) kin.selected.add(id);
+      },
+      view: (v: Partial<UnitViewState>) => unitViewer?.panel.set(v),
+      viewState: () => unitViewer?.panel.state ?? null,
+      /** Rules units per planet radius (move targets are directions times this). */
+      sphereUnits: SPHERE_UNITS,
+      setIk: (on: boolean) => {
+        kin.ik = on;
+      },
+      manifest: () => ({ clips: kin.manifest.clips.map((c) => ({ name: c.name, frames: c.frames, speed: c.speed, source: c.source })), bodies: kin.manifest.bodies.map((b) => ({ name: b.name, height: b.height, tris: b.lods.map((l) => l.iCount / 3) })) }),
+    },
     villages: Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()),
     /** Tools: screen pixel (x, y) of a ground point (direction, height m), and whether it faces the camera. */
     project: (dir: number[], h = 0) => {
@@ -285,11 +391,12 @@ async function boot(): Promise<void> {
     /** Tools only: the sun's shadow cascades, for tuning. */
     shadows: csm,
     /** Speed check: switch effects on or off to measure their cost. */
-    setEffects: (e: Partial<Effects> & { shadows?: boolean; haze?: boolean; sea?: boolean; trees?: boolean; treeShadows?: boolean; grass?: boolean; plants?: boolean; rocks?: boolean; cliffs?: boolean; buildings?: boolean }) => {
+    setEffects: (e: Partial<Effects> & { shadows?: boolean; haze?: boolean; sea?: boolean; trees?: boolean; treeShadows?: boolean; grass?: boolean; plants?: boolean; rocks?: boolean; cliffs?: boolean; buildings?: boolean; units?: boolean }) => {
       if (e.grass !== undefined) ground.grass.mesh.visible = ground.blades.mesh.visible = e.grass;
       if (e.plants !== undefined) ground.plants.mesh.visible = e.plants;
       if (e.rocks !== undefined) rocks.group.visible = e.rocks;
       if (e.buildings !== undefined) huts.group.visible = e.buildings;
+      if (e.units !== undefined) kin.group.visible = e.units;
       if (e.cliffs !== undefined) terrain.setCliffs(e.cliffs);
       if (e.trees !== undefined) trees.group.visible = e.trees;
       if (e.treeShadows !== undefined) for (const o of trees.group.children) o.castShadow = e.treeShadows;
@@ -368,16 +475,59 @@ async function boot(): Promise<void> {
     void alpha;
     budget.report('Game rules and interface', performance.now() - t0);
 
-    if (standIns) budget.measure('Units', () => standIns.update(dts));
+    budget.measure('Units', () => {
+      const tA = performance.now();
+      if (unitViewer) {
+        const v = unitViewer.panel.state;
+        const d = v.spot ? unitViewer.slope : unitViewer.flat;
+        const up = new THREE.Vector3(d[0], d[1], d[2]).normalize();
+        // Face along the slope's fall line on the slope spot (so the IK has work), north-ish on the flat.
+        const fwd = new THREE.Vector3(0, 1, 0).addScaledVector(up, -up.y);
+        if (v.spot) {
+          const e = 0.002;
+          const gx = new THREE.Vector3(1, 0, 0).addScaledVector(up, -up.x).normalize();
+          const gz = new THREE.Vector3().crossVectors(up, gx);
+          const h = (t: THREE.Vector3) => heightField.groundDir(t.x, t.y, t.z);
+          const grad = gx.clone().multiplyScalar(h(up.clone().addScaledVector(gx, e)) - h(up.clone().addScaledVector(gx, -e))).add(gz.clone().multiplyScalar(h(up.clone().addScaledVector(gz, e)) - h(up.clone().addScaledVector(gz, -e))));
+          if (grad.lengthSq() > 1e-12) fwd.copy(grad).cross(up);
+        }
+        fwd.normalize().applyAxisAngle(up, (v.facing * Math.PI) / 180);
+        const look = { ...kinLook(1), body: v.body, man: v.body < 4, skin: v.skin, hair: v.hair, hairTone: v.hairTone, beard: v.body < 4 ? v.beard : 0, neck: 0, tint: 0.3, idle: 0, idlePhase: 0 };
+        const clipName = v.clip === 0 ? 'auto' : kin.manifest.clips.filter((c) => !c.name.endsWith('+carry'))[v.clip - 1].name;
+        kin.viewer = { dir: up.toArray(), heading: fwd.normalize().toArray(), look, tribe: v.tribe, clip: clipName, speed: v.speed, carrying: v.carry === 1, ik: v.ik === 1, lod: v.lod - 1 };
+      }
+      kin.update(world.units.list, world.tick, alpha, cam.camera, dts);
+      unitTimes.animMs += performance.now() - tA;
+    });
     if (autopilot) {
       cam.rig.moveBy(0, cam.rig.screenGroundSpan() * autopilot.screensPerSecond * dts);
       cam.rig.rotateBy(autopilot.turnPerSecond * dts);
     }
     budget.measure('Game rules and interface', () => cam.update(dts));
+    if (unitViewer && kin.viewer) {
+      // Orbit camera round the viewer's person (overrides the game camera after its update).
+      const v = unitViewer.panel.state;
+      const up = new THREE.Vector3().fromArray(kin.viewer.dir).normalize();
+      const fwd = new THREE.Vector3().fromArray(kin.viewer.heading);
+      const right = new THREE.Vector3().crossVectors(up, fwd);
+      const feet = up.clone().multiplyScalar(R + heightField.groundDir(up.x, up.y, up.z));
+      const a = (v.yaw * Math.PI) / 180;
+      const c = cam.camera;
+      c.position.copy(feet).addScaledVector(up, v.height).addScaledVector(fwd, Math.cos(a) * v.dist).addScaledVector(right, Math.sin(a) * v.dist);
+      c.up.copy(up);
+      // Close in, aim at eye height (face shots); further out, at the middle of the body.
+      const aim = THREE.MathUtils.lerp(Math.min(1.7, v.height), Math.min(0.95, v.height * 0.8), THREE.MathUtils.smoothstep(v.dist, 1.2, 3));
+      c.lookAt(feet.clone().addScaledVector(up, aim));
+      c.near = 0.05;
+      c.far = 2000;
+      c.updateProjectionMatrix();
+      c.updateMatrixWorld(true);
+    }
     const tTerrain = performance.now();
     const created0 = terrain.meshesCreated;
     budget.measure('Terrain', () => terrain.update(cam.camera));
     const terrainMs = performance.now() - tTerrain;
+    kin.setSun(sunV, sunColour);
     budget.measure('Trees', () => {
       sunColour.copy(sun.color).multiplyScalar(sun.intensity);
       trees.update(cam.camera, sunV, sunColour);
@@ -458,6 +608,7 @@ async function boot(): Promise<void> {
     stats.terrainPending = terrain.pending;
     stats.ground = `grass ${ground.counts.grass}+${ground.counts.blades} blades, plants ${ground.counts.plants}, boulders ${rocks.boulderCount} (${rocks.counts.near} near), stones ${rocks.counts.stones}`;
     stats.buildings = huts.stats.huts ? `huts ${huts.stats.huts} (${huts.stats.draws} draws, ${(huts.stats.triangles / 1000).toFixed(0)}k tris)` : '';
+    stats.units = world.units.list.length || kin.viewer ? `kin ${world.units.list.length}: close ${kin.stats.posed} IK + ${kin.stats.close}, mid ${kin.stats.mid}, far ${kin.stats.far}, stand-ins ${kin.stats.standIns} (${kin.stats.draws} draws, ${(kin.stats.triangles / 1000).toFixed(0)}k tris)` : '';
     stats.trees = `trees ${trees.counts[0]} pine, ${trees.counts[1]} birch (${trees.nearCount} near, ${trees.midCount} mid)`;
     stats.drawCalls = passCounts.draws;
     stats.triangles = passCounts.tris;
@@ -570,6 +721,37 @@ function findGroundSpots(hf: HeightField, villages: number[]): Record<string, nu
     out[name] = best;
   }
   return out;
+}
+
+/** Unit viewer: the flattest dry spot within 40 m of a village (direction). */
+function findFlatSpot(hf: HeightField, near: number[]): number[] {
+  return scanSpot(hf, near, (h, slope) => (h > 1 ? -slope : -Infinity));
+}
+/** Unit viewer: a dry spot within 60 m of a village with a slope near 20 degrees (for the foot IK). */
+function findSlopeSpot(hf: HeightField, near: number[]): number[] {
+  return scanSpot(hf, near, (h, slope) => (h > 1 ? -Math.abs(slope - 0.36) : -Infinity));
+}
+function scanSpot(hf: HeightField, near: number[], score: (h: number, slope: number) => number): number[] {
+  const c = new THREE.Vector3(near[0], near[1], near[2]).normalize();
+  const a = new THREE.Vector3(0, 1, 0).cross(c).normalize();
+  if (a.lengthSq() < 0.5) a.set(1, 0, 0);
+  const b = new THREE.Vector3().crossVectors(c, a);
+  let best = c.toArray() as number[], bs = -Infinity;
+  const e = 1 / R;
+  const g = (v: THREE.Vector3) => hf.groundDir(v.x, v.y, v.z);
+  for (let y = -50; y <= 50; y += 2.5)
+    for (let x = -50; x <= 50; x += 2.5) {
+      const d = c.clone().addScaledVector(a, x / R).addScaledVector(b, y / R).normalize();
+      const h = g(d);
+      const sx = (g(d.clone().addScaledVector(a, e)) - g(d.clone().addScaledVector(a, -e))) / 2;
+      const sy = (g(d.clone().addScaledVector(b, e)) - g(d.clone().addScaledVector(b, -e))) / 2;
+      const s = score(h, Math.hypot(sx, sy)) - Math.hypot(x, y) * 0.0005;
+      if (s > bs) {
+        bs = s;
+        best = d.toArray();
+      }
+    }
+  return best;
 }
 
 boot().catch((err) => {

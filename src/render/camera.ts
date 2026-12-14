@@ -41,6 +41,8 @@ export interface ViewSpec {
  * WASD/arrows = move, Q/E = turn, Home = fly to village 0, screen-edge scrolling.
  */
 export class GameCamera {
+  /** Left-drag grabs the land (step 7b turns this off in the game: left-drag box-selects Kin). */
+  leftGrabs = true;
   readonly rig: CameraRig;
   edgeScroll: boolean;
 
@@ -198,9 +200,9 @@ export class GameCamera {
       this.turning = true;
       this.dropZoomAnchor();
       this.el.setPointerCapture(e.pointerId);
-    } else if (e.button === 0 || e.button === 1) {
+    } else if ((e.button === 0 && this.leftGrabs) || e.button === 1) {
       if (e.button === 1) e.preventDefault(); // no autoscroll
-      // Left-drag will also select units later; for now it always grabs the land.
+      // Left-drag grabs the land unless it selects units (leftGrabs off); middle-drag always grabs.
       const p = this.screenToGround(x, y);
       if (!p) return;
       this.dropZoomAnchor();

@@ -89,7 +89,7 @@ export class Overlay {
     this.f.shadowCounts.textContent =
       `shadows + prepass ${s.shadowDraws} / ${MAX_SHADOW_DRAW_CALLS} · ${(s.shadowTriangles / 1e6).toFixed(2)} / ${(MAX_SHADOW_TRIANGLES / 1e6).toFixed(1)} M`;
     this.f.shadowCounts.className = s.shadowDraws > MAX_SHADOW_DRAW_CALLS || s.shadowTriangles > MAX_SHADOW_TRIANGLES ? 'bad' : '';
-    this.f.terrain.textContent = `terrain ${s.terrainChunks} chunks${s.terrainPending ? ` (+${s.terrainPending} building)` : ''} · ${s.standIns} stand-ins${s.trees ? ` · ${s.trees}` : ''}${s.ground ? ` · ${s.ground}` : ''}${s.buildings ? ` · ${s.buildings}` : ''}`;
+    this.f.terrain.textContent = `terrain ${s.terrainChunks} chunks${s.terrainPending ? ` (+${s.terrainPending} building)` : ''} · ${s.units || `${s.standIns} stand-ins`}${s.trees ? ` · ${s.trees}` : ''}${s.ground ? ` · ${s.ground}` : ''}${s.buildings ? ` · ${s.buildings}` : ''}`;
     for (const p of s.budget) {
       const r = this.row(p.name, p.targetMs);
       const m = p.measuredMs;

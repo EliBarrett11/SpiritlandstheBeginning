@@ -11,6 +11,8 @@
 // `node tools/textures.mjs kit` (step 6b) makes the building kit's arrays the same way: kit-colour.bc1, kit-normal.bc5,
 // kit-surface.bc5 and kit.json, from the T4 building textures (art/raw/t4) plus the T2 barks and the T3 boulder stone,
 // and the sheet docs/shots/step-06b/textures-sheet.png.
+//
+// `node tools/textures.mjs unit` (step 7b) makes the Kin's arrays (unit-*.bc1/.bc5, unit.json) from art/raw/t5.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { blur, compress, flattenTone, makeImage, makeSeamless, mipChain, normalMap, normalise, toLinear, toSrgb } from './texlib.mjs';
@@ -18,9 +20,9 @@ import { blur, compress, flattenTone, makeImage, makeSeamless, mipChain, normalM
 const SIZE = 1024;
 const RAW = 'art/raw/t1';
 const OUT = 'public/textures';
-const SET = process.argv[2] === 'kit' ? 'kit' : 'ground';
-const PREFIX = SET === 'kit' ? 'kit' : 'terrain';
-const SHEET = SET === 'kit' ? 'docs/shots/step-06b' : process.env.SHEET_DIR || 'docs/shots/step-02b';
+const SET = ['kit', 'unit'].includes(process.argv[2]) ? process.argv[2] : 'ground';
+const PREFIX = SET === 'ground' ? 'terrain' : SET;
+const SHEET = SET === 'kit' ? 'docs/shots/step-06b' : SET === 'unit' ? 'docs/shots/step-07b' : process.env.SHEET_DIR || 'docs/shots/step-02b';
 const SHEET_T3 = 'docs/shots/step-05b';
 
 /**
@@ -66,7 +68,20 @@ const KIT_MATERIALS = [
   { name: 'birchbark', raw: 'art/raw/t2/t2_birchbark', tile: 0.7, relief: 0.01, grain: 'u', rough: (h) => 0.7 + 0.2 * (1 - h), align: true },
   { name: 'boulder', raw: 'art/raw/t3/t3_boulder', tile: 1.2, relief: 0.05, grain: 'none', rough: (h) => 0.7 + 0.2 * (1 - h), align: true },
 ];
-const LIST = SET === 'kit' ? KIT_MATERIALS : MATERIALS;
+/**
+ * Step 7b: the Kin (art/raw/t5, 1254 px; heights aligned like T3/T4). Skin, fur and cloth had top-to-bottom seams in
+ * the source: makeSeamless blends both edges. The skin photo is orange (mean about 214, 147, 104): it is made grey
+ * (detail = brightness / its average, sat 0) and the game multiplies it onto 5 skin tones set in code. Fur is for
+ * later units (stored now so the array does not change shape). Rope is the T4 cord, for belts and bindings.
+ */
+const UNIT_MATERIALS = [
+  { name: 'skin', raw: 'art/raw/t5/t5_skin', tile: 0.25, relief: 0.0012, grain: 'none', rough: (h) => 0.5 + 0.12 * (1 - h), align: true, grade: { sat: 0, gain: 1 }, seam: { sharp: true, across: [12, 12] } },
+  { name: 'suede', raw: 'art/raw/t5/t5_suede', tile: 0.7, relief: 0.004, grain: 'none', rough: (h) => 0.78 + 0.14 * (1 - h), align: true },
+  { name: 'cloth', raw: 'art/raw/t5/t5_cloth', tile: 0.18, relief: 0.0015, grain: 'none', rough: (h) => 0.86 + 0.1 * (1 - h), align: true, grade: { sat: 0.25, gain: 1 }, seam: { sharp: true, across: [10, 10] } },
+  { name: 'fur', raw: 'art/raw/t5/t5_fur', tile: 0.4, relief: 0.012, grain: 'v', rough: (h) => 0.82 + 0.12 * (1 - h), align: true },
+  { name: 'rope', raw: 'art/raw/t4/t4_rope', tile: 0.12, relief: 0.004, grain: 'u', rough: (h) => 0.8 + 0.15 * (1 - h), align: true, seam: { sharp: [false, true], across: [18, 0] } },
+];
+const LIST = SET === 'kit' ? KIT_MATERIALS : SET === 'unit' ? UNIT_MATERIALS : MATERIALS;
 
 /** Luminance of an RGB image (0..1 floats) with its slow variation removed (for matching edges). */
 function highPass(img) {
@@ -313,6 +328,9 @@ console.log(`Saved ${file} (each row: colour tiled 2x2, height, normal)`);
 }
 if (SET === 'kit') {
   await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/textures-sheet.png`);
+} else if (SET === 'unit') {
+  // tools/unitTextures.mjs adds the hair and feather cards below these rows.
+  await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/textures-tiles.png`);
 } else {
 const t1 = MATERIALS.filter((m) => !m.raw).length;
 await writeSheet(sheetTiles.slice(0, t1), MATERIALS.slice(0, t1).map((m) => m.name), `${SHEET}/textures-sheet.png`);

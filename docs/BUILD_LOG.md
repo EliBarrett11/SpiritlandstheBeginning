@@ -4,6 +4,147 @@ Newest entry at the top.
 
 ---
 
+## Step 7b — The first real Kin (2026-12-14)
+
+### What was built
+- **Art and licences (Part 0).** The body, skeleton, weights and shape targets come from **MakeHuman (CC0)**. The motion comes from the **CMU Motion Capture Database**, BVH from the cgspeed conversion: free to use, copy and redistribute. Both are in `art/src/`, which is never served or bundled; sources and terms are in `docs/LICENSES.md`. Elliott's T5 materials (`art/raw/t5`: skin, hide/suede, fur, cloth, hair, feathers) are baked by `tools/unitTextures.mjs` into `public/textures/unit-*` and `unitcards-*` (hair cards).
+- **Offline tool (Part 1, `npm run units` → `public/units/kin.bin` + `kin.json`, 11.4 MB).**
+  - **Eight bodies:** four men (1.70–1.84 m) and four women (1.60–1.72 m), made from MakeHuman's gender, age, muscle and weight targets.
+  - **The clothing is built as geometry:** a sleeveless tunic with a ragged hem and a V neck, leggings with criss-cross cords, wrapped shoes, a red sash with frayed ends, a belt pouch, a stone axe at the hip, wrist wraps, a bone-and-turquoise necklace, hair cards (5 styles, braids and ties) and beards (3).
+  - **Detail levels:** three per body. Men are ~9.9k / 4.1k / 1.9k triangles, women ~9.3k / 3.5k / 1.3k.
+  - **Animation:** 16 clips retargeted to the MakeHuman skeleton and baked into one RGBA16F animation texture (1,118 rows per body):
+    - idle a/b/c, walk, run, walk-up and turn left/right;
+    - a carry copy of each, with a bundle of logs on the shoulder.
+  - **Loops:** each loop's seam is blended, and foot contacts are marked per frame. Walk and run start on the same left-foot strike, so they can be blended.
+- **Rules (Part 3, `src/sim/units.ts`; pure, integer only).**
+  - Kin are spawned round a village, wander, take move orders, and toggle carry and run.
+  - Crowd steering: separation, arrival and a spread-out formation at the target.
+  - Commands go through `World.issue` on the 10 Hz tick. `?standins=N` now spawns N Kin, replacing step 0's capsules.
+- **On screen (Part 4, `src/render/kin.ts`, `kinLook.ts`).**
+  - **Looks:** each Kin's look comes from a seed: body, skin tone (5, blended), hair style and colour (greying with age), beard, neck piece and tint.
+  - **Crowd (GPU):** instanced batches per body and level. The GPU skins from the animation texture and blends 2 clips × 2 rows, so walk↔run and idle↔gait mix smoothly. Playback is speed-matched to each body's own stride.
+  - **Movement states:** idle → start → move → stop → turn, with blends instead of start/stop clips.
+  - **Closest 40 (CPU):** they are posed on the CPU into a pose texture. That pose adds:
+    - two-bone foot IK on the real ground (ankle and toe), pelvis drop and foot tilt;
+    - look-at toward a person within 5 m;
+    - lean into turns and speed;
+    - springs on the sash, hair and pouch.
+  - **Levels and cross-fade:** handover at 18 / 55 / 220 m, with a screen-door cross-fade (through `maskNode`, see Fixes). Past 220 m each Kin is a capsule stand-in, hide brown with a touch of the tribe's colour.
+  - **Light:** shadows come from the lowest level on the shadow layer, and the Kin are in the AO prepass. Skin gets wrap lighting. Hide, wood and cloth are matt.
+  - **Selection:** a ring in the tribe's colour.
+  - **Warm-up:** the first 3 frames draw every batch once out of sight, so WebGPU builds all pipelines while loading.
+- **Viewer and debug (Part 5).**
+  - `?view=unit`: one Kin on flat ground or a slope, with an orbit camera and pickers for body, skin, hair, hair colour, beard, tribe, clip (or automatic from speed), speed, carry, IK, level and time of day.
+  - **In the game:** drag a box to select, right-click to send, **C** to carry and **R** to run.
+  - F3 shows Kin per level, draws and triangles. The budget part is `Units` (2.0 ms).
+
+### Fixes found on the way
+- **Retargeting:**
+  - The pelvis bones were ~50° off the root; they are now mapped to it.
+  - Bones without a joint got a double yaw.
+  - Wrists, head and toes now inherit their parent's correction.
+  - Spine, neck and head now keep the capture's shape. Before, walk threw the head back.
+  - Per clip, the subject's mean head tilt is removed. Before, idles had bowed heads.
+- **The CMU start/stop clip (131_01) was unusable** (squats and arm waving). It was dropped and replaced by idle↔gait blends; its BVH and licence row were removed.
+- **Clothing followed the hands:** in the A-pose the hands sit at belt height, so the sash, belt and pouch were skinned to them, and the sash was built 1.1 m wide. Fixed by weighting the clothing from the trunk only. The axe floated ~1 m off the body; it is now rigid at the hip.
+- **Staircase edges** on the tunic neck, hairline and beard: fixed by cutting with soft edge fields in the shader.
+- **See-through cross-fade:** the alpha-to-coverage path smoothed the per-pixel dither into partial coverage, so both halves of a fade showed the ground through them. The dither now goes through `maskNode`.
+- **A 250 ms hitch** the first time stand-ins came into view. It was a pipeline compile, made worse by the colour attribute being added on first use. Fixed by the warm-up and a colour attribute from the start.
+- **Foot sliding (new test):**
+  - The walk's planted foot slid ~17 cm/s. MakeHuman's legs stride ~10 % further than the scaled hips travel.
+  - The gait speed is now measured from the planted toe, per body, and the game plays each body at its own stride.
+  - Walk is now **2–3 cm/s**.
+- **Every body now uses the same loop window per clip.** Before, each body could pick a different window, and the frame counts no longer matched the shared manifest. The tool now refuses a mismatch.
+- **Hide too close to skin colour:** from game height the Kin read as bare. The hide is now greyer and darker. It helps, but not enough (see below).
+
+### Tests
+- `test/units.test.ts`: two worlds given the same commands stay identical; 400 wandering Kin never overlap each other or obstacles over 60 s; a group sent to a point arrives as a loose cluster round it; walk 2.5 m/s and run 4 m/s on the flat.
+- `test/kinClips.test.ts` (new):
+  - **Loops close:** every loop's last row repeats its first, for all 8 bodies, and the seam is no bigger a step than the rest.
+  - **Planted foot under 5 cm/s along the way of travel**, per stance at the body's own speed. **Walk passes (2–3 cm/s). Walk-up (~11–14 cm/s) and run (~23–40 cm/s) do not.** In those two captures the left and right stances move back under the body at different speeds, so no single cycle speed plants both feet. The test holds them at today's values so they can't get worse. Sideways swivel is up to 8 cm/s. **Known failure, for Elliott.**
+- **Full `npm test`: 134 of 134 pass.** Purity passes and covers `src/sim/units.ts`.
+
+### Perf (RTX 4070 Ti Super, Chrome, WebGPU, 2560 x 1440) — `docs/perf/step-07b.json`
+The village test now has **400 Kin** in place of step 0's 400 capsules. The Kin rows have 60 Huts round the village.
+
+| | 6b | **7b** |
+|---|---|---|
+| Average FPS (village, 30 s) | 59.95 | **59.82** |
+| 1% low / worst frame (perf tool) | 59.5 / 16.8 ms | **48.3 / 33.4 ms** (see below) |
+| 1% low / worst, two more 30 s runs (400 Kin, village) | — | **0 frames over 18 ms**, worst CPU 11.9 / 11.4 ms |
+| Average GPU ms (village) | 5.42 | 6.55 |
+| **Kin GPU ms (budget 2.0)** | — | **close 1.82 · mid 1.05 · planet 0** |
+| Kin per level, close zoom | — | 40 with IK + 47 close, 355 mid, 23 far |
+| Kin per level, mid zoom (70 m) / planet | — | 400 far / 400 stand-ins |
+| Kin draws / triangles | — | close 32 / 2.22M · mid 8 / 649k · planet 1 / capsules |
+| Whole view, close with 60 Huts, draws / tris | — | 138 / **3.69M** |
+| Kin CPU: animation per frame | — | close 2.01 ms · mid 0.67 · planet 0.71 |
+| Kin CPU: steering per 10 Hz tick | — | ~1.6–1.7 ms |
+| CPU per frame, median (no Kin → 400 Kin) | — | 7.2 → 8.3 ms |
+| Worst frame per Kin view (perf tool) | — | close 16.8 · mid 33.5 · planet 16.8 ms |
+| Flight avg / 1% low FPS | 59.93 / 57.85 | **59.92 / 57.04** |
+| Flight worst frame | 33.4 ms | 50.1 ms (2 of 6,843 frames over 20 ms) |
+
+- **60 fps average at close, mid and planet zoom with 400 Kin and 60 Huts.** Kin GPU cost is under the 2.0 ms budget at every zoom.
+- **Worst frame under 20 ms: not met in the perf tool's run.**
+  - The village recording had a 1% low of 48 and a 33 ms worst; the mid-zoom view had one 33.5 ms frame; the flight had a 50 ms and a 33 ms frame.
+  - The flight frames are main-thread render spikes (57 ms and 29 ms of `render`), with no terrain work.
+  - Two standalone 30 s recordings of the same village view had no frame over 18 ms.
+  - The first perf run (before the warm-up fix) had a 250 ms frame at mid zoom; that one is fixed.
+  - My read: the rest are early-session and one-off spikes, not a steady cost. **But it is not proven: please watch F3 in a 400-Kin village and when flying.**
+- **Triangles:** the close view is 3.69M main-view triangles with 60 Huts, well over the 1.5M guide, but the GPU time is fine (7.5 ms). The guide may need revisiting.
+- **Close-zoom Kin CPU is ~2 ms per frame,** right at the `Units` budget: the 40 CPU-posed people with IK. Lowering the IK count is the knob if this is too much.
+- **`unitsGpuMs` at planet zoom is -0.23,** which is noise (capsules only).
+
+### Shots — `docs/shots/step-07b/`
+- **Viewer** (golden hour):
+  - `turnaround-man.png`, `turnaround-woman.png`: front, three-quarter, side, back and other side;
+  - `compare.png`: r4-1 beside our front and three-quarter views;
+  - `slope-ik-off-on.png`: IK off (left) and on (right), grass hidden for this shot;
+  - `detail-levels.png`: automatic, close, mid, far and the stand-in.
+- **Game:**
+  - `walking-group-close.png`: 12 Kin sent across the village;
+  - `carry-group.png`: carrying logs;
+  - `crowd-400-mid.png`: 70 m;
+  - `golden-hour-close.png`;
+  - `night-close.png`.
+- **Rerun:** `npm run shots:kin` (new; `ONLY=turnaround,compare,slope,lods,group,crowd,carry,golden,night,video`).
+- **Videos: not made.** Playwright's screencast needs its own ffmpeg (`npx playwright install ffmpeg`). That is a download, so I have not fetched it without asking. With it installed, `ONLY=video` records `video-group-walking.webm` and `video-crowd-zoom.webm`.
+
+### Verdict — honest
+- **What works:**
+  - **In motion and in numbers, the Kin work.** From the game camera 400 Kin read as a crowd of people. They walk, run, turn, stop, idle and carry without popping. Feet stay planted on the walk, and the levels cross-fade without holes. GPU cost is under budget.
+- **What looks wrong close up, against r4-1 (this is the make-or-break gap):**
+  - **The clothes don't read as clothes.** The tunic and leggings are still close to skin colour, so from the game camera the Kin look mostly bare with a red band. In r4-1 the hide is a duller, dirtier grey-brown with strong folds, layering and wear. Ours is smooth and flat.
+  - **The sash is a flat red apron** hanging at the front. In r4-1 it is a wrapped, knotted band with a long tail.
+  - **Hair:** the cap is thin and painted-looking; braids are sparse; the tied-back cord wrap looks like a wooden block. There are small floating hair flakes above some heads.
+  - **Faces:**
+    - the face paint reads as a dark smear;
+    - beards are weak;
+    - skin is a little plastic;
+    - hands are a bit stiff;
+    - idle heads sometimes tilt.
+  - **Feet slide a little in walk-up and run** (see Tests). The run's is easy to see close up.
+  - **The slope IK works but the viewer's slope spot is gentle,** so the shot shows a modest difference.
+- **Next, if the look should come up to r4-1:** tunic shading (darker, greyer, AO in folds, dirt), a real wrapped sash, denser hair cards with roots, and face paint as thin stripes. That is a look pass, not engine work.
+
+### Time report (approximate; this step ran over several sessions)
+| | minutes |
+|---|---|
+| Reading / planning (spec, r4 art, MakeHuman and CMU formats, three source) | 40 |
+| Coding (offline tool, clothing kit, rules, renderer, viewer, wiring, tools) | 300 |
+| Tests (rules, clip loops, foot sliding) | 30 |
+| Shots / perf (3 perf runs, 4 shot runs, probes) | 60 |
+| Fixing (retargeting, clothing weights, edges, cross-fade, hitch, foot speed) | 150 |
+| **Total** | **~580** |
+
+- **Wasted time:**
+  - Most went on retargeting, where each fix showed the next bone off: about 90 minutes with stick-figure and angle dumps.
+  - Another ~20 went on the CMU start/stop clip before finding it was unusable.
+  - The first group shots aimed the camera out to sea, and the sharp resize-before-composite gotcha broke compare.png once.
+
+---
+
 ## Step 6b — The building kit and the Hut (2026-12-14)
 
 ### What was built
