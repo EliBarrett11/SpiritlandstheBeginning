@@ -54,32 +54,69 @@ try {
     { altitude: 40, seconds: 8 },
   ];
   const scale = Number(process.env.FLIGHT_SCALE || 1); // stretch the legs on slow (software) GPUs
-  console.log(`Flying ${FLIGHT.reduce((a, l) => a + l.seconds * scale, 0)} s...`);
-  await page.evaluate(() => {
-    window.__game.zoomTo(10);
-    window.__game.startRecording();
-    window.__game.autopilot({ screensPerSecond: 0.5, turnPerSecond: 0.08 });
-  });
-  for (const leg of FLIGHT) {
-    await page.evaluate((a) => window.__game.zoomTo(a), leg.altitude);
-    await sleep(leg.seconds * 1000 * scale);
+  // Several passes, each over new ground (the autopilot keeps going), since a rare hitch may not show in one.
+  const PASSES = Number(process.env.FLIGHTS || 3);
+  const passSeconds = FLIGHT.reduce((a, l) => a + l.seconds * scale, 0);
+  console.log(`Flying ${PASSES} x ${passSeconds} s...`);
+  const ff = [];
+  const fGpu = [];
+  const fDraws = [];
+  const fTris = [];
+  const passWorst = [];
+  const hitches = [];
+  for (let pass = 0; pass < PASSES; pass++) {
+    await page.evaluate(() => {
+      window.__game.zoomTo(10);
+      window.__game.startRecording();
+      window.__game.autopilot({ screensPerSecond: 0.5, turnPerSecond: 0.08 });
+    });
+    for (const leg of FLIGHT) {
+      await page.evaluate((a) => window.__game.zoomTo(a), leg.altitude);
+      await sleep(leg.seconds * 1000 * scale);
+    }
+    const r = await page.evaluate(() => {
+      window.__game.autopilot(null);
+      return window.__game.stopRecording();
+    });
+    passWorst.push(r2(Math.max(...r.frameMs)));
+    // Hitch report: for each frame over 20 ms, what the game did in that frame and the one before it.
+    // (A frame's time is measured when it starts, so the work behind a long gap is usually in the frame before.)
+    const d = r.detail;
+    const round = (x) => x && Object.fromEntries(Object.entries(x).map(([k, v]) => [k, r2(v)]));
+    for (let i = 0; i < r.frameMs.length; i++) {
+      if (r.frameMs[i] <= 20 || hitches.length >= 30) continue;
+      const before = d[i - 1];
+      const during = d[i];
+      const heapDrop = before && d[i - 2] ? d[i - 2].heapMB - before.heapMB : 0;
+      let cause = 'outside the game code (browser, compositor or OS): the frame before did little main-thread work';
+      if (before && before.cpuMs > 12) {
+        cause = `main thread busy in the frame before: ${r2(before.cpuMs)} ms (terrain ${r2(before.terrainMs)}, render ${r2(before.renderMs)}, ${before.uploads} uploads, ${before.newMeshes} new meshes)`;
+      } else if (heapDrop > 2 || (before && during && before.heapMB - during.heapMB > 2)) {
+        cause = 'garbage collection (the heap shrank sharply)';
+      } else if (r.gpuMs.length && Math.max(...r.gpuMs.slice(Math.max(0, i - 3), i + 1)) > 14) {
+        cause = 'GPU: a frame took over 14 ms of GPU time';
+      }
+      hitches.push({ pass: pass + 1, frame: i, ms: r2(r.frameMs[i]), cause, before: round(before), during: round(during) });
+    }
+    ff.push(...r.frameMs);
+    fGpu.push(...r.gpuMs);
+    fDraws.push(...r.drawCalls);
+    fTris.push(...r.triangles);
   }
-  const flightRec = await page.evaluate(() => {
-    window.__game.autopilot(null);
-    return window.__game.stopRecording();
-  });
-  const ff = flightRec.frameMs;
   const fSorted = [...ff].sort((a, b) => b - a);
   const flight = {
     legs: FLIGHT.map((l) => `${l.altitude} m for ${l.seconds * scale} s`),
+    passes: PASSES,
+    worstPerPassMs: passWorst,
     frames: ff.length,
     avgFps: r2(1000 / mean(ff)),
     low1Fps: r2(1000 / mean(fSorted.slice(0, Math.max(1, Math.floor(ff.length / 100))))),
     worstFrameMs: r2(fSorted[0]),
     framesOver20Ms: ff.filter((v) => v > 20).length,
-    avgGpuMs: r2(mean(flightRec.gpuMs)),
-    maxDrawCalls: Math.max(...flightRec.drawCalls),
-    maxTriangles: Math.max(...flightRec.triangles),
+    avgGpuMs: r2(mean(fGpu)),
+    maxDrawCalls: Math.max(...fDraws),
+    maxTriangles: Math.max(...fTris),
+    hitches,
   };
 
   const frames = rec.frameMs;
@@ -130,6 +167,7 @@ try {
     ['Triangles', result.triangles.toLocaleString('en-GB')],
     ['Ground textures GPU ms', textureCost.gpuMsForTextures ?? `n/a (frame ms ${textureCost.texturedFrameMs} textured vs ${textureCost.untexturedFrameMs} plain)`],
     ['Flight: worst ms', `${flight.worstFrameMs} (${flight.framesOver20Ms} of ${flight.frames} frames over 20 ms)`],
+    ['Flight: worst per pass', flight.worstPerPassMs.join(', ') + ' ms'],
     ['Flight: avg / 1% low FPS', `${flight.avgFps} / ${flight.low1Fps}`],
     ['Flight: max draws, tris', `${flight.maxDrawCalls}, ${flight.maxTriangles.toLocaleString('en-GB')}`],
   ];
@@ -137,6 +175,10 @@ try {
   for (const [k, v] of rows) console.log(`  ${k.padEnd(25)} ${v}`);
   console.log('\n  Budget part               measured / target ms');
   for (const b of result.budget) console.log(`  ${b.part.padEnd(26)} ${String(b.measuredMs ?? '-').padStart(6)} / ${b.targetMs}`);
+  if (flight.hitches.length) {
+    console.log(`\n  Frames over 20 ms while flying (${flight.hitches.length}):`);
+    for (const h of flight.hitches) console.log(`    pass ${h.pass}, ${h.ms} ms at ${h.during?.altitude ?? '?'} m: ${h.cause}`);
+  }
   console.log(`\nSaved ${out}`);
   if (launched.fallback) console.log('NOTE: software fallback browser, not the speed-test PC. Run `npm run perf` on the RTX PC.');
   printWrongGpuWarning(perf);

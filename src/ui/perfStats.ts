@@ -22,9 +22,26 @@ export interface PerfSnapshot {
 
 interface Sample { t: number; dt: number; gpu: number | null }
 
+/** Per-frame breakdown, recorded for the speed check's hitch report. */
+export interface FrameDetail {
+  /** Main-thread time of the whole frame callback, and of its terrain update and render() call. */
+  cpuMs: number;
+  terrainMs: number;
+  renderMs: number;
+  /** Terrain chunks uploaded this frame, and how many of them needed a brand-new mesh (new GPU buffers). */
+  uploads: number;
+  newMeshes: number;
+  /** JS heap in MB (Chrome only; a sudden drop means a garbage collection ran). */
+  heapMB: number;
+  altitude: number;
+}
+type Recording = { frameMs: number[]; gpuMs: number[]; drawCalls: number[]; triangles: number[]; detail: FrameDetail[] };
+
 export class PerfStats {
   private samples: Sample[] = [];
-  private recording: { frameMs: number[]; gpuMs: number[]; drawCalls: number[]; triangles: number[] } | null = null;
+  private recording: Recording | null = null;
+  /** Set by the frame loop just before frame(); copied into recordings. */
+  detail: FrameDetail | null = null;
   gpuMs: number | null = null;
   drawCalls = 0;
   triangles = 0;
@@ -43,14 +60,19 @@ export class PerfStats {
       if (this.gpuMs !== null) this.recording.gpuMs.push(this.gpuMs);
       this.recording.drawCalls.push(this.drawCalls);
       this.recording.triangles.push(this.triangles);
+      if (this.detail) this.recording.detail.push(this.detail);
     }
   }
 
-  startRecording(): void {
-    this.recording = { frameMs: [], gpuMs: [], drawCalls: [], triangles: [] };
+  get isRecording(): boolean {
+    return this.recording !== null;
   }
 
-  stopRecording(): { frameMs: number[]; gpuMs: number[]; drawCalls: number[]; triangles: number[] } | null {
+  startRecording(): void {
+    this.recording = { frameMs: [], gpuMs: [], drawCalls: [], triangles: [], detail: [] };
+  }
+
+  stopRecording(): Recording | null {
     const r = this.recording;
     this.recording = null;
     return r;

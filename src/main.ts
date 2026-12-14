@@ -124,13 +124,18 @@ async function boot(): Promise<void> {
       cam.rig.rotateBy(autopilot.turnPerSecond * dts);
     }
     budget.measure('Game rules and interface', () => cam.update(dts));
+    const tTerrain = performance.now();
+    const created0 = terrain.meshesCreated;
     budget.measure('Terrain', () => terrain.update(cam.camera));
+    const terrainMs = performance.now() - tTerrain;
     // The placeholder sea is a static sphere: no per-frame CPU work (its GPU cost is in the GPU total).
     budget.measure('Sea', () => {
       sea.visible = true;
     });
 
+    const tRender = performance.now();
     renderer.render(scene, cam.camera);
+    const renderMs = performance.now() - tRender;
     stats.terrainChunks = terrain.drawn;
     stats.terrainPending = terrain.pending;
     stats.drawCalls = renderer.info.render.drawCalls;
@@ -141,6 +146,17 @@ async function boot(): Promise<void> {
       });
     }
 
+    // Frame breakdown for the speed check's hitch report (only while recording, so normal play allocates nothing).
+    const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
+    stats.detail = !stats.isRecording ? null : {
+      cpuMs: performance.now() - t0,
+      terrainMs,
+      renderMs,
+      uploads: terrain.uploads,
+      newMeshes: terrain.meshesCreated - created0,
+      heapMB: mem ? mem.usedJSHeapSize / 1048576 : 0,
+      altitude: cam.rig.altitude,
+    };
     stats.frame(now, dt);
     budget.measure('Game rules and interface', () => overlay.update(now));
     budget.endFrame();

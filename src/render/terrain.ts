@@ -69,6 +69,9 @@ export class TerrainView {
   triangles = 0;
   buildMs = 0;
   uploadMs = 0;
+  /** Chunks uploaded in the last update, and brand-new meshes created so far (each makes new GPU buffers). */
+  uploads = 0;
+  meshesCreated = 0;
   /** Chunk uploads allowed per frame. */
   uploadsPerFrame = UPLOADS_PER_FRAME;
 
@@ -163,6 +166,7 @@ export class TerrainView {
       mesh.frustumCulled = false;
       mesh.matrixAutoUpdate = false;
       this.group.add(mesh);
+      this.meshesCreated++;
     }
     mesh.visible = false;
     mesh.name = d.key;
@@ -175,8 +179,10 @@ export class TerrainView {
     this.frame++;
     // Finished builds reach the GPU, a few per frame.
     const t0 = performance.now();
+    this.uploads = 0;
     for (let i = 0; i < this.uploadsPerFrame && this.arrived.length; i++) {
       this.upload(this.arrived.shift()!);
+      this.uploads++;
       if (this.uploadsPerFrame === UPLOADS_PER_FRAME && performance.now() - t0 > UPLOAD_BUDGET_MS) break;
     }
     this.uploadMs = performance.now() - t0;

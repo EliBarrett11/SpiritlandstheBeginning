@@ -16,6 +16,7 @@ const COMMON_ARGS = [
   '--disable-renderer-backgrounding',
   '--ignore-gpu-blocklist',
   '--force_high_performance_gpu', // Chrome flag: prefer the discrete GPU on dual-GPU systems
+  '--enable-precise-memory-info', // exact JS heap numbers, so the hitch report can spot garbage collections
 ];
 // Chrome on Windows has WebGPU on by default. Linux Chrome needs it switched on.
 if (process.platform === 'linux') COMMON_ARGS.push('--enable-unsafe-webgpu', '--enable-features=Vulkan');
