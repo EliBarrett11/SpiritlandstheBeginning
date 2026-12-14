@@ -28,6 +28,7 @@ import { budget } from './ui/budget';
 import { PerfStats } from './ui/perfStats';
 import { Overlay } from './ui/overlay';
 import { showGpuBadge } from './ui/gpuBadge';
+import { showVersion } from './ui/version';
 import { BuildingView, SHADOW_LAYER } from './render/buildings';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, spawnHuts, toNextStage } from './render/hutGame';
 import { BuildingPanel, type HutViewState } from './ui/buildingPanel';
@@ -48,6 +49,7 @@ async function boot(): Promise<void> {
   const { renderer, gpuInfo } = await createRenderer(app);
   console.info('[gpu]', gpuInfo);
   showGpuBadge(gpuInfo);
+  showVersion();
 
   // Deterministic game rules on a fixed 10 Hz clock. The world generates the planet's height grid from the seed.
   const seedParam = params.get('seed');
