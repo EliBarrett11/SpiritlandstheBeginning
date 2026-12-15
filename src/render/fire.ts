@@ -1,0 +1,208 @@
+/**
+ * Step 7e: fire. The Emberthrower's flames in the palms, thrown fireballs (an arc, a trail, a burst where they land),
+ * a flame trail on a swipe, and the Shade's ground fires. All particles, CPU-simulated, in two instanced meshes:
+ * flames and embers (additive, bright, so the bloom carries the glow) and smoke (normal blending, soft, dark).
+ * No lights: point lights cost every lit pixel (step 7d), and the bloom reads as the glow at game zoom.
+ */
+import * as THREE from 'three/webgpu';
+import * as tsl from 'three/tsl';
+import { R } from './terrainMath';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const { instanceColor, length, smoothstep, uv: uvNode, float } = tsl as any;
+
+interface Bit {
+  x: THREE.Vector3;
+  v: THREE.Vector3;
+  age: number;
+  life: number;
+  size: number;
+  grow: number;
+  /** Colour at birth (hot) and at death (cool); upward pull (m/s2, buoyancy); drag. */
+  c0: THREE.Color;
+  c1: THREE.Color;
+  up: number;
+  drag: number;
+}
+
+interface Ball {
+  x: THREE.Vector3;
+  v: THREE.Vector3;
+  t: number;
+}
+
+interface Blaze {
+  at: THREE.Vector3;
+  t: number;
+  life: number;
+  size: number;
+}
+
+const HOT = new THREE.Color(5.5, 3.4, 1.2);
+const WARM = new THREE.Color(3.2, 1.1, 0.25);
+const DEEP = new THREE.Color(0.6, 0.12, 0.02);
+const EMBER = new THREE.Color(4, 1.4, 0.3);
+const SMOKE0 = new THREE.Color(0.16, 0.14, 0.12);
+const SMOKE1 = new THREE.Color(0.32, 0.31, 0.3);
+
+class Particles {
+  readonly mesh: THREE.InstancedMesh;
+  readonly bits: Bit[] = [];
+  private readonly m = new THREE.Matrix4();
+  private readonly s = new THREE.Vector3();
+  private readonly c = new THREE.Color();
+  private readonly q = new THREE.Quaternion();
+  constructor(readonly max: number, additive: boolean, name: string) {
+    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, side: THREE.DoubleSide });
+    const d = length(uvNode().sub(0.5)).mul(2);
+    mat.colorNode = instanceColor;
+    mat.opacityNode = additive ? smoothstep(1, 0.0, d).pow(1.8) : smoothstep(1, 0.2, d).mul(float(0.55));
+    mat.name = name;
+    mat.fog = true;
+    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, max);
+    this.mesh.frustumCulled = false;
+    // Never zero instances (the pipeline would build the first time one appears: a hitch).
+    this.mesh.count = 1;
+    this.mesh.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0));
+    this.mesh.setColorAt(0, new THREE.Color(0, 0, 0));
+    this.mesh.name = name;
+  }
+  add(b: Bit): void {
+    if (this.bits.length >= this.max - 1) this.bits.shift();
+    this.bits.push(b);
+  }
+  update(dt: number, camera: THREE.Camera, smoke: boolean): void {
+    for (let i = this.bits.length - 1; i >= 0; i--) {
+      const b = this.bits[i];
+      b.age += dt;
+      if (b.age >= b.life) {
+        this.bits.splice(i, 1);
+        continue;
+      }
+      const up = this.s.copy(b.x).normalize();
+      b.v.multiplyScalar(Math.max(0, 1 - b.drag * dt)).addScaledVector(up, b.up * dt);
+      b.x.addScaledVector(b.v, dt);
+    }
+    this.q.copy(camera.quaternion);
+    let n = 1;
+    for (const b of this.bits) {
+      const k = b.age / b.life;
+      const env = smoke ? Math.min(1, k * 4) * (1 - k) : Math.min(1, k * 10) * (1 - k) ** 1.2;
+      const sz = (b.size + b.grow * b.age) * (smoke ? Math.min(1, (1 - k) * 3) : 1);
+      this.m.compose(b.x, this.q, this.s.set(sz, sz, sz));
+      this.mesh.setMatrixAt(n, this.m);
+      this.c.copy(b.c0).lerp(b.c1, k).multiplyScalar(smoke ? 1 : env);
+      this.mesh.setColorAt(n, this.c);
+      n++;
+    }
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+export class FireFx {
+  readonly group = new THREE.Group();
+  private readonly flames = new Particles(1400, true, 'fire-flames');
+  private readonly smoke = new Particles(500, false, 'fire-smoke');
+  private readonly balls: Ball[] = [];
+  private readonly blazes: Blaze[] = [];
+  private readonly t = new THREE.Vector3();
+  private readonly u = new THREE.Vector3();
+  /** Ground height (m above the planet radius) at a unit direction. */
+  constructor(private readonly ground: (x: number, y: number, z: number) => number) {
+    this.group.add(this.flames.mesh, this.smoke.mesh);
+    this.group.name = 'fire';
+  }
+  get count(): number { return this.flames.bits.length + this.smoke.bits.length; }
+  get fireballs(): number { return this.balls.length; }
+  get blazesOn(): number { return this.blazes.length; }
+
+  private rnd(s: number): THREE.Vector3 {
+    return this.u.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(s);
+  }
+
+  private flame(x: THREE.Vector3, v: THREE.Vector3, size: number, life: number, up = 2.2): void {
+    const hot = Math.random();
+    this.flames.add({ x: x.clone(), v: v.clone(), age: 0, life, size, grow: -size / life * 0.7, c0: hot > 0.3 ? HOT : WARM, c1: DEEP, up, drag: 2.5 });
+  }
+
+  private smokePuff(x: THREE.Vector3, size: number, life: number): void {
+    this.smoke.add({ x: x.clone(), v: this.rnd(0.3).clone(), age: 0, life, size, grow: size * 1.4, c0: SMOKE0, c1: SMOKE1, up: 0.9, drag: 1.2 });
+  }
+
+  /** Flames in a palm this frame (strength 0..1; dt for the rate). */
+  palm(at: THREE.Vector3, strength: number, dt: number): void {
+    const n = Math.random() < strength * dt * 70 ? 1 + (Math.random() < strength * 0.5 ? 1 : 0) : 0;
+    for (let i = 0; i < n; i++) this.flame(this.t.copy(at).add(this.rnd(0.05)), this.rnd(0.2), 0.05 + 0.07 * strength, 0.35 + Math.random() * 0.25, 2.6);
+    if (Math.random() < strength * dt * 1.5) this.smokePuff(this.t.copy(at).addScaledVector(at.clone().normalize(), 0.25), 0.08, 1.6);
+  }
+
+  /** A trail of flame along a swipe (the hand this frame). */
+  trail(at: THREE.Vector3, dt: number): void {
+    const n = Math.ceil(dt * 160);
+    for (let i = 0; i < n; i++) this.flame(this.t.copy(at).add(this.rnd(0.08)), this.rnd(0.4), 0.09, 0.3 + Math.random() * 0.2, 1.5);
+  }
+
+  /** A fireball from a palm to a point (world): an arc of flight time flight s. */
+  throw(from: THREE.Vector3, to: THREE.Vector3, flight = 0.9): void {
+    const up = from.clone().normalize();
+    // v so that x(t) = from + v t - 1/2 g up t^2 lands on to at t = flight (g = 9.8 along -up).
+    const v = to.clone().sub(from).divideScalar(flight).addScaledVector(up, 0.5 * 9.8 * flight);
+    this.balls.push({ x: from.clone(), v, t: 0 });
+  }
+
+  /** A fire on the ground (the Shade's), for life s. */
+  blaze(at: THREE.Vector3, life = 8, size = 1): void {
+    this.blazes.push({ at: at.clone(), t: 0, life, size });
+  }
+
+  /** A burst where a fireball lands. */
+  burst(at: THREE.Vector3): void {
+    const up = at.clone().normalize();
+    for (let i = 0; i < 46; i++) {
+      const v = this.rnd(7).clone().addScaledVector(up, 2 + Math.random() * 3);
+      this.flame(at.clone().add(this.rnd(0.2)), v, 0.18 + Math.random() * 0.16, 0.45 + Math.random() * 0.35, 1);
+    }
+    for (let i = 0; i < 18; i++) {
+      const v = this.rnd(9).clone().addScaledVector(up, 3 + Math.random() * 4);
+      this.flames.add({ x: at.clone(), v, age: 0, life: 0.9 + Math.random() * 0.8, size: 0.025, grow: 0, c0: EMBER, c1: DEEP, up: -6, drag: 0.6 });
+    }
+    for (let i = 0; i < 10; i++) this.smokePuff(at.clone().add(this.rnd(0.8)).addScaledVector(up, 0.4), 0.4, 2.5 + Math.random() * 1.5);
+    // A short fire where it landed.
+    this.blaze(at, 2.5, 0.6);
+  }
+
+  update(dt: number, camera: THREE.Camera): void {
+    for (let i = this.balls.length - 1; i >= 0; i--) {
+      const b = this.balls[i];
+      b.t += dt;
+      const up = this.t.copy(b.x).normalize();
+      b.v.addScaledVector(up, -9.8 * dt);
+      b.x.addScaledVector(b.v, dt);
+      // The ball: a hot core and a trail.
+      for (let k = 0; k < 3; k++) this.flame(b.x.clone().add(this.rnd(0.12)), this.rnd(0.6), 0.2, 0.25 + Math.random() * 0.15, 0.5);
+      if (Math.random() < dt * 20) this.smokePuff(b.x, 0.12, 1.2);
+      const d = this.u.copy(b.x).normalize();
+      const g = R + this.ground(d.x, d.y, d.z);
+      if (b.x.length() <= g + 0.1 || b.t > 4) {
+        this.burst(d.multiplyScalar(g + 0.1).clone());
+        this.balls.splice(i, 1);
+      }
+    }
+    for (let i = this.blazes.length - 1; i >= 0; i--) {
+      const z = this.blazes[i];
+      z.t += dt;
+      if (z.t >= z.life) {
+        this.blazes.splice(i, 1);
+        continue;
+      }
+      const k = Math.min(1, z.t / 0.8) * Math.min(1, (z.life - z.t) / 1.5);
+      const n = Math.random() < dt * 60 * k * z.size ? 2 : 0;
+      for (let j = 0; j < n; j++) this.flame(this.t.copy(z.at).add(this.rnd(0.6 * z.size)), this.rnd(0.3), (0.16 + Math.random() * 0.14) * z.size, 0.5 + Math.random() * 0.4, 2.2);
+      if (Math.random() < dt * 4 * k) this.smokePuff(this.t.copy(z.at).addScaledVector(z.at.clone().normalize(), 1.2), 0.3 * z.size, 3);
+    }
+    this.flames.update(dt, camera, false);
+    this.smoke.update(dt, camera, true);
+  }
+}

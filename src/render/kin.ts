@@ -7,17 +7,19 @@ import { SHADOW_LAYER, TRIBE_DYES } from './buildings';
 import { HAIR_TONES, kinLook, SKIN_TONES, type KinLook } from './kinLook';
 import { R } from './terrainMath';
 import { applyLayers, applyLook, blendPose, legacyBlendPose, halfToFloat, linkRatios, qmul, qrot, skeleton, type KinAnim, type Layers, type Q4, type Skeleton, type V3 } from './kinPose';
+import { ROLE_EMBER, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
 import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, REACT_BLOCK, type Unit } from '../sim/units';
 import { faceDown, mixPoses, movePose, ragdollPose, startRagdoll, stepRagdoll, type Ragdoll } from './kinRagdoll';
 import { chopPlacement, lowPoints, propTip, tipTrack, type Placement } from './kinProps';
 import { KinFx } from './kinFx';
+import { FireFx } from './fire';
 import { SPHERE_UNITS } from '../sim/cube';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
 const {
   abs, atan, attribute, fwidth, clamp, cross, dFdx, dFdy, dot, float, floor, Fn, fract, int, interleavedGradientNoise, inverseSqrt, ivec2,
-  cameraPosition, length, max, min, mix, normalize, screenCoordinate, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniform,
+  cameraPosition, cos, length, max, min, mix, normalize, screenCoordinate, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniform,
   uniformArray, varying, vec2, vec3, vec4, storage, instanceIndex, If,
 } = tsl as any;
 
@@ -30,7 +32,7 @@ export interface KinManifest {
   fps: number;
   framesPerBody: number;
   clips: { name: string; kind: string; loop: boolean; frames: number; rows: number; start: number; speed: number; speeds: number[]; contacts: string; source: string }[];
-  bodies: { name: string; man: boolean; height: number; age: number; head: number[][]; crown: number[]; eyes: number[]; lods: { vOff: number; vCount: number; iOff: number; iCount: number }[] }[];
+  bodies: { name: string; man: boolean; height: number; age: number; head: number[][]; crown: number[]; eyes: number[]; handTip: number[][]; lods: { vOff: number; vCount: number; iOff: number; iCount: number }[] }[];
   layout: Record<'vertices' | 'bones' | 'indices' | 'anim', { offset: number; bytes: number }>;
   hairStyles: string[];
   beardBase: number;
@@ -286,10 +288,15 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
     max(isStyle(PS.axe).mul(step(abs(propN.sub(1)), 0.5)), isStyle(PS.club).mul(step(abs(propN.sub(2)), 0.5))),
     max(isStyle(PS.stick).mul(step(abs(propN.sub(3)), 0.5)), isStyle(PS.beltAxe).mul(float(1).sub(step(abs(propN.sub(1)), 0.5)))),
   );
+  // Step 7e: iP.w = tribe + 4 role + tint; the gear mesh's vertices carry style 200 + 10 role.
+  const roleV = floor(floor(iP.w).div(4));
+  const gearShown = step(abs(style.sub(roleV.mul(10).add(200))), 0.5).mul(step(0.5, roleV));
   const shown = max(
+    gearShown,
+    max(
     max(step(style, 0.5), step(abs(style.sub(hairS)), 0.5).mul(step(style, 9.5))),
     max(max(step(abs(style.sub(beardS.add(a.manifest.beardBase))), 0.5).mul(step(0.5, beardS)), step(abs(style.sub(a.manifest.carryStyle)), 0.5).mul(carry)), propShown),
-  );
+  ));
   // Skinning: per bone a turn q and a shift t (v' = q v + t), blended over 4 bones.
   const fetch = (row: N, b: N): [N, N] => {
     const x = col0.add(int(b).mul(2));
@@ -345,7 +352,9 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const kind = vN.w;
   const ex = vE.xyz;
   const uv = vU.xy;
-  const tribe = floor(vU.z), tint = fract(vU.z);
+  const tribeRole = floor(vU.z), tint = fract(vU.z);
+  const role = floor(tribeRole.div(4));
+  const tribe = tribeRole.sub(role.mul(4));
   const looks = vU.w;
   const looks16 = looks.sub(step(63.5, looks).mul(64));
   const neckMask = floor(looks16.div(4));
@@ -354,6 +363,10 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const isShoe = isKind(kind, K.shoe), isCord = isKind(kind, K.cord), isSash = isKind(kind, K.sash), isBone = isKind(kind, K.bone);
   const isTurq = isKind(kind, K.turquoise), isWood = isKind(kind, K.wood), isStone = isKind(kind, K.stone), isWrap = isKind(kind, K.wrap);
   const isPouch = isKind(kind, K.pouch), isHair = max(isKind(kind, K.hair), isKind(kind, K.beard)), isLogs = isKind(kind, K.logs);
+  // Step 7e: the warriors' and the Wanderer's gear.
+  const isFur = isKind(kind, K.fur), isPlate = isKind(kind, K.plate), isRobe = isKind(kind, K.robe), isDark = isKind(kind, K.dark);
+  const isShield = isKind(kind, K.shield), isApron = isKind(kind, K.apron);
+  const gearTri = max(max(isFur, isRobe), max(isDark, isApron));
   const hideish = max(max(isTunic, isLeg), max(max(isShoe, isWrap), isPouch));
   // Outfit (step 7b2, from the tunic tint): 0 pale buckskin, stitched hem; 1 smoked, fringed; 2 smoked, frayed, leg
   // wraps; 3 dark smoked, laced, leg wraps.
@@ -361,11 +374,12 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const wrapsOn = step(1.5, outfit);
   // Tile layers: skin 0, suede 1, cloth 2, fur 3, rope 4, smoked hide 5, wraps 6, trims 7. Hide pieces are the smoked
   // hide; leggings of outfits 2 and 3 the wraps.
-  const layerF = isSkin.mul(0).add(hideish.mul(5)).add(isLeg.mul(wrapsOn)).add(isSash.mul(2)).add(isCord.mul(4)).add(isLogs.mul(1)).add(isWood.mul(1));
+  const layerF = isSkin.mul(0).add(hideish.mul(5)).add(isLeg.mul(wrapsOn)).add(isSash.mul(2)).add(isCord.mul(4)).add(isLogs.mul(1)).add(isWood.mul(1))
+    .add(isFur.mul(3)).add(max(isDark, max(isApron, isPlate)).mul(5)).add(max(isRobe, isShield).mul(1));
   const layer = int(layerF.add(0.5));
   // Skin and hide: projected from the rest pose (three axes, blended), so the base mesh's uv seams don't show.
   // Strips and tubes (sash, cords, wood, logs) have their own uv in metres.
-  const isTri = max(isSkin, hideish);
+  const isTri = max(max(isSkin, hideish), gearTri);
   const triSize = mix(float(0.42), float(0.2), isSkin);
   const rp = vR.xyz.div(triSize);
   const wt0 = abs(normalize(vRN)).pow(vec3(4));
@@ -414,6 +428,13 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const band = (c: number): N => smoothstep(sw.add(0.0022), float(0.0022), abs(fuv.y.sub(c)));
   const stripes = max(band(0.465), band(0.5)).mul(smoothstep(0.1, 0.12, cheek)).mul(smoothstep(0.28, 0.25, cheek));
   col = mix(col, vec3(0.42, 0.13, 0.04), stripes.mul(isSkin).mul(inFace).mul(0.85));
+  // Step 7e: the Shieldbearer's war paint, a band of ash across the eyes; the Emberthrower's soot-blackened arms.
+  const isR = (n: number): N => step(abs(role.sub(n)), 0.5);
+  const ash = smoothstep(0.035, 0.02, abs(fuv.y.sub(0.4))).mul(smoothstep(0.42, 0.36, cheek)).mul(isR(1)).mul(isSkin).mul(inFace);
+  col = mix(col, vec3(0.42, 0.4, 0.37).mul(lum.mul(0.5).add(0.75)), ash.mul(0.8));
+  const armZone = smoothstep(0.2, 0.32, abs(vR.x)).mul(step(vR.y, 1.42));
+  const soot = armZone.mul(isR(2)).mul(isSkin).mul(valueNoise2(vR.xy.mul(18)).mul(0.5).add(0.55));
+  col = mix(col, col.mul(vec3(0.22, 0.2, 0.19)), clamp(soot, 0, 1));
   // Hide: tunic from pale buckskin to smoked hide, seams darker, dirtier towards the hem; leggings and shoes darker.
   // The suede photo at half contrast (its blotches are too strong at this size), brightened.
   const suedeAvg = vec3(...a.tiles.manifest.materials[1].avgLinear);
@@ -443,7 +464,32 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const dyes = uniformArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color');
   // The sash: plant-dyed, worn cloth (step 7b2: the dye a third greyer and darker; it read as bright new fabric).
   const dye = dyes.element(int(tribe));
-  col = mix(col, mix(vec3(dot(dye, vec3(0.3, 0.59, 0.11))), dye, 0.7).mul(lum.mul(1.7).add(0.12)), isSash);
+  // Step 7e: the Shade and the Wanderer wear nothing dyed (their sash is plain worn cloth).
+  const undyed = step(3.5, role);
+  const dyeOn = mix(dye, vec3(0.3, 0.25, 0.19), undyed);
+  col = mix(col, mix(vec3(dot(dyeOn, vec3(0.3, 0.59, 0.11))), dyeOn, 0.7).mul(lum.mul(1.7).add(0.12)), isSash);
+  // Step 7e gear. Fur: bison dark brown to wolf grey (ex.y), the fur tile's own light and dark.
+  col = mix(col, tex.rgb.mul(mix(vec3(0.62, 0.46, 0.34), vec3(1.05, 1.02, 0.98), ex.y)).mul(1.1), isFur);
+  // Plate armour: rows of boiled hide (dark red-brown) with bone plates between, a dark seam at each plate's edge.
+  // (uv.x counts plates round the body; every third plate in alternate rows is bone; ex.x = metres above the row's lower edge.)
+  const plateSeam = smoothstep(0.0, 0.06, abs(fract(uv.x).sub(0.5)).mul(-1).add(0.5));
+  const plateN = floor(uv.x);
+  const isBonePlate = step(fract(plateN.add(ex.y.mul(1.5)).div(3)), 0.2);
+  const plateHide = hideTex.mul(vec3(0.55, 0.33, 0.21)).mul(mix(float(0.7), float(1.05), smoothstep(0, 0.1, ex.x)));
+  const plateCol = mix(plateHide, vec3(0.6, 0.55, 0.45).mul(lum.mul(0.5).add(0.6)), isBonePlate.mul(0.85)).mul(mix(float(0.4), float(1), plateSeam));
+  col = mix(col, plateCol, isPlate);
+  // The Truthsinger's robe: pale hide, a band of the tribe's dye at the hem, ochre spirals painted over it.
+  const spAng = atan(vR.x, vR.z);
+  const spiral = smoothstep(0.82, 0.9, sin(spAng.mul(5).add(vR.y.mul(22))).mul(sin(vR.y.mul(7))));
+  const robeCol = mix(mix(tex.rgb.mul(vec3(0.98, 0.88, 0.72)), vec3(0.4, 0.15, 0.06), spiral.mul(0.8)), mix(vec3(dot(dye, vec3(0.3, 0.59, 0.11))), dye, 0.7).mul(lum.mul(1.5).add(0.15)), step(ex.x, 0.12).mul(step(0.05, ex.x)));
+  col = mix(col, robeCol, isRobe);
+  col = mix(col, hideTex.mul(vec3(0.3, 0.29, 0.28)), isDark);
+  col = mix(col, hideTex.mul(vec3(0.42, 0.28, 0.18)).mul(mix(float(0.55), float(1), smoothstep(0, 0.4, ex.x))), isApron);
+  // Shield and drum: rawhide; the shield painted with the tribe's mark (a ring, a disc and four strokes), the drum plain.
+  const sr = ex.x, sa = ex.y;
+  const mark = max(max(step(abs(sr.sub(0.8)), 0.06), step(sr, 0.2)), step(0.92, cos(sa.mul(4))).mul(step(0.32, sr)).mul(step(sr, 0.62)));
+  const hideRaw2 = tex.rgb.mul(vec3(0.95, 0.83, 0.62));
+  col = mix(col, mix(hideRaw2, mix(vec3(dot(dye, vec3(0.3, 0.59, 0.11))), dye, 0.75).mul(0.8), mark.mul(float(1).sub(ex.z)).mul(0.9)), isShield);
   col = mix(col, vec3(0.78, 0.72, 0.6), isBone);
   col = mix(col, vec3(0.12, 0.45, 0.42), isTurq);
   col = mix(col, tex.rgb.mul(vec3(0.85, 0.62, 0.45)), isWood);
@@ -463,7 +509,9 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const strand = valueNoise2(uv.mul(vec2(90, 6))).sub(0.35).mul(mix(float(0.014), float(0.004), isKind(kind, K.beard)));
   alpha = alpha.mul(mix(float(1), max(step(ex.z, 0.001), step(strand.add(0.5), ex.z)), isHair));
   // Necklace pieces this person doesn't wear.
-  alpha = alpha.mul(float(1).sub(isBone.mul(step(0.5, fract(neckMask.div(2)))))).mul(float(1).sub(isTurq.mul(step(1.5, neckMask))));
+  // (Step 7e: the Truthsinger wears every bead.)
+  const allBeads = step(abs(role.sub(3)), 0.5);
+  alpha = alpha.mul(float(1).sub(isBone.mul(step(0.5, fract(neckMask.div(2)))).mul(float(1).sub(allBeads)))).mul(float(1).sub(isTurq.mul(step(1.5, neckMask)).mul(float(1).sub(allBeads))));
   // Ragged tunic hem: pointed tongues of different lengths round the leg (ex.y = height above the hem line).
   const ang = atan(vR.x, vR.z);
   // Above the belt (the top's neck and arm holes) only a light fray, from the field in ex.y as well.
@@ -471,6 +519,9 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const fray = valueNoise2(vec2(ang.mul(14), vR.y.mul(40))).mul(0.012);
   const tongue = mix(abs(fract(ang.mul(2.2)).sub(0.5)).mul(0.07).add(valueNoise2(vec2(ang.mul(9), 0.5)).mul(0.03)), fray, topEdge);
   alpha = alpha.mul(mix(float(1), step(tongue, ex.y), isTunic));
+  // Step 7e: ragged, torn hems on the fur, robe and wraps (ex.x = metres above the hem).
+  const torn = valueNoise2(vec2(ang.mul(16), 1.5)).mul(0.05).add(abs(fract(ang.mul(3.1)).sub(0.5)).mul(0.04));
+  alpha = alpha.mul(mix(float(1), step(torn, ex.x), max(isFur, max(isDark, isRobe)).mul(float(1).sub(step(0.99, ex.x)))));
   // Frayed sash ends.
   alpha = alpha.mul(mix(float(1), step(ex.x, valueNoise2(vec2(uv.x.mul(36), 2.5)).mul(0.1).add(0.88)), isSash));
   // Level-of-detail cross-fade (screen-door dither).
@@ -504,7 +555,9 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   // Step 7c: wet and darker below the water line (the sea is at radius R), a faint light line at the surface.
   const rW = length(vW);
   col = col.mul(mix(float(1), float(0.6), float(1).sub(smoothstep(R - 0.01, R + 0.05, rW)))).add(float(0.05).mul(float(1).sub(smoothstep(0, 0.018, abs(rW.sub(R))))));
-  const emissive = col.mul(uSunCol).mul(wrapK.mul(0.07).mul(isSkin).add(rim));
+  // Step 7e: the palms' fire lights the Emberthrower's arms and chest from below and in front (no light: a glow).
+  const fireGlow = isR(2).mul(smoothstep(0.6, 1.0, vR.y)).mul(smoothstep(1.6, 1.25, vR.y)).mul(clamp(normalize(vRN).z.add(0.3), 0, 1));
+  const emissive = col.mul(uSunCol).mul(wrapK.mul(0.07).mul(isSkin).add(rim)).add(col.mul(vec3(0.9, 0.38, 0.1)).mul(fireGlow.mul(0.55)));
   mat.colorNode = Fn(() => col)();
   mat.emissiveNode = emissive;
   // Hide, cloth, wood and stone are matt (a low roughness shows the blue sky on dark things); skin a little sheen.
@@ -627,6 +680,23 @@ interface Person {
   evF: number;
   stepPh: number;
   rippleT: number;
+  // ---- step 7e
+  /** The rules' role and a Shade's disguise; what is drawn (a disguised Shade is drawn as a Kin of that tribe). */
+  role: number;
+  disguisedAs: number;
+  drawRole: number;
+  drawTribe: number;
+  /** A held stance over the standing clips (guard, chant, sitting); sneaking (the Shade's gait). */
+  stance: string | null;
+  sneak: boolean;
+  /** The Emberthrower's fire in the palms (0..1, eased to fireWant); a timed event in the role's action. */
+  fire: number;
+  fireWant: number;
+  roleEv: { name: string; t: number; done: boolean; target: THREE.Vector3 | null } | null;
+  /** Debug: drawn in another tribe's colours (added to the tribe, mod 4). */
+  tribeShift: number;
+  /** Sitting and listening: the singer (world feet) faced. */
+  faceTo: THREE.Vector3 | null;
 }
 
 /** The person shown in the unit viewer (not from the rules). */
@@ -643,6 +713,8 @@ export interface ViewerKin {
   ik: boolean;
   /** -1 automatic, 0..2 detail level, 3 stand-in. */
   lod: number;
+  /** Step 7e: the role shown (ROLE_*; 0 Kin). */
+  role?: number;
 }
 
 export class KinView {
@@ -655,6 +727,9 @@ export class KinView {
   private closeEdge = -1;
   /** [body]: shadows from the far mesh for everyone. */
   private readonly shadowBatches: Batch[] = [];
+  /** Step 7e: [body][role - 1][slot as batches]: each role's gear (its own mesh, lods 3 + 3 (role - 1) + detail); [body][role - 1] its shadows. */
+  private readonly gearBatches: Batch[][][] = [];
+  private readonly gearShadow: Batch[][] = [];
   private readonly standIns: THREE.InstancedMesh;
   private readonly rings: THREE.InstancedMesh;
   private readonly marker: THREE.Mesh;
@@ -678,6 +753,9 @@ export class KinView {
   legacyBlend = false;
   /** Step 7c: effects (chips, dust, splashes, ripples, bubbles). */
   readonly fx = new KinFx();
+  /** Step 7e: fire (palms, fireballs, ground fires). */
+  readonly fire: FireFx;
+  fireMs = 0;
   /** Step 7c: ragdolls at once (others fall by clips), and this frame's ragdoll and pose CPU (ms). */
   static readonly MAX_RAGDOLLS = 20;
   ragdollMs = 0;
@@ -760,6 +838,23 @@ export class KinView {
       sb.mesh.layers.set(SHADOW_LAYER);
       sb.mesh.receiveShadow = false;
       this.shadowBatches.push(sb);
+      const nl = this.manifest.bodies[b].lods.length;
+      if (nl >= 18) {
+        const rows: Batch[][] = [], shadows: Batch[] = [];
+        for (let r = 0; r < 5; r++) {
+          // The gear draws before the bodies (renderOrder -1): body pixels under a robe, mantle or shield fail the depth
+          // test instead of being shaded and then covered. The close crowd wears the middle detail (the posed nearest the full).
+          const row = [0, 1, 2, 3].map((slot) => this.makeBatch(b, 3 + 3 * r + [0, 1, 1, 2][slot], slot === 0 ? posed : crowd, `gear-${b}-${r + 1}-${slot}`, false));
+          for (const g of row) g.mesh.renderOrder = -1;
+          rows.push(row);
+          const gs = this.makeBatch(b, 3 + 3 * r + 2, crowd, `gear-shadow-${b}-${r + 1}`, true);
+          gs.mesh.layers.set(SHADOW_LAYER);
+          gs.mesh.receiveShadow = false;
+          shadows.push(gs);
+        }
+        this.gearBatches.push(rows);
+        this.gearShadow.push(shadows);
+      }
     }
     // Far: a simple figure per person in the tribe's colour (planet zoom).
     const fig = new THREE.CapsuleGeometry(0.2, 1.3, 3, 8, 1);
@@ -807,6 +902,8 @@ export class KinView {
     this.marker.visible = false;
     this.group.add(this.marker);
     this.group.add(this.fx.group);
+    this.fire = new FireFx((x, y, z) => this.ground(x, y, z));
+    this.group.add(this.fire.group);
   }
 
   /** Shows the move-target marker at a ground point (world). */
@@ -891,6 +988,7 @@ export class KinView {
         p.lastTick = tick;
       }
       this.takeRules(p, u, tick, alpha);
+      this.takeRole(p, u);
       p.running = u.running;
       if (u.speaking && !p.speaking) {
         p.turns++;
@@ -910,6 +1008,11 @@ export class KinView {
       nh.addScaledVector(p.dir, -nh.dot(p.dir)).normalize();
       const prevHead = p.head.clone();
       p.head.copy(nh);
+      if (p.faceTo && p.stance === 'kneel') {
+        const f = p.faceTo.clone().sub(p.dir.clone().multiplyScalar(R));
+        f.addScaledVector(p.dir, -f.dot(p.dir));
+        if (f.lengthSq() > 1e-4) p.head.copy(f.normalize());
+      }
       // Ground speed (m/s), smoothed; turn rate (rad/s).
       const sp = p.p1.distanceTo(p.p0) * R * 10;
       p.speed += (sp - p.speed) * Math.min(1, dt * 8);
@@ -930,6 +1033,8 @@ export class KinView {
       }
       p.look = v.look;
       p.tribe = v.tribe;
+      p.role = p.drawRole = v.role ?? 0;
+      p.drawTribe = v.tribe;
       // Turning the viewer's person (its facing) turns it on the spot, like a Kin in the game.
       const turn = Math.atan2(p.head.clone().cross(h).dot(d), p.head.dot(h)) / Math.max(1e-3, dt);
       p.turnRate += (turn - p.turnRate) * Math.min(1, dt * 6);
@@ -945,6 +1050,7 @@ export class KinView {
     const cam = camera.position;
     const list = [...this.people.values()];
     let tRag = 0;
+    let tFire = 0;
     this.ragdolls = 0;
     for (const p of list) {
       p.groundM = this.ground(p.dir.x, p.dir.y, p.dir.z);
@@ -957,7 +1063,15 @@ export class KinView {
       this.ragdoll(p, dt, cam);
       this.effects(p, dt, cam);
       tRag += performance.now() - tr;
+      if (p.role) {
+        const tf2 = performance.now();
+        this.roleFx(p, dt, cam);
+        tFire += performance.now() - tf2;
+      }
     }
+    const tf3 = performance.now();
+    this.fire.update(dt, camera);
+    this.fireMs = tFire + performance.now() - tf3;
     const tf = performance.now();
     this.fx.update(dt, this.ground);
     this.fxMs = performance.now() - tf;
@@ -967,8 +1081,8 @@ export class KinView {
     const dist = new Map<Person, number>();
     for (const p of list) dist.set(p, p.feet.distanceTo(cam));
     list.sort((x, y) => (dist.get(x) as number) - (dist.get(y) as number));
-    for (const row of this.batches) for (const b of row) b.n = 0;
-    for (const b of this.shadowBatches) b.n = 0;
+    for (const row of [...this.batches, ...this.gearBatches.flat()]) for (const b of row) b.n = 0;
+    for (const b of [...this.shadowBatches, ...this.gearShadow.flat()]) b.n = 0;
     let posedN = 0;
     const counts = { posed: 0, close: 0, mid: 0, far: 0, standIns: 0 };
     this.jobN = 0;
@@ -1033,12 +1147,22 @@ export class KinView {
           else if (l === 1) counts.mid++;
           else counts.far++;
         }
-        this.write(b, p, q, iA, p.fadeMul < 0.999 && levels.length === 1 ? Math.max(0.001, p.fadeMul * 0.999) : fade + other);
+        const fv = p.fadeMul < 0.999 && levels.length === 1 ? Math.max(0.001, p.fadeMul * 0.999) : fade + other;
+        this.write(b, p, q, iA, fv);
+        // Step 7e: the gear over the body, same pose.
+        if (p.drawRole > 0 && this.gearBatches.length) {
+          const g = this.gearBatches[p.look.body][p.drawRole - 1][slot];
+          if (g.n < CAP) this.write(g, p, q, iA, fv);
+        }
       }
       // Shadows: everyone from the far mesh (stand-ins cast their own).
       if (lod < 3 || forced >= 0) {
         const sb = this.shadowBatches[p.look.body];
         if (sb.n < CAP) this.write(sb, p, q, [this.slot(p), p.rowB, p.blend, 0], p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul * 0.999) : 1);
+        if (p.drawRole > 0 && this.gearShadow.length) {
+          const gs = this.gearShadow[p.look.body][p.drawRole - 1];
+          if (gs.n < CAP) this.write(gs, p, q, [this.slot(p), p.rowB, p.blend, 0], p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul * 0.999) : 1);
+        }
       }
       if (this.selected.has(p.id) && nRing < CAP) {
         const up = this.v.copy(p.dir);
@@ -1071,7 +1195,7 @@ export class KinView {
       // out of sight: WebGPU builds each pipeline (main view, shadows, AO depth) while the game loads, not with a
       // ~250 ms hitch the first time a level or the stand-ins come into view.
       this.warmFrames--;
-      for (const b of [...this.shadowBatches, ...this.batches.flat()])
+      for (const b of [...this.shadowBatches, ...this.batches.flat(), ...this.gearShadow.flat(), ...this.gearBatches.flat(2)])
         if (b.n === 0) {
           (b.inst.array as Float32Array).fill(0, 0, INST_STRIDE);
           (b.inst.array as Float32Array)[7] = 1;
@@ -1091,8 +1215,8 @@ export class KinView {
       this.marker.visible = true;
       this.markerOpacity.value = 0;
     }
-    for (const b of this.shadowBatches) this.finish(b);
-    for (const row of this.batches)
+    for (const b of [...this.shadowBatches, ...this.gearShadow.flat()]) this.finish(b);
+    for (const row of [...this.batches, ...this.gearBatches.flat()])
       for (const b of row) {
         this.finish(b);
         if (b.n) {
@@ -1115,6 +1239,7 @@ export class KinView {
       act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, ov: null,
       wading: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), ragAcc: 0, wantRag: false, gu: null, holdRow: 0,
+      role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null,
       lift: 0, sink: 0, fadeMul: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
     };
   }
@@ -1190,7 +1315,8 @@ export class KinView {
     if (v > 0.05) p.phase = (p.phase + (dt * (v / (natural * (1 - k) + wadeNatural * k))) / (cycle * (1 - k) + wadeCycle * k)) % 1;
     // Stopping: a settle step (the cycle runs on, slowing, to the next foot-down while the gait fades out).
     else if (p.mode === 'stop') p.phase = (p.phase + (dt * Math.max(0, 1 - p.modeT / 0.45)) / cycle) % 1;
-    const walkRow = this.row('walk', p.phase * (W.frames / this.manifest.fps), c);
+    // Step 7e: the Shade sneaks (bent forward, a careful step).
+    const walkRow = p.sneak ? this.row('walk-up', p.phase * (this.clip['walk-up'].frames / this.manifest.fps), c) : this.row('walk', p.phase * (W.frames / this.manifest.fps), c);
     // Step 7c: fleeing runs in panic.
     const runRow = this.row(p.act === DO_FLEE ? 'panic-run' : 'run', p.phase * (Rn.frames / this.manifest.fps), c);
     const wadeRow = this.row('wade', p.phase * wadeCycle, false);
@@ -1202,7 +1328,7 @@ export class KinView {
     };
     // Standing: talking (the speaker's clip changes with each turn), listening, or idle; a change fades over 0.6 s.
     const actName = this.actClip(p, dt);
-    const want = actName ?? (p.group
+    const want = actName ?? p.stance ?? (p.group
       ? p.speaking
         ? ['talk-a', 'talk-b', 'talk-c'][p.turns % 3]
         : ['listen-a', 'listen-b', 'listen-c'][(p.look.manner + p.group) % 3]
@@ -1384,6 +1510,217 @@ export class KinView {
     return null;
   }
 
+  // ---------------------------------------------------------------- step 7e: warriors and the Wanderer
+
+  /** The rules' role and disguise into the person; a Shade's disguise dropping (revealed) staggers it. */
+  private takeRole(p: Person, u: Unit): void {
+    const wasDisguised = p.disguisedAs >= 0;
+    const prevDisguise = p.disguisedAs;
+    if (u.role !== p.role) {
+      p.stance = null;
+      p.sneak = false;
+      p.fireWant = u.role === ROLE_EMBER ? 1 : 0;
+      p.roleEv = null;
+    }
+    p.role = u.role;
+    p.disguisedAs = u.disguisedAs;
+    if (u.disguisedAs !== prevDisguise && u.disguisedAs >= 0 && p.ust === ALIVE) this.fx.burst('puff', p.feet.clone().addScaledVector(p.dir, 0.9), 18, null, 0.9);
+    if (wasDisguised && u.disguisedAs < 0 && p.ust === ALIVE) {
+      p.ov = { name: 'flinch-back', t: 0 };
+      this.fx.burst('puff', p.feet.clone().addScaledVector(p.dir, 1.2), 16, null, 0.8);
+    }
+    p.drawRole = u.disguisedAs >= 0 ? 0 : u.role;
+    p.drawTribe = ((u.disguisedAs >= 0 ? u.disguisedAs : u.tribe) + p.tribeShift) % 4;
+    if (u.state !== ALIVE) {
+      p.stance = null;
+      p.fireWant = 0;
+    }
+  }
+
+  /** World position of a bone (and a point offset in its frame, rest metres) from this frame's rows. */
+  private boneWorld(p: Person, bone: number, off: V3 = [0, 0, 0]): THREE.Vector3 {
+    const { pos, rot } = blendPose(this.anim, p.look.body, p.rowA, p.rowB, p.blend);
+    const o = qrot(rot[bone], off);
+    const v = new THREE.Vector3(pos[bone][0] + o[0], pos[bone][1] + o[1], pos[bone][2] + o[2]).multiplyScalar(p.look.stride);
+    return v.applyQuaternion(this.frameQuat(p)).add(p.feet);
+  }
+
+  /** The palms (right, left), in the world. */
+  private palms(p: Person): [THREE.Vector3, THREE.Vector3] {
+    const B = this.manifest.bodies[p.look.body];
+    const out: THREE.Vector3[] = [];
+    for (const [k, s] of [[1, 'R'], [0, 'L']] as const) {
+      const b = this.skel.B[`wrist.${s}`];
+      const w = B.head[b], t = B.handTip[k];
+      out.push(this.boneWorld(p, b, [(t[0] - w[0]) * 0.55, (t[1] - w[1]) * 0.55, (t[2] - w[2]) * 0.55]));
+    }
+    return [out[0], out[1]];
+  }
+
+  /** Fire and the timed parts of the roles' actions. */
+  private roleFx(p: Person, dt: number, cam: THREE.Vector3): void {
+    p.fire += (p.fireWant - p.fire) * Math.min(1, dt * 1.4);
+    const near = p.feet.distanceTo(cam) < 90 && p.ust === ALIVE;
+    const ev = p.roleEv;
+    if (ev) ev.t += dt;
+    if (p.drawRole === ROLE_EMBER && near) {
+      if (p.fire > 0.03) {
+        const [r, l] = this.palms(p);
+        this.fire.palm(r, p.fire, dt);
+        this.fire.palm(l, p.fire * 0.8, dt);
+      }
+      if (ev && ev.name === 'throw' && !ev.done && ev.t > 0.5) {
+        ev.done = true;
+        const [r] = this.palms(p);
+        const to = ev.target ?? p.feet.clone().addScaledVector(p.head, 14);
+        this.fire.throw(r, to, Math.min(1.4, 0.45 + r.distanceTo(to) / 22));
+        p.fireWant = 0;
+        p.fire = 0;
+      }
+      // Re-ignite after a throw: the hands brought together, the fire grows back.
+      if (ev && ev.name === 'throw' && ev.done && ev.t > 1.6) {
+        p.roleEv = null;
+        this.roleAct(p.id, 'reignite');
+      }
+      if (ev && ev.name === 'swipe' && ev.t > 0.25 && ev.t < 0.7) this.fire.trail(this.palms(p)[0], dt);
+      if (ev && ev.name === 'reignite' && ev.t > 0.6) {
+        p.fireWant = 1;
+        p.roleEv = null;
+      }
+    }
+    if (p.drawRole === ROLE_SHADE || (p.role === ROLE_SHADE && p.disguisedAs >= 0)) {
+      if (ev && ev.name === 'set-fire' && !ev.done && ev.t > 1.1) {
+        ev.done = true;
+        const at = ev.target ?? p.feet.clone().addScaledVector(p.head, 0.7);
+        const d = at.clone().normalize();
+        this.fire.blaze(d.multiplyScalar(R + this.ground(d.x, d.y, d.z)), 9, 1);
+      }
+    }
+    if (p.drawRole === ROLE_SINGER && ev && ev.name === 'push' && !ev.done && ev.t > 0.45) {
+      ev.done = true;
+      this.fx.burst('puff', p.feet.clone().addScaledVector(p.head, 1.2).addScaledVector(p.dir, 1.1), 18, p.head, 2.2);
+    }
+    if (ev && ev.done && ev.t > 3) p.roleEv = null;
+  }
+
+  /** The people round a singer who sit and listen (ids), while the chant lasts. */
+  private readonly sitters = new Map<number, number[]>();
+
+  /**
+   * Step 7e, debug: a role's action on a unit (id). Shieldbearer: guard (held), thrust, overhead, block, shove.
+   * Emberthrower: flame (in the palms, toggled), throw (at target), reignite, swipe. Truthsinger: chant (held; the
+   * Kin within 9 m sit and listen), push. Shade: sneak (toggled), club, set-fire. Wanderer: drink, look, startle.
+   * Everyone: hurt. Returns false when the action is not this unit's.
+   */
+  roleAct(id: number, name: string, target: THREE.Vector3 | null = null): boolean {
+    const p = this.people.get(id);
+    if (!p || p.ust !== ALIVE) return false;
+    const once = (clip: string, next?: string): void => {
+      p.ov = { name: clip, t: 0, next };
+    };
+    const ev = (n: string): void => {
+      p.roleEv = { name: n, t: 0, done: false, target: target ? target.clone() : null };
+    };
+    if (name === 'hurt') {
+      once('flinch-front');
+      return true;
+    }
+    switch (p.role) {
+      case ROLE_SHIELD:
+        if (name === 'guard') p.stance = p.stance === 'club-ready' ? null : 'club-ready';
+        else if (name === 'thrust') once('club-swing-a');
+        else if (name === 'overhead') once('club-swing-b');
+        else if (name === 'block') once('block');
+        else if (name === 'shove') once('lift');
+        else return false;
+        return true;
+      case ROLE_EMBER:
+        if (name === 'flame') p.fireWant = p.fireWant > 0.5 ? 0 : 1;
+        else if (name === 'throw') {
+          if (target) p.head.copy(target.clone().sub(p.feet).addScaledVector(p.dir, -target.clone().sub(p.feet).dot(p.dir)).normalize());
+          once('club-swing-b');
+          p.fireWant = 1;
+          ev('throw');
+        } else if (name === 'reignite') {
+          once('tie');
+          ev('reignite');
+        } else if (name === 'swipe') {
+          once('club-swing-a');
+          ev('swipe');
+        } else return false;
+        return true;
+      case ROLE_SINGER:
+        if (name === 'chant') {
+          const on = p.stance !== 'talk-a';
+          p.stance = on ? 'talk-a' : null;
+          for (const sid of this.sitters.get(p.id) ?? []) {
+            const o = this.people.get(sid);
+            if (o && o.stance === 'kneel') {
+              o.stance = null;
+              o.faceTo = null;
+              if (o.ust === ALIVE) o.ov = { name: 'rise', t: 0 };
+            }
+          }
+          this.sitters.delete(p.id);
+          if (on) {
+            const ids: number[] = [];
+            for (const o of this.people.values())
+              if (o !== p && o.role !== ROLE_SINGER && o.id >= 0 && o.ust === ALIVE && o.feet.distanceTo(p.feet) < 9 && !o.stance) {
+                o.stance = 'kneel';
+                o.faceTo = p.feet.clone();
+                ids.push(o.id);
+              }
+            this.sitters.set(p.id, ids);
+          }
+        } else if (name === 'push') {
+          once('point');
+          ev('push');
+        } else return false;
+        return true;
+      case ROLE_SHADE:
+        if (name === 'sneak') p.sneak = !p.sneak;
+        else if (name === 'club') once('club-swing-b');
+        else if (name === 'set-fire') {
+          once('kneel', 'rise');
+          ev('set-fire');
+        } else return false;
+        return true;
+      case ROLE_WANDERER:
+        if (name === 'drink') once('kneel', 'rise');
+        else if (name === 'look') once('turn-left', 'turn-right');
+        else if (name === 'startle') once('flinch-front');
+        else return false;
+        return true;
+    }
+    return false;
+  }
+
+  /** Step 7e: who sits round a singer (ids). */
+  sittersOf(id: number): number[] {
+    return this.sitters.get(id) ?? [];
+  }
+
+  /** Step 7e, debug: draw a person in the next tribe's colours. */
+  cycleTribe(id: number): void {
+    const p = this.people.get(id);
+    if (p) p.tribeShift = (p.tribeShift + 1) % 4;
+  }
+
+  /** Step 7e: the actions each role has (debug pickers and keys). */
+  static readonly ROLE_ACTS: Record<number, string[]> = {
+    [ROLE_SHIELD]: ['guard', 'thrust', 'overhead', 'block', 'shove', 'hurt'],
+    [ROLE_EMBER]: ['flame', 'throw', 'reignite', 'swipe', 'hurt'],
+    [ROLE_SINGER]: ['chant', 'push', 'hurt'],
+    [ROLE_SHADE]: ['sneak', 'club', 'set-fire', 'hurt'],
+    [ROLE_WANDERER]: ['drink', 'look', 'startle', 'hurt'],
+  };
+
+  /** Step 7e: role, disguise and stance of a person (tests and tools). */
+  roleInfo(id: number): { role: number; drawRole: number; drawTribe: number; stance: string | null; fire: number; sneak: boolean; ov: string | null; man: boolean } | null {
+    const p = this.people.get(id);
+    return p ? { role: p.role, drawRole: p.drawRole, drawTribe: p.drawTribe, stance: p.stance, fire: p.fire, sneak: p.sneak, ov: p.ov?.name ?? null, man: p.look.man } : null;
+  }
+
   /** A once-clip over the rest: eased in 0.2 s and out 0.25 s; moving off cancels a gesture. */
   private overlay(p: Person, dt: number): void {
     const o = p.ov;
@@ -1403,7 +1740,8 @@ export class KinView {
     p.rowA = base;
     p.rowB = this.row(o.name, o.t, false);
     p.blend = w;
-    if (o.name.startsWith('club')) p.prop = 2;
+    // (Step 7e: not for the spear, the fire or the rattle in hand.)
+    if (o.name.startsWith('club') && (p.drawRole === 0 || p.drawRole >= 4)) p.prop = 2;
   }
 
   /**
@@ -1749,7 +2087,7 @@ export class KinView {
     const hairPack = L.hair + 16 * L.beard + 64 * L.body;
     const looks = Math.min(3.999, L.hairTone) + 4 * L.neck + (p.carryVis ? 64 : 0) + 128 * p.prop;
     A.set([
-      p.feet.x, p.feet.y, p.feet.z, p.tribe + Math.min(0.999, L.tint),
+      p.feet.x, p.feet.y, p.feet.z, p.drawTribe + 4 * p.drawRole + Math.min(0.999, L.tint),
       q.x, q.y, q.z, q.w,
       iA[0], iA[1], iA[2], iA[3],
       L.skin, hairPack, looks, Math.min(1.999, fade) + 2 * Math.round((L.stride - 0.9) * 250),

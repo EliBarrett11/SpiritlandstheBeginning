@@ -307,6 +307,99 @@ try {
     }
   }
 
+  // Step 7e: 400 mixed units: of the 400 Kin, the 120 nearest village 0's centre trained (25 Shieldbearers, 25
+  // Emberthrowers, 25 Truthsingers, 25 Shades, 20 Wanderers); 10 Emberthrowers with fire in hand, about 5 fireballs
+  // in the air (one thrown every 0.2 s, ~1 s flights). Kin + warrior GPU: everything against units hidden (the fire
+  // is in the units' group: hidden with them); fire GPU: fire shown against hidden; fire CPU from the budget.
+  const warriorCost = {};
+  {
+    const embers = await page.evaluate(() => {
+      const g = window.__game, v0 = g.villages[0];
+      const us = g.kin.units().map((u) => ({ id: u.id, d: Math.hypot(...u.p.map((x, k) => x / Math.hypot(...u.p) - v0[k])) })).sort((a, b) => a.d - b.d);
+      const ids = us.map((u) => u.id);
+      const pick = (from, n) => ids.slice(from, from + n);
+      // Spread the roles through the nearest 120 (every fifth to each role), so each is seen at every distance.
+      const near = ids.slice(0, 125);
+      const byRole = [[], [], [], [], []];
+      near.forEach((id, k) => byRole[k % 5].push(id));
+      byRole[4] = byRole[4].slice(0, 20);
+      byRole.forEach((r, k) => g.kin.train(r, k + 1));
+      void pick;
+      window.__byRole = byRole;
+      return byRole[1];
+    });
+    await sleep(800);
+    // Only 10 Emberthrowers keep fire in hand.
+    await page.evaluate((em) => em.slice(10).forEach((id) => window.__game.kin.roleAct(id, 'flame')), embers);
+    const throwing = (ids) => {
+      const g = window.__game;
+      clearInterval(window.__throwT);
+      if (!ids) return;
+      let k = 0;
+      window.__throwT = setInterval(() => {
+        const id = ids[k++ % ids.length];
+        const p = g.kin.person(id);
+        if (p) g.kin.roleAct(id, 'throw', p.feet.map((x, j) => x + p.head[j] * 12));
+      }, 200);
+    };
+    const roles = await page.evaluate(() => { const c = [0, 0, 0, 0, 0, 0]; for (const u of window.__game.kin.units()) c[u.role]++; return c; });
+    for (const [name, alt] of [['warriors-close', 6], ['warriors-mid', 70]]) {
+      await page.evaluate(({ id, alt }) => { const g = window.__game, p = g.kin.person(id); const n = Math.hypot(...p.feet); g.setView({ dir: p.feet.map((x) => x / n), altitude: alt, heading: 250 }); }, { id: embers[0], alt });
+      for (let i = 0; i < 40 && (await page.evaluate(() => window.__game.terrainPending())) > 0; i++) await sleep(500);
+      await page.evaluate(() => window.__game.setEffects({ units: true }));
+      await page.evaluate(throwing, embers.slice(0, 10));
+      await sleep(2500);
+      await page.evaluate(() => { window.__game.kin.resetTimes(); window.__game.startRecording(); });
+      let fireballs = 0, particles = 0;
+      for (let t = 0; t < AB_MS; t += 500) {
+        await sleep(500);
+        const f = await page.evaluate(() => window.__game.kin.fire());
+        fireballs = Math.max(fireballs, f.fireballs);
+        particles = Math.max(particles, f.particles);
+      }
+      const r = await page.evaluate(() => window.__game.stopRecording());
+      const b = await page.evaluate(() => ({ s: window.__game.kin.stats(), f: window.__perf.budget.find((x) => x.name === 'Fire'), u: window.__perf.budget.find((x) => x.name === 'Units') }));
+      await page.evaluate(() => window.__game.kin.showFire(false));
+      await sleep(2500);
+      await page.evaluate(() => window.__game.startRecording());
+      await sleep(AB_MS);
+      const nf = await page.evaluate(() => window.__game.stopRecording());
+      await page.evaluate(() => window.__game.kin.showFire(true));
+      const off = await fxRecord({ units: false });
+      await page.evaluate(() => window.__game.setEffects({ units: true }));
+      await page.evaluate(throwing, null);
+      // The same moment and view with the 120 untrained (plain Kin, no fire): what the warriors themselves add.
+      await page.evaluate(() => window.__byRole.forEach((r) => window.__game.kin.train(r, 0)));
+      await sleep(2500);
+      await page.evaluate(() => window.__game.startRecording());
+      await sleep(AB_MS);
+      const plain = await page.evaluate(() => window.__game.stopRecording());
+      await page.evaluate(() => window.__byRole.forEach((r, k) => window.__game.kin.train(r, k + 1)));
+      await sleep(800);
+      await page.evaluate((em) => em.slice(10).forEach((id) => window.__game.kin.roleAct(id, 'flame')), embers);
+      const on = r2(mean(r.gpuMs));
+      warriorCost[name] = {
+        plainKinGpuMs: off !== null ? r2(mean(plain.gpuMs) - off) : null,
+        warriorsAddGpuMs: r2(on - mean(plain.gpuMs)),
+        allOnGpuMs: on,
+        kinAndWarriorGpuMs: on !== null && off !== null ? r2(on - off) : null,
+        fireGpuMs: on !== null ? r2(on - mean(nf.gpuMs)) : null,
+        fireCpuMs: r2(b.f?.measuredMs),
+        unitsCpuMs: r2(b.u?.measuredMs),
+        worstFrameMs: r2(Math.max(...r.frameMs)),
+        avgFrameMs: r2(mean(r.frameMs)),
+        fps: r2(1000 / mean(r.frameMs)),
+        framesOver20ms: r.frameMs.filter((x) => x > 20).length,
+        roles,
+        fireballsMax: fireballs,
+        fireParticlesMax: particles,
+        kinTriangles: b.s.triangles,
+        kinDraws: b.s.draws,
+      };
+      console.log(name, JSON.stringify(warriorCost[name]));
+    }
+  }
+
   // Scripted flight: forward at a brisk pan speed with a gentle turn, through five zoom levels.
   const FLIGHT = [
     { altitude: 10, seconds: 8 },
@@ -415,6 +508,7 @@ try {
     hutCost,
     kinCost,
     callerCost,
+    warriorCost,
     flight,
     budget: perf.budget.map((p) => ({ part: p.name, targetMs: p.targetMs, measuredMs: r2(p.measuredMs) })),
     consoleErrors: errors.slice(0, 20),

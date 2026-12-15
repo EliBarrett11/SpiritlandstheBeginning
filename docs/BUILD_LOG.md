@@ -4,6 +4,126 @@ Newest entry at the top.
 
 ---
 
+## Step 7e — the four warriors and the Wanderer (2026-12-15)
+
+### What was built
+Every warrior is a trained Kin: it keeps that Kin's body, skin, face, hair, beard and tunic, and gets its own gear, props, paint and actions on top. Man and woman of each come from the same bake (all 8 Kin bodies).
+
+**The gear bake** (`tools/warriorGear.mjs`, part of `npm run units` → `public/units/kin.bin`):
+- Fitted to each body's own measurements (the body's width at each height, arms left out), skinned to its bones.
+- **Meshes:** each body gets a gear mesh per role and detail (lods 3 + 3 × (role − 1) + detail; close sizes from 0.7k (Emberthrower) to 3.1k (Shade) triangles). Each role's vertices carry their own style (200 + 10 × role), and the shader shows only the wearer's.
+- **Shieldbearer:** four rows of boiled-hide plates with bone plates among them; a bison-fur mantle; a hide headband with two bison horns; ash war paint across the eyes (shader); a 0.62 m round rawhide shield on a bent-wood hoop on the left forearm, painted with the tribe's mark in its dye; a 2.1 m spear with a knapped stone head, lashing and a dyed strip.
+- **Emberthrower:** a leather apron over the Kin tunic, a dyed two-band head wrap, wrapped shins; soot-blackened arms (shader); fire in both palms (see Fire).
+- **Truthsinger:** a long painted hide robe (ochre spirals, a dyed band at the hem, a torn hem); every bone and turquoise bead of the Kin necklace; a round hand drum on the left forearm; a bone rattle in the right hand.
+- **Shade:** a wolf-pelt hood with snout and ears, a dark shoulder wrap, a wrist cord. Nothing dyed: its Kin sash is drawn as plain worn cloth.
+- **Wanderer:** a ragged fur shawl and a torn fur skirt over the tunic. No tribe colour: the sash is undyed too.
+
+**In the rules** (`src/sim/units.ts`):
+- `role` (ROLE_KIN … ROLE_WANDERER) and `disguisedAs` (a tribe, −1 none) on every unit, both in the checksum.
+- Commands: `train {ids, role}` (drops any disguise); `disguise {id, tribe}` (Shades only, another tribe only); `reveal {id}`.
+- Nothing else: no combat, training costs or AI.
+
+**On screen** (`src/render/kin.ts`, `src/render/fire.ts`):
+- **Gear batches:** per body and role (posed, close, mid, far, shadow), with the same instance data and pose as the body, only for trained units. Plain Kin cost nothing extra.
+- **Draw order:** the gear draws before the bodies (renderOrder −1), so body pixels under a robe, mantle or shield fail the depth test instead of being shaded twice.
+- **Detail:** the posed nearest wear the full gear and the rest of the close crowd the middle detail.
+- The role is packed into the instance (iP.w = tribe + 4 × role + tint).
+- A disguised Shade is drawn as a plain Kin of the tribe it pretends to be, with a dust puff when the disguise goes on. On a reveal it snaps back with a stagger (flinch-back) and a puff.
+- **Actions** (debug keys or `__game.kin.roleAct`), all on the 7c clips:
+  - **Everyone:** hurt (flinch). Idle, walk, run, turn, die (fall and ragdoll) and wade come from the Kin, since they are Kin bodies.
+  - **Shieldbearer:** guard (club-ready, held), thrust (club-swing-a), overhead (club-swing-b), block, shove (lift).
+  - **Emberthrower:** flame (grow or put out), throw (club-swing-b; the fireball leaves the right palm at 0.5 s, arcs and bursts at the target; the hands re-ignite by themselves), reignite (tie), swipe (club-swing-a with a flame trail).
+  - **Truthsinger:** chant (talk-a held). Every unit within 9 m except Truthsingers kneels facing it and stops village life; when the chant stops they get up (rise). Push (point, with a puff forward).
+  - **Shade:** sneak (the walk-up clip, bent forward), club (club-swing-b with the club), set fire (kneel, rise; a fire starts on the ground in front after 1.1 s and burns 9 s).
+  - **Wanderer:** drink (kneel, rise), look round (turn left, turn right), startle (flinch). Its fleeing uses the 7c flee action (key 8).
+- **Fire** (`FireFx`): CPU particles in two instanced meshes, additive flames and embers plus soft smoke. It covers palm flames within 90 m, fireballs (an arc with a trail, a burst of flame, embers and smoke, then a short ground fire), swipe trails and ground fires. No point lights: the bloom carries the glow, and the Emberthrower's arms and chest get a warm glow in the shader.
+- **Debug keys:**
+  - Shift+1…5 trains the selected Kin as Shieldbearer, Emberthrower, Truthsinger, Shade or Wanderer; Shift+0 turns them back into Kin.
+  - With trained units selected: 1–6 play their actions at the cursor, V cycles a Shade's disguise, Shift+V reveals it ("select as enemy"), T switches the tribe they are drawn in.
+- **Hooks:** `__game.kin.train / roleAct / roleInfo / roleActs / cycleTribe / sitters / fire / units / showFire / isMan`.
+- **Budget:** "Fire" (0.3 ms target).
+
+### Tests
+- `test/warriors.test.ts` (3 new):
+  - training keeps the Kin (look seed, tribe);
+  - `disguisedAs` is deterministic, Shades only, another tribe only, reveal and retrain drop it, and it is in the checksum;
+  - every body has each role's gear in its own lods (that role only, never in the Kin's levels), near the body, with valid bones and whole weights;
+  - every clip the actions play is baked.
+- No new clips: the roles reuse the 7c clips, which `kinClips.test.ts` already checks (bone lengths, worst 100.00 %; foot slide).
+- Full `npm test`: **22 files, 166 tests, all pass.**
+
+### Perf (RTX 4070 Ti SUPER, 2560 × 1440, `docs/perf/step-07e.json`)
+**The 400 mixed units** (`warriorCost`). The scene has 269 Kin, 25 of each warrior and 20 Wanderers: the spec's 300 + 120 is 420, so the 120 are trained out of the 400. It runs after the 7c work scenes, so the Kin are still working (fights, IK, props). 10 Emberthrowers keep fire in hand, with one fireball thrown every 0.2 s (5–6 in the air).
+
+| scene | fps | worst frame | frames > 20 ms | Kin + warriors GPU | of which warriors | plain Kin (same moment) | fire GPU | fire CPU |
+|---|---|---|---|---|---|---|---|---|
+| warriors-close (6 m) | 59.95 | 16.8 ms | 0 | **4.18 ms** | 0.52 ms | 3.66 ms | 0.00 ms | 0.26 ms |
+| warriors-mid (70 m) | 59.95 | 16.8 ms | 0 | 1.26 ms | 0.13 ms | 1.13 ms | 0.03 ms | 0.03 ms |
+
+Fire particles at most: 1341 close.
+
+**The usual scenes:**
+
+| scene | result |
+|---|---|
+| main | 59.95 fps avg, 1 % low 59.52, worst 16.8 ms, GPU 6.74 ms |
+| Kin GPU | close 4.36, crowd 4.10, mid 1.22, mixed-close 3.70, mixed-mid 1.17 ms |
+| Spiritcallers | big-close 0.41 ms, big-mid 0.19 ms GPU; 59.95 fps, worst 16.8 ms |
+| flight | 59.94 fps, worst per pass [33.6, 16.8, 16.8]; the 33.6 ms frame: outside the game code |
+
+**The gate.** Kin + warriors is 4.18 ms at the closest view, which is "about 4 ms". fps and worst frame are within the gate in every warrior scene.
+
+How the gate was met (three attempts):
+1. **One gear mesh per role.** The first version drew all five roles' gear for every warrior with four of them hidden (4.83 ms). Splitting it cut the triangles from 3.5 M to 2.5 M, but the GPU time barely moved.
+2. **Measuring what the warriors add.** I added the same-moment baseline (the 120 untrained) to the scene: plain 3.47 ms, warriors +1.39 ms.
+3. **Overdraw.** The gear now draws before the bodies, and the close crowd wears the middle gear. Warriors now add +0.52 ms.
+
+**Why plain-Kin close and crowd read higher than 7d's 1.88 / 3.91 ms.** A same-script A/B of the 7d and 7e builds (same views, same moment, a fresh page) gave close 1.61 vs 1.59 and crowd 2.62 vs 2.49 ms. The plain-Kin cost did not change. The perf run's close view lands wherever Kin 0 happens to be.
+
+**Hitches.** The plain-Kin close scene had one 250 ms frame at its start in the final run (none in the two runs before it). Like the single 33–270 ms frames found in 7d with the Spiritcallers off, it is not from this step's work.
+
+### Shots and videos (`docs/shots/step-07e/`)
+- `turnaround-<unit>.png` for the five units: man (top) and woman (bottom), front, three-quarter, side and back, next to the r4 sheets.
+- `lineup.png`: the five beside a Kin, close.
+- `army.png`: the mixed army round village 0 at mid zoom.
+- `truthsinger-chant.png`: Kin and warriors kneeling round a chant.
+- Videos: `video-shieldbearer.webm`, `video-emberthrower.webm`, `video-truthsinger.webm`, `video-shade.webm`, `video-wanderer.webm`.
+
+### Honest verdict
+- **Works:** all five roles, man and woman, every action, the chant with sitters, the disguise and reveal, the fire, and the tribe switch.
+- **Looks:** the gear is simple shapes on the r4 themes. The robe, mantle and shawl read as fitted rings, not cut and draped hide. None of it is near the r4 paintings' detail (fringes, layered furs, braids). This is the first pass of the looks; 7f (clothes and hair) is the natural place to deepen it.
+- **Animations:** all reused 7c motion capture. There is no new mocap or code-made clip, so the shove is a lift, the sneak is the uphill walk, and sitting is the kneel held.
+
+### Decisions for Elliott to check
+- **Animations:** no new clips. The actions reuse 7c clips (listed above), which avoided new mocap and new retarget tests.
+- **Gear meshes:** the gear is its own mesh per body, drawn only for trained units, rather than more vertices on every Kin. The 400-crowd cost stays as it was.
+- **Listeners:** they kneel (the 7c kneel clip, held), facing the singer, rather than sitting cross-legged. Spiritcallers are never in the Kin view, so they never sit.
+- **Fire light:** no point lights for the fire. The glow comes from bloom and the shader, so the light count stays at the 7d two.
+- **The Shade's shield-less club:** the 7c club prop.
+- **The Wanderer's matted hair, bare feet and the Truthsinger's braids with feathers:** not done (hair is 7f).
+- **Tribe switch (T):** it changes only the colours drawn (a debug view); the rules' tribe is fixed.
+- **Shields carry an abstract tribe mark** (a ring, a disc and four strokes) rather than an animal picture.
+
+### Cuts (time rule)
+- No new or code-made animation clips: no shove-knockback, drum-beat arm layer, singing mouth, crouch clip or sit-down/get-up clip.
+- No Truthsinger braids or feathers, no Wanderer matted hair or bare feet, no burn scars.
+- The unit viewer (`?view=unit`) has no warrior choice; the turnarounds are taken in the game.
+- **Lineup:** the five stand as a loose group (the move command spreads them out), and the Spiritcaller is out of that frame.
+
+### Time report
+| part | minutes |
+|---|---|
+| reading and planning (spec, Kin pipeline) | 15 |
+| coding (gear bake, rules, renderer, fire, keys, hooks) | 35 |
+| tests | 5 |
+| shots and perf (4 perf runs, 3 shot runs) | 25 |
+| fixing (gear fit, shield indices, GPU gate) | 10 |
+| **total** | **about 90** |
+
+Wasted time: the first perf run measured the warriors without a baseline, so one full run (~10 min) went on finding out that the plain-Kin numbers move between runs.
+
+---
+
 ## Step 7d — the Spiritcaller (2026-12-15)
 
 ### What was built

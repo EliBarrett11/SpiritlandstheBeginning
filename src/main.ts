@@ -31,7 +31,7 @@ import { Overlay } from './ui/overlay';
 import { showGpuBadge } from './ui/gpuBadge';
 import { showVersion } from './ui/version';
 import { BuildingView, SHADOW_LAYER } from './render/buildings';
-import { CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, type Unit } from './sim/units';
+import { CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, type Unit } from './sim/units';
 import type { Building } from './sim/buildings';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, spawnHuts, toNextStage } from './render/hutGame';
 import { BuildingPanel, type HutViewState } from './ui/buildingPanel';
@@ -141,6 +141,8 @@ async function boot(): Promise<void> {
   // Step 7d: the Spiritcallers, one per tribe (?callers=N, 0 hides; by default four with any Kin).
   budget.register('Spiritcaller', 0.5);
   budget.register('Spirit light', 0.3);
+  // Step 7e: fire (palm flames, fireballs, ground fires; CPU), inside the Units time too.
+  budget.register('Fire', 0.3);
   const callers = new CallerView(await loadCaller(renderer, kinAssets, software), (x, y, z) => heightField.groundDir(x, y, z), params.get('spiritlights') === '0' ? 0 : undefined);
   scene.add(callers.group, callers.lightGroup);
   const callerParam = params.get('callers');
@@ -149,6 +151,15 @@ async function boot(): Promise<void> {
   const kinUnits: Unit[] = [], callerUnits: Unit[] = [];
   let camOverride: { pos: number[]; target: number[]; up: number[] } | null = null;
   const callerSelected = (): number[] => [...kin.selected].filter((id) => callers.callers.has(id));
+  /** Step 7e: a role's action; a chant also stops the listeners' village life (they sit facing the singer). */
+  const roleAct = (id: number, name: string, at: THREE.Vector3 | null): boolean => {
+    const ok = kin.roleAct(id, name, at);
+    const sit = kin.sittersOf(id);
+    if (ok && name === 'chant' && sit.length) world.issue({ kind: 'wander', ids: sit, on: false });
+    return ok;
+  };
+  /** Step 7e: the selected trained Kin (warriors and Wanderers). */
+  const warriorSelected = (): Unit[] => world.units.list.filter((u) => u.role > 0 && kin.selected.has(u.id));
   // CPU time of the rules' steering (inside the tick) and of the animation, for the speed check.
   const unitTimes = { steerMs: 0, steerTicks: 0, animMs: 0 };
   {
@@ -360,10 +371,37 @@ async function boot(): Promise<void> {
       else if (e.code === 'KeyT') for (const id of sc) callers.cycleTribe(id);
       return;
     }
+    // Step 7e: Shift+1..5 trains the selected Kin (Shieldbearer, Emberthrower, Truthsinger, Shade, Wanderer), Shift+0
+    // back to Kin. Selected warriors: 1..6 their actions (at the cursor), V a Shade's disguise (the next tribe's Kin),
+    // Shift+V reveal (as if selected by an enemy), T the tribe they are drawn in.
+    if (kin.selected.size && e.shiftKey && /^Digit[0-5]$/.test(e.code)) {
+      world.issue({ kind: 'train', ids: [...kin.selected], role: Number(e.code.slice(5)) });
+      return;
+    }
+    const war = warriorSelected();
+    if (war.length) {
+      const g = cam.screenToGround(pointer.x, pointer.y);
+      if (/^Digit[1-6]$/.test(e.code)) {
+        const n = Number(e.code.slice(5)) - 1;
+        for (const u of war) {
+          const name = KinView.ROLE_ACTS[u.role]?.[n];
+          if (name) roleAct(u.id, name, g ?? null);
+        }
+        return;
+      }
+      if (e.code === 'KeyV') {
+        for (const u of war) if (u.role === ROLE_SHADE) world.issue(e.shiftKey ? { kind: 'reveal', id: u.id } : { kind: 'disguise', id: u.id, tribe: u.disguisedAs < 0 ? (u.tribe + 1) % 4 : u.disguisedAs === (u.tribe + 3) % 4 ? -1 : (u.disguisedAs + 1) % 4 });
+        return;
+      }
+      if (e.code === 'KeyT') {
+        for (const u of war) kin.cycleTribe(u.id);
+        return;
+      }
+    }
     if (kin.selected.size && /^Digit[1-8]$/.test(e.code)) actKey(e.code);
   });
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyT' && !callerSelected().length) day.running = !day.running;
+    if (e.code === 'KeyT' && !callerSelected().length && !warriorSelected().length) day.running = !day.running;
     else if (e.code === 'BracketLeft') day.hour = wrapHour(day.hour - 0.5);
     else if (e.code === 'BracketRight') day.hour = wrapHour(day.hour + 0.5);
   });
@@ -479,6 +517,17 @@ async function boot(): Promise<void> {
       actKey: (code: string) => actKey(code),
       blastAt: (x: number, y: number, z: number) => world.issue({ kind: 'blast', centre: toSphere(new THREE.Vector3(x, y, z)) }),
       fx: () => kin.fx.count,
+      /** Step 7e: train (role), a role's action (at a world point), a person's role state, the role actions; fire. */
+      train: (ids: number[], role: number) => world.issue({ kind: 'train', ids, role }),
+      roleAct: (id: number, name: string, at?: number[]) => roleAct(id, name, at ? new THREE.Vector3(at[0], at[1], at[2]) : null),
+      sitters: (id: number) => kin.sittersOf(id),
+      isMan: (id: number) => kin.roleInfo(id)?.man ?? false,
+      showFire: (on: boolean) => { kin.fire.group.visible = on; },
+      roleInfo: (id: number) => kin.roleInfo(id),
+      roleActs: () => KinView.ROLE_ACTS,
+      cycleTribe: (id: number) => kin.cycleTribe(id),
+      fire: () => ({ particles: kin.fire.count, fireballs: kin.fire.fireballs, blazes: kin.fire.blazesOn, ms: kin.fireMs }),
+      units: () => world.units.list.filter((u) => u.type !== CALLER).map((u) => ({ id: u.id, role: u.role, disguisedAs: u.disguisedAs, tribe: u.tribe, p: [...u.p] })),
       /** Step 7c, tools: the drawn ground's height (m, below 0 under the sea) under a direction. */
       groundAt: (x: number, y: number, z: number) => heightField.groundDir(x, y, z),
       select: (ids: number[]) => {
@@ -659,6 +708,7 @@ async function boot(): Promise<void> {
     });
     budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, dts));
     budget.report('Spirit light', callers.stats.lightMs);
+    budget.report('Fire', kin.fireMs);
     if (autopilot) {
       cam.rig.moveBy(0, cam.rig.screenGroundSpan() * autopilot.screensPerSecond * dts);
       cam.rig.rotateBy(autopilot.turnPerSecond * dts);

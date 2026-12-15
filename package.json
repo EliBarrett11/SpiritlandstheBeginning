@@ -13,6 +13,7 @@
     "shots:huts": "npm run build && node tools/shots-huts.mjs",
     "shots:kin": "npm run build && node tools/shots-kin.mjs",
     "shots:work": "npm run build && node tools/shots-work.mjs",
+    "shots:warriors": "node tools/shots-warriors.mjs",
     "shots:caller": "npm run build && node tools/shots-caller.mjs",
     "units": "node tools/units.mjs",
     "units:caller": "node tools/caller.mjs",

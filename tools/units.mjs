@@ -22,6 +22,7 @@ import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { readObj, readTarget, readBvh, bvhPose, v3, quat } from './unitlib.mjs';
 import { makeLayers } from './kinLayers.mjs';
+import { warriorGear, pieceOfStyle, ROLE_STYLE, WKIND } from './warriorGear.mjs';
 
 const MH = 'art/src/makehuman';
 const CMU = 'art/src/cmu';
@@ -1597,7 +1598,7 @@ function writeAll(bodies, clipsPerBody) {
   const manifest = {
     note: 'Step 7b Kin: bodies from the MakeHuman base mesh (CC0), motion from the CMU motion-capture library. See docs/LICENSES.md.',
     floatsPerVertex: F, vertexLayout: 'pos3 nrm3 uv2 kind1 ex3 spring1 style1 | bones: bi4 bw4 (u8)', hairStyles: HAIR_STYLES, beardStyles: BEARD_STYLES, beardBase: BEARD_BASE, carryStyle: CARRY_STYLE, propStyles: PROP_STYLES,
-    kinds: KIND, bones: BONES.map(([n, p]) => ({ name: n, parent: p === null ? -1 : BONE_INDEX[p] })),
+    kinds: { ...KIND, ...WKIND }, bones: BONES.map(([n, p]) => ({ name: n, parent: p === null ? -1 : BONE_INDEX[p] })),
     fps: FPS, framesPerBody, animRowTexels: BONES.length * 2, clips, bodies: manifestBodies, layout,
   };
   writeFileSync(`${OUT}/kin.json`, JSON.stringify(manifest));
@@ -1632,6 +1633,11 @@ if (process.argv[1] && process.argv[1].endsWith('units.mjs')) {
       piece.append(pp);
       return piece;
     });
+    // Step 7e: the warriors' and the Wanderer's gear, a mesh of its own per detail (lods 3..5; each role's own vertex
+    // style), drawn only for them.
+    // One mesh per role and detail (lods 3 + 3 (role - 1) + detail): a warrior draws only its own gear.
+    const gear = LOD_TRIS.map((_, l) => warriorGear(src, B, Lm, l, new Piece()));
+    for (let role = 1; role <= 5; role++) levels.push(...gear.map((g) => pieceOfStyle(g, ROLE_STYLE(role))));
     bodies.push({ B, levels, eyes: Lm.eyes, tips });
     clips.push(mirrorClip(clips.find((c) => c.name === 'turn-left'), 'turn-right'));
     clips.push(mirrorClip(clips.find((c) => c.name === 'talk-a'), 'talk-c'));

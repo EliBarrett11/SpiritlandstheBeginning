@@ -52,6 +52,15 @@ export const KIN = 0;
 export const CALLER = 1;
 export const UNIT_TYPE_NAMES = ['Kin'] as const;
 
+/** Step 7e: what a Kin was trained as (looks, props and clips only; no combat rules yet). The Wanderer has no tribe. */
+export const ROLE_KIN = 0;
+export const ROLE_SHIELD = 1;
+export const ROLE_EMBER = 2;
+export const ROLE_SINGER = 3;
+export const ROLE_SHADE = 4;
+export const ROLE_WANDERER = 5;
+export const ROLE_NAMES = ['Kin', 'Shieldbearer', 'Emberthrower', 'Truthsinger', 'Shade', 'Wanderer'] as const;
+
 /** What a unit's body is doing (the renderer picks clips from this, the speed and `carrying`). */
 export const IDLE = 0;
 export const WALKING = 1;
@@ -229,14 +238,24 @@ export type UnitCommand =
   /** Step 7c, debug: a blast at a point (sphere position): every unit within blastR is thrown away from it. */
   | { readonly kind: 'blast'; readonly centre: readonly [number, number, number] }
   /** Step 7c, debug and tests: talk; the units stand where they are and start a talk group (village life). */
-  | { readonly kind: 'talk'; readonly ids: readonly number[] };
+  | { readonly kind: 'talk'; readonly ids: readonly number[] }
+  /** Step 7e, debug: Kin trained as a role (ROLE_*); they keep their body, face and hair. */
+  | { readonly kind: 'train'; readonly ids: readonly number[]; readonly role: number }
+  /** Step 7e, debug: a Shade takes the look of a Kin of another tribe (tribe -1 or its own: no disguise). */
+  | { readonly kind: 'disguise'; readonly id: number; readonly tribe: number }
+  /** Step 7e, debug: 'select as enemy' reveals a disguised Shade. */
+  | { readonly kind: 'reveal'; readonly id: number };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal']);
 
 export interface Unit {
   readonly id: number;
   readonly type: number;
   readonly tribe: number;
+  /** Step 7e: ROLE_* (a Kin's training). */
+  role: number;
+  /** Step 7e: a Shade's disguise, the tribe whose Kin it looks like (-1 none). */
+  disguisedAs: number;
   /** Home village (the friendly area of its village life). */
   readonly village: number;
   /** Seeds the look (body, skin, hair, beard, necklace, tunic tint): the same person for life, also once trained. */
@@ -674,6 +693,7 @@ export class Units {
       id: this.nextId++,
       type,
       tribe: village % 4,
+      role: ROLE_KIN, disguisedAs: -1,
       village,
       appearance: this.rng.nextInt(0x40000000),
       p, h, speed: 0, action: IDLE, carrying: false, running: false,
@@ -804,6 +824,25 @@ export class Units {
       case 'blast':
         this.blast(cmd.centre);
         break;
+      case 'train':
+        for (const id of cmd.ids) {
+          const u = this.byId(id);
+          if (u && u.type === KIN && cmd.role >= ROLE_KIN && cmd.role <= ROLE_WANDERER) {
+            u.role = cmd.role;
+            u.disguisedAs = -1;
+          }
+        }
+        break;
+      case 'disguise': {
+        const u = this.byId(cmd.id);
+        if (u && u.role === ROLE_SHADE && u.state === ALIVE) u.disguisedAs = cmd.tribe >= 0 && cmd.tribe < 4 && cmd.tribe !== u.tribe ? cmd.tribe : -1;
+        break;
+      }
+      case 'reveal': {
+        const u = this.byId(cmd.id);
+        if (u) u.disguisedAs = -1;
+        break;
+      }
       case 'talk': {
         const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE);
         for (const u of us) {
@@ -1690,6 +1729,7 @@ export class Units {
       mix(u.speed); mix(u.action); mix(u.order); mix(u.wait); mix(u.carrying ? 1 : 0); mix(u.running ? 1 : 0); mix(u.appearance);
       mix(u.activity); mix(u.group); mix(u.speaking ? 1 : 0);
       mix(u.state); mix(u.stateT); mix(u.act); mix(u.acting ? 1 : 0); mix(u.swing); mix(u.react);
+      mix(u.role); mix(u.disguisedAs);
     }
     mix(this.groups.size);
     mix(this.rng.getState());
