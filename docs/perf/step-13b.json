@@ -1,0 +1,692 @@
+{
+  "step": "step-13b",
+  "date": "2026-12-15T22:55:19.772Z",
+  "gpu": "nvidia lovelace",
+  "backend": "WebGPU",
+  "wrongGpu": false,
+  "scene": "13b: the 13a scene with the new Shade and Spiritcaller. 400 units: village 0 with 120 (100 warriors: 28 Shieldbearers, 28 Emberthrowers, 28 Truthsingers, 12 Shades (4 disguised), 4 Wanderers; 20 Kin building, chopping, living), 3 villages living (280 Kin); 20 Emberthrowers attacking 6 straw dummies (fireballs); all 4 Spiritcallers at the lodges",
+  "views": {
+    "day-closest": {
+      "hour": 10,
+      "altitude": 0,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 10.4,
+      "unitsOffGpuMs": 7.51,
+      "kinWarriorGpuMs": 2.89,
+      "frames": 481,
+      "rulesTickAvgMs": 1.56,
+      "rulesTickWorstMs": 2.6,
+      "ticks": 81,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "counts": {
+        "war": [
+          108,
+          32,
+          30,
+          31,
+          15
+        ],
+        "kin": 24,
+        "housing": 56
+      },
+      "units": 404,
+      "lines": [
+        4,
+        4,
+        4,
+        4
+      ],
+      "training": 3,
+      "made": 12,
+      "war": {
+        "dummies": 6,
+        "fire": 2031,
+        "fireballs": 9
+      },
+      "kinStats": {
+        "posed": 2,
+        "close": 124,
+        "mid": 2,
+        "far": 0,
+        "standIns": 268,
+        "draws": 31,
+        "triangles": 663080,
+        "animMs": 7781.400000602007,
+        "poseMs": 0.09999999403953552,
+        "ragdolls": 0,
+        "ragdollMs": 0,
+        "fxMs": 0.30000001192092896,
+        "fx": 253,
+        "steerMs": 1114.2999996244907,
+        "steerTicks": 681,
+        "steerWorstMs": 12.400000005960464,
+        "pathMs": 19.599999994039536,
+        "pathWorstMs": 3.5,
+        "count": 404
+      },
+      "people": {
+        "crowd": 17,
+        "near": 3,
+        "props": 20,
+        "draws": 22,
+        "triangles": 628910
+      },
+      "drawCalls": 171,
+      "triangles": 1529425,
+      "shadowDraws": 513,
+      "shadowTriangles": 3874367,
+      "peopleMs": {
+        "crowd": 0.19031944481373822,
+        "near": 0.002398809282832975,
+        "props": 0.11034411811108301,
+        "spiritcaller": 0.01982918358458496
+      },
+      "spiritcaller": {
+        "draws": 10,
+        "ms": 0,
+        "callers": 4,
+        "drawn": 4,
+        "far": 0,
+        "poseMs": 0,
+        "lightMs": 0,
+        "particles": 7,
+        "lightsOn": 4,
+        "triangles": 0
+      },
+      "work": {
+        "self": 14,
+        "carriers": 0,
+        "forSite": 0,
+        "idle": 0,
+        "sites": 14
+      },
+      "cpuMs": {
+        "units": 2.7081075425791283,
+        "fire": 0.4018361950445025,
+        "dummies": 0.024556143968327532,
+        "rules": 0.31424671309174357,
+        "portrait": 0.00879070389801943,
+        "buildings": 0.1381146038572091
+      }
+    },
+    "day-mid": {
+      "hour": 10,
+      "altitude": 70,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 8.81,
+      "unitsOffGpuMs": 5.9,
+      "kinWarriorGpuMs": 2.91,
+      "frames": 481,
+      "rulesTickAvgMs": 1.78,
+      "rulesTickWorstMs": 3.3,
+      "ticks": 80,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "counts": {
+        "war": [
+          111,
+          33,
+          31,
+          32,
+          15
+        ],
+        "kin": 21,
+        "housing": 60
+      },
+      "units": 404,
+      "lines": [
+        4,
+        4,
+        4,
+        5
+      ],
+      "training": 4,
+      "made": 15,
+      "war": {
+        "dummies": 6,
+        "fire": 280,
+        "fireballs": 0
+      },
+      "kinStats": {
+        "posed": 0,
+        "close": 123,
+        "mid": 0,
+        "far": 4,
+        "standIns": 268,
+        "draws": 31,
+        "triangles": 2323049,
+        "animMs": 9606.500000029802,
+        "poseMs": 0,
+        "ragdolls": 0,
+        "ragdollMs": 0,
+        "fxMs": 0,
+        "fx": 0,
+        "steerMs": 1404.8999997377396,
+        "steerTicks": 843,
+        "steerWorstMs": 12.400000005960464,
+        "pathMs": 20.600000023841858,
+        "pathWorstMs": 3.5,
+        "count": 404
+      },
+      "people": {
+        "crowd": 115,
+        "near": 2,
+        "props": 246,
+        "draws": 24,
+        "triangles": 2316171
+      },
+      "drawCalls": 149,
+      "triangles": 1010431,
+      "shadowDraws": 438,
+      "shadowTriangles": 3291763,
+      "peopleMs": {
+        "crowd": 0.1569327282121199,
+        "near": 0.00019628965609691138,
+        "props": 0.15537716973364493,
+        "spiritcaller": 0.014812568537254364
+      },
+      "spiritcaller": {
+        "draws": 10,
+        "ms": 0,
+        "callers": 4,
+        "drawn": 4,
+        "far": 0,
+        "poseMs": 0,
+        "lightMs": 0,
+        "particles": 6,
+        "lightsOn": 4,
+        "triangles": 0
+      },
+      "work": {
+        "self": 14,
+        "carriers": 0,
+        "forSite": 0,
+        "idle": 0,
+        "sites": 13
+      },
+      "cpuMs": {
+        "units": 1.8770715581701372,
+        "fire": 0.05867045487977648,
+        "dummies": 0.0237740959927687,
+        "rules": 0.38562163635831165,
+        "portrait": 0.007909221921463995,
+        "buildings": 0.11881351935513652
+      }
+    },
+    "day-planet": {
+      "hour": 10,
+      "altitude": 700,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 4.8,
+      "unitsOffGpuMs": 4.6,
+      "kinWarriorGpuMs": 0.2,
+      "frames": 480,
+      "rulesTickAvgMs": 1.84,
+      "rulesTickWorstMs": 2.8,
+      "ticks": 80,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "counts": {
+        "war": [
+          121,
+          36,
+          33,
+          34,
+          18
+        ],
+        "kin": 11,
+        "housing": 86
+      },
+      "units": 404,
+      "lines": [
+        1,
+        2,
+        2,
+        2
+      ],
+      "training": 4,
+      "made": 25,
+      "war": {
+        "dummies": 6,
+        "fire": 261,
+        "fireballs": 0
+      },
+      "kinStats": {
+        "posed": 0,
+        "close": 0,
+        "mid": 0,
+        "far": 0,
+        "standIns": 392,
+        "draws": 4,
+        "triangles": 338804,
+        "animMs": 13301.900000810623,
+        "poseMs": 0,
+        "ragdolls": 0,
+        "ragdollMs": 0,
+        "fxMs": 0,
+        "fx": 0,
+        "steerMs": 2266.699999690056,
+        "steerTicks": 1309,
+        "steerWorstMs": 12.400000005960464,
+        "pathMs": 23.000000059604645,
+        "pathWorstMs": 3.5,
+        "count": 404
+      },
+      "people": {
+        "crowd": 0,
+        "near": 4,
+        "props": 0,
+        "draws": 3,
+        "triangles": 338804
+      },
+      "drawCalls": 78,
+      "triangles": 711409,
+      "shadowDraws": 219,
+      "shadowTriangles": 2216087,
+      "peopleMs": {
+        "crowd": 0.0016369496391187256,
+        "near": 0.00008030408845966343,
+        "props": 9.351815156179012e-64,
+        "spiritcaller": 0.022320818662649674
+      },
+      "spiritcaller": {
+        "draws": 10,
+        "ms": 0,
+        "callers": 4,
+        "drawn": 4,
+        "far": 0,
+        "poseMs": 0,
+        "lightMs": 0,
+        "particles": 0,
+        "lightsOn": 4,
+        "triangles": 0
+      },
+      "work": {
+        "self": 14,
+        "carriers": 0,
+        "forSite": 0,
+        "idle": 0,
+        "sites": 9
+      },
+      "cpuMs": {
+        "units": 1.2483026539363726,
+        "fire": 0.04638705375496803,
+        "dummies": 0.019267681632316326,
+        "rules": 0.29524866296295427,
+        "portrait": 0.0013629117990181254,
+        "buildings": 0.08632286589376535
+      }
+    },
+    "night-closest": {
+      "hour": 21,
+      "altitude": 0,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 11.29,
+      "unitsOffGpuMs": 8.18,
+      "kinWarriorGpuMs": 3.11,
+      "frames": 480,
+      "rulesTickAvgMs": 1.8,
+      "rulesTickWorstMs": 4.4,
+      "ticks": 81,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "counts": {
+        "war": [
+          125,
+          37,
+          34,
+          35,
+          19
+        ],
+        "kin": 7,
+        "housing": 92
+      },
+      "units": 404,
+      "lines": [
+        0,
+        1,
+        1,
+        1
+      ],
+      "training": 3,
+      "made": 29,
+      "war": {
+        "dummies": 6,
+        "fire": 1836,
+        "fireballs": 5
+      },
+      "kinStats": {
+        "posed": 3,
+        "close": 124,
+        "mid": 2,
+        "far": 0,
+        "standIns": 268,
+        "draws": 35,
+        "triangles": 882900,
+        "animMs": 15268.400000482798,
+        "poseMs": 0,
+        "ragdolls": 0,
+        "ragdollMs": 0,
+        "fxMs": 0,
+        "fx": 73,
+        "steerMs": 2570.49999961257,
+        "steerTicks": 1470,
+        "steerWorstMs": 12.400000005960464,
+        "pathMs": 23.60000005364418,
+        "pathWorstMs": 3.5,
+        "count": 404
+      },
+      "people": {
+        "crowd": 21,
+        "near": 4,
+        "props": 33,
+        "draws": 26,
+        "triangles": 835817
+      },
+      "drawCalls": 175,
+      "triangles": 1548527,
+      "shadowDraws": 508,
+      "shadowTriangles": 3842649,
+      "peopleMs": {
+        "crowd": 0.14615140430429652,
+        "near": 0.0007435006686190371,
+        "props": 0.10027909987543729,
+        "spiritcaller": 0.033567750104134854
+      },
+      "spiritcaller": {
+        "draws": 11,
+        "ms": 0,
+        "callers": 4,
+        "drawn": 4,
+        "far": 0,
+        "poseMs": 0,
+        "lightMs": 0,
+        "particles": 30,
+        "lightsOn": 4,
+        "triangles": 0
+      },
+      "work": {
+        "self": 14,
+        "carriers": 0,
+        "forSite": 0,
+        "idle": 0,
+        "sites": 8
+      },
+      "cpuMs": {
+        "units": 2.2191481784878095,
+        "fire": 0.32393511996137475,
+        "dummies": 0.019962225621229943,
+        "rules": 0.32678996398716126,
+        "portrait": 0.0007937424723914044,
+        "buildings": 0.12116984365595233
+      }
+    },
+    "night-mid": {
+      "hour": 21,
+      "altitude": 70,
+      "avgFps": 58.21,
+      "avgFrameMs": 17.18,
+      "worstFrameMs": 216.8,
+      "gpuMs": 9.21,
+      "unitsOffGpuMs": 6.4,
+      "kinWarriorGpuMs": 2.81,
+      "frames": 467,
+      "rulesTickAvgMs": 2.01,
+      "rulesTickWorstMs": 4.3,
+      "ticks": 81,
+      "framesOver20Ms": 3,
+      "hitches": [
+        {
+          "frame": 371,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 10.900000005960464,
+            "terrainMs": 0.09999999403953552,
+            "renderMs": 8.5,
+            "uploads": 0,
+            "newMeshes": 0,
+            "heapMB": 808.3746118545532,
+            "altitude": 70.00000000000003
+          }
+        },
+        {
+          "frame": 372,
+          "ms": 216.8,
+          "during": {
+            "cpuMs": 11.900000005960464,
+            "terrainMs": 0,
+            "renderMs": 6.5,
+            "uploads": 0,
+            "newMeshes": 0,
+            "heapMB": 811.2837495803833,
+            "altitude": 70.00000000000003
+          }
+        },
+        {
+          "frame": 375,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 8.700000017881393,
+            "terrainMs": 0.09999999403953552,
+            "renderMs": 6.700000017881393,
+            "uploads": 0,
+            "newMeshes": 0,
+            "heapMB": 815.1734590530396,
+            "altitude": 70.00000000000003
+          }
+        }
+      ],
+      "counts": {
+        "war": [
+          128,
+          37,
+          35,
+          36,
+          20
+        ],
+        "kin": 4,
+        "housing": 98
+      },
+      "units": 404,
+      "lines": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "training": 0,
+      "made": 32,
+      "war": {
+        "dummies": 6,
+        "fire": 203,
+        "fireballs": 0
+      },
+      "kinStats": {
+        "posed": 0,
+        "close": 128,
+        "mid": 0,
+        "far": 4,
+        "standIns": 268,
+        "draws": 27,
+        "triangles": 2358117,
+        "animMs": 16972.40000113845,
+        "poseMs": 0,
+        "ragdolls": 0,
+        "ragdollMs": 0.09999999403953552,
+        "fxMs": 0,
+        "fx": 0,
+        "steerMs": 2893.799999564886,
+        "steerTicks": 1631,
+        "steerWorstMs": 12.400000005960464,
+        "pathMs": 24.700000017881393,
+        "pathWorstMs": 3.5,
+        "count": 404
+      },
+      "people": {
+        "crowd": 111,
+        "near": 3,
+        "props": 252,
+        "draws": 20,
+        "triangles": 2351239
+      },
+      "drawCalls": 152,
+      "triangles": 1016257,
+      "shadowDraws": 431,
+      "shadowTriangles": 3213691,
+      "peopleMs": {
+        "crowd": 0.16201948246311576,
+        "near": 0.00037026219467167196,
+        "props": 0.13885784832596967,
+        "spiritcaller": 0.0061113540368797695
+      },
+      "spiritcaller": {
+        "draws": 10,
+        "ms": 0,
+        "callers": 4,
+        "drawn": 4,
+        "far": 0,
+        "poseMs": 0,
+        "lightMs": 0,
+        "particles": 18,
+        "lightsOn": 4,
+        "triangles": 0
+      },
+      "work": {
+        "self": 14,
+        "carriers": 0,
+        "forSite": 5,
+        "idle": 0,
+        "sites": 6
+      },
+      "cpuMs": {
+        "units": 1.7326472196288476,
+        "fire": 0.05556416169447847,
+        "dummies": 0.02247895323427781,
+        "rules": 0.3718841570944519,
+        "portrait": 0.000046719142675687147,
+        "buildings": 0.11290168460136206
+      }
+    },
+    "night-planet": {
+      "hour": 21,
+      "altitude": 700,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 4.84,
+      "unitsOffGpuMs": 4.71,
+      "kinWarriorGpuMs": 0.13,
+      "frames": 480,
+      "rulesTickAvgMs": 1.98,
+      "rulesTickWorstMs": 3.5,
+      "ticks": 81,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "counts": {
+        "war": [
+          128,
+          37,
+          35,
+          36,
+          20
+        ],
+        "kin": 4,
+        "housing": 107
+      },
+      "units": 404,
+      "lines": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "training": 0,
+      "made": 32,
+      "war": {
+        "dummies": 6,
+        "fire": 266,
+        "fireballs": 0
+      },
+      "kinStats": {
+        "posed": 0,
+        "close": 0,
+        "mid": 0,
+        "far": 0,
+        "standIns": 400,
+        "draws": 4,
+        "triangles": 338804,
+        "animMs": 20951.10000142455,
+        "poseMs": 0,
+        "ragdolls": 0,
+        "ragdollMs": 0.09999999403953552,
+        "fxMs": 0,
+        "fx": 0,
+        "steerMs": 3831.699999690056,
+        "steerTicks": 2097,
+        "steerWorstMs": 12.400000005960464,
+        "pathMs": 26.000000059604645,
+        "pathWorstMs": 3.5,
+        "count": 404
+      },
+      "people": {
+        "crowd": 0,
+        "near": 4,
+        "props": 0,
+        "draws": 3,
+        "triangles": 338804
+      },
+      "drawCalls": 92,
+      "triangles": 719969,
+      "shadowDraws": 255,
+      "shadowTriangles": 2165923,
+      "peopleMs": {
+        "crowd": 0.005692964463334705,
+        "near": 0.007268282382716819,
+        "props": 1.2037457480324302e-63,
+        "spiritcaller": 0.02202654412736653
+      },
+      "spiritcaller": {
+        "draws": 10,
+        "ms": 0,
+        "callers": 4,
+        "drawn": 4,
+        "far": 0,
+        "poseMs": 0,
+        "lightMs": 0,
+        "particles": 0,
+        "lightsOn": 4,
+        "triangles": 0
+      },
+      "work": {
+        "self": 14,
+        "carriers": 0,
+        "forSite": 2,
+        "idle": 0,
+        "sites": 2
+      },
+      "cpuMs": {
+        "units": 1.4073347596756123,
+        "fire": 0.06705417591025593,
+        "dummies": 0.02148072100205023,
+        "rules": 0.37903794818684633,
+        "portrait": 0.00435726109397275,
+        "buildings": 0.10140145893388541
+      }
+    }
+  },
+  "errors": [
+    "warning: The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "warning: The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "warning: THREE.WebGPURenderer: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.",
+    "warning: THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed."
+  ]
+}

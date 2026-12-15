@@ -19,7 +19,8 @@ import { moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type V3 } f
 import { GameCamera, type ViewSpec } from './render/camera';
 import { settings, saveSettings } from './ui/settings';
 import { KinView, loadKin } from './render/kin';
-import { loadPeople, PeopleView } from './render/people';
+import { loadPeople, PeopleView, staffTextures } from './render/people';
+import { SpiritStaffs } from './render/staff';
 import { CallerView, loadCaller } from './render/caller';
 import { kinLook } from './render/kinLook';
 import { UnitPanel, type UnitViewState } from './ui/unitPanel';
@@ -256,8 +257,19 @@ async function boot(): Promise<void> {
     for (const s of spots) if (keep.length < 24 && keep.every((o) => Math.hypot(o.x - s.x, o.y - s.y, o.z - s.z) > 25)) keep.push(s);
     campFx.setFireflySpots(keep);
   }
+  /** Step 13b, tools: the new Spiritcallers' draws on or off (to measure them). */
+  const spiritShow: { people: boolean; staffs: THREE.Object3D | null } = { people: true, staffs: null };
   const callers = new CallerView(await loadCaller(renderer, kinAssets, software), (x, y, z) => heightField.groundDir(x, y, z), params.get('spiritlights') === '0' ? 0 : undefined);
   scene.add(callers.group, callers.lightGroup);
+  // Step 13b: the new Spiritcaller (the KinWoman in her tribe's mask and headdress, her spirit staff), drawn with the people.
+  {
+    const staffs = new SpiritStaffs(await staffTextures());
+    scene.add(staffs.group);
+    callers.setPeople(people, staffs);
+    kin.morePeople = (v) => { if (spiritShow.people) callers.drawPeople(v); };
+    spiritShow.staffs = staffs.group;
+    budget.register('spiritcaller-people', 0.2);
+  }
   const callerParam = params.get('callers');
   const callerCount = callerParam === null ? (standInCount > 0 && !unitView ? 4 : 0) : Math.max(0, Number(callerParam) | 0);
   for (let v = 0; v < Math.min(4, callerCount); v++) world.issue({ kind: 'spawnCaller', village: v });
@@ -879,6 +891,9 @@ async function boot(): Promise<void> {
       tribe: (id: number, t: number) => callers.tribeOf.set(id, t),
       info: (id: number) => callers.info(id),
       stats: () => callers.stats,
+      /** Step 13b: her own draws (garments, staves, glows) and CPU (ms) this frame. */
+      draws: () => ({ draws: callers.peopleDraws, ms: callers.peopleMs }),
+      show: (people: boolean, staffs: boolean) => { spiritShow.people = people; if (spiritShow.staffs) spiritShow.staffs.visible = staffs; },
       move: (ids: number[], x: number, y: number, z: number) => world.issue({ kind: 'moveUnits', ids, target: toSphere(new THREE.Vector3(x, y, z)) }),
       select: (ids: number[]) => { kin.selected.clear(); for (const id of ids) kin.selected.add(id); },
       setViewer: (v: CallerView['viewer']) => { callers.viewer = v; },
@@ -914,6 +929,8 @@ async function boot(): Promise<void> {
       fx: () => kin.fx.count,
       /** Step 7e: train (role), a role's action (at a world point), a person's role state, the role actions; fire. */
       train: (ids: number[], role: number) => world.issue({ kind: 'train', ids, role }),
+      /** Step 13b: whose eyes the Shades' disguises are seen with (a village; tools only). */
+      viewerVillage: (v: number) => { kin.viewerVillage = v; },
       roleAct: (id: number, name: string, at?: number[]) => roleAct(id, name, at ? new THREE.Vector3(at[0], at[1], at[2]) : null),
       sitters: (id: number) => kin.sittersOf(id),
       isMan: (id: number) => kin.roleInfo(id)?.man ?? false,
@@ -1469,7 +1486,11 @@ async function boot(): Promise<void> {
       callerUnits.length = 0;
       for (const u of world.units.list) (u.type === CALLER ? callerUnits : kinUnits).push(u);
       kin.setDummies(world.units.dummies, world.tick);
+      // Step 13b: the Spiritcallers first (their stones take the first lights; the Kin's view then draws them).
+      budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, unitDt));
+      kin.reservedLights = callers.nearLights;
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
+      budget.report('spiritcaller-people', callers.peopleMs);
       kin.computePoses(renderer);
       budget.report('people-crowd', kin.newMs.crowd);
       budget.report('people-near', people.nearMs);
@@ -1478,7 +1499,6 @@ async function boot(): Promise<void> {
       unitTimes.animMs += performance.now() - tA;
     });
     budget.measure('Dummies', () => dummies.update(world.units.dummies, unitDt));
-    budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, unitDt));
     budget.report('Spirit light', callers.stats.lightMs);
     budget.report('Fire', kin.fireMs);
     if (autopilot) {
@@ -1763,6 +1783,7 @@ async function boot(): Promise<void> {
       newMeshes: terrain.meshesCreated - created0,
       heapMB: mem ? mem.usedJSHeapSize / 1048576 : 0,
       altitude: cam.rig.altitude,
+      programs: renderer.info.memory.programs,
     };
     stats.frame(now, dt);
     budget.measure('Game rules and interface', () => overlay.update(now));

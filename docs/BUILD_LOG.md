@@ -4,6 +4,128 @@ Newest entry at the top.
 
 ---
 
+## Step 13b: the new Shade and Spiritcaller (2026-12-15)
+
+**What was built.** The Shade and the Spiritcaller are now drawn as the new people, on 13a's renderer (PeopleView, merged near materials, shadow LOD, crowd instancing), extended rather than rebuilt. The Wanderer keeps its old model. No new rules, buildings, spells or animations.
+
+**Part 0: data.**
+- Pulled `C:\SpiritlandsPeople`, then ran `npm run people`.
+- The new files load:
+  - the Shade's outfit and skin (`*_shade*`, `u6_*`);
+  - the Spiritcaller's outfit (`woman_spirit.json`, `u7_*`, `u7b_<tribe>_*`, `u7s_*`);
+  - the clips with `shade-stand` and `spirit-stand`.
+- `check:people` was widened to these name patterns and still finds no MetaHuman file in the repo (956 tracked files).
+
+**Part 1: the Shade.**
+- A new crowd outfit `shade` for both bodies: `*_shade` near, `*_shade_lo` in the crowd. The ash-striped skin is swapped the way the Emberthrower's is. The dagger and its sheath are part of the outfit.
+- **Disguise** (`shadeLook` in `peopleClips.ts`):
+  - an enemy sees an ordinary Kin of the imitated tribe, in that tribe's dye;
+  - the Shade's own side sees the Shade, in its own tribe's dye;
+  - selecting it shows it as a Shade.
+
+**Part 2: the Spiritcaller** (`caller.ts`, `people.ts`, `staff.ts`).
+- Always drawn near (never in the crowd): the KinWoman in `woman_spirit.json`, scaled 1.08 (about 178 cm).
+- Her mask and headdress follow her tribe: only `cMask_<tribe>` and that tribe's `cHd_<tribe>_*` parts. The horns and brow band show for Bison only.
+- Masks and headdresses keep their own colours. The shawl, sash and other red cloth take the tribe dye.
+- **Staff:** `makeStaff` ported from the private repo's `page/staff.ts` unchanged. Its parts are merged per material into instanced meshes, one copy per Spiritcaller, placed each frame on the sword bone like the sword.
+- **Stone:** the glow sprite (0.16 + 0.015·sin(2.1t)), brighter as she casts. Its soft light (0.05 + 0.015·sin(2.1t)·sin(0.7t)) joins the shared fire light list. The Spiritcallers near the camera take the first of the 6 hand lights.
+- **Draws:** her skin and hair share the Kin women's near draws. Her garments and the staves add **10–11 draws** for all four.
+- **Selection ring and health bar:** none exist for the Spiritcaller in the game (she has no ring or bar to scale). Only her pick height was raised to her new height.
+
+**Part 3: clips.** Stand-ins (all listed in `STAND_INS`, `peopleClips.ts`):
+
+| game action | clip |
+|---|---|
+| Shade guard / ready / prowl | `shade-stand` (its own) |
+| Shade fight (club swing) | stand-in: `punch`, the dagger stays in its sheath |
+| Shade sabotage / setting a fire | stand-in: `kneel`, then `kneel-hold` |
+| Shade sneaking (moving) | stand-in: `walk` |
+| Spiritcaller idle / ready | `spirit-stand` (her own) |
+| Spiritcaller cast (small, big, channel, appear, strike) | stand-in: `point` at the target, the stone glowing brighter |
+| Spiritcaller walk, run, pray, die, wade, drown, knocked down | the normal 13a clips |
+
+- When pointing, the staff is held level, as the `point` clip holds the sword.
+
+**Tests.**
+- New `test/peopleClips13b.test.ts` (9):
+  - the Shade's outfit and stand;
+  - its action mapping;
+  - every game action has a clip, and the clips exist;
+  - the stand-in list;
+  - the disguise, three cases: an enemy sees a Kin, its own side sees the Shade, and selecting it shows the Shade;
+  - each tribe's Spiritcaller shows only its own mask and headdress (horns and brow band for Bison only);
+  - her clips.
+- Full `npm test`: 37 + 3 files, 287 + 3 tests, all pass.
+- `npm run check:people` passes.
+
+**Perf** (`npm run perf:13b`, `docs/perf/step-13b.json`; RTX 4070 Ti SUPER, WebGPU, 2560 × 1440). The scene is 400 units:
+- village 0 with 120: 100 warriors (28 Shieldbearers, 28 Emberthrowers, 28 Truthsingers, 12 Shades with 4 disguised, 4 Wanderers) and 20 Kin building, chopping and living;
+- 3 more villages living (280 Kin);
+- 20 Emberthrowers attacking 6 straw dummies;
+- all 4 Spiritcallers at the lodges.
+
+| view | fps | worst frame ms | frames > 20 ms | GPU ms | people + warriors GPU ms | draws | people draws | Spiritcaller draws | rules tick avg / worst ms |
+|---|---|---|---|---|---|---|---|---|---|
+| day-closest | 59.95 | 16.8 | 0 | 10.4 | 2.89 | 171 | 22 | 10 | 1.56 / 2.6 |
+| day-mid | 59.95 | 16.8 | 0 | 8.81 | 2.91 | 149 | 24 | 10 | 1.78 / 3.3 |
+| day-planet | 59.95 | 16.8 | 0 | 4.8 | 0.2 | 78 | 3 | 10 | 1.84 / 2.8 |
+| night-closest | 59.95 | 16.8 | 0 | 11.29 | 3.11 | 175 | 26 | 11 | 1.8 / 4.4 |
+| night-mid | 58.21 | **216.8** | **3** | 9.21 | 2.81 | 152 | 20 | 10 | 2.01 / 4.3 |
+| night-planet | 59.95 | 16.8 | 0 | 4.84 | 0.13 | 92 | 3 | 10 | 1.98 / 3.5 |
+
+- People draws stay under 40 (at most 26), plus the Spiritcallers' 10–11.
+
+**Open: single slow frames (Elliott, please decide).** The brief says no frame over 20 ms. That is not met reliably.
+- **Results across 6 runs of the 13b scene:**
+  - 2 runs: no slow frame at all;
+  - 3 runs: one or two single hitches (183–234 ms), with a few 33 ms frames beside them;
+  - 1 run: steady 33 ms frames at closest and mid zoom (38–45 fps).
+- **13a's own scene, run back to back with it: 0 slow frames in 4 runs.**
+- **What I checked:**
+  - **CPU cost:** 13b adds none measurable. The average main-thread time per frame at closest zoom is 12.8–13.0 ms for 13b against 12.4–13.3 for 13a; `render()` takes 9.6–9.8 against 9.4–9.8.
+  - **GPU cost:** the same (10.3–10.4 ms at closest zoom).
+  - **The slow frames' own work is normal.** The game's frame code takes 10–17 ms on them; the rest of the 200 ms is spent outside it.
+  - **Not garbage collection:** the heap grows through the hitch instead of dropping.
+  - **Not new shaders:** the renderer's program count is the same before and during every hitch.
+  - **Not the Spiritcallers' lights:** they go through the shared fire list, so no light switches on or off.
+  - **Hitches at the planet view too (700 m),** where no Spiritcaller or staff is close.
+- **The steady 33 ms run:** both scenes spend about 13 ms of the 16.7 ms frame on the main thread at closest zoom, so a slower pass tips them over; the same build then ran at 60 fps.
+- **One run fell to exactly 1 fps** halfway through: Chrome throttles a hidden window that way (the screen probably locked). It is not counted.
+- **Not tried yet:**
+  - a run with the staves hidden;
+  - a Chrome performance trace of a hitch, which would show what the GPU process is doing in those 200 ms.
+- **Tooling added for this:**
+  - the perf frame record now holds the renderer's program count;
+  - the 13a and 13b perf tools report the average main-thread and `render()` time per view (`mainMs`, `renderCpuMs`).
+
+**Shots** (`docs/shots/step-13b/`):
+- `close-shade.png`: the Shade man and woman close up.
+- `disguise.png`: two Shades, left as their own side sees them (hide cloaks), right as an enemy sees them (ordinary blue-tribe Kin).
+- `spirit-tribes.png`: the four tribes' Spiritcallers close up, each with her own mask and headdress.
+- `spirit-staff.png`: one with the staff in view.
+- `village.png`: game zoom over a village. She stands out by the fire (dark cloak, headdress, staff).
+- In `disguise.png`, a few near Kin show the speckled fade dither. That is 13a's near/crowd cross-fade, on ordinary Kin too, not the Shade.
+
+**Notes for Elliott:**
+- **The slow frames above:** a trace next, or accept them for now?
+- **Stroll speed (13a gap, still open):** village life strolls at 1.39 m/s (`brisk`), not 0.87 m/s (`walk`) as the 13a brief said.
+- **No selection ring or health bar for the Spiritcaller exists yet,** so none was scaled.
+- **The bone texture fold** (two clip rows per texel row; the new clips passed WebGPU's 8,192 rows) went to main with 13a-fix.
+- `GAME_STEP` is `13b`.
+
+**Time report** (minutes, estimated; 13b was paused for 13a-fix in the middle):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 40 | 150 | 20 | 75 | 70 | 355 |
+
+- **Wasted time:**
+  - About an hour chasing the single slow frames without finding the cause: seven perf runs at about 5 minutes each.
+  - A few scripted edits that failed on Windows line endings (CRLF).
+  - A wait that fired on the first line of output instead of the end of the run.
+
+---
+
 ## Step 13a-fix: selecting lodges and training (2026-12-15)
 
 **What Elliott saw on live:** clicking a finished Shield Lodge (or any military building) did nothing: no panel. Selected Kin right-clicked onto it didn't go to train.

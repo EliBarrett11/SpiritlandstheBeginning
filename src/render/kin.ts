@@ -20,7 +20,7 @@ import { SPHERE_UNITS } from '../sim/cube';
 import { ECONOMY, WAR } from '../sim/economy';
 import { seedU } from './kinLook';
 import { NEAR_M, NEAR_MAX, FADE_M, type PeopleView, type Sex } from './people';
-import { BRISK_FROM, GAITS, PEOPLE_ROLES, TWO_ROLLS_FROM_M, chopTime, clipSeconds, frameAt, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, type ClipContext } from './peopleClips';
+import { BRISK_FROM, GAITS, PEOPLE_ROLES, TWO_ROLLS_FROM_M, chopTime, clipSeconds, frameAt, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, type ClipContext } from './peopleClips';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -1070,7 +1070,7 @@ export class KinView {
     const S = SPHERE_UNITS;
     this.alpha = alpha;
     this.lastDt = dt;
-    this.palmLights = 0;
+    this.palmLights = this.reservedLights;
     for (const u of units) {
       let p = this.people.get(u.id);
       if (!p) {
@@ -1360,6 +1360,7 @@ export class KinView {
     }
     if (this.newView) {
       if (!this.newPortrait) this.newView.portrait(null);
+      this.morePeople?.(this.newView);
       const t1 = performance.now();
       this.newView.end();
       this.newMs.crowd += performance.now() - t1;
@@ -1734,8 +1735,11 @@ export class KinView {
       p.ov = { name: 'flinch-back', t: 0 };
       this.fx.burst('puff', p.feet.clone().addScaledVector(p.dir, 1.2), 16, null, 0.8);
     }
-    p.drawRole = u.disguisedAs >= 0 ? 0 : u.role;
-    p.drawTribe = ((u.disguisedAs >= 0 ? u.disguisedAs : u.tribe) + p.tribeShift) % 4;
+    // Step 13b: a disguised Shade is a Kin of the imitated tribe to its enemies; its own side (and whoever has it
+    // selected) sees the Shade. The old models (no new people) show the disguise to everyone, as before.
+    const look = this.newView ? shadeLook(u, u.village === this.viewerVillage, this.selected.has(u.id)) : { role: u.disguisedAs >= 0 ? 0 : u.role, tribe: u.disguisedAs >= 0 ? u.disguisedAs : u.tribe };
+    p.drawRole = look.role;
+    p.drawTribe = (look.tribe + p.tribeShift) % 4;
     if (u.state !== ALIVE) {
       p.stance = null;
       p.fireWant = 0;
@@ -2448,6 +2452,12 @@ export class KinView {
   private alpha = 0;
   private lastDt = 1 / 60;
   private palmLights = 0;
+  /** Step 13b: the player's village (whose Shades are seen through their disguise). */
+  viewerVillage = 0;
+  /** Step 13b: lights already taken this frame (the Spiritcallers' stones get theirs first); the limit is 6. */
+  reservedLights = 0;
+  /** Step 13b: more people for the new view this frame (the Spiritcallers), after the Kin and before the batches close. */
+  morePeople: ((v: PeopleView) => void) | null = null;
   private oldRows: { start: number; frames: number; name: string; loop: boolean }[] = [];
 
   setPeople(v: PeopleView): void {

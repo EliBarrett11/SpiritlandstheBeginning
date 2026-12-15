@@ -23,7 +23,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TRIBE_DYES, SHADOW_LAYER } from './buildings';
 import { FIRE_SHADOW_LAYER } from './fireLight';
-import { OUTFITS, punchStrikeFrame, logRestFrame, type ClipsFile, type Outfit } from './peopleClips';
+import { OUTFITS, punchStrikeFrame, logRestFrame, spiritGate, spiritKeepsColour, type ClipsFile, type DrawOutfit, type Outfit } from './peopleClips';
 import type { Placement } from './kinProps';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -106,6 +106,12 @@ function tex(name: string, srgb: boolean, size = 0): Promise<THREE.Texture> {
   return p;
 }
 
+/** Step 13b: the Spiritcaller's staff textures (crops of Elliott's staff painting). */
+export async function staffTextures(): Promise<{ wood: THREE.Texture; band: THREE.Texture; cord: THREE.Texture; cryst: THREE.Texture }> {
+  const [wood, band, cord, cryst] = await Promise.all(['wood', 'band', 'cord', 'cryst'].map((k) => tex(`u7s_${k}.jpg`, true)));
+  return { wood, band, cord, cryst };
+}
+
 interface ClipMeta { fps: number; frames: number; speed: number; hold?: boolean; q: number[][]; pelvis: number[]; prop?: any }
 interface ClipsJson extends ClipsFile { clips: Record<string, ClipMeta>; units: Record<string, { bone: string; m: number[] }> }
 interface OutfitPart { name: string; mat: string; nrm?: number[]; pos: number[]; uv: number[]; j: number[]; w: number[]; idx: number[] }
@@ -120,7 +126,15 @@ const HAIR: Record<Sex, { cards: string[]; brows: string | null; beard: string |
   man: { cards: ['Hair_S_LowPonytail_Group0_LOD2'], brows: 'Eyebrows_M_Natural_Group0_LOD0', beard: 'Beard_S_Full_Group0_LOD0', helmet: 'Hair_S_LowPonytail_Helmet_LOD5', atlas: 'Hair_S_LowPonytail' },
   woman: { cards: ['Hair_M_TwistedBraids_Group0_LOD2', 'Hair_M_TwistedBraids_Group1_LOD2'], brows: null, beard: null, helmet: 'Hair_M_TwistedBraids_Helmet_LOD3', atlas: 'Hair_M_TwistedBraids' },
 };
-const OUTFIT_FILE: Record<Outfit, string> = { kin: 'outfit', shield3: 'shield3', ember: 'ember', truth: 'truth' };
+const OUTFIT_FILE: Record<Outfit, string> = { kin: 'outfit', shield3: 'shield3', ember: 'ember', truth: 'truth', shade: 'shade' };
+/** Outfits whose crowd copy keeps the body shells (no painted small body texture for them). */
+const KEEPS_SHELL = new Set<Outfit>(['kin', 'shade']);
+/** The skins: Kin, the Emberthrower's soot, the Shade's ash stripes (textures `<who>_head_c_<x>.jpg`, `_body_c_<x>`). */
+export type SkinKind = 'kin' | 'ember' | 'shade';
+export const skinOf = (o: DrawOutfit): SkinKind => (o === 'ember' ? 'ember' : o === 'shade' ? 'shade' : 'kin');
+const SKIN_KEY: Record<SkinKind, string> = { kin: '', ember: 'E', shade: 'Sh' };
+/** The Spiritcaller: a KinWoman about 178 cm tall. */
+export const SPIRIT_SCALE = 1.08;
 /** The body shells of the warriors' outfits: painted into the small body texture for the crowd (Kin: already are). */
 const SHELL = /^(tunicTop|leggings|boot_[lr])$/;
 
@@ -139,6 +153,11 @@ const GARMENTS: Record<string, GarmentLook> = {
   tuft: { c: 'u_tuft.png', n: 'u_tuft_n.jpg', tint: [1, 1, 1], rough: 0.95, wrapU: true, wrapV: false },
   tuftPale: { c: 'u_tuft.png', n: 'u_tuft_n.jpg', tint: [1.7, 1.6, 1.5], rough: 0.95, wrapU: true, wrapV: false },
   cloth: { c: 't5_cloth_c.jpg', n: 't5_cloth_n.jpg', tint: [0.36, 0.05, 0.035], rough: 0.95, wrapU: true, wrapV: true }, // madder red (Bison)
+  // Step 13b: the Shade's dark smoked tunic, grey wolf locks; the fur linings of the Shade's cape and the Spiritcaller's cloak.
+  hideDark: { ...SUEDE, tint: [0.36, 0.31, 0.28], rough: 0.92 },
+  tuftGrey: { c: 'u_tuft.png', n: 'u_tuft_n.jpg', tint: [1.05, 1.08, 1.1], rough: 0.95, wrapU: true, wrapV: false },
+  p_scapefur: { c: 'u6_capefur.jpg', n: 'u6_capefur_n.jpg', tint: [1, 1, 1], rough: 0.95, wrapU: true, wrapV: true },
+  p_ccloakfur: { c: 'u7_cloakfur.jpg', n: 'u7_cloakfur_n.jpg', tint: [1, 1, 1], rough: 0.96, wrapU: true, wrapV: true },
 };
 // Painted pieces (ChatGPT art, keyed): [file, card (clamped both ways)].
 const PIECES: Record<string, [string, boolean]> = {
@@ -148,6 +167,13 @@ const PIECES: Record<string, [string, boolean]> = {
   p_enecklace: ['u4_necklace', true], p_epouch: ['u4_pouch', true], p_earmband: ['u4_armband', true],
 };
 for (const [k, [f, card]] of Object.entries(PIECES)) GARMENTS[k] = { c: `${f}.png`, n: `${f}_n.jpg`, tint: [1, 1, 1], rough: /necklace|fangs|yoke/.test(k) ? 0.55 : 0.88, wrapU: !card, wrapV: false };
+// Step 13b: the Shade (u6) and the Spiritcaller (u7; u7b her four tribes' headdresses), as on the test page.
+const U6: Record<string, [string, boolean]> = { swolf: ['wolfhead', true], scape: ['cape', false], shem: ['hem', false], sloin: ['loin', true], slegwrap: ['legwrap', false], sdagger: ['dagger', true], ssheath: ['sheath', true], snecklace: ['necklace', true], spouch: ['pouch', true], shairtie: ['hairtie', true] };
+for (const [k, [f, card]] of Object.entries(U6)) GARMENTS['p_' + k] = { c: `u6_${f}.png`, n: `u6_${f}_n.jpg`, tint: [1, 1, 1], rough: k === 'snecklace' || k === 'sdagger' ? 0.5 : 0.9, wrapU: !card, wrapV: false };
+const U7: Record<string, [string, boolean]> = { cmask_bison: ['mask_bison', true], cmask_heron: ['mask_heron', true], cmask_serpent: ['mask_serpent', true], cmask_owl: ['mask_owl', true], ccloak: ['cloak', false], cshawl: ['shawl', false], cskirt: ['skirt', false], cboot: ['boot', false], csash: ['sash', true], cdisc: ['disc', true], cpendants: ['pendants', true], cnecklace: ['necklace', true], ccuff1: ['cuff1', false], ccuff2: ['cuff2', false], cbundle: ['bundle', true], cbraid: ['braid', true] };
+for (const [k, [f, card]] of Object.entries(U7)) GARMENTS['p_' + k] = { c: `u7_${f}.png`, n: `u7_${f}_n.jpg`, tint: [1, 1, 1], rough: /mask|disc|pendants|necklace|ccuff/.test(k) ? 0.55 : 0.9, wrapU: !card, wrapV: false };
+for (const t of ['bison', 'heron', 'serpent', 'owl']) for (const p of ['f1', 'f2', 'f3', 'flap', 'band', 's1', 's2', 's3'])
+  GARMENTS[`p_chd_${t}_${p}`] = { c: `u7b_${t}_${p}.png`, n: `u7b_${t}_${p}_n.jpg`, tint: [1, 1, 1], rough: p[0] === 's' ? 0.55 : 0.85, wrapU: false, wrapV: false };
 
 /** Logical bone rows per texel row of the bone texture (the clips outgrew WebGPU's 8192 rows). */
 const BONE_FOLD = 2;
@@ -172,11 +198,11 @@ export interface SexData {
   punchStrike: number;
   putDownRest: number;
   pickUpLeave: number;
-  /** Crowd geometry per outfit, near parts per outfit (geometry and the material it uses). */
+  /** Crowd geometry per outfit, near parts per outfit (geometry and the material it uses); the woman also 'spirit'. */
   crowd: Record<Outfit, THREE.BufferGeometry>;
   /** The crowd's shadow caster: the coarsest body level and the helmet hair (no clothes; cheap in the 3 cascades). */
   shadow: THREE.BufferGeometry;
-  near: Record<Outfit, { geo: THREE.BufferGeometry; mat: string }[]>;
+  near: Partial<Record<DrawOutfit, { geo: THREE.BufferGeometry; mat: string }[]>>;
   /** Textures: skin (Kin and the Emberthrower's soot), small crowd textures, eye, hide masks, hair. */
   tex: Record<string, THREE.Texture>;
   eyes: { y: number };
@@ -191,7 +217,7 @@ export interface PeopleAssets {
   restRow: Record<Sex, number>;
   cols: number;
   /** Garment atlases per outfit (near: colour + normal; crowd: small colour) and each material's cell. */
-  atlas: Record<Outfit, { near: THREE.Texture; nearN: THREE.Texture; crowd: THREE.Texture; cells: Record<string, number>; grid: number; rough: number[]; wrap: number[] }>;
+  atlas: Record<DrawOutfit, { near: THREE.Texture; nearN: THREE.Texture; crowd: THREE.Texture; cells: Record<string, number>; grid: number; rough: number[]; wrap: number[]; dye: number[] }>;
   props: Record<string, THREE.BufferGeometry>;
   propTex: Record<string, THREE.Texture>;
 }
@@ -248,8 +274,8 @@ function rigid(g: THREE.BufferGeometry, col: number): THREE.BufferGeometry {
 }
 
 const ATTRS = ['position', 'normal', 'uv', 'pI', 'pW', 'part'];
-const merge = (list: THREE.BufferGeometry[]): THREE.BufferGeometry => {
-  const g = mergeGeometries(list.map((x) => plain(x, ATTRS)))!;
+const merge = (list: THREE.BufferGeometry[], extra: string[] = []): THREE.BufferGeometry => {
+  const g = mergeGeometries(list.map((x) => plain(x, [...ATTRS, ...extra])))!;
   g.computeBoundingSphere();
   return g;
 };
@@ -436,11 +462,11 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
     json<OutfitJson>(`${who}_${OUTFIT_FILE[o]}_lo.json`).then((j) => { outfits[o + '_lo'] = j; }),
   ]));
   const crowd = {} as Record<Outfit, THREE.BufferGeometry>;
-  const near = {} as Record<Outfit, { geo: THREE.BufferGeometry; mat: string }[]>;
+  const near = {} as SexData['near'];
   for (const o of OUTFITS) {
     // Crowd: head 0, body 1, eye 2, hair 3, garments 4 + their material (cells set per outfit in the atlas).
     const lo = outfits[o + '_lo'];
-    const garments = lo.parts.filter((p) => o === 'kin' || !SHELL.test(p.name)).map((p) => {
+    const garments = lo.parts.filter((p) => KEEPS_SHELL.has(o) || !SHELL.test(p.name)).map((p) => {
       const g = garmentGeometry(p, lo.joints, colOfName, toPerson);
       g.userData.mat = p.mat;
       return g;
@@ -466,6 +492,17 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
       ...(beard ? [{ geo: beard, mat: 'beard' }] : []),
       { geo: g2 as any, mat: 'garments' },
     ];
+  }
+
+  // ---- step 13b: the Spiritcaller (a woman; near only). Each part carries its tribe gate (-1: every tribe).
+  if (who === 'woman') {
+    const sp = await json<OutfitJson>('woman_spirit.json');
+    near.spirit = [{ geo: sp.parts.map((p) => {
+      const g = withPart(garmentGeometry(p, sp.joints, colOfName, toPerson), -1);
+      g.setAttribute('gate', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(spiritGate(p.name)), 1));
+      g.userData.mat = p.mat;
+      return g;
+    }) as any, mat: 'garments' }];
   }
 
   // ---- where things happen in the clips
@@ -624,6 +661,9 @@ export async function loadPeople(): Promise<PeopleAssets> {
       L('body', `${w}_body_c.jpg`, true), L('bodyN', `${w}_body_n.jpg`, false), L('bodyOrm', `${w}_body_orm.jpg`, false),
       L('headE', `${w}_head_c_ember.jpg`, true), L('bodyE', `${w}_body_c_ember.jpg`, true),
       L('headS', `${w}_head_c_s.jpg`, true), L('bodyS', `${w}_body_c_s.jpg`, true), L('headSE', `${w}_head_c_ember.jpg`, true, 512),
+      // Step 13b: the Shade's ash-striped skin (near), and small for the crowd.
+      L('headSh', `${w}_head_c_shade.jpg`, true), L('bodySh', `${w}_body_c_shade.jpg`, true),
+      L('headSSh', `${w}_head_c_shade.jpg`, true, 512), L('bodySSh', `${w}_body_c_shade.jpg`, true, 512),
       L('eye', `${w}_eye.jpg`, true), L('hairAtlas', `${HAIR[w].atlas}_hair.png`, false),
       ...(HAIR[w].brows ? [L('brows', 'Eyebrows_M_Natural_hair.png', false)] : []),
       ...(HAIR[w].beard ? [L('beard', 'Beard_S_Full_hair.png', false)] : []),
@@ -635,29 +675,38 @@ export async function loadPeople(): Promise<PeopleAssets> {
   }));
   // Garment atlases per outfit (both bodies wear the same materials).
   const atlas = {} as PeopleAssets['atlas'];
-  for (const o of OUTFITS) {
+  for (const o of [...OUTFITS, 'spirit'] as DrawOutfit[]) {
     const mats = new Set<string>();
-    for (const w of SEXES) {
-      for (const g of sexes[w].near[o].find((x) => x.mat === 'garments')!.geo as unknown as THREE.BufferGeometry[]) mats.add(g.userData.mat);
-      for (const g of (sexes[w].crowd[o] as any).garments as THREE.BufferGeometry[]) mats.add(g.userData.mat);
+    const spirit = o === 'spirit';
+    for (const w of spirit ? (['woman'] as Sex[]) : SEXES) {
+      for (const g of sexes[w].near[o]!.find((x) => x.mat === 'garments')!.geo as unknown as THREE.BufferGeometry[]) mats.add(g.userData.mat);
+      if (!spirit) for (const g of (sexes[w].crowd[o as Outfit] as any).garments as THREE.BufferGeometry[]) mats.add(g.userData.mat);
     }
     const list = [...mats];
-    const [nearA, crowdA] = await Promise.all([garmentAtlas(list, 512, true), garmentAtlas(list, 128, false)]);
+    const [nearA, crowdA] = await Promise.all([garmentAtlas(list, 512, true), spirit ? null : garmentAtlas(list, 128, false)]);
     const cells = Object.fromEntries(list.map((m, i) => [m, i]));
     atlas[o] = {
-      near: nearA.c, nearN: nearA.n!, crowd: crowdA.c, cells, grid: nearA.grid,
+      near: nearA.c, nearN: nearA.n!, crowd: crowdA?.c ?? nearA.c, cells, grid: nearA.grid,
       rough: list.map((m) => (GARMENTS[m] ?? GARMENTS.hide).rough),
       wrap: list.map((m) => { const L = GARMENTS[m] ?? GARMENTS.hide; return (L.wrapU ? 1 : 0) + (L.wrapV ? 2 : 0); }),
+      dye: list.map((m) => (spiritKeepsColour(m) ? 0 : 1)),
     };
+    if (spirit) {
+      const ng = sexes.woman.near.spirit![0];
+      ng.geo = merge((ng.geo as unknown as THREE.BufferGeometry[]).map((g) => withPart(g, 4 + cells[g.userData.mat])), ['gate']);
+      console.info(`[people] spirit: near ${ng.geo.attributes.position.count / 3} triangles, ${list.length} materials (atlas ${nearA.grid * 512} px)`);
+      continue;
+    }
     // Now the cells are known: tag the garments and merge.
     for (const w of SEXES) {
       const S = sexes[w];
-      const cg = S.crowd[o] as any;
+      const oc = o as Outfit;
+      const cg = S.crowd[oc] as any;
       const garm = (cg.garments as THREE.BufferGeometry[]).map((g) => withPart(g, 4 + cells[g.userData.mat]));
-      S.crowd[o] = merge([...(cg as THREE.BufferGeometry[]), ...garm]);
+      S.crowd[oc] = merge([...(cg as THREE.BufferGeometry[]), ...garm]);
       const tri = (g: THREE.BufferGeometry): number => (g.index ? g.index.count : g.attributes.position.count) / 3;
-      console.info(`[people] ${w} ${o}: crowd ${tri(S.crowd[o])} triangles (${(cg as THREE.BufferGeometry[]).map(tri).join("+")} body, ${garm.map(tri).reduce((x, y) => x + y, 0)} clothes)`);
-      const ng = S.near[o].find((x) => x.mat === 'garments')!;
+      console.info(`[people] ${w} ${o}: crowd ${tri(S.crowd[oc])} triangles (${(cg as THREE.BufferGeometry[]).map(tri).join("+")} body, ${garm.map(tri).reduce((x, y) => x + y, 0)} clothes)`);
+      const ng = S.near[o]!.find((x) => x.mat === 'garments')!;
       ng.geo = merge((ng.geo as unknown as THREE.BufferGeometry[]).map((g) => withPart(g, 4 + cells[g.userData.mat])));
     }
   }
@@ -939,7 +988,7 @@ export interface PeopleItem {
   /** In the view's frustum (false: only the shadow copy is drawn). */
   seen: boolean;
   sex: Sex;
-  outfit: Outfit;
+  outfit: DrawOutfit;
   feet: THREE.Vector3;
   q: THREE.Quaternion;
   scale: number;
@@ -977,6 +1026,7 @@ export class PeopleView {
   readonly portraitGroup = new THREE.Group();
   private readonly portraitB = new Map<string, Batch[]>();
   private readonly nearSkin = new Map<string, Batch>();
+  private spiritGarm!: Batch;
   private readonly props = new Map<string, PropBatch>();
   private jobN = 0;
   stats = { crowd: 0, near: 0, props: 0, draws: 0, triangles: 0 };
@@ -997,13 +1047,13 @@ export class PeopleView {
       sb.mesh.layers.enable(FIRE_SHADOW_LAYER);
       sb.mesh.receiveShadow = false;
       this.crowdShadow.set(w + o, sb);
-      const ember = o === 'ember';
-      const sk = w + (ember ? 'E' : '');
+      const kind = skinOf(o);
+      const sk = w + SKIN_KEY[kind];
       if (!this.nearSkin.has(sk)) {
-        const of = (m: string): THREE.BufferGeometry | null => S.near.kin.find((x) => x.mat === m)?.geo ?? null;
+        const of = (m: string): THREE.BufferGeometry | null => S.near.kin!.find((x) => x.mat === m)?.geo ?? null;
         const skinGeo = merge([of('head')!, of('body')!, ...(of('eye') ? [of('eye')!] : [])]);
         const hairGeo = merge([of('hair')!, ...(of('brows') ? [withPart(of('brows')!.clone(), 5)] : []), ...(of('beard') ? [withPart(of('beard')!.clone(), 6)] : [])]);
-        const skin = this.batch(skinGeo, this.nearSkinMaterial(w, ember), `people-near-${sk}-skin`, false);
+        const skin = this.batch(skinGeo, this.nearSkinMaterial(w, kind), `people-near-${sk}-skin`, false);
         this.nearSkin.set(sk, skin);
         this.nearAll.push(skin);
         if (!this.nearHair.has(w)) {
@@ -1012,10 +1062,18 @@ export class PeopleView {
           this.nearAll.push(hair);
         }
       }
-      const garm = this.batch(S.near[o].find((x) => x.mat === 'garments')!.geo, this.nearMaterial(w, o, 'garments'), `people-near-${w}-${o}-garments`, false);
+      const garm = this.batch(S.near[o]!.find((x) => x.mat === 'garments')!.geo, this.nearMaterial(w, o, 'garments'), `people-near-${w}-${o}-garments`, false);
       this.nearAll.push(garm);
       this.near.set(w + o, [this.nearSkin.get(sk)!, this.nearHair.get(w)!, garm]);
       this.portraitB.set(w + o, this.near.get(w + o)!.map((b) => this.portraitBatch(b)));
+    }
+    // Step 13b: the Spiritcaller: the woman's skin and hair draws, her own garments draw (every tribe's in one; each
+    // instance shows only its tribe's mask and headdress). Few and always near: her garments cast their own shadow.
+    {
+      const garm = this.batch(a.sexes.woman.near.spirit![0].geo, this.nearMaterial('woman', 'spirit', 'garments'), 'people-near-woman-spirit-garments', true);
+      this.nearAll.push(garm);
+      this.spiritGarm = garm;
+      this.near.set('womanspirit', [this.nearSkin.get('woman')!, this.nearHair.get('woman')!, garm]);
     }
     this.makeProps();
   }
@@ -1082,8 +1140,9 @@ export class PeopleView {
     const part = attribute('part', 'float');
     const pid = varying(part, 'vPart');
     const u = uv();
-    const ember = o === 'ember';
-    const cHead = texture(ember ? S.tex.headSE : S.tex.headS, u).rgb, cBody = texture(ember ? S.tex.bodySE : S.tex.bodyS, u).rgb, cEye = texture(S.tex.eye, u).rgb;
+    const kind = skinOf(o);
+    const cHead = texture(kind === 'ember' ? S.tex.headSE : kind === 'shade' ? S.tex.headSSh : S.tex.headS, u).rgb;
+    const cBody = texture(kind === 'ember' ? S.tex.bodySE : kind === 'shade' ? S.tex.bodySSh : S.tex.bodyS, u).rgb, cEye = texture(S.tex.eye, u).rgb;
     const cell = floor(pid.sub(4).max(0).add(0.5));
     const g = A.grid;
     const at = vec2(cell.mod(g), floor(cell.div(g)));
@@ -1105,11 +1164,17 @@ export class PeopleView {
   }
 
   /** Near garments: one atlas per outfit (cell per material). */
-  private nearMaterial(w: Sex, o: Outfit, which: string): THREE.MeshStandardNodeMaterial {
+  private nearMaterial(w: Sex, o: DrawOutfit, which: string): THREE.MeshStandardNodeMaterial {
     const A = this.a.atlas[o];
     const sk = skinned(this.gpu.read, this.a.cols);
     const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
     m.positionNode = sk.pos;
+    if (o === 'spirit') {
+      // Another tribe's mask or headdress: collapsed onto the feet in the vertex stage (never rasterised).
+      const gate = attribute('gate', 'float'), tribe = attribute('iS', 'vec4').y;
+      const hidden = step(-0.5, gate).mul(step(0.5, abs(gate.sub(tribe))));
+      m.positionNode = mix(sk.pos, attribute('iP', 'vec4').xyz, hidden);
+    }
     const u = uv();
     const keepF = keep(sk.fade);
     {
@@ -1125,7 +1190,9 @@ export class PeopleView {
       const dx = dFdx(u).div(g), dy = dFdy(u).div(g);
       const c = texture(A.near, auv).grad(dx, dy);
       const nm = texture(A.nearN, auv).grad(dx, dy);
-      m.colorNode = recolour(c.rgb, sk.tribe);
+      // Masks and headdresses (dye 0) keep their colours: as the Bison's (tribe 0), which is the art's own.
+      const dyeOn = uniformArray(A.dye.map((x) => x), 'float').element(int(cell));
+      m.colorNode = recolour(c.rgb, sk.tribe.mul(dyeOn));
       m.normalNode = (tsl as any).normalMap(nm.rgb, vec2(0.8, 0.8));
       m.roughnessNode = uniformArray(A.rough, 'float').element(int(cell));
       m.maskNode = keepF.and(c.a.greaterThan(0.45));
@@ -1137,7 +1204,8 @@ export class PeopleView {
 
 
   /** Near skin: head (part 0), body (1), eyes (2) in one draw (the Emberthrower's: his sooty skin and hide mask). */
-  private nearSkinMaterial(w: Sex, ember: boolean): THREE.MeshStandardNodeMaterial {
+  private nearSkinMaterial(w: Sex, kind: SkinKind): THREE.MeshStandardNodeMaterial {
+    const ember = kind === 'ember', shade = kind === 'shade';
     const S = this.a.sexes[w], T = S.tex;
     const sk = skinned(this.gpu.read, this.a.cols);
     const m = new THREE.MeshStandardNodeMaterial({ side: THREE.FrontSide });
@@ -1145,8 +1213,8 @@ export class PeopleView {
     const u = uv();
     const part = varying(attribute('part', 'float'), 'vPartS');
     const isBody = step(0.5, part).mul(float(1).sub(step(1.5, part))), isEye = step(1.5, part);
-    const head = texture(ember ? T.headE : T.head, u).rgb;
-    const body = texture(ember ? T.bodyE : T.body, u).rgb;
+    const head = texture(ember ? T.headE : shade ? T.headSh : T.head, u).rgb;
+    const body = texture(ember ? T.bodyE : shade ? T.bodySh : T.body, u).rgb;
     m.colorNode = mix(mix(head, body, isBody).mul(sk.tint), texture(T.eye, u).rgb, isEye);
     // Unreal normal maps are DirectX style (green down); the eyes keep their own normal.
     const n = mix(mix(texture(T.headN, u).rgb, texture(T.bodyN, u).rgb, isBody), vec3(0.5, 0.5, 1), isEye);
@@ -1158,7 +1226,7 @@ export class PeopleView {
     // Skin that lies well under the close-up clothes is not drawn (it can never poke through them).
     const hide = orm.b;
     m.maskNode = keep(sk.fade).and(hide.greaterThan(0.5).or(isBody.lessThan(0.5)));
-    m.name = `people-near-${w}${ember ? '-ember' : ''}-skin`;
+    m.name = `people-near-${w}${kind === 'kin' ? '' : '-' + kind}-skin`;
     return m;
   }
 
@@ -1278,9 +1346,12 @@ export class PeopleView {
   add(it: PeopleItem): void {
     const key = it.sex + it.outfit;
     const f = it.fade;
-    const nearW = it.near;
-    this.write(this.crowdShadow.get(key)!, it, f);
-    if (!it.seen) return;
+    const spirit = it.outfit === 'spirit';
+    // The Spiritcaller is always near (her garments cast their own shadow; her body's comes from the Kin's copy).
+    const nearW = spirit ? 1 : it.near;
+    this.write(this.crowdShadow.get(spirit ? it.sex + 'kin' : key)!, it, f);
+    if (!it.seen && !spirit) return;
+    if (!it.seen) { this.write(this.spiritGarm, it, f); return; }
     if (nearW < 1) {
       // Crowd: the other half of the dither when cross-fading with the near detail.
       const fc = nearW > 0 ? 2 + nearW : f;
@@ -1371,6 +1442,14 @@ export class PeopleView {
         this.put('flame', it, new THREE.Matrix4().compose(at, new THREE.Quaternion(), new THREE.Vector3(it.flame, it.flame, it.flame)));
       }
     }
+  }
+
+  /** Step 13b: a held unit prop's frame in the world (the Spiritcaller's staff on the sword's bone), or null. */
+  held(it: { sex: Sex; feet: THREE.Vector3; q: THREE.Quaternion; scale: number; clip: string; frame: number }, key: string, out: THREE.Matrix4): THREE.Matrix4 | null {
+    const u = this.a.sexes[it.sex].units[key];
+    const B = u && this.bone(it.sex, u.bone, it.clip, it.frame, this.m4);
+    if (!B) return null;
+    return out.compose(it.feet, it.q, this.sc.setScalar(it.scale)).multiply(B).multiply(u.m);
   }
 
   /** A hand's palm in the world (the fire's source), or null. */

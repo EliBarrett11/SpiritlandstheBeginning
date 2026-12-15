@@ -5,8 +5,10 @@ import { statSync } from 'node:fs';
 const files = execSync('git ls-files -z', { encoding: 'utf8' }).split('\0').filter(Boolean);
 const byName = [
   /_body\.b64\.txt$/i, /_head_[^/]*\.jpg$/i, /(^|\/)Hair_[^/]*$/, /(^|\/)(Beard|Eyebrows)_[^/]*$/,
-  /(^|\/)(man|woman)_clips\.json$/i, /(^|\/)(man|woman)_(outfit|shield\d?|ember|truth)(_lo)?\.json$/i,
-  /(^|\/)(man|woman)_(body|eye|teeth|lash)[^/]*\.(jpg|png)$/i, /(^|\/)u[345]_[^/]*\.(png|jpg)$/i,
+  /(^|\/)(man|woman)_clips\.json$/i, /(^|\/)(man|woman)_(outfit|shield\d?|ember|truth|shade|spirit)(_lo)?\.json$/i,
+  /(^|\/)(man|woman)_(body|eye|teeth|lash)[^/]*\.(jpg|png)$/i, /(^|\/)u[3-7]b?s?_[^/]*\.(png|jpg)$/i,
+  // Step 13b: the Shade's and the Spiritcaller's own files (skins, outfits).
+  /(^|\/)(man|woman)_[^/]*(shade|spirit)[^/]*\.(json|jpg|png|txt)$/i,
 ];
 const bad = [];
 for (const f of files) {

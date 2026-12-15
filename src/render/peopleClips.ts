@@ -3,7 +3,7 @@
  * each game action, and when its key frames fall. Pure maths (no three.js, no DOM), shared by the renderer and the
  * tests. The clips themselves (`<who>_clips.json`) come from the private people repo, copied in at build time.
  */
-import { ROLE_EMBER, ROLE_KIN, ROLE_SHIELD, ROLE_SINGER } from '../sim/units';
+import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER } from '../sim/units';
 
 /** The 40 approved clips (Elliott). */
 export const PEOPLE_CLIPS = [
@@ -11,17 +11,23 @@ export const PEOPLE_CLIPS = [
   'tie', 'jump', 'kneel', 'kneel-hold', 'rise', 'pray-down', 'pray', 'pray-up', 'dance', 'punch', 'push', 'knocked-down',
   'knocked-down-2', 'flee', 'wade', 'drown', 'talk', 'listen', 'point', 'wave', 'shield-stand', 'ember-stand', 'truth-stand',
   'turn-left', 'turn-right', 'die', 'die-back', 'die-landed',
+  // Step 13b: the Shade's and the Spiritcaller's own stands.
+  'shade-stand', 'spirit-stand',
 ] as const;
 export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
 
-/** Roles drawn by the new people (the Shade and the Wanderer keep their old models for now). */
-export const PEOPLE_ROLES: readonly number[] = [ROLE_KIN, ROLE_SHIELD, ROLE_EMBER, ROLE_SINGER];
-export const OUTFITS = ['kin', 'shield3', 'ember', 'truth'] as const;
+/** Roles drawn by the new people (the Wanderer keeps its old model; the Spiritcaller is drawn by caller.ts). */
+export const PEOPLE_ROLES: readonly number[] = [ROLE_KIN, ROLE_SHIELD, ROLE_EMBER, ROLE_SINGER, ROLE_SHADE];
+/** The crowd outfits (instanced for both bodies). Step 13b: the Shade. */
+export const OUTFITS = ['kin', 'shield3', 'ember', 'truth', 'shade'] as const;
 export type Outfit = (typeof OUTFITS)[number];
-export const outfitOf = (role: number): Outfit => (role === ROLE_SHIELD ? 'shield3' : role === ROLE_EMBER ? 'ember' : role === ROLE_SINGER ? 'truth' : 'kin');
+/** Every drawn outfit: the crowd's, and the Spiritcaller's (a woman, always near, never in the crowd). */
+export type DrawOutfit = Outfit | 'spirit';
+export const outfitOf = (role: number): Outfit =>
+  role === ROLE_SHIELD ? 'shield3' : role === ROLE_EMBER ? 'ember' : role === ROLE_SINGER ? 'truth' : role === ROLE_SHADE ? 'shade' : 'kin';
 
-/** A warrior's guard / ready stance. */
-export const STAND_OF: Record<number, PeopleClip> = { [ROLE_SHIELD]: 'shield-stand', [ROLE_EMBER]: 'ember-stand', [ROLE_SINGER]: 'truth-stand' };
+/** A warrior's guard / ready stance (the Shade's also its prowl). */
+export const STAND_OF: Record<number, PeopleClip> = { [ROLE_SHIELD]: 'shield-stand', [ROLE_EMBER]: 'ember-stand', [ROLE_SINGER]: 'truth-stand', [ROLE_SHADE]: 'shade-stand' };
 
 /** Walking slower than this (m/s) plays `walk` (0.87 m/s); faster, `brisk` (1.39 m/s). */
 export const BRISK_FROM = 1.12;
@@ -63,6 +69,8 @@ export function mapClip(old: string, c: ClipContext): PeopleClip | null {
     case 'chop': return 'chop';
     case 'hammer': return 'hammer';
     case 'pick-up': case 'put-down': case 'lift': case 'tie': case 'rise': case 'point': case 'wave': case 'wade': case 'drown':
+      // Step 13b: a Shade's sabotage (setting a fire) kneels, then holds the kneel (stand-in).
+      if (name === 'rise' && c.role === ROLE_SHADE && !c.praying) return 'kneel-hold';
       return c.praying && name === 'rise' ? 'pray-up' : name;
     case 'dig': return 'jump';
     case 'kneel': return c.praying ? 'pray-down' : 'kneel';
@@ -71,7 +79,7 @@ export function mapClip(old: string, c: ClipContext): PeopleClip | null {
       return 'dance';
     // Kin fight with fists (Elliott); the warriors' attacks are stand-ins until their own clips are made.
     case 'club-ready':
-      return c.role === ROLE_SHIELD ? 'shield-stand' : 'punch';
+      return c.role === ROLE_SHIELD ? 'shield-stand' : c.role === ROLE_SHADE ? 'shade-stand' : 'punch';
     case 'club-swing-a': case 'club-swing-b': case 'swipe':
       return 'punch';
     case 'shove': case 'push':
@@ -109,7 +117,60 @@ export const STAND_INS: readonly [string, string][] = [
   ['Truthsinger chant', 'talk, drum and rattle in hand'],
   ['block, flinch, hurt, startle', 'none (Elliott: fights are quick)'],
   ['get-up after a knock-down', 'none: knocked-down ends standing'],
+  // Step 13b.
+  ['Shade fight (club swing)', 'punch, dagger in its sheath'],
+  ['Shade sabotage / setting a fire', 'kneel, then kneel-hold'],
+  ['Shade sneak (moving)', 'walk'],
+  ['Spiritcaller cast (small, big, channel, appear, strike)', 'point at the target, the stone glowing brighter'],
 ];
+
+// ---------------------------------------------------------------- step 13b: the Shade's disguise, the Spiritcaller
+
+/**
+ * What a Shade looks like to the player. Disguised, enemies see an ordinary Kin of the imitated tribe (in that tribe's
+ * dye); its own side (and anyone who has it selected) sees the Shade, in its own tribe's dye.
+ */
+export function shadeLook(u: { role: number; tribe: number; disguisedAs: number }, ownSide: boolean, selected: boolean): { role: number; tribe: number } {
+  if (u.role !== ROLE_SHADE || u.disguisedAs < 0 || ownSide || selected) return { role: u.role, tribe: u.tribe };
+  return { role: ROLE_KIN, tribe: u.disguisedAs };
+}
+
+/** The tribes' names as the Spiritcaller's parts spell them (TRIBE_NAMES order: Bison, Heron, Serpent, Owl). */
+export const SPIRIT_TRIBES = ['bison', 'heron', 'serpent', 'owl'] as const;
+/**
+ * Which tribe's Spiritcaller shows an outfit part: -1 every tribe; else only that tribe. Each tribe has its own mask
+ * (cMask_<tribe>) and headdress (cHd_<tribe>_*); the horns and their wraps (chorn*) and the brow band are Bison's.
+ */
+export function spiritGate(part: string): number {
+  const m = /^c(?:Mask_|Hd_)([a-z]+)/.exec(part);
+  if (m) return (SPIRIT_TRIBES as readonly string[]).indexOf(m[1]);
+  if (/^chorn/.test(part) || part === 'cbrowBand') return 0;
+  return -1;
+}
+/** Spiritcaller materials that keep their own colours (never take the tribe dye): the masks and the headdresses. */
+export const spiritKeepsColour = (mat: string): boolean => /^p_(cmask_|chd_)/.test(mat);
+
+/** The Spiritcaller's state as caller.ts sees it, for her clip. */
+export interface SpiritState {
+  /** 'alive' | 'down' (thrown, knocked down) | 'dead' | 'drowned'. */
+  state: 'alive' | 'down' | 'dead' | 'drowned';
+  /** Ground speed, m/s. */
+  speed: number;
+  wading: boolean;
+  /** Her action (caller.ts names): cast-small, cast-big, channel, appear, strike, prayer; or null. */
+  act: string | null;
+}
+/** Her clip: spirit-stand idle, the normal gaits, pray, die, drown, knocked down; every cast points at its target. */
+export function spiritClip(s: SpiritState): PeopleClip {
+  if (s.state === 'dead') return 'die';
+  if (s.state === 'drowned') return 'drown';
+  if (s.state === 'down') return 'knocked-down';
+  if (s.wading && s.speed > 0.1) return 'wade';
+  if (s.speed > 0.3) return s.speed > 1.9 ? 'run' : s.speed < BRISK_FROM ? 'walk' : 'brisk';
+  if (s.act === 'prayer') return 'pray';
+  if (s.act) return 'point';
+  return 'spirit-stand';
+}
 
 // ---------------------------------------------------------------- clip data and timing
 

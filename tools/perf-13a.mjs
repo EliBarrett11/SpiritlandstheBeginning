@@ -115,7 +115,8 @@ try {
     const rules = await page.evaluate(() => window.__game.village.ruleTimes());
     const hitches = [];
     for (let i = 0; i < r.frameMs.length; i++) if (r.frameMs[i] > 20) hitches.push({ frame: i, ms: r2(r.frameMs[i]), during: r.detail?.[i] });
-    return { frameMs: r2(mean(r.frameMs)), worstMs: r2(Math.max(...r.frameMs)), gpuMs: r2(mean(r.gpuMs)), frames: r.frameMs.length, rules, hitches };
+    return { frameMs: r2(mean(r.frameMs)), worstMs: r2(Math.max(...r.frameMs)), gpuMs: r2(mean(r.gpuMs)), frames: r.frameMs.length, rules, hitches,
+      mainMs: r.detail ? r2(mean(r.detail.filter(Boolean).map((d) => d.cpuMs))) : null, renderCpuMs: r.detail ? r2(mean(r.detail.filter(Boolean).map((d) => d.renderMs))) : null };
   };
   const unitsOff = async () => {
     await page.evaluate(() => window.__game.setEffects({ units: false }));
@@ -165,7 +166,7 @@ try {
         hour, altitude, avgFps: r2(1000 / r.frameMs), avgFrameMs: r.frameMs, worstFrameMs: r.worstMs, gpuMs: r.gpuMs, unitsOffGpuMs: off,
         kinWarriorGpuMs: r.gpuMs !== null && off !== null ? r2(r.gpuMs - off) : null, frames: r.frames,
         rulesTickAvgMs: r2(r.rules.avg), rulesTickWorstMs: r2(r.rules.worst), ticks: r.rules.n,
-        framesOver20Ms: r.hitches.length, hitches: r.hitches.slice(0, 5), ...info,
+        framesOver20Ms: r.hitches.length, mainMs: r.mainMs, renderCpuMs: r.renderCpuMs, hitches: r.hitches.slice(0, 5), ...info,
       };
       console.log(key, JSON.stringify({ ...out[key], kinStats: undefined, hitches: out[key].hitches.map((h) => h.ms) }));
     }
