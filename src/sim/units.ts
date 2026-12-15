@@ -43,6 +43,10 @@ import type { BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DESTROYED, FACING_DIRS, HUT, PROGRESS_FULL, type Building, type Buildings } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
+import { ECONOMY, PATHING } from './economy';
+import { PathFinder, type Search } from './paths';
+import { Woods } from './wood';
+import { WOODPILE } from './buildings';
 
 const N = GRID_N;
 const R = SPHERE_UNITS;
@@ -76,6 +80,17 @@ export const ORDER_WANDER = 2;
 export const ORDER_TASK = 3;
 /** Step 7c: a debug action (walk to a place, then do the thing there until the next order). */
 export const ORDER_ACT = 4;
+/** Step 9a: a Chop order (to a tree, cutting, carrying logs to the woodpile, on to the next tree). */
+export const ORDER_CHOP = 5;
+/** Step 9a: a Chop order's job: to a tree's place, cutting, carrying a log to the woodpile, to a log on the ground. */
+export const JOB_NONE = 0;
+export const JOB_TREE = 1;
+export const JOB_CUT = 2;
+export const JOB_PILE = 3;
+export const JOB_GROUND = 4;
+export const JOB_NAMES = ['none', 'to tree', 'cutting', 'to woodpile', 'to log'] as const;
+/** Step 9a: an order waiting in a Kin's queue (Shift). */
+export type QueuedOrder = { readonly kind: 'move'; readonly target: readonly [number, number, number] } | { readonly kind: 'chop'; readonly tree: number };
 
 /** Step 7c: what a unit is doing to its body. */
 export const ALIVE = 0;
@@ -253,7 +268,15 @@ export type UnitCommand =
   /** Step 7d: the village's Spiritcaller, 8 m from its centre. */
   | { readonly kind: 'spawnCaller'; readonly village: number }
   /** Sends units to a point (integer sphere position); they jog there and arrive as a loose cluster round it. */
-  | { readonly kind: 'moveUnits'; readonly ids: readonly number[]; readonly target: readonly [number, number, number] }
+  | { readonly kind: 'moveUnits'; readonly ids: readonly number[]; readonly target: readonly [number, number, number]; readonly queue?: boolean }
+  /**
+   * Step 9a: Chop a tree (its index in the tree list). A group spreads over the trees round it, 2 per tree; each cuts
+   * logs, carries them to its village's woodpile and goes on until no tree with room is near. queue: after the
+   * current order (Shift).
+   */
+  | { readonly kind: 'chop'; readonly ids: readonly number[]; readonly tree: number; readonly queue?: boolean }
+  /** Step 9a: Stop: stand where they are (a carried log is kept); the queue is cleared. */
+  | { readonly kind: 'stop'; readonly ids: readonly number[] }
   /** A trip with a purpose (a stand-in for step 7c's work trips): jog to a place in the village 15-30 m away, then back to village life. */
   | { readonly kind: 'taskRun'; readonly ids: readonly number[] }
   /** Toggles carrying (debug: a log bundle on the shoulder). */
@@ -278,7 +301,7 @@ export type UnitCommand =
   /** Step 7e, debug: 'select as enemy' reveals a disguised Shade. */
   | { readonly kind: 'reveal'; readonly id: number };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal']);
 
 export interface Unit {
   readonly id: number;
@@ -356,6 +379,23 @@ export interface Unit {
   eve: number;
   seat: number;
   hutId: number;
+  // ---- step 9a
+  /** A path (grid point ids, the goal last) and the next one to reach; null: straight to the target. */
+  path: number[] | null;
+  pathI: number;
+  /** Waiting for a search (stands meanwhile); the point it searched from, or (from the woodpile) the tree point to reverse to. */
+  pend: Search | null;
+  pendRev: number;
+  /** Chop order: its job (JOB_*), tree, place at the tree (0 / 1), ticks of cutting, a ground log (id) it goes for. */
+  job: number;
+  tree: number;
+  slot: number;
+  work: number;
+  groundId: number;
+  /** The log on its shoulder: 0 none, 1 + species. */
+  log: number;
+  /** Orders queued with Shift (up to ECONOMY.queueMax). */
+  readonly queue: QueuedOrder[];
 }
 
 /** Step 8: a village's Campfire as the routine uses it (sphere positions). */
@@ -581,7 +621,20 @@ export class Units {
   private readonly rng: Rng;
   private readonly fixed: ObstacleMap;
   private readonly huts: ObstacleMap;
+  /** Step 9a: fallen trunks (rebuilt when they change). */
+  private readonly trunks: ObstacleMap;
+  private readonly maps: ObstacleMap[];
+  private trunkVersion = -1;
   private hutVersion = -1;
+  /** Step 9a: trees as wood (states, logs, woodpiles), and paths over the grid. */
+  readonly woods: Woods;
+  readonly paths: PathFinder;
+  private pathLayout = -1;
+  /** Per village: its woodpile (building id, where carriers put the log down) and the woodpile's standing search. */
+  readonly piles: ({ id: number; centre: V; drop: V; front: V } | null)[] = [];
+  private readonly fields: (Search | null)[] = [];
+  /** Searches units are waiting on (released when the last has read its path). */
+  private readonly searchRefs = new Map<Search, number>();
   private nextId = 1;
   /** Unit buckets by point (index into list, -1 ends), rebuilt each tick. */
   private readonly head: Int32Array;
@@ -626,6 +679,10 @@ export class Units {
     }
     this.fixed = new ObstacleMap(this.graph);
     this.huts = new ObstacleMap(this.graph);
+    this.trunks = new ObstacleMap(this.graph);
+    this.maps = [this.fixed, this.huts, this.trunks];
+    this.woods = new Woods(trees, this.graph, (pt) => this.heightAt(pt));
+    this.paths = new PathFinder(this.graph, (pt) => this.heightAt(pt));
     const g = this.graph;
     const treePoints = new Set<number>();
     for (let k = 0; k < trees.count; k++) {
@@ -735,7 +792,7 @@ export class Units {
   private free(p: readonly number[], point: number, margin: number, wet = false): boolean {
     // Step 7c: orders may stand in shallow water (wet), never in deep.
     if (wet ? this.deep(p, point) : this.heightAt(point) < UNIT_RULES.waterCm) return false;
-    for (const map of [this.fixed, this.huts])
+    for (const map of this.maps)
       for (const o of map.near(point)) {
         const rr = map.r[o] + UNIT_RULES.bodyR + margin;
         if (dist2(p, [map.x[o], map.y[o], map.z[o]]) < rr * rr) return false;
@@ -782,6 +839,7 @@ export class Units {
       state: ALIVE, stateT: 0, from: [0, 0, 0], land: [0, 0, 0], killed: false,
       act: DO_NONE, acting: false, actId: -1, foe: 0, swing: -1, swingKind: 0, react: -1, reactKind: 0, nextSwing: 0, wading: false,
       eve: EVE_NONE, seat: -1, hutId: 0,
+      path: null, pathI: 0, pend: null, pendRev: -1, job: JOB_NONE, tree: -1, slot: -1, work: 0, groundId: 0, log: 0, queue: [],
     };
     this.list.push(u);
     return u;
@@ -842,13 +900,13 @@ export class Units {
       case 'moveUnits': {
         const t = onSphere(cmd.target);
         const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE);
-        for (const u of us) this.stopAct(u);
         // Nearest unit takes the nearest place (fewer crossings), ties by id.
         us.sort((a, b) => dist2(a.p, t) - dist2(b.p, t) || a.id - b.id);
         const e = this.basis(t);
         const slots = Units.hexSlots(us.length * 2 + 12, UNIT_RULES.groupSpacing);
         let start = this.graph.locate(t);
         let s = 0;
+        const started: Unit[] = [];
         for (const u of us) {
           let p: V = t;
           while (s < slots.length) {
@@ -861,18 +919,38 @@ export class Units {
               break;
             }
           }
-          this.leaveLife(u);
-          this.setTarget(u, p);
-          u.order = ORDER_MOVE;
-          // Step 7d: a Spiritcaller walks, and runs only to a place more than 25 m away.
-          u.running = u.type !== CALLER || dist2(u.p, p) > UNIT_RULES.callerRunD2;
+          // Step 9a: Shift queues it after a running order (up to queueMax); otherwise it starts now.
+          if (cmd.queue && this.busy(u)) {
+            if (u.queue.length < ECONOMY.queueMax) u.queue.push({ kind: 'move', target: p });
+            continue;
+          }
+          this.startMove(u, p);
+          started.push(u);
         }
+        // Step 9a: one search from the target serves the whole group.
+        if (started.length) this.groupPath(started, t);
         break;
       }
+      case 'chop':
+        this.chopCommand(cmd);
+        break;
+      case 'stop':
+        for (const id of cmd.ids) {
+          const u = this.byId(id);
+          if (!u || u.state !== ALIVE) continue;
+          this.clearWork(u, false);
+          this.stopAct(u);
+          this.leaveLife(u);
+          u.order = ORDER_NONE;
+          u.running = false;
+          this.setTarget(u, u.p);
+        }
+        break;
       case 'taskRun':
         for (const id of cmd.ids) {
           const u = this.byId(id);
           if (!u || u.state !== ALIVE) continue;
+          this.clearWork(u, true);
           this.stopAct(u);
           const v = u.village % this.terrain.villages.length;
           const t = this.pickPlace(u, v, unitsFromCm(1500), unitsFromCm(3000));
@@ -917,6 +995,7 @@ export class Units {
       case 'talk': {
         const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE);
         for (const u of us) {
+          this.clearWork(u, true);
           this.stopAct(u);
           if (u.order !== ORDER_WANDER) this.enterLife(u);
         }
@@ -928,9 +1007,11 @@ export class Units {
         for (const id of cmd.ids) {
           const u = this.byId(id);
           if (!u || u.state !== ALIVE) continue;
+          // Step 9a: back to village life drops a carried log; off (stand) keeps it.
+          this.clearWork(u, cmd.on);
           this.stopAct(u);
           if (cmd.on) {
-            if (u.order !== ORDER_WANDER) this.enterLife(u);
+            if (u.order !== ORDER_WANDER) this.goLife(u);
           } else {
             this.leaveLife(u);
             u.order = ORDER_NONE;
@@ -938,6 +1019,454 @@ export class Units {
         }
         break;
     }
+  }
+
+  // ---------------------------------------------------------------- step 9a: orders, paths and wood
+  /** Has an order running (a Shift order waits for it). */
+  private busy(u: Unit): boolean {
+    return u.order === ORDER_MOVE || u.order === ORDER_CHOP || (u.order === ORDER_TASK && u.queue.length > 0);
+  }
+
+  /** Ends any work: out of its tree's place, no path, the queue cleared (unless kept); a carried log dropped if asked. */
+  private clearWork(u: Unit, dropLog: boolean, keepQueue = false): void {
+    if (u.tree >= 0) this.woods.release(u.tree, u.id);
+    if (u.groundId) {
+      const g = this.woods.ground.find((x) => x.id === u.groundId);
+      if (g && g.claim === u.id) g.claim = 0;
+    }
+    this.unwait(u);
+    u.path = null;
+    u.pathI = 0;
+    u.job = JOB_NONE;
+    u.tree = -1;
+    u.slot = -1;
+    u.work = 0;
+    u.groundId = 0;
+    if (!keepQueue) u.queue.length = 0;
+    if (dropLog && u.log) {
+      this.woods.drop(u.state === FLYING ? u.land : u.p, u.log - 1);
+      u.log = 0;
+      u.carrying = false;
+    }
+  }
+
+  /** Stops waiting for a search (the search is released when nobody waits on it). */
+  private unwait(u: Unit): void {
+    const s = u.pend;
+    u.pend = null;
+    u.pendRev = -1;
+    if (!s) return;
+    const n = (this.searchRefs.get(s) ?? 1) - 1;
+    if (n > 0) this.searchRefs.set(s, n);
+    else {
+      this.searchRefs.delete(s);
+      if (!this.fields.includes(s)) this.paths.release(s);
+    }
+  }
+
+  private wait(u: Unit, s: Search, rev = -1): void {
+    this.unwait(u);
+    u.pend = s;
+    u.pendRev = rev;
+    u.path = null;
+    u.pathI = 0;
+    this.searchRefs.set(s, (this.searchRefs.get(s) ?? 0) + 1);
+  }
+
+  /** A Move: jog to p (a path comes next); keeps a carried log. */
+  private startMove(u: Unit, p: readonly number[], keepQueue = false): void {
+    this.clearWork(u, false, keepQueue);
+    this.stopAct(u);
+    this.leaveLife(u);
+    this.setTarget(u, p);
+    u.order = ORDER_MOVE;
+    // Step 7d: a Spiritcaller walks, and runs only to a place more than 25 m away.
+    u.running = u.type !== CALLER || dist2(u.p, p) > UNIT_RULES.callerRunD2;
+  }
+
+  /** The grid point a search should end on for a sphere position. */
+  private pointOf(p: readonly number[], near = -1): number {
+    return this.graph.nearest(p, near >= 0 ? near : this.graph.locate(p));
+  }
+
+  /** One search from the goal for a group (each then walks its path, and the last bit to its own place). */
+  private groupPath(us: Unit[], goal: readonly number[]): void {
+    const s = this.paths.request(this.pointOf(goal), us.map((u) => u.point));
+    for (const u of us) this.wait(u, s);
+  }
+
+  /** A path for one unit to a sphere position (straight if it is close). */
+  private seek(u: Unit, goal: readonly number[]): void {
+    if (dist2(u.p, goal) < unitsFromCm(600) * unitsFromCm(600)) {
+      this.unwait(u);
+      u.path = null;
+      return;
+    }
+    this.wait(u, this.paths.request(this.pointOf(goal, u.point), [u.point]));
+  }
+
+  /** The woodpile's standing search (from its drop point outwards), started when first needed. */
+  private field(v: number): Search | null {
+    const pile = this.piles[v];
+    if (!pile) return null;
+    let f = this.fields[v];
+    if (!f) {
+      f = this.paths.request(this.pointOf(pile.drop), [], PATHING.pileMaxPoints);
+      this.fields[v] = f;
+    }
+    return f;
+  }
+
+  /** To the woodpile with a log (the woodpile's search gives the way; a unit outside it gets a search of its own). */
+  private pileTrip(u: Unit): void {
+    const v = u.village % Math.max(1, this.piles.length);
+    const pile = this.piles[v];
+    u.job = JOB_PILE;
+    u.act = DO_NONE;
+    u.acting = false;
+    u.running = true;
+    if (!pile) {
+      // No woodpile (a village without room for one): the log goes on the ground at home.
+      this.setTarget(u, this.villagePos(v));
+      this.seek(u, u.target);
+      return;
+    }
+    // Carriers spread along the pile's front (by id), so they don't all aim at one spot.
+    const off = ((u.id * 7) % 5) - 2;
+    const sideQ = scaleTo(crossR(pile.drop, pile.front), Q);
+    const t = onSphere([pile.drop[0] + Math.trunc((sideQ[0] * unitsFromCm(45) * off) / Q), pile.drop[1] + Math.trunc((sideQ[1] * unitsFromCm(45) * off) / Q), pile.drop[2] + Math.trunc((sideQ[2] * unitsFromCm(45) * off) / Q)]);
+    this.setTarget(u, t);
+    const f = this.field(v);
+    if (f && f.done) {
+      const path = f.pathFrom(u.point);
+      if (path) {
+        this.unwait(u);
+        u.path = path;
+        u.pathI = 0;
+      } else this.seek(u, t);
+    } else if (f) this.wait(u, f);
+    else this.seek(u, t);
+  }
+
+  /** Takes a place at tree t and walks there (by path unless near); false if it has no room. */
+  private goTree(u: Unit, t: number, path = true): boolean {
+    const k = this.woods.claim(t, u.id, u.p);
+    if (k < 0) return false;
+    if (u.tree >= 0 && u.tree !== t) this.woods.release(u.tree, u.id);
+    u.tree = t;
+    u.slot = k;
+    u.job = JOB_TREE;
+    u.act = DO_CHOP;
+    u.acting = false;
+    u.running = true;
+    u.work = 0;
+    const spot = this.woods.place(t, k);
+    this.setTarget(u, spot);
+    const cp = this.woods.cutPoint(t);
+    u.face[0] = cp[0]; u.face[1] = cp[1]; u.face[2] = cp[2];
+    if (!path) {
+      this.unwait(u);
+      u.path = null;
+      return true;
+    }
+    // From the woodpile: the woodpile's search, reversed.
+    const v = u.village % Math.max(1, this.piles.length);
+    const f = this.fields[v];
+    const pile = this.piles[v];
+    if (f && f.done && pile && dist2(u.p, pile.drop) < unitsFromCm(800) * unitsFromCm(800)) {
+      const tp = this.woods.point[t];
+      const back = f.pathFrom(tp);
+      if (back) {
+        this.unwait(u);
+        back.pop();
+        back.reverse();
+        back.push(tp);
+        u.path = back;
+        u.pathI = 0;
+        return true;
+      }
+    }
+    this.seek(u, spot);
+    return true;
+  }
+
+  /** The order is done: the next queued order, else back to village life. */
+  private orderDone(u: Unit): void {
+    this.clearWork(u, false, true);
+    u.act = DO_NONE;
+    u.acting = false;
+    u.face[0] = u.face[1] = u.face[2] = 0;
+    const next = u.queue.shift();
+    if (next) {
+      this.startOrder(u, next);
+      return;
+    }
+    this.goLife(u);
+  }
+
+  /** Back to village life: at once inside the friendly area, else a jog home first (a task run ends in village life). */
+  private goLife(u: Unit): void {
+    this.clearWork(u, true);
+    this.stopAct(u);
+    if (u.order === ORDER_WANDER) return;
+    const v = u.village % this.terrain.villages.length;
+    if (this.safe[u.point] === v || u.type !== KIN) {
+      u.order = ORDER_NONE;
+      this.enterLife(u);
+      return;
+    }
+    const t = this.pickPlace(u, v, 0, R) ?? this.villagePos(v);
+    this.leaveLife(u);
+    this.setTarget(u, t);
+    u.order = ORDER_TASK;
+    u.running = true;
+    this.seek(u, t);
+  }
+
+  /** Starts a queued order. */
+  private startOrder(u: Unit, o: QueuedOrder): void {
+    if (o.kind === 'move') {
+      this.startMove(u, o.target, true);
+      this.seek(u, o.target);
+      return;
+    }
+    const W = this.woods;
+    const t = W.room(o.tree) ? o.tree : o.tree >= 0 && o.tree < W.count ? W.nearestWithRoom(o.tree, unitsFromCm(ECONOMY.groupSpreadCm), u.id) : -1;
+    if (t < 0 || u.type !== KIN) {
+      this.orderDone(u);
+      return;
+    }
+    this.clearWork(u, false, true);
+    this.stopAct(u);
+    this.leaveLife(u);
+    u.order = ORDER_CHOP;
+    if (u.log) {
+      u.tree = t;
+      this.pileTrip(u);
+    } else if (!this.goTree(u, t)) this.orderDone(u);
+  }
+
+  /** The Chop command: a group spreads over the trees round the ordered one, 2 per tree; carriers deliver first. */
+  private chopCommand(cmd: Extract<UnitCommand, { kind: 'chop' }>): void {
+    const W = this.woods;
+    if (!(cmd.tree >= 0 && cmd.tree < W.count)) return;
+    const t0 = cmd.tree;
+    const c0 = W.pos(t0);
+    const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN);
+    us.sort((a, b) => dist2(a.p, c0) - dist2(b.p, c0) || a.id - b.id);
+    const now: Unit[] = [];
+    for (const u of us) {
+      if (cmd.queue && this.busy(u)) {
+        if (u.queue.length < ECONOMY.queueMax) u.queue.push({ kind: 'chop', tree: t0 });
+        continue;
+      }
+      now.push(u);
+    }
+    if (!now.length) return;
+    const trees = W.workNear(t0, unitsFromCm(ECONOMY.groupSpreadCm));
+    const walkers: Unit[] = [];
+    let k = 0;
+    for (const u of now) {
+      this.clearWork(u, false, !!cmd.queue);
+      this.stopAct(u);
+      this.leaveLife(u);
+      u.order = ORDER_CHOP;
+      if (u.log) {
+        // Carrying a log: to the woodpile first, then to the ordered tree (or one near it).
+        u.tree = t0;
+        this.pileTrip(u);
+        continue;
+      }
+      while (k < trees.length && !W.room(trees[k])) k++;
+      if (k >= trees.length || !this.goTree(u, trees[k], false)) {
+        this.orderDone(u);
+        continue;
+      }
+      walkers.push(u);
+    }
+    if (walkers.length) {
+      // Far ones share a search to the ordered tree; the last few metres to their own trees are walked straight.
+      const far = walkers.filter((u) => dist2(u.p, c0) >= unitsFromCm(600) * unitsFromCm(600));
+      if (far.length) this.groupPath(far, c0);
+    }
+  }
+
+  /** Each tick, before moving: paths that are ready, and the Chop orders' work. */
+  private workTick(): void {
+    const W = this.woods;
+    // Paths that came back.
+    for (const u of this.list) {
+      const s = u.pend;
+      if (!s || !s.done) continue;
+      let path: number[] | null = null;
+      if (u.pendRev >= 0) {
+        const back = s.pathFrom(u.pendRev);
+        if (back) {
+          back.pop();
+          back.reverse();
+          back.push(u.pendRev);
+          path = back;
+        }
+      } else path = s.pathFrom(u.point) ?? (this.reachedNear(s, u.point));
+      const field = this.fields.includes(s);
+      this.unwait(u);
+      if (path) {
+        u.path = path;
+        u.pathI = 0;
+      } else if (field) {
+        // Outside the woodpile's search: a search of its own.
+        this.wait(u, this.paths.request(s.goal, [u.point]));
+      }
+      // (No path at all: it walks straight.)
+    }
+    for (const u of this.list) {
+      if (u.order !== ORDER_CHOP || u.state !== ALIVE || u.pend) continue;
+      if (u.job === JOB_TREE || u.job === JOB_CUT) {
+        const t = u.tree;
+        const k = W.hasWork(t) ? W.claim(t, u.id, u.p) : -1;
+        if (k < 0) {
+          // Its tree is used up (or taken): the nearest with room near it, else the order is done.
+          const n = t >= 0 ? W.nearestWithRoom(t, unitsFromCm(ECONOMY.nextTreeCm), u.id) : -1;
+          if (n < 0 || !this.goTree(u, n, dist2(u.p, W.pos(n)) > unitsFromCm(900) * unitsFromCm(900))) this.orderDone(u);
+          continue;
+        }
+        u.slot = k;
+        const spot = W.place(t, k);
+        const cp = W.cutPoint(t);
+        u.face[0] = cp[0]; u.face[1] = cp[1]; u.face[2] = cp[2];
+        if (u.job === JOB_CUT) {
+          // The tree fell (the place moved to the trunk): a few steps there.
+          if (dist2(u.p, spot) > unitsFromCm(60) * unitsFromCm(60)) {
+            u.job = JOB_TREE;
+            u.acting = false;
+            this.setTarget(u, spot);
+            u.path = null;
+            continue;
+          }
+          if (++u.work >= ECONOMY.cutTicks) {
+            u.work = 0;
+            const species = W.cut(t, u.p, this.tickNo);
+            u.log = species + 1;
+            u.carrying = true;
+            W.release(t, u.id);
+            this.pileTrip(u);
+          }
+        } else if (dist2(u.target, spot) > unitsFromCm(30) * unitsFromCm(30)) {
+          // Its place moved (the tree fell): keep the path, aim at the new place.
+          u.target[0] = spot[0]; u.target[1] = spot[1]; u.target[2] = spot[2];
+        }
+      } else if (u.job === JOB_GROUND) {
+        const g = W.ground.find((x) => x.id === u.groundId);
+        if (!g || g.claim !== u.id) this.afterPile(u);
+      }
+    }
+  }
+
+  /** The nearest point a search reached among a point and its neighbours (a unit standing in a blocked spot). */
+  private reachedNear(s: Search, pt: number): number[] | null {
+    const g = this.graph;
+    for (let n = g.nStart[pt]; n < g.nStart[pt + 1]; n++) {
+      const p = s.pathFrom(g.nList[n]);
+      if (p) return [g.nList[n], ...p];
+    }
+    return null;
+  }
+
+  /** At the woodpile, or after losing a ground log: a dropped log near its tree, the same tree, the nearest with room, or done. */
+  private afterPile(u: Unit): void {
+    const W = this.woods;
+    const t = u.tree;
+    if (t < 0) return this.orderDone(u);
+    const near = unitsFromCm(ECONOMY.nextTreeCm);
+    const c = W.pos(t);
+    let gl = null;
+    for (const g of W.ground) if (!g.claim && dist2(g.p, c) <= near * near && (!gl || g.id < gl.id)) gl = g;
+    if (gl) {
+      gl.claim = u.id;
+      u.groundId = gl.id;
+      u.job = JOB_GROUND;
+      u.act = DO_NONE;
+      u.running = true;
+      this.setTarget(u, gl.p);
+      this.seek(u, gl.p);
+      return;
+    }
+    const n = W.room(t, u.id) ? t : W.nearestWithRoom(t, near, u.id);
+    if (n < 0 || !this.goTree(u, n)) this.orderDone(u);
+  }
+
+  /** A Chop order's walk ended: start cutting, put the log on the woodpile, or pick up a ground log. */
+  private chopArrived(u: Unit): void {
+    const W = this.woods;
+    u.running = false;
+    if (u.job === JOB_TREE) {
+      if (!W.hasWork(u.tree) || W.claim(u.tree, u.id, u.p) < 0) return; // workTick finds it another
+      u.job = JOB_CUT;
+      u.act = DO_CHOP;
+      u.acting = true;
+      u.speed = 0;
+      return;
+    }
+    if (u.job === JOB_PILE) {
+      const v = u.village % Math.max(1, this.piles.length);
+      const pile = this.piles[v];
+      if (u.log) {
+        if (pile) W.deliver(pile.id, u.tribe);
+        else W.drop(u.p, u.log - 1);
+        u.log = 0;
+        u.carrying = false;
+      }
+      this.afterPile(u);
+      return;
+    }
+    if (u.job === JOB_GROUND) {
+      const g = W.ground.find((x) => x.id === u.groundId);
+      const s = g && g.claim === u.id ? W.pickUp(g.id) : -1;
+      u.groundId = 0;
+      if (s >= 0) {
+        u.log = s + 1;
+        u.carrying = true;
+        this.pileTrip(u);
+      } else this.afterPile(u);
+    }
+  }
+
+  /** Fallen trunks block walking (redone when they change); the paths' blocked points follow the building layout. */
+  private refreshWood(): void {
+    if (this.trunkVersion !== this.woods.trunkVersion) {
+      this.trunkVersion = this.woods.trunkVersion;
+      this.trunks.clear();
+      this.woods.trunkCircles((c, r, pt) => this.trunks.add(c, r, pt));
+    }
+    if (this.pathLayout !== this.buildings.layoutVersion) {
+      this.pathLayout = this.buildings.layoutVersion;
+      this.paths.setBlocked(this.buildings.list, this.fixed, UNIT_RULES.bodyR);
+      // The woodpiles' searches are redone with the new layout (units waiting on them wait on the new ones).
+      for (let v = 0; v < this.fields.length; v++) {
+        const f = this.fields[v];
+        if (!f) continue;
+        this.fields[v] = null;
+        const nf = this.field(v) as Search;
+        for (const u of this.list) if (u.pend === f) this.wait(u, nf, u.pendRev);
+        this.paths.release(f);
+      }
+    }
+  }
+
+  /** Units (Kin) with each Chop job, carrying, moving, idle: for the interface (only the ids in only, when given). */
+  workCounts(village: number, only?: ReadonlySet<number>, out = { chopping: 0, carrying: 0, moving: 0, idle: 0, total: 0 }): { chopping: number; carrying: number; moving: number; idle: number; total: number } {
+    const c = out;
+    c.chopping = c.carrying = c.moving = c.idle = c.total = 0;
+    for (const u of this.list) {
+      if (u.village !== village || u.type !== KIN || u.state !== ALIVE) continue;
+      if (only && !only.has(u.id)) continue;
+      c.total++;
+      if (u.log) c.carrying++;
+      else if (u.order === ORDER_CHOP) c.chopping++;
+      else if (u.order === ORDER_MOVE || u.order === ORDER_TASK) c.moving++;
+      else c.idle++;
+    }
+    return c;
   }
 
   // ---------------------------------------------------------------- step 7c: actions, blasts, water
@@ -976,6 +1505,7 @@ export class Units {
     const t = onSphere(cmd.target);
     const e = this.basis(t);
     for (const u of us) {
+      this.clearWork(u, true);
       this.leaveLife(u);
       this.stopAct(u);
       u.act = cmd.act;
@@ -1048,6 +1578,7 @@ export class Units {
       let dir = scaleTo(tangent([u.p[0] - c[0], u.p[1] - c[1], u.p[2] - c[2]], u.p), Q);
       if (!len(dir)) dir = [-u.h[0], -u.h[1], -u.h[2]];
       const fly = RU.flyMin + Math.trunc(((RU.flyMax - RU.flyMin) * (RU.blastR - d)) / RU.blastR);
+      this.clearWork(u, true);
       this.leaveLife(u);
       this.stopAct(u);
       u.order = ORDER_NONE;
@@ -1064,6 +1595,7 @@ export class Units {
 
   /** Ends a unit's life in deep water: the drown (no body). */
   private drown(u: Unit): void {
+    this.clearWork(u, true);
     this.leaveLife(u);
     this.stopAct(u);
     u.order = ORDER_NONE;
@@ -1766,9 +2298,12 @@ export class Units {
     const old = this.fires.slice();
     this.fires.length = 0;
     this.circles.length = 0;
+    this.piles.length = 0;
     for (let v = 0; v < nv; v++) {
       this.fires.push(null);
       this.circles.push(null);
+      this.piles.push(null);
+      if (this.fields.length < nv) this.fields.push(null);
     }
     for (const b of this.buildings.list) {
       if (b.state === DESTROYED) continue;
@@ -1830,6 +2365,13 @@ export class Units {
         }
         this.huts.add(onSphere(c), UNIT_RULES.hutCellR, ids[pointIndex(i, j)]);
       }
+      if (b.type === WOODPILE) {
+        // Step 9a: the village's woodpile; carriers put their logs down in front of it.
+        const f = this.siteFrame(b);
+        const v = this.villageOf(f.c);
+        if (v >= 0 && !this.piles[v]) this.piles[v] = { id: b.id, centre: f.c, front: f.z, drop: Units.local(f, 0, 150 + ECONOMY.pileDropCm) };
+        continue;
+      }
       // The door: two grid points out from the plot's middle the way it faces (a place to stroll to).
       const [di, dj] = FACING_DIRS[b.facing];
       const ii = b.i + 2 * di, jj = b.j + 2 * dj;
@@ -1873,6 +2415,45 @@ export class Units {
     for (let n = g.nStart[point]; n < g.nStart[point + 1]; n++) for (let k = this.head[g.nList[n]]; k >= 0; k = this.next[k]) fn(k);
   }
 
+  /** Step 9a: the path point being walked to (set by followPath). */
+  private readonly aim: V = [0, 0, 0];
+
+  /**
+   * Step 9a: on a path, the next point to walk to (into aim): a point is passed within PATHING.passCm, or once the unit
+   * is nearer the point after it than that point is. False when the path is done (then the target itself).
+   */
+  private followPath(u: Unit): boolean {
+    const path = u.path as number[];
+    const P = this.graph.pos;
+    const pass = unitsFromCm(PATHING.passCm);
+    while (u.pathI < path.length) {
+      const q = path[u.pathI];
+      const x = u.p[0] - P[q * 3], y = u.p[1] - P[q * 3 + 1], z = u.p[2] - P[q * 3 + 2];
+      const dq = x * x + y * y + z * z;
+      let passed = dq < pass * pass;
+      if (!passed && u.pathI + 1 < path.length) {
+        const r = path[u.pathI + 1];
+        const ax = u.p[0] - P[r * 3], ay = u.p[1] - P[r * 3 + 1], az = u.p[2] - P[r * 3 + 2];
+        const bx = P[q * 3] - P[r * 3], by = P[q * 3 + 1] - P[r * 3 + 1], bz = P[q * 3 + 2] - P[r * 3 + 2];
+        passed = ax * ax + ay * ay + az * az < bx * bx + by * by + bz * bz;
+      }
+      if (!passed) break;
+      u.pathI++;
+      u.best = 1 << 30;
+      u.stuck = 0;
+    }
+    // The last point: once the target itself is nearer than it, go straight for the target.
+    if (u.pathI >= path.length || (u.pathI === path.length - 1 && dist2(u.p, u.target) < pass * pass * 4)) {
+      u.path = null;
+      u.best = isqrt(dist2(u.p, u.target));
+      u.stuck = 0;
+      return false;
+    }
+    const q = path[u.pathI];
+    this.aim[0] = P[q * 3]; this.aim[1] = P[q * 3 + 1]; this.aim[2] = P[q * 3 + 2];
+    return true;
+  }
+
   /** Turns the heading towards wish (length Q) by at most the turn limit; returns the cosine (x Q x Q) between them. */
   private turnTowards(u: Unit, w: V): number {
     const RU = UNIT_RULES;
@@ -1891,10 +2472,14 @@ export class Units {
 
   step(): void {
     this.refreshHuts();
+    this.refreshWood();
+    this.woods.step(this.tickNo);
+    this.paths.step();
     this.bodyTick();
     this.bucket();
     this.lifeTick();
     this.actTick();
+    this.workTick();
     const RU = UNIT_RULES;
     const list = this.list;
     // ---- decide and move
@@ -1911,8 +2496,27 @@ export class Units {
       // Step 7c: the last metre and a half to an action's place (beside a trunk, a wall): obstacles only push on contact.
       let obstacleSpace: number = RU.obstacleSpace;
       const life = u.order === ORDER_WANDER;
-      const moving = u.order === ORDER_MOVE || u.order === ORDER_TASK || (u.order === ORDER_ACT && !u.acting) || (life && u.walking);
-      if (moving) {
+      const chopWalk = u.order === ORDER_CHOP && u.job !== JOB_CUT;
+      const moving = u.order === ORDER_MOVE || u.order === ORDER_TASK || (u.order === ORDER_ACT && !u.acting) || (life && u.walking) || chopWalk;
+      // Step 9a: waiting for its path (a tick or two): it stands.
+      if (moving && u.pend) {
+        /* stands */
+      } else if (moving && u.path && this.followPath(u)) {
+        const to = tangent([this.aim[0] - u.p[0], this.aim[1] - u.p[1], this.aim[2] - u.p[2]], u.p);
+        const d = len(to);
+        if (d + unitsFromCm(5) < u.best) {
+          u.best = d;
+          u.stuck = 0;
+        } else u.stuck++;
+        // A path point it cannot get to (a crowd, a trunk): skip it.
+        if (u.stuck > RU.stuckTicks * 3) {
+          u.pathI++;
+          u.best = 1 << 30;
+          u.stuck = 0;
+        }
+        goal = scaleTo(to, Q);
+        want = u.running ? RU.walk : u.strollSpeed;
+      } else if (moving) {
         const to = tangent([u.target[0] - u.p[0], u.target[1] - u.p[1], u.target[2] - u.p[2]], u.p);
         const d = len(to);
         if (d + unitsFromCm(5) < u.best) {
@@ -1921,15 +2525,23 @@ export class Units {
         } else u.stuck++;
         // A talker goes right to its place in the ring (others stop within RU.arrive of where they were sent).
         // Talkers and actions go right to their place (others stop within RU.arrive of where they were sent).
-        const precise = (life && (u.activity === ACT_TALK || u.activity === ACT_EVENING)) || u.order === ORDER_ACT;
+        const precise = (life && (u.activity === ACT_TALK || u.activity === ACT_EVENING)) || u.order === ORDER_ACT || (u.order === ORDER_CHOP && u.job === JOB_TREE);
         const arriveR = precise ? RU.talkArrive : RU.arrive;
-        if (u.order === ORDER_ACT && d < RU.arriveNear / 2) obstacleSpace = 0;
+        if ((u.order === ORDER_ACT || u.order === ORDER_CHOP) && d < RU.arriveNear / 2) obstacleSpace = 0;
         if (d <= arriveR || (d <= RU.arriveNear && u.stuck > RU.stuckTicks) || u.stuck > RU.stuckTicks * 6) {
           // Arrived (or as close as the crowd lets it).
           if (u.order === ORDER_MOVE) {
+            // Step 9a: a Move ends standing where it was sent (or the next queued order).
             u.order = ORDER_NONE;
             u.running = false;
-          } else if (u.order === ORDER_TASK) this.enterLife(u);
+            const next = u.queue.shift();
+            if (next) this.startOrder(u, next);
+          } else if (u.order === ORDER_CHOP) this.chopArrived(u);
+          else if (u.order === ORDER_TASK) {
+            const next = u.queue.shift();
+            if (next) this.startOrder(u, next);
+            else this.enterLife(u);
+          }
           else if (u.order === ORDER_ACT) {
             // Step 7c: there; flee ends (back to village life at home, else stands), the rest start their action.
             u.running = false;
@@ -1985,7 +2597,7 @@ export class Units {
       });
       // Obstacles: pushed out, and steered round one that lies ahead.
       const ahead: V = [u.p[0] + Math.trunc((u.h[0] * RU.bodyR * 3) / Q), u.p[1] + Math.trunc((u.h[1] * RU.bodyR * 3) / Q), u.p[2] + Math.trunc((u.h[2] * RU.bodyR * 3) / Q)];
-      for (const map of [this.fixed, this.huts])
+      for (const map of this.maps)
         for (const o of map.near(u.point)) {
           const c = [map.x[o], map.y[o], map.z[o]];
           const reachO = map.r[o] + RU.bodyR + obstacleSpace;
@@ -2093,7 +2705,7 @@ export class Units {
         const u = list[k];
         pinned[k] = 0;
         if (u.state !== ALIVE || u.eve === EVE_INSIDE) continue;
-        for (const map of [this.fixed, this.huts])
+        for (const map of this.maps)
           for (const o of map.near(u.point)) {
             const c = [map.x[o], map.y[o], map.z[o]];
             const rr = map.r[o] + RU.bodyR;
@@ -2109,7 +2721,7 @@ export class Units {
           }
         u.point = this.graph.nearest(u.p, u.point);
         // Step 7c: someone doing an action holds its place (others step round it).
-        if (u.order === ORDER_ACT && u.acting) pinned[k] = 1;
+        if ((u.order === ORDER_ACT && u.acting) || (u.order === ORDER_CHOP && u.job === JOB_CUT)) pinned[k] = 1;
         // Step 8: so do the dancers and those sitting at the fire.
         if ((u.eve === EVE_DANCE && u.acting) || (u.eve === EVE_SEAT && !u.walking)) pinned[k] = 1;
       }
@@ -2161,7 +2773,7 @@ export class Units {
       this.forNear(u.point, (o) => {
         if (o > k) minPair = Math.min(minPair, isqrt(dist2(u.p, this.list[o].p)));
       });
-      for (const map of [this.fixed, this.huts])
+      for (const map of this.maps)
         for (const o of map.near(u.point)) {
           const d = isqrt(dist2(u.p, [map.x[o], map.y[o], map.z[o]]));
           worstObstacle = Math.max(worstObstacle, map.r[o] + UNIT_RULES.bodyR - d);
@@ -2190,7 +2802,10 @@ export class Units {
       mix(u.eve); mix(u.seat); mix(u.hutId);
       mix(u.state); mix(u.stateT); mix(u.act); mix(u.acting ? 1 : 0); mix(u.swing); mix(u.react);
       mix(u.role); mix(u.disguisedAs);
+      mix(u.job); mix(u.tree); mix(u.slot); mix(u.work); mix(u.log); mix(u.groundId); mix(u.queue.length);
+      mix(u.path ? u.pathI : -1); mix(u.path ? u.path.length : -1); mix(u.pend ? u.pend.id : 0);
     }
+    mix(this.woods.checksum());
     mix(this.groups.size);
     mix(this.rng.getState());
     return h >>> 0;

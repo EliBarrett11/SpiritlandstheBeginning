@@ -21,6 +21,8 @@
     "textures": "node tools/textures.mjs && node tools/textures.mjs kit && node tools/treeTextures.mjs && node tools/plantTextures.mjs && node tools/textures.mjs unit && node tools/unitTextures.mjs && node tools/faceTextures.mjs",
     "shots:viewer": "npm run build && node tools/shots-viewer.mjs",
     "perf:night": "npm run build && node tools/perf-night.mjs",
+    "perf:wood": "npm run build && node tools/perf-wood.mjs",
+    "shots:wood": "npm run build && node tools/shots-wood.mjs",
     "shots:night": "npm run build && node tools/shots-night.mjs"
   },
   "dependencies": {

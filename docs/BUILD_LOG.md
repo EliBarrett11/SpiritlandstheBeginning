@@ -4,6 +4,58 @@ Newest entry at the top.
 
 ---
 
+## Step 9a: commanding Kin, chopping and carrying wood (2026-12-15)
+
+**What I found first (part 0).** Orders already went through `world.issue` (a command queue applied at tick + 1, in the checksum); the 7b move order steered straight at its target with no pathfinding; the 7c `DO_CHOP` action played the chop clip at a tree but changed nothing; the 7c carry clips and log bundle existed (`toggleCarry`); the 6b kit had log piles; trees were one BatchedMesh per species with impostors, no per-tree state. There was no `art/u1-interface` branch (checked after `git fetch`), so the interface icons and panels are drawn in code, kept in one place (`src/ui/icons.ts`, the CSS block in `style.css`). The player is village 0 (tribe 0, Bison).
+
+**What was built.** Live: https://elibarrett11.github.io/SpiritlandstheBeginning/ (shows v9a).
+- **Orders (rules, `src/sim/units.ts`)**: new commands `chop {ids, tree, queue}`, `stop {ids}`, `moveUnits` gets `queue`; `wander on` = back to village life. All go through the queue and input delay; deterministic, in the checksum. Shift queues up to 8 orders a Kin. A Move ends standing where sent, then the next queued order. Stop keeps a carried log; Village life puts it down (choppers pick ground logs up later).
+- **Pathfinding (`src/sim/paths.ts`)**: A* over the ~65k-point grid (reverse searches from the goal, shared by a group), a per-tick budget of 6,000 expanded points spread over waiting searches (they stand until it is found). Blocked: steeper than 35° (700 ‰), deep water (below -90 cm); shallow water costs 1.67x (60 % speed); Hut, Campfire, Circle and woodpile footprints; standing trunks; fallen trunks while they lie. Group moves keep a loose formation. Integers only.
+- **Wood (`src/sim/wood.ts`, `economy.ts`)**: 4 logs a tree, ~6 s a log, at most 2 Kin a tree on opposite sides. The first log fells it, deterministically away from the first chopper with the downhill slope mixed in. The fallen trunk is a short obstacle until the last log. Each log is carried to the village woodpile, a new rules building next to the centre, clear of the Campfire and paths. Then back to the same tree, or the nearest with room within 15 m; when none is left the order ends and they return to village life. A group Chop spreads 2 a tree. Wood per tribe = logs on the pile. Regrowth: stump, a sapling after 2 min, a full tree 6 min after the stump.
+- **Tree fall (`src/render/felling.ts`, `trees.ts`)**: felled trees are drawn on their own (256 special slots in the tree BatchedMesh, clip, trim and wind per tree in one uniform array): a creak and shake, a lean, a ~2 s eased fall that follows the slope, a bounce and settle, branches and needles shaking, a dust and needle/leaf puff on impact; its wind stops, the shadow follows. The fallen trunk is trimmed on the top side and shortens log by log; cut faces show end grain; the stump sinks away as the sapling grows smoothly.
+- **Kin (`kin.ts`)**: the 7c chop clip at the standing tree (two Kin out of step, chips), downward blows when bucking the fallen trunk, the 7c carry clip with one real log on the shoulder in its tree's bark (pine or birch), put down on the woodpile.
+- **Woodpile (`hutKit.ts`, `buildings.ts`)**: two racks of 6b-style logs on sleepers between stakes, filled in neat layers as logs arrive (60 in the first rack, then the second).
+- **Markers (`orderMarkers.ts`)**: the 7b2 move ring; a gentle warm ring round an ordered tree; while Shift is held, queued orders as small ground markers joined by a faint line.
+- **Controls and interface (`src/input/orders.ts`, `src/ui/hud.ts`)**: left-click selects, box drag, double-click = all your Kin on screen, Ctrl+1-9 sets a group, 1-9 selects it (twice centres the camera), `.` next idle Kin (and centres), Esc clears. Right-click ground = Move, a tree = Chop (axe / ring cursors). S Stop, H Village life, M / C the Move / Chop buttons. Top bar: wood, Kin (housing "—"), idle Kin (click = `.`). Bottom panel when your Kin are selected: how many, what they are doing (chopping, carrying, moving, idle), the four buttons with hotkeys and tooltips. Dark carved wood and smoked hide, warm serif text, sized for 1920x1080 to 2560x1440, readable at night. Bottom-left is left free for the minimap.
+- **Debug keys moved behind `` ` ``** (or `?debug=1`; a small yellow label shows when on): C carry, R task run, digits 1-8 actions, B/N/G/H/J huts, X blast, the Spiritcaller's and warriors' keys, Shift+digit train. With debug on you can also select other tribes again. T, [ ], L, Y and the camera keys are unchanged. S pans the camera only while none of your Kin are selected (then it is Stop).
+- Budget overlay: `Felling` 0.3 ms, `Orders` 0.15 ms. Tool hooks: `__game.wood` (state, treesNear, chop, move, stop, life, setPile, skip, side, counts, paths). Tools: `npm run shots:wood`, `npm run perf:wood`. Version v9a.
+
+**Tests:** `npm test` **189 of 189 pass** (26 files). New `test/wood.test.ts` (9): a woodpile per village; orders wait out the input delay; replay gives the same checksums; wood is conserved (cut = on piles + carried + on the ground) and never more than 2 a tree; 4 logs, stump, sapling at 2 min, full tree at 6 min; a group Chop spreads 2 a tree; 62 paths, none through deep water or footprints; group move then Shift-queued chop; rules at 400 Kin with 40 chopping under 6 ms/tick (1.73 ms average, 2.77 worst). Changed: the Huts' finished log pile beds 1 cm deeper (`hutKit.test` "nothing floats" failed by 4 mm at one site once the woodpile moved Hut placements).
+
+**Perf** (RTX 4070 Ti SUPER, WebGPU, 2560 x 1440; `npm run perf:wood` → `docs/perf/step-09a.json`. 400 Kin, 100 a village, village life; 40 of yours chopping 20 trees at the forest edge and carrying; 60 Huts. Each view records 10 s right after the order, so trees fall while it records.)
+
+| view | fps | worst frame ms | GPU ms | trees fell in 10 s | rules CPU ms/tick (avg / worst) | pathing worst tick |
+|---|---|---|---|---|---|---|
+| closest, 15:30 | 59.95 | 16.8 | 9.80 | 17 | 1.51 / 2.5 | 0.3 ms, 4,486 points |
+| mid (70 m), 15:30 | 59.95 | 16.8 | 7.67 | 3 | 2.12 / 3.3 | 0.3 ms, 6,000 points (the budget) |
+| planet, 15:30 | 59.95 | 16.8 | 4.97 | 16 | 1.85 / 3.8 | 0.4 ms, 4,486 points |
+| closest, 21:00 | 59.95 | 16.8 | 9.63 | (earlier run) | 2.11 avg | — |
+| mid, 21:00 | 59.95 | 16.8 | 8.33 | (earlier run) | 2.14 avg | — |
+| planet, 21:00 | 59.95 | 16.8 | 4.64 | (earlier run) | 2.11 avg | — |
+
+The 21:00 rows come from the first full run (`earlierRun` in the json). That run's tool fast-forwarded past the falls and did not record worst ticks yet. CPU per frame: Felling 0.04-0.08 ms, Orders ≤0.03 ms, Units 1.2-2.5 ms. Worst frame stayed at 16.8 ms in every clean view; 60 fps with 400 units holds.
+**Perf run problem (not the game):** after a few minutes, the Playwright Chrome window kept dropping to exactly 1 frame/s. An empty scene measured 1.5 fps at the same time; the GPU was idle and the display timeout is "never". It recovered on its own and came back. The later night views in `step-09a.json` are marked `throttled` and are not measurements. I tried 3 times (a re-run, short per-view runs in fresh browsers, a stuck run I stopped), then stopped instead of looping. `npm run perf` (the long all-steps check) was not run this step for the same reason.
+
+**Shots** (`docs/shots/step-09a/`, `npm run shots:wood`): `interface-day.png`, `interface-night.png`, `box-selection.png` (dragging), `box-selected.png`, `forest-edge-chop.png` (mid-chop with a fallen tree and a stump), `woodpile-5.png`, `woodpile-20.png`, `woodpile-60.png`, `cleared-stumps-saplings.png`. **Videos** (1280 x 720): `video-chop-close.webm` (16 s; the camera is badly placed and the fall happens half behind a pine), `video-wood-run.webm`, `video-orders.webm` (box select, right-click move, Shift + right-click queued chops).
+
+**Decisions for Elliott to check**
+- Move ends standing where sent (not village life), then the next queued order. H sends them home to village life.
+- Village life (H) puts a carried log down on the ground; Stop keeps it on the shoulder. Choppers within 15 m pick ground logs up first.
+- Kin given Chop while carrying deliver their log first.
+- Full tree 6 min after the stump (sapling at 2 min). Logs are 1.5 m, the woodpile shows up to 120 (60 a rack).
+- S = Stop only while your Kin are selected; otherwise S pans the camera as before. The old debug keys live behind `` ` ``.
+- Ctrl+1-9: the page calls preventDefault, but Chrome may still switch tabs with Ctrl+1-8 in a normal window. If it does, the group keys need another modifier. I could not test this in Playwright.
+- The woodpile is a rules building (2 x 1 cells, type 3) and blocks paths like a Hut.
+- The carried log is the bundle's first log thickened, coloured as pine or birch bark; it is a little blocky up close.
+
+| time (min, approximate) | reading/planning | commands + pathing | wood rules | tree fall + visuals | interface | tests | shots/perf | fixing | total |
+|---|---|---|---|---|---|---|---|---|---|
+| | 40 | 120 | 70 | 90 | 60 | 25 | 60 | 30 | 495 |
+
+Wasted time: about 30 min on perf runs lost to Chrome's 1 frame/s throttle; two camera framings for the close chop video that didn't work.
+
+---
+
 ## Step 8 follow-up: the first-flight hitch (2026-12-15)
 
 **What:** Elliott asked for a load-time shader warm-up to remove the night flight's first-pass hitch. Measuring first showed a warm-up would not help: no shader or pipeline build in the flight takes over 0.2 ms (`__game.buildLog()`, a new tools hook). The slow frames were **garbage collection**: Chrome's heap sampler showed about 105 MB/s of short-lived allocation during a night flight. Cut at the biggest sources (no change to what is drawn or to the rules' results):

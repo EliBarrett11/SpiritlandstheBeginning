@@ -1,0 +1,329 @@
+/**
+ * Step 9a: pathfinding on the rules' grid points (about 3 m apart). Pure, integer-only, deterministic.
+ *
+ * A search runs backwards from its goal (Dijkstra with an A* bound towards the starts), so one search serves a whole
+ * group: every start it reaches can read its path by following each point's step towards the goal. Searches share a
+ * per-tick budget of point expansions (PATHING.budget), served first come first served, so many orders in one tick
+ * are spread over the next ticks instead of making one slow tick.
+ *
+ * What cannot be walked:
+ *  - points in deep water (below -PATHING.deepCm; shallow water costs more: wading is at 60 % speed);
+ *  - points of a building's footprint (Huts, the Campfire, the Spirit Circle, the woodpile): every corner of every
+ *    footprint cell, so no path step crosses a footprint;
+ *  - points a trunk or a boulder stands on (its circle plus a body covers the point);
+ *  - steps steeper than PATHING.maxGradePerMille (35 degrees), either way.
+ * A blocked start or goal is still allowed as an end of a path (someone standing in a doorway can walk out).
+ */
+import { isqrt, pointIndex, SPHERE_UNITS } from './cube';
+import { PLANET_RADIUS_M } from './planetConstants';
+import { PATHING } from './economy';
+
+/** What the pathfinder needs of the point graph (units.ts PointGraph). */
+export interface Graph {
+  readonly count: number;
+  readonly pos: Int32Array;
+  readonly face: Uint8Array;
+  readonly idx: Int32Array;
+  readonly nStart: Int32Array;
+  readonly nList: Int32Array;
+  readonly idOf: Int32Array[];
+}
+
+/** A search in progress or done. Read `done`, then `pathFrom(start)`. */
+export class Search {
+  done = false;
+  /** Points expanded so far (for the budget report). */
+  spent = 0;
+  constructor(
+    readonly id: number,
+    readonly goal: number,
+    /** Start points still to reach (a search ends early once all are reached). */
+    readonly starts: number[],
+    readonly maxPoints: number,
+    readonly ws: Workspace,
+  ) {}
+
+  /** Whether the search reached point p. */
+  reached(p: number): boolean {
+    return this.ws.stamp[p] === this.ws.gen && this.ws.closed[p] === 1;
+  }
+
+  /** The path from start to the goal (point ids, the start left out, the goal last), or null if not reached. */
+  pathFrom(start: number): number[] | null {
+    if (!this.reached(start)) return null;
+    const out: number[] = [];
+    let p = start;
+    for (let n = 0; p !== this.goal && n < 4096; n++) {
+      p = this.ws.next[p];
+      out.push(p);
+    }
+    return out;
+  }
+}
+
+/** Search memory (reused: a stamp per point says whether its entries belong to the current search). */
+class Workspace {
+  gen = 0;
+  readonly stamp: Int32Array;
+  readonly cost: Int32Array;
+  readonly next: Int32Array;
+  readonly closed: Uint8Array;
+  heapKey: Int32Array;
+  heapPt: Int32Array;
+  heapN = 0;
+  busy = false;
+  constructor(count: number) {
+    this.stamp = new Int32Array(count).fill(-1);
+    this.cost = new Int32Array(count);
+    this.next = new Int32Array(count);
+    this.closed = new Uint8Array(count);
+    this.heapKey = new Int32Array(1024);
+    this.heapPt = new Int32Array(1024);
+  }
+  push(key: number, pt: number): void {
+    if (this.heapN === this.heapKey.length) {
+      const k = new Int32Array(this.heapN * 2), p = new Int32Array(this.heapN * 2);
+      k.set(this.heapKey);
+      p.set(this.heapPt);
+      this.heapKey = k;
+      this.heapPt = p;
+    }
+    let i = this.heapN++;
+    const K = this.heapKey, P = this.heapPt;
+    while (i > 0) {
+      const up = (i - 1) >> 1;
+      // Ties by point id: the same order on every machine.
+      if (K[up] < key || (K[up] === key && P[up] <= pt)) break;
+      K[i] = K[up];
+      P[i] = P[up];
+      i = up;
+    }
+    K[i] = key;
+    P[i] = pt;
+  }
+  /** Pops the smallest; returns the point (its key in popKey). */
+  popKey = 0;
+  pop(): number {
+    const K = this.heapKey, P = this.heapPt;
+    const top = P[0];
+    this.popKey = K[0];
+    const n = --this.heapN;
+    if (n > 0) {
+      const key = K[n], pt = P[n];
+      let i = 0;
+      for (;;) {
+        let c = 2 * i + 1;
+        if (c >= n) break;
+        if (c + 1 < n && (K[c + 1] < K[c] || (K[c + 1] === K[c] && P[c + 1] < P[c]))) c++;
+        if (key < K[c] || (key === K[c] && pt <= P[c])) break;
+        K[i] = K[c];
+        P[i] = P[c];
+        i = c;
+      }
+      K[i] = key;
+      P[i] = pt;
+    }
+    return top;
+  }
+}
+
+const UNITS_PER_CM = SPHERE_UNITS / (PLANET_RADIUS_M * 100);
+
+export class PathFinder {
+  /** 1 on points that cannot be walked. */
+  readonly blocked: Uint8Array;
+  /** Per neighbour entry (graph.nList): the step's length in sphere units, and in cm. */
+  private readonly stepLen: Int32Array;
+  private readonly stepCm: Int32Array;
+  private readonly pool: Workspace[] = [];
+  private readonly queue: Search[] = [];
+  private nextId = 1;
+  /** Expansions spent this tick and the most in any tick (the budget report). */
+  spentTick = 0;
+  worstTick = 0;
+  /** Searches finished, and points expanded in all. */
+  searches = 0;
+  expanded = 0;
+
+  constructor(
+    private readonly g: Graph,
+    private readonly heightAt: (pt: number) => number,
+  ) {
+    this.blocked = new Uint8Array(g.count);
+    this.stepLen = new Int32Array(g.nList.length);
+    this.stepCm = new Int32Array(g.nList.length);
+    for (let a = 0; a < g.count; a++)
+      for (let k = g.nStart[a]; k < g.nStart[a + 1]; k++) {
+        const b = g.nList[k];
+        const x = g.pos[a * 3] - g.pos[b * 3], y = g.pos[a * 3 + 1] - g.pos[b * 3 + 1], z = g.pos[a * 3 + 2] - g.pos[b * 3 + 2];
+        const l = isqrt(x * x + y * y + z * z);
+        this.stepLen[k] = l;
+        this.stepCm[k] = Math.max(1, Math.trunc((l * PLANET_RADIUS_M * 100) / SPHERE_UNITS));
+      }
+  }
+
+  /**
+   * Redoes the blocked points: deep water, footprints (cells as i, j pairs per face), and circles (sphere position,
+   * radius in sphere units) that cover a point.
+   */
+  setBlocked(footprints: readonly { face: number; cells: readonly number[] }[], circles: { near: (pt: number) => readonly number[]; x: readonly number[]; y: readonly number[]; z: readonly number[]; r: readonly number[] }, bodyR: number): void {
+    const g = this.g;
+    const B = this.blocked;
+    const deep = -PATHING.deepCm;
+    for (let p = 0; p < g.count; p++) {
+      let b = this.heightAt(p) < deep ? 1 : 0;
+      if (!b)
+        for (const o of circles.near(p)) {
+          const rr = circles.r[o] + bodyR;
+          const x = g.pos[p * 3] - circles.x[o], y = g.pos[p * 3 + 1] - circles.y[o], z = g.pos[p * 3 + 2] - circles.z[o];
+          if (x * x + y * y + z * z < rr * rr) {
+            b = 1;
+            break;
+          }
+        }
+      B[p] = b;
+    }
+    for (const f of footprints) {
+      const ids = g.idOf[f.face];
+      for (let k = 0; k < f.cells.length; k += 2)
+        for (let dj = 0; dj <= 1; dj++) for (let di = 0; di <= 1; di++) B[ids[pointIndex(f.cells[k] + di, f.cells[k + 1] + dj)]] = 1;
+    }
+  }
+
+  /** Whether a step (neighbour entry k, from a to b) is too steep. */
+  private steep(a: number, b: number, k: number): boolean {
+    const dh = this.heightAt(b) - this.heightAt(a);
+    return (dh < 0 ? -dh : dh) * 1000 > PATHING.maxGradePerMille * this.stepCm[k];
+  }
+
+  /** A search from `starts` to `goal` (both point ids), served over the next ticks. */
+  request(goal: number, starts: readonly number[], maxPoints: number = PATHING.maxPoints): Search {
+    const s = new Search(this.nextId++, goal, Array.from(new Set(starts)).sort((a, b) => a - b), maxPoints, null as unknown as Workspace);
+    this.queue.push(s);
+    return s;
+  }
+
+  /** Drops a search that is no longer wanted (its memory goes back to the pool). */
+  release(s: Search | null): void {
+    if (!s) return;
+    const q = this.queue.indexOf(s);
+    if (q >= 0) this.queue.splice(q, 1);
+    if (s.ws) s.ws.busy = false;
+  }
+
+  /** Runs queued searches within the tick's budget. Call once per rules tick. */
+  step(): void {
+    let left = PATHING.budget;
+    this.spentTick = 0;
+    while (left > 0 && this.queue.length) {
+      const s = this.queue[0];
+      if (!s.ws) {
+        let ws = this.pool.find((w) => !w.busy);
+        if (!ws) {
+          ws = new Workspace(this.g.count);
+          this.pool.push(ws);
+        }
+        ws.busy = true;
+        (s as { ws: Workspace }).ws = ws;
+        this.begin(s);
+      }
+      const used = this.run(s, left);
+      left -= used;
+      this.spentTick += used;
+      if (s.done) this.queue.shift();
+    }
+    this.expanded += this.spentTick;
+    if (this.spentTick > this.worstTick) this.worstTick = this.spentTick;
+  }
+
+  /** Searches waiting or running. */
+  get pending(): number {
+    return this.queue.length;
+  }
+
+
+  private begin(s: Search): void {
+    const ws = s.ws;
+    ws.gen++;
+    ws.heapN = 0;
+    const g = this.g;
+    ws.stamp[s.goal] = ws.gen;
+    ws.cost[s.goal] = 0;
+    ws.next[s.goal] = s.goal;
+    ws.closed[s.goal] = 0;
+    ws.push(this.bound(s, s.goal, 0), s.goal);
+    void g;
+  }
+
+  /** The A* key: cost so far plus a lower bound on the rest (the chord to the nearest start), sphere units. */
+  private bound(s: Search, p: number, cost: number): number {
+    if (!s.starts.length) return cost;
+    const g = this.g;
+    let best = Infinity;
+    // Up to 8 starts are checked exactly; a big group uses its first 8 (still a lower bound for those; the search
+    // only ends once every start is reached).
+    const n = Math.min(8, s.starts.length);
+    for (let i = 0; i < n; i++) {
+      const q = s.starts[i];
+      const x = g.pos[p * 3] - g.pos[q * 3], y = g.pos[p * 3 + 1] - g.pos[q * 3 + 1], z = g.pos[p * 3 + 2] - g.pos[q * 3 + 2];
+      const d = x * x + y * y + z * z;
+      if (d < best) best = d;
+    }
+    return s.starts.length > 8 ? cost : cost + isqrt(best);
+  }
+
+  /** Expands up to `budget` points of s; returns how many it used. */
+  private run(s: Search, budget: number): number {
+    const ws = s.ws, g = this.g, B = this.blocked;
+    let used = 0;
+    const startSet = s.starts;
+    let remaining = 0;
+    for (const p of startSet) if (!(ws.stamp[p] === ws.gen && ws.closed[p])) remaining++;
+    while (used < budget) {
+      if (!ws.heapN || remaining === 0 || s.spent >= s.maxPoints) {
+        s.done = true;
+        ws.busy = true; // kept: its paths are read from this memory until it is released
+        this.searches++;
+        break;
+      }
+      const p = ws.pop();
+      if (ws.closed[p] || ws.popKey > this.bound(s, p, ws.cost[p])) continue;
+      ws.closed[p] = 1;
+      used++;
+      s.spent++;
+      if (startSet.length && binHas(startSet, p)) remaining--;
+      // A blocked point is a dead end unless it is the goal (walking out of a doorway).
+      if (B[p] && p !== s.goal) continue;
+      const wade = this.heightAt(p) < 0;
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+        const q = g.nList[k];
+        if (ws.stamp[q] === ws.gen && ws.closed[q]) continue;
+        if (B[q] && !(startSet.length && binHas(startSet, q))) continue;
+        if (this.steep(p, q, k)) continue;
+        // Walking q -> p costs the step, more when p is in water (the cost of entering p).
+        const c = ws.cost[p] + (wade ? Math.trunc((this.stepLen[k] * PATHING.wadeCostPct) / 100) : this.stepLen[k]);
+        if (ws.stamp[q] !== ws.gen) {
+          ws.stamp[q] = ws.gen;
+          ws.closed[q] = 0;
+        } else if (c >= ws.cost[q]) continue;
+        ws.cost[q] = c;
+        ws.next[q] = p;
+        ws.push(this.bound(s, q, c), q);
+      }
+    }
+    return used;
+  }
+}
+
+function binHas(sorted: readonly number[], v: number): boolean {
+  let lo = 0, hi = sorted.length - 1;
+  while (lo <= hi) {
+    const m = (lo + hi) >> 1;
+    if (sorted[m] === v) return true;
+    if (sorted[m] < v) lo = m + 1;
+    else hi = m - 1;
+  }
+  return false;
+}
+
+export { UNITS_PER_CM };

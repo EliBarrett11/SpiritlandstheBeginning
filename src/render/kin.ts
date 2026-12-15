@@ -10,7 +10,7 @@ import { R } from './terrainMath';
 import { applyLayers, applyLook, blendPose, legacyBlendPose, halfToFloat, linkRatios, qmul, qrot, skeleton, type KinAnim, type Layers, type Q4, type Skeleton, type V3 } from './kinPose';
 import { ROLE_EMBER, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
 import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT, EVE_WATCH } from '../sim/units';
-import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, REACT_BLOCK, type Unit } from '../sim/units';
+import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_CHOP, REACT_BLOCK, type Unit } from '../sim/units';
 import { faceDown, mixPoses, movePose, ragdollPose, startRagdoll, stepRagdoll, type Ragdoll } from './kinRagdoll';
 import { chopPlacement, lowPoints, propTip, tipTrack, type Placement } from './kinProps';
 import { KinFx } from './kinFx';
@@ -298,7 +298,14 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const neckF = floor(looksL.sub(carry.mul(64)).div(4));
   const hasNeck = max(step(0.5, fract(floor(neckF.div(4)).div(2))), step(abs(roleV.sub(3)), 0.5));
   const hasPouch = step(0.5, fract(floor(neckF.div(8)).div(2)));
-  const furN = floor(iL.w.div(128));
+  const furN = floor(iL.w.div(128)).sub(floor(iL.w.div(256)).mul(2));
+  // Step 9a: iL.w 256 x log mode: 0 the 7c bundle, 1 one pine log, 2 one birch log (a real log on the shoulder: the
+  // bundle's first log, thickened along its normals; the other two and the bindings hidden).
+  const logMode = floor(iL.w.div(256));
+  const oneLog = step(0.5, logMode);
+  const isLogV = isKind(kA.x, K.logs);
+  const hideLog = oneLog.mul(max(isLogV.mul(step(0.5, kA.y)), isKind(kA.x, K.cord).mul(step(abs(style.sub(a.manifest.carryStyle)), 0.5))));
+  const posC = pos.add(nrm.mul(oneLog.mul(isLogV).mul(0.048)));
   const AS = a.manifest.accStyles ?? { pouch: -1, necklace: -1, fur: -1 };
   const accShown = max(max(isStyle(AS.pouch).mul(hasPouch), isStyle(AS.necklace).mul(hasNeck)), isStyle(AS.fur).mul(furN));
   const shown = max(
@@ -335,7 +342,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   for (const c of ['x', 'y', 'z', 'w'] as const) {
     const [q, t] = boneAt(bI[c]);
     const w = bW[c];
-    sp = sp.add(rotQ(q, pos).add(t).mul(w));
+    sp = sp.add(rotQ(q, posC).add(t).mul(w));
     sn = sn.add(rotQ(q, nrm).mul(w));
   }
   // Spring sway (close: from the CPU springs; the vertex weight is 0 at the root of a sash end, hem or lock).
@@ -343,7 +350,8 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   // iL.w = fade (0..2) + 2 x size step: the person's size 0.9 + step / 250 (step 7b2: stride +-4 %).
   const iLw = iL.w.sub(floor(iL.w.div(128)).mul(128));
   const sizeStep = floor(iLw.mul(0.5));
-  const local: N = sp.mul(shown).mul(sizeStep.div(250).add(0.9));
+  const local: N = sp.mul(shown).mul(float(1).sub(hideLog)).mul(sizeStep.div(250).add(0.9));
+  const vLog = varying(logMode);
   mat.positionNode = iP.xyz.add(rotQ(iQ, local));
 
   const vN = varying(vec4(normalize(rotQ(iQ, sn)), kA.x));
@@ -511,6 +519,11 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   col = mix(col, vec3(0.15, 0.15, 0.16).mul(lum.add(0.6)), isStone);
   // Logs: bark, each log a little different.
   col = mix(col, tex.rgb.mul(vec3(0.62, 0.52, 0.42)).mul(ex.x.mul(0.12).add(0.85)), isLogs);
+  // Step 9a: a carried log in its tree's bark: pine reddish-brown and scaly, birch chalky white with dark marks.
+  const texLum = dot(tex.rgb, vec3(0.2126, 0.7152, 0.0722));
+  const pineLog = tex.rgb.mul(vec3(0.95, 0.62, 0.4)).mul(0.95);
+  const birchLog = mix(vec3(0.74, 0.72, 0.66).mul(texLum.mul(0.7).add(0.66)), vec3(0.13, 0.11, 0.1), smoothstep(0.1, 0.05, texLum));
+  col = mix(col, mix(pineLog, birchLog, step(1.5, vLog)), isLogs.mul(step(0.5, vLog)));
   // Hair: the card's own light and dark, in this person's hair colour; caps are opaque.
   const card = texture(a.cards, uv).depth(int(ex.x.add(0.5)));
   const cardLum = dot(card.rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -653,6 +666,9 @@ interface Person {
   // ---- step 7c
   /** Prop in hand (0 none, 1 axe, 2 club, 3 digging stick); the log bundle shown (lags carrying through pick-up). */
   prop: number;
+  /** Step 9a: a real log on the shoulder (0 none / the bundle, 1 pine, 2 birch); bucking a fallen trunk (downward blows). */
+  logKind: number;
+  buck: boolean;
   carryVis: boolean;
   /** The rules' body state (ALIVE..DROWNED), seconds left in it, seconds since the fall began; how it fell. */
   ust: number;
@@ -792,6 +808,8 @@ export class KinView {
   private readonly chopPl: Placement[] = [];
   private readonly strokes = new Map<string, number[]>();
   readonly selected = new Set<number>();
+  /** Step 9a: whether a tree (index) lies fallen (set by main from the rules' wood state). */
+  treeFallen: (t: number) => boolean = () => false;
   /** Stats for the overlay: people per level, draws, triangles, CPU ms. */
   stats = { posed: 0, close: 0, mid: 0, far: 0, standIns: 0, draws: 0, triangles: 0, animMs: 0, poseMs: 0, ragdolls: 0, ragdollMs: 0, fxMs: 0, fx: 0 };
   private readonly v = new THREE.Vector3();
@@ -1274,7 +1292,7 @@ export class KinView {
       standName: ['idle-a', 'idle-b', 'idle-c'][look.idle], prevName: '', swapT: 9, turns: look.manner, lookAt: 0, lookT: 0,
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
-      prop: 0, carryVis: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
+      prop: 0, logKind: 0, buck: false, carryVis: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
       act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, ov: null,
       wading: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), ragAcc: 0, wantRag: false, gu: null, holdRow: 0,
@@ -1508,7 +1526,10 @@ export class KinView {
       }
       p.eveStance = eveSt;
     }
-    const act = u.order === ORDER_ACT ? u.act : eve === EVE_DANCE && u.acting ? DO_DANCE : 0;
+    // Step 9a: a Chop order chops like the 7c action (and bucks a fallen trunk with downward blows).
+    const act = u.order === ORDER_ACT || u.order === ORDER_CHOP ? u.act : eve === EVE_DANCE && u.acting ? DO_DANCE : 0;
+    p.buck = u.order === ORDER_CHOP && u.tree >= 0 && this.treeFallen(u.tree);
+    p.logKind = u.log;
     if (act !== p.act) {
       // Leaving prayer: rise (unless walking off at once); starting it: kneel first.
       if (p.act === DO_PRAY && p.ust === ALIVE) p.ov = { name: 'rise', t: 0 };
@@ -1558,7 +1579,7 @@ export class KinView {
     switch (p.act) {
       case DO_CHOP:
         p.prop = 1;
-        return 'chop';
+        return p.buck ? 'hammer' : 'chop';
       case DO_LEVEL:
         p.prop = 3;
         return 'dig';
@@ -1912,7 +1933,7 @@ export class KinView {
 
   /** Chopping: turned and placed so the axe's stroke lands on the bark (eased in as the work starts). */
   private chopStance(p: Person, dt: number): void {
-    const on = p.ust === ALIVE && p.act === DO_CHOP && p.acting && !!this.chopPl[p.look.body];
+    const on = p.ust === ALIVE && p.act === DO_CHOP && p.acting && !p.buck && !!this.chopPl[p.look.body];
     p.chopW = Math.max(0, Math.min(1, p.chopW + (on ? dt : -dt) / 0.5));
     if (p.chopW <= 0) return;
     const pl = this.chopPl[p.look.body];
@@ -2003,7 +2024,7 @@ export class KinView {
 
   /** Called from pose(): a work loop's strokes, at the tool's tip. */
   private strokeFx(p: Person, rot: readonly Q4[], pos: readonly V3[], q: THREE.Quaternion): void {
-    const name = p.ov || p.mode !== 'idle' || !p.acting ? '' : p.act === DO_CHOP ? 'chop' : p.act === DO_LEVEL ? 'dig' : p.act === DO_BUILD && p.prop === 1 ? 'hammer' : '';
+    const name = p.ov || p.mode !== 'idle' || !p.acting ? '' : p.act === DO_CHOP ? (p.buck ? 'hammer' : 'chop') : p.act === DO_LEVEL ? 'dig' : p.act === DO_BUILD && p.prop === 1 ? 'hammer' : '';
     if (!name) {
       p.evName = '';
       return;
@@ -2017,7 +2038,7 @@ export class KinView {
           const tips = (this.manifest.bodies[p.look.body] as unknown as { tips: Record<string, number[]> }).tips;
           const tip = propTip(rot, pos, this.anim.heads[p.look.body], this.skel.B['wrist.R'], name === 'dig' ? tips.stick : tips.axe);
           const w = new THREE.Vector3(tip[0], tip[1], tip[2]).applyQuaternion(q).add(p.feet);
-          if (name === 'chop') {
+          if (name === 'chop' || p.buck) {
             // Chips fly back off the cut, towards the chopper.
             this.fx.burst('chip', w, 7, p.head.clone().negate(), 1.6);
           } else this.fx.burst(name === 'dig' ? 'dirt' : 'dust', w, name === 'dig' ? 6 : 4, p.dir, 0.5);
@@ -2205,7 +2226,7 @@ export class KinView {
     A[o + 4] = q.x; A[o + 5] = q.y; A[o + 6] = q.z; A[o + 7] = q.w;
     A[o + 8] = iA[0]; A[o + 9] = iA[1]; A[o + 10] = iA[2]; A[o + 11] = iA[3];
     A[o + 12] = L.skin + (L.paint ? 8 : 0); A[o + 13] = hairPack; A[o + 14] = looks;
-    A[o + 15] = Math.min(1.999, fade) + 2 * Math.round((L.stride - 0.9) * 250) + (L.furPiece ? 128 : 0);
+    A[o + 15] = Math.min(1.999, fade) + 2 * Math.round((L.stride - 0.9) * 250) + (L.furPiece ? 128 : 0) + 256 * p.logKind;
     b.n++;
   }
 

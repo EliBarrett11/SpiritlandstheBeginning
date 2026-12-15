@@ -11,7 +11,7 @@
 import * as THREE from 'three/webgpu';
 import { R } from './terrainMath';
 
-export type FxKind = 'chip' | 'dust' | 'dirt' | 'drop' | 'bubble' | 'puff';
+export type FxKind = 'chip' | 'dust' | 'dirt' | 'drop' | 'bubble' | 'puff' | 'needle' | 'leaf';
 
 interface Bit {
   p: THREE.Vector3;
@@ -46,6 +46,9 @@ const COLS: Record<FxKind, number> = {
   drop: 0xdfe8ec,
   bubble: 0xe6f0f2,
   puff: 0x8f7e69,
+  // Step 9a: a tree falling (pine needles, birch leaves).
+  needle: 0x47512b,
+  leaf: 0x7c8636,
 };
 
 export class KinFx {
@@ -117,6 +120,16 @@ export class KinFx {
           b.size = 0.012 + Math.random() * 0.014;
           b.life = 0.7 + Math.random() * 0.4;
           b.drag = 0.2;
+          break;
+        case 'needle':
+        case 'leaf':
+          // Shaken off a falling crown: flung out, then drifting down slowly.
+          b.v.multiplyScalar(0.7).addScaledVector(up, 0.4 + Math.random() * 1.2);
+          b.size = kind === 'leaf' ? 0.018 + Math.random() * 0.012 : 0.008 + Math.random() * 0.008;
+          b.life = 1.6 + Math.random() * 1.4;
+          b.g = 1.6;
+          b.drag = 2.6;
+          b.col.offsetHSL(0, 0, (Math.random() - 0.5) * 0.1);
           break;
         case 'bubble':
           b.v.multiplyScalar(0.2).addScaledVector(up, 0.5 + Math.random() * 0.5);

@@ -74,6 +74,8 @@ interface Shown extends HutTarget {
 
 /** Parts appear over this much progress per second at most (a stage of 25 % takes about 3 s to settle in). */
 const SHOW_RATE = 0.09;
+/** Step 9a: a log put on the woodpile settles in over about a third of a second. */
+const WOODPILE_RATE = 0.12;
 
 const uNightDir = uniform(new THREE.Vector3(0, 1, 0));
 const uTimeK = seaTime;
@@ -313,6 +315,8 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal'):
 function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; shownP: number }): { model: number; p: number; down: boolean }[] {
   if (s.type === 1) return [{ model: MODEL.campfire, p: FINISHED_P, down: false }];
   if (s.type === 2) return [{ model: MODEL.circle, p: FINISHED_P, down: false }];
+  // Step 9a: the woodpile shows as many logs as its progress says (the rules' count).
+  if (s.type === 3) return [{ model: MODEL.woodpile, p: s.shownP, down: false }];
   return hutDraws(s.shownSize, s.fromSize, s.shownP);
 }
 
@@ -454,7 +458,7 @@ export class BuildingView {
     let huts = 0;
     for (const s of this.shown.values()) {
       const target = s.finished ? FINISHED_P : s.progress;
-      s.shownP = s.shownP < target ? Math.min(target, s.shownP + SHOW_RATE * dt) : target;
+      s.shownP = s.shownP < target ? Math.min(target, s.shownP + (s.type === 3 ? WOODPILE_RATE : SHOW_RATE) * dt) : target;
       const d = this.v.copy(s.origin).sub(cam).length();
       // Detail level and cross-fade (one or two levels, in reused slots).
       const lods = this.lodSlots;

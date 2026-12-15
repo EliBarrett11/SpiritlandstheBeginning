@@ -1,0 +1,66 @@
+/**
+ * Step 9a: every number of the wood economy and the player's orders, in one table (easy to tune). Integers only;
+ * times in 10 Hz ticks, lengths in cm. The starting guesses are the plan's
+ * (https://claude.ai/artifact/NyVJzVh7iNHDuRre5VtUsW).
+ */
+export const ECONOMY = {
+  /** Logs in one tree. The first one cut fells it; the rest are cut from the fallen trunk. */
+  logsPerTree: 4,
+  /** Ticks of one Kin's chopping to cut a log (about 6 s). */
+  cutTicks: 60,
+  /** Kin working one tree at a time (they stand on opposite sides). */
+  maxPerTree: 2,
+  /** A Chop order moves on to the nearest tree with room within this of the last one (cm), else it ends. */
+  nextTreeCm: 1500,
+  /** A group chop order spreads its Kin over trees within this of the ordered one (cm), 2 per tree. */
+  groupSpreadCm: 3000,
+  /** A used-up tree leaves a stump; a sapling appears after this many ticks (2 minutes)... */
+  saplingTicks: 1200,
+  /** ...and it is a full tree again this many ticks after the stump (6 minutes); only full trees can be chopped. */
+  regrowTicks: 3600,
+  /** Where a chopper stands: this far from the trunk's axis (cm; the renderer fits the swing exactly). */
+  chopStandCm: 70,
+  /** Cutting a fallen trunk: stand this far beside its axis (cm). */
+  buckStandCm: 75,
+  /** A log as the rules see it (cm): the first cut is at the stump, the rest step along the trunk. */
+  stumpCm: 40,
+  logCm: 150,
+  /** The fallen trunk blocks walking as circles of this radius (cm) every trunkStepCm along its uncut part... */
+  trunkBlockCm: 22,
+  trunkStepCm: 70,
+  /** ...over this length (cm) past the next cut: a short obstacle (the crown beyond it is soft). */
+  trunkBlockLenCm: 450,
+  /** The fall: away from the chopper who cut it, leaning this many parts in 4 towards the downhill side. */
+  fallDownhill: 2,
+  /** A carrier puts its log on the woodpile from this far in front of it (cm). */
+  pileDropCm: 140,
+  /** Logs a woodpile draws (two stacks of 60; the count itself is unlimited). */
+  pileShown: 120,
+  pileStack: 60,
+  /** Orders a Kin can queue with Shift. */
+  queueMax: 8,
+  /** Every order runs at the 7b2 jog (2.5 m/s, MATCH_SCALE.kinWalkCmPerTick). */
+  orderSpeedCmPerTick: 25,
+} as const;
+
+/**
+ * Step 9a: pathfinding (A*-style searches over the rules' grid points, run backwards from the goal so one search
+ * serves a whole group). A search spends at most `budget` point expansions per tick (all searches together), so
+ * 50 orders in one tick never spike; units wait for their path (a tick or two) standing where they are.
+ */
+export const PATHING = {
+  /** Point expansions per tick, all searches together. */
+  budget: 6000,
+  /** A search gives up after this many points (about 150 m round its goal): beyond, units walk straight. */
+  maxPoints: 9000,
+  /** The woodpile's standing search reaches this far (points; about 100 m round it). */
+  pileMaxPoints: 4500,
+  /** Slopes steeper than this are walls: rise per 1000 cm of run (tan 35 degrees = 0.700). */
+  maxGradePerMille: 700,
+  /** Deeper water than this (cm below sea level) cannot be walked (step 7c: shallow water is waded at 60 %). */
+  deepCm: 90,
+  /** A path point counts as passed within this of it (cm; cells are about 3 m). */
+  passCm: 160,
+  /** A wading step costs this many times a dry one, x100 (60 % speed). */
+  wadeCostPct: 167,
+} as const;

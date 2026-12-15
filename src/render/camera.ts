@@ -43,6 +43,8 @@ export interface ViewSpec {
 export class GameCamera {
   /** Left-drag grabs the land (step 7b turns this off in the game: left-drag box-selects Kin). */
   leftGrabs = true;
+  /** Step 9a: a key the orders use just now (S = Stop while your Kin are selected): the camera leaves it alone. */
+  keyTaken: (code: string) => boolean = () => false;
   readonly rig: CameraRig;
   edgeScroll: boolean;
 
@@ -265,6 +267,7 @@ export class GameCamera {
       return;
     }
     if (MOVE_KEYS[e.code] || e.code === 'KeyQ' || e.code === 'KeyE') {
+      if (down && this.keyTaken(e.code)) return;
       if (down) this.keys.add(e.code);
       else this.keys.delete(e.code);
       if (e.code.startsWith('Arrow')) e.preventDefault();

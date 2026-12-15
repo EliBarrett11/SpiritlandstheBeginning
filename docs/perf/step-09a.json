@@ -1,0 +1,258 @@
+{
+  "step": "step-09a",
+  "date": "2026-12-15T11:32:36.776Z",
+  "scene": "400 Kin (100 a village, village life), 40 of village 0 chopping 20 trees and carrying, 60 Huts",
+  "views": {
+    "closest-day": {
+      "altitude": 0,
+      "hour": 15.5,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "framesOver20Ms": 0,
+      "gpuMs": 9.8,
+      "treesOrdered": 20,
+      "treesFellWhileRecording": 17,
+      "treesDown": 0,
+      "work": {
+        "chopping": 22,
+        "carrying": 18,
+        "moving": 0,
+        "idle": 60,
+        "total": 100
+      },
+      "rulesCpuMsPerTick": 1.51,
+      "rulesWorstTickMs": 2.5,
+      "pathCpuMsPerTick": 0.02,
+      "pathWorstTickMs": 0.3,
+      "pathWorstTickPoints": 4486,
+      "pathSearches": 37,
+      "units": 400,
+      "cpuMs": {
+        "felling": 0.04,
+        "orders": 0,
+        "units": 2.32,
+        "trees": 0
+      },
+      "drawCalls": 238,
+      "triangles": 2437753
+    },
+    "mid-day": {
+      "altitude": 70,
+      "hour": 15.5,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "framesOver20Ms": 0,
+      "gpuMs": 7.67,
+      "treesOrdered": 20,
+      "treesFellWhileRecording": 3,
+      "treesDown": 20,
+      "work": {
+        "chopping": 52,
+        "carrying": 12,
+        "moving": 0,
+        "idle": 36,
+        "total": 100
+      },
+      "rulesCpuMsPerTick": 2.12,
+      "rulesWorstTickMs": 3.3,
+      "pathCpuMsPerTick": 0.01,
+      "pathWorstTickMs": 0.3,
+      "pathWorstTickPoints": 6000,
+      "pathSearches": 114,
+      "units": 400,
+      "cpuMs": {
+        "felling": 0.04,
+        "orders": 0.01,
+        "units": 1.16,
+        "trees": 0
+      },
+      "drawCalls": 296,
+      "triangles": 1413263
+    },
+    "planet-day": {
+      "altitude": 700,
+      "hour": 15.5,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "framesOver20Ms": 0,
+      "gpuMs": 4.97,
+      "treesOrdered": 20,
+      "treesFellWhileRecording": 16,
+      "treesDown": 0,
+      "work": {
+        "chopping": 23,
+        "carrying": 17,
+        "moving": 0,
+        "idle": 60,
+        "total": 100
+      },
+      "rulesCpuMsPerTick": 1.85,
+      "rulesWorstTickMs": 3.8,
+      "pathCpuMsPerTick": 0.03,
+      "pathWorstTickMs": 0.4,
+      "pathWorstTickPoints": 4486,
+      "pathSearches": 35,
+      "units": 400,
+      "cpuMs": {
+        "felling": 0.06,
+        "orders": 0,
+        "units": 1.33,
+        "trees": 0
+      },
+      "drawCalls": 82,
+      "triangles": 834603
+    },
+    "closest-night": {
+      "altitude": 0,
+      "hour": 21,
+      "avgFps": 1,
+      "avgFrameMs": 1000.85,
+      "worstFrameMs": 1000.9,
+      "framesOver20Ms": 10,
+      "gpuMs": 11.27,
+      "treesOrdered": 20,
+      "treesFellWhileRecording": 0,
+      "treesDown": 33,
+      "work": {
+        "chopping": 57,
+        "carrying": 7,
+        "moving": 0,
+        "idle": 36,
+        "total": 100
+      },
+      "rulesCpuMsPerTick": 2.45,
+      "rulesWorstTickMs": 4.9,
+      "pathCpuMsPerTick": 0,
+      "pathWorstTickMs": 0,
+      "pathWorstTickPoints": 6000,
+      "pathSearches": 216,
+      "units": 400,
+      "cpuMs": {
+        "felling": 0.07,
+        "orders": 0.02,
+        "units": 2.5,
+        "trees": 0.01
+      },
+      "drawCalls": 466,
+      "triangles": 2675143,
+      "throttled": "Chrome held this window to ~1 frame/s (outside the game: an empty scene measured 1.5 fps at the same time); not a game measurement"
+    },
+    "mid-night": {
+      "altitude": 70,
+      "hour": 21,
+      "avgFps": 1,
+      "avgFrameMs": 1000.86,
+      "worstFrameMs": 1000.9,
+      "framesOver20Ms": 10,
+      "gpuMs": 9.16,
+      "treesOrdered": 20,
+      "treesFellWhileRecording": 0,
+      "treesDown": 36,
+      "work": {
+        "chopping": 60,
+        "carrying": 4,
+        "moving": 0,
+        "idle": 36,
+        "total": 100
+      },
+      "rulesCpuMsPerTick": 2.12,
+      "rulesWorstTickMs": 3.1,
+      "pathCpuMsPerTick": 0,
+      "pathWorstTickMs": 0,
+      "pathWorstTickPoints": 6000,
+      "pathSearches": 263,
+      "units": 400,
+      "cpuMs": {
+        "felling": 0.07,
+        "orders": 0.01,
+        "units": 2.24,
+        "trees": 0.02
+      },
+      "drawCalls": 410,
+      "triangles": 1521065,
+      "throttled": "Chrome held this window to ~1 frame/s (outside the game: an empty scene measured 1.5 fps at the same time); not a game measurement"
+    },
+    "planet-night": {
+      "altitude": 700,
+      "hour": 21,
+      "avgFps": 1,
+      "avgFrameMs": 1000.85,
+      "worstFrameMs": 1000.9,
+      "framesOver20Ms": 10,
+      "gpuMs": 4.54,
+      "treesOrdered": 20,
+      "treesFellWhileRecording": 0,
+      "treesDown": 38,
+      "work": {
+        "chopping": 58,
+        "carrying": 6,
+        "moving": 0,
+        "idle": 36,
+        "total": 100
+      },
+      "rulesCpuMsPerTick": 2.34,
+      "rulesWorstTickMs": 3.1,
+      "pathCpuMsPerTick": 0.01,
+      "pathWorstTickMs": 0.1,
+      "pathWorstTickPoints": 6000,
+      "pathSearches": 309,
+      "units": 400,
+      "cpuMs": {
+        "felling": 0.08,
+        "orders": 0.02,
+        "units": 1.75,
+        "trees": 0.01
+      },
+      "drawCalls": 349,
+      "triangles": 1085686,
+      "throttled": "Chrome held this window to ~1 frame/s (outside the game: an empty scene measured 1.5 fps at the same time); not a game measurement"
+    }
+  },
+  "gpu": "nvidia lovelace",
+  "backend": "WebGPU",
+  "errors": [],
+  "earlierRun": {
+    "note": "First full run (11:23, same scene; its tool fast-forwarded past the falls and did not yet record worst-tick times). Every view clean.",
+    "views": {
+      "closest-day": {
+        "avgFps": 59.95,
+        "worstFrameMs": 16.8,
+        "gpuMs": 10.19,
+        "rulesCpuMsPerTick": 3.16
+      },
+      "mid-day": {
+        "avgFps": 59.95,
+        "worstFrameMs": 16.8,
+        "gpuMs": 7.83,
+        "rulesCpuMsPerTick": 2.34
+      },
+      "planet-day": {
+        "avgFps": 59.95,
+        "worstFrameMs": 16.8,
+        "gpuMs": 4.51,
+        "rulesCpuMsPerTick": 2.34
+      },
+      "closest-night": {
+        "avgFps": 59.95,
+        "worstFrameMs": 16.8,
+        "gpuMs": 9.63,
+        "rulesCpuMsPerTick": 2.11
+      },
+      "mid-night": {
+        "avgFps": 59.95,
+        "worstFrameMs": 16.8,
+        "gpuMs": 8.33,
+        "rulesCpuMsPerTick": 2.14
+      },
+      "planet-night": {
+        "avgFps": 59.95,
+        "worstFrameMs": 16.8,
+        "gpuMs": 4.64,
+        "rulesCpuMsPerTick": 2.11
+      }
+    }
+  }
+}

@@ -21,6 +21,11 @@ import { SPHERE_UNITS } from './sim/cube';
 import { setVillages, villageCount, villageDir } from './render/villages';
 import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet';
 import { CUTOUT_LAYER, TreeView } from './render/trees';
+import { FellView } from './render/felling';
+import { OrderMarkers } from './render/orderMarkers';
+import { OrderInput, PLAYER_VILLAGE } from './input/orders';
+import { T_FALLEN } from './sim/wood';
+import { WOODPILE } from './sim/buildings';
 import { Groundcover, loadPlantTextures } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
@@ -151,6 +156,15 @@ async function boot(): Promise<void> {
   const kin = new KinView(kinAssets, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(kin.group);
   if (standInCount > 0) world.issue({ kind: 'spawnKin', village: 0, count: standInCount, wander: true });
+  // Step 9a: felled trees (the fall, the trunk lying and cut log by log, stumps, saplings), from the rules' wood state.
+  budget.register('Felling', 0.3);
+  budget.register('Orders', 0.15);
+  const fell = new FellView(trees, kin.fx, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(fell.group);
+  // Step 9a: order markers (an ordered tree's ring, the queued orders while Shift is held).
+  const orderMarkers = new OrderMarkers(trees, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(orderMarkers.group);
+  kin.treeFallen = (t) => world.woods.state[t] === T_FALLEN;
   // Step 7d: the Spiritcallers, one per tribe (?callers=N, 0 hides; by default four with any Kin).
   budget.register('Spiritcaller', 0.5);
   budget.register('Spirit light', 0.3);
@@ -220,14 +234,26 @@ async function boot(): Promise<void> {
   /** Step 7e: the selected trained Kin (warriors and Wanderers). */
   const warriorSelected = (): Unit[] => world.units.list.filter((u) => u.role > 0 && kin.selected.has(u.id));
   // CPU time of the rules' steering (inside the tick) and of the animation, for the speed check.
-  const unitTimes = { steerMs: 0, steerTicks: 0, animMs: 0 };
+  const unitTimes = { steerMs: 0, steerTicks: 0, animMs: 0, steerWorstMs: 0, pathMs: 0, pathWorstMs: 0 };
   {
+    // Step 9a: the pathfinding's share of the tick (its searches, within their per-tick budget).
+    const paths = world.units.paths;
+    const pstep = paths.step.bind(paths);
+    paths.step = () => {
+      const t = performance.now();
+      pstep();
+      const ms = performance.now() - t;
+      unitTimes.pathMs += ms;
+      if (ms > unitTimes.pathWorstMs) unitTimes.pathWorstMs = ms;
+    };
     const step = world.units.step.bind(world.units);
     world.units.step = () => {
       const t = performance.now();
       step();
-      unitTimes.steerMs += performance.now() - t;
+      const ms = performance.now() - t;
+      unitTimes.steerMs += ms;
       unitTimes.steerTicks++;
+      if (ms > unitTimes.steerWorstMs) unitTimes.steerWorstMs = ms;
     };
   }
   const post = new PostChain(renderer, scene, cam.camera);
@@ -274,6 +300,7 @@ async function boot(): Promise<void> {
   };
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    if (!debugKeys()) return; // step 9a: the debug keys wait behind ` (H, C, S and the digits are the orders now)
     if (e.code === 'KeyB' && !viewMode) {
       placing = !placing;
       help.style.display = placing ? '' : 'none';
@@ -288,10 +315,23 @@ async function boot(): Promise<void> {
       else world.issue({ kind: 'burn', id: b.id });
     }
   });
-  // Step 7b, Kin orders: left-drag box-selects (a click picks one; middle-drag still grabs the land), right-click
-  // sends the selected Kin there (they jog and arrive as a loose cluster), C toggles carrying, R sends them on a task
-  // run (step 7b2: a jog to a place in their village 15-30 m away, then back to village life; a stand-in for 7c's work trips).
+  // Step 7b / 9a, commanding Kin: left-click or left-drag selects (a box), double-click selects all your Kin on screen,
+  // right-click a tree = Chop, the ground = Move (Shift queues); the order input (src/input/orders.ts) does the rest.
+  // In debug mode (` toggles, or ?debug=1) any unit can be selected and the 7b-8 debug keys work (C carry, R task run,
+  // digits actions, B/N/G/H/J huts, X blast, the Spiritcaller's and warriors' keys).
   if (!viewMode && !unitView) cam.leftGrabs = false;
+  const debugLabel = document.createElement('div');
+  debugLabel.className = 'debug-keys';
+  debugLabel.textContent = 'debug keys on (` to turn off)';
+  document.body.appendChild(debugLabel);
+  const orders = new OrderInput(world, kin, cam, trees, orderMarkers, renderer.domElement, params.get('debug') === '1' || viewMode || unitView, (on) => {
+    debugLabel.style.display = on ? '' : 'none';
+  });
+  debugLabel.style.display = orders.debug && !viewMode && !unitView ? '' : 'none';
+  if (viewMode || unitView) orders.hud.root.style.display = 'none';
+  function debugKeys(): boolean {
+    return orders.debug;
+  }
   const box = document.createElement('div');
   box.className = 'select-box';
   box.style.cssText = 'position:fixed;border:1px solid rgba(240,225,190,0.9);background:rgba(240,225,190,0.12);pointer-events:none;display:none;z-index:5';
@@ -299,7 +339,7 @@ async function boot(): Promise<void> {
   const sel = { on: false, x0: 0, y0: 0, rightX: 0, rightY: 0 };
   renderer.domElement.addEventListener('pointerdown', (e) => {
     if (viewMode || unitView || placing) return;
-    if (e.button === 0) Object.assign(sel, { on: true, x0: e.clientX, y0: e.clientY });
+    if (e.button === 0 && !orders.mode) Object.assign(sel, { on: true, x0: e.clientX, y0: e.clientY });
     if (e.button === 2) Object.assign(sel, { rightX: e.clientX, rightY: e.clientY });
   });
   window.addEventListener('pointermove', (e) => {
@@ -307,38 +347,41 @@ async function boot(): Promise<void> {
     const x = Math.min(sel.x0, e.clientX), y = Math.min(sel.y0, e.clientY);
     Object.assign(box.style, { display: '', left: `${x}px`, top: `${y}px`, width: `${Math.abs(e.clientX - sel.x0)}px`, height: `${Math.abs(e.clientY - sel.y0)}px` });
   });
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (viewMode || unitView || placing) return;
+    if (e.button === 0 && orders.mode) {
+      orders.click(e.clientX, e.clientY, e.shiftKey);
+      return;
+    }
+    if (e.button === 0 && sel.on) {
+      sel.on = false;
+      box.style.display = 'none';
+      const pts = [...kin.screenPositions(cam.camera, innerWidth, innerHeight), ...(orders.debug ? callers.screenPositions(cam.camera, innerWidth, innerHeight) : [])];
+      const x0 = Math.min(sel.x0, e.clientX), x1 = Math.max(sel.x0, e.clientX), y0 = Math.min(sel.y0, e.clientY), y1 = Math.max(sel.y0, e.clientY);
+      orders.select(pts, x0, y0, x1, y1, e.shiftKey);
+    }
+    if (e.button === 2 && Math.hypot(e.clientX - sel.rightX, e.clientY - sel.rightY) < 5 && kin.selected.size) {
+      if (orders.mode) orders.mode = null;
+      else if (!orders.orderAt(e.clientX, e.clientY, e.shiftKey) && orders.debug) {
+        // Debug: other tribes' units (and the Spiritcallers) still take a plain move.
+        const g = cam.screenToGround(e.clientX, e.clientY);
+        if (g) {
+          const d = g.clone().normalize().multiplyScalar(SPHERE_UNITS);
+          world.issue({ kind: 'moveUnits', ids: [...kin.selected], target: [Math.round(d.x), Math.round(d.y), Math.round(d.z)] });
+          kin.markTarget(g);
+        }
+      }
+    }
+  });
   window.addEventListener('pointerup', (e) => {
     if (e.button === 0 && sel.on) {
       sel.on = false;
       box.style.display = 'none';
-      const pts = [...kin.screenPositions(cam.camera, innerWidth, innerHeight), ...callers.screenPositions(cam.camera, innerWidth, innerHeight)];
-      const x0 = Math.min(sel.x0, e.clientX), x1 = Math.max(sel.x0, e.clientX), y0 = Math.min(sel.y0, e.clientY), y1 = Math.max(sel.y0, e.clientY);
-      if (!e.shiftKey) kin.selected.clear();
-      if (x1 - x0 < 6 && y1 - y0 < 6) {
-        // A click: the nearest person within 40 px.
-        let best: number | null = null, bd = 40 * 40;
-        for (const p of pts) {
-          const d = (p.x - e.clientX) ** 2 + (p.y - e.clientY) ** 2;
-          if (d < bd) {
-            bd = d;
-            best = p.id;
-          }
-        }
-        if (best !== null) kin.selected.add(best);
-      } else for (const p of pts) if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) kin.selected.add(p.id);
-    }
-    if (e.button === 2 && Math.hypot(e.clientX - sel.rightX, e.clientY - sel.rightY) < 5 && kin.selected.size && !placing) {
-      const g = cam.screenToGround(e.clientX, e.clientY);
-      if (g) {
-        const d = g.clone().normalize().multiplyScalar(SPHERE_UNITS);
-        world.issue({ kind: 'moveUnits', ids: [...kin.selected], target: [Math.round(d.x), Math.round(d.y), Math.round(d.z)] });
-        kin.markTarget(g);
-      }
     }
   });
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-    if (!kin.selected.size) return;
+    if (!kin.selected.size || !debugKeys()) return;
     if (e.code === 'KeyC') world.issue({ kind: 'toggleCarry', ids: [...kin.selected] });
     else if (e.code === 'KeyR' && !placing) world.issue({ kind: 'taskRun', ids: [...kin.selected] });
   });
@@ -415,6 +458,7 @@ async function boot(): Promise<void> {
   };
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    if (!debugKeys()) return;
     if (e.code === 'KeyX' && !viewMode && !unitView) {
       const g = cam.screenToGround(pointer.x, pointer.y);
       if (g) world.issue({ kind: 'blast', centre: toSphere(g) });
@@ -460,7 +504,8 @@ async function boot(): Promise<void> {
     if (kin.selected.size && /^Digit[1-8]$/.test(e.code)) actKey(e.code);
   });
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyT' && !callerSelected().length && !warriorSelected().length) {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.code === 'KeyT' && !(debugKeys() && (callerSelected().length || warriorSelected().length))) {
       day.evening = false;
       setClock(day.hour, world.clock.rate ? 0 : RATE_DAY);
     } else if (e.code === 'BracketLeft') setClock(day.hour - 0.5);
@@ -632,7 +677,7 @@ async function boot(): Promise<void> {
     },
     kin: {
       stats: () => ({ ...kin.stats, ...unitTimes, count: world.units.list.length }),
-      resetTimes: () => Object.assign(unitTimes, { steerMs: 0, steerTicks: 0, animMs: 0 }),
+      resetTimes: () => Object.assign(unitTimes, { steerMs: 0, steerTicks: 0, animMs: 0, steerWorstMs: 0, pathMs: 0, pathWorstMs: 0 }),
       /** Step 7c: the GPU crowd poses read back: worst bone length ratio and the gap from the CPU maths. */
       poseCheck: () => kin.poseCheck(renderer),
       /** Step 7c, tools: hold the viewer pose (t s, optionally faded into another clip), and the pre-7c blend. */
@@ -676,6 +721,71 @@ async function boot(): Promise<void> {
         kin.ik = on;
       },
       manifest: () => ({ clips: kin.manifest.clips.map((c) => ({ name: c.name, frames: c.frames, speed: c.speed, source: c.source })), bodies: kin.manifest.bodies.map((b) => ({ name: b.name, height: b.height, tris: b.lods.map((l) => l.iCount / 3) })) }),
+    },
+    /** Step 9a: wood, trees and orders (tools). */
+    wood: {
+      /** Per tribe wood; the trees not standing whole (id, state, logs); the woodpiles (building id, village, logs, direction). */
+      state: () => {
+        const w = world.woods;
+        return {
+          wood: [...w.wood],
+          cut: w.cutTotal,
+          ground: w.ground.length,
+          active: w.active.map((t) => ({ t, state: w.state[t], logs: w.logs[t], since: w.since[t] })),
+          piles: world.buildings.list.filter((b) => b.type === WOODPILE).map((b) => ({ id: b.id, village: world.units.piles.findIndex((q) => q?.id === b.id), logs: w.pile.get(b.id) ?? 0, dir: hutFrame(b).dir })),
+        };
+      },
+      /** Trees near a direction (world), nearest first: [tree, metres]. */
+      treesNear: (dir: number[], m: number) => {
+        const d = new THREE.Vector3(dir[0], dir[1], dir[2]).normalize();
+        const out: [number, number][] = [];
+        const t = world.trees;
+        for (let k = 0; k < t.count; k++) {
+          const v = new THREE.Vector3(t.pos[k * 3], t.pos[k * 3 + 1], t.pos[k * 3 + 2]).normalize();
+          const dm = v.distanceTo(d) * R;
+          if (dm < m && world.woods.hasWork(k)) out.push([k, dm]);
+        }
+        return out.sort((a, b) => a[1] - b[1]);
+      },
+      /** The tree's base (world) and up direction. */
+      treePos: (k: number) => {
+        const v = new THREE.Vector3().setFromMatrixPosition(trees.placedMatrix(k, new THREE.Matrix4()));
+        return v.toArray();
+      },
+      /** Orders as the player gives them (the ids must be village 0 Kin). */
+      chop: (ids: number[], tree: number, queue = false) => {
+        world.issue({ kind: 'chop', ids, tree, queue });
+        orderMarkers.markTree(tree);
+      },
+      move: (ids: number[], x: number, y: number, z: number, queue = false) => world.issue({ kind: 'moveUnits', ids, target: toSphere(new THREE.Vector3(x, y, z)), queue }),
+      stop: (ids: number[]) => world.issue({ kind: 'stop', ids }),
+      life: (ids: number[]) => world.issue({ kind: 'wander', ids, on: true }),
+      /** Sets a woodpile's count straight (tools: the 5 / 20 / 60 log shots; not deterministic play). */
+      setPile: (id: number, logs: number) => {
+        const w = world.woods;
+        const b = world.buildings.list.find((x) => x.id === id);
+        if (!b) return;
+        const tribe = world.units.piles.findIndex((q) => q?.id === id) & 3;
+        w.wood[tribe] += logs - (w.pile.get(id) ?? 0);
+        w.pile.set(id, logs);
+      },
+      own: () => world.units.list.filter((u) => u.village === PLAYER_VILLAGE && u.type !== CALLER).map((u) => u.id),
+      work: () => world.units.list.filter((u) => u.village === PLAYER_VILLAGE && u.type !== CALLER).map((u) => ({ id: u.id, order: u.order, job: u.job, tree: u.tree, log: u.log, queue: u.queue.length, p: [...u.p] })),
+      counts: (v = PLAYER_VILLAGE) => world.units.workCounts(v),
+      paths: () => ({ worstTick: world.units.paths.worstTick, searches: world.units.paths.searches, expanded: world.units.paths.expanded }),
+      setDebug: (on: boolean) => {
+        if (orders.debug !== on) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backquote' }));
+      },
+      setShift: (on: boolean) => {
+        orders.shift = on;
+      },
+      /** A tree's first chopper's side (rules units, from the tree toward them; 0 when unclaimed). */
+      side: (t: number) => [world.woods.side[t * 3], world.woods.side[t * 3 + 1], world.woods.side[t * 3 + 2]],
+      /** Tools: runs n rules ticks at once (to show regrowth without waiting minutes). */
+      skip: (n: number) => {
+        for (let i = 0; i < n; i++) world.step();
+      },
+      orders,
     },
     villages: Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()),
     /** Tools: screen pixel (x, y) of a ground point (direction, height m), and whether it faces the camera. */
@@ -1027,6 +1137,8 @@ async function boot(): Promise<void> {
     budget.measure('Terrain', () => terrain.update(cam.camera));
     const terrainMs = performance.now() - tTerrain;
     kin.setSun(sunV, sunColour);
+    budget.measure('Felling', () => fell.update(world, alpha, cam.camera, dts));
+    budget.measure('Orders', () => orders.update(dts));
     budget.measure('Trees', () => {
       sunColour.copy(sun.color).multiplyScalar(sun.intensity);
       trees.update(cam.camera, sunV, sunColour);

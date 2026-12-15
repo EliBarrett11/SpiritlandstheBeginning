@@ -1,4 +1,7 @@
 import * as THREE from 'three/webgpu';
+import { WOODPILE } from '../sim/buildings';
+import { ECONOMY } from '../sim/economy';
+import { woodpileProgress } from './hutKit';
 import type { World } from '../sim';
 import {
   CAMPFIRE, CIRCLE, DESTROYED, FACING_DIRS, HUT, HEALTH_FULL, PROGRESS_FULL, SIZE_LARGE, STAGE_STARTS, hutCells, type Building, type PlaceResult,
@@ -55,6 +58,13 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
       scale,
       ...override,
     });
+    // Step 9a: the woodpile shows its logs (the rules' count).
+    if (b.type === WOODPILE) {
+      const t = out[out.length - 1];
+      t.progress = woodpileProgress(Math.min(ECONOMY.pileShown, world.woods.pile.get(b.id) ?? 0));
+      t.finished = false;
+      t.use = 0;
+    }
   }
   return out;
 }
@@ -67,7 +77,7 @@ export function hutSites(world: World): Float32Array {
     const { dir, fwd } = hutFrame(b);
     const large = b.size === SIZE_LARGE;
     // Step 8: the Campfire's worn ground reaches over its dance ground; the Circle's fills its ring.
-    const [hw, hl] = b.type === CAMPFIRE ? [4.6, 7.5] : b.type === CIRCLE ? [5.2, 5.2] : large ? [3.2, 6.2] : [3.0, 5.6];
+    const [hw, hl] = b.type === CAMPFIRE ? [4.6, 7.5] : b.type === CIRCLE ? [5.2, 5.2] : b.type === WOODPILE ? [3.8, 2.9] : large ? [3.2, 6.2] : [3.0, 5.6];
     out.set([dir[0], dir[1], dir[2], fwd[0], fwd[1], fwd[2], hw, hl, (b.id * 0.6180339) % 1, 1], k * SITE_STRIDE);
   });
   return out;

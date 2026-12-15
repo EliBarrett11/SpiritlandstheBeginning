@@ -20,7 +20,9 @@ export const HUT = 0;
 /** Step 8: every village's Campfire (2 x 2 cells) and Spirit Circle (3 x 3 cells), placed when the world is made. */
 export const CAMPFIRE = 1;
 export const CIRCLE = 2;
-export const BUILDING_TYPE_NAMES = ['Hut', 'Campfire', 'Spirit Circle'] as const;
+/** Step 9a: every village's woodpile (2 x 1 cells, long side towards the centre), next to the centre. */
+export const WOODPILE = 3;
+export const BUILDING_TYPE_NAMES = ['Hut', 'Campfire', 'Spirit Circle', 'Woodpile'] as const;
 
 export const SIZE_SMALL = 0;
 export const SIZE_MEDIUM = 1;
@@ -360,6 +362,20 @@ export class Buildings {
           this.build(CIRCLE, { face: f, i: pi, j: pj, facing, progress: PROGRESS_FULL }, c);
           done = true;
         }
+      // Step 9a: the woodpile, 3-6 cells out, clear of the Campfire, its dance ground and the Circle by a walkway, on a
+      // straight facing back to the centre (its two cells side by side across that facing).
+      done = false;
+      for (let ring = 3; ring <= 6 && !done; ring++)
+        for (let a = 0; a < 16 && !done; a++) {
+          const pi = v.i + Math.trunc((TURN16[a][0] * ring) / 2), pj = v.j + Math.trunc((TURN16[a][1] * ring) / 2);
+          const facing = nearestFacing(v.i - pi, v.j - pj);
+          if (facing & 1) continue;
+          const cells = woodpileCells(pi, pj, facing);
+          const c = this.checkCells(f, cells);
+          if (c.result !== 'ok') continue;
+          this.build(WOODPILE, { face: f, i: pi, j: pj, facing, progress: PROGRESS_FULL }, c);
+          done = true;
+        }
     }
   }
 
@@ -500,6 +516,15 @@ export function squareCells(i: number, j: number, n: number): number[] {
 }
 
 export const CAMPFIRE_CELLS = 2;
+
+/** Step 9a: the woodpile's two cells, side by side across `facing`, touching grid point (i, j) (its middle). */
+export function woodpileCells(i: number, j: number, facing: number): number[] {
+  const [di] = FACING_DIRS[facing & 7];
+  // Cells are named by their low corner; the pair runs across the facing.
+  if (di !== 0) return [i - (di < 0 ? 1 : 0), j - 1, i - (di < 0 ? 1 : 0), j];
+  const dj = FACING_DIRS[facing & 7][1];
+  return [i - 1, j - (dj < 0 ? 1 : 0), i, j - (dj < 0 ? 1 : 0)];
+}
 export const CIRCLE_CELLS = 3;
 
 /** 16 directions in doubled grid steps (x2), for searching round a point. */

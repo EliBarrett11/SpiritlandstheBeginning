@@ -46,6 +46,10 @@ export class World {
   readonly units: Units;
   /** Step 8: the time of day (the evening routine and the Hut lights follow it; so does the renderer's sky). */
   readonly clock = new DayClock();
+  /** Step 9a: trees as wood (their states, the woodpiles, logs on the ground): the units' rules own it. */
+  get woods(): Units['woods'] {
+    return this.units.woods;
+  }
   /** Commands waiting for their tick. */
   private readonly queue: QueuedCommand[] = [];
   /** Placeholder integer state so the checksum covers real data. */
