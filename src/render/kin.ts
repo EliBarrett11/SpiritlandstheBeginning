@@ -1108,7 +1108,8 @@ export class KinView {
     list = list.filter((p) => p.fadeMul > 0.002);
     let poseMs = 0;
     // Nearest first: the closest MAX_POSED get the close treatment.
-    const dist = new Map<Person, number>();
+    const dist = this.distOf;
+    dist.clear();
     for (const p of list) dist.set(p, p.feet.distanceTo(cam));
     list.sort((x, y) => (dist.get(x) as number) - (dist.get(y) as number));
     for (const row of [...this.batches, ...this.gearBatches.flat()]) for (const b of row) b.n = 0;
@@ -1136,21 +1137,25 @@ export class KinView {
         break;
       }
       const forced = p.id === -1 && this.viewer && this.viewer.lod >= 0 ? this.viewer.lod : -1;
-      const levels: [number, number, number][] = [];
-      if (forced >= 0) levels.push([forced, 1, 0]);
+      const levels = this.lvSlots;
+      let nLv = 1;
+      if (forced >= 0) this.setLv(0, forced, 1, 0);
       else {
         const edge = lodDist[Math.min(lod, 2)];
         if (lod < 3 && d > edge * (1 - LOD_BAND)) {
           const f = (d - edge * (1 - LOD_BAND)) / (2 * edge * LOD_BAND);
-          levels.push([lod, 1 - f, 0], [lod + 1, 1 - f, 1]);
-        } else levels.push([lod, 1, 0]);
+          this.setLv(0, lod, 1 - f, 0);
+          this.setLv(1, lod + 1, 1 - f, 1);
+          nLv = 2;
+        } else this.setLv(0, lod, 1, 0);
       }
-      const q = this.frameQuat(p);
-      for (const [l, fade, other] of levels) {
+      const q = this.frameQuat(p, this.drawQ);
+      for (let li = 0; li < nLv; li++) {
+        const [l, fade, other] = levels[li];
         if (l === 3) {
           // Stand-in figure.
           if (nStand >= CAP) continue;
-          const m = new THREE.Matrix4().compose(p.feet, q, new THREE.Vector3(1, p.look.man ? 1 : 0.94, 1));
+          const m = this.standM.compose(p.feet, q, this.standS.set(1, p.look.man ? 1 : 0.94, 1));
           m.toArray(sm, nStand * 16);
           // Mostly the hide's brown (a person's main colour from afar), with a touch of the tribe's dye.
           this.standIns.setColorAt(nStand, col.set(TRIBE_DYES[p.tribe]).lerp(STANDIN_HIDE, 0.65));
@@ -1169,15 +1174,17 @@ export class KinView {
           const tp = performance.now();
           this.pose(p, row, p.id === -1 ? (this.viewer?.ik ?? true) : this.ik, list);
           poseMs += performance.now() - tp;
-          iA = [row, p.spring.x, p.spring.y, p.spring.z];
+          iA = this.iMain;
+          iA[0] = row; iA[1] = p.spring.x; iA[2] = p.spring.y; iA[3] = p.spring.z;
           counts.posed++;
         } else {
-          iA = [this.slot(p), p.rowB, p.blend, 0];
+          iA = this.iMain;
+          iA[0] = this.slot(p); iA[1] = p.rowB; iA[2] = p.blend; iA[3] = 0;
           if (l === 0) counts.close++;
           else if (l === 1) counts.mid++;
           else counts.far++;
         }
-        const fv = p.fadeMul < 0.999 && levels.length === 1 ? Math.max(0.001, p.fadeMul * 0.999) : fade + other;
+        const fv = p.fadeMul < 0.999 && nLv === 1 ? Math.max(0.001, p.fadeMul * 0.999) : fade + other;
         this.write(b, p, q, iA, fv);
         // Step 7e: the gear over the body, same pose.
         if (p.drawRole > 0 && this.gearBatches.length) {
@@ -1188,10 +1195,12 @@ export class KinView {
       // Shadows: everyone from the far mesh (stand-ins cast their own).
       if (lod < 3 || forced >= 0) {
         const sb = this.shadowBatches[p.look.body];
-        if (sb.n < CAP) this.write(sb, p, q, [this.slot(p), p.rowB, p.blend, 0], p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul * 0.999) : 1);
+        const iS = this.iShadow;
+        iS[0] = this.slot(p); iS[1] = p.rowB; iS[2] = p.blend; iS[3] = 0;
+        if (sb.n < CAP) this.write(sb, p, q, iS, p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul * 0.999) : 1);
         if (p.drawRole > 0 && this.gearShadow.length) {
           const gs = this.gearShadow[p.look.body][p.drawRole - 1];
-          if (gs.n < CAP) this.write(gs, p, q, [this.slot(p), p.rowB, p.blend, 0], p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul * 0.999) : 1);
+          if (gs.n < CAP) this.write(gs, p, q, iS, p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul * 0.999) : 1);
         }
       }
       if (this.selected.has(p.id) && nRing < CAP) {
@@ -1275,11 +1284,25 @@ export class KinView {
   }
 
   /** Local frame (x right, y up, z forward) to world. */
-  private frameQuat(p: Person): THREE.Quaternion {
+  private frameQuat(p: Person, out = new THREE.Quaternion()): THREE.Quaternion {
     const z = p.head, y = p.dir;
-    const x = new THREE.Vector3().crossVectors(y, z).normalize();
-    const m = new THREE.Matrix4().makeBasis(x, y, z);
-    return new THREE.Quaternion().setFromRotationMatrix(m);
+    const x = this.fqX.crossVectors(y, z).normalize();
+    const m = this.fqM.makeBasis(x, y, z);
+    return out.setFromRotationMatrix(m);
+  }
+  private readonly fqX = new THREE.Vector3();
+  private readonly fqM = new THREE.Matrix4();
+  // Step 8 (fewer per-frame allocations, so fewer GC pauses): scratch for the draw loop.
+  private readonly drawQ = new THREE.Quaternion();
+  private readonly standM = new THREE.Matrix4();
+  private readonly standS = new THREE.Vector3();
+  private readonly iMain = [0, 0, 0, 0];
+  private readonly iShadow = [0, 0, 0, 0];
+  private readonly lvSlots: [number, number, number][] = [[0, 0, 0], [0, 0, 0]];
+  private readonly distOf = new Map<Person, number>();
+  private setLv(k: number, a: number, b: number, c: number): void {
+    const l = this.lvSlots[k];
+    l[0] = a; l[1] = b; l[2] = c;
   }
 
   /** Row (with the fraction to the next row) of a clip at time t (s); loops wrap, others hold their last frame. */
@@ -2176,12 +2199,13 @@ export class KinView {
     const L = p.look;
     const hairPack = L.hair + 16 * L.beard + 64 * L.body;
     const looks = Math.min(3.999, L.hairTone) + 4 * (L.neck + 4 * (L.necklace ? 1 : 0) + 8 * (L.pouch ? 1 : 0)) + (p.carryVis ? 64 : 0) + 128 * p.prop;
-    A.set([
-      p.feet.x, p.feet.y, p.feet.z, p.drawTribe + 4 * p.drawRole + Math.min(0.999, L.tint),
-      q.x, q.y, q.z, q.w,
-      iA[0], iA[1], iA[2], iA[3],
-      L.skin + (L.paint ? 8 : 0), hairPack, looks, Math.min(1.999, fade) + 2 * Math.round((L.stride - 0.9) * 250) + (L.furPiece ? 128 : 0),
-    ], b.n * INST_STRIDE);
+    // In place, no temporary array (every person, every batch, every frame).
+    const o = b.n * INST_STRIDE;
+    A[o] = p.feet.x; A[o + 1] = p.feet.y; A[o + 2] = p.feet.z; A[o + 3] = p.drawTribe + 4 * p.drawRole + Math.min(0.999, L.tint);
+    A[o + 4] = q.x; A[o + 5] = q.y; A[o + 6] = q.z; A[o + 7] = q.w;
+    A[o + 8] = iA[0]; A[o + 9] = iA[1]; A[o + 10] = iA[2]; A[o + 11] = iA[3];
+    A[o + 12] = L.skin + (L.paint ? 8 : 0); A[o + 13] = hairPack; A[o + 14] = looks;
+    A[o + 15] = Math.min(1.999, fade) + 2 * Math.round((L.stride - 0.9) * 250) + (L.furPiece ? 128 : 0);
     b.n++;
   }
 

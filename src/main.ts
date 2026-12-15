@@ -804,6 +804,28 @@ async function boot(): Promise<void> {
         return { width: rt.width, height: rt.height, data: btoa(s) };
       },
     },
+    /** Tools: log slow shader/pipeline builds (over 0.5 ms each): what is built when, to find first-use hitches. */
+    buildLog: () => {
+      const r = renderer as unknown as { _nodes: { getForRender: (o: unknown) => unknown }; _pipelines: { getForRender: (o: unknown, p?: unknown) => unknown } };
+      const log: { what: string; part: string; ms: number; frame: number }[] = [];
+      const name = (o: { object?: THREE.Object3D; material?: THREE.Material }): string => {
+        const parts: string[] = [];
+        for (let x: THREE.Object3D | null | undefined = o.object; x && parts.length < 3; x = x.parent) if (x.name) parts.push(x.name);
+        return `${parts.join('<') || o.object?.type} [${o.material?.type} ${o.material?.name ?? ''}]`;
+      };
+      for (const [key, part] of [['_nodes', 'node'], ['_pipelines', 'pipeline']] as const) {
+        const tgt = r[key];
+        const orig = tgt.getForRender.bind(tgt);
+        tgt.getForRender = (o: unknown, p?: unknown) => {
+          const t0 = performance.now();
+          const res = orig(o, p);
+          const ms = performance.now() - t0;
+          if (ms > Number((window as unknown as { __blMin?: number }).__blMin ?? 0.5)) log.push({ what: name(o as never), part, ms: Math.round(ms * 10) / 10, frame: framesDrawn });
+          return res;
+        };
+      }
+      return log;
+    },
     /** True once the first frames are drawn: they build every pipeline (the Kin warm-up), which can take a few seconds
      *  on a cold shader cache, and tools must not time them (step 7b2). */
     get ready() {

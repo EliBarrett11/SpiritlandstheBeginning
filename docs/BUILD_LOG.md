@@ -4,6 +4,28 @@ Newest entry at the top.
 
 ---
 
+## Step 8 follow-up: the first-flight hitch (2026-12-15)
+
+**What:** Elliott asked for a load-time shader warm-up to remove the night flight's first-pass hitch. Measuring first showed a warm-up would not help: no shader or pipeline build in the flight takes over 0.2 ms (`__game.buildLog()`, a new tools hook). The slow frames were **garbage collection**: Chrome's heap sampler showed about 105 MB/s of short-lived allocation during a night flight. Cut at the biggest sources (no change to what is drawn or to the rules' results):
+- Buildings: each instance written in place instead of through a 20-number temporary array; level-of-detail slots reused (`buildings.ts`).
+- `hutTargets`: each building's frame, plot stretch and tribe worked out once (cached by id, redone if its plot changes) instead of every frame (`hutGame.ts`).
+- Kin draw loop: frame quaternion, stand-in matrix, instance rows, LOD slots and the distance map are reused scratch objects; instances written in place (`kin.ts`).
+- Rules: `groundCm` without a temporary array and closure per neighbour (same integer maths in the same order; `units.ts`).
+Allocation over the same 18 s flight: **1,894 MB to about 1,300 MB**.
+
+**Result** (`docs/perf/step-08.json`, 4 flights village ↔ space at 21:00): **2 of 4,321 frames over 20 ms** (was 4-6), worst 33.3 ms, 1 % low 56.6 fps, both in the first pass: one a GC (heap 499 to 480 MB), one with 16-28 ms of render CPU the first time the far zoom is reached. Views unchanged: 59.95 fps at closest, mid and planet; fire light 0.62 ms, fire shadow 0.40 ms, Kin + warriors 3.10 ms at closest.
+**The <20 ms worst-frame gate is still not met on the first flight.** Two fix attempts on this hitch (warm-up investigation, then the allocation cuts); I stopped here instead of looping. What is left: the terrain height lookups still box numbers (~350 MB of the 1.3 GB), and the first far-zoom frame's render CPU. Elliott: say if you want either chased.
+
+**Tests:** `npm test` 177 of 177 pass.
+
+| time (min) | reading/planning | coding | tests | perf | fixing | total |
+|---|---|---|---|---|---|---|
+| | 15 | 20 | 3 | 30 | 0 | 68 |
+
+Wasted time: a first logging pass that summed per-call times (meaningless) before grouping per frame.
+
+---
+
 ## Step 8: the firelit evening and night village (2026-12-15)
 
 **What was built** (the last step of the vertical slice). Live: https://elibarrett11.github.io/SpiritlandstheBeginning/ (shows v8). Press **Y** to play evening into night (16:30 to 23:00 in ~90 s, then it holds), **L** to put logs on the nearest Campfire, **T** for the full day, `?time=21.00` to start at night.

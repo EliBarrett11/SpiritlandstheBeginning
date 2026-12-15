@@ -943,15 +943,16 @@ export class Units {
   // ---------------------------------------------------------------- step 7c: actions, blasts, water
   /** Ground height (cm) under p: a tent-weighted mix of its grid point and the neighbours (smoother than the point). */
   groundCm(p: readonly number[], point: number): number {
+    // (No temporary arrays or closures: this runs for every walking unit, every tick.)
     const g = this.graph;
     let sw = 0, sh = 0;
-    const add = (q: number): void => {
-      const w = Math.max(0, this.cell - isqrt(dist2(p, [g.pos[q * 3], g.pos[q * 3 + 1], g.pos[q * 3 + 2]])));
+    for (let n = g.nStart[point] - 1; n < g.nStart[point + 1]; n++) {
+      const q = n < g.nStart[point] ? point : g.nList[n];
+      const x = p[0] - g.pos[q * 3], y = p[1] - g.pos[q * 3 + 1], z = p[2] - g.pos[q * 3 + 2];
+      const w = Math.max(0, this.cell - isqrt(x * x + y * y + z * z));
       sw += w;
       sh += w * this.heightAt(q);
-    };
-    add(point);
-    for (let n = g.nStart[point]; n < g.nStart[point + 1]; n++) add(g.nList[n]);
+    }
     return sw ? Math.trunc(sh / sw) : this.heightAt(point);
   }
 

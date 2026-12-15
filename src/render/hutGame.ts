@@ -12,19 +12,36 @@ import type { HutTarget } from './buildings';
 import { SITE_STRIDE } from './groundRules';
 import { cubeToDir, dirToFace, type HeightField, R } from './terrainMath';
 
+/**
+ * Where a building stands (frame, plot stretch, nearest village): fixed once it is placed, so worked out once per
+ * building (and again only if its plot changes, e.g. an upgrade), not every frame.
+ */
+interface Placed { face: number; cx16: number; cy16: number; facing: number; cells: number; type: number; dir: number[]; fwd: number[]; scale: number[]; tribe: number }
+const placedCache = new Map<number, Placed>();
+
+function placed(b: Building, villages: readonly number[][]): Placed {
+  let c = placedCache.get(b.id);
+  if (c && c.face === b.face && c.cx16 === b.cx16 && c.cy16 === b.cy16 && c.facing === b.facing && c.cells === b.cells.length && c.type === b.type) return c;
+  const { dir, fwd } = hutFrame(b);
+  let tribe = 0, best = -2;
+  villages.forEach((v, k) => {
+    const d = v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2];
+    if (d > best) {
+      best = d;
+      tribe = k;
+    }
+  });
+  c = { face: b.face, cx16: b.cx16, cy16: b.cy16, facing: b.facing, cells: b.cells.length, type: b.type, dir, fwd, scale: b.type === HUT ? hutScale(b, R) : [1, 1], tribe };
+  if (placedCache.size > 4096) placedCache.clear();
+  placedCache.set(b.id, c);
+  return c;
+}
+
 /** The rules' building list as the renderer sees it (stage, damage, fire, ruin time, tribe from the nearest village). */
 export function hutTargets(world: World, villages: readonly number[][], alpha: number, override?: Partial<HutTarget>): HutTarget[] {
   const out: HutTarget[] = [];
   for (const b of world.buildings.list) {
-    const { dir, fwd } = hutFrame(b);
-    let tribe = 0, best = -2;
-    villages.forEach((v, k) => {
-      const d = v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2];
-      if (d > best) {
-        best = d;
-        tribe = k;
-      }
-    });
+    const { dir, fwd, tribe, scale } = placed(b, villages);
     const ruinS = b.state === DESTROYED ? (world.tick - b.destroyedTick + alpha) / TICKS_PER_SECOND : -1;
     out.push({
       key: b.id, dir, fwd, levelM: b.levelCm / 100,
@@ -35,7 +52,7 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
       // round and not stretched to their plots.
       type: b.type,
       fire: b.fire / 1000, ruinS, tribe: tribe % 4, use: b.type === HUT ? (hutLit(b.id, world.clock.s) ? 0.5 : 0) : 1,
-      scale: b.type === HUT ? hutScale(b, R) : [1, 1],
+      scale,
       ...override,
     });
   }

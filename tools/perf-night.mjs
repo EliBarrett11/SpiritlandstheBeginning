@@ -64,7 +64,8 @@ try {
     ['planet', 700],
   ];
   const views = {};
-  for (const [name, altitude] of VIEWS) {
+  // FLIGHT_ONLY=1: skip the views (for checking the flight's hitches quickly).
+  for (const [name, altitude] of process.env.FLIGHT_ONLY ? [] : VIEWS) {
     await page.evaluate((alt) => {
       const g = window.__game;
       const h = g.huts.list().find((x) => x.type === 1);

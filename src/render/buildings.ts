@@ -381,6 +381,7 @@ export class BuildingView {
   /** Stats: instances, draws and triangles drawn last frame (main view). */
   stats = { huts: 0, instances: 0, draws: 0, triangles: 0 };
   private readonly v = new THREE.Vector3();
+  private readonly lodSlots: [number, number, number][] = [[0, 0, 0], [0, 0, 0]];
 
   constructor(tex: TerrainTextures) {
     this.group.name = 'buildings';
@@ -455,8 +456,9 @@ export class BuildingView {
       const target = s.finished ? FINISHED_P : s.progress;
       s.shownP = s.shownP < target ? Math.min(target, s.shownP + SHOW_RATE * dt) : target;
       const d = this.v.copy(s.origin).sub(cam).length();
-      // Detail level and cross-fade.
-      const lods: [number, number, number][] = [];
+      // Detail level and cross-fade (one or two levels, in reused slots).
+      const lods = this.lodSlots;
+      let nl = 1;
       let lod = LODS - 1;
       for (let k = 0; k < LOD_DIST.length; k++) if (d < LOD_DIST[k] * (1 + LOD_BAND)) {
         lod = k;
@@ -465,16 +467,21 @@ export class BuildingView {
       const edge = LOD_DIST[lod];
       if (lod < LODS - 1 && d > edge * (1 - LOD_BAND)) {
         const f = (d - edge * (1 - LOD_BAND)) / (2 * edge * LOD_BAND);
-        lods.push([lod, 1 - f, 0], [lod + 1, 1 - f, 1]);
-      } else lods.push([lod, 1, 0]);
+        lods[0][0] = lod; lods[0][1] = 1 - f; lods[0][2] = 0;
+        lods[1][0] = lod + 1; lods[1][1] = 1 - f; lods[1][2] = 1;
+        nl = 2;
+      } else {
+        lods[0][0] = lod; lods[0][1] = 1; lods[0][2] = 0;
+      }
       huts++;
       for (const dr of buildingDraws(s)) {
         const sb = this.shadowBatches[dr.model];
         if (sb.n < CAP) this.write(sb, s, dr.p, dr.down, 1, 0);
-        for (const [l, fade, other] of lods) {
-          for (const b of this.batches[dr.model][l]) {
+        for (let k = 0; k < nl; k++) {
+          const lv = lods[k];
+          for (const b of this.batches[dr.model][lv[0]]) {
             if (!b || b.n >= CAP) continue;
-            this.write(b, s, dr.p, dr.down, fade, other);
+            this.write(b, s, dr.p, dr.down, lv[1], lv[2]);
           }
         }
       }
@@ -507,14 +514,14 @@ export class BuildingView {
   }
 
   private write(b: Batch, s: Shown, p: number, down: boolean, fade: number, other: number): void {
+    // Written in place (no temporary array: this runs for every part of every building, every frame).
     const A = b.inst.array as Float32Array;
-    A.set([
-      s.origin.x, s.origin.y, s.origin.z, s.scale[1],
-      s.x.x, s.x.y, s.x.z, s.tribe,
-      s.up.x, s.up.y, s.up.z, down ? 1 : 0,
-      p, s.damage, s.fire, s.ruinS,
-      s.use, fade, other, s.scale[0],
-    ], b.n * INST_STRIDE);
+    const o = b.n * INST_STRIDE;
+    A[o] = s.origin.x; A[o + 1] = s.origin.y; A[o + 2] = s.origin.z; A[o + 3] = s.scale[1];
+    A[o + 4] = s.x.x; A[o + 5] = s.x.y; A[o + 6] = s.x.z; A[o + 7] = s.tribe;
+    A[o + 8] = s.up.x; A[o + 9] = s.up.y; A[o + 10] = s.up.z; A[o + 11] = down ? 1 : 0;
+    A[o + 12] = p; A[o + 13] = s.damage; A[o + 14] = s.fire; A[o + 15] = s.ruinS;
+    A[o + 16] = s.use; A[o + 17] = fade; A[o + 18] = other; A[o + 19] = s.scale[0];
     b.n++;
   }
 
