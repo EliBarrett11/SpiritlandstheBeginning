@@ -430,6 +430,14 @@ export class CallerView {
     c.act = { name, t: 0, loop: clip.loop, target: target?.clone() ?? null, fired: false };
     if (name === 'appear') { c.fade = 0; c.actW = 1; }
   }
+  /** Animation viewer: stop her action (fully visible again, in case "appear" was cut short). */
+  stopAct(id: number): void {
+    const c = this.callers.get(id);
+    if (!c) return;
+    if (c.act) this.crossFrom(c);
+    c.act = null;
+    c.fade = 1;
+  }
   cycleTribe(id: number): void {
     const c = this.callers.get(id);
     if (!c) return;
@@ -855,6 +863,8 @@ export class CallerView {
   }
   /** The clip list and the light colour (tests and tools). */
   get clipNames(): string[] { return this.manifest.clips.map((c) => c.name); }
+  /** A gait clip's natural speed (m/s; animation viewer). */
+  clipSpeed(name: string): number { return this.clip[name]?.speed ?? 0; }
 }
 
 void clamp; void min; void vec4;

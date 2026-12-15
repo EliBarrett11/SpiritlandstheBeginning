@@ -40,7 +40,7 @@ try {
 
   // ---- The unit viewer ----
   if (want('turnaround') || want('compare') || want('slope') || want('lods') || want('singlewalk') || want('arms') || want('clips')) {
-    const { page, errors } = await openGame(browser, 'view=unit&perf=0');
+    const { page, errors } = await openGame(browser, 'view=unit&scene=empty&perf=0');
     await hidePanels(page);
     await page.evaluate((h) => window.__game.kin.view({ hour: h }), GOLDEN);
     await settle(page, 1500);
