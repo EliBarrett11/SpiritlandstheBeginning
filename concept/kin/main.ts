@@ -4,6 +4,8 @@ import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { buildCloth } from './cloth';
 import { HAIR_TONES, SKIN_TONES, HAIR_STYLES } from '../../src/render/kinLook';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -20,7 +22,7 @@ const $ = (id: string) => document.getElementById(id)!;
 // ------------------------------------------------------------------ loading
 const prog = $('prog');
 let got = 0;
-const total = 37.4e6;
+const total = 39.3e6;
 async function fetchBytes(url: string): Promise<ArrayBuffer> {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
@@ -253,7 +255,7 @@ async function main() {
   const U = {
     skin: uniform(1.6), hair: uniform(1), hairTone: uniform(0.6), tint: uniform(0.4), dye: uniform(new THREE.Color(TRIBE_DYES[0])), paint: uniform(1),
     neck: uniform(1), pouch: uniform(1), fur: uniform(0), prop: uniform(0), springHem: uniform(new THREE.Vector3()), springHair: uniform(new THREE.Vector3()),
-    eyes: uniform(new THREE.Vector3()), faceLayer: uniform(0), propOff: uniform(new THREE.Vector3()),
+    eyes: uniform(new THREE.Vector3()), faceLayer: uniform(0), propOff: uniform(new THREE.Vector3()), baked: uniform(0),
   };
 
   const bodies = hero.bodies.map((B, bIndex) => {
@@ -282,7 +284,20 @@ async function main() {
     g.setIndex(new THREE.BufferAttribute(If.slice(), 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3);
     const clips = new Map(B.clips.map((c) => [c.name, { ...c, q: new Int16Array(bin, c.data.offset, c.data.bytes / 2) }]));
-    return { B, geom: g, clips, faceLayer: bIndex === 0 ? 0 : 4 };
+    const cloth = buildCloth({ V: Vf, J: Jb, W: Wf, I: If, n, head: B.head as V[], boneIndex: BI, kinds: K, hemY: (B as any).cloth.hemY });
+    const cg = new THREE.BufferGeometry();
+    cg.setAttribute('position', new THREE.BufferAttribute(cloth.rest, 3));
+    cg.setAttribute('normal', new THREE.BufferAttribute(cloth.restN, 3));
+    cg.setAttribute('uv', new THREE.BufferAttribute(cloth.uv, 2));
+    cg.setAttribute('kA', new THREE.BufferAttribute(cloth.kA, 4));
+    cg.setAttribute('kS', new THREE.BufferAttribute(cloth.kS, 2));
+    const simA = new THREE.BufferAttribute(cloth.sim, 3).setUsage(THREE.DynamicDrawUsage);
+    const simNA = new THREE.BufferAttribute(cloth.simN, 3).setUsage(THREE.DynamicDrawUsage);
+    cg.setAttribute('simPos', simA);
+    cg.setAttribute('simNrm', simNA);
+    cg.setIndex(new THREE.BufferAttribute(cloth.index, 1));
+    cg.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3);
+    return { B, geom: g, clips, faceLayer: bIndex === 0 ? 0 : 4, cloth, clothGeom: cg, simA, simNA };
   });
 
   const mat = kinMaterial();
@@ -290,6 +305,12 @@ async function main() {
   kin.castShadow = kin.receiveShadow = true;
   kin.frustumCulled = false;
   scene.add(kin);
+  const clothMat = kinMaterial(true);
+  const clothMesh = new THREE.Mesh(bodies[0].clothGeom, clothMat);
+  clothMesh.castShadow = clothMesh.receiveShadow = true;
+  clothMesh.frustumCulled = false;
+  scene.add(clothMesh);
+  let clothReset = true;
 
   // Chopping block: a felled trunk's stump at the axe's strike point (found from the chop clip).
   const stump = new THREE.Group();
@@ -314,7 +335,7 @@ async function main() {
   }
 
   // ------------------------------------------------------------------ material (ported from the game's Kin shader)
-  function kinMaterial(): THREE.MeshPhysicalNodeMaterial {
+  function kinMaterial(simMode = false): THREE.MeshPhysicalNodeMaterial {
     const m = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.8, metalness: 0 });
     const pos = attribute('position', 'vec3'), nrm = attribute('normal', 'vec3');
     const kA = attribute('kA', 'vec4'), kS = attribute('kS', 'vec2');
@@ -326,7 +347,7 @@ async function main() {
       max(step(style, 0.5), step(abs(style.sub(U.hair)), 0.5).mul(step(style, 9.5))),
       max(
         max(isStyle(PS.axe).mul(U.prop), isStyle(PS.beltAxe).mul(float(1).sub(U.prop))),
-        max(max(isStyle(AS.pouch).mul(U.pouch), isStyle(AS.necklace).mul(U.neck)), isStyle(AS.fur).mul(U.fur)),
+        max(max(isStyle(AS.pouch).mul(U.pouch), isStyle(AS.necklace).mul(U.neck)), max(isStyle(AS.fur).mul(U.fur), max(isStyle(90), isStyle(91)).mul(U.baked))),
       ),
     );
     const rotQ = (q: N, v: N): N => { const t = cross(q.xyz, v).mul(2); return v.add(t.mul(q.w)).add(cross(q.xyz, t)); };
@@ -342,7 +363,8 @@ async function main() {
     const kindV = kA.x;
     const hairish = step(abs(kindV.sub(K.hair)), 0.5);
     sp = sp.add(mix(U.springHem, U.springHair, hairish).mul(kS.x));
-    const local = sp.mul(shown);
+    if (simMode) { sp = attribute('simPos', 'vec3'); sn = attribute('simNrm', 'vec3'); }
+    const local = simMode ? sp : sp.mul(shown);
     m.positionNode = local;
     const vN = varying(vec4(normalize(sn), kA.x));
     const vE = varying(kA.yzw);
@@ -483,6 +505,11 @@ async function main() {
     const rimK = float(1).sub(clamp(dot(nWorld, toEye), 0, 1)).pow(3).mul(0.08).mul(float(1).sub(isHair));
     const sunC = vec3(sunCol.r, sunCol.g, sunCol.b);
     const sss = col.mul(sunC).mul(vec3(1.0, 0.45, 0.3)).mul(wrapK.mul(0.35).add(back.mul(0.6))).mul(isSkin);
+    if (simMode) {
+      // The skirt's inside: darker (little light gets under it), and lit from its own side.
+      col = col.mul(tsl.frontFacing.select(float(1), float(0.45)));
+      nW = nW.mul(tsl.frontFacing.select(float(1), float(-1)));
+    }
     m.colorNode = col;
     m.emissiveNode = sss.add(col.mul(sunC).mul(rimK));
     // Surfaces: skin with an oily top layer, wet eyes, velvet hide (sheen), hair with a soft sheen.
@@ -560,6 +587,8 @@ async function main() {
     body = bodies[i];
     restHead = body.B.head as V[];
     kin.geometry = body.geom;
+    clothMesh.geometry = body.clothGeom;
+    clothReset = true;
     U.eyes.value.set(...(body.B.eyes as V));
     U.faceLayer.value = body.faceLayer;
     fingerAxes = {};
@@ -627,6 +656,14 @@ async function main() {
   let cur: Track = { clip: 'idle-a', t: 0 };
   let prev: Track | null = null;
   let fade = 1;
+  let oldMotion = false;
+  /** The game's current (CMU) clip in place of the new one, for the before/after switch. */
+  const clipFor = (n: string) => (oldMotion && body.clips.has(`${n}-cmu`) ? `${n}-cmu` : n);
+  let inert: { off: Q[]; root: V; t: number } | null = null;
+  let lastPose: Pose | null = null;
+  let inertPending = false;
+  const INERT_T = 0.45;
+  let blendMode: 'inertial' | 'fade' = 'inertial';
   const FADE = 0.4;
   let act = ACTS[0];
   let queue: string[] = [];
@@ -641,12 +678,13 @@ async function main() {
     prev = cur;
     cur = { clip: name, t: 0 };
     fade = 0;
+    inertPending = true;
   }
   function startAct(id: string) {
     act = ACTS.find((a) => a.id === id)!;
-    queue = act.clips.slice(1);
-    playClip(act.clips[0]);
-    if (act.clips[0] === cur.clip && fade >= 1) cur.t = 0;
+    queue = act.clips.slice(1).map(clipFor);
+    playClip(clipFor(act.clips[0]));
+    if (clipFor(act.clips[0]) === cur.clip && fade >= 1) cur.t = 0;
     actT = 0;
     for (const b of actsEl.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.act === id));
     $('now').innerHTML = `${act.label}<small>${act.note}</small>`;
@@ -710,11 +748,25 @@ async function main() {
     if (reel && actT > act.dur) { reelI = (reelI + 1) % REEL.length; startAct(REEL[reelI]); }
 
     // Pose = blend of the running clips.
+    // Inertial transitions: the new clip starts at once; the jump from the last shown pose is an offset per joint that
+    // dies away smoothly (no two clips mixed half and half, so no doubled steps or floating feet).
     let pose = sample(cur.clip, cur.t);
-    if (prev) pose = blendPose(sample(prev.clip, prev.t), pose, fade * fade * (3 - 2 * fade));
+    if (inertPending && lastPose) {
+      inertPending = false;
+      inert = { off: lastPose.L.map((q, b) => qnorm(qmul(q, qinv(pose.L[b])))), root: sub(lastPose.root, pose.root), t: 0 };
+    }
+    if (inert) {
+      inert.t += dt;
+      const x = Math.min(1, inert.t / INERT_T);
+      const w = 1 - x * x * x * (x * (x * 6 - 15) + 10);
+      if (w <= 0) inert = null;
+      else pose = { L: pose.L.map((q, b) => qmul(powQ(inert!.off[b], w), q)), root: add(pose.root, mul(inert.root, w)) };
+    }
+    if (blendMode === 'fade' && prev) { inert = null; pose = blendPose(sample(prev.clip, prev.t), sample(cur.clip, cur.t), fade * fade * (3 - 2 * fade)); }
+    lastPose = pose;
 
     // Moving on the circle.
-    const target = act.move ? body.clips.get(act.clips[0])!.speed : 0;
+    const target = act.move ? body.clips.get(clipFor(act.clips[0]))!.speed : 0;
     moveSpeed = damp(moveSpeed, target, 3, dt);
     if (moveSpeed > 0.01 || act.move) {
       circleA += (moveSpeed * dt) / CIRCLE_R;
@@ -846,6 +898,34 @@ async function main() {
       fkr = fk({ L, root: pose.root }, pre);
     }
 
+    // Planted feet: while the clip says a foot is on the ground, it is held where it landed on the ground (which turns
+    // and slides under the person), and the leg reaches for it (hip-knee-ankle, the knee keeps its own direction).
+    {
+      const clipC = body.clips.get(cur.clip)!;
+      const fi = Math.floor(cur.t * hero.fps);
+      const f = clipC.loop ? ((fi % clipC.frames) + clipC.frames) % clipC.frames : Math.min(clipC.frames - 1, Math.max(0, fi));
+      const code = Number(clipC.contacts[f] ?? 0);
+      contactNow = code;
+      const moving = !!act.move && !inert && footLockOn;
+      gInv.copy(groundGroup.matrix).invert();
+      for (const [i, sd] of [[0, 'L'], [1, 'R']] as const) {
+        const lk = locks[i];
+        const fb = BI[`foot.${sd}`];
+        const down = moving && ((code >> i) & 1) === 1;
+        const anim = fkr.P[fb];
+        if (down && !lk.on && !lk.held) { lk.on = true; lk.held = true; tmpV.set(...anim).applyMatrix4(gInv); lk.g = [tmpV.x, tmpV.y, tmpV.z]; lk.y0 = anim[1]; }
+        if (!down) lk.held = false;
+        // Let go as the heel lifts (the ankle rises over the ball of the foot) or if the leg would have to stretch.
+        if (lk.on && (!down || anim[1] > lk.y0 + 0.03)) lk.on = false;
+        tmpV.set(...lk.g).applyMatrix4(groundGroup.matrix);
+        const tgt: V = [tmpV.x, anim[1], tmpV.z];
+        if (lk.on && Math.hypot(tgt[0] - anim[0], tgt[2] - anim[2]) > 0.08) lk.on = false;
+        lk.w = damp(lk.w, lk.on ? 1 : 0, lk.on ? 30 : 16, dt);
+        if (lk.w < 0.01) continue;
+        fkr = twoBone({ L, root: pose.root }, pre, BI[`upperleg01.${sd}`], BI[`lowerleg01.${sd}`], fb, lerpv(anim, tgt, lk.w), fkr);
+      }
+    }
+
     // Springs (hem, sash, hair): driven by the pelvis's acceleration in model space, plus the turn on the circle.
     const pelvis = fkr.P[0];
     const pv: V = lastPelvis ? mul(sub(pelvis, lastPelvis), 1 / Math.max(dt, 1e-3)) : [0, 0, 0];
@@ -857,6 +937,13 @@ async function main() {
     const drag = mul(vel, -0.012);
     stepSpring(springHem, add(mul(add(acc, cent), -0.006), drag), 38, 7, dt, 0.06);
     stepSpring(springHair, add(mul(add(acc, cent), -0.004), mul(drag, 0.6)), 26, 5, dt, 0.05);
+    // Cloth: the skirt and sash tail, in the person's frame (they stay put, the world turns under them).
+    const frameAcc: V = [cent[0], 0, (moveSpeed - lastMoveSpeed) / Math.max(dt, 1e-3)];
+    lastMoveSpeed = moveSpeed;
+    if (clothReset || clothSkinOnly) { body.cloth.reset(fkr.W, fkr.P); clothReset = false; }
+    else body.cloth.step(dt, fkr.W, fkr.P, frameAcc, [0, 0, moveSpeed]);
+    body.simA.needsUpdate = true;
+    body.simNA.needsUpdate = true;
     U.springHem.value.set(...springHem.p);
     U.springHair.value.set(...springHair.p);
 
@@ -872,6 +959,32 @@ async function main() {
     eyeDbg = ['L', 'R'].map((sd) => { const e = BI[`eye.${sd}`]; return { fwd: qrot(fkr.W[e], [0, 0, 1]), want: norm(sub(lookTarget, fkr.P[e])), pos: fkr.P[e] }; });
   }
   let jawNow = 0;
+  const locks = [0, 1].map(() => ({ on: false, held: false, w: 0, y0: 0, g: [0, 0, 0] as V }));
+  let footLockOn = true;
+  let contactNow = 0;
+  const gInv = new THREE.Matrix4(), tmpV = new THREE.Vector3();
+  /** Two-bone reach: turns u1 and l1 (world pre-turns) so w's head lands on the target; w keeps its world turn. */
+  function twoBone(p: Pose, pre: (Q | null)[], u1: number, l1: number, w: number, target: V, cur: { W: Q[]; P: V[] }) {
+    const S = cur.P[u1], E = cur.P[l1], Wp = cur.P[w];
+    const a = Math.hypot(...sub(E, S)), b = Math.hypot(...sub(Wp, E));
+    const D = sub(target, S);
+    const d = Math.min((a + b) * 0.999, Math.max(Math.abs(a - b) + 1e-3, Math.hypot(...D)));
+    const axv = norm(D);
+    const pole = sub(E, S);
+    const side = norm(sub(pole, mul(axv, dotv(pole, axv))));
+    const cosA = (a * a + d * d - b * b) / (2 * a * d), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+    const En = add(S, add(mul(axv, a * cosA), mul(side, a * sinA)));
+    const R1 = fromTo(sub(E, S), sub(En, S));
+    pre[u1] = pre[u1] ? qmul(R1, pre[u1]!) : R1;
+    let r = fk(p, pre);
+    const R2 = fromTo(sub(r.P[w], En), sub(add(S, mul(axv, d)), En));
+    pre[l1] = pre[l1] ? qmul(R2, pre[l1]!) : R2;
+    pre[w] = qinv(qmul(R2, R1));
+    r = fk(p, pre);
+    return r;
+  }
+  let lastMoveSpeed = 0;
+  let clothSkinOnly = false;
   let forceBlink = false;
   let ikW = 0;
   let gripTargetR: V = [0, 0, 0], palmOffL: V = [0, 0, 0];
@@ -1016,6 +1129,27 @@ async function main() {
   };
   bind('sun', (v) => { sunEl = Number(v); placeSun(); });
   bind('sunAz', (v) => { sunAz = Number(v); placeSun(); });
+  // Before and after.
+  const upd = () => {
+    const on = (id: string) => ($(id) as HTMLInputElement).checked;
+    const wasOld = oldMotion;
+    oldMotion = !on('upMotion');
+    footLockOn = on('upFeet');
+    blendMode = on('upBlend') ? 'inertial' : 'fade';
+    const cloth = on('upCloth');
+    if (cloth && !clothMesh.visible) clothReset = true;
+    clothMesh.visible = cloth;
+    U.baked.value = cloth ? 0 : 1;
+    aoOn.value = on('upAO') ? 1 : 0;
+    const all = ['upMotion', 'upFeet', 'upBlend', 'upCloth', 'upAO'].map(on);
+    $('cmpOld').setAttribute('aria-pressed', String(all.every((x) => !x)));
+    $('cmpNew').setAttribute('aria-pressed', String(all.every((x) => x)));
+    if (wasOld !== oldMotion) startAct(act.id);
+  };
+  for (const id of ['upMotion', 'upFeet', 'upBlend', 'upCloth', 'upAO']) $(id).addEventListener('input', upd);
+  const setAll = (v: boolean) => { for (const id of ['upMotion', 'upFeet', 'upBlend', 'upCloth', 'upAO']) ($(id) as HTMLInputElement).checked = v; upd(); };
+  $('cmpOld').onclick = () => setAll(false);
+  $('cmpNew').onclick = () => setAll(true);
   $('hideBtn').onclick = () => { for (const id of ['side', 'title', 'bar', 'now']) $(id).style.display = 'none'; $('hide').style.display = 'block'; };
   $('hide').onclick = () => { for (const id of ['side', 'title', 'now']) $(id).style.display = ''; $('bar').style.display = 'flex'; $('hide').style.display = 'none'; };
 
@@ -1023,9 +1157,17 @@ async function main() {
   const pipeline = new THREE.RenderPipeline(renderer);
   const scenePass = pass(scene, camera, { samples: 4 });
   const color = scenePass.getTextureNode('output');
+  // Ground-truth ambient occlusion: soft contact darkening where the feet meet the ground, in the folds, under the
+  // sash, arms against the body.
+  const aoPass = ao(scenePass.getTextureNode('depth'), null, camera);
+  aoPass.radius.value = 0.3;
+  aoPass.samples.value = 16;
+  aoPass.distanceExponent.value = 1.4;
+  const aoOn = uniform(1);
+  const aoV = mix(float(1), aoPass.getTextureNode().r, aoOn.mul(0.85));
   const bl = bloom(color, 0.18, 0.5, 1.6);
   const graded = Fn(() => {
-    const c = color.add(bl).rgb;
+    const c = color.rgb.mul(aoV).add(bl.rgb);
     const l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     let g: N = c.mul(mix(vec3(1), vec3(0.93, 0.99, 1.05), float(1).sub(smoothstep(0.02, 0.3, l))));
     g = g.mul(mix(vec3(1), vec3(1.08, 1.0, 0.88), smoothstep(0.25, 2.0, l)));
@@ -1045,6 +1187,14 @@ async function main() {
   });
   // Hooks for the screenshot tool.
   (window as any).__kin = {
+    clothSkin: (on: boolean) => { clothSkinOnly = on; },
+    blend: (m: 'inertial' | 'fade') => { blendMode = m; },
+    ao: (on: boolean) => { aoOn.value = on ? 1 : 0; },
+    compare: (v: boolean) => setAll(v),
+    footLock: (on: boolean) => { footLockOn = on; },
+    locks: () => locks,
+    contact: () => contactNow,
+    feetGround: () => { const gi = new THREE.Matrix4().copy(groundGroup.matrix).invert(); return ['L', 'R'].map((sd) => { const v = new THREE.Vector3(...lastFK!.P[BI[`foot.${sd}`]]).applyMatrix4(gi); return [v.x, v.y, v.z]; }); },
     act: (id: string) => { setReel(false); controls.enabled = false; startAct(id); },
     shot: (s: string) => { shot = s; holdShot = true; },
     reel: () => setReel(true),

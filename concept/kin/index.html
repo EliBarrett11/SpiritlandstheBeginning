@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kin hero concept</title>
-<meta name="claude:search" content="A real-time 3D concept piece of one Kin villager from the game Spiritlands: The Beginning, shown at the highest quality. Watch a cinematic reel of idle, walking, running, chopping wood, talking, waving, dancing and praying, or take the camera yourself. A warm golden-hour turntable, like a character showcase or model viewer.">
+<title>Kin hero concept v2</title>
+<meta name="claude:search" content="Version 2 of a real-time 3D concept piece of one Kin villager from the game Spiritlands: The Beginning, shown at the highest quality. Watch a cinematic reel of idle, walking, running, chopping wood, talking, waving, dancing and praying, or take the camera yourself. Switch each upgrade (motion capture, planted feet, smooth transitions, cloth, ambient shadow) on and off to compare with the current game. A warm golden-hour turntable, like a character showcase or model viewer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -24,11 +24,13 @@ button,select{font:500 14px Inter,sans-serif;color:var(--ink);background:var(--p
 button:hover{border-color:rgba(241,231,214,.45)}
 button[aria-pressed=true]{background:#7a4a1f;border-color:var(--acc)}
 button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-#side{position:fixed;right:14px;top:14px;width:250px;background:var(--panel);border:1px solid rgba(241,231,214,.14);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:9px;font-size:13px}
+#side{position:fixed;right:14px;top:14px;width:262px;max-height:calc(100vh - 140px);overflow:auto;background:var(--panel);border:1px solid rgba(241,231,214,.14);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:9px;font-size:13px}
 #side label{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--dim)}
 #side input[type=range]{width:120px;accent-color:var(--acc)}
 #side input[type=checkbox]{accent-color:var(--acc);width:18px;height:18px}
 #side select{min-height:32px;padding:4px 8px;font-size:13px}
+#side .note{margin:-4px 0 0;color:var(--dim);font-size:12px;line-height:1.35}
+#side .pair{display:flex;gap:6px}#side .pair button{flex:1;min-height:32px;padding:4px 6px;font-size:13px}
 #side h2{margin:0;font:600 18px "Cormorant Garamond",serif;color:var(--ink)}
 #hide{position:fixed;right:14px;top:14px;display:none}
 #load{position:fixed;inset:0;display:grid;place-items:center;background:#1b120c;z-index:9;font:600 22px "Cormorant Garamond",serif}
@@ -39,9 +41,17 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-o
 </head>
 <body>
 <div id="load"><div>Waking the Kin…<small id="prog">loading</small><div id="err"></div></div></div>
-<div id="title"><h1>Kin, hero concept</h1><p>One villager with no game limits: full body mesh, real fingers that grip, eyes that look and blink, a jaw that talks, breathing, swinging hair and hem, close-up light.</p></div>
+<div id="title"><h1>Kin, hero concept v2</h1><p>Made only with code and free data, the way our game is built. New: studio motion capture from one performer, feet that stay planted, smooth changes between moves, a cloth skirt and sash that swing and fall against the legs, soft ambient shadow.</p></div>
 <div id="now"></div>
 <aside id="side">
+  <h2>Before and after</h2>
+  <p class="note">Switch each upgrade off to see today's method.</p>
+  <div class="pair"><button id="cmpOld" type="button" aria-pressed="false">Today's method</button><button id="cmpNew" type="button" aria-pressed="true">Version 2</button></div>
+  <label>New motion capture <input id="upMotion" type="checkbox" checked></label>
+  <label>Planted feet <input id="upFeet" type="checkbox" checked></label>
+  <label>Smooth move changes <input id="upBlend" type="checkbox" checked></label>
+  <label>Cloth skirt and sash <input id="upCloth" type="checkbox" checked></label>
+  <label>Ambient shadow <input id="upAO" type="checkbox" checked></label>
   <h2>The person</h2>
   <label>Body <select id="body"><option value="0">Man, 26</option><option value="1">Woman, 24</option></select></label>
   <label>Skin tone <input id="skin" type="range" min="0" max="4" step="0.05" value="1.6"></label>
@@ -57,6 +67,7 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-o
   <label>Sun height <input id="sun" type="range" min="4" max="60" step="1" value="18"></label>
   <label>Sun direction <input id="sunAz" type="range" min="0" max="360" step="1" value="35"></label>
   <button id="hideBtn" type="button">Hide panels</button>
+  <p class="note" style="margin-top:2px">Credits: motion from the 100STYLE dataset by Mason, Starke and Komura (<a href="https://creativecommons.org/licenses/by/4.0/" style="color:var(--dim)">CC BY 4.0</a>) and the CMU Graphics Lab Motion Capture Database; body from MakeHuman (CC0).</p>
 </aside>
 <button id="hide" type="button">Show panels</button>
 <div id="bar">

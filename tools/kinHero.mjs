@@ -581,6 +581,26 @@ function kinClothes(src, body, L, detail) {
     const [bi, bw] = mixWeights([...body.bi.subarray(vi * 4, vi * 4 + 4)], [...body.bw.subarray(vi * 4, vi * 4 + 4)], ROOT, 0.0);
     return { kind: KIND.tunic, offset: 0.018, ex: [seam(pp), Math.max(0, pp[1] - hemY), 0.55], bi, bw, spring: smooth(L.belt - 0.15, hemY, pp[1]) };
   });
+  // Hero concept: the skirt is drawn by the page's cloth simulation (style 90 hides the baked one); its shape goes along.
+  skirt.style = skirt.style.map(() => 90);
+  {
+    const NA = 48, NY = 10;
+    const prof = [];
+    for (let j = 0; j < NY; j++) {
+      const y = L.belt + 0.02 - (j / (NY - 1)) * (L.belt + 0.02 - (hemY - 0.1));
+      const row = new Array(NA).fill(0);
+      for (let i = 0; i < skirt.count; i++) {
+        const x = skirt.pos[i * 3], yy = skirt.pos[i * 3 + 1], z = skirt.pos[i * 3 + 2];
+        if (Math.abs(yy - y) > 0.06) continue;
+        const a = Math.atan2(x, z);
+        const k = ((Math.round((a / (Math.PI * 2)) * NA) % NA) + NA) % NA;
+        row[k] = Math.max(row[k], Math.hypot(x, z));
+      }
+      for (let k = 0; k < NA; k++) if (!row[k]) row[k] = Math.max(row[(k + 1) % NA], row[(k + NA - 1) % NA]);
+      prof.push({ y, r: row.map((r) => +r.toFixed(4)) });
+    }
+    body.clothInfo = { belt: L.belt, hemY, knee: L.knee, hip: L.hip, profile: prof };
+  }
   out.append(skirt);
   // ---- leggings: legs of the tights, hip to ankle ----
   const isLeg = (vi) => {
@@ -619,6 +639,8 @@ function kinClothes(src, body, L, detail) {
   if (detail < 2) tube(out, [v3.add(knot, [0, 0.03, 0]), v3.add(knot, [0.005, -0.005, 0.012]), v3.add(knot, [0, -0.04, 0])], (k) => [0.025, 0.035, 0.025][k], 7, KIND.sash, (q) => near(q));
   const outward = v3.norm([Math.sin(ka), 0, Math.cos(ka)]);
   // Step 7f: one long tail (the T6 sash tail), moved by the close springs.
+  body.clothInfo.knot = knot; body.clothInfo.outward = outward;
+  out.curStyle = 91;
   for (const [len, off, w] of [[0.5, 0, 0.04]]) {
     const n = detail >= 2 ? 4 : 12;
     const side = v3.norm(v3.cross([0, 1, 0], outward));
@@ -640,6 +662,7 @@ function kinClothes(src, body, L, detail) {
       return { bi, bw };
     }, (k) => (k / n) ** 1.3, (k) => [k / n, 0, 0]);
   }
+  out.curStyle = 0;
   if (detail < 2) {
     // ---- pouch on the right hip ----
     const pa = -1.2, pr = rTop(pa) + 0.05;
@@ -1125,6 +1148,27 @@ const BVH_OF = {
   })),
 };
 
+// Hero concept v2: 100STYLE (CC BY 4.0, Mason, Starke and Komura 2022) joint names. One performer, 60 fps, cm, rest = T-pose.
+const STYLE_OF = {
+  root: 'Hips', spine05: 'Chest', spine04: 'Chest', spine03: 'Chest2', spine02: 'Chest3', spine01: 'Chest4',
+  neck01: 'Neck', neck02: 'Neck', neck03: 'Neck', head: 'Head',
+  ...Object.fromEntries(['L', 'R'].flatMap((s) => {
+    const S = s === 'L' ? 'Left' : 'Right';
+    return [
+      [`clavicle.${s}`, `${S}Collar`], [`shoulder01.${s}`, `${S}Collar`], [`upperarm01.${s}`, `${S}Shoulder`], [`upperarm02.${s}`, `${S}Shoulder`],
+      [`lowerarm01.${s}`, `${S}Elbow`], [`lowerarm02.${s}`, `${S}Elbow`], [`wrist.${s}`, `${S}Wrist`],
+      [`upperleg01.${s}`, `${S}Hip`], [`upperleg02.${s}`, `${S}Hip`],
+      [`lowerleg01.${s}`, `${S}Knee`], [`lowerleg02.${s}`, `${S}Knee`], [`foot.${s}`, `${S}Ankle`], [`toe.${s}`, `${S}Toe`],
+    ];
+  })),
+};
+const S100 = '/home/user/s100/100STYLE';
+const STYLE_CLIPS = {
+  'idle-a': { name: 'idle-a', dir: `${S100}/Neutral`, file: 'Neutral_ID', kind: 'loop', period: [3.5, 5], from: 8, to: 26, style: true },
+  walk: { name: 'walk', dir: `${S100}/Neutral`, file: 'Neutral_FW', kind: 'loop', period: [0.9, 1.5], from: 8.4, to: 11.2, gait: true, style: true },
+  run: { name: 'run', dir: `${S100}/Neutral`, file: 'Neutral_FR', kind: 'loop', period: [0.55, 0.9], from: 7.6, to: 9.4, gait: true, style: true },
+};
+
 /**
  * The clips. kind: loop (a whole number of gait or idle cycles), once (start, stop, turn). period: the search range
  * for a loop's length, seconds (one full gait cycle = two steps). from / to: where to look, seconds into the file.
@@ -1273,7 +1317,8 @@ export function makeMap(bvh, body) {
   };
   // The pelvis bones are rigid with the hips (the BVH hip joints point a different way from MakeHuman's pelvis
   // bones, which turned the skin round the hips by ~50 degrees): they take the root's turn.
-  const joint = BONES.map(([n]) => (BVH_OF[n] && !n.startsWith('pelvis') ? J(BVH_OF[n]) : -1));
+  const OF = bvh.joints.some((x) => x.name === 'Chest4') ? STYLE_OF : BVH_OF;
+  const joint = BONES.map(([n]) => (OF[n] && !n.startsWith('pelvis') ? J(OF[n]) : -1));
   const tInv = T.rot.map((q) => quat.inv(q));
   const A = [];
   BONES.forEach(([n, parentName], b) => {
@@ -1298,7 +1343,7 @@ export function makeMap(bvh, body) {
     A[b] = !restDir || !tDir ? parentA : quat.fromTo(restDir, tDir);
   });
   const hips = J('Hips');
-  const legLen = T.pos[hips][1] - T.pos[J('LeftFoot')][1];
+  const legLen = T.pos[hips][1] - T.pos[J(OF['foot.L'])][1];
   const restLeg = body.head[BONE_INDEX['upperleg01.L']][1] - body.head[BONE_INDEX['foot.L']][1];
   return { joint, tInv, A, hips, scale: restLeg / legLen };
 }
@@ -1318,7 +1363,12 @@ const dist2 = (a, b) => a.reduce((s, x, k) => s + (x - b[k]) ** 2, 0);
  * contacts: [[L, R] per frame], loop }.
  */
 export function bakeClip(clip, body, cache, fixed = null) {
-  const bvh = cache[clip.file] ??= readBvh(bvhFile(clip));
+  const bvh = cache[clip.file] ??= (() => {
+    const b = readBvh(bvhFile(clip));
+    // 100STYLE has no T-pose frame: the rest (all channels zero) is one, so put it in front as frame 0.
+    if (clip.style) b.frames.unshift(b.frames[0].map(() => 0));
+    return b;
+  })();
   const map = makeMap(bvh, body);
   const step = 1 / FPS / bvh.frameTime; // source frames per output frame
   const at = (t) => Math.min(bvh.frames.length - 1, Math.max(1, Math.round(1 + t / bvh.frameTime)));
@@ -1422,7 +1472,15 @@ export function bakeClip(clip, body, cache, fixed = null) {
       const meanInv = quat.inv(quat.norm(sum));
       // Step 7f: no head tilt in the idles: the head's own motion there is kept to 30 % (small looks, no lean).
       const still = /^idle-/.test(clip.name) ? 0.3 : 1;
-      frames.forEach((f, k) => { f.rot[b] = quat.norm(quat.mul(f.rot[chest], quat.slerp([0, 0, 0, 1], quat.mul(rel[k], meanInv), still))); });
+      // Hero: the face bones (jaw, eyes, lids) ride on the head, so they take the same correction (they were left with the
+      // uncorrected head turn, which opened the jaw and dropped the lids by the correction angle).
+      const kids = BONES.map((x, i) => i).filter((i) => BONES[i][1] === 'head');
+      frames.forEach((f, k) => {
+        const old = f.rot[b];
+        f.rot[b] = quat.norm(quat.mul(f.rot[chest], quat.slerp([0, 0, 0, 1], quat.mul(rel[k], meanInv), still)));
+        const d = quat.mul(f.rot[b], quat.inv(old));
+        for (const c of kids) f.rot[c] = quat.norm(quat.mul(d, f.rot[c]));
+      });
     }
     for (const f of frames)
       for (const nm of ['neck02', 'neck03', 'head']) {
@@ -1464,7 +1522,7 @@ export function bakeClip(clip, body, cache, fixed = null) {
       }
     });
   const sorted = [...low].sort((a, b) => a - b);
-  const flies = clip.name === 'run' || clip.name === 'panic-run';
+  const flies = clip.name === 'run' || clip.name === 'run-cmu' || clip.name === 'panic-run';
   const L = low.length, at2 = (k) => (clip.kind === 'loop' ? low[(k + L) % L] : low[Math.min(L - 1, Math.max(0, k))]);
   for (let k = 0; k < frames.length; k++) {
     if (clip.noGround) break;
@@ -1686,7 +1744,9 @@ if (process.argv[1] && process.argv[1].endsWith('kinHero.mjs')) {
     let eyes = [0, 0, 0], k = 0;
     for (const f of src.obj.groups['helper-l-eye']) for (const [vi] of f) { eyes = v3.add(eyes, B.P[vi]); k++; }
     Lm.eyes = v3.mul(eyes, 1 / k);
-    const defs = CLIPS.filter((c) => HERO_CLIPS.includes(c.name));
+    const defs = CLIPS.filter((c) => HERO_CLIPS.includes(c.name)).map((c) => (process.env.CMU_ONLY ? c : STYLE_CLIPS[c.name] ?? c));
+    // The game's current clips too, for the page's before/after switch.
+    defs.push(...['idle-a', 'walk', 'run'].map((n) => ({ ...CLIPS.find((c) => c.name === n), name: `${n}-cmu` })));
     const clips = defs.map((c, i) => bakeClip(c, B, cache, first?.[i].window ?? null));
     first ??= clips;
     const piece = bodyPiece(src, B, Lm);
@@ -1715,7 +1775,7 @@ if (process.argv[1] && process.argv[1].endsWith('kinHero.mjs')) {
       }
       cl.push({ name: c.name, loop: !!c.loop, frames: fr.length, speed: +c.speed.toFixed(3), prop: c.prop ?? null, contacts: c.contacts.map(([l, r]) => l + 2 * r).join(''), data: push(A) });
     }
-    outBodies.push({ name: b.name, man: b.g === 1, height: b.height, age: b.age, head: B.head, crown: B.headTail, handTip: B.handTip, eyes: Lm.eyes, tips: pp.tips,
+    outBodies.push({ cloth: B.clothInfo, name: b.name, man: b.g === 1, height: b.height, age: b.age, head: B.head, crown: B.headTail, handTip: B.handTip, eyes: Lm.eyes, tips: pp.tips,
       verts: n, tris: I.length / 3, V: push(V), J: push(J), W: push(W), I: push(I), clips: cl });
     console.log(`${b.name}: ${n} verts, ${I.length / 3} tris, ${clips.length} clips`);
   }
