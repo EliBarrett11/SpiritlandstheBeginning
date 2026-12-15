@@ -11,6 +11,7 @@ import { DAY_SECONDS, DEFAULT_HOUR, moonDirection, poleAxis, starAngle, sunDirec
 import { GameCamera, type ViewSpec } from './render/camera';
 import { settings, saveSettings } from './ui/settings';
 import { KinView, loadKin } from './render/kin';
+import { CallerView, loadCaller } from './render/caller';
 import { kinLook } from './render/kinLook';
 import { UnitPanel, type UnitViewState } from './ui/unitPanel';
 import { SPHERE_UNITS } from './sim/cube';
@@ -30,7 +31,7 @@ import { Overlay } from './ui/overlay';
 import { showGpuBadge } from './ui/gpuBadge';
 import { showVersion } from './ui/version';
 import { BuildingView, SHADOW_LAYER } from './render/buildings';
-import { DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY } from './sim/units';
+import { CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, type Unit } from './sim/units';
 import type { Building } from './sim/buildings';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, spawnHuts, toNextStage } from './render/hutGame';
 import { BuildingPanel, type HutViewState } from './ui/buildingPanel';
@@ -133,9 +134,21 @@ async function boot(): Promise<void> {
 
   // Step 7b: the Kin. The rules move them (src/sim/units.ts); here they are drawn and animated.
   budget.register('Units', 2.0);
-  const kin = new KinView(await loadKin(renderer, software), (x, y, z) => heightField.groundDir(x, y, z));
+  const kinAssets = await loadKin(renderer, software);
+  const kin = new KinView(kinAssets, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(kin.group);
   if (standInCount > 0) world.issue({ kind: 'spawnKin', village: 0, count: standInCount, wander: true });
+  // Step 7d: the Spiritcallers, one per tribe (?callers=N, 0 hides; by default four with any Kin).
+  budget.register('Spiritcaller', 0.5);
+  budget.register('Spirit light', 0.3);
+  const callers = new CallerView(await loadCaller(renderer, kinAssets, software), (x, y, z) => heightField.groundDir(x, y, z), params.get('spiritlights') === '0' ? 0 : undefined);
+  scene.add(callers.group, callers.lightGroup);
+  const callerParam = params.get('callers');
+  const callerCount = callerParam === null ? (standInCount > 0 ? 4 : 0) : Math.max(0, Number(callerParam) | 0);
+  for (let v = 0; v < Math.min(4, callerCount); v++) world.issue({ kind: 'spawnCaller', village: v });
+  const kinUnits: Unit[] = [], callerUnits: Unit[] = [];
+  let camOverride: { pos: number[]; target: number[]; up: number[] } | null = null;
+  const callerSelected = (): number[] => [...kin.selected].filter((id) => callers.callers.has(id));
   // CPU time of the rules' steering (inside the tick) and of the animation, for the speed check.
   const unitTimes = { steerMs: 0, steerTicks: 0, animMs: 0 };
   {
@@ -228,7 +241,7 @@ async function boot(): Promise<void> {
     if (e.button === 0 && sel.on) {
       sel.on = false;
       box.style.display = 'none';
-      const pts = kin.screenPositions(cam.camera, innerWidth, innerHeight);
+      const pts = [...kin.screenPositions(cam.camera, innerWidth, innerHeight), ...callers.screenPositions(cam.camera, innerWidth, innerHeight)];
       const x0 = Math.min(sel.x0, e.clientX), x1 = Math.max(sel.x0, e.clientX), y0 = Math.min(sel.y0, e.clientY), y1 = Math.max(sel.y0, e.clientY);
       if (!e.shiftKey) kin.selected.clear();
       if (x1 - x0 < 6 && y1 - y0 < 6) {
@@ -337,10 +350,20 @@ async function boot(): Promise<void> {
       if (g) world.issue({ kind: 'blast', centre: toSphere(g) });
       return;
     }
+    // Step 7d: a selected Spiritcaller: 1 cast small at the cursor, 2 cast big, 3 channel (on / off), 4 appear,
+    // 5 guided prayer (on / off), 6 staff strike, T her tribe (mask and dye).
+    const sc = callerSelected();
+    if (sc.length) {
+      const g = cam.screenToGround(pointer.x, pointer.y);
+      const names: Record<string, string> = { Digit1: 'cast-small', Digit2: 'cast-big', Digit3: 'channel', Digit4: 'appear', Digit5: 'prayer', Digit6: 'strike' };
+      if (names[e.code]) for (const id of sc) callers.play(id, names[e.code], g ?? null);
+      else if (e.code === 'KeyT') for (const id of sc) callers.cycleTribe(id);
+      return;
+    }
     if (kin.selected.size && /^Digit[1-8]$/.test(e.code)) actKey(e.code);
   });
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyT') day.running = !day.running;
+    if (e.code === 'KeyT' && !callerSelected().length) day.running = !day.running;
     else if (e.code === 'BracketLeft') day.hour = wrapHour(day.hour - 0.5);
     else if (e.code === 'BracketRight') day.hour = wrapHour(day.hour + 0.5);
   });
@@ -371,11 +394,14 @@ async function boot(): Promise<void> {
     const slope = findSlopeSpot(heightField, villageDir(0).toArray());
     const clips = kin.manifest.clips.filter((c) => !c.name.endsWith('+carry')).map((c) => c.name);
     const initial: UnitViewState = {
+      unit: Number(params.get('unit') ?? 0), act: 0,
       body: Number(params.get('body') ?? 0), skin: 1.5, hair: 2, hairTone: 1, beard: 0, tribe: 0, clip: 0, speed: 0, carry: 0, ik: 1, lod: 0,
       facing: 0, yaw: 20, dist: 3.2, height: 1.3, hour: day.hour, spot: 0,
     };
-    const panel = new UnitPanel(initial, clips, kin.manifest.hairStyles, (st, key) => {
+    const callerActs = ['cast-small', 'cast-big', 'channel', 'appear', 'prayer', 'strike', 'flinch', 'knock-back', 'get-up-back', 'die'];
+    const panel = new UnitPanel(initial, clips, kin.manifest.hairStyles, callerActs, (st, key) => {
       if (key === 'hour') day.hour = st.hour;
+      if (key === 'act' && st.act > 0) callers.play(-1, callerActs[st.act - 1]);
     });
     unitViewer = { panel, flat, slope };
   }
@@ -418,6 +444,20 @@ async function boot(): Promise<void> {
       return u ? [u.p[0] / SPHERE_UNITS, u.p[1] / SPHERE_UNITS, u.p[2] / SPHERE_UNITS] : null;
     },
     /** Step 7b: the Kin (rules and drawing). */
+    /** Step 7d: the Spiritcallers (ids are unit ids; target a world point). */
+    caller: {
+      list: () => world.units.list.filter((u) => u.type === CALLER).map((u) => ({ id: u.id, tribe: u.tribe, p: [...u.p], state: u.state })),
+      play: (id: number, name: string, x?: number, y?: number, z?: number) => callers.play(id, name, x === undefined ? null : new THREE.Vector3(x, y, z)),
+      tribe: (id: number, t: number) => callers.tribeOf.set(id, t),
+      info: (id: number) => callers.info(id),
+      stats: () => callers.stats,
+      move: (ids: number[], x: number, y: number, z: number) => world.issue({ kind: 'moveUnits', ids, target: toSphere(new THREE.Vector3(x, y, z)) }),
+      select: (ids: number[]) => { kin.selected.clear(); for (const id of ids) kin.selected.add(id); },
+      setViewer: (v: CallerView['viewer']) => { callers.viewer = v; },
+      lookFrom: (v: { pos: number[]; target: number[]; up: number[] } | null) => { camOverride = v; },
+      spawnAt: (village: number, n: number) => { for (let i = 0; i < n; i++) world.issue({ kind: 'spawnCaller', village }); },
+      lights: () => callers.lights.map((l) => ({ i: l.intensity, d: l.distance, p: l.position.toArray() })),
+    },
     kin: {
       stats: () => ({ ...kin.stats, ...unitTimes, count: world.units.list.length }),
       resetTimes: () => Object.assign(unitTimes, { steerMs: 0, steerTicks: 0, animMs: 0 }),
@@ -429,7 +469,7 @@ async function boot(): Promise<void> {
       /** Step 7c, tools: the viewer's clip list and one clip's manifest entry. */
       clipNames: () => kin.manifest.clips.filter((c) => !c.name.endsWith('+carry')).map((c) => c.name),
       clipInfo: (name: string) => kin.manifest.clips.find((c) => c.name === name),
-      list: () => world.units.list.map((u) => ({ id: u.id, action: u.action, order: u.order, carrying: u.carrying, running: u.running, tribe: u.tribe, appearance: u.appearance, activity: u.activity, group: u.group, speaking: u.speaking, p: [...u.p] })),
+      list: () => world.units.list.filter((u) => u.type !== CALLER).map((u) => ({ id: u.id, action: u.action, order: u.order, carrying: u.carrying, running: u.running, tribe: u.tribe, appearance: u.appearance, activity: u.activity, group: u.group, speaking: u.speaking, p: [...u.p] })),
       /** Step 7b2: sends the selected Kin (or the given ids) on a task run; village life shares (standing, strolling, talking). */
       taskRun: (ids?: number[]) => world.issue({ kind: 'taskRun', ids: ids ?? [...kin.selected] }),
       lifeShares: () => world.units.lifeShares(),
@@ -495,12 +535,13 @@ async function boot(): Promise<void> {
     /** Tools only: the sun's shadow cascades, for tuning. */
     shadows: csm,
     /** Speed check: switch effects on or off to measure their cost. */
-    setEffects: (e: Partial<Effects> & { shadows?: boolean; haze?: boolean; sea?: boolean; trees?: boolean; treeShadows?: boolean; grass?: boolean; plants?: boolean; rocks?: boolean; cliffs?: boolean; buildings?: boolean; units?: boolean }) => {
+    setEffects: (e: Partial<Effects> & { shadows?: boolean; haze?: boolean; sea?: boolean; trees?: boolean; treeShadows?: boolean; grass?: boolean; plants?: boolean; rocks?: boolean; cliffs?: boolean; buildings?: boolean; units?: boolean; callers?: boolean }) => {
       if (e.grass !== undefined) ground.grass.mesh.visible = ground.blades.mesh.visible = e.grass;
       if (e.plants !== undefined) ground.plants.mesh.visible = e.plants;
       if (e.rocks !== undefined) rocks.group.visible = e.rocks;
       if (e.buildings !== undefined) huts.group.visible = e.buildings;
       if (e.units !== undefined) kin.group.visible = e.units;
+      if (e.callers !== undefined) callers.group.visible = e.callers;
       if (e.cliffs !== undefined) terrain.setCliffs(e.cliffs);
       if (e.trees !== undefined) trees.group.visible = e.trees;
       if (e.treeShadows !== undefined) for (const o of trees.group.children) o.castShadow = e.treeShadows;
@@ -603,22 +644,42 @@ async function boot(): Promise<void> {
         fwd.normalize().applyAxisAngle(up, (v.facing * Math.PI) / 180);
         const look = { ...kinLook(1), body: v.body, man: v.body < 4, skin: v.skin, hair: v.hair, hairTone: v.hairTone, beard: v.body < 4 ? v.beard : 0, neck: 0, tint: 0.3, idle: 0, idlePhase: 0, stride: 1, swing: 1, stoop: 0, manner: 0, nod: 0.5 };
         const clipName = v.clip === 0 ? 'auto' : kin.manifest.clips.filter((c) => !c.name.endsWith('+carry'))[v.clip - 1].name;
-        kin.viewer = { dir: up.toArray(), heading: fwd.normalize().toArray(), look, tribe: v.tribe, clip: clipName, speed: v.speed, carrying: v.carry === 1, ik: v.ik === 1, lod: v.lod - 1 };
+        if (v.unit > 0) {
+          kin.viewer = null;
+          callers.viewer = { dir: up.toArray(), heading: fwd.normalize().toArray(), tribe: v.tribe, clip: null, speed: v.speed, masks: v.unit === 2 };
+        } else callers.viewer = null;
+        if (v.unit === 0) kin.viewer = { dir: up.toArray(), heading: fwd.normalize().toArray(), look, tribe: v.tribe, clip: clipName, speed: v.speed, carrying: v.carry === 1, ik: v.ik === 1, lod: v.lod - 1 };
       }
-      kin.update(world.units.list, world.tick, alpha, cam.camera, dts);
+      kinUnits.length = 0;
+      callerUnits.length = 0;
+      for (const u of world.units.list) (u.type === CALLER ? callerUnits : kinUnits).push(u);
+      kin.update(kinUnits, world.tick, alpha, cam.camera, dts);
       kin.computePoses(renderer);
       unitTimes.animMs += performance.now() - tA;
     });
+    budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, dts));
+    budget.report('Spirit light', callers.stats.lightMs);
     if (autopilot) {
       cam.rig.moveBy(0, cam.rig.screenGroundSpan() * autopilot.screensPerSecond * dts);
       cam.rig.rotateBy(autopilot.turnPerSecond * dts);
     }
     budget.measure('Game rules and interface', () => cam.update(dts));
-    if (unitViewer && kin.viewer) {
+    if (camOverride) {
+      // Step 7d, tools: a fixed camera (shots of the Spiritcaller from any angle).
+      const c = cam.camera;
+      c.position.fromArray(camOverride.pos);
+      c.up.fromArray(camOverride.up);
+      c.lookAt(new THREE.Vector3().fromArray(camOverride.target));
+      c.near = 0.05;
+      c.updateProjectionMatrix();
+      c.updateMatrixWorld(true);
+    }
+    const viewed = kin.viewer ?? callers.viewer;
+    if (unitViewer && viewed) {
       // Orbit camera round the viewer's person (overrides the game camera after its update).
       const v = unitViewer.panel.state;
-      const up = new THREE.Vector3().fromArray(kin.viewer.dir).normalize();
-      const fwd = new THREE.Vector3().fromArray(kin.viewer.heading);
+      const up = new THREE.Vector3().fromArray(viewed.dir).normalize();
+      const fwd = new THREE.Vector3().fromArray(viewed.heading);
       const right = new THREE.Vector3().crossVectors(up, fwd);
       const feet = up.clone().multiplyScalar(R + heightField.groundDir(up.x, up.y, up.z));
       const a = (v.yaw * Math.PI) / 180;

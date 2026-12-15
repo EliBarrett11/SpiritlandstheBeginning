@@ -3,6 +3,10 @@
  * how it is drawn (IK, detail level), the camera (turn, distance, height) and the time of day.
  */
 export interface UnitViewState {
+  /** Step 7d: 0 a Kin, 1 the Spiritcaller, 2 the Spiritcaller with her four masks on turntables. */
+  unit: number;
+  /** The Spiritcaller's action (index into her action list; 0 none). */
+  act: number;
   body: number;
   skin: number;
   hair: number;
@@ -32,10 +36,12 @@ export class UnitPanel {
   readonly state: UnitViewState;
   private readonly vals = new Map<string, HTMLElement>();
 
-  constructor(initial: UnitViewState, clips: string[], hairStyles: readonly string[], private readonly onChange: (s: UnitViewState, key: keyof UnitViewState) => void) {
+  constructor(initial: UnitViewState, clips: string[], hairStyles: readonly string[], callerActs: readonly string[], private readonly onChange: (s: UnitViewState, key: keyof UnitViewState) => void) {
     this.state = { ...initial };
     this.el.className = 'hut-panel';
-    this.el.innerHTML = '<div class="h-title">Unit viewer: Kin</div>';
+    this.el.innerHTML = '<div class="h-title">Unit viewer</div>';
+    this.select('unit', 'Unit', ['Kin', 'Spiritcaller', 'Spiritcaller + masks']);
+    this.select('act', 'Her action', ['none', ...callerActs]);
     this.select('body', 'Body', ['man A (26)', 'man B (38)', 'man C (53)', 'man D (20)', 'woman A (24)', 'woman B (36)', 'woman C (49)', 'woman D (19)']);
     this.slider('skin', 'Skin', 0, 4, 0.05, (v) => v.toFixed(2));
     this.select('hair', 'Hair', hairStyles.map((h) => h), 1);

@@ -1,0 +1,860 @@
+import * as THREE from 'three/webgpu';
+import * as tsl from 'three/tsl';
+import { loadTerrainTextures, type TerrainTextures } from './terrainTextures';
+import { SHADOW_LAYER, TRIBE_DYES } from './buildings';
+import { R } from './terrainMath';
+import { applyLayers, applyLook, blendPose, halfToFloat, skeleton, type KinAnim, type Q4, type Skeleton, type V3 } from './kinPose';
+import { mixPoses } from './kinRagdoll';
+import type { KinAssets } from './kin';
+import { ALIVE, DEAD, DOWN, DROWNED, FLYING, type Unit } from '../sim/units';
+import { SPHERE_UNITS } from '../sim/cube';
+
+// Step 7d: the Spiritcaller (one per tribe). Always full detail when on screen (a simplified far mesh at planet zoom),
+// posed on the CPU each frame from her baked clips (tools/caller.mjs) with foot IK, look-at, cloth sway and the casting
+// lift, skinned in the vertex shader like the close Kin. Her spirit light: real point lights (a fixed four, so no
+// shader ever recompiles when one turns on), the crystal's and mask inlays' glow, and particles (motes, mist, smoke,
+// embers, the appear burst, a bloom flash at a big release).
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type N = any;
+const {
+  abs, attribute, clamp, dot, float, floor, Fn, fract, int, ivec2, cameraPosition, max, min, mix, normalize, sin, smoothstep, step, texture,
+  textureLoad, transformNormalToView, uniform, uniformArray, varying, vec2, vec3, vec4, length, positionWorld, uv: uvNode, instanceColor,
+} = tsl as any;
+
+export interface CallerManifest {
+  floatsPerVertex: number;
+  kinds: Record<string, number>;
+  masks: string[];
+  /** Per mask: eye angle (rad), height, radii (angle, height); the mask uv is (angle x 0.12, height). */
+  maskEyes: number[][];
+  bones: { name: string; parent: number }[];
+  fps: number;
+  framesPerBody: number;
+  clips: { name: string; kind: string; loop: boolean; frames: number; rows: number; speed: number; start: number; cue: number | null }[];
+  height: number;
+  head: number[][];
+  staff: { crystal: number[]; top: number[]; foot: number[]; bone: number };
+  eyes: number[];
+  lods: { vOff: number; vCount: number; iOff: number; iCount: number }[];
+  layout: Record<string, { offset: number; bytes: number }>;
+}
+
+export interface CallerAssets {
+  manifest: CallerManifest;
+  vertices: Float32Array;
+  bones: Uint8Array;
+  indices: Uint32Array;
+  anim: Float32Array;
+  tiles: TerrainTextures;
+  kit: TerrainTextures;
+  cards: THREE.Texture;
+}
+
+export async function loadCaller(renderer: THREE.WebGPURenderer, kin: KinAssets, software: boolean): Promise<CallerAssets> {
+  const base = import.meta.env.BASE_URL;
+  const [manifest, bin, kit] = await Promise.all([
+    fetch(`${base}units/caller.json`).then((r) => r.json() as Promise<CallerManifest>),
+    fetch(`${base}units/caller.bin`).then((r) => r.arrayBuffer()),
+    loadTerrainTextures(renderer, software, 'kit'),
+  ]);
+  const L = manifest.layout;
+  const half = new Uint16Array(bin, L.anim.offset, L.anim.bytes / 2);
+  const anim = new Float32Array(half.length);
+  for (let i = 0; i < half.length; i++) anim[i] = halfToFloat(half[i]);
+  return {
+    manifest,
+    vertices: new Float32Array(bin, L.vertices.offset, L.vertices.bytes / 4),
+    bones: new Uint8Array(bin, L.bones.offset, L.bones.bytes),
+    indices: new Uint32Array(bin, L.indices.offset, L.indices.bytes / 4),
+    anim, tiles: kin.tiles, kit, cards: kin.cards,
+  };
+}
+
+const NB = 38;
+const TEX_W = NB * 2;
+/** Pose rows: callers, the viewer's, and a rest pose (the turntable masks). */
+const MAX_C = 8;
+const REST_ROW = MAX_C - 1;
+const V_STRIDE = 22;
+const INST_STRIDE = 20;
+const INST = ['iP', 'iQ', 'iD', 'iS', 'iM'] as const;
+/** Beyond this, the far mesh (planet zoom). */
+export const CALLER_FAR_M = 160;
+/** Two: every lit pixel pays for each light (even dark), about 0.4 ms each at close zoom. */
+export const MAX_LIGHTS = 2;
+const SPIRIT = new THREE.Color(0.2, 1.0, 0.86);
+const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+const qrotTS = (q: N, v: N): N => {
+  const t = q.xyz.cross(v).mul(2);
+  return v.add(t.mul(q.w)).add(q.xyz.cross(t));
+};
+
+function valueNoise2(p: N): N {
+  const i = floor(p), f = fract(p);
+  const h = (o: N): N => fract(sin(dot(i.add(o), vec2(127.1, 311.7))).mul(43758.5453));
+  const u = f.mul(f).mul(f.mul(-2).add(3));
+  return mix(mix(h(vec2(0, 0)), h(vec2(1, 0)), u.x), mix(h(vec2(0, 1)), h(vec2(1, 1)), u.x), u.y);
+}
+
+function callerMaterial(a: CallerAssets, pose: THREE.Texture, uTime: N): THREE.MeshStandardNodeMaterial {
+  const K = a.manifest.kinds;
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 });
+  const iP = attribute('iP', 'vec4'), iQ = attribute('iQ', 'vec4'), iD = attribute('iD', 'vec4'), iS = attribute('iS', 'vec4'), iM = attribute('iM', 'vec4');
+  const pos = attribute('position', 'vec3'), nrm = attribute('normal', 'vec3');
+  const kA = attribute('kA', 'vec4'), kS = attribute('kS', 'vec2');
+  const bI = attribute('bI', 'vec4'), bW = attribute('bW', 'vec4');
+  const tribe = iD.x;
+  const style = kS.y;
+  // Only this tribe's mask; the turntable (iM.x = 1) shows the mask alone.
+  const isMaskV = step(0.5, style);
+  const shown = max(step(style, 0.5).mul(float(1).sub(iM.x)), step(abs(style.sub(tribe.add(1))), 0.5));
+  const row = int(iP.w);
+  let sp: N = vec3(0), sn: N = vec3(0);
+  // The cloak's lift when casting: the hem pushed outward from her axis (rest space) and up a little.
+  const springW = kS.x;
+  const isFur = step(abs(kA.x.sub(K.fur)), 0.5);
+  const radial = normalize(vec3(pos.x, 0, pos.z).add(vec3(0, 0, -0.0001)));
+  const lifted = pos.add(radial.mul(iS.w.mul(springW).mul(isFur).mul(0.22))).add(vec3(0, iS.w.mul(springW).mul(isFur).mul(0.1), 0));
+  for (const c of ['x', 'y', 'z', 'w'] as const) {
+    const x = int(bI[c]).mul(2);
+    const q = textureLoad(pose, ivec2(x, row)), t = textureLoad(pose, ivec2(x.add(1), row)).xyz;
+    const w = bW[c];
+    sp = sp.add(qrotTS(q, lifted).add(t).mul(w));
+    sn = sn.add(qrotTS(q, nrm).mul(w));
+  }
+  // Sway (springs: the body's lag and the wind), model space.
+  const wind = sin(uTime.mul(1.7).add(pos.y.mul(3)).add(iS.x.mul(0))).mul(0.012).add(sin(uTime.mul(2.9).add(pos.x.mul(7))).mul(0.006));
+  sp = sp.add(iS.xyz.add(vec3(wind, 0, wind.mul(0.6))).mul(springW));
+  const local: N = sp.mul(shown);
+  mat.positionNode = iP.xyz.add(qrotTS(iQ, local));
+  const vN = varying(vec4(normalize(qrotTS(iQ, sn)), kA.x));
+  const vE = varying(vec4(kA.yzw, tribe));
+  const vR = varying(vec4(pos, iD.y));
+  const vG = varying(vec4(iD.z, iD.w, isMaskV, 0));
+
+  const kind = vN.w;
+  const ex = vE.xyz;
+  const uv = attribute('uv', 'vec2');
+  const isK = (n: number): N => step(abs(kind.sub(n)), 0.5);
+  const isSkin = isK(K.skin), isFurF = isK(K.fur), isHide = isK(K.hide), isWoven = isK(K.woven), isCord = isK(K.cord), isWrap = isK(K.wrap);
+  const isBone = isK(K.bone), isTurq = isK(K.turq), isDrift = isK(K.drift), isMask = isK(K.mask), isCrys = isK(K.crystal), isFeather = isK(K.feather);
+  const isHair = isK(K.hair), isHorn = isK(K.horn), isDark = isK(K.dark), isSnake = isK(K.snake);
+  const tr = vE.w;
+  const dyes = uniformArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color');
+  const dye = dyes.element(int(tr));
+  // Triplanar from the rest pose (the clothes have no seams to hide), per material scale.
+  const rp = vR.xyz;
+  const tri = (tex: THREE.Texture, layer: number | N, scale: number): N => {
+    const n = abs(normalize(attribute('normal', 'vec3')));
+    const w0 = n.pow(vec3(4));
+    const w = w0.div(w0.x.add(w0.y).add(w0.z));
+    const p = rp.div(scale);
+    return texture(tex, p.zy).depth(layer).mul(w.x).add(texture(tex, p.xz).depth(layer).mul(w.y)).add(texture(tex, p.xy).depth(layer).mul(w.z));
+  };
+  const lum = (c: N): N => dot(c, vec3(0.2126, 0.7152, 0.0722));
+  const U = a.tiles, KT = a.kit;
+  const furT = texture(U.colour, vec2(uv.x.mul(2.5), uv.y.div(0.4))).depth(3);
+  const hideT = tri(U.colour, 5, 0.6), suedeT = tri(U.colour, 1, 0.7);
+  const clothT = texture(U.colour, vec2(uv.x.div(0.18).mul(1.0), uv.y.div(0.18))).depth(2);
+  const trimT = texture(U.colour, vec2(uv.x.mul(1.6), fract(ex.x.div(0.24).add(0.25)).mul(0.25).add(0.25))).depth(7);
+  const ropeT = texture(U.colour, uv.mul(vec2(1, 1).div(0.05))).depth(4);
+  const wrapT = tri(U.colour, 6, 0.3);
+  const skinT = tri(U.colour, 0, 0.2);
+  const carvedT = tri(KT.colour, 6, 0.35);
+  const woodT = texture(KT.colour, vec2(uv.x.mul(4), uv.y.mul(1.5))).depth(4);
+  const card = texture(a.cards, uv).depth(int(ex.x.add(0.5)));
+
+  let col: N = vec3(0.5);
+  // Skin (forearms and hands): a warm brown, with white clay bands painted round the forearms.
+  const skinCol = vec3(0.32, 0.18, 0.1).mul(clamp(lum(skinT.rgb).div(0.36), 0.8, 1.2));
+  const bands = smoothstep(0.35, 0.45, abs(fract(rp.y.mul(28)).sub(0.5))).mul(step(0.98, rp.y)).mul(step(rp.y, 1.12));
+  col = mix(col, mix(skinCol, vec3(0.55, 0.5, 0.44), bands.mul(0.7)), isSkin);
+  // Fur: brown, shaggy; a tribe-dyed trim near the cloak's front edges and hem (ex.x = distance to the edge).
+  const furCol = furT.rgb.mul(mix(vec3(1.05, 0.95, 0.85), vec3(0.75, 0.68, 0.6), ex.y)).mul(1.15);
+  const trim = smoothstep(0.02, 0.03, ex.x).mul(smoothstep(0.075, 0.065, ex.x)).mul(step(ex.x, 0.9)).mul(step(0.12, vR.y.mul(0).add(rp.y)));
+  col = mix(col, mix(furCol, mix(vec3(lum(dye)), dye, 0.75).mul(lum(furT.rgb).mul(2.2).add(0.1)), trim.mul(0.85)), isFurF);
+  // Hide: smoked hide to pale suede by layer tone; darker towards the hem.
+  const hideCol = mix(suedeT.rgb.mul(vec3(0.62, 0.48, 0.34)), hideT.rgb.mul(1.3), ex.y).mul(mix(float(0.75), float(1), smoothstep(0, 0.25, ex.x)));
+  col = mix(col, hideCol, isHide);
+  // Woven: plant-fibre cloth in the tribe's dye with pale patterned bands (dress band, back panel, sash).
+  const dyed = mix(vec3(lum(dye)), dye, 0.75).mul(lum(clothT.rgb).mul(1.6).add(0.12));
+  const pattern = mix(dyed, trimT.rgb.mul(mix(vec3(1), dye.mul(1.6), 0.5)).mul(1.2), step(0.5, ex.z).mul(step(0.5, fract(rp.y.mul(9)))));
+  const panelPat = step(1.9, ex.y).mul(step(abs(fract(uv.x.mul(9).add(abs(fract(rp.y.mul(7)).sub(0.5)))).sub(0.5)), 0.12));
+  const wovenCol = mix(mix(pattern, clothT.rgb.mul(vec3(0.95, 0.85, 0.7)), step(abs(ex.y.sub(1)), 0.01).mul(0)), vec3(0.8, 0.7, 0.55).mul(lum(clothT.rgb).add(0.3)), panelPat.mul(0.8));
+  col = mix(col, wovenCol, isWoven);
+  col = mix(col, ropeT.rgb.mul(vec3(0.8, 0.7, 0.58)), isCord);
+  col = mix(col, wrapT.rgb.mul(1.1), isWrap);
+  col = mix(col, vec3(0.78, 0.72, 0.6).mul(valueNoise2(rp.xy.mul(80)).mul(0.25).add(0.8)), isBone);
+  col = mix(col, vec3(0.06, 0.42, 0.38), isTurq);
+  // Driftwood: silver-grey, sun-bleached.
+  const dw = lum(woodT.rgb);
+  col = mix(col, vec3(dw).mul(vec3(1.0, 0.86, 0.68)).mul(1.15).add(0.02), isDrift);
+  // The masks: carved wood per mask, its painted lines in the tribe dye, the back raw and darker.
+  const maskBase = uniformArray([new THREE.Color(0.2, 0.11, 0.07), new THREE.Color(0.72, 0.68, 0.6), new THREE.Color(0.17, 0.2, 0.11), new THREE.Color(0.5, 0.4, 0.27)], 'color');
+  const mBase = maskBase.element(int(ex.y.add(0.5)));
+  const carved = vec3(lum(carvedT.rgb).mul(1.4).add(0.45));
+  // Serpent scales: a staggered round-scale pattern on the face and the snake.
+  const sc = rp.xy.mul(vec2(70, 90));
+  const scRow = floor(sc.y);
+  const scale = smoothstep(0.25, 0.5, length(fract(vec2(sc.x.add(scRow.mul(0.5)), sc.y)).sub(0.5)));
+  const isSerp = step(abs(ex.y.sub(2)), 0.1).mul(isMask);
+  let maskCol: N = mBase.mul(carved).mul(mix(float(1), scale.mul(0.45).add(0.65), isSerp));
+  const paintCol = mix(dye, vec3(lum(dye)), 0.15).mul(0.85);
+  maskCol = mix(maskCol, paintCol, smoothstep(0.35, 0.6, ex.x).mul(step(ex.z, 0.5)));
+  maskCol = mix(maskCol, mBase.mul(0.45).mul(carved), step(0.5, ex.z));
+  col = mix(col, maskCol, isMask);
+  col = mix(col, vec3(0.2, 0.3, 0.13).mul(carved).mul(scale.mul(0.5).add(0.6)), isSnake);
+  col = mix(col, mix(vec3(0.78, 0.72, 0.6), vec3(0.22, 0.17, 0.12), ex.x.pow(2)).mul(valueNoise2(rp.xz.mul(200)).mul(0.15).add(0.9)), isHorn);
+  col = mix(col, vec3(0.008, 0.007, 0.006), isDark);
+  col = mix(col, ropeT.rgb.mul(vec3(0.22, 0.18, 0.15)), isHair);
+  col = mix(col, card.rgb, isFeather);
+  const crysCol = vec3(0.05, 0.4, 0.36);
+  col = mix(col, crysCol, isCrys);
+  // Glow: the crystal (iD.y), the mask inlays and staff ornaments (iD.z), lit turquoise.
+  const glow = vR.w, inlay = vG.x;
+  const toEye = normalize(cameraPosition.sub(positionWorld));
+  const fres = float(1).sub(abs(dot(normalize(vN.xyz), toEye))).pow(2);
+  const crysGlow = isCrys.mul(glow.mul(ex.x.mul(0.7).add(0.5)).add(fres.mul(0.35)).add(0.12));
+  const turqGlow = isTurq.mul(inlay.mul(step(0.9, ex.x)).mul(1.6).add(glow.mul(ex.x).mul(0.4)));
+  mat.colorNode = Fn(() => col)();
+  mat.emissiveNode = vec3(SPIRIT.r, SPIRIT.g, SPIRIT.b).mul(crysGlow.add(turqGlow));
+  mat.roughnessNode = mix(mix(float(0.9), float(0.45), max(isBone, isHorn)), float(0.15), max(isCrys, isTurq));
+  // Ragged edges (fur, hide, cloth hems), fringes, cards; the dither fade (iD.w).
+  const ragN = valueNoise2(vec2(uv.x.mul(38), 0.5)).mul(0.6).add(valueNoise2(vec2(uv.x.mul(110), 3.1)).mul(0.4));
+  const ragged = max(isFurF.mul(step(0.5, ex.x.mul(0).add(1))), max(isHide, isWoven));
+  const ragDepth = mix(mix(float(0.07), float(0.1), isFurF), float(0.035), isWoven);
+  let alpha: N = mix(float(1), step(ragN.mul(ragDepth), ex.x), ragged);
+  const fringe = isWoven.mul(step(ex.x, 0.06)).mul(step(0.55, fract(uv.x.mul(70))));
+  alpha = alpha.mul(float(1).sub(fringe));
+  alpha = mix(alpha, card.a, isFeather);
+  // The masks' eye holes, cut along the exact ellipse (front and back shells; the dark recess shows through).
+  const eyeDefs = uniformArray(a.manifest.maskEyes.map((e) => new THREE.Vector4(e[0], e[1], e[2], e[3])), 'vec4');
+  const eD = eyeDefs.element(int(ex.y.add(0.5)));
+  const ua = uv.x.div(0.12), dy = uv.y.sub(eD.y).div(eD.w);
+  const inE = (sx: number): N => { const dx = ua.mul(sx).sub(eD.x).div(eD.z); return step(dx.mul(dx).add(dy.mul(dy)), 1); };
+  alpha = alpha.mul(float(1).sub(isMask.mul(max(inE(1), inE(-1)))));
+  const furCard = isFurF.mul(step(abs(vR.w.mul(0)), 1)).mul(step(0.99, vG.z));
+  void furCard;
+  const fade = vG.y;
+  const dither = fract(sin(dot(floor(positionWorld.xz.mul(300)), vec2(12.9898, 78.233))).mul(43758.5453));
+  alpha = alpha.mul(step(dither, fade));
+  mat.opacityNode = alpha;
+  mat.alphaTest = 0.5;
+  mat.alphaToCoverage = true;
+  mat.side = THREE.DoubleSide;
+  // Thin clothes are seen from both sides: the normal faces the camera.
+  const nW = normalize(vN.xyz);
+  mat.normalNode = transformNormalToView(nW.mul(step(0, dot(nW, toEye)).mul(2).sub(1)));
+  mat.name = 'caller';
+  void uvNode; void instanceColor;
+  return mat;
+}
+
+/** One Spiritcaller's drawn state. */
+interface Caller {
+  id: number;
+  tribe: number;
+  p0: THREE.Vector3; p1: THREE.Vector3; h0: THREE.Vector3; h1: THREE.Vector3;
+  dir: THREE.Vector3; head: THREE.Vector3; feet: THREE.Vector3;
+  lastTick: number;
+  speed: number; turnRate: number;
+  idleT: number; gaitT: number;
+  /** The playing action: clip name, time, and whether it loops until stopped. */
+  act: { name: string; t: number; loop: boolean; target: THREE.Vector3 | null; fired: boolean } | null;
+  actW: number;
+  /** A crossfade from the last drawn pose. */
+  from: { rot: Q4[]; pos: V3[] } | null; fromW: number;
+  last: { rot: Q4[]; pos: V3[] } | null;
+  ust: number; stateT: number; fallT: number; fade: number;
+  spring: THREE.Vector3; springV: THREE.Vector3; vel: THREE.Vector3; lift: number;
+  glow: number; inlay: number;
+  yawOff: number;
+  look: { yaw: number; pitch: number };
+  light: number;
+  crystal: THREE.Vector3;
+  seen: number;
+}
+
+/** Particles: billboards on the CPU, additive. */
+class SpiritFx {
+  readonly mesh: THREE.InstancedMesh;
+  private readonly p: { x: THREE.Vector3; v: THREE.Vector3; life: number; age: number; size: number; grow: number; col: THREE.Color; drag: number; up: number }[] = [];
+  private readonly m = new THREE.Matrix4();
+  private readonly q = new THREE.Quaternion();
+  private readonly s = new THREE.Vector3();
+  private readonly c = new THREE.Color();
+  static readonly MAX = 900;
+  constructor() {
+    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const d = length(uvNode().sub(0.5)).mul(2);
+    mat.colorNode = instanceColor;
+    mat.opacityNode = smoothstep(1, 0.0, d).pow(1.6);
+    mat.name = 'spirit-fx';
+    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, SpiritFx.MAX);
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 1;
+    this.mesh.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0));
+    this.mesh.setColorAt(0, new THREE.Color(0, 0, 0));
+    this.mesh.name = 'spirit-fx';
+  }
+  get count(): number { return this.p.length; }
+  spawn(x: THREE.Vector3, v: THREE.Vector3, life: number, size: number, grow: number, col: THREE.Color, drag = 0.5, up = 0): void {
+    if (this.p.length >= SpiritFx.MAX - 1) return;
+    this.p.push({ x: x.clone(), v: v.clone(), life, age: 0, size, grow, col: col.clone(), drag, up });
+  }
+  update(dt: number, camera: THREE.Camera): void {
+    const cq = camera.quaternion;
+    let n = 0;
+    for (let i = this.p.length - 1; i >= 0; i--) {
+      const p = this.p[i];
+      p.age += dt;
+      if (p.age >= p.life) { this.p.splice(i, 1); continue; }
+      const upv = this.s.copy(p.x).normalize();
+      p.v.multiplyScalar(Math.max(0, 1 - p.drag * dt)).addScaledVector(upv, p.up * dt);
+      p.x.addScaledVector(p.v, dt);
+    }
+    for (const p of this.p) {
+      const k = p.age / p.life;
+      const env = Math.min(1, k * 6) * (1 - k) ** 1.3;
+      const sz = p.size + p.grow * p.age;
+      this.m.compose(p.x, this.q.copy(cq), this.s.set(sz, sz, sz));
+      this.mesh.setMatrixAt(n + 1, this.m);
+      this.mesh.setColorAt(n + 1, this.c.copy(p.col).multiplyScalar(env));
+      n++;
+    }
+    this.mesh.count = n + 1;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+export interface CallerStats { callers: number; drawn: number; far: number; poseMs: number; lightMs: number; particles: number; lightsOn: number; triangles: number }
+
+export class CallerView {
+  readonly group = new THREE.Group();
+  /** The spirit lights (kept out of group: hiding her must never change the scene's light count, which recompiles
+   *  every lit shader). ?spiritlights=0 leaves them out (to measure what they cost). */
+  readonly lightGroup = new THREE.Group();
+  readonly manifest: CallerManifest;
+  readonly callers = new Map<number, Caller>();
+  /** Render-only tribe overrides (debug key T cycles the mask and dye). */
+  readonly tribeOf = new Map<number, number>();
+  readonly lights: THREE.PointLight[] = [];
+  readonly fx = new SpiritFx();
+  stats: CallerStats = { callers: 0, drawn: 0, far: 0, poseMs: 0, lightMs: 0, particles: 0, lightsOn: 0, triangles: 0 };
+  /** The viewer (unit viewer): one Spiritcaller and the four masks on turntables, or null. */
+  viewer: { dir: number[]; heading: number[]; tribe: number; clip: string | null; speed: number; masks: boolean } | null = null;
+  private readonly anim: KinAnim;
+  private readonly sk: Skeleton;
+  private readonly clip: Record<string, CallerManifest['clips'][number]>;
+  private readonly poseData: Float32Array;
+  private readonly poseTex: THREE.DataTexture;
+  private readonly batches: { mesh: THREE.Mesh; geom: THREE.InstancedBufferGeometry; inst: THREE.InstancedInterleavedBuffer; tris: number }[] = [];
+  private readonly shadow: { mesh: THREE.Mesh; geom: THREE.InstancedBufferGeometry; inst: THREE.InstancedInterleavedBuffer; tris: number };
+  private readonly uTime = uniform(0);
+  private frameNo = 0;
+  private time = 0;
+  private readonly v = new THREE.Vector3();
+  constructor(private readonly a: CallerAssets, private readonly ground: (x: number, y: number, z: number) => number, lights = MAX_LIGHTS) {
+    this.group.name = 'spiritcallers';
+    this.lightGroup.name = 'spirit-lights';
+    this.manifest = a.manifest;
+    this.clip = Object.fromEntries(a.manifest.clips.map((c) => [c.name, c]));
+    this.anim = { data: a.anim, framesPerBody: a.manifest.framesPerBody, parents: a.manifest.bones.map((b) => b.parent), heads: [a.manifest.head] };
+    this.sk = skeleton(a.manifest.bones);
+    this.poseData = new Float32Array(TEX_W * MAX_C * 4);
+    // The rest pose row (turntable masks): q identity, t 0.
+    for (let b = 0; b < NB; b++) this.poseData[(REST_ROW * TEX_W + b * 2) * 4 + 3] = 1;
+    this.poseTex = new THREE.DataTexture(this.poseData, TEX_W, MAX_C, THREE.RGBAFormat, THREE.FloatType);
+    this.poseTex.magFilter = this.poseTex.minFilter = THREE.NearestFilter;
+    this.poseTex.generateMipmaps = false;
+    this.poseTex.needsUpdate = true;
+    const mat = callerMaterial(a, this.poseTex, this.uTime);
+    for (let lod = 0; lod < 2; lod++) this.batches.push(this.makeBatch(lod, mat, `caller-${lod}`, false));
+    this.shadow = this.makeBatch(1, mat, 'caller-shadow', true);
+    this.shadow.mesh.layers.set(SHADOW_LAYER);
+    for (let i = 0; i < lights; i++) {
+      const l = new THREE.PointLight(SPIRIT, 0, 4, 2);
+      l.castShadow = false;
+      l.name = `spirit-light-${i}`;
+      l.position.set(0, 0, 0);
+      this.lights.push(l);
+      this.lightGroup.add(l);
+    }
+    this.group.add(this.fx.mesh);
+  }
+
+  private makeBatch(lod: number, mat: THREE.Material, name: string, shadow: boolean) {
+    const m = this.a.manifest;
+    const L = m.lods[lod];
+    const geom = new THREE.InstancedBufferGeometry();
+    geom.setIndex(new THREE.BufferAttribute(this.a.indices.slice(L.iOff, L.iOff + L.iCount), 1));
+    const data = new Float32Array(L.vCount * V_STRIDE);
+    const F = m.floatsPerVertex;
+    for (let v = 0; v < L.vCount; v++) {
+      const s = (L.vOff + v) * F, o = v * V_STRIDE;
+      data.set(this.a.vertices.subarray(s, s + 14), o);
+      for (let k = 0; k < 4; k++) {
+        data[o + 14 + k] = this.a.bones[(L.vOff + v) * 8 + k];
+        data[o + 18 + k] = this.a.bones[(L.vOff + v) * 8 + 4 + k] / 255;
+      }
+    }
+    const ib = new THREE.InterleavedBuffer(data, V_STRIDE);
+    let off = 0;
+    for (const [nm, n] of [['position', 3], ['normal', 3], ['uv', 2], ['kA', 4], ['kS', 2], ['bI', 4], ['bW', 4]] as const) {
+      geom.setAttribute(nm, new THREE.InterleavedBufferAttribute(ib, n, off));
+      off += n;
+    }
+    const inst = new THREE.InstancedInterleavedBuffer(new Float32Array(MAX_C * 2 * INST_STRIDE), INST_STRIDE, 1);
+    INST.forEach((nm, k) => geom.setAttribute(nm, new THREE.InterleavedBufferAttribute(inst, 4, k * 4)));
+    geom.instanceCount = 1;
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.frustumCulled = false;
+    mesh.castShadow = shadow;
+    mesh.receiveShadow = true;
+    mesh.name = name;
+    this.group.add(mesh);
+    return { mesh, geom, inst, tris: L.iCount / 3 };
+  }
+
+  /** Starts an action on a Spiritcaller: 'cast-small', 'cast-big', 'channel' (toggles), 'appear', 'prayer' (toggles), 'strike'. */
+  play(id: number, name: string, target: THREE.Vector3 | null = null): void {
+    const c = this.callers.get(id);
+    if (!c || c.ust !== ALIVE) return;
+    const clip = this.clip[name];
+    if (!clip) return;
+    if (clip.loop && c.act?.name === name) { c.act = null; return; }
+    this.crossFrom(c);
+    c.act = { name, t: 0, loop: clip.loop, target: target?.clone() ?? null, fired: false };
+    if (name === 'appear') { c.fade = 0; c.actW = 1; }
+  }
+  cycleTribe(id: number): void {
+    const c = this.callers.get(id);
+    if (!c) return;
+    this.tribeOf.set(id, ((this.tribeOf.get(id) ?? c.tribe) + 1) % 4);
+  }
+  private crossFrom(c: Caller): void {
+    if (c.last) { c.from = { rot: c.last.rot.map((q) => [...q] as Q4), pos: c.last.pos.map((p) => [...p] as V3) }; c.fromW = 1; }
+  }
+
+  update(units: readonly Unit[], tick: number, alpha: number, camera: THREE.Camera, dt: number): void {
+    const t0 = performance.now();
+    this.frameNo++;
+    this.time += dt;
+    this.uTime.value = this.time;
+    const S = SPHERE_UNITS;
+    for (const u of units) {
+      let c = this.callers.get(u.id);
+      if (!c) {
+        const d = new THREE.Vector3(u.p[0] / S, u.p[1] / S, u.p[2] / S);
+        const h = new THREE.Vector3(u.h[0], u.h[1], u.h[2]).normalize();
+        c = this.newCaller(u.id, u.tribe, d, h);
+        c.lastTick = tick;
+        this.callers.set(u.id, c);
+      }
+      if (c.lastTick !== tick) {
+        c.p0.copy(c.p1); c.h0.copy(c.h1);
+        c.p1.set(u.p[0] / S, u.p[1] / S, u.p[2] / S);
+        c.h1.set(u.h[0], u.h[1], u.h[2]).normalize();
+        c.lastTick = tick;
+      }
+      if (u.state !== c.ust) {
+        this.crossFrom(c);
+        c.ust = u.state;
+        c.fallT = 0;
+        if (u.state !== ALIVE) c.act = null;
+      }
+      c.stateT = u.stateT;
+      c.seen = this.frameNo;
+      this.place(c, alpha, dt);
+    }
+    for (const [id, c] of this.callers) if (c.seen !== this.frameNo && id >= 0) this.callers.delete(id);
+    if (this.viewer) {
+      const v = this.viewer;
+      let c = this.callers.get(-1);
+      const d = new THREE.Vector3().fromArray(v.dir).normalize();
+      const h = new THREE.Vector3().fromArray(v.heading);
+      h.addScaledVector(d, -h.dot(d)).normalize();
+      if (!c) { c = this.newCaller(-1, v.tribe, d, h); this.callers.set(-1, c); }
+      c.tribe = v.tribe;
+      c.dir.copy(d); c.head.copy(h); c.p0.copy(d); c.p1.copy(d);
+      c.speed = v.speed;
+      c.seen = this.frameNo;
+    } else this.callers.delete(-1);
+
+    const tP = performance.now();
+    const cam = camera.position;
+    const list = [...this.callers.values()];
+    const near: { c: Caller; row: number }[] = [];
+    const far: { c: Caller; row: number }[] = [];
+    let row = 0;
+    for (const c of list) {
+      c.feet.copy(c.dir).multiplyScalar(R + this.ground(c.dir.x, c.dir.y, c.dir.z));
+      const dist = c.feet.distanceTo(cam);
+      this.animate(c, dt);
+      // Every caller gets a pose row (there are at most a few); the distance picks the mesh.
+      const r = row < REST_ROW ? row++ : REST_ROW;
+      if (dist < CALLER_FAR_M) near.push({ c, row: r });
+      else far.push({ c, row: r });
+    }
+    for (const n of near) if (n.row !== REST_ROW) this.pose(n.c, n.row, dt);
+    for (const n of far) if (n.row !== REST_ROW) this.poseFar(n.c, n.row);
+    this.poseTex.needsUpdate = row > 0;
+    const poseMs = performance.now() - tP;
+
+    // Instances.
+    const write = (b: (typeof this.batches)[number], items: { c: Caller; row: number; mask?: number; at?: THREE.Vector3; spin?: number }[]): void => {
+      const f = b.inst.array as Float32Array;
+      items.forEach((it, i) => {
+        const c = it.c;
+        const o = i * INST_STRIDE;
+        const q = this.basisQuat(c, it.spin);
+        const at = it.at ?? c.feet;
+        const tribe = it.mask ?? (this.tribeOf.get(c.id) ?? c.tribe);
+        f.set([at.x, at.y, at.z, it.row, q.x, q.y, q.z, q.w, tribe, c.glow, c.inlay, it.mask !== undefined ? 1 : c.fade, c.spring.x, c.spring.y, c.spring.z, c.lift, it.mask !== undefined ? 1 : 0, 0, 0, 0], o);
+      });
+      // Never draw zero instances: the batch would drop out of the frame and its shader compile when it comes back
+      // (a 200 ms hitch). With none, one placeholder: faded out (iD.w = 0, every fragment discarded), collapsed.
+      if (!items.length) f.fill(0, 0, INST_STRIDE);
+      b.geom.instanceCount = Math.max(1, items.length);
+      b.mesh.visible = true;
+      b.inst.needsUpdate = true;
+    };
+    const nearItems: { c: Caller; row: number; mask?: number; at?: THREE.Vector3; spin?: number }[] = near.map((x) => ({ c: x.c, row: x.row }));
+    // The viewer's turntable masks: in a row beside her, spinning, on the rest pose.
+    const vc = this.callers.get(-1);
+    if (this.viewer?.masks && vc) {
+      const up = vc.dir;
+      const side = new THREE.Vector3().crossVectors(up, vc.head).normalize();
+      for (let k = 0; k < 4; k++) {
+        const at = vc.feet.clone().addScaledVector(side, -1.2 - k * 0.55).addScaledVector(up, -0.35);
+        nearItems.push({ c: vc, row: REST_ROW, mask: k, at, spin: this.time * 0.6 + k });
+      }
+    }
+    write(this.batches[0], nearItems);
+    write(this.batches[1], far);
+    write(this.shadow, near.map((x) => ({ c: x.c, row: x.row })));
+    // Lights and particles.
+    const tL = performance.now();
+    this.spirit(list, dt, camera);
+    this.fx.update(dt, camera);
+    this.stats = {
+      callers: list.length, drawn: near.length, far: far.length, poseMs, lightMs: performance.now() - tL, particles: this.fx.count,
+      lightsOn: this.lights.filter((l) => l.intensity > 0).length,
+      triangles: nearItems.length * this.batches[0].tris + far.length * this.batches[1].tris,
+    };
+    void t0;
+  }
+
+  private newCaller(id: number, tribe: number, d: THREE.Vector3, h: THREE.Vector3): Caller {
+    return {
+      id, tribe, p0: d.clone(), p1: d.clone(), h0: h.clone(), h1: h.clone(), dir: d.clone(), head: h.clone(), feet: new THREE.Vector3(),
+      lastTick: -1, speed: 0, turnRate: 0, idleT: Math.random() * 10, gaitT: 0, act: null, actW: 0, from: null, fromW: 0, last: null,
+      ust: ALIVE, stateT: 0, fallT: 0, fade: 1, spring: new THREE.Vector3(), springV: new THREE.Vector3(), vel: new THREE.Vector3(), lift: 0,
+      glow: 0.2, inlay: 0, yawOff: 0, look: { yaw: 0, pitch: 0 }, light: 0, crystal: new THREE.Vector3(), seen: 0,
+    };
+  }
+
+  private place(c: Caller, alpha: number, dt: number): void {
+    c.dir.copy(c.p0).lerp(c.p1, alpha).normalize();
+    const nh = this.v.copy(c.h0).lerp(c.h1, alpha);
+    if (nh.lengthSq() < 1e-6) nh.copy(c.h1);
+    nh.addScaledVector(c.dir, -nh.dot(c.dir)).normalize();
+    const prev = c.head.clone();
+    c.head.copy(nh);
+    const sp = c.p1.distanceTo(c.p0) * R * 10;
+    c.speed += (sp - c.speed) * Math.min(1, dt * 8);
+    const turn = Math.atan2(prev.clone().cross(c.head).dot(c.dir), prev.dot(c.head)) / Math.max(1e-3, dt);
+    c.turnRate += (turn - c.turnRate) * Math.min(1, dt * 6);
+  }
+
+  /** Model-space frame to world: x = her left, y = up, z = forward (plus a turn towards a cast's target). */
+  private basisQuat(c: Caller, spin?: number): THREE.Quaternion {
+    const up = c.dir, fwd = c.head.clone();
+    const yaw = (spin ?? 0) + c.yawOff;
+    if (yaw) fwd.applyAxisAngle(up, yaw);
+    const left = new THREE.Vector3().crossVectors(up, fwd).normalize();
+    const m = new THREE.Matrix4().makeBasis(left, up, fwd);
+    return new THREE.Quaternion().setFromRotationMatrix(m);
+  }
+
+  private animate(c: Caller, dt: number): void {
+    c.idleT += dt;
+    if (c.act) {
+      c.act.t += dt;
+      const clip = this.clip[c.act.name];
+      const dur = clip.frames / this.manifest.fps;
+      if (!c.act.loop && c.act.t >= dur) { this.crossFrom(c); c.act = null; }
+    }
+    // Moving cancels an action (but not a fall).
+    if (c.act && c.speed > 0.4 && c.act.name !== 'appear') { this.crossFrom(c); c.act = null; }
+    if (c.ust !== ALIVE) c.fallT += dt;
+    c.fromW = Math.max(0, c.fromW - dt / 0.3);
+    // Fade: in during appear; out while dead (the last 2.5 s) or drowning.
+    if (c.act?.name === 'appear') c.fade = smooth(0.0, 0.9, c.act.t);
+    else if (c.ust === DEAD) c.fade = Math.min(1, c.stateT / 25);
+    else if (c.ust === DROWNED) c.fade = Math.max(0, 1 - c.fallT / 1.2);
+    else c.fade = Math.min(1, c.fade + dt * 2);
+    // Turn towards a cast's target (render only): up to 70 degrees, back when the cast ends.
+    let want = 0;
+    if (c.act?.target) {
+      const to = c.act.target.clone().sub(c.feet);
+      to.addScaledVector(c.dir, -to.dot(c.dir));
+      if (to.lengthSq() > 0.25) {
+        const left = new THREE.Vector3().crossVectors(c.dir, c.head);
+        want = Math.max(-1.2, Math.min(1.2, Math.atan2(to.dot(left), to.dot(c.head))));
+      }
+    }
+    c.yawOff += (want - c.yawOff) * Math.min(1, dt * 3);
+    // Springs: the body's acceleration (local), damped; the casting lift.
+    const vel = this.v.copy(c.head).multiplyScalar(c.speed);
+    const acc = vel.clone().sub(c.vel).divideScalar(Math.max(1e-3, dt));
+    c.vel.copy(vel);
+    const left = new THREE.Vector3().crossVectors(c.dir, c.head);
+    const accL = new THREE.Vector3(acc.dot(left), 0, acc.dot(c.head));
+    const k = 60, damp = 9;
+    const force = accL.multiplyScalar(-0.012).addScaledVector(c.spring, -k).addScaledVector(c.springV, -damp);
+    c.springV.addScaledVector(force, Math.min(dt, 0.05));
+    c.spring.addScaledVector(c.springV, Math.min(dt, 0.05));
+    c.spring.z += (-0.05 * Math.min(1, c.speed / 2.5) - c.spring.z) * Math.min(1, dt * 2) * 0.3;
+    c.spring.clampLength(0, 0.2);
+    let lift = 0;
+    const a = c.act;
+    if (a) {
+      const cue = this.clip[a.name].cue ?? 0;
+      if (a.name === 'cast-big') lift = smooth(0.3, cue, a.t) * (1 - smooth(cue + 0.6, cue + 1.6, a.t));
+      else if (a.name === 'cast-small') lift = 0.35 * smooth(0.2, cue, a.t) * (1 - smooth(cue + 0.3, cue + 1.2, a.t));
+      else if (a.name === 'channel') lift = 0.4 + 0.08 * Math.sin(a.t * 3);
+      else if (a.name === 'appear') lift = 1 - smooth(0.3, 2.0, a.t);
+    }
+    c.lift += (lift - c.lift) * Math.min(1, dt * 6);
+  }
+
+  /** Two rows (and the share between them) of a clip at time t. */
+  private rows(name: string, t: number): [number, number, number] {
+    const c = this.clip[name];
+    const f = Math.max(0, t * this.manifest.fps);
+    if (c.loop) {
+      const x = f % c.frames;
+      const i = Math.floor(x);
+      return [c.start + i, c.start + i + 1, x - i];
+    }
+    const x = Math.min(c.frames - 1, f);
+    const i = Math.floor(x);
+    return [c.start + i, c.start + Math.min(c.frames - 1, i + 1), x - i];
+  }
+  private sample(name: string, t: number): { rot: Q4[]; pos: V3[] } {
+    const [a, b, w] = this.rows(name, t);
+    return blendPose(this.anim, 0, a, b, w);
+  }
+
+  /** Far away (a few pixels): the baked row as it is (the bake stores q and t = pos - q head, the texture's own
+   *  format), no blends, IK or look; nothing allocated. */
+  private poseFar(c: Caller, row: number): void {
+    const fps = this.manifest.fps;
+    let name = 'idle', t = c.idleT;
+    if (c.ust === DEAD || c.ust === DROWNED) { name = 'die'; t = c.fallT; }
+    else if (c.ust !== ALIVE) { name = 'knock-back'; t = c.fallT; }
+    else if (c.act) { name = c.act.name; t = c.act.t; }
+    else if (c.speed > 0.3) { name = c.speed > 1.9 ? 'run' : 'walk'; t = c.idleT * Math.max(0.6, c.speed / this.clip[name].speed); }
+    const clip = this.clip[name];
+    const f = Math.floor(t * fps);
+    const r = clip.start + (clip.loop ? f % clip.frames : Math.min(clip.frames - 1, f));
+    this.poseData.set(this.anim.data.subarray(r * NB * 8, (r + 1) * NB * 8), row * TEX_W * 4);
+    c.crystal.copy(c.feet).addScaledVector(c.dir, 1.9);
+  }
+
+  private pose(c: Caller, row: number, dt: number): void {
+    const H = this.manifest.head;
+    let p: { rot: Q4[]; pos: V3[] };
+    if (c.ust === FLYING || c.ust === DOWN || c.ust === DEAD || c.ust === DROWNED) {
+      const dead = c.ust === DEAD || c.ust === DROWNED;
+      const gu = this.clip['get-up-back'];
+      const guDur = gu.frames / this.manifest.fps;
+      const left = c.stateT / 10;
+      if (!dead && c.ust === DOWN && left < guDur) p = this.sample('get-up-back', guDur - left);
+      else p = this.sample(dead ? 'die' : 'knock-back', c.fallT);
+    } else {
+      // Gait: idle, walk, run by speed (the clips' natural speeds set the playback rate, so feet don't slide).
+      const sp = c.speed;
+      const walk = this.clip.walk, run = this.clip.run;
+      const wRun = smooth(1.6, 2.2, sp), wMove = smooth(0.08, 0.45, sp);
+      const rate = sp > 0.05 ? sp / (walk.speed * (1 - wRun) + run.speed * wRun) : 0;
+      c.gaitT += dt * Math.max(0.6, rate) * (wMove > 0 ? 1 : 0);
+      const cyc = (c.gaitT * this.manifest.fps) / walk.frames;
+      let base: { rot: Q4[]; pos: V3[] };
+      const turning = sp < 0.2 && Math.abs(c.turnRate) > 0.6;
+      const idleName = turning ? (c.turnRate > 0 ? 'turn-left' : 'turn-right') : 'idle';
+      base = this.sample(idleName, turning ? (c.idleT % 1.6) : c.idleT);
+      if (wMove > 0.001) {
+        let g = this.sample('walk', (cyc * walk.frames) / this.manifest.fps);
+        if (wRun > 0.001) g = mixPoses(g, this.sample('run', ((cyc * run.frames) / this.manifest.fps)), wRun, this.sk, H);
+        base = mixPoses(base, g, wMove, this.sk, H);
+      }
+      p = base;
+      if (c.act) {
+        const clip = this.clip[c.act.name];
+        const dur = clip.frames / this.manifest.fps;
+        const inW = smooth(0, 0.3, c.act.t), outW = clip.loop ? 1 : 1 - smooth(dur - 0.35, dur, c.act.t);
+        const w = c.act.name === 'appear' ? 1 : inW * outW;
+        p = mixPoses(p, this.sample(c.act.name, c.act.t), w, this.sk, H);
+      }
+      // Foot IK on the drawn ground.
+      const up = c.dir, fwd = c.head, lf = new THREE.Vector3().crossVectors(up, fwd);
+      const g0 = this.ground(c.dir.x, c.dir.y, c.dir.z);
+      const groundAt = (v: V3): number => {
+        const w = this.v.copy(c.feet).addScaledVector(lf, v[0]).addScaledVector(fwd, v[2]).normalize();
+        return this.ground(w.x, w.y, w.z) - g0;
+      };
+      applyLayers(p.rot, p.pos, this.sk, H, { stoop: 0, swing: 1, gaitW: 0, sway: 0, laugh: null, lean: 0, ground: groundAt });
+      // Look at a cast's target (the body already turns part of the way).
+      if (c.act?.target) {
+        const to = c.act.target.clone().sub(c.feet);
+        const yaw = Math.atan2(to.dot(lf), to.dot(fwd)) - c.yawOff;
+        const pitch = Math.atan2(to.dot(up) - 1.6, Math.hypot(to.dot(lf), to.dot(fwd)));
+        c.look.yaw += (Math.max(-0.8, Math.min(0.8, yaw)) - c.look.yaw) * Math.min(1, dt * 5);
+        c.look.pitch += (Math.max(-0.5, Math.min(0.3, pitch)) - c.look.pitch) * Math.min(1, dt * 5);
+      } else {
+        c.look.yaw *= Math.max(0, 1 - dt * 3);
+        c.look.pitch *= Math.max(0, 1 - dt * 3);
+      }
+      if (Math.abs(c.look.yaw) + Math.abs(c.look.pitch) > 0.01) applyLook(p.rot, p.pos, this.sk, c.look.yaw, c.look.pitch, 0);
+    }
+    if (c.from && c.fromW > 0) p = mixPoses(c.from, p, 1 - smooth(0, 1, c.fromW), this.sk, H);
+    c.last = p;
+    // Write the row: per bone q and t = pos - q head.
+    const d = this.poseData;
+    for (let b = 0; b < NB; b++) {
+      const q = p.rot[b], h = H[b];
+      const o = (row * TEX_W + b * 2) * 4;
+      d[o] = q[0]; d[o + 1] = q[1]; d[o + 2] = q[2]; d[o + 3] = q[3];
+      const x = q[0], y = q[1], z = q[2], w = q[3];
+      const tx = 2 * (y * h[2] - z * h[1]), ty = 2 * (z * h[0] - x * h[2]), tz = 2 * (x * h[1] - y * h[0]);
+      const rx = h[0] + w * tx + (y * tz - z * ty), ry = h[1] + w * ty + (z * tx - x * tz), rz = h[2] + w * tz + (x * ty - y * tx);
+      d[o + 4] = p.pos[b][0] - rx; d[o + 5] = p.pos[b][1] - ry; d[o + 6] = p.pos[b][2] - rz; d[o + 7] = 0;
+    }
+    // The crystal in the world (for the light and particles).
+    const sb = this.manifest.staff.bone, cr = this.manifest.staff.crystal;
+    const q = p.rot[sb], hb = H[sb];
+    const rel = new THREE.Vector3(cr[0] - hb[0], cr[1] - hb[1], cr[2] - hb[2]).applyQuaternion(new THREE.Quaternion(q[0], q[1], q[2], q[3]));
+    const local = rel.add(new THREE.Vector3(...p.pos[sb]));
+    c.crystal.copy(local.applyQuaternion(this.basisQuat(c))).add(c.feet);
+  }
+
+  /** The spirit light: glow, point lights (the nearest four with light on), particles. */
+  private spirit(list: Caller[], dt: number, camera: THREE.Camera): void {
+    const fx = this.fx;
+    const cam = camera.position;
+    const up = new THREE.Vector3();
+    const rnd = (s: number): number => (Math.random() * 2 - 1) * s;
+    const want: { c: Caller; i: number; dist: number; light: number }[] = [];
+    for (const c of list) {
+      if (c.ust !== ALIVE && c.ust !== DOWN) { c.glow = 0; c.inlay = 0; continue; }
+      const a = c.act;
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 2.2 + c.id);
+      let glow = 0.25 + 0.15 * pulse, inlay = 0.05, light = 0.5 + 0.25 * pulse, dist = 2.5;
+      up.copy(c.dir);
+      const near = c.feet.distanceTo(cam) < 120;
+      if (a) {
+        const cue = this.clip[a.name].cue ?? 0;
+        const tc = a.t - cue;
+        if (a.name === 'cast-small') {
+          const gather = smooth(0.1, cue, a.t), after = Math.exp(-Math.max(0, tc) / 0.5);
+          glow = 0.4 + 2.2 * gather * (tc < 0 ? 1 : after) + 1.5 * Math.exp(-((tc / 0.08) ** 2));
+          light = 1 + 9 * gather * (tc < 0 ? 1 : after) + 8 * Math.exp(-((tc / 0.1) ** 2));
+          dist = 4;
+          inlay = 0.3 * gather;
+          if (near && a.t < cue + 0.8 && Math.random() < dt * 40) {
+            const ang = Math.random() * Math.PI * 2;
+            const off = new THREE.Vector3(rnd(1), rnd(1), rnd(1)).cross(up).normalize().multiplyScalar(0.12 + Math.random() * 0.1);
+            fx.spawn(c.crystal.clone().add(off), off.clone().cross(up).multiplyScalar(2.5 + ang * 0).addScaledVector(up, 0.15), 1.2, 0.07, 0.12, SPIRIT.clone().multiplyScalar(0.35), 1.5, 0.05);
+          }
+          if (!a.fired && tc >= 0) {
+            a.fired = true;
+            const dirTo = a.target ? a.target.clone().sub(c.crystal).normalize() : c.head.clone();
+            for (let k = 0; k < 30; k++) fx.spawn(c.crystal, dirTo.clone().multiplyScalar(1.5 + Math.random() * 2).add(new THREE.Vector3(rnd(0.6), rnd(0.6), rnd(0.6))), 0.8 + Math.random() * 0.5, 0.05, 0.1, SPIRIT.clone().multiplyScalar(0.8), 2.5, 0.2);
+          }
+        } else if (a.name === 'cast-big' || a.name === 'appear') {
+          const big = a.name === 'cast-big';
+          const gather = big ? smooth(0.2, cue, a.t) : 1;
+          const after = Math.exp(-Math.max(0, tc) / (big ? 0.9 : 0.7));
+          const flash = Math.exp(-((tc / 0.12) ** 2));
+          glow = 0.5 + 3.5 * gather * (tc < 0 ? 1 : after) + 4 * flash;
+          inlay = (big ? 0.3 + 1.2 * gather : 1.5) * (tc < 0 ? 1 : 0.3 + 0.7 * after);
+          light = 3 + 18 * gather * (tc < 0 ? 1 : after) + 22 * flash;
+          dist = big ? 10 : 8;
+          if (near && Math.random() < dt * (big ? 50 * gather : 0)) {
+            // Glowing smoke rising from the crystal, embers among it.
+            fx.spawn(c.crystal, up.clone().multiplyScalar(1.2 + Math.random()).add(new THREE.Vector3(rnd(0.3), rnd(0.3), rnd(0.3))), 1.6, 0.1, 0.22, SPIRIT.clone().multiplyScalar(0.1), 0.6, 0.4);
+            if (Math.random() < 0.5) fx.spawn(c.crystal, up.clone().multiplyScalar(2 + Math.random() * 2).add(new THREE.Vector3(rnd(0.8), rnd(0.8), rnd(0.8))), 1.5 + Math.random(), 0.025, 0, SPIRIT.clone().multiplyScalar(2.5), 0.8, 0.3);
+          }
+          if (!a.fired && tc >= 0) {
+            a.fired = true;
+            if (near) {
+              // The release: a bright flash (blooms), a column of light and smoke, a ring along the ground.
+              fx.spawn(c.crystal, new THREE.Vector3(), 0.3, 0.4, 1.4, SPIRIT.clone().multiplyScalar(5), 0);
+              const base = big ? c.crystal : c.feet.clone().addScaledVector(up, 0.1);
+              for (let k = 0; k < (big ? 80 : 60); k++) fx.spawn(base, up.clone().multiplyScalar(2 + Math.random() * 5).add(new THREE.Vector3(rnd(1.2), rnd(1.2), rnd(1.2))), 1.5 + Math.random() * 1.5, 0.02 + Math.random() * 0.05, 0.03, SPIRIT.clone().multiplyScalar(big ? 1.4 : 1.8), 1.2, 0.5);
+              const lf = new THREE.Vector3().crossVectors(up, c.head);
+              for (let k = 0; k < 48; k++) {
+                const ang = (k / 48) * Math.PI * 2;
+                const out = lf.clone().multiplyScalar(Math.cos(ang)).addScaledVector(c.head, Math.sin(ang));
+                fx.spawn(c.feet.clone().addScaledVector(up, 0.15), out.multiplyScalar(big ? 6 : 4), 0.9, 0.25, 0.5, SPIRIT.clone().multiplyScalar(0.5), 2.5, 0);
+              }
+            }
+          }
+        } else if (a.name === 'channel') {
+          glow = 1.4 + 0.4 * Math.sin(a.t * 5);
+          light = 6 + 2 * Math.sin(a.t * 5);
+          dist = 5;
+          inlay = 0.5;
+          if (near && Math.random() < dt * 25) {
+            const off = new THREE.Vector3(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(0.25);
+            fx.spawn(c.crystal.clone().add(off), off.clone().multiplyScalar(-2.5).addScaledVector(up, 0.2), 0.5, 0.04, 0.02, SPIRIT.clone().multiplyScalar(1.2), 1, 0);
+          }
+        } else if (a.name === 'prayer') {
+          glow = 0.8 + 0.3 * pulse; light = 2.5; dist = 4; inlay = 0.4;
+        }
+      }
+      // Idle motes: tiny, drifting up.
+      if (near && Math.random() < dt * 3) fx.spawn(c.crystal.clone().add(new THREE.Vector3(rnd(0.05), rnd(0.05), rnd(0.05))), up.clone().multiplyScalar(0.12).add(new THREE.Vector3(rnd(0.05), rnd(0.05), rnd(0.05))), 2.5, 0.012, 0, SPIRIT.clone().multiplyScalar(1.5), 0.3, 0.02);
+      c.glow += (glow - c.glow) * Math.min(1, dt * 12);
+      c.inlay += (inlay - c.inlay) * Math.min(1, dt * 8);
+      c.light += (light - c.light) * Math.min(1, dt * 14);
+      want.push({ c, i: 0, dist: Math.max(dist, 2.5), light: c.light * c.fade });
+    }
+    // The lights go to the callers nearest the camera.
+    want.sort((x, y) => x.c.feet.distanceTo(cam) - y.c.feet.distanceTo(cam));
+    this.lights.forEach((l, i) => {
+      const w = want[i];
+      if (!w) { l.intensity = 0; return; }
+      l.position.copy(w.c.crystal).addScaledVector(w.c.dir, 0.15);
+      l.intensity = w.light;
+      l.distance = w.dist;
+    });
+  }
+
+  /** Screen positions of the callers (for selection). */
+  screenPositions(camera: THREE.Camera, w: number, h: number): { id: number; x: number; y: number; feet: number[] }[] {
+    const out: { id: number; x: number; y: number; feet: number[] }[] = [];
+    for (const c of this.callers.values()) {
+      if (c.id < 0) continue;
+      const p = c.feet.clone().addScaledVector(c.dir, 0.9).project(camera);
+      if (p.z > 1) continue;
+      out.push({ id: c.id, x: (p.x * 0.5 + 0.5) * w, y: (-p.y * 0.5 + 0.5) * h, feet: c.feet.toArray() });
+    }
+    return out;
+  }
+  /** For tools: where a caller is and what she does. */
+  info(id: number): { feet: number[]; head: number[]; dir: number[]; crystal: number[]; act: string | null; glow: number; light: number; tribe: number } | null {
+    const c = this.callers.get(id);
+    if (!c) return null;
+    return { feet: c.feet.toArray(), head: c.head.toArray(), dir: c.dir.toArray(), crystal: c.crystal.toArray(), act: c.act?.name ?? null, glow: c.glow, light: c.light, tribe: this.tribeOf.get(id) ?? c.tribe };
+  }
+  /** The clip list and the light colour (tests and tools). */
+  get clipNames(): string[] { return this.manifest.clips.map((c) => c.name); }
+}
+
+void clamp; void min; void vec4;

@@ -16,7 +16,7 @@ let browser;
 try {
   const launched = await launchBrowser();
   browser = launched.browser;
-  const { page, errors } = await openGame(browser, 'perf=1&standins=400');
+  const { page, errors } = await openGame(browser, `perf=1&standins=400${process.env.QUERY ? `&${process.env.QUERY}` : ''}`);
   console.log(`Warming up ${WARMUP_MS / 1000} s...`);
   await sleep(WARMUP_MS);
   await page.evaluate(() => window.__game.startRecording());
@@ -247,6 +247,66 @@ try {
     };
   }
 
+  // Step 7d: four Spiritcallers casting big (every 3.6 s, at the village centre) among the 400 working Kin, the camera
+  // close over them and at mid zoom. Her cost: GPU with her meshes hidden against shown (the spirit lights stay: the
+  // light count never changes), and the CPU of her posing and of the spirit light.
+  const callerCost = {};
+  {
+    await page.evaluate(() => window.__game.caller.spawnAt(0, 3));
+    await sleep(1500);
+    const ids = await page.evaluate(() => {
+      const g = window.__game, v0 = g.villages[0];
+      const near = g.caller.list().map((c) => ({ c, d: Math.hypot(...c.p.map((x, k) => x / Math.hypot(...c.p) - v0[k])) })).sort((a, b) => a.d - b.d).slice(0, 4);
+      near.forEach((n, k) => g.caller.tribe(n.c.id, k));
+      return near.map((n) => n.c.id);
+    });
+    const cast = (ids) => {
+      const g = window.__game;
+      clearInterval(window.__castT);
+      if (!ids) return;
+      const go = () => { const v = g.villages[0].map((x) => x * 200); ids.forEach((id, k) => setTimeout(() => g.caller.play(id, 'cast-big', v[0], v[1], v[2]), k * 300)); };
+      go();
+      window.__castT = setInterval(go, 3600);
+    };
+    for (const [name, alt] of [['callers-big-close', 6], ['callers-big-mid', 70]]) {
+      await page.evaluate(({ id, alt }) => { const g = window.__game, inf = g.caller.info(id); g.setView({ dir: inf.dir, altitude: alt, heading: 250 }); }, { id: ids[0], alt });
+      for (let i = 0; i < 40 && (await page.evaluate(() => window.__game.terrainPending())) > 0; i++) await sleep(500);
+      await page.evaluate(() => window.__game.setEffects({ units: true, callers: true }));
+      await page.evaluate(cast, ids);
+      await sleep(2500);
+      await page.evaluate(() => window.__game.startRecording());
+      let lightsOn = 0, particles = 0;
+      for (let t = 0; t < AB_MS; t += 500) {
+        await sleep(500);
+        const st = await page.evaluate(() => window.__game.caller.stats());
+        lightsOn = Math.max(lightsOn, st.lightsOn);
+        particles = Math.max(particles, st.particles);
+      }
+      const r = await page.evaluate(() => window.__game.stopRecording());
+      const b = await page.evaluate(() => ({ s: window.__game.caller.stats(), c: window.__perf.budget.find((x) => x.name === 'Spiritcaller'), l: window.__perf.budget.find((x) => x.name === 'Spirit light') }));
+      const off = await fxRecord({ callers: false });
+      await page.evaluate(() => window.__game.setEffects({ callers: true }));
+      await page.evaluate(cast, null);
+      const on = r2(mean(r.gpuMs));
+      callerCost[name] = {
+        allOnGpuMs: on,
+        callerGpuMs: on !== null && off !== null ? r2(on - off) : null,
+        worstFrameMs: r2(Math.max(...r.frameMs)),
+        avgFrameMs: r2(mean(r.frameMs)),
+        fps: r2(1000 / mean(r.frameMs)),
+        framesOver20ms: r.frameMs.filter((x) => x > 20).length,
+        callersDrawnClose: b.s.drawn,
+        callersFar: b.s.far,
+        callerTriangles: b.s.triangles,
+        lightsOnMax: lightsOn,
+        particlesMax: particles,
+        callerCpuMs: r2(b.c?.measuredMs),
+        spiritLightCpuMs: r2(b.l?.measuredMs),
+      };
+      console.log(name, JSON.stringify(callerCost[name]));
+    }
+  }
+
   // Scripted flight: forward at a brisk pan speed with a gentle turn, through five zoom levels.
   const FLIGHT = [
     { altitude: 10, seconds: 8 },
@@ -354,6 +414,7 @@ try {
     groundCost,
     hutCost,
     kinCost,
+    callerCost,
     flight,
     budget: perf.budget.map((p) => ({ part: p.name, targetMs: p.targetMs, measuredMs: r2(p.measuredMs) })),
     consoleErrors: errors.slice(0, 20),

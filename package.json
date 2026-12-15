@@ -13,7 +13,9 @@
     "shots:huts": "npm run build && node tools/shots-huts.mjs",
     "shots:kin": "npm run build && node tools/shots-kin.mjs",
     "shots:work": "npm run build && node tools/shots-work.mjs",
+    "shots:caller": "npm run build && node tools/shots-caller.mjs",
     "units": "node tools/units.mjs",
+    "units:caller": "node tools/caller.mjs",
     "units:check": "node tools/retargetCheck.mjs",
     "textures": "node tools/textures.mjs && node tools/textures.mjs kit && node tools/treeTextures.mjs && node tools/plantTextures.mjs && node tools/textures.mjs unit && node tools/unitTextures.mjs && node tools/faceTextures.mjs"
   },

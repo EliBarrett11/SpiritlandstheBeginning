@@ -285,7 +285,7 @@ export class Piece {
 }
 
 /** Area-weighted vertex normals over the original (unsplit) vertices of the given faces. */
-function vertexNormals(P, faces) {
+export function vertexNormals(P, faces) {
   const N = P.map(() => [0, 0, 0]);
   for (const f of faces) {
     for (let k = 1; k + 1 < f.length; k++) {
@@ -301,7 +301,7 @@ function vertexNormals(P, faces) {
  * Turns MakeHuman faces into a Piece: one vertex per (position, uv) pair, triangles from quads.
  * attrs(vi) -> { kind, ex, spring, offset } per original vertex; P positions; N normals.
  */
-function facesToPiece(faces, P, N, vt, body, attrs) {
+export function facesToPiece(faces, P, N, vt, body, attrs) {
   const out = new Piece();
   const map = new Map();
   const vert = (vi, ti) => {
@@ -335,7 +335,7 @@ const smooth = (a, b, x) => {
 /**
  * Landmarks of a body for the clothing and face paint (metres): neck base, belt height, knee, ankle, eye centres.
  */
-function landmarks(body) {
+export function landmarks(body) {
   const H = (n) => body.head[BONE_INDEX[n]];
   return {
     neck: H('neck01'),
@@ -420,7 +420,7 @@ function bodyPiece(src, body, L) {
 
 // ---------------- clothing (Part 2) ----------------
 /** Mixes a share of a vertex's weights into one bone (keeps 4, renormalises). */
-function mixWeights(bi, bw, bone, share) {
+export function mixWeights(bi, bw, bone, share) {
   const m = new Map();
   for (let k = 0; k < 4; k++) if (bw[k] > 0) m.set(bi[k], (m.get(bi[k]) ?? 0) + bw[k] * (1 - share));
   m.set(bone, (m.get(bone) ?? 0) + share);
@@ -432,7 +432,7 @@ function mixWeights(bi, bw, bone, share) {
 }
 
 /** Nearest-vertex lookup over a set of source vertices (for skinning generated geometry). */
-function nearestFinder(body, verts) {
+export function nearestFinder(body, verts) {
   return (p) => {
     let best = verts[0], bd = Infinity;
     for (const vi of verts) {
@@ -452,7 +452,7 @@ const noise1 = (x, seed) => { const i = Math.floor(x), f = x - i, u = f * f * (3
  * A strip of quads swept along a polyline: pts (centre line), side vectors (half width each side), normal per point.
  * uv: u across 0..1, v along in metres. skin(p) gives bones; spring(k) a 0..1 sway weight along the strip.
  */
-function strip(piece, pts, sides, normals, kind, skin, spring = () => 0, ex = () => [0, 0, 0]) {
+export function strip(piece, pts, sides, normals, kind, skin, spring = () => 0, ex = () => [0, 0, 0]) {
   let v = 0;
   const ids = [];
   for (let k = 0; k < pts.length; k++) {
@@ -473,7 +473,7 @@ function strip(piece, pts, sides, normals, kind, skin, spring = () => 0, ex = ()
 }
 
 /** A tube along a polyline (cords, wraps, handles). */
-function tube(piece, pts, radius, sides, kind, skin, exf = () => [0, 0, 0], spring = () => 0) {
+export function tube(piece, pts, radius, sides, kind, skin, exf = () => [0, 0, 0], spring = () => 0) {
   const rings = [];
   let v = 0;
   for (let k = 0; k < pts.length; k++) {
@@ -499,7 +499,7 @@ function tube(piece, pts, radius, sides, kind, skin, exf = () => [0, 0, 0], spri
 }
 
 /** Radius of the clothing round the body's vertical axis at height y, per angle bin (from the tights). */
-function sectionRadius(body, verts, y, band, bins = 32, cx = 0, cz = 0) {
+export function sectionRadius(body, verts, y, band, bins = 32, cx = 0, cz = 0) {
   const r = new Array(bins).fill(0);
   for (const vi of verts) {
     const p = body.P[vi];
@@ -1024,7 +1024,7 @@ function hairPieces(src, body, L, detail, man) {
 }
 
 /** Simplifies a piece to about `targetTris` triangles (attribute- and seam-aware); returns a new piece. */
-function simplifyPiece(piece, targetTris, lockKinds = null) {
+export function simplifyPiece(piece, targetTris, lockKinds = null) {
   const n = piece.count;
   const pos = new Float32Array(piece.pos);
   const attr = new Float32Array(n * 8);
@@ -1132,7 +1132,7 @@ export const CLIPS = [
   { name: 'wade', file: '35_01', kind: 'loop', period: [0.9, 1.5], from: 0.4, to: 2.9, gait: true, post: 'wade' },
   { name: 'drown', file: '77_02', kind: 'loop', period: [1.0, 1.0], from: 1.0, to: 5.0, post: 'drown', noGround: true },
 ];
-const FPS = 30;
+export const FPS = 30;
 const LAYERS = makeLayers(BONES, BONE_INDEX);
 /** The clips that get a log-carrying copy (step 7c's work, fights and falls have none). */
 const CARRY_CLIPS = new Set(['idle-a', 'idle-b', 'idle-c', 'walk', 'run', 'walk-up', 'turn-left', 'talk-a', 'talk-b', 'listen-a', 'listen-b', 'listen-c', 'turn-right', 'talk-c']);
@@ -1512,7 +1512,7 @@ export function mirrorClip(c, name) {
 /** Triangle budget per detail level (body, clothes): about 7k / 2.5k / 800 for the whole Kin. */
 export const LOD_TRIS = [[4600, 2500], [1550, 950], [480, 320]];
 
-function half(f) {
+export function half(f) {
   // IEEE 754 binary16 from a float (round to nearest).
   const b = new Float32Array([f]);
   const i = new Uint32Array(b.buffer)[0];

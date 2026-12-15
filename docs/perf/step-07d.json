@@ -1,0 +1,550 @@
+{
+  "step": "step-07d",
+  "date": "2026-12-15T02:52:31.187Z",
+  "representative": true,
+  "browser": "Installed Chrome (headed)",
+  "viewport": "2560 x 1440",
+  "canvas": "2560 x 1440",
+  "gpu": "nvidia lovelace",
+  "gpuInfo": {
+    "backend": "WebGPU",
+    "vendor": "nvidia",
+    "architecture": "lovelace",
+    "description": "",
+    "name": "nvidia lovelace",
+    "timestamps": true,
+    "wrongGpu": false,
+    "reason": ""
+  },
+  "backend": "WebGPU",
+  "standIns": 400,
+  "frames": 1799,
+  "seconds": 30,
+  "avgFps": 59.92,
+  "low1Fps": 56.25,
+  "avgFrameMs": 16.69,
+  "worstFrameMs": 33.3,
+  "avgGpuMs": 6.63,
+  "drawCalls": 114,
+  "triangles": 1674074,
+  "shadowDrawCalls": 436,
+  "shadowTriangles": 6397283,
+  "textureCost": {
+    "texturedFrameMs": 16.68,
+    "untexturedFrameMs": 16.68,
+    "texturedGpuMs": 6.51,
+    "untexturedGpuMs": 3.48,
+    "gpuMsForTextures": 3.03
+  },
+  "fxCost": {
+    "allOnGpuMs": 6.52,
+    "shadowsGpuMs": 0.65,
+    "effectsGpuMs": 0.77
+  },
+  "seaCost": {
+    "seaOnGpuMs": 7.2,
+    "seaOffGpuMs": 5.72,
+    "seaGpuMs": 1.48
+  },
+  "treeCost": {
+    "close": {
+      "allOnGpuMs": 7.38,
+      "treesGpuMs": 0.38,
+      "treeShadowsGpuMs": 0.17,
+      "nearTrees": 36,
+      "midTrees": 349,
+      "drawCalls": 151,
+      "triangles": 3763855,
+      "shadowDrawCalls": 451,
+      "shadowTriangles": 7662334
+    },
+    "mid": {
+      "allOnGpuMs": 7.07,
+      "treesGpuMs": 0.27,
+      "treeShadowsGpuMs": 0.06,
+      "nearTrees": 0,
+      "midTrees": 0,
+      "drawCalls": 60,
+      "triangles": 981755,
+      "shadowDrawCalls": 208,
+      "shadowTriangles": 3153792
+    },
+    "planet": {
+      "allOnGpuMs": 3.74,
+      "treesGpuMs": 0.13,
+      "treeShadowsGpuMs": 0.03,
+      "nearTrees": 0,
+      "midTrees": 0,
+      "drawCalls": 37,
+      "triangles": 672635,
+      "shadowDrawCalls": 118,
+      "shadowTriangles": 1944192
+    }
+  },
+  "groundCost": {
+    "meadow": {
+      "allOnGpuMs": 7.7,
+      "grassGpuMs": 0.78,
+      "plantsGpuMs": 0.08,
+      "rocksGpuMs": 0.11,
+      "cliffsGpuMs": 0.05,
+      "counts": {
+        "grass": 30967,
+        "blades": 3284,
+        "plants": 1408,
+        "near": 10,
+        "far": 667,
+        "stones": 1392,
+        "boulders": 677
+      }
+    },
+    "cliff": {
+      "allOnGpuMs": 7.43,
+      "grassGpuMs": 0,
+      "plantsGpuMs": -0.11,
+      "rocksGpuMs": -0.2,
+      "cliffsGpuMs": -0.23,
+      "counts": {
+        "grass": 0,
+        "blades": 0,
+        "plants": 0,
+        "near": 0,
+        "far": 677,
+        "stones": 0,
+        "boulders": 677
+      }
+    },
+    "mid": {
+      "allOnGpuMs": 7.21,
+      "grassGpuMs": 0,
+      "plantsGpuMs": 0,
+      "rocksGpuMs": 0.04,
+      "cliffsGpuMs": 0,
+      "counts": {
+        "grass": 0,
+        "blades": 0,
+        "plants": 0,
+        "near": 0,
+        "far": 677,
+        "stones": 0,
+        "boulders": 677
+      }
+    }
+  },
+  "hutCost": {
+    "close": {
+      "allOnGpuMs": 8.33,
+      "hutsGpuMs": 0.75,
+      "huts": 60,
+      "hutInstances": 211,
+      "hutDraws": 29,
+      "hutTriangles": 355390,
+      "smokePuffs": 61,
+      "drawCalls": 159,
+      "triangles": 3170770,
+      "shadowDrawCalls": 415,
+      "shadowTriangles": 7521347
+    },
+    "mid": {
+      "allOnGpuMs": 7.02,
+      "hutsGpuMs": 0.43,
+      "huts": 60,
+      "hutInstances": 190,
+      "hutDraws": 14,
+      "hutTriangles": 176526,
+      "smokePuffs": 61,
+      "drawCalls": 122,
+      "triangles": 1809230,
+      "shadowDrawCalls": 365,
+      "shadowTriangles": 6233233
+    },
+    "far": {
+      "allOnGpuMs": 7.39,
+      "hutsGpuMs": 0.2,
+      "huts": 60,
+      "hutInstances": 161,
+      "hutDraws": 5,
+      "hutTriangles": 146034,
+      "smokePuffs": 61,
+      "drawCalls": 70,
+      "triangles": 1183257,
+      "shadowDrawCalls": 225,
+      "shadowTriangles": 4011112
+    }
+  },
+  "kinCost": {
+    "close": {
+      "allOnGpuMs": 8.69,
+      "kinGpuMs": 1.88,
+      "worstFrameMs": 16.8,
+      "avgFrameMs": 16.68,
+      "kin": 404,
+      "closeIk": 40,
+      "close": 42,
+      "mid": 342,
+      "far": 32,
+      "standIns": 0,
+      "kinDraws": 32,
+      "kinTriangles": 2205944,
+      "animCpuMsPerFrame": 2.63,
+      "steerCpuMsPerTick": 3.3,
+      "unitsBudgetMs": 2.54,
+      "ragdollsMax": 0,
+      "poseIkCpuMs": 1,
+      "ragdollCpuMs": 0,
+      "fxCpuMs": 0.4,
+      "drawCalls": 190,
+      "triangles": 3953691
+    },
+    "crowd": {
+      "allOnGpuMs": 10.21,
+      "kinGpuMs": 3.91,
+      "worstFrameMs": 16.9,
+      "avgFrameMs": 16.68,
+      "kin": 404,
+      "closeIk": 40,
+      "close": 40,
+      "mid": 388,
+      "far": 24,
+      "standIns": 0,
+      "kinDraws": 32,
+      "kinTriangles": 2352383,
+      "animCpuMsPerFrame": 2.55,
+      "steerCpuMsPerTick": 2.96,
+      "unitsBudgetMs": 2.57,
+      "ragdollsMax": 0,
+      "poseIkCpuMs": 1.1,
+      "ragdollCpuMs": 0.2,
+      "fxCpuMs": 0.5,
+      "drawCalls": 154,
+      "triangles": 3899919
+    },
+    "mid": {
+      "allOnGpuMs": 7.24,
+      "kinGpuMs": 1.32,
+      "worstFrameMs": 16.8,
+      "avgFrameMs": 16.68,
+      "kin": 404,
+      "closeIk": 0,
+      "close": 0,
+      "mid": 0,
+      "far": 400,
+      "standIns": 0,
+      "kinDraws": 8,
+      "kinTriangles": 695298,
+      "animCpuMsPerFrame": 0.95,
+      "steerCpuMsPerTick": 3.15,
+      "unitsBudgetMs": 0.97,
+      "ragdollsMax": 0,
+      "poseIkCpuMs": 0,
+      "ragdollCpuMs": 0,
+      "fxCpuMs": 0,
+      "drawCalls": 122,
+      "triangles": 1809235
+    },
+    "planet": {
+      "allOnGpuMs": 3.97,
+      "kinGpuMs": -0.04,
+      "worstFrameMs": 33.4,
+      "avgFrameMs": 16.72,
+      "kin": 404,
+      "closeIk": 0,
+      "close": 0,
+      "mid": 0,
+      "far": 0,
+      "standIns": 400,
+      "kinDraws": 1,
+      "kinTriangles": 0,
+      "animCpuMsPerFrame": 0.86,
+      "steerCpuMsPerTick": 3.23,
+      "unitsBudgetMs": 0.82,
+      "ragdollsMax": 0,
+      "poseIkCpuMs": 0,
+      "ragdollCpuMs": 0,
+      "fxCpuMs": 0.1,
+      "drawCalls": 43,
+      "triangles": 820209
+    },
+    "mixed-close": {
+      "allOnGpuMs": 9.96,
+      "kinGpuMs": 3.63,
+      "worstFrameMs": 16.8,
+      "avgFrameMs": 16.68,
+      "kin": 404,
+      "closeIk": 40,
+      "close": 41,
+      "mid": 367,
+      "far": 47,
+      "standIns": 0,
+      "kinDraws": 32,
+      "kinTriangles": 2327027,
+      "animCpuMsPerFrame": 2.53,
+      "steerCpuMsPerTick": 2.63,
+      "unitsBudgetMs": 2.89,
+      "ragdollsMax": 20,
+      "poseIkCpuMs": 0.8,
+      "ragdollCpuMs": 0.4,
+      "fxCpuMs": 0.4,
+      "drawCalls": 154,
+      "triangles": 3833378
+    },
+    "mixed-mid": {
+      "allOnGpuMs": 7.17,
+      "kinGpuMs": 1.3,
+      "worstFrameMs": 16.8,
+      "avgFrameMs": 16.68,
+      "kin": 400,
+      "closeIk": 0,
+      "close": 0,
+      "mid": 0,
+      "far": 396,
+      "standIns": 0,
+      "kinDraws": 8,
+      "kinTriangles": 688881,
+      "animCpuMsPerFrame": 1.1,
+      "steerCpuMsPerTick": 2.68,
+      "unitsBudgetMs": 1.02,
+      "ragdollsMax": 0,
+      "poseIkCpuMs": 0,
+      "ragdollCpuMs": 0.1,
+      "fxCpuMs": 0,
+      "drawCalls": 126,
+      "triangles": 1804192
+    }
+  },
+  "callerCost": {
+    "callers-big-close": {
+      "allOnGpuMs": 9.85,
+      "callerGpuMs": 0.36,
+      "worstFrameMs": 16.8,
+      "avgFrameMs": 16.68,
+      "fps": 59.95,
+      "framesOver20ms": 0,
+      "callersDrawnClose": 4,
+      "callersFar": 3,
+      "callerTriangles": 265491,
+      "lightsOnMax": 2,
+      "particlesMax": 892,
+      "callerCpuMs": 0.32,
+      "spiritLightCpuMs": 0.16
+    },
+    "callers-big-mid": {
+      "allOnGpuMs": 7.14,
+      "callerGpuMs": 0.18,
+      "worstFrameMs": 16.8,
+      "avgFrameMs": 16.68,
+      "fps": 59.95,
+      "framesOver20ms": 0,
+      "callersDrawnClose": 4,
+      "callersFar": 3,
+      "callerTriangles": 265491,
+      "lightsOnMax": 2,
+      "particlesMax": 895,
+      "callerCpuMs": 0.27,
+      "spiritLightCpuMs": 0.12
+    }
+  },
+  "flight": {
+    "legs": [
+      "10 m for 8 s",
+      "120 m for 8 s",
+      "400 m for 8 s",
+      "1500 m for 6 s",
+      "40 m for 8 s"
+    ],
+    "passes": 3,
+    "worstPerPassMs": [
+      33.4,
+      116.5,
+      33.3
+    ],
+    "frames": 6831,
+    "avgFps": 59.87,
+    "low1Fps": 52.62,
+    "worstFrameMs": 116.5,
+    "framesOver20Ms": 4,
+    "avgGpuMs": 6.3,
+    "maxDrawCalls": 162,
+    "maxTriangles": 5104020,
+    "hitches": [
+      {
+        "pass": 1,
+        "frame": 410,
+        "ms": 33.4,
+        "cause": "outside the game code (browser, compositor or OS): the frame before did little main-thread work",
+        "before": {
+          "cpuMs": 6.7,
+          "terrainMs": 0.1,
+          "renderMs": 3.5,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 431.73,
+          "altitude": 10
+        },
+        "during": {
+          "cpuMs": 6.7,
+          "terrainMs": 0.1,
+          "renderMs": 3.1,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 436.89,
+          "altitude": 10
+        }
+      },
+      {
+        "pass": 2,
+        "frame": 1748,
+        "ms": 33.6,
+        "cause": "outside the game code (browser, compositor or OS): the frame before did little main-thread work",
+        "before": {
+          "cpuMs": 3.8,
+          "terrainMs": 0,
+          "renderMs": 2.4,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 442.97,
+          "altitude": 572.59
+        },
+        "during": {
+          "cpuMs": 7,
+          "terrainMs": 0,
+          "renderMs": 2.8,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 445.77,
+          "altitude": 572.59
+        }
+      },
+      {
+        "pass": 2,
+        "frame": 1749,
+        "ms": 116.5,
+        "cause": "outside the game code (browser, compositor or OS): the frame before did little main-thread work",
+        "before": {
+          "cpuMs": 7,
+          "terrainMs": 0,
+          "renderMs": 2.8,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 445.77,
+          "altitude": 572.59
+        },
+        "during": {
+          "cpuMs": 7.2,
+          "terrainMs": 0,
+          "renderMs": 3.4,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 448.53,
+          "altitude": 572.59
+        }
+      },
+      {
+        "pass": 3,
+        "frame": 1289,
+        "ms": 33.3,
+        "cause": "outside the game code (browser, compositor or OS): the frame before did little main-thread work",
+        "before": {
+          "cpuMs": 7.5,
+          "terrainMs": 0,
+          "renderMs": 3.2,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 439.13,
+          "altitude": 400
+        },
+        "during": {
+          "cpuMs": 5,
+          "terrainMs": 0,
+          "renderMs": 3.3,
+          "uploads": 0,
+          "newMeshes": 0,
+          "heapMB": 440.5,
+          "altitude": 400
+        }
+      }
+    ]
+  },
+  "budget": [
+    {
+      "part": "Terrain",
+      "targetMs": 2.5,
+      "measuredMs": 0.03
+    },
+    {
+      "part": "Sea",
+      "targetMs": 1,
+      "measuredMs": 0
+    },
+    {
+      "part": "Trees",
+      "targetMs": 0.4,
+      "measuredMs": 0.01
+    },
+    {
+      "part": "Grass",
+      "targetMs": 1.5,
+      "measuredMs": 0
+    },
+    {
+      "part": "Plants",
+      "targetMs": 0.4,
+      "measuredMs": 0
+    },
+    {
+      "part": "Rocks",
+      "targetMs": 0.4,
+      "measuredMs": 0
+    },
+    {
+      "part": "Cliffs",
+      "targetMs": 0.3,
+      "measuredMs": 0
+    },
+    {
+      "part": "Buildings",
+      "targetMs": 1,
+      "measuredMs": 0.01
+    },
+    {
+      "part": "Units",
+      "targetMs": 2,
+      "measuredMs": 0.96
+    },
+    {
+      "part": "Shadows",
+      "targetMs": 2,
+      "measuredMs": 0.01
+    },
+    {
+      "part": "Colour and effects",
+      "targetMs": 1.5,
+      "measuredMs": 0.13
+    },
+    {
+      "part": "Game rules and interface",
+      "targetMs": 1,
+      "measuredMs": 0.34
+    },
+    {
+      "part": "Spare",
+      "targetMs": 1.1,
+      "measuredMs": null
+    },
+    {
+      "part": "Spiritcaller",
+      "targetMs": 0.5,
+      "measuredMs": 0.05
+    },
+    {
+      "part": "Spirit light",
+      "targetMs": 0.3,
+      "measuredMs": 0
+    }
+  ],
+  "consoleErrors": [
+    "warning: The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "warning: The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "warning: THREE.WebGPURenderer: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+  ]
+}

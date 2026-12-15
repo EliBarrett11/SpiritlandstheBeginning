@@ -4,6 +4,137 @@ Newest entry at the top.
 
 ---
 
+## Step 7d — the Spiritcaller (2026-12-15)
+
+### What was built
+**Her bake** (`tools/caller.mjs` + `tools/callerLayers.mjs`, `npm run units:caller` → `public/units/caller.bin` / `.json`, 5.2 MB):
+- **Body:** a tall woman (1.77 m, MakeHuman, the Kin skeleton). Skin shows only on her forearms and hands, with white clay bands.
+- **Clothes:**
+  - a fur hood and a fur throat wrap;
+  - a smoked-hide bodice and sleeves;
+  - three skirt layers (a woven one with a dyed band and fringe, two hide);
+  - two fur cloak layers to the calves, open at the front, ragged hems, a dyed trim;
+  - a woven back panel in the tribe dye;
+  - a sash with hanging ends, a belt disc, a necklace, wrist wraps, wrapped boots with fur tops, four braids with bone beads.
+- **Four masks** (carved wood, dye-painted lines, faintly glowing turquoise inlays, bone beads, cords, feather cards; no metal):
+  - **Bison:** dark oak, horns with cord-wrapped bases, a fur fringe.
+  - **Heron:** pale birch, a long beak, a grey feather fan.
+  - **Serpent:** scaled, a snake coiled over the brow, fangs, braided cords.
+  - **Owl:** a round facial disc, ringed eyes, a hooked beak, a feather mane.
+  - Each mask is shaped to her head. The eye holes are cut exactly in the shader, with a dark recess behind them.
+- **Staff:** twisted driftwood with cord wraps, three tines round a cluster of six translucent turquoise crystals, bone and turquoise dangles, dyed strips.
+- **Clips** (CMU takes, already in `docs/LICENSES.md`), each with her own layer on top (staff hold, arms):
+  - idle (both hands on the staff, a look-around), walk, run (staff across the body), turn left and right;
+  - cast small, cast big (both arms up), channel (loop), staff strike, flinch, knock-back, get-up, die, appear, guided prayer (loop).
+- **Detail levels:** full, 62.5k triangles; far, 4.1k triangles.
+
+**In the rules** (`src/sim/units.ts`):
+- A unit type: `CALLER`.
+- A command: `spawnCaller {village}`. She stands 8 m from the village centre.
+- She walks at 1.2 m/s, and runs only when sent more than 25 m.
+
+**On screen** (`src/render/caller.ts`, `CallerView`):
+- **Posing:** on the CPU, from the baked clips:
+  - gait by speed, with turns;
+  - actions blended in and out;
+  - foot IK on the ground;
+  - she turns and looks at a cast's target.
+- **Cloth:** the cloak and strips sway on springs with her movement and the wind. They lift outward on cast big, and less on cast small and channel.
+- **Detail:** always full detail on screen, the far mesh beyond 160 m. Far ones copy their baked row straight into the pose texture: nothing allocated per frame.
+- **Spirit light:**
+  - **Glow:** the crystal and the mask inlays glow turquoise.
+  - **Idle:** a faint pulse and drifting motes.
+  - **Cast small:** light gathers in the crystal, then a burst towards the target, lighting about 4 m.
+  - **Cast big:** glowing smoke and embers rise, and the inlays brighten. At the release: a bloom flash, a column of motes, a ring along the ground, and about 10 m of strong light.
+  - **Appear:** she fades in from a turquoise burst and ring.
+  - **Lights:** 2 real point lights, always in the scene (intensity 0 when dark, so no shader recompiles), for the 2 Spiritcallers nearest the camera.
+- **In the game:** four Spiritcallers, one per tribe, are spawned with the Kin (`?callers=N`; 0 hides them).
+- **Debug keys** with her selected (click or drag-box; right-click moves her):
+  - 1 cast small at the cursor, 2 cast big, 3 channel (on/off), 4 appear, 5 guided prayer (on/off), 6 staff strike;
+  - T cycles her tribe (mask and dye). T still toggles the day clock when no Spiritcaller is selected.
+- **`?view=unit`:** a "Unit" choice (Kin / Spiritcaller / Spiritcaller + masks) and a "Her action" picker. "+ masks" puts the four masks on turntables beside her.
+- **Budget overlay:** "Spiritcaller" (0.5 ms target) and "Spirit light" (0.3 ms target), reported separately.
+- **Tool hooks:** `__game.caller` (list, play, tribe, info, stats, move, select, lookFrom, spawnAt, lights).
+- `?spiritlights=0` leaves the lights out. `QUERY=...` adds URL parameters to `npm run perf`.
+
+### Tests
+- **Full `npm test`:** 21 files, **163 tests, all pass**.
+- **New `test/caller.test.ts`** (11 tests):
+  - **Each mask hides her face from every angle.** Rays run from 168 camera spots round the head (from 30° below up to straight above) to 12 points on the face. Every ray must hit the mask, the hood or the hair first. The tool needed several bake fixes, now done: wider masks, a hood closed round the jaw, a deeper eye recess, and a lower chin on the Heron.
+  - **Every looping clip closes cleanly**, and the appended row is frame 0.
+  - **Every clip is in the bake.**
+  - **The rules place one Spiritcaller per village called, and she walks where sent.**
+
+### Perf (RTX 4070 Ti SUPER, 2560 × 1440, WebGPU) — `docs/perf/step-07d.json`
+**Four casting big among 400 working Kin:**
+
+| View | fps | Worst frame | Frames > 20 ms | Her GPU | Her CPU | Spirit light CPU |
+|---|---|---|---|---|---|---|
+| close | 59.95 | 16.8 ms | 0 | 0.36 ms | 0.32 ms | 0.16 ms |
+| mid (70 m) | 59.95 | 16.8 ms | 0 | 0.18 ms | 0.27 ms | 0.12 ms |
+
+The casts repeat every 3.6 s at the village centre. Up to 895 particles were live at once, with both lights in use.
+
+**Kin GPU** (now includes the 2 spirit lights' share):
+
+| View | Kin GPU | Worst frame |
+|---|---|---|
+| crowd | **3.91 ms** | 16.9 ms |
+| close | 1.88 ms | 16.8 ms |
+| mixed-close | 3.63 ms | 16.8 ms |
+| mid | 1.32 ms | 16.8 ms |
+| mixed-mid | 1.30 ms | 16.8 ms |
+
+**Main recording:** average 59.92 fps, 1 % low 56.3, worst 33.3 ms, GPU 6.63 ms.
+**Flight:** average 59.87 fps, worst frame per pass 33.4 / 116.5 / 33.3 ms (4 frames over 20 ms).
+
+**What I found on the way:**
+1. **Hitches of 180–270 ms in the views.** They came first from shader compiles when her meshes first came into view: fixed by never drawing zero instances (a hidden placeholder), as 7c did for the Kin. Then from garbage collection: fixed for the far Spiritcallers by the allocation-free row copy.
+2. **Single 33–180 ms frames still appear somewhere in most runs.** A run with the Spiritcaller and her lights switched off has them too (mixed-mid 116.8 ms, flight 183 ms: `docs/perf/step-07d-nocaller.json`), so they are not from this step. The hitch report calls them garbage collection or "outside the game code". The four-casting scenes never showed one.
+3. **The point lights cost every lit pixel,** even at intensity 0: 4 lights added about 1.2–1.8 ms GPU at close zoom and pushed the crowd's Kin GPU to 4.25 ms. With 2 lights it is back to 3.91 ms.
+
+### Screenshots and videos — `docs/shots/step-07d/` (`npm run shots:caller`)
+**Watch first:**
+- `video-cast-big-night.webm`
+- `video-cast-big-day.webm`
+- `video-appear.webm`
+
+**Stills:**
+- `compare.png`: the r4-2 reference beside her front, three-quarter, side and back.
+- `masks.png`: the r5 references above the four masks worn, front and three-quarter.
+- `tribes.png`: four Spiritcallers side by side.
+- `cast-small-day.png`, `cast-big-day.png`, `cast-small-night.png`, `cast-big-night.png`, `appear.png`, `walk.png`.
+
+**Other videos:** `video-walk.webm`, `video-cast-small-day.webm`, `video-cast-small-night.webm`.
+
+### Decisions for Elliott to check
+- **No Spirit Circle exists yet:** "appear" plays where she stands (a turquoise burst and a ground ring).
+- **The staff is held at her side while walking,** not planted every other step. Planting needs a staff IK and a contact track: cut for time.
+- **Staff strike** hits with the staff's foot end (a two-handed downward strike from take 02_07).
+- **Her head:** a fur hood covers her head and a throat wrap closes it under the mask. Her hair shows only as the four braids.
+- **Spirit lights: 2, not 4,** to keep the Kin GPU under ~4 ms (each light costs every lit pixel). The 2 Spiritcallers nearest the camera get them; the rest glow without lighting the ground.
+- **Her tribe colour** is on the mask paint, cloak trim, back panel, sash, dress band and staff strips. T changes it on screen only (the rules keep her village's tribe).
+- **The masks are simpler than the r5 art:** smooth carved shells with painted lines and relief, not the deep carving and fur of the references. A sculpting pass would be a step of its own.
+- **Perf gate:** I count it as passed. The four-casting scenes hold 60 fps with no frame over 20 ms. The rare 33–180 ms frames elsewhere also happen with her switched off.
+
+### Notes for Elliott
+- **To try her:** select a Spiritcaller (they stand near each village centre), point at the ground and press 1 (cast small) or 2 (cast big); 4 for appear, T to change her tribe.
+- **`?view=unit&unit=2`** shows her with the four masks on turntables. Use "Her action" to play the casts.
+
+### Time report
+| Part | Minutes |
+|---|---|
+| Reading and planning | 15 |
+| Coding (bake, view, wiring, viewer, tools) | 70 |
+| Tests (mask rays, loops, rules) | 20 |
+| Shots and perf runs | 45 |
+| Fixing (looks, mask leaks, hitches, lights) | 35 |
+| **Total** | **~3 h 05** |
+
+**Wasted time:** about 40 minutes of repeated full perf runs (15 min each) to pin down one-off hitches that turned out to happen without her too.
+
+---
+
 ## Step 7c — Kin work and life (2026-12-15)
 
 ### What was built

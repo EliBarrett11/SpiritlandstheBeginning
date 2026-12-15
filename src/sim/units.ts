@@ -48,6 +48,8 @@ const R = SPHERE_UNITS;
 export const unitsFromCm = (cm: number): number => Math.floor((cm * R) / (PLANET_RADIUS_M * 100));
 
 export const KIN = 0;
+/** Step 7d: the Spiritcaller (one per tribe; no village life; walks to orders, runs on long ones). */
+export const CALLER = 1;
 export const UNIT_TYPE_NAMES = ['Kin'] as const;
 
 /** What a unit's body is doing (the renderer picks clips from this, the speed and `carrying`). */
@@ -133,6 +135,10 @@ export const UNIT_RULES = {
   deepCm: 90,
   /** Wading: speed in per cent (ground below sea level). */
   wadePct: 60,
+  // ---- step 7d
+  /** The Spiritcaller: her walking speed (per tick); she runs (at the jog) only to places further than 25 m. */
+  callerWalk: unitsFromCm(12),
+  callerRunD2: unitsFromCm(2500) * unitsFromCm(2500),
   /** Debug blast: radius; thrown flyMin..flyMax away (more near the centre) over flyTicks; within killR it kills. */
   blastR: unitsFromCm(600),
   flyMin: unitsFromCm(150),
@@ -203,6 +209,8 @@ export const UNIT_RULES = {
 export type UnitCommand =
   /** Spawns `count` Kin round a village (debug; later they are born in Huts). wander: start village life. */
   | { readonly kind: 'spawnKin'; readonly village: number; readonly count: number; readonly wander?: boolean }
+  /** Step 7d: the village's Spiritcaller, 8 m from its centre. */
+  | { readonly kind: 'spawnCaller'; readonly village: number }
   /** Sends units to a point (integer sphere position); they jog there and arrive as a loose cluster round it. */
   | { readonly kind: 'moveUnits'; readonly ids: readonly number[]; readonly target: readonly [number, number, number] }
   /** A trip with a purpose (a stand-in for step 7c's work trips): jog to a place in the village 15-30 m away, then back to village life. */
@@ -223,7 +231,7 @@ export type UnitCommand =
   /** Step 7c, debug and tests: talk; the units stand where they are and start a talk group (village life). */
   | { readonly kind: 'talk'; readonly ids: readonly number[] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller']);
 
 export interface Unit {
   readonly id: number;
@@ -660,11 +668,11 @@ export class Units {
     return out.map(([x, y]) => [x, y]);
   }
 
-  private newUnit(village: number, p: V, h: V, point: number, life: boolean): Unit {
+  private newUnit(village: number, p: V, h: V, point: number, life: boolean, type = KIN): Unit {
     const centre = this.villagePos(village);
     const u: Unit = {
       id: this.nextId++,
-      type: KIN,
+      type,
       tribe: village % 4,
       village,
       appearance: this.rng.nextInt(0x40000000),
@@ -678,7 +686,7 @@ export class Units {
       wait: life ? this.rng.nextInt(100) : 0,
       group: 0, speaking: false, listenTo: 0,
       face: [0, 0, 0],
-      strollSpeed: Math.trunc((UNIT_RULES.stroll * (100 - UNIT_RULES.strollVar + this.rng.nextInt(2 * UNIT_RULES.strollVar + 1))) / 100),
+      strollSpeed: type === CALLER ? UNIT_RULES.callerWalk : Math.trunc((UNIT_RULES.stroll * (100 - UNIT_RULES.strollVar + this.rng.nextInt(2 * UNIT_RULES.strollVar + 1))) / 100),
       wh: [0, 0, 0], press: 0, chatCool: 0, retry: 0,
       point, best: 0, stuck: 0,
       state: ALIVE, stateT: 0, from: [0, 0, 0], land: [0, 0, 0], killed: false,
@@ -690,6 +698,21 @@ export class Units {
 
   apply(cmd: UnitCommand): void {
     switch (cmd.kind) {
+      case 'spawnCaller': {
+        const centre = this.villagePos(cmd.village);
+        const e = this.basis(centre);
+        const v = cmd.village % this.terrain.villages.length;
+        let start = this.graph.locate(centre);
+        for (const [a, b] of Units.hexSlots(40, unitsFromCm(110))) {
+          const p = this.offset(centre, e, unitsFromCm(800) + a, b);
+          const point = this.graph.nearest(p, start);
+          start = point;
+          if (!this.free(p, point, unitsFromCm(10)) || this.crowded(p, 2 * UNIT_RULES.bodyR + unitsFromCm(10))) continue;
+          this.newUnit(v, p, scaleTo(tangent(e[0], p), Q), point, false, CALLER);
+          break;
+        }
+        break;
+      }
       case 'spawnKin': {
         const centre = this.villagePos(cmd.village);
         const e = this.basis(centre);
@@ -750,7 +773,8 @@ export class Units {
           this.leaveLife(u);
           this.setTarget(u, p);
           u.order = ORDER_MOVE;
-          u.running = true;
+          // Step 7d: a Spiritcaller walks, and runs only to a place more than 25 m away.
+          u.running = u.type !== CALLER || dist2(u.p, p) > UNIT_RULES.callerRunD2;
         }
         break;
       }
