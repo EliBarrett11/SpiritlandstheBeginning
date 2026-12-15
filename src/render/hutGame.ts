@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import {
-  DESTROYED, FACING_DIRS, HEALTH_FULL, PROGRESS_FULL, SIZE_LARGE, STAGE_STARTS, hutCells, type Building, type PlaceResult,
+  CAMPFIRE, CIRCLE, DESTROYED, FACING_DIRS, HUT, HEALTH_FULL, PROGRESS_FULL, SIZE_LARGE, STAGE_STARTS, hutCells, type Building, type PlaceResult,
 } from '../sim/buildings';
 import { TICKS_PER_SECOND } from '../sim/world';
+import { hutLit } from '../sim/dayClock';
 import { GRID_N } from '../sim/planetConstants';
 import { hutFrame, hutScale } from './hutFrame';
 export { findHutSpot, hutFrame, spawnHuts } from './hutFrame';
@@ -30,7 +31,11 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
       size: b.size, fromSize: b.fromSize,
       progress: b.progress / PROGRESS_FULL, finished: b.progress >= PROGRESS_FULL,
       damage: Math.min(3, Math.floor((HEALTH_FULL - b.health) / 250)),
-      fire: b.fire / 1000, ruinS, tribe: tribe % 4, use: 0.5, scale: hutScale(b, R),
+      // Step 8: a Hut's fire burns while someone is home at night (the rules' clock); the Campfire and Circle are
+      // round and not stretched to their plots.
+      type: b.type,
+      fire: b.fire / 1000, ruinS, tribe: tribe % 4, use: b.type === HUT ? (hutLit(b.id, world.clock.s) ? 0.5 : 0) : 1,
+      scale: b.type === HUT ? hutScale(b, R) : [1, 1],
       ...override,
     });
   }
@@ -44,7 +49,9 @@ export function hutSites(world: World): Float32Array {
   list.forEach((b, k) => {
     const { dir, fwd } = hutFrame(b);
     const large = b.size === SIZE_LARGE;
-    out.set([dir[0], dir[1], dir[2], fwd[0], fwd[1], fwd[2], large ? 3.2 : 3.0, large ? 6.2 : 5.6, (b.id * 0.6180339) % 1, 1], k * SITE_STRIDE);
+    // Step 8: the Campfire's worn ground reaches over its dance ground; the Circle's fills its ring.
+    const [hw, hl] = b.type === CAMPFIRE ? [4.6, 7.5] : b.type === CIRCLE ? [5.2, 5.2] : large ? [3.2, 6.2] : [3.0, 5.6];
+    out.set([dir[0], dir[1], dir[2], fwd[0], fwd[1], fwd[2], hw, hl, (b.id * 0.6180339) % 1, 1], k * SITE_STRIDE);
   });
   return out;
 }

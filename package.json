@@ -19,7 +19,9 @@
     "units:caller": "node tools/caller.mjs",
     "units:check": "node tools/retargetCheck.mjs",
     "textures": "node tools/textures.mjs && node tools/textures.mjs kit && node tools/treeTextures.mjs && node tools/plantTextures.mjs && node tools/textures.mjs unit && node tools/unitTextures.mjs && node tools/faceTextures.mjs",
-    "shots:viewer": "npm run build && node tools/shots-viewer.mjs"
+    "shots:viewer": "npm run build && node tools/shots-viewer.mjs",
+    "perf:night": "npm run build && node tools/perf-night.mjs",
+    "shots:night": "npm run build && node tools/shots-night.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

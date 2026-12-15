@@ -17,7 +17,10 @@ import type { BoulderList } from './boulders';
  */
 
 export const HUT = 0;
-export const BUILDING_TYPE_NAMES = ['Hut'] as const;
+/** Step 8: every village's Campfire (2 x 2 cells) and Spirit Circle (3 x 3 cells), placed when the world is made. */
+export const CAMPFIRE = 1;
+export const CIRCLE = 2;
+export const BUILDING_TYPE_NAMES = ['Hut', 'Campfire', 'Spirit Circle'] as const;
 
 export const SIZE_SMALL = 0;
 export const SIZE_MEDIUM = 1;
@@ -230,10 +233,15 @@ export class Buildings {
 
   /** Whether a Hut plot can go on grid point (i, j) of `face`, and the level it would get. Read-only. */
   check(face: number, i: number, j: number, facing: number): { result: PlaceResult; levelCm: number; cells: number[] } {
-    const fail = (result: PlaceResult, cells: number[] = []): { result: PlaceResult; levelCm: number; cells: number[] } => ({ result, levelCm: 0, cells });
-    if (!(facing >= 0 && facing < 8) || facing !== (facing | 0)) return fail('facing');
+    if (!(facing >= 0 && facing < 8) || facing !== (facing | 0)) return { result: 'facing', levelCm: 0, cells: [] };
+    if (face < 0 || face > 5) return { result: 'edge', levelCm: 0, cells: [] };
+    return this.checkCells(face, hutCells(i, j, facing));
+  }
+
+  /** Whether a footprint (cells as i, j pairs) can be levelled and built on. Read-only. */
+  checkCells(face: number, cells: number[]): { result: PlaceResult; levelCm: number; cells: number[] } {
+    const fail = (result: PlaceResult, c: number[] = []): { result: PlaceResult; levelCm: number; cells: number[] } => ({ result, levelCm: 0, cells: c });
     if (face < 0 || face > 5) return fail('edge');
-    const cells = hutCells(i, j, facing);
     const pts = cornerPoints(cells);
     const m = BUILDING_RULES.edgeMargin;
     for (let k = 0; k < pts.length; k++) if (pts[k] < m || pts[k] > N - m) return fail('edge', cells);
@@ -277,6 +285,11 @@ export class Buildings {
     const { face, i, j, facing } = cmd;
     const c = this.check(face, i, j, facing);
     if (c.result !== 'ok') return c.result;
+    return this.build(HUT, cmd, c);
+  }
+
+  private build(type: number, cmd: Omit<Extract<BuildingCommand, { kind: 'place' }>, 'kind'>, c: { levelCm: number; cells: number[] }): Building {
+    const { face, i, j, facing } = cmd;
     const id = this.nextId++;
     let sx = 0, sy = 0;
     for (let k = 0; k < c.cells.length; k += 2) {
@@ -290,7 +303,7 @@ export class Buildings {
     const progress = clampInt(cmd.progress ?? 0, 0, PROGRESS_FULL);
     const health = clampInt(cmd.health ?? HEALTH_FULL, 1, HEALTH_FULL);
     const b: Building = {
-      id, type: HUT, face, i, j, facing,
+      id, type, face, i, j, facing,
       cells: c.cells,
       cx16: Math.floor((sx * 8) / count),
       cy16: Math.floor((sy * 8) / count),
@@ -307,6 +320,57 @@ export class Buildings {
     this.version++;
     this.layoutVersion++;
     return b;
+  }
+
+  /**
+   * Step 8: every village's Campfire and Spirit Circle, finished, on levelled plots. The Campfire goes on the village's
+   * Campfire spot (two cells, about 6 m, from the centre; the first straight direction that fits), facing the centre,
+   * with its dance ground (2 x 2 cells between it and the centre) kept free of Huts. The Spirit Circle goes 4-7 cells
+   * out, clear of the Campfire and its dance ground by a walkway, its open side towards the centre.
+   */
+  placeVillageSites(villages: readonly { face: number; i: number; j: number }[]): void {
+    for (const v of villages) {
+      const f = v.face;
+      let fire: Building | null = null;
+      for (const ring of [2, 3]) {
+        for (const facing of [4, 6, 0, 2]) {
+          const [di, dj] = FACING_DIRS[facing];
+          // The plot is ring cells out the other way from the facing (it faces back to the centre).
+          const ci = v.i - di * ring, cj = v.j - dj * ring;
+          const cells = squareCells(ci, cj, CAMPFIRE_CELLS);
+          const dance = squareCells(ci + 2 * di, cj + 2 * dj, 2);
+          if (this.checkCells(f, cells).result !== 'ok' || !this.free(f, dance)) continue;
+          const c = this.checkCells(f, cells);
+          fire = this.build(CAMPFIRE, { face: f, i: ci, j: cj, facing, progress: PROGRESS_FULL }, c);
+          for (let k = 0; k < dance.length; k += 2) this.occupied[f][cellKey(dance[k], dance[k + 1])] = fire.id;
+          break;
+        }
+        if (fire) break;
+      }
+      let done = false;
+      for (let ring = 4; ring <= 7 && !done; ring++)
+        for (let a = 0; a < 16 && !done; a++) {
+          // Grid point about ring cells out along one of 16 directions (whole steps).
+          const pi = v.i + Math.trunc((TURN16[a][0] * ring) / 2), pj = v.j + Math.trunc((TURN16[a][1] * ring) / 2);
+          const cells = squareCells(pi, pj, CIRCLE_CELLS);
+          const c = this.checkCells(f, cells);
+          if (c.result !== 'ok') continue;
+          // Facing: the nearest of the eight directions back towards the centre.
+          const facing = nearestFacing(v.i - pi, v.j - pj);
+          this.build(CIRCLE, { face: f, i: pi, j: pj, facing, progress: PROGRESS_FULL }, c);
+          done = true;
+        }
+    }
+  }
+
+  /** True if no cell of the list is taken, blocked or off the face. */
+  private free(face: number, cells: readonly number[]): boolean {
+    for (let k = 0; k < cells.length; k += 2) {
+      const i = cells[k], j = cells[k + 1];
+      if (i < 1 || j < 1 || i > N - 2 || j > N - 2) return false;
+      if (this.occupied[face][cellKey(i, j)] || this.blocked[face][cellKey(i, j)]) return false;
+    }
+    return true;
   }
 
   /** Flattens the footprint's points to `level`; the ring gets half the change (points of other plots are kept). */
@@ -344,7 +408,7 @@ export class Buildings {
       this.removeRecord(b);
       return;
     }
-    if (!b || b.state === DESTROYED) return;
+    if (!b || b.state === DESTROYED || b.type !== HUT) return;
     switch (cmd.kind) {
       case 'advance': {
         const amount = clampInt(cmd.amount, 0, PROGRESS_FULL);
@@ -425,6 +489,39 @@ export class Buildings {
     }
     return h >>> 0;
   }
+}
+
+/** Cells (i, j pairs) of an n x n square round grid point (i, j) (n even: the point is its middle; odd: a cell's). */
+export function squareCells(i: number, j: number, n: number): number[] {
+  const out: number[] = [];
+  const lo = -(n >> 1);
+  for (let b = lo; b < lo + n; b++) for (let a = lo; a < lo + n; a++) out.push(i + a, j + b);
+  return out;
+}
+
+export const CAMPFIRE_CELLS = 2;
+export const CIRCLE_CELLS = 3;
+
+/** 16 directions in doubled grid steps (x2), for searching round a point. */
+const TURN16: readonly (readonly [number, number])[] = [
+  [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [-1, 2], [-2, 2], [-2, 1], [-2, 0], [-2, -1], [-2, -2], [-1, -2], [0, -2], [1, -2], [2, -2], [2, -1],
+];
+
+/** The nearest of the eight facings to a grid direction (di, dj), integers only. */
+export function nearestFacing(di: number, dj: number): number {
+  let best = 0, bd = -Infinity;
+  for (let f = 0; f < 8; f++) {
+    const [x, y] = FACING_DIRS[f];
+    // Cosine compare without a square root: (d . f) / |f|, |f| is 1 or sqrt 2 (compare squares, keeping the sign).
+    const dp = di * x + dj * y;
+    const l2 = x * x + y * y;
+    const score = dp >= 0 ? (dp * dp * 2) / l2 : -(dp * dp * 2) / l2;
+    if (score > bd) {
+      bd = score;
+      best = f;
+    }
+  }
+  return best;
 }
 
 function clampInt(v: number, lo: number, hi: number): number {

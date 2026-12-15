@@ -1,0 +1,159 @@
+{
+  "step": "step-08",
+  "date": "2026-12-15T09:57:18.460Z",
+  "gpu": "nvidia lovelace",
+  "backend": "WebGPU",
+  "scene": "400 units (7e mix), 4 villages, 60 Huts, 21:00, all fires lit",
+  "views": {
+    "closest": {
+      "altitude": 0,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 9.87,
+      "fireLightGpuMs": 0.7,
+      "fireShadowGpuMs": 0.5,
+      "effectsGpuMs": -0.29,
+      "mistGpuMs": -0.29,
+      "kinWarriorsGpuMs": 3.26,
+      "lightsUsed": 17,
+      "lightCandidates": 60,
+      "shadowOn": true,
+      "fx": {
+        "fires": 4,
+        "circles": 1,
+        "glows": 36,
+        "fireflies": 96
+      },
+      "kin": {
+        "posed": 40,
+        "close": 10,
+        "mid": 68,
+        "far": 11,
+        "standIns": 300,
+        "draws": 109,
+        "triangles": 1067623,
+        "animMs": 4014.3000002503395,
+        "poseMs": 0.7000000029802322,
+        "ragdolls": 0,
+        "ragdollMs": 0,
+        "fxMs": 0,
+        "fx": 2,
+        "steerMs": 603.1999998539686,
+        "steerTicks": 404,
+        "count": 404
+      },
+      "cpuMs": {
+        "fireLight": 0.02,
+        "effects": 0.01,
+        "mist": 0,
+        "buildings": 0.16,
+        "units": 2.5
+      }
+    },
+    "mid": {
+      "altitude": 70,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 6.19,
+      "fireLightGpuMs": 0.19,
+      "fireShadowGpuMs": 0,
+      "effectsGpuMs": -0.01,
+      "mistGpuMs": 0.01,
+      "kinWarriorsGpuMs": 0.55,
+      "lightsUsed": 9,
+      "lightCandidates": 44,
+      "shadowOn": false,
+      "fx": {
+        "fires": 4,
+        "circles": 1,
+        "glows": 36,
+        "fireflies": 96
+      },
+      "kin": {
+        "posed": 0,
+        "close": 0,
+        "mid": 0,
+        "far": 100,
+        "standIns": 300,
+        "draws": 47,
+        "triangles": 213749,
+        "animMs": 10521.200000301003,
+        "poseMs": 0,
+        "ragdolls": 0,
+        "ragdollMs": 0,
+        "fxMs": 0,
+        "fx": 0,
+        "steerMs": 1385.7999999821186,
+        "steerTicks": 902,
+        "count": 404
+      },
+      "cpuMs": {
+        "fireLight": 0.03,
+        "effects": 0.01,
+        "mist": 0,
+        "buildings": 0.16,
+        "units": 1.3
+      }
+    },
+    "planet": {
+      "altitude": 700,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 3.98,
+      "fireLightGpuMs": 0,
+      "fireShadowGpuMs": -0.03,
+      "effectsGpuMs": -0.02,
+      "mistGpuMs": -0.02,
+      "kinWarriorsGpuMs": 0.04,
+      "lightsUsed": 0,
+      "lightCandidates": 44,
+      "shadowOn": false,
+      "fx": {
+        "fires": 1,
+        "circles": 0,
+        "glows": 36,
+        "fireflies": 96
+      },
+      "kin": {
+        "posed": 0,
+        "close": 0,
+        "mid": 0,
+        "far": 0,
+        "standIns": 400,
+        "draws": 1,
+        "triangles": 0,
+        "animMs": 14192.600000560284,
+        "poseMs": 0,
+        "ragdolls": 0,
+        "ragdollMs": 0.10000000894069672,
+        "fxMs": 0,
+        "fx": 0,
+        "steerMs": 2158.299999907613,
+        "steerTicks": 1399,
+        "count": 404
+      },
+      "cpuMs": {
+        "fireLight": 0,
+        "effects": 0.01,
+        "mist": 0.01,
+        "buildings": 0.15,
+        "units": 1.14
+      }
+    }
+  },
+  "flight": {
+    "frames": 2145,
+    "avgFps": 59.5,
+    "low1Fps": 33.93,
+    "worstFrameMs": 200.1,
+    "framesOver20Ms": 6
+  },
+  "errors": [
+    "warning: The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "warning: The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "warning: THREE.WebGPURenderer: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+  ]
+}

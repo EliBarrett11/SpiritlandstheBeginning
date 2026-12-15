@@ -1,5 +1,7 @@
 /** The building viewer's controls (?view=building): size, stage, damage, fire, ruin, tribe, facing, time of day. */
 export interface HutViewState {
+  /** Step 8: which building the camera shows (0 the Hut, 1 village 0's Campfire, 2 its Spirit Circle). */
+  building: number;
   size: number;
   /** 0..1 build progress; 1 = finished. */
   progress: number;
@@ -26,7 +28,8 @@ export class BuildingPanel {
   constructor(initial: HutViewState, private readonly onChange: (s: HutViewState, key: keyof HutViewState) => void) {
     this.state = { ...initial };
     this.el.className = 'hut-panel';
-    this.el.innerHTML = '<div class="h-title">Hut viewer</div>';
+    this.el.innerHTML = '<div class="h-title">Building viewer</div>';
+    this.select('building', 'Building', ['Hut', 'Campfire', 'Spirit Circle']);
     this.slider('size', 'Size', 0, 2, 1, (v) => ['small', 'medium', 'large'][v]);
     this.slider('progress', 'Build', 0, 1, 0.005, (v) => {
       let k = 0;

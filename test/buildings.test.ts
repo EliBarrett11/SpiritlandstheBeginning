@@ -63,6 +63,7 @@ describe('building rules (step 6b)', () => {
   it('levelling: the plot is flat at the median height, the ring gets half the change, nothing moves over 2 m', () => {
     const w = new World(DEFAULT_SEED);
     const s = findSpot(w, 1, 0);
+    const edits0 = w.buildings.edits.length; // step 8: the villages' Campfires and Spirit Circles levelled theirs
     const before = w.terrain.heights[s.face].slice();
     const b = placeNow(w, s.face, s.i, s.j, 0);
     const hs = w.terrain.heights[s.face];
@@ -91,7 +92,7 @@ describe('building rules (step 6b)', () => {
         } else expect(hs[p]).toBe(before[p]);
       }
     expect(ring).toBe(20); // the ring round a 3 x 5 block of points: 5 x 7 - 15
-    expect(w.buildings.edits.length).toBe(1);
+    expect(w.buildings.edits.length).toBe(edits0 + 1);
   });
 
   it('refuses water, steep ground, face edges, trees, boulders, other plots and the walkway gap', () => {
@@ -135,7 +136,9 @@ describe('building rules (step 6b)', () => {
     expect(B.check(0, 50, 50, 8).result).toBe('facing');
 
     // Other plots: on top of one, and next to one without a free cell between.
-    const s = findSpot(w, 0, 0);
+    // (A spot whose neighbour three cells over is clear of other buildings: step 8's Campfires and Spirit Circles.)
+    let s = findSpot(w, 0, 0);
+    for (let k = 1; ['walkway', 'occupied'].includes(B.check(s.face, s.i, s.j + 3, 0).result); k++) s = findSpot(w, 0, 0, k);
     placeNow(w, s.face, s.i, s.j, 0);
     expect(B.check(s.face, s.i, s.j, 0).result).toBe('occupied');
     expect(B.check(s.face, s.i + 1, s.j, 0).result).toBe('occupied');

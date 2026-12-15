@@ -10,6 +10,8 @@
  * the shader uses (thatch, wall, cloth...), a texture layer and a tint (baked decals: soot, mud splash, wear).
  */
 
+import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, circleStones } from '../sim/gathering';
+
 /** Texture layers of public/textures/kit-*.bc* (tools/textures.mjs kit writes them in this order). */
 export const KL = { thatch: 0, hide: 1, wattle: 2, daub: 3, wood: 4, rope: 5, carved: 6, turf: 7, pinebark: 8, birchbark: 9, stone: 10 } as const;
 export const KIT_LAYER_NAMES = ['thatch', 'hide', 'wattle', 'daub', 'wood', 'rope', 'carved', 'turf', 'pinebark', 'birchbark', 'boulder'] as const;
@@ -40,6 +42,12 @@ export const KIND = {
   ember: 10,
   /** Soft contact shadow on the ground round the wall foot (transparent decal). b.w = darkness 0..1. */
   contact: 11,
+  /** Step 8: carved grooves that glow turquoise at dusk and night, pulsing slowly (the Spirit Circle only). b.w = strength. */
+  spirit: 12,
+  /** Step 8: the ash bed under a fire (decal, always there; glowing specks near the middle). b.w = cover 0..1. */
+  ashBed: 13,
+  /** Step 8: packed, trampled earth with footprints (decal). b.w = cover 0..1. */
+  trample: 14,
 } as const;
 
 export const DOOR_H = 1.8;
@@ -821,8 +829,8 @@ function groundDecals(D: Builder, W: WallSpec, eave: number, L: LodOpts, seed: n
 
 // ---------------------------------------------------------------- the Hut
 
-export const MODEL = { small: 0, annex: 1, large: 2 } as const;
-export const MODEL_NAMES = ['small', 'annex', 'large'] as const;
+export const MODEL = { small: 0, annex: 1, large: 2, campfire: 3, circle: 4 } as const;
+export const MODEL_NAMES = ['small', 'annex', 'large', 'campfire', 'circle'] as const;
 /** Detail levels: 0 close, 1 near, 2 mid, 3 far (planet zoom). */
 export const LODS = 4;
 
@@ -1334,14 +1342,353 @@ function buildLarge(L: LodOpts, seed: number): HutModel {
   return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke, flames: flamesOn(R, 90, seed, ignite), hearth: [0, 0.4, 2.5] };
 }
 
+// ---------------------------------------------------------------- step 8: the Campfire and the Spirit Circle
+
+/** Antlers (a shed pair, bone): a curved beam with three tines each, lying on the ground. */
+function antlers(O: Builder, at: V3, yaw: number, size: number, sides: number): void {
+  O.begin('antlers', { layer: KL.daub, kind: KIND.solid, tint: [1.3, 1.22, 1.08], grounded: true });
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const rot = (x: number, y: number, z: number): V3 => [at[0] + x * cy - z * sy, at[1] + y, at[2] + x * sy + z * cy];
+  for (const side of [-1, 1]) {
+    const beam: V3[] = [];
+    for (let k = 0; k <= 6; k++) {
+      const t = k / 6;
+      beam.push(rot(side * (0.05 + 0.32 * t) * size, (0.03 + 0.1 * Math.sin(t * Math.PI)) * size, (0.5 * t - 0.12 * t * t) * size));
+    }
+    tube(O, beam, beam.map((_, k) => (0.032 - 0.018 * (k / 6)) * size), sides, at);
+    for (const [k, len] of [[2, 0.18], [3, 0.22], [5, 0.16]] as const) {
+      const b = beam[k];
+      const tip: V3 = [b[0] + side * 0.03 * size, b[1] + len * size, b[2] + 0.04 * size];
+      tube(O, [b, lerp3(b, tip, 0.5), tip], [0.018 * size, 0.013 * size, 0.006 * size], Math.max(3, sides - 1), at);
+    }
+  }
+}
+
+/** A log seat: a split log on two stub legs, lying across at its place (angle a, radians from +z), at radius r. */
+function logSeat(O: Builder, C: Builder, r: number, a: number, seed: number, L: LodOpts, hide: boolean): void {
+  const rr = rng(seed);
+  const c: V3 = [Math.sin(a) * r, 0, Math.cos(a) * r];
+  const t: V3 = [Math.cos(a), 0, -Math.sin(a)];
+  const half = 0.7 + rr() * 0.12;
+  const yLog = 0.36;
+  O.begin('seat log', { layer: KL.pinebark, kind: KIND.solid, tint: [0.92, 0.88, 0.82] });
+  const a0 = add(c, add(mul(t, -half), [0, yLog, 0])), a1 = add(c, add(mul(t, half), [0, yLog + (rr() - 0.5) * 0.03, 0]));
+  tube(O, [a0, lerp3(a0, a1, 0.5), a1], [0.16, 0.17, 0.155], L.sides + 2, c, true, 1, 0.12, seed);
+  // The sitting face: an adzed flat top (lighter wood), worn smooth.
+  O.begin('seat top', { layer: KL.wood, kind: KIND.solid, tint: [1.08, 1.0, 0.9] });
+  const n: V3 = [0, 1, 0];
+  const out: V3 = [Math.sin(a), 0, Math.cos(a)];
+  const q = [add(a0, add(mul(out, -0.12), [0, 0.13, 0])), add(a1, add(mul(out, -0.12), [0, 0.13, 0])), add(a1, add(mul(out, 0.12), [0, 0.13, 0])), add(a0, add(mul(out, 0.12), [0, 0.13, 0]))];
+  const ids = q.map((p, k) => O.v(p, n, t, k === 1 || k === 2 ? half * 2 : 0, k >= 2 ? 0.24 : 0, c));
+  O.quad(ids[0], ids[1], ids[2], ids[3]);
+  for (const s of [-1, 1]) {
+    O.begin('seat leg', { layer: KL.pinebark, kind: KIND.solid, grounded: true, sink: 0.12, tint: [0.8, 0.76, 0.7] });
+    const lp = add(c, mul(t, s * (half - 0.2)));
+    tube(O, [add(lp, [0, -0.12, 0]), add(lp, [0, yLog - 0.05, 0])], [0.11, 0.1], L.sides + 1, lp, false);
+  }
+  if (hide && L.lod <= 1) {
+    // A hide thrown over the seat, hanging down at the back.
+    C.begin('seat hide', { layer: KL.hide, kind: KIND.hide, tint: [1.05, 0.95, 0.85] });
+    const h0 = add(add(c, mul(t, -0.38)), [0, yLog + 0.17, 0]), h1 = add(add(c, mul(t, 0.38)), [0, yLog + 0.17, 0]);
+    panel(C, add(h0, mul(out, -0.12)), add(h1, mul(out, -0.12)), 0.5, 4, 4, 0.04, 0.05, seed + 3, out);
+  }
+}
+
+/** The Campfire (2 x 2 cells): fire ring, coals and a burning lean-to of logs, log seats, dance ground, offerings, banner. */
+function buildCampfire(L: LodOpts, seed: number): HutModel {
+  const parts: PartInfo[] = [];
+  const O = new Builder(parts), C = new Builder(parts), D = new Builder(parts);
+  const r = rng(seed);
+  const CL = CAMPFIRE_LAYOUT;
+  const step = Math.PI / 30;
+  // Fire ring: rounded field stones, sooted on the inside and the top.
+  const ringN = [13, 11, 9, 7][L.lod];
+  for (let k = 0; k < ringN; k++) {
+    const a = (k / ringN) * Math.PI * 2 + r() * 0.15;
+    const rad = CL.ringR / 100 + (r() - 0.5) * 0.05;
+    const c: V3 = [Math.sin(a) * rad, 0.04, Math.cos(a) * rad];
+    const from = O.count;
+    O.begin('fire ring stone', { layer: KL.stone, kind: KIND.solid, grounded: true, sink: 0.05, tint: [0.95, 0.93, 0.9] });
+    stone(O, c, 0.15 + r() * 0.06, 0.12 + r() * 0.05, 0.12 + r() * 0.05, seed + 50 + k, L.lod <= 1 ? 1 : 0, a);
+    // Soot: dark towards the fire and over the top.
+    O.retint(from, (p, nn, tt) => {
+      const inward = -(p[0] * Math.sin(a) + p[2] * Math.cos(a)) + rad;
+      const k2 = Math.min(1, Math.max(0, inward * 6 + 0.25 + nn[1] * 0.35));
+      return [tt[0] * (1 - 0.82 * k2), tt[1] * (1 - 0.84 * k2), tt[2] * (1 - 0.85 * k2)];
+    });
+  }
+  // The ember bed: a low mound of glowing coals and ash in the ring.
+  O.begin('coals', { layer: KL.stone, kind: KIND.ember, tint: [0.25, 0.22, 0.2] });
+  const segs = L.seg(20);
+  surface(O, 4, segs, true, (ri, ci) => {
+    const a = (ci / segs) * Math.PI * 2;
+    const rad = [0.02, 0.22, 0.42, 0.62][ri];
+    const y = [0.1, 0.085, 0.05, 0.0][ri] + 0.02 * noise2(a * 3, ri, seed);
+    return { p: [Math.sin(a) * rad, y, Math.cos(a) * rad], u: Math.sin(a) * rad * 2, v: Math.cos(a) * rad * 2 };
+  }, (p) => [p[0], -1, p[2]], () => [0, 0, 0]);
+  // Logs: a lean-to of half-burnt logs, charred towards the fire, glowing where they burn; two more fallen in.
+  const logs = L.lod >= 2 ? 4 : 6;
+  for (let k = 0; k < logs; k++) {
+    const a = (k / logs) * Math.PI * 2 + r() * 0.3;
+    const foot: V3 = [Math.sin(a) * 0.55, 0.05, Math.cos(a) * 0.55];
+    const top: V3 = [Math.sin(a) * 0.06 + (r() - 0.5) * 0.05, 0.62 + r() * 0.12, Math.cos(a) * 0.06 + (r() - 0.5) * 0.05];
+    const from = O.count;
+    O.begin('fire log', { layer: KL.pinebark, kind: KIND.solid, tint: [0.5, 0.45, 0.4] });
+    tube(O, [foot, lerp3(foot, top, 0.5), top], [0.06 + r() * 0.015, 0.055, 0.04], L.sides, foot, true, 1, 0.15, seed + 70 + k);
+    // Charred: black higher up (the fire's end), bark lower down.
+    O.retint(from, (p, _n, tt) => {
+      const ch = Math.min(1, Math.max(0, (p[1] - 0.18) * 2.2));
+      return [tt[0] * (1 - 0.88 * ch), tt[1] * (1 - 0.9 * ch), tt[2] * (1 - 0.9 * ch)];
+    });
+    // Glowing ember patches on the burning part.
+    if (L.lod <= 1) {
+      O.begin('log embers', { layer: KL.stone, kind: KIND.ember, tint: [0.2, 0.18, 0.16] });
+      const e0 = lerp3(foot, top, 0.45), e1 = lerp3(foot, top, 0.9);
+      tube(O, [e0, e1], [0.062, 0.045], L.sides, e0);
+    }
+  }
+  for (let k = 0; k < 2; k++) {
+    const a = r() * Math.PI * 2;
+    const c: V3 = [Math.sin(a) * 0.28, 0.08, Math.cos(a) * 0.28];
+    const d: V3 = [Math.cos(a + 0.7), 0, -Math.sin(a + 0.7)];
+    O.begin('fallen log', { layer: KL.pinebark, kind: KIND.solid, tint: [0.12, 0.1, 0.09] });
+    tube(O, [add(c, mul(d, -0.28)), add(c, mul(d, 0.28))], [0.055, 0.05], L.sides, c, true);
+  }
+  // Log seats round the fire, two with a hide thrown over.
+  CL.benchA.forEach((a, k) => logSeat(O, C, CL.benchR / 100, a * step, seed + 200 + k, L, k === 1 || k === 4));
+  // Offerings at the ring: antlers, pots and a bowl.
+  if (L.lod <= 2) {
+    antlers(O, [Math.sin(1.25) * 1.15, -0.012, Math.cos(1.25) * 1.15], 2.4, 1, Math.max(3, L.sides - 1));
+    pot(O, [Math.sin(1.9) * 1.25, 0, Math.cos(1.9) * 1.25], 0.34, 0.15, seed + 31, -1, L.seg(16));
+    pot(O, [Math.sin(2.15) * 1.3, 0, Math.cos(2.15) * 1.3], 0.24, 0.11, seed + 32, -1, L.seg(14));
+    pot(O, [Math.sin(-1.4) * 1.2, 0, Math.cos(-1.4) * 1.2], 0.12, 0.17, seed + 33, -1, L.seg(14));
+    // A stack of firewood for the evening behind one seat.
+    logPile(O, [Math.sin(-2.2) * 3.4, 0, Math.cos(-2.2) * 3.4], [Math.cos(-2.2), 0, -Math.sin(-2.2)], L.lod >= 1 ? [3, 2] : [4, 3, 2], 0.9, 0.07, seed + 40, { tIn: -1, sides: L.sides, name: 'firewood' });
+  }
+  // The banner pole at the back: a crossbar, the tribe's banner and feathers.
+  const bp: V3 = [Math.sin(CL.bannerA * step) * (CL.bannerR / 100), 0, Math.cos(CL.bannerA * step) * (CL.bannerR / 100)];
+  O.begin('banner pole', { layer: KL.wood, kind: KIND.solid, grounded: true, sink: 0.28, tint: [0.95, 0.9, 0.82] });
+  pole(O, add(bp, [0, -0.28, 0]), add(bp, [0, 3.4, 0]), 0.07, 0.05, seed + 9, L.sides, 4, 0.02, true);
+  O.begin('banner bar', { layer: KL.wood, kind: KIND.solid });
+  tube(O, [add(bp, [-0.55, 3.05, 0]), add(bp, [0.55, 3.05, 0])], [0.035, 0.035], L.sides, add(bp, [0, 3.05, 0]), true);
+  O.begin('banner lashing', { layer: KL.rope, kind: KIND.solid });
+  lashing(O, add(bp, [0, 3.05, 0]), [0, 1, 0], 0.06, 0.09, L.sides);
+  C.begin('banner', { layer: KL.hide, kind: KIND.cloth });
+  panel(C, add(bp, [-0.45, 3.0, 0.05]), add(bp, [0.45, 3.0, 0.05]), 1.45, L.lod >= 2 ? 3 : 6, L.lod >= 2 ? 4 : 8, 0.03, 0.04, seed + 12, [0, 0, 1]);
+  // Decals: the burnt ash bed under the fire, packed earth with worn footprints round the fire and on the dance ground.
+  if (L.lod <= 2) {
+    D.begin('ash bed', { layer: KL.stone, kind: KIND.ashBed });
+    surface(D, 4, segs, true, (ri, ci) => {
+      const a = (ci / segs) * Math.PI * 2;
+      const wob = 0.12 * noise2(a * 2.3, 0, seed + 8);
+      const rad = [0, 0.7, 1.05 + wob, 1.55 + wob * 2][ri];
+      return { p: [Math.sin(a) * rad, 0.025, Math.cos(a) * rad], u: Math.sin(a) * rad, v: Math.cos(a) * rad, eb: [1, 1, 0.8, 0][ri] };
+    }, (p) => [p[0], p[1] - 1, p[2]], () => [0, 0, 0]);
+    const ground = (name: string, cz: number, r0: number, r1: number, strength: number): void => {
+      D.begin(name, { layer: KL.turf, kind: KIND.trample });
+      surface(D, 3, segs, true, (ri, ci) => {
+        const a = (ci / segs) * Math.PI * 2;
+        const wob = 0.25 * noise2(a * 1.7, cz, seed + 4);
+        const rad = [r0, (r0 + r1) / 2, r1 + wob][ri];
+        return { p: [Math.sin(a) * rad, 0.02, cz + Math.cos(a) * rad], u: Math.sin(a) * rad, v: cz + Math.cos(a) * rad, eb: [strength, strength, 0][ri] };
+      }, (p) => [p[0], p[1] - 1, p[2]], () => [0, 0, cz]);
+    };
+    ground('fire ground', 0, 1.45, 3.3, 0.75);
+    ground('dance ground', CL.danceZ / 100, 0.01, CL.danceR / 100 + 0.8, 0.9);
+  }
+  return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke: [], flames: [], hearth: [0, 0.4, 0] };
+}
+
+/** A rough standing stone: rows up its height, an oval section with noise, a rounded top. Returns its inner face. */
+function standingStone(O: Builder, at: V3, inward: V3, h: number, w: number, t: number, seed: number, L: LodOpts): (s: number, y: number) => { p: V3; n: V3 } {
+  const side = norm(cross([0, 1, 0], inward));
+  const sink = 0.28;
+  const rows = [12, 8, 6, 4][L.lod];
+  const cols = [20, 14, 10, 6][L.lod];
+  const lean = (rng(seed)() - 0.5) * 0.08;
+  const sec = (y: number): number => {
+    const k = y / h;
+    const top = k > 0.8 ? Math.sqrt(Math.max(0, 1 - ((k - 0.8) / 0.2) ** 2)) : 1;
+    return (1 - 0.22 * k) * (0.15 + 0.85 * top);
+  };
+  const noiseAt = (c: number, y: number): number => 1 + 0.1 * noise2(c * 2.1 + seed, y * 1.4, seed) + 0.04 * noise2(c * 6.3, y * 5.1, seed + 3);
+  const point = (c: number, y: number): V3 => {
+    const k = sec(y) * noiseAt(c, y);
+    return add(add(at, [0, y, 0]), add(mul(side, Math.cos(c) * w * k + lean * y), mul(inward, Math.sin(c) * t * k)));
+  };
+  O.begin('standing stone', { layer: KL.stone, kind: KIND.solid, grounded: true, sink, tint: [1.02, 1.02, 0.98] });
+  const from = O.count;
+  surface(O, rows + 1, cols, true, (ri, ci) => {
+    const y = -sink + ((h + sink) * ri) / rows;
+    const c = (ci / cols) * Math.PI * 2;
+    return { p: point(c, Math.min(h, y)), u: (c * (w + t)) / 2, v: y };
+  }, (p) => [at[0], p[1], at[2]], () => at);
+  // Lichen and weathering: lighter, greener patches; darker towards the ground.
+  O.retint(from, (p, _n, tt) => {
+    const li = Math.max(0, noise2(p[0] * 3.1 + p[2] * 2.3, p[1] * 2.7, seed + 5) - 0.55) * 1.6;
+    const low = Math.max(0, 0.35 - p[1]) * 1.2;
+    return [tt[0] * (1 + li * 0.15 - low), tt[1] * (1 + li * 0.25 - low), tt[2] * (1 - li * 0.1 - low)];
+  });
+  // The inner face at lateral offset s (m) and height y: the surface point and its outward direction.
+  return (s: number, y: number) => {
+    const cc = Math.acos(Math.max(-1, Math.min(1, s / (w * sec(y)))));
+    return { p: point(cc, y), n: inward };
+  };
+}
+
+/** A flat spiral of glowing groove laid on a surface: centre (s0, y0) on face(), turns, outer radius (m). */
+function spiralGroove(O: Builder, face: (s: number, y: number) => { p: V3; n: V3 }, s0: number, y0: number, turns: number, rOut: number, seed: number, strength: number, sides: number): void {
+  O.begin('spirit spiral', { layer: KL.stone, kind: KIND.spirit, tint: [0.55, 0.16, 0.08], extraB: strength });
+  const n = Math.round(turns * 18);
+  const pts: V3[] = [];
+  for (let k = 0; k <= n; k++) {
+    const t = k / n;
+    const a = t * turns * Math.PI * 2 + seed;
+    const rr = 0.02 + (rOut - 0.02) * t;
+    const f = face(s0 + Math.cos(a) * rr, y0 + Math.sin(a) * rr);
+    pts.push(add(f.p, mul(f.n, 0.004)));
+  }
+  tube(O, pts, pts.map(() => 0.013), sides, pts[0]);
+}
+
+/** The Spirit Circle (3 x 3 cells): a horseshoe of standing stones with carved spirals, the totem at the back. */
+function buildCircle(L: LodOpts, seed: number): HutModel {
+  const parts: PartInfo[] = [];
+  const O = new Builder(parts), C = new Builder(parts), D = new Builder(parts);
+  const SL = CIRCLE_LAYOUT;
+  const step = Math.PI / 30;
+  const stones = circleStones();
+  const tops: V3[] = [];
+  stones.forEach((s, k) => {
+    const a = s.a * step;
+    const at: V3 = [s.x / 100, 0, s.z / 100];
+    const inward: V3 = [-Math.sin(a), 0, -Math.cos(a)];
+    const r = rng(seed + k * 17);
+    const h = s.h / 100, w = 0.42 + r() * 0.12, t = 0.24 + r() * 0.06;
+    const face = standingStone(O, at, inward, h, w, t, seed + 300 + k, L);
+    tops.push([at[0], h - 0.15, at[2]]);
+    if (L.lod <= 1) spiralGroove(O, face, (r() - 0.5) * 0.1, h * (0.5 + r() * 0.1), 2.3, 0.2 + r() * 0.04, k * 1.3, 0.22, L.lod === 0 ? 4 : 3);
+  });
+  // The totem at the back: a carved pole, the tribe animal (a bison head with horns) on top, a mask below it,
+  // grooves that glow turquoise, rope bands, streamers.
+  const tp: V3 = [Math.sin(SL.totemA * step) * (SL.totemR / 100), 0, Math.cos(SL.totemA * step) * (SL.totemR / 100)];
+  const H = 4.1;
+  const rad = (y: number): number => 0.27 - 0.035 * (y / H);
+  O.begin('totem pole', { layer: KL.carved, kind: KIND.carved, grounded: true, sink: 0.3, tint: [0.9, 0.82, 0.72] });
+  const polePts: V3[] = [];
+  for (let k = 0; k <= 8; k++) polePts.push(add(tp, [0, -0.3 + ((H + 0.3) * k) / 8, 0]));
+  tube(O, polePts, polePts.map((p) => rad(p[1])), L.sides + 5, tp, true, 1, 0, seed);
+  const front: V3 = [0, 0, 1];
+  // A point on the pole's front: lateral s (m along the surface), height y.
+  const poleFace = (s: number, y: number): { p: V3; n: V3 } => {
+    const r0 = rad(y);
+    const ang = s / r0;
+    const n: V3 = [Math.sin(ang), 0, Math.cos(ang)];
+    return { p: add(add(tp, [0, y, 0]), mul(n, r0)), n };
+  };
+  for (const y of [1.0, 2.25, 3.25]) {
+    O.begin('totem band', { layer: KL.rope, kind: KIND.solid });
+    lashing(O, add(tp, [0, y, 0]), [0, 1, 0], rad(y), 0.1, L.sides + 3);
+  }
+  // The mask: a broad oval face standing out from the pole, brow and nose ridges, glowing eyes.
+  const maskC = add(tp, [0, 2.72, rad(2.72) * 0.75]);
+  O.begin('totem mask', { layer: KL.carved, kind: KIND.carved, tint: [0.95, 0.86, 0.74] });
+  stone(O, maskC, 0.27, 0.36, 0.13, seed + 401, L.lod <= 1 ? 1 : 0, 0);
+  O.begin('totem brow', { layer: KL.carved, kind: KIND.carved, tint: [0.85, 0.76, 0.66] });
+  stone(O, add(maskC, [0, 0.12, 0.1]), 0.24, 0.05, 0.05, seed + 402, 0, 0);
+  stone(O, add(maskC, [0, -0.06, 0.12]), 0.05, 0.12, 0.06, seed + 403, 0, 0);
+  for (const sx of [-1, 1]) {
+    O.begin('totem eye', { layer: KL.stone, kind: KIND.spirit, tint: [0.05, 0.08, 0.08], extraB: 1 });
+    stone(O, add(maskC, [sx * 0.11, 0.04, 0.11]), 0.06, 0.025, 0.025, seed + 404 + sx, 0, 0);
+  }
+  // The bison head: skull and muzzle carved from the pole's top, long horns, glowing eyes and grooves.
+  const headC = add(tp, [0, 3.78, 0.08]);
+  O.begin('totem bison', { layer: KL.carved, kind: KIND.carved, tint: [0.92, 0.84, 0.72] });
+  stone(O, headC, 0.34, 0.33, 0.3, seed + 410, L.lod <= 1 ? 1 : 0, 0);
+  stone(O, add(headC, [0, -0.2, 0.24]), 0.2, 0.2, 0.2, seed + 411, L.lod <= 1 ? 1 : 0, 0);
+  for (const sx of [-1, 1]) {
+    O.begin('totem horn', { layer: KL.daub, kind: KIND.solid, tint: [1.15, 1.06, 0.9] });
+    const hp: V3[] = [];
+    for (let k = 0; k <= 6; k++) {
+      const t = k / 6;
+      hp.push(add(headC, [sx * (0.28 + 0.42 * t), 0.1 + 0.36 * t * t, 0.05 - 0.1 * t]));
+    }
+    tube(O, hp, hp.map((_, k) => 0.085 - 0.07 * (k / 6)), L.sides + 1, headC);
+    O.begin('totem bison eye', { layer: KL.stone, kind: KIND.spirit, tint: [0.05, 0.08, 0.08], extraB: 1 });
+    stone(O, add(headC, [sx * 0.17, 0.02, 0.27]), 0.035, 0.03, 0.025, seed + 420 + sx, 0, 0);
+  }
+  if (L.lod <= 2) {
+    // Glowing grooves: down from the bison's eyes, a spiral under the mask, a zigzag lower down.
+    for (const sx of [-1, 1]) {
+      O.begin('spirit groove', { layer: KL.stone, kind: KIND.spirit, tint: [0.06, 0.1, 0.1], extraB: 1 });
+      const g: V3[] = [];
+      for (let k = 0; k <= 6; k++) g.push(add(headC, [sx * (0.17 + 0.03 * Math.sin(k)), -0.06 - 0.08 * k, 0.27 - 0.02 * k]));
+      tube(O, g, g.map(() => 0.016), Math.max(3, L.sides - 1), headC);
+    }
+    spiralGroove(O, poleFace, 0, 1.95, 2.2, 0.19, 0.4, 1, Math.max(3, L.sides - 1));
+    O.begin('spirit zigzag', { layer: KL.stone, kind: KIND.spirit, tint: [0.06, 0.1, 0.1], extraB: 0.8 });
+    const z: V3[] = [];
+    for (let k = 0; k <= 8; k++) {
+      const f = poleFace((k % 2 ? 0.09 : -0.09), 1.55 - k * 0.07);
+      z.push(add(f.p, mul(f.n, 0.004)));
+    }
+    tube(O, z, z.map(() => 0.014), Math.max(3, L.sides - 1), z[0]);
+  }
+  if (L.lod <= 1) {
+    // Streamers from the horns, rope swags to the two nearest stones with tassels; an offering bowl and a skull.
+    for (const sx of [-1, 1]) {
+      C.begin('totem streamer', { layer: KL.hide, kind: KIND.cloth });
+      const at = add(headC, [sx * 0.55, 0.2, 0.02]);
+      panel(C, add(at, [-0.04, 0, 0]), add(at, [0.04, 0, 0]), 0.75, 1, 5, 0.0, 0.02, seed + 430 + sx, front);
+    }
+    const pair = [stones.length / 2 - 1, stones.length / 2].map((k) => tops[k]);
+    for (const top of pair) {
+      O.begin('rope swag', { layer: KL.rope, kind: KIND.solid });
+      const a0 = add(tp, [Math.sign(top[0]) * rad(3.0), 3.0, 0]);
+      const pts: V3[] = [];
+      for (let k = 0; k <= 10; k++) {
+        const t = k / 10;
+        const p = lerp3(a0, top, t);
+        pts.push(add(p, [0, -0.45 * Math.sin(t * Math.PI), 0]));
+      }
+      tube(O, pts, pts.map(() => 0.018), 4, a0);
+      for (let k = 2; k <= 8; k += 2) {
+        C.begin('swag tassel', { layer: KL.hide, kind: KIND.cloth });
+        const p = pts[k];
+        panel(C, add(p, [-0.035, 0, 0]), add(p, [0.035, 0, 0]), 0.3, 1, 3, 0, 0.01, seed + 440 + k, front);
+      }
+    }
+    pot(O, add(tp, [0.15, 0, 0.62]), 0.1, 0.19, seed + 450, -1, L.seg(16));
+    for (let k = 0; k < 5; k++) {
+      O.begin('offering stone', { layer: KL.stone, kind: KIND.spirit, tint: [0.25, 0.62, 0.58], extraB: 0.45 });
+      const rr = rng(seed + 460 + k);
+      stone(O, add(tp, [0.15 + (rr() - 0.5) * 0.18, 0.1, 0.62 + (rr() - 0.5) * 0.18]), 0.035, 0.028, 0.035, seed + 470 + k, 0, rr() * 3);
+    }
+    skull(O, add(tp, [-0.42, 0.1, 0.55]), [0.4, 0, 1], 0.9, -1, 0);
+  }
+  // Bare packed earth inside.
+  if (L.lod <= 2) {
+    const segs = L.seg(28);
+    D.begin('circle ground', { layer: KL.turf, kind: KIND.trample });
+    surface(D, 3, segs, true, (ri, ci) => {
+      const a = (ci / segs) * Math.PI * 2;
+      const wob = 0.3 * noise2(a * 1.9, 0, seed + 6);
+      const rr = [0.01, 2.4, 3.9 + wob][ri];
+      return { p: [Math.sin(a) * rr, 0.02, Math.cos(a) * rr], u: Math.sin(a) * rr, v: Math.cos(a) * rr, eb: [0.6, 0.6, 0][ri] };
+    }, (p) => [p[0], p[1] - 1, p[2]], () => [0, 0, 0]);
+  }
+  return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke: [], flames: [], hearth: [tp[0], 2.0, tp[2] + 0.5] };
+}
+
 /** All Hut models: [model][lod]. Seeded so the same seed gives the same kit. */
 export function buildHutModels(seed = 6): HutModel[][] {
   const out: HutModel[][] = [];
-  for (const m of [0, 1, 2]) {
+  for (const m of [0, 1, 2, 3, 4]) {
     const row: HutModel[] = [];
     for (let lod = 0; lod < LODS; lod++) {
       const L = lodOpts(lod);
-      row.push(m === 0 ? buildSmall(L, seed) : m === 1 ? buildAnnex(L, seed + 1) : buildLarge(L, seed + 2));
+      const builders = [buildSmall, buildAnnex, buildLarge, buildCampfire, buildCircle];
+      row.push(builders[m](L, seed + m));
     }
     out.push(row);
   }

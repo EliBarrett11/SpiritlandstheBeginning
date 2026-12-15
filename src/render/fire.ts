@@ -2,11 +2,12 @@
  * Step 7e: fire. The Emberthrower's flames in the palms, thrown fireballs (an arc, a trail, a burst where they land),
  * a flame trail on a swipe, and the Shade's ground fires. All particles, CPU-simulated, in two instanced meshes:
  * flames and embers (additive, bright, so the bloom carries the glow) and smoke (normal blending, soft, dark).
- * No lights: point lights cost every lit pixel (step 7d), and the bloom reads as the glow at game zoom.
+ * Step 8: they light their surroundings through the shared fire light list (fireLight.ts): palms, fireballs, ground fires.
  */
 import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
 import { R } from './terrainMath';
+import type { FireSource } from './fireLight';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const { instanceColor, length, smoothstep, uv: uvNode, float } = tsl as any;
@@ -131,8 +132,25 @@ export class FireFx {
     this.smoke.add({ x: x.clone(), v: this.rnd(0.3).clone(), age: 0, life, size, grow: size * 1.4, c0: SMOKE0, c1: SMOKE1, up: 0.9, drag: 1.2 });
   }
 
+  /** Step 8: palms burning since the last update (for the light list). */
+  private palms: { at: THREE.Vector3; s: number }[] = [];
+  private lastPalms: { at: THREE.Vector3; s: number }[] = [];
+
+  /** Step 8: this frame's fire lights: burning palms, fireballs in flight, ground fires. */
+  lights(out: FireSource[]): void {
+    let k = 0;
+    for (const p of this.lastPalms) out.push({ x: p.at.x, y: p.at.y, z: p.at.z, r: 3.2 * p.s, g: 1.3 * p.s, b: 0.35 * p.s, range: 5, flicker: 0.35, seed: k++ * 1.7 });
+    for (const b of this.balls) out.push({ x: b.x.x, y: b.x.y, z: b.x.z, r: 14, g: 5.5, b: 1.4, range: 9, flicker: 0.25, seed: k++ * 1.7 });
+    for (const z of this.blazes) {
+      const s = Math.min(1, z.t / 0.8) * Math.min(1, (z.life - z.t) / 1.5) * z.size;
+      const up = this.t.copy(z.at).normalize();
+      out.push({ x: z.at.x + up.x * 0.6, y: z.at.y + up.y * 0.6, z: z.at.z + up.z * 0.6, r: 22 * s, g: 8.5 * s, b: 2.2 * s, range: 11, flicker: 0.4, seed: k++ * 1.7 });
+    }
+  }
+
   /** Flames in a palm this frame (strength 0..1; dt for the rate). */
   palm(at: THREE.Vector3, strength: number, dt: number): void {
+    if (strength > 0.05 && this.palms.length < 16) this.palms.push({ at: at.clone(), s: strength });
     const n = Math.random() < strength * dt * 70 ? 1 + (Math.random() < strength * 0.5 ? 1 : 0) : 0;
     for (let i = 0; i < n; i++) this.flame(this.t.copy(at).add(this.rnd(0.05)), this.rnd(0.2), 0.05 + 0.07 * strength, 0.35 + Math.random() * 0.25, 2.6);
     if (Math.random() < strength * dt * 1.5) this.smokePuff(this.t.copy(at).addScaledVector(at.clone().normalize(), 0.25), 0.08, 1.6);
@@ -174,6 +192,8 @@ export class FireFx {
   }
 
   update(dt: number, camera: THREE.Camera): void {
+    this.lastPalms = this.palms;
+    this.palms = [];
     for (let i = this.balls.length - 1; i >= 0; i--) {
       const b = this.balls[i];
       b.t += dt;

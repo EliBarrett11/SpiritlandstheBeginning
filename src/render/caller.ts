@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
 import { loadTerrainTextures, type TerrainTextures } from './terrainTextures';
 import { SHADOW_LAYER, TRIBE_DYES } from './buildings';
+import { FIRE_SHADOW_LAYER, type FireSource } from './fireLight';
 import { R } from './terrainMath';
 import { applyLayers, applyLook, blendPose, halfToFloat, skeleton, type KinAnim, type Q4, type Skeleton, type V3 } from './kinPose';
 import { mixPoses } from './kinRagdoll';
@@ -342,6 +343,8 @@ export class CallerView {
   /** Render-only tribe overrides (debug key T cycles the mask and dye). */
   readonly tribeOf = new Map<number, number>();
   readonly lights: THREE.PointLight[] = [];
+  /** Step 8: the spirit lights for the shared fire light list (fireLight.ts), nearest the camera first. */
+  readonly spiritLights: FireSource[] = [];
   readonly fx = new SpiritFx();
   stats: CallerStats = { callers: 0, drawn: 0, far: 0, poseMs: 0, lightMs: 0, particles: 0, lightsOn: 0, triangles: 0 };
   /** The viewer (unit viewer): one Spiritcaller and the four masks on turntables, or null. */
@@ -357,7 +360,7 @@ export class CallerView {
   private frameNo = 0;
   private time = 0;
   private readonly v = new THREE.Vector3();
-  constructor(private readonly a: CallerAssets, private readonly ground: (x: number, y: number, z: number) => number, lights = MAX_LIGHTS) {
+  constructor(private readonly a: CallerAssets, private readonly ground: (x: number, y: number, z: number) => number, lights = 0) {
     this.group.name = 'spiritcallers';
     this.lightGroup.name = 'spirit-lights';
     this.manifest = a.manifest;
@@ -375,6 +378,7 @@ export class CallerView {
     for (let lod = 0; lod < 2; lod++) this.batches.push(this.makeBatch(lod, mat, `caller-${lod}`, false));
     this.shadow = this.makeBatch(1, mat, 'caller-shadow', true);
     this.shadow.mesh.layers.set(SHADOW_LAYER);
+    this.shadow.mesh.layers.enable(FIRE_SHADOW_LAYER);
     for (let i = 0; i < lights; i++) {
       const l = new THREE.PointLight(SPIRIT, 0, 4, 2);
       l.castShadow = false;
@@ -835,6 +839,14 @@ export class CallerView {
     }
     // The lights go to the callers nearest the camera.
     want.sort((x, y) => x.c.feet.distanceTo(cam) - y.c.feet.distanceTo(cam));
+    // Step 8: her light joins the shared fire light list (no point lights of her own any more).
+    this.spiritLights.length = 0;
+    for (const w of want) {
+      if (w.light <= 0.001) continue;
+      const p = w.c.crystal.clone().addScaledVector(w.c.dir, 0.15);
+      const k = w.light;
+      this.spiritLights.push({ x: p.x, y: p.y, z: p.z, r: SPIRIT.r * k, g: SPIRIT.g * k, b: SPIRIT.b * k, range: w.dist, flicker: 0.08, seed: w.c.id * 0.37 });
+    }
     this.lights.forEach((l, i) => {
       const w = want[i];
       if (!w) { l.intensity = 0; return; }

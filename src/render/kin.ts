@@ -4,10 +4,12 @@ import { loadTerrainTextures, type TerrainTextures } from './terrainTextures';
 import { decodeBC3 } from './bcDecode';
 import { CUTOUT_LAYER } from './trees';
 import { SHADOW_LAYER, TRIBE_DYES } from './buildings';
+import { FIRE_SHADOW_LAYER } from './fireLight';
 import { HAIR_TONES, kinLook, SKIN_TONES, type KinLook } from './kinLook';
 import { R } from './terrainMath';
 import { applyLayers, applyLook, blendPose, legacyBlendPose, halfToFloat, linkRatios, qmul, qrot, skeleton, type KinAnim, type Layers, type Q4, type Skeleton, type V3 } from './kinPose';
 import { ROLE_EMBER, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
+import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT, EVE_WATCH } from '../sim/units';
 import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, REACT_BLOCK, type Unit } from '../sim/units';
 import { faceDown, mixPoses, movePose, ragdollPose, startRagdoll, stepRagdoll, type Ragdoll } from './kinRagdoll';
 import { chopPlacement, lowPoints, propTip, tipTrack, type Placement } from './kinProps';
@@ -693,6 +695,11 @@ interface Person {
   lift: number;
   sink: number;
   fadeMul: number;
+  /** Step 8: the evening routine's state (rules' EVE_*), the stance it holds (sitting, warming hands) and the fade
+   *  going in at a Hut door (1 outside .. 0 inside). */
+  eve: number;
+  eveStance: string | null;
+  eveFade: number;
   chopW: number;
   /** Effects: the base work clip and its frame last time (to catch strokes), last footfall phase, last ripple. */
   evName: string;
@@ -855,6 +862,7 @@ export class KinView {
       this.batches.push(row);
       const sb = this.makeBatch(b, 2, crowd, `kin-shadow-${b}`, true);
       sb.mesh.layers.set(SHADOW_LAYER);
+      sb.mesh.layers.enable(FIRE_SHADOW_LAYER); // step 8: the campfire's shadow too
       sb.mesh.receiveShadow = false;
       this.shadowBatches.push(sb);
       const nl = this.manifest.bodies[b].lods.length;
@@ -868,6 +876,7 @@ export class KinView {
           rows.push(row);
           const gs = this.makeBatch(b, 3 + 3 * r + 2, crowd, `gear-shadow-${b}-${r + 1}`, true);
           gs.mesh.layers.set(SHADOW_LAYER);
+          gs.mesh.layers.enable(FIRE_SHADOW_LAYER);
           gs.mesh.receiveShadow = false;
           shadows.push(gs);
         }
@@ -1067,7 +1076,7 @@ export class KinView {
 
     // Animation state and detail level per person.
     const cam = camera.position;
-    const list = [...this.people.values()];
+    let list = [...this.people.values()];
     let tRag = 0;
     let tFire = 0;
     this.ragdolls = 0;
@@ -1095,6 +1104,8 @@ export class KinView {
     this.fx.update(dt, this.ground);
     this.fxMs = performance.now() - tf;
     this.ragdollMs = tRag;
+    // Step 8: people inside their Huts are not drawn (and don't take close-detail slots).
+    list = list.filter((p) => p.fadeMul > 0.002);
     let poseMs = 0;
     // Nearest first: the closest MAX_POSED get the close treatment.
     const dist = new Map<Person, number>();
@@ -1259,7 +1270,7 @@ export class KinView {
       wading: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), ragAcc: 0, wantRag: false, gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null,
-      lift: 0, sink: 0, fadeMul: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
+      lift: 0, sink: 0, fadeMul: 1, eve: 0, eveStance: null, eveFade: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
     };
   }
 
@@ -1309,7 +1320,10 @@ export class KinView {
       p.laughT = Math.min(p.laughT, -3);
     }
     const c = p.carrying;
-    if (viewerClip === 'auto' && this.bodyRows(p, dt)) return;
+    const body = viewerClip === 'auto' && this.bodyRows(p, dt);
+    p.eveFade = Math.max(0, Math.min(1, p.eveFade + (p.eve === EVE_INSIDE ? -dt : dt) / 1.2));
+    p.fadeMul *= p.eveFade;
+    if (body) return;
     if (viewerClip !== 'auto') {
       // The viewer holds one clip (gait clips play at the slider's speed).
       const clip = this.clip[viewerClip];
@@ -1455,7 +1469,23 @@ export class KinView {
       p.ust = u.state;
     }
     p.secLeft = Math.max(0, (u.stateT - alpha) * 0.1);
-    const act = u.order === ORDER_ACT ? u.act : 0;
+    // Step 8: the evening routine: dancers dance (the circle dance), those on the log seats sit facing the fire,
+    // the night watch warms its hands; someone going in at a Hut door fades out (and back in at dawn).
+    const eve = u.activity === ACT_EVENING ? u.eve : 0;
+    p.eve = eve;
+    const eveSt = p.ust !== ALIVE || u.walking ? null : eve === EVE_SEAT ? 'kneel' : eve === EVE_WATCH ? 'tie' : null;
+    if (eveSt !== p.eveStance) {
+      if (p.eveStance && p.stance === p.eveStance) {
+        p.stance = null;
+        p.faceTo = null;
+      }
+      if (eveSt && !p.stance) {
+        p.stance = eveSt;
+        if (eveSt === 'kneel') p.faceTo = new THREE.Vector3(u.face[0], u.face[1], u.face[2]).normalize().multiplyScalar(R);
+      }
+      p.eveStance = eveSt;
+    }
+    const act = u.order === ORDER_ACT ? u.act : eve === EVE_DANCE && u.acting ? DO_DANCE : 0;
     if (act !== p.act) {
       // Leaving prayer: rise (unless walking off at once); starting it: kneel first.
       if (p.act === DO_PRAY && p.ust === ALIVE) p.ov = { name: 'rise', t: 0 };

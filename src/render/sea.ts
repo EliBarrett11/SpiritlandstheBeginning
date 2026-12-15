@@ -204,7 +204,19 @@ export class Sea {
     const glint = sunCol.mul(gl).mul(0.5);
     // A little glow in the surf (spray and light scattered inside the foam), so it stays white in a cliff's shade.
     const spray = sunCol.mul(surf.mul(foam).mul(0.06)).mul(sunUp.mul(0.85).add(0.15));
-    mat.emissiveNode = refl.mul(fres).mul(float(1).sub(foam)).add(glint).add(spray);
+    // Step 8: the moon's path on the sea at night: the same soft path and glitter, cool and faint, only with the
+    // moon up and the sun down.
+    const moonDir = atmo.uMoonDir;
+    const hm = normalize(view.add(moonDir));
+    const ndm = clamp(dot(nrm, hm), 0, 1);
+    const mPath = exp(ndm.sub(1).mul(wide.mul(0.8)));
+    const mSpark = exp(clamp(dot(nS, hm), 0, 1).sub(1).mul(2200)).mul(exp(ndm.sub(1).mul(wide.mul(0.2))));
+    const fMoon = float(0.02).add(float(0.98).mul(pow(float(1).sub(clamp(dot(view, hm), 0, 1)), 5)));
+    const moonOn = smoothstep(-0.02, 0.08, dot(up, moonDir)).mul(smoothstep(0.05, -0.12, dot(up, sunDir)));
+    const msp = mSpark.mul(fMoon).mul(60);
+    const mGl = mPath.mul(fMoon).mul(4).add(msp.div(msp.mul(0.45).add(1))).mul(moonOn).mul(float(1).sub(foam));
+    const moonGlint = vec3(0.62, 0.72, 0.9).mul(mGl).mul(1.6);
+    mat.emissiveNode = refl.mul(fres).mul(float(1).sub(foam)).add(glint).add(spray).add(moonGlint);
     mat.opacityNode = clamp(fres.add(notF.mul(max(body, foam))).add(gl.mul(0.5)), 0, 1);
 
     this.mesh = new THREE.Mesh(geo, mat);

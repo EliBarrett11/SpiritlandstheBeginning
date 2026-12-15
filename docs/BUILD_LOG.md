@@ -4,6 +4,59 @@ Newest entry at the top.
 
 ---
 
+## Step 8: the firelit evening and night village (2026-12-15)
+
+**What was built** (the last step of the vertical slice). Live: https://elibarrett11.github.io/SpiritlandstheBeginning/ (shows v8). Press **Y** to play evening into night (16:30 to 23:00 in ~90 s, then it holds), **L** to put logs on the nearest Campfire, **T** for the full day, `?time=21.00` to start at night.
+
+- **Campfire and Spirit Circle** (`src/render/hutKit.ts`: `buildCampfire`, `buildCircle`; batched, LODs, grounded, tribe dye; in the building viewer under "Building"). Campfire (2 x 2 cells): sooted stone ring, ash bed, charcoal, a lean-to of half-burnt logs with ember patches, six log seats with hides, antlers, pots, firewood, a tribe banner, a packed-earth dance ground with footprints. Spirit Circle (3 x 3 cells): a horseshoe of 8 standing stones (2-2.5 m) with faint carved spirals, open to the village centre; a carved totem with the tribe's bison head and mask; turquoise glow only in the carvings and faintly in the spirals, pulsing slowly.
+- **Rules** (`src/sim`): one Campfire and one Spirit Circle per village, placed deterministically (`placeVillageSites`); a day clock (`dayClock.ts`, the `clock` command, in the checksum); the evening routine (`gathering.ts`, `units.ts`): from dusk ~47 % of each village walk to the fire: seated on the logs, standing in talk rings, a circle dance; the Spiritcaller nearby. After 22:00 they drift home (jogging if far) and fade out at their doors; Hut lights go out one by one until about a third remain; a few keep watch. Wind is shared (rules seed).
+- **Shared fire light** (`src/render/fireLight.ts`): up to 32 nearest lights in one GPU buffer, one TSL light node for every lit material (wrapped diffuse, a small specular glint on wet sand and the sea, a warm rim on skin), falloff (1-(d/r)^4)^2/(d^2+1), exactly zero at the range; the CPU culls by range sphere against the view and by distance, nearest first. Sources: Campfires (warm, ~14 m, flicker, brighter with fuel), lit Hut doors (dim), Emberthrower palms and fireballs, Shade ground fires, the Spirit Circle (turquoise, 6 m), the Spiritcaller's spirit light. Pixels out of a light's range skip it (an `If` in the loop: 1.23 to 0.70 ms GPU at close zoom).
+- **Fire shadow:** the nearest Campfire within 55 m of the camera casts real shadows (point light, 512 cube map, buildings and people on layer 3); it cross-fades with the shared list so nothing pops.
+- **Evening and night light:** a grade table by sun height (golden hour, sunset, blue hour, night; `GRADE_TABLE` in `post.ts`): shadow and highlight tints, saturation, contrast, exposure, bloom; the eye adapts slowly; a brighter moonlit night floor so the night reads. Ground mist (analytic height fog in the haze pass: hollows, sea, below cliffs; moonlit, warm near the shadowed fire). The moon's path on the sea. Fireflies (24 spots by trees near water). From space: each fire and lit door is a warm point that stays a few pixels wide, the day-night line is visible, the night side never black.
+- **Effects** (`src/render/campfireFx.ts`, instanced): 9 layered flame tongues per fire (height follows fuel; logs added with L flare up and burn back down to embers), sparks with gusts and cooling, smoke columns lit warm below and moonlit above (they fade out within 2.5-7 m of the camera, so never over the camera at the closest zoom), heat shimmer over the nearest fire only (post), a breathing ember bed, ash decal, soot on the ring stones, spirit motes at the totem (no beams).
+
+**Tests:** `npm test` **177 of 177 pass** (25 files). New: `test/evening.test.ts` (one Campfire and Circle per village; deterministic checksums to 23:30; at 21:00 52-60 % of each village within 12 m of its Campfire, seated and dancing; at 23:30 >80 % inside, nobody outside the friendly area, 20-50 % of Huts lit) and `test/firelight.test.ts` (falls to exactly zero at the range, smoothly; nearest 32 kept; off-screen and far lights culled). Updated: hutKit grounding (new parts), buildings (site cells).
+
+**Perf** (RTX 4070 Ti SUPER, WebGPU, 2560 x 1440; `npm run perf:night` → `docs/perf/step-08.json`; 400 units in the 7e mix, 4 villages, 60 Huts, 21:00, all fires lit, the routine running; GPU costs = part off vs on, about ±0.3 ms noise)
+
+| zoom | fps | worst frame ms | GPU ms | fire light | fire shadow | effects | mist | Kin + warriors |
+|---|---|---|---|---|---|---|---|---|
+| closest | 59.95 | 16.8 | 9.87 | 0.70 | 0.50 | below noise | below noise | 3.26 |
+| mid (70 m) | 59.95 | 16.8 | 6.19 | 0.19 | 0 (off at mid) | below noise | below noise | 0.55 |
+| planet (700 m) | 59.95 | 16.8 | 3.98 | 0 | 0 | below noise | below noise | 0.04 |
+
+CPU per frame: fire light 0.02 ms, effects 0.01 ms, mist 0.01 ms. Budgets (fire light ≤1.0, shadow ≤1.0, effects ≤0.6, mist ≤0.3, Kin + warriors ≤~4) all met.
+
+**Night flight village ↔ space** (4 passes, `docs/perf/step-08-flight.json`): 59.89 fps average, 1 % low 54.5; **worst 33.4 ms, 4 of 4317 frames over 20 ms**, all in the first pass (render CPU 15-36 ms in the frame before: first-use pipeline compiles as new things come into view; passes 2-4 had none). One earlier run had a single 200 ms frame, also in its first pass. **The <20 ms worst-frame gate is not met on the first flight**; see notes.
+
+**Shots** (`docs/shots/step-08/`, `npm run shots:night`): `village-1630.png`, `village-1900.png`, `village-1945.png`, `village-2100.png`, `village-2330.png`, `campfire-close-2100.png`, `spirit-circle-night.png`, `planet-night.png`, `compare-night.png` (r2-2 left, game right). **Videos** (~16 s, 1280 x 720): `video-evening-into-night.webm` (17:30 to 22:00, sped up), `video-campfire-close.webm` (logs added at 5 s), `video-night-flight.webm`.
+
+**Honest verdict vs r2-2:** the idea is there (people round a firelit dance ground, long shadows from the fire, lit Hut doors, the turquoise Circle), but the game is clearly darker and emptier. r2-2 has a moonlit blue fill on every surface, thick smoke from every Hut roof, low mist rolling through, a moonlit sea in view and much richer Hut silhouettes; ours reads mostly as a pool of fire light on black ground. The fire light, its shadows and the grade are the strongest parts; the night fill light, the mist (too faint to see in this view) and the Huts' glow are the weakest. No new textures this step (code stand-ins only).
+
+**Vertical slice complete: checklist**
+- [x] Planet (radius 200 m, flight from space to the ground)
+- [x] Terrain (heights, cliffs, ground materials)
+- [x] Sky and light (atmosphere, sun, moon, day cycle, now evening and night)
+- [x] Sea (waves, shore, now the moon's path)
+- [x] Trees and grass
+- [x] Buildings (Huts, now the Campfire and Spirit Circle)
+- [x] Kin (life, work, warriors, the Spiritcaller, clothes and hair)
+- [x] Campfire and night (fire light, shadow, effects, the evening routine); the first-flight hitch is still open (below)
+
+**Notes for Elliott**
+- The first flight from the village to space at night has a few 33 ms frames (once, a 200 ms one): shader pipelines compiling the first time things are seen. Later flights are clean. A warm-up pass that pre-compiles at load should fix it; not done here (beyond this step). Say if you want it.
+- The night is brighter than before (moonlit floor and night exposure raised) but still much darker than r2-2. Tell me if you want it lighter.
+- Shots at 19:00 and 19:45 show the gathering starting. The evening video is sped up, but the people walk at normal speed, so fewer reach the fire during the clip.
+- `?firelight=0`, `?fireshadow=0` and `?mist=0` switch those parts off; `__game.night` and `__game.setClock(h, rate)` are the tool hooks.
+
+| time (min, approximate: the machine's clock was unreliable this session) | reading/planning | Campfire+Circle | firelight+shadow | evening/night light | effects | routine | tests | shots/perf | fixing | total |
+|---|---|---|---|---|---|---|---|---|---|---|
+| | 38 | 55 | 45 | 35 | 40 | 45 | 20 | 50 | 35 | 363 |
+
+Wasted time: the night smoke rendered white (its colour was day-scaled, ~30x brighter than the night scene) and took a while to find; one perf run was lost to Chrome throttling a hidden window (1000 ms frames); the first set of shots had a bad camera framing.
+
+---
+
 ## Animation viewer (2026-12-15)
 
 **What:** the unit viewer (`?view=unit`) is now an animation viewer. Live link after merge:

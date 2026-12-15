@@ -3,11 +3,14 @@ import { World, TICK_MS, DEFAULT_SEED } from './sim';
 import { createRenderer } from './render/gpu';
 import * as THREE from 'three/webgpu';
 import { aimLight, buildScene } from './render/scene';
-import { Atmosphere } from './render/atmosphereGpu';
+import { Atmosphere, mistU } from './render/atmosphereGpu';
 import { Sea, bakeHeightCube, lakeField } from './render/sea';
 import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighting';
-import { PostChain, type Effects } from './render/post';
-import { DAY_SECONDS, DEFAULT_HOUR, moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type V3 } from './render/timeOfDay';
+import { FireLights, FireShadow, type FireSource } from './render/fireLight';
+import { CampfireFx } from './render/campfireFx';
+import { PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
+import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
+import { moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type V3 } from './render/timeOfDay';
 import { GameCamera, type ViewSpec } from './render/camera';
 import { settings, saveSettings } from './ui/settings';
 import { KinView, loadKin } from './render/kin';
@@ -80,7 +83,15 @@ async function boot(): Promise<void> {
   const csm = setupSunShadows(sun);
   const home = villageDir(0).toArray() as V3;
   const timeParam = params.get('time');
-  const day = { hour: timeParam === null ? DEFAULT_HOUR : wrapHour(Number(timeParam)), running: false };
+  // Step 8: the time of day is the rules' clock (World.clock); the renderer follows it (between ticks too). Setting it
+  // goes through a command; until that runs, the hour asked for is shown.
+  const day = { hour: timeParam === null ? CLOCK.start / 3600 : wrapHour(Number(timeParam)), evening: false, pending: 0 };
+  const setClock = (hours: number, rate: number = world.clock.rate): void => {
+    day.hour = wrapHour(hours);
+    world.issue({ kind: 'clock', s: Math.round(day.hour * 3600) % DAY_S, rate });
+    day.pending = world.tick + 1;
+  };
+  if (timeParam !== null) setClock(day.hour, 0);
   const sunV = new THREE.Vector3();
   const moonV = new THREE.Vector3();
   const pole = new THREE.Vector3(...poleAxis(home));
@@ -145,6 +156,52 @@ async function boot(): Promise<void> {
   budget.register('Spirit light', 0.3);
   // Step 7e: fire (palm flames, fireballs, ground fires; CPU), inside the Units time too.
   budget.register('Fire', 0.3);
+  // Step 8: the shared fire light (every campfire, Hut door, flame and spirit light in one list) and real shadows
+  // from the nearest campfire.
+  budget.register('Fire light', 1.0);
+  budget.register('Fire shadow', 1.0);
+  const fireLights = new FireLights();
+  const fireShadow = new FireShadow(Number(params.get('fireshadow') ?? 512) || 512);
+  scene.add(fireLights, fireShadow.light);
+  const fireSrc: FireSource[] = [];
+  const fireIdx: number[] = [];
+  const fireOn = { light: params.get('firelight') !== '0', shadow: params.get('fireshadow') !== '0', mist: params.get('mist') !== '0', shimmer: true };
+  /** Each campfire's fuel (render only): 1 = a good fire; logs (the L key) push it up, it burns down to embers. */
+  const fuel = new Map<number, number>();
+  const fuelOf = (key: number): number => fuel.get(key) ?? 1;
+  // Step 8: flames, sparks, smoke and spirit motes over the campfires and the Spirit Circles.
+  budget.register('Effects', 0.6);
+  const campFx = new CampfireFx();
+  scene.add(campFx.group);
+  {
+    // Fireflies: by trees on low ground with water within a few metres (the shore, lakes), spread out, nearest the
+    // villages first.
+    const spots: { x: number; y: number; z: number; v: number }[] = [];
+    const t = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Vector3();
+    for (let k = 0; k < trees.total; k += 3) {
+      const p = trees.treeAt(k).pos;
+      t.set(p[0], p[1], p[2]);
+      const d = t.clone().normalize();
+      const h = heightField.groundDir(d.x, d.y, d.z);
+      if (h < 0.3 || h > 4) continue;
+      a.set(1, 0, 0).cross(d).normalize();
+      b.crossVectors(d, a);
+      let wet = false;
+      for (let s = 0; s < 8 && !wet; s++) {
+        const ang = (s / 8) * Math.PI * 2;
+        q.copy(d).addScaledVector(a, (Math.cos(ang) * 7) / R).addScaledVector(b, (Math.sin(ang) * 7) / R).normalize();
+        if (heightField.groundDir(q.x, q.y, q.z) < -0.2) wet = true;
+      }
+      if (!wet) continue;
+      let v = -2;
+      for (const vd of villageList) v = Math.max(v, vd[0] * d.x + vd[1] * d.y + vd[2] * d.z);
+      spots.push({ x: d.x * (R + h), y: d.y * (R + h), z: d.z * (R + h), v });
+    }
+    spots.sort((x, y) => y.v - x.v);
+    const keep: typeof spots = [];
+    for (const s of spots) if (keep.length < 24 && keep.every((o) => Math.hypot(o.x - s.x, o.y - s.y, o.z - s.z) > 25)) keep.push(s);
+    campFx.setFireflySpots(keep);
+  }
   const callers = new CallerView(await loadCaller(renderer, kinAssets, software), (x, y, z) => heightField.groundDir(x, y, z), params.get('spiritlights') === '0' ? 0 : undefined);
   scene.add(callers.group, callers.lightGroup);
   const callerParam = params.get('callers');
@@ -403,9 +460,30 @@ async function boot(): Promise<void> {
     if (kin.selected.size && /^Digit[1-8]$/.test(e.code)) actKey(e.code);
   });
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyT' && !callerSelected().length && !warriorSelected().length) day.running = !day.running;
-    else if (e.code === 'BracketLeft') day.hour = wrapHour(day.hour - 0.5);
-    else if (e.code === 'BracketRight') day.hour = wrapHour(day.hour + 0.5);
+    if (e.code === 'KeyT' && !callerSelected().length && !warriorSelected().length) {
+      day.evening = false;
+      setClock(day.hour, world.clock.rate ? 0 : RATE_DAY);
+    } else if (e.code === 'BracketLeft') setClock(day.hour - 0.5);
+    else if (e.code === 'BracketRight') setClock(day.hour + 0.5);
+    else if (e.code === 'KeyL') {
+      // Step 8 (debug): logs on the nearest campfire; it flares up, then burns down again over the next minutes.
+      const f = cam.rig.focus.clone().normalize();
+      let best = -1, bd = -2;
+      for (const b of world.buildings.list) {
+        if (b.type !== 1) continue;
+        const d = hutFrame(b).dir;
+        const dd = d[0] * f.x + d[1] * f.y + d[2] * f.z;
+        if (dd > bd) {
+          bd = dd;
+          best = b.id;
+        }
+      }
+      if (best >= 0) fuel.set(best, Math.min(1.8, fuelOf(best) + 0.6));
+    } else if (e.code === 'KeyY') {
+      // Step 8: "evening into night": 16:30 to 23:00 in about 90 s, then the clock holds.
+      day.evening = true;
+      setClock(16.5, RATE_EVENING);
+    }
   });
 
   // The Hut viewer: one Hut near village 0; the sliders drive what it shows (the rules keep a finished Hut there).
@@ -413,14 +491,24 @@ async function boot(): Promise<void> {
   if (viewMode) {
     const spot = findHutSpot(world, 0);
     world.issue({ kind: 'place', ...spot, facing: 0, progress: 1000 });
-    const initial: HutViewState = { size: Number(params.get('size') ?? 0), progress: 1, damage: 0, fire: 0, ruin: -1, tribe: 0, facing: 0, hour: day.hour, use: 0.5, grown: 1 };
+    const initial: HutViewState = { building: Number(params.get('building') ?? 0), size: Number(params.get('size') ?? 0), progress: 1, damage: 0, fire: 0, ruin: -1, tribe: 0, facing: 0, hour: day.hour, use: 0.5, grown: 1 };
     const panel = new BuildingPanel(initial, (st, key) => {
       if (key === 'facing') {
         for (const b of world.buildings.list) world.issue({ kind: 'remove', id: b.id });
         world.issue({ kind: 'place', ...spot, facing: st.facing, progress: 1000 });
-      } else if (key === 'hour') day.hour = st.hour;
+      } else if (key === 'hour') setClock(st.hour, 0);
+      else if (key === 'building') lookAtBuilding(st.building);
     });
     viewer = { panel, spot };
+    // Step 8: the viewer shows village 0's Campfire or Spirit Circle too (the rules place them).
+    const lookAtBuilding = (type: number): void => {
+      const b = world.buildings.list.find((x) => x.type === type && (type === 0 ? x.i === spot.i && x.j === spot.j : true));
+      if (!b) return;
+      const fr = hutFrame(b);
+      const toward = fr.dir.map((v, k) => v - fr.fwd[k] * 0.01) as [number, number, number];
+      cam.setView({ dir: fr.dir as [number, number, number], toward, altitude: type === 2 ? 18 : 14 });
+    };
+    if (initial.building) queueMicrotask(() => lookAtBuilding(initial.building));
     const d = [0, 0, 0], e = [0, 0, 0];
     cubeToDir(spot.face, spot.i, spot.j, d);
     cubeToDir(spot.face, spot.i - 1, spot.j, e);
@@ -444,7 +532,7 @@ async function boot(): Promise<void> {
     const legacyActs = ['cast-small', 'cast-big', 'channel', 'appear', 'prayer', 'strike', 'flinch', 'knock-back', 'get-up-back', 'die'];
     const uv: UnitViewer = { panel: null as unknown as UnitPanel, flat, slope, restart: true, held: '', wait: 0, angle: 0 };
     const panel = new UnitPanel(initial, { clips, hairStyles: kin.manifest.hairStyles, callerActs, roleActs: KinView.ROLE_ACTS }, (st, key) => {
-      if (key === 'hour') day.hour = st.hour;
+      if (key === 'hour') setClock(st.hour, 0);
       if (key === 'unit' || key === 'role' || key === 'anim' || key === 'body' || key === 'spot' || key === 'path') uv.restart = true;
       // Tools (step 7d shots): the old action index plays one of her actions.
       if (key === 'act' && st.act > 0) callers.play(-1, legacyActs[st.act - 1]);
@@ -624,13 +712,28 @@ async function boot(): Promise<void> {
     setGroundTextures: (on: boolean) => terrain.setTextured(on),
     /** Time of day at home, hours 0-24 (the day cycle keeps running if it was on). */
     setTimeOfDay: (hours: number) => {
-      day.hour = wrapHour(hours);
+      setClock(hours, 0);
     },
+    /** Step 8: "evening into night" (the Y key), and the rules' clock (s, rate). */
+    playEvening: () => {
+      day.evening = true;
+      setClock(16.5, RATE_EVENING);
+    },
+    /** Step 8, tools: set the clock to an hour and a rate (game seconds per tick; 0 holds). */
+    setClock: (hours: number, rate: number) => {
+      day.evening = false;
+      setClock(hours, rate);
+    },
+    clock: () => ({ s: world.clock.s, rate: world.clock.rate }),
     timeOfDay: () => day.hour,
     /** Tools only: the sun's shadow cascades, for tuning. */
     shadows: csm,
     /** Speed check: switch effects on or off to measure their cost. */
-    setEffects: (e: Partial<Effects> & { shadows?: boolean; haze?: boolean; sea?: boolean; trees?: boolean; treeShadows?: boolean; grass?: boolean; plants?: boolean; rocks?: boolean; cliffs?: boolean; buildings?: boolean; units?: boolean; callers?: boolean }) => {
+    setEffects: (e: Partial<Effects> & { fireLight?: boolean; fireShadow?: boolean; mist?: boolean; campfire?: boolean; shadows?: boolean; haze?: boolean; sea?: boolean; trees?: boolean; treeShadows?: boolean; grass?: boolean; plants?: boolean; rocks?: boolean; cliffs?: boolean; buildings?: boolean; units?: boolean; callers?: boolean }) => {
+      if (e.fireLight !== undefined) fireOn.light = e.fireLight;
+      if (e.fireShadow !== undefined) fireOn.shadow = e.fireShadow;
+      if (e.mist !== undefined) fireOn.mist = e.mist;
+      if (e.campfire !== undefined) campFx.group.visible = e.campfire;
       if (e.grass !== undefined) ground.grass.mesh.visible = ground.blades.mesh.visible = e.grass;
       if (e.plants !== undefined) ground.plants.mesh.visible = e.plants;
       if (e.rocks !== undefined) rocks.group.visible = e.rocks;
@@ -648,10 +751,18 @@ async function boot(): Promise<void> {
       post.setEffects(e);
     },
     seed: world.seed,
+    /** Step 8: the evening and night (fire light, the campfire's shadow, effects), for tools. */
+    night: {
+      fireLights: () => ({ ...fireLights.stats, shadow: fireShadow.on, shadowWeight: fireShadow.weight }),
+      fx: () => campFx.counts,
+      grade: () => ({ exposure: renderer.toneMappingExposure, mu: upV.copy(cam.camera.position).normalize().dot(sunV), mist: mistU.amount.value, hour: day.hour }),
+      campFx,
+      fuel: (key: number, f: number) => fuel.set(key, f),
+    },
     /** Step 6b: buildings (Huts). */
     huts: {
       stats: () => ({ ...huts.stats, ...huts.fx.counts }),
-      list: () => world.buildings.list.map((b) => ({ id: b.id, face: b.face, i: b.i, j: b.j, facing: b.facing, size: b.size, state: b.state, progress: b.progress, health: b.health, fire: b.fire, levelM: b.levelCm / 100, ...hutFrame(b) })),
+      list: () => world.buildings.list.map((b) => ({ id: b.id, type: b.type, face: b.face, i: b.i, j: b.j, facing: b.facing, size: b.size, state: b.state, progress: b.progress, health: b.health, fire: b.fire, levelM: b.levelCm / 100, ...hutFrame(b) })),
       frames: () => huts.frames(),
       models: () => huts.models.map((row) => row.map((m) => ({ opaque: m.opaque.triangles, cutout: m.cutout.triangles, decal: m.decal.triangles }))),
       view: (v: Partial<HutViewState>) => viewer?.panel.set(v),
@@ -928,7 +1039,11 @@ async function boot(): Promise<void> {
     budget.measure('Sea', () => sea.update(cam.camera, now / 1000));
 
     // Time of day: sun, moon, stars; then the atmosphere tables and the shadow cascades for this view.
-    if (day.running) day.hour = wrapHour(day.hour + (24 * dts) / DAY_SECONDS);
+    if (world.tick >= day.pending) day.hour = ((world.clock.s + world.clock.rate * alpha) / 3600) % 24;
+    if (day.evening && world.clock.rate && world.clock.s >= 23 * 3600 && world.clock.s < 23.5 * 3600) {
+      day.evening = false;
+      setClock(23, 0);
+    }
     budget.measure('Colour and effects', () => {
       sunV.fromArray(sunDirection(home, day.hour));
       moonV.fromArray(moonDirection(home, day.hour));
@@ -941,11 +1056,16 @@ async function boot(): Promise<void> {
       atmosphere.uStarRot.value.setFromMatrix4(starM);
       atmosphere.update(renderer, cam.camera, sunV, moonV, now / 1000);
       // Exposure for the time of day where the camera looks: bright day, a lift at dusk, dark but readable night.
+      // Step 8: the grade table by the sun's height (golden hour, sunset, blue hour, night); the eye adapts slowly.
       const mu = upV.copy(cam.camera.position).normalize().dot(sunV);
-      const t = Math.min(1, Math.max(0, (mu + 0.15) / 0.2));
-      const target = 3.2 + (0.9 - 3.2) * (t * t * (3 - 2 * t));
-      exposure += (target - exposure) * Math.min(1, dts * 2);
+      const gr = gradeAt(mu);
+      exposure += (gr.exposure - exposure) * Math.min(1, dts * 0.6);
       renderer.toneMappingExposure = exposure;
+      gradeU.shadows.value.set(...gr.shadows);
+      gradeU.highs.value.set(...gr.highs);
+      gradeU.sat.value = gr.sat;
+      gradeU.gamma.value = gr.gamma;
+      post.bloom.strength.value = gr.bloom;
       post.setAoRadius(Math.min(10, Math.max(1.2, cam.rig.altitude * 0.03)));
     });
     budget.measure('Shadows', () => {
@@ -965,6 +1085,62 @@ async function boot(): Promise<void> {
       }
     });
 
+    // Step 8: this frame's fire lights: the buildings', the Spiritcallers', the flames'. The nearest campfire gets the
+    // shadowed light; the 32 nearest of the rest that can light the screen go to the GPU.
+    budget.measure('Fire light', () => {
+      fireSrc.length = 0;
+      fireIdx.length = 0;
+      const night = Math.min(1, Math.max(0, (0.1 - sunV.dot(upV.copy(cam.camera.position).normalize())) / 0.22));
+      for (const [k, f] of fuel) fuel.set(k, Math.max(0.3, f - dts * 0.0025 * f));
+      huts.fireSources(fireSrc, night, fuelOf);
+      for (let k = 0; k < fireSrc.length; k++) if (fireSrc[k].range > 9.5 && fireSrc[k].g < fireSrc[k].r * 0.6) fireIdx.push(k);
+      fireSrc.push(...callers.spiritLights);
+      kin.fire.lights(fireSrc);
+      // Measured from the camera itself: close views get the shadow, the mid zoom (70 m up) does not need it.
+      if (fireOn.shadow) fireShadow.update(cam.camera.position, fireSrc, fireIdx, now / 1000);
+      else {
+        fireShadow.light.intensity = 0;
+        fireShadow.light.shadow.autoUpdate = false;
+        fireShadow.on = false;
+      }
+      if (fireOn.light) fireLights.update(cam.camera, fireSrc, now / 1000);
+      else fireLights.update(cam.camera, [], 0);
+    });
+    budget.report('Fire shadow', 0);
+    budget.register('Mist', 0.3);
+    budget.measure('Mist', () => {
+      // Step 8: ground mist from dusk; moonlit when the moon is up; warm round the campfire with the shadowed light.
+      const up = upV.copy(cam.camera.position).normalize();
+      const mu = up.dot(sunV);
+      mistU.amount.value = fireOn.mist ? Math.min(1, Math.max(0, (0.06 - mu) / 0.16)) : 0;
+      const mUp = Math.max(0, up.dot(moonV));
+      mistU.moon.value.set(0.005 + 0.011 * mUp, 0.0065 + 0.014 * mUp, 0.011 + 0.022 * mUp);
+      const hs = fireShadow.index >= 0 ? fireSrc[fireShadow.index] : null;
+      if (hs) mistU.fire.value.set(hs.x, hs.y, hs.z, fireShadow.weight);
+      else mistU.fire.value.w = 0;
+    });
+    budget.measure('Effects', () => {
+      const night = Math.min(1, Math.max(0, (0.1 - sunV.dot(upV.copy(cam.camera.position).normalize())) / 0.22));
+      const spots = huts.siteSpots(fuelOf);
+      campFx.update(cam.camera, spots.fires, spots.totems, night, fireSrc);
+      // Heat shimmer over the campfire with the shadowed light, only close (fades out from 12 to 30 m away).
+      const hs = fireShadow.index >= 0 ? fireSrc[fireShadow.index] : null;
+      shimmerU.strength.value = 0;
+      if (hs && fireOn.shimmer) {
+        const c = cam.camera;
+        const hp = new THREE.Vector3(hs.x, hs.y, hs.z);
+        const up = hp.clone().normalize();
+        const dist = hp.distanceTo(c.position);
+        const air = hp.clone().addScaledVector(up, 0.9).project(c);
+        const top = hp.clone().addScaledVector(up, 2.2).project(c);
+        if (air.z < 1 && dist < 30) {
+          shimmerU.at.value.set(air.x * 0.5 + 0.5, air.y * 0.5 + 0.5);
+          shimmerU.radius.value = Math.max(0.01, Math.abs(top.y - air.y) * 0.5 * 0.55 + 0.01);
+          shimmerU.aspect.value = c.aspect;
+          shimmerU.strength.value = fireShadow.weight * Math.min(1, Math.max(0, (30 - dist) / 18));
+        }
+      }
+    });
     const tRender = performance.now();
     passCounts.draws = 0;
     passCounts.tris = 0;

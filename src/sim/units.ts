@@ -40,7 +40,9 @@ import { Rng } from './rng';
 import { VILLAGE_DIAMETER_M, type Terrain } from './terrain';
 import type { TreeList } from './trees';
 import type { BoulderList } from './boulders';
-import { DESTROYED, FACING_DIRS, type Buildings } from './buildings';
+import { CAMPFIRE, CIRCLE, DESTROYED, FACING_DIRS, HUT, PROGRESS_FULL, type Building, type Buildings } from './buildings';
+import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
+import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
 
 const N = GRID_N;
 const R = SPHERE_UNITS;
@@ -105,7 +107,25 @@ export const REACT_FLINCH = 2;
 export const ACT_IDLE = 0;
 export const ACT_STROLL = 1;
 export const ACT_TALK = 2;
-export const ACTIVITY_NAMES = ['standing', 'strolling', 'talking'] as const;
+/** Step 8: the evening routine (at the Campfire, dancing, going home, inside, the night watch); see Unit.eve. */
+export const ACT_EVENING = 3;
+export const ACTIVITY_NAMES = ['standing', 'strolling', 'talking', 'evening'] as const;
+
+/** Step 8, what a Kin in the evening routine is doing (Unit.eve). */
+export const EVE_NONE = 0;
+/** Going to, or standing at, the Campfire (in a talk ring round it, or watching from further out). */
+export const EVE_FIRE = 1;
+/** Sitting at a log seat (u.seat), facing the fire. */
+export const EVE_SEAT = 2;
+/** Dancing the circle dance on the dance ground (u.act = DO_DANCE; acting once in its place). */
+export const EVE_DANCE = 3;
+/** Walking home to its Hut's door (u.hutId). */
+export const EVE_HOME = 4;
+/** Inside its Hut (not drawn, not in anyone's way) until the morning. */
+export const EVE_INSIDE = 5;
+/** The night watch: close to the fire, warming their hands. */
+export const EVE_WATCH = 6;
+export const EVE_NAMES = ['none', 'fire', 'seat', 'dance', 'home', 'inside', 'watch'] as const;
 
 /** Length of heading vectors. */
 export const Q = 1024;
@@ -144,6 +164,18 @@ export const UNIT_RULES = {
   deepCm: 90,
   /** Wading: speed in per cent (ground below sea level). */
   wadePct: 60,
+  // ---- step 8: the evening routine
+  /** Per cent of a village's Kin who spend the evening at the Campfire; of those, per cent who keep the night watch. */
+  firePct: 47,
+  watchPct: 5,
+  /** Ticks between dances at a Campfire, and how long one lasts (real time: 1.5-3 minutes apart, 1-2 minutes long). */
+  danceGap: [900, 1800] as const,
+  danceLen: [600, 1200] as const,
+  /** Dancers in a dance, and the fewest Kin at the fire before one starts. */
+  dancers: [4, 6] as const,
+  danceMin: 8,
+  /** A fire talk ring takes at most this many. */
+  fireGroup: 4,
   // ---- step 7d
   /** The Spiritcaller: her walking speed (per tick); she runs (at the jog) only to places further than 25 m. */
   callerWalk: unitsFromCm(12),
@@ -319,6 +351,37 @@ export interface Unit {
   nextSwing: number;
   /** Ground under it is below sea level (wading). */
   wading: boolean;
+  // ---- step 8
+  /** The evening routine (EVE_*), its seat at the Campfire (-1 none) and the Hut it goes home to (building id, 0 none). */
+  eve: number;
+  seat: number;
+  hutId: number;
+}
+
+/** Step 8: a village's Campfire as the routine uses it (sphere positions). */
+export interface FirePlace {
+  readonly id: number;
+  readonly centre: V;
+  /** Local frame: x across, z towards the village centre (tangents, length Q). */
+  readonly x: V;
+  readonly z: V;
+  readonly seats: V[];
+  /** Who sits on each seat (unit id, 0 free). */
+  readonly seatBy: number[];
+  /** Centres of the talk rings round the fire, and the group standing at each (0 none). */
+  readonly stands: V[];
+  readonly standGroup: number[];
+  /** Night watch places close to the fire. */
+  readonly warm: V[];
+  readonly warmBy: number[];
+  readonly dance: V;
+  /** The tick the next dance may start, the tick the current one ends (0: none on), and its dancers (ids). */
+  danceAt: number;
+  danceEnd: number;
+  dancers: number[];
+  /** The village's Huts (ids) and their doors. */
+  readonly huts: number[];
+  readonly doors: Map<number, V>;
 }
 
 /** A talk group (step 7b2). */
@@ -529,14 +592,20 @@ export class Units {
   private tickNo = 0;
   /** Step 7c: the ground mix's reach (units): about a grid step and a third. */
   private readonly cell: number;
+  /** Step 8: per village, its Campfire's places (seats, talk rings, dance ground, the watch) and its Huts' doors. */
+  readonly fires: (FirePlace | null)[] = [];
+  /** Step 8: per village, its Spirit Circle's middle (where the Spiritcaller stands late at night), or null. */
+  private readonly circles: (V | null)[] = [];
   // ---- village life (step 7b2)
   /** Per point: the village whose friendly area it is in, or -1. */
   readonly safe: Int8Array;
   /** Per village: its friendly points (in order out from the centre), and its places to stroll to by kind. */
   private readonly safeList: number[][] = [];
   private readonly places: { centre: number[]; campfire: number[]; trees: number[]; shore: number[]; doors: number[] }[] = [];
-  /** Talk groups, in the order they formed. */
+  /** Talk groups, in the order they formed (step 8: the Campfire's talk rings are groups too). */
   readonly groups = new Map<number, TalkGroup>();
+  /** Step 8: the groups standing round a Campfire (their members are in the evening routine, not village life's shares). */
+  private readonly fireGroups = new Set<number>();
   private nextGroup = 1;
   /** Per village: Kin living village life, standing / strolling / talking (kept up to date within a tick). */
   private lifeCount: number[][] = [];
@@ -547,6 +616,7 @@ export class Units {
     boulders: BoulderList,
     private readonly buildings: Buildings,
     seed: number,
+    private readonly clock: DayClock = new DayClock(),
   ) {
     this.rng = new Rng((seed ^ 0x4b1e7) | 0);
     this.head = new Int32Array(this.graph.count).fill(-1);
@@ -711,6 +781,7 @@ export class Units {
       point, best: 0, stuck: 0,
       state: ALIVE, stateT: 0, from: [0, 0, 0], land: [0, 0, 0], killed: false,
       act: DO_NONE, acting: false, actId: -1, foe: 0, swing: -1, swingKind: 0, react: -1, reactKind: 0, nextSwing: 0, wading: false,
+      eve: EVE_NONE, seat: -1, hutId: 0,
     };
     this.list.push(u);
     return u;
@@ -1099,6 +1170,12 @@ export class Units {
   /** Leaves village life (an order or a task): out of any talk group. */
   private leaveLife(u: Unit): void {
     if (u.order !== ORDER_WANDER) return;
+    // Step 8: out of any evening place too.
+    if (u.eve !== EVE_NONE) {
+      this.leavePlace(u);
+      u.eve = EVE_NONE;
+      u.hutId = 0;
+    }
     this.leaveGroup(u);
     this.count(u, -1);
     u.activity = ACT_IDLE;
@@ -1112,7 +1189,9 @@ export class Units {
    */
   private pickPlace(u: Unit, v: number, minD: number, maxD: number): V | null {
     const P = this.places[v];
-    const kinds = [P.centre, P.campfire, P.doors, P.trees, P.shore].filter((l) => l.length);
+    // Step 8: after dusk village life keeps away from the Campfire and the centre (the fire's company is there).
+    const night = inWindow(this.clock.s, CLOCK.dusk, CLOCK.dawn);
+    const kinds = (night ? [P.doors, P.trees, P.shore] : [P.centre, P.campfire, P.doors, P.trees, P.shore]).filter((l) => l.length);
     if (!kinds.length) return null;
     for (let tries = 0; tries < 10; tries++) {
       const l = kinds[this.rng.nextInt(kinds.length)];
@@ -1130,6 +1209,15 @@ export class Units {
 
   /** What next, when a Kin's current thing ends: whatever its village is shortest of (talking, strolling, standing). */
   private choose(u: Unit, notTalk: boolean): void {
+    // Step 8: someone in the evening routine whose place was taken away (a talk ring at the fire broke up) finds another.
+    if (u.activity === ACT_EVENING) {
+      const w = this.eveWant(u);
+      if (w === 1) this.goFire(u);
+      else if (w === 3) this.goWatch(u);
+      else if (w === 2) this.goHome(u);
+      else this.endEvening(u);
+      return;
+    }
     const RU = UNIT_RULES;
     const v = u.village % this.lifeCount.length;
     const c = this.lifeCount[v];
@@ -1274,6 +1362,7 @@ export class Units {
         m.walking = false;
       }
       this.groups.delete(g.id);
+      this.fireGroups.delete(g.id);
       // The one left looks for other company, or stands.
       for (const m of g.members) this.choose(m, false);
     } else {
@@ -1286,10 +1375,254 @@ export class Units {
     }
   }
 
+  // ---------------------------------------------------------------- step 8: the evening routine
+  /**
+   * What the clock asks of a Kin (a Kin's own times come from its appearance, so the same every run):
+   * 0 village life, 1 the Campfire, 2 home (its Hut), 3 the night watch at the fire.
+   */
+  eveWant(u: Unit): number {
+    const s = this.clock.s;
+    const h = hash32(u.appearance, 0xf1e5);
+    const RU = UNIT_RULES;
+    // Who goes to the fire: Fibonacci hashing of the id (spawned groups are runs of ids, so each village gets very
+    // nearly firePct of its people, not a binomial spread round it).
+    const goer = (((u.id * 40503) & 0xffff) * 100) >>> 16 < RU.firePct;
+    const watcher = goer && (h >>> 7) % 100 < RU.watchPct;
+    const goT = CLOCK.dusk + ((h >>> 9) % CLOCK.duskSpread);
+    const homeT = goer ? CLOCK.homeFire + ((h >>> 11) % CLOCK.homeFireSpread) : CLOCK.homeOthers + ((h >>> 11) % CLOCK.homeOthersSpread);
+    const outT = CLOCK.dawn + ((h >>> 13) % CLOCK.dawnSpread);
+    if (inWindow(s, homeT, outT)) return watcher ? 3 : 2;
+    if (goer && inWindow(s, goT, homeT)) return 1;
+    return 0;
+  }
+
+  /** Out of whatever evening place it holds (a seat, a watch or warming place, a dance). */
+  private leavePlace(u: Unit): void {
+    const fp = this.fires[u.village % Math.max(1, this.fires.length)];
+    if (fp) {
+      for (const arr of [fp.seatBy, fp.warmBy]) for (let k = 0; k < arr.length; k++) if (arr[k] === u.id) arr[k] = 0;
+      const d = fp.dancers.indexOf(u.id);
+      if (d >= 0) fp.dancers.splice(d, 1);
+    }
+    u.seat = -1;
+    if (u.eve === EVE_DANCE) {
+      u.act = DO_NONE;
+      u.acting = false;
+    }
+  }
+
+  /** Joins a talk ring at the fire (keeps the evening activity: not counted in village life's shares). */
+  private fireJoin(u: Unit, g: TalkGroup): void {
+    this.leaveGroup(u);
+    g.members.push(u);
+    u.group = g.id;
+    u.face[0] = g.centre[0]; u.face[1] = g.centre[1]; u.face[2] = g.centre[2];
+    this.reslot(g);
+  }
+
+  /** Into the evening activity (out of any village-life talk). */
+  private toEvening(u: Unit): void {
+    if (u.activity === ACT_TALK || (u.group && !this.fireGroups.has(u.group))) this.leaveGroup(u);
+    if (u.activity !== ACT_EVENING) this.setActivity(u, ACT_EVENING);
+    u.running = false;
+  }
+
+  /** Goes to the Campfire: a free seat (nearest), else a talk ring round the fire, else a place further out. */
+  private goFire(u: Unit): void {
+    const fp = this.fires[u.village % Math.max(1, this.fires.length)];
+    this.toEvening(u);
+    this.leavePlace(u);
+    if (u.group) this.leaveGroup(u);
+    u.walking = true;
+    u.eve = EVE_FIRE;
+    if (!fp) {
+      u.eve = EVE_NONE;
+      this.setActivity(u, ACT_IDLE);
+      u.walking = false;
+      u.wait = this.between(UNIT_RULES.idleTicks);
+      return;
+    }
+    const nearestFree = (pos: V[], by: number[]): number => {
+      let best = -1;
+      for (let k = 0; k < pos.length; k++) if (!by[k] && (best < 0 || dist2(u.p, pos[k]) < dist2(u.p, pos[best]))) best = k;
+      return best;
+    };
+    const k = nearestFree(fp.seats, fp.seatBy);
+    if (k >= 0) {
+      fp.seatBy[k] = u.id;
+      u.seat = k;
+      u.eve = EVE_SEAT;
+      this.setTarget(u, fp.seats[k]);
+      u.face[0] = fp.centre[0]; u.face[1] = fp.centre[1]; u.face[2] = fp.centre[2];
+      return;
+    }
+    // A talk ring with room (the nearest), else a new one at a free place round the fire.
+    let best: TalkGroup | null = null;
+    for (let s = 0; s < fp.stands.length; s++) {
+      const g = this.groups.get(fp.standGroup[s]);
+      if (!g) {
+        fp.standGroup[s] = 0;
+        continue;
+      }
+      if (g.members.length < UNIT_RULES.fireGroup && (!best || dist2(u.p, g.centre) < dist2(u.p, best.centre))) best = g;
+    }
+    if (!best) {
+      const s = nearestFree(fp.stands, fp.standGroup);
+      if (s >= 0) {
+        best = this.newGroup(u.village, fp.stands[s], u.id);
+        this.fireGroups.add(best.id);
+        fp.standGroup[s] = best.id;
+      }
+    }
+    if (best) {
+      this.fireJoin(u, best);
+      return;
+    }
+    // No place left: watch from a loose ring further out (a place of its own from its id; the crowd spreads itself).
+    const hh = hash32(u.id, 0x3a7);
+    const [wx, wz] = polarCm(CAMPFIRE_LAYOUT.watchR + (hh % CAMPFIRE_LAYOUT.watchJitter), 6 + ((hh >>> 10) % 49));
+    this.setTarget(u, this.offset(fp.centre, [fp.x, fp.z], unitsFromCm(wx), unitsFromCm(wz)));
+    u.face[0] = fp.centre[0]; u.face[1] = fp.centre[1]; u.face[2] = fp.centre[2];
+  }
+
+  /** The night watch: a place close to the fire (warming their hands). */
+  private goWatch(u: Unit): void {
+    const fp = this.fires[u.village % Math.max(1, this.fires.length)];
+    if (!fp) return this.goFire(u);
+    this.toEvening(u);
+    this.leavePlace(u);
+    if (u.group) this.leaveGroup(u);
+    let k = -1;
+    for (let i = 0; i < fp.warm.length; i++) if (!fp.warmBy[i] && (k < 0 || dist2(u.p, fp.warm[i]) < dist2(u.p, fp.warm[k]))) k = i;
+    if (k < 0) return this.goFire(u);
+    fp.warmBy[k] = u.id;
+    u.eve = EVE_WATCH;
+    u.walking = true;
+    this.setTarget(u, fp.warm[k]);
+    u.face[0] = fp.centre[0]; u.face[1] = fp.centre[1]; u.face[2] = fp.centre[2];
+  }
+
+  /** Home: walks to its Hut's door (the village's Huts shared out by id); with no Hut, the night watch instead. */
+  private goHome(u: Unit): void {
+    const fp = this.fires[u.village % Math.max(1, this.fires.length)];
+    if (!fp || !fp.huts.length) return this.goWatch(u);
+    this.toEvening(u);
+    this.leavePlace(u);
+    if (u.group) this.leaveGroup(u);
+    const id = fp.huts[hash32(u.id, 0x40e) % fp.huts.length];
+    u.hutId = id;
+    u.eve = EVE_HOME;
+    u.walking = true;
+    u.face[0] = u.face[1] = u.face[2] = 0;
+    const door = fp.doors.get(id) as V;
+    this.setTarget(u, door);
+    // A long way home (more than 20 m) at a jog; otherwise a stroll.
+    u.running = dist2(u.p, door) > unitsFromCm(2000) * unitsFromCm(2000);
+  }
+
+  /** Morning (or the clock set back): out of the evening routine into village life (out of the Hut door). */
+  private endEvening(u: Unit): void {
+    this.leavePlace(u);
+    if (u.group) this.leaveGroup(u);
+    u.eve = EVE_NONE;
+    u.hutId = 0;
+    u.walking = false;
+    u.running = false;
+    u.face[0] = u.face[1] = u.face[2] = 0;
+    this.setActivity(u, ACT_IDLE);
+    u.wait = this.between(UNIT_RULES.pauseTicks);
+  }
+
+  /** Each tick, before the life timers: the clock moves Kin between village life, the fire, the dance and home. */
+  private eveningTick(): void {
+    const RU = UNIT_RULES;
+    for (const u of this.list) {
+      if (u.order !== ORDER_WANDER || u.state !== ALIVE || u.type !== KIN) continue;
+      const want = this.eveWant(u);
+      if (want === 0) {
+        if (u.eve !== EVE_NONE) this.endEvening(u);
+        continue;
+      }
+      if (want === 2) {
+        if (u.eve !== EVE_HOME && u.eve !== EVE_INSIDE) this.goHome(u);
+        continue;
+      }
+      if (want === 3) {
+        if (u.eve !== EVE_WATCH && u.eve !== EVE_DANCE) this.goWatch(u);
+        continue;
+      }
+      // The fire: from village life when the current thing ends (a talk is finished first), or back out of the Hut.
+      if (u.eve === EVE_HOME || u.eve === EVE_INSIDE || u.eve === EVE_WATCH) this.goFire(u);
+      else if (u.eve === EVE_NONE && u.activity !== ACT_TALK) this.goFire(u);
+    }
+    // Dances: now and then a few of those at a fire dance on its dance ground, then go back to the fire.
+    for (let v = 0; v < this.fires.length; v++) {
+      const fp = this.fires[v];
+      if (!fp) continue;
+      if (fp.danceEnd) {
+        if (this.tickNo < fp.danceEnd && fp.dancers.length) continue;
+        const ids = fp.dancers.slice();
+        fp.dancers.length = 0;
+        fp.danceEnd = 0;
+        fp.danceAt = this.tickNo + this.between(RU.danceGap);
+        for (const id of ids) {
+          const u = this.byId(id);
+          if (u && u.eve === EVE_DANCE && u.order === ORDER_WANDER) {
+            u.act = DO_NONE;
+            u.acting = false;
+            u.eve = EVE_FIRE;
+            if (this.eveWant(u) === 1) this.goFire(u);
+          }
+        }
+        continue;
+      }
+      if (this.tickNo < fp.danceAt) continue;
+      fp.danceAt = this.tickNo + this.between(RU.danceGap);
+      const at: Unit[] = [];
+      for (const u of this.list)
+        if (u.village === v && u.order === ORDER_WANDER && u.state === ALIVE && (u.eve === EVE_SEAT || u.eve === EVE_FIRE) && !u.walking && this.eveWant(u) === 1) at.push(u);
+      if (at.length < RU.danceMin) continue;
+      const n = this.between(RU.dancers);
+      const e = [fp.x, fp.z] as [V, V];
+      for (let k = 0; k < n && at.length; k++) {
+        const u = at.splice(this.rng.nextInt(at.length), 1)[0];
+        this.leavePlace(u);
+        if (u.group) this.leaveGroup(u);
+        u.eve = EVE_DANCE;
+        u.act = DO_DANCE;
+        u.acting = false;
+        u.walking = true;
+        const a = Math.trunc((k * 60) / n);
+        const r = unitsFromCm(CAMPFIRE_LAYOUT.danceR);
+        this.setTarget(u, this.offset(fp.dance, e, Math.trunc((r * COS60[(a + 45) % 60]) / 1000), Math.trunc((r * COS60[a]) / 1000)));
+        u.face[0] = fp.dance[0]; u.face[1] = fp.dance[1]; u.face[2] = fp.dance[2];
+        fp.dancers.push(u.id);
+      }
+      fp.danceEnd = this.tickNo + this.between(RU.danceLen);
+    }
+    // The Spiritcaller: near the fire in the evening, in the Spirit Circle late at night (she walks there).
+    for (const u of this.list) {
+      if (u.type !== CALLER || u.state !== ALIVE || (u.order !== ORDER_NONE && u.order !== ORDER_MOVE)) continue;
+      const s = this.clock.s;
+      const v = u.village % Math.max(1, this.fires.length);
+      const fp = this.fires[v];
+      const want = inWindow(s, CLOCK.homeFire, CLOCK.dawn) ? 2 : inWindow(s, CLOCK.dusk, CLOCK.homeFire) ? 1 : 0;
+      if (want === u.eve || u.order === ORDER_MOVE) continue;
+      u.eve = want;
+      if (!want || !fp) continue;
+      const [x, z] = polarCm(390, 4);
+      const spot = want === 1 ? this.offset(fp.centre, [fp.x, fp.z], unitsFromCm(x), unitsFromCm(z)) : this.circles[v];
+      if (!spot) continue;
+      this.setTarget(u, spot);
+      u.order = ORDER_MOVE;
+      u.running = dist2(u.p, spot) > UNIT_RULES.callerRunD2;
+    }
+  }
+
   /** Before moving: counts, speakers' turns, and each life Kin's timer. */
   private lifeTick(): void {
     const nv = this.terrain.villages.length;
-    this.lifeCount = Array.from({ length: nv }, () => [0, 0, 0]);
+    this.lifeCount = Array.from({ length: nv }, () => [0, 0, 0, 0]);
     for (const u of this.list) this.count(u, 1);
     for (const g of this.groups.values()) {
       if (--g.turn <= 0) {
@@ -1302,6 +1635,7 @@ export class Units {
         m.listenTo = m.id === g.speaker ? 0 : g.speaker;
       }
     }
+    this.eveningTick();
     // A village well short of strollers or talkers starts a standing Kin early (a few a tick), so the shares hold.
     const RU = UNIT_RULES;
     for (let v = 0; v < nv; v++) {
@@ -1341,6 +1675,16 @@ export class Units {
   /** Arrived (or as close as it gets): a stroll ends in a pause there; a talker stands in its place (or gives up). */
   private arrived(u: Unit): void {
     u.walking = false;
+    if (u.activity === ACT_EVENING) {
+      // Step 8: a dancer starts dancing; someone at their Hut's door goes inside.
+      if (u.eve === EVE_DANCE) u.acting = true;
+      else if (u.eve === EVE_HOME) {
+        u.eve = EVE_INSIDE;
+        u.speed = 0;
+        u.running = false;
+      }
+      return;
+    }
     if (u.activity === ACT_TALK && dist2(u.p, u.target) > 9 * UNIT_RULES.slotSlack * UNIT_RULES.slotSlack) {
       // Couldn't get to its place in the ring (blocked): it gives up on the group.
       this.leaveGroup(u);
@@ -1367,13 +1711,114 @@ export class Units {
     this.join(w, g, this.between(RU.chatTicks));
   }
 
+  /** Step 8: a building's middle (sphere) and local frame: x across, z the way it faces (tangents, length Q). */
+  private siteFrame(b: Building): { c: V; x: V; z: V } {
+    const ids = this.graph.idOf[b.face];
+    const g = this.graph;
+    const sum = [0, 0, 0];
+    let n = 0;
+    for (let k = 0; k < b.cells.length; k += 2)
+      for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const id = ids[pointIndex(b.cells[k] + di, b.cells[k + 1] + dj)];
+        sum[0] += g.pos[id * 3]; sum[1] += g.pos[id * 3 + 1]; sum[2] += g.pos[id * 3 + 2];
+        n++;
+      }
+    const c = onSphere([Math.trunc(sum[0] / n), Math.trunc(sum[1] / n), Math.trunc(sum[2] / n)]);
+    const [fi, fj] = FACING_DIRS[b.facing];
+    const a = ids[pointIndex(b.i, b.j)], e = ids[pointIndex(b.i + fi, b.j + fj)];
+    const z = scaleTo(tangent([g.pos[e * 3] - g.pos[a * 3], g.pos[e * 3 + 1] - g.pos[a * 3 + 1], g.pos[e * 3 + 2] - g.pos[a * 3 + 2]], c), Q);
+    const x = scaleTo(crossR(c, z), Q);
+    return { c, x, z };
+  }
+
+  /** A local point (cm across, cm along) of a site frame, on the sphere. */
+  private static local(f: { c: V; x: V; z: V }, xCm: number, zCm: number): V {
+    const a = unitsFromCm(xCm), b = unitsFromCm(zCm);
+    return onSphere([
+      f.c[0] + Math.trunc((f.x[0] * a + f.z[0] * b) / Q),
+      f.c[1] + Math.trunc((f.x[1] * a + f.z[1] * b) / Q),
+      f.c[2] + Math.trunc((f.x[2] * a + f.z[2] * b) / Q),
+    ]);
+  }
+
+  /** Step 8: the village whose Campfire or friendly area a sphere point belongs to (nearest centre), or -1. */
+  private villageOf(p: readonly number[]): number {
+    const pt = this.graph.nearest(p, this.graph.locate(p));
+    if (this.safe[pt] >= 0) return this.safe[pt];
+    let best = -1, bd = 4 * UNIT_RULES.areaR * UNIT_RULES.areaR;
+    for (let v = 0; v < this.terrain.villages.length; v++) {
+      const d = dist2(p, this.villagePos(v));
+      if (d < bd) {
+        bd = d;
+        best = v;
+      }
+    }
+    return best;
+  }
+
   private refreshHuts(): void {
     if (this.hutVersion === this.buildings.version) return;
     this.hutVersion = this.buildings.version;
     this.huts.clear();
     for (const P of this.places) P.doors.length = 0;
+    const nv = this.terrain.villages.length;
+    const old = this.fires.slice();
+    this.fires.length = 0;
+    this.circles.length = 0;
+    for (let v = 0; v < nv; v++) {
+      this.fires.push(null);
+      this.circles.push(null);
+    }
     for (const b of this.buildings.list) {
       if (b.state === DESTROYED) continue;
+      if (b.type === CAMPFIRE || b.type === CIRCLE) {
+        // Step 8: what blocks walking is the fire ring and the seats, or the stones and the totem; not the plot.
+        const f = this.siteFrame(b);
+        const v = this.villageOf(f.c);
+        const near = this.graph.nearest(f.c, this.graph.locate(f.c));
+        if (b.type === CAMPFIRE) {
+          const L = CAMPFIRE_LAYOUT;
+          this.huts.add(f.c, unitsFromCm(L.blockR), near);
+          // Each log seat blocks as one circle (two small ones left a gap a body squeezed into).
+          for (const a of L.benchA) {
+            const [x, z] = polarCm(L.benchR, a);
+            this.huts.add(Units.local(f, x, z), unitsFromCm(40), near);
+          }
+          const [bx, bz] = polarCm(L.bannerR, L.bannerA);
+          this.huts.add(Units.local(f, bx, bz), unitsFromCm(15), near);
+          if (v < 0 || this.fires[v]) continue;
+          const prev = old[v];
+          const ring = (r: number, steps: readonly number[]): V[] => steps.map((a) => {
+            const [x, z] = polarCm(r, a);
+            return Units.local(f, x, z);
+          });
+          const standPos: V[] = [];
+          for (const row of L.stands) standPos.push(...ring(row.r, row.a));
+          const fp: FirePlace = {
+            id: b.id, centre: f.c, x: f.x, z: f.z,
+            seats: campfireSeats().map((s) => Units.local(f, s.x, s.z)),
+            seatBy: prev && prev.id === b.id ? prev.seatBy : campfireSeats().map(() => 0),
+            stands: standPos,
+            standGroup: prev && prev.id === b.id ? prev.standGroup : standPos.map(() => 0),
+            warm: ring(L.warmR, [20, 27, 33, 40]),
+            warmBy: prev && prev.id === b.id ? prev.warmBy : [0, 0, 0, 0],
+            dance: Units.local(f, 0, L.danceZ),
+            danceAt: prev ? prev.danceAt : 300 + v * 97, danceEnd: prev ? prev.danceEnd : 0, dancers: prev ? prev.dancers : [],
+            huts: [], doors: new Map(),
+          };
+          this.fires[v] = fp;
+          // Strollers walk to the dance ground in front of the fire (the old Campfire spot).
+          const dp = this.graph.nearest(fp.dance, near);
+          if (this.safe[dp] === v) this.places[v].campfire = [dp];
+        } else {
+          const L = CIRCLE_LAYOUT;
+          for (const s of circleStones()) this.huts.add(Units.local(f, s.x, s.z), unitsFromCm(L.stoneBlockR), near);
+          const [tx, tz] = polarCm(L.totemR, L.totemA);
+          this.huts.add(Units.local(f, tx, tz), unitsFromCm(L.totemBlockR), near);
+          if (v >= 0 && !this.circles[v]) this.circles[v] = Units.local(f, 0, L.callerZ);
+        }
+        continue;
+      }
       const ids = this.graph.idOf[b.face];
       for (let k = 0; k < b.cells.length; k += 2) {
         const i = b.cells[k], j = b.cells[k + 1];
@@ -1391,6 +1836,15 @@ export class Units {
       const door = ids[pointIndex(ii, jj)];
       const v = this.safe[door];
       if (v >= 0) this.places[v].doors.push(door);
+      // Step 8: a finished Hut is someone's home: its door is where they go in at night.
+      if (b.type === HUT && b.progress >= PROGRESS_FULL) {
+        const hv = v >= 0 ? v : this.villageOf([this.graph.pos[door * 3], this.graph.pos[door * 3 + 1], this.graph.pos[door * 3 + 2]]);
+        const fp = hv >= 0 ? this.fires[hv] : null;
+        if (fp) {
+          fp.huts.push(b.id);
+          fp.doors.set(b.id, [this.graph.pos[door * 3], this.graph.pos[door * 3 + 1], this.graph.pos[door * 3 + 2]]);
+        }
+      }
     }
   }
 
@@ -1402,7 +1856,8 @@ export class Units {
     for (let k = 0; k < this.list.length; k++) {
       const u = this.list[k];
       // Step 7c: bodies on the ground or in the air don't push or block.
-      if (u.state !== ALIVE) continue;
+      // Step 8: nor does anyone inside a Hut.
+      if (u.state !== ALIVE || u.eve === EVE_INSIDE) continue;
       if (this.head[u.point] < 0) this.filled.push(u.point);
       this.next[k] = this.head[u.point];
       this.head[u.point] = k;
@@ -1444,8 +1899,9 @@ export class Units {
     // ---- decide and move
     for (let k = 0; k < list.length; k++) {
       const u = list[k];
-      if (u.state !== ALIVE) {
+      if (u.state !== ALIVE || u.eve === EVE_INSIDE) {
         u.action = IDLE;
+        u.speed = 0;
         continue;
       }
       let goal: V = [0, 0, 0];
@@ -1464,7 +1920,7 @@ export class Units {
         } else u.stuck++;
         // A talker goes right to its place in the ring (others stop within RU.arrive of where they were sent).
         // Talkers and actions go right to their place (others stop within RU.arrive of where they were sent).
-        const precise = (life && u.activity === ACT_TALK) || u.order === ORDER_ACT;
+        const precise = (life && (u.activity === ACT_TALK || u.activity === ACT_EVENING)) || u.order === ORDER_ACT;
         const arriveR = precise ? RU.talkArrive : RU.arrive;
         if (u.order === ORDER_ACT && d < RU.arriveNear / 2) obstacleSpace = 0;
         if (d <= arriveR || (d <= RU.arriveNear && u.stuck > RU.stuckTicks) || u.stuck > RU.stuckTicks * 6) {
@@ -1635,7 +2091,7 @@ export class Units {
       for (let k = 0; k < list.length; k++) {
         const u = list[k];
         pinned[k] = 0;
-        if (u.state !== ALIVE) continue;
+        if (u.state !== ALIVE || u.eve === EVE_INSIDE) continue;
         for (const map of [this.fixed, this.huts])
           for (const o of map.near(u.point)) {
             const c = [map.x[o], map.y[o], map.z[o]];
@@ -1653,12 +2109,14 @@ export class Units {
         u.point = this.graph.nearest(u.p, u.point);
         // Step 7c: someone doing an action holds its place (others step round it).
         if (u.order === ORDER_ACT && u.acting) pinned[k] = 1;
+        // Step 8: so do the dancers and those sitting at the fire.
+        if ((u.eve === EVE_DANCE && u.acting) || (u.eve === EVE_SEAT && !u.walking)) pinned[k] = 1;
       }
       this.bucket();
       let moved = 0;
       for (let k = 0; k < list.length; k++) {
         const u = list[k];
-        if (u.state !== ALIVE) continue;
+        if (u.state !== ALIVE || u.eve === EVE_INSIDE) continue;
         this.forNear(u.point, (o) => {
           if (o <= k) return;
           const w = list[o];
@@ -1713,7 +2171,7 @@ export class Units {
 
   /** Kin in village life per activity (standing, strolling, talking), all villages. For tests and the overlay. */
   lifeShares(): number[] {
-    const c = [0, 0, 0];
+    const c = [0, 0, 0, 0];
     for (const u of this.list) if (u.order === ORDER_WANDER) c[u.activity]++;
     return c;
   }
@@ -1728,6 +2186,7 @@ export class Units {
       mix(u.id); mix(u.p[0]); mix(u.p[1]); mix(u.p[2]); mix(u.h[0]); mix(u.h[1]); mix(u.h[2]);
       mix(u.speed); mix(u.action); mix(u.order); mix(u.wait); mix(u.carrying ? 1 : 0); mix(u.running ? 1 : 0); mix(u.appearance);
       mix(u.activity); mix(u.group); mix(u.speaking ? 1 : 0);
+      mix(u.eve); mix(u.seat); mix(u.hutId);
       mix(u.state); mix(u.stateT); mix(u.act); mix(u.acting ? 1 : 0); mix(u.swing); mix(u.react);
       mix(u.role); mix(u.disguisedAs);
     }
