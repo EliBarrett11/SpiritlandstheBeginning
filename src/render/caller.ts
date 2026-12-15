@@ -857,13 +857,15 @@ export class CallerView {
   }
 
   /** Screen positions of the callers (for selection). */
-  screenPositions(camera: THREE.Camera, w: number, h: number): { id: number; x: number; y: number; feet: number[] }[] {
-    const out: { id: number; x: number; y: number; feet: number[] }[] = [];
+  screenPositions(camera: THREE.Camera, w: number, h: number): { id: number; x: number; y: number; feet: number[]; ph: number }[] {
+    const out: { id: number; x: number; y: number; feet: number[]; ph: number }[] = [];
     for (const c of this.callers.values()) {
       if (c.id < 0) continue;
       const p = c.feet.clone().addScaledVector(c.dir, 0.9).project(camera);
       if (p.z > 1) continue;
-      out.push({ id: c.id, x: (p.x * 0.5 + 0.5) * w, y: (-p.y * 0.5 + 0.5) * h, feet: c.feet.toArray() });
+      const t = c.feet.clone().addScaledVector(c.dir, 1.8).project(camera);
+      const ph = 2 * Math.hypot((t.x - p.x) * 0.5 * w, (t.y - p.y) * 0.5 * h);
+      out.push({ id: c.id, x: (p.x * 0.5 + 0.5) * w, y: (-p.y * 0.5 + 0.5) * h, feet: c.feet.toArray(), ph });
     }
     return out;
   }

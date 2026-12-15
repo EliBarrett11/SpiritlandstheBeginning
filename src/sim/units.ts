@@ -44,6 +44,7 @@ import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FUL
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
 import { BUILD, ECONOMY, PATHING, WAR } from './economy';
+import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
 import { LAND, SPELL_COUNT, SPELLS, Spells } from './spells';
@@ -2971,7 +2972,8 @@ export class Units {
    * with no free wood anywhere, chop for it; unfinished sites before repairs. Village life when there is none.
    */
   findJob(u: Unit): boolean {
-    if (u.type !== KIN || u.state !== ALIVE || isWarrior(u)) return false;
+    // 13a-fix: a Kin in a lodge's line is never taken out of it for the village's work.
+    if (u.type !== KIN || u.state !== ALIVE || isWarrior(u) || u.order === ORDER_TRAIN) return false;
     const v = u.village % this.terrain.villages.length;
     if (!this.busy[v]) return false;
     const sites = this.workSites(v);
@@ -3167,11 +3169,32 @@ export class Units {
     return start;
   }
 
-  /** The k-th waiting place in a lodge's line (0 nearest the door). */
-  private lineSpot(b: Building, k: number): V {
-    const P = this.lodgePlaces(b);
-    return this.offset(P.door, [P.side, P.out], 0, unitsFromCm(WAR.queueFirstCm + WAR.queueGapCm * k));
+  /** The k-th waiting place in a lodge's line (0 next to the door), round the lodge's walls (13a-fix), and the place it faces. */
+  private lineSpot(b: Building, k: number): { at: V; face: V } {
+    const f = this.siteFrame(b);
+    const s = ringSpot(this.plotHalfCm(b, f), (b.facing & 1) === 1, WAR.doorXCm[Math.max(0, Math.min(3, b.type - LODGE_SHIELD))], k);
+    return { at: Units.local(f, s.x, s.z), face: Units.local(f, s.fx, s.fz) };
   }
+
+  /** 13a-fix: half the width of a lodge's (square) plot in the grid's axes (cm), from its cells' corners. */
+  private plotHalfCm(b: Building, f: { c: V; x: V; z: V }): number {
+    let h = this.plotHalf.get(b.id);
+    if (h !== undefined) return h;
+    const ids = this.graph.idOf[b.face], g = this.graph;
+    let far = 0;
+    for (let k = 0; k < b.cells.length; k += 2)
+      for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const id = ids[pointIndex(b.cells[k] + di, b.cells[k + 1] + dj)];
+        const d = [g.pos[id * 3] - f.c[0], g.pos[id * 3 + 1] - f.c[1], g.pos[id * 3 + 2] - f.c[2]];
+        far = Math.max(far, Math.abs(Math.trunc(dot(d, f.x) / Q)), Math.abs(Math.trunc(dot(d, f.z) / Q)));
+      }
+    // A diagonal plot's corner is on the lodge's axes, sqrt 2 times its half-width out.
+    if (b.facing & 1) far = Math.trunc((far * 724) / 1024);
+    h = Math.trunc((far * PLANET_RADIUS_M * 100) / R);
+    this.plotHalf.set(b.id, h);
+    return h;
+  }
+  private readonly plotHalf = new Map<number, number>();
 
   /** A free place round c: the n-th of a hex pattern (spacing cm), skipping blocked ones. */
   private spotNear(c: V, n: number, spacingCm: number): V {
@@ -3256,9 +3279,13 @@ export class Units {
         if (!b || !this.lodgeReady(b)) return;
         const v = this.villageOfSite(b);
         const door = this.lodgePlaces(b).door;
-        const idle = this.list.filter((u) => u.village === v && this.trainable(u) && !u.log && (u.order === ORDER_WANDER || u.order === ORDER_NONE) && !u.moveIn);
-        idle.sort((a, z) => dist2(a.p, door) - dist2(z.p, door) || a.id - z.id);
-        this.enqueue(b, idle.slice(0, Math.max(1, cmd.count ?? 1)));
+        // The nearest idle Kin; with none idle, the nearest working one (13a-fix: its job ends, a carried log is
+        // dropped where it stands). Never one already in a lodge's line.
+        const free = this.list.filter((u) => u.village === v && this.trainable(u) && u.order !== ORDER_TRAIN);
+        const idle = free.filter((u) => !u.log && (u.order === ORDER_WANDER || u.order === ORDER_NONE) && !u.moveIn);
+        const pick = idle.length ? idle : free;
+        pick.sort((a, z) => dist2(a.p, door) - dist2(z.p, door) || a.id - z.id);
+        this.enqueue(b, pick.slice(0, Math.max(1, cmd.count ?? 1)));
         break;
       }
       case 'cancelTrain': {
@@ -3356,7 +3383,7 @@ export class Units {
     list.sort((a, z) => dist2(a.p, door) - dist2(z.p, door) || a.id - z.id);
     let n = 0;
     for (const u of list) {
-      if (q.ids.length >= WAR.queueMax) break;
+      if (q.ids.length >= queueMaxOf(b.type - LODGE_SHIELD)) break;
       this.clearWork(u, true);
       this.stopAct(u);
       this.leaveLife(u);
@@ -3374,8 +3401,10 @@ export class Units {
   /** Where a Kin stands in a lodge's line (k: its place; 0 goes to the door), facing the door. */
   private lineTarget(u: Unit, b: Building, k: number): void {
     const P = this.lodgePlaces(b);
-    const spot = k === 0 ? P.door : this.lineSpot(b, k - 1);
-    u.face[0] = P.inPt[0]; u.face[1] = P.inPt[1]; u.face[2] = P.inPt[2];
+    const w = k === 0 ? null : this.lineSpot(b, k - 1);
+    const spot = w ? w.at : P.door;
+    const look = w ? w.face : P.inPt;
+    u.face[0] = look[0]; u.face[1] = look[1]; u.face[2] = look[2];
     const here = dist2(u.p, spot);
     // The same place: walking there, or close enough (one that stopped short, blocked, finds a path again).
     if (dist2(u.target, spot) <= unitsFromCm(10) * unitsFromCm(10) && (u.walking || u.pend || here <= UNIT_RULES.arriveNear * UNIT_RULES.arriveNear)) return;
@@ -3383,8 +3412,8 @@ export class Units {
     u.walking = true;
     const far = here > unitsFromCm(400) * unitsFromCm(400);
     u.running = far;
-    // From afar: a path to a point a few metres out from the door (the door itself is right against the plot).
-    if (far) this.wait(u, this.paths.request(this.openPoint(this.lineSpot(b, 2)), [u.point]));
+    // From afar: a path to the open ground next to its place (the ring is on the plot's edge, which blocks paths).
+    if (far) this.wait(u, this.paths.request(this.openPoint(spot), [u.point]));
     else {
       this.unwait(u);
       u.path = null;
@@ -3402,7 +3431,8 @@ export class Units {
         // Out of the line (another order, gone, or the lodge is gone).
         q.ids.splice(k, 1);
         if (k === 0) q.left = 0;
-        if (u) {
+        // 13a-fix: one sent on to another lodge's line stays in that one.
+        if (u && !(u.order === ORDER_TRAIN && u.lodge !== q.lodge)) {
           u.inside = false;
           if (u.order === ORDER_TRAIN) {
             u.lodge = 0;
@@ -4864,9 +4894,10 @@ export class Units {
         // A talker goes right to its place in the ring (others stop within RU.arrive of where they were sent).
         // Talkers and actions go right to their place (others stop within RU.arrive of where they were sent).
         const precise = (life && (u.activity === ACT_TALK || u.activity === ACT_EVENING)) || u.order === ORDER_ACT || ((u.order === ORDER_CHOP || u.order === ORDER_BUILD) && u.job === JOB_TREE) ||
-          (u.order === ORDER_BUILD && (u.job === JOB_LEVEL || u.job === JOB_WORK));
+          (u.order === ORDER_BUILD && (u.job === JOB_LEVEL || u.job === JOB_WORK)) || u.order === ORDER_TRAIN;
         const arriveR = precise ? RU.talkArrive : RU.arrive;
-        if ((u.order === ORDER_ACT || u.order === ORDER_CHOP || u.order === ORDER_BUILD) && d < RU.arriveNear / 2) obstacleSpace = 0;
+        // 13a-fix: the line's places ring the lodge's walls: like a builder's, the last stretch there is pushed only on contact.
+        if ((u.order === ORDER_ACT || u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_TRAIN) && d < RU.arriveNear / 2) obstacleSpace = 0;
         if (d <= arriveR || (d <= RU.arriveNear && u.stuck > RU.stuckTicks) || u.stuck > RU.stuckTicks * 6) {
           // Arrived (or as close as the crowd lets it).
           if (u.order === ORDER_MOVE) {

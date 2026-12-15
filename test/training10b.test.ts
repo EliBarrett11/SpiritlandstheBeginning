@@ -1,6 +1,6 @@
 /**
  * Step 10b: training warriors at the lodges, warrior orders and practice dummies (the rules).
- * - The line: at most 5 a lodge, one inside at a time; cancelling sends a Kin back to village life.
+ * - The line: at most queueMaxOf a lodge (13a-fix: a ring round it; was 5), one inside at a time; cancelling sends a Kin back to village life.
  * - A trained warrior is the same person (body seed, tribe, id); it leaves its Hut, births resume; the cap counts it.
  * - Training costs no wood; new warriors walk to the rally point.
  * - Order speeds: Kin 3.3, warriors 3.6, a sneaking Shade 1.8 m/s.
@@ -14,6 +14,7 @@ import { LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH } from '../src/sim/
 import { SPHERE_UNITS } from '../src/sim/cube';
 import { PLANET_RADIUS_M } from '../src/sim/planetConstants';
 import { BUILD, WAR } from '../src/sim/economy';
+import { queueMaxOf } from '../src/sim/lodgeLine';
 import {
   ALIVE, DUMMY_KIN, DUMMY_STRAW, EVE_NONE, HIT_FIRE, HIT_MELEE, ORDER_ATTACK, ORDER_BUILD, ORDER_CHOP, ORDER_GUARD, ORDER_HAUL, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER,
   ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, isWarrior, unitsFromCm, type Unit,
@@ -47,20 +48,21 @@ function warriors(w: World, n: number, role: number): Unit[] {
 const BACK_HOME = [ORDER_WANDER, ORDER_BUILD, ORDER_HAUL, ORDER_CHOP];
 
 describe('Step 10b: training at the lodges', () => {
-  it('the line: at most 5 a lodge (extra refused), one inside at a time, cancel sends a Kin back to village life', () => {
-    const w = matchWorld(1, 14, 30, 3);
+  it('the line: at most queueMaxOf a lodge (extra refused), one inside at a time, cancel sends a Kin back to village life', () => {
+    const max = queueMaxOf(LODGE_EMBER - LODGE_SHIELD);
+    const w = matchWorld(1, max + 4, 30, 3);
     const b = finishedLodge(w, LODGE_EMBER);
-    const ids = mine(w).slice(0, 7).map((u) => u.id);
+    const ids = mine(w).slice(0, max + 2).map((u) => u.id);
     w.issue({ kind: 'trainAt', ids, lodge: b.id });
     w.step();
     const q = w.units.queueOf(b.id)!;
-    expect(q.ids.length).toBe(WAR.queueMax);
+    expect(q.ids.length).toBe(max);
     // The 2 refused stay in village life.
-    expect(ids.filter((id) => w.units.byId(id)!.order === ORDER_TRAIN).length).toBe(5);
+    expect(ids.filter((id) => w.units.byId(id)!.order === ORDER_TRAIN).length).toBe(max);
     // A Train call on a full lodge adds nobody.
     w.issue({ kind: 'trainCall', lodge: b.id });
     w.step();
-    expect(q.ids.length).toBe(5);
+    expect(q.ids.length).toBe(max);
     let most = 0, firstIn = -1;
     run(w, 600, (t) => {
       const inside = w.units.list.filter((u) => u.inside).length;

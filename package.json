@@ -38,7 +38,8 @@
     "people": "node tools/people.mjs",
     "check:people": "node tools/checkPeople.mjs",
     "shots:13a": "npm run build && node tools/shots-13a.mjs",
-    "perf:13a": "npm run build && node tools/perf-13a.mjs"
+    "perf:13a": "npm run build && node tools/perf-13a.mjs",
+    "check:13a-fix": "npm run build && node tools/check-13a-fix.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

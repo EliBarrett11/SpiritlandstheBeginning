@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { ALIVE, CALLER, isWarrior, KIN, ORDER_CHOP, ORDER_MOVE, ORDER_TASK, ORDER_TRAIN, ROLE_SHADE, type Unit } from '../sim/units';
-import { WAR } from '../sim/economy';
+import { queueMaxOf } from '../sim/lodgeLine';
+import { LODGE_SHIELD } from '../sim/buildings';
 import { SPHERE_UNITS } from '../sim/cube';
 import type { GameCamera } from '../render/camera';
 import type { KinView } from '../render/kin';
@@ -9,7 +10,7 @@ import type { OrderMarkers } from '../render/orderMarkers';
 import type { TreeView } from '../render/trees';
 import { R } from '../render/terrainMath';
 import { Hud } from '../ui/hud';
-import { CURSOR_ATTACK, CURSOR_BUILD, CURSOR_CHOP, CURSOR_MOVE } from '../ui/icons';
+import { CURSOR_ATTACK, CURSOR_BUILD, CURSOR_CHOP, CURSOR_MOVE, CURSOR_TRAIN } from '../ui/icons';
 
 /** Step 10b: an order button waiting for a click (Move, Chop; the warriors' Attack, Attack-move, Guard). */
 export type OrderMode = 'move' | 'chop' | 'attack' | 'amove' | 'guard';
@@ -24,6 +25,12 @@ export const PLAYER_VILLAGE = 0;
  * world.issue (the command queue with its input delay). In debug mode (` toggles) the old 7b-7e behaviour remains:
  * any unit can be selected, and the debug keys work.
  */
+/** 13a-fix: whether a screen point is on a unit's body (p at its middle, ph its height in px; a few px of slack). */
+export function onBody(p: { x: number; y: number; ph?: number }, x: number, y: number): boolean {
+  const h = p.ph ?? 40;
+  return Math.abs(x - p.x) <= Math.max(7, h * 0.28) && Math.abs(y - p.y) <= h * 0.55 + 4;
+}
+
 export class OrderInput {
   readonly hud: Hud;
   debug: boolean;
@@ -64,6 +71,11 @@ export class OrderInput {
     lodgeAt: (_x: number, _y: number): { id: number; type: number } | null => null,
     /** Step 10b: a lodge's name in a sentence. */
     lodgeName: (_type: number): string => 'the lodge',
+    /** 13a-fix: the building picker: your Spirit Circle under a screen point (null: no building there at all). */
+    circleAt: (_x: number, _y: number): boolean | null => null,
+    /** 13a-fix: the right-click order over the building under the cursor ('' none), and whether it is one of yours. */
+    hoverOrder: (): string => '',
+    hoverOwn: (): boolean => false,
   };
   /** Step 10b: a short message over the panel (a full training line...). */
   private readonly sayEl = document.createElement('div');
@@ -220,7 +232,11 @@ export class OrderInput {
   }
 
   /** A selection from a click or box (screen points of the people). Returns true when a click picked nobody. */
-  select(pts: { id: number; x: number; y: number }[], x0: number, y0: number, x1: number, y1: number, add: boolean): void {
+  /**
+   * 13a-fix: tight: a click over a building picks a unit only when it is on the unit itself (its body on screen, from
+   * its height ph in px), not merely near it.
+   */
+  select(pts: { id: number; x: number; y: number; ph?: number }[], x0: number, y0: number, x1: number, y1: number, add: boolean, tight = false): void {
     const mine = this.debug ? null : this.ownIds();
     // Step 12a: your Spiritcaller too (the spell bar shows while she is selected).
     if (mine) for (const u of this.world.units.list) if (u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE) mine.add(u.id);
@@ -231,6 +247,7 @@ export class OrderInput {
       let best: number | null = null, bd = 40 * 40;
       for (const p of pts) {
         if (!ok(p.id)) continue;
+        if (tight && !onBody(p, x0, y0)) continue;
         const d = (p.x - x0) ** 2 + (p.y - y0) ** 2;
         if (d < bd) {
           bd = d;
@@ -323,9 +340,10 @@ export class OrderInput {
       const lodge = this.hooks.lodgeAt(x, y);
       if (lodge) {
         const q = this.world.units.queueOf(lodge.id);
-        const room = WAR.queueMax - (q?.ids.length ?? 0);
+        const most = queueMaxOf(lodge.type - LODGE_SHIELD);
+        const room = most - (q?.ids.length ?? 0);
         const fresh = kinIds.filter((id) => !(q?.ids.includes(id)) && this.world.units.byId(id)?.role === 0);
-        if (room <= 0) this.say(`${this.hooks.lodgeName(lodge.type)}'s line is full (${WAR.queueMax})`);
+        if (room <= 0) this.say(`${this.hooks.lodgeName(lodge.type)}'s line is full (${most})`);
         else if (fresh.length > room) this.say(`Only ${room} more can join the line at ${this.hooks.lodgeName(lodge.type)}`);
         if (fresh.length && room > 0) this.world.issue({ kind: 'trainAt', ids: fresh, lodge: lodge.id });
         if (!war.length) return true;
@@ -379,6 +397,9 @@ export class OrderInput {
 
   /** Step 12a: whether a screen point is on your Spirit Circle (within its stones, about 7 m). */
   private onCircle(x: number, y: number): boolean {
+    // 13a-fix: the building picker first (a lodge in front of the circle takes the click); the ground only when no building is hit.
+    const hit = this.hooks.circleAt(x, y);
+    if (hit !== null) return hit;
     const c = this.world.units.circleCentreOf(PLAYER_VILLAGE);
     const g = c && this.cam.screenToGround(x, y, this._g);
     if (!c || !g) return false;
@@ -495,10 +516,14 @@ export class OrderInput {
     else if (this.ownSel.size && this.pointer.x >= 0 && !this.hooks.placing()) {
       this.hoverSite = this.mode ? -1 : this.hooks.siteAt(this.pointer.x, this.pointer.y);
       this.hoverTree = this.mode === 'move' || this.hoverSite >= 0 ? -1 : this.treeAt(this.pointer.x, this.pointer.y);
-      if (this.hoverSite >= 0) want = CURSOR_BUILD;
+      // 13a-fix: over your finished lodge, the Train cursor (the label beside it is the build input's).
+      if (this.hooks.hoverOrder() === 'Train' && this.selKinds[0] > 0 && !this.mode) want = CURSOR_TRAIN;
+      else if (this.hoverSite >= 0) want = CURSOR_BUILD;
       else if (this.hoverTree >= 0) want = CURSOR_CHOP;
       else if (this.mode !== 'chop' && this.cam.screenToGround(this.pointer.x, this.pointer.y, this._g)) want = CURSOR_MOVE;
     }
+    // 13a-fix: nothing selected, over one of your buildings: the hand (a click selects it).
+    if (!want && !this.ownSel.size && this.pointer.x >= 0 && this.hooks.hoverOwn()) want = 'pointer';
     if (want !== this.cursor) {
       this.cursor = want;
       this.canvas.style.cursor = want;

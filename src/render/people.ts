@@ -149,6 +149,9 @@ const PIECES: Record<string, [string, boolean]> = {
 };
 for (const [k, [f, card]] of Object.entries(PIECES)) GARMENTS[k] = { c: `${f}.png`, n: `${f}_n.jpg`, tint: [1, 1, 1], rough: /necklace|fangs|yoke/.test(k) ? 0.55 : 0.88, wrapU: !card, wrapV: false };
 
+/** Logical bone rows per texel row of the bone texture (the clips outgrew WebGPU's 8192 rows). */
+const BONE_FOLD = 2;
+
 /** Bones whose world matrices the props need (per clip frame, CPU). */
 const PROP_BONES = ['hand_l', 'hand_r', 'lowerarm_l', 'spine_05', 'root', 'middle_01_r'] as const;
 
@@ -181,7 +184,8 @@ export interface SexData {
 
 export interface PeopleAssets {
   sexes: Record<Sex, SexData>;
-  /** Bone texture: both bodies' rows, then one rest row per body. 2 texels per bone: turn, joint position. */
+  /** Bone texture: both bodies' rows, then one rest row per body. 2 texels per bone: turn, joint position. Folded:
+   *  logical row r is at texel row r / BONE_FOLD, shifted right by (r % BONE_FOLD) rows' width. */
   boneTex: THREE.DataTexture;
   rowBase: Record<Sex, number>;
   restRow: Record<Sex, number>;
@@ -598,12 +602,14 @@ export async function loadPeople(): Promise<PeopleAssets> {
   if (loaded[1].data.cols !== cols) throw new Error('people: the two bodies have different bone counts');
   const total = loaded[0].frames + loaded[1].frames + 2;
   const W = cols * 2;
-  const data = new Float32Array(W * total * 4);
+  // Two rows side by side per texel row (the same bytes), so the clips stay under the 8192-texel limit.
+  const data = new Float32Array(W * (total + (total % 2)) * 4);
   let r = 0;
   const rowBase = {} as Record<Sex, number>, restRow = {} as Record<Sex, number>;
   loaded.forEach((l, i) => { rowBase[SEXES[i]] = r; data.set(l.rows, r * W * 4); r += l.frames; });
   loaded.forEach((l, i) => { restRow[SEXES[i]] = r; data.set(l.rest, r * W * 4); r++; });
-  const boneTex = new THREE.DataTexture(data, W, total, THREE.RGBAFormat, THREE.FloatType);
+  const boneTex = new THREE.DataTexture(data, W * BONE_FOLD, Math.ceil(total / BONE_FOLD), THREE.RGBAFormat, THREE.FloatType);
+  if (boneTex.image.height > 8192) throw new Error(`people: ${total} clip frames are too many for the bone texture`);
   boneTex.magFilter = boneTex.minFilter = THREE.NearestFilter;
   boneTex.generateMipmaps = false;
   boneTex.needsUpdate = true;
@@ -853,7 +859,7 @@ function boneCompute(a: PeopleAssets): { jobs: THREE.StorageBufferAttribute; cou
       const ja = J.element(i.mul(2)), jb = J.element(i.mul(2).add(1));
       const a0 = int(ja.x), a1 = int(ja.y), fa = ja.z, rr = int(ja.w), b0 = int(jb.x), b1 = int(jb.y), fb = jb.z, w = jb.w;
       for (let c = 0; c < COLS; c++) {
-        const ld = (r: N, k: number): N => textureLoad(T, ivec2(c * 2 + k, r));
+        const ld = (r: N, k: number): N => textureLoad(T, ivec2(r.mod(BONE_FOLD).mul(COLS * 2).add(c * 2 + k), r.div(BONE_FOLD)));
         const qa = nlerp(ld(a0, 0), ld(a1, 0), fa), qb = nlerp(ld(b0, 0), ld(b1, 0), fb);
         const q = nlerp(qa, qb, w).toVar();
         const pa = mix(ld(a0, 1).xyz, ld(a1, 1).xyz, fa), pb = mix(ld(b0, 1).xyz, ld(b1, 1).xyz, fb);

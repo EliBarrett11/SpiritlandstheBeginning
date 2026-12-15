@@ -2663,14 +2663,17 @@ export class KinView {
   }
 
   /** Screen positions of everyone (for box selection), and world feet. */
-  screenPositions(camera: THREE.Camera, w: number, h: number): { id: number; x: number; y: number; feet: number[] }[] {
-    const out: { id: number; x: number; y: number; feet: number[] }[] = [];
-    const v = new THREE.Vector3();
+  screenPositions(camera: THREE.Camera, w: number, h: number): { id: number; x: number; y: number; feet: number[]; ph: number }[] {
+    const out: { id: number; x: number; y: number; feet: number[]; ph: number }[] = [];
+    const v = new THREE.Vector3(), t = new THREE.Vector3();
     for (const p of this.people.values()) {
       if (p.id < 0) continue;
       v.copy(p.dir).multiplyScalar(R + p.groundM + 0.9).project(camera);
       if (v.z > 1) continue;
-      out.push({ id: p.id, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, feet: p.feet.toArray() });
+      // 13a-fix: the person's height on screen (px), for a click that must be on the person itself.
+      t.copy(p.dir).multiplyScalar(R + p.groundM + 1.8).project(camera);
+      const ph = 2 * Math.hypot(((t.x - v.x) / 2) * w, ((t.y - v.y) / 2) * h);
+      out.push({ id: p.id, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, feet: p.feet.toArray(), ph });
     }
     return out;
   }

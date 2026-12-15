@@ -70,6 +70,9 @@ function drawFace(c: HTMLCanvasElement, k: LineKin): void {
   }
 }
 
+/** 13a-fix: portraits the line shows (the rest: "+N waiting"). */
+const PORTRAITS = 8;
+
 /** Step 9b: the selected Hut's panel (bottom, in place of the Kin panel): size, residents, births, growth, wood. */
 export class HutPanel {
   readonly el = document.createElement('div');
@@ -80,6 +83,7 @@ export class HutPanel {
   private readonly trainEl = document.createElement('button');
   /** Step 10b: the training line: small portraits (the one inside with a progress ring). */
   private readonly lineEl = document.createElement('div');
+  private readonly moreEl = document.createElement('span');
   private readonly slots: { box: HTMLElement; face: HTMLCanvasElement; ring: SVGCircleElement; id: number; key: string }[] = [];
   private last = '';
 
@@ -107,9 +111,10 @@ export class HutPanel {
     row('growth', ICON_BUILD, 'A Hut full for long enough grows (with wood from the woodpile)');
     row('wood', ICON_WOOD, 'The work: wood here and on the way, who is building');
     row('trains', ICON_KIN, 'What this lodge trains');
-    // Step 10b: the line (one inside training, up to four waiting outside): click a portrait to send that Kin back.
+    // Step 10b: the line (one inside training, the rest waiting outside): click a portrait to send that Kin back.
+    // 13a-fix: a line holds a ring round the lodge (20-26): the first PORTRAITS show, then "+N waiting".
     this.lineEl.className = 'lodge-line';
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < PORTRAITS; k++) {
       const box = document.createElement('div');
       box.className = 'lodge-slot';
       const face = document.createElement('canvas');
@@ -125,6 +130,8 @@ export class HutPanel {
       this.slots.push(slot);
       this.lineEl.append(box);
     }
+    this.moreEl.className = 'lodge-more';
+    this.lineEl.append(this.moreEl);
     this.el.append(this.lineEl);
     row('left', ICON_TRAIN, 'Training: one at a time inside; each comes out a warrior');
     row('rally', ICON_RALLY, 'Where new warriors go: right-click the ground with the lodge selected');
@@ -190,6 +197,8 @@ export class HutPanel {
         }
         s.ring.style.strokeDasharray = `${q?.inside ? Math.round(t.progress * 100) : 0} 100`;
       });
+      const more = t.line.length - this.slots.length;
+      this.moreEl.textContent = more > 0 ? `+${more} waiting` : `${t.line.length} / ${t.max}`;
     }
     const w = this.rows.get('wood')!;
     w.textContent = i.wood;

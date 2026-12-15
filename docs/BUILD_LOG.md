@@ -4,6 +4,145 @@ Newest entry at the top.
 
 ---
 
+## Step 13a-fix: selecting lodges and training (2026-12-15)
+
+**What Elliott saw on live:** clicking a finished Shield Lodge (or any military building) did nothing: no panel. Selected Kin right-clicked onto it didn't go to train.
+
+**Part 0: reproduced on main (46dde86), and the cause.**
+- A Playwright script built the four lodges finished and clicked each one with the real mouse.
+  - Parts clicked: roof, side wall, back wall, door.
+  - Zooms: closest (10 m), mid (35–40 m) and far-ish (80–90 m).
+  - Headings: three per zoom.
+- **Result: the panel opened 0 times out of 144.** Every click and every part failed, at every zoom and angle. Right-click → train failed the same way, because it uses the same lookup.
+- **Cause.** `buildMode.hutAt()` took the ground point under the cursor and kept a building only if that point was within 6 m of the building's middle. It measured that middle at **sea level** (`dir * R`). Village 0 stands 9.7 m above the sea and its lodges 8.9–10.1 m, so the distance was never under 6 m: nothing was ever picked, Huts included. Most failed clicks did land within 6 m of the lodge on the ground.
+- **The brief's suspicion is real too, but second.** A roof click at the closest zoom sends the ray through the lodge to the ground 10–12 m behind it. That would miss even with the height fixed.
+- **Ruled out:**
+  - A Kin taking the click: 11 of 144 clicks picked a Kin standing there; the other 133 picked nothing.
+  - 13a's `main.ts` or the settings menu blocking it: the element under the cursor is the canvas, and the panel opens when a lodge is selected from the tools.
+  - `lodgeReady` being false: it is true for all four.
+
+**Part 1: picking buildings properly** (`src/input/buildingPick.ts`, `buildMode.ts`, `orders.ts`, `main.ts`).
+- **Pick by ray.** Each building type has a box fitted to its drawn size from the kits, roof, chimney and pole ring included, plus 0.3 m of margin:
+  - the Hut, the Campfire, the Spirit Circle and the woodpile;
+  - each of the four lodges.
+- The box sits on the building's own ground height and grows with build progress, so a bare plot picks low.
+- The camera ray is tested against every box (a slab test in the building's frame) and the nearest hit wins. Only when no building is hit does it fall back to the ground point, now measured at the ground's height.
+- **One picker for everything.** `buildingAt()` serves:
+  - left-click select;
+  - right-click train (`lodgeAt`), help build (`siteAt`) and pray (`circleAt`; a lodge in front of the circle takes the click);
+  - hover.
+- **Repair:** there is no right-click repair order in the rules (the `build` order takes open sites only), so none was added. Repairs stay with 12b's own work.
+- **Hover:**
+  - a faint ring round your building under the cursor;
+  - with Kin selected, a label by the cursor ("Train", "Help build", "Pray") and a new Train cursor (a lodge arch with a figure) over your finished lodge;
+  - with nothing selected, the hand cursor over your buildings.
+- **Priority.** A unit still wins a left-click over a building, but only when the click is on its body: its on-screen height from feet to head, from `screenPositions` (`ph`), checked by `onBody`. Before, any Kin within 40 px took the click. Away from buildings, the old loose snap stays.
+- **Cost:** the picker is registered in the budget overlay as `building-pick` (target 0.1 ms). Measured in the browser, hovering each lodge: 0.010–0.020 ms. The very first pick also works out every building's box once (0.16 ms in the rolling average just after it). After that a box is added only for a new building. The unit test times 1,000 picks over 60 buildings at under 0.1 ms each.
+
+**Part 2: training the way Elliott describes** (`src/sim/lodgeLine.ts`, `units.ts`, `economy.ts`).
+- **The line rings the lodge.**
+  - The first in line goes to the door and in.
+  - The rest wait round the outside, 1.1 m apart, starting beside the door and running round. Each faces the one ahead of it, towards the door.
+  - When the one inside comes out, everyone moves up one place.
+  - A full ring starts a second one 1.1 m further out.
+  - Pure integer maths: a 16-point table for the corners, an integer square root, no float trig.
+- **Not 1 m from the walls, as the brief asked: 1.5–2 m.** The rules make the whole 3 × 3-cell plot (about 9 × 9 m) solid to walking (10b's footprint blocking). A first ring 1 m outside the walls lay inside the plot, and the Kin stopped 1–2.5 m short of their places against its edge. The ring now runs 0.75 m outside the plot's edge: as close as a Kin can stand, the same reach as the builders' places.
+  - It is the plot's square with rounded corners, in the grid's axes.
+  - On a diagonal plot it is turned 45° and starts at the front corner.
+  - In the last stretch to their places, Kin in line are pushed by obstacles only on contact, as builders are (step 7c's rule), so they stand right at the ring.
+- **Queue limit (Elliott, please decide).** `WAR.queueMax` is now per lodge: **34** for each, one full ring (33 places) plus the one inside. It was 5.
+  - All four lodges stand on the same 9 × 9 m plot, so one ring holds the same number at each. That number varies with where the plot is on the cube grid: 33–38.
+  - That is more than double the brief's "roughly 12–16". At 1.1 m spacing, the ring round the plot is about 37 m long.
+  - For 12–16, set `WAR.queueMax` to 16: the line then reaches about halfway round (front, one side, part of the back), and a second ring never forms. It is one number in `economy.ts`. `test/lodgeLine13aFix.test.ts` only checks that one ring holds the line.
+  - Too many to refuse are refused with the existing message, now with the lodge's own limit.
+- **The panel's line:** it shows the first 8 portraits, then "+N waiting" (or "n / 34").
+- **Train button and T.**
+  - With no idle Kin, Train takes the nearest working Kin. Its job ends cleanly (`clearWork(u, true)`): a carried log is dropped where it stands as a loose log, which 12b's workers carry on.
+  - The HUD's wood number counts the woodpile only, as before: a carried log already left the pile when it was picked up, so the number does not change.
+  - "No Kin to train" only when the village has no Kin left that isn't already in a line.
+- **Shift + right-click** adds to the line without moving anyone already in it. Plain right-click does the same: Kin already in this lodge's line are never re-sent, new ones go on the end.
+- **12b's own work never pulls a Kin out of a line:**
+  - `jobTick` already skipped them;
+  - `findJob` now refuses a Kin with `ORDER_TRAIN` (it is also called when an order ends).
+- **Fixed in passing (the same code).** A Kin sent from one lodge's line to another's was dropped from both: the old line's tick sent it back to village life. It now stays in the new line.
+
+**Part 3: the lodge panel.** With picking fixed, a click on any finished lodge opens its panel:
+- the name and the role line;
+- Train;
+- the line as portraits, with progress on the one inside;
+- the time left, the rally point and Cancel.
+- Unfinished lodges show the build panel.
+- All four lodges were checked: Shieldbearer, Emberthrower, Truthsinger and Shade. The Shade still trains with its old look (13a has no new Shade yet).
+
+**Also in this commit: the bone texture fold.**
+- The private people repo now has the 13b clips. With them, 13a's clip texture is 8,320 rows, past WebGPU's 8,192 limit, so main's people would stop drawing at the next `npm run people` or deploy.
+- `people.ts` now folds two clip rows into each texture row: the same data, half the height.
+
+**Tests.**
+- New `test/lodgeLine13aFix.test.ts` (6), the rules:
+  - the ring's places: outside the plot (65–85 cm), 95–111 cm apart, right round, each facing the one ahead; the second ring further out; straight and diagonal plots;
+  - 6 Kin at each lodge on straight and diagonal plots: 1 goes in, 5 stand at their places 0.9–1.25 m apart, and they move up when one comes out;
+  - each lodge refuses past its limit;
+  - Train takes working Kin when none is idle (the log dropped, counted on the ground) and adds no one when every Kin is in a line;
+  - 12b never takes a Kin out of a line (`findJob` refuses too);
+  - replay checksums.
+- New `test/buildingPick.test.ts` (8), with a fake camera:
+  - each lodge's roof picks it from tilt 50° and 66°, at the closest and a mid zoom, from four headings;
+  - the ground 10 m away (towards the camera and to either side) does not;
+  - walls and the door pick it;
+  - the nearer of two buildings wins;
+  - a plot picks low;
+  - the cost.
+- `training10b.test.ts`: the line test uses the per-lodge limit (was 5).
+- **End to end** (`npm run check:13a-fix`, `tools/check-13a-fix.mjs`, real mouse, 2560 × 1440, RTX 4070 Ti SUPER):
+  - roof, wall, back and door clicks: **144 / 144** panels open (Shieldbearer, Emberthrower, Truthsinger and Shade, 36 each);
+  - at each lodge, 6 Kin selected and the roof right-clicked: 1 inside and 5 waiting round it, 4.9–6.5 m from the lodge's middle;
+  - the hover shows "Train" and the Train cursor.
+  - `docs/shots/step-13a-fix/check.json` holds the last run (the lines, the hover and the picker cost).
+- **Full `npm test`:** 36 + 3 files, 277 + 3 tests, all pass (the 14 new included).
+
+**Perf** (RTX 4070 Ti SUPER, WebGPU, 2560 × 1440).
+- `npm run perf` (`docs/perf/step-13a-fix.json`): 400 stand-ins at **59.95 fps**, worst frame 16.8 ms, 1% low 59.52.
+- **One thing to know (13a's, not this fix's).** The same tool's synthetic `warriors-close` scene runs at **49.7 fps** with 84 frames over 20 ms. In that scene 100 warriors and 300 Kin all stand at the closest zoom; the GPU takes 18 ms, the warriors adding 3.5 ms.
+  - This scene was last run in 9b: 58 fps, warriors adding 1.45 ms. 13a measured with its own scene instead.
+  - The cost is 13a's new people. This fix draws nothing new but one ring while hovering.
+- 13a's own scene, rerun on this build (`docs/perf/step-13a-fix-people.json`, 400 units), is unchanged from 13a:
+
+| view | fps | worst frame ms | frames > 20 ms | GPU ms | people + warriors GPU ms | draws | people draws | rules tick avg / worst ms |
+|---|---|---|---|---|---|---|---|---|
+| day-closest | 59.95 | 16.8 | 0 | 10.12 | 2.64 | 162 | 17 | 1.78 / 3.3 |
+| day-mid | 59.95 | 16.8 | 0 | 8.19 | 2.24 | 142 | 19 | 1.88 / 2.9 |
+| day-planet | 59.95 | 16.8 | 0 | 4.84 | 0.03 | 71 | 0 | 1.92 / 2.7 |
+| night-closest | 59.95 | 16.8 | 0 | 11.6 | 3.45 | 165 | 19 | 1.8 / 2.7 |
+| night-mid | 59.95 | 16.8 | 0 | 8.93 | 2.45 | 145 | 14 | 2.02 / 3 |
+| night-planet | 59.95 | 16.9 | 0 | 4.84 | -0.02 | 81 | 0 | 2.08 / 3 |
+
+**Shots and video** (`docs/shots/step-13a-fix/`):
+- `panel-roof-click.png`: the Shieldbearer lodge's panel after a click on its roof at mid zoom.
+- `queue-shieldbearer.png`, `queue-emberthrower.png`, `queue-truthsinger.png`, `queue-shade.png`: about 18 in each line, round the front and down the side.
+- `hover-train.png`: Kin selected, the cursor over the Emberthrower lodge's roof, with the faint ring, the Train cursor and its label. A CSS cursor doesn't show in screenshots, so the tool draws it in for the shot.
+- `video-train-queue.webm` (15 s, the rules at 2×): 9 Kin selected, the roof right-clicked, the ring forming, one going in and coming out a Shieldbearer, the ring moving up. 2 trained during the clip.
+
+**Notes for Elliott:**
+- **Queue limit: 34, not 12–16.** See Part 2. It is one number to change if you want a half ring.
+- **The ring is 1.5–2 m from the walls, not 1 m:** the plot is solid in the rules. Getting closer means making the plot's yard walkable, a pathing change for another step.
+- **The door spot is unchanged (10b):** 1.1 m outside the plot edge, where the first in line fades in.
+- **13b is parked** (`git stash`, "13b-wip") and comes back next. The bone texture fold, the one piece main needed, is in this commit.
+- **13a gap still open:** village-life strolling plays `brisk` (1.39 m/s), not `walk` (0.87 m/s) as the 13a brief said.
+
+**Time report** (minutes, estimated):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 30 | 75 | 35 | 50 | 40 | 230 |
+
+- **Wasted time:**
+  - The first ring went round the walls (1 m out, as the brief said) before I found the plot is solid to walking; it had to move outside the plot.
+  - A test that assumed all six Kin were still in line after a long walk from the far side of a village.
+  - One check run lost to an unused variable that failed the build.
+
+---
+
 ## Step 13a: the new people (2026-12-15)
 
 **What was built.** Kin and the first three warriors (Shieldbearer, Emberthrower, Truthsinger) are now the MetaHuman people from the "MetaHuman Kin test" page: a man and a woman body, both sexes for every outfit. The Shade, Wanderer and Spiritcaller keep their old models, and so does the unit viewer's old test person. No new rules, buildings, spells or animations.

@@ -1,7 +1,11 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
-import { HEALTH_FULL, HUT, isKinBuilt, isLodge, LODGE_SHIELD, PROGRESS_FULL, STAGE_STARTS, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
+import { CIRCLE, HEALTH_FULL, HUT, isKinBuilt, isLodge, LODGE_SHIELD, PROGRESS_FULL, STAGE_STARTS, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
 import { BUILD, WAR } from '../sim/economy';
+import { queueMaxOf } from '../sim/lodgeLine';
+import { groundHeight } from '../render/planet';
+import { budget } from '../ui/budget';
+import { pickBuilding, type PickItem } from './buildingPick';
 import {
   EVE_FIRE, EVE_HOME, EVE_INSIDE, EVE_NONE, EVE_SEAT, EVE_DANCE, JOB_BRING, JOB_FETCH, JOB_GROUND, JOB_PILE, JOB_LEVEL, JOB_TREE, JOB_CUT, JOB_WAIT, JOB_WORK,
   ORDER_BUILD, ORDER_CHOP, ORDER_HAUL, ORDER_MOVE, ORDER_NONE, ORDER_TASK, ORDER_WANDER, type Unit,
@@ -112,6 +116,16 @@ export class BuildInput {
   private readonly tip = document.createElement('div');
   readonly panel: HutPanel;
   private readonly _g = new THREE.Vector3();
+  /** 13a-fix: the building picker (the camera ray against each building's box). */
+  private readonly ray = new THREE.Raycaster();
+  private readonly ndc = new THREE.Vector2();
+  private readonly items = new Map<number, PickItem>();
+  private itemsAt = -1;
+  private itemList: PickItem[] = [];
+  /** 13a-fix: the building under the cursor (this frame), the right-click order it takes, and its label. */
+  hover: Building | null = null;
+  hoverOrder: '' | 'Train' | 'Help build' | 'Pray' = '';
+  private readonly tag = document.createElement('div');
 
   constructor(
     private readonly world: World,
@@ -120,12 +134,17 @@ export class BuildInput {
     private readonly orders: OrderInput,
     private readonly ghost: PlacementGhost,
     private readonly ring: PlacementGhost,
+    private readonly hoverRing: PlacementGhost,
     canvas: HTMLElement,
     private readonly settings: { open: boolean; show(on: boolean): void },
   ) {
     this.tip.className = 'plot-tip';
     this.tip.style.display = 'none';
     document.body.appendChild(this.tip);
+    this.tag.className = 'order-tag';
+    this.tag.style.display = 'none';
+    document.body.appendChild(this.tag);
+    budget.register('building-pick', 0.1);
     this.panel = new HutPanel(() => this.cancel(), () => this.train(), (id) => this.cancelQueued(id));
     cam.wheelTaken = (e) => {
       if (!this.placing) return false;
@@ -188,21 +207,70 @@ export class BuildInput {
     if (!shift) this.stop();
   }
 
-  /** The player's Hut or lodge (or plot) under a screen point, or null (a lodge's plot is wider: 6 m). */
+  /**
+   * 13a-fix: the building under a screen point: the first whose box (fitted to its drawn size, roof included) the
+   * camera ray enters, any building of any tribe, or null. Measured as 'building-pick'.
+   */
+  buildingAt(x: number, y: number): Building | null {
+    const t0 = performance.now();
+    const list = this.world.buildings.list;
+    // A building never moves: its box's frame and ground height are worked out once (new ones added, gone ones
+    // dropped when the list changes); the build progress is read each time.
+    if (this.itemsAt !== this.world.buildings.version) {
+      this.itemsAt = this.world.buildings.version;
+      const live = new Set<number>();
+      for (const b of list) {
+        live.add(b.id);
+        if (this.items.get(b.id)?.type === b.type) continue;
+        const { dir, fwd } = hutFrame(b);
+        this.items.set(b.id, { id: b.id, type: b.type, up: dir, fwd, base: groundHeight(this._g.set(dir[0], dir[1], dir[2])), progress: b.progress });
+      }
+      for (const id of this.items.keys()) if (!live.has(id)) this.items.delete(id);
+      this.itemList = [...this.items.values()];
+    }
+    for (const b of list) {
+      const it = this.items.get(b.id);
+      if (it) it.progress = b.progress;
+    }
+    this.ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
+    this.ray.setFromCamera(this.ndc, this.cam.camera);
+    const o = this.ray.ray.origin, d = this.ray.ray.direction;
+    const hit = pickBuilding([o.x, o.y, o.z], [d.x, d.y, d.z], this.itemList, R);
+    budget.report('building-pick', performance.now() - t0);
+    return hit ? this.world.units.building(hit.id) ?? null : null;
+  }
+
+  /**
+   * The player's Hut or lodge (or plot) under a screen point, or null. 13a-fix: the building the camera ray meets first
+   * (buildingAt; another building in front of yours hides it); with none, the one whose plot the ground point is on
+   * (measured at the ground's height: before, the building's middle was taken at sea level, so in a village 10 m above
+   * the sea nothing was ever within reach).
+   */
   hutAt(x: number, y: number): Building | null {
+    const mine = (b: Building) => isKinBuilt(b.type) && this.world.units.villageOfSite(b) === PLAYER_VILLAGE;
+    const hit = this.buildingAt(x, y);
+    if (hit) return mine(hit) ? hit : null;
     const p = this.cam.screenToGround(x, y, this._g);
     if (!p) return null;
+    const r = p.length();
     let best: Building | null = null, bd = Infinity;
     for (const b of this.world.buildings.list) {
-      if (!isKinBuilt(b.type) || this.world.units.villageOfSite(b) !== PLAYER_VILLAGE) continue;
+      if (!mine(b)) continue;
       const { dir } = hutFrame(b);
-      const d = (dir[0] * R - p.x) ** 2 + (dir[1] * R - p.y) ** 2 + (dir[2] * R - p.z) ** 2;
-      if (d < bd && d < (isLodge(b.type) ? 6 * 6 : 5.5 * 5.5)) {
+      const d = (dir[0] * r - p.x) ** 2 + (dir[1] * r - p.y) ** 2 + (dir[2] * r - p.z) ** 2;
+      if (d < bd && d < (isLodge(b.type) ? 4.5 * 4.5 : 3.5 * 3.5)) {
         bd = d;
         best = b;
       }
     }
     return best;
+  }
+
+  /** 13a-fix: your Spirit Circle under a screen point (the picker; the ground near it when no building is hit). */
+  circleAt(x: number, y: number): boolean | null {
+    const hit = this.buildingAt(x, y);
+    if (!hit) return null;
+    return hit.type === CIRCLE && this.world.units.villageOfSite(hit) === PLAYER_VILLAGE;
   }
 
   /** A site the player's Kin can build under a screen point (for right-click = help build), or -1. */
@@ -223,19 +291,24 @@ export class BuildInput {
     return b && isLodge(b.type) && this.world.units.lodgeReady(b) ? b : null;
   }
 
-  /** Step 10b: the selected lodge's Train button (T): the nearest idle Kin goes to its line (refused when full). */
+  /**
+   * Step 10b: the selected lodge's Train button (T): the nearest idle Kin goes to its line (refused when full). 13a-fix:
+   * with none idle, the nearest working Kin (its job ends); "No Kin to train" only when the village has none left
+   * (every Kin already in a line, or none at all).
+   */
   train(): void {
     const b = this.lodge();
     if (!b) return;
     const n = this.world.units.queueOf(b.id)?.ids.length ?? 0;
-    if (n >= WAR.queueMax) {
-      this.orders.say(`The ${LODGES[b.type - LODGE_SHIELD].name}'s line is full (${WAR.queueMax})`);
+    const most = queueMaxOf(b.type - LODGE_SHIELD);
+    if (n >= most) {
+      this.orders.say(`The ${LODGES[b.type - LODGE_SHIELD].name}'s line is full (${most})`);
       return;
     }
     const v = this.world.units.villageOfSite(b);
-    const idle = this.world.units.list.some((u) => u.village === v && u.type === KIN && !isWarrior(u) && u.state === ALIVE && u.order !== ORDER_TRAIN && (u.order === ORDER_WANDER || u.order === ORDER_NONE));
-    if (!idle) {
-      this.orders.say('No idle Kin to train');
+    const any = this.world.units.list.some((u) => u.village === v && u.type === KIN && !isWarrior(u) && u.state === ALIVE && u.order !== ORDER_TRAIN);
+    if (!any) {
+      this.orders.say('No Kin to train');
       return;
     }
     this.world.issue({ kind: 'trainCall', lodge: b.id });
@@ -375,8 +448,40 @@ export class BuildInput {
       this.hutId = -1;
       this.ring.hide();
     } else this.ring.show(b.face, b.cells, b.facing, [1, 0.82, 0.45]);
+    this.hoverUpdate(pointer);
     this.orders.hud.hidden = !!b;
     if (this.frame++ % 6 === 0) this.panel.update(b ? this.info(b) : null);
+  }
+
+  /**
+   * 13a-fix: the building under the cursor: a faint ring round your own (not the selected one), and with your Kin
+   * selected the order a right-click gives there, as a label by the cursor: Train (your finished lodge), Help build
+   * (your unfinished plot or building), Pray (your Spirit Circle). The cursor itself is the orders' (OrderInput.update).
+   */
+  private hoverUpdate(pointer: { x: number; y: number }): void {
+    const b = pointer.x >= 0 && !this.placing && !this.settings.open ? this.buildingAt(pointer.x, pointer.y) : null;
+    const U = this.world.units;
+    const mine = !!b && U.villageOfSite(b) === PLAYER_VILLAGE;
+    const kinSel = this.orders.own().some((id) => {
+      const u = U.byId(id);
+      return !!u && u.type === KIN && !isWarrior(u);
+    });
+    let order: BuildInput['hoverOrder'] = '';
+    if (b && mine && kinSel) {
+      if (isLodge(b.type) && U.lodgeReady(b)) order = 'Train';
+      else if (isKinBuilt(b.type) && U.siteOpen(b)) order = 'Help build';
+      else if (b.type === CIRCLE) order = 'Pray';
+    }
+    this.hover = b;
+    this.hoverOrder = order;
+    if (b && mine && b.id !== this.hutId && (order || isKinBuilt(b.type))) this.hoverRing.show(b.face, b.cells, b.facing, [0.95, 0.9, 0.75]);
+    else this.hoverRing.hide();
+    if (order) {
+      if (this.tag.textContent !== order) this.tag.textContent = order;
+      this.tag.style.left = `${pointer.x}px`;
+      this.tag.style.top = `${pointer.y}px`;
+      this.tag.style.display = '';
+    } else this.tag.style.display = 'none';
   }
 
   /** The selected Hut's panel, from the rules. */
@@ -487,7 +592,7 @@ export class BuildInput {
     const full = WAR.trainTicks[b.type - LODGE_SHIELD];
     const head = line.length && line[0].inside ? q!.left : 0;
     const train = built ? {
-      line, max: WAR.queueMax, progress: head ? 1 - head / full : 0,
+      line, max: queueMaxOf(b.type - LODGE_SHIELD), progress: head ? 1 - head / full : 0,
       left: line.length && line[0].inside ? `${L.one} ready in ${Math.ceil(head / TICKS_PER_SECOND)} s` : line.length ? 'The first in line is going in' : `No one in line · ${Math.round(full / TICKS_PER_SECOND)} s each`,
       rally: q?.rally ? 'Rally point set · right-click the ground to move it' : 'No rally point: they stand in the lodge yard · right-click the ground to set one',
       made: q?.made ?? 0,

@@ -92,6 +92,12 @@ export const ICON_SNEAK = svg(`<circle cx="15" cy="6" r="2.2"/><path d="M13.5 8.
 export const ICON_TRAIN = svg(`<path d="M4 20.5V8.5c0-3 3.6-5 8-5s8 2 8 5v12"/><circle cx="12" cy="9.5" r="1.8"/><path d="M12 11.5v4.5M9.5 13.5l2.5-1 2.5 1M10 20.5l2-4.5 2 4.5"/>`);
 /** A banner pole: Rally point. */
 export const ICON_RALLY = svg(`<path d="M7 21V3.5"/><path d="M7 4h11l-3 3.5 3 3.5H7" fill="${INK}" fill-opacity=".25"/><ellipse cx="7" cy="21" rx="3.5" ry="1"/>`);
+/** 13a-fix: over your finished lodge with Kin selected: the lodge's arch with a figure going in (right-click trains). */
+export const CURSOR_TRAIN = cursor(
+  `<path d="M5 28V14c0-5 5-8.5 11-8.5s11 3.5 11 8.5v14" stroke="${DARK}" stroke-width="4.5"/><path d="M5 28V14c0-5 5-8.5 11-8.5s11 3.5 11 8.5v14" stroke="${INK}" stroke-width="2.2"/>` +
+    `<circle cx="16" cy="14" r="2.4" fill="#f0c070" stroke="${DARK}" stroke-width="1.4"/><path d="M16 17v5M13 28l3-6 3 6" stroke="${DARK}" stroke-width="3.6"/><path d="M16 17v5M13 28l3-6 3 6" stroke="#f0c070" stroke-width="1.8"/>`,
+  16, 16, 'pointer',
+);
 /** A spear point cursor (attack a dummy / attack-move). */
 export const CURSOR_ATTACK = cursor(
   `<path d="M6 26l11-11" stroke="${DARK}" stroke-width="4.5"/><path d="M17 15l3-9 7-1-1 7z" fill="${DARK}" stroke="${DARK}" stroke-width="2.5"/>` +

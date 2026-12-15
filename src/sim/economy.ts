@@ -138,11 +138,20 @@ export const BUILD = {
 export const WAR = {
   /** Training time inside the lodge: 12 s, 16 s, 16 s, 14 s. */
   trainTicks: [120, 160, 160, 140] as const,
-  /** Kin at a lodge at most: one inside, the rest waiting in line at the door. */
-  queueMax: 5,
-  /** The line: the first waiting place this far out from the door, then one every queueGapCm. */
-  queueFirstCm: 120,
-  queueGapCm: 105,
+  /**
+   * Kin at a lodge at most, by lodge: one inside and one full ring waiting round it (13a-fix; was 5 a lodge). All four
+   * stand on the same 3 x 3-cell plot, whose ring holds 33-38 (the grid's cells vary across a cube face): one ring
+   * on the smallest plot. test/lodgeLine13aFix.test.ts checks one ring holds them.
+   */
+  queueMax: [34, 34, 34, 34] as readonly number[],
+  /**
+   * 13a-fix: the line rings the lodge (lodgeLine.ts): round its plot, ringOutCm outside the plot's edge (the plot is
+   * solid to walking: as close to the walls as a Kin can stand, like a builder). Places every ringGapCm, the first
+   * ringStartCm round from the front; a full ring starts another ringGapCm further out.
+   */
+  ringOutCm: 75,
+  ringGapCm: 110,
+  ringStartCm: 110,
   /** Within this of the door the Kin goes in (cm). */
   doorCm: 45,
   /** The lodges' doors across the plot (cm; the kit's door offsets; the door axis is the plot's facing). */

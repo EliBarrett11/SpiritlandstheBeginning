@@ -374,6 +374,9 @@ async function boot(): Promise<void> {
   // Step 9b: building with the Kin (build bar, plot ghost, the selected Hut's ring and panel) and the settings menu.
   const hutRing = new PlacementGhost(heightField, 0.85);
   scene.add(hutRing.mesh);
+  // 13a-fix: the faint ring round the building under the cursor.
+  const hoverRing = new PlacementGhost(heightField, 0.35);
+  scene.add(hoverRing.mesh);
   const settingsMenu = new SettingsMenu({
     busy: (on) => world.issue({ kind: 'setBusy', village: PLAYER_VILLAGE, on }),
     edge: (on) => (cam.edgeScroll = on),
@@ -385,7 +388,7 @@ async function boot(): Promise<void> {
       else void document.documentElement.requestFullscreen().then(() => kb?.lock?.(codes)).catch(() => {});
     },
   }, cam.edgeScroll);
-  const build = new BuildInput(world, kin, cam, orders, ghost, hutRing, renderer.domElement, settingsMenu);
+  const build = new BuildInput(world, kin, cam, orders, ghost, hutRing, hoverRing, renderer.domElement, settingsMenu);
   orders.hooks = {
     hut: () => (build.placing && build.placeType === HUT ? build.stop() : build.startHut()),
     lodge: (t: number) => (build.placing && build.placeType === t ? build.stop() : build.startHut(t)),
@@ -400,6 +403,9 @@ async function boot(): Promise<void> {
     },
     lodgeAt: (x: number, y: number) => build.lodgeAt(x, y),
     lodgeName: (type: number) => siteName(type).replace(/^the/, 'The'),
+    circleAt: (x: number, y: number) => build.circleAt(x, y),
+    hoverOrder: () => build.hoverOrder,
+    hoverOwn: () => !!build.hover && world.units.villageOfSite(build.hover) === PLAYER_VILLAGE && isKinBuilt(build.hover.type),
   };
   if (viewMode || unitView) build.panel.el.style.display = 'none';
   // Step 12a: casting (the spell bar, aiming, the ghosts) and how the spells look.
@@ -478,9 +484,12 @@ async function boot(): Promise<void> {
       // Step 12a: your Spiritcaller can be selected (the spell bar); other tribes' only in debug.
       const pts = [...kin.screenPositions(cam.camera, innerWidth, innerHeight), ...callers.screenPositions(cam.camera, innerWidth, innerHeight)];
       const x0 = Math.min(sel.x0, e.clientX), x1 = Math.max(sel.x0, e.clientX), y0 = Math.min(sel.y0, e.clientY), y1 = Math.max(sel.y0, e.clientY);
-      orders.select(pts, x0, y0, x1, y1, e.shiftKey);
+      // 13a-fix: a click over one of your buildings selects a unit only when it is on the unit itself; else the building.
+      const click = x1 - x0 < 6 && y1 - y0 < 6;
+      const over = click ? build.hutAt(e.clientX, e.clientY) : null;
+      orders.select(pts, x0, y0, x1, y1, e.shiftKey, !!over);
       // Step 9b: a click on no Kin selects the Hut under it (or nothing).
-      if (x1 - x0 < 6 && y1 - y0 < 6 && !kin.selected.size) build.clickEmpty(e.clientX, e.clientY);
+      if (click && !kin.selected.size) build.clickEmpty(e.clientX, e.clientY);
     }
     // Step 10b: a finished lodge selected: right-click a queued Kin (it leaves the line) or the ground (rally point).
     if (e.button === 2 && Math.hypot(e.clientX - sel.rightX, e.clientY - sel.rightY) < 5 && !kin.selected.size && !orders.debug) {
@@ -879,6 +888,9 @@ async function boot(): Promise<void> {
     },
     kin: {
       stats: () => ({ ...kin.stats, ...unitTimes, count: world.units.list.length }),
+      /** 13a-fix, tools: the selected units' ids, and the selected building (-1: none). */
+      selectedIds: () => [...kin.selected],
+      selectedHut: () => build.hutId,
       resetTimes: () => Object.assign(unitTimes, { steerMs: 0, steerTicks: 0, animMs: 0, steerWorstMs: 0, pathMs: 0, pathWorstMs: 0 }),
       /** Step 7c: the GPU crowd poses read back: worst bone length ratio and the gap from the CPU maths. */
       poseCheck: () => kin.poseCheck(renderer),
