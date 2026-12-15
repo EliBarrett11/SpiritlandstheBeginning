@@ -1,6 +1,6 @@
 /** The building viewer's controls (?view=building): size, stage, damage, fire, ruin, tribe, facing, time of day. */
 export interface HutViewState {
-  /** Step 8: which building the camera shows (0 the Hut, 1 village 0's Campfire, 2 its Spirit Circle). */
+  /** Step 8: which building the camera shows (0 the Hut, 1 village 0's Campfire, 2 its Spirit Circle; step 10a: 4-7 the lodges, the rules' types). */
   building: number;
   size: number;
   /** 0..1 build progress; 1 = finished. */
@@ -29,7 +29,7 @@ export class BuildingPanel {
     this.state = { ...initial };
     this.el.className = 'hut-panel';
     this.el.innerHTML = '<div class="h-title">Building viewer</div>';
-    this.select('building', 'Building', ['Hut', 'Campfire', 'Spirit Circle']);
+    this.select('building', 'Building', ['Hut', 'Campfire', 'Spirit Circle', '-', 'Shieldbearer lodge', 'Emberthrower lodge', 'Truthsinger lodge', 'Shade lodge']);
     this.slider('size', 'Size', 0, 2, 1, (v) => ['small', 'medium', 'large'][v]);
     this.slider('progress', 'Build', 0, 1, 0.005, (v) => {
       let k = 0;
@@ -80,7 +80,11 @@ export class BuildingPanel {
 
   private select(key: keyof HutViewState, label: string, options: string[]): void {
     const s = document.createElement('select');
-    options.forEach((o, k) => s.add(new Option(o, String(k))));
+    options.forEach((o, k) => {
+      const op = new Option(o, String(k));
+      op.disabled = o === '-';
+      s.add(op);
+    });
     s.value = String(this.state[key]);
     s.dataset.key = key;
     this.row(label, s, key);

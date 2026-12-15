@@ -4,12 +4,14 @@ import { ECONOMY } from '../sim/economy';
 import { SITEPILE_LOGS, woodpileProgress } from './hutKit';
 import type { World } from '../sim';
 import {
-  CAMPFIRE, CIRCLE, DESTROYED, FACING_DIRS, HUT, HEALTH_FULL, PROGRESS_FULL, SIZE_LARGE, STAGE_STARTS, hutCells, type Building, type PlaceResult,
+  CAMPFIRE, CIRCLE, DESTROYED, FACING_DIRS, HUT, HEALTH_FULL, PROGRESS_FULL, SIZE_LARGE, STAGE_STARTS, type Building, type PlaceResult,
 } from '../sim/buildings';
 import { TICKS_PER_SECOND } from '../sim/world';
 import { hutLit } from '../sim/dayClock';
 import { GRID_N } from '../sim/planetConstants';
-import { hutFrame, hutScale } from './hutFrame';
+import { hutFrame, hutScale, lodgeScale } from './hutFrame';
+import { isLodge, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, typeCells } from '../sim/buildings';
+import { SITEPILE_T } from './buildings';
 export { findHutSpot, hutFrame, spawnHuts } from './hutFrame';
 import type { HutTarget } from './buildings';
 import { SITE_STRIDE } from './groundRules';
@@ -34,7 +36,7 @@ function placed(b: Building, villages: readonly number[][]): Placed {
       tribe = k;
     }
   });
-  c = { face: b.face, cx16: b.cx16, cy16: b.cy16, facing: b.facing, cells: b.cells.length, type: b.type, dir, fwd, scale: b.type === HUT ? hutScale(b, R) : [1, 1], tribe };
+  c = { face: b.face, cx16: b.cx16, cy16: b.cy16, facing: b.facing, cells: b.cells.length, type: b.type, dir, fwd, scale: b.type === HUT ? hutScale(b, R) : isLodge(b.type) ? lodgeScale(b, R) : [1, 1], tribe };
   if (placedCache.size > 4096) placedCache.clear();
   placedCache.set(b.id, c);
   return c;
@@ -75,10 +77,10 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
       t.use = 0;
     }
     // Step 9b: a Hut site's logs lie in a heap beside the plot (the rules' drop point), as many as are on site.
-    if (b.type === HUT && b.state !== DESTROYED && (b.kin > 0 || b.siteWood > 0) && ground) {
+    if ((b.type === HUT || isLodge(b.type)) && b.state !== DESTROYED && (b.kin > 0 || b.siteWood > 0) && ground) {
       const p = sitePileAt(world, b);
       out.push({
-        key: -b.id - 1, type: 4, dir: p, fwd, levelM: ground(p[0], p[1], p[2]), size: 0, fromSize: -1,
+        key: -b.id - 1, type: SITEPILE_T, dir: p, fwd, levelM: ground(p[0], p[1], p[2]), size: 0, fromSize: -1,
         progress: woodpileProgress(Math.min(SITEPILE_LOGS, b.siteWood)), finished: false, damage: 0, fire: 0, ruinS: -1,
         tribe: tribe % 4, use: 0, scale: [1, 1],
       });
@@ -108,8 +110,12 @@ export function hutSites(world: World): Float32Array {
     const { dir, fwd } = hutFrame(b);
     const large = b.size === SIZE_LARGE;
     // Step 8: the Campfire's worn ground reaches over its dance ground; the Circle's fills its ring.
-    const [hw, hl] = b.type === CAMPFIRE ? [4.6, 7.5] : b.type === CIRCLE ? [5.2, 5.2] : b.type === WOODPILE ? [3.8, 2.9] : large ? [3.2, 6.2] : [3.0, 5.6];
-    out.set([dir[0], dir[1], dir[2], fwd[0], fwd[1], fwd[2], hw, hl, (b.id * 0.6180339) % 1, 1], k * SITE_STRIDE);
+    // Step 10a: the lodges' worn ground fills their plots; the Shade lodge's is faint (the grass hides it).
+    const [hw, hl] = b.type === CAMPFIRE ? [4.6, 7.5] : b.type === CIRCLE ? [5.2, 5.2] : b.type === WOODPILE ? [3.8, 2.9]
+      : b.type === LODGE_SHIELD ? [4.6, 4.6] : b.type === LODGE_EMBER || b.type === LODGE_TRUTH ? [4.4, 4.4] : b.type === LODGE_SHADE ? [3.6, 3.6]
+      : large ? [3.2, 6.2] : [3.0, 5.6];
+    const strength = b.type === LODGE_SHADE ? 0.15 : 1;
+    out.set([dir[0], dir[1], dir[2], fwd[0], fwd[1], fwd[2], hw, hl, (b.id * 0.6180339) % 1, strength], k * SITE_STRIDE);
   });
   return out;
 }
@@ -142,6 +148,8 @@ export class PlacementGhost {
   private readonly pos = new Float32Array(GHOST_QUADS * 4 * 3);
   private readonly col = new Float32Array(GHOST_QUADS * 4 * 3);
   facing = 0;
+  /** Step 10a: the building being placed (its footprint: a Hut's or a lodge's 3 x 3). */
+  type = HUT;
   last: { face: number; i: number; j: number; result: PlaceResult } | null = null;
   private key = '';
 
@@ -168,13 +176,13 @@ export class PlacementGhost {
       return;
     }
     const { face, i, j } = gridPointAt(p);
-    const key = `${face},${i},${j},${this.facing},${world.buildings.version}`;
+    const key = `${face},${i},${j},${this.facing},${this.type},${world.buildings.version}`;
     if (key === this.key && this.mesh.visible) return;
     this.key = key;
     const result = check ? check(face, i, j, this.facing) : world.buildings.check(face, i, j, this.facing).result;
     this.last = { face, i, j, result };
     const ok = result === 'ok';
-    this.draw(face, hutCells(i, j, this.facing), this.facing, ok ? [0.2, 0.9, 0.3] : [0.95, 0.15, 0.1]);
+    this.draw(face, typeCells(this.type, i, j, this.facing), this.facing, ok ? [0.2, 0.9, 0.3] : [0.95, 0.15, 0.1]);
   }
 
   /** Step 9b: draws a footprint's outline (cells as i, j pairs) in one colour: the selected Hut's ring. */

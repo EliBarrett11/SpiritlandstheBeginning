@@ -4,6 +4,134 @@ Newest entry at the top.
 
 ---
 
+## Step 10a: the four warrior lodges (2026-12-15)
+
+**What was built.** Live: https://elibarrett11.github.io/SpiritlandstheBeginning/ (shows v10a).
+- **Four lodges** (`src/render/lodgeKit.ts`, new). They are built from the 6b kit (`hutKit.ts`), batched with the Huts, and have the 6b detail levels (LOD 0-2) plus a far version. Each one has:
+  - a levelled plot with sunk footings, trampled earth and a contact shadow;
+  - tribe dye only on cloth and paint, and a 1.8 m door;
+  - every stage (plot, footings, frame, walls, roof, finished), 3 damage steps, burning and a charred ruin.
+  - **Shieldbearer** (3 x 3 cells, 8 x 6 m, 4.5 m): a gabled hall with daub walls, steep thatch with verge and ridge rolls, and crossed spear rafters at both gables. Its open front porch has racks of dyed shields and spears. Training posts and a stump stand in the yard, and a bison skull hangs over the door.
+  - **Emberthrower** (7 m round, 4 m): dry-stone walls to shoulder height and a low thatch cone. A tall clay chimney, soot-black from low down, has embers, sparks, smoke and a small light at its mouth (the step 8 fire effects). Outside is a fire pit with clay fuel pots and its own small fire and light.
+  - **Truthsinger** (7 m round, 5 m): a domed drum-house of painted hides over a bent-pole frame, with no cone and no pole crown (a test guards this). The hides carry spirals, a wave band and dots in tribe dye (a new `painted` kind in the kit shader). Round it stand carved poles with feathers and bone-bead strings. It also has a big hide drum on a stand and an incense pot with thin smoke.
+  - **Shade** (7 x 6 m, under 2.2 m above ground): a half-sunken turf mound over a pit about 1 m deep, with a log-lined ramp down to a dark doorway. Grass tussocks and brambles hide its edges; there are drying herbs and a small skull charm. Its plot has only faint trampled earth (15 %) so it does not stand out. It stays selectable like the others.
+  - All four, every stage included, are in the building viewer (`?view=building`, Building menu).
+- **Rules** (`src/sim/buildings.ts`, `units.ts`, numbers in `BUILD`, `economy.ts`):
+  - Building types 4-7, each on a 3 x 3 footprint in 8 facings.
+  - Wood-gated stages: Shieldbearer 8 (2/2/2/2), Emberthrower 10 (2/2/4/2), Truthsinger 10 (2/3/3/2), Shade 8 (3/1/2/2).
+  - The Shade lodge digs first: its levelling work is 320 builder-ticks (others 240), and the middle of the plot sinks 100 cm with a ramp at half depth to the door.
+  - One Kin builds a lodge in about 60 s (600 work ticks). At most 8 builders; the crew rate now goes to 8 (8 builders about 3.85x).
+  - Placement, walkways, tree felling, cancel and refunds work as for Huts in 9b.
+- **Interface** (`hud.ts`, `hutPanel.ts`, `buildMode.ts`):
+  - The build bar shows Hut 5 and the four lodges with their costs (8 / 10 / 10 / 8); Shrine and Lookout stay greyed "later".
+  - The ghost is the 3 x 3 plot, red with the reason when it can't go there.
+  - Clicking a lodge opens the lodge panel:
+    - the name and state ("Levelling the plot 23 % · 3 building", "Digging the Shade lodge pit", stage, finished);
+    - the wood (on site / built in / needed), and "needs wood" when short;
+    - a line on what it trains;
+    - a greyed **Train** button marked "next step";
+    - Cancel (Del) while it is a site.
+  - What a Kin is doing names the lodge ("Carrying a log to the Truthsinger lodge").
+- **9b leftovers**:
+  1. **The black floor inside Huts is gone.** The Hut's dark floor disc is removed and the doorway's dark is shown only from 96 %. You now see the planet's own lit ground (the levelled, trampled earth) inside a Hut and a lodge at every stage, by day and by night. Before / after, from above: `floor-before-after.png` (left 9b, right 10a; top 10:00, bottom 21:00).
+  2. **Job search spread over ticks.**
+     - Idle Kin look for sites only on their own tick slot (`id % 10`).
+     - The busy-site list is cached per village and rebuilt only when buildings change.
+     - Waiting builders re-check on their own slot.
+     - The walkway grid is updated only where a blocker changed, instead of all 20k points.
+     - The pathfinder's per-tick budget dropped from 6000 to 2500 node expansions.
+     - All of it is deterministic: replays match. Measured tick: see Tests.
+  3. Ctrl+1-9: no change (no notes from Elliott on 9b).
+- Budget overlay: `Buildings` target 1.5 ms (was 1.0) for about 80 buildings. Tool hooks: `__game.village.placeLodges(finish)`, `lodgeCentre`, `lodgeDir`, `lodgesDone`, `setSpeed`; `__game.huts.viewed()`. Tools: `npm run perf:10a`, `npm run shots:10a`. Version v10a.
+- **Tool fix:** `tools/launch.mjs` now stops the whole preview process tree on Windows (before, only the shell died and vite kept port 4173). It also refuses to start when the port is already serving. A leftover preview had served an old build to one shot run.
+
+**Tests:** `npm test` **214 of 214 pass** (29 files; the measured tick file runs in its own pass after the rest, so other files don't share its CPU).
+- New `test/lodges10a.test.ts` (11 tests):
+  - each lodge's costs add up to its wood (8 / 10 / 10 / 8);
+  - stages gate on wood (an Emberthrower lodge with 7 logs holds at its frame; 3 more finish it);
+  - one Kin builds a lodge in about 60 s, and 8 builders about 3.85x faster;
+  - the Shade plot sinks 1 m with a ramp to the door;
+  - 3 x 3 placement covers the same 9 cells in all 8 facings, and occupied plots and walkways are refused;
+  - wood is conserved with lodges building and one cancelled (its wood goes back);
+  - a replayed command list with lodges gives the same checksums;
+  - the kit models: no NaN anywhere at any LOD; every LOD is lighter and fits the 9 x 9 m plot; heights (Truthsinger domed with no cone or crown; Shade under 2.2 m); every lodge has a door and hanging, and parts appear stage by stage.
+- New `test/tick10a.test.ts` (1, measured):
+  - The scene: the 9b building scene (404 units; 8 Huts built by 30 Kin, 20 choppers, the other villages living) plus 4 lodge sites, with Busy on.
+  - It measures 900 ticks after a 300-tick warm-up: avg 1.46 ms, p99 2.48 ms, **worst 3.58 ms** (target < 4).
+  - Before the changes it was avg 1.55, p99 3.78, worst 6.26 ms.
+
+**Perf** (RTX 4070 Ti SUPER, WebGPU, 2560 x 1440; `npm run perf:10a` → `docs/perf/step-10a-scene.json`). The scene is the 9b scene plus the four lodges finished plus four more being built by Kin, with Busy on and 70 s of real play before measuring. Steam and the Epic launcher were open and idle; nothing else on the GPU.
+
+| view | fps | worst frame ms | frames > 20 ms | GPU ms | rules ms/tick avg / worst | Buildings CPU ms | buildings drawn: draws / tris |
+|---|---|---|---|---|---|---|---|
+| closest, 10:00 | 59.95 | 16.8 | 0 | 8.14 | 1.99 / 3.7 | 0.09 | 52 / 343k |
+| mid (70 m), 10:00 | 59.95 | 16.8 | 0 | 6.14 | 2.06 / 3.3 | 0.09 | 33 / 104k |
+| planet, 10:00 | 59.95 | 16.8 | 0 | 4.55 | 2.00 / 3.5 | 0.07 | 16 / 59k |
+| closest, 21:00 | 59.95 | 16.9 | 0 | 8.26 | 2.18 / 3.9 | 0.12 | 52 / 343k |
+| mid, 21:00 | 59.95 | 16.8 | 0 | 6.31 | 2.23 / 3.9 | 0.10 | 33 / 104k |
+| planet, 21:00 | 59.95 | 16.8 | 0 | 4.53 | 2.09 / 3.6 | 0.11 | 16 / 59k |
+
+- 58 buildings in the scene. Buildings CPU is 0.07–0.12 ms against the 1.5 ms target.
+- The rules' worst tick in the browser is 3.9 ms (9b: 5.3 ms).
+- An earlier run, where two of the four "finished" lodges were refused because the setup's Hut plots weren't placed yet, had three 33–50 ms frames at closest; the rerun had none.
+
+**Shots** (`docs/shots/step-10a/`, `npm run shots:10a`):
+- Each lodge at closest and mid zoom, by day and at 21:00: `lodge-<name>-close-day.png`, `-close-21h.png`, `-mid-day.png`, `-mid-21h.png` (shieldbearer, emberthrower, truthsinger, shade).
+- Stage sheets: `stages-<name>.png` (plot, footings, frame, walls, roof, finished, damage 2, burning, ruin).
+- `compare-<name>.png` (the concept left, the game right).
+- `village-lodges-mid.png`, `village-lodges-mid-21h.png` (the village with all four at mid zoom).
+- `shade-mid.png` (the Shade lodge from mid zoom).
+- `floor-before-after.png` (plus its four parts).
+- `ui-build-bar.png`, `ui-lodge-panel.png`.
+- **Video:** `video-build-lodges.webm` (1280 x 720; four lodges built by Kin, rules at 8x speed).
+
+**Honest verdict against the concepts**
+- **Shieldbearer: close.** The gabled hall, steep thatch, crossed gable spears, open porch with dyed shield and spear racks, skull and yard posts are all there. Missing next to the concept:
+  - no painted animal frieze on the long wall;
+  - the thatch is greyer and smoother;
+  - the shields are plain dyed discs, not painted.
+- **Emberthrower: partly.** The round stone base, low cone, tall black chimney and fire pit with pots read right. Short of the concept:
+  - the stone wall reads as rows of rounded cobbles, still cool-grey under the warm tint, not big flat field stones;
+  - the cone keeps a small pole tip;
+  - there is no wood stack;
+  - the chimney is a plain stack rather than the concept's bulbous clay kiln shape.
+- **Truthsinger: close in form, plainer in finish.** The dome, the ring of carved poles with bone strings, the drum and the thin incense smoke match. Short of the concept:
+  - the hides read as smooth leather panels, not ragged furs;
+  - the spirals are fainter and smaller;
+  - the carved poles have no visible faces at mid zoom;
+  - the drum lies sideways on a stand.
+- **Shade: partly.** It is a low turf mound with a ramp and a dark door, herbs and a skull. Short of the concept:
+  - the turf is a smooth dark-green shell, not long grass and ferns;
+  - the tussocks are small round clumps;
+  - at mid zoom it is darker than the grass round it, so it is easier to spot than asked;
+  - a small pale disc shows at the roof's top.
+
+**Decisions for Elliott to check**
+- Lodge costs and times as given: 8 / 10 / 10 / 8 wood, about 60 s for one Kin, 8 builders at most, with the crew rate extended to 7 and 8 builders (370, 385).
+- **Trained units, as each lodge panel names them:**
+  - Shieldbearers: the front line, shield and spear.
+  - Emberthrowers: they hurl burning pots from range.
+  - Truthsingers: their drums and songs steady the tribe.
+  - Shades: unseen scouts who strike from hiding.
+
+  These are placeholders for 10b.
+- The Shade lodge's plot gets only faint trampled earth, so it hides better. It is still selectable at its full plot.
+- The floor fix removes the Hut's floor disc altogether: the planet's own levelled ground shows inside. At night the inside is as dark as the ground outside, not black.
+- The pathfinder budget is now 2500 expansions a tick (was 6000). A long path can take a few more ticks to find; I saw no stuck Kin in the shots or the video.
+- `npm test` runs `test/tick10a.test.ts` in a second pass so its wall-clock check isn't disturbed by other test files. It has 2 retries for a busy machine.
+- The building viewer uses the Hut's old spot for Huts (so before/after shots match 9b) and a separate spot that fits every lodge.
+
+| time (min, approximate) | reading/planning | lodge models | rules | interface | leftovers | tests | shots/perf | fixing | total |
+|---|---|---|---|---|---|---|---|---|---|
+| | 40 | 270 | 100 | 60 | 110 | 50 | 130 | 100 | 860 |
+
+Wasted time:
+- About 30 min chasing a "dark floor" in shots that was really a leftover 9b preview server on port 4173 serving its old build (now fixed in `tools/launch.mjs`).
+- One perf run where two finished lodges were silently refused (placed before the setup's Hut plots had landed).
+- About 20 min on a Truthsinger dome row that vanished: a NaN from a negative power.
+
+---
+
 ## Step 9b: placing and building Huts, growth and births (2026-12-15)
 
 **What was built.** Live: https://elibarrett11.github.io/SpiritlandstheBeginning/ (shows v9b).

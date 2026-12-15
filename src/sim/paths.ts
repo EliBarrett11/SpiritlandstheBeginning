@@ -150,6 +150,7 @@ export class PathFinder {
     private readonly heightAt: (pt: number) => number,
   ) {
     this.blocked = new Uint8Array(g.count);
+    this.blockedBy = new Int32Array(g.count);
     this.stepLen = new Int32Array(g.nList.length);
     this.stepCm = new Int32Array(g.nList.length);
     for (let a = 0; a < g.count; a++)
@@ -169,25 +170,43 @@ export class PathFinder {
   setBlocked(footprints: readonly { face: number; cells: readonly number[] }[], circles: { near: (pt: number) => readonly number[]; x: readonly number[]; y: readonly number[]; z: readonly number[]; r: readonly number[] }, bodyR: number): void {
     const g = this.g;
     const B = this.blocked;
-    const deep = -PATHING.deepCm;
-    for (let p = 0; p < g.count; p++) {
-      let b = this.heightAt(p) < deep ? 1 : 0;
-      if (!b)
-        for (const o of circles.near(p)) {
-          const rr = circles.r[o] + bodyR;
-          const x = g.pos[p * 3] - circles.x[o], y = g.pos[p * 3 + 1] - circles.y[o], z = g.pos[p * 3 + 2] - circles.z[o];
-          if (x * x + y * y + z * z < rr * rr) {
-            b = 1;
-            break;
-          }
-        }
-      B[p] = b;
+    // Step 10a: the water and the circles (tree trunks) are worked out once and kept (what blocks each point: -2
+    // water, the circle's index, -1 nothing). Circles only ever go away (a dug-out trunk's radius becomes 0), so later
+    // calls redo just the points such a circle blocked; then the footprints go on top. Same result, a fraction of the
+    // time (the whole planet's points were redone on every building change).
+    const by = this.blockedBy;
+    if (this.baseFor !== circles || this.baseBodyR !== bodyR) {
+      this.baseFor = circles;
+      this.baseBodyR = bodyR;
+      for (let p = 0; p < g.count; p++) by[p] = this.blockerOf(p, circles, bodyR);
+    } else {
+      for (let p = 0; p < g.count; p++) {
+        const o = by[p];
+        if (o >= 0 && circles.r[o] === 0) by[p] = this.blockerOf(p, circles, bodyR);
+      }
     }
+    for (let p = 0; p < g.count; p++) B[p] = by[p] === -1 ? 0 : 1;
     for (const f of footprints) {
       const ids = g.idOf[f.face];
       for (let k = 0; k < f.cells.length; k += 2)
         for (let dj = 0; dj <= 1; dj++) for (let di = 0; di <= 1; di++) B[ids[pointIndex(f.cells[k] + di, f.cells[k + 1] + dj)]] = 1;
     }
+  }
+
+  /** Step 10a: what blocks point p for the cached base (see setBlocked). */
+  private readonly blockedBy: Int32Array = new Int32Array(0);
+  private baseFor: object | null = null;
+  private baseBodyR = -1;
+  private blockerOf(p: number, circles: { near: (pt: number) => readonly number[]; x: readonly number[]; y: readonly number[]; z: readonly number[]; r: readonly number[] }, bodyR: number): number {
+    const g = this.g;
+    if (this.heightAt(p) < -PATHING.deepCm) return -2;
+    for (const o of circles.near(p)) {
+      if (circles.r[o] === 0) continue;
+      const rr = circles.r[o] + bodyR;
+      const x = g.pos[p * 3] - circles.x[o], y = g.pos[p * 3 + 1] - circles.y[o], z = g.pos[p * 3 + 2] - circles.z[o];
+      if (x * x + y * y + z * z < rr * rr) return o;
+    }
+    return -1;
   }
 
   /** Whether a step (neighbour entry k, from a to b) is too steep. */

@@ -49,8 +49,8 @@ export const ECONOMY = {
  * 50 orders in one tick never spike; units wait for their path (a tick or two) standing where they are.
  */
 export const PATHING = {
-  /** Point expansions per tick, all searches together. */
-  budget: 6000,
+  /** Point expansions per tick, all searches together (step 10a: 2500, from 6000: about 1 ms a tick at most). */
+  budget: 2500,
   /** A search gives up after this many points (about 150 m round its goal): beyond, units walk straight. */
   maxPoints: 9000,
   /** The woodpile's standing search reaches this far (points; about 100 m round it). */
@@ -75,10 +75,22 @@ export const BUILD = {
   stageWood: [[1, 1, 2, 1], [1, 1, 1, 1], [1, 2, 2, 1]] as const,
   /** One Kin's work (ticks) to build each size from its stage start (small ~40 s; growing a little longer). */
   workTicks: [400, 450, 500] as const,
-  /** Work per tick by the number of builders at it (x100): diminishing returns, 6 builders about 3.5x. */
-  crewRate: [0, 100, 180, 240, 290, 325, 350] as const,
+  /** Work per tick by the number of builders at it (x100): diminishing returns, 6 builders about 3.5x, 8 about 3.85x. */
+  crewRate: [0, 100, 180, 240, 290, 325, 350, 370, 385] as const,
   /** At most this many builders a Hut. */
   maxBuilders: 6,
+  /**
+   * Step 10a: the four warrior lodges (Shieldbearer, Emberthrower, Truthsinger, Shade; BUILDING types 4-7): wood, its
+   * split over the four stages (the Shade lodge digs first, so its footings take most), one Kin's work (about 60 s),
+   * levelling (the Shade lodge's dig is a little more), and at most this many builders.
+   */
+  lodgeWood: [8, 10, 10, 8] as const,
+  lodgeStageWood: [[2, 2, 2, 2], [2, 2, 4, 2], [2, 3, 3, 2], [3, 1, 2, 2]] as const,
+  lodgeWorkTicks: [600, 600, 600, 600] as const,
+  lodgeLevelWork: [240, 240, 240, 320] as const,
+  lodgeMaxBuilders: 8,
+  /** Step 10a: the Shade lodge's pit: its middle points sink this far (cm) below the plot, the ramp to its door half that. */
+  shadeDigCm: 100,
   /** Builders sent when a plot is placed with none of your Kin selected (the nearest idle ones). */
   autoBuilders: 3,
   /** Levelling work (builder-ticks): about 8 s each for three builders. The ground moves in levelSteps steps. */

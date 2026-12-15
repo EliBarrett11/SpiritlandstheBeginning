@@ -107,7 +107,9 @@ canvas { display: block; touch-action: none; }
 .hud-body { display: flex; flex-direction: column; gap: 0.4em; }
 .hud-body .hud-head { margin-bottom: 0; }
 .hud-one { opacity: 0.85; font-size: 0.9em; font-style: italic; margin: -0.2em 0.15em 0.1em; }
-.hud-build { align-items: center; padding-top: 0.35em; border-top: 1px solid rgba(255, 220, 160, 0.1); }
+.hud-build { align-items: center; padding-top: 0.35em; border-top: 1px solid rgba(255, 220, 160, 0.1); flex-wrap: wrap; }
+/* Step 10a: a lodge's greyed Train button (training comes in the next step). */
+.hut-train { align-self: flex-start; margin-top: 0.3em; }
 .hud-tag { display: flex; align-items: center; gap: 0.25em; opacity: 0.7; margin-right: 0.2em; position: relative; }
 .hud-tag svg { width: 1.2em; height: 1.2em; }
 .hud-tag kbd { font: 600 0.75em/1 ui-monospace, Consolas, monospace; border: 1px solid rgba(234, 214, 174, 0.35); border-radius: 3px; padding: 0.15em 0.3em; }

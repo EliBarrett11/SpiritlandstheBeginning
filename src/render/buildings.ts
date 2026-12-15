@@ -12,7 +12,7 @@ import { R } from './terrainMath';
 type N = any;
 // The TSL typings fight mixed float/vector maths; this file uses them untyped, like the other render files' nodes.
 const {
-  abs, attribute, clamp, cos, cross, dot, float, floor, Fn, fract, int, interleavedGradientNoise, length, max, mix,
+  abs, atan, attribute, clamp, cos, cross, dot, float, floor, Fn, fract, int, interleavedGradientNoise, length, max, mix,
   normalize, screenCoordinate, sin, smoothstep, step, texture, transformNormalToView, uniform, uniformArray,
   varying, vec2, vec3, vec4,
 } = tsl as any;
@@ -78,6 +78,9 @@ interface Shown extends HutTarget {
 const SHOW_RATE = 0.09;
 /** Step 9a: a log put on the woodpile settles in over about a third of a second. */
 const WOODPILE_RATE = 0.12;
+/** Step 9b/10a: the render-only type of a Hut or lodge site's log heap (the rules' types 4-7 are the lodges). */
+export const SITEPILE_T = 9;
+const isLodgeT = (t: number | undefined): boolean => t !== undefined && t >= 4 && t <= 7;
 
 const uNightDir = uniform(new THREE.Vector3(0, 1, 0));
 const uTimeK = seaTime;
@@ -236,6 +239,20 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal'):
   col = mix(col, clothCol, cloth);
   const tear = step(valueNoise3(vLocal.mul(4.0).add(vSeed)), fdmg.mul(0.13).add(0.02));
   alpha = alpha.mul(mix(float(1), float(1).sub(tear), windy)).mul(mix(float(1), float(1).sub(max(fRuined, step(0.5, ffire))), windy));
+  // Step 10a: painted hides (the Truthsinger's drum-house and drum): spirals in a loose grid and a wave band, in the
+  // tribe dye with ochre dots between; worn where the paint has rubbed off. uv is in metres on the hide.
+  const paintedK = isKind(fragKind, KIND.painted);
+  const spCell = floor(vUv.div(1.35));
+  const spRnd = fract(sin(dot(spCell, vec2(12.9898, 78.233))).mul(43758.5453));
+  const spQ = fract(vUv.div(1.35)).sub(0.5).sub(vec2(spRnd, fract(spRnd.mul(7.3))).sub(0.5).mul(0.18));
+  const spR = length(spQ);
+  const spA = atan(spQ.y, spQ.x).div(6.2832);
+  const spLine = smoothstep(0.2, 0.07, abs(fract(spR.mul(7.5).sub(spA)).sub(0.5))).mul(smoothstep(0.42, 0.36, spR)).mul(step(0.3, spRnd));
+  const wave = smoothstep(0.05, 0.02, abs(fract(vUv.y.div(2.6)).sub(0.12).sub(sin(vUv.x.mul(4.2)).mul(0.025))));
+  const pDots = smoothstep(0.06, 0.035, length(fract(vUv.mul(vec2(2.4, 2.4))).sub(0.5))).mul(step(spR, 0.1).oneMinus().mul(step(0.3, spRnd).oneMinus()));
+  const worn = smoothstep(0.2, 0.55, valueNoise3(vLocal.mul(3.1).add(vSeed.mul(2.0))));
+  col = mix(col, dye.mul(lum.mul(1.6).add(0.18)), max(spLine, wave).mul(worn).mul(paintedK).mul(0.92));
+  col = mix(col, vec3(0.45, 0.24, 0.08).mul(lum.add(0.5)), pDots.mul(worn).mul(paintedK).mul(0.8));
   // Carved posts: dye in the recesses.
   col = mix(col, mix(col, dye.mul(0.7), smoothstep(0.5, 0.32, surf.y).mul(0.85)), isKind(fragKind, KIND.carved));
   // Dark inside; firelight through the door and the smoke hole at night (and while it burns); embers.
@@ -324,8 +341,10 @@ function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; 
   if (s.type === 2) return [{ model: MODEL.circle, p: FINISHED_P, down: false }];
   // Step 9a: the woodpile shows as many logs as its progress says (the rules' count).
   if (s.type === 3) return [{ model: MODEL.woodpile, p: s.shownP, down: false }];
-  // Step 9b: a Hut site's log heap.
-  if (s.type === 4) return [{ model: MODEL.sitepile, p: s.shownP, down: false }];
+  // Step 9b: a Hut site's log heap (render-only type 9).
+  if (s.type === SITEPILE_T) return [{ model: MODEL.sitepile, p: s.shownP, down: false }];
+  // Step 10a: the four lodges (rules types 4-7) in one size, built by stages like a Hut.
+  if (isLodgeT(s.type)) return [{ model: MODEL.shield + (s.type! - 4), p: s.shownP, down: false }];
   return hutDraws(s.shownSize, s.fromSize, s.shownP);
 }
 
@@ -467,7 +486,7 @@ export class BuildingView {
     let huts = 0;
     for (const s of this.shown.values()) {
       const target = s.finished ? FINISHED_P : s.progress;
-      s.shownP = s.shownP < target ? Math.min(target, s.shownP + (s.type === 3 || s.type === 4 ? WOODPILE_RATE : SHOW_RATE) * dt) : target;
+      s.shownP = s.shownP < target ? Math.min(target, s.shownP + (s.type === 3 || s.type === SITEPILE_T ? WOODPILE_RATE : SHOW_RATE) * dt) : target;
       const d = this.v.copy(s.origin).sub(cam).length();
       // Detail level and cross-fade (one or two levels, in reused slots).
       const lods = this.lodSlots;
@@ -565,6 +584,23 @@ export class BuildingView {
         const [x, y, z] = at(s, 0, 2.2, -2.7);
         const k = 1.8 * (0.25 + 0.75 * night);
         out.push({ x, y, z, r: k * 0.12, g: k, b: k * 0.82, range: 6, flicker: 0.12, seed: s.key * 0.311 });
+      } else if (isLodgeT(s.type)) {
+        // Step 10a: a lodge's small fires (the Emberthrower's chimney mouth and fire pit) light it day and night;
+        // its door glows at night.
+        if (s.ruinS >= 0 || !s.finished) continue;
+        const hm = this.models[MODEL.shield + (s.type! - 4)][0];
+        if (hm.fires)
+          for (let k = 0; k < hm.fires.length; k++) {
+            const f = hm.fires[k];
+            const [x, y, z] = at(s, f.p[0], f.p[1] + 0.5, f.p[2]);
+            const kk = (k === 0 ? 3.5 : 6) * (0.4 + 0.6 * night);
+            out.push({ x, y, z, r: kk, g: kk * 0.4, b: kk * 0.1, range: k === 0 ? 6 : 8, flicker: 0.25, seed: s.key * 0.37 + k });
+          }
+        if (night > 0.01) {
+          const [x, y, z] = at(s, hm.hearth[0], hm.hearth[1], hm.hearth[2]);
+          const k = 2.4 * night;
+          out.push({ x, y, z, r: k, g: k * 0.45, b: k * 0.15, range: 6, flicker: 0.3, seed: s.key * 0.519 });
+        }
       } else if (s.use > 0 && night > 0.01 && s.ruinS < 0 && s.finished) {
         // The firelight through the door, a step outside it (large Huts' doors are further out).
         const [x, y, z] = at(s, 0, 1.0, s.size === 2 ? 6.3 : 3.9);
@@ -584,6 +620,16 @@ export class BuildingView {
       } else if (s.type === 2) {
         const p = s.origin.clone().addScaledVector(s.up, 0.6).addScaledVector(s.z, -2.6);
         totems.push({ x: p.x, y: p.y, z: p.z, seed: s.seed });
+      } else if (isLodgeT(s.type) && s.finished && s.ruinS < 0 && s.fire < 0.3) {
+        // Step 10a: the lodge's small fires get the Campfire's flames and sparks (weak: embers at the chimney mouth).
+        const hm = this.models[MODEL.shield + (s.type! - 4)][0];
+        if (hm.fires)
+          for (let k = 0; k < hm.fires.length; k++) {
+            const f = hm.fires[k];
+            const px = f.p[0] * s.scale[0], pz = f.p[2] * s.scale[1];
+            const p = s.origin.clone().addScaledVector(s.x, px).addScaledVector(s.up, f.p[1] - (px * px + pz * pz) / (2 * R)).addScaledVector(s.z, pz);
+            fires.push({ x: p.x, y: p.y, z: p.z, fuel: f.fuel, seed: (s.seed + k * 0.37) % 1 });
+          }
       }
     }
     return { fires, totems };
@@ -726,11 +772,12 @@ class HutFx {
         const hm = models[dr.model][0];
         const finishedRoom = dr.p >= 1.0 && !dr.down && s.ruinS < 0;
         if (finishedRoom && s.fire < 0.3) {
-          for (const p of hm.smoke) {
+          for (let k = 0; k < hm.smoke.length; k++) {
             if (ns >= SMOKE_CAP) break;
+            const p = hm.smoke[k];
             toWorld(s, p, local);
             SA.set([local.x, local.y, local.z, 0.35 + 0.65 * s.use], ns * 4);
-            SB.set([(s.seed * 7.3 + p[2] * 0.13) % 1, 0, dr.model === MODEL.large ? 1.1 : 0.9, 0], ns * 4);
+            SB.set([(s.seed * 7.3 + p[2] * 0.13) % 1, 0, hm.smokeK?.[k] ?? (dr.model === MODEL.large ? 1.1 : 0.9), 0], ns * 4);
             ns++;
           }
         }

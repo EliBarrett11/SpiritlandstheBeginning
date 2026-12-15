@@ -11,6 +11,7 @@
  */
 
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, circleStones } from '../sim/gathering';
+import { buildEmberLodge, buildShadeLodge, buildShieldLodge, buildTruthLodge } from './lodgeKit';
 
 /** Texture layers of public/textures/kit-*.bc* (tools/textures.mjs kit writes them in this order). */
 export const KL = { thatch: 0, hide: 1, wattle: 2, daub: 3, wood: 4, rope: 5, carved: 6, turf: 7, pinebark: 8, birchbark: 9, stone: 10 } as const;
@@ -48,6 +49,8 @@ export const KIND = {
   ashBed: 13,
   /** Step 8: packed, trampled earth with footprints (decal). b.w = cover 0..1. */
   trample: 14,
+  /** Step 10a: hide painted with spirals and a wave band in the tribe dye (the Truthsinger lodge, its drum). */
+  painted: 15,
 } as const;
 
 export const DOOR_H = 1.8;
@@ -55,7 +58,7 @@ export const DOOR_W = 0.9;
 /** Finished buildings draw at this progress (finishing touches appear between 1.0 and 1.04). */
 export const FINISHED_P = 1.06;
 
-type V3 = [number, number, number];
+export type V3 = [number, number, number];
 
 /** Seeded random numbers (mulberry32). */
 export function rng(seed: number): () => number {
@@ -69,18 +72,18 @@ export function rng(seed: number): () => number {
   };
 }
 
-const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const mul = (a: V3, s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
-const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const len = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
-const norm = (a: V3): V3 => {
+export const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+export const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const mul = (a: V3, s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
+export const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const len = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
+export const norm = (a: V3): V3 => {
   const l = len(a) || 1;
   return [a[0] / l, a[1] / l, a[2] / l];
 };
-const lerp3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const smooth = (a: number, b: number, x: number): number => {
+export const lerp3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+export const smooth = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
@@ -232,7 +235,7 @@ export class Builder {
  * A grid surface: rows x cols points from fn(r, c). Normals from neighbours, oriented away from `inside(p)`;
  * tangent along the columns (u). closed: the last column joins the first. pivot(r, c) for the settle animation.
  */
-function surface(
+export function surface(
   B: Builder, rows: number, cols: number, closed: boolean,
   fn: (r: number, c: number) => { p: V3; u: number; v: number; eb?: number; ec?: number; tint?: V3 },
   inside: (p: V3) => V3,
@@ -270,7 +273,7 @@ function surface(
 }
 
 /** A frame (two unit vectors) perpendicular to direction d. */
-function perp(d: V3): [V3, V3] {
+export function perp(d: V3): [V3, V3] {
   const ref: V3 = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
   const e1 = norm(cross(ref, d));
   return [e1, cross(d, e1)];
@@ -280,7 +283,7 @@ function perp(d: V3): [V3, V3] {
  * A tube along a polyline (posts, poles, logs, ropes): radius per point, `sides` around. u = around (metres),
  * v = along (metres): wood grain and bark run along the tube. caps: flat end caps (log ends).
  */
-function tube(B: Builder, pts: V3[], radii: number[], sides: number, pivot: V3, caps = false, uScale = 1, roughen = 0, seed = 0): void {
+export function tube(B: Builder, pts: V3[], radii: number[], sides: number, pivot: V3, caps = false, uScale = 1, roughen = 0, seed = 0): void {
   const n = pts.length;
   let along = 0;
   const rings: number[][] = [];
@@ -322,7 +325,7 @@ function tube(B: Builder, pts: V3[], radii: number[], sides: number, pivot: V3, 
 }
 
 /** A slightly crooked log from a to b (posts, poles, rafters): bends and taper from the seed. */
-function crookedPoints(a: V3, b: V3, seed: number, bend: number, segs: number): V3[] {
+export function crookedPoints(a: V3, b: V3, seed: number, bend: number, segs: number): V3[] {
   const r = rng(seed);
   const d = sub(b, a);
   const [e1, e2] = perp(norm(d));
@@ -338,13 +341,13 @@ function crookedPoints(a: V3, b: V3, seed: number, bend: number, segs: number): 
 }
 
 /** A pole: crooked log with taper. */
-function pole(B: Builder, a: V3, b: V3, r0: number, r1: number, seed: number, sides: number, segs: number, bend = 0.04, caps = false): void {
+export function pole(B: Builder, a: V3, b: V3, r0: number, r1: number, seed: number, sides: number, segs: number, bend = 0.04, caps = false): void {
   const pts = crookedPoints(a, b, seed, bend * len(sub(b, a)) * 0.5, segs);
   tube(B, pts, pts.map((_, k) => r0 + (r1 - r0) * (k / (pts.length - 1))), sides, a, caps, 1, 0.18, seed);
 }
 
 /** A rope lashing: a short sleeve of wraps round a pole at p along direction d (rope strands wrap round it). */
-function lashing(B: Builder, p: V3, d: V3, poleR: number, height: number, sides: number): void {
+export function lashing(B: Builder, p: V3, d: V3, poleR: number, height: number, sides: number): void {
   const dn = norm(d);
   const a = sub(p, mul(dn, height / 2)), b = add(p, mul(dn, height / 2));
   const r = poleR + 0.012;
@@ -352,7 +355,7 @@ function lashing(B: Builder, p: V3, d: V3, poleR: number, height: number, sides:
 }
 
 /** A surface of revolution about the y axis at `at`: profile [r, y] from bottom to top. u around, v along. */
-function lathe(B: Builder, at: V3, profile: [number, number][], segs: number, pivot: V3, tintFn?: (y: number) => V3): void {
+export function lathe(B: Builder, at: V3, profile: [number, number][], segs: number, pivot: V3, tintFn?: (y: number) => V3): void {
   surface(
     B, profile.length, segs, true,
     (r, c) => {
@@ -368,7 +371,7 @@ function lathe(B: Builder, at: V3, profile: [number, number][], segs: number, pi
 }
 
 /** Icosphere-based rough stone: centre, radii (x, y, z), sunk into the ground. Detail 0 (20 faces) or 1 (80). */
-function stone(B: Builder, c: V3, rx: number, ry: number, rz: number, seed: number, detail: number, yaw: number): void {
+export function stone(B: Builder, c: V3, rx: number, ry: number, rz: number, seed: number, detail: number, yaw: number): void {
   const t = (1 + Math.sqrt(5)) / 2;
   let verts: V3[] = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map((v) => norm(v as V3));
   let faces = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
@@ -409,7 +412,7 @@ function stone(B: Builder, c: V3, rx: number, ry: number, rz: number, seed: numb
 }
 
 /** A hanging panel (cloth, hide): top edge from tl to tr, hanging `drop` m down. Wind weight grows downwards. */
-function panel(B: Builder, tl: V3, tr: V3, drop: number, cols: number, rows: number, sag: number, flare: number, seed: number, normalOut: V3): void {
+export function panel(B: Builder, tl: V3, tr: V3, drop: number, cols: number, rows: number, sag: number, flare: number, seed: number, normalOut: V3): void {
   const r = rng(seed);
   const ph = r() * 6;
   surface(
@@ -432,7 +435,7 @@ function panel(B: Builder, tl: V3, tr: V3, drop: number, cols: number, rows: num
  * A thatched roof over an oval or a long room, as closed contour rings (no card has a side edge).
  * The roof surface P(s, a): s = 0 at the eave .. 1 at the top, a = angle round (0 = +x, pi/2 = +z, the door).
  */
-interface RoofSpec {
+export interface RoofSpec {
   cx: number;
   cz: number;
   /** Eave semi-axes (m) across (x) and along (z). */
@@ -462,11 +465,11 @@ interface RoofSpec {
   seed: number;
 }
 
-function angDiff(a: number, b: number): number {
+export function angDiff(a: number, b: number): number {
   return Math.atan2(Math.sin(a - b), Math.cos(a - b));
 }
 
-function roofPoint(R: RoofSpec, s: number, a: number, out = 0): V3 {
+export function roofPoint(R: RoofSpec, s: number, a: number, out = 0): V3 {
   const sc = Math.min(1, Math.max(-0.2, s));
   const phi = sc * (Math.PI / 2);
   const c0 = Math.cos(phi), s0 = Math.sin(phi);
@@ -544,7 +547,7 @@ function roofNormalFlat(R: RoofSpec, s: number, a: number): V3 {
   return n;
 }
 
-function roofNormal(R: RoofSpec, s: number, a: number): V3 {
+export function roofNormal(R: RoofSpec, s: number, a: number): V3 {
   const ds = 0.01, da = 0.01;
   const ps = sub(roofPoint(R, Math.min(1, s + ds), a), roofPoint(R, Math.max(-0.2, s - ds), a));
   const pa = sub(roofPoint(R, s, a + da), roofPoint(R, s, a - da));
@@ -560,7 +563,7 @@ function contourScale(R: RoofSpec, s: number): number {
 }
 
 /** Soot near the top (smoke hole) and over the door, and greyer weathering low on the roof: baked into the tint. */
-function thatchTint(R: RoofSpec, s: number, a: number, seed: number): V3 {
+export function thatchTint(R: RoofSpec, s: number, a: number, seed: number): V3 {
   const soot = smooth(0.78, 1, s) * 0.55;
   const weather = 0.88 + 0.22 * noise2(a * 3 + seed, s * 4, seed) - 0.12 * smooth(0.4, 0, s);
   const k = weather * (1 - soot);
@@ -573,7 +576,8 @@ function thatchTint(R: RoofSpec, s: number, a: number, seed: number): V3 {
  * the lowest hanging below the eave as a ragged, thick edge, and a thick rim (the eave's underside). tIn spreads
  * the shell and courses over [t0, t1] of build progress, eave first.
  */
-function thatchRoof(O: Builder, C: Builder, R: RoofSpec, o: { courses: number; segs: number; shellRows: number; t0: number; t1: number; seed: number; rim: boolean; ignite: number }): void {
+export function thatchRoof(O: Builder, C: Builder, R: RoofSpec, o: { courses: number; segs: number; shellRows: number; t0: number; t1: number; seed: number; rim: boolean; ignite: number; layer?: number }): void {
+  const lay = o.layer ?? KL.thatch;
   const segs = o.segs;
   const closed = R.gableZ === undefined;
   const cols = closed ? segs : segs + 1;
@@ -585,7 +589,7 @@ function thatchRoof(O: Builder, C: Builder, R: RoofSpec, o: { courses: number; s
   const tOf = (s: number): number => o.t0 + (o.t1 - o.t0) * Math.min(1, Math.max(0, s));
   // Core shell, row by row (each row unrolls from the one below).
   const rows = o.shellRows;
-  O.begin('thatch shell', { layer: KL.thatch, kind: KIND.shell, tIn: o.t0 });
+  O.begin('thatch shell', { layer: lay, kind: KIND.shell, tIn: o.t0 });
   for (let r = 0; r < rows; r++) {
     // Each band of the shell appears with its course.
     const s0 = r / rows, s1 = (r + 1) / rows;
@@ -604,7 +608,7 @@ function thatchRoof(O: Builder, C: Builder, R: RoofSpec, o: { courses: number; s
   }
   if (o.rim) {
     // The eave's thick rim: from the outer eave edge in under the roof (20-30 cm of thatch, seen from below/side).
-    O.begin('thatch eave rim', { layer: KL.thatch, kind: KIND.shell, tIn: o.t0 });
+    O.begin('thatch eave rim', { layer: lay, kind: KIND.shell, tIn: o.t0 });
     surface(
       O, 3, cols, closed,
       (ri, c) => {
@@ -627,7 +631,7 @@ function thatchRoof(O: Builder, C: Builder, R: RoofSpec, o: { courses: number; s
     const s0 = k === 0 ? -0.045 : k / K - 0.03 - r() * 0.02;
     const s1 = Math.min(1.0, (k + 1) / K + 0.12);
     const bandRows = 3;
-    C.begin(`thatch course ${k}`, { layer: KL.thatch, kind: KIND.card, tIn: tOf(Math.max(0, k / K)) + 0.005 });
+    C.begin(`thatch course ${k}`, { layer: lay, kind: KIND.card, tIn: tOf(Math.max(0, k / K)) + 0.005 });
     const ph = r() * 10;
     surface(
       C, bandRows, cols, closed,
@@ -653,7 +657,7 @@ function thatchRoof(O: Builder, C: Builder, R: RoofSpec, o: { courses: number; s
 
 // ---------------------------------------------------------------- walls
 
-interface WallSpec {
+export interface WallSpec {
   cx: number;
   cz: number;
   rx: number;
@@ -667,7 +671,7 @@ interface WallSpec {
   doorHalf: number;
 }
 
-function wallPoint(W: WallSpec, a: number, y: number, inset = 0): V3 {
+export function wallPoint(W: WallSpec, a: number, y: number, inset = 0): V3 {
   const ca = Math.cos(a), sa = Math.sin(a);
   const e = 2 / W.n;
   const sx = Math.sign(ca) * Math.pow(Math.abs(ca), e), sz = Math.sign(sa) * Math.pow(Math.abs(sa), e);
@@ -675,12 +679,12 @@ function wallPoint(W: WallSpec, a: number, y: number, inset = 0): V3 {
   return [W.cx + W.rx * sx * k, y, W.cz + W.rz * sz * k];
 }
 
-function wallTop(W: WallSpec, a: number): number {
+export function wallTop(W: WallSpec, a: number): number {
   return W.h + (W.hDoor - W.h) * Math.exp(-((angDiff(a, W.doorA) / 0.5) ** 2));
 }
 
 /** Angle half-width of the door opening. */
-function doorGap(W: WallSpec): number {
+export function doorGap(W: WallSpec): number {
   if (W.doorHalf <= 0) return 0;
   // Metres of wall per radian at the door.
   const r = len(sub(wallPoint(W, W.doorA + 0.01, 0), wallPoint(W, W.doorA - 0.01, 0))) / 0.02;
@@ -692,7 +696,7 @@ function doorGap(W: WallSpec): number {
  * Each section's wattle appears over [t0, t1]; its daub goes on over [d0, d1]. Tint: mud splash low down,
  * damp streaks under the eave; paint weight near the door.
  */
-function wall(O: Builder, W: WallSpec, o: { sections: number; colsPer: number; t0: number; t1: number; d0: number; d1: number; seed: number; paint: number }): void {
+export function wall(O: Builder, W: WallSpec, o: { sections: number; colsPer: number; t0: number; t1: number; d0: number; d1: number; seed: number; paint: number }): void {
   const gap = doorGap(W);
   const start = W.doorA + gap, span = Math.PI * 2 - 2 * gap;
   const S = o.sections;
@@ -737,7 +741,7 @@ function wall(O: Builder, W: WallSpec, o: { sections: number; colsPer: number; t
 // ---------------------------------------------------------------- props
 
 /** A stack of logs: rows of logs lying along `axis`, bark from T2, end caps showing the cut wood. */
-function logPile(O: Builder, at: V3, axis: V3, rows: number[], length: number, r0: number, seed: number, o: { tIn: number; tOutFrom?: number; tOutTo?: number; sides: number; name: string }): void {
+export function logPile(O: Builder, at: V3, axis: V3, rows: number[], length: number, r0: number, seed: number, o: { tIn: number; tOutFrom?: number; tOutTo?: number; sides: number; name: string }): void {
   const ax = norm(axis);
   const side = norm(cross([0, 1, 0], ax));
   const r = rng(seed);
@@ -767,7 +771,7 @@ function logPile(O: Builder, at: V3, axis: V3, rows: number[], length: number, r
 }
 
 /** A clay pot (lathe), tinted terracotta or dark. */
-function pot(O: Builder, at: V3, h: number, w: number, seed: number, tIn: number, segs: number): void {
+export function pot(O: Builder, at: V3, h: number, w: number, seed: number, tIn: number, segs: number): void {
   const r = rng(seed);
   const dark = r() < 0.4;
   O.begin('pot', { layer: KL.daub, kind: KIND.solid, tIn, grounded: true, tint: dark ? [0.55, 0.42, 0.34] : [1.05, 0.72, 0.52] });
@@ -776,7 +780,7 @@ function pot(O: Builder, at: V3, h: number, w: number, seed: number, tIn: number
 }
 
 /** Bison skull with horns (bone, dark horn). */
-function skull(O: Builder, at: V3, facing: V3, size: number, tIn: number, detail: number): void {
+export function skull(O: Builder, at: V3, facing: V3, size: number, tIn: number, detail: number): void {
   const f = norm(facing);
   const side = norm(cross([0, 1, 0], f));
   O.begin('bison skull', { layer: KL.daub, kind: KIND.solid, tIn, tint: [1.35, 1.3, 1.18] });
@@ -799,7 +803,7 @@ function skull(O: Builder, at: V3, facing: V3, size: number, tIn: number, detail
  * Ground decals round a room: a soft dark band at the wall foot under the eave (contact shadow; appears with the
  * walls), and ash over the floor and a little beyond (only once the building is destroyed).
  */
-function groundDecals(D: Builder, W: WallSpec, eave: number, L: LodOpts, seed: number): void {
+export function groundDecals(D: Builder, W: WallSpec, eave: number, L: LodOpts, seed: number): void {
   const segs = L.seg(40);
   D.begin('contact shadow', { layer: KL.turf, kind: KIND.contact, tIn: 0.52 });
   surface(
@@ -829,8 +833,8 @@ function groundDecals(D: Builder, W: WallSpec, eave: number, L: LodOpts, seed: n
 
 // ---------------------------------------------------------------- the Hut
 
-export const MODEL = { small: 0, annex: 1, large: 2, campfire: 3, circle: 4, woodpile: 5, sitepile: 6 } as const;
-export const MODEL_NAMES = ['small', 'annex', 'large', 'campfire', 'circle', 'woodpile', 'sitepile'] as const;
+export const MODEL = { small: 0, annex: 1, large: 2, campfire: 3, circle: 4, woodpile: 5, sitepile: 6, shield: 7, ember: 8, truth: 9, shade: 10 } as const;
+export const MODEL_NAMES = ['small', 'annex', 'large', 'campfire', 'circle', 'woodpile', 'sitepile', 'shieldbearer', 'emberthrower', 'truthsinger', 'shade'] as const;
 /** Detail levels: 0 close, 1 near, 2 mid, 3 far (planet zoom). */
 export const LODS = 4;
 
@@ -846,15 +850,19 @@ export interface HutModel {
   flames: { p: V3; spread: number }[];
   /** Local light point for the night glow (inside the door). */
   hearth: V3;
+  /** Step 10a: each smoke point's column size (1 = a Hut's; incense is thin). Missing = 1. */
+  smokeK?: number[];
+  /** Step 10a: small fires (local base, strength as the Campfire's fuel): flames, sparks and a little light when finished. */
+  fires?: { p: V3; fuel: number }[];
 }
 
-interface LodOpts {
+export interface LodOpts {
   lod: number;
   seg: (n: number) => number;
   sides: number;
 }
 
-const lodOpts = (lod: number): LodOpts => ({
+export const lodOpts = (lod: number): LodOpts => ({
   lod,
   seg: (n: number) => Math.max(8, Math.round(n * [0.9, 0.5, 0.3, 0.16][lod])),
   sides: [7, 5, 4, 3][lod],
@@ -864,7 +872,7 @@ const lodOpts = (lod: number): LodOpts => ({
 export const SMALL = { cx: 0, cz: 1.55, rx: 2.25, rz: 1.75 };
 export const ANNEX = { cx: -0.55, cz: -2.75, r: 1.35 };
 
-function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R: RoofSpec, seed: number, o: { stakes: V3[]; pileAt: V3[]; pileAxis: V3; tribePaint: number; skull?: boolean; doorPosts: 'plain' | 'carved' }): void {
+export function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R: RoofSpec, seed: number, o: { stakes: V3[]; pileAt: V3[]; pileAxis: V3; tribePaint: number; skull?: boolean; doorPosts: 'plain' | 'carved'; wallStakes?: boolean }): void {
   const r = rng(seed);
   const doorP = wallPoint(W, W.doorA, 0);
   const out: V3 = norm([doorP[0] - W.cx, 0, doorP[2] - W.cz]);
@@ -927,19 +935,9 @@ function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R: RoofS
   O.begin('threshold', { layer: KL.stone, kind: KIND.solid, tIn: 0.1, grounded: true, sink: 0.1 });
   stone(O, add(add(doorP, mul(out, 0.18)), [0, -0.035, 0]), 0.42, 0.1, 0.22, seed + 220, L.lod >= 2 ? 0 : 1, Math.atan2(side[0], side[2]));
 
-  // Inside: dark floor and a hearth (seen while building, and through the door).
-  // Beaten earth floor: plain ground colour (the roof's shade and the ambient occlusion darken it once it is covered).
-  O.begin('floor', { layer: KL.daub, kind: KIND.solid, tIn: 0.02, tint: [0.42, 0.38, 0.34] });
-  surface(
-    O, 2, L.seg(24), true,
-    (ri, c) => {
-      const a = (c / L.seg(24)) * Math.PI * 2;
-      const p = ri === 0 ? [W.cx, 0.015, W.cz] as V3 : wallPoint(W, a, 0.015, 0.1);
-      return { p, u: p[0], v: p[2] };
-    },
-    (p) => [p[0], p[1] - 1, p[2]],
-    () => [W.cx, 0, W.cz],
-  );
+  // Inside: a hearth (seen while building, and through the door). Step 10a: no floor of its own any more: the
+  // planet's ground (the levelled plot, its trampled earth) is the floor, lit like the ground outside and shaded by
+  // the walls and roof (their shadows and the ambient occlusion), with no seam at the walls.
   if (L.lod <= 1) {
     for (let k = 0; k < 7; k++) {
       const a = (k / 7) * Math.PI * 2;
@@ -954,7 +952,7 @@ function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R: RoofS
   }
 
   // Frame (20 - 50 %): wall stakes, ring beam, rafters, apex ring, lashings.
-  const stakeN = Math.round(((W.rx + W.rz) * Math.PI) / (L.lod >= 2 ? 1.2 : 0.6));
+  const stakeN = o.wallStakes === false ? 0 : Math.round(((W.rx + W.rz) * Math.PI) / (L.lod >= 2 ? 1.2 : 0.6));
   for (let k = 0; k < stakeN; k++) {
     const a = W.doorA + gap * 1.3 + ((Math.PI * 2 - gap * 2.6) * k) / Math.max(1, stakeN - 1);
     const p = wallPoint(W, a, 0, 0.08);
@@ -989,8 +987,9 @@ function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R: RoofS
     tube(O, ap, ap.map(() => 0.04), 3, ap[0]);
   }
 
-  // Door hanging (finished; dyed) and what is behind it: dark inside, firelight in the gap.
-  O.begin('doorway dark', { layer: KL.hide, kind: KIND.dark, tIn: 0.62 });
+  // Door hanging (finished; dyed) and what is behind it: dark inside, firelight in the gap. Step 10a: the dark goes in
+  // only under the finished roof (before that the doorway shows the inside, lit like the outside).
+  O.begin('doorway dark', { layer: KL.hide, kind: KIND.dark, tIn: 0.96 });
   const dIn = add(doorP, mul(out, -0.1));
   surface(O, 2, 2, false, (ri, c) => ({ p: add(add(dIn, mul(side, (c - 0.5) * (DOOR_W + 0.1))), [0, ri * (DOOR_H + 0.05), 0]), u: c, v: ri }), (p) => add(p, mul(out, 1)), () => dIn);
   O.begin('doorway glow', { layer: KL.hide, kind: KIND.glow, tIn: 1.0 });
@@ -1004,7 +1003,7 @@ function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R: RoofS
   void o.tribePaint;
 }
 
-function smokeHoleCollar(O: Builder, C: Builder, at: V3, rad: number, L: LodOpts, t: number, seed: number): void {
+export function smokeHoleCollar(O: Builder, C: Builder, at: V3, rad: number, L: LodOpts, t: number, seed: number): void {
   // Rope-bound collar of thatch round the hole, the dark hole, and firelight deep inside it.
   O.begin('smoke hole collar', { layer: KL.rope, kind: KIND.solid, tIn: t, tint: [0.75, 0.7, 0.62] });
   lathe(O, at, [[rad + 0.06, -0.08], [rad + 0.09, 0.0], [rad + 0.07, 0.07], [rad + 0.01, 0.08]], L.seg(16), at);
@@ -1022,7 +1021,7 @@ function smokeHoleCollar(O: Builder, C: Builder, at: V3, rad: number, L: LodOpts
   void seed;
 }
 
-function flamesOn(R: RoofSpec, n: number, seed: number, ignite: number): { p: V3; spread: number }[] {
+export function flamesOn(R: RoofSpec, n: number, seed: number, ignite: number): { p: V3; spread: number }[] {
   const r = rng(seed);
   const out: { p: V3; spread: number }[] = [];
   for (let k = 0; k < n; k++) {
@@ -1163,7 +1162,7 @@ function buildAnnex(L: LodOpts, seed: number): HutModel {
 }
 
 /** Copies a builder's vertices into O (opaque kinds) and C (cards), turned by yaw about y and moved to `at`. */
-function mergeRotated(O: Builder, C: Builder, src: Builder, at: V3, yaw: number): void {
+export function mergeRotated(O: Builder, C: Builder, src: Builder, at: V3, yaw: number): void {
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
   const rot = (x: number, y: number, z: number, move: boolean): V3 => {
     // Map local (x across, z along) so +z points along yaw.
@@ -1761,11 +1760,11 @@ function buildSitePile(L: LodOpts, seed: number): HutModel {
 /** All Hut models: [model][lod]. Seeded so the same seed gives the same kit. */
 export function buildHutModels(seed = 6): HutModel[][] {
   const out: HutModel[][] = [];
-  for (const m of [0, 1, 2, 3, 4, 5, 6]) {
+  for (let m = 0; m < MODEL_NAMES.length; m++) {
     const row: HutModel[] = [];
     for (let lod = 0; lod < LODS; lod++) {
       const L = lodOpts(lod);
-      const builders = [buildSmall, buildAnnex, buildLarge, buildCampfire, buildCircle, buildWoodpile, buildSitePile];
+      const builders = [buildSmall, buildAnnex, buildLarge, buildCampfire, buildCircle, buildWoodpile, buildSitePile, buildShieldLodge, buildEmberLodge, buildTruthLodge, buildShadeLodge];
       row.push(builders[m](L, seed + m));
     }
     out.push(row);

@@ -24,11 +24,11 @@ import { CUTOUT_LAYER, TreeView } from './render/trees';
 import { FellView } from './render/felling';
 import { OrderMarkers } from './render/orderMarkers';
 import { OrderInput, PLAYER_VILLAGE } from './input/orders';
-import { BuildInput, kinDoing } from './input/buildMode';
+import { BuildInput, kinDoing, siteName } from './input/buildMode';
 import { SettingsMenu } from './ui/settingsMenu';
 import { Portrait } from './render/portrait';
 import { T_FALLEN } from './sim/wood';
-import { HUT, WOODPILE } from './sim/buildings';
+import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, isKinBuilt, isLodge } from './sim/buildings';
 import { Groundcover, loadPlantTextures } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
@@ -138,7 +138,8 @@ async function boot(): Promise<void> {
   scene.add(rocks.group);
   console.info('[rocks]', world.boulders.count, 'boulders from the rules');
   // Buildings (step 6b): the rules' building list drawn with the code-built kit; trampled ground round each plot.
-  budget.register('Buildings', 1.0);
+  // Step 10a: 1.5 ms for about 80 buildings (the lodges with them).
+  budget.register('Buildings', 1.5);
   budget.register('Ground redo', 1.0);
   const kitTextures = await loadTerrainTextures(renderer, software, 'kit');
   const huts = new BuildingView(kitTextures);
@@ -368,12 +369,14 @@ async function boot(): Promise<void> {
   }, cam.edgeScroll);
   const build = new BuildInput(world, kin, cam, orders, ghost, hutRing, renderer.domElement, settingsMenu);
   orders.hooks = {
-    hut: () => (build.placing ? build.stop() : build.startHut()),
+    hut: () => (build.placing && build.placeType === HUT ? build.stop() : build.startHut()),
+    lodge: (t: number) => (build.placing && build.placeType === t ? build.stop() : build.startHut(t)),
+    placeType: () => build.placeType,
     settings: () => settingsMenu.show(!settingsMenu.open),
     siteAt: build.siteAt,
     placing: () => build.placing,
     barOpen: () => build.barOpen,
-    doing: kinDoing,
+    doing: (u: Unit) => kinDoing(u, siteName(world.units.building(u.site)?.type ?? HUT)),
   };
   if (viewMode || unitView) build.panel.el.style.display = 'none';
   budget.register('Portrait', 0.3);
@@ -584,26 +587,46 @@ async function boot(): Promise<void> {
   });
 
   // The Hut viewer: one Hut near village 0; the sliders drive what it shows (the rules keep a finished Hut there).
-  let viewer: { panel: BuildingPanel; spot: { face: number; i: number; j: number } } | null = null;
+  let viewer: { panel: BuildingPanel; spot: () => { face: number; i: number; j: number } } | null = null;
   if (viewMode) {
-    const spot = findHutSpot(world, 0);
-    world.issue({ kind: 'place', ...spot, facing: 0, progress: 1000 });
-    const initial: HutViewState = { building: Number(params.get('building') ?? 0), size: Number(params.get('size') ?? 0), progress: 1, damage: 0, fire: 0, ruin: -1, tribe: 0, facing: 0, hour: day.hour, use: 0.5, grown: 1 };
+    // The Hut's spot (as before step 10a, so its shots compare), and step 10a: a spot where each lodge fits in every
+    // facing (the viewer swaps the lodges on it).
+    const hutSpot = findHutSpot(world, 0);
+    const lodgeSpot = findHutSpot(world, 0, [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE]);
+    const spotOf = (building: number): { face: number; i: number; j: number } => (isLodge(building) ? lodgeSpot : hutSpot);
+    const atSpot = (b: { i: number; j: number }): boolean => (b.i === hutSpot.i && b.j === hutSpot.j) || (b.i === lodgeSpot.i && b.j === lodgeSpot.j);
+    const initial: HutViewState = { building: Number(params.get('building') ?? 0), size: Number(params.get('size') ?? 0), progress: 1, damage: 0, fire: 0, ruin: -1, tribe: 0, facing: Number(params.get('facing') ?? 0), hour: day.hour, use: 0.5, grown: 1 };
+    // The Hut or lodge on the viewer's spot (the Campfire and Circle stay where the rules put them).
+    // Several changes at once (the tools set building and facing together) place once, with the last state.
+    let placeQueued = false;
+    const placeViewed = (st: HutViewState): void => {
+      if (placeQueued) return;
+      placeQueued = true;
+      queueMicrotask(() => {
+        placeQueued = false;
+        for (const b of world.buildings.list) if (isKinBuilt(b.type) && atSpot(b)) world.issue({ kind: 'remove', id: b.id });
+        world.issue({ kind: 'place', ...spotOf(st.building), facing: st.facing, progress: 1000, type: isLodge(st.building) ? st.building : HUT });
+      });
+    };
+    placeViewed(initial);
     const panel = new BuildingPanel(initial, (st, key) => {
-      if (key === 'facing') {
-        for (const b of world.buildings.list) world.issue({ kind: 'remove', id: b.id });
-        world.issue({ kind: 'place', ...spot, facing: st.facing, progress: 1000 });
-      } else if (key === 'hour') setClock(st.hour, 0);
-      else if (key === 'building') lookAtBuilding(st.building);
+      if (key === 'facing') placeViewed(st);
+      else if (key === 'hour') setClock(st.hour, 0);
+      else if (key === 'building') {
+        placeViewed(st);
+        setTimeout(() => lookAtBuilding(st.building), 250);
+      }
     });
-    viewer = { panel, spot };
+    viewer = { panel, spot: () => spotOf(panel.state.building) };
+    const spot = hutSpot;
     // Step 8: the viewer shows village 0's Campfire or Spirit Circle too (the rules place them).
     const lookAtBuilding = (type: number): void => {
-      const b = world.buildings.list.find((x) => x.type === type && (type === 0 ? x.i === spot.i && x.j === spot.j : true));
+      const sp = spotOf(type);
+      const b = world.buildings.list.find((x) => x.type === type && (type === 0 || isLodge(type) ? x.i === sp.i && x.j === sp.j : true));
       if (!b) return;
       const fr = hutFrame(b);
       const toward = fr.dir.map((v, k) => v - fr.fwd[k] * 0.01) as [number, number, number];
-      cam.setView({ dir: fr.dir as [number, number, number], toward, altitude: type === 2 ? 18 : 14 });
+      cam.setView({ dir: fr.dir as [number, number, number], toward, altitude: type === 2 || isLodge(type) ? 18 : 14 });
     };
     if (initial.building) queueMicrotask(() => lookAtBuilding(initial.building));
     const d = [0, 0, 0], e = [0, 0, 0];
@@ -689,6 +712,8 @@ async function boot(): Promise<void> {
   resize();
 
   let accumulator = 0;
+  /** Step 10a, tools: how fast the rules run (village.setSpeed; 1 normal). */
+  let simSpeed = 1;
   let last = -1;
   let framesDrawn = 0;
   /** Scripted flight for the speed check: screens per second forward, turn in radians per second. */
@@ -848,6 +873,7 @@ async function boot(): Promise<void> {
         housing: [...world.units.housing],
         births: world.units.births.length,
         busy: [...world.units.busy],
+        lodges: world.buildings.list.filter((b) => isLodge(b.type)).map((b) => ({ id: b.id, type: b.type, progress: b.progress, crew: world.units.crewOf(b.id), siteWood: b.siteWood, woodUsed: b.woodUsed, woodNeed: b.woodNeed, levelWork: b.levelWork, levelNeed: b.levelNeed, dir: hutFrame(b).dir })),
         huts: world.buildings.list.filter((b) => b.type === HUT).map((b) => ({
           id: b.id, village: world.units.villageOfSite(b), size: b.size, fromSize: b.fromSize, progress: b.progress, kin: b.kin,
           siteWood: b.siteWood, woodUsed: b.woodUsed, woodNeed: b.woodNeed, levelStep: b.levelStep, crew: world.units.crewOf(b.id),
@@ -884,8 +910,8 @@ async function boot(): Promise<void> {
         if (p) world.woods.addStart(p.id, v & 3, n);
       },
       /** The interface: start placing (the ghost follows the mouse), turn it, select a Hut, the settings menu. */
-      startPlacing: (facing = 0) => {
-        build.startHut();
+      startPlacing: (facing = 0, type = HUT) => {
+        build.startHut(type);
         ghost.facing = facing;
       },
       stopPlacing: () => build.stop(),
@@ -901,6 +927,59 @@ async function boot(): Promise<void> {
       groundRedo: () => groundRedoLog,
       /** Shows every Hut at its rules progress at once (the drawn progress normally eases in; for screenshots). */
       snapHuts: () => huts.snap(),
+      /**
+       * Step 10a, tools: the four lodges round village 0 (plots found ring by ring, 9 cells apart from each other and
+       * the buildings there): finished at once, or as sites the nearest idle Kin build (with 60 wood and Busy on).
+       */
+      placeLodges: (finish: boolean) => {
+        const v = PLAYER_VILLAGE;
+        const c = world.terrain.villages[v];
+        const taken = world.buildings.list.map((b) => ({ i: b.i, j: b.j }));
+        const out: { type: number; i: number; j: number; facing: number }[] = [];
+        for (const type of [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE]) {
+          let done = false;
+          for (let ring = 6; ring <= 30 && !done; ring++)
+            for (let a = 0; a < 8 * ring && !done; a++) {
+              const side = Math.trunc(a / (2 * ring)), k = a % (2 * ring);
+              const [di, dj] = side === 0 ? [ring, -ring + k] : side === 1 ? [ring - k, ring] : side === 2 ? [-ring, ring - k] : [-ring + k, -ring];
+              const pi = c.i + di, pj = c.j + dj;
+              if (taken.some((p) => Math.max(Math.abs(p.i - pi), Math.abs(p.j - pj)) < 7)) continue;
+              // Facing the village middle (the nearest of the 8 ways).
+              const facing = (((Math.round(Math.atan2(-dj, -di) / (Math.PI / 4)) % 8) + 8) % 8);
+              if (world.units.canPlaceHut(v, c.face, pi, pj, facing, type) !== 'ok') continue;
+              // A finished lodge is placed outright (no Kin fell the plot's trees first): it needs a clear plot.
+              if (finish && world.buildings.check(c.face, pi, pj, facing, false, type).result !== 'ok') continue;
+              if (finish) world.issue({ kind: 'place', face: c.face, i: pi, j: pj, facing, progress: 1000, type });
+              else world.issue({ kind: 'placeHut', village: v, face: c.face, i: pi, j: pj, facing, ids: [], type });
+              taken.push({ i: pi, j: pj });
+              out.push({ type, i: pi, j: pj, facing });
+              done = true;
+            }
+        }
+        if (!finish) {
+          const p = world.units.piles[v];
+          if (p) world.woods.addStart(p.id, v & 3, 60);
+          world.issue({ kind: 'setBusy', village: v, on: true });
+        }
+        return out;
+      },
+      /** The middle of the lodges (a direction), and one lodge's direction by type. */
+      lodgeCentre: () => {
+        const s = [0, 0, 0];
+        for (const b of world.buildings.list) if (isLodge(b.type)) hutFrame(b).dir.forEach((x, k) => (s[k] += x));
+        const n = Math.hypot(s[0], s[1], s[2]) || 1;
+        return s.map((x) => x / n);
+      },
+      lodgeDir: (type: number) => {
+        const b = world.buildings.list.find((x) => x.type === type);
+        return b ? hutFrame(b).dir : null;
+      },
+      /** Lodges finished so far. */
+      lodgesDone: () => world.buildings.list.filter((b) => isLodge(b.type) && b.progress >= PROGRESS_FULL).length,
+      /** Tools: the rules run this many times as fast (the build video); 1 is normal. */
+      setSpeed: (n: number) => {
+        simSpeed = Math.max(0, Math.min(16, n));
+      },
       /** The building sites the ground rules see (main thread), and the trampled-earth value at a direction. */
       earth: (dir: number[]) => ({ sites: buildingSites().length / 10, at: earthMask(dir[0], dir[1], dir[2], villageDirs) }),
     },
@@ -993,6 +1072,14 @@ async function boot(): Promise<void> {
       frames: () => huts.frames(),
       models: () => huts.models.map((row) => row.map((m) => ({ opaque: m.opaque.triangles, cutout: m.cutout.triangles, decal: m.decal.triangles }))),
       view: (v: Partial<HutViewState>) => viewer?.panel.set(v),
+      /** Step 10a, tools: the building the viewer shows (its frame). */
+      viewed: () => {
+        if (!viewer) return null;
+        const t = viewer.panel.state.building;
+        const sp = viewer.spot();
+        const b = world.buildings.list.find((x) => (t === 0 ? x.type === HUT : x.type === t) && (t === 1 || t === 2 ? true : x.i === sp.i && x.j === sp.j));
+        return b ? { id: b.id, type: b.type, ...hutFrame(b) } : null;
+      },
       spawn: (n: number, seed?: number) => spawnHuts(world, n, seed),
       issue: (cmd: Parameters<typeof world.issue>[0]) => world.issue(cmd),
       check: (face: number, i: number, j: number, facing: number) => world.buildings.check(face, i, j, facing).result,
@@ -1186,7 +1273,7 @@ async function boot(): Promise<void> {
     const dts = Math.min(dt, 100) / 1000;
 
     const t0 = performance.now();
-    accumulator += Math.min(dt, 250);
+    accumulator += Math.min(dt, 250) * simSpeed;
     let ticks = 0;
     while (accumulator >= TICK_MS && ticks < MAX_TICKS_PER_FRAME) {
       const tt = performance.now();

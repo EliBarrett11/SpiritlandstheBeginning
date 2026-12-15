@@ -47,6 +47,9 @@ export class OrderInput {
   /** Step 9b: the building input's parts the orders use (set by main once both exist). */
   hooks = {
     hut: (): void => {},
+    /** Step 10a: a lodge's button (rules type 4-7). */
+    lodge: (_type: number): void => {},
+    placeType: (): number => 0,
     settings: (): void => {},
     /** A site under a screen point (right-click = help build), or -1. */
     siteAt: (_x: number, _y: number): number => -1,
@@ -76,6 +79,7 @@ export class OrderInput {
       stop: () => this.stop(),
       life: () => this.life(),
       hut: () => this.hooks.hut(),
+      lodge: (t) => this.hooks.lodge(t),
       settings: () => this.hooks.settings(),
     });
     // Tree trunks (world): the base and a point 55% up, for picking a tree under the cursor.
@@ -343,7 +347,7 @@ export class OrderInput {
     this.firstId = first ? first.id : -1;
     this.hud.update({
       wood: this.world.woods.wood[PLAYER_VILLAGE], kin: this.counts.total, housing: units.housing[PLAYER_VILLAGE] ?? 0, idle: this.counts.idle, sel,
-      doing: first ? this.hooks.doing(first) : '', mode: this.mode, build: this.hooks.barOpen() || this.hooks.placing(), placing: this.hooks.placing(),
+      doing: first ? this.hooks.doing(first) : '', mode: this.mode, build: this.hooks.barOpen() || this.hooks.placing(), placing: this.hooks.placing(), placeType: this.hooks.placeType(),
     });
   }
 

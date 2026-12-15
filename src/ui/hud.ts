@@ -22,6 +22,8 @@ export interface HudInfo {
   /** Step 9b: the build bar shown without a selection (B), and a Hut plot being placed. */
   build: boolean;
   placing: boolean;
+  /** Step 10a: what is being placed (0 a Hut, 4-7 a lodge). */
+  placeType: number;
 }
 
 export interface HudHandlers {
@@ -32,19 +34,28 @@ export interface HudHandlers {
   life(): void;
   /** Step 9b. */
   hut(): void;
+  /** Step 10a: a lodge's button (its rules type 4-7). */
+  lodge(type: number): void;
   settings(): void;
 }
 
-const BUTTONS: [keyof HudHandlers, string, string, string, string][] = [
+/** Step 10a: the build bar's lodges: rules type, name, cost, tip. */
+const LODGE_BTNS: [number, string, number, string][] = [
+  [4, 'Shieldbearer', 8, 'Shieldbearer lodge: a tall gabled hall; trains Shieldbearers (next step). 8 wood, 3 x 3 plot.'],
+  [5, 'Emberthrower', 10, 'Emberthrower lodge: a stone round house with a chimney; trains Emberthrowers (next step). 10 wood, 3 x 3 plot.'],
+  [6, 'Truthsinger', 10, 'Truthsinger lodge: a painted drum-house; trains Truthsingers (next step). 10 wood, 3 x 3 plot.'],
+  [7, 'Shade', 8, 'Shade lodge: a hidden pit-house, dug first; trains Shades (next step). 8 wood, 3 x 3 plot.'],
+];
+
+const BUTTONS: [Exclude<keyof HudHandlers, 'lodge'>, string, string, string, string][] = [
   ['move', 'Move', 'M', ICON_MOVE, 'Move: then click the ground (or right-click it). Shift queues the order.'],
   ['chop', 'Chop', 'C', ICON_CHOP, 'Chop: then click a tree (or right-click it). They carry the logs to the woodpile.'],
   ['stop', 'Stop', 'S', ICON_STOP, 'Stop: they stand where they are and forget their orders.'],
   ['life', 'Village life', 'H', ICON_LIFE, 'Village life: they go home to the village (a carried log is put down).'],
 ];
 
-/** Step 9b: the build bar: the Hut, and the buildings still to come (greyed). */
+/** Step 9b: the build bar: the Hut, and the buildings still to come (greyed). Step 10a: the lodges are in. */
 const LATER: [string, string][] = [
-  ['Lodge', ICON_LODGE],
   ['Shrine', ICON_SHRINE],
   ['Lookout', ICON_LOOKOUT],
 ];
@@ -67,6 +78,7 @@ export class Hud {
   readonly portrait: HTMLCanvasElement;
   private readonly btn = new Map<string, HTMLButtonElement>();
   private readonly hutBtn: HTMLButtonElement;
+  private readonly lodgeBtns: [number, HTMLButtonElement][] = [];
   private last = '';
   private lastSel = '';
   /** Step 9b: the bottom panel is hidden while a Hut is selected (its own panel shows). */
@@ -146,6 +158,19 @@ export class Hud {
       h.hut();
     });
     buildRow.append(tag, this.hutBtn);
+    for (const [type, name, cost, tip] of LODGE_BTNS) {
+      const b = document.createElement('button');
+      b.className = 'hud-btn';
+      b.dataset.tip = tip;
+      b.dataset.lodge = String(type);
+      b.innerHTML = `${ICON_LODGE}<span class="hud-label">${name}</span><span class="hud-cost">${ICON_WOOD}${cost}</span>`;
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        h.lodge(type);
+      });
+      this.lodgeBtns.push([type, b]);
+      buildRow.append(b);
+    }
     for (const [name, icon] of LATER) {
       const b = document.createElement('button');
       b.className = 'hud-btn hud-later';
@@ -168,7 +193,7 @@ export class Hud {
   }
 
   update(i: HudInfo): void {
-    const key = `${i.wood}|${i.kin}|${i.housing}|${i.idle}|${i.mode}|${i.placing}`;
+    const key = `${i.wood}|${i.kin}|${i.housing}|${i.idle}|${i.mode}|${i.placing}|${i.placeType}`;
     if (key !== this.last) {
       this.last = key;
       this.woodEl.textContent = String(i.wood);
@@ -177,7 +202,8 @@ export class Hud {
       this.idleBox.classList.toggle('hud-none', i.idle === 0);
       this.btn.get('move')!.classList.toggle('hud-on', i.mode === 'move');
       this.btn.get('chop')!.classList.toggle('hud-on', i.mode === 'chop');
-      this.hutBtn.classList.toggle('hud-on', i.placing);
+      this.hutBtn.classList.toggle('hud-on', i.placing && i.placeType === 0);
+      for (const [t, b] of this.lodgeBtns) b.classList.toggle('hud-on', i.placing && i.placeType === t);
     }
     const s = i.sel;
     const sk = s ? `${s.total}|${s.chopping}|${s.carrying}|${s.moving}|${s.idle}|${s.building}|${i.doing}|${this.hidden}` : `${i.build}|${this.hidden}`;

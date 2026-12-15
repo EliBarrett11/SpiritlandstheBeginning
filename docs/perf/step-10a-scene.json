@@ -1,0 +1,1533 @@
+{
+  "step": "step-10a",
+  "date": "2026-12-15T14:40:45.154Z",
+  "gpu": "nvidia lovelace",
+  "backend": "WebGPU",
+  "wrongGpu": false,
+  "scene": "400 units: village 0 with 60 Kin (30 building 8 Huts, 20 chopping), its start Huts growing, births; 3 villages living (~113 Kin each); one Kin selected (portrait); step 10a: the four lodges finished and four more being built (Busy on)",
+  "views": {
+    "day-closest": {
+      "hour": 10,
+      "altitude": 0,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 8.14,
+      "frames": 480,
+      "rulesTickAvgMs": 1.99,
+      "rulesTickWorstMs": 3.7,
+      "ticks": 81,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "kin": [
+        56,
+        115,
+        115,
+        114
+      ],
+      "housing": [
+        36,
+        0,
+        0,
+        0
+      ],
+      "births": 0,
+      "wood": [
+        111,
+        0,
+        0,
+        0
+      ],
+      "huts": [
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 694,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 433,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 0,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 0,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 749,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 749,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 0,
+          "crew": 3,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 0,
+          "crew": 3,
+          "res": 0,
+          "cap": 0
+        }
+      ],
+      "kinStats": {
+        "posed": 18,
+        "close": 0,
+        "mid": 32,
+        "far": 15,
+        "standIns": 344,
+        "draws": 21,
+        "triangles": 376516,
+        "animMs": 5833.099999934435,
+        "poseMs": 0.7000000029802322,
+        "ragdolls": 0,
+        "ragdollMs": 0.20000000298023224,
+        "fxMs": 0.19999998807907104,
+        "fx": 247,
+        "steerMs": 1441.5999999642372,
+        "steerTicks": 856,
+        "steerWorstMs": 6.5999999940395355,
+        "pathMs": 28.30000002682209,
+        "pathWorstMs": 3.4000000059604645,
+        "count": 404
+      },
+      "buildingStats": {
+        "huts": 58,
+        "instances": 161,
+        "draws": 52,
+        "triangles": 342676,
+        "smoke": 13,
+        "flames": 0
+      },
+      "lodgesDone": 4,
+      "cpuMs": {
+        "portrait": 0.008715136932068223,
+        "buildings": 0.08747141461537479,
+        "units": 1.6938990374133553,
+        "groundRedo": 0.3062247425081073,
+        "orders": 0.010279869260917276,
+        "rules": 0.35256874163901053
+      },
+      "groundRedo": [
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 49501
+        },
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 51002
+        },
+        {
+          "ms": 0.2,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 57074
+        },
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 62279
+        },
+        {
+          "ms": 0.2,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 64280
+        },
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 66282
+        }
+      ]
+    },
+    "day-mid": {
+      "hour": 10,
+      "altitude": 70,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 6.14,
+      "frames": 480,
+      "rulesTickAvgMs": 2.06,
+      "rulesTickWorstMs": 3.3,
+      "ticks": 80,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "kin": [
+        56,
+        115,
+        115,
+        114
+      ],
+      "housing": [
+        44,
+        0,
+        0,
+        0
+      ],
+      "births": 0,
+      "wood": [
+        110,
+        0,
+        0,
+        0
+      ],
+      "huts": [
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 4,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 1000,
+          "crew": 0,
+          "res": 1,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 1000,
+          "crew": 0,
+          "res": 0,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 0,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 0,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 749,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 749,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 0,
+          "crew": 3,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 0,
+          "crew": 3,
+          "res": 0,
+          "cap": 0
+        }
+      ],
+      "kinStats": {
+        "posed": 1,
+        "close": 0,
+        "mid": 0,
+        "far": 55,
+        "standIns": 344,
+        "draws": 10,
+        "triangles": 111767,
+        "animMs": 6441.599999785423,
+        "poseMs": 0.10000000894069672,
+        "ragdolls": 0,
+        "ragdollMs": 0.10000000894069672,
+        "fxMs": 0,
+        "fx": 0,
+        "steerMs": 1647.300000026822,
+        "steerTicks": 956,
+        "steerWorstMs": 6.5999999940395355,
+        "pathMs": 37.200000047683716,
+        "pathWorstMs": 3.4000000059604645,
+        "count": 404
+      },
+      "buildingStats": {
+        "huts": 58,
+        "instances": 144,
+        "draws": 33,
+        "triangles": 103646,
+        "smoke": 15,
+        "flames": 0
+      },
+      "lodgesDone": 4,
+      "cpuMs": {
+        "portrait": 0.009030459978210241,
+        "buildings": 0.09113944908351843,
+        "units": 1.0046632974494325,
+        "groundRedo": 0.3062247425081073,
+        "orders": 0.01078258843508722,
+        "rules": 0.32994991240702887
+      },
+      "groundRedo": [
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 49501
+        },
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 51002
+        },
+        {
+          "ms": 0.2,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 57074
+        },
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 62279
+        },
+        {
+          "ms": 0.2,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 64280
+        },
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 66282
+        }
+      ]
+    },
+    "day-planet": {
+      "hour": 10,
+      "altitude": 700,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 4.55,
+      "frames": 480,
+      "rulesTickAvgMs": 2,
+      "rulesTickWorstMs": 3.5,
+      "ticks": 81,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "kin": [
+        56,
+        115,
+        115,
+        114
+      ],
+      "housing": [
+        44,
+        0,
+        0,
+        0
+      ],
+      "births": 0,
+      "wood": [
+        110,
+        0,
+        0,
+        0
+      ],
+      "huts": [
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 126,
+          "crew": 4,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 1000,
+          "crew": 0,
+          "res": 1,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 1000,
+          "crew": 0,
+          "res": 0,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 0,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 82,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 749,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 749,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 0,
+          "crew": 3,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 0,
+          "crew": 3,
+          "res": 0,
+          "cap": 0
+        }
+      ],
+      "kinStats": {
+        "posed": 1,
+        "close": 0,
+        "mid": 0,
+        "far": 0,
+        "standIns": 398,
+        "draws": 2,
+        "triangles": 12503,
+        "animMs": 7051.799999922514,
+        "poseMs": 0.10000000894069672,
+        "ragdolls": 0,
+        "ragdollMs": 0.10000000894069672,
+        "fxMs": 0,
+        "fx": 0,
+        "steerMs": 1846.7000000029802,
+        "steerTicks": 1057,
+        "steerWorstMs": 6.5999999940395355,
+        "pathMs": 42.1000000834465,
+        "pathWorstMs": 3.4000000059604645,
+        "count": 404
+      },
+      "buildingStats": {
+        "huts": 58,
+        "instances": 96,
+        "draws": 16,
+        "triangles": 58568,
+        "smoke": 15,
+        "flames": 0
+      },
+      "lodgesDone": 4,
+      "cpuMs": {
+        "portrait": 0.0038340707863532943,
+        "buildings": 0.06708794876578167,
+        "units": 0.9939811134392955,
+        "groundRedo": 0.3062247425081073,
+        "orders": 0.01609429724808526,
+        "rules": 0.37945546615701553
+      },
+      "groundRedo": [
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 49501
+        },
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 51002
+        },
+        {
+          "ms": 0.2,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 57074
+        },
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 62279
+        },
+        {
+          "ms": 0.2,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 64280
+        },
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 66282
+        }
+      ]
+    },
+    "night-closest": {
+      "hour": 21,
+      "altitude": 0,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.9,
+      "gpuMs": 8.26,
+      "frames": 480,
+      "rulesTickAvgMs": 2.18,
+      "rulesTickWorstMs": 3.9,
+      "ticks": 80,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "kin": [
+        56,
+        115,
+        115,
+        114
+      ],
+      "housing": [
+        44,
+        0,
+        0,
+        0
+      ],
+      "births": 0,
+      "wood": [
+        108,
+        0,
+        0,
+        0
+      ],
+      "huts": [
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 199,
+          "crew": 5,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 1000,
+          "crew": 0,
+          "res": 1,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 1000,
+          "crew": 0,
+          "res": 0,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 72,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 543,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 776,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 749,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 0,
+          "crew": 3,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 0,
+          "crew": 3,
+          "res": 0,
+          "cap": 0
+        }
+      ],
+      "kinStats": {
+        "posed": 20,
+        "close": 0,
+        "mid": 40,
+        "far": 13,
+        "standIns": 344,
+        "draws": 23,
+        "triangles": 426194,
+        "animMs": 8078.799999818206,
+        "poseMs": 0.5,
+        "ragdolls": 0,
+        "ragdollMs": 0,
+        "fxMs": 0.29999999701976776,
+        "fx": 245,
+        "steerMs": 2075.299999907613,
+        "steerTicks": 1157,
+        "steerWorstMs": 6.5999999940395355,
+        "pathMs": 58.800000086426735,
+        "pathWorstMs": 3.4000000059604645,
+        "count": 404
+      },
+      "buildingStats": {
+        "huts": 58,
+        "instances": 161,
+        "draws": 52,
+        "triangles": 342676,
+        "smoke": 15,
+        "flames": 0
+      },
+      "lodgesDone": 4,
+      "cpuMs": {
+        "portrait": 0.022322146725699057,
+        "buildings": 0.12309018162730895,
+        "units": 1.798430258119419,
+        "groundRedo": 0.3062247425081073,
+        "orders": 0.011980732252095531,
+        "rules": 0.4528761413356967
+      },
+      "groundRedo": [
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 49501
+        },
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 51002
+        },
+        {
+          "ms": 0.2,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 57074
+        },
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 62279
+        },
+        {
+          "ms": 0.2,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 64280
+        },
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 66282
+        }
+      ]
+    },
+    "night-mid": {
+      "hour": 21,
+      "altitude": 70,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 6.31,
+      "frames": 480,
+      "rulesTickAvgMs": 2.23,
+      "rulesTickWorstMs": 3.9,
+      "ticks": 80,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "kin": [
+        56,
+        115,
+        115,
+        114
+      ],
+      "housing": [
+        48,
+        0,
+        0,
+        0
+      ],
+      "births": 0,
+      "wood": [
+        108,
+        0,
+        0,
+        0
+      ],
+      "huts": [
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 419,
+          "crew": 5,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 1000,
+          "crew": 0,
+          "res": 1,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 1000,
+          "crew": 0,
+          "res": 0,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 598,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 749,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 1000,
+          "crew": 0,
+          "res": 0,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 749,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 52,
+          "crew": 3,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 394,
+          "crew": 3,
+          "res": 0,
+          "cap": 0
+        }
+      ],
+      "kinStats": {
+        "posed": 1,
+        "close": 0,
+        "mid": 0,
+        "far": 55,
+        "standIns": 344,
+        "draws": 10,
+        "triangles": 111767,
+        "animMs": 8715.999999806285,
+        "poseMs": 0,
+        "ragdolls": 0,
+        "ragdollMs": 0.09999999403953552,
+        "fxMs": 0,
+        "fx": 0,
+        "steerMs": 2302.299999937415,
+        "steerTicks": 1257,
+        "steerWorstMs": 6.5999999940395355,
+        "pathMs": 83.10000011324883,
+        "pathWorstMs": 3.4000000059604645,
+        "count": 404
+      },
+      "buildingStats": {
+        "huts": 58,
+        "instances": 144,
+        "draws": 33,
+        "triangles": 103646,
+        "smoke": 16,
+        "flames": 0
+      },
+      "lodgesDone": 4,
+      "cpuMs": {
+        "portrait": 0.017029467707322114,
+        "buildings": 0.10218939870471679,
+        "units": 0.9849311234153417,
+        "groundRedo": 0.3062247425081073,
+        "orders": 0.010953027731152021,
+        "rules": 0.29196158110523146
+      },
+      "groundRedo": [
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 49501
+        },
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 51002
+        },
+        {
+          "ms": 0.2,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 57074
+        },
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 62279
+        },
+        {
+          "ms": 0.2,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 64280
+        },
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 66282
+        }
+      ]
+    },
+    "night-planet": {
+      "hour": 21,
+      "altitude": 700,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 4.53,
+      "frames": 480,
+      "rulesTickAvgMs": 2.09,
+      "rulesTickWorstMs": 3.6,
+      "ticks": 80,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "kin": [
+        56,
+        115,
+        115,
+        114
+      ],
+      "housing": [
+        56,
+        0,
+        0,
+        0
+      ],
+      "births": 0,
+      "wood": [
+        104,
+        0,
+        0,
+        0
+      ],
+      "huts": [
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 0,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 703,
+          "crew": 5,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 0,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 97,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 1,
+          "from": 0,
+          "p": 108,
+          "crew": 1,
+          "res": 4,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 1000,
+          "crew": 0,
+          "res": 1,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 1000,
+          "crew": 0,
+          "res": 0,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 1000,
+          "crew": 0,
+          "res": 1,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 749,
+          "crew": 4,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 1000,
+          "crew": 0,
+          "res": 0,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 1000,
+          "crew": 0,
+          "res": 0,
+          "cap": 4
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 305,
+          "crew": 3,
+          "res": 0,
+          "cap": 0
+        },
+        {
+          "size": 0,
+          "from": -1,
+          "p": 1000,
+          "crew": 3,
+          "res": 0,
+          "cap": 4
+        }
+      ],
+      "kinStats": {
+        "posed": 1,
+        "close": 0,
+        "mid": 0,
+        "far": 0,
+        "standIns": 399,
+        "draws": 2,
+        "triangles": 12503,
+        "animMs": 9314.199999988079,
+        "poseMs": 0.10000000894069672,
+        "ragdolls": 0,
+        "ragdollMs": 0,
+        "fxMs": 0,
+        "fx": 0,
+        "steerMs": 2507.899999946356,
+        "steerTicks": 1358,
+        "steerWorstMs": 6.5999999940395355,
+        "pathMs": 91.80000016093254,
+        "pathWorstMs": 3.4000000059604645,
+        "count": 404
+      },
+      "buildingStats": {
+        "huts": 58,
+        "instances": 96,
+        "draws": 16,
+        "triangles": 58568,
+        "smoke": 19,
+        "flames": 0
+      },
+      "lodgesDone": 5,
+      "cpuMs": {
+        "portrait": 0.014994242474548822,
+        "buildings": 0.11370762981109254,
+        "units": 1.052314278291067,
+        "groundRedo": 0.3062247425081073,
+        "orders": 0.017736414052746508,
+        "rules": 0.40466405200799793
+      },
+      "groundRedo": [
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 49501
+        },
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 51002
+        },
+        {
+          "ms": 0.2,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 57074
+        },
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 62279
+        },
+        {
+          "ms": 0.2,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 64280
+        },
+        {
+          "ms": 0.1,
+          "region": true,
+          "layout": false,
+          "spots": 1,
+          "t": 66282
+        }
+      ]
+    }
+  },
+  "errors": [
+    "warning: The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "warning: The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "warning: THREE.WebGPURenderer: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+  ]
+}

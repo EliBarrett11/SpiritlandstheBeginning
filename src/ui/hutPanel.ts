@@ -17,6 +17,8 @@ export interface HutInfo {
   builders: number;
   /** Delete cancels it (a plot or unfinished Hut). */
   canCancel: boolean;
+  /** Step 10a: set for a warrior lodge: what it trains, and whether it is finished (the Train button, greyed). */
+  lodge?: { trains: string; ready: boolean };
 }
 
 /** Step 9b: the selected Hut's panel (bottom, in place of the Kin panel): size, residents, births, growth, wood. */
@@ -26,6 +28,7 @@ export class HutPanel {
   private readonly titleEl = document.createElement('div');
   private readonly needEl = document.createElement('div');
   private readonly cancelEl = document.createElement('button');
+  private readonly trainEl = document.createElement('button');
   private last = '';
 
   constructor(onCancel: () => void) {
@@ -51,6 +54,13 @@ export class HutPanel {
     row('birth', ICON_BIRTH, 'A full Hut brings a new Kin now and then (while the tribe has room)');
     row('growth', ICON_BUILD, 'A Hut full for long enough grows (with wood from the woodpile)');
     row('wood', ICON_WOOD, 'Logs on the site / built in / needed');
+    row('trains', ICON_KIN, 'What this lodge trains');
+    // Step 10a: a lodge's Train button: greyed until the training comes (the next step).
+    this.trainEl.className = 'hud-btn hud-later hut-train';
+    this.trainEl.disabled = true;
+    this.trainEl.dataset.tip = 'Training warriors comes in the next step';
+    this.trainEl.innerHTML = '<span class="hud-label">Train</span><span class="hud-soon">next step</span>';
+    this.el.append(this.trainEl);
     this.cancelEl.className = 'hud-btn hut-cancel';
     this.cancelEl.innerHTML = '<span class="hud-label">Cancel</span><kbd>Del</kbd>';
     this.cancelEl.dataset.tip = 'Cancel: the wood goes back to the woodpile, the Kin to village life';
@@ -75,6 +85,11 @@ export class HutPanel {
     this.rows.get('res')!.textContent = `${i.residents} of ${i.cap}`;
     this.rows.get('birth')!.textContent = i.birth;
     this.rows.get('growth')!.textContent = i.growth;
+    this.rows.get('trains')!.textContent = i.lodge?.trains ?? '';
+    // A lodge has no residents, births or growth; a Hut trains nobody.
+    for (const k of ['res', 'birth', 'growth']) this.rows.get(k)!.parentElement!.style.display = i.lodge ? 'none' : '';
+    this.rows.get('trains')!.parentElement!.style.display = i.lodge ? '' : 'none';
+    this.trainEl.style.display = i.lodge ? '' : 'none';
     const w = this.rows.get('wood')!;
     w.textContent = i.wood;
     w.parentElement!.style.display = i.wood ? '' : 'none';

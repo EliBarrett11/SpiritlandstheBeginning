@@ -23,7 +23,36 @@ export const CAMPFIRE = 1;
 export const CIRCLE = 2;
 /** Step 9a: every village's woodpile (2 x 1 cells, long side towards the centre), next to the centre. */
 export const WOODPILE = 3;
-export const BUILDING_TYPE_NAMES = ['Hut', 'Campfire', 'Spirit Circle', 'Woodpile'] as const;
+/**
+ * Step 10a: the four warrior lodges (3 x 3 cells, any of 8 facings), placed and built by Kin like the Hut. The Shade
+ * lodge is half sunken: its plot is dug about a metre down, with a ramp to its door.
+ */
+export const LODGE_SHIELD = 4;
+export const LODGE_EMBER = 5;
+export const LODGE_TRUTH = 6;
+export const LODGE_SHADE = 7;
+export const LODGE_CELLS = 3;
+export const BUILDING_TYPE_NAMES = ['Hut', 'Campfire', 'Spirit Circle', 'Woodpile', 'Shieldbearer lodge', 'Emberthrower lodge', 'Truthsinger lodge', 'Shade lodge'] as const;
+/** Step 10a: whether a building type is one of the four warrior lodges. */
+export const isLodge = (type: number): boolean => type >= LODGE_SHIELD && type <= LODGE_SHADE;
+/** Step 10a: the types the Kin build from the build bar (the Hut and the four lodges). */
+export const isKinBuilt = (type: number): boolean => type === HUT || isLodge(type);
+/** Step 10a: footprint cells (i, j pairs) of a building type placed on grid point (i, j) facing `facing`. */
+export function typeCells(type: number, i: number, j: number, facing: number): number[] {
+  return isLodge(type) ? squareCells(i, j, LODGE_CELLS) : hutCells(i, j, facing);
+}
+/** Step 10a: the logs each stage (footings, frame, walls, roof) of a building's current size takes. */
+export function stageWoodRow(type: number, size: number): readonly number[] {
+  return isLodge(type) ? BUILD.lodgeStageWood[type - LODGE_SHIELD] : BUILD.stageWood[size];
+}
+/** Step 10a: the logs a new building of this type (size) needs in all. */
+export function woodNeedOf(type: number, size: number): number {
+  return isLodge(type) ? BUILD.lodgeWood[type - LODGE_SHIELD] : BUILD.hutWood[size];
+}
+/** Step 10a: the most builders a site of this type takes. */
+export function maxBuildersOf(type: number): number {
+  return isLodge(type) ? BUILD.lodgeMaxBuilders : BUILD.maxBuilders;
+}
 
 export const SIZE_SMALL = 0;
 export const SIZE_MEDIUM = 1;
@@ -139,8 +168,8 @@ export interface TerrainEdit {
 }
 
 export type BuildingCommand =
-  /** Places a Hut plot. Debug: size, progress and health start it part-built, grown or damaged. */
-  | { readonly kind: 'place'; readonly face: number; readonly i: number; readonly j: number; readonly facing: number; readonly size?: number; readonly progress?: number; readonly health?: number }
+  /** Places a Hut plot (step 10a: or a lodge's, by type). Debug: size, progress and health start it part-built, grown or damaged. */
+  | { readonly kind: 'place'; readonly face: number; readonly i: number; readonly j: number; readonly facing: number; readonly size?: number; readonly progress?: number; readonly health?: number; readonly type?: number }
   /** Adds build progress (debug; Kin will do this). */
   | { readonly kind: 'advance'; readonly id: number; readonly amount: number }
   /** Starts growing a finished Hut to the next size. */
@@ -262,11 +291,12 @@ export class Buildings {
     return undefined;
   }
 
-  /** Whether a Hut plot can go on grid point (i, j) of `face`, and the level it would get. Read-only. */
-  check(face: number, i: number, j: number, facing: number, allowTrees = false): { result: PlaceResult; levelCm: number; cells: number[] } {
+  /** Whether a Hut plot (step 10a: or a lodge's) can go on grid point (i, j) of `face`, and the level it would get. Read-only. */
+  check(face: number, i: number, j: number, facing: number, allowTrees = false, type = HUT): { result: PlaceResult; levelCm: number; cells: number[] } {
     if (!(facing >= 0 && facing < 8) || facing !== (facing | 0)) return { result: 'facing', levelCm: 0, cells: [] };
     if (face < 0 || face > 5) return { result: 'edge', levelCm: 0, cells: [] };
-    return this.checkCells(face, hutCells(i, j, facing), allowTrees);
+    if (!isKinBuilt(type)) return { result: 'area', levelCm: 0, cells: [] };
+    return this.checkCells(face, typeCells(type, i, j, facing), allowTrees);
   }
 
   /** Whether a footprint (cells as i, j pairs) can be levelled and built on. Read-only. */
@@ -314,23 +344,24 @@ export class Buildings {
   /** Places a plot (levels the ground). Returns the new building, or the reason it can't go there. */
   place(cmd: Extract<BuildingCommand, { kind: 'place' }>): Building | PlaceResult {
     const { face, i, j, facing } = cmd;
-    const c = this.check(face, i, j, facing);
+    const type = cmd.type ?? HUT;
+    const c = this.check(face, i, j, facing, false, type);
     if (c.result !== 'ok') return c.result;
-    return this.build(HUT, cmd, c);
+    return this.build(type, cmd, c);
   }
 
   /**
    * Step 9b: a Hut plot the Kin will build: the plot is reserved now; trees on it are felled and the ground levelled by
    * the builders (levelSite) before the footings go in. Returns the building or the reason it can't go there.
    */
-  placeSite(face: number, i: number, j: number, facing: number, village: number): Building | PlaceResult {
-    const c = this.check(face, i, j, facing, true);
+  placeSite(face: number, i: number, j: number, facing: number, village: number, type = HUT): Building | PlaceResult {
+    const c = this.check(face, i, j, facing, true, type);
     if (c.result !== 'ok') return c.result;
-    const b = this.build(HUT, { face, i, j, facing }, c, true);
+    const b = this.build(type, { face, i, j, facing }, c, true);
     b.village = village;
     b.kin = 1;
-    b.woodNeed = BUILD.hutWood[0];
-    b.levelNeed = BUILD.levelWork;
+    b.woodNeed = woodNeedOf(type, 0);
+    b.levelNeed = isLodge(type) ? BUILD.lodgeLevelWork[type - LODGE_SHIELD] : BUILD.levelWork;
     return b;
   }
 
@@ -375,9 +406,9 @@ export class Buildings {
     this.version++;
   }
 
-  /** Step 9b: the logs through stage s (1..4) of a size. */
-  static stageWoodTo(size: number, s: number): number {
-    const w = BUILD.stageWood[size];
+  /** Step 9b: the logs through stage s (1..4) of a size (step 10a: of a building type; a lodge has one size). */
+  static stageWoodTo(size: number, s: number, type = HUT): number {
+    const w = stageWoodRow(type, size);
     let n = 0;
     for (let k = 0; k < s && k < 4; k++) n += w[k];
     return n;
@@ -385,7 +416,7 @@ export class Buildings {
 
   /** Step 9b: stage s's wood is used (taken from the site's logs if they are there): true when it can be worked. */
   private stageReady(b: Building, s: number): boolean {
-    const need = Buildings.stageWoodTo(b.size, s) - b.woodUsed;
+    const need = Buildings.stageWoodTo(b.size, s, b.type) - b.woodUsed;
     if (need <= 0) return true;
     if (b.siteWood < need) return false;
     b.siteWood -= need;
@@ -397,7 +428,7 @@ export class Buildings {
   /** Step 9b: whether the stage being worked has its wood (used, or lying on the site), without using any. */
   woodReady(b: Building): boolean {
     const s = Math.max(1, stageOf(b.progress));
-    return Buildings.stageWoodTo(b.size, s) - b.woodUsed <= b.siteWood;
+    return Buildings.stageWoodTo(b.size, s, b.type) - b.woodUsed <= b.siteWood;
   }
 
   /**
@@ -408,7 +439,7 @@ export class Buildings {
     if (b.progress >= PROGRESS_FULL || b.state === DESTROYED || crew <= 0) return false;
     let s = Math.max(1, stageOf(b.progress));
     if (!this.stageReady(b, s)) return false;
-    const total = BUILD.workTicks[b.size] * 100;
+    const total = (isLodge(b.type) ? BUILD.lodgeWorkTicks[b.type - LODGE_SHIELD] : BUILD.workTicks[b.size]) * 100;
     b.work += BUILD.crewRate[Math.min(crew, BUILD.crewRate.length - 1)];
     let p = Math.min(PROGRESS_FULL, Math.max(1, Math.trunc((b.work * PROGRESS_FULL) / total)));
     while (s < 4 && p >= STAGE_STARTS[s + 1]) {
@@ -478,9 +509,9 @@ export class Buildings {
       this.occupied[face][cellKey(c.cells[k], c.cells[k + 1])] = id;
     }
     const count = c.cells.length / 2;
-    const levelPts = deferLevel ? this.levelPlan(face, c.cells, c.levelCm) : [];
-    if (!deferLevel) this.level(face, c.cells, c.levelCm);
-    const size = clampInt(cmd.size ?? SIZE_SMALL, 0, 2);
+    const levelPts = deferLevel ? this.levelPlan(face, c.cells, c.levelCm, type, facing) : [];
+    if (!deferLevel) this.level(face, c.cells, c.levelCm, type, facing);
+    const size = isLodge(type) ? 0 : clampInt(cmd.size ?? SIZE_SMALL, 0, 2);
     const progress = clampInt(cmd.progress ?? 0, 0, PROGRESS_FULL);
     const health = clampInt(cmd.health ?? HEALTH_FULL, 1, HEALTH_FULL);
     const b: Building = {
@@ -506,14 +537,18 @@ export class Buildings {
     return b;
   }
 
-  /** Step 9b: the points a plot will move when levelled (i, j, now, then): the corners to the level, the ring halfway. */
-  private levelPlan(face: number, cells: readonly number[], level: number): number[] {
+  /**
+   * Step 9b: the points a plot will move when levelled (i, j, now, then): the corners to the level, the ring halfway.
+   * Step 10a: the Shade lodge digs instead: its inner points go shadeDigCm below the level, the edge points on its door
+   * side half that (the ramp down to its door).
+   */
+  private levelPlan(face: number, cells: readonly number[], level: number, type = HUT, facing = 0): number[] {
     const pts = cornerPoints(cells);
     const ring = ringOf(pts, N);
     const plot = this.plotPoints[face];
     const hs = this.terrain.heights[face];
     const out: number[] = [];
-    for (let k = 0; k < pts.length; k += 2) out.push(pts[k], pts[k + 1], hs[pointIndex(pts[k], pts[k + 1])], level);
+    for (let k = 0; k < pts.length; k += 2) out.push(pts[k], pts[k + 1], hs[pointIndex(pts[k], pts[k + 1])], level - (type === LODGE_SHADE ? shadeDig(cells, pts[k], pts[k + 1], facing) : 0));
     for (let k = 0; k < ring.length; k += 2) {
       const p = pointIndex(ring[k], ring[k + 1]);
       if (plot[p]) continue;
@@ -588,7 +623,7 @@ export class Buildings {
   }
 
   /** Flattens the footprint's points to `level`; the ring gets half the change (points of other plots are kept). */
-  private level(face: number, cells: readonly number[], level: number): void {
+  private level(face: number, cells: readonly number[], level: number, type = HUT, facing = 0): void {
     const pts = cornerPoints(cells);
     const ring = ringOf(pts, N);
     const plot = this.plotPoints[face];
@@ -597,7 +632,8 @@ export class Buildings {
       i0 = Math.min(i0, pi); j0 = Math.min(j0, pj); i1 = Math.max(i1, pi); j1 = Math.max(j1, pj);
     };
     for (let k = 0; k < pts.length; k += 2) {
-      this.terrain.setHeight({ face, i: pts[k], j: pts[k + 1] }, level);
+      // Step 10a: a Shade lodge placed at once (debug, the viewer) is dug at once too.
+      this.terrain.setHeight({ face, i: pts[k], j: pts[k + 1] }, level - (type === LODGE_SHADE ? shadeDig(cells, pts[k], pts[k + 1], facing) : 0));
       plot[pointIndex(pts[k], pts[k + 1])] = 1;
       touch(pts[k], pts[k + 1]);
     }
@@ -622,7 +658,7 @@ export class Buildings {
       this.removeRecord(b);
       return;
     }
-    if (!b || b.state === DESTROYED || b.type !== HUT) return;
+    if (!b || b.state === DESTROYED || !isKinBuilt(b.type)) return;
     switch (cmd.kind) {
       case 'advance': {
         const amount = clampInt(cmd.amount, 0, PROGRESS_FULL);
@@ -637,7 +673,7 @@ export class Buildings {
         break;
       }
       case 'grow':
-        if (b.progress < PROGRESS_FULL || b.size >= SIZE_LARGE || b.fire > 0) return;
+        if (b.type !== HUT || b.progress < PROGRESS_FULL || b.size >= SIZE_LARGE || b.fire > 0) return;
         b.fromSize = b.size;
         b.size++;
         b.progress = 0;
@@ -712,6 +748,26 @@ export class Buildings {
     }
     return h >>> 0;
   }
+}
+
+/**
+ * Step 10a: how deep (cm) the Shade lodge's pit is at corner point (pi, pj) of its 3 x 3 cells: the four inner points
+ * the full depth, the edge points next to them on the door side (or the corner point, facing a diagonal) half of it.
+ */
+export function shadeDig(cells: readonly number[], pi: number, pj: number, facing: number): number {
+  // The footprint's middle in doubled grid units (cells are named by their low corner).
+  let sx = 0, sy = 0;
+  for (let k = 0; k < cells.length; k += 2) {
+    sx += 2 * cells[k] + 1;
+    sy += 2 * cells[k + 1] + 1;
+  }
+  const n = cells.length / 2;
+  const ox = 2 * pi - Math.trunc(sx / n), oy = 2 * pj - Math.trunc(sy / n);
+  const ax = Math.abs(ox), ay = Math.abs(oy);
+  if (ax <= 1 && ay <= 1) return BUILD.shadeDigCm;
+  const [dx, dy] = FACING_DIRS[facing & 7];
+  const ramp = dx !== 0 && dy !== 0 ? ox === 3 * dx && oy === 3 * dy : dx !== 0 ? ox === 3 * dx && ay === 1 : oy === 3 * dy && ax === 1;
+  return ramp ? BUILD.shadeDigCm >> 1 : 0;
 }
 
 /** Cells (i, j pairs) of an n x n square round grid point (i, j) (n even: the point is its middle; odd: a cell's). */

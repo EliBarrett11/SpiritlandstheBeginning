@@ -46,7 +46,7 @@ import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } 
 import { BUILD, ECONOMY, PATHING } from './economy';
 import { PathFinder, type Search } from './paths';
 import { T_FULL, T_GONE, Woods } from './wood';
-import { WOODPILE } from './buildings';
+import { WOODPILE, isKinBuilt, isLodge, maxBuildersOf } from './buildings';
 
 const N = GRID_N;
 const R = SPHERE_UNITS;
@@ -314,7 +314,7 @@ export type UnitCommand =
    * Step 9b: a Hut plot for a village (5 wood, built by Kin). ids: the builders (up to 6, nearest first); none: the 3
    * nearest idle Kin of the village go.
    */
-  | { readonly kind: 'placeHut'; readonly village: number; readonly face: number; readonly i: number; readonly j: number; readonly facing: number; readonly ids: readonly number[] }
+  | { readonly kind: 'placeHut'; readonly village: number; readonly face: number; readonly i: number; readonly j: number; readonly facing: number; readonly ids: readonly number[]; readonly type?: number }
   /** Step 9b: help build a plot or unfinished (or growing) Hut (at most 6 builders a Hut). */
   | { readonly kind: 'build'; readonly ids: readonly number[]; readonly site: number }
   /** Step 9b: cancel a plot or unfinished Hut; its wood is carried back to the woodpile. */
@@ -1639,9 +1639,9 @@ export class Units {
   /** Dug-out trees so far (their trunks stop blocking; the paths are redone). */
   private goneSeen = 0;
 
-  /** A site Kin are building: a Kin-built Hut not yet finished (a new one, or one growing). */
+  /** A site Kin are building: a Kin-built Hut not yet finished (a new one, or one growing); step 10a: or a lodge. */
   siteOpen(b: Building): boolean {
-    return b.type === HUT && b.kin === 1 && b.state !== DESTROYED && b.progress < PROGRESS_FULL;
+    return isKinBuilt(b.type) && b.kin === 1 && b.state !== DESTROYED && b.progress < PROGRESS_FULL;
   }
 
   /** Logs a site still needs beyond those on it, used, and on their way. */
@@ -1695,7 +1695,9 @@ export class Units {
     const m = unitsFromCm(85);
     s = {
       c: f.c,
-      spots: [at(-(hx + m), hz >> 2), at(hx + m, hz >> 2), at(-(hx + m), -Math.trunc(hz / 3)), at(hx + m, -Math.trunc(hz / 3)), at(0, hz + m), at(0, -(hz + m))],
+      spots: [at(-(hx + m), hz >> 2), at(hx + m, hz >> 2), at(-(hx + m), -Math.trunc(hz / 3)), at(hx + m, -Math.trunc(hz / 3)), at(0, hz + m), at(0, -(hz + m)),
+        // Step 10a: a lodge takes 8 builders: two more places, at its back corners.
+        ...(isLodge(b.type) ? [at(-(hx + m) + (hx >> 1), -(hz + m)), at(hx + m - (hx >> 1), -(hz + m))] : [])],
       drop: at(-(hx + unitsFromCm(115)), -Math.trunc((hz * 11) / 20)),
       door: at(0, hz + unitsFromCm(110)),
       village: b.village >= 0 ? b.village : this.villageOf(f.c),
@@ -1719,9 +1721,9 @@ export class Units {
     return this.crewAll.get(id) ?? 0;
   }
 
-  /** Whether a Hut plot can go here for village v (the rules' checks, the village area); 'ok' if it can. */
-  canPlaceHut(v: number, face: number, i: number, j: number, facing: number): PlaceResult {
-    const c = this.buildings.check(face, i, j, facing, true);
+  /** Whether a Hut plot (step 10a: or a lodge's, by type) can go here for village v (the rules' checks, the village area); 'ok' if it can. */
+  canPlaceHut(v: number, face: number, i: number, j: number, facing: number, type = HUT): PlaceResult {
+    const c = this.buildings.check(face, i, j, facing, true, type);
     if (c.result !== 'ok') return c.result;
     const ids = this.graph.idOf[face];
     for (let k = 0; k < c.cells.length; k += 2)
@@ -1732,8 +1734,9 @@ export class Units {
   private placeHut(cmd: Extract<UnitCommand, { kind: 'placeHut' }>): void {
     const v = cmd.village;
     if (!(v >= 0 && v < this.terrain.villages.length)) return;
-    if (this.canPlaceHut(v, cmd.face, cmd.i, cmd.j, cmd.facing) !== 'ok') return;
-    const b = this.buildings.placeSite(cmd.face, cmd.i, cmd.j, cmd.facing, v);
+    const type = cmd.type ?? HUT;
+    if (this.canPlaceHut(v, cmd.face, cmd.i, cmd.j, cmd.facing, type) !== 'ok') return;
+    const b = this.buildings.placeSite(cmd.face, cmd.i, cmd.j, cmd.facing, v, type);
     if (typeof b === 'string') return;
     this.building(b.id);
     // Trees standing on the plot or its walkway: marked; the builders fell them first.
@@ -1760,12 +1763,12 @@ export class Units {
     this.sendBuilders(b, us);
   }
 
-  /** Sends Kin to build a site (nearest first, up to the most a Hut takes). */
+  /** Sends Kin to build a site (nearest first, up to the most a Hut, or a lodge, takes). */
   private sendBuilders(b: Building, us: Unit[], skipOwn = false): void {
     const c = this.info(b).c;
     const list = us.filter((u) => !(skipOwn && u.order === ORDER_BUILD && u.site === b.id));
     list.sort((a, z) => dist2(a.p, c) - dist2(z.p, c) || a.id - z.id);
-    let room = BUILD.maxBuilders - this.crewOf(b.id);
+    let room = maxBuildersOf(b.type) - this.crewOf(b.id);
     for (const u of list) {
       if (room <= 0) break;
       room--;
@@ -2068,8 +2071,9 @@ export class Units {
         // Finished: the builders go back to village life (homeless Kin move in at the next housing look).
         for (const u of this.list) if (u.site === b.id && u.order === ORDER_BUILD) this.buildNext(u);
     }
-    // Builders standing and waiting look again once a second.
-    if (this.tickNo % 10 === 3) for (const u of this.list) if (u.order === ORDER_BUILD && u.job === JOB_WAIT && u.work && !u.pend) this.buildNext(u);
+    // Builders standing and waiting look again once a second, each on its own tick (step 10a: spread over the second).
+    const slot = this.tickNo % 10;
+    for (const u of this.list) if (u.id % 10 === slot && u.order === ORDER_BUILD && u.job === JOB_WAIT && u.work && !u.pend) this.buildNext(u);
   }
 
   /** A dug-out tree's trunk no longer blocks walking (trees are the first obstacles in the fixed map, by index). */
@@ -2169,19 +2173,39 @@ export class Units {
 
   private readonly promised: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
 
-  /** Busy village: idle Kin help the nearest site (and fetch its wood), and chop when the village has no wood. */
+  /** Step 10a: each village's open sites (kept until a building is added, removed or changes state). */
+  private readonly busySites: Building[][] = [];
+  private busyKey = -1;
+
+  /**
+   * Busy village: idle Kin help the nearest site (and fetch its wood), and chop when the village has no wood. Step
+   * 10a: every tick, but each idle Kin looks only on its own tick slot (once every busyEvery ticks, by its id), over
+   * the cached site lists: the search is spread over the second instead of all at once.
+   */
   private busyTick(): void {
     const nv = this.terrain.villages.length;
+    let any = false;
+    for (let v = 0; v < nv; v++) any ||= !!this.busy[v];
+    if (!any) return;
+    const key = this.buildings.layoutVersion * 65536 + this.buildings.stateVersion;
+    if (key !== this.busyKey) {
+      this.busyKey = key;
+      for (let v = 0; v < nv; v++) (this.busySites[v] ??= []).length = 0;
+      for (const b of this.buildings.list) if (this.siteOpen(b)) this.busySites[this.villageOfSite(b) % nv]?.push(b);
+    }
+    const slot = this.tickNo % BUILD.busyEvery;
     for (let v = 0; v < nv; v++) {
       if (!this.busy[v]) continue;
-      const sites = this.buildings.list.filter((b) => this.siteOpen(b) && this.villageOfSite(b) === v);
+      const sites = this.busySites[v];
       let sent = 0;
       for (const u of this.list) {
         if (sent >= 8) break;
+        if (u.id % BUILD.busyEvery !== slot) continue;
         if (u.village !== v || u.type !== KIN || u.state !== ALIVE || u.order !== ORDER_WANDER || u.eve !== EVE_NONE || u.log || this.eveWant(u) !== 0) continue;
         let best: Building | null = null, bd = Infinity;
         for (const b of sites) {
-          if (this.crewOf(b.id) >= BUILD.maxBuilders) continue;
+          if (!this.siteOpen(b) || this.villageOfSite(b) !== v) continue;
+          if (this.crewOf(b.id) >= maxBuildersOf(b.type)) continue;
           const d = dist2(this.info(b).c, u.p);
           if (d < bd) {
             bd = d;
@@ -3258,7 +3282,7 @@ export class Units {
     // Step 9b: Hut sites, then (once a second) housing, births and growth, and the Busy village option.
     this.buildTick();
     if (this.tickNo % 10 === 5) this.houseTick();
-    if (this.tickNo % BUILD.busyEvery === 7) this.busyTick();
+    this.busyTick();
     const RU = UNIT_RULES;
     const list = this.list;
     // ---- decide and move

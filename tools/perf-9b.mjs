@@ -7,7 +7,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launchBrowser, openGame, printWrongGpuWarning, startPreview } from './launch.mjs';
 
-const STEP = process.env.STEP || 'step-09b';
+// Step 10a: --lodges (npm run perf:10a) adds the lodges and writes step-10a.
+const LODGES_ON = process.env.LODGES === '1' || process.argv.includes('--lodges');
+const STEP = process.env.STEP || (LODGES_ON ? 'step-10a' : 'step-09b');
 const REC_MS = Number(process.env.REC_MS || 8000);
 const mean = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : null);
 const r2 = (v) => (v === null || v === undefined || Number.isNaN(v) ? null : Math.round(v * 100) / 100);
@@ -51,6 +53,17 @@ try {
     return { plots: plots.length, builders: k, choppers: trees.length, selected: near[near.length - 1] };
   });
   console.log('setup', JSON.stringify(setup));
+  // Step 10a (LODGES=1): all four lodges finished round the village, and four more being built by Kin (Busy on).
+  const LODGES = LODGES_ON;
+  if (LODGES) {
+    // After the setup's Hut plots have landed (a command lands on the next tick); the finished ones first, then the sites.
+    await new Promise((r) => setTimeout(r, 1000));
+    const done = await page.evaluate(() => window.__game.village.placeLodges(true));
+    await new Promise((r) => setTimeout(r, 1000));
+    const sites = await page.evaluate(() => window.__game.village.placeLodges(false));
+    const lodges = [done, sites];
+    console.log('lodges', JSON.stringify(lodges));
+  }
   await sleep(1000);
   // A minute of real play first (the start Huts full long enough to grow; sites levelled and built; births). Not
   // fast-forwarded: a burst of ticks fills the heap and the garbage collector then pauses frames being measured.
@@ -83,12 +96,14 @@ try {
   for (const [when, hour] of [['day', 10], ['night', 21]]) {
     await page.evaluate((h) => window.__game.setClock(h, 0), hour);
     for (const [name, altitude] of VIEWS) {
-      await page.evaluate((alt) => {
+      await page.evaluate(({ alt, lodgeView }) => {
         const g = window.__game;
         const st = g.village.state();
         const site = st.huts.find((h) => h.village === 0 && h.kin === 1) ?? st.huts.find((h) => h.village === 0);
-        g.setView({ dir: site ? site.dir : g.villages[0], altitude: alt, heading: 30 });
-      }, altitude);
+        // Step 10a: centred on the lodges when there are some.
+        const lodges = lodgeView ? g.village.lodgeCentre() : null;
+        g.setView({ dir: lodges ?? (site ? site.dir : g.villages[0]), altitude: alt, heading: 30 });
+      }, { alt: altitude, lodgeView: LODGES });
       await settle();
       const r = await record();
       const info = await page.evaluate(() => {
@@ -100,6 +115,7 @@ try {
           kin: st.kin, housing: st.housing, births: st.births, wood: st.wood,
           huts: st.huts.filter((h) => h.village === 0).map((h) => ({ size: h.size, from: h.fromSize, p: h.progress, crew: h.crew, res: h.residents, cap: h.cap })),
           kinStats: g.kin.stats(),
+          buildingStats: g.huts.stats(), lodgesDone: g.village.lodgesDone(),
           cpuMs: { portrait: pick('Portrait'), buildings: pick('Buildings'), units: pick('Units'), groundRedo: pick('Ground redo'), orders: pick('Orders'), rules: pick('Game rules and interface') },
           groundRedo: g.village.groundRedo().slice(-6),
         };
@@ -118,7 +134,7 @@ try {
   const wrong = printWrongGpuWarning(perf);
   const result = {
     step: STEP, date: new Date().toISOString(), gpu: perf.gpu, backend: perf.backend, canvas: perf.canvas, wrongGpu: wrong,
-    scene: '400 units: village 0 with 60 Kin (30 building 8 Huts, 20 chopping), its start Huts growing, births; 3 villages living (~113 Kin each); one Kin selected (portrait)',
+    scene: '400 units: village 0 with 60 Kin (30 building 8 Huts, 20 chopping), its start Huts growing, births; 3 villages living (~113 Kin each); one Kin selected (portrait)' + (LODGES ? '; step 10a: the four lodges finished and four more being built (Busy on)' : ''),
     views: out, errors: errors.slice(0, 10),
   };
   mkdirSync('docs/perf', { recursive: true });
