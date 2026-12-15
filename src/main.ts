@@ -30,6 +30,8 @@ import { Overlay } from './ui/overlay';
 import { showGpuBadge } from './ui/gpuBadge';
 import { showVersion } from './ui/version';
 import { BuildingView, SHADOW_LAYER } from './render/buildings';
+import { DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY } from './sim/units';
+import type { Building } from './sim/buildings';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, spawnHuts, toNextStage } from './render/hutGame';
 import { BuildingPanel, type HutViewState } from './ui/buildingPanel';
 import { STAGE_STARTS } from './sim/buildings';
@@ -257,6 +259,86 @@ async function boot(): Promise<void> {
     if (e.code === 'KeyC') world.issue({ kind: 'toggleCarry', ids: [...kin.selected] });
     else if (e.code === 'KeyR' && !placing) world.issue({ kind: 'taskRun', ids: [...kin.selected] });
   });
+  // Step 7c, debug actions for the selected Kin (no economy): 1 chop the nearest tree, 2 build at the nearest Hut
+  // plot (adds the 6b debug progress), 3 level the nearest plot, 4 pray at the village centre, 5 dance in a ring,
+  // 6 talk, 7 fight (pairs spar; an odd one out spars a target dummy), 8 flee from the cursor. X: a blast at the
+  // cursor (everyone within 6 m is thrown).
+  const dummy = makeDummy();
+  scene.add(dummy);
+  dummy.visible = false;
+  const toSphere = (v: THREE.Vector3): [number, number, number] => {
+    const d = v.clone().normalize().multiplyScalar(SPHERE_UNITS);
+    return [Math.round(d.x), Math.round(d.y), Math.round(d.z)];
+  };
+  const selCentre = (): THREE.Vector3 => {
+    const c = new THREE.Vector3();
+    let n = 0;
+    for (const u of world.units.list)
+      if (kin.selected.has(u.id)) {
+        c.add(new THREE.Vector3(u.p[0], u.p[1], u.p[2]).normalize());
+        n++;
+      }
+    return n ? c.normalize().multiplyScalar(R) : new THREE.Vector3();
+  };
+  const actKey = (code: string): void => {
+    const ids = [...kin.selected];
+    const c = selCentre();
+    const issue = (act: number, at: THREE.Vector3, ringCm?: number, buildingId?: number): void => {
+      world.issue({ kind: 'act', ids, act, target: toSphere(at), ringCm, buildingId });
+    };
+    if (code === 'Digit1') {
+      let best = -1, bd = Infinity;
+      const t = world.trees;
+      for (let k = 0; k < t.count; k++) {
+        const v = new THREE.Vector3(t.pos[k * 3], t.pos[k * 3 + 1], t.pos[k * 3 + 2]).normalize().multiplyScalar(R);
+        const d = v.distanceToSquared(c);
+        if (d < bd) {
+          bd = d;
+          best = k;
+        }
+      }
+      if (best >= 0) issue(DO_CHOP, new THREE.Vector3(t.pos[best * 3], t.pos[best * 3 + 1], t.pos[best * 3 + 2]), 90);
+    } else if (code === 'Digit2' || code === 'Digit3') {
+      let best: Building | null = null, bd = Infinity;
+      for (const b of world.buildings.list) {
+        const { dir } = hutFrame(b);
+        const d = Math.hypot(dir[0] * R - c.x, dir[1] * R - c.y, dir[2] * R - c.z);
+        if (d < bd) {
+          bd = d;
+          best = b;
+        }
+      }
+      if (best) {
+        const { dir } = hutFrame(best);
+        issue(code === 'Digit2' ? DO_BUILD : DO_LEVEL, new THREE.Vector3(dir[0], dir[1], dir[2]), code === 'Digit2' ? 290 : 220, best.id);
+      }
+    } else if (code === 'Digit4') {
+      const v = world.units.villagePos(world.units.list.find((u) => kin.selected.has(u.id))?.village ?? 0);
+      issue(DO_PRAY, new THREE.Vector3(v[0], v[1], v[2]), 300);
+    } else if (code === 'Digit5') issue(DO_DANCE, c, 280);
+    else if (code === 'Digit6') world.issue({ kind: 'talk', ids });
+    else if (code === 'Digit7') {
+      issue(DO_FIGHT, c);
+      dummy.visible = ids.length % 2 === 1;
+      if (dummy.visible) {
+        const up = c.clone().normalize();
+        dummy.position.copy(up).multiplyScalar(R + heightField.groundDir(up.x, up.y, up.z));
+        dummy.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+      }
+    } else if (code === 'Digit8') {
+      const g = cam.screenToGround(pointer.x, pointer.y);
+      if (g) issue(DO_FLEE, g);
+    }
+  };
+  window.addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    if (e.code === 'KeyX' && !viewMode && !unitView) {
+      const g = cam.screenToGround(pointer.x, pointer.y);
+      if (g) world.issue({ kind: 'blast', centre: toSphere(g) });
+      return;
+    }
+    if (kin.selected.size && /^Digit[1-8]$/.test(e.code)) actKey(e.code);
+  });
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyT') day.running = !day.running;
     else if (e.code === 'BracketLeft') day.hour = wrapHour(day.hour - 0.5);
@@ -339,12 +421,26 @@ async function boot(): Promise<void> {
     kin: {
       stats: () => ({ ...kin.stats, ...unitTimes, count: world.units.list.length }),
       resetTimes: () => Object.assign(unitTimes, { steerMs: 0, steerTicks: 0, animMs: 0 }),
+      /** Step 7c: the GPU crowd poses read back: worst bone length ratio and the gap from the CPU maths. */
+      poseCheck: () => kin.poseCheck(renderer),
+      /** Step 7c, tools: hold the viewer pose (t s, optionally faded into another clip), and the pre-7c blend. */
+      setViewerFix: (fix: { t: number; fade?: string; w?: number } | null) => { kin.viewerFix = fix; },
+      setLegacyBlend: (on: boolean) => { kin.legacyBlend = on; },
+      /** Step 7c, tools: the viewer's clip list and one clip's manifest entry. */
+      clipNames: () => kin.manifest.clips.filter((c) => !c.name.endsWith('+carry')).map((c) => c.name),
+      clipInfo: (name: string) => kin.manifest.clips.find((c) => c.name === name),
       list: () => world.units.list.map((u) => ({ id: u.id, action: u.action, order: u.order, carrying: u.carrying, running: u.running, tribe: u.tribe, appearance: u.appearance, activity: u.activity, group: u.group, speaking: u.speaking, p: [...u.p] })),
       /** Step 7b2: sends the selected Kin (or the given ids) on a task run; village life shares (standing, strolling, talking). */
       taskRun: (ids?: number[]) => world.issue({ kind: 'taskRun', ids: ids ?? [...kin.selected] }),
       lifeShares: () => world.units.lifeShares(),
       person: (id: number) => kin.personAt(id),
       issue: (cmd: Parameters<typeof world.issue>[0]) => world.issue(cmd),
+      /** Step 7c: a debug action key for the selected Kin ('Digit1'..'Digit8'); a blast at a world point. */
+      actKey: (code: string) => actKey(code),
+      blastAt: (x: number, y: number, z: number) => world.issue({ kind: 'blast', centre: toSphere(new THREE.Vector3(x, y, z)) }),
+      fx: () => kin.fx.count,
+      /** Step 7c, tools: the drawn ground's height (m, below 0 under the sea) under a direction. */
+      groundAt: (x: number, y: number, z: number) => heightField.groundDir(x, y, z),
       select: (ids: number[]) => {
         kin.selected.clear();
         for (const id of ids) kin.selected.add(id);
@@ -510,6 +606,7 @@ async function boot(): Promise<void> {
         kin.viewer = { dir: up.toArray(), heading: fwd.normalize().toArray(), look, tribe: v.tribe, clip: clipName, speed: v.speed, carrying: v.carry === 1, ik: v.ik === 1, lod: v.lod - 1 };
       }
       kin.update(world.units.list, world.tick, alpha, cam.camera, dts);
+      kin.computePoses(renderer);
       unitTimes.animMs += performance.now() - tA;
     });
     if (autopilot) {
@@ -774,3 +871,25 @@ boot().catch((err) => {
   el.textContent = `Spiritlands failed to start:\n${err instanceof Error ? err.stack ?? err.message : String(err)}`;
   document.body.appendChild(el);
 });
+
+/** Step 7c: a sparring dummy (a post with a crossbar and a bound bundle of straw for a head). */
+function makeDummy(): THREE.Group {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardNodeMaterial({ color: 0x6e5236, roughness: 0.9 });
+  const straw = new THREE.MeshStandardNodeMaterial({ color: 0xb59a5e, roughness: 1 });
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.7, 7), wood);
+  post.position.y = 0.85;
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 6), wood);
+  bar.rotation.z = Math.PI / 2;
+  bar.position.y = 1.3;
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.55, 8), straw);
+  body.position.y = 1.15;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), straw);
+  head.position.y = 1.6;
+  for (const m of [post, bar, body, head]) {
+    m.castShadow = true;
+    g.add(m);
+  }
+  g.name = 'sparring-dummy';
+  return g;
+}

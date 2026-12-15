@@ -21,6 +21,7 @@
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { readObj, readTarget, readBvh, bvhPose, v3, quat } from './unitlib.mjs';
+import { makeLayers } from './kinLayers.mjs';
 
 const MH = 'art/src/makehuman';
 const CMU = 'art/src/cmu';
@@ -227,8 +228,22 @@ export function buildBody(src, body) {
   }
   const bi = new Uint8Array(P.length * 4);
   const bw = new Float32Array(P.length * 4);
+  // Step 7c: on the arms, no two influences more than 3 bones apart (the weaker one goes). MakeHuman weights some upper-arm
+  // vertices to spine01/02 as well; when the arm lifts, they are pulled between chest and arm and the skin stretches.
+  const parentOf = BONES.map(([, pa]) => (pa === null ? -1 : BONE_INDEX[pa]));
+  const chain = (b) => { const c = []; for (let x = b; x >= 0; x = parentOf[x]) c.push(x); return c; };
+  const apart = (a, b) => { const ca = chain(a), cb = chain(b); const j = ca.find((x) => cb.includes(x)); return ca.indexOf(j) + cb.indexOf(j); };
+  const armBone = (b) => /^(clavicle|shoulder01|upperarm|lowerarm|wrist)/.test(BONES[b][0]);
+  let dropped = 0;
   for (let i = 0; i < P.length; i++) {
-    const top = [...acc[i].entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+    let top = [...acc[i].entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+    if (top.length > 1 && top.some(([b]) => armBone(b))) {
+      const n0 = top.length;
+      const kept = [];
+      for (const e of top) if (kept.every(([k]) => apart(k, e[0]) <= 3)) kept.push(e);
+      top = kept;
+      if (top.length < n0) dropped++;
+    }
     const sum = top.reduce((a, [, w]) => a + w, 0) || 1;
     if (!top.length) top.push([0, 1]);
     top.forEach(([b, w], k) => {
@@ -236,6 +251,7 @@ export function buildBody(src, body) {
       bw[i * 4 + k] = w / sum;
     });
   }
+  if (dropped) console.log(`  arm weights: far influences dropped on ${dropped} vertices`);
   // Middle-finger knuckles (the hand's direction, for the retarget check and test).
   const handTip = ['L', 'R'].map((sd) => jointPos(skel, P, skel.bones[`finger3-1.${sd}`].head));
   return { body, P, head, headTail, handTip, bi, bw, scale: s * DM };
@@ -628,12 +644,14 @@ function kinClothes(src, body, L, detail) {
     // Rigid with the hip it hangs on (all of it takes the skin weights at the top of the handle).
     const axeSkin = near(hTop);
     const rootSkin = () => axeSkin;
+    out.curStyle = PROP_STYLES.beltAxe;
     tube(out, handle, (k) => (k === 4 ? 0.012 : 0.016), 6, KIND.wood, rootSkin);
     // Head: a flint wedge lashed across the top, edge pointing forward-out.
     const dir = v3.norm(v3.add(outward, [0, 0, 0.3]));
     const headPts = [v3.sub(hTop, v3.mul(dir, 0.035)), hTop, v3.add(hTop, v3.mul(dir, 0.06)), v3.add(hTop, v3.mul(dir, 0.1))];
     tube(out, headPts, (k) => [0.025, 0.034, 0.03, 0.006][k], 6, KIND.stone, rootSkin);
     if (detail === 0) tube(out, [v3.add(hTop, [0, 0.025, 0]), v3.add(hTop, [0, -0.025, 0])], 0.02, 6, KIND.cord, rootSkin);
+    out.curStyle = 0;
     // ---- wrist wraps ----
     for (const sd of ['L', 'R']) {
       const w = body.head[BONE_INDEX[`wrist.${sd}`]];
@@ -707,6 +725,8 @@ export const BEARD_STYLES = ['short', 'full'];
 /** Vertex style ids: 1..6 hair styles, BEARD_BASE + 1..2 beards, CARRY_STYLE the log bundle (shown while carrying). */
 export const BEARD_BASE = 10;
 export const CARRY_STYLE = 100;
+/** Step 7c: props in the right hand (axe, club, digging stick), and the belt axe (hidden while the axe is in hand). */
+export const PROP_STYLES = { axe: 101, club: 102, stick: 103, beltAxe: 104 };
 
 /**
  * Carrying (Part 4): logs on the right shoulder, steadied by the right hand. The pose of the right arm, in the rest
@@ -752,6 +772,58 @@ function carryClip(c, body, setup) {
       return { rot, pos };
     }),
   };
+}
+
+/**
+ * Step 7c: the props held in the right hand, rigid with the wrist bone. The grip comes from the clips that use them:
+ * the handle runs from the right hand towards the left (both hands on it), averaged over the frames where the hands
+ * are close, in the wrist's rest frame; the head sits beyond the right hand. The digging stick's point goes on the
+ * end that is lower while digging.
+ */
+function propPieces(B, clips, detail) {
+  const out = new Piece();
+  out.tips = {};
+  const wr = BONE_INDEX['wrist.R'], wl = BONE_INDEX['wrist.L'];
+  const W = B.head[wr];
+  const handDir = v3.norm(v3.sub(B.handTip[1], W));
+  const grip = v3.add(W, v3.mul(v3.sub(B.handTip[1], W), 0.5));
+  const skin = () => ({ bi: [wr, 0, 0, 0], bw: [1, 0, 0, 0] });
+  const perp = (ax, v) => v3.norm(v3.sub(v, v3.mul(ax, v3.dot(v, ax))));
+  // A fist round a handle: the handle runs across the palm, out past the thumb (the head end) and the little finger.
+  // At rest the palms face down, so the thumb side is forward. (The line between the hands is no guide: in the chop
+  // mocap the hands grip side by side.)
+  const thumb = perp(handDir, [0, 0, 1]);
+  const sides = detail === 0 ? 7 : detail === 1 ? 5 : 4;
+  {
+    // Stone axe: a 0.6 m handle, the flint head beyond the right hand, edge out along the forearm line.
+    const ax = v3.mul(thumb, -1);
+    out.curStyle = PROP_STYLES.axe;
+    const a = v3.add(grip, v3.mul(ax, 0.12)), h = v3.add(grip, v3.mul(ax, -0.48));
+    out.tips.axe = v3.add(h, v3.mul(perp(ax, handDir), 0.1));
+    tube(out, [0, 0.25, 0.5, 0.75, 1].map((t) => v3.lerp(a, h, t)), (k) => (k === 0 ? 0.014 : 0.017), sides, KIND.wood, skin);
+    const edge = perp(ax, handDir);
+    tube(out, [v3.sub(h, v3.mul(edge, 0.04)), h, v3.add(h, v3.mul(edge, 0.07)), v3.add(h, v3.mul(edge, 0.12))], (k) => [0.028, 0.038, 0.032, 0.006][k], sides, KIND.stone, skin);
+    if (detail === 0) tube(out, [v3.add(h, v3.mul(ax, 0.03)), v3.add(h, v3.mul(ax, -0.03))], 0.024, 6, KIND.cord, skin);
+  }
+  {
+    // Club: hardwood, 0.7 m, swelling to a knob beyond the right hand.
+    const ax = v3.mul(thumb, -1);
+    out.curStyle = PROP_STYLES.club;
+    const a = v3.add(grip, v3.mul(ax, 0.16)), h = v3.add(grip, v3.mul(ax, -0.54));
+    tube(out, [0, 0.2, 0.45, 0.7, 0.88, 1].map((t) => v3.lerp(a, h, t)), (k) => [0.018, 0.019, 0.024, 0.034, 0.045, 0.03][k], sides, KIND.wood, skin);
+  }
+  {
+    // Digging stick: a 1.4 m pole, fire-hardened point on the lower end.
+    // Held near the top, the fire-hardened point well out past the thumb (in the dig mocap the fists turn thumb-down).
+    const ax = thumb;
+    out.curStyle = PROP_STYLES.stick;
+    const pt = 1;
+    const a = v3.add(grip, v3.mul(ax, -0.45 * pt)), h = v3.add(grip, v3.mul(ax, 0.95 * pt));
+    out.tips.stick = h;
+    tube(out, [0, 0.3, 0.6, 0.9, 0.97, 1].map((t) => v3.lerp(a, h, t)), (k) => [0.017, 0.018, 0.018, 0.016, 0.009, 0.002][k], sides, KIND.wood, skin);
+  }
+  out.curStyle = 0;
+  return out;
 }
 
 /** The log bundle: three logs and two bindings on the right shoulder, riding with the upper torso. */
@@ -1015,8 +1087,55 @@ export const CLIPS = [
   { name: 'listen-a', file: '18_08', kind: 'loop', period: [3.5, 5], from: 1.5, to: 9.5 },
   { name: 'listen-b', file: '140_06', kind: 'loop', period: [3.5, 5], from: 10, to: 18 },
   { name: 'listen-c', file: '137_28', kind: 'loop', period: [3.5, 5], from: 17.5, to: 23.5 },
+  // ---- Step 7c. Work (mocap): chop (two-handed overhead swings), pick up and put down (bend, lift / lower), hammer
+  // (bent over, low strokes), lift (bend and raise to the chest), tie a lashing (hands busy at the chest), dig.
+  { name: 'chop', file: '80_71', kind: 'loop', period: [0.9, 1.3], from: 1.0, to: 8.2, prop: 'axe' },
+  { name: 'pick-up', file: '26_10', kind: 'once', from: 0.9, to: 3.6 },
+  { name: 'put-down', file: '26_09', kind: 'once', from: 0.8, to: 3.4 },
+  { name: 'hammer', file: '62_10', kind: 'loop', period: [0.6, 1.6], from: 2.4, to: 15.0, prop: 'axe' },
+  { name: 'lift', file: '111_17', kind: 'once', from: 0.5, to: 3.0 },
+  { name: 'tie', file: '62_21', kind: 'loop', period: [2.0, 4.0], from: 4.0, to: 26.0 },
+  { name: 'dig', file: '79_04', kind: 'loop', period: [1.2, 2.2], from: 1.2, to: 7.0, prop: 'stick' },
+  // Worship: kneel on one knee (mocap), pray (the held kneel with code: hands together at the chest, head bowed, a
+  // slow sway), rise (mocap).
+  { name: 'kneel', file: '23_03', kind: 'once', from: 0.3, to: 1.6 },
+  { name: 'pray', file: '23_03', kind: 'loop', period: [2.4, 2.8], from: 1.5, to: 4.3, post: 'pray' },
+  { name: 'rise', file: '23_03', kind: 'once', from: 4.2, to: 5.6 },
+  // Campfire dance: three windows of a bent-knee stamping dance (mocap).
+  { name: 'dance-a', file: '94_01', kind: 'loop', period: [1.6, 3.4], from: 0.5, to: 12 },
+  { name: 'dance-b', file: '94_02', kind: 'loop', period: [1.6, 3.4], from: 0.5, to: 10 },
+  { name: 'dance-c', file: '94_05', kind: 'loop', period: [1.6, 3.4], from: 26, to: 40 },
+  // Social: wave and celebrate (mocap); point (code over a standing frame: 13_27 was an arm raise, not a point).
+  { name: 'point', file: '77_02', kind: 'once', from: 1.0, to: 2.7, post: 'point' },
+  { name: 'wave', file: '111_37', kind: 'once', from: 0.0, to: 2.6 },
+  { name: 'celebrate', file: '79_69', kind: 'once', from: 0.8, to: 4.4 },
+  // Fight (mocap, a sword-play take with a club in the hand): the ready stance, two swings, a high block. Flinches
+  // are code over a standing frame.
+  { name: 'club-ready', file: '02_08', kind: 'loop', period: [1.0, 1.5], from: 10.8, to: 12.4, prop: 'club' },
+  { name: 'club-swing-a', file: '02_07', kind: 'once', from: 0.0, to: 1.9, prop: 'club' },
+  { name: 'club-swing-b', file: '02_08', kind: 'once', from: 6.6, to: 8.25, prop: 'club' },
+  { name: 'block', file: '02_08', kind: 'once', from: 1.6, to: 3.0, prop: 'club' },
+  { name: 'flinch-front', file: '77_02', kind: 'once', from: 1.0, to: 1.8, post: 'flinchFront' },
+  { name: 'flinch-back', file: '77_02', kind: 'once', from: 1.0, to: 1.8, post: 'flinchBack' },
+  // Flee: the jog with the arms up (code; the renderer turns the head to look back).
+  { name: 'panic-run', file: '35_18', kind: 'loop', period: [0.55, 0.9], from: 0.15, to: 1.4, gait: true, post: 'panic' },
+  // Falls: knocked down backwards (mocap) and forwards (code), getting up from each (mocap), two deaths (mocap and
+  // code). These start or end where the body lies: the root keeps its travel from the first (falls) or to the last
+  // (get-ups) frame. The ragdoll (renderer) is not a clip.
+  { name: 'knock-back', file: '90_18', kind: 'once', from: 0.5, to: 1.7, anchor: 'start' },
+  { name: 'knock-front', file: '77_02', kind: 'once', from: 1.0, to: 2.4, anchor: 'start', post: 'knockFront' },
+  { name: 'get-up-front', file: '140_01', kind: 'once', from: 1.2, to: 5.2, anchor: 'end', faceAt: 'end' },
+  { name: 'get-up-back', file: '140_08', kind: 'once', from: 1.8, to: 5.6, anchor: 'end', faceAt: 'end' },
+  { name: 'die-a', file: '90_18', kind: 'once', from: 0.5, to: 2.6, anchor: 'start' },
+  { name: 'die-b', file: '77_02', kind: 'once', from: 1.0, to: 3.0, anchor: 'start', post: 'crumple' },
+  // Water: wading (code over the walk: knees lifted, arms out) and drowning (code: a struggle, 1 s loop).
+  { name: 'wade', file: '35_01', kind: 'loop', period: [0.9, 1.5], from: 0.4, to: 2.9, gait: true, post: 'wade' },
+  { name: 'drown', file: '77_02', kind: 'loop', period: [1.0, 1.0], from: 1.0, to: 5.0, post: 'drown', noGround: true },
 ];
 const FPS = 30;
+const LAYERS = makeLayers(BONES, BONE_INDEX);
+/** The clips that get a log-carrying copy (step 7c's work, fights and falls have none). */
+const CARRY_CLIPS = new Set(['idle-a', 'idle-b', 'idle-c', 'walk', 'run', 'walk-up', 'turn-left', 'talk-a', 'talk-b', 'listen-a', 'listen-b', 'listen-c', 'turn-right', 'talk-c']);
 export const bvhFile = (clip) => `${clip.dir ?? CMU}/${clip.file}.bvh`;
 
 /**
@@ -1153,7 +1272,12 @@ export function bakeClip(clip, body, cache, fixed = null) {
   // Bodies after the first reuse the first body's window (same frame count and phase for every body: the manifest's
   // rows are shared).
   if (fixed) ({ t0, n, yaw } = fixed);
-  else if (clip.kind === 'loop') {
+  else if (clip.kind === 'once') {
+    // Step 7c: an explicit window, facing +z at its start (or its end: the get-ups end standing).
+    t0 = clip.from;
+    n = Math.round((Math.min(clip.to, dur) - clip.from) * FPS);
+    yaw = -facing(clip.faceAt === 'end' ? t0 + n / FPS : t0);
+  } else if (clip.kind === 'loop') {
     // Best loop: start s and length P (whole output frames) with the closest pose and velocity at both ends.
     let best = { d: Infinity };
     const from = clip.from, to = Math.min(clip.to, dur);
@@ -1209,8 +1333,12 @@ export function bakeClip(clip, body, cache, fixed = null) {
   // Start, stop and turn play in place too (the rules move and turn the body): the root is held over the origin,
   // and for the turn the hips' turning is taken out (the feet step, the rules turn the heading).
   const origin = [...frames[0].pos[0]];
+  // Step 7c, explicit windows: held still over the feet of the anchor frame (the first; the last for get-ups), so the
+  // feet stay planted and a fall keeps its travel.
+  const fa = frames[clip.anchor === 'end' ? n : 0];
+  const feet0 = v3.mul(v3.add(fa.pos[BONE_INDEX['toe.L']], fa.pos[BONE_INDEX['toe.R']]), 0.5);
   for (let k = 0; k <= n; k++) {
-    const off = clip.kind === 'loop' ? v3.add([origin[0], 0, origin[2]], v3.mul(travel, k / n)) : [frames[k].pos[0][0], 0, frames[k].pos[0][2]];
+    const off = clip.kind === 'once' ? [feet0[0], 0, feet0[2]] : clip.kind === 'loop' ? v3.add([origin[0], 0, origin[2]], v3.mul(travel, k / n)) : [frames[k].pos[0][0], 0, frames[k].pos[0][2]];
     for (let b = 0; b < BONES.length; b++) frames[k].pos[b] = v3.sub(frames[k].pos[b], off);
     if (clip.kind === 'turn') {
       const back = quat.axisAngle([0, 1, 0], -(quat.yaw(frames[k].rot[0]) - quat.yaw(frames[0].rot[0])));
@@ -1239,6 +1367,8 @@ export function bakeClip(clip, body, cache, fixed = null) {
         f.pos[b] = v3.add(f.pos[pa], quat.rotate(f.rot[pa], v3.sub(body.head[b], body.head[pa])));
       }
   }
+  // Step 7c: code layers (tools/kinLayers.mjs).
+  if (clip.post) LAYERS[clip.post](frames, { fps: FPS, loopN: n });
   // Loops: blend the last quarter second towards the first frame so the seam is invisible, then drop the copy of frame 0.
   if (clip.kind === 'loop') {
     const B = Math.min(Math.round(0.25 * FPS), n >> 1);
@@ -1261,10 +1391,21 @@ export function bakeClip(clip, body, cache, fixed = null) {
   const low = frames.map((f) => Math.min(
     f.pos[BONE_INDEX['foot.L']][1] - ankleRest[0], f.pos[BONE_INDEX['toe.L']][1] - toeRest[0],
     f.pos[BONE_INDEX['foot.R']][1] - ankleRest[1], f.pos[BONE_INDEX['toe.R']][1] - toeRest[1]));
+  // Step 7c: kneeling and lying clips rest on whatever is lowest (joints inside the body by a rough radius).
+  if (clip.kind === 'once')
+    frames.forEach((f, k) => {
+      for (let b = 0; b < BONES.length; b++) {
+        const nm = BONES[b][0];
+        const r = /^(root|spine|neck|head|pelvis)/.test(nm) ? 0.11 : /^(upperleg|upperarm)/.test(nm) ? 0.07 : 0.045;
+        if (!/^(foot|toe)/.test(nm)) low[k] = Math.min(low[k], f.pos[b][1] - r);
+      }
+    });
   const sorted = [...low].sort((a, b) => a - b);
-  const flies = clip.name === 'run';
+  const flies = clip.name === 'run' || clip.name === 'panic-run';
+  const L = low.length, at2 = (k) => (clip.kind === 'loop' ? low[(k + L) % L] : low[Math.min(L - 1, Math.max(0, k))]);
   for (let k = 0; k < frames.length; k++) {
-    let d = flies ? sorted[Math.floor(sorted.length * 0.1)] : (low[(k - 1 + low.length) % low.length] + 2 * low[k] + low[(k + 1) % low.length]) / 4;
+    if (clip.noGround) break;
+    let d = flies ? sorted[Math.floor(sorted.length * 0.1)] : (at2(k - 1) + 2 * low[k] + at2(k + 1)) / 4;
     for (let b = 0; b < BONES.length; b++) frames[k].pos[b][1] -= d;
   }
   // Foot contacts: sole within 4 cm of the ground and moving (in the world) slower than 0.4 m/s.
@@ -1354,7 +1495,7 @@ export function bakeClip(clip, body, cache, fixed = null) {
       contacts.push(...contacts.splice(0, k0));
     }
   }
-  return { name: clip.name, file: clip.file, kind: clip.kind, frames, speed, contacts, loop: clip.kind === 'loop', source: `${clip.file} @ ${t0.toFixed(2)} s`, window: { t0, n, yaw, k0, warp } };
+  return { name: clip.name, file: clip.file, kind: clip.kind, prop: clip.prop ?? null, frames, speed, contacts, loop: clip.kind === 'loop', source: `${clip.file} @ ${t0.toFixed(2)} s`, window: { t0, n, yaw, k0, warp } };
 }
 
 /** Mirrors a baked clip left to right (bones swapped, x flipped): the right turn from the left one. */
@@ -1393,7 +1534,7 @@ function writeAll(bodies, clipsPerBody) {
   const ix = [];
   const manifestBodies = [];
   let vOff = 0, iOff = 0;
-  for (const { B, levels, eyes } of bodies) {
+  for (const { B, levels, eyes, tips } of bodies) {
     const lods = [];
     for (const piece of levels) {
       for (let i = 0; i < piece.count; i++) {
@@ -1414,11 +1555,12 @@ function writeAll(bodies, clipsPerBody) {
       crown: B.headTail.map((x) => +x.toFixed(4)),
       handTip: B.handTip.map((h) => h.map((x) => +x.toFixed(4))),
       eyes: eyes.map((x) => +x.toFixed(4)),
+      tips: Object.fromEntries(Object.entries(tips).map(([k, h]) => [k, h.map((x) => +x.toFixed(4))])),
       lods,
     });
   }
   // Animation rows: body-major, then every clip's frames. Each row: per bone, q (xyzw) and t (xyz, 0) as half floats.
-  const clips = clipsPerBody[0].map((c, i) => ({ name: c.name, kind: c.kind, loop: c.loop, frames: c.frames.length, rows: c.frames.length + (c.loop ? 1 : 0), speed: +c.speed.toFixed(3), speeds: clipsPerBody.map((cs) => +cs[i].speed.toFixed(3)), source: c.source, contacts: c.contacts.map(([l, r]) => l + 2 * r).join(''),
+  const clips = clipsPerBody[0].map((c, i) => ({ name: c.name, kind: c.kind, loop: c.loop, frames: c.frames.length, rows: c.frames.length + (c.loop ? 1 : 0), speed: +c.speed.toFixed(3), speeds: clipsPerBody.map((cs) => +cs[i].speed.toFixed(3)), source: c.source, prop: c.prop ?? null, post: CLIPS.find((x) => x.name === c.name)?.post ?? null, contacts: c.contacts.map(([l, r]) => l + 2 * r).join(''),
     // Step 7b2, for the retarget test: the source window (shared) and each body's stance time-warp (gait clips).
     file: c.file, mirrored: !!c.mirrored, window: c.window ? { t0: c.window.t0, n: c.window.n, yaw: c.window.yaw, k0: c.window.k0 } : null,
     warps: c.window?.warp ? clipsPerBody.map((cs) => cs[i].window.warp.map((u) => +u.toFixed(4))) : null }));
@@ -1454,7 +1596,7 @@ function writeAll(bodies, clipsPerBody) {
   writeFileSync(`${OUT}/kin.bin`, Buffer.concat(parts));
   const manifest = {
     note: 'Step 7b Kin: bodies from the MakeHuman base mesh (CC0), motion from the CMU motion-capture library. See docs/LICENSES.md.',
-    floatsPerVertex: F, vertexLayout: 'pos3 nrm3 uv2 kind1 ex3 spring1 style1 | bones: bi4 bw4 (u8)', hairStyles: HAIR_STYLES, beardStyles: BEARD_STYLES, beardBase: BEARD_BASE, carryStyle: CARRY_STYLE,
+    floatsPerVertex: F, vertexLayout: 'pos3 nrm3 uv2 kind1 ex3 spring1 style1 | bones: bi4 bw4 (u8)', hairStyles: HAIR_STYLES, beardStyles: BEARD_STYLES, beardBase: BEARD_BASE, carryStyle: CARRY_STYLE, propStyles: PROP_STYLES,
     kinds: KIND, bones: BONES.map(([n, p]) => ({ name: n, parent: p === null ? -1 : BONE_INDEX[p] })),
     fps: FPS, framesPerBody, animRowTexels: BONES.length * 2, clips, bodies: manifestBodies, layout,
   };
@@ -1477,20 +1619,24 @@ if (process.argv[1] && process.argv[1].endsWith('units.mjs')) {
     for (const f of src.obj.groups['helper-l-eye']) for (const [vi] of f) { eyes = v3.add(eyes, B.P[vi]); k++; }
     Lm.eyes = v3.mul(eyes, 1 / k);
     const bp = bodyPiece(src, B, Lm);
+    const clips = CLIPS.map((c, i) => bakeClip(c, B, cache, clipsPerBody[0]?.[i].window ?? null));
+    let tips = {};
     const levels = LOD_TRIS.map(([tb, tc], l) => {
       const piece = simplifyPiece(bp, tb);
       const cl = kinClothes(src, B, Lm, l);
       piece.append(simplifyPiece(cl, tc));
       piece.append(hairPieces(src, B, Lm, l, b.g === 1));
       piece.append(logBundle(carrySetup(B), l));
+      const pp = propPieces(B, clips, l);
+      tips = pp.tips;
+      piece.append(pp);
       return piece;
     });
-    bodies.push({ B, levels, eyes: Lm.eyes });
-    const clips = CLIPS.map((c, i) => bakeClip(c, B, cache, clipsPerBody[0]?.[i].window ?? null));
+    bodies.push({ B, levels, eyes: Lm.eyes, tips });
     clips.push(mirrorClip(clips.find((c) => c.name === 'turn-left'), 'turn-right'));
     clips.push(mirrorClip(clips.find((c) => c.name === 'talk-a'), 'talk-c'));
     const setup = carrySetup(B);
-    clips.push(...clips.map((c) => ({ ...carryClip(c, B, setup), name: c.name + '+carry' })));
+    clips.push(...clips.filter((c) => CARRY_CLIPS.has(c.name)).map((c) => ({ ...carryClip(c, B, setup), name: c.name + '+carry' })));
     clipsPerBody.push(clips);
     console.log(`${b.name.padEnd(8)} ${b.height} m, age ${b.age}: triangles ${levels.map((l) => l.tri.length / 3).join(' / ')}`);
   }

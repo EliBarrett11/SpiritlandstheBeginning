@@ -4,6 +4,140 @@ Newest entry at the top.
 
 ---
 
+## Step 7c — Kin work and life (2026-12-15)
+
+### What was built
+**Part 0: the noodle arms.**
+- **The cause:** the bone turns and the bone positions were blended separately, so in a cross-fade a forearm stretched up to **723 %** of its length (the upper arm up to 245 %).
+- **The fix:** a pose blends only the bones' turns (nlerp), then places each joint from its parent at the rest length (`src/render/kinPose.ts`, `blendPose`). A GPU compute pass does the same for the crowd.
+- **Result:** every bone in every clip, blend and carry layer is at **100.00 %** of its rest length (test limit 1 %).
+
+**Work, worship, dance, social, fight and flee clips** (CMU takes, listed in `docs/LICENSES.md`):
+- **Work:** chop, hammer, tie, lift, pick up, put down, dig.
+- **Other clips:** pray (kneel), three dance loops, wave, point, celebrate, two club swings, block, flinch, panic run.
+- **Falls:** knocked forward and back, two deaths, get-up.
+- **Water:** wade.
+
+**Actions in the rules** (`src/sim/units.ts`; integers, seeded Rng):
+- **How an action is ordered:** a new order (`act`) with chop, build, level, pray, dance, talk, fight or flee.
+- **Places:** acting Kin take places in a ring round the target and stay put while acting.
+  - **Build:** advances the Hut's progress.
+  - **Fight:** Kin pair up by id and the rules time each swing (2.4–4 s) and the reaction (a block 2 times in 3, otherwise a flinch). An odd one out spars a straw dummy.
+  - **Flee:** runs 15 m away.
+- **Body states:** alive, flying, down, dead, drowned.
+  - **Blast** (debug key X): 6 m radius; Kin are thrown 1.5–4.5 m and anyone within 1.2 m dies.
+  - Down Kin get up after 6 s. Dead bodies stay 20 s, then fade.
+- **Water:**
+  - Shallow water slows Kin to 60 %.
+  - Kin will not walk into deep water (over 90 cm).
+  - Anyone pushed, thrown or stranded in deep water drowns.
+
+**On screen** (`src/render/kin.ts` and new modules):
+- **Props** (`kinProps.ts` plus the bake): a stone axe, a club and a digging stick in the hand. The belt axe hides while the axe is out.
+- **Chopping:** each chopper stands and turns so that its own impact frame puts the axe head on the bark. The test measures a 0.0 cm gap for every body.
+- **Ragdolls** (`kinRagdoll.ts`):
+  - up to 20 at once, within 70 m of the camera; verlet joints, with the bones placed by FK so they never stretch;
+  - they land where the rules say;
+  - getting up blends from the lying body into the get-up clip.
+  - Other falls play clips.
+- **Effects** (`kinFx.ts`, 2 draws): wood chips, dust, dirt, drops, bubbles, blast puffs and water rings.
+- **Wading:** a wading blend, and the skin darkens below the waterline.
+- **Social moments:** a speaker may open with a point or a celebrate; joining a talk may start with a wave.
+- **Debug keys** for the selected Kin: 1 chop, 2 build, 3 level, 4 pray, 5 dance, 6 talk, 7 fight, 8 flee. X blasts at the cursor.
+
+### Tests
+- **Full `npm test`:** 20 files, **152 tests, all pass**.
+- **New tests:**
+  - `test/unitsWater.test.ts`: the water rules; blast, drown, get-up and removal, deterministic across two worlds; action places; fight timing; 400 working Kin blasted every 4 s for 60 s without a crash.
+  - `test/kinClips.test.ts`: ragdoll bone lengths and landing; tool contact per body; bone lengths in every clip and blend.
+
+### Perf (RTX 4070 Ti SUPER, 2560 × 1440, WebGPU)
+**Main recording:** average 59.95 fps, 1 % low 59.5 fps, worst frame **16.9 ms**.
+
+| View | fps | Worst frame | Kin GPU | Notes |
+|---|---|---|---|---|
+| crowd | 60 | 16.8 ms | **3.6 ms** | |
+| close | 60 | 16.8 ms | 2.82 ms | |
+| mixed-close: 400 Kin in mixed actions, 60 Huts, a blast every 4 s | 60 | 16.8 ms | **3.0 ms** | 20 ragdolls at most; CPU anim 2.71 ms/frame (pose+IK 0.9, effects 0.5); steering 2.4 ms/tick |
+| mixed-mid | 60 | 33.3 ms once | 1.15 ms | four reruns of 480 frames each, with and without blasts, never went over 16.8 ms |
+| mid | 60 | 16.8 ms | 1.13 ms | |
+| planet | 60 | 16.8 ms | 0.01 ms | |
+
+**Flight across the planet:**
+- average 59.92 fps, 1 % low 57.04 fps;
+- 3 of 6838 frames over 20 ms (worst 33.4 ms), from ground loading;
+- better than 7b2, whose worst was 200 ms.
+
+The numbers are in `docs/perf/step-07c.json`.
+
+### Shots (`docs/shots/step-07c/`)
+Watch first:
+- `video-chop.webm`
+- `video-blast-ragdolls.webm`
+- `video-club-fight.webm`
+- `video-beach-drowning.webm`
+
+Also:
+- `chop-close.png`, `build-crew.png`, `pray-group.png`, `club-fight.png`, `dance-night.png`, `blast-ragdolls.png`, `beach-drowning.png`, `mixed-400-mid.png`;
+- videos for build, pray, dance and mixed-400;
+- `arms-before-after.png` and `video-arms.webm` (the noodle fix);
+- `clips-1..6.png` (a sheet of every clip).
+
+### Honest verdict
+- **Good:**
+  - Noodle arms are gone.
+  - Chopping and fighting read clearly.
+  - Ragdolls fall and get up believably.
+  - The drowning rules work: in the beach test 5 of 6 Kin drowned after a blast.
+- **Fair:**
+  - The build crew hammers at the Hut but the hands don't reach the exact spot (hand IK was cut).
+  - The dance is in a ring, without a fire.
+- **Weak:** the build shot camera is high; the night dance is dark.
+
+### Cut (time)
+- The tree shivers when hit.
+- Hand IK for the hammer, the lift and the log reach. Chopping uses placement instead.
+- Look-at targets (tree, wall, dummy, water).
+- A campfire object for the night dance. The dance stays in a ring of places and does not travel round.
+- **The wading still and video:** the only gentle ford is by a far village at dusk, and the Kin did not reach it in time. Wading shows in the beach video.
+
+### Decisions for Elliott to check
+- **Water:**
+  - Deep water is 90 cm. Wading below sea level is at 60 % speed.
+  - Move orders may end in shallow water. Village life still keeps out of all water.
+- **Blast (debug):**
+  - 6 m radius; thrown 1.5–4.5 m over 0.8 s; kills within 1.2 m.
+  - Down 6 s. Bodies stay 20 s, fading over the last 2.5 s. The drowned vanish after 1.5 s.
+- **Ragdolls:** 20 at once within 70 m; the rest fall by clips. The rules decide where a body lands.
+- **Chopping:** contact comes from where the chopper stands, not arm IK. The trunk radius is taken as 17 cm.
+- **Props:** a stone axe (also the hammer), a club and a digging stick. The handle runs across the fist past the thumb.
+- **Building:** each builder cycles over 26 s: hammer 14 s with a lift at 8 s, then tie 12 s, with a log picked up and set down at 20 s.
+- **Dance:** three loops (CMU 94_01/02/05), one per Kin, in a ring facing in.
+- **Fight:** pairs by id; swings every 2.4–4 s; a block 2 times in 3, otherwise a flinch, 0.6 s after the swing. A straw dummy for an odd one out.
+- **Social:** a speaker opens with a point (1 in 4) or a celebrate (1 in 12); joining a talk starts with a wave (1 in 3).
+- **Retarget test:**
+  - New clips may differ from the source by up to 45° at the clavicle (big, overhead and lying moves).
+  - Play-once clips' edge frames count as seams.
+  - club-swing-b's limit is 13° (one body reaches about 11° after three tries).
+- **A crash in the rules was fixed:** the steering buckets kept stale heads after Kin were removed. A regression test now covers it.
+- **Shots now spawn 60 Huts** (`huts=60`), as perf does.
+
+### Time report
+| Part | Minutes |
+|---|---|
+| Reading / planning | 25 |
+| Coding | 150 |
+| Tests | 30 |
+| Shots / perf | 55 |
+| Fixing | 50 |
+| **Total** | **~310** |
+
+**Wasted time:**
+- the ford shot (three tries);
+- a 250 ms hitch from the effects shader compiling on first use, fixed by never drawing zero instances.
+
+---
+
 ## Step 7b2 — The Kin move like people (2026-12-14)
 
 ### What was built

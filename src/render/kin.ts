@@ -6,7 +6,11 @@ import { CUTOUT_LAYER } from './trees';
 import { SHADOW_LAYER, TRIBE_DYES } from './buildings';
 import { HAIR_TONES, kinLook, SKIN_TONES, type KinLook } from './kinLook';
 import { R } from './terrainMath';
-import type { Unit } from '../sim/units';
+import { applyLayers, applyLook, blendPose, legacyBlendPose, halfToFloat, linkRatios, qmul, qrot, skeleton, type KinAnim, type Layers, type Q4, type Skeleton, type V3 } from './kinPose';
+import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, REACT_BLOCK, type Unit } from '../sim/units';
+import { faceDown, mixPoses, movePose, ragdollPose, startRagdoll, stepRagdoll, type Ragdoll } from './kinRagdoll';
+import { chopPlacement, lowPoints, propTip, tipTrack, type Placement } from './kinProps';
+import { KinFx } from './kinFx';
 import { SPHERE_UNITS } from '../sim/cube';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -14,7 +18,7 @@ type N = any;
 const {
   abs, atan, attribute, fwidth, clamp, cross, dFdx, dFdy, dot, float, floor, Fn, fract, int, interleavedGradientNoise, inverseSqrt, ivec2,
   cameraPosition, length, max, min, mix, normalize, screenCoordinate, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniform,
-  uniformArray, varying, vec2, vec3, vec4,
+  uniformArray, varying, vec2, vec3, vec4, storage, instanceIndex, If,
 } = tsl as any;
 
 // ---------------------------------------------------------------- assets
@@ -31,6 +35,8 @@ export interface KinManifest {
   hairStyles: string[];
   beardBase: number;
   carryStyle: number;
+  /** Step 7c: hand props and the belt axe (tips: where each prop's working end is, rest space, per body). */
+  propStyles: { axe: number; club: number; stick: number; beltAxe: number };
 }
 
 interface FaceManifest {
@@ -60,6 +66,8 @@ export interface KinAssets {
   /** Step 7b2: per body a face (tools/faceTextures.mjs): colour = detail ratio / 2 + mask, shape = normal xy + AO. */
   faces: THREE.Texture;
   faceShape: THREE.Texture;
+  /** Step 7c: WebGPU builds the crowd poses in a compute pass (the WebGL2 fallback has no compute: the old blend). */
+  gpuPose: boolean;
   faceManifest: FaceManifest;
 }
 
@@ -123,6 +131,7 @@ export async function loadKin(renderer: THREE.WebGPURenderer, software: boolean)
     return t;
   });
   return {
+    gpuPose: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true,
     manifest,
     vertices: new Float32Array(bin, L.vertices.offset, L.vertices.bytes / 4),
     bones: new Uint8Array(bin, L.bones.offset, L.bones.bytes),
@@ -141,44 +150,6 @@ export async function loadKin(renderer: THREE.WebGPURenderer, software: boolean)
 
 const BONES = 38;
 const TEX_W = BONES * 2;
-type Q4 = [number, number, number, number];
-type V3 = [number, number, number];
-
-function halfToFloat(h: number): number {
-  const s = h & 0x8000 ? -1 : 1;
-  const e = (h >> 10) & 0x1f;
-  const m = h & 0x3ff;
-  if (e === 0) return s * m * 2 ** -24;
-  if (e === 31) return m ? NaN : s * Infinity;
-  return s * (1 + m / 1024) * 2 ** (e - 15);
-}
-const qmul = (a: readonly number[], b: readonly number[]): Q4 => [
-  a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
-  a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
-  a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
-  a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
-];
-function qrot(q: readonly number[], v: readonly number[]): V3 {
-  const [x, y, z, w] = q;
-  const tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
-  return [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)];
-}
-function qnorm(q: number[]): Q4 {
-  const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
-  return [q[0] / l, q[1] / l, q[2] / l, q[3] / l];
-}
-function nlerp(a: readonly number[], b: readonly number[], t: number): Q4 {
-  const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1;
-  return qnorm([a[0] + (b[0] * s - a[0]) * t, a[1] + (b[1] * s - a[1]) * t, a[2] + (b[2] * s - a[2]) * t, a[3] + (b[3] * s - a[3]) * t]);
-}
-function fromTo(a: readonly number[], b: readonly number[]): Q4 {
-  const la = Math.hypot(a[0], a[1], a[2]), lb = Math.hypot(b[0], b[1], b[2]);
-  const ax = a[0] / la, ay = a[1] / la, az = a[2] / la, bx = b[0] / lb, by = b[1] / lb, bz = b[2] / lb;
-  const d = ax * bx + ay * by + az * bz;
-  if (d < -0.9999) return [1, 0, 0, 0];
-  return qnorm([ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx, 1 + d]);
-}
-const axisAngle = (ax: readonly number[], a: number): Q4 => [ax[0] * Math.sin(a / 2), ax[1] * Math.sin(a / 2), ax[2] * Math.sin(a / 2), Math.cos(a / 2)];
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -236,18 +207,68 @@ function valueNoise2(p: N): N {
 }
 
 /**
+ * Step 7c: the crowd's poses on the GPU, one thread per person, the same maths as blendPose (kinPose.ts): two rows,
+ * each between two frames, blended by turns only; the root's position blended, every other joint placed from its
+ * parent at the rest offset. Out: per slot, per bone (q, t) as the pose texture has them. Jobs: (row A, row B, blend,
+ * body) per slot, filled by the CPU each frame.
+ */
+function poseCompute(a: KinAssets, anim: THREE.Texture): { jobs: THREE.StorageBufferAttribute; count: N; node: N; read: N } {
+  const NB = BONES;
+  const parents = a.manifest.bones.map((b) => b.parent);
+  const jobs = new THREE.StorageBufferAttribute(new Float32Array(CAP * 4), 4);
+  const out = new THREE.StorageBufferAttribute(new Float32Array(CAP * TEX_W * 4), 4);
+  const jobsR = storage(jobs, 'vec4', CAP).toReadOnly();
+  const outW = storage(out, 'vec4', CAP * TEX_W);
+  const read = storage(out, 'vec4', CAP * TEX_W).toReadOnly();
+  const count = uniform(0);
+  const heads = uniformArray(a.manifest.bodies.flatMap((b) => b.head.map((h) => new THREE.Vector3(h[0], h[1], h[2]))), 'vec3');
+  const node = Fn(() => {
+    const i = int(instanceIndex);
+    If(float(i).lessThan(count), () => {
+      const job = jobsR.element(i);
+      const body = int(job.w.add(0.5));
+      const col0 = body.mul(TEX_W);
+      const rA = int(floor(job.x)), fA = fract(job.x), rB = int(floor(job.y)), fB = fract(job.y), w = job.z;
+      const q4 = (row: N, b: number): N => textureLoad(anim, ivec2(col0.add(b * 2), row));
+      const t3 = (row: N, b: number): N => textureLoad(anim, ivec2(col0.add(b * 2 + 1), row)).xyz;
+      const qs: N[] = [], ps: N[] = [];
+      for (let b = 0; b < NB; b++) {
+        const h = heads.element(body.mul(NB).add(b));
+        const qa0 = q4(rA, b), qa1 = q4(rA.add(1), b), qb0 = q4(rB, b), qb1 = q4(rB.add(1), b);
+        const q = nlerpQ(nlerpQ(qa0, qa1, fA), nlerpQ(qb0, qb1, fB), w).toVar();
+        let pos: N;
+        if (parents[b] < 0) {
+          const pa = mix(rotQ(qa0, h).add(t3(rA, b)), rotQ(qa1, h).add(t3(rA.add(1), b)), fA);
+          const pb = mix(rotQ(qb0, h).add(t3(rB, b)), rotQ(qb1, h).add(t3(rB.add(1), b)), fB);
+          pos = mix(pa, pb, w).toVar();
+        } else {
+          const pp = parents[b];
+          pos = ps[pp].add(rotQ(qs[pp], h.sub(heads.element(body.mul(NB).add(pp))))).toVar();
+        }
+        qs.push(q);
+        ps.push(pos);
+        const base = i.mul(TEX_W).add(b * 2);
+        outW.element(base).assign(q);
+        outW.element(base.add(1)).assign(vec4(pos.sub(rotQ(q, h)), 0));
+      }
+    });
+  })().compute(CAP);
+  return { jobs, count, node, read };
+}
+
+/**
  * The Kin material. posed: the close detail level (each instance reads its own row of the CPU-made pose texture,
  * with IK and the code layers); otherwise the crowd (two clips from the baked animation texture, each between two
  * frames, blended).
  */
-function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, posed: boolean): THREE.MeshStandardNodeMaterial {
+function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, posed: boolean, poseRead: N = null): THREE.MeshStandardNodeMaterial {
   const K = a.manifest.kinds;
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0 });
   const iP = attribute('iP', 'vec4'), iQ = attribute('iQ', 'vec4'), iA = attribute('iA', 'vec4'), iL = attribute('iL', 'vec4');
   const pos = attribute('position', 'vec3'), nrm = attribute('normal', 'vec3');
   const kA = attribute('kA', 'vec4'), kS = attribute('kS', 'vec2');
   const bI = attribute('bI', 'vec4'), bW = attribute('bW', 'vec4');
-  // iL.y = hair + 16 beard + 64 body; iL.z = hair tone + 4 necklace + 64 carrying.
+  // iL.y = hair + 16 beard + 64 body; iL.z = hair tone + 4 necklace + 64 carrying + 128 prop (0 none, 1 axe, 2 club, 3 stick).
   const body = floor(iL.y.add(0.5).div(64));
   const rest = iL.y.sub(body.mul(64));
   const beardS = floor(rest.add(0.5).div(16));
@@ -255,10 +276,19 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const col0 = int(body.mul(TEX_W));
   // Which pieces this person wears: hair style, beard, the log bundle while carrying.
   const style = kS.y;
-  const carry = step(63.5, iL.z);
+  const propN = floor(iL.z.add(0.5).div(128));
+  const looksL = iL.z.sub(propN.mul(128));
+  const carry = step(63.5, looksL);
+  const PS = a.manifest.propStyles;
+  const isStyle = (n: number): N => step(abs(style.sub(n)), 0.5);
+  // Step 7c: the prop in hand; the belt axe shows unless the axe is in hand.
+  const propShown = max(
+    max(isStyle(PS.axe).mul(step(abs(propN.sub(1)), 0.5)), isStyle(PS.club).mul(step(abs(propN.sub(2)), 0.5))),
+    max(isStyle(PS.stick).mul(step(abs(propN.sub(3)), 0.5)), isStyle(PS.beltAxe).mul(float(1).sub(step(abs(propN.sub(1)), 0.5)))),
+  );
   const shown = max(
     max(step(style, 0.5), step(abs(style.sub(hairS)), 0.5).mul(step(style, 9.5))),
-    max(step(abs(style.sub(beardS.add(a.manifest.beardBase))), 0.5).mul(step(0.5, beardS)), step(abs(style.sub(a.manifest.carryStyle)), 0.5).mul(carry)),
+    max(max(step(abs(style.sub(beardS.add(a.manifest.beardBase))), 0.5).mul(step(0.5, beardS)), step(abs(style.sub(a.manifest.carryStyle)), 0.5).mul(carry)), propShown),
   );
   // Skinning: per bone a turn q and a shift t (v' = q v + t), blended over 4 bones.
   const fetch = (row: N, b: N): [N, N] => {
@@ -271,6 +301,12 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
       const r = int(iA.x);
       return [textureLoad(pose, ivec2(x, r)), textureLoad(pose, ivec2(x.add(1), r)).xyz];
     }
+    if (poseRead) {
+      // Step 7c: this person's pose, built by the compute pass (iA.x = slot), bone lengths kept.
+      const base = int(iA.x).mul(TEX_W).add(int(b).mul(2));
+      return [poseRead.element(base), poseRead.element(base.add(1)).xyz];
+    }
+    // WebGL2 fallback: two rows, each between two frames, q and t blended separately (arms stretch in cross-fades).
     const rA = floor(iA.x), fA = fract(iA.x), rB = floor(iA.y), fB = fract(iA.y);
     const [qa0, ta0] = fetch(rA, b), [qa1, ta1] = fetch(rA.add(1), b);
     const [qb0, tb0] = fetch(rB, b), [qb1, tb1] = fetch(rB.add(1), b);
@@ -294,7 +330,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
 
   const vN = varying(vec4(normalize(rotQ(iQ, sn)), kA.x));
   const vE = varying(vec4(kA.yzw, iL.x));
-  const vU = varying(vec4(attribute('uv', 'vec2'), iP.w, iL.z));
+  const vU = varying(vec4(attribute('uv', 'vec2'), iP.w, looksL));
   const vR = varying(vec4(pos, iL.w.sub(sizeStep.mul(2))));
   const vW = varying(rotQ(iQ, local).add(iP.xyz));
   const vRN = varying(nrm);
@@ -465,6 +501,9 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   // A faint rim of sky and sun light round the silhouette (people and their clothes stand out from the ground).
   const toEye = normalize(cameraPosition.sub(vW));
   const rim = float(1).sub(clamp(dot(Nn, toEye), 0, 1)).pow(3).mul(0.1).mul(float(1).sub(isHair));
+  // Step 7c: wet and darker below the water line (the sea is at radius R), a faint light line at the surface.
+  const rW = length(vW);
+  col = col.mul(mix(float(1), float(0.6), float(1).sub(smoothstep(R - 0.01, R + 0.05, rW)))).add(float(0.05).mul(float(1).sub(smoothstep(0, 0.018, abs(rW.sub(R))))));
   const emissive = col.mul(uSunCol).mul(wrapK.mul(0.07).mul(isSkin).add(rim));
   mat.colorNode = Fn(() => col)();
   mat.emissiveNode = emissive;
@@ -537,6 +576,57 @@ interface Person {
   lean: number;
   lastTick: number;
   seen: number;
+  // ---- step 7c
+  /** Prop in hand (0 none, 1 axe, 2 club, 3 digging stick); the log bundle shown (lags carrying through pick-up). */
+  prop: number;
+  carryVis: boolean;
+  /** The rules' body state (ALIVE..DROWNED), seconds left in it, seconds since the fall began; how it fell. */
+  ust: number;
+  secLeft: number;
+  fallT: number;
+  knockFront: boolean;
+  killed: boolean;
+  /** Thrown: from and to (unit directions) by the rules. */
+  from: THREE.Vector3;
+  land: THREE.Vector3;
+  /** Debug action (DO_*), doing it, seconds since it began; the target (unit direction). */
+  act: number;
+  acting: boolean;
+  actT: number;
+  face: THREE.Vector3;
+  /** Sparring: the rules' last swing and reaction ticks; a reaction waiting for its tick. */
+  swingTick: number;
+  reactTick: number;
+  reactAt: number;
+  reactKind: number;
+  /** A clip played once over the rest (gestures, swings, pick-up...), then the next one if any. */
+  ov: { name: string; t: number; next?: string } | null;
+  /** Wading (eased 0..1). */
+  wading: boolean;
+  wadeW: number;
+  /** Loops: own rate (95-105 %) and start. */
+  rate: number;
+  loopOff: number;
+  /** The ragdoll, in the frame it started in. */
+  rag: Ragdoll | null;
+  ragQ: THREE.Quaternion;
+  ragFeet: THREE.Vector3;
+  ragAcc: number;
+  wantRag: boolean;
+  /** Getting up: clip, seconds into it; the turn and shift that line it up with the ragdoll (eased away). */
+  gu: { name: string; t: number; yaw: number; off: V3; set: boolean } | null;
+  /** The clip row held when a get-up hands over to standing. */
+  holdRow: number;
+  /** Drawn offsets: lift (thrown, no ragdoll), sink (drowning), fade (dying), the chop stance (eased 0..1). */
+  lift: number;
+  sink: number;
+  fadeMul: number;
+  chopW: number;
+  /** Effects: the base work clip and its frame last time (to catch strokes), last footfall phase, last ripple. */
+  evName: string;
+  evF: number;
+  stepPh: number;
+  rippleT: number;
 }
 
 /** The person shown in the unit viewer (not from the rules). */
@@ -572,6 +662,9 @@ export class KinView {
   private markerT = 9;
   private readonly people = new Map<number, Person>();
   private readonly animF: Float32Array;
+  /** The baked animation for the CPU poses (kinPose.ts). */
+  private readonly anim: KinAnim;
+  private readonly skel: Skeleton;
   private readonly poseData: Float32Array;
   private readonly poseTex: THREE.DataTexture;
   private readonly clip: Record<string, KinManifest['clips'][number]>;
@@ -579,10 +672,29 @@ export class KinView {
   /** Foot IK and the other close-range layers (the viewer can turn them off). */
   ik = true;
   viewer: ViewerKin | null = null;
+  /** Step 7c, tools: hold the viewer's clip at t seconds, optionally cross-faded into another clip by w. */
+  viewerFix: { t: number; fade?: string; w?: number } | null = null;
+  /** Step 7c, tools: draw the close poses with the pre-7c blend (the before/after of the noodle-arm fix). */
+  legacyBlend = false;
+  /** Step 7c: effects (chips, dust, splashes, ripples, bubbles). */
+  readonly fx = new KinFx();
+  /** Step 7c: ragdolls at once (others fall by clips), and this frame's ragdoll and pose CPU (ms). */
+  static readonly MAX_RAGDOLLS = 20;
+  ragdollMs = 0;
+  fxMs = 0;
+  ragdolls = 0;
+  /** Step 7c: the drawn trunk's radius at axe height (m); per body, where to stand to chop and the strokes' frames. */
+  trunkR = 0.17;
+  private readonly chopPl: Placement[] = [];
+  private readonly strokes = new Map<string, number[]>();
   readonly selected = new Set<number>();
   /** Stats for the overlay: people per level, draws, triangles, CPU ms. */
-  stats = { posed: 0, close: 0, mid: 0, far: 0, standIns: 0, draws: 0, triangles: 0, animMs: 0 };
+  stats = { posed: 0, close: 0, mid: 0, far: 0, standIns: 0, draws: 0, triangles: 0, animMs: 0, poseMs: 0, ragdolls: 0, ragdollMs: 0, fxMs: 0, fx: 0 };
   private readonly v = new THREE.Vector3();
+  /** Step 7c: the crowd pose compute pass (WebGPU only) and this frame's jobs. */
+  private gpu: ReturnType<typeof poseCompute> | null = null;
+  private jobN = 0;
+  private readonly slotOf = new Map<Person, number>();
 
   constructor(private readonly a: KinAssets, private readonly ground: (x: number, y: number, z: number) => number) {
     this.group.name = 'kin';
@@ -594,6 +706,27 @@ export class KinView {
     const tex = new Uint16Array(nb * TEX_W * F * 4);
     this.animF = new Float32Array(a.animHalf.length);
     for (let i = 0; i < a.animHalf.length; i++) this.animF[i] = halfToFloat(a.animHalf[i]);
+    this.anim = { data: this.animF, framesPerBody: a.manifest.framesPerBody, parents: a.manifest.bones.map((b) => b.parent), heads: a.manifest.bodies.map((b) => b.head) };
+    this.skel = skeleton(a.manifest.bones);
+    // Step 7c: tool strokes per body: the chop's impact (and where to stand for it), hammer and digging-stick blows.
+    {
+      const wr = this.skel.B['wrist.R'];
+      const M = a.manifest;
+      M.bodies.forEach((bd, body) => {
+        const tips = (bd as unknown as { tips: Record<string, number[]> }).tips;
+        const c = M.clips.find((x) => x.name === 'chop');
+        const h = M.clips.find((x) => x.name === 'hammer');
+        const d = M.clips.find((x) => x.name === 'dig');
+        if (!tips || !c || !h || !d) return;
+        const pl = chopPlacement(tipTrack(this.anim, body, c.start, c.frames, wr, tips.axe), this.trunkR);
+        this.chopPl[body] = pl;
+        this.strokes.set('chop/' + body, [pl.frame]);
+        const ht = tipTrack(this.anim, body, h.start, h.frames, wr, tips.axe);
+        const hMin = Math.min(...ht.map((q) => q[1]));
+        this.strokes.set('hammer/' + body, lowPoints(ht, hMin + 0.08));
+        this.strokes.set('dig/' + body, lowPoints(tipTrack(this.anim, body, d.start, d.frames, wr, tips.stick), 0.12));
+      });
+    }
     for (let b = 0; b < nb; b++)
       for (let r = 0; r < F; r++)
         for (let k = 0; k < BONES; k++) {
@@ -611,7 +744,9 @@ export class KinView {
     this.poseTex.magFilter = this.poseTex.minFilter = THREE.NearestFilter;
     this.poseTex.generateMipmaps = false;
     this.poseTex.needsUpdate = true;
-    const crowd = kinMaterial(a, anim, this.poseTex, false);
+    // Step 7c: the crowd's poses from the compute pass (WebGPU); the WebGL2 fallback blends rows in the shader.
+    if (a.gpuPose) this.gpu = poseCompute(a, anim);
+    const crowd = kinMaterial(a, anim, this.poseTex, false, this.gpu?.read ?? null);
     const posed = kinMaterial(a, anim, this.poseTex, true);
     for (let b = 0; b < nb; b++) {
       const row: Batch[] = [];
@@ -671,6 +806,7 @@ export class KinView {
     this.marker.name = 'kin-move-target';
     this.marker.visible = false;
     this.group.add(this.marker);
+    this.group.add(this.fx.group);
   }
 
   /** Shows the move-target marker at a ground point (world). */
@@ -754,9 +890,16 @@ export class KinView {
         p.h1.set(u.h[0], u.h[1], u.h[2]).normalize();
         p.lastTick = tick;
       }
-      p.carrying = u.carrying;
+      this.takeRules(p, u, tick, alpha);
       p.running = u.running;
-      if (u.speaking && !p.speaking) p.turns++;
+      if (u.speaking && !p.speaking) {
+        p.turns++;
+        // Step 7c: a turn sometimes opens with a gesture: pointing (1 in 4) or a burst of joy (1 in 12).
+        const r = Math.random();
+        if (!p.ov && p.ust === ALIVE) p.ov = r < 0.25 ? { name: 'point', t: 0 } : r < 0.33 ? { name: 'celebrate', t: 0 } : null;
+      }
+      // Joining a talk: a wave now and then (1 in 3).
+      if (u.group && !p.group && !p.ov && p.ust === ALIVE && Math.random() < 0.33) p.ov = { name: 'wave', t: 0 };
       p.group = u.group;
       p.speaking = u.speaking;
       p.listenTo = u.listenTo;
@@ -801,11 +944,25 @@ export class KinView {
     // Animation state and detail level per person.
     const cam = camera.position;
     const list = [...this.people.values()];
+    let tRag = 0;
+    this.ragdolls = 0;
     for (const p of list) {
       p.groundM = this.ground(p.dir.x, p.dir.y, p.dir.z);
+      this.chopStance(p, dt);
       p.feet.copy(p.dir).multiplyScalar(R + p.groundM);
       this.animate(p, dt);
+      // Step 7c: thrown (no ragdoll) lifts on its arc; drowning sinks.
+      if (p.lift || p.sink) p.feet.addScaledVector(p.dir, p.lift - p.sink);
+      const tr = performance.now();
+      this.ragdoll(p, dt, cam);
+      this.effects(p, dt, cam);
+      tRag += performance.now() - tr;
     }
+    const tf = performance.now();
+    this.fx.update(dt, this.ground);
+    this.fxMs = performance.now() - tf;
+    this.ragdollMs = tRag;
+    let poseMs = 0;
     // Nearest first: the closest MAX_POSED get the close treatment.
     const dist = new Map<Person, number>();
     for (const p of list) dist.set(p, p.feet.distanceTo(cam));
@@ -814,6 +971,8 @@ export class KinView {
     for (const b of this.shadowBatches) b.n = 0;
     let posedN = 0;
     const counts = { posed: 0, close: 0, mid: 0, far: 0, standIns: 0 };
+    this.jobN = 0;
+    this.slotOf.clear();
     const sm = this.standIns.instanceMatrix.array as Float32Array;
     let nStand = 0;
     let nRing = 0;
@@ -863,21 +1022,23 @@ export class KinView {
         let iA: number[];
         if (slot === 0) {
           const row = posedN++;
+          const tp = performance.now();
           this.pose(p, row, p.id === -1 ? (this.viewer?.ik ?? true) : this.ik, list);
+          poseMs += performance.now() - tp;
           iA = [row, p.spring.x, p.spring.y, p.spring.z];
           counts.posed++;
         } else {
-          iA = [p.rowA, p.rowB, p.blend, 0];
+          iA = [this.slot(p), p.rowB, p.blend, 0];
           if (l === 0) counts.close++;
           else if (l === 1) counts.mid++;
           else counts.far++;
         }
-        this.write(b, p, q, iA, fade + other);
+        this.write(b, p, q, iA, p.fadeMul < 0.999 && levels.length === 1 ? Math.max(0.001, p.fadeMul * 0.999) : fade + other);
       }
       // Shadows: everyone from the far mesh (stand-ins cast their own).
       if (lod < 3 || forced >= 0) {
         const sb = this.shadowBatches[p.look.body];
-        if (sb.n < CAP) this.write(sb, p, q, [p.rowA, p.rowB, p.blend, 0], 1);
+        if (sb.n < CAP) this.write(sb, p, q, [this.slot(p), p.rowB, p.blend, 0], p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul * 0.999) : 1);
       }
       if (this.selected.has(p.id) && nRing < CAP) {
         const up = this.v.copy(p.dir);
@@ -895,6 +1056,14 @@ export class KinView {
     if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;
     if (posedN) {
       this.poseTex.needsUpdate = true;
+    }
+    if (this.gpu) {
+      this.gpu.count.value = this.jobN;
+      if (this.jobN) {
+        this.gpu.jobs.clearUpdateRanges();
+        this.gpu.jobs.addUpdateRange(0, this.jobN * 4);
+        this.gpu.jobs.needsUpdate = true;
+      }
     }
     let draws = 0, tris = 0;
     if (this.warmFrames > 0) {
@@ -932,7 +1101,7 @@ export class KinView {
         }
       }
     if (nStand) draws++;
-    this.stats = { ...counts, draws, triangles: tris, animMs: performance.now() - t0 };
+    this.stats = { ...counts, draws, triangles: tris, animMs: performance.now() - t0, poseMs, ragdolls: this.ragdolls, ragdollMs: this.ragdollMs, fxMs: this.fxMs, fx: this.fx.count };
   }
 
   private newPerson(id: number, look: KinLook, tribe: number, d: THREE.Vector3, h: THREE.Vector3): Person {
@@ -942,6 +1111,11 @@ export class KinView {
       standName: ['idle-a', 'idle-b', 'idle-c'][look.idle], prevName: '', swapT: 9, turns: look.manner, lookAt: 0, lookT: 0,
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
+      prop: 0, carryVis: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
+      act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, ov: null,
+      wading: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
+      rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), ragAcc: 0, wantRag: false, gu: null, holdRow: 0,
+      lift: 0, sink: 0, fadeMul: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
     };
   }
 
@@ -955,10 +1129,11 @@ export class KinView {
 
   /** Row (with the fraction to the next row) of a clip at time t (s); loops wrap, others hold their last frame. */
   private row(name: string, t: number, carry: boolean): number {
-    const c = this.clip[name];
+    // Step 7c: only the 7b2 clips have a carrying copy (named clip+carry).
+    const c = (carry && this.clip[name + '+carry']) || this.clip[name];
     const f = t * this.manifest.fps;
     const fr = c.loop ? ((f % c.frames) + c.frames) % c.frames : Math.min(c.frames - 1.001, Math.max(0, f));
-    return c.start + fr + (carry ? this.manifest.framesPerBody / 2 : 0);
+    return c.start + fr;
   }
 
   /**
@@ -990,21 +1165,35 @@ export class KinView {
       p.laughT = Math.min(p.laughT, -3);
     }
     const c = p.carrying;
+    if (viewerClip === 'auto' && this.bodyRows(p, dt)) return;
     if (viewerClip !== 'auto') {
       // The viewer holds one clip (gait clips play at the slider's speed).
       const clip = this.clip[viewerClip];
+      // Step 7c: with the clip's prop in hand.
+      p.prop = ({ axe: 1, club: 2, stick: 3 } as Record<string, number>)[(clip as { prop?: string }).prop ?? ''] ?? 0;
       const cs = clip.speeds[p.look.body];
       if (cs > 0) p.phase = (p.phase + (dt * Math.max(0.05, v / cs)) / (clip.frames / this.manifest.fps)) % 1;
       const t = cs > 0 ? p.phase * (clip.frames / this.manifest.fps) : p.idleT % ((clip.frames + 6) / this.manifest.fps);
-      p.rowA = p.rowB = this.row(viewerClip, t, c);
+      p.rowA = p.rowB = this.row(viewerClip, this.viewerFix ? this.viewerFix.t : t, c);
       p.blend = 0;
+      if (this.viewerFix?.fade) {
+        p.rowB = this.row(this.viewerFix.fade, this.viewerFix.t, c);
+        p.blend = this.viewerFix.w ?? 0.5;
+      }
       return;
     }
-    if (v > 0.05) p.phase = (p.phase + (dt * (v / natural)) / cycle) % 1;
+    // Step 7c: wading (eased) has its own clip, cycle and stride.
+    p.wadeW = Math.max(0, Math.min(1, p.wadeW + (p.wading ? dt : -dt) / 0.4));
+    const Wd = this.clip.wade;
+    const wadeCycle = Wd.frames / this.manifest.fps, wadeNatural = Wd.speeds[p.look.body] * p.look.stride;
+    const k = p.wadeW;
+    if (v > 0.05) p.phase = (p.phase + (dt * (v / (natural * (1 - k) + wadeNatural * k))) / (cycle * (1 - k) + wadeCycle * k)) % 1;
     // Stopping: a settle step (the cycle runs on, slowing, to the next foot-down while the gait fades out).
     else if (p.mode === 'stop') p.phase = (p.phase + (dt * Math.max(0, 1 - p.modeT / 0.45)) / cycle) % 1;
     const walkRow = this.row('walk', p.phase * (W.frames / this.manifest.fps), c);
-    const runRow = this.row('run', p.phase * (Rn.frames / this.manifest.fps), c);
+    // Step 7c: fleeing runs in panic.
+    const runRow = this.row(p.act === DO_FLEE ? 'panic-run' : 'run', p.phase * (Rn.frames / this.manifest.fps), c);
+    const wadeRow = this.row('wade', p.phase * wadeCycle, false);
     // Setting off and stopping blend one gait row with the standing one: whichever gait leads.
     const gaitA = wRun > 0.5 ? runRow : walkRow;
     const set = (m: Person['mode']): void => {
@@ -1012,11 +1201,12 @@ export class KinView {
       p.modeT = 0;
     };
     // Standing: talking (the speaker's clip changes with each turn), listening, or idle; a change fades over 0.6 s.
-    const want = p.group
+    const actName = this.actClip(p, dt);
+    const want = actName ?? (p.group
       ? p.speaking
         ? ['talk-a', 'talk-b', 'talk-c'][p.turns % 3]
         : ['listen-a', 'listen-b', 'listen-c'][(p.look.manner + p.group) % 3]
-      : ['idle-a', 'idle-b', 'idle-c'][p.look.idle];
+      : ['idle-a', 'idle-b', 'idle-c'][p.look.idle]);
     p.swapT += dt;
     if (want !== p.standName) {
       p.prevName = p.swapT < 0.6 ? p.prevName : p.standName;
@@ -1048,10 +1238,12 @@ export class KinView {
         else if (Math.abs(p.turnRate) < 0.5 && p.modeT > 0.4) set('idle');
         break;
     }
-    const idleRow = this.row(idleName, p.idleT, c);
+    // Step 7c: every loop runs at its owner's own rate from its own start.
+    const loopT = p.idleT * p.rate + p.loopOff;
+    const idleRow = this.row(idleName, loopT, c);
     if (p.mode === 'idle') {
       if (p.swapT < 0.6 && p.prevName) {
-        p.rowA = this.row(p.prevName, p.idleT, c);
+        p.rowA = p.prevName === '#hold' ? p.holdRow : this.row(p.prevName, loopT, c);
         p.rowB = idleRow;
         p.blend = smooth(0, 0.6, p.swapT);
       } else {
@@ -1065,9 +1257,15 @@ export class KinView {
       p.rowB = gaitA;
       p.blend = smooth(0, 0.35, p.modeT);
     } else if (p.mode === 'move') {
-      p.rowA = walkRow;
-      p.rowB = runRow;
-      p.blend = wRun;
+      if (p.wadeW > 0) {
+        p.rowA = wRun > 0.5 ? runRow : walkRow;
+        p.rowB = wadeRow;
+        p.blend = smooth(0, 1, p.wadeW);
+      } else {
+        p.rowA = walkRow;
+        p.rowB = runRow;
+        p.blend = wRun;
+      }
     } else if (p.mode === 'stop') {
       // Coming to a halt: the gait eases into idle.
       p.rowA = gaitA;
@@ -1078,20 +1276,306 @@ export class KinView {
       p.rowB = this.row(p.turnSign > 0 ? 'turn-left' : 'turn-right', p.modeT, c);
       p.blend = smooth(0, 0.25, p.modeT) * (1 - smooth(0.2, 0.5, p.modeT - 0.6));
     }
+    this.overlay(p, dt);
+  }
+
+  // ---------------------------------------------------------------- step 7c: actions, bodies, props, effects
+
+  /** The rules' state into the person: body state, action, sparring, carrying (with pick-up / put-down), wading. */
+  private takeRules(p: Person, u: Unit, tick: number, alpha: number): void {
+    const S = SPHERE_UNITS;
+    if (u.state !== p.ust) {
+      if (u.state === FLYING) {
+        p.fallT = 0;
+        p.killed = u.killed;
+        p.from.set(u.from[0] / S, u.from[1] / S, u.from[2] / S).normalize();
+        p.land.set(u.land[0] / S, u.land[1] / S, u.land[2] / S).normalize();
+        // Thrown the way it faces: falls on its front.
+        p.knockFront = p.land.clone().sub(p.from).dot(p.h1) > 0;
+        p.wantRag = true;
+        p.ov = null;
+        p.gu = null;
+      } else if (u.state === DROWNED) {
+        p.fallT = 0;
+        p.rag = null;
+        p.gu = null;
+        const at = p.dir.clone().multiplyScalar(R);
+        this.fx.burst('drop', at, 22, null, 1.2);
+        this.fx.ripple(at, 0.2, 1.6, 1.4);
+        this.fx.ripple(at, 0.1, 0.9, 1.0);
+      } else if (p.ust === FLYING && (u.state === DOWN || u.state === DEAD)) {
+        // Landed: a puff of dust.
+        this.fx.burst('puff', p.feet.clone(), 14, null, 0.9);
+      }
+      p.ust = u.state;
+    }
+    p.secLeft = Math.max(0, (u.stateT - alpha) * 0.1);
+    const act = u.order === ORDER_ACT ? u.act : 0;
+    if (act !== p.act) {
+      // Leaving prayer: rise (unless walking off at once); starting it: kneel first.
+      if (p.act === DO_PRAY && p.ust === ALIVE) p.ov = { name: 'rise', t: 0 };
+      p.act = act;
+      p.actT = 0;
+    }
+    if (u.acting && !p.acting && act === DO_PRAY) p.ov = { name: 'kneel', t: 0 };
+    p.acting = u.acting;
+    p.face.set(u.face[0] / S, u.face[1] / S, u.face[2] / S).normalize();
+    // Sparring: a swing starts at its tick; a reaction waits for its own (the blow landing).
+    if (u.swing !== p.swingTick) {
+      p.swingTick = u.swing;
+      if (u.swing >= 0 && p.ust === ALIVE) p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: Math.max(0, (tick - u.swing + alpha) * 0.1) };
+    }
+    if (u.react !== p.reactTick) {
+      p.reactTick = u.react;
+      p.reactAt = u.react;
+      p.reactKind = u.reactKind;
+    }
+    if (p.reactAt >= 0 && tick + alpha >= p.reactAt && p.ust === ALIVE) {
+      p.ov = { name: p.reactKind === REACT_BLOCK ? 'block' : 'flinch-front', t: (tick + alpha - p.reactAt) * 0.1 };
+      p.reactAt = -1;
+    }
+    // Carrying: picked up or put down while standing plays the clip; the bundle appears or goes half-way through.
+    if (u.carrying !== p.carrying) {
+      if (p.speed < 0.6 && p.ust === ALIVE && p.id !== -1) p.ov = { name: u.carrying ? 'pick-up' : 'put-down', t: 0 };
+      p.carrying = u.carrying;
+    }
+    const ovC = p.ov && (p.ov.name === 'pick-up' || p.ov.name === 'put-down') ? p.ov : null;
+    p.carryVis = ovC ? (ovC.t < 0.55 * this.dur(ovC.name)) !== p.carrying : p.carrying;
+    p.wading = u.wading && u.state === ALIVE;
+  }
+
+  private dur(name: string): number {
+    return this.clip[name].frames / this.manifest.fps;
+  }
+
+  /**
+   * The work and worship loops of a debug action (null when not doing one), and the prop in hand. Building runs a
+   * cycle: hammering, a lift, tying a lashing, then a log picked up and set down.
+   */
+  private actClip(p: Person, dt: number): string | null {
+    p.prop = 0;
+    if (p.ust !== ALIVE || !p.act) return null;
+    p.actT += dt;
+    if (p.act === DO_FLEE || !p.acting) return null;
+    switch (p.act) {
+      case DO_CHOP:
+        p.prop = 1;
+        return 'chop';
+      case DO_LEVEL:
+        p.prop = 3;
+        return 'dig';
+      case DO_PRAY:
+        return 'pray';
+      case DO_DANCE:
+        return ['dance-a', 'dance-b', 'dance-c'][(p.id + p.look.manner) % 3];
+      case DO_FIGHT:
+        p.prop = 2;
+        return 'club-ready';
+      case DO_BUILD: {
+        const T = 26, t = (p.actT + p.loopOff) % T, prev = (p.actT - dt + p.loopOff) % T;
+        const at = (x: number): boolean => prev < x && t >= x;
+        if (at(8)) p.ov = { name: 'lift', t: 0 };
+        if (at(20)) p.ov = { name: 'pick-up', t: 0, next: 'put-down' };
+        const hammering = t < 14;
+        if (hammering && !p.ov) p.prop = 1;
+        return hammering ? 'hammer' : 'tie';
+      }
+    }
+    return null;
+  }
+
+  /** A once-clip over the rest: eased in 0.2 s and out 0.25 s; moving off cancels a gesture. */
+  private overlay(p: Person, dt: number): void {
+    const o = p.ov;
+    if (!o) return;
+    if (p.mode === 'move' || p.mode === 'start') {
+      p.ov = null;
+      return;
+    }
+    o.t += dt;
+    const d = this.dur(o.name);
+    if (o.t >= d) {
+      p.ov = o.next ? { name: o.next, t: 0 } : null;
+      return;
+    }
+    const w = smooth(0, 0.2, o.t) * (1 - smooth(d - 0.25, d, o.t));
+    const base = p.blend < 0.5 ? p.rowA : p.rowB;
+    p.rowA = base;
+    p.rowB = this.row(o.name, o.t, false);
+    p.blend = w;
+    if (o.name.startsWith('club')) p.prop = 2;
+  }
+
+  /**
+   * Thrown, down, dead and drowned: the falling clip (held on the ground), getting up as the rules stand it up,
+   * dying and fading, drowning and sinking. False when standing (and done getting up).
+   */
+  private bodyRows(p: Person, dt: number): boolean {
+    p.lift = 0;
+    p.sink = 0;
+    p.fadeMul = 1;
+    if (p.ust === ALIVE && !p.gu) return false;
+    p.fallT += dt;
+    p.prop = 0;
+    p.ov = null;
+    if (p.ust === DROWNED) {
+      // Thrashing, then under (the rules remove it after 1.5 s; no body is left).
+      p.rowA = p.rowB = this.row('drown', p.fallT, false);
+      p.blend = 0;
+      p.sink = 1.8 * smooth(0.3, 1.5, p.fallT);
+      p.fadeMul = 1 - smooth(1.0, 1.45, p.fallT);
+      return true;
+    }
+    const fall = p.killed ? (p.knockFront ? 'die-b' : 'die-a') : p.knockFront ? 'knock-front' : 'knock-back';
+    const lying = this.row(fall, p.fallT, false);
+    if (p.ust === FLYING && !p.rag) {
+      const k = Math.min(1, p.fallT / 0.8);
+      p.lift = 3.2 * k * (1 - k);
+    }
+    if (p.ust === DEAD) p.fadeMul = Math.min(1, p.secLeft / 2.5);
+    // Getting up: timed to end as the rules stand the unit up.
+    const gName = (p.rag ? faceDown(p.rag) : p.knockFront) ? 'get-up-front' : 'get-up-back';
+    if (p.ust === DOWN && !p.gu && p.secLeft <= this.dur(gName)) p.gu = { name: gName, t: this.dur(gName) - p.secLeft, yaw: 0, off: [0, 0, 0], set: false };
+    if (p.gu) {
+      p.gu.t += dt;
+      const d = this.dur(p.gu.name);
+      if (p.ust === ALIVE && p.gu.t >= d) {
+        // Done: hand over to standing (held last frame, faded by the idle swap).
+        p.holdRow = this.row(p.gu.name, d, false);
+        p.prevName = '#hold';
+        p.swapT = 0;
+        p.mode = 'idle';
+        p.gu = null;
+        p.rag = null;
+        return false;
+      }
+      p.rowA = lying;
+      p.rowB = this.row(p.gu.name, p.gu.t, false);
+      p.blend = smooth(0, 0.5, p.gu.t);
+      return true;
+    }
+    p.rowA = p.rowB = lying;
+    p.blend = 0;
+    return true;
+  }
+
+  /** Chopping: turned and placed so the axe's stroke lands on the bark (eased in as the work starts). */
+  private chopStance(p: Person, dt: number): void {
+    const on = p.ust === ALIVE && p.act === DO_CHOP && p.acting && !!this.chopPl[p.look.body];
+    p.chopW = Math.max(0, Math.min(1, p.chopW + (on ? dt : -dt) / 0.5));
+    if (p.chopW <= 0) return;
+    const pl = this.chopPl[p.look.body];
+    const w = smooth(0, 1, p.chopW);
+    const up = p.dir;
+    const t = p.face;
+    // Towards the trunk on the ground plane, and where the feet must be: pl.dist from its axis.
+    const toT = t.clone().sub(up.clone().multiplyScalar(t.dot(up))).normalize();
+    const angle = up.angleTo(t);
+    const want = pl.dist / R;
+    const dirNew = up.clone().applyAxisAngle(new THREE.Vector3().crossVectors(up, toT).normalize(), angle - want);
+    p.dir.lerp(dirNew, w).normalize();
+    // Facing: the impact direction (forward turned by yaw) points at the trunk.
+    const head = toT.clone().applyAxisAngle(p.dir, pl.yaw);
+    head.sub(p.dir.clone().multiplyScalar(head.dot(p.dir))).normalize();
+    p.head.lerp(head, w).sub(p.dir.clone().multiplyScalar(p.head.dot(p.dir))).normalize();
+    p.groundM = this.ground(p.dir.x, p.dir.y, p.dir.z);
+  }
+
+  /** Ragdolls: started when thrown (up to MAX_RAGDOLLS, nearest first come), stepped at 60 Hz until they lie still. */
+  private ragdoll(p: Person, dt: number, cam: THREE.Vector3): void {
+    if (p.wantRag) {
+      p.wantRag = false;
+      let n = 0;
+      for (const o of this.people.values()) if (o.rag) n++;
+      if (n < KinView.MAX_RAGDOLLS && p.feet.distanceTo(cam) < 70) {
+        const { pos } = blendPose(this.anim, p.look.body, p.rowA, p.rowB, p.blend);
+        p.ragQ.copy(this.frameQuat(p));
+        p.ragFeet.copy(p.feet);
+        const qi = p.ragQ.clone().invert();
+        // The throw's speed (it lands in 0.8 s), up to make the arc, and a tumble the way it is thrown.
+        const vel = p.land.clone().sub(p.from).multiplyScalar(R / 0.8).applyQuaternion(qi);
+        vel.y = 0;
+        const dir = vel.clone().normalize();
+        p.rag = startRagdoll(this.skel, this.anim.heads[p.look.body], pos, [vel.x, 3.9, vel.z], 2.5, [dir.x, dir.y, dir.z]);
+        p.ragAcc = 0;
+      }
+    }
+    const r = p.rag;
+    if (!r) return;
+    this.ragdolls++;
+    if (p.ust !== FLYING && r.still > 1.5) return;
+    const qi = p.ragQ.clone().invert();
+    const tmp = new THREE.Vector3();
+    const ground = (x: number, z: number): number => {
+      tmp.set(x, 0, z).applyQuaternion(p.ragQ).add(p.ragFeet).normalize();
+      const h = this.ground(tmp.x, tmp.y, tmp.z);
+      return tmp.multiplyScalar(R + h).sub(p.ragFeet).applyQuaternion(qi).y;
+    };
+    const tl = p.feet.clone().sub(p.ragFeet).applyQuaternion(qi);
+    const target: V3 = [tl.x, 0, tl.z];
+    p.ragAcc = Math.min(p.ragAcc + dt, 4 / 60);
+    while (p.ragAcc >= 1 / 60) {
+      p.ragAcc -= 1 / 60;
+      stepRagdoll(r, 1 / 60, ground, target, p.ust === FLYING ? 0.02 : 0.08);
+    }
+  }
+
+  /** Effects: tool strokes (posed people only: the tool's real tip), footfall dust and splashes, wading ripples. */
+  private effects(p: Person, dt: number, cam: THREE.Vector3): void {
+    const d = p.feet.distanceTo(cam);
+    if (d > 45 || p.id === -1) return;
+    // Footfalls (phase 0 and 0.5 are the two feet down, near enough).
+    if (p.ust === ALIVE && p.speed > 0.4 && (p.mode === 'move' || p.mode === 'start')) {
+      const ph = p.phase;
+      const crossed = (x: number): boolean => (p.stepPh < x && ph >= x) || (x === 0 && ph < p.stepPh);
+      for (const x of [0, 0.5])
+        if (crossed(x)) {
+          const side = new THREE.Vector3().crossVectors(p.dir, p.head).multiplyScalar(x ? -0.11 : 0.11);
+          const foot = p.feet.clone().add(side);
+          if (p.wading) {
+            this.fx.burst('drop', p.dir.clone().multiplyScalar(R).add(side), 4, p.head, 0.6);
+            this.fx.ripple(foot, 0.1, 0.7, 1.1);
+          } else if (p.groundM > 0.2 && (p.speed > 2 || d < 18)) this.fx.burst('dust', foot, p.speed > 2 ? 3 : 1, p.head, 0.4);
+        }
+      p.stepPh = ph;
+    }
+    // Standing in water: a slow ring round the legs.
+    if (p.wading && p.speed < 0.4) {
+      p.rippleT += dt;
+      if (p.rippleT > 1.3) {
+        p.rippleT = 0;
+        this.fx.ripple(p.feet, 0.18, 0.75, 2);
+      }
+    }
+    if (p.ust === DROWNED && Math.random() < dt * 18) this.fx.burst('bubble', p.dir.clone().multiplyScalar(R - 0.3 - Math.random() * 0.5), 1, null, 0.2);
+  }
+
+  /** Called from pose(): a work loop's strokes, at the tool's tip. */
+  private strokeFx(p: Person, rot: readonly Q4[], pos: readonly V3[], q: THREE.Quaternion): void {
+    const name = p.ov || p.mode !== 'idle' || !p.acting ? '' : p.act === DO_CHOP ? 'chop' : p.act === DO_LEVEL ? 'dig' : p.act === DO_BUILD && p.prop === 1 ? 'hammer' : '';
+    if (!name) {
+      p.evName = '';
+      return;
+    }
+    const c = this.clip[name];
+    const f = (((p.idleT * p.rate + p.loopOff) * this.manifest.fps) % c.frames + c.frames) % c.frames;
+    const hits = this.strokes.get(name + '/' + p.look.body) ?? [];
+    if (p.evName === name)
+      for (const h of hits)
+        if ((p.evF <= h && f > h) || (f < p.evF && (h >= p.evF || f > h))) {
+          const tips = (this.manifest.bodies[p.look.body] as unknown as { tips: Record<string, number[]> }).tips;
+          const tip = propTip(rot, pos, this.anim.heads[p.look.body], this.skel.B['wrist.R'], name === 'dig' ? tips.stick : tips.axe);
+          const w = new THREE.Vector3(tip[0], tip[1], tip[2]).applyQuaternion(q).add(p.feet);
+          if (name === 'chop') {
+            // Chips fly back off the cut, towards the chopper.
+            this.fx.burst('chip', w, 7, p.head.clone().negate(), 1.6);
+          } else this.fx.burst(name === 'dig' ? 'dirt' : 'dust', w, name === 'dig' ? 6 : 4, p.dir, 0.5);
+        }
+    p.evName = name;
+    p.evF = f;
   }
 
   /** Samples a bone (turn, shift) of a body at a row with its fraction, like the shader. */
-  private sampleBone(body: number, row: number, bone: number): [Q4, V3] {
-    const F = this.manifest.framesPerBody;
-    const r0 = Math.floor(row), f = row - r0;
-    const at = (r: number): number => ((body * F + r) * BONES + bone) * 8;
-    const A = this.animF;
-    const a = at(r0), b = at(Math.min(F - 1, r0 + 1));
-    const q = nlerp([A[a], A[a + 1], A[a + 2], A[a + 3]], [A[b], A[b + 1], A[b + 2], A[b + 3]], f);
-    const t: V3 = [A[a + 4] + (A[b + 4] - A[a + 4]) * f, A[a + 5] + (A[b + 5] - A[a + 5]) * f, A[a + 6] + (A[b + 6] - A[a + 6]) * f];
-    return [q, t];
-  }
-
   /**
    * Close range: the pose on the CPU with the code layers, written to the pose texture row.
    *  - lean into turns (the whole body rolls about the feet);
@@ -1104,103 +1588,59 @@ export class KinView {
     const TAU = Math.PI * 2;
     const m = this.manifest;
     const body = m.bodies[p.look.body];
-    const rot: Q4[] = [], pos: V3[] = [];
-    for (let b = 0; b < BONES; b++) {
-      const [qa, ta] = this.sampleBone(p.look.body, p.rowA, b);
-      const [qb, tb] = this.sampleBone(p.look.body, p.rowB, b);
-      const q = nlerp(qa, qb, p.blend);
-      const t: V3 = [ta[0] + (tb[0] - ta[0]) * p.blend, ta[1] + (tb[1] - ta[1]) * p.blend, ta[2] + (tb[2] - ta[2]) * p.blend];
-      rot.push(q);
-      const h = qrot(q, body.head[b]);
-      pos.push([h[0] + t[0], h[1] + t[1], h[2] + t[2]]);
-    }
-    const B = Object.fromEntries(m.bones.map((b, i) => [b.name, i]));
-    const children: number[][] = m.bones.map(() => []);
-    m.bones.forEach((b, i) => b.parent >= 0 && children[b.parent].push(i));
-    const subtree = (b: number): number[] => [b, ...children[b].flatMap(subtree)];
-    const turnAbout = (bones: number[], d: Q4, pivot: readonly number[]): void => {
-      for (const b of bones) {
-        rot[b] = qnorm(qmul(d, rot[b]));
-        const r = qrot(d, [pos[b][0] - pivot[0], pos[b][1] - pivot[1], pos[b][2] - pivot[2]]);
-        pos[b] = [pivot[0] + r[0], pivot[1] + r[1], pivot[2] + r[2]];
-      }
-    };
-    if (ik) {
-      // Step 7b2, each person's own manner. Older people stoop a little (the chest forward, the head kept level).
-      if (p.look.stoop > 0) {
-        turnAbout(subtree(B.spine03), axisAngle([1, 0, 0], p.look.stoop), pos[B.spine03]);
-        turnAbout(subtree(B.neck02), axisAngle([1, 0, 0], -p.look.stoop * 0.7), pos[B.neck02]);
-      }
-      // Arm swing while walking or jogging, more or less than the clip's (0.85..1.15): about the shoulder, fore and aft.
-      const gaitW = p.mode === 'idle' || p.mode === 'turn' ? 0 : smooth(0.3, 1, p.speed);
-      if (gaitW > 0 && p.look.swing !== 1)
-        for (const sd of ['L', 'R']) {
-          const sh = B[`upperarm01.${sd}`], el = B[`lowerarm01.${sd}`];
-          const d = [pos[el][0] - pos[sh][0], pos[el][1] - pos[sh][1], pos[el][2] - pos[sh][2]];
-          const ang = Math.atan2(d[2], -d[1]);
-          turnAbout(subtree(sh), axisAngle([1, 0, 0], -(p.look.swing - 1) * ang * gaitW), pos[sh]);
+    // Step 7c: blended turns, joints placed at rest length (kinPose.ts): no stretching arms in cross-fades.
+    let { rot, pos } = (this.legacyBlend ? legacyBlendPose : blendPose)(this.anim, p.look.body, p.rowA, p.rowB, p.blend);
+    // Step 7c: a ragdoll, in today's frame; getting up blends it into the get-up clip, lined up with how it lies.
+    if (p.rag) {
+      const H = this.anim.heads[p.look.body];
+      const rp = ragdollPose(p.rag, this.skel, H);
+      const qn = this.frameQuat(p).invert();
+      const qd = qn.clone().multiply(p.ragQ);
+      const off = p.ragFeet.clone().sub(p.feet).applyQuaternion(qn);
+      const D: Q4 = [qd.x, qd.y, qd.z, qd.w];
+      const ragP = { rot: rp.rot.map((r) => qmul(D, r)), pos: rp.pos.map((x) => { const y = qrot(D, x); return [y[0] + off.x, y[1] + off.y, y[2] + off.z] as V3; }) };
+      if (p.gu) {
+        const gr = this.row(p.gu.name, p.gu.t, false);
+        const clipP = blendPose(this.anim, p.look.body, gr, gr, 0);
+        if (!p.gu.set) {
+          const r0 = this.row(p.gu.name, 0, false);
+          const c0 = blendPose(this.anim, p.look.body, r0, r0, 0);
+          const yawOf = (P: V3[]): number => Math.atan2(P[this.skel.B.neck01][0] - P[0][0], P[this.skel.B.neck01][2] - P[0][2]);
+          p.gu.yaw = yawOf(ragP.pos) - yawOf(c0.pos);
+          const turned = movePose(c0, p.gu.yaw, [0, 0, 0]);
+          p.gu.off = [ragP.pos[0][0] - turned.pos[0][0], 0, ragP.pos[0][2] - turned.pos[0][2]];
+          p.gu.set = true;
         }
-      // Talking: a listener's weight shifts slowly from foot to foot; a laugh lifts the shoulders and bobs the head.
-      if (p.group && p.mode === 'idle' && !p.speaking)
-        turnAbout(subtree(B.root), axisAngle([0, 0, 1], 0.018 * Math.sin((p.idleT / 7.5) * TAU + p.look.idlePhase * TAU)), [0, 0, 0]);
-      if (p.laughT >= 0) {
-        const env = Math.sin((Math.PI * p.laughT) / 1.4);
-        const bob = env * (0.5 + 0.5 * Math.sin(p.laughT * TAU * 4.5));
-        for (const sd of ['L', 'R']) for (const b of subtree(B[`clavicle.${sd}`])) pos[b][1] += 0.022 * bob;
-        turnAbout(subtree(B.neck02), axisAngle([1, 0, 0], -0.12 * env + 0.05 * bob), pos[B.neck02]);
-      }
-      // Lean into the turn.
-      const leanT = Math.max(-0.14, Math.min(0.14, -p.turnRate * p.speed * 0.035));
-      p.lean += (leanT - p.lean) * 0.15;
-      turnAbout(subtree(B.root), axisAngle([0, 0, 1], p.lean), [0, 0, 0]);
-      // Foot IK.
+        const s = 1 - smooth(0.4, this.dur(p.gu.name), p.gu.t);
+        const lined = movePose(clipP, p.gu.yaw * s, [p.gu.off[0] * s, 0, p.gu.off[2] * s]);
+        ({ rot, pos } = mixPoses(ragP, lined, smooth(0, 0.6, p.gu.t), this.skel, H));
+      } else ({ rot, pos } = ragP);
+    }
+    // Step 7c: the code layers live in kinPose.ts (shared with the tests); here only their inputs.
+    const sk = this.skel;
+    const B = sk.B;
+    if (ik && p.ust === ALIVE && !p.gu) {
       const q = this.frameQuat(p);
       const toWorld = (v: readonly number[]): THREE.Vector3 => new THREE.Vector3(v[0], v[1], v[2]).applyQuaternion(q).add(p.feet);
-      const groundAt = (v: readonly number[]): number => {
-        const w = toWorld(v).normalize();
-        return this.ground(w.x, w.y, w.z) - p.groundM;
-      };
-      const sides = ['L', 'R'].map((s) => {
-        const foot = B[`foot.${s}`], toe = B[`toe.${s}`];
-        const dy = Math.max(-0.45, Math.min(0.45, (groundAt(pos[foot]) + groundAt(pos[toe])) / 2));
-        return { s, foot, toe, dy };
-      });
-      const drop = Math.min(0, ...sides.map((x) => x.dy));
-      // Lower the whole body (the legs then reach down).
-      if (drop < 0) for (let b = 0; b < BONES; b++) pos[b][1] += drop;
-      for (const { s, foot, toe, dy } of sides) {
-        const hip = B[`upperleg01.${s}`], knee = B[`lowerleg01.${s}`];
-        const H = pos[hip], K = pos[knee], A = pos[foot];
-        const T: V3 = [A[0], A[1] + dy - drop, A[2]];
-        const a = Math.hypot(K[0] - H[0], K[1] - H[1], K[2] - H[2]);
-        const bl = Math.hypot(A[0] - K[0], A[1] - K[1], A[2] - K[2]);
-        const HT: V3 = [T[0] - H[0], T[1] - H[1], T[2] - H[2]];
-        const d = Math.min(a + bl - 1e-4, Math.max(Math.abs(a - bl) + 1e-4, Math.hypot(...HT)));
-        const ax: V3 = [HT[0] / Math.hypot(...HT), HT[1] / Math.hypot(...HT), HT[2] / Math.hypot(...HT)];
-        // Keep the knee's bend plane: the knee's offset from the hip-ankle line.
-        const HK: V3 = [K[0] - H[0], K[1] - H[1], K[2] - H[2]];
-        const along = HK[0] * ax[0] + HK[1] * ax[1] + HK[2] * ax[2];
-        let side: V3 = [HK[0] - ax[0] * along, HK[1] - ax[1] * along, HK[2] - ax[2] * along];
-        const sl = Math.hypot(...side);
-        side = sl > 1e-5 ? [side[0] / sl, side[1] / sl, side[2] / sl] : [0, 0, 1];
-        const cosA = (a * a + d * d - bl * bl) / (2 * a * d);
-        const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
-        const Kn: V3 = [H[0] + ax[0] * a * cosA + side[0] * a * sinA, H[1] + ax[1] * a * cosA + side[1] * a * sinA, H[2] + ax[2] * a * cosA + side[2] * a * sinA];
-        const footRot = rot[foot], toeRot = rot[toe];
-        turnAbout(subtree(hip), fromTo(HK, [Kn[0] - H[0], Kn[1] - H[1], Kn[2] - H[2]]), H);
-        const A2 = pos[foot];
-        turnAbout(subtree(knee), fromTo([A2[0] - Kn[0], A2[1] - Kn[1], A2[2] - Kn[2]], [H[0] + ax[0] * d - Kn[0], H[1] + ax[1] * d - Kn[1], H[2] + ax[2] * d - Kn[2]]), Kn);
-        // Feet keep their own turn, tilted to the slope under them while near the ground.
-        const planted = smooth(0.18, 0.06, pos[foot][1] - (body.head[foot][1] + dy));
-        const ahead: V3 = [pos[foot][0], pos[foot][1], pos[foot][2] + 0.15];
-        const side2: V3 = [pos[foot][0] + 0.15, pos[foot][1], pos[foot][2]];
-        const gz = (groundAt(ahead) - groundAt(pos[foot])) / 0.15, gx = (groundAt(side2) - groundAt(pos[foot])) / 0.15;
-        const tilt = fromTo([0, 1, 0], [-gx * planted, 1, -gz * planted]);
-        rot[foot] = qnorm(qmul(tilt, footRot));
-        rot[toe] = qnorm(qmul(tilt, toeRot));
-        const off = qrot(rot[foot], [body.head[toe][0] - body.head[foot][0], body.head[toe][1] - body.head[foot][1], body.head[toe][2] - body.head[foot][2]]);
-        pos[toe] = [pos[foot][0] + off[0], pos[foot][1] + off[1], pos[foot][2] + off[2]];
+      const leanT = Math.max(-0.14, Math.min(0.14, -p.turnRate * p.speed * 0.035));
+      p.lean += (leanT - p.lean) * 0.15;
+      let laugh: Layers['laugh'] = null;
+      if (p.laughT >= 0) {
+        const env = Math.sin((Math.PI * p.laughT) / 1.4);
+        laugh = { env, bob: env * (0.5 + 0.5 * Math.sin(p.laughT * TAU * 4.5)) };
       }
+      applyLayers(rot, pos, sk, body.head, {
+        stoop: p.look.stoop,
+        swing: p.look.swing,
+        gaitW: p.mode === 'idle' || p.mode === 'turn' ? 0 : smooth(0.3, 1, p.speed),
+        sway: p.group && p.mode === 'idle' && !p.speaking ? 0.018 * Math.sin((p.idleT / 7.5) * TAU + p.look.idlePhase * TAU) : 0,
+        laugh,
+        lean: p.lean,
+        ground: (v) => {
+          const w = toWorld(v).normalize();
+          return this.ground(w.x, w.y, w.z) - p.groundM;
+        },
+      });
       // Look-at: in a talk, a listener looks at the speaker and the speaker from one listener to the next; otherwise
       // a glance at the nearest person within 5 m, else ahead.
       let target: THREE.Vector3 | null = null;
@@ -1238,10 +1678,8 @@ export class KinView {
       p.gaze.y += (pitch - p.gaze.y) * 0.06;
       // A nod: the head dips and comes back (0.6 s).
       const nod = p.nodT >= 0 ? Math.sin((Math.PI * p.nodT) / 0.6) * (p.speaking ? 0.08 : 0.14) : 0;
-      const look = qmul(axisAngle([0, 1, 0], p.gaze.x), axisAngle([1, 0, 0], -p.gaze.y + nod));
-      const part = (k: number): Q4 => nlerp([0, 0, 0, 1], look, k);
-      turnAbout(subtree(B.neck02), part(0.4), pos[B.neck02]);
-      turnAbout([B.head], part(0.6), pos[B.head]);
+      applyLook(rot, pos, sk, p.gaze.x, p.gaze.y, nod);
+      this.strokeFx(p, rot, pos, q);
     }
     // Springs: driven by the change of speed and turning, damped.
     const k = 60, c = 9, dt = 1 / 60;
@@ -1262,11 +1700,54 @@ export class KinView {
     }
   }
 
+  /** Step 7c: this person's pose slot for the compute pass (one per person per frame); the row in the fallback. */
+  private slot(p: Person): number {
+    if (!this.gpu) return p.rowA;
+    let k = this.slotOf.get(p);
+    if (k === undefined) {
+      k = this.jobN++;
+      this.slotOf.set(p, k);
+      (this.gpu.jobs.array as Float32Array).set([p.rowA, p.rowB, p.blend, p.look.body], k * 4);
+    }
+    return k;
+  }
+
+  /**
+   * Step 7c, tools: read the compute pass's poses back and check them: the worst bone length (ratio to rest) and the
+   * largest joint difference (m) from the CPU's blendPose for the same jobs.
+   */
+  async poseCheck(renderer: THREE.WebGPURenderer): Promise<{ jobs: number; worstRatio: number; maxDiffM: number } | null> {
+    if (!this.gpu || !this.jobN) return null;
+    const n = this.jobN;
+    const jobs = (this.gpu.jobs.array as Float32Array).slice(0, n * 4);
+    const out = new Float32Array(await renderer.getArrayBufferAsync(this.gpu.read.value));
+    let worst = 1, diff = 0;
+    for (let k = 0; k < n; k++) {
+      const body = Math.round(jobs[k * 4 + 3]);
+      const H = this.anim.heads[body];
+      const pos: V3[] = [];
+      for (let b = 0; b < BONES; b++) {
+        const o = (k * TEX_W + b * 2) * 4;
+        const h = qrot([out[o], out[o + 1], out[o + 2], out[o + 3]], H[b]);
+        pos.push([h[0] + out[o + 4], h[1] + out[o + 5], h[2] + out[o + 6]]);
+      }
+      for (const r of linkRatios(H, this.anim.parents, pos)) if (Math.abs(r - 1) > Math.abs(worst - 1)) worst = r;
+      const cpu = blendPose(this.anim, body, jobs[k * 4], jobs[k * 4 + 1], jobs[k * 4 + 2]);
+      for (let b = 0; b < BONES; b++) diff = Math.max(diff, Math.hypot(cpu.pos[b][0] - pos[b][0], cpu.pos[b][1] - pos[b][1], cpu.pos[b][2] - pos[b][2]));
+    }
+    return { jobs: n, worstRatio: worst, maxDiffM: diff };
+  }
+
+  /** Step 7c: build this frame's crowd poses (call after update, before rendering). */
+  computePoses(renderer: THREE.WebGPURenderer): void {
+    if (this.gpu && this.jobN) renderer.compute(this.gpu.node);
+  }
+
   private write(b: Batch, p: Person, q: THREE.Quaternion, iA: number[], fade: number): void {
     const A = b.inst.array as Float32Array;
     const L = p.look;
     const hairPack = L.hair + 16 * L.beard + 64 * L.body;
-    const looks = Math.min(3.999, L.hairTone) + 4 * L.neck + (p.carrying ? 64 : 0);
+    const looks = Math.min(3.999, L.hairTone) + 4 * L.neck + (p.carryVis ? 64 : 0) + 128 * p.prop;
     A.set([
       p.feet.x, p.feet.y, p.feet.z, p.tribe + Math.min(0.999, L.tint),
       q.x, q.y, q.z, q.w,

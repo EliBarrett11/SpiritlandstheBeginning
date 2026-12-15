@@ -17,7 +17,7 @@ The outside sources below are used only offline by the tools. The game ships onl
   September 2020. No attribution is required; we credit MakeHuman anyway.
 - **Copies kept:** `art/src/makehuman/LICENSE.md` and `art/src/makehuman/LICENSE.ASSETS.md` (the CC0 text, as below).
 
-## CMU Graphics Lab Motion Capture Database (steps 7b, 7b2)
+## CMU Graphics Lab Motion Capture Database (steps 7b, 7b2, 7c)
 
 - **Used clips:**
 
@@ -34,6 +34,23 @@ The outside sources below are used only offline by the tools. The game ships onl
   | 140_06 | idle (step 7b2: a listener) |
   | 137_28 | "normal wait" (step 7b2: a listener) |
   | 69_16 | turn in place |
+  | 80_71 | chopping wood (step 7c: chop) |
+  | 26_10 | bend, lift (step 7c: pick up logs) |
+  | 26_09 | bend, pick up (step 7c: put down logs, the end of the take) |
+  | 62_10 | hammering sequence (step 7c: hammer) |
+  | 111_17 | pick up (step 7c: lift) |
+  | 62_21 | coiling a rope (step 7c: tie a lashing) |
+  | 79_04 | digging (step 7c: dig and level) |
+  | 23_03 | kneels, comforts another, subject B (step 7c: kneel, pray, rise) |
+  | 94_01, 94_02, 94_05 | dances, "unknown" in CMU's index (step 7c: the three Campfire dance loops) |
+  | 111_37 | wave (step 7c) |
+  | 79_69 | very happy (step 7c: celebrate) |
+  | 02_07, 02_08 | swordplay (step 7c: club ready, the two swings, block) |
+  | 90_18 | rug-pull fall (step 7c: knocked down backwards, die a) |
+  | 140_01 | get up, face down (step 7c) |
+  | 140_08 | get up from lying on the back (step 7c) |
+  | 77_02 (again) | standing (step 7c: the base for point, flinch, knocked down forwards, die b and drown, shaped by code layers) |
+  | 35_18, 35_01 (again) | run, walk (step 7c: the base for the panic run and wading, shaped by code layers) |
 
   They are in `art/src/cmu/`, as BVH.
 - **Where from:**

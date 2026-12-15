@@ -61,6 +61,34 @@ export const ORDER_NONE = 0;
 export const ORDER_MOVE = 1;
 export const ORDER_WANDER = 2;
 export const ORDER_TASK = 3;
+/** Step 7c: a debug action (walk to a place, then do the thing there until the next order). */
+export const ORDER_ACT = 4;
+
+/** Step 7c: what a unit is doing to its body. */
+export const ALIVE = 0;
+/** Thrown by a blast: flying to where the rules say it lands. */
+export const FLYING = 1;
+/** On the ground after a fall, getting up when stateT runs out. */
+export const DOWN = 2;
+/** Dead on the ground (gone after UNIT_RULES.deadTicks). */
+export const DEAD = 3;
+/** Drowned in deep water (gone after UNIT_RULES.drownTicks; no body). */
+export const DROWNED = 4;
+export const STATE_NAMES = ['alive', 'flying', 'down', 'dead', 'drowned'] as const;
+
+/** Step 7c, debug actions (ORDER_ACT). */
+export const DO_NONE = 0;
+export const DO_CHOP = 1;
+export const DO_BUILD = 2;
+export const DO_LEVEL = 3;
+export const DO_PRAY = 4;
+export const DO_DANCE = 5;
+export const DO_FIGHT = 6;
+export const DO_FLEE = 7;
+export const DO_NAMES = ['none', 'chop', 'build', 'level', 'pray', 'dance', 'fight', 'flee'] as const;
+/** A sparring partner's reaction to a swing. */
+export const REACT_BLOCK = 1;
+export const REACT_FLINCH = 2;
 
 /** Village life: what a Kin is doing (step 7b2). */
 export const ACT_IDLE = 0;
@@ -98,8 +126,33 @@ export const UNIT_RULES = {
   stuckTicks: 20,
   /** Slows down over the last metre. */
   slowWithin: unitsFromCm(100),
-  /** Never onto ground lower than this (the sea and lake shallows). */
+  /** Village life keeps off ground lower than this (the sea and lake shallows). */
   waterCm: 15,
+  // ---- step 7c
+  /** Water deeper than this kills any unit that ends up in it (walked, pushed, blasted or landed); shallower is waded. */
+  deepCm: 90,
+  /** Wading: speed in per cent (ground below sea level). */
+  wadePct: 60,
+  /** Debug blast: radius; thrown flyMin..flyMax away (more near the centre) over flyTicks; within killR it kills. */
+  blastR: unitsFromCm(600),
+  flyMin: unitsFromCm(150),
+  flyMax: unitsFromCm(450),
+  flyTicks: 8,
+  killR: unitsFromCm(120),
+  /** Ticks on the ground before standing (the get-up clips take about 4 s of it); dead bodies stay deadTicks; drowning drownTicks. */
+  downTicks: 60,
+  deadTicks: 200,
+  drownTicks: 15,
+  /** Debug actions: places in a ring round the target, at least ringGap apart; fleeing runs fleeDist away. */
+  ringGap: unitsFromCm(95),
+  fleeDist: unitsFromCm(1500),
+  /** Sparring: partners stand fightGap apart (fightDummy from a dummy) and swing every swingTicks; a block 2 times in 3. */
+  fightGap: unitsFromCm(150),
+  fightDummy: unitsFromCm(115),
+  swingTicks: [24, 40],
+  /** Builders add this much progress (of 1000) every buildEvery ticks (the 6b debug progress). */
+  buildStep: 6,
+  buildEvery: 30,
   /** Uphill: speed x (1000 - grade x uphillK / 1000) per mille, grade in per mille, never below minUphill. */
   uphillK: 700,
   minUphill: 450,
@@ -157,9 +210,20 @@ export type UnitCommand =
   /** Toggles carrying (debug: a log bundle on the shoulder). */
   | { readonly kind: 'toggleCarry'; readonly ids: readonly number[] }
   /** Village life on or off. */
-  | { readonly kind: 'wander'; readonly ids: readonly number[]; readonly on: boolean };
+  | { readonly kind: 'wander'; readonly ids: readonly number[]; readonly on: boolean }
+  /**
+   * Step 7c, debug: an action (DO_*) at a target (sphere position). The units take places in a ring round it (radius
+   * ringCm, wider if they don't fit) facing it, and do the thing there: chop (the target is a trunk), build or level
+   * (a Hut plot; building adds the 6b debug progress to Hut buildingId), pray, dance. Fight: pairs spar (by id), an odd
+   * one spars a dummy at the target. Flee: each runs fleeDist straight away from the target. Changes nothing else.
+   */
+  | { readonly kind: 'act'; readonly ids: readonly number[]; readonly act: number; readonly target: readonly [number, number, number]; readonly ringCm?: number; readonly buildingId?: number }
+  /** Step 7c, debug: a blast at a point (sphere position): every unit within blastR is thrown away from it. */
+  | { readonly kind: 'blast'; readonly centre: readonly [number, number, number] }
+  /** Step 7c, debug and tests: talk; the units stand where they are and start a talk group (village life). */
+  | { readonly kind: 'talk'; readonly ids: readonly number[] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'taskRun', 'toggleCarry', 'wander']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk']);
 
 export interface Unit {
   readonly id: number;
@@ -206,6 +270,28 @@ export interface Unit {
   /** Closest it has been to its target, and ticks since that improved. */
   best: number;
   stuck: number;
+  // ---- step 7c
+  /** ALIVE, FLYING, DOWN, DEAD or DROWNED, and ticks left in it. */
+  state: number;
+  stateT: number;
+  /** A throw: from, where it lands, and whether the blast killed it. */
+  readonly from: [number, number, number];
+  readonly land: [number, number, number];
+  killed: boolean;
+  /** Debug action (DO_*), whether it has arrived and is doing it, what it works on (a Hut id, else -1). */
+  act: number;
+  acting: boolean;
+  actId: number;
+  /** Sparring: partner (unit id, 0 = a dummy), the tick its last swing started (-1 none) and which (0 / 1), the tick
+   * of its last reaction (-1 none) and which (REACT_*), and the earliest tick of its next swing. */
+  foe: number;
+  swing: number;
+  swingKind: number;
+  react: number;
+  reactKind: number;
+  nextSwing: number;
+  /** Ground under it is below sea level (wading). */
+  wading: boolean;
 }
 
 /** A talk group (step 7b2). */
@@ -237,7 +323,7 @@ function tangent(v: readonly number[], p: readonly number[]): V {
   return [v[0] - Math.trunc((p[0] * s) / R), v[1] - Math.trunc((p[1] * s) / R), v[2] - Math.trunc((p[2] * s) / R)];
 }
 /** Puts a point back on the sphere. */
-function onSphere(p: readonly number[]): V {
+export function onSphere(p: readonly number[]): V {
   return scaleTo(p, R);
 }
 /** Cross product scaled down by R (for a tangent perpendicular to h at p: cross(p, h) / R has h's length). */
@@ -414,6 +500,8 @@ export class Units {
   version = 0;
   /** Ticks stepped. */
   private tickNo = 0;
+  /** Step 7c: the ground mix's reach (units): about a grid step and a third. */
+  private readonly cell: number;
   // ---- village life (step 7b2)
   /** Per point: the village whose friendly area it is in, or -1. */
   readonly safe: Int8Array;
@@ -435,6 +523,10 @@ export class Units {
   ) {
     this.rng = new Rng((seed ^ 0x4b1e7) | 0);
     this.head = new Int32Array(this.graph.count).fill(-1);
+    {
+      const g0 = this.graph, n0 = g0.nList[g0.nStart[0]];
+      this.cell = Math.trunc((isqrt(dist2([g0.pos[0], g0.pos[1], g0.pos[2]], [g0.pos[n0 * 3], g0.pos[n0 * 3 + 1], g0.pos[n0 * 3 + 2]])) * 4) / 3);
+    }
     this.fixed = new ObstacleMap(this.graph);
     this.huts = new ObstacleMap(this.graph);
     const g = this.graph;
@@ -543,8 +635,9 @@ export class Units {
   }
 
   /** Whether a body could stand at p (dry ground, clear of obstacles). */
-  private free(p: readonly number[], point: number, margin: number): boolean {
-    if (this.heightAt(point) < UNIT_RULES.waterCm) return false;
+  private free(p: readonly number[], point: number, margin: number, wet = false): boolean {
+    // Step 7c: orders may stand in shallow water (wet), never in deep.
+    if (wet ? this.deep(p, point) : this.heightAt(point) < UNIT_RULES.waterCm) return false;
     for (const map of [this.fixed, this.huts])
       for (const o of map.near(point)) {
         const rr = map.r[o] + UNIT_RULES.bodyR + margin;
@@ -588,6 +681,8 @@ export class Units {
       strollSpeed: Math.trunc((UNIT_RULES.stroll * (100 - UNIT_RULES.strollVar + this.rng.nextInt(2 * UNIT_RULES.strollVar + 1))) / 100),
       wh: [0, 0, 0], press: 0, chatCool: 0, retry: 0,
       point, best: 0, stuck: 0,
+      state: ALIVE, stateT: 0, from: [0, 0, 0], land: [0, 0, 0], killed: false,
+      act: DO_NONE, acting: false, actId: -1, foe: 0, swing: -1, swingKind: 0, react: -1, reactKind: 0, nextSwing: 0, wading: false,
     };
     this.list.push(u);
     return u;
@@ -632,7 +727,8 @@ export class Units {
       }
       case 'moveUnits': {
         const t = onSphere(cmd.target);
-        const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u);
+        const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE);
+        for (const u of us) this.stopAct(u);
         // Nearest unit takes the nearest place (fewer crossings), ties by id.
         us.sort((a, b) => dist2(a.p, t) - dist2(b.p, t) || a.id - b.id);
         const e = this.basis(t);
@@ -646,7 +742,7 @@ export class Units {
             const q = this.offset(t, e, a + this.jitter(UNIT_RULES.groupJitter), b + this.jitter(UNIT_RULES.groupJitter));
             const point = this.graph.nearest(q, start);
             start = point;
-            if (this.free(q, point, 0)) {
+            if (this.free(q, point, 0, true)) {
               p = q;
               break;
             }
@@ -661,7 +757,8 @@ export class Units {
       case 'taskRun':
         for (const id of cmd.ids) {
           const u = this.byId(id);
-          if (!u) continue;
+          if (!u || u.state !== ALIVE) continue;
+          this.stopAct(u);
           const v = u.village % this.terrain.villages.length;
           const t = this.pickPlace(u, v, unitsFromCm(1500), unitsFromCm(3000));
           if (!t) continue;
@@ -677,10 +774,27 @@ export class Units {
           if (u) u.carrying = !u.carrying;
         }
         break;
+      case 'act':
+        this.startAct(cmd);
+        break;
+      case 'blast':
+        this.blast(cmd.centre);
+        break;
+      case 'talk': {
+        const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE);
+        for (const u of us) {
+          this.stopAct(u);
+          if (u.order !== ORDER_WANDER) this.enterLife(u);
+        }
+        // The first starts a group with those standing near; the rest join it (startTalk gathers within partnerR).
+        for (const u of us) if (!u.group) this.startTalk(u);
+        break;
+      }
       case 'wander':
         for (const id of cmd.ids) {
           const u = this.byId(id);
-          if (!u) continue;
+          if (!u || u.state !== ALIVE) continue;
+          this.stopAct(u);
           if (cmd.on) {
             if (u.order !== ORDER_WANDER) this.enterLife(u);
           } else {
@@ -689,6 +803,192 @@ export class Units {
           }
         }
         break;
+    }
+  }
+
+  // ---------------------------------------------------------------- step 7c: actions, blasts, water
+  /** Ground height (cm) under p: a tent-weighted mix of its grid point and the neighbours (smoother than the point). */
+  groundCm(p: readonly number[], point: number): number {
+    const g = this.graph;
+    let sw = 0, sh = 0;
+    const add = (q: number): void => {
+      const w = Math.max(0, this.cell - isqrt(dist2(p, [g.pos[q * 3], g.pos[q * 3 + 1], g.pos[q * 3 + 2]])));
+      sw += w;
+      sh += w * this.heightAt(q);
+    };
+    add(point);
+    for (let n = g.nStart[point]; n < g.nStart[point + 1]; n++) add(g.nList[n]);
+    return sw ? Math.trunc(sh / sw) : this.heightAt(point);
+  }
+
+  /** Whether p (on grid point point) is in deep water. */
+  deep(p: readonly number[], point: number): boolean {
+    return this.groundCm(p, point) < -UNIT_RULES.deepCm;
+  }
+
+  private stopAct(u: Unit): void {
+    u.act = DO_NONE;
+    u.acting = false;
+    u.actId = -1;
+    u.foe = 0;
+    u.swing = u.react = -1;
+  }
+
+  private startAct(cmd: Extract<UnitCommand, { kind: 'act' }>): void {
+    const RU = UNIT_RULES;
+    const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE);
+    if (!us.length) return;
+    const t = onSphere(cmd.target);
+    const e = this.basis(t);
+    for (const u of us) {
+      this.leaveLife(u);
+      this.stopAct(u);
+      u.act = cmd.act;
+      u.order = ORDER_ACT;
+      u.running = true;
+    }
+    if (cmd.act === DO_FLEE) {
+      for (const u of us) {
+        let away = scaleTo(tangent([u.p[0] - t[0], u.p[1] - t[1], u.p[2] - t[2]], u.p), Q);
+        if (!len(away)) away = [-u.h[0], -u.h[1], -u.h[2]];
+        this.setTarget(u, onSphere([u.p[0] + Math.trunc((away[0] * RU.fleeDist) / Q), u.p[1] + Math.trunc((away[1] * RU.fleeDist) / Q), u.p[2] + Math.trunc((away[2] * RU.fleeDist) / Q)]));
+      }
+      return;
+    }
+    // A ring of places round the target, each facing it, nearest unit to the nearest place.
+    const place = (n: number, rCm: number, k: number): V => {
+      const r = Math.max(unitsFromCm(rCm), Math.trunc((n * RU.ringGap * 1000) / 6283));
+      const a = Math.trunc((k * 60) / n) % 60;
+      return this.offset(t, e, Math.trunc((r * COS60[a]) / 1000), Math.trunc((r * COS60[(a + 45) % 60]) / 1000));
+    };
+    if (cmd.act === DO_FIGHT) {
+      // Pairs by id spar face to face along the line between them; an odd one out spars the dummy at the target.
+      us.sort((a, b) => a.id - b.id);
+      for (let k = 0; k + 1 < us.length; k += 2) {
+        const a = us[k], b = us[k + 1];
+        const mid = onSphere([(a.p[0] + b.p[0]) >> 1, (a.p[1] + b.p[1]) >> 1, (a.p[2] + b.p[2]) >> 1]);
+        let dir = scaleTo(tangent([b.p[0] - a.p[0], b.p[1] - a.p[1], b.p[2] - a.p[2]], mid), Q);
+        if (!len(dir)) dir = scaleTo(tangent(e[0], mid), Q);
+        const h = RU.fightGap >> 1;
+        this.setTarget(a, onSphere([mid[0] - Math.trunc((dir[0] * h) / Q), mid[1] - Math.trunc((dir[1] * h) / Q), mid[2] - Math.trunc((dir[2] * h) / Q)]));
+        this.setTarget(b, onSphere([mid[0] + Math.trunc((dir[0] * h) / Q), mid[1] + Math.trunc((dir[1] * h) / Q), mid[2] + Math.trunc((dir[2] * h) / Q)]));
+        a.foe = b.id;
+        b.foe = a.id;
+        a.face[0] = b.target[0]; a.face[1] = b.target[1]; a.face[2] = b.target[2];
+        b.face[0] = a.target[0]; b.face[1] = a.target[1]; b.face[2] = a.target[2];
+        a.nextSwing = this.tickNo + 10;
+        b.nextSwing = this.tickNo + 10 + RU.swingTicks[0];
+      }
+      if (us.length % 2) {
+        const u = us[us.length - 1];
+        this.setTarget(u, place(1, 115, 0));
+        u.face[0] = t[0]; u.face[1] = t[1]; u.face[2] = t[2];
+        u.nextSwing = this.tickNo + 10;
+      }
+      return;
+    }
+    const n = us.length;
+    const ringCm = cmd.ringCm ?? 250;
+    const slots = Array.from({ length: n }, (_, k) => place(n, ringCm, k));
+    const free = slots.map(() => true);
+    us.sort((a, b) => a.id - b.id);
+    for (const u of us) {
+      let best = -1;
+      for (let k = 0; k < n; k++) if (free[k] && (best < 0 || dist2(u.p, slots[k]) < dist2(u.p, slots[best]))) best = k;
+      free[best] = false;
+      this.setTarget(u, slots[best]);
+      u.face[0] = t[0]; u.face[1] = t[1]; u.face[2] = t[2];
+      u.actId = cmd.buildingId ?? -1;
+    }
+  }
+
+  /** Throws every standing unit within blastR away from c: where it lands is decided here, now. */
+  private blast(c: readonly number[]): void {
+    const RU = UNIT_RULES;
+    for (const u of this.list) {
+      if (u.state !== ALIVE && u.state !== DOWN) continue;
+      const d2v = dist2(u.p, c);
+      if (d2v >= RU.blastR * RU.blastR) continue;
+      const d = isqrt(d2v);
+      let dir = scaleTo(tangent([u.p[0] - c[0], u.p[1] - c[1], u.p[2] - c[2]], u.p), Q);
+      if (!len(dir)) dir = [-u.h[0], -u.h[1], -u.h[2]];
+      const fly = RU.flyMin + Math.trunc(((RU.flyMax - RU.flyMin) * (RU.blastR - d)) / RU.blastR);
+      this.leaveLife(u);
+      this.stopAct(u);
+      u.order = ORDER_NONE;
+      u.running = false;
+      u.speed = 0;
+      u.state = FLYING;
+      u.stateT = RU.flyTicks;
+      u.killed = d < RU.killR;
+      u.from[0] = u.p[0]; u.from[1] = u.p[1]; u.from[2] = u.p[2];
+      const l = onSphere([u.p[0] + Math.trunc((dir[0] * fly) / Q), u.p[1] + Math.trunc((dir[1] * fly) / Q), u.p[2] + Math.trunc((dir[2] * fly) / Q)]);
+      u.land[0] = l[0]; u.land[1] = l[1]; u.land[2] = l[2];
+    }
+  }
+
+  /** Ends a unit's life in deep water: the drown (no body). */
+  private drown(u: Unit): void {
+    this.leaveLife(u);
+    this.stopAct(u);
+    u.order = ORDER_NONE;
+    u.speed = 0;
+    u.state = DROWNED;
+    u.stateT = UNIT_RULES.drownTicks;
+  }
+
+  /** Thrown, down, dead and drowned units: the throw, landing, getting up, and removal. Before moving. */
+  private bodyTick(): void {
+    const RU = UNIT_RULES;
+    for (const u of this.list) {
+      if (u.state === ALIVE) continue;
+      if (u.state === FLYING) {
+        const k = RU.flyTicks - u.stateT + 1;
+        const np = onSphere([u.from[0] + Math.trunc(((u.land[0] - u.from[0]) * k) / RU.flyTicks), u.from[1] + Math.trunc(((u.land[1] - u.from[1]) * k) / RU.flyTicks), u.from[2] + Math.trunc(((u.land[2] - u.from[2]) * k) / RU.flyTicks)]);
+        u.p[0] = np[0]; u.p[1] = np[1]; u.p[2] = np[2];
+        u.point = this.graph.nearest(u.p, u.point);
+        if (--u.stateT > 0) continue;
+        // Landed.
+        if (this.deep(u.p, u.point)) this.drown(u);
+        else if (u.killed) {
+          u.state = DEAD;
+          u.stateT = RU.deadTicks;
+        } else {
+          u.state = DOWN;
+          u.stateT = RU.downTicks;
+        }
+      } else if (--u.stateT <= 0) {
+        if (u.state === DOWN) {
+          u.state = ALIVE;
+          if (this.safe[u.point] === u.village) this.enterLife(u);
+        }
+      }
+    }
+    // The dead and drowned are gone when their time is up.
+    let w = 0;
+    for (const u of this.list) if (!((u.state === DEAD || u.state === DROWNED) && u.stateT <= 0)) this.list[w++] = u;
+    this.list.length = w;
+  }
+
+  /** Debug actions: on arrival the unit does the thing; builders add progress; sparring partners trade swings. */
+  private actTick(): void {
+    const RU = UNIT_RULES;
+    for (const u of this.list) {
+      if (u.order !== ORDER_ACT || !u.acting || u.state !== ALIVE) continue;
+      if (u.act === DO_BUILD && u.actId >= 0 && (this.tickNo + u.id) % RU.buildEvery === 0)
+        this.buildings.apply({ kind: 'advance', id: u.actId, amount: RU.buildStep });
+      if (u.act !== DO_FIGHT || this.tickNo < u.nextSwing) continue;
+      const w = u.foe ? this.byId(u.foe) : undefined;
+      if (u.foe && (!w || w.state !== ALIVE || !w.acting || w.act !== DO_FIGHT)) continue;
+      // A swing; the partner blocks (2 in 3) or flinches when it lands (6 ticks in), and swings back after.
+      u.swing = this.tickNo;
+      u.swingKind = this.rng.nextInt(2);
+      u.nextSwing = this.tickNo + this.between(RU.swingTicks as unknown as [number, number]) * (w ? 2 : 1);
+      if (w) {
+        w.react = this.tickNo + 6;
+        w.reactKind = this.rng.nextInt(3) < 2 ? REACT_BLOCK : REACT_FLINCH;
+        w.nextSwing = Math.max(w.nextSwing, this.tickNo + this.between(RU.swingTicks as unknown as [number, number]));
+      }
     }
   }
 
@@ -1032,14 +1332,20 @@ export class Units {
   }
 
   private bucket(): void {
-    for (const u of this.list) this.head[u.point] = -1;
+    // Step 7c: clear the points filled last time (units can be removed, or thrown off their point, in between).
+    for (const pt of this.filled) this.head[pt] = -1;
+    this.filled.length = 0;
     this.next.length = this.list.length;
     for (let k = 0; k < this.list.length; k++) {
       const u = this.list[k];
+      // Step 7c: bodies on the ground or in the air don't push or block.
+      if (u.state !== ALIVE) continue;
+      if (this.head[u.point] < 0) this.filled.push(u.point);
       this.next[k] = this.head[u.point];
       this.head[u.point] = k;
     }
   }
+  private readonly filled: number[] = [];
 
   /** Calls fn(index) for every unit on point `point` and its neighbours. */
   private forNear(point: number, fn: (k: number) => void): void {
@@ -1066,18 +1372,26 @@ export class Units {
 
   step(): void {
     this.refreshHuts();
+    this.bodyTick();
     this.bucket();
     this.lifeTick();
+    this.actTick();
     const RU = UNIT_RULES;
     const list = this.list;
     // ---- decide and move
     for (let k = 0; k < list.length; k++) {
       const u = list[k];
+      if (u.state !== ALIVE) {
+        u.action = IDLE;
+        continue;
+      }
       let goal: V = [0, 0, 0];
       let want = 0;
       let shuffleIn: V | null = null;
+      // Step 7c: the last metre and a half to an action's place (beside a trunk, a wall): obstacles only push on contact.
+      let obstacleSpace: number = RU.obstacleSpace;
       const life = u.order === ORDER_WANDER;
-      const moving = u.order === ORDER_MOVE || u.order === ORDER_TASK || (life && u.walking);
+      const moving = u.order === ORDER_MOVE || u.order === ORDER_TASK || (u.order === ORDER_ACT && !u.acting) || (life && u.walking);
       if (moving) {
         const to = tangent([u.target[0] - u.p[0], u.target[1] - u.p[1], u.target[2] - u.p[2]], u.p);
         const d = len(to);
@@ -1086,15 +1400,26 @@ export class Units {
           u.stuck = 0;
         } else u.stuck++;
         // A talker goes right to its place in the ring (others stop within RU.arrive of where they were sent).
-        const arriveR = life && u.activity === ACT_TALK ? RU.talkArrive : RU.arrive;
+        // Talkers and actions go right to their place (others stop within RU.arrive of where they were sent).
+        const precise = (life && u.activity === ACT_TALK) || u.order === ORDER_ACT;
+        const arriveR = precise ? RU.talkArrive : RU.arrive;
+        if (u.order === ORDER_ACT && d < RU.arriveNear / 2) obstacleSpace = 0;
         if (d <= arriveR || (d <= RU.arriveNear && u.stuck > RU.stuckTicks) || u.stuck > RU.stuckTicks * 6) {
           // Arrived (or as close as the crowd lets it).
           if (u.order === ORDER_MOVE) {
             u.order = ORDER_NONE;
             u.running = false;
           } else if (u.order === ORDER_TASK) this.enterLife(u);
-          else this.arrived(u);
-        } else if (life && u.activity === ACT_TALK && d < 2 * RU.slotSlack) {
+          else if (u.order === ORDER_ACT) {
+            // Step 7c: there; flee ends (back to village life at home, else stands), the rest start their action.
+            u.running = false;
+            if (u.act === DO_FLEE) {
+              this.stopAct(u);
+              u.order = ORDER_NONE;
+              if (this.safe[u.point] === u.village) this.enterLife(u);
+            } else u.acting = true;
+          } else this.arrived(u);
+        } else if (precise && d < 2 * RU.slotSlack) {
           // The last few steps into a ring place: shuffle straight in (a slow walker circles a spot it can't turn onto).
           shuffleIn = scaleTo(to, Math.min(d, 2 * RU.sidestep));
         } else {
@@ -1143,7 +1468,7 @@ export class Units {
       for (const map of [this.fixed, this.huts])
         for (const o of map.near(u.point)) {
           const c = [map.x[o], map.y[o], map.z[o]];
-          const reachO = map.r[o] + RU.bodyR + RU.obstacleSpace;
+          const reachO = map.r[o] + RU.bodyR + obstacleSpace;
           for (const [q, wgt] of [[u.p, 2], [ahead, 1]] as const) {
             const dx = q[0] - c[0], dy = q[1] - c[1], dz = q[2] - c[2];
             const d2v = dx * dx + dy * dy + dz * dz;
@@ -1211,6 +1536,9 @@ export class Units {
           if (grade > 0) want = Math.trunc((want * Math.max(RU.minUphill, 1000 - Math.trunc((grade * RU.uphillK) / 1000))) / 1000);
         }
       }
+      // Step 7c: wading (ground below sea level) is slower.
+      u.wading = this.groundCm(u.p, u.point) < 0;
+      if (u.wading) want = Math.trunc((want * RU.wadePct) / 100);
       // Speed changes smoothly.
       if (u.speed < want) u.speed = Math.min(want, u.speed + RU.accel);
       else u.speed = Math.max(want, u.speed - Math.trunc((RU.accel * 3) / 2));
@@ -1219,8 +1547,9 @@ export class Units {
       if (step) {
         const np = onSphere([u.p[0] + step[0], u.p[1] + step[1], u.p[2] + step[2]]);
         const point = this.graph.nearest(np, u.point);
-        if (this.heightAt(point) < RU.waterCm || (life && this.safe[point] !== u.village)) {
-          // Never into the water, and village life never leaves the friendly area: stop (a stroller stands instead).
+        if (this.deep(np, point) || (life && this.safe[point] !== u.village)) {
+          // Never walks into deep water (step 7c: shallow water is waded), and village life never leaves the friendly
+          // area: stop (a stroller stands instead).
           u.speed = 0;
           if (life && u.walking) this.arrived(u);
         } else {
@@ -1243,6 +1572,7 @@ export class Units {
       for (let k = 0; k < list.length; k++) {
         const u = list[k];
         pinned[k] = 0;
+        if (u.state !== ALIVE) continue;
         for (const map of [this.fixed, this.huts])
           for (const o of map.near(u.point)) {
             const c = [map.x[o], map.y[o], map.z[o]];
@@ -1258,11 +1588,14 @@ export class Units {
             u.p[0] = np[0]; u.p[1] = np[1]; u.p[2] = np[2];
           }
         u.point = this.graph.nearest(u.p, u.point);
+        // Step 7c: someone doing an action holds its place (others step round it).
+        if (u.order === ORDER_ACT && u.acting) pinned[k] = 1;
       }
       this.bucket();
       let moved = 0;
       for (let k = 0; k < list.length; k++) {
         const u = list[k];
+        if (u.state !== ALIVE) continue;
         this.forNear(u.point, (o) => {
           if (o <= k) return;
           const w = list[o];
@@ -1291,6 +1624,8 @@ export class Units {
       if (!moved) break;
       this.bucket();
     }
+    // Step 7c: a unit that ends the tick in deep water (pushed there, or the ground changed under it) drowns.
+    for (const u of list) if ((u.state === ALIVE || u.state === DOWN) && this.deep(u.p, u.point)) this.drown(u);
     this.tickNo++;
     this.version++;
   }
@@ -1330,6 +1665,7 @@ export class Units {
       mix(u.id); mix(u.p[0]); mix(u.p[1]); mix(u.p[2]); mix(u.h[0]); mix(u.h[1]); mix(u.h[2]);
       mix(u.speed); mix(u.action); mix(u.order); mix(u.wait); mix(u.carrying ? 1 : 0); mix(u.running ? 1 : 0); mix(u.appearance);
       mix(u.activity); mix(u.group); mix(u.speaking ? 1 : 0);
+      mix(u.state); mix(u.stateT); mix(u.act); mix(u.acting ? 1 : 0); mix(u.swing); mix(u.react);
     }
     mix(this.groups.size);
     mix(this.rng.getState());

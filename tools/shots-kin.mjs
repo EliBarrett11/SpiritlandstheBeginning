@@ -6,13 +6,14 @@
 // Step 7b2 adds: walkgroup (the walking group beside 7b's), singlewalk (viewer video: walk, jog, stop, turn), and in
 // the game with 100 Kin: life (village life at the closest zoom), talking (a pair, then a group of 4) and taskrun (6 Kin
 // given a move order) videos.
-// ONLY=turnaround,compare,slope,lods,group,walkgroup,detail,crowd,carry,golden,night,video,singlewalk,life,talking,taskrun runs a subset.
+// Step 7c adds: arms (the noodle-arm fix: arms-before-after.png and video-arms.webm, in the viewer).
+// ONLY=arms,turnaround,compare,slope,lods,group,walkgroup,detail,crowd,carry,golden,night,video,singlewalk,life,talking,taskrun runs a subset.
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launchBrowser, openGame, startPreview } from './launch.mjs';
 
-const STEP = process.env.STEP || 'step-07b2';
+const STEP = process.env.STEP || 'step-07c';
 const dir = `docs/shots/${STEP}`;
 mkdirSync(dir, { recursive: true });
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
@@ -38,7 +39,7 @@ try {
   browser = launched.browser;
 
   // ---- The unit viewer ----
-  if (want('turnaround') || want('compare') || want('slope') || want('lods') || want('singlewalk')) {
+  if (want('turnaround') || want('compare') || want('slope') || want('lods') || want('singlewalk') || want('arms') || want('clips')) {
     const { page, errors } = await openGame(browser, 'view=unit&perf=0');
     await hidePanels(page);
     await page.evaluate((h) => window.__game.kin.view({ hour: h }), GOLDEN);
@@ -126,6 +127,67 @@ try {
       await page.screencast.stop();
       await view({ facing: 0 }, 300);
       console.log(`Saved ${dir}/video-single-walk.webm`);
+    }
+    if (want('clips')) {
+      // Step 7c: every new clip at six moments, side-on (a sheet per group of clips).
+      const names = await page.evaluate(() => window.__game.kin.clipNames());
+      const fresh = names.slice(names.indexOf('chop'), names.indexOf('drown') + 1);
+      const only7c = process.env.CLIPS ? process.env.CLIPS.split(',') : fresh;
+      const cw = 300, chh = 520;
+      const crop7 = { left: Math.round(W / 2 - 600), top: 120, width: 1200, height: 1240 };
+      const rows = [];
+      for (const name of only7c) {
+        const meta = await page.evaluate((n) => window.__game.kin.clipInfo(n), name);
+        const tiles = [];
+        for (let k = 0; k < 6; k++) {
+          const t = ((meta.frames - 1) / 30) * (k / 5);
+          await page.evaluate((t) => window.__game.kin.setViewerFix({ t }), t);
+          const yaw = name.startsWith('get-up') || name.startsWith('knock') || name.startsWith('die') ? 90 : 70;
+          tiles.push(await sharp(await grab({ ...BASE, ...people[0][1], clip: names.indexOf(name) + 1, yaw, dist: 5.2, height: 0.9, lod: 0 })).resize(cw, chh, { fit: 'cover' }).png().toBuffer());
+        }
+        const label = Buffer.from(`<svg width="${cw * 6}" height="28"><rect width="100%" height="100%" fill="#111"/><text x="8" y="20" font-size="18" font-family="monospace" fill="#eee">${name} (${meta.source}${meta.post ? ', code: ' + meta.post : ''}) ${meta.frames} frames</text></svg>`);
+        rows.push(await sharp({ create: { width: cw * 6, height: chh + 28, channels: 3, background: '#000' } })
+          .composite([{ input: label, left: 0, top: 0 }, ...tiles.map((t, i) => ({ input: t, left: i * cw, top: 28 }))]).png().toBuffer());
+      }
+      await page.evaluate(() => window.__game.kin.setViewerFix(null));
+      for (let g = 0; g < rows.length; g += 6) {
+        const part = rows.slice(g, g + 6);
+        const file = `${dir}/clips-${g / 6 + 1}.png`;
+        await sharp({ create: { width: cw * 6, height: (chh + 28) * part.length, channels: 3, background: '#000' } })
+          .composite(part.map((r, i) => ({ input: r, left: 0, top: i * (chh + 28) }))).png().toFile(file);
+        console.log(`Saved ${file}`);
+      }
+    }
+    if (want('arms')) {
+      // Step 7c, the noodle-arm fix. A before/after of the worst cross-fade (idle-a into talk-a, half way, 0.7 s in:
+      // with the old blend the right arm was 3.3 times its length), then a video side-on and front-on: talk, the fade
+      // into listen, listen, walk, jog and stop.
+      const fixed = async (legacy) => {
+        await page.evaluate((l) => { window.__game.kin.setLegacyBlend(l); window.__game.kin.setViewerFix({ t: 0.7, fade: 'talk-a', w: 0.5 }); }, legacy);
+        return grab({ ...BASE, ...people[0][1], clip: 1, yaw: 20, dist: 3.6, height: 1.1, lod: 0 });
+      };
+      const before = await fixed(true), after = await fixed(false);
+      await page.evaluate(() => { window.__game.kin.setLegacyBlend(false); window.__game.kin.setViewerFix(null); });
+      await sharp({ create: { width: crop.width * 2, height: crop.height, channels: 3, background: '#000' } })
+        .composite([{ input: before, left: 0, top: 0 }, { input: after, left: crop.width, top: 0 }])
+        .png().toFile(`${dir}/arms-before-after.png`);
+      console.log(`Saved ${dir}/arms-before-after.png (left: the old blend, right: 7c)`);
+      await view({ ...BASE, ...people[0][1], clip: 9, yaw: 90, dist: 4.6, height: 1.0, lod: 0, speed: 0 }, 1500);
+      await page.screencast.start({ path: `${dir}/video-arms.webm`, size: { width: 1280, height: 720 }, fps: 30 });
+      for (const yaw of [90, 0]) {
+        await view({ yaw, clip: 9 }, 2500);
+        // The talk-to-listen fade, slowed down to 1.5 s.
+        for (let w = 0; w <= 1.0001; w += 0.05) {
+          await page.evaluate((w) => window.__game.kin.setViewerFix({ t: 1.2 + w * 1.5, fade: 'listen-b', w }), w);
+          await sleep(75);
+        }
+        await page.evaluate(() => window.__game.kin.setViewerFix(null));
+        await view({ clip: 11 }, 2000);
+        await view({ clip: 0, speed: 0 }, 600);
+        for (const [speed, ms] of [[1.3, 2200], [2.6, 2400], [1.3, 1200], [0, 2200]]) await view({ speed }, ms);
+      }
+      await page.screencast.stop();
+      console.log(`Saved ${dir}/video-arms.webm`);
     }
     if (errors.length) console.log('Viewer console:\n' + errors.slice(0, 10).join('\n'));
     await page.context().close();

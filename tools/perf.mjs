@@ -170,16 +170,55 @@ try {
     ['mid', () => { const g = window.__game; g.setView({ dir: g.villages[0], altitude: 70, heading: 250 }); }],
     ['planet', () => { const g = window.__game; g.setView({ dir: g.villages[0], altitude: 1e9, heading: 0 }); }],
   ];
+  // Step 7c: the 400 Kin at work: groups of 25 (nearest the village first) chop, build, level, pray, dance, fight
+  // and flee; the rest live their village life. The 'mixed' views also throw a blast at the village centre every
+  // 4 s while they record (about 20 ragdolls at once at the close view).
+  const startMixed = () => {
+    const g = window.__game, k = g.kin, v0 = g.villages[0];
+    const list = k.list().map((u, i) => ({ id: u.id, d: g.standInDir(i) }));
+    list.sort((a, b) => (b.d[0] * v0[0] + b.d[1] * v0[1] + b.d[2] * v0[2]) - (a.d[0] * v0[0] + a.d[1] * v0[1] + a.d[2] * v0[2]));
+    // Leave the 40 nearest the centre to village life (they get blasted); groups of 25 beyond them work.
+    const keys = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit7', 'Digit1', 'Digit2', 'Digit3', 'Digit5', 'Digit7'];
+    keys.forEach((key, n) => {
+      k.select(list.slice(40 + n * 25, 65 + n * 25).map((u) => u.id));
+      k.actKey(key);
+    });
+    k.select([]);
+  };
+  const blasting = (on) => {
+    const g = window.__game;
+    clearInterval(window.__blastT);
+    if (!on) return;
+    const v = g.villages[0].map((x) => x * 200);
+    const hit = () => g.kin.blastAt(v[0], v[1], v[2]);
+    hit();
+    window.__blastT = setInterval(hit, 4000);
+  };
+  kinViews.push(
+    ['mixed-close', () => { const g = window.__game; g.setView({ dir: g.villages[0], altitude: 0, heading: 250 }); }],
+    ['mixed-mid', () => { const g = window.__game; g.setView({ dir: g.villages[0], altitude: 70, heading: 250 }); }],
+  );
   const kinCost = {};
   for (const [name, fn] of kinViews) {
+    if (name === 'mixed-close') {
+      await page.evaluate(startMixed);
+      await sleep(20000);
+    }
     await page.evaluate(fn);
     for (let i = 0; i < 40 && (await page.evaluate(() => window.__game.terrainPending())) > 0; i++) await sleep(500);
     await page.evaluate(() => window.__game.setEffects({ units: true }));
     await sleep(2500);
+    if (name.startsWith('mixed')) await page.evaluate(blasting, true);
     await page.evaluate(() => { window.__game.kin.resetTimes(); window.__game.startRecording(); });
-    await sleep(AB_MS);
+    // Step 7c: the most ragdolls seen while recording.
+    let ragdolls = 0;
+    for (let t = 0; t < AB_MS; t += 500) {
+      await sleep(500);
+      ragdolls = Math.max(ragdolls, await page.evaluate(() => window.__game.kin.stats().ragdolls));
+    }
     const r = await page.evaluate(() => window.__game.stopRecording());
     const k = await page.evaluate(() => ({ s: window.__game.kin.stats(), b: window.__perf.budget.find((x) => x.name === 'Units') }));
+    await page.evaluate(blasting, false);
     const off = await fxRecord({ units: false });
     await page.evaluate(() => window.__game.setEffects({ units: true }));
     const on = r2(mean(r.gpuMs));
@@ -199,6 +238,10 @@ try {
       animCpuMsPerFrame: r2(k.s.animMs / Math.max(1, r.frameMs.length)),
       steerCpuMsPerTick: r2(k.s.steerMs / Math.max(1, k.s.steerTicks)),
       unitsBudgetMs: r2(k.b?.measuredMs),
+      ragdollsMax: ragdolls,
+      poseIkCpuMs: r2(k.s.poseMs),
+      ragdollCpuMs: r2(k.s.ragdollMs),
+      fxCpuMs: r2(k.s.fxMs),
       drawCalls: Math.round(mean(r.drawCalls)),
       triangles: Math.round(mean(r.triangles)),
     };
@@ -341,7 +384,7 @@ try {
     ...Object.entries(treeCost).map(([k, t]) => [`Trees GPU ms (${k})`, `${t.treesGpuMs ?? 'n/a'} (shadows ${t.treeShadowsGpuMs ?? 'n/a'}; ${t.nearTrees} near, ${t.midTrees} mid; all on ${t.allOnGpuMs})`]),
     ...Object.entries(groundCost).map(([k, t]) => [`Grass / plants / rocks / cliffs GPU ms (${k})`, `${t.grassGpuMs} / ${t.plantsGpuMs} / ${t.rocksGpuMs} / ${t.cliffsGpuMs} (all on ${t.allOnGpuMs})`]),
     ...Object.entries(hutCost).map(([k, t]) => [`Huts GPU ms (${k})`, `${t.hutsGpuMs ?? 'n/a'} (${t.huts} Huts, ${t.hutDraws} draws, ${t.hutTriangles.toLocaleString('en-GB')} tris; all on ${t.allOnGpuMs}; view ${t.drawCalls} draws, ${t.triangles.toLocaleString('en-GB')} tris)`]),
-    ...Object.entries(kinCost).map(([k, t]) => [`Kin (${k})`, `GPU ${t.kinGpuMs ?? 'n/a'} ms of ${t.allOnGpuMs}; worst frame ${t.worstFrameMs} ms; ${t.kin} Kin: close ${t.closeIk} IK + ${t.close}, mid ${t.mid}, far ${t.far}, stand-ins ${t.standIns}; ${t.kinDraws} draws, ${t.kinTriangles.toLocaleString('en-GB')} tris; CPU anim ${t.animCpuMsPerFrame} ms/frame, steering ${t.steerCpuMsPerTick} ms/tick`]),
+    ...Object.entries(kinCost).map(([k, t]) => [`Kin (${k})`, `GPU ${t.kinGpuMs ?? 'n/a'} ms of ${t.allOnGpuMs}; worst frame ${t.worstFrameMs} ms; ${t.kin} Kin: close ${t.closeIk} IK + ${t.close}, mid ${t.mid}, far ${t.far}, stand-ins ${t.standIns}; ${t.kinDraws} draws, ${t.kinTriangles.toLocaleString('en-GB')} tris; CPU anim ${t.animCpuMsPerFrame} ms/frame (pose+IK ${t.poseIkCpuMs}, ragdolls ${t.ragdollCpuMs} with ${t.ragdollsMax} at most, effects ${t.fxCpuMs}), steering ${t.steerCpuMsPerTick} ms/tick`]),
     ['Flight: worst ms', `${flight.worstFrameMs} (${flight.framesOver20Ms} of ${flight.frames} frames over 20 ms)`],
     ['Flight: worst per pass', flight.worstPerPassMs.join(', ') + ' ms'],
     ['Flight: avg / 1% low FPS', `${flight.avgFps} / ${flight.low1Fps}`],
