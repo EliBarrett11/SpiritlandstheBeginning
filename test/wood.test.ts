@@ -204,6 +204,8 @@ describe('Step 9a: commands, chopping and wood', () => {
     }
     const ms = (performance.now() - t0) / 600;
     console.log(`400 Kin, 40 chopping: ${ms.toFixed(2)} ms per tick (worst ${worst.toFixed(2)}), ${w.woods.cutTotal} logs cut, worst path tick ${w.units.paths.worstTick} points, ${w.units.paths.searches} searches`);
-    expect(ms).toBeLessThan(6);
+    // 6 ms is for the speed-test PC (it runs ~1.8 ms); a shared CI runner (CI set, the deploy build) is ~4x slower, so
+    // there only a loose bound catches a gross regression (step 10a).
+    expect(ms).toBeLessThan(process.env.CI ? 16 : 6);
   });
 });
