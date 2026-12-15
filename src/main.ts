@@ -19,6 +19,7 @@ import { moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type V3 } f
 import { GameCamera, type ViewSpec } from './render/camera';
 import { settings, saveSettings } from './ui/settings';
 import { KinView, loadKin } from './render/kin';
+import { loadPeople, PeopleView } from './render/people';
 import { CallerView, loadCaller } from './render/caller';
 import { kinLook } from './render/kinLook';
 import { UnitPanel, type UnitViewState } from './ui/unitPanel';
@@ -171,6 +172,13 @@ async function boot(): Promise<void> {
   const kinAssets = await loadKin(renderer, software);
   const kin = new KinView(kinAssets, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(kin.group);
+  // Step 13a: the new people (MetaHuman Kin and the first three warriors), from the private people data.
+  budget.register('people-crowd', 0.8);
+  budget.register('people-near', 0.2);
+  budget.register('people-props', 0.5);
+  const people = new PeopleView(await loadPeople());
+  kin.group.add(people.group);
+  kin.setPeople(people);
   // Step 9b: the match start (default): village 0 has its Spirit Circle, Campfire, woodpile, 3 small Huts, 12 Kin and
   // 5 wood; the other stand-ins live in the other villages. ?start=showcase keeps the old full village 0.
   const startMode = viewMode || unitView ? 'showcase' : params.get('start') === 'showcase' ? 'showcase' : 'match';
@@ -885,6 +893,8 @@ async function boot(): Promise<void> {
       taskRun: (ids?: number[]) => world.issue({ kind: 'taskRun', ids: ids ?? [...kin.selected] }),
       lifeShares: () => world.units.lifeShares(),
       person: (id: number) => kin.personAt(id),
+      /** Step 13a: the new people this frame (crowd, near, props, draws, triangles). */
+      people: () => ({ ...people.stats }),
       issue: (cmd: Parameters<typeof world.issue>[0]) => world.issue(cmd),
       /** Step 7c: a debug action key for the selected Kin ('Digit1'..'Digit8'); a blast at a world point. */
       actKey: (code: string) => actKey(code),
@@ -1449,6 +1459,9 @@ async function boot(): Promise<void> {
       kin.setDummies(world.units.dummies, world.tick);
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
       kin.computePoses(renderer);
+      budget.report('people-crowd', kin.newMs.crowd);
+      budget.report('people-near', people.nearMs);
+      budget.report('people-props', Math.max(0, kin.newMs.props - people.nearMs));
       if (unitViewer) viewerActions(unitViewer, unitDt);
       unitTimes.animMs += performance.now() - tA;
     });

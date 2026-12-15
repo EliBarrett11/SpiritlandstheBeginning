@@ -109,8 +109,8 @@ describe('Kin clips', () => {
   it('step 10b: at the game speeds the cycle plays faster, and the planted foot still holds (under 7 cm/s)', () => {
     // The renderer runs each gait's cycle at ground speed / the clip's own speed (src/render/kin.ts animate), so a
     // planted foot drifts by its drift at the clip's speed times that rate. Kin orders 3.3 m/s and warriors 3.6 m/s
-    // run; the Shade sneaks at 1.8 m/s (walk-up); strolling stays 1.3 m/s (walk).
-    const GAITS: [string, number][] = [['run', 3.3], ['run', 3.6], ['walk-up', 1.8], ['walk', 1.3]];
+    // run; the Shade sneaks at 1.8 m/s (walk-up); walking somewhere is 1.39 m/s since step 13a (walk).
+    const GAITS: [string, number][] = [['run', 3.3], ['run', 3.6], ['walk-up', 1.8], ['walk', 1.39]];
     const report: string[] = [];
     for (const [name, v] of GAITS) {
       const c = clip(name);

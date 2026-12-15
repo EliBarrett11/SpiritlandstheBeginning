@@ -24,6 +24,21 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run check:people
+      - name: Check the people token
+        env:
+          PEOPLE_TOKEN: ${{ secrets.PEOPLE_TOKEN }}
+        run: |
+          if [ -z "$PEOPLE_TOKEN" ]; then
+            echo "::error::The PEOPLE_TOKEN secret is missing. It must be a token that can read EliBarrett11/SpiritlandsPeople. The game is not built without its people."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          repository: EliBarrett11/SpiritlandsPeople
+          path: people-src
+          token: ${{ secrets.PEOPLE_TOKEN }}
+      - run: npm run people
       - run: npm test
       - run: npm run build
       - uses: actions/configure-pages@v5

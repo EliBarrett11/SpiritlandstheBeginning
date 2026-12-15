@@ -17,6 +17,10 @@ import { chopPlacement, lowPoints, propTip, tipTrack, type Placement } from './k
 import { KinFx } from './kinFx';
 import { FireFx } from './fire';
 import { SPHERE_UNITS } from '../sim/cube';
+import { ECONOMY, WAR } from '../sim/economy';
+import { seedU } from './kinLook';
+import { NEAR_M, NEAR_MAX, FADE_M, type PeopleView, type Sex } from './people';
+import { BRISK_FROM, GAITS, PEOPLE_ROLES, TWO_ROLLS_FROM_M, chopTime, clipSeconds, frameAt, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, type ClipContext } from './peopleClips';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -746,6 +750,11 @@ interface Person {
   /** Inside a lodge, training (faded out at the door); the rules' sneaking last seen; the warrior's held stance. */
   inside: boolean;
   uSneak: boolean;
+  // ---- step 13a: the new people
+  /** The rules' chop counter (ticks into the cut); the dance's turn round the fire (rad); the last drawn clip and frame (props, palms). */
+  work: number;
+  danceA: number;
+  item: { sex: Sex; clip: string; frame: number; scale: number } | null;
   warSt: string | null;
   /** A Kin-dummy (debug practice target): its last hit seen. */
   dummyHit: number;
@@ -1059,6 +1068,9 @@ export class KinView {
       this.marker.scale.setScalar(1.25 - 0.4 * smooth(0, 1.6, this.markerT));
     }
     const S = SPHERE_UNITS;
+    this.alpha = alpha;
+    this.lastDt = dt;
+    this.palmLights = 0;
     for (const u of units) {
       let p = this.people.get(u.id);
       if (!p) {
@@ -1193,6 +1205,21 @@ export class KinView {
     const want = Math.max(CLOSE_MIN_M, Math.min(KIN_LOD_DIST[0], crowdEdge));
     this.closeEdge = this.closeEdge < 0 ? want : this.closeEdge + (want - this.closeEdge) * Math.min(1, dt * 2);
     const lodDist = [this.closeEdge, KIN_LOD_DIST[1], KIN_LOD_DIST[2]];
+    // Step 13a: the near detail's edge: 25 m, or nearer when more than NEAR_MAX new people are inside it (eased).
+    let newN = 0;
+    if (this.newView) {
+      let k = 0, at = Infinity;
+      for (const p of list) if (this.isNew(p) && ++k > NEAR_MAX) { at = dist.get(p) as number; break; }
+      const wantN = Math.max(3, Math.min(NEAR_M, at - FADE_M / 2));
+      this.nearEdge += (wantN - this.nearEdge) * Math.min(1, dt * 3);
+      this.newView.begin(dt);
+      this.newPortrait = false;
+      // The view's frustum: people out of sight draw only their shadow copy (the crowd mesh is the heavy one).
+      camera.updateMatrixWorld();
+      const cam = camera as THREE.PerspectiveCamera;
+      this.frus.setFromProjectionMatrix(this.frusM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth);
+      this.newMs = { crowd: 0, props: 0 };
+    }
     for (const p of list) {
       const d = dist.get(p) as number;
       // Level and cross-fade.
@@ -1202,7 +1229,7 @@ export class KinView {
         break;
       }
       // Step 9b: the portrait's person is always drawn at full detail (posed), wherever the camera is.
-      const forced = p.id === -1 && this.viewer && this.viewer.lod >= 0 ? this.viewer.lod : p.id === this.portraitId ? 0 : -1;
+      const forced = p.id === -1 ? (this.viewer && this.viewer.lod >= 0 ? this.viewer.lod : -1) : p.id === this.portraitId && !this.isNew(p) ? 0 : -1;
       const levels = this.lvSlots;
       let nLv = 1;
       if (forced >= 0) this.setLv(0, forced, 1, 0);
@@ -1216,6 +1243,15 @@ export class KinView {
         } else this.setLv(0, lod, 1, 0);
       }
       const q = this.frameQuat(p, this.drawQ);
+      // Step 13a: Kin and the first three warriors are the new people (out to the stand-ins' distance).
+      if (this.newView && forced < 0 && (d < lodDist[2] || (p.id === this.portraitId && p.id >= 0)) && this.isNew(p)) {
+        const nearW = newN < NEAR_MAX + 2 ? Math.max(0, Math.min(1, (this.nearEdge + FADE_M / 2 - d) / FADE_M)) : 0;
+        if (nearW > 0) newN++;
+        if (this.drawNew(p, d, nearW)) {
+          counts.close++;
+          nLv = 0;
+        }
+      }
       for (let li = 0; li < nLv; li++) {
         const [l, fade, other] = levels[li];
         if (l === 3) {
@@ -1260,7 +1296,7 @@ export class KinView {
         }
       }
       // Shadows: everyone from the far mesh (stand-ins cast their own).
-      if (lod < 3 || forced >= 0) {
+      if ((lod < 3 || forced >= 0) && nLv > 0) {
         const sb = this.shadowBatches[p.look.body];
         const iS = this.iShadow;
         iS[0] = this.slot(p); iS[1] = p.rowB; iS[2] = p.blend; iS[3] = 0;
@@ -1320,6 +1356,13 @@ export class KinView {
       this.rings.count = nRing;
       this.marker.visible = true;
       this.markerOpacity.value = 0;
+      this.newView?.warm();
+    }
+    if (this.newView) {
+      if (!this.newPortrait) this.newView.portrait(null);
+      const t1 = performance.now();
+      this.newView.end();
+      this.newMs.crowd += performance.now() - t1;
     }
     for (const b of [...this.shadowBatches, ...this.gearShadow.flat()]) this.finish(b);
     for (const row of [...this.batches, ...this.gearBatches.flat()])
@@ -1331,6 +1374,10 @@ export class KinView {
         }
       }
     if (nStand) draws++;
+    if (this.newView) {
+      draws += this.newView.stats.draws;
+      tris += this.newView.stats.triangles;
+    }
     this.stats = { ...counts, draws, triangles: tris, animMs: performance.now() - t0, poseMs, ragdolls: this.ragdolls, ragdollMs: this.ragdollMs, fxMs: this.fxMs, fx: this.fx.count };
   }
 
@@ -1347,7 +1394,7 @@ export class KinView {
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), ragAcc: 0, wantRag: false, gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null,
       lift: 0, sink: 0, fadeMul: 1, eve: 0, eveStance: null, eveFade: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
-      inside: false, uSneak: false, warSt: null, dummyHit: -1,
+      inside: false, uSneak: false, warSt: null, dummyHit: -1, work: 0, danceA: 0, item: null,
     };
   }
 
@@ -1395,9 +1442,16 @@ export class KinView {
     const wRun = smooth(0, 1, p.runW);
     // Step 10b: sneaking plays walk-up at its own speed (its cycle covers less ground than the walk's).
     const Wk = p.sneak ? this.clip['walk-up'] : W;
-    const cycle = (Wk.frames / this.manifest.fps) * (1 - wRun) + (Rn.frames / this.manifest.fps) * wRun;
+    let cycle = (Wk.frames / this.manifest.fps) * (1 - wRun) + (Rn.frames / this.manifest.fps) * wRun;
     // Each body's own stride: the same cycle covers more ground on longer legs.
-    const natural = (Wk.speeds[p.look.body] * (1 - wRun) + Rn.speeds[p.look.body] * wRun) * p.look.stride;
+    let natural = (Wk.speeds[p.look.body] * (1 - wRun) + Rn.speeds[p.look.body] * wRun) * p.look.stride;
+    // Step 13a: the new people's gaits run at their own clips' measured speeds (walk 0.87, brisk 1.39, run 3.32 m/s).
+    const NP = this.isNew(p) ? this.newView!.a.sexes[p.look.man ? 'man' : 'woman'].file.clips : null;
+    if (NP) {
+      const wk = NP[p.carrying ? 'carry-brisk' : v < BRISK_FROM ? 'walk' : 'brisk'], rn = NP[p.carrying ? 'carry-run' : 'run'];
+      cycle = clipSeconds(wk) * (1 - wRun) + clipSeconds(rn) * wRun;
+      natural = (wk.speed * (1 - wRun) + rn.speed * wRun) * this.scaleOf(p);
+    }
     const viewerClip = p.id === -1 && this.viewer ? this.viewer.clip : 'auto';
     p.modeT += dt;
     p.idleT += dt;
@@ -1436,7 +1490,7 @@ export class KinView {
     // Step 7c: wading (eased) has its own clip, cycle and stride.
     p.wadeW = Math.max(0, Math.min(1, p.wadeW + (p.wading ? dt : -dt) / 0.4));
     const Wd = this.clip.wade;
-    const wadeCycle = Wd.frames / this.manifest.fps, wadeNatural = Wd.speeds[p.look.body] * p.look.stride;
+    const wadeCycle = NP ? clipSeconds(NP.wade) : Wd.frames / this.manifest.fps, wadeNatural = NP ? NP.wade.speed * this.scaleOf(p) : Wd.speeds[p.look.body] * p.look.stride;
     const k = p.wadeW;
     if (v > 0.05) p.phase = (p.phase + (dt * (v / (natural * (1 - k) + wadeNatural * k))) / (cycle * (1 - k) + wadeCycle * k)) % 1;
     // Stopping: a settle step (the cycle runs on, slowing, to the next foot-down while the gait fades out).
@@ -1583,6 +1637,7 @@ export class KinView {
     const act = u.order === ORDER_ACT || u.order === ORDER_CHOP || u.order === ORDER_BUILD ? u.act : eve === EVE_DANCE && u.acting ? DO_DANCE : 0;
     p.buck = (u.order === ORDER_CHOP || u.order === ORDER_BUILD) && u.tree >= 0 && u.act === DO_CHOP && this.treeFallen(u.tree);
     p.logKind = u.log;
+    p.work = u.work;
     if (act !== p.act) {
       // Leaving prayer: rise (unless walking off at once); starting it: kneel first.
       if (p.act === DO_PRAY && p.ust === ALIVE) p.ov = { name: 'rise', t: 0 };
@@ -1694,6 +1749,14 @@ export class KinView {
   private palms(p: Person): [THREE.Vector3, THREE.Vector3] {
     const c = this.palmCache.get(p);
     if (c && c.frame === this.frameNo) return c.at;
+    if (this.isNew(p) && p.item && this.newView) {
+      const it = { ...p.item, feet: p.feet, q: this.frameQuat(p) };
+      const r = this.newView.palm(it, 'r', new THREE.Vector3()) ?? p.feet.clone().addScaledVector(p.dir, 1.2);
+      const l = this.newView.palm(it, 'l', new THREE.Vector3()) ?? r.clone();
+      const at: [THREE.Vector3, THREE.Vector3] = [r, l];
+      this.palmCache.set(p, { frame: this.frameNo, at });
+      return at;
+    }
     const B = this.manifest.bodies[p.look.body];
     const { pos, rot } = blendPose(this.anim, p.look.body, p.rowA, p.rowB, p.blend);
     const fq = this.frameQuat(p);
@@ -1811,7 +1874,7 @@ export class KinView {
     const ev = p.roleEv;
     if (ev) ev.t += dt;
     if (p.drawRole === ROLE_EMBER && near) {
-      if (p.fire > 0.03) {
+      if (p.fire > 0.03 && (!this.isNew(p) || (p.feet.distanceTo(cam) < 40 && this.palmLights++ < 6))) {
         const [r, l] = this.palms(p);
         this.fire.palm(r, p.fire, dt);
         this.fire.palm(l, p.fire * 0.8, dt);
@@ -2109,6 +2172,11 @@ export class KinView {
 
   /** Ragdolls: started when thrown (up to MAX_RAGDOLLS, nearest first come), stepped at 60 Hz until they lie still. */
   private ragdoll(p: Person, dt: number, cam: THREE.Vector3): void {
+    if (this.isNew(p)) {
+      p.wantRag = false;
+      p.rag = null;
+      return;
+    }
     if (p.wantRag) {
       p.wantRag = false;
       let n = 0;
@@ -2367,7 +2435,188 @@ export class KinView {
   /** Step 7c: build this frame's crowd poses (call after update, before rendering). */
   computePoses(renderer: THREE.WebGPURenderer): void {
     if (this.gpu && this.jobN) renderer.compute(this.gpu.node);
+    this.newView?.compute(renderer);
   }
+
+  // ---------------------------------------------------------------- step 13a: the new people
+
+  /** The new people (MetaHuman Kin and the first three warriors); null draws everyone the old way. */
+  newView: PeopleView | null = null;
+  /** CPU this frame: the new people's poses and batches, their props (ms). */
+  newMs = { crowd: 0, props: 0 };
+  private nearEdge = NEAR_M;
+  private alpha = 0;
+  private lastDt = 1 / 60;
+  private palmLights = 0;
+  private oldRows: { start: number; frames: number; name: string; loop: boolean }[] = [];
+
+  setPeople(v: PeopleView): void {
+    this.newView = v;
+    this.portraitScene.add(v.portraitGroup);
+    this.oldRows = [...this.manifest.clips].sort((a, b) => a.start - b.start).map((c) => ({ start: c.start, frames: c.frames, name: c.name, loop: c.loop }));
+    // Chopping: stand where the new chop's horizontal swing meets the trunk.
+    this.manifest.bodies.forEach((b, i) => { this.chopPl[i] = v.a.sexes[b.man ? 'man' : 'woman'].chop; });
+  }
+
+  /** Drawn as one of the new people: Kin, Shieldbearer, Emberthrower, Truthsinger (not the viewer's test person). */
+  private isNew(p: Person): boolean {
+    return this.newView !== null && (p.id !== -1 || (this.viewer !== null && this.viewer.lod < 0)) && PEOPLE_ROLES.includes(p.drawRole);
+  }
+
+  /** Each person's own height: +-4 % (seeded by unit id). */
+  private scaleOf(p: Person): number {
+    return 0.96 + 0.08 * seedU(p.id * 2654435761, 31);
+  }
+
+  /** The old clip a row belongs to and the time in it (s). */
+  private oldAt(row: number): { name: string; t: number; loop: boolean } {
+    const L = this.oldRows;
+    let lo = 0, hi = L.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (L[mid].start <= row) lo = mid;
+      else hi = mid - 1;
+    }
+    const c = L[lo];
+    return { name: c.name, t: (row - c.start) / this.manifest.fps, loop: c.loop };
+  }
+
+  /** One side of the old blend as a new clip and time (null: no approved clip). */
+  private newSide(p: Person, row: number, file: { clips: Record<string, any>; bones: string[] }): { clip: string; t: number; hold: boolean } | null {
+    const o = this.oldAt(row);
+    const ctx: ClipContext = { role: p.drawRole, carrying: false, praying: p.act === DO_PRAY, speed: p.speed };
+    const clip = mapClip(o.name, ctx);
+    if (!clip) return null;
+    const C = file.clips[clip];
+    const loopT = p.idleT * p.rate + p.loopOff;
+    let t = o.t, hold = !o.loop;
+    if (GAITS.has(clip) && clip !== 'dance') {
+      t = p.phase * clipSeconds(C);
+      hold = false;
+    } else if (o.loop) t = loopT;
+    if (clip === 'chop' && p.act === DO_CHOP && !p.buck) t = chopTime(C, p.work + this.alpha, ECONOMY.cutTicks);
+    // The log meets the ground (or leaves it) one tick after the rules' tick: the clip starts part-way in.
+    if ((clip === 'put-down' || clip === 'pick-up') && p.ov && o.name === p.ov.name) {
+      t = p.ov.t + logClipStart(C, clip === 'put-down');
+      hold = true;
+    }
+    if (clip === 'punch') {
+      // The strike lands as the rules' blow does (WAR.meleeLand ticks after the swing); a held fight stance loops it.
+      if (p.ov && o.name === p.ov.name) {
+        t = p.ov.t + punchStart(file as any, WAR.meleeLand);
+        hold = true;
+      } else hold = false;
+    }
+    return { clip, t, hold };
+  }
+
+  /** The new clips for a person this frame: two sides, the blend. */
+  private newPose(p: Person, file: { clips: Record<string, any>; bones: string[] }): { a: { clip: string; t: number; hold: boolean }; b: { clip: string; t: number; hold: boolean }; w: number } {
+    if (p.ust !== ALIVE || p.gu) {
+      let clip: string;
+      if (p.ust === DROWNED) clip = 'drown';
+      else if (p.killed) clip = 'die-landed';
+      else if (p.ust === DEAD) clip = p.knockFront ? 'die' : 'die-back';
+      else clip = p.from.distanceTo(p.land) * R > TWO_ROLLS_FROM_M ? 'knocked-down-2' : 'knocked-down';
+      const s = { clip, t: p.fallT, hold: true };
+      return { a: s, b: s, w: 0 };
+    }
+    let a = this.newSide(p, p.rowA, file);
+    let b = this.newSide(p, p.rowB, file);
+    let w = p.blend;
+    if (!a && !b) {
+      const idle = { clip: mapClip('idle-a', { role: p.drawRole, carrying: p.carrying, praying: false, speed: 0 }) ?? 'idle', t: p.idleT * p.rate + p.loopOff, hold: false };
+      a = b = idle;
+      w = 0;
+    } else if (!a) {
+      a = b;
+      w = 0;
+    } else if (!b) {
+      b = a;
+      w = 0;
+    }
+    return { a: a!, b: b!, w };
+  }
+
+  /** Hands one person to the new people's view: pose, place (dancers circle the fire), looks, props. False when full. */
+  private drawNew(p: Person, d: number, nearW: number): boolean {
+    const V = this.newView!;
+    if (V.full) return false;
+    const t0 = performance.now();
+    const sex: Sex = p.look.man ? 'man' : 'woman';
+    const S = V.a.sexes[sex];
+    const F = S.file;
+    const pose = this.newPose(p, F);
+    const [a0, a1, fa] = frameAt(F.clips[pose.a.clip], pose.a.t, pose.a.hold);
+    const [b0, b1, fb] = frameAt(F.clips[pose.b.clip], pose.b.t, pose.b.hold);
+    const slot = V.slot(sex, S.start[pose.a.clip] + a0, S.start[pose.a.clip] + a1, fa, S.start[pose.b.clip] + b0, S.start[pose.b.clip] + b1, fb, pose.w);
+    // The dance travels forward (1.08 m/s): drawn, the dancers turn round the fire's centre at that speed.
+    if (p.act === DO_DANCE && p.acting && p.ust === ALIVE && p.speed < 0.3 && (pose.a.clip === 'dance' || pose.b.clip === 'dance')) {
+      const c = p.face;
+      const r = Math.max(1, p.dir.angleTo(c) * R);
+      p.danceA = (p.danceA + (this.lastDt * F.clips.dance.speed * this.scaleOf(p)) / r) % (Math.PI * 2);
+      p.dir.applyAxisAngle(c, p.danceA).normalize();
+      p.head.crossVectors(c, p.dir).addScaledVector(p.dir, -0).normalize();
+      p.head.addScaledVector(p.dir, -p.head.dot(p.dir)).normalize();
+      p.groundM = this.ground(p.dir.x, p.dir.y, p.dir.z);
+      p.feet.copy(p.dir).multiplyScalar(R + p.groundM);
+    } else p.danceA = 0;
+    const q = this.frameQuat(p, this.newQ);
+    const lead = pose.w >= 0.5 ? pose.b : pose.a;
+    const leadF = pose.w >= 0.5 ? b0 : a0;
+    const scale = this.scaleOf(p);
+    // Work effects: chips as the axe bites (near), the levelling jump's dust.
+    const C = F.clips[lead.clip];
+    let dust = 0;
+    if (C?.prop?.kind === 'dust') {
+      const k = (((leadF / C.frames - C.prop.land) % 1) + 1) % 1;
+      const x = k < 0.45 ? 1 - k / 0.45 : 0;
+      dust = 0.9 * x * x;
+    }
+    if (lead.clip === 'chop' && d < 45 && p.evName === 'chop' && leadF < p.evF) {
+      const pl = S.chop;
+      this.fx.burst('chip', p.feet.clone().addScaledVector(p.head, Math.max(0.2, pl.dist - 0.17)).addScaledVector(p.dir, pl.height), 8, null, 1);
+    }
+    p.evName = lead.clip;
+    p.evF = leadF;
+    p.item = { sex, clip: lead.clip, frame: leadF, scale };
+    // The carried log goes (or comes) on the new clip's own ground frame, not the old clip's half-way mark.
+    if (p.ov && (p.ov.name === 'put-down' || p.ov.name === 'pick-up')) {
+      const LC = F.clips[p.ov.name], down = p.ov.name === 'put-down';
+      p.carryVis = (p.ov.t + logClipStart(LC, down) < logRestFrame(LC, down) / LC.fps) !== p.carrying;
+    }
+    const t1 = performance.now();
+    const item = {
+      slot, sex, outfit: outfitOf(p.drawRole), feet: p.feet, q, scale, tribe: p.drawTribe,
+      tint: 0.92 + 0.14 * seedU(p.id * 2654435761, 32), hair: 0.75 + 0.5 * seedU(p.id * 2654435761, 33),
+      seen: this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(p.feet).addScaledVector(p.dir, 0.9 * scale), 1.4 * scale)),
+      near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1,
+      clip: pose.a.clip, frame: a0, clipB: pose.b.clip, frameB: b0, blend: pose.w,
+      carry: p.carryVis, workProp: true, dust, flame: p.drawRole === ROLE_EMBER ? p.fire : 0, distance: d,
+    };
+    V.add(item);
+    if (p.id === this.portraitId && p.id >= 0) {
+      // The selection portrait: this person's near detail in the portrait scene (the old portrait meshes hidden).
+      V.portrait(item);
+      this.newPortrait = true;
+      for (const m of this.portraitMeshes) m.mesh.visible = false;
+      const at = this.portraitAt;
+      at.ok = true;
+      at.feet.copy(p.feet);
+      at.up.copy(p.dir);
+      at.fwd.copy(p.head);
+      at.height = (sex === 'man' ? 1.78 : 1.66) * scale;
+    }
+    const t2 = performance.now();
+    this.newMs.crowd += t1 - t0;
+    this.newMs.props += t2 - t1;
+    return true;
+  }
+  private readonly newQ = new THREE.Quaternion();
+  private newPortrait = false;
+  private readonly frus = new THREE.Frustum();
+  private readonly frusM = new THREE.Matrix4();
+  private readonly frusS = new THREE.Sphere();
 
   /** Step 9b: copies the portrait person's just-written instance row into its portrait mesh (fully shown). */
   private portraitRow(b: Batch, p: Person): void {

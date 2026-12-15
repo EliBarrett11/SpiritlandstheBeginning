@@ -15,7 +15,7 @@ import { SPHERE_UNITS } from '../src/sim/cube';
 import { PLANET_RADIUS_M } from '../src/sim/planetConstants';
 import { BUILD, WAR } from '../src/sim/economy';
 import {
-  ALIVE, DUMMY_KIN, DUMMY_STRAW, EVE_NONE, HIT_FIRE, HIT_MELEE, ORDER_ATTACK, ORDER_GUARD, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER,
+  ALIVE, DUMMY_KIN, DUMMY_STRAW, EVE_NONE, HIT_FIRE, HIT_MELEE, ORDER_ATTACK, ORDER_BUILD, ORDER_CHOP, ORDER_GUARD, ORDER_HAUL, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER,
   ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, isWarrior, unitsFromCm, type Unit,
 } from '../src/sim/units';
 import { finishedLodge, matchWorld, mine } from './train10b.helpers';
@@ -42,6 +42,9 @@ function warriors(w: World, n: number, role: number): Unit[] {
   w.step();
   return us;
 }
+
+/** After a cancelled training: village life, or (12b) a job from the village's work list (build, haul, chop). */
+const BACK_HOME = [ORDER_WANDER, ORDER_BUILD, ORDER_HAUL, ORDER_CHOP];
 
 describe('Step 10b: training at the lodges', () => {
   it('the line: at most 5 a lodge (extra refused), one inside at a time, cancel sends a Kin back to village life', () => {
@@ -72,7 +75,7 @@ describe('Step 10b: training at the lodges', () => {
     run(w, 20);
     expect(q.ids).not.toContain(last);
     expect(w.units.byId(last)!.role).toBe(ROLE_KIN);
-    expect(w.units.byId(last)!.order).toBe(ORDER_WANDER);
+    expect(BACK_HOME, 'village life or a village job (12b: an ended order goes to the work list first)').toContain(w.units.byId(last)!.order);
     // Cancel the one inside: it steps out as a Kin again.
     for (let t = 0; t < 600 && !w.units.list.some((u) => u.inside); t++) w.step();
     const inside = w.units.list.find((u) => u.inside)!;
@@ -81,7 +84,7 @@ describe('Step 10b: training at the lodges', () => {
     run(w, 5);
     expect(inside.inside).toBe(false);
     expect(inside.role).toBe(ROLE_KIN);
-    expect(inside.order).toBe(ORDER_WANDER);
+    expect(BACK_HOME).toContain(inside.order);
     expect(q.left).toBeGreaterThanOrEqual(0);
   });
 
@@ -182,7 +185,7 @@ describe('Step 10b: order speeds', () => {
     });
     return top;
   };
-  it('Kin 3.3 m/s, warriors 3.6 m/s, a sneaking Shade 1.8 m/s (strolling stays 1.3)', () => {
+  it('Kin 3.3 m/s, warriors 3.6 m/s, a sneaking Shade 1.8 m/s (walking somewhere: 1.39, step 13a)', () => {
     const kin = topSpeed(() => undefined);
     const shield = topSpeed((w, u) => w.issue({ kind: 'train', ids: [u.id], role: ROLE_SHIELD }));
     const shade = topSpeed((w, u) => w.issue({ kind: 'train', ids: [u.id], role: ROLE_SHADE }));

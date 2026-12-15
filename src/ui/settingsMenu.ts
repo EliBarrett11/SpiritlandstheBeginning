@@ -49,6 +49,14 @@ export class SettingsMenu {
     row.className = 'hud-buttons';
     row.append(fs, close);
     this.el.append(row);
+    // Step 13a: credits for the people and their motion.
+    const credits = document.createElement('div');
+    credits.className = 'settings-credits';
+    credits.innerHTML =
+      'People made with MetaHuman Creator (Epic Games).<br>' +
+      'Motion: 100STYLE (Ian Mason, Sebastian Starke, Taku Komura; CC BY 4.0) and the CMU Graphics Lab Motion Capture ' +
+      'Database (mocap.cs.cmu.edu; created with funding from NSF EIA-0196217).';
+    this.el.append(credits);
     for (const t of ['pointerdown', 'pointerup', 'contextmenu', 'wheel'] as const) this.el.addEventListener(t, (e) => e.stopPropagation());
     document.body.appendChild(this.el);
   }

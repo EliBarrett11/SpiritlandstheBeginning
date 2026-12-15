@@ -1,0 +1,1429 @@
+/**
+ * Step 13a: the new people. MetaHuman KinMan and KinWoman (MetaHuman Creator, Epic Games) with their clothes and
+ * the first three warriors (Shieldbearer v3, Emberthrower v1, Truthsinger v1), as on Elliott's "MetaHuman Kin test"
+ * page (EliBarrett11/SpiritlandsPeople, page/main.ts), drawn for the planet:
+ *
+ *  - Every clip frame of both bodies is baked once at load into one float texture: per animated bone its turn
+ *    (quaternion) and where its joint is, relative to the rest pose. A small compute pass blends each person's two
+ *    clips (each between two frames) into that person's bones; every mesh skins from them on the GPU.
+ *  - The crowd: one instanced draw per body and outfit (LOD2 body, helmet hair, the `_lo` outfit; the warriors'
+ *    body shells painted into the small body texture). Near the camera (the closest 12 within 25 m) the hero detail:
+ *    the LOD1 body, card hair, brows, beard, eyes, the full garments (one atlas per outfit), the skin under the clothes
+ *    hidden. Near and crowd cross-fade over 2 m (dithered).
+ *  - Props (stone axe, logs, maul, beam, cord, dust ring, flint sword, round shield, drum, rattle, palm flames) are
+ *    instanced too: one draw per kind.
+ *
+ * The assets are never in this repo (licence): `npm run people` copies them from the private repo into public/people/.
+ * Geometry here is in "person space": Y up, metres, facing +Z, feet at the origin (the test page's holder frame).
+ */
+import * as THREE from 'three/webgpu';
+import * as tsl from 'three/tsl';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { TRIBE_DYES, SHADOW_LAYER } from './buildings';
+import { FIRE_SHADOW_LAYER } from './fireLight';
+import { OUTFITS, punchStrikeFrame, logRestFrame, type ClipsFile, type Outfit } from './peopleClips';
+import type { Placement } from './kinProps';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type N = any;
+const {
+  attribute, float, int, ivec2, vec2, vec3, vec4, Fn, If, mix, max, min, clamp, dot, step, smoothstep, fract, floor, texture, textureLoad,
+  storage, instanceIndex, uniform, uniformArray, uv, interleavedGradientNoise, screenCoordinate, normalLocal, positionGeometry, normalGeometry,
+  varying, dFdx, dFdy, cross, time, sin, pow, abs,
+} = tsl as any;
+
+export type Sex = 'man' | 'woman';
+export const SEXES: readonly Sex[] = ['man', 'woman'];
+
+/** Most people drawn at once (bones blended per person per frame). */
+export const PEOPLE_CAP = 512;
+/** Near detail: at most this many, within this distance (m); faded to the crowd over FADE_M. */
+export const NEAR_MAX = 12;
+export const NEAR_M = 25;
+export const FADE_M = 2;
+/** Props drawn within this (m). */
+const PROP_M = 140;
+
+// ---------------------------------------------------------------- loading
+
+const base = (): string => `${import.meta.env.BASE_URL}people/`;
+let loader: GLTFLoader | null = null;
+function fromB64(t: string): ArrayBuffer {
+  const f = (Uint8Array as any).fromBase64;
+  if (f) return (f(t.trim()) as Uint8Array).buffer as ArrayBuffer;
+  const s = atob(t.trim());
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out.buffer;
+}
+async function glb(name: string): Promise<THREE.Group> {
+  if (!loader) {
+    await MeshoptDecoder.ready;
+    loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  }
+  const r = await fetch(base() + name + '.b64.txt');
+  if (!r.ok) throw new Error(`people: ${name} missing (run npm run people)`);
+  const g = await loader.parseAsync(fromB64(await r.text()), '');
+  return g.scene;
+}
+async function json<T>(name: string): Promise<T> {
+  const r = await fetch(base() + name);
+  if (!r.ok) throw new Error(`people: ${name} missing (run npm run people)`);
+  return r.json() as Promise<T>;
+}
+async function bitmap(name: string): Promise<ImageBitmap> {
+  const r = await fetch(base() + name);
+  if (!r.ok) throw new Error(`people: ${name} missing`);
+  return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+}
+const texCache = new Map<string, Promise<THREE.Texture>>();
+function tex(name: string, srgb: boolean, size = 0): Promise<THREE.Texture> {
+  const key = `${name}/${srgb}/${size}`;
+  let p = texCache.get(key);
+  if (!p) {
+    p = (async () => {
+      const bm = await bitmap(name);
+      let src: ImageBitmap | OffscreenCanvas = bm;
+      if (size && (bm.width > size || bm.height > size)) {
+        const c = new OffscreenCanvas(size, size);
+        c.getContext('2d')!.drawImage(bm, 0, 0, size, size);
+        src = c;
+      }
+      const t = new THREE.Texture(src as any);
+      t.flipY = false;
+      t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; // the body's UVs sit in u 1..2
+      t.anisotropy = 8;
+      t.generateMipmaps = true;
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.needsUpdate = true;
+      return t;
+    })();
+    texCache.set(key, p);
+  }
+  return p;
+}
+
+interface ClipMeta { fps: number; frames: number; speed: number; hold?: boolean; q: number[][]; pelvis: number[]; prop?: any }
+interface ClipsJson extends ClipsFile { clips: Record<string, ClipMeta>; units: Record<string, { bone: string; m: number[] }> }
+interface OutfitPart { name: string; mat: string; nrm?: number[]; pos: number[]; uv: number[]; j: number[]; w: number[]; idx: number[] }
+interface OutfitJson { joints: string[]; parts: OutfitPart[] }
+
+// The exported hair is bound to Unreal's template head: fitted to ours (translation + scale; the test page's numbers).
+const HAIRFIT: Record<Sex, { c0: number[]; t: number[]; s: number }> = {
+  man: { c0: [0.00992, 1.55043, -0.01221], t: [-0.00288, 0.15901, 0.0077], s: 0.9922 },
+  woman: { c0: [-0.00046, 1.55359, -0.00061], t: [0.00069, 0.05484, -0.0003], s: 0.9759 },
+};
+const HAIR: Record<Sex, { cards: string[]; brows: string | null; beard: string | null; helmet: string; atlas: string }> = {
+  man: { cards: ['Hair_S_LowPonytail_Group0_LOD2'], brows: 'Eyebrows_M_Natural_Group0_LOD0', beard: 'Beard_S_Full_Group0_LOD0', helmet: 'Hair_S_LowPonytail_Helmet_LOD5', atlas: 'Hair_S_LowPonytail' },
+  woman: { cards: ['Hair_M_TwistedBraids_Group0_LOD2', 'Hair_M_TwistedBraids_Group1_LOD2'], brows: null, beard: null, helmet: 'Hair_M_TwistedBraids_Helmet_LOD3', atlas: 'Hair_M_TwistedBraids' },
+};
+const OUTFIT_FILE: Record<Outfit, string> = { kin: 'outfit', shield3: 'shield3', ember: 'ember', truth: 'truth' };
+/** The body shells of the warriors' outfits: painted into the small body texture for the crowd (Kin: already are). */
+const SHELL = /^(tunicTop|leggings|boot_[lr])$/;
+
+/** Garment looks: colour texture, normal texture, tint (linear), roughness, wrap (u, v: repeat). */
+interface GarmentLook { c: string; n: string; tint: number[]; rough: number; wrapU: boolean; wrapV: boolean }
+const SUEDE = { c: 't5_suede_c.jpg', n: 't5_suede_n.jpg', wrapU: true, wrapV: true };
+const GARMENTS: Record<string, GarmentLook> = {
+  hide: { ...SUEDE, tint: [0.92, 0.84, 0.76], rough: 0.92 },
+  legging: { ...SUEDE, tint: [0.7, 0.6, 0.5], rough: 0.9 },
+  boot: { ...SUEDE, tint: [0.42, 0.34, 0.27], rough: 0.85 },
+  leather: { ...SUEDE, tint: [0.33, 0.24, 0.17], rough: 0.7 },
+  cord: { ...SUEDE, tint: [0.5, 0.38, 0.27], rough: 0.85 },
+  fur: { c: 'u_fur_c.jpg', n: 'u_fur_n.jpg', tint: [0.85, 0.78, 0.7], rough: 0.97, wrapU: true, wrapV: true },
+  smoked: { c: 'u_smoked_c.jpg', n: 'u_smoked_n.jpg', tint: [0.95, 0.88, 0.8], rough: 0.88, wrapU: true, wrapV: true },
+  horn: { c: 'u_horn_c.jpg', n: 'u_horn_n.jpg', tint: [1, 1, 1], rough: 0.58, wrapU: true, wrapV: false },
+  tuft: { c: 'u_tuft.png', n: 'u_tuft_n.jpg', tint: [1, 1, 1], rough: 0.95, wrapU: true, wrapV: false },
+  tuftPale: { c: 'u_tuft.png', n: 'u_tuft_n.jpg', tint: [1.7, 1.6, 1.5], rough: 0.95, wrapU: true, wrapV: false },
+  cloth: { c: 't5_cloth_c.jpg', n: 't5_cloth_n.jpg', tint: [0.36, 0.05, 0.035], rough: 0.95, wrapU: true, wrapV: true }, // madder red (Bison)
+};
+// Painted pieces (ChatGPT art, keyed): [file, card (clamped both ways)].
+const PIECES: Record<string, [string, boolean]> = {
+  p_skirt: ['u3_skirt', false], p_sash: ['u3_sash', false], p_legwrap: ['u3_legwrap', false], p_harness: ['u3_harness', true], p_necklace: ['u3_necklace', true], p_pouch: ['u3_pouch', true],
+  p_trobe: ['u5_robe', false], p_tponcho: ['u5_poncho', false], p_tsleeve: ['u5_sleeve', false], p_tboot: ['u5_boot', false], p_tyoke: ['u5_yoke', true], p_tcuff: ['u5_cuff', true], p_tfeathers: ['u5_feathers', true],
+  p_eskirt: ['u4_skirt', false], p_erags: ['u4_rags', false], p_elegwrap: ['u4_legwrap', false], p_ehead: ['u4_headwrap', false], p_eapron: ['u4_apron', true], p_efangs: ['u4_fangs', true],
+  p_enecklace: ['u4_necklace', true], p_epouch: ['u4_pouch', true], p_earmband: ['u4_armband', true],
+};
+for (const [k, [f, card]] of Object.entries(PIECES)) GARMENTS[k] = { c: `${f}.png`, n: `${f}_n.jpg`, tint: [1, 1, 1], rough: /necklace|fangs|yoke/.test(k) ? 0.55 : 0.88, wrapU: !card, wrapV: false };
+
+/** Bones whose world matrices the props need (per clip frame, CPU). */
+const PROP_BONES = ['hand_l', 'hand_r', 'lowerarm_l', 'spine_05', 'root', 'middle_01_r'] as const;
+
+/** One body, baked. */
+export interface SexData {
+  who: Sex;
+  file: ClipsJson;
+  /** First texture row of each clip. */
+  start: Record<string, number>;
+  /** Animated bones (texture columns). */
+  cols: number;
+  /** CPU: prop bones' world matrices (person space) per row (relative to this body's first row). */
+  propBones: Record<string, Float32Array>;
+  /** Unit props held: matrices relative to their bones. */
+  units: Record<string, { bone: string; m: THREE.Matrix4 }>;
+  /** Chop: where to stand to meet the trunk. Punch: strike frame. Logs: rest frames. */
+  chop: Placement;
+  punchStrike: number;
+  putDownRest: number;
+  pickUpLeave: number;
+  /** Crowd geometry per outfit, near parts per outfit (geometry and the material it uses). */
+  crowd: Record<Outfit, THREE.BufferGeometry>;
+  /** The crowd's shadow caster: the coarsest body level and the helmet hair (no clothes; cheap in the 3 cascades). */
+  shadow: THREE.BufferGeometry;
+  near: Record<Outfit, { geo: THREE.BufferGeometry; mat: string }[]>;
+  /** Textures: skin (Kin and the Emberthrower's soot), small crowd textures, eye, hide masks, hair. */
+  tex: Record<string, THREE.Texture>;
+  eyes: { y: number };
+}
+
+export interface PeopleAssets {
+  sexes: Record<Sex, SexData>;
+  /** Bone texture: both bodies' rows, then one rest row per body. 2 texels per bone: turn, joint position. */
+  boneTex: THREE.DataTexture;
+  rowBase: Record<Sex, number>;
+  restRow: Record<Sex, number>;
+  cols: number;
+  /** Garment atlases per outfit (near: colour + normal; crowd: small colour) and each material's cell. */
+  atlas: Record<Outfit, { near: THREE.Texture; nearN: THREE.Texture; crowd: THREE.Texture; cells: Record<string, number>; grid: number; rough: number[]; wrap: number[] }>;
+  props: Record<string, THREE.BufferGeometry>;
+  propTex: Record<string, THREE.Texture>;
+}
+
+/** Garment geometry to person space; skin indices are columns (each joint's nearest animated bone). */
+function garmentGeometry(part: OutfitPart, joints: string[], colOfName: (n: string) => number, toPerson: THREE.Matrix4): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  const p = new THREE.Float32BufferAttribute(part.pos, 3);
+  p.applyMatrix4(toPerson);
+  g.setAttribute('position', p);
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(part.uv, 2));
+  const cmap = joints.map((n) => colOfName(n));
+  g.setAttribute('pI', new THREE.Float32BufferAttribute(part.j.map((j) => cmap[j]), 4));
+  g.setAttribute('pW', new THREE.Float32BufferAttribute(part.w, 4));
+  g.setIndex(part.idx);
+  if (part.nrm) {
+    const n = new THREE.Float32BufferAttribute(part.nrm, 3);
+    n.transformDirection(toPerson);
+    g.setAttribute('normal', n);
+  } else g.computeVertexNormals();
+  return g.toNonIndexed();
+}
+
+/** Plain float attributes (meshopt leaves quantised ones), only the ones named. */
+function plain(g: THREE.BufferGeometry, keep: string[]): THREE.BufferGeometry {
+  const src = g.index ? g.toNonIndexed() : g;
+  const out = new THREE.BufferGeometry();
+  for (const k of keep) {
+    const a = src.attributes[k] as THREE.BufferAttribute | undefined;
+    if (!a) continue;
+    const arr = new Float32Array(a.count * a.itemSize);
+    const get = [a.getX, a.getY, a.getZ, a.getW];
+    for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) arr[i * a.itemSize + c] = get[c].call(a, i);
+    out.setAttribute(k, new THREE.BufferAttribute(arr, a.itemSize));
+  }
+  return out;
+}
+
+function withPart(g: THREE.BufferGeometry, part: number): THREE.BufferGeometry {
+  const n = g.attributes.position.count;
+  g.setAttribute('part', new THREE.Float32BufferAttribute(new Float32Array(n).fill(part), 1));
+  if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
+  return g;
+}
+
+/** A rigid piece (hair) on one column. */
+function rigid(g: THREE.BufferGeometry, col: number): THREE.BufferGeometry {
+  const n = g.attributes.position.count;
+  g.setAttribute('pI', new THREE.Float32BufferAttribute(new Float32Array(n * 4).fill(col), 4));
+  const w = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) w[i * 4] = 1;
+  g.setAttribute('pW', new THREE.Float32BufferAttribute(w, 4));
+  return g;
+}
+
+const ATTRS = ['position', 'normal', 'uv', 'pI', 'pW', 'part'];
+const merge = (list: THREE.BufferGeometry[]): THREE.BufferGeometry => {
+  const g = mergeGeometries(list.map((x) => plain(x, ATTRS)))!;
+  g.computeBoundingSphere();
+  return g;
+};
+
+async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; rest: Float32Array; frames: number }> {
+  const [body, file] = await Promise.all([glb(`${who}_body`), json<ClipsJson>(`${who}_clips.json`)]);
+  const holder = new THREE.Group();
+  holder.rotation.x = -Math.PI / 2;
+  holder.scale.setScalar(0.01);
+  holder.add(body);
+  holder.updateMatrixWorld(true);
+  const nodes = new Map<string, THREE.Object3D>();
+  body.traverse((o: any) => { if ((o.isBone || o.type === 'Object3D') && !nodes.has(o.name)) nodes.set(o.name, o); });
+  // Columns: the clips' animated bones. Any other bone moves rigidly with its nearest animated ancestor.
+  const animated = file.bones.filter((n) => nodes.has(n));
+  const colOf = new Map(animated.map((n, i) => [nodes.get(n)!, i]));
+  const colOfObj = (o: THREE.Object3D | null): number => {
+    while (o && !colOf.has(o)) o = o.parent;
+    return o ? colOf.get(o)! : 0;
+  };
+  const colOfName = (n: string): number => colOfObj(nodes.get(n) ?? null);
+  const restW = new Map<THREE.Object3D, THREE.Matrix4>();
+  for (const o of nodes.values()) restW.set(o, o.matrixWorld.clone());
+
+  // ---- bake: every frame of every clip, animated bones' world matrices (person space), from the rest chain
+  const order = [...animated].map((n) => nodes.get(n)!).sort((a, b) => depth(a) - depth(b));
+  function depth(o: THREE.Object3D): number { let d = 0; while (o.parent) { o = o.parent; d++; } return d; }
+  const anc = order.map((o) => { let a = o.parent; while (a && !colOf.has(a)) a = a.parent; return a; });
+  const C = order.map((o, i) => {
+    const a = anc[i];
+    const pw = o.parent ? o.parent.matrixWorld : new THREE.Matrix4();
+    return a ? restW.get(a)!.clone().invert().multiply(pw) : pw.clone();
+  });
+  const qIdx = new Map(file.bones.map((n, i) => [n, i]));
+  const names = Object.keys(file.clips);
+  const start: Record<string, number> = {};
+  let frames = 0;
+  for (const n of names) { start[n] = frames; frames += file.clips[n].frames; }
+  const cols = animated.length;
+  const rows = new Float32Array(frames * cols * 8);
+  const propNames = PROP_BONES.filter((n) => nodes.has(n));
+  const propBones: Record<string, Float32Array> = {};
+  for (const n of propNames) propBones[n] = new Float32Array(frames * 16);
+  const W = new Map<THREE.Object3D, THREE.Matrix4>();
+  for (const o of order) W.set(o, new THREE.Matrix4());
+  const local = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), S = new THREE.Matrix4(), tmp = new THREE.Matrix4();
+  const restInv = new Map<THREE.Object3D, THREE.Matrix4>();
+  for (const o of order) restInv.set(o, restW.get(o)!.clone().invert());
+  const pelvis = nodes.get('pelvis')!;
+  const pelvisRest = pelvis.position.clone();
+  const sq = new THREE.Quaternion(), sp = new THREE.Vector3(), ss = new THREE.Vector3();
+  // A prop bone that is not animated hangs off its nearest animated ancestor by a constant.
+  const propC = new Map<string, { a: THREE.Object3D | null; c: THREE.Matrix4 }>();
+  for (const n of propNames) {
+    const o = nodes.get(n)!;
+    if (colOf.has(o)) continue;
+    let a = o.parent;
+    while (a && !colOf.has(a)) a = a.parent;
+    propC.set(n, { a, c: a ? restW.get(a)!.clone().invert().multiply(restW.get(o)!) : restW.get(o)!.clone() });
+  }
+  let row = 0;
+  for (const n of names) {
+    const c = file.clips[n];
+    for (let f = 0; f < c.frames; f++, row++) {
+      for (let i = 0; i < order.length; i++) {
+        const o = order[i];
+        const k = qIdx.get(o.name)!;
+        q.fromArray(c.q[k], 4 * f);
+        pos.copy(o.position);
+        if (o === pelvis) pos.set(pelvisRest.x + c.pelvis[3 * f], pelvisRest.y + c.pelvis[3 * f + 1], pelvisRest.z + c.pelvis[3 * f + 2]);
+        local.compose(pos, q, o.scale);
+        const a = anc[i];
+        const w = W.get(o)!;
+        if (a) w.multiplyMatrices(W.get(a)!, C[i]).multiply(local);
+        else w.multiplyMatrices(C[i], local);
+        // Relative to rest: a rigid turn about the rest joint, then the joint moved.
+        S.multiplyMatrices(w, restInv.get(o)!);
+        S.decompose(sp, sq, ss);
+        sq.normalize();
+        const col = colOf.get(o)!;
+        const at = (row * cols + col) * 8;
+        rows[at] = sq.x; rows[at + 1] = sq.y; rows[at + 2] = sq.z; rows[at + 3] = sq.w;
+        rows[at + 4] = w.elements[12]; rows[at + 5] = w.elements[13]; rows[at + 6] = w.elements[14]; rows[at + 7] = 0;
+      }
+      for (const pn of propNames) {
+        const o = nodes.get(pn)!;
+        const pc = propC.get(pn);
+        const m = pc ? (pc.a ? tmp.multiplyMatrices(W.get(pc.a)!, pc.c) : pc.c) : W.get(o)!;
+        propBones[pn].set(m.elements, row * 16);
+      }
+    }
+  }
+  const rest = new Float32Array(cols * 8);
+  for (const o of order) {
+    const at = colOf.get(o)! * 8;
+    const e = restW.get(o)!.elements;
+    rest[at + 3] = 1;
+    rest[at + 4] = e[12]; rest[at + 5] = e[13]; rest[at + 6] = e[14];
+  }
+
+  // ---- body meshes in person space (skinned at rest), columns for skin indices
+  const lods: THREE.Object3D[] = [];
+  body.traverse((o: any) => {
+    const m = /LOD(\d)$/.exec(o.name);
+    if (m && !o.isBone && (o.isGroup || o.isMesh) && !lods[+m[1]]) lods[+m[1]] = o;
+  });
+  const parts = (lod: number): Record<string, THREE.BufferGeometry> => {
+    const out: Record<string, THREE.BufferGeometry> = {};
+    const root = lods[lod];
+    const list: any[] = [];
+    if (root) root.traverse((o: any) => { if (o.isSkinnedMesh) list.push(o); });
+    else body.traverse((o: any) => { if (o.isSkinnedMesh && o.name.includes(`LOD${lod}_`)) list.push(o); });
+    for (const o of list) {
+      const nm = o.material.name as string;
+      if (!['Head', 'Body', 'Eye'].includes(nm)) continue;
+      const g = plain(o.geometry, ['position', 'normal', 'uv', 'skinIndex', 'skinWeight']);
+      const sk = o.skeleton as THREE.Skeleton;
+      const skin = sk.bones.map((b, i) => b.matrixWorld.clone().multiply(sk.boneInverses[i]).multiply(o.bindMatrix));
+      const cmap = sk.bones.map((b) => colOfObj(b));
+      const P = g.attributes.position, Nn = g.attributes.normal, I = g.attributes.skinIndex, Wt = g.attributes.skinWeight;
+      const pI = new Float32Array(P.count * 4);
+      const v = new THREE.Vector3(), acc = new THREE.Vector3(), nn = new THREE.Vector3(), nacc = new THREE.Vector3(), m3 = new THREE.Matrix3();
+      for (let i = 0; i < P.count; i++) {
+        acc.set(0, 0, 0); nacc.set(0, 0, 0);
+        for (let k = 0; k < 4; k++) {
+          const wt = Wt.getComponent(i, k);
+          const bi = I.getComponent(i, k);
+          pI[i * 4 + k] = cmap[bi] ?? 0;
+          if (wt <= 0) continue;
+          acc.addScaledVector(v.fromBufferAttribute(P, i).applyMatrix4(skin[bi]), wt);
+          nacc.addScaledVector(nn.fromBufferAttribute(Nn, i).applyMatrix3(m3.getNormalMatrix(skin[bi])), wt);
+        }
+        P.setXYZ(i, acc.x, acc.y, acc.z);
+        nacc.normalize();
+        Nn.setXYZ(i, nacc.x, nacc.y, nacc.z);
+      }
+      g.setAttribute('pI', new THREE.BufferAttribute(pI, 4));
+      g.setAttribute('pW', g.attributes.skinWeight);
+      g.deleteAttribute('skinIndex');
+      g.deleteAttribute('skinWeight');
+      out[nm] = out[nm] ? merge([out[nm], g]) : g;
+    }
+    return out;
+  };
+  const lod1 = parts(1), lod2 = parts(2);
+  let lodLo = lod2, lodLoN = 2;
+  for (let k = lods.length - 1; k > 2; k--) { const q = parts(k); if (q.Body) { lodLo = q; lodLoN = k; break; } }
+  // ---- hair (cards, brows, beard, the crowd's helmet), rigid on the head
+  const headCol = colOfName('head');
+  const hairGeo = async (name: string, fit: boolean | { c0: number[]; t: number[]; s: number }, inflate = 1): Promise<THREE.BufferGeometry> => {
+    const g = await glb(name);
+    const F = fit === true ? HAIRFIT[who] : fit === false ? { c0: [0, 0, 0], t: [0, 0, 0], s: 1 } : fit;
+    g.scale.setScalar(F.s);
+    g.position.set(F.c0[0] * (1 - F.s) + F.t[0], F.c0[1] * (1 - F.s) + F.t[1], F.c0[2] * (1 - F.s) + F.t[2]);
+    g.updateMatrixWorld(true);
+    const list: THREE.BufferGeometry[] = [];
+    g.traverse((o: any) => {
+      if (!o.isMesh) return;
+      const q2 = plain(o.geometry, ['position', 'normal', 'uv']);
+      if (inflate !== 1) {
+        q2.computeBoundingBox();
+        const c = q2.boundingBox!.getCenter(new THREE.Vector3());
+        q2.translate(-c.x, -c.y, -c.z); q2.scale(inflate, inflate, inflate); q2.translate(c.x, c.y, c.z);
+      }
+      q2.applyMatrix4(o.matrixWorld);
+      if (!q2.attributes.normal) q2.computeVertexNormals();
+      list.push(rigid(q2, headCol));
+    });
+    return merge(list.map((x) => withPart(x, 0)));
+  };
+  const H = HAIR[who];
+  // Near: the cards over a dark helmet just under them (part 3: solid), so the scalp never shows between sparse cards.
+  const under = withPart(await hairGeo(H.helmet, true, 1.02), 3);
+  const cards = merge([...(await Promise.all(H.cards.map((c) => hairGeo(c, true)))), under]);
+  const brows = H.brows ? await hairGeo(H.brows, { c0: [0, 0, 0], t: [-0.00036, 0.1518, 0.0108], s: 1 }) : null;
+  const beard = H.beard ? await hairGeo(H.beard, false) : null;
+  const helmet = await hairGeo(H.helmet, true, 1.05);
+
+  // ---- outfits
+  const toPerson = holder.matrixWorld.clone();
+  const outfits: Record<string, OutfitJson> = {};
+  await Promise.all(OUTFITS.flatMap((o) => [
+    json<OutfitJson>(`${who}_${OUTFIT_FILE[o]}.json`).then((j) => { outfits[o] = j; }),
+    json<OutfitJson>(`${who}_${OUTFIT_FILE[o]}_lo.json`).then((j) => { outfits[o + '_lo'] = j; }),
+  ]));
+  const crowd = {} as Record<Outfit, THREE.BufferGeometry>;
+  const near = {} as Record<Outfit, { geo: THREE.BufferGeometry; mat: string }[]>;
+  for (const o of OUTFITS) {
+    // Crowd: head 0, body 1, eye 2, hair 3, garments 4 + their material (cells set per outfit in the atlas).
+    const lo = outfits[o + '_lo'];
+    const garments = lo.parts.filter((p) => o === 'kin' || !SHELL.test(p.name)).map((p) => {
+      const g = garmentGeometry(p, lo.joints, colOfName, toPerson);
+      g.userData.mat = p.mat;
+      return g;
+    });
+    const tagged = garments.map((g) => withPart(g, -1));
+    tagged.forEach((g, i) => { g.userData.mat = garments[i].userData.mat; });
+    crowd[o] = Object.assign(
+      [withPart(lod2.Head.clone(), 0), withPart(lod2.Body.clone(), 1), ...(lod2.Eye ? [withPart(lod2.Eye.clone(), 2)] : []), withPart(helmet.clone(), 3)],
+      { garments: tagged },
+    ) as any;
+    const hi = outfits[o];
+    const g2 = hi.parts.map((p) => {
+      const g = garmentGeometry(p, hi.joints, colOfName, toPerson);
+      g.userData.mat = p.mat;
+      return withPart(g, -1);
+    });
+    near[o] = [
+      { geo: withPart(lod1.Head.clone(), 0), mat: 'head' },
+      { geo: withPart(lod1.Body.clone(), 1), mat: 'body' },
+      ...(lod1.Eye ? [{ geo: withPart(lod1.Eye.clone(), 2), mat: 'eye' }] : []),
+      { geo: cards, mat: 'hair' },
+      ...(brows ? [{ geo: brows, mat: 'brows' }] : []),
+      ...(beard ? [{ geo: beard, mat: 'beard' }] : []),
+      { geo: g2 as any, mat: 'garments' },
+    ];
+  }
+
+  // ---- where things happen in the clips
+  const shadow = merge([withPart((lodLo.Head ?? lod2.Head).clone(), 0), withPart(lodLo.Body.clone(), 1), withPart(helmet.clone(), 3)]);
+  console.info(`[people] ${who}: crowd shadow from body LOD${lodLoN}, ${(shadow.index ? shadow.index.count : shadow.attributes.position.count) / 3} triangles`);
+  const units: SexData['units'] = {};
+  for (const [k, u] of Object.entries(file.units ?? {})) units[k] = { bone: u.bone, m: new THREE.Matrix4().fromArray(u.m) };
+  const chop = chopPlacementOf(file, start, propBones);
+  const eyeY = restW.get(nodes.get('head')!)!.elements[13] + 0.08;
+  return {
+    data: {
+      who, file, start, cols, propBones, units, chop, punchStrike: punchStrikeFrame(file),
+      putDownRest: logRestFrame(file.clips['put-down'] as any, true), pickUpLeave: logRestFrame(file.clips['pick-up'] as any, false),
+      crowd, near, shadow, tex: {}, eyes: { y: eyeY },
+    },
+    rows, rest, frames,
+  };
+}
+
+/** The chop's impact: where the axe's edge is at the hit frame, and the trunk (radius 0.17 m) beyond it (person space). */
+function chopPlacementOf(file: ClipsJson, start: Record<string, number>, bones: Record<string, Float32Array>): Placement {
+  const c = file.clips.chop;
+  const pr = c.prop;
+  const f = pr?.hit ?? 0;
+  const B = new THREE.Matrix4().fromArray(bones[pr?.bone ?? 'hand_l'], (start.chop + f) * 16);
+  const axe = B.multiply(new THREE.Matrix4().fromArray(pr.m));
+  const tip = new THREE.Vector3(0.145, 0.5, 0).applyMatrix4(axe);
+  const ex = new THREE.Vector3().setFromMatrixColumn(axe, 0);
+  ex.y = 0;
+  ex.normalize();
+  const R = 0.17;
+  const c0 = tip.clone().addScaledVector(ex, R - 0.03);
+  return { frame: f, yaw: Math.atan2(c0.x, c0.z), dist: Math.hypot(c0.x, c0.z), height: tip.y };
+}
+
+/** Paints a garment atlas: each material's colour (tinted, linear) in a cell; normals in a second one. */
+async function garmentAtlas(mats: string[], cell: number, withNormals: boolean): Promise<{ c: THREE.Texture; n: THREE.Texture | null; grid: number }> {
+  const grid = Math.max(1, Math.ceil(Math.sqrt(mats.length)));
+  const size = grid * cell;
+  const cc = new OffscreenCanvas(size, size), cx = cc.getContext('2d', { willReadFrequently: true })!;
+  const nc = withNormals ? new OffscreenCanvas(size, size) : null, nx = nc?.getContext('2d') ?? null;
+  if (nx) { nx.fillStyle = 'rgb(128,128,255)'; nx.fillRect(0, 0, size, size); }
+  const toLin = (v: number): number => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+  const toS = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+  const lut = new Float32Array(256);
+  for (let i = 0; i < 256; i++) lut[i] = toLin(i / 255);
+  await Promise.all(mats.map(async (m, i) => {
+    const L = GARMENTS[m] ?? GARMENTS.hide;
+    const x = (i % grid) * cell, y = Math.floor(i / grid) * cell;
+    const [bc, bn] = await Promise.all([bitmap(L.c), withNormals ? bitmap(L.n) : Promise.resolve(null)]);
+    cx.clearRect(x, y, cell, cell);
+    cx.drawImage(bc, x, y, cell, cell);
+    const img = cx.getImageData(x, y, cell, cell);
+    const d = img.data;
+    for (let k = 0; k < d.length; k += 4) {
+      d[k] = Math.round(255 * toS(Math.min(1, lut[d[k]] * L.tint[0])));
+      d[k + 1] = Math.round(255 * toS(Math.min(1, lut[d[k + 1]] * L.tint[1])));
+      d[k + 2] = Math.round(255 * toS(Math.min(1, lut[d[k + 2]] * L.tint[2])));
+    }
+    cx.putImageData(img, x, y);
+    if (nx && bn) nx.drawImage(bn, x, y, cell, cell);
+  }));
+  const mk = (cv: OffscreenCanvas, srgb: boolean): THREE.Texture => {
+    const t = new THREE.Texture(cv as any);
+    t.flipY = false;
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.anisotropy = 8;
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.needsUpdate = true;
+    return t;
+  };
+  return { c: mk(cc, true), n: nc ? mk(nc, false) : null, grid };
+}
+
+/** A body ORM texture (occlusion, roughness, metal) with the hide mask written into its blue channel. */
+async function ormWithHide(orm: string, hide: string): Promise<THREE.Texture> {
+  const [o, h] = await Promise.all([bitmap(orm), bitmap(hide)]);
+  const W = o.width, H = o.height;
+  const get = (b: ImageBitmap): Uint8ClampedArray => {
+    const c = new OffscreenCanvas(W, H), x = c.getContext('2d', { willReadFrequently: true })!;
+    x.drawImage(b, 0, 0, W, H);
+    return x.getImageData(0, 0, W, H).data;
+  };
+  const O = get(o), M = get(h);
+  for (let k = 0; k < O.length; k += 4) { O[k + 2] = M[k]; O[k + 3] = 255; }
+  const c = new OffscreenCanvas(W, H);
+  c.getContext('2d')!.putImageData(new ImageData(O as any, W, H), 0, 0);
+  const t = new THREE.Texture(c as any);
+  t.flipY = false;
+  t.colorSpace = THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+/**
+ * The Emberthrower's small body texture: its sooty skin, with the boots painted on as on the Kin's
+ * (the boot pixels of the Kin's painted texture: changed by the painting, and as dark as the boot colour).
+ */
+async function emberSmallBody(who: Sex): Promise<THREE.Texture> {
+  const S = 512;
+  const [painted, orig, ember] = await Promise.all([bitmap(`${who}_body_c_s.jpg`), bitmap(`${who}_body_c.jpg`), bitmap(`${who}_body_c_ember.jpg`)]);
+  const get = (b: ImageBitmap): Uint8ClampedArray => {
+    const c = new OffscreenCanvas(S, S), x = c.getContext('2d', { willReadFrequently: true })!;
+    x.drawImage(b, 0, 0, S, S);
+    return x.getImageData(0, 0, S, S).data;
+  };
+  const P = get(painted), O = get(orig), E = get(ember);
+  for (let k = 0; k < P.length; k += 4) {
+    const diff = Math.abs(P[k] - O[k]) + Math.abs(P[k + 1] - O[k + 1]) + Math.abs(P[k + 2] - O[k + 2]);
+    const lum = 0.3 * P[k] + 0.59 * P[k + 1] + 0.11 * P[k + 2];
+    if (diff > 40 && lum < 58) { E[k] = P[k]; E[k + 1] = P[k + 1]; E[k + 2] = P[k + 2]; }
+  }
+  const c = new OffscreenCanvas(S, S);
+  c.getContext('2d')!.putImageData(new ImageData(E as any, S, S), 0, 0);
+  const t = new THREE.Texture(c as any);
+  t.flipY = false;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+export async function loadPeople(): Promise<PeopleAssets> {
+  const loaded = await Promise.all(SEXES.map((w) => loadSex(w)));
+  const cols = loaded[0].data.cols;
+  if (loaded[1].data.cols !== cols) throw new Error('people: the two bodies have different bone counts');
+  const total = loaded[0].frames + loaded[1].frames + 2;
+  const W = cols * 2;
+  const data = new Float32Array(W * total * 4);
+  let r = 0;
+  const rowBase = {} as Record<Sex, number>, restRow = {} as Record<Sex, number>;
+  loaded.forEach((l, i) => { rowBase[SEXES[i]] = r; data.set(l.rows, r * W * 4); r += l.frames; });
+  loaded.forEach((l, i) => { restRow[SEXES[i]] = r; data.set(l.rest, r * W * 4); r++; });
+  const boneTex = new THREE.DataTexture(data, W, total, THREE.RGBAFormat, THREE.FloatType);
+  boneTex.magFilter = boneTex.minFilter = THREE.NearestFilter;
+  boneTex.generateMipmaps = false;
+  boneTex.needsUpdate = true;
+  boneTex.name = 'people-bones';
+  const sexes = { man: loaded[0].data, woman: loaded[1].data };
+  // Textures per body.
+  await Promise.all(SEXES.map(async (w) => {
+    const T = sexes[w].tex;
+    const L = async (k: string, f: string, srgb: boolean, size = 0): Promise<void> => { T[k] = await tex(f, srgb, size); };
+    await Promise.all([
+      L('head', `${w}_head_c.jpg`, true), L('headN', `${w}_head_n.jpg`, false), L('headOrm', `${w}_head_orm.jpg`, false),
+      L('body', `${w}_body_c.jpg`, true), L('bodyN', `${w}_body_n.jpg`, false), L('bodyOrm', `${w}_body_orm.jpg`, false),
+      L('headE', `${w}_head_c_ember.jpg`, true), L('bodyE', `${w}_body_c_ember.jpg`, true),
+      L('headS', `${w}_head_c_s.jpg`, true), L('bodyS', `${w}_body_c_s.jpg`, true), L('headSE', `${w}_head_c_ember.jpg`, true, 512),
+      L('eye', `${w}_eye.jpg`, true), L('hairAtlas', `${HAIR[w].atlas}_hair.png`, false),
+      ...(HAIR[w].brows ? [L('brows', 'Eyebrows_M_Natural_hair.png', false)] : []),
+      ...(HAIR[w].beard ? [L('beard', 'Beard_S_Full_hair.png', false)] : []),
+    ]);
+    T.bodySE = await emberSmallBody(w);
+    // The body's ORM with the hide mask in its unused blue channel (one texture fewer in the near skin's shader).
+    [T.bodyOrmH, T.bodyOrmHE] = await Promise.all([ormWithHide(`${w}_body_orm.jpg`, `${w}_body_hide.png`), ormWithHide(`${w}_body_orm.jpg`, `${w}_body_hide_ember.png`)]);
+    for (const k of ['hairAtlas', 'brows', 'beard']) if (T[k]) T[k].wrapS = T[k].wrapT = THREE.ClampToEdgeWrapping;
+  }));
+  // Garment atlases per outfit (both bodies wear the same materials).
+  const atlas = {} as PeopleAssets['atlas'];
+  for (const o of OUTFITS) {
+    const mats = new Set<string>();
+    for (const w of SEXES) {
+      for (const g of sexes[w].near[o].find((x) => x.mat === 'garments')!.geo as unknown as THREE.BufferGeometry[]) mats.add(g.userData.mat);
+      for (const g of (sexes[w].crowd[o] as any).garments as THREE.BufferGeometry[]) mats.add(g.userData.mat);
+    }
+    const list = [...mats];
+    const [nearA, crowdA] = await Promise.all([garmentAtlas(list, 512, true), garmentAtlas(list, 128, false)]);
+    const cells = Object.fromEntries(list.map((m, i) => [m, i]));
+    atlas[o] = {
+      near: nearA.c, nearN: nearA.n!, crowd: crowdA.c, cells, grid: nearA.grid,
+      rough: list.map((m) => (GARMENTS[m] ?? GARMENTS.hide).rough),
+      wrap: list.map((m) => { const L = GARMENTS[m] ?? GARMENTS.hide; return (L.wrapU ? 1 : 0) + (L.wrapV ? 2 : 0); }),
+    };
+    // Now the cells are known: tag the garments and merge.
+    for (const w of SEXES) {
+      const S = sexes[w];
+      const cg = S.crowd[o] as any;
+      const garm = (cg.garments as THREE.BufferGeometry[]).map((g) => withPart(g, 4 + cells[g.userData.mat]));
+      S.crowd[o] = merge([...(cg as THREE.BufferGeometry[]), ...garm]);
+      const tri = (g: THREE.BufferGeometry): number => (g.index ? g.index.count : g.attributes.position.count) / 3;
+      console.info(`[people] ${w} ${o}: crowd ${tri(S.crowd[o])} triangles (${(cg as THREE.BufferGeometry[]).map(tri).join("+")} body, ${garm.map(tri).reduce((x, y) => x + y, 0)} clothes)`);
+      const ng = S.near[o].find((x) => x.mat === 'garments')!;
+      ng.geo = merge((ng.geo as unknown as THREE.BufferGeometry[]).map((g) => withPart(g, 4 + cells[g.userData.mat])));
+    }
+  }
+  const { props, propTex } = await buildProps();
+  return { sexes, boneTex, rowBase, restRow, cols, atlas, props, propTex };
+}
+
+// ---------------------------------------------------------------- props (the test page's, modelled in code), merged
+
+function colourOf(g: THREE.BufferGeometry, c: THREE.Color): THREE.BufferGeometry {
+  const x = (g.index ? g.toNonIndexed() : g.clone());
+  const n = x.attributes.position.count;
+  const a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+  x.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  if (!x.attributes.uv) x.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2).fill(0.5), 2));
+  for (const k of Object.keys(x.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) x.deleteAttribute(k);
+  return x;
+}
+/** Merges an object's meshes (their own colours as vertex colours) into one geometry in the group's frame. */
+function bake(g: THREE.Object3D): THREE.BufferGeometry {
+  g.updateMatrixWorld(true);
+  const list: THREE.BufferGeometry[] = [];
+  g.traverse((o: any) => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const geo = o.geometry as THREE.BufferGeometry;
+    if (Array.isArray(o.material) && geo.groups.length) {
+      for (const gr of geo.groups) {
+        const part = geo.clone();
+        const idx = geo.index!.array.slice(gr.start, gr.start + gr.count);
+        part.setIndex(new THREE.BufferAttribute(idx, 1));
+        list.push(colourOf(part, mats[gr.materialIndex ?? 0].color).applyMatrix4(o.matrixWorld));
+      }
+    } else list.push(colourOf(geo, mats[0].color ?? new THREE.Color(1, 1, 1)).applyMatrix4(o.matrixWorld));
+  });
+  const m = mergeGeometries(list)!;
+  m.computeVertexNormals();
+  return m;
+}
+const C = (r: number, g: number, b: number): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color: new THREE.Color(r, g, b) });
+
+function makeAxe(): THREE.Group {
+  const g = new THREE.Group();
+  const wood = C(0.32, 0.2, 0.1), stone = C(0.13, 0.115, 0.095), hide = C(0.18, 0.11, 0.06);
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.019, 0.62, 10), wood); handle.position.y = 0.23; g.add(handle);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), wood); knob.position.y = -0.08; knob.scale.y = 0.7; g.add(knob);
+  const hg = new THREE.BoxGeometry(0.18, 0.07, 0.055, 4, 2, 2);
+  const pa = hg.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pa.count; i++) {
+    const x = pa.getX(i), t = (x + 0.1) / 0.2;
+    pa.setZ(i, pa.getZ(i) * (1 - 0.85 * Math.max(0, t - 0.35) / 0.65));
+    const y = pa.getY(i) * (0.55 + 0.95 * t);
+    pa.setY(i, y); pa.setX(i, x - 0.9 * y * y * t);
+  }
+  const head = new THREE.Mesh(hg, stone); head.position.set(0.045, 0.5, 0); g.add(head);
+  const lash = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.1, 10), hide); lash.position.y = 0.5; g.add(lash);
+  return g;
+}
+function makeSword(): THREE.Group {
+  const g = new THREE.Group();
+  const flint = C(0.34, 0.31, 0.28), wrapM = C(0.17, 0.1, 0.06);
+  const sh = new THREE.Shape(); const Nn = 18, L0 = 0.07, L = 0.46;
+  const spine = (t: number): number => -0.02 + 0.034 * t * t, wid = (t: number): number => 0.044 * Math.pow(Math.max(0, 1 - Math.pow(t, 2.2)), 0.55);
+  sh.moveTo(spine(0), L0);
+  for (let i = 1; i <= Nn; i++) { const t = i / Nn; sh.lineTo(spine(t), L0 + t * L); }
+  for (let i = Nn - 1; i >= 0; i--) { const t = i / Nn; const serr = i % 2 ? 0.0025 : 0; sh.lineTo(spine(t) + wid(t) - serr, L0 + t * L); }
+  const bg = new THREE.ExtrudeGeometry(sh, { depth: 0.004, bevelEnabled: true, bevelThickness: 0.0065, bevelSize: 0.012, bevelSegments: 2, curveSegments: 2, steps: 1 });
+  bg.translate(0, 0, -0.002);
+  g.add(new THREE.Mesh(bg, flint));
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.017, 0.15, 10), wrapM); grip.position.y = 0.005; g.add(grip);
+  const lash = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 10), wrapM); lash.scale.z = 0.5; lash.position.y = L0 + 0.005; g.add(lash);
+  const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), wrapM); pommel.position.y = -0.08; pommel.scale.y = 0.8; g.add(pommel);
+  return g;
+}
+function makeShieldFrame(): THREE.Group {
+  const g = new THREE.Group(), R = 0.33;
+  const wood = C(0.28, 0.17, 0.08), cordM = C(0.32, 0.22, 0.13), fm = C(0.2, 0.05, 0.03);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.022, 8, 40), wood); rim.position.z = 0.015; g.add(rim);
+  for (const y of [-0.07, 0.07]) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.035, 0.012), cordM); st.position.set(0, y, -0.035); g.add(st); }
+  for (const [x, l] of [[-0.1, 0.16], [0.03, 0.19], [0.14, 0.14]]) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.024, l, 0.004), fm); f.position.set(x, -R - l / 2 + 0.02, 0.02); g.add(f); }
+  return g;
+}
+function shieldFace(): THREE.BufferGeometry {
+  const R = 0.33;
+  const dg = new THREE.CircleGeometry(R, 40);
+  const pa = dg.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pa.count; i++) { const r = Math.hypot(pa.getX(i), pa.getY(i)) / R; pa.setZ(i, 0.05 * (1 - r * r) + 0.015); }
+  dg.computeVertexNormals();
+  return colourOf(dg, new THREE.Color(1, 1, 1));
+}
+function makeHammer(): THREE.Group {
+  const g = new THREE.Group();
+  const wood = C(0.3, 0.19, 0.1), stone = C(0.22, 0.21, 0.19), hide = C(0.18, 0.11, 0.06);
+  const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.02, 0.46, 10), wood); haft.position.y = 0.17; g.add(haft);
+  const hg = new THREE.IcosahedronGeometry(1, 2); const a = hg.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < a.count; i++) { const k = 1 + 0.06 * Math.sin(i * 3.7); a.setXYZ(i, a.getX(i) * 0.065 * k, a.getY(i) * 0.045 * k, a.getZ(i) * 0.05 * k); }
+  const head = new THREE.Mesh(hg, stone); head.position.y = 0.36; g.add(head);
+  const lash = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.007, 6, 12), hide); lash.position.y = 0.36; lash.rotation.x = Math.PI / 2; lash.scale.set(1.3, 1, 1); g.add(lash);
+  return g;
+}
+function makeLog(r: number, len: number): THREE.Group {
+  const g = new THREE.Group();
+  const bark = C(0.17, 0.115, 0.075), end = C(0.6, 0.45, 0.28);
+  const geo = new THREE.CylinderGeometry(r * 0.92, r, len, 12, 6);
+  const a = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < a.count; i++) {
+    const y = a.getY(i), ang = Math.atan2(a.getZ(i), a.getX(i));
+    if (Math.abs(Math.abs(y) - len / 2) < 1e-4 && Math.hypot(a.getX(i), a.getZ(i)) < r * 0.5) continue;
+    const k = 1 + 0.06 * Math.sin(ang * 5 + y * 9) + 0.04 * Math.sin(ang * 11 - y * 23);
+    a.setX(i, a.getX(i) * k); a.setZ(i, a.getZ(i) * k);
+  }
+  g.add(new THREE.Mesh(geo, [bark, end, end]));
+  return g;
+}
+function makeDrum(): { frame: THREE.Group; face: THREE.BufferGeometry } {
+  const g = new THREE.Group(), R = 0.2, Dp = 0.075;
+  const wood = C(0.32, 0.2, 0.11), back = C(0.55, 0.45, 0.33);
+  const hoop = new THREE.Mesh(new THREE.CylinderGeometry(R, R, Dp, 40, 1, true), wood); hoop.rotation.x = Math.PI / 2; hoop.position.z = 0.06; g.add(hoop);
+  const bk = new THREE.Mesh(new THREE.CircleGeometry(R * 0.98, 32), back); bk.position.z = 0.06 - Dp / 2 + 0.003; bk.rotation.y = Math.PI; g.add(bk);
+  const face = new THREE.CircleGeometry(R * 1.02, 40);
+  face.translate(0, 0, 0.06 + Dp / 2 + 0.001);
+  const uvA = face.attributes.uv;
+  for (let i = 0; i < uvA.count; i++) uvA.setY(i, 1 - uvA.getY(i));
+  return { frame: g, face: colourOf(face, new THREE.Color(1, 1, 1)) };
+}
+function makeRattle(): THREE.BufferGeometry {
+  const H = 0.27, Wd = H * (262 / 635);
+  const list: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 3; k++) {
+    const geo = new THREE.PlaneGeometry(Wd, H);
+    const uvA = geo.attributes.uv;
+    for (let i = 0; i < uvA.count; i++) uvA.setY(i, 1 - uvA.getY(i));
+    geo.translate(0, H * 0.5 - H * 0.42, 0);
+    geo.rotateY((k * Math.PI) / 3);
+    list.push(colourOf(geo, new THREE.Color(1, 1, 1)));
+  }
+  return mergeGeometries(list)!;
+}
+function makeFlameCards(): THREE.BufferGeometry {
+  const list: THREE.BufferGeometry[] = [];
+  for (const [h, w, ph] of [[0.3, 0.17, 0], [0.2, 0.11, 1.7]]) for (let k = 0; k < 3; k++) {
+    const geo = new THREE.PlaneGeometry(w, h);
+    geo.translate(0, h / 2 - 0.02, 0);
+    geo.rotateY((k * Math.PI) / 3 + ph);
+    list.push(colourOf(geo, new THREE.Color(ph, 0, 0))); // colour.r: which card set (its flicker phase)
+  }
+  return mergeGeometries(list)!;
+}
+
+async function buildProps(): Promise<{ props: Record<string, THREE.BufferGeometry>; propTex: Record<string, THREE.Texture> }> {
+  const sf = makeShieldFrame(), drum = makeDrum();
+  const cord = new THREE.CylinderGeometry(0.004, 0.004, 1, 5);
+  cord.translate(0, 0.5, 0);
+  const dust = new THREE.PlaneGeometry(1, 1);
+  dust.rotateX(-Math.PI / 2);
+  const props: Record<string, THREE.BufferGeometry> = {
+    axe: bake(makeAxe()), maul: bake(makeHammer()), log: bake(makeLog(0.085, 1.5)), pole: bake(makeLog(0.045, 2.2)), sword: bake(makeSword()),
+    shield: bake(sf), shieldFace: shieldFace(), drum: bake(drum.frame), drumFace: drum.face, rattle: makeRattle(), flame: makeFlameCards(),
+    cord: colourOf(cord, new THREE.Color(0.32, 0.22, 0.13)), dust: colourOf(dust, new THREE.Color(1, 1, 1)),
+  };
+  const [shieldT, drumT, rattleT] = await Promise.all([tex('u_shield_face.jpg', true), tex('u5_drum.png', true), tex('u5_rattle.png', true)]);
+  for (const t of [shieldT, drumT, rattleT]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return { props, propTex: { shieldFace: shieldT, drumFace: drumT, rattle: rattleT } };
+}
+
+// ---------------------------------------------------------------- shader pieces
+
+const rotQ = (q: N, v: N): N => {
+  const t = cross(q.xyz, v).mul(2);
+  return v.add(t.mul(q.w)).add(cross(q.xyz, t));
+};
+const nlerp = (a: N, b: N, t: N): N => {
+  const s = step(float(0), dot(a, b)).mul(2).sub(1); // the shorter way round
+  const q = mix(a, b.mul(s), t);
+  return q.div(max(float(1e-6), dot(q, q).sqrt()));
+};
+
+/** Instance layout (16 floats): feet xyz + scale | frame quaternion | slot, tribe, skin tint, fade | hair darkness, -, -, -. */
+const INST_STRIDE = 16;
+const INST = ['iP', 'iQ', 'iS', 'iL'] as const;
+
+/**
+ * The bone pass: per person (slot), each column's turn and shift, blended from two clips (each between two frames).
+ * Jobs: (rowA0, rowA1, fracA, restRow), (rowB0, rowB1, fracB, weight B).
+ */
+function boneCompute(a: PeopleAssets): { jobs: THREE.StorageBufferAttribute; count: N; node: N; read: N } {
+  const COLS = a.cols;
+  const jobs = new THREE.StorageBufferAttribute(new Float32Array(PEOPLE_CAP * 8), 4);
+  const out = new THREE.StorageBufferAttribute(new Float32Array(PEOPLE_CAP * COLS * 2 * 4), 4);
+  const J = storage(jobs, 'vec4', PEOPLE_CAP * 2).toReadOnly();
+  const O = storage(out, 'vec4', PEOPLE_CAP * COLS * 2);
+  const read = storage(out, 'vec4', PEOPLE_CAP * COLS * 2).toReadOnly();
+  const count = uniform(0);
+  const T = a.boneTex;
+  const node = Fn(() => {
+    const i = int(instanceIndex);
+    If(float(i).lessThan(count), () => {
+      const ja = J.element(i.mul(2)), jb = J.element(i.mul(2).add(1));
+      const a0 = int(ja.x), a1 = int(ja.y), fa = ja.z, rr = int(ja.w), b0 = int(jb.x), b1 = int(jb.y), fb = jb.z, w = jb.w;
+      for (let c = 0; c < COLS; c++) {
+        const ld = (r: N, k: number): N => textureLoad(T, ivec2(c * 2 + k, r));
+        const qa = nlerp(ld(a0, 0), ld(a1, 0), fa), qb = nlerp(ld(b0, 0), ld(b1, 0), fb);
+        const q = nlerp(qa, qb, w).toVar();
+        const pa = mix(ld(a0, 1).xyz, ld(a1, 1).xyz, fa), pb = mix(ld(b0, 1).xyz, ld(b1, 1).xyz, fb);
+        const p = mix(pa, pb, w);
+        const rest = ld(rr, 1).xyz;
+        const o = i.mul(COLS * 2).add(c * 2);
+        O.element(o).assign(q);
+        O.element(o.add(1)).assign(vec4(p.sub(rotQ(q, rest)), 0));
+      }
+    });
+  })().compute(PEOPLE_CAP);
+  return { jobs, count, node, read };
+}
+
+const LUM = vec3(0.2126, 0.7152, 0.0722);
+const MADDER = new THREE.Color(TRIBE_DYES[0]);
+const MADDER_LUM = 0.2126 * MADDER.r + 0.7152 * MADDER.g + 0.0722 * MADDER.b;
+const dyes = uniformArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color');
+/**
+ * Tribe colours: the madder red in the clothes is the Bison dye. Other tribes: only pixels in the red hue band (red the
+ * largest by far, green close to blue) take the tribe's dye at the same brightness. Brown hide, turquoise, bone: untouched.
+ */
+function recolour(c: N, tribe: N): N {
+  const mx = max(c.x, max(c.y, c.z)), mn = min(c.x, min(c.y, c.z));
+  const sat = mx.sub(mn).div(max(mx, float(1e-4)));
+  const hue = c.y.sub(c.z).abs().div(max(c.x.sub(mn), float(1e-4)));
+  const red = step(c.y.max(c.z), c.x);
+  const w = smoothstep(0.42, 0.6, sat).mul(smoothstep(0.3, 0.14, hue)).mul(red).mul(step(0.5, tribe));
+  const l = dot(c, LUM);
+  const target = dyes.element(int(tribe.add(0.5))).mul(l.div(MADDER_LUM)).min(vec3(4));
+  return mix(c, target, w);
+}
+
+interface Skinned { pos: N; nrm: N; fade: N; tribe: N; tint: N; hair: N }
+/** The shared vertex part: skin from the bone pass, scale, turn onto the planet, stand on the feet. */
+function skinned(read: N, cols: number): Skinned {
+  const iP = attribute('iP', 'vec4'), iQ = attribute('iQ', 'vec4'), iS = attribute('iS', 'vec4'), iL = attribute('iL', 'vec4');
+  const pI = attribute('pI', 'vec4'), pW = attribute('pW', 'vec4');
+  const vN = varying(vec3(0, 1, 0), 'vPeopleN');
+  const pos = Fn(() => {
+    const base = int(iS.x).mul(cols * 2);
+    let p: N = vec3(0), n: N = vec3(0);
+    for (const k of ['x', 'y', 'z', 'w'] as const) {
+      const o = base.add(int(pI[k].add(0.5)).mul(2));
+      const q = read.element(o), t = read.element(o.add(1)).xyz;
+      p = p.add(rotQ(q, positionGeometry).add(t).mul(pW[k]));
+      n = n.add(rotQ(q, normalGeometry).mul(pW[k]));
+    }
+    const wn = rotQ(iQ, n).normalize();
+    vN.assign(wn);
+    normalLocal.assign(wn);
+    return iP.xyz.add(rotQ(iQ, p.mul(iP.w)));
+  })();
+  return { pos, nrm: vN, fade: varying(iS.w, 'vPeopleFade'), tribe: varying(iS.y, 'vPeopleTribe'), tint: varying(iS.z, 'vPeopleTint'), hair: varying(iL.x, 'vPeopleHair') };
+}
+/** Dithered fade: f < 1.5 draws where noise < f; f >= 2 is the other half of a cross-fade (noise >= f - 2). */
+function keep(f: N): N {
+  const n = interleavedGradientNoise(screenCoordinate.xy);
+  const k = mix(step(n, f), step(f.sub(2), n), step(1.5, f));
+  return k.greaterThan(0.5);
+}
+
+// ---------------------------------------------------------------- the view
+
+interface Batch {
+  mesh: THREE.Mesh;
+  geom: THREE.InstancedBufferGeometry;
+  inst: THREE.InstancedInterleavedBuffer;
+  n: number;
+  tris: number;
+}
+interface PropBatch { mesh: THREE.InstancedMesh; n: number }
+
+/** One person this frame, as KinView hands it over. */
+export interface PeopleItem {
+  slot: number;
+  /** In the view's frustum (false: only the shadow copy is drawn). */
+  seen: boolean;
+  sex: Sex;
+  outfit: Outfit;
+  feet: THREE.Vector3;
+  q: THREE.Quaternion;
+  scale: number;
+  tribe: number;
+  tint: number;
+  hair: number;
+  /** 0..1 near detail (1 = fully near), and the hut-door fade. */
+  near: number;
+  fade: number;
+  /** Clip rows (absolute texture rows) and the blend; the clip and frame used for props. */
+  clip: string;
+  frame: number;
+  clipB: string;
+  frameB: number;
+  blend: number;
+  carry: boolean;
+  /** Prop overrides: show the clip's own prop (work), the cord's far end (world). */
+  workProp: boolean;
+  dust: number;
+  flame: number;
+  distance: number;
+}
+
+export class PeopleView {
+  readonly group = new THREE.Group();
+  readonly gpu: ReturnType<typeof boneCompute>;
+  private readonly crowd = new Map<string, Batch>();
+  private readonly crowdShadow = new Map<string, Batch>();
+  /** Near detail: per body one skin draw (head, body, eyes) and one hair draw (cards, brows, beard); per body and
+   *  outfit one garments draw. near maps a body + outfit to the three it is written into; nearAll lists each once. */
+  private readonly near = new Map<string, Batch[]>();
+  private readonly nearAll: Batch[] = [];
+  private readonly nearHair = new Map<Sex, Batch>();
+  /** The selection portrait's person (portrait scene): the near draws again, one instance, same materials. */
+  readonly portraitGroup = new THREE.Group();
+  private readonly portraitB = new Map<string, Batch[]>();
+  private readonly nearSkin = new Map<string, Batch>();
+  private readonly props = new Map<string, PropBatch>();
+  private jobN = 0;
+  stats = { crowd: 0, near: 0, props: 0, draws: 0, triangles: 0 };
+  private readonly m4 = new THREE.Matrix4();
+  private readonly m4b = new THREE.Matrix4();
+  private readonly pm = new THREE.Matrix4();
+  private readonly flameT = uniform(0);
+
+  constructor(readonly a: PeopleAssets) {
+    this.group.name = 'people';
+    this.gpu = boneCompute(a);
+    for (const w of SEXES) for (const o of OUTFITS) {
+      const S = a.sexes[w];
+      const crowdMat = this.crowdMaterial(w, o);
+      this.crowd.set(w + o, this.batch(S.crowd[o], crowdMat, `people-crowd-${w}-${o}`, false));
+      const sb = this.batch(S.shadow, crowdMat, `people-shadow-${w}-${o}`, true);
+      sb.mesh.layers.set(SHADOW_LAYER);
+      sb.mesh.layers.enable(FIRE_SHADOW_LAYER);
+      sb.mesh.receiveShadow = false;
+      this.crowdShadow.set(w + o, sb);
+      const ember = o === 'ember';
+      const sk = w + (ember ? 'E' : '');
+      if (!this.nearSkin.has(sk)) {
+        const of = (m: string): THREE.BufferGeometry | null => S.near.kin.find((x) => x.mat === m)?.geo ?? null;
+        const skinGeo = merge([of('head')!, of('body')!, ...(of('eye') ? [of('eye')!] : [])]);
+        const hairGeo = merge([of('hair')!, ...(of('brows') ? [withPart(of('brows')!.clone(), 5)] : []), ...(of('beard') ? [withPart(of('beard')!.clone(), 6)] : [])]);
+        const skin = this.batch(skinGeo, this.nearSkinMaterial(w, ember), `people-near-${sk}-skin`, false);
+        this.nearSkin.set(sk, skin);
+        this.nearAll.push(skin);
+        if (!this.nearHair.has(w)) {
+          const hair = this.batch(hairGeo, this.nearHairMaterial(w), `people-near-${w}-hair`, false);
+          this.nearHair.set(w, hair);
+          this.nearAll.push(hair);
+        }
+      }
+      const garm = this.batch(S.near[o].find((x) => x.mat === 'garments')!.geo, this.nearMaterial(w, o, 'garments'), `people-near-${w}-${o}-garments`, false);
+      this.nearAll.push(garm);
+      this.near.set(w + o, [this.nearSkin.get(sk)!, this.nearHair.get(w)!, garm]);
+      this.portraitB.set(w + o, this.near.get(w + o)!.map((b) => this.portraitBatch(b)));
+    }
+    this.makeProps();
+  }
+
+  private batch(g: THREE.BufferGeometry, mat: THREE.Material, name: string, shadow: boolean): Batch {
+    const geom = new THREE.InstancedBufferGeometry();
+    for (const k of Object.keys(g.attributes)) geom.setAttribute(k, g.attributes[k]);
+    if (g.index) geom.setIndex(g.index);
+    const inst = new THREE.InstancedInterleavedBuffer(new Float32Array(PEOPLE_CAP * INST_STRIDE), INST_STRIDE, 1);
+    INST.forEach((nm, k) => geom.setAttribute(nm, new THREE.InterleavedBufferAttribute(inst, 4, k * 4)));
+    geom.instanceCount = 0;
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.frustumCulled = false;
+    mesh.castShadow = shadow;
+    mesh.receiveShadow = true;
+    mesh.name = name;
+    mesh.visible = false;
+    this.group.add(mesh);
+    return { mesh, geom, inst, n: 0, tris: (g.index ? g.index.count : g.attributes.position.count) / 3 };
+  }
+
+  /** A one-instance copy of a near draw for the portrait scene (shares the geometry's buffers and the material). */
+  private portraitBatch(src: Batch): Batch {
+    const g = src.geom;
+    const geom = new THREE.InstancedBufferGeometry();
+    for (const k of Object.keys(g.attributes)) if (!(INST as readonly string[]).includes(k)) geom.setAttribute(k, g.attributes[k]);
+    if (g.index) geom.setIndex(g.index);
+    const inst = new THREE.InstancedInterleavedBuffer(new Float32Array(INST_STRIDE), INST_STRIDE, 1);
+    INST.forEach((nm, k) => geom.setAttribute(nm, new THREE.InterleavedBufferAttribute(inst, 4, k * 4)));
+    geom.instanceCount = 1;
+    const mesh = new THREE.Mesh(geom, src.mesh.material);
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    mesh.name = src.mesh.name + '-portrait';
+    this.portraitGroup.add(mesh);
+    return { mesh, geom, inst, n: 0, tris: src.tris };
+  }
+
+  /** The portrait shows this person (fully, no fade), or no one of the new people. */
+  portrait(it: PeopleItem | null): void {
+    for (const list of this.portraitB.values()) for (const b of list) b.mesh.visible = false;
+    if (!it) return;
+    for (const b of this.portraitB.get(it.sex + it.outfit)!) {
+      b.n = 0;
+      this.write(b, it, 1);
+      b.inst.needsUpdate = true;
+      b.mesh.visible = true;
+    }
+  }
+
+  /** Shows every portrait draw with an invisible instance (fade 0), so the portrait's pipelines build while loading. */
+  portraitWarm(on: boolean): void {
+    for (const list of this.portraitB.values()) for (const b of list) {
+      if (on) { (b.inst.array as Float32Array).fill(0); (b.inst.array as Float32Array)[7] = 1; b.inst.needsUpdate = true; }
+      b.mesh.visible = on;
+    }
+  }
+
+  private crowdMaterial(w: Sex, o: Outfit): THREE.MeshStandardNodeMaterial {
+    const S = this.a.sexes[w], A = this.a.atlas[o];
+    const sk = skinned(this.gpu.read, this.a.cols);
+    const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
+    m.positionNode = sk.pos;
+    const part = attribute('part', 'float');
+    const pid = varying(part, 'vPart');
+    const u = uv();
+    const ember = o === 'ember';
+    const cHead = texture(ember ? S.tex.headSE : S.tex.headS, u).rgb, cBody = texture(ember ? S.tex.bodySE : S.tex.bodyS, u).rgb, cEye = texture(S.tex.eye, u).rgb;
+    const cell = floor(pid.sub(4).max(0).add(0.5));
+    const g = A.grid;
+    const at = vec2(cell.mod(g), floor(cell.div(g)));
+    const wrap = uniformArray(A.wrap.map((x) => x), 'float').element(int(cell));
+    const wu = step(0.5, wrap.mod(2)), wv = step(1.5, wrap);
+    const fu = vec2(mix(clamp(u.x, 0.001, 0.999), fract(u.x), wu), mix(clamp(u.y, 0.001, 0.999), fract(u.y), wv));
+    const gar = texture(A.crowd, at.add(fu).div(g));
+    const skin = sk.tint;
+    let col: N = cHead.mul(skin);
+    col = mix(col, cBody.mul(skin), step(0.5, pid));
+    col = mix(col, cEye, step(1.5, pid));
+    col = mix(col, vec3(0.028, 0.018, 0.012).mul(sk.hair), step(2.5, pid));
+    col = mix(col, recolour(gar.rgb, sk.tribe), step(3.5, pid));
+    m.colorNode = col;
+    m.roughnessNode = mix(float(0.62), float(0.88), step(2.5, pid));
+    m.maskNode = keep(sk.fade).and(gar.a.greaterThan(0.45).or(pid.lessThan(3.5)));
+    m.name = `people-crowd-${w}-${o}`;
+    return m;
+  }
+
+  /** Near garments: one atlas per outfit (cell per material). */
+  private nearMaterial(w: Sex, o: Outfit, which: string): THREE.MeshStandardNodeMaterial {
+    const A = this.a.atlas[o];
+    const sk = skinned(this.gpu.read, this.a.cols);
+    const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
+    m.positionNode = sk.pos;
+    const u = uv();
+    const keepF = keep(sk.fade);
+    {
+      // Garments: one atlas per outfit (cell per material); derivatives from the unwrapped UV (no seams at the wrap).
+      const pid = varying(attribute('part', 'float'), 'vPartN');
+      const cell = floor(pid.sub(4).max(0).add(0.5));
+      const g = A.grid;
+      const at = vec2(cell.mod(g), floor(cell.div(g)));
+      const wrap = uniformArray(A.wrap.map((x) => x), 'float').element(int(cell));
+      const wu = step(0.5, wrap.mod(2)), wv = step(1.5, wrap);
+      const fu = vec2(mix(clamp(u.x, 0.002, 0.998), fract(u.x), wu), mix(clamp(u.y, 0.002, 0.998), fract(u.y), wv));
+      const auv = at.add(fu).div(g);
+      const dx = dFdx(u).div(g), dy = dFdy(u).div(g);
+      const c = texture(A.near, auv).grad(dx, dy);
+      const nm = texture(A.nearN, auv).grad(dx, dy);
+      m.colorNode = recolour(c.rgb, sk.tribe);
+      m.normalNode = (tsl as any).normalMap(nm.rgb, vec2(0.8, 0.8));
+      m.roughnessNode = uniformArray(A.rough, 'float').element(int(cell));
+      m.maskNode = keepF.and(c.a.greaterThan(0.45));
+      m.alphaToCoverage = true;
+    }
+    m.name = `people-near-${w}-${o}-${which}`;
+    return m;
+  }
+
+
+  /** Near skin: head (part 0), body (1), eyes (2) in one draw (the Emberthrower's: his sooty skin and hide mask). */
+  private nearSkinMaterial(w: Sex, ember: boolean): THREE.MeshStandardNodeMaterial {
+    const S = this.a.sexes[w], T = S.tex;
+    const sk = skinned(this.gpu.read, this.a.cols);
+    const m = new THREE.MeshStandardNodeMaterial({ side: THREE.FrontSide });
+    m.positionNode = sk.pos;
+    const u = uv();
+    const part = varying(attribute('part', 'float'), 'vPartS');
+    const isBody = step(0.5, part).mul(float(1).sub(step(1.5, part))), isEye = step(1.5, part);
+    const head = texture(ember ? T.headE : T.head, u).rgb;
+    const body = texture(ember ? T.bodyE : T.body, u).rgb;
+    m.colorNode = mix(mix(head, body, isBody).mul(sk.tint), texture(T.eye, u).rgb, isEye);
+    // Unreal normal maps are DirectX style (green down); the eyes keep their own normal.
+    const n = mix(mix(texture(T.headN, u).rgb, texture(T.bodyN, u).rgb, isBody), vec3(0.5, 0.5, 1), isEye);
+    m.normalNode = (tsl as any).normalMap(n, vec2(1, -1));
+    const orm = mix(texture(T.headOrm, u), texture(ember ? T.bodyOrmHE : T.bodyOrmH, u), isBody);
+    m.roughnessNode = mix(orm.g.max(0.45), float(0.25), isEye);
+    m.aoNode = mix(orm.r, float(1), isEye);
+    m.metalnessNode = float(0);
+    // Skin that lies well under the close-up clothes is not drawn (it can never poke through them).
+    const hide = orm.b;
+    m.maskNode = keep(sk.fade).and(hide.greaterThan(0.5).or(isBody.lessThan(0.5)));
+    m.name = `people-near-${w}${ember ? '-ember' : ''}-skin`;
+    return m;
+  }
+
+  /** Near hair: the cards (part 0) over their dark under-helmet (3), the brows (5), the beard (6), in one draw. */
+  private nearHairMaterial(w: Sex): THREE.MeshStandardNodeMaterial {
+    const T = this.a.sexes[w].tex;
+    const sk = skinned(this.gpu.read, this.a.cols);
+    const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
+    m.positionNode = sk.pos;
+    const u = uv();
+    const part = varying(attribute('part', 'float'), 'vPartH');
+    const solid = step(2.5, part).mul(float(1).sub(step(4.5, part)));
+    let t: N = texture(T.hairAtlas, u);
+    if (T.brows) t = mix(t, texture(T.brows, u), step(4.5, part).mul(float(1).sub(step(5.5, part))));
+    if (T.beard) t = mix(t, texture(T.beard, u), step(5.5, part));
+    // Darker than the test page: the game's sun and sky are brighter, and dark hair read as grey.
+    const dark = vec3(0.012, 0.008, 0.005).mul(sk.hair), tip = vec3(0.04, 0.026, 0.016).mul(sk.hair);
+    m.colorNode = mix(mix(dark, tip, t.r), dark, solid);
+    m.roughnessNode = float(0.82);
+    m.maskNode = keep(sk.fade).and(smoothstep(0.04, 0.45, t.a).max(solid).greaterThan(0.3));
+    m.alphaToCoverage = true;
+    m.name = `people-near-${w}-hair`;
+    return m;
+  }
+
+  private makeProps(): void {
+    const P = this.a.props, T = this.a.propTex;
+    const lit = (map?: THREE.Texture, alpha = false): THREE.MeshStandardNodeMaterial => {
+      const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, side: THREE.DoubleSide });
+      m.vertexColors = true;
+      // The test page's colours were picked under its softer light: in the game's sun they read washed out.
+      m.color.setScalar(0.62);
+      if (map) m.map = map;
+      if (alpha) { m.alphaTest = 0.45; m.alphaToCoverage = true; }
+      return m;
+    };
+    const add = (name: string, mat: THREE.Material, cap = 256, shadow = true): void => {
+      const mesh = new THREE.InstancedMesh(P[name], mat, cap);
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+      mesh.castShadow = shadow;
+      mesh.receiveShadow = true;
+      mesh.visible = false;
+      mesh.name = `people-prop-${name}`;
+      this.group.add(mesh);
+      this.props.set(name, { mesh, n: 0 });
+    };
+    for (const k of ['axe', 'maul', 'log', 'pole', 'sword', 'shield', 'drum', 'cord']) add(k, lit());
+    add('shieldFace', lit(T.shieldFace));
+    add('drumFace', lit(T.drumFace));
+    add('rattle', lit(T.rattle, true));
+    // Palm fire: three crossed additive cards, flickering (the test page's flame).
+    const fm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const ph = attribute('color', 'vec3').x;
+    const t = this.flameT.add(ph).add(varying(float(instanceIndex), 'vFlameI').mul(3.1));
+    const p = uv(), y = p.y;
+    const x = p.x.sub(0.5).mul(2).add(sin(y.mul(9).sub(t.mul(8))).mul(0.16).mul(y)).add(sin(y.mul(17).sub(t.mul(13))).mul(0.06).mul(y));
+    const wd = pow(float(1).sub(y), float(0.55)).mul(0.85).mul(float(0.85).add(sin(t.mul(11)).mul(0.15)));
+    const body = smoothstep(wd, wd.mul(0.25), abs(x)).mul(smoothstep(1.0, 0.45, y)).mul(smoothstep(0.0, 0.1, y));
+    const inner = smoothstep(wd.mul(0.55), float(0), abs(x)).mul(smoothstep(0.75, 0.15, y));
+    fm.colorNode = mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.78, 0.35), inner).mul(body).mul(2.6);
+    fm.opacityNode = body;
+    void time;
+    add('flame', fm, 256, false);
+    // Dust kicked up by a levelling jump: a soft broken ring on the ground.
+    const dm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+    const r = p.sub(0.5).length().mul(2);
+    const ang = (tsl as any).atan(p.y.sub(0.5), p.x.sub(0.5));
+    const ring = smoothstep(0.45, 0.75, r).mul(smoothstep(1.0, 0.8, r)).mul(sin(ang.mul(9)).mul(0.3).add(0.7));
+    dm.colorNode = vec3(0.5, 0.4, 0.28);
+    dm.opacityNode = ring.mul((tsl as any).varyingProperty('vec3', 'vInstanceColor').x).mul(0.9);
+    dm.polygonOffset = true;
+    dm.polygonOffsetFactor = -4;
+    add('dust', dm, 128, false);
+    // The dust's strength rides in the instance colour.
+    (this.props.get('dust')!.mesh as THREE.InstancedMesh).setColorAt(0, new THREE.Color(1, 1, 1));
+  }
+
+  /** Reserves a bone slot for a person this frame: their two clips (absolute rows), each between two frames. */
+  slot(sex: Sex, a0: number, a1: number, fa: number, b0: number, b1: number, fb: number, w: number): number {
+    const k = this.jobN++;
+    const J = this.gpu.jobs.array as Float32Array;
+    const o = k * 8;
+    const rb = this.a.rowBase[sex];
+    J[o] = rb + a0; J[o + 1] = rb + a1; J[o + 2] = fa; J[o + 3] = this.a.restRow[sex];
+    J[o + 4] = rb + b0; J[o + 5] = rb + b1; J[o + 6] = fb; J[o + 7] = w;
+    return k;
+  }
+  get slots(): number { return this.jobN; }
+  get full(): boolean { return this.jobN >= PEOPLE_CAP; }
+
+  /** CPU in add() for the near detail this frame (ms). */
+  nearMs = 0;
+
+  begin(dt: number): void {
+    this.jobN = 0;
+    this.nearMs = 0;
+    this.flameT.value += dt;
+    for (const b of this.crowd.values()) b.n = 0;
+    for (const b of this.crowdShadow.values()) b.n = 0;
+    for (const b of this.nearAll) b.n = 0;
+    for (const p of this.props.values()) p.n = 0;
+  }
+
+  private write(b: Batch, it: PeopleItem, fade: number): void {
+    if (b.n >= PEOPLE_CAP) return;
+    const A = b.inst.array as Float32Array;
+    const o = b.n * INST_STRIDE;
+    A[o] = it.feet.x; A[o + 1] = it.feet.y; A[o + 2] = it.feet.z; A[o + 3] = it.scale;
+    A[o + 4] = it.q.x; A[o + 5] = it.q.y; A[o + 6] = it.q.z; A[o + 7] = it.q.w;
+    A[o + 8] = it.slot; A[o + 9] = it.tribe; A[o + 10] = it.tint; A[o + 11] = fade;
+    A[o + 12] = it.hair; A[o + 13] = 0; A[o + 14] = 0; A[o + 15] = 0;
+    b.n++;
+  }
+
+  /** Draws a person: crowd, near or both (cross-fading), its shadow, and its props. */
+  add(it: PeopleItem): void {
+    const key = it.sex + it.outfit;
+    const f = it.fade;
+    const nearW = it.near;
+    this.write(this.crowdShadow.get(key)!, it, f);
+    if (!it.seen) return;
+    if (nearW < 1) {
+      // Crowd: the other half of the dither when cross-fading with the near detail.
+      const fc = nearW > 0 ? 2 + nearW : f;
+      this.write(this.crowd.get(key)!, it, fc);
+    }
+    if (nearW > 0) {
+      const t0 = performance.now();
+      for (const b of this.near.get(key)!) this.write(b, it, nearW < 1 ? nearW : f);
+      this.nearMs += performance.now() - t0;
+    }
+    if (it.distance < PROP_M) this.addProps(it);
+  }
+
+  /** Bone matrix (person space) of a prop bone at a clip frame. */
+  private bone(sex: Sex, name: string, clip: string, frame: number, out: THREE.Matrix4): THREE.Matrix4 | null {
+    const S = this.a.sexes[sex];
+    const arr = S.propBones[name];
+    if (!arr) return null;
+    return out.fromArray(arr, (S.start[clip] + frame) * 16);
+  }
+
+  private put(name: string, it: PeopleItem, local: THREE.Matrix4): void {
+    const p = this.props.get(name);
+    if (!p || p.n >= p.mesh.instanceMatrix.count) return;
+    this.pm.compose(it.feet, it.q, this.sc.setScalar(it.scale)).multiply(local);
+    p.mesh.setMatrixAt(p.n++, this.pm);
+  }
+  private readonly sc = new THREE.Vector3();
+  private readonly dustC = new THREE.Color();
+
+  private addProps(it: PeopleItem): void {
+    const S = this.a.sexes[it.sex];
+    // The prop follows the clip that leads the blend.
+    const lead = it.blend >= 0.5 ? it.clipB : it.clip, frame = it.blend >= 0.5 ? it.frameB : it.frame;
+    const c = S.file.clips[lead];
+    const pr = c?.prop;
+    if (pr && it.workProp) {
+      const kind = pr.kind as string;
+      const name = kind === 'axe' ? 'axe' : kind === 'hammer' ? 'maul' : kind === 'log' ? 'log' : kind === 'pole' ? 'pole' : kind === 'cord' ? 'cord' : null;
+      if (pr.track && name) {
+        const B = this.bone(it.sex, pr.bone ?? 'root', lead, frame, this.m4);
+        if (B) this.put(name, it, B.multiply(this.m4b.fromArray(pr.track, 16 * frame)));
+      } else if (pr.m && name) {
+        const B = this.bone(it.sex, pr.bone, lead, frame, this.m4);
+        if (B) this.put(name, it, B.multiply(this.m4b.fromArray(pr.m)));
+      } else if (kind === 'cord' && pr.fixture) {
+        // Lashing: a cord from the right fist to the joint.
+        const fist = this.bone(it.sex, 'middle_01_r', lead, frame, this.m4) ?? this.bone(it.sex, 'hand_r', lead, frame, this.m4)!;
+        const a = new THREE.Vector3().setFromMatrixPosition(fist);
+        const j = this.bone(it.sex, pr.fixture.bone ?? 'root', lead, frame, this.m4b)!.multiply(new THREE.Matrix4().fromArray(pr.fixture.m));
+        const b = new THREE.Vector3().setFromMatrixPosition(j);
+        const d = a.clone().sub(b);
+        const len = d.length();
+        b.addScaledVector(d.normalize(), Math.min(len * 0.5, (pr.fixture.postR ?? 0.06) + 0.01));
+        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), a.clone().sub(b).normalize());
+        this.put('cord', it, new THREE.Matrix4().compose(b, q, new THREE.Vector3(1, a.distanceTo(b), 1)));
+      } else if (kind === 'dust' && it.dust > 0.01) {
+        const s = 0.7 + 0.9 * Math.sqrt(Math.min(1, 1 - it.dust));
+        const p = this.props.get('dust')!;
+        if (p.n < p.mesh.instanceMatrix.count) {
+          p.mesh.setColorAt(p.n, this.dustC.setScalar(it.dust * it.dust));
+          this.put('dust', it, new THREE.Matrix4().compose(new THREE.Vector3(0, 0.03, 0), new THREE.Quaternion(), new THREE.Vector3(s, 1, s)));
+        }
+      }
+    }
+    if (it.carry && !(pr?.kind === 'log')) {
+      // Carrying (any clip): the log rides the right shoulder, as in carry-idle.
+      const cc = S.file.clips['carry-idle'].prop;
+      const B = this.bone(it.sex, cc.bone, lead, frame, this.m4);
+      if (B) this.put('log', it, B.multiply(this.m4b.fromArray(cc.m)));
+    }
+    // Warriors' gear.
+    const U = S.units;
+    const hold = (name: string, key: string): void => {
+      const u = U[key];
+      if (!u) return;
+      const B = this.bone(it.sex, u.bone, lead, frame, this.m4);
+      if (B) this.put(name, it, B.multiply(u.m));
+    };
+    if (it.outfit === 'shield3') { hold('sword', 'sword'); hold('shield', 'shield'); hold('shieldFace', 'shield'); }
+    else if (it.outfit === 'truth') { hold('rattle', 'sword'); hold('drum', 'shield'); hold('drumFace', 'shield'); }
+    else if (it.outfit === 'ember' && it.flame > 0.03) {
+      for (const k of ['flame_l', 'flame_r']) {
+        const u = U[k];
+        const B = u && this.bone(it.sex, u.bone, lead, frame, this.m4);
+        if (!B) continue;
+        const at = new THREE.Vector3().setFromMatrixPosition(B.multiply(u.m));
+        this.put('flame', it, new THREE.Matrix4().compose(at, new THREE.Quaternion(), new THREE.Vector3(it.flame, it.flame, it.flame)));
+      }
+    }
+  }
+
+  /** A hand's palm in the world (the fire's source), or null. */
+  palm(it: { sex: Sex; feet: THREE.Vector3; q: THREE.Quaternion; scale: number; clip: string; frame: number }, side: 'l' | 'r', out: THREE.Vector3): THREE.Vector3 | null {
+    const u = this.a.sexes[it.sex].units['flame_' + side];
+    const B = u && this.bone(it.sex, u.bone, it.clip, it.frame, this.m4);
+    if (!B) return null;
+    out.setFromMatrixPosition(B.multiply(u.m));
+    return out.multiplyScalar(it.scale).applyQuaternion(it.q).add(it.feet);
+  }
+
+  end(): void {
+    let draws = 0, tris = 0, crowd = 0, near = 0, props = 0;
+    const fin = (b: Batch, count: boolean): void => {
+      b.geom.instanceCount = b.n;
+      b.mesh.visible = b.n > 0;
+      if (b.n > 0) {
+        b.inst.clearUpdateRanges();
+        b.inst.addUpdateRange(0, b.n * INST_STRIDE);
+        b.inst.needsUpdate = true;
+        if (count) { draws++; tris += b.n * b.tris; }
+      }
+    };
+    for (const b of this.crowd.values()) { fin(b, true); crowd += b.n; }
+    for (const b of this.crowdShadow.values()) fin(b, false);
+    for (const b of this.nearAll) fin(b, true);
+    for (const b of this.nearSkin.values()) near += b.n;
+    for (const p of this.props.values()) {
+      p.mesh.count = p.n;
+      p.mesh.visible = p.n > 0;
+      if (p.n) {
+        p.mesh.instanceMatrix.needsUpdate = true;
+        if (p.mesh.instanceColor) p.mesh.instanceColor.needsUpdate = true;
+        draws++;
+        props += p.n;
+      }
+    }
+    this.gpu.count.value = this.jobN;
+    if (this.jobN) {
+      this.gpu.jobs.clearUpdateRanges();
+      this.gpu.jobs.addUpdateRange(0, this.jobN * 8);
+      this.gpu.jobs.needsUpdate = true;
+    }
+    this.stats = { crowd, near, props, draws, triangles: tris };
+  }
+
+  compute(renderer: THREE.WebGPURenderer): void {
+    if (this.jobN) renderer.compute(this.gpu.node);
+  }
+
+  /** The first frames: every batch once (out of sight), so WebGPU builds the pipelines while the game loads. */
+  warm(): void {
+    const all: Batch[] = [...this.crowd.values(), ...this.crowdShadow.values(), ...this.nearAll];
+    for (const b of all) if (b.n === 0) {
+      const A = b.inst.array as Float32Array;
+      A.fill(0, 0, INST_STRIDE);
+      A[7] = 1;
+      A[11] = 0;
+      b.n = 1;
+    }
+  }
+}

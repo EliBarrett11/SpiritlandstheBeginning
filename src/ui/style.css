@@ -129,6 +129,7 @@ canvas { display: block; touch-action: none; }
 .hut-sel [data-tip]:hover::after { bottom: calc(100% + 0.4em); }
 .settings-menu { top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 0.9em 1.2em; border-radius: 10px; display: flex; flex-direction: column; gap: 0.6em; min-width: 22em; z-index: 12; }
 .set-row { display: flex; gap: 0.6em; align-items: flex-start; cursor: pointer; }
+.settings-credits { font-size: 0.72em; opacity: 0.7; max-width: 30em; line-height: 1.35; } /* step 13a */
 .set-row input { margin-top: 0.3em; accent-color: #b8874e; }
 .set-row small { display: block; opacity: 0.65; font-size: 0.8em; max-width: 24em; }
 .settings-menu [data-tip]:hover::after { top: calc(100% + 0.5em); }

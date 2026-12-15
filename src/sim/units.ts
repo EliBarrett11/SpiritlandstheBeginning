@@ -53,6 +53,8 @@ const N = GRID_N;
 const R = SPHERE_UNITS;
 /** Sphere units from centimetres (floor). */
 export const unitsFromCm = (cm: number): number => Math.floor((cm * R) / (PLANET_RADIUS_M * 100));
+/** Sphere units from millimetres (floor). */
+export const unitsFromMm = (mm: number): number => Math.floor((mm * R) / (PLANET_RADIUS_M * 1000));
 
 export const KIN = 0;
 /** Step 7d: the Spiritcaller (one per tribe; no village life; walks to orders, runs on long ones). */
@@ -208,8 +210,9 @@ export const UNIT_RULES = {
   /** Step 10b: warriors' order speed (3.6 m/s) and the Shade's sneak (1.8 m/s). */
   warWalk: unitsFromCm(MATCH_SCALE.warriorWalkCmPerTick),
   sneak: unitsFromCm(MATCH_SCALE.sneakCmPerTick),
-  /** Village life: a relaxed stroll, 1.3 m/s, each Kin within +-10 % (strollVar per cent). */
-  stroll: unitsFromCm(13),
+  /** Walking somewhere (village life, fetching, going to work): a brisk walk, 1.39 m/s (step 13a: the new people's
+   *  brisk walk clip), each Kin within +-10 % (strollVar per cent). */
+  stroll: unitsFromMm(139),
   strollVar: 10,
   /** Body radius 0.3 m. */
   bodyR: unitsFromCm(30),

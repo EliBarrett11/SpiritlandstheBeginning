@@ -4,6 +4,176 @@ Newest entry at the top.
 
 ---
 
+## Step 13a: the new people (2026-12-15)
+
+**What was built.** Kin and the first three warriors (Shieldbearer, Emberthrower, Truthsinger) are now the MetaHuman people from the "MetaHuman Kin test" page: a man and a woman body, both sexes for every outfit. The Shade, Wanderer and Spiritcaller keep their old models, and so does the unit viewer's old test person. No new rules, buildings, spells or animations.
+
+**Part 0, licence.**
+- The assets stay in the private repo `EliBarrett11/SpiritlandsPeople` (cloned at `C:\SpiritlandsPeople`). `npm run people` (`tools/people.mjs`) copies its `data/` into `public/people/` (108 MB), which is in `.gitignore`. Checked before any commit: `git check-ignore` says `.gitignore:6:public/people/`.
+- `npm run check:people` (`tools/checkPeople.mjs`, also run in CI and in a test) fails if any tracked file is under `public/people/`, has a MetaHuman asset's name, or is a people file over 1 MB.
+- CI (`deploy.yml`):
+  - runs `check:people`;
+  - stops with a clear error if the `PEOPLE_TOKEN` secret is missing;
+  - checks out the private repo with that token;
+  - runs `npm run people` before the build.
+- **Elliott:** add the `PEOPLE_TOKEN` repository secret (a token that can read SpiritlandsPeople), or the deploy stops. Note that the deployed site serves `public/people/` to anyone who opens it; only this repo is kept free of the assets.
+- Credits are in `docs/LICENSES.md` and at the bottom of the settings menu:
+  - "People made with MetaHuman Creator (Epic Games).";
+  - 100STYLE (Ian Mason, Sebastian Starke, Taku Komura, CC BY 4.0);
+  - the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, created with funding from NSF EIA-0196217).
+
+**Part 1, drawing (`src/render/people.ts`, `src/render/peopleClips.ts`; `src/render/kin.ts` stays the brain).**
+- **Skinning on the GPU:**
+  - The 55 animated bones of every clip are baked into one texture.
+  - Each frame, a compute pass blends each person's two clips (the 0.2 s crossfade) into a pose buffer.
+  - Bodies and clothes read the pose in the vertex shader.
+- **Crowd:** one instanced draw per sex × outfit (8 draws at most), with the LOD2 body, helmet hair and the `_lo` outfits. The warriors' shell parts are dropped from the crowd mesh.
+- **Shadows:** the shadow copy uses the deepest body level (LOD3) plus the helmet: man 2,855 triangles, woman 7,866. The full crowd mesh took 22 M shadow triangles at closest zoom.
+- **Out of view:** people outside the view's frustum draw only their shadow copy.
+- **Near:** the closest 12 within 25 m (the edge moves in when more are inside), drawn with:
+  - the LOD1 body;
+  - card hair over a dark under-helmet, so no scalp shows through;
+  - brows, the LOD0 beard and eyes;
+  - full garments with alpha-to-coverage;
+  - the skin under clothes hidden by the hide mask.
+- **Near draws:** one skin draw per sex (head, body and eyes merged), plus one more for the Emberthrower's sooty skin; one hair draw per sex (cards, brows, beard); one garments draw per sex × outfit.
+- **Near ↔ crowd:** a 2 m dithered cross-fade.
+- **Emberthrower:** uses the ember skin textures. The hide mask is packed into the body ORM texture's blue channel, so the skin shader stays within WebGPU's 16 textures.
+- **Clips:**
+  - The old clip rows the game asks for are mapped to the new clips (`mapClip`).
+  - Clips crossfade over 0.2 s.
+  - `hold` clips stay on their last frame.
+  - Each clip's `speed` field sets its playback rate.
+- **The selection portrait** draws the new people too: their near draws, with one instance in the portrait scene.
+
+**Part 2, actions → clips (Elliott's rules).**
+- chop is the horizontal felling swing; Kin stand where it meets the trunk.
+- dig and levelling play the jump.
+- celebrate is the dance.
+- Kin fight with fists (punch).
+- There is no flinch or block, and knocked-down clips end standing (no get-up).
+- Deep water kills at once.
+- The evening seat is kneel-hold.
+- Walking uphill uses walk.
+
+**Stand-ins** (game actions with no approved clip, `STAND_INS` in `peopleClips.ts`):
+
+| Game action | Stands in |
+|---|---|
+| evening seat by the fire | kneel-hold |
+| night watch, warming hands at the fire | idle |
+| walk uphill / Shade-style sneak | walk |
+| bucking a fallen trunk | hammer (stone maul) |
+| Shieldbearer attack (thrust, overhead) | punch, flint sword in hand |
+| Emberthrower attack (throw, set fire) | punch; the fireball leaves at the punch's strike frame |
+| Truthsinger chant | talk, drum and rattle in hand |
+| block, flinch, hurt, startle | none (fights are quick) |
+| get-up after a knock-down | none: knocked-down ends standing |
+
+**Part 3.**
+- **Props** are instanced, one draw per type: axe, maul, log, pole, sword, shield and face, drum and face, rattle, cord, palm flame, levelling dust.
+- **Palm fire:** at most 6 flicker lights, from new people within 40 m only.
+- **Variety, seeded by unit id:**
+  - Height ±4 %.
+  - Skin tone 0.92–1.06.
+  - Hair darkness 0.75–1.25.
+  - A person keeps their body (sex) through training.
+- **Tribe colours:** only the red hue band of the garments (the madder red) takes the tribe's dye, at the same brightness. Hide, turquoise, bone and skin are untouched (`tribes.png`).
+- **Unchanged:** selection rings, health bars, tribe markers and the Shade disguise go through `kin.ts` as before. A disguised Shade draws as an enemy Kin, the new model.
+
+**Part 4, speeds (integer rules, `src/sim`).**
+- Kin run 3.3 m/s (33 cm/tick) and warriors 3.6 m/s (36), both already in `MATCH_SCALE`.
+- New: **walking somewhere** (village life, fetching, going to work) is a brisk walk, 1.39 m/s (`stroll = unitsFromMm(139)`); each Kin's own stride is within ±10 %.
+- Walk times between villages (`test/speeds13a.test.ts`):
+
+| Villages | Distance | Walking (1.39 m/s) | Running (3.3 m/s) |
+|---|---|---|---|
+| 0–1 | 379 m | 273 s | 115 s |
+| 0–2 | 381 m | 274 s | 115 s |
+| 0–3 | 385 m | 277 s | 117 s |
+| 1–2 | 388 m | 279 s | 117 s |
+| 1–3 | 383 m | 276 s | 116 s |
+| 2–3 | 377 m | 272 s | 114 s |
+
+**Part 5, budget.**
+- `people-crowd` (0.8 ms), `people-near` (0.2 ms) and `people-props` (0.5 ms) are registered in the budget overlay.
+- **Draws for the people:**
+  - crowd: 8 at most (sex × outfit);
+  - near: 13 at most (3 skin, 2 hair, 8 garments);
+  - props: 13 types at most;
+  - so 34 at most, which is under the 40 target. The perf scene used 14–19.
+
+**Tests.**
+- `npm test`: 262 passed in the main pass and 3 in the timed pass.
+- `tsc --noEmit` is clean, and `test/sim-purity.test.ts` passes.
+- New tests:
+  - `test/peopleClips13a.test.ts` (10 tests):
+    - check:people passes;
+    - every old action × role × carrying × praying × speed maps to a clip in both clip files, or to "no clip" for block and flinch;
+    - Elliott's rules (fists, jump, dance, no flinch, knocked-down ends standing, kneel-hold, walk uphill);
+    - the chop's axe hits on every stroke's tick, the last on the rules' cut tick;
+    - the punch lands `WAR.meleeLand` ticks after the swing starts;
+    - the log rests on the ground (put-down) or leaves it (pick-up) on the right tick.
+    - The timing tests skip when `public/people/` is missing.
+  - `test/speeds13a.test.ts` (2 tests): the speeds and the walk times.
+- Changed tests:
+  - `kinClips.test.ts`: the walk gait is now 1.39 m/s.
+  - `training10b.test.ts`, "the line" test: a cancelled trainee now goes to village life **or a village job**. The rule is 12b's: an ended order goes to the work list first. With the brisker walk, a site needed a builder at that moment. With the old speed the old expectation still holds; checked by running the old `units.ts`.
+
+**Perf** (RTX 4070 Ti SUPER, WebGPU, 2560 × 1440; `docs/perf/step-13a.json`):
+- The scene: about 300 Kin and 100 warriors (30 each of Shieldbearer, Emberthrower and Truthsinger, plus 5 Shades and 5 Wanderers), both sexes, all outfits.
+- Activity in the scene: 20 Emberthrowers throwing at dummies, Kin working, training and dancing.
+
+| view | fps | avg frame ms | worst frame ms | frames > 20 ms | GPU ms | people + warriors GPU ms | draws (all) | people draws | people drawn (crowd / near / props) | people CPU ms (crowd / near / props) | view / shadow triangles | rules tick avg / worst ms |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| day-closest | 59.95 | 16.68 | 16.8 | 0 | 9.8 | 2.07 | 226 | 14 | 12 / 0 / 24 | 0.13 / 0.00 / 0.05 | 1.57 M / 3.99 M | 1.45 / 2.6 |
+| day-mid | 59.95 | 16.68 | 16.8 | 0 | 7.93 | 1.95 | 206 | 19 | 103 / 0 / 231 | 0.10 / 0.00 / 0.13 | 1.05 M / 3.40 M | 1.89 / 4.4 |
+| day-planet | 59.95 | 16.68 | 16.8 | 0 | 4.75 | 0.01 | 135 | 0 | 0 / 0 / 0 | 0.01 / 0.00 / 0.00 | 0.76 M / 2.35 M | 1.79 / 3.5 |
+| night-closest | 59.95 | 16.68 | 16.8 | 0 | 10.79 | 2.64 | 229 | 19 | 15 / 3 / 40 | 0.14 / 0.00 / 0.07 | 1.60 M / 4.00 M | 1.75 / 3 |
+| night-mid | 59.95 | 16.68 | 16.9 | 0 | 8.68 | 2.14 | 193 | 16 | 98 / 0 / 224 | 0.12 / 0.00 / 0.10 | 1.05 M / 3.28 M | 1.75 / 2.8 |
+| night-planet | 59.95 | 16.68 | 16.8 | 0 | 4.73 | 0.02 | 119 | 0 | 0 / 0 / 0 | 0.00 / 0.00 / 0.00 | 0.75 M / 2.24 M | 1.71 / 2.7 |
+
+- **The hard rule holds:** 60 fps in every view, with no frame over 20 ms. The GPU frame time is about the same as 12b (9.8–10.8 ms at closest zoom, against 10.3–10.8 ms).
+- **Things to know:**
+  - One rules tick took 4.4 ms (day-mid); the 4 ms rule's average is 1.5–1.9 ms.
+  - The whole scene's draws (119–229) are over the overlay's 200 target at closest zoom. The people's own draws are within their target.
+  - Shadow triangles are 2.2–4.0 M against the overlay's 3.0 M. GPU time stays well inside the frame.
+- **How it got there (three runs):**
+  1. Shadows used the full crowd mesh: 22 M shadow triangles, and 3–13 frames over 20 ms in every view.
+  2. Shadows from LOD3 plus the helmet, and the near draws merged per sex: 2 frames over 20 ms across all six views.
+  3. Off-screen people draw only their shadow copy: 0 frames over 20 ms.
+- **Near detail:** in this scene's camera spots, few people are within 25 m and in view. At the worst case (12 near, first run), the near part of the frame cost 0.02 ms of CPU.
+
+**Shots** (`docs/shots/step-13a/`):
+- `close-kin.png`, `close-shield.png`, `close-ember.png`, `close-truth.png`: a man and a woman, front and three-quarter, near detail.
+- `tribes.png`: a Shieldbearer and a Truthsinger in Bison, Heron, Serpent and Owl colours.
+- `fight.png`: a Kin man and woman with fists up, the Shieldbearer's sword swing and the Emberthrower's palm fire (each in another tribe's colours).
+- `work.png`: the village at game zoom (the dance round the fire, log carriers, people at work).
+- `portrait.png`: the selection portrait with the new people.
+
+**Notes for Elliott:**
+- **Add the `PEOPLE_TOKEN` secret** before the next deploy, or CI stops.
+- **The fight shot** is taken in the unit viewer. The Kin sparring order did not make a clear fight in the village shot.
+- **The work shot:** the choppers are out of frame.
+- **Prop colours:** the test page's prop colours read washed out under the game's sun. They are darkened (0.62), but still a little pale.
+- **The crowd is heavy:** 9–25 k triangles a person (the woman's helmet hair is 5.7 k, the Shieldbearer's crowd clothes 11 k). It stays at 60 fps. If a later step needs room, the crowd's hair and clothes are the place to cut.
+- **The portrait** frames by each person's own height. Dancers sometimes sit high in it.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 45 | 230 | 30 | 95 | 120 | 520 |
+
+- **Wasted time:**
+  - The Browser pane's frame times (the pane was hidden).
+  - String edits that failed on CRLF files.
+  - A first perf run measured before the shadow fix.
+  - Two WebGPU texture-limit failures when merging the near skin draw.
+  - The fight shot in the village before moving it to the unit viewer.
+
+---
+
 ## Step 12b: Kin know what to do (2026-12-15)
 
 **The cause (Part 0).** `test/kinWork12b.test.ts` plays Elliott's case first: the match start, 3 Huts and a Shieldbearer lodge with 5 wood, the builders use it up, 6 Kin are told to chop, then no more orders. On the 12a rules it **failed**: after 6 game minutes one Hut still had 4 logs lying on it and nobody building, and 4 more logs sat on the woodpile. Three causes, found in this order:

@@ -34,7 +34,11 @@
     "perf:12a": "npm run build && node tools/perf-12a.mjs",
     "perf:12b": "npm run build && node tools/perf-12b.mjs",
     "shots:12b": "npm run build && node tools/shots-12b.mjs",
-    "icons:spells": "node tools/spellIcons.mjs"
+    "icons:spells": "node tools/spellIcons.mjs",
+    "people": "node tools/people.mjs",
+    "check:people": "node tools/checkPeople.mjs",
+    "shots:13a": "npm run build && node tools/shots-13a.mjs",
+    "perf:13a": "npm run build && node tools/perf-13a.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

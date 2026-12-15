@@ -62,7 +62,13 @@ export class Portrait {
 
   /** Compiles the portrait's shaders before the first selection (no hitch on the first click). */
   async warm(): Promise<void> {
-    await this.renderer.compileAsync(this.kin.portraitScene, this.cam);
+    // Step 13a: the new people's portrait draws too (an invisible instance while compiling).
+    this.kin.newView?.portraitWarm(true);
+    try {
+      await this.renderer.compileAsync(this.kin.portraitScene, this.cam);
+    } finally {
+      this.kin.newView?.portraitWarm(false);
+    }
   }
 
   /** Per frame: who to show (-1 none, the panel hidden); renders and reads back a few times a second. */
