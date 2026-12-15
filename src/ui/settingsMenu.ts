@@ -1,8 +1,8 @@
 import { saveSettings, settings } from './settings';
 
 /**
- * Step 9b: the settings menu (Esc when nothing is selected, or the top bar's disc): Busy village (off by default; a
- * rule of the match, so it goes to the rules as a command), edge scrolling, and full screen (which also holds the
+ * Step 9b: the settings menu (Esc when nothing is selected, or the top bar's disc): Kin work on their own (step 12b,
+ * in place of 9b's Busy village; on by default; a rule of the match, so it goes to the rules as a command), edge scrolling, and full screen (which also holds the
  * keyboard, so Ctrl+1-9 reach the game).
  */
 export class SettingsMenu {
@@ -30,7 +30,7 @@ export class SettingsMenu {
       return i;
     };
     this.el.append(title);
-    this.busy = check('Busy village', 'Idle Kin build the nearest site, fetch wood, and chop when the village has none.', false, (v) => h.busy(v));
+    this.busy = check('Kin work on their own', 'Idle Kin build and repair, fetch wood to sites that need it, and chop for a site when no wood is free.', true, (v) => h.busy(v));
     this.edge = check('Edge scrolling', 'The view moves when the mouse is at the screen edge.', edgeOn, (v) => {
       settings.edgeScroll = v;
       saveSettings();

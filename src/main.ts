@@ -386,7 +386,10 @@ async function boot(): Promise<void> {
     siteAt: build.siteAt,
     placing: () => build.placing,
     barOpen: () => build.barOpen,
-    doing: (u: Unit) => kinDoing(u, siteName(world.units.building(u.order === ORDER_TRAIN ? u.lodge : u.site)?.type ?? HUT)),
+    doing: (u: Unit) => {
+      const b = world.units.building(u.order === ORDER_TRAIN ? u.lodge : u.site);
+      return kinDoing(u, siteName(b?.type ?? HUT), !!b && !world.units.siteOpen(b) && world.units.repairable(b));
+    },
     lodgeAt: (x: number, y: number) => build.lodgeAt(x, y),
     lodgeName: (type: number) => siteName(type).replace(/^the/, 'The'),
   };
@@ -1017,6 +1020,16 @@ async function boot(): Promise<void> {
         world.issue({ kind: 'placeHut', village: v, face: p.face, i: p.i, j: p.j, facing: p.facing, ids }),
       build: (ids: number[], site: number) => world.issue({ kind: 'build', ids, site }),
       cancel: (id: number) => world.issue({ kind: 'cancelSite', id }),
+      /** Step 12b, tools: one step of damage to a building; what each site's work is (as its panel says); Kin by job. */
+      damage: (id: number) => world.issue({ kind: 'damage', id }),
+      canPlace: (v: number, p: { face: number; i: number; j: number }, facing: number, type = HUT) => world.units.canPlaceHut(v, p.face, p.i, p.j, facing, type),
+      jobs: () => world.units.list.filter((u) => u.village === PLAYER_VILLAGE && u.type === 0 && u.state === 0).map((u) => ({ id: u.id, order: u.order, job: u.job, site: u.site, forSite: u.forSite, carrier: u.carrier, self: u.self })),
+      work: () => {
+        const U = world.units;
+        const sites = world.buildings.list.filter((b) => U.siteOpen(b) || U.repairable(b)).map((b) => ({ id: b.id, type: b.type, open: U.siteOpen(b), health: b.health, progress: b.progress, need: U.needOf(b), crew: U.crewOf(b.id), incoming: b.incoming, siteWood: b.siteWood, dir: hutFrame(b).dir }));
+        const own = U.list.filter((u) => u.village === PLAYER_VILLAGE && u.type === 0 && u.state === 0);
+        return { sites, self: own.filter((u) => u.self).length, carriers: own.filter((u) => u.carrier).length, forSite: own.filter((u) => u.forSite).length, idle: U.workCounts(PLAYER_VILLAGE).idle };
+      },
       setBusy: (v: number, on: boolean) => world.issue({ kind: 'setBusy', village: v, on }),
       setup: (v: number, huts: number, kinN: number, wood: number) => world.issue({ kind: 'setupVillage', village: v, huts, kin: kinN, wood }),
       addWood: (v: number, n: number) => {

@@ -40,12 +40,12 @@ import { Rng } from './rng';
 import { VILLAGE_DIAMETER_M, type Terrain } from './terrain';
 import type { TreeList } from './trees';
 import type { BoulderList } from './boulders';
-import { CAMPFIRE, CIRCLE, DESTROYED, FACING_DIRS, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
+import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
 import { BUILD, ECONOMY, PATHING, WAR } from './economy';
 import { PathFinder, type Search } from './paths';
-import { T_FULL, T_GONE, Woods } from './wood';
+import { T_GONE, Woods } from './wood';
 import { LAND, SPELL_COUNT, SPELLS, Spells } from './spells';
 import { WOODPILE, isKinBuilt, isLodge, maxBuildersOf, LODGE_SHIELD } from './buildings';
 
@@ -482,6 +482,16 @@ export interface Unit {
   spell: number;
   readonly castAt: [number, number, number];
   castTick: number;
+  /**
+   * Step 12b: the Kin took its job on its own from the village's work (1), not from an order of yours; a carrier
+   * (fetching wood for u.site: not one of its builders); chopping for this site (building id, 0 none).
+   */
+  self: number;
+  carrier: number;
+  forSite: number;
+  /** Step 12b: ticks on its way to a tree while still far from it, and where it stood at the last look (stuck: it gives the tree up). */
+  stall: number;
+  readonly stallP: [number, number, number];
   // ---- step 8
   /** The evening routine (EVE_*), its seat at the Campfire (-1 none) and the Hut it goes home to (building id, 0 none). */
   eve: number;
@@ -866,7 +876,7 @@ export class Units {
       manaCounts: (v) => this.manaCounts(v),
     }, this.terrain.villages.length);
     for (let v = 0; v < this.terrain.villages.length; v++) {
-      this.busy.push(0);
+      this.busy.push(1); // step 12b: Kin work on their own, on by default
       this.housing.push(0);
       this.population.push(0);
       this.kinPop.push(0);
@@ -1373,13 +1383,19 @@ export class Units {
       path: null, pathI: 0, pend: null, pendRev: -1, job: JOB_NONE, tree: -1, slot: -1, work: 0, groundId: 0, log: 0,
       site: 0, homeId: 0, dest: 0, moveIn: 0, born: -1, anchor: [0, 0, 0], queue: [],
       lodge: 0, inside: false, post: [p[0], p[1], p[2]], guard: [0, 0, 0], hold: false, dummy: 0, drill: DRILL_NONE, chant: false, sneak: false,
-      spell: -1, castAt: [0, 0, 0], castTick: -1,
+      spell: -1, castAt: [0, 0, 0], castTick: -1, self: 0, carrier: 0, forSite: 0, stall: 0, stallP: [0, 0, 0],
     };
     this.list.push(u);
     return u;
   }
 
   apply(cmd: UnitCommand): void {
+    // Step 12b: an order of yours: those Kin are no longer on a job they took on their own.
+    const ids = (cmd as { ids?: readonly number[] }).ids;
+    if (ids) for (const id of ids) {
+      const u = this.byId(id);
+      if (u) u.self = 0;
+    }
     switch (cmd.kind) {
       case 'spawnCaller': {
         const centre = this.villagePos(cmd.village);
@@ -1628,6 +1644,8 @@ export class Units {
     u.groundId = 0;
     u.site = 0;
     u.dest = 0;
+    u.carrier = 0;
+    u.forSite = 0;
     if (!keepQueue) u.queue.length = 0;
     if (dropLog && u.log) {
       this.woods.drop(u.state === FLYING ? u.land : u.p, u.log - 1);
@@ -1789,11 +1807,14 @@ export class Units {
       this.startOrder(u, next);
       return;
     }
+    // Step 12b: back to the village's work first; village life only when there is none for it.
+    if (this.findJob(u)) return;
     this.goLife(u);
   }
 
   /** Back to village life: at once inside the friendly area, else a jog home first (a task run ends in village life). */
   private goLife(u: Unit): void {
+    u.self = 0;
     this.clearWork(u, true);
     this.stopAct(u);
     if (u.order === ORDER_WANDER) return;
@@ -1924,6 +1945,23 @@ export class Units {
           if (n < 0 || !this.goTree(u, n, dist2(u.p, W.pos(n)) > unitsFromCm(900) * unitsFromCm(900))) this.orderDone(u);
           continue;
         }
+        // Step 12b: on its way, still far from the tree, and not 2 m further on after 10 s: it can't get there. The
+        // tree is left alone for a while (badTrees) and the Kin does its next thing.
+        if (u.job === JOB_TREE && dist2(u.p, u.target) > unitsFromCm(300) * unitsFromCm(300)) {
+          if (u.stall === 0) {
+            u.stallP[0] = u.p[0]; u.stallP[1] = u.p[1]; u.stallP[2] = u.p[2];
+          }
+          if (++u.stall >= BUILD.stuckTicks && dist2(u.p, u.stallP) >= unitsFromCm(200) * unitsFromCm(200)) u.stall = 0;
+          else if (u.stall >= BUILD.stuckTicks) {
+            this.badTrees.set(t, this.tickNo + BUILD.badTreeTicks);
+            W.release(t, u.id);
+            u.tree = -1;
+            u.stall = 0;
+            if (build) this.buildNext(u);
+            else this.orderDone(u);
+            continue;
+          }
+        } else u.stall = 0;
         u.slot = k;
         const spot = W.place(t, k);
         const cp = W.cutPoint(t);
@@ -2051,8 +2089,9 @@ export class Units {
     if (u.job === JOB_BRING) {
       // Step 9b: a log put down on its site (or the woodpile, if the site is gone or has all it needs now).
       const b = this.byBuilding.get(u.dest);
-      if (u.log && b && this.siteOpen(b) && this.siteShort(b) >= 0) {
+      if (u.log && b && (this.siteOpen(b) || this.repairable(b)) && this.needOf(b) >= 0) {
         b.siteWood++;
+        if (b.incoming > 0) b.incoming--; // here now, no longer on its way
         this.buildings.version++;
         u.log = 0;
         u.carrying = false;
@@ -2147,6 +2186,83 @@ export class Units {
   /** Logs a site still needs beyond those on it, used, and on their way. */
   siteShort(b: Building): number {
     return b.woodNeed - b.woodUsed - b.siteWood - b.incoming;
+  }
+
+  /** Step 12b: a finished Kin-built building that is damaged (not burning): it is mended with wood. */
+  repairable(b: Building): boolean {
+    return isKinBuilt(b.type) && b.state !== DESTROYED && b.progress >= PROGRESS_FULL && b.fromSize < 0 && b.health < HEALTH_FULL && b.fire === 0;
+  }
+
+  /** Step 12b: logs a site (or a repair) still needs beyond those on it and on their way (reservations included). */
+  needOf(b: Building): number {
+    if (this.siteOpen(b)) return this.siteShort(b);
+    if (this.repairable(b)) return Math.trunc((HEALTH_FULL - b.health - b.mend + BUILD.repairPerLog - 1) / BUILD.repairPerLog) - b.siteWood - b.incoming;
+    return 0;
+  }
+
+  /** Step 12b: most builders a site takes (a repair: half the building's). */
+  maxCrew(b: Building): number {
+    const m = maxBuildersOf(b.type, b.size);
+    return this.siteOpen(b) ? m : Math.max(1, m >> 1);
+  }
+
+  /** Step 12b: whether builders can do something at a site now (fell its trees, level, build with the wood there, mend). */
+  canWork(b: Building): boolean {
+    if (!this.siteOpen(b)) return this.repairable(b) && (b.siteWood > 0 || b.mend > 0);
+    const W = this.woods;
+    if (b.levelWork === 0 && b.trees.length) {
+      for (const t of b.trees) if (W.hasWork(t) && W.room(t)) return true;
+      for (const t of b.trees) if (W.hasWork(t)) return false;
+    }
+    if (b.levelWork < b.levelNeed) return true;
+    return this.buildings.woodReady(b);
+  }
+
+  /** Step 12b: logs on a village's woodpile not yet promised to a Kin on its way to fetch one. */
+  pileFree(v: number): number {
+    const pile = this.piles[v % Math.max(1, this.piles.length)];
+    if (!pile) return 0;
+    return (this.woods.pile.get(pile.id) ?? 0) - (this.pileRes[v] ?? 0);
+  }
+  /** Per village: Kin on their way to the woodpile for a log (recounted each tick, added to as they set out). */
+  private readonly pileRes: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
+
+  /** Step 12b: the nearest loose log (unclaimed, on the ground) within r of p, or null. */
+  private looseLog(p: readonly number[], r: number): { id: number; p: V; claim: number } | null {
+    let best = null, bd = r * r;
+    for (const g of this.woods.ground) {
+      if (g.claim) continue;
+      const d = dist2(g.p, p);
+      if (d < bd || (d === bd && best && g.id < best.id)) {
+        bd = d;
+        best = g;
+      }
+    }
+    return best as { id: number; p: V; claim: number } | null;
+  }
+
+  /** Step 12b: trees a Kin could not get to, and the tick until which they are left alone. */
+  private readonly badTrees = new Map<number, number>();
+  private badTree(t: number): boolean {
+    const until = this.badTrees.get(t);
+    if (until === undefined) return false;
+    if (until > this.tickNo) return true;
+    this.badTrees.delete(t);
+    return false;
+  }
+
+  /** Step 12b: the nearest tree (standing, or a fallen trunk still being cut) with room near p within r, not a plot's. */
+  private treeFor(p: readonly number[], r: number): number {
+    let best = -1, bd = Infinity;
+    const W = this.woods;
+    W.forNear(this.pointOf(p), p, r, (t, d) => {
+      if (W.cleared[t] || !W.hasWork(t) || !W.room(t) || this.badTree(t)) return;
+      if (d < bd || (d === bd && t < best)) {
+        bd = d;
+        best = t;
+      }
+    });
+    return best;
   }
 
   /** Kin a Hut houses (0 until it is first finished; a growing Hut houses as many as the size it grows from). */
@@ -2268,7 +2384,7 @@ export class Units {
     const c = this.info(b).c;
     const list = us.filter((u) => !(skipOwn && u.order === ORDER_BUILD && u.site === b.id));
     list.sort((a, z) => dist2(a.p, c) - dist2(z.p, c) || a.id - z.id);
-    let room = maxBuildersOf(b.type) - this.crewOf(b.id);
+    let room = this.maxCrew(b) - this.crewOf(b.id);
     for (const u of list) {
       if (room <= 0) break;
       room--;
@@ -2291,7 +2407,11 @@ export class Units {
     u.act = DO_NONE;
     u.acting = false;
     u.work = 0;
-    if (!b || !this.siteOpen(b)) {
+    // Step 12b: a carrier (one log for a site) goes back to the village's work once its log is down (or it lost its way).
+    if (u.carrier && !u.log) return this.orderDone(u);
+    if (!u.log) u.forSite = 0;
+    const mending = !!b && !this.siteOpen(b) && this.repairable(b);
+    if (!b || (!this.siteOpen(b) && !mending)) {
       if (u.log) {
         // The site is done or gone: the log goes back on the woodpile.
         const at = b ? this.info(b).drop : u.p;
@@ -2304,13 +2424,28 @@ export class Units {
       return this.orderDone(u);
     }
     if (u.log) {
-      if (this.siteShort(b) + (u.dest === b.id ? 1 : 0) > 0) {
-        if (u.dest !== b.id) b.incoming++;
+      if (this.needOf(b) + (this.countedFor(u) === b.id ? 1 : 0) > 0) {
+        if (this.countedFor(u) !== b.id) b.incoming++;
+        u.forSite = 0;
         u.dest = b.id;
         return this.bringTrip(u, b);
       }
       u.dest = 0;
+      u.forSite = 0;
+      // (A carrier: the log goes on the woodpile, then it goes back to the work.)
       return this.pileTrip(u);
+    }
+    if (mending) {
+      // Step 12b: a repair takes half the builders: a growing Hut damaged on the way finishes into a repair with its
+      // whole growth crew, so the ones over the most go back to the work list.
+      if (this.crewOf(b.id) > this.maxCrew(b)) {
+        this.crewAll.set(b.id, this.crewOf(b.id) - 1);
+        return this.orderDone(u);
+      }
+      // A repair: mend with the wood there, else get some.
+      if (b.siteWood > 0 || b.mend > 0) return this.toSpot(u, b, JOB_WORK);
+      if (this.needOf(b) > 0 && this.supplyTrip(u, b, true)) return;
+      return this.waitAt(u, b);
     }
     const W = this.woods;
     if (b.levelWork === 0 && b.trees.length) {
@@ -2322,21 +2457,70 @@ export class Units {
       }
       if (left) return this.waitAt(u, b);
     }
-    if (b.levelWork < b.levelNeed) return this.toSpot(u, b, JOB_LEVEL);
-    const pile = this.piles[u.village % Math.max(1, this.piles.length)];
-    const have = !!pile && (W.pile.get(pile.id) ?? 0) > 0;
     const short = this.siteShort(b);
+    // Step 12b: half the crew (at most) fetch the site's wood while the rest level (or build, below).
+    const halfFetch = (): boolean => {
+      if (short <= 0) return false;
+      let fetching = 0;
+      for (const w of this.list) if (w.site === b.id && w.order === ORDER_BUILD && !w.carrier && (w.job === JOB_FETCH || w.job === JOB_BRING || w.job === JOB_GROUND)) fetching++;
+      return fetching * 2 < this.crewOf(b.id) && this.supplyTrip(u, b, false);
+    };
+    if (b.levelWork < b.levelNeed) {
+      if (halfFetch()) return;
+      return this.toSpot(u, b, JOB_LEVEL);
+    }
     if (!this.buildings.woodReady(b)) {
-      if (short > 0 && have) return this.fetchTrip(u, b);
+      // Step 12b: no wood to build with: the builders get it themselves (woodpile, a loose log, else a tree near the site).
+      if (short > 0 && this.supplyTrip(u, b, true)) return;
       return this.waitAt(u, b);
     }
-    if (short > 0 && have) {
-      // Half the crew (at most) fetch while the rest build.
-      let fetching = 0;
-      for (const w of this.list) if (w.site === b.id && w.order === ORDER_BUILD && (w.job === JOB_FETCH || w.job === JOB_BRING)) fetching++;
-      if (fetching * 2 < this.crewOf(b.id)) return this.fetchTrip(u, b);
-    }
+    // (Only wood already cut: no chopping while there is building to do.)
+    if (halfFetch()) return;
     return this.toSpot(u, b, JOB_WORK);
+  }
+
+  /** Step 12b: the site a Kin's wood (on its way, or being cut) is counted for in its incoming, or 0. */
+  private countedFor(u: Unit): number {
+    if (u.forSite && !u.log && (u.job === JOB_TREE || u.job === JOB_CUT)) return u.forSite;
+    if (u.forSite && u.log) return u.forSite;
+    if (u.dest && (u.job === JOB_FETCH || u.job === JOB_GROUND || (u.job === JOB_BRING && u.log))) return u.dest;
+    return 0;
+  }
+
+  /**
+   * Step 12b: sets out for one log for site b, reserving it: a free log on the woodpile, else the nearest loose log
+   * near the site, else (chop) a tree near the site, cut and carried straight there. False if there is none.
+   */
+  private supplyTrip(u: Unit, b: Building, chop: boolean): boolean {
+    const v = u.village % this.terrain.villages.length;
+    const c = this.info(b).c;
+    if (this.pileFree(v) > 0) {
+      this.pileRes[v]++;
+      b.incoming++;
+      this.fetchTrip(u, b);
+      return true;
+    }
+    const g = this.looseLog(c, unitsFromCm(BUILD.looseLogCm));
+    if (g) {
+      g.claim = u.id;
+      b.incoming++;
+      u.groundId = g.id;
+      u.dest = b.id;
+      u.job = JOB_GROUND;
+      u.act = DO_NONE;
+      u.acting = false;
+      u.running = true;
+      this.setTarget(u, g.p);
+      this.seek(u, g.p);
+      return true;
+    }
+    // (Chopping for a site is part of Kin working on their own: with the switch off, builders wait for wood as in 9b.)
+    if (!chop || !this.busy[v]) return false;
+    const t = this.siteTree(b);
+    if (t < 0 || !this.goTree(u, t)) return false;
+    u.forSite = b.id;
+    b.incoming++;
+    return true;
   }
 
   /** To a work place at the site (spread by the builders' order), to level or build. */
@@ -2385,34 +2569,47 @@ export class Units {
   /** A cut log: to the nearest site that needs wood (its own site for a builder), else the woodpile. */
   private deliverTrip(u: Unit): void {
     let site: Building | null = null;
+    const counted = this.countedFor(u);
     if (u.order === ORDER_BUILD) {
+      // A builder's (or a carrier's) log: to its own site while that still needs it.
       const own = this.building(u.site);
-      if (own && this.siteOpen(own) && this.siteShort(own) > 0) site = own;
+      if (own && (this.siteOpen(own) || this.repairable(own)) && this.needOf(own) + (counted === own.id ? 1 : 0) > 0) site = own;
     }
-    if (!site && u.order === ORDER_CHOP) {
+    if (!site && (u.order === ORDER_CHOP || u.order === ORDER_BUILD)) {
+      // Step 12b: an ordered chopper's log goes to the needy site of its village nearest its tree, however far
+      // (an unfinished one before a repair); only when none needs wood, to the woodpile.
       const v = u.village % this.terrain.villages.length;
       const from = u.tree >= 0 ? this.woods.pos(u.tree) : u.p;
-      const pile = this.piles[v];
-      const reach = unitsFromCm(BUILD.siteReachCm);
-      let bd = Infinity;
+      let bd = Infinity, rank = 2;
       for (const b of this.buildings.list) {
-        if (!this.siteOpen(b) || this.villageOfSite(b) !== v || this.siteShort(b) <= 0) continue;
-        const c = this.info(b).c;
-        const near = dist2(c, from) <= reach * reach || (!!pile && dist2(c, pile.drop) <= reach * reach);
-        if (!near) continue;
-        const d = dist2(c, u.p);
-        if (d < bd) {
+        if (this.villageOfSite(b) !== v) continue;
+        const r = this.siteOpen(b) ? 0 : this.repairable(b) ? 1 : 2;
+        if (r > 1 || r > rank || this.needOf(b) + (counted === b.id ? 1 : 0) <= 0) continue;
+        const d = dist2(this.info(b).c, from);
+        if (r < rank || d < bd) {
           bd = d;
+          rank = r;
           site = b;
         }
       }
     }
     if (site) {
+      if (counted !== site.id) {
+        site.incoming++;
+        const old = counted ? this.building(counted) : null;
+        if (old) old.incoming--;
+      }
+      u.forSite = 0;
+      u.groundId = 0;
       u.dest = site.id;
-      site.incoming++;
       this.bringTrip(u, site);
       return;
     }
+    if (counted) {
+      const old = this.building(counted);
+      if (old) old.incoming--;
+    }
+    u.forSite = 0;
     u.dest = 0;
     this.pileTrip(u);
   }
@@ -2529,19 +2726,27 @@ export class Units {
     this.crewLevel.clear();
     this.crewWork.clear();
     for (const b of this.buildings.list) b.incoming = 0;
+    this.pileRes.fill(0);
+    const nv = this.terrain.villages.length;
     for (const u of this.list) {
       if (u.state !== ALIVE) continue;
-      if (u.log && u.dest && u.job === JOB_BRING) {
-        const b = this.building(u.dest);
+      // Step 12b: wood on its way to a site, and woodpile logs promised to fetchers (the reservations).
+      const to = this.countedFor(u);
+      if (to) {
+        const b = this.building(to);
         if (b) b.incoming++;
       }
-      if (u.order !== ORDER_BUILD || !u.site) continue;
+      if (u.job === JOB_FETCH && u.order === ORDER_BUILD) this.pileRes[u.village % nv]++;
+      if (u.order !== ORDER_BUILD || !u.site || u.carrier) continue;
       this.crewAll.set(u.site, (this.crewAll.get(u.site) ?? 0) + 1);
       if (u.acting && u.job === JOB_LEVEL) this.crewLevel.set(u.site, (this.crewLevel.get(u.site) ?? 0) + 1);
       if (u.acting && u.job === JOB_WORK) this.crewWork.set(u.site, (this.crewWork.get(u.site) ?? 0) + 1);
     }
     for (const b of this.buildings.list) {
-      if (!this.siteOpen(b)) continue;
+      if (!this.siteOpen(b)) {
+        if (this.crewWork.has(b.id)) this.mendTick(b);
+        continue;
+      }
       if (b.levelWork === 0 && b.trees.length) {
         let left = false;
         for (const t of b.trees) if (W.hasWork(t)) left = true;
@@ -2574,6 +2779,37 @@ export class Units {
     // Builders standing and waiting look again once a second, each on its own tick (step 10a: spread over the second).
     const slot = this.tickNo % 10;
     for (const u of this.list) if (u.id % 10 === slot && u.order === ORDER_BUILD && u.job === JOB_WAIT && u.work && !u.pend) this.buildNext(u);
+  }
+
+  /** Step 12b: a repair's builders at work: each log on the site mends repairPerLog health, at the crew's rate. */
+  private mendTick(b: Building): void {
+    const done = () => {
+      for (const u of this.list) if (u.site === b.id && u.order === ORDER_BUILD) this.buildNext(u);
+    };
+    if (!this.repairable(b)) return done();
+    if (b.mend <= 0) {
+      if (b.siteWood <= 0) {
+        for (const u of this.list) if (u.site === b.id && u.order === ORDER_BUILD && u.job === JOB_WORK) this.buildNext(u);
+        return;
+      }
+      b.siteWood--;
+      this.woods.builtIn++; // worked into the repair
+      b.mend += BUILD.repairPerLog;
+    }
+    const crew = this.crewWork.get(b.id) ?? 0;
+    const gain = Math.min(b.mend, HEALTH_FULL - b.health, Math.max(1, Math.trunc((BUILD.crewRate[Math.min(crew, BUILD.crewRate.length - 1)] * BUILD.repairRate) / 100)));
+    b.health += gain;
+    b.mend -= gain;
+    this.buildings.version++;
+    if (b.health >= HEALTH_FULL) {
+      b.health = HEALTH_FULL;
+      b.mend = 0;
+      if (b.state === DAMAGED) {
+        b.state = FINISHED;
+        this.buildings.stateVersion++;
+      }
+      done();
+    }
   }
 
   /** A dug-out tree's trunk no longer blocks walking (trees are the first obstacles in the fixed map, by index). */
@@ -2681,69 +2917,144 @@ export class Units {
   private readonly promised: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
 
   /** Step 10a: each village's open sites (kept until a building is added, removed or changes state). */
-  private readonly busySites: Building[][] = [];
-  private busyKey = -1;
 
   /**
    * Busy village: idle Kin help the nearest site (and fetch its wood), and chop when the village has no wood. Step
    * 10a: every tick, but each idle Kin looks only on its own tick slot (once every busyEvery ticks, by its id), over
    * the cached site lists: the search is spread over the second instead of all at once.
    */
-  private busyTick(): void {
+  /**
+   * Step 12b: Kin work on their own. Every tick, the free Kin whose tick slot it is (one look every jobEvery ticks
+   * each, by id: the 10a spread) look over their village's work and take the most useful job (findJob).
+   */
+  private jobTick(): void {
     const nv = this.terrain.villages.length;
     let any = false;
     for (let v = 0; v < nv; v++) any ||= !!this.busy[v];
     if (!any) return;
-    const key = this.buildings.layoutVersion * 65536 + this.buildings.stateVersion;
-    if (key !== this.busyKey) {
-      this.busyKey = key;
-      for (let v = 0; v < nv; v++) (this.busySites[v] ??= []).length = 0;
-      for (const b of this.buildings.list) if (this.siteOpen(b)) this.busySites[this.villageOfSite(b) % nv]?.push(b);
-    }
-    const slot = this.tickNo % BUILD.busyEvery;
-    for (let v = 0; v < nv; v++) {
-      if (!this.busy[v]) continue;
-      const sites = this.busySites[v];
-      let sent = 0;
-      for (const u of this.list) {
-        if (sent >= 8) break;
-        if (u.id % BUILD.busyEvery !== slot) continue;
-        if (u.village !== v || u.type !== KIN || u.state !== ALIVE || u.order !== ORDER_WANDER || u.eve !== EVE_NONE || u.log || this.eveWant(u) !== 0) continue;
-        let best: Building | null = null, bd = Infinity;
-        for (const b of sites) {
-          if (!this.siteOpen(b) || this.villageOfSite(b) !== v) continue;
-          if (this.crewOf(b.id) >= maxBuildersOf(b.type)) continue;
-          const d = dist2(this.info(b).c, u.p);
-          if (d < bd) {
-            bd = d;
-            best = b;
-          }
-        }
-        if (best) {
-          this.sendBuilders(best, [u]);
-          sent++;
-          continue;
-        }
-        if (this.woods.wood[v & 3] > 0) continue;
-        const t = this.nearestTree(u.p, unitsFromCm(6000));
-        if (t < 0) continue;
-        this.chopCommand({ kind: 'chop', ids: [u.id], tree: t });
-        sent++;
-      }
+    this.workKey = -1;
+    const slot = this.tickNo % BUILD.jobEvery;
+    for (const u of this.list) {
+      if (u.id % BUILD.jobEvery !== slot || !this.isFree(u)) continue;
+      this.findJob(u);
     }
   }
 
-  /** The nearest full tree with room to p within r (ties by index), or -1. */
-  private nearestTree(p: readonly number[], r: number): number {
-    let best = -1, bd = Infinity;
-    this.woods.forNear(this.pointOf(p), p, r, (t, d) => {
-      if (this.woods.state[t] !== T_FULL || this.woods.cleared[t] || !this.woods.room(t)) return;
-      if (d < bd || (d === bd && t < best)) {
-        bd = d;
-        best = t;
+  /**
+   * Step 12b: a Kin with nothing to do: in village life, no order, no log, not moving in. The evening routine keeps
+   * the Kin it has (those with no job); Kin already on a job go on from job to job day and night (orderDone).
+   */
+  private isFree(u: Unit): boolean {
+    return u.type === KIN && u.state === ALIVE && !isWarrior(u) && u.order === ORDER_WANDER && !u.log && !u.moveIn && u.eve === EVE_NONE && this.eveWant(u) === 0;
+  }
+
+  /** Per village, this tick's work: unfinished sites (incl. growing Huts) first, then damaged buildings to repair. */
+  private workSites(v: number): Building[] {
+    if (this.workKey !== this.tickNo) {
+      this.workKey = this.tickNo;
+      const nv = this.terrain.villages.length;
+      for (let k = 0; k < nv; k++) (this.workList[k] ??= []).length = 0;
+      for (const b of this.buildings.list) if (this.siteOpen(b)) this.workList[this.villageOfSite(b) % nv].push(b);
+      for (const b of this.buildings.list) if (this.repairable(b)) this.workList[this.villageOfSite(b) % nv].push(b);
+    }
+    return this.workList[v] ?? [];
+  }
+  private readonly workList: Building[][] = [];
+  private workKey = -1;
+
+  /**
+   * Step 12b: the most useful job for a Kin (true if it took one): build at the nearest site it can work at with room
+   * for a builder; else fetch a log for the nearest site that needs wood (from the woodpile or a loose log); else,
+   * with no free wood anywhere, chop for it; unfinished sites before repairs. Village life when there is none.
+   */
+  findJob(u: Unit): boolean {
+    if (u.type !== KIN || u.state !== ALIVE || isWarrior(u)) return false;
+    const v = u.village % this.terrain.villages.length;
+    if (!this.busy[v]) return false;
+    const sites = this.workSites(v);
+    if (!sites.length) return false;
+    for (let pass = 0; pass < 2; pass++) {
+      const repair = pass === 1;
+      // 1. Build.
+      let best: Building | null = null, bd = Infinity;
+      for (const b of sites) {
+        if (this.siteOpen(b) === repair || this.crewOf(b.id) >= this.maxCrew(b) || !this.canWork(b)) continue;
+        const d = dist2(this.info(b).c, u.p);
+        if (d < bd) {
+          bd = d;
+          best = b;
+        }
       }
-    });
-    return best;
+      if (best) {
+        this.takeJob(u, best, false);
+        this.sendBuilders(best, [u]);
+        return true;
+      }
+      // 2 and 3. Fetch, else chop, for the nearest site that still needs wood (reservations counted).
+      bd = Infinity;
+      for (const b of sites) {
+        if (this.siteOpen(b) === repair || this.needOf(b) <= 0 || !this.canSupply(v, b)) continue;
+        const d = dist2(this.info(b).c, u.p);
+        if (d < bd) {
+          bd = d;
+          best = b;
+        }
+      }
+      if (best) {
+        this.takeJob(u, best, true);
+        if (!this.supplyTrip(u, best, true)) this.goLife(u);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Step 12b: whether a log can be got for site b: a free one on village v's woodpile, a loose one, or a tree near it. */
+  canSupply(v: number, b: Building): boolean {
+    if (this.pileFree(v) > 0) return true;
+    const c = this.info(b).c;
+    return !!this.looseLog(c, unitsFromCm(BUILD.looseLogCm)) || this.siteTree(b) >= 0;
+  }
+
+  /**
+   * Step 12b: the tree to chop for site b: the nearest with room (within chopForSiteCm by the grid search, else the
+   * nearest anywhere). Looked up again after treeEvery ticks, or when the one found has no room left.
+   */
+  private siteTree(b: Building): number {
+    const k = this.treeCache.get(b.id);
+    if (k && this.tickNo - k[0] < BUILD.treeEvery && (k[1] < 0 || this.woods.room(k[1]))) return k[1];
+    const c = this.info(b).c;
+    let t = this.treeFor(c, unitsFromCm(BUILD.chopForSiteCm));
+    if (t < 0) {
+      const W = this.woods;
+      const P = W.trees.pos;
+      let bd = Infinity;
+      for (let n = 0; n < W.count; n++) {
+        if (W.cleared[n] || !W.hasWork(n) || !W.room(n) || this.badTree(n)) continue;
+        const x = P[n * 3] - c[0], y = P[n * 3 + 1] - c[1], z = P[n * 3 + 2] - c[2];
+        const d = x * x + y * y + z * z;
+        if (d < bd) {
+          bd = d;
+          t = n;
+        }
+      }
+    }
+    this.treeCache.set(b.id, [this.tickNo, t]);
+    return t;
+  }
+  private readonly treeCache = new Map<number, [number, number]>();
+
+  /** Step 12b: out of village life (or a finished order) onto a job of its own for site b (a builder or a carrier). */
+  private takeJob(u: Unit, b: Building, carrier: boolean): void {
+    u.self = 1;
+    if (!carrier) return; // sendBuilders takes it from here
+    this.clearWork(u, false);
+    this.stopAct(u);
+    this.leaveLife(u);
+    u.order = ORDER_BUILD;
+    u.site = b.id;
+    u.carrier = 1;
+    u.running = true;
   }
 
   /** Units (Kin) with each Chop job, carrying, moving, idle: for the interface (only the ids in only, when given). */
@@ -2759,7 +3070,8 @@ export class Units {
       else if (u.order === ORDER_CHOP) c.chopping++;
       else if (u.order === ORDER_MOVE || u.order === ORDER_TASK) c.moving++;
       else if (u.order === ORDER_TRAIN) c.training++;
-      else c.idle++;
+      // Step 12b: idle means no job and no order (village life, or nothing at all).
+      else if (u.order === ORDER_WANDER || u.order === ORDER_NONE) c.idle++;
     }
     return c;
   }
@@ -4491,7 +4803,7 @@ export class Units {
     // Step 9b: Hut sites, then (once a second) housing, births and growth, and the Busy village option.
     this.buildTick();
     if (this.tickNo % 10 === 5) this.houseTick();
-    this.busyTick();
+    this.jobTick();
     // Step 10b: the lodges' lines and training, then the warriors.
     if (this.lodgeQ.size) this.trainTick();
     this.warTick();
@@ -4844,8 +5156,10 @@ export class Units {
       mix(u.lodge); mix(u.inside ? 1 : 0); mix(u.hold ? 1 : 0); mix(u.dummy); mix(u.drill); mix(u.chant ? 1 : 0); mix(u.sneak ? 1 : 0); mix(u.walking ? 1 : 0);
       mix(u.post[0]); mix(u.post[1]); mix(u.post[2]); mix(u.guard[0]); mix(u.nextSwing);
       mix(u.spell); mix(u.castTick);
+      mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
     }
     this.spells.checksum(mix);
+    mix(this.badTrees.size);
     mix(this.uprooting.length);
     mix(this.wrecks.length);
     for (const q of this.lodgeQ.values()) {

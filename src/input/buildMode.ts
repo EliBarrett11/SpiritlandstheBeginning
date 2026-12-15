@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
-import { HUT, isKinBuilt, isLodge, LODGE_SHIELD, PROGRESS_FULL, STAGE_STARTS, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
+import { HEALTH_FULL, HUT, isKinBuilt, isLodge, LODGE_SHIELD, PROGRESS_FULL, STAGE_STARTS, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
 import { BUILD, WAR } from '../sim/economy';
 import {
-  EVE_FIRE, EVE_HOME, EVE_INSIDE, EVE_NONE, EVE_SEAT, EVE_DANCE, JOB_BRING, JOB_FETCH, JOB_LEVEL, JOB_TREE, JOB_CUT, JOB_WAIT, JOB_WORK,
+  EVE_FIRE, EVE_HOME, EVE_INSIDE, EVE_NONE, EVE_SEAT, EVE_DANCE, JOB_BRING, JOB_FETCH, JOB_GROUND, JOB_PILE, JOB_LEVEL, JOB_TREE, JOB_CUT, JOB_WAIT, JOB_WORK,
   ORDER_BUILD, ORDER_CHOP, ORDER_HAUL, ORDER_MOVE, ORDER_NONE, ORDER_TASK, ORDER_WANDER, type Unit,
   ORDER_ATTACK, ORDER_AMOVE, ORDER_GUARD, ORDER_TRAIN, KIN, ALIVE, DRILL_PRACTICE, DRILL_SIT, isWarrior, ROLE_SHADE,
 } from '../sim/units';
@@ -49,7 +49,7 @@ export function siteName(type: number): string {
 }
 
 /** A Kin's doing in a few words (the portrait's caption); `site` names what they build (default a Hut). */
-export function kinDoing(u: Unit, site = 'a Hut'): string {
+export function kinDoing(u: Unit, site = 'a Hut', repair = false): string {
   // Step 10b: training and warriors.
   if (u.order === ORDER_TRAIN) return u.inside ? `Training in ${site}` : `Waiting to train at ${site}`;
   if (isWarrior(u)) {
@@ -67,10 +67,13 @@ export function kinDoing(u: Unit, site = 'a Hut'): string {
   }
   if (u.order === ORDER_BUILD) {
     if (u.job === JOB_LEVEL) return site === 'the Shade lodge' ? 'Digging the Shade lodge pit' : site === 'a Hut' ? 'Levelling a Hut plot' : `Levelling the plot for ${site}`;
-    if (u.job === JOB_WORK) return `Building ${site}`;
-    if (u.job === JOB_FETCH) return 'Fetching wood from the woodpile';
+    // Step 12b: builders, and carriers fetching or chopping wood for a site (also repairs).
+    if (u.job === JOB_WORK) return `${repair ? 'Repairing' : 'Building'} ${site}`;
+    if (u.job === JOB_FETCH || u.job === JOB_GROUND) return `Fetching wood for ${site}`;
+    if (u.job === JOB_PILE) return 'Taking a log to the woodpile';
     if (u.job === JOB_BRING) return `Carrying wood to ${site}`;
-    if (u.job === JOB_WAIT) return 'Waiting for wood';
+    if (u.job === JOB_WAIT) return repair ? `Waiting for wood to repair ${site}` : `Waiting for wood for ${site}`;
+    if (u.forSite && (u.job === JOB_TREE || u.job === JOB_CUT)) return `Chopping for ${site}`;
     if (u.job === JOB_TREE || u.job === JOB_CUT) return 'Clearing a tree off a plot';
     return 'Going to build';
   }
@@ -358,7 +361,7 @@ export class BuildInput {
         const own = this.multi === 0 ? this.orders.own().length : 0;
         const t = this.placeType;
         const name = isLodge(t) ? LODGES[t - LODGE_SHIELD].name : 'Hut';
-        const most = isLodge(t) ? BUILD.lodgeMaxBuilders : BUILD.maxBuilders;
+        const most = isLodge(t) ? BUILD.lodgeMaxBuilders : BUILD.hutMaxBuilders[0];
         const text = ok ? `${name} · ${woodNeedOf(t, 0)} wood · ${own ? `${Math.min(own, most)} selected Kin build it` : 'the 3 nearest idle Kin build it'}` : REASONS[g.result as Exclude<PlaceResult, 'ok'>];
         if (this.tip.textContent !== text) this.tip.textContent = text;
         this.tip.classList.toggle('ok', ok);
@@ -416,16 +419,43 @@ export class BuildInput {
       const left = Math.ceil((BUILD.growFullTicks[b.size] - (this.world.tick - b.fullSince)) / TICKS_PER_SECOND);
       growth = left > 0 ? `Grows to ${SIZES[b.size + 1].toLowerCase()} in ${left} s` : `Grows when ${BUILD.hutWood[b.size + 1]} wood are on the woodpile`;
     }
-    const short = open ? U.siteShort(b) : 0;
-    const wood = open ? `${b.siteWood} on site · ${b.woodUsed} built in · ${b.woodNeed} needed` : '';
-    const needsWood = open
-      ? short > 0 && this.world.woods.wood[v & 3] < short
+    const work = this.workLine(b);
+    const wood = work.text;
+    const needsWood = open || work.text
+      ? work.noWood
       : built && b.fullSince >= 0 && b.size < 2 && this.world.tick - b.fullSince >= BUILD.growFullTicks[b.size] && this.world.woods.wood[v & 3] < BUILD.hutWood[b.size + 1];
     return {
       title: `${SIZES[growing ? b.size : b.size]} Hut${growing ? ` (from ${SIZES[b.fromSize].toLowerCase()})` : ''}`,
       state, residents: res, cap: cap || BUILD.houses[size], birth, growth, wood, needsWood,
       builders: open ? U.crewOf(b.id) : 0, canCancel: open,
     };
+  }
+
+  /**
+   * Step 12b: the site's work, for its panel: "Waiting for wood: 2 of 5, 1 on the way", "3 building", "Repairing",
+   * "No wood nearby" (a site that needs wood with none it can get: no free logs and no tree near it). Empty when the
+   * building has no work.
+   */
+  private workLine(b: Building): { text: string; noWood: boolean } {
+    const U = this.world.units;
+    const open = U.siteOpen(b);
+    const mending = !open && U.repairable(b);
+    if (!open && !mending) return { text: '', noWood: false };
+    const v = U.villageOfSite(b) % this.world.terrain.villages.length;
+    const crew = U.crewOf(b.id);
+    const need = U.needOf(b);
+    const noWood = need > 0 && b.incoming === 0 && !U.canSupply(v, b);
+    const parts: string[] = [];
+    if (mending) {
+      const logs = Math.ceil((HEALTH_FULL - b.health - b.mend) / BUILD.repairPerLog);
+      parts.push(crew && (b.siteWood || b.mend) ? `Repairing (${Math.round((b.health / HEALTH_FULL) * 100)}%)` : `Damaged: ${b.siteWood} of ${logs} wood here${b.incoming ? `, ${b.incoming} on the way` : ''}`);
+    } else if (!this.world.buildings.woodReady(b) || need > 0) {
+      const have = b.woodUsed + b.siteWood;
+      parts.push(`${this.world.buildings.woodReady(b) ? 'Wood' : 'Waiting for wood'}: ${have} of ${b.woodNeed}${b.incoming ? `, ${b.incoming} on the way` : ''}`);
+    } else parts.push(`All ${b.woodNeed} wood here`);
+    if (crew && mending) parts.push(`${crew} building`); // (a site's state line already says who is building)
+    if (noWood) parts.push('No wood nearby');
+    return { text: parts.join(' · '), noWood };
   }
 
   /** Step 10a: a lodge's panel: its name, what it trains, the stage and wood as a Hut's (no residents or growth). */
@@ -446,9 +476,7 @@ export class BuildInput {
       else if (b.levelNeed > 0 && b.levelWork < b.levelNeed) state = `${dig ? 'Digging the pit' : 'Levelling the plot'} ${Math.round((b.levelWork / b.levelNeed) * 100)}%`;
       else state = `Building: ${b.progress > 0 ? stage : 'footings'} ${pct}%`;
     }
-    const nv = this.world.terrain.villages.length;
-    const v = U.villageOfSite(b) % nv;
-    const short = open ? U.siteShort(b) : 0;
+    const work = this.workLine(b);
     // Step 10b: the training line (one inside, up to four waiting), the time left, the rally point.
     const q = U.queueOf(b.id);
     const line = (q?.ids ?? []).map((id) => {
@@ -466,8 +494,8 @@ export class BuildInput {
     } : undefined;
     return {
       title: L.name, state, residents: 0, cap: 0, birth: '', growth: '',
-      wood: open ? `${b.siteWood} on site · ${b.woodUsed} built in · ${b.woodNeed} needed` : '',
-      needsWood: open && short > 0 && this.world.woods.wood[v & 3] < short,
+      wood: work.text,
+      needsWood: work.noWood,
       builders: open ? U.crewOf(b.id) : 0, canCancel: open || !!line.length,
       lodge: { trains: L.trains, ready: built, train },
     };

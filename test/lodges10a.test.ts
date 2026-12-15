@@ -26,6 +26,8 @@ const mine = (w: World, v = 0) => w.units.list.filter((u) => u.village === v && 
 function matchWorld(seed = 1, kin = 12, wood = 30, hutCount = 0): World {
   const w = new World(seed);
   w.issue({ kind: 'setupVillage', village: 0, huts: hutCount, kin, wood });
+  // Step 12b: these check the 9b / 10a rules themselves, with Kin working on their own switched off.
+  w.issue({ kind: 'setBusy', village: 0, on: false });
   w.step();
   w.step();
   return w;
@@ -83,7 +85,7 @@ describe('Step 10a: lodge rules', () => {
     expect(w.units.capOf(b)).toBe(0);
   });
 
-  it('one Kin builds a lodge in about 60 s of work; at most 8 builders, about 3.85 times as fast', () => {
+  it('one Kin builds a lodge in about 60 s of work; at most 8 builders, about 5 times as fast (step 12b curve)', () => {
     const w = matchWorld(3, 14, 40);
     const one = placeLodge(w, LODGE_SHIELD, [mine(w)[0].id]);
     for (let t = 0; t < 6000 && one.progress < PROGRESS_FULL; t++) w.step();
@@ -94,7 +96,7 @@ describe('Step 10a: lodge rules', () => {
     const b = placeLodge(w2, LODGE_TRUTH, mine(w2).slice(0, 12).map((u) => u.id));
     w2.step();
     expect(w2.units.list.filter((u) => u.order === ORDER_BUILD && u.site === b.id).length).toBe(BUILD.lodgeMaxBuilders);
-    expect(BUILD.crewRate[8] / BUILD.crewRate[1]).toBeCloseTo(3.85, 2);
+    expect(BUILD.crewRate[8] / BUILD.crewRate[1]).toBeCloseTo(5.05, 2);
     for (let t = 0; t < 3000 && b.progress < PROGRESS_FULL; t++) w2.step();
     expect(b.state).toBe(FINISHED);
   });

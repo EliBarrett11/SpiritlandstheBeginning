@@ -32,6 +32,8 @@
     "perf:10b": "npm run build && node tools/perf-10b.mjs",
     "shots:12a": "npm run build && node tools/shots-12a.mjs",
     "perf:12a": "npm run build && node tools/perf-12a.mjs",
+    "perf:12b": "npm run build && node tools/perf-12b.mjs",
+    "shots:12b": "npm run build && node tools/shots-12b.mjs",
     "icons:spells": "node tools/spellIcons.mjs"
   },
   "dependencies": {

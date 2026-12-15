@@ -75,10 +75,13 @@ export const BUILD = {
   stageWood: [[1, 1, 2, 1], [1, 1, 1, 1], [1, 2, 2, 1]] as const,
   /** One Kin's work (ticks) to build each size from its stage start (small ~40 s; growing a little longer). */
   workTicks: [400, 450, 500] as const,
-  /** Work per tick by the number of builders at it (x100): diminishing returns, 6 builders about 3.5x, 8 about 3.85x. */
-  crewRate: [0, 100, 180, 240, 290, 325, 350, 370, 385] as const,
-  /** At most this many builders a Hut. */
-  maxBuilders: 6,
+  /**
+   * Work per tick by the number of builders at it (x100). Step 12b: fitted to the new maximums (a small Hut 4, growing
+   * 5 and 6, lodges 8): each extra builder still pays, less each time; 4 about 3.2x, 6 about 4.3x, 8 about 5.1x.
+   */
+  crewRate: [0, 100, 185, 260, 325, 380, 430, 470, 505] as const,
+  /** Step 12b: at most this many builders on a Hut, by the size it is being built to (small 4; growing: medium 5, large 6). */
+  hutMaxBuilders: [4, 5, 6] as const,
   /**
    * Step 10a: the four warrior lodges (Shieldbearer, Emberthrower, Truthsinger, Shade; BUILDING types 4-7): wood, its
    * split over the four stages (the Shade lodge digs first, so its footings take most), one Kin's work (about 60 s),
@@ -96,8 +99,6 @@ export const BUILD = {
   /** Levelling work (builder-ticks): about 8 s each for three builders. The ground moves in levelSteps steps. */
   levelWork: 240,
   levelSteps: 4,
-  /** Logs go to the nearest site that needs wood within this of the tree or the woodpile (cm). */
-  siteReachCm: 4000,
   /** Kin a Hut houses, by size. */
   houses: [4, 7, 10] as const,
   /** A lived-in Hut adds a Kin every this many ticks, by size (40 s, 30 s, 20 s)... */
@@ -113,8 +114,19 @@ export const BUILD = {
   areaSteps: 7,
   /** A newcomer stays inside its new Hut this long before coming back out (ticks). */
   moveInTicks: 40,
-  /** Busy village: idle Kin are looked over this often (ticks). */
-  busyEvery: 10,
+  /** Step 12b: idle Kin look over the village's work this often (ticks), each on its own tick slot (by id). */
+  jobEvery: 20,
+  /** Step 12b: repair: health a log mends (a building's health is out of 1000), and health per tick per builder rate unit (x100). */
+  repairPerLog: 100,
+  repairRate: 2,
+  /** Step 12b: Kin chop for a site the nearest tree: first looked for within this of it (cm), then anywhere. */
+  chopForSiteCm: 8000,
+  /** Step 12b: a site's tree to chop for is looked up again this often (ticks) or once it has no room. Loose logs within looseLogCm are fetched. */
+  treeEvery: 50,
+  /** Step 12b: a Kin with no path left still over 3 m from its tree this long (ticks) gives it up; it is left alone this long. */
+  stuckTicks: 100,
+  badTreeTicks: 600,
+  looseLogCm: 8000,
   /** Haulers (a cancelled site's wood back to the woodpile) pick up logs within this of the site (cm). */
   haulReachCm: 1500,
 } as const;

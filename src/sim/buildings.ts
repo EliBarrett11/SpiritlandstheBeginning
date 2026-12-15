@@ -50,8 +50,9 @@ export function woodNeedOf(type: number, size: number): number {
   return isLodge(type) ? BUILD.lodgeWood[type - LODGE_SHIELD] : BUILD.hutWood[size];
 }
 /** Step 10a: the most builders a site of this type takes. */
-export function maxBuildersOf(type: number): number {
-  return isLodge(type) ? BUILD.lodgeMaxBuilders : BUILD.maxBuilders;
+/** Step 12b: most builders on a site: by type, and for a Hut by the size it is being built to. */
+export function maxBuildersOf(type: number, size = 0): number {
+  return isLodge(type) ? BUILD.lodgeMaxBuilders : BUILD.hutMaxBuilders[Math.max(0, Math.min(2, size))];
 }
 
 export const SIZE_SMALL = 0;
@@ -156,6 +157,8 @@ export interface Building {
   birthT: number;
   /** Logs on their way to the site (counted each tick). */
   incoming: number;
+  /** Step 12b: health still to be mended from logs already worked into a repair. */
+  mend: number;
 }
 
 /** A changed block of height points on one face (inclusive), for the renderer to rebuild. */
@@ -425,9 +428,14 @@ export class Buildings {
     return true;
   }
 
-  /** Step 9b: whether the stage being worked has its wood (used, or lying on the site), without using any. */
+  /**
+   * Step 9b: whether the stage being worked has its wood (used, or lying on the site), without using any. Step 12b:
+   * a site held at the end of a stage (workSite stops it one short of the next) needs the next stage's wood too, or
+   * its builders would stand "building" there for ever and never go for wood.
+   */
   woodReady(b: Building): boolean {
-    const s = Math.max(1, stageOf(b.progress));
+    let s = Math.max(1, stageOf(b.progress));
+    if (s < 4 && b.progress >= STAGE_STARTS[s + 1] - 1) s++;
     return Buildings.stageWoodTo(b.size, s, b.type) - b.woodUsed <= b.siteWood;
   }
 
@@ -528,7 +536,7 @@ export class Buildings {
       fire: 0,
       destroyedTick: -1,
       village: -1, kin: 0, siteWood: 0, woodUsed: 0, woodNeed: 0, levelWork: 0, levelNeed: 0, levelStep: 0, work: 0,
-      levelPts, trees: [], fullSince: -1, birthT: 0, incoming: 0,
+      levelPts, trees: [], fullSince: -1, birthT: 0, incoming: 0, mend: 0,
     };
     this.list.push(b);
     this.version++;
@@ -743,7 +751,7 @@ export class Buildings {
     for (const b of this.list) {
       mix(b.id); mix(b.type); mix(b.face); mix(b.i); mix(b.j); mix(b.facing); mix(b.levelCm);
       mix(b.size); mix(b.fromSize); mix(b.state); mix(b.progress); mix(b.health); mix(b.fire); mix(b.destroyedTick);
-      mix(b.village); mix(b.kin); mix(b.siteWood); mix(b.woodUsed); mix(b.woodNeed); mix(b.levelWork); mix(b.levelStep);
+      mix(b.village); mix(b.kin); mix(b.mend); mix(b.siteWood); mix(b.woodUsed); mix(b.woodNeed); mix(b.levelWork); mix(b.levelStep);
       mix(b.work); mix(b.trees.length); mix(b.fullSince); mix(b.birthT);
     }
     return h >>> 0;

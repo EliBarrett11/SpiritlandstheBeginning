@@ -105,7 +105,7 @@ export class HutPanel {
     row('res', ICON_KIN, 'Residents / room');
     row('birth', ICON_BIRTH, 'A full Hut brings a new Kin now and then (while the tribe has room)');
     row('growth', ICON_BUILD, 'A Hut full for long enough grows (with wood from the woodpile)');
-    row('wood', ICON_WOOD, 'Logs on the site / built in / needed');
+    row('wood', ICON_WOOD, 'The work: wood here and on the way, who is building');
     row('trains', ICON_KIN, 'What this lodge trains');
     // Step 10b: the line (one inside training, up to four waiting outside): click a portrait to send that Kin back.
     this.lineEl.className = 'lodge-line';

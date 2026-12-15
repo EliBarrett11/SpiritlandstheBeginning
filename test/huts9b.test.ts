@@ -23,6 +23,8 @@ const huts = (w: World, v = 0): Building[] => w.buildings.list.filter((b) => b.t
 function matchWorld(seed = 1, kin = 12, wood = 5, hutCount = 3): World {
   const w = new World(seed);
   w.issue({ kind: 'setupVillage', village: 0, huts: hutCount, kin, wood });
+  // Step 12b: these check the 9b / 10a rules themselves, with Kin working on their own switched off.
+  w.issue({ kind: 'setBusy', village: 0, on: false });
   w.step();
   w.step();
   return w;
@@ -105,7 +107,7 @@ describe('Step 9b: placing Huts', () => {
     for (const u of w.units.list.filter((x) => ids.includes(x.id))) expect(u.order === ORDER_WANDER || u.order === ORDER_NONE).toBe(true);
   });
 
-  it('one Kin builds a small Hut in about 40 s of work; six are about 3.5 times as fast', () => {
+  it('one Kin builds a small Hut in about 40 s of work; four (the most, step 12b) are about 3.25 times as fast', () => {
     const time = (n: number): number => {
       const w = matchWorld(3, 12, 20);
       const ids = mine(w).slice(0, n).map((u) => u.id);
@@ -115,7 +117,7 @@ describe('Step 9b: placing Huts', () => {
     };
     // Work ticks done: the same total for any crew (the rate per builder falls off).
     expect(Math.abs(time(1) - BUILD.workTicks[0])).toBeLessThan(2);
-    expect(BUILD.crewRate[6] / BUILD.crewRate[1]).toBe(3.5);
+    expect(BUILD.crewRate[4] / BUILD.crewRate[1]).toBe(3.25);
   });
 
   it('trees on a plot are felled first, their logs go to the site, and the stumps are dug out', () => {
@@ -239,7 +241,7 @@ describe('Step 9b: housing, births and growth', () => {
     expect(g.fullSince === -1 || w.tick - g.fullSince < BUILD.growFullTicks[1]).toBe(true);
   });
 
-  it('Busy village off: idle Kin never work on their own; on: they build the plot and chop when there is no wood', () => {
+  it('Kin work on their own off: idle Kin never work on their own; on: they build the plot and chop for it when there is no wood', () => {
     const run = (busy: boolean): { built: number; chopped: number; b: Building; most: number } => {
       const w = matchWorld(1, 12, 0, 0);
       if (busy) w.issue({ kind: 'setBusy', village: 0, on: true });
@@ -254,7 +256,7 @@ describe('Step 9b: housing, births and growth', () => {
         most = Math.max(most, w.buildings.list[w.buildings.list.length - 1].progress);
         for (const u of mine(w)) {
           if (u.order === ORDER_BUILD) built++;
-          if (u.order === ORDER_CHOP) chopped++;
+          if (u.order === ORDER_CHOP || u.forSite) chopped++;
         }
       }
       return { built, chopped, b: w.buildings.list[w.buildings.list.length - 1], most };

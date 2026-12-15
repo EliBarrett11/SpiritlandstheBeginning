@@ -4,6 +4,100 @@ Newest entry at the top.
 
 ---
 
+## Step 12b: Kin know what to do (2026-12-15)
+
+**The cause (Part 0).** `test/kinWork12b.test.ts` plays Elliott's case first: the match start, 3 Huts and a Shieldbearer lodge with 5 wood, the builders use it up, 6 Kin are told to chop, then no more orders. On the 12a rules it **failed**: after 6 game minutes one Hut still had 4 logs lying on it and nobody building, and 4 more logs sat on the woodpile. Three causes, found in this order:
+1. **The chop order took the builders away, and nobody came back.** Selecting Kin and ordering them to chop takes them off their sites. When a chop order ended (no tree with room near), the Kin went to village life (`orderDone` → `goLife`), never back to a site. Busy village (9b) was off by default, so idle Kin never picked a site up again. Wood reached the site, but the site had no builders.
+2. **Chopped logs went to the woodpile, and nothing fetched them.** An ordered chopper's log went to a site only if that site was within 40 m (`siteReachCm`) of the tree or the woodpile; otherwise to the woodpile. Only builders standing at a site ever fetched from the woodpile, so with the builders gone the logs stayed there.
+3. **Builders held at the end of a stage thought they had wood.** Found once Kin worked on their own: a site stops at the end of a stage (e.g. 499, end of the frame) until the next stage's wood is there. `woodReady` only looked at the current stage, so its builders kept standing "building" a site that could not move, and never went for wood. On the default seed with no orders at all, all 14 Kin stood "building" with every site stuck.
+
+All three are fixed; the Part 0 test passes (seed 1: all four finished 112 s after the chop order; seed 2: 115 s).
+
+**What was built.** Live: https://elibarrett11.github.io/SpiritlandstheBeginning/ (shows v12b). Rules only, plus a little interface; no unit bodies or animations changed.
+- **The village's work list (`src/sim/units.ts`, integer, deterministic, in the checksum):**
+  - Each village's work is rebuilt each tick it is needed: unfinished sites (levelling, waiting for wood or ready; Huts, lodges and growing Huts), then damaged buildings to repair.
+  - Wood a site still needs = needed − built in − on the site − on its way. "On its way" is recounted every tick from the Kin themselves: fetchers going to the woodpile, Kin going for a loose log, Kin carrying a log to the site, Kin chopping for the site. **That is the reservation:** a Kin adds itself the moment it sets out, so two Kin never go for the same need. Woodpile logs promised to fetchers are kept apart too (`pileFree`), and a loose log is claimed by one Kin.
+  - **Repair:** a finished building that is damaged (not burning) needs 1 log per 100 health. Builders work each log in (`mend`): 1 builder mends 100 health in 5 s. Health back to full: DAMAGED → FINISHED.
+- **Jobs (`findJob`, `jobTick`):** every Kin in village life looks over its village's work once every 2 s on its own tick slot (by id, the 10a spread: no spikes). It takes the most useful job:
+  1. **Build:** the nearest site it can work at now (trees to fell, levelling, or wood there) with room for another builder.
+  2. **Fetch:** for the nearest site that still needs wood, one log: a free woodpile log, else the nearest loose log within 80 m of the site.
+  3. **Chop for the site:** only if no wood is free; the tree nearest the site (within 80 m, else the nearest anywhere), the log carried straight there.
+  4. **Repair:** the same three, for damaged buildings, after all unfinished sites.
+  5. **Hut growth:** a growing Hut is an unfinished site in the same list (growth still starts as in 9b).
+  - Fetchers and choppers ("carriers") carry one log, then look again. Builders stay on their site until it is finished. Builders at a site with no usable wood go for it themselves (woodpile, loose log, a tree near the site). While levelling or building, at most half the crew fetch (only wood already cut).
+  - **Builder maximums** (Elliott's table): small Hut 4, Hut growing to medium 5, to large 6, all four lodges 8, a repair half the building's. 9b's crew-rate curve is refitted: 1 → 1×, 4 → 3.25×, 6 → 4.3×, 8 → 5.05×. Fetchers and choppers are limited only by the wood still needed.
+  - When there is no work, Kin stay in village life.
+- **Player orders win:**
+  - An ordered chopper's log goes to the needy site of its village nearest its tree (unfinished before repairs), **however far**; to the woodpile only when no site needs wood. The 40 m limit (`siteReachCm`) is gone.
+  - When any order ends (chop, build, haul), the Kin goes to the work list first, village life only if there is none.
+  - A Kin ordered to build stays on that site until it is finished (it fetches or chops for it if it must).
+- **Night:** Kin on a job go from job to job day and night. The evening routine keeps the Kin it has: Kin already at the fire, at home or due there are not pulled into new jobs.
+- **Safety nets:**
+  - A site that needs wood while free logs lie on the woodpile gets a fetcher within 10 s (tested every tick in the tests).
+  - A repair takes at most half the building's builders, also when a Hut damaged while it grows finishes straight into a repair with its whole growth crew (the ones over the most go back to the work list). Found in the repair shot (5 on a medium Hut's repair).
+  - New: a Kin on its way to a tree that has not moved 2 m in 10 s (stuck, no way through) gives the tree up; that tree is left alone for 1 minute and the Kin takes its next job. Found when a chopper for a Hut stood 44 m from its tree for minutes, holding that Hut's reservation.
+- **Interface:**
+  - The site and building panels' wood line shows the work: "Waiting for wood: 0 of 8, 2 on the way", "Wood: 2 of 8", "All 5 wood here", "Damaged: 0 of 5 wood here, 5 on the way · 2 building", "Repairing (60%)", "No wood nearby" (no free log and no tree it can chop for it; the panel's "needs wood" mark shows). The state line above it already says how many are building.
+  - The Kin panel's job line: "Fetching wood for a Hut", "Chopping for the Shieldbearer lodge", "Carrying wood to a Hut", "Building the Shieldbearer lodge", "Repairing a Hut", "Waiting for wood for a Hut".
+  - The top bar's idle count counts only Kin with no job and no order (village life). Praying, casting and training are no longer "idle".
+  - Settings: **"Kin work on their own"**, on by default, replaces "Busy village" (the same rules command, `setBusy`).
+- **Tools:** `npm run perf:12b` (the 10b scene plus 3 Hut plots nobody is told to build and 2 Huts damaged twice), `npm run shots:12b` (the video and the panels). `__game.village.work()`, `.jobs()`, `.damage(id)`, `.canPlace(...)`.
+
+**Tests.** `npm test`: 250 passed in the main pass, 3 in the timed pass (tick10a, tick10b, tick12a). `tsc --noEmit` clean. New `test/kinWork12b.test.ts` (8 tests). Every tick of every run in it checks: wood conserved; no site over-supplied (built in + on site + on its way ≤ needed: reservations match the logs in transit); woodpile fetchers never more than its logs; no loose log claimed twice; builders never over a site's maximum; the 10 s safety net.
+1. Part 0, Elliott's case (seeds 1 and 2): all four finish 112 s / 115 s after the chop order (limit 6 min).
+2. No orders at all, 0 wood, 2 Huts placed: built by chopping, finished at 83 s.
+3. The game's default seed, 3 Huts and a lodge, 5 wood, no orders at all: all four finished at 140 s (the video's case).
+4. Builder maximums: 30 idle Kin and 3 small Huts with all their wood: exactly 12 building. Switch off: no Kin takes a job on its own (only the 9 the three placements sent).
+5. Repair: a Hut damaged to 500 health is mended to full with 5 logs fetched from the woodpile, and is FINISHED again.
+6. A Hut damaged while it grows finishes into a repair with at most half its builders (fails without the fix: 5 of 2).
+7. Player orders win: an ordered chopper's log from a tree 45 m+ from the village reaches the needy Hut, none goes to the woodpile.
+8. Replay: a recorded run (placements, a chop order, damage) gives the same checksums twice.
+- Old tests: the 9b Hut and 10a lodge rule tests now switch Kin working on their own off (they test 9b/10a rules on their own); their crew-rate expectations follow the new curve.
+- **The 10b match check** (scripted, 20 warriors and 40 Kin): **minute 7**, was minute 8 on the 12a rules (the script is unchanged; the training time is now the limit).
+
+**Perf** (RTX 4070 Ti SUPER, WebGPU, 2560 × 1440; `docs/perf/step-12b.json`; the 10b scene with self-directed work: 11–12 sites with work by day, 12–15 Kin on jobs of their own):
+
+| view | fps | avg frame ms | worst frame ms | frames > 20 ms | GPU ms | Kin + warrior GPU ms | rules tick avg / worst ms | Kin on jobs of their own / sites with work | 10b worst frame / rules worst |
+|---|---|---|---|---|---|---|---|---|---|
+| day-closest | 59.95 | 16.68 | 16.8 | 0 | 10.28 | 2.34 | 1.77 / 3.1 | 12 / 11 | 33.4 / 3.1 |
+| day-mid | 59.95 | 16.68 | 16.8 | 0 | 6.59 | 0.66 | 1.76 / 3.3 | 13 / 11 | 16.8 / 3.9 |
+| day-planet | 59.95 | 16.68 | 16.9 | 0 | 4.88 | 0.02 | 1.84 / 3.6 | 13 / 6 | 16.8 / 3.1 |
+| night-closest | 59.95 | 16.68 | 16.8 | 0 | 10.77 | 2.48 | 1.97 / 3.1 | 5 / 2 | 16.8 / 6.4 |
+| night-mid | 59.95 | 16.68 | 16.8 | 0 | 7.12 | 0.63 | 1.85 / 3.3 | 2 / 1 | 16.8 / 3.2 |
+| night-planet | 59.95 | 16.68 | 16.9 | 0 | 4.65 | 0.05 | 1.79 / 3.5 | 3 / 2 | 17 / 3.5 |
+
+- 60 fps in every view, no frame over 20 ms, no rules tick over 4 ms (worst 3.6 ms; the 10b run had one of 6.4 ms at night). The run before this one had 2 frames over 20 ms at night-planet (one of 200 ms with only 12 ms of CPU work and no heap drop: a browser stall); it did not come back.
+
+- The first run showed 3–7 frames over 20 ms in every night view (30 MB heap drops between frames). Cause: at night, Kin from the evening routine took jobs, then went back to the fire or home, re-pathing again and again. Fixed by leaving the evening routine's Kin alone (above).
+
+**Shots and video** (`docs/shots/step-12b/`):
+- `video-kin-work.webm` (20 s, 6× speed): the match start, 3 Hut plots and a Shieldbearer lodge placed with no Kin chosen and 5 wood, no orders: the Kin use the wood, chop, fetch and finish all four.
+- `panel-site-waiting.png`, `panel-site-building.png`, `panel-site-repairing.png`: the site panel's work line.
+- `panel-kin-fetching.png`, `panel-kin-chopping.png`, `panel-kin-building.png`: the Kin panel's job line.
+- `overview.png`: the village at work.
+
+**Decisions for Elliott to check:**
+- The crew-rate curve for the new maximums: 1, 1.85, 2.6, 3.25, 3.8, 4.3, 4.7, 5.05 times one builder (each extra builder pays a little less). A 4-builder small Hut takes about 12 s of work; an 8-builder lodge about 12 s.
+- Chopping for a site goes to the nearest tree anywhere once none is within 80 m. Long walks, but the site always gets wood.
+- With "Kin work on their own" off, builders still fetch from the woodpile and pick up loose logs, but never chop for their site (9b behaviour). Placing a site with no Kin selected still sends the 3 nearest idle Kin, switch on or off.
+- The evening routine keeps its Kin: a site placed at night is worked by Kin who already had jobs, and by everyone at dawn.
+- Repair: 1 log per 100 health, 5 s per log for one builder, at most half the building's builders; repairs come after all unfinished sites.
+- Half a site's crew (at most) fetch wood while the rest level or build, now also during levelling (the wood is there when the frame starts).
+- A Kin stuck on its way to a tree for 10 s gives it up and the tree is skipped for 1 minute.
+
+**Time report** (minutes, estimated):
+
+| reading/planning | repro + cause | work list | jobs + reservations | interface | tests | perf/video | fixing | total |
+|---|---|---|---|---|---|---|---|---|
+| 30 | 20 | 35 | 50 | 25 | 40 | 55 | 80 | 335 |
+
+What wasted time:
+- The first video showed nothing finishing. It took a trace to find that builders held at a stage's end counted as "ready" (cause 3 above); the headless tests had passed because the chop order happened to unblock them.
+- My first stall check reused the cutting counter (`u.work`), which reset every cut when two choppers nudged each other: a whole run of wrong numbers before I spotted it.
+- The perf scene's night hitches needed a second full perf run to confirm the evening-routine fix.
+
+---
+
 ## Step 12a: mana and the first land spells (2026-12-15)
 
 **What was built.** Live: https://elibarrett11.github.io/SpiritlandstheBeginning/ (shows v12a).
