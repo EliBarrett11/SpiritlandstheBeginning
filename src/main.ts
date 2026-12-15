@@ -691,7 +691,7 @@ async function boot(): Promise<void> {
           if (grad.lengthSq() > 1e-12) fwd.copy(grad).cross(up);
         }
         fwd.normalize().applyAxisAngle(up, (v.facing * Math.PI) / 180);
-        const look = { ...kinLook(1), body: v.body, man: v.body < 4, skin: v.skin, hair: v.hair, hairTone: v.hairTone, beard: v.body < 4 ? v.beard : 0, neck: 0, tint: 0.3, idle: 0, idlePhase: 0, stride: 1, swing: 1, stoop: 0, manner: 0, nod: 0.5 };
+        const look = { ...kinLook(1), body: v.body, man: v.body < 4, skin: v.skin, hair: v.hair, hairTone: v.hairTone, beard: v.body < 4 ? v.beard : 0, neck: 0, tint: 0.3, idle: 0, idlePhase: 0, stride: 1, swing: 1, stoop: 0, manner: 0, nod: 0.5, necklace: true, pouch: true, furPiece: v.body < 4, paint: true };
         const clipName = v.clip === 0 ? 'auto' : kin.manifest.clips.filter((c) => !c.name.endsWith('+carry'))[v.clip - 1].name;
         if (v.unit > 0) {
           kin.viewer = null;

@@ -39,6 +39,7 @@ export interface KinManifest {
   carryStyle: number;
   /** Step 7c: hand props and the belt axe (tips: where each prop's working end is, rest space, per body). */
   propStyles: { axe: number; club: number; stick: number; beltAxe: number };
+  accStyles?: { pouch: number; necklace: number; fur: number };
 }
 
 interface FaceManifest {
@@ -291,8 +292,15 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   // Step 7e: iP.w = tribe + 4 role + tint; the gear mesh's vertices carry style 200 + 10 role.
   const roleV = floor(floor(iP.w).div(4));
   const gearShown = step(abs(style.sub(roleV.mul(10).add(200))), 0.5).mul(step(0.5, roleV));
+  // Step 7f: accessories by this person's look bits (iL.z necklace field: 4 necklace, 8 pouch; iL.w: 128 fur piece).
+  const neckF = floor(looksL.sub(carry.mul(64)).div(4));
+  const hasNeck = max(step(0.5, fract(floor(neckF.div(4)).div(2))), step(abs(roleV.sub(3)), 0.5));
+  const hasPouch = step(0.5, fract(floor(neckF.div(8)).div(2)));
+  const furN = floor(iL.w.div(128));
+  const AS = a.manifest.accStyles ?? { pouch: -1, necklace: -1, fur: -1 };
+  const accShown = max(max(isStyle(AS.pouch).mul(hasPouch), isStyle(AS.necklace).mul(hasNeck)), isStyle(AS.fur).mul(furN));
   const shown = max(
-    gearShown,
+    max(gearShown, accShown),
     max(
     max(step(style, 0.5), step(abs(style.sub(hairS)), 0.5).mul(step(style, 9.5))),
     max(max(step(abs(style.sub(beardS.add(a.manifest.beardBase))), 0.5).mul(step(0.5, beardS)), step(abs(style.sub(a.manifest.carryStyle)), 0.5).mul(carry)), propShown),
@@ -331,14 +339,15 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   // Spring sway (close: from the CPU springs; the vertex weight is 0 at the root of a sash end, hem or lock).
   if (posed) sp = sp.add(iA.yzw.mul(kS.x));
   // iL.w = fade (0..2) + 2 x size step: the person's size 0.9 + step / 250 (step 7b2: stride +-4 %).
-  const sizeStep = floor(iL.w.mul(0.5));
+  const iLw = iL.w.sub(floor(iL.w.div(128)).mul(128));
+  const sizeStep = floor(iLw.mul(0.5));
   const local: N = sp.mul(shown).mul(sizeStep.div(250).add(0.9));
   mat.positionNode = iP.xyz.add(rotQ(iQ, local));
 
   const vN = varying(vec4(normalize(rotQ(iQ, sn)), kA.x));
   const vE = varying(vec4(kA.yzw, iL.x));
   const vU = varying(vec4(attribute('uv', 'vec2'), iP.w, looksL));
-  const vR = varying(vec4(pos, iL.w.sub(sizeStep.mul(2))));
+  const vR = varying(vec4(pos, iLw.sub(sizeStep.mul(2))));
   const vW = varying(rotQ(iQ, local).add(iP.xyz));
   const vRN = varying(nrm);
   // Face (step 7b2): front planar through this body's eye centres, like tools/faceTextures.mjs placed the photo.
@@ -359,6 +368,8 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const looks16 = looks.sub(step(63.5, looks).mul(64));
   const neckMask = floor(looks16.div(4));
   const hairTone = looks16.sub(neckMask.mul(4));
+  // (Step 7f: the necklace field also carries the necklace and pouch bits; the bead bits are its low two.)
+  const neckBits = neckMask.sub(floor(neckMask.div(4)).mul(4));
   const isSkin = isKind(kind, K.skin), isEye = isKind(kind, K.eye), isTunic = isKind(kind, K.tunic), isLeg = isKind(kind, K.leggings);
   const isShoe = isKind(kind, K.shoe), isCord = isKind(kind, K.cord), isSash = isKind(kind, K.sash), isBone = isKind(kind, K.bone);
   const isTurq = isKind(kind, K.turquoise), isWood = isKind(kind, K.wood), isStone = isKind(kind, K.stone), isWrap = isKind(kind, K.wrap);
@@ -397,7 +408,9 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const lum = dot(tex.rgb, vec3(0.2126, 0.7152, 0.0722));
   // Skin: the tone, with the photo's grain as detail only.
   const skinTones = uniformArray(SKIN_TONES.map((h) => new THREE.Color(h)), 'color');
-  const st = vE.w;
+  // (Step 7f: iL.x = skin tone + 8 if this person wears the ochre face paint.)
+  const paintOn = step(7.5, vE.w);
+  const st = vE.w.sub(paintOn.mul(8));
   const sti = min(floor(st), float(3));
   const skinCol = mix(skinTones.element(int(sti)), skinTones.element(int(sti.add(1))), st.sub(sti));
   const skinAvg = a.tiles.manifest.materials[0].avgLinear[1];
@@ -427,7 +440,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const sw = max(fwidth(fuv.y), float(0.0005));
   const band = (c: number): N => smoothstep(sw.add(0.0022), float(0.0022), abs(fuv.y.sub(c)));
   const stripes = max(band(0.465), band(0.5)).mul(smoothstep(0.1, 0.12, cheek)).mul(smoothstep(0.28, 0.25, cheek));
-  col = mix(col, vec3(0.42, 0.13, 0.04), stripes.mul(isSkin).mul(inFace).mul(0.85));
+  col = mix(col, vec3(0.42, 0.13, 0.04), stripes.mul(isSkin).mul(inFace).mul(0.85).mul(paintOn));
   // Step 7e: the Shieldbearer's war paint, a band of ash across the eyes; the Emberthrower's soot-blackened arms.
   const isR = (n: number): N => step(abs(role.sub(n)), 0.5);
   const ash = smoothstep(0.035, 0.02, abs(fuv.y.sub(0.4))).mul(smoothstep(0.42, 0.36, cheek)).mul(isR(1)).mul(isSkin).mul(inFace);
@@ -511,7 +524,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   // Necklace pieces this person doesn't wear.
   // (Step 7e: the Truthsinger wears every bead.)
   const allBeads = step(abs(role.sub(3)), 0.5);
-  alpha = alpha.mul(float(1).sub(isBone.mul(step(0.5, fract(neckMask.div(2)))).mul(float(1).sub(allBeads)))).mul(float(1).sub(isTurq.mul(step(1.5, neckMask)).mul(float(1).sub(allBeads))));
+  alpha = alpha.mul(float(1).sub(isBone.mul(step(0.5, fract(neckBits.div(2)))).mul(float(1).sub(allBeads)))).mul(float(1).sub(isTurq.mul(step(1.5, neckBits)).mul(float(1).sub(allBeads))));
   // Ragged tunic hem: pointed tongues of different lengths round the leg (ex.y = height above the hem line).
   const ang = atan(vR.x, vR.z);
   // Above the belt (the top's neck and arm holes) only a light fray, from the field in ex.y as well.
@@ -519,6 +532,12 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const fray = valueNoise2(vec2(ang.mul(14), vR.y.mul(40))).mul(0.012);
   const tongue = mix(abs(fract(ang.mul(2.2)).sub(0.5)).mul(0.07).add(valueNoise2(vec2(ang.mul(9), 0.5)).mul(0.03)), fray, topEdge);
   alpha = alpha.mul(mix(float(1), step(tongue, ex.y), isTunic));
+  // Step 7f: the hide's thickness at its cut edges (hem, neck, arm holes): a turned, lighter edge and a dark stitch
+  // line just inside it, following the ragged cut.
+  const fromCut = ex.y.sub(tongue);
+  const turned = smoothstep(0.011, 0.003, fromCut).mul(isTunic);
+  const stitchLine = smoothstep(0.004, 0.0, abs(fromCut.sub(0.016))).mul(isTunic).mul(step(0.5, fract(ang.mul(40).add(vR.y.mul(60)))));
+  col = col.mul(float(1).add(turned.mul(0.22))).mul(float(1).sub(stitchLine.mul(0.45)));
   // Step 7e: ragged, torn hems on the fur, robe and wraps (ex.x = metres above the hem).
   const torn = valueNoise2(vec2(ang.mul(16), 1.5)).mul(0.05).add(abs(fract(ang.mul(3.1)).sub(0.5)).mul(0.04));
   alpha = alpha.mul(mix(float(1), step(torn, ex.x), max(isFur, max(isDark, isRobe)).mul(float(1).sub(step(0.99, ex.x)))));
@@ -2085,12 +2104,12 @@ export class KinView {
     const A = b.inst.array as Float32Array;
     const L = p.look;
     const hairPack = L.hair + 16 * L.beard + 64 * L.body;
-    const looks = Math.min(3.999, L.hairTone) + 4 * L.neck + (p.carryVis ? 64 : 0) + 128 * p.prop;
+    const looks = Math.min(3.999, L.hairTone) + 4 * (L.neck + 4 * (L.necklace ? 1 : 0) + 8 * (L.pouch ? 1 : 0)) + (p.carryVis ? 64 : 0) + 128 * p.prop;
     A.set([
       p.feet.x, p.feet.y, p.feet.z, p.drawTribe + 4 * p.drawRole + Math.min(0.999, L.tint),
       q.x, q.y, q.z, q.w,
       iA[0], iA[1], iA[2], iA[3],
-      L.skin, hairPack, looks, Math.min(1.999, fade) + 2 * Math.round((L.stride - 0.9) * 250),
+      L.skin + (L.paint ? 8 : 0), hairPack, looks, Math.min(1.999, fade) + 2 * Math.round((L.stride - 0.9) * 250) + (L.furPiece ? 128 : 0),
     ], b.n * INST_STRIDE);
     b.n++;
   }

@@ -562,7 +562,7 @@ function kinClothes(src, body, L, detail) {
     return Math.max(smooth(0.012, 0.0, d) * (pp[2] > 0 ? 1 : 0), smooth(0.08, 0.0, side));
   };
   const top = facesToPiece(tightsF.filter((f) => f.every(([vi]) => isTop(vi))), body.P, NT, obj.vt, body, (vi) => ({
-    kind: KIND.tunic, offset: 0.011, ex: [seam(body.P[vi]), Math.max(-0.05, Math.min(1, topEdge(body.P[vi]))), 0.3],
+    kind: KIND.tunic, offset: 0.015, ex: [seam(body.P[vi]), Math.max(-0.05, Math.min(1, topEdge(body.P[vi]))), 0.3],
   }));
   out.append(top);
   // ---- tunic skirt: the skirt helper from the belt to just above the knee, hem cut ragged (pointed tongues) ----
@@ -570,8 +570,8 @@ function kinClothes(src, body, L, detail) {
   const skirtKeep = skirtF.filter((f) => f.every(([vi]) => body.P[vi][1] > hemY - 0.12 && body.P[vi][1] < L.belt + 0.04));
   const skirt = facesToPiece(skirtKeep, body.P, NS, obj.vt, body, (vi) => {
     const pp = body.P[vi];
-    const [bi, bw] = mixWeights([...body.bi.subarray(vi * 4, vi * 4 + 4)], [...body.bw.subarray(vi * 4, vi * 4 + 4)], ROOT, 0.45);
-    return { kind: KIND.tunic, offset: 0.012, ex: [seam(pp), Math.max(0, pp[1] - hemY), 0.55], bi, bw, spring: smooth(L.belt - 0.15, hemY, pp[1]) };
+    const [bi, bw] = mixWeights([...body.bi.subarray(vi * 4, vi * 4 + 4)], [...body.bw.subarray(vi * 4, vi * 4 + 4)], ROOT, 0.0);
+    return { kind: KIND.tunic, offset: 0.018, ex: [seam(pp), Math.max(0, pp[1] - hemY), 0.55], bi, bw, spring: smooth(L.belt - 0.15, hemY, pp[1]) };
   });
   out.append(skirt);
   // ---- leggings: legs of the tights, hip to ankle ----
@@ -610,8 +610,9 @@ function kinClothes(src, body, L, detail) {
   const knot = [Math.sin(ka) * kr, L.belt - 0.01, Math.cos(ka) * kr];
   if (detail < 2) tube(out, [v3.add(knot, [0, 0.03, 0]), v3.add(knot, [0.005, -0.005, 0.012]), v3.add(knot, [0, -0.04, 0])], (k) => [0.025, 0.035, 0.025][k], 7, KIND.sash, (q) => near(q));
   const outward = v3.norm([Math.sin(ka), 0, Math.cos(ka)]);
-  for (const [len, off, w] of [[0.48, -0.03, 0.055], [0.4, 0.035, 0.05]]) {
-    const n = detail >= 2 ? 4 : 9;
+  // Step 7f: one long tail (the T6 sash tail), moved by the close springs.
+  for (const [len, off, w] of [[0.5, 0, 0.04]]) {
+    const n = detail >= 2 ? 4 : 12;
     const side = v3.norm(v3.cross([0, 1, 0], outward));
     const pts = [], sides = [], nrms = [];
     for (let k = 0; k <= n; k++) {
@@ -620,7 +621,7 @@ function kinClothes(src, body, L, detail) {
       // Follow the thigh's outer surface a little: lean out by the tights radius at that height.
       const lean = 0.012 + 0.02 * t;
       pts.push(v3.add(q, v3.mul(outward, lean)));
-      sides.push(v3.mul(side, w * (1 - 0.25 * t) + 0.006 * Math.sin(t * 9 + off * 50)));
+      sides.push(v3.mul(side, w * (1 - 0.35 * t) + 0.004 * Math.sin(t * 9 + off * 50)));
       nrms.push(outward);
     }
     const upL = BONE_INDEX['upperleg01.L'];
@@ -636,7 +637,12 @@ function kinClothes(src, body, L, detail) {
     const pa = -1.2, pr = rTop(pa) + 0.05;
     const pc = [Math.sin(pa) * pr, L.belt - 0.12, Math.cos(pa) * pr];
     const pts = [v3.add(pc, [0, 0.055, 0]), v3.add(pc, [0, 0.02, 0]), v3.add(pc, [0, -0.04, 0]), v3.add(pc, [0, -0.06, 0])];
+    out.curStyle = ACC_STYLES.pouch;
     tube(out, pts, (k) => [0.03, 0.05, 0.048, 0.02][k], 7, KIND.pouch, (q) => near(q));
+    // Its flap and tie.
+    tube(out, [v3.add(pc, [0, 0.058, 0.0]), v3.add(pc, [0, 0.03, 0.05])], (k) => [0.035, 0.03][k], 6, KIND.pouch, (q) => near(q));
+    tube(out, [v3.add(pc, [0, 0.06, 0]), v3.add(pc, [0, 0.1, 0])], 0.004, 4, KIND.cord, (q) => near(q));
+    out.curStyle = 0;
     // ---- the stone axe, tucked in the sash at the front left: handle down past the hip, head up by the belly ----
     const aa = 0.95, ar = rTop(aa) + 0.06;
     const hTop = [Math.sin(aa) * ar - 0.02, L.belt + 0.11, Math.cos(aa) * ar];
@@ -677,6 +683,7 @@ function kinClothes(src, body, L, detail) {
     };
     const loop = Array.from({ length: 25 }, (_, k) => chest((k / 24) * Math.PI * 2));
     const nskin = () => { const s2 = near(v3.add(nb, [0, -0.06, 0.06])); return s2; };
+    out.curStyle = ACC_STYLES.necklace;
     tube(out, loop, 0.0035, 4, KIND.cord, () => nskin());
     if (detail === 0) {
       for (let k = -5; k <= 5; k++) {
@@ -688,6 +695,36 @@ function kinClothes(src, body, L, detail) {
     }
     const pend = chest(0);
     tube(out, [v3.add(pend, [0, 0.005, 0.004]), v3.add(pend, [0, -0.02, 0.012]), v3.add(pend, [0, -0.045, 0.012])], (k) => [0.004, 0.014, 0.003][k], 6, KIND.turquoise, () => nskin());
+    out.curStyle = 0;
+    // ---- step 7f: a fur shoulder piece over the left shoulder (a pelt, the body's own skin weights) ----
+    if (detail < 2) {
+      out.curStyle = ACC_STYLES.fur;
+      const S = L.shoulderL;
+      const NB = vertexNormals(body.P, obj.groups.body);
+      const inPatch = (vi) => {
+        const q = body.P[vi];
+        const b = domBone(body, vi);
+        if (/finger|wrist|lowerarm|head|eye|jaw|neck0[2-9]/.test(b)) return false;
+        if (q[0] < 0.03) return false;
+        const dz = Math.abs(q[2] - S[2]);
+        // From the neck's side over the shoulder cap, down to the upper arm; deeper at the back.
+        const bottom = S[1] - 0.06 - (q[2] < S[2] ? 0.08 : 0.03) - 0.06 * Math.max(0, (q[0] - S[0]) / 0.1);
+        return q[1] > bottom && dz < 0.17 && q[0] < S[0] + 0.13;
+      };
+      const faces = obj.groups.body.filter((f) => f.every(([vi]) => inPatch(vi)));
+      const map = new Map();
+      const idx = (vi) => {
+        if (map.has(vi)) return map.get(vi);
+        const q = body.P[vi], nn = NB[vi];
+        const pp = v3.add(q, v3.mul(nn, 0.028));
+        const bottom = S[1] - 0.06 - (q[2] < S[2] ? 0.08 : 0.03) - 0.06 * Math.max(0, (q[0] - S[0]) / 0.1);
+        const j = out.add(pp, nn, [pp[0] * 3, pp[2] * 3], WKIND.fur, [Math.min(0.98, q[1] - bottom, 0.17 - Math.abs(q[2] - S[2])), 0.15, 0], [...body.bi.subarray(vi * 4, vi * 4 + 4)], [...body.bw.subarray(vi * 4, vi * 4 + 4)], 0);
+        map.set(vi, j);
+        return j;
+      };
+      for (const f of faces) for (let k = 1; k + 1 < f.length; k++) out.tri.push(idx(f[0][0]), idx(f[k][0]), idx(f[k + 1][0]));
+      out.curStyle = 0;
+    }
     // ---- shin cords: two crossing spirals over the leggings, ankle to below the knee ----
     if (detail === 0) {
       for (const sd of ['L', 'R']) {
@@ -728,6 +765,8 @@ export const BEARD_BASE = 10;
 export const CARRY_STYLE = 100;
 /** Step 7c: props in the right hand (axe, club, digging stick), and the belt axe (hidden while the axe is in hand). */
 export const PROP_STYLES = { axe: 101, club: 102, stick: 103, beltAxe: 104 };
+/** Step 7f: accessories some Kin wear (per Kin: about 1 in 2 a pouch, 1 in 3 a necklace, 1 in 5 a fur shoulder piece). */
+export const ACC_STYLES = { pouch: 105, necklace: 106, fur: 107 };
 
 /**
  * Carrying (Part 4): logs on the right shoulder, steadied by the right hand. The pose of the right arm, in the rest
@@ -943,26 +982,39 @@ function hairPieces(src, body, L, detail, man) {
     out.curStyle = style;
     const k = Math.min(pts.length - 2, Math.max(0, Math.round(at * (pts.length - 1))));
     const a = pts[k], b = v3.lerp(pts[k], pts[k + 1], 0.6);
-    tube(out, [v3.add(a, [0, 0.008, 0]), v3.add(b, [0, -0.008, 0])], r, detail === 0 ? 6 : 4, KIND.cord, (q) => headSkin(q[1]));
+    // Step 7f: a real wrap at the closest levels, a spiral of thin cord, three turns over a snug base.
+    tube(out, [v3.add(a, [0, 0.008, 0]), v3.add(b, [0, -0.008, 0])], r * (detail === 0 ? 0.82 : 1), detail === 0 ? 6 : 4, KIND.cord, (q) => headSkin(q[1]));
+    if (detail === 0) {
+      const ax = v3.norm(v3.sub(b, a));
+      const u = v3.norm(v3.cross(ax, Math.abs(ax[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), w = v3.cross(ax, u);
+      const n = 36, len = v3.len(v3.sub(b, a)) + 0.012;
+      const spiral = Array.from({ length: n + 1 }, (_, j) => {
+        const t = j / n, ang = t * Math.PI * 2 * 3;
+        return v3.add(v3.add(a, v3.mul(ax, -0.006 + t * len)), v3.add(v3.mul(u, Math.cos(ang) * r * 0.95), v3.mul(w, Math.sin(ang) * r * 0.95)));
+      });
+      tube(out, spiral, 0.0028, 4, KIND.cord, (q) => headSkin(q[1]));
+    }
     out.curStyle = 0;
   };
   const S = (name) => HAIR_STYLES.indexOf(name) + 1;
-  const thin = [1, 2, 4][detail];
+  const thin = [1, 3, 4][detail]; // (step 7f: the middle level keeps 7e's card count; the denser hair is the closest level's)
   // 1 braids: two braids from behind the ears down the back of the shoulders, cord at the ends.
   for (const sd of [-1, 1]) {
-    const pts = lock(S('braids'), sd * 2.0, eyesY + 0.01, 0.42, 0.05, CARD.braid, { swing: sd * 0.25, taper: false });
-    cordWrap(S('braids'), pts, 0.82, 0.016);
+    const pts = lock(S('braids'), sd * 2.0, eyesY + 0.01, 0.42, 0.068, CARD.braid, { swing: sd * 0.25, taper: false });
+    cordWrap(S('braids'), pts, 0.82, 0.021);
+    // Step 7f: the hair swept back into each braid from the temple, so the braid grows out of the hair.
+    for (let j = 0; j < 3; j += Math.min(thin, 3)) lock(S('braids'), sd * (1.45 + j * 0.3), eyesY + 0.06, 0.1, 0.06, CARD.straight, { hug: true });
   }
   // 2 tied back: one tail from the back of the head, tied at the nape.
   {
     const pts = lock(S('tied-back'), Math.PI, C[1] - 0.03, 0.34, 0.075, CARD.straight, {});
     cordWrap(S('tied-back'), pts, 0.18, 0.02);
-    for (let k = 0; k < 6; k += thin) lock(S('tied-back'), Math.PI + (k - 2.5) * 0.35, C[1] + 0.02, 0.06, 0.05, CARD.straight, { hug: true });
+    for (let k = 0; k < 10; k += thin) lock(S('tied-back'), Math.PI + (k - 4.5) * 0.22, C[1] + 0.02, 0.06, 0.05, CARD.straight, { hug: true });
   }
   // 3 loose, shoulder length: cards all round the back and sides, two framing the face.
-  for (let k = 0; k < 16; k += thin) {
-    const a = Math.PI + (k - 7.5) * 0.24;
-    lock(S('loose'), a, C[1] + 0.03 - Math.abs(k - 7.5) * 0.004, 0.3 - Math.abs(k - 7.5) * 0.008, 0.075, k % 2 ? CARD.wavy : CARD.straight, { wave: 0.006 });
+  for (let k = 0; k < 24; k += thin) {
+    const a = Math.PI + (k - 11.5) * 0.16;
+    lock(S('loose'), a, C[1] + 0.03 - Math.abs(k - 11.5) * 0.0027, 0.3 - Math.abs(k - 11.5) * 0.0053, 0.075, k % 2 ? CARD.wavy : CARD.straight, { wave: 0.006 });
   }
   for (const sd of [-1, 1]) lock(S('loose'), sd * 1.05, eyesY + 0.05, 0.22, 0.06, CARD.straight, { wave: 0.004 });
   // 4 cord-wrapped tails: two tails behind the ears, wrapped twice each.
@@ -972,8 +1024,8 @@ function hairPieces(src, body, L, detail, man) {
     cordWrap(S('cord-tails'), pts, 0.55, 0.014);
   }
   // 5 short: short tufts over the crown and sides (tangled lock).
-  for (let k = 0; k < 14; k += thin) {
-    const a = (k / 14) * Math.PI * 2;
+  for (let k = 0; k < 20; k += thin) {
+    const a = (k / 20) * Math.PI * 2;
     lock(S('short'), a, crown[1] - 0.01 - (Math.abs(Math.cos(a)) < 0.5 ? 0.03 : 0), 0.07, 0.07, CARD.tangled, { hug: true });
   }
   // 6 top knot: hair gathered to a knot on the crown, tied with cord.
@@ -1360,7 +1412,9 @@ export function bakeClip(clip, body, cache, fixed = null) {
       const sum = [0, 0, 0, 0];
       for (const r of rel) { const a2 = quat.align(r, rel[0]); for (let i = 0; i < 4; i++) sum[i] += a2[i]; }
       const meanInv = quat.inv(quat.norm(sum));
-      frames.forEach((f, k) => { f.rot[b] = quat.norm(quat.mul(f.rot[chest], quat.mul(rel[k], meanInv))); });
+      // Step 7f: no head tilt in the idles: the head's own motion there is kept to 30 % (small looks, no lean).
+      const still = /^idle-/.test(clip.name) ? 0.3 : 1;
+      frames.forEach((f, k) => { f.rot[b] = quat.norm(quat.mul(f.rot[chest], quat.slerp([0, 0, 0, 1], quat.mul(rel[k], meanInv), still))); });
     }
     for (const f of frames)
       for (const nm of ['neck02', 'neck03', 'head']) {
@@ -1598,7 +1652,7 @@ function writeAll(bodies, clipsPerBody) {
   const manifest = {
     note: 'Step 7b Kin: bodies from the MakeHuman base mesh (CC0), motion from the CMU motion-capture library. See docs/LICENSES.md.',
     floatsPerVertex: F, vertexLayout: 'pos3 nrm3 uv2 kind1 ex3 spring1 style1 | bones: bi4 bw4 (u8)', hairStyles: HAIR_STYLES, beardStyles: BEARD_STYLES, beardBase: BEARD_BASE, carryStyle: CARRY_STYLE, propStyles: PROP_STYLES,
-    kinds: { ...KIND, ...WKIND }, bones: BONES.map(([n, p]) => ({ name: n, parent: p === null ? -1 : BONE_INDEX[p] })),
+    kinds: { ...KIND, ...WKIND }, accStyles: ACC_STYLES, bones: BONES.map(([n, p]) => ({ name: n, parent: p === null ? -1 : BONE_INDEX[p] })),
     fps: FPS, framesPerBody, animRowTexels: BONES.length * 2, clips, bodies: manifestBodies, layout,
   };
   writeFileSync(`${OUT}/kin.json`, JSON.stringify(manifest));

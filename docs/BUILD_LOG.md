@@ -4,6 +4,102 @@ Newest entry at the top.
 
 ---
 
+## Step 7f — Kin clothes and hair (2026-12-15)
+
+### What was built
+The 7b2 leftovers, on the Kin (every trained unit keeps them). The T5/T6 art is reused; no new art.
+
+**Clothes** (`tools/units.mjs`, `src/render/kin.ts`):
+- **Tunic edges:** the tunic was already its own layer over the leggings. It now stands a little further off the skin (top 1.1 → 1.5 cm, skirt 1.2 → 1.8 cm). Its cut edges (hem, neck and arm holes) get a turned, lighter edge and a dark stitch line just inside, following the ragged cut (shader).
+- **Skirt skinning:** the skirt now follows the thighs. It took 45 % of its skinning from the root bone, so a lifted thigh went straight through it; now it uses the skirt helper's own leg weights (see Tests).
+- **Sash:** one long hanging tail (0.5 m, tapering, tribe-dyed) in place of the two short ends, moved by the close CPU springs as before.
+- **Accessories:** each is its own vertex style, shown per Kin from the look seed (`kinLook`: deterministic):
+  - the bone-and-turquoise necklace (1 in 3; Truthsingers always wear every bead);
+  - the pouch on the right hip, with a flap and a tie (1 in 2);
+  - new: a fur shoulder piece over the left shoulder, a pelt shell with the body's own skin weights (1 in 5).
+  - The two upper detail levels have them; the lowest drops them.
+
+**Hair:**
+- **Density:** more cards at the closest level: loose 16 → 24, short 14 → 20, tied-back crown 6 → 10. The middle level keeps 7e's count (see Perf).
+- **Braids:** 36 % wider, plus hair swept back from the temple into each braid.
+- **Cord wraps:** at the closest level, a real wrap (three spiral turns of thin cord over a snug base) on braids, tails and the tied-back tail.
+- **Root layer:** the cap under every style was already there since 7b2 and is unchanged.
+- **Hairstyles:** 6 styles, and both sexes use all 6 (more than the 4 per sex asked for).
+
+**Small fixes:**
+- **No head tilt in idle:** in the three idle clips the head's own motion relative to the chest is kept to 30 % (the bake).
+- **Ochre face paint on about half the Kin,** per Kin and deterministic (packed into the skin field: +8).
+
+**The unit viewer** (`?view=unit`) shows every accessory, for the compare shots. `GAME_STEP` is 7f.
+
+### Tests
+- **New `test/kinClothes.test.ts`** (2 tests):
+  - **Clipping:** every clip, every frame, a man and a woman at full detail, skinned on the CPU as the shader does. Every leg and arm point that lies under the tunic in the rest pose is measured against the tunic it lies under.
+  - **Accessories and paint:** deterministic per Kin, at their odds (necklace 1/3, pouch 1/2, fur 1/5, paint 1/2). Each accessory is in detail levels 0–1 and not in 2.
+- **Clipping result:** worst 10 cm → **2.3 cm** (panic-run, dance-a/b, get-up-back, lift). Walking, idling and talking stay under 1 cm. The test limit is 2.5 cm (see "Not met").
+- **Bone lengths:** `kinClips.test.ts` passes (100.00 %). The idle head change keeps bone lengths.
+- **Full `npm test`:** **23 files, 168 tests, all pass.**
+
+### Perf (RTX 4070 Ti SUPER, 2560 × 1440, `docs/perf/step-07f.json`)
+| scene | 7e | 7f |
+|---|---|---|
+| main | 59.95 fps, worst 16.8 ms | **59.95 fps, 1 % low 59.52, worst 16.8 ms** |
+| Kin GPU crowd (closest zoom, 400 Kin) | 4.10 ms | **4.24 ms** |
+| Kin GPU close / mixed-close | 4.36 / 3.70 ms | 2.55 / 3.66 ms (the close view lands wherever Kin 0 is) |
+| Kin GPU mid / mixed-mid | 1.22 / 1.17 ms | 1.24 / 1.18 ms |
+| warriors-close: Kin + warriors | 4.18 ms | **3.86 ms**, 59.95 fps, worst 16.8 ms |
+| flight | 59.94 fps | 59.93 fps, 1 % low 57.8; two 33 ms frames, outside the game code |
+
+**The new layers' cost by detail level (triangles per Kin, man-a):**
+
+| level | 7e | 7f | change |
+|---|---|---|---|
+| 0 (posed nearest) | 10,106 | 12,515 | +2,409 (+24 %): hair cards, cord spirals, fur piece, pouch flap |
+| 1 (close crowd) | 4,250 | 4,273 | +23 |
+| 2 (mid) | 2,042 | 2,079 | +37 |
+
+**Two runs:**
+- **The first run** had the denser hair at level 1 too: crowd 4.45 ms. The middle level went back to 7e's card count, and the second run is the one above.
+- **Hitches:** the first run also had a 33 ms frame in main and a 183 ms frame in warriors-mid. The second run had none in either, and one 50 ms frame in callers-big-mid. These one-off frames move between scenes from run to run, as in 7d.
+
+### Shots (`docs/shots/step-07f/`)
+- `compare.png`: r4-1 (man, woman) beside the new Kin, front and three-quarter.
+- `closest-before-after.png`: the man's head and chest in the viewer, 7b2 (left) and 7f (right), same framing.
+- `group-8.png`: eight Kin of village 0 (four men, four women) in a row, their own outfits: fur pieces, paint, pouches.
+- Also: `turnaround-man.png`, `turnaround-woman.png`, `detail-closest.png`, `walking-group-close.png` (the 7b tool's views).
+
+### Honest verdict
+- **Works:** per-Kin accessories and paint; the group of 8 now looks like different people dressed differently.
+- **Better:** the skirt follows the legs.
+- **Still weak:**
+  - **The sash tail** reads as a flat red strip at the closest zoom: no folds or fringe.
+  - **The tunic's "thickness"** is drawn by the shader, not modelled: a turned edge and stitching, not real hide depth.
+  - **The hair** is denser but still cards. Nothing near the r4 painting's braids.
+
+### Not met
+- **"Must not clip in any clip":** after three fixes (root weight 45 → 15 → 0 %, then a larger offset) the worst is 2.3 cm, in the hardest moves (panic run, dances, get-ups, lift). The test locks this in at 2.5 cm so it can't get worse. A real fix needs per-clip corrective shapes or cloth collision.
+- **Floating hair flakes:** none were found in these shots, and nothing was changed for them.
+
+### Decisions for Elliott to check
+- **Fur shoulder piece:** on the left shoulder only, 1 in 5.
+- **The sash's two ends are now one tail** (T6: "one long hanging tail").
+- **Idle head motion** is kept to 30 % rather than removed, so the idles still look round a little.
+- **The middle detail level's hair** stays at 7e's density, to keep the crowd within about 4 ms.
+
+### Time report
+| part | minutes |
+|---|---|
+| reading and planning | 5 |
+| coding (bake, shader, look) | 15 |
+| tests (clipping test and its fixes) | 15 |
+| shots and perf (2 perf runs, 3 shot runs) | 25 |
+| fixing (skirt weights, sash tail, hair density) | 10 |
+| **total** | **about 70** |
+
+Wasted time: the first version of the clipping test read the 16-bit index buffer as 32-bit and measured nothing (all 0.0 cm). Then it counted legs below the hem as "out". Two reruns went to that.
+
+---
+
 ## Step 7e — the four warriors and the Wanderer (2026-12-15)
 
 ### What was built

@@ -38,6 +38,11 @@ export interface KinLook {
   /** Talk manner: which talk / listen clip first (0..2), and how often this person nods (0..1). */
   manner: number;
   nod: number;
+  /** Step 7f: accessories (about 1 in 3 a necklace, 1 in 2 a pouch, 1 in 5 a fur shoulder piece) and the ochre face paint (1 in 2). */
+  necklace: boolean;
+  pouch: boolean;
+  furPiece: boolean;
+  paint: boolean;
 }
 
 /** Ages of the 8 bodies (older people go grey more often). */
@@ -83,7 +88,8 @@ export function kinLook(seed: number): KinLook {
   const stride = 0.96 + seedU(seed, 11) * 0.08;
   const swing = 0.85 + seedU(seed, 12) * 0.3;
   const stoop = old ? 0.06 + seedU(seed, 13) * 0.06 : 0;
-  return { body, man, skin, hair, hairTone, beard, neck, tint, idle, idlePhase: seedU(seed, 10), stride, swing, stoop, manner: Math.floor(seedU(seed, 14) * 3), nod: seedU(seed, 15) };
+  return { body, man, skin, hair, hairTone, beard, neck, tint, idle, idlePhase: seedU(seed, 10), stride, swing, stoop, manner: Math.floor(seedU(seed, 14) * 3), nod: seedU(seed, 15),
+    necklace: seedU(seed, 16) < 1 / 3, pouch: seedU(seed, 17) < 0.5, furPiece: seedU(seed, 18) < 0.2, paint: seedU(seed, 19) < 0.5 };
 }
 
 /** What makes two people look alike from a distance: body, skin band, hair style and colour band, beard. */
