@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { WOODPILE } from '../sim/buildings';
 import { ECONOMY } from '../sim/economy';
-import { woodpileProgress } from './hutKit';
+import { SITEPILE_LOGS, woodpileProgress } from './hutKit';
 import type { World } from '../sim';
 import {
   CAMPFIRE, CIRCLE, DESTROYED, FACING_DIRS, HUT, HEALTH_FULL, PROGRESS_FULL, SIZE_LARGE, STAGE_STARTS, hutCells, type Building, type PlaceResult,
@@ -41,8 +41,17 @@ function placed(b: Building, villages: readonly number[][]): Placed {
 }
 
 /** The rules' building list as the renderer sees it (stage, damage, fire, ruin time, tribe from the nearest village). */
-export function hutTargets(world: World, villages: readonly number[][], alpha: number, override?: Partial<HutTarget>): HutTarget[] {
+export function hutTargets(world: World, villages: readonly number[][], alpha: number, override?: Partial<HutTarget>, ground?: (x: number, y: number, z: number) => number): HutTarget[] {
   const out: HutTarget[] = [];
+  // Step 9b: births in the last 3 s swing their Hut's door hanging (strongest as the newborn steps out).
+  const births = world.units.births;
+  let pulses: Map<number, number> | null = null;
+  for (let k = births.length - 1; k >= 0; k--) {
+    const age = world.tick - births[k].tick + alpha;
+    if (age > 30) break;
+    pulses ??= new Map();
+    pulses.set(births[k].hut, Math.max(pulses.get(births[k].hut) ?? 0, Math.min(1, age / 4) * (1 - age / 30)));
+  }
   for (const b of world.buildings.list) {
     const { dir, fwd, tribe, scale } = placed(b, villages);
     const ruinS = b.state === DESTROYED ? (world.tick - b.destroyedTick + alpha) / TICKS_PER_SECOND : -1;
@@ -55,7 +64,7 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
       // round and not stretched to their plots.
       type: b.type,
       fire: b.fire / 1000, ruinS, tribe: tribe % 4, use: b.type === HUT ? (hutLit(b.id, world.clock.s) ? 0.5 : 0) : 1,
-      scale,
+      scale, pulse: pulses?.get(b.id) ?? 0,
       ...override,
     });
     // Step 9a: the woodpile shows its logs (the rules' count).
@@ -65,8 +74,30 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
       t.finished = false;
       t.use = 0;
     }
+    // Step 9b: a Hut site's logs lie in a heap beside the plot (the rules' drop point), as many as are on site.
+    if (b.type === HUT && b.state !== DESTROYED && (b.kin > 0 || b.siteWood > 0) && ground) {
+      const p = sitePileAt(world, b);
+      out.push({
+        key: -b.id - 1, type: 4, dir: p, fwd, levelM: ground(p[0], p[1], p[2]), size: 0, fromSize: -1,
+        progress: woodpileProgress(Math.min(SITEPILE_LOGS, b.siteWood)), finished: false, damage: 0, fire: 0, ruinS: -1,
+        tribe: tribe % 4, use: 0, scale: [1, 1],
+      });
+    }
   }
   return out;
+}
+
+const pileDirs = new Map<number, number[]>();
+/** Step 9b: the direction of a Hut site's log heap (fixed per site). */
+function sitePileAt(world: World, b: Building): number[] {
+  let d = pileDirs.get(b.id);
+  if (d) return d;
+  const v = world.units.info(b).drop;
+  const l = Math.hypot(v[0], v[1], v[2]);
+  d = [v[0] / l, v[1] / l, v[2] / l];
+  if (pileDirs.size > 4096) pileDirs.clear();
+  pileDirs.set(b.id, d);
+  return d;
 }
 
 /** The ground rules' building sites (trampled earth): one per building record. */
@@ -98,76 +129,143 @@ export function gridPointAt(p: THREE.Vector3): { face: number; i: number; j: num
   return { face: f.face, i: Math.round(f.s), j: Math.round(f.t) };
 }
 
+/** Quads the ghost can draw: a footprint's cells (a large Hut has up to 12) and the door marker. */
+const GHOST_QUADS = 40;
+
 /**
- * The placement ghost: the footprint's eight cells drawn on the ground, green where the plot may go, red where not,
- * and an arrow cell for the door side.
+ * The placement ghost: the footprint's cells drawn on the ground, green where the plot may go, red where not,
+ * and an arrow cell for the door side. Step 9b: also the selected Hut's footprint (show), and the check can be
+ * the village's (canPlaceHut: the village area too). The geometry is only rewritten when the spot changes.
  */
 export class PlacementGhost {
   readonly mesh: THREE.Mesh;
-  private readonly pos = new Float32Array(9 * 4 * 3);
-  private readonly col = new Float32Array(9 * 4 * 3);
+  private readonly pos = new Float32Array(GHOST_QUADS * 4 * 3);
+  private readonly col = new Float32Array(GHOST_QUADS * 4 * 3);
   facing = 0;
   last: { face: number; i: number; j: number; result: PlaceResult } | null = null;
+  private key = '';
 
-  constructor(private readonly hf: HeightField) {
+  constructor(private readonly hf: HeightField, opacity = 0.45) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
     const idx: number[] = [];
-    for (let q = 0; q < 9; q++) idx.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3);
+    for (let q = 0; q < GHOST_QUADS; q++) idx.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3);
     g.setIndex(idx);
-    const mat = new THREE.MeshBasicNodeMaterial({ vertexColors: true, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide });
+    const mat = new THREE.MeshBasicNodeMaterial({ vertexColors: true, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     this.mesh.renderOrder = 6;
   }
 
-  /** Moves the ghost to the grid point under `p` and checks the plot there. */
-  update(world: World, p: THREE.Vector3 | null): void {
+  /** Moves the ghost to the grid point under `p` and checks the plot there (with `check`, else the rules' check). */
+  update(world: World, p: THREE.Vector3 | null, check?: (face: number, i: number, j: number, facing: number) => PlaceResult): void {
     if (!p) {
       this.mesh.visible = false;
       this.last = null;
+      this.key = '';
       return;
     }
     const { face, i, j } = gridPointAt(p);
-    const check = world.buildings.check(face, i, j, this.facing);
-    this.last = { face, i, j, result: check.result };
-    const ok = check.result === 'ok';
-    const cells = hutCells(i, j, this.facing);
-    const [di, dj] = FACING_DIRS[this.facing];
-    const all = [...cells];
-    // The door marker: half a cell in front of the footprint's front cells.
-    let fi = 0, fj = 0;
-    for (let k = 0; k < cells.length; k += 2) {
-      fi += cells[k] + 0.5;
-      fj += cells[k + 1] + 0.5;
+    const key = `${face},${i},${j},${this.facing},${world.buildings.version}`;
+    if (key === this.key && this.mesh.visible) return;
+    this.key = key;
+    const result = check ? check(face, i, j, this.facing) : world.buildings.check(face, i, j, this.facing).result;
+    this.last = { face, i, j, result };
+    const ok = result === 'ok';
+    this.draw(face, hutCells(i, j, this.facing), this.facing, ok ? [0.2, 0.9, 0.3] : [0.95, 0.15, 0.1]);
+  }
+
+  /** Step 9b: draws a footprint's outline (cells as i, j pairs) in one colour: the selected Hut's ring. */
+  show(face: number, cells: readonly number[], facing: number, rgb: readonly number[]): void {
+    const key = `show:${face},${cells.join(',')},${facing}`;
+    if (key === this.key && this.mesh.visible) return;
+    this.key = key;
+    const has = (i: number, j: number): boolean => {
+      for (let k = 0; k < cells.length; k += 2) if (cells[k] === i && cells[k + 1] === j) return true;
+      return false;
+    };
+    const d = [0, 0, 0];
+    let q = 0;
+    const corner = (s: number, t: number): void => {
+      cubeToDir(face, Math.min(GRID_N, Math.max(0, s)), Math.min(GRID_N, Math.max(0, t)), d);
+      const h = R + this.hf.groundDir(d[0], d[1], d[2]) + 0.1;
+      this.pos[q * 3] = d[0] * h;
+      this.pos[q * 3 + 1] = d[1] * h;
+      this.pos[q * 3 + 2] = d[2] * h;
+      q++;
+    };
+    const w = 0.09, o = -0.25;
+    for (let k = 0; k < cells.length && q < (GHOST_QUADS - 1) * 4; k += 2) {
+      const i = cells[k], j = cells[k + 1];
+      // Each outside edge: a thin strip just outside the footprint.
+      if (!has(i - 1, j)) { corner(i + o - w, j + o); corner(i + o, j + o); corner(i + o, j + 1 - o); corner(i + o - w, j + 1 - o); }
+      if (!has(i + 1, j)) { corner(i + 1 - o, j + o); corner(i + 1 - o + w, j + o); corner(i + 1 - o + w, j + 1 - o); corner(i + 1 - o, j + 1 - o); }
+      if (!has(i, j - 1)) { corner(i + o, j + o - w); corner(i + 1 - o, j + o - w); corner(i + 1 - o, j + o); corner(i + o, j + o); }
+      if (!has(i, j + 1)) { corner(i + o, j + 1 - o); corner(i + 1 - o, j + 1 - o); corner(i + 1 - o, j + 1 - o + w); corner(i + o, j + 1 - o + w); }
     }
-    fi = fi / 4 - 0.5 + di * 2.4;
-    fj = fj / 4 - 0.5 + dj * 2.4;
+    for (let v = 0; v < q; v++) {
+      this.col[v * 3] = rgb[0];
+      this.col[v * 3 + 1] = rgb[1];
+      this.col[v * 3 + 2] = rgb[2];
+    }
+    void facing;
+    this.mesh.geometry.setDrawRange(0, (q / 4) * 6);
+    this.mesh.geometry.attributes.position.needsUpdate = true;
+    this.mesh.geometry.attributes.color.needsUpdate = true;
+    this.mesh.visible = true;
+  }
+
+  hide(): void {
+    this.mesh.visible = false;
+    this.key = '';
+  }
+
+  private draw(face: number, cells: readonly number[], facing: number, rgb: readonly number[]): void {
+    const [di, dj] = FACING_DIRS[facing & 7];
+    const nc = Math.min(GHOST_QUADS - 1, cells.length >> 1);
+    // The door marker: half a cell in front of the footprint (its centre, pushed out along the door side).
+    let ci = 0, cj = 0;
+    for (let k = 0; k < nc * 2; k += 2) {
+      ci += cells[k] + 0.5;
+      cj += cells[k + 1] + 0.5;
+    }
+    ci /= nc;
+    cj /= nc;
+    let reach = 0;
+    for (let k = 0; k < nc * 2; k += 2) reach = Math.max(reach, (cells[k] + 0.5 - ci) * di + (cells[k + 1] + 0.5 - cj) * dj);
+    const dl = Math.hypot(di, dj);
+    const fi = ci - 0.5 + (di / dl) * (reach / dl + 0.9);
+    const fj = cj - 0.5 + (dj / dl) * (reach / dl + 0.9);
     const d = [0, 0, 0];
     let q = 0;
     const corner = (s: number, t: number): void => {
       cubeToDir(face, Math.min(GRID_N, Math.max(0, s)), Math.min(GRID_N, Math.max(0, t)), d);
       const h = R + this.hf.groundDir(d[0], d[1], d[2]) + 0.12;
-      this.pos.set([d[0] * h, d[1] * h, d[2] * h], q * 3);
+      this.pos[q * 3] = d[0] * h;
+      this.pos[q * 3 + 1] = d[1] * h;
+      this.pos[q * 3 + 2] = d[2] * h;
       q++;
     };
-    for (let k = 0; k < all.length; k += 2) {
-      const ci = all[k], cj = all[k + 1];
-      corner(ci + 0.06, cj + 0.06);
-      corner(ci + 0.94, cj + 0.06);
-      corner(ci + 0.94, cj + 0.94);
-      corner(ci + 0.06, cj + 0.94);
+    for (let k = 0; k < nc * 2; k += 2) {
+      const a = cells[k], b = cells[k + 1];
+      corner(a + 0.06, b + 0.06);
+      corner(a + 0.94, b + 0.06);
+      corner(a + 0.94, b + 0.94);
+      corner(a + 0.06, b + 0.94);
     }
     corner(fi + 0.3, fj + 0.3);
     corner(fi + 0.7, fj + 0.3);
     corner(fi + 0.7, fj + 0.7);
     corner(fi + 0.3, fj + 0.7);
-    for (let v = 0; v < 36; v++) {
-      const door = v >= 32;
-      this.col.set(door ? [1, 0.85, 0.3] : ok ? [0.2, 0.9, 0.3] : [0.95, 0.15, 0.1], v * 3);
+    for (let v = 0; v < q; v++) {
+      const door = v >= q - 4;
+      this.col[v * 3] = door ? 1 : rgb[0];
+      this.col[v * 3 + 1] = door ? 0.85 : rgb[1];
+      this.col[v * 3 + 2] = door ? 0.3 : rgb[2];
     }
+    this.mesh.geometry.setDrawRange(0, (q / 4) * 6);
     this.mesh.geometry.attributes.position.needsUpdate = true;
     this.mesh.geometry.attributes.color.needsUpdate = true;
     this.mesh.visible = true;

@@ -45,6 +45,8 @@ export class GameCamera {
   leftGrabs = true;
   /** Step 9a: a key the orders use just now (S = Stop while your Kin are selected): the camera leaves it alone. */
   keyTaken: (code: string) => boolean = () => false;
+  /** Step 9b: the wheel is used for something else just now (turning a Hut plot being placed): no zoom. */
+  wheelTaken: (e: WheelEvent) => boolean = () => false;
   readonly rig: CameraRig;
   edgeScroll: boolean;
 
@@ -242,6 +244,7 @@ export class GameCamera {
 
   private onWheel(e: WheelEvent): void {
     e.preventDefault();
+    if (this.wheelTaken(e)) return;
     const scale = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
     const steps = e.deltaY * scale * WHEEL_ZOOM_PER_PIXEL;
     if (!this.grabbing) {

@@ -829,8 +829,8 @@ function groundDecals(D: Builder, W: WallSpec, eave: number, L: LodOpts, seed: n
 
 // ---------------------------------------------------------------- the Hut
 
-export const MODEL = { small: 0, annex: 1, large: 2, campfire: 3, circle: 4, woodpile: 5 } as const;
-export const MODEL_NAMES = ['small', 'annex', 'large', 'campfire', 'circle', 'woodpile'] as const;
+export const MODEL = { small: 0, annex: 1, large: 2, campfire: 3, circle: 4, woodpile: 5, sitepile: 6 } as const;
+export const MODEL_NAMES = ['small', 'annex', 'large', 'campfire', 'circle', 'woodpile', 'sitepile'] as const;
 /** Detail levels: 0 close, 1 near, 2 mid, 3 far (planet zoom). */
 export const LODS = 4;
 
@@ -883,9 +883,8 @@ function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R: RoofS
       tube(O, [add(a, [0, 0.45, 0]), mid, add(b, [0, 0.45, 0])], [0.008, 0.008, 0.008], 3, a);
     }
   }
-  // Build log piles beside the plot: used up from the top as building goes on.
-  for (const [k, at] of o.pileAt.entries())
-    logPile(O, at, o.pileAxis, L.lod >= 2 ? [3, 2] : [4, 3, 2, 1], 1.5, 0.085, seed + 50 + k, { tIn: -1, tOutFrom: 0.08, tOutTo: 0.94, sides: L.sides, name: `build pile ${k}` });
+  // Step 9b: the build log piles are drawn on their own now (MODEL.sitepile), from the rules' logs on the site.
+  void o.pileAt;
 
   // Footings (0 - 12 %): stones round the wall foot, half buried.
   const gap = doorGap(W);
@@ -1078,7 +1077,7 @@ function buildAnnex(L: LodOpts, seed: number): HutModel {
     const p: V3 = [cx + Math.cos(a) * (r + 0.4), 0, cz + Math.sin(a) * (r + 0.4)];
     pole(O, add(p, [0, -0.2, 0]), add(p, [0, 0.5, 0]), 0.03, 0.022, seed + k, 3, 2, 0.05);
   }
-  logPile(O, [1.55, 0, -4.7], [1, 0, 0.15], L.lod >= 2 ? [2, 1] : [3, 2, 1], 1.4, 0.08, seed + 50, { tIn: -1, tOutFrom: 0.08, tOutTo: 0.94, sides: L.sides, name: 'annex build pile' });
+
   const gap = doorGap(W);
   const footN = Math.round((r * 2 * Math.PI) / (L.lod >= 2 ? 0.75 : 0.42));
   for (let k = 0; k < footN; k++) {
@@ -1724,14 +1723,49 @@ function buildWoodpile(L: LodOpts, seed: number): HutModel {
   return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke: [], flames: [], hearth: [0, 0.5, 0] };
 }
 
+/** Step 9b: logs a site's pile shows at most (the most a stage of any size needs on site at once, and then some). */
+export const SITEPILE_LOGS = 6;
+
+/**
+ * Step 9b: the logs lying on a Hut site, beside the plot: dropped in a loose heap (3, 2, 1) as they are carried in,
+ * the bottom row first, and taken from the top as the stages use them. Each log is revealed at its own progress
+ * (WOODPILE_STEP each, as the woodpile). Logs lie along the plot's long side (local z).
+ */
+function buildSitePile(L: LodOpts, seed: number): HutModel {
+  const parts: PartInfo[] = [];
+  const O = new Builder(parts), C = new Builder(parts), D = new Builder(parts);
+  const r = rng(seed);
+  const rows = [3, 2, 1];
+  const logR = 0.085;
+  let n = 0, y = logR * 0.55;
+  for (let row = 0; row < rows.length; row++) {
+    const count = rows[row];
+    for (let k = 0; k < count; k++) {
+      const x = (k - (count - 1) / 2) * logR * 2.1 + (r() - 0.5) * 0.03;
+      const len = 1.5 * (0.88 + r() * 0.2);
+      const shift = (r() - 0.5) * 0.18;
+      const rr = logR * (0.88 + r() * 0.24);
+      const birch = r() < 0.35;
+      // Dropped, not stacked: each log a little askew.
+      const skew = (r() - 0.5) * 0.12;
+      O.begin(`site log ${n}`, { layer: birch ? KL.birchbark : KL.pinebark, kind: KIND.solid, tIn: n * WOODPILE_STEP, grounded: row === 0, tint: [0.85 + r() * 0.2, 0.85 + r() * 0.2, 0.85 + r() * 0.2] });
+      const a: V3 = [x - skew * len * 0.5, y, -len / 2 + shift], b: V3 = [x + skew * len * 0.5, y + (r() - 0.5) * 0.03, len / 2 + shift];
+      tube(O, [a, lerp3(a, b, 0.5), b], [rr, rr * 1.02, rr * 0.97], L.sides, [x, y - rr, shift], true, 1, 0.1, seed + 100 + n);
+      n++;
+    }
+    y += logR * 1.75;
+  }
+  return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke: [], flames: [], hearth: [0, 0.5, 0] };
+}
+
 /** All Hut models: [model][lod]. Seeded so the same seed gives the same kit. */
 export function buildHutModels(seed = 6): HutModel[][] {
   const out: HutModel[][] = [];
-  for (const m of [0, 1, 2, 3, 4, 5]) {
+  for (const m of [0, 1, 2, 3, 4, 5, 6]) {
     const row: HutModel[] = [];
     for (let lod = 0; lod < LODS; lod++) {
       const L = lodOpts(lod);
-      const builders = [buildSmall, buildAnnex, buildLarge, buildCampfire, buildCircle, buildWoodpile];
+      const builders = [buildSmall, buildAnnex, buildLarge, buildCampfire, buildCircle, buildWoodpile, buildSitePile];
       row.push(builders[m](L, seed + m));
     }
     out.push(row);

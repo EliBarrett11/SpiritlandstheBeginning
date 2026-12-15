@@ -78,7 +78,9 @@ export async function openGame(browser, query) {
   page.on('console', (m) => {
     if (m.type() === 'error' || m.type() === 'warning') errors.push(`${m.type()}: ${m.text()}`);
   });
-  await page.goto(`${BASE_URL}?${query}`);
+  // Step 9b: the tools made before the match start keep the old full village 0 (?start=showcase) unless they ask.
+  const q = /(^|&)start=/.test(query) ? query : `${query}${query ? '&' : ''}start=showcase`;
+  await page.goto(`${BASE_URL}?${q}`);
   await page.waitForFunction(() => window.__game?.ready === true, null, { timeout: 60000 });
   await page.bringToFront();
   return { page, errors };

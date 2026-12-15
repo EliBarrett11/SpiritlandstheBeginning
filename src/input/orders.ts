@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
-import { ALIVE, KIN, ORDER_CHOP, ORDER_MOVE, ORDER_TASK } from '../sim/units';
+import { ALIVE, KIN, ORDER_CHOP, ORDER_MOVE, ORDER_TASK, type Unit } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
 import type { GameCamera } from '../render/camera';
 import type { KinView } from '../render/kin';
@@ -8,7 +8,7 @@ import type { OrderMarkers } from '../render/orderMarkers';
 import type { TreeView } from '../render/trees';
 import { R } from '../render/terrainMath';
 import { Hud } from '../ui/hud';
-import { CURSOR_CHOP, CURSOR_MOVE } from '../ui/icons';
+import { CURSOR_BUILD, CURSOR_CHOP, CURSOR_MOVE } from '../ui/icons';
 
 /** The player's village (and tribe). */
 export const PLAYER_VILLAGE = 0;
@@ -27,6 +27,8 @@ export class OrderInput {
   shift = false;
   private readonly groups: number[][] = [];
   private lastGroup = { n: -1, t: 0 };
+  /** Step 9b, tools: the last group made (which keys reached the page). */
+  groupSet = { n: -1, how: '', t: 0 };
   private lastClick = { t: 0, x: 0, y: 0 };
   private idleNext = 0;
   private frame = 0;
@@ -34,14 +36,27 @@ export class OrderInput {
   private cursor = '';
   private readonly treeBase: Float32Array;
   private readonly treeTop: Float32Array;
-  private readonly counts = { chopping: 0, carrying: 0, moving: 0, idle: 0, total: 0 };
-  private readonly selCounts = { chopping: 0, carrying: 0, moving: 0, idle: 0, total: 0 };
+  private readonly counts = { chopping: 0, carrying: 0, moving: 0, idle: 0, building: 0, total: 0 };
+  private readonly selCounts = { chopping: 0, carrying: 0, moving: 0, idle: 0, building: 0, total: 0 };
   private readonly ownSel = new Set<number>();
   private readonly _v = new THREE.Vector3();
   private readonly _w = new THREE.Vector3();
   private readonly _g = new THREE.Vector3();
   private readonly _m = new THREE.Matrix4();
   readonly pointer = { x: -1, y: -1 };
+  /** Step 9b: the building input's parts the orders use (set by main once both exist). */
+  hooks = {
+    hut: (): void => {},
+    settings: (): void => {},
+    /** A site under a screen point (right-click = help build), or -1. */
+    siteAt: (_x: number, _y: number): number => -1,
+    placing: (): boolean => false,
+    barOpen: (): boolean => false,
+    doing: (_u: Unit): string => '',
+  };
+  private hoverSite = -1;
+  /** Step 9b: the first selected Kin of yours (the portrait shows it), -1 none. */
+  firstId = -1;
 
   constructor(
     private readonly world: World,
@@ -60,6 +75,8 @@ export class OrderInput {
       chop: () => this.setMode('chop'),
       stop: () => this.stop(),
       life: () => this.life(),
+      hut: () => this.hooks.hut(),
+      settings: () => this.hooks.settings(),
     });
     // Tree trunks (world): the base and a point 55% up, for picking a tree under the cursor.
     const n = world.trees.count;
@@ -185,6 +202,12 @@ export class OrderInput {
   orderAt(x: number, y: number, queue: boolean, want: 'move' | 'chop' | null = null): boolean {
     const ids = this.own();
     if (!ids.length) return false;
+    // Step 9b: a Hut plot or unfinished Hut: help build it.
+    const site = want ? -1 : this.hooks.siteAt(x, y);
+    if (site >= 0) {
+      this.world.issue({ kind: 'build', ids, site });
+      return true;
+    }
     const tree = want === 'move' ? -1 : this.treeAt(x, y);
     if (tree >= 0) {
       this.world.issue({ kind: 'chop', ids, tree, queue });
@@ -260,10 +283,12 @@ export class OrderInput {
       return;
     }
     const dm = /^Digit([1-9])$/.exec(e.code);
-    if (dm && e.ctrlKey) {
-      // Ctrl+1-9: this selection becomes group n (Chrome's tab keys are held back).
+    if (dm && (e.ctrlKey || e.altKey)) {
+      // Ctrl+1-9: this selection becomes group n. In a window Chrome keeps Ctrl+1-9 for its tabs (only full screen,
+      // with the keyboard locked, hands them to the page), so Alt+1-9 does the same (step 9b).
       e.preventDefault();
       this.groups[Number(dm[1])] = this.own();
+      this.groupSet = { n: Number(dm[1]), how: e.ctrlKey ? 'ctrl' : 'alt', t: performance.now() };
       return;
     }
     if (this.debug) return; // the old debug keys (in main) use the digits, C, H, S...
@@ -294,9 +319,11 @@ export class OrderInput {
     this.ownSel.clear();
     for (const u of this.world.units.list) if (this.kin.selected.has(u.id) && this.isOwn(u)) this.ownSel.add(u.id);
     let want = '';
-    if (this.ownSel.size && this.pointer.x >= 0) {
-      this.hoverTree = this.mode === 'move' ? -1 : this.treeAt(this.pointer.x, this.pointer.y);
-      if (this.hoverTree >= 0) want = CURSOR_CHOP;
+    if (this.ownSel.size && this.pointer.x >= 0 && !this.hooks.placing()) {
+      this.hoverSite = this.mode ? -1 : this.hooks.siteAt(this.pointer.x, this.pointer.y);
+      this.hoverTree = this.mode === 'move' || this.hoverSite >= 0 ? -1 : this.treeAt(this.pointer.x, this.pointer.y);
+      if (this.hoverSite >= 0) want = CURSOR_BUILD;
+      else if (this.hoverTree >= 0) want = CURSOR_CHOP;
       else if (this.mode !== 'chop' && this.cam.screenToGround(this.pointer.x, this.pointer.y, this._g)) want = CURSOR_MOVE;
     }
     if (want !== this.cursor) {
@@ -306,7 +333,18 @@ export class OrderInput {
     const units = this.world.units;
     units.workCounts(PLAYER_VILLAGE, undefined, this.counts);
     const sel = this.ownSel.size ? units.workCounts(PLAYER_VILLAGE, this.ownSel, this.selCounts) : null;
-    this.hud.update({ wood: this.world.woods.wood[PLAYER_VILLAGE], kin: this.counts.total, idle: this.counts.idle, sel, mode: this.mode });
+    let first: Unit | null = null;
+    // The first selected (in the order they were picked).
+    for (const id of this.kin.selected)
+      if (this.ownSel.has(id)) {
+        first = units.list.find((u) => u.id === id) ?? null;
+        break;
+      }
+    this.firstId = first ? first.id : -1;
+    this.hud.update({
+      wood: this.world.woods.wood[PLAYER_VILLAGE], kin: this.counts.total, housing: units.housing[PLAYER_VILLAGE] ?? 0, idle: this.counts.idle, sel,
+      doing: first ? this.hooks.doing(first) : '', mode: this.mode, build: this.hooks.barOpen() || this.hooks.placing(), placing: this.hooks.placing(),
+    });
   }
 
   /** The ground point (world) under the cursor, for tools. */

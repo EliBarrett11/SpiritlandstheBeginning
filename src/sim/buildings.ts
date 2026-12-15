@@ -3,6 +3,7 @@ import { pointIndex } from './cube';
 import type { Terrain } from './terrain';
 import type { TreeList } from './trees';
 import type { BoulderList } from './boulders';
+import { BUILD } from './economy';
 
 /**
  * Buildings (step 6b: the Hut only). Pure, integer-only and deterministic.
@@ -102,6 +103,30 @@ export interface Building {
   fire: number;
   /** Tick it was destroyed, or -1. */
   destroyedTick: number;
+  // ---- step 9b: built by Kin
+  /** The village it belongs to (-1: the nearest, worked out by the units' rules). */
+  village: number;
+  /** 1 when its progress comes from Kin's work and wood (a placed plot, a Hut growing by itself); 0 debug-driven. */
+  kin: number;
+  /** Logs lying on the site, logs used in its stages so far (this size), and logs this size needs in all. */
+  siteWood: number;
+  woodUsed: number;
+  woodNeed: number;
+  /** Levelling done and needed (builder-ticks); the ground has moved levelStep of BUILD.levelSteps steps. */
+  levelWork: number;
+  levelNeed: number;
+  levelStep: number;
+  /** Builders' work so far this size (x100 builder-ticks). */
+  work: number;
+  /** Before levelling: each point to move (i, j, height before, height after), kept until it is level. */
+  levelPts: number[];
+  /** Trees standing on the plot or its walkway (indexes in the tree list): the builders fell them first. */
+  readonly trees: number[];
+  /** Housing: the tick it was first seen full this time (-1 not full), and the birth timer (ticks full). */
+  fullSince: number;
+  birthT: number;
+  /** Logs on their way to the site (counted each tick). */
+  incoming: number;
 }
 
 /** A changed block of height points on one face (inclusive), for the renderer to rebuild. */
@@ -128,7 +153,7 @@ export type BuildingCommand =
   | { readonly kind: 'remove'; readonly id: number };
 
 /** Why a plot can't go somewhere ('ok' if it can). */
-export type PlaceResult = 'ok' | 'edge' | 'water' | 'steep' | 'level' | 'tree' | 'boulder' | 'occupied' | 'walkway' | 'facing';
+export type PlaceResult = 'ok' | 'area' | 'edge' | 'water' | 'steep' | 'level' | 'tree' | 'boulder' | 'occupied' | 'walkway' | 'facing';
 
 const N = GRID_N;
 /** Diagonal footprint for facing +i +j: cells (x, y) relative to the point, rows of two stepping up the diagonal. */
@@ -218,6 +243,10 @@ export class Buildings {
   version = 0;
   /** Bumped only when a plot is placed or a record removed (the renderer then redoes the ground there). */
   layoutVersion = 0;
+  /** Step 9b: bumped when a building's state or size changes (finished, growing, destroyed): doors, homes, obstacles. */
+  stateVersion = 0;
+  /** Step 9b: bumped when a levelling step moves the ground (the renderer redoes the ground, not too often). */
+  groundVersion = 0;
   private nextId = 1;
 
   constructor(private readonly terrain: Terrain, trees: TreeList, boulders: BoulderList) {
@@ -234,14 +263,14 @@ export class Buildings {
   }
 
   /** Whether a Hut plot can go on grid point (i, j) of `face`, and the level it would get. Read-only. */
-  check(face: number, i: number, j: number, facing: number): { result: PlaceResult; levelCm: number; cells: number[] } {
+  check(face: number, i: number, j: number, facing: number, allowTrees = false): { result: PlaceResult; levelCm: number; cells: number[] } {
     if (!(facing >= 0 && facing < 8) || facing !== (facing | 0)) return { result: 'facing', levelCm: 0, cells: [] };
     if (face < 0 || face > 5) return { result: 'edge', levelCm: 0, cells: [] };
-    return this.checkCells(face, hutCells(i, j, facing));
+    return this.checkCells(face, hutCells(i, j, facing), allowTrees);
   }
 
   /** Whether a footprint (cells as i, j pairs) can be levelled and built on. Read-only. */
-  checkCells(face: number, cells: number[]): { result: PlaceResult; levelCm: number; cells: number[] } {
+  checkCells(face: number, cells: number[], allowTrees = false): { result: PlaceResult; levelCm: number; cells: number[] } {
     const fail = (result: PlaceResult, c: number[] = []): { result: PlaceResult; levelCm: number; cells: number[] } => ({ result, levelCm: 0, cells: c });
     if (face < 0 || face > 5) return fail('edge');
     const pts = cornerPoints(cells);
@@ -267,7 +296,7 @@ export class Buildings {
     for (let k = 0; k < cells.length; k += 2) {
       const c = cellKey(cells[k], cells[k + 1]);
       if (occ[c]) return fail('occupied', cells);
-      if (blk[c] === 1) return fail('tree', cells);
+      if (blk[c] === 1 && !allowTrees) return fail('tree', cells);
       if (blk[c] === 2) return fail('boulder', cells);
     }
     const ringCells = ringOf(cells, N - 1);
@@ -277,7 +306,7 @@ export class Buildings {
       // A boulder next to the plot reaches into it (they are up to 3.5 m across), and the ring's ground is
       // half-levelled, which would leave a trunk floating or buried.
       if (blk[c] === 2) return fail('boulder', cells);
-      if (blk[c] === 1) return fail('tree', cells);
+      if (blk[c] === 1 && !allowTrees) return fail('tree', cells);
     }
     return { result: 'ok', levelCm: level, cells };
   }
@@ -290,7 +319,156 @@ export class Buildings {
     return this.build(HUT, cmd, c);
   }
 
-  private build(type: number, cmd: Omit<Extract<BuildingCommand, { kind: 'place' }>, 'kind'>, c: { levelCm: number; cells: number[] }): Building {
+  /**
+   * Step 9b: a Hut plot the Kin will build: the plot is reserved now; trees on it are felled and the ground levelled by
+   * the builders (levelSite) before the footings go in. Returns the building or the reason it can't go there.
+   */
+  placeSite(face: number, i: number, j: number, facing: number, village: number): Building | PlaceResult {
+    const c = this.check(face, i, j, facing, true);
+    if (c.result !== 'ok') return c.result;
+    const b = this.build(HUT, { face, i, j, facing }, c, true);
+    b.village = village;
+    b.kin = 1;
+    b.woodNeed = BUILD.hutWood[0];
+    b.levelNeed = BUILD.levelWork;
+    return b;
+  }
+
+  /** Cells (i, j pairs) of a footprint and its walkway ring that hold a tree (its trunk's cell). */
+  treeCells(face: number, cells: readonly number[]): number[] {
+    const out: number[] = [];
+    const blk = this.blocked[face];
+    for (const list of [cells, ringOf(cells, N - 1)])
+      for (let k = 0; k < list.length; k += 2) if (blk[cellKey(list[k], list[k + 1])] === 1) out.push(list[k], list[k + 1]);
+    return out;
+  }
+
+  /** Step 9b: a felled tree's stump is dug out: its cell no longer blocks building. */
+  clearTreeCell(face: number, i: number, j: number): void {
+    const c = cellKey(i, j);
+    if (this.blocked[face][c] === 1) this.blocked[face][c] = 0;
+  }
+
+  /**
+   * Step 9b: one levelling step of a Kin-built plot (step 1..levelSteps): its points move that far from where they were
+   * to where they go. The last step marks the plot's points level (the renderer keeps them flat).
+   */
+  levelSite(b: Building, step: number): void {
+    const n = BUILD.levelSteps;
+    const pts = b.levelPts;
+    if (!pts.length) return;
+    let i0 = N, j0 = N, i1 = 0, j1 = 0;
+    for (let k = 0; k < pts.length; k += 4) {
+      const pi = pts[k], pj = pts[k + 1], h0 = pts[k + 2], h1 = pts[k + 3];
+      this.terrain.setHeight({ face: b.face, i: pi, j: pj }, h0 + Math.trunc(((h1 - h0) * step) / n));
+      i0 = Math.min(i0, pi); j0 = Math.min(j0, pj); i1 = Math.max(i1, pi); j1 = Math.max(j1, pj);
+    }
+    b.levelStep = step;
+    if (step >= n) {
+      const plot = this.plotPoints[b.face];
+      const cp = cornerPoints(b.cells);
+      for (let k = 0; k < cp.length; k += 2) plot[pointIndex(cp[k], cp[k + 1])] = 1;
+      b.levelPts = [];
+    }
+    this.edits.push({ face: b.face, i0, j0, i1, j1 });
+    this.groundVersion++;
+    this.version++;
+  }
+
+  /** Step 9b: the logs through stage s (1..4) of a size. */
+  static stageWoodTo(size: number, s: number): number {
+    const w = BUILD.stageWood[size];
+    let n = 0;
+    for (let k = 0; k < s && k < 4; k++) n += w[k];
+    return n;
+  }
+
+  /** Step 9b: stage s's wood is used (taken from the site's logs if they are there): true when it can be worked. */
+  private stageReady(b: Building, s: number): boolean {
+    const need = Buildings.stageWoodTo(b.size, s) - b.woodUsed;
+    if (need <= 0) return true;
+    if (b.siteWood < need) return false;
+    b.siteWood -= need;
+    b.woodUsed += need;
+    this.version++;
+    return true;
+  }
+
+  /** Step 9b: whether the stage being worked has its wood (used, or lying on the site), without using any. */
+  woodReady(b: Building): boolean {
+    const s = Math.max(1, stageOf(b.progress));
+    return Buildings.stageWoodTo(b.size, s) - b.woodUsed <= b.siteWood;
+  }
+
+  /**
+   * Step 9b: a tick of building by `crew` builders at it. Each stage needs its share of the wood on site before it is
+   * worked. Returns false when it waits for wood (or is done).
+   */
+  workSite(b: Building, crew: number): boolean {
+    if (b.progress >= PROGRESS_FULL || b.state === DESTROYED || crew <= 0) return false;
+    let s = Math.max(1, stageOf(b.progress));
+    if (!this.stageReady(b, s)) return false;
+    const total = BUILD.workTicks[b.size] * 100;
+    b.work += BUILD.crewRate[Math.min(crew, BUILD.crewRate.length - 1)];
+    let p = Math.min(PROGRESS_FULL, Math.max(1, Math.trunc((b.work * PROGRESS_FULL) / total)));
+    while (s < 4 && p >= STAGE_STARTS[s + 1]) {
+      if (!this.stageReady(b, s + 1)) {
+        p = STAGE_STARTS[s + 1] - 1;
+        b.work = Math.trunc((p * total) / PROGRESS_FULL);
+        break;
+      }
+      s++;
+    }
+    const was = b.state, before = b.progress;
+    b.progress = p;
+    if (p >= PROGRESS_FULL) {
+      b.fromSize = -1;
+      b.state = b.health < HEALTH_FULL ? DAMAGED : FINISHED;
+    } else b.state = BUILDING;
+    if (b.state !== was) this.stateVersion++;
+    if (p !== before) this.version++;
+    // Held at a stage's end for want of its wood.
+    return p > before || p < STAGE_STARTS[s + 1] - 1 || s >= 4;
+  }
+
+  /** Step 9b: a finished Hut starts growing to the next size, built by Kin (wood and work as for a new Hut). */
+  startGrowth(b: Building): boolean {
+    if (b.type !== HUT || b.progress < PROGRESS_FULL || b.size >= SIZE_LARGE || b.fire > 0 || b.state === DESTROYED) return false;
+    b.fromSize = b.size;
+    b.size++;
+    b.progress = 0;
+    b.state = BUILDING;
+    b.kin = 1;
+    b.woodNeed = BUILD.hutWood[b.size];
+    b.woodUsed = 0;
+    b.siteWood = 0;
+    b.work = 0;
+    this.version++;
+    this.stateVersion++;
+    return true;
+  }
+
+  /**
+   * Step 9b: a plot or unfinished Hut is cancelled. A new one's record goes (its levelled ground stays); a growing Hut
+   * goes back to the size it was. Returns the logs delivered to it (on site and in its stages), to be carried back.
+   */
+  cancelSite(b: Building): number {
+    const logs = b.siteWood + b.woodUsed;
+    b.siteWood = b.woodUsed = 0;
+    if (b.fromSize >= 0) {
+      b.size = b.fromSize;
+      b.fromSize = -1;
+      b.progress = PROGRESS_FULL;
+      b.state = b.health < HEALTH_FULL ? DAMAGED : FINISHED;
+      b.work = 0;
+      b.woodNeed = 0;
+      this.version++;
+      this.stateVersion++;
+    } else this.removeRecord(b);
+    return logs;
+  }
+
+  private build(type: number, cmd: Omit<Extract<BuildingCommand, { kind: 'place' }>, 'kind'>, c: { levelCm: number; cells: number[] }, deferLevel = false): Building {
     const { face, i, j, facing } = cmd;
     const id = this.nextId++;
     let sx = 0, sy = 0;
@@ -300,7 +478,8 @@ export class Buildings {
       this.occupied[face][cellKey(c.cells[k], c.cells[k + 1])] = id;
     }
     const count = c.cells.length / 2;
-    this.level(face, c.cells, c.levelCm);
+    const levelPts = deferLevel ? this.levelPlan(face, c.cells, c.levelCm) : [];
+    if (!deferLevel) this.level(face, c.cells, c.levelCm);
     const size = clampInt(cmd.size ?? SIZE_SMALL, 0, 2);
     const progress = clampInt(cmd.progress ?? 0, 0, PROGRESS_FULL);
     const health = clampInt(cmd.health ?? HEALTH_FULL, 1, HEALTH_FULL);
@@ -317,11 +496,30 @@ export class Buildings {
       health,
       fire: 0,
       destroyedTick: -1,
+      village: -1, kin: 0, siteWood: 0, woodUsed: 0, woodNeed: 0, levelWork: 0, levelNeed: 0, levelStep: 0, work: 0,
+      levelPts, trees: [], fullSince: -1, birthT: 0, incoming: 0,
     };
     this.list.push(b);
     this.version++;
     this.layoutVersion++;
+    this.stateVersion++;
     return b;
+  }
+
+  /** Step 9b: the points a plot will move when levelled (i, j, now, then): the corners to the level, the ring halfway. */
+  private levelPlan(face: number, cells: readonly number[], level: number): number[] {
+    const pts = cornerPoints(cells);
+    const ring = ringOf(pts, N);
+    const plot = this.plotPoints[face];
+    const hs = this.terrain.heights[face];
+    const out: number[] = [];
+    for (let k = 0; k < pts.length; k += 2) out.push(pts[k], pts[k + 1], hs[pointIndex(pts[k], pts[k + 1])], level);
+    for (let k = 0; k < ring.length; k += 2) {
+      const p = pointIndex(ring[k], ring[k + 1]);
+      if (plot[p]) continue;
+      out.push(ring[k], ring[k + 1], hs[p], Math.floor((hs[p] + level) / 2));
+    }
+    return out;
   }
 
   /**
@@ -430,10 +628,12 @@ export class Buildings {
         const amount = clampInt(cmd.amount, 0, PROGRESS_FULL);
         if (amount === 0 || b.progress >= PROGRESS_FULL) return;
         b.progress = Math.min(PROGRESS_FULL, b.progress + amount);
+        const was = b.state;
         if (b.progress >= PROGRESS_FULL) {
           b.fromSize = -1;
           b.state = b.health < HEALTH_FULL ? DAMAGED : FINISHED;
         } else b.state = BUILDING;
+        if (b.state !== was) this.stateVersion++;
         break;
       }
       case 'grow':
@@ -442,11 +642,14 @@ export class Buildings {
         b.size++;
         b.progress = 0;
         b.state = BUILDING;
+        b.kin = 0;
+        this.stateVersion++;
         break;
       case 'damage':
         b.health = Math.max(0, b.health - BUILDING_RULES.damageStep);
         if (b.health === 0) this.destroy(b);
         else if (b.state === FINISHED) b.state = DAMAGED;
+        this.stateVersion++;
         break;
       case 'burn':
         if (b.fire === 0) b.fire = 1;
@@ -462,9 +665,11 @@ export class Buildings {
     this.list.splice(this.list.indexOf(b), 1);
     this.version++;
     this.layoutVersion++;
+    this.stateVersion++;
   }
 
   private destroy(b: Building): void {
+    this.stateVersion++;
     b.state = DESTROYED;
     b.health = 0;
     b.destroyedTick = this.tick;
@@ -502,6 +707,8 @@ export class Buildings {
     for (const b of this.list) {
       mix(b.id); mix(b.type); mix(b.face); mix(b.i); mix(b.j); mix(b.facing); mix(b.levelCm);
       mix(b.size); mix(b.fromSize); mix(b.state); mix(b.progress); mix(b.health); mix(b.fire); mix(b.destroyedTick);
+      mix(b.village); mix(b.kin); mix(b.siteWood); mix(b.woodUsed); mix(b.woodNeed); mix(b.levelWork); mix(b.levelStep);
+      mix(b.work); mix(b.trees.length); mix(b.fullSince); mix(b.birthT);
     }
     return h >>> 0;
   }

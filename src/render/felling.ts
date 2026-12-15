@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { abs, float, fract, length, mix, sin, smoothstep, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { World } from '../sim';
 import { ECONOMY } from '../sim/economy';
-import { T_FALLEN, T_FULL, T_SAPLING, T_STUMP } from '../sim/wood';
+import { T_FALLEN, T_FULL, T_GONE, T_SAPLING, T_STUMP } from '../sim/wood';
 import { PINE } from '../sim/trees';
 import { SPECIALS, type TreeSpecial, type TreeView } from './trees';
 import type { KinFx } from './kinFx';
@@ -131,6 +131,8 @@ export class FellView {
         this.hidden.add(k);
         this.trees.setHidden(k, true);
       }
+      // Step 9b: cleared off a Hut plot (stump and all): nothing left to draw.
+      if (st === T_GONE) continue;
       const r = this.rec(world, k);
       const M = this.trees.placedMatrix(k, _m);
       const ageS = (now - W.since[k]) / 10;

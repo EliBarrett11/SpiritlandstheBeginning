@@ -20,7 +20,9 @@ export const T_FULL = 0;
 export const T_FALLEN = 1;
 export const T_STUMP = 2;
 export const T_SAPLING = 3;
-export const TREE_STATE_NAMES = ['full', 'fallen', 'stump', 'sapling'] as const;
+/** Step 9b: dug out for a Hut plot (never grows back). */
+export const T_GONE = 4;
+export const TREE_STATE_NAMES = ['full', 'fallen', 'stump', 'sapling', 'gone'] as const;
 
 const R = SPHERE_UNITS;
 const Q = 1024;
@@ -81,6 +83,11 @@ export class Woods {
   trunkVersion = 0;
   /** Logs cut, ever; logs per tribe on its woodpiles; each woodpile's count (by building id). */
   cutTotal = 0;
+  /** Step 9b: logs a village started with (the match start), and logs built into Huts of a finished size. */
+  startWood = 0;
+  builtIn = 0;
+  /** Step 9b: trees marked by a Hut plot (1): they never grow back, and their stump is dug out when it is levelled. */
+  readonly cleared: Uint8Array;
   readonly wood = [0, 0, 0, 0];
   readonly pile = new Map<number, number>();
   readonly ground: GroundLog[] = [];
@@ -104,6 +111,7 @@ export class Woods {
     this.fall = new Int32Array(n * 3);
     this.chopper = new Int32Array(n * 2);
     this.isActive = new Uint8Array(n);
+    this.cleared = new Uint8Array(n);
     this.head = new Int32Array(g.count).fill(-1);
     this.nextT = new Int32Array(n).fill(-1);
     this.point = new Int32Array(n);
@@ -262,6 +270,10 @@ export class Woods {
     for (let n = 0; n < this.active.length; n++) {
       const t = this.active[n];
       const s = this.state[t];
+      if (s === T_GONE || (this.cleared[t] && s !== T_FULL)) {
+        this.active[w++] = t;
+        continue;
+      }
       if (s === T_STUMP && tick - this.since[t] >= ECONOMY.saplingTicks) {
         this.state[t] = T_SAPLING;
         this.version++;
@@ -345,6 +357,42 @@ export class Woods {
     }
   }
 
+  /** Step 9b: a Hut plot marks a tree (it will be felled and dug out), or lets it go again (the plot was cancelled). */
+  mark(t: number, on: boolean): void {
+    this.cleared[t] = on ? 1 : 0;
+    if (on) this.activate(t);
+    this.version++;
+  }
+
+  /** Step 9b: a marked tree's stump (or sapling) is dug out when its plot is levelled. */
+  remove(t: number, tick: number): void {
+    this.state[t] = T_GONE;
+    this.logs[t] = 0;
+    this.since[t] = tick;
+    this.chopper[t * 2] = this.chopper[t * 2 + 1] = 0;
+    this.activate(t);
+    this.trunkVersion++;
+    this.version++;
+  }
+
+  /** Step 9b: the match start's logs on a woodpile. */
+  addStart(pileId: number, tribe: number, n: number): void {
+    this.pile.set(pileId, (this.pile.get(pileId) ?? 0) + n);
+    this.wood[tribe & 3] += n;
+    this.startWood += n;
+    this.version++;
+  }
+
+  /** Step 9b: a log taken off a woodpile (a builder fetching wood): false if it is empty. */
+  take(pileId: number, tribe: number): boolean {
+    const n = this.pile.get(pileId) ?? 0;
+    if (n <= 0) return false;
+    this.pile.set(pileId, n - 1);
+    this.wood[tribe & 3]--;
+    this.version++;
+    return true;
+  }
+
   /** A log is put on a woodpile (building id) of a tribe. */
   deliver(pileId: number, tribe: number): void {
     this.pile.set(pileId, (this.pile.get(pileId) ?? 0) + 1);
@@ -373,6 +421,8 @@ export class Woods {
       h = Math.imul(h ^ (v | 0), 0x01000193);
     };
     mix(this.cutTotal);
+    mix(this.startWood);
+    mix(this.builtIn);
     for (const w of this.wood) mix(w);
     mix(this.active.length);
     for (const t of this.active) {

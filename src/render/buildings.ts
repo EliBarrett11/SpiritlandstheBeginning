@@ -59,6 +59,8 @@ export interface HutTarget {
   use: number;
   /** Ground plan stretch (across, along) to fill the levelled plot exactly (hutScale). */
   scale: readonly number[];
+  /** Step 9b: 0..1, someone just came out of the door (a birth): the door hanging swings. Missing = 0. */
+  pulse?: number;
 }
 
 interface Shown extends HutTarget {
@@ -143,13 +145,18 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal'):
   const ph = seed.mul(17.3).add(dot(pos, vec3(1.3, 0.7, 2.1)));
   const gust = gustAt(wp);
   const flap = sin(uTimeK.mul(3.1).add(ph)).mul(0.5).add(sin(uTimeK.mul(5.3).add(ph.mul(1.7))).mul(0.25));
-  const windOff: N = wdir.mul(gust.mul(0.6).add(flap.mul(0.4))).add(Z.mul(flap.mul(0.15))).mul(kC.w.mul(windy).mul(mix(float(0.12), float(0.32), cloth))).mul(e);
+  // Step 9b: iT.x packs use (0..1) and the door pulse (0..50, steps of 2): someone pushing out through the hanging.
+  const pulseK = floor(iT.x.mul(0.5));
+  const useV = iT.x.sub(pulseK.mul(2));
+  const doorPulse = pulseK.div(50);
+  const push = doorPulse.mul(sin(uTimeK.mul(7.0)).mul(0.25).add(0.75)).mul(0.55).mul(kC.w).mul(cloth);
+  const windOff: N = wdir.mul(gust.mul(0.6).add(flap.mul(0.4))).add(Z.mul(flap.mul(0.15))).mul(kC.w.mul(windy).mul(mix(float(0.12), float(0.32), cloth))).mul(e).add(Z.mul(push));
   mat.positionNode = wp.add(toW(lp)).add(windOff);
 
   // Varyings packed into vec4s (the GPU allows 16 vertex outputs, three's lighting uses several).
   const vL = varying(vec4(lp, kB.w));
   const vU = varying(vec4(attribute('uv', 'vec2'), iX.w, seed));
-  const vK = varying(vec4(kA.x, kA.y, iT.x, dot(Y, uNightDir)));
+  const vK = varying(vec4(kA.x, kA.y, useV, dot(Y, uNightDir)));
   const vC = varying(kC);
   const vNo = varying(vec4(normalize(toW(nrm)), iT.z));
   const vTa = varying(vec4(normalize(toW(tan)), iT.y));
@@ -317,6 +324,8 @@ function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; 
   if (s.type === 2) return [{ model: MODEL.circle, p: FINISHED_P, down: false }];
   // Step 9a: the woodpile shows as many logs as its progress says (the rules' count).
   if (s.type === 3) return [{ model: MODEL.woodpile, p: s.shownP, down: false }];
+  // Step 9b: a Hut site's log heap.
+  if (s.type === 4) return [{ model: MODEL.sitepile, p: s.shownP, down: false }];
   return hutDraws(s.shownSize, s.fromSize, s.shownP);
 }
 
@@ -458,7 +467,7 @@ export class BuildingView {
     let huts = 0;
     for (const s of this.shown.values()) {
       const target = s.finished ? FINISHED_P : s.progress;
-      s.shownP = s.shownP < target ? Math.min(target, s.shownP + (s.type === 3 ? WOODPILE_RATE : SHOW_RATE) * dt) : target;
+      s.shownP = s.shownP < target ? Math.min(target, s.shownP + (s.type === 3 || s.type === 4 ? WOODPILE_RATE : SHOW_RATE) * dt) : target;
       const d = this.v.copy(s.origin).sub(cam).length();
       // Detail level and cross-fade (one or two levels, in reused slots).
       const lods = this.lodSlots;
@@ -525,7 +534,7 @@ export class BuildingView {
     A[o + 4] = s.x.x; A[o + 5] = s.x.y; A[o + 6] = s.x.z; A[o + 7] = s.tribe;
     A[o + 8] = s.up.x; A[o + 9] = s.up.y; A[o + 10] = s.up.z; A[o + 11] = down ? 1 : 0;
     A[o + 12] = p; A[o + 13] = s.damage; A[o + 14] = s.fire; A[o + 15] = s.ruinS;
-    A[o + 16] = s.use; A[o + 17] = fade; A[o + 18] = other; A[o + 19] = s.scale[0];
+    A[o + 16] = Math.min(1, s.use) + 2 * Math.round((s.pulse ?? 0) * 50); A[o + 17] = fade; A[o + 18] = other; A[o + 19] = s.scale[0];
     b.n++;
   }
 

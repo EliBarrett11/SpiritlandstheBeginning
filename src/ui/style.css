@@ -99,3 +99,36 @@ canvas { display: block; touch-action: none; }
 .hud-top [data-tip]:hover::after { top: calc(100% + 0.6em); }
 .hud-panel [data-tip]:hover::after { bottom: calc(100% + 0.7em); }
 .debug-keys { position: fixed; left: 50%; top: 2.6em; transform: translateX(-50%); z-index: 9; pointer-events: none; color: #e8c15a; font: 12px/1.3 ui-monospace, Consolas, monospace; text-shadow: 0 1px 2px #000; }
+
+/* Step 9b: the build bar, the portrait, the selected Hut's panel, the settings menu, the plot tooltip. */
+.hud-panel { display: flex; gap: 0.7em; align-items: flex-start; }
+.hud-portrait { flex: none; width: 5.6em; height: 5.6em; border-radius: 8px; overflow: hidden; border: 1px solid rgba(14, 8, 4, 0.9); box-shadow: inset 0 0 0 1px rgba(255, 220, 160, 0.12), 0 1px 4px rgba(0, 0, 0, 0.5); background: radial-gradient(circle at 50% 35%, #3a2a1c, #120b07); }
+.hud-portrait canvas { width: 100%; height: 100%; display: block; }
+.hud-body { display: flex; flex-direction: column; gap: 0.4em; }
+.hud-body .hud-head { margin-bottom: 0; }
+.hud-one { opacity: 0.85; font-size: 0.9em; font-style: italic; margin: -0.2em 0.15em 0.1em; }
+.hud-build { align-items: center; padding-top: 0.35em; border-top: 1px solid rgba(255, 220, 160, 0.1); }
+.hud-tag { display: flex; align-items: center; gap: 0.25em; opacity: 0.7; margin-right: 0.2em; position: relative; }
+.hud-tag svg { width: 1.2em; height: 1.2em; }
+.hud-tag kbd { font: 600 0.75em/1 ui-monospace, Consolas, monospace; border: 1px solid rgba(234, 214, 174, 0.35); border-radius: 3px; padding: 0.15em 0.3em; }
+.hud-cost { display: flex; align-items: center; gap: 0.15em; font-size: 0.85em; opacity: 0.85; }
+.hud-cost svg { width: 1em; height: 1em; }
+.hud-later { opacity: 0.4; cursor: default; filter: grayscale(1); }
+.hud-later:hover { background: linear-gradient(180deg, rgba(92, 64, 42, 0.55), rgba(44, 29, 19, 0.75)); }
+.hud-soon { font-size: 0.75em; font-style: italic; }
+.hud-gear svg { width: 1.2em; height: 1.2em; opacity: 0.8; }
+.hut-sel { flex-direction: column; gap: 0.25em; min-width: 18em; }
+.hut-row { display: flex; align-items: center; gap: 0.5em; position: relative; font-size: 0.95em; }
+.hut-row svg { width: 1.2em; height: 1.2em; flex: none; opacity: 0.85; }
+.hut-need { display: flex; align-items: center; gap: 0.3em; color: #f0b25a; font-size: 0.88em; animation: hut-need 1.6s ease-in-out infinite; }
+.hut-need svg { width: 1.1em; height: 1.1em; }
+@keyframes hut-need { 50% { opacity: 0.45; } }
+.hut-cancel { align-self: flex-start; margin-top: 0.3em; }
+.hut-sel [data-tip]:hover::after { bottom: calc(100% + 0.4em); }
+.settings-menu { top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 0.9em 1.2em; border-radius: 10px; display: flex; flex-direction: column; gap: 0.6em; min-width: 22em; z-index: 12; }
+.set-row { display: flex; gap: 0.6em; align-items: flex-start; cursor: pointer; }
+.set-row input { margin-top: 0.3em; accent-color: #b8874e; }
+.set-row small { display: block; opacity: 0.65; font-size: 0.8em; max-width: 24em; }
+.settings-menu [data-tip]:hover::after { top: calc(100% + 0.5em); }
+.plot-tip { position: fixed; z-index: 11; pointer-events: none; transform: translate(14px, 14px); padding: 0.25em 0.6em; border-radius: 5px; font: 500 13px/1.3 'Palatino Linotype', Georgia, serif; color: #ffd8c8; background: rgba(40, 12, 8, 0.9); border: 1px solid rgba(255, 120, 90, 0.35); text-shadow: 0 1px 1px #000; }
+.plot-tip.ok { color: #d8f0c8; background: rgba(14, 30, 12, 0.88); border-color: rgba(140, 220, 120, 0.3); }

@@ -24,12 +24,15 @@ import { CUTOUT_LAYER, TreeView } from './render/trees';
 import { FellView } from './render/felling';
 import { OrderMarkers } from './render/orderMarkers';
 import { OrderInput, PLAYER_VILLAGE } from './input/orders';
+import { BuildInput, kinDoing } from './input/buildMode';
+import { SettingsMenu } from './ui/settingsMenu';
+import { Portrait } from './render/portrait';
 import { T_FALLEN } from './sim/wood';
-import { WOODPILE } from './sim/buildings';
+import { HUT, WOODPILE } from './sim/buildings';
 import { Groundcover, loadPlantTextures } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
-import { MAT, forestMask, materialWeights, numOps, villageMask } from './render/groundRules';
+import { MAT, forestMask, materialWeights, numOps, villageMask, buildingSites, earthMask } from './render/groundRules';
 import { GRID_N } from './sim/planetConstants';
 import { TerrainView } from './render/terrain';
 import { loadTerrainTextures } from './render/terrainTextures';
@@ -136,6 +139,7 @@ async function boot(): Promise<void> {
   console.info('[rocks]', world.boulders.count, 'boulders from the rules');
   // Buildings (step 6b): the rules' building list drawn with the code-built kit; trampled ground round each plot.
   budget.register('Buildings', 1.0);
+  budget.register('Ground redo', 1.0);
   const kitTextures = await loadTerrainTextures(renderer, software, 'kit');
   const huts = new BuildingView(kitTextures);
   scene.add(huts.group);
@@ -143,6 +147,11 @@ async function boot(): Promise<void> {
   scene.add(ghost.mesh);
   const villageList = Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray());
   let layoutSeen = 0;
+  // Step 9b: plots levelled step by step by their builders: the ground is redone at most every 1.5 s, round those plots.
+  let editsSeen = 0, groundAt = 0, birthSeen = 0, groundBooted = false;
+  const birthAt = new THREE.Vector3();
+  const spotById = new Map<number, { x: number; y: number; z: number; r: number }>();
+  const groundRedoLog: { ms: number; region: boolean; layout: boolean; spots?: number; t: number }[] = [];
   const hutsParam = params.get('huts');
   if (hutsParam !== null || viewerScene === 'village') console.info('[huts] spawned', spawnHuts(world, hutsParam !== null ? Number(hutsParam) | 0 : 40));
   const edgeParam = params.get('edge');
@@ -155,7 +164,19 @@ async function boot(): Promise<void> {
   const kinAssets = await loadKin(renderer, software);
   const kin = new KinView(kinAssets, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(kin.group);
-  if (standInCount > 0) world.issue({ kind: 'spawnKin', village: 0, count: standInCount, wander: true });
+  // Step 9b: the match start (default): village 0 has its Spirit Circle, Campfire, woodpile, 3 small Huts, 12 Kin and
+  // 5 wood; the other stand-ins live in the other villages. ?start=showcase keeps the old full village 0.
+  const startMode = viewMode || unitView ? 'showcase' : params.get('start') === 'showcase' ? 'showcase' : 'match';
+  if (startMode === 'match') {
+    const own = Math.min(12, standInCount);
+    world.issue({ kind: 'setupVillage', village: 0, huts: own > 0 ? 3 : 0, kin: own, wood: 5 });
+    const others = Math.max(1, world.terrain.villages.length - 1);
+    const rest = standInCount - own;
+    for (let v = 1; v <= others && rest > 0; v++) {
+      const n = Math.trunc(rest / others) + (v <= rest % others ? 1 : 0);
+      if (n > 0) world.issue({ kind: 'spawnKin', village: v % world.terrain.villages.length, count: n, wander: true });
+    }
+  } else if (standInCount > 0) world.issue({ kind: 'spawnKin', village: 0, count: standInCount, wander: true });
   // Step 9a: felled trees (the fall, the trunk lying and cut log by log, stumps, saplings), from the rules' wood state.
   budget.register('Felling', 0.3);
   budget.register('Orders', 0.15);
@@ -235,6 +256,8 @@ async function boot(): Promise<void> {
   const warriorSelected = (): Unit[] => world.units.list.filter((u) => u.role > 0 && kin.selected.has(u.id));
   // CPU time of the rules' steering (inside the tick) and of the animation, for the speed check.
   const unitTimes = { steerMs: 0, steerTicks: 0, animMs: 0, steerWorstMs: 0, pathMs: 0, pathWorstMs: 0 };
+  /** Step 9b: the whole rules tick (CPU), for the perf tools: total, count and worst. */
+  const ruleTimes = { ms: 0, n: 0, worst: 0 };
   {
     // Step 9a: the pathfinding's share of the tick (its searches, within their per-tick budget).
     const paths = world.units.paths;
@@ -329,6 +352,33 @@ async function boot(): Promise<void> {
   });
   debugLabel.style.display = orders.debug && !viewMode && !unitView ? '' : 'none';
   if (viewMode || unitView) orders.hud.root.style.display = 'none';
+  // Step 9b: building with the Kin (build bar, plot ghost, the selected Hut's ring and panel) and the settings menu.
+  const hutRing = new PlacementGhost(heightField, 0.85);
+  scene.add(hutRing.mesh);
+  const settingsMenu = new SettingsMenu({
+    busy: (on) => world.issue({ kind: 'setBusy', village: PLAYER_VILLAGE, on }),
+    edge: (on) => (cam.edgeScroll = on),
+    fullscreen: () => {
+      // Full screen with the keyboard held: Chrome then passes Ctrl+1-9 to the page (in a window it keeps them).
+      const kb = (navigator as unknown as { keyboard?: { lock?: (codes?: string[]) => Promise<void> } }).keyboard;
+      const codes = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'KeyW', 'KeyN', 'KeyT'];
+      if (document.fullscreenElement) void document.exitFullscreen();
+      else void document.documentElement.requestFullscreen().then(() => kb?.lock?.(codes)).catch(() => {});
+    },
+  }, cam.edgeScroll);
+  const build = new BuildInput(world, kin, cam, orders, ghost, hutRing, renderer.domElement, settingsMenu);
+  orders.hooks = {
+    hut: () => (build.placing ? build.stop() : build.startHut()),
+    settings: () => settingsMenu.show(!settingsMenu.open),
+    siteAt: build.siteAt,
+    placing: () => build.placing,
+    barOpen: () => build.barOpen,
+    doing: kinDoing,
+  };
+  if (viewMode || unitView) build.panel.el.style.display = 'none';
+  budget.register('Portrait', 0.3);
+  const portrait = new Portrait(renderer, kin, orders.hud.portrait);
+  void portrait.warm().catch(() => {});
   function debugKeys(): boolean {
     return orders.debug;
   }
@@ -338,7 +388,7 @@ async function boot(): Promise<void> {
   document.body.appendChild(box);
   const sel = { on: false, x0: 0, y0: 0, rightX: 0, rightY: 0 };
   renderer.domElement.addEventListener('pointerdown', (e) => {
-    if (viewMode || unitView || placing) return;
+    if (viewMode || unitView || placing || build.placing) return;
     if (e.button === 0 && !orders.mode) Object.assign(sel, { on: true, x0: e.clientX, y0: e.clientY });
     if (e.button === 2) Object.assign(sel, { rightX: e.clientX, rightY: e.clientY });
   });
@@ -348,7 +398,7 @@ async function boot(): Promise<void> {
     Object.assign(box.style, { display: '', left: `${x}px`, top: `${y}px`, width: `${Math.abs(e.clientX - sel.x0)}px`, height: `${Math.abs(e.clientY - sel.y0)}px` });
   });
   renderer.domElement.addEventListener('pointerup', (e) => {
-    if (viewMode || unitView || placing) return;
+    if (viewMode || unitView || placing || build.placing) return;
     if (e.button === 0 && orders.mode) {
       orders.click(e.clientX, e.clientY, e.shiftKey);
       return;
@@ -359,6 +409,8 @@ async function boot(): Promise<void> {
       const pts = [...kin.screenPositions(cam.camera, innerWidth, innerHeight), ...(orders.debug ? callers.screenPositions(cam.camera, innerWidth, innerHeight) : [])];
       const x0 = Math.min(sel.x0, e.clientX), x1 = Math.max(sel.x0, e.clientX), y0 = Math.min(sel.y0, e.clientY), y1 = Math.max(sel.y0, e.clientY);
       orders.select(pts, x0, y0, x1, y1, e.shiftKey);
+      // Step 9b: a click on no Kin selects the Hut under it (or nothing).
+      if (x1 - x0 < 6 && y1 - y0 < 6 && !kin.selected.size) build.clickEmpty(e.clientX, e.clientY);
     }
     if (e.button === 2 && Math.hypot(e.clientX - sel.rightX, e.clientY - sel.rightY) < 5 && kin.selected.size) {
       if (orders.mode) orders.mode = null;
@@ -787,6 +839,71 @@ async function boot(): Promise<void> {
       },
       orders,
     },
+    /** Step 9b: Huts, sites, housing and births (tools). */
+    village: {
+      state: () => ({
+        tick: world.tick,
+        wood: [...world.woods.wood],
+        kin: [...world.units.population],
+        housing: [...world.units.housing],
+        births: world.units.births.length,
+        busy: [...world.units.busy],
+        huts: world.buildings.list.filter((b) => b.type === HUT).map((b) => ({
+          id: b.id, village: world.units.villageOfSite(b), size: b.size, fromSize: b.fromSize, progress: b.progress, kin: b.kin,
+          siteWood: b.siteWood, woodUsed: b.woodUsed, woodNeed: b.woodNeed, levelStep: b.levelStep, crew: world.units.crewOf(b.id),
+          residents: world.units.residents.get(b.id) ?? 0, cap: world.units.capOf(b), fullSince: b.fullSince, birthT: b.birthT, dir: hutFrame(b).dir,
+          trees: b.trees.length, face: b.face, cells: [...b.cells], facing: b.facing,
+        })),
+      }),
+      /** Valid Hut plots for a village, nearest its centre first (face, i, j, facing): rings of grid points. */
+      findPlots: (v: number, n: number, from = 5, spacing = 7) => {
+        const c = world.terrain.villages[v];
+        const out: { face: number; i: number; j: number; facing: number }[] = [];
+        for (let ring = from; ring <= 30 && out.length < n; ring++)
+          for (let a = 0; a < 8 * ring && out.length < n; a++) {
+            const side = Math.trunc(a / (2 * ring)), k = a % (2 * ring);
+            const [di, dj] = side === 0 ? [ring, -ring + k] : side === 1 ? [ring - k, ring] : side === 2 ? [-ring, ring - k] : [-ring + k, -ring];
+            const pi = c.i + di, pj = c.j + dj;
+            if (out.some((p) => Math.max(Math.abs(p.i - pi), Math.abs(p.j - pj)) < spacing)) continue;
+            for (const facing of [0, 2, 4, 6]) {
+              if (world.units.canPlaceHut(v, c.face, pi, pj, facing) !== 'ok') continue;
+              out.push({ face: c.face, i: pi, j: pj, facing });
+              break;
+            }
+          }
+        return out;
+      },
+      place: (v: number, p: { face: number; i: number; j: number; facing: number }, ids: number[] = []) =>
+        world.issue({ kind: 'placeHut', village: v, face: p.face, i: p.i, j: p.j, facing: p.facing, ids }),
+      build: (ids: number[], site: number) => world.issue({ kind: 'build', ids, site }),
+      cancel: (id: number) => world.issue({ kind: 'cancelSite', id }),
+      setBusy: (v: number, on: boolean) => world.issue({ kind: 'setBusy', village: v, on }),
+      setup: (v: number, huts: number, kinN: number, wood: number) => world.issue({ kind: 'setupVillage', village: v, huts, kin: kinN, wood }),
+      addWood: (v: number, n: number) => {
+        const p = world.units.piles[v];
+        if (p) world.woods.addStart(p.id, v & 3, n);
+      },
+      /** The interface: start placing (the ghost follows the mouse), turn it, select a Hut, the settings menu. */
+      startPlacing: (facing = 0) => {
+        build.startHut();
+        ghost.facing = facing;
+      },
+      stopPlacing: () => build.stop(),
+      ghost: () => ghost.last,
+      selectHut: (id: number) => {
+        kin.selected.clear();
+        build.hutId = id;
+      },
+      settings: (on: boolean) => settingsMenu.show(on),
+      ruleTimes: () => ({ ...ruleTimes, avg: ruleTimes.n ? ruleTimes.ms / ruleTimes.n : 0 }),
+      resetRuleTimes: () => Object.assign(ruleTimes, { ms: 0, n: 0, worst: 0 }),
+      groupSet: () => orders.groupSet,
+      groundRedo: () => groundRedoLog,
+      /** Shows every Hut at its rules progress at once (the drawn progress normally eases in; for screenshots). */
+      snapHuts: () => huts.snap(),
+      /** The building sites the ground rules see (main thread), and the trampled-earth value at a direction. */
+      earth: (dir: number[]) => ({ sites: buildingSites().length / 10, at: earthMask(dir[0], dir[1], dir[2], villageDirs) }),
+    },
     villages: Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()),
     /** Tools: screen pixel (x, y) of a ground point (direction, height m), and whether it faces the camera. */
     project: (dir: number[], h = 0) => {
@@ -1072,7 +1189,12 @@ async function boot(): Promise<void> {
     accumulator += Math.min(dt, 250);
     let ticks = 0;
     while (accumulator >= TICK_MS && ticks < MAX_TICKS_PER_FRAME) {
+      const tt = performance.now();
       world.step();
+      const tms = performance.now() - tt;
+      ruleTimes.ms += tms;
+      ruleTimes.n++;
+      if (tms > ruleTimes.worst) ruleTimes.worst = tms;
       accumulator -= TICK_MS;
       ticks++;
     }
@@ -1138,7 +1260,10 @@ async function boot(): Promise<void> {
     const terrainMs = performance.now() - tTerrain;
     kin.setSun(sunV, sunColour);
     budget.measure('Felling', () => fell.update(world, alpha, cam.camera, dts));
-    budget.measure('Orders', () => orders.update(dts));
+    budget.measure('Orders', () => {
+      orders.update(dts);
+      if (!viewMode && !unitView) build.update(orders.pointer);
+    });
     budget.measure('Trees', () => {
       sunColour.copy(sun.color).multiplyScalar(sun.intensity);
       trees.update(cam.camera, sunV, sunColour);
@@ -1148,10 +1273,59 @@ async function boot(): Promise<void> {
     budget.measure('Rocks', () => rocks.update(cam.camera));
     budget.measure('Buildings', () => {
       // A plot placed or a record removed: redo the ground (levelled plot, trampled earth) and the grass round it.
-      if (world.buildings.layoutVersion !== layoutSeen) {
-        layoutSeen = world.buildings.layoutVersion;
-        const spots = hutSpots(world);
-        terrain.refresh(world.buildings.plotPoints, hutSites(world), spots);
+      // Step 9b: placing or removing a plot only changes the trampled earth; levelling (now step by step) changes
+      // the heights in a small region: only that region is re-read, at most every 1.5 s.
+      const B = world.buildings;
+      const layoutNew = B.layoutVersion !== layoutSeen;
+      const groundNew = B.edits.length !== editsSeen;
+      if (layoutNew || (groundNew && now - groundAt > 1500)) {
+        const all = hutSpots(world);
+        const sites = hutSites(world);
+        let spots: { x: number; y: number; z: number; r: number }[] = [];
+        const tg = performance.now();
+        // The first build (while loading, every plot at once) is not a frame cost: kept out of the budget.
+        if (!groundBooted) {
+          groundBooted = true;
+          spots = all;
+          terrain.refresh(B.plotPoints, sites, all);
+        } else budget.measure('Ground redo', () => {
+          if (groundNew) {
+            // One box per face round the new edits.
+            const box = new Map<number, number[]>();
+            for (let k = editsSeen; k < B.edits.length; k++) {
+              const e = B.edits[k];
+              const bx = box.get(e.face);
+              if (!bx) box.set(e.face, [e.i0, e.j0, e.i1, e.j1]);
+              else bx.splice(0, 4, Math.min(bx[0], e.i0), Math.min(bx[1], e.j0), Math.max(bx[2], e.i1), Math.max(bx[3], e.j1));
+            }
+            const d = [0, 0, 0];
+            for (const [face, [i0, j0, i1, j1]] of box) {
+              cubeToDir(face, (i0 + i1) / 2, (j0 + j1) / 2, d);
+              const r = Math.hypot(i1 - i0, j1 - j0) * 0.5 * ((Math.PI / 2) * R / GRID_N) + 16;
+              const h = R + heightField.groundDir(d[0], d[1], d[2]);
+              const spot = [{ x: d[0] * h, y: d[1] * h, z: d[2] * h, r }];
+              terrain.refreshRegion(B.plotPoints, sites, spot, face, i0, j0, i1, j1);
+              spots.push(spot[0]);
+            }
+          }
+          if (layoutNew) {
+            // Plots placed or removed since: their trampled earth.
+            const ids = new Set<number>();
+            B.list.forEach((b, k) => {
+              ids.add(b.id);
+              if (!spotById.has(b.id)) spots.push(all[k]);
+            });
+            for (const [id, p] of spotById) if (!ids.has(id)) spots.push(p);
+            terrain.refreshSites(sites, spots);
+          }
+        });
+        groundRedoLog.push({ ms: Math.round((performance.now() - tg) * 100) / 100, region: groundNew, layout: layoutNew, spots: spots.length, t: Math.round(now) });
+        if (groundRedoLog.length > 40) groundRedoLog.shift();
+        spotById.clear();
+        B.list.forEach((b, k) => spotById.set(b.id, all[k]));
+        layoutSeen = B.layoutVersion;
+        editsSeen = B.edits.length;
+        groundAt = now;
         for (const p of spots) {
           ground.invalidate(p.x, p.y, p.z, p.r + 8);
           rocks.invalidate(p.x, p.y, p.z, p.r + 8);
@@ -1162,7 +1336,21 @@ async function boot(): Promise<void> {
         size: v.size, fromSize: v.size > 0 && v.grown ? v.size - 1 : -1, progress: Math.min(1, v.progress), finished: v.progress >= 1,
         damage: v.damage, fire: v.fire, ruinS: v.ruin, tribe: v.tribe, use: v.use,
       } : undefined;
-      huts.sync(hutTargets(world, villageList, alpha, override));
+      huts.sync(hutTargets(world, villageList, alpha, override, (x, y, z) => heightField.groundDir(x, y, z)));
+      // Step 9b: a newborn steps out of the door: people standing near sometimes wave.
+      const bl = world.units.births;
+      if (bl.length && bl[bl.length - 1].tick > birthSeen) {
+        for (const bt of bl) {
+          if (bt.tick <= birthSeen) continue;
+          const hb = world.units.building(bt.hut);
+          if (!hb) continue;
+          const dv = world.units.info(hb).door;
+          birthAt.set(dv[0], dv[1], dv[2]).normalize();
+          birthAt.multiplyScalar(R + heightField.groundDir(birthAt.x, birthAt.y, birthAt.z));
+          kin.waveNear(birthAt, 12);
+        }
+        birthSeen = bl[bl.length - 1].tick;
+      }
       if (viewer) huts.snap();
       huts.update(cam.camera, dts, sunV);
       huts.fx.setLight(Math.min(1, Math.max(0, (sunV.dot(upV.copy(cam.camera.position).normalize()) + 0.1) / 0.3)));
@@ -1279,6 +1467,8 @@ async function boot(): Promise<void> {
     passCounts.draws = 0;
     passCounts.tris = 0;
     post.render();
+    // Step 9b: the selection panel's portrait (a few times a second, after the main view: the same poses).
+    budget.measure('Portrait', () => portrait.update(orders.firstId, orders.hud.portraitShown, dts));
     const renderMs = performance.now() - tRender;
     stats.terrainChunks = terrain.drawn;
     stats.terrainPending = terrain.pending;

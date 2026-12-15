@@ -32,27 +32,67 @@ export interface TerrainUpdate {
 export interface RecycleRequest extends ChunkData {
   type: 'recycle';
 }
+/** Step 9b: one region of one face changed (a plot levelled a step): its heights and plot points (rows I0..I1 x J0..J1). */
+export interface RegionUpdate {
+  type: 'region';
+  face: number;
+  i0: number;
+  j0: number;
+  i1: number;
+  j1: number;
+  /** The region's box with its margin: heights and plot points, row by row. */
+  I0: number;
+  J0: number;
+  I1: number;
+  J1: number;
+  heights: Int32Array;
+  plot: Uint8Array;
+  sites: Float32Array;
+}
 export type BuiltChunk = ChunkData & { type: 'built'; key: string; ms: number };
 
 interface WorkerScope {
-  onmessage: ((e: MessageEvent<InitRequest | BuildRequest | RecycleRequest | TerrainUpdate>) => void) | null;
+  onmessage: ((e: MessageEvent<InitRequest | BuildRequest | RecycleRequest | TerrainUpdate | RegionUpdate | { type: 'sites'; sites: Float32Array }>) => void) | null;
   postMessage(msg: unknown, transfer: Transferable[]): void;
 }
 const ctx = self as unknown as WorkerScope;
 let hf: HeightField | null = null;
+let terrain: Terrain | null = null;
+let plot: Uint8Array[] = [];
 let villages: number[] = [];
 const pool: ChunkData[] = [];
 
 ctx.onmessage = (e) => {
   const m = e.data;
   if (m.type === 'init') {
-    hf = new HeightField(new Terrain(m.seed, m.heights, []));
+    terrain = new Terrain(m.seed, m.heights, []);
+    hf = new HeightField(terrain);
+    plot = Array.from({ length: 6 }, () => new Uint8Array(m.heights[0].length));
     villages = m.villages;
     return;
   }
   if (m.type === 'terrain') {
     setBuildingSites(m.sites);
-    if (hf) hf.rebuild(new Terrain(0, m.heights, []), m.plot);
+    terrain = new Terrain(0, m.heights, []);
+    plot = m.plot;
+    if (hf) hf.rebuild(terrain, m.plot);
+    return;
+  }
+  if (m.type === 'sites') {
+    setBuildingSites(m.sites);
+    return;
+  }
+  if (m.type === 'region') {
+    setBuildingSites(m.sites);
+    if (!hf || !terrain) return;
+    const n = Math.round(Math.sqrt(terrain.heights[0].length));
+    const w = m.I1 - m.I0 + 1;
+    for (let j = m.J0; j <= m.J1; j++)
+      for (let i = m.I0; i <= m.I1; i++) {
+        terrain.heights[m.face][j * n + i] = m.heights[(j - m.J0) * w + i - m.I0];
+        plot[m.face][j * n + i] = m.plot[(j - m.J0) * w + i - m.I0];
+      }
+    hf.rebuildRegion(terrain, plot, m.face, m.i0, m.j0, m.i1, m.j1);
     return;
   }
   if (m.type === 'recycle') {

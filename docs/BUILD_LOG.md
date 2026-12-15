@@ -4,6 +4,118 @@ Newest entry at the top.
 
 ---
 
+## Step 9b: placing and building Huts, growth and births (2026-12-15)
+
+**What was built.** Live: https://elibarrett11.github.io/SpiritlandstheBeginning/ (shows v9b).
+- **Match start (`?start=match`, the default now)**: your village has the Circle, Campfire, woodpile, 3 small Huts, 12 Kin and 5 wood. `?start=showcase` gives the old full village. The other villages keep their full showcase life. The older tools open with `start=showcase`, so their numbers stay comparable.
+- **Placing (`src/input/buildMode.ts`, `hutGame.ts` PlacementGhost)**:
+  - The build bar is in the Kin panel: Hut (5 wood), with Lodge, Shrine and Lookout greyed with "later". B opens the bar and starts placing.
+  - The ghost is the Hut's 2 x 4 cells plus a door marker, in 8 turns (R / Shift+R / the mouse wheel; the wheel does not zoom while placing). It is green, or red with the reason under the cursor: too steep, water, outside the village area (the friendly area + 20 m), overlapping another building, blocking a walkway, or not enough wood.
+  - Shift-click places several; letting go of Shift ends placing.
+  - Trees on the plot are marked: they are felled first, and their logs go to the site.
+  - Selected Kin build the plot; with none selected, the 3 nearest idle Kin do. Right-click a site = help build. At most 6 builders.
+  - Delete cancels a site: the wood already delivered is carried back to the woodpile.
+- **Building (rules, `src/sim/units.ts`, `buildings.ts`, `wood.ts`; numbers in the `BUILD` table, `src/sim/economy.ts`)**:
+  - Levelling: 240 builder-ticks (the dig clip). The ground moves in 4 steps and is re-read only round the plot.
+  - Then 4 stages needing 1 / 1 / 2 / 1 logs (footings, frame, walls, roof). One Kin takes ~40 s of work; 6 Kin are ~3.5x faster (crew rate 100/180/240/290/325/350).
+  - Logs from choppers go to the nearest site within 40 m that still needs wood; spare logs go to the woodpile. Builders who are short fetch from the woodpile. A site with no wood waits; its builders stand by.
+  - The work uses the hammer, lift and tie clips. Logs wait in a small pile at the site (up to 6 shown).
+  - A finished Hut gets its dye, door hanging and smoke. Homeless Kin move in, and idle Kin go back to village life.
+- **Housing, births, growth**:
+  - Small / medium / large Huts house 4 / 7 / 10.
+  - A lived-in Hut adds a Kin every 40 / 30 / 20 s while the tribe is below housing + 2 and below 100. The newborn steps out of the door, the door hanging swings, and people near sometimes wave. It stays if the Hut has room; otherwise it moves to the nearest Hut with room. (At first only full Huts gave births, but once the Huts had grown nobody was full any more and births stopped for good: a shot run showed it, and a test now guards it.)
+  - A Hut grows by itself: S→M after 60 s full with 4 logs on the woodpile, M→L after 90 s full with 6 logs. Its residents come out to build it. "Needs wood" shows in its panel when the woodpile is short.
+  - Busy village (Settings, off by default): on, idle Kin build plots and chop when there is no wood.
+- **Interface (`src/ui/hud.ts`, `hutPanel.ts`, `settingsMenu.ts`, icons in `icons.ts`)**:
+  - Top bar: wood, "Kin 23 / 28" (Kin / housing), idle Kin, a settings gear.
+  - The Kin panel: a live 3D portrait of the first selected Kin, what it is doing ("Carrying a log to the new Hut", "Levelling the plot", ...), the order buttons and the build bar.
+  - Clicking a Hut shows a ring and the Hut panel: state, residents, next birth, growth, wood, "needs wood" and Cancel (Del) for sites.
+  - Settings menu (Esc when nothing else is open): Busy village, Edge scrolling (saved), Full screen. There was no art/u1 branch, so the icons are drawn in code.
+- **Portrait (`src/render/portrait.ts`)**: the selected Kin drawn alone (same posed meshes, its own light) into a 128 px target 4 times a second and read back. 0.004–0.015 ms CPU a frame (budget 0.3).
+- **Ground (`terrainMath.ts`, `terrain.ts`, `terrainWorker.ts`)**:
+  - A levelling step re-reads only its region of the height field, in the page and in the workers: 0.1–0.5 ms, down from 9 ms for a full rebuild. Placing or removing a plot only resends the trampled-earth list.
+  - **Bug fixed on the way (pre-existing):** a drawn ground chunk marked for a rebuild was queued and then dropped in the same frame, so it never rebuilt. Since step 6b, trampled earth never appeared round plots placed after loading. Stale chunks now stay wanted until rebuilt.
+- Budget overlay: `Ground redo` 1.0 ms, `Portrait` 0.3 ms. Tool hooks: `__game.village` (state, findPlots, place, build, cancel, setBusy, setup, addWood, startPlacing, stopPlacing, ghost, selectHut, settings, ruleTimes, groupSet, groundRedo, earth, snapHuts). Tools: `npm run perf:9b`, `npm run shots:9b`. Version v9b.
+
+**Tests:** `npm test` **202 of 202 pass** (27 files). New `test/huts9b.test.ts` (13):
+- Placement: slope, water, the village area, overlap and the walkway.
+- 5 wood finishes a small Hut (with 4 it waits at the roof).
+- One Kin builds in ~40 s; six are ~3.5x faster.
+- Plot trees are felled first, their logs go to the site, and the stumps are dug out.
+- Cancel carries the wood back.
+- No Kin lives in two Huts and no Hut is over capacity; births stop below housing + 2 and at the cap.
+- A birth every 40 s from a full small Hut.
+- After every Hut has grown (none full), births go on until housing + 2.
+- Growth needs the full time and the wood.
+- With Busy off, idle Kin never work on their own.
+- A replayed command list gives the same checksums.
+- The economy: from the match start, a scripted player (build when wood allows, 3–6 choppers) reaches **40 Kin at 8.04 min** of game time, with wood conserved. Curve (min: Kin / housing / wood): 0: 12/0/5 · 1: 14/12/2 · 2: 18/16/3 · 3: 22/20/3 · 4: 25/23/1 · 5: 29/27/5 · 6: 29/27/1 · 7: 36/34/3 · 8: 38/38/3 · 9: 40/38/1. Housing is what holds it back: births stop at housing + 2 until the next Hut is done.
+- A region re-read gives the same height field as a full rebuild.
+
+**Ctrl+1-9 result: fallback used.** I could not test Ctrl+1-9 in a real window. Playwright sends keys straight to the page, past Chrome's own shortcuts, and computer use can only look at browsers, not type into them. Chrome keeps Ctrl+1-8 for tab switching in a normal window, so both ways are in:
+- Alt+1-9 also sets a group.
+- The Full screen button (Settings) calls `navigator.keyboard.lock` on the digit keys, so Chrome hands Ctrl+1-9 to the page in full screen.
+
+Both record what set the group (`__game.village.groupSet()`). Please try Ctrl+1 in a window and in full screen with F3 open.
+
+**Perf** (RTX 4070 Ti SUPER, WebGPU, 2560 x 1440; the Steam client was running, idle).
+
+*The step 9b scene* (`npm run perf:9b` → `docs/perf/step-09b-scene.json`):
+- 400 units: your village with 9 Huts and 56 Kin, the other three villages living (115 each).
+- 8 new plots built by 30 Kin, 20 chopping, the start Huts growing.
+- 70 s of real play before measuring (births happen then: 44 → 56 Kin), then 8 s a view.
+- Measured after the ground fix and before the births fix. That fix only changes which Huts count down to a birth; the per-tick work is the same loop.
+
+| view | fps | worst frame ms | GPU ms | rules ms/tick avg / worst | Huts building / growing |
+|---|---|---|---|---|---|
+| closest, 10:00 | 59.95 | 16.8 | 7.37 | 2.00 / 4.9 | 8 / 9 |
+| mid (70 m), 10:00 | 59.95 | 17.0 | 6.05 | 2.15 / 4.8 | 7 / 9 |
+| planet, 10:00 | 59.95 | 16.8 | 4.57 | 2.10 / 3.5 | 5 / 9 |
+| closest, 21:00 | 59.95 | 16.8 | 7.61 | 2.36 / 4.1 | 5 / 9 |
+| mid, 21:00 | 58.31 | 233.6 (1 frame) | 6.22 | 2.47 / **5.3** | 5 / 9 |
+| planet, 21:00 | 59.95 | 16.8 | 4.58 | 2.17 / 3.6 | 3 / 9 |
+
+- The one 234 ms frame did 11 ms of work itself; the stall was outside the game (browser or OS).
+- Portrait 0.004–0.015 ms; ground redo 0.1–0.4 ms; Buildings 0.08 ms; Units 1.1–2.7 ms.
+- The rules' worst tick was 5.3 ms once (target < 5; avg ~2.2 ms). It happens when many builders and haulers look for work in the same tick; I did not chase it further.
+
+*Earlier run of the scene:* 1–3 frames of 33–67 ms a view. The tool had fast-forwarded 650 ticks at once just before measuring, filling the heap, and the garbage collector then paused measured frames. Now the scene plays 70 s in real time first.
+
+*`npm run perf`* (`docs/perf/step-09b.json`, showcase village, 400 stand-ins):
+- 59.95 fps, worst frame 16.8 ms, GPU 6.9 ms; Kin GPU 4.6 ms close / 5.1 crowd.
+- Flight: 59.77 fps, 1% low 46.1. 11 of 6,827 frames were over 20 ms:
+  - 8 at 10 m in pass 1, with 15–24 ms of main-thread work (render 12–14 ms, no uploads or new meshes);
+  - 3 outside the game, up to 183.5 ms.
+- A rerun of the same flight alone (3 passes, after the change below) had **0 frames over 20 ms**, CPU p99 10–11 ms.
+
+*`npm run perf:night`* (`docs/perf/step-09b-night.json`):
+- closest 59.84 fps (one 33.4 ms frame), GPU 9.99 ms;
+- mid 59.95 / 16.8 ms / 6.36;
+- planet 59.95 / 17 / 4.72;
+- flight 59.87 fps, 2 frames over 20 ms (33 and 50 ms, both while new chunks uploaded).
+
+**Shots** (`docs/shots/step-09b/`, `npm run shots:9b`):
+- Stills: `ghost-valid.png`, `ghost-invalid.png` (red, "Overlapping another building"), `levelling.png`, `stage-footings.png`, `stage-frame.png`, `stage-walls.png`, `stage-roof.png`, `hut-small.png`, `hut-medium.png`, `hut-large.png`, `hut-panel.png`, `portrait.png`, `village-40-day.png`, `village-40-2100.png`.
+- **Videos** (1280 x 720): `video-build-hut.webm`, `video-grow.webm`, `video-birth.webm`, `video-village-12min.webm` (the scripted player from the match start, sped up; it ends at 52 Kin / 50 housing. Kin / housing by minute: 1: 14/12 · 2: 17/16 · 3: 18/20 · 4: 22/20 · 5: 29/27 · 6: 32/31 · 7: 33/31 · 8: 37/35 · 9: 40/39 · 10: 44/43 · 11: 48/46 · 12: 52/50).
+
+**Decisions for Elliott to check**
+- Births come from any lived-in Hut (not only full ones), at its size's rate; the tribe still stops at housing + 2 and at 100.
+- Busy village off: a growing Hut's own residents still come out to build it (growth is automatic, not an order).
+- Homeless Kin (born when every Hut is full) sleep in one of the village's Huts, picked by a hash, until a Hut has room.
+- Levelling = 240 builder-ticks in 4 visible steps, linear in builders (no diminishing returns, unlike building).
+- Cancel carries back only the wood already delivered; logs on the way are put on the woodpile.
+- Ctrl+1-9: Alt+1-9 fallback and full-screen keyboard lock (above).
+- The perf scene gives your village 6 extra small Huts with `setupVillage` (not built) to reach 400 units with births, building and growth at once.
+- The Huts' inside floor still shows pure black while building (as in step 6b's stage sheet). Most likely the floor's darkening is worked out for the finished Hut. Not changed in this step.
+
+| time (min, approximate) | reading/planning | placement | building rules | housing/growth/births | visuals | interface + portrait | tests | shots/perf | fixing | total |
+|---|---|---|---|---|---|---|---|---|---|---|
+| | 35 | 70 | 110 | 65 | 90 | 100 | 50 | 100 | 95 | 715 |
+
+Wasted time: about 40 min on the scene's 33–67 ms frames, which the perf tool itself caused (fast-forwarding into a garbage collection); about 30 min tracking the trampled-earth bug through the workers before finding it in the chunk queue; one extra shots run after the births fix.
+
+---
+
 ## Step 9a: commanding Kin, chopping and carrying wood (2026-12-15)
 
 **What I found first (part 0).** Orders already went through `world.issue` (a command queue applied at tick + 1, in the checksum); the 7b move order steered straight at its target with no pathfinding; the 7c `DO_CHOP` action played the chop clip at a tree but changed nothing; the 7c carry clips and log bundle existed (`toggleCarry`); the 6b kit had log piles; trees were one BatchedMesh per species with impostors, no per-tree state. There was no `art/u1-interface` branch (checked after `git fetch`), so the interface icons and panels are drawn in code, kept in one place (`src/ui/icons.ts`, the CSS block in `style.css`). The player is village 0 (tribe 0, Bison).

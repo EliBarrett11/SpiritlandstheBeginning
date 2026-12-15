@@ -10,7 +10,7 @@ import { R } from './terrainMath';
 import { applyLayers, applyLook, blendPose, legacyBlendPose, halfToFloat, linkRatios, qmul, qrot, skeleton, type KinAnim, type Layers, type Q4, type Skeleton, type V3 } from './kinPose';
 import { ROLE_EMBER, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
 import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT, EVE_WATCH } from '../sim/units';
-import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_CHOP, REACT_BLOCK, type Unit } from '../sim/units';
+import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_BUILD, ORDER_CHOP, REACT_BLOCK, type Unit } from '../sim/units';
 import { faceDown, mixPoses, movePose, ragdollPose, startRagdoll, stepRagdoll, type Ragdoll } from './kinRagdoll';
 import { chopPlacement, lowPoints, propTip, tipTrack, type Placement } from './kinProps';
 import { KinFx } from './kinFx';
@@ -902,6 +902,23 @@ export class KinView {
         this.gearShadow.push(shadows);
       }
     }
+    // Step 9b: the portrait: per body, one instance of the posed mesh (its geometry and material shared), alone in
+    // its own scene; the person's instance row is copied in as the crowd is written.
+    for (let b = 0; b < nb; b++) {
+      const src = this.batches[b][0];
+      const geom = new THREE.InstancedBufferGeometry();
+      geom.setIndex(src.geom.getIndex());
+      for (const nm of ['position', 'normal', 'uv', 'kA', 'kS', 'bI', 'bW']) geom.setAttribute(nm, src.geom.getAttribute(nm));
+      const inst = new THREE.InstancedInterleavedBuffer(new Float32Array(INST_STRIDE), INST_STRIDE, 1);
+      INST.forEach((nm, k) => geom.setAttribute(nm, new THREE.InterleavedBufferAttribute(inst, 4, k * 4)));
+      geom.instanceCount = 1;
+      const mesh = new THREE.Mesh(geom, src.mesh.material);
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      mesh.name = `kin-portrait-${b}`;
+      this.portraitScene.add(mesh);
+      this.portraitMeshes.push({ mesh, inst });
+    }
     // Far: a simple figure per person in the tribe's colour (planet zoom).
     const fig = new THREE.CapsuleGeometry(0.2, 1.3, 3, 8, 1);
     fig.translate(0, 0.86, 0);
@@ -1006,9 +1023,25 @@ export class KinView {
   }
 
   /** People this frame: from the rules (interpolated between ticks) and the viewer's person. */
+  /** Step 9b: the person shown in the selection panel's portrait (always at full detail), or -1. */
+  portraitId = -1;
+  /** Step 9b: the portrait's scene (the person alone; the portrait adds its own lights) and where the person stands. */
+  readonly portraitScene = new THREE.Scene();
+  private readonly portraitMeshes: { mesh: THREE.Mesh; inst: THREE.InstancedInterleavedBuffer }[] = [];
+  readonly portraitAt = { ok: false, feet: new THREE.Vector3(), up: new THREE.Vector3(), fwd: new THREE.Vector3(), height: 1.75 };
+
+  /** Step 9b: a birth: people standing near (within r m of a world point) sometimes wave (1 in 2). */
+  waveNear(at: THREE.Vector3, r: number): void {
+    for (const p of this.people.values()) {
+      if (p.ov || p.ust !== ALIVE || p.speed > 0.3 || p.feet.distanceToSquared(at) > r * r) continue;
+      if (Math.random() < 0.5) p.ov = { name: 'wave', t: Math.random() * 0.4 };
+    }
+  }
+
   update(units: readonly Unit[], tick: number, alpha: number, camera: THREE.Camera, dt: number): void {
     const t0 = performance.now();
     this.frameNo++;
+    this.portraitAt.ok = false;
     this.markerT += dt;
     this.marker.visible = this.markerT < 1.6;
     if (this.marker.visible) {
@@ -1154,7 +1187,8 @@ export class KinView {
         lod = k;
         break;
       }
-      const forced = p.id === -1 && this.viewer && this.viewer.lod >= 0 ? this.viewer.lod : -1;
+      // Step 9b: the portrait's person is always drawn at full detail (posed), wherever the camera is.
+      const forced = p.id === -1 && this.viewer && this.viewer.lod >= 0 ? this.viewer.lod : p.id === this.portraitId ? 0 : -1;
       const levels = this.lvSlots;
       let nLv = 1;
       if (forced >= 0) this.setLv(0, forced, 1, 0);
@@ -1204,6 +1238,7 @@ export class KinView {
         }
         const fv = p.fadeMul < 0.999 && nLv === 1 ? Math.max(0.001, p.fadeMul * 0.999) : fade + other;
         this.write(b, p, q, iA, fv);
+        if (slot === 0 && p.id === this.portraitId && p.id >= 0) this.portraitRow(b, p);
         // Step 7e: the gear over the body, same pose.
         if (p.drawRole > 0 && this.gearBatches.length) {
           const g = this.gearBatches[p.look.body][p.drawRole - 1][slot];
@@ -1527,8 +1562,9 @@ export class KinView {
       p.eveStance = eveSt;
     }
     // Step 9a: a Chop order chops like the 7c action (and bucks a fallen trunk with downward blows).
-    const act = u.order === ORDER_ACT || u.order === ORDER_CHOP ? u.act : eve === EVE_DANCE && u.acting ? DO_DANCE : 0;
-    p.buck = u.order === ORDER_CHOP && u.tree >= 0 && this.treeFallen(u.tree);
+    // Step 9b: builders dig (levelling), hammer, lift and tie (building), and chop a plot's trees, like the 7c actions.
+    const act = u.order === ORDER_ACT || u.order === ORDER_CHOP || u.order === ORDER_BUILD ? u.act : eve === EVE_DANCE && u.acting ? DO_DANCE : 0;
+    p.buck = (u.order === ORDER_CHOP || u.order === ORDER_BUILD) && u.tree >= 0 && u.act === DO_CHOP && this.treeFallen(u.tree);
     p.logKind = u.log;
     if (act !== p.act) {
       // Leaving prayer: rise (unless walking off at once); starting it: kneel first.
@@ -2213,6 +2249,25 @@ export class KinView {
   /** Step 7c: build this frame's crowd poses (call after update, before rendering). */
   computePoses(renderer: THREE.WebGPURenderer): void {
     if (this.gpu && this.jobN) renderer.compute(this.gpu.node);
+  }
+
+  /** Step 9b: copies the portrait person's just-written instance row into its portrait mesh (fully shown). */
+  private portraitRow(b: Batch, p: Person): void {
+    const A = b.inst.array as Float32Array;
+    const o = (b.n - 1) * INST_STRIDE;
+    for (let k = 0; k < this.portraitMeshes.length; k++) this.portraitMeshes[k].mesh.visible = k === p.look.body;
+    const pm = this.portraitMeshes[p.look.body];
+    const P = pm.inst.array as Float32Array;
+    for (let k = 0; k < INST_STRIDE; k++) P[k] = A[o + k];
+    // Fully shown (no level cross-fade): keep the stride and log bits, fade 1.
+    P[15] = A[o + 15] - (A[o + 15] % 2) + 1;
+    pm.inst.needsUpdate = true;
+    const at = this.portraitAt;
+    at.ok = true;
+    at.feet.copy(p.feet);
+    at.up.copy(p.dir);
+    at.fwd.copy(p.head);
+    at.height = this.manifest.bodies[p.look.body].height;
   }
 
   private write(b: Batch, p: Person, q: THREE.Quaternion, iA: number[], fade: number): void {

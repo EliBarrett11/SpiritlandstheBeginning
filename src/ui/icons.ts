@@ -44,3 +44,23 @@ export const CURSOR_CHOP = cursor(
     `<path d="M17 5.5c3.6-2 8-.6 9 3.4l-6.4 5-5-3.9z" fill="#8f8a80" stroke="${DARK}" stroke-width="1.8"/>`,
   4, 28, 'pointer',
 );
+
+/** Step 9b: a small round Hut (the build bar's Hut). */
+export const ICON_HUT = svg(`<path d="M3 19.5c0-6 4-10.5 9-10.5s9 4.5 9 10.5z"/><path d="M10.2 19.5v-4.2a1.8 1.8 0 0 1 3.6 0v4.2"/><path d="M9 9.6L12 4l3 5.6" stroke-width="1.3"/>`);
+/** Step 9b: a mallet: building. */
+export const ICON_BUILD = svg(`<path d="M5 20l8.5-8.5"/><rect x="11.5" y="3.5" width="9" height="5.5" rx="1.2" transform="rotate(45 16 6.25)" fill="${INK}" fill-opacity=".25"/>`);
+/** Step 9b: later buildings (greyed in the build bar): a long lodge, a shrine stone, a lookout. */
+export const ICON_LODGE = svg(`<path d="M2.5 18.5c1-5 4.5-8.5 9.5-8.5s8.5 3.5 9.5 8.5z"/><path d="M6 18.5v-3M18 18.5v-3"/>`);
+export const ICON_SHRINE = svg(`<path d="M8 20.5l1-13 3-3 3 3 1 13z"/><path d="M5.5 20.5h13"/><circle cx="12" cy="11" r="1.6"/>`);
+export const ICON_LOOKOUT = svg(`<path d="M8 21l2-12M16 21l-2-12M9.2 14h5.6"/><path d="M6.5 9h11l-5.5-5z"/>`);
+/** Step 9b: settings (a carved disc with notches). */
+export const ICON_SETTINGS = svg(`<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>`);
+/** Step 9b: a cradle (births). */
+export const ICON_BIRTH = svg(`<path d="M4 12h16c0 4.4-3.6 7-8 7s-8-2.6-8-7z"/><circle cx="9.5" cy="9" r="2"/><path d="M6 21l2-2M18 21l-2-2"/>`);
+
+/** Step 9b: over a Hut site with Kin selected: the mallet. */
+export const CURSOR_BUILD = cursor(
+  `<path d="M5 28L17 16" stroke="${DARK}" stroke-width="5"/><path d="M5 28L17 16" stroke="#c9a878" stroke-width="2.6"/>` +
+    `<rect x="15" y="3" width="13" height="8" rx="2" transform="rotate(45 21.5 7)" fill="#9a7b58" stroke="${DARK}" stroke-width="1.8"/>`,
+  4, 28, 'pointer',
+);

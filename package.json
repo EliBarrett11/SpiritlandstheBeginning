@@ -22,6 +22,8 @@
     "shots:viewer": "npm run build && node tools/shots-viewer.mjs",
     "perf:night": "npm run build && node tools/perf-night.mjs",
     "perf:wood": "npm run build && node tools/perf-wood.mjs",
+    "perf:9b": "npm run build && node tools/perf-9b.mjs",
+    "shots:9b": "npm run build && node tools/shots-9b.mjs",
     "shots:wood": "npm run build && node tools/shots-wood.mjs",
     "shots:night": "npm run build && node tools/shots-night.mjs"
   },
