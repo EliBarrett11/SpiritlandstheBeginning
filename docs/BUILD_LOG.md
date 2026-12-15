@@ -118,7 +118,7 @@ Newest entry at the top.
 - The Shade lodge's plot gets only faint trampled earth, so it hides better. It is still selectable at its full plot.
 - The floor fix removes the Hut's floor disc altogether: the planet's own levelled ground shows inside. At night the inside is as dark as the ground outside, not black.
 - The pathfinder budget is now 2500 expansions a tick (was 6000). A long path can take a few more ticks to find; I saw no stuck Kin in the shots or the video.
-- `npm test` runs `test/tick10a.test.ts` in a second pass so its wall-clock check isn't disturbed by other test files. It has 2 retries for a busy machine.
+- `npm test` runs `test/tick10a.test.ts` in a second pass so its wall-clock check isn't disturbed by other test files. It has 2 retries for a busy machine. On the deploy build (GitHub, `CI` set) the runner is 2–3x slower (it measured 6–7 ms worst), so there the check is a loose 16 ms regression bound; the 4 ms rule is checked here on the speed-test PC.
 - The building viewer uses the Hut's old spot for Huts (so before/after shots match 9b) and a separate spot that fits every lodge.
 
 | time (min, approximate) | reading/planning | lodge models | rules | interface | leftovers | tests | shots/perf | fixing | total |
