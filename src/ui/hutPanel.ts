@@ -1,4 +1,13 @@
-import { ICON_BIRTH, ICON_BUILD, ICON_HUT, ICON_KIN, ICON_WOOD } from './icons';
+import { ICON_BIRTH, ICON_BUILD, ICON_HUT, ICON_KIN, ICON_RALLY, ICON_TRAIN, ICON_WOOD } from './icons';
+
+/** Step 10b: one Kin in a lodge's training line (its small portrait). */
+export interface LineKin {
+  id: number;
+  inside: boolean;
+  skin: string;
+  hair: string;
+  man: boolean;
+}
 
 /** Step 9b: what the selected Hut's panel shows (worked out by the input from the rules). */
 export interface HutInfo {
@@ -15,10 +24,50 @@ export interface HutInfo {
   wood: string;
   needsWood: boolean;
   builders: number;
-  /** Delete cancels it (a plot or unfinished Hut). */
+  /** Delete cancels it (a plot or unfinished Hut; step 10b: the last in a lodge's line). */
   canCancel: boolean;
-  /** Step 10a: set for a warrior lodge: what it trains, and whether it is finished (the Train button, greyed). */
-  lodge?: { trains: string; ready: boolean };
+  /** Step 10a: set for a warrior lodge: what it trains, and whether it is finished. Step 10b: its training. */
+  lodge?: {
+    trains: string;
+    ready: boolean;
+    train?: { line: LineKin[]; max: number; progress: number; left: string; rally: string; made: number };
+  };
+}
+
+/** A queued Kin's small portrait: head and shoulders in their skin and hair, drawn in code (2D). */
+function drawFace(c: HTMLCanvasElement, k: LineKin): void {
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  const W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H);
+  const bg = g.createRadialGradient(W / 2, H * 0.35, 2, W / 2, H / 2, W * 0.7);
+  bg.addColorStop(0, '#3a2a1c');
+  bg.addColorStop(1, '#120b07');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+  // Shoulders (a hide wrap), neck, head, hair.
+  g.fillStyle = '#5a4130';
+  g.beginPath();
+  g.ellipse(W / 2, H * 1.02, W * 0.42, H * 0.3, 0, Math.PI, 0);
+  g.fill();
+  g.fillStyle = k.skin;
+  g.fillRect(W * 0.44, H * 0.52, W * 0.12, H * 0.2);
+  g.beginPath();
+  g.ellipse(W / 2, H * 0.44, W * 0.17, H * 0.21, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = k.hair;
+  g.beginPath();
+  if (k.man) g.ellipse(W / 2, H * 0.32, W * 0.18, H * 0.11, 0, Math.PI, 0);
+  else {
+    g.ellipse(W / 2, H * 0.34, W * 0.2, H * 0.13, 0, Math.PI, 0);
+    g.rect(W * 0.3, H * 0.34, W * 0.06, H * 0.3);
+    g.rect(W * 0.64, H * 0.34, W * 0.06, H * 0.3);
+  }
+  g.fill();
+  if (k.man) {
+    g.beginPath();
+    g.ellipse(W / 2, H * 0.58, W * 0.11, H * 0.07, 0, 0, Math.PI);
+    g.fill();
+  }
 }
 
 /** Step 9b: the selected Hut's panel (bottom, in place of the Kin panel): size, residents, births, growth, wood. */
@@ -29,9 +78,12 @@ export class HutPanel {
   private readonly needEl = document.createElement('div');
   private readonly cancelEl = document.createElement('button');
   private readonly trainEl = document.createElement('button');
+  /** Step 10b: the training line: small portraits (the one inside with a progress ring). */
+  private readonly lineEl = document.createElement('div');
+  private readonly slots: { box: HTMLElement; face: HTMLCanvasElement; ring: SVGCircleElement; id: number; key: string }[] = [];
   private last = '';
 
-  constructor(onCancel: () => void) {
+  constructor(onCancel: () => void, onTrain: () => void = () => {}, onLeave: (id: number) => void = () => {}) {
     this.el.className = 'hud hud-panel hud-wood hut-sel';
     this.el.style.display = 'none';
     this.titleEl.className = 'hud-count';
@@ -55,11 +107,35 @@ export class HutPanel {
     row('growth', ICON_BUILD, 'A Hut full for long enough grows (with wood from the woodpile)');
     row('wood', ICON_WOOD, 'Logs on the site / built in / needed');
     row('trains', ICON_KIN, 'What this lodge trains');
-    // Step 10a: a lodge's Train button: greyed until the training comes (the next step).
-    this.trainEl.className = 'hud-btn hud-later hut-train';
-    this.trainEl.disabled = true;
-    this.trainEl.dataset.tip = 'Training warriors comes in the next step';
-    this.trainEl.innerHTML = '<span class="hud-label">Train</span><span class="hud-soon">next step</span>';
+    // Step 10b: the line (one inside training, up to four waiting outside): click a portrait to send that Kin back.
+    this.lineEl.className = 'lodge-line';
+    for (let k = 0; k < 5; k++) {
+      const box = document.createElement('div');
+      box.className = 'lodge-slot';
+      const face = document.createElement('canvas');
+      face.width = face.height = 40;
+      box.innerHTML = '<svg viewBox="0 0 44 44" class="lodge-ring"><circle cx="22" cy="22" r="20" pathLength="100"/></svg>';
+      box.prepend(face);
+      const ring = box.querySelector('circle') as SVGCircleElement;
+      const slot = { box, face, ring, id: -1, key: '' };
+      box.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (slot.id >= 0) onLeave(slot.id);
+      });
+      this.slots.push(slot);
+      this.lineEl.append(box);
+    }
+    this.el.append(this.lineEl);
+    row('left', ICON_TRAIN, 'Training: one at a time inside; each comes out a warrior');
+    row('rally', ICON_RALLY, 'Where new warriors go: right-click the ground with the lodge selected');
+    // Step 10a: a lodge's Train button. Step 10b: it trains (the nearest idle Kin goes to the line).
+    this.trainEl.className = 'hud-btn hut-train';
+    this.trainEl.dataset.tip = 'Train (T): the nearest idle Kin goes to the line. Or select Kin and right-click the lodge. Time and Kin only, no wood. Up to 5 in line.';
+    this.trainEl.innerHTML = `${ICON_TRAIN}<span class="hud-label">Train</span><kbd>T</kbd>`;
+    this.trainEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onTrain();
+    });
     this.el.append(this.trainEl);
     this.cancelEl.className = 'hud-btn hut-cancel';
     this.cancelEl.innerHTML = '<span class="hud-label">Cancel</span><kbd>Del</kbd>';
@@ -89,10 +165,36 @@ export class HutPanel {
     // A lodge has no residents, births or growth; a Hut trains nobody.
     for (const k of ['res', 'birth', 'growth']) this.rows.get(k)!.parentElement!.style.display = i.lodge ? 'none' : '';
     this.rows.get('trains')!.parentElement!.style.display = i.lodge ? '' : 'none';
+    const t = i.lodge?.train;
     this.trainEl.style.display = i.lodge ? '' : 'none';
+    this.trainEl.disabled = !t;
+    this.trainEl.classList.toggle('hud-later', !t);
+    this.trainEl.dataset.tip = t ? this.trainEl.dataset.tip : 'Train: once the lodge is finished';
+    this.lineEl.style.display = t ? '' : 'none';
+    this.rows.get('left')!.parentElement!.style.display = t ? '' : 'none';
+    this.rows.get('rally')!.parentElement!.style.display = t ? '' : 'none';
+    if (t) {
+      this.rows.get('left')!.textContent = t.made ? `${t.left} · ${t.made} trained here` : t.left;
+      this.rows.get('rally')!.textContent = t.rally;
+      this.slots.forEach((s, k) => {
+        const q = t.line[k];
+        s.id = q ? q.id : -1;
+        s.box.classList.toggle('lodge-empty', !q);
+        s.box.classList.toggle('lodge-in', !!q?.inside);
+        s.box.dataset.tip = q ? (q.inside ? 'Training inside · click to send back to village life' : 'Waiting in line · click to send back to village life') : 'Room in the line';
+        const fk = q ? `${q.skin}|${q.hair}|${q.man}` : '';
+        if (fk !== s.key) {
+          s.key = fk;
+          if (q) drawFace(s.face, q);
+          else (s.face.getContext('2d') as CanvasRenderingContext2D).clearRect(0, 0, 40, 40);
+        }
+        s.ring.style.strokeDasharray = `${q?.inside ? Math.round(t.progress * 100) : 0} 100`;
+      });
+    }
     const w = this.rows.get('wood')!;
     w.textContent = i.wood;
     w.parentElement!.style.display = i.wood ? '' : 'none';
     this.cancelEl.style.display = i.canCancel ? '' : 'none';
+    this.cancelEl.dataset.tip = t ? 'Cancel (Del): the last in line goes back to village life (the one inside comes out still a Kin)' : 'Cancel: the wood goes back to the woodpile, the Kin to village life';
   }
 }

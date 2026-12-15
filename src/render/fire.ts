@@ -175,6 +175,16 @@ export class FireFx {
     this.blazes.push({ at: at.clone(), t: 0, life, size });
   }
 
+  /** Step 10b: something struck by fire smoulders: a few curls of smoke and sparks (no fire spreads). */
+  smoulder(at: THREE.Vector3, n = 6): void {
+    const up = at.clone().normalize();
+    for (let i = 0; i < n; i++) this.smokePuff(at.clone().add(this.rnd(0.35)).addScaledVector(up, 0.2 + Math.random() * 0.4), 0.18, 2.2 + Math.random() * 1.6);
+    for (let i = 0; i < n; i++) {
+      const v = this.rnd(1.5).clone().addScaledVector(up, 1 + Math.random() * 1.5);
+      this.flames.add({ x: at.clone().add(this.rnd(0.3)), v, age: 0, life: 0.6 + Math.random() * 0.6, size: 0.02, grow: 0, c0: EMBER, c1: DEEP, up: -3, drag: 0.8 });
+    }
+  }
+
   /** A burst where a fireball lands. */
   burst(at: THREE.Vector3): void {
     const up = at.clone().normalize();

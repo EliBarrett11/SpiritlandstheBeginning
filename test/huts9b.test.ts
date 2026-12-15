@@ -240,22 +240,24 @@ describe('Step 9b: housing, births and growth', () => {
   });
 
   it('Busy village off: idle Kin never work on their own; on: they build the plot and chop when there is no wood', () => {
-    const run = (busy: boolean): { built: number; chopped: number; b: Building } => {
+    const run = (busy: boolean): { built: number; chopped: number; b: Building; most: number } => {
       const w = matchWorld(1, 12, 0, 0);
       if (busy) w.issue({ kind: 'setBusy', village: 0, on: true });
       w.issue({ kind: 'placeHut', village: 0, ...spot(w), ids: [mine(w)[0].id] });
       w.step();
       // The one builder is sent away: the plot has nobody.
       w.issue({ kind: 'wander', ids: [mine(w)[0].id], on: true });
-      let built = 0, chopped = 0;
+      let built = 0, chopped = 0, most = 0;
       for (let t = 0; t < 1500; t++) {
         w.step();
+        // Step 10b: at 3.3 m/s the Hut is finished and starts growing within the run, so keep the most progress seen.
+        most = Math.max(most, w.buildings.list[w.buildings.list.length - 1].progress);
         for (const u of mine(w)) {
           if (u.order === ORDER_BUILD) built++;
           if (u.order === ORDER_CHOP) chopped++;
         }
       }
-      return { built, chopped, b: w.buildings.list[w.buildings.list.length - 1] };
+      return { built, chopped, b: w.buildings.list[w.buildings.list.length - 1], most };
     };
     const off = run(false);
     expect(off.built).toBe(0);
@@ -263,7 +265,7 @@ describe('Step 9b: housing, births and growth', () => {
     const on = run(true);
     expect(on.built).toBeGreaterThan(0);
     expect(on.chopped).toBeGreaterThan(0);
-    expect(on.b.progress).toBeGreaterThan(0);
+    expect(on.most).toBeGreaterThan(0);
   });
 
   it('a recorded command list replayed gives the same checksums', () => {

@@ -67,8 +67,8 @@ describe('Kin rules (step 7b)', () => {
     expect(cm(report.minPair)).toBeGreaterThanOrEqual(58);
   });
 
-  it('jogs at 2.5 m/s on the flat when ordered (step 7b2: every order runs)', () => {
-    expect(cm(UNIT_RULES.walk)).toBeCloseTo(25, 0);
+  it('jogs at 3.3 m/s on the flat when ordered (step 7b2: every order runs; step 10b: 3.3, from 2.5)', () => {
+    expect(cm(UNIT_RULES.walk)).toBeCloseTo(33, 0);
     const w = new World(1);
     w.issue({ kind: 'spawnKin', village: 0, count: 1 });
     w.step();
@@ -82,8 +82,8 @@ describe('Kin rules (step 7b)', () => {
     }
     const metres = cm(dist(u.p, start)) / 100;
     console.log(`one Kin walked ${metres.toFixed(2)} m in 3 s`);
-    // 3 s at 2.5 m/s, less the start (0.4 s to full speed), the turn and any slope or obstacle.
-    expect(metres).toBeGreaterThan(5);
-    expect(metres).toBeLessThan(7.6);
+    // 3 s at 3.3 m/s, less the start (about 0.5 s to full speed), the turn and any slope or obstacle.
+    expect(metres).toBeGreaterThan(6.6);
+    expect(metres).toBeLessThan(10);
   });
 });

@@ -141,10 +141,29 @@ describe('Step 9a: commands, chopping and wood', () => {
     w.step();
     const P = w.units.paths;
     const g = w.units.graph;
+    // Step 10b: a footprint's inside points (corners of three or four of its cells) are never on a path, and no step
+    // cuts across one of its cells or runs between two of them (its outer corners are walkable: walkways between
+    // buildings work).
     const footprint = new Set<number>();
+    const cells = new Set<string>();
+    for (const b of w.buildings.list) for (let k = 0; k < b.cells.length; k += 2) cells.add(`${b.face}:${b.cells[k]}:${b.cells[k + 1]}`);
+    const has = (f: number, i: number, j: number): boolean => cells.has(`${f}:${i}:${j}`);
     for (const b of w.buildings.list)
       for (let k = 0; k < b.cells.length; k += 2)
-        for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) footprint.add(g.idOf[b.face][pointIndex(b.cells[k] + di, b.cells[k + 1] + dj)]);
+        for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+          const i = b.cells[k] + di, j = b.cells[k + 1] + dj;
+          if ((has(b.face, i, j) ? 1 : 0) + (has(b.face, i - 1, j) ? 1 : 0) + (has(b.face, i, j - 1) ? 1 : 0) + (has(b.face, i - 1, j - 1) ? 1 : 0) >= 3)
+            footprint.add(g.idOf[b.face][pointIndex(i, j)]);
+        }
+    const N1 = g.idOf[0].length === 0 ? 0 : Math.round(Math.sqrt(g.idOf[0].length));
+    const cuts = (a: number, c: number): boolean => {
+      if (g.face[a] !== g.face[c]) return false;
+      const f = g.face[a];
+      const ai = g.idx[a] % N1, aj = Math.trunc(g.idx[a] / N1), ci = g.idx[c] % N1, cj = Math.trunc(g.idx[c] / N1);
+      const mi = Math.min(ai, ci), mj = Math.min(aj, cj);
+      if (ai !== ci && aj !== cj) return has(f, mi, mj);
+      return aj === cj ? has(f, mi, aj - 1) && has(f, mi, aj) : has(f, ai - 1, mj) && has(f, ai, mj);
+    };
     // Paths from round every village to its woodpile and to points across the planet.
     let checked = 0, deepSeen = 0, crossed = 0;
     for (let v = 0; v < w.terrain.villages.length; v++) {
@@ -164,6 +183,7 @@ describe('Step 9a: commands, chopping and wood', () => {
           if (w.terrain.heights[g.face[p]][g.idx[p]] < -PATHING.deepCm) deepSeen++;
           if (footprint.has(p)) crossed++;
         }
+        for (let k = 0; k + 1 < path.length; k++) if (cuts(path[k], path[k + 1])) crossed++;
       }
       P.release(s);
     }

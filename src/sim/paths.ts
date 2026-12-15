@@ -15,7 +15,10 @@
  * A blocked start or goal is still allowed as an end of a path (someone standing in a doorway can walk out).
  */
 import { isqrt, pointIndex, SPHERE_UNITS } from './cube';
-import { PLANET_RADIUS_M } from './planetConstants';
+import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
+
+/** Step 10b: a cell's key in a face's occupied set (j * CELLS_ROW + i). */
+const CELLS_ROW = GRID_N + 2;
 import { PATHING } from './economy';
 
 /** What the pathfinder needs of the point graph (units.ts PointGraph). */
@@ -153,6 +156,7 @@ export class PathFinder {
     this.blockedBy = new Int32Array(g.count);
     this.stepLen = new Int32Array(g.nList.length);
     this.stepCm = new Int32Array(g.nList.length);
+    this.edgeBlocked = new Uint8Array(g.nList.length);
     for (let a = 0; a < g.count; a++)
       for (let k = g.nStart[a]; k < g.nStart[a + 1]; k++) {
         const b = g.nList[k];
@@ -186,12 +190,50 @@ export class PathFinder {
       }
     }
     for (let p = 0; p < g.count; p++) B[p] = by[p] === -1 ? 0 : 1;
+    // Step 10b: a footprint blocks the points inside it (corners shared by three or four of its cells) and the steps
+    // that cut across one of its cells or run between two of them. Its outer corners stay walkable: before, every
+    // corner was blocked, so a one-cell walkway between two buildings had no walkable point and paths could not
+    // get through a built-up village.
+    const E = this.edgeBlocked;
+    for (const k of this.edgeSet) E[k] = 0;
+    this.edgeSet.length = 0;
+    const occ = new Map<number, Set<number>>();
+    for (const f of footprints) {
+      let set = occ.get(f.face);
+      if (!set) occ.set(f.face, (set = new Set()));
+      for (let k = 0; k < f.cells.length; k += 2) set.add(f.cells[k + 1] * CELLS_ROW + f.cells[k]);
+    }
+    const has = (set: Set<number>, i: number, j: number): boolean => i >= 0 && j >= 0 && set.has(j * CELLS_ROW + i);
+    const ij = (pt: number): [number, number] => [g.idx[pt] % (GRID_N + 1), Math.trunc(g.idx[pt] / (GRID_N + 1))];
     for (const f of footprints) {
       const ids = g.idOf[f.face];
+      const set = occ.get(f.face) as Set<number>;
       for (let k = 0; k < f.cells.length; k += 2)
-        for (let dj = 0; dj <= 1; dj++) for (let di = 0; di <= 1; di++) B[ids[pointIndex(f.cells[k] + di, f.cells[k + 1] + dj)]] = 1;
+        for (let dj = 0; dj <= 1; dj++)
+          for (let di = 0; di <= 1; di++) {
+            const i = f.cells[k] + di, j = f.cells[k + 1] + dj;
+            const a = ids[pointIndex(i, j)];
+            const n = (has(set, i, j) ? 1 : 0) + (has(set, i - 1, j) ? 1 : 0) + (has(set, i, j - 1) ? 1 : 0) + (has(set, i - 1, j - 1) ? 1 : 0);
+            if (n >= 3) B[a] = 1;
+            if (g.face[a] !== f.face) continue;
+            for (let e = g.nStart[a]; e < g.nStart[a + 1]; e++) {
+              const b = g.nList[e];
+              if (g.face[b] !== f.face || E[e]) continue;
+              const [ai, aj] = ij(a), [bi, bj] = ij(b);
+              const mi = Math.min(ai, bi), mj = Math.min(aj, bj);
+              const cut = ai !== bi && aj !== bj ? has(set, mi, mj) : aj === bj ? has(set, mi, aj - 1) && has(set, mi, aj) : has(set, ai - 1, mj) && has(set, ai, mj);
+              if (cut) {
+                E[e] = 1;
+                this.edgeSet.push(e);
+              }
+            }
+          }
     }
   }
+
+  /** Step 10b: steps (neighbour entries) a footprint cuts, and the ones set (cleared on the next call). */
+  private readonly edgeBlocked: Uint8Array;
+  private readonly edgeSet: number[] = [];
 
   /** Step 10a: what blocks point p for the cached base (see setBlocked). */
   private readonly blockedBy: Int32Array = new Int32Array(0);
@@ -318,7 +360,7 @@ export class PathFinder {
         const q = g.nList[k];
         if (ws.stamp[q] === ws.gen && ws.closed[q]) continue;
         if (B[q] && !(startSet.length && binHas(startSet, q))) continue;
-        if (this.steep(p, q, k)) continue;
+        if (this.edgeBlocked[k] || this.steep(p, q, k)) continue;
         // Walking q -> p costs the step, more when p is in water (the cost of entering p).
         const c = ws.cost[p] + (wade ? Math.trunc((this.stepLen[k] * PATHING.wadeCostPct) / 100) : this.stepLen[k]);
         if (ws.stamp[q] !== ws.gen) {

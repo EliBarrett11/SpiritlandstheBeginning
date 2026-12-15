@@ -148,7 +148,11 @@ describe('Step 10a: lodge rules', () => {
     const b = placeLodge(w, LODGE_SHADE, ids.slice(6, 12), lodgeSpot(w, LODGE_SHADE, 0, 3));
     w.issue({ kind: 'chop', ids: ids.slice(12, 16), tree: nearestTree(w) });
     for (let t = 0; t < 4000; t++) {
-      if (t === 700) w.issue({ kind: 'cancelSite', id: b.id });
+      // Step 10b: Kin run at 3.3 m/s, so the Shade lodge is cancelled earlier (at 700 it was already finished).
+      if (t === 350) {
+        expect(w.units.siteOpen(b), 'still a site when cancelled').toBe(true);
+        w.issue({ kind: 'cancelSite', id: b.id });
+      }
       w.step();
       const [x, z] = woodBalance(w);
       expect(z, `tick ${t}`).toBe(x);

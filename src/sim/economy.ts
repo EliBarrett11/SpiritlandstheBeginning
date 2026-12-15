@@ -39,8 +39,8 @@ export const ECONOMY = {
   pileStack: 60,
   /** Orders a Kin can queue with Shift. */
   queueMax: 8,
-  /** Every order runs at the 7b2 jog (2.5 m/s, MATCH_SCALE.kinWalkCmPerTick). */
-  orderSpeedCmPerTick: 25,
+  /** Every order runs at the jog (step 10b: 3.3 m/s, MATCH_SCALE.kinWalkCmPerTick). */
+  orderSpeedCmPerTick: 33,
 } as const;
 
 /**
@@ -117,4 +117,58 @@ export const BUILD = {
   busyEvery: 10,
   /** Haulers (a cancelled site's wood back to the woodpile) pick up logs within this of the site (cm). */
   haulReachCm: 1500,
+} as const;
+
+/**
+ * Step 10b: training warriors at the four lodges, warrior orders and practice on straw dummies. Integers only; times in
+ * 10 Hz ticks, lengths in cm. Arrays by warrior (Shieldbearer, Emberthrower, Truthsinger, Shade: ROLE_* 1-4).
+ */
+export const WAR = {
+  /** Training time inside the lodge: 12 s, 16 s, 16 s, 14 s. */
+  trainTicks: [120, 160, 160, 140] as const,
+  /** Kin at a lodge at most: one inside, the rest waiting in line at the door. */
+  queueMax: 5,
+  /** The line: the first waiting place this far out from the door, then one every queueGapCm. */
+  queueFirstCm: 120,
+  queueGapCm: 105,
+  /** Within this of the door the Kin goes in (cm). */
+  doorCm: 45,
+  /** The lodges' doors across the plot (cm; the kit's door offsets; the door axis is the plot's facing). */
+  doorXCm: [-95, -45, 0, 0] as const,
+  /** Reach of each warrior's own attack (cm): spear, fireball, chant, club. */
+  rangeCm: [170, 1400, 700, 140] as const,
+  /** Ticks between attacks (the Truthsinger's chant is held, not repeated). */
+  attackTicks: [16, 30, 0, 14] as const,
+  /** A melee blow lands this many ticks after the swing starts; a fireball leaves the hand after fireLeave ticks and flies fireCmPerTick. */
+  meleeLand: 5,
+  fireLeave: 5,
+  fireCmPerTick: 220,
+  /** A chant seats Kin-dummies within this (cm). */
+  chantCm: 900,
+  /** Guard: stays within this of its spot (cm). */
+  guardCm: 800,
+  /** Attack-move looks for dummies this often (ticks). */
+  scanEvery: 2,
+  /** Formation: places across and rows apart (cm), the jitter on each. */
+  colCm: 150,
+  rowCm: 175,
+  jitterCm: 15,
+  /** Idle warriors: rest, then practise, for these many ticks ([min, max]). */
+  restTicks: [80, 260] as [number, number],
+  drillTicks: [100, 220] as [number, number],
+  /** Practice blows (Shieldbearers and Shades) and fire flares (Emberthrowers) every so many ticks ([min, max]). */
+  drillHit: [14, 26] as [number, number],
+  /** Idle warriors walk back to their place when further than this (cm). */
+  postSlackCm: 300,
+  /** At night idle warriors gather by their lodge; one in sitOdds sits. */
+  sitOdds: 3,
+  /** A straw dummy's body blocks this radius (cm); a Kin-dummy's. */
+  dummyCm: 25,
+  kinDummyCm: 30,
+  /** Most dummies at once (debug). */
+  dummiesMax: 64,
+  /** How charred a dummy gets (fireball hits). */
+  charMax: 4,
+  /** A seated Kin-dummy stays down this long after the chant stops (ticks). */
+  sitTicks: 25,
 } as const;

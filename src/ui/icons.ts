@@ -64,3 +64,37 @@ export const CURSOR_BUILD = cursor(
     `<rect x="15" y="3" width="13" height="8" rx="2" transform="rotate(45 21.5 7)" fill="#9a7b58" stroke="${DARK}" stroke-width="1.8"/>`,
   4, 28, 'pointer',
 );
+
+// ---------------------------------------------------------------- step 10b: warriors and their orders
+/** A round shield with a spear behind it: the Shieldbearer. */
+export const ICON_SHIELD = svg(`<path d="M18.5 3.5L6 20.5"/><path d="M17 3l3-.5-.5 3"/><circle cx="11" cy="13" r="5.6" fill="${INK}" fill-opacity=".22"/><circle cx="11" cy="13" r="1.4"/>`);
+/** An open palm with a flame over it: the Emberthrower. */
+export const ICON_EMBER = svg(`<path d="M5 15.5c2 3.6 5 5 7 5s5-1.4 7-5"/><path d="M12 13.5c-3 0-4.2-2.6-3.2-5 .6 1 1.4 1.4 2 1.2-.6-2.6.6-5 2.8-6.2-.4 2 1 3.2 2 4.6 1.2 1.8.6 5.4-3.6 5.4z" fill="${INK}" fill-opacity=".3"/>`);
+/** A drum and a rattle: the Truthsinger. */
+export const ICON_SINGER = svg(`<ellipse cx="10" cy="9.5" rx="6" ry="2.4"/><path d="M4 9.5v6c0 1.4 2.7 2.4 6 2.4s6-1 6-2.4v-6"/><path d="M8 12.5l2 4 2-4"/><circle cx="18.6" cy="5" r="2" fill="${INK}" fill-opacity=".3"/><path d="M17.4 6.6l-2 3.2"/>`);
+/** A hooded head, eyes in shadow: the Shade. */
+export const ICON_SHADE = svg(`<path d="M5 20.5c0-7 2.6-12 7-16.5 4.4 4.5 7 9.5 7 16.5"/><path d="M8.5 13.5c1-2.6 2.2-4 3.5-4s2.5 1.4 3.5 4c-1 1.2-2.2 1.8-3.5 1.8s-2.5-.6-3.5-1.8z" fill="${INK}" fill-opacity=".3"/>`);
+/** Crossed spears: warriors in all. */
+export const ICON_WARRIOR = svg(`<path d="M4 20L20 4M20 20L4 4"/><path d="M17.5 3.5L20.5 3.5 20.5 6.5M6.5 3.5L3.5 3.5 3.5 6.5"/>`);
+/** A spear point striking: Attack. */
+export const ICON_ATTACK = svg(`<path d="M4 20l9-9"/><path d="M13 11l2.2-6.5L20 4l-.5 4.8L13 11z" fill="${INK}" fill-opacity=".25"/><path d="M6 14.5l3.5 3.5"/>`);
+/** Footprints into a spear point: Attack-move. */
+export const ICON_AMOVE = svg(`<path d="M3.5 7l2 2M7 10.5l2 2"/><path d="M11 14.5l3-3"/><path d="M14 11.5l2-5.5 4.5-1.5-1.5 4.5z" fill="${INK}" fill-opacity=".25"/>`);
+/** A ring with a shield in it: Guard. */
+export const ICON_GUARD = svg(`<ellipse cx="12" cy="18" rx="8.5" ry="3"/><path d="M12 3.5l5 2v4.5c0 3.2-2.2 5.2-5 6.2-2.8-1-5-3-5-6.2V5.5z" fill="${INK}" fill-opacity=".2"/>`);
+/** Feet planted on a line: Stand ground. */
+export const ICON_HOLD = svg(`<path d="M3.5 19.5h17"/><path d="M8 19.5v-6.5M16 19.5v-6.5M8 13l4-6 4 6"/><circle cx="12" cy="5" r="1.8"/>`);
+/** A face and a mask beside it: Disguise. */
+export const ICON_DISGUISE = svg(`<path d="M4 7c3-1.6 6-1.6 9 0 0 5-2 9-4.5 9S4 12 4 7z"/><path d="M6.5 9.5h1.5M9.5 9.5H11"/><path d="M14 9c2.2-.8 4.2-.6 6 .4 0 4.4-1.6 7.6-4 8.1"/>`);
+/** A crouched figure: Sneak. */
+export const ICON_SNEAK = svg(`<circle cx="15" cy="6" r="2.2"/><path d="M13.5 8.3L9 12.5l4.5 1.5-1.5 6.5M9 12.5l-3.5 5M15 10l3 3"/>`);
+/** A figure stepping through a door: Train. */
+export const ICON_TRAIN = svg(`<path d="M4 20.5V8.5c0-3 3.6-5 8-5s8 2 8 5v12"/><circle cx="12" cy="9.5" r="1.8"/><path d="M12 11.5v4.5M9.5 13.5l2.5-1 2.5 1M10 20.5l2-4.5 2 4.5"/>`);
+/** A banner pole: Rally point. */
+export const ICON_RALLY = svg(`<path d="M7 21V3.5"/><path d="M7 4h11l-3 3.5 3 3.5H7" fill="${INK}" fill-opacity=".25"/><ellipse cx="7" cy="21" rx="3.5" ry="1"/>`);
+/** A spear point cursor (attack a dummy / attack-move). */
+export const CURSOR_ATTACK = cursor(
+  `<path d="M6 26l11-11" stroke="${DARK}" stroke-width="4.5"/><path d="M17 15l3-9 7-1-1 7z" fill="${DARK}" stroke="${DARK}" stroke-width="2.5"/>` +
+    `<path d="M6 26l11-11" stroke="${INK}" stroke-width="2"/><path d="M17 15l3-9 7-1-1 7z" fill="#c8643a" stroke="${INK}" stroke-width="1.2"/>`,
+  27, 5, 'crosshair',
+);

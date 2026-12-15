@@ -4,6 +4,146 @@ Newest entry at the top.
 
 ---
 
+## Step 10b: training warriors (2026-12-15)
+
+**What was built.** Live: https://elibarrett11.github.io/SpiritlandstheBeginning/ (shows v10b).
+- **Training (rules, `src/sim/units.ts`, numbers in `WAR`, `src/sim/economy.ts`):**
+  - Each finished lodge keeps a line of at most 5: 1 inside training and 4 waiting at the door, in a short queue out from it. A sixth is refused with a message ("The Shieldbearer lodge's line is full (5)"), and so is a call with no idle Kin.
+  - A Kin walks to the door, fades into the doorway, trains and steps out as a warrior of that lodge's kind. It keeps its body, skin, face, hair, sex, tribe and id (the look seed is the unit id, so nothing about the person changes); only the clothes and weapons are the 7e warrior's.
+  - Times: Shieldbearer 12 s, Emberthrower 16 s, Truthsinger 16 s, Shade 14 s. Training costs time and a Kin only, no wood.
+  - A trained Kin leaves its Hut (births resume there). Warriors count toward the tribe cap of 100 (Kin + warriors).
+  - Cancel takes the last one in line back to village life (while training too: it walks out a Kin). A rally point per lodge (right-click with the lodge selected); new warriors walk there, else to the lodge yard.
+  - **Speeds:** warriors run at 3.6 m/s, a sneaking Shade 1.8 m/s, Kin on an order 3.3 m/s (was 2.4; approved), strolling stays 1.3. The run and walk cycles play faster to match (see "Speed change" below).
+  - All of it is deterministic and in the checksum (lines, timers, rally points, dummies).
+- **Orders for warriors (`src/input/orders.ts`, rules in `units.ts`):**
+  - Move; Attack (a dummy: right-click it, or F then click); Attack-move (A: march and strike any dummy that comes in reach on the way); Stop (S); Guard (G: strikes dummies within 8 m of its spot, then goes back); Stand ground (D: never moves, strikes only what is within reach). Each strikes at its own reach: a Shieldbearer's spear, an Emberthrower's fireball (40 m), a Truthsinger's chant, a Shade's club.
+  - A group move ends in a formation block facing the way it went: Shieldbearers in front, then Emberthrowers, Truthsingers, Shades.
+  - Idle warriors stand at their lodge or rally point and practise (thrusts, flares, chants, a Shade crouched low); they never join village life. From 22:00 to dawn they gather by their lodge, and one in three sits.
+  - Shades: Disguise (V: cycles through the other tribes' looks; Shift+V back to their own) and Sneak (N: 1.8 m/s, crouched walk).
+- **Straw dummies (`src/render/dummies.ts`, new; rules `placeDummy` / `clearDummies`):** a stake with a cross-arm, a lashed straw body with cords and tufts, and a hide head. They shake on a melee hit and char and smoke on a fireball. A Kin-dummy is a kneeling Kin figure; a chant seats it for a while. No health: nothing dies. Debug only (with ` on): U places a straw dummy at the cursor, Shift+U a Kin-dummy, Alt+U clears them. Budget part `Dummies` 0.1 ms.
+- **Interface (`hutPanel.ts`, `hud.ts`, `buildMode.ts`, `icons.ts`):**
+  - The lodge panel: name, the role line (Shieldbearers "the front line, shield and spear"; Emberthrowers "they hurl fire from their bare hands"; Truthsingers "their chant makes enemies sit and listen"; Shades "unseen scouts who disguise themselves and set fires"), Train (T), the line as 5 portraits with a progress ring on the one inside, "ready in N s · M trained here", the rally point, and Cancel (Del).
+  - A mixed selection shows each kind with its icon and count; clicking one narrows the selection to that kind.
+  - Warrior buttons with hotkeys and tooltips: Move M, Attack F, Attack-move A, Stop S, Guard G, Stand ground D, Disguise V and Sneak N (Shades). Warriors get no Chop, Build or Village life.
+  - The top bar adds the warrior count (hover: per kind) and the tribe "Kin + warriors / 100". The live portrait works for warriors.
+  - Icons are drawn in code in the house style. (The branch `art/u1-interface` does not exist, so there was no art to take.)
+  - The attack cursor over a dummy.
+- **Tick speed-ups found in the speed check** (the evening with 120 warriors had ticks over 4 ms):
+  1. A talk ring is re-seated once per tick, after the tick's orders and village life (`fixRings`). Before, it was re-seated every time a member joined or left; at sunset many leave the same ring in one tick.
+  2. `deep()` (every unit, every tick) and the wading check skip the nine square roots when the point and its neighbours are all above the limit. The answer is exactly the same: the mix can't be lower than its lowest point.
+  - Together: the average tick went from 1.5 to 1.15 ms by day and 2.1 to 1.65 ms at night, with the same checksums from replays.
+  3. (Drawing) An Emberthrower's palms are worked out once per frame; before, each palm flame asked for them again (about 1 ms with 20 throwing at close zoom).
+- **Pathing:** a lodge's footprint now blocks only its walls; its door and yard stay walkable, so a line can stand at the door.
+- Tool hooks: `__game.village.war` (`lodges`, `units`, `counts`, `dummies`, `placeDummy`, `select`, `orderAt`, `key`, `train`, `stats`). Tools: `npm run perf:10b`, `npm run shots:10b`. Version v10b.
+
+**Speed change, and how the run looks at 3.3 and 3.6 m/s.** The run and walk clips play faster than their natural speed so the planted foot holds. Measured over the full cycles by the new kinClips test:
+
+| gait | game speed | clip plays at | planted-foot slide |
+|---|---|---|---|
+| run (Kin on an order) | 3.3 m/s | 1.25x | 1.6 cm/s |
+| run (warriors) | 3.6 m/s | 1.36x | 1.7 cm/s |
+| walk-up (Shade sneaking) | 1.8 m/s | 1.41x | 2.7 cm/s |
+| walk (strolling) | 1.3 m/s | 1.24x | 0.5 cm/s |
+
+The test fails above 7 cm/s or 1.45x. At 1.25x the Kin run reads as a brisk jog. At 1.36x the warriors' arms and legs are visibly quicker but the feet still plant (see `video-army.webm`). The sneak at 1.41x is the fastest-looking: a hurried crouch, not a creep.
+
+**Tests:** `npm test` ****229 of 229 pass** (31 files: 30 in the main pass, then the two measured tick files one after the other in their own pass; `package.json`'s `test` script now runs tick10b there too, since in the main pass it shared the CPU with the other files and failed).**
+- New `test/training10b.test.ts` (12):
+  - the line (5 at most, a sixth refused, one inside at a time, cancel back to village life);
+  - a warrior keeps body, face, hair, sex, tribe and id, and the training times;
+  - a trained Kin leaves its Hut and births resume; warriors count toward the cap;
+  - no wood is spent; new warriors go to the rally point, else the yard;
+  - speeds 3.3 / 3.6 / 1.8 / 1.3 m/s;
+  - attack-move stops for a dummy on the way; guard strikes near its spot and comes back; stand ground never moves;
+  - idle warriors never join village life (day, evening, night) and practise;
+  - a group move ends in formation (Shieldbearers in front, facing the way);
+  - fireballs land after their flight and char; a chant seats nearby Kin-dummies;
+  - a recorded command list with training, orders and dummies replays to the same checksums.
+- New `test/match10b.test.ts` (1): the headless match (below).
+- New `test/tick10b.test.ts` (1, measured, in the timed pass with 10a): the perf scene in the rules alone (404 units, 80 warriors, 4 lodges training with their lines kept full, 20 Emberthrowers at 6 dummies). It measures 60 s by day and 20:54 → 22:24 (into the warriors' night gathering): after the warm-up the day is avg 0.96–1.0 ms, p99 1.5–1.7 ms, **worst 1.9–2.4 ms**; the evening avg 1.35–1.4 ms, p99 2.1–2.3 ms, **worst 2.6–2.8 ms** (target < 4). The 5 ticks right after the test's clock jump are not measured. Like the 10a check it gets two retries: the first try in a fresh process has one 5.2–5.5 ms tick (a Hut growing while the JIT is still cold), and the retry is clean. Before the two speed-ups, the evening was avg 2.3, p99 4.2–5.2, worst 5.2–6.5 ms.
+- `test/kinClips.test.ts` +1: the four gaits above (playback rate and foot slide).
+- `test/tick10a.test.ts` still passes (worst 2.6–3.4 ms).
+- Changed for the new rules: `units.test.ts`, `wood.test.ts`, `huts9b.test.ts`, `lodges10a.test.ts` (order speed 3.3 m/s; lodge doors walkable; warriors leave the Hut count).
+
+**Headless match** (`test/match10b.test.ts`): from the match start (12 Kin, 3 Huts), a scripted player chops, builds Huts and the four lodges, and trains 5 of each kind. It must reach 20 warriors and 40 Kin within 20 minutes of game time. **It reaches both at minute 8 (20 warriors, 42 Kin).**
+
+| minute | Kin | warriors | wood |
+|---|---|---|---|
+| 1 | 14 | 0 | 1 |
+| 2 | 18 | 0 | 0 |
+| 3 | 22 | 0 | 3 |
+| 4 | 25 | 1 | 0 |
+| 5 | 27 | 2 | 4 |
+| 6 | 32 | 6 | 4 |
+| 7 | 35 | 14 | 17 |
+| 8 | 42 | 20 | 32 |
+| 9 | 45 | 20 | 38 |
+| 10 | 59 | 20 | 38 |
+| 11 | 67 | 20 | 43 |
+| 12 | 77 | 20 | 43 |
+| 13 | 80 | 20 | 51 |
+| 14 | 80 | 20 | 65 |
+| 15 | 80 | 20 | 81 |
+| 16 | 80 | 20 | 100 |
+| 17 | 80 | 20 | 115 |
+| 18 | 80 | 20 | 133 |
+| 19 | 80 | 20 | 151 |
+| 20 | 80 | 20 | 168 |
+
+By kind 5 / 5 / 5 / 5. Kin stop at 80 from minute 13: with the 20 warriors that is the tribe cap of 100. Wood piles up after that because the script builds nothing more.
+
+**Perf** (RTX 4070 Ti SUPER, WebGPU, 2560 x 1440; `npm run perf:10b` → `docs/perf/step-10b.json`). The scene: 404 units (the player's village 132 with 80 warriors, 20 of each kind, and the other villages' 268 stand-ins plus 4 Spiritcallers). All four lodges are training with their lines topped up to 5 before each view. 20 Emberthrowers throw fireballs at 6 dummies. 12 Kin build 3 Huts and 10 chop. 45 s of play before measuring. Nothing else heavy on the GPU (Steam, the NVIDIA overlay and the Riot tray idle).
+
+| view | fps | worst frame ms | frames > 20 ms | GPU ms | Kin + warriors GPU ms | rules ms/tick avg / worst | Units CPU ms | fire CPU ms | fireballs in flight |
+|---|---|---|---|---|---|---|---|---|---|
+| closest, 10:00 | 59.81 | 33.4 | 1 | 9.34 | 1.83 | 1.62 / 3.1 | 2.83 | 0.40 | 5 |
+| mid (70 m), 10:00 | 59.95 | 16.8 | 0 | 6.23 | 0.61 | 1.82 / 3.9 | 1.23 | 0.06 | 0 |
+| planet, 10:00 | 59.95 | 16.8 | 0 | 3.98 | 0.02 | 1.81 / 3.1 | 1.23 | 0.05 | 0 |
+| closest, 21:00 | 59.95 | 16.8 | 0 | 9.44 | 1.62 | 2.09 / 6.4 | 2.86 | 0.47 | 4 |
+| mid, 21:00 | 59.95 | 16.8 | 0 | 6.85 | 0.78 | 1.91 / 3.2 | 1.29 | 0.06 | 0 |
+| planet, 21:00 | 59.95 | 17 | 0 | 4.57 | 0.00 | 1.72 / 3.5 | 1.05 | 0.04 | 0 |
+
+- **60 fps holds in every view.** Kin + warriors GPU is 1.6–1.8 ms at closest (target about 4), 0.6–0.8 ms at mid.
+- **The rules tick:** 1.6–2.1 ms average. The worst is 3.1–3.9 ms in five views. The 6.4 ms at night/closest is the first night view, right after the tool jumps the clock from 10:00 to 21:00: every Kin's evening choice lands in the same few ticks. In play the clock moves on its own and this doesn't happen.
+- **One 33 ms frame at day/closest** (render submit 11 ms, the CPU 14 ms that frame). Across the four full runs this step, such lone 33–50 ms frames came up in a different view each time (night/closest; night/planet twice; day/closest twice), and one run had none. That is the same sporadic pattern as the 10a log. I did not chase it further.
+- Budget: Units 1.1–2.9 ms (close zoom has 40 posed people with IK; 80 warriors at closest raised it from ~1.8 in 10a); Dummies 0.01–0.03 ms; fire 0.4–0.5 ms at closest.
+
+**Shots** (`docs/shots/step-10b/`, `npm run shots:10b`):
+- `queue-shieldbearer.png`, `queue-emberthrower.png`, `queue-truthsinger.png`, `queue-shade.png`: the line at each lodge's door.
+- `out-shieldbearer.png`, `out-emberthrower.png`, `out-truthsinger.png`, `out-shade.png`: a new warrior stepping out of each lodge.
+- `ui-lodge-panel.png`: the lodge panel while training (the line's portraits, the ring, time left, rally).
+- `ui-mixed-selection.png`: 19 selected (5 Kin, 8 Shieldbearers, 6 Emberthrowers) with the kinds row and the warrior buttons.
+- `army-formation-mid.png`: an army in its formation block at mid zoom.
+- `practice-21h.png`: Emberthrowers practising by their lodge at 21:00 (palm flames lighting them).
+- **Videos** (1280 x 720, 15 s each, the setup cut off):
+  - `video-train.webm`: a Shieldbearer line at the door; one steps out armed and the next goes in (rules at 2x).
+  - `video-army.webm`: a mixed army of 16 attack-moves across open ground into four straw dummies and three Kin-dummies: fireballs and smoke, spear thrusts, and the chant seating the Kin-dummies.
+  - `video-shade.webm`: a Shade close up: disguised as another tribe, sneaking, then the disguise off.
+
+**Decisions for Elliott to check**
+- **Queue portraits are drawn faces** (skin, hair, man or woman from the Kin's look), not live 3D renders; only the selected unit's portrait is live.
+- **Shades attack dummies with the club.** Setting fires is not in this step (no real fire damage).
+- **Order rules:** any explicit order clears Stand ground. Stop clears it too. Guard keeps its spot until another order.
+- **Lodge doors and lines:** the line stands on a short curve out from the door. The lodge's footprint now blocks only the walls (pathing change), so the door and yard are walkable.
+- **Formation:** rows 1.6 m apart, files 1.4 m, in the order Shieldbearers, Emberthrowers, Truthsingers, Shades, centred on the click and facing the way the army moved.
+- **Night:** warriors gather by their lodge from 22:00 to dawn, and one in three sits.
+- **Hotkeys:** F Attack, A Attack-move, G Guard, D Stand ground, V Disguise (Shift+V own look), N Sneak, T Train. A and D are taken from the camera only while warriors are selected. Debug U / Shift+U / Alt+U for dummies.
+- **The Disguise order cycles** through the other tribes' looks each press, rather than opening a picker.
+- **Army shots and the perf scene use the 7e `train` debug command** to make warriors at once; the training itself is shown in the queue/out shots and `video-train.webm`.
+- **The two tick speed-ups touch 9a/9b village-life code** (talk rings, the water check), not warrior code. The ring change means a ring that loses or gains several members in one tick is re-seated once, at the end of the orders and village life, instead of after each. Same behaviour, a few hundred microseconds less at sunset.
+- **What a Kin is doing** counts a Kin in a lodge line as "training", not idle (the idle count and the idle hotkey skip them).
+
+**Time report**
+
+| reading/planning | training rules | orders | dummies | interface | match check | tests | shots/perf | fixing | total |
+|---|---|---|---|---|---|---|---|---|---|
+| 25 min | 75 min | 45 min | 30 min | 55 min | 20 min | 35 min | 60 min | 45 min | 390 min |
+
+Wasted time: the first video takes were 36–38 s with the loading in them, and the army's camera faced the village instead of the dummies. Adding a trim with Playwright's own ffmpeg, plus a new army scene, cost a second shot pass (about 20 min). The evening tick check also first needed a profile to find that the cost was in 9b's talk rings, not in the warriors.
+
+
+---
+
 ## Step 10a: the four warrior lodges (2026-12-15)
 
 **What was built.** Live: https://elibarrett11.github.io/SpiritlandstheBeginning/ (shows v10a).

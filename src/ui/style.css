@@ -134,3 +134,19 @@ canvas { display: block; touch-action: none; }
 .settings-menu [data-tip]:hover::after { top: calc(100% + 0.5em); }
 .plot-tip { position: fixed; z-index: 11; pointer-events: none; transform: translate(14px, 14px); padding: 0.25em 0.6em; border-radius: 5px; font: 500 13px/1.3 'Palatino Linotype', Georgia, serif; color: #ffd8c8; background: rgba(40, 12, 8, 0.9); border: 1px solid rgba(255, 120, 90, 0.35); text-shadow: 0 1px 1px #000; }
 .plot-tip.ok { color: #d8f0c8; background: rgba(14, 30, 12, 0.88); border-color: rgba(140, 220, 120, 0.3); }
+
+/* Step 10b: a lodge's training line, the selection's warrior kinds, the warrior orders, short messages. */
+.lodge-line { display: flex; gap: 0.35em; margin: 0.2em 0 0.15em; }
+.lodge-slot { position: relative; width: 2.6em; height: 2.6em; border-radius: 50%; cursor: pointer; }
+.lodge-slot canvas { width: 100%; height: 100%; border-radius: 50%; display: block; border: 1px solid rgba(14, 8, 4, 0.9); box-sizing: border-box; }
+.lodge-ring { position: absolute; inset: -0.18em; width: calc(100% + 0.36em); height: calc(100% + 0.36em); transform: rotate(-90deg); pointer-events: none; }
+.lodge-ring circle { fill: none; stroke: #f0c070; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0 100; }
+.lodge-slot.lodge-in canvas { box-shadow: 0 0 0 1px rgba(240, 192, 112, 0.5); }
+.lodge-slot.lodge-empty { cursor: default; opacity: 0.35; }
+.lodge-slot.lodge-empty canvas { background: rgba(0, 0, 0, 0.25); border-style: dashed; border-color: rgba(234, 214, 174, 0.35); }
+.hud-kinds { display: flex; gap: 0.3em; flex-wrap: wrap; }
+.hud-kind { display: flex; align-items: center; gap: 0.25em; padding: 0.15em 0.45em; border-radius: 5px; cursor: pointer; position: relative; font-variant-numeric: tabular-nums; border: 1px solid rgba(14, 8, 4, 0.6); background: rgba(44, 29, 19, 0.5); }
+.hud-kind:hover { background: rgba(120, 84, 54, 0.55); }
+.hud-kind svg { width: 1.25em; height: 1.25em; }
+.hud-say { position: fixed; left: 50%; bottom: 9.5em; transform: translateX(-50%); z-index: 11; pointer-events: none; color: #f0d6a0; font-size: 15px; padding: 0.35em 0.9em; border-radius: 6px; background: rgba(24, 15, 9, 0.88); border: 1px solid rgba(255, 220, 160, 0.18); text-shadow: 0 1px 1px #000; transition: opacity 0.4s; }
+.hud-btn .hud-label { white-space: nowrap; }

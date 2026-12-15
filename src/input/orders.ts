@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
-import { ALIVE, KIN, ORDER_CHOP, ORDER_MOVE, ORDER_TASK, type Unit } from '../sim/units';
+import { ALIVE, isWarrior, KIN, ORDER_CHOP, ORDER_MOVE, ORDER_TASK, ORDER_TRAIN, ROLE_SHADE, type Unit } from '../sim/units';
+import { WAR } from '../sim/economy';
 import { SPHERE_UNITS } from '../sim/cube';
 import type { GameCamera } from '../render/camera';
 import type { KinView } from '../render/kin';
@@ -8,7 +9,10 @@ import type { OrderMarkers } from '../render/orderMarkers';
 import type { TreeView } from '../render/trees';
 import { R } from '../render/terrainMath';
 import { Hud } from '../ui/hud';
-import { CURSOR_BUILD, CURSOR_CHOP, CURSOR_MOVE } from '../ui/icons';
+import { CURSOR_ATTACK, CURSOR_BUILD, CURSOR_CHOP, CURSOR_MOVE } from '../ui/icons';
+
+/** Step 10b: an order button waiting for a click (Move, Chop; the warriors' Attack, Attack-move, Guard). */
+export type OrderMode = 'move' | 'chop' | 'attack' | 'amove' | 'guard';
 
 /** The player's village (and tribe). */
 export const PLAYER_VILLAGE = 0;
@@ -23,7 +27,7 @@ export const PLAYER_VILLAGE = 0;
 export class OrderInput {
   readonly hud: Hud;
   debug: boolean;
-  mode: 'move' | 'chop' | null = null;
+  mode: OrderMode | null = null;
   shift = false;
   private readonly groups: number[][] = [];
   private lastGroup = { n: -1, t: 0 };
@@ -36,8 +40,8 @@ export class OrderInput {
   private cursor = '';
   private readonly treeBase: Float32Array;
   private readonly treeTop: Float32Array;
-  private readonly counts = { chopping: 0, carrying: 0, moving: 0, idle: 0, building: 0, total: 0 };
-  private readonly selCounts = { chopping: 0, carrying: 0, moving: 0, idle: 0, building: 0, total: 0 };
+  private readonly counts = { chopping: 0, carrying: 0, moving: 0, idle: 0, building: 0, training: 0, total: 0 };
+  private readonly selCounts = { chopping: 0, carrying: 0, moving: 0, idle: 0, building: 0, training: 0, total: 0 };
   private readonly ownSel = new Set<number>();
   private readonly _v = new THREE.Vector3();
   private readonly _w = new THREE.Vector3();
@@ -56,7 +60,17 @@ export class OrderInput {
     placing: (): boolean => false,
     barOpen: (): boolean => false,
     doing: (_u: Unit): string => '',
+    /** Step 10b: the player's finished lodge under a screen point (Kin right-click it to train), or null. */
+    lodgeAt: (_x: number, _y: number): { id: number; type: number } | null => null,
+    /** Step 10b: a lodge's name in a sentence. */
+    lodgeName: (_type: number): string => 'the lodge',
   };
+  /** Step 10b: a short message over the panel (a full training line...). */
+  private readonly sayEl = document.createElement('div');
+  private sayT = 0;
+  /** Step 10b: the selection by kind (index role 0 Kin .. 4 Shade), and the tribe's warriors by kind. */
+  private readonly selKinds = [0, 0, 0, 0, 0];
+  private warNow = [0, 0, 0, 0, 0];
   private hoverSite = -1;
   /** Step 9b: the first selected Kin of yours (the portrait shows it), -1 none. */
   firstId = -1;
@@ -81,7 +95,17 @@ export class OrderInput {
       hut: () => this.hooks.hut(),
       lodge: (t) => this.hooks.lodge(t),
       settings: () => this.hooks.settings(),
+      attack: () => this.setMode('attack'),
+      amove: () => this.setMode('amove'),
+      guard: () => this.setMode('guard'),
+      hold: () => this.hold(),
+      disguise: () => this.disguise(false),
+      sneak: () => this.sneak(),
+      narrow: (role) => this.narrow(role),
     });
+    this.sayEl.className = 'hud-say';
+    this.sayEl.style.opacity = '0';
+    document.body.appendChild(this.sayEl);
     // Tree trunks (world): the base and a point 55% up, for picking a tree under the cursor.
     const n = world.trees.count;
     this.treeBase = new Float32Array(n * 3);
@@ -94,7 +118,8 @@ export class OrderInput {
       this.treeBase.set([p.x, p.y, p.z], k * 3);
       this.treeTop.set([p.x + up.x, p.y + up.y, p.z + up.z], k * 3);
     }
-    cam.keyTaken = (code) => code === 'KeyS' && !this.debug && this.own().length > 0;
+    // S (Stop) with your units selected; step 10b: A (Attack-move) and D (Stand ground) with warriors selected.
+    cam.keyTaken = (code) => !this.debug && ((code === 'KeyS' && this.own().length > 0) || ((code === 'KeyA' || code === 'KeyD') && this.warriors().length > 0));
     window.addEventListener('pointermove', (e) => {
       this.pointer.x = e.clientX;
       this.pointer.y = e.clientY;
@@ -113,8 +138,73 @@ export class OrderInput {
     return out;
   }
 
-  private isOwn(u: { village: number; type: number; state: number }): boolean {
-    return u.village === PLAYER_VILLAGE && u.type === KIN && u.state === ALIVE;
+  private isOwn(u: { village: number; type: number; state: number; inside?: boolean }): boolean {
+    // Step 10b: one training inside a lodge can't be picked.
+    return u.village === PLAYER_VILLAGE && u.type === KIN && u.state === ALIVE && !u.inside;
+  }
+
+  /** Step 10b: the selected warriors of yours (ids). */
+  warriors(): number[] {
+    const out: number[] = [];
+    for (const u of this.world.units.list) if (this.kin.selected.has(u.id) && this.isOwn(u) && isWarrior(u)) out.push(u.id);
+    return out;
+  }
+
+  /** Step 10b: a short message over the panel for a few seconds. */
+  say(text: string): void {
+    this.sayEl.textContent = text;
+    this.sayEl.style.opacity = '1';
+    this.sayT = 2.6;
+  }
+
+  /** Step 10b: Stand ground (D): on for all the selected warriors, or off if they all stand already. */
+  hold(): void {
+    const ids = this.warriors();
+    if (!ids.length) return;
+    const all = ids.every((id) => this.world.units.byId(id)?.hold);
+    this.world.issue({ kind: 'holdGround', ids, on: !all });
+    this.mode = null;
+  }
+
+  /**
+   * Step 10b: Disguise (V): the selected Shades put on another tribe's look, the next tribe with each press (then
+   * their own again); Shift+V takes it off.
+   */
+  disguise(off: boolean): void {
+    for (const u of this.world.units.list) {
+      if (!this.kin.selected.has(u.id) || !this.isOwn(u) || u.role !== ROLE_SHADE) continue;
+      const next = off ? -1 : u.disguisedAs < 0 ? (u.tribe + 1) % 4 : (u.disguisedAs + 1) % 4 === u.tribe ? -1 : (u.disguisedAs + 1) % 4;
+      this.world.issue({ kind: 'disguise', id: u.id, tribe: next });
+    }
+  }
+
+  /** Step 10b: Sneak (N): the selected Shades sneak (slow, bent low), or stop sneaking if they all are. */
+  sneak(): void {
+    const ids = this.warriors().filter((id) => this.world.units.byId(id)?.role === ROLE_SHADE);
+    if (!ids.length) return;
+    this.world.issue({ kind: 'sneak', ids, on: !ids.every((id) => this.world.units.byId(id)?.sneak) });
+  }
+
+  /** Step 10b: a kind's icon in the selection panel: keep only that kind selected (role 0 = the Kin). */
+  narrow(role: number): void {
+    for (const u of this.world.units.list) if (this.kin.selected.has(u.id) && (!this.isOwn(u) || u.role !== role)) this.kin.selected.delete(u.id);
+    this.mode = null;
+  }
+
+  /** Step 10b: the practice dummy under a screen point (its body), or -1. */
+  dummyAt(x: number, y: number): number {
+    let best = -1, bd = 34 * 34;
+    for (const [id, at] of this.kin.dummyAt) {
+      const p = this._v.copy(at).project(this.cam.camera);
+      if (p.z > 1) continue;
+      const sx = ((p.x + 1) / 2) * innerWidth, sy = ((1 - p.y) / 2) * innerHeight;
+      const d = (sx - x) ** 2 + (sy - y) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = id;
+      }
+    }
+    return best;
   }
 
   private ownIds(): Set<number> {
@@ -123,8 +213,9 @@ export class OrderInput {
     return s;
   }
 
-  setMode(m: 'move' | 'chop' | null): void {
-    this.mode = m && this.own().length ? m : null;
+  setMode(m: OrderMode | null): void {
+    const war = m === 'attack' || m === 'amove' || m === 'guard';
+    this.mode = m && (war ? this.warriors() : this.own()).length ? m : null;
   }
 
   /** A selection from a click or box (screen points of the people). Returns true when a click picked nobody. */
@@ -203,25 +294,56 @@ export class OrderInput {
   }
 
   /** Orders the selected (own) Kin at a screen point: a tree = Chop, else Move. `want` limits it to one kind. */
-  orderAt(x: number, y: number, queue: boolean, want: 'move' | 'chop' | null = null): boolean {
+  orderAt(x: number, y: number, queue: boolean, want: OrderMode | null = null): boolean {
     const ids = this.own();
     if (!ids.length) return false;
-    // Step 9b: a Hut plot or unfinished Hut: help build it.
-    const site = want ? -1 : this.hooks.siteAt(x, y);
+    // Step 10b: warriors take the war orders; Kin the work (a mixed selection splits).
+    const war = this.warriors();
+    const kinIds = ids.filter((id) => !war.includes(id));
+    // A practice dummy: the warriors attack it (each with its own blow, at its own reach); Kin walk to it.
+    if (war.length && (want === null || want === 'attack' || want === 'amove')) {
+      const dm = this.dummyAt(x, y);
+      if (dm >= 0) {
+        this.world.issue({ kind: 'attack', ids: war, dummy: dm });
+        const at = this.kin.dummyAt.get(dm);
+        if (kinIds.length && at) this.world.issue({ kind: 'moveUnits', ids: kinIds, target: this.toSphere(at) });
+        return true;
+      }
+    }
+    // A finished lodge of yours: the Kin go and train there (the warriors walk to it).
+    if (!want && kinIds.length) {
+      const lodge = this.hooks.lodgeAt(x, y);
+      if (lodge) {
+        const q = this.world.units.queueOf(lodge.id);
+        const room = WAR.queueMax - (q?.ids.length ?? 0);
+        const fresh = kinIds.filter((id) => !(q?.ids.includes(id)) && this.world.units.byId(id)?.role === 0);
+        if (room <= 0) this.say(`${this.hooks.lodgeName(lodge.type)}'s line is full (${WAR.queueMax})`);
+        else if (fresh.length > room) this.say(`Only ${room} more can join the line at ${this.hooks.lodgeName(lodge.type)}`);
+        if (fresh.length && room > 0) this.world.issue({ kind: 'trainAt', ids: fresh, lodge: lodge.id });
+        if (!war.length) return true;
+      }
+    }
+    // Step 9b: a Hut plot or unfinished Hut: help build it (Kin only).
+    const site = want || !kinIds.length ? -1 : this.hooks.siteAt(x, y);
     if (site >= 0) {
-      this.world.issue({ kind: 'build', ids, site });
-      return true;
+      this.world.issue({ kind: 'build', ids: kinIds, site });
+      if (!war.length) return true;
     }
-    const tree = want === 'move' ? -1 : this.treeAt(x, y);
+    const tree = (want !== null && want !== 'chop') || !kinIds.length || site >= 0 ? -1 : this.treeAt(x, y);
     if (tree >= 0) {
-      this.world.issue({ kind: 'chop', ids, tree, queue });
+      this.world.issue({ kind: 'chop', ids: kinIds, tree, queue });
       this.markers.markTree(tree);
-      return true;
+      if (!war.length) return true;
     }
-    if (want === 'chop') return false;
+    if (want === 'chop') return tree >= 0;
     const g = this.cam.screenToGround(x, y, this._g);
     if (!g) return false;
-    this.world.issue({ kind: 'moveUnits', ids, target: this.toSphere(g), queue });
+    const target = this.toSphere(g);
+    const rest = site >= 0 || tree >= 0 ? war : ids;
+    if (want === 'attack' || want === 'amove' || want === 'guard') {
+      this.world.issue(want === 'guard' ? { kind: 'guard', ids: war, target } : { kind: 'attackMove', ids: war, target });
+      if (kinIds.length && site < 0 && tree < 0) this.world.issue({ kind: 'moveUnits', ids: kinIds, target, queue });
+    } else this.world.issue({ kind: 'moveUnits', ids: rest, target, queue });
     this.kin.markTarget(g);
     return true;
   }
@@ -241,7 +363,7 @@ export class OrderInput {
   }
 
   life(): void {
-    const ids = this.own();
+    const ids = this.own().filter((id) => !isWarrior(this.world.units.byId(id) as Unit));
     if (ids.length) this.world.issue({ kind: 'wander', ids, on: true });
     this.mode = null;
   }
@@ -260,7 +382,7 @@ export class OrderInput {
 
   /** `.`: selects the next idle Kin of yours and centres on it. */
   nextIdle(): void {
-    const idle = this.world.units.list.filter((u) => this.isOwn(u) && !u.log && u.order !== ORDER_CHOP && u.order !== ORDER_MOVE && u.order !== ORDER_TASK);
+    const idle = this.world.units.list.filter((u) => this.isOwn(u) && !isWarrior(u) && !u.log && u.order !== ORDER_CHOP && u.order !== ORDER_MOVE && u.order !== ORDER_TASK && u.order !== ORDER_TRAIN);
     if (!idle.length) return;
     const u = idle[this.idleNext++ % idle.length];
     this.kin.selected.clear();
@@ -313,17 +435,39 @@ export class OrderInput {
     else if (e.code === 'KeyH') this.life();
     else if (e.code === 'KeyM') this.setMode('move');
     else if (e.code === 'KeyC') this.setMode('chop');
+    // Step 10b: the warriors' orders.
+    else if (this.warriors().length) {
+      if (e.code === 'KeyF') this.setMode('attack');
+      else if (e.code === 'KeyA') this.setMode('amove');
+      else if (e.code === 'KeyG') this.setMode('guard');
+      else if (e.code === 'KeyD') this.hold();
+      else if (e.code === 'KeyV') this.disguise(e.shiftKey);
+      else if (e.code === 'KeyN') this.sneak();
+    }
   }
 
   /** Per frame: markers, the cursor, and (a few times a second) the interface numbers. */
   update(dt: number): void {
     this.markers.update(this.world, this.kin.selected, this.shift, dt);
+    if (this.sayT > 0) {
+      this.sayT -= dt;
+      if (this.sayT <= 0) this.sayEl.style.opacity = '0';
+    }
     if (this.frame++ % 6) return;
     // The cursor: an axe over a tree, a ring over the ground, while your Kin are selected.
     this.ownSel.clear();
-    for (const u of this.world.units.list) if (this.kin.selected.has(u.id) && this.isOwn(u)) this.ownSel.add(u.id);
+    this.selKinds.fill(0);
+    for (const u of this.world.units.list)
+      if (this.kin.selected.has(u.id) && this.isOwn(u)) {
+        this.ownSel.add(u.id);
+        this.selKinds[isWarrior(u) ? u.role : 0]++;
+      }
+    const warSel = this.selKinds[1] + this.selKinds[2] + this.selKinds[3] + this.selKinds[4];
     let want = '';
-    if (this.ownSel.size && this.pointer.x >= 0 && !this.hooks.placing()) {
+    // Step 10b: a spear point over a dummy (warriors selected), or with Attack / Attack-move waiting.
+    const overDummy = warSel > 0 && this.pointer.x >= 0 && this.mode !== 'chop' && this.mode !== 'move' && this.mode !== 'guard' && this.dummyAt(this.pointer.x, this.pointer.y) >= 0;
+    if (this.ownSel.size && this.pointer.x >= 0 && !this.hooks.placing() && (overDummy || this.mode === 'attack' || this.mode === 'amove')) want = CURSOR_ATTACK;
+    else if (this.ownSel.size && this.pointer.x >= 0 && !this.hooks.placing()) {
       this.hoverSite = this.mode ? -1 : this.hooks.siteAt(this.pointer.x, this.pointer.y);
       this.hoverTree = this.mode === 'move' || this.hoverSite >= 0 ? -1 : this.treeAt(this.pointer.x, this.pointer.y);
       if (this.hoverSite >= 0) want = CURSOR_BUILD;
@@ -336,6 +480,7 @@ export class OrderInput {
     }
     const units = this.world.units;
     units.workCounts(PLAYER_VILLAGE, undefined, this.counts);
+    this.warNow = units.warCounts(PLAYER_VILLAGE);
     const sel = this.ownSel.size ? units.workCounts(PLAYER_VILLAGE, this.ownSel, this.selCounts) : null;
     let first: Unit | null = null;
     // The first selected (in the order they were picked).
@@ -347,6 +492,7 @@ export class OrderInput {
     this.firstId = first ? first.id : -1;
     this.hud.update({
       wood: this.world.woods.wood[PLAYER_VILLAGE], kin: this.counts.total, housing: units.housing[PLAYER_VILLAGE] ?? 0, idle: this.counts.idle, sel,
+      war: this.warNow, kinds: this.ownSel.size ? [...this.selKinds] : null, shades: this.selKinds[4],
       doing: first ? this.hooks.doing(first) : '', mode: this.mode, build: this.hooks.barOpen() || this.hooks.placing(), placing: this.hooks.placing(), placeType: this.hooks.placeType(),
     });
   }

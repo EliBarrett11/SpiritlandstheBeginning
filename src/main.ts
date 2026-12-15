@@ -23,10 +23,11 @@ import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet
 import { CUTOUT_LAYER, TreeView } from './render/trees';
 import { FellView } from './render/felling';
 import { OrderMarkers } from './render/orderMarkers';
-import { OrderInput, PLAYER_VILLAGE } from './input/orders';
+import { OrderInput, PLAYER_VILLAGE, type OrderMode } from './input/orders';
 import { BuildInput, kinDoing, siteName } from './input/buildMode';
 import { SettingsMenu } from './ui/settingsMenu';
 import { Portrait } from './render/portrait';
+import { DummyView } from './render/dummies';
 import { T_FALLEN } from './sim/wood';
 import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, isKinBuilt, isLodge } from './sim/buildings';
 import { Groundcover, loadPlantTextures } from './render/groundcover';
@@ -42,7 +43,7 @@ import { Overlay } from './ui/overlay';
 import { showGpuBadge } from './ui/gpuBadge';
 import { showVersion } from './ui/version';
 import { BuildingView, SHADOW_LAYER } from './render/buildings';
-import { CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, type Unit } from './sim/units';
+import { CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, type Unit } from './sim/units';
 import type { Building } from './sim/buildings';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, spawnHuts, toNextStage } from './render/hutGame';
 import { BuildingPanel, type HutViewState } from './ui/buildingPanel';
@@ -182,6 +183,10 @@ async function boot(): Promise<void> {
   budget.register('Felling', 0.3);
   budget.register('Orders', 0.15);
   const fell = new FellView(trees, kin.fx, (x, y, z) => heightField.groundDir(x, y, z));
+  // Step 10b: straw practice dummies (debug U), shaken by blows and charred by fireballs.
+  budget.register('Dummies', 0.1);
+  const dummies = new DummyView(kin.fire, kin.fx, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(dummies.mesh);
   scene.add(fell.group);
   // Step 9a: order markers (an ordered tree's ring, the queued orders while Shift is held).
   const orderMarkers = new OrderMarkers(trees, (x, y, z) => heightField.groundDir(x, y, z));
@@ -376,7 +381,9 @@ async function boot(): Promise<void> {
     siteAt: build.siteAt,
     placing: () => build.placing,
     barOpen: () => build.barOpen,
-    doing: (u: Unit) => kinDoing(u, siteName(world.units.building(u.site)?.type ?? HUT)),
+    doing: (u: Unit) => kinDoing(u, siteName(world.units.building(u.order === ORDER_TRAIN ? u.lodge : u.site)?.type ?? HUT)),
+    lodgeAt: (x: number, y: number) => build.lodgeAt(x, y),
+    lodgeName: (type: number) => siteName(type).replace(/^the/, 'The'),
   };
   if (viewMode || unitView) build.panel.el.style.display = 'none';
   budget.register('Portrait', 0.3);
@@ -414,6 +421,11 @@ async function boot(): Promise<void> {
       orders.select(pts, x0, y0, x1, y1, e.shiftKey);
       // Step 9b: a click on no Kin selects the Hut under it (or nothing).
       if (x1 - x0 < 6 && y1 - y0 < 6 && !kin.selected.size) build.clickEmpty(e.clientX, e.clientY);
+    }
+    // Step 10b: a finished lodge selected: right-click a queued Kin (it leaves the line) or the ground (rally point).
+    if (e.button === 2 && Math.hypot(e.clientX - sel.rightX, e.clientY - sel.rightY) < 5 && !kin.selected.size && !orders.debug) {
+      build.lodgeRight(e.clientX, e.clientY, kin.screenPositions(cam.camera, innerWidth, innerHeight));
+      return;
     }
     if (e.button === 2 && Math.hypot(e.clientX - sel.rightX, e.clientY - sel.rightY) < 5 && kin.selected.size) {
       if (orders.mode) orders.mode = null;
@@ -517,6 +529,15 @@ async function boot(): Promise<void> {
     if (e.code === 'KeyX' && !viewMode && !unitView) {
       const g = cam.screenToGround(pointer.x, pointer.y);
       if (g) world.issue({ kind: 'blast', centre: toSphere(g) });
+      return;
+    }
+    // Step 10b: practice dummies: U a straw dummy at the cursor, Shift+U a Kin-dummy (sits for a chant), Alt+U clears.
+    if (e.code === 'KeyU' && !viewMode && !unitView) {
+      if (e.altKey) world.issue({ kind: 'clearDummies' });
+      else {
+        const g = cam.screenToGround(pointer.x, pointer.y);
+        if (g) world.issue({ kind: 'placeDummy', target: toSphere(g), dummy: e.shiftKey ? DUMMY_KIN : DUMMY_STRAW });
+      }
       return;
     }
     // Step 7d: a selected Spiritcaller: 1 cast small at the cursor, 2 cast big, 3 channel (on / off), 4 appear,
@@ -982,6 +1003,27 @@ async function boot(): Promise<void> {
       },
       /** The building sites the ground rules see (main thread), and the trampled-earth value at a direction. */
       earth: (dir: number[]) => ({ sites: buildingSites().length / 10, at: earthMask(dir[0], dir[1], dir[2], villageDirs) }),
+      /** Step 10b, tools: training, warriors and practice dummies. */
+      war: {
+        lodges: () => world.buildings.list.filter((b) => isLodge(b.type)).map((b) => {
+          const q = world.units.queueOf(b.id);
+          return { id: b.id, type: b.type, ready: world.units.lodgeReady(b), dir: hutFrame(b).dir, fwd: hutFrame(b).fwd, line: q ? [...q.ids] : [], left: q?.left ?? 0, made: q?.made ?? 0, rally: q?.rally ? [...q.rally] : null };
+        }),
+        units: () => world.units.list.filter((u) => u.village === PLAYER_VILLAGE && u.type !== CALLER).map((u) => ({ id: u.id, role: u.role, order: u.order, inside: u.inside, walking: u.walking, drill: u.drill, hold: u.hold, sneak: u.sneak, disguisedAs: u.disguisedAs, lodge: u.lodge, p: [...u.p] })),
+        counts: () => ({ war: world.units.warCounts(PLAYER_VILLAGE), kin: world.units.kinPop[PLAYER_VILLAGE], housing: world.units.housing[PLAYER_VILLAGE] }),
+        dummies: () => world.units.dummies.map((d) => ({ id: d.id, kind: d.kind, hit: d.hit, char: d.char, sitUntil: d.sitUntil, p: [...d.p] })),
+        placeDummy: (dir: number[], kind = DUMMY_STRAW) => world.issue({ kind: 'placeDummy', target: toSphere(new THREE.Vector3(dir[0], dir[1], dir[2])), dummy: kind }),
+        select: (ids: number[]) => {
+          build.hutId = -1;
+          kin.selected.clear();
+          for (const id of ids) kin.selected.add(id);
+        },
+        /** The order input as the player uses it: a right-click (or a click with a mode waiting) at a screen point. */
+        orderAt: (x: number, y: number, mode: OrderMode | null = null) => orders.orderAt(x, y, false, mode),
+        key: (code: string, shift = false) => window.dispatchEvent(new KeyboardEvent('keydown', { code, shiftKey: shift, bubbles: true })),
+        train: () => build.train(),
+        stats: () => ({ dummies: dummies.count, fire: kin.fire.count, fireballs: kin.fire.fireballs }),
+      },
     },
     villages: Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()),
     /** Tools: screen pixel (x, y) of a ground point (direction, height m), and whether it faces the camera. */
@@ -1298,11 +1340,13 @@ async function boot(): Promise<void> {
       kinUnits.length = 0;
       callerUnits.length = 0;
       for (const u of world.units.list) (u.type === CALLER ? callerUnits : kinUnits).push(u);
+      kin.setDummies(world.units.dummies, world.tick);
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
       kin.computePoses(renderer);
       if (unitViewer) viewerActions(unitViewer, unitDt);
       unitTimes.animMs += performance.now() - tA;
     });
+    budget.measure('Dummies', () => dummies.update(world.units.dummies, unitDt));
     budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, unitDt));
     budget.report('Spirit light', callers.stats.lightMs);
     budget.report('Fire', kin.fireMs);

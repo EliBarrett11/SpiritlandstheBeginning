@@ -43,10 +43,10 @@ import type { BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DESTROYED, FACING_DIRS, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
-import { BUILD, ECONOMY, PATHING } from './economy';
+import { BUILD, ECONOMY, PATHING, WAR } from './economy';
 import { PathFinder, type Search } from './paths';
 import { T_FULL, T_GONE, Woods } from './wood';
-import { WOODPILE, isKinBuilt, isLodge, maxBuildersOf } from './buildings';
+import { WOODPILE, isKinBuilt, isLodge, maxBuildersOf, LODGE_SHIELD } from './buildings';
 
 const N = GRID_N;
 const R = SPHERE_UNITS;
@@ -86,6 +86,47 @@ export const ORDER_CHOP = 5;
 export const ORDER_BUILD = 6;
 /** Step 9b: carrying a cancelled site's wood back to the woodpile. */
 export const ORDER_HAUL = 7;
+/** Step 10b: going to a lodge, waiting in its line or training inside (u.lodge). */
+export const ORDER_TRAIN = 8;
+/** Step 10b, warriors: attack a dummy (u.dummy), attack-move (to u.target, stopping for any dummy in range), guard a spot (u.guard). */
+export const ORDER_ATTACK = 9;
+export const ORDER_AMOVE = 10;
+export const ORDER_GUARD = 11;
+export const ORDER_NAMES = ['none', 'move', 'village life', 'task', 'act', 'chop', 'build', 'haul', 'train', 'attack', 'attack-move', 'guard'] as const;
+/** Step 10b: a trained warrior (Shieldbearer, Emberthrower, Truthsinger or Shade; not the debug Wanderer). */
+export const isWarrior = (u: { role: number }): boolean => u.role >= ROLE_SHIELD && u.role <= ROLE_SHADE;
+/** Step 10b: an idle warrior's drill: standing, practising, sitting (at night). */
+export const DRILL_NONE = 0;
+export const DRILL_PRACTICE = 1;
+export const DRILL_SIT = 2;
+/** Step 10b: dummy kinds (debug): a straw dummy, a Kin-dummy (drawn as a Kin; a chant seats it). */
+export const DUMMY_STRAW = 0;
+export const DUMMY_KIN = 1;
+/** Step 10b: what last hit a dummy. */
+export const HIT_MELEE = 1;
+export const HIT_FIRE = 2;
+/** Step 10b: a practice dummy (no health: it never falls). */
+export interface Dummy {
+  readonly id: number;
+  readonly kind: number;
+  readonly p: V;
+  point: number;
+  /** The tick the last blow landed (-1 none) and what it was (HIT_*); fireballs char it (0..WAR.charMax). */
+  hit: number;
+  hitKind: number;
+  char: number;
+  /** Seated by a chant until this tick (Kin-dummies). */
+  sitUntil: number;
+}
+/** Step 10b: a lodge's line: the Kin (ids, the first one is inside or going in), ticks of training left, the rally point. */
+export interface LodgeQueue {
+  readonly lodge: number;
+  readonly ids: number[];
+  left: number;
+  rally: V | null;
+  /** Warriors it has trained (each takes the next place in the yard or at the rally point). */
+  made: number;
+}
 /** Step 9a: a Chop order's job: to a tree's place, cutting, carrying a log to the woodpile, to a log on the ground. */
 export const JOB_NONE = 0;
 export const JOB_TREE = 1;
@@ -159,8 +200,11 @@ export const Q = 1024;
 const COS60 = [1000, 995, 978, 951, 914, 866, 809, 743, 669, 588, 500, 407, 309, 208, 105, 0, -105, -208, -309, -407, -500, -588, -669, -743, -809, -866, -914, -951, -978, -995, -1000, -995, -978, -951, -914, -866, -809, -743, -669, -588, -500, -407, -309, -208, -105, 0, 105, 208, 309, 407, 500, 588, 669, 743, 809, 866, 914, 951, 978, 995];
 
 export const UNIT_RULES = {
-  /** Every order and task: the jog at the Kin's match speed, 2.5 m/s (MATCH_SCALE); units per tick. */
+  /** Every order and task: the jog at the Kin's match speed, 3.3 m/s (MATCH_SCALE; step 10b, from 2.5); units per tick. */
   walk: unitsFromCm(MATCH_SCALE.kinWalkCmPerTick),
+  /** Step 10b: warriors' order speed (3.6 m/s) and the Shade's sneak (1.8 m/s). */
+  warWalk: unitsFromCm(MATCH_SCALE.warriorWalkCmPerTick),
+  sneak: unitsFromCm(MATCH_SCALE.sneakCmPerTick),
   /** Village life: a relaxed stroll, 1.3 m/s, each Kin within +-10 % (strollVar per cent). */
   stroll: unitsFromCm(13),
   strollVar: 10,
@@ -322,9 +366,27 @@ export type UnitCommand =
   /** Step 9b: the Busy village option (idle Kin help build, fetch wood, and chop when there is no wood). */
   | { readonly kind: 'setBusy'; readonly village: number; readonly on: boolean }
   /** Step 9b: the match start for a village: finished small Huts, Kin living in them, logs on the woodpile. */
-  | { readonly kind: 'setupVillage'; readonly village: number; readonly huts: number; readonly kin: number; readonly wood: number };
+  | { readonly kind: 'setupVillage'; readonly village: number; readonly huts: number; readonly kin: number; readonly wood: number }
+  /** Step 10b: Kin sent to a finished lodge to train (they queue at its door; at most WAR.queueMax a lodge, extra refused). */
+  | { readonly kind: 'trainAt'; readonly ids: readonly number[]; readonly lodge: number }
+  /** Step 10b: the lodge's Train button: the nearest idle Kin of its village goes (count of them, default 1). */
+  | { readonly kind: 'trainCall'; readonly lodge: number; readonly count?: number }
+  /** Step 10b: cancel training: a Kin (id) in the line, or (id 0) the last one waiting, else the one inside. */
+  | { readonly kind: 'cancelTrain'; readonly lodge: number; readonly id?: number }
+  /** Step 10b: a lodge's rally point (null clears it: new warriors stand in its yard). */
+  | { readonly kind: 'rally'; readonly lodge: number; readonly target: readonly [number, number, number] | null }
+  /** Step 10b, warriors: attack a dummy; attack-move to a point; guard a spot; stand ground (on / off). */
+  | { readonly kind: 'attack'; readonly ids: readonly number[]; readonly dummy: number }
+  | { readonly kind: 'attackMove'; readonly ids: readonly number[]; readonly target: readonly [number, number, number] }
+  | { readonly kind: 'guard'; readonly ids: readonly number[]; readonly target: readonly [number, number, number] }
+  | { readonly kind: 'holdGround'; readonly ids: readonly number[]; readonly on: boolean }
+  /** Step 10b: Shades sneak (1.8 m/s) or not. */
+  | { readonly kind: 'sneak'; readonly ids: readonly number[]; readonly on: boolean }
+  /** Step 10b, debug: a practice dummy at a point (DUMMY_*); every dummy removed. */
+  | { readonly kind: 'placeDummy'; readonly target: readonly [number, number, number]; readonly dummy: number }
+  | { readonly kind: 'clearDummies' };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'holdGround', 'sneak', 'placeDummy', 'clearDummies']);
 
 /** Step 9b: where a Hut site's builders work, where its wood is put down and its door (sphere points), and its village. */
 export interface SiteInfo {
@@ -438,6 +500,22 @@ export interface Unit {
   readonly anchor: [number, number, number];
   /** Orders queued with Shift (up to ECONOMY.queueMax). */
   readonly queue: QueuedOrder[];
+  // ---- step 10b
+  /** A Kin in a lodge's line: that lodge (building id); a warrior: the lodge it trained at. 0 none. */
+  lodge: number;
+  /** Training inside its lodge (hidden at the door; it neither pushes nor is pushed). */
+  inside: boolean;
+  /** A warrior's place when idle (its rally point, yard spot or where it was last sent), and its guard spot. */
+  readonly post: [number, number, number];
+  readonly guard: [number, number, number];
+  /** Stand ground: never moves by itself. */
+  hold: boolean;
+  /** The dummy it attacks (id, 0 none). */
+  dummy: number;
+  /** An idle warrior's drill (DRILL_*); a Truthsinger chanting; a Shade sneaking. */
+  drill: number;
+  chant: boolean;
+  sneak: boolean;
 }
 
 /** Step 8: a village's Campfire as the routine uses it (sphere positions). */
@@ -738,7 +816,8 @@ export class Units {
     this.fixed = new ObstacleMap(this.graph);
     this.huts = new ObstacleMap(this.graph);
     this.trunks = new ObstacleMap(this.graph);
-    this.maps = [this.fixed, this.huts, this.trunks];
+    this.props = new ObstacleMap(this.graph);
+    this.maps = [this.fixed, this.huts, this.trunks, this.props];
     this.woods = new Woods(trees, this.graph, (pt) => this.heightAt(pt));
     this.paths = new PathFinder(this.graph, (pt) => this.heightAt(pt));
     const g = this.graph;
@@ -762,6 +841,8 @@ export class Units {
       this.busy.push(0);
       this.housing.push(0);
       this.population.push(0);
+      this.kinPop.push(0);
+      this.warPop.push([0, 0, 0, 0, 0]);
     }
   }
 
@@ -930,6 +1011,7 @@ export class Units {
       eve: EVE_NONE, seat: -1, hutId: 0,
       path: null, pathI: 0, pend: null, pendRev: -1, job: JOB_NONE, tree: -1, slot: -1, work: 0, groundId: 0, log: 0,
       site: 0, homeId: 0, dest: 0, moveIn: 0, born: -1, anchor: [0, 0, 0], queue: [],
+      lodge: 0, inside: false, post: [p[0], p[1], p[2]], guard: [0, 0, 0], hold: false, dummy: 0, drill: DRILL_NONE, chant: false, sneak: false,
     };
     this.list.push(u);
     return u;
@@ -990,6 +1072,11 @@ export class Units {
       case 'moveUnits': {
         const t = onSphere(cmd.target);
         const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE);
+        // Step 10b: a group with warriors in it ends in a formation (Shieldbearers in front), facing the way it moved.
+        if (us.some(isWarrior)) {
+          this.formationMove(us, t, !!cmd.queue, ORDER_MOVE);
+          break;
+        }
         // Nearest unit takes the nearest place (fewer crossings), ties by id.
         us.sort((a, b) => dist2(a.p, t) - dist2(b.p, t) || a.id - b.id);
         const e = this.basis(t);
@@ -1031,9 +1118,11 @@ export class Units {
           this.clearWork(u, false);
           this.stopAct(u);
           this.leaveLife(u);
+          this.leaveWar(u);
           u.order = ORDER_NONE;
           u.running = false;
           this.setTarget(u, u.p);
+          this.setPost(u, u.p);
         }
         break;
       case 'taskRun':
@@ -1087,7 +1176,7 @@ export class Units {
         break;
       case 'build': {
         const b = this.buildings.byId(cmd.site);
-        if (b && this.siteOpen(b)) this.sendBuilders(b, cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN), true);
+        if (b && this.siteOpen(b)) this.sendBuilders(b, cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && !isWarrior(u)), true);
         break;
       }
       case 'cancelSite':
@@ -1099,8 +1188,21 @@ export class Units {
       case 'setupVillage':
         this.setupVillage(cmd);
         break;
+      case 'trainAt':
+      case 'trainCall':
+      case 'cancelTrain':
+      case 'rally':
+      case 'attack':
+      case 'attackMove':
+      case 'guard':
+      case 'holdGround':
+      case 'sneak':
+      case 'placeDummy':
+      case 'clearDummies':
+        this.warCommand(cmd);
+        break;
       case 'talk': {
-        const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE);
+        const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && !isWarrior(u));
         for (const u of us) {
           this.clearWork(u, true);
           this.stopAct(u);
@@ -1113,7 +1215,8 @@ export class Units {
       case 'wander':
         for (const id of cmd.ids) {
           const u = this.byId(id);
-          if (!u || u.state !== ALIVE) continue;
+          // Step 10b: warriors never join village life.
+          if (!u || u.state !== ALIVE || (cmd.on && isWarrior(u))) continue;
           // Step 9a: back to village life drops a carried log; off (stand) keeps it.
           this.clearWork(u, cmd.on);
           this.stopAct(u);
@@ -1187,6 +1290,8 @@ export class Units {
     this.clearWork(u, false, keepQueue);
     this.stopAct(u);
     this.leaveLife(u);
+    this.leaveWar(u);
+    this.setPost(u, p);
     this.setTarget(u, p);
     u.order = ORDER_MOVE;
     // Step 7d: a Spiritcaller walks, and runs only to a place more than 25 m away.
@@ -1361,7 +1466,7 @@ export class Units {
     if (!(cmd.tree >= 0 && cmd.tree < W.count)) return;
     const t0 = cmd.tree;
     const c0 = W.pos(t0);
-    const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN);
+    const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && !isWarrior(u));
     us.sort((a, b) => dist2(a.p, c0) - dist2(b.p, c0) || a.id - b.id);
     const now: Unit[] = [];
     for (const u of us) {
@@ -1483,6 +1588,27 @@ export class Units {
     for (let n = g.nStart[pt]; n < g.nStart[pt + 1]; n++) {
       const p = s.pathFrom(g.nList[n]);
       if (p) return [g.nList[n], ...p];
+    }
+    // Step 10b: pressed against a building (or between two), its neighbours can all be blocked too: up to four rings
+    // further, the first reached point (in ring order, then by id) starts the path.
+    let ring = [pt];
+    const seen = new Set<number>(ring);
+    for (let r = 0; r < 4; r++) {
+      const next: number[] = [];
+      for (const a of ring)
+        for (let n = g.nStart[a]; n < g.nStart[a + 1]; n++) {
+          const nb = g.nList[n];
+          if (seen.has(nb)) continue;
+          seen.add(nb);
+          next.push(nb);
+        }
+      next.sort((a, b) => g.d2(a, [g.pos[pt * 3], g.pos[pt * 3 + 1], g.pos[pt * 3 + 2]]) - g.d2(b, [g.pos[pt * 3], g.pos[pt * 3 + 1], g.pos[pt * 3 + 2]]) || a - b);
+      if (r > 0)
+        for (const q of next) {
+          const p = s.pathFrom(q);
+          if (p) return [q, ...p];
+        }
+      ring = next;
     }
     return null;
   }
@@ -1752,7 +1878,7 @@ export class Units {
       b.trees.sort((a, z) => a - z);
       for (const t of b.trees) this.woods.mark(t, true);
     }
-    let us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && u.village === v);
+    let us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && !isWarrior(u) && u.village === v);
     if (!us.length) {
       // None of your Kin selected: the nearest idle ones go.
       const c = this.info(b).c;
@@ -2088,11 +2214,17 @@ export class Units {
   /** Every second: who lives where, homeless Kin moving in, births, and Huts growing. */
   private houseTick(): void {
     const nv = this.terrain.villages.length;
-    for (let v = 0; v < nv; v++) this.housing[v] = this.population[v] = 0;
+    for (let v = 0; v < nv; v++) {
+      this.housing[v] = this.population[v] = this.kinPop[v] = 0;
+      this.warPop[v].fill(0);
+    }
     this.residents.clear();
     for (const u of this.list) {
       if (u.type !== KIN || u.state === DEAD || u.state === DROWNED) continue;
+      // Step 10b: the cap of 100 counts Kin and warriors; births follow the Kin (warriors don't live in Huts).
       this.population[u.village % nv]++;
+      if (isWarrior(u)) this.warPop[u.village % nv][u.role]++;
+      else this.kinPop[u.village % nv]++;
       if (!u.homeId) continue;
       const b = this.building(u.homeId);
       if (!b || this.capOf(b) === 0) {
@@ -2139,9 +2271,10 @@ export class Units {
         const size = b.fromSize >= 0 ? b.fromSize : b.size;
         if (b.birthT >= BUILD.birthTicks[size]) {
           b.birthT = 0;
-          if (this.population[v] < this.housing[v] + BUILD.birthSlack && this.population[v] < BUILD.popCap) {
+          if (this.kinPop[v] < this.housing[v] + BUILD.birthSlack && this.population[v] < BUILD.popCap) {
             const u = this.birth(b, v);
             this.population[v]++;
+            this.kinPop[v]++;
             if (!full) {
               u.homeId = b.id;
               this.residents.set(b.id, res + 1);
@@ -2240,18 +2373,673 @@ export class Units {
   }
 
   /** Units (Kin) with each Chop job, carrying, moving, idle: for the interface (only the ids in only, when given). */
-  workCounts(village: number, only?: ReadonlySet<number>, out = { chopping: 0, carrying: 0, moving: 0, idle: 0, building: 0, total: 0 }): { chopping: number; carrying: number; moving: number; idle: number; building: number; total: number } {
+  workCounts(village: number, only?: ReadonlySet<number>, out = { chopping: 0, carrying: 0, moving: 0, idle: 0, building: 0, training: 0, total: 0 }): { chopping: number; carrying: number; moving: number; idle: number; building: number; training: number; total: number } {
     const c = out;
-    c.chopping = c.carrying = c.moving = c.idle = c.total = c.building = 0;
+    c.chopping = c.carrying = c.moving = c.idle = c.total = c.building = c.training = 0;
     for (const u of this.list) {
-      if (u.village !== village || u.type !== KIN || u.state !== ALIVE) continue;
+      if (u.village !== village || u.type !== KIN || u.state !== ALIVE || isWarrior(u)) continue;
       if (only && !only.has(u.id)) continue;
       c.total++;
       if (u.log) c.carrying++;
       else if (u.order === ORDER_BUILD || u.order === ORDER_HAUL) c.building++;
       else if (u.order === ORDER_CHOP) c.chopping++;
       else if (u.order === ORDER_MOVE || u.order === ORDER_TASK) c.moving++;
+      else if (u.order === ORDER_TRAIN) c.training++;
       else c.idle++;
+    }
+    return c;
+  }
+
+  // ---------------------------------------------------------------- step 10b: training, warrior orders, dummies
+  /** Lodge lines by lodge id (in the order they were first used). */
+  readonly lodgeQ = new Map<number, LodgeQueue>();
+  /** Practice dummies (debug), and blows on their way to them (a fireball in the air). */
+  readonly dummies: Dummy[] = [];
+  private readonly hitsDue: { d: number; at: number; kind: number }[] = [];
+  private nextDummy = 1;
+  private readonly props: ObstacleMap;
+  /** A lodge's door, the way out of it, its yard and (Shieldbearers) its training posts, by building id. */
+  private readonly lodgeSpots = new Map<number, { door: V; inPt: V; out: V; side: V; yard: V; posts: V[]; postFace: V[]; night: V }>();
+  /** Per village: Kin (not trained) and warriors of each kind (index ROLE_*), counted every housing pass. */
+  readonly kinPop: number[] = [];
+  readonly warPop: number[][] = [];
+
+  /** The warrior a finished lodge trains (ROLE_*). */
+  static lodgeRole(type: number): number {
+    return type - LODGE_SHIELD + ROLE_SHIELD;
+  }
+
+  /** A lodge that can train: finished and standing. */
+  lodgeReady(b: Building): boolean {
+    return isLodge(b.type) && b.progress >= PROGRESS_FULL && b.state !== DESTROYED && b.fromSize < 0;
+  }
+
+  /** Step 10b: a lodge's line (empty if none). */
+  queueOf(lodge: number): LodgeQueue | undefined {
+    return this.lodgeQ.get(lodge);
+  }
+
+  private makeQueue(lodge: number): LodgeQueue {
+    let q = this.lodgeQ.get(lodge);
+    if (!q) {
+      q = { lodge, ids: [], left: 0, rally: null, made: 0 };
+      this.lodgeQ.set(lodge, q);
+    }
+    return q;
+  }
+
+  /** A lodge's door (where Kin go in, on the plot's edge), its yard, posts and night gathering place. */
+  lodgePlaces(b: Building): { door: V; inPt: V; out: V; side: V; yard: V; posts: V[]; postFace: V[]; night: V } {
+    let s = this.lodgeSpots.get(b.id);
+    if (s) return s;
+    const f = this.siteFrame(b);
+    const d0 = this.info(b).door;
+    const k = Math.max(0, Math.min(3, b.type - LODGE_SHIELD));
+    const out = scaleTo(tangent(f.z, d0), Q), side = scaleTo(tangent(f.x, d0), Q);
+    const at = (p: readonly number[], a: number, c: number): V => this.offset(p, [side, out], unitsFromCm(a), unitsFromCm(c));
+    const door = at(d0, WAR.doorXCm[k], 0);
+    s = {
+      door, inPt: at(door, 0, -150), out, side,
+      // The yard: in front and to the left of the door (the line runs straight out from the door).
+      yard: at(d0, -520, 380),
+      posts: [Units.local(f, 245, -200), Units.local(f, 250, 160)],
+      postFace: [Units.local(f, 335, -200), Units.local(f, 340, 160)],
+      night: at(d0, -330, 480),
+    };
+    this.lodgeSpots.set(b.id, s);
+    return s;
+  }
+
+  /** The walkable grid point nearest p (its own, or the nearest within three rings), for a search's goal. */
+  private openPoint(p: readonly number[]): number {
+    const g = this.graph, B = this.paths.blocked;
+    const start = this.pointOf(p);
+    if (!B[start]) return start;
+    let ring = [start];
+    const seen = new Set(ring);
+    for (let r = 0; r < 3; r++) {
+      let best = -1, bd = Infinity;
+      const next: number[] = [];
+      for (const a of ring)
+        for (let n = g.nStart[a]; n < g.nStart[a + 1]; n++) {
+          const nb = g.nList[n];
+          if (seen.has(nb)) continue;
+          seen.add(nb);
+          next.push(nb);
+          const d = g.d2(nb, p);
+          if (!B[nb] && (d < bd || (d === bd && nb < best))) {
+            bd = d;
+            best = nb;
+          }
+        }
+      if (best >= 0) return best;
+      ring = next;
+    }
+    return start;
+  }
+
+  /** The k-th waiting place in a lodge's line (0 nearest the door). */
+  private lineSpot(b: Building, k: number): V {
+    const P = this.lodgePlaces(b);
+    return this.offset(P.door, [P.side, P.out], 0, unitsFromCm(WAR.queueFirstCm + WAR.queueGapCm * k));
+  }
+
+  /** A free place round c: the n-th of a hex pattern (spacing cm), skipping blocked ones. */
+  private spotNear(c: V, n: number, spacingCm: number): V {
+    const slots = Units.hexSlots(n + 24, unitsFromCm(spacingCm));
+    const e = this.basis(c);
+    let start = this.pointOf(c);
+    for (let k = n; k < slots.length; k++) {
+      const q = this.offset(c, e, slots[k][0], slots[k][1]);
+      const pt = this.graph.nearest(q, start);
+      start = pt;
+      if (this.free(q, pt, unitsFromCm(10))) return q;
+    }
+    return c;
+  }
+
+  /** Out of any warrior order or stance (and, for a Kin, out of a lodge's line). */
+  private leaveWar(u: Unit): void {
+    u.dummy = 0;
+    u.chant = false;
+    u.drill = DRILL_NONE;
+    u.hold = false;
+    u.inside = false;
+    if (!isWarrior(u)) u.lodge = 0;
+  }
+
+  /** A warrior's place when idle. */
+  private setPost(u: Unit, p: readonly number[]): void {
+    u.post[0] = p[0]; u.post[1] = p[1]; u.post[2] = p[2];
+  }
+
+  /** Top speed on an order: Kin 3.3 m/s, warriors 3.6 m/s, a sneaking Shade 1.8 m/s; strolling otherwise. */
+  private topSpeed(u: Unit): number {
+    if (u.sneak) return UNIT_RULES.sneak;
+    if (!u.running) return u.strollSpeed;
+    return isWarrior(u) ? UNIT_RULES.warWalk : UNIT_RULES.walk;
+  }
+
+  /** Reach of a warrior's attack (units). */
+  private reach(u: Unit): number {
+    return unitsFromCm(WAR.rangeCm[u.role - ROLE_SHIELD]);
+  }
+
+  private dummyById(id: number): Dummy | undefined {
+    for (const d of this.dummies) if (d.id === id) return d;
+    return undefined;
+  }
+
+  /** The nearest dummy within r of p (ties by id), or undefined. */
+  private nearestDummy(p: readonly number[], r: number): Dummy | undefined {
+    let best: Dummy | undefined, bd = r * r;
+    for (const d of this.dummies) {
+      const d2v = dist2(p, d.p);
+      if (d2v <= bd && (!best || d2v < bd || d.id < best.id)) {
+        bd = d2v;
+        best = d;
+      }
+    }
+    return best;
+  }
+
+  /** Dummies block walking (redone when they change). */
+  private refreshDummies(): void {
+    this.props.clear();
+    for (const d of this.dummies) this.props.add(d.p, unitsFromCm(d.kind === DUMMY_KIN ? WAR.kinDummyCm : WAR.dummyCm), d.point);
+  }
+
+  /** The warriors among some ids (alive, of any village). */
+  private warriorsOf(ids: readonly number[]): Unit[] {
+    return ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && isWarrior(u));
+  }
+
+  private warCommand(cmd: UnitCommand): void {
+    switch (cmd.kind) {
+      case 'trainAt': {
+        const b = this.building(cmd.lodge);
+        if (!b || !this.lodgeReady(b)) return;
+        this.enqueue(b, cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u));
+        break;
+      }
+      case 'trainCall': {
+        const b = this.building(cmd.lodge);
+        if (!b || !this.lodgeReady(b)) return;
+        const v = this.villageOfSite(b);
+        const door = this.lodgePlaces(b).door;
+        const idle = this.list.filter((u) => u.village === v && this.trainable(u) && !u.log && (u.order === ORDER_WANDER || u.order === ORDER_NONE) && !u.moveIn);
+        idle.sort((a, z) => dist2(a.p, door) - dist2(z.p, door) || a.id - z.id);
+        this.enqueue(b, idle.slice(0, Math.max(1, cmd.count ?? 1)));
+        break;
+      }
+      case 'cancelTrain': {
+        const q = this.lodgeQ.get(cmd.lodge);
+        if (!q || !q.ids.length) return;
+        let id = cmd.id ?? 0;
+        if (!id) id = q.ids[q.ids.length - 1];
+        const k = q.ids.indexOf(id);
+        if (k < 0) return;
+        const u = this.byId(id);
+        q.ids.splice(k, 1);
+        if (k === 0) q.left = 0;
+        if (u && u.order === ORDER_TRAIN) {
+          // Back to village life (the one inside steps out of the door as a Kin again).
+          u.inside = false;
+          u.lodge = 0;
+          u.order = ORDER_NONE;
+          this.goLife(u);
+        }
+        break;
+      }
+      case 'rally': {
+        const b = this.building(cmd.lodge);
+        if (!b || !isLodge(b.type)) return;
+        this.makeQueue(cmd.lodge).rally = cmd.target ? onSphere(cmd.target) : null;
+        break;
+      }
+      case 'attack': {
+        const d = this.dummyById(cmd.dummy);
+        if (!d) return;
+        for (const u of this.warriorsOf(cmd.ids)) {
+          this.warOrder(u, ORDER_ATTACK);
+          u.dummy = d.id;
+        }
+        break;
+      }
+      case 'attackMove': {
+        const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE);
+        if (us.length) this.formationMove(us, onSphere(cmd.target), false, ORDER_AMOVE);
+        break;
+      }
+      case 'guard': {
+        const t = onSphere(cmd.target);
+        const us = this.warriorsOf(cmd.ids);
+        // Each guards its own place round the spot (a loose cluster).
+        us.sort((a, b) => dist2(a.p, t) - dist2(b.p, t) || a.id - b.id);
+        us.forEach((u, k) => {
+          this.warOrder(u, ORDER_GUARD);
+          const g = this.spotNear(t, k, 130);
+          u.guard[0] = g[0]; u.guard[1] = g[1]; u.guard[2] = g[2];
+          this.setPost(u, g);
+        });
+        break;
+      }
+      case 'holdGround':
+        for (const u of this.warriorsOf(cmd.ids)) {
+          this.warOrder(u, ORDER_NONE);
+          u.hold = cmd.on;
+          u.walking = false;
+          this.setTarget(u, u.p);
+          this.setPost(u, u.p);
+        }
+        break;
+      case 'sneak':
+        for (const u of this.warriorsOf(cmd.ids)) if (u.role === ROLE_SHADE) u.sneak = cmd.on;
+        break;
+      case 'placeDummy': {
+        if (this.dummies.length >= WAR.dummiesMax) return;
+        const p = onSphere(cmd.target);
+        const point = this.pointOf(p);
+        if (this.deep(p, point)) return;
+        this.dummies.push({ id: this.nextDummy++, kind: cmd.dummy === DUMMY_KIN ? DUMMY_KIN : DUMMY_STRAW, p, point, hit: -1, hitKind: 0, char: 0, sitUntil: -1 });
+        this.refreshDummies();
+        break;
+      }
+      case 'clearDummies':
+        this.dummies.length = 0;
+        this.hitsDue.length = 0;
+        this.refreshDummies();
+        break;
+    }
+  }
+
+  /** A Kin that can go and train (not a warrior, not the Spiritcaller). */
+  private trainable(u: Unit): boolean {
+    return u.type === KIN && u.role === ROLE_KIN && u.state === ALIVE;
+  }
+
+  /** Kin join a lodge's line (nearest the door first); past WAR.queueMax they are refused. Returns how many joined. */
+  private enqueue(b: Building, us: Unit[]): number {
+    const q = this.makeQueue(b.id);
+    const v = this.villageOfSite(b);
+    const door = this.lodgePlaces(b).door;
+    const list = us.filter((u) => this.trainable(u) && u.village === v && !(u.order === ORDER_TRAIN && u.lodge === b.id));
+    list.sort((a, z) => dist2(a.p, door) - dist2(z.p, door) || a.id - z.id);
+    let n = 0;
+    for (const u of list) {
+      if (q.ids.length >= WAR.queueMax) break;
+      this.clearWork(u, true);
+      this.stopAct(u);
+      this.leaveLife(u);
+      this.leaveWar(u);
+      u.moveIn = 0;
+      u.order = ORDER_TRAIN;
+      u.lodge = b.id;
+      q.ids.push(u.id);
+      this.lineTarget(u, b, q.ids.length - 1);
+      n++;
+    }
+    return n;
+  }
+
+  /** Where a Kin stands in a lodge's line (k: its place; 0 goes to the door), facing the door. */
+  private lineTarget(u: Unit, b: Building, k: number): void {
+    const P = this.lodgePlaces(b);
+    const spot = k === 0 ? P.door : this.lineSpot(b, k - 1);
+    u.face[0] = P.inPt[0]; u.face[1] = P.inPt[1]; u.face[2] = P.inPt[2];
+    const here = dist2(u.p, spot);
+    // The same place: walking there, or close enough (one that stopped short, blocked, finds a path again).
+    if (dist2(u.target, spot) <= unitsFromCm(10) * unitsFromCm(10) && (u.walking || u.pend || here <= UNIT_RULES.arriveNear * UNIT_RULES.arriveNear)) return;
+    this.setTarget(u, spot);
+    u.walking = true;
+    const far = here > unitsFromCm(400) * unitsFromCm(400);
+    u.running = far;
+    // From afar: a path to a point a few metres out from the door (the door itself is right against the plot).
+    if (far) this.wait(u, this.paths.request(this.openPoint(this.lineSpot(b, 2)), [u.point]));
+    else {
+      this.unwait(u);
+      u.path = null;
+    }
+  }
+
+  /** Each tick: the lodges' lines move up, Kin go in, training runs, and warriors come out. */
+  private trainTick(): void {
+    for (const q of this.lodgeQ.values()) {
+      const b = this.building(q.lodge);
+      const ok = !!b && this.lodgeReady(b);
+      for (let k = q.ids.length - 1; k >= 0; k--) {
+        const u = this.byId(q.ids[k]);
+        if (ok && u && u.state === ALIVE && u.order === ORDER_TRAIN && u.lodge === q.lodge) continue;
+        // Out of the line (another order, gone, or the lodge is gone).
+        q.ids.splice(k, 1);
+        if (k === 0) q.left = 0;
+        if (u) {
+          u.inside = false;
+          if (u.order === ORDER_TRAIN) {
+            u.lodge = 0;
+            u.order = ORDER_NONE;
+            this.goLife(u);
+          }
+        }
+      }
+      if (!ok || !b) {
+        this.lodgeQ.delete(q.lodge);
+        continue;
+      }
+      const head = q.ids.length ? this.byId(q.ids[0]) : undefined;
+      if (head && head.inside) {
+        if (--q.left <= 0) {
+          q.ids.shift();
+          this.graduate(head, q, b);
+        }
+      } else if (head && !head.walking && dist2(head.p, this.lodgePlaces(b).door) <= UNIT_RULES.arriveNear * UNIT_RULES.arriveNear) {
+        // At the door: in it goes (it fades in the doorway) and trains.
+        head.inside = true;
+        head.speed = 0;
+        head.walking = false;
+        this.unwait(head);
+        head.path = null;
+        q.left = WAR.trainTicks[Units.lodgeRole(b.type) - ROLE_SHIELD];
+      }
+      for (let k = 0; k < q.ids.length; k++) {
+        const u = this.byId(q.ids[k]) as Unit;
+        if (!u.inside) this.lineTarget(u, b, k);
+      }
+    }
+  }
+
+  /** Training done: the Kin comes out of the door as the lodge's warrior (the same person and id), to the rally point or the yard. */
+  private graduate(u: Unit, q: LodgeQueue, b: Building): void {
+    const P = this.lodgePlaces(b);
+    u.inside = false;
+    u.role = Units.lodgeRole(b.type);
+    u.disguisedAs = -1;
+    // It leaves its Hut (the Hut has room for births again); warriors live at their lodge.
+    u.homeId = 0;
+    u.lodge = b.id;
+    u.hold = false;
+    u.sneak = false;
+    u.drill = DRILL_NONE;
+    u.wait = Math.trunc(this.between(WAR.restTicks) / 10);
+    const n = q.made++;
+    const to = q.rally ? this.spotNear(q.rally, n % 24, 130) : this.spotNear(P.yard, n % 24, 130);
+    this.startMove(u, to);
+    this.seek(u, to);
+    const f = this.offset(to, [P.side, P.out], 0, unitsFromCm(1000));
+    u.face[0] = f[0]; u.face[1] = f[1]; u.face[2] = f[2];
+  }
+
+  /** A warrior takes an order of its own (attack, attack-move, guard, stand). */
+  private warOrder(u: Unit, order: number): void {
+    this.clearWork(u, true);
+    this.stopAct(u);
+    this.leaveLife(u);
+    this.leaveWar(u);
+    u.order = order;
+    u.walking = false;
+    u.running = false;
+  }
+
+  /**
+   * A group move ending in a loose block, facing the way it moved: Shieldbearers in the front rows, then
+   * Emberthrowers, Truthsingers and Shades (any Kin with them at the back). Each row takes its units left to right by
+   * where they stand across the way, so few paths cross. `order` is ORDER_MOVE, or ORDER_AMOVE for the warriors.
+   */
+  private formationMove(us: Unit[], t: V, queue: boolean, order: number): void {
+    const n = us.length;
+    let cx = 0, cy = 0, cz = 0;
+    for (const u of us) {
+      cx += u.p[0];
+      cy += u.p[1];
+      cz += u.p[2];
+    }
+    const c = onSphere([Math.trunc(cx / n), Math.trunc(cy / n), Math.trunc(cz / n)]);
+    let dir = scaleTo(tangent([t[0] - c[0], t[1] - c[1], t[2] - c[2]], t), Q);
+    if (len(dir) < Q / 2) dir = scaleTo(tangent(us[0].h, t), Q);
+    if (len(dir) < Q / 2) dir = this.basis(t)[0];
+    const side = scaleTo(crossR(t, dir), Q);
+    const rank = (u: Unit): number => (isWarrior(u) ? u.role : 9);
+    const sorted = [...us].sort((a, b) => rank(a) - rank(b) || a.id - b.id);
+    const cols = Math.min(n, Math.max(3, isqrt(2 * n - 1) + 1));
+    const rows = Math.trunc((n + cols - 1) / cols);
+    const colU = unitsFromCm(WAR.colCm), rowU = unitsFromCm(WAR.rowCm), jit = unitsFromCm(WAR.jitterCm);
+    const lat = (u: Unit): number => dot([u.p[0] - t[0], u.p[1] - t[1], u.p[2] - t[2]], side);
+    const started: Unit[] = [];
+    let start = this.pointOf(t);
+    for (let r = 0; r < rows; r++) {
+      const row = sorted.slice(r * cols, (r + 1) * cols);
+      row.sort((a, b) => lat(a) - lat(b) || a.id - b.id);
+      const m = row.length;
+      for (let k = 0; k < m; k++) {
+        const u = row[k];
+        const a = Math.trunc(((2 * k - (m - 1)) * colU) / 2) + this.jitter(jit);
+        const b = Math.trunc(((rows - 1 - 2 * r) * rowU) / 2) + this.jitter(jit);
+        let q = this.offset(t, [side, dir], a, b);
+        let pt = this.graph.nearest(q, start);
+        start = pt;
+        if (!this.free(q, pt, 0, true)) {
+          // Blocked (a tree, a wall): the nearest free place round it.
+          for (const [x, y] of Units.hexSlots(12, unitsFromCm(90))) {
+            const q2 = this.offset(q, [side, dir], x, y);
+            const p2 = this.graph.nearest(q2, pt);
+            if (this.free(q2, p2, 0, true)) {
+              q = q2;
+              pt = p2;
+              break;
+            }
+          }
+        }
+        if (queue && this.ordered(u)) {
+          if (u.queue.length < ECONOMY.queueMax) u.queue.push({ kind: 'move', target: q });
+          continue;
+        }
+        this.startMove(u, q);
+        if (isWarrior(u) && order !== ORDER_MOVE) {
+          u.order = order;
+          u.walking = true;
+        }
+        const f = this.offset(q, [side, dir], 0, unitsFromCm(1000));
+        u.face[0] = f[0]; u.face[1] = f[1]; u.face[2] = f[2];
+        started.push(u);
+      }
+    }
+    if (started.length) this.groupPath(started, t);
+  }
+
+  /** A warrior at a dummy: closes in (if it may move) until in reach, then strikes, throws or chants. */
+  private engage(u: Unit, d: Dummy, mayMove: boolean): void {
+    const r = this.reach(u);
+    if (dist2(u.p, d.p) > r * r) {
+      u.acting = false;
+      u.chant = false;
+      if (!mayMove) return;
+      if (!u.walking || dist2(u.target, d.p) > unitsFromCm(30) * unitsFromCm(30)) {
+        this.setTarget(u, d.p);
+        u.walking = true;
+        u.running = true;
+        if (dist2(u.p, d.p) > unitsFromCm(1200) * unitsFromCm(1200)) this.seek(u, d.p);
+        else {
+          this.unwait(u);
+          u.path = null;
+        }
+      }
+      return;
+    }
+    if (u.walking) {
+      u.walking = false;
+      this.unwait(u);
+      u.path = null;
+      this.setTarget(u, u.p);
+    }
+    u.running = false;
+    u.acting = true;
+    u.face[0] = d.p[0]; u.face[1] = d.p[1]; u.face[2] = d.p[2];
+    if (u.role === ROLE_SINGER) {
+      u.chant = true;
+      return;
+    }
+    if (this.tickNo >= u.nextSwing) this.strike(u, d);
+  }
+
+  /** A blow, a thrown fireball or a club: it lands on the dummy a few ticks later (a fireball after its flight). */
+  private strike(u: Unit, d: Dummy): void {
+    const k = u.role - ROLE_SHIELD;
+    u.swing = this.tickNo;
+    u.swingKind = u.role === ROLE_EMBER ? 1 : this.rng.nextInt(2);
+    u.nextSwing = this.tickNo + WAR.attackTicks[k] + this.rng.nextInt(5);
+    const fire = u.role === ROLE_EMBER;
+    const fly = fire ? WAR.fireLeave + Math.trunc(isqrt(dist2(u.p, d.p)) / unitsFromCm(WAR.fireCmPerTick)) + 1 : WAR.meleeLand;
+    this.hitsDue.push({ d: d.id, at: this.tickNo + fly, kind: fire ? HIT_FIRE : HIT_MELEE });
+  }
+
+  /** Each tick, before moving: blows landing, warriors' orders, chants, and idle warriors' practice. */
+  private warTick(): void {
+    const T = this.tickNo;
+    if (this.hitsDue.length) {
+      let w = 0;
+      for (const h of this.hitsDue) {
+        if (h.at > T) {
+          this.hitsDue[w++] = h;
+          continue;
+        }
+        const d = this.dummyById(h.d);
+        if (!d) continue;
+        d.hit = h.at;
+        d.hitKind = h.kind;
+        if (h.kind === HIT_FIRE) d.char = Math.min(WAR.charMax, d.char + 1);
+      }
+      this.hitsDue.length = w;
+    }
+    const night = inWindow(this.clock.s, CLOCK.homeFire, CLOCK.dawn);
+    for (const u of this.list) {
+      if (u.state !== ALIVE || !isWarrior(u) || u.inside) continue;
+      if (u.order === ORDER_ATTACK) {
+        const d = this.dummyById(u.dummy);
+        if (!d) {
+          this.warOrder(u, ORDER_NONE);
+          this.setTarget(u, u.p);
+          this.setPost(u, u.p);
+        } else this.engage(u, d, true);
+      } else if (u.order === ORDER_AMOVE) {
+        if ((T + u.id) % WAR.scanEvery === 0) {
+          const d = this.nearestDummy(u.p, this.reach(u));
+          if (d) {
+            u.order = ORDER_ATTACK;
+            u.dummy = d.id;
+            this.engage(u, d, true);
+          }
+        }
+      } else if (u.order === ORDER_GUARD) this.guardTick(u);
+      else if (u.order === ORDER_NONE) {
+        if (u.hold) {
+          // Stand ground: strikes whatever comes within reach, never takes a step.
+          const d = this.nearestDummy(u.p, this.reach(u));
+          if (d) this.engage(u, d, false);
+          else {
+            u.acting = false;
+            u.chant = false;
+          }
+        } else this.drillTick(u, night);
+      }
+      if (u.chant)
+        for (const d of this.dummies)
+          if (d.kind === DUMMY_KIN && dist2(d.p, u.p) <= unitsFromCm(WAR.chantCm) * unitsFromCm(WAR.chantCm)) d.sitUntil = T + WAR.sitTicks;
+    }
+  }
+
+  /** Guard: strikes a dummy within reach of its spot's ring (WAR.guardCm), never further than that from the spot; else back to it. */
+  private guardTick(u: Unit): void {
+    const G = unitsFromCm(WAR.guardCm);
+    const d = this.nearestDummy(u.guard, G + this.reach(u));
+    const away = dist2(u.p, u.guard);
+    if (d && (dist2(u.p, d.p) <= this.reach(u) * this.reach(u) || (away <= G * G && dist2(d.p, u.guard) <= G * G))) {
+      this.engage(u, d, true);
+      return;
+    }
+    u.acting = false;
+    u.chant = false;
+    if (away > unitsFromCm(60) * unitsFromCm(60)) {
+      if (!u.walking || dist2(u.target, u.guard) > 0) {
+        this.setTarget(u, u.guard);
+        u.walking = true;
+        u.running = true;
+        if (away > unitsFromCm(1200) * unitsFromCm(1200)) this.seek(u, u.guard);
+        else {
+          this.unwait(u);
+          u.path = null;
+        }
+      }
+    }
+  }
+
+  /**
+   * An idle warrior (once a second, on its own tick): stays at its place (rally point, yard, where it was sent) and
+   * now and then practises: Shieldbearers at their lodge's training posts, Emberthrowers with fire in hand,
+   * Truthsingers with drum and rattle, Shades crouched and watching. From 22:00 to dawn they gather by their lodge and
+   * one in three sits. Practice blows and flares come every few ticks.
+   */
+  private drillTick(u: Unit, night: boolean): void {
+    const T = this.tickNo;
+    if (u.drill === DRILL_PRACTICE && !u.walking && T >= u.nextSwing && u.role !== ROLE_SINGER && u.role !== ROLE_SHADE) {
+      u.swing = T;
+      u.swingKind = this.rng.nextInt(2);
+      u.nextSwing = T + this.between(WAR.drillHit);
+    }
+    if ((T + u.id) % 10 !== 0 || u.walking) return;
+    const b = u.lodge ? this.building(u.lodge) : undefined;
+    const lodge = b && isLodge(b.type) && b.state !== DESTROYED ? b : undefined;
+    let anchor: V = [u.post[0], u.post[1], u.post[2]];
+    let face: V | null = null;
+    if (night && lodge) {
+      const P = this.lodgePlaces(lodge);
+      anchor = this.spotNear(P.night, u.id % 18, 125);
+      face = P.night;
+    } else if (u.drill === DRILL_PRACTICE && u.role === ROLE_SHIELD && lodge && dist2(u.post, this.lodgePlaces(lodge).door) < unitsFromCm(2500) * unitsFromCm(2500)) {
+      const P = this.lodgePlaces(lodge);
+      anchor = P.posts[u.id & 1];
+      face = P.postFace[u.id & 1];
+    }
+    const slack = unitsFromCm(night ? 150 : face ? 40 : WAR.postSlackCm);
+    if (dist2(u.p, anchor) > slack * slack) {
+      this.setTarget(u, anchor);
+      u.walking = true;
+      u.running = false;
+      u.acting = false;
+      u.chant = false;
+      if (u.drill === DRILL_SIT) u.drill = DRILL_NONE;
+      if (face) {
+        u.face[0] = face[0]; u.face[1] = face[1]; u.face[2] = face[2];
+      }
+      if (dist2(u.p, anchor) > unitsFromCm(1500) * unitsFromCm(1500)) this.seek(u, anchor);
+      return;
+    }
+    if (face) {
+      u.face[0] = face[0]; u.face[1] = face[1]; u.face[2] = face[2];
+    }
+    if (night) {
+      u.drill = u.id % WAR.sitOdds === 0 ? DRILL_SIT : DRILL_NONE;
+      u.chant = false;
+      return;
+    }
+    if (u.drill === DRILL_SIT) u.drill = DRILL_NONE;
+    if (--u.wait > 0) return;
+    if (u.drill === DRILL_PRACTICE) {
+      u.drill = DRILL_NONE;
+      u.wait = Math.trunc(this.between(WAR.restTicks) / 10);
+    } else {
+      u.drill = DRILL_PRACTICE;
+      u.wait = Math.trunc(this.between(WAR.drillTicks) / 10);
+      u.nextSwing = T + this.between(WAR.drillHit);
+    }
+    u.chant = u.drill === DRILL_PRACTICE && u.role === ROLE_SINGER;
+  }
+
+  /** Step 10b: a village's warriors of each kind (index ROLE_*; 0 unused) and in all. For the interface and tests. */
+  warCounts(village: number): number[] {
+    const c = [0, 0, 0, 0, 0];
+    for (const u of this.list) if (u.village === village && u.state === ALIVE && isWarrior(u)) {
+      c[u.role]++;
+      c[0]++;
     }
     return c;
   }
@@ -2274,7 +3062,19 @@ export class Units {
 
   /** Whether p (on grid point point) is in deep water. */
   deep(p: readonly number[], point: number): boolean {
-    return this.groundCm(p, point) < -UNIT_RULES.deepCm;
+    return this.below(p, point, -UNIT_RULES.deepCm);
+  }
+
+  /**
+   * groundCm(p, point) < cm, exactly. Step 10b: the mix can't be lower than its lowest point, so where the point and
+   * its neighbours are all at or above cm (nearly everywhere) the answer is no without the nine square roots (every
+   * unit asks this every tick).
+   */
+  private below(p: readonly number[], point: number, cm: number): boolean {
+    const g = this.graph;
+    let low = this.heightAt(point) < cm;
+    for (let n = g.nStart[point]; !low && n < g.nStart[point + 1]; n++) low = this.heightAt(g.nList[n]) < cm;
+    return low && this.groundCm(p, point) < cm;
   }
 
   private stopAct(u: Unit): void {
@@ -2479,6 +3279,13 @@ export class Units {
 
   /** Starts village life (standing, about to choose). */
   private enterLife(u: Unit): void {
+    // Step 10b: warriors never join village life: they stand (and practise) where they are.
+    if (isWarrior(u)) {
+      u.order = ORDER_NONE;
+      u.running = false;
+      u.walking = false;
+      return;
+    }
     u.order = ORDER_WANDER;
     u.running = false;
     u.walking = false;
@@ -2619,7 +3426,7 @@ export class Units {
     u.wait = ticks;
     u.face[0] = g.centre[0]; u.face[1] = g.centre[1]; u.face[2] = g.centre[2];
     this.setActivity(u, ACT_TALK);
-    this.reslot(g);
+    this.ringsToFix.add(g);
   }
 
   /** Places round the ring (radius by size, evenly spaced from the group's own turn), nearest member first. */
@@ -2664,6 +3471,14 @@ export class Units {
     }
   }
 
+  /** Rings that lost members this tick (in the order they did): re-seated once, before moving. */
+  private readonly ringsToFix = new Set<TalkGroup>();
+
+  private fixRings(): void {
+    for (const g of this.ringsToFix) if (this.groups.get(g.id) === g && g.members.length >= 2) this.reslot(g);
+    this.ringsToFix.clear();
+  }
+
   /** Out of its talk group; a group left with one member breaks up, a bigger one closes its ring up. */
   private leaveGroup(u: Unit): void {
     const g = this.groups.get(u.group);
@@ -2690,8 +3505,9 @@ export class Units {
         g.speaker = g.members[this.rng.nextInt(g.members.length)].id;
         g.turn = this.between(UNIT_RULES.turnTicks);
       }
-      // The rest close the ring up (turned to fit where they stand: a step or two each).
-      this.reslot(g);
+      // The rest close the ring up (turned to fit where they stand: a step or two each). Step 10b: once, after the
+      // tick's orders and village life (at sunset many leave a ring in the same tick; it was re-seated for each).
+      this.ringsToFix.add(g);
     }
   }
 
@@ -2737,7 +3553,7 @@ export class Units {
     g.members.push(u);
     u.group = g.id;
     u.face[0] = g.centre[0]; u.face[1] = g.centre[1]; u.face[2] = g.centre[2];
-    this.reslot(g);
+    this.ringsToFix.add(g);
   }
 
   /** Into the evening activity (out of any village-life talk). */
@@ -3164,6 +3980,25 @@ export class Units {
         }
         this.huts.add(onSphere(c), UNIT_RULES.hutCellR, ids[pointIndex(i, j)]);
       }
+      // Step 10b: the cells' circles leave a pocket at each inner corner (a body fits between four of them, 2.1 m
+      // from each middle); a Kin pushed in there was stuck with no path out. Each corner shared by four cells of the
+      // building gets a circle too, and (a diagonal Hut's staircase) each inner corner of three a smaller one.
+      if (this.blocks(b) && b.cells.length >= 6) {
+        const has = new Set<number>();
+        for (let k = 0; k < b.cells.length; k += 2) has.add(b.cells[k + 1] * (N + 1) + b.cells[k]);
+        const done = new Set<number>();
+        for (let k = 0; k < b.cells.length; k += 2)
+          for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+            const i = b.cells[k] + di, j = b.cells[k + 1] + dj;
+            const key = j * (N + 1) + i;
+            if (done.has(key)) continue;
+            done.add(key);
+            const n = (has.has(key) ? 1 : 0) + (has.has(key - 1) ? 1 : 0) + (has.has(key - (N + 1)) ? 1 : 0) + (has.has(key - (N + 1) - 1) ? 1 : 0);
+            if (n < 3) continue;
+            const id = ids[pointIndex(i, j)];
+            this.huts.add([this.graph.pos[id * 3], this.graph.pos[id * 3 + 1], this.graph.pos[id * 3 + 2]], n === 4 ? UNIT_RULES.hutCellR : unitsFromCm(90), id);
+          }
+      }
       if (b.type === WOODPILE) {
         // Step 9a: the village's woodpile; carriers put their logs down in front of it.
         const f = this.siteFrame(b);
@@ -3199,7 +4034,7 @@ export class Units {
       const u = this.list[k];
       // Step 7c: bodies on the ground or in the air don't push or block.
       // Step 8: nor does anyone inside a Hut.
-      if (u.state !== ALIVE || u.eve === EVE_INSIDE) continue;
+      if (u.state !== ALIVE || u.eve === EVE_INSIDE || u.inside) continue;
       if (this.head[u.point] < 0) this.filled.push(u.point);
       this.next[k] = this.head[u.point];
       this.head[u.point] = k;
@@ -3283,12 +4118,16 @@ export class Units {
     this.buildTick();
     if (this.tickNo % 10 === 5) this.houseTick();
     this.busyTick();
+    // Step 10b: the lodges' lines and training, then the warriors.
+    if (this.lodgeQ.size) this.trainTick();
+    this.warTick();
+    if (this.ringsToFix.size) this.fixRings();
     const RU = UNIT_RULES;
     const list = this.list;
     // ---- decide and move
     for (let k = 0; k < list.length; k++) {
       const u = list[k];
-      if (u.state !== ALIVE || u.eve === EVE_INSIDE) {
+      if (u.state !== ALIVE || u.eve === EVE_INSIDE || u.inside) {
         u.action = IDLE;
         u.speed = 0;
         continue;
@@ -3301,7 +4140,9 @@ export class Units {
       const life = u.order === ORDER_WANDER;
       const chopWalk = (u.order === ORDER_CHOP && u.job !== JOB_CUT) ||
         ((u.order === ORDER_BUILD || u.order === ORDER_HAUL) && !u.acting && u.job !== JOB_CUT && !(u.job === JOB_WAIT && u.work));
-      const moving = u.order === ORDER_MOVE || u.order === ORDER_TASK || (u.order === ORDER_ACT && !u.acting) || (life && u.walking) || chopWalk;
+      // Step 10b: the line at a lodge and the warriors' own orders walk while u.walking (so does an idle warrior going back to its place).
+      const warWalk = u.walking && (u.order >= ORDER_TRAIN || (u.order === ORDER_NONE && isWarrior(u)));
+      const moving = u.order === ORDER_MOVE || u.order === ORDER_TASK || (u.order === ORDER_ACT && !u.acting) || (life && u.walking) || chopWalk || warWalk;
       // Step 9a: waiting for its path (a tick or two): it stands.
       if (moving && u.pend) {
         /* stands */
@@ -3319,7 +4160,7 @@ export class Units {
           u.stuck = 0;
         }
         goal = scaleTo(to, Q);
-        want = u.running ? RU.walk : u.strollSpeed;
+        want = this.topSpeed(u);
       } else if (moving) {
         const to = tangent([u.target[0] - u.p[0], u.target[1] - u.p[1], u.target[2] - u.p[2]], u.p);
         const d = len(to);
@@ -3342,6 +4183,14 @@ export class Units {
             const next = u.queue.shift();
             if (next) this.startOrder(u, next);
           } else if (u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_HAUL) this.chopArrived(u);
+          else if (warWalk) {
+            // Step 10b: in its place in the line, at the dummy, its guard spot or its post; an attack-move ends standing.
+            u.walking = false;
+            u.running = false;
+            this.unwait(u);
+            u.path = null;
+            if (u.order === ORDER_AMOVE) u.order = ORDER_NONE;
+          }
           else if (u.order === ORDER_TASK) {
             const next = u.queue.shift();
             if (next) this.startOrder(u, next);
@@ -3361,7 +4210,7 @@ export class Units {
           shuffleIn = scaleTo(to, Math.min(d, 2 * RU.sidestep));
         } else {
           goal = scaleTo(to, Q);
-          const top = u.running ? RU.walk : u.strollSpeed;
+          const top = this.topSpeed(u);
           want = d < RU.slowWithin ? Math.max(Math.trunc(top / 4), Math.trunc((top * d) / RU.slowWithin)) : top;
         }
       }
@@ -3453,7 +4302,8 @@ export class Units {
           if (len(f) && dot(u.h, f) < 1000 * Q) this.turnTowards(u, f);
         }
         u.press = pushL > RU.pressAt ? u.press + 1 : 0;
-        if (u.press >= RU.pressTicks) step = scaleTo(pushT, RU.sidestep);
+        // Step 10b: standing ground never gives way.
+        if (u.press >= RU.pressTicks && !u.hold) step = scaleTo(pushT, RU.sidestep);
       }
       // Uphill is slower.
       if (want > 0) {
@@ -3474,7 +4324,7 @@ export class Units {
         }
       }
       // Step 7c: wading (ground below sea level) is slower.
-      u.wading = this.groundCm(u.p, u.point) < 0;
+      u.wading = this.below(u.p, u.point, 0);
       if (u.wading) want = Math.trunc((want * RU.wadePct) / 100);
       // Speed changes smoothly.
       if (u.speed < want) u.speed = Math.min(want, u.speed + RU.accel);
@@ -3509,7 +4359,7 @@ export class Units {
       for (let k = 0; k < list.length; k++) {
         const u = list[k];
         pinned[k] = 0;
-        if (u.state !== ALIVE || u.eve === EVE_INSIDE) continue;
+        if (u.state !== ALIVE || u.eve === EVE_INSIDE || u.inside) continue;
         for (const map of this.maps)
           for (const o of map.near(u.point)) {
             const c = [map.x[o], map.y[o], map.z[o]];
@@ -3529,12 +4379,14 @@ export class Units {
         if ((u.order === ORDER_ACT && u.acting) || (u.order === ORDER_CHOP && u.job === JOB_CUT) || (u.order === ORDER_BUILD && (u.acting || u.job === JOB_CUT))) pinned[k] = 1;
         // Step 8: so do the dancers and those sitting at the fire.
         if ((u.eve === EVE_DANCE && u.acting) || (u.eve === EVE_SEAT && !u.walking)) pinned[k] = 1;
+        // Step 10b: a warrior standing its ground, or striking a dummy, holds its place.
+        if ((u.hold && !u.walking) || (u.order === ORDER_ATTACK && u.acting)) pinned[k] = 1;
       }
       this.bucket();
       let moved = 0;
       for (let k = 0; k < list.length; k++) {
         const u = list[k];
-        if (u.state !== ALIVE || u.eve === EVE_INSIDE) continue;
+        if (u.state !== ALIVE || u.eve === EVE_INSIDE || u.inside) continue;
         this.forNear(u.point, (o) => {
           if (o <= k) return;
           const w = list[o];
@@ -3565,6 +4417,7 @@ export class Units {
     }
     // Step 7c: a unit that ends the tick in deep water (pushed there, or the ground changed under it) drowns.
     for (const u of list) if ((u.state === ALIVE || u.state === DOWN) && this.deep(u.p, u.point)) this.drown(u);
+    if (this.ringsToFix.size) this.fixRings();
     this.tickNo++;
     this.version++;
   }
@@ -3610,7 +4463,18 @@ export class Units {
       mix(u.job); mix(u.tree); mix(u.slot); mix(u.work); mix(u.log); mix(u.groundId); mix(u.queue.length);
       mix(u.site); mix(u.homeId); mix(u.dest); mix(u.moveIn); mix(u.born);
       mix(u.path ? u.pathI : -1); mix(u.path ? u.path.length : -1); mix(u.pend ? u.pend.id : 0);
+      mix(u.lodge); mix(u.inside ? 1 : 0); mix(u.hold ? 1 : 0); mix(u.dummy); mix(u.drill); mix(u.chant ? 1 : 0); mix(u.sneak ? 1 : 0); mix(u.walking ? 1 : 0);
+      mix(u.post[0]); mix(u.post[1]); mix(u.post[2]); mix(u.guard[0]); mix(u.nextSwing);
     }
+    for (const q of this.lodgeQ.values()) {
+      mix(q.lodge); mix(q.left); mix(q.made); mix(q.ids.length);
+      for (const id of q.ids) mix(id);
+      mix(q.rally ? q.rally[0] : 0); mix(q.rally ? q.rally[1] : 0);
+    }
+    for (const d of this.dummies) {
+      mix(d.id); mix(d.kind); mix(d.p[0]); mix(d.p[1]); mix(d.p[2]); mix(d.hit); mix(d.hitKind); mix(d.char); mix(d.sitUntil);
+    }
+    mix(this.hitsDue.length);
     mix(this.woods.checksum());
     mix(this.groups.size);
     for (const b of this.busy) mix(b);

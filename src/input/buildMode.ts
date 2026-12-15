@@ -1,11 +1,14 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { HUT, isKinBuilt, isLodge, LODGE_SHIELD, PROGRESS_FULL, STAGE_STARTS, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
-import { BUILD } from '../sim/economy';
+import { BUILD, WAR } from '../sim/economy';
 import {
   EVE_FIRE, EVE_HOME, EVE_INSIDE, EVE_NONE, EVE_SEAT, EVE_DANCE, JOB_BRING, JOB_FETCH, JOB_LEVEL, JOB_TREE, JOB_CUT, JOB_WAIT, JOB_WORK,
   ORDER_BUILD, ORDER_CHOP, ORDER_HAUL, ORDER_MOVE, ORDER_NONE, ORDER_TASK, ORDER_WANDER, type Unit,
+  ORDER_ATTACK, ORDER_AMOVE, ORDER_GUARD, ORDER_TRAIN, KIN, ALIVE, DRILL_PRACTICE, DRILL_SIT, isWarrior, ROLE_SHADE,
 } from '../sim/units';
+import { kinLook, SKIN_TONES, HAIR_TONES } from '../render/kinLook';
+import { SPHERE_UNITS } from '../sim/cube';
 import { TICKS_PER_SECOND } from '../sim/world';
 import type { GameCamera } from '../render/camera';
 import { hutFrame, type PlacementGhost } from '../render/hutGame';
@@ -31,13 +34,15 @@ const REASONS: Record<Exclude<PlaceResult, 'ok'>, string> = {
 const SIZES = ['Small', 'Medium', 'Large'] as const;
 const STAGES = ['footings', 'frame', 'walls', 'roof'] as const;
 
-/** Step 10a: the four warrior lodges (rules types 4-7): name, what each trains (one line). */
-export const LODGES: readonly { type: number; name: string; trains: string }[] = [
-  { type: LODGE_SHIELD, name: 'Shieldbearer lodge', trains: 'Trains Shieldbearers: the front line, shield and spear.' },
-  { type: LODGE_SHIELD + 1, name: 'Emberthrower lodge', trains: 'Trains Emberthrowers: they hurl burning pots from range.' },
-  { type: LODGE_SHIELD + 2, name: 'Truthsinger lodge', trains: 'Trains Truthsingers: their drums and songs steady the tribe.' },
-  { type: LODGE_SHIELD + 3, name: 'Shade lodge', trains: 'Trains Shades: unseen scouts who strike from hiding.' },
+/** Step 10a: the four warrior lodges (rules types 4-7): name, what each trains (one line). Step 10b: the role lines. */
+export const LODGES: readonly { type: number; name: string; trains: string; one: string; many: string }[] = [
+  { type: LODGE_SHIELD, name: 'Shieldbearer lodge', one: 'Shieldbearer', many: 'Shieldbearers', trains: 'Shieldbearers: the front line, shield and spear.' },
+  { type: LODGE_SHIELD + 1, name: 'Emberthrower lodge', one: 'Emberthrower', many: 'Emberthrowers', trains: 'Emberthrowers: they hurl fire from their bare hands.' },
+  { type: LODGE_SHIELD + 2, name: 'Truthsinger lodge', one: 'Truthsinger', many: 'Truthsingers', trains: 'Truthsingers: their chant makes enemies sit and listen.' },
+  { type: LODGE_SHIELD + 3, name: 'Shade lodge', one: 'Shade', many: 'Shades', trains: 'Shades: unseen scouts who disguise themselves and set fires.' },
 ];
+/** Step 10b: a warrior's name by role (1-4). */
+export const WARRIOR_NAMES = ['Kin', 'Shieldbearer', 'Emberthrower', 'Truthsinger', 'Shade'] as const;
 /** A building's name in a sentence ('a Hut', 'the Shade lodge'). */
 export function siteName(type: number): string {
   return isLodge(type) ? `the ${LODGES[type - LODGE_SHIELD].name}` : 'a Hut';
@@ -45,6 +50,21 @@ export function siteName(type: number): string {
 
 /** A Kin's doing in a few words (the portrait's caption); `site` names what they build (default a Hut). */
 export function kinDoing(u: Unit, site = 'a Hut'): string {
+  // Step 10b: training and warriors.
+  if (u.order === ORDER_TRAIN) return u.inside ? `Training in ${site}` : `Waiting to train at ${site}`;
+  if (isWarrior(u)) {
+    const disg = u.role === ROLE_SHADE && u.disguisedAs >= 0 ? ' · disguised' : '';
+    const sneak = u.sneak ? ' · sneaking' : '';
+    if (u.order === ORDER_ATTACK) return `Attacking a dummy${disg}`;
+    if (u.order === ORDER_AMOVE) return `Attack-moving${disg}`;
+    if (u.order === ORDER_GUARD) return `Guarding${disg}`;
+    if (u.order === ORDER_MOVE) return `Marching${sneak}${disg}`;
+    if (u.hold) return `Standing ground${disg}`;
+    if (u.walking) return `Back to the lodge${disg}`;
+    if (u.drill === DRILL_SIT) return `Resting by the lodge${disg}`;
+    if (u.drill === DRILL_PRACTICE) return `Practising${disg}`;
+    return `Ready${disg}`;
+  }
   if (u.order === ORDER_BUILD) {
     if (u.job === JOB_LEVEL) return site === 'the Shade lodge' ? 'Digging the Shade lodge pit' : site === 'a Hut' ? 'Levelling a Hut plot' : `Levelling the plot for ${site}`;
     if (u.job === JOB_WORK) return `Building ${site}`;
@@ -103,7 +123,7 @@ export class BuildInput {
     this.tip.className = 'plot-tip';
     this.tip.style.display = 'none';
     document.body.appendChild(this.tip);
-    this.panel = new HutPanel(() => this.cancel());
+    this.panel = new HutPanel(() => this.cancel(), () => this.train(), (id) => this.cancelQueued(id));
     cam.wheelTaken = (e) => {
       if (!this.placing) return false;
       const now = performance.now();
@@ -194,8 +214,80 @@ export class BuildInput {
     this.hutId = b ? b.id : -1;
   }
 
+  /** Step 10b: the selected finished lodge (null if none). */
+  lodge(): Building | null {
+    const b = this.hutId >= 0 ? this.world.units.building(this.hutId) : undefined;
+    return b && isLodge(b.type) && this.world.units.lodgeReady(b) ? b : null;
+  }
+
+  /** Step 10b: the selected lodge's Train button (T): the nearest idle Kin goes to its line (refused when full). */
+  train(): void {
+    const b = this.lodge();
+    if (!b) return;
+    const n = this.world.units.queueOf(b.id)?.ids.length ?? 0;
+    if (n >= WAR.queueMax) {
+      this.orders.say(`The ${LODGES[b.type - LODGE_SHIELD].name}'s line is full (${WAR.queueMax})`);
+      return;
+    }
+    const v = this.world.units.villageOfSite(b);
+    const idle = this.world.units.list.some((u) => u.village === v && u.type === KIN && !isWarrior(u) && u.state === ALIVE && u.order !== ORDER_TRAIN && (u.order === ORDER_WANDER || u.order === ORDER_NONE));
+    if (!idle) {
+      this.orders.say('No idle Kin to train');
+      return;
+    }
+    this.world.issue({ kind: 'trainCall', lodge: b.id });
+  }
+
+  /** Step 10b: a queued Kin's portrait clicked (or the Kin right-clicked): it leaves the line. */
+  cancelQueued(id: number): void {
+    const b = this.lodge();
+    if (b) this.world.issue({ kind: 'cancelTrain', lodge: b.id, id });
+  }
+
+  /**
+   * Step 10b: a right-click with a finished lodge selected: on one of its queued Kin, that Kin leaves the line; on the
+   * ground, the lodge's rally point. Returns false when there is no lodge selected.
+   */
+  lodgeRight(x: number, y: number, pts: readonly { id: number; x: number; y: number }[]): boolean {
+    const b = this.lodge();
+    if (!b) return false;
+    const q = this.world.units.queueOf(b.id);
+    if (q) {
+      let best = -1, bd = 24 * 24;
+      for (const p of pts) {
+        if (!q.ids.includes(p.id)) continue;
+        const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+        if (d < bd) {
+          bd = d;
+          best = p.id;
+        }
+      }
+      if (best >= 0) {
+        this.cancelQueued(best);
+        return true;
+      }
+    }
+    const g = this.cam.screenToGround(x, y, this._g);
+    if (!g) return true;
+    const d = g.clone().normalize().multiplyScalar(SPHERE_UNITS);
+    this.world.issue({ kind: 'rally', lodge: b.id, target: [Math.round(d.x), Math.round(d.y), Math.round(d.z)] });
+    this.kin.markTarget(g);
+    return true;
+  }
+
+  /** Step 10b: the player's finished lodge under a screen point (selected Kin right-click it to train), or null. */
+  lodgeAt(x: number, y: number): Building | null {
+    const b = this.hutAt(x, y);
+    return b && isLodge(b.type) && this.world.units.lodgeReady(b) ? b : null;
+  }
+
   private cancel(): void {
     const b = this.hutId >= 0 ? this.world.units.building(this.hutId) : undefined;
+    if (b && isLodge(b.type) && this.world.units.lodgeReady(b)) {
+      // Step 10b: Delete on a finished lodge: the last in its line goes back to village life.
+      if (this.world.units.queueOf(b.id)?.ids.length) this.world.issue({ kind: 'cancelTrain', lodge: b.id });
+      return;
+    }
     if (b && this.world.units.siteOpen(b)) {
       this.world.issue({ kind: 'cancelSite', id: b.id });
       if (b.fromSize < 0) this.hutId = -1;
@@ -247,6 +339,11 @@ export class BuildInput {
     if ((e.code === 'Delete' || e.code === 'Backspace') && this.hutId >= 0) {
       take();
       this.cancel();
+    }
+    // Step 10b: T with a finished lodge selected: train (the nearest idle Kin goes).
+    if (e.code === 'KeyT' && this.lodge()) {
+      take();
+      this.train();
     }
   }
 
@@ -306,7 +403,7 @@ export class BuildInput {
     if (cap) {
       if (res === 0) birth = 'Not lived in yet';
       else if (U.population[v] >= BUILD.popCap) birth = 'The tribe is at its most';
-      else if (U.population[v] >= U.housing[v] + BUILD.birthSlack) birth = 'Waiting for room in the village';
+      else if (U.kinPop[v] >= U.housing[v] + BUILD.birthSlack) birth = 'Waiting for room in the village';
       else birth = `Next Kin in ${Math.max(0, Math.ceil((BUILD.birthTicks[size] - b.birthT) / TICKS_PER_SECOND))} s`;
     }
     let growth = '';
@@ -352,12 +449,27 @@ export class BuildInput {
     const nv = this.world.terrain.villages.length;
     const v = U.villageOfSite(b) % nv;
     const short = open ? U.siteShort(b) : 0;
+    // Step 10b: the training line (one inside, up to four waiting), the time left, the rally point.
+    const q = U.queueOf(b.id);
+    const line = (q?.ids ?? []).map((id) => {
+      const u = U.byId(id);
+      const look = kinLook(u ? u.appearance : 0);
+      return { id, inside: !!u?.inside, skin: SKIN_TONES[Math.max(0, Math.min(4, Math.round(look.skin)))], hair: HAIR_TONES[Math.max(0, Math.min(3, Math.round(look.hairTone)))], man: look.man };
+    });
+    const full = WAR.trainTicks[b.type - LODGE_SHIELD];
+    const head = line.length && line[0].inside ? q!.left : 0;
+    const train = built ? {
+      line, max: WAR.queueMax, progress: head ? 1 - head / full : 0,
+      left: line.length && line[0].inside ? `${L.one} ready in ${Math.ceil(head / TICKS_PER_SECOND)} s` : line.length ? 'The first in line is going in' : `No one in line · ${Math.round(full / TICKS_PER_SECOND)} s each`,
+      rally: q?.rally ? 'Rally point set · right-click the ground to move it' : 'No rally point: they stand in the lodge yard · right-click the ground to set one',
+      made: q?.made ?? 0,
+    } : undefined;
     return {
       title: L.name, state, residents: 0, cap: 0, birth: '', growth: '',
       wood: open ? `${b.siteWood} on site · ${b.woodUsed} built in · ${b.woodNeed} needed` : '',
       needsWood: open && short > 0 && this.world.woods.wood[v & 3] < short,
-      builders: open ? U.crewOf(b.id) : 0, canCancel: open,
-      lodge: { trains: L.trains, ready: built },
+      builders: open ? U.crewOf(b.id) : 0, canCancel: open || !!line.length,
+      lodge: { trains: L.trains, ready: built, train },
     };
   }
 }

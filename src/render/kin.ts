@@ -10,6 +10,7 @@ import { R } from './terrainMath';
 import { applyLayers, applyLook, blendPose, legacyBlendPose, halfToFloat, linkRatios, qmul, qrot, skeleton, type KinAnim, type Layers, type Q4, type Skeleton, type V3 } from './kinPose';
 import { ROLE_EMBER, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
 import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT, EVE_WATCH } from '../sim/units';
+import { DRILL_PRACTICE, DRILL_SIT, DUMMY_KIN, HIT_FIRE, isWarrior, ORDER_ATTACK, type Dummy } from '../sim/units';
 import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_BUILD, ORDER_CHOP, REACT_BLOCK, type Unit } from '../sim/units';
 import { faceDown, mixPoses, movePose, ragdollPose, startRagdoll, stepRagdoll, type Ragdoll } from './kinRagdoll';
 import { chopPlacement, lowPoints, propTip, tipTrack, type Placement } from './kinProps';
@@ -19,6 +20,8 @@ import { SPHERE_UNITS } from '../sim/cube';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
+/** Step 10b: Kin-dummies are drawn as people with ids at and below this. */
+export const DUMMY_ID0 = -1000;
 const {
   abs, atan, attribute, fwidth, clamp, cross, dFdx, dFdy, dot, float, floor, Fn, fract, int, interleavedGradientNoise, inverseSqrt, ivec2,
   cameraPosition, cos, length, max, min, mix, normalize, screenCoordinate, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniform,
@@ -739,6 +742,13 @@ interface Person {
   tribeShift: number;
   /** Sitting and listening: the singer (world feet) faced. */
   faceTo: THREE.Vector3 | null;
+  // ---- step 10b
+  /** Inside a lodge, training (faded out at the door); the rules' sneaking last seen; the warrior's held stance. */
+  inside: boolean;
+  uSneak: boolean;
+  warSt: string | null;
+  /** A Kin-dummy (debug practice target): its last hit seen. */
+  dummyHit: number;
 }
 
 /** The person shown in the unit viewer (not from the rules). */
@@ -1068,7 +1078,8 @@ export class KinView {
       }
       this.takeRules(p, u, tick, alpha);
       this.takeRole(p, u);
-      p.running = u.running;
+      this.takeWar(p, u);
+      p.running = u.running && !u.sneak;
       if (u.speaking && !p.speaking) {
         p.turns++;
         // Step 7c: a turn sometimes opens with a gesture: pointing (1 in 4) or a burst of joy (1 in 12).
@@ -1098,7 +1109,10 @@ export class KinView {
       const turn = Math.atan2(prevHead.clone().cross(p.head).dot(p.dir), prevHead.dot(p.head)) / Math.max(1e-3, dt);
       p.turnRate += (turn - p.turnRate) * Math.min(1, dt * 6);
     }
-    for (const [id, p] of this.people) if (p.seen !== this.frameNo && id >= 0) this.people.delete(id);
+    for (const [id, p] of this.people) {
+      if (p.seen !== this.frameNo && id >= 0) this.people.delete(id);
+      else if (id <= DUMMY_ID0) this.dummyFrame(p, dt);
+    }
     // The viewer's person (id -1).
     if (this.viewer) {
       const v = this.viewer;
@@ -1333,6 +1347,7 @@ export class KinView {
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), ragAcc: 0, wantRag: false, gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null,
       lift: 0, sink: 0, fadeMul: 1, eve: 0, eveStance: null, eveFade: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
+      inside: false, uSneak: false, warSt: null, dummyHit: -1,
     };
   }
 
@@ -1378,9 +1393,11 @@ export class KinView {
     // Walk or jog by the rules' gait (eased over 0.3 s, so a change never pops); each person's size scales the stride.
     p.runW = Math.max(0, Math.min(1, p.runW + (p.running ? dt : -dt) / 0.3));
     const wRun = smooth(0, 1, p.runW);
-    const cycle = (W.frames / this.manifest.fps) * (1 - wRun) + (Rn.frames / this.manifest.fps) * wRun;
+    // Step 10b: sneaking plays walk-up at its own speed (its cycle covers less ground than the walk's).
+    const Wk = p.sneak ? this.clip['walk-up'] : W;
+    const cycle = (Wk.frames / this.manifest.fps) * (1 - wRun) + (Rn.frames / this.manifest.fps) * wRun;
     // Each body's own stride: the same cycle covers more ground on longer legs.
-    const natural = (W.speeds[p.look.body] * (1 - wRun) + Rn.speeds[p.look.body] * wRun) * p.look.stride;
+    const natural = (Wk.speeds[p.look.body] * (1 - wRun) + Rn.speeds[p.look.body] * wRun) * p.look.stride;
     const viewerClip = p.id === -1 && this.viewer ? this.viewer.clip : 'auto';
     p.modeT += dt;
     p.idleT += dt;
@@ -1397,7 +1414,7 @@ export class KinView {
     }
     const c = p.carrying;
     const body = viewerClip === 'auto' && this.bodyRows(p, dt);
-    p.eveFade = Math.max(0, Math.min(1, p.eveFade + (p.eve === EVE_INSIDE ? -dt : dt) / 1.2));
+    p.eveFade = Math.max(0, Math.min(1, p.eveFade + (p.eve === EVE_INSIDE || p.inside ? -dt : dt) / 1.2));
     p.fadeMul *= p.eveFade;
     if (body) return;
     if (viewerClip !== 'auto') {
@@ -1578,7 +1595,11 @@ export class KinView {
     // Sparring: a swing starts at its tick; a reaction waits for its own (the blow landing).
     if (u.swing !== p.swingTick) {
       p.swingTick = u.swing;
-      if (u.swing >= 0 && p.ust === ALIVE) p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: Math.max(0, (tick - u.swing + alpha) * 0.1) };
+      if (u.swing >= 0 && p.ust === ALIVE) {
+        // Step 10b: an Emberthrower at a dummy throws a fireball at it; practising, it swipes a flare.
+        if (u.role === ROLE_EMBER && isWarrior(u)) this.emberSwing(p, u);
+        else p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: Math.max(0, (tick - u.swing + alpha) * 0.1) };
+      }
     }
     if (u.react !== p.reactTick) {
       p.reactTick = u.react;
@@ -1666,24 +1687,121 @@ export class KinView {
     }
   }
 
-  /** World position of a bone (and a point offset in its frame, rest metres) from this frame's rows. */
-  private boneWorld(p: Person, bone: number, off: V3 = [0, 0, 0]): THREE.Vector3 {
-    const { pos, rot } = blendPose(this.anim, p.look.body, p.rowA, p.rowB, p.blend);
-    const o = qrot(rot[bone], off);
-    const v = new THREE.Vector3(pos[bone][0] + o[0], pos[bone][1] + o[1], pos[bone][2] + o[2]).multiplyScalar(p.look.stride);
-    return v.applyQuaternion(this.frameQuat(p)).add(p.feet);
-  }
-
-  /** The palms (right, left), in the world. */
+  /**
+   * The palms (right, left), in the world. Step 10b: the pose is blended once for both hands, and the result kept for
+   * the frame (an Emberthrower's fire asks for its palms up to three times a frame; a crowd of them was 1 ms+).
+   */
   private palms(p: Person): [THREE.Vector3, THREE.Vector3] {
+    const c = this.palmCache.get(p);
+    if (c && c.frame === this.frameNo) return c.at;
     const B = this.manifest.bodies[p.look.body];
+    const { pos, rot } = blendPose(this.anim, p.look.body, p.rowA, p.rowB, p.blend);
+    const fq = this.frameQuat(p);
     const out: THREE.Vector3[] = [];
     for (const [k, s] of [[1, 'R'], [0, 'L']] as const) {
       const b = this.skel.B[`wrist.${s}`];
       const w = B.head[b], t = B.handTip[k];
-      out.push(this.boneWorld(p, b, [(t[0] - w[0]) * 0.55, (t[1] - w[1]) * 0.55, (t[2] - w[2]) * 0.55]));
+      const o = qrot(rot[b], [(t[0] - w[0]) * 0.55, (t[1] - w[1]) * 0.55, (t[2] - w[2]) * 0.55]);
+      out.push(new THREE.Vector3(pos[b][0] + o[0], pos[b][1] + o[1], pos[b][2] + o[2]).multiplyScalar(p.look.stride).applyQuaternion(fq).add(p.feet));
     }
-    return [out[0], out[1]];
+    const at: [THREE.Vector3, THREE.Vector3] = [out[0], out[1]];
+    this.palmCache.set(p, { frame: this.frameNo, at });
+    return at;
+  }
+  private readonly palmCache = new WeakMap<Person, { frame: number; at: [THREE.Vector3, THREE.Vector3] }>();
+
+  // ---------------------------------------------------------------- step 10b: trained warriors and practice dummies
+
+  /** Where each dummy stands this frame (world, chest height), by id. */
+  readonly dummyAt = new Map<number, THREE.Vector3>();
+
+  /**
+   * Step 10b: a warrior's orders into its look: training inside a lodge (faded out), sneaking (the rules' Shade
+   * gait), a guard stance at a dummy or the training posts (Shieldbearer), the chant (Truthsinger, drum and rattle),
+   * crouched watching (Shade), and sitting by the lodge at night. Played with the 7e clips as they are.
+   */
+  /** A Kin-dummy's frame: it stands where it was put. */
+  private dummyFrame(p: Person, dt: number): void {
+    p.seen = this.frameNo;
+    p.speed = 0;
+    p.turnRate *= Math.max(0, 1 - dt * 6);
+  }
+
+  private takeWar(p: Person, u: Unit): void {
+    p.inside = u.inside;
+    if (u.sneak !== p.uSneak) {
+      p.uSneak = u.sneak;
+      p.sneak = u.sneak;
+    }
+    let st: string | null = null;
+    if (isWarrior(u) && u.state === ALIVE && !u.walking && !u.inside) {
+      if (u.drill === DRILL_SIT) st = 'kneel';
+      else if (u.chant) st = 'talk-a';
+      else if (u.role === ROLE_SHIELD && (u.acting || u.drill === DRILL_PRACTICE)) st = 'club-ready';
+      else if (u.role === ROLE_SHADE && u.drill === DRILL_PRACTICE) st = 'kneel';
+    }
+    if (st !== p.warSt) {
+      if (p.warSt && p.stance === p.warSt) {
+        p.stance = null;
+        p.faceTo = null;
+      }
+      if (st && !p.stance) p.stance = st;
+      p.warSt = st;
+    }
+  }
+
+  /** An Emberthrower's strike: a fireball at the dummy it attacks; in practice, a swipe of flame. */
+  private emberSwing(p: Person, u: Unit): void {
+    const at = u.order === ORDER_ATTACK ? this.dummyAt.get(u.dummy) : undefined;
+    if (at && p.feet.distanceTo(at) < 40) {
+      p.head.copy(at.clone().sub(p.feet).addScaledVector(p.dir, -at.clone().sub(p.feet).dot(p.dir)).normalize());
+      p.ov = { name: 'club-swing-b', t: 0 };
+      p.fireWant = 1;
+      p.roleEv = { name: 'throw', t: 0, done: false, target: at.clone() };
+    } else {
+      p.ov = { name: 'club-swing-a', t: 0 };
+      p.roleEv = { name: 'swipe', t: 0, done: false, target: null };
+    }
+  }
+
+  /**
+   * Step 10b: the debug practice dummies. Straw ones are drawn by DummyView; Kin-dummies are drawn here as people
+   * (ids below DUMMY_ID0) who stand still, flinch when struck and sit and listen while a chant reaches them.
+   */
+  setDummies(list: readonly Dummy[], tick: number): void {
+    const S = SPHERE_UNITS;
+    this.dummyAt.clear();
+    const seen = new Set<number>();
+    for (const d of list) {
+      const dir = new THREE.Vector3(d.p[0] / S, d.p[1] / S, d.p[2] / S).normalize();
+      this.dummyAt.set(d.id, dir.clone().multiplyScalar(R + this.ground(dir.x, dir.y, dir.z) + 1.1));
+      if (d.kind !== DUMMY_KIN) continue;
+      const id = DUMMY_ID0 - d.id;
+      seen.add(id);
+      let p = this.people.get(id);
+      if (!p) {
+        const h = new THREE.Vector3(0, 1, 0).cross(dir);
+        if (h.lengthSq() < 1e-6) h.set(1, 0, 0);
+        h.applyAxisAngle(dir, (d.id * 2.4) % 6.28).normalize();
+        p = this.newPerson(id, kinLook(0x9e3779b1 ^ (d.id * 7919)), d.id & 3, dir, h);
+        p.dummyHit = d.hit;
+        this.people.set(id, p);
+      }
+      const sit = d.sitUntil > tick;
+      if (sit && p.stance !== 'kneel') {
+        p.stance = 'kneel';
+        p.ov = null;
+      } else if (!sit && p.stance === 'kneel') {
+        p.stance = null;
+        p.ov = { name: 'rise', t: 0 };
+      }
+      if (d.hit !== p.dummyHit) {
+        p.dummyHit = d.hit;
+        if (!sit) p.ov = { name: 'flinch-front', t: 0 };
+        if (d.hitKind === HIT_FIRE) this.fire.smoulder(p.feet.clone().addScaledVector(p.dir, 1.2));
+      }
+    }
+    for (const id of [...this.people.keys()]) if (id <= DUMMY_ID0 && !seen.has(id)) this.people.delete(id);
   }
 
   /** Fire and the timed parts of the roles' actions. */

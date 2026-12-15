@@ -105,6 +105,42 @@ describe('Kin clips', () => {
     }
     console.log(report.join('\n'));
   });
+
+  it('step 10b: at the game speeds the cycle plays faster, and the planted foot still holds (under 7 cm/s)', () => {
+    // The renderer runs each gait's cycle at ground speed / the clip's own speed (src/render/kin.ts animate), so a
+    // planted foot drifts by its drift at the clip's speed times that rate. Kin orders 3.3 m/s and warriors 3.6 m/s
+    // run; the Shade sneaks at 1.8 m/s (walk-up); strolling stays 1.3 m/s (walk).
+    const GAITS: [string, number][] = [['run', 3.3], ['run', 3.6], ['walk-up', 1.8], ['walk', 1.3]];
+    const report: string[] = [];
+    for (const [name, v] of GAITS) {
+      const c = clip(name);
+      let worstRate = 0, worstDrift = 0;
+      for (let body = 0; body < m.bodies.length; body++) {
+        const speed = (c.speeds as number[])[body];
+        const tb = [bone('toe.L'), bone('toe.R')];
+        let worst = 0;
+        for (const [i, bit] of [[0, 1], [1, 2]] as const) {
+          const on = (k: number): boolean => (Number(c.contacts[((k % c.frames) + c.frames) % c.frames]) & bit) !== 0;
+          const fwd = (r: number): number => joint(body, c.start + (r % c.frames), tb[i])[2] + (speed * r) / m.fps;
+          for (let k = 0; k < c.frames; k++) {
+            if (!on(k) || on(k - 1)) continue;
+            let e = k;
+            while (on(e + 1) && e - k < c.frames) e++;
+            if (e - k < 3) continue;
+            worst = Math.max(worst, Math.abs(fwd(e - 1) - fwd(k + 1)) / ((e - 2 - k) / m.fps));
+          }
+        }
+        const rate = v / speed;
+        worstRate = Math.max(worstRate, rate);
+        worstDrift = Math.max(worstDrift, worst * rate);
+        expect(worst * rate, `${name} at ${v} m/s, ${m.bodies[body].name}`).toBeLessThan(0.07);
+      }
+      report.push(`${name} at ${v} m/s: cycle up to ${worstRate.toFixed(2)}x its own speed, planted foot drifts ${(worstDrift * 100).toFixed(1)} cm/s at most`);
+      // A cycle played much faster than its capture reads as a scurry: keep under 1.45x.
+      expect(worstRate, `${name} at ${v} m/s`).toBeLessThan(1.45);
+    }
+    console.log(report.join('\n'));
+  });
 });
 
 // ---------------------------------------------------------------- step 7b2: the retarget against the source
