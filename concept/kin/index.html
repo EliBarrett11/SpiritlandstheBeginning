@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kin hero concept</title>
+<meta name="claude:search" content="A real-time 3D concept piece of one Kin villager from the game Spiritlands: The Beginning, shown at the highest quality. Watch a cinematic reel of idle, walking, running, chopping wood, talking, waving, dancing and praying, or take the camera yourself. A warm golden-hour turntable, like a character showcase or model viewer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#f1e7d6;--dim:#c9b79c;--acc:#e3a04e;--panel:rgba(22,15,10,.72)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#1b120c;color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%;outline:none}
+#title{position:fixed;left:0;top:0;padding:16px 28px 22px 20px;pointer-events:none;background:radial-gradient(ellipse at 0 0,rgba(20,12,6,.62),rgba(20,12,6,0) 72%);text-shadow:0 1px 3px rgba(0,0,0,.7)}
+#title h1{font:600 40px/1.05 "Cormorant Garamond",Georgia,serif;margin:0;letter-spacing:.01em}
+#title p{margin:4px 0 0;color:#e6d6bd;max-width:46ch;font-size:14px}
+#now{position:fixed;left:20px;bottom:118px;font:600 26px/1.1 "Cormorant Garamond",Georgia,serif;text-shadow:0 1px 8px rgba(0,0,0,.7);pointer-events:none}
+#now small{display:block;font:400 13px Inter,sans-serif;color:var(--dim);margin-top:4px;max-width:48ch}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px 14px;background:linear-gradient(transparent,rgba(12,8,5,.85) 35%);display:flex;flex-direction:column;gap:8px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.row b{font-weight:500;color:var(--dim);font-size:13px;margin-right:4px}
+button,select{font:500 14px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid rgba(241,231,214,.18);border-radius:8px;padding:8px 12px;min-height:38px;cursor:pointer}
+button:hover{border-color:rgba(241,231,214,.45)}
+button[aria-pressed=true]{background:#7a4a1f;border-color:var(--acc)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#side{position:fixed;right:14px;top:14px;width:250px;background:var(--panel);border:1px solid rgba(241,231,214,.14);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:9px;font-size:13px}
+#side label{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--dim)}
+#side input[type=range]{width:120px;accent-color:var(--acc)}
+#side input[type=checkbox]{accent-color:var(--acc);width:18px;height:18px}
+#side select{min-height:32px;padding:4px 8px;font-size:13px}
+#side h2{margin:0;font:600 18px "Cormorant Garamond",serif;color:var(--ink)}
+#hide{position:fixed;right:14px;top:14px;display:none}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:#1b120c;z-index:9;font:600 22px "Cormorant Garamond",serif}
+#load small{display:block;font:400 13px Inter;color:var(--dim);text-align:center;margin-top:6px}
+#err{color:#ffb38a;font:400 14px Inter;max-width:60ch;text-align:center}
+@media(max-width:760px){#side{display:none}#title h1{font-size:30px}#title p{display:none}#now{bottom:150px}}
+</style>
+</head>
+<body>
+<div id="load"><div>Waking the Kin…<small id="prog">loading</small><div id="err"></div></div></div>
+<div id="title"><h1>Kin, hero concept</h1><p>One villager with no game limits: full body mesh, real fingers that grip, eyes that look and blink, a jaw that talks, breathing, swinging hair and hem, close-up light.</p></div>
+<div id="now"></div>
+<aside id="side">
+  <h2>The person</h2>
+  <label>Body <select id="body"><option value="0">Man, 26</option><option value="1">Woman, 24</option></select></label>
+  <label>Skin tone <input id="skin" type="range" min="0" max="4" step="0.05" value="1.6"></label>
+  <label>Hair <select id="hair"></select></label>
+  <label>Hair colour <input id="hairTone" type="range" min="0" max="3" step="0.05" value="0.6"></label>
+  <label>Outfit <input id="tint" type="range" min="0" max="0.99" step="0.01" value="0.4"></label>
+  <label>Tribe <select id="tribe"><option value="0">Bison (red)</option><option value="1">Heron (blue)</option><option value="2">Serpent (green)</option><option value="3">Owl (yellow)</option></select></label>
+  <label>Ochre face paint <input id="paint" type="checkbox" checked></label>
+  <label>Necklace <input id="neck" type="checkbox" checked></label>
+  <label>Pouch <input id="pouch" type="checkbox" checked></label>
+  <label>Fur shoulder piece <input id="fur" type="checkbox"></label>
+  <h2>Light</h2>
+  <label>Sun height <input id="sun" type="range" min="4" max="60" step="1" value="18"></label>
+  <label>Sun direction <input id="sunAz" type="range" min="0" max="360" step="1" value="35"></label>
+  <button id="hideBtn" type="button">Hide panels</button>
+</aside>
+<button id="hide" type="button">Show panels</button>
+<div id="bar">
+  <div class="row" id="acts"><b>Action</b></div>
+  <div class="row"><b>Camera</b>
+    <button id="camReel" type="button" aria-pressed="true">Director's reel</button>
+    <button id="camFree" type="button" aria-pressed="false">Free (drag, wheel)</button>
+    <button data-shot="body" type="button">Full body</button>
+    <button data-shot="face" type="button">Face</button>
+    <button data-shot="hands" type="button">Hands</button>
+    <b style="margin-left:10px">Speed</b>
+    <button data-speed="1" type="button" aria-pressed="true">1x</button>
+    <button data-speed="0.25" type="button" aria-pressed="false">Slow</button>
+    <button data-speed="0" type="button" aria-pressed="false">Pause</button>
+  </div>
+</div>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>
