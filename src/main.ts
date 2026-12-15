@@ -45,8 +45,10 @@ async function boot(): Promise<void> {
   // Viewers have no crowd unless asked for.
   const viewMode = params.get('view') === 'building';
   const unitView = params.get('view') === 'unit';
+  // The animation viewer stands its person in a lived-in village (Huts, Kin about) unless ?scene=empty.
+  const viewerScene = unitView && params.get('scene') !== 'empty' ? 'village' : 'empty';
   // Step 7b: ?standins=N spawns N Kin wandering round village 0 (they replace step 0's capsules).
-  const standInCount = Math.max(0, Math.min(4000, Number(params.get('standins') ?? (viewMode || unitView ? 0 : 400)) | 0));
+  const standInCount = Math.max(0, Math.min(4000, Number(params.get('standins') ?? (viewMode ? 0 : unitView ? (viewerScene === 'village' ? 30 : 0) : 400)) | 0));
   const app = document.getElementById('app') as HTMLElement;
 
   const { renderer, gpuInfo } = await createRenderer(app);
@@ -126,7 +128,7 @@ async function boot(): Promise<void> {
   const villageList = Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray());
   let layoutSeen = 0;
   const hutsParam = params.get('huts');
-  if (hutsParam !== null) console.info('[huts] spawned', spawnHuts(world, Number(hutsParam) | 0));
+  if (hutsParam !== null || viewerScene === 'village') console.info('[huts] spawned', spawnHuts(world, hutsParam !== null ? Number(hutsParam) | 0 : 40));
   const edgeParam = params.get('edge');
   const cam = new GameCamera(renderer.domElement, edgeParam === null ? settings.edgeScroll : edgeParam !== '0');
   // Leaf cards and impostors are on their own layer (kept out of the ambient-occlusion depth); the view sees both.
@@ -146,7 +148,7 @@ async function boot(): Promise<void> {
   const callers = new CallerView(await loadCaller(renderer, kinAssets, software), (x, y, z) => heightField.groundDir(x, y, z), params.get('spiritlights') === '0' ? 0 : undefined);
   scene.add(callers.group, callers.lightGroup);
   const callerParam = params.get('callers');
-  const callerCount = callerParam === null ? (standInCount > 0 ? 4 : 0) : Math.max(0, Number(callerParam) | 0);
+  const callerCount = callerParam === null ? (standInCount > 0 && !unitView ? 4 : 0) : Math.max(0, Number(callerParam) | 0);
   for (let v = 0; v < Math.min(4, callerCount); v++) world.issue({ kind: 'spawnCaller', village: v });
   const kinUnits: Unit[] = [], callerUnits: Unit[] = [];
   let camOverride: { pos: number[]; target: number[]; up: number[] } | null = null;
@@ -425,23 +427,67 @@ async function boot(): Promise<void> {
     cam.setView({ dir: d as [number, number, number], toward: e as [number, number, number], altitude: 16 });
   }
 
-  // The unit viewer: one Kin on flat ground near village 0 (or on a slope), an orbit camera, and the panel.
-  let unitViewer: { panel: UnitPanel; flat: number[]; slope: number[] } | null = null;
+  // The animation viewer (?view=unit): one person (any unit, any animation) on flat ground near village 0 (or on a
+  // slope), an orbit camera, and the panel. By default the village round it is lived in (Huts, Kin about).
+  let unitViewer: UnitViewer | null = null;
   if (unitView) {
     const flat = findFlatSpot(heightField, villageDir(0).toArray());
     const slope = findSlopeSpot(heightField, villageDir(0).toArray());
     const clips = kin.manifest.clips.filter((c) => !c.name.endsWith('+carry')).map((c) => c.name);
+    const roleParam = Number(params.get('role') ?? 0) | 0;
     const initial: UnitViewState = {
-      unit: Number(params.get('unit') ?? 0), act: 0,
+      unit: Number(params.get('unit') ?? 0), role: roleParam, anim: params.get('anim') ?? 'move:stand', loop: 1, path: 0, rate: 1, act: 0,
       body: Number(params.get('body') ?? 0), skin: 1.5, hair: 2, hairTone: 1, beard: 0, tribe: 0, clip: 0, speed: 0, carry: 0, ik: 1, lod: 0,
       facing: 0, yaw: 20, dist: 3.2, height: 1.3, hour: day.hour, spot: 0,
     };
-    const callerActs = ['cast-small', 'cast-big', 'channel', 'appear', 'prayer', 'strike', 'flinch', 'knock-back', 'get-up-back', 'die'];
-    const panel = new UnitPanel(initial, clips, kin.manifest.hairStyles, callerActs, (st, key) => {
+    const callerActs = ['cast-small', 'cast-big', 'channel', 'appear', 'prayer', 'strike', 'turn-left', 'turn-right', 'flinch', 'knock-back', 'get-up-back', 'die'];
+    const legacyActs = ['cast-small', 'cast-big', 'channel', 'appear', 'prayer', 'strike', 'flinch', 'knock-back', 'get-up-back', 'die'];
+    const uv: UnitViewer = { panel: null as unknown as UnitPanel, flat, slope, restart: true, held: '', wait: 0, angle: 0 };
+    const panel = new UnitPanel(initial, { clips, hairStyles: kin.manifest.hairStyles, callerActs, roleActs: KinView.ROLE_ACTS }, (st, key) => {
       if (key === 'hour') day.hour = st.hour;
-      if (key === 'act' && st.act > 0) callers.play(-1, callerActs[st.act - 1]);
+      if (key === 'unit' || key === 'role' || key === 'anim' || key === 'body' || key === 'spot' || key === 'path') uv.restart = true;
+      // Tools (step 7d shots): the old action index plays one of her actions.
+      if (key === 'act' && st.act > 0) callers.play(-1, legacyActs[st.act - 1]);
+    }, viewerScene, (sc) => {
+      const q = new URLSearchParams(location.search);
+      const v = panel.state;
+      q.set('scene', sc);
+      q.set('unit', String(v.unit));
+      q.set('role', String(v.role));
+      q.set('body', String(v.body));
+      q.set('anim', v.anim);
+      location.search = q.toString();
     });
-    unitViewer = { panel, flat, slope };
+    uv.panel = panel;
+    unitViewer = uv;
+    // Mouse: drag turns round the person, right-drag raises or lowers the eye, the wheel zooms.
+    const drag = { on: false, button: 0, x: 0, y: 0 };
+    const el = renderer.domElement;
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener('pointerdown', (e) => {
+      Object.assign(drag, { on: true, button: e.button, x: e.clientX, y: e.clientY });
+      el.setPointerCapture(e.pointerId);
+    });
+    el.addEventListener('pointerup', () => {
+      drag.on = false;
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!drag.on) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+      const v = panel.state;
+      if (drag.button === 0) {
+        v.yaw = ((((v.yaw - dx * 0.4) % 360) + 540) % 360) - 180;
+        v.height = Math.min(20, Math.max(0.2, v.height + dy * 0.01 * Math.max(1, v.dist / 4)));
+      } else v.height = Math.min(20, Math.max(0.2, v.height + dy * 0.02 * Math.max(1, v.dist / 4)));
+      panel.showCamera();
+    });
+    el.addEventListener('wheel', (e) => {
+      const v = panel.state;
+      v.dist = Math.min(60, Math.max(1.2, v.dist * Math.exp(e.deltaY * 0.001)));
+      panel.showCamera();
+    }, { passive: true });
   }
 
   const stats = new PerfStats(gpuInfo);
@@ -654,6 +700,124 @@ async function boot(): Promise<void> {
     },
   };
 
+  /** Animation viewer, each frame before the Kin update: where the person stands, which way it faces, what it plays. */
+  const viewerFrame = (uv: UnitViewer, dt: number): void => {
+    const v = uv.panel.state;
+    const centre = v.spot ? uv.slope : uv.flat;
+    const up = new THREE.Vector3(centre[0], centre[1], centre[2]).normalize();
+    // Huts never stand on the viewer's spots (the village scene spawns them round the village).
+    if (world.tick < 40)
+      for (const b of world.buildings.list) {
+        if (uv.removed?.has(b.id)) continue;
+        const d = hutFrame(b).dir;
+        for (const sp of [uv.flat, uv.slope]) {
+          const s2 = new THREE.Vector3(sp[0], sp[1], sp[2]).normalize();
+          if (s2.dot(new THREE.Vector3(d[0], d[1], d[2])) > Math.cos(14 / R)) {
+            (uv.removed ??= new Set()).add(b.id);
+            world.issue({ kind: 'remove', id: b.id });
+            break;
+          }
+        }
+      }
+    // Face along the slope's fall line on the slope spot (so the IK has work), north-ish on the flat.
+    const fwd = new THREE.Vector3(0, 1, 0).addScaledVector(up, -up.y);
+    if (v.spot) {
+      const e = 0.002;
+      const gx = new THREE.Vector3(1, 0, 0).addScaledVector(up, -up.x).normalize();
+      const gz = new THREE.Vector3().crossVectors(up, gx);
+      const h = (t: THREE.Vector3) => heightField.groundDir(t.x, t.y, t.z);
+      const grad = gx.clone().multiplyScalar(h(up.clone().addScaledVector(gx, e)) - h(up.clone().addScaledVector(gx, -e))).add(gz.clone().multiplyScalar(h(up.clone().addScaledVector(gz, e)) - h(up.clone().addScaledVector(gz, -e))));
+      if (grad.lengthSq() > 1e-12) fwd.copy(grad).cross(up);
+    }
+    fwd.normalize().applyAxisAngle(up, (v.facing * Math.PI) / 180);
+    const [kind, name] = v.anim.split(':');
+    const caller = v.unit > 0;
+    const body = caller ? 4 : v.body;
+    const gaitSpeed = (clip: string): number => {
+      if (caller) return callers.clipSpeed(clip === 'run' ? 'run' : 'walk');
+      return kin.manifest.clips.find((c) => c.name === clip)?.speeds[body] ?? 0;
+    };
+    // Speed: the legacy clip slider (tools), a gait at its natural speed (no foot slide), or standing still.
+    let speed = 0;
+    let clipName = 'auto';
+    const kinClips = kin.manifest.clips.filter((c) => !c.name.endsWith('+carry'));
+    if (v.clip > 0 && !caller) {
+      clipName = kinClips[v.clip - 1].name;
+      speed = v.speed;
+    } else if (kind === 'move') speed = name === 'stand' ? v.speed : gaitSpeed(name === 'run' ? 'run' : 'walk');
+    else if (kind === 'clip') {
+      clipName = name;
+      speed = gaitSpeed(name);
+    }
+    // Walking round a 4 m circle: the person moves (heading along the circle) and the camera follows.
+    let at = up;
+    if (v.path === 1 && kind === 'move' && speed > 0.05) {
+      const RAD = 4;
+      uv.angle += (speed / RAD) * dt * v.rate;
+      const side = new THREE.Vector3().crossVectors(up, fwd).normalize();
+      const off = fwd.clone().multiplyScalar(Math.cos(uv.angle)).addScaledVector(side, Math.sin(uv.angle));
+      at = up.clone().addScaledVector(off, RAD / R).normalize();
+      fwd.copy(fwd.clone().multiplyScalar(-Math.sin(uv.angle)).addScaledVector(side, Math.cos(uv.angle)));
+    } else if (kind === 'move' && speed > 0.05) uv.angle = 0;
+    const heading = fwd.addScaledVector(at, -fwd.dot(at)).normalize().toArray();
+    if (caller) {
+      kin.viewer = null;
+      callers.viewer = { dir: at.toArray(), heading, tribe: v.tribe, clip: null, speed, masks: v.unit === 2 };
+    } else {
+      callers.viewer = null;
+      const look = { ...kinLook(1), body, man: body < 4, skin: v.skin, hair: v.hair, hairTone: v.hairTone, beard: body < 4 ? v.beard : 0, neck: 0, tint: 0.3, idle: 0, idlePhase: 0, stride: 1, swing: 1, stoop: 0, manner: 0, nod: 0.5, necklace: true, pouch: true, furPiece: body < 4, paint: true };
+      kin.viewer = { dir: at.toArray(), heading, look, tribe: v.tribe, clip: clipName, speed, carrying: v.carry === 1, ik: v.ik === 1, lod: v.lod - 1, role: v.role };
+    }
+  };
+  /** Held actions: started once, they stay on (a stance, the palms' fire, a chant, her channel or prayer). */
+  const HELD = new Set(['guard', 'flame', 'chant', 'channel', 'prayer']);
+  /** Animation viewer, after the Kin update: start, replay and loop the picked action. */
+  const viewerActions = (uv: UnitViewer, dt: number): void => {
+    const v = uv.panel.state;
+    const [kind, name] = v.anim.split(':');
+    if (uv.panel.replay) {
+      uv.panel.replay = false;
+      uv.restart = true;
+    }
+    if (uv.restart) {
+      uv.restart = false;
+      const freed = kin.resetPerson(-1, v.unit > 0 ? 0 : v.role);
+      if (freed.length) world.issue({ kind: 'wander', ids: freed, on: true });
+      callers.stopAct(-1);
+      uv.held = '';
+      uv.wait = 0.15;
+      uv.pending = kind === 'act' || kind === 'caller';
+    }
+    if (v.unit === 0) kin.setSneak(-1, kind === 'move' && name === 'sneak');
+    uv.wait -= dt;
+    if (uv.wait > 0) return;
+    // The action's target: a point on the ground 10 m in front (a fireball's, a cast's).
+    const viewed = kin.viewer ?? callers.viewer;
+    const target = (): THREE.Vector3 | null => {
+      if (!viewed) return null;
+      const d = new THREE.Vector3().fromArray(viewed.dir).normalize();
+      const t = d.clone().addScaledVector(new THREE.Vector3().fromArray(viewed.heading), 10 / R).normalize();
+      return t.multiplyScalar(R + heightField.groundDir(t.x, t.y, t.z));
+    };
+    const start = (): void => {
+      if (kind === 'act') roleAct(-1, name, target());
+      else if (kind === 'caller') callers.play(-1, name, target());
+      uv.held = HELD.has(name) ? name : '';
+      uv.pending = false;
+    };
+    if (uv.pending) {
+      start();
+      uv.wait = 0.5;
+      return;
+    }
+    if ((kind !== 'act' && kind !== 'caller') || uv.held || v.loop !== 1) return;
+    const done = kind === 'act' ? kin.actionDone(-1) : (callers.info(-1)?.act ?? null) === null;
+    if (!done) return;
+    // A short rest between repeats, so the end and the start of the action both read.
+    uv.wait = 0.8;
+    uv.pending = true;
+  };
+
   renderer.setAnimationLoop((time: number) => {
     framesDrawn++;
     const now = time;
@@ -674,39 +838,20 @@ async function boot(): Promise<void> {
     void alpha;
     budget.report('Game rules and interface', performance.now() - t0);
 
+    // The animation viewer's play speed slows the people (and their fire), nothing else.
+    const unitDt = unitViewer ? dts * unitViewer.panel.state.rate : dts;
     budget.measure('Units', () => {
       const tA = performance.now();
-      if (unitViewer) {
-        const v = unitViewer.panel.state;
-        const d = v.spot ? unitViewer.slope : unitViewer.flat;
-        const up = new THREE.Vector3(d[0], d[1], d[2]).normalize();
-        // Face along the slope's fall line on the slope spot (so the IK has work), north-ish on the flat.
-        const fwd = new THREE.Vector3(0, 1, 0).addScaledVector(up, -up.y);
-        if (v.spot) {
-          const e = 0.002;
-          const gx = new THREE.Vector3(1, 0, 0).addScaledVector(up, -up.x).normalize();
-          const gz = new THREE.Vector3().crossVectors(up, gx);
-          const h = (t: THREE.Vector3) => heightField.groundDir(t.x, t.y, t.z);
-          const grad = gx.clone().multiplyScalar(h(up.clone().addScaledVector(gx, e)) - h(up.clone().addScaledVector(gx, -e))).add(gz.clone().multiplyScalar(h(up.clone().addScaledVector(gz, e)) - h(up.clone().addScaledVector(gz, -e))));
-          if (grad.lengthSq() > 1e-12) fwd.copy(grad).cross(up);
-        }
-        fwd.normalize().applyAxisAngle(up, (v.facing * Math.PI) / 180);
-        const look = { ...kinLook(1), body: v.body, man: v.body < 4, skin: v.skin, hair: v.hair, hairTone: v.hairTone, beard: v.body < 4 ? v.beard : 0, neck: 0, tint: 0.3, idle: 0, idlePhase: 0, stride: 1, swing: 1, stoop: 0, manner: 0, nod: 0.5, necklace: true, pouch: true, furPiece: v.body < 4, paint: true };
-        const clipName = v.clip === 0 ? 'auto' : kin.manifest.clips.filter((c) => !c.name.endsWith('+carry'))[v.clip - 1].name;
-        if (v.unit > 0) {
-          kin.viewer = null;
-          callers.viewer = { dir: up.toArray(), heading: fwd.normalize().toArray(), tribe: v.tribe, clip: null, speed: v.speed, masks: v.unit === 2 };
-        } else callers.viewer = null;
-        if (v.unit === 0) kin.viewer = { dir: up.toArray(), heading: fwd.normalize().toArray(), look, tribe: v.tribe, clip: clipName, speed: v.speed, carrying: v.carry === 1, ik: v.ik === 1, lod: v.lod - 1 };
-      }
+      if (unitViewer) viewerFrame(unitViewer, dts);
       kinUnits.length = 0;
       callerUnits.length = 0;
       for (const u of world.units.list) (u.type === CALLER ? callerUnits : kinUnits).push(u);
-      kin.update(kinUnits, world.tick, alpha, cam.camera, dts);
+      kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
       kin.computePoses(renderer);
+      if (unitViewer) viewerActions(unitViewer, unitDt);
       unitTimes.animMs += performance.now() - tA;
     });
-    budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, dts));
+    budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, unitDt));
     budget.report('Spirit light', callers.stats.lightMs);
     budget.report('Fire', kin.fireMs);
     if (autopilot) {
@@ -1003,4 +1148,22 @@ function makeDummy(): THREE.Group {
   }
   g.name = 'sparring-dummy';
   return g;
+}
+
+/** The animation viewer's state between frames. */
+interface UnitViewer {
+  panel: UnitPanel;
+  flat: number[];
+  slope: number[];
+  /** Start the picked animation from the top (a new pick or "Play again"). */
+  restart: boolean;
+  /** An action is due to start once the wait is over. */
+  pending?: boolean;
+  /** The held action that is on ('' none). */
+  held: string;
+  wait: number;
+  /** Where on the walking circle the person is (radians). */
+  angle: number;
+  /** Huts taken off the viewer's spots. */
+  removed?: Set<number>;
 }

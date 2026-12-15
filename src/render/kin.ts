@@ -1714,6 +1714,47 @@ export class KinView {
     return false;
   }
 
+  /**
+   * Animation viewer: clear a person's held stance, toggles and one-off action, and restart its clocks. The role's
+   * resting fire comes back (an Emberthrower keeps fire in the palms, as in the game). Returns the ids that were
+   * sitting round it (chant), now getting up.
+   */
+  resetPerson(id: number, role: number): number[] {
+    const freed = this.sitters.get(id) ?? [];
+    for (const sid of freed) {
+      const o = this.people.get(sid);
+      if (o && o.stance === 'kneel') {
+        o.stance = null;
+        o.faceTo = null;
+        if (o.ust === ALIVE) o.ov = { name: 'rise', t: 0 };
+      }
+    }
+    this.sitters.delete(id);
+    const p = this.people.get(id);
+    if (p) {
+      p.stance = null;
+      p.sneak = false;
+      p.ov = null;
+      p.roleEv = null;
+      p.fireWant = role === ROLE_EMBER ? 1 : 0;
+      p.idleT = 0;
+      p.phase = 0;
+    }
+    return freed;
+  }
+
+  /** Animation viewer: the person's one-off action is over (or there is no such person). */
+  actionDone(id: number): boolean {
+    const p = this.people.get(id);
+    return !p || (p.ov === null && (p.roleEv === null || p.roleEv.t > 2.5));
+  }
+
+  /** Animation viewer: turn sneaking on or off (the Shade's sneak walk). */
+  setSneak(id: number, on: boolean): void {
+    const p = this.people.get(id);
+    if (p) p.sneak = on;
+  }
+
   /** Step 7e: who sits round a singer (ids). */
   sittersOf(id: number): number[] {
     return this.sitters.get(id) ?? [];

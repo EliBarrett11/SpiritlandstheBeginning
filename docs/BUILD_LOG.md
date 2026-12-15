@@ -4,6 +4,37 @@ Newest entry at the top.
 
 ---
 
+## Animation viewer (2026-12-15)
+
+**What:** the unit viewer (`?view=unit`) is now an animation viewer. Live link after merge:
+https://elibarrett11.github.io/SpiritlandstheBeginning/?view=unit
+
+- **Unit:** Kin, Shieldbearer, Emberthrower, Truthsinger, Shade, Wanderer (each as a man or a woman, four people each), the Spiritcaller, and the Spiritcaller with her masks.
+- **Animation:** per unit, grouped: moving (stand, walk, run; the Shade's sneak walk), that unit's actions (e.g. spear thrust, shield block, throw a fireball, chant, set a fire, kneel and drink; her casts, channel, appear, strike, die), and every motion clip (all 46).
+- **Controls:** Play again, previous / next animation, repeat (loop or once), play speed 10-100 %, walk / run on the spot or round a 4 m circle (camera follows).
+- **Scene:** village by default (40 Huts round the villages, 30 Kin living their village life; Huts are kept off the viewer's spot) or empty ground (`?scene=empty`, what the old shot tools use).
+- **Camera:** drag to turn round, wheel to zoom, right-drag to raise or lower the eye. Body details, tribe, detail level, foot IK, slope and time of day are under "Look, camera and light".
+- Code: `src/ui/unitPanel.ts` (panel), `src/main.ts` (`viewerFrame`, `viewerActions`), small hooks in `src/render/kin.ts` (`resetPerson`, `actionDone`, `setSneak`) and `src/render/caller.ts` (`stopAct`, `clipSpeed`). No rules change.
+
+**Tests:** `npm test` 168 of 168 pass.
+
+**Perf:** not measured (cloud machine, no GPU). The viewer draws one person plus 30 Kin, far fewer than the 400 of the game view. Please check with F3 on the live site.
+
+**Shots** (software GPU, 1280 x 720, `npm run shots:viewer`): `docs/shots/step-07-viewer/viewer-emberthrower-throw.png`, `viewer-spiritcaller-cast.png`, `viewer-truthsinger-chant.png`.
+
+**Notes for Elliott**
+- The chant only seats Kin who are within 9 m when it starts; in the village scene that is often nobody. Pick "Play again" when some Kin wander close.
+- "Set a fire" on loop lights a new ground fire every few seconds.
+- The Emberthrower starts with fire in the palms, as in the game; "fire in the palms" switches it off and on.
+
+| time (min) | reading/planning | coding | tests | shots | fixing | total |
+|---|---|---|---|---|---|---|
+| | 8 | 15 | 2 | 25 | 3 | 53 |
+
+Wasted time: the software GPU took several minutes per load and screenshot (first two shot runs timed out).
+
+---
+
 ## Morning summary — overnight steps 7c to 7f (2026-12-15)
 
 All four steps are done, committed and pushed to main. Each has its own entry below. The live site shows v7f.
