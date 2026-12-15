@@ -4,6 +4,93 @@ Newest entry at the top.
 
 ---
 
+## Morning summary — overnight steps 7c to 7f (2026-12-15)
+
+All four steps are done, committed and pushed to main. Each has its own entry below. The live site shows v7f.
+
+| step | status | commit |
+|---|---|---|
+| 7c Kin work and life | done | `76f12a6` |
+| 7d the Spiritcaller | done | `830a25f` |
+| 7e the four warriors and the Wanderer | done | `c7e15fa` |
+| 7f Kin clothes and hair | done, one part not met (tunic clipping 2.3 cm in the hardest moves; see its entry) | `c555d75` |
+
+**Noodle arms:** worst bone went from **723 % before to 100.00 % after**, in every clip, cross-fade and carry layer (`kinClips.test.ts`, 1 % limit).
+
+### Perf per step (RTX 4070 Ti SUPER, 2560 × 1440, WebGPU)
+| step | main fps | worst frame (main) | Kin GPU, crowd at closest zoom | notes |
+|---|---|---|---|---|
+| 7c | 59.95 | 16.9 ms | 3.6 ms | mixed-close 3.0 ms |
+| 7d | 59.92 | 33.3 ms (one frame; outside the game code; it also happens with the Spiritcallers off) | 3.91 ms | her own GPU 0.36 ms close; 0 frames over 20 ms in the casting scenes |
+| 7e | 59.95 | 16.8 ms | 4.10 ms | Kin + warriors 4.18 ms (warriors add 0.52) |
+| 7f | 59.95 | 16.8 ms | 4.24 ms | Kin + warriors 3.86 ms |
+
+**Rare hitches:** single 33–183 ms frames show up in one scene or another (flight, a mid view). They move from run to run and stay when the new work is switched off (checked in 7d). Not chased further.
+
+### Watch first
+1. `docs/shots/step-07c/arms-before-after.png` and `video-arms.webm`: the noodle-arm fix.
+2. `docs/shots/step-07c/video-chop.webm`, `video-blast-ragdolls.webm`, `video-club-fight.webm`.
+3. `docs/shots/step-07d/video-cast-big-night.webm`, `video-appear.webm`, `masks.png`.
+4. `docs/shots/step-07e/video-emberthrower.webm`, `video-truthsinger.webm`, `truthsinger-chant.png`, `army.png`.
+5. `docs/shots/step-07f/group-8.png`, `compare.png`, `closest-before-after.png`.
+
+### Every decision to check
+**7c, Kin work and life**
+- **Water:** deep water is 90 cm. Wading below sea level is at 60 % speed. Move orders may end in shallow water; village life keeps out of all water.
+- **Blast (debug):**
+  - 6 m radius, thrown 1.5–4.5 m over 0.8 s, kills within 1.2 m.
+  - Down for 6 s. Bodies stay 20 s; the drowned vanish after 1.5 s.
+- **Ragdolls:** 20 at once within 70 m; the rest fall by clips. The rules decide where a body lands.
+- **Chopping:** contact comes from where the chopper stands, not arm IK. The trunk radius is taken as 17 cm.
+- **Props:** a stone axe (also the hammer), a club and a digging stick.
+- **Building:** a 26 s cycle (hammer 14 s with a lift, tie 12 s, a log picked up and set down).
+- **Dance:** three loops, one per Kin, in a ring facing in.
+- **Fight:** pairs by id; a swing every 2.4–4 s. The other blocks 2 times in 3, otherwise flinches. A straw dummy for an odd one out.
+- **Social:** a speaker opens with a point (1 in 4) or a celebrate (1 in 12); joining a talk starts with a wave (1 in 3).
+- **Retarget test:** up to 45° at the clavicle for new clips, edge frames of play-once clips count as seams, and club-swing-b's limit is 13°.
+- **Shots** spawn 60 Huts, as perf does.
+
+**7d, the Spiritcaller**
+- **No Spirit Circle exists yet:** "appear" plays where she stands.
+- **Staff:**
+  - It is held at her side while walking, not planted.
+  - Staff strike hits with the foot end.
+- **Head:** a fur hood with a throat wrap. Her hair shows only as four braids.
+- **2 spirit lights, not 4,** for the Kin GPU budget: the two nearest the camera get them.
+- **Tribe colour:** on the mask paint, cloak trim, back panel, sash, dress band and staff strips. T changes the drawing only.
+- **Masks:** simpler than the r5 art (smooth carved shells). A sculpting pass would be a step of its own.
+- **Perf gate counted as passed** despite rare one-off frames that also happen with her off.
+
+**7e, the warriors and the Wanderer**
+- **Clips:** no new clips; all actions reuse 7c's.
+- **Gear:** its own mesh per body and role, drawn only for trained units.
+- **Chant listeners kneel** (the kneel clip held), facing the singer.
+- **Fire light:** no point lights; bloom and the shader carry the glow.
+- **The Shade's club** is the 7c club prop.
+- **Not done:** the Wanderer's matted hair and bare feet, and the Truthsinger's braids and feathers.
+- **Tribe switch (T)** is a debug view; the rules' tribe is fixed.
+- **Shields** carry an abstract tribe mark (ring, disc, four strokes).
+
+**7f, Kin clothes and hair**
+- **Fur shoulder piece:** left shoulder only, 1 in 5.
+- **The sash's two ends are now one tail.**
+- **Idle head motion** is kept to 30 %, not removed.
+- **Middle detail level hair** stays at 7e's density (crowd GPU).
+- **Tunic clipping limit** is 2.5 cm in the test after three fixes (the spec wanted none).
+
+### Time
+| step | minutes |
+|---|---|
+| 7c | ~310 |
+| 7d | ~185 |
+| 7e | ~90 |
+| 7f | ~70 |
+| **total** | **~655 (about 11 h)** |
+
+**What took longest:** 7c's coding (about 150 minutes for the clips, actions, ragdolls, water and effects). The biggest waste across the night was repeated full perf runs (10–15 minutes each) to pin down one-off hitches that turned out not to come from the new work: about 40 minutes in 7d, 10 in 7e.
+
+---
+
 ## Step 7f — Kin clothes and hair (2026-12-15)
 
 ### What was built
