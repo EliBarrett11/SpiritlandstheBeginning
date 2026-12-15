@@ -1,4 +1,5 @@
 import { ICON_BUILD, ICON_CHOP, ICON_HUT, ICON_IDLE, ICON_KIN, ICON_LIFE, ICON_LODGE, ICON_LOOKOUT, ICON_MOVE, ICON_SETTINGS, ICON_SHRINE, ICON_STOP, ICON_WOOD } from './icons';
+import { ICON_MANA, ICON_PRAY } from './icons';
 import { ICON_AMOVE, ICON_ATTACK, ICON_DISGUISE, ICON_EMBER, ICON_GUARD, ICON_HOLD, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_SNEAK, ICON_WARRIOR } from './icons';
 
 /** Step 10b: the kinds in a selection (role 0 Kin .. 4 Shade): icon, one, many. */
@@ -62,6 +63,8 @@ export interface HudHandlers {
   disguise(): void;
   sneak(): void;
   narrow(role: number): void;
+  /** Step 12a: the selected Kin kneel at the Spirit Circle and pray. */
+  pray(): void;
 }
 
 /** Step 10a: the build bar's lodges: rules type, name, cost, tip. */
@@ -82,10 +85,11 @@ const BUTTONS: [Exclude<keyof HudHandlers, 'lodge' | 'narrow'>, string, string, 
   ['hold', 'Stand ground', 'D', ICON_HOLD, 'Stand ground: they never take a step by themselves, and strike only what is in reach.'],
   ['disguise', 'Disguise', 'V', ICON_DISGUISE, "Disguise: Shades put on another tribe's look (each press the next tribe, then their own again). Shift+V takes it off."],
   ['sneak', 'Sneak', 'N', ICON_SNEAK, 'Sneak: Shades go slowly, bent low (1.8 m/s). Press again to walk.'],
+  ['pray', 'Pray', 'P', ICON_PRAY, 'Pray: they kneel at the Spirit Circle until given another order. Each praying Kin adds 0.3 mana a second.'],
   ['life', 'Village life', 'H', ICON_LIFE, 'Village life: they go home to the village (a carried log is put down).'],
 ];
 /** Step 10b: which buttons need Kin, warriors or Shades in the selection. */
-const NEEDS: Record<string, 'kin' | 'war' | 'shade'> = { chop: 'kin', life: 'kin', attack: 'war', amove: 'war', guard: 'war', hold: 'war', disguise: 'shade', sneak: 'shade' };
+const NEEDS: Record<string, 'kin' | 'war' | 'shade'> = { chop: 'kin', life: 'kin', pray: 'kin', attack: 'war', amove: 'war', guard: 'war', hold: 'war', disguise: 'shade', sneak: 'shade' };
 
 /** Step 9b: the build bar: the Hut, and the buildings still to come (greyed). Step 10a: the lodges are in. */
 const LATER: [string, string][] = [
@@ -101,6 +105,10 @@ export class Hud {
   private readonly kinEl: HTMLElement;
   private readonly idleEl: HTMLElement;
   private readonly idleBox: HTMLElement;
+  /** Step 12a: mana (the reserve), income per second on hover. */
+  private readonly manaBox: HTMLElement;
+  private readonly manaEl: HTMLElement;
+  private lastMana = '';
   /** Step 10b: warriors in the top bar, the tribe against its cap, the selection's kinds. */
   private readonly warEl: HTMLElement;
   private readonly warBox: HTMLElement;
@@ -144,12 +152,14 @@ export class Hud {
     [this.idleBox, this.idleEl] = stat(ICON_IDLE, 'Idle Kin: click (or .) to find the next one');
     this.idleBox.classList.add('hud-click');
     this.idleBox.addEventListener('click', () => h.idle());
+    [this.manaBox, this.manaEl] = stat(ICON_MANA, 'Mana');
+    this.manaBox.classList.add('hud-mana');
     const gear = document.createElement('div');
     gear.className = 'hud-stat hud-click hud-gear';
     gear.dataset.tip = 'Settings (Esc)';
     gear.innerHTML = ICON_SETTINGS;
     gear.addEventListener('click', () => h.settings());
-    this.top.append(w, k, this.warBox, tr, this.idleBox, gear);
+    this.top.append(w, k, this.warBox, tr, this.manaBox, this.idleBox, gear);
     this.panel = document.createElement('div');
     this.panel.className = 'hud-panel hud-wood';
     this.panel.style.display = 'none';
@@ -242,6 +252,21 @@ export class Hud {
     for (const el of [this.top, this.panel]) for (const t of ['pointerdown', 'pointerup', 'contextmenu', 'wheel'] as const) el.addEventListener(t, (e) => e.stopPropagation());
     this.root.append(this.top, this.panel);
     document.body.appendChild(this.root);
+  }
+
+  /**
+   * Step 12a: mana in the top bar: the reserve (mana), and on hover the income a second and where it comes from.
+   * Values in milli-mana.
+   */
+  setMana(reserveMilli: number, incomeMilli: number, kin: number, praying: number, dancing: number, charging: number): void {
+    const key = `${Math.floor(reserveMilli / 1000)}|${incomeMilli}|${kin}|${praying}|${dancing}|${charging}`;
+    if (key === this.lastMana) return;
+    this.lastMana = key;
+    this.manaEl.innerHTML = `${Math.floor(reserveMilli / 1000)}<em> +${(incomeMilli / 1000).toFixed(1)}/s</em>`;
+    const parts = [`0.5 base`, `${(kin * 0.1).toFixed(1)} from ${kin} Kin`];
+    if (praying) parts.push(`${(praying * 0.3).toFixed(1)} from ${praying} praying`);
+    if (dancing) parts.push(`${(dancing * 0.3).toFixed(1)} from ${dancing} dancing`);
+    this.manaBox.dataset.tip = `Mana in reserve (up to 200). Income ${(incomeMilli / 1000).toFixed(1)} a second: ${parts.join(' + ')}. ${charging ? `Shared by ${charging} spell${charging > 1 ? 's' : ''} charging.` : 'Nothing charging: it goes to the reserve.'}`;
   }
 
   /** Step 9b: whether the portrait is on screen (the renderer skips it otherwise). */

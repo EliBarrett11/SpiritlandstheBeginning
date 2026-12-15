@@ -1,0 +1,1283 @@
+{
+  "step": "step-12a",
+  "date": "2026-12-15T18:25:06.789Z",
+  "gpu": "nvidia lovelace",
+  "backend": "WebGPU",
+  "wrongGpu": false,
+  "scene": "the 10b scene (400 units: village 0 with 120 incl. 80 warriors, 3 villages living, Emberthrowers on dummies) with Land Bridge, Level Ground, Sea's Hunger and Fire Mountain cast one after another near village 0, each watched at the closest and mid zoom, day and 21:00",
+  "views": {
+    "day-closest-bridge": {
+      "hour": 10,
+      "altitude": 0,
+      "spell": "bridge",
+      "avgFps": 59.81,
+      "avgFrameMs": 16.72,
+      "worstFrameMs": 33.5,
+      "gpuMs": 7.04,
+      "frames": 420,
+      "framesOver20Ms": 1,
+      "hitches": [
+        {
+          "frame": 273,
+          "ms": 33.5,
+          "during": {
+            "cpuMs": 15.900000005960464,
+            "terrainMs": 0.09999999403953552,
+            "renderMs": 11.299999997019768,
+            "uploads": 0,
+            "newMeshes": 0,
+            "heapMB": 568.1352481842041,
+            "altitude": 10.000000000000002
+          }
+        }
+      ],
+      "rulesTickAvgMs": 1.97,
+      "rulesTickWorstMs": 5.5,
+      "ticks": 71,
+      "groundRedo": {
+        "perRedoMs": 0.19,
+        "worstMs": 0.4,
+        "redos": 22
+      },
+      "seaRebakeWorstMs": 9,
+      "lavaPaintWorstMs": 0.1,
+      "lavaCells": 0,
+      "cpuMs": {
+        "spells": 0.019461410403496016,
+        "groundRedo": 0.497554120365494,
+        "effects": 0.019967327136830443,
+        "fireLight": 0.04658332205709023,
+        "rules": 0.3404668595951753
+      },
+      "frameCpu": {
+        "cpuAvg": 13.85,
+        "cpuP95": 17.9,
+        "renderAvg": 10.23,
+        "renderP95": 12.5,
+        "over20": 1,
+        "gpu": 7.04
+      },
+      "baseline": {
+        "cpuAvg": 12.6,
+        "cpuP95": 15.1,
+        "renderAvg": 9.58,
+        "renderP95": 11.4,
+        "over20": 0,
+        "gpu": 7.54
+      },
+      "budgetGrew": [
+        [
+          "Units",
+          0.17
+        ],
+        [
+          "Fire",
+          0.1
+        ]
+      ]
+    },
+    "day-closest-level": {
+      "hour": 10,
+      "altitude": 0,
+      "spell": "level",
+      "avgFps": 59.78,
+      "avgFrameMs": 16.73,
+      "worstFrameMs": 33.4,
+      "gpuMs": 7.54,
+      "frames": 361,
+      "framesOver20Ms": 1,
+      "hitches": [
+        {
+          "frame": 218,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 14.700000002980232,
+            "terrainMs": 0.29999999701976776,
+            "renderMs": 9.400000005960464,
+            "uploads": 1,
+            "newMeshes": 0,
+            "heapMB": 564.7811641693115,
+            "altitude": 10.000000000000002
+          }
+        }
+      ],
+      "rulesTickAvgMs": 2.04,
+      "rulesTickWorstMs": 4.6,
+      "ticks": 61,
+      "groundRedo": {
+        "perRedoMs": 0.14,
+        "worstMs": 0.4,
+        "redos": 15
+      },
+      "seaRebakeWorstMs": 4.7,
+      "lavaPaintWorstMs": 0.1,
+      "lavaCells": 0,
+      "cpuMs": {
+        "spells": 0.02637861224987395,
+        "groundRedo": 0.497554120365494,
+        "effects": 0.015346168386646142,
+        "fireLight": 0.0620709885899693,
+        "rules": 0.3117118415100692
+      },
+      "frameCpu": {
+        "cpuAvg": 14.68,
+        "cpuP95": 18.4,
+        "renderAvg": 10.72,
+        "renderP95": 13,
+        "over20": 1,
+        "gpu": 7.54
+      },
+      "baseline": {
+        "cpuAvg": 14.64,
+        "cpuP95": 17.7,
+        "renderAvg": 11.14,
+        "renderP95": 12.8,
+        "over20": 1,
+        "gpu": 7.63
+      },
+      "budgetGrew": [
+        [
+          "Fire",
+          -0.05
+        ],
+        [
+          "Units",
+          -0.38
+        ]
+      ]
+    },
+    "day-closest-hunger": {
+      "hour": 10,
+      "altitude": 0,
+      "spell": "hunger",
+      "avgFps": 58.55,
+      "avgFrameMs": 17.08,
+      "worstFrameMs": 50.1,
+      "gpuMs": 7.68,
+      "frames": 586,
+      "framesOver20Ms": 13,
+      "hitches": [
+        {
+          "frame": 249,
+          "ms": 33.3,
+          "during": {
+            "cpuMs": 15,
+            "terrainMs": 0.09999999403953552,
+            "renderMs": 9.700000002980232,
+            "uploads": 0,
+            "newMeshes": 0,
+            "heapMB": 557.8328227996826,
+            "altitude": 10.000000000000002
+          }
+        },
+        {
+          "frame": 306,
+          "ms": 33.3,
+          "during": {
+            "cpuMs": 15,
+            "terrainMs": 0.09999999403953552,
+            "renderMs": 9.800000011920929,
+            "uploads": 0,
+            "newMeshes": 0,
+            "heapMB": 577.1965847015381,
+            "altitude": 10.000000000000002
+          }
+        },
+        {
+          "frame": 317,
+          "ms": 33.3,
+          "during": {
+            "cpuMs": 18.200000002980232,
+            "terrainMs": 0.9000000059604645,
+            "renderMs": 11.200000002980232,
+            "uploads": 2,
+            "newMeshes": 0,
+            "heapMB": 555.279806137085,
+            "altitude": 10.000000000000002
+          }
+        },
+        {
+          "frame": 365,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 15.5,
+            "terrainMs": 0.4000000059604645,
+            "renderMs": 9.5,
+            "uploads": 1,
+            "newMeshes": 0,
+            "heapMB": 549.8588352203369,
+            "altitude": 10.000000000000002
+          }
+        },
+        {
+          "frame": 429,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 14.200000002980232,
+            "terrainMs": 0.09999999403953552,
+            "renderMs": 9.799999997019768,
+            "uploads": 0,
+            "newMeshes": 0,
+            "heapMB": 546.958517074585,
+            "altitude": 10.000000000000002
+          }
+        },
+        {
+          "frame": 479,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 20.5,
+            "terrainMs": 0,
+            "renderMs": 11.799999997019768,
+            "uploads": 0,
+            "newMeshes": 0,
+            "heapMB": 575.9120388031006,
+            "altitude": 10.000000000000002
+          }
+        }
+      ],
+      "rulesTickAvgMs": 2.2,
+      "rulesTickWorstMs": 3.7,
+      "ticks": 101,
+      "groundRedo": {
+        "perRedoMs": 0.17,
+        "worstMs": 0.7,
+        "redos": 44
+      },
+      "seaRebakeWorstMs": 3,
+      "lavaPaintWorstMs": 0.1,
+      "lavaCells": 0,
+      "cpuMs": {
+        "spells": 0.0342031660909721,
+        "groundRedo": 0.497554120365494,
+        "effects": 0.010797409392663321,
+        "fireLight": 0.0615295071539129,
+        "rules": 0.4017895017792474
+      },
+      "frameCpu": {
+        "cpuAvg": 15.66,
+        "cpuP95": 19.7,
+        "renderAvg": 11.2,
+        "renderP95": 13.4,
+        "over20": 13,
+        "gpu": 7.68
+      },
+      "baseline": {
+        "cpuAvg": 14.1,
+        "cpuP95": 16.8,
+        "renderAvg": 10.54,
+        "renderP95": 12.6,
+        "over20": 0,
+        "gpu": 7.69
+      },
+      "budgetGrew": [
+        [
+          "Units",
+          0.61
+        ],
+        [
+          "Grass",
+          0.16
+        ],
+        [
+          "Fire",
+          0.14
+        ],
+        [
+          "Game rules and interface",
+          0.12
+        ]
+      ]
+    },
+    "day-closest-mountain": {
+      "hour": 10,
+      "altitude": 0,
+      "spell": "mountain",
+      "avgFps": 58.89,
+      "avgFrameMs": 16.98,
+      "worstFrameMs": 216.8,
+      "gpuMs": 5.86,
+      "frames": 943,
+      "framesOver20Ms": 6,
+      "hitches": [
+        {
+          "frame": 206,
+          "ms": 33.3,
+          "during": {
+            "cpuMs": 14.899999991059303,
+            "terrainMs": 0,
+            "renderMs": 11.299999997019768,
+            "uploads": 0,
+            "newMeshes": 0,
+            "heapMB": 554.7268466949463,
+            "altitude": 10.000000000000002
+          }
+        },
+        {
+          "frame": 375,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 21.5,
+            "terrainMs": 0.09999999403953552,
+            "renderMs": 12.299999997019768,
+            "uploads": 0,
+            "newMeshes": 0,
+            "heapMB": 580.2483081817627,
+            "altitude": 10.000000000000002
+          }
+        },
+        {
+          "frame": 569,
+          "ms": 216.8,
+          "during": {
+            "cpuMs": 19.799999997019768,
+            "terrainMs": 0.5999999940395355,
+            "renderMs": 10.300000011920929,
+            "uploads": 2,
+            "newMeshes": 0,
+            "heapMB": 583.0314884185791,
+            "altitude": 10.000000000000002
+          }
+        },
+        {
+          "frame": 573,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 16.200000002980232,
+            "terrainMs": 0.7999999970197678,
+            "renderMs": 11.100000008940697,
+            "uploads": 2,
+            "newMeshes": 0,
+            "heapMB": 571.3615398406982,
+            "altitude": 10.000000000000002
+          }
+        },
+        {
+          "frame": 599,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 17.299999997019768,
+            "terrainMs": 0,
+            "renderMs": 11.399999991059303,
+            "uploads": 0,
+            "newMeshes": 0,
+            "heapMB": 590.0967960357666,
+            "altitude": 10.000000000000002
+          }
+        },
+        {
+          "frame": 771,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 16.399999991059303,
+            "terrainMs": 0.5,
+            "renderMs": 10.599999994039536,
+            "uploads": 1,
+            "newMeshes": 0,
+            "heapMB": 546.066858291626,
+            "altitude": 10.000000000000002
+          }
+        }
+      ],
+      "rulesTickAvgMs": 2.36,
+      "rulesTickWorstMs": 4.1,
+      "ticks": 160,
+      "groundRedo": {
+        "perRedoMs": 0.16,
+        "worstMs": 0.3,
+        "redos": 73
+      },
+      "seaRebakeWorstMs": 3.6,
+      "lavaPaintWorstMs": 1.1,
+      "lavaCells": 9,
+      "cpuMs": {
+        "spells": 0.04511402180722255,
+        "groundRedo": 0.497554120365494,
+        "effects": 0.01148554391367839,
+        "fireLight": 0.08395911680774423,
+        "rules": 0.34309724034558514
+      },
+      "frameCpu": {
+        "cpuAvg": 15.11,
+        "cpuP95": 18.8,
+        "renderAvg": 10.58,
+        "renderP95": 12.6,
+        "over20": 6,
+        "gpu": 5.86
+      },
+      "baseline": {
+        "cpuAvg": 14.5,
+        "cpuP95": 16.9,
+        "renderAvg": 10.66,
+        "renderP95": 12.1,
+        "over20": 0,
+        "gpu": 6.89
+      },
+      "budgetGrew": [
+        [
+          "Units",
+          -0.38
+        ]
+      ]
+    },
+    "day-mid-bridge": {
+      "hour": 10,
+      "altitude": 70,
+      "spell": "bridge",
+      "avgFps": 58.95,
+      "avgFrameMs": 16.96,
+      "worstFrameMs": 66.9,
+      "gpuMs": 7.3,
+      "frames": 413,
+      "framesOver20Ms": 5,
+      "hitches": [
+        {
+          "frame": 245,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 14,
+            "terrainMs": 0.09999999403953552,
+            "renderMs": 11.599999994039536,
+            "uploads": 0,
+            "newMeshes": 0,
+            "heapMB": 556.4680500030518,
+            "altitude": 70.00000000000003
+          }
+        },
+        {
+          "frame": 253,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 11.299999997019768,
+            "terrainMs": 0.7000000029802322,
+            "renderMs": 6.5,
+            "uploads": 2,
+            "newMeshes": 0,
+            "heapMB": 571.5840320587158,
+            "altitude": 70.00000000000003
+          }
+        },
+        {
+          "frame": 410,
+          "ms": 66.9,
+          "during": {
+            "cpuMs": 10.599999994039536,
+            "terrainMs": 0,
+            "renderMs": 8.5,
+            "uploads": 0,
+            "newMeshes": 0,
+            "heapMB": 549.6638889312744,
+            "altitude": 70.00000000000003
+          }
+        },
+        {
+          "frame": 411,
+          "ms": 33.3,
+          "during": {
+            "cpuMs": 12.400000005960464,
+            "terrainMs": 0.09999999403953552,
+            "renderMs": 8,
+            "uploads": 0,
+            "newMeshes": 0,
+            "heapMB": 551.9617214202881,
+            "altitude": 70.00000000000003
+          }
+        },
+        {
+          "frame": 412,
+          "ms": 33.3,
+          "during": {
+            "cpuMs": 9.900000005960464,
+            "terrainMs": 0,
+            "renderMs": 8.100000008940697,
+            "uploads": 0,
+            "newMeshes": 0,
+            "heapMB": 553.3956623077393,
+            "altitude": 70.00000000000003
+          }
+        }
+      ],
+      "rulesTickAvgMs": 1.99,
+      "rulesTickWorstMs": 5,
+      "ticks": 70,
+      "groundRedo": {
+        "perRedoMs": 0.21,
+        "worstMs": 0.4,
+        "redos": 22
+      },
+      "seaRebakeWorstMs": 8.2,
+      "lavaPaintWorstMs": 0.1,
+      "lavaCells": 0,
+      "cpuMs": {
+        "spells": 0.03269322989677314,
+        "groundRedo": 0.498162488835811,
+        "effects": 0.014753120547032102,
+        "fireLight": 0.05973342388955982,
+        "rules": 0.3772347133636734
+      },
+      "frameCpu": {
+        "cpuAvg": 11.08,
+        "cpuP95": 13.5,
+        "renderAvg": 8.38,
+        "renderP95": 9.4,
+        "over20": 5,
+        "gpu": 7.3
+      },
+      "baseline": {
+        "cpuAvg": 10.51,
+        "cpuP95": 12.7,
+        "renderAvg": 8.16,
+        "renderP95": 9.2,
+        "over20": 0,
+        "gpu": 7.33
+      },
+      "budgetGrew": [
+        [
+          "Game rules and interface",
+          0.07
+        ],
+        [
+          "Units",
+          -0.14
+        ]
+      ]
+    },
+    "day-mid-level": {
+      "hour": 10,
+      "altitude": 70,
+      "spell": "level",
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 6.42,
+      "frames": 360,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "rulesTickAvgMs": 2.04,
+      "rulesTickWorstMs": 4.9,
+      "ticks": 60,
+      "groundRedo": {
+        "perRedoMs": 0.19,
+        "worstMs": 0.2,
+        "redos": 15
+      },
+      "seaRebakeWorstMs": 6.5,
+      "lavaPaintWorstMs": 0.1,
+      "lavaCells": 0,
+      "cpuMs": {
+        "spells": 0.03170613482931391,
+        "groundRedo": 0.498162488835811,
+        "effects": 0.02286710894597925,
+        "fireLight": 0.03934297732145086,
+        "rules": 0.30514007153543005
+      },
+      "frameCpu": {
+        "cpuAvg": 10.51,
+        "cpuP95": 12.4,
+        "renderAvg": 7.98,
+        "renderP95": 8.9,
+        "over20": 0,
+        "gpu": 6.42
+      },
+      "baseline": {
+        "cpuAvg": 10.28,
+        "cpuP95": 12.1,
+        "renderAvg": 7.96,
+        "renderP95": 8.8,
+        "over20": 0,
+        "gpu": 6.43
+      },
+      "budgetGrew": [
+        [
+          "Game rules and interface",
+          -0.07
+        ]
+      ]
+    },
+    "day-mid-hunger": {
+      "hour": 10,
+      "altitude": 70,
+      "spell": "hunger",
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.9,
+      "gpuMs": 7.65,
+      "frames": 600,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "rulesTickAvgMs": 2,
+      "rulesTickWorstMs": 3.8,
+      "ticks": 101,
+      "groundRedo": {
+        "perRedoMs": 0.15,
+        "worstMs": 0.3,
+        "redos": 44
+      },
+      "seaRebakeWorstMs": 3.1,
+      "lavaPaintWorstMs": 0.1,
+      "lavaCells": 0,
+      "cpuMs": {
+        "spells": 0.027035816547968723,
+        "groundRedo": 0.498162488835811,
+        "effects": 0.011752604971757633,
+        "fireLight": 0.0467512865121451,
+        "rules": 0.3108953124976972
+      },
+      "frameCpu": {
+        "cpuAvg": 11.36,
+        "cpuP95": 13.5,
+        "renderAvg": 8.68,
+        "renderP95": 9.9,
+        "over20": 0,
+        "gpu": 7.65
+      },
+      "baseline": {
+        "cpuAvg": 11.09,
+        "cpuP95": 13.1,
+        "renderAvg": 8.65,
+        "renderP95": 9.6,
+        "over20": 0,
+        "gpu": 7.5
+      },
+      "budgetGrew": [
+        [
+          "Game rules and interface",
+          0.08
+        ],
+        [
+          "Units",
+          -0.06
+        ]
+      ]
+    },
+    "day-mid-mountain": {
+      "hour": 10,
+      "altitude": 70,
+      "spell": "mountain",
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.9,
+      "gpuMs": 6.38,
+      "frames": 960,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "rulesTickAvgMs": 2.14,
+      "rulesTickWorstMs": 4.1,
+      "ticks": 160,
+      "groundRedo": {
+        "perRedoMs": 0.17,
+        "worstMs": 0.4,
+        "redos": 74
+      },
+      "seaRebakeWorstMs": 3.4,
+      "lavaPaintWorstMs": 1.3,
+      "lavaCells": 9,
+      "cpuMs": {
+        "spells": 0.03726013808557746,
+        "groundRedo": 0.498162488835811,
+        "effects": 0.005870777116247451,
+        "fireLight": 0.052560596880615595,
+        "rules": 0.29715608263968557
+      },
+      "frameCpu": {
+        "cpuAvg": 10.09,
+        "cpuP95": 12.6,
+        "renderAvg": 7.81,
+        "renderP95": 8.9,
+        "over20": 0,
+        "gpu": 6.38
+      },
+      "baseline": {
+        "cpuAvg": 9.68,
+        "cpuP95": 11.8,
+        "renderAvg": 7.58,
+        "renderP95": 8.7,
+        "over20": 0,
+        "gpu": 6.66
+      },
+      "budgetGrew": [
+        [
+          "Fire",
+          -0.07
+        ],
+        [
+          "Units",
+          -0.09
+        ],
+        [
+          "Game rules and interface",
+          -0.1
+        ]
+      ]
+    },
+    "night-closest-bridge": {
+      "hour": 21,
+      "altitude": 0,
+      "spell": "bridge",
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 7.03,
+      "frames": 420,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "rulesTickAvgMs": 1.86,
+      "rulesTickWorstMs": 4.7,
+      "ticks": 71,
+      "groundRedo": {
+        "perRedoMs": 0.19,
+        "worstMs": 0.4,
+        "redos": 22
+      },
+      "seaRebakeWorstMs": 7.8,
+      "lavaPaintWorstMs": 0.1,
+      "lavaCells": 0,
+      "cpuMs": {
+        "spells": 0.02435854191273762,
+        "groundRedo": 0.6100813039913657,
+        "effects": 0.009693568950998129,
+        "fireLight": 0.040757833824676994,
+        "rules": 0.30447010652809464
+      },
+      "frameCpu": {
+        "cpuAvg": 13.88,
+        "cpuP95": 17.1,
+        "renderAvg": 10.17,
+        "renderP95": 12.1,
+        "over20": 0,
+        "gpu": 7.03
+      },
+      "baseline": {
+        "cpuAvg": 13,
+        "cpuP95": 15.2,
+        "renderAvg": 9.74,
+        "renderP95": 11.3,
+        "over20": 0,
+        "gpu": 7.66
+      },
+      "budgetGrew": [
+        [
+          "Units",
+          -0.2
+        ]
+      ]
+    },
+    "night-closest-level": {
+      "hour": 21,
+      "altitude": 0,
+      "spell": "level",
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 7.48,
+      "frames": 360,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "rulesTickAvgMs": 2.01,
+      "rulesTickWorstMs": 4.5,
+      "ticks": 60,
+      "groundRedo": {
+        "perRedoMs": 0.19,
+        "worstMs": 0.3,
+        "redos": 15
+      },
+      "seaRebakeWorstMs": 4.9,
+      "lavaPaintWorstMs": 0.1,
+      "lavaCells": 0,
+      "cpuMs": {
+        "spells": 0.03217028076281235,
+        "groundRedo": 0.6100813039913657,
+        "effects": 0.004960228908524859,
+        "fireLight": 0.04919580476901575,
+        "rules": 0.30285905691128484
+      },
+      "frameCpu": {
+        "cpuAvg": 14.45,
+        "cpuP95": 17.7,
+        "renderAvg": 10.72,
+        "renderP95": 12.6,
+        "over20": 0,
+        "gpu": 7.48
+      },
+      "baseline": {
+        "cpuAvg": 13.02,
+        "cpuP95": 15.1,
+        "renderAvg": 10.02,
+        "renderP95": 11.5,
+        "over20": 0,
+        "gpu": 8.06
+      },
+      "budgetGrew": [
+        [
+          "Units",
+          0.29
+        ]
+      ]
+    },
+    "night-closest-hunger": {
+      "hour": 21,
+      "altitude": 0,
+      "spell": "hunger",
+      "avgFps": 59.75,
+      "avgFrameMs": 16.74,
+      "worstFrameMs": 33.4,
+      "gpuMs": 7.77,
+      "frames": 599,
+      "framesOver20Ms": 2,
+      "hitches": [
+        {
+          "frame": 498,
+          "ms": 33.3,
+          "during": {
+            "cpuMs": 14.199999988079071,
+            "terrainMs": 0.29999999701976776,
+            "renderMs": 9.599999994039536,
+            "uploads": 1,
+            "newMeshes": 0,
+            "heapMB": 549.3975830078125,
+            "altitude": 10.000000000000002
+          }
+        },
+        {
+          "frame": 539,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 14.200000002980232,
+            "terrainMs": 0,
+            "renderMs": 8.300000011920929,
+            "uploads": 0,
+            "newMeshes": 0,
+            "heapMB": 556.0820465087891,
+            "altitude": 10.000000000000002
+          }
+        }
+      ],
+      "rulesTickAvgMs": 2.07,
+      "rulesTickWorstMs": 3.9,
+      "ticks": 100,
+      "groundRedo": {
+        "perRedoMs": 0.17,
+        "worstMs": 0.3,
+        "redos": 44
+      },
+      "seaRebakeWorstMs": 3.1,
+      "lavaPaintWorstMs": 0.1,
+      "lavaCells": 0,
+      "cpuMs": {
+        "spells": 0.031572055362195164,
+        "groundRedo": 0.6100813039913657,
+        "effects": 0.02122230134484997,
+        "fireLight": 0.05000001002710339,
+        "rules": 0.36532384274108703
+      },
+      "frameCpu": {
+        "cpuAvg": 14.66,
+        "cpuP95": 18.2,
+        "renderAvg": 10.49,
+        "renderP95": 12.4,
+        "over20": 2,
+        "gpu": 7.77
+      },
+      "baseline": {
+        "cpuAvg": 14.23,
+        "cpuP95": 16.6,
+        "renderAvg": 10.67,
+        "renderP95": 12.2,
+        "over20": 0,
+        "gpu": 7.86
+      },
+      "budgetGrew": [
+        [
+          "Grass",
+          0.15
+        ],
+        [
+          "Units",
+          -0.05
+        ]
+      ]
+    },
+    "night-closest-mountain": {
+      "hour": 21,
+      "altitude": 0,
+      "spell": "mountain",
+      "avgFps": 59.45,
+      "avgFrameMs": 16.82,
+      "worstFrameMs": 33.4,
+      "gpuMs": 6.08,
+      "frames": 952,
+      "framesOver20Ms": 8,
+      "hitches": [
+        {
+          "frame": 314,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 16.799999997019768,
+            "terrainMs": 0.8999999910593033,
+            "renderMs": 9.599999994039536,
+            "uploads": 2,
+            "newMeshes": 0,
+            "heapMB": 554.9182777404785,
+            "altitude": 10.000000000000002
+          }
+        },
+        {
+          "frame": 490,
+          "ms": 33.3,
+          "during": {
+            "cpuMs": 20.200000002980232,
+            "terrainMs": 0.4000000059604645,
+            "renderMs": 11.899999991059303,
+            "uploads": 1,
+            "newMeshes": 0,
+            "heapMB": 564.3523445129395,
+            "altitude": 10.000000000000002
+          }
+        },
+        {
+          "frame": 496,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 17,
+            "terrainMs": 0.5999999940395355,
+            "renderMs": 12.799999997019768,
+            "uploads": 2,
+            "newMeshes": 0,
+            "heapMB": 538.3669700622559,
+            "altitude": 10.000000000000002
+          }
+        },
+        {
+          "frame": 512,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 17.299999997019768,
+            "terrainMs": 0.3999999910593033,
+            "renderMs": 12.299999997019768,
+            "uploads": 1,
+            "newMeshes": 0,
+            "heapMB": 555.9797286987305,
+            "altitude": 10.000000000000002
+          }
+        },
+        {
+          "frame": 535,
+          "ms": 33.3,
+          "during": {
+            "cpuMs": 17.19999998807907,
+            "terrainMs": 0.5,
+            "renderMs": 12,
+            "uploads": 1,
+            "newMeshes": 0,
+            "heapMB": 543.8699913024902,
+            "altitude": 10.000000000000002
+          }
+        },
+        {
+          "frame": 555,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 18.5,
+            "terrainMs": 0.4000000059604645,
+            "renderMs": 12.699999988079071,
+            "uploads": 1,
+            "newMeshes": 0,
+            "heapMB": 560.113395690918,
+            "altitude": 10.000000000000002
+          }
+        }
+      ],
+      "rulesTickAvgMs": 2.3,
+      "rulesTickWorstMs": 4.4,
+      "ticks": 160,
+      "groundRedo": {
+        "perRedoMs": 0.18,
+        "worstMs": 0.3,
+        "redos": 74
+      },
+      "seaRebakeWorstMs": 3.8,
+      "lavaPaintWorstMs": 1.1,
+      "lavaCells": 9,
+      "cpuMs": {
+        "spells": 0.040728307396355586,
+        "groundRedo": 0.6100813039913657,
+        "effects": 0.013320822400274707,
+        "fireLight": 0.06537898285456152,
+        "rules": 0.31743910460012476
+      },
+      "frameCpu": {
+        "cpuAvg": 15.13,
+        "cpuP95": 18.8,
+        "renderAvg": 10.5,
+        "renderP95": 12.6,
+        "over20": 8,
+        "gpu": 6.08
+      },
+      "baseline": {
+        "cpuAvg": 13.43,
+        "cpuP95": 15.5,
+        "renderAvg": 9.84,
+        "renderP95": 11.6,
+        "over20": 0,
+        "gpu": 7.23
+      },
+      "budgetGrew": [
+        [
+          "Game rules and interface",
+          -0.06
+        ],
+        [
+          "Units",
+          -0.38
+        ]
+      ]
+    },
+    "night-mid-bridge": {
+      "hour": 21,
+      "altitude": 70,
+      "spell": "bridge",
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 7.9,
+      "frames": 421,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "rulesTickAvgMs": 1.94,
+      "rulesTickWorstMs": 5.1,
+      "ticks": 70,
+      "groundRedo": {
+        "perRedoMs": 0.2,
+        "worstMs": 0.3,
+        "redos": 22
+      },
+      "seaRebakeWorstMs": 9.9,
+      "lavaPaintWorstMs": 0.1,
+      "lavaCells": 0,
+      "cpuMs": {
+        "spells": 0.02891871914976804,
+        "groundRedo": 0.5478903415395115,
+        "effects": 0.009436963265316378,
+        "fireLight": 0.05732707344536901,
+        "rules": 0.3193235607763543
+      },
+      "frameCpu": {
+        "cpuAvg": 11.1,
+        "cpuP95": 13.5,
+        "renderAvg": 8.25,
+        "renderP95": 9.8,
+        "over20": 0,
+        "gpu": 7.9
+      },
+      "baseline": {
+        "cpuAvg": 10.61,
+        "cpuP95": 12.3,
+        "renderAvg": 8.01,
+        "renderP95": 9,
+        "over20": 0,
+        "gpu": 7.81
+      },
+      "budgetGrew": []
+    },
+    "night-mid-level": {
+      "hour": 21,
+      "altitude": 70,
+      "spell": "level",
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 6.76,
+      "frames": 361,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "rulesTickAvgMs": 1.72,
+      "rulesTickWorstMs": 4.6,
+      "ticks": 60,
+      "groundRedo": {
+        "perRedoMs": 0.17,
+        "worstMs": 0.3,
+        "redos": 15
+      },
+      "seaRebakeWorstMs": 6.7,
+      "lavaPaintWorstMs": 0.1,
+      "lavaCells": 0,
+      "cpuMs": {
+        "spells": 0.018384170719787003,
+        "groundRedo": 0.5478903415395115,
+        "effects": 0.007649458362415025,
+        "fireLight": 0.04803623406299058,
+        "rules": 0.28280599826779085
+      },
+      "frameCpu": {
+        "cpuAvg": 10.23,
+        "cpuP95": 12.5,
+        "renderAvg": 7.69,
+        "renderP95": 9.2,
+        "over20": 0,
+        "gpu": 6.76
+      },
+      "baseline": {
+        "cpuAvg": 9.73,
+        "cpuP95": 11.4,
+        "renderAvg": 7.43,
+        "renderP95": 8.6,
+        "over20": 0,
+        "gpu": 6.69
+      },
+      "budgetGrew": [
+        [
+          "Units",
+          -0.07
+        ]
+      ]
+    },
+    "night-mid-hunger": {
+      "hour": 21,
+      "altitude": 70,
+      "spell": "hunger",
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 17,
+      "gpuMs": 7.87,
+      "frames": 600,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "rulesTickAvgMs": 2.03,
+      "rulesTickWorstMs": 3.9,
+      "ticks": 101,
+      "groundRedo": {
+        "perRedoMs": 0.17,
+        "worstMs": 0.3,
+        "redos": 44
+      },
+      "seaRebakeWorstMs": 2.9,
+      "lavaPaintWorstMs": 0.1,
+      "lavaCells": 0,
+      "cpuMs": {
+        "spells": 0.035536557398654224,
+        "groundRedo": 0.5478903415395115,
+        "effects": 0.010424120393373598,
+        "fireLight": 0.06524106571525902,
+        "rules": 0.3814935253622992
+      },
+      "frameCpu": {
+        "cpuAvg": 11.26,
+        "cpuP95": 13.7,
+        "renderAvg": 8.52,
+        "renderP95": 9.9,
+        "over20": 0,
+        "gpu": 7.87
+      },
+      "baseline": {
+        "cpuAvg": 11.41,
+        "cpuP95": 14.5,
+        "renderAvg": 8.77,
+        "renderP95": 11.2,
+        "over20": 0,
+        "gpu": 8.25
+      },
+      "budgetGrew": []
+    },
+    "night-mid-mountain": {
+      "hour": 21,
+      "altitude": 70,
+      "spell": "mountain",
+      "avgFps": 59.64,
+      "avgFrameMs": 16.77,
+      "worstFrameMs": 66.8,
+      "gpuMs": 6.51,
+      "frames": 954,
+      "framesOver20Ms": 3,
+      "hitches": [
+        {
+          "frame": 342,
+          "ms": 66.8,
+          "during": {
+            "cpuMs": 13.799999997019768,
+            "terrainMs": 0.800000011920929,
+            "renderMs": 7.699999988079071,
+            "uploads": 2,
+            "newMeshes": 0,
+            "heapMB": 566.015697479248,
+            "altitude": 70.00000000000003
+          }
+        },
+        {
+          "frame": 343,
+          "ms": 33.3,
+          "during": {
+            "cpuMs": 11.399999991059303,
+            "terrainMs": 0.6000000089406967,
+            "renderMs": 8.299999997019768,
+            "uploads": 1,
+            "newMeshes": 0,
+            "heapMB": 539.5645790100098,
+            "altitude": 70.00000000000003
+          }
+        },
+        {
+          "frame": 344,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 13.700000002980232,
+            "terrainMs": 0,
+            "renderMs": 8.799999997019768,
+            "uploads": 0,
+            "newMeshes": 0,
+            "heapMB": 542.1122016906738,
+            "altitude": 70.00000000000003
+          }
+        }
+      ],
+      "rulesTickAvgMs": 2.29,
+      "rulesTickWorstMs": 4.5,
+      "ticks": 161,
+      "groundRedo": {
+        "perRedoMs": 0.17,
+        "worstMs": 0.3,
+        "redos": 74
+      },
+      "seaRebakeWorstMs": 3.5,
+      "lavaPaintWorstMs": 1.3,
+      "lavaCells": 9,
+      "cpuMs": {
+        "spells": 0.05703457655572899,
+        "groundRedo": 0.5478903415395115,
+        "effects": 0.00804931370633536,
+        "fireLight": 0.07178814226498612,
+        "rules": 0.4393271853858631
+      },
+      "frameCpu": {
+        "cpuAvg": 10.55,
+        "cpuP95": 13,
+        "renderAvg": 8,
+        "renderP95": 9.1,
+        "over20": 3,
+        "gpu": 6.51
+      },
+      "baseline": {
+        "cpuAvg": 9.97,
+        "cpuP95": 11.7,
+        "renderAvg": 7.82,
+        "renderP95": 8.6,
+        "over20": 0,
+        "gpu": 6.83
+      },
+      "budgetGrew": [
+        [
+          "Game rules and interface",
+          0.17
+        ],
+        [
+          "Fire",
+          -0.11
+        ]
+      ]
+    }
+  },
+  "errors": [
+    "warning: The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "warning: THREE.WebGPURenderer: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+  ],
+  "note": "day views from a second run (the first run's day half was throttled to 1 fps: the browser window was hidden)"
+}

@@ -28,20 +28,61 @@ export interface WaterMap {
 
 const STRIDE = GRID_N + 1;
 
+/** Step 12a: the sphere position of every grid point (fixed), worked out once: the spells re-run this often. */
+let spherePos: Int32Array | null = null;
+function gridSphere(): Int32Array {
+  if (spherePos) return spherePos;
+  const out = new Int32Array(6 * FACE_POINTS * 3);
+  for (let g = 0; g < 6 * FACE_POINTS; g++) {
+    const f = (g / FACE_POINTS) | 0;
+    const k = g % FACE_POINTS;
+    const s = spherifyInt(cubePos(f, k % STRIDE, (k / STRIDE) | 0));
+    out[g * 3] = s[0];
+    out[g * 3 + 1] = s[1];
+    out[g * 3 + 2] = s[2];
+  }
+  spherePos = out;
+  // Each edge or corner point's copies (up to 3, -1 for none), in copiesOf's order.
+  const cp = new Int32Array(6 * FACE_POINTS * 3).fill(-1);
+  for (let g = 0; g < 6 * FACE_POINTS; g++) {
+    const f = (g / FACE_POINTS) | 0;
+    const k = g % FACE_POINTS;
+    const i = k % STRIDE, j = (k / STRIDE) | 0;
+    if (i !== 0 && j !== 0 && i !== GRID_N && j !== GRID_N) continue;
+    copiesOf(cubePos(f, i, j)).forEach((q, n) => (cp[g * 3 + n] = q.face * FACE_POINTS + pointIndex(q.i, q.j)));
+  }
+  copies = cp;
+  return out;
+}
+let copies: Int32Array = new Int32Array(0);
+
 /** Labels the water bodies of a height grid (per face, (N+1)^2 heights in cm, index j * (N+1) + i). */
 export function classifyWater(heights: Int32Array[]): WaterMap {
   const total = 6 * FACE_POINTS;
   const label = new Int32Array(total).fill(-1);
   const found: { points: number[]; extent: number }[] = [];
   const stack: number[] = [];
-  const wet = (g: number): boolean => heights[(g / FACE_POINTS) | 0][g % FACE_POINTS] <= 0;
+  const SP = gridSphere();
+  const CP = copies;
+  const wetA = new Uint8Array(total);
+  for (let f = 0; f < 6; f++) {
+    const hf = heights[f];
+    for (let k = 0; k < FACE_POINTS; k++) wetA[f * FACE_POINTS + k] = hf[k] <= 0 ? 1 : 0;
+  }
+  const wet = (g: number): boolean => wetA[g] === 1;
+  let id = 0;
+  const visit = (n: number): void => {
+    if (label[n] === -1 && wetA[n] === 1) {
+      label[n] = id;
+      stack.push(n);
+    }
+  };
 
   for (let start = 0; start < total; start++) {
     if (label[start] !== -1 || !wet(start)) continue;
-    const id = found.length;
+    id = found.length;
     const points: number[] = [];
-    const lo = [Infinity, Infinity, Infinity];
-    const hi = [-Infinity, -Infinity, -Infinity];
+    let lo0 = Infinity, lo1 = Infinity, lo2 = Infinity, hi0 = -Infinity, hi1 = -Infinity, hi2 = -Infinity;
     label[start] = id;
     stack.push(start);
     while (stack.length > 0) {
@@ -51,17 +92,13 @@ export function classifyWater(heights: Int32Array[]): WaterMap {
       const k = g % FACE_POINTS;
       const i = k % STRIDE;
       const j = (k / STRIDE) | 0;
-      const s = spherifyInt(cubePos(f, i, j));
-      for (let a = 0; a < 3; a++) {
-        if (s[a] < lo[a]) lo[a] = s[a];
-        if (s[a] > hi[a]) hi[a] = s[a];
-      }
-      const visit = (n: number): void => {
-        if (label[n] === -1 && wet(n)) {
-          label[n] = id;
-          stack.push(n);
-        }
-      };
+      const x = SP[g * 3], y = SP[g * 3 + 1], z = SP[g * 3 + 2];
+      if (x < lo0) lo0 = x;
+      if (x > hi0) hi0 = x;
+      if (y < lo1) lo1 = y;
+      if (y > hi1) hi1 = y;
+      if (z < lo2) lo2 = z;
+      if (z > hi2) hi2 = z;
       const base = f * FACE_POINTS;
       if (i > 0) visit(base + k - 1);
       if (i < GRID_N) visit(base + k + 1);
@@ -72,10 +109,10 @@ export function classifyWater(heights: Int32Array[]): WaterMap {
       if (i < GRID_N && j < GRID_N) visit(base + k + STRIDE + 1);
       // Edge and corner points: the copies on the neighbouring faces are the same point.
       if (i === 0 || j === 0 || i === GRID_N || j === GRID_N) {
-        for (const c of copiesOf(cubePos(f, i, j))) visit(c.face * FACE_POINTS + pointIndex(c.i, c.j));
+        for (let n = 0; n < 3; n++) if (CP[g * 3 + n] >= 0) visit(CP[g * 3 + n]);
       }
     }
-    found.push({ points, extent: Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) });
+    found.push({ points, extent: Math.max(hi0 - lo0, hi1 - lo1, hi2 - lo2) });
   }
 
   // The largest body is the ocean (ties: the first found). Renumber so it is body 0.

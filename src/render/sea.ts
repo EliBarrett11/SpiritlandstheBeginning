@@ -333,8 +333,19 @@ export function bakeHeightCube(
   lake: (x: number, y: number, z: number) => number = () => 0,
 ): THREE.CubeTexture {
   const n = CUBE_N;
+  texelSpans(); // at load, not on the first spell
   const heights: Float32Array[] = [];
-  const dir = (face: number, i: number, j: number): [number, number, number] => {
+  for (let f = 0; f < 6; f++) {
+    const h = new Float32Array(n * n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = ground(...texelDir(f, i, j));
+    heights.push(h);
+  }
+  return finishCube(heights, lake);
+}
+
+/** The world direction a texel (face, i, j) of the height cube holds. */
+function texelDir(face: number, i: number, j: number, n = CUBE_N): [number, number, number] {
+  {
     const sc = ((i + 0.5) / n) * 2 - 1;
     const tc = ((j + 0.5) / n) * 2 - 1;
     let x: number, y: number, z: number;
@@ -348,12 +359,12 @@ export function bakeHeightCube(
     }
     const l = Math.hypot(x, y, z);
     return [-x / l, y / l, z / l]; // undo the lookup's x flip
-  };
-  for (let f = 0; f < 6; f++) {
-    const h = new Float32Array(n * n);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = ground(...dir(f, i, j));
-    heights.push(h);
   }
+}
+
+function finishCube(heights: Float32Array[], lake: (x: number, y: number, z: number) => number): THREE.CubeTexture {
+  const n = CUBE_N;
+  const dir = texelDir;
   const images = heights.map((h, f) => {
     const data = new Uint16Array(n * n * 4);
     const steepness = new Float32Array(n * n);
@@ -386,8 +397,102 @@ export function bakeHeightCube(
   cube.minFilter = THREE.LinearFilter;
   cube.generateMipmaps = false;
   cube.needsUpdate = true;
+  cube.userData.heights = heights;
   return cube;
 }
+
+/**
+ * Step 12a: a land spell changed the ground round a direction: the height cube is baked again in a window of
+ * radiusM round it (height, steepness, lake) and the rock distance 24 m further out, so the sea's depth, surf and
+ * foam follow the new coast. Only the face the centre is on (a window crossing a face edge keeps the rest).
+ * Returns the texels written.
+ */
+export function rebakeHeightCube(
+  cube: THREE.CubeTexture,
+  ground: (x: number, y: number, z: number) => number,
+  lake: (x: number, y: number, z: number) => number,
+  centre: readonly number[],
+  radiusM: number,
+): number {
+  const n = CUBE_N;
+  const heights = cube.userData.heights as Float32Array[] | undefined;
+  if (!heights) return 0;
+  const [f, ci, cj] = cubeTexelOf(centre[0], centre[1], centre[2], n);
+  const texelM = angle(texelDir(f, n / 2 - 1, n / 2), texelDir(f, n / 2, n / 2)) * R;
+  const cap = Math.ceil(ROCK_DIST_CAP / texelM) + 1;
+  const r1 = Math.ceil(radiusM / texelM) + 2;
+  const box = (r: number): number[] => [Math.max(0, Math.floor(ci - r)), Math.max(0, Math.floor(cj - r)), Math.min(n - 1, Math.ceil(ci + r)), Math.min(n - 1, Math.ceil(cj + r))];
+  const [a0, b0, a1, b1] = box(r1);
+  const h = heights[f];
+  const span = texelSpans();
+  for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) h[j * n + i] = ground(...texelDir(f, i, j));
+  const img = (cube.images as unknown as THREE.DataTexture[])[f];
+  const data = img.image.data as unknown as Uint16Array;
+  const H = THREE.DataUtils.toHalfFloat;
+  // Height and steepness of the window and one texel round it (its neighbours changed); the lake in the window.
+  const [s0, t0, s1, t1] = box(r1 + 1);
+  for (let j = t0; j <= t1; j++)
+    for (let i = s0; i <= s1; i++) {
+      const k = j * n + i;
+      const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
+      const j0 = Math.max(0, j - 1), j1 = Math.min(n - 1, j + 1);
+      const gx = (h[j * n + i1] - h[j * n + i0]) * span.a[k];
+      const gy = (h[j1 * n + i] - h[j0 * n + i]) * span.b[k];
+      data[k * 4] = H(Math.max(-60, Math.min(80, h[k])));
+      data[k * 4 + 1] = H(Math.min(8, Math.hypot(gx, gy)));
+      if (i >= a0 && i <= a1 && j >= b0 && j <= b1) data[k * 4 + 2] = H(lake(...texelDir(f, i, j)));
+    }
+  // Rock distance: sources looked for in a window two caps wider, written back one cap wider.
+  const [u0, v0, u1, v1] = box(r1 + 2 * cap);
+  const w = u1 - u0 + 1, hh = v1 - v0 + 1;
+  const sub = new Float32Array(w * hh), steep = new Float32Array(w * hh);
+  const F = THREE.DataUtils.fromHalfFloat;
+  for (let j = v0; j <= v1; j++)
+    for (let i = u0; i <= u1; i++) {
+      sub[(j - v0) * w + i - u0] = h[j * n + i];
+      steep[(j - v0) * w + i - u0] = F(data[(j * n + i) * 4 + 1]);
+    }
+  const rock = rockDistanceRect(sub, steep, w, hh, texelM);
+  const [p0, q0, p1, q1] = box(r1 + cap);
+  for (let j = q0; j <= q1; j++) for (let i = p0; i <= p1; i++) data[(j * n + i) * 4 + 3] = H(rock[(j - v0) * w + i - u0]);
+  img.needsUpdate = true;
+  cube.needsUpdate = true;
+  return (a1 - a0 + 1) * (b1 - b0 + 1);
+}
+
+/**
+ * 1 / metres between each texel's two neighbours across (a) and down (b): the same on every face (the faces are
+ * alike), worked out once for the re-bakes.
+ */
+let spans: { a: Float32Array; b: Float32Array } | null = null;
+function texelSpans(): { a: Float32Array; b: Float32Array } {
+  if (spans) return spans;
+  const n = CUBE_N;
+  const a = new Float32Array(n * n), b = new Float32Array(n * n);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
+      const j0 = Math.max(0, j - 1), j1 = Math.min(n - 1, j + 1);
+      a[j * n + i] = 1 / Math.max(angle(texelDir(0, i0, j), texelDir(0, i1, j)) * R, 1e-3);
+      b[j * n + i] = 1 / Math.max(angle(texelDir(0, i, j0), texelDir(0, i, j1)) * R, 1e-3);
+    }
+  spans = { a, b };
+  return spans;
+}
+
+/** Face and texel of a unit direction in the height cube (the inverse of texelDir). */
+function cubeTexelOf(x: number, y: number, z: number, n: number): [number, number, number] {
+  const sx = -x, sy = y, sz = z;
+  const ax = Math.abs(sx), ay = Math.abs(sy), az = Math.abs(sz);
+  let f: number, sc: number, tc: number;
+  if (ax >= ay && ax >= az) {
+    if (sx > 0) { f = 0; sc = -sz / ax; tc = -sy / ax; } else { f = 1; sc = sz / ax; tc = -sy / ax; }
+  } else if (ay >= az) {
+    if (sy > 0) { f = 2; sc = sx / ay; tc = sz / ay; } else { f = 3; sc = sx / ay; tc = -sz / ay; }
+  } else if (sz > 0) { f = 4; sc = sx / az; tc = -sy / az; } else { f = 5; sc = -sx / az; tc = -sy / az; }
+  return [f, ((sc + 1) / 2) * n - 0.5, ((tc + 1) / 2) * n - 0.5];
+}
+
 
 /** Metres the surf can reach from rock; the rock distance is capped here. */
 const ROCK_DIST_CAP = 24;
@@ -397,11 +502,15 @@ const ROCK_DIST_CAP = 24;
  * steeper than about 30 degrees (cliffs and rock walls, not beaches). Two-pass chamfer distance within the face.
  */
 function rockDistance(h: Float32Array, steep: Float32Array, n: number, texelM: number): Float32Array {
-  const d = new Float32Array(n * n);
-  for (let k = 0; k < n * n; k++) d[k] = h[k] > -1.5 && steep[k] > 0.6 ? 0 : ROCK_DIST_CAP;
+  return rockDistanceRect(h, steep, n, n, texelM);
+}
+
+function rockDistanceRect(h: Float32Array, steep: Float32Array, n: number, rows: number, texelM: number): Float32Array {
+  const d = new Float32Array(n * rows);
+  for (let k = 0; k < n * rows; k++) d[k] = h[k] > -1.5 && steep[k] > 0.6 ? 0 : ROCK_DIST_CAP;
   const a = texelM;
   const b = texelM * Math.SQRT2;
-  for (let j = 0; j < n; j++) {
+  for (let j = 0; j < rows; j++) {
     for (let i = 0; i < n; i++) {
       const k = j * n + i;
       let v = d[k];
@@ -414,12 +523,12 @@ function rockDistance(h: Float32Array, steep: Float32Array, n: number, texelM: n
       d[k] = v;
     }
   }
-  for (let j = n - 1; j >= 0; j--) {
+  for (let j = rows - 1; j >= 0; j--) {
     for (let i = n - 1; i >= 0; i--) {
       const k = j * n + i;
       let v = d[k];
       if (i < n - 1) v = Math.min(v, d[k + 1] + a);
-      if (j < n - 1) {
+      if (j < rows - 1) {
         v = Math.min(v, d[k + n] + a);
         if (i < n - 1) v = Math.min(v, d[k + n + 1] + b);
         if (i > 0) v = Math.min(v, d[k + n - 1] + b);

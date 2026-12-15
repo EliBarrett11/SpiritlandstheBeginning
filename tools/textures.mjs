@@ -1,7 +1,7 @@
 // npm run textures: turns Elliott's raw ground textures (art/raw/t1, and the rock tiles of art/raw/t3) into GPU-ready
 // texture arrays in public/textures.
 // Offline only: the game loads the results as they are.
-//   terrain-colour.bc1   colour (sRGB), BC1, 9 layers (6 ground, cliff, scree, boulder), 1024 x 1024 with all mipmaps
+//   terrain-colour.bc1   colour (sRGB), BC1, 12 layers (6 ground, cliff, scree, boulder, lava, crust, basalt), 1024 x 1024 with all mipmaps
 //   terrain-normal.bc5   tangent-space normal x, y (z rebuilt in the shader), BC5
 //   terrain-surface.bc5  roughness, height, BC5
 //   terrain.json         layout, byte offsets, materials, tile sizes, average colours (for distance fading)
@@ -47,6 +47,14 @@ const MATERIALS = [
   // columns, and the hard height edges compressed badly at block borders (a visible seam).
   { name: 'scree', raw: 'art/raw/t3/t3_scree', tile: 4.5, relief: 0.22, rough: (h) => 0.78 + 0.14 * (1 - h), align: true, heightAware: 0, heightBlur: 0.8 },
   { name: 'boulder', raw: 'art/raw/t3/t3_boulder', tile: 2.5, relief: 0.05, rough: (h) => 0.7 + 0.2 * (1 - h), align: true },
+  // Step 12a (art/raw/t7): volcanic ground. All three colour tiles have mild seams (made seamless like the rest).
+  // t7_lava_height is inverted against its colour (crust plates high, glowing channels low, which is right): it is
+  // aligned by cross-correlating the colour with the inverted height. t7_basalt_height matches t7_basalt.
+  // t7_crust_height_unmatched is a different patch: the crust's height comes from its colour (dark rock high,
+  // glowing cracks low), as for the T1 grass.
+  { name: 'lava', raw: 'art/raw/t7/t7_lava', tile: 6, relief: 0.12, rough: (h) => 0.55 + 0.35 * h, align: true, alignInverted: true },
+  { name: 'crust', raw: 'art/raw/t7/t7_crust', tile: 5, relief: 0.1, rough: (h) => 0.6 + 0.3 * h, lumHeight: true, lumInverted: true },
+  { name: 'basalt', raw: 'art/raw/t7/t7_basalt', tile: 4.5, relief: 0.12, rough: (h) => 0.72 + 0.2 * (1 - h), align: true },
 ];
 
 /**
@@ -149,7 +157,8 @@ async function toSize(img) {
 async function loadAligned(m) {
   const colour = await loadFull(`${m.raw}.png`);
   const height = await loadFull(`${m.raw}_height.png`);
-  const sh = findShift(colour, height);
+  // Step 12a: a height map inverted against its colour is lined up with the inverted map (the map itself is kept).
+  const sh = findShift(colour, m.alignInverted ? { w: height.w, h: height.h, c: 3, d: height.d.map((v) => 1 - v) } : height);
   const S = 16;
   const w = colour.w - 2 * S, h = colour.h - 2 * S;
   const c2 = makeImage(w, h, 3), h2 = makeImage(w, h, 3);
@@ -211,6 +220,7 @@ for (const [li, m] of LIST.entries()) {
     // image's brightness instead.
     const lum = makeImage(SIZE, SIZE, 1);
     for (let i = 0; i < SIZE * SIZE; i++) lum.d[i] = 0.2126 * colour.d[i * 3] + 0.7152 * colour.d[i * 3 + 1] + 0.0722 * colour.d[i * 3 + 2];
+    if (m.lumInverted) for (let i = 0; i < SIZE * SIZE; i++) lum.d[i] = 1 - lum.d[i];
     height = blur(lum, 1.2, false);
   } else {
     const hRgb = aligned ? aligned.height : await loadRgb(`${RAW}/t1_${m.name}_height.png`);
@@ -343,5 +353,9 @@ if (SET === 'kit') {
 const t1 = MATERIALS.filter((m) => !m.raw).length;
 await writeSheet(sheetTiles.slice(0, t1), MATERIALS.slice(0, t1).map((m) => m.name), `${SHEET}/textures-sheet.png`);
 mkdirSync(SHEET_T3, { recursive: true });
-await writeSheet(sheetTiles.slice(t1), MATERIALS.slice(t1).map((m) => m.name), `${SHEET_T3}/textures-rock.png`);
+const t3 = MATERIALS.findIndex((m) => m.name === 'lava');
+await writeSheet(sheetTiles.slice(t1, t3), MATERIALS.slice(t1, t3).map((m) => m.name), `${SHEET_T3}/textures-rock.png`);
+// Step 12a: the T7 volcanic rows (kept apart from the step 12a shots).
+mkdirSync('docs/art', { recursive: true });
+await writeSheet(sheetTiles.slice(t3), MATERIALS.slice(t3).map((m) => m.name), 'docs/art/t7-volcanic-sheet.png');
 }

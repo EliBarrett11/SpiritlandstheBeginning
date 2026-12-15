@@ -4,7 +4,12 @@ import { createRenderer } from './render/gpu';
 import * as THREE from 'three/webgpu';
 import { aimLight, buildScene } from './render/scene';
 import { Atmosphere, mistU } from './render/atmosphereGpu';
-import { Sea, bakeHeightCube, lakeField } from './render/sea';
+import { Sea, bakeHeightCube, lakeField, rebakeHeightCube } from './render/sea';
+import { SpellView } from './render/spellView';
+import { SpellGhost } from './render/spellGhost';
+import { SpellInput } from './input/spells';
+import { spellSpots } from './render/spellSpots';
+import { SPELL_NAMES } from './sim/spells';
 import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighting';
 import { FireLights, FireShadow, type FireSource } from './render/fireLight';
 import { CampfireFx } from './render/campfireFx';
@@ -386,6 +391,43 @@ async function boot(): Promise<void> {
     lodgeName: (type: number) => siteName(type).replace(/^the/, 'The'),
   };
   if (viewMode || unitView) build.panel.el.style.display = 'none';
+  // Step 12a: casting (the spell bar, aiming, the ghosts) and how the spells look.
+  const spellGhost = new SpellGhost((x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(spellGhost.mesh);
+  const spellInput = new SpellInput(world, cam, kin.selected, spellGhost, orders.hud, () => orders.debug);
+  if (viewMode || unitView) spellInput.bar.el.style.display = 'none';
+  let lakeNow = lake;
+  const spellView = new SpellView({
+    world,
+    ground: (x, y, z) => heightField.groundDir(x, y, z),
+    redoRegion: (face, i0, j0, i1, j1) => {
+      const d = [0, 0, 0];
+      cubeToDir(face, (i0 + i1) / 2, (j0 + j1) / 2, d);
+      const r = Math.hypot(i1 - i0, j1 - j0) * 0.5 * ((Math.PI / 2) * R / GRID_N) + 16;
+      const h = R + heightField.groundDir(d[0], d[1], d[2]);
+      const spot = { x: d[0] * h, y: d[1] * h, z: d[2] * h, r };
+      terrain.refreshRegion(world.buildings.plotPoints, hutSites(world), [spot], face, i0, j0, i1, j1);
+      return spot;
+    },
+    reground: (x, y, z, r) => {
+      trees.reground(x, y, z, r);
+      rocks.reground(x, y, z, r, (a, b, c) => heightField.groundDir(a, b, c));
+    },
+    replant: (x, y, z, r) => {
+      ground.invalidate(x, y, z, r);
+      rocks.invalidate(x, y, z, r);
+    },
+    rebakeSea: (dir, radiusM, lakes) => {
+      if (lakes) {
+        lakeNow = lakeField(world.terrain.heights);
+        return;
+      }
+      rebakeHeightCube(groundCube, (x, y, z) => heightField.groundDir(x, y, z), lakeNow, dir, radiusM);
+    },
+    fire: kin.fire,
+    callers,
+  });
+  budget.register('Spells', 0.6);
   budget.register('Portrait', 0.3);
   const portrait = new Portrait(renderer, kin, orders.hud.portrait);
   void portrait.warm().catch(() => {});
@@ -399,7 +441,7 @@ async function boot(): Promise<void> {
   const sel = { on: false, x0: 0, y0: 0, rightX: 0, rightY: 0 };
   renderer.domElement.addEventListener('pointerdown', (e) => {
     if (viewMode || unitView || placing || build.placing) return;
-    if (e.button === 0 && !orders.mode) Object.assign(sel, { on: true, x0: e.clientX, y0: e.clientY });
+    if (e.button === 0 && !orders.mode && spellInput.aiming < 0) Object.assign(sel, { on: true, x0: e.clientX, y0: e.clientY });
     if (e.button === 2) Object.assign(sel, { rightX: e.clientX, rightY: e.clientY });
   });
   window.addEventListener('pointermove', (e) => {
@@ -413,10 +455,17 @@ async function boot(): Promise<void> {
       orders.click(e.clientX, e.clientY, e.shiftKey);
       return;
     }
+    // Step 12a: aiming a spell: the click casts.
+    if (e.button === 0 && spellInput.click(e.clientX, e.clientY)) return;
+    if (e.button === 2 && Math.hypot(e.clientX - sel.rightX, e.clientY - sel.rightY) < 5 && (spellInput.aiming >= 0 || (spellInput.caster() !== null && !orders.own().length))) {
+      spellInput.rightClick(e.clientX, e.clientY);
+      return;
+    }
     if (e.button === 0 && sel.on) {
       sel.on = false;
       box.style.display = 'none';
-      const pts = [...kin.screenPositions(cam.camera, innerWidth, innerHeight), ...(orders.debug ? callers.screenPositions(cam.camera, innerWidth, innerHeight) : [])];
+      // Step 12a: your Spiritcaller can be selected (the spell bar); other tribes' only in debug.
+      const pts = [...kin.screenPositions(cam.camera, innerWidth, innerHeight), ...callers.screenPositions(cam.camera, innerWidth, innerHeight)];
       const x0 = Math.min(sel.x0, e.clientX), x1 = Math.max(sel.x0, e.clientX), y0 = Math.min(sel.y0, e.clientY), y1 = Math.max(sel.y0, e.clientY);
       orders.select(pts, x0, y0, x1, y1, e.shiftKey);
       // Step 9b: a click on no Kin selects the Hut under it (or nothing).
@@ -744,6 +793,50 @@ async function boot(): Promise<void> {
   const w = window as unknown as Record<string, unknown>;
   Object.defineProperty(w, '__perf', { get: () => ({ ...stats.snapshot(), gpuInfo, tick: world.tick, checksum: world.checksum() }) });
   w.__game = {
+    /** Step 12a: spells for the tools: fill a tribe, select its Spiritcaller, cast (target: a unit direction), state, costs. */
+    spells: {
+      fill: (v = 0) => world.issue({ kind: 'fillSpells', village: v }),
+      charge: (v: number, s: number, on: boolean) => world.issue({ kind: 'spellCharge', village: v, spell: s, on }),
+      caller: (v = 0) => world.units.list.find((u) => u.type === CALLER && u.village === v)?.id ?? -1,
+      callerInfo: (v = 0) => {
+        const u = world.units.list.find((x) => x.type === CALLER && x.village === v);
+        return u ? { id: u.id, walking: u.walking, order: u.order, castTick: u.castTick, p: [...u.p] } : null;
+      },
+      select: (v = 0) => {
+        kin.selected.clear();
+        const id = world.units.list.find((u) => u.type === CALLER && u.village === v)?.id;
+        if (id !== undefined) kin.selected.add(id);
+        return id ?? -1;
+      },
+      aim: (s: number) => spellInput.aim(s),
+      cast: (s: number, dir: number[], v = 0) => {
+        const id = world.units.list.find((u) => u.type === CALLER && u.village === v)?.id;
+        const l = Math.hypot(dir[0], dir[1], dir[2]);
+        if (id !== undefined) world.issue({ kind: 'cast', id, spell: s, target: [Math.round((dir[0] / l) * SPHERE_UNITS), Math.round((dir[1] / l) * SPHERE_UNITS), Math.round((dir[2] / l) * SPHERE_UNITS)] });
+      },
+      pray: (ids: number[]) => world.issue({ kind: 'pray', ids }),
+      spots: (v = 0) => spellSpots(world, v, villageDir(v).toArray()),
+      ghost: () => ({ visible: spellGhost.mesh.visible, aiming: spellInput.aiming }),
+      circle: (v = 0) => {
+        const c = world.units.circleCentreOf(v);
+        return c ? new THREE.Vector3(c[0], c[1], c[2]).normalize().toArray() : null;
+      },
+      /** A unit direction on the ground to screen pixels (CSS). */
+      toScreen: (d: number[]) => {
+        const v = new THREE.Vector3(d[0], d[1], d[2]).normalize();
+        v.multiplyScalar(R + heightField.groundDir(v.x, v.y, v.z)).project(cam.camera);
+        return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight];
+      },
+      state: () => {
+        const S = world.units.spells;
+        return { tribes: S.tribes.map((t) => ({ ...t, stored: [...t.stored], charges: [...t.charges], on: [...t.on] })), morphs: S.morphs.length, lava: S.lava.active.length, finished: S.finished.map((f) => ({ ...f })), names: SPELL_NAMES };
+      },
+      costs: () => ({ redo: spellView.redoCost.map((c) => ({ ...c })), seaWorst: spellView.seaWorst, lavaWorst: spellView.lavaWorst }),
+      resetCosts: () => {
+        for (const c of spellView.redoCost) Object.assign(c, { ms: 0, worst: 0, n: 0 });
+        spellView.seaWorst = spellView.lavaWorst = 0;
+      },
+    },
     setView: (v: ViewSpec) => cam.setView(v),
     setEdgeScroll: (on: boolean) => {
       settings.edgeScroll = cam.edgeScroll = on;
@@ -1549,6 +1642,11 @@ async function boot(): Promise<void> {
       for (let k = 0; k < fireSrc.length; k++) if (fireSrc[k].range > 9.5 && fireSrc[k].g < fireSrc[k].r * 0.6) fireIdx.push(k);
       fireSrc.push(...callers.spiritLights);
       kin.fire.lights(fireSrc);
+      // Step 12a: the land spells (ground redo, sea, effects, lava and its light).
+      budget.measure('Spells', () => {
+        spellInput.update(now);
+        spellView.update(now, dts, world.tick, fireSrc);
+      });
       // Measured from the camera itself: close views get the shadow, the mid zoom (70 m up) does not need it.
       if (fireOn.shadow) fireShadow.update(cam.camera.position, fireSrc, fireIdx, now / 1000);
       else {

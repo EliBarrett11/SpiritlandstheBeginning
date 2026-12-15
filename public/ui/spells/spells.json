@@ -1,0 +1,20 @@
+{
+ "grid": 3,
+ "sizes": [
+  128,
+  64,
+  32,
+  16
+ ],
+ "icons": [
+  "land-bridge",
+  "level-ground",
+  "seas-hunger",
+  "fire-mountain",
+  "spirit-bolt",
+  "stinging-swarm",
+  "whirlwind",
+  "earthshake",
+  "sinking-mire"
+ ]
+}

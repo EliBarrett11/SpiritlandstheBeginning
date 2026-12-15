@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run --exclude test/tick10a.test.ts --exclude test/tick10b.test.ts && vitest run --no-file-parallelism test/tick10a.test.ts test/tick10b.test.ts",
+    "test": "vitest run --exclude test/tick10a.test.ts --exclude test/tick10b.test.ts --exclude test/tick12a.test.ts && vitest run --no-file-parallelism test/tick10a.test.ts test/tick10b.test.ts test/tick12a.test.ts",
     "perf": "npm run build && node tools/perf.mjs",
     "shots": "npm run build && node tools/shots.mjs",
     "shots:huts": "npm run build && node tools/shots-huts.mjs",
@@ -29,7 +29,10 @@
     "shots:10a": "npm run build && node tools/shots-10a.mjs",
     "perf:10a": "npm run build && node tools/perf-9b.mjs --lodges",
     "shots:10b": "npm run build && node tools/shots-10b.mjs",
-    "perf:10b": "npm run build && node tools/perf-10b.mjs"
+    "perf:10b": "npm run build && node tools/perf-10b.mjs",
+    "shots:12a": "npm run build && node tools/shots-12a.mjs",
+    "perf:12a": "npm run build && node tools/perf-12a.mjs",
+    "icons:spells": "node tools/spellIcons.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

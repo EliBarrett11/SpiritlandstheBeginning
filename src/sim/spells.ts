@@ -1,0 +1,655 @@
+/**
+ * Step 12a: mana, charging and the four land spells (Land Bridge, Level Ground, Sea's Hunger, Fire Mountain), with the
+ * Fire Mountain's lava. Pure rules: integers only, no float trig or square roots, seeded nothing (no randomness at all).
+ *
+ * Mana: each tribe earns milli-mana every tick (base, per Kin, more per Kin praying at its Spirit Circle or dancing at
+ * its Campfire). Each spell switched on for charging takes an equal share of the income and stores charges up to its
+ * maximum; a full spell takes no more. Income with nothing charging goes to a small reserve (up to 200 mana), which
+ * feeds the next spell switched on. Spending a charge casts once.
+ *
+ * A land spell is a set of grid points, each with a start height, an end height, a delay and a duration: the heights
+ * move a little every tick (smoothstep), so the drawn ground morphs instead of popping. Everything that depends on
+ * the ground (water, paths, trees, buildings, friendly areas) is told which points changed (SpellHost.groundChanged).
+ */
+import { isqrt, SPHERE_UNITS } from './cube';
+import { MAX_HEIGHT_CM, MIN_HEIGHT_CM } from './terrain';
+import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
+import type { PointGraph } from './units';
+
+export const SPELL_BRIDGE = 0;
+export const SPELL_LEVEL = 1;
+export const SPELL_HUNGER = 2;
+export const SPELL_MOUNTAIN = 3;
+export const SPELL_COUNT = 4;
+export const SPELL_NAMES = ['Land Bridge', 'Level Ground', "Sea's Hunger", 'Fire Mountain'] as const;
+
+/** The tuning table. Costs in mana per charge; ranges in cm from the Spiritcaller; cast times in ticks. */
+export const SPELLS: readonly { readonly cost: number; readonly max: number; readonly rangeCm: number; readonly castTicks: number; readonly big: boolean }[] = [
+  { cost: 120, max: 4, rangeCm: 3000, castTicks: 15, big: false },
+  { cost: 80, max: 4, rangeCm: 2500, castTicks: 15, big: false },
+  { cost: 350, max: 2, rangeCm: 2500, castTicks: 30, big: true },
+  { cost: 1000, max: 1, rangeCm: 3000, castTicks: 30, big: true },
+];
+
+/** Mana income per tribe per second (milli-mana), and the reserve's cap (milli-mana). */
+export const MANA = {
+  baseMilli: 500,
+  perKinMilli: 100,
+  /** On top of perKin, for each Kin praying at its Spirit Circle or dancing at its Campfire. */
+  perPrayerMilli: 300,
+  reserveMaxMilli: 200_000,
+} as const;
+
+/** The land spells' shapes (cm) and times (ticks). */
+export const LAND = {
+  bridge: { halfWidthCm: 450, skirtCm: 300, minCm: 80, slopeCmPerM: 46, riseTicks: 30, eachTicks: 15 },
+  level: { radiusCm: 1200, edgeCm: 400, ticks: 20 },
+  hunger: { radiusCm: 1000, coreCm: 400, beachCm: 400, deepCm: -700, rimCm: -120, beachTopCm: 40, ticks: 60, eachTicks: 20 },
+  mountain: { radiusCm: 2000, heightCm: 2100, craterCm: 450, craterDepthCm: 500, ticks: 100 },
+  /** Lava: volume (cm, summed over the cells it fills), what each cell keeps, how often it flows (ticks), how long
+   * the crater pours (ticks), how hot a new cell is (1 heat a tick of cooling: about 2 minutes) and how soon after
+   * its last inflow a cell starts to cool. */
+  lava: { volumeCm: 9000, keepCm: 60, flowEvery: 8, pourTicks: 400, heat: 1200, coolAfter: 30, fleeCm: 1000, burnCm: 250 },
+  /** Ground steeper than this (cm of rise per metre: about 40 degrees) uproots a tree. */
+  treeSteepCmPerM: 85,
+  /** Trees on ground below this (cm) are uprooted (under water). */
+  treeWetCm: 15,
+  /** A building whose plot moved more than this (cm) is wrecked. */
+  wreckCm: 50,
+} as const;
+
+const UPM = SPHERE_UNITS / PLANET_RADIUS_M; // sphere units per metre (about 1722)
+/** Centimetres to sphere units. */
+export const unitsCm = (cm: number): number => Math.floor((cm * SPHERE_UNITS) / (PLANET_RADIUS_M * 100));
+/** Sphere units to centimetres. */
+const cmOf = (units: number): number => Math.floor((units * PLANET_RADIUS_M * 100) / SPHERE_UNITS);
+void UPM;
+
+/** Integer smoothstep on 0..1000. */
+const smooth1000 = (s: number): number => Math.trunc((s * s * (3000 - 2 * s)) / 1_000_000);
+const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
+
+/** Per tribe: the reserve, each spell's stored mana, charges and switch, and the income last worked out. */
+export interface TribeMagic {
+  reserve: number;
+  readonly stored: number[];
+  readonly charges: number[];
+  readonly on: boolean[];
+  /** Milli-mana per second. */
+  income: number;
+  carry: number;
+  /** What the income came from (for the interface): Kin, praying and dancing. */
+  kin: number;
+  praying: number;
+  dancing: number;
+}
+
+/** A land change in progress. */
+export interface Morph {
+  readonly id: number;
+  readonly spell: number;
+  readonly village: number;
+  readonly t0: number;
+  readonly pts: number[];
+  readonly h0: number[];
+  readonly h1: number[];
+  readonly delay: number[];
+  readonly dur: number[];
+  readonly end: number;
+  /** The spell's centre (sphere position) and, for the bridge, its start. */
+  readonly at: readonly [number, number, number];
+  readonly from: readonly [number, number, number];
+}
+
+/** Lava: per grid point its depth (cm), heat (0 cold) and the tick it last flowed in. */
+export interface LavaField {
+  readonly vol: Int32Array;
+  readonly heat: Int16Array;
+  readonly fed: Int32Array;
+  /** Hot points, in the order they filled. */
+  readonly active: number[];
+}
+
+/** A pour of lava from a Fire Mountain's crater. */
+interface Pour {
+  readonly source: number;
+  left: number;
+  readonly until: number;
+  readonly village: number;
+}
+
+/** What the spells need from the rest of the rules. */
+export interface SpellHost {
+  readonly graph: PointGraph;
+  heightAt(pt: number): number;
+  setHeight(pt: number, h: number): void;
+  /** Points whose height changed this tick, their heights before (final: a spell finished). */
+  groundChanged(pts: readonly number[], final: boolean, before: readonly number[]): void;
+  /** A point just filled with lava. */
+  lavaReached(pt: number, village: number): void;
+  /** Lava cooled on these points (the paths open again). */
+  lavaCooled(pts: readonly number[]): void;
+  /** Per tribe: Kin, Kin praying at its Spirit Circle, Kin dancing at its Campfire. */
+  manaCounts(v: number): [number, number, number];
+}
+
+/** Height edits for the renderer (a box per face per tick it changed), read and cleared by the renderer. */
+export interface GroundEdit {
+  readonly face: number;
+  i0: number;
+  j0: number;
+  i1: number;
+  j1: number;
+}
+
+export class Spells {
+  readonly tribes: TribeMagic[] = [];
+  readonly morphs: Morph[] = [];
+  readonly lava: LavaField;
+  /** Per point: 1 volcanic rock (a Fire Mountain's cone), 2 cooled lava. The ground material shows it. */
+  readonly rock: Uint8Array;
+  /** Every point rock has ever been set on, in order (the renderer paints only these, not the whole grid). */
+  readonly rockPts: number[] = [];
+  private readonly pours: Pour[] = [];
+  /** Height boxes changed since the renderer last looked. */
+  readonly edits: GroundEdit[] = [];
+  /** Bumped when lava or rock changes (the renderer redraws the volcanic ground). */
+  lavaVersion = 0;
+  /** Bumped for anything the interface shows (charges, mana). */
+  version = 0;
+  /** Morphs that finished (the renderer's sea and grass catch up), with the tick they ended. */
+  readonly finished: { id: number; spell: number; at: readonly number[]; tick: number }[] = [];
+  private nextId = 1;
+  private tick = 0;
+
+  constructor(private readonly host: SpellHost, villages: number) {
+    const n = host.graph.count;
+    this.lava = { vol: new Int32Array(n), heat: new Int16Array(n), fed: new Int32Array(n), active: [] };
+    this.rock = new Uint8Array(n);
+    for (let v = 0; v < villages; v++)
+      this.tribes.push({ reserve: 0, stored: [0, 0, 0, 0], charges: [0, 0, 0, 0], on: [false, false, false, false], income: 0, carry: 0, kin: 0, praying: 0, dancing: 0 });
+  }
+
+  // ---------------------------------------------------------------- mana and charging
+  /** Income (milli-mana per second) from counts. */
+  static income(kin: number, praying: number, dancing: number): number {
+    return MANA.baseMilli + MANA.perKinMilli * kin + MANA.perPrayerMilli * (praying + dancing);
+  }
+
+  /** Switches a spell's charging on or off; switched on, the reserve feeds it first. */
+  toggle(v: number, spell: number, on: boolean): void {
+    const T = this.tribes[v];
+    if (!T || spell < 0 || spell >= SPELL_COUNT || T.on[spell] === on) return;
+    T.on[spell] = on;
+    if (on) {
+      const S = SPELLS[spell];
+      const need = Math.max(0, (S.max - T.charges[spell]) * S.cost * 1000 - T.stored[spell]);
+      const give = Math.min(need, T.reserve);
+      T.reserve -= give;
+      T.stored[spell] += give;
+      this.settle(T, spell);
+    }
+    this.version++;
+  }
+
+  /** Stored mana becomes charges; a full spell gives the rest back to the reserve. */
+  private settle(T: TribeMagic, spell: number): void {
+    const S = SPELLS[spell];
+    const cost = S.cost * 1000;
+    while (T.stored[spell] >= cost && T.charges[spell] < S.max) {
+      T.stored[spell] -= cost;
+      T.charges[spell]++;
+    }
+    if (T.charges[spell] >= S.max && T.stored[spell] > 0) {
+      T.reserve = Math.min(MANA.reserveMaxMilli, T.reserve + T.stored[spell]);
+      T.stored[spell] = 0;
+    }
+  }
+
+  /** One tick of income for every tribe (the counts are taken once a second). */
+  private manaTick(): void {
+    for (let v = 0; v < this.tribes.length; v++) {
+      const T = this.tribes[v];
+      if (this.tick % 10 === 0) {
+        const [kin, praying, dancing] = this.host.manaCounts(v);
+        T.kin = kin;
+        T.praying = praying;
+        T.dancing = dancing;
+        const inc = Spells.income(kin, praying, dancing);
+        if (inc !== T.income) this.version++;
+        T.income = inc;
+      }
+      const g = Math.trunc((T.income + T.carry) / 10);
+      T.carry = (T.income + T.carry) % 10;
+      this.give(T, g);
+    }
+  }
+
+  /** Shares g milli-mana between the spells charging (the first takes the remainder), else into the reserve. */
+  give(T: TribeMagic, g: number): void {
+    const charging: number[] = [];
+    for (let s = 0; s < SPELL_COUNT; s++) if (T.on[s] && T.charges[s] < SPELLS[s].max) charging.push(s);
+    if (!charging.length) {
+      T.reserve = Math.min(MANA.reserveMaxMilli, T.reserve + g);
+      return;
+    }
+    const share = Math.trunc(g / charging.length);
+    const rem = g - share * charging.length;
+    charging.forEach((s, k) => {
+      const before = T.charges[s];
+      T.stored[s] += share + (k === 0 ? rem : 0);
+      this.settle(T, s);
+      if (T.charges[s] !== before) this.version++;
+    });
+  }
+
+  /** Spends a charge; false if there is none. */
+  spend(v: number, spell: number): boolean {
+    const T = this.tribes[v];
+    if (!T || !(T.charges[spell] > 0)) return false;
+    T.charges[spell]--;
+    this.version++;
+    return true;
+  }
+
+  /** Debug: every spell of a tribe full. */
+  fill(v: number): void {
+    const T = this.tribes[v];
+    if (!T) return;
+    for (let s = 0; s < SPELL_COUNT; s++) {
+      T.charges[s] = SPELLS[s].max;
+      T.stored[s] = 0;
+    }
+    this.version++;
+  }
+
+  // ---------------------------------------------------------------- casting the land spells
+  /**
+   * A cast lands: the spell's change of the ground starts now. `from` is where the Spiritcaller stands, `at` the
+   * target (sphere positions). Returns the morph (null if nothing would change).
+   */
+  land(spell: number, village: number, from: readonly number[], at: readonly number[]): Morph | null {
+    const shape = Spells.shape(this.host.graph, (p) => this.host.heightAt(p), spell, from, at);
+    if (!shape.pts.length) return null;
+    const end = shape.delay.reduce((m, d, k) => Math.max(m, d + shape.dur[k]), 0);
+    const m: Morph = { id: this.nextId++, spell, village, t0: this.tick, ...shape, end, at: [at[0], at[1], at[2]], from: [from[0], from[1], from[2]] };
+    this.morphs.push(m);
+    if (spell === SPELL_MOUNTAIN) {
+      for (const p of shape.pts)
+        if (this.rock[p] === 0) {
+          this.rock[p] = 1;
+          this.rockPts.push(p);
+        }
+      this.lavaVersion++;
+    }
+    return m;
+  }
+
+  /**
+   * The points a spell changes, with their start and end heights, delays and durations. Pure: the targeting
+   * preview uses it too.
+   */
+  static shape(g: PointGraph, H: (pt: number) => number, spell: number, from: readonly number[], at: readonly number[]): { pts: number[]; h0: number[]; h1: number[]; delay: number[]; dur: number[] } {
+    const out = { pts: [] as number[], h0: [] as number[], h1: [] as number[], delay: [] as number[], dur: [] as number[] };
+    const add = (p: number, h1: number, delay: number, dur: number): void => {
+      const h0 = H(p);
+      const h = clamp(h1, MIN_HEIGHT_CM, MAX_HEIGHT_CM);
+      if (h === h0) return;
+      out.pts.push(p); out.h0.push(h0); out.h1.push(h); out.delay.push(delay); out.dur.push(Math.max(1, dur));
+    };
+    if (spell === SPELL_BRIDGE) {
+      const B = LAND.bridge;
+      const A = from;
+      let T: number[] = [at[0], at[1], at[2]];
+      let ab = [T[0] - A[0], T[1] - A[1], T[2] - A[2]];
+      let L2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+      const maxL = unitsCm(SPELLS[SPELL_BRIDGE].rangeCm);
+      if (L2 > maxL * maxL) {
+        const L = isqrt(L2);
+        T = [A[0] + Math.trunc((ab[0] * maxL) / L), A[1] + Math.trunc((ab[1] * maxL) / L), A[2] + Math.trunc((ab[2] * maxL) / L)];
+        ab = [T[0] - A[0], T[1] - A[1], T[2] - A[2]];
+        L2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+      }
+      if (L2 === 0) return out;
+      const L = isqrt(L2);
+      const pa = g.nearest(A, g.locate(A)), pb = g.nearest(T, g.locate(T));
+      const hA = H(pa), hB = H(pb);
+      const half = unitsCm(B.halfWidthCm), skirt = unitsCm(B.skirtCm);
+      const reach = half + skirt;
+      const lenCm = cmOf(L);
+      // Every point within reach of the segment (a search out from her side).
+      const seen = new Set<number>([pa]);
+      const q = [pa];
+      for (let n = 0; n < q.length; n++) {
+        const p = q[n];
+        const px = g.pos[p * 3] - A[0], py = g.pos[p * 3 + 1] - A[1], pz = g.pos[p * 3 + 2] - A[2];
+        // t in 1/1024 of the segment; the point's distance from it.
+        const tn = Math.trunc(((px * ab[0] + py * ab[1] + pz * ab[2]) * 1024) / L2);
+        const tc = clamp(tn, 0, 1024);
+        const cx = px - Math.trunc((ab[0] * tc) / 1024), cy = py - Math.trunc((ab[1] * tc) / 1024), cz = pz - Math.trunc((ab[2] * tc) / 1024);
+        const d = isqrt(cx * cx + cy * cy + cz * cz);
+        if (d > reach) continue;
+        {
+          // The surface: a straight ramp between the ends' ground, at least minCm above the sea, no steeper than
+          // slopeCmPerM coming up from either end; the skirt falls away at the same slope.
+          const along = Math.trunc((lenCm * tc) / 1024);
+          let s = Math.max(hA + Math.trunc(((hB - hA) * tc) / 1024), B.minCm);
+          s = Math.min(s, hA + Math.trunc((along * B.slopeCmPerM) / 100) + 20, hB + Math.trunc(((lenCm - along) * B.slopeCmPerM) / 100) + 20);
+          s = Math.max(s, Math.min(B.minCm, Math.max(hA, hB)));
+          const off = d > half ? Math.trunc((cmOf(d - half) * B.slopeCmPerM * 2) / 100) : 0;
+          const want = s - off;
+          const h0 = H(p);
+          if (want > h0 && tn >= -64 && tn <= 1088) add(p, want, Math.trunc((tc * (B.riseTicks - B.eachTicks)) / 1024), B.eachTicks);
+        }
+        for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+          const nb = g.nList[k];
+          if (seen.has(nb)) continue;
+          seen.add(nb);
+          if (g.d2(nb, A) > (L + reach) * (L + reach)) continue;
+          q.push(nb);
+        }
+      }
+      return out;
+    }
+    const centre = g.nearest(at, g.locate(at));
+    const R = spell === SPELL_LEVEL ? LAND.level.radiusCm + LAND.level.edgeCm : spell === SPELL_HUNGER ? LAND.hunger.radiusCm + LAND.hunger.beachCm : LAND.mountain.radiusCm;
+    const disc = Spells.disc(g, centre, at, unitsCm(R));
+    if (spell === SPELL_LEVEL) {
+      const Lv = LAND.level;
+      const inner = disc.filter(([, d]) => d <= unitsCm(Lv.radiusCm)).map(([p]) => H(p)).sort((a, b) => a - b);
+      if (!inner.length) return out;
+      const median = inner[inner.length >> 1];
+      for (const [p, d] of disc) {
+        const dc = cmOf(d);
+        const w = dc <= Lv.radiusCm ? 1000 : smooth1000(clamp(Math.trunc(((Lv.radiusCm + Lv.edgeCm - dc) * 1000) / Lv.edgeCm), 0, 1000));
+        const h0 = H(p);
+        add(p, h0 + Math.trunc(((median - h0) * w) / 1000), 0, Lv.ticks);
+      }
+      return out;
+    }
+    if (spell === SPELL_HUNGER) {
+      const S = LAND.hunger;
+      const outer = S.radiusCm + S.beachCm;
+      for (const [p, d] of disc) {
+        const dc = cmOf(d);
+        let prof: number;
+        if (dc <= S.coreCm) prof = S.deepCm;
+        else if (dc <= S.radiusCm) prof = S.deepCm + Math.trunc(((S.rimCm - S.deepCm) * (dc - S.coreCm)) / (S.radiusCm - S.coreCm));
+        else prof = S.rimCm + Math.trunc(((S.beachTopCm - S.rimCm) * (dc - S.radiusCm)) / S.beachCm);
+        const h0 = H(p);
+        // The beach: a gentle slope up to the land, never above it.
+        if (prof < h0) add(p, prof, Math.trunc((dc * (S.ticks - S.eachTicks)) / outer), S.eachTicks);
+      }
+      return out;
+    }
+    // Fire Mountain: a cone (concave flanks) with a crater, added to the ground.
+    for (const [p, d] of disc) {
+      const add2 = Spells.coneCm(cmOf(d));
+      if (add2 > 0) add(p, H(p) + add2, 0, LAND.mountain.ticks);
+    }
+    return out;
+  }
+
+  /** How much a Fire Mountain raises the ground at a distance (cm) from its centre. */
+  static coneCm(dc: number): number {
+    const M = LAND.mountain;
+    if (dc >= M.radiusCm) return 0;
+    const f = (k: number): number => {
+      const x = Math.trunc(((M.radiusCm - k) * 1000) / M.radiusCm); // 1000 at the centre
+      return Math.trunc((M.heightCm * (x * x + x * 1000)) / 2_000_000);
+    };
+    if (dc >= M.craterCm) return f(dc);
+    // Inside the crater: down from the rim towards a floor craterDepth lower.
+    const rim = f(M.craterCm);
+    const k = Math.trunc((dc * 1000) / M.craterCm);
+    return rim - Math.trunc((M.craterDepthCm * (1000 * 1000 - k * k)) / 1_000_000);
+  }
+
+  /** Points within r (sphere units) of `at`, with their distances, found by a search out from `centre`. */
+  static disc(g: PointGraph, centre: number, at: readonly number[], r: number): [number, number][] {
+    const out: [number, number][] = [];
+    const seen = new Set<number>([centre]);
+    const q = [centre];
+    for (let n = 0; n < q.length; n++) {
+      const p = q[n];
+      const d2 = g.d2(p, at);
+      if (d2 > r * r) continue;
+      out.push([p, isqrt(d2)]);
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+        const nb = g.nList[k];
+        if (!seen.has(nb)) {
+          seen.add(nb);
+          q.push(nb);
+        }
+      }
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- each tick
+  step(tick: number): void {
+    this.tick = tick;
+    this.manaTick();
+    const changed: number[] = [];
+    const before: number[] = [];
+    let final = false;
+    const g = this.host.graph;
+    for (let k = 0; k < this.morphs.length; k++) {
+      const m = this.morphs[k];
+      const t = tick - m.t0;
+      const box = new Map<number, GroundEdit>();
+      for (let i = 0; i < m.pts.length; i++) {
+        const s = clamp(Math.trunc(((t - m.delay[i]) * 1000) / m.dur[i]), 0, 1000);
+        const sPrev = clamp(Math.trunc(((t - 1 - m.delay[i]) * 1000) / m.dur[i]), 0, 1000);
+        if (s === sPrev && t > 0) continue;
+        const p = m.pts[i];
+        const h = m.h0[i] + Math.trunc(((m.h1[i] - m.h0[i]) * smooth1000(s)) / 1000);
+        const was = this.host.heightAt(p);
+        if (h === was) continue;
+        this.host.setHeight(p, h);
+        changed.push(p);
+        before.push(was);
+        const f = g.face[p], ix = g.idx[p] % (GRID_N + 1), jx = Math.trunc(g.idx[p] / (GRID_N + 1));
+        const b = box.get(f);
+        if (!b) box.set(f, { face: f, i0: ix, j0: jx, i1: ix, j1: jx });
+        else {
+          b.i0 = Math.min(b.i0, ix); b.j0 = Math.min(b.j0, jx); b.i1 = Math.max(b.i1, ix); b.j1 = Math.max(b.j1, jx);
+        }
+      }
+      for (const b of box.values()) this.edits.push(b);
+      if (t >= m.end) {
+        final = true;
+        this.morphs.splice(k--, 1);
+        this.finished.push({ id: m.id, spell: m.spell, at: m.at, tick });
+        if (this.finished.length > 16) this.finished.shift();
+        // The mountain done: the crater starts to pour (from the lowest point of its rim).
+        if (m.spell === SPELL_MOUNTAIN) this.startPour(m);
+      }
+    }
+    if (changed.length || final) this.host.groundChanged(changed, final, before);
+    this.lavaTick(tick);
+  }
+
+  // ---------------------------------------------------------------- lava
+  private startPour(m: Morph): void {
+    const g = this.host.graph;
+    const source = Spells.breach(g, (p) => this.host.heightAt(p), m.at);
+    if (source < 0) return;
+    this.pours.push({ source, left: LAND.lava.volumeCm, until: this.tick + LAND.lava.pourTicks, village: m.village });
+  }
+
+  /** The point a crater pours from: on its rim, the one with the lowest ground just outside (ties by id). */
+  static breach(g: PointGraph, H: (pt: number) => number, at: readonly number[]): number {
+    const M = LAND.mountain;
+    const centre = g.nearest(at, g.locate(at));
+    const rimIn = unitsCm(M.craterCm), rimOut = unitsCm(M.craterCm + 450);
+    let best = -1, bestH = 0;
+    for (const [p, d] of Spells.disc(g, centre, at, rimOut)) {
+      if (d < rimIn) continue;
+      // The lowest neighbour further out decides the side the lava goes down.
+      let low = H(p);
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+        const nb = g.nList[k];
+        if (g.d2(nb, at) > d * d) low = Math.min(low, H(nb));
+      }
+      if (best < 0 || low < bestH || (low === bestH && p < best)) {
+        best = p;
+        bestH = low;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * One flow step for a lava field: each cell over its keep passes the rest to its lowest one or two neighbours that
+   * stand strictly lower (two thirds to the lowest). Moves are worked out first and applied after, so lava moves at
+   * most one cell a step. Sea points (below 0) take lava but pass none on (it hardens there). Pure (the preview too).
+   */
+  static flow(g: PointGraph, H: (pt: number) => number, vol: Int32Array, active: number[], isNew: (p: number) => void): void {
+    const keep = LAND.lava.keepCm;
+    const moves: number[] = [];
+    for (const p of active) {
+      const extra = vol[p] - keep;
+      if (extra <= 0 || H(p) < 0) continue;
+      let a = -1, b = -1;
+      const hp = H(p);
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+        const nb = g.nList[k];
+        const hn = H(nb);
+        if (hn >= hp) continue;
+        if (a < 0 || hn < H(a) || (hn === H(a) && nb < a)) {
+          b = a;
+          a = nb;
+        } else if (b < 0 || hn < H(b) || (hn === H(b) && nb < b)) b = nb;
+      }
+      if (a < 0) continue;
+      vol[p] = keep;
+      if (b < 0) moves.push(a, extra);
+      else {
+        const two = Math.trunc((extra * 2) / 3);
+        moves.push(a, two, b, extra - two);
+      }
+    }
+    for (let k = 0; k < moves.length; k += 2) {
+      const p = moves[k];
+      if (vol[p] === 0) {
+        active.push(p);
+        isNew(p);
+      }
+      vol[p] += moves[k + 1];
+    }
+  }
+
+  private lavaTick(tick: number): void {
+    const L = this.lava;
+    const LV = LAND.lava;
+    const H = (p: number): number => this.host.heightAt(p);
+    const g = this.host.graph;
+    let changed = false;
+    for (let k = 0; k < this.pours.length; k++) {
+      const pour = this.pours[k];
+      if (tick % LV.flowEvery !== 0) continue;
+      const steps = Math.max(1, Math.trunc((pour.until - tick) / LV.flowEvery));
+      const give = pour.left > 0 ? Math.min(pour.left, Math.max(LV.keepCm, Math.trunc(pour.left / steps))) : 0;
+      if (give > 0) {
+        pour.left -= give;
+        if (L.vol[pour.source] === 0) {
+          L.active.push(pour.source);
+          this.newLava(pour.source, pour.village, tick);
+        }
+        L.vol[pour.source] += give;
+        L.fed[pour.source] = tick;
+      }
+      if (tick >= pour.until && pour.left <= 0) this.pours.splice(k--, 1);
+    }
+    if (tick % LV.flowEvery === 0 && L.active.length) {
+      const village = this.pours.length ? this.pours[0].village : -1;
+      const hot: number[] = [];
+      for (const p of L.active) if (L.heat[p] > 0) hot.push(p);
+      const vol0 = new Map<number, number>();
+      for (const p of hot) vol0.set(p, L.vol[p]);
+      Spells.flow(g, H, L.vol, hot, (p) => this.newLava(p, village, tick));
+      // Cells whose depth grew were fed this step (they stay hot); the new ones joined the active list.
+      for (const p of hot) {
+        if (!vol0.has(p)) {
+          if (!L.active.includes(p)) L.active.push(p);
+          L.fed[p] = tick;
+        } else if (L.vol[p] > (vol0.get(p) as number)) L.fed[p] = tick;
+      }
+      changed = true;
+    }
+    // Cooling: a cell no longer fed cools one heat a tick; cold, it is volcanic rock (and leaves the list).
+    const cooled: number[] = [];
+    let w = 0;
+    for (let n = 0; n < L.active.length; n++) {
+      const p = L.active[n];
+      if (tick - L.fed[p] > LV.coolAfter || H(p) < 0) {
+        L.heat[p] = Math.max(0, L.heat[p] - (H(p) < 0 ? 20 : 1));
+        if (L.heat[p] % 60 === 0) changed = true;
+      }
+      if (L.heat[p] === 0) {
+        cooled.push(p);
+        this.rock[p] = 2;
+        changed = true;
+        continue;
+      }
+      L.active[w++] = p;
+    }
+    L.active.length = w;
+    if (cooled.length) this.host.lavaCooled(cooled);
+    if (changed) this.lavaVersion++;
+  }
+
+  private newLava(p: number, village: number, tick: number): void {
+    this.lava.heat[p] = LAND.lava.heat;
+    this.lava.fed[p] = tick;
+    if (this.rock[p] === 0) {
+      this.rock[p] = 2;
+      this.rockPts.push(p);
+    }
+    this.host.lavaReached(p, village);
+  }
+
+  /**
+   * The targeting preview: where a Fire Mountain at `at` would send its lava, on the ground as it is now plus the cone
+   * (a rough fan: the same flow rule, run to the end at once).
+   */
+  static lavaPreview(g: PointGraph, H0: (pt: number) => number, at: readonly number[]): number[] {
+    const centre = g.nearest(at, g.locate(at));
+    const cone = new Map<number, number>();
+    for (const [p, d] of Spells.disc(g, centre, at, unitsCm(LAND.mountain.radiusCm))) cone.set(p, Spells.coneCm(cmOf(d)));
+    const H = (p: number): number => H0(p) + (cone.get(p) ?? 0);
+    const source = Spells.breach(g, H, at);
+    if (source < 0) return [];
+    // The same pour as the real one (a share of the volume every flow step), then the flow to its end.
+    const LV = LAND.lava;
+    const vol = new Int32Array(g.count);
+    const active: number[] = [];
+    let left: number = LV.volumeCm;
+    const steps = Math.trunc(LV.pourTicks / LV.flowEvery);
+    for (let s = 0; s < steps + 40; s++) {
+      const give = left > 0 ? Math.min(left, Math.max(LV.keepCm, Math.trunc(left / Math.max(1, steps - s)))) : 0;
+      if (give > 0) {
+        left -= give;
+        if (vol[source] === 0) active.push(source);
+        vol[source] += give;
+      }
+      Spells.flow(g, H, vol, active, () => {});
+    }
+    return active;
+  }
+
+  checksum(mix: (v: number) => void): void {
+    for (const T of this.tribes) {
+      mix(T.reserve); mix(T.income); mix(T.carry);
+      for (let s = 0; s < SPELL_COUNT; s++) { mix(T.stored[s]); mix(T.charges[s]); mix(T.on[s] ? 1 : 0); }
+    }
+    mix(this.morphs.length);
+    for (const m of this.morphs) { mix(m.id); mix(m.spell); mix(m.t0); mix(m.pts.length); }
+    mix(this.pours.length);
+    for (const p of this.pours) { mix(p.source); mix(p.left); mix(p.until); }
+    mix(this.lava.active.length);
+    for (const p of this.lava.active) { mix(p); mix(this.lava.vol[p]); mix(this.lava.heat[p]); }
+    mix(this.nextId);
+  }
+}

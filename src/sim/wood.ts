@@ -88,6 +88,8 @@ export class Woods {
   builtIn = 0;
   /** Step 9b: trees marked by a Hut plot (1): they never grow back, and their stump is dug out when it is levelled. */
   readonly cleared: Uint8Array;
+  /** Step 12a: 1 uprooted by a land spell, 2 burnt by lava (it topples with no logs, then is gone). */
+  readonly uprooted: Uint8Array;
   readonly wood = [0, 0, 0, 0];
   readonly pile = new Map<number, number>();
   readonly ground: GroundLog[] = [];
@@ -112,6 +114,7 @@ export class Woods {
     this.chopper = new Int32Array(n * 2);
     this.isActive = new Uint8Array(n);
     this.cleared = new Uint8Array(n);
+    this.uprooted = new Uint8Array(n);
     this.head = new Int32Array(g.count).fill(-1);
     this.nextT = new Int32Array(n).fill(-1);
     this.point = new Int32Array(n);
@@ -357,6 +360,29 @@ export class Woods {
     }
   }
 
+  /**
+   * Step 12a: a land spell (or lava, burn) uproots a tree: it topples (away from `from`, else downhill) as a trunk
+   * with no logs to cut; the caller removes it a few seconds later (remove()).
+   */
+  uproot(t: number, tick: number, from: readonly number[] | null, burn: boolean): void {
+    if (this.state[t] === T_GONE) return;
+    const c = this.pos(t);
+    if (this.state[t] === T_FULL) {
+      let f: V = from ? scaleTo(tangent([c[0] - from[0], c[1] - from[1], c[2] - from[2]], c), Q) : [0, 0, 0];
+      if (!len(f)) f = scaleTo(this.downhill(t), Q);
+      if (!len(f)) f = scaleTo(tangent([0, R, 0], c), Q);
+      this.fall[t * 3] = f[0]; this.fall[t * 3 + 1] = f[1]; this.fall[t * 3 + 2] = f[2];
+      this.state[t] = T_FALLEN;
+    } else this.state[t] = T_GONE;
+    this.since[t] = tick;
+    this.logs[t] = 0;
+    this.chopper[t * 2] = this.chopper[t * 2 + 1] = 0;
+    this.uprooted[t] = burn ? 2 : 1;
+    this.activate(t);
+    this.trunkVersion++;
+    this.version++;
+  }
+
   /** Step 9b: a Hut plot marks a tree (it will be felled and dug out), or lets it go again (the plot was cancelled). */
   mark(t: number, on: boolean): void {
     this.cleared[t] = on ? 1 : 0;
@@ -426,7 +452,7 @@ export class Woods {
     for (const w of this.wood) mix(w);
     mix(this.active.length);
     for (const t of this.active) {
-      mix(t); mix(this.state[t]); mix(this.logs[t]); mix(this.since[t]);
+      mix(t); mix(this.state[t]); mix(this.logs[t]); mix(this.since[t]); mix(this.uprooted[t]);
       mix(this.chopper[t * 2]); mix(this.chopper[t * 2 + 1]);
       mix(this.fall[t * 3]); mix(this.fall[t * 3 + 1]); mix(this.fall[t * 3 + 2]);
     }

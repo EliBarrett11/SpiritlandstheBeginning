@@ -154,6 +154,8 @@ export class PathFinder {
   ) {
     this.blocked = new Uint8Array(g.count);
     this.blockedBy = new Int32Array(g.count);
+    this.footBlocked = new Uint8Array(g.count);
+    this.hot = new Uint8Array(g.count);
     this.stepLen = new Int32Array(g.nList.length);
     this.stepCm = new Int32Array(g.nList.length);
     this.edgeBlocked = new Uint8Array(g.nList.length);
@@ -189,7 +191,9 @@ export class PathFinder {
         if (o >= 0 && circles.r[o] === 0) by[p] = this.blockerOf(p, circles, bodyR);
       }
     }
-    for (let p = 0; p < g.count; p++) B[p] = by[p] === -1 ? 0 : 1;
+    for (let p = 0; p < g.count; p++) B[p] = by[p] === -1 && !this.hot[p] ? 0 : 1;
+    const FB = this.footBlocked;
+    FB.fill(0);
     // Step 10b: a footprint blocks the points inside it (corners shared by three or four of its cells) and the steps
     // that cut across one of its cells or run between two of them. Its outer corners stay walkable: before, every
     // corner was blocked, so a one-cell walkway between two buildings had no walkable point and paths could not
@@ -214,7 +218,10 @@ export class PathFinder {
             const i = f.cells[k] + di, j = f.cells[k + 1] + dj;
             const a = ids[pointIndex(i, j)];
             const n = (has(set, i, j) ? 1 : 0) + (has(set, i - 1, j) ? 1 : 0) + (has(set, i, j - 1) ? 1 : 0) + (has(set, i - 1, j - 1) ? 1 : 0);
-            if (n >= 3) B[a] = 1;
+            if (n >= 3) {
+              B[a] = 1;
+              FB[a] = 1;
+            }
             if (g.face[a] !== f.face) continue;
             for (let e = g.nStart[a]; e < g.nStart[a + 1]; e++) {
               const b = g.nList[e];
@@ -230,6 +237,29 @@ export class PathFinder {
           }
     }
   }
+
+  /**
+   * Step 12a: the ground changed on these points (a land spell): water is worked out again for them alone (the trunk
+   * circles and footprints stay as they were).
+   */
+  refreshPoints(pts: readonly number[]): void {
+    const circles = this.baseFor as Parameters<PathFinder['setBlocked']>[1] | null;
+    if (!circles) return;
+    for (const p of pts) {
+      this.blockedBy[p] = this.blockerOf(p, circles, this.baseBodyR);
+      this.blocked[p] = this.blockedBy[p] === -1 && !this.hot[p] && !this.footBlocked[p] ? 0 : 1;
+    }
+  }
+
+  /** Step 12a: hot lava blocks a point until it cools. */
+  setHot(p: number, on: boolean): void {
+    this.hot[p] = on ? 1 : 0;
+    this.blocked[p] = this.blockedBy[p] === -1 && !this.hot[p] && !this.footBlocked[p] ? 0 : 1;
+  }
+
+  /** Step 12a: points a footprint blocks (kept for refreshPoints and setHot), and points hot lava blocks. */
+  private readonly footBlocked: Uint8Array;
+  private readonly hot: Uint8Array;
 
   /** Step 10b: steps (neighbour entries) a footprint cuts, and the ones set (cleared on the next call). */
   private readonly edgeBlocked: Uint8Array;

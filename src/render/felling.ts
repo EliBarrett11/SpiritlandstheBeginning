@@ -111,7 +111,9 @@ export class FellView {
     const far = _w.copy(up).multiplyScalar(R).addScaledVector(dir, 6).normalize();
     const h0 = this.ground(up.x, up.y, up.z), h1 = this.ground(far.x, far.y, far.z);
     const phi = Math.PI / 2 + Math.max(-0.45, Math.min(0.45, Math.atan2(h0 - h1, 6)));
-    r = { k, dir, dl, axis, phi, c: STUMP_M / info.scale, top: info.top, s: info.scale, pine: world.trees.species[k] === PINE, clip: STUMP_M / info.scale, hit: false, gone: false, trimFx: 0 };
+    // Step 12a: an uprooted tree turns about its root (no stump, nothing cut).
+    const root = W.uprooted[k] > 0;
+    r = { k, dir, dl, axis, phi, c: root ? 0 : STUMP_M / info.scale, top: info.top, s: info.scale, pine: world.trees.species[k] === PINE, clip: STUMP_M / info.scale, hit: false, gone: false, trimFx: 0 };
     this.recs.set(k, r);
     return r;
   }
@@ -135,12 +137,14 @@ export class FellView {
       if (st === T_GONE) continue;
       const r = this.rec(world, k);
       const M = this.trees.placedMatrix(k, _m);
-      const ageS = (now - W.since[k]) / 10;
+      const uprooted = W.uprooted[k] > 0;
+      // Step 12a: uprooted trees topple at once (no creak) and sink away before they go.
+      const ageS = (now - W.since[k]) / 10 + (uprooted ? CREAK : 0);
       // The stump: the tree's bottom, sinking as the sapling grows.
       let grow = 0;
       if (st === T_SAPLING) grow = Math.min(1, Math.max(0, (now - W.since[k] - ECONOMY.saplingTicks) / (ECONOMY.regrowTicks - ECONOMY.saplingTicks)));
       const up = _up.setFromMatrixPosition(M).normalize();
-      if (n < SPECIALS) {
+      if (n < SPECIALS && !uprooted) {
         const sp = this.pool[n++];
         sp.k = k;
         _t.makeTranslation(up.x * -grow * 0.55, up.y * -grow * 0.55, up.z * -grow * 0.55);
@@ -169,7 +173,7 @@ export class FellView {
         }
         // Shorter log by log from the stump end (the crown stays till the last).
         const done = ECONOMY.logsPerTree - W.logs[k] - 1;
-        const want = r.c + (done / (ECONOMY.logsPerTree - 1)) * 0.62 * r.top;
+        const want = uprooted ? 0 : r.c + (done / (ECONOMY.logsPerTree - 1)) * 0.62 * r.top;
         r.clip += (want - r.clip) * Math.min(1, dt * 3);
         // Pivot at the stump cut: M * T(0, c) * R * T(0, -c).
         _q.setFromAxisAngle(r.axis, th);
@@ -177,14 +181,14 @@ export class FellView {
         sp.m.multiplyMatrices(M, _m2);
         // It comes to rest a little lower than the cut (on its branches).
         if (ageS >= CREAK + FALL) {
-          const sink = Math.min(1, (ageS - CREAK - FALL) / BOUNCE) * 0.22;
+          const sink = Math.min(1, (ageS - CREAK - FALL) / BOUNCE) * 0.22 + (uprooted ? Math.max(0, ageS - CREAK - FALL - 1.2) * 0.9 : 0);
           _t.makeTranslation(-up.x * sink, -up.y * sink, -up.z * sink);
           sp.m.premultiply(_t);
         }
         sp.clip = r.clip;
         sp.wind = th > 0.2 ? 0 : 1 - th / 0.2;
         sp.trimA = Math.atan2(-r.dl.z, -r.dl.x);
-        const tt = ageS - CREAK - FALL - TRIM_DELAY;
+        const tt = uprooted ? 0 : ageS - CREAK - FALL - TRIM_DELAY;
         sp.trimY = tt <= 0 ? 1e4 : r.top * (1 - Math.min(1, tt / TRIM_TIME)) + r.c * Math.min(1, tt / TRIM_TIME) + 0.4;
         if (tt > 0 && tt < TRIM_TIME && (r.trimFx -= dt) <= 0) {
           // Branches coming off: a few needles where the sweep is.

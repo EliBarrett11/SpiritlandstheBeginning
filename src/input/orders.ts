@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
-import { ALIVE, isWarrior, KIN, ORDER_CHOP, ORDER_MOVE, ORDER_TASK, ORDER_TRAIN, ROLE_SHADE, type Unit } from '../sim/units';
+import { ALIVE, CALLER, isWarrior, KIN, ORDER_CHOP, ORDER_MOVE, ORDER_TASK, ORDER_TRAIN, ROLE_SHADE, type Unit } from '../sim/units';
 import { WAR } from '../sim/economy';
 import { SPHERE_UNITS } from '../sim/cube';
 import type { GameCamera } from '../render/camera';
@@ -102,6 +102,7 @@ export class OrderInput {
       disguise: () => this.disguise(false),
       sneak: () => this.sneak(),
       narrow: (role) => this.narrow(role),
+      pray: () => this.pray(),
     });
     this.sayEl.className = 'hud-say';
     this.sayEl.style.opacity = '0';
@@ -221,6 +222,8 @@ export class OrderInput {
   /** A selection from a click or box (screen points of the people). Returns true when a click picked nobody. */
   select(pts: { id: number; x: number; y: number }[], x0: number, y0: number, x1: number, y1: number, add: boolean): void {
     const mine = this.debug ? null : this.ownIds();
+    // Step 12a: your Spiritcaller too (the spell bar shows while she is selected).
+    if (mine) for (const u of this.world.units.list) if (u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE) mine.add(u.id);
     const ok = (id: number) => !mine || mine.has(id);
     if (!add) this.kin.selected.clear();
     const now = performance.now();
@@ -310,6 +313,11 @@ export class OrderInput {
         return true;
       }
     }
+    // Step 12a: your Spirit Circle: the Kin pray there.
+    if (!want && kinIds.length && this.onCircle(x, y)) {
+      this.world.issue({ kind: 'pray', ids: kinIds });
+      if (!war.length) return true;
+    }
     // A finished lodge of yours: the Kin go and train there (the warriors walk to it).
     if (!want && kinIds.length) {
       const lodge = this.hooks.lodgeAt(x, y);
@@ -360,6 +368,22 @@ export class OrderInput {
     const ids = this.own();
     if (ids.length) this.world.issue({ kind: 'stop', ids });
     this.mode = null;
+  }
+
+  /** Step 12a: Pray: the selected Kin (not warriors) kneel at the Spirit Circle. */
+  pray(): void {
+    const ids = this.own().filter((id) => !isWarrior(this.world.units.byId(id) as Unit));
+    if (ids.length) this.world.issue({ kind: 'pray', ids });
+    this.mode = null;
+  }
+
+  /** Step 12a: whether a screen point is on your Spirit Circle (within its stones, about 7 m). */
+  private onCircle(x: number, y: number): boolean {
+    const c = this.world.units.circleCentreOf(PLAYER_VILLAGE);
+    const g = c && this.cam.screenToGround(x, y, this._g);
+    if (!c || !g) return false;
+    const d = this._v.set(c[0], c[1], c[2]).normalize().multiplyScalar(g.length());
+    return d.distanceTo(g) < 7;
   }
 
   life(): void {
@@ -433,6 +457,7 @@ export class OrderInput {
     if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || !this.own().length) return;
     if (e.code === 'KeyS') this.stop();
     else if (e.code === 'KeyH') this.life();
+    else if (e.code === 'KeyP') this.pray();
     else if (e.code === 'KeyM') this.setMode('move');
     else if (e.code === 'KeyC') this.setMode('chop');
     // Step 10b: the warriors' orders.

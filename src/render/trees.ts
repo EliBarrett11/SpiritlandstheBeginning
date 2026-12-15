@@ -738,6 +738,26 @@ export class TreeView {
     this.dirty = true;
   }
 
+  /** Step 12a: trees near a spot (world, metres) stand on the ground as it is now (a land spell moved it). */
+  reground(x: number, y: number, z: number, radius: number): number {
+    const p = this.placed;
+    const list = this.around(x, y, z, radius, []);
+    if (!list.length) return 0;
+    const a = this.impostors.geometry.getAttribute('iPos') as THREE.InstancedBufferAttribute;
+    for (const k of list) {
+      const l = Math.hypot(p.pos[k * 3], p.pos[k * 3 + 1], p.pos[k * 3 + 2]);
+      const dx = p.pos[k * 3] / l, dy = p.pos[k * 3 + 1] / l, dz = p.pos[k * 3 + 2] / l;
+      const h = this.groundFn(dx, dy, dz);
+      p.ground[k] = h;
+      const r = PLANET_RADIUS + h - SINK_M;
+      p.pos[k * 3] = dx * r; p.pos[k * 3 + 1] = dy * r; p.pos[k * 3 + 2] = dz * r;
+      p.matrix[k * 16 + 12] = dx * r; p.matrix[k * 16 + 13] = dy * r; p.matrix[k * 16 + 14] = dz * r;
+    }
+    a.needsUpdate = true;
+    this.dirty = true;
+    return list.length;
+  }
+
   /** Step 9a: the tree's placed matrix (base on the ground, its turn and scale). */
   placedMatrix(k: number, out: THREE.Matrix4): THREE.Matrix4 {
     return out.fromArray(this.placed.matrix, k * 16);

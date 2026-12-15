@@ -150,3 +150,27 @@ canvas { display: block; touch-action: none; }
 .hud-kind svg { width: 1.25em; height: 1.25em; }
 .hud-say { position: fixed; left: 50%; bottom: 9.5em; transform: translateX(-50%); z-index: 11; pointer-events: none; color: #f0d6a0; font-size: 15px; padding: 0.35em 0.9em; border-radius: 6px; background: rgba(24, 15, 9, 0.88); border: 1px solid rgba(255, 220, 160, 0.18); text-shadow: 0 1px 1px #000; transition: opacity 0.4s; }
 .hud-btn .hud-label { white-space: nowrap; }
+
+/* Step 12a: the spell bar (your Spiritcaller selected) and mana. */
+.spell-bar { bottom: 0; left: 50%; transform: translateX(-50%); padding: 0.45em 0.8em 0.6em; border-bottom: none; border-radius: 10px 10px 0 0; }
+.spell-title { font-weight: 700; letter-spacing: 0.03em; margin: 0 0.15em 0.4em; color: #bff3e6; }
+.spell-row { display: flex; gap: 0.55em; }
+.spell-btn {
+  position: relative; width: 4.2em; height: 4.2em; padding: 0; cursor: pointer; border-radius: 8px; font: inherit; color: inherit;
+  background: linear-gradient(180deg, rgba(92, 64, 42, 0.55), rgba(44, 29, 19, 0.75));
+  border: 1px solid rgba(14, 8, 4, 0.85); box-shadow: inset 0 1px 0 rgba(255, 220, 160, 0.12);
+}
+.spell-btn:hover { background: linear-gradient(180deg, rgba(120, 84, 54, 0.6), rgba(58, 38, 24, 0.8)); }
+.spell-btn.hud-on { box-shadow: inset 0 0 0 2px rgba(120, 240, 215, 0.85), 0 0 10px rgba(80, 230, 200, 0.45); }
+.spell-icon { position: absolute; inset: 0.35em; background-size: 300% 300%; background-repeat: no-repeat; border-radius: 50%; }
+.spell-btn.spell-empty .spell-icon { filter: saturate(0.35) brightness(0.62); }
+.spell-ring { position: absolute; inset: 0.05em; width: calc(100% - 0.1em); height: calc(100% - 0.1em); transform: rotate(-90deg); pointer-events: none; }
+.spell-ring circle { fill: none; stroke: rgba(110, 240, 210, 0.85); stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 0 100; }
+.spell-pips { position: absolute; left: 50%; bottom: -0.1em; transform: translateX(-50%); display: flex; gap: 0.18em; }
+.spell-pips i { width: 0.45em; height: 0.45em; border-radius: 50%; background: rgba(20, 12, 7, 0.9); border: 1px solid rgba(120, 240, 210, 0.5); }
+.spell-pips i.on { background: #7ff0d8; box-shadow: 0 0 4px #5fe6c8; }
+.spell-mark { position: absolute; right: 0.15em; top: 0.05em; font-size: 0.8em; color: rgba(234, 214, 174, 0.3); }
+.spell-mark.on { color: #8ff4dc; text-shadow: 0 0 4px #4fd8bd; }
+.spell-btn kbd { position: absolute; left: 0.2em; top: 0.15em; font: 600 0.65em/1 ui-monospace, Consolas, monospace; opacity: 0.75; }
+.spell-bar [data-tip]:hover::after { bottom: calc(100% + 0.7em); white-space: normal; width: 22em; text-align: left; }
+.hud-mana svg { stroke: #8ff4dc; }

@@ -4,6 +4,143 @@ Newest entry at the top.
 
 ---
 
+## Step 12a: mana and the first land spells (2026-12-15)
+
+**What was built.** Live: https://elibarrett11.github.io/SpiritlandstheBeginning/ (shows v12a).
+- **Mana and charging (rules, `src/sim/spells.ts`, new; integer, in the checksum):**
+  - Income per tribe: 0.5 a second, +0.1 per Kin, +0.3 more per Kin praying at its Spirit Circle or dancing at its Campfire (milli-mana, counted every second, paid out each tick with a carry).
+  - Each spell is switched on or off (right-click its button). Income is shared equally between the spells switched on (the remainder goes to the first). A full spell stops taking. The reserve (up to 200) holds income when nothing charges and feeds the next spell switched on.
+  - Spells (cost a charge / max charges / range): Land Bridge 120 / 4 / 30 m, Level Ground 80 / 4 / 25 m, Sea's Hunger 350 / 2 / 25 m, Fire Mountain 1000 / 1 / 30 m.
+- **Prayer:** select Kin and right-click your Spirit Circle, or the Pray button (P). They kneel in rings round the totem until given another order. The evening dance counts as dancing. Faint turquoise motes rise from them to the totem.
+- **Casting (`units.ts`, `ORDER_CAST`):** one Spiritcaller per tribe, now selectable. Pick a spell (button or Q W E R), click the target. Out of range she runs into range, then casts: 1.5 s for bridge and level (`cast-small`), 3 s for Sea's Hunger and Fire Mountain (`cast-big`). Turquoise light, a ring of motes at the target, and a soft pulse when it lands. No unit bodies or animation sources were changed. Debug (with ` on): K fills the player's charges, Shift+K every tribe's.
+- **The four spells.** Every change goes through the rules' `setHeight`, within the height limits, morphing smoothly over several ticks. After a change:
+  - trees under water or on ground now too steep are uprooted (a short topple, then gone, no logs);
+  - boulders follow the ground;
+  - pathing, friendly areas and village life update incrementally;
+  - grass and plants are placed again;
+  - buildings whose ground moved more than 50 cm are wrecked (the 6b damage steps and collapse);
+  - units on ground that becomes deep water drown.
+  - **Land Bridge:** a ramp 3 cells wide (9 m with its skirt) from her feet to the target, up to 30 m, at least 80 cm above the sea, end slopes at most about 25°. It rises over 3 s, starting at her end, with earth and grit puffs and spray.
+  - **Level Ground:** a 12 m disc set to its median height over 2 s, with a 4 m soft edge.
+  - **Sea's Hunger:** a round bite of 10 m over 6 s, from the centre out: 7 m deep at the core, then a 4 m beach that rises to the land. The sea follows the new coast (foam and surf). Cracks show as dark grit puffs where the ground sinks.
+  - **Fire Mountain:** grows over 10 s to about 15 m (21 m at the peak before the 5 m crater), 20 m round. Lava then runs downhill from the crater rim as a grid of hot cells for about 40 s and stops when its volume is used. It burns trees (they catch fire and fall), sets buildings burning (wrecked by the end), and Kin in its way flee. It cools orange → dark red → black over about 2 min. Smoke, ash and sparks rise from the crater; the lava joins the fire light; the ground stays volcanic rock.
+- **Drawing (`src/render/spellView.ts`, `volcanic.ts`, `spellGhost.ts`, new):**
+  - The ground is redrawn where it moves at most every 130 ms (9b's region redo). Trees and boulders are re-grounded every 500 ms and at the end. Grass is replanted every 1 s and at the end.
+  - The sea's height cube is re-baked once when a spell ends (the lakes on one frame, the re-bake on the next).
+  - A volcanic map (a 256² cube) feeds the terrain shader the rock and the lava heat.
+- **T7 materials (`tools/textures.mjs`, 12 layers now):**
+  - Lava: animated drift, crust breaking, glowing channels.
+  - Cooling crust: its cracks glow and fade with heat.
+  - Volcanic rock.
+  - `t7_lava_height` is inverted and aligned by cross-correlation (shift −1,−1, ncc 0.19). `t7_basalt_height` matches its colour (0,1, ncc 0.59). The crust height is made from the colour (dark rock high, glowing cracks low); `t7_crust_height_unmatched` is not used. Sheet: `docs/art/t7-volcanic-sheet.png`.
+- **Interface:**
+  - The spell bar (`src/ui/spellBar.ts`): Q W E R when the Spiritcaller is selected, with charge pips, a charging ring, the on/off mark (right-click), and a tooltip with cost, range and effect.
+  - The top bar's mana: the reserve; income per second, praying and dancing Kin on hover.
+  - Ghosts: the bridge path (red past 30 m), the level disc, the bite circle, the mountain footprint with its predicted lava fan.
+  - **U2 icons** (`tools/spellIcons.mjs`, `npm run icons:spells`): the 3×3 sheet keyed off magenta by unmixing with a despill (the purple haze is kept and the pink wing edges are gone). Written at 128/64/32/16 px to `public/ui/spells/` with `spells.json` (all nine kept; the first four used). Check sheet: `docs/art/u2-spell-icons.png`.
+- Tool hooks: `__game.spells` (`fill`, `charge`, `caller`, `callerInfo`, `select`, `aim`, `cast`, `pray`, `spots`, `circle`, `toScreen`, `state`, `costs`, `resetCosts`). Tools: `npm run perf:12a`, `npm run shots:12a`. Version v12a.
+- **Tick and drawing speed-ups found in the speed check:**
+  - At a spell's end, the friendly areas are rebuilt only for villages within reach; the placing zones follow one tick later. The paths are not re-laid; only the changed points are refreshed, plus paths through new water. Before: one 7–11 ms tick.
+  - An uprooted tree frees just its points, not a whole path re-layout.
+  - `classifyWater` caches the fixed grid positions and edge copies: about 40% faster, same results.
+  - The lava paint visits only volcanic points.
+  - The sea re-bake's texel spans are worked out once at load.
+
+**Tests:** `npm test` **245 of 245 pass** (242 in the main pass, then tick10a, tick10b and the new tick12a in the timed pass).
+- New `test/spells12a.test.ts` (14):
+  - income (base, per Kin, prayer kneeling at the circle, the evening dance);
+  - charging shared, full spells stop, the reserve and the commands in the checksum;
+  - casting walks into range, spends a charge and takes the cast time; no charge means no cast;
+  - the bridge is walkable across water with end slopes ≤ about 25°;
+  - Level Ground makes a buildable Hut plot on a slope;
+  - Sea's Hunger makes deep water and drowns a Kin;
+  - every spell is deterministic (same checksums every 25 ticks);
+  - the mountain grows with a crater, and lava flows downhill only, stops, burns a building and trees, and cools;
+  - trees in the lava's path burn and fall with no logs;
+  - face-edge seams stay identical after every spell;
+  - replay checksums with casts through the Spiritcaller.
+- New `test/tick12a.test.ts` (measured, timed pass): the 10b scene (404 units, 80 warriors) with the four spells landing near the village, then the lava and the cooling. Retry: level worst 1.7 ms, sea's hunger 1.8, bridge 1.8, mountain 2.0, lava 2.2, cooling 1.8 (target < 4). Like 10a/10b it gets two retries: the first try in a fresh process has one cold-JIT tick (4.8 ms).
+- `groundTextures.test.ts` now expects the 12 layers.
+
+**Speed (RTX 4070 Ti SUPER, WebGPU, 2560×1440; `docs/perf/step-12a.json`).** The 10b scene: 400 units, 80 warriors, Emberthrowers at dummies. Each spell is cast near village 0 and watched for its full run. Each time and zoom gets a fresh page. "Base" is the 3 s just before the cast, at the same view.
+
+| view | spell | avg fps | worst frame | frames > 20 ms | GPU ms | CPU frame avg / p95 (base) | rules tick avg / worst |
+|---|---|---|---|---|---|---|---|
+| day closest | bridge | 59.8 | 33.5 | 1 / 420 | 7.0 | 13.9 / 17.9 (12.6 / 15.1) | 2.0 / 5.5 |
+| day closest | level | 59.8 | 33.4 | 1 / 361 | 7.5 | 14.7 / 18.4 (14.6 / 17.7) | 2.0 / 4.6 |
+| day closest | sea's hunger | 58.6 | 50.1 | 13 / 586 | 7.7 | 15.7 / 19.7 (14.1 / 16.8) | 2.2 / 3.7 |
+| day closest | fire mountain | 58.9 | 216.8 | 6 / 943 | 5.9 | 15.1 / 18.8 (14.5 / 16.9) | 2.4 / 4.1 |
+| day mid | bridge | 59.0 | 66.9 | 5 / 413 | 7.3 | 11.1 / 13.5 (10.5 / 12.7) | 2.0 / 5.0 |
+| day mid | level | 60.0 | 16.8 | 0 / 360 | 6.4 | 10.5 / 12.4 (10.3 / 12.1) | 2.0 / 4.9 |
+| day mid | sea's hunger | 60.0 | 16.9 | 0 / 600 | 7.7 | 11.4 / 13.5 (11.1 / 13.1) | 2.0 / 3.8 |
+| day mid | fire mountain | 60.0 | 16.9 | 0 / 960 | 6.4 | 10.1 / 12.6 (9.7 / 11.8) | 2.1 / 4.1 |
+| 21:00 closest | bridge | 60.0 | 16.8 | 0 / 420 | 7.0 | 13.9 / 17.1 (13.0 / 15.2) | 1.9 / 4.7 |
+| 21:00 closest | level | 60.0 | 16.8 | 0 / 360 | 7.5 | 14.5 / 17.7 (13.0 / 15.1) | 2.0 / 4.5 |
+| 21:00 closest | sea's hunger | 59.8 | 33.4 | 2 / 599 | 7.8 | 14.7 / 18.2 (14.2 / 16.6) | 2.1 / 3.9 |
+| 21:00 closest | fire mountain | 59.5 | 33.4 | 8 / 952 | 6.1 | 15.1 / 18.8 (13.4 / 15.5) | 2.3 / 4.4 |
+| 21:00 mid | bridge | 60.0 | 16.8 | 0 / 421 | 7.9 | 11.1 / 13.5 (10.6 / 12.3) | 1.9 / 5.1 |
+| 21:00 mid | level | 60.0 | 16.8 | 0 / 361 | 6.8 | 10.2 / 12.5 (9.7 / 11.4) | 1.7 / 4.6 |
+| 21:00 mid | sea's hunger | 60.0 | 17.0 | 0 / 600 | 7.9 | 11.3 / 13.7 (11.4 / 14.5) | 2.0 / 3.9 |
+| 21:00 mid | fire mountain | 59.6 | 66.8 | 3 / 954 | 6.5 | 10.6 / 13.0 (10.0 / 11.7) | 2.3 / 4.5 |
+
+**Terrain redo cost per spell** (one region redo, average / worst; and the one-off sea re-bake at the end):
+
+| spell | redos | per redo | worst redo | sea re-bake (end) | lava paint (worst) |
+|---|---|---|---|---|---|
+| Land Bridge | 22 | 0.19–0.21 ms | 0.4 ms | 7.8–9.9 ms | – |
+| Level Ground | 15 | 0.14–0.19 ms | 0.4 ms | 4.7–6.7 ms | – |
+| Sea's Hunger | 44 | 0.15–0.17 ms | 0.7 ms | 2.9–3.1 ms | – |
+| Fire Mountain | 74 | 0.16–0.18 ms | 0.4 ms | 3.4–3.8 ms | 1.1–1.3 ms |
+
+The lava's rules cost: the headless tick test above (lava worst 2.2 ms, under the 4 ms rule). Its drawing (paint, lights, licks) stays inside the Spells / Fire budget parts: Spells measured 0.02–0.06 ms (target 0.6).
+
+**Not met, and what was tried: the worst frame under 20 ms at the closest zoom.** Mid zoom is clean apart from two single stalls. At the closest zoom, Sea's Hunger and Fire Mountain still drop frames: 2–13 frames of 33 ms in 600–950. Single long frames (216.8 ms, 66.9 ms, 66.8 ms) come right after a fresh page's first spell; they look like first-use shader compiles. Why the closest zoom drops frames:
+- At the closest zoom over this village the scene already uses about 14 ms of CPU a frame before any spell, 10 ms of it in render submission. Its p95 is 15–17.7 ms, so anything over about 2.5 ms in one frame misses a vsync.
+- The spells add about 0.5–1.7 ms of CPU on average and some single-frame spikes.
+- Some hitch frames had only 13 ms of CPU, so part of the cost is on the GPU side (new effects and lights) rather than the CPU.
+
+What was tried (three rounds):
+1. The lake flood (whole planet, about 5–9 ms) was split from the sea re-bake onto its own frame. It is skipped after Fire Mountain. `classifyWater` was made about 40% faster.
+2. The once-a-second sea re-bakes during a bite or a bridge were removed (3–8 ms each). The lava paint now visits only volcanic points.
+3. Re-grounding trees (which re-sent every tree's place and rebuilt the near trees) was throttled from every 130 ms to every 500 ms.
+
+Each round helped: Sea's Hunger at day-closest went from 25 to 4–13 frames, Fire Mountain from 18–27 to 6–15. But the run-to-run spread is about ±1 ms, and the base at that view is already at the edge.
+
+**Shots** (`docs/shots/step-12a/`):
+- `bridge-before/after.png`, `level-before/after.png`, `sea-hunger-before/after.png`, `fire-mountain-before/after.png`: the same camera, mid zoom.
+- `fire-mountain-21h.png`: the mountain at 21:00 with lava running.
+- `ui-spellbar-{bridge,level,sea-hunger,fire-mountain}.png`: the bar with each targeting ghost. `ui-spellbar-tooltip.png`: the Fire Mountain tooltip.
+- `pray-circle.png`: 14 Kin kneeling round the totem.
+- Videos (15 s): `video-bridge.webm`, `video-level.webm`, `video-sea-hunger.webm`, `video-fire-mountain.webm` (17:30; 4× then 16× through the flow and into the cooling).
+
+**Decisions for Elliott to check:**
+- **Speed at the closest zoom** (above): do you accept the closest-zoom drops during Sea's Hunger and Fire Mountain for now? The other option is a separate step on render submission at the closest zoom, which already sits at about 14 ms before any spell.
+- Mana counts Kin only (warriors neither add income nor pray).
+- Lava has no height in the rules: it is a material and a hazard, and the ground stays where the mountain put it.
+- Cracks while ground sinks are dark grit puffs, not decals.
+- The sea re-bake covers the face holding the spell's centre only. A bite right on a face edge would show its foam a little late on the other face, until the next re-bake.
+- Lava burns a building when it reaches one of its corner points; the building takes the 6b fire and is wrecked by the end.
+- The mountain marks its whole 20 m disc as volcanic rock as it grows (not only where lava ran).
+- The Spiritcaller can drown in her own Sea's Hunger if the bite is aimed within 10 m of her. The perf tool found this: it had parked her inside the bite.
+- The bridge comes up grassy on top (the ground rules choose the material by slope and height); the earth and rock show on its sides and in the dust while it rises.
+- The icons keep a faint blue-violet glow fringe on the hand and bolt (from the art's own glow, not the magenta).
+- The crust texture has faint tonal banding in the source art.
+- The sea no longer follows the coast *while* a bite is happening (only when it ends), to save 3–8 ms a second at close zoom.
+
+**Time report** (minutes, estimated):
+
+| reading/planning | mana + charging | casting | bridge | level | sea's hunger | fire mountain + lava | interface | tests | shots/perf | fixing | total |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 35 | 40 | 35 | 35 | 15 | 35 | 75 | 60 | 40 | 80 | 70 | 520 |
+
+What wasted time:
+- The perf tool parked the Spiritcaller inside her own Sea's Hunger, so she drowned and nothing after it cast. Spotting it took a full perf run.
+- Waiting on `walking`, which is not the move flag.
+- A perf run whose day half was throttled to 1 fps because the browser window was hidden.
+- Edits failing on CRLF files.
+
+---
+
 ## Step 10b: training warriors (2026-12-15)
 
 **What was built.** Live: https://elibarrett11.github.io/SpiritlandstheBeginning/ (shows v10b).

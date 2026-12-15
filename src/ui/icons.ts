@@ -98,3 +98,8 @@ export const CURSOR_ATTACK = cursor(
     `<path d="M6 26l11-11" stroke="${INK}" stroke-width="2"/><path d="M17 15l3-9 7-1-1 7z" fill="#c8643a" stroke="${INK}" stroke-width="1.2"/>`,
   27, 5, 'crosshair',
 );
+
+/** Step 12a: mana, a spirit flame (its tongue curling up from a bowl of light). */
+export const ICON_MANA = svg(`<path d="M12 3.5c2.8 3.2 5 5.8 5 9a5 5 0 0 1-10 0c0-2 1-3.4 2.2-4.6.2 1.6.9 2.6 2 3.1-.6-2.6-.2-5 .8-7.5z"/><path d="M10.6 15.2a1.6 1.6 0 0 0 2.8 0" stroke-width="1.3"/>`);
+/** Step 12a: Pray, a kneeling figure, hands raised. */
+export const ICON_PRAY = svg(`<circle cx="12" cy="5" r="1.9"/><path d="M12 7.4v6.1l-3.6 2.3 4.3 3.7M12 13.5h4.2"/><path d="M12 9.4l-3.2-3.1M12 9.4l3.2-3.1"/>`);

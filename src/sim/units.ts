@@ -46,6 +46,7 @@ import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } 
 import { BUILD, ECONOMY, PATHING, WAR } from './economy';
 import { PathFinder, type Search } from './paths';
 import { T_FULL, T_GONE, Woods } from './wood';
+import { LAND, SPELL_COUNT, SPELLS, Spells } from './spells';
 import { WOODPILE, isKinBuilt, isLodge, maxBuildersOf, LODGE_SHIELD } from './buildings';
 
 const N = GRID_N;
@@ -92,7 +93,9 @@ export const ORDER_TRAIN = 8;
 export const ORDER_ATTACK = 9;
 export const ORDER_AMOVE = 10;
 export const ORDER_GUARD = 11;
-export const ORDER_NAMES = ['none', 'move', 'village life', 'task', 'act', 'chop', 'build', 'haul', 'train', 'attack', 'attack-move', 'guard'] as const;
+/** Step 12a: a Spiritcaller casting a spell (walking into range, then casting). */
+export const ORDER_CAST = 12;
+export const ORDER_NAMES = ['none', 'move', 'village life', 'task', 'act', 'chop', 'build', 'haul', 'train', 'attack', 'attack-move', 'guard', 'cast'] as const;
 /** Step 10b: a trained warrior (Shieldbearer, Emberthrower, Truthsinger or Shade; not the debug Wanderer). */
 export const isWarrior = (u: { role: number }): boolean => u.role >= ROLE_SHIELD && u.role <= ROLE_SHADE;
 /** Step 10b: an idle warrior's drill: standing, practising, sitting (at night). */
@@ -384,9 +387,16 @@ export type UnitCommand =
   | { readonly kind: 'sneak'; readonly ids: readonly number[]; readonly on: boolean }
   /** Step 10b, debug: a practice dummy at a point (DUMMY_*); every dummy removed. */
   | { readonly kind: 'placeDummy'; readonly target: readonly [number, number, number]; readonly dummy: number }
-  | { readonly kind: 'clearDummies' };
+  | { readonly kind: 'clearDummies' }
+  /** Step 12a: Kin kneel and pray at their village's Spirit Circle (until another order). */
+  | { readonly kind: 'pray'; readonly ids: readonly number[] }
+  /** Step 12a: a Spiritcaller casts a spell (SPELL_*) at a point (she walks into range first; a charge is spent then). */
+  | { readonly kind: 'cast'; readonly id: number; readonly spell: number; readonly target: readonly [number, number, number] }
+  /** Step 12a: a spell's charging on or off for a tribe; debug: every spell of a tribe full. */
+  | { readonly kind: 'spellCharge'; readonly village: number; readonly spell: number; readonly on: boolean }
+  | { readonly kind: 'fillSpells'; readonly village: number };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'holdGround', 'sneak', 'placeDummy', 'clearDummies']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'cast', 'spellCharge', 'fillSpells']);
 
 /** Step 9b: where a Hut site's builders work, where its wood is put down and its door (sphere points), and its village. */
 export interface SiteInfo {
@@ -468,6 +478,10 @@ export interface Unit {
   nextSwing: number;
   /** Ground under it is below sea level (wading). */
   wading: boolean;
+  /** Step 12a, a Spiritcaller: the spell she is casting (-1 none), its target, and the tick the cast began (-1 walking into range). */
+  spell: number;
+  readonly castAt: [number, number, number];
+  castTick: number;
   // ---- step 8
   /** The evening routine (EVE_*), its seat at the Campfire (-1 none) and the Hut it goes home to (building id, 0 none). */
   eve: number;
@@ -749,6 +763,11 @@ export class Units {
   /** Step 9a: trees as wood (states, logs, woodpiles), and paths over the grid. */
   readonly woods: Woods;
   readonly paths: PathFinder;
+  /** Step 12a: mana, charging, the land spells and lava. */
+  readonly spells: Spells;
+  /** Step 12a: uprooted trees, removed when their topple is over (tree, tick); buildings being wrecked (id, next step). */
+  private readonly uprooting: [number, number][] = [];
+  private readonly wrecks: [number, number][] = [];
   private pathLayout = -1;
   /** Per village: its woodpile (building id, where carriers put the log down) and the woodpile's standing search. */
   readonly piles: ({ id: number; centre: V; drop: V; front: V } | null)[] = [];
@@ -837,6 +856,15 @@ export class Units {
     this.buildFriendlyAreas(treePoints);
     this.zone = new Int8Array(g.count).fill(-1);
     this.buildZones();
+    this.spells = new Spells({
+      graph: this.graph,
+      heightAt: (pt) => this.heightAt(pt),
+      setHeight: (pt, h) => this.terrain.setHeight({ face: this.graph.face[pt], i: this.graph.idx[pt] % (N + 1), j: Math.trunc(this.graph.idx[pt] / (N + 1)) }, h),
+      groundChanged: (pts, final, before) => this.groundChanged(pts, final, before),
+      lavaReached: (pt, v) => this.lavaReached(pt, v),
+      lavaCooled: (pts) => { for (const pt of pts) this.paths.setHot(pt, false); },
+      manaCounts: (v) => this.manaCounts(v),
+    }, this.terrain.villages.length);
     for (let v = 0; v < this.terrain.villages.length; v++) {
       this.busy.push(0);
       this.housing.push(0);
@@ -845,6 +873,334 @@ export class Units {
       this.warPop.push([0, 0, 0, 0, 0]);
     }
   }
+
+  // ---------------------------------------------------------------- step 12a: praying, casting, the ground changing
+  /** Per village: Kin (not warriors), Kin praying at its Spirit Circle, Kin dancing at its Campfire. */
+  manaCounts(v: number): [number, number, number] {
+    let kin = 0, praying = 0, dancing = 0;
+    const circle = this.circleOf(v);
+    for (const u of this.list) {
+      if (u.village !== v || u.type !== KIN || u.state !== ALIVE || u.role !== ROLE_KIN) continue;
+      kin++;
+      if (u.order === ORDER_ACT && u.act === DO_PRAY && u.acting && circle && u.actId === circle.id) praying++;
+      else if (u.order === ORDER_WANDER && u.eve === EVE_DANCE && u.acting) dancing++;
+    }
+    return [kin, praying, dancing];
+  }
+
+  /** Step 12a: where a village's Spirit Circle totem stands (sphere position), or null (the renderer's prayer motes). */
+  totemOf(v: number): V | null {
+    const b = this.circleOf(v);
+    if (!b) return null;
+    const [tx, tz] = polarCm(CIRCLE_LAYOUT.totemR, CIRCLE_LAYOUT.totemA);
+    return Units.local(this.siteFrame(b), tx, tz);
+  }
+
+  /** Step 12a: the middle of a village's Spirit Circle (sphere position), or null (right-click to pray). */
+  circleCentreOf(v: number): V | null {
+    const b = this.circleOf(v);
+    return b ? this.siteFrame(b).c : null;
+  }
+
+  /** A village's Spirit Circle (finished), or undefined. */
+  circleOf(v: number): Building | undefined {
+    for (const b of this.buildings.list)
+      if (b.type === CIRCLE && b.state !== DESTROYED && this.villageOf(this.siteFrame(b).c) === v) return b;
+    return undefined;
+  }
+
+  /**
+   * Kin kneel and pray at their Spirit Circle: places in rings inside the horseshoe (1.6 and 2.6 m from its middle)
+   * and round it (4.6 m out, every 1.2 m), about 1.1 m apart, facing the totem; the nearest Kin to the nearest place.
+   */
+  private pray(ids: readonly number[]): void {
+    const us = ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && !isWarrior(u));
+    const byV = new Map<number, Unit[]>();
+    for (const u of us) {
+      const l = byV.get(u.village);
+      if (l) l.push(u);
+      else byV.set(u.village, [u]);
+    }
+    for (const [v, list] of byV) {
+      const b = this.circleOf(v);
+      if (!b) continue;
+      const f = this.siteFrame(b);
+      const [tx, tz] = polarCm(CIRCLE_LAYOUT.totemR, CIRCLE_LAYOUT.totemA);
+      const totem = Units.local(f, tx, tz);
+      // Places already taken by Kin praying here.
+      const taken: V[] = [];
+      for (const w of this.list) if (w.order === ORDER_ACT && w.act === DO_PRAY && w.actId === b.id && !list.includes(w)) taken.push([w.target[0], w.target[1], w.target[2]]);
+      const slots: V[] = [];
+      let start = this.graph.locate(f.c);
+      for (const r of [160, 260, 460, 580, 700, 820, 940]) {
+        const n = Math.max(3, Math.trunc((6283 * r) / 1000 / 110));
+        for (let k = 0; k < n && slots.length < list.length + taken.length + 40; k++) {
+          const a = Math.trunc((k * 60) / n);
+          const [x, z] = polarCm(r, (a + (r === 160 ? 0 : 1)) % 60);
+          // Not in front of the Spiritcaller's own place.
+          if (r === 160 && z > 60) continue;
+          const q = Units.local(f, x, z);
+          const point = this.graph.nearest(q, start);
+          start = point;
+          if (!this.free(q, point, unitsFromCm(10)) || this.heightAt(point) < UNIT_RULES.waterCm) continue;
+          if (taken.some((t) => dist2(t, q) < unitsFromCm(60) * unitsFromCm(60))) continue;
+          slots.push(q);
+        }
+        if (slots.length >= list.length) break;
+      }
+      list.sort((a, b2) => dist2(a.p, f.c) - dist2(b2.p, f.c) || a.id - b2.id);
+      const free = slots.map(() => true);
+      for (const u of list) {
+        let best = -1;
+        for (let k = 0; k < slots.length; k++) if (free[k] && (best < 0 || dist2(u.p, slots[k]) < dist2(u.p, slots[best]))) best = k;
+        if (best < 0) break;
+        free[best] = false;
+        this.clearWork(u, true);
+        this.leaveLife(u);
+        this.stopAct(u);
+        u.act = DO_PRAY;
+        u.order = ORDER_ACT;
+        u.running = true;
+        u.actId = b.id;
+        this.setTarget(u, slots[best]);
+        this.seek(u, slots[best]);
+        u.face[0] = totem[0]; u.face[1] = totem[1]; u.face[2] = totem[2];
+      }
+    }
+  }
+
+  /** A Spiritcaller is told to cast: refused with no charge; otherwise she walks into range (if she must). */
+  private castOrder(id: number, spell: number, target: readonly number[]): void {
+    const u = this.byId(id);
+    if (!u || u.type !== CALLER || u.state !== ALIVE || !(spell >= 0 && spell < SPELL_COUNT)) return;
+    const T = this.spells.tribes[u.village];
+    if (!T || T.charges[spell] <= 0) return;
+    this.clearWork(u, false);
+    this.stopAct(u);
+    u.order = ORDER_CAST;
+    u.spell = spell;
+    u.castTick = -1;
+    u.castAt[0] = target[0]; u.castAt[1] = target[1]; u.castAt[2] = target[2];
+    u.eve = EVE_NONE;
+    if (!this.inRange(u)) {
+      this.setTarget(u, target);
+      this.seek(u, target);
+      u.walking = true;
+      u.running = true;
+    }
+  }
+
+  /** Within the spell's range of its target (a metre to spare). */
+  private inRange(u: Unit): boolean {
+    const r = unitsFromCm(SPELLS[u.spell].rangeCm - 100);
+    return dist2(u.p, u.castAt) <= r * r;
+  }
+
+  /** Casting Spiritcallers: in range she stops and the cast begins (a charge spent); when it ends, the spell lands. */
+  private castTick(): void {
+    for (const u of this.list) {
+      if (u.order !== ORDER_CAST || u.type !== CALLER) continue;
+      if (u.state !== ALIVE) {
+        this.endCast(u);
+        continue;
+      }
+      if (u.castTick < 0) {
+        if (this.inRange(u)) {
+          u.walking = false;
+          u.running = false;
+          this.unwait(u);
+          u.path = null;
+          this.setTarget(u, u.p);
+          u.speed = 0;
+          if (!this.spells.spend(u.village, u.spell)) {
+            this.endCast(u);
+            continue;
+          }
+          u.castTick = this.tickNo;
+          u.face[0] = u.castAt[0]; u.face[1] = u.castAt[1]; u.face[2] = u.castAt[2];
+        } else if (!u.walking && !u.pend) this.endCast(u); // could not get there
+        continue;
+      }
+      if (this.tickNo - u.castTick >= SPELLS[u.spell].castTicks) {
+        this.spells.land(u.spell, u.village, u.p, u.castAt);
+        this.endCast(u);
+      }
+    }
+  }
+
+  private endCast(u: Unit): void {
+    u.order = ORDER_NONE;
+    u.spell = -1;
+    u.castTick = -1;
+    u.walking = false;
+    u.face[0] = u.face[1] = u.face[2] = 0;
+  }
+
+  /** Steepest rise from a point to a neighbour, cm per metre. */
+  private steepAt(pt: number): number {
+    const g = this.graph;
+    const h = this.heightAt(pt);
+    let worst = 0;
+    for (let k = g.nStart[pt]; k < g.nStart[pt + 1]; k++) {
+      const nb = g.nList[k];
+      const dh = Math.abs(this.heightAt(nb) - h);
+      const stepCm = Math.max(1, Math.trunc((isqrt(g.d2(nb, [g.pos[pt * 3], g.pos[pt * 3 + 1], g.pos[pt * 3 + 2]])) * PLANET_RADIUS_M * 100) / SPHERE_UNITS));
+      worst = Math.max(worst, Math.trunc((dh * 100) / stepCm));
+    }
+    return worst;
+  }
+
+  /**
+   * The ground moved on these points (a land spell, this tick): water for the paths, trees under water or on ground
+   * too steep uprooted, buildings whose plot moved more than LAND.wreckCm wrecked. When a spell finishes, the friendly
+   * areas and the places to stroll to are worked out again and paths through new water found again.
+   */
+  private groundChanged(pts: readonly number[], final: boolean, before: readonly number[]): void {
+    // Heights before the first change of any spell running (a building is wrecked by how far its ground moved).
+    pts.forEach((p, k) => {
+      if (!this.groundBase.has(p)) this.groundBase.set(p, before[k]);
+    });
+    if (pts.length) {
+      this.paths.refreshPoints(pts);
+      const near = new Set<number>(pts);
+      const g = this.graph;
+      for (const p of pts) for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) near.add(g.nList[k]);
+      const W = this.woods;
+      for (const p of near) {
+        const pos = [g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]];
+        W.forNear(p, pos, this.cell >> 1, (t) => {
+          if (W.state[t] === T_GONE || W.uprooted[t]) return;
+          const tp = W.point[t];
+          if (this.heightAt(tp) < LAND.treeWetCm || this.steepAt(tp) > LAND.treeSteepCmPerM) this.uprootTree(t, null, false);
+        });
+      }
+      // Buildings on ground that moved: wrecked in four damage steps half a second apart.
+      for (const b of this.buildings.list) {
+        if (b.state === DESTROYED || this.wrecks.some((w) => w[0] === b.id)) continue;
+        const ids = g.idOf[b.face];
+        let moved = 0, touched = false;
+        for (let c = 0; c < b.cells.length; c += 2)
+          for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+            const id = ids[pointIndex(b.cells[c] + di, b.cells[c + 1] + dj)];
+            const base = this.groundBase.get(id);
+            if (base === undefined) continue;
+            touched = true;
+            moved = Math.max(moved, Math.abs(this.heightAt(id) - base));
+          }
+        if (touched && moved > LAND.wreckCm) this.wrecks.push([b.id, this.tickNo]);
+      }
+    }
+    if (final) {
+      this.rebuildAreas(this.groundBase.keys());
+      if (!this.spells.morphs.length) this.groundBase.clear();
+    }
+  }
+  private readonly groundBase = new Map<number, number>();
+
+  /** A tree topples (uprooted or burnt): it stops blocking at once and is gone when its fall is over. */
+  private uprootTree(t: number, from: readonly number[] | null, burn: boolean): void {
+    const W = this.woods;
+    W.uproot(t, this.tickNo, from, burn);
+    this.buildings.clearTreeCell(W.trees.face[t], W.trees.i[t], W.trees.j[t]);
+    this.dropTrunk(t);
+    // Only the tree's point and its neighbours stop being blocked (not a whole re-layout of the paths).
+    const g = this.graph;
+    const pt = g.idOf[W.trees.face[t]][pointIndex(W.trees.i[t], W.trees.j[t])];
+    const near = [pt];
+    for (let k = g.nStart[pt]; k < g.nStart[pt + 1]; k++) near.push(g.nList[k]);
+    this.paths.refreshPoints(near);
+    this.uprooting.push([t, this.tickNo + 40]);
+    // Choppers on it look for other work.
+    for (const u of this.list) if (u.tree === t && (u.order === ORDER_CHOP || u.order === ORDER_HAUL)) u.tree = -1;
+  }
+
+  /** Toppled trees go; buildings being wrecked take their next damage step. */
+  private uprootTick(): void {
+    if (this.zonesDue >= 0 && this.tickNo >= this.zonesDue) {
+      this.zonesDue = -1;
+      this.zone.fill(-1);
+      this.buildZones();
+    }
+    for (let k = 0; k < this.uprooting.length; k++) {
+      const [t, at] = this.uprooting[k];
+      if (this.tickNo < at) continue;
+      if (this.woods.state[t] !== T_GONE) this.woods.remove(t, this.tickNo);
+      this.uprooting.splice(k--, 1);
+    }
+    for (let k = 0; k < this.wrecks.length; k++) {
+      const w = this.wrecks[k];
+      if (this.tickNo < w[1]) continue;
+      const b = this.buildings.byId(w[0]);
+      if (!b || b.state === DESTROYED) {
+        this.wrecks.splice(k--, 1);
+        continue;
+      }
+      this.buildings.apply({ kind: 'damage', id: b.id });
+      w[1] = this.tickNo + 5;
+    }
+  }
+
+  /** Lava fills a point: it blocks walking; trees near it burn and fall; buildings on it catch fire; Kin near it flee. */
+  private lavaReached(pt: number, v: number): void {
+    void v;
+    const g = this.graph;
+    this.paths.setHot(pt, true);
+    const pos: V = [g.pos[pt * 3], g.pos[pt * 3 + 1], g.pos[pt * 3 + 2]];
+    const W = this.woods;
+    const burnR = unitsFromCm(LAND.lava.burnCm);
+    W.forNear(pt, pos, burnR, (t) => {
+      if (W.state[t] !== T_GONE && !W.uprooted[t]) this.uprootTree(t, pos, true);
+    });
+    for (const b of this.buildings.list) {
+      if (b.state === DESTROYED || b.fire > 0) continue;
+      const ids = g.idOf[b.face];
+      let on = false;
+      for (let c = 0; c < b.cells.length && !on; c += 2)
+        for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (ids[pointIndex(b.cells[c] + di, b.cells[c + 1] + dj)] === pt) on = true;
+      if (on) this.buildings.apply({ kind: 'burn', id: b.id });
+    }
+    const flee = unitsFromCm(LAND.lava.fleeCm);
+    const ids: number[] = [];
+    for (const u of this.list)
+      if (u.state === ALIVE && u.type === KIN && !(u.order === ORDER_ACT && u.act === DO_FLEE) && u.order !== ORDER_TRAIN && dist2(u.p, pos) < flee * flee) ids.push(u.id);
+    if (ids.length) this.startAct({ kind: 'act', ids, act: DO_FLEE, target: pos });
+  }
+
+  /** After a land spell: the friendly areas, placing areas and places to stroll to again; paths through new water redone. */
+  private rebuildAreas(changed: Iterable<number>): void {
+    // Only the villages the change reaches (their area and a margin) are worked out again, the rest are kept.
+    const g = this.graph;
+    const W = this.woods;
+    const reach = UNIT_RULES.areaR + unitsFromCm(1500);
+    const centres = this.terrain.villages.map((_, v) => this.villagePos(v));
+    const hit = new Set<number>();
+    for (const p of changed) for (let v = 0; v < centres.length; v++) if (!hit.has(v) && g.d2(p, centres[v]) <= reach * reach) hit.add(v);
+    if (hit.size) {
+      const treePoints = new Set<number>();
+      for (let t = 0; t < W.count; t++) if (W.state[t] !== T_GONE && !W.uprooted[t]) treePoints.add(g.idOf[W.trees.face[t]][pointIndex(W.trees.i[t], W.trees.j[t])]);
+      for (const v of [...hit].sort((a, b) => a - b)) {
+        for (const p of this.safeList[v] ?? []) if (this.safe[p] === v) this.safe[p] = -1;
+        this.buildFriendlyArea(v, treePoints);
+      }
+      // The placing areas follow on the next tick (spread out); the doors and the Campfire's place are added back by
+      // refreshHuts.
+      this.zonesDue = this.tickNo + 1;
+      this.hutVersion = -1;
+    }
+    // Paths through new water are found again (the changed points' blocking was refreshed as they moved).
+    const B = this.paths.blocked;
+    for (const u of this.list) {
+      const path = u.path;
+      if (!path || u.state !== ALIVE) continue;
+      for (let k = u.pathI; k < path.length - 1; k++)
+        if (B[path[k]]) {
+          this.seek(u, u.target);
+          break;
+        }
+    }
+  }
+  /** Step 12a: the tick the placing areas are worked out again (after a land spell), or -1. */
+  private zonesDue = -1;
 
   /** Step 9b: each village's placing area: its friendly points and every point within BUILD.areaSteps steps of one. */
   private buildZones(): void {
@@ -877,6 +1233,11 @@ export class Units {
    * tree) and the shore (friendly points next to ground too low to be friendly).
    */
   private buildFriendlyAreas(treePoints: ReadonlySet<number>): void {
+    for (let v = 0; v < this.terrain.villages.length; v++) this.buildFriendlyArea(v, treePoints);
+  }
+
+  /** One village's friendly area (its safe points must be -1 first). */
+  private buildFriendlyArea(v: number, treePoints: ReadonlySet<number>): void {
     const g = this.graph;
     const RU = UNIT_RULES;
     const H = (pt: number): number => this.heightAt(pt);
@@ -890,7 +1251,7 @@ export class Units {
       return true;
     };
     const areaR2 = RU.areaR * RU.areaR;
-    for (let v = 0; v < this.terrain.villages.length; v++) {
+    {
       const c = this.villagePos(v);
       const start = g.locate(c);
       const list: number[] = [];
@@ -920,8 +1281,8 @@ export class Units {
       }
       const e = this.basis(c);
       const fire = g.nearest(this.offset(c, e, RU.campfire, 0), start);
-      this.safeList.push(list);
-      this.places.push({ centre: [start], campfire: this.safe[fire] === v ? [fire] : [], trees: treeLine, shore, doors: [] });
+      this.safeList[v] = list;
+      this.places[v] = { centre: [start], campfire: this.safe[fire] === v ? [fire] : [], trees: treeLine, shore, doors: [] };
     }
   }
 
@@ -1012,6 +1373,7 @@ export class Units {
       path: null, pathI: 0, pend: null, pendRev: -1, job: JOB_NONE, tree: -1, slot: -1, work: 0, groundId: 0, log: 0,
       site: 0, homeId: 0, dest: 0, moveIn: 0, born: -1, anchor: [0, 0, 0], queue: [],
       lodge: 0, inside: false, post: [p[0], p[1], p[2]], guard: [0, 0, 0], hold: false, dummy: 0, drill: DRILL_NONE, chant: false, sneak: false,
+      spell: -1, castAt: [0, 0, 0], castTick: -1,
     };
     this.list.push(u);
     return u;
@@ -1200,6 +1562,18 @@ export class Units {
       case 'placeDummy':
       case 'clearDummies':
         this.warCommand(cmd);
+        break;
+      case 'pray':
+        this.pray(cmd.ids);
+        break;
+      case 'cast':
+        this.castOrder(cmd.id, cmd.spell, cmd.target);
+        break;
+      case 'spellCharge':
+        this.spells.toggle(cmd.village, cmd.spell, cmd.on);
+        break;
+      case 'fillSpells':
+        this.spells.fill(cmd.village);
         break;
       case 'talk': {
         const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && !isWarrior(u));
@@ -4121,6 +4495,10 @@ export class Units {
     // Step 10b: the lodges' lines and training, then the warriors.
     if (this.lodgeQ.size) this.trainTick();
     this.warTick();
+    // Step 12a: casting, then the land spells and lava (the ground moves before anyone walks on it this tick).
+    this.castTick();
+    this.spells.step(this.tickNo);
+    this.uprootTick();
     if (this.ringsToFix.size) this.fixRings();
     const RU = UNIT_RULES;
     const list = this.list;
@@ -4465,7 +4843,11 @@ export class Units {
       mix(u.path ? u.pathI : -1); mix(u.path ? u.path.length : -1); mix(u.pend ? u.pend.id : 0);
       mix(u.lodge); mix(u.inside ? 1 : 0); mix(u.hold ? 1 : 0); mix(u.dummy); mix(u.drill); mix(u.chant ? 1 : 0); mix(u.sneak ? 1 : 0); mix(u.walking ? 1 : 0);
       mix(u.post[0]); mix(u.post[1]); mix(u.post[2]); mix(u.guard[0]); mix(u.nextSwing);
+      mix(u.spell); mix(u.castTick);
     }
+    this.spells.checksum(mix);
+    mix(this.uprooting.length);
+    mix(this.wrecks.length);
     for (const q of this.lodgeQ.values()) {
       mix(q.lodge); mix(q.left); mix(q.made); mix(q.ids.length);
       for (const id of q.ids) mix(id);

@@ -105,7 +105,7 @@ class Particles {
 export class FireFx {
   readonly group = new THREE.Group();
   private readonly flames = new Particles(1400, true, 'fire-flames');
-  private readonly smoke = new Particles(500, false, 'fire-smoke');
+  private readonly smoke = new Particles(800, false, 'fire-smoke');
   private readonly balls: Ball[] = [];
   private readonly blazes: Blaze[] = [];
   private readonly t = new THREE.Vector3();
@@ -183,6 +183,32 @@ export class FireFx {
       const v = this.rnd(1.5).clone().addScaledVector(up, 1 + Math.random() * 1.5);
       this.flames.add({ x: at.clone().add(this.rnd(0.3)), v, age: 0, life: 0.6 + Math.random() * 0.6, size: 0.02, grow: 0, c0: EMBER, c1: DEEP, up: -3, drag: 0.8 });
     }
+  }
+
+  /**
+   * Step 12a: soft puffs (normal blending) of a colour: dust and soil where the ground rises, spray where it leaves
+   * the sea, smoke and ash over a crater. n puffs within spread m, size m, life s, rising at up m/s2.
+   */
+  puffs(at: THREE.Vector3, n: number, spread: number, size: number, life: number, c0: THREE.Color, c1: THREE.Color, up = 0.6, rise = 0.6): void {
+    const nrm = this.t.copy(at).normalize().clone();
+    for (let i = 0; i < n; i++) {
+      const v = this.rnd(0.8).clone().addScaledVector(nrm, rise * (0.5 + Math.random()));
+      this.smoke.add({ x: at.clone().add(this.rnd(spread * 2)).addScaledVector(nrm, Math.random() * 0.3), v, age: 0, life: life * (0.7 + 0.6 * Math.random()), size, grow: size * 1.2, c0, c1, up, drag: 1.4 });
+    }
+  }
+
+  /** Step 12a: sparks (additive embers) thrown up from a point; speed m/s. */
+  sparks(at: THREE.Vector3, n: number, speed = 6, life = 1.4): void {
+    const up = this.t.copy(at).normalize().clone();
+    for (let i = 0; i < n; i++) {
+      const v = this.rnd(speed * 0.6).clone().addScaledVector(up, speed * (0.6 + Math.random() * 0.6));
+      this.flames.add({ x: at.clone().add(this.rnd(0.6)), v, age: 0, life: life * (0.6 + Math.random() * 0.6), size: 0.03, grow: 0, c0: EMBER, c1: DEEP, up: -5, drag: 0.4 });
+    }
+  }
+
+  /** Step 12a: low flames licking over hot ground (lava): n flames within spread m. */
+  licks(at: THREE.Vector3, n: number, spread: number, size = 0.25): void {
+    for (let i = 0; i < n; i++) this.flame(this.t.copy(at).add(this.rnd(spread * 2)), this.rnd(0.3), size * (0.6 + Math.random() * 0.6), 0.4 + Math.random() * 0.4, 1.8);
   }
 
   /** A burst where a fireball lands. */
