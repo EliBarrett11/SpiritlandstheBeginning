@@ -4,6 +4,65 @@ Newest entry at the top.
 
 ---
 
+## Step 15b: match flow (2026-12-16, cloud)
+
+**Cloud queue, step 7 of 8** (branch `claude/15b-match-flow`, on top of 15a). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**.
+
+**What was built.**
+- **The match in the rules (`src/sim/match.ts`, `World.match`, in the checksum).**
+  - A new `startMatch {villages}` command starts it.
+  - Once a second it works out each side's tally and who is out.
+  - **A side is out when it has no Kin and no warriors left.** Kin training inside a lodge count. Empty Huts cannot bring new people into the world, and a Spiritcaller alone does not keep a side in.
+  - The last side in **wins**; if none is left, it is a **draw**.
+  - Tally per side:
+    - most people at once;
+    - warriors trained;
+    - people lost (killed, drowned, swallowed);
+    - buildings raised;
+    - buildings lost.
+- **The Spiritcaller comes back** 30 s after she falls, at her Spirit Circle (from 11a). New: a timer for it on the match chip (`Units.callerReturn`).
+- **Screens (`src/ui/matchScreens.ts`, carved wood like the rest of the interface).**
+  - **Title.** It appears on a plain visit to the site (no `?start=`; `?title=0` skips it). It shows the game's name and **Your rival: Easy / Normal / Hard** (each with a tooltip of what it does). The village stands behind it while the rules wait; **Begin** starts the match.
+  - **Match chip** (top right): pause button, game speed, the match clock, and the Spiritcaller's return.
+  - **Pause** (**F10** or the chip). The rules stop, but the camera still moves. The menu has Resume, game speed 1× / 2× / 4×, Restart, and Leave to the title.
+  - **Game speed:** **−** and **=** step through 1× / 2× / 4×.
+  - **End screen:** Victory, Defeat or Draw; the match time; both sides' tallies. Then Play again, Keep looking (the world goes on behind) or Leave to the title.
+- **Headless duels** now stop when the match ends and report the winner and when (`npm run ai:duel` prints "side N WON at M min").
+- Tool hook `__game.match` (`info`, `begin`, `pause`, `speed`).
+
+**Tests.**
+- New `test/match15b.test.ts` (4):
+  - a side with nobody left is out and the other wins, with its tally;
+  - a village never set up is out at the first check, and nobody on either side is a draw;
+  - the match is in the checksum and replays;
+  - a Hard rival beats an Easy one, and the duel ends with a winner.
+- `rival15a` passes on this branch.
+- Full `npm test` with `CI=1`: 46 files, 332 tests, then the 3 timed files: all pass. New in `match15b.test.ts`: a destroyed Hut counts as lost once.
+
+**Duels to the end:** `SEEDS=1-6 MINUTES=60 npm run ai:duel`, Normal vs Normal, an hour each (about 40 s a duel headless): one ended (seed 6, side 1 won at 43 min); seed 4 was nearly over (one Kin left on side 0); seeds 1, 2 and 5 were even, both sides at the 50-Kin cap of 12 Huts with waves bouncing off. **Elliott:** two Normal rivals often stall at the cap; a human player who builds more should break that. Worth a look once you play against it.
+
+**Perf.** Not run (no real GPU). The match check is one pass over people and buildings a second; the screens touch the page only when something shown changes.
+
+**Shots** (`docs/shots/step-15b/`, software GPU, 1280 × 720):
+- `docs/shots/step-15b/title.png`: the title on a plain visit (rival Easy / Normal / Hard, Begin, keys).
+- `docs/shots/step-15b/pause.png`: the pause menu (Resume, speed 1x/2x/4x, Restart, Leave), and the match chip top right.
+- `docs/shots/step-15b/end.png`: Defeat after a Hard rival at 27:57 with the tallies.
+- The first end shot showed **Buildings lost 180**: a destroyed building stays in the list a while and was counted on every check. Fixed (each counted once; the tallies' memory is also cleared when a match restarts). The first shot also had Play again taller than its neighbours; now one row.
+
+**Notes for Elliott.**
+- **The title shows on the live site's plain address.** Your old bookmarks with `?start=match` begin at once, as before.
+- **F10 is pause** (Esc already cancels orders and aiming). **−** and **=** set the speed.
+- **The defeat rule** ("no people left") is one line in `match.ts`. Classic god games sometimes also need the Spiritcaller gone; say if you want that.
+- `GAME_STEP` is `15b`.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 10 | 45 | 20 | 40 | 15 | 130 |
+
+- Wasted time: one end-screen shot re-taken (about 15 min) after the lost-building count bug.
+
 ## Step 15a: the computer rival (2026-12-16, cloud)
 
 **Cloud queue, step 6 of 8** (branch `claude/15a-rival-ai`). It is built on the combat branch `claude/project-thread-hsiqty` (11a, commit d608e5e) with 14a to 14e merged in, so it has fights, sight, the tower and all six spells. Cloud container, no real GPU: tests, headless duels and software-GPU shots, **no speed run**.
