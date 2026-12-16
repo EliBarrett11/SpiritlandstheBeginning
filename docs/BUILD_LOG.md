@@ -32,6 +32,7 @@ Newest entry at the top.
     - **never seen:** almost black (4.5 %).
   - The sky is left alone. Bloom from fires in the fog is dimmed the same way, so no glow gives away what you cannot see.
   - Registered in the budget as `Fog` (target 0.4 ms).
+  - **Tree leaves and far trees** are cut-out cards that the depth prepass leaves out. Against the sky they were drawn bright over black land (seen in the first `fog-edge` shot). They now darken themselves by the fog map where no ground is behind them (`src/render/fogTint.ts`, shared with the post pass); where ground is behind them the post pass does it, as before.
 - **Enemies you cannot see are hidden.** People and Spiritcallers of other tribes, and Wanderers, are not drawn and cannot be clicked unless your tribe sees them now (`KinView.hidden`, `CallerView.hidden`).
 - **The minimap follows the fog.**
   - Its ground is dimmed the same way (seen, explored, never seen).
@@ -48,7 +49,7 @@ Newest entry at the top.
   - a pass for about 350 people is cheap (measured; loose bound with `CI`).
 - New `test/fog14c.test.ts` (1): the fog map's texel layout matches the terrain's cube maps (`texelDir` is the inverse of `cubeTexel` on every face).
 - `sim-purity` passes (the new rules file is pure).
-- Full `npm test` with `CI=1`: see the result line below.
+- Full `npm test` with `CI=1`: 41 files, 300 tests, then the 3 timed files: all pass. After the tree-fog fix below, `fog14c`, `vision14c` and the tree tests were run again: all pass.
 
 **Perf.** Not run (no real GPU). The new GPU work is one cube look-up a pixel in the post pass. Elliott: F3 at closest, mid and planet zoom with `Fog` in the budget list is the check.
 
@@ -60,14 +61,14 @@ Newest entry at the top.
 - **Hills do not block sight yet.** Line of sight would cost more; say if you want it.
 - **The darkness levels** (42 % for explored, 4.5 % for never seen) are two numbers in `post.ts`.
 - **Watch Tower (14d)** sees much further, and a warrior posted on it does too.
-- **Trees and grass are cut-out cards that the depth prepass leaves out.** They take the fog of the ground behind them, which only shows right at the edge of sight.
+- **Tree leaves over ground take the fog of the ground behind them**, so right at the edge of sight a tree can be a little lighter or darker than its own spot.
 - `GAME_STEP` is `14c`.
 
 **Time report** (minutes):
 
 | reading / planning | coding | tests | shots / perf | fixing | total |
 |---|---|---|---|---|---|
-| 20 | 55 | 10 | 25 | 5 | 115 |
+| 20 | 55 | 10 | 35 | 15 | 135 |
 
 - Wasted time: a git worktree took a few minutes to check out (the repo is about 3 GB of art and textures).
 
