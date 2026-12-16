@@ -221,11 +221,12 @@ export const UNIT_RULES = {
   leisureMm: 87,
   /** Body radius 0.3 m. */
   bodyR: unitsFromCm(30),
-  /** Speed change per tick (step 17a: from 7 cm; a jog is reached in 0.3 s, so orders feel snappy). */
-  accel: unitsFromCm(10),
-  /** Most the heading turns in a tick: step 17a, 30 degrees (180 degrees in 0.6 s; was 20). cos, sin x Q. */
-  turnCos: 887,
-  turnSin: 512,
+  /** Speed change per tick (full speed in 0.4 s). Step 17a tried 10 cm and 30-degree turns: crowds then shove each
+   *  other harder in narrow wet places, so both stayed as they were. */
+  accel: unitsFromCm(7),
+  /** Most the heading turns in a tick: 20 degrees (180 degrees in 0.9 s). cos, sin x Q. */
+  turnCos: 962,
+  turnSin: 350,
   /** Extra room kept round other bodies, and round obstacles, when steering. */
   personalSpace: unitsFromCm(30),
   obstacleSpace: unitsFromCm(35),
@@ -541,6 +542,9 @@ export interface Unit {
   /** Step 17a: the path and path index last straightened from (a cache: straightening runs once per point passed). */
   losPath?: number[] | null;
   losAt?: number;
+  /** Step 17a: the search being waited for when the way ahead was last checked, and whether it was open. */
+  pendFor?: Search | null;
+  pendClear?: boolean;
   /** Waiting for a search (stands meanwhile); the point it searched from, or (from the woodpile) the tree point to reverse to. */
   pend: Search | null;
   pendRev: number;
@@ -3001,7 +3005,8 @@ export class Units {
         }
         // Step 12b: on its way, still far from the tree, and not 2 m further on after 10 s: it can't get there. The
         // tree is left alone for a while (badTrees) and the Kin does its next thing.
-        if (u.job === JOB_TREE && dist2(u.p, u.target) > unitsFromCm(300) * unitsFromCm(300)) {
+        // Step 17a: also near the tree but not at its place (a place it cannot stand on: it would come and go for ever).
+        if (u.job === JOB_TREE && dist2(u.p, u.target) > unitsFromCm(60) * unitsFromCm(60)) {
           if (u.stall === 0) {
             u.stallP[0] = u.p[0]; u.stallP[1] = u.p[1]; u.stallP[2] = u.p[2];
           }
@@ -3015,7 +3020,7 @@ export class Units {
             else this.orderDone(u);
             continue;
           }
-        } else u.stall = 0;
+        } else if (dist2(u.p, u.target) <= unitsFromCm(60) * unitsFromCm(60)) u.stall = 0; // step 17a: only once really there
         u.slot = k;
         const spot = W.place(t, k);
         const cp = W.cutPoint(t);
@@ -6160,7 +6165,12 @@ export class Units {
         // Step 17a: an order answers at once: while its path is worked out (a big group's can take a few ticks), it
         // sets off straight towards the target (the walk never steps into deep water; the path takes over when ready).
         const to = tangent([u.target[0] - u.p[0], u.target[1] - u.p[1], u.target[2] - u.p[2]], u.p);
-        if ((u.order === ORDER_MOVE || u.order === ORDER_AMOVE) && len(to) > RU.arriveNear) {
+        // Only where the way ahead (the next ~18 m towards the target) is open ground, checked once a search.
+        if (u.pendFor !== u.pend) {
+          u.pendFor = u.pend;
+          u.pendClear = this.paths.clearLine(u.point, this.pointOf(u.target, u.point), 6, true);
+        }
+        if ((u.order === ORDER_MOVE || u.order === ORDER_AMOVE) && u.pendClear && len(to) > RU.arriveNear) {
           goal = scaleTo(to, Q);
           want = this.topSpeed(u);
         }

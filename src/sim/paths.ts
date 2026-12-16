@@ -290,9 +290,10 @@ export class PathFinder {
   /**
    * Step 17a: whether a straight walk from point a to point b stays on walkable ground: a greedy walk over the grid
    * (each step to the neighbour nearest b) that meets no blocked point, cut step, too-steep step or wading (a straight
-   * cut never wades where the path kept dry), and gets there within maxSteps. Used to straighten paths.
+   * cut never wades where the path kept dry) or passes next to deep water, and gets there within maxSteps. Used to
+   * straighten paths.
    */
-  clearLine(a: number, b: number, maxSteps: number): boolean {
+  clearLine(a: number, b: number, maxSteps: number, partial = false): boolean {
     const g = this.g, P = g.pos, B = this.blocked;
     const bx = P[b * 3], by = P[b * 3 + 1], bz = P[b * 3 + 2];
     let p = a;
@@ -312,9 +313,13 @@ export class PathFinder {
       if (best < 0) return false;
       if ((B[best] && best !== b) || this.edgeBlocked[bk] || this.steep(p, best, bk)) return false;
       if (this.heightAt(best) < 0 && this.heightAt(p) >= 0) return false;
+      // Near deep water a walker keeps to the path itself (single file along a shore or to a pier: a crowd cutting
+      // in from all sides there shoves people under).
+      for (let k = g.nStart[best]; k < g.nStart[best + 1]; k++) if (this.heightAt(g.nList[k]) < -PATHING.deepCm) return false;
       p = best;
     }
-    return p === b;
+    // partial: only the first maxSteps steps need to be clear (the way ahead is open).
+    return p === b || partial;
   }
 
   /** A search from `starts` to `goal` (both point ids), served over the next ticks. */

@@ -4,6 +4,57 @@ Newest entry at the top.
 
 ---
 
+## Step 17: UI, QoL and UX (2026-12-16, cloud)
+
+**Branch `claude/project-thread-sth6f8`**, on top of `claude/16b-match-ai` (with the Sinking Mire fix). Cloud container, no real GPU: tests and AI duels, **no screenshots, no speed run** (Elliott checks on his PC with F3). Version label `v17`.
+
+**What was built.**
+- **17a, unit control.**
+  - *Orders answer at once*: while a group's shared path is still being worked out (a big group's can take a few ticks), people set off straight towards the target, if the next ~18 m that way is open ground (checked once per order). Move and attack-move.
+  - *Straightened paths*: a walker aims at the furthest of the next 8 path points it can reach in a straight line (a greedy walk over the grid that meets no blocked point, cut step, too-steep step, wading, or deep water next to it). No more grid zig-zags on open ground; along shores and piers people keep to the path (single file), so crowds don't shove each other under.
+  - *Groups keep their shape*: a group whose people all stand within 12 m of its middle, sent further than that, keeps its shape (each to its own offset). Warriors still form up, shields in front.
+  - *Formation line*: with your people selected, **right-drag** draws their front line (a dashed line while dragging): they line up along it, as wide as the line, facing away from where they stood. Shift queues it. **Alt+right-drag** (and Q/E) still turns the camera; right-drag with nothing selected turns it as before.
+  - *Bug fixed*: a builder sent to a tree it can't stand beside (a spot on a slope) came and went for ever, so a site could stall at 75 % (found in an AI duel: the Balloon Hut never finished). Now it gives the tree up after 10 s like a far one.
+  - Tried and dropped: faster turning (30 degrees a tick) and acceleration. Crowds then shoved each other harder in narrow wet places and Hard lost a map to Easy, so both stay as they were.
+- **17b, reading the map** (`src/ui/mapMarkers.ts`). As people get small on screen, each gets a marker in its tribe's dye: Kin a bead; warriors a shield plate with their kind's mark; the Spiritcaller a sun crest. Yours have a bone rim, other tribes' a black rim with a blood-red edge; markers grow a little as you zoom out; selected ones get a bright ring. **The enemy Spiritcaller is always marked** (a crest over her head at every zoom, with a pulsing red ring). Buildings get a round badge with their type's mark when small on screen (dashed rim while being built). Fog of war respected; the far side of the planet skipped. **Hold Alt** to see every health bar.
+- **17c, the RTS console.** One carved band along the bottom with a beaded zig-zag edge: the minimap in a round socket (left), the selection in the middle (portrait, what they are doing, and a **card per person** with its kind and health: click keeps only that one, Shift+click drops it), and the **command grid** on the right (square tiles with the hotkey in the corner; name, key and what it does on hover). Build tiles show with nothing selected or Kin selected (each lodge's tile shows the warrior it trains). The top bar adds **idle warriors** (click to select them) and a click on Warriors selects the whole army. The spell bar, messages and the version label sit above the console.
+- **17d, everyday controls and alerts.**
+  - Shift+click toggles a person in or out of the selection; **double-click or Ctrl+click selects every one of that kind on screen**; **Shift+1-9 adds** the selection to a group.
+  - **F1** next idle Kin (also `.`), **F2** the whole army, **,** idle warriors, **F4** your Spiritcaller (twice: centre on them), **F5-F8** fly to a saved view, **Shift+F5-F8** saves one.
+  - **Alert feed** (`src/ui/alerts.ts`) above the minimap: under attack (people, Spiritcaller, buildings), building finished, warriors ready, your Spiritcaller fallen / back, enemy Spiritcaller sighted. Click a note, or press **Space** for the newest, and the camera flies there. Each also **flashes on the minimap**.
+- **17e, effects from far away** (`src/render/farFx.ts`). Beyond 80 m, fire, embers, smoke, fireballs, spell dust and motes grow with distance (up to 7x), so they read from the planet view. Burning buildings' flames and smoke and the campfire smoke columns do the same in their shaders (up to 5x / 4x). The campfire's far glow now shows by day too (fainter).
+
+**Tests.**
+- New `test/control17a.test.ts`: 50 of 50 set off within 3 ticks of an order; a walker on open ground walks within 1 % of the straight line; a group keeps its shape (within 0.5 m); a drawn line lines a group up; two worlds stay identical.
+- Changed: `spellbook2` compares Swift Wind's speed at the same gait (the fight beside them can change it); `match15b` "Hard beats Easy, ends with a winner" uses map 5 (map 4 now runs past 50 min with Hard ahead); `match16b` "crushes Easy" uses map 4 over 35 min (was map 3 over 25).
+- Full `CI=1 npm test`: **396 of 396 pass in the main run** after the fixes above (the last full run had 3 misses, then fixed and re-run). The 4 ms rules-speed tests (tick10a, tick12a) fail on this cloud CPU as before (averages 4-7 ms here); tick10b passes.
+
+**AI duels (40 min, all 6 maps, both seats):** Hard ahead of Easy in **12 of 12** (4 outright wins). Before this step: 12 of 12 too.
+
+**Perf.** Not measured (cloud). New budget item: **Map markers 0.5 ms** (a 2D canvas, one drawImage per marker). Path straightening runs once per path point passed. Please check F3 at the planet view in a busy match.
+
+**Notes for Elliott.**
+- **Right-drag now draws a formation line when your people are selected.** Turn the camera with Alt+right-drag or Q/E then (or deselect). Say if you would rather keep right-drag for turning and put the line on another button.
+- F1 and F5 are taken from Chrome inside the game (help, reload). F3 stays the perf overlay.
+- Not done: a patrol order, Tab through kinds (Tab still turns the spell book's pages), rally points were already there (right-click the ground with a lodge selected).
+- The quick in-browser smoke check could not load the game on this machine's software GPU within 15 minutes (the private people data is not here), so the new screen has been checked by the type checker and tests only: please look for anything misplaced.
+
+**Time report.**
+
+| Phase | Minutes |
+|---|---|
+| Reading / planning | 25 |
+| Coding | 110 |
+| Tests | 25 |
+| AI duels and bisecting | 55 |
+| Shots / perf | 15 (smoke check, timed out) |
+| Fixing | 20 |
+| **Total** | **250** |
+
+Wasted time: the AI duel tests flip on any movement change; bisecting them found two real things (the builder loop, and crowds shoving harder with faster turns), but several runs went on chaos.
+
+---
+
 ## Step 16b: towards a full match against the computer (2026-12-16, cloud)
 
 **Branch `claude/16b-match-ai`**: 16a (vessels) merged into the spell book branch (all 35 spells), then this step. Cloud container, no real GPU: tests and AI-vs-AI duels, no screenshots, **no speed run** (Elliott: F3 on his PC).

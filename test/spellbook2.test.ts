@@ -79,8 +79,11 @@ describe('spell book batch 2: blessings on people', () => {
     u.swiftT = 0;
     expect(fast).toBe(Math.trunc((U(w).topSpeed(u) * LAND.swift.speedPct) / 100));
     u.swiftT = keep;
+    const running = u.running;
     run(w, LAND.fever.ticks + 2);
     expect(w.units.spells.zones.length).toBe(0);
+    // Compared at the same gait (the fight next to them may have them running or walking by now).
+    u.running = running;
     expect(U(w).topSpeed(u)).toBeLessThan(fast);
   });
 

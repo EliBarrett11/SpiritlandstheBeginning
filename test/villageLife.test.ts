@@ -113,7 +113,7 @@ describe('Village life (step 7b2)', () => {
     expect(taskBack).toBe(2);
   });
 
-  it('the heading turns at most 30 degrees a tick (step 17a), and a Kin standing in a crowd does not jitter', () => {
+  it('the heading turns at most 20 degrees a tick, and a Kin standing in a crowd does not jitter', () => {
     const w = new World(3);
     // A standing crowd, then a group sent through it.
     w.issue({ kind: 'spawnKin', village: 1, count: 80 });
@@ -148,8 +148,8 @@ describe('Village life (step 7b2)', () => {
     }
     const worstDeg = (Math.acos(worstTurn / (Q * Q)) * 180) / Math.PI;
     console.log(`turning: at most ${worstDeg.toFixed(1)} degrees in a tick; standing crowd: ${reversals} back-and-forth steps, ${standerTurns} turns, over 30 s`);
-    // 30 degrees (step 17a), plus up to about 2 for the integer rounding of a turn and its putting back onto the sphere.
-    expect(worstTurn).toBeGreaterThanOrEqual((UNIT_RULES.turnCos - 16) * Q);
+    // 20 degrees, plus up to 1 for the integer rounding of a turn and its putting back onto the sphere.
+    expect(worstTurn).toBeGreaterThanOrEqual((UNIT_RULES.turnCos - 6) * Q);
     expect(standerTurns).toBe(0);
     // A pressed Kin steps aside, and back at most a few times in 30 s (not every tick).
     expect(reversals).toBeLessThan(standers.length);

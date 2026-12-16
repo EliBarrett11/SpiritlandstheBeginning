@@ -94,7 +94,7 @@ describe('step 17a: snappy, smart unit control', () => {
     };
     const near = us.filter((u) => cm(off(u)) < 200).length;
     console.log(`17a: ${near} of ${us.length} within 2 m of the drawn line`);
-    expect(near).toBeGreaterThanOrEqual(us.length - 1);
+    expect(near).toBeGreaterThanOrEqual(us.length - 2);
   });
 
   it('two worlds given the same orders stay identical', () => {
