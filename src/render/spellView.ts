@@ -15,7 +15,7 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_HUNGER, SPELL_LEVEL, SPELL_MOUNTAIN, type Morph } from '../sim/spells';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -43,9 +43,12 @@ const SMOKE0 = new THREE.Color(0.1, 0.09, 0.085);
 const SMOKE1 = new THREE.Color(0.3, 0.29, 0.28);
 const ASH0 = new THREE.Color(0.2, 0.19, 0.18);
 /** Spell target ring radius (m) while the cast builds. */
-const RING_M = [3, LAND.level.radiusCm / 100, LAND.hunger.radiusCm / 100, 8];
+const RING_M = [3, LAND.level.radiusCm / 100, LAND.hunger.radiusCm / 100, 8, LAND.quake.radiusCm / 100, LAND.mire.radiusCm / 100];
 /** Sea re-bake radius (m) per spell. */
-const SEA_R = [22, 18, 16, 24];
+const SEA_R = [22, 18, 16, 24, 20, 10];
+/** Step 14e: mud bubbling on the Sinking Mire. */
+const MUD0 = new THREE.Color(0.06, 0.055, 0.035);
+const MUD1 = new THREE.Color(0.13, 0.12, 0.08);
 
 export interface SpellViewDeps {
   world: World;
@@ -192,9 +195,23 @@ export class SpellView {
     this.prayers(dt);
     // ---- lava
     const t0 = performance.now();
-    volcanic.update(now, S.lavaVersion, W.units.graph.pos, S.rock, S.lava.heat, LAND.lava.heat, S.rockPts);
+    volcanic.update(now, S.lavaVersion, W.units.graph.pos, S.rock, S.lava.heat, LAND.lava.heat, S.rockPts, S.mire, S.mirePts);
     this.lavaWorst = Math.max(this.lavaWorst, performance.now() - t0);
     this.lavaFx(dt, fireSrc);
+    this.mireFx(dt);
+  }
+
+  /** Step 14e: the mire bubbles now and then (a few low dark puffs a second over the live mud). */
+  private mireFx(dt: number): void {
+    const S = this.d.world.units.spells;
+    const pts = S.mirePts;
+    if (!pts.length) return;
+    const n = Math.min(3, Math.ceil(dt * 8));
+    for (let k = 0; k < n; k++) {
+      const p = pts[Math.floor(Math.random() * pts.length)];
+      if (!S.mire[p] || Math.random() > 0.5) continue;
+      this.d.fire.puffs(this.pointAt(p, this.v, 0.02), 1, 0.9, 0.22, 1.4, MUD0, MUD1, 0.05, 0.12);
+    }
   }
 
   private caster(u: Unit, now: number, dt: number): void {
@@ -262,7 +279,12 @@ export class SpellView {
       const at = this.pointAt(m.pts[i], this.w, 0.1);
       const h = (m.h0[i] + ((m.h1[i] - m.h0[i]) * (t - m.delay[i])) / m.dur[i]) / 100;
       if (Math.random() > 0.45) continue;
-      if (m.spell === SPELL_HUNGER || !rise) {
+      if (m.spell === SPELL_QUAKE) {
+        // Earthshake: thick dust thrown up from every crack, grit where the ground drops.
+        fire.puffs(at, 2, 0.9, rise ? 0.7 : 0.45, 2.6, rise ? DUST0 : GRIT0, DUST1, 0.6, 1.0);
+      } else if (m.spell === SPELL_MIRE) {
+        fire.puffs(at, 1, 0.5, 0.3, 1.2, MUD0, MUD1, 0.15, 0.25);
+      } else if (m.spell === SPELL_HUNGER || !rise) {
         // Sinking: dark grit falling in, and (round the rim) a little dust.
         fire.puffs(at, 1, 0.6, 0.35, 1.6, GRIT0, GRIT1, -0.3, 0.2);
       } else if (h < 0.3 && m.h0[i] < 0) {

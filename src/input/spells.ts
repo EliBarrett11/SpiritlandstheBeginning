@@ -8,7 +8,7 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { CALLER, ALIVE } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MOUNTAIN, Spells } from '../sim/spells';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, Spells } from '../sim/spells';
 import type { GameCamera } from '../render/camera';
 import { GHOST_LAVA, GHOST_OK, SpellGhost } from '../render/spellGhost';
 import { R } from '../render/terrainMath';
@@ -39,7 +39,7 @@ export class SpellInput {
       toggle: (s) => this.toggle(s),
     });
     const taken = cam.keyTaken;
-    // Q W E R are the spells while she is selected (the camera's turn keys otherwise).
+    // Q W E R T Y are the spells while she is selected (Q E: the camera's turn keys otherwise; T Y: the clock).
     cam.keyTaken = (code) => ((SPELL_KEYS as readonly string[]).includes(code) && this.caster() !== null) || taken(code);
     window.addEventListener('pointermove', (e) => {
       this.pointer.x = e.clientX;
@@ -164,6 +164,15 @@ export class SpellInput {
         this.fan = cells.map((p) => new THREE.Vector3(gph.pos[p * 3], gph.pos[p * 3 + 1], gph.pos[p * 3 + 2]).normalize().multiplyScalar(R));
       }
       this.ghost.dots(this.fan, 2.6, GHOST_LAVA, 0.45);
+    } else if (s === SPELL_QUAKE) {
+      const r = LAND.quake.radiusCm / 100, k = LAND.quake.knockCm / 100;
+      this.ghost.ring(at, 0, r, GHOST_LAVA, 0.14, 0.04);
+      this.ghost.ring(at, r - 0.3, r + 0.3, GHOST_LAVA, 0.75, 0.75);
+      this.ghost.ring(at, k - 0.12, k + 0.12, GHOST_OK, 0.4, 0.4);
+    } else if (s === SPELL_MIRE) {
+      const r = LAND.mire.radiusCm / 100;
+      this.ghost.ring(at, 0, r, GHOST_OK, 0.22, 0.1);
+      this.ghost.ring(at, r - 0.25, r + 0.25, GHOST_OK, 0.75, 0.75);
     }
     void SPELL_COUNT;
     this.ghost.end();

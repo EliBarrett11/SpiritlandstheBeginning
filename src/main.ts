@@ -675,13 +675,13 @@ async function boot(): Promise<void> {
       return;
     }
     // Step 7d: a selected Spiritcaller: 1 cast small at the cursor, 2 cast big, 3 channel (on / off), 4 appear,
-    // 5 guided prayer (on / off), 6 staff strike, T her tribe (mask and dye).
+    // 5 guided prayer (on / off), 6 staff strike, Shift+T her tribe (mask and dye).
     const sc = callerSelected();
     if (sc.length) {
       const g = cam.screenToGround(pointer.x, pointer.y);
       const names: Record<string, string> = { Digit1: 'cast-small', Digit2: 'cast-big', Digit3: 'channel', Digit4: 'appear', Digit5: 'prayer', Digit6: 'strike' };
       if (names[e.code]) for (const id of sc) callers.play(id, names[e.code], g ?? null);
-      else if (e.code === 'KeyT') for (const id of sc) callers.cycleTribe(id);
+      else if (e.code === 'KeyT' && e.shiftKey) for (const id of sc) callers.cycleTribe(id); // step 14e: T is a spell now
       return;
     }
     // Step 7e: Shift+1..5 trains the selected Kin (Shieldbearer, Emberthrower, Truthsinger, Shade, Wanderer), Shift+0
@@ -715,6 +715,8 @@ async function boot(): Promise<void> {
   });
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+    // Step 14e: T and Y are spells while your Spiritcaller is selected.
+    if ((e.code === 'KeyT' || e.code === 'KeyY') && spellInput.caster() !== null) return;
     if (e.code === 'KeyT' && !(debugKeys() && (callerSelected().length || warriorSelected().length))) {
       day.evening = false;
       setClock(day.hour, world.clock.rate ? 0 : RATE_DAY);

@@ -20,8 +20,12 @@ export const SPELL_BRIDGE = 0;
 export const SPELL_LEVEL = 1;
 export const SPELL_HUNGER = 2;
 export const SPELL_MOUNTAIN = 3;
-export const SPELL_COUNT = 4;
-export const SPELL_NAMES = ['Land Bridge', 'Level Ground', "Sea's Hunger", 'Fire Mountain'] as const;
+/** Step 14e: the ground shakes and cracks (wrecks buildings, knocks people down, uproots trees). */
+export const SPELL_QUAKE = 4;
+/** Step 14e: a patch of sucking mud; each grid point of it swallows the first one to step on it. */
+export const SPELL_MIRE = 5;
+export const SPELL_COUNT = 6;
+export const SPELL_NAMES = ['Land Bridge', 'Level Ground', "Sea's Hunger", 'Fire Mountain', 'Earthshake', 'Sinking Mire'] as const;
 
 /** The tuning table. Costs in mana per charge; ranges in cm from the Spiritcaller; cast times in ticks. */
 export const SPELLS: readonly { readonly cost: number; readonly max: number; readonly rangeCm: number; readonly castTicks: number; readonly big: boolean }[] = [
@@ -29,6 +33,8 @@ export const SPELLS: readonly { readonly cost: number; readonly max: number; rea
   { cost: 80, max: 4, rangeCm: 2500, castTicks: 15, big: false },
   { cost: 350, max: 2, rangeCm: 2500, castTicks: 30, big: true },
   { cost: 1000, max: 1, rangeCm: 3000, castTicks: 30, big: true },
+  { cost: 400, max: 2, rangeCm: 3000, castTicks: 30, big: true },
+  { cost: 250, max: 3, rangeCm: 2500, castTicks: 15, big: false },
 ];
 
 /** Mana income per tribe per second (milli-mana), and the reserve's cap (milli-mana). */
@@ -50,6 +56,13 @@ export const LAND = {
    * the crater pours (ticks), how hot a new cell is (1 heat a tick of cooling: about 2 minutes) and how soon after
    * its last inflow a cell starts to cool. */
   lava: { volumeCm: 9000, keepCm: 60, flowEvery: 8, pourTicks: 400, heat: 1200, coolAfter: 30, fleeCm: 1000, burnCm: 250 },
+  /** Step 14e, Earthshake: the shaken disc (cm), how far each point is thrown up or down at most (cm), how long the
+   * whole quake runs and each point takes (ticks), and how far out people are knocked down (cm). Each point's rise or
+   * fall is a fixed hash of its id and the cast (no randomness), smaller towards the edge, rippling out from the middle. */
+  quake: { radiusCm: 1400, ampCm: 160, ticks: 40, eachTicks: 12, knockCm: 1800 },
+  /** Step 14e, Sinking Mire: the patch (cm), how far its ground sinks into a shallow bowl (cm), how long that takes and
+   * how long the mud lasts (ticks: 3 minutes). */
+  mire: { radiusCm: 700, sinkCm: 35, ticks: 20, lastTicks: 1800 },
   /** Ground steeper than this (cm of rise per metre: about 40 degrees) uproots a tree. */
   treeSteepCmPerM: 85,
   /** Trees on ground below this (cm) are uprooted (under water). */
@@ -131,6 +144,8 @@ export interface SpellHost {
   lavaCooled(pts: readonly number[]): void;
   /** Per tribe: Kin, Kin praying at its Spirit Circle, Kin dancing at its Campfire. */
   manaCounts(v: number): [number, number, number];
+  /** Step 14e: an Earthshake lands at `at`: people within r (sphere units) are knocked down. */
+  quake(at: readonly number[], r: number): void;
 }
 
 /** Height edits for the renderer (a box per face per tick it changed), read and cleared by the renderer. */
@@ -151,6 +166,10 @@ export class Spells {
   /** Every point rock has ever been set on, in order (the renderer paints only these, not the whole grid). */
   readonly rockPts: number[] = [];
   private readonly pours: Pour[] = [];
+  /** Step 14e: per point, the tick its mire dries up (0: no mire). */
+  readonly mire: Int32Array;
+  /** Points with live mire, in the order they were made. */
+  readonly mirePts: number[] = [];
   /** Height boxes changed since the renderer last looked. */
   readonly edits: GroundEdit[] = [];
   /** Bumped when lava or rock changes (the renderer redraws the volcanic ground). */
@@ -166,8 +185,10 @@ export class Spells {
     const n = host.graph.count;
     this.lava = { vol: new Int32Array(n), heat: new Int16Array(n), fed: new Int32Array(n), active: [] };
     this.rock = new Uint8Array(n);
+    this.mire = new Int32Array(n);
+    const zeros = (): number[] => Array.from({ length: SPELL_COUNT }, () => 0);
     for (let v = 0; v < villages; v++)
-      this.tribes.push({ reserve: 0, stored: [0, 0, 0, 0], charges: [0, 0, 0, 0], on: [false, false, false, false], income: 0, carry: 0, kin: 0, praying: 0, dancing: 0 });
+      this.tribes.push({ reserve: 0, stored: zeros(), charges: zeros(), on: Array.from({ length: SPELL_COUNT }, () => false), income: 0, carry: 0, kin: 0, praying: 0, dancing: 0 });
   }
 
   // ---------------------------------------------------------------- mana and charging
@@ -269,7 +290,19 @@ export class Spells {
    * target (sphere positions). Returns the morph (null if nothing would change).
    */
   land(spell: number, village: number, from: readonly number[], at: readonly number[]): Morph | null {
-    const shape = Spells.shape(this.host.graph, (p) => this.host.heightAt(p), spell, from, at);
+    const shape = Spells.shape(this.host.graph, (p) => this.host.heightAt(p), spell, from, at, this.nextId);
+    if (spell === SPELL_QUAKE) this.host.quake(at, unitsCm(LAND.quake.knockCm));
+    if (spell === SPELL_MIRE) {
+      // The mud is there at once (the ground sinks under it over the next two seconds); land only, not under water.
+      const g = this.host.graph;
+      const until = this.tick + LAND.mire.lastTicks;
+      for (const [p] of Spells.disc(g, g.nearest(at, g.locate(at)), at, unitsCm(LAND.mire.radiusCm))) {
+        if (this.host.heightAt(p) < 0) continue;
+        if (this.mire[p] === 0) this.mirePts.push(p);
+        this.mire[p] = until;
+      }
+      this.lavaVersion++;
+    }
     if (!shape.pts.length) return null;
     const end = shape.delay.reduce((m, d, k) => Math.max(m, d + shape.dur[k]), 0);
     const m: Morph = { id: this.nextId++, spell, village, t0: this.tick, ...shape, end, at: [at[0], at[1], at[2]], from: [from[0], from[1], from[2]] };
@@ -289,7 +322,7 @@ export class Spells {
    * The points a spell changes, with their start and end heights, delays and durations. Pure: the targeting
    * preview uses it too.
    */
-  static shape(g: PointGraph, H: (pt: number) => number, spell: number, from: readonly number[], at: readonly number[]): { pts: number[]; h0: number[]; h1: number[]; delay: number[]; dur: number[] } {
+  static shape(g: PointGraph, H: (pt: number) => number, spell: number, from: readonly number[], at: readonly number[], seed = 0): { pts: number[]; h0: number[]; h1: number[]; delay: number[]; dur: number[] } {
     const out = { pts: [] as number[], h0: [] as number[], h1: [] as number[], delay: [] as number[], dur: [] as number[] };
     const add = (p: number, h1: number, delay: number, dur: number): void => {
       const h0 = H(p);
@@ -352,6 +385,31 @@ export class Spells {
       return out;
     }
     const centre = g.nearest(at, g.locate(at));
+    if (spell === SPELL_QUAKE) {
+      // Each point jumps up or down by a fixed hash of (point, cast): full at the middle, nothing at the edge; the
+      // shaking reaches the edge over the quake's time. Lumps and cracks, not a smooth shape.
+      const Q = LAND.quake;
+      for (const [p, d] of Spells.disc(g, centre, at, unitsCm(Q.radiusCm))) {
+        const dc = cmOf(d);
+        const w = smooth1000(clamp(Math.trunc(((Q.radiusCm - dc) * 1000) / Q.radiusCm), 0, 1000));
+        const r = (Spells.hash(p, seed) % 2001) - 1000; // -1000..1000
+        // Mostly small, sometimes a big step: cube-ish curve keeps the sign.
+        const big = Math.trunc((r * Math.abs(r)) / 1000);
+        add(p, H(p) + Math.trunc((((Q.ampCm * big) / 1000) * w) / 1000), Math.trunc((dc * (Q.ticks - Q.eachTicks)) / Q.radiusCm), Q.eachTicks);
+      }
+      return out;
+    }
+    if (spell === SPELL_MIRE) {
+      // A shallow bowl: the middle sinks sinkCm, the edge not at all (never below the sea).
+      const M = LAND.mire;
+      for (const [p, d] of Spells.disc(g, centre, at, unitsCm(M.radiusCm))) {
+        const h0 = H(p);
+        if (h0 < 0) continue;
+        const w = smooth1000(clamp(Math.trunc(((M.radiusCm - cmOf(d)) * 1000) / M.radiusCm), 0, 1000));
+        add(p, Math.max(5, h0 - Math.trunc((M.sinkCm * w) / 1000)), 0, M.ticks);
+      }
+      return out;
+    }
     const R = spell === SPELL_LEVEL ? LAND.level.radiusCm + LAND.level.edgeCm : spell === SPELL_HUNGER ? LAND.hunger.radiusCm + LAND.hunger.beachCm : LAND.mountain.radiusCm;
     const disc = Spells.disc(g, centre, at, unitsCm(R));
     if (spell === SPELL_LEVEL) {
@@ -388,6 +446,40 @@ export class Spells {
       if (add2 > 0) add(p, H(p) + add2, 0, LAND.mountain.ticks);
     }
     return out;
+  }
+
+  /** A fixed integer hash (0 .. 2^31-1) of a point and a seed. */
+  static hash(p: number, seed: number): number {
+    let h = Math.imul(p ^ 0x5bd1e995, 0x2c1b3c6d) ^ Math.imul(seed + 0x9e37, 0x297a2d39);
+    h ^= h >>> 15;
+    h = Math.imul(h, 0x85ebca6b);
+    h ^= h >>> 13;
+    return h & 0x7fffffff;
+  }
+
+  // ---------------------------------------------------------------- step 14e: the mire
+  /** Live mire on this point (now)? */
+  mireAt(p: number): boolean {
+    return this.mire[p] > this.tick;
+  }
+
+  /** The mire at this point swallowed someone: it is spent (firm ground again). */
+  spendMire(p: number): void {
+    if (this.mire[p] === 0) return;
+    this.mire[p] = 0;
+    this.lavaVersion++;
+  }
+
+  /** Dried-up mire leaves the list. */
+  private mireTick(): void {
+    if (!this.mirePts.length || this.tick % 10 !== 0) return;
+    let w = 0;
+    for (const p of this.mirePts) {
+      if (this.mire[p] > this.tick) this.mirePts[w++] = p;
+      else this.mire[p] = 0;
+    }
+    if (w !== this.mirePts.length) this.lavaVersion++;
+    this.mirePts.length = w;
   }
 
   /** How much a Fire Mountain raises the ground at a distance (cm) from its centre. */
@@ -468,6 +560,7 @@ export class Spells {
     }
     if (changed.length || final) this.host.groundChanged(changed, final, before);
     this.lavaTick(tick);
+    this.mireTick();
   }
 
   // ---------------------------------------------------------------- lava
@@ -650,6 +743,8 @@ export class Spells {
     for (const p of this.pours) { mix(p.source); mix(p.left); mix(p.until); }
     mix(this.lava.active.length);
     for (const p of this.lava.active) { mix(p); mix(this.lava.vol[p]); mix(this.lava.heat[p]); }
+    mix(this.mirePts.length);
+    for (const p of this.mirePts) { mix(p); mix(this.mire[p]); }
     mix(this.nextId);
   }
 }

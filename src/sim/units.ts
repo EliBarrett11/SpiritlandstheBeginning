@@ -886,6 +886,7 @@ export class Units {
       lavaReached: (pt, v) => this.lavaReached(pt, v),
       lavaCooled: (pts) => { for (const pt of pts) this.paths.setHot(pt, false); },
       manaCounts: (v) => this.manaCounts(v),
+      quake: (at, r) => this.quake(at, r),
     }, this.terrain.villages.length);
     for (let v = 0; v < this.terrain.villages.length; v++) {
       this.busy.push(1); // step 12b: Kin work on their own, on by default
@@ -3937,6 +3938,29 @@ export class Units {
     }
   }
 
+  /**
+   * Step 14e: an Earthshake knocks everyone standing within r of `at` off their feet (they drop what they were doing
+   * and get up after UNIT_RULES.downTicks). Friend and foe alike.
+   */
+  private quake(at: readonly number[], r: number): void {
+    for (const u of this.list) {
+      if (u.state !== ALIVE || dist2(u.p, at) >= r * r) continue;
+      this.clearWork(u, true);
+      this.leaveLife(u);
+      this.stopAct(u);
+      if (u.order === ORDER_CAST) this.endCast(u);
+      u.order = ORDER_NONE;
+      u.running = false;
+      u.walking = false;
+      this.unwait(u);
+      u.path = null;
+      this.setTarget(u, u.p);
+      u.speed = 0;
+      u.state = DOWN;
+      u.stateT = UNIT_RULES.downTicks;
+    }
+  }
+
   /** Ends a unit's life in deep water: the drown (no body). */
   private drown(u: Unit): void {
     this.clearWork(u, true);
@@ -5179,6 +5203,13 @@ export class Units {
     }
     // Step 7c: a unit that ends the tick in deep water (pushed there, or the ground changed under it) drowns.
     for (const u of list) if ((u.state === ALIVE || u.state === DOWN) && this.deep(u.p, u.point)) this.drown(u);
+    // Step 14e: a unit on live mire is swallowed (it drowns in the mud), and that patch of mud is spent.
+    if (this.spells.mirePts.length)
+      for (const u of list)
+        if ((u.state === ALIVE || u.state === DOWN) && this.spells.mireAt(u.point)) {
+          this.spells.spendMire(u.point);
+          this.drown(u);
+        }
     if (this.ringsToFix.size) this.fixRings();
     this.tickNo++;
     this.version++;

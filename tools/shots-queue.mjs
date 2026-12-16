@@ -107,7 +107,49 @@ const SHOTS = {
       });
     },
   },
+  // 14e: an Earthshake just cast into the village (lumps, cracks, wrecked huts, people down), and a Sinking Mire beside it.
+  quake: {
+    query: 'start=match&perf=0',
+    run: async (page) => {
+      await castNear(page, 4, 9, 0.6);
+      await sleep(25000);
+      await page.evaluate(() => {
+        const g = window.__game;
+        const c = g.spells.callerInfo(0);
+        g.setView({ dir: c.p, altitude: 32, heading: 20 });
+      });
+    },
+  },
+  mire: {
+    query: 'start=match&perf=0',
+    run: async (page) => {
+      await castNear(page, 5, 11, -0.8);
+      await sleep(20000);
+      await page.evaluate(() => {
+        const g = window.__game;
+        const c = g.spells.callerInfo(0);
+        g.setView({ dir: c.p, altitude: 14, heading: 200 });
+      });
+    },
+  },
 };
+
+/** 14e: fills village 0's spells and has its Spiritcaller cast spell s about m metres from her (side: -1..1 turn). */
+async function castNear(page, s, m, side) {
+  await page.evaluate(([s, m, side]) => {
+    const g = window.__game;
+    g.spells.fill(0);
+    const c = g.spells.callerInfo(0);
+    const l = Math.hypot(...c.p), n = c.p.map((x) => x / l);
+    // A tangent: n x (0,1,0) turned by `side`.
+    let t = [-n[2], 0, n[0]];
+    const b = [n[1] * t[2] - n[2] * t[1], n[2] * t[0] - n[0] * t[2], n[0] * t[1] - n[1] * t[0]];
+    t = t.map((x, k) => x + b[k] * side);
+    const tl = Math.hypot(...t);
+    const dir = n.map((x, k) => x + (t[k] / tl) * (m / 200));
+    g.spells.cast(s, dir, 0);
+  }, [s, m, side]);
+}
 
 /** 14d: places a finished tower by village 0, trains a Shieldbearer and sends it up; waits until it stands there. */
 async function towerUp(page) {

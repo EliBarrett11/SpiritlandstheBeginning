@@ -392,6 +392,13 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   pert = pert.mul(float(1).sub(snowW.mul(0.65)));
   rough = mix(rough, float(0.62), snowW);
 
+  // Step 14e: Sinking Mire (blue of the volcanic map): black-brown wet mud with a glossy sheen and darker pools.
+  const mireW = smoothstep(0.05, 0.6, volc.b).toVar('mire');
+  const pools = smoothstep(0.45, 0.7, noise3(p.mul(1 / 1.3).add(vec3(3.1, 0.7, 5.3))));
+  col = mix(col, mix(vec3(0.075, 0.06, 0.04), vec3(0.035, 0.032, 0.022), pools), mireW);
+  rough = mix(rough, mix(float(0.3), float(0.12), pools), mireW);
+  pert = pert.mul(float(1).sub(mireW.mul(0.75)));
+
   // Seabed: pale sand on the flats, muddy on slopes, darker in deep water.
   const bedFlat = smoothstep(0.86, 0.95, c);
   const bed = float(1).sub(smoothstep(-1.4, -0.4, h));
