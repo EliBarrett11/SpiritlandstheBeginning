@@ -47,7 +47,7 @@ import { BUILD, COMBAT, ECONOMY, PATHING, WAR } from './economy';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
-import { LAND, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_MEND, SPELL_SICK, SPELL_SWIFT, SPELL_VEIL, SPELLS, Spells } from './spells';
+import { LAND, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELLS, Spells } from './spells';
 import { WOODPILE, isKinBuilt, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER } from './buildings';
 
 const N = GRID_N;
@@ -611,6 +611,10 @@ export interface Unit {
   fearT: number;
   fearPass: number;
   fearFrom: [number, number, number];
+  /** Spell book batch 4: the tick a Trance Song wears off (0: none; it fights for another tribe till then), and the
+   * tick a phantom (Mirror Spirit, Shadow Host) vanishes (0: a real person). */
+  tranceT: number;
+  phantomT: number;
 }
 
 /** Step 11a: a fireball in flight (two leave an Emberthrower's hands at once). */
@@ -1014,6 +1018,7 @@ export class Units {
       skySpear: (at, v) => this.skySpear(at, v),
       emberStone: (at, v) => this.emberStone(at, v),
       curse: (spell, v, at, r, until) => this.curse(spell, v, at, r, until),
+      mind: (spell, v, at) => this.mind(spell, v, at),
     }, this.terrain.villages.length);
     for (let v = 0; v < this.terrain.villages.length; v++) {
       this.busy.push(1); // step 12b: Kin work on their own, on by default
@@ -1122,7 +1127,7 @@ export class Units {
   /** A Spiritcaller is told to cast: refused with no charge; otherwise she walks into range (if she must). */
   private castOrder(id: number, spell: number, target: readonly number[]): void {
     const u = this.byId(id);
-    if (!u || u.type !== CALLER || u.state !== ALIVE || !(spell >= 0 && spell < SPELL_COUNT)) return;
+    if (!u || u.type !== CALLER || u.state !== ALIVE || u.phantomT || !(spell >= 0 && spell < SPELL_COUNT)) return;
     const T = this.spells.tribes[u.village];
     if (!T || T.charges[spell] <= 0 || !SPELLS[spell].ready) return;
     this.clearWork(u, false);
@@ -1571,6 +1576,125 @@ export class Units {
     return true;
   }
 
+  /** Spell book batch 4: the mind spells land. */
+  private mind(spell: number, v: number, at: readonly number[]): void {
+    const T = this.tickNo;
+    if (spell === SPELL_CALL) {
+      const r = unitsFromCm(LAND.call.radiusCm);
+      for (const u of this.list) if (u.role === ROLE_WANDERER && u.state === ALIVE && dist2(u.p, at) <= r * r) this.convert(u, v);
+    } else if (spell === SPELL_TRANCE) {
+      const r = unitsFromCm(LAND.trance.radiusCm);
+      for (const u of this.list) {
+        if (u.village === v || u.type === CALLER || u.role === ROLE_WANDERER || u.phantomT || !this.fightable(u) || dist2(u.p, at) > r * r) continue;
+        this.dropFight(u);
+        u.tranceT = T + LAND.trance.ticks;
+        u.tribe = v % 4;
+        u.disguisedAs = -1;
+      }
+    } else if (spell === SPELL_BIND) {
+      const r = unitsFromCm(LAND.bind.pickCm);
+      let best: Unit | undefined, bd = r * r;
+      for (const u of this.list) {
+        if (u.village === v || u.type === CALLER || u.role === ROLE_WANDERER || u.phantomT || !this.fightable(u)) continue;
+        const d = dist2(u.p, at);
+        if (d < bd || (d === bd && best && u.id < best.id)) {
+          bd = d;
+          best = u;
+        }
+      }
+      if (best) this.convert(best, v);
+    } else if (spell === SPELL_MIRROR) {
+      const spot = this.placesAround(onSphere(at), 1)[0];
+      if (!spot) return;
+      const [p, point] = spot;
+      const c = this.list.find((u) => u.type === CALLER && u.village === v && !u.phantomT);
+      const h = c ? c.h : scaleTo(tangent(this.basis(p)[0], p), Q);
+      const m = this.newUnit(v, p, [h[0], h[1], h[2]], point, false, CALLER);
+      m.phantomT = T + LAND.mirror.ticks;
+    } else if (spell === SPELL_HOST) {
+      const H = LAND.host;
+      let k = 0;
+      for (const [p, point] of this.placesAround(onSphere(at), H.shield + H.ember)) {
+        const e = this.basis(p);
+        const u = this.newUnit(v, p, scaleTo(tangent(e[0], p), Q), point, false);
+        u.role = k++ < H.shield ? ROLE_SHIELD : ROLE_EMBER;
+        u.hp = this.hpMax(u);
+        u.phantomT = T + H.ticks;
+      }
+    }
+  }
+
+  /** Out of any fight, work or chant (a mind spell takes it). */
+  private dropFight(u: Unit): void {
+    if (u.chant && u.role === ROLE_SINGER) this.stopChant(u);
+    if (u.listen) {
+      u.listen = 0;
+      u.listenT = 0;
+    }
+    u.foeU = u.foeB = u.fireB = 0;
+    u.auto = false;
+    u.acting = false;
+    if (u.type === KIN && !isWarrior(u)) {
+      this.clearWork(u, true);
+      this.stopAct(u);
+      this.leaveLife(u);
+    }
+    u.order = ORDER_NONE;
+    this.setTarget(u, u.p);
+  }
+
+  /** Joins village v for good (a Truthsinger's convert, Soul Bind, Call of Kin): a Wanderer becomes a Kin. */
+  private convert(f: Unit, v: number): void {
+    this.dropFight(f);
+    if (f.role === ROLE_WANDERER) f.role = ROLE_KIN;
+    f.tribe = v % 4;
+    f.village = v;
+    f.tranceT = 0;
+    f.disguisedAs = -1;
+    f.converted = this.tickNo;
+    f.homeId = 0;
+    f.lodge = 0;
+    f.hutId = 0;
+    const c = this.villagePos(v % this.terrain.villages.length);
+    f.home[0] = c[0]; f.home[1] = c[1]; f.home[2] = c[2];
+    this.conversions++;
+    if (f.type === KIN && !isWarrior(f)) this.goLife(f);
+    else this.setPost(f, f.p);
+  }
+
+  /** Each tick for one in a trance: fights the nearest enemy of its new side; when it wears off, back to its own. */
+  private tranceTick(u: Unit): void {
+    const T = this.tickNo;
+    if (u.tranceT <= T) {
+      u.tranceT = 0;
+      u.tribe = u.village % 4;
+      this.dropFight(u);
+      if (u.type === KIN && !isWarrior(u)) this.goLife(u);
+      return;
+    }
+    if (!u.foeU && !u.foeB && (T + u.id) % COMBAT.scanTicks === 0) {
+      const f = this.nearestEnemy(u, u.p, unitsFromCm(COMBAT.scanCm));
+      if (f) this.autoFight(u, f);
+    }
+  }
+
+  /** A phantom is gone (hit, or its time is up): no body. */
+  private vanish(u: Unit): void {
+    this.clearWork(u, true);
+    this.leaveLife(u);
+    this.stopAct(u);
+    this.leaveWar(u);
+    u.foeU = u.foeB = u.fireB = 0;
+    u.order = ORDER_NONE;
+    u.speed = 0;
+    u.walking = false;
+    u.hp = 0;
+    u.state = DROWNED;
+    u.stateT = 1;
+    this.pops.push({ p: [u.p[0], u.p[1], u.p[2]], at: this.tickNo });
+    if (this.pops.length > 32) this.pops.shift();
+  }
+
   /** Rushing Tide: a building standing in the water loses `hurt` health steps. */
   private floodHurt(flooded: (pt: number) => boolean, hurt: number): void {
     for (const b of this.buildings.list) {
@@ -1794,7 +1918,7 @@ export class Units {
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
       chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, douse: 0,
       flyN: UNIT_RULES.flyTicks, downN: UNIT_RULES.downTicks, knock: 0, fallCm: 0, deathBack: false, fightAt: [0, 0, 0],
-      feverT: 0, swiftT: 0, veilT: 0, sickT: 0, fearT: 0, fearPass: 0, fearFrom: [0, 0, 0],
+      feverT: 0, swiftT: 0, veilT: 0, sickT: 0, fearT: 0, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0,
     };
     this.list.push(u);
     return u;
@@ -4477,7 +4601,7 @@ export class Units {
     u.stateT = UNIT_RULES.drownTicks;
     u.hp = 0;
     u.listen = 0;
-    if (u.type === CALLER) this.callerDied(u);
+    if (u.type === CALLER && !u.phantomT) this.callerDied(u);
   }
 
   /** Thrown, down, dead and drowned units: the throw, landing, getting up, and removal. Before moving. */
@@ -4504,7 +4628,7 @@ export class Units {
           u.state = DEAD;
           u.stateT = RU.deadTicks;
           u.hp = 0;
-          if (u.type === CALLER) this.callerDied(u);
+          if (u.type === CALLER && !u.phantomT) this.callerDied(u);
         } else {
           u.state = DOWN;
           u.stateT = u.downN;
@@ -5743,6 +5867,8 @@ export class Units {
   readonly balls: Ball[] = [];
   private readonly blows: Blow[] = [];
   readonly impacts: Impact[] = [];
+  /** Spell book batch 4: phantoms that vanished (where, when), for the view's puff. */
+  readonly pops: Impact[] = [];
   conversions = 0;
   private nextBall = 1;
   /** Spiritcallers coming back: village and tick. */
@@ -5962,6 +6088,7 @@ export class Units {
   /** Damage to a unit from an attacker (null: fire, a fall). Its death, a Truthsinger's chant interrupted, a Kin's answer. */
   private hurtUnit(t: Unit, dmg: number, from: Unit | null, src: readonly number[]): void {
     if (!(this.fightable(t) || t.state === FLYING) || dmg <= 0) return;
+    if (t.phantomT) return this.vanish(t);
     if (this.spells.zones.length && this.spells.inZone(SPELL_HAVEN, t.village, t.p)) dmg = Math.max(1, Math.trunc((dmg * LAND.haven.keepPct) / 100));
     t.hp -= dmg;
     t.hurt = this.tickNo;
@@ -6002,7 +6129,7 @@ export class Units {
     u.state = DEAD;
     u.stateT = COMBAT.bodyTicks;
     u.deathBack = back;
-    if (u.type === CALLER) this.callerDied(u);
+    if (u.type === CALLER && !u.phantomT) this.callerDied(u);
   }
 
   private callerDied(u: Unit): void {
@@ -6167,7 +6294,7 @@ export class Units {
     u.swingKind = shove ? 2 : this.rng.nextInt(2);
     if (shove) u.shoveAt = T + COMBAT.shoveTicks;
     const base = shove ? COMBAT.shoveDmg[k === ROLE_SHIELD ? 1 : 0] : k < 0 ? COMBAT.callerDmg : COMBAT.meleeDmg[k] ?? COMBAT.meleeDmg[0];
-    const dmg = fever ? Math.trunc((base * LAND.fever.dmgPct) / 100) : base;
+    const dmg = u.phantomT ? 0 : fever ? Math.trunc((base * LAND.fever.dmgPct) / 100) : base;
     u.nextSwing = T + pace((k < 0 ? COMBAT.callerTicks : COMBAT.meleeTicks[k] ?? 12) + this.rng.nextInt(4));
     this.blows.push({ from: u.id, to: foe ? foe.id : 0, b: foe ? 0 : (b as Building).id, at: T + COMBAT.meleeLand, dmg, shove });
   }
@@ -6186,7 +6313,7 @@ export class Units {
     const side = scaleTo(crossR(u.p, dir), unitsFromCm(COMBAT.twinCm));
     for (const s of [-1, 1]) {
       const to = onSphere([aim[0] + s * side[0], aim[1] + s * side[1], aim[2] + s * side[2]]);
-      this.balls.push({ id: this.nextBall++, owner: u.id, tribe: u.tribe, from: [u.p[0], u.p[1], u.p[2]], to, t0: T + COMBAT.fireLeave, at: T + lead, side: s, pct: u.feverT > T ? LAND.fever.dmgPct : 100 });
+      this.balls.push({ id: this.nextBall++, owner: u.id, tribe: u.tribe, from: [u.p[0], u.p[1], u.p[2]], to, t0: T + COMBAT.fireLeave, at: T + lead, side: s, pct: u.phantomT ? 0 : u.feverT > T ? LAND.fever.dmgPct : 100 });
     }
   }
 
@@ -6213,7 +6340,7 @@ export class Units {
       // The shield takes half off a fireball from the front.
       if (t.role === ROLE_SHIELD && dot([ball.from[0] - t.p[0], ball.from[1] - t.p[1], ball.from[2] - t.p[2]], t.h) > 0) dmg = Math.trunc((dmg * (100 - COMBAT.shieldPct)) / 100);
       this.hurtUnit(t, dmg, owner && owner.state === ALIVE ? owner : null, ball.from);
-      if (t.state === ALIVE || t.state === DOWN) {
+      if ((t.state === ALIVE || t.state === DOWN) && ball.pct > 0) {
         const kn = unitsFromCm(COMBAT.knockCm[0]) + Math.trunc(((unitsFromCm(COMBAT.knockCm[1]) - unitsFromCm(COMBAT.knockCm[0])) * (sR - d)) / sR);
         this.knock(t, d < unitsFromCm(10) ? ball.from : c, kn);
       }
@@ -6222,7 +6349,8 @@ export class Units {
       if (!this.hittable(b)) continue;
       const r = this.bRadius(b) + unitsFromCm(50);
       if (dist2(this.info(b).c, c) > r * r) continue;
-      this.hurtBuilding(b, (COMBAT.ballDmg + COMBAT.ballSplash) * COMBAT.ballBuilding);
+      if (!ball.pct) continue;
+      this.hurtBuilding(b, Math.trunc(((COMBAT.ballDmg + COMBAT.ballSplash) * COMBAT.ballBuilding * ball.pct) / 100));
       if (isKinBuilt(b.type)) this.buildings.apply({ kind: 'burn', id: b.id });
     }
   }
@@ -6393,6 +6521,12 @@ export class Units {
       if (this.spells.zones.length && u.hp < this.hpMax(u) && this.spells.inZone(SPELL_MEND, u.village, u.p))
         u.hp = Math.min(this.hpMax(u), u.hp + Math.trunc((this.hpMax(u) + LAND.mend.ticks - 1) / LAND.mend.ticks));
       if (u.sickT && this.spells.zones.length && this.spells.inZone(SPELL_MEND, u.village, u.p)) u.sickT = 0;
+      // Spell book batch 4: phantoms vanish when their time is up; a trance runs its course.
+      if (u.phantomT && T >= u.phantomT) {
+        this.vanish(u);
+        continue;
+      }
+      if (u.tranceT) this.tranceTick(u);
       // Spell book batch 3: sickness and panic.
       if ((u.sickT > T || u.fearT > T) && this.curseTick(u)) continue;
       if (u.listen) {
@@ -6509,7 +6643,7 @@ export class Units {
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
       mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
       mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.douse); mix(u.knock); mix(u.fallCm); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
-      mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.sickT); mix(u.fearT); mix(u.fearPass);
+      mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.sickT); mix(u.fearT); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT);
     }
     mix(this.balls.length);
     for (const b of this.balls) { mix(b.id); mix(b.to[0]); mix(b.to[1]); mix(b.to[2]); mix(b.at); }

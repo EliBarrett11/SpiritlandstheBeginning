@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
-import { ALIVE, CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHIELD } from '../sim/units';
+import { ALIVE, CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHIELD, ROLE_WANDERER } from '../sim/units';
 import { SPELLS, SPELL_COUNT, SPELL_STAR } from '../sim/spells';
 import { SPHERE_UNITS } from '../sim/cube';
 import { LODGE_EMBER, LODGE_SHIELD } from '../sim/buildings';
@@ -187,6 +187,10 @@ export class SpellTestRange {
         const c = centre();
         if (c) W.issue({ kind: 'spawnAt', village: 0, target: c, count: RANGE.squad, role: ROLE_SHIELD });
       }, 'Six of your Shieldbearers at the middle of the screen (for blessings).'),
+      row('Wanderers here', () => {
+        const c = centre();
+        if (c) W.issue({ kind: 'spawnAt', village: 1, target: c, count: RANGE.squad, role: ROLE_WANDERER });
+      }, 'Six Wanderers (no tribe) at the middle of the screen (for Call of Kin).'),
       row('Rival Embers here', () => {
         const c = centre();
         if (c) W.issue({ kind: 'spawnAt', village: 1, target: c, count: 4, role: ROLE_EMBER });

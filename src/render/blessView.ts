@@ -13,7 +13,7 @@ import type { FireSource } from './fireLight';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { ALIVE, DOWN } from '../sim/units';
-import { LAND, SPELL_FEVER, SPELL_HAVEN, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_SICK, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD } from '../sim/spells';
+import { LAND, SPELL_BIND, SPELL_CALL, SPELL_HOST, SPELL_MIRROR, SPELL_TRANCE, SPELL_FEVER, SPELL_HAVEN, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_SICK, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD } from '../sim/spells';
 
 const COL: Record<number, [THREE.Color, THREE.Color]> = {
   [SPELL_FEVER]: [new THREE.Color(3.2, 0.7, 0.25), new THREE.Color(0.5, 0.05, 0.02)],
@@ -25,7 +25,14 @@ const COL: Record<number, [THREE.Color, THREE.Color]> = {
   [SPELL_HUSH]: [new THREE.Color(1.1, 0.6, 2.2), new THREE.Color(0.15, 0.05, 0.3)],
   [SPELL_SICK]: [new THREE.Color(1.4, 1.8, 0.3), new THREE.Color(0.2, 0.25, 0.02)],
   [SPELL_HOWL]: [new THREE.Color(1.6, 0.2, 0.25), new THREE.Color(0.15, 0.0, 0.02)],
+  [SPELL_CALL]: [new THREE.Color(2.4, 2.2, 1.2), new THREE.Color(0.4, 0.3, 0.1)],
+  [SPELL_TRANCE]: [new THREE.Color(1.8, 0.8, 2.4), new THREE.Color(0.2, 0.05, 0.3)],
+  [SPELL_MIRROR]: [new THREE.Color(0.8, 1.6, 2.4), new THREE.Color(0.05, 0.2, 0.4)],
+  [SPELL_BIND]: [new THREE.Color(2.4, 0.9, 1.8), new THREE.Color(0.3, 0.05, 0.2)],
+  [SPELL_HOST]: [new THREE.Color(0.7, 1.2, 2.2), new THREE.Color(0.05, 0.1, 0.3)],
 };
+const SHADE0 = new THREE.Color(0.25, 0.3, 0.4);
+const SHADE1 = new THREE.Color(0.12, 0.14, 0.2);
 const BOLT0 = new THREE.Color(4, 5, 7);
 const BOLT1 = new THREE.Color(0.6, 0.8, 1.6);
 const SICK0 = new THREE.Color(0.35, 0.4, 0.12);
@@ -45,6 +52,9 @@ export class BlessView {
   private breakSeen = -1;
   private spearSeen = 0;
   private stoneSeen = 0;
+  private popSeen = -1;
+  /** Whose phantoms show their shimmer (the player's village; the other side sees them as real). */
+  viewer = 0;
   private readonly bolts: { at: THREE.Vector3; t: number }[] = [];
   private readonly flashes: { at: THREE.Vector3; t: number }[] = [];
   private readonly v = new THREE.Vector3();
@@ -125,7 +135,8 @@ export class BlessView {
     for (const u of this.world.units.list) {
       if (u.state !== ALIVE && u.state !== DOWN) continue;
       const fev = u.feverT > tick, sw = u.swiftT > tick, ve = u.veilT > tick, sick = u.sickT > tick, fear = u.fearT > tick;
-      if (!fev && !sw && !ve && !sick && !fear) continue;
+      const tr = u.tranceT > tick, ph = u.phantomT > 0 && u.village === this.viewer;
+      if (!fev && !sw && !ve && !sick && !fear && !tr && !ph) continue;
       const p = this.onGround(u.p, this.v, 0.9);
       const up = this.w.copy(p).normalize();
       if (fev && Math.random() < dt * 10) {
@@ -142,6 +153,16 @@ export class BlessView {
         fire.puffs(p, 1, 0.3, 0.35, 1.8, SICK0, SICK1, 0.05, 0.2);
         const [a, b] = COL[SPELL_SICK];
         fire.glow(p, up.clone().multiplyScalar(0.5), 0.03, 1.2, a, b, 0.1, 0.5);
+      }
+      if (tr && Math.random() < dt * 8) {
+        const [a, b] = COL[SPELL_TRANCE];
+        const t = performance.now() / 300 + u.id;
+        const q = p.clone().addScaledVector(up, 1.1).add(new THREE.Vector3(Math.cos(t), Math.sin(t), Math.cos(t * 0.7)).multiplyScalar(0.25));
+        fire.glow(q, up.clone().multiplyScalar(0.2), 0.04, 0.7, a, b, 0, 1);
+      }
+      if (ph && Math.random() < dt * 10) {
+        const [a, b] = COL[SPELL_HOST];
+        fire.glow(p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 0.6)), up.clone().multiplyScalar(0.3), 0.03, 0.9, a, b, 0.2, 0.8);
       }
       if (fear && Math.random() < dt * 6) fire.puffs(p.clone().addScaledVector(up, 0.6), 1, 0.25, 0.3, 0.9, DREAD0, DREAD1, 0.3, 0.6);
     }
@@ -187,6 +208,16 @@ export class BlessView {
       const e1 = new THREE.Vector3(0, 1, 0).cross(up).normalize();
       fire.throw(to.clone().addScaledVector(up, 40).addScaledVector(e1, 14), to, fall);
     }
+    // A phantom gone: a puff of grey-blue smoke and a few motes.
+    for (const pp of this.world.units.pops) {
+      if (pp.at <= this.popSeen) continue;
+      const at = this.onGround(pp.p, new THREE.Vector3(), 0.9);
+      fire.puffs(at, 8, 0.4, 0.6, 1.4, SHADE0, SHADE1, 0.4, 0.6);
+      const [a, b] = COL[SPELL_HOST];
+      for (let i = 0; i < 16; i++) fire.glow(at, new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(3), 0.04, 0.8, a, b, 0.5, 1.5);
+    }
+    const pops = this.world.units.pops;
+    if (pops.length) this.popSeen = Math.max(this.popSeen, pops[pops.length - 1].at);
     // Breaks on a ward: a bright flash.
     for (const b of S.breaks) {
       if (b.tick <= this.breakSeen) continue;

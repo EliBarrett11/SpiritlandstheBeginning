@@ -43,7 +43,7 @@ const run = (w: World, n: number, each?: () => void): void => {
 
 describe('step 14e: Earthshake and Sinking Mire', () => {
   it('the two spells are in the table, chargeable like the rest', () => {
-    expect(SPELL_COUNT).toBe(24);
+    expect(SPELL_COUNT).toBe(29);
     expect(SPELL_NAMES[SPELL_QUAKE]).toBe('Earthshake');
     expect(SPELL_NAMES[SPELL_MIRE]).toBe('Sinking Mire');
     const w = matchWorld();

@@ -49,7 +49,13 @@ export const SPELL_SPEAR = 20;
 export const SPELL_EMBERS = 21;
 export const SPELL_SICK = 22;
 export const SPELL_HOWL = 23;
-export const SPELL_COUNT = 24;
+/** Spell book batch 4, mind: Call of Kin, Trance Song, Mirror Spirit, Soul Bind, Shadow Host. */
+export const SPELL_CALL = 24;
+export const SPELL_TRANCE = 25;
+export const SPELL_MIRROR = 26;
+export const SPELL_BIND = 27;
+export const SPELL_HOST = 28;
+export const SPELL_COUNT = 29;
 
 /**
  * Spell book: the pages of the spell bar (each at most 6 spells, keys Q W E R T Y on the open page).
@@ -123,6 +129,16 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'Enemies within 8 m sicken: they lose health slowly until 60 s after the cast and pass it to their own people they stand beside. Mending Rain cures it.' },
   { name: 'Dread Howl', cost: 250, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '☠',
     effect: 'Enemies within 10 m panic and run for 12 s, dropping what they were doing; each can pass the panic once to one of their own beside them.' },
+  { name: 'Call of Kin', cost: 150, max: 3, rangeCm: 3000, castTicks: 15, big: false, page: 4, ready: true, icon: -1, mark: '☼',
+    effect: 'Wanderers within 10 m of the target join your tribe and walk to your village.' },
+  { name: 'Trance Song', cost: 350, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 4, ready: true, icon: -1, mark: '♫',
+    effect: 'Enemy people within 6 m (never a Spiritcaller) fight for you for 30 s, then go back to their own side.' },
+  { name: 'Mirror Spirit', cost: 150, max: 2, rangeCm: 2500, castTicks: 10, big: false, page: 4, ready: true, icon: -1, mark: '⚇',
+    effect: 'A phantom copy of your Spiritcaller appears at the target for 40 s. Send it where you like; enemies take it for her; one hit and it is gone. It cannot cast.' },
+  { name: 'Soul Bind', cost: 400, max: 1, rangeCm: 2000, castTicks: 30, big: true, page: 4, ready: true, icon: -1, mark: '∞',
+    effect: 'The enemy person nearest the target (within 4 m, never a Spiritcaller) joins your tribe for good.' },
+  { name: 'Shadow Host', cost: 400, max: 1, rangeCm: 2500, castTicks: 30, big: true, page: 4, ready: true, icon: -1, mark: '♞',
+    effect: 'Eight phantom warriors (5 Shieldbearers, 3 Emberthrowers) appear at the target for 40 s under your orders. Enemies fight them, but they do no harm; one hit and each is gone.' },
 ];
 export const SPELL_NAMES: readonly string[] = SPELLS.map((s) => s.name);
 
@@ -189,6 +205,14 @@ export const LAND = {
   embers: { radiusCm: 1000, lastTicks: 80, everyTicks: 2, fallTicks: 10, hitCm: 200, dmg: 25, knockCm: 150, hurt: 40 },
   sick: { radiusCm: 800, ticks: 600, everyTicks: 20, dmg: 3, passCm: 200 },
   howl: { radiusCm: 1000, ticks: 120, passCm: 250 },
+  /** Spell book batch 4. Call of Kin: Wanderers within radiusCm. Trance Song: enemies within radiusCm for ticks.
+   * Mirror Spirit and Shadow Host: phantoms for ticks (the host: shield + ember warriors). Soul Bind: the enemy
+   * nearest the target within pickCm. */
+  call: { radiusCm: 1000 },
+  trance: { radiusCm: 600, ticks: 300 },
+  mirror: { ticks: 400 },
+  bind: { pickCm: 400 },
+  host: { ticks: 400, shield: 5, ember: 3 },
   /** Ground steeper than this (cm of rise per metre: about 40 degrees) uproots a tree. */
   treeSteepCmPerM: 85,
   /** Trees on ground below this (cm) are uprooted (under water). */
@@ -294,6 +318,8 @@ export interface SpellHost {
   emberStone(at: readonly number[], village: number): void;
   /** Spell book batch 3: Wasting Fever (sick) or Dread Howl (afraid) on the enemies of `village` within r of `at`. */
   curse(spell: number, village: number, at: readonly number[], r: number, until: number): void;
+  /** Spell book batch 4: a mind spell (Call of Kin, Trance Song, Mirror Spirit, Soul Bind, Shadow Host) lands. */
+  mind(spell: number, village: number, at: readonly number[]): void;
   /** Spell book: flooded buildings take hurt (health steps) where any of their points is under the tide. */
   floodHurt(flooded: (pt: number) => boolean, hurt: number): void;
 }
@@ -525,6 +551,12 @@ export class Spells {
       const C = spell === SPELL_SICK ? LAND.sick : LAND.howl;
       this.zones.push({ id: this.nextId++, spell, village, at: [at[0], at[1], at[2]], r: unitsCm(C.radiusCm), t0: this.tick, until: this.tick + 20 });
       this.host.curse(spell, village, at, unitsCm(C.radiusCm), this.tick + C.ticks);
+      return null;
+    }
+    if (spell >= SPELL_CALL && spell <= SPELL_HOST) {
+      const r = spell === SPELL_CALL ? LAND.call.radiusCm : spell === SPELL_TRANCE ? LAND.trance.radiusCm : 300;
+      this.zones.push({ id: this.nextId++, spell, village, at: [at[0], at[1], at[2]], r: unitsCm(r), t0: this.tick, until: this.tick + 20 });
+      this.host.mind(spell, village, at);
       return null;
     }
     const B = BLESS[spell];

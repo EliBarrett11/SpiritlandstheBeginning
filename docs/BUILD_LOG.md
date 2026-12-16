@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Spell book, batches 0 to 3: Spell Test Range, land spells, blessings, strikes (2026-12-16, cloud)
+## Spell book, batches 0 to 4: Spell Test Range, land, blessings, strikes, mind (2026-12-16, cloud)
 
 **Branch `claude/project-thread-g4v3hl`** (on top of 14e with `claude/15a-rival-ai` merged in, so 11a fights and the rival are here). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Nothing here goes live until Elliott has tried every spell in the range. Plan, names and open questions: https://claude.ai/artifact/JnTm4z1xFKpiYxcKW7NgJb
 
@@ -55,6 +55,21 @@ Newest entry at the top.
 - Rules: `SpellHost.skySpear/emberStone/curse` in `units.ts`; `Spells.spears/rains/stones` (rains and stones in the checksum); `Unit.sickT/fearT/fearPass` (checksum); `curseTick` runs in the fight loop.
 - Looks (`blessView.ts`): a jagged bolt from 70 m up with a blinding flash and sparks; stones are burning balls falling from the sky (the fireball code) that burst where they land; sickly yellow-green motes on sick people, dark wisps over panicking ones.
 - Tests: `test/spellbook3.test.ts` (5).
+
+**Batch 4: five mind spells** (ids 24-28, Mind page):
+
+| | cost / charges | does |
+|---|---|---|
+| Call of Kin | 150 / 3 | Wanderers within 10 m become your Kin and go to your village |
+| Trance Song | 350 / 2 | enemies within 6 m (never Spiritcallers) switch sides for 30 s: they turn on the nearest of their own, then go back (their home stays theirs) |
+| Mirror Spirit | 150 / 2 | a phantom Spiritcaller at the target for 40 s; you can select and move it; enemies attack it; any hit and it vanishes; it cannot cast |
+| Soul Bind | 400 / 1 | the enemy nearest the target within 4 m (never a Spiritcaller) joins you for good |
+| Shadow Host | 400 / 1 | 5 phantom Shieldbearers and 3 phantom Emberthrowers at the target for 40 s under your orders; they swing and throw but do no damage; any hit and one vanishes |
+
+- Rules: `SpellHost.mind`; `Unit.tranceT` and `Unit.phantomT` (checksum); `convert` (shared by Call of Kin and Soul Bind), `tranceTick`, `vanish` (no body, `Units.pops` for the view). A phantom never brings the real Spiritcaller's respawn timer into play.
+- Looks: violet motes circling over entranced heads; a blue shimmer on your own phantoms (the other side sees them as real); a smoke puff when one vanishes; cast rings in each spell's colour.
+- Range panel: **Wanderers here**.
+- Tests: `test/spellbook4.test.ts` (6).
 
 **Tests.** New `test/spellbook2.test.ts` (10: each blessing, fireballs on a Ward, Hush, replay). New `test/spellbook.test.ts` (table, unlimited, not-ready refused, warp/spawnAt, replay) and `test/spellbook1.test.ts` (each spell's effect, determinism). Spell, wood, tree and purity tests pass. Full suite: see notes.
 
