@@ -967,6 +967,8 @@ async function boot(): Promise<void> {
         const u = world.units.list.find((x) => x.type === CALLER && x.village === v);
         return u ? { id: u.id, walking: u.walking, order: u.order, castTick: u.castTick, p: [...u.p] } : null;
       },
+      /** 15c, tools: Spirit Bolts in the air, Swarms and Whirlwinds at work. */
+      magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length }),
       select: (v = 0) => {
         kin.selected.clear();
         const id = world.units.list.find((u) => u.type === CALLER && u.village === v)?.id;

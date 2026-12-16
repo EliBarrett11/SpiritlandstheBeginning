@@ -4,6 +4,65 @@ Newest entry at the top.
 
 ---
 
+## Step 15c: Spirit Bolt, Stinging Swarm, Whirlwind (2026-12-16, cloud)
+
+**Cloud queue, step 8 of 8** (branch `claude/15c-three-spells`, on top of 15b). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Their icons were already in the U2 spell sheet.
+
+**What was built.**
+- **Rules (`src/sim/spells.ts` `MAGIC`, `src/sim/units.ts`).** Three spells that act on people and buildings, not the ground: `SPELL_BOLT` = 6, `SPELL_SWARM` = 7, `SPELL_WIND` = 8 (`SPELL_COUNT` is 9; `isLandSpell` tells them apart). They charge like the rest. A cast lands as a bolt, a swarm or a whirlwind (`Units.bolts`, `swarms`, `winds`, all in the checksum), which then plays out tick by tick.
+
+  | | Spirit Bolt | Stinging Swarm | Whirlwind |
+  |---|---|---|---|
+  | cost / charges | 60 / 4 | 160 / 3 | 320 / 2 |
+  | range, cast time | 28 m, 0.8 s | 25 m, 1.2 s | 30 m, 2.5 s |
+  | key | U | I | O |
+
+  - **Spirit Bolt.** It flies from her at 60 m/s and lands on the target. Everyone within 3 m takes up to 40 damage (less at the edge; a Kin has 60) and is thrown up to 5 m (the knock-down rolls from 11a). Buildings there are scorched (35).
+  - **Stinging Swarm.** A cloud 13 m across over the spot for 12 s. Everyone in it takes 3 damage every half second: 72 over the whole swarm, so a Kin that stays dies. Kin (not those fighting) run from it.
+  - **Whirlwind.** It starts at the target and travels on, away from her, for 12 s (about 26 m), keeping to the planet's surface. Every 0.4 s:
+    - everyone within 3.8 m takes 10 damage and is thrown 9 m;
+    - trees there are torn up;
+    - buildings there take 25 every 2 s.
+  - Friendly fire is on for all three, as for every spell. Whoever casts, the damage counts as from no one, so it starts no fights.
+- **Drawing (`src/render/spellView.ts`).**
+  - **Spirit Bolt:** a turquoise head on a low arc, with a trail of spirit motes and its own light, bursting into motes and dust where it lands.
+  - **Stinging Swarm:** a restless haze of tiny dark specks over the spot.
+  - **Whirlwind:** dust rising round a widening column.
+- **Interface.**
+  - Keys **U**, **I** and **O** while your Spiritcaller is selected (the debug practice dummy on U steps aside then).
+  - Icons are U2 places 4, 5 and 6.
+  - Targeting ghosts: the bolt's and swarm's circles, and the whirlwind's path from the target on.
+
+**Tests.**
+- New `test/spells15c.test.ts` (5):
+  - nine spells, and the three are not land spells;
+  - Spirit Bolt flies, lands, spends a charge and hurts who stands there;
+  - Stinging Swarm stings, Kin run from it, and it is gone after 12 s;
+  - Whirlwind travels on about 26 m and tears up trees;
+  - all three replay the same.
+- Full `npm test` with `CI=1`: 47 files, 337 tests, then the 3 timed files. One 14e test fixed for the new count: it now expects at least 6 spells, and charges for every spell. After that fix, that file passes (5 of 5).
+
+**Perf.** Not run (no real GPU). Per frame while a spell plays: up to 4 motes and a light a bolt, about 10 specks a swarm, about 14 dust puffs a whirlwind, all in the existing particle systems.
+
+**Shots** (`docs/shots/step-15c/`, software GPU, 1280 × 720):
+- `docs/shots/step-15c/bolt.png`, `swarm.png`, `whirlwind.png`: **the spell effects do not show on the software GPU.** A probe in the page confirmed the rules side: after the cast, the Swarm was live (`__game.spells.magicLive()` said swarms 1, 13 ticks after the order). The effects themselves are short-lived particles, and in these frames they did not appear. Two retakes were tried: the first with waits, the second stepping the rules by hand with `village.runTicks` (and `setSpeed(0)` to freeze a bolt mid-flight). I stopped there rather than loop. **Elliott: please check Spirit Bolt (U), Stinging Swarm (I) and Whirlwind (O) on the real GPU.** If they are faint or missing there, the next step will fix them first.
+- New tools hook: `__game.spells.magicLive()` gives the bolts, swarms and whirlwinds at work.
+
+**Notes for Elliott.**
+- Numbers to tune are in `SPELLS` and `MAGIC` (`src/sim/spells.ts`).
+- The computer rival does not cast these three yet (it uses Sinking Mire and Earthshake).
+- Seven spells are still to come, once their icons exist (art U3): Call of Kin, Mist Veil, Spirit Ward, Sky Spear, Trance Song, Night Raptor, Ember Rain.
+- `GAME_STEP` is `15c`.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 10 | 45 | 25 | 75 | 25 | 180 |
+
+- Wasted time: a test aimed the Whirlwind where there were no trees (the village is cleared 50 m round), and one run was lost to a wrong grid width in the test.
+- Also wasted: about 50 minutes of software-GPU shots that never caught the effects (three runs and a probe).
+
 ## Step 15b: match flow (2026-12-16, cloud)
 
 **Cloud queue, step 7 of 8** (branch `claude/15b-match-flow`, on top of 15a). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**.
