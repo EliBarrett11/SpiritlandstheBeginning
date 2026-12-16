@@ -35,6 +35,7 @@ import { SPHERE_UNITS, cubePos, pointIndex } from './sim/cube';
 import { Minimap, type MapDot } from './ui/minimap';
 import { FogMap } from './render/fogMap';
 import { EASY, HARD, NORMAL, Rival } from './ai/rival';
+import { MatchScreens } from './ui/matchScreens';
 import { TW } from './render/lodgeKit';
 import { TRIBE_DYES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
@@ -201,11 +202,34 @@ async function boot(): Promise<void> {
   const rivalParam = params.get('rival');
   const rivalVillage = startMode !== 'match' || rivalParam === 'off' || (spellTestOn && rivalParam === null) || rivalParam === '0' || standInCount === 0 ? -1 : Math.max(1, Math.min(world.terrain.villages.length - 1, Number(rivalParam ?? 1) | 0));
   const aiLevel = ({ easy: EASY, normal: NORMAL, hard: HARD } as Record<string, number>)[params.get('ai') ?? 'normal'] ?? NORMAL;
-  const rival = rivalVillage > 0 ? new Rival(world, rivalVillage, aiLevel, 0) : null;
+  let rival: Rival | null = null;
   budget.register('Rival', 0.3);
+  // Step 15b: the match's screens. The title shows on a plain visit (no ?start=, no ?title=0); the rules wait behind it
+  // until Begin, which picks the rival's difficulty. Tools and shots (?start=match) begin at once.
+  const matchMode = startMode === 'match' && !viewMode && !unitView;
+  const showTitle = matchMode && !spellTestOn && !params.has('start') && params.get('title') !== '0'; // the Spell Test Range opens straight in
+  const beginMatch = (level: number): void => {
+    if (rivalVillage > 0) rival = new Rival(world, rivalVillage, level, 0);
+    if (rivalVillage > 0) world.issue({ kind: 'startMatch', villages: [0, rivalVillage] });
+    screens?.showChip(true);
+  };
+  const leaveUrl = (): string => {
+    const u = new URL(location.href);
+    u.searchParams.delete('start');
+    u.searchParams.delete('title');
+    return u.toString();
+  };
+  const screens = matchMode ? new MatchScreens({
+    begin: (level) => beginMatch(level),
+    pause: () => {},
+    speed: () => {},
+    restart: () => location.reload(),
+    leave: () => { location.href = leaveUrl(); },
+  }) : null;
   /** One rules tick, the rival thinking first (its commands go in like a player's). */
   const stepWorld = (): void => {
-    if (rival) budget.measure('Rival', () => rival.step());
+    const r = rival;
+    if (r) budget.measure('Rival', () => r.step());
     world.step();
   };
   if (startMode === 'match') {
@@ -766,7 +790,7 @@ async function boot(): Promise<void> {
       return;
     }
     // Step 10b: practice dummies: U a straw dummy at the cursor, Shift+U a Kin-dummy (sits for a chant), Alt+U clears.
-    if (e.code === 'KeyU' && !viewMode && !unitView) {
+    if (e.code === 'KeyU' && !viewMode && !unitView && spellInput.caster() === null) {
       if (e.altKey) world.issue({ kind: 'clearDummies' });
       else {
         const g = cam.screenToGround(pointer.x, pointer.y);
@@ -817,6 +841,7 @@ async function boot(): Promise<void> {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     // Step 14e: T and Y are spells while your Spiritcaller is selected.
     if ((e.code === 'KeyT' || e.code === 'KeyY') && spellInput.caster() !== null) return;
+    // (Step 15c: U I O are spells too while she is selected; U's practice dummies are debug keys, behind `.)
     if (e.code === 'KeyT' && !(debugKeys() && (callerSelected().length || warriorSelected().length))) {
       day.evening = false;
       setClock(day.hour, world.clock.rate ? 0 : RATE_DAY);
@@ -981,6 +1006,13 @@ async function boot(): Promise<void> {
   Object.defineProperty(w, '__perf', { get: () => ({ ...stats.snapshot(), gpuInfo, tick: world.tick, checksum: world.checksum() }) });
   w.__game = {
     /** Step 12a: spells for the tools: fill a tribe, select its Spiritcaller, cast (target: a unit direction), state, costs. */
+    /** Step 15b, tools: the match (sides, out, winner, tallies), the screens, and ending it now for a shot. */
+    match: {
+      info: () => ({ sides: [...world.match.sides], outAt: [...world.match.outAt], winner: world.match.winner, endedAt: world.match.endedAt, tally: world.match.tally.map((t) => ({ ...t })), title: screens?.titleShown ?? false, paused: screens?.paused ?? false, speed: screens?.speedX ?? 1 }),
+      begin: (level = 1) => { if (screens?.titleShown) (document.querySelector('.match-title .match-go') as HTMLButtonElement | null)?.click(); else beginMatch(level); },
+      pause: (on: boolean) => screens?.setPaused(on),
+      speed: (x: number) => screens?.setSpeed(x),
+    },
     spells: {
       fill: (v = 0) => world.issue({ kind: 'fillSpells', village: v }),
       charge: (v: number, s: number, on: boolean) => world.issue({ kind: 'spellCharge', village: v, spell: s, on }),
@@ -989,6 +1021,8 @@ async function boot(): Promise<void> {
         const u = world.units.list.find((x) => x.type === CALLER && x.village === v);
         return u ? { id: u.id, walking: u.walking, order: u.order, castTick: u.castTick, p: [...u.p] } : null;
       },
+      /** 15c, tools: Spirit Bolts in the air, Swarms and Whirlwinds at work. */
+      magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length }),
       select: (v = 0) => {
         kin.selected.clear();
         const id = world.units.list.find((u) => u.type === CALLER && u.village === v)?.id;
@@ -1642,6 +1676,17 @@ async function boot(): Promise<void> {
     (window as unknown as { __warmupMs?: number }).__warmupMs = Math.round(ms);
   }
 
+  // Step 15b: the title waits in front of the village (two ticks run so the village stands behind it), or the match
+  // begins at once.
+  if (showTitle && screens) {
+    stepWorld();
+    stepWorld();
+    screens.showTitle(aiLevel);
+  } else if (matchMode) beginMatch(aiLevel);
+  /** The rules' pace: 0 behind the title, while paused or at the end; else the chosen game speed. */
+  const matchRate = (): number => (!screens ? 1 : screens.titleShown || screens.paused ? 0 : screens.speedX);
+  let endShown = false;
+
   renderer.setAnimationLoop((time: number) => {
     framesDrawn++;
     const now = time;
@@ -1650,7 +1695,7 @@ async function boot(): Promise<void> {
     const dts = Math.min(dt, 100) / 1000;
 
     const t0 = performance.now();
-    accumulator += Math.min(dt, 250) * simSpeed;
+    accumulator += Math.min(dt, 250) * simSpeed * matchRate();
     let ticks = 0;
     while (accumulator >= TICK_MS && ticks < MAX_TICKS_PER_FRAME) {
       const tt = performance.now();
@@ -1982,6 +2027,23 @@ async function boot(): Promise<void> {
     post.render();
     // Step 9b: the selection panel's portrait (a few times a second, after the main view: the same poses).
     budget.measure('Portrait', () => portrait.update(orders.firstId, orders.hud.portraitShown, dts));
+    // Step 15b: the match clock and her return on the chip; the end screen once someone has won.
+    if (screens && world.match.sides.length) {
+      const back = world.units.callerReturn(PLAYER_VILLAGE);
+      screens.update(world.tick, back >= 0 ? `Spiritcaller returns in ${Math.ceil(back / 10)} s` : '');
+      const M = world.match;
+      if (M.endedAt >= 0 && !endShown) {
+        endShown = true;
+        const me = M.sides.indexOf(PLAYER_VILLAGE);
+        const order = [me, ...M.sides.map((_, k) => k).filter((k) => k !== me)];
+        screens.showEnd({
+          result: M.winner === PLAYER_VILLAGE ? 'win' : M.winner === -2 ? 'draw' : 'lose',
+          ticks: M.endedAt,
+          names: order.map((k) => (k === me ? 'Your tribe' : 'Rival')),
+          tallies: order.map((k) => M.tally[k]),
+        });
+      }
+    }
     if (fogMap) {
       const tribe = PLAYER_VILLAGE % 4;
       const t0 = performance.now();

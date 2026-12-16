@@ -222,3 +222,28 @@ canvas { display: block; touch-action: none; }
   z-index: 30;
   text-shadow: 0 1px 2px #000;
 }
+
+/* Step 15b: the match's screens (title, pause, end) and the chip at the top right. */
+.match-screen { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(8, 6, 4, 0.35), rgba(8, 6, 4, 0.78)); }
+.match-title { background: radial-gradient(ellipse at center, rgba(8, 6, 4, 0.15), rgba(8, 6, 4, 0.7)); }
+.match-box { position: relative; min-width: 340px; max-width: 560px; padding: 1.4em 2em 1.5em; border-radius: 12px; text-align: center; font: 500 17px/1.35 'Palatino Linotype', 'Book Antiqua', Georgia, serif; color: #ead6ae; }
+.match-name { font-size: 54px; letter-spacing: .08em; line-height: 1; color: #f3e2bd; text-shadow: 0 2px 8px rgba(0, 0, 0, .8), 0 0 22px rgba(60, 220, 200, .18); }
+.match-sub { margin: .35em 0 .9em; font-style: italic; opacity: .82; letter-spacing: .06em; }
+.match-head { font-size: 34px; letter-spacing: .08em; margin-bottom: .2em; }
+.match-head.match-win { color: #f2d48a; text-shadow: 0 0 18px rgba(240, 200, 110, .35); }
+.match-head.match-lose { color: #c98d7a; }
+.match-label { margin: .9em 0 .4em; font-size: 14px; letter-spacing: .12em; text-transform: uppercase; opacity: .7; }
+.match-row { display: flex; gap: .6em; justify-content: center; flex-wrap: wrap; margin: .3em 0; }
+.match-btn { font: inherit; color: #ead6ae; background: linear-gradient(180deg, rgba(80, 54, 34, .95), rgba(44, 28, 18, .95)); border: 1px solid rgba(20, 12, 7, .9); border-radius: 7px; padding: .45em 1.2em; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255, 220, 160, .15); }
+.match-btn:hover { filter: brightness(1.18); }
+.match-btn.on { outline: 2px solid rgba(110, 230, 210, .65); outline-offset: 1px; }
+.match-go { margin: 1em auto .2em; display: block; font-size: 20px; padding: .5em 2.4em; }
+.match-row .match-go { margin: 0; font-size: inherit; padding: .45em 1.6em; font-weight: 600; }
+.match-hint { margin-top: 1em; font-size: 13px; opacity: .65; }
+.match-table { margin: .6em auto .4em; border-collapse: collapse; font-size: 15px; }
+.match-table th { padding: .2em .9em; font-weight: 600; letter-spacing: .04em; border-bottom: 1px solid rgba(234, 214, 174, .25); }
+.match-table td { padding: .2em .9em; text-align: left; }
+.match-table td.num { text-align: center; font-variant-numeric: tabular-nums; }
+.match-chip { top: 0; right: 12px; display: flex; align-items: center; gap: .5em; padding: .25em .7em .3em; border-top: none; border-radius: 0 0 10px 10px; }
+.match-chip-btn { font: inherit; color: inherit; background: none; border: 1px solid rgba(234, 214, 174, .25); border-radius: 5px; padding: 0 .45em; cursor: pointer; }
+.match-chip-note { font-variant-numeric: tabular-nums; opacity: .9; white-space: nowrap; }

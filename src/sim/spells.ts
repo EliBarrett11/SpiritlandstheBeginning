@@ -24,7 +24,7 @@ export const SPELL_MOUNTAIN = 3;
 export const SPELL_QUAKE = 4;
 /** Step 14e: a patch of sucking mud; each grid point of it swallows the first one to step on it. */
 export const SPELL_MIRE = 5;
-/** Spell book: places kept for the cloud queue's step 15c (Spirit Bolt, Stinging Swarm, Whirlwind); not castable yet. */
+/** Step 15c: Spirit Bolt (a bolt of spirit fire), Stinging Swarm (insects over a spot 12 s), Whirlwind (travels on 12 s). */
 export const SPELL_BOLT = 6;
 export const SPELL_SWARM = 7;
 export const SPELL_WIND = 8;
@@ -101,12 +101,12 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'The ground shakes and cracks about 28 m across: lumps and steps up to 1.6 m. Buildings on it are wrecked, trees topple, and everyone near is knocked off their feet.' },
   { name: 'Sinking Mire', cost: 250, max: 3, rangeCm: 2500, castTicks: 15, big: false, page: 1, ready: true, icon: 8, mark: '',
     effect: 'A patch of sucking mud about 14 m across, for 3 minutes. Anyone who steps on it is swallowed, and that bit of mud is spent. Friend or foe.' },
-  { name: 'Spirit Bolt', cost: 25, max: 4, rangeCm: 1200, castTicks: 10, big: false, page: 2, ready: false, icon: 4, mark: '',
-    effect: 'A fiery bolt (cloud queue step 15c).' },
-  { name: 'Stinging Swarm', cost: 60, max: 3, rangeCm: 1200, castTicks: 15, big: false, page: 3, ready: false, icon: 5, mark: '',
-    effect: 'Stinging insects (cloud queue step 15c).' },
-  { name: 'Whirlwind', cost: 200, max: 2, rangeCm: 1200, castTicks: 30, big: true, page: 2, ready: false, icon: 6, mark: '',
-    effect: 'A wandering twister (cloud queue step 15c).' },
+  { name: 'Spirit Bolt', cost: 60, max: 4, rangeCm: 2800, castTicks: 8, big: false, page: 2, ready: true, icon: 4, mark: '',
+    effect: 'A bolt of spirit fire flies to the target: it throws and hurts people where it lands and scorches buildings.' },
+  { name: 'Stinging Swarm', cost: 160, max: 3, rangeCm: 2500, castTicks: 12, big: false, page: 3, ready: true, icon: 5, mark: '',
+    effect: 'A cloud of stinging insects over a spot for 12 s: everyone in it is stung, and Kin run from it.' },
+  { name: 'Whirlwind', cost: 320, max: 2, rangeCm: 3000, castTicks: 25, big: true, page: 2, ready: true, icon: 6, mark: '',
+    effect: 'A whirlwind travels on from the target for 12 s, throwing people, tearing up trees and battering buildings.' },
   { name: 'Wall of Earth', cost: 150, max: 3, rangeCm: 2500, castTicks: 15, big: false, page: 0, ready: true, icon: -1, mark: '▬',
     effect: 'A wall of earth about 20 m long and 3 m tall rises across the line from her to the target. No one can cross it; it sinks back after 60 s.' },
   { name: 'Rushing Tide', cost: 300, max: 2, rangeCm: 2500, castTicks: 30, big: true, page: 0, ready: true, icon: -1, mark: '≈',
@@ -161,6 +161,24 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'The sun goes dark for 60 s: every other tribe sees half as far and earns half the mana.' },
 ];
 export const SPELL_NAMES: readonly string[] = SPELLS.map((s) => s.name);
+/** Step 15c: Spirit Bolt, Stinging Swarm and Whirlwind are cast by the units' rules (magic); every other spell lands
+ * through Spells.land (the ground, blessings, strikes, mind, travel, great). */
+export const isLandSpell = (s: number): boolean => s !== SPELL_BOLT && s !== SPELL_SWARM && s !== SPELL_WIND;
+
+/**
+ * Step 15c: the three spells that act on people. Lengths in cm, times in ticks, damage in health points (a Kin has
+ * COMBAT.hp[0]).
+ *  - bolt: flies at speedCm a tick; where it lands everyone within radiusCm takes dmg (less towards the edge) and is
+ *    thrown up to throwCm away; buildings within reach take buildingDmg.
+ *  - swarm: a cloud radiusCm round for `ticks`; every `every` ticks each person in it takes dmg; Kin run from it.
+ *  - wind: starts at the target and travels on (away from her) speedCm a tick for `ticks`; every `every` ticks each
+ *    person within radiusCm takes dmg and is thrown throwCm, trees there are torn up, buildings take buildingDmg.
+ */
+export const MAGIC = {
+  bolt: { speedCm: 600, radiusCm: 300, dmg: 40, throwCm: 500, buildingDmg: 35 },
+  swarm: { radiusCm: 650, ticks: 120, every: 5, dmg: 3 },
+  wind: { radiusCm: 380, ticks: 120, speedCm: 22, every: 4, dmg: 10, throwCm: 900, buildingDmg: 25 },
+} as const;
 
 /** Mana income per tribe per second (milli-mana), and the reserve's cap (milli-mana). */
 export const MANA = {

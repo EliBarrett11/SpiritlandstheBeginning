@@ -8,7 +8,7 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { CALLER, ALIVE } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
-import { LAND, SPELLS, SPELL_GATHER, SPELL_SUN, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_HOST, SPELL_MIRROR, SPELL_TRANCE, SPELL_EMBERS, SPELL_HOWL, SPELL_SICK, SPELL_SPEAR, SPELL_FEVER, SPELL_HAVEN, SPELL_HUSH, SPELL_MEND, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_STAR, SPELL_TIDE, SPELL_WALL, SPELL_WILD, Spells } from '../sim/spells';
+import { LAND, SPELLS, SPELL_GATHER, SPELL_SUN, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, MAGIC, SPELL_CALL, SPELL_HOST, SPELL_MIRROR, SPELL_TRANCE, SPELL_EMBERS, SPELL_HOWL, SPELL_SICK, SPELL_SPEAR, SPELL_FEVER, SPELL_HAVEN, SPELL_HUSH, SPELL_MEND, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_STAR, SPELL_TIDE, SPELL_WALL, SPELL_WILD, Spells } from '../sim/spells';
 import type { GameCamera } from '../render/camera';
 import { GHOST_LAVA, GHOST_OK, SpellGhost } from '../render/spellGhost';
 
@@ -243,6 +243,16 @@ export class SpellInput {
       const r = BLESS_CM[s] / 100, c = BLESS_COLOURS[s];
       this.ghost.ring(at, 0, r, c, 0.16, 0.06);
       this.ghost.ring(at, r - 0.2, r + 0.2, c, 0.75, 0.75);
+    } else if (s === SPELL_BOLT || s === SPELL_SWARM) {
+      const r = (s === SPELL_BOLT ? MAGIC.bolt.radiusCm : MAGIC.swarm.radiusCm) / 100;
+      this.ghost.ring(at, 0, r, GHOST_LAVA, 0.2, 0.1);
+      this.ghost.ring(at, r - 0.2, r + 0.2, GHOST_LAVA, 0.75, 0.75);
+    } else if (s === SPELL_WIND) {
+      // Its path: from the target on, away from her, for the length it travels.
+      const len = (MAGIC.wind.speedCm * MAGIC.wind.ticks) / 100;
+      const dir = at.clone().sub(from);
+      const end = at.clone().addScaledVector(dir.normalize(), len).normalize().multiplyScalar(R);
+      this.ghost.ribbon(at, end, MAGIC.wind.radiusCm / 100, len + 1, 0.45);
     }
     void SPELL_COUNT;
     this.ghost.end();

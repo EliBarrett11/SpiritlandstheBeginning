@@ -47,7 +47,7 @@ import { BUILD, COMBAT, ECONOMY, PATHING, WAR } from './economy';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
-import { LAND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELLS, Spells } from './spells';
+import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELLS, Spells } from './spells';
 import { WOODPILE, isKinBuilt, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER } from './buildings';
 
 const N = GRID_N;
@@ -1207,7 +1207,8 @@ export class Units {
         continue;
       }
       if (this.tickNo - u.castTick >= SPELLS[u.spell].castTicks) {
-        this.spells.land(u.spell, u.village, u.p, u.castAt);
+        if (isLandSpell(u.spell)) this.spells.land(u.spell, u.village, u.p, u.castAt);
+        else this.magic(u);
         this.endCast(u);
       }
     }
@@ -1219,6 +1220,113 @@ export class Units {
     u.castTick = -1;
     u.walking = false;
     u.face[0] = u.face[1] = u.face[2] = 0;
+  }
+
+  // ---------------------------------------------------------------- step 15c: Spirit Bolt, Stinging Swarm, Whirlwind
+  /** Bolts in flight: from her staff to the target, landing on tick `arrive`. */
+  readonly bolts: { id: number; village: number; caster: number; from: V; to: V; t0: number; arrive: number }[] = [];
+  /** Swarms: over `at` until tick `until`. */
+  readonly swarms: { id: number; village: number; at: V; t0: number; until: number }[] = [];
+  /** Whirlwinds: at `p`, moving along `dir` (a tangent, length Q) until tick `until`. */
+  readonly winds: { id: number; village: number; p: V; dir: V; t0: number; until: number }[] = [];
+  private magicId = 1;
+
+  /** A cast of one of the three lands. */
+  private magic(u: Unit): void {
+    const at: V = [u.castAt[0], u.castAt[1], u.castAt[2]];
+    // Spell book batch 2: an enemy Spirit Ward over the target breaks it; a Hush over her fizzles it.
+    if (this.spells.warded(u.village, u.p, at) || this.spells.hushed(u.village, u.p)) {
+      this.spells.broke(at);
+      return;
+    }
+    const id = this.magicId++;
+    if (u.spell === SPELL_BOLT) {
+      const from: V = [u.p[0], u.p[1], u.p[2]];
+      const cm = Math.trunc((isqrt(dist2(from, at)) * PLANET_RADIUS_M * 100) / SPHERE_UNITS);
+      this.bolts.push({ id, village: u.village, caster: u.id, from, to: at, t0: this.tickNo, arrive: this.tickNo + Math.max(1, Math.trunc(cm / MAGIC.bolt.speedCm)) });
+    } else if (u.spell === SPELL_SWARM) {
+      this.swarms.push({ id, village: u.village, at, t0: this.tickNo, until: this.tickNo + MAGIC.swarm.ticks });
+    } else if (u.spell === SPELL_WIND) {
+      let dir = scaleTo(tangent([at[0] - u.p[0], at[1] - u.p[1], at[2] - u.p[2]], at), Q);
+      if (!len(dir)) dir = scaleTo(tangent([u.h[0], u.h[1], u.h[2]], at), Q);
+      this.winds.push({ id, village: u.village, p: at, dir, t0: this.tickNo, until: this.tickNo + MAGIC.wind.ticks });
+    }
+  }
+
+  /** People (alive or down, not inside) within r (units) of c. */
+  private peopleNear(c: readonly number[], r: number): Unit[] {
+    const out: Unit[] = [];
+    for (const u of this.list) if (this.fightable(u) && dist2(u.p, c) < r * r) out.push(u);
+    return out;
+  }
+
+  /** Standing buildings whose plot is within r (units) of c (by its plot's middle). */
+  private buildingsNear(c: readonly number[], r: number): Building[] {
+    const out: Building[] = [];
+    for (const b of this.buildings.list) {
+      if (b.state === DESTROYED || b.progress <= 0) continue;
+      const m = this.siteFrame(b).c;
+      if (dist2(m, c) < r * r) out.push(b);
+    }
+    return out;
+  }
+
+  /** Each tick: bolts land, swarms sting, whirlwinds move and strike. */
+  private magicTick(): void {
+    const T = this.tickNo;
+    for (let k = 0; k < this.bolts.length; k++) {
+      const b = this.bolts[k];
+      if (T < b.arrive) continue;
+      this.bolts.splice(k--, 1);
+      const M = MAGIC.bolt;
+      const R = unitsFromCm(M.radiusCm);
+      const caster = this.byId(b.caster) ?? null;
+      for (const u of this.peopleNear(b.to, R)) {
+        const d = isqrt(dist2(u.p, b.to));
+        const f = 1000 - Math.trunc((d * 600) / R); // 1000 at the middle, 400 at the edge
+        this.hurtUnit(u, Math.trunc((M.dmg * f) / 1000), caster && caster.state === ALIVE ? caster : null, b.to);
+        if (u.state === ALIVE || u.state === DOWN) this.knock(u, b.to, unitsFromCm(Math.trunc((M.throwCm * f) / 1000)));
+      }
+      for (const bd of this.buildingsNear(b.to, R + unitsFromCm(200))) this.hurtBuilding(bd, M.buildingDmg);
+    }
+    for (let k = 0; k < this.swarms.length; k++) {
+      const s = this.swarms[k];
+      if (T >= s.until) {
+        this.swarms.splice(k--, 1);
+        continue;
+      }
+      if ((T - s.t0) % MAGIC.swarm.every !== 0) continue;
+      for (const u of this.peopleNear(s.at, unitsFromCm(MAGIC.swarm.radiusCm))) {
+        this.hurtUnit(u, MAGIC.swarm.dmg, null, s.at);
+        if (u.state === ALIVE && u.type === KIN && u.role === ROLE_KIN && !(u.order === ORDER_ACT && u.act === DO_FLEE) && u.order !== ORDER_ATTACK) this.flee(u, s.at);
+      }
+    }
+    for (let k = 0; k < this.winds.length; k++) {
+      const w = this.winds[k];
+      if (T >= w.until) {
+        this.winds.splice(k--, 1);
+        continue;
+      }
+      const step = unitsFromCm(MAGIC.wind.speedCm);
+      const np = onSphere([w.p[0] + Math.trunc((w.dir[0] * step) / Q), w.p[1] + Math.trunc((w.dir[1] * step) / Q), w.p[2] + Math.trunc((w.dir[2] * step) / Q)]);
+      // Keep its heading a tangent where it is now.
+      const nd = scaleTo(tangent(w.dir, np), Q);
+      w.p[0] = np[0]; w.p[1] = np[1]; w.p[2] = np[2];
+      if (len(nd)) { w.dir[0] = nd[0]; w.dir[1] = nd[1]; w.dir[2] = nd[2]; }
+      if ((T - w.t0) % MAGIC.wind.every !== 0) continue;
+      const R = unitsFromCm(MAGIC.wind.radiusCm);
+      for (const u of this.peopleNear(w.p, R)) {
+        if (u.state === FLYING) continue;
+        this.hurtUnit(u, MAGIC.wind.dmg, null, w.p);
+        if (u.state === ALIVE || u.state === DOWN) this.knock(u, w.p, unitsFromCm(MAGIC.wind.throwCm));
+      }
+      const pt = this.graph.nearest(w.p, this.graph.locate(w.p));
+      const Wd = this.woods;
+      Wd.forNear(pt, w.p, R, (t) => {
+        if (Wd.state[t] !== T_GONE && !Wd.uprooted[t]) this.uprootTree(t, w.p, false);
+      });
+      if ((T - w.t0) % (MAGIC.wind.every * 5) === 0) for (const b of this.buildingsNear(w.p, R + unitsFromCm(250))) this.hurtBuilding(b, MAGIC.wind.buildingDmg);
+    }
   }
 
   /** Steepest rise from a point to a neighbour, cm per metre. */
@@ -5743,6 +5851,7 @@ export class Units {
     this.fightTick();
     // Step 12a: casting, then the land spells and lava (the ground moves before anyone walks on it this tick).
     this.castTick();
+    this.magicTick();
     this.spells.step(this.tickNo);
     this.uprootTick();
     if (this.ringsToFix.size) this.fixRings();
@@ -6075,6 +6184,12 @@ export class Units {
   private nextBall = 1;
   /** Spiritcallers coming back: village and tick. */
   private readonly callerBack: { village: number; at: number }[] = [];
+
+  /** Step 15b: ticks until a village's fallen Spiritcaller comes back, or -1 (none on the way). */
+  callerReturn(v: number): number {
+    for (const c of this.callerBack) if (c.village === v) return Math.max(0, c.at - this.tickNo);
+    return -1;
+  }
   /** Bodies that can be fought this tick (alive or down, outside), and the armed among them (warriors, Spiritcallers). */
   private fighters: Unit[] = [];
   private armed: Unit[] = [];
@@ -6855,6 +6970,10 @@ export class Units {
     for (const b of this.blows) { mix(b.to); mix(b.b); mix(b.at); mix(b.dmg); }
     mix(this.conversions);
     for (const c of this.callerBack) { mix(c.village); mix(c.at); }
+    mix(this.bolts.length); for (const b of this.bolts) { mix(b.id); mix(b.arrive); mix(b.to[0]); }
+    mix(this.swarms.length); for (const sw of this.swarms) { mix(sw.id); mix(sw.until); mix(sw.at[0]); }
+    mix(this.winds.length); for (const wd of this.winds) { mix(wd.id); mix(wd.until); mix(wd.p[0]); mix(wd.p[1]); mix(wd.p[2]); }
+    mix(this.magicId);
     this.spells.checksum(mix);
     if (this.gathering) { mix(this.gathering.at[0]); mix(this.gathering.winner); mix(this.gathering.t0); }
     for (const g of this.gates) { mix(g.id); mix(g.until); mix(g.a[0]); mix(g.b[0]); }

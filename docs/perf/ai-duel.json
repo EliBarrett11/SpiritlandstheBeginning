@@ -1,74 +1,76 @@
 {
- "minutes": 30,
+ "minutes": 60,
  "levels": [
   1,
   1
  ],
  "wins": [
-  4,
-  6,
-  0
+  1,
+  2,
+  3
  ],
  "duels": [
   {
    "seed": 1,
-   "ticks": 18000,
+   "ticks": 36000,
    "sides": [
     {
      "village": 0,
      "level": 1,
      "kin": 50,
-     "warriors": 21,
+     "warriors": 26,
      "huts": 12,
      "lodges": 2,
      "towers": 1,
      "lost": 0,
-     "died": 84,
-     "callerAlive": false,
+     "died": 146,
+     "callerAlive": true,
      "placed": 12,
-     "trained": 103,
-     "waves": 5,
+     "trained": 169,
+     "waves": 8,
      "casts": 9,
-     "raids": 2
+     "raids": 0
     },
     {
      "village": 1,
      "level": 1,
-     "kin": 47,
-     "warriors": 16,
-     "huts": 6,
-     "lodges": 1,
+     "kin": 50,
+     "warriors": 26,
+     "huts": 12,
+     "lodges": 2,
      "towers": 1,
-     "lost": 12,
-     "died": 88,
+     "lost": 0,
+     "died": 141,
      "callerAlive": true,
-     "placed": 17,
-     "trained": 102,
-     "waves": 5,
-     "casts": 9,
+     "placed": 12,
+     "trained": 159,
+     "waves": 7,
+     "casts": 14,
      "raids": 0
     }
    ],
-   "ahead": 0,
-   "checksum": 3377411611
+   "ahead": -1,
+   "winner": -1,
+   "endedAt": -1,
+   "checksum": 2510523792
   },
   {
    "seed": 2,
-   "ticks": 18000,
+   "ticks": 36000,
    "sides": [
     {
      "village": 0,
      "level": 1,
      "kin": 50,
-     "warriors": 21,
+     "warriors": 26,
      "huts": 12,
      "lodges": 2,
      "towers": 1,
      "lost": 0,
-     "died": 74,
+     "died": 80,
      "callerAlive": true,
      "placed": 12,
-     "trained": 95,
+     "trained": 104,
      "waves": 5,
      "casts": 3,
      "raids": 0
@@ -77,169 +79,45 @@
      "village": 1,
      "level": 1,
      "kin": 50,
-     "warriors": 24,
+     "warriors": 26,
      "huts": 12,
      "lodges": 2,
      "towers": 1,
      "lost": 0,
-     "died": 67,
+     "died": 77,
      "callerAlive": true,
      "placed": 12,
-     "trained": 92,
+     "trained": 101,
      "waves": 5,
      "casts": 4,
      "raids": 0
     }
    ],
-   "ahead": 1,
-   "checksum": 1445519255
+   "ahead": -1,
+   "winner": -1,
+   "endedAt": -1,
+   "checksum": 1129867147
   },
   {
    "seed": 3,
-   "ticks": 18000,
-   "sides": [
-    {
-     "village": 0,
-     "level": 1,
-     "kin": 46,
-     "warriors": 22,
-     "huts": 12,
-     "lodges": 2,
-     "towers": 1,
-     "lost": 0,
-     "died": 69,
-     "callerAlive": true,
-     "placed": 12,
-     "trained": 90,
-     "waves": 5,
-     "casts": 8,
-     "raids": 0
-    },
-    {
-     "village": 1,
-     "level": 1,
-     "kin": 50,
-     "warriors": 23,
-     "huts": 12,
-     "lodges": 2,
-     "towers": 1,
-     "lost": 0,
-     "died": 80,
-     "callerAlive": true,
-     "placed": 12,
-     "trained": 102,
-     "waves": 5,
-     "casts": 2,
-     "raids": 0
-    }
-   ],
-   "ahead": 1,
-   "checksum": 742609413
-  },
-  {
-   "seed": 4,
-   "ticks": 18000,
-   "sides": [
-    {
-     "village": 0,
-     "level": 1,
-     "kin": 0,
-     "warriors": 0,
-     "huts": 1,
-     "lodges": 0,
-     "towers": 0,
-     "lost": 21,
-     "died": 93,
-     "callerAlive": true,
-     "placed": 18,
-     "trained": 24,
-     "waves": 1,
-     "casts": 11,
-     "raids": 0
-    },
-    {
-     "village": 1,
-     "level": 1,
-     "kin": 50,
-     "warriors": 23,
-     "huts": 12,
-     "lodges": 2,
-     "towers": 1,
-     "lost": 0,
-     "died": 43,
-     "callerAlive": true,
-     "placed": 12,
-     "trained": 66,
-     "waves": 5,
-     "casts": 5,
-     "raids": 18
-    }
-   ],
-   "ahead": 1,
-   "checksum": 969847242
-  },
-  {
-   "seed": 5,
-   "ticks": 18000,
+   "ticks": 36000,
    "sides": [
     {
      "village": 0,
      "level": 1,
      "kin": 50,
-     "warriors": 26,
+     "warriors": 21,
      "huts": 12,
      "lodges": 2,
      "towers": 1,
-     "lost": 0,
-     "died": 62,
+     "lost": 12,
+     "died": 127,
      "callerAlive": true,
-     "placed": 12,
-     "trained": 85,
-     "waves": 5,
-     "casts": 5,
-     "raids": 0
-    },
-    {
-     "village": 1,
-     "level": 1,
-     "kin": 50,
-     "warriors": 23,
-     "huts": 12,
-     "lodges": 2,
-     "towers": 1,
-     "lost": 0,
-     "died": 93,
-     "callerAlive": true,
-     "placed": 12,
-     "trained": 114,
-     "waves": 5,
-     "casts": 7,
-     "raids": 0
-    }
-   ],
-   "ahead": 0,
-   "checksum": 1719449027
-  },
-  {
-   "seed": 6,
-   "ticks": 18000,
-   "sides": [
-    {
-     "village": 0,
-     "level": 1,
-     "kin": 50,
-     "warriors": 26,
-     "huts": 11,
-     "lodges": 2,
-     "towers": 1,
-     "lost": 17,
-     "died": 73,
-     "callerAlive": true,
-     "placed": 27,
-     "trained": 89,
-     "waves": 5,
-     "casts": 0,
-     "raids": 3
+     "placed": 24,
+     "trained": 143,
+     "waves": 8,
+     "casts": 9,
+     "raids": 1
     },
     {
      "village": 1,
@@ -249,22 +127,68 @@
      "huts": 12,
      "lodges": 2,
      "towers": 1,
-     "lost": 11,
-     "died": 53,
+     "lost": 18,
+     "died": 188,
      "callerAlive": true,
-     "placed": 23,
-     "trained": 75,
-     "waves": 4,
+     "placed": 30,
+     "trained": 168,
+     "waves": 8,
      "casts": 7,
-     "raids": 4
+     "raids": 2
+    }
+   ],
+   "ahead": 0,
+   "winner": -1,
+   "endedAt": -1,
+   "checksum": 1048557571
+  },
+  {
+   "seed": 4,
+   "ticks": 36000,
+   "sides": [
+    {
+     "village": 0,
+     "level": 1,
+     "kin": 1,
+     "warriors": 0,
+     "huts": 1,
+     "lodges": 0,
+     "towers": 0,
+     "lost": 21,
+     "died": 75,
+     "callerAlive": true,
+     "placed": 18,
+     "trained": 32,
+     "waves": 1,
+     "casts": 12,
+     "raids": 0
+    },
+    {
+     "village": 1,
+     "level": 1,
+     "kin": 50,
+     "warriors": 27,
+     "huts": 12,
+     "lodges": 2,
+     "towers": 1,
+     "lost": 0,
+     "died": 32,
+     "callerAlive": true,
+     "placed": 12,
+     "trained": 58,
+     "waves": 4,
+     "casts": 6,
+     "raids": 33
     }
    ],
    "ahead": 1,
-   "checksum": 3644876170
+   "winner": -1,
+   "endedAt": -1,
+   "checksum": 2084163895
   },
   {
-   "seed": 7,
-   "ticks": 18000,
+   "seed": 5,
+   "ticks": 36000,
    "sides": [
     {
      "village": 0,
@@ -274,55 +198,13 @@
      "huts": 12,
      "lodges": 2,
      "towers": 1,
-     "lost": 14,
-     "died": 46,
-     "callerAlive": true,
-     "placed": 26,
-     "trained": 69,
-     "waves": 4,
-     "casts": 10,
-     "raids": 14
-    },
-    {
-     "village": 1,
-     "level": 1,
-     "kin": 2,
-     "warriors": 0,
-     "huts": 3,
-     "lodges": 1,
-     "towers": 0,
-     "lost": 27,
+     "lost": 0,
      "died": 114,
-     "callerAlive": false,
-     "placed": 26,
-     "trained": 57,
-     "waves": 2,
-     "casts": 0,
-     "raids": 2
-    }
-   ],
-   "ahead": 0,
-   "checksum": 30175062
-  },
-  {
-   "seed": 8,
-   "ticks": 18000,
-   "sides": [
-    {
-     "village": 0,
-     "level": 1,
-     "kin": 2,
-     "warriors": 0,
-     "huts": 2,
-     "lodges": 0,
-     "towers": 0,
-     "lost": 25,
-     "died": 88,
      "callerAlive": true,
-     "placed": 23,
-     "trained": 36,
-     "waves": 2,
-     "casts": 3,
+     "placed": 12,
+     "trained": 134,
+     "waves": 7,
+     "casts": 6,
      "raids": 0
     },
     {
@@ -334,101 +216,63 @@
      "lodges": 2,
      "towers": 1,
      "lost": 0,
-     "died": 44,
+     "died": 181,
      "callerAlive": true,
      "placed": 12,
-     "trained": 69,
-     "waves": 5,
-     "casts": 8,
-     "raids": 18
+     "trained": 199,
+     "waves": 9,
+     "casts": 7,
+     "raids": 0
     }
    ],
-   "ahead": 1,
-   "checksum": 1596681554
+   "ahead": -1,
+   "winner": -1,
+   "endedAt": -1,
+   "checksum": 3136100051
   },
   {
-   "seed": 9,
-   "ticks": 18000,
+   "seed": 6,
+   "ticks": 25770,
    "sides": [
     {
      "village": 0,
      "level": 1,
-     "kin": 50,
-     "warriors": 24,
-     "huts": 12,
-     "lodges": 2,
-     "towers": 1,
-     "lost": 13,
-     "died": 78,
-     "callerAlive": false,
-     "placed": 25,
-     "trained": 78,
+     "kin": 0,
+     "warriors": 0,
+     "huts": 3,
+     "lodges": 0,
+     "towers": 0,
+     "lost": 32,
+     "died": 134,
+     "callerAlive": true,
+     "placed": 31,
+     "trained": 58,
      "waves": 3,
-     "casts": 8,
+     "casts": 2,
      "raids": 0
     },
     {
      "village": 1,
      "level": 1,
-     "kin": 46,
-     "warriors": 28,
+     "kin": 50,
+     "warriors": 26,
      "huts": 12,
      "lodges": 2,
      "towers": 1,
-     "lost": 2,
-     "died": 64,
+     "lost": 0,
+     "died": 48,
      "callerAlive": true,
-     "placed": 14,
-     "trained": 69,
+     "placed": 12,
+     "trained": 72,
      "waves": 4,
-     "casts": 7,
-     "raids": 1
+     "casts": 6,
+     "raids": 11
     }
    ],
    "ahead": 1,
-   "checksum": 1920292665
-  },
-  {
-   "seed": 10,
-   "ticks": 18000,
-   "sides": [
-    {
-     "village": 0,
-     "level": 1,
-     "kin": 50,
-     "warriors": 20,
-     "huts": 12,
-     "lodges": 2,
-     "towers": 1,
-     "lost": 8,
-     "died": 68,
-     "callerAlive": false,
-     "placed": 20,
-     "trained": 88,
-     "waves": 5,
-     "casts": 4,
-     "raids": 9
-    },
-    {
-     "village": 1,
-     "level": 1,
-     "kin": 43,
-     "warriors": 14,
-     "huts": 12,
-     "lodges": 2,
-     "towers": 1,
-     "lost": 19,
-     "died": 119,
-     "callerAlive": false,
-     "placed": 31,
-     "trained": 102,
-     "waves": 5,
-     "casts": 4,
-     "raids": 1
-    }
-   ],
-   "ahead": 0,
-   "checksum": 4259497868
+   "winner": 1,
+   "endedAt": 25770,
+   "checksum": 83956996
   }
  ]
 }

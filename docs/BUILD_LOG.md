@@ -6,6 +6,8 @@ Newest entry at the top.
 
 ## Spell book, batches 0 to 6: Spell Test Range and all 32 new or waiting spells but 15c's three (2026-12-16, cloud)
 
+**Merged 15c (11:55):** `claude/15c-three-spells` (15b match flow + Spirit Bolt, Stinging Swarm, Whirlwind) is merged in, so all 35 spells are in the book and the range. Spirit Ward and Hush also stop those three; the range skips the 15b title screen. `npm test` after the merge: 379 of 382 pass; the 3 misses are the cloud-CPU tick-speed tests noted below.
+
 **Branch `claude/project-thread-g4v3hl`** (on top of 14e with `claude/15a-rival-ai` merged in, so 11a fights and the rival are here). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Nothing here goes live until Elliott has tried every spell in the range. Plan, names and open questions: https://claude.ai/artifact/JnTm4z1xFKpiYxcKW7NgJb
 
 **Batch 0: the Spell Test Range and the paged spell book.**
@@ -119,6 +121,194 @@ Full `npm test`: 367 of 371 pass. The 4 that fail are speed tests: `kinClips` cr
 Wasted time: merging the 15a branch (two conflicts) and a duplicate `strike` method name; timing tests failing under load (and on the cloud CPU at the base commit too); each software-GPU shot takes ~10 minutes to load.
 
 ---
+
+## Step 15c: Spirit Bolt, Stinging Swarm, Whirlwind (2026-12-16, cloud)
+
+**Cloud queue, step 8 of 8** (branch `claude/15c-three-spells`, on top of 15b). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Their icons were already in the U2 spell sheet.
+
+**What was built.**
+- **Rules (`src/sim/spells.ts` `MAGIC`, `src/sim/units.ts`).** Three spells that act on people and buildings, not the ground: `SPELL_BOLT` = 6, `SPELL_SWARM` = 7, `SPELL_WIND` = 8 (`SPELL_COUNT` is 9; `isLandSpell` tells them apart). They charge like the rest. A cast lands as a bolt, a swarm or a whirlwind (`Units.bolts`, `swarms`, `winds`, all in the checksum), which then plays out tick by tick.
+
+  | | Spirit Bolt | Stinging Swarm | Whirlwind |
+  |---|---|---|---|
+  | cost / charges | 60 / 4 | 160 / 3 | 320 / 2 |
+  | range, cast time | 28 m, 0.8 s | 25 m, 1.2 s | 30 m, 2.5 s |
+  | key | U | I | O |
+
+  - **Spirit Bolt.** It flies from her at 60 m/s and lands on the target. Everyone within 3 m takes up to 40 damage (less at the edge; a Kin has 60) and is thrown up to 5 m (the knock-down rolls from 11a). Buildings there are scorched (35).
+  - **Stinging Swarm.** A cloud 13 m across over the spot for 12 s. Everyone in it takes 3 damage every half second: 72 over the whole swarm, so a Kin that stays dies. Kin (not those fighting) run from it.
+  - **Whirlwind.** It starts at the target and travels on, away from her, for 12 s (about 26 m), keeping to the planet's surface. Every 0.4 s:
+    - everyone within 3.8 m takes 10 damage and is thrown 9 m;
+    - trees there are torn up;
+    - buildings there take 25 every 2 s.
+  - Friendly fire is on for all three, as for every spell. Whoever casts, the damage counts as from no one, so it starts no fights.
+- **Drawing (`src/render/spellView.ts`).**
+  - **Spirit Bolt:** a turquoise head on a low arc, with a trail of spirit motes and its own light, bursting into motes and dust where it lands.
+  - **Stinging Swarm:** a restless haze of tiny dark specks over the spot.
+  - **Whirlwind:** dust rising round a widening column.
+- **Interface.**
+  - Keys **U**, **I** and **O** while your Spiritcaller is selected (the debug practice dummy on U steps aside then).
+  - Icons are U2 places 4, 5 and 6.
+  - Targeting ghosts: the bolt's and swarm's circles, and the whirlwind's path from the target on.
+
+**Tests.**
+- New `test/spells15c.test.ts` (5):
+  - nine spells, and the three are not land spells;
+  - Spirit Bolt flies, lands, spends a charge and hurts who stands there;
+  - Stinging Swarm stings, Kin run from it, and it is gone after 12 s;
+  - Whirlwind travels on about 26 m and tears up trees;
+  - all three replay the same.
+- Full `npm test` with `CI=1`: 47 files, 337 tests, then the 3 timed files. One 14e test fixed for the new count: it now expects at least 6 spells, and charges for every spell. After that fix, that file passes (5 of 5).
+
+**Perf.** Not run (no real GPU). Per frame while a spell plays: up to 4 motes and a light a bolt, about 10 specks a swarm, about 14 dust puffs a whirlwind, all in the existing particle systems.
+
+**Shots** (`docs/shots/step-15c/`, software GPU, 1280 × 720):
+- `docs/shots/step-15c/bolt.png`, `swarm.png`, `whirlwind.png`: **the spell effects do not show on the software GPU.** A probe in the page confirmed the rules side: after the cast, the Swarm was live (`__game.spells.magicLive()` said swarms 1, 13 ticks after the order). The effects themselves are short-lived particles, and in these frames they did not appear. Two retakes were tried: the first with waits, the second stepping the rules by hand with `village.runTicks` (and `setSpeed(0)` to freeze a bolt mid-flight). I stopped there rather than loop. **Elliott: please check Spirit Bolt (U), Stinging Swarm (I) and Whirlwind (O) on the real GPU.** If they are faint or missing there, the next step will fix them first.
+- New tools hook: `__game.spells.magicLive()` gives the bolts, swarms and whirlwinds at work.
+
+**Notes for Elliott.**
+- Numbers to tune are in `SPELLS` and `MAGIC` (`src/sim/spells.ts`).
+- The computer rival does not cast these three yet (it uses Sinking Mire and Earthshake).
+- Seven spells are still to come, once their icons exist (art U3): Call of Kin, Mist Veil, Spirit Ward, Sky Spear, Trance Song, Night Raptor, Ember Rain.
+- `GAME_STEP` is `15c`.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 10 | 45 | 25 | 75 | 25 | 180 |
+
+- Wasted time: a test aimed the Whirlwind where there were no trees (the village is cleared 50 m round), and one run was lost to a wrong grid width in the test.
+- Also wasted: about 50 minutes of software-GPU shots that never caught the effects (three runs and a probe).
+
+## Step 15b: match flow (2026-12-16, cloud)
+
+**Cloud queue, step 7 of 8** (branch `claude/15b-match-flow`, on top of 15a). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**.
+
+**What was built.**
+- **The match in the rules (`src/sim/match.ts`, `World.match`, in the checksum).**
+  - A new `startMatch {villages}` command starts it.
+  - Once a second it works out each side's tally and who is out.
+  - **A side is out when it has no Kin and no warriors left.** Kin training inside a lodge count. Empty Huts cannot bring new people into the world, and a Spiritcaller alone does not keep a side in.
+  - The last side in **wins**; if none is left, it is a **draw**.
+  - Tally per side:
+    - most people at once;
+    - warriors trained;
+    - people lost (killed, drowned, swallowed);
+    - buildings raised;
+    - buildings lost.
+- **The Spiritcaller comes back** 30 s after she falls, at her Spirit Circle (from 11a). New: a timer for it on the match chip (`Units.callerReturn`).
+- **Screens (`src/ui/matchScreens.ts`, carved wood like the rest of the interface).**
+  - **Title.** It appears on a plain visit to the site (no `?start=`; `?title=0` skips it). It shows the game's name and **Your rival: Easy / Normal / Hard** (each with a tooltip of what it does). The village stands behind it while the rules wait; **Begin** starts the match.
+  - **Match chip** (top right): pause button, game speed, the match clock, and the Spiritcaller's return.
+  - **Pause** (**F10** or the chip). The rules stop, but the camera still moves. The menu has Resume, game speed 1× / 2× / 4×, Restart, and Leave to the title.
+  - **Game speed:** **−** and **=** step through 1× / 2× / 4×.
+  - **End screen:** Victory, Defeat or Draw; the match time; both sides' tallies. Then Play again, Keep looking (the world goes on behind) or Leave to the title.
+- **Headless duels** now stop when the match ends and report the winner and when (`npm run ai:duel` prints "side N WON at M min").
+- Tool hook `__game.match` (`info`, `begin`, `pause`, `speed`).
+
+**Tests.**
+- New `test/match15b.test.ts` (4):
+  - a side with nobody left is out and the other wins, with its tally;
+  - a village never set up is out at the first check, and nobody on either side is a draw;
+  - the match is in the checksum and replays;
+  - a Hard rival beats an Easy one, and the duel ends with a winner.
+- `rival15a` passes on this branch.
+- Full `npm test` with `CI=1`: 46 files, 332 tests, then the 3 timed files: all pass. New in `match15b.test.ts`: a destroyed Hut counts as lost once.
+
+**Duels to the end:** `SEEDS=1-6 MINUTES=60 npm run ai:duel`, Normal vs Normal, an hour each (about 40 s a duel headless): one ended (seed 6, side 1 won at 43 min); seed 4 was nearly over (one Kin left on side 0); seeds 1, 2 and 5 were even, both sides at the 50-Kin cap of 12 Huts with waves bouncing off. **Elliott:** two Normal rivals often stall at the cap; a human player who builds more should break that. Worth a look once you play against it.
+
+**Perf.** Not run (no real GPU). The match check is one pass over people and buildings a second; the screens touch the page only when something shown changes.
+
+**Shots** (`docs/shots/step-15b/`, software GPU, 1280 × 720):
+- `docs/shots/step-15b/title.png`: the title on a plain visit (rival Easy / Normal / Hard, Begin, keys).
+- `docs/shots/step-15b/pause.png`: the pause menu (Resume, speed 1x/2x/4x, Restart, Leave), and the match chip top right.
+- `docs/shots/step-15b/end.png`: Defeat after a Hard rival at 27:57 with the tallies.
+- The first end shot showed **Buildings lost 180**: a destroyed building stays in the list a while and was counted on every check. Fixed (each counted once; the tallies' memory is also cleared when a match restarts). The first shot also had Play again taller than its neighbours; now one row.
+
+**Notes for Elliott.**
+- **The title shows on the live site's plain address.** Your old bookmarks with `?start=match` begin at once, as before.
+- **F10 is pause** (Esc already cancels orders and aiming). **−** and **=** set the speed.
+- **The defeat rule** ("no people left") is one line in `match.ts`. Classic god games sometimes also need the Spiritcaller gone; say if you want that.
+- `GAME_STEP` is `15b`.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 10 | 45 | 20 | 40 | 15 | 130 |
+
+- Wasted time: one end-screen shot re-taken (about 15 min) after the lost-building count bug.
+
+## Step 15a: the computer rival (2026-12-16, cloud)
+
+**Cloud queue, step 6 of 8** (branch `claude/15a-rival-ai`). It is built on the combat branch `claude/project-thread-hsiqty` (11a, commit d608e5e) with 14a to 14e merged in, so it has fights, sight, the tower and all six spells. Cloud container, no real GPU: tests, headless duels and software-GPU shots, **no speed run**.
+
+**What was built.**
+- **The rival (`src/ai/rival.ts`).**
+  - It plays a village through the same commands a player issues (`world.issue`), so a match with it replays and stays in lockstep like any other.
+  - Like the rules, it is pure: integers only, no randomness, no clocks. The new test checks `src/ai` against the same rules as `sim-purity`.
+  - **It plays fair.** It knows the map (where the villages are, as any player does). But it picks its targets only from what its tribe sees now (`World.vision`), it does not see disguised Shades, and its Spiritcaller casts only at what it sees.
+  - Each think (every 1–3 s by difficulty):
+    1. Keeps its spells charging and a few Kin praying at the Spirit Circle.
+    2. **Builds:** a Hut when the village is nearly full, otherwise the next lodge of its plan, then (Normal and Hard) a Watch Tower on the side facing you, then more Huts. Plots go in square rings round the village, through the rules' own placement check.
+    3. **Trains** warriors at finished lodges until about 25 / 35 / 45 % of its people are warriors, by its mix. It always keeps 6 Kin working.
+    4. **Defends:** warriors at home go at enemy warriors (or your Spiritcaller) seen within 45 m of the village.
+    5. **Attacks in waves:** once the wave time has come and enough warriors stand at home, they set out and the Spiritcaller goes along. At your village they attack the buildings they see (fights with people start on their own, from 11a); when nothing is left to see there, they go home.
+    6. **Casts:** Sinking Mire under a knot of three or more of your warriors near her, Earthshake on one of your buildings she sees. Never with its own people or buildings in the way.
+  - **The march.** Paths are searched to about 150 m, and beyond that units walk straight, so the first waves stuck on hills or walked into deep water. Now each wave works out one land route at the start: a breadth-first search over the grid, no deeper than wading and no steeper than climbing (1 to 6 ms on the cloud machine, five seeds). The wave marches it stop by stop, 60 m at a time. A leg that gets nowhere tries a way round (sideways 30 m, then 60 m).
+
+  | | Easy | Normal | Hard |
+  |---|---|---|---|
+  | thinks every | 3 s | 2 s | 1 s |
+  | first wave | 12 min | 8 min | 5 min |
+  | then every | 6 min | 5 min | 4 min |
+  | wave size | 4 (+2 a wave, max 20) | 6 (+2, max 20) | 8 (+2, max 24) |
+  | lodges | Shieldbearer | + Emberthrower | + Truthsinger |
+  | warriors | 25 % | 35 % | 45 % |
+  | Watch Tower | no | yes | yes |
+  | spells | Sinking Mire | + Earthshake | + Earthshake |
+
+- **In the game (`src/main.ts`).**
+  - In a match the rival plays village 1. It starts like yours: 3 Huts, 12 Kin, 5 wood, its Spiritcaller. The other stand-ins live in villages 2 and 3, so the 400 are still there.
+  - `?ai=easy|normal|hard` (Normal by default), `?rival=off` for none, `?rival=2` for another village.
+  - Budget part `Rival` (target 0.3 ms a tick).
+- **Headless duels (`src/ai/duel.ts`, `npm run ai:duel`).**
+  - Two rivals play a match with no drawing, as fast as the machine runs it: about 20 s for 30 minutes of play.
+  - `SEEDS=1-10 MINUTES=30 LEVELS=normal,normal npm run ai:duel` prints a line a duel and writes `docs/perf/ai-duel.json`.
+
+**Duels** (30 minutes each, seeds 1–10, Normal against Normal): **side 0 ahead 4, side 1 ahead 6**, none even. Three were routs (seeds 4, 7, 8: one side down to 0–2 people), the rest hard fights (about 45–120 deaths a side). Hard against Easy: Hard wins in either seat (seeds 3 and 4); Easy is left with no people.
+
+**Tests.**
+- New `test/rival15a.test.ts` (5):
+  - `src/ai` is pure;
+  - in its first 5 minutes it prays, charges, places buildings and trains;
+  - it finds a land route to its foe with stops about 60 m apart, fast;
+  - a duel replays to the same checksum;
+  - Hard beats Easy in a 25-minute duel from either seat.
+- After the merge, the 11a, 14a–14e and purity tests pass on this branch.
+- Full `npm test` with `CI=1` (11a, 14a-14e merged in): 45 files, 326 tests, then the 3 timed files: all pass.
+
+**Perf.** Not run (no real GPU). The rival's own cost is small (a think is a few list scans). Each wave start runs the route search once (1 to 6 ms here, every few minutes). Elliott: F3 with `Rival` in the budget list during a long match.
+
+**Shots** (`docs/shots/step-15a/`, software GPU, 1280 × 720):
+- `docs/shots/step-15a/rival.png`: a Hard rival's village after about 8 minutes of play on its own (night): many Huts, lodges and a Watch Tower facing its foe.
+- `docs/shots/step-15a/rival-wave.png`: the player's village (left alone) after a Hard rival's waves: Huts burnt, health bars, Earthshake craters and warriors still in it. The player's Spiritcaller had fallen, so the shot frames a Hut instead (the first try failed on that).
+
+**Notes for Elliott.**
+- Everything to tune is in the `RIVAL` table at the top of `src/ai/rival.ts`.
+- The rival does not use Shades, Wanderers, the land-shaping spells, or the Dock / Balloon yet.
+- It attacks only the player it is set against (village 0). Four-tribe matches would give each rival its own foe.
+- Win and lose come in 15b; until then a match just goes on.
+- `GAME_STEP` is `15a`.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 20 | 60 | 20 | 35 | 40 | 175 |
+
+- Wasted time: the first waves stalled (long paths give up beyond 150 m); finding that and building the land route took most of the fixing time.
 
 ## Step 14e: Earthshake and Sinking Mire (2026-12-16, cloud)
 

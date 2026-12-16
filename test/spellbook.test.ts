@@ -68,14 +68,16 @@ describe('spell book: the Spell Test Range', () => {
     expect(T.charges[SPELL_LEVEL]).toBe(SPELLS[SPELL_LEVEL].max);
   });
 
-  it('a spell not in the book yet is refused', () => {
+  it('every spell is in the book now (15c merged); a spell past the table is refused', () => {
+    for (const s of SPELLS) expect(s.ready).toBe(true);
     const w = matchWorld();
     w.issue({ kind: 'spellTest', village: 0, on: true });
     run(w, 2);
     const me = callerOf(w);
-    w.issue({ kind: 'cast', id: me.id, spell: SPELL_BOLT, target: [me.p[0], me.p[1], me.p[2]] });
+    w.issue({ kind: 'cast', id: me.id, spell: SPELLS.length, target: [me.p[0], me.p[1], me.p[2]] });
     run(w, 2);
     expect(me.spell).toBe(-1);
+    void SPELL_BOLT;
   });
 
   it('warp puts her down near the point at once, and spawnAt adds standing warriors there', () => {
