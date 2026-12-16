@@ -14,7 +14,7 @@ import { SPELL_NAMES } from './sim/spells';
 import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighting';
 import { FireLights, FireShadow, type FireSource } from './render/fireLight';
 import { CampfireFx } from './render/campfireFx';
-import { PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
+import { fogU, PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
 import { moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type V3 } from './render/timeOfDay';
 import { GameCamera, type ViewSpec } from './render/camera';
@@ -25,8 +25,9 @@ import { SpiritStaffs } from './render/staff';
 import { CallerView, loadCaller } from './render/caller';
 import { kinLook } from './render/kinLook';
 import { UnitPanel, type UnitViewState } from './ui/unitPanel';
-import { SPHERE_UNITS, cubePos } from './sim/cube';
+import { SPHERE_UNITS, cubePos, pointIndex } from './sim/cube';
 import { Minimap, type MapDot } from './ui/minimap';
+import { FogMap } from './render/fogMap';
 import { TRIBE_DYES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
 import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet';
@@ -314,6 +315,14 @@ async function boot(): Promise<void> {
     };
   }
   const post = new PostChain(renderer, scene, cam.camera);
+  // Step 14c: the fog of war (matches only; ?fog=0 turns it off). The rules see for every tribe; the player sees tribe 0's.
+  const fogOn = startMode === 'match' && params.get('fog') !== '0';
+  budget.register('Fog', 0.4);
+  const fogMap = fogOn ? new FogMap(world.units.graph, SPHERE_UNITS) : null;
+  if (fogMap) {
+    post.setFog(fogMap.cube);
+    fogU.on.value = 1;
+  }
   // Draw counts split by pass: the main view (the scene pass and the canvas) against shadow cascades, the depth
   // prepass and the small effect and table passes. The limits apply to the main view.
   const passCounts = { draws: 0, tris: 0 };
@@ -468,12 +477,21 @@ async function boot(): Promise<void> {
   const minimap = new Minimap((x, y, z) => heightField.groundDir(x, y, z), TRIBE_DYES, (d) => cam.rig.flyTo(new THREE.Vector3(...d), cam.rig.targetAltitude));
   if (!viewMode && !unitView && params.get('minimap') !== '0') document.body.appendChild(minimap.el);
   const playerTribe = PLAYER_VILLAGE % 4;
+  let fogMinimapAt = -1e9;
+  if (fogMap) minimap.fogAt = (x, y, z) => fogMap.at(x, y, z);
   const mapDots = (): MapDot[] => {
     const out: MapDot[] = [];
-    world.terrain.villages.forEach((v, i) => out.push({ p: cubePos(v.face, v.i, v.j), tribe: i % 4, kind: 'village' }));
-    for (const b of world.buildings.list) if (b.destroyedTick < 0) out.push({ p: cubePos(b.face, b.i, b.j), tribe: b.village >= 0 ? b.village % 4 : -1, kind: 'building' });
+    // Step 14c: rival villages and buildings only once their ground has been explored.
+    const known = (face: number, i: number, j: number): boolean => !fogMap || world.vision.knows(playerTribe, world.units.graph.idOf[face][pointIndex(i, j)]);
+    world.terrain.villages.forEach((v, i) => { if (i % 4 === playerTribe || known(v.face, v.i, v.j)) out.push({ p: cubePos(v.face, v.i, v.j), tribe: i % 4, kind: 'village' }); });
+    for (const b of world.buildings.list) {
+      if (b.destroyedTick >= 0) continue;
+      const t = b.village >= 0 ? b.village % 4 : -1;
+      if (t !== playerTribe && !known(b.face, b.i, b.j)) continue;
+      out.push({ p: cubePos(b.face, b.i, b.j), tribe: t, kind: 'building' });
+    }
     for (const u of world.units.list) {
-      if (u.state !== ALIVE) continue;
+      if (u.state !== ALIVE || kin.hidden.has(u.id) || callers.hidden.has(u.id)) continue;
       // A disguised enemy Shade shows as a Kin of the tribe it imitates; Wanderers are grey.
       const masked = u.tribe !== playerTribe && u.disguisedAs >= 0;
       const shown = u.role === ROLE_WANDERER ? -1 : masked ? u.disguisedAs : u.tribe;
@@ -1528,6 +1546,14 @@ async function boot(): Promise<void> {
       // Step 13b: the Spiritcallers first (their stones take the first lights; the Kin's view then draws them).
       budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, unitDt));
       kin.reservedLights = callers.nearLights;
+      // Step 14c: people the player cannot see now are not drawn.
+      if (fogMap) {
+        const tribe = PLAYER_VILLAGE % 4;
+        kin.hidden.clear();
+        callers.hidden.clear();
+        for (const u of world.units.list)
+          if (u.tribe !== tribe || u.role === ROLE_WANDERER) if (!world.vision.sees(tribe, u.point)) (u.type === CALLER ? callers.hidden : kin.hidden).add(u.id);
+      }
       kin.extraRings = callers.rings(kin.selected);
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
       budget.report('spiritcaller-people', callers.peopleMs);
@@ -1796,6 +1822,15 @@ async function boot(): Promise<void> {
     post.render();
     // Step 9b: the selection panel's portrait (a few times a second, after the main view: the same poses).
     budget.measure('Portrait', () => portrait.update(orders.firstId, orders.hud.portraitShown, dts));
+    if (fogMap) {
+      const tribe = PLAYER_VILLAGE % 4;
+      const t0 = performance.now();
+      if (fogMap.update(world.vision.version[tribe], world.vision.visible[tribe], world.vision.explored[tribe]) && now - fogMinimapAt > 2000) {
+        fogMinimapAt = now;
+        minimap.invalidate();
+      }
+      budget.report('Fog', performance.now() - t0);
+    }
     if (minimap.el.isConnected) {
       minimap.update(cam.rig.up.toArray(), cam.rig.forward.toArray(), footprint, mapDots, now);
       budget.report('Minimap', minimap.ms);

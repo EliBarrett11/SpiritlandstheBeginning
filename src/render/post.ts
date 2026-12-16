@@ -8,7 +8,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 type N = any;
 const ao = aoRaw as any;
 const denoise = denoiseRaw as any;
-const { builtinAOContext, convertToTexture, dot, float, length, mix, pass, screenUV, sin, smoothstep, time, uniform, vec2, vec3, vec4 } = TSL as any;
+const { builtinAOContext, convertToTexture, cubeTexture, dot, float, getViewPosition, length, mix, pass, screenUV, sin, smoothstep, time, uniform, vec2, vec3, vec4 } = TSL as any;
 
 /**
  * Step 8: the grade for the time of day, one row per moment, blended by the sun's height where the camera looks
@@ -59,6 +59,17 @@ export const gradeU = {
   gamma: uniform(1.1),
 };
 
+/**
+ * Step 14c: the fog of war over the picture. Each pixel's ground point (from the depth prepass) looks up the fog map:
+ * seen now as it is; explored but not seen now darker and greyer; never seen almost black. The sky is left alone.
+ * `on` 0 switches it off (the viewers, ?fog=0).
+ */
+export const fogU = {
+  on: uniform(0),
+  projInv: uniform(new THREE.Matrix4()),
+  camWorld: uniform(new THREE.Matrix4()),
+};
+
 export interface Effects {
   ao: boolean;
   bloom: boolean;
@@ -83,6 +94,8 @@ export class PostChain {
   private readonly aoNode: N;
   private readonly aoTexture: N;
   private readonly bloomNode: N;
+  private readonly depthNode: N;
+  private fogCube: THREE.CubeTexture | null = null;
   /** Step 8: the bloom (strength and threshold set per time of day). */
   bloom: N;
   readonly effects: Effects = { ao: true, bloom: true, grade: true };
@@ -104,6 +117,7 @@ export class PostChain {
     depthOnly.colorWrite = false;
     this.prePass.overrideMaterial = depthOnly;
     const depth = this.prePass.getTextureNode('depth');
+    this.depthNode = depth;
 
     this.aoNode = ao(depth, null, this.preCamera);
     this.aoNode.resolutionScale = 0.5;
@@ -121,6 +135,12 @@ export class PostChain {
     this.bloomNode = bloom(color, 0.35, 0.45, 4.0);
     // Step 8: the threshold follows the exposure at night (fires and the spirit glow feed it softly).
     this.bloom = this.bloomNode;
+    this.apply();
+  }
+
+  /** Step 14c: the fog map to darken the picture by (null: none). */
+  setFog(cube: THREE.CubeTexture | null): void {
+    this.fogCube = cube;
     this.apply();
   }
 
@@ -144,8 +164,26 @@ export class PostChain {
     const m = smoothstep(shimmerU.radius, shimmerU.radius.mul(0.3), length(d)).mul(shimmerU.strength);
     const t = time.mul(6.0);
     const off = vec2(sin(screenUV.y.mul(160).sub(t.mul(1.7))).mul(0.6).add(sin(screenUV.y.mul(95).add(screenUV.x.mul(60)).sub(t))), sin(screenUV.x.mul(120).sub(t.mul(1.3)))).mul(m).mul(0.0012);
-    const color = raw.sample(screenUV.add(off));
-    const withBloom: N = effects.bloom ? color.add(this.bloomNode) : color;
+    let color: N = raw.sample(screenUV.add(off));
+    let bloomK: N = float(1);
+    if (this.fogCube) {
+      const dz = this.depthNode.sample(screenUV).r;
+      const vp = getViewPosition(screenUV, dz, fogU.projInv);
+      const wp = fogU.camWorld.mul(vec4(vp, 1)).xyz;
+      const f = cubeTexture(this.fogCube, wp).r;
+      const seen = smoothstep(0.62, 0.95, f);
+      const known = smoothstep(0.08, 0.4, f);
+      const rgb = color.rgb;
+      const lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+      const dim = mix(vec3(lum), rgb, 0.4).mul(0.42);
+      const fogged = mix(rgb.mul(0.045), mix(dim, rgb, seen), known);
+      const sky = smoothstep(0.99995, 1.0, dz);
+      const k = fogU.on.mul(float(1).sub(sky));
+      color = vec4(mix(rgb, fogged, k), color.a);
+      // Bloom from fires in the fog is dimmed the same way (no glow gives away what you cannot see).
+      bloomK = mix(float(1), mix(float(0.045), mix(float(0.42), float(1), seen), known), k);
+    }
+    const withBloom: N = effects.bloom ? color.add(this.bloomNode.mul(bloomK)) : color;
     this.pipeline.outputNode = effects.grade ? grade(withBloom) : withBloom;
     this.pipeline.needsUpdate = true;
   }
@@ -153,6 +191,10 @@ export class PostChain {
   render(): void {
     this.preCamera.copy(this.mainCamera, false);
     this.preCamera.layers.set(0);
+    if (this.fogCube) {
+      fogU.projInv.value.copy(this.mainCamera.projectionMatrixInverse);
+      fogU.camWorld.value.copy(this.mainCamera.matrixWorld);
+    }
     this.pipeline.render();
   }
 }

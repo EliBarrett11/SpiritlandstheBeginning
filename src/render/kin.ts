@@ -827,6 +827,8 @@ export class KinView {
   private readonly chopPl: Placement[] = [];
   private readonly strokes = new Map<string, number[]>();
   readonly selected = new Set<number>();
+  /** Step 14c: people in the fog of war (enemies the player cannot see): not drawn, not clickable. */
+  readonly hidden = new Set<number>();
   /** Step 14a: other selected people drawn elsewhere (the Spiritcallers), ringed with the Kin each frame. */
   extraRings: readonly { feet: THREE.Vector3; dir: THREE.Vector3; tribe: number; scale: number }[] = [];
   /** Step 9a: whether a tree (index) lies fallen (set by main from the rules' wood state). */
@@ -1223,6 +1225,7 @@ export class KinView {
       this.newMs = { crowd: 0, props: 0 };
     }
     for (const p of list) {
+      if (this.hidden.has(p.id)) continue;
       const d = dist.get(p) as number;
       // Level and cross-fade.
       let lod = 3;
@@ -2686,7 +2689,7 @@ export class KinView {
     const out: { id: number; x: number; y: number; feet: number[]; ph: number }[] = [];
     const v = new THREE.Vector3(), t = new THREE.Vector3();
     for (const p of this.people.values()) {
-      if (p.id < 0) continue;
+      if (p.id < 0 || this.hidden.has(p.id)) continue;
       v.copy(p.dir).multiplyScalar(R + p.groundM + 0.9).project(camera);
       if (v.z > 1) continue;
       // 13a-fix: the person's height on screen (px), for a click that must be on the person itself.

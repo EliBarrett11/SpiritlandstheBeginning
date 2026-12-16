@@ -40,6 +40,8 @@ export class Minimap {
   private readonly tmp: V3 = [0, 0, 0];
   /** Last frame's work, ms (for the budget). */
   ms = 0;
+  /** Step 14c: the fog of war at a direction (1 seen, ~0.43 explored, 0 never seen); null: no fog. */
+  fogAt: ((x: number, y: number, z: number) => number) | null = null;
 
   constructor(
     private readonly ground: (x: number, y: number, z: number) => number,
@@ -130,7 +132,9 @@ export class Minimap {
         this.hRow[x] = h;
         const c = groundColour(h, shade);
         // Darker towards the rim (the far side of the planet).
-        const rim = 1 - 0.35 * Math.min(1, Math.max(0, (Math.hypot(mx, my) - 0.6) / 0.4));
+        const fog = this.fogAt ? this.fogAt(dir[0], dir[1], dir[2]) : 1;
+        const fk = fog > 0.7 ? 1 : fog > 0.2 ? 0.55 : 0.13;
+        const rim = fk - 0.35 * fk * Math.min(1, Math.max(0, (Math.hypot(mx, my) - 0.6) / 0.4));
         d[o] = ((c >> 16) & 255) * rim;
         d[o + 1] = ((c >> 8) & 255) * rim;
         d[o + 2] = (c & 255) * rim;

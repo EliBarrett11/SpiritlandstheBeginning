@@ -5,6 +5,10 @@ import { boulderChecksum, placeBoulders, type BoulderList } from './boulders';
 import { Buildings, type BuildingCommand } from './buildings';
 import { Units, UNIT_COMMAND_KINDS, type UnitCommand } from './units';
 import { DayClock } from './dayClock';
+import { Vision, VISION, type Eye } from './vision';
+import { CIRCLE, DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD } from './buildings';
+import { ALIVE, CALLER, ROLE_KIN, ROLE_WANDERER } from './units';
+import { pointIndex } from './cube';
 
 /** Step 8: sets the day clock (game seconds since midnight, and game seconds per tick; 0 stands still). */
 export interface ClockCommand {
@@ -50,6 +54,8 @@ export class World {
   get woods(): Units['woods'] {
     return this.units.woods;
   }
+  /** Step 14c: what each tribe sees now and has seen (the fog of war). */
+  readonly vision: Vision;
   /** Commands waiting for their tick. */
   private readonly queue: QueuedCommand[] = [];
   /** Placeholder integer state so the checksum covers real data. */
@@ -65,6 +71,7 @@ export class World {
     // Step 8: every village's Campfire and Spirit Circle (before the Kin: their friendly areas see the levelled plots).
     this.buildings.placeVillageSites(this.terrain.villages);
     this.units = new Units(this.terrain, this.trees, this.boulders, this.buildings, this.seed, this.clock);
+    this.vision = new Vision(this.units.graph);
   }
 
   /**
@@ -90,7 +97,27 @@ export class World {
     this.clock.step();
     this.buildings.step(this.tick);
     this.units.step();
+    this.vision.step(this.tick, () => this.eyes());
     this.accum = (this.accum + this.rng.nextInt(1000)) | 0;
+  }
+
+  /** Step 14c: everything that sees: living people (not Wanderers) and standing buildings. */
+  eyes(): Eye[] {
+    const out: Eye[] = [];
+    for (const u of this.units.list) {
+      if (u.state !== ALIVE || u.role === ROLE_WANDERER || u.point < 0) continue;
+      out.push({ point: u.point, p: u.p, tribe: u.tribe, sightM: u.type === CALLER ? VISION.callerM : u.role > ROLE_KIN ? VISION.warriorM : VISION.kinM });
+    }
+    const g = this.units.graph;
+    for (const b of this.buildings.list) {
+      if (b.state === DESTROYED) continue;
+      const v = b.village >= 0 ? b.village : this.units.villageOfSite(b);
+      if (v < 0) continue;
+      const point = g.idOf[b.face][pointIndex(b.i, b.j)];
+      const sightM = b.type === CIRCLE ? VISION.circleM : b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE ? VISION.lodgeM : b.type === HUT ? VISION.hutM : VISION.hutM;
+      out.push({ point, p: [g.pos[point * 3], g.pos[point * 3 + 1], g.pos[point * 3 + 2]], tribe: v % VISION.tribes, sightM });
+    }
+    return out;
   }
 
   /** FNV-1a style 32-bit checksum over all world state. */

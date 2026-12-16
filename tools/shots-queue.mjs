@@ -56,6 +56,28 @@ const SHOTS = {
       });
     },
   },
+  // 14c: the fog of war from high over village 0 (explored land round the village, the rest dark), and at game zoom
+  // looking out from the village edge (seen, then explored-grey, then black).
+  'fog-high': {
+    query: 'start=match&perf=0',
+    run: async (page) => {
+      await page.evaluate(() => {
+        const g = window.__game;
+        const c = g.spells.callerInfo(0);
+        g.setView({ dir: c.p, altitude: 220, heading: 0 });
+      });
+    },
+  },
+  'fog-edge': {
+    query: 'start=match&perf=0',
+    run: async (page) => {
+      await page.evaluate(() => {
+        const g = window.__game;
+        const c = g.spells.callerInfo(0);
+        g.setView({ dir: c.p, altitude: 70, heading: 0 });
+      });
+    },
+  },
 };
 
 const preview = await startPreview();
