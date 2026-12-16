@@ -1,88 +1,165 @@
 /**
- * Step 12a: the spell bar, at the bottom while your Spiritcaller is selected. One button a spell (Q W E R), with its
- * U2 icon, charge pips, a ring that fills as the next charge builds, and a charging mark (right-click switches
- * charging on or off). The tooltip gives cost, range and what it does. Icons: public/ui/spells (tools/spellIcons.mjs).
+ * Step 12a: the spell bar, at the bottom while your Spiritcaller is selected. One button a spell, with its U2 icon
+ * (or a drawn mark until its icon is made), charge pips, a ring that fills as the next charge builds, and a charging
+ * mark (right-click switches charging on or off). The tooltip gives cost, range and what it does.
+ * Icons: public/ui/spells (tools/spellIcons.mjs).
+ *
+ * Spell book: the spells are on pages (SPELL_PAGES, tabs above the buttons). The open page's spells take the keys
+ * Q W E R T Y; Tab turns to the next page (Shift+Tab back), or click a tab. Only spells that are in the book
+ * (SpellInfo.ready) are shown; an empty page has no tab.
  */
-import { SPELLS, SPELL_COUNT, SPELL_NAMES, type TribeMagic } from '../sim/spells';
+import { SPELLS, SPELL_COUNT, SPELL_PAGES, type TribeMagic } from '../sim/spells';
 
 export const SPELL_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY'] as const;
 const KEY_LABEL = ['Q', 'W', 'E', 'R', 'T', 'Y'];
-/** The icons' places in the U2 atlas (3 x 3, reading order): the land spells 0-3, then (step 14e) Earthshake 7 and
- * Sinking Mire 8. */
-const ICON = [0, 1, 2, 3, 7, 8];
 const ATLAS = 'ui/spells/spells-64.png';
-const EFFECT = [
-  'Raises a walkable path 3 cells wide from her side to the target, up to 30 m, across water if need be. Smooth slopes at the ends.',
-  'Flattens a disc about 12 m across the middle to its middle height, with a soft edge. Makes room for Huts on a slope.',
-  'The sea eats a round bite about 10 m across, from the middle out: deep water, a beach at the edge. Buildings on it are wrecked; those standing in it drown.',
-  'A volcano grows, about 15 m tall and 20 m round, with a crater. Lava runs downhill for about 40 s, burning trees and buildings, then cools to black rock.',
-  'The ground shakes and cracks about 28 m across: lumps and steps up to 1.6 m. Buildings on it are wrecked, trees topple, and everyone near is knocked off their feet.',
-  'A patch of sucking mud about 14 m across, for 3 minutes. Anyone who steps on it is swallowed, and that bit of mud is spent. Friend or foe.',
-];
+
+/** The spells on each page, in table order (only spells in the book). */
+export function spellPages(): number[][] {
+  const pages: number[][] = SPELL_PAGES.map(() => []);
+  for (let s = 0; s < SPELL_COUNT; s++) if (SPELLS[s].ready) pages[SPELLS[s].page].push(s);
+  return pages;
+}
 
 export interface SpellBarHandlers {
   pick(spell: number): void;
   toggle(spell: number): void;
 }
 
+interface Btn {
+  readonly s: number;
+  readonly b: HTMLButtonElement;
+  readonly pips: HTMLElement;
+  readonly ring: SVGCircleElement;
+  readonly mark: HTMLElement;
+  readonly kbd: HTMLElement;
+}
+
 export class SpellBar {
   readonly el: HTMLElement;
-  private readonly btns: { b: HTMLButtonElement; pips: HTMLElement; ring: SVGCircleElement; mark: HTMLElement }[] = [];
+  /** The spells on each page (pages with none are skipped by the tabs). */
+  readonly pages: number[][];
+  /** The open page (an index into SPELL_PAGES). */
+  page = 0;
+  private readonly btns: Btn[] = [];
+  private readonly tabs: HTMLButtonElement[] = [];
+  private readonly row: HTMLElement;
   private last = '';
 
-  constructor(h: SpellBarHandlers) {
+  constructor(private readonly h: SpellBarHandlers) {
+    this.pages = spellPages();
+    this.page = Math.max(0, this.pages.findIndex((p) => p.length > 0));
     this.el = document.createElement('div');
     this.el.className = 'hud spell-bar hud-wood';
     this.el.style.display = 'none';
+    const head = document.createElement('div');
+    head.className = 'spell-head';
     const title = document.createElement('div');
     title.className = 'spell-title';
     title.textContent = 'Spiritcaller';
-    this.el.append(title);
-    const row = document.createElement('div');
-    row.className = 'spell-row';
-    for (let s = 0; s < SPELL_COUNT; s++) {
-      const S = SPELLS[s];
-      const b = document.createElement('button');
-      b.className = 'spell-btn';
-      b.dataset.tip = `${SPELL_NAMES[s]} (${KEY_LABEL[s]}): ${S.cost} mana a charge, up to ${S.max}. Range ${S.rangeCm / 100} m. ${EFFECT[s]} Right-click: charging on or off.`;
-      const icon = document.createElement('div');
-      icon.className = 'spell-icon';
-      icon.style.backgroundImage = `url(${ATLAS})`;
-      icon.style.backgroundPosition = `${(ICON[s] % 3) * 50}% ${Math.floor(ICON[s] / 3) * 50}%`;
-      const NS = 'http://www.w3.org/2000/svg';
-      const svg = document.createElementNS(NS, 'svg');
-      svg.setAttribute('viewBox', '0 0 40 40');
-      svg.setAttribute('class', 'spell-ring');
-      const ring = document.createElementNS(NS, 'circle');
-      ring.setAttribute('cx', '20');
-      ring.setAttribute('cy', '20');
-      ring.setAttribute('r', '18');
-      ring.setAttribute('pathLength', '100');
-      svg.append(ring);
-      const pips = document.createElement('div');
-      pips.className = 'spell-pips';
-      for (let k = 0; k < S.max; k++) pips.append(document.createElement('i'));
-      const mark = document.createElement('div');
-      mark.className = 'spell-mark';
-      mark.textContent = '✦';
-      const kbd = document.createElement('kbd');
-      kbd.textContent = KEY_LABEL[s];
-      b.append(icon, svg, pips, mark, kbd);
-      b.addEventListener('click', (e) => {
+    const tabs = document.createElement('div');
+    tabs.className = 'spell-tabs';
+    SPELL_PAGES.forEach((name, k) => {
+      const t = document.createElement('button');
+      t.className = 'spell-tab';
+      t.textContent = name;
+      t.dataset.tip = `${name} (Tab turns the page)`;
+      t.style.display = this.pages[k].length ? '' : 'none';
+      t.addEventListener('click', (e) => {
         e.stopPropagation();
-        h.pick(s);
+        this.open(k);
       });
-      b.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        h.toggle(s);
-      });
-      this.btns.push({ b, pips, ring, mark });
-      row.append(b);
-    }
-    this.el.append(row);
+      this.tabs.push(t);
+      tabs.append(t);
+    });
+    head.append(title, tabs);
+    this.el.append(head);
+    this.row = document.createElement('div');
+    this.row.className = 'spell-row';
+    for (let s = 0; s < SPELL_COUNT; s++) if (SPELLS[s].ready) this.btns.push(this.button(s));
+    this.el.append(this.row);
     for (const t of ['pointerdown', 'pointerup', 'wheel'] as const) this.el.addEventListener(t, (e) => e.stopPropagation());
     document.body.appendChild(this.el);
+    this.open(this.page);
+  }
+
+  private button(s: number): Btn {
+    const S = SPELLS[s];
+    const b = document.createElement('button');
+    b.className = 'spell-btn';
+    const icon = document.createElement('div');
+    icon.className = 'spell-icon';
+    if (S.icon >= 0) {
+      icon.style.backgroundImage = `url(${ATLAS})`;
+      icon.style.backgroundPosition = `${(S.icon % 3) * 50}% ${Math.floor(S.icon / 3) * 50}%`;
+    } else {
+      icon.classList.add('spell-icon-drawn');
+      icon.textContent = S.mark;
+    }
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 40 40');
+    svg.setAttribute('class', 'spell-ring');
+    const ring = document.createElementNS(NS, 'circle');
+    ring.setAttribute('cx', '20');
+    ring.setAttribute('cy', '20');
+    ring.setAttribute('r', '18');
+    ring.setAttribute('pathLength', '100');
+    svg.append(ring);
+    const pips = document.createElement('div');
+    pips.className = 'spell-pips';
+    for (let k = 0; k < S.max; k++) pips.append(document.createElement('i'));
+    const mark = document.createElement('div');
+    mark.className = 'spell-mark';
+    mark.textContent = '✦';
+    const kbd = document.createElement('kbd');
+    const name = document.createElement('div');
+    name.className = 'spell-name';
+    name.textContent = S.name;
+    b.append(icon, svg, pips, mark, kbd, name);
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.h.pick(s);
+    });
+    b.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.h.toggle(s);
+    });
+    return { s, b, pips, ring, mark, kbd };
+  }
+
+  /** Opens a page: its spells fill the row and take the keys. */
+  open(page: number): void {
+    if (!this.pages[page]?.length) return;
+    this.page = page;
+    this.row.replaceChildren();
+    this.pages[page].forEach((s, k) => {
+      const btn = this.btns.find((x) => x.s === s)!;
+      const S = SPELLS[s];
+      btn.kbd.textContent = KEY_LABEL[k] ?? '';
+      btn.b.dataset.tip = `${S.name} (${KEY_LABEL[k] ?? '-'}): ${S.cost} mana a charge, up to ${S.max}. Range ${S.rangeCm / 100} m. ${S.effect} Right-click: charging on or off.`;
+      this.row.append(btn.b);
+    });
+    this.tabs.forEach((t, k) => t.classList.toggle('hud-on', k === page));
+    this.last = '';
+  }
+
+  /** The next (or previous) page with spells on it. */
+  turn(dir: number): void {
+    const n = SPELL_PAGES.length;
+    for (let k = 1; k <= n; k++) {
+      const p = (((this.page + dir * k) % n) + n) % n;
+      if (this.pages[p].length) {
+        this.open(p);
+        return;
+      }
+    }
+  }
+
+  /** The spell under a key (index into SPELL_KEYS) on the open page, or -1. */
+  spellAt(key: number): number {
+    return this.pages[this.page]?.[key] ?? -1;
   }
 
   show(on: boolean): void {
@@ -91,18 +168,18 @@ export class SpellBar {
 
   /** The tribe's charges, stored mana and switches; the spell being aimed (-1 none). */
   update(T: TribeMagic, aiming: number): void {
-    const key = `${T.charges.join(',')}|${T.stored.map((v) => Math.floor(v / 2000)).join(',')}|${T.on.join(',')}|${aiming}`;
+    const key = `${this.page}|${T.charges.join(',')}|${T.stored.map((v) => Math.floor(v / 2000)).join(',')}|${T.on.join(',')}|${aiming}|${T.unlimited}`;
     if (key === this.last) return;
     this.last = key;
-    this.btns.forEach(({ b, pips, ring, mark }, s) => {
+    for (const { s, b, pips, ring, mark } of this.btns) {
       const S = SPELLS[s];
       const full = T.charges[s] >= S.max;
       [...pips.children].forEach((p, k) => p.classList.toggle('on', k < T.charges[s]));
       const f = full ? 100 : Math.min(100, (T.stored[s] / (S.cost * 1000)) * 100);
       ring.setAttribute('stroke-dasharray', `${f.toFixed(1)} 100`);
-      mark.classList.toggle('on', T.on[s]);
+      mark.classList.toggle('on', T.on[s] || T.unlimited);
       b.classList.toggle('spell-empty', T.charges[s] === 0);
       b.classList.toggle('hud-on', aiming === s);
-    });
+    }
   }
 }

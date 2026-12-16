@@ -40,7 +40,7 @@ export class SpellInput {
     });
     const taken = cam.keyTaken;
     // Q W E R T Y are the spells while she is selected (Q E: the camera's turn keys otherwise; T Y: the clock).
-    cam.keyTaken = (code) => ((SPELL_KEYS as readonly string[]).includes(code) && this.caster() !== null) || taken(code);
+    cam.keyTaken = (code) => (((SPELL_KEYS as readonly string[]).includes(code) || code === 'Tab') && this.caster() !== null) || taken(code);
     window.addEventListener('pointermove', (e) => {
       this.pointer.x = e.clientX;
       this.pointer.y = e.clientY;
@@ -77,7 +77,14 @@ export class SpellInput {
       return;
     }
     if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
-    const s = (SPELL_KEYS as readonly string[]).indexOf(e.code);
+    // Spell book: Tab turns the bar's page (Shift+Tab back) while she is selected.
+    if (e.code === 'Tab' && this.caster() !== null) {
+      e.preventDefault();
+      this.bar.turn(e.shiftKey ? -1 : 1);
+      return;
+    }
+    const k = (SPELL_KEYS as readonly string[]).indexOf(e.code);
+    const s = k >= 0 ? this.bar.spellAt(k) : -1;
     if (s >= 0 && this.caster() !== null) this.aim(s);
   }
 

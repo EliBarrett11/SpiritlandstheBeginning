@@ -43,12 +43,12 @@ const run = (w: World, n: number, each?: () => void): void => {
 
 describe('step 14e: Earthshake and Sinking Mire', () => {
   it('the two spells are in the table, chargeable like the rest', () => {
-    expect(SPELL_COUNT).toBe(6);
+    expect(SPELL_COUNT).toBe(13);
     expect(SPELL_NAMES[SPELL_QUAKE]).toBe('Earthshake');
     expect(SPELL_NAMES[SPELL_MIRE]).toBe('Sinking Mire');
     const w = matchWorld();
     const T = w.units.spells.tribes[0];
-    expect(T.charges.length).toBe(6);
+    expect(T.charges.length).toBe(SPELL_COUNT);
     w.issue({ kind: 'spellCharge', village: 0, spell: SPELL_MIRE, on: true });
     run(w, 3);
     expect(T.on[SPELL_MIRE]).toBe(true);

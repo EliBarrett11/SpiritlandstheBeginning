@@ -10,7 +10,8 @@ import { SpellView } from './render/spellView';
 import { SpellGhost } from './render/spellGhost';
 import { SpellInput } from './input/spells';
 import { spellSpots } from './render/spellSpots';
-import { SPELL_NAMES } from './sim/spells';
+import { SPELL_NAMES, SPELLS } from './sim/spells';
+import { SpellTestRange } from './ui/spellTest';
 import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighting';
 import { FireLights, FireShadow, type FireSource } from './render/fireLight';
 import { CampfireFx } from './render/campfireFx';
@@ -188,6 +189,8 @@ async function boot(): Promise<void> {
   // Step 9b: the match start (default): village 0 has its Spirit Circle, Campfire, woodpile, 3 small Huts, 12 Kin and
   // 5 wood; the other stand-ins live in the other villages. ?start=showcase keeps the old full village 0.
   const startMode = viewMode || unitView ? 'showcase' : params.get('start') === 'showcase' ? 'showcase' : 'match';
+  // Spell book, batch 0: ?spelltest=1 is the Spell Test Range (a match; unlimited spells, no fog, a rival to hit).
+  const spellTestOn = startMode === 'match' && params.get('spelltest') === '1';
   if (startMode === 'match') {
     const own = Math.min(12, standInCount);
     world.issue({ kind: 'setupVillage', village: 0, huts: own > 0 ? 3 : 0, kin: own, wood: 5 });
@@ -317,7 +320,7 @@ async function boot(): Promise<void> {
   }
   const post = new PostChain(renderer, scene, cam.camera);
   // Step 14c: the fog of war (matches only; ?fog=0 turns it off). The rules see for every tribe; the player sees tribe 0's.
-  const fogOn = startMode === 'match' && params.get('fog') !== '0';
+  const fogOn = startMode === 'match' && params.get('fog') !== '0' && !spellTestOn;
   budget.register('Fog', 0.4);
   const fogMap = fogOn ? new FogMap(world.units.graph, SPHERE_UNITS) : null;
   if (fogMap) {
@@ -439,6 +442,45 @@ async function boot(): Promise<void> {
   scene.add(spellGhost.mesh);
   const spellInput = new SpellInput(world, cam, kin.selected, spellGhost, orders.hud, () => orders.debug);
   if (viewMode || unitView) spellInput.bar.el.style.display = 'none';
+  // Spell book, batch 0: the Spell Test Range panel and its setup (?spelltest=1).
+  const spellTest = spellTestOn
+    ? new SpellTestRange({
+        world,
+        villageDir: (v) => villageDir(v).toArray() as V3,
+        centreGround: () => cam.screenToGround(innerWidth / 2, innerHeight / 2),
+        setView: (dir, toward, altitude) => cam.setView({ dir, toward, altitude }),
+        select: (ids) => {
+          kin.selected.clear();
+          for (const id of ids) kin.selected.add(id);
+        },
+        setSpeed: (n) => {
+          simSpeed = n;
+        },
+        placeLodges: (v, types) => {
+          // Finished lodges round the village (plots ring by ring, 9 cells apart from each other and its buildings).
+          const c = world.terrain.villages[v];
+          const taken = world.buildings.list.map((b) => ({ i: b.i, j: b.j }));
+          for (const type of types) {
+            let done = false;
+            for (let ring = 6; ring <= 30 && !done; ring++)
+              for (let a = 0; a < 8 * ring && !done; a++) {
+                const side = Math.trunc(a / (2 * ring)), k = a % (2 * ring);
+                const [di, dj] = side === 0 ? [ring, -ring + k] : side === 1 ? [ring - k, ring] : side === 2 ? [-ring, ring - k] : [-ring + k, -ring];
+                const pi = c.i + di, pj = c.j + dj;
+                if (taken.some((p) => Math.max(Math.abs(p.i - pi), Math.abs(p.j - pj)) < 7)) continue;
+                const facing = (((Math.round(Math.atan2(-dj, -di) / (Math.PI / 4)) % 8) + 8) % 8);
+                if (world.units.canPlaceHut(v, c.face, pi, pj, facing, type) !== 'ok') continue;
+                if (world.buildings.check(c.face, pi, pj, facing, false, type).result !== 'ok') continue;
+                world.issue({ kind: 'place', face: c.face, i: pi, j: pj, facing, progress: 1000, type });
+                taken.push({ i: pi, j: pj });
+                done = true;
+              }
+          }
+        },
+        aim: (s) => spellInput.aim(s),
+        openPageOf: (s) => spellInput.bar.open(SPELLS[s].page),
+      }, PLANET_RADIUS)
+    : null;
   let lakeNow = lake;
   const spellView = new SpellView({
     world,
@@ -1800,6 +1842,7 @@ async function boot(): Promise<void> {
       kin.fire.lights(fireSrc);
       // Step 12a: the land spells (ground redo, sea, effects, lava and its light).
       budget.measure('Spells', () => {
+        spellTest?.update();
         spellInput.update(now);
         spellView.update(now, dts, world.tick, fireSrc);
       });

@@ -24,18 +24,72 @@ export const SPELL_MOUNTAIN = 3;
 export const SPELL_QUAKE = 4;
 /** Step 14e: a patch of sucking mud; each grid point of it swallows the first one to step on it. */
 export const SPELL_MIRE = 5;
-export const SPELL_COUNT = 6;
-export const SPELL_NAMES = ['Land Bridge', 'Level Ground', "Sea's Hunger", 'Fire Mountain', 'Earthshake', 'Sinking Mire'] as const;
+/** Spell book: places kept for the cloud queue's step 15c (Spirit Bolt, Stinging Swarm, Whirlwind); not castable yet. */
+export const SPELL_BOLT = 6;
+export const SPELL_SWARM = 7;
+export const SPELL_WIND = 8;
+/** Spell book batch 1: a line of raised earth for 60 s. */
+export const SPELL_WALL = 9;
+/** Spell book batch 1: a wave throws people back, then shallow water stands on the low ground for 45 s. */
+export const SPELL_TIDE = 10;
+/** Spell book batch 1: young forest springs up. */
+export const SPELL_WILD = 11;
+/** Spell book batch 1: a rock falls from the sky: crater, wrecked buildings, people thrown. */
+export const SPELL_STAR = 12;
+export const SPELL_COUNT = 13;
 
-/** The tuning table. Costs in mana per charge; ranges in cm from the Spiritcaller; cast times in ticks. */
-export const SPELLS: readonly { readonly cost: number; readonly max: number; readonly rangeCm: number; readonly castTicks: number; readonly big: boolean }[] = [
-  { cost: 120, max: 4, rangeCm: 3000, castTicks: 15, big: false },
-  { cost: 80, max: 4, rangeCm: 2500, castTicks: 15, big: false },
-  { cost: 350, max: 2, rangeCm: 2500, castTicks: 30, big: true },
-  { cost: 1000, max: 1, rangeCm: 3000, castTicks: 30, big: true },
-  { cost: 400, max: 2, rangeCm: 3000, castTicks: 30, big: true },
-  { cost: 250, max: 3, rangeCm: 2500, castTicks: 15, big: false },
+/**
+ * Spell book: the pages of the spell bar (each at most 6 spells, keys Q W E R T Y on the open page).
+ */
+export const SPELL_PAGES = ['Shape the land', "Earth's wrath", 'Strike', 'Curse', 'Mind', 'War', 'Travel and great'] as const;
+
+/**
+ * The tuning table. Costs in mana per charge; ranges in cm from the Spiritcaller; cast times in ticks. `page` is the
+ * spell bar page, `ready` false keeps a spell out of the bar and refuses its cast (a place kept for later), `icon` its
+ * place in the U2 icon atlas (-1: none yet, a drawn mark `mark` stands in), `effect` the tooltip line.
+ */
+export interface SpellInfo {
+  readonly name: string;
+  readonly cost: number;
+  readonly max: number;
+  readonly rangeCm: number;
+  readonly castTicks: number;
+  readonly big: boolean;
+  readonly page: number;
+  readonly ready: boolean;
+  readonly icon: number;
+  readonly mark: string;
+  readonly effect: string;
+}
+export const SPELLS: readonly SpellInfo[] = [
+  { name: 'Land Bridge', cost: 120, max: 4, rangeCm: 3000, castTicks: 15, big: false, page: 0, ready: true, icon: 0, mark: '',
+    effect: 'Raises a walkable path 3 cells wide from her side to the target, up to 30 m, across water if need be. Smooth slopes at the ends.' },
+  { name: 'Level Ground', cost: 80, max: 4, rangeCm: 2500, castTicks: 15, big: false, page: 0, ready: true, icon: 1, mark: '',
+    effect: 'Flattens a disc about 12 m across the middle to its middle height, with a soft edge. Makes room for Huts on a slope.' },
+  { name: "Sea's Hunger", cost: 350, max: 2, rangeCm: 2500, castTicks: 30, big: true, page: 0, ready: true, icon: 2, mark: '',
+    effect: 'The sea eats a round bite about 10 m across, from the middle out: deep water, a beach at the edge. Buildings on it are wrecked; those standing in it drown.' },
+  { name: 'Fire Mountain', cost: 1000, max: 1, rangeCm: 3000, castTicks: 30, big: true, page: 1, ready: true, icon: 3, mark: '',
+    effect: 'A volcano grows, about 15 m tall and 20 m round, with a crater. Lava runs downhill for about 40 s, burning trees and buildings, then cools to black rock.' },
+  { name: 'Earthshake', cost: 400, max: 2, rangeCm: 3000, castTicks: 30, big: true, page: 1, ready: true, icon: 7, mark: '',
+    effect: 'The ground shakes and cracks about 28 m across: lumps and steps up to 1.6 m. Buildings on it are wrecked, trees topple, and everyone near is knocked off their feet.' },
+  { name: 'Sinking Mire', cost: 250, max: 3, rangeCm: 2500, castTicks: 15, big: false, page: 1, ready: true, icon: 8, mark: '',
+    effect: 'A patch of sucking mud about 14 m across, for 3 minutes. Anyone who steps on it is swallowed, and that bit of mud is spent. Friend or foe.' },
+  { name: 'Spirit Bolt', cost: 25, max: 4, rangeCm: 1200, castTicks: 10, big: false, page: 2, ready: false, icon: 4, mark: '',
+    effect: 'A fiery bolt (cloud queue step 15c).' },
+  { name: 'Stinging Swarm', cost: 60, max: 3, rangeCm: 1200, castTicks: 15, big: false, page: 3, ready: false, icon: 5, mark: '',
+    effect: 'Stinging insects (cloud queue step 15c).' },
+  { name: 'Whirlwind', cost: 200, max: 2, rangeCm: 1200, castTicks: 30, big: true, page: 2, ready: false, icon: 6, mark: '',
+    effect: 'A wandering twister (cloud queue step 15c).' },
+  { name: 'Wall of Earth', cost: 150, max: 3, rangeCm: 2500, castTicks: 15, big: false, page: 0, ready: true, icon: -1, mark: '▬',
+    effect: 'A wall of earth about 20 m long and 3 m tall rises across the line from her to the target. No one can cross it; it sinks back after 60 s.' },
+  { name: 'Rushing Tide', cost: 300, max: 2, rangeCm: 2500, castTicks: 30, big: true, page: 0, ready: true, icon: -1, mark: '≈',
+    effect: 'A wave bursts out from the target and throws people back, then shallow water stands on the low ground about 16 m across for 45 s: people wade at half speed and stop working, and buildings in it are slowly damaged.' },
+  { name: 'Wildwood', cost: 200, max: 2, rangeCm: 2500, castTicks: 30, big: true, page: 0, ready: true, icon: -1, mark: '♣',
+    effect: 'Dense young forest springs up about 15 m across: it blocks building plots and walking until it is felled (and it is wood).' },
+  { name: 'Falling Star', cost: 600, max: 1, rangeCm: 3000, castTicks: 30, big: true, page: 1, ready: true, icon: -1, mark: '✶',
+    effect: 'A burning rock falls from the sky 2 s after the cast: a crater about 12 m across, buildings in it wrecked and those near badly damaged, people thrown and killed near the middle.' },
 ];
+export const SPELL_NAMES: readonly string[] = SPELLS.map((s) => s.name);
 
 /** Mana income per tribe per second (milli-mana), and the reserve's cap (milli-mana). */
 export const MANA = {
@@ -95,6 +149,8 @@ export interface TribeMagic {
   kin: number;
   praying: number;
   dancing: number;
+  /** Spell Test Range: casts spend nothing. */
+  unlimited: boolean;
 }
 
 /** A land change in progress. */
@@ -188,7 +244,7 @@ export class Spells {
     this.mire = new Int32Array(n);
     const zeros = (): number[] => Array.from({ length: SPELL_COUNT }, () => 0);
     for (let v = 0; v < villages; v++)
-      this.tribes.push({ reserve: 0, stored: zeros(), charges: zeros(), on: Array.from({ length: SPELL_COUNT }, () => false), income: 0, carry: 0, kin: 0, praying: 0, dancing: 0 });
+      this.tribes.push({ reserve: 0, stored: zeros(), charges: zeros(), on: Array.from({ length: SPELL_COUNT }, () => false), income: 0, carry: 0, kin: 0, praying: 0, dancing: 0, unlimited: false });
   }
 
   // ---------------------------------------------------------------- mana and charging
@@ -264,13 +320,23 @@ export class Spells {
     });
   }
 
-  /** Spends a charge; false if there is none. */
+  /** Spends a charge; false if there is none (or the spell is not in the book yet). Unlimited: never runs out. */
   spend(v: number, spell: number): boolean {
     const T = this.tribes[v];
-    if (!T || !(T.charges[spell] > 0)) return false;
+    if (!T || !SPELLS[spell]?.ready || !(T.charges[spell] > 0)) return false;
+    if (T.unlimited) return true;
     T.charges[spell]--;
     this.version++;
     return true;
+  }
+
+  /** Spell Test Range: a tribe's spells never run out (every one full, a cast spends nothing). */
+  setUnlimited(v: number, on: boolean): void {
+    const T = this.tribes[v];
+    if (!T) return;
+    T.unlimited = on;
+    if (on) this.fill(v);
+    this.version++;
   }
 
   /** Debug: every spell of a tribe full. */
@@ -734,7 +800,7 @@ export class Spells {
 
   checksum(mix: (v: number) => void): void {
     for (const T of this.tribes) {
-      mix(T.reserve); mix(T.income); mix(T.carry);
+      mix(T.reserve); mix(T.income); mix(T.carry); mix(T.unlimited ? 1 : 0);
       for (let s = 0; s < SPELL_COUNT; s++) { mix(T.stored[s]); mix(T.charges[s]); mix(T.on[s] ? 1 : 0); }
     }
     mix(this.morphs.length);

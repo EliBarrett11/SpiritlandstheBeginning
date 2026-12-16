@@ -404,9 +404,15 @@ export type UnitCommand =
   | { readonly kind: 'cast'; readonly id: number; readonly spell: number; readonly target: readonly [number, number, number] }
   /** Step 12a: a spell's charging on or off for a tribe; debug: every spell of a tribe full. */
   | { readonly kind: 'spellCharge'; readonly village: number; readonly spell: number; readonly on: boolean }
-  | { readonly kind: 'fillSpells'; readonly village: number };
+  | { readonly kind: 'fillSpells'; readonly village: number }
+  /** Spell Test Range: a tribe's spells never run out (on / off). */
+  | { readonly kind: 'spellTest'; readonly village: number; readonly on: boolean }
+  /** Spell Test Range: people moved at once to stand round a point (they stop what they were doing). */
+  | { readonly kind: 'warp'; readonly ids: readonly number[]; readonly target: readonly [number, number, number] }
+  /** Spell Test Range: new people of a village (ROLE_*) standing round a point, not in village life. */
+  | { readonly kind: 'spawnAt'; readonly village: number; readonly target: readonly [number, number, number]; readonly count: number; readonly role: number };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'cast', 'spellCharge', 'fillSpells']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'cast', 'spellCharge', 'fillSpells', 'spellTest', 'warp', 'spawnAt']);
 
 /** Step 9b: where a Hut site's builders work, where its wood is put down and its door (sphere points), and its village. */
 export interface SiteInfo {
@@ -998,7 +1004,7 @@ export class Units {
     const u = this.byId(id);
     if (!u || u.type !== CALLER || u.state !== ALIVE || !(spell >= 0 && spell < SPELL_COUNT)) return;
     const T = this.spells.tribes[u.village];
-    if (!T || T.charges[spell] <= 0) return;
+    if (!T || T.charges[spell] <= 0 || !SPELLS[spell].ready) return;
     this.clearWork(u, false);
     this.stopAct(u);
     u.order = ORDER_CAST;
@@ -1602,6 +1608,15 @@ export class Units {
         break;
       case 'spellCharge':
         this.spells.toggle(cmd.village, cmd.spell, cmd.on);
+        break;
+      case 'spellTest':
+        this.spells.setUnlimited(cmd.village, cmd.on);
+        break;
+      case 'warp':
+        this.warp(cmd.ids, cmd.target);
+        break;
+      case 'spawnAt':
+        this.spawnAt(cmd.village, cmd.target, cmd.count, cmd.role);
         break;
       case 'fillSpells':
         this.spells.fill(cmd.village);
@@ -3961,6 +3976,62 @@ export class Units {
       u.speed = 0;
       u.state = DOWN;
       u.stateT = UNIT_RULES.downTicks;
+    }
+  }
+
+  /** Free standing places round a point (hex rings 1.1 m apart), nearest first: [position, grid point]. */
+  private placesAround(target: readonly number[], n: number): [V, number][] {
+    const c = onSphere(target);
+    const e = this.basis(c);
+    const out: [V, number][] = [];
+    let start = this.graph.locate(c);
+    for (const [a, b] of Units.hexSlots(n * 3 + 30, unitsFromCm(110))) {
+      if (out.length >= n) break;
+      const p = this.offset(c, e, a, b);
+      const point = this.graph.nearest(p, start);
+      start = point;
+      if (!this.free(p, point, unitsFromCm(10)) || this.deep(p, point)) continue;
+      if (this.crowded(p, 2 * UNIT_RULES.bodyR + unitsFromCm(10)) || out.some(([q]) => dist2(q, p) < 4 * UNIT_RULES.bodyR * UNIT_RULES.bodyR)) continue;
+      out.push([p, point]);
+    }
+    return out;
+  }
+
+  /** Spell Test Range (and later Spirit Step): living people are put down round a point at once, standing. */
+  private warp(ids: readonly number[], target: readonly number[]): void {
+    const us = ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && !u.inside && !u.onTower);
+    // Out of the way first, so they don't count as crowding their own new places.
+    const away = us.map((u) => [u.p[0], u.p[1], u.p[2]] as V);
+    for (const u of us) u.p[0] = u.p[1] = u.p[2] = 0;
+    const places = this.placesAround(target, us.length);
+    us.forEach((u, k) => {
+      const [p, point] = places[k] ?? [away[k], u.point];
+      this.clearWork(u, true);
+      this.leaveLife(u);
+      this.stopAct(u);
+      if (u.order === ORDER_CAST) this.endCast(u);
+      u.order = ORDER_NONE;
+      u.running = false;
+      u.walking = false;
+      this.unwait(u);
+      u.path = null;
+      u.p[0] = p[0]; u.p[1] = p[1]; u.p[2] = p[2];
+      u.point = point;
+      u.post[0] = p[0]; u.post[1] = p[1]; u.post[2] = p[2];
+      this.setTarget(u, p);
+      u.speed = 0;
+    });
+  }
+
+  /** Spell Test Range: count new people of village v (role ROLE_*) round a point, standing (not in village life). */
+  private spawnAt(v: number, target: readonly number[], count: number, role: number): void {
+    if (!(v >= 0 && v < this.terrain.villages.length) || !(count > 0) || !(role >= ROLE_KIN && role <= ROLE_WANDERER)) return;
+    const c = onSphere(target);
+    const e = this.basis(c);
+    for (const [p, point] of this.placesAround(c, Math.min(count, 60))) {
+      const h = scaleTo(tangent([c[0] - p[0] + e[0][0], c[1] - p[1] + e[0][1], c[2] - p[2] + e[0][2]], p), Q);
+      const u = this.newUnit(v, p, len(h) ? h : scaleTo(tangent(e[0], p), Q), point, false);
+      u.role = role;
     }
   }
 
