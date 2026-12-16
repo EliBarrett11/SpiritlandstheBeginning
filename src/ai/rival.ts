@@ -52,12 +52,12 @@ export const RIVAL = [
   },
   {
     thinkTicks: 20, firstWave: 4800, waveEvery: 3000, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, prayers: 3,
-    lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, charging: 4, careful: 40, outnumbered: 170, train: 2,
+    lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, charging: 3, careful: 40, outnumbered: 170, train: 2,
     spells: [SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP],
   },
   {
     thinkTicks: 10, firstWave: 3600, waveEvery: 2400, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 20, armyPct: 45, armyMax: 60, prayers: 4,
-    lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, charging: 6, careful: 50, outnumbered: 140, train: 3,
+    lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, charging: 4, careful: 50, outnumbered: 140, train: 3,
     spells: [
       SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,
       SPELL_EMBERS, SPELL_STAR, SPELL_WARD, SPELL_HAVEN, SPELL_SICK, SPELL_TRANCE, SPELL_RAPTOR, SPELL_HUSH, SPELL_SWIFT, SPELL_MOUNTAIN,
@@ -94,6 +94,12 @@ const CHARGE_EVERY = 300;
 /** Her escort: she keeps this far behind her warriors' middle (cm), and is in danger with enemy warriors this near. */
 const BEHIND_CM = 900;
 const DANGER_CM = 1400;
+/** Its forward base stays at least this far from its foe's village centre (cm). */
+const FORWARD_GAP_CM = 8000;
+/** Waves keep this far from live mud they see (cm). */
+const MIRE_KEEP_CM = 1000;
+/** A wave member that has neither moved nor fought for this long (ticks) is stuck and leaves the wave. */
+const STUCK_TICKS = 450;
 /** A wave out longer than this (ticks, 8 min) comes home. */
 const WAVE_TICKS = 4800;
 
@@ -143,6 +149,8 @@ export class Rival {
   private stop = 0;
   /** Each wave member's position at the last think (stalled: moved less than a metre). */
   private readonly lastPos = new Map<number, number>();
+  /** Step 16b: the tick each wave member last moved or fought. */
+  private readonly movedAt = new Map<number, number>();
   /** Cost of the last route search (points visited), for the runner. */
   routePoints = 0;
   /** Round-robin start for the placing search (spreads the village). */
@@ -301,7 +309,7 @@ export class Rival {
       switch (s) {
         case SPELL_BOLT: return minutes < 8 ? 60 : 30;
         case SPELL_SWARM: return minutes < 12 ? 45 : 25;
-        case SPELL_MIRE: return 30 + Math.min(40, foeArmy * 4);
+        case SPELL_MIRE: return 50 + Math.min(40, foeArmy * 4);
         case SPELL_QUAKE: return minutes >= 6 ? 50 : 10;
         case SPELL_FEVER: return army >= 6 ? 45 + army : 5;
         case SPELL_MEND: return army >= 6 ? 35 : 10;
@@ -430,6 +438,11 @@ export class Rival {
     const k = this.towersPlaced % 3;
     // The way: toward the foe, or toward the foe turned 70 degrees left or right (home x foe gives the side).
     let goal: [number, number, number] = [foe[0], foe[1], foe[2]];
+    // The forward base goes along its land route to the foe (about a third of the way), not across the sea.
+    if (!k) {
+      const route = this.findRoute();
+      if (route.length >= 3) goal = route[Math.trunc((route.length * 2) / 3)];
+    }
     if (k) {
       const dx = foe[0] - home[0], dy = foe[1] - home[1], dz = foe[2] - home[2];
       const sx = home[1] * dz - home[2] * dy, sy = home[2] * dx - home[0] * dz, sz = home[0] * dy - home[1] * dx;
@@ -445,7 +458,7 @@ export class Rival {
     for (let p = 0; p < g.count; p++) {
       if (U.towerZone[p] !== v || U.zone[p] === v) continue;
       const at = this.posOf(p);
-      if (d2(at, home) < r2(OUTPOST_CM)) continue;
+      if (d2(at, home) < r2(OUTPOST_CM) || d2(at, foe) < r2(FORWARD_GAP_CM)) continue;
       cand.push({ p, d: d2(at, goal) });
     }
     cand.sort((a, b) => a.d - b.d || a.p - b.p);
@@ -523,7 +536,8 @@ export class Rival {
         this.log.recalls++;
       }
     }
-    if (!ids.length) return true;
+    // Nobody free to send: the waves and the rest go on as they were.
+    if (!ids.length) return false;
     worst.foes.sort((a, b) => d2(a.p, at) - d2(b.p, at) || a.id - b.id);
     const f = worst.foes[0];
     this.world.issue({ kind: 'attackMove', ids, target: [f.p[0], f.p[1], f.p[2]] });
@@ -575,19 +589,42 @@ export class Rival {
         const moved = was === undefined || d2(u.p, this.posOf(was)) > m1 * m1;
         return !fighting(u) && (u.order === ORDER_NONE || u.order === ORDER_AMOVE) && (!(u.walking || u.path || u.pend) || !moved);
       }).sort((a, b) => a.id - b.id);
-      for (const u of fighters) this.lastPos.set(u.id, u.point);
+      for (const u of fighters) {
+        const was = this.lastPos.get(u.id);
+        if (was === undefined || d2(u.p, this.posOf(was)) > m1 * m1 || fighting(u)) this.movedAt.set(u.id, w.tick);
+        this.lastPos.set(u.id, u.point);
+      }
+      // One that has not moved (nor fought) for a long while is stuck: it leaves the wave.
+      for (const u of fighters)
+        if (w.tick - (this.movedAt.get(u.id) ?? w.tick) > STUCK_TICKS) {
+          this.onWave.delete(u.id);
+          this.movedAt.delete(u.id);
+        }
+      // The wave keeps together: while most of it is still on its way, those waiting close up on its middle.
+      if (idle.length && idle.length * 100 < fighters.length * 60) {
+        const mid = this.middle(fighters);
+        const lag = idle.filter((u) => d2(u.p, mid) > r2(1200) && !this.enemiesNear(u.p, 2000).length).map((u) => u.id);
+        if (lag.length) w.issue({ kind: 'attackMove', ids: lag, target: this.clearOfMire(lag.length ? w.units.byId(lag[0])!.p : mid, mid) });
+        const stuck = idle.filter((u) => d2(u.p, mid) <= r2(1200));
+        if (stuck.length * 100 < fighters.length * 30) return;
+      }
       if (idle.length) {
         const ids = idle.map((u) => u.id);
         const lead = idle[0].p;
         const there = d2(lead, target) <= r2(2500);
         // Enemy fighters it sees near come first, then buildings (towers and lodges before Huts).
-        const foe = this.enemiesNear(lead, 3000).filter((u) => isWarrior(u) || u.type === CALLER).sort((a, b) => d2(a.p, lead) - d2(b.p, lead) || a.id - b.id)[0];
-        const b = this.bestSeenBuilding(lead, 4000);
+        const near = this.enemiesNear(lead, 3000).sort((a, b) => d2(a.p, lead) - d2(b.p, lead) || a.id - b.id);
+        const foe = near.find((u) => isWarrior(u) || u.type === CALLER);
+        const b = this.bestSeenBuilding(lead, there ? 9000 : 4000);
+        // Near the end: any of theirs it sees anywhere (their last Kin) are hunted down.
+        const prey = near[0] ?? (there || !this.route.length ? this.enemiesIn(null, 0).sort((a, z) => d2(a.p, lead) - d2(z.p, lead) || a.id - z.id)[0] : undefined);
         if (foe) {
-          w.issue({ kind: 'attackMove', ids, target: [foe.p[0], foe.p[1], foe.p[2]] });
+          w.issue({ kind: 'attackMove', ids, target: this.clearOfMire(lead, foe.p) });
         } else if (b) {
           w.issue({ kind: 'attack', ids, building: b.id });
           this.log.raids++;
+        } else if (prey) {
+          w.issue({ kind: 'attackMove', ids, target: this.clearOfMire(lead, prey.p) });
         } else if (!there) {
           // The next stop on the route ahead of the lead (stops it has passed are skipped).
           while (this.stop < this.route.length - 1 && d2(lead, this.route[this.stop]) < r2(2000)) this.stop++;
@@ -596,7 +633,7 @@ export class Rival {
           if (this.legDist > 0 && dist > this.legDist - unitsFromCm(300)) this.detour = (this.detour + 1) % DETOURS.length;
           else this.detour = 0;
           this.legDist = dist;
-          w.issue({ kind: 'attackMove', ids, target: this.waypoint(lead, goal, DETOURS[this.detour]) });
+          w.issue({ kind: 'attackMove', ids, target: this.clearOfMire(lead, this.waypoint(lead, goal, DETOURS[this.detour])) });
           this.log.legs++;
         } else {
           // Nothing left to see there: back to its base.
@@ -607,16 +644,17 @@ export class Rival {
       }
       return;
     }
-    if (w.tick < this.nextWave || w.tick - this.retreatAt < 1200) return;
+    // A full army does not wait for the wave timer (a player at the cap goes and uses it).
+    const maxed = m.warriors.length >= Math.min(this.tune.armyMax, this.tune.waveMax + 6);
+    if ((w.tick < this.nextWave && !maxed) || w.tick - this.retreatAt < 1200) return;
     // Warriors gather at the forward base (or home) first; the wave goes when enough stand there and it does not
     // expect to be badly outnumbered (by what it last saw of the enemy army).
     const hr = r2(HOME_CM);
-    const free = m.warriors.filter((u) => u.order !== ORDER_ATTACK && !u.foeU && !u.foeB && u.order !== ORDER_TRAIN);
+    const free = m.warriors.filter((u) => u.order !== ORDER_ATTACK && !u.foeU && !u.foeB && u.order !== ORDER_TRAIN && !u.onTower);
     const ready = free.filter((u) => d2(u.p, home) < hr);
-    if (fwd) {
-      const far = free.filter((u) => d2(u.p, home) >= hr && d2(u.p, homeV) < hr && u.order !== ORDER_MOVE).map((u) => u.id);
-      if (far.length) w.issue({ kind: 'moveUnits', ids: far, target: home });
-    }
+    // Everyone free gathers there (from home, other outposts, a wave that came back).
+    const far = free.filter((u) => d2(u.p, home) >= hr && !(u.order === ORDER_MOVE && u.walking)).map((u) => u.id);
+    if (far.length) w.issue({ kind: 'moveUnits', ids: far, target: home });
     const expect = w.tick - this.seenAt < MEMORY_TICKS ? this.seenArmy : 0;
     if (ready.length < this.waveSize || (expect * 100 > ready.length * this.tune.outnumbered && ready.length < this.tune.waveMax)) return;
     ready.sort((a, b) => a.id - b.id);
@@ -628,12 +666,56 @@ export class Rival {
     this.route = this.findRoute(home);
     this.stop = 0;
     this.lastPos.clear();
+    this.movedAt.clear();
+    for (const id of ids) this.movedAt.set(id, w.tick);
     w.issue({ kind: 'attackMove', ids, target: this.route.length ? this.route[0] : [target[0], target[1], target[2]] });
     for (const id of ids) this.onWave.add(id);
     this.log.waves++;
     this.waveAt = w.tick;
     this.nextWave = w.tick + this.tune.waveEvery;
     this.waveSize = Math.min(this.tune.waveMax, this.waveSize + this.tune.waveGrow);
+  }
+
+  /**
+   * Step 16b: a way round the live Sinking Mire it sees. If the straight walk from `from` to `to` passes within
+   * MIRE_KEEP_CM of seen live mud, a point aside (15 m, then 30 m, either side of the nearest mud) whose two legs
+   * are clear; else `to` as it is.
+   */
+  private clearOfMire(from: V, to: V): [number, number, number] {
+    const S = this.world.units.spells;
+    const end: [number, number, number] = [to[0], to[1], to[2]];
+    if (!S.mirePts.length) return end;
+    const mud: [number, number, number][] = [];
+    for (let k = 0; k < S.mirePts.length; k += 3) {
+      const p = S.mirePts[k];
+      if (S.mireAt(p) && this.world.vision.sees(this.tribe, p)) mud.push(this.posOf(p));
+    }
+    if (!mud.length) return end;
+    const keep = r2(MIRE_KEEP_CM);
+    const near = (a: V, b: V): [number, number, number] | null => {
+      // Closest point of segment a-b to each bit of mud (integers: the projection's fraction in per mille).
+      const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+      const L2 = Math.max(1, dx * dx + dy * dy + dz * dz);
+      for (const m of mud) {
+        const t = Math.max(0, Math.min(1000, Math.trunc((((m[0] - a[0]) * dx + (m[1] - a[1]) * dy + (m[2] - a[2]) * dz) * 1000) / L2)));
+        const q = [a[0] + Math.trunc((dx * t) / 1000), a[1] + Math.trunc((dy * t) / 1000), a[2] + Math.trunc((dz * t) / 1000)];
+        if (d2(q, m) < keep) return m;
+      }
+      return null;
+    };
+    const hit = near(from, to);
+    if (!hit) return end;
+    for (const side of [1, -1, 2, -2]) {
+      const way = this.waypoint(hit, to, 0);
+      const dx = way[0] - hit[0], dy = way[1] - hit[1], dz = way[2] - hit[2];
+      const sx = hit[1] * dz - hit[2] * dy, sy = hit[2] * dx - hit[0] * dz, sz = hit[0] * dy - hit[1] * dx;
+      const sl = Math.max(1, isqrt(sx * sx + sy * sy + sz * sz));
+      const off = unitsCm(1500) * side;
+      const aside = onSphere([hit[0] + Math.trunc((sx * off) / sl), hit[1] + Math.trunc((sy * off) / sl), hit[2] + Math.trunc((sz * off) / sl)]);
+      if (!near(from, aside) && d2(aside, hit) > keep) return aside;
+    }
+    // No clear way round: wait short of it (on its near side).
+    return this.waypointFrom(hit, from, MIRE_KEEP_CM + 500);
   }
 
   /** The middle of some people (their mean position, on the sphere). */
