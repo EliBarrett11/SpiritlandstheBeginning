@@ -132,6 +132,8 @@ export class OrderInput {
       setFire: () => this.setMode('fire'),
       chant: () => this.chant(),
       land: () => this.land(),
+      pick: (id, shift) => this.pick(id, shift),
+      army: (idleOnly) => this.army(idleOnly),
     });
     this.sayEl.className = 'hud-say';
     this.sayEl.style.opacity = '0';
@@ -611,6 +613,32 @@ export class OrderInput {
     if (n) this.cam.rig.flyTo(c.normalize());
   }
 
+  /** Step 17c: a selection card: keep only that person (Shift: drop it from the selection). */
+  pick(id: number, shift: boolean): void {
+    if (shift) this.kin.selected.delete(id);
+    else {
+      this.kin.selected.clear();
+      this.kin.selected.add(id);
+    }
+    this.mode = null;
+  }
+
+  /** Step 17c: whether a warrior of yours is idle (no order of its own, not on a tower or in a line). */
+  private idleWarrior(u: Unit): boolean {
+    return this.isOwn(u) && isWarrior(u) && u.order === 0 && !u.onTower && !u.vessel;
+  }
+
+  /** Step 17c: select all your warriors (F2), or only the idle ones (F3; pressed again, centres on them). */
+  army(idleOnly: boolean): void {
+    const ids = this.world.units.list.filter((u) => (idleOnly ? this.idleWarrior(u) : this.isOwn(u) && isWarrior(u))).map((u) => u.id);
+    if (!ids.length) return;
+    const same = ids.length === this.kin.selected.size && ids.every((id) => this.kin.selected.has(id));
+    this.kin.selected.clear();
+    for (const id of ids) this.kin.selected.add(id);
+    if (same) this.centreOn(ids);
+    this.mode = null;
+  }
+
   /** `.`: selects the next idle Kin of yours and centres on it. */
   nextIdle(): void {
     const idle = this.world.units.list.filter((u) => this.isOwn(u) && !isWarrior(u) && !u.log && u.order !== ORDER_CHOP && u.order !== ORDER_MOVE && u.order !== ORDER_TASK && u.order !== ORDER_TRAIN);
@@ -757,7 +785,18 @@ export class OrderInput {
         break;
       }
     this.firstId = first ? first.id : -1;
+    // Step 17c: the selection cards (in the order picked) and the idle warriors.
+    const cards: { id: number; role: number; hp: number }[] = [];
+    let idleWar = 0;
+    for (const u of units.list) if (this.idleWarrior(u)) idleWar++;
+    if (this.ownSel.size > 1)
+      for (const id of this.kin.selected) {
+        if (!this.ownSel.has(id)) continue;
+        const u = units.byId(id);
+        if (u) cards.push({ id, role: isWarrior(u) ? u.role : 0, hp: u.hp / Math.max(1, units.hpMax(u)) });
+      }
     this.hud.update({
+      cards, idleWar,
       wood: this.world.woods.wood[PLAYER_VILLAGE], kin: this.counts.total, housing: units.housing[PLAYER_VILLAGE] ?? 0, idle: this.counts.idle, sel,
       war: this.warNow, kinds: this.ownSel.size ? [...this.selKinds] : null, shades: this.selKinds[4],
       aboard: this.aboard().length,

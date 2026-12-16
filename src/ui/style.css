@@ -250,3 +250,62 @@ canvas { display: block; touch-action: none; }
 
 /* Step 17a: the formation line while right-dragging. */
 .formation-line line { stroke: rgba(240, 214, 160, 0.95); stroke-width: 3; stroke-dasharray: 10 6; stroke-linecap: round; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8)); }
+
+/* Step 17c: the modern RTS console. One carved band along the bottom: the minimap in its socket (left), the selection
+   (middle: portrait, what they do, a card per person with health), the command grid (right: square tiles with their
+   hotkey in the corner; the name and what it does on hover). A beaded zig-zag along its top edge. */
+:root { --con-h: clamp(148px, 13vh, 196px); }
+.hud-console {
+  position: fixed; left: 0; right: 0; bottom: 0; height: var(--con-h); z-index: 6; box-sizing: border-box;
+  display: grid; grid-template-columns: calc(var(--con-h) + 0.6em) minmax(0, 1fr) auto; align-items: stretch;
+  border-radius: 0; border-left: none; border-right: none; border-bottom: none;
+  border-top: 1px solid rgba(255, 222, 164, 0.22);
+}
+.hud-console::before {
+  content: ''; position: absolute; left: 0; right: 0; top: -7px; height: 7px; pointer-events: none;
+  background:
+    linear-gradient(135deg, transparent 50%, rgba(36, 22, 13, 0.95) 50%) 0 0 / 14px 7px repeat-x,
+    linear-gradient(225deg, transparent 50%, rgba(36, 22, 13, 0.95) 50%) 0 0 / 14px 7px repeat-x;
+}
+.hud-console::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 4px; height: 3px; pointer-events: none; opacity: 0.55;
+  background: repeating-linear-gradient(90deg, #b8874e 0 10px, transparent 10px 14px, #5fb8a6 14px 17px, transparent 17px 21px);
+}
+.hud-mapslot { position: relative; }
+.hud-mapslot::before {
+  content: ''; position: absolute; left: 0.3em; top: 50%; transform: translateY(-50%); width: calc(var(--con-h) - 4px); height: calc(var(--con-h) - 4px); border-radius: 50%;
+  background: radial-gradient(circle, rgba(0, 0, 0, 0.6) 62%, rgba(110, 76, 46, 0.9) 66%, rgba(30, 19, 12, 1) 72%);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+.minimap { left: calc(0.3em + 10px); bottom: 12px; width: calc(var(--con-h) - 24px); height: calc(var(--con-h) - 24px); z-index: 7; }
+.hud-selslot { display: flex; align-items: center; justify-content: center; min-width: 0; border-left: 1px solid rgba(0, 0, 0, 0.5); border-right: 1px solid rgba(0, 0, 0, 0.5); box-shadow: inset 1px 0 0 rgba(255, 220, 160, 0.06), inset -1px 0 0 rgba(255, 220, 160, 0.06); background: radial-gradient(ellipse at 50% 120%, rgba(0, 0, 0, 0.28), transparent 70%); }
+.hud-console .hud-panel { position: static; transform: none; background: none; border: none; box-shadow: none; min-width: 0; max-width: 100%; padding: 0.4em 0.8em; }
+.hud-console-empty .hud-selslot::after { content: 'Select your people: click, drag a box, double-click for all of a kind'; opacity: 0.35; font-style: italic; font-size: 0.85em; }
+.hud-cmdslot { display: flex; flex-direction: column; justify-content: center; gap: 0.35em; padding: 0.4em 0.8em 0.4em 0.7em; }
+.hud-grid { display: grid; grid-template-columns: repeat(6, 2.7em); gap: 0.28em; }
+.hud-grid.hud-build { border-top: none; padding-top: 0; }
+.hud-build .hud-tag { display: none; }
+.hud-tile { width: 2.7em; height: 2.7em; padding: 0; justify-content: center; }
+.hud-tile svg { width: 1.6em; height: 1.6em; }
+.hud-tile .hud-label { display: none; }
+.hud-tile kbd { position: absolute; left: 0.18em; top: 0.18em; font-size: 0.55em; padding: 0.1em 0.2em; background: rgba(14, 8, 4, 0.75); opacity: 0.85; }
+.hud-tile .hud-cost { position: absolute; right: 0.12em; bottom: 0.05em; font-size: 0.62em; gap: 0.05em; text-shadow: 0 1px 1px #000; }
+.hud-tile .hud-cost svg { width: 1em; height: 1em; }
+.hud-cmdslot [data-tip]:hover::after { left: auto; right: -0.4em; transform: none; bottom: calc(100% + 0.6em); white-space: normal; width: 24em; text-align: left; z-index: 20; }
+.hud-cards { display: grid; grid-template-columns: repeat(15, 2.05em); gap: 0.2em; margin-top: 0.15em; }
+.hud-card { position: relative; width: 2.05em; height: 2.05em; border-radius: 5px; cursor: pointer; background: linear-gradient(180deg, rgba(92, 64, 42, 0.6), rgba(36, 24, 15, 0.85)); border: 1px solid rgba(14, 8, 4, 0.85); box-shadow: inset 0 1px 0 rgba(255, 220, 160, 0.1); }
+.hud-card:hover { filter: brightness(1.25); }
+.hud-card b { position: absolute; inset: 0.15em 0.15em 0.4em; display: flex; align-items: center; justify-content: center; }
+.hud-card b svg { width: 100%; height: 100%; }
+.hud-card i { position: absolute; left: 0.18em; right: 0.18em; bottom: 0.14em; height: 0.2em; background: rgba(0, 0, 0, 0.7); border-radius: 1px; }
+.hud-card u { position: absolute; left: 0; top: 0; bottom: 0; background: #7fc463; border-radius: 1px; }
+.hud-card u.mid { background: #e0b84a; }
+.hud-card u.low { background: #d8503a; }
+.hud-more { align-self: center; opacity: 0.75; font-size: 0.85em; padding-left: 0.2em; }
+.hud-selslot [data-tip]:hover::after { bottom: calc(100% + 0.5em); }
+/* The selected building's panel sits in the console's middle; the spell bar, messages and version above the console. */
+.hud-panel.hut-sel { bottom: calc(var(--con-h) * 0.06); background: none; border: none; box-shadow: none; z-index: 8; max-height: calc(var(--con-h) * 0.9); overflow: visible; }
+.spell-bar { bottom: var(--con-h); }
+.hud-say { bottom: calc(var(--con-h) + 5.6em); }
+.version-label { bottom: calc(var(--con-h) + 6px); }
+.great-banner { top: 3.4em; }

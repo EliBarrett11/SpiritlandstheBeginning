@@ -44,6 +44,10 @@ export interface HudInfo {
   placeType: number;
   /** Step 16a: how many of the selection sit in a vessel (the Land button). */
   aboard: number;
+  /** Step 17c: the selection's cards (up to CARD_MAX): id, kind (role 0 Kin .. 4 Shade), health 0..1, tribe dye index. */
+  cards?: { id: number; role: number; hp: number }[];
+  /** Step 17c: idle warriors (not on any order) in the top bar. */
+  idleWar?: number;
 }
 
 export interface HudHandlers {
@@ -73,7 +77,14 @@ export interface HudHandlers {
   chant(): void;
   /** Step 16a: a balloon lands, a canoe at the shore lets its people out. */
   land(): void;
+  /** Step 17c: a selection card: keep only that one (shift: drop it from the selection). */
+  pick(id: number, shift: boolean): void;
+  /** Step 17c: the top bar's warriors: all your warriors (idle only: the idle ones). */
+  army(idleOnly: boolean): void;
 }
+
+/** Step 17c: the most selection cards shown (the rest as "+N"). */
+const CARD_MAX = 30;
 
 /** Step 10a: the build bar's lodges: rules type, name, cost, tip. */
 const LODGE_BTNS: [number, string, number, string][] = [
@@ -86,7 +97,7 @@ const LODGE_BTNS: [number, string, number, string][] = [
   [10, 'Balloon Hut', 8, 'Balloon Hut: right-click it with Kin: each makes a hide balloon for five, which flies over land and water. 8 wood, 3 x 3 plot.'],
 ];
 
-const BUTTONS: [Exclude<keyof HudHandlers, 'lodge' | 'narrow'>, string, string, string, string][] = [
+const BUTTONS: [Exclude<keyof HudHandlers, 'lodge' | 'narrow' | 'pick' | 'army'>, string, string, string, string][] = [
   ['move', 'Move', 'M', ICON_MOVE, 'Move: then click the ground (or right-click it). Shift queues the order. Warriors end in a block, shields in front.'],
   ['chop', 'Chop', 'C', ICON_CHOP, 'Chop: then click a tree (or right-click it). They carry the logs to the woodpile.'],
   ['attack', 'Attack', 'F', ICON_ATTACK, 'Attack: then click an enemy, an enemy building or a dummy (or right-click it). Each strikes in its own way, at its own reach; Kin fight with their fists.'],
@@ -144,6 +155,15 @@ export class Hud {
   private lastSel = '';
   /** Step 9b: the bottom panel is hidden while a Hut is selected (its own panel shows). */
   hidden = false;
+  /** Step 17c: the bottom console (minimap socket, selection, commands), the cards, the idle warriors. */
+  readonly console: HTMLElement;
+  private readonly cardsEl: HTMLElement;
+  private readonly cardEls: HTMLElement[] = [];
+  private readonly moreCards: HTMLElement;
+  private readonly buildRow: HTMLElement;
+  private readonly idleWarBox: HTMLElement;
+  private readonly idleWarEl: HTMLElement;
+  private lastCards = '';
 
   constructor(h: HudHandlers) {
     this.root = document.createElement('div');
@@ -163,9 +183,15 @@ export class Hud {
     [this.warBox, this.warEl] = stat(ICON_WARRIOR, 'Warriors');
     let tr: HTMLElement;
     [tr, this.tribeEl] = stat(ICON_HUT, `Your tribe: Kin and warriors, out of the most a tribe can be (${TRIBE_CAP})`);
-    [this.idleBox, this.idleEl] = stat(ICON_IDLE, 'Idle Kin: click (or .) to find the next one');
+    [this.idleBox, this.idleEl] = stat(ICON_IDLE, 'Idle Kin: click (or . / F1) to find the next one');
     this.idleBox.classList.add('hud-click');
     this.idleBox.addEventListener('click', () => h.idle());
+    // Step 17c: warriors click to select the whole army (F2); idle warriors (F3) beside the idle Kin.
+    this.warBox.classList.add('hud-click');
+    this.warBox.addEventListener('click', () => h.army(false));
+    [this.idleWarBox, this.idleWarEl] = stat(ICON_HOLD, 'Idle warriors: click (or F3) to select them; F2 selects your whole army');
+    this.idleWarBox.classList.add('hud-click');
+    this.idleWarBox.addEventListener('click', () => h.army(true));
     [this.manaBox, this.manaEl] = stat(ICON_MANA, 'Mana');
     this.manaBox.classList.add('hud-mana');
     const gear = document.createElement('div');
@@ -173,7 +199,7 @@ export class Hud {
     gear.dataset.tip = 'Settings (Esc)';
     gear.innerHTML = ICON_SETTINGS;
     gear.addEventListener('click', () => h.settings());
-    this.top.append(w, k, this.warBox, tr, this.manaBox, this.idleBox, gear);
+    this.top.append(w, k, this.warBox, tr, this.manaBox, this.idleBox, this.idleWarBox, gear);
     this.panel = document.createElement('div');
     this.panel.className = 'hud-panel hud-wood';
     this.panel.style.display = 'none';
@@ -213,8 +239,8 @@ export class Hud {
     this.orderRow.className = 'hud-buttons';
     for (const [key, label, hot, icon, tip] of BUTTONS) {
       const b = document.createElement('button');
-      b.className = 'hud-btn';
-      b.dataset.tip = tip;
+      b.className = 'hud-btn hud-tile';
+      b.dataset.tip = `${label} (${hot}). ${tip}`;
       b.innerHTML = `${icon}<span class="hud-label">${label}</span><kbd>${hot}</kbd>`;
       b.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -225,15 +251,16 @@ export class Hud {
     }
     // Step 9b: the build bar.
     const buildRow = document.createElement('div');
+    this.buildRow = buildRow;
     buildRow.className = 'hud-buttons hud-build';
     const tag = document.createElement('span');
     tag.className = 'hud-tag';
     tag.innerHTML = `${ICON_BUILD}<kbd>B</kbd>`;
     tag.dataset.tip = 'Build (B)';
     this.hutBtn = document.createElement('button');
-    this.hutBtn.className = 'hud-btn';
-    this.hutBtn.dataset.tip = 'Hut: houses 4 Kin, grows to 7 and 10. Click a plot, R / wheel turns it, Shift places more.';
-    this.hutBtn.innerHTML = `${ICON_HUT}<span class="hud-label">Hut</span><span class="hud-cost">${ICON_WOOD}5</span>`;
+    this.hutBtn.className = 'hud-btn hud-tile';
+    this.hutBtn.dataset.tip = 'Hut (B), 5 wood: houses 4 Kin, grows to 7 and 10. Click a plot, R / wheel turns it, Shift places more.';
+    this.hutBtn.innerHTML = `${ICON_HUT}<span class="hud-label">Hut</span><span class="hud-cost">${ICON_WOOD}5</span><kbd>B</kbd>`;
     this.hutBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       h.hut();
@@ -241,10 +268,12 @@ export class Hud {
     buildRow.append(tag, this.hutBtn);
     for (const [type, name, cost, tip] of LODGE_BTNS) {
       const b = document.createElement('button');
-      b.className = 'hud-btn';
+      b.className = 'hud-btn hud-tile';
       b.dataset.tip = tip;
       b.dataset.lodge = String(type);
-      b.innerHTML = `${type === 8 ? ICON_LOOKOUT : type === 9 ? ICON_CANOE : type === 10 ? ICON_BALLOON : ICON_LODGE}<span class="hud-label">${name}</span><span class="hud-cost">${ICON_WOOD}${cost}</span>`;
+      // Step 17c: each lodge's tile shows the mark of the warrior it trains.
+      const mark = type === 8 ? ICON_LOOKOUT : type === 9 ? ICON_CANOE : type === 10 ? ICON_BALLOON : KINDS[type - 3]?.[0] ?? ICON_LODGE;
+      b.innerHTML = `${mark}<span class="hud-label">${name}</span><span class="hud-cost">${ICON_WOOD}${cost}</span>`;
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         h.lodge(type);
@@ -252,19 +281,45 @@ export class Hud {
       this.lodgeBtns.push([type, b]);
       buildRow.append(b);
     }
-    for (const [name, icon] of LATER) {
-      const b = document.createElement('button');
-      b.className = 'hud-btn hud-later';
-      b.disabled = true;
-      b.dataset.tip = `${name}: later`;
-      b.innerHTML = `${icon}<span class="hud-label">${name}</span><span class="hud-soon">later</span>`;
-      buildRow.append(b);
+    void LATER;
+    // Step 17c: the selection's cards: each person's mark and health; click keeps only it, Shift+click drops it.
+    this.cardsEl = document.createElement('div');
+    this.cardsEl.className = 'hud-cards';
+    for (let n = 0; n < CARD_MAX; n++) {
+      const c = document.createElement('div');
+      c.className = 'hud-card';
+      c.innerHTML = '<b></b><i><u></u></i>';
+      c.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = Number(c.dataset.id);
+        if (id >= 0) h.pick(id, e.shiftKey);
+      });
+      this.cardEls.push(c);
+      this.cardsEl.append(c);
     }
-    body.append(this.head, this.kindsEl, this.oneEl, this.orderRow, buildRow);
+    this.moreCards = document.createElement('div');
+    this.moreCards.className = 'hud-more';
+    this.cardsEl.append(this.moreCards);
+    body.append(this.head, this.kindsEl, this.oneEl, this.cardsEl);
     this.panel.append(this.portraitBox, body);
+    // Step 17c: the bottom console: a carved band with the minimap's socket (left), the selection (middle) and the
+    // command grid (right: the orders of what is selected, and the build tiles).
+    this.console = document.createElement('div');
+    this.console.className = 'hud-console hud-wood';
+    const mapSlot = document.createElement('div');
+    mapSlot.className = 'hud-mapslot';
+    const selSlot = document.createElement('div');
+    selSlot.className = 'hud-selslot';
+    const cmdSlot = document.createElement('div');
+    cmdSlot.className = 'hud-cmdslot';
+    this.orderRow.classList.add('hud-grid');
+    buildRow.classList.add('hud-grid');
+    selSlot.append(this.panel);
+    cmdSlot.append(this.orderRow, buildRow);
+    this.console.append(mapSlot, selSlot, cmdSlot);
     // Clicks on the interface never reach the land below.
-    for (const el of [this.top, this.panel]) for (const t of ['pointerdown', 'pointerup', 'contextmenu', 'wheel'] as const) el.addEventListener(t, (e) => e.stopPropagation());
-    this.root.append(this.top, this.panel);
+    for (const el of [this.top, this.console]) for (const t of ['pointerdown', 'pointerup', 'contextmenu', 'wheel'] as const) el.addEventListener(t, (e) => e.stopPropagation());
+    this.root.append(this.top, this.console);
     document.body.appendChild(this.root);
   }
 
@@ -283,19 +338,50 @@ export class Hud {
     this.manaBox.dataset.tip = `Mana in reserve (up to 200). Income ${(incomeMilli / 1000).toFixed(1)} a second: ${parts.join(' + ')}. ${charging ? `Shared by ${charging} spell${charging > 1 ? 's' : ''} charging.` : 'Nothing charging: it goes to the reserve.'}`;
   }
 
+  /** Step 17c: the selection cards (only when more than one is selected; one shows the portrait alone). */
+  private cards(list: { id: number; role: number; hp: number }[]): void {
+    const key = list.length > 1 ? list.map((c) => `${c.id}:${c.role}:${Math.round(c.hp * 20)}`).join(',') : '';
+    if (key === this.lastCards) return;
+    this.lastCards = key;
+    this.cardsEl.style.display = list.length > 1 ? '' : 'none';
+    const n = list.length > 1 ? Math.min(CARD_MAX, list.length) : 0;
+    this.cardEls.forEach((el, k) => {
+      if (k >= n) {
+        el.style.display = 'none';
+        el.dataset.id = '-1';
+        return;
+      }
+      const c = list[k];
+      el.style.display = '';
+      if (el.dataset.id !== String(c.id) || el.dataset.role !== String(c.role)) {
+        el.dataset.id = String(c.id);
+        el.dataset.role = String(c.role);
+        (el.querySelector('b') as HTMLElement).innerHTML = KINDS[c.role]?.[0] ?? ICON_KIN;
+        el.dataset.tip = `${KINDS[c.role]?.[1] ?? 'Kin'}: click to select only this one, Shift+click to drop it`;
+      }
+      const u = el.querySelector('u') as HTMLElement;
+      u.style.width = `${Math.round(Math.max(0, Math.min(1, c.hp)) * 100)}%`;
+      u.className = c.hp > 0.6 ? '' : c.hp > 0.3 ? 'mid' : 'low';
+    });
+    this.moreCards.style.display = list.length > CARD_MAX ? '' : 'none';
+    this.moreCards.textContent = `+${list.length - CARD_MAX}`;
+  }
+
   /** Step 9b: whether the portrait is on screen (the renderer skips it otherwise). */
   get portraitShown(): boolean {
     return this.panel.style.display !== 'none' && this.portraitBox.style.display !== 'none';
   }
 
   update(i: HudInfo): void {
-    const key = `${i.wood}|${i.kin}|${i.housing}|${i.idle}|${i.mode}|${i.placing}|${i.placeType}|${i.war.join(',')}`;
+    const key = `${i.wood}|${i.kin}|${i.housing}|${i.idle}|${i.mode}|${i.placing}|${i.placeType}|${i.war.join(',')}|${i.idleWar ?? 0}`;
     if (key !== this.last) {
       this.last = key;
       this.woodEl.textContent = String(i.wood);
       this.kinEl.innerHTML = `${i.kin}<em> / ${i.housing}</em>`;
       this.idleEl.textContent = `${i.idle} idle`;
       this.idleBox.classList.toggle('hud-none', i.idle === 0);
+      this.idleWarEl.textContent = `${i.idleWar ?? 0} idle`;
+      this.idleWarBox.classList.toggle('hud-none', !i.idleWar);
       this.btn.get('move')!.classList.toggle('hud-on', i.mode === 'move');
       this.btn.get('chop')!.classList.toggle('hud-on', i.mode === 'chop');
       for (const m of ['attack', 'amove', 'guard', 'repair'] as const) this.btn.get(m)!.classList.toggle('hud-on', i.mode === m);
@@ -309,15 +395,20 @@ export class Hud {
     }
     const s = i.kinds ? i.sel : null;
     const kinds = i.kinds;
+    this.cards(i.cards ?? []);
     const sk = s && kinds ? `${i.aboard}|${s.total}|${s.chopping}|${s.carrying}|${s.moving}|${s.idle}|${s.building}|${s.training}|${kinds.join(',')}|${i.doing}|${this.hidden}` : `${i.build}|${this.hidden}`;
     if (sk === this.lastSel) return;
     this.lastSel = sk;
-    const show = !this.hidden && (!!s || i.build);
+    // Step 17c: the middle shows the selection (or nothing: a selected building's own panel sits there); the
+    // command grid the orders of the selection, and the build tiles with nothing of yours selected or Kin in it.
+    const show = !this.hidden && !!s;
     this.panel.style.display = show ? '' : 'none';
+    this.orderRow.style.display = show ? '' : 'none';
+    this.buildRow.style.display = !s || (kinds && kinds[0] > 0) || i.build ? '' : 'none';
+    this.console.classList.toggle('hud-console-empty', !s);
     if (!show) return;
     this.portraitBox.style.display = s ? '' : 'none';
     this.head.style.display = s ? '' : 'none';
-    this.orderRow.style.display = s ? '' : 'none';
     this.oneEl.style.display = s ? '' : 'none';
     this.kindsEl.style.display = 'none';
     if (!s || !kinds) return;
