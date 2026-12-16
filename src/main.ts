@@ -1107,7 +1107,8 @@ async function boot(): Promise<void> {
        * pier with five Kin sitting in it, and a balloon beside the hut with four aboard, sent up to hover.
        */
       live: (v = 0) => {
-        const out = { canoe: null as number[] | null, balloon: null as number[] | null, aboard: 0 };
+        const out = { canoe: null as number[] | null, canoeFwd: null as number[] | null, balloon: null as number[] | null, balloonAltM: 0, aboard: 0 };
+        const unit = (d: readonly number[]): number[] => { const l = Math.hypot(d[0], d[1], d[2]) || 1; return [d[0] / l, d[1] / l, d[2] / l]; };
         const shown = [...vesselPreview];
         vesselPreview.length = 0;
         const U = world.units, VS = U.vessels, g = U.graph;
@@ -1123,14 +1124,15 @@ async function boot(): Promise<void> {
         if (c) {
           let at = toS([...c.dir]);
           const pt = g.locate(at);
-          if (!VS.floats(pt)) {
-            const f = VS.floatNear(pt);
-            if (f >= 0) at = VS.posOf(f);
-          }
+          // Moored where people can step in (as the maker leaves a new canoe): by the shore, off the Dock.
+          const f = VS.floats(pt) ? pt : VS.floatNear(pt);
+          const m = f >= 0 ? VS.mooring(f, null) : -1;
+          if (m >= 0) at = VS.posOf(m);
+          else if (f >= 0) at = VS.posOf(f);
           world.issue({ kind: 'spawnVessel', village: v, vkind: 0, at: at as [number, number, number] });
           world.step();
           const vs = VS.list[VS.list.length - 1];
-          if (vs) { out.aboard += take(vs.id, 5); const d = vs.p; const l = Math.hypot(d[0], d[1], d[2]); out.canoe = [d[0] / l, d[1] / l, d[2] / l]; }
+          if (vs) { out.aboard += take(vs.id, 5); out.canoe = unit(vs.p); out.canoeFwd = unit(vs.h); }
         }
         const bt = shown.find((t) => t.type === BALLOON_T);
         if (bt) {
@@ -1142,7 +1144,8 @@ async function boot(): Promise<void> {
             const to = toS(bt.dir.map((x, k) => x + (bt.fwd[k] * 8) / R)) as [number, number, number];
             world.issue({ kind: 'sail', village: v, vessel: vs.id, target: to });
             for (let k = 0; k < 120; k++) world.step();
-            const d = vs.p; const l = Math.hypot(d[0], d[1], d[2]); out.balloon = [d[0] / l, d[1] / l, d[2] / l];
+            out.balloon = unit(vs.p);
+            out.balloonAltM = vs.altCm / 100;
           }
         }
         return out;

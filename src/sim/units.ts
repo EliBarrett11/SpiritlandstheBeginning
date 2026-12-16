@@ -978,7 +978,7 @@ export class Units {
     this.zone = new Int8Array(g.count).fill(-1);
     this.dockZone = new Int8Array(g.count).fill(-1);
     this.buildZones();
-    this.vessels = new Vessels(this.graph, (pt) => this.heightAt(pt));
+    this.vessels = new Vessels(this.graph, (pt) => this.heightAt(pt), (pt) => this.paths.blocked[pt] !== 0);
     this.spells = new Spells({
       graph: this.graph,
       heightAt: (pt) => this.heightAt(pt),

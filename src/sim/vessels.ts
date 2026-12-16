@@ -140,7 +140,11 @@ export class Vessels {
   private readonly seen: Int32Array;
   private stamp = 0;
 
-  constructor(private readonly graph: VesselGraph, private readonly heightAt: (pt: number) => number) {
+  /**
+   * blocked: points people can't stand on (building footprints; from the paths). A canoe's boarding point and a
+   * mooring's shore must be clear of them, or no one could walk there (a canoe at a Dock's pier end).
+   */
+  constructor(private readonly graph: VesselGraph, private readonly heightAt: (pt: number) => number, private readonly blocked: (pt: number) => boolean = () => false) {
     this.seen = new Int32Array(graph.count);
   }
 
@@ -242,7 +246,7 @@ export class Vessels {
     const g = this.graph;
     let best = -1, bd = r2;
     const look = (pt: number): void => {
-      if (!this.walkable(pt)) return;
+      if (!this.walkable(pt) || this.blocked(pt)) return;
       const d = g.d2(pt, v.p);
       if (d <= bd && (best < 0 || d < bd || pt < best)) {
         bd = d;
@@ -274,7 +278,7 @@ export class Vessels {
     };
     const atShore = (pt: number): boolean => {
       const g = this.graph;
-      for (let k = g.nStart[pt]; k < g.nStart[pt + 1]; k++) if (this.walkable(g.nList[k])) return true;
+      for (let k = g.nStart[pt]; k < g.nStart[pt + 1]; k++) if (this.walkable(g.nList[k]) && !this.blocked(g.nList[k])) return true;
       return false;
     };
     const path = this.search(near, (pt) => this.floats(pt) && atShore(pt) && clear(pt), (pt) => this.floats(pt) || pt === near, 4000);

@@ -23,12 +23,12 @@ Newest entry at the top.
 - **Rules.** `src/sim/vessels.ts` (pure, integer-only) and the vessel section of `src/sim/units.ts` (`vesselTick`, commands `craft`, `board`, `sail`, `land`, `spawnVessel`). All new state is in the checksum.
 
 **Tests.**
-- New `test/vessels16a.test.ts` (15): Dock size and facings; every village has a Dock spot; never inland or on a cliff; Kin build a Dock; a Kin makes a canoe / a balloon and leaves it near; five seats in a row and the canoe stays on water; sent onto land, people walk ashore; stealing; decay and wreck; balloon flies, hovers, lands, stays grounded; Emberthrower throws from a balloon; knock-out from a balloon (Shieldbearer and Spiritcaller stay in); the Spiritcaller casts from a flying balloon; two worlds stay identical. **All pass.**
+- New `test/vessels16a.test.ts` (15): Dock size and facings; every village has a Dock spot; never inland or on a cliff; Kin build a Dock; a Kin makes a canoe (and five others then climb in) / a balloon and leaves it near; five seats in a row and the canoe stays on water; sent onto land, people walk ashore; stealing; decay and wreck; balloon flies, hovers, lands, stays grounded; Emberthrower throws from a balloon; knock-out from a balloon (Shieldbearer and Spiritcaller stay in); the Spiritcaller casts from a flying balloon; two worlds stay identical. **All pass.**
 - `test/hutKit.test.ts` covers the four new models; `test/tower14d.test.ts` updated for the longer model list.
-- Full `npm test`: see the result line below.
+- Full `npm test`: **353 of 353 pass** in the main run (48 files).
 - The rules-speed tests (tick10a/10b/12a, 4 ms) fail on this cloud CPU, as they do at the base commit (worst ticks 8-30 ms here, averages 2-3 ms). Please run them on your PC.
 
-**Screenshots** (software GPU, 1280 x 720, `LIVE=1 ONLY=canoe,balloon,wide node tools/shots-16a.mjs`; needs `npm run people` and `npm run build` first): `docs/shots/step-16a/canoe.png`, `balloon.png`, `wide.png`.
+**Screenshots** (software GPU, 1280 x 720, `LIVE=1 ONLY=canoe,flying,wide node tools/shots-16a.mjs`; needs `npm run people` and `npm run build` first; `LIVE=1` uses real vessels with people in them): `docs/shots/step-16a/canoe.png`, `flying.png`, `wide.png`.
 
 **Perf.** Not measured (cloud). New budget item: none needed beyond the building kit (vessels are a few more kit instances); please check F3 with a few vessels out.
 
@@ -48,7 +48,7 @@ Newest entry at the top.
 | Fixing | 40 |
 | **Total** | **280** |
 
-Wasted time: the first shots run stalled because the private people data was not copied (`npm run people`); the Dock first passed on 9 m cliff tops; crafting at a Dock failed until the yard spot moved outside the blocked plot and long searches were allowed.
+Wasted time: the first shots run stalled because the private people data was not copied (`npm run people`); the Dock first passed on 9 m cliff tops; crafting at a Dock failed until the yard spot moved outside the blocked plot and long searches were allowed; a canoe moored by the pier could not be boarded until boarding and mooring points skipped building footprints.
 
 ---
 

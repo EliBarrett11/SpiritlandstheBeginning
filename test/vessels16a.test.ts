@@ -127,8 +127,10 @@ describe('Step 16a: making vessels', () => {
     expect(w.units.vessels.aboard(v)).toBe(0);
     expect(k.vessel).toBe(0);
     expect(k.state).toBe(ALIVE);
-    // Moored where people can reach it.
+    // Moored where people can reach it: five others climb in.
     expect(w.units.vessels.boardPoint(v)).toBeGreaterThanOrEqual(0);
+    const us = boardAll(w, mine(w).filter((u) => u !== k).slice(0, 5).map((u) => u.id), v.id, 2500);
+    expect(us.filter((u) => u.vessel === v.id).length).toBe(5);
   });
 
   it('a Kin sent to a finished Balloon Hut makes a balloon and sets it down near by, on the ground', () => {

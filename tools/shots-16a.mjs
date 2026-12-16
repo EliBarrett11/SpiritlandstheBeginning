@@ -38,7 +38,24 @@ try {
     console.log('live', JSON.stringify(live));
     if (live.canoe) at.canoe = live.canoe;
     if (live.balloon) at.balloon = live.balloon;
+    at.live = live;
   }
+  // A free camera (pos, target) for the close looks at live vessels: [pos, target, up] in world metres.
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const close = {
+    canoe: (a) => {
+      const up = a.live.canoe, f = a.live.canoeFwd, side = norm(cross(up, f));
+      const target = up.map((x) => x * 200.4);
+      return { pos: target.map((x, k) => x + side[k] * 7 - f[k] * 3 + up[k] * 3.5), target, up };
+    },
+    flying: (a) => {
+      const up = a.live.balloon;
+      const d = a.live.balloon.map((x, k) => x - a.hut[k]);
+      const back = norm(d.map((x, k) => -(x - up[k] * (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]))));
+      const target = up.map((x) => x * (200 + a.live.balloonAltM + 2.5));
+      return { pos: target.map((x, k) => x + back[k] * 16 + up[k] * 3), target, up };
+    },
+  };
   // Midday-ish light so the colours read (golden hour tints everything orange).
   const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
   const views = {
@@ -51,15 +68,24 @@ try {
       const t = [mid[1] * d[2] - mid[2] * d[1], mid[2] * d[0] - mid[0] * d[2], mid[0] * d[1] - mid[1] * d[0]];
       return { dir: mid, toward: t, altitude: 30 };
     },
+    // LIVE: the flying balloon (24 m up) with its people: the camera looks past the hut at the point beyond the
+    // balloon where the view line through it meets the ground.
+    flying: (a) => {
+      const d = a.balloon.map((x, k) => x - a.hut[k]);
+      const t = norm(d.map((x, k) => x - a.balloon[k] * (d[0] * a.balloon[0] + d[1] * a.balloon[1] + d[2] * a.balloon[2])));
+      return { dir: norm(a.balloon.map((x, k) => x + (t[k] * 20) / 200)), toward: t, altitude: 26 };
+    },
     wide: (a) => ({ dir: a.dock, toward: a.dockFwd.map((x) => -x), altitude: 45 }),
     // Close on the canoe and the people sitting in it.
     canoe: (a) => ({ dir: norm(a.canoe.map((x, k) => x + (a.dockFwd[k] * 6) / 200)), toward: a.dockFwd.map((x) => -x), altitude: 9 }),
   };
   for (const [name, v] of Object.entries(views)) {
     if (only && !only.includes(name)) continue;
-    const need = name === 'balloon' ? at.hut : name === 'canoe' ? at.canoe : at.dock;
+    const need = name === 'balloon' || name === 'flying' ? at.hut : name === 'canoe' ? at.canoe : at.dock;
     if (!need) { console.log(`skip ${name}: not placed`); continue; }
     await page.evaluate((view) => window.__game.setView(view), v(at));
+    const free = at.live && close[name] ? close[name](at) : null;
+    await page.evaluate((lf) => window.__game.caller.lookFrom(lf), free);
     await settle(page);
     await page.screenshot({ path: `${dir}/${name}.png`, timeout: 600000 });
     console.log(`Saved ${dir}/${name}.png`);
