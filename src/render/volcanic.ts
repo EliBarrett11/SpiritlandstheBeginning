@@ -1,0 +1,106 @@
+/**
+ * Step 12a: where the ground is volcanic, for the terrain shader. A small cube map (VOLC_N texels a face, about
+ * 1.2 m each) painted from the rules: red = volcanic rock (a Fire Mountain's cone or cooled lava), green = lava heat
+ * (1 fresh, 0 cold). The shader turns it into three materials: lava (hot), cooling crust (orange cracks going dark
+ * red) and black basalt. Painted on the CPU when the rules' lava changes, at most every PAINT_MS.
+ *
+ * Its texel layout matches sea.ts's bakeHeightCube (the same direction for each texel), so cubeTexture(p) finds it.
+ */
+import * as THREE from 'three/webgpu';
+
+export const VOLC_N = 256;
+const PAINT_MS = 200;
+
+/** Face and texel (fractional) of a unit direction, in bakeHeightCube's layout. */
+export function cubeTexel(x: number, y: number, z: number, n = VOLC_N): [number, number, number] {
+  // bakeHeightCube stores the world direction (-sx, sy, sz) at the texel whose standard cube direction is s.
+  const sx = -x, sy = y, sz = z;
+  const ax = Math.abs(sx), ay = Math.abs(sy), az = Math.abs(sz);
+  let f: number, sc: number, tc: number;
+  if (ax >= ay && ax >= az) {
+    if (sx > 0) { f = 0; sc = -sz / ax; tc = -sy / ax; } else { f = 1; sc = sz / ax; tc = -sy / ax; }
+  } else if (ay >= az) {
+    if (sy > 0) { f = 2; sc = sx / ay; tc = sz / ay; } else { f = 3; sc = sx / ay; tc = -sz / ay; }
+  } else if (sz > 0) { f = 4; sc = sx / az; tc = -sy / az; } else { f = 5; sc = -sx / az; tc = -sy / az; }
+  return [f, ((sc + 1) / 2) * n - 0.5, ((tc + 1) / 2) * n - 0.5];
+}
+
+export class VolcanicMap {
+  readonly cube: THREE.CubeTexture;
+  private readonly faces: Uint8Array[] = [];
+  private readonly images: THREE.DataTexture[] = [];
+  private seen = -1;
+  private at = -1e9;
+  /** Points painted last time (cleared before the next paint). */
+  private dirty: number[] = [];
+  /** Last paint's cost (ms) and the points painted. */
+  lastMs = 0;
+  lastPoints = 0;
+
+  constructor() {
+    for (let f = 0; f < 6; f++) {
+      const d = new Uint8Array(VOLC_N * VOLC_N * 4);
+      this.faces.push(d);
+      const t = new THREE.DataTexture(d, VOLC_N, VOLC_N, THREE.RGBAFormat, THREE.UnsignedByteType);
+      this.images.push(t);
+    }
+    this.cube = new THREE.CubeTexture(this.images as unknown as HTMLImageElement[]);
+    this.cube.format = THREE.RGBAFormat;
+    this.cube.type = THREE.UnsignedByteType;
+    this.cube.magFilter = THREE.LinearFilter;
+    this.cube.minFilter = THREE.LinearFilter;
+    this.cube.generateMipmaps = false;
+    this.cube.colorSpace = THREE.NoColorSpace;
+    this.cube.needsUpdate = true;
+  }
+
+  /**
+   * Repaints from the rules when their lava changed (version), at most every PAINT_MS. pos: grid point positions
+   * (sphere units); rock / heat per point (heatMax = fresh).
+   */
+  update(now: number, version: number, pos: Int32Array, rock: Uint8Array, heat: Int16Array, heatMax: number, pts: readonly number[]): boolean {
+    if (version === this.seen || now - this.at < PAINT_MS) return false;
+    const t0 = performance.now();
+    this.seen = version;
+    this.at = now;
+    // Only faces with volcanic ground are cleared and painted again (rock never goes away, so the rest stay empty).
+    const used = new Set<number>();
+    for (const p of pts) {
+      const x = pos[p * 3], y = pos[p * 3 + 1], z = pos[p * 3 + 2];
+      const l = Math.hypot(x, y, z);
+      used.add(cubeTexel(x / l, y / l, z / l)[0]);
+    }
+    for (const f of used) this.faces[f].fill(0);
+    let n = 0;
+    const R2 = 2.2; // splat radius, texels (the grid points are about 2.5 texels apart)
+    // Only points that ever had rock or lava (every lava cell is given rock when it is reached).
+    for (const p of pts) {
+      if (!rock[p] && !heat[p]) continue;
+      n++;
+      const x = pos[p * 3], y = pos[p * 3 + 1], z = pos[p * 3 + 2];
+      const l = Math.hypot(x, y, z);
+      const [f, ti, tj] = cubeTexel(x / l, y / l, z / l);
+      const d = this.faces[f];
+      const r = rock[p] ? 255 : 0;
+      const g = Math.round((255 * heat[p]) / heatMax);
+      for (let j = Math.max(0, Math.floor(tj - R2)); j <= Math.min(VOLC_N - 1, Math.ceil(tj + R2)); j++)
+        for (let i = Math.max(0, Math.floor(ti - R2)); i <= Math.min(VOLC_N - 1, Math.ceil(ti + R2)); i++) {
+          const w = 1 - Math.hypot(i - ti, j - tj) / (R2 + 0.6);
+          if (w <= 0) continue;
+          const k = (j * VOLC_N + i) * 4;
+          const wv = Math.min(1, w * 1.6);
+          d[k] = Math.max(d[k], Math.round(r * wv));
+          d[k + 1] = Math.max(d[k + 1], Math.round(g * wv));
+        }
+    }
+    for (const t of this.images) t.needsUpdate = true;
+    this.cube.needsUpdate = true;
+    void this.dirty;
+    this.lastPoints = n;
+    this.lastMs = performance.now() - t0;
+    return true;
+  }
+}
+
+/** The one map the terrain shader reads. */
+export const volcanic = new VolcanicMap();

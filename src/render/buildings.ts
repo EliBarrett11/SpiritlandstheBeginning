@@ -3,6 +3,8 @@ import * as tsl from 'three/tsl';
 import type { TerrainTextures } from './terrainTextures';
 import { buildHutModels, FINISHED_P, hutDraws, KIND, KL, LODS, MODEL, type HutModel, type KitGeometry } from './hutKit';
 import { CUTOUT_LAYER, gustAt, uWind } from './trees';
+import { FIRE_SHADOW_LAYER, type FireSource } from './fireLight';
+import type { CampfireSpot } from './campfireFx';
 import { seaTime } from './sea';
 import { R } from './terrainMath';
 
@@ -10,7 +12,7 @@ import { R } from './terrainMath';
 type N = any;
 // The TSL typings fight mixed float/vector maths; this file uses them untyped, like the other render files' nodes.
 const {
-  abs, attribute, clamp, cross, dot, float, floor, Fn, fract, int, interleavedGradientNoise, length, max, mix,
+  abs, atan, attribute, clamp, cos, cross, dot, float, floor, Fn, fract, int, interleavedGradientNoise, length, max, mix,
   normalize, screenCoordinate, sin, smoothstep, step, texture, transformNormalToView, uniform, uniformArray,
   varying, vec2, vec3, vec4,
 } = tsl as any;
@@ -36,6 +38,8 @@ export const SHADOW_LAYER = 2;
  */
 export interface HutTarget {
   key: number;
+  /** Step 8: building type (0 Hut, 1 Campfire, 2 Spirit Circle; the rules' BUILDING_TYPE). Missing = Hut. */
+  type?: number;
   /** Footprint centre (unit direction), the door's direction (unit, tangent) and the plot's level (m). */
   dir: readonly number[];
   fwd: readonly number[];
@@ -55,6 +59,8 @@ export interface HutTarget {
   use: number;
   /** Ground plan stretch (across, along) to fill the levelled plot exactly (hutScale). */
   scale: readonly number[];
+  /** Step 9b: 0..1, someone just came out of the door (a birth): the door hanging swings. Missing = 0. */
+  pulse?: number;
 }
 
 interface Shown extends HutTarget {
@@ -70,6 +76,11 @@ interface Shown extends HutTarget {
 
 /** Parts appear over this much progress per second at most (a stage of 25 % takes about 3 s to settle in). */
 const SHOW_RATE = 0.09;
+/** Step 9a: a log put on the woodpile settles in over about a third of a second. */
+const WOODPILE_RATE = 0.12;
+/** Step 9b/10a: the render-only type of a Hut or lodge site's log heap (the rules' types 4-7 are the lodges). */
+export const SITEPILE_T = 9;
+const isLodgeT = (t: number | undefined): boolean => t !== undefined && t >= 4 && t <= 7;
 
 const uNightDir = uniform(new THREE.Vector3(0, 1, 0));
 const uTimeK = seaTime;
@@ -137,13 +148,18 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal'):
   const ph = seed.mul(17.3).add(dot(pos, vec3(1.3, 0.7, 2.1)));
   const gust = gustAt(wp);
   const flap = sin(uTimeK.mul(3.1).add(ph)).mul(0.5).add(sin(uTimeK.mul(5.3).add(ph.mul(1.7))).mul(0.25));
-  const windOff: N = wdir.mul(gust.mul(0.6).add(flap.mul(0.4))).add(Z.mul(flap.mul(0.15))).mul(kC.w.mul(windy).mul(mix(float(0.12), float(0.32), cloth))).mul(e);
+  // Step 9b: iT.x packs use (0..1) and the door pulse (0..50, steps of 2): someone pushing out through the hanging.
+  const pulseK = floor(iT.x.mul(0.5));
+  const useV = iT.x.sub(pulseK.mul(2));
+  const doorPulse = pulseK.div(50);
+  const push = doorPulse.mul(sin(uTimeK.mul(7.0)).mul(0.25).add(0.75)).mul(0.55).mul(kC.w).mul(cloth);
+  const windOff: N = wdir.mul(gust.mul(0.6).add(flap.mul(0.4))).add(Z.mul(flap.mul(0.15))).mul(kC.w.mul(windy).mul(mix(float(0.12), float(0.32), cloth))).mul(e).add(Z.mul(push));
   mat.positionNode = wp.add(toW(lp)).add(windOff);
 
   // Varyings packed into vec4s (the GPU allows 16 vertex outputs, three's lighting uses several).
   const vL = varying(vec4(lp, kB.w));
   const vU = varying(vec4(attribute('uv', 'vec2'), iX.w, seed));
-  const vK = varying(vec4(kA.x, kA.y, iT.x, dot(Y, uNightDir)));
+  const vK = varying(vec4(kA.x, kA.y, useV, dot(Y, uNightDir)));
   const vC = varying(kC);
   const vNo = varying(vec4(normalize(toW(nrm)), iT.z));
   const vTa = varying(vec4(normalize(toW(tan)), iT.y));
@@ -223,19 +239,40 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal'):
   col = mix(col, clothCol, cloth);
   const tear = step(valueNoise3(vLocal.mul(4.0).add(vSeed)), fdmg.mul(0.13).add(0.02));
   alpha = alpha.mul(mix(float(1), float(1).sub(tear), windy)).mul(mix(float(1), float(1).sub(max(fRuined, step(0.5, ffire))), windy));
+  // Step 10a: painted hides (the Truthsinger's drum-house and drum): spirals in a loose grid and a wave band, in the
+  // tribe dye with ochre dots between; worn where the paint has rubbed off. uv is in metres on the hide.
+  const paintedK = isKind(fragKind, KIND.painted);
+  const spCell = floor(vUv.div(1.35));
+  const spRnd = fract(sin(dot(spCell, vec2(12.9898, 78.233))).mul(43758.5453));
+  const spQ = fract(vUv.div(1.35)).sub(0.5).sub(vec2(spRnd, fract(spRnd.mul(7.3))).sub(0.5).mul(0.18));
+  const spR = length(spQ);
+  const spA = atan(spQ.y, spQ.x).div(6.2832);
+  const spLine = smoothstep(0.2, 0.07, abs(fract(spR.mul(7.5).sub(spA)).sub(0.5))).mul(smoothstep(0.42, 0.36, spR)).mul(step(0.3, spRnd));
+  const wave = smoothstep(0.05, 0.02, abs(fract(vUv.y.div(2.6)).sub(0.12).sub(sin(vUv.x.mul(4.2)).mul(0.025))));
+  const pDots = smoothstep(0.06, 0.035, length(fract(vUv.mul(vec2(2.4, 2.4))).sub(0.5))).mul(step(spR, 0.1).oneMinus().mul(step(0.3, spRnd).oneMinus()));
+  const worn = smoothstep(0.2, 0.55, valueNoise3(vLocal.mul(3.1).add(vSeed.mul(2.0))));
+  col = mix(col, dye.mul(lum.mul(1.6).add(0.18)), max(spLine, wave).mul(worn).mul(paintedK).mul(0.92));
+  col = mix(col, vec3(0.45, 0.24, 0.08).mul(lum.add(0.5)), pDots.mul(worn).mul(paintedK).mul(0.8));
   // Carved posts: dye in the recesses.
   col = mix(col, mix(col, dye.mul(0.7), smoothstep(0.5, 0.32, surf.y).mul(0.85)), isKind(fragKind, KIND.carved));
   // Dark inside; firelight through the door and the smoke hole at night (and while it burns); embers.
   col = col.mul(mix(float(1), float(0.1), isKind(fragKind, KIND.dark)));
   const glowK = isKind(fragKind, KIND.glow);
-  const glowI = night.mul(0.9).add(0.04).mul(use.mul(0.6).add(0.4)).mul(flick).mul(float(1).sub(fRuined)).add(ffire.mul(1.5));
+  // Step 8: use 0 = nobody home (the fire inside is out); the light comes and goes over a moment.
+  const glowI = night.mul(0.9).add(0.04).mul(use.mul(0.6).add(0.4)).mul(smoothstep(0.0, 0.1, use)).mul(flick).mul(float(1).sub(fRuined)).add(ffire.mul(1.5));
   emissive = emissive.add(vec3(1.0, 0.42, 0.12).mul(glowI).mul(glowK).mul(2.2));
   col = mix(col, vec3(0.02), glowK);
   const emb = isKind(fragKind, KIND.ember);
   emissive = emissive.add(vec3(1.0, 0.3, 0.05).mul(emb).mul(flick).mul(night.mul(1.6).add(0.25)).mul(smoothstep(0.35, 0.7, valueNoise3(vLocal.mul(14).add(uTimeK.mul(0.4))))));
   col = mix(col, vec3(0.03, 0.025, 0.02), emb);
+  // Step 8: spirit grooves (the Spirit Circle's carvings): turquoise, pulsing slowly; faint at dusk, clear at night.
+  const spiritK = isKind(fragKind, KIND.spirit);
+  const pulse = sin(uTimeK.mul(0.85).add(vSeed.mul(5.0))).mul(0.22).add(sin(uTimeK.mul(0.31).add(1.3)).mul(0.13)).add(0.8);
+  const spiritI = night.mul(0.9).add(0.1).mul(pulse).mul(vB);
+  emissive = emissive.add(vec3(0.12, 0.95, 0.82).mul(spiritI).mul(spiritK).mul(1.5));
+  col = mix(col, col.mul(vec3(0.35, 0.55, 0.55)), spiritK);
   // Ground contact: everything darkens towards the ground (with the post AO and the decal band).
-  const solidish = float(1).sub(max(glowK, emb));
+  const solidish = float(1).sub(max(max(glowK, emb), spiritK));
   col = col.mul(mix(float(1), mix(float(0.55), float(1), smoothstep(0.0, 0.55, vLocal.y)), solidish));
 
   // Decals: contact shadow (fades as the ruin sinks) and ash (only after destruction, thinning out over a minute).
@@ -243,9 +280,26 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal'):
   const ash = isKind(fragKind, KIND.ash);
   const ashN = valueNoise3(vLocal.mul(1.7).add(vSeed));
   const ashA = vB.mul(fRuined).mul(smoothstep(0.2, 0.45, ashN.add(0.35).sub(smoothstep(20, 62, fruin).mul(0.9))));
+  // Step 8: the fire's ash bed (grey ash and charcoal, glowing specks near the middle) and trampled earth with
+  // footprints (a jittered grid of small pressed ovals, each turned its own way).
+  const ashBed = isKind(fragKind, KIND.ashBed);
+  const trample = isKind(fragKind, KIND.trample);
+  const fpCell = floor(vLocal.xz.div(0.32));
+  const fpRnd = fract(sin(dot(fpCell, vec2(12.9898, 78.233))).mul(43758.5453));
+  const fpRnd2 = fract(fpRnd.mul(31.7));
+  const fpAng = fpRnd.mul(6.283);
+  const fpQ = fract(vLocal.xz.div(0.32)).sub(0.5).sub(vec2(fpRnd2, fpRnd).sub(0.5).mul(0.4));
+  const fpR = vec2(fpQ.x.mul(cos(fpAng)).add(fpQ.y.mul(sin(fpAng))), fpQ.y.mul(cos(fpAng)).sub(fpQ.x.mul(sin(fpAng))));
+  const footprint = smoothstep(0.2, 0.12, length(fpR.mul(vec2(2.6, 1.15)))).mul(step(0.45, fpRnd2));
   if (draw === 'decal') {
-    alpha = vB.mul(0.62).mul(contact).mul(float(1).sub(smoothstep(8, 40, fruin).mul(fRuined))).add(ashA.mul(ash).mul(0.92));
+    const earthN = valueNoise3(vLocal.mul(2.3).add(vSeed));
+    alpha = vB.mul(0.62).mul(contact).mul(float(1).sub(smoothstep(8, 40, fruin).mul(fRuined))).add(ashA.mul(ash).mul(0.92))
+      .add(vB.mul(0.95).mul(smoothstep(0.15, 0.4, ashN.add(vB.mul(0.5)))).mul(ashBed))
+      .add(vB.mul(earthN.mul(0.35).add(0.4)).add(footprint.mul(0.25).mul(vB)).mul(trample));
     col = mix(vec3(0.035, 0.03, 0.025), vec3(0.05, 0.048, 0.045).mul(ashN.add(0.5)), ash);
+    col = mix(col, mix(vec3(0.012, 0.011, 0.01), vec3(0.11, 0.105, 0.1), smoothstep(0.35, 0.75, ashN)).mul(mix(float(1), float(0.6), smoothstep(0.8, 1.0, vB))), ashBed);
+    col = mix(col, vec3(0.15, 0.115, 0.08).mul(earthN.mul(0.35).add(0.8)).mul(float(1).sub(footprint.mul(0.4))), trample);
+    emissive = emissive.add(vec3(1.0, 0.32, 0.06).mul(ashBed).mul(smoothstep(0.92, 1.0, vB)).mul(smoothstep(0.62, 0.85, valueNoise3(vLocal.mul(11).add(uTimeK.mul(0.25))))).mul(night.add(0.3)).mul(use));
     emissive = emissive.add(vec3(1.0, 0.3, 0.05).mul(ash).mul(fRuined).mul(smoothstep(12, 0, fruin)).mul(smoothstep(0.72, 0.9, valueNoise3(vLocal.mul(9).add(uTimeK.mul(0.3))))));
   }
 
@@ -279,6 +333,19 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal'):
   }
   mat.name = `kit-${draw}`;
   return mat;
+}
+
+/** Step 8: the models a building draws: a Hut by its size and progress, the Campfire and Spirit Circle whole. */
+function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; shownP: number }): { model: number; p: number; down: boolean }[] {
+  if (s.type === 1) return [{ model: MODEL.campfire, p: FINISHED_P, down: false }];
+  if (s.type === 2) return [{ model: MODEL.circle, p: FINISHED_P, down: false }];
+  // Step 9a: the woodpile shows as many logs as its progress says (the rules' count).
+  if (s.type === 3) return [{ model: MODEL.woodpile, p: s.shownP, down: false }];
+  // Step 9b: a Hut site's log heap (render-only type 9).
+  if (s.type === SITEPILE_T) return [{ model: MODEL.sitepile, p: s.shownP, down: false }];
+  // Step 10a: the four lodges (rules types 4-7) in one size, built by stages like a Hut.
+  if (isLodgeT(s.type)) return [{ model: MODEL.shield + (s.type! - 4), p: s.shownP, down: false }];
+  return hutDraws(s.shownSize, s.fromSize, s.shownP);
 }
 
 /** 1 on thatch (shell or card) fragments. */
@@ -346,6 +413,7 @@ export class BuildingView {
   /** Stats: instances, draws and triangles drawn last frame (main view). */
   stats = { huts: 0, instances: 0, draws: 0, triangles: 0 };
   private readonly v = new THREE.Vector3();
+  private readonly lodSlots: [number, number, number][] = [[0, 0, 0], [0, 0, 0]];
 
   constructor(tex: TerrainTextures) {
     this.group.name = 'buildings';
@@ -366,6 +434,7 @@ export class BuildingView {
       this.batches.push(row);
       // Shadows come from the solid parts of detail level 2: the thatch's core shell stands in for its cards.
       const sb = makeBatch(this.models[m][2].opaque, mats[0], `hut-shadow-${m}`, SHADOW_LAYER, true);
+      sb.mesh.layers.enable(FIRE_SHADOW_LAYER); // step 8: the campfire's shadow too
       sb.mesh.receiveShadow = false;
       this.group.add(sb.mesh);
       this.shadowBatches.push(sb);
@@ -417,10 +486,11 @@ export class BuildingView {
     let huts = 0;
     for (const s of this.shown.values()) {
       const target = s.finished ? FINISHED_P : s.progress;
-      s.shownP = s.shownP < target ? Math.min(target, s.shownP + SHOW_RATE * dt) : target;
+      s.shownP = s.shownP < target ? Math.min(target, s.shownP + (s.type === 3 || s.type === SITEPILE_T ? WOODPILE_RATE : SHOW_RATE) * dt) : target;
       const d = this.v.copy(s.origin).sub(cam).length();
-      // Detail level and cross-fade.
-      const lods: [number, number, number][] = [];
+      // Detail level and cross-fade (one or two levels, in reused slots).
+      const lods = this.lodSlots;
+      let nl = 1;
       let lod = LODS - 1;
       for (let k = 0; k < LOD_DIST.length; k++) if (d < LOD_DIST[k] * (1 + LOD_BAND)) {
         lod = k;
@@ -429,16 +499,21 @@ export class BuildingView {
       const edge = LOD_DIST[lod];
       if (lod < LODS - 1 && d > edge * (1 - LOD_BAND)) {
         const f = (d - edge * (1 - LOD_BAND)) / (2 * edge * LOD_BAND);
-        lods.push([lod, 1 - f, 0], [lod + 1, 1 - f, 1]);
-      } else lods.push([lod, 1, 0]);
+        lods[0][0] = lod; lods[0][1] = 1 - f; lods[0][2] = 0;
+        lods[1][0] = lod + 1; lods[1][1] = 1 - f; lods[1][2] = 1;
+        nl = 2;
+      } else {
+        lods[0][0] = lod; lods[0][1] = 1; lods[0][2] = 0;
+      }
       huts++;
-      for (const dr of hutDraws(s.shownSize, s.fromSize, s.shownP)) {
+      for (const dr of buildingDraws(s)) {
         const sb = this.shadowBatches[dr.model];
         if (sb.n < CAP) this.write(sb, s, dr.p, dr.down, 1, 0);
-        for (const [l, fade, other] of lods) {
-          for (const b of this.batches[dr.model][l]) {
+        for (let k = 0; k < nl; k++) {
+          const lv = lods[k];
+          for (const b of this.batches[dr.model][lv[0]]) {
             if (!b || b.n >= CAP) continue;
-            this.write(b, s, dr.p, dr.down, fade, other);
+            this.write(b, s, dr.p, dr.down, lv[1], lv[2]);
           }
         }
       }
@@ -471,15 +546,93 @@ export class BuildingView {
   }
 
   private write(b: Batch, s: Shown, p: number, down: boolean, fade: number, other: number): void {
+    // Written in place (no temporary array: this runs for every part of every building, every frame).
     const A = b.inst.array as Float32Array;
-    A.set([
-      s.origin.x, s.origin.y, s.origin.z, s.scale[1],
-      s.x.x, s.x.y, s.x.z, s.tribe,
-      s.up.x, s.up.y, s.up.z, down ? 1 : 0,
-      p, s.damage, s.fire, s.ruinS,
-      s.use, fade, other, s.scale[0],
-    ], b.n * INST_STRIDE);
+    const o = b.n * INST_STRIDE;
+    A[o] = s.origin.x; A[o + 1] = s.origin.y; A[o + 2] = s.origin.z; A[o + 3] = s.scale[1];
+    A[o + 4] = s.x.x; A[o + 5] = s.x.y; A[o + 6] = s.x.z; A[o + 7] = s.tribe;
+    A[o + 8] = s.up.x; A[o + 9] = s.up.y; A[o + 10] = s.up.z; A[o + 11] = down ? 1 : 0;
+    A[o + 12] = p; A[o + 13] = s.damage; A[o + 14] = s.fire; A[o + 15] = s.ruinS;
+    A[o + 16] = Math.min(1, s.use) + 2 * Math.round((s.pulse ?? 0) * 50); A[o + 17] = fade; A[o + 18] = other; A[o + 19] = s.scale[0];
     b.n++;
+  }
+
+  /**
+   * Step 8: the buildings' lights for the shared fire light list: each Campfire (warm, ~14 m, flickering), the doors
+   * of Huts with someone home (dim; only at dusk and night) and the Spirit Circle's totem (faint turquoise, pulsing).
+   * fuel: each campfire's strength by key (1 = a good fire). night: 0 by day .. 1 at night.
+   */
+  fireSources(out: FireSource[], night: number, fuel: (key: number) => number): void {
+    const at = (s: Shown, x: number, y: number, z: number): [number, number, number] => {
+      const sx = x * s.scale[0], sz = z * s.scale[1];
+      return [
+        s.origin.x + s.x.x * sx + s.up.x * y + s.z.x * sz,
+        s.origin.y + s.x.y * sx + s.up.y * y + s.z.y * sz,
+        s.origin.z + s.x.z * sx + s.up.z * y + s.z.z * sz,
+      ];
+    };
+    for (const s of this.shown.values()) {
+      if (s.type === 1) {
+        const f = fuel(s.key);
+        if (f <= 0.01) continue;
+        // Above the burning logs (their lean-to reaches ~0.75 m), so they don't shadow the whole ground.
+        const [x, y, z] = at(s, 0, 1.05, 0);
+        const k = 18 * f;
+        out.push({ x, y, z, r: k, g: k * 0.38, b: k * 0.1, range: 10 + 4 * Math.min(1.5, f), flicker: 0.22, seed: s.key * 0.731 });
+      } else if (s.type === 2) {
+        if (night <= 0.01) continue;
+        const [x, y, z] = at(s, 0, 2.2, -2.7);
+        const k = 1.8 * (0.25 + 0.75 * night);
+        out.push({ x, y, z, r: k * 0.12, g: k, b: k * 0.82, range: 6, flicker: 0.12, seed: s.key * 0.311 });
+      } else if (isLodgeT(s.type)) {
+        // Step 10a: a lodge's small fires (the Emberthrower's chimney mouth and fire pit) light it day and night;
+        // its door glows at night.
+        if (s.ruinS >= 0 || !s.finished) continue;
+        const hm = this.models[MODEL.shield + (s.type! - 4)][0];
+        if (hm.fires)
+          for (let k = 0; k < hm.fires.length; k++) {
+            const f = hm.fires[k];
+            const [x, y, z] = at(s, f.p[0], f.p[1] + 0.5, f.p[2]);
+            const kk = (k === 0 ? 3.5 : 6) * (0.4 + 0.6 * night);
+            out.push({ x, y, z, r: kk, g: kk * 0.4, b: kk * 0.1, range: k === 0 ? 6 : 8, flicker: 0.25, seed: s.key * 0.37 + k });
+          }
+        if (night > 0.01) {
+          const [x, y, z] = at(s, hm.hearth[0], hm.hearth[1], hm.hearth[2]);
+          const k = 2.4 * night;
+          out.push({ x, y, z, r: k, g: k * 0.45, b: k * 0.15, range: 6, flicker: 0.3, seed: s.key * 0.519 });
+        }
+      } else if (s.use > 0 && night > 0.01 && s.ruinS < 0 && s.finished) {
+        // The firelight through the door, a step outside it (large Huts' doors are further out).
+        const [x, y, z] = at(s, 0, 1.0, s.size === 2 ? 6.3 : 3.9);
+        const k = 2.8 * night * Math.min(1, s.use * 2);
+        out.push({ x, y, z, r: k, g: k * 0.45, b: k * 0.15, range: 6, flicker: 0.3, seed: s.key * 0.519 });
+      }
+    }
+  }
+
+  /** Step 8: the Campfires' bases (world, with fuel) and the Spirit Circle totems' feet, for the effects. */
+  siteSpots(fuel: (key: number) => number): { fires: CampfireSpot[]; totems: { x: number; y: number; z: number; seed: number }[] } {
+    const fires: CampfireSpot[] = [], totems: { x: number; y: number; z: number; seed: number }[] = [];
+    for (const s of this.shown.values()) {
+      if (s.type === 1) {
+        const p = s.origin.clone().addScaledVector(s.up, 0.05);
+        fires.push({ x: p.x, y: p.y, z: p.z, fuel: fuel(s.key), seed: s.seed });
+      } else if (s.type === 2) {
+        const p = s.origin.clone().addScaledVector(s.up, 0.6).addScaledVector(s.z, -2.6);
+        totems.push({ x: p.x, y: p.y, z: p.z, seed: s.seed });
+      } else if (isLodgeT(s.type) && s.finished && s.ruinS < 0 && s.fire < 0.3) {
+        // Step 10a: the lodge's small fires get the Campfire's flames and sparks (weak: embers at the chimney mouth).
+        const hm = this.models[MODEL.shield + (s.type! - 4)][0];
+        if (hm.fires)
+          for (let k = 0; k < hm.fires.length; k++) {
+            const f = hm.fires[k];
+            const px = f.p[0] * s.scale[0], pz = f.p[2] * s.scale[1];
+            const p = s.origin.clone().addScaledVector(s.x, px).addScaledVector(s.up, f.p[1] - (px * px + pz * pz) / (2 * R)).addScaledVector(s.z, pz);
+            fires.push({ x: p.x, y: p.y, z: p.z, fuel: f.fuel, seed: (s.seed + k * 0.37) % 1 });
+          }
+      }
+    }
+    return { fires, totems };
   }
 
   /** Tools: every Hut's origin (world) and local axes, for the viewer camera and tests. */
@@ -562,7 +715,9 @@ class HutFx {
       const r = length(vC);
       const n = valueNoise3(vec3(vC.mul(2.2), vSeed.mul(10).add(vAge.mul(2))));
       const a = smoothstep(1, 0.25, r.add(n.mul(0.35))).mul(smoothstep(0, 0.12, vAge)).mul(smoothstep(1, 0.55, vAge)).mul(vS).mul(mix(float(0.32), float(0.6), vD));
-      mat.colorNode = mix(vec3(0.62, 0.6, 0.58), vec3(0.06, 0.055, 0.05), vD).mul(uLight.mul(0.85).add(0.15));
+      // Step 8: at night as dark as the moonlit land, warmed from below by the hearth fire through the smoke hole.
+      const warmBase = smoothstep(0.3, 0.0, vAge).mul(float(1).sub(uLight)).mul(float(1).sub(vD)).mul(vS);
+      mat.colorNode = mix(vec3(0.62, 0.6, 0.58), vec3(0.06, 0.055, 0.05), vD).mul(uLight.mul(0.985).add(0.015)).add(vec3(0.3, 0.12, 0.035).mul(warmBase));
       mat.opacityNode = a;
       mat.blending = THREE.NormalBlending;
     } else {
@@ -612,16 +767,17 @@ class HutFx {
       const far = this.v.copy(s.origin).sub(cam).length() > 900;
       if (far) continue;
       const burning = s.fire > 0 && (s.ruinS < 0 || s.ruinS < 25);
-      const draws = hutDraws(s.shownSize, s.fromSize, s.shownP);
+      const draws = buildingDraws(s);
       for (const dr of draws) {
         const hm = models[dr.model][0];
         const finishedRoom = dr.p >= 1.0 && !dr.down && s.ruinS < 0;
         if (finishedRoom && s.fire < 0.3) {
-          for (const p of hm.smoke) {
+          for (let k = 0; k < hm.smoke.length; k++) {
             if (ns >= SMOKE_CAP) break;
+            const p = hm.smoke[k];
             toWorld(s, p, local);
             SA.set([local.x, local.y, local.z, 0.35 + 0.65 * s.use], ns * 4);
-            SB.set([(s.seed * 7.3 + p[2] * 0.13) % 1, 0, dr.model === MODEL.large ? 1.1 : 0.9, 0], ns * 4);
+            SB.set([(s.seed * 7.3 + p[2] * 0.13) % 1, 0, hm.smokeK?.[k] ?? (dr.model === MODEL.large ? 1.1 : 0.9), 0], ns * 4);
             ns++;
           }
         }

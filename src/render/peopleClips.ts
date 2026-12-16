@@ -1,0 +1,263 @@
+/**
+ * Step 13a: the new people's motion (MetaHuman Kin and the first three warriors). Which approved clip plays for
+ * each game action, and when its key frames fall. Pure maths (no three.js, no DOM), shared by the renderer and the
+ * tests. The clips themselves (`<who>_clips.json`) come from the private people repo, copied in at build time.
+ */
+import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER } from '../sim/units';
+
+/** The 40 approved clips (Elliott). */
+export const PEOPLE_CLIPS = [
+  'idle', 'walk', 'brisk', 'run', 'chop', 'carry-idle', 'carry-brisk', 'carry-run', 'pick-up', 'put-down', 'hammer', 'lift',
+  'tie', 'jump', 'kneel', 'kneel-hold', 'rise', 'pray-down', 'pray', 'pray-up', 'dance', 'punch', 'push', 'knocked-down',
+  'knocked-down-2', 'flee', 'wade', 'drown', 'talk', 'listen', 'point', 'wave', 'shield-stand', 'ember-stand', 'truth-stand',
+  'turn-left', 'turn-right', 'die', 'die-back', 'die-landed',
+  // Step 13b: the Shade's and the Spiritcaller's own stands.
+  'shade-stand', 'spirit-stand',
+] as const;
+export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
+
+/** Roles drawn by the new people (the Wanderer keeps its old model; the Spiritcaller is drawn by caller.ts). */
+export const PEOPLE_ROLES: readonly number[] = [ROLE_KIN, ROLE_SHIELD, ROLE_EMBER, ROLE_SINGER, ROLE_SHADE];
+/** The crowd outfits (instanced for both bodies). Step 13b: the Shade. */
+export const OUTFITS = ['kin', 'shield3', 'ember', 'truth', 'shade'] as const;
+export type Outfit = (typeof OUTFITS)[number];
+/** Every drawn outfit: the crowd's, and the Spiritcaller's (a woman, always near, never in the crowd). */
+export type DrawOutfit = Outfit | 'spirit';
+export const outfitOf = (role: number): Outfit =>
+  role === ROLE_SHIELD ? 'shield3' : role === ROLE_EMBER ? 'ember' : role === ROLE_SINGER ? 'truth' : role === ROLE_SHADE ? 'shade' : 'kin';
+
+/** A warrior's guard / ready stance (the Shade's also its prowl). */
+export const STAND_OF: Record<number, PeopleClip> = { [ROLE_SHIELD]: 'shield-stand', [ROLE_EMBER]: 'ember-stand', [ROLE_SINGER]: 'truth-stand', [ROLE_SHADE]: 'shade-stand' };
+
+/** Walking slower than this (m/s) plays `walk` (0.87 m/s); faster, `brisk` (1.39 m/s). */
+export const BRISK_FROM = 1.12;
+/** A throw longer than this (m) rolls twice (`knocked-down-2`). */
+export const TWO_ROLLS_FROM_M = 3.5;
+
+/**
+ * The game's action clips (the old renderer's names, src/render/kin.ts) to the approved clips. `null`: no clip (Elliott:
+ * no flinch, fights are quick): the overlay is dropped and the person goes on with what it was doing.
+ * Context: the person's role, whether it carries a log, whether it is praying (kneel / rise frame prayer) and its speed.
+ */
+export interface ClipContext {
+  role: number;
+  carrying: boolean;
+  praying: boolean;
+  /** Ground speed, m/s. */
+  speed: number;
+}
+
+export function mapClip(old: string, c: ClipContext): PeopleClip | null {
+  const name = old.replace(/\+carry$/, '');
+  const carry = c.carrying || old.endsWith('+carry');
+  const warrior = c.role !== ROLE_KIN && STAND_OF[c.role] !== undefined;
+  switch (name) {
+    case 'idle-a': case 'idle-b': case 'idle-c':
+      return carry ? 'carry-idle' : warrior ? STAND_OF[c.role] : 'idle';
+    case 'walk': case 'walk-up':
+      return carry ? 'carry-brisk' : c.speed < BRISK_FROM ? 'walk' : 'brisk';
+    case 'run':
+      return carry ? 'carry-run' : 'run';
+    case 'panic-run':
+      return 'flee';
+    case 'turn-left': case 'turn-right':
+      return carry ? 'carry-idle' : name;
+    case 'talk-a': case 'talk-b': case 'talk-c':
+      return carry ? 'carry-idle' : 'talk';
+    case 'listen-a': case 'listen-b': case 'listen-c':
+      return carry ? 'carry-idle' : 'listen';
+    case 'chop': return 'chop';
+    case 'hammer': return 'hammer';
+    case 'pick-up': case 'put-down': case 'lift': case 'tie': case 'rise': case 'point': case 'wave': case 'wade': case 'drown':
+      // Step 13b: a Shade's sabotage (setting a fire) kneels, then holds the kneel (stand-in).
+      if (name === 'rise' && c.role === ROLE_SHADE && !c.praying) return 'kneel-hold';
+      return c.praying && name === 'rise' ? 'pray-up' : name;
+    case 'dig': return 'jump';
+    case 'kneel': return c.praying ? 'pray-down' : 'kneel';
+    case 'pray': return 'pray';
+    case 'dance-a': case 'dance-b': case 'dance-c': case 'celebrate':
+      return 'dance';
+    // Kin fight with fists (Elliott); the warriors' attacks are stand-ins until their own clips are made.
+    case 'club-ready':
+      return c.role === ROLE_SHIELD ? 'shield-stand' : c.role === ROLE_SHADE ? 'shade-stand' : 'punch';
+    case 'club-swing-a': case 'club-swing-b': case 'swipe':
+      return 'punch';
+    case 'shove': case 'push':
+      return 'push';
+    case 'block': case 'flinch-front': case 'flinch-back': case 'hurt': case 'startle':
+      return null;
+    case 'knock-back': case 'knock-front': case 'get-up-front': case 'get-up-back':
+      return 'knocked-down';
+    // Thrown forward: stagger, then face down; thrown back: on the back.
+    case 'die-a': return 'die-back';
+    case 'die-b': return 'die';
+    default:
+      return null;
+  }
+}
+
+/** Every old action name the game can ask for (the old clips, without their +carry copies). */
+export const OLD_ACTIONS = [
+  'idle-a', 'idle-b', 'idle-c', 'walk', 'run', 'walk-up', 'turn-left', 'turn-right', 'talk-a', 'talk-b', 'talk-c', 'listen-a', 'listen-b',
+  'listen-c', 'chop', 'pick-up', 'put-down', 'hammer', 'lift', 'tie', 'dig', 'kneel', 'pray', 'rise', 'dance-a', 'dance-b', 'dance-c',
+  'point', 'wave', 'celebrate', 'club-ready', 'club-swing-a', 'club-swing-b', 'block', 'flinch-front', 'flinch-back', 'panic-run',
+  'knock-back', 'knock-front', 'get-up-front', 'get-up-back', 'die-a', 'die-b', 'wade', 'drown',
+] as const;
+/** Old actions with no approved clip on purpose (dropped). */
+export const NO_CLIP = new Set(['block', 'flinch-front', 'flinch-back']);
+
+/** Game actions with no approved clip of their own: what stands in (listed in the build log). */
+export const STAND_INS: readonly [string, string][] = [
+  ['evening seat by the fire', 'kneel-hold'],
+  ['night watch warming hands at the fire', 'idle'],
+  ['walk uphill / Shade-style sneak', 'walk'],
+  ['bucking a fallen trunk', 'hammer (stone maul)'],
+  ['Shieldbearer attack (thrust, overhead)', 'punch, flint sword in hand'],
+  ['Emberthrower attack (throw, set-fire)', 'punch, fireball leaves at the cross\'s strike frame'],
+  ['Truthsinger chant', 'talk, drum and rattle in hand'],
+  ['block, flinch, hurt, startle', 'none (Elliott: fights are quick)'],
+  ['get-up after a knock-down', 'none: knocked-down ends standing'],
+  // Step 13b.
+  ['Shade fight (club swing)', 'punch, dagger in its sheath'],
+  ['Shade sabotage / setting a fire', 'kneel, then kneel-hold'],
+  ['Shade sneak (moving)', 'walk'],
+  ['Spiritcaller cast (small, big, channel, appear, strike)', 'point at the target, the stone glowing brighter'],
+];
+
+// ---------------------------------------------------------------- step 13b: the Shade's disguise, the Spiritcaller
+
+/**
+ * What a Shade looks like to the player. Disguised, enemies see an ordinary Kin of the imitated tribe (in that tribe's
+ * dye); its own side (and anyone who has it selected) sees the Shade, in its own tribe's dye.
+ */
+export function shadeLook(u: { role: number; tribe: number; disguisedAs: number }, ownSide: boolean, selected: boolean): { role: number; tribe: number } {
+  if (u.role !== ROLE_SHADE || u.disguisedAs < 0 || ownSide || selected) return { role: u.role, tribe: u.tribe };
+  return { role: ROLE_KIN, tribe: u.disguisedAs };
+}
+
+/** The tribes' names as the Spiritcaller's parts spell them (TRIBE_NAMES order: Bison, Heron, Serpent, Owl). */
+export const SPIRIT_TRIBES = ['bison', 'heron', 'serpent', 'owl'] as const;
+/**
+ * Which tribe's Spiritcaller shows an outfit part: -1 every tribe; else only that tribe. Each tribe has its own mask
+ * (cMask_<tribe>) and headdress (cHd_<tribe>_*); the horns and their wraps (chorn*) and the brow band are Bison's.
+ */
+export function spiritGate(part: string): number {
+  const m = /^c(?:Mask_|Hd_)([a-z]+)/.exec(part);
+  if (m) return (SPIRIT_TRIBES as readonly string[]).indexOf(m[1]);
+  if (/^chorn/.test(part) || part === 'cbrowBand') return 0;
+  return -1;
+}
+/** Spiritcaller materials that keep their own colours (never take the tribe dye): the masks and the headdresses. */
+export const spiritKeepsColour = (mat: string): boolean => /^p_(cmask_|chd_)/.test(mat);
+
+/** The Spiritcaller's state as caller.ts sees it, for her clip. */
+export interface SpiritState {
+  /** 'alive' | 'down' (thrown, knocked down) | 'dead' | 'drowned'. */
+  state: 'alive' | 'down' | 'dead' | 'drowned';
+  /** Ground speed, m/s. */
+  speed: number;
+  wading: boolean;
+  /** Her action (caller.ts names): cast-small, cast-big, channel, appear, strike, prayer; or null. */
+  act: string | null;
+}
+/** Her clip: spirit-stand idle, the normal gaits, pray, die, drown, knocked down; every cast points at its target. */
+export function spiritClip(s: SpiritState): PeopleClip {
+  if (s.state === 'dead') return 'die';
+  if (s.state === 'drowned') return 'drown';
+  if (s.state === 'down') return 'knocked-down';
+  if (s.wading && s.speed > 0.1) return 'wade';
+  if (s.speed > 0.3) return s.speed > 1.9 ? 'run' : s.speed < BRISK_FROM ? 'walk' : 'brisk';
+  if (s.act === 'prayer') return 'pray';
+  if (s.act) return 'point';
+  return 'spirit-stand';
+}
+
+// ---------------------------------------------------------------- clip data and timing
+
+/** What the timing needs from a clip (`<who>_clips.json`). */
+export interface ClipData {
+  fps: number;
+  frames: number;
+  speed: number;
+  hold?: boolean;
+  q: number[][];
+  prop?: { kind: string; bone?: string; hit?: number; track?: number[]; land?: number; level?: number; deep?: boolean };
+}
+export interface ClipsFile {
+  bones: string[];
+  clips: Record<string, ClipData>;
+}
+
+export const clipSeconds = (c: ClipData): number => c.frames / c.fps;
+
+/**
+ * The frame of a clip at time t (s): loops wrap, held clips (and one-shots asked to hold) stop on their last frame.
+ * Returns the two frames to blend and the fraction.
+ */
+export function frameAt(c: ClipData, t: number, hold: boolean): [number, number, number] {
+  const f = t * c.fps;
+  if (hold || c.hold) {
+    const x = Math.min(c.frames - 1, Math.max(0, f));
+    const i = Math.floor(x);
+    return [i, Math.min(i + 1, c.frames - 1), x - i];
+  }
+  const x = ((f % c.frames) + c.frames) % c.frames;
+  const i = Math.floor(x);
+  return [i, (i + 1) % c.frames, x - i];
+}
+
+/** Gait clips: played by the step phase (0..1) at ground speed over the clip's own speed, so the feet don't slide. */
+export const GAITS = new Set<string>(['walk', 'brisk', 'run', 'flee', 'carry-brisk', 'carry-run', 'wade', 'dance']);
+
+/** Strokes per log: the chop plays exactly this many swings over the rules' cut, the last landing on the cut tick. */
+export const CHOP_STROKES = 4;
+
+/** The chop's time (s) at the rules' work counter (ticks into the cut, with the tick fraction): impact at work = 0 mod the stroke. */
+export function chopTime(c: ClipData, work: number, cutTicks: number): number {
+  const per = cutTicks / CHOP_STROKES;
+  const k = (((work / per) % 1) + 1) % 1;
+  return ((c.prop?.hit ?? 0) / c.fps) + k * clipSeconds(c);
+}
+
+/** Angle (rad) of a bone's local rotation in a frame (how far it bends from rest). */
+function bend(q: readonly number[], f: number): number {
+  return 2 * Math.acos(Math.min(1, Math.abs(q[4 * f + 3])));
+}
+
+/** The punch's strike frame: the right arm's cross, where the right elbow is straightest. */
+export function punchStrikeFrame(file: ClipsFile): number {
+  const c = file.clips.punch;
+  const q = c.q[file.bones.indexOf('lowerarm_r')];
+  let best = 0;
+  for (let f = 1; f < c.frames; f++) if (bend(q, f) < bend(q, best)) best = f;
+  return best;
+}
+
+/** The time (s) to start the punch at so its strike lands `landTicks` rules ticks (0.1 s) after the swing starts. */
+export function punchStart(file: ClipsFile, landTicks: number): number {
+  return punchStrikeFrame(file) / file.clips.punch.fps - landTicks * 0.1;
+}
+
+/** Put-down: the frame the log comes to rest on the ground (its track stops moving). Pick-up: the frame it leaves it. */
+export function logRestFrame(c: ClipData, putDown: boolean): number {
+  const tr = c.prop?.track;
+  if (!tr) return Math.floor(c.frames / 2);
+  const z = (f: number): number => tr[16 * f + 13];
+  if (putDown) {
+    const end = z(c.frames - 1);
+    for (let f = 0; f < c.frames; f++) if (Math.abs(z(f) - end) < 0.05) return f;
+    return c.frames - 1;
+  }
+  const start = z(0);
+  for (let f = 0; f < c.frames; f++) if (Math.abs(z(f) - start) > 0.05) return Math.max(0, f - 1);
+  return 0;
+}
+
+/**
+ * Put-down and pick-up start part-way in, so the log reaches the ground (put-down) or leaves it (pick-up) one rules
+ * tick (0.1 s) after the tick the rules drop or take it: the clip's time at the moment the rules change `carrying`.
+ */
+export const LOG_LEAD_S = 0.1;
+export function logClipStart(c: ClipData, putDown: boolean): number {
+  return Math.max(0, logRestFrame(c, putDown) / c.fps - LOG_LEAD_S);
+}

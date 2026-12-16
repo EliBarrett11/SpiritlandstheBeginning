@@ -1,0 +1,449 @@
+{
+  "step": "step-10b",
+  "date": "2026-12-15T16:22:44.620Z",
+  "gpu": "nvidia lovelace",
+  "backend": "WebGPU",
+  "wrongGpu": false,
+  "scene": "400 units: village 0 with 120 (80 warriors, 20 of each kind; 20 Kin in the four lodges' lines, one training in each; 8 building 3 Huts, 10 chopping, the rest living); 3 villages living; 20 Emberthrowers attacking 6 straw dummies (fireballs), 60 warriors idle and practising",
+  "views": {
+    "day-closest": {
+      "hour": 10,
+      "altitude": 0,
+      "avgFps": 59.81,
+      "avgFrameMs": 16.72,
+      "worstFrameMs": 33.4,
+      "gpuMs": 9.34,
+      "unitsOffGpuMs": 7.51,
+      "kinWarriorGpuMs": 1.83,
+      "frames": 480,
+      "rulesTickAvgMs": 1.62,
+      "rulesTickWorstMs": 3.1,
+      "ticks": 80,
+      "framesOver20Ms": 1,
+      "hitches": [
+        {
+          "frame": 141,
+          "ms": 33.4,
+          "during": {
+            "cpuMs": 14.299999997019768,
+            "terrainMs": 0,
+            "renderMs": 11,
+            "uploads": 0,
+            "newMeshes": 0,
+            "heapMB": 536.4736747741699,
+            "altitude": 10.000000000000002
+          }
+        }
+      ],
+      "counts": {
+        "war": [
+          93,
+          24,
+          23,
+          23,
+          23
+        ],
+        "kin": 39,
+        "housing": 48
+      },
+      "units": 404,
+      "lines": [
+        4,
+        4,
+        4,
+        3
+      ],
+      "training": 4,
+      "made": 13,
+      "war": {
+        "dummies": 6,
+        "fire": 1867,
+        "fireballs": 5
+      },
+      "kinStats": {
+        "posed": 40,
+        "close": 29,
+        "mid": 72,
+        "far": 11,
+        "standIns": 268,
+        "draws": 101,
+        "triangles": 1307417,
+        "animMs": 6500.099999547005,
+        "poseMs": 0.7999999970197678,
+        "ragdolls": 0,
+        "ragdollMs": 0.09999999403953552,
+        "fxMs": 0.19999998807907104,
+        "fx": 236,
+        "steerMs": 908,
+        "steerTicks": 672,
+        "steerWorstMs": 6.700000002980232,
+        "pathMs": 8.299999952316284,
+        "pathWorstMs": 3.2000000029802322,
+        "count": 404
+      },
+      "cpuMs": {
+        "units": 2.8345157421750167,
+        "fire": 0.40425636678020443,
+        "dummies": 0.031913629170579896,
+        "rules": 0.3097149927424784,
+        "portrait": 0.00504595545797854,
+        "buildings": 0.10877465452516094
+      }
+    },
+    "day-mid": {
+      "hour": 10,
+      "altitude": 70,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 6.23,
+      "unitsOffGpuMs": 5.62,
+      "kinWarriorGpuMs": 0.61,
+      "frames": 480,
+      "rulesTickAvgMs": 1.82,
+      "rulesTickWorstMs": 3.9,
+      "ticks": 80,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "counts": {
+        "war": [
+          97,
+          25,
+          24,
+          24,
+          24
+        ],
+        "kin": 35,
+        "housing": 52
+      },
+      "units": 404,
+      "lines": [
+        4,
+        4,
+        4,
+        2
+      ],
+      "training": 4,
+      "made": 17,
+      "war": {
+        "dummies": 6,
+        "fire": 316,
+        "fireballs": 0
+      },
+      "kinStats": {
+        "posed": 0,
+        "close": 0,
+        "mid": 0,
+        "far": 127,
+        "standIns": 268,
+        "draws": 40,
+        "triangles": 259932,
+        "animMs": 7787.399999499321,
+        "poseMs": 0,
+        "ragdolls": 0,
+        "ragdollMs": 0.10000000894069672,
+        "fxMs": 0,
+        "fx": 0,
+        "steerMs": 1203.2000000923872,
+        "steerTicks": 832,
+        "steerWorstMs": 6.700000002980232,
+        "pathMs": 9.499999955296516,
+        "pathWorstMs": 3.2000000029802322,
+        "count": 404
+      },
+      "cpuMs": {
+        "units": 1.2331543979372477,
+        "fire": 0.0626307794227526,
+        "dummies": 0.013813258698202656,
+        "rules": 0.28147191484332634,
+        "portrait": 0.006708760608538003,
+        "buildings": 0.09205555508972064
+      }
+    },
+    "day-planet": {
+      "hour": 10,
+      "altitude": 700,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 3.98,
+      "unitsOffGpuMs": 3.96,
+      "kinWarriorGpuMs": 0.02,
+      "frames": 480,
+      "rulesTickAvgMs": 1.81,
+      "rulesTickWorstMs": 3.1,
+      "ticks": 80,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "counts": {
+        "war": [
+          107,
+          28,
+          26,
+          27,
+          26
+        ],
+        "kin": 25,
+        "housing": 68
+      },
+      "units": 404,
+      "lines": [
+        2,
+        2,
+        1,
+        0
+      ],
+      "training": 3,
+      "made": 27,
+      "war": {
+        "dummies": 6,
+        "fire": 215,
+        "fireballs": 0
+      },
+      "kinStats": {
+        "posed": 0,
+        "close": 0,
+        "mid": 0,
+        "far": 0,
+        "standIns": 397,
+        "draws": 1,
+        "triangles": 0,
+        "animMs": 11193.299998939037,
+        "poseMs": 0,
+        "ragdolls": 0,
+        "ragdollMs": 0,
+        "fxMs": 0,
+        "fx": 0,
+        "steerMs": 2057.800000101328,
+        "steerTicks": 1300,
+        "steerWorstMs": 6.700000002980232,
+        "pathMs": 13.000000014901161,
+        "pathWorstMs": 3.2000000029802322,
+        "count": 404
+      },
+      "cpuMs": {
+        "units": 1.2343281091474254,
+        "fire": 0.048538495175130224,
+        "dummies": 0.010503337817753682,
+        "rules": 0.2982015817969118,
+        "portrait": 0.011963796184933572,
+        "buildings": 0.0808806936978665
+      }
+    },
+    "night-closest": {
+      "hour": 21,
+      "altitude": 0,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 9.44,
+      "unitsOffGpuMs": 7.82,
+      "kinWarriorGpuMs": 1.62,
+      "frames": 481,
+      "rulesTickAvgMs": 2.09,
+      "rulesTickWorstMs": 6.4,
+      "ticks": 80,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "counts": {
+        "war": [
+          111,
+          30,
+          27,
+          28,
+          26
+        ],
+        "kin": 22,
+        "housing": 83
+      },
+      "units": 404,
+      "lines": [
+        3,
+        4,
+        1,
+        0
+      ],
+      "training": 1,
+      "made": 31,
+      "war": {
+        "dummies": 6,
+        "fire": 1890,
+        "fireballs": 4
+      },
+      "kinStats": {
+        "posed": 40,
+        "close": 28,
+        "mid": 79,
+        "far": 5,
+        "standIns": 268,
+        "draws": 93,
+        "triangles": 1346208,
+        "animMs": 14039.599999263883,
+        "poseMs": 0.7999999970197678,
+        "ragdolls": 0,
+        "ragdollMs": 0.09999999403953552,
+        "fxMs": 0.20000000298023224,
+        "fx": 189,
+        "steerMs": 2392.5000000447035,
+        "steerTicks": 1462,
+        "steerWorstMs": 6.700000002980232,
+        "pathMs": 14.299999997019768,
+        "pathWorstMs": 3.2000000029802322,
+        "count": 404
+      },
+      "cpuMs": {
+        "units": 2.8575167806751245,
+        "fire": 0.46755934207692096,
+        "dummies": 0.02104727626739651,
+        "rules": 0.35850381400304915,
+        "portrait": 0.00706816468324073,
+        "buildings": 0.10810847771289617
+      }
+    },
+    "night-mid": {
+      "hour": 21,
+      "altitude": 70,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 16.8,
+      "gpuMs": 6.85,
+      "unitsOffGpuMs": 6.07,
+      "kinWarriorGpuMs": 0.78,
+      "frames": 480,
+      "rulesTickAvgMs": 1.91,
+      "rulesTickWorstMs": 3.2,
+      "ticks": 81,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "counts": {
+        "war": [
+          113,
+          31,
+          28,
+          28,
+          26
+        ],
+        "kin": 19,
+        "housing": 89
+      },
+      "units": 404,
+      "lines": [
+        4,
+        3,
+        1,
+        0
+      ],
+      "training": 3,
+      "made": 33,
+      "war": {
+        "dummies": 6,
+        "fire": 218,
+        "fireballs": 0
+      },
+      "kinStats": {
+        "posed": 0,
+        "close": 0,
+        "mid": 0,
+        "far": 128,
+        "standIns": 268,
+        "draws": 41,
+        "triangles": 268034,
+        "animMs": 15316.699999123812,
+        "poseMs": 0,
+        "ragdolls": 0,
+        "ragdollMs": 0,
+        "fxMs": 0,
+        "fx": 0,
+        "steerMs": 2696.5000000298023,
+        "steerTicks": 1623,
+        "steerWorstMs": 6.700000002980232,
+        "pathMs": 15.200000017881393,
+        "pathWorstMs": 3.2000000029802322,
+        "count": 404
+      },
+      "cpuMs": {
+        "units": 1.2898976849523192,
+        "fire": 0.06002533025418137,
+        "dummies": 0.01357666594375029,
+        "rules": 0.34984929228156764,
+        "portrait": 0.006962644012565088,
+        "buildings": 0.11643847909491448
+      }
+    },
+    "night-planet": {
+      "hour": 21,
+      "altitude": 700,
+      "avgFps": 59.95,
+      "avgFrameMs": 16.68,
+      "worstFrameMs": 17,
+      "gpuMs": 4.57,
+      "unitsOffGpuMs": 4.59,
+      "kinWarriorGpuMs": -0.02,
+      "frames": 480,
+      "rulesTickAvgMs": 1.72,
+      "rulesTickWorstMs": 3.5,
+      "ticks": 80,
+      "framesOver20Ms": 0,
+      "hitches": [],
+      "counts": {
+        "war": [
+          120,
+          34,
+          31,
+          29,
+          26
+        ],
+        "kin": 12,
+        "housing": 92
+      },
+      "units": 404,
+      "lines": [
+        2,
+        0,
+        0,
+        0
+      ],
+      "training": 1,
+      "made": 40,
+      "war": {
+        "dummies": 6,
+        "fire": 260,
+        "fireballs": 0
+      },
+      "kinStats": {
+        "posed": 0,
+        "close": 0,
+        "mid": 0,
+        "far": 0,
+        "standIns": 399,
+        "draws": 1,
+        "triangles": 0,
+        "animMs": 18333.799998894334,
+        "poseMs": 0,
+        "ragdolls": 0,
+        "ragdollMs": 0,
+        "fxMs": 0,
+        "fx": 0,
+        "steerMs": 3528.2000002264977,
+        "steerTicks": 2090,
+        "steerWorstMs": 6.700000002980232,
+        "pathMs": 16.999999970197678,
+        "pathWorstMs": 3.2000000029802322,
+        "count": 404
+      },
+      "cpuMs": {
+        "units": 1.0485123363288729,
+        "fire": 0.041025712042386794,
+        "dummies": 0.02880483936452408,
+        "rules": 0.39759260226373894,
+        "portrait": 0.009457356681029995,
+        "buildings": 0.07906461718121024
+      }
+    }
+  },
+  "errors": [
+    "warning: The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "warning: The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "warning: THREE.WebGPURenderer: PCFSoftShadowMap has been removed. Using PCFShadowMap instead."
+  ]
+}

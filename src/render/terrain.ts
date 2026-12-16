@@ -6,7 +6,7 @@ import {
 } from './terrainLod';
 import { makeTerrainMaterial, morphEye, uCliffs } from './terrainMaterial';
 import type { TerrainTextures } from './terrainTextures';
-import type { BuildRequest, BuiltChunk, InitRequest, TerrainUpdate } from './terrainWorker';
+import type { BuildRequest, BuiltChunk, InitRequest, RegionUpdate, TerrainUpdate } from './terrainWorker';
 import { setBuildingSites } from './groundRules';
 
 /** Built chunk meshes kept for reuse (about 250 KB each on the GPU). */
@@ -139,7 +139,11 @@ export class TerrainView {
       },
       draw: (c) => {
         const e = this.cache.get(c.key)!;
-        if (this.stale.has(c.key)) this.requestChunk(c);
+        // A stale chunk is rebuilt while it stays drawn (wanted, or the queue's clean-up below drops it again).
+        if (this.stale.has(c.key)) {
+          this.wanted.add(c.key);
+          this.requestChunk(c);
+        }
         e.mesh.visible = true;
         e.lastUsed = this.frame;
         this.drawn++;
@@ -177,6 +181,64 @@ export class TerrainView {
     setBuildingSites(sites);
     const msg: TerrainUpdate = { type: 'terrain', heights: this.data.heights.map((a) => a.slice()), plot: plotPoints.map((a) => a.slice()), sites: sites.slice() };
     for (const w of this.workers) w.postMessage(msg);
+    for (const key of this.requested) this.redo.add(key);
+    for (const [key, e] of this.cache) {
+      const s = e.mesh.geometry.boundingSphere;
+      if (!s) continue;
+      for (const p of spots) {
+        if (Math.hypot(s.center.x - p.x, s.center.y - p.y, s.center.z - p.z) < s.radius + p.r) {
+          this.stale.add(key);
+          break;
+        }
+      }
+    }
+  }
+
+  /**
+   * Step 9b: one region of one face changed (a plot levelled a step). The height field and the workers re-read just
+   * that region (the whole grid only near a face edge), and the chunks touching the spots are rebuilt.
+   */
+  refreshRegion(plotPoints: readonly Uint8Array[], sites: Float32Array, spots: readonly { x: number; y: number; z: number; r: number }[], face: number, i0: number, j0: number, i1: number, j1: number): void {
+    const N = Math.round(Math.sqrt(this.data.heights[0].length)) - 1;
+    const I0 = i0 - 4, J0 = j0 - 4, I1 = i1 + 4, J1 = j1 + 4;
+    if (I0 < 2 || J0 < 2 || I1 > N - 2 || J1 > N - 2) {
+      this.refresh(plotPoints, sites, spots);
+      return;
+    }
+    this.hf.rebuildRegion(this.data, plotPoints, face, i0, j0, i1, j1);
+    setBuildingSites(sites);
+    const w = I1 - I0 + 1, hgt = J1 - J0 + 1;
+    for (const wk of this.workers) {
+      const heights = new Int32Array(w * hgt), plot = new Uint8Array(w * hgt);
+      for (let j = J0; j <= J1; j++)
+        for (let i = I0; i <= I1; i++) {
+          heights[(j - J0) * w + i - I0] = this.data.heights[face][j * (N + 1) + i];
+          plot[(j - J0) * w + i - I0] = plotPoints[face][j * (N + 1) + i];
+        }
+      const msg: RegionUpdate = { type: 'region', face, i0, j0, i1, j1, I0, J0, I1, J1, heights, plot, sites: sites.slice() };
+      wk.postMessage(msg, [heights.buffer, plot.buffer]);
+    }
+    for (const key of this.requested) this.redo.add(key);
+    for (const [key, e] of this.cache) {
+      const s = e.mesh.geometry.boundingSphere;
+      if (!s) continue;
+      for (const p of spots) {
+        if (Math.hypot(s.center.x - p.x, s.center.y - p.y, s.center.z - p.z) < s.radius + p.r) {
+          this.stale.add(key);
+          break;
+        }
+      }
+    }
+  }
+
+  /** Step 9b: only the building sites changed (a plot placed or removed, the ground as it was). */
+  refreshSites(sites: Float32Array, spots: readonly { x: number; y: number; z: number; r: number }[]): void {
+    setBuildingSites(sites);
+    for (const wk of this.workers) wk.postMessage({ type: 'sites', sites: sites.slice() });
+    this.markStale(spots);
+  }
+
+  private markStale(spots: readonly { x: number; y: number; z: number; r: number }[]): void {
     for (const key of this.requested) this.redo.add(key);
     for (const [key, e] of this.cache) {
       const s = e.mesh.geometry.boundingSphere;

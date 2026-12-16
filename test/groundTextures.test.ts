@@ -20,9 +20,10 @@ function lineDiff(img: Uint8Array, size: number, chs: number, a: number, b: numb
 describe('ground texture tool output', () => {
   it('writes the manifest and three texture arrays of the right size', () => {
     expect(manifest.size).toBe(1024);
-    // The ground materials, then the boulder stone (step 5b: a texture layer for the rock meshes, not a ground material).
-    expect(manifest.layers).toBe(MAT_NAMES.length + 1);
-    expect(manifest.materials.map((m: { name: string }) => m.name)).toEqual(['grass', 'earth', 'rock', 'sand', 'wetsand', 'forestfloor', 'cliff', 'scree', 'boulder']);
+    // The ground materials, then the boulder stone (step 5b: a texture layer for the rock meshes, not a ground material),
+    // then step 12a's three volcanic layers (lava, cooling crust, volcanic rock: placed by the spells, not the rules).
+    expect(manifest.layers).toBe(MAT_NAMES.length + 1 + 3);
+    expect(manifest.materials.map((m: { name: string }) => m.name)).toEqual(['grass', 'earth', 'rock', 'sand', 'wetsand', 'forestfloor', 'cliff', 'scree', 'boulder', 'lava', 'crust', 'basalt']);
     for (const key of ['colour', 'normal', 'surface']) {
       const f = manifest.files[key];
       expect(existsSync(`${DIR}/${f.file}`)).toBe(true);

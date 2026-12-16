@@ -4,9 +4,17 @@ import { plantTrees, treeChecksum, type TreeList } from './trees';
 import { boulderChecksum, placeBoulders, type BoulderList } from './boulders';
 import { Buildings, type BuildingCommand } from './buildings';
 import { Units, UNIT_COMMAND_KINDS, type UnitCommand } from './units';
+import { DayClock } from './dayClock';
+
+/** Step 8: sets the day clock (game seconds since midnight, and game seconds per tick; 0 stands still). */
+export interface ClockCommand {
+  readonly kind: 'clock';
+  readonly s: number;
+  readonly rate: number;
+}
 
 /** Every command the rules take. */
-export type Command = BuildingCommand | UnitCommand;
+export type Command = BuildingCommand | UnitCommand | ClockCommand;
 
 /** A command stamped with the tick it runs on (the rules apply them in the order they were issued). */
 export interface QueuedCommand {
@@ -36,6 +44,12 @@ export class World {
   readonly buildings: Buildings;
   /** Units (step 7b: the Kin). */
   readonly units: Units;
+  /** Step 8: the time of day (the evening routine and the Hut lights follow it; so does the renderer's sky). */
+  readonly clock = new DayClock();
+  /** Step 9a: trees as wood (their states, the woodpiles, logs on the ground): the units' rules own it. */
+  get woods(): Units['woods'] {
+    return this.units.woods;
+  }
   /** Commands waiting for their tick. */
   private readonly queue: QueuedCommand[] = [];
   /** Placeholder integer state so the checksum covers real data. */
@@ -48,7 +62,9 @@ export class World {
     this.trees = plantTrees(this.terrain, this.seed);
     this.boulders = placeBoulders(this.terrain, this.trees, this.seed);
     this.buildings = new Buildings(this.terrain, this.trees, this.boulders);
-    this.units = new Units(this.terrain, this.trees, this.boulders, this.buildings, this.seed);
+    // Step 8: every village's Campfire and Spirit Circle (before the Kin: their friendly areas see the levelled plots).
+    this.buildings.placeVillageSites(this.terrain.villages);
+    this.units = new Units(this.terrain, this.trees, this.boulders, this.buildings, this.seed, this.clock);
   }
 
   /**
@@ -66,10 +82,12 @@ export class World {
     let n = 0;
     while (n < this.queue.length && this.queue[n].tick <= this.tick) {
       const cmd = this.queue[n++].cmd;
-      if (UNIT_COMMAND_KINDS.has(cmd.kind)) this.units.apply(cmd as UnitCommand);
+      if (cmd.kind === 'clock') this.clock.set(cmd.s, cmd.rate);
+      else if (UNIT_COMMAND_KINDS.has(cmd.kind)) this.units.apply(cmd as UnitCommand);
       else this.buildings.apply(cmd as BuildingCommand);
     }
     if (n) this.queue.splice(0, n);
+    this.clock.step();
     this.buildings.step(this.tick);
     this.units.step();
     this.accum = (this.accum + this.rng.nextInt(1000)) | 0;
@@ -90,6 +108,8 @@ export class World {
     mix(boulderChecksum(this.boulders));
     mix(this.buildings.checksum());
     mix(this.units.checksum());
+    mix(this.clock.s);
+    mix(this.clock.rate);
     return h >>> 0;
   }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { World, DEFAULT_SEED } from '../src/sim';
+import { HUT } from '../src/sim/buildings';
 import { HeightField, R } from '../src/render/terrainMath';
 import { buildHutModels, DOOR_H, DOOR_W, FINISHED_P, hutDraws, LODS, MODEL_NAMES } from '../src/render/hutKit';
 import { hutFrame, hutScale, hutToWorld, spawnHuts } from '../src/render/hutFrame';
@@ -41,14 +42,16 @@ describe('the building kit (step 6b)', () => {
     const world = new World(DEFAULT_SEED);
     const placed = spawnHuts(world, 60, 61);
     world.step();
-    expect(world.buildings.list.length).toBe(placed);
+    // Step 8: the world also has every village's Campfire and Spirit Circle.
+    const hutList = world.buildings.list.filter((b) => b.type === HUT);
+    expect(hutList.length).toBe(placed);
     expect(placed).toBeGreaterThanOrEqual(56);
     const hf = new HeightField(world.terrain);
     hf.rebuild(world.terrain, world.buildings.plotPoints);
     let worst = -Infinity;
     let where = '';
     const offenders = new Map<string, number>();
-    for (const b of world.buildings.list) {
+    for (const b of hutList) {
       const frame = hutFrame(b);
       const scale = hutScale(b, R);
       // Every model the Hut can draw when finished at its size (the large one stands alone).

@@ -4,19 +4,28 @@ import { loadTerrainTextures, type TerrainTextures } from './terrainTextures';
 import { decodeBC3 } from './bcDecode';
 import { CUTOUT_LAYER } from './trees';
 import { SHADOW_LAYER, TRIBE_DYES } from './buildings';
+import { FIRE_SHADOW_LAYER } from './fireLight';
 import { HAIR_TONES, kinLook, SKIN_TONES, type KinLook } from './kinLook';
 import { R } from './terrainMath';
 import { applyLayers, applyLook, blendPose, legacyBlendPose, halfToFloat, linkRatios, qmul, qrot, skeleton, type KinAnim, type Layers, type Q4, type Skeleton, type V3 } from './kinPose';
 import { ROLE_EMBER, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
-import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, REACT_BLOCK, type Unit } from '../sim/units';
+import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT, EVE_WATCH } from '../sim/units';
+import { DRILL_PRACTICE, DRILL_SIT, DUMMY_KIN, HIT_FIRE, isWarrior, ORDER_ATTACK, type Dummy } from '../sim/units';
+import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_BUILD, ORDER_CHOP, REACT_BLOCK, type Unit } from '../sim/units';
 import { faceDown, mixPoses, movePose, ragdollPose, startRagdoll, stepRagdoll, type Ragdoll } from './kinRagdoll';
 import { chopPlacement, lowPoints, propTip, tipTrack, type Placement } from './kinProps';
 import { KinFx } from './kinFx';
 import { FireFx } from './fire';
 import { SPHERE_UNITS } from '../sim/cube';
+import { ECONOMY, WAR } from '../sim/economy';
+import { seedU } from './kinLook';
+import { NEAR_M, NEAR_MAX, FADE_M, type PeopleView, type Sex } from './people';
+import { BRISK_FROM, GAITS, PEOPLE_ROLES, TWO_ROLLS_FROM_M, chopTime, clipSeconds, frameAt, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, type ClipContext } from './peopleClips';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
+/** Step 10b: Kin-dummies are drawn as people with ids at and below this. */
+export const DUMMY_ID0 = -1000;
 const {
   abs, atan, attribute, fwidth, clamp, cross, dFdx, dFdy, dot, float, floor, Fn, fract, int, interleavedGradientNoise, inverseSqrt, ivec2,
   cameraPosition, cos, length, max, min, mix, normalize, screenCoordinate, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniform,
@@ -296,7 +305,14 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   const neckF = floor(looksL.sub(carry.mul(64)).div(4));
   const hasNeck = max(step(0.5, fract(floor(neckF.div(4)).div(2))), step(abs(roleV.sub(3)), 0.5));
   const hasPouch = step(0.5, fract(floor(neckF.div(8)).div(2)));
-  const furN = floor(iL.w.div(128));
+  const furN = floor(iL.w.div(128)).sub(floor(iL.w.div(256)).mul(2));
+  // Step 9a: iL.w 256 x log mode: 0 the 7c bundle, 1 one pine log, 2 one birch log (a real log on the shoulder: the
+  // bundle's first log, thickened along its normals; the other two and the bindings hidden).
+  const logMode = floor(iL.w.div(256));
+  const oneLog = step(0.5, logMode);
+  const isLogV = isKind(kA.x, K.logs);
+  const hideLog = oneLog.mul(max(isLogV.mul(step(0.5, kA.y)), isKind(kA.x, K.cord).mul(step(abs(style.sub(a.manifest.carryStyle)), 0.5))));
+  const posC = pos.add(nrm.mul(oneLog.mul(isLogV).mul(0.048)));
   const AS = a.manifest.accStyles ?? { pouch: -1, necklace: -1, fur: -1 };
   const accShown = max(max(isStyle(AS.pouch).mul(hasPouch), isStyle(AS.necklace).mul(hasNeck)), isStyle(AS.fur).mul(furN));
   const shown = max(
@@ -333,7 +349,7 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   for (const c of ['x', 'y', 'z', 'w'] as const) {
     const [q, t] = boneAt(bI[c]);
     const w = bW[c];
-    sp = sp.add(rotQ(q, pos).add(t).mul(w));
+    sp = sp.add(rotQ(q, posC).add(t).mul(w));
     sn = sn.add(rotQ(q, nrm).mul(w));
   }
   // Spring sway (close: from the CPU springs; the vertex weight is 0 at the root of a sash end, hem or lock).
@@ -341,7 +357,8 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   // iL.w = fade (0..2) + 2 x size step: the person's size 0.9 + step / 250 (step 7b2: stride +-4 %).
   const iLw = iL.w.sub(floor(iL.w.div(128)).mul(128));
   const sizeStep = floor(iLw.mul(0.5));
-  const local: N = sp.mul(shown).mul(sizeStep.div(250).add(0.9));
+  const local: N = sp.mul(shown).mul(float(1).sub(hideLog)).mul(sizeStep.div(250).add(0.9));
+  const vLog = varying(logMode);
   mat.positionNode = iP.xyz.add(rotQ(iQ, local));
 
   const vN = varying(vec4(normalize(rotQ(iQ, sn)), kA.x));
@@ -509,6 +526,11 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
   col = mix(col, vec3(0.15, 0.15, 0.16).mul(lum.add(0.6)), isStone);
   // Logs: bark, each log a little different.
   col = mix(col, tex.rgb.mul(vec3(0.62, 0.52, 0.42)).mul(ex.x.mul(0.12).add(0.85)), isLogs);
+  // Step 9a: a carried log in its tree's bark: pine reddish-brown and scaly, birch chalky white with dark marks.
+  const texLum = dot(tex.rgb, vec3(0.2126, 0.7152, 0.0722));
+  const pineLog = tex.rgb.mul(vec3(0.95, 0.62, 0.4)).mul(0.95);
+  const birchLog = mix(vec3(0.74, 0.72, 0.66).mul(texLum.mul(0.7).add(0.66)), vec3(0.13, 0.11, 0.1), smoothstep(0.1, 0.05, texLum));
+  col = mix(col, mix(pineLog, birchLog, step(1.5, vLog)), isLogs.mul(step(0.5, vLog)));
   // Hair: the card's own light and dark, in this person's hair colour; caps are opaque.
   const card = texture(a.cards, uv).depth(int(ex.x.add(0.5)));
   const cardLum = dot(card.rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -651,6 +673,9 @@ interface Person {
   // ---- step 7c
   /** Prop in hand (0 none, 1 axe, 2 club, 3 digging stick); the log bundle shown (lags carrying through pick-up). */
   prop: number;
+  /** Step 9a: a real log on the shoulder (0 none / the bundle, 1 pine, 2 birch); bucking a fallen trunk (downward blows). */
+  logKind: number;
+  buck: boolean;
   carryVis: boolean;
   /** The rules' body state (ALIVE..DROWNED), seconds left in it, seconds since the fall began; how it fell. */
   ust: number;
@@ -693,6 +718,11 @@ interface Person {
   lift: number;
   sink: number;
   fadeMul: number;
+  /** Step 8: the evening routine's state (rules' EVE_*), the stance it holds (sitting, warming hands) and the fade
+   *  going in at a Hut door (1 outside .. 0 inside). */
+  eve: number;
+  eveStance: string | null;
+  eveFade: number;
   chopW: number;
   /** Effects: the base work clip and its frame last time (to catch strokes), last footfall phase, last ripple. */
   evName: string;
@@ -716,6 +746,18 @@ interface Person {
   tribeShift: number;
   /** Sitting and listening: the singer (world feet) faced. */
   faceTo: THREE.Vector3 | null;
+  // ---- step 10b
+  /** Inside a lodge, training (faded out at the door); the rules' sneaking last seen; the warrior's held stance. */
+  inside: boolean;
+  uSneak: boolean;
+  // ---- step 13a: the new people
+  /** The rules' chop counter (ticks into the cut); the dance's turn round the fire (rad); the last drawn clip and frame (props, palms). */
+  work: number;
+  danceA: number;
+  item: { sex: Sex; clip: string; frame: number; scale: number } | null;
+  warSt: string | null;
+  /** A Kin-dummy (debug practice target): its last hit seen. */
+  dummyHit: number;
 }
 
 /** The person shown in the unit viewer (not from the rules). */
@@ -785,6 +827,8 @@ export class KinView {
   private readonly chopPl: Placement[] = [];
   private readonly strokes = new Map<string, number[]>();
   readonly selected = new Set<number>();
+  /** Step 9a: whether a tree (index) lies fallen (set by main from the rules' wood state). */
+  treeFallen: (t: number) => boolean = () => false;
   /** Stats for the overlay: people per level, draws, triangles, CPU ms. */
   stats = { posed: 0, close: 0, mid: 0, far: 0, standIns: 0, draws: 0, triangles: 0, animMs: 0, poseMs: 0, ragdolls: 0, ragdollMs: 0, fxMs: 0, fx: 0 };
   private readonly v = new THREE.Vector3();
@@ -855,6 +899,7 @@ export class KinView {
       this.batches.push(row);
       const sb = this.makeBatch(b, 2, crowd, `kin-shadow-${b}`, true);
       sb.mesh.layers.set(SHADOW_LAYER);
+      sb.mesh.layers.enable(FIRE_SHADOW_LAYER); // step 8: the campfire's shadow too
       sb.mesh.receiveShadow = false;
       this.shadowBatches.push(sb);
       const nl = this.manifest.bodies[b].lods.length;
@@ -868,12 +913,30 @@ export class KinView {
           rows.push(row);
           const gs = this.makeBatch(b, 3 + 3 * r + 2, crowd, `gear-shadow-${b}-${r + 1}`, true);
           gs.mesh.layers.set(SHADOW_LAYER);
+          gs.mesh.layers.enable(FIRE_SHADOW_LAYER);
           gs.mesh.receiveShadow = false;
           shadows.push(gs);
         }
         this.gearBatches.push(rows);
         this.gearShadow.push(shadows);
       }
+    }
+    // Step 9b: the portrait: per body, one instance of the posed mesh (its geometry and material shared), alone in
+    // its own scene; the person's instance row is copied in as the crowd is written.
+    for (let b = 0; b < nb; b++) {
+      const src = this.batches[b][0];
+      const geom = new THREE.InstancedBufferGeometry();
+      geom.setIndex(src.geom.getIndex());
+      for (const nm of ['position', 'normal', 'uv', 'kA', 'kS', 'bI', 'bW']) geom.setAttribute(nm, src.geom.getAttribute(nm));
+      const inst = new THREE.InstancedInterleavedBuffer(new Float32Array(INST_STRIDE), INST_STRIDE, 1);
+      INST.forEach((nm, k) => geom.setAttribute(nm, new THREE.InterleavedBufferAttribute(inst, 4, k * 4)));
+      geom.instanceCount = 1;
+      const mesh = new THREE.Mesh(geom, src.mesh.material);
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      mesh.name = `kin-portrait-${b}`;
+      this.portraitScene.add(mesh);
+      this.portraitMeshes.push({ mesh, inst });
     }
     // Far: a simple figure per person in the tribe's colour (planet zoom).
     const fig = new THREE.CapsuleGeometry(0.2, 1.3, 3, 8, 1);
@@ -979,9 +1042,25 @@ export class KinView {
   }
 
   /** People this frame: from the rules (interpolated between ticks) and the viewer's person. */
+  /** Step 9b: the person shown in the selection panel's portrait (always at full detail), or -1. */
+  portraitId = -1;
+  /** Step 9b: the portrait's scene (the person alone; the portrait adds its own lights) and where the person stands. */
+  readonly portraitScene = new THREE.Scene();
+  private readonly portraitMeshes: { mesh: THREE.Mesh; inst: THREE.InstancedInterleavedBuffer }[] = [];
+  readonly portraitAt = { ok: false, feet: new THREE.Vector3(), up: new THREE.Vector3(), fwd: new THREE.Vector3(), height: 1.75 };
+
+  /** Step 9b: a birth: people standing near (within r m of a world point) sometimes wave (1 in 2). */
+  waveNear(at: THREE.Vector3, r: number): void {
+    for (const p of this.people.values()) {
+      if (p.ov || p.ust !== ALIVE || p.speed > 0.3 || p.feet.distanceToSquared(at) > r * r) continue;
+      if (Math.random() < 0.5) p.ov = { name: 'wave', t: Math.random() * 0.4 };
+    }
+  }
+
   update(units: readonly Unit[], tick: number, alpha: number, camera: THREE.Camera, dt: number): void {
     const t0 = performance.now();
     this.frameNo++;
+    this.portraitAt.ok = false;
     this.markerT += dt;
     this.marker.visible = this.markerT < 1.6;
     if (this.marker.visible) {
@@ -989,6 +1068,9 @@ export class KinView {
       this.marker.scale.setScalar(1.25 - 0.4 * smooth(0, 1.6, this.markerT));
     }
     const S = SPHERE_UNITS;
+    this.alpha = alpha;
+    this.lastDt = dt;
+    this.palmLights = this.reservedLights;
     for (const u of units) {
       let p = this.people.get(u.id);
       if (!p) {
@@ -1008,7 +1090,8 @@ export class KinView {
       }
       this.takeRules(p, u, tick, alpha);
       this.takeRole(p, u);
-      p.running = u.running;
+      this.takeWar(p, u);
+      p.running = u.running && !u.sneak;
       if (u.speaking && !p.speaking) {
         p.turns++;
         // Step 7c: a turn sometimes opens with a gesture: pointing (1 in 4) or a burst of joy (1 in 12).
@@ -1038,7 +1121,10 @@ export class KinView {
       const turn = Math.atan2(prevHead.clone().cross(p.head).dot(p.dir), prevHead.dot(p.head)) / Math.max(1e-3, dt);
       p.turnRate += (turn - p.turnRate) * Math.min(1, dt * 6);
     }
-    for (const [id, p] of this.people) if (p.seen !== this.frameNo && id >= 0) this.people.delete(id);
+    for (const [id, p] of this.people) {
+      if (p.seen !== this.frameNo && id >= 0) this.people.delete(id);
+      else if (id <= DUMMY_ID0) this.dummyFrame(p, dt);
+    }
     // The viewer's person (id -1).
     if (this.viewer) {
       const v = this.viewer;
@@ -1067,7 +1153,7 @@ export class KinView {
 
     // Animation state and detail level per person.
     const cam = camera.position;
-    const list = [...this.people.values()];
+    let list = [...this.people.values()];
     let tRag = 0;
     let tFire = 0;
     this.ragdolls = 0;
@@ -1095,9 +1181,12 @@ export class KinView {
     this.fx.update(dt, this.ground);
     this.fxMs = performance.now() - tf;
     this.ragdollMs = tRag;
+    // Step 8: people inside their Huts are not drawn (and don't take close-detail slots).
+    list = list.filter((p) => p.fadeMul > 0.002);
     let poseMs = 0;
     // Nearest first: the closest MAX_POSED get the close treatment.
-    const dist = new Map<Person, number>();
+    const dist = this.distOf;
+    dist.clear();
     for (const p of list) dist.set(p, p.feet.distanceTo(cam));
     list.sort((x, y) => (dist.get(x) as number) - (dist.get(y) as number));
     for (const row of [...this.batches, ...this.gearBatches.flat()]) for (const b of row) b.n = 0;
@@ -1116,6 +1205,21 @@ export class KinView {
     const want = Math.max(CLOSE_MIN_M, Math.min(KIN_LOD_DIST[0], crowdEdge));
     this.closeEdge = this.closeEdge < 0 ? want : this.closeEdge + (want - this.closeEdge) * Math.min(1, dt * 2);
     const lodDist = [this.closeEdge, KIN_LOD_DIST[1], KIN_LOD_DIST[2]];
+    // Step 13a: the near detail's edge: 25 m, or nearer when more than NEAR_MAX new people are inside it (eased).
+    let newN = 0;
+    if (this.newView) {
+      let k = 0, at = Infinity;
+      for (const p of list) if (this.isNew(p) && ++k > NEAR_MAX) { at = dist.get(p) as number; break; }
+      const wantN = Math.max(3, Math.min(NEAR_M, at - FADE_M / 2));
+      this.nearEdge += (wantN - this.nearEdge) * Math.min(1, dt * 3);
+      this.newView.begin(dt);
+      this.newPortrait = false;
+      // The view's frustum: people out of sight draw only their shadow copy (the crowd mesh is the heavy one).
+      camera.updateMatrixWorld();
+      const cam = camera as THREE.PerspectiveCamera;
+      this.frus.setFromProjectionMatrix(this.frusM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth);
+      this.newMs = { crowd: 0, props: 0 };
+    }
     for (const p of list) {
       const d = dist.get(p) as number;
       // Level and cross-fade.
@@ -1124,22 +1228,36 @@ export class KinView {
         lod = k;
         break;
       }
-      const forced = p.id === -1 && this.viewer && this.viewer.lod >= 0 ? this.viewer.lod : -1;
-      const levels: [number, number, number][] = [];
-      if (forced >= 0) levels.push([forced, 1, 0]);
+      // Step 9b: the portrait's person is always drawn at full detail (posed), wherever the camera is.
+      const forced = p.id === -1 ? (this.viewer && this.viewer.lod >= 0 ? this.viewer.lod : -1) : p.id === this.portraitId && !this.isNew(p) ? 0 : -1;
+      const levels = this.lvSlots;
+      let nLv = 1;
+      if (forced >= 0) this.setLv(0, forced, 1, 0);
       else {
         const edge = lodDist[Math.min(lod, 2)];
         if (lod < 3 && d > edge * (1 - LOD_BAND)) {
           const f = (d - edge * (1 - LOD_BAND)) / (2 * edge * LOD_BAND);
-          levels.push([lod, 1 - f, 0], [lod + 1, 1 - f, 1]);
-        } else levels.push([lod, 1, 0]);
+          this.setLv(0, lod, 1 - f, 0);
+          this.setLv(1, lod + 1, 1 - f, 1);
+          nLv = 2;
+        } else this.setLv(0, lod, 1, 0);
       }
-      const q = this.frameQuat(p);
-      for (const [l, fade, other] of levels) {
+      const q = this.frameQuat(p, this.drawQ);
+      // Step 13a: Kin and the first three warriors are the new people (out to the stand-ins' distance).
+      if (this.newView && forced < 0 && (d < lodDist[2] || (p.id === this.portraitId && p.id >= 0)) && this.isNew(p)) {
+        const nearW = newN < NEAR_MAX + 2 ? Math.max(0, Math.min(1, (this.nearEdge + FADE_M / 2 - d) / FADE_M)) : 0;
+        if (nearW > 0) newN++;
+        if (this.drawNew(p, d, nearW)) {
+          counts.close++;
+          nLv = 0;
+        }
+      }
+      for (let li = 0; li < nLv; li++) {
+        const [l, fade, other] = levels[li];
         if (l === 3) {
           // Stand-in figure.
           if (nStand >= CAP) continue;
-          const m = new THREE.Matrix4().compose(p.feet, q, new THREE.Vector3(1, p.look.man ? 1 : 0.94, 1));
+          const m = this.standM.compose(p.feet, q, this.standS.set(1, p.look.man ? 1 : 0.94, 1));
           m.toArray(sm, nStand * 16);
           // Mostly the hide's brown (a person's main colour from afar), with a touch of the tribe's dye.
           this.standIns.setColorAt(nStand, col.set(TRIBE_DYES[p.tribe]).lerp(STANDIN_HIDE, 0.65));
@@ -1158,16 +1276,19 @@ export class KinView {
           const tp = performance.now();
           this.pose(p, row, p.id === -1 ? (this.viewer?.ik ?? true) : this.ik, list);
           poseMs += performance.now() - tp;
-          iA = [row, p.spring.x, p.spring.y, p.spring.z];
+          iA = this.iMain;
+          iA[0] = row; iA[1] = p.spring.x; iA[2] = p.spring.y; iA[3] = p.spring.z;
           counts.posed++;
         } else {
-          iA = [this.slot(p), p.rowB, p.blend, 0];
+          iA = this.iMain;
+          iA[0] = this.slot(p); iA[1] = p.rowB; iA[2] = p.blend; iA[3] = 0;
           if (l === 0) counts.close++;
           else if (l === 1) counts.mid++;
           else counts.far++;
         }
-        const fv = p.fadeMul < 0.999 && levels.length === 1 ? Math.max(0.001, p.fadeMul * 0.999) : fade + other;
+        const fv = p.fadeMul < 0.999 && nLv === 1 ? Math.max(0.001, p.fadeMul * 0.999) : fade + other;
         this.write(b, p, q, iA, fv);
+        if (slot === 0 && p.id === this.portraitId && p.id >= 0) this.portraitRow(b, p);
         // Step 7e: the gear over the body, same pose.
         if (p.drawRole > 0 && this.gearBatches.length) {
           const g = this.gearBatches[p.look.body][p.drawRole - 1][slot];
@@ -1175,12 +1296,14 @@ export class KinView {
         }
       }
       // Shadows: everyone from the far mesh (stand-ins cast their own).
-      if (lod < 3 || forced >= 0) {
+      if ((lod < 3 || forced >= 0) && nLv > 0) {
         const sb = this.shadowBatches[p.look.body];
-        if (sb.n < CAP) this.write(sb, p, q, [this.slot(p), p.rowB, p.blend, 0], p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul * 0.999) : 1);
+        const iS = this.iShadow;
+        iS[0] = this.slot(p); iS[1] = p.rowB; iS[2] = p.blend; iS[3] = 0;
+        if (sb.n < CAP) this.write(sb, p, q, iS, p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul * 0.999) : 1);
         if (p.drawRole > 0 && this.gearShadow.length) {
           const gs = this.gearShadow[p.look.body][p.drawRole - 1];
-          if (gs.n < CAP) this.write(gs, p, q, [this.slot(p), p.rowB, p.blend, 0], p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul * 0.999) : 1);
+          if (gs.n < CAP) this.write(gs, p, q, iS, p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul * 0.999) : 1);
         }
       }
       if (this.selected.has(p.id) && nRing < CAP) {
@@ -1233,6 +1356,14 @@ export class KinView {
       this.rings.count = nRing;
       this.marker.visible = true;
       this.markerOpacity.value = 0;
+      this.newView?.warm();
+    }
+    if (this.newView) {
+      if (!this.newPortrait) this.newView.portrait(null);
+      this.morePeople?.(this.newView);
+      const t1 = performance.now();
+      this.newView.end();
+      this.newMs.crowd += performance.now() - t1;
     }
     for (const b of [...this.shadowBatches, ...this.gearShadow.flat()]) this.finish(b);
     for (const row of [...this.batches, ...this.gearBatches.flat()])
@@ -1244,6 +1375,10 @@ export class KinView {
         }
       }
     if (nStand) draws++;
+    if (this.newView) {
+      draws += this.newView.stats.draws;
+      tris += this.newView.stats.triangles;
+    }
     this.stats = { ...counts, draws, triangles: tris, animMs: performance.now() - t0, poseMs, ragdolls: this.ragdolls, ragdollMs: this.ragdollMs, fxMs: this.fxMs, fx: this.fx.count };
   }
 
@@ -1254,21 +1389,36 @@ export class KinView {
       standName: ['idle-a', 'idle-b', 'idle-c'][look.idle], prevName: '', swapT: 9, turns: look.manner, lookAt: 0, lookT: 0,
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
-      prop: 0, carryVis: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
+      prop: 0, logKind: 0, buck: false, carryVis: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
       act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, ov: null,
       wading: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), ragAcc: 0, wantRag: false, gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null,
-      lift: 0, sink: 0, fadeMul: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
+      lift: 0, sink: 0, fadeMul: 1, eve: 0, eveStance: null, eveFade: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
+      inside: false, uSneak: false, warSt: null, dummyHit: -1, work: 0, danceA: 0, item: null,
     };
   }
 
   /** Local frame (x right, y up, z forward) to world. */
-  private frameQuat(p: Person): THREE.Quaternion {
+  private frameQuat(p: Person, out = new THREE.Quaternion()): THREE.Quaternion {
     const z = p.head, y = p.dir;
-    const x = new THREE.Vector3().crossVectors(y, z).normalize();
-    const m = new THREE.Matrix4().makeBasis(x, y, z);
-    return new THREE.Quaternion().setFromRotationMatrix(m);
+    const x = this.fqX.crossVectors(y, z).normalize();
+    const m = this.fqM.makeBasis(x, y, z);
+    return out.setFromRotationMatrix(m);
+  }
+  private readonly fqX = new THREE.Vector3();
+  private readonly fqM = new THREE.Matrix4();
+  // Step 8 (fewer per-frame allocations, so fewer GC pauses): scratch for the draw loop.
+  private readonly drawQ = new THREE.Quaternion();
+  private readonly standM = new THREE.Matrix4();
+  private readonly standS = new THREE.Vector3();
+  private readonly iMain = [0, 0, 0, 0];
+  private readonly iShadow = [0, 0, 0, 0];
+  private readonly lvSlots: [number, number, number][] = [[0, 0, 0], [0, 0, 0]];
+  private readonly distOf = new Map<Person, number>();
+  private setLv(k: number, a: number, b: number, c: number): void {
+    const l = this.lvSlots[k];
+    l[0] = a; l[1] = b; l[2] = c;
   }
 
   /** Row (with the fraction to the next row) of a clip at time t (s); loops wrap, others hold their last frame. */
@@ -1291,9 +1441,18 @@ export class KinView {
     // Walk or jog by the rules' gait (eased over 0.3 s, so a change never pops); each person's size scales the stride.
     p.runW = Math.max(0, Math.min(1, p.runW + (p.running ? dt : -dt) / 0.3));
     const wRun = smooth(0, 1, p.runW);
-    const cycle = (W.frames / this.manifest.fps) * (1 - wRun) + (Rn.frames / this.manifest.fps) * wRun;
+    // Step 10b: sneaking plays walk-up at its own speed (its cycle covers less ground than the walk's).
+    const Wk = p.sneak ? this.clip['walk-up'] : W;
+    let cycle = (Wk.frames / this.manifest.fps) * (1 - wRun) + (Rn.frames / this.manifest.fps) * wRun;
     // Each body's own stride: the same cycle covers more ground on longer legs.
-    const natural = (W.speeds[p.look.body] * (1 - wRun) + Rn.speeds[p.look.body] * wRun) * p.look.stride;
+    let natural = (Wk.speeds[p.look.body] * (1 - wRun) + Rn.speeds[p.look.body] * wRun) * p.look.stride;
+    // Step 13a: the new people's gaits run at their own clips' measured speeds (walk 0.87, brisk 1.39, run 3.32 m/s).
+    const NP = this.isNew(p) ? this.newView!.a.sexes[p.look.man ? 'man' : 'woman'].file.clips : null;
+    if (NP) {
+      const wk = NP[p.carrying ? 'carry-brisk' : v < BRISK_FROM ? 'walk' : 'brisk'], rn = NP[p.carrying ? 'carry-run' : 'run'];
+      cycle = clipSeconds(wk) * (1 - wRun) + clipSeconds(rn) * wRun;
+      natural = (wk.speed * (1 - wRun) + rn.speed * wRun) * this.scaleOf(p);
+    }
     const viewerClip = p.id === -1 && this.viewer ? this.viewer.clip : 'auto';
     p.modeT += dt;
     p.idleT += dt;
@@ -1309,7 +1468,10 @@ export class KinView {
       p.laughT = Math.min(p.laughT, -3);
     }
     const c = p.carrying;
-    if (viewerClip === 'auto' && this.bodyRows(p, dt)) return;
+    const body = viewerClip === 'auto' && this.bodyRows(p, dt);
+    p.eveFade = Math.max(0, Math.min(1, p.eveFade + (p.eve === EVE_INSIDE || p.inside ? -dt : dt) / 1.2));
+    p.fadeMul *= p.eveFade;
+    if (body) return;
     if (viewerClip !== 'auto') {
       // The viewer holds one clip (gait clips play at the slider's speed).
       const clip = this.clip[viewerClip];
@@ -1329,7 +1491,7 @@ export class KinView {
     // Step 7c: wading (eased) has its own clip, cycle and stride.
     p.wadeW = Math.max(0, Math.min(1, p.wadeW + (p.wading ? dt : -dt) / 0.4));
     const Wd = this.clip.wade;
-    const wadeCycle = Wd.frames / this.manifest.fps, wadeNatural = Wd.speeds[p.look.body] * p.look.stride;
+    const wadeCycle = NP ? clipSeconds(NP.wade) : Wd.frames / this.manifest.fps, wadeNatural = NP ? NP.wade.speed * this.scaleOf(p) : Wd.speeds[p.look.body] * p.look.stride;
     const k = p.wadeW;
     if (v > 0.05) p.phase = (p.phase + (dt * (v / (natural * (1 - k) + wadeNatural * k))) / (cycle * (1 - k) + wadeCycle * k)) % 1;
     // Stopping: a settle step (the cycle runs on, slowing, to the next foot-down while the gait fades out).
@@ -1455,7 +1617,28 @@ export class KinView {
       p.ust = u.state;
     }
     p.secLeft = Math.max(0, (u.stateT - alpha) * 0.1);
-    const act = u.order === ORDER_ACT ? u.act : 0;
+    // Step 8: the evening routine: dancers dance (the circle dance), those on the log seats sit facing the fire,
+    // the night watch warms its hands; someone going in at a Hut door fades out (and back in at dawn).
+    const eve = u.activity === ACT_EVENING ? u.eve : 0;
+    p.eve = eve;
+    const eveSt = p.ust !== ALIVE || u.walking ? null : eve === EVE_SEAT ? 'kneel' : eve === EVE_WATCH ? 'tie' : null;
+    if (eveSt !== p.eveStance) {
+      if (p.eveStance && p.stance === p.eveStance) {
+        p.stance = null;
+        p.faceTo = null;
+      }
+      if (eveSt && !p.stance) {
+        p.stance = eveSt;
+        if (eveSt === 'kneel') p.faceTo = new THREE.Vector3(u.face[0], u.face[1], u.face[2]).normalize().multiplyScalar(R);
+      }
+      p.eveStance = eveSt;
+    }
+    // Step 9a: a Chop order chops like the 7c action (and bucks a fallen trunk with downward blows).
+    // Step 9b: builders dig (levelling), hammer, lift and tie (building), and chop a plot's trees, like the 7c actions.
+    const act = u.order === ORDER_ACT || u.order === ORDER_CHOP || u.order === ORDER_BUILD ? u.act : eve === EVE_DANCE && u.acting ? DO_DANCE : 0;
+    p.buck = (u.order === ORDER_CHOP || u.order === ORDER_BUILD) && u.tree >= 0 && u.act === DO_CHOP && this.treeFallen(u.tree);
+    p.logKind = u.log;
+    p.work = u.work;
     if (act !== p.act) {
       // Leaving prayer: rise (unless walking off at once); starting it: kneel first.
       if (p.act === DO_PRAY && p.ust === ALIVE) p.ov = { name: 'rise', t: 0 };
@@ -1468,7 +1651,11 @@ export class KinView {
     // Sparring: a swing starts at its tick; a reaction waits for its own (the blow landing).
     if (u.swing !== p.swingTick) {
       p.swingTick = u.swing;
-      if (u.swing >= 0 && p.ust === ALIVE) p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: Math.max(0, (tick - u.swing + alpha) * 0.1) };
+      if (u.swing >= 0 && p.ust === ALIVE) {
+        // Step 10b: an Emberthrower at a dummy throws a fireball at it; practising, it swipes a flare.
+        if (u.role === ROLE_EMBER && isWarrior(u)) this.emberSwing(p, u);
+        else p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: Math.max(0, (tick - u.swing + alpha) * 0.1) };
+      }
     }
     if (u.react !== p.reactTick) {
       p.reactTick = u.react;
@@ -1505,7 +1692,7 @@ export class KinView {
     switch (p.act) {
       case DO_CHOP:
         p.prop = 1;
-        return 'chop';
+        return p.buck ? 'hammer' : 'chop';
       case DO_LEVEL:
         p.prop = 3;
         return 'dig';
@@ -1548,32 +1735,140 @@ export class KinView {
       p.ov = { name: 'flinch-back', t: 0 };
       this.fx.burst('puff', p.feet.clone().addScaledVector(p.dir, 1.2), 16, null, 0.8);
     }
-    p.drawRole = u.disguisedAs >= 0 ? 0 : u.role;
-    p.drawTribe = ((u.disguisedAs >= 0 ? u.disguisedAs : u.tribe) + p.tribeShift) % 4;
+    // Step 13b: a disguised Shade is a Kin of the imitated tribe to its enemies; its own side (and whoever has it
+    // selected) sees the Shade. The old models (no new people) show the disguise to everyone, as before.
+    const look = this.newView ? shadeLook(u, u.village === this.viewerVillage, this.selected.has(u.id)) : { role: u.disguisedAs >= 0 ? 0 : u.role, tribe: u.disguisedAs >= 0 ? u.disguisedAs : u.tribe };
+    p.drawRole = look.role;
+    p.drawTribe = (look.tribe + p.tribeShift) % 4;
     if (u.state !== ALIVE) {
       p.stance = null;
       p.fireWant = 0;
     }
   }
 
-  /** World position of a bone (and a point offset in its frame, rest metres) from this frame's rows. */
-  private boneWorld(p: Person, bone: number, off: V3 = [0, 0, 0]): THREE.Vector3 {
-    const { pos, rot } = blendPose(this.anim, p.look.body, p.rowA, p.rowB, p.blend);
-    const o = qrot(rot[bone], off);
-    const v = new THREE.Vector3(pos[bone][0] + o[0], pos[bone][1] + o[1], pos[bone][2] + o[2]).multiplyScalar(p.look.stride);
-    return v.applyQuaternion(this.frameQuat(p)).add(p.feet);
-  }
-
-  /** The palms (right, left), in the world. */
+  /**
+   * The palms (right, left), in the world. Step 10b: the pose is blended once for both hands, and the result kept for
+   * the frame (an Emberthrower's fire asks for its palms up to three times a frame; a crowd of them was 1 ms+).
+   */
   private palms(p: Person): [THREE.Vector3, THREE.Vector3] {
+    const c = this.palmCache.get(p);
+    if (c && c.frame === this.frameNo) return c.at;
+    if (this.isNew(p) && p.item && this.newView) {
+      const it = { ...p.item, feet: p.feet, q: this.frameQuat(p) };
+      const r = this.newView.palm(it, 'r', new THREE.Vector3()) ?? p.feet.clone().addScaledVector(p.dir, 1.2);
+      const l = this.newView.palm(it, 'l', new THREE.Vector3()) ?? r.clone();
+      const at: [THREE.Vector3, THREE.Vector3] = [r, l];
+      this.palmCache.set(p, { frame: this.frameNo, at });
+      return at;
+    }
     const B = this.manifest.bodies[p.look.body];
+    const { pos, rot } = blendPose(this.anim, p.look.body, p.rowA, p.rowB, p.blend);
+    const fq = this.frameQuat(p);
     const out: THREE.Vector3[] = [];
     for (const [k, s] of [[1, 'R'], [0, 'L']] as const) {
       const b = this.skel.B[`wrist.${s}`];
       const w = B.head[b], t = B.handTip[k];
-      out.push(this.boneWorld(p, b, [(t[0] - w[0]) * 0.55, (t[1] - w[1]) * 0.55, (t[2] - w[2]) * 0.55]));
+      const o = qrot(rot[b], [(t[0] - w[0]) * 0.55, (t[1] - w[1]) * 0.55, (t[2] - w[2]) * 0.55]);
+      out.push(new THREE.Vector3(pos[b][0] + o[0], pos[b][1] + o[1], pos[b][2] + o[2]).multiplyScalar(p.look.stride).applyQuaternion(fq).add(p.feet));
     }
-    return [out[0], out[1]];
+    const at: [THREE.Vector3, THREE.Vector3] = [out[0], out[1]];
+    this.palmCache.set(p, { frame: this.frameNo, at });
+    return at;
+  }
+  private readonly palmCache = new WeakMap<Person, { frame: number; at: [THREE.Vector3, THREE.Vector3] }>();
+
+  // ---------------------------------------------------------------- step 10b: trained warriors and practice dummies
+
+  /** Where each dummy stands this frame (world, chest height), by id. */
+  readonly dummyAt = new Map<number, THREE.Vector3>();
+
+  /**
+   * Step 10b: a warrior's orders into its look: training inside a lodge (faded out), sneaking (the rules' Shade
+   * gait), a guard stance at a dummy or the training posts (Shieldbearer), the chant (Truthsinger, drum and rattle),
+   * crouched watching (Shade), and sitting by the lodge at night. Played with the 7e clips as they are.
+   */
+  /** A Kin-dummy's frame: it stands where it was put. */
+  private dummyFrame(p: Person, dt: number): void {
+    p.seen = this.frameNo;
+    p.speed = 0;
+    p.turnRate *= Math.max(0, 1 - dt * 6);
+  }
+
+  private takeWar(p: Person, u: Unit): void {
+    p.inside = u.inside;
+    if (u.sneak !== p.uSneak) {
+      p.uSneak = u.sneak;
+      p.sneak = u.sneak;
+    }
+    let st: string | null = null;
+    if (isWarrior(u) && u.state === ALIVE && !u.walking && !u.inside) {
+      if (u.drill === DRILL_SIT) st = 'kneel';
+      else if (u.chant) st = 'talk-a';
+      else if (u.role === ROLE_SHIELD && (u.acting || u.drill === DRILL_PRACTICE)) st = 'club-ready';
+      else if (u.role === ROLE_SHADE && u.drill === DRILL_PRACTICE) st = 'kneel';
+    }
+    if (st !== p.warSt) {
+      if (p.warSt && p.stance === p.warSt) {
+        p.stance = null;
+        p.faceTo = null;
+      }
+      if (st && !p.stance) p.stance = st;
+      p.warSt = st;
+    }
+  }
+
+  /** An Emberthrower's strike: a fireball at the dummy it attacks; in practice, a swipe of flame. */
+  private emberSwing(p: Person, u: Unit): void {
+    const at = u.order === ORDER_ATTACK ? this.dummyAt.get(u.dummy) : undefined;
+    if (at && p.feet.distanceTo(at) < 40) {
+      p.head.copy(at.clone().sub(p.feet).addScaledVector(p.dir, -at.clone().sub(p.feet).dot(p.dir)).normalize());
+      p.ov = { name: 'club-swing-b', t: 0 };
+      p.fireWant = 1;
+      p.roleEv = { name: 'throw', t: 0, done: false, target: at.clone() };
+    } else {
+      p.ov = { name: 'club-swing-a', t: 0 };
+      p.roleEv = { name: 'swipe', t: 0, done: false, target: null };
+    }
+  }
+
+  /**
+   * Step 10b: the debug practice dummies. Straw ones are drawn by DummyView; Kin-dummies are drawn here as people
+   * (ids below DUMMY_ID0) who stand still, flinch when struck and sit and listen while a chant reaches them.
+   */
+  setDummies(list: readonly Dummy[], tick: number): void {
+    const S = SPHERE_UNITS;
+    this.dummyAt.clear();
+    const seen = new Set<number>();
+    for (const d of list) {
+      const dir = new THREE.Vector3(d.p[0] / S, d.p[1] / S, d.p[2] / S).normalize();
+      this.dummyAt.set(d.id, dir.clone().multiplyScalar(R + this.ground(dir.x, dir.y, dir.z) + 1.1));
+      if (d.kind !== DUMMY_KIN) continue;
+      const id = DUMMY_ID0 - d.id;
+      seen.add(id);
+      let p = this.people.get(id);
+      if (!p) {
+        const h = new THREE.Vector3(0, 1, 0).cross(dir);
+        if (h.lengthSq() < 1e-6) h.set(1, 0, 0);
+        h.applyAxisAngle(dir, (d.id * 2.4) % 6.28).normalize();
+        p = this.newPerson(id, kinLook(0x9e3779b1 ^ (d.id * 7919)), d.id & 3, dir, h);
+        p.dummyHit = d.hit;
+        this.people.set(id, p);
+      }
+      const sit = d.sitUntil > tick;
+      if (sit && p.stance !== 'kneel') {
+        p.stance = 'kneel';
+        p.ov = null;
+      } else if (!sit && p.stance === 'kneel') {
+        p.stance = null;
+        p.ov = { name: 'rise', t: 0 };
+      }
+      if (d.hit !== p.dummyHit) {
+        p.dummyHit = d.hit;
+        if (!sit) p.ov = { name: 'flinch-front', t: 0 };
+        if (d.hitKind === HIT_FIRE) this.fire.smoulder(p.feet.clone().addScaledVector(p.dir, 1.2));
+      }
+    }
+    for (const id of [...this.people.keys()]) if (id <= DUMMY_ID0 && !seen.has(id)) this.people.delete(id);
   }
 
   /** Fire and the timed parts of the roles' actions. */
@@ -1583,7 +1878,7 @@ export class KinView {
     const ev = p.roleEv;
     if (ev) ev.t += dt;
     if (p.drawRole === ROLE_EMBER && near) {
-      if (p.fire > 0.03) {
+      if (p.fire > 0.03 && (!this.isNew(p) || (p.feet.distanceTo(cam) < 40 && this.palmLights++ < 6))) {
         const [r, l] = this.palms(p);
         this.fire.palm(r, p.fire, dt);
         this.fire.palm(l, p.fire * 0.8, dt);
@@ -1859,7 +2154,7 @@ export class KinView {
 
   /** Chopping: turned and placed so the axe's stroke lands on the bark (eased in as the work starts). */
   private chopStance(p: Person, dt: number): void {
-    const on = p.ust === ALIVE && p.act === DO_CHOP && p.acting && !!this.chopPl[p.look.body];
+    const on = p.ust === ALIVE && p.act === DO_CHOP && p.acting && !p.buck && !!this.chopPl[p.look.body];
     p.chopW = Math.max(0, Math.min(1, p.chopW + (on ? dt : -dt) / 0.5));
     if (p.chopW <= 0) return;
     const pl = this.chopPl[p.look.body];
@@ -1881,6 +2176,11 @@ export class KinView {
 
   /** Ragdolls: started when thrown (up to MAX_RAGDOLLS, nearest first come), stepped at 60 Hz until they lie still. */
   private ragdoll(p: Person, dt: number, cam: THREE.Vector3): void {
+    if (this.isNew(p)) {
+      p.wantRag = false;
+      p.rag = null;
+      return;
+    }
     if (p.wantRag) {
       p.wantRag = false;
       let n = 0;
@@ -1950,7 +2250,7 @@ export class KinView {
 
   /** Called from pose(): a work loop's strokes, at the tool's tip. */
   private strokeFx(p: Person, rot: readonly Q4[], pos: readonly V3[], q: THREE.Quaternion): void {
-    const name = p.ov || p.mode !== 'idle' || !p.acting ? '' : p.act === DO_CHOP ? 'chop' : p.act === DO_LEVEL ? 'dig' : p.act === DO_BUILD && p.prop === 1 ? 'hammer' : '';
+    const name = p.ov || p.mode !== 'idle' || !p.acting ? '' : p.act === DO_CHOP ? (p.buck ? 'hammer' : 'chop') : p.act === DO_LEVEL ? 'dig' : p.act === DO_BUILD && p.prop === 1 ? 'hammer' : '';
     if (!name) {
       p.evName = '';
       return;
@@ -1964,7 +2264,7 @@ export class KinView {
           const tips = (this.manifest.bodies[p.look.body] as unknown as { tips: Record<string, number[]> }).tips;
           const tip = propTip(rot, pos, this.anim.heads[p.look.body], this.skel.B['wrist.R'], name === 'dig' ? tips.stick : tips.axe);
           const w = new THREE.Vector3(tip[0], tip[1], tip[2]).applyQuaternion(q).add(p.feet);
-          if (name === 'chop') {
+          if (name === 'chop' || p.buck) {
             // Chips fly back off the cut, towards the chopper.
             this.fx.burst('chip', w, 7, p.head.clone().negate(), 1.6);
           } else this.fx.burst(name === 'dig' ? 'dirt' : 'dust', w, name === 'dig' ? 6 : 4, p.dir, 0.5);
@@ -2139,6 +2439,212 @@ export class KinView {
   /** Step 7c: build this frame's crowd poses (call after update, before rendering). */
   computePoses(renderer: THREE.WebGPURenderer): void {
     if (this.gpu && this.jobN) renderer.compute(this.gpu.node);
+    this.newView?.compute(renderer);
+  }
+
+  // ---------------------------------------------------------------- step 13a: the new people
+
+  /** The new people (MetaHuman Kin and the first three warriors); null draws everyone the old way. */
+  newView: PeopleView | null = null;
+  /** CPU this frame: the new people's poses and batches, their props (ms). */
+  newMs = { crowd: 0, props: 0 };
+  private nearEdge = NEAR_M;
+  private alpha = 0;
+  private lastDt = 1 / 60;
+  private palmLights = 0;
+  /** Step 13b: the player's village (whose Shades are seen through their disguise). */
+  viewerVillage = 0;
+  /** Step 13b: lights already taken this frame (the Spiritcallers' stones get theirs first); the limit is 6. */
+  reservedLights = 0;
+  /** Step 13b: more people for the new view this frame (the Spiritcallers), after the Kin and before the batches close. */
+  morePeople: ((v: PeopleView) => void) | null = null;
+  private oldRows: { start: number; frames: number; name: string; loop: boolean }[] = [];
+
+  setPeople(v: PeopleView): void {
+    this.newView = v;
+    this.portraitScene.add(v.portraitGroup);
+    this.oldRows = [...this.manifest.clips].sort((a, b) => a.start - b.start).map((c) => ({ start: c.start, frames: c.frames, name: c.name, loop: c.loop }));
+    // Chopping: stand where the new chop's horizontal swing meets the trunk.
+    this.manifest.bodies.forEach((b, i) => { this.chopPl[i] = v.a.sexes[b.man ? 'man' : 'woman'].chop; });
+  }
+
+  /** Drawn as one of the new people: Kin, Shieldbearer, Emberthrower, Truthsinger (not the viewer's test person). */
+  private isNew(p: Person): boolean {
+    return this.newView !== null && (p.id !== -1 || (this.viewer !== null && this.viewer.lod < 0)) && PEOPLE_ROLES.includes(p.drawRole);
+  }
+
+  /** Each person's own height: +-4 % (seeded by unit id). */
+  private scaleOf(p: Person): number {
+    return 0.96 + 0.08 * seedU(p.id * 2654435761, 31);
+  }
+
+  /** The old clip a row belongs to and the time in it (s). */
+  private oldAt(row: number): { name: string; t: number; loop: boolean } {
+    const L = this.oldRows;
+    let lo = 0, hi = L.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (L[mid].start <= row) lo = mid;
+      else hi = mid - 1;
+    }
+    const c = L[lo];
+    return { name: c.name, t: (row - c.start) / this.manifest.fps, loop: c.loop };
+  }
+
+  /** One side of the old blend as a new clip and time (null: no approved clip). */
+  private newSide(p: Person, row: number, file: { clips: Record<string, any>; bones: string[] }): { clip: string; t: number; hold: boolean } | null {
+    const o = this.oldAt(row);
+    const ctx: ClipContext = { role: p.drawRole, carrying: false, praying: p.act === DO_PRAY, speed: p.speed };
+    const clip = mapClip(o.name, ctx);
+    if (!clip) return null;
+    const C = file.clips[clip];
+    const loopT = p.idleT * p.rate + p.loopOff;
+    let t = o.t, hold = !o.loop;
+    if (GAITS.has(clip) && clip !== 'dance') {
+      t = p.phase * clipSeconds(C);
+      hold = false;
+    } else if (o.loop) t = loopT;
+    if (clip === 'chop' && p.act === DO_CHOP && !p.buck) t = chopTime(C, p.work + this.alpha, ECONOMY.cutTicks);
+    // The log meets the ground (or leaves it) one tick after the rules' tick: the clip starts part-way in.
+    if ((clip === 'put-down' || clip === 'pick-up') && p.ov && o.name === p.ov.name) {
+      t = p.ov.t + logClipStart(C, clip === 'put-down');
+      hold = true;
+    }
+    if (clip === 'punch') {
+      // The strike lands as the rules' blow does (WAR.meleeLand ticks after the swing); a held fight stance loops it.
+      if (p.ov && o.name === p.ov.name) {
+        t = p.ov.t + punchStart(file as any, WAR.meleeLand);
+        hold = true;
+      } else hold = false;
+    }
+    return { clip, t, hold };
+  }
+
+  /** The new clips for a person this frame: two sides, the blend. */
+  private newPose(p: Person, file: { clips: Record<string, any>; bones: string[] }): { a: { clip: string; t: number; hold: boolean }; b: { clip: string; t: number; hold: boolean }; w: number } {
+    if (p.ust !== ALIVE || p.gu) {
+      let clip: string;
+      if (p.ust === DROWNED) clip = 'drown';
+      else if (p.killed) clip = 'die-landed';
+      else if (p.ust === DEAD) clip = p.knockFront ? 'die' : 'die-back';
+      else clip = p.from.distanceTo(p.land) * R > TWO_ROLLS_FROM_M ? 'knocked-down-2' : 'knocked-down';
+      const s = { clip, t: p.fallT, hold: true };
+      return { a: s, b: s, w: 0 };
+    }
+    let a = this.newSide(p, p.rowA, file);
+    let b = this.newSide(p, p.rowB, file);
+    let w = p.blend;
+    if (!a && !b) {
+      const idle = { clip: mapClip('idle-a', { role: p.drawRole, carrying: p.carrying, praying: false, speed: 0 }) ?? 'idle', t: p.idleT * p.rate + p.loopOff, hold: false };
+      a = b = idle;
+      w = 0;
+    } else if (!a) {
+      a = b;
+      w = 0;
+    } else if (!b) {
+      b = a;
+      w = 0;
+    }
+    return { a: a!, b: b!, w };
+  }
+
+  /** Hands one person to the new people's view: pose, place (dancers circle the fire), looks, props. False when full. */
+  private drawNew(p: Person, d: number, nearW: number): boolean {
+    const V = this.newView!;
+    if (V.full) return false;
+    const t0 = performance.now();
+    const sex: Sex = p.look.man ? 'man' : 'woman';
+    const S = V.a.sexes[sex];
+    const F = S.file;
+    const pose = this.newPose(p, F);
+    const [a0, a1, fa] = frameAt(F.clips[pose.a.clip], pose.a.t, pose.a.hold);
+    const [b0, b1, fb] = frameAt(F.clips[pose.b.clip], pose.b.t, pose.b.hold);
+    const slot = V.slot(sex, S.start[pose.a.clip] + a0, S.start[pose.a.clip] + a1, fa, S.start[pose.b.clip] + b0, S.start[pose.b.clip] + b1, fb, pose.w);
+    // The dance travels forward (1.08 m/s): drawn, the dancers turn round the fire's centre at that speed.
+    if (p.act === DO_DANCE && p.acting && p.ust === ALIVE && p.speed < 0.3 && (pose.a.clip === 'dance' || pose.b.clip === 'dance')) {
+      const c = p.face;
+      const r = Math.max(1, p.dir.angleTo(c) * R);
+      p.danceA = (p.danceA + (this.lastDt * F.clips.dance.speed * this.scaleOf(p)) / r) % (Math.PI * 2);
+      p.dir.applyAxisAngle(c, p.danceA).normalize();
+      p.head.crossVectors(c, p.dir).addScaledVector(p.dir, -0).normalize();
+      p.head.addScaledVector(p.dir, -p.head.dot(p.dir)).normalize();
+      p.groundM = this.ground(p.dir.x, p.dir.y, p.dir.z);
+      p.feet.copy(p.dir).multiplyScalar(R + p.groundM);
+    } else p.danceA = 0;
+    const q = this.frameQuat(p, this.newQ);
+    const lead = pose.w >= 0.5 ? pose.b : pose.a;
+    const leadF = pose.w >= 0.5 ? b0 : a0;
+    const scale = this.scaleOf(p);
+    // Work effects: chips as the axe bites (near), the levelling jump's dust.
+    const C = F.clips[lead.clip];
+    let dust = 0;
+    if (C?.prop?.kind === 'dust') {
+      const k = (((leadF / C.frames - C.prop.land) % 1) + 1) % 1;
+      const x = k < 0.45 ? 1 - k / 0.45 : 0;
+      dust = 0.9 * x * x;
+    }
+    if (lead.clip === 'chop' && d < 45 && p.evName === 'chop' && leadF < p.evF) {
+      const pl = S.chop;
+      this.fx.burst('chip', p.feet.clone().addScaledVector(p.head, Math.max(0.2, pl.dist - 0.17)).addScaledVector(p.dir, pl.height), 8, null, 1);
+    }
+    p.evName = lead.clip;
+    p.evF = leadF;
+    p.item = { sex, clip: lead.clip, frame: leadF, scale };
+    // The carried log goes (or comes) on the new clip's own ground frame, not the old clip's half-way mark.
+    if (p.ov && (p.ov.name === 'put-down' || p.ov.name === 'pick-up')) {
+      const LC = F.clips[p.ov.name], down = p.ov.name === 'put-down';
+      p.carryVis = (p.ov.t + logClipStart(LC, down) < logRestFrame(LC, down) / LC.fps) !== p.carrying;
+    }
+    const t1 = performance.now();
+    const item = {
+      slot, sex, outfit: outfitOf(p.drawRole), feet: p.feet, q, scale, tribe: p.drawTribe,
+      tint: 0.92 + 0.14 * seedU(p.id * 2654435761, 32), hair: 0.75 + 0.5 * seedU(p.id * 2654435761, 33),
+      seen: this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(p.feet).addScaledVector(p.dir, 0.9 * scale), 1.4 * scale)),
+      near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1,
+      clip: pose.a.clip, frame: a0, clipB: pose.b.clip, frameB: b0, blend: pose.w,
+      carry: p.carryVis, workProp: true, dust, flame: p.drawRole === ROLE_EMBER ? p.fire : 0, distance: d,
+    };
+    V.add(item);
+    if (p.id === this.portraitId && p.id >= 0) {
+      // The selection portrait: this person's near detail in the portrait scene (the old portrait meshes hidden).
+      V.portrait(item);
+      this.newPortrait = true;
+      for (const m of this.portraitMeshes) m.mesh.visible = false;
+      const at = this.portraitAt;
+      at.ok = true;
+      at.feet.copy(p.feet);
+      at.up.copy(p.dir);
+      at.fwd.copy(p.head);
+      at.height = (sex === 'man' ? 1.78 : 1.66) * scale;
+    }
+    const t2 = performance.now();
+    this.newMs.crowd += t1 - t0;
+    this.newMs.props += t2 - t1;
+    return true;
+  }
+  private readonly newQ = new THREE.Quaternion();
+  private newPortrait = false;
+  private readonly frus = new THREE.Frustum();
+  private readonly frusM = new THREE.Matrix4();
+  private readonly frusS = new THREE.Sphere();
+
+  /** Step 9b: copies the portrait person's just-written instance row into its portrait mesh (fully shown). */
+  private portraitRow(b: Batch, p: Person): void {
+    const A = b.inst.array as Float32Array;
+    const o = (b.n - 1) * INST_STRIDE;
+    for (let k = 0; k < this.portraitMeshes.length; k++) this.portraitMeshes[k].mesh.visible = k === p.look.body;
+    const pm = this.portraitMeshes[p.look.body];
+    const P = pm.inst.array as Float32Array;
+    for (let k = 0; k < INST_STRIDE; k++) P[k] = A[o + k];
+    // Fully shown (no level cross-fade): keep the stride and log bits, fade 1.
+    P[15] = A[o + 15] - (A[o + 15] % 2) + 1;
+    pm.inst.needsUpdate = true;
+    const at = this.portraitAt;
+    at.ok = true;
+    at.feet.copy(p.feet);
+    at.up.copy(p.dir);
+    at.fwd.copy(p.head);
+    at.height = this.manifest.bodies[p.look.body].height;
   }
 
   private write(b: Batch, p: Person, q: THREE.Quaternion, iA: number[], fade: number): void {
@@ -2146,12 +2652,13 @@ export class KinView {
     const L = p.look;
     const hairPack = L.hair + 16 * L.beard + 64 * L.body;
     const looks = Math.min(3.999, L.hairTone) + 4 * (L.neck + 4 * (L.necklace ? 1 : 0) + 8 * (L.pouch ? 1 : 0)) + (p.carryVis ? 64 : 0) + 128 * p.prop;
-    A.set([
-      p.feet.x, p.feet.y, p.feet.z, p.drawTribe + 4 * p.drawRole + Math.min(0.999, L.tint),
-      q.x, q.y, q.z, q.w,
-      iA[0], iA[1], iA[2], iA[3],
-      L.skin + (L.paint ? 8 : 0), hairPack, looks, Math.min(1.999, fade) + 2 * Math.round((L.stride - 0.9) * 250) + (L.furPiece ? 128 : 0),
-    ], b.n * INST_STRIDE);
+    // In place, no temporary array (every person, every batch, every frame).
+    const o = b.n * INST_STRIDE;
+    A[o] = p.feet.x; A[o + 1] = p.feet.y; A[o + 2] = p.feet.z; A[o + 3] = p.drawTribe + 4 * p.drawRole + Math.min(0.999, L.tint);
+    A[o + 4] = q.x; A[o + 5] = q.y; A[o + 6] = q.z; A[o + 7] = q.w;
+    A[o + 8] = iA[0]; A[o + 9] = iA[1]; A[o + 10] = iA[2]; A[o + 11] = iA[3];
+    A[o + 12] = L.skin + (L.paint ? 8 : 0); A[o + 13] = hairPack; A[o + 14] = looks;
+    A[o + 15] = Math.min(1.999, fade) + 2 * Math.round((L.stride - 0.9) * 250) + (L.furPiece ? 128 : 0) + 256 * p.logKind;
     b.n++;
   }
 
@@ -2166,14 +2673,17 @@ export class KinView {
   }
 
   /** Screen positions of everyone (for box selection), and world feet. */
-  screenPositions(camera: THREE.Camera, w: number, h: number): { id: number; x: number; y: number; feet: number[] }[] {
-    const out: { id: number; x: number; y: number; feet: number[] }[] = [];
-    const v = new THREE.Vector3();
+  screenPositions(camera: THREE.Camera, w: number, h: number): { id: number; x: number; y: number; feet: number[]; ph: number }[] {
+    const out: { id: number; x: number; y: number; feet: number[]; ph: number }[] = [];
+    const v = new THREE.Vector3(), t = new THREE.Vector3();
     for (const p of this.people.values()) {
       if (p.id < 0) continue;
       v.copy(p.dir).multiplyScalar(R + p.groundM + 0.9).project(camera);
       if (v.z > 1) continue;
-      out.push({ id: p.id, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, feet: p.feet.toArray() });
+      // 13a-fix: the person's height on screen (px), for a click that must be on the person itself.
+      t.copy(p.dir).multiplyScalar(R + p.groundM + 1.8).project(camera);
+      const ph = 2 * Math.hypot(((t.x - v.x) / 2) * w, ((t.y - v.y) / 2) * h);
+      out.push({ id: p.id, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, feet: p.feet.toArray(), ph });
     }
     return out;
   }

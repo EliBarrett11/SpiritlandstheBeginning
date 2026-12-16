@@ -56,7 +56,7 @@ export class SkyLight extends THREE.AmbientLight {
    */
   fill = 0.6;
   /** A floor so the darkest night is still readable (deep blue). */
-  readonly nightFloor = new THREE.Color(0.006, 0.009, 0.018);
+  readonly nightFloor = new THREE.Color(0.013, 0.018, 0.034); // step 8: more, so the night reads (moonlit, r2-2)
 }
 
 class SkyLightNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {

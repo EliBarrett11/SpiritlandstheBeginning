@@ -6,10 +6,17 @@ import {
 } from 'three/tsl';
 import { seaTime } from './sea';
 import { ABSORB, LAKE_DEEP, LAKE_SHALLOW, WATER_DEEP, WATER_SHALLOW, WATER_TONE_DEPTH } from './seaLook';
-import { MAT, MAT_COUNT, materialWeights, snowWeight, type Ops } from './groundRules';
+import { MAT, materialWeights, snowWeight, type Ops } from './groundRules';
 import { FACE_SIZE_M, MORPH_START, SPLIT } from './terrainLod';
 import { R } from './terrainMath';
 import type { TerrainTextures } from './terrainTextures';
+import { volcanic } from './volcanic';
+
+/** Step 12a: texture layers of the volcanic ground (after the boulder stone, layer 8). */
+export const LAYER_LAVA = 9;
+export const LAYER_CRUST = 10;
+export const LAYER_BASALT = 11;
+const LAYERS = 12;
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose; the graph is checked when built. */
 type N = any;
@@ -35,9 +42,12 @@ const SNOW = vec3(0.81, 0.8, 0.78); // linear of #e9e8e4
 const SEA_FLOOR = vec3(0.046, 0.06, 0.042); // linear of the old muddy sea-floor tone
 const SEABED_SAND = vec3(0.4, 0.35, 0.26); // pale sea sand on the flat seabed (turns turquoise under water)
 /** Fixed rotation per material (radians), so no two materials share a grid direction. */
-const ROTATION = [0.61, 2.03, 1.17, 2.71, 0.37, 1.83, 0, 2.37, 1.1]; // cliff (6): turned per pixel so its strata stay level
+const ROTATION = [0.61, 2.03, 1.17, 2.71, 0.37, 1.83, 0, 2.37, 1.1, 0.4, 1.4, 2.2]; // cliff (6): turned per pixel so its strata stay level
 /** Normal map strength per material (the maps are baked at full strength; this trims them in the shader). */
-const NORMAL_STRENGTH = [1.0, 1.0, 1.0, 0.9, 0.8, 1.0, 0.7, 1.0, 1.0];
+const NORMAL_STRENGTH = [1.0, 1.0, 1.0, 0.9, 0.8, 1.0, 0.7, 1.0, 1.0, 0.9, 1.0, 1.0];
+/** Step 12a: glow of fresh lava (linear, times the texture's own colour) and of a crust's cracks as it cools. */
+const LAVA_HOT = vec3(1.0, 0.42, 0.08);
+const LAVA_COOL = vec3(0.7, 0.07, 0.01);
 
 /** Cheap hash noise (much cheaper than gradient noise; these only steer large, soft variation). */
 const hash2 = (v: N): N => fract(sin(dot(v, vec2(127.1, 311.7))).mul(43758.5453));
@@ -118,7 +128,8 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // Per material: (1 / tile, cos turn, sin turn, normal strength), (fade start, fade end, average roughness, cliff
   // flag) and the average colour. Texture detail fades to the material's average late (step 3: the mid zoom looked
   // flat when it went at 16-48 tiles).
-  const ids = Array.from({ length: MAT_COUNT }, (_, i) => i);
+  // Step 12a: every texture layer has a row (the boulder stone, layer 8, is never chosen here).
+  const ids = Array.from({ length: Math.min(LAYERS, mats.length) }, (_, i) => i);
   const tabA = table(ids.map((i) => [1 / mats[i].tileM, Math.cos(ROTATION[i]), Math.sin(ROTATION[i]), NORMAL_STRENGTH[i]]), 'matA');
   const tabB = table(ids.map((i) => [mats[i].tileM * 40, mats[i].tileM * 130, mats[i].avgRoughness, i === MAT.cliff ? 1 : 0]), 'matB');
   const tabC = table(ids.map((i) => mats[i].avgLinear), 'matC');
@@ -159,14 +170,24 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   const wetW = wBase[MAT.wetsand].toVar('wetRaw');
   wBase[MAT.sand] = wBase[MAT.sand].add(wetW.mul(float(1).sub(pebbles)));
   wBase[MAT.wetsand] = wetW.mul(pebbles);
-  const w = wBase.map((x, i) => x.toVar(`w${i}`));
+  // Step 12a: volcanic ground from the rules (red: volcanic rock, green: lava heat): lava while hot, a cooling crust,
+  // then black basalt. It replaces whatever was there.
+  const volc = cubeTexture(volcanic.cube, p).toVar('volc');
+  const heat = volc.g.toVar('heat');
+  const lavaW = smoothstep(0.6, 0.82, heat).toVar('lavaW');
+  const crustW = smoothstep(0.02, 0.2, heat).mul(float(1).sub(lavaW)).toVar('crustW');
+  const basaltW = max(volc.r.sub(lavaW).sub(crustW), 0).toVar('basaltW');
+  const volcAll = clamp(lavaW.add(crustW).add(basaltW), 0, 1).toVar('volcAll');
+  const keep = float(1).sub(volcAll);
+  const w: N[] = wBase.map((x, i) => x.mul(keep).toVar(`w${i}`));
+  if (ids.length >= LAYERS) w.push(float(0), lavaW.mul(1.2), crustW.mul(1.2), basaltW.mul(1.2));
 
   // Two strongest materials.
   let w1: N = w[0];
   let i1: N = int(0);
   let w2: N = float(-1);
   let i2: N = int(0);
-  for (let i = 1; i < MAT_COUNT; i++) {
+  for (let i = 1; i < w.length; i++) {
     const gt1 = w[i].greaterThan(w1);
     const gt2 = w[i].greaterThan(w2);
     const nw2 = select(gt1, w1, select(gt2, w[i], w2));
@@ -231,7 +252,8 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
     const sr = mix(ta.z, select(alongY, float(0), sX), cf);
     const rot = (v: N): N => vec2(v.x.mul(cr).sub(v.y.mul(sr)), v.x.mul(sr).add(v.y.mul(cr)));
     const flip = (v: N): N => vec2(v.x, v.y.negate()); // texture rows run down; the maps assume v up
-    const ab = planeOf(axis, p).add(warp);
+    // Step 12a: fresh lava creeps (its texture drifts slowly).
+    const ab = planeOf(axis, p).add(warp).add(select(idx.equal(int(LAYER_LAVA)), vec2(seaTime.mul(0.055), seaTime.mul(0.021)), vec2(0)));
     const withH = (v: N, hv: N): N => vec2(v.x, mix(v.y, hv, cf));
     const base = withH(rot(ab), h).mul(s);
     const gbx = withH(rot(planeOf(axis, dpdx)), dot(dpdx, up)).mul(s);
@@ -309,6 +331,18 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   const tb = bb.div(ba.add(bb).max(1e-4)).toVar('tb');
 
   let col: N = mix(A.col, B.col, tb);
+  // Step 12a: the glow. Lava: its bright channels (low in the height map) shine; the crust: its cracks, fading from
+  // orange to dark red to nothing as it cools.
+  const shareOf = (layer: number): N => select(i1.equal(int(layer)), float(1).sub(tb), float(0)).add(select(i2.equal(int(layer)), tb, float(0)));
+  const lavaShare = shareOf(LAYER_LAVA);
+  const crustShare = shareOf(LAYER_CRUST);
+  const hLow = float(1).sub(mix(A.height, B.height, tb));
+  const glowCol = mix(LAVA_COOL, LAVA_HOT, smoothstep(0.15, 0.9, heat));
+  const pulse = noise3(p.mul(0.35).add(vec3(seaTime.mul(0.15), 0, seaTime.mul(0.11)))).mul(0.5).add(0.75);
+  // Times the texture's own colour, so the crust plates stay dark and only the channels burn (no white-out).
+  const glow = col.mul(glowCol).mul(lavaShare.mul(smoothstep(0.3, 0.85, hLow).mul(2.6).add(0.25)).mul(pulse)
+    .add(crustShare.mul(smoothstep(0.55, 0.9, hLow)).mul(heat.mul(4)))).toVar('lavaGlow');
+  mat.emissiveNode = glow;
   let pert: N = mix(A.nrm, B.nrm, tb);
   let rough: N = mix(A.rough, B.rough, tb);
 
@@ -325,6 +359,8 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   col = col.mul(mix(float(1), float(0.72), screeShare));
   rough = mix(rough, rough.mul(0.75), streak.mul(cliffShare));
 
+  // Step 12a: basalt reads near black; the crust darkens as it cools.
+  col = col.mul(mix(float(1), float(0.55), shareOf(LAYER_BASALT))).mul(mix(float(1), float(0.6), crustShare.mul(float(1).sub(heat))));
   // Large-scale tone and colour variation (40-200 m), at scales no tile can repeat.
   const macro = noise3(p.mul(1 / 47)).add(noise3(p.mul(1 / 13)).mul(0.45)).sub(0.72).mul(1.6);
   col = col.mul(float(1).add(macro.mul(0.11)));

@@ -22,9 +22,11 @@ export const FACE_POINTS = (GRID_N + 1) * (GRID_N + 1);
  *  - the four villages are about 380 m apart (as far apart as a sphere allows four points): a Kin walks there in
  *    about 2.5 minutes, a warrior in about 2;
  *  - halfway round the planet is 628 m, about 4 minutes for a Kin.
- * Speeds are in cm per tick at the 10 Hz rules clock: Kin 2.5 m/s, warriors 3 m/s.
+ * Speeds are in cm per tick at the 10 Hz rules clock. Step 10b (Elliott approved, from 2.5 / 3): every Kin order 3.3 m/s,
+ * warriors 3.6 m/s, the Shade sneaking 1.8 m/s; strolling stays 1.3 m/s.
  */
 export const MATCH_SCALE = {
-  kinWalkCmPerTick: 25,
-  warriorWalkCmPerTick: 30,
+  kinWalkCmPerTick: 33,
+  warriorWalkCmPerTick: 36,
+  sneakCmPerTick: 18,
 } as const;

@@ -1,6 +1,6 @@
 {
  "size": 1024,
- "layers": 9,
+ "layers": 12,
  "materials": [
   {
    "name": "grass",
@@ -100,13 +100,46 @@
     0.2376
    ],
    "avgRoughness": 0.787
+  },
+  {
+   "name": "lava",
+   "layer": 9,
+   "tileM": 6,
+   "avgLinear": [
+    0.27554,
+    0.05671,
+    0.01846
+   ],
+   "avgRoughness": 0.731
+  },
+  {
+   "name": "crust",
+   "layer": 10,
+   "tileM": 5,
+   "avgLinear": [
+    0.05698,
+    0.03575,
+    0.03231
+   ],
+   "avgRoughness": 0.782
+  },
+  {
+   "name": "basalt",
+   "layer": 11,
+   "tileM": 4.5,
+   "avgLinear": [
+    0.04565,
+    0.04664,
+    0.04935
+   ],
+   "avgRoughness": 0.821
   }
  ],
  "files": {
   "colour": {
    "file": "terrain-colour.bc1",
    "format": "bc1",
-   "bytes": 6291576,
+   "bytes": 8388768,
    "levels": [
     {
      "size": 1024,
@@ -115,52 +148,52 @@
     },
     {
      "size": 512,
-     "offset": 4718592,
+     "offset": 6291456,
      "bytesPerLayer": 131072
     },
     {
      "size": 256,
-     "offset": 5898240,
+     "offset": 7864320,
      "bytesPerLayer": 32768
     },
     {
      "size": 128,
-     "offset": 6193152,
+     "offset": 8257536,
      "bytesPerLayer": 8192
     },
     {
      "size": 64,
-     "offset": 6266880,
+     "offset": 8355840,
      "bytesPerLayer": 2048
     },
     {
      "size": 32,
-     "offset": 6285312,
+     "offset": 8380416,
      "bytesPerLayer": 512
     },
     {
      "size": 16,
-     "offset": 6289920,
+     "offset": 8386560,
      "bytesPerLayer": 128
     },
     {
      "size": 8,
-     "offset": 6291072,
+     "offset": 8388096,
      "bytesPerLayer": 32
     },
     {
      "size": 4,
-     "offset": 6291360,
+     "offset": 8388480,
      "bytesPerLayer": 8
     },
     {
      "size": 2,
-     "offset": 6291432,
+     "offset": 8388576,
      "bytesPerLayer": 8
     },
     {
      "size": 1,
-     "offset": 6291504,
+     "offset": 8388672,
      "bytesPerLayer": 8
     }
    ]
@@ -168,7 +201,7 @@
   "normal": {
    "file": "terrain-normal.bc5",
    "format": "bc5",
-   "bytes": 12583152,
+   "bytes": 16777536,
    "levels": [
     {
      "size": 1024,
@@ -177,52 +210,52 @@
     },
     {
      "size": 512,
-     "offset": 9437184,
+     "offset": 12582912,
      "bytesPerLayer": 262144
     },
     {
      "size": 256,
-     "offset": 11796480,
+     "offset": 15728640,
      "bytesPerLayer": 65536
     },
     {
      "size": 128,
-     "offset": 12386304,
+     "offset": 16515072,
      "bytesPerLayer": 16384
     },
     {
      "size": 64,
-     "offset": 12533760,
+     "offset": 16711680,
      "bytesPerLayer": 4096
     },
     {
      "size": 32,
-     "offset": 12570624,
+     "offset": 16760832,
      "bytesPerLayer": 1024
     },
     {
      "size": 16,
-     "offset": 12579840,
+     "offset": 16773120,
      "bytesPerLayer": 256
     },
     {
      "size": 8,
-     "offset": 12582144,
+     "offset": 16776192,
      "bytesPerLayer": 64
     },
     {
      "size": 4,
-     "offset": 12582720,
+     "offset": 16776960,
      "bytesPerLayer": 16
     },
     {
      "size": 2,
-     "offset": 12582864,
+     "offset": 16777152,
      "bytesPerLayer": 16
     },
     {
      "size": 1,
-     "offset": 12583008,
+     "offset": 16777344,
      "bytesPerLayer": 16
     }
    ]
@@ -230,7 +263,7 @@
   "surface": {
    "file": "terrain-surface.bc5",
    "format": "bc5",
-   "bytes": 12583152,
+   "bytes": 16777536,
    "levels": [
     {
      "size": 1024,
@@ -239,52 +272,52 @@
     },
     {
      "size": 512,
-     "offset": 9437184,
+     "offset": 12582912,
      "bytesPerLayer": 262144
     },
     {
      "size": 256,
-     "offset": 11796480,
+     "offset": 15728640,
      "bytesPerLayer": 65536
     },
     {
      "size": 128,
-     "offset": 12386304,
+     "offset": 16515072,
      "bytesPerLayer": 16384
     },
     {
      "size": 64,
-     "offset": 12533760,
+     "offset": 16711680,
      "bytesPerLayer": 4096
     },
     {
      "size": 32,
-     "offset": 12570624,
+     "offset": 16760832,
      "bytesPerLayer": 1024
     },
     {
      "size": 16,
-     "offset": 12579840,
+     "offset": 16773120,
      "bytesPerLayer": 256
     },
     {
      "size": 8,
-     "offset": 12582144,
+     "offset": 16776192,
      "bytesPerLayer": 64
     },
     {
      "size": 4,
-     "offset": 12582720,
+     "offset": 16776960,
      "bytesPerLayer": 16
     },
     {
      "size": 2,
-     "offset": 12582864,
+     "offset": 16777152,
      "bytesPerLayer": 16
     },
     {
      "size": 1,
-     "offset": 12583008,
+     "offset": 16777344,
      "bytesPerLayer": 16
     }
    ]
@@ -305,6 +338,16 @@
    "dx": 0,
    "dy": 0,
    "ncc": 0.733
+  },
+  "lava": {
+   "dx": -1,
+   "dy": -1,
+   "ncc": 0.192
+  },
+  "basalt": {
+   "dx": 0,
+   "dy": 1,
+   "ncc": 0.586
   }
  }
 }

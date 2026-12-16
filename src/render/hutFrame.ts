@@ -49,6 +49,30 @@ export function hutScale(b: Pick<Building, 'face' | 'cx16' | 'cy16' | 'facing' |
   return diag ? [k(Math.min(sx, sz) * 0.8), k(Math.min(sx, sz) * 0.8)] : [k(sx), k(sz)];
 }
 
+/**
+ * Step 10a: a lodge's plan stretch: the lodge kit is drawn for a 9 x 9 m plot (3 x 3 cells); scaled the same both
+ * ways (round lodges stay round) to the plot's narrower half-width, clamped like a Hut's.
+ */
+export const LODGE_HALF = 4.5;
+export function lodgeScale(b: Pick<Building, 'face' | 'cx16' | 'cy16' | 'facing' | 'cells'>, radius: number): number[] {
+  const fr = hutFrame(b);
+  const u = fr.dir, z = fr.fwd;
+  const x = [u[1] * z[2] - u[2] * z[1], u[2] * z[0] - u[0] * z[2], u[0] * z[1] - u[1] * z[0]];
+  let hx = 0, hz = 0;
+  const d = [0, 0, 0];
+  for (let c = 0; c < b.cells.length; c += 2)
+    for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      cubeToDir(b.face, b.cells[c] + di, b.cells[c + 1] + dj, d);
+      const v = [d[0] - u[0], d[1] - u[1], d[2] - u[2]];
+      hx = Math.max(hx, Math.abs((v[0] * x[0] + v[1] * x[1] + v[2] * x[2]) * radius));
+      hz = Math.max(hz, Math.abs((v[0] * z[0] + v[1] * z[1] + v[2] * z[2]) * radius));
+    }
+  // A diagonal plot is a square turned 45 degrees: its inscribed square is the half-diagonal / sqrt 2.
+  const half = (b.facing & 1) === 1 ? Math.min(hx, hz) * 0.7071 : Math.min(hx, hz);
+  const k = Math.min(1.2, Math.max(0.75, half / LODGE_HALF));
+  return [k, k];
+}
+
 /** A local kit point (x, y, z) of a building on its plot, to world (planet centre at the origin). */
 export function hutToWorld(frame: { dir: number[]; fwd: number[] }, levelM: number, radius: number, p: readonly number[], scale: readonly number[] = [1, 1]): number[] {
   const u = frame.dir, z = frame.fwd;
@@ -60,14 +84,14 @@ export function hutToWorld(frame: { dir: number[]; fwd: number[] }, levelM: numb
 }
 
 /** A spot near village `v` where a Hut fits with any of the eight facings (for the viewer). */
-export function findHutSpot(world: World, v: number): { face: number; i: number; j: number } {
+export function findHutSpot(world: World, v: number, types: readonly number[] = [0]): { face: number; i: number; j: number } {
   const c = world.terrain.villages[v];
   for (let ring = 2; ring < 30; ring++)
     for (let a = 0; a < 16; a++) {
       const i = c.i + Math.round(Math.cos((a / 16) * Math.PI * 2) * ring);
       const j = c.j + Math.round(Math.sin((a / 16) * Math.PI * 2) * ring);
       let ok = true;
-      for (let f = 0; f < 8 && ok; f++) ok = world.buildings.check(c.face, i, j, f).result === 'ok';
+      for (let f = 0; f < 8 && ok; f++) for (const t of types) ok = ok && world.buildings.check(c.face, i, j, f, false, t).result === 'ok';
       if (ok) return { face: c.face, i, j };
     }
   return { face: c.face, i: c.i, j: c.j };

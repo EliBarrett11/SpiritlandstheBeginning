@@ -2,12 +2,16 @@ import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
 import { loadTerrainTextures, type TerrainTextures } from './terrainTextures';
 import { SHADOW_LAYER, TRIBE_DYES } from './buildings';
+import { FIRE_SHADOW_LAYER, type FireSource } from './fireLight';
 import { R } from './terrainMath';
 import { applyLayers, applyLook, blendPose, halfToFloat, skeleton, type KinAnim, type Q4, type Skeleton, type V3 } from './kinPose';
 import { mixPoses } from './kinRagdoll';
 import type { KinAssets } from './kin';
 import { ALIVE, DEAD, DOWN, DROWNED, FLYING, type Unit } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
+import { SPIRIT_SCALE, type PeopleItem, type PeopleView } from './people';
+import { GAITS, clipSeconds, frameAt, spiritClip, type PeopleClip } from './peopleClips';
+import type { SpiritStaffs } from './staff';
 
 // Step 7d: the Spiritcaller (one per tribe). Always full detail when on screen (a simplified far mesh at planet zoom),
 // posed on the CPU each frame from her baked clips (tools/caller.mjs) with foot IK, look-at, cloth sway and the casting
@@ -275,6 +279,10 @@ interface Caller {
   light: number;
   crystal: THREE.Vector3;
   seen: number;
+  /** Step 13b (the new Spiritcaller): wading; her clip and its time (s), the clip she leaves and its fade (1 -> 0). */
+  wading: boolean;
+  pc: PeopleClip; ph: number; pHold: boolean;
+  prev: { clip: PeopleClip; t: number; hold: boolean } | null; prevW: number;
 }
 
 /** Particles: billboards on the CPU, additive. */
@@ -342,6 +350,8 @@ export class CallerView {
   /** Render-only tribe overrides (debug key T cycles the mask and dye). */
   readonly tribeOf = new Map<number, number>();
   readonly lights: THREE.PointLight[] = [];
+  /** Step 8: the spirit lights for the shared fire light list (fireLight.ts), nearest the camera first. */
+  readonly spiritLights: FireSource[] = [];
   readonly fx = new SpiritFx();
   stats: CallerStats = { callers: 0, drawn: 0, far: 0, poseMs: 0, lightMs: 0, particles: 0, lightsOn: 0, triangles: 0 };
   /** The viewer (unit viewer): one Spiritcaller and the four masks on turntables, or null. */
@@ -357,7 +367,7 @@ export class CallerView {
   private frameNo = 0;
   private time = 0;
   private readonly v = new THREE.Vector3();
-  constructor(private readonly a: CallerAssets, private readonly ground: (x: number, y: number, z: number) => number, lights = MAX_LIGHTS) {
+  constructor(private readonly a: CallerAssets, private readonly ground: (x: number, y: number, z: number) => number, lights = 0) {
     this.group.name = 'spiritcallers';
     this.lightGroup.name = 'spirit-lights';
     this.manifest = a.manifest;
@@ -375,6 +385,7 @@ export class CallerView {
     for (let lod = 0; lod < 2; lod++) this.batches.push(this.makeBatch(lod, mat, `caller-${lod}`, false));
     this.shadow = this.makeBatch(1, mat, 'caller-shadow', true);
     this.shadow.mesh.layers.set(SHADOW_LAYER);
+    this.shadow.mesh.layers.enable(FIRE_SHADOW_LAYER);
     for (let i = 0; i < lights; i++) {
       const l = new THREE.PointLight(SPIRIT, 0, 4, 2);
       l.castShadow = false;
@@ -419,6 +430,94 @@ export class CallerView {
     return { mesh, geom, inst, tris: L.iCount / 3 };
   }
 
+  // ---------------------------------------------------------------- step 13b: the new Spiritcaller
+
+  /** The new people's view (null: the old model, drawn here). */
+  people: PeopleView | null = null;
+  private staffs: SpiritStaffs | null = null;
+  private camera: THREE.Camera | null = null;
+  /** Her stones' lights near the camera this frame (they take the first of the 6). */
+  nearLights = 0;
+  /** Her draws this frame (her garments and the staves; her skin and hair share the Kin women's draws), CPU (ms). */
+  peopleDraws = 0;
+  peopleMs = 0;
+  private readonly frus = new THREE.Frustum();
+  private readonly frusM = new THREE.Matrix4();
+  private readonly frusS = new THREE.Sphere();
+  private readonly staffM = new THREE.Matrix4();
+
+  /** Draws the Spiritcallers as the new people (the KinWoman in her outfit, her staff) from now on. */
+  setPeople(v: PeopleView, staffs: SpiritStaffs): void {
+    this.people = v;
+    this.staffs = staffs;
+    for (const b of [...this.batches, this.shadow]) b.mesh.visible = false;
+  }
+
+  /** Adds every Spiritcaller to the people's view this frame (between its begin and end), and places the staves. */
+  drawPeople(V: PeopleView): void {
+    const t0 = performance.now();
+    const staffs = this.staffs!;
+    staffs.begin();
+    const cam = this.camera;
+    if (cam) {
+      cam.updateMatrixWorld();
+      const pc = cam as THREE.PerspectiveCamera;
+      this.frus.setFromProjectionMatrix(this.frusM.multiplyMatrices(pc.projectionMatrix, pc.matrixWorldInverse), pc.coordinateSystem, pc.reversedDepth);
+    }
+    const S = V.a.sexes.woman, F = S.file;
+    const dt = Math.min(0.1, this.lastDt);
+    let drawn = 0;
+    for (const c of this.callers.values()) {
+      if (V.full) break;
+      const st = c.ust === DEAD ? 'dead' : c.ust === DROWNED ? 'drowned' : c.ust !== ALIVE ? 'down' : 'alive';
+      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: c.act?.name ?? null });
+      if (clip !== c.pc) {
+        c.prev = { clip: c.pc, t: c.ph, hold: c.pHold };
+        c.prevW = 1;
+        c.pc = clip;
+        c.ph = 0;
+      }
+      const C = F.clips[clip];
+      // Time in her clip: falls from the fall, gaits by the step (no foot slide), casts and prayer from the action.
+      if (st !== 'alive') { c.ph = c.fallT; c.pHold = true; }
+      else if (GAITS.has(clip)) { c.ph += (dt * c.speed) / Math.max(0.1, C.speed * SPIRIT_SCALE); c.pHold = false; }
+      else if (clip === 'point') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = true; }
+      else if (clip === 'pray') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = false; }
+      else { c.ph = c.idleT; c.pHold = false; }
+      if (GAITS.has(clip)) c.ph %= clipSeconds(C);
+      c.prevW = Math.max(0, c.prevW - dt / 0.3);
+      if (c.prevW <= 0) c.prev = null;
+      const A = c.prev ?? { clip, t: c.ph, hold: c.pHold };
+      const w = c.prev ? 1 - c.prevW : 0;
+      const [a0, a1, fa] = frameAt(F.clips[A.clip], A.t, A.hold);
+      const [b0, b1, fb] = frameAt(C, c.ph, c.pHold);
+      const slot = V.slot('woman', S.start[A.clip] + a0, S.start[A.clip] + a1, fa, S.start[clip] + b0, S.start[clip] + b1, fb, w);
+      const q = this.basisQuat(c);
+      const lead = w >= 0.5 ? clip : A.clip, leadF = w >= 0.5 ? b0 : a0;
+      const dist = cam ? c.feet.distanceTo(cam.position) : 0;
+      const seen = !cam || this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(c.feet).addScaledVector(c.dir, 1.1), 1.8));
+      const it: PeopleItem = {
+        slot, seen, sex: 'woman', outfit: 'spirit', feet: c.feet, q, scale: SPIRIT_SCALE, tribe: this.tribeOf.get(c.id) ?? c.tribe,
+        tint: 1, hair: 1, near: 1, fade: Math.max(0.001, c.fade),
+        clip: A.clip, frame: a0, clipB: clip, frameB: b0, blend: w, carry: false, workProp: false, dust: 0, flame: 0, distance: dist,
+      };
+      V.add(it);
+      drawn++;
+      // The staff in her hand (the sword's grip), the stone's glow: brighter as she casts.
+      const held = V.held({ sex: 'woman', feet: c.feet, q, scale: SPIRIT_SCALE, clip: lead, frame: leadF }, 'sword', this.staffM);
+      if (held) {
+        const tt = this.time + c.id * 1.7;
+        const glow = c.ust === DEAD || c.ust === DROWNED || !seen || dist > 90 ? 0 : (0.16 + 0.015 * Math.sin(tt * 2.1)) * (1 + 0.35 * Math.max(0, c.glow - 0.4)) * c.fade;
+        staffs.add(held, glow, c.crystal);
+      } else c.crystal.copy(c.feet).addScaledVector(c.dir, 1.9);
+    }
+    staffs.end();
+    this.peopleDraws = (drawn ? 1 : 0) + staffs.draws;
+    this.peopleMs = performance.now() - t0;
+    this.stats = { ...this.stats, drawn, far: 0, triangles: 0 };
+  }
+  private lastDt = 1 / 60;
+
   /** Starts an action on a Spiritcaller: 'cast-small', 'cast-big', 'channel' (toggles), 'appear', 'prayer' (toggles), 'strike'. */
   play(id: number, name: string, target: THREE.Vector3 | null = null): void {
     const c = this.callers.get(id);
@@ -451,6 +550,7 @@ export class CallerView {
     const t0 = performance.now();
     this.frameNo++;
     this.time += dt;
+    this.lastDt = dt;
     this.uTime.value = this.time;
     const S = SPHERE_UNITS;
     for (const u of units) {
@@ -475,6 +575,7 @@ export class CallerView {
         if (u.state !== ALIVE) c.act = null;
       }
       c.stateT = u.stateT;
+      c.wading = u.wading && u.state === ALIVE;
       c.seen = this.frameNo;
       this.place(c, alpha, dt);
     }
@@ -495,6 +596,21 @@ export class CallerView {
     const tP = performance.now();
     const cam = camera.position;
     const list = [...this.callers.values()];
+    if (this.people) {
+      // Step 13b: the new Spiritcaller is posed and drawn with the people (drawPeople, called by the Kin's view);
+      // here only her logic, her light and the particles.
+      this.camera = camera;
+      for (const c of list) {
+        c.feet.copy(c.dir).multiplyScalar(R + this.ground(c.dir.x, c.dir.y, c.dir.z));
+        this.animate(c, dt);
+      }
+      const tL = performance.now();
+      this.spirit(list, dt, camera);
+      this.fx.update(dt, camera);
+      this.nearLights = Math.min(6, this.spiritLights.filter((l) => cam.distanceToSquared(this.v.set(l.x, l.y, l.z)) < 40 * 40).length);
+      this.stats = { ...this.stats, callers: list.length, poseMs: 0, lightMs: performance.now() - tL, particles: this.fx.count, lightsOn: this.spiritLights.length };
+      return;
+    }
     const near: { c: Caller; row: number }[] = [];
     const far: { c: Caller; row: number }[] = [];
     let row = 0;
@@ -562,6 +678,7 @@ export class CallerView {
       lastTick: -1, speed: 0, turnRate: 0, idleT: Math.random() * 10, gaitT: 0, act: null, actW: 0, from: null, fromW: 0, last: null,
       ust: ALIVE, stateT: 0, fallT: 0, fade: 1, spring: new THREE.Vector3(), springV: new THREE.Vector3(), vel: new THREE.Vector3(), lift: 0,
       glow: 0.2, inlay: 0, yawOff: 0, look: { yaw: 0, pitch: 0 }, light: 0, crystal: new THREE.Vector3(), seen: 0,
+      wading: false, pc: 'spirit-stand', ph: 0, pHold: false, prev: null, prevW: 0,
     };
   }
 
@@ -763,6 +880,8 @@ export class CallerView {
       const a = c.act;
       const pulse = 0.5 + 0.5 * Math.sin(this.time * 2.2 + c.id);
       let glow = 0.25 + 0.15 * pulse, inlay = 0.05, light = 0.5 + 0.25 * pulse, dist = 2.5;
+      // Step 13b: the new stone's soft flicker (the test page's 0.05 + 0.015 sin(2.1 t) sin(0.7 t), in the fire list's units).
+      if (this.people) { const tt = this.time + c.id * 1.7; light = 10 * (0.05 + 0.015 * Math.sin(tt * 2.1) * Math.sin(tt * 0.7)); }
       up.copy(c.dir);
       const near = c.feet.distanceTo(cam) < 120;
       if (a) {
@@ -835,6 +954,14 @@ export class CallerView {
     }
     // The lights go to the callers nearest the camera.
     want.sort((x, y) => x.c.feet.distanceTo(cam) - y.c.feet.distanceTo(cam));
+    // Step 8: her light joins the shared fire light list (no point lights of her own any more).
+    this.spiritLights.length = 0;
+    for (const w of want) {
+      if (w.light <= 0.001) continue;
+      const p = w.c.crystal.clone().addScaledVector(w.c.dir, 0.15);
+      const k = w.light;
+      this.spiritLights.push({ x: p.x, y: p.y, z: p.z, r: SPIRIT.r * k, g: SPIRIT.g * k, b: SPIRIT.b * k, range: w.dist, flicker: 0.08, seed: w.c.id * 0.37 });
+    }
     this.lights.forEach((l, i) => {
       const w = want[i];
       if (!w) { l.intensity = 0; return; }
@@ -845,13 +972,15 @@ export class CallerView {
   }
 
   /** Screen positions of the callers (for selection). */
-  screenPositions(camera: THREE.Camera, w: number, h: number): { id: number; x: number; y: number; feet: number[] }[] {
-    const out: { id: number; x: number; y: number; feet: number[] }[] = [];
+  screenPositions(camera: THREE.Camera, w: number, h: number): { id: number; x: number; y: number; feet: number[]; ph: number }[] {
+    const out: { id: number; x: number; y: number; feet: number[]; ph: number }[] = [];
     for (const c of this.callers.values()) {
       if (c.id < 0) continue;
-      const p = c.feet.clone().addScaledVector(c.dir, 0.9).project(camera);
+      const p = c.feet.clone().addScaledVector(c.dir, 0.9 * (this.people ? SPIRIT_SCALE : 1)).project(camera);
       if (p.z > 1) continue;
-      out.push({ id: c.id, x: (p.x * 0.5 + 0.5) * w, y: (-p.y * 0.5 + 0.5) * h, feet: c.feet.toArray() });
+      const t = c.feet.clone().addScaledVector(c.dir, 1.8).project(camera);
+      const ph = 2 * Math.hypot((t.x - p.x) * 0.5 * w, (t.y - p.y) * 0.5 * h);
+      out.push({ id: c.id, x: (p.x * 0.5 + 0.5) * w, y: (-p.y * 0.5 + 0.5) * h, feet: c.feet.toArray(), ph });
     }
     return out;
   }

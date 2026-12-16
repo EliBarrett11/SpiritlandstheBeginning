@@ -1,6 +1,6 @@
 // Shared helpers for tools/perf.mjs and tools/shots.mjs.
 // Starts `vite preview` on the built game and opens it in the installed Chrome (headed, real GPU).
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from '@playwright/test';
@@ -27,10 +27,25 @@ if (process.env.SOFTWARE_GPU === '1') COMMON_ARGS.push(...SOFTWARE_ARGS);
 
 export async function startPreview() {
   const isWin = process.platform === 'win32';
+  // Step 10a: never reuse a server already on the port (a leftover preview of another checkout served its old build).
+  const busy = await fetch(BASE_URL).then(() => true, () => false);
+  if (busy) throw new Error(`port ${PORT} is already serving something: stop that preview first`);
   const proc = spawn(isWin ? 'npx.cmd' : 'npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], {
     stdio: ['ignore', 'pipe', 'pipe'],
     shell: isWin,
   });
+  // On Windows kill() ends only the shell and leaves vite running: end the whole process tree.
+  if (isWin) {
+    const kill = proc.kill.bind(proc);
+    proc.kill = () => {
+      try {
+        execFileSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore' });
+        return true;
+      } catch {
+        return kill();
+      }
+    };
+  }
   let log = '';
   proc.stdout.on('data', (d) => (log += d));
   proc.stderr.on('data', (d) => (log += d));
@@ -78,7 +93,9 @@ export async function openGame(browser, query) {
   page.on('console', (m) => {
     if (m.type() === 'error' || m.type() === 'warning') errors.push(`${m.type()}: ${m.text()}`);
   });
-  await page.goto(`${BASE_URL}?${query}`);
+  // Step 9b: the tools made before the match start keep the old full village 0 (?start=showcase) unless they ask.
+  const q = /(^|&)start=/.test(query) ? query : `${query}${query ? '&' : ''}start=showcase`;
+  await page.goto(`${BASE_URL}?${q}`);
   await page.waitForFunction(() => window.__game?.ready === true, null, { timeout: 60000 });
   await page.bringToFront();
   return { page, errors };

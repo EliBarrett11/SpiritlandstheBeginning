@@ -42,6 +42,38 @@ const BUCKETS = GRID_N / BUCKET_CELLS;
 const SINK_M = 0.12;
 /** Wind: the same world direction the sea's ripples drift (src/render/sea.ts). */
 export const WIND = new THREE.Vector3(0.55, 0.12, 0.4).normalize();
+/**
+ * Step 9a: trees drawn on their own (felled, falling, lying, stumps, saplings): instance slots after the normal ones,
+ * two per tree (near and mid detail). Each has a row in uSpec, found from its batch colour's alpha (2 + row; normal
+ * trees have alpha 1): x clip (keep local y above x; below -x if negative; 0 none), y wind (0..1), z the trimmed
+ * side's angle in the tree's local x-z, w the local height above which that side's branches are trimmed (1e4 none).
+ */
+export const SPECIALS = 256;
+const uSpec = uniformArray(Array.from({ length: SPECIALS }, () => new THREE.Vector4(0, 1, 0, 1e4)), 'vec4');
+export interface TreeSpecial {
+  /** Tree index. */
+  k: number;
+  m: THREE.Matrix4;
+  clip: number;
+  wind: number;
+  trimA: number;
+  trimY: number;
+}
+
+/** The special row of this instance (or -1), and what it keeps: clip, trimmed side. */
+const specOf = (): N => uSpec.element(int(max((batchColor as N).a.sub(2).add(0.5), float(0))));
+/** Wind multiplier: 1 for normal trees. */
+const specWind = (): N => select(batchColor.a.greaterThan(1.5), specOf().y, float(1));
+/** Whether this fragment is kept (clip and trim), from the local (shape) position. */
+const specKeep = (lp: N): N => {
+  const sp = specOf();
+  const isSpec = batchColor.a.greaterThan(1.5);
+  const clipOk: N = select(sp.x.greaterThan(0), lp.y.greaterThan(sp.x), select(sp.x.lessThan(0), lp.y.lessThan(sp.x.negate()), lp.y.greaterThan(-100)));
+  const side = dot(vec2(lp.x, lp.z), vec2(sp.z.cos(), sp.z.sin()));
+  const trimmed = side.greaterThan(0.3).and(lp.y.greaterThan(sp.w));
+  return isSpec.not().or(clipOk.and(trimmed.not()));
+};
+
 /** Foliage and impostors draw on this layer, which the depth prepass (ambient occlusion) skips: cards are cut-outs. */
 export const CUTOUT_LAYER = 1;
 
@@ -220,8 +252,9 @@ function barkMaterial(tx: TreeTextures): THREE.MeshStandardNodeMaterial {
   const info = attribute('info', 'vec2');
   const wind = attribute('wind', 'vec4');
   const extra = attribute('extra', 'vec2');
-  mat.positionNode = Fn(() => positionLocal.add(windOffset(positionLocal, wind, info.x, false)))();
-  mat.castShadowPositionNode = Fn(() => collapseMid(info.y, positionLocal.add(windOffset(positionLocal, wind, info.x, false))))();
+  mat.positionNode = Fn(() => positionLocal.add(windOffset(positionLocal, wind, info.x, false).mul(specWind())))();
+  mat.castShadowPositionNode = Fn(() => collapseMid(info.y, positionLocal.add(windOffset(positionLocal, wind, info.x, false).mul(specWind()))))();
+  const lp = varying(positionGeometry);
   const layer = int(info.x);
   const c = texture(tx.barkColour, uv()).depth(layer);
   const ao = varying(extra.x);
@@ -236,8 +269,8 @@ function barkMaterial(tx: TreeTextures): THREE.MeshStandardNodeMaterial {
   mat.metalness = 0;
   // Level-of-detail cross-fade.
   const dist = length(uEye.sub(positionWorld));
-  mat.maskNode = lodVisible(varying(info.y), dist);
-  mat.maskShadowNode = nearShadowVisible(dist);
+  mat.maskNode = lodVisible(varying(info.y), dist).and(specKeep(lp));
+  mat.maskShadowNode = nearShadowVisible(dist).and(specKeep(lp));
   mat.name = 'tree-bark';
   return mat;
 }
@@ -250,16 +283,18 @@ function leafMaterial(tx: TreeTextures): THREE.MeshStandardNodeMaterial {
   const info = attribute('info', 'vec2');
   const wind = attribute('wind', 'vec4');
   const extra = attribute('extra', 'vec2');
-  mat.positionNode = Fn(() => positionLocal.add(windOffset(positionLocal, wind, info.x, true)))();
-  mat.castShadowPositionNode = Fn(() => collapseMid(info.y, positionLocal.add(windOffset(positionLocal, wind, info.x, true))))();
+  mat.positionNode = Fn(() => positionLocal.add(windOffset(positionLocal, wind, info.x, true).mul(specWind())))();
+  mat.castShadowPositionNode = Fn(() => collapseMid(info.y, positionLocal.add(windOffset(positionLocal, wind, info.x, true).mul(specWind()))))();
+  const lp = varying(positionGeometry);
   const layer = int(varying(extra.y).add(0.5));
   const c = texture(tx.foliageColour, uv()).depth(layer);
   const ao = varying(extra.x);
   const albedo = c.rgb.mul(ao.mul(0.85).add(0.15));
   const dist = length(uEye.sub(positionWorld));
-  mat.colorNode = vec4(albedo, c.a);
-  mat.maskNode = lodVisible(varying(info.y), dist);
-  mat.maskShadowNode = nearShadowVisible(dist);
+  // (The batch colour multiplies in; its alpha is the special row, divided back out here.)
+  mat.colorNode = vec4(albedo, c.a.div(batchColor.a));
+  mat.maskNode = lodVisible(varying(info.y), dist).and(specKeep(lp));
+  mat.maskShadowNode = nearShadowVisible(dist).and(specKeep(lp));
   mat.alphaTest = 0.5;
   mat.alphaToCoverage = true;
   mat.side = THREE.DoubleSide;
@@ -601,6 +636,11 @@ export class TreeView {
   private readonly shapeTop: Float32Array;
   private readonly shapeCrownR: Float32Array;
   private readonly groundFn: (x: number, y: number, z: number) => number;
+  /** Step 9a: trees not drawn the normal way (felled: drawn as specials), and whether the lists need redoing. */
+  private readonly hiddenT: Uint8Array;
+  private dirty = false;
+  private specN = 0;
+  private readonly _v4 = new THREE.Vector4();
 
   private constructor(tx: TreeTextures, renderer: THREE.WebGPURenderer, list: TreeList, ground: (x: number, y: number, z: number) => number) {
     const cards: CardInfo[] = tx.manifest.cards.map((c) => ({ layer: c.layer, aspect: c.aspect, attach: c.attach }));
@@ -609,6 +649,7 @@ export class TreeView {
     this.groundFn = ground;
     this.shapeTop = Float32Array.from(this.shapes[0].map((s) => s.height));
     this.placed = placeTrees(list, ground, this.shapeTop);
+    this.hiddenT = new Uint8Array(list.count);
     this.shapeCrownR = Float32Array.from(this.shapes[0].map((s) => s.crownR * 0.8));
 
     // Near and mid: one BatchedMesh for bark, one for leaves, with every shape at both levels as geometries.
@@ -621,8 +662,8 @@ export class TreeView {
         lv += s.leaves.positions.length / 3;
         li += s.leaves.index.length;
       }
-    this.bark = new THREE.BatchedMesh(this.capacity, bv, bi, barkMaterial(tx));
-    this.leaves = new THREE.BatchedMesh(this.capacity, lv, li, leafMaterial(tx));
+    this.bark = new THREE.BatchedMesh(this.capacity + SPECIALS * 2, bv, bi, barkMaterial(tx));
+    this.leaves = new THREE.BatchedMesh(this.capacity + SPECIALS * 2, lv, li, leafMaterial(tx));
     for (let lod = 0; lod < 2; lod++)
       for (const s of this.shapes[lod]) {
         const a = this.bark.addGeometry(partGeometry(s.bark, s.species, lod));
@@ -636,7 +677,7 @@ export class TreeView {
       m.frustumCulled = false;
       m.castShadow = true;
       m.receiveShadow = true;
-      for (let i = 0; i < this.capacity; i++) {
+      for (let i = 0; i < this.capacity + SPECIALS * 2; i++) {
         const id = m.addInstance(this.geomIds[0][0]);
         m.setVisibleAt(id, false);
       }
@@ -683,7 +724,74 @@ export class TreeView {
     uEye.value.copy(camera.position);
     uSunDir.value.copy(sunDir);
     uSunCol.value.copy(sunColour);
-    if (camera.position.distanceToSquared(this.last) > REBUILD_M * REBUILD_M) this.rebuild(camera.position);
+    if (this.dirty || camera.position.distanceToSquared(this.last) > REBUILD_M * REBUILD_M) this.rebuild(camera.position);
+    this.dirty = false;
+  }
+
+  /** Step 9a: takes a tree out of (or back into) the normal drawing: near, mid and impostor. */
+  setHidden(k: number, on: boolean): void {
+    if (!!this.hiddenT[k] === on) return;
+    this.hiddenT[k] = on ? 1 : 0;
+    const a = this.impostors.geometry.getAttribute('iData') as THREE.InstancedBufferAttribute;
+    (a.array as Float32Array)[k * 4 + 1] = on ? 0 : this.placed.scale[k];
+    a.needsUpdate = true;
+    this.dirty = true;
+  }
+
+  /** Step 12a: trees near a spot (world, metres) stand on the ground as it is now (a land spell moved it). */
+  reground(x: number, y: number, z: number, radius: number): number {
+    const p = this.placed;
+    const list = this.around(x, y, z, radius, []);
+    if (!list.length) return 0;
+    const a = this.impostors.geometry.getAttribute('iPos') as THREE.InstancedBufferAttribute;
+    for (const k of list) {
+      const l = Math.hypot(p.pos[k * 3], p.pos[k * 3 + 1], p.pos[k * 3 + 2]);
+      const dx = p.pos[k * 3] / l, dy = p.pos[k * 3 + 1] / l, dz = p.pos[k * 3 + 2] / l;
+      const h = this.groundFn(dx, dy, dz);
+      p.ground[k] = h;
+      const r = PLANET_RADIUS + h - SINK_M;
+      p.pos[k * 3] = dx * r; p.pos[k * 3 + 1] = dy * r; p.pos[k * 3 + 2] = dz * r;
+      p.matrix[k * 16 + 12] = dx * r; p.matrix[k * 16 + 13] = dy * r; p.matrix[k * 16 + 14] = dz * r;
+    }
+    a.needsUpdate = true;
+    this.dirty = true;
+    return list.length;
+  }
+
+  /** Step 9a: the tree's placed matrix (base on the ground, its turn and scale). */
+  placedMatrix(k: number, out: THREE.Matrix4): THREE.Matrix4 {
+    return out.fromArray(this.placed.matrix, k * 16);
+  }
+
+  /** Step 9a: a tree's top (m, before its scale) and its scale. */
+  shapeInfo(k: number): { top: number; scale: number; tint: number[] } {
+    const p = this.placed;
+    return { top: this.shapeTop[p.shape[k]], scale: p.scale[k], tint: [p.tint[k * 3], p.tint[k * 3 + 1], p.tint[k * 3 + 2]] };
+  }
+
+  /** Step 9a: draws these trees on their own (up to SPECIALS), each with its matrix, clip, trim and wind. */
+  setSpecials(list: readonly TreeSpecial[]): void {
+    const n = Math.min(SPECIALS, list.length);
+    const p = this.placed;
+    for (let i = 0; i < n; i++) {
+      const sp = list[i];
+      const k = sp.k;
+      this._v4.set(p.tint[k * 3], p.tint[k * 3 + 1], p.tint[k * 3 + 2], 2 + i);
+      for (let lod = 0; lod < 2; lod++) {
+        const slot = this.capacity + i * 2 + lod;
+        for (const m of [this.bark, this.leaves]) {
+          m.setGeometryIdAt(slot, this.geomIds[lod][p.shape[k]]);
+          m.setMatrixAt(slot, sp.m);
+          m.setColorAt(slot, this._v4 as unknown as THREE.Color);
+          m.setVisibleAt(slot, true);
+        }
+      }
+      (uSpec.array[i] as THREE.Vector4).set(sp.clip, sp.wind, sp.trimA, sp.trimY);
+    }
+    for (let i = n; i < this.specN; i++)
+      for (let lod = 0; lod < 2; lod++)
+        for (const m of [this.bark, this.leaves]) m.setVisibleAt(this.capacity + i * 2 + lod, false);
+    this.specN = n;
   }
 
   private rebuild(eye: THREE.Vector3): void {
@@ -703,6 +811,7 @@ export class TreeView {
       if (dx * dx + dy * dy + dz * dz > (reach + 45) ** 2) continue;
       for (let q = s0; q < s1; q++) {
         const k = p.order[q];
+        if (this.hiddenT[k]) continue;
         const ex = p.pos[k * 3] - eye.x, ey = p.pos[k * 3 + 1] - eye.y, ez = p.pos[k * 3 + 2] - eye.z;
         const d = Math.sqrt(ex * ex + ey * ey + ez * ez);
         if (d < NEAR_END + margin) {

@@ -313,6 +313,23 @@ export class RockView {
     this.stoneCache.invalidate(x, y, z, radius);
   }
 
+  /** Step 12a: boulders near a spot (world, metres) sit on the ground as it is now (a land spell moved it). */
+  reground(x: number, y: number, z: number, radius: number, ground: (x: number, y: number, z: number) => number): number {
+    const a = this.all;
+    let n = 0;
+    for (let k = 0; k < this.boulderCount; k++) {
+      const o = k * STRIDE;
+      if ((a[o] - x) ** 2 + (a[o + 1] - y) ** 2 + (a[o + 2] - z) ** 2 > radius * radius) continue;
+      const l = Math.hypot(a[o], a[o + 1], a[o + 2]);
+      const dx = a[o] / l, dy = a[o + 1] / l, dz = a[o + 2] / l;
+      const r = R + ground(dx, dy, dz);
+      a[o] = dx * r; a[o + 1] = dy * r; a[o + 2] = dz * r;
+      n++;
+    }
+    if (n) this.lastEye.set(1e9, 0, 0);
+    return n;
+  }
+
   /** Base direction of boulder k (tools aim the camera with it). */
   boulderDir(k: number): number[] {
     const o = k * STRIDE;

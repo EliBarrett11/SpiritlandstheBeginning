@@ -3,6 +3,7 @@ import * as TSL from 'three/tsl';
 import {
   ATMO, SKY_N, T_H, T_W, buildSkyLightTable, buildTransmittanceTable,
 } from './atmosphere';
+import { PLANET_RADIUS_M } from '../sim/planetConstants';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose; the graph is checked when built. */
 type N = any;
@@ -10,6 +11,21 @@ const {
   Fn, Loop, asin, atan, clamp, cos, log, dot, exp, float, floor, fract, getViewPosition, length, max, min, mix, normalize,
   output, positionWorld, pow, screenUV, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4,
 } = TSL as any;
+
+/**
+ * Step 8: ground mist at dusk and night: an exponential layer over the lowest land and the sea (so it lies in
+ * hollows, over the water and below the cliffs), integrated along each view ray; moonlit, and warm near the
+ * campfire with the shadowed light (mistU.fire: position, strength). mistU.amount: 0 by day .. 1 at night.
+ */
+export const mistU = {
+  amount: uniform(0),
+  fire: uniform(new THREE.Vector4(0, 0, 0, 0)),
+  moon: uniform(new THREE.Vector3(0.012, 0.016, 0.026)),
+};
+/** Mist: height (m above the sea) where it is thickest, the height over which it thins out e-fold, density per m. */
+const MIST_FLOOR = 1.0;
+const MIST_H = 4.5;
+const MIST_K = 0.028;
 
 /** Aerial-perspective (haze) table: 32 depth slices of a 160 x 90 screen grid, laid out 8 x 4 in one texture. */
 const AP_W = 160;
@@ -336,7 +352,21 @@ export class Atmosphere {
       const near = clamp(sf.add(1), 0, 1);
       const inscatter = a.rgb.mul(near);
       const trans = mix(float(1), a.a, near);
-      return vec4(output.rgb.mul(trans).add(inscatter), output.a);
+      const hazed = output.rgb.mul(trans).add(inscatter);
+      // Step 8: ground mist, analytic along the ray (density exp(-(h - floor) / H), h linear along the ray).
+      const R0 = PLANET_RADIUS_M;
+      const hc = length(this.uCamPos).sub(R0 + MIST_FLOOR).max(0);
+      const hp = length(positionWorld).sub(R0 + MIST_FLOOR).max(0);
+      const rc = exp(hc.negate().div(MIST_H)), rp = exp(hp.negate().div(MIST_H));
+      const dh = hp.sub(hc);
+      const avg = select(dh.abs().greaterThan(0.05), rc.sub(rp).mul(MIST_H).div(dh), rp);
+      const depth = avg.mul(dist).mul(MIST_K).mul(mistU.amount);
+      const mist = float(1).sub(exp(depth.negate())).min(0.85);
+      // Warm where the campfire lights it (falls off over ~16 m), moonlit elsewhere.
+      const fd = length(positionWorld.sub(mistU.fire.xyz));
+      const warm = vec3(0.32, 0.12, 0.035).mul(mistU.fire.w).mul(smoothstep(16, 1, fd).pow(2));
+      const mistCol = mistU.moon.add(warm);
+      return vec4(mix(hazed, mistCol, mist), output.a);
     })();
   }
 

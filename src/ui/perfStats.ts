@@ -46,6 +46,8 @@ export interface FrameDetail {
   /** JS heap in MB (Chrome only; a sudden drop means a garbage collection ran). */
   heapMB: number;
   altitude: number;
+  /** Shader programs built so far (a rise at a slow frame means a new pipeline was compiled there). */
+  programs: number;
 }
 type Recording = {
   frameMs: number[]; gpuMs: number[]; drawCalls: number[]; triangles: number[]; shadowDraws: number[]; shadowTriangles: number[];

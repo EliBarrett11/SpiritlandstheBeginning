@@ -114,3 +114,14 @@ For these and/or other purposes and motivations, and without any expectation of 
     c. Affirmer disclaims responsibility for clearing rights of other persons that may apply to the Work or any use thereof, including without limitation any person's Copyright and Related Rights in the Work. Further, Affirmer disclaims responsibility for obtaining any necessary consents, permissions or other rights required for any use of the Work.
 
     d. Affirmer understands and acknowledges that Creative Commons is not a party to this document and has no duty or obligation with respect to this CC0 or use of the Work.
+
+## The new people (step 13a)
+
+- **People made with MetaHuman Creator (Epic Games).** The MetaHuman meshes, textures, hair and clips are kept in
+  the private repo `EliBarrett11/SpiritlandsPeople` and are never committed here: `npm run people` copies them into
+  `public/people/` (ignored by git) for local runs and the deploy; `npm run check:people` (also run in CI) fails if
+  any of them is tracked.
+- **Motion:** 100STYLE (Ian Mason, Sebastian Starke, Taku Komura), CC BY 4.0, and the CMU Graphics Lab Motion
+  Capture Database, http://mocap.cs.cmu.edu/ (the database was created with funding from NSF EIA-0196217),
+  retargeted to the MetaHuman skeleton in the private repo's tools.
+- The same credits are shown in the game, at the bottom of the settings menu.

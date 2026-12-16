@@ -1,0 +1,76 @@
+{
+  "failures": [],
+  "clicks": {},
+  "train": {
+    "shieldbearer": {
+      "joined": 6,
+      "inside": 1,
+      "waiting": [
+        6.3,
+        5.53,
+        5.07,
+        4.93,
+        4.99
+      ],
+      "ring": true
+    },
+    "emberthrower": {
+      "joined": 6,
+      "inside": 1,
+      "waiting": [
+        6.34,
+        5.22,
+        4.82,
+        4.84,
+        4.91
+      ],
+      "ring": true
+    },
+    "truthsinger": {
+      "joined": 6,
+      "inside": 1,
+      "waiting": [
+        4.96,
+        5.39,
+        5.96,
+        6.56,
+        6.34
+      ],
+      "ring": true
+    },
+    "shade": {
+      "joined": 6,
+      "inside": 1,
+      "waiting": [
+        5.02,
+        5.39,
+        5.89,
+        6.43,
+        6.59
+      ],
+      "ring": true
+    }
+  },
+  "hover": {
+    "shieldbearer": {
+      "tag": "Train",
+      "cursor": "url(\"data:image/svg+xml,%3Csvg%20xmlns%3",
+      "pickMs": 0.02037029717688984
+    },
+    "emberthrower": {
+      "tag": "Train",
+      "cursor": "url(\"data:image/svg+xml,%3Csvg%20xmlns%3",
+      "pickMs": 0.009896842660714077
+    },
+    "truthsinger": {
+      "tag": "Train",
+      "cursor": "url(\"data:image/svg+xml,%3Csvg%20xmlns%3",
+      "pickMs": 0.010823174733586498
+    },
+    "shade": {
+      "tag": "Train",
+      "cursor": "url(\"data:image/svg+xml,%3Csvg%20xmlns%3",
+      "pickMs": 0.011392796253799393
+    }
+  }
+}

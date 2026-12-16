@@ -219,6 +219,50 @@ export class HeightField {
     this.measureSteepness();
   }
 
+  /**
+   * Step 9b: re-reads one region of one face (a plot levelled step by step): its heights, plot points, the cliff
+   * rounding and the steepness round it, the same as rebuild gives there. Near a face edge (the ghosts) it rebuilds all.
+   */
+  rebuildRegion(terrain: Terrain, plotPoints: readonly Uint8Array[], face: number, i0: number, j0: number, i1: number, j1: number): void {
+    const m = 4;
+    const I0 = i0 - m, J0 = j0 - m, I1 = i1 + m, J1 = j1 + m;
+    if (I0 < 2 || J0 < 2 || I1 > N - 2 || J1 > N - 2) {
+      this.rebuild(terrain, plotPoints);
+      return;
+    }
+    const a = this.h[face];
+    const ww = I1 - I0 + 1;
+    const raw = new Float32Array(ww * (J1 - J0 + 1));
+    for (let j = J0; j <= J1; j++) for (let i = I0; i <= I1; i++) raw[(j - J0) * ww + i - I0] = terrain.heightAt(face, i, j) / CM_PER_M;
+    const cell = ((Math.PI / 2) * R) / N;
+    for (let j = J0 + 1; j < J1; j++)
+      for (let i = I0 + 1; i < I1; i++) {
+        const r = (j - J0) * ww + i - I0;
+        const gx = Math.abs(raw[r + 1] - raw[r - 1]) / (2 * cell);
+        const gy = Math.abs(raw[r + ww] - raw[r - ww]) / (2 * cell);
+        const g = Math.max(gx, gy);
+        let v = raw[r];
+        if (g >= 0.5) {
+          const t = Math.min(1, (g - 0.5) / 0.7);
+          const steep = t * t * (3 - 2 * t) * 0.85;
+          const avg = (4 * raw[r] + 2 * (raw[r - 1] + raw[r + 1] + raw[r - ww] + raw[r + ww]) + raw[r - ww - 1] + raw[r - ww + 1] + raw[r + ww - 1] + raw[r + ww + 1]) / 16;
+          v += Math.max(-3.5, Math.min(3.5, (avg - raw[r]) * steep));
+        }
+        a[(j + PAD) * W + i + PAD] = v;
+      }
+    const p = this.plot[face], src = plotPoints[face];
+    for (let j = J0; j <= J1; j++) for (let i = I0; i <= I1; i++) p[j * (N + 1) + i] = src[j * (N + 1) + i];
+    const [a0, a1] = CLIFF_SHAPE_SLOPE;
+    const st = this.steep[face];
+    for (let j = J0 + 2; j < J1 - 1; j++)
+      for (let i = I0 + 2; i < I1 - 1; i++) {
+        const o = (j + PAD) * W + i + PAD;
+        const g = Math.hypot(a[o + 1] - a[o - 1], a[o + W] - a[o - W]) / (2 * cell);
+        const t = Math.min(1, Math.max(0, (g - a0) / (a1 - a0)));
+        st[o] = t * t * (3 - 2 * t);
+      }
+  }
+
   /** Levelled-plot weight (0..1) at (face, s, t), bilinear over the plot points (0 off the face interior). */
   plotAt(face: number, s: number, t: number): number {
     if (s <= 0 || t <= 0 || s >= N || t >= N) return 0;

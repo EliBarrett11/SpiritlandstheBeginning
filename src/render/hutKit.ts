@@ -10,6 +10,9 @@
  * the shader uses (thatch, wall, cloth...), a texture layer and a tint (baked decals: soot, mud splash, wear).
  */
 
+import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, circleStones } from '../sim/gathering';
+import { buildEmberLodge, buildShadeLodge, buildShieldLodge, buildTruthLodge } from './lodgeKit';
+
 /** Texture layers of public/textures/kit-*.bc* (tools/textures.mjs kit writes them in this order). */
 export const KL = { thatch: 0, hide: 1, wattle: 2, daub: 3, wood: 4, rope: 5, carved: 6, turf: 7, pinebark: 8, birchbark: 9, stone: 10 } as const;
 export const KIT_LAYER_NAMES = ['thatch', 'hide', 'wattle', 'daub', 'wood', 'rope', 'carved', 'turf', 'pinebark', 'birchbark', 'boulder'] as const;
@@ -40,6 +43,14 @@ export const KIND = {
   ember: 10,
   /** Soft contact shadow on the ground round the wall foot (transparent decal). b.w = darkness 0..1. */
   contact: 11,
+  /** Step 8: carved grooves that glow turquoise at dusk and night, pulsing slowly (the Spirit Circle only). b.w = strength. */
+  spirit: 12,
+  /** Step 8: the ash bed under a fire (decal, always there; glowing specks near the middle). b.w = cover 0..1. */
+  ashBed: 13,
+  /** Step 8: packed, trampled earth with footprints (decal). b.w = cover 0..1. */
+  trample: 14,
+  /** Step 10a: hide painted with spirals and a wave band in the tribe dye (the Truthsinger lodge, its drum). */
+  painted: 15,
 } as const;
 
 export const DOOR_H = 1.8;
@@ -47,7 +58,7 @@ export const DOOR_W = 0.9;
 /** Finished buildings draw at this progress (finishing touches appear between 1.0 and 1.04). */
 export const FINISHED_P = 1.06;
 
-type V3 = [number, number, number];
+export type V3 = [number, number, number];
 
 /** Seeded random numbers (mulberry32). */
 export function rng(seed: number): () => number {
@@ -61,18 +72,18 @@ export function rng(seed: number): () => number {
   };
 }
 
-const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const mul = (a: V3, s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
-const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const len = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
-const norm = (a: V3): V3 => {
+export const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+export const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const mul = (a: V3, s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
+export const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const len = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
+export const norm = (a: V3): V3 => {
   const l = len(a) || 1;
   return [a[0] / l, a[1] / l, a[2] / l];
 };
-const lerp3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const smooth = (a: number, b: number, x: number): number => {
+export const lerp3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+export const smooth = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
@@ -224,7 +235,7 @@ export class Builder {
  * A grid surface: rows x cols points from fn(r, c). Normals from neighbours, oriented away from `inside(p)`;
  * tangent along the columns (u). closed: the last column joins the first. pivot(r, c) for the settle animation.
  */
-function surface(
+export function surface(
   B: Builder, rows: number, cols: number, closed: boolean,
   fn: (r: number, c: number) => { p: V3; u: number; v: number; eb?: number; ec?: number; tint?: V3 },
   inside: (p: V3) => V3,
@@ -262,7 +273,7 @@ function surface(
 }
 
 /** A frame (two unit vectors) perpendicular to direction d. */
-function perp(d: V3): [V3, V3] {
+export function perp(d: V3): [V3, V3] {
   const ref: V3 = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
   const e1 = norm(cross(ref, d));
   return [e1, cross(d, e1)];
@@ -272,7 +283,7 @@ function perp(d: V3): [V3, V3] {
  * A tube along a polyline (posts, poles, logs, ropes): radius per point, `sides` around. u = around (metres),
  * v = along (metres): wood grain and bark run along the tube. caps: flat end caps (log ends).
  */
-function tube(B: Builder, pts: V3[], radii: number[], sides: number, pivot: V3, caps = false, uScale = 1, roughen = 0, seed = 0): void {
+export function tube(B: Builder, pts: V3[], radii: number[], sides: number, pivot: V3, caps = false, uScale = 1, roughen = 0, seed = 0): void {
   const n = pts.length;
   let along = 0;
   const rings: number[][] = [];
@@ -314,7 +325,7 @@ function tube(B: Builder, pts: V3[], radii: number[], sides: number, pivot: V3, 
 }
 
 /** A slightly crooked log from a to b (posts, poles, rafters): bends and taper from the seed. */
-function crookedPoints(a: V3, b: V3, seed: number, bend: number, segs: number): V3[] {
+export function crookedPoints(a: V3, b: V3, seed: number, bend: number, segs: number): V3[] {
   const r = rng(seed);
   const d = sub(b, a);
   const [e1, e2] = perp(norm(d));
@@ -330,13 +341,13 @@ function crookedPoints(a: V3, b: V3, seed: number, bend: number, segs: number): 
 }
 
 /** A pole: crooked log with taper. */
-function pole(B: Builder, a: V3, b: V3, r0: number, r1: number, seed: number, sides: number, segs: number, bend = 0.04, caps = false): void {
+export function pole(B: Builder, a: V3, b: V3, r0: number, r1: number, seed: number, sides: number, segs: number, bend = 0.04, caps = false): void {
   const pts = crookedPoints(a, b, seed, bend * len(sub(b, a)) * 0.5, segs);
   tube(B, pts, pts.map((_, k) => r0 + (r1 - r0) * (k / (pts.length - 1))), sides, a, caps, 1, 0.18, seed);
 }
 
 /** A rope lashing: a short sleeve of wraps round a pole at p along direction d (rope strands wrap round it). */
-function lashing(B: Builder, p: V3, d: V3, poleR: number, height: number, sides: number): void {
+export function lashing(B: Builder, p: V3, d: V3, poleR: number, height: number, sides: number): void {
   const dn = norm(d);
   const a = sub(p, mul(dn, height / 2)), b = add(p, mul(dn, height / 2));
   const r = poleR + 0.012;
@@ -344,7 +355,7 @@ function lashing(B: Builder, p: V3, d: V3, poleR: number, height: number, sides:
 }
 
 /** A surface of revolution about the y axis at `at`: profile [r, y] from bottom to top. u around, v along. */
-function lathe(B: Builder, at: V3, profile: [number, number][], segs: number, pivot: V3, tintFn?: (y: number) => V3): void {
+export function lathe(B: Builder, at: V3, profile: [number, number][], segs: number, pivot: V3, tintFn?: (y: number) => V3): void {
   surface(
     B, profile.length, segs, true,
     (r, c) => {
@@ -360,7 +371,7 @@ function lathe(B: Builder, at: V3, profile: [number, number][], segs: number, pi
 }
 
 /** Icosphere-based rough stone: centre, radii (x, y, z), sunk into the ground. Detail 0 (20 faces) or 1 (80). */
-function stone(B: Builder, c: V3, rx: number, ry: number, rz: number, seed: number, detail: number, yaw: number): void {
+export function stone(B: Builder, c: V3, rx: number, ry: number, rz: number, seed: number, detail: number, yaw: number): void {
   const t = (1 + Math.sqrt(5)) / 2;
   let verts: V3[] = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map((v) => norm(v as V3));
   let faces = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
@@ -401,7 +412,7 @@ function stone(B: Builder, c: V3, rx: number, ry: number, rz: number, seed: numb
 }
 
 /** A hanging panel (cloth, hide): top edge from tl to tr, hanging `drop` m down. Wind weight grows downwards. */
-function panel(B: Builder, tl: V3, tr: V3, drop: number, cols: number, rows: number, sag: number, flare: number, seed: number, normalOut: V3): void {
+export function panel(B: Builder, tl: V3, tr: V3, drop: number, cols: number, rows: number, sag: number, flare: number, seed: number, normalOut: V3): void {
   const r = rng(seed);
   const ph = r() * 6;
   surface(
@@ -424,7 +435,7 @@ function panel(B: Builder, tl: V3, tr: V3, drop: number, cols: number, rows: num
  * A thatched roof over an oval or a long room, as closed contour rings (no card has a side edge).
  * The roof surface P(s, a): s = 0 at the eave .. 1 at the top, a = angle round (0 = +x, pi/2 = +z, the door).
  */
-interface RoofSpec {
+export interface RoofSpec {
   cx: number;
   cz: number;
   /** Eave semi-axes (m) across (x) and along (z). */
@@ -454,11 +465,11 @@ interface RoofSpec {
   seed: number;
 }
 
-function angDiff(a: number, b: number): number {
+export function angDiff(a: number, b: number): number {
   return Math.atan2(Math.sin(a - b), Math.cos(a - b));
 }
 
-function roofPoint(R: RoofSpec, s: number, a: number, out = 0): V3 {
+export function roofPoint(R: RoofSpec, s: number, a: number, out = 0): V3 {
   const sc = Math.min(1, Math.max(-0.2, s));
   const phi = sc * (Math.PI / 2);
   const c0 = Math.cos(phi), s0 = Math.sin(phi);
@@ -536,7 +547,7 @@ function roofNormalFlat(R: RoofSpec, s: number, a: number): V3 {
   return n;
 }
 
-function roofNormal(R: RoofSpec, s: number, a: number): V3 {
+export function roofNormal(R: RoofSpec, s: number, a: number): V3 {
   const ds = 0.01, da = 0.01;
   const ps = sub(roofPoint(R, Math.min(1, s + ds), a), roofPoint(R, Math.max(-0.2, s - ds), a));
   const pa = sub(roofPoint(R, s, a + da), roofPoint(R, s, a - da));
@@ -552,7 +563,7 @@ function contourScale(R: RoofSpec, s: number): number {
 }
 
 /** Soot near the top (smoke hole) and over the door, and greyer weathering low on the roof: baked into the tint. */
-function thatchTint(R: RoofSpec, s: number, a: number, seed: number): V3 {
+export function thatchTint(R: RoofSpec, s: number, a: number, seed: number): V3 {
   const soot = smooth(0.78, 1, s) * 0.55;
   const weather = 0.88 + 0.22 * noise2(a * 3 + seed, s * 4, seed) - 0.12 * smooth(0.4, 0, s);
   const k = weather * (1 - soot);
@@ -565,7 +576,8 @@ function thatchTint(R: RoofSpec, s: number, a: number, seed: number): V3 {
  * the lowest hanging below the eave as a ragged, thick edge, and a thick rim (the eave's underside). tIn spreads
  * the shell and courses over [t0, t1] of build progress, eave first.
  */
-function thatchRoof(O: Builder, C: Builder, R: RoofSpec, o: { courses: number; segs: number; shellRows: number; t0: number; t1: number; seed: number; rim: boolean; ignite: number }): void {
+export function thatchRoof(O: Builder, C: Builder, R: RoofSpec, o: { courses: number; segs: number; shellRows: number; t0: number; t1: number; seed: number; rim: boolean; ignite: number; layer?: number }): void {
+  const lay = o.layer ?? KL.thatch;
   const segs = o.segs;
   const closed = R.gableZ === undefined;
   const cols = closed ? segs : segs + 1;
@@ -577,7 +589,7 @@ function thatchRoof(O: Builder, C: Builder, R: RoofSpec, o: { courses: number; s
   const tOf = (s: number): number => o.t0 + (o.t1 - o.t0) * Math.min(1, Math.max(0, s));
   // Core shell, row by row (each row unrolls from the one below).
   const rows = o.shellRows;
-  O.begin('thatch shell', { layer: KL.thatch, kind: KIND.shell, tIn: o.t0 });
+  O.begin('thatch shell', { layer: lay, kind: KIND.shell, tIn: o.t0 });
   for (let r = 0; r < rows; r++) {
     // Each band of the shell appears with its course.
     const s0 = r / rows, s1 = (r + 1) / rows;
@@ -596,7 +608,7 @@ function thatchRoof(O: Builder, C: Builder, R: RoofSpec, o: { courses: number; s
   }
   if (o.rim) {
     // The eave's thick rim: from the outer eave edge in under the roof (20-30 cm of thatch, seen from below/side).
-    O.begin('thatch eave rim', { layer: KL.thatch, kind: KIND.shell, tIn: o.t0 });
+    O.begin('thatch eave rim', { layer: lay, kind: KIND.shell, tIn: o.t0 });
     surface(
       O, 3, cols, closed,
       (ri, c) => {
@@ -619,7 +631,7 @@ function thatchRoof(O: Builder, C: Builder, R: RoofSpec, o: { courses: number; s
     const s0 = k === 0 ? -0.045 : k / K - 0.03 - r() * 0.02;
     const s1 = Math.min(1.0, (k + 1) / K + 0.12);
     const bandRows = 3;
-    C.begin(`thatch course ${k}`, { layer: KL.thatch, kind: KIND.card, tIn: tOf(Math.max(0, k / K)) + 0.005 });
+    C.begin(`thatch course ${k}`, { layer: lay, kind: KIND.card, tIn: tOf(Math.max(0, k / K)) + 0.005 });
     const ph = r() * 10;
     surface(
       C, bandRows, cols, closed,
@@ -645,7 +657,7 @@ function thatchRoof(O: Builder, C: Builder, R: RoofSpec, o: { courses: number; s
 
 // ---------------------------------------------------------------- walls
 
-interface WallSpec {
+export interface WallSpec {
   cx: number;
   cz: number;
   rx: number;
@@ -659,7 +671,7 @@ interface WallSpec {
   doorHalf: number;
 }
 
-function wallPoint(W: WallSpec, a: number, y: number, inset = 0): V3 {
+export function wallPoint(W: WallSpec, a: number, y: number, inset = 0): V3 {
   const ca = Math.cos(a), sa = Math.sin(a);
   const e = 2 / W.n;
   const sx = Math.sign(ca) * Math.pow(Math.abs(ca), e), sz = Math.sign(sa) * Math.pow(Math.abs(sa), e);
@@ -667,12 +679,12 @@ function wallPoint(W: WallSpec, a: number, y: number, inset = 0): V3 {
   return [W.cx + W.rx * sx * k, y, W.cz + W.rz * sz * k];
 }
 
-function wallTop(W: WallSpec, a: number): number {
+export function wallTop(W: WallSpec, a: number): number {
   return W.h + (W.hDoor - W.h) * Math.exp(-((angDiff(a, W.doorA) / 0.5) ** 2));
 }
 
 /** Angle half-width of the door opening. */
-function doorGap(W: WallSpec): number {
+export function doorGap(W: WallSpec): number {
   if (W.doorHalf <= 0) return 0;
   // Metres of wall per radian at the door.
   const r = len(sub(wallPoint(W, W.doorA + 0.01, 0), wallPoint(W, W.doorA - 0.01, 0))) / 0.02;
@@ -684,7 +696,7 @@ function doorGap(W: WallSpec): number {
  * Each section's wattle appears over [t0, t1]; its daub goes on over [d0, d1]. Tint: mud splash low down,
  * damp streaks under the eave; paint weight near the door.
  */
-function wall(O: Builder, W: WallSpec, o: { sections: number; colsPer: number; t0: number; t1: number; d0: number; d1: number; seed: number; paint: number }): void {
+export function wall(O: Builder, W: WallSpec, o: { sections: number; colsPer: number; t0: number; t1: number; d0: number; d1: number; seed: number; paint: number }): void {
   const gap = doorGap(W);
   const start = W.doorA + gap, span = Math.PI * 2 - 2 * gap;
   const S = o.sections;
@@ -729,7 +741,7 @@ function wall(O: Builder, W: WallSpec, o: { sections: number; colsPer: number; t
 // ---------------------------------------------------------------- props
 
 /** A stack of logs: rows of logs lying along `axis`, bark from T2, end caps showing the cut wood. */
-function logPile(O: Builder, at: V3, axis: V3, rows: number[], length: number, r0: number, seed: number, o: { tIn: number; tOutFrom?: number; tOutTo?: number; sides: number; name: string }): void {
+export function logPile(O: Builder, at: V3, axis: V3, rows: number[], length: number, r0: number, seed: number, o: { tIn: number; tOutFrom?: number; tOutTo?: number; sides: number; name: string }): void {
   const ax = norm(axis);
   const side = norm(cross([0, 1, 0], ax));
   const r = rng(seed);
@@ -740,7 +752,7 @@ function logPile(O: Builder, at: V3, axis: V3, rows: number[], length: number, r
     const count = rows[row];
     const rad = r0 * (0.85 + r() * 0.3);
     // Build piles are dumped on the plot and bed into the dirt a little more than a stacked woodpile.
-    const yc = row === 0 ? rad * (o.name.startsWith('build') || o.name.startsWith('annex build') ? 0.3 : 0.55) : y + rad * 1.75;
+    const yc = row === 0 ? rad * (o.name.startsWith('build') || o.name.startsWith('annex build') ? 0.3 : 0.42) : y + rad * 1.75;
     for (let k = 0; k < count; k++) {
       const off = (k - (count - 1) / 2) * rad * 2.05 + (r() - 0.5) * 0.02;
       const c = add(add(at, mul(side, off)), [0, yc, 0]);
@@ -759,7 +771,7 @@ function logPile(O: Builder, at: V3, axis: V3, rows: number[], length: number, r
 }
 
 /** A clay pot (lathe), tinted terracotta or dark. */
-function pot(O: Builder, at: V3, h: number, w: number, seed: number, tIn: number, segs: number): void {
+export function pot(O: Builder, at: V3, h: number, w: number, seed: number, tIn: number, segs: number): void {
   const r = rng(seed);
   const dark = r() < 0.4;
   O.begin('pot', { layer: KL.daub, kind: KIND.solid, tIn, grounded: true, tint: dark ? [0.55, 0.42, 0.34] : [1.05, 0.72, 0.52] });
@@ -768,7 +780,7 @@ function pot(O: Builder, at: V3, h: number, w: number, seed: number, tIn: number
 }
 
 /** Bison skull with horns (bone, dark horn). */
-function skull(O: Builder, at: V3, facing: V3, size: number, tIn: number, detail: number): void {
+export function skull(O: Builder, at: V3, facing: V3, size: number, tIn: number, detail: number): void {
   const f = norm(facing);
   const side = norm(cross([0, 1, 0], f));
   O.begin('bison skull', { layer: KL.daub, kind: KIND.solid, tIn, tint: [1.35, 1.3, 1.18] });
@@ -791,7 +803,7 @@ function skull(O: Builder, at: V3, facing: V3, size: number, tIn: number, detail
  * Ground decals round a room: a soft dark band at the wall foot under the eave (contact shadow; appears with the
  * walls), and ash over the floor and a little beyond (only once the building is destroyed).
  */
-function groundDecals(D: Builder, W: WallSpec, eave: number, L: LodOpts, seed: number): void {
+export function groundDecals(D: Builder, W: WallSpec, eave: number, L: LodOpts, seed: number): void {
   const segs = L.seg(40);
   D.begin('contact shadow', { layer: KL.turf, kind: KIND.contact, tIn: 0.52 });
   surface(
@@ -821,8 +833,8 @@ function groundDecals(D: Builder, W: WallSpec, eave: number, L: LodOpts, seed: n
 
 // ---------------------------------------------------------------- the Hut
 
-export const MODEL = { small: 0, annex: 1, large: 2 } as const;
-export const MODEL_NAMES = ['small', 'annex', 'large'] as const;
+export const MODEL = { small: 0, annex: 1, large: 2, campfire: 3, circle: 4, woodpile: 5, sitepile: 6, shield: 7, ember: 8, truth: 9, shade: 10 } as const;
+export const MODEL_NAMES = ['small', 'annex', 'large', 'campfire', 'circle', 'woodpile', 'sitepile', 'shieldbearer', 'emberthrower', 'truthsinger', 'shade'] as const;
 /** Detail levels: 0 close, 1 near, 2 mid, 3 far (planet zoom). */
 export const LODS = 4;
 
@@ -838,15 +850,19 @@ export interface HutModel {
   flames: { p: V3; spread: number }[];
   /** Local light point for the night glow (inside the door). */
   hearth: V3;
+  /** Step 10a: each smoke point's column size (1 = a Hut's; incense is thin). Missing = 1. */
+  smokeK?: number[];
+  /** Step 10a: small fires (local base, strength as the Campfire's fuel): flames, sparks and a little light when finished. */
+  fires?: { p: V3; fuel: number }[];
 }
 
-interface LodOpts {
+export interface LodOpts {
   lod: number;
   seg: (n: number) => number;
   sides: number;
 }
 
-const lodOpts = (lod: number): LodOpts => ({
+export const lodOpts = (lod: number): LodOpts => ({
   lod,
   seg: (n: number) => Math.max(8, Math.round(n * [0.9, 0.5, 0.3, 0.16][lod])),
   sides: [7, 5, 4, 3][lod],
@@ -856,7 +872,7 @@ const lodOpts = (lod: number): LodOpts => ({
 export const SMALL = { cx: 0, cz: 1.55, rx: 2.25, rz: 1.75 };
 export const ANNEX = { cx: -0.55, cz: -2.75, r: 1.35 };
 
-function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R: RoofSpec, seed: number, o: { stakes: V3[]; pileAt: V3[]; pileAxis: V3; tribePaint: number; skull?: boolean; doorPosts: 'plain' | 'carved' }): void {
+export function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R: RoofSpec, seed: number, o: { stakes: V3[]; pileAt: V3[]; pileAxis: V3; tribePaint: number; skull?: boolean; doorPosts: 'plain' | 'carved'; wallStakes?: boolean }): void {
   const r = rng(seed);
   const doorP = wallPoint(W, W.doorA, 0);
   const out: V3 = norm([doorP[0] - W.cx, 0, doorP[2] - W.cz]);
@@ -875,9 +891,8 @@ function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R: RoofS
       tube(O, [add(a, [0, 0.45, 0]), mid, add(b, [0, 0.45, 0])], [0.008, 0.008, 0.008], 3, a);
     }
   }
-  // Build log piles beside the plot: used up from the top as building goes on.
-  for (const [k, at] of o.pileAt.entries())
-    logPile(O, at, o.pileAxis, L.lod >= 2 ? [3, 2] : [4, 3, 2, 1], 1.5, 0.085, seed + 50 + k, { tIn: -1, tOutFrom: 0.08, tOutTo: 0.94, sides: L.sides, name: `build pile ${k}` });
+  // Step 9b: the build log piles are drawn on their own now (MODEL.sitepile), from the rules' logs on the site.
+  void o.pileAt;
 
   // Footings (0 - 12 %): stones round the wall foot, half buried.
   const gap = doorGap(W);
@@ -920,19 +935,9 @@ function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R: RoofS
   O.begin('threshold', { layer: KL.stone, kind: KIND.solid, tIn: 0.1, grounded: true, sink: 0.1 });
   stone(O, add(add(doorP, mul(out, 0.18)), [0, -0.035, 0]), 0.42, 0.1, 0.22, seed + 220, L.lod >= 2 ? 0 : 1, Math.atan2(side[0], side[2]));
 
-  // Inside: dark floor and a hearth (seen while building, and through the door).
-  // Beaten earth floor: plain ground colour (the roof's shade and the ambient occlusion darken it once it is covered).
-  O.begin('floor', { layer: KL.daub, kind: KIND.solid, tIn: 0.02, tint: [0.42, 0.38, 0.34] });
-  surface(
-    O, 2, L.seg(24), true,
-    (ri, c) => {
-      const a = (c / L.seg(24)) * Math.PI * 2;
-      const p = ri === 0 ? [W.cx, 0.015, W.cz] as V3 : wallPoint(W, a, 0.015, 0.1);
-      return { p, u: p[0], v: p[2] };
-    },
-    (p) => [p[0], p[1] - 1, p[2]],
-    () => [W.cx, 0, W.cz],
-  );
+  // Inside: a hearth (seen while building, and through the door). Step 10a: no floor of its own any more: the
+  // planet's ground (the levelled plot, its trampled earth) is the floor, lit like the ground outside and shaded by
+  // the walls and roof (their shadows and the ambient occlusion), with no seam at the walls.
   if (L.lod <= 1) {
     for (let k = 0; k < 7; k++) {
       const a = (k / 7) * Math.PI * 2;
@@ -947,7 +952,7 @@ function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R: RoofS
   }
 
   // Frame (20 - 50 %): wall stakes, ring beam, rafters, apex ring, lashings.
-  const stakeN = Math.round(((W.rx + W.rz) * Math.PI) / (L.lod >= 2 ? 1.2 : 0.6));
+  const stakeN = o.wallStakes === false ? 0 : Math.round(((W.rx + W.rz) * Math.PI) / (L.lod >= 2 ? 1.2 : 0.6));
   for (let k = 0; k < stakeN; k++) {
     const a = W.doorA + gap * 1.3 + ((Math.PI * 2 - gap * 2.6) * k) / Math.max(1, stakeN - 1);
     const p = wallPoint(W, a, 0, 0.08);
@@ -982,8 +987,9 @@ function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R: RoofS
     tube(O, ap, ap.map(() => 0.04), 3, ap[0]);
   }
 
-  // Door hanging (finished; dyed) and what is behind it: dark inside, firelight in the gap.
-  O.begin('doorway dark', { layer: KL.hide, kind: KIND.dark, tIn: 0.62 });
+  // Door hanging (finished; dyed) and what is behind it: dark inside, firelight in the gap. Step 10a: the dark goes in
+  // only under the finished roof (before that the doorway shows the inside, lit like the outside).
+  O.begin('doorway dark', { layer: KL.hide, kind: KIND.dark, tIn: 0.96 });
   const dIn = add(doorP, mul(out, -0.1));
   surface(O, 2, 2, false, (ri, c) => ({ p: add(add(dIn, mul(side, (c - 0.5) * (DOOR_W + 0.1))), [0, ri * (DOOR_H + 0.05), 0]), u: c, v: ri }), (p) => add(p, mul(out, 1)), () => dIn);
   O.begin('doorway glow', { layer: KL.hide, kind: KIND.glow, tIn: 1.0 });
@@ -997,7 +1003,7 @@ function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R: RoofS
   void o.tribePaint;
 }
 
-function smokeHoleCollar(O: Builder, C: Builder, at: V3, rad: number, L: LodOpts, t: number, seed: number): void {
+export function smokeHoleCollar(O: Builder, C: Builder, at: V3, rad: number, L: LodOpts, t: number, seed: number): void {
   // Rope-bound collar of thatch round the hole, the dark hole, and firelight deep inside it.
   O.begin('smoke hole collar', { layer: KL.rope, kind: KIND.solid, tIn: t, tint: [0.75, 0.7, 0.62] });
   lathe(O, at, [[rad + 0.06, -0.08], [rad + 0.09, 0.0], [rad + 0.07, 0.07], [rad + 0.01, 0.08]], L.seg(16), at);
@@ -1015,7 +1021,7 @@ function smokeHoleCollar(O: Builder, C: Builder, at: V3, rad: number, L: LodOpts
   void seed;
 }
 
-function flamesOn(R: RoofSpec, n: number, seed: number, ignite: number): { p: V3; spread: number }[] {
+export function flamesOn(R: RoofSpec, n: number, seed: number, ignite: number): { p: V3; spread: number }[] {
   const r = rng(seed);
   const out: { p: V3; spread: number }[] = [];
   for (let k = 0; k < n; k++) {
@@ -1070,7 +1076,7 @@ function buildAnnex(L: LodOpts, seed: number): HutModel {
     const p: V3 = [cx + Math.cos(a) * (r + 0.4), 0, cz + Math.sin(a) * (r + 0.4)];
     pole(O, add(p, [0, -0.2, 0]), add(p, [0, 0.5, 0]), 0.03, 0.022, seed + k, 3, 2, 0.05);
   }
-  logPile(O, [1.55, 0, -4.7], [1, 0, 0.15], L.lod >= 2 ? [2, 1] : [3, 2, 1], 1.4, 0.08, seed + 50, { tIn: -1, tOutFrom: 0.08, tOutTo: 0.94, sides: L.sides, name: 'annex build pile' });
+
   const gap = doorGap(W);
   const footN = Math.round((r * 2 * Math.PI) / (L.lod >= 2 ? 0.75 : 0.42));
   for (let k = 0; k < footN; k++) {
@@ -1156,7 +1162,7 @@ function buildAnnex(L: LodOpts, seed: number): HutModel {
 }
 
 /** Copies a builder's vertices into O (opaque kinds) and C (cards), turned by yaw about y and moved to `at`. */
-function mergeRotated(O: Builder, C: Builder, src: Builder, at: V3, yaw: number): void {
+export function mergeRotated(O: Builder, C: Builder, src: Builder, at: V3, yaw: number): void {
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
   const rot = (x: number, y: number, z: number, move: boolean): V3 => {
     // Map local (x across, z along) so +z points along yaw.
@@ -1334,14 +1340,432 @@ function buildLarge(L: LodOpts, seed: number): HutModel {
   return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke, flames: flamesOn(R, 90, seed, ignite), hearth: [0, 0.4, 2.5] };
 }
 
+// ---------------------------------------------------------------- step 8: the Campfire and the Spirit Circle
+
+/** Antlers (a shed pair, bone): a curved beam with three tines each, lying on the ground. */
+function antlers(O: Builder, at: V3, yaw: number, size: number, sides: number): void {
+  O.begin('antlers', { layer: KL.daub, kind: KIND.solid, tint: [1.3, 1.22, 1.08], grounded: true });
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const rot = (x: number, y: number, z: number): V3 => [at[0] + x * cy - z * sy, at[1] + y, at[2] + x * sy + z * cy];
+  for (const side of [-1, 1]) {
+    const beam: V3[] = [];
+    for (let k = 0; k <= 6; k++) {
+      const t = k / 6;
+      beam.push(rot(side * (0.05 + 0.32 * t) * size, (0.03 + 0.1 * Math.sin(t * Math.PI)) * size, (0.5 * t - 0.12 * t * t) * size));
+    }
+    tube(O, beam, beam.map((_, k) => (0.032 - 0.018 * (k / 6)) * size), sides, at);
+    for (const [k, len] of [[2, 0.18], [3, 0.22], [5, 0.16]] as const) {
+      const b = beam[k];
+      const tip: V3 = [b[0] + side * 0.03 * size, b[1] + len * size, b[2] + 0.04 * size];
+      tube(O, [b, lerp3(b, tip, 0.5), tip], [0.018 * size, 0.013 * size, 0.006 * size], Math.max(3, sides - 1), at);
+    }
+  }
+}
+
+/** A log seat: a split log on two stub legs, lying across at its place (angle a, radians from +z), at radius r. */
+function logSeat(O: Builder, C: Builder, r: number, a: number, seed: number, L: LodOpts, hide: boolean): void {
+  const rr = rng(seed);
+  const c: V3 = [Math.sin(a) * r, 0, Math.cos(a) * r];
+  const t: V3 = [Math.cos(a), 0, -Math.sin(a)];
+  const half = 0.7 + rr() * 0.12;
+  const yLog = 0.36;
+  O.begin('seat log', { layer: KL.pinebark, kind: KIND.solid, tint: [0.92, 0.88, 0.82] });
+  const a0 = add(c, add(mul(t, -half), [0, yLog, 0])), a1 = add(c, add(mul(t, half), [0, yLog + (rr() - 0.5) * 0.03, 0]));
+  tube(O, [a0, lerp3(a0, a1, 0.5), a1], [0.16, 0.17, 0.155], L.sides + 2, c, true, 1, 0.12, seed);
+  // The sitting face: an adzed flat top (lighter wood), worn smooth.
+  O.begin('seat top', { layer: KL.wood, kind: KIND.solid, tint: [1.08, 1.0, 0.9] });
+  const n: V3 = [0, 1, 0];
+  const out: V3 = [Math.sin(a), 0, Math.cos(a)];
+  const q = [add(a0, add(mul(out, -0.12), [0, 0.13, 0])), add(a1, add(mul(out, -0.12), [0, 0.13, 0])), add(a1, add(mul(out, 0.12), [0, 0.13, 0])), add(a0, add(mul(out, 0.12), [0, 0.13, 0]))];
+  const ids = q.map((p, k) => O.v(p, n, t, k === 1 || k === 2 ? half * 2 : 0, k >= 2 ? 0.24 : 0, c));
+  O.quad(ids[0], ids[1], ids[2], ids[3]);
+  for (const s of [-1, 1]) {
+    O.begin('seat leg', { layer: KL.pinebark, kind: KIND.solid, grounded: true, sink: 0.12, tint: [0.8, 0.76, 0.7] });
+    const lp = add(c, mul(t, s * (half - 0.2)));
+    tube(O, [add(lp, [0, -0.12, 0]), add(lp, [0, yLog - 0.05, 0])], [0.11, 0.1], L.sides + 1, lp, false);
+  }
+  if (hide && L.lod <= 1) {
+    // A hide thrown over the seat, hanging down at the back.
+    C.begin('seat hide', { layer: KL.hide, kind: KIND.hide, tint: [1.05, 0.95, 0.85] });
+    const h0 = add(add(c, mul(t, -0.38)), [0, yLog + 0.17, 0]), h1 = add(add(c, mul(t, 0.38)), [0, yLog + 0.17, 0]);
+    panel(C, add(h0, mul(out, -0.12)), add(h1, mul(out, -0.12)), 0.5, 4, 4, 0.04, 0.05, seed + 3, out);
+  }
+}
+
+/** The Campfire (2 x 2 cells): fire ring, coals and a burning lean-to of logs, log seats, dance ground, offerings, banner. */
+function buildCampfire(L: LodOpts, seed: number): HutModel {
+  const parts: PartInfo[] = [];
+  const O = new Builder(parts), C = new Builder(parts), D = new Builder(parts);
+  const r = rng(seed);
+  const CL = CAMPFIRE_LAYOUT;
+  const step = Math.PI / 30;
+  // Fire ring: rounded field stones, sooted on the inside and the top.
+  const ringN = [13, 11, 9, 7][L.lod];
+  for (let k = 0; k < ringN; k++) {
+    const a = (k / ringN) * Math.PI * 2 + r() * 0.15;
+    const rad = CL.ringR / 100 + (r() - 0.5) * 0.05;
+    const c: V3 = [Math.sin(a) * rad, 0.04, Math.cos(a) * rad];
+    const from = O.count;
+    O.begin('fire ring stone', { layer: KL.stone, kind: KIND.solid, grounded: true, sink: 0.05, tint: [0.95, 0.93, 0.9] });
+    stone(O, c, 0.15 + r() * 0.06, 0.12 + r() * 0.05, 0.12 + r() * 0.05, seed + 50 + k, L.lod <= 1 ? 1 : 0, a);
+    // Soot: dark towards the fire and over the top.
+    O.retint(from, (p, nn, tt) => {
+      const inward = -(p[0] * Math.sin(a) + p[2] * Math.cos(a)) + rad;
+      const k2 = Math.min(1, Math.max(0, inward * 6 + 0.25 + nn[1] * 0.35));
+      return [tt[0] * (1 - 0.82 * k2), tt[1] * (1 - 0.84 * k2), tt[2] * (1 - 0.85 * k2)];
+    });
+  }
+  // The ember bed: a low mound of glowing coals and ash in the ring.
+  O.begin('coals', { layer: KL.stone, kind: KIND.ember, tint: [0.25, 0.22, 0.2] });
+  const segs = L.seg(20);
+  surface(O, 4, segs, true, (ri, ci) => {
+    const a = (ci / segs) * Math.PI * 2;
+    const rad = [0.02, 0.22, 0.42, 0.62][ri];
+    const y = [0.1, 0.085, 0.05, 0.0][ri] + 0.02 * noise2(a * 3, ri, seed);
+    return { p: [Math.sin(a) * rad, y, Math.cos(a) * rad], u: Math.sin(a) * rad * 2, v: Math.cos(a) * rad * 2 };
+  }, (p) => [p[0], -1, p[2]], () => [0, 0, 0]);
+  // Logs: a lean-to of half-burnt logs, charred towards the fire, glowing where they burn; two more fallen in.
+  const logs = L.lod >= 2 ? 4 : 6;
+  for (let k = 0; k < logs; k++) {
+    const a = (k / logs) * Math.PI * 2 + r() * 0.3;
+    const foot: V3 = [Math.sin(a) * 0.55, 0.05, Math.cos(a) * 0.55];
+    const top: V3 = [Math.sin(a) * 0.06 + (r() - 0.5) * 0.05, 0.62 + r() * 0.12, Math.cos(a) * 0.06 + (r() - 0.5) * 0.05];
+    const from = O.count;
+    O.begin('fire log', { layer: KL.pinebark, kind: KIND.solid, tint: [0.5, 0.45, 0.4] });
+    tube(O, [foot, lerp3(foot, top, 0.5), top], [0.06 + r() * 0.015, 0.055, 0.04], L.sides, foot, true, 1, 0.15, seed + 70 + k);
+    // Charred: black higher up (the fire's end), bark lower down.
+    O.retint(from, (p, _n, tt) => {
+      const ch = Math.min(1, Math.max(0, (p[1] - 0.18) * 2.2));
+      return [tt[0] * (1 - 0.88 * ch), tt[1] * (1 - 0.9 * ch), tt[2] * (1 - 0.9 * ch)];
+    });
+    // Glowing ember patches on the burning part.
+    if (L.lod <= 1) {
+      O.begin('log embers', { layer: KL.stone, kind: KIND.ember, tint: [0.2, 0.18, 0.16] });
+      const e0 = lerp3(foot, top, 0.45), e1 = lerp3(foot, top, 0.9);
+      tube(O, [e0, e1], [0.062, 0.045], L.sides, e0);
+    }
+  }
+  for (let k = 0; k < 2; k++) {
+    const a = r() * Math.PI * 2;
+    const c: V3 = [Math.sin(a) * 0.28, 0.08, Math.cos(a) * 0.28];
+    const d: V3 = [Math.cos(a + 0.7), 0, -Math.sin(a + 0.7)];
+    O.begin('fallen log', { layer: KL.pinebark, kind: KIND.solid, tint: [0.12, 0.1, 0.09] });
+    tube(O, [add(c, mul(d, -0.28)), add(c, mul(d, 0.28))], [0.055, 0.05], L.sides, c, true);
+  }
+  // Log seats round the fire, two with a hide thrown over.
+  CL.benchA.forEach((a, k) => logSeat(O, C, CL.benchR / 100, a * step, seed + 200 + k, L, k === 1 || k === 4));
+  // Offerings at the ring: antlers, pots and a bowl.
+  if (L.lod <= 2) {
+    antlers(O, [Math.sin(1.25) * 1.15, -0.012, Math.cos(1.25) * 1.15], 2.4, 1, Math.max(3, L.sides - 1));
+    pot(O, [Math.sin(1.9) * 1.25, 0, Math.cos(1.9) * 1.25], 0.34, 0.15, seed + 31, -1, L.seg(16));
+    pot(O, [Math.sin(2.15) * 1.3, 0, Math.cos(2.15) * 1.3], 0.24, 0.11, seed + 32, -1, L.seg(14));
+    pot(O, [Math.sin(-1.4) * 1.2, 0, Math.cos(-1.4) * 1.2], 0.12, 0.17, seed + 33, -1, L.seg(14));
+    // A stack of firewood for the evening behind one seat.
+    logPile(O, [Math.sin(-2.2) * 3.4, 0, Math.cos(-2.2) * 3.4], [Math.cos(-2.2), 0, -Math.sin(-2.2)], L.lod >= 1 ? [3, 2] : [4, 3, 2], 0.9, 0.07, seed + 40, { tIn: -1, sides: L.sides, name: 'firewood' });
+  }
+  // The banner pole at the back: a crossbar, the tribe's banner and feathers.
+  const bp: V3 = [Math.sin(CL.bannerA * step) * (CL.bannerR / 100), 0, Math.cos(CL.bannerA * step) * (CL.bannerR / 100)];
+  O.begin('banner pole', { layer: KL.wood, kind: KIND.solid, grounded: true, sink: 0.28, tint: [0.95, 0.9, 0.82] });
+  pole(O, add(bp, [0, -0.28, 0]), add(bp, [0, 3.4, 0]), 0.07, 0.05, seed + 9, L.sides, 4, 0.02, true);
+  O.begin('banner bar', { layer: KL.wood, kind: KIND.solid });
+  tube(O, [add(bp, [-0.55, 3.05, 0]), add(bp, [0.55, 3.05, 0])], [0.035, 0.035], L.sides, add(bp, [0, 3.05, 0]), true);
+  O.begin('banner lashing', { layer: KL.rope, kind: KIND.solid });
+  lashing(O, add(bp, [0, 3.05, 0]), [0, 1, 0], 0.06, 0.09, L.sides);
+  C.begin('banner', { layer: KL.hide, kind: KIND.cloth });
+  panel(C, add(bp, [-0.45, 3.0, 0.05]), add(bp, [0.45, 3.0, 0.05]), 1.45, L.lod >= 2 ? 3 : 6, L.lod >= 2 ? 4 : 8, 0.03, 0.04, seed + 12, [0, 0, 1]);
+  // Decals: the burnt ash bed under the fire, packed earth with worn footprints round the fire and on the dance ground.
+  if (L.lod <= 2) {
+    D.begin('ash bed', { layer: KL.stone, kind: KIND.ashBed });
+    surface(D, 4, segs, true, (ri, ci) => {
+      const a = (ci / segs) * Math.PI * 2;
+      const wob = 0.12 * noise2(a * 2.3, 0, seed + 8);
+      const rad = [0, 0.7, 1.05 + wob, 1.55 + wob * 2][ri];
+      return { p: [Math.sin(a) * rad, 0.025, Math.cos(a) * rad], u: Math.sin(a) * rad, v: Math.cos(a) * rad, eb: [1, 1, 0.8, 0][ri] };
+    }, (p) => [p[0], p[1] - 1, p[2]], () => [0, 0, 0]);
+    const ground = (name: string, cz: number, r0: number, r1: number, strength: number): void => {
+      D.begin(name, { layer: KL.turf, kind: KIND.trample });
+      surface(D, 3, segs, true, (ri, ci) => {
+        const a = (ci / segs) * Math.PI * 2;
+        const wob = 0.25 * noise2(a * 1.7, cz, seed + 4);
+        const rad = [r0, (r0 + r1) / 2, r1 + wob][ri];
+        return { p: [Math.sin(a) * rad, 0.02, cz + Math.cos(a) * rad], u: Math.sin(a) * rad, v: cz + Math.cos(a) * rad, eb: [strength, strength, 0][ri] };
+      }, (p) => [p[0], p[1] - 1, p[2]], () => [0, 0, cz]);
+    };
+    ground('fire ground', 0, 1.45, 3.3, 0.75);
+    ground('dance ground', CL.danceZ / 100, 0.01, CL.danceR / 100 + 0.8, 0.9);
+  }
+  return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke: [], flames: [], hearth: [0, 0.4, 0] };
+}
+
+/** A rough standing stone: rows up its height, an oval section with noise, a rounded top. Returns its inner face. */
+function standingStone(O: Builder, at: V3, inward: V3, h: number, w: number, t: number, seed: number, L: LodOpts): (s: number, y: number) => { p: V3; n: V3 } {
+  const side = norm(cross([0, 1, 0], inward));
+  const sink = 0.28;
+  const rows = [12, 8, 6, 4][L.lod];
+  const cols = [20, 14, 10, 6][L.lod];
+  const lean = (rng(seed)() - 0.5) * 0.08;
+  const sec = (y: number): number => {
+    const k = y / h;
+    const top = k > 0.8 ? Math.sqrt(Math.max(0, 1 - ((k - 0.8) / 0.2) ** 2)) : 1;
+    return (1 - 0.22 * k) * (0.15 + 0.85 * top);
+  };
+  const noiseAt = (c: number, y: number): number => 1 + 0.1 * noise2(c * 2.1 + seed, y * 1.4, seed) + 0.04 * noise2(c * 6.3, y * 5.1, seed + 3);
+  const point = (c: number, y: number): V3 => {
+    const k = sec(y) * noiseAt(c, y);
+    return add(add(at, [0, y, 0]), add(mul(side, Math.cos(c) * w * k + lean * y), mul(inward, Math.sin(c) * t * k)));
+  };
+  O.begin('standing stone', { layer: KL.stone, kind: KIND.solid, grounded: true, sink, tint: [1.02, 1.02, 0.98] });
+  const from = O.count;
+  surface(O, rows + 1, cols, true, (ri, ci) => {
+    const y = -sink + ((h + sink) * ri) / rows;
+    const c = (ci / cols) * Math.PI * 2;
+    return { p: point(c, Math.min(h, y)), u: (c * (w + t)) / 2, v: y };
+  }, (p) => [at[0], p[1], at[2]], () => at);
+  // Lichen and weathering: lighter, greener patches; darker towards the ground.
+  O.retint(from, (p, _n, tt) => {
+    const li = Math.max(0, noise2(p[0] * 3.1 + p[2] * 2.3, p[1] * 2.7, seed + 5) - 0.55) * 1.6;
+    const low = Math.max(0, 0.35 - p[1]) * 1.2;
+    return [tt[0] * (1 + li * 0.15 - low), tt[1] * (1 + li * 0.25 - low), tt[2] * (1 - li * 0.1 - low)];
+  });
+  // The inner face at lateral offset s (m) and height y: the surface point and its outward direction.
+  return (s: number, y: number) => {
+    const cc = Math.acos(Math.max(-1, Math.min(1, s / (w * sec(y)))));
+    return { p: point(cc, y), n: inward };
+  };
+}
+
+/** A flat spiral of glowing groove laid on a surface: centre (s0, y0) on face(), turns, outer radius (m). */
+function spiralGroove(O: Builder, face: (s: number, y: number) => { p: V3; n: V3 }, s0: number, y0: number, turns: number, rOut: number, seed: number, strength: number, sides: number): void {
+  O.begin('spirit spiral', { layer: KL.stone, kind: KIND.spirit, tint: [0.55, 0.16, 0.08], extraB: strength });
+  const n = Math.round(turns * 18);
+  const pts: V3[] = [];
+  for (let k = 0; k <= n; k++) {
+    const t = k / n;
+    const a = t * turns * Math.PI * 2 + seed;
+    const rr = 0.02 + (rOut - 0.02) * t;
+    const f = face(s0 + Math.cos(a) * rr, y0 + Math.sin(a) * rr);
+    pts.push(add(f.p, mul(f.n, 0.004)));
+  }
+  tube(O, pts, pts.map(() => 0.013), sides, pts[0]);
+}
+
+/** The Spirit Circle (3 x 3 cells): a horseshoe of standing stones with carved spirals, the totem at the back. */
+function buildCircle(L: LodOpts, seed: number): HutModel {
+  const parts: PartInfo[] = [];
+  const O = new Builder(parts), C = new Builder(parts), D = new Builder(parts);
+  const SL = CIRCLE_LAYOUT;
+  const step = Math.PI / 30;
+  const stones = circleStones();
+  const tops: V3[] = [];
+  stones.forEach((s, k) => {
+    const a = s.a * step;
+    const at: V3 = [s.x / 100, 0, s.z / 100];
+    const inward: V3 = [-Math.sin(a), 0, -Math.cos(a)];
+    const r = rng(seed + k * 17);
+    const h = s.h / 100, w = 0.42 + r() * 0.12, t = 0.24 + r() * 0.06;
+    const face = standingStone(O, at, inward, h, w, t, seed + 300 + k, L);
+    tops.push([at[0], h - 0.15, at[2]]);
+    if (L.lod <= 1) spiralGroove(O, face, (r() - 0.5) * 0.1, h * (0.5 + r() * 0.1), 2.3, 0.2 + r() * 0.04, k * 1.3, 0.22, L.lod === 0 ? 4 : 3);
+  });
+  // The totem at the back: a carved pole, the tribe animal (a bison head with horns) on top, a mask below it,
+  // grooves that glow turquoise, rope bands, streamers.
+  const tp: V3 = [Math.sin(SL.totemA * step) * (SL.totemR / 100), 0, Math.cos(SL.totemA * step) * (SL.totemR / 100)];
+  const H = 4.1;
+  const rad = (y: number): number => 0.27 - 0.035 * (y / H);
+  O.begin('totem pole', { layer: KL.carved, kind: KIND.carved, grounded: true, sink: 0.3, tint: [0.9, 0.82, 0.72] });
+  const polePts: V3[] = [];
+  for (let k = 0; k <= 8; k++) polePts.push(add(tp, [0, -0.3 + ((H + 0.3) * k) / 8, 0]));
+  tube(O, polePts, polePts.map((p) => rad(p[1])), L.sides + 5, tp, true, 1, 0, seed);
+  const front: V3 = [0, 0, 1];
+  // A point on the pole's front: lateral s (m along the surface), height y.
+  const poleFace = (s: number, y: number): { p: V3; n: V3 } => {
+    const r0 = rad(y);
+    const ang = s / r0;
+    const n: V3 = [Math.sin(ang), 0, Math.cos(ang)];
+    return { p: add(add(tp, [0, y, 0]), mul(n, r0)), n };
+  };
+  for (const y of [1.0, 2.25, 3.25]) {
+    O.begin('totem band', { layer: KL.rope, kind: KIND.solid });
+    lashing(O, add(tp, [0, y, 0]), [0, 1, 0], rad(y), 0.1, L.sides + 3);
+  }
+  // The mask: a broad oval face standing out from the pole, brow and nose ridges, glowing eyes.
+  const maskC = add(tp, [0, 2.72, rad(2.72) * 0.75]);
+  O.begin('totem mask', { layer: KL.carved, kind: KIND.carved, tint: [0.95, 0.86, 0.74] });
+  stone(O, maskC, 0.27, 0.36, 0.13, seed + 401, L.lod <= 1 ? 1 : 0, 0);
+  O.begin('totem brow', { layer: KL.carved, kind: KIND.carved, tint: [0.85, 0.76, 0.66] });
+  stone(O, add(maskC, [0, 0.12, 0.1]), 0.24, 0.05, 0.05, seed + 402, 0, 0);
+  stone(O, add(maskC, [0, -0.06, 0.12]), 0.05, 0.12, 0.06, seed + 403, 0, 0);
+  for (const sx of [-1, 1]) {
+    O.begin('totem eye', { layer: KL.stone, kind: KIND.spirit, tint: [0.05, 0.08, 0.08], extraB: 1 });
+    stone(O, add(maskC, [sx * 0.11, 0.04, 0.11]), 0.06, 0.025, 0.025, seed + 404 + sx, 0, 0);
+  }
+  // The bison head: skull and muzzle carved from the pole's top, long horns, glowing eyes and grooves.
+  const headC = add(tp, [0, 3.78, 0.08]);
+  O.begin('totem bison', { layer: KL.carved, kind: KIND.carved, tint: [0.92, 0.84, 0.72] });
+  stone(O, headC, 0.34, 0.33, 0.3, seed + 410, L.lod <= 1 ? 1 : 0, 0);
+  stone(O, add(headC, [0, -0.2, 0.24]), 0.2, 0.2, 0.2, seed + 411, L.lod <= 1 ? 1 : 0, 0);
+  for (const sx of [-1, 1]) {
+    O.begin('totem horn', { layer: KL.daub, kind: KIND.solid, tint: [1.15, 1.06, 0.9] });
+    const hp: V3[] = [];
+    for (let k = 0; k <= 6; k++) {
+      const t = k / 6;
+      hp.push(add(headC, [sx * (0.28 + 0.42 * t), 0.1 + 0.36 * t * t, 0.05 - 0.1 * t]));
+    }
+    tube(O, hp, hp.map((_, k) => 0.085 - 0.07 * (k / 6)), L.sides + 1, headC);
+    O.begin('totem bison eye', { layer: KL.stone, kind: KIND.spirit, tint: [0.05, 0.08, 0.08], extraB: 1 });
+    stone(O, add(headC, [sx * 0.17, 0.02, 0.27]), 0.035, 0.03, 0.025, seed + 420 + sx, 0, 0);
+  }
+  if (L.lod <= 2) {
+    // Glowing grooves: down from the bison's eyes, a spiral under the mask, a zigzag lower down.
+    for (const sx of [-1, 1]) {
+      O.begin('spirit groove', { layer: KL.stone, kind: KIND.spirit, tint: [0.06, 0.1, 0.1], extraB: 1 });
+      const g: V3[] = [];
+      for (let k = 0; k <= 6; k++) g.push(add(headC, [sx * (0.17 + 0.03 * Math.sin(k)), -0.06 - 0.08 * k, 0.27 - 0.02 * k]));
+      tube(O, g, g.map(() => 0.016), Math.max(3, L.sides - 1), headC);
+    }
+    spiralGroove(O, poleFace, 0, 1.95, 2.2, 0.19, 0.4, 1, Math.max(3, L.sides - 1));
+    O.begin('spirit zigzag', { layer: KL.stone, kind: KIND.spirit, tint: [0.06, 0.1, 0.1], extraB: 0.8 });
+    const z: V3[] = [];
+    for (let k = 0; k <= 8; k++) {
+      const f = poleFace((k % 2 ? 0.09 : -0.09), 1.55 - k * 0.07);
+      z.push(add(f.p, mul(f.n, 0.004)));
+    }
+    tube(O, z, z.map(() => 0.014), Math.max(3, L.sides - 1), z[0]);
+  }
+  if (L.lod <= 1) {
+    // Streamers from the horns, rope swags to the two nearest stones with tassels; an offering bowl and a skull.
+    for (const sx of [-1, 1]) {
+      C.begin('totem streamer', { layer: KL.hide, kind: KIND.cloth });
+      const at = add(headC, [sx * 0.55, 0.2, 0.02]);
+      panel(C, add(at, [-0.04, 0, 0]), add(at, [0.04, 0, 0]), 0.75, 1, 5, 0.0, 0.02, seed + 430 + sx, front);
+    }
+    const pair = [stones.length / 2 - 1, stones.length / 2].map((k) => tops[k]);
+    for (const top of pair) {
+      O.begin('rope swag', { layer: KL.rope, kind: KIND.solid });
+      const a0 = add(tp, [Math.sign(top[0]) * rad(3.0), 3.0, 0]);
+      const pts: V3[] = [];
+      for (let k = 0; k <= 10; k++) {
+        const t = k / 10;
+        const p = lerp3(a0, top, t);
+        pts.push(add(p, [0, -0.45 * Math.sin(t * Math.PI), 0]));
+      }
+      tube(O, pts, pts.map(() => 0.018), 4, a0);
+      for (let k = 2; k <= 8; k += 2) {
+        C.begin('swag tassel', { layer: KL.hide, kind: KIND.cloth });
+        const p = pts[k];
+        panel(C, add(p, [-0.035, 0, 0]), add(p, [0.035, 0, 0]), 0.3, 1, 3, 0, 0.01, seed + 440 + k, front);
+      }
+    }
+    pot(O, add(tp, [0.15, 0, 0.62]), 0.1, 0.19, seed + 450, -1, L.seg(16));
+    for (let k = 0; k < 5; k++) {
+      O.begin('offering stone', { layer: KL.stone, kind: KIND.spirit, tint: [0.25, 0.62, 0.58], extraB: 0.45 });
+      const rr = rng(seed + 460 + k);
+      stone(O, add(tp, [0.15 + (rr() - 0.5) * 0.18, 0.1, 0.62 + (rr() - 0.5) * 0.18]), 0.035, 0.028, 0.035, seed + 470 + k, 0, rr() * 3);
+    }
+    skull(O, add(tp, [-0.42, 0.1, 0.55]), [0.4, 0, 1], 0.9, -1, 0);
+  }
+  // Bare packed earth inside.
+  if (L.lod <= 2) {
+    const segs = L.seg(28);
+    D.begin('circle ground', { layer: KL.turf, kind: KIND.trample });
+    surface(D, 3, segs, true, (ri, ci) => {
+      const a = (ci / segs) * Math.PI * 2;
+      const wob = 0.3 * noise2(a * 1.9, 0, seed + 6);
+      const rr = [0.01, 2.4, 3.9 + wob][ri];
+      return { p: [Math.sin(a) * rr, 0.02, Math.cos(a) * rr], u: Math.sin(a) * rr, v: Math.cos(a) * rr, eb: [0.6, 0.6, 0][ri] };
+    }, (p) => [p[0], p[1] - 1, p[2]], () => [0, 0, 0]);
+  }
+  return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke: [], flames: [], hearth: [tp[0], 2.0, tp[2] + 0.5] };
+}
+
+/** Step 9a: the progress step per log on the woodpile (each log settles in on its own as it arrives). */
+export const WOODPILE_STEP = 0.04;
+/** Step 9a: the shown progress for a woodpile count (the kit reveals log n at n x WOODPILE_STEP). */
+export const woodpileProgress = (logs: number): number => Math.max(0, logs * WOODPILE_STEP - 0.004);
+
+/**
+ * Step 9a: the village woodpile (2 x 1 cells): two log racks side by side across the plot, each a pair of sleepers
+ * and end stakes, filled in neat layers (12, 11, 10, 10, 9, 8: 60 logs a stack) as logs arrive. Logs lie front to
+ * back, their cut ends towards the village. Every log is a part revealed at its own progress (WOODPILE_STEP each).
+ */
+function buildWoodpile(L: LodOpts, seed: number): HutModel {
+  const parts: PartInfo[] = [];
+  const O = new Builder(parts), C = new Builder(parts), D = new Builder(parts);
+  const r = rng(seed);
+  const rows = [12, 11, 10, 10, 9, 8];
+  const logR = 0.085, logLen = 1.25;
+  let n = 0;
+  for (const sx of [-1.45, 1.45]) {
+    // Sleepers on the ground (front and back) and four end stakes: the empty rack.
+    O.begin('woodpile sleepers', { layer: KL.wood, kind: KIND.solid, grounded: true, sink: 0.04, tint: [0.7, 0.62, 0.55] });
+    for (const z of [-0.42, 0.42]) tube(O, [[sx - 1.25, 0.05, z], [sx, 0.06, z], [sx + 1.25, 0.05, z]], [0.06, 0.065, 0.06], L.sides, [sx, 0, z], true, 1, 0.1, seed + 3);
+    O.begin('woodpile stakes', { layer: KL.wood, kind: KIND.solid, grounded: true, sink: 0.12, tint: [0.75, 0.68, 0.6] });
+    for (const ex of [-1.2, 1.2]) for (const z of [-0.42, 0.42]) tube(O, [[sx + ex, -0.1, z], [sx + ex + (r() - 0.5) * 0.04, 1.05, z + (r() - 0.5) * 0.04]], [0.045, 0.035], L.sides, [sx + ex, 0, z], true);
+    let y = 0.11 + logR;
+    for (let row = 0; row < rows.length; row++) {
+      const count = rows[row];
+      // Each layer sits in the hollows of the one below (centred: a layer of one less shifts half a log).
+      for (let k = 0; k < count; k++) {
+        const x = sx + (k - (count - 1) / 2) * logR * 2.08 + (r() - 0.5) * 0.012;
+        const len = logLen * (0.92 + r() * 0.14);
+        const shift = (r() - 0.5) * 0.1;
+        const rr = logR * (0.88 + r() * 0.24);
+        const birch = r() < 0.35;
+        O.begin(`woodpile log ${n}`, { layer: birch ? KL.birchbark : KL.pinebark, kind: KIND.solid, tIn: n * WOODPILE_STEP, tint: [0.85 + r() * 0.2, 0.85 + r() * 0.2, 0.85 + r() * 0.2] });
+        const a: V3 = [x, y, -len / 2 + shift], b: V3 = [x + (r() - 0.5) * 0.02, y, len / 2 + shift];
+        tube(O, [a, lerp3(a, b, 0.5), b], [rr, rr * 1.02, rr * 0.97], L.sides, [x, y - rr, shift], true, 1, 0.1, seed + 100 + n);
+        n++;
+      }
+      y += logR * 1.78;
+    }
+  }
+  return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke: [], flames: [], hearth: [0, 0.5, 0] };
+}
+
+/** Step 9b: logs a site's pile shows at most (the most a stage of any size needs on site at once, and then some). */
+export const SITEPILE_LOGS = 6;
+
+/**
+ * Step 9b: the logs lying on a Hut site, beside the plot: dropped in a loose heap (3, 2, 1) as they are carried in,
+ * the bottom row first, and taken from the top as the stages use them. Each log is revealed at its own progress
+ * (WOODPILE_STEP each, as the woodpile). Logs lie along the plot's long side (local z).
+ */
+function buildSitePile(L: LodOpts, seed: number): HutModel {
+  const parts: PartInfo[] = [];
+  const O = new Builder(parts), C = new Builder(parts), D = new Builder(parts);
+  const r = rng(seed);
+  const rows = [3, 2, 1];
+  const logR = 0.085;
+  let n = 0, y = logR * 0.55;
+  for (let row = 0; row < rows.length; row++) {
+    const count = rows[row];
+    for (let k = 0; k < count; k++) {
+      const x = (k - (count - 1) / 2) * logR * 2.1 + (r() - 0.5) * 0.03;
+      const len = 1.5 * (0.88 + r() * 0.2);
+      const shift = (r() - 0.5) * 0.18;
+      const rr = logR * (0.88 + r() * 0.24);
+      const birch = r() < 0.35;
+      // Dropped, not stacked: each log a little askew.
+      const skew = (r() - 0.5) * 0.12;
+      O.begin(`site log ${n}`, { layer: birch ? KL.birchbark : KL.pinebark, kind: KIND.solid, tIn: n * WOODPILE_STEP, grounded: row === 0, tint: [0.85 + r() * 0.2, 0.85 + r() * 0.2, 0.85 + r() * 0.2] });
+      const a: V3 = [x - skew * len * 0.5, y, -len / 2 + shift], b: V3 = [x + skew * len * 0.5, y + (r() - 0.5) * 0.03, len / 2 + shift];
+      tube(O, [a, lerp3(a, b, 0.5), b], [rr, rr * 1.02, rr * 0.97], L.sides, [x, y - rr, shift], true, 1, 0.1, seed + 100 + n);
+      n++;
+    }
+    y += logR * 1.75;
+  }
+  return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke: [], flames: [], hearth: [0, 0.5, 0] };
+}
+
 /** All Hut models: [model][lod]. Seeded so the same seed gives the same kit. */
 export function buildHutModels(seed = 6): HutModel[][] {
   const out: HutModel[][] = [];
-  for (const m of [0, 1, 2]) {
+  for (let m = 0; m < MODEL_NAMES.length; m++) {
     const row: HutModel[] = [];
     for (let lod = 0; lod < LODS; lod++) {
       const L = lodOpts(lod);
-      row.push(m === 0 ? buildSmall(L, seed) : m === 1 ? buildAnnex(L, seed + 1) : buildLarge(L, seed + 2));
+      const builders = [buildSmall, buildAnnex, buildLarge, buildCampfire, buildCircle, buildWoodpile, buildSitePile, buildShieldLodge, buildEmberLodge, buildTruthLodge, buildShadeLodge];
+      row.push(builders[m](L, seed + m));
     }
     out.push(row);
   }

@@ -3,14 +3,24 @@ import { World, TICK_MS, DEFAULT_SEED } from './sim';
 import { createRenderer } from './render/gpu';
 import * as THREE from 'three/webgpu';
 import { aimLight, buildScene } from './render/scene';
-import { Atmosphere } from './render/atmosphereGpu';
-import { Sea, bakeHeightCube, lakeField } from './render/sea';
+import { Atmosphere, mistU } from './render/atmosphereGpu';
+import { Sea, bakeHeightCube, lakeField, rebakeHeightCube } from './render/sea';
+import { SpellView } from './render/spellView';
+import { SpellGhost } from './render/spellGhost';
+import { SpellInput } from './input/spells';
+import { spellSpots } from './render/spellSpots';
+import { SPELL_NAMES } from './sim/spells';
 import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighting';
-import { PostChain, type Effects } from './render/post';
-import { DAY_SECONDS, DEFAULT_HOUR, moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type V3 } from './render/timeOfDay';
+import { FireLights, FireShadow, type FireSource } from './render/fireLight';
+import { CampfireFx } from './render/campfireFx';
+import { PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
+import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
+import { moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type V3 } from './render/timeOfDay';
 import { GameCamera, type ViewSpec } from './render/camera';
 import { settings, saveSettings } from './ui/settings';
 import { KinView, loadKin } from './render/kin';
+import { loadPeople, PeopleView, staffTextures } from './render/people';
+import { SpiritStaffs } from './render/staff';
 import { CallerView, loadCaller } from './render/caller';
 import { kinLook } from './render/kinLook';
 import { UnitPanel, type UnitViewState } from './ui/unitPanel';
@@ -18,10 +28,19 @@ import { SPHERE_UNITS } from './sim/cube';
 import { setVillages, villageCount, villageDir } from './render/villages';
 import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet';
 import { CUTOUT_LAYER, TreeView } from './render/trees';
+import { FellView } from './render/felling';
+import { OrderMarkers } from './render/orderMarkers';
+import { OrderInput, PLAYER_VILLAGE, type OrderMode } from './input/orders';
+import { BuildInput, kinDoing, siteName } from './input/buildMode';
+import { SettingsMenu } from './ui/settingsMenu';
+import { Portrait } from './render/portrait';
+import { DummyView } from './render/dummies';
+import { T_FALLEN } from './sim/wood';
+import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, isKinBuilt, isLodge } from './sim/buildings';
 import { Groundcover, loadPlantTextures } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
-import { MAT, forestMask, materialWeights, numOps, villageMask } from './render/groundRules';
+import { MAT, forestMask, materialWeights, numOps, villageMask, buildingSites, earthMask } from './render/groundRules';
 import { GRID_N } from './sim/planetConstants';
 import { TerrainView } from './render/terrain';
 import { loadTerrainTextures } from './render/terrainTextures';
@@ -31,7 +50,7 @@ import { Overlay } from './ui/overlay';
 import { showGpuBadge } from './ui/gpuBadge';
 import { showVersion } from './ui/version';
 import { BuildingView, SHADOW_LAYER } from './render/buildings';
-import { CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, type Unit } from './sim/units';
+import { CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, type Unit } from './sim/units';
 import type { Building } from './sim/buildings';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, spawnHuts, toNextStage } from './render/hutGame';
 import { BuildingPanel, type HutViewState } from './ui/buildingPanel';
@@ -80,7 +99,15 @@ async function boot(): Promise<void> {
   const csm = setupSunShadows(sun);
   const home = villageDir(0).toArray() as V3;
   const timeParam = params.get('time');
-  const day = { hour: timeParam === null ? DEFAULT_HOUR : wrapHour(Number(timeParam)), running: false };
+  // Step 8: the time of day is the rules' clock (World.clock); the renderer follows it (between ticks too). Setting it
+  // goes through a command; until that runs, the hour asked for is shown.
+  const day = { hour: timeParam === null ? CLOCK.start / 3600 : wrapHour(Number(timeParam)), evening: false, pending: 0 };
+  const setClock = (hours: number, rate: number = world.clock.rate): void => {
+    day.hour = wrapHour(hours);
+    world.issue({ kind: 'clock', s: Math.round(day.hour * 3600) % DAY_S, rate });
+    day.pending = world.tick + 1;
+  };
+  if (timeParam !== null) setClock(day.hour, 0);
   const sunV = new THREE.Vector3();
   const moonV = new THREE.Vector3();
   const pole = new THREE.Vector3(...poleAxis(home));
@@ -119,7 +146,9 @@ async function boot(): Promise<void> {
   scene.add(rocks.group);
   console.info('[rocks]', world.boulders.count, 'boulders from the rules');
   // Buildings (step 6b): the rules' building list drawn with the code-built kit; trampled ground round each plot.
-  budget.register('Buildings', 1.0);
+  // Step 10a: 1.5 ms for about 80 buildings (the lodges with them).
+  budget.register('Buildings', 1.5);
+  budget.register('Ground redo', 1.0);
   const kitTextures = await loadTerrainTextures(renderer, software, 'kit');
   const huts = new BuildingView(kitTextures);
   scene.add(huts.group);
@@ -127,6 +156,11 @@ async function boot(): Promise<void> {
   scene.add(ghost.mesh);
   const villageList = Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray());
   let layoutSeen = 0;
+  // Step 9b: plots levelled step by step by their builders: the ground is redone at most every 1.5 s, round those plots.
+  let editsSeen = 0, groundAt = 0, birthSeen = 0, groundBooted = false;
+  const birthAt = new THREE.Vector3();
+  const spotById = new Map<number, { x: number; y: number; z: number; r: number }>();
+  const groundRedoLog: { ms: number; region: boolean; layout: boolean; spots?: number; t: number }[] = [];
   const hutsParam = params.get('huts');
   if (hutsParam !== null || viewerScene === 'village') console.info('[huts] spawned', spawnHuts(world, hutsParam !== null ? Number(hutsParam) | 0 : 40));
   const edgeParam = params.get('edge');
@@ -139,14 +173,103 @@ async function boot(): Promise<void> {
   const kinAssets = await loadKin(renderer, software);
   const kin = new KinView(kinAssets, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(kin.group);
-  if (standInCount > 0) world.issue({ kind: 'spawnKin', village: 0, count: standInCount, wander: true });
+  // Step 13a: the new people (MetaHuman Kin and the first three warriors), from the private people data.
+  budget.register('people-crowd', 0.8);
+  budget.register('people-near', 0.2);
+  budget.register('people-props', 0.5);
+  const people = new PeopleView(await loadPeople());
+  kin.group.add(people.group);
+  kin.setPeople(people);
+  // Step 9b: the match start (default): village 0 has its Spirit Circle, Campfire, woodpile, 3 small Huts, 12 Kin and
+  // 5 wood; the other stand-ins live in the other villages. ?start=showcase keeps the old full village 0.
+  const startMode = viewMode || unitView ? 'showcase' : params.get('start') === 'showcase' ? 'showcase' : 'match';
+  if (startMode === 'match') {
+    const own = Math.min(12, standInCount);
+    world.issue({ kind: 'setupVillage', village: 0, huts: own > 0 ? 3 : 0, kin: own, wood: 5 });
+    const others = Math.max(1, world.terrain.villages.length - 1);
+    const rest = standInCount - own;
+    for (let v = 1; v <= others && rest > 0; v++) {
+      const n = Math.trunc(rest / others) + (v <= rest % others ? 1 : 0);
+      if (n > 0) world.issue({ kind: 'spawnKin', village: v % world.terrain.villages.length, count: n, wander: true });
+    }
+  } else if (standInCount > 0) world.issue({ kind: 'spawnKin', village: 0, count: standInCount, wander: true });
+  // Step 9a: felled trees (the fall, the trunk lying and cut log by log, stumps, saplings), from the rules' wood state.
+  budget.register('Felling', 0.3);
+  budget.register('Orders', 0.15);
+  const fell = new FellView(trees, kin.fx, (x, y, z) => heightField.groundDir(x, y, z));
+  // Step 10b: straw practice dummies (debug U), shaken by blows and charred by fireballs.
+  budget.register('Dummies', 0.1);
+  const dummies = new DummyView(kin.fire, kin.fx, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(dummies.mesh);
+  scene.add(fell.group);
+  // Step 9a: order markers (an ordered tree's ring, the queued orders while Shift is held).
+  const orderMarkers = new OrderMarkers(trees, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(orderMarkers.group);
+  kin.treeFallen = (t) => world.woods.state[t] === T_FALLEN;
   // Step 7d: the Spiritcallers, one per tribe (?callers=N, 0 hides; by default four with any Kin).
   budget.register('Spiritcaller', 0.5);
   budget.register('Spirit light', 0.3);
   // Step 7e: fire (palm flames, fireballs, ground fires; CPU), inside the Units time too.
   budget.register('Fire', 0.3);
+  // Step 8: the shared fire light (every campfire, Hut door, flame and spirit light in one list) and real shadows
+  // from the nearest campfire.
+  budget.register('Fire light', 1.0);
+  budget.register('Fire shadow', 1.0);
+  const fireLights = new FireLights();
+  const fireShadow = new FireShadow(Number(params.get('fireshadow') ?? 512) || 512);
+  scene.add(fireLights, fireShadow.light);
+  const fireSrc: FireSource[] = [];
+  const fireIdx: number[] = [];
+  const fireOn = { light: params.get('firelight') !== '0', shadow: params.get('fireshadow') !== '0', mist: params.get('mist') !== '0', shimmer: true };
+  /** Each campfire's fuel (render only): 1 = a good fire; logs (the L key) push it up, it burns down to embers. */
+  const fuel = new Map<number, number>();
+  const fuelOf = (key: number): number => fuel.get(key) ?? 1;
+  // Step 8: flames, sparks, smoke and spirit motes over the campfires and the Spirit Circles.
+  budget.register('Effects', 0.6);
+  const campFx = new CampfireFx();
+  scene.add(campFx.group);
+  {
+    // Fireflies: by trees on low ground with water within a few metres (the shore, lakes), spread out, nearest the
+    // villages first.
+    const spots: { x: number; y: number; z: number; v: number }[] = [];
+    const t = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Vector3();
+    for (let k = 0; k < trees.total; k += 3) {
+      const p = trees.treeAt(k).pos;
+      t.set(p[0], p[1], p[2]);
+      const d = t.clone().normalize();
+      const h = heightField.groundDir(d.x, d.y, d.z);
+      if (h < 0.3 || h > 4) continue;
+      a.set(1, 0, 0).cross(d).normalize();
+      b.crossVectors(d, a);
+      let wet = false;
+      for (let s = 0; s < 8 && !wet; s++) {
+        const ang = (s / 8) * Math.PI * 2;
+        q.copy(d).addScaledVector(a, (Math.cos(ang) * 7) / R).addScaledVector(b, (Math.sin(ang) * 7) / R).normalize();
+        if (heightField.groundDir(q.x, q.y, q.z) < -0.2) wet = true;
+      }
+      if (!wet) continue;
+      let v = -2;
+      for (const vd of villageList) v = Math.max(v, vd[0] * d.x + vd[1] * d.y + vd[2] * d.z);
+      spots.push({ x: d.x * (R + h), y: d.y * (R + h), z: d.z * (R + h), v });
+    }
+    spots.sort((x, y) => y.v - x.v);
+    const keep: typeof spots = [];
+    for (const s of spots) if (keep.length < 24 && keep.every((o) => Math.hypot(o.x - s.x, o.y - s.y, o.z - s.z) > 25)) keep.push(s);
+    campFx.setFireflySpots(keep);
+  }
+  /** Step 13b, tools: the new Spiritcallers' draws on or off (to measure them). */
+  const spiritShow: { people: boolean; staffs: THREE.Object3D | null } = { people: true, staffs: null };
   const callers = new CallerView(await loadCaller(renderer, kinAssets, software), (x, y, z) => heightField.groundDir(x, y, z), params.get('spiritlights') === '0' ? 0 : undefined);
   scene.add(callers.group, callers.lightGroup);
+  // Step 13b: the new Spiritcaller (the KinWoman in her tribe's mask and headdress, her spirit staff), drawn with the people.
+  {
+    const staffs = new SpiritStaffs(await staffTextures());
+    scene.add(staffs.group);
+    callers.setPeople(people, staffs);
+    kin.morePeople = (v) => { if (spiritShow.people) callers.drawPeople(v); };
+    spiritShow.staffs = staffs.group;
+    budget.register('spiritcaller-people', 0.2);
+  }
   const callerParam = params.get('callers');
   const callerCount = callerParam === null ? (standInCount > 0 && !unitView ? 4 : 0) : Math.max(0, Number(callerParam) | 0);
   for (let v = 0; v < Math.min(4, callerCount); v++) world.issue({ kind: 'spawnCaller', village: v });
@@ -163,14 +286,28 @@ async function boot(): Promise<void> {
   /** Step 7e: the selected trained Kin (warriors and Wanderers). */
   const warriorSelected = (): Unit[] => world.units.list.filter((u) => u.role > 0 && kin.selected.has(u.id));
   // CPU time of the rules' steering (inside the tick) and of the animation, for the speed check.
-  const unitTimes = { steerMs: 0, steerTicks: 0, animMs: 0 };
+  const unitTimes = { steerMs: 0, steerTicks: 0, animMs: 0, steerWorstMs: 0, pathMs: 0, pathWorstMs: 0 };
+  /** Step 9b: the whole rules tick (CPU), for the perf tools: total, count and worst. */
+  const ruleTimes = { ms: 0, n: 0, worst: 0 };
   {
+    // Step 9a: the pathfinding's share of the tick (its searches, within their per-tick budget).
+    const paths = world.units.paths;
+    const pstep = paths.step.bind(paths);
+    paths.step = () => {
+      const t = performance.now();
+      pstep();
+      const ms = performance.now() - t;
+      unitTimes.pathMs += ms;
+      if (ms > unitTimes.pathWorstMs) unitTimes.pathWorstMs = ms;
+    };
     const step = world.units.step.bind(world.units);
     world.units.step = () => {
       const t = performance.now();
       step();
-      unitTimes.steerMs += performance.now() - t;
+      const ms = performance.now() - t;
+      unitTimes.steerMs += ms;
       unitTimes.steerTicks++;
+      if (ms > unitTimes.steerWorstMs) unitTimes.steerWorstMs = ms;
     };
   }
   const post = new PostChain(renderer, scene, cam.camera);
@@ -217,6 +354,7 @@ async function boot(): Promise<void> {
   };
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    if (!debugKeys()) return; // step 9a: the debug keys wait behind ` (H, C, S and the digits are the orders now)
     if (e.code === 'KeyB' && !viewMode) {
       placing = !placing;
       help.style.display = placing ? '' : 'none';
@@ -231,18 +369,108 @@ async function boot(): Promise<void> {
       else world.issue({ kind: 'burn', id: b.id });
     }
   });
-  // Step 7b, Kin orders: left-drag box-selects (a click picks one; middle-drag still grabs the land), right-click
-  // sends the selected Kin there (they jog and arrive as a loose cluster), C toggles carrying, R sends them on a task
-  // run (step 7b2: a jog to a place in their village 15-30 m away, then back to village life; a stand-in for 7c's work trips).
+  // Step 7b / 9a, commanding Kin: left-click or left-drag selects (a box), double-click selects all your Kin on screen,
+  // right-click a tree = Chop, the ground = Move (Shift queues); the order input (src/input/orders.ts) does the rest.
+  // In debug mode (` toggles, or ?debug=1) any unit can be selected and the 7b-8 debug keys work (C carry, R task run,
+  // digits actions, B/N/G/H/J huts, X blast, the Spiritcaller's and warriors' keys).
   if (!viewMode && !unitView) cam.leftGrabs = false;
+  const debugLabel = document.createElement('div');
+  debugLabel.className = 'debug-keys';
+  debugLabel.textContent = 'debug keys on (` to turn off)';
+  document.body.appendChild(debugLabel);
+  const orders = new OrderInput(world, kin, cam, trees, orderMarkers, renderer.domElement, params.get('debug') === '1' || viewMode || unitView, (on) => {
+    debugLabel.style.display = on ? '' : 'none';
+  });
+  debugLabel.style.display = orders.debug && !viewMode && !unitView ? '' : 'none';
+  if (viewMode || unitView) orders.hud.root.style.display = 'none';
+  // Step 9b: building with the Kin (build bar, plot ghost, the selected Hut's ring and panel) and the settings menu.
+  const hutRing = new PlacementGhost(heightField, 0.85);
+  scene.add(hutRing.mesh);
+  // 13a-fix: the faint ring round the building under the cursor.
+  const hoverRing = new PlacementGhost(heightField, 0.35);
+  scene.add(hoverRing.mesh);
+  const settingsMenu = new SettingsMenu({
+    busy: (on) => world.issue({ kind: 'setBusy', village: PLAYER_VILLAGE, on }),
+    edge: (on) => (cam.edgeScroll = on),
+    fullscreen: () => {
+      // Full screen with the keyboard held: Chrome then passes Ctrl+1-9 to the page (in a window it keeps them).
+      const kb = (navigator as unknown as { keyboard?: { lock?: (codes?: string[]) => Promise<void> } }).keyboard;
+      const codes = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'KeyW', 'KeyN', 'KeyT'];
+      if (document.fullscreenElement) void document.exitFullscreen();
+      else void document.documentElement.requestFullscreen().then(() => kb?.lock?.(codes)).catch(() => {});
+    },
+  }, cam.edgeScroll);
+  const build = new BuildInput(world, kin, cam, orders, ghost, hutRing, hoverRing, renderer.domElement, settingsMenu);
+  orders.hooks = {
+    hut: () => (build.placing && build.placeType === HUT ? build.stop() : build.startHut()),
+    lodge: (t: number) => (build.placing && build.placeType === t ? build.stop() : build.startHut(t)),
+    placeType: () => build.placeType,
+    settings: () => settingsMenu.show(!settingsMenu.open),
+    siteAt: build.siteAt,
+    placing: () => build.placing,
+    barOpen: () => build.barOpen,
+    doing: (u: Unit) => {
+      const b = world.units.building(u.order === ORDER_TRAIN ? u.lodge : u.site);
+      return kinDoing(u, siteName(b?.type ?? HUT), !!b && !world.units.siteOpen(b) && world.units.repairable(b));
+    },
+    lodgeAt: (x: number, y: number) => build.lodgeAt(x, y),
+    lodgeName: (type: number) => siteName(type).replace(/^the/, 'The'),
+    circleAt: (x: number, y: number) => build.circleAt(x, y),
+    hoverOrder: () => build.hoverOrder,
+    hoverOwn: () => !!build.hover && world.units.villageOfSite(build.hover) === PLAYER_VILLAGE && isKinBuilt(build.hover.type),
+  };
+  if (viewMode || unitView) build.panel.el.style.display = 'none';
+  // Step 12a: casting (the spell bar, aiming, the ghosts) and how the spells look.
+  const spellGhost = new SpellGhost((x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(spellGhost.mesh);
+  const spellInput = new SpellInput(world, cam, kin.selected, spellGhost, orders.hud, () => orders.debug);
+  if (viewMode || unitView) spellInput.bar.el.style.display = 'none';
+  let lakeNow = lake;
+  const spellView = new SpellView({
+    world,
+    ground: (x, y, z) => heightField.groundDir(x, y, z),
+    redoRegion: (face, i0, j0, i1, j1) => {
+      const d = [0, 0, 0];
+      cubeToDir(face, (i0 + i1) / 2, (j0 + j1) / 2, d);
+      const r = Math.hypot(i1 - i0, j1 - j0) * 0.5 * ((Math.PI / 2) * R / GRID_N) + 16;
+      const h = R + heightField.groundDir(d[0], d[1], d[2]);
+      const spot = { x: d[0] * h, y: d[1] * h, z: d[2] * h, r };
+      terrain.refreshRegion(world.buildings.plotPoints, hutSites(world), [spot], face, i0, j0, i1, j1);
+      return spot;
+    },
+    reground: (x, y, z, r) => {
+      trees.reground(x, y, z, r);
+      rocks.reground(x, y, z, r, (a, b, c) => heightField.groundDir(a, b, c));
+    },
+    replant: (x, y, z, r) => {
+      ground.invalidate(x, y, z, r);
+      rocks.invalidate(x, y, z, r);
+    },
+    rebakeSea: (dir, radiusM, lakes) => {
+      if (lakes) {
+        lakeNow = lakeField(world.terrain.heights);
+        return;
+      }
+      rebakeHeightCube(groundCube, (x, y, z) => heightField.groundDir(x, y, z), lakeNow, dir, radiusM);
+    },
+    fire: kin.fire,
+    callers,
+  });
+  budget.register('Spells', 0.6);
+  budget.register('Portrait', 0.3);
+  const portrait = new Portrait(renderer, kin, orders.hud.portrait);
+  void portrait.warm().catch(() => {});
+  function debugKeys(): boolean {
+    return orders.debug;
+  }
   const box = document.createElement('div');
   box.className = 'select-box';
   box.style.cssText = 'position:fixed;border:1px solid rgba(240,225,190,0.9);background:rgba(240,225,190,0.12);pointer-events:none;display:none;z-index:5';
   document.body.appendChild(box);
   const sel = { on: false, x0: 0, y0: 0, rightX: 0, rightY: 0 };
   renderer.domElement.addEventListener('pointerdown', (e) => {
-    if (viewMode || unitView || placing) return;
-    if (e.button === 0) Object.assign(sel, { on: true, x0: e.clientX, y0: e.clientY });
+    if (viewMode || unitView || placing || build.placing) return;
+    if (e.button === 0 && !orders.mode && spellInput.aiming < 0) Object.assign(sel, { on: true, x0: e.clientX, y0: e.clientY });
     if (e.button === 2) Object.assign(sel, { rightX: e.clientX, rightY: e.clientY });
   });
   window.addEventListener('pointermove', (e) => {
@@ -250,38 +478,58 @@ async function boot(): Promise<void> {
     const x = Math.min(sel.x0, e.clientX), y = Math.min(sel.y0, e.clientY);
     Object.assign(box.style, { display: '', left: `${x}px`, top: `${y}px`, width: `${Math.abs(e.clientX - sel.x0)}px`, height: `${Math.abs(e.clientY - sel.y0)}px` });
   });
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (viewMode || unitView || placing || build.placing) return;
+    if (e.button === 0 && orders.mode) {
+      orders.click(e.clientX, e.clientY, e.shiftKey);
+      return;
+    }
+    // Step 12a: aiming a spell: the click casts.
+    if (e.button === 0 && spellInput.click(e.clientX, e.clientY)) return;
+    if (e.button === 2 && Math.hypot(e.clientX - sel.rightX, e.clientY - sel.rightY) < 5 && (spellInput.aiming >= 0 || (spellInput.caster() !== null && !orders.own().length))) {
+      spellInput.rightClick(e.clientX, e.clientY);
+      return;
+    }
+    if (e.button === 0 && sel.on) {
+      sel.on = false;
+      box.style.display = 'none';
+      // Step 12a: your Spiritcaller can be selected (the spell bar); other tribes' only in debug.
+      const pts = [...kin.screenPositions(cam.camera, innerWidth, innerHeight), ...callers.screenPositions(cam.camera, innerWidth, innerHeight)];
+      const x0 = Math.min(sel.x0, e.clientX), x1 = Math.max(sel.x0, e.clientX), y0 = Math.min(sel.y0, e.clientY), y1 = Math.max(sel.y0, e.clientY);
+      // 13a-fix: a click over one of your buildings selects a unit only when it is on the unit itself; else the building.
+      const click = x1 - x0 < 6 && y1 - y0 < 6;
+      const over = click ? build.hutAt(e.clientX, e.clientY) : null;
+      orders.select(pts, x0, y0, x1, y1, e.shiftKey, !!over);
+      // Step 9b: a click on no Kin selects the Hut under it (or nothing).
+      if (click && !kin.selected.size) build.clickEmpty(e.clientX, e.clientY);
+    }
+    // Step 10b: a finished lodge selected: right-click a queued Kin (it leaves the line) or the ground (rally point).
+    if (e.button === 2 && Math.hypot(e.clientX - sel.rightX, e.clientY - sel.rightY) < 5 && !kin.selected.size && !orders.debug) {
+      build.lodgeRight(e.clientX, e.clientY, kin.screenPositions(cam.camera, innerWidth, innerHeight));
+      return;
+    }
+    if (e.button === 2 && Math.hypot(e.clientX - sel.rightX, e.clientY - sel.rightY) < 5 && kin.selected.size) {
+      if (orders.mode) orders.mode = null;
+      else if (!orders.orderAt(e.clientX, e.clientY, e.shiftKey) && orders.debug) {
+        // Debug: other tribes' units (and the Spiritcallers) still take a plain move.
+        const g = cam.screenToGround(e.clientX, e.clientY);
+        if (g) {
+          const d = g.clone().normalize().multiplyScalar(SPHERE_UNITS);
+          world.issue({ kind: 'moveUnits', ids: [...kin.selected], target: [Math.round(d.x), Math.round(d.y), Math.round(d.z)] });
+          kin.markTarget(g);
+        }
+      }
+    }
+  });
   window.addEventListener('pointerup', (e) => {
     if (e.button === 0 && sel.on) {
       sel.on = false;
       box.style.display = 'none';
-      const pts = [...kin.screenPositions(cam.camera, innerWidth, innerHeight), ...callers.screenPositions(cam.camera, innerWidth, innerHeight)];
-      const x0 = Math.min(sel.x0, e.clientX), x1 = Math.max(sel.x0, e.clientX), y0 = Math.min(sel.y0, e.clientY), y1 = Math.max(sel.y0, e.clientY);
-      if (!e.shiftKey) kin.selected.clear();
-      if (x1 - x0 < 6 && y1 - y0 < 6) {
-        // A click: the nearest person within 40 px.
-        let best: number | null = null, bd = 40 * 40;
-        for (const p of pts) {
-          const d = (p.x - e.clientX) ** 2 + (p.y - e.clientY) ** 2;
-          if (d < bd) {
-            bd = d;
-            best = p.id;
-          }
-        }
-        if (best !== null) kin.selected.add(best);
-      } else for (const p of pts) if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) kin.selected.add(p.id);
-    }
-    if (e.button === 2 && Math.hypot(e.clientX - sel.rightX, e.clientY - sel.rightY) < 5 && kin.selected.size && !placing) {
-      const g = cam.screenToGround(e.clientX, e.clientY);
-      if (g) {
-        const d = g.clone().normalize().multiplyScalar(SPHERE_UNITS);
-        world.issue({ kind: 'moveUnits', ids: [...kin.selected], target: [Math.round(d.x), Math.round(d.y), Math.round(d.z)] });
-        kin.markTarget(g);
-      }
     }
   });
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-    if (!kin.selected.size) return;
+    if (!kin.selected.size || !debugKeys()) return;
     if (e.code === 'KeyC') world.issue({ kind: 'toggleCarry', ids: [...kin.selected] });
     else if (e.code === 'KeyR' && !placing) world.issue({ kind: 'taskRun', ids: [...kin.selected] });
   });
@@ -358,9 +606,19 @@ async function boot(): Promise<void> {
   };
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    if (!debugKeys()) return;
     if (e.code === 'KeyX' && !viewMode && !unitView) {
       const g = cam.screenToGround(pointer.x, pointer.y);
       if (g) world.issue({ kind: 'blast', centre: toSphere(g) });
+      return;
+    }
+    // Step 10b: practice dummies: U a straw dummy at the cursor, Shift+U a Kin-dummy (sits for a chant), Alt+U clears.
+    if (e.code === 'KeyU' && !viewMode && !unitView) {
+      if (e.altKey) world.issue({ kind: 'clearDummies' });
+      else {
+        const g = cam.screenToGround(pointer.x, pointer.y);
+        if (g) world.issue({ kind: 'placeDummy', target: toSphere(g), dummy: e.shiftKey ? DUMMY_KIN : DUMMY_STRAW });
+      }
       return;
     }
     // Step 7d: a selected Spiritcaller: 1 cast small at the cursor, 2 cast big, 3 channel (on / off), 4 appear,
@@ -403,24 +661,76 @@ async function boot(): Promise<void> {
     if (kin.selected.size && /^Digit[1-8]$/.test(e.code)) actKey(e.code);
   });
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyT' && !callerSelected().length && !warriorSelected().length) day.running = !day.running;
-    else if (e.code === 'BracketLeft') day.hour = wrapHour(day.hour - 0.5);
-    else if (e.code === 'BracketRight') day.hour = wrapHour(day.hour + 0.5);
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.code === 'KeyT' && !(debugKeys() && (callerSelected().length || warriorSelected().length))) {
+      day.evening = false;
+      setClock(day.hour, world.clock.rate ? 0 : RATE_DAY);
+    } else if (e.code === 'BracketLeft') setClock(day.hour - 0.5);
+    else if (e.code === 'BracketRight') setClock(day.hour + 0.5);
+    else if (e.code === 'KeyL') {
+      // Step 8 (debug): logs on the nearest campfire; it flares up, then burns down again over the next minutes.
+      const f = cam.rig.focus.clone().normalize();
+      let best = -1, bd = -2;
+      for (const b of world.buildings.list) {
+        if (b.type !== 1) continue;
+        const d = hutFrame(b).dir;
+        const dd = d[0] * f.x + d[1] * f.y + d[2] * f.z;
+        if (dd > bd) {
+          bd = dd;
+          best = b.id;
+        }
+      }
+      if (best >= 0) fuel.set(best, Math.min(1.8, fuelOf(best) + 0.6));
+    } else if (e.code === 'KeyY') {
+      // Step 8: "evening into night": 16:30 to 23:00 in about 90 s, then the clock holds.
+      day.evening = true;
+      setClock(16.5, RATE_EVENING);
+    }
   });
 
   // The Hut viewer: one Hut near village 0; the sliders drive what it shows (the rules keep a finished Hut there).
-  let viewer: { panel: BuildingPanel; spot: { face: number; i: number; j: number } } | null = null;
+  let viewer: { panel: BuildingPanel; spot: () => { face: number; i: number; j: number } } | null = null;
   if (viewMode) {
-    const spot = findHutSpot(world, 0);
-    world.issue({ kind: 'place', ...spot, facing: 0, progress: 1000 });
-    const initial: HutViewState = { size: Number(params.get('size') ?? 0), progress: 1, damage: 0, fire: 0, ruin: -1, tribe: 0, facing: 0, hour: day.hour, use: 0.5, grown: 1 };
+    // The Hut's spot (as before step 10a, so its shots compare), and step 10a: a spot where each lodge fits in every
+    // facing (the viewer swaps the lodges on it).
+    const hutSpot = findHutSpot(world, 0);
+    const lodgeSpot = findHutSpot(world, 0, [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE]);
+    const spotOf = (building: number): { face: number; i: number; j: number } => (isLodge(building) ? lodgeSpot : hutSpot);
+    const atSpot = (b: { i: number; j: number }): boolean => (b.i === hutSpot.i && b.j === hutSpot.j) || (b.i === lodgeSpot.i && b.j === lodgeSpot.j);
+    const initial: HutViewState = { building: Number(params.get('building') ?? 0), size: Number(params.get('size') ?? 0), progress: 1, damage: 0, fire: 0, ruin: -1, tribe: 0, facing: Number(params.get('facing') ?? 0), hour: day.hour, use: 0.5, grown: 1 };
+    // The Hut or lodge on the viewer's spot (the Campfire and Circle stay where the rules put them).
+    // Several changes at once (the tools set building and facing together) place once, with the last state.
+    let placeQueued = false;
+    const placeViewed = (st: HutViewState): void => {
+      if (placeQueued) return;
+      placeQueued = true;
+      queueMicrotask(() => {
+        placeQueued = false;
+        for (const b of world.buildings.list) if (isKinBuilt(b.type) && atSpot(b)) world.issue({ kind: 'remove', id: b.id });
+        world.issue({ kind: 'place', ...spotOf(st.building), facing: st.facing, progress: 1000, type: isLodge(st.building) ? st.building : HUT });
+      });
+    };
+    placeViewed(initial);
     const panel = new BuildingPanel(initial, (st, key) => {
-      if (key === 'facing') {
-        for (const b of world.buildings.list) world.issue({ kind: 'remove', id: b.id });
-        world.issue({ kind: 'place', ...spot, facing: st.facing, progress: 1000 });
-      } else if (key === 'hour') day.hour = st.hour;
+      if (key === 'facing') placeViewed(st);
+      else if (key === 'hour') setClock(st.hour, 0);
+      else if (key === 'building') {
+        placeViewed(st);
+        setTimeout(() => lookAtBuilding(st.building), 250);
+      }
     });
-    viewer = { panel, spot };
+    viewer = { panel, spot: () => spotOf(panel.state.building) };
+    const spot = hutSpot;
+    // Step 8: the viewer shows village 0's Campfire or Spirit Circle too (the rules place them).
+    const lookAtBuilding = (type: number): void => {
+      const sp = spotOf(type);
+      const b = world.buildings.list.find((x) => x.type === type && (type === 0 || isLodge(type) ? x.i === sp.i && x.j === sp.j : true));
+      if (!b) return;
+      const fr = hutFrame(b);
+      const toward = fr.dir.map((v, k) => v - fr.fwd[k] * 0.01) as [number, number, number];
+      cam.setView({ dir: fr.dir as [number, number, number], toward, altitude: type === 2 || isLodge(type) ? 18 : 14 });
+    };
+    if (initial.building) queueMicrotask(() => lookAtBuilding(initial.building));
     const d = [0, 0, 0], e = [0, 0, 0];
     cubeToDir(spot.face, spot.i, spot.j, d);
     cubeToDir(spot.face, spot.i - 1, spot.j, e);
@@ -444,7 +754,7 @@ async function boot(): Promise<void> {
     const legacyActs = ['cast-small', 'cast-big', 'channel', 'appear', 'prayer', 'strike', 'flinch', 'knock-back', 'get-up-back', 'die'];
     const uv: UnitViewer = { panel: null as unknown as UnitPanel, flat, slope, restart: true, held: '', wait: 0, angle: 0 };
     const panel = new UnitPanel(initial, { clips, hairStyles: kin.manifest.hairStyles, callerActs, roleActs: KinView.ROLE_ACTS }, (st, key) => {
-      if (key === 'hour') day.hour = st.hour;
+      if (key === 'hour') setClock(st.hour, 0);
       if (key === 'unit' || key === 'role' || key === 'anim' || key === 'body' || key === 'spot' || key === 'path') uv.restart = true;
       // Tools (step 7d shots): the old action index plays one of her actions.
       if (key === 'act' && st.act > 0) callers.play(-1, legacyActs[st.act - 1]);
@@ -504,6 +814,8 @@ async function boot(): Promise<void> {
   resize();
 
   let accumulator = 0;
+  /** Step 10a, tools: how fast the rules run (village.setSpeed; 1 normal). */
+  let simSpeed = 1;
   let last = -1;
   let framesDrawn = 0;
   /** Scripted flight for the speed check: screens per second forward, turn in radians per second. */
@@ -513,6 +825,50 @@ async function boot(): Promise<void> {
   const w = window as unknown as Record<string, unknown>;
   Object.defineProperty(w, '__perf', { get: () => ({ ...stats.snapshot(), gpuInfo, tick: world.tick, checksum: world.checksum() }) });
   w.__game = {
+    /** Step 12a: spells for the tools: fill a tribe, select its Spiritcaller, cast (target: a unit direction), state, costs. */
+    spells: {
+      fill: (v = 0) => world.issue({ kind: 'fillSpells', village: v }),
+      charge: (v: number, s: number, on: boolean) => world.issue({ kind: 'spellCharge', village: v, spell: s, on }),
+      caller: (v = 0) => world.units.list.find((u) => u.type === CALLER && u.village === v)?.id ?? -1,
+      callerInfo: (v = 0) => {
+        const u = world.units.list.find((x) => x.type === CALLER && x.village === v);
+        return u ? { id: u.id, walking: u.walking, order: u.order, castTick: u.castTick, p: [...u.p] } : null;
+      },
+      select: (v = 0) => {
+        kin.selected.clear();
+        const id = world.units.list.find((u) => u.type === CALLER && u.village === v)?.id;
+        if (id !== undefined) kin.selected.add(id);
+        return id ?? -1;
+      },
+      aim: (s: number) => spellInput.aim(s),
+      cast: (s: number, dir: number[], v = 0) => {
+        const id = world.units.list.find((u) => u.type === CALLER && u.village === v)?.id;
+        const l = Math.hypot(dir[0], dir[1], dir[2]);
+        if (id !== undefined) world.issue({ kind: 'cast', id, spell: s, target: [Math.round((dir[0] / l) * SPHERE_UNITS), Math.round((dir[1] / l) * SPHERE_UNITS), Math.round((dir[2] / l) * SPHERE_UNITS)] });
+      },
+      pray: (ids: number[]) => world.issue({ kind: 'pray', ids }),
+      spots: (v = 0) => spellSpots(world, v, villageDir(v).toArray()),
+      ghost: () => ({ visible: spellGhost.mesh.visible, aiming: spellInput.aiming }),
+      circle: (v = 0) => {
+        const c = world.units.circleCentreOf(v);
+        return c ? new THREE.Vector3(c[0], c[1], c[2]).normalize().toArray() : null;
+      },
+      /** A unit direction on the ground to screen pixels (CSS). */
+      toScreen: (d: number[]) => {
+        const v = new THREE.Vector3(d[0], d[1], d[2]).normalize();
+        v.multiplyScalar(R + heightField.groundDir(v.x, v.y, v.z)).project(cam.camera);
+        return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight];
+      },
+      state: () => {
+        const S = world.units.spells;
+        return { tribes: S.tribes.map((t) => ({ ...t, stored: [...t.stored], charges: [...t.charges], on: [...t.on] })), morphs: S.morphs.length, lava: S.lava.active.length, finished: S.finished.map((f) => ({ ...f })), names: SPELL_NAMES };
+      },
+      costs: () => ({ redo: spellView.redoCost.map((c) => ({ ...c })), seaWorst: spellView.seaWorst, lavaWorst: spellView.lavaWorst }),
+      resetCosts: () => {
+        for (const c of spellView.redoCost) Object.assign(c, { ms: 0, worst: 0, n: 0 });
+        spellView.seaWorst = spellView.lavaWorst = 0;
+      },
+    },
     setView: (v: ViewSpec) => cam.setView(v),
     setEdgeScroll: (on: boolean) => {
       settings.edgeScroll = cam.edgeScroll = on;
@@ -535,6 +891,9 @@ async function boot(): Promise<void> {
       tribe: (id: number, t: number) => callers.tribeOf.set(id, t),
       info: (id: number) => callers.info(id),
       stats: () => callers.stats,
+      /** Step 13b: her own draws (garments, staves, glows) and CPU (ms) this frame. */
+      draws: () => ({ draws: callers.peopleDraws, ms: callers.peopleMs }),
+      show: (people: boolean, staffs: boolean) => { spiritShow.people = people; if (spiritShow.staffs) spiritShow.staffs.visible = staffs; },
       move: (ids: number[], x: number, y: number, z: number) => world.issue({ kind: 'moveUnits', ids, target: toSphere(new THREE.Vector3(x, y, z)) }),
       select: (ids: number[]) => { kin.selected.clear(); for (const id of ids) kin.selected.add(id); },
       setViewer: (v: CallerView['viewer']) => { callers.viewer = v; },
@@ -544,7 +903,10 @@ async function boot(): Promise<void> {
     },
     kin: {
       stats: () => ({ ...kin.stats, ...unitTimes, count: world.units.list.length }),
-      resetTimes: () => Object.assign(unitTimes, { steerMs: 0, steerTicks: 0, animMs: 0 }),
+      /** 13a-fix, tools: the selected units' ids, and the selected building (-1: none). */
+      selectedIds: () => [...kin.selected],
+      selectedHut: () => build.hutId,
+      resetTimes: () => Object.assign(unitTimes, { steerMs: 0, steerTicks: 0, animMs: 0, steerWorstMs: 0, pathMs: 0, pathWorstMs: 0 }),
       /** Step 7c: the GPU crowd poses read back: worst bone length ratio and the gap from the CPU maths. */
       poseCheck: () => kin.poseCheck(renderer),
       /** Step 7c, tools: hold the viewer pose (t s, optionally faded into another clip), and the pre-7c blend. */
@@ -558,6 +920,8 @@ async function boot(): Promise<void> {
       taskRun: (ids?: number[]) => world.issue({ kind: 'taskRun', ids: ids ?? [...kin.selected] }),
       lifeShares: () => world.units.lifeShares(),
       person: (id: number) => kin.personAt(id),
+      /** Step 13a: the new people this frame (crowd, near, props, draws, triangles). */
+      people: () => ({ ...people.stats }),
       issue: (cmd: Parameters<typeof world.issue>[0]) => world.issue(cmd),
       /** Step 7c: a debug action key for the selected Kin ('Digit1'..'Digit8'); a blast at a world point. */
       actKey: (code: string) => actKey(code),
@@ -565,6 +929,8 @@ async function boot(): Promise<void> {
       fx: () => kin.fx.count,
       /** Step 7e: train (role), a role's action (at a world point), a person's role state, the role actions; fire. */
       train: (ids: number[], role: number) => world.issue({ kind: 'train', ids, role }),
+      /** Step 13b: whose eyes the Shades' disguises are seen with (a village; tools only). */
+      viewerVillage: (v: number) => { kin.viewerVillage = v; },
       roleAct: (id: number, name: string, at?: number[]) => roleAct(id, name, at ? new THREE.Vector3(at[0], at[1], at[2]) : null),
       sitters: (id: number) => kin.sittersOf(id),
       isMan: (id: number) => kin.roleInfo(id)?.man ?? false,
@@ -588,6 +954,221 @@ async function boot(): Promise<void> {
         kin.ik = on;
       },
       manifest: () => ({ clips: kin.manifest.clips.map((c) => ({ name: c.name, frames: c.frames, speed: c.speed, source: c.source })), bodies: kin.manifest.bodies.map((b) => ({ name: b.name, height: b.height, tris: b.lods.map((l) => l.iCount / 3) })) }),
+    },
+    /** Step 9a: wood, trees and orders (tools). */
+    wood: {
+      /** Per tribe wood; the trees not standing whole (id, state, logs); the woodpiles (building id, village, logs, direction). */
+      state: () => {
+        const w = world.woods;
+        return {
+          wood: [...w.wood],
+          cut: w.cutTotal,
+          ground: w.ground.length,
+          active: w.active.map((t) => ({ t, state: w.state[t], logs: w.logs[t], since: w.since[t] })),
+          piles: world.buildings.list.filter((b) => b.type === WOODPILE).map((b) => ({ id: b.id, village: world.units.piles.findIndex((q) => q?.id === b.id), logs: w.pile.get(b.id) ?? 0, dir: hutFrame(b).dir })),
+        };
+      },
+      /** Trees near a direction (world), nearest first: [tree, metres]. */
+      treesNear: (dir: number[], m: number) => {
+        const d = new THREE.Vector3(dir[0], dir[1], dir[2]).normalize();
+        const out: [number, number][] = [];
+        const t = world.trees;
+        for (let k = 0; k < t.count; k++) {
+          const v = new THREE.Vector3(t.pos[k * 3], t.pos[k * 3 + 1], t.pos[k * 3 + 2]).normalize();
+          const dm = v.distanceTo(d) * R;
+          if (dm < m && world.woods.hasWork(k)) out.push([k, dm]);
+        }
+        return out.sort((a, b) => a[1] - b[1]);
+      },
+      /** The tree's base (world) and up direction. */
+      treePos: (k: number) => {
+        const v = new THREE.Vector3().setFromMatrixPosition(trees.placedMatrix(k, new THREE.Matrix4()));
+        return v.toArray();
+      },
+      /** Orders as the player gives them (the ids must be village 0 Kin). */
+      chop: (ids: number[], tree: number, queue = false) => {
+        world.issue({ kind: 'chop', ids, tree, queue });
+        orderMarkers.markTree(tree);
+      },
+      move: (ids: number[], x: number, y: number, z: number, queue = false) => world.issue({ kind: 'moveUnits', ids, target: toSphere(new THREE.Vector3(x, y, z)), queue }),
+      stop: (ids: number[]) => world.issue({ kind: 'stop', ids }),
+      life: (ids: number[]) => world.issue({ kind: 'wander', ids, on: true }),
+      /** Sets a woodpile's count straight (tools: the 5 / 20 / 60 log shots; not deterministic play). */
+      setPile: (id: number, logs: number) => {
+        const w = world.woods;
+        const b = world.buildings.list.find((x) => x.id === id);
+        if (!b) return;
+        const tribe = world.units.piles.findIndex((q) => q?.id === id) & 3;
+        w.wood[tribe] += logs - (w.pile.get(id) ?? 0);
+        w.pile.set(id, logs);
+      },
+      own: () => world.units.list.filter((u) => u.village === PLAYER_VILLAGE && u.type !== CALLER).map((u) => u.id),
+      work: () => world.units.list.filter((u) => u.village === PLAYER_VILLAGE && u.type !== CALLER).map((u) => ({ id: u.id, order: u.order, job: u.job, tree: u.tree, log: u.log, queue: u.queue.length, p: [...u.p] })),
+      counts: (v = PLAYER_VILLAGE) => world.units.workCounts(v),
+      paths: () => ({ worstTick: world.units.paths.worstTick, searches: world.units.paths.searches, expanded: world.units.paths.expanded }),
+      setDebug: (on: boolean) => {
+        if (orders.debug !== on) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backquote' }));
+      },
+      setShift: (on: boolean) => {
+        orders.shift = on;
+      },
+      /** A tree's first chopper's side (rules units, from the tree toward them; 0 when unclaimed). */
+      side: (t: number) => [world.woods.side[t * 3], world.woods.side[t * 3 + 1], world.woods.side[t * 3 + 2]],
+      /** Tools: runs n rules ticks at once (to show regrowth without waiting minutes). */
+      skip: (n: number) => {
+        for (let i = 0; i < n; i++) world.step();
+      },
+      orders,
+    },
+    /** Step 9b: Huts, sites, housing and births (tools). */
+    village: {
+      state: () => ({
+        tick: world.tick,
+        wood: [...world.woods.wood],
+        kin: [...world.units.population],
+        housing: [...world.units.housing],
+        births: world.units.births.length,
+        busy: [...world.units.busy],
+        lodges: world.buildings.list.filter((b) => isLodge(b.type)).map((b) => ({ id: b.id, type: b.type, progress: b.progress, crew: world.units.crewOf(b.id), siteWood: b.siteWood, woodUsed: b.woodUsed, woodNeed: b.woodNeed, levelWork: b.levelWork, levelNeed: b.levelNeed, dir: hutFrame(b).dir })),
+        huts: world.buildings.list.filter((b) => b.type === HUT).map((b) => ({
+          id: b.id, village: world.units.villageOfSite(b), size: b.size, fromSize: b.fromSize, progress: b.progress, kin: b.kin,
+          siteWood: b.siteWood, woodUsed: b.woodUsed, woodNeed: b.woodNeed, levelStep: b.levelStep, crew: world.units.crewOf(b.id),
+          residents: world.units.residents.get(b.id) ?? 0, cap: world.units.capOf(b), fullSince: b.fullSince, birthT: b.birthT, dir: hutFrame(b).dir,
+          trees: b.trees.length, face: b.face, cells: [...b.cells], facing: b.facing,
+        })),
+      }),
+      /** Valid Hut plots for a village, nearest its centre first (face, i, j, facing): rings of grid points. */
+      findPlots: (v: number, n: number, from = 5, spacing = 7) => {
+        const c = world.terrain.villages[v];
+        const out: { face: number; i: number; j: number; facing: number }[] = [];
+        for (let ring = from; ring <= 30 && out.length < n; ring++)
+          for (let a = 0; a < 8 * ring && out.length < n; a++) {
+            const side = Math.trunc(a / (2 * ring)), k = a % (2 * ring);
+            const [di, dj] = side === 0 ? [ring, -ring + k] : side === 1 ? [ring - k, ring] : side === 2 ? [-ring, ring - k] : [-ring + k, -ring];
+            const pi = c.i + di, pj = c.j + dj;
+            if (out.some((p) => Math.max(Math.abs(p.i - pi), Math.abs(p.j - pj)) < spacing)) continue;
+            for (const facing of [0, 2, 4, 6]) {
+              if (world.units.canPlaceHut(v, c.face, pi, pj, facing) !== 'ok') continue;
+              out.push({ face: c.face, i: pi, j: pj, facing });
+              break;
+            }
+          }
+        return out;
+      },
+      place: (v: number, p: { face: number; i: number; j: number; facing: number }, ids: number[] = []) =>
+        world.issue({ kind: 'placeHut', village: v, face: p.face, i: p.i, j: p.j, facing: p.facing, ids }),
+      build: (ids: number[], site: number) => world.issue({ kind: 'build', ids, site }),
+      cancel: (id: number) => world.issue({ kind: 'cancelSite', id }),
+      /** Step 12b, tools: one step of damage to a building; what each site's work is (as its panel says); Kin by job. */
+      damage: (id: number) => world.issue({ kind: 'damage', id }),
+      canPlace: (v: number, p: { face: number; i: number; j: number }, facing: number, type = HUT) => world.units.canPlaceHut(v, p.face, p.i, p.j, facing, type),
+      jobs: () => world.units.list.filter((u) => u.village === PLAYER_VILLAGE && u.type === 0 && u.state === 0).map((u) => ({ id: u.id, order: u.order, job: u.job, site: u.site, forSite: u.forSite, carrier: u.carrier, self: u.self })),
+      work: () => {
+        const U = world.units;
+        const sites = world.buildings.list.filter((b) => U.siteOpen(b) || U.repairable(b)).map((b) => ({ id: b.id, type: b.type, open: U.siteOpen(b), health: b.health, progress: b.progress, need: U.needOf(b), crew: U.crewOf(b.id), incoming: b.incoming, siteWood: b.siteWood, dir: hutFrame(b).dir }));
+        const own = U.list.filter((u) => u.village === PLAYER_VILLAGE && u.type === 0 && u.state === 0);
+        return { sites, self: own.filter((u) => u.self).length, carriers: own.filter((u) => u.carrier).length, forSite: own.filter((u) => u.forSite).length, idle: U.workCounts(PLAYER_VILLAGE).idle };
+      },
+      setBusy: (v: number, on: boolean) => world.issue({ kind: 'setBusy', village: v, on }),
+      setup: (v: number, huts: number, kinN: number, wood: number) => world.issue({ kind: 'setupVillage', village: v, huts, kin: kinN, wood }),
+      addWood: (v: number, n: number) => {
+        const p = world.units.piles[v];
+        if (p) world.woods.addStart(p.id, v & 3, n);
+      },
+      /** The interface: start placing (the ghost follows the mouse), turn it, select a Hut, the settings menu. */
+      startPlacing: (facing = 0, type = HUT) => {
+        build.startHut(type);
+        ghost.facing = facing;
+      },
+      stopPlacing: () => build.stop(),
+      ghost: () => ghost.last,
+      selectHut: (id: number) => {
+        kin.selected.clear();
+        build.hutId = id;
+      },
+      settings: (on: boolean) => settingsMenu.show(on),
+      ruleTimes: () => ({ ...ruleTimes, avg: ruleTimes.n ? ruleTimes.ms / ruleTimes.n : 0 }),
+      resetRuleTimes: () => Object.assign(ruleTimes, { ms: 0, n: 0, worst: 0 }),
+      groupSet: () => orders.groupSet,
+      groundRedo: () => groundRedoLog,
+      /** Shows every Hut at its rules progress at once (the drawn progress normally eases in; for screenshots). */
+      snapHuts: () => huts.snap(),
+      /**
+       * Step 10a, tools: the four lodges round village 0 (plots found ring by ring, 9 cells apart from each other and
+       * the buildings there): finished at once, or as sites the nearest idle Kin build (with 60 wood and Busy on).
+       */
+      placeLodges: (finish: boolean) => {
+        const v = PLAYER_VILLAGE;
+        const c = world.terrain.villages[v];
+        const taken = world.buildings.list.map((b) => ({ i: b.i, j: b.j }));
+        const out: { type: number; i: number; j: number; facing: number }[] = [];
+        for (const type of [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE]) {
+          let done = false;
+          for (let ring = 6; ring <= 30 && !done; ring++)
+            for (let a = 0; a < 8 * ring && !done; a++) {
+              const side = Math.trunc(a / (2 * ring)), k = a % (2 * ring);
+              const [di, dj] = side === 0 ? [ring, -ring + k] : side === 1 ? [ring - k, ring] : side === 2 ? [-ring, ring - k] : [-ring + k, -ring];
+              const pi = c.i + di, pj = c.j + dj;
+              if (taken.some((p) => Math.max(Math.abs(p.i - pi), Math.abs(p.j - pj)) < 7)) continue;
+              // Facing the village middle (the nearest of the 8 ways).
+              const facing = (((Math.round(Math.atan2(-dj, -di) / (Math.PI / 4)) % 8) + 8) % 8);
+              if (world.units.canPlaceHut(v, c.face, pi, pj, facing, type) !== 'ok') continue;
+              // A finished lodge is placed outright (no Kin fell the plot's trees first): it needs a clear plot.
+              if (finish && world.buildings.check(c.face, pi, pj, facing, false, type).result !== 'ok') continue;
+              if (finish) world.issue({ kind: 'place', face: c.face, i: pi, j: pj, facing, progress: 1000, type });
+              else world.issue({ kind: 'placeHut', village: v, face: c.face, i: pi, j: pj, facing, ids: [], type });
+              taken.push({ i: pi, j: pj });
+              out.push({ type, i: pi, j: pj, facing });
+              done = true;
+            }
+        }
+        if (!finish) {
+          const p = world.units.piles[v];
+          if (p) world.woods.addStart(p.id, v & 3, 60);
+          world.issue({ kind: 'setBusy', village: v, on: true });
+        }
+        return out;
+      },
+      /** The middle of the lodges (a direction), and one lodge's direction by type. */
+      lodgeCentre: () => {
+        const s = [0, 0, 0];
+        for (const b of world.buildings.list) if (isLodge(b.type)) hutFrame(b).dir.forEach((x, k) => (s[k] += x));
+        const n = Math.hypot(s[0], s[1], s[2]) || 1;
+        return s.map((x) => x / n);
+      },
+      lodgeDir: (type: number) => {
+        const b = world.buildings.list.find((x) => x.type === type);
+        return b ? hutFrame(b).dir : null;
+      },
+      /** Lodges finished so far. */
+      lodgesDone: () => world.buildings.list.filter((b) => isLodge(b.type) && b.progress >= PROGRESS_FULL).length,
+      /** Tools: the rules run this many times as fast (the build video); 1 is normal. */
+      setSpeed: (n: number) => {
+        simSpeed = Math.max(0, Math.min(16, n));
+      },
+      /** The building sites the ground rules see (main thread), and the trampled-earth value at a direction. */
+      earth: (dir: number[]) => ({ sites: buildingSites().length / 10, at: earthMask(dir[0], dir[1], dir[2], villageDirs) }),
+      /** Step 10b, tools: training, warriors and practice dummies. */
+      war: {
+        lodges: () => world.buildings.list.filter((b) => isLodge(b.type)).map((b) => {
+          const q = world.units.queueOf(b.id);
+          return { id: b.id, type: b.type, ready: world.units.lodgeReady(b), dir: hutFrame(b).dir, fwd: hutFrame(b).fwd, line: q ? [...q.ids] : [], left: q?.left ?? 0, made: q?.made ?? 0, rally: q?.rally ? [...q.rally] : null };
+        }),
+        units: () => world.units.list.filter((u) => u.village === PLAYER_VILLAGE && u.type !== CALLER).map((u) => ({ id: u.id, role: u.role, order: u.order, inside: u.inside, walking: u.walking, drill: u.drill, hold: u.hold, sneak: u.sneak, disguisedAs: u.disguisedAs, lodge: u.lodge, p: [...u.p] })),
+        counts: () => ({ war: world.units.warCounts(PLAYER_VILLAGE), kin: world.units.kinPop[PLAYER_VILLAGE], housing: world.units.housing[PLAYER_VILLAGE] }),
+        dummies: () => world.units.dummies.map((d) => ({ id: d.id, kind: d.kind, hit: d.hit, char: d.char, sitUntil: d.sitUntil, p: [...d.p] })),
+        placeDummy: (dir: number[], kind = DUMMY_STRAW) => world.issue({ kind: 'placeDummy', target: toSphere(new THREE.Vector3(dir[0], dir[1], dir[2])), dummy: kind }),
+        select: (ids: number[]) => {
+          build.hutId = -1;
+          kin.selected.clear();
+          for (const id of ids) kin.selected.add(id);
+        },
+        /** The order input as the player uses it: a right-click (or a click with a mode waiting) at a screen point. */
+        orderAt: (x: number, y: number, mode: OrderMode | null = null) => orders.orderAt(x, y, false, mode),
+        key: (code: string, shift = false) => window.dispatchEvent(new KeyboardEvent('keydown', { code, shiftKey: shift, bubbles: true })),
+        train: () => build.train(),
+        stats: () => ({ dummies: dummies.count, fire: kin.fire.count, fireballs: kin.fire.fireballs }),
+      },
     },
     villages: Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()),
     /** Tools: screen pixel (x, y) of a ground point (direction, height m), and whether it faces the camera. */
@@ -624,13 +1205,28 @@ async function boot(): Promise<void> {
     setGroundTextures: (on: boolean) => terrain.setTextured(on),
     /** Time of day at home, hours 0-24 (the day cycle keeps running if it was on). */
     setTimeOfDay: (hours: number) => {
-      day.hour = wrapHour(hours);
+      setClock(hours, 0);
     },
+    /** Step 8: "evening into night" (the Y key), and the rules' clock (s, rate). */
+    playEvening: () => {
+      day.evening = true;
+      setClock(16.5, RATE_EVENING);
+    },
+    /** Step 8, tools: set the clock to an hour and a rate (game seconds per tick; 0 holds). */
+    setClock: (hours: number, rate: number) => {
+      day.evening = false;
+      setClock(hours, rate);
+    },
+    clock: () => ({ s: world.clock.s, rate: world.clock.rate }),
     timeOfDay: () => day.hour,
     /** Tools only: the sun's shadow cascades, for tuning. */
     shadows: csm,
     /** Speed check: switch effects on or off to measure their cost. */
-    setEffects: (e: Partial<Effects> & { shadows?: boolean; haze?: boolean; sea?: boolean; trees?: boolean; treeShadows?: boolean; grass?: boolean; plants?: boolean; rocks?: boolean; cliffs?: boolean; buildings?: boolean; units?: boolean; callers?: boolean }) => {
+    setEffects: (e: Partial<Effects> & { fireLight?: boolean; fireShadow?: boolean; mist?: boolean; campfire?: boolean; shadows?: boolean; haze?: boolean; sea?: boolean; trees?: boolean; treeShadows?: boolean; grass?: boolean; plants?: boolean; rocks?: boolean; cliffs?: boolean; buildings?: boolean; units?: boolean; callers?: boolean }) => {
+      if (e.fireLight !== undefined) fireOn.light = e.fireLight;
+      if (e.fireShadow !== undefined) fireOn.shadow = e.fireShadow;
+      if (e.mist !== undefined) fireOn.mist = e.mist;
+      if (e.campfire !== undefined) campFx.group.visible = e.campfire;
       if (e.grass !== undefined) ground.grass.mesh.visible = ground.blades.mesh.visible = e.grass;
       if (e.plants !== undefined) ground.plants.mesh.visible = e.plants;
       if (e.rocks !== undefined) rocks.group.visible = e.rocks;
@@ -648,13 +1244,29 @@ async function boot(): Promise<void> {
       post.setEffects(e);
     },
     seed: world.seed,
+    /** Step 8: the evening and night (fire light, the campfire's shadow, effects), for tools. */
+    night: {
+      fireLights: () => ({ ...fireLights.stats, shadow: fireShadow.on, shadowWeight: fireShadow.weight }),
+      fx: () => campFx.counts,
+      grade: () => ({ exposure: renderer.toneMappingExposure, mu: upV.copy(cam.camera.position).normalize().dot(sunV), mist: mistU.amount.value, hour: day.hour }),
+      campFx,
+      fuel: (key: number, f: number) => fuel.set(key, f),
+    },
     /** Step 6b: buildings (Huts). */
     huts: {
       stats: () => ({ ...huts.stats, ...huts.fx.counts }),
-      list: () => world.buildings.list.map((b) => ({ id: b.id, face: b.face, i: b.i, j: b.j, facing: b.facing, size: b.size, state: b.state, progress: b.progress, health: b.health, fire: b.fire, levelM: b.levelCm / 100, ...hutFrame(b) })),
+      list: () => world.buildings.list.map((b) => ({ id: b.id, type: b.type, face: b.face, i: b.i, j: b.j, facing: b.facing, size: b.size, state: b.state, progress: b.progress, health: b.health, fire: b.fire, levelM: b.levelCm / 100, ...hutFrame(b) })),
       frames: () => huts.frames(),
       models: () => huts.models.map((row) => row.map((m) => ({ opaque: m.opaque.triangles, cutout: m.cutout.triangles, decal: m.decal.triangles }))),
       view: (v: Partial<HutViewState>) => viewer?.panel.set(v),
+      /** Step 10a, tools: the building the viewer shows (its frame). */
+      viewed: () => {
+        if (!viewer) return null;
+        const t = viewer.panel.state.building;
+        const sp = viewer.spot();
+        const b = world.buildings.list.find((x) => (t === 0 ? x.type === HUT : x.type === t) && (t === 1 || t === 2 ? true : x.i === sp.i && x.j === sp.j));
+        return b ? { id: b.id, type: b.type, ...hutFrame(b) } : null;
+      },
       spawn: (n: number, seed?: number) => spawnHuts(world, n, seed),
       issue: (cmd: Parameters<typeof world.issue>[0]) => world.issue(cmd),
       check: (face: number, i: number, j: number, facing: number) => world.buildings.check(face, i, j, facing).result,
@@ -692,6 +1304,28 @@ async function boot(): Promise<void> {
         for (let i = 0; i < px.length; i += 0x8000) s += String.fromCharCode(...px.subarray(i, i + 0x8000));
         return { width: rt.width, height: rt.height, data: btoa(s) };
       },
+    },
+    /** Tools: log slow shader/pipeline builds (over 0.5 ms each): what is built when, to find first-use hitches. */
+    buildLog: () => {
+      const r = renderer as unknown as { _nodes: { getForRender: (o: unknown) => unknown }; _pipelines: { getForRender: (o: unknown, p?: unknown) => unknown } };
+      const log: { what: string; part: string; ms: number; frame: number }[] = [];
+      const name = (o: { object?: THREE.Object3D; material?: THREE.Material }): string => {
+        const parts: string[] = [];
+        for (let x: THREE.Object3D | null | undefined = o.object; x && parts.length < 3; x = x.parent) if (x.name) parts.push(x.name);
+        return `${parts.join('<') || o.object?.type} [${o.material?.type} ${o.material?.name ?? ''}]`;
+      };
+      for (const [key, part] of [['_nodes', 'node'], ['_pipelines', 'pipeline']] as const) {
+        const tgt = r[key];
+        const orig = tgt.getForRender.bind(tgt);
+        tgt.getForRender = (o: unknown, p?: unknown) => {
+          const t0 = performance.now();
+          const res = orig(o, p);
+          const ms = performance.now() - t0;
+          if (ms > Number((window as unknown as { __blMin?: number }).__blMin ?? 0.5)) log.push({ what: name(o as never), part, ms: Math.round(ms * 10) / 10, frame: framesDrawn });
+          return res;
+        };
+      }
+      return log;
     },
     /** True once the first frames are drawn: they build every pipeline (the Kin warm-up), which can take a few seconds
      *  on a cold shader cache, and tools must not time them (step 7b2). */
@@ -826,10 +1460,15 @@ async function boot(): Promise<void> {
     const dts = Math.min(dt, 100) / 1000;
 
     const t0 = performance.now();
-    accumulator += Math.min(dt, 250);
+    accumulator += Math.min(dt, 250) * simSpeed;
     let ticks = 0;
     while (accumulator >= TICK_MS && ticks < MAX_TICKS_PER_FRAME) {
+      const tt = performance.now();
       world.step();
+      const tms = performance.now() - tt;
+      ruleTimes.ms += tms;
+      ruleTimes.n++;
+      if (tms > ruleTimes.worst) ruleTimes.worst = tms;
       accumulator -= TICK_MS;
       ticks++;
     }
@@ -846,12 +1485,20 @@ async function boot(): Promise<void> {
       kinUnits.length = 0;
       callerUnits.length = 0;
       for (const u of world.units.list) (u.type === CALLER ? callerUnits : kinUnits).push(u);
+      kin.setDummies(world.units.dummies, world.tick);
+      // Step 13b: the Spiritcallers first (their stones take the first lights; the Kin's view then draws them).
+      budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, unitDt));
+      kin.reservedLights = callers.nearLights;
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
+      budget.report('spiritcaller-people', callers.peopleMs);
       kin.computePoses(renderer);
+      budget.report('people-crowd', kin.newMs.crowd);
+      budget.report('people-near', people.nearMs);
+      budget.report('people-props', Math.max(0, kin.newMs.props - people.nearMs));
       if (unitViewer) viewerActions(unitViewer, unitDt);
       unitTimes.animMs += performance.now() - tA;
     });
-    budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, unitDt));
+    budget.measure('Dummies', () => dummies.update(world.units.dummies, unitDt));
     budget.report('Spirit light', callers.stats.lightMs);
     budget.report('Fire', kin.fireMs);
     if (autopilot) {
@@ -894,6 +1541,11 @@ async function boot(): Promise<void> {
     budget.measure('Terrain', () => terrain.update(cam.camera));
     const terrainMs = performance.now() - tTerrain;
     kin.setSun(sunV, sunColour);
+    budget.measure('Felling', () => fell.update(world, alpha, cam.camera, dts));
+    budget.measure('Orders', () => {
+      orders.update(dts);
+      if (!viewMode && !unitView) build.update(orders.pointer);
+    });
     budget.measure('Trees', () => {
       sunColour.copy(sun.color).multiplyScalar(sun.intensity);
       trees.update(cam.camera, sunV, sunColour);
@@ -903,10 +1555,59 @@ async function boot(): Promise<void> {
     budget.measure('Rocks', () => rocks.update(cam.camera));
     budget.measure('Buildings', () => {
       // A plot placed or a record removed: redo the ground (levelled plot, trampled earth) and the grass round it.
-      if (world.buildings.layoutVersion !== layoutSeen) {
-        layoutSeen = world.buildings.layoutVersion;
-        const spots = hutSpots(world);
-        terrain.refresh(world.buildings.plotPoints, hutSites(world), spots);
+      // Step 9b: placing or removing a plot only changes the trampled earth; levelling (now step by step) changes
+      // the heights in a small region: only that region is re-read, at most every 1.5 s.
+      const B = world.buildings;
+      const layoutNew = B.layoutVersion !== layoutSeen;
+      const groundNew = B.edits.length !== editsSeen;
+      if (layoutNew || (groundNew && now - groundAt > 1500)) {
+        const all = hutSpots(world);
+        const sites = hutSites(world);
+        let spots: { x: number; y: number; z: number; r: number }[] = [];
+        const tg = performance.now();
+        // The first build (while loading, every plot at once) is not a frame cost: kept out of the budget.
+        if (!groundBooted) {
+          groundBooted = true;
+          spots = all;
+          terrain.refresh(B.plotPoints, sites, all);
+        } else budget.measure('Ground redo', () => {
+          if (groundNew) {
+            // One box per face round the new edits.
+            const box = new Map<number, number[]>();
+            for (let k = editsSeen; k < B.edits.length; k++) {
+              const e = B.edits[k];
+              const bx = box.get(e.face);
+              if (!bx) box.set(e.face, [e.i0, e.j0, e.i1, e.j1]);
+              else bx.splice(0, 4, Math.min(bx[0], e.i0), Math.min(bx[1], e.j0), Math.max(bx[2], e.i1), Math.max(bx[3], e.j1));
+            }
+            const d = [0, 0, 0];
+            for (const [face, [i0, j0, i1, j1]] of box) {
+              cubeToDir(face, (i0 + i1) / 2, (j0 + j1) / 2, d);
+              const r = Math.hypot(i1 - i0, j1 - j0) * 0.5 * ((Math.PI / 2) * R / GRID_N) + 16;
+              const h = R + heightField.groundDir(d[0], d[1], d[2]);
+              const spot = [{ x: d[0] * h, y: d[1] * h, z: d[2] * h, r }];
+              terrain.refreshRegion(B.plotPoints, sites, spot, face, i0, j0, i1, j1);
+              spots.push(spot[0]);
+            }
+          }
+          if (layoutNew) {
+            // Plots placed or removed since: their trampled earth.
+            const ids = new Set<number>();
+            B.list.forEach((b, k) => {
+              ids.add(b.id);
+              if (!spotById.has(b.id)) spots.push(all[k]);
+            });
+            for (const [id, p] of spotById) if (!ids.has(id)) spots.push(p);
+            terrain.refreshSites(sites, spots);
+          }
+        });
+        groundRedoLog.push({ ms: Math.round((performance.now() - tg) * 100) / 100, region: groundNew, layout: layoutNew, spots: spots.length, t: Math.round(now) });
+        if (groundRedoLog.length > 40) groundRedoLog.shift();
+        spotById.clear();
+        B.list.forEach((b, k) => spotById.set(b.id, all[k]));
+        layoutSeen = B.layoutVersion;
+        editsSeen = B.edits.length;
+        groundAt = now;
         for (const p of spots) {
           ground.invalidate(p.x, p.y, p.z, p.r + 8);
           rocks.invalidate(p.x, p.y, p.z, p.r + 8);
@@ -917,7 +1618,21 @@ async function boot(): Promise<void> {
         size: v.size, fromSize: v.size > 0 && v.grown ? v.size - 1 : -1, progress: Math.min(1, v.progress), finished: v.progress >= 1,
         damage: v.damage, fire: v.fire, ruinS: v.ruin, tribe: v.tribe, use: v.use,
       } : undefined;
-      huts.sync(hutTargets(world, villageList, alpha, override));
+      huts.sync(hutTargets(world, villageList, alpha, override, (x, y, z) => heightField.groundDir(x, y, z)));
+      // Step 9b: a newborn steps out of the door: people standing near sometimes wave.
+      const bl = world.units.births;
+      if (bl.length && bl[bl.length - 1].tick > birthSeen) {
+        for (const bt of bl) {
+          if (bt.tick <= birthSeen) continue;
+          const hb = world.units.building(bt.hut);
+          if (!hb) continue;
+          const dv = world.units.info(hb).door;
+          birthAt.set(dv[0], dv[1], dv[2]).normalize();
+          birthAt.multiplyScalar(R + heightField.groundDir(birthAt.x, birthAt.y, birthAt.z));
+          kin.waveNear(birthAt, 12);
+        }
+        birthSeen = bl[bl.length - 1].tick;
+      }
       if (viewer) huts.snap();
       huts.update(cam.camera, dts, sunV);
       huts.fx.setLight(Math.min(1, Math.max(0, (sunV.dot(upV.copy(cam.camera.position).normalize()) + 0.1) / 0.3)));
@@ -928,7 +1643,11 @@ async function boot(): Promise<void> {
     budget.measure('Sea', () => sea.update(cam.camera, now / 1000));
 
     // Time of day: sun, moon, stars; then the atmosphere tables and the shadow cascades for this view.
-    if (day.running) day.hour = wrapHour(day.hour + (24 * dts) / DAY_SECONDS);
+    if (world.tick >= day.pending) day.hour = ((world.clock.s + world.clock.rate * alpha) / 3600) % 24;
+    if (day.evening && world.clock.rate && world.clock.s >= 23 * 3600 && world.clock.s < 23.5 * 3600) {
+      day.evening = false;
+      setClock(23, 0);
+    }
     budget.measure('Colour and effects', () => {
       sunV.fromArray(sunDirection(home, day.hour));
       moonV.fromArray(moonDirection(home, day.hour));
@@ -941,11 +1660,16 @@ async function boot(): Promise<void> {
       atmosphere.uStarRot.value.setFromMatrix4(starM);
       atmosphere.update(renderer, cam.camera, sunV, moonV, now / 1000);
       // Exposure for the time of day where the camera looks: bright day, a lift at dusk, dark but readable night.
+      // Step 8: the grade table by the sun's height (golden hour, sunset, blue hour, night); the eye adapts slowly.
       const mu = upV.copy(cam.camera.position).normalize().dot(sunV);
-      const t = Math.min(1, Math.max(0, (mu + 0.15) / 0.2));
-      const target = 3.2 + (0.9 - 3.2) * (t * t * (3 - 2 * t));
-      exposure += (target - exposure) * Math.min(1, dts * 2);
+      const gr = gradeAt(mu);
+      exposure += (gr.exposure - exposure) * Math.min(1, dts * 0.6);
       renderer.toneMappingExposure = exposure;
+      gradeU.shadows.value.set(...gr.shadows);
+      gradeU.highs.value.set(...gr.highs);
+      gradeU.sat.value = gr.sat;
+      gradeU.gamma.value = gr.gamma;
+      post.bloom.strength.value = gr.bloom;
       post.setAoRadius(Math.min(10, Math.max(1.2, cam.rig.altitude * 0.03)));
     });
     budget.measure('Shadows', () => {
@@ -965,10 +1689,73 @@ async function boot(): Promise<void> {
       }
     });
 
+    // Step 8: this frame's fire lights: the buildings', the Spiritcallers', the flames'. The nearest campfire gets the
+    // shadowed light; the 32 nearest of the rest that can light the screen go to the GPU.
+    budget.measure('Fire light', () => {
+      fireSrc.length = 0;
+      fireIdx.length = 0;
+      const night = Math.min(1, Math.max(0, (0.1 - sunV.dot(upV.copy(cam.camera.position).normalize())) / 0.22));
+      for (const [k, f] of fuel) fuel.set(k, Math.max(0.3, f - dts * 0.0025 * f));
+      huts.fireSources(fireSrc, night, fuelOf);
+      for (let k = 0; k < fireSrc.length; k++) if (fireSrc[k].range > 9.5 && fireSrc[k].g < fireSrc[k].r * 0.6) fireIdx.push(k);
+      fireSrc.push(...callers.spiritLights);
+      kin.fire.lights(fireSrc);
+      // Step 12a: the land spells (ground redo, sea, effects, lava and its light).
+      budget.measure('Spells', () => {
+        spellInput.update(now);
+        spellView.update(now, dts, world.tick, fireSrc);
+      });
+      // Measured from the camera itself: close views get the shadow, the mid zoom (70 m up) does not need it.
+      if (fireOn.shadow) fireShadow.update(cam.camera.position, fireSrc, fireIdx, now / 1000);
+      else {
+        fireShadow.light.intensity = 0;
+        fireShadow.light.shadow.autoUpdate = false;
+        fireShadow.on = false;
+      }
+      if (fireOn.light) fireLights.update(cam.camera, fireSrc, now / 1000);
+      else fireLights.update(cam.camera, [], 0);
+    });
+    budget.report('Fire shadow', 0);
+    budget.register('Mist', 0.3);
+    budget.measure('Mist', () => {
+      // Step 8: ground mist from dusk; moonlit when the moon is up; warm round the campfire with the shadowed light.
+      const up = upV.copy(cam.camera.position).normalize();
+      const mu = up.dot(sunV);
+      mistU.amount.value = fireOn.mist ? Math.min(1, Math.max(0, (0.06 - mu) / 0.16)) : 0;
+      const mUp = Math.max(0, up.dot(moonV));
+      mistU.moon.value.set(0.005 + 0.011 * mUp, 0.0065 + 0.014 * mUp, 0.011 + 0.022 * mUp);
+      const hs = fireShadow.index >= 0 ? fireSrc[fireShadow.index] : null;
+      if (hs) mistU.fire.value.set(hs.x, hs.y, hs.z, fireShadow.weight);
+      else mistU.fire.value.w = 0;
+    });
+    budget.measure('Effects', () => {
+      const night = Math.min(1, Math.max(0, (0.1 - sunV.dot(upV.copy(cam.camera.position).normalize())) / 0.22));
+      const spots = huts.siteSpots(fuelOf);
+      campFx.update(cam.camera, spots.fires, spots.totems, night, fireSrc);
+      // Heat shimmer over the campfire with the shadowed light, only close (fades out from 12 to 30 m away).
+      const hs = fireShadow.index >= 0 ? fireSrc[fireShadow.index] : null;
+      shimmerU.strength.value = 0;
+      if (hs && fireOn.shimmer) {
+        const c = cam.camera;
+        const hp = new THREE.Vector3(hs.x, hs.y, hs.z);
+        const up = hp.clone().normalize();
+        const dist = hp.distanceTo(c.position);
+        const air = hp.clone().addScaledVector(up, 0.9).project(c);
+        const top = hp.clone().addScaledVector(up, 2.2).project(c);
+        if (air.z < 1 && dist < 30) {
+          shimmerU.at.value.set(air.x * 0.5 + 0.5, air.y * 0.5 + 0.5);
+          shimmerU.radius.value = Math.max(0.01, Math.abs(top.y - air.y) * 0.5 * 0.55 + 0.01);
+          shimmerU.aspect.value = c.aspect;
+          shimmerU.strength.value = fireShadow.weight * Math.min(1, Math.max(0, (30 - dist) / 18));
+        }
+      }
+    });
     const tRender = performance.now();
     passCounts.draws = 0;
     passCounts.tris = 0;
     post.render();
+    // Step 9b: the selection panel's portrait (a few times a second, after the main view: the same poses).
+    budget.measure('Portrait', () => portrait.update(orders.firstId, orders.hud.portraitShown, dts));
     const renderMs = performance.now() - tRender;
     stats.terrainChunks = terrain.drawn;
     stats.terrainPending = terrain.pending;
@@ -996,6 +1783,7 @@ async function boot(): Promise<void> {
       newMeshes: terrain.meshesCreated - created0,
       heapMB: mem ? mem.usedJSHeapSize / 1048576 : 0,
       altitude: cam.rig.altitude,
+      programs: renderer.info.memory.programs,
     };
     stats.frame(now, dt);
     budget.measure('Game rules and interface', () => overlay.update(now));
