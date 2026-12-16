@@ -12,7 +12,7 @@ Newest entry at the top.
 - **Buildings.** Dock (type 9, 2 x 4 cells: the back half on the shore, the front half over the water) and Balloon Hut (type 10, 3 x 3). Both are in the build bar (Dock 6 wood, Balloon Hut 8 wood) and Kin build them like any site. Code-built models in `src/render/vesselKit.ts` with the 13 T8 textures and decals (tribe dye on the painted parts).
 - **Dock placing help.** A Dock plot that won't fit under the cursor snaps to the nearest spot within 6 cells that does (any straight facing, yours first); the tip says "moved to the nearest spot that fits", or "no Dock spot near: look along the coast". Docks may go anywhere the tribe's Kin can walk to within 40 steps of its land (`BUILD.dockSteps`), because good shores are often 80-150 m from a village. Not on cliff tops: the shore half must be between -5 cm and 3 m above the sea, and the pier end in water at least 40 cm deep.
 - **Making vessels.** Right-click a finished Dock / Balloon Hut with Kin selected ("Make a canoe" / "Make a balloon"): each Kin works there (canoe 25 s, balloon 35 s; time only, no wood), takes the new vessel to a free spot near by (a canoe to the shore, a balloon onto open ground), gets out and goes back to village life. At most 8 vessels a tribe. The building's panel shows progress and how many the tribe has.
-- **Riding.** Five seats in a row. Right-click a vessel with people selected: they walk to it and climb in. With people aboard selected, a right-click steers it:
+- **Riding.** A canoe seats five in a row, a balloon two. Right-click a vessel with people selected: they walk to it and climb in. With people aboard selected, a right-click steers it:
   - **Canoe** (4.5 m/s): over deep water only. Sent onto land, it goes to the nearest shore and its people step out and walk to where you clicked.
   - **Balloon** (3 m/s): rises to 24 m and flies straight there, then hovers. **Land (L, or the Land button)** sets it down on dry ground and lets everyone out. An empty balloon stays on the ground.
 - **Stealing.** An empty vessel of another tribe becomes yours when one of yours climbs in. A vessel with people in it can't be boarded by an enemy.
@@ -36,6 +36,12 @@ Newest entry at the top.
 - **Sitting.** There is no real sitting clip in the game yet, so people in vessels use the kneeling seat pose (the evening log-seat one). A proper cross-legged sit can be made later in the private people repo.
 - **Dock spots are rare near villages.** Most coasts here are either beach or ~9 m cliffs, so the nearest good Dock spot is often 80-150 m out. The Dock area reaches that far; if you'd rather have cliff docks with steps, that is a later change.
 - Defaults I chose (change any): vessels cost time only; 8 a tribe; empty 3 min = wreck; canoe 4.5 m/s; balloon 3 m/s at 24 m; "weak" = all but Shieldbearers and the Spiritcaller.
+
+**Look fixes after Elliott's first look (same step).**
+- Canoes sat too low (the sea showed inside): the canoe floats 2 cm higher and its hollow has a raised dry floor at 10 cm; people kneel on it.
+- Canoes carry a triangular sail in the tribe's dye (cloth, moves in the wind) on a mast between the first two seats (that thwart is gone).
+- Balloons: the envelope's eight gores alternate plain hide and the tribe's dye, so the owner reads from far off.
+- Balloon basket: square (1.6 m) wicker with corner posts and a plank floor, **two seats** (rules: `VESSEL.seats` = [5, 2]); a third person can't get in (tested).
 
 **Time report.**
 

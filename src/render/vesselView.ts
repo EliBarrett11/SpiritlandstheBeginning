@@ -12,8 +12,8 @@ import { VK } from './vesselKit';
  */
 
 const R = PLANET_RADIUS_M;
-/** A canoe's waterline sits this far below its model's origin (m). */
-const CANOE_LEVEL = -0.08;
+/** A canoe's model origin (its waterline) sits this far above the sea (m); its raised inner floor stays dry. */
+const CANOE_LEVEL = 0.02;
 /** People sit this far above the vessel's floor (m). */
 export const SEAT_FLOOR = { canoe: VK.canoeSeatY, balloon: VK.balloonSeatY } as const;
 
@@ -91,7 +91,9 @@ export class VesselView {
   seat(id: number, k: number): { dir: THREE.Vector3; groundM: number } | null {
     const f = this.frame.get(id);
     if (!f) return null;
-    const off = (VK.seatGap * (2 - k)) / R;
+    const balloon = f.kind === BALLOON;
+    // Front to back: the canoe's five a seat gap apart, the basket's two side by side front and back.
+    const off = ((balloon ? VK.basketSeatGap : VK.seatGap) * ((balloon ? 1 : 4) - 2 * k)) / 2 / R;
     const d = new THREE.Vector3(f.dir[0] + f.fwd[0] * off, f.dir[1] + f.fwd[1] * off, f.dir[2] + f.fwd[2] * off).normalize();
     return { dir: d, groundM: f.levelM + (f.kind === BALLOON ? SEAT_FLOOR.balloon : SEAT_FLOOR.canoe) };
   }

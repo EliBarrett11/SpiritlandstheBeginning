@@ -5,7 +5,7 @@ import { PATHING } from './economy';
 /**
  * Step 16a: canoes and balloons. Pure, integer-only and deterministic (the 10 Hz rules).
  *
- * A vessel has five seats in a row. Kin make them at a finished Dock (canoes) or Balloon Hut (balloons); the maker
+ * A canoe has five seats in a row, a balloon's square basket two. Kin make them at a finished Dock (canoes) or Balloon Hut (balloons); the maker
  * takes it to a free place near by and leaves it there. Anyone may climb into an empty vessel, which then belongs to
  * their tribe (stealing). A canoe needs someone aboard to move; it moves over water only, along a path of grid points
  * deep enough to float it, and its passengers step out when it lies at the shore. A balloon rises to its flying height,
@@ -32,9 +32,10 @@ export const THEN_LAUNCH = 3;
 const cm = (c: number): number => Math.floor((c * SPHERE_UNITS) / (PLANET_RADIUS_M * 100));
 
 export const VESSEL = {
-  seats: 5,
-  /** Seats are this far apart along the vessel (cm): five in a row. */
-  seatGapCm: 105,
+  /** Seats: a canoe five in a row, a balloon's square basket two (Elliott). */
+  seats: [5, 2] as const,
+  /** Seats are this far apart along the vessel (cm): the canoe's in a row, the basket's side by side front and back. */
+  seatGapCm: [105, 60] as const,
   /** Top speed (cm a tick): canoe 4.5 m/s, balloon 3 m/s; they reach it over about 2 s. */
   speedCm: [45, 30] as const,
   accelCm: 3,
@@ -186,7 +187,7 @@ export class Vessels {
     const v: Vessel = {
       id: this.nextId++, kind, village, p: [p[0], p[1], p[2]], h: [h[0], h[1], h[2]], point, speed: 0,
       altCm: kind === BALLOON ? ground : 0, grounded: kind === BALLOON,
-      seats: new Array(VESSEL.seats).fill(0), target: null, path: null, pathI: 0, then: THEN_NONE, ashore: [0, 0, 0],
+      seats: new Array(VESSEL.seats[kind === BALLOON ? 1 : 0]).fill(0), target: null, path: null, pathI: 0, then: THEN_NONE, ashore: [0, 0, 0],
       arrived: false, emptySince: tick, home, gone: -1,
     };
     this.list.push(v);
@@ -196,7 +197,9 @@ export class Vessels {
 
   /** Seat k's place (sphere position): seats run along the heading, the middle one at the vessel's middle. */
   seatPos(v: Vessel, k: number): V {
-    const off = cm(VESSEL.seatGapCm) * (2 - k);
+    const n = v.seats.length;
+    // Seat k's offset from the middle, front (k = 0) to back: (n - 1) / 2 - k gaps (in half gaps, to stay integer).
+    const off = Math.trunc((cm(VESSEL.seatGapCm[v.kind === BALLOON ? 1 : 0]) * (n - 1 - 2 * k)) / 2);
     return onSphere([v.p[0] + Math.trunc((v.h[0] * off) / Q), v.p[1] + Math.trunc((v.h[1] * off) / Q), v.p[2] + Math.trunc((v.h[2] * off) / Q)]);
   }
 

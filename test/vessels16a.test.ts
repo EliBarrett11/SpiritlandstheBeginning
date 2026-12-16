@@ -160,7 +160,7 @@ describe('Step 16a: canoes', () => {
     const v = canoe(w);
     const ids = mine(w).slice(0, 6).map((u) => u.id);
     const us = boardAll(w, ids, v.id);
-    expect(us.filter((u) => u.vessel === v.id).length).toBe(VESSEL.seats);
+    expect(us.filter((u) => u.vessel === v.id).length).toBe(VESSEL.seats[0]);
     expect(new Set(us.filter((u) => u.vessel).map((u) => u.vSeat)).size).toBe(5);
     // A floating point further out along the coast.
     const VS = w.units.vessels;
@@ -245,7 +245,7 @@ describe('Step 16a: balloons', () => {
 });
 
 describe('Step 16a: fighting from vessels', () => {
-  it('an Emberthrower in a balloon throws at enemies on the ground; a blast knocks a Kin out (it falls), a Shieldbearer holds on', () => {
+  it('an Emberthrower in a balloon throws at enemies on the ground; the basket holds two', () => {
     const w = matchWorld(1, 10, 0, 0);
     const ks = mine(w);
     const ember = ks[0], kin = ks[1], shield = ks[2];
@@ -253,8 +253,11 @@ describe('Step 16a: fighting from vessels', () => {
     w.issue({ kind: 'train', ids: [shield.id], role: ROLE_SHIELD });
     run(w, 2);
     const b = balloonAt(w, ember.p);
-    boardAll(w, [ember.id, kin.id, shield.id], b.id);
-    expect([ember, kin, shield].every((u) => u.vessel === b.id)).toBe(true);
+    boardAll(w, [ember.id, kin.id], b.id);
+    expect([ember, kin].every((u) => u.vessel === b.id)).toBe(true);
+    // The square basket holds two: a third can't get in.
+    boardAll(w, [shield.id], b.id, 300);
+    expect(shield.vessel).toBe(0);
     // Up into the air over the village.
     w.issue({ kind: 'sail', village: 0, vessel: b.id, target: w.units.villagePos(0) });
     run(w, 200);
@@ -273,7 +276,7 @@ describe('Step 16a: fighting from vessels', () => {
     expect(ember.vessel).toBe(b.id);
   });
 
-  it('a fireball at the basket knocks weak people out of a balloon (a long fall); a Shieldbearer and the Spiritcaller stay in', () => {
+  it('a fireball at the basket knocks weak people out of a balloon (a long fall); the Spiritcaller stays in', () => {
     const w = matchWorld(1, 10, 0, 0);
     const ks = mine(w);
     const kin = ks[0], shield = ks[1];
@@ -282,8 +285,8 @@ describe('Step 16a: fighting from vessels', () => {
     run(w, 2);
     const caller = w.units.list.find((u) => u.type === CALLER && u.village === 0)!;
     const b = balloonAt(w, kin.p);
-    boardAll(w, [kin.id, shield.id, caller.id], b.id, 1500);
-    expect([kin, shield, caller].every((u) => u.vessel === b.id)).toBe(true);
+    boardAll(w, [kin.id, caller.id], b.id, 1500);
+    expect([kin, caller].every((u) => u.vessel === b.id)).toBe(true);
     w.issue({ kind: 'sail', village: 0, vessel: b.id, target: w.units.villagePos(0) });
     run(w, 200);
     // An enemy Emberthrower right under it.
@@ -292,7 +295,8 @@ describe('Step 16a: fighting from vessels', () => {
     expect(kin.vessel).toBe(0);
     run(w, 40);
     expect([DEAD, DROWNED].includes(kin.state) || kin.hp < 60).toBe(true);
-    expect(shield.vessel === b.id || shield.state !== ALIVE).toBe(true);
+    expect(caller.vessel === b.id || caller.state !== ALIVE).toBe(true);
+    void shield;
   });
 });
 

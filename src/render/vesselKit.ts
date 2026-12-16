@@ -12,9 +12,9 @@
  *    a tall gantry of lashed poles that holds a balloon ready to fly, and a lean-to store with rope coils and hides.
  *  - Canoe: a dugout 6.4 m long, its five thwarts (seats) 1.05 m apart along z, seat 0 at the front (+z). y = 0 is the
  *    waterline. Paint band on both sides, a carved heron at the prow.
- *  - Balloon: a long wicker gondola (so five sit in a row, as in the canoe) under a stitched-hide envelope about 8 m
- *    tall with the tribe's sun sign on both sides, a rope net, a clay fire pot burning under its mouth. y = 0 is the
- *    gondola's bottom (it stands on the ground when landed).
+ *  - Balloon: a square wicker basket for two (Elliott) under a stitched-hide envelope about 8 m tall, its gores
+ *    alternately dyed in the tribe's colour, with the tribe's sun sign on both sides, a rope net, a clay fire pot burning under its mouth. y = 0 is the
+ *    basket's bottom (it stands on the ground when landed).
  */
 import {
   add, Builder, cross, DECAL, KIND, KL, lashing, lathe, len, lerp3, mul, norm, panel, pole, rng, skull, stone, sub, surface, tube,
@@ -23,7 +23,13 @@ import {
 import { clothBand, feathers, plotStakes, trample } from './lodgeKit';
 
 /** Seat heights (m above the vessel's origin) and spacing (m), shared with the renderer's seated people. */
-export const VK = { canoeSeatY: 0.16, balloonSeatY: 0.5, seatGap: 1.05, canoeLen: 6.4, gondolaLen: 6.0, envelopeY: 8.2 } as const;
+export const VK = {
+  /** Where seated people kneel (m above the vessel's origin): the canoe's raised inner floor, the basket's floor. */
+  canoeSeatY: 0.1, balloonSeatY: 0.08,
+  /** Seat spacing: the canoe's five in a row; the square basket's two, front and back. */
+  seatGap: 1.05, basketSeatGap: 0.6,
+  canoeLen: 6.4, basket: 1.6, basketH: 1.05, envelopeY: 8.2,
+} as const;
 
 // ---------------------------------------------------------------- shared parts
 
@@ -58,7 +64,7 @@ function hullPoint(H: HullSpec, t: number, th: number, inset = 0): V3 {
   const cs = Math.sign(c) * Math.pow(Math.abs(c), 1 - 0.6 * H.flat);
   return [w * s, top - d * cs, t * (H.len / 2)];
 }
-function hull(O: Builder, H: HullSpec, L: LodOpts, layer: number, name: string, tIn: number, tint: V3, inside = false): void {
+function hull(O: Builder, H: HullSpec, L: LodOpts, layer: number, name: string, tIn: number, tint: V3, inside = false, floorY = -Infinity): void {
   const rows = L.lod >= 2 ? 10 : 22, cols = L.lod >= 2 ? 7 : 13;
   O.begin(name, { layer, kind: KIND.solid, tIn, tint });
   const inset = inside ? 0.045 : 0;
@@ -66,6 +72,8 @@ function hull(O: Builder, H: HullSpec, L: LodOpts, layer: number, name: string, 
     const t = -0.985 + (1.97 * ri) / rows;
     const th = -Math.PI / 2 + (Math.PI * ci) / cols;
     const p = hullPoint(H, t, th, inset);
+    // The hollow's floor is raised above the waterline (a solid bottom), so the sea never shows inside the canoe.
+    if (p[1] < floorY) p[1] = floorY;
     // u along the hull (the texture's grain runs left to right), v round it.
     return { p, u: p[2], v: th * (H.beam / 2 + H.depth) * 0.6 };
   }, (p) => (inside ? [p[0] * 3, H.top + 3, p[2]] : [0, H.top + 0.1, p[2]]), (_r, _c, p) => [0, 0, p[2]]);
@@ -87,6 +95,8 @@ function gunwales(O: Builder, H: HullSpec, L: LodOpts, layer: number, tIn: numbe
 /** Thwarts: the five seats across the hull at y, 1.05 m apart (seat 0 at the front). */
 function thwarts(O: Builder, H: HullSpec, _L: LodOpts, y: number, tIn: number): void {
   for (let k = 0; k < 5; k++) {
+    // Step 16a fix: the middle thwart gives way to the mast step.
+    if (k === 1) continue;
     const z = (2 - k) * VK.seatGap;
     const t = z / (H.len / 2);
     const w = Math.abs(hullPoint(H, t, Math.PI / 2, 0.03)[0]);
@@ -106,6 +116,32 @@ function paddle(O: Builder, a: V3, b: V3, seed: number, L: LodOpts, tIn: number)
   void side;
 }
 
+/**
+ * Step 16a fix (Elliott): a triangular sail in the tribe's dye on a short mast between the first two seats, its boom
+ * above the heads of those sitting; it fills a little and moves in the wind.
+ */
+function sail(O: Builder, C: Builder, L: LodOpts, seed: number, tIn: number): void {
+  const mz = 1.58, top = 3.7, boomY = 1.5, clew = -1.55;
+  O.begin('mast', { layer: KL.pinebark, kind: KIND.solid, tIn, tint: [0.95, 0.88, 0.78] });
+  pole(O, [0, VK.canoeSeatY - 0.02, mz], [0, top + 0.12, mz], 0.055, 0.04, seed + 61, Math.max(4, L.sides - 1), 3, 0.01);
+  O.begin('boom', { layer: KL.wood, kind: KIND.solid, tIn: tIn + 0.01, tint: [0.95, 0.88, 0.78] });
+  pole(O, [0, boomY - 0.04, mz + 0.05], [0.12, boomY - 0.06, clew], 0.035, 0.03, seed + 62, Math.max(3, L.sides - 2), 2, 0.01);
+  if (L.lod <= 1) {
+    O.begin('mast lashing', { layer: KL.rope, kind: KIND.solid, tIn: tIn + 0.02 });
+    lashing(O, [0, boomY, mz], [0, 1, 0], 0.055, 0.12, L.sides + 1);
+  }
+  // The sail: rows up the mast, columns from the mast aft; it narrows to a point at the masthead.
+  C.begin('sail', { layer: KL.hide, kind: KIND.cloth, tIn: tIn + 0.02 });
+  const rows = L.lod >= 2 ? 4 : 8, cols = L.lod >= 2 ? 4 : 8;
+  surface(C, rows + 1, cols + 1, false, (ri, ci) => {
+    const t = ri / rows, s = ci / cols;
+    const y = boomY + (top - boomY) * t;
+    const aft = (clew - mz) * (1 - t) * s;
+    const belly = 0.22 * Math.sin(s * Math.PI) * Math.sin((1 - t) * Math.PI * 0.85 + 0.15) + 0.12 * s * (1 - t);
+    return { p: [belly, y, mz + aft], u: (mz + aft) * 0.9, v: y * 0.9, ec: s * (1 - 0.5 * t) };
+  }, (p) => [p[0] - 1, p[1], p[2]], () => [0, boomY, mz]);
+}
+
 /** The canoe (also drawn half-hewn in the Dock's shed with fewer parts). */
 function canoeParts(O: Builder, C: Builder, L: LodOpts, seed: number, at: V3, full: boolean, tIn0: number): { spec: HullSpec } {
   const H: HullSpec = { len: VK.canoeLen, beam: 0.92, depth: 0.42, top: 0.3, sheer: 0.28, flat: 0.25 };
@@ -117,10 +153,11 @@ function canoeParts(O: Builder, C: Builder, L: LodOpts, seed: number, at: V3, fu
   };
   const o0 = O.count, c0 = C.count;
   hull(O, H, L, KL.canoe, 'canoe hull', tIn0, [1, 1, 1]);
-  hull(O, H, L, KL.canoe, 'canoe hollow', tIn0 + 0.02, full ? [0.62, 0.52, 0.44] : [1.05, 0.95, 0.85], true);
+  hull(O, H, L, KL.canoe, 'canoe hollow', tIn0 + 0.02, full ? [0.62, 0.52, 0.44] : [1.05, 0.95, 0.85], true, full ? VK.canoeSeatY - 0.01 : -Infinity);
   gunwales(O, H, L, KL.canoe, tIn0 + 0.03, [0.8, 0.7, 0.6]);
   if (full) {
-    thwarts(O, H, L, VK.canoeSeatY, tIn0 + 0.04);
+    thwarts(O, H, L, VK.canoeSeatY + 0.16, tIn0 + 0.04);
+    sail(O, C, L, seed, tIn0 + 0.05);
     // The paint band down both sides, the eyes at the bow.
     if (L.lod <= 2)
       for (const side of [-1, 1]) {
@@ -140,8 +177,8 @@ function canoeParts(O: Builder, C: Builder, L: LodOpts, seed: number, at: V3, fu
     O.begin('stem', { layer: KL.canoe, kind: KIND.solid, tIn: tIn0 + 0.04, tint: [0.9, 0.8, 0.7] });
     tube(O, [[0, bow[1] + 0.1, H.len / 2 - 0.12], [0, H.top + H.sheer, H.len / 2 - 0.02], stemTop], [0.05, 0.055, 0.045], 5, stemTop);
     artCard(C, 'heron prow', DECAL.prow, add(stemTop, [0, 0.2, 0.16]), [0, 0, 1], [0, 1, 0], 0.6, 0.6 / 1.216, tIn0 + 0.06);
-    paddle(O, [0.18, VK.canoeSeatY + 0.08, -1.7], [0.2, VK.canoeSeatY + 0.1, 0.1], seed + 3, L, tIn0 + 0.06);
-    paddle(O, [-0.2, VK.canoeSeatY + 0.08, 1.9], [-0.18, VK.canoeSeatY + 0.1, 0.2], seed + 4, L, tIn0 + 0.06);
+    paddle(O, [0.24, VK.canoeSeatY + 0.06, -2.1], [0.26, VK.canoeSeatY + 0.08, -0.3], seed + 3, L, tIn0 + 0.06);
+    paddle(O, [-0.26, VK.canoeSeatY + 0.06, 2.4], [-0.24, VK.canoeSeatY + 0.08, 0.7], seed + 4, L, tIn0 + 0.06);
     if (L.lod <= 1) artCard(C, 'prow feathers', DECAL.charms, add(stemTop, [0.07, -0.12, -0.05]), [1, 0, 0], [0, 1, 0], 0.16, 0.24, tIn0 + 0.07, { sub: [0, 0.5, 0.5, 1], wind: 0.6 });
   }
   shift(O, o0);
@@ -150,7 +187,7 @@ function canoeParts(O: Builder, C: Builder, L: LodOpts, seed: number, at: V3, fu
 }
 
 /** The balloon's envelope: a stitched-hide egg with a throat, a rope net, a sun sign each side. Centre at cy, scaled. */
-function envelope(O: Builder, C: Builder, L: LodOpts, seed: number, cx: number, cy: number, cz: number, k: number, tIn: number, slack = 0): void {
+function envelope(O: Builder, C: Builder, L: LodOpts, seed: number, cx: number, cy: number, cz: number, k: number, tIn: number, slack = 0, dyed = false): void {
   const rx = 3.3 * k, ry = 3.9 * k, rz = 4.0 * k, throat = 0.75 * k;
   const rows = L.lod >= 2 ? 9 : 18, cols = L.lod >= 2 ? 12 : 26;
   const pt = (phi: number, a: number, out = 0): V3 => {
@@ -164,13 +201,21 @@ function envelope(O: Builder, C: Builder, L: LodOpts, seed: number, cx: number, 
     const rr = r * bulge * sag;
     return [cx + (rx + out) * rr * Math.cos(a), cy - (ry + out) * Math.cos(phi) * (1 - slack * 0.12), cz + (rz + out) * rr * Math.sin(a)];
   };
-  O.begin('envelope', { layer: KL.envelope, kind: KIND.solid, tIn, tint: [1.04, 1.0, 0.95] });
-  surface(O, rows + 1, cols, true, (ri, ci) => {
-    const phi = 0.05 + ((Math.PI - 0.08) * ri) / rows;
-    const a = (ci / cols) * Math.PI * 2;
-    const p = pt(phi, a);
-    return { p, u: a * rx * 0.9, v: phi * ry };
-  }, () => [cx, cy, cz], () => [cx, cy - ry, cz]);
+  // Step 16a fix (Elliott: the owner must be clear): the gores alternate plain hide and hide dyed in the tribe's
+  // colour (the hut's resting envelope, slack > 0, keeps it plain).
+  const gores = dyed ? 8 : 1;
+  const per = Math.max(2, Math.round(cols / gores));
+  for (let gi = 0; gi < gores; gi++) {
+    const dye = dyed && gi % 2 === 1;
+    O.begin(dye ? 'envelope dyed gore' : 'envelope', { layer: KL.envelope, kind: dye ? KIND.cloth : KIND.solid, tIn, tint: [1.04, 1.0, 0.95], extraC: 0 });
+    const n = gores === 1 ? cols : per + 1;
+    surface(O, rows + 1, n, gores === 1, (ri, ci) => {
+      const phi = 0.05 + ((Math.PI - 0.08) * ri) / rows;
+      const a = gores === 1 ? (ci / cols) * Math.PI * 2 : ((gi + ci / per) / gores) * Math.PI * 2;
+      const p = pt(phi, a);
+      return { p, u: a * rx * 0.9, v: phi * ry, ec: 0 };
+    }, () => [cx, cy, cz], () => [cx, cy - ry, cz]);
+  }
   // The rope net: meridians and a band round the middle.
   if (L.lod <= 2) {
     const nm = L.lod >= 1 ? 8 : 12;
@@ -201,25 +246,52 @@ function envelope(O: Builder, C: Builder, L: LodOpts, seed: number, cx: number, 
   }
 }
 
-/** The balloon's gondola: a long wicker basket with five seats, and its ropes up to the envelope; the fire pot. */
-function gondola(O: Builder, C: Builder, L: LodOpts, _seed: number, base: V3, envY: number, tIn: number): { fire: V3 } {
-  const H: HullSpec = { len: VK.gondolaLen, beam: 1.15, depth: 0.62, top: 0.64, sheer: 0.12, flat: 0.7 };
-  const o0 = O.count;
-  hull(O, H, L, KL.basket, 'gondola', tIn, [1, 1, 1]);
-  hull(O, H, L, KL.basket, 'gondola inside', tIn + 0.01, [0.7, 0.62, 0.55], true);
-  gunwales(O, H, L, KL.wood, tIn + 0.02, [0.85, 0.75, 0.62]);
-  thwarts(O, H, L, VK.balloonSeatY, tIn + 0.03);
-  for (let i = o0; i < O.count; i++) {
-    O.pos[i * 3] += base[0]; O.pos[i * 3 + 1] += base[1]; O.pos[i * 3 + 2] += base[2];
-    O.b[i * 4] += base[0]; O.b[i * 4 + 1] += base[1]; O.b[i * 4 + 2] += base[2];
+/**
+ * The balloon's basket (step 16a fix, Elliott): a square wicker basket for two, a bound rim and corner posts, a plank
+ * floor; its ropes run from the corners up to the envelope; the fire pot hangs under the mouth.
+ */
+function basket(O: Builder, C: Builder, L: LodOpts, seed: number, base: V3, envY: number, tIn: number): { fire: V3 } {
+  const h = VK.basket / 2, top = VK.basketH;
+  const ring = (inset: number, y: number, k: number, n: number): V3 => {
+    // k / n round the square (corners slightly rounded), from the front-left corner.
+    const q = ((k / n) * 4) % 4, side = Math.floor(q), f = q - side;
+    const e = h - inset;
+    const c: V3[] = [[-e, y, e], [e, y, e], [e, y, -e], [-e, y, -e]];
+    const p0 = c[side], p1 = c[(side + 1) % 4];
+    const bulge = 0.04 * Math.sin(f * Math.PI) * (1 - Math.abs(y / top - 0.55));
+    const p = lerp3(p0, p1, f);
+    const out = norm([p[0], 0, p[2]]);
+    return add(add(p, mul(out, bulge)), base);
+  };
+  const per = L.lod >= 2 ? 2 : 5, n = per * 4, rows = L.lod >= 2 ? 3 : 6;
+  for (const inside of [false, true]) {
+    O.begin(inside ? 'basket inside' : 'basket', { layer: KL.basket, kind: KIND.solid, tIn: tIn + (inside ? 0.01 : 0), tint: inside ? [0.72, 0.64, 0.56] : [1, 1, 1] });
+    surface(O, rows + 1, n, true, (ri, ci) => {
+      const y = 0.02 + ((top - 0.02) * ri) / rows;
+      const p = ring(inside ? 0.05 : 0, y, ci, n);
+      return { p, u: (ci / n) * VK.basket * 4, v: y };
+    }, (p) => (inside ? [p[0] * 3 - base[0] * 2, p[1], p[2] * 3 - base[2] * 2] : [base[0], p[1], base[2]]), () => base);
   }
-  // Ropes from the rim to the envelope's lower band.
-  const rim = (t: number, side: number): V3 => add(base, hullPoint(H, t, (side * Math.PI) / 2, 0.02));
+  O.begin('basket bottom', { layer: KL.basket, kind: KIND.solid, tIn, tint: [0.8, 0.72, 0.62] });
+  surface(O, 2, 2, false, (ri, ci) => ({ p: add(base, [(ci - 0.5) * 2 * h, 0.02, (ri - 0.5) * 2 * h]), u: ci * 2 * h, v: ri * 2 * h }), (p) => [p[0], p[1] + 1, p[2]], () => base);
+  O.begin('basket floor', { layer: KL.planks, kind: KIND.solid, tIn: tIn + 0.02, tint: [0.85, 0.78, 0.68] });
+  surface(O, 2, 2, false, (ri, ci) => ({ p: add(base, [(ci - 0.5) * 2 * (h - 0.05), VK.balloonSeatY, (ri - 0.5) * 2 * (h - 0.05)]), u: ci * 2 * h, v: ri * 2 * h }), (p) => [p[0], p[1] - 1, p[2]], () => base);
+  const rim: V3[] = [];
+  for (let k = 0; k <= 16; k++) rim.push(ring(0.025, top, k % 16, 16));
+  O.begin('basket rim', { layer: KL.wood, kind: KIND.solid, tIn: tIn + 0.02, tint: [0.85, 0.75, 0.62] });
+  tube(O, rim, rim.map(() => 0.035), Math.max(3, L.sides - 1), base);
+  const corners: V3[] = [[-h, 0, h], [h, 0, h], [h, 0, -h], [-h, 0, -h]].map((c) => add(base, c as V3));
+  corners.forEach((c, k) => {
+    O.begin('basket post', { layer: KL.wood, kind: KIND.solid, tIn: tIn + 0.02, tint: [0.85, 0.75, 0.62] });
+    pole(O, add(c, [0, 0.0, 0]), add(c, [0, top + 0.06, 0]), 0.04, 0.035, seed + 70 + k, Math.max(3, L.sides - 2), 2, 0.005);
+  });
+  // Ropes from the corners to the envelope's lower band (two to each corner).
   const ropes: [V3, V3][] = [];
-  for (const t of [-0.8, -0.3, 0.3, 0.8])
-    for (const side of [-1, 1]) {
-      const a = rim(t, side);
-      ropes.push([a, [base[0] + side * 2.0, envY - 2.4, base[2] + t * 2.5]]);
+  for (const c of corners)
+    for (const sp of [0.85, 1.15]) {
+      const a = add(c, [0, top + 0.04, 0]);
+      const dx = c[0] - base[0], dz = c[2] - base[2];
+      ropes.push([a, [base[0] + dx * 2.6 * sp, envY - 2.4, base[2] + dz * 2.6 * (2 - sp)]]);
     }
   for (const [a, b] of ropes) {
     O.begin('basket rope', { layer: KL.rope, kind: KIND.solid, tIn: tIn + 0.04 });
@@ -241,8 +313,8 @@ function gondola(O: Builder, C: Builder, L: LodOpts, _seed: number, base: V3, en
       const at = lerp3(a, b, 0.45);
       artCard(C, 'rope pennant', DECAL.pennant, add(at, [0, -0.15, 0.3]), [0, 0, 1], [0, 1, 0], 0.62, 0.36, tIn + 0.06, { wind: 1, cols: 4, rows: 1 });
     }
-    artCard(C, 'net float charm', DECAL.charms, add(rim(0.95, 1), [0.06, -0.2, 0]), [0, 0, 1], [0, 1, 0], 0.16, 0.24, tIn + 0.06, { sub: [0, 0, 0.5, 0.5], wind: 0.5 });
-    artCard(C, 'hook charm', DECAL.charms, add(rim(-0.95, -1), [-0.06, -0.2, 0]), [0, 0, 1], [0, 1, 0], 0.16, 0.24, tIn + 0.06, { sub: [0.5, 0, 1, 0.5], wind: 0.5 });
+    artCard(C, 'net float charm', DECAL.charms, add(corners[0], [0, top - 0.25, 0.04]), [0, 0, 1], [0, 1, 0], 0.16, 0.24, tIn + 0.06, { sub: [0, 0, 0.5, 0.5], wind: 0.5 });
+    artCard(C, 'hook charm', DECAL.charms, add(corners[2], [0, top - 0.25, -0.04]), [0, 0, 1], [0, 1, 0], 0.16, 0.24, tIn + 0.06, { sub: [0.5, 0, 1, 0.5], wind: 0.5 });
   }
   return { fire };
 }
@@ -261,8 +333,8 @@ export function buildCanoe(L: LodOpts, seed: number): HutModel {
 export function buildBalloon(L: LodOpts, seed: number): HutModel {
   const parts: PartInfo[] = [];
   const O = new Builder(parts), C = new Builder(parts), D = new Builder(parts);
-  envelope(O, C, L, seed, 0, VK.envelopeY, 0, 1, 0.02);
-  const { fire } = gondola(O, C, L, seed, [0, 0, 0], VK.envelopeY, 0.02);
+  envelope(O, C, L, seed, 0, VK.envelopeY, 0, 1, 0.02, 0, true);
+  const { fire } = basket(O, C, L, seed, [0, 0, 0], VK.envelopeY, 0.02);
   return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke: [], flames: [], hearth: fire, fires: [{ p: add(fire, [0, 0.04, 0]), fuel: 0.55 }] };
 }
 
@@ -490,7 +562,7 @@ export function buildBalloonHut(L: LodOpts, seed: number): HutModel {
   }
   // ---- Roof stage (75 - 100 %): the balloon itself, held by ropes from the crossbeam, its gondola on the deck.
   envelope(O, C, L, seed + 7, 0, 5.85, 0, 0.82, 0.78, 0.25);
-  gondola(O, C, L, seed + 7, [0, deckY, 0], 5.85 / 0.82 * 0.82 + 0.3, 0.86);
+  basket(O, C, L, seed + 7, [0, deckY, 0], 5.85 / 0.82 * 0.82 + 0.3, 0.86);
   for (const x of [-1.6, 1.6]) {
     O.begin('holding rope', { layer: KL.rope, kind: KIND.solid, tIn: 0.8 });
     tube(O, [[x * 1.6, beamY - 0.1, 0], [x, 8.6, 0], [x * 0.5, 8.95, 0]], [0.022, 0.022, 0.022], 3, [x, beamY, 0]);

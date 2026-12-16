@@ -1090,7 +1090,7 @@ async function boot(): Promise<void> {
           out.dockFwd = fr.fwd;
           const cd = along(fr, 5.2, 2.6);
           out.canoe = cd;
-          vesselPreview.push({ key: -900001, type: CANOE_T, dir: cd, fwd: fr.fwd, levelM: -0.08, ...base });
+          vesselPreview.push({ key: -900001, type: CANOE_T, dir: cd, fwd: fr.fwd, levelM: 0.02, ...base });
         }
         const hb = world.buildings.list.find((b) => b.type === BALLOON_HUT);
         if (hb) {
@@ -1104,7 +1104,7 @@ async function boot(): Promise<void> {
       },
       /**
        * Step 16a (tools, shots): after preview(v): the drawn-only vessels are swapped for real ones: a canoe by the
-       * pier with five Kin sitting in it, and a balloon beside the hut with four aboard, sent up to hover.
+       * pier with five Kin sitting in it, and a balloon beside the hut with two aboard, sent up to hover.
        */
       live: (v = 0) => {
         const out = { canoe: null as number[] | null, canoeFwd: null as number[] | null, balloon: null as number[] | null, balloonAltM: 0, aboard: 0 };
@@ -1140,7 +1140,7 @@ async function boot(): Promise<void> {
           world.step();
           const vs = VS.list[VS.list.length - 1];
           if (vs && vs.kind === 1) {
-            out.aboard += take(vs.id, 4);
+            out.aboard += take(vs.id, 2);
             const to = toS(bt.dir.map((x, k) => x + (bt.fwd[k] * 8) / R)) as [number, number, number];
             world.issue({ kind: 'sail', village: v, vessel: vs.id, target: to });
             for (let k = 0; k < 120; k++) world.step();
@@ -1787,7 +1787,7 @@ async function boot(): Promise<void> {
       for (const u of callerUnits)
         if (u.vessel) {
           const st = vesselView.seat(u.vessel, u.vSeat);
-          if (st) callers.perched.set(u.id, { dir: st.dir, groundM: st.groundM - 0.3 });
+          if (st) callers.perched.set(u.id, { dir: st.dir, groundM: st.groundM });
         }
       budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, unitDt));
       kin.reservedLights = callers.nearLights;
