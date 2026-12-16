@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Spell book, batches 0, 1 and 2: Spell Test Range, four land spells, seven blessings (2026-12-16, cloud)
+## Spell book, batches 0 to 3: Spell Test Range, land spells, blessings, strikes (2026-12-16, cloud)
 
 **Branch `claude/project-thread-g4v3hl`** (on top of 14e with `claude/15a-rival-ai` merged in, so 11a fights and the rival are here). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Nothing here goes live until Elliott has tried every spell in the range. Plan, names and open questions: https://claude.ai/artifact/JnTm4z1xFKpiYxcKW7NgJb
 
@@ -42,6 +42,19 @@ Newest entry at the top.
 - Looks (`src/render/blessView.ts`): glowing motes round every zone's edge in its colour, a faint dome for the Ward and a flash when something breaks on it, falling green drops for Mending Rain, golden motes and a warm light for Spirit Haven, violet smoke for Hush; red embers on fevered people, pale streaks at the feet of swift ones, mist round veiled ones. Cast rings in the same colours.
 - Range panel: **Rival Embers here** and **Rival casts here** (the rival Spiritcaller drops a Falling Star at the middle of the screen) to try the Ward and Hush.
 - Known limits: a Falling Star that lands just outside a Ward still throws people inside it (only spells aimed inside break); veiled people are still drawn normally to the other side (no fog for them yet), the rival AI is not taught about blessings yet.
+
+**Batch 3: four strikes** (ids 20-23; Sky Spear and Ember Rain on the Strike page, Wasting Fever and Dread Howl on Curse):
+
+| | cost / charges | does |
+|---|---|---|
+| Sky Spear | 250 / 3 | a bolt strikes the person nearest the target within 4 m (dies), else the nearest building (loses 60% of its health and burns); people within 2.5 m are thrown |
+| Ember Rain | 500 / 1 | for 8 s a burning stone lands every 0.2 s on a point of a 20 m circle (1 s fall); 25 damage and a throw within 2 m, buildings hit burn |
+| Wasting Fever | 300 / 2 | enemies within 8 m (never Spiritcallers or Wanderers) lose 3 health every 2 s until 60 s after the cast; they pass it to their own people within 2 m (the outbreak still ends 60 s after the cast); Mending Rain cures |
+| Dread Howl | 250 / 2 | enemies within 10 m drop their fight or work and run from the howl for 12 s; each passes it once to one of its own within 2.5 m |
+
+- Rules: `SpellHost.skySpear/emberStone/curse` in `units.ts`; `Spells.spears/rains/stones` (rains and stones in the checksum); `Unit.sickT/fearT/fearPass` (checksum); `curseTick` runs in the fight loop.
+- Looks (`blessView.ts`): a jagged bolt from 70 m up with a blinding flash and sparks; stones are burning balls falling from the sky (the fireball code) that burst where they land; sickly yellow-green motes on sick people, dark wisps over panicking ones.
+- Tests: `test/spellbook3.test.ts` (5).
 
 **Tests.** New `test/spellbook2.test.ts` (10: each blessing, fireballs on a Ward, Hush, replay). New `test/spellbook.test.ts` (table, unlimited, not-ready refused, warp/spawnAt, replay) and `test/spellbook1.test.ts` (each spell's effect, determinism). Spell, wood, tree and purity tests pass. Full suite: see notes.
 

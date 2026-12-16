@@ -47,7 +47,7 @@ import { BUILD, COMBAT, ECONOMY, PATHING, WAR } from './economy';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
-import { LAND, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_MEND, SPELL_SWIFT, SPELL_VEIL, SPELLS, Spells } from './spells';
+import { LAND, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_MEND, SPELL_SICK, SPELL_SWIFT, SPELL_VEIL, SPELLS, Spells } from './spells';
 import { WOODPILE, isKinBuilt, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER } from './buildings';
 
 const N = GRID_N;
@@ -605,6 +605,12 @@ export interface Unit {
   feverT: number;
   swiftT: number;
   veilT: number;
+  /** Spell book batch 3: the tick Wasting Fever and Dread Howl wear off (0: none); whether this one can still pass
+   * the panic on (once), and where it runs from. */
+  sickT: number;
+  fearT: number;
+  fearPass: number;
+  fearFrom: [number, number, number];
 }
 
 /** Step 11a: a fireball in flight (two leave an Emberthrower's hands at once). */
@@ -1005,6 +1011,9 @@ export class Units {
       floodHurt: (flooded, hurt) => this.floodHurt(flooded, hurt),
       wildwood: (at, seed) => this.wildwood(at, seed),
       bless: (spell, v, at, r, until) => this.bless(spell, v, at, r, until),
+      skySpear: (at, v) => this.skySpear(at, v),
+      emberStone: (at, v) => this.emberStone(at, v),
+      curse: (spell, v, at, r, until) => this.curse(spell, v, at, r, until),
     }, this.terrain.villages.length);
     for (let v = 0; v < this.terrain.villages.length; v++) {
       this.busy.push(1); // step 12b: Kin work on their own, on by default
@@ -1457,6 +1466,111 @@ export class Units {
     }
   }
 
+  /** Spell book batch 3: the Sky Spear strikes the person nearest `at` within reach (not her), else the nearest
+   * building; people close by are thrown. Returns where it struck. */
+  private skySpear(at: readonly number[], v: number): readonly number[] {
+    const S = LAND.spear;
+    const pick = unitsFromCm(S.pickCm);
+    let best: Unit | undefined, bd = pick * pick;
+    for (const u of this.list) {
+      if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || this.isCasterOf(u, v)) continue;
+      const d = dist2(u.p, at);
+      if (d < bd || (d === bd && best && u.id < best.id)) {
+        bd = d;
+        best = u;
+      }
+    }
+    let hit: readonly number[] = at;
+    if (best) {
+      hit = [best.p[0], best.p[1], best.p[2]];
+      this.hurtUnit(best, 100000, null, hit);
+    } else {
+      let bb: Building | undefined, bbd = Infinity;
+      for (const b of this.buildings.list) {
+        if (!this.hittable(b)) continue;
+        const c = this.info(b).c, r = this.bRadius(b) + pick;
+        const d = dist2(c, at);
+        if (d <= r * r && d < bbd) {
+          bbd = d;
+          bb = b;
+        }
+      }
+      if (bb) {
+        hit = this.info(bb).c;
+        this.hurtBuilding(bb, Math.trunc(((COMBAT.buildingHp[bb.type] ?? 0) * S.hurtPct) / 100));
+        if (isKinBuilt(bb.type) && bb.fire === 0) this.buildings.apply({ kind: 'burn', id: bb.id });
+      }
+    }
+    const kr = unitsFromCm(S.knockCm);
+    for (const u of this.list) {
+      if (u === best || (u.state !== ALIVE && u.state !== DOWN) || u.inside || this.isCasterOf(u, v) || dist2(u.p, hit) > kr * kr) continue;
+      this.knock(u, hit, unitsFromCm(200));
+    }
+    return hit;
+  }
+
+  /** Spell book batch 3: an Ember Rain stone lands: people near it burned and thrown, a building it hits burns. */
+  private emberStone(at: readonly number[], v: number): void {
+    const E = LAND.embers;
+    const r = unitsFromCm(E.hitCm);
+    for (const u of this.list) {
+      if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || this.isCasterOf(u, v) || dist2(u.p, at) > r * r) continue;
+      this.hurtUnit(u, E.dmg, null, at);
+      if (u.state === ALIVE || u.state === DOWN) this.knock(u, at, unitsFromCm(E.knockCm));
+    }
+    for (const b of this.buildings.list) {
+      if (!this.hittable(b)) continue;
+      const br = this.bRadius(b);
+      if (dist2(this.info(b).c, at) > br * br) continue;
+      this.hurtBuilding(b, E.hurt);
+      if (isKinBuilt(b.type) && b.fire === 0) this.buildings.apply({ kind: 'burn', id: b.id });
+    }
+  }
+
+  /** Spell book batch 3: Wasting Fever or Dread Howl on village v's enemies within r of `at` (never a Spiritcaller). */
+  private curse(spell: number, v: number, at: readonly number[], r: number, until: number): void {
+    for (const u of this.list) {
+      if (u.village === v || u.type === CALLER || u.role === ROLE_WANDERER || !this.fightable(u) || dist2(u.p, at) > r * r) continue;
+      if (spell === SPELL_SICK) u.sickT = Math.max(u.sickT, until);
+      else this.frighten(u, at, until);
+    }
+  }
+
+  private frighten(u: Unit, from: readonly number[], until: number): void {
+    u.fearT = until;
+    u.fearPass = 1;
+    u.fearFrom[0] = from[0]; u.fearFrom[1] = from[1]; u.fearFrom[2] = from[2];
+  }
+
+  /** Each tick for a sick or frightened person: loses health, passes it on; runs. True: it is panicking (no fighting). */
+  private curseTick(u: Unit): boolean {
+    const T = this.tickNo;
+    if (u.sickT > T && (T + u.id) % LAND.sick.everyTicks === 0) {
+      const pr = unitsFromCm(LAND.sick.passCm);
+      for (const w of this.list)
+        if (w !== u && w.village === u.village && w.type !== CALLER && w.sickT <= T && w.state === ALIVE && !w.inside && dist2(w.p, u.p) <= pr * pr) w.sickT = u.sickT;
+      this.hurtUnit(u, LAND.sick.dmg, null, u.p);
+      if (u.state !== ALIVE) return true;
+    }
+    if (u.fearT <= T) return false;
+    if (u.fearPass && (T + u.id) % 5 === 0) {
+      const pr = unitsFromCm(LAND.howl.passCm);
+      for (const w of this.list)
+        if (w !== u && w.village === u.village && w.type !== CALLER && w.fearT <= T && w.state === ALIVE && !w.inside && dist2(w.p, u.p) <= pr * pr) {
+          this.frighten(w, u.fearFrom, T + LAND.howl.ticks);
+          u.fearPass = 0;
+          break;
+        }
+    }
+    if (!(u.order === ORDER_ACT && u.act === DO_FLEE)) {
+      u.foeU = u.foeB = u.fireB = 0;
+      u.auto = false;
+      if (u.chant && u.role === ROLE_SINGER) this.stopChant(u);
+      this.flee(u, u.fearFrom);
+    }
+    return true;
+  }
+
   /** Rushing Tide: a building standing in the water loses `hurt` health steps. */
   private floodHurt(flooded: (pt: number) => boolean, hurt: number): void {
     for (const b of this.buildings.list) {
@@ -1680,7 +1794,7 @@ export class Units {
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
       chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, douse: 0,
       flyN: UNIT_RULES.flyTicks, downN: UNIT_RULES.downTicks, knock: 0, fallCm: 0, deathBack: false, fightAt: [0, 0, 0],
-      feverT: 0, swiftT: 0, veilT: 0,
+      feverT: 0, swiftT: 0, veilT: 0, sickT: 0, fearT: 0, fearPass: 0, fearFrom: [0, 0, 0],
     };
     this.list.push(u);
     return u;
@@ -6278,6 +6392,9 @@ export class Units {
       // Spell book batch 2: Mending Rain heals its tribe's people to full over its time.
       if (this.spells.zones.length && u.hp < this.hpMax(u) && this.spells.inZone(SPELL_MEND, u.village, u.p))
         u.hp = Math.min(this.hpMax(u), u.hp + Math.trunc((this.hpMax(u) + LAND.mend.ticks - 1) / LAND.mend.ticks));
+      if (u.sickT && this.spells.zones.length && this.spells.inZone(SPELL_MEND, u.village, u.p)) u.sickT = 0;
+      // Spell book batch 3: sickness and panic.
+      if ((u.sickT > T || u.fearT > T) && this.curseTick(u)) continue;
       if (u.listen) {
         this.listenTick(u);
         continue;
@@ -6392,7 +6509,7 @@ export class Units {
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
       mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
       mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.douse); mix(u.knock); mix(u.fallCm); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
-      mix(u.feverT); mix(u.swiftT); mix(u.veilT);
+      mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.sickT); mix(u.fearT); mix(u.fearPass);
     }
     mix(this.balls.length);
     for (const b of this.balls) { mix(b.id); mix(b.to[0]); mix(b.to[1]); mix(b.to[2]); mix(b.at); }

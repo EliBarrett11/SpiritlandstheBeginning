@@ -8,7 +8,7 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { CALLER, ALIVE } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
-import { LAND, SPELLS, SPELL_FEVER, SPELL_HAVEN, SPELL_HUSH, SPELL_MEND, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_STAR, SPELL_TIDE, SPELL_WALL, SPELL_WILD, Spells } from '../sim/spells';
+import { LAND, SPELLS, SPELL_EMBERS, SPELL_HOWL, SPELL_SICK, SPELL_SPEAR, SPELL_FEVER, SPELL_HAVEN, SPELL_HUSH, SPELL_MEND, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_STAR, SPELL_TIDE, SPELL_WALL, SPELL_WILD, Spells } from '../sim/spells';
 import type { GameCamera } from '../render/camera';
 import { GHOST_LAVA, GHOST_OK, SpellGhost } from '../render/spellGhost';
 
@@ -23,10 +23,15 @@ export const BLESS_COLOURS: Readonly<Record<number, THREE.Color>> = {
   [SPELL_MEND]: new THREE.Color(0.45, 1.0, 0.55),
   [SPELL_HAVEN]: new THREE.Color(1.0, 0.85, 0.45),
   [SPELL_HUSH]: new THREE.Color(0.6, 0.4, 0.95),
+  [SPELL_SPEAR]: new THREE.Color(0.7, 0.85, 1.0),
+  [SPELL_EMBERS]: new THREE.Color(1.0, 0.45, 0.15),
+  [SPELL_SICK]: new THREE.Color(0.75, 0.9, 0.2),
+  [SPELL_HOWL]: new THREE.Color(0.9, 0.15, 0.2),
 };
 const BLESS_CM: Readonly<Record<number, number>> = {
   [SPELL_FEVER]: LAND.fever.radiusCm, [SPELL_WARD]: LAND.ward.radiusCm, [SPELL_VEIL]: LAND.veil.radiusCm, [SPELL_SWIFT]: LAND.swift.radiusCm,
   [SPELL_MEND]: LAND.mend.radiusCm, [SPELL_HAVEN]: LAND.haven.radiusCm, [SPELL_HUSH]: LAND.hush.radiusCm,
+  [SPELL_SPEAR]: LAND.spear.pickCm, [SPELL_EMBERS]: LAND.embers.radiusCm, [SPELL_SICK]: LAND.sick.radiusCm, [SPELL_HOWL]: LAND.howl.radiusCm,
 };
 import { R } from '../render/terrainMath';
 import { SpellBar, SPELL_KEYS } from '../ui/spellBar';

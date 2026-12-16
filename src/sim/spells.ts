@@ -44,7 +44,12 @@ export const SPELL_SWIFT = 16;
 export const SPELL_MEND = 17;
 export const SPELL_HAVEN = 18;
 export const SPELL_HUSH = 19;
-export const SPELL_COUNT = 20;
+/** Spell book batch 3, strikes: Sky Spear, Ember Rain, Wasting Fever, Dread Howl. */
+export const SPELL_SPEAR = 20;
+export const SPELL_EMBERS = 21;
+export const SPELL_SICK = 22;
+export const SPELL_HOWL = 23;
+export const SPELL_COUNT = 24;
 
 /**
  * Spell book: the pages of the spell bar (each at most 6 spells, keys Q W E R T Y on the open page).
@@ -110,6 +115,14 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'A zone 15 m across for 45 s where your people and buildings take half damage.' },
   { name: 'Hush', cost: 300, max: 1, rangeCm: 3000, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '∅',
     effect: 'For 30 s no enemy Spiritcaller can cast while standing inside a circle 15 m across.' },
+  { name: 'Sky Spear', cost: 250, max: 3, rangeCm: 3000, castTicks: 10, big: false, page: 2, ready: true, icon: -1, mark: 'ϟ',
+    effect: 'One bolt from the sky strikes the person nearest the target (killing them) or, if no one is there, the building: badly damaged and set alight.' },
+  { name: 'Ember Rain', cost: 500, max: 1, rangeCm: 3000, castTicks: 30, big: true, page: 2, ready: true, icon: -1, mark: '☄',
+    effect: 'Burning stones rain over a circle 20 m across for 8 s: each burns and throws the people it lands near and sets buildings alight.' },
+  { name: 'Wasting Fever', cost: 300, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '☣',
+    effect: 'Enemies within 8 m sicken: they lose health slowly until 60 s after the cast and pass it to their own people they stand beside. Mending Rain cures it.' },
+  { name: 'Dread Howl', cost: 250, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '☠',
+    effect: 'Enemies within 10 m panic and run for 12 s, dropping what they were doing; each can pass the panic once to one of their own beside them.' },
 ];
 export const SPELL_NAMES: readonly string[] = SPELLS.map((s) => s.name);
 
@@ -166,6 +179,16 @@ export const LAND = {
   mend: { radiusCm: 1000, ticks: 50 },
   haven: { radiusCm: 750, ticks: 450, keepPct: 50 },
   hush: { radiusCm: 750, ticks: 300 },
+  /** Spell book batch 3. Sky Spear: the person nearest the target within pickCm dies; else the nearest building
+   * within its reach + pickCm loses hurtPct per cent of its health and burns; people within knockCm are thrown.
+   * Ember Rain: stones land every everyTicks for lastTicks over radiusCm, falling fallTicks; each does dmg to people
+   * within hitCm (thrown knockCm), and hurt points to buildings it hits, which burn. Wasting Fever: enemies within
+   * radiusCm sicken until ticks after the cast, losing dmg every everyTicks, and pass it to their own within
+   * passCm. Dread Howl: enemies within radiusCm flee for ticks; each passes it once to one of theirs within passCm. */
+  spear: { pickCm: 400, hurtPct: 60, knockCm: 250 },
+  embers: { radiusCm: 1000, lastTicks: 80, everyTicks: 2, fallTicks: 10, hitCm: 200, dmg: 25, knockCm: 150, hurt: 40 },
+  sick: { radiusCm: 800, ticks: 600, everyTicks: 20, dmg: 3, passCm: 200 },
+  howl: { radiusCm: 1000, ticks: 120, passCm: 250 },
   /** Ground steeper than this (cm of rise per metre: about 40 degrees) uproots a tree. */
   treeSteepCmPerM: 85,
   /** Trees on ground below this (cm) are uprooted (under water). */
@@ -265,6 +288,12 @@ export interface SpellHost {
   /** Spell book batch 2: a blessing on people lands: everyone of `village`'s within r (sphere units) of `at` (War
    * Fever, Mist Veil, Swift Wind: not the Spiritcaller for Mist Veil) carries it until `until`. */
   bless(spell: number, village: number, at: readonly number[], r: number, until: number): void;
+  /** Spell book batch 3: a Sky Spear strikes near `at`: returns where it struck (a person, a building or the ground). */
+  skySpear(at: readonly number[], village: number): readonly number[];
+  /** Spell book batch 3: an Ember Rain stone lands at `at`. */
+  emberStone(at: readonly number[], village: number): void;
+  /** Spell book batch 3: Wasting Fever (sick) or Dread Howl (afraid) on the enemies of `village` within r of `at`. */
+  curse(spell: number, village: number, at: readonly number[], r: number, until: number): void;
   /** Spell book: flooded buildings take hurt (health steps) where any of their points is under the tide. */
   floodHurt(flooded: (pt: number) => boolean, hurt: number): void;
 }
@@ -339,6 +368,10 @@ export class Spells {
   readonly zones: Zone[] = [];
   /** Spell book batch 2: spells and fireballs that broke on a Spirit Ward (where, when), for the view's flash. */
   readonly breaks: { readonly at: readonly [number, number, number]; readonly tick: number }[] = [];
+  /** Spell book batch 3: Sky Spears struck (where, when), Ember Rains falling and their stones in the air. */
+  readonly spears: { readonly id: number; readonly at: readonly [number, number, number]; readonly tick: number }[] = [];
+  readonly rains: { readonly id: number; readonly village: number; readonly pts: number[]; readonly t0: number; readonly until: number }[] = [];
+  readonly stones: { readonly id: number; readonly at: readonly [number, number, number]; readonly t0: number; readonly lands: number; readonly village: number }[] = [];
   /** Height boxes changed since the renderer last looked. */
   readonly edits: GroundEdit[] = [];
   /** Bumped when lava or rock changes (the renderer redraws the volcanic ground). */
@@ -474,6 +507,24 @@ export class Spells {
     // Batch 2: an enemy's Spirit Ward over the target breaks the spell (cast from outside it); a Hush over the caster.
     if (this.warded(village, from, at) || this.hushed(village, from)) {
       this.broke(at);
+      return null;
+    }
+    if (spell === SPELL_SPEAR) {
+      const hit = this.host.skySpear(at, village);
+      this.spears.push({ id: this.nextId++, at: [hit[0], hit[1], hit[2]], tick: this.tick });
+      if (this.spears.length > 16) this.spears.shift();
+      return null;
+    }
+    if (spell === SPELL_EMBERS) {
+      const g = this.host.graph;
+      const pts = Spells.disc(g, g.nearest(at, g.locate(at)), at, unitsCm(LAND.embers.radiusCm)).map(([p]) => p);
+      if (pts.length) this.rains.push({ id: this.nextId++, village, pts, t0: this.tick, until: this.tick + LAND.embers.lastTicks });
+      return null;
+    }
+    if (spell === SPELL_SICK || spell === SPELL_HOWL) {
+      const C = spell === SPELL_SICK ? LAND.sick : LAND.howl;
+      this.zones.push({ id: this.nextId++, spell, village, at: [at[0], at[1], at[2]], r: unitsCm(C.radiusCm), t0: this.tick, until: this.tick + 20 });
+      this.host.curse(spell, village, at, unitsCm(C.radiusCm), this.tick + C.ticks);
       return null;
     }
     const B = BLESS[spell];
@@ -803,6 +854,25 @@ export class Spells {
     }
     for (let k = 0; k < this.tides.length; k++) if (this.tides[k].until + 40 < this.tick) this.tides.splice(k--, 1);
     for (let k = 0; k < this.zones.length; k++) if (this.zones[k].until <= this.tick) this.zones.splice(k--, 1);
+    // Ember Rain: a stone starts falling every everyTicks onto a point of the circle (fixed by a hash); stones land.
+    const E = LAND.embers;
+    for (let k = 0; k < this.rains.length; k++) {
+      const r = this.rains[k];
+      if (this.tick >= r.until) {
+        this.rains.splice(k--, 1);
+        continue;
+      }
+      if ((this.tick - r.t0) % E.everyTicks !== 0) continue;
+      const p = r.pts[Spells.hash(this.tick, r.id) % r.pts.length];
+      const g = this.host.graph;
+      this.stones.push({ id: this.nextId++, at: [g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]], t0: this.tick, lands: this.tick + E.fallTicks, village: r.village });
+    }
+    for (let k = 0; k < this.stones.length; k++) {
+      const st = this.stones[k];
+      if (this.tick < st.lands) continue;
+      this.stones.splice(k--, 1);
+      this.host.emberStone(st.at, st.village);
+    }
   }
 
   /** A fixed integer hash (0 .. 2^31-1) of a point and a seed. */
@@ -1109,6 +1179,10 @@ export class Spells {
     for (const p of this.floodPts) { mix(p); mix(this.flood[p]); mix(this.floodTop[p]); }
     mix(this.stars.length);
     for (const st of this.stars) { mix(st.lands); mix(st.at[0]); }
+    mix(this.rains.length);
+    for (const r of this.rains) { mix(r.id); mix(r.until); }
+    mix(this.stones.length);
+    for (const st of this.stones) { mix(st.lands); mix(st.at[0]); mix(st.at[1]); }
     mix(this.zones.length);
     for (const z of this.zones) { mix(z.spell); mix(z.village); mix(z.until); mix(z.at[0]); }
     mix(this.nextId);

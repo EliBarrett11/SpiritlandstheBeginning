@@ -3,6 +3,8 @@
  * faint dome; Mending Rain falls as soft green drops; Spirit Haven sends up golden motes; a Hush darkens with violet
  * smoke. People carrying a blessing show it: War Fever red embers, Swift Wind pale streaks at the feet, Mist Veil a
  * grey mist round them. A spell or fireball that breaks on a ward flashes the dome. All CPU particles through FireFx.
+ * Batch 3 (strikes): the Sky Spear's bolt and flash, Ember Rain's burning stones (thrown fireballs from the sky),
+ * sickly motes on people with Wasting Fever and dark wisps on panicking ones.
  */
 import * as THREE from 'three/webgpu';
 import { R } from './terrainMath';
@@ -11,7 +13,7 @@ import type { FireSource } from './fireLight';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { ALIVE, DOWN } from '../sim/units';
-import { SPELL_FEVER, SPELL_HAVEN, SPELL_HUSH, SPELL_MEND, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD } from '../sim/spells';
+import { LAND, SPELL_FEVER, SPELL_HAVEN, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_SICK, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD } from '../sim/spells';
 
 const COL: Record<number, [THREE.Color, THREE.Color]> = {
   [SPELL_FEVER]: [new THREE.Color(3.2, 0.7, 0.25), new THREE.Color(0.5, 0.05, 0.02)],
@@ -21,7 +23,15 @@ const COL: Record<number, [THREE.Color, THREE.Color]> = {
   [SPELL_MEND]: [new THREE.Color(0.8, 2.4, 1.0), new THREE.Color(0.05, 0.4, 0.1)],
   [SPELL_HAVEN]: [new THREE.Color(2.6, 2.0, 0.8), new THREE.Color(0.5, 0.3, 0.05)],
   [SPELL_HUSH]: [new THREE.Color(1.1, 0.6, 2.2), new THREE.Color(0.15, 0.05, 0.3)],
+  [SPELL_SICK]: [new THREE.Color(1.4, 1.8, 0.3), new THREE.Color(0.2, 0.25, 0.02)],
+  [SPELL_HOWL]: [new THREE.Color(1.6, 0.2, 0.25), new THREE.Color(0.15, 0.0, 0.02)],
 };
+const BOLT0 = new THREE.Color(4, 5, 7);
+const BOLT1 = new THREE.Color(0.6, 0.8, 1.6);
+const SICK0 = new THREE.Color(0.35, 0.4, 0.12);
+const SICK1 = new THREE.Color(0.25, 0.28, 0.1);
+const DREAD0 = new THREE.Color(0.06, 0.03, 0.04);
+const DREAD1 = new THREE.Color(0.15, 0.1, 0.1);
 const MIST0 = new THREE.Color(0.75, 0.78, 0.8);
 const MIST1 = new THREE.Color(0.55, 0.58, 0.62);
 const HUSH0 = new THREE.Color(0.12, 0.08, 0.18);
@@ -33,6 +43,9 @@ export class BlessView {
   private readonly domes: THREE.Mesh[] = [];
   private readonly domeMat: THREE.MeshBasicMaterial;
   private breakSeen = -1;
+  private spearSeen = 0;
+  private stoneSeen = 0;
+  private readonly bolts: { at: THREE.Vector3; t: number }[] = [];
   private readonly flashes: { at: THREE.Vector3; t: number }[] = [];
   private readonly v = new THREE.Vector3();
   private readonly w = new THREE.Vector3();
@@ -111,8 +124,8 @@ export class BlessView {
     // People carrying a blessing (the view shows every tribe's: the test range only has the player's).
     for (const u of this.world.units.list) {
       if (u.state !== ALIVE && u.state !== DOWN) continue;
-      const fev = u.feverT > tick, sw = u.swiftT > tick, ve = u.veilT > tick;
-      if (!fev && !sw && !ve) continue;
+      const fev = u.feverT > tick, sw = u.swiftT > tick, ve = u.veilT > tick, sick = u.sickT > tick, fear = u.fearT > tick;
+      if (!fev && !sw && !ve && !sick && !fear) continue;
       const p = this.onGround(u.p, this.v, 0.9);
       const up = this.w.copy(p).normalize();
       if (fev && Math.random() < dt * 10) {
@@ -125,6 +138,54 @@ export class BlessView {
         fire.glow(foot, new THREE.Vector3(-u.h[0], -u.h[1], -u.h[2]).normalize().multiplyScalar(2), 0.05, 0.5, a, b, 0, 2);
       }
       if (ve && Math.random() < dt * 5) fire.puffs(p, 1, 0.4, 0.5, 1.6, MIST0, MIST1, 0.1, 0.15);
+      if (sick && Math.random() < dt * 4) {
+        fire.puffs(p, 1, 0.3, 0.35, 1.8, SICK0, SICK1, 0.05, 0.2);
+        const [a, b] = COL[SPELL_SICK];
+        fire.glow(p, up.clone().multiplyScalar(0.5), 0.03, 1.2, a, b, 0.1, 0.5);
+      }
+      if (fear && Math.random() < dt * 6) fire.puffs(p.clone().addScaledVector(up, 0.6), 1, 0.25, 0.3, 0.9, DREAD0, DREAD1, 0.3, 0.6);
+    }
+    // Sky Spear: a jagged bolt from high up to where it struck, a blinding flash, sparks and a small fire.
+    for (const sp of S.spears) {
+      if (sp.id <= this.spearSeen) continue;
+      this.spearSeen = sp.id;
+      const at = this.onGround(sp.at, new THREE.Vector3(), 0.2);
+      const up = at.clone().normalize();
+      const e1 = new THREE.Vector3(0, 1, 0).cross(up).normalize();
+      const e2 = up.clone().cross(e1);
+      const top = 70;
+      let x = 0, y = 0;
+      for (let h = top; h > 0; h -= 0.35) {
+        x += (Math.random() - 0.5) * 0.9;
+        y += (Math.random() - 0.5) * 0.9;
+        const k = h / top;
+        const q = at.clone().addScaledVector(up, h).addScaledVector(e1, x * k).addScaledVector(e2, y * k);
+        fire.glow(q, new THREE.Vector3(), 0.16, 0.22 + Math.random() * 0.1, BOLT0, BOLT1, 0, 0);
+      }
+      fire.sparks(at, 50, 9, 1.2);
+      fire.blaze(at, 3, 0.7);
+      this.bolts.push({ at, t: 0 });
+    }
+    for (let i = this.bolts.length - 1; i >= 0; i--) {
+      const b = this.bolts[i];
+      b.t += dt;
+      if (b.t > 0.4) {
+        this.bolts.splice(i, 1);
+        continue;
+      }
+      const s = 160 * (1 - b.t / 0.4) * (b.t < 0.08 || b.t > 0.16 ? 1 : 0.3);
+      const up = b.at.clone().normalize();
+      fireSrc.push({ x: b.at.x + up.x * 4, y: b.at.y + up.y * 4, z: b.at.z + up.z * 4, r: 0.6 * s, g: 0.75 * s, b: 1.0 * s, range: 40, flicker: 0, seed: i + 31 });
+    }
+    // Ember Rain: each stone is a burning ball thrown from high up and to the side, landing when the rules say.
+    const fall = LAND.embers.fallTicks / 10;
+    for (const st of S.stones) {
+      if (st.id <= this.stoneSeen) continue;
+      this.stoneSeen = st.id;
+      const to = this.onGround(st.at, new THREE.Vector3(), 0.1);
+      const up = to.clone().normalize();
+      const e1 = new THREE.Vector3(0, 1, 0).cross(up).normalize();
+      fire.throw(to.clone().addScaledVector(up, 40).addScaledVector(e1, 14), to, fall);
     }
     // Breaks on a ward: a bright flash.
     for (const b of S.breaks) {
