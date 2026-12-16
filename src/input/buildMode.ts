@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
-import { CIRCLE, HEALTH_FULL, HUT, isKinBuilt, isLodge, LODGE_SHIELD, PROGRESS_FULL, STAGE_STARTS, TOWER, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
+import { BALLOON_HUT, CIRCLE, DOCK, HEALTH_FULL, HUT, isKinBuilt, isLodge, isYard, LODGE_SHIELD, PROGRESS_FULL, STAGE_STARTS, TOWER, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
+import { VESSEL } from '../sim/vessels';
 import { BUILD, WAR } from '../sim/economy';
 import { queueMaxOf } from '../sim/lodgeLine';
 import { groundHeight } from '../render/planet';
@@ -52,7 +53,7 @@ export const LODGES: readonly { type: number; name: string; trains: string; one:
 export const WARRIOR_NAMES = ['Kin', 'Shieldbearer', 'Emberthrower', 'Truthsinger', 'Shade'] as const;
 /** A building's name in a sentence ('a Hut', 'the Shade lodge'). */
 export function siteName(type: number): string {
-  return isLodge(type) ? `the ${LODGES[type - LODGE_SHIELD].name}` : type === TOWER ? 'the Watch Tower' : 'a Hut';
+  return isLodge(type) ? `the ${LODGES[type - LODGE_SHIELD].name}` : type === TOWER ? 'the Watch Tower' : type === DOCK ? 'the Dock' : type === BALLOON_HUT ? 'the Balloon Hut' : 'a Hut';
 }
 
 /** A Kin's doing in a few words (the portrait's caption); `site` names what they build (default a Hut). */
@@ -136,7 +137,7 @@ export class BuildInput {
   private itemList: PickItem[] = [];
   /** 13a-fix: the building under the cursor (this frame), the right-click order it takes, and its label. */
   hover: Building | null = null;
-  hoverOrder: '' | 'Train' | 'Help build' | 'Pray' = '';
+  hoverOrder: '' | 'Train' | 'Help build' | 'Pray' | 'Make a canoe' | 'Make a balloon' = '';
   private readonly tag = document.createElement('div');
 
   constructor(
@@ -214,7 +215,7 @@ export class BuildInput {
     if (!g || g.result !== 'ok') return;
     // The selected Kin build the first plot; later Shift-placed plots get the nearest idle Kin.
     const ids = this.multi === 0 ? this.orders.own() : [];
-    this.world.issue({ kind: 'placeHut', village: PLAYER_VILLAGE, face: g.face, i: g.i, j: g.j, facing: this.ghost.facing, ids, type: this.placeType });
+    this.world.issue({ kind: 'placeHut', village: PLAYER_VILLAGE, face: g.face, i: g.i, j: g.j, facing: g.facing, ids, type: this.placeType });
     this.multi++;
     if (!shift) this.stop();
   }
@@ -369,6 +370,12 @@ export class BuildInput {
     return b && this.world.units.towerReady(b) && this.world.units.villageOfSite(b) === PLAYER_VILLAGE ? b : null;
   }
 
+  /** Step 16a: the player's finished Dock or Balloon Hut under a screen point (Kin right-click it to make a vessel), or null. */
+  yardAt(x: number, y: number): Building | null {
+    const b = this.hutAt(x, y);
+    return b && this.world.units.yardReady(b) && this.world.units.villageOfSite(b) === PLAYER_VILLAGE ? b : null;
+  }
+
   /** Step 10b: the player's finished lodge under a screen point (selected Kin right-click it to train), or null. */
   lodgeAt(x: number, y: number): Building | null {
     const b = this.hutAt(x, y);
@@ -453,9 +460,11 @@ export class BuildInput {
         const ok = g.result === 'ok';
         const own = this.multi === 0 ? this.orders.own().length : 0;
         const t = this.placeType;
-        const name = isLodge(t) ? LODGES[t - LODGE_SHIELD].name : t === TOWER ? 'Watch Tower' : 'Hut';
-        const most = isLodge(t) ? BUILD.lodgeMaxBuilders : t === TOWER ? BUILD.towerMaxBuilders : BUILD.hutMaxBuilders[0];
-        const text = ok ? `${name} · ${woodNeedOf(t, 0)} wood · ${own ? `${Math.min(own, most)} selected Kin build it` : 'the 3 nearest idle Kin build it'}` : REASONS[g.result as Exclude<PlaceResult, 'ok'>];
+        const name = isLodge(t) ? LODGES[t - LODGE_SHIELD].name : t === TOWER ? 'Watch Tower' : t === DOCK ? 'Dock' : t === BALLOON_HUT ? 'Balloon Hut' : 'Hut';
+        const most = isLodge(t) ? BUILD.lodgeMaxBuilders : t === TOWER ? BUILD.towerMaxBuilders : isYard(t) ? BUILD.yardMaxBuilders : BUILD.hutMaxBuilders[0];
+        const where = g.snapped ? ' · moved to the nearest spot that fits' : '';
+        const why = t === DOCK && !ok ? ' · no Dock spot near: look along the coast' : '';
+        const text = ok ? `${name} · ${woodNeedOf(t, 0)} wood · ${own ? `${Math.min(own, most)} selected Kin build it` : 'the 3 nearest idle Kin build it'}${where}` : REASONS[g.result as Exclude<PlaceResult, 'ok'>] + why;
         if (this.tip.textContent !== text) this.tip.textContent = text;
         this.tip.classList.toggle('ok', ok);
         this.tip.style.display = '';
@@ -491,6 +500,7 @@ export class BuildInput {
       if (isLodge(b.type) && U.lodgeReady(b)) order = 'Train';
       else if (isKinBuilt(b.type) && U.siteOpen(b)) order = 'Help build';
       else if (b.type === CIRCLE) order = 'Pray';
+      else if (isYard(b.type) && b.progress >= PROGRESS_FULL) order = b.type === DOCK ? 'Make a canoe' : 'Make a balloon';
     }
     this.hover = b;
     this.hoverOrder = order;
@@ -508,6 +518,7 @@ export class BuildInput {
   private info(b: Building): HutInfo {
     if (isLodge(b.type)) return this.lodgeInfo(b);
     if (b.type === TOWER) return this.towerInfo(b);
+    if (isYard(b.type)) return this.yardInfo(b);
     const U = this.world.units;
     const growing = b.fromSize >= 0;
     const built = b.progress >= PROGRESS_FULL && !growing;
@@ -610,6 +621,36 @@ export class BuildInput {
       needsWood: work.noWood,
       builders: open ? U.crewOf(b.id) : 0, canCancel: open,
       lodge: { trains: built ? who : 'Sees 45 m round once built; a warrior can stand on its platform.', ready: built, tower: true },
+    };
+  }
+
+  /** Step 16a: a Dock or Balloon Hut: building it, then who is making a vessel there and how many the tribe has. */
+  private yardInfo(b: Building): HutInfo {
+    const U = this.world.units;
+    const open = U.siteOpen(b);
+    const built = b.progress >= PROGRESS_FULL;
+    const dock = b.type === DOCK;
+    const what = dock ? 'canoe' : 'balloon';
+    let state = built ? 'Finished' : 'Unfinished';
+    if (open) {
+      const treesLeft = b.trees.filter((t) => this.world.woods.state[t] !== 4).length;
+      const pct = Math.round((b.progress / PROGRESS_FULL) * 100);
+      if (treesLeft) state = `Clearing ${treesLeft === 1 ? 'a tree' : `${treesLeft} trees`}`;
+      else if (b.levelNeed > 0 && b.levelWork < b.levelNeed) state = `Levelling the plot ${Math.round((b.levelWork / b.levelNeed) * 100)}%`;
+      else state = `Building ${pct}%`;
+    }
+    const maker = U.list.find((u) => u.craft === b.id && u.craftT > 0);
+    const need = VESSEL.craftTicks[dock ? 0 : 1];
+    const have = U.vessels.countOf(U.villageOfSite(b));
+    let line = `Right-click it with a Kin to make a ${what} (${Math.round(need / TICKS_PER_SECOND)} s). The tribe has ${have} of ${VESSEL.perTribe} vessels.`;
+    if (maker) line = `Making a ${what}: ${Math.round((maker.craftT / need) * 100)}%`;
+    else if (have >= VESSEL.perTribe) line = `The tribe has the most vessels it can keep (${VESSEL.perTribe}).`;
+    const work = this.workLine(b);
+    return {
+      title: dock ? 'Dock' : 'Balloon Hut', state, residents: 0, cap: 0, birth: '', growth: '',
+      wood: work.text, needsWood: work.noWood,
+      builders: open ? U.crewOf(b.id) : 0, canCancel: open,
+      lodge: { trains: built ? line : `Once built, Kin make ${what}s here; five people sit in each.`, ready: built, tower: true },
     };
   }
 

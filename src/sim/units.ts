@@ -5555,7 +5555,7 @@ export class Units {
   }
 
   /** A finished Dock or Balloon Hut that can make vessels. */
-  private yardReady(b: Building | undefined): b is Building {
+  yardReady(b: Building | undefined): b is Building {
     return !!b && (b.type === DOCK || b.type === BALLOON_HUT) && b.progress >= PROGRESS_FULL && b.state !== DESTROYED;
   }
 

@@ -353,6 +353,8 @@ export class CallerView {
   readonly callers = new Map<number, Caller>();
   /** Step 14c: Spiritcallers in the fog of war (not drawn, not clickable). */
   readonly hidden = new Set<number>();
+  /** Step 16a: a Spiritcaller aboard a canoe or balloon stands in it: her place and floor height (m) by id. */
+  readonly perched = new Map<number, { dir: THREE.Vector3; groundM: number }>();
   /** Render-only tribe overrides (debug key T cycles the mask and dye). */
   readonly tribeOf = new Map<number, number>();
   readonly lights: THREE.PointLight[] = [];
@@ -553,6 +555,15 @@ export class CallerView {
     if (c.last) { c.from = { rot: c.last.rot.map((q) => [...q] as Q4), pos: c.last.pos.map((p) => [...p] as V3) }; c.fromW = 1; }
   }
 
+  /** Her feet on the drawn ground, or on a vessel's floor (step 16a). */
+  private placeFeet(c: Caller): void {
+    const perch = this.perched.get(c.id);
+    if (perch) {
+      c.dir.copy(perch.dir);
+      c.feet.copy(c.dir).multiplyScalar(R + perch.groundM);
+    } else c.feet.copy(c.dir).multiplyScalar(R + this.ground(c.dir.x, c.dir.y, c.dir.z));
+  }
+
   update(units: readonly Unit[], tick: number, alpha: number, camera: THREE.Camera, dt: number): void {
     const t0 = performance.now();
     this.frameNo++;
@@ -608,7 +619,7 @@ export class CallerView {
       // here only her logic, her light and the particles.
       this.camera = camera;
       for (const c of list) {
-        c.feet.copy(c.dir).multiplyScalar(R + this.ground(c.dir.x, c.dir.y, c.dir.z));
+        this.placeFeet(c);
         this.animate(c, dt);
       }
       const tL = performance.now();
@@ -622,7 +633,7 @@ export class CallerView {
     const far: { c: Caller; row: number }[] = [];
     let row = 0;
     for (const c of list) {
-      c.feet.copy(c.dir).multiplyScalar(R + this.ground(c.dir.x, c.dir.y, c.dir.z));
+      this.placeFeet(c);
       const dist = c.feet.distanceTo(cam);
       this.animate(c, dt);
       // Every caller gets a pose row (there are at most a few); the distance picks the mesh.
@@ -836,7 +847,9 @@ export class CallerView {
       // Foot IK on the drawn ground.
       const up = c.dir, fwd = c.head, lf = new THREE.Vector3().crossVectors(up, fwd);
       const g0 = this.ground(c.dir.x, c.dir.y, c.dir.z);
+      const aboard = this.perched.has(c.id);
       const groundAt = (v: V3): number => {
+        if (aboard) return 0;
         const w = this.v.copy(c.feet).addScaledVector(lf, v[0]).addScaledVector(fwd, v[2]).normalize();
         return this.ground(w.x, w.y, w.z) - g0;
       };

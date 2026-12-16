@@ -1,5 +1,5 @@
 import { ICON_BUILD, ICON_CHOP, ICON_HUT, ICON_IDLE, ICON_KIN, ICON_LIFE, ICON_LODGE, ICON_LOOKOUT, ICON_MOVE, ICON_SETTINGS, ICON_SHRINE, ICON_STOP, ICON_WOOD } from './icons';
-import { ICON_FIRE, ICON_MANA, ICON_PRAY } from './icons';
+import { ICON_FIRE, ICON_MANA, ICON_PRAY, ICON_CANOE, ICON_BALLOON, ICON_LAND } from './icons';
 import { ICON_AMOVE, ICON_ATTACK, ICON_DISGUISE, ICON_EMBER, ICON_GUARD, ICON_HOLD, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_SNEAK, ICON_WARRIOR } from './icons';
 
 /** Step 10b: the kinds in a selection (role 0 Kin .. 4 Shade): icon, one, many. */
@@ -42,6 +42,8 @@ export interface HudInfo {
   placing: boolean;
   /** Step 10a: what is being placed (0 a Hut, 4-7 a lodge). */
   placeType: number;
+  /** Step 16a: how many of the selection sit in a vessel (the Land button). */
+  aboard: number;
 }
 
 export interface HudHandlers {
@@ -69,6 +71,8 @@ export interface HudHandlers {
   repair(): void;
   setFire(): void;
   chant(): void;
+  /** Step 16a: a balloon lands, a canoe at the shore lets its people out. */
+  land(): void;
 }
 
 /** Step 10a: the build bar's lodges: rules type, name, cost, tip. */
@@ -78,6 +82,8 @@ const LODGE_BTNS: [number, string, number, string][] = [
   [6, 'Truthsinger', 10, 'Truthsinger lodge: a painted drum-house; trains Truthsingers, whose chant makes enemies sit. 10 wood, 3 x 3 plot.'],
   [7, 'Shade', 8, 'Shade lodge: a hidden pit-house, dug first; trains Shades, unseen scouts. 8 wood, 3 x 3 plot.'],
   [8, 'Watch Tower', 6, 'Watch Tower: sees 45 m round; right-click it with warriors and one stands on its platform. 6 wood, 2 x 2 plot.'],
+  [9, 'Dock', 6, 'Dock: a boat shed and pier, half on the shore and half over the water (the plot snaps to the nearest place that fits). Right-click it with Kin: each makes a canoe for five. 6 wood, 2 x 4 plot.'],
+  [10, 'Balloon Hut', 8, 'Balloon Hut: right-click it with Kin: each makes a hide balloon for five, which flies over land and water. 8 wood, 3 x 3 plot.'],
 ];
 
 const BUTTONS: [Exclude<keyof HudHandlers, 'lodge' | 'narrow'>, string, string, string, string][] = [
@@ -94,10 +100,11 @@ const BUTTONS: [Exclude<keyof HudHandlers, 'lodge' | 'narrow'>, string, string, 
   ['setFire', 'Set fire', 'B', ICON_FIRE, 'Set fire: then click an enemy building. The Shade kneels for 6 s and lights it; the disguise is gone after.'],
   ['chant', 'Chant', 'K', ICON_SINGER, 'Chant: Truthsingers sing where they stand. Enemies within 7 m sit and listen, and join you after 8 s (Kin) or 14 s (warriors). Hurting or moving the singer breaks it.'],
   ['pray', 'Pray', 'P', ICON_PRAY, 'Pray: they kneel at the Spirit Circle until given another order. Each praying Kin adds 0.3 mana a second.'],
+  ['land', 'Land / get out', 'L', ICON_LAND, 'Land / get out: a balloon comes down and everyone in it steps out; a canoe at the shore lets everyone out. (Right-click land with a canoe selected: it goes ashore and they walk there.)'],
   ['life', 'Village life', 'H', ICON_LIFE, 'Village life: they go home to the village (a carried log is put down).'],
 ];
 /** Step 10b: which buttons need Kin, warriors or Shades in the selection. */
-const NEEDS: Record<string, 'kin' | 'war' | 'shade' | 'singer'> = { chop: 'kin', life: 'kin', pray: 'kin', repair: 'kin', amove: 'war', guard: 'war', hold: 'war', disguise: 'shade', sneak: 'shade', setFire: 'shade', chant: 'singer' };
+const NEEDS: Record<string, 'kin' | 'war' | 'shade' | 'singer' | 'aboard'> = { land: 'aboard', chop: 'kin', life: 'kin', pray: 'kin', repair: 'kin', amove: 'war', guard: 'war', hold: 'war', disguise: 'shade', sneak: 'shade', setFire: 'shade', chant: 'singer' };
 
 /** Step 9b: the build bar: the Hut, and the buildings still to come (greyed). Step 10a: the lodges are in. */
 const LATER: [string, string][] = [
@@ -237,7 +244,7 @@ export class Hud {
       b.className = 'hud-btn';
       b.dataset.tip = tip;
       b.dataset.lodge = String(type);
-      b.innerHTML = `${type === 8 ? ICON_LOOKOUT : ICON_LODGE}<span class="hud-label">${name}</span><span class="hud-cost">${ICON_WOOD}${cost}</span>`;
+      b.innerHTML = `${type === 8 ? ICON_LOOKOUT : type === 9 ? ICON_CANOE : type === 10 ? ICON_BALLOON : ICON_LODGE}<span class="hud-label">${name}</span><span class="hud-cost">${ICON_WOOD}${cost}</span>`;
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         h.lodge(type);
@@ -302,7 +309,7 @@ export class Hud {
     }
     const s = i.kinds ? i.sel : null;
     const kinds = i.kinds;
-    const sk = s && kinds ? `${s.total}|${s.chopping}|${s.carrying}|${s.moving}|${s.idle}|${s.building}|${s.training}|${kinds.join(',')}|${i.doing}|${this.hidden}` : `${i.build}|${this.hidden}`;
+    const sk = s && kinds ? `${i.aboard}|${s.total}|${s.chopping}|${s.carrying}|${s.moving}|${s.idle}|${s.building}|${s.training}|${kinds.join(',')}|${i.doing}|${this.hidden}` : `${i.build}|${this.hidden}`;
     if (sk === this.lastSel) return;
     this.lastSel = sk;
     const show = !this.hidden && (!!s || i.build);
@@ -327,7 +334,7 @@ export class Hud {
     const war = all - kinds[0];
     for (const [key] of BUTTONS) {
       const need = NEEDS[key];
-      const on = !need || (need === 'kin' ? kinds[0] > 0 : need === 'war' ? war > 0 : need === 'singer' ? kinds[3] > 0 : i.shades > 0);
+      const on = !need || (need === 'aboard' ? i.aboard > 0 : need === 'kin' ? kinds[0] > 0 : need === 'war' ? war > 0 : need === 'singer' ? kinds[3] > 0 : i.shades > 0);
       this.btn.get(key)!.style.display = on ? '' : 'none';
     }
     const parts: string[] = [];

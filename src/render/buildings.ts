@@ -61,6 +61,8 @@ export interface HutTarget {
   scale: readonly number[];
   /** Step 9b: 0..1, someone just came out of the door (a birth): the door hanging swings. Missing = 0. */
   pulse?: number;
+  /** Step 16a: a vessel that moves and turns: its frame is worked out again every sync. */
+  moving?: boolean;
 }
 
 interface Shown extends HutTarget {
@@ -496,6 +498,13 @@ export class BuildingView {
           origin: up.clone().multiplyScalar(R + t.levelM), x, up, z: fwd, seed: ((t.key * 2654435761) >>> 0) / 4294967296,
         };
         this.shown.set(t.key, s);
+      }
+      else if (t.moving) {
+        s.up.set(t.dir[0], t.dir[1], t.dir[2]).normalize();
+        s.z.set(t.fwd[0], t.fwd[1], t.fwd[2]);
+        s.z.addScaledVector(s.up, -s.z.dot(s.up)).normalize();
+        s.x.crossVectors(s.up, s.z).normalize();
+        s.origin.copy(s.up).multiplyScalar(R + t.levelM);
       }
       if (t.size !== s.shownSize) {
         s.shownSize = t.size;

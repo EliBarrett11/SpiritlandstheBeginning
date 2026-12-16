@@ -4,6 +4,54 @@ Newest entry at the top.
 
 ---
 
+## Step 16a: the Dock, the Balloon Hut, canoes and balloons (2026-12-16, cloud)
+
+**Branch `claude/project-thread-jay2eu`**, on top of 15c (all queue steps and combat 11a merged in). Cloud container, no real GPU: tests and 3 software-GPU shots, **no speed run** (Elliott: F3 on his PC).
+
+**What was built.**
+- **Buildings.** Dock (type 9, 2 x 4 cells: the back half on the shore, the front half over the water) and Balloon Hut (type 10, 3 x 3). Both are in the build bar (Dock 6 wood, Balloon Hut 8 wood) and Kin build them like any site. Code-built models in `src/render/vesselKit.ts` with the 13 T8 textures and decals (tribe dye on the painted parts).
+- **Dock placing help.** A Dock plot that won't fit under the cursor snaps to the nearest spot within 6 cells that does (any straight facing, yours first); the tip says "moved to the nearest spot that fits", or "no Dock spot near: look along the coast". Docks may go anywhere the tribe's Kin can walk to within 40 steps of its land (`BUILD.dockSteps`), because good shores are often 80-150 m from a village. Not on cliff tops: the shore half must be between -5 cm and 3 m above the sea, and the pier end in water at least 40 cm deep.
+- **Making vessels.** Right-click a finished Dock / Balloon Hut with Kin selected ("Make a canoe" / "Make a balloon"): each Kin works there (canoe 25 s, balloon 35 s; time only, no wood), takes the new vessel to a free spot near by (a canoe to the shore, a balloon onto open ground), gets out and goes back to village life. At most 8 vessels a tribe. The building's panel shows progress and how many the tribe has.
+- **Riding.** Five seats in a row. Right-click a vessel with people selected: they walk to it and climb in. With people aboard selected, a right-click steers it:
+  - **Canoe** (4.5 m/s): over deep water only. Sent onto land, it goes to the nearest shore and its people step out and walk to where you clicked.
+  - **Balloon** (3 m/s): rises to 24 m and flies straight there, then hovers. **Land (L, or the Land button)** sets it down on dry ground and lets everyone out. An empty balloon stays on the ground.
+- **Stealing.** An empty vessel of another tribe becomes yours when one of yours climbs in. A vessel with people in it can't be boarded by an enemy.
+- **Falling apart.** Left empty for 3 minutes, a vessel becomes a wreck (a canoe sinks, a balloon slumps), then goes.
+- **Fights.** Only Emberthrowers fight from (and at) vessels: they throw from a canoe or balloon at people on land or in other vessels (a balloon's height gives them the tower range bonus). A blast that reaches a vessel knocks weak people out (everyone but Shieldbearers and the Spiritcaller): out of a canoe into the water (deep water drowns), out of a balloon a long fall. A fireball only hits bodies near the height it was aimed at.
+- **Spiritcaller.** Right-click a vessel with her selected: she climbs in; right-click then steers it; she casts every spell from it (range from where she floats).
+- **Drawing.** `src/render/vesselView.ts` draws the rules' vessels through the building kit, smooth between ticks (`HutTarget.moving`), and picks one under the cursor. People aboard sit on their seats facing forward (the kneeling seat pose for now, see notes); the Spiritcaller stands in hers.
+- **Rules.** `src/sim/vessels.ts` (pure, integer-only) and the vessel section of `src/sim/units.ts` (`vesselTick`, commands `craft`, `board`, `sail`, `land`, `spawnVessel`). All new state is in the checksum.
+
+**Tests.**
+- New `test/vessels16a.test.ts` (15): Dock size and facings; every village has a Dock spot; never inland or on a cliff; Kin build a Dock; a Kin makes a canoe / a balloon and leaves it near; five seats in a row and the canoe stays on water; sent onto land, people walk ashore; stealing; decay and wreck; balloon flies, hovers, lands, stays grounded; Emberthrower throws from a balloon; knock-out from a balloon (Shieldbearer and Spiritcaller stay in); the Spiritcaller casts from a flying balloon; two worlds stay identical. **All pass.**
+- `test/hutKit.test.ts` covers the four new models; `test/tower14d.test.ts` updated for the longer model list.
+- Full `npm test`: see the result line below.
+- The rules-speed tests (tick10a/10b/12a, 4 ms) fail on this cloud CPU, as they do at the base commit (worst ticks 8-30 ms here, averages 2-3 ms). Please run them on your PC.
+
+**Screenshots** (software GPU, 1280 x 720, `LIVE=1 ONLY=canoe,balloon,wide node tools/shots-16a.mjs`; needs `npm run people` and `npm run build` first): `docs/shots/step-16a/canoe.png`, `balloon.png`, `wide.png`.
+
+**Perf.** Not measured (cloud). New budget item: none needed beyond the building kit (vessels are a few more kit instances); please check F3 with a few vessels out.
+
+**Notes for Elliott.**
+- **Sitting.** There is no real sitting clip in the game yet, so people in vessels use the kneeling seat pose (the evening log-seat one). A proper cross-legged sit can be made later in the private people repo.
+- **Dock spots are rare near villages.** Most coasts here are either beach or ~9 m cliffs, so the nearest good Dock spot is often 80-150 m out. The Dock area reaches that far; if you'd rather have cliff docks with steps, that is a later change.
+- Defaults I chose (change any): vessels cost time only; 8 a tribe; empty 3 min = wreck; canoe 4.5 m/s; balloon 3 m/s at 24 m; "weak" = all but Shieldbearers and the Spiritcaller.
+
+**Time report.**
+
+| Phase | Minutes |
+|---|---|
+| Reading / planning | 25 |
+| Coding (models, rules, controls, drawing) | 150 |
+| Tests | 30 |
+| Shots | 35 |
+| Fixing | 40 |
+| **Total** | **280** |
+
+Wasted time: the first shots run stalled because the private people data was not copied (`npm run people`); the Dock first passed on 9 m cliff tops; crafting at a Dock failed until the yard spot moved outside the blocked plot and long searches were allowed.
+
+---
+
 ## Step 15c: Spirit Bolt, Stinging Swarm, Whirlwind (2026-12-16, cloud)
 
 **Cloud queue, step 8 of 8** (branch `claude/15c-three-spells`, on top of 15b). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Their icons were already in the U2 spell sheet.

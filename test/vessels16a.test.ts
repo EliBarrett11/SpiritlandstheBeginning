@@ -5,6 +5,7 @@ import { World } from '../src/sim/world';
 import { BALLOON_HUT, DOCK, PROGRESS_FULL, dockCells } from '../src/sim/buildings';
 import { ALIVE, CALLER, DROWNED, DEAD, ROLE_EMBER, ROLE_KIN, ROLE_SHIELD, unitsFromCm, type Unit } from '../src/sim/units';
 import { BALLOON, BOAT, VESSEL } from '../src/sim/vessels';
+import { SPELL_LEVEL } from '../src/sim/spells';
 import { lodgeSpot, matchWorld, mine } from './train10b.helpers';
 
 const run = (w: World, n: number): void => { for (let k = 0; k < n; k++) w.step(); };
@@ -290,6 +291,34 @@ describe('Step 16a: fighting from vessels', () => {
     run(w, 40);
     expect([DEAD, DROWNED].includes(kin.state) || kin.hp < 60).toBe(true);
     expect(shield.vessel === b.id || shield.state !== ALIVE).toBe(true);
+  });
+});
+
+describe('Step 16a: the Spiritcaller aboard', () => {
+  it('climbs into a balloon, flies with it and casts a spell from the air without getting out', () => {
+    const w = matchWorld(1, 6, 0, 0);
+    w.issue({ kind: 'spawnCaller', village: 0 });
+    run(w, 2);
+    const caller = w.units.list.find((u) => u.type === CALLER && u.village === 0)!;
+    const b = balloonAt(w, caller.p);
+    boardAll(w, [caller.id], b.id, 1500);
+    expect(caller.vessel).toBe(b.id);
+    const c = w.units.villagePos(0);
+    w.issue({ kind: 'sail', village: 0, vessel: b.id, target: c });
+    run(w, 400);
+    expect(w.units.altOf(caller)).toBeGreaterThan(1500);
+    w.issue({ kind: 'fillSpells', village: 0 });
+    run(w, 1);
+    const before = w.units.spells.tribes[0].charges[SPELL_LEVEL];
+    w.issue({ kind: 'cast', id: caller.id, spell: SPELL_LEVEL, target: c });
+    let cast = false;
+    for (let t = 0; t < 200 && !cast; t++) {
+      w.step();
+      cast = caller.castTick >= 0;
+    }
+    expect(cast).toBe(true);
+    expect(w.units.spells.tribes[0].charges[SPELL_LEVEL]).toBe(before - 1);
+    expect(caller.vessel).toBe(b.id);
   });
 });
 

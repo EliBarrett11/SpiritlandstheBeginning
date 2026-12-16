@@ -831,7 +831,7 @@ export class KinView {
   private readonly strokes = new Map<string, number[]>();
   readonly selected = new Set<number>();
   /** Step 14d: people standing on a Watch Tower's platform: drawn there (the tower's middle, at the deck's height). */
-  readonly perched = new Map<number, { dir: THREE.Vector3; groundM: number }>();
+  readonly perched = new Map<number, { dir: THREE.Vector3; groundM: number; face?: THREE.Vector3 }>();
   /** Step 14c: people in the fog of war (enemies the player cannot see): not drawn, not clickable. */
   readonly hidden = new Set<number>();
   /** Step 14a: other selected people drawn elsewhere (the Spiritcallers), ringed with the Kin each frame. */
@@ -1171,6 +1171,8 @@ export class KinView {
       if (perch) {
         p.dir.copy(perch.dir);
         p.groundM = perch.groundM;
+        // Step 16a: sitting in a vessel faces along it.
+        if (perch.face && p.stance === 'kneel') p.faceTo = perch.face;
       } else p.groundM = this.ground(p.dir.x, p.dir.y, p.dir.z);
       this.chopStance(p, dt);
       p.feet.copy(p.dir).multiplyScalar(R + p.groundM);
@@ -1651,7 +1653,8 @@ export class KinView {
     const eve = u.activity === ACT_EVENING ? u.eve : 0;
     p.eve = eve;
     // Step 11a: a chant's listeners sit (the evening seat's stance) facing the singer.
-    const eveSt = p.ust !== ALIVE || u.walking ? null : u.listen ? 'kneel' : eve === EVE_SEAT ? 'kneel' : eve === EVE_WATCH ? 'tie' : null;
+    // Step 16a: aboard a canoe or balloon they sit (the kneeling seat until a real sitting clip is made).
+    const eveSt = p.ust !== ALIVE ? null : u.vessel ? 'kneel' : u.walking ? null : u.listen ? 'kneel' : eve === EVE_SEAT ? 'kneel' : eve === EVE_WATCH ? 'tie' : null;
     if (u.converted !== p.converted) {
       if (p.converted !== -2 && u.converted >= 0 && p.ust === ALIVE) this.fx.burst('puff', p.feet.clone().addScaledVector(p.dir, 1.0), 16, null, 0.8);
       p.converted = u.converted;
@@ -1663,7 +1666,7 @@ export class KinView {
       }
       if (eveSt && !p.stance) {
         p.stance = eveSt;
-        if (eveSt === 'kneel') p.faceTo = new THREE.Vector3(u.face[0], u.face[1], u.face[2]).normalize().multiplyScalar(R);
+        if (eveSt === 'kneel' && !u.vessel && (u.face[0] || u.face[1] || u.face[2])) p.faceTo = new THREE.Vector3(u.face[0], u.face[1], u.face[2]).normalize().multiplyScalar(R);
       }
       p.eveStance = eveSt;
     }

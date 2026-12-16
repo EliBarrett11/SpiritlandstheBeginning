@@ -32,6 +32,13 @@ try {
   await page.waitForFunction(() => window.__game?.ready === true, null, { timeout: 900000, polling: 2000 });
   const at = await page.evaluate(() => window.__game.vessels.preview(0));
   console.log('preview', JSON.stringify(at));
+  // LIVE=1: real vessels (the rules') with people sitting in them, in place of the drawn-only preview ones.
+  if (process.env.LIVE === '1') {
+    const live = await page.evaluate(() => window.__game.vessels.live(0));
+    console.log('live', JSON.stringify(live));
+    if (live.canoe) at.canoe = live.canoe;
+    if (live.balloon) at.balloon = live.balloon;
+  }
   // Midday-ish light so the colours read (golden hour tints everything orange).
   const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
   const views = {
@@ -45,10 +52,12 @@ try {
       return { dir: mid, toward: t, altitude: 30 };
     },
     wide: (a) => ({ dir: a.dock, toward: a.dockFwd.map((x) => -x), altitude: 45 }),
+    // Close on the canoe and the people sitting in it.
+    canoe: (a) => ({ dir: norm(a.canoe.map((x, k) => x + (a.dockFwd[k] * 6) / 200)), toward: a.dockFwd.map((x) => -x), altitude: 9 }),
   };
   for (const [name, v] of Object.entries(views)) {
     if (only && !only.includes(name)) continue;
-    const need = name === 'balloon' ? at.hut : at.dock;
+    const need = name === 'balloon' ? at.hut : name === 'canoe' ? at.canoe : at.dock;
     if (!need) { console.log(`skip ${name}: not placed`); continue; }
     await page.evaluate((view) => window.__game.setView(view), v(at));
     await settle(page);
