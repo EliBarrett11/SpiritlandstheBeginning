@@ -43,9 +43,8 @@ export const PEOPLE_CAP = 512;
 export const NEAR_MAX = 12;
 export const NEAR_M = 25;
 export const FADE_M = 2;
-/** Step 21: hand torches whose flames go to the light list, at most. */
+/** Step 21: hip lanterns whose flames go to the light list, at most. */
 const TORCH_CAP = 256;
-const TORCH_TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.22);
 const IDENT_Q = new THREE.Quaternion();
 /** Props drawn within this (m). */
 const PROP_M = 140;
@@ -188,7 +187,7 @@ for (const t of ['bison', 'heron', 'serpent', 'owl']) for (const p of ['f1', 'f2
 const BONE_FOLD = 2;
 
 /** Bones whose world matrices the props need (per clip frame, CPU). */
-const PROP_BONES = ['hand_l', 'hand_r', 'lowerarm_l', 'spine_05', 'root', 'middle_01_r'] as const;
+const PROP_BONES = ['hand_l', 'hand_r', 'lowerarm_l', 'spine_05', 'root', 'middle_01_r', 'pelvis', 'thigh_l'] as const;
 
 /** One body, baked. */
 export interface SexData {
@@ -869,13 +868,30 @@ function makeRattle(): THREE.BufferGeometry {
   }
   return mergeGeometries(list)!;
 }
-/** Step 21: a hand torch: a 0.62 m stick, pitch-soaked bindings at the head. Grip at the origin, Y up. */
-function makeTorch(): THREE.BufferGeometry {
-  const wood = new THREE.Color(0.22, 0.14, 0.08), pitch = new THREE.Color(0.06, 0.04, 0.03), cord = new THREE.Color(0.3, 0.22, 0.13);
-  const stick = new THREE.CylinderGeometry(0.018, 0.022, 0.62, 7); stick.translate(0, 0.08, 0);
-  const head = new THREE.CylinderGeometry(0.042, 0.03, 0.15, 8); head.translate(0, 0.38, 0);
-  const tie = new THREE.CylinderGeometry(0.027, 0.027, 0.03, 7); tie.translate(0, 0.27, 0);
-  return mergeGeometries([colourOf(stick, wood), colourOf(head, pitch), colourOf(tie, cord)])!;
+/**
+ * Step 21b: a hip lantern (Elliott: strapped to the hip, not a hand torch): a clay base, four bone posts, a hide cap and
+ * a cord loop to the belt, about 0.2 m tall. Hung from the origin (the loop), Y up.
+ */
+function makeLantern(): THREE.BufferGeometry {
+  const clay = new THREE.Color(0.3, 0.18, 0.1), bone = new THREE.Color(0.62, 0.56, 0.44), hide = new THREE.Color(0.24, 0.15, 0.08), cord = new THREE.Color(0.3, 0.22, 0.13);
+  const parts: THREE.BufferGeometry[] = [];
+  const base = new THREE.CylinderGeometry(0.055, 0.045, 0.03, 8); base.translate(0, -0.2, 0); parts.push(colourOf(base, clay));
+  for (let k = 0; k < 4; k++) {
+    const post = new THREE.CylinderGeometry(0.006, 0.006, 0.13, 4);
+    const a = (k * Math.PI) / 2 + Math.PI / 4;
+    post.translate(Math.cos(a) * 0.045, -0.12, Math.sin(a) * 0.045);
+    parts.push(colourOf(post, bone));
+  }
+  const cap = new THREE.ConeGeometry(0.06, 0.05, 8); cap.translate(0, -0.035, 0); parts.push(colourOf(cap, hide));
+  const loop = new THREE.TorusGeometry(0.018, 0.004, 4, 10); loop.translate(0, 0.0, 0); parts.push(colourOf(loop, cord));
+  return mergeGeometries(parts)!;
+}
+/** Step 21b: the lantern's horn panes, lit from inside (drawn additive): a small four-sided shell. */
+function makeLanternGlow(): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(0.043, 0.043, 0.12, 4, 1, true);
+  g.rotateY(Math.PI / 4);
+  g.translate(0, -0.125, 0);
+  return colourOf(g, new THREE.Color(1, 1, 1));
 }
 function makeFlameCards(): THREE.BufferGeometry {
   const list: THREE.BufferGeometry[] = [];
@@ -896,7 +912,7 @@ async function buildProps(): Promise<{ props: Record<string, THREE.BufferGeometr
   dust.rotateX(-Math.PI / 2);
   const props: Record<string, THREE.BufferGeometry> = {
     axe: bake(makeAxe()), maul: bake(makeHammer()), log: bake(makeLog(0.085, 1.5)), pole: bake(makeLog(0.045, 2.2)), sword: bake(makeSword()),
-    shield: bake(sf), shieldFace: shieldFace(), drum: bake(drum.frame), drumFace: drum.face, rattle: makeRattle(), flame: makeFlameCards(), torch: makeTorch(),
+    shield: bake(sf), shieldFace: shieldFace(), drum: bake(drum.frame), drumFace: drum.face, rattle: makeRattle(), flame: makeFlameCards(), lantern: makeLantern(), lanternGlow: makeLanternGlow(),
     cord: colourOf(cord, new THREE.Color(0.32, 0.22, 0.13)), dust: colourOf(dust, new THREE.Color(1, 1, 1)),
   };
   const [shieldT, drumT, rattleT] = await Promise.all([tex('u_shield_face.jpg', true), tex('u5_drum.png', true), tex('u5_rattle.png', true)]);
@@ -1040,7 +1056,7 @@ export interface PeopleItem {
   workProp: boolean;
   dust: number;
   flame: number;
-  /** Step 21: 0..1 a torch in the left hand at night (its size as it is lit). Missing = none. */
+  /** Step 21b: 0..1 a lantern on the left hip at night (its size as it is lit). Missing = none. */
   torch?: number;
   distance: number;
 }
@@ -1312,7 +1328,11 @@ export class PeopleView {
       this.props.set(name, { mesh, n: 0 });
     };
     for (const k of ['axe', 'maul', 'log', 'pole', 'sword', 'shield', 'drum', 'cord']) add(k, lit());
-    add('torch', lit(), 512);
+    add('lantern', lit(), 512);
+    // Step 21b: the lantern's horn panes, glowing amber from the flame inside.
+    const lg = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    lg.colorNode = vec3(1.0, 0.5, 0.16).mul(float(0.85).add(sin(this.flameT.mul(9).add(varying(float(instanceIndex), 'vLanI').mul(2.1))).mul(0.15)));
+    add('lanternGlow', lg, 512, false);
     add('shieldFace', lit(T.shieldFace));
     add('drumFace', lit(T.drumFace));
     add('rattle', lit(T.rattle, true));
@@ -1422,8 +1442,12 @@ export class PeopleView {
   private readonly sc2 = new THREE.Vector3();
   private readonly tv = new THREE.Vector3();
   private readonly tv2 = new THREE.Vector3();
+  private readonly tv3 = new THREE.Vector3();
+  private readonly tv4 = new THREE.Vector3();
+  private readonly tv5 = new THREE.Vector3();
+  private readonly lq = new THREE.Quaternion();
   private readonly dustC = new THREE.Color();
-  /** Step 21: this frame's hand torches' flames in the world (x, y, z, size), for the light list. */
+  /** Step 21: this frame's lantern flames in the world (x, y, z, size), for the light list. */
   readonly torchAt = new Float32Array(TORCH_CAP * 4);
   torchN = 0;
 
@@ -1476,17 +1500,28 @@ export class PeopleView {
       const B = this.bone(it.sex, u.bone, lead, frame, this.m4);
       if (B) this.put(name, it, B.multiply(u.m));
     };
-    // Step 21: a torch in the left hand at night, held upright, leaning a little forward; its flame on top.
+    // Step 21b: a lantern strapped to the left hip at night, hanging straight down from the belt and swinging a little
+    // with the stride; a small flame inside.
     if (it.torch && it.torch > 0.03) {
-      const B = this.bone(it.sex, 'hand_l', lead, frame, this.m4);
-      if (B) {
+      const P = this.bone(it.sex, 'pelvis', lead, frame, this.m4);
+      const T = P && this.bone(it.sex, 'thigh_l', lead, frame, this.m4b);
+      if (P && T) {
         const s = it.torch;
-        const hp = this.tv.setFromMatrixPosition(B);
-        this.put('torch', it, this.m4b.compose(hp, TORCH_TILT, this.sc2.setScalar(s)));
-        const top = this.tv2.set(0, 0.44 * s, 0).applyQuaternion(TORCH_TILT).add(hp);
-        this.put('flame', it, this.m4b.compose(top, IDENT_Q, this.sc2.setScalar(1.25 * s)));
+        const pv = this.tv.setFromMatrixPosition(P);
+        const hip = this.tv2.setFromMatrixPosition(T);
+        // Out from the middle through the left hip joint (horizontal), to the belt's side, a little up.
+        const side = this.tv3.subVectors(hip, pv).setY(0);
+        if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+        side.normalize();
+        const at = hip.addScaledVector(side, 0.085).add(this.tv4.set(0, 0.07, 0));
+        const sway = Math.sin(frame * 0.45 + it.slot * 0.7) * 0.12;
+        this.lq.setFromAxisAngle(this.tv4.set(-side.z, 0, side.x), sway);
+        this.put('lantern', it, this.m4b.compose(at, this.lq, this.sc2.setScalar(s)));
+        this.put('lanternGlow', it, this.m4b.compose(at, this.lq, this.sc2.setScalar(s)));
+        const fl = this.tv5.set(0, -0.19 * s, 0).applyQuaternion(this.lq).add(at);
+        this.put('flame', it, this.m4b.compose(fl, IDENT_Q, this.sc2.setScalar(0.38 * s)));
         if (this.torchN < TORCH_CAP && it.seen) {
-          const w = top.multiplyScalar(it.scale).applyQuaternion(it.q).add(it.feet);
+          const w = fl.addScaledVector(this.tv4.set(0, 1, 0), 0.08 * s).multiplyScalar(it.scale).applyQuaternion(it.q).add(it.feet);
           const o = this.torchN++ * 4;
           this.torchAt[o] = w.x; this.torchAt[o + 1] = w.y; this.torchAt[o + 2] = w.z; this.torchAt[o + 3] = s;
         }

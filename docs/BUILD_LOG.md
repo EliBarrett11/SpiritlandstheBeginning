@@ -3,6 +3,23 @@
 Newest entry at the top.
 
 ---
+## Step 21b: hip lanterns instead of hand torches (2026-12-16, cloud)
+
+Elliott liked v21's nights and asked for lanterns strapped to the Kin's hips instead of hand torches.
+- Each Kin now wears a small lantern (clay base, four bone posts, hide cap, cord loop) on the left side of the belt at night. It hangs straight down from the hip, swings a little with the stride, and has a small flame inside behind glowing amber horn panes. Because it is strapped on, it stays lit through work, log carrying and prayer (the hand torch went away for those). It still lights one by one at dusk and goes into a Hut with its owner.
+- Placed from two more baked prop bones (`pelvis`, `thigh_l`); the flame's light joins the shared fire light list as the torches did (slightly softer: range 6 m).
+- Hand torch prop removed. Posts, braziers, moonlight, rim and tribe glow unchanged.
+
+**Tests.** Render-only change. Full `CI=1 npm test`: 418 passed; measured tick checks pass with CI=1 (tick10b needed a second run on the busy cloud CPU; no rules code changed).
+
+| Phase | Minutes |
+|---|---|
+| Reading / planning | 3 |
+| Coding | 10 |
+| Tests | 8 |
+| **Total** | **21** |
+
+---
 ## Step 21: readable nights with torchlight (2026-12-16, cloud)
 
 **Why.** First player feedback: nights are too dark to find your own and the rival's people and buildings. Elliott: keep nights dark, but readable, with a bluer moonlight, torches for the Kin, fire for the Emberthrowers and lights the Kin put up round their buildings and paths.

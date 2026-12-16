@@ -2666,7 +2666,7 @@ export class KinView {
       near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1,
       clip: pose.a.clip, frame: a0, clipB: pose.b.clip, frameB: b0, blend: pose.w,
       carry: p.carryVis, workProp: true, dust, flame: p.drawRole === ROLE_EMBER ? p.fire : 0, distance: d,
-      torch: this.torchOf(p, C),
+      torch: this.torchOf(p),
     };
     V.add(item);
     if (p.id === this.portraitId && p.id >= 0) {
@@ -2693,14 +2693,11 @@ export class KinView {
   readonly sunDir = new THREE.Vector3(0, 1, 0);
 
   /**
-   * Step 21: a Kin's torch (0..1, its size): lit one by one as dusk deepens where they stand (each at their own
-   * moment), carried in the left hand while it is free (not carrying a log, not working with a tool, not praying),
-   * and gone with them into a Hut.
+   * Step 21b: a Kin's hip lantern (0..1, its size): lit one by one as dusk deepens where they stand (each at their own
+   * moment), strapped to the left hip so it stays on through work, carrying and prayer; gone with them into a Hut.
    */
-  private torchOf(p: Person, clip: { prop?: { kind?: string } } | undefined): number {
-    if (p.drawRole !== 0 || p.ust !== ALIVE || p.carryVis || p.act === DO_PRAY) return 0;
-    const kind = clip?.prop?.kind;
-    if (kind && kind !== 'dust') return 0;
+  private torchOf(p: Person): number {
+    if (p.drawRole !== 0 || p.ust !== ALIVE) return 0;
     const mu = p.dir.dot(this.sunDir);
     const dark = Math.min(1, Math.max(0, (0.06 - mu) / 0.16));
     const at = 0.15 + 0.55 * seedU(p.id * 2654435761, 41);
@@ -2708,15 +2705,15 @@ export class KinView {
     return t * Math.min(1, p.fadeMul);
   }
 
-  /** Step 21: the hand torches' flames for the shared fire light list (the nearest get real light there). */
+  /** Step 21: the hip lanterns' flames for the shared fire light list (the nearest get real light there). */
   torchLights(out: FireSource[]): void {
     const V = this.newView;
     if (!V) return;
     const A = V.torchAt;
     for (let k = 0; k < V.torchN; k++) {
       const s = A[k * 4 + 3];
-      const kk = 3.4 * s;
-      out.push({ x: A[k * 4], y: A[k * 4 + 1], z: A[k * 4 + 2], r: kk, g: kk * 0.42, b: kk * 0.12, range: 6.5, flicker: 0.32, seed: k * 1.31 + 0.5 });
+      const kk = 3.0 * s;
+      out.push({ x: A[k * 4], y: A[k * 4 + 1], z: A[k * 4 + 2], r: kk, g: kk * 0.45, b: kk * 0.14, range: 6, flicker: 0.32, seed: k * 1.31 + 0.5 });
     }
   }
   private readonly frus = new THREE.Frustum();
