@@ -3,6 +3,7 @@
 // Run on a cloud box: SOFTWARE_GPU=1 xvfb-run -a npm run shots:queue (loads take minutes there; timeouts are long).
 import { mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { execSync } from 'node:child_process';
 import { launchBrowser, startPreview, BASE_URL } from './launch.mjs';
 
 const STEP = process.env.STEP || 'step-14a';
@@ -103,4 +104,6 @@ try {
 } finally {
   await browser.close();
   preview?.kill?.();
+  // npx leaves its vite child running on Linux: end it too, or the next run finds the port taken.
+  if (process.platform !== 'win32') try { execSync('pkill -f "vite preview"'); } catch { /* none left */ }
 }
