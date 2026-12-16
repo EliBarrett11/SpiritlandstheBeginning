@@ -77,6 +77,14 @@ export class Minimap {
     this.canvas.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
   }
 
+  /** Step 17d: alert flashes (a place, a colour, when), drawn as rings for 3 s. */
+  private readonly pings: { p: number[]; colour: string; t: number }[] = [];
+  private nowMs = 0;
+  ping(dir: readonly number[], colour: string): void {
+    this.pings.push({ p: [dir[0], dir[1], dir[2]], colour, t: this.nowMs });
+    if (this.pings.length > 12) this.pings.shift();
+  }
+
   /** The land changed (a spell): redraw the ground picture. */
   invalidate(): void {
     this.dirty = true;
@@ -88,6 +96,7 @@ export class Minimap {
    */
   update(centre: readonly number[], forward: readonly number[], footprint: () => readonly (readonly number[])[], dots: () => readonly MapDot[], nowMs: number): void {
     const t0 = performance.now();
+    this.nowMs = nowMs;
     this.frame = mapFrame(centre, forward);
     // Start a new picture when the view moved enough from the shown one (or the land changed).
     if (!this.drawFrame) {
@@ -209,6 +218,26 @@ export class Minimap {
           g.fillRect(q.x - r, q.y - r, r * 2, r * 2);
         }
       }
+    // Step 17d: alert flashes: two rings closing in on the place, then fading (3 s).
+    for (let k = this.pings.length - 1; k >= 0; k--) {
+      const pg = this.pings[k], age = (this.nowMs - pg.t) / 1000;
+      if (age > 3) {
+        this.pings.splice(k, 1);
+        continue;
+      }
+      const q = P(pg.p);
+      if (!q.inside) continue;
+      g.strokeStyle = pg.colour;
+      g.globalAlpha = Math.max(0, 1 - age / 3);
+      g.lineWidth = 2;
+      for (const ph of [0, 0.5]) {
+        const f = ((age + ph) % 1);
+        g.beginPath();
+        g.arc(q.x, q.y, 4 + (1 - f) * 16, 0, Math.PI * 2);
+        g.stroke();
+      }
+      g.globalAlpha = 1;
+    }
     // The land on screen.
     if (footprint.length >= 2) {
       g.strokeStyle = 'rgba(245,235,205,0.9)';

@@ -309,3 +309,11 @@ canvas { display: block; touch-action: none; }
 .hud-say { bottom: calc(var(--con-h) + 5.6em); }
 .version-label { bottom: calc(var(--con-h) + 6px); }
 .great-banner { top: 3.4em; }
+
+/* Step 17d: the alert feed, above the minimap. */
+.alert-feed { position: fixed; left: 12px; bottom: calc(var(--con-h) + 16px); z-index: 8; display: flex; flex-direction: column; gap: 0.3em; align-items: flex-start; max-width: 22em; font-size: 0.9em; }
+.alert-note { cursor: pointer; padding: 0.3em 0.75em 0.32em 0.6em; border-radius: 4px 10px 10px 4px; color: #f0dfba; background: linear-gradient(90deg, rgba(40, 25, 15, 0.94), rgba(28, 18, 11, 0.85)); border: 1px solid rgba(14, 8, 4, 0.9); border-left: 4px solid #8ff4dc; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); text-shadow: 0 1px 1px #000; transition: opacity 0.3s; }
+.alert-note:hover { filter: brightness(1.2); }
+.alert-attack { border-left-color: #e0452f; color: #ffd2c4; }
+.alert-caller { border-left-color: #f2c35a; color: #ffe8b0; }
+.alert-good { border-left-color: #7fc463; }

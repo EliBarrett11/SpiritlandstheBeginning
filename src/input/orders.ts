@@ -302,7 +302,7 @@ export class OrderInput {
    * 13a-fix: tight: a click over a building picks a unit only when it is on the unit itself (its body on screen, from
    * its height ph in px), not merely near it.
    */
-  select(pts: { id: number; x: number; y: number; ph?: number }[], x0: number, y0: number, x1: number, y1: number, add: boolean, tight = false): void {
+  select(pts: { id: number; x: number; y: number; ph?: number }[], x0: number, y0: number, x1: number, y1: number, add: boolean, tight = false, same = false): void {
     // Step 11a: an enemy's disguised Shade caught by a click or box is revealed at once (a rules command, so it works
     // the same online). A click on no unit of yours may pick an enemy (shown, read only).
     const units = this.world.units;
@@ -341,11 +341,19 @@ export class OrderInput {
       }
       const dbl = now - this.lastClick.t < 380 && Math.hypot(x0 - this.lastClick.x, y0 - this.lastClick.y) < 12;
       this.lastClick = { t: dbl ? 0 : now, x: x0, y: y0 };
-      if (dbl && best !== null) {
-        // Double-click: all your Kin on screen.
-        for (const p of pts) if (ok(p.id) && p.x >= 0 && p.y >= 0 && p.x <= innerWidth && p.y <= innerHeight) this.kin.selected.add(p.id);
-      } else if (best !== null) this.kin.selected.add(best);
-      else if (near && !add) this.kin.selected.add(near.id);
+      if ((dbl || same) && best !== null) {
+        // Double-click or Ctrl+click (step 17d: of the same kind): all your people of that kind on screen.
+        const kindOf = (id: number): number => {
+          const u = units.byId(id);
+          return !u ? -1 : u.type === CALLER ? 99 : u.role;
+        };
+        const want = kindOf(best);
+        for (const p of pts) if (ok(p.id) && kindOf(p.id) === want && p.x >= 0 && p.y >= 0 && p.x <= innerWidth && p.y <= innerHeight) this.kin.selected.add(p.id);
+      } else if (best !== null) {
+        // Step 17d: Shift+click on one already selected drops it.
+        if (add && this.kin.selected.has(best)) this.kin.selected.delete(best);
+        else this.kin.selected.add(best);
+      } else if (near && !add) this.kin.selected.add(near.id);
     } else for (const p of pts) if (ok(p.id) && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) this.kin.selected.add(p.id);
     this.mode = null;
   }
@@ -613,6 +621,23 @@ export class OrderInput {
     if (n) this.cam.rig.flyTo(c.normalize());
   }
 
+  /** Step 17d: saved camera views (F5-F8). */
+  private readonly views: { dir: THREE.Vector3; alt: number }[] = [];
+
+  /** Step 17d: F4: your Spiritcaller selected (pressed again: the camera centres on her). */
+  selectCaller(): void {
+    const c = this.world.units.list.find((u) => u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE);
+    if (!c) {
+      this.say('Your Spiritcaller is not here now');
+      return;
+    }
+    const again = this.kin.selected.size === 1 && this.kin.selected.has(c.id);
+    this.kin.selected.clear();
+    this.kin.selected.add(c.id);
+    if (again) this.centreOn([c.id]);
+    this.mode = null;
+  }
+
   /** Step 17c: a selection card: keep only that person (Shift: drop it from the selection). */
   pick(id: number, shift: boolean): void {
     if (shift) this.kin.selected.delete(id);
@@ -667,6 +692,36 @@ export class OrderInput {
       this.nextIdle();
       return;
     }
+    // Step 17d: F1 the next idle Kin, F2 the whole army, Comma the idle warriors, F4 your Spiritcaller (twice:
+    // centre on them); F5-F8 fly to a saved view, Shift+F5-F8 saves the view there.
+    if (!this.debug && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (e.code === 'F1') {
+        e.preventDefault();
+        this.nextIdle();
+        return;
+      }
+      if (e.code === 'F2' || e.code === 'Comma') {
+        e.preventDefault();
+        this.army(e.code === 'Comma');
+        return;
+      }
+      if (e.code === 'F4') {
+        e.preventDefault();
+        this.selectCaller();
+        return;
+      }
+      const fm = /^F([5-8])$/.exec(e.code);
+      if (fm) {
+        e.preventDefault();
+        const n = Number(fm[1]);
+        if (e.shiftKey) {
+          this.views[n] = { dir: this.cam.rig.focus.clone().normalize(), alt: this.cam.rig.targetAltitude };
+          this.say(`View saved to F${n}`);
+        } else if (this.views[n]) this.cam.rig.flyTo(this.views[n].dir, this.views[n].alt);
+        else this.say(`No view saved on F${n} yet: Shift+F${n} saves this one`);
+        return;
+      }
+    }
     const dm = /^Digit([1-9])$/.exec(e.code);
     if (dm && (e.ctrlKey || e.altKey)) {
       // Ctrl+1-9: this selection becomes group n. In a window Chrome keeps Ctrl+1-9 for its tabs (only full screen,
@@ -689,6 +744,15 @@ export class OrderInput {
       return;
     }
     if (this.debug) return; // the old debug keys (in main) use the digits, C, H, S...
+    if (dm && e.shiftKey && !e.altKey && !e.ctrlKey && !e.repeat) {
+      // Step 17d: Shift+1-9 adds this selection to group n.
+      const n = Number(dm[1]);
+      const g = new Set(this.groups[n] ?? []);
+      for (const id of this.own()) g.add(id);
+      this.groups[n] = [...g];
+      this.say(`Added to group ${n} (${this.groups[n].length})`);
+      return;
+    }
     if (dm && !e.shiftKey && !e.altKey && !e.repeat) {
       const n = Number(dm[1]);
       const g = (this.groups[n] ?? []).filter((id) => this.world.units.list.some((u) => u.id === id && u.state === ALIVE));

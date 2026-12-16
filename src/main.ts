@@ -20,6 +20,7 @@ import { FireLights, FireShadow, type FireSource } from './render/fireLight';
 import { CombatFx } from './render/combatFx';
 import { CombatOverlay } from './ui/combatOverlay';
 import { MapMarkers } from './ui/mapMarkers';
+import { AlertFeed } from './ui/alerts';
 import { CampfireFx } from './render/campfireFx';
 import { fogU, PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
@@ -667,6 +668,15 @@ async function boot(): Promise<void> {
   budget.register('Minimap', 0.5);
   const minimap = new Minimap((x, y, z) => heightField.groundDir(x, y, z), TRIBE_DYES, (d) => cam.rig.flyTo(new THREE.Vector3(...d), cam.rig.targetAltitude));
   if (!viewMode && !unitView && params.get('minimap') !== '0') document.body.appendChild(minimap.el);
+  // Step 17d: the alert feed (under attack, finished, ready, Spiritcallers); Space flies to the newest.
+  const alerts = new AlertFeed(
+    world,
+    () => PLAYER_VILLAGE,
+    (u) => !fogMap || world.vision.sees(PLAYER_VILLAGE % 4, u.point),
+    (at) => cam.rig.flyTo(new THREE.Vector3(at[0], at[1], at[2]).normalize()),
+    (at, colour) => minimap.ping(at, colour),
+  );
+  if (viewMode || unitView) alerts.el.style.display = 'none';
   const playerTribe = PLAYER_VILLAGE % 4;
   let fogMinimapAt = -1e9;
   if (fogMap) minimap.fogAt = (x, y, z) => fogMap.at(x, y, z);
@@ -769,7 +779,7 @@ async function boot(): Promise<void> {
       // 13a-fix: a click over one of your buildings selects a unit only when it is on the unit itself; else the building.
       const click = x1 - x0 < 6 && y1 - y0 < 6;
       const over = click ? build.hutAt(e.clientX, e.clientY) : null;
-      orders.select(pts, x0, y0, x1, y1, e.shiftKey, !!over);
+      orders.select(pts, x0, y0, x1, y1, e.shiftKey, !!over, e.ctrlKey);
       // Step 9b: a click on no Kin selects the Hut under it (or nothing).
       if (click && !kin.selected.size) build.clickEmpty(e.clientX, e.clientY);
     }
@@ -2280,6 +2290,7 @@ async function boot(): Promise<void> {
       }
       budget.report('Fog', performance.now() - t0);
     }
+    if (!viewMode && !unitView) alerts.update(now / 1000);
     if (minimap.el.isConnected) {
       minimap.update(cam.rig.up.toArray(), cam.rig.forward.toArray(), footprint, mapDots, now);
       budget.report('Minimap', minimap.ms);

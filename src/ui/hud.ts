@@ -189,7 +189,7 @@ export class Hud {
     // Step 17c: warriors click to select the whole army (F2); idle warriors (F3) beside the idle Kin.
     this.warBox.classList.add('hud-click');
     this.warBox.addEventListener('click', () => h.army(false));
-    [this.idleWarBox, this.idleWarEl] = stat(ICON_HOLD, 'Idle warriors: click (or F3) to select them; F2 selects your whole army');
+    [this.idleWarBox, this.idleWarEl] = stat(ICON_HOLD, 'Idle warriors: click (or ,) to select them; F2 or a click on Warriors selects your whole army');
     this.idleWarBox.classList.add('hud-click');
     this.idleWarBox.addEventListener('click', () => h.army(true));
     [this.manaBox, this.manaEl] = stat(ICON_MANA, 'Mana');
