@@ -111,6 +111,8 @@ const isKind = (k: N, v: number): N => step(abs(k.sub(v)), float(0.5));
  */
 function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', art: KitArt): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 });
+  // Step 21: buildings' outlines catch a faint moonlit rim at night (not the ground decals).
+  if (draw !== 'decal') mat.userData.nightRim = 0.7;
   const iO = attribute('iO', 'vec4'), iX = attribute('iX', 'vec4'), iY = attribute('iY', 'vec4');
   const iS = attribute('iS', 'vec4'), iT = attribute('iT', 'vec4');
   const kA = attribute('kA', 'vec4'), kB = attribute('kB', 'vec4'), kC = attribute('kC', 'vec4');

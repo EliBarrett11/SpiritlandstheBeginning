@@ -3,6 +3,41 @@
 Newest entry at the top.
 
 ---
+## Step 21: readable nights with torchlight (2026-12-16, cloud)
+
+**Why.** First player feedback: nights are too dark to find your own and the rival's people and buildings. Elliott: keep nights dark, but readable, with a bluer moonlight, torches for the Kin, fire for the Emberthrowers and lights the Kin put up round their buildings and paths.
+
+**Built**
+- **Moonlight.** The moon is brighter (5 % of the sun, was 3 %) and bluer; the moon's sky light and the night's floor light are a bit higher and bluer; the night grade has bluer shadows and a little more exposure (2.05, was 1.8), while firelit highlights stay warm. `scene.ts`, `lighting.ts` (SkyLight), `post.ts` (GRADE_TABLE).
+- **Moonlit rim.** People, Spiritcallers, buildings and posts get a faint cool edge light on the night side only (`userData.nightRim`, in the SkyLight node), so their outlines stand out from the dark ground.
+- **Tribe colour glow.** At night the map markers and building badges show from closer in (people up to ~70 px tall, buildings up to ~150 px) with a soft glow in the tribe's colour behind them. The enemy Spiritcaller's crest is still always shown. `src/ui/mapMarkers.ts`.
+- **Kin carry torches.** As dusk falls where they stand, each Kin lights a torch (one by one, not all at once) and holds it in the left hand whenever that hand is free: not while carrying a log, working with a tool or praying, and not inside a Hut. The flame lights the ground round them. Warriors keep their weapons; a disguised Shade carries one like the Kin it imitates. `people.ts` (torch prop, flame), `kin.ts` (`torchOf`, `torchLights`).
+- **Emberthrowers' fire as torches.** At night their palm fire lights more of them (12 within 80 m, was 6 within 40 m).
+- **Torch posts and braziers (rules).** `src/sim/torches.ts`: every finished Hut, lodge, Watch Tower and Balloon Hut gets two torch posts at the corners of its door side; a building 4+ grid steps from its Campfire gets a brazier on the way there (two if far), kept apart from others. An enemy within 3 m puts a post out; one of the tribe's own Kin within 4 m lights it again (only with no enemy near). Posts go when the building is destroyed. No detours or random draws: nobody moves differently, so the AI duels play as before (only the checksum now covers the posts). Drawn by `src/render/torchPosts.ts`: carved posts and clay braziers, a flame on the lit ones and a warm glow painted on the ground (4 instanced draws). Enemy posts show once known (fog of war), their flames only while in sight.
+- **Light budget.** All these flames join the shared fire light list; as before only the nearest 32 that can light the screen get real light, the rest show their flame and ground glow. On the Low preset (or 60 % resolution and below) only the nearest 12 get real light.
+
+**Tests.** New `test/torches21.test.ts` (4): door corners on the door side for all 8 facings; finished buildings get lit door posts in their tribe; an enemy puts a post out and the tribe's Kin light it again; same seed, same checksum. Full `npm test`: **418 passed** in the main run. The three measured tick checks fail at the local 4 ms limit on this cloud CPU as before and **pass with CI=1** (the site build's 16 ms limit): worst ticks 12-21 ms locally, average 3.4-3.8 ms.
+
+**Perf / screenshots.** Cloud container, no real GPU: no perf run and no screenshots (Elliott checks live with F3). New budget line: Torches (0.2 ms target). Extra draws: torch post, brazier, post flames, ground glows (4), plus one for hand torches.
+
+**Notes for Elliott.**
+- Things to look at at night: is it now readable but still night? Is the blue rim too strong or too weak? Do the Kin's torches look right in the hand (they are held upright, leaning forward, and follow the hand)?
+- Tuning knobs if needed: moon brightness (`scene.ts`), rim strength (`SkyLight.nightRim`), night exposure (`GRADE_TABLE`), post rules (`TORCH_RULES`).
+
+**Time report.**
+
+| Phase | Minutes |
+|---|---|
+| Reading / planning | 15 |
+| Coding | 30 |
+| Tests | 10 |
+| Shots / perf | 0 |
+| Fixing (brazier spacing) | 5 |
+| **Total** | **60** |
+
+Wasted time: none to speak of.
+
+---
 ## Go-live fix: slow ticks when a building finishes (2026-12-16, cloud)
 
 The site build on main stopped twice on the measured rules-tick checks (tick10a/10b/12a: single ticks of 20-40 ms on GitHub's runner; they passed there at 13b). A profile of the slow ticks showed step 16b's territory rebuild (`buildZones` + `buildDockZones`, run whenever a building finishes) at about 9 ms, most of it working out each grid step's length again with a square root and new arrays. Each step's length is now kept once worked out (`edgeRun`, the grid never moves): the rebuild takes about half as long and gives the same areas (hash checked). Full CI=1 npm test: 405 passed, and the three measured tick checks pass on the cloud box too (worst ticks 9-10 ms, limit 16).

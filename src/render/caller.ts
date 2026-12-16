@@ -110,6 +110,7 @@ function valueNoise2(p: N): N {
 function callerMaterial(a: CallerAssets, pose: THREE.Texture, uTime: N): THREE.MeshStandardNodeMaterial {
   const K = a.manifest.kinds;
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 });
+  mat.userData.nightRim = 1; // step 21
   const iP = attribute('iP', 'vec4'), iQ = attribute('iQ', 'vec4'), iD = attribute('iD', 'vec4'), iS = attribute('iS', 'vec4'), iM = attribute('iM', 'vec4');
   const pos = attribute('position', 'vec3'), nrm = attribute('normal', 'vec3');
   const kA = attribute('kA', 'vec4'), kS = attribute('kS', 'vec2');

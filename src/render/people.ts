@@ -43,6 +43,10 @@ export const PEOPLE_CAP = 512;
 export const NEAR_MAX = 12;
 export const NEAR_M = 25;
 export const FADE_M = 2;
+/** Step 21: hand torches whose flames go to the light list, at most. */
+const TORCH_CAP = 256;
+const TORCH_TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.22);
+const IDENT_Q = new THREE.Quaternion();
 /** Props drawn within this (m). */
 const PROP_M = 140;
 
@@ -865,6 +869,14 @@ function makeRattle(): THREE.BufferGeometry {
   }
   return mergeGeometries(list)!;
 }
+/** Step 21: a hand torch: a 0.62 m stick, pitch-soaked bindings at the head. Grip at the origin, Y up. */
+function makeTorch(): THREE.BufferGeometry {
+  const wood = new THREE.Color(0.22, 0.14, 0.08), pitch = new THREE.Color(0.06, 0.04, 0.03), cord = new THREE.Color(0.3, 0.22, 0.13);
+  const stick = new THREE.CylinderGeometry(0.018, 0.022, 0.62, 7); stick.translate(0, 0.08, 0);
+  const head = new THREE.CylinderGeometry(0.042, 0.03, 0.15, 8); head.translate(0, 0.38, 0);
+  const tie = new THREE.CylinderGeometry(0.027, 0.027, 0.03, 7); tie.translate(0, 0.27, 0);
+  return mergeGeometries([colourOf(stick, wood), colourOf(head, pitch), colourOf(tie, cord)])!;
+}
 function makeFlameCards(): THREE.BufferGeometry {
   const list: THREE.BufferGeometry[] = [];
   for (const [h, w, ph] of [[0.3, 0.17, 0], [0.2, 0.11, 1.7]]) for (let k = 0; k < 3; k++) {
@@ -884,7 +896,7 @@ async function buildProps(): Promise<{ props: Record<string, THREE.BufferGeometr
   dust.rotateX(-Math.PI / 2);
   const props: Record<string, THREE.BufferGeometry> = {
     axe: bake(makeAxe()), maul: bake(makeHammer()), log: bake(makeLog(0.085, 1.5)), pole: bake(makeLog(0.045, 2.2)), sword: bake(makeSword()),
-    shield: bake(sf), shieldFace: shieldFace(), drum: bake(drum.frame), drumFace: drum.face, rattle: makeRattle(), flame: makeFlameCards(),
+    shield: bake(sf), shieldFace: shieldFace(), drum: bake(drum.frame), drumFace: drum.face, rattle: makeRattle(), flame: makeFlameCards(), torch: makeTorch(),
     cord: colourOf(cord, new THREE.Color(0.32, 0.22, 0.13)), dust: colourOf(dust, new THREE.Color(1, 1, 1)),
   };
   const [shieldT, drumT, rattleT] = await Promise.all([tex('u_shield_face.jpg', true), tex('u5_drum.png', true), tex('u5_rattle.png', true)]);
@@ -1028,6 +1040,8 @@ export interface PeopleItem {
   workProp: boolean;
   dust: number;
   flame: number;
+  /** Step 21: 0..1 a torch in the left hand at night (its size as it is lit). Missing = none. */
+  torch?: number;
   distance: number;
 }
 
@@ -1155,6 +1169,7 @@ export class PeopleView {
     const S = this.a.sexes[w], A = this.a.atlas[o];
     const sk = skinned(this.gpu.read, this.a.cols);
     const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
+    m.userData.nightRim = 1; // step 21: moonlit rim at night
     m.positionNode = sk.pos;
     const part = attribute('part', 'float');
     const pid = varying(part, 'vPart');
@@ -1187,6 +1202,7 @@ export class PeopleView {
     const A = this.a.atlas[o];
     const sk = skinned(this.gpu.read, this.a.cols);
     const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
+    m.userData.nightRim = 1; // step 21: moonlit rim at night
     m.positionNode = sk.pos;
     if (o === 'spirit') {
       // Another tribe's mask or headdress: collapsed onto the feet in the vertex stage (never rasterised).
@@ -1228,6 +1244,7 @@ export class PeopleView {
     const S = this.a.sexes[w], T = S.tex;
     const sk = skinned(this.gpu.read, this.a.cols);
     const m = new THREE.MeshStandardNodeMaterial({ side: THREE.FrontSide });
+    m.userData.nightRim = 1; // step 21: moonlit rim at night
     m.positionNode = sk.pos;
     const u = uv();
     const part = varying(attribute('part', 'float'), 'vPartS');
@@ -1254,6 +1271,7 @@ export class PeopleView {
     const T = this.a.sexes[w].tex;
     const sk = skinned(this.gpu.read, this.a.cols);
     const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
+    m.userData.nightRim = 1; // step 21: moonlit rim at night
     m.positionNode = sk.pos;
     const u = uv();
     const part = varying(attribute('part', 'float'), 'vPartH');
@@ -1294,6 +1312,7 @@ export class PeopleView {
       this.props.set(name, { mesh, n: 0 });
     };
     for (const k of ['axe', 'maul', 'log', 'pole', 'sword', 'shield', 'drum', 'cord']) add(k, lit());
+    add('torch', lit(), 512);
     add('shieldFace', lit(T.shieldFace));
     add('drumFace', lit(T.drumFace));
     add('rattle', lit(T.rattle, true));
@@ -1309,7 +1328,7 @@ export class PeopleView {
     fm.colorNode = mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.78, 0.35), inner).mul(body).mul(2.6);
     fm.opacityNode = body;
     void time;
-    add('flame', fm, 256, false);
+    add('flame', fm, 768, false);
     // Dust kicked up by a levelling jump: a soft broken ring on the ground.
     const dm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
     const r = p.sub(0.5).length().mul(2);
@@ -1348,6 +1367,7 @@ export class PeopleView {
     for (const b of this.crowdShadow.values()) b.n = 0;
     for (const b of this.nearAll) b.n = 0;
     for (const p of this.props.values()) p.n = 0;
+    this.torchN = 0;
   }
 
   private write(b: Batch, it: PeopleItem, fade: number): void {
@@ -1399,7 +1419,13 @@ export class PeopleView {
     p.mesh.setMatrixAt(p.n++, this.pm);
   }
   private readonly sc = new THREE.Vector3();
+  private readonly sc2 = new THREE.Vector3();
+  private readonly tv = new THREE.Vector3();
+  private readonly tv2 = new THREE.Vector3();
   private readonly dustC = new THREE.Color();
+  /** Step 21: this frame's hand torches' flames in the world (x, y, z, size), for the light list. */
+  readonly torchAt = new Float32Array(TORCH_CAP * 4);
+  torchN = 0;
 
   private addProps(it: PeopleItem): void {
     const S = this.a.sexes[it.sex];
@@ -1450,6 +1476,22 @@ export class PeopleView {
       const B = this.bone(it.sex, u.bone, lead, frame, this.m4);
       if (B) this.put(name, it, B.multiply(u.m));
     };
+    // Step 21: a torch in the left hand at night, held upright, leaning a little forward; its flame on top.
+    if (it.torch && it.torch > 0.03) {
+      const B = this.bone(it.sex, 'hand_l', lead, frame, this.m4);
+      if (B) {
+        const s = it.torch;
+        const hp = this.tv.setFromMatrixPosition(B);
+        this.put('torch', it, this.m4b.compose(hp, TORCH_TILT, this.sc2.setScalar(s)));
+        const top = this.tv2.set(0, 0.44 * s, 0).applyQuaternion(TORCH_TILT).add(hp);
+        this.put('flame', it, this.m4b.compose(top, IDENT_Q, this.sc2.setScalar(1.25 * s)));
+        if (this.torchN < TORCH_CAP && it.seen) {
+          const w = top.multiplyScalar(it.scale).applyQuaternion(it.q).add(it.feet);
+          const o = this.torchN++ * 4;
+          this.torchAt[o] = w.x; this.torchAt[o + 1] = w.y; this.torchAt[o + 2] = w.z; this.torchAt[o + 3] = s;
+        }
+      }
+    }
     if (it.outfit === 'shield3') { hold('sword', 'sword'); hold('shield', 'shield'); hold('shieldFace', 'shield'); }
     else if (it.outfit === 'truth') { hold('rattle', 'sword'); hold('drum', 'shield'); hold('drumFace', 'shield'); }
     else if (it.outfit === 'ember' && it.flame > 0.03) {

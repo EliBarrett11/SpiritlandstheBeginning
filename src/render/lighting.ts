@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraViewMatrix, normalWorld, positionWorld, reflectVector, uniform, vec3 } from 'three/tsl';
+import { cameraPosition, cameraViewMatrix, clamp, dot, float, normalWorld, positionWorld, pow, reflectVector, uniform, vec3 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import type { Atmosphere } from './atmosphereGpu';
 import { PLANET_RADIUS } from './planet';
@@ -48,15 +48,20 @@ SkyBodyLight.registerNode(SkyBodyLightNode as unknown as typeof THREE.Directiona
 export class SkyLight extends THREE.AmbientLight {
   readonly sunDir = new THREE.Vector3(0, 1, 0);
   readonly moonDir = new THREE.Vector3(0, -1, 0);
-  /** Moon sky light relative to the sun's. */
-  moonScale = 0.03;
+  /** Moon sky light relative to the sun's (step 21: a little more, so night shapes read). */
+  moonScale = 0.045;
   /**
    * Fill strength of the sky light (1 = physical). Below 1 for the style bible's deeper, cooler shadows
    * against warm sunlit ground.
    */
   fill = 0.6;
   /** A floor so the darkest night is still readable (deep blue). */
-  readonly nightFloor = new THREE.Color(0.013, 0.018, 0.034); // step 8: more, so the night reads (moonlit, r2-2)
+  readonly nightFloor = new THREE.Color(0.015, 0.023, 0.05); // step 8 / step 21: moonlit blue, so the night reads (r2-2)
+  /**
+   * Step 21: a cool moonlit rim on people, buildings and posts at night (materials with userData.nightRim), so
+   * their outlines stand out from the dark ground. Fades in only where the sun is down at that point.
+   */
+  readonly nightRim = new THREE.Color(0.1, 0.16, 0.32);
 }
 
 class SkyLightNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
@@ -79,6 +84,14 @@ class SkyLightNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
       .mul(fill)
       .add(floor);
     builder.context.irradiance.addAssign(irr);
+    if (builder.material?.userData?.nightRim) {
+      // Step 21: the moonlit rim: grazing the silhouette (as the camera sees it), only on the night side.
+      const v = cameraPosition.sub(p).normalize();
+      const edge = pow(float(1).sub(clamp(dot(n, v), 0, 1)), 2.5);
+      const dark = clamp(float(0.06).sub(dot(p.normalize(), sun)).div(0.16), 0, 1);
+      const rimK = float(builder.material.userData.nightRim);
+      builder.context.irradiance.addAssign(uniform(light.nightRim).mul(edge.mul(dark).mul(rimK).mul(1.6)));
+    }
     // The sea reflects the real sky itself (sea.ts).
     if (builder.material?.userData?.ownSkyReflection) return null;
     // Specular: the sky's average radiance in the reflected direction (irradiance / pi), a cheap stand-in.

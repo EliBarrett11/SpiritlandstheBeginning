@@ -8,6 +8,7 @@ import { FIRE_SHADOW_LAYER } from './fireLight';
 import { HAIR_TONES, kinLook, SKIN_TONES, type KinLook } from './kinLook';
 import { R } from './terrainMath';
 import { applyLayers, applyLook, blendPose, legacyBlendPose, halfToFloat, linkRatios, qmul, qrot, skeleton, type KinAnim, type Layers, type Q4, type Skeleton, type V3 } from './kinPose';
+import type { FireSource } from './fireLight';
 import { ROLE_EMBER, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
 import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT, EVE_WATCH } from '../sim/units';
 import { DRILL_PRACTICE, DRILL_SIT, DUMMY_KIN, HIT_FIRE, isWarrior, ORDER_ATTACK, type Dummy } from '../sim/units';
@@ -1937,7 +1938,7 @@ export class KinView {
     const ev = p.roleEv;
     if (ev) ev.t += dt;
     if (p.drawRole === ROLE_EMBER && near) {
-      if (p.fire > 0.03 && (!this.isNew(p) || (p.feet.distanceTo(cam) < 40 && this.palmLights++ < 6))) {
+      if (p.fire > 0.03 && (!this.isNew(p) || (p.feet.distanceTo(cam) < (p.dir.dot(this.sunDir) < 0 ? 80 : 40) && this.palmLights++ < (p.dir.dot(this.sunDir) < 0 ? 12 : 6)))) {
         const [r, l] = this.palms(p);
         this.fire.palm(r, p.fire, dt);
         this.fire.palm(l, p.fire * 0.8, dt);
@@ -2665,6 +2666,7 @@ export class KinView {
       near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1,
       clip: pose.a.clip, frame: a0, clipB: pose.b.clip, frameB: b0, blend: pose.w,
       carry: p.carryVis, workProp: true, dust, flame: p.drawRole === ROLE_EMBER ? p.fire : 0, distance: d,
+      torch: this.torchOf(p, C),
     };
     V.add(item);
     if (p.id === this.portraitId && p.id >= 0) {
@@ -2686,6 +2688,37 @@ export class KinView {
   }
   private readonly newQ = new THREE.Quaternion();
   private newPortrait = false;
+
+  /** Step 21: towards the sun (world, unit): main sets it each frame. Kin carry torches where it is dark. */
+  readonly sunDir = new THREE.Vector3(0, 1, 0);
+
+  /**
+   * Step 21: a Kin's torch (0..1, its size): lit one by one as dusk deepens where they stand (each at their own
+   * moment), carried in the left hand while it is free (not carrying a log, not working with a tool, not praying),
+   * and gone with them into a Hut.
+   */
+  private torchOf(p: Person, clip: { prop?: { kind?: string } } | undefined): number {
+    if (p.drawRole !== 0 || p.ust !== ALIVE || p.carryVis || p.act === DO_PRAY) return 0;
+    const kind = clip?.prop?.kind;
+    if (kind && kind !== 'dust') return 0;
+    const mu = p.dir.dot(this.sunDir);
+    const dark = Math.min(1, Math.max(0, (0.06 - mu) / 0.16));
+    const at = 0.15 + 0.55 * seedU(p.id * 2654435761, 41);
+    const t = Math.min(1, Math.max(0, (dark - at) / 0.12));
+    return t * Math.min(1, p.fadeMul);
+  }
+
+  /** Step 21: the hand torches' flames for the shared fire light list (the nearest get real light there). */
+  torchLights(out: FireSource[]): void {
+    const V = this.newView;
+    if (!V) return;
+    const A = V.torchAt;
+    for (let k = 0; k < V.torchN; k++) {
+      const s = A[k * 4 + 3];
+      const kk = 3.4 * s;
+      out.push({ x: A[k * 4], y: A[k * 4 + 1], z: A[k * 4 + 2], r: kk, g: kk * 0.42, b: kk * 0.12, range: 6.5, flicker: 0.32, seed: k * 1.31 + 0.5 });
+    }
+  }
   private readonly frus = new THREE.Frustum();
   private readonly frusM = new THREE.Matrix4();
   private readonly frusS = new THREE.Sphere();

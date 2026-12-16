@@ -18,8 +18,9 @@ const { builtinAOContext, convertToTexture, cubeTexture, dot, float, getViewPosi
  */
 export interface GradeRow { mu: number; exposure: number; shadows: [number, number, number]; highs: [number, number, number]; sat: number; gamma: number; bloom: number }
 export const GRADE_TABLE: GradeRow[] = [
-  { mu: -0.3, exposure: 1.8, shadows: [0.78, 0.95, 1.32], highs: [1.16, 1.0, 0.8], sat: 1.02, gamma: 1.06, bloom: 0.55 },
-  { mu: -0.12, exposure: 1.85, shadows: [0.8, 0.95, 1.28], highs: [1.16, 1.0, 0.8], sat: 1.05, gamma: 1.06, bloom: 0.5 },
+  // Step 21: moonlit nights: a little brighter, bluer shadows; fire-lit highlights stay warm so torches read.
+  { mu: -0.3, exposure: 2.05, shadows: [0.72, 0.92, 1.42], highs: [1.12, 1.0, 0.84], sat: 0.98, gamma: 1.04, bloom: 0.6 },
+  { mu: -0.12, exposure: 2.05, shadows: [0.75, 0.93, 1.36], highs: [1.14, 1.0, 0.82], sat: 1.02, gamma: 1.05, bloom: 0.55 },
   { mu: -0.04, exposure: 2.2, shadows: [0.84, 0.95, 1.2], highs: [1.2, 0.99, 0.76], sat: 1.12, gamma: 1.08, bloom: 0.45 },
   { mu: 0.02, exposure: 2.7, shadows: [0.88, 0.95, 1.12], highs: [1.3, 0.98, 0.64], sat: 1.24, gamma: 1.1, bloom: 0.45 },
   { mu: 0.12, exposure: 3.0, shadows: [0.9, 0.97, 1.08], highs: [1.22, 1.0, 0.72], sat: 1.18, gamma: 1.1, bloom: 0.45 },

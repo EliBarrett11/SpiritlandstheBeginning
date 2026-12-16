@@ -60,6 +60,8 @@ export class FireLights extends THREE.AmbientLight {
   /** Colour times intensity (rgb). */
   readonly colour: THREE.Vector4[] = Array.from({ length: MAX_FIRE_LIGHTS }, () => new THREE.Vector4());
   readonly used_ = { value: 0 };
+  /** Step 21: most lights used per frame (the Low graphics preset uses fewer: each costs every lit pixel). */
+  limit = MAX_FIRE_LIGHTS;
   /** Strength of the warm rim on materials that ask for it (userData.fireRim). */
   rim = 0.6;
   /** Stats for the overlay. */
@@ -97,7 +99,7 @@ export class FireLights extends THREE.AmbientLight {
       dist[k] = d;
     }
     keep.sort((a, b) => dist[a] - dist[b]);
-    const n = Math.min(MAX_FIRE_LIGHTS, keep.length);
+    const n = Math.min(this.limit, MAX_FIRE_LIGHTS, keep.length);
     this.order = keep.slice(0, n);
     const view = camera.matrixWorldInverse;
     for (let i = 0; i < n; i++) {

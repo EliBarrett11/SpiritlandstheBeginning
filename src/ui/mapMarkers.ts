@@ -176,8 +176,31 @@ export class MapMarkers {
     return c;
   }
 
+  /** Step 21: 0..1 how dark it is where the camera looks: markers and badges show closer in, with a soft glow. */
+  night = 0;
+  private readonly glows = new Map<string, HTMLCanvasElement>();
+
+  /** A soft round glow in a dye (drawn once). */
+  private glow(dye: string): HTMLCanvasElement {
+    let c = this.glows.get(dye);
+    if (c) return c;
+    c = document.createElement('canvas');
+    c.width = c.height = SPRITE;
+    const g = c.getContext('2d')!;
+    const m = SPRITE / 2;
+    const gr = g.createRadialGradient(m, m, 0, m, m, m);
+    gr.addColorStop(0, dye);
+    gr.addColorStop(0.35, dye + 'aa');
+    gr.addColorStop(1, dye + '00');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, SPRITE, SPRITE);
+    this.glows.set(dye, c);
+    return c;
+  }
+
   update(camera: THREE.Camera, now: number): void {
     const t0 = performance.now();
+    const night = this.night;
     const W = innerWidth, H = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
     if (this.canvas.width !== Math.round(W * dpr) || this.canvas.height !== Math.round(H * dpr)) {
       this.canvas.width = Math.round(W * dpr);
@@ -203,8 +226,8 @@ export class MapMarkers {
         if (!mark) return;
         const d = top.distanceTo(cam);
         const px = (8 * f) / Math.max(1, d);
-        // Badges fade in as a building gets under ~70 px on screen.
-        const a = Math.min(1, Math.max(0, (70 - px) / 30));
+        // Badges fade in as a building gets under ~70 px on screen (step 21: ~150 px at night, at half strength close in).
+        const a = Math.max(Math.min(1, Math.max(0, (70 - px) / 30)), night * 0.75 * Math.min(1, Math.max(0, (150 - px) / 40)));
         if (a <= 0.02) return;
         if (behind([top.x, top.y, top.z])) return;
         const q = this.v.copy(top).project(camera);
@@ -212,8 +235,13 @@ export class MapMarkers {
         const s = this.sprite('badge', tribe < 0 ? WANDERER : TRIBE_MARK[tribe & 3], mine, mark, !done);
         if (!s) return;
         const size = Math.max(16, Math.min(24, 14 + (70 - px) * 0.15)) * (type === 2 ? 1.25 : 1);
+        const bx = ((q.x + 1) / 2) * W, by = ((1 - q.y) / 2) * H - size / 2 - 2;
+        if (night > 0.05) {
+          g.globalAlpha = a * night * 0.5;
+          g.drawImage(this.glow(tribe < 0 ? WANDERER : TRIBE_MARK[tribe & 3]), bx - size, by - size, size * 2, size * 2);
+        }
         g.globalAlpha = a * (done ? 1 : 0.75);
-        g.drawImage(s, ((q.x + 1) / 2) * W - size / 2, ((1 - q.y) / 2) * H - size - 2, size, size);
+        g.drawImage(s, bx - size / 2, by - size / 2, size, size);
       });
     }
     // ---- people
@@ -225,6 +253,8 @@ export class MapMarkers {
       const enemyCaller = kind === 'caller' && !look.mine && look.tribe >= 0;
       // Markers fade in below ~34 px tall people; the enemy Spiritcaller is always marked.
       let a = Math.min(1, Math.max(0, (34 - p.ph) / 16));
+      // Step 21: at night markers show from closer in (people up to ~70 px tall), a little fainter there.
+      if (night > 0) a = Math.max(a, night * 0.8 * Math.min(1, Math.max(0, (70 - p.ph) / 24)));
       if (enemyCaller) a = Math.max(a, 0.9);
       if (!this.unitsOn && !enemyCaller) return;
       if (a <= 0.02) return;
@@ -236,6 +266,11 @@ export class MapMarkers {
       const size = kind === 'kin' ? 6 + 3 * grow : kind === 'war' ? 11 + 4 * grow : 18 + 6 * grow;
       // Close up, the crest floats over her head; further out it sits on her.
       const y = enemyCaller && p.ph > 20 ? p.y - p.ph * 0.75 - size / 2 : p.y - size * 0.15;
+      if (night > 0.05) {
+        g.globalAlpha = a * night * 0.45;
+        const gs = size * 2.4;
+        g.drawImage(this.glow(dye), p.x - gs / 2, y - gs / 2, gs, gs);
+      }
       g.globalAlpha = a;
       if (enemyCaller) {
         const pulse = (now * 1.6) % 1;

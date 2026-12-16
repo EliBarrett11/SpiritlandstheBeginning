@@ -18,6 +18,7 @@ import { BlessView } from './render/blessView';
 import { GreatBanner } from './ui/greatBanner';
 import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighting';
 import { FireLights, FireShadow, type FireSource } from './render/fireLight';
+import { TorchPostView } from './render/torchPosts';
 import { CombatFx } from './render/combatFx';
 import { CombatOverlay } from './ui/combatOverlay';
 import { MapMarkers } from './ui/mapMarkers';
@@ -353,6 +354,10 @@ async function boot(): Promise<void> {
   scene.add(fireLights, fireShadow.light);
   const fireSrc: FireSource[] = [];
   const fireIdx: number[] = [];
+  // Step 21: torch posts by the doors and braziers on the paths (the rules' Torches), flames and ground glow at night.
+  budget.register('Torches', 0.2);
+  const torchPosts = new TorchPostView((x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(torchPosts.group);
   const fireOn = { light: params.get('firelight') !== '0', shadow: params.get('fireshadow') !== '0', mist: params.get('mist') !== '0', shimmer: true };
   /** Each campfire's fuel (render only): 1 = a good fire; logs (the L key) push it up, it burns down to embers. */
   const fuel = new Map<number, number>();
@@ -1187,6 +1192,8 @@ async function boot(): Promise<void> {
     post.setEffects({ ao: g.ambientShadows, bloom: g.glow });
     sun.castShadow = g.shadows !== 'off';
     fireOn.shadow = g.fireShadows && params.get('fireshadow') !== '0';
+    // Step 21: weak chips light the scene with the 12 nearest fires (torches included), not 32.
+    fireLights.limit = presetOf(g) === 'low' || g.renderScale <= 0.6 ? 12 : 32;
     if (grassParam === null) {
       ground.grass.mesh.visible = ground.blades.mesh.visible = ground.plants.mesh.visible = g.grass > 0;
       if (g.grass > 0) ground.setDensity(g.grass);
@@ -2101,6 +2108,7 @@ async function boot(): Promise<void> {
           if (st && f) kin.perched.set(u.id, { dir: st.dir, groundM: st.groundM, face: st.dir.clone().add(new THREE.Vector3(f.fwd[0], f.fwd[1], f.fwd[2]).multiplyScalar(4 / R)).normalize().multiplyScalar(R) });
         }
       kin.extraRings = callers.rings(kin.selected);
+      kin.sunDir.copy(sunV);
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
       combatFx.update(world.units.balls, world.units.impacts, world.tick, alpha, cam.camera, unitDt);
       budget.report('Fight fire', combatFx.ms);
@@ -2327,6 +2335,17 @@ async function boot(): Promise<void> {
       fireSrc.push(...callers.spiritLights);
       kin.fire.lights(fireSrc);
       combatFx.lights(fireSrc);
+      // Step 21: the Kin's hand torches and the posts and braziers (the nearest get real light; the rest glow).
+      budget.measure('Torches', () => {
+        kin.torchLights(fireSrc);
+        const pt = PLAYER_VILLAGE % 4, g = world.units.graph;
+        const pid = (t: { face: number; i: number; j: number }): number => g.idOf[t.face][pointIndex(t.i, t.j)];
+        torchPosts.sync(world.torches.list, world.torches.version, world.tick,
+          (t) => !fogMap || t.tribe === pt || world.vision.knows(pt, pid(t)),
+          (t) => !fogMap || t.tribe === pt || world.vision.sees(pt, pid(t)));
+        torchPosts.update(night, now / 1000);
+        torchPosts.lights(fireSrc, night);
+      });
       // Step 12a: the land spells (ground redo, sea, effects, lava and its light).
       budget.measure('Spells', () => {
         spellTest?.update();
@@ -2357,6 +2376,7 @@ async function boot(): Promise<void> {
     if (!viewMode && !unitView) {
       combatUi.update(cam.camera, now / 1000);
       budget.report('Health bars', combatUi.ms);
+      mapMarkers.night = Math.min(1, Math.max(0, (0.06 - sunV.dot(upV.copy(cam.camera.position).normalize())) / 0.16));
       mapMarkers.update(cam.camera, now / 1000);
       budget.report('Map markers', mapMarkers.ms);
     }

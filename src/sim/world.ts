@@ -11,6 +11,7 @@ import { CIRCLE, DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, TOWER
 import { ALIVE, CALLER, ROLE_KIN, ROLE_WANDERER } from './units';
 import { pointIndex } from './cube';
 import { LAND } from './spells';
+import { Torches } from './torches';
 
 /** Step 8: sets the day clock (game seconds since midnight, and game seconds per tick; 0 stands still). */
 export interface ClockCommand {
@@ -81,10 +82,13 @@ export class World {
     this.buildings.placeVillageSites(this.terrain.villages);
     this.units = new Units(this.terrain, this.trees, this.boulders, this.buildings, this.seed, this.clock);
     this.vision = new Vision(this.units.graph);
+    this.torches = new Torches(this.terrain);
   }
 
   /** Step 15b: who is playing, who is out, who won. */
   readonly match = new Match();
+  /** Step 21: torch posts by doors and braziers along the paths (lit, or put out by enemies). */
+  readonly torches: Torches;
 
   /**
    * Queues a command for the next tick. Every change to the rules' state goes through here, so a replay of the same
@@ -112,6 +116,7 @@ export class World {
     this.units.step();
     this.vision.step(this.tick, () => this.eyes());
     this.match.step(this.tick, this.units, this.buildings);
+    this.torches.step(this.tick, this.buildings, this.units);
     this.accum = (this.accum + this.rng.nextInt(1000)) | 0;
   }
 
@@ -161,6 +166,7 @@ export class World {
     mix(this.buildings.checksum());
     mix(this.units.checksum());
     this.match.checksum(mix);
+    this.torches.checksum(mix);
     mix(this.clock.s);
     mix(this.clock.rate);
     return h >>> 0;
