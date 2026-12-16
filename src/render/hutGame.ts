@@ -10,7 +10,7 @@ import { TICKS_PER_SECOND } from '../sim/world';
 import { hutLit } from '../sim/dayClock';
 import { GRID_N } from '../sim/planetConstants';
 import { hutFrame, hutScale, lodgeScale } from './hutFrame';
-import { isKinBuilt, isLodge, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, TOWER, typeCells } from '../sim/buildings';
+import { BALLOON_HUT, DOCK, isKinBuilt, isLodge, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, TOWER, typeCells } from '../sim/buildings';
 import { SITEPILE_T } from './buildings';
 export { findHutSpot, hutFrame, spawnHuts } from './hutFrame';
 import type { HutTarget } from './buildings';
@@ -36,7 +36,7 @@ function placed(b: Building, villages: readonly number[][]): Placed {
       tribe = k;
     }
   });
-  c = { face: b.face, cx16: b.cx16, cy16: b.cy16, facing: b.facing, cells: b.cells.length, type: b.type, dir, fwd, scale: b.type === HUT ? hutScale(b, R) : isLodge(b.type) ? lodgeScale(b, R) : [1, 1], tribe };
+  c = { face: b.face, cx16: b.cx16, cy16: b.cy16, facing: b.facing, cells: b.cells.length, type: b.type, dir, fwd, scale: b.type === HUT || b.type === DOCK ? hutScale(b, R) : isLodge(b.type) || b.type === BALLOON_HUT ? lodgeScale(b, R) : [1, 1], tribe };
   if (placedCache.size > 4096) placedCache.clear();
   placedCache.set(b.id, c);
   return c;
@@ -113,6 +113,8 @@ export function hutSites(world: World): Float32Array {
     // Step 10a: the lodges' worn ground fills their plots; the Shade lodge's is faint (the grass hides it).
     const [hw, hl] = b.type === CAMPFIRE ? [4.6, 7.5] : b.type === CIRCLE ? [5.2, 5.2] : b.type === WOODPILE ? [3.8, 2.9]
       : b.type === TOWER ? [2.9, 2.9]
+      // Step 16a: the Dock's worn ground is its shed half only (the pier stands in the water); the Balloon Hut's fills its plot.
+      : b.type === DOCK ? [3.0, 2.8] : b.type === BALLOON_HUT ? [4.2, 4.2]
       : b.type === LODGE_SHIELD ? [4.6, 4.6] : b.type === LODGE_EMBER || b.type === LODGE_TRUTH ? [4.4, 4.4] : b.type === LODGE_SHADE ? [3.6, 3.6]
       : large ? [3.2, 6.2] : [3.0, 5.6];
     const strength = b.type === LODGE_SHADE ? 0.15 : 1;
@@ -144,6 +146,9 @@ const GHOST_QUADS = 40;
  * and an arrow cell for the door side. Step 9b: also the selected Hut's footprint (show), and the check can be
  * the village's (canPlaceHut: the village area too). The geometry is only rewritten when the spot changes.
  */
+/** Step 16a: a Dock's ghost looks this many cells round the cursor for a spot that will do. */
+const SNAP_CELLS = 6;
+
 export class PlacementGhost {
   readonly mesh: THREE.Mesh;
   private readonly pos = new Float32Array(GHOST_QUADS * 4 * 3);
@@ -151,7 +156,8 @@ export class PlacementGhost {
   facing = 0;
   /** Step 10a: the building being placed (its footprint: a Hut's or a lodge's 3 x 3). */
   type = HUT;
-  last: { face: number; i: number; j: number; result: PlaceResult } | null = null;
+  /** Where the plot goes (step 16a: a Dock may snap to a near spot and turn; `facing` is the plot's). */
+  last: { face: number; i: number; j: number; facing: number; result: PlaceResult; snapped: boolean } | null = null;
   private key = '';
 
   constructor(private readonly hf: HeightField, opacity = 0.45) {
@@ -180,10 +186,33 @@ export class PlacementGhost {
     const key = `${face},${i},${j},${this.facing},${this.type},${world.buildings.version}`;
     if (key === this.key && this.mesh.visible) return;
     this.key = key;
-    const result = check ? check(face, i, j, this.facing) : world.buildings.check(face, i, j, this.facing).result;
-    this.last = { face, i, j, result };
+    const test = (fi: number, fj: number, f: number): PlaceResult => (check ? check(face, fi, fj, f) : world.buildings.check(face, fi, fj, f).result);
+    let result = test(i, j, this.facing);
+    let at = { i, j, facing: this.facing }, snapped = false;
+    // Step 16a: placing help for a Dock: if the plot under the cursor won't do, the nearest one that will within
+    // SNAP_CELLS (any straight facing, the player's own facing first) is shown instead.
+    if (result !== 'ok' && this.type === DOCK) {
+      let best = Infinity;
+      const facings = [this.facing & 6, ...[0, 2, 4, 6].filter((f) => f !== (this.facing & 6))];
+      for (let di = -SNAP_CELLS; di <= SNAP_CELLS; di++)
+        for (let dj = -SNAP_CELLS; dj <= SNAP_CELLS; dj++) {
+          const d = di * di + dj * dj;
+          if (d >= best || d > SNAP_CELLS * SNAP_CELLS) continue;
+          const si = i + di, sj = j + dj;
+          if (si < 1 || sj < 1 || si >= GRID_N - 1 || sj >= GRID_N - 1) continue;
+          for (const f of facings)
+            if (test(si, sj, f) === 'ok') {
+              best = d;
+              at = { i: si, j: sj, facing: f };
+              snapped = true;
+              break;
+            }
+        }
+      if (snapped) result = 'ok';
+    }
+    this.last = { face, i: at.i, j: at.j, facing: at.facing, result, snapped };
     const ok = result === 'ok';
-    this.draw(face, typeCells(this.type, i, j, this.facing), this.facing, ok ? [0.2, 0.9, 0.3] : [0.95, 0.15, 0.1]);
+    this.draw(face, typeCells(this.type, at.i, at.j, at.facing), at.facing, ok ? [0.2, 0.9, 0.3] : [0.95, 0.15, 0.1]);
   }
 
   /** Step 9b: draws a footprint's outline (cells as i, j pairs) in one colour: the selected Hut's ring. */

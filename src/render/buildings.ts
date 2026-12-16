@@ -61,6 +61,8 @@ export interface HutTarget {
   scale: readonly number[];
   /** Step 9b: 0..1, someone just came out of the door (a birth): the door hanging swings. Missing = 0. */
   pulse?: number;
+  /** Step 16a: a vessel that moves and turns: its frame is worked out again every sync. */
+  moving?: boolean;
 }
 
 interface Shown extends HutTarget {
@@ -79,7 +81,10 @@ const SHOW_RATE = 0.09;
 /** Step 9a: a log put on the woodpile settles in over about a third of a second. */
 const WOODPILE_RATE = 0.12;
 /** Step 9b/10a: the render-only type of a Hut or lodge site's log heap (the rules' types 4-7 are the lodges). */
-export const SITEPILE_T = 9;
+export const SITEPILE_T = 99;
+/** Step 16a: render-only vessel types (the rules' Vessels draw through the kit like buildings). */
+export const CANOE_T = 20;
+export const BALLOON_T = 21;
 const isLodgeT = (t: number | undefined): boolean => t !== undefined && t >= 4 && t <= 7;
 
 const uNightDir = uniform(new THREE.Vector3(0, 1, 0));
@@ -103,7 +108,7 @@ const isKind = (k: N, v: number): N => step(abs(k.sub(v)), float(0.5));
  * The kit material. draw: 'opaque' (solid parts, layer 0 so they are in the ambient-occlusion depth), 'cutout'
  * (thatch cards, cloth, hides; alpha-tested) or 'decal' (contact shadow and ash on the ground; blended).
  */
-function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal'): THREE.MeshStandardNodeMaterial {
+function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', art: KitArt): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 });
   const iO = attribute('iO', 'vec4'), iX = attribute('iX', 'vec4'), iY = attribute('iY', 'vec4');
   const iS = attribute('iS', 'vec4'), iT = attribute('iT', 'vec4');
@@ -141,7 +146,7 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal'):
   const lp: N = vec3(px, yS.sub(sinkAway).sub(px.mul(px).add(pz.mul(pz)).div(2 * R)), pz);
   // Cloth and hides move in the shared wind (more at the free bottom edge).
   const cloth = isKind(kind, KIND.cloth), hide = isKind(kind, KIND.hide);
-  const windy = max(cloth, hide);
+  const windy = max(max(cloth, hide), isKind(kind, KIND.art));
   const wp = iO.xyz;
   const wdir: N = normalize(uWind.sub(Y.mul(dot(Y, uWind))));
   const seed = fract(dot(iO.xyz, vec3(0.1731, 0.3197, 0.2113)));
@@ -239,6 +244,16 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal'):
   col = mix(col, clothCol, cloth);
   const tear = step(valueNoise3(vLocal.mul(4.0).add(vSeed)), fdmg.mul(0.13).add(0.02));
   alpha = alpha.mul(mix(float(1), float(1).sub(tear), windy)).mul(mix(float(1), float(1).sub(max(fRuined, step(0.5, ffire))), windy));
+  // Step 16a: T8 art pieces (canoe paint, the balloon's sun sign, pennants, the heron prow, charms) from the decal
+  // atlas; their red paint takes the tribe dye.
+  const artK = isKind(fragKind, KIND.art);
+  const aRect = art.rects.element(int(vA.x.add(0.5)));
+  const aUv = vec2(aRect.x.add(clamp(vUv.x, 0.002, 0.998).mul(aRect.z)), float(1).sub(aRect.y).sub(float(1).sub(clamp(vUv.y, 0.002, 0.998)).mul(aRect.w)));
+  const aTex = texture(art.map, aUv);
+  const aRed = smoothstep(0.16, 0.36, aTex.r.sub(max(aTex.g, aTex.b))).mul(step(vA.x, 2.5));
+  const aLum = dot(aTex.rgb, vec3(0.2126, 0.7152, 0.0722));
+  col = mix(col, mix(aTex.rgb, dye.mul(aLum.mul(2.6).add(0.08)), aRed), artK);
+  alpha = mix(alpha, aTex.a, artK);
   // Step 10a: painted hides (the Truthsinger's drum-house and drum): spirals in a loose grid and a wave band, in the
   // tribe dye with ochre dots between; worn where the paint has rubbed off. uv is in metres on the hide.
   const paintedK = isKind(fragKind, KIND.painted);
@@ -313,11 +328,11 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal'):
   const Nn: N = normalize(vN);
   const Tn: N = normalize(vT.sub(Nn.mul(dot(vT, Nn))));
   const Bn: N = cross(Nn, Tn);
-  const strength = mix(float(1), float(0.5), max(cloth, isKind(fragKind, KIND.dark)));
+  const strength = mix(mix(float(1), float(0.5), max(cloth, isKind(fragKind, KIND.dark))), float(0), artK);
   const nW: N = normalize(Tn.mul(nt.x.mul(strength)).add(Bn.mul(nt.y.mul(strength))).add(Nn));
   mat.colorNode = Fn(() => col)();
   mat.emissiveNode = emissive;
-  mat.roughnessNode = mix(surf.x, float(0.95), max(isKind(fragKind, KIND.dark), burnt));
+  mat.roughnessNode = mix(mix(surf.x, float(0.95), max(isKind(fragKind, KIND.dark), burnt)), float(0.8), artK);
   mat.normalNode = transformNormalToView(nW);
   mat.opacityNode = alpha;
   if (draw === 'decal') {
@@ -347,7 +362,28 @@ function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; 
   if (isLodgeT(s.type)) return [{ model: MODEL.shield + (s.type! - 4), p: s.shownP, down: false }];
   // Step 14d: the Watch Tower (rules type 8), one size.
   if (s.type === 8) return [{ model: MODEL.tower, p: s.shownP, down: false }];
+  // Step 16a: the Dock and Balloon Hut (rules types 9, 10) and the vessels (render-only types).
+  if (s.type === 9) return [{ model: MODEL.dock, p: s.shownP, down: false }];
+  if (s.type === 10) return [{ model: MODEL.balloonHut, p: s.shownP, down: false }];
+  if (s.type === CANOE_T) return [{ model: MODEL.canoe, p: FINISHED_P, down: false }];
+  if (s.type === BALLOON_T) return [{ model: MODEL.balloon, p: FINISHED_P, down: false }];
   return hutDraws(s.shownSize, s.fromSize, s.shownP);
+}
+
+/** Step 16a: the T8 art atlas (public/textures/kit-decals.png) and each piece's rectangle (x, y, w, h in 0..1, from the top left). */
+export interface KitArt {
+  map: THREE.Texture;
+  rects: N;
+}
+/** Rectangles as written by tools/kitDecals.mjs (kit-decals.json), in DECAL order. */
+const DECAL_RECTS: [number, number, number, number][] = [
+  [0.112793, 0, 0.773926, 0.3125], [0, 0.321289, 0.25, 0.482422], [0.25, 0.416016, 0.25, 0.291992], [0.5, 0.356445, 0.25, 0.411133], [0.779785, 0.3125, 0.189941, 0.5],
+];
+function loadKitArt(): KitArt {
+  const map = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/kit-decals.png`);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return { map, rects: uniformArray(DECAL_RECTS.map((r) => new THREE.Vector4(...r)), 'vec4') };
 }
 
 /** 1 on thatch (shell or card) fragments. */
@@ -420,7 +456,8 @@ export class BuildingView {
   constructor(tex: TerrainTextures) {
     this.group.name = 'buildings';
     this.models = buildHutModels();
-    const mats = [kitMaterial(tex, 'opaque'), kitMaterial(tex, 'cutout'), kitMaterial(tex, 'decal')];
+    const art = loadKitArt();
+    const mats = [kitMaterial(tex, 'opaque', art), kitMaterial(tex, 'cutout', art), kitMaterial(tex, 'decal', art)];
     for (let m = 0; m < this.models.length; m++) {
       const row: (Batch | null)[][] = [];
       for (let l = 0; l < LODS; l++) {
@@ -461,6 +498,13 @@ export class BuildingView {
           origin: up.clone().multiplyScalar(R + t.levelM), x, up, z: fwd, seed: ((t.key * 2654435761) >>> 0) / 4294967296,
         };
         this.shown.set(t.key, s);
+      }
+      else if (t.moving) {
+        s.up.set(t.dir[0], t.dir[1], t.dir[2]).normalize();
+        s.z.set(t.fwd[0], t.fwd[1], t.fwd[2]);
+        s.z.addScaledVector(s.up, -s.z.dot(s.up)).normalize();
+        s.x.crossVectors(s.up, s.z).normalize();
+        s.origin.copy(s.up).multiplyScalar(R + t.levelM);
       }
       if (t.size !== s.shownSize) {
         s.shownSize = t.size;
@@ -603,7 +647,14 @@ export class BuildingView {
           const k = 2.4 * night;
           out.push({ x, y, z, r: k, g: k * 0.45, b: k * 0.15, range: 6, flicker: 0.3, seed: s.key * 0.519 });
         }
-      } else if (s.use > 0 && night > 0.01 && s.ruinS < 0 && s.finished) {
+      } else if (s.type === BALLOON_T) {
+        // Step 16a: the balloon's fire pot lights its gondola and the underside of the envelope, day and night.
+        const f = this.models[MODEL.balloon][0].fires?.[0];
+        if (!f) continue;
+        const [x, y, z] = at(s, f.p[0], f.p[1] + 0.4, f.p[2]);
+        const kk = 4 * (0.5 + 0.5 * night);
+        out.push({ x, y, z, r: kk, g: kk * 0.42, b: kk * 0.1, range: 7, flicker: 0.3, seed: s.key * 0.41 });
+      } else if ((s.type ?? 0) === 0 && s.use > 0 && night > 0.01 && s.ruinS < 0 && s.finished) {
         // The firelight through the door, a step outside it (large Huts' doors are further out).
         const [x, y, z] = at(s, 0, 1.0, s.size === 2 ? 6.3 : 3.9);
         const k = 2.8 * night * Math.min(1, s.use * 2);

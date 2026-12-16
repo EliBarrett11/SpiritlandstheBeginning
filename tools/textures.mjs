@@ -75,6 +75,12 @@ const KIT_MATERIALS = [
   { name: 'pinebark', raw: 'art/raw/t2/t2_pinebark', tile: 0.9, relief: 0.03, grain: 'v', rough: (h) => 0.8 + 0.15 * (1 - h), align: true },
   { name: 'birchbark', raw: 'art/raw/t2/t2_birchbark', tile: 0.7, relief: 0.01, grain: 'u', rough: (h) => 0.7 + 0.2 * (1 - h), align: true },
   { name: 'boulder', raw: 'art/raw/t3/t3_boulder', tile: 1.2, relief: 0.05, grain: 'none', rough: (h) => 0.7 + 0.2 * (1 - h), align: true },
+  // Step 16a (art/raw/t8): the Dock, the canoes and the balloons. Wicker rods and the canoe's adze marks run left to
+  // right; the pier's planks top to bottom; the balloon's stitched hide patchwork has no grain.
+  { name: 'basket', raw: 'art/raw/t8/t8_basket', tile: 0.8, relief: 0.03, grain: 'u', rough: (h) => 0.74 + 0.18 * (1 - h), align: true, seam: { sharp: [false, true], across: [14, 0] } },
+  { name: 'canoe', raw: 'art/raw/t8/t8_canoe_hull', tile: 1.6, relief: 0.012, grain: 'u', rough: (h) => 0.55 + 0.25 * (1 - h), align: true },
+  { name: 'envelope', raw: 'art/raw/t8/t8_envelope_hide', tile: 2.4, relief: 0.01, grain: 'none', rough: (h) => 0.6 + 0.2 * (1 - h), align: true },
+  { name: 'planks', raw: 'art/raw/t8/t8_pier_planks', tile: 1.4, relief: 0.03, grain: 'v', rough: (h) => 0.72 + 0.2 * (1 - h), align: true },
 ];
 /**
  * Step 7b: the Kin (art/raw/t5, 1254 px; heights aligned like T3/T4). Skin, fur and cloth had top-to-bottom seams in

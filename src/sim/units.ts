@@ -48,7 +48,8 @@ import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
 import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELLS, Spells } from './spells';
-import { WOODPILE, isKinBuilt, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER } from './buildings';
+import { WOODPILE, isKinBuilt, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT } from './buildings';
+import { BALLOON, BOAT, THEN_ASHORE, THEN_LAND, THEN_LAUNCH, THEN_NONE, VESSEL, Vessels, type Vessel } from './vessels';
 
 const N = GRID_N;
 const R = SPHERE_UNITS;
@@ -417,9 +418,19 @@ export type UnitCommand =
   | { readonly kind: 'setFire'; readonly id: number; readonly building: number }
   | { readonly kind: 'repair'; readonly ids: readonly number[]; readonly building: number }
   /** Step 11a, debug: a test army (warriors of a role, ROLE_KIN for Kin) for a village, standing round a point. */
-  | { readonly kind: 'spawnArmy'; readonly village: number; readonly role: number; readonly count: number; readonly at: readonly [number, number, number] };
+  | { readonly kind: 'spawnArmy'; readonly village: number; readonly role: number; readonly count: number; readonly at: readonly [number, number, number] }
+  /** Step 16a: Kin go to a finished Dock or Balloon Hut and each make a canoe or balloon there. */
+  | { readonly kind: 'craft'; readonly ids: readonly number[]; readonly building: number }
+  /** Step 16a: units climb into a vessel (an empty one of another tribe becomes theirs). */
+  | { readonly kind: 'board'; readonly ids: readonly number[]; readonly vessel: number }
+  /** Step 16a: a vessel with people aboard goes somewhere (a canoe sent onto land goes ashore and its people walk there). */
+  | { readonly kind: 'sail'; readonly village: number; readonly vessel: number; readonly target: readonly [number, number, number] }
+  /** Step 16a: a balloon lands and its people get out; a canoe at the shore lets its people out. */
+  | { readonly kind: 'land'; readonly village: number; readonly vessel: number }
+  /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
+  | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'warp', 'spawnAt']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'warp', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
 
 /** Step 9b: where a Hut site's builders work, where its wood is put down and its door (sphere points), and its village. */
 export interface SiteInfo {
@@ -620,6 +631,15 @@ export interface Unit {
   gateT: number;
   /** Spell book batch 6: in the Last Gathering's ring (fights there till it ends). */
   gathered: boolean;
+  // ---- step 16a: canoes and balloons
+  /** The vessel it sits in (id, 0 none) and its seat (0 front .. 4 back; -1 none). */
+  vessel: number;
+  vSeat: number;
+  /** The vessel it is on its way to climb into (id, 0 none). */
+  board: number;
+  /** A Kin making a vessel: the Dock or Balloon Hut (building id, 0 none), and ticks of work done. */
+  craft: number;
+  craftT: number;
 }
 
 /** Spell book batch 5: a Spirit Gate (two linked rings) and a Night Raptor (a hunting spirit bird). */
@@ -660,6 +680,9 @@ export interface Ball {
   readonly side: number;
   /** Damage in per cent (War Fever: more). */
   readonly pct: number;
+  /** Step 16a: height above the ground (cm) it leaves from and lands at (a balloon's basket; 0 on the ground or water). */
+  readonly fromCm: number;
+  readonly toCm: number;
 }
 /** Step 11a: where a fireball landed (the renderer's burst and the small ground fire for 5 s). */
 export interface Impact {
@@ -975,6 +998,10 @@ export class Units {
   readonly busy: number[] = [];
   /** Per point: the village whose placing area it is in (its friendly area and about 20 m round it), or -1. */
   readonly zone: Int8Array;
+  /** Step 16a: per point, the village whose Docks may stand there (BUILD.dockSteps out from its friendly area), or -1. */
+  readonly dockZone: Int8Array;
+  /** Step 16a: canoes and balloons. */
+  readonly vessels: Vessels;
   /** Recent births (newest last, at most 32), for the renderer: the Kin, its Hut, the tick. */
   readonly births: { id: number; hut: number; tick: number }[] = [];
   /** Per Hut (building id): its residents, capacity, and the tribe's numbers per village (counted every housing pass). */
@@ -1026,7 +1053,9 @@ export class Units {
     this.safe = new Int8Array(g.count).fill(-1);
     this.buildFriendlyAreas(treePoints);
     this.zone = new Int8Array(g.count).fill(-1);
+    this.dockZone = new Int8Array(g.count).fill(-1);
     this.buildZones();
+    this.vessels = new Vessels(this.graph, (pt) => this.heightAt(pt), (pt) => this.paths.blocked[pt] !== 0);
     this.spells = new Spells({
       graph: this.graph,
       heightAt: (pt) => this.heightAt(pt),
@@ -1167,6 +1196,11 @@ export class Units {
     u.castTick = -1;
     u.castAt[0] = target[0]; u.castAt[1] = target[1]; u.castAt[2] = target[2];
     u.eve = EVE_NONE;
+    // Step 16a: from a vessel she casts only within range (she can't walk closer).
+    if (u.vessel && !this.inRange(u)) {
+      this.endCast(u);
+      return;
+    }
     if (!this.inRange(u)) {
       this.setTarget(u, target);
       this.seek(u, target);
@@ -2066,6 +2100,40 @@ export class Units {
         q.push(nb);
       }
     }
+    this.buildDockZones();
+  }
+
+  /**
+   * Step 16a: each village's Dock area: points its Kin can walk to (no deep water, no slope steeper than the paths
+   * allow) within BUILD.dockSteps of its friendly area. Most coasts near a village are cliffs, so the nearest beach
+   * can be 100 m or more away.
+   */
+  private buildDockZones(): void {
+    const g = this.graph;
+    const dist = new Int16Array(g.count).fill(-1);
+    const q: number[] = [];
+    for (let p = 0; p < g.count; p++)
+      if (this.safe[p] >= 0) {
+        this.dockZone[p] = this.safe[p];
+        dist[p] = 0;
+        q.push(p);
+      }
+    for (let n = 0; n < q.length; n++) {
+      const p = q[n];
+      if (dist[p] >= BUILD.dockSteps) continue;
+      const hp = this.heightAt(p);
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+        const nb = g.nList[k];
+        if (dist[nb] >= 0) continue;
+        const hn = this.heightAt(nb);
+        if (hn < -PATHING.deepCm) continue;
+        const run = Math.max(1, Math.trunc((isqrt(dist2([g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]], [g.pos[nb * 3], g.pos[nb * 3 + 1], g.pos[nb * 3 + 2]])) * PLANET_RADIUS_M * 100) / R));
+        if (Math.trunc((Math.abs(hn - hp) * 1000) / run) > PATHING.maxGradePerMille) continue;
+        dist[nb] = dist[p] + 1;
+        this.dockZone[nb] = this.dockZone[p];
+        q.push(nb);
+      }
+    }
   }
 
   /**
@@ -2220,12 +2288,23 @@ export class Units {
       chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, douse: 0,
       flyN: UNIT_RULES.flyTicks, downN: UNIT_RULES.downTicks, knock: 0, fallCm: 0, deathBack: false, fightAt: [0, 0, 0],
       feverT: 0, swiftT: 0, veilT: 0, sickT: 0, fearT: 0, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
+      vessel: 0, vSeat: -1, board: 0, craft: 0, craftT: 0,
     };
     this.list.push(u);
     return u;
   }
 
   apply(cmd: UnitCommand): void {
+    // Step 16a: people sitting in a vessel take no orders of their own (the vessel takes them), except an
+    // Emberthrower's order to attack.
+    const all = (cmd as { ids?: readonly number[] }).ids;
+    if (all && cmd.kind !== 'board' && all.some((id) => this.byId(id)?.vessel)) {
+      const keep = all.filter((id) => {
+        const u = this.byId(id);
+        return !u || !u.vessel || (cmd.kind === 'attack' && u.role === ROLE_EMBER);
+      });
+      cmd = { ...cmd, ids: keep } as UnitCommand;
+    }
     // Step 12b: an order of yours: those Kin are no longer on a job they took on their own.
     const ids = (cmd as { ids?: readonly number[] }).ids;
     if (ids) for (const id of ids) {
@@ -2447,6 +2526,13 @@ export class Units {
       case 'spawnArmy':
         this.fightCommand(cmd);
         break;
+      case 'craft':
+      case 'board':
+      case 'sail':
+      case 'land':
+      case 'spawnVessel':
+        this.vesselCommand(cmd);
+        break;
       case 'talk': {
         const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && !isWarrior(u));
         for (const u of us) {
@@ -2558,14 +2644,14 @@ export class Units {
   }
 
   /** A path for one unit to a sphere position (straight if it is close). */
-  private seek(u: Unit, goal: readonly number[]): void {
+  private seek(u: Unit, goal: readonly number[], maxPoints: number = PATHING.maxPoints): void {
     // Spell book batch 5: Feather Walk goes straight, over water and cliffs.
     if (u.floatT > this.tickNo || dist2(u.p, goal) < unitsFromCm(600) * unitsFromCm(600)) {
       this.unwait(u);
       u.path = null;
       return;
     }
-    this.wait(u, this.paths.request(this.pointOf(goal, u.point), [u.point]));
+    this.wait(u, this.paths.request(this.pointOf(goal, u.point), [u.point], maxPoints));
   }
 
   /** The woodpile's standing search (from its drop point outwards), started when first needed. */
@@ -2671,6 +2757,10 @@ export class Units {
 
   /** Back to village life: at once inside the friendly area, else a jog home first (a task run ends in village life). */
   private goLife(u: Unit): void {
+    if (u.vessel) {
+      u.order = ORDER_NONE;
+      return;
+    }
     u.self = 0;
     this.clearWork(u, true);
     this.stopAct(u);
@@ -3168,7 +3258,8 @@ export class Units {
     const m = unitsFromCm(85);
     s = {
       c: f.c,
-      spots: [at(-(hx + m), hz >> 2), at(hx + m, hz >> 2), at(-(hx + m), -Math.trunc(hz / 3)), at(hx + m, -Math.trunc(hz / 3)), at(0, hz + m), at(0, -(hz + m)),
+      // Step 16a: a Dock's builders all stand on its shore half (its front half is over the water).
+      spots: b.type === DOCK ? [at(-(hx + m), -Math.trunc(hz / 8)), at(hx + m, -Math.trunc(hz / 8)), at(-(hx + m), -Math.trunc((hz * 2) / 3)), at(hx + m, -Math.trunc((hz * 2) / 3)), at(0, -(hz + m)), at(-(hx >> 1), -(hz + m))] : [at(-(hx + m), hz >> 2), at(hx + m, hz >> 2), at(-(hx + m), -Math.trunc(hz / 3)), at(hx + m, -Math.trunc(hz / 3)), at(0, hz + m), at(0, -(hz + m)),
         // Step 10a: a lodge takes 8 builders: two more places, at its back corners.
         ...(isLodge(b.type) ? [at(-(hx + m) + (hx >> 1), -(hz + m)), at(hx + m - (hx >> 1), -(hz + m))] : [])],
       drop: at(-(hx + unitsFromCm(115)), -Math.trunc((hz * 11) / 20)),
@@ -3199,8 +3290,11 @@ export class Units {
     const c = this.buildings.check(face, i, j, facing, true, type);
     if (c.result !== 'ok') return c.result;
     const ids = this.graph.idOf[face];
-    for (let k = 0; k < c.cells.length; k += 2)
-      for (let dj = 0; dj <= 1; dj++) for (let di = 0; di <= 1; di++) if (this.zone[ids[pointIndex(c.cells[k] + di, c.cells[k + 1] + dj)]] !== v) return 'area';
+    // Step 16a: a Dock's shore half (its first four cells) must be in the village's Dock area (further out than for the rest).
+    const zone = type === DOCK ? this.dockZone : this.zone;
+    const n = type === DOCK ? 8 : c.cells.length;
+    for (let k = 0; k < n; k += 2)
+      for (let dj = 0; dj <= 1; dj++) for (let di = 0; di <= 1; di++) if (zone[ids[pointIndex(c.cells[k] + di, c.cells[k + 1] + dj)]] !== v) return 'area';
     return 'ok';
   }
 
@@ -5005,8 +5099,8 @@ export class Units {
 
   /** Starts village life (standing, about to choose). */
   private enterLife(u: Unit): void {
-    // Step 10b: warriors never join village life: they stand (and practise) where they are.
-    if (isWarrior(u)) {
+    // Step 10b: warriors never join village life: they stand (and practise) where they are. Step 16a: nor does anyone aboard.
+    if (isWarrior(u) || u.vessel) {
       u.order = ORDER_NONE;
       u.running = false;
       u.walking = false;
@@ -5760,7 +5854,7 @@ export class Units {
       const u = this.list[k];
       // Step 7c: bodies on the ground or in the air don't push or block.
       // Step 8: nor does anyone inside a Hut.
-      if (u.state !== ALIVE || u.eve === EVE_INSIDE || u.inside) continue;
+      if (u.state !== ALIVE || u.eve === EVE_INSIDE || u.inside || u.vessel) continue;
       if (this.head[u.point] < 0) this.filled.push(u.point);
       this.next[k] = this.head[u.point];
       this.head[u.point] = k;
@@ -5836,6 +5930,8 @@ export class Units {
     this.woods.step(this.tickNo);
     this.paths.step();
     this.bodyTick();
+    // Step 16a: vessels are made, boarded, moved and left; people aboard follow their seats.
+    this.vesselTick();
     this.bucket();
     this.lifeTick();
     this.actTick();
@@ -5860,7 +5956,8 @@ export class Units {
     // ---- decide and move
     for (let k = 0; k < list.length; k++) {
       const u = list[k];
-      if (u.state !== ALIVE || u.eve === EVE_INSIDE || u.inside || u.listen) {
+      // Step 16a: someone sitting in a vessel moves with it (vesselTick).
+      if (u.state !== ALIVE || u.eve === EVE_INSIDE || u.inside || u.listen || u.vessel) {
         u.action = IDLE;
         u.speed = 0;
         continue;
@@ -6093,7 +6190,7 @@ export class Units {
       for (let k = 0; k < list.length; k++) {
         const u = list[k];
         pinned[k] = 0;
-        if (u.state !== ALIVE || u.eve === EVE_INSIDE || u.inside) continue;
+        if (u.state !== ALIVE || u.eve === EVE_INSIDE || u.inside || u.vessel) continue;
         for (const map of this.maps)
           for (const o of map.near(u.point)) {
             const c = [map.x[o], map.y[o], map.z[o]];
@@ -6120,7 +6217,7 @@ export class Units {
       let moved = 0;
       for (let k = 0; k < list.length; k++) {
         const u = list[k];
-        if (u.state !== ALIVE || u.eve === EVE_INSIDE || u.inside) continue;
+        if (u.state !== ALIVE || u.eve === EVE_INSIDE || u.inside || u.vessel) continue;
         this.forNear(u.point, (o) => {
           if (o <= k) return;
           const w = list[o];
@@ -6150,17 +6247,347 @@ export class Units {
       this.bucket();
     }
     // Step 7c: a unit that ends the tick in deep water (pushed there, or the ground changed under it) drowns.
-    for (const u of list) if ((u.state === ALIVE || u.state === DOWN) && !(u.floatT > this.tickNo) && this.deep(u.p, u.point)) this.drown(u);
+    for (const u of list) if ((u.state === ALIVE || u.state === DOWN) && !(u.floatT > this.tickNo) && !u.vessel && this.deep(u.p, u.point)) this.drown(u);
     // Step 14e: a unit on live mire is swallowed (it drowns in the mud), and that patch of mud is spent.
     if (this.spells.mirePts.length)
       for (const u of list)
-        if ((u.state === ALIVE || u.state === DOWN) && !(u.floatT > this.tickNo) && this.spells.mireAt(u.point)) {
+        if ((u.state === ALIVE || u.state === DOWN) && !(u.floatT > this.tickNo) && !u.vessel && this.spells.mireAt(u.point)) {
           this.spells.spendMire(u.point);
           this.drown(u);
         }
     if (this.ringsToFix.size) this.fixRings();
     this.tickNo++;
     this.version++;
+  }
+
+  // ---------------------------------------------------------------- step 16a: canoes and balloons
+
+  /** How high above the ground (cm) someone is: a balloon's basket (0 on the ground, on the water, or not aboard). */
+  altOf(u: Unit): number {
+    if (!u.vessel) return 0;
+    const v = this.vessels.byId(u.vessel);
+    if (!v || v.kind !== BALLOON) return 0;
+    return Math.max(0, v.altCm - Math.max(0, this.heightAt(v.point)));
+  }
+
+  /** A finished Dock or Balloon Hut that can make vessels. */
+  yardReady(b: Building | undefined): b is Building {
+    return !!b && (b.type === DOCK || b.type === BALLOON_HUT) && b.progress >= PROGRESS_FULL && b.state !== DESTROYED;
+  }
+
+  /** Where a Kin making a vessel stands (just outside the plot, which paths can't cross): behind a Dock's shed, at a Balloon Hut's ramp. */
+  private yardSpot(b: Building): V {
+    const f = this.siteFrame(b);
+    return b.type === DOCK ? Units.local(f, 0, -(this.plotHalfCm(b, f) + 120)) : Units.local(f, 0, this.plotHalfCm(b, f) + 120);
+  }
+
+  private vesselCommand(cmd: UnitCommand): void {
+    const VS = this.vessels;
+    switch (cmd.kind) {
+      case 'craft': {
+        const b = this.building(cmd.building);
+        if (!this.yardReady(b)) return;
+        const spot = this.yardSpot(b);
+        for (const id of cmd.ids) {
+          const u = this.byId(id);
+          if (!u || u.state !== ALIVE || u.type !== KIN || isWarrior(u) || u.role === ROLE_WANDERER || u.inside || u.listen || u.vessel) continue;
+          if (u.village !== b.village && b.village >= 0) continue;
+          this.startMove(u, spot);
+          // (A Dock can stand well away from the village: a longer search.)
+          this.seek(u, spot, VESSEL.walkSearch);
+          u.craft = b.id;
+          u.craftT = 0;
+          u.board = 0;
+        }
+        return;
+      }
+      case 'board': {
+        const v = VS.byId(cmd.vessel);
+        if (!v || v.gone >= 0) return;
+        const bp = VS.boardPoint(v);
+        if (bp < 0) return;
+        const at = VS.posOf(bp);
+        for (const id of cmd.ids) {
+          const u = this.byId(id);
+          if (!u || u.state !== ALIVE || u.role === ROLE_WANDERER || u.inside || u.listen || u.vessel) continue;
+          // Someone else's vessel can be taken only while it is empty.
+          if (v.village !== u.village && VS.aboard(v) > 0) continue;
+          this.startMove(u, at);
+          this.seek(u, at, VESSEL.walkSearch);
+          u.board = v.id;
+          u.craft = 0;
+        }
+        return;
+      }
+      case 'sail': {
+        const v = VS.byId(cmd.vessel);
+        if (!v || v.gone >= 0 || v.village !== cmd.village || VS.aboard(v) === 0) return;
+        const t = onSphere(cmd.target);
+        if (v.kind === BOAT) {
+          const tp = this.pointOf(t, v.point);
+          if (VS.floats(tp)) VS.send(v, t, THEN_NONE);
+          else VS.send(v, t, THEN_ASHORE, t);
+        } else VS.send(v, t, THEN_NONE);
+        return;
+      }
+      case 'land': {
+        const v = VS.byId(cmd.vessel);
+        if (!v || v.gone >= 0 || v.village !== cmd.village || VS.aboard(v) === 0) return;
+        if (v.kind === BALLOON) VS.send(v, v.p, THEN_LAND);
+        else if (VS.shorePoint(v) >= 0) {
+          VS.halt(v);
+          this.emptyVessel(v, null);
+        }
+        return;
+      }
+      case 'spawnVessel': {
+        const t = onSphere(cmd.at);
+        const pt = this.pointOf(t);
+        if (cmd.vkind === BOAT && !VS.floats(pt)) return;
+        const e = this.basis(t);
+        VS.make(cmd.vkind === BALLOON ? BALLOON : BOAT, cmd.village % this.terrain.villages.length, t, scaleTo(e[0], Q), pt, 0, this.tickNo);
+        return;
+      }
+      default:
+    }
+  }
+
+  /** Each tick (before anyone walks): vessels made, boarded and moved; people aboard follow their seats; empty ones fall apart. */
+  private vesselTick(): void {
+    const T = this.tickNo;
+    const VS = this.vessels;
+    if (!VS.list.length && !this.list.some((u) => u.craft || u.board)) return;
+    for (const u of this.list) {
+      if (u.craft) this.craftTick(u);
+      if (u.board) this.boardTick(u);
+    }
+    VS.step(T);
+    for (const v of VS.list) {
+      if (v.gone >= 0) continue;
+      for (let k = 0; k < v.seats.length; k++) {
+        const id = v.seats[k];
+        if (!id) continue;
+        const u = this.byId(id);
+        if (!u || u.vessel !== v.id || u.state !== ALIVE) {
+          v.seats[k] = 0;
+          if (u && u.vessel === v.id) this.unseat(u);
+          continue;
+        }
+        const p = VS.seatPos(v, k);
+        u.p[0] = p[0]; u.p[1] = p[1]; u.p[2] = p[2];
+        u.h[0] = v.h[0]; u.h[1] = v.h[1]; u.h[2] = v.h[2];
+        u.point = this.graph.nearest(p, v.point);
+        u.speed = 0;
+        u.action = IDLE;
+      }
+      if (VS.aboard(v) > 0) v.emptySince = -1;
+      else {
+        if (v.emptySince < 0) v.emptySince = T;
+        if (T - v.emptySince >= VESSEL.decayTicks) VS.wreck(v, T);
+      }
+      if (v.arrived) {
+        v.arrived = false;
+        const then = v.then;
+        v.then = THEN_NONE;
+        if (then === THEN_LAUNCH) this.emptyVessel(v, null, true);
+        else if (then === THEN_ASHORE) this.emptyVessel(v, [v.ashore[0], v.ashore[1], v.ashore[2]]);
+        else if (then === THEN_LAND) this.emptyVessel(v, null);
+      }
+    }
+  }
+
+  /** A Kin making a vessel: walks to the yard, works there, then takes the new vessel out to a free place. */
+  private craftTick(u: Unit): void {
+    const b = this.building(u.craft);
+    if (!this.yardReady(b) || u.state !== ALIVE || u.vessel || (u.order !== ORDER_MOVE && u.order !== ORDER_NONE)) {
+      u.craft = 0;
+      u.craftT = 0;
+      return;
+    }
+    if (u.order === ORDER_MOVE) return;
+    const spot = this.yardSpot(b);
+    if (dist2(u.p, spot) > unitsFromCm(450) * unitsFromCm(450)) {
+      // Could not get there.
+      u.craft = 0;
+      u.craftT = 0;
+      return;
+    }
+    const kind = b.type === DOCK ? BOAT : BALLOON;
+    if (u.craftT === 0) {
+      u.face[0] = this.info(b).c[0]; u.face[1] = this.info(b).c[1]; u.face[2] = this.info(b).c[2];
+    }
+    if (++u.craftT < VESSEL.craftTicks[kind]) return;
+    u.craft = 0;
+    u.craftT = 0;
+    if (this.vessels.countOf(u.village) >= VESSEL.perTribe) return this.goLife(u);
+    const VS = this.vessels;
+    const f = this.siteFrame(b);
+    let v: Vessel;
+    if (kind === BOAT) {
+      // Off the end of the pier, then along the shore to a free mooring.
+      const tip = this.pointOf(Units.local(f, 0, this.plotHalfCm(b, f)));
+      const start = VS.floatNear(tip);
+      if (start < 0) return this.goLife(u);
+      v = VS.make(BOAT, u.village, VS.posOf(start), f.z, start, b.id, this.tickNo);
+      this.seat(u, v, 2);
+      const moor = VS.mooring(start, v);
+      if (moor >= 0 && moor !== start && VS.send(v, VS.posOf(moor), THEN_LAUNCH)) return;
+      this.emptyVessel(v, null, true);
+    } else {
+      // Up off the deck, and down again on open ground near by, clear of other balloons.
+      v = VS.make(BALLOON, u.village, f.c, f.z, this.pointOf(f.c), b.id, this.tickNo);
+      this.seat(u, v, 2);
+      const spot = this.balloonPark(f.c, v);
+      if (spot >= 0 && VS.send(v, VS.posOf(spot), THEN_LAUNCH)) return;
+      this.emptyVessel(v, null, true);
+    }
+  }
+
+  /** A dry place 10-25 m from c, clear of buildings and of other balloons (a grid point), or -1. */
+  private balloonPark(c: readonly number[], self: Vessel): number {
+    const VS = this.vessels;
+    const lo = unitsFromCm(1000), hi = unitsFromCm(2500), gap = unitsFromCm(VESSEL.mooringGapCm);
+    const path = VS.search(this.pointOf(c), (pt) => {
+      const p = VS.posOf(pt);
+      const d = dist2(p, c);
+      if (d < lo * lo || d > hi * hi || !VS.dry(pt) || this.hutAt(pt)) return false;
+      for (const o of VS.list) if (o !== self && o.gone < 0 && dist2(o.target ?? o.p, p) < gap * gap) return false;
+      return true;
+    }, () => true, 3000);
+    if (!path) return -1;
+    return path.length ? path[path.length - 1] : -1;
+  }
+
+  /** Whether a building's plot covers this grid point. */
+  private hutAt(pt: number): boolean {
+    const g = this.graph;
+    const face = g.face[pt], idx = g.idx[pt];
+    const i = idx % (N + 1), j = Math.trunc(idx / (N + 1));
+    return this.buildings.occupiedAt(face, i, j) || this.buildings.occupiedAt(face, i - 1, j) || this.buildings.occupiedAt(face, i, j - 1) || this.buildings.occupiedAt(face, i - 1, j - 1);
+  }
+
+  /** On its way to climb in: once close, it sits in the first free seat (an empty vessel of another tribe becomes its tribe's). */
+  private boardTick(u: Unit): void {
+    const VS = this.vessels;
+    const v = VS.byId(u.board);
+    if (!v || v.gone >= 0 || u.state !== ALIVE || u.vessel || (u.order !== ORDER_MOVE && u.order !== ORDER_NONE)) {
+      u.board = 0;
+      return;
+    }
+    const bp = VS.boardPoint(v);
+    if (bp < 0) {
+      u.board = 0;
+      return;
+    }
+    const near = unitsFromCm(VESSEL.boardCm);
+    const close = dist2(u.p, VS.posOf(bp)) <= near * near || (v.kind === BOAT && dist2(u.p, v.p) <= unitsFromCm(VESSEL.shoreCm + VESSEL.boardCm) * unitsFromCm(VESSEL.shoreCm + VESSEL.boardCm));
+    if (!close) {
+      if (u.order === ORDER_NONE) u.board = 0; // got as near as it could
+      return;
+    }
+    const k = v.seats.indexOf(0);
+    if (k < 0 || (v.village !== u.village && VS.aboard(v) > 0)) {
+      u.board = 0;
+      if (u.order === ORDER_MOVE) this.halt(u);
+      return;
+    }
+    if (v.village !== u.village) {
+      // Stolen: it is theirs now.
+      v.village = u.village;
+      VS.version++;
+    }
+    this.seat(u, v, k);
+  }
+
+  /** Stops where it stands (no order). */
+  private halt(u: Unit): void {
+    u.order = ORDER_NONE;
+    u.walking = false;
+    u.running = false;
+    this.unwait(u);
+    u.path = null;
+    this.setTarget(u, u.p);
+  }
+
+  /** Sits u in seat k of v. */
+  private seat(u: Unit, v: Vessel, k: number): void {
+    this.clearWork(u, true);
+    this.stopAct(u);
+    this.leaveLife(u);
+    this.leaveWar(u);
+    this.halt(u);
+    u.queue.length = 0;
+    u.speed = 0;
+    u.tower = 0;
+    u.onTower = false;
+    u.hold = true;
+    u.vessel = v.id;
+    u.vSeat = k;
+    u.board = 0;
+    u.craft = 0;
+    u.face[0] = u.face[1] = u.face[2] = 0;
+    v.seats[k] = u.id;
+    v.emptySince = -1;
+    const p = this.vessels.seatPos(v, k);
+    u.p[0] = p[0]; u.p[1] = p[1]; u.p[2] = p[2];
+    u.point = this.graph.nearest(p, v.point);
+  }
+
+  /** Takes u out of its vessel where it is (the caller puts it somewhere). */
+  private unseat(u: Unit): void {
+    const v = this.vessels.byId(u.vessel);
+    if (v) for (let k = 0; k < v.seats.length; k++) if (v.seats[k] === u.id) v.seats[k] = 0;
+    u.vessel = 0;
+    u.vSeat = -1;
+    u.hold = false;
+    // A body left over deep water sinks.
+    if (u.state === DEAD && this.deep(u.p, u.point)) u.state = DROWNED;
+  }
+
+  /** Where people step out of a vessel: a canoe's shore (or the nearest ground it can find), beside a landed balloon. -1 none. */
+  private landingPoint(v: Vessel): number {
+    const VS = this.vessels;
+    if (v.kind === BALLOON) return v.grounded ? v.point : -1;
+    const sp = VS.shorePoint(v);
+    if (sp >= 0) return sp;
+    const path = VS.search(v.point, (pt) => VS.walkable(pt), () => true, 60);
+    return path && path.length ? path[path.length - 1] : -1;
+  }
+
+  /**
+   * Everyone gets out (a canoe at the shore, a landed balloon). walkTo: where they then walk (sent ashore); else they
+   * stand there. maker: the Kin who made it goes back to its day.
+   */
+  private emptyVessel(v: Vessel, walkTo: V | null, maker = false): void {
+    const lp = this.landingPoint(v);
+    if (lp < 0) return;
+    const at = this.vessels.posOf(lp);
+    const e = this.basis(at);
+    const slots = Units.hexSlots(6, UNIT_RULES.groupSpacing);
+    let n = 0;
+    for (let k = 0; k < v.seats.length; k++) {
+      const u = this.byId(v.seats[k]);
+      if (!u) continue;
+      v.seats[k] = 0;
+      if (u.vessel !== v.id) continue;
+      this.unseat(u);
+      // Beside a balloon's basket (it stands where the balloon is); at a canoe's shore point.
+      const [a, b] = slots[Math.min(slots.length - 1, n++)];
+      const side = v.kind === BALLOON ? unitsFromCm(160) : 0;
+      const p = this.offset(at, e, a + side, b);
+      const pt = this.graph.nearest(p, lp);
+      const here = this.deep(p, pt) ? at : p;
+      u.p[0] = here[0]; u.p[1] = here[1]; u.p[2] = here[2];
+      u.point = this.graph.nearest(here, lp);
+      this.halt(u);
+      if (maker) this.goLife(u);
+      else if (walkTo) {
+        const t = this.offset(walkTo, this.basis(walkTo), a, b);
+        this.startMove(u, t);
+        this.seek(u, t);
+      } else if (u.type === KIN && !isWarrior(u)) this.goLife(u);
+    }
+    this.vessels.version++;
   }
 
   /** The closest two bodies come (centre distance, units), and the deepest any body is inside an obstacle (units). For tests. */
@@ -6246,7 +6673,7 @@ export class Units {
 
   /** How far u attacks a target on grid point `at` from (units): fireballs (with the height bonus), the chant, or melee. */
   private attackReach(u: Unit, at: number, singerChants: boolean): number {
-    if (u.role === ROLE_EMBER) return unitsFromCm(COMBAT.fireRangeCm + this.heightBonusCm(u.point, at));
+    if (u.role === ROLE_EMBER) return unitsFromCm(COMBAT.fireRangeCm + (this.altOf(u) > 0 ? COMBAT.heightMaxCm : this.heightBonusCm(u.point, at)));
     if (u.role === ROLE_SINGER && singerChants) return unitsFromCm(COMBAT.chantCm - 50);
     return this.meleeReach(u);
   }
@@ -6256,6 +6683,7 @@ export class Units {
     let best: Unit | undefined, bd = r * r;
     for (const w of armedOnly ? this.armed : this.fighters) {
       if (w === u || !this.fightable(w) || !this.hostile(u, w)) continue;
+      if (w.vessel && u.role !== ROLE_EMBER) continue;
       const d = dist2(p, w.p);
       if (d < bd || (d === bd && best && w.id < best.id)) {
         bd = d;
@@ -6345,6 +6773,8 @@ export class Units {
 
   /** Takes on an enemy it found itself; it goes back to `resume` (its order before) when the fight ends. */
   private autoFight(u: Unit, foe: Unit): void {
+    // Step 16a: only Emberthrowers fight from a vessel, and only they can reach someone in one.
+    if ((u.vessel || foe.vessel) && u.role !== ROLE_EMBER) return;
     const resume = u.order === ORDER_ATTACK ? u.resume : u.order;
     if (u.order !== ORDER_ATTACK || !u.auto) { u.fightAt[0] = u.p[0]; u.fightAt[1] = u.p[1]; u.fightAt[2] = u.p[2]; }
     const hold = u.hold;
@@ -6456,6 +6886,14 @@ export class Units {
   /** Knocked over: thrown dist (units) away from src, rolling once or twice, then up again. */
   private knock(u: Unit, src: readonly number[], dist: number): void {
     if (u.state !== ALIVE && u.state !== DOWN) return;
+    // Step 16a: a blast knocks the weak out of a vessel (into the water, or a long fall from a balloon); a Shieldbearer
+    // or the Spiritcaller holds on.
+    let dropCm = 0;
+    if (u.vessel) {
+      if (u.role === ROLE_SHIELD || u.type === CALLER) return;
+      dropCm = this.altOf(u);
+      this.unseat(u);
+    }
     let dir = scaleTo(tangent([u.p[0] - src[0], u.p[1] - src[1], u.p[2] - src[2]], u.p), Q);
     if (!len(dir)) dir = [-u.h[0], -u.h[1], -u.h[2]];
     this.clearWork(u, true);
@@ -6477,7 +6915,7 @@ export class Units {
     u.from[0] = u.p[0]; u.from[1] = u.p[1]; u.from[2] = u.p[2];
     const l = onSphere([u.p[0] + Math.trunc((dir[0] * dist) / Q), u.p[1] + Math.trunc((dir[1] * dist) / Q), u.p[2] + Math.trunc((dir[2] * dist) / Q)]);
     u.land[0] = l[0]; u.land[1] = l[1]; u.land[2] = l[2];
-    u.fallCm = this.heightAt(u.point) - this.heightAt(this.graph.nearest(l, u.point));
+    u.fallCm = this.heightAt(u.point) - this.heightAt(this.graph.nearest(l, u.point)) + dropCm;
     // A fighter gets up still fighting; anyone else gets up and goes on with its day.
     if (keep.foeU || keep.foeB) {
       u.foeU = keep.foeU; u.foeB = keep.foeB; u.auto = keep.auto; u.resume = keep.resume; u.order = keep.order;
@@ -6486,6 +6924,7 @@ export class Units {
 
   /** A Kin runs from an enemy (the 7c flee: 15 m straight away), then back to its day. */
   private flee(u: Unit, from: readonly number[]): void {
+    if (u.vessel) return;
     this.clearWork(u, true);
     this.leaveLife(u);
     this.stopAct(u);
@@ -6551,6 +6990,7 @@ export class Units {
     if (u.foeU && (!foe || !(foe.state === FLYING || this.fightable(foe)) || !this.hostile(u, foe))) return this.endFight(u);
     if (u.foeB && !this.hittable(b)) return this.endFight(u);
     if (u.role === ROLE_SHADE && u.disguisedAs >= 0) return this.endFight(u);
+    if (((foe && foe.vessel) || u.vessel) && u.role !== ROLE_EMBER) return this.endFight(u);
     const tp = foe ? foe.p : this.info(b as Building).c;
     const tPoint = foe ? foe.point : this.pointOf(tp, u.point);
     const d2v = dist2(u.p, tp);
@@ -6630,7 +7070,7 @@ export class Units {
     const side = scaleTo(crossR(u.p, dir), unitsFromCm(COMBAT.twinCm));
     for (const s of [-1, 1]) {
       const to = onSphere([aim[0] + s * side[0], aim[1] + s * side[1], aim[2] + s * side[2]]);
-      this.balls.push({ id: this.nextBall++, owner: u.id, tribe: u.tribe, from: [u.p[0], u.p[1], u.p[2]], to, t0: T + COMBAT.fireLeave, at: T + lead, side: s, pct: u.phantomT ? 0 : u.feverT > T ? LAND.fever.dmgPct : 100 });
+      this.balls.push({ id: this.nextBall++, owner: u.id, tribe: u.tribe, from: [u.p[0], u.p[1], u.p[2]], to, t0: T + COMBAT.fireLeave, at: T + lead, side: s, pct: u.phantomT ? 0 : u.feverT > T ? LAND.fever.dmgPct : 100, fromCm: this.altOf(u), toCm: foe ? this.altOf(foe) : 0 });
     }
   }
 
@@ -6652,6 +7092,8 @@ export class Units {
       if (!(this.fightable(t) || justThrown) || (t.state === FLYING && !justThrown)) continue;
       const d2v = dist2(justThrown ? t.from : t.p, c);
       if (d2v > sR * sR) continue;
+      // Step 16a: a ball thrown up at a balloon misses the ground under it, and one thrown at the ground misses a balloon.
+      if (Math.abs(this.altOf(t) - ball.toCm) > VESSEL.hitCm) continue;
       const d = isqrt(d2v);
       let dmg = Math.trunc(((Math.trunc((COMBAT.ballSplash * (sR - d)) / sR) + (d <= dR ? COMBAT.ballDmg : 0)) * ball.pct) / 100);
       // The shield takes half off a fireball from the front.
@@ -6663,7 +7105,7 @@ export class Units {
       }
     }
     for (const b of this.buildings.list) {
-      if (!this.hittable(b)) continue;
+      if (!this.hittable(b) || ball.toCm > VESSEL.hitCm) continue;
       const r = this.bRadius(b) + unitsFromCm(50);
       if (dist2(this.info(b).c, c) > r * r) continue;
       if (!ball.pct) continue;
@@ -6705,7 +7147,7 @@ export class Units {
   private chantTick(listeners: Map<number, number>): void {
     const R2 = unitsFromCm(COMBAT.chantCm) * unitsFromCm(COMBAT.chantCm);
     for (const s of this.list) {
-      if (s.role !== ROLE_SINGER || s.state !== ALIVE || s.inside || s.listen) continue;
+      if (s.role !== ROLE_SINGER || s.state !== ALIVE || s.inside || s.listen || s.vessel) continue;
       if (!s.chant && !(s.chantOn && this.tickNo >= s.chantCool && !s.walking)) continue;
       if (s.walking) {
         this.stopChant(s);
@@ -6715,7 +7157,7 @@ export class Units {
       let n = listeners.get(s.id) ?? 0;
       for (const f of this.fighters) {
         if (n >= COMBAT.listenMax) break;
-        if (f.state !== ALIVE || f.listen || f.type === CALLER || f.role === ROLE_SINGER || !this.hostile(s, f) || f.fireB || (f.foeU && !f.auto)) continue;
+        if (f.state !== ALIVE || f.listen || f.vessel || f.type === CALLER || f.role === ROLE_SINGER || !this.hostile(s, f) || f.fireB || (f.foeU && !f.auto)) continue;
         // (A unit sent by its player to attack someone is too set on it to stop and listen.)
         if (dist2(f.p, s.p) > R2) continue;
         this.startListen(f, s);
@@ -6879,6 +7321,7 @@ export class Units {
         if (u.douse) continue;
       }
       if ((T + u.id) % COMBAT.scanTicks !== 0) continue;
+      if (u.vessel && u.role !== ROLE_EMBER) continue;
       if (this.armedUnit(u)) {
         // Warriors and Spiritcallers take on enemies near them: idle (stand ground: only within reach), on guard
         // (near the spot), on attack-move. Not while casting, chanting by order, or disguised.
@@ -6963,7 +7406,9 @@ export class Units {
       mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
       mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.douse); mix(u.knock); mix(u.fallCm); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
       mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.sickT); mix(u.fearT); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
+      mix(u.vessel); mix(u.vSeat); mix(u.board); mix(u.craft); mix(u.craftT);
     }
+    this.vessels.checksum(mix);
     mix(this.balls.length);
     for (const b of this.balls) { mix(b.id); mix(b.to[0]); mix(b.to[1]); mix(b.to[2]); mix(b.at); }
     mix(this.blows.length);

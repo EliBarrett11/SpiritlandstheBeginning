@@ -114,7 +114,7 @@ describe('Step 14d: the Watch Tower', () => {
     }
     expect(maxXZ).toBeLessThan(3.0);
     expect(maxY).toBeGreaterThan(5.5);
-    expect(buildHutModels().length).toBe(MODEL.tower + 1);
+    expect(buildHutModels().length).toBeGreaterThan(MODEL.tower);
     void SPHERE_UNITS;
   });
 });

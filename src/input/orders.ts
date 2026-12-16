@@ -86,6 +86,9 @@ export class OrderInput {
     anyBuildingAt: (_x: number, _y: number): Building | null => null,
     points: (): { id: number; x: number; y: number; ph?: number }[] => [],
     sideChanged: (_v: number): void => {},
+    /** Step 16a: the vessel under a screen point (id, -1 none); your finished Dock or Balloon Hut under it (Kin make vessels there). */
+    vesselAt: (_x: number, _y: number): number => 0,
+    yardAt: (_x: number, _y: number): { id: number; type: number } | null => null,
   };
   /** Step 10b: a short message over the panel (a full training line...). */
   private readonly sayEl = document.createElement('div');
@@ -128,6 +131,7 @@ export class OrderInput {
       repair: () => this.setMode('repair'),
       setFire: () => this.setMode('fire'),
       chant: () => this.chant(),
+      land: () => this.land(),
     });
     this.sayEl.className = 'hud-say';
     this.sayEl.style.opacity = '0';
@@ -151,6 +155,15 @@ export class OrderInput {
       this.pointer.y = e.clientY;
     });
     window.addEventListener('keydown', (e) => this.onKey(e));
+    // Step 16a: L with people in a vessel selected: Land / get out (before the debug keys, which also use L).
+    window.addEventListener('keydown', (e) => {
+      if (e.code !== 'KeyL' || e.repeat || e.ctrlKey || e.altKey || e.metaKey || this.debug || !this.aboard().length) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.land();
+    }, { capture: true });
     window.addEventListener('keyup', (e) => {
       if (e.key === 'Shift') this.shift = false;
     });
@@ -384,10 +397,58 @@ export class OrderInput {
     return [Math.round(d.x), Math.round(d.y), Math.round(d.z)];
   }
 
+  /** Step 16a: the selected people of yours sitting in a vessel. */
+  aboard(): number[] {
+    const out: number[] = [];
+    // Your Spiritcaller counts too (she lands a balloon she rides in like anyone).
+    for (const u of this.world.units.list) if (this.kin.selected.has(u.id) && u.vessel && u.village === PLAYER_VILLAGE && u.state === ALIVE) out.push(u.id);
+    return out;
+  }
+
+  /** Step 16a: Land / get out (L): each selected balloon comes down and lets its people out; a canoe at the shore lets them out. */
+  land(): void {
+    const vs = new Set(this.aboard().map((id) => this.world.units.byId(id)!.vessel));
+    for (const v of vs) this.world.issue({ kind: 'land', village: PLAYER_VILLAGE, vessel: v });
+    this.mode = null;
+  }
+
   /** Orders the selected (own) Kin at a screen point: a tree = Chop, else Move. `want` limits it to one kind. */
   orderAt(x: number, y: number, queue: boolean, want: OrderMode | null = null): boolean {
     const ids = this.own();
     if (!ids.length) return false;
+    // Step 16a: people in a vessel steer it (its Emberthrowers still attack an enemy clicked); a vessel clicked with
+    // people selected: they climb in (an empty one of another tribe becomes yours).
+    const aboard = this.aboard();
+    if (aboard.length && (want === null || want === 'move')) {
+      const foe = want === null ? this.enemyAt(x, y) : null;
+      if (foe) {
+        const embers = aboard.filter((id) => this.world.units.byId(id)?.role === ROLE_EMBER);
+        if (embers.length) this.world.issue({ kind: 'attack', ids: embers, unit: foe.id });
+      } else {
+        const g = this.cam.screenToGround(x, y, this._g);
+        if (g) {
+          const vs = new Set(aboard.map((id) => this.world.units.byId(id)!.vessel));
+          for (const v of vs) this.world.issue({ kind: 'sail', village: PLAYER_VILLAGE, vessel: v, target: this.toSphere(g) });
+          this.kin.markTarget(g);
+        }
+      }
+      if (aboard.length === ids.length) return true;
+    }
+    if (want === null) {
+      const vAt = this.hooks.vesselAt(x, y);
+      const out = ids.filter((id) => !aboard.includes(id));
+      if (vAt > 0 && out.length) {
+        this.world.issue({ kind: 'board', ids: out, vessel: vAt });
+        return true;
+      }
+      // Step 16a: your finished Dock or Balloon Hut: each Kin makes a vessel there.
+      const kinOnly = out.filter((id) => { const u = this.world.units.byId(id); return !!u && u.type === KIN && !isWarrior(u); });
+      const yard = kinOnly.length ? this.hooks.yardAt(x, y) : null;
+      if (yard) {
+        this.world.issue({ kind: 'craft', ids: kinOnly, building: yard.id });
+        return true;
+      }
+    }
     // Step 10b: warriors take the war orders; Kin the work (a mixed selection splits).
     const war = this.warriors();
     const kinIds = ids.filter((id) => !war.includes(id));
@@ -681,6 +742,7 @@ export class OrderInput {
     this.hud.update({
       wood: this.world.woods.wood[PLAYER_VILLAGE], kin: this.counts.total, housing: units.housing[PLAYER_VILLAGE] ?? 0, idle: this.counts.idle, sel,
       war: this.warNow, kinds: this.ownSel.size ? [...this.selKinds] : null, shades: this.selKinds[4],
+      aboard: this.aboard().length,
       doing: first ? this.hooks.doing(first) : '', mode: this.mode, build: this.hooks.barOpen() || this.hooks.placing(), placing: this.hooks.placing(), placeType: this.hooks.placeType(),
     });
   }

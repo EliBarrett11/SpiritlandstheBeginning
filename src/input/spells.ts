@@ -61,6 +61,8 @@ export class SpellInput {
   private fanAt = new THREE.Vector3(1e9, 0, 0);
   private fanT = 0;
   private readonly _v = new THREE.Vector3();
+  /** Step 16a: the vessel under a screen point (0 none); main sets it. */
+  vesselAt: (x: number, y: number) => number = () => 0;
 
   constructor(
     private readonly world: World,
@@ -144,10 +146,19 @@ export class SpellInput {
     }
     const id = this.caster();
     if (id === null) return false;
+    // Step 16a: a vessel clicked: she climbs in. In one, a right-click steers it.
+    const me = this.world.units.byId(id);
+    const vAt = this.vesselAt(x, y);
+    if (me && !me.vessel && vAt > 0) {
+      this.world.issue({ kind: 'board', ids: [id], vessel: vAt });
+      return true;
+    }
     const g = this.cam.screenToGround(x, y);
     if (!g) return true;
     const d = g.clone().normalize().multiplyScalar(SPHERE_UNITS);
-    this.world.issue({ kind: 'moveUnits', ids: [id], target: [Math.round(d.x), Math.round(d.y), Math.round(d.z)] });
+    const target: [number, number, number] = [Math.round(d.x), Math.round(d.y), Math.round(d.z)];
+    if (me?.vessel) this.world.issue({ kind: 'sail', village: PLAYER_VILLAGE, vessel: me.vessel, target });
+    else this.world.issue({ kind: 'moveUnits', ids: [id], target });
     return true;
   }
 

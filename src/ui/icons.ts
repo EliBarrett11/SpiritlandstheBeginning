@@ -111,3 +111,7 @@ export const ICON_MANA = svg(`<path d="M12 3.5c2.8 3.2 5 5.8 5 9a5 5 0 0 1-10 0c
 export const ICON_PRAY = svg(`<circle cx="12" cy="5" r="1.9"/><path d="M12 7.4v6.1l-3.6 2.3 4.3 3.7M12 13.5h4.2"/><path d="M12 9.4l-3.2-3.1M12 9.4l3.2-3.1"/>`);
 /** Step 11a: Set fire (a flame over a roof). */
 export const ICON_FIRE = svg(`<path d="M3.5 20.5L12 13l8.5 7.5"/><path d="M12 11.5c-2.6 0-3.6-2.2-2.8-4.2.5.8 1.2 1.2 1.7 1-.5-2.2.5-4.2 2.4-5.3-.3 1.7.9 2.7 1.7 3.9 1 1.6.5 4.6-3 4.6z" fill="${INK}" fill-opacity=".3"/>`);
+/** Step 16a: the Dock (a canoe on the water), the Balloon Hut (a balloon), and Land / get out (an arrow down to the ground). */
+export const ICON_CANOE = svg(`<path d="M2.5 12.5c3 3.2 6 4.5 9.5 4.5s6.5-1.3 9.5-4.5"/><path d="M5 13.8h14"/><path d="M3 19c2 1 4 1 6 0s4-1 6 0 4 1 6 0"/><path d="M15 6l-4 9"/>`);
+export const ICON_BALLOON = svg(`<path d="M12 2.8c3.9 0 6.5 2.9 6.5 6.4 0 3.2-2.7 5.4-4.3 7.3h-4.4C8.2 14.6 5.5 12.4 5.5 9.2c0-3.5 2.6-6.4 6.5-6.4z"/><path d="M9.8 16.5l.6 2.2M14.2 16.5l-.6 2.2"/><rect x="9.5" y="18.7" width="5" height="2.6" rx=".6"/>`);
+export const ICON_LAND = svg(`<path d="M12 3.5v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M3.5 19.5h17"/>`);
