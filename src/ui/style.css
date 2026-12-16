@@ -247,3 +247,6 @@ canvas { display: block; touch-action: none; }
 .match-chip { top: 0; right: 12px; display: flex; align-items: center; gap: .5em; padding: .25em .7em .3em; border-top: none; border-radius: 0 0 10px 10px; }
 .match-chip-btn { font: inherit; color: inherit; background: none; border: 1px solid rgba(234, 214, 174, .25); border-radius: 5px; padding: 0 .45em; cursor: pointer; }
 .match-chip-note { font-variant-numeric: tabular-nums; opacity: .9; white-space: nowrap; }
+
+/* Step 17a: the formation line while right-dragging. */
+.formation-line line { stroke: rgba(240, 214, 160, 0.95); stroke-width: 3; stroke-dasharray: 10 6; stroke-linecap: round; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8)); }

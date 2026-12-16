@@ -542,6 +542,24 @@ export class OrderInput {
     return true;
   }
 
+  /**
+   * Step 17a: a right-drag with your people selected draws their front line, from (x0, y0) to (x1, y1): they line up
+   * along it, facing away from where they stand (warriors with Shieldbearers in front). Shift queues it.
+   */
+  lineOrder(x0: number, y0: number, x1: number, y1: number, queue: boolean): boolean {
+    const ids = this.own().filter((id) => !this.world.units.byId(id)?.vessel);
+    const a = this.cam.screenToGround(x0, y0, new THREE.Vector3());
+    const b = this.cam.screenToGround(x1, y1, new THREE.Vector3());
+    if (!ids.length || !a || !b) return false;
+    const mid = a.clone().add(b).multiplyScalar(0.5);
+    const target = this.toSphere(mid);
+    const lineEnd = this.toSphere(b);
+    this.world.issue({ kind: 'moveUnits', ids, target, lineEnd, queue });
+    this.kin.markTarget(mid);
+    this.mode = null;
+    return true;
+  }
+
   /** A left click while an order button waits: true when it was used. */
   click(x: number, y: number, shift: boolean): boolean {
     if (!this.mode) return false;

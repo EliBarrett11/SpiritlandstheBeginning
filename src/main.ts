@@ -663,13 +663,32 @@ async function boot(): Promise<void> {
   box.className = 'select-box';
   box.style.cssText = 'position:fixed;border:1px solid rgba(240,225,190,0.9);background:rgba(240,225,190,0.12);pointer-events:none;display:none;z-index:5';
   document.body.appendChild(box);
-  const sel = { on: false, x0: 0, y0: 0, rightX: 0, rightY: 0 };
+  const sel = { on: false, x0: 0, y0: 0, rightX: 0, rightY: 0, line: false };
+  // Step 17a: a right-drag with your people selected draws their front line (shown as a dashed line while dragging).
+  const lineSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  lineSvg.setAttribute('class', 'formation-line');
+  lineSvg.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;display:none;z-index:5';
+  const lineEl = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  lineSvg.appendChild(lineEl);
+  document.body.appendChild(lineSvg);
+  const lineDrag = (x: number, y: number): boolean => !orders.debug && !viewMode && !unitView && !placing && !build.placing && spellInput.aiming < 0 && !orders.mode && orders.own().length > 0 && !!cam.screenToGround(x, y);
+  cam.rightDragTaken = lineDrag;
   renderer.domElement.addEventListener('pointerdown', (e) => {
     if (viewMode || unitView || placing || build.placing) return;
     if (e.button === 0 && !orders.mode && spellInput.aiming < 0) Object.assign(sel, { on: true, x0: e.clientX, y0: e.clientY });
-    if (e.button === 2) Object.assign(sel, { rightX: e.clientX, rightY: e.clientY });
+    if (e.button === 2) Object.assign(sel, { rightX: e.clientX, rightY: e.clientY, line: !e.altKey && lineDrag(e.clientX, e.clientY) });
   });
   window.addEventListener('pointermove', (e) => {
+    if (sel.line && (e.buttons & 2)) {
+      const far = Math.hypot(e.clientX - sel.rightX, e.clientY - sel.rightY) >= 12;
+      lineSvg.style.display = far ? '' : 'none';
+      if (far) {
+        lineEl.setAttribute('x1', String(sel.rightX));
+        lineEl.setAttribute('y1', String(sel.rightY));
+        lineEl.setAttribute('x2', String(e.clientX));
+        lineEl.setAttribute('y2', String(e.clientY));
+      }
+    }
     if (!sel.on) return;
     const x = Math.min(sel.x0, e.clientX), y = Math.min(sel.y0, e.clientY);
     Object.assign(box.style, { display: '', left: `${x}px`, top: `${y}px`, width: `${Math.abs(e.clientX - sel.x0)}px`, height: `${Math.abs(e.clientY - sel.y0)}px` });
@@ -682,6 +701,15 @@ async function boot(): Promise<void> {
     }
     // Step 12a: aiming a spell: the click casts.
     if (e.button === 0 && spellInput.click(e.clientX, e.clientY)) return;
+    // Step 17a: the end of a formation line drag.
+    if (e.button === 2 && sel.line) {
+      sel.line = false;
+      lineSvg.style.display = 'none';
+      if (Math.hypot(e.clientX - sel.rightX, e.clientY - sel.rightY) >= 12) {
+        orders.lineOrder(sel.rightX, sel.rightY, e.clientX, e.clientY, e.shiftKey);
+        return;
+      }
+    }
     if (e.button === 2 && Math.hypot(e.clientX - sel.rightX, e.clientY - sel.rightY) < 5 && (spellInput.aiming >= 0 || (spellInput.caster() !== null && !orders.own().length))) {
       spellInput.rightClick(e.clientX, e.clientY);
       return;
@@ -718,6 +746,10 @@ async function boot(): Promise<void> {
     }
   });
   window.addEventListener('pointerup', (e) => {
+    if (e.button === 2 && sel.line && e.target !== renderer.domElement) {
+      sel.line = false;
+      lineSvg.style.display = 'none';
+    }
     if (e.button === 0 && sel.on) {
       sel.on = false;
       box.style.display = 'none';

@@ -9,6 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { ORDER_NONE, unitsFromCm, type Unit } from '../src/sim/units';
+import { SPHERE_UNITS } from '../src/sim/cube';
 import { matchWorld, mine } from './train10b.helpers';
 
 const dist = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -16,7 +17,9 @@ const cm = (u: number): number => u / unitsFromCm(1);
 
 /** A point `m` metres from p along u's heading. */
 function ahead(u: Unit, m: number): [number, number, number] {
-  return [0, 1, 2].map((k) => u.p[k] + Math.trunc((u.h[k] * unitsFromCm(m * 100)) / 1024)) as [number, number, number];
+  const q = [0, 1, 2].map((k) => u.p[k] + Math.trunc((u.h[k] * unitsFromCm(m * 100)) / 1024));
+  const l = Math.hypot(q[0], q[1], q[2]);
+  return q.map((x) => Math.round((x * SPHERE_UNITS) / l)) as [number, number, number];
 }
 
 describe('step 17a: snappy, smart unit control', () => {
@@ -56,8 +59,11 @@ describe('step 17a: snappy, smart unit control', () => {
   });
 
   it('a close-knit group keeps its shape; a drawn line lines it up facing away', () => {
-    const w = matchWorld(1, 20, 0, 0);
-    const us = mine(w).slice(0, 8);
+    // Plain Kin (no village life or work of their own), as in units.test.ts.
+    const w = new World(3);
+    w.issue({ kind: 'spawnKin', village: 1, count: 8 });
+    w.step();
+    const us = w.units.list.slice(0, 8);
     // Bring them together first.
     const here = ahead(us[0], 0);
     w.issue({ kind: 'moveUnits', ids: us.map((u) => u.id), target: here });
