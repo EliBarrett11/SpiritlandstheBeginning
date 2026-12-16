@@ -132,6 +132,9 @@ export const BUILD = {
   growBuilders: 3,
   /** Village area for placing: the friendly area plus this many grid steps (about 20 m). */
   areaSteps: 7,
+  /** Step 16b: a finished Watch Tower opens the land this many grid steps round it (about 30 m) to its village's
+   *  building (outposts and forward bases); never land already in another village's area. */
+  towerSteps: 10,
   /** Step 16a: a Dock may stand this many grid steps from the friendly area (about 120 m: the coast near most villages is cliff). */
   dockSteps: 40,
   /** A newcomer stays inside its new Hut this long before coming back out (ticks). */
@@ -285,12 +288,15 @@ export const COMBAT = {
   /** Falls: a drop of over fallCm (a cliff) does fallPerM health per metre fallen. */
   fallCm: 400,
   fallPerM: 10,
-  /** The Spiritcaller comes back at her Spirit Circle this long after dying (while it stands). */
-  callerBack: 300,
-  /** Buildings' health by type (Hut, Campfire, Spirit Circle, woodpile (never hurt), four lodges, Watch Tower (never hurt),
+  /** The Spiritcaller comes back at her Spirit Circle this long after her first death (while it stands); step 16b:
+   *  each later death doubles it (callerBack x 2^deaths), up to callerBackMax (20 s, 40 s, 80 s ... 10 min 40 s). */
+  callerBack: 200,
+  callerBackMax: 6400,
+  /** Buildings' health by type (Hut, Campfire, Spirit Circle, woodpile (never hurt), four lodges, Watch Tower (step 16b: 900,
+   *  so an outpost can be taken down),
    *  step 16a: Dock, Balloon Hut); melee does
    *  meleeBuildingPct per cent of its damage to them. */
-  buildingHp: [600, 400, 2000, 0, 1000, 1000, 1000, 1000, 0, 800, 700] as readonly number[],
+  buildingHp: [600, 400, 2000, 0, 1000, 1000, 1000, 1000, 900, 800, 700] as readonly number[],
   meleeBuildingPct: 25,
   /** Fire spreads to buildings within spreadCm (edge to edge): one chance in spreadOdds a second each. */
   spreadCm: 300,

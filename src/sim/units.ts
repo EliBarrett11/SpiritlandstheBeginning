@@ -1443,6 +1443,12 @@ export class Units {
 
   /** Toppled trees go; buildings being wrecked take their next damage step. */
   private uprootTick(): void {
+    // Step 16b: a Watch Tower finished or lost: the placing areas are worked out again.
+    if (this.tickNo % 10 === 5 && this.zonesDue < 0) {
+      let key = '';
+      for (const b of this.buildings.list) if (b.type === TOWER && b.state !== DESTROYED && b.progress >= PROGRESS_FULL && this.villageOfSite(b) >= 0) key += (key ? ',' : '') + b.id;
+      if (key !== this.towerKey) this.zonesDue = this.tickNo;
+    }
     if (this.zonesDue >= 0 && this.tickNo >= this.zonesDue) {
       this.zonesDue = -1;
       this.zone.fill(-1);
@@ -2100,7 +2106,50 @@ export class Units {
         q.push(nb);
       }
     }
+    this.towerZones();
     this.buildDockZones();
+  }
+
+  /** Step 16b: the finished Watch Towers standing now (ids), to notice when the placing areas must grow or shrink. */
+  private towerKey = '';
+
+  /**
+   * Step 16b: each finished Watch Tower opens the land within BUILD.towerSteps steps of it (ground above the water
+   * line) to its village's building, where no village's area is already.
+   */
+  private towerZones(): void {
+    const g = this.graph;
+    const dist = new Int16Array(g.count).fill(-1);
+    const q: number[] = [];
+    const ids: number[] = [];
+    const owner = new Int8Array(g.count).fill(-1);
+    for (const b of this.buildings.list) {
+      if (b.type !== TOWER || b.state === DESTROYED || b.progress < PROGRESS_FULL) continue;
+      const v = this.villageOfSite(b);
+      if (v < 0) continue;
+      ids.push(b.id);
+      const p = this.pointOf(this.info(b).c);
+      if (p < 0 || dist[p] >= 0) continue;
+      dist[p] = 0;
+      if (this.zone[p] < 0) this.zone[p] = v;
+      q.push(p);
+      // The tower's own village (the first tower to claim a point keeps it).
+      owner[p] = v;
+    }
+    this.towerKey = ids.join(',');
+    for (let n = 0; n < q.length; n++) {
+      const p = q[n];
+      if (dist[p] >= BUILD.towerSteps) continue;
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+        const nb = g.nList[k];
+        if (dist[nb] >= 0) continue;
+        dist[nb] = dist[p] + 1;
+        owner[nb] = owner[p];
+        if (this.heightAt(nb) < UNIT_RULES.waterCm) continue;
+        if (this.zone[nb] < 0) this.zone[nb] = owner[p];
+        q.push(nb);
+      }
+    }
   }
 
   /**
@@ -6611,6 +6660,8 @@ export class Units {
   private nextBall = 1;
   /** Spiritcallers coming back: village and tick. */
   private readonly callerBack: { village: number; at: number }[] = [];
+  /** Step 16b: how many times each village's Spiritcaller has died. */
+  readonly callerDeaths: number[] = [];
 
   /** Step 15b: ticks until a village's fallen Spiritcaller comes back, or -1 (none on the way). */
   callerReturn(v: number): number {
@@ -6880,7 +6931,18 @@ export class Units {
   }
 
   private callerDied(u: Unit): void {
-    this.callerBack.push({ village: u.village, at: this.tickNo + COMBAT.callerBack });
+    // Step 16b: each death keeps her away twice as long as the last (so killing Kin and warriors wins matches).
+    while (this.callerDeaths.length <= u.village) this.callerDeaths.push(0);
+    this.callerBack.push({ village: u.village, at: this.tickNo + this.callerWait(u.village) });
+    this.callerDeaths[u.village]++;
+  }
+
+  /** Step 16b: how long (ticks) village v's Spiritcaller would stay away if she died now. */
+  callerWait(v: number): number {
+    const n = this.callerDeaths[v] ?? 0;
+    let t = COMBAT.callerBack;
+    for (let k = 0; k < n && t < COMBAT.callerBackMax; k++) t *= 2;
+    return Math.min(COMBAT.callerBackMax, t);
   }
 
   /** Knocked over: thrown dist (units) away from src, rolling once or twice, then up again. */
@@ -7415,6 +7477,7 @@ export class Units {
     for (const b of this.blows) { mix(b.to); mix(b.b); mix(b.at); mix(b.dmg); }
     mix(this.conversions);
     for (const c of this.callerBack) { mix(c.village); mix(c.at); }
+    for (const n of this.callerDeaths) mix(n);
     mix(this.bolts.length); for (const b of this.bolts) { mix(b.id); mix(b.arrive); mix(b.to[0]); }
     mix(this.swarms.length); for (const sw of this.swarms) { mix(sw.id); mix(sw.until); mix(sw.at[0]); }
     mix(this.winds.length); for (const wd of this.winds) { mix(wd.id); mix(wd.until); mix(wd.p[0]); mix(wd.p[1]); mix(wd.p[2]); }
