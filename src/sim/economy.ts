@@ -132,6 +132,8 @@ export const BUILD = {
   growBuilders: 3,
   /** Village area for placing: the friendly area plus this many grid steps (about 20 m). */
   areaSteps: 7,
+  /** Step 16a: a Dock may stand this many grid steps from the friendly area (about 120 m: the coast near most villages is cliff). */
+  dockSteps: 40,
   /** A newcomer stays inside its new Hut this long before coming back out (ticks). */
   moveInTicks: 40,
   /** Step 12b: idle Kin look over the village's work this often (ticks), each on its own tick slot (by id). */
@@ -285,9 +287,10 @@ export const COMBAT = {
   fallPerM: 10,
   /** The Spiritcaller comes back at her Spirit Circle this long after dying (while it stands). */
   callerBack: 300,
-  /** Buildings' health by type (Hut, Campfire, Spirit Circle, woodpile (never hurt), four lodges); melee does
+  /** Buildings' health by type (Hut, Campfire, Spirit Circle, woodpile (never hurt), four lodges, Watch Tower (never hurt),
+   *  step 16a: Dock, Balloon Hut); melee does
    *  meleeBuildingPct per cent of its damage to them. */
-  buildingHp: [600, 400, 2000, 0, 1000, 1000, 1000, 1000] as readonly number[],
+  buildingHp: [600, 400, 2000, 0, 1000, 1000, 1000, 1000, 0, 800, 700] as readonly number[],
   meleeBuildingPct: 25,
   /** Fire spreads to buildings within spreadCm (edge to edge): one chance in spreadOdds a second each. */
   spreadCm: 300,

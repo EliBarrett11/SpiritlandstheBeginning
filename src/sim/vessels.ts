@@ -59,7 +59,8 @@ export const VESSEL = {
   searchMax: 40000,
   /** A balloon can carry no further than this from where it lands (the passengers then walk). */
   landSearch: 60,
-  /** Mid-air hits: a fireball knocks weak passengers out of a vessel (not Shieldbearers, nor the Spiritcaller). */
+  /** A fireball hits only bodies within this height (cm) of where it was aimed (a balloon's basket, or the ground). */
+  hitCm: 300,
   /** A destroyed vessel's wreck stays this long (ticks) for the renderer, then the record goes. */
   wreckTicks: 80,
 } as const;
@@ -312,7 +313,7 @@ export class Vessels {
     } else {
       v.path = null;
       v.target = [target[0], target[1], target[2]];
-      if (then === THEN_LAND || then === THEN_ASHORE) {
+      if (then === THEN_LAND || then === THEN_ASHORE || then === THEN_LAUNCH) {
         // It lands on dry ground: the nearest dry point to the target.
         const toDry = this.search(tp, (q) => this.dry(q), () => true, VESSEL.landSearch * 40);
         if (!toDry) return false;
@@ -417,7 +418,7 @@ export class Vessels {
 
   private stepBalloon(v: Vessel, crew: boolean): void {
     const ground = Math.max(0, this.heightAt(v.point));
-    const climb = cm(VESSEL.climbCm) > 0 ? VESSEL.climbCm : 1;
+    const climb = VESSEL.climbCm;
     if (!crew || (!v.target && v.grounded)) {
       // Empty: it sinks to the ground and stays there.
       v.speed = 0;
@@ -427,7 +428,7 @@ export class Vessels {
       } else v.altCm = ground;
       return;
     }
-    const landing = (v.then === THEN_LAND || v.then === THEN_ASHORE) && !!v.target;
+    const landing = (v.then === THEN_LAND || v.then === THEN_ASHORE || v.then === THEN_LAUNCH) && !!v.target;
     if (!v.target) {
       // Hovering: keep the flying height over the ground below.
       this.toHeight(v, ground + VESSEL.flyCm, climb);

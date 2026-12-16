@@ -708,6 +708,12 @@ export class Buildings {
     }
   }
 
+  /** Step 16a: whether a building's plot takes cell (i, j) of a face (off the face: false). */
+  occupiedAt(face: number, i: number, j: number): boolean {
+    if (i < 0 || j < 0 || i >= N || j >= N) return false;
+    return !!this.occupied[face][cellKey(i, j)];
+  }
+
   /** True if no cell of the list is taken, blocked or off the face. */
   private free(face: number, cells: readonly number[]): boolean {
     for (let k = 0; k < cells.length; k += 2) {
