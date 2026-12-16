@@ -8,6 +8,7 @@ import { FIRE_SHADOW_LAYER, type FireSource } from './fireLight';
 import type { CampfireSpot } from './campfireFx';
 import { seaTime } from './sea';
 import { R } from './terrainMath';
+import { outlineMask } from './post';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -89,6 +90,8 @@ export const BALLOON_T = 21;
 const isLodgeT = (t: number | undefined): boolean => t !== undefined && t >= 4 && t <= 7;
 
 const uNightDir = uniform(new THREE.Vector3(0, 1, 0));
+/** Step 22: the origin of the building under the cursor (far away: none). */
+const uHoverAt = uniform(new THREE.Vector3(1e6, 0, 0));
 const uTimeK = seaTime;
 
 function valueNoise3(p: N): N {
@@ -163,6 +166,8 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const push = doorPulse.mul(sin(uTimeK.mul(7.0)).mul(0.25).add(0.75)).mul(0.55).mul(kC.w).mul(cloth);
   const windOff: N = wdir.mul(gust.mul(0.6).add(flap.mul(0.4))).add(Z.mul(flap.mul(0.15))).mul(kC.w.mul(windy).mul(mix(float(0.12), float(0.32), cloth))).mul(e).add(Z.mul(push));
   mat.positionNode = wp.add(toW(lp)).add(windOff);
+  // Step 22: the hover outline's mask: this part belongs to the building under the cursor (its origin is uHoverAt).
+  if (draw !== 'decal') mat.mrtNode = outlineMask(varying(step(length(wp.sub(uHoverAt)), float(0.05)), 'vHoverB'));
 
   // Varyings packed into vec4s (the GPU allows 16 vertex outputs, three's lighting uses several).
   const vL = varying(vec4(lp, kB.w));
@@ -527,6 +532,9 @@ export class BuildingView {
     return this.shown.size;
   }
 
+  /** Step 22: the building (key) under the cursor, outlined; -1 none. */
+  hoverKey = -1;
+
   update(camera: THREE.Camera, dt: number, sunDir: THREE.Vector3): void {
     uNightDir.value.copy(sunDir);
     for (const row of this.batches) for (const lods of row) for (const b of lods) if (b) b.n = 0;
@@ -581,6 +589,9 @@ export class BuildingView {
           }
         }
     this.stats = { huts, instances: inst, draws, triangles: tris };
+    const hv = this.shown.get(this.hoverKey);
+    if (hv) uHoverAt.value.copy(hv.origin);
+    else uHoverAt.value.set(1e6, 0, 0);
     this.fx.update(camera, this.shown.values(), this.models, dt);
   }
 

@@ -25,6 +25,7 @@ import { TRIBE_DYES, SHADOW_LAYER } from './buildings';
 import { FIRE_SHADOW_LAYER } from './fireLight';
 import { OUTFITS, punchStrikeFrame, logRestFrame, spiritGate, spiritKeepsColour, type ClipsFile, type DrawOutfit, type Outfit } from './peopleClips';
 import type { Placement } from './kinProps';
+import { outlineMask } from './post';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -989,12 +990,14 @@ function recolour(c: N, tribe: N): N {
   return mix(c, target, w);
 }
 
-interface Skinned { pos: N; nrm: N; fade: N; tribe: N; tint: N; hair: N }
+interface Skinned { pos: N; nrm: N; fade: N; tribe: N; tint: N; hair: N; hl: N }
 /** The shared vertex part: skin from the bone pass, scale, turn onto the planet, stand on the feet. */
 function skinned(read: N, cols: number): Skinned {
   const iP = attribute('iP', 'vec4'), iQ = attribute('iQ', 'vec4'), iS = attribute('iS', 'vec4'), iL = attribute('iL', 'vec4');
   const pI = attribute('pI', 'vec4'), pW = attribute('pW', 'vec4');
   const vN = varying(vec3(0, 1, 0), 'vPeopleN');
+  // Hair darkness and (step 22) the hover flag share one varying.
+  const hv = varying(iL.xy, 'vPeopleHair');
   const pos = Fn(() => {
     const base = int(iS.x).mul(cols * 2);
     let p: N = vec3(0), n: N = vec3(0);
@@ -1009,7 +1012,7 @@ function skinned(read: N, cols: number): Skinned {
     normalLocal.assign(wn);
     return iP.xyz.add(rotQ(iQ, p.mul(iP.w)));
   })();
-  return { pos, nrm: vN, fade: varying(iS.w, 'vPeopleFade'), tribe: varying(iS.y, 'vPeopleTribe'), tint: varying(iS.z, 'vPeopleTint'), hair: varying(iL.x, 'vPeopleHair') };
+  return { pos, nrm: vN, fade: varying(iS.w, 'vPeopleFade'), tribe: varying(iS.y, 'vPeopleTribe'), tint: varying(iS.z, 'vPeopleTint'), hair: hv.x, hl: hv.y };
 }
 /** Dithered fade: f < 1.5 draws where noise < f; f >= 2 is the other half of a cross-fade (noise >= f - 2). */
 function keep(f: N): N {
@@ -1056,6 +1059,8 @@ export interface PeopleItem {
   workProp: boolean;
   dust: number;
   flame: number;
+  /** Step 22: 1 when the mouse is over this person (the hover outline). */
+  hl?: number;
   /** Step 21b: 0..1 a lantern on the left hip at night (its size as it is lit). Missing = none. */
   torch?: number;
   distance: number;
@@ -1153,7 +1158,11 @@ export class PeopleView {
     const inst = new THREE.InstancedInterleavedBuffer(new Float32Array(INST_STRIDE), INST_STRIDE, 1);
     INST.forEach((nm, k) => geom.setAttribute(nm, new THREE.InterleavedBufferAttribute(inst, 4, k * 4)));
     geom.instanceCount = 1;
-    const mesh = new THREE.Mesh(geom, src.mesh.material);
+    // Step 22: its own copy of the material without the hover outline's mask output (the portrait draws into a plain
+    // target, where that output would replace the colour).
+    const mat = (src.mesh.material as THREE.MeshStandardNodeMaterial).clone();
+    mat.mrtNode = null;
+    const mesh = new THREE.Mesh(geom, mat);
     mesh.frustumCulled = false;
     mesh.visible = false;
     mesh.name = src.mesh.name + '-portrait';
@@ -1187,6 +1196,7 @@ export class PeopleView {
     const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
     m.userData.nightRim = 1; // step 21: moonlit rim at night
     m.positionNode = sk.pos;
+    m.mrtNode = outlineMask(sk.hl);
     const part = attribute('part', 'float');
     const pid = varying(part, 'vPart');
     const u = uv();
@@ -1220,6 +1230,7 @@ export class PeopleView {
     const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
     m.userData.nightRim = 1; // step 21: moonlit rim at night
     m.positionNode = sk.pos;
+    m.mrtNode = outlineMask(sk.hl);
     if (o === 'spirit') {
       // Another tribe's mask or headdress: collapsed onto the feet in the vertex stage (never rasterised).
       const gate = attribute('gate', 'float'), tribe = attribute('iS', 'vec4').y;
@@ -1262,6 +1273,7 @@ export class PeopleView {
     const m = new THREE.MeshStandardNodeMaterial({ side: THREE.FrontSide });
     m.userData.nightRim = 1; // step 21: moonlit rim at night
     m.positionNode = sk.pos;
+    m.mrtNode = outlineMask(sk.hl);
     const u = uv();
     const part = varying(attribute('part', 'float'), 'vPartS');
     const isBody = step(0.5, part).mul(float(1).sub(step(1.5, part))), isEye = step(1.5, part);
@@ -1289,6 +1301,7 @@ export class PeopleView {
     const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
     m.userData.nightRim = 1; // step 21: moonlit rim at night
     m.positionNode = sk.pos;
+    m.mrtNode = outlineMask(sk.hl);
     const u = uv();
     const part = varying(attribute('part', 'float'), 'vPartH');
     const solid = step(2.5, part).mul(float(1).sub(step(4.5, part)));
@@ -1397,7 +1410,7 @@ export class PeopleView {
     A[o] = it.feet.x; A[o + 1] = it.feet.y; A[o + 2] = it.feet.z; A[o + 3] = it.scale;
     A[o + 4] = it.q.x; A[o + 5] = it.q.y; A[o + 6] = it.q.z; A[o + 7] = it.q.w;
     A[o + 8] = it.slot; A[o + 9] = it.tribe; A[o + 10] = it.tint; A[o + 11] = fade;
-    A[o + 12] = it.hair; A[o + 13] = 0; A[o + 14] = 0; A[o + 15] = 0;
+    A[o + 12] = it.hair; A[o + 13] = it.hl ?? 0; A[o + 14] = 0; A[o + 15] = 0;
     b.n++;
   }
 

@@ -348,6 +348,8 @@ export interface CallerStats { callers: number; drawn: number; far: number; pose
 
 export class CallerView {
   readonly group = new THREE.Group();
+  /** Step 22: the Spiritcaller under the cursor (her id; -1 none), outlined. */
+  hoverId = -1;
   /** The spirit lights (kept out of group: hiding her must never change the scene's light count, which recompiles
    *  every lit shader). ?spiritlights=0 leaves them out (to measure what they cost). */
   readonly lightGroup = new THREE.Group();
@@ -511,6 +513,7 @@ export class CallerView {
         slot, seen, sex: 'woman', outfit: 'spirit', feet: c.feet, q, scale: SPIRIT_SCALE, tribe: this.tribeOf.get(c.id) ?? c.tribe,
         tint: 1, hair: 1, near: 1, fade: Math.max(0.001, c.fade),
         clip: A.clip, frame: a0, clipB: clip, frameB: b0, blend: w, carry: false, workProp: false, dust: 0, flame: 0, distance: dist,
+        hl: c.id === this.hoverId ? 1 : 0,
       };
       V.add(it);
       drawn++;

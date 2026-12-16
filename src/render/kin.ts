@@ -1057,6 +1057,13 @@ export class KinView {
   /** People this frame: from the rules (interpolated between ticks) and the viewer's person. */
   /** Step 9b: the person shown in the selection panel's portrait (always at full detail), or -1. */
   portraitId = -1;
+  /** Step 22: the person under the cursor (outlined); -1 none. */
+  hoverId = -1;
+  /** Step 22: the tribe a person is drawn in (a disguised Shade: the tribe it poses as); -1 unknown. */
+  drawnTribe(id: number): number {
+    const p = this.people.get(id);
+    return p ? p.drawTribe : -1;
+  }
   /** Step 9b: the portrait's scene (the person alone; the portrait adds its own lights) and where the person stands. */
   readonly portraitScene = new THREE.Scene();
   private readonly portraitMeshes: { mesh: THREE.Mesh; inst: THREE.InstancedInterleavedBuffer }[] = [];
@@ -2667,6 +2674,7 @@ export class KinView {
       clip: pose.a.clip, frame: a0, clipB: pose.b.clip, frameB: b0, blend: pose.w,
       carry: p.carryVis, workProp: true, dust, flame: p.drawRole === ROLE_EMBER ? p.fire : 0, distance: d,
       torch: this.torchOf(p),
+      hl: p.id === this.hoverId && p.id >= 0 ? 1 : 0,
     };
     V.add(item);
     if (p.id === this.portraitId && p.id >= 0) {

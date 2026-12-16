@@ -3,6 +3,25 @@
 Newest entry at the top.
 
 ---
+## Step 22: hover outlines that follow each shape (2026-12-16, cloud)
+
+**Built** (Elliott's play-test feedback)
+- Whatever the mouse is over gets a thin line round its own shape: a person (the body under the cursor, as a click picks) or else a building (its pick box). White for your own and neutral things, the tribe's dye for another tribe's (a disguised Shade shows the tribe it poses as). Enemy buildings hidden in the fog are not outlined. The old ground rectangle under your hovered buildings is gone.
+- How: the scene pass writes a second target ('outline', 8-bit, MRT; blended like each material so smoke and sparks never cut it). People's materials write the hover flag from their instance data (iL.y, `PeopleItem.hl`), building kit materials compare their instance origin with `uHoverAt`. The post chain draws a 2 px line just outside that mask (8 taps, soft outer edge), after the grade, divided by the exposure so it reads the same day and night. The portrait draws with its own copy of the people's materials, without the mask output. Picking runs every other frame (budget "Hover outline", 0.15 ms).
+
+**Tests**: full CI=1 npm test: 410 passed, timing checks pass. The outline was checked in a standalone page on the software GPU (shape outline, other object untouched, a transparent plane in front does not cut it). Not checked in the full game here (cloud): please look on your PC.
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 20 |
+| Tests/checks | 10 |
+| Fixing | 5 |
+| Total | 50 |
+
+Wasted time: checking how three's MRT output behaves in other render targets (the portrait).
+
+---
 ## Step 21b: hip lanterns instead of hand torches (2026-12-16, cloud)
 
 Elliott liked v21's nights and asked for lanterns strapped to the Kin's hips instead of hand torches.

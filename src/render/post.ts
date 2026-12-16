@@ -9,7 +9,23 @@ import { fogged as fogLook, fogU, setCardFog } from './fogTint';
 type N = any;
 const ao = aoRaw as any;
 const denoise = denoiseRaw as any;
-const { builtinAOContext, convertToTexture, cubeTexture, dot, float, getViewPosition, length, mix, pass, screenUV, sin, smoothstep, time, uniform, vec2, vec3, vec4 } = TSL as any;
+const { builtinAOContext, convertToTexture, cubeTexture, dot, float, getViewPosition, length, max, mix, mrt, output, pass, screenSize, screenUV, sin, smoothstep, time, uniform, vec2, vec3, vec4 } = TSL as any;
+
+/**
+ * Step 22: the hover outline. Materials of people and buildings write 1 into the scene pass's 'outline' target on the
+ * pixels of the thing under the cursor (their mrtNode, see outlineMask); everything else writes 0. The post chain draws
+ * a line round the edge of that mask in this colour (linear, before tone mapping; main sets it per frame).
+ */
+export const outlineU = {
+  color: uniform(new THREE.Vector3(1, 1, 1)),
+  on: uniform(0),
+  /** Line width, px. */
+  width: uniform(2),
+};
+/** A material's outline mask output: flag (0 or 1, a node) where this fragment belongs to the hovered thing. */
+export function outlineMask(flag: N): N {
+  return mrt({ outline: vec4(flag, 0, 0, 1) });
+}
 
 /**
  * Step 8: the grade for the time of day, one row per moment, blended by the sun's height where the camera looks
@@ -128,6 +144,11 @@ export class PostChain {
     this.aoTexture.setResolutionScale(0.5);
 
     this.scenePass = pass(scene, camera);
+    // (Transparent things write alpha 0 there, so smoke or sparks in front never cut the mask.)
+    const sceneMrt = mrt({ output, outline: vec4(0, 0, 0, 0) });
+    sceneMrt.setBlendMode('outline', new THREE.BlendMode(THREE.MaterialBlending));
+    this.scenePass.setMRT(sceneMrt);
+    this.scenePass.getTexture('outline').type = THREE.UnsignedByteType;
     const color = this.scenePass.getTextureNode('output');
     // Threshold in scene units (before exposure): lit ground is about 1-2, the sun disc 60, glints 5-20.
     this.bloomNode = bloom(color, 0.35, 0.45, 4.0);
@@ -179,7 +200,18 @@ export class PostChain {
       bloomK = mix(float(1), fl.k, k);
     }
     const withBloom: N = effects.bloom ? color.add(this.bloomNode.mul(bloomK)) : color;
-    this.pipeline.outputNode = effects.grade ? grade(withBloom) : withBloom;
+    const graded: N = effects.grade ? grade(withBloom) : withBloom;
+    // Step 22: the hover outline: outside the hovered shape, within `width` px of it (8 taps, a soft outer edge).
+    const mask = this.scenePass.getTextureNode('outline');
+    const px = vec2(outlineU.width, outlineU.width).div(screenSize);
+    const inside = mask.sample(screenUV).r;
+    let near: N = float(0), far: N = float(0);
+    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]) {
+      near = max(near, mask.sample(screenUV.add(px.mul(vec2(x, y)))).r);
+      far = max(far, mask.sample(screenUV.add(px.mul(vec2(x, y)).mul(1.8))).r);
+    }
+    const edge = max(near, far.mul(0.45)).mul(float(1).sub(inside)).mul(outlineU.on);
+    this.pipeline.outputNode = vec4(mix(graded.rgb, outlineU.color, edge), 1);
     this.pipeline.needsUpdate = true;
   }
 

@@ -24,7 +24,7 @@ import { CombatOverlay } from './ui/combatOverlay';
 import { MapMarkers } from './ui/mapMarkers';
 import { AlertFeed } from './ui/alerts';
 import { CampfireFx } from './render/campfireFx';
-import { fogU, PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
+import { fogU, outlineU, PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
 import { dayPart, frameMoon, frameSun, localHour, matchHour, matchSkyFrame, moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type SkyFrame, type V3 } from './render/timeOfDay';
 import { GameCamera, type ViewSpec } from './render/camera';
@@ -48,14 +48,14 @@ import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet
 import { CUTOUT_LAYER, TreeView } from './render/trees';
 import { FellView } from './render/felling';
 import { OrderMarkers } from './render/orderMarkers';
-import { OrderInput, PLAYER_VILLAGE, type OrderMode } from './input/orders';
+import { OrderInput, PLAYER_VILLAGE, onBody, type OrderMode } from './input/orders';
 import { BuildInput, kinDoing, siteName } from './input/buildMode';
 import { SettingsMenu } from './ui/settingsMenu';
 import { GraphicsMenu, graphicsNote } from './ui/graphicsMenu';
 import { Portrait } from './render/portrait';
 import { DummyView } from './render/dummies';
 import { T_FALLEN } from './sim/wood';
-import { DOCK, BALLOON_HUT } from './sim/buildings';
+import { DOCK, BALLOON_HUT, DESTROYED } from './sim/buildings';
 import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isLodge } from './sim/buildings';
 import { Groundcover, loadPlantTextures } from './render/groundcover';
 import { RockView } from './render/rocks';
@@ -489,7 +489,11 @@ async function boot(): Promise<void> {
   renderer.domElement.addEventListener('pointermove', (e) => {
     pointer.x = e.clientX;
     pointer.y = e.clientY;
+    pointerIn = true;
   });
+  // Step 22: the pointer is over the panels (or off the page): nothing is hovered.
+  let pointerIn = false;
+  renderer.domElement.addEventListener('pointerleave', () => (pointerIn = false));
   renderer.domElement.addEventListener('pointerdown', (e) => {
     pointer.downX = e.clientX;
     pointer.downY = e.clientY;
@@ -611,6 +615,55 @@ async function boot(): Promise<void> {
   if (viewMode || unitView) combatUi.canvas.style.display = 'none';
   // Step 17b: unit markers and building badges for reading the map at any zoom; the enemy Spiritcaller always marked.
   budget.register('Map markers', 0.5);
+  // Step 22 (Elliott): what the mouse is over gets a line round its own shape: a person (body under the cursor) or else
+  // a building (its pick box). White for your own and for neutral things, the tribe's dye for another tribe's (a
+  // disguised Shade: the tribe it poses as). Enemy buildings in the fog are not outlined. Picked every other frame.
+  budget.register('Hover outline', 0.15);
+  const dyeLin = TRIBE_DYES.map((h) => new THREE.Color(h));
+  let hoverFrame = 0;
+  const hoverOutline = (): void => {
+    if (hoverFrame++ % 2) return;
+    let unitId = -1, isCaller = false, bId = -1, tribe = -1;
+    if (pointerIn && pointer.x >= 0 && !placing && !build.placing) {
+      const x = pointer.x, y = pointer.y;
+      let bd = Infinity;
+      for (const [list, caller] of [[kin.screenPositions(cam.camera, innerWidth, innerHeight), false], [callers.screenPositions(cam.camera, innerWidth, innerHeight), true]] as const)
+        for (const p of list) {
+          if (!onBody(p, x, y)) continue;
+          const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+          if (d < bd) { bd = d; unitId = p.id; isCaller = caller; }
+        }
+      if (unitId >= 0) {
+        const u = world.units.byId(unitId);
+        if (!u || u.role === ROLE_WANDERER) tribe = -1;
+        else if (isCaller) tribe = u.tribe;
+        else { const t = kin.drawnTribe(unitId); tribe = t >= 0 ? t : u.tribe; }
+        if (u && u.village === PLAYER_VILLAGE) tribe = playerTribe;
+      } else {
+        const b = build.hover ?? build.buildingAt(x, y);
+        if (b && b.state !== DESTROYED) {
+          const v = world.units.villageOfSite(b);
+          const g = world.units.graph;
+          if (!fogMap || v === PLAYER_VILLAGE || world.vision.knows(playerTribe, g.idOf[b.face][pointIndex(b.i, b.j)])) {
+            bId = b.id;
+            tribe = v < 0 ? -1 : v === PLAYER_VILLAGE ? playerTribe : v % 4;
+          }
+        }
+      }
+    }
+    kin.hoverId = isCaller ? -1 : unitId;
+    callers.hoverId = isCaller ? unitId : -1;
+    huts.hoverKey = bId;
+    const on = unitId >= 0 || bId >= 0;
+    outlineU.on.value = on ? 1 : 0;
+    if (on) {
+      // Linear colour before the tone curve: divided by the exposure so the line reads the same by day and night.
+      const k = 1 / Math.max(0.5, renderer.toneMappingExposure);
+      if (tribe < 0 || tribe === playerTribe) outlineU.color.value.set(1.9 * k, 1.85 * k, 1.75 * k);
+      else { const c = dyeLin[tribe % dyeLin.length]; outlineU.color.value.set(c.r * 3 * k, c.g * 3 * k, c.b * 3 * k); }
+      outlineU.width.value = Math.max(1.5, Math.min(3, renderer.getPixelRatio() * 1.6));
+    }
+  };
   const markerTop = new THREE.Vector3();
   const mapMarkers = new MapMarkers({
     people: () => kin.screenPositions(cam.camera, innerWidth, innerHeight),
@@ -2373,6 +2426,7 @@ async function boot(): Promise<void> {
       else fireLights.update(cam.camera, [], 0);
     });
     budget.report('Fire shadow', 0);
+    if (!viewMode && !unitView) budget.measure('Hover outline', () => hoverOutline());
     if (!viewMode && !unitView) {
       combatUi.update(cam.camera, now / 1000);
       budget.report('Health bars', combatUi.ms);

@@ -504,8 +504,8 @@ export class BuildInput {
     }
     this.hover = b;
     this.hoverOrder = order;
-    if (b && mine && b.id !== this.hutId && (order || isKinBuilt(b.type))) this.hoverRing.show(b.face, b.cells, b.facing, [0.95, 0.9, 0.75]);
-    else this.hoverRing.hide();
+    // Step 22: the building itself is outlined now (main.ts, hover outline); the ground rectangle is no longer shown.
+    this.hoverRing.hide();
     if (order) {
       if (this.tag.textContent !== order) this.tag.textContent = order;
       this.tag.style.left = `${pointer.x}px`;
