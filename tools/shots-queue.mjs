@@ -35,6 +35,27 @@ const SHOTS = {
       });
     },
   },
+  // 14b: the minimap at game zoom over village 0, and from high up.
+  minimap: {
+    query: 'start=match&perf=0',
+    run: async (page) => {
+      await page.evaluate(() => {
+        const g = window.__game;
+        const c = g.spells.callerInfo(0);
+        g.setView({ dir: c.p, altitude: 45, heading: 20 });
+      });
+    },
+  },
+  'minimap-high': {
+    query: 'start=match&perf=0',
+    run: async (page) => {
+      await page.evaluate(() => {
+        const g = window.__game;
+        const c = g.spells.callerInfo(0);
+        g.setView({ dir: c.p, altitude: 260, heading: 60 });
+      });
+    },
+  },
 };
 
 const preview = await startPreview();

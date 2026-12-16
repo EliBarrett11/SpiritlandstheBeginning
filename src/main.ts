@@ -25,7 +25,9 @@ import { SpiritStaffs } from './render/staff';
 import { CallerView, loadCaller } from './render/caller';
 import { kinLook } from './render/kinLook';
 import { UnitPanel, type UnitViewState } from './ui/unitPanel';
-import { SPHERE_UNITS } from './sim/cube';
+import { SPHERE_UNITS, cubePos } from './sim/cube';
+import { Minimap, type MapDot } from './ui/minimap';
+import { TRIBE_DYES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
 import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet';
 import { CUTOUT_LAYER, TreeView } from './render/trees';
@@ -51,7 +53,7 @@ import { Overlay } from './ui/overlay';
 import { showGpuBadge } from './ui/gpuBadge';
 import { showVersion } from './ui/version';
 import { BuildingView, SHADOW_LAYER } from './render/buildings';
-import { CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, type Unit } from './sim/units';
+import { ALIVE, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, type Unit } from './sim/units';
 import type { Building } from './sim/buildings';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, spawnHuts, toNextStage } from './render/hutGame';
 import { BuildingPanel, type HutViewState } from './ui/buildingPanel';
@@ -440,6 +442,7 @@ async function boot(): Promise<void> {
       return spot;
     },
     reground: (x, y, z, r) => {
+      minimap?.invalidate();
       trees.reground(x, y, z, r);
       rocks.reground(x, y, z, r, (a, b, c) => heightField.groundDir(a, b, c));
     },
@@ -460,6 +463,35 @@ async function boot(): Promise<void> {
   budget.register('Spells', 0.6);
   budget.register('Portrait', 0.3);
   const portrait = new Portrait(renderer, kin, orders.hud.portrait);
+  // Step 14b: the minimap (bottom left); click or drag on it to fly there at the same height.
+  budget.register('Minimap', 0.5);
+  const minimap = new Minimap((x, y, z) => heightField.groundDir(x, y, z), TRIBE_DYES, (d) => cam.rig.flyTo(new THREE.Vector3(...d), cam.rig.targetAltitude));
+  if (!viewMode && !unitView && params.get('minimap') !== '0') document.body.appendChild(minimap.el);
+  const playerTribe = PLAYER_VILLAGE % 4;
+  const mapDots = (): MapDot[] => {
+    const out: MapDot[] = [];
+    world.terrain.villages.forEach((v, i) => out.push({ p: cubePos(v.face, v.i, v.j), tribe: i % 4, kind: 'village' }));
+    for (const b of world.buildings.list) if (b.destroyedTick < 0) out.push({ p: cubePos(b.face, b.i, b.j), tribe: b.village >= 0 ? b.village % 4 : -1, kind: 'building' });
+    for (const u of world.units.list) {
+      if (u.state !== ALIVE) continue;
+      // A disguised enemy Shade shows as a Kin of the tribe it imitates; Wanderers are grey.
+      const masked = u.tribe !== playerTribe && u.disguisedAs >= 0;
+      const shown = u.role === ROLE_WANDERER ? -1 : masked ? u.disguisedAs : u.tribe;
+      out.push({ p: u.p, tribe: shown, kind: u.type === CALLER ? 'caller' : u.role > 0 && u.role !== ROLE_WANDERER && !masked ? 'warrior' : 'unit' });
+    }
+    return out;
+  };
+  const footprint = (): number[][] => {
+    const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
+    const pts: number[][] = [];
+    for (const [x, y] of [[0, 0], [w, 0], [w, h], [0, h]]) {
+      let g = cam.screenToGround(x, y);
+      // Sky at a top corner: the farthest ground down that side of the screen instead.
+      for (let k = 1; !g && k <= 6; k++) g = cam.screenToGround(x, y + (h * k) / 8);
+      if (g) pts.push(g.toArray());
+    }
+    return pts;
+  };
   void portrait.warm().catch(() => {});
   function debugKeys(): boolean {
     return orders.debug;
@@ -1764,6 +1796,10 @@ async function boot(): Promise<void> {
     post.render();
     // Step 9b: the selection panel's portrait (a few times a second, after the main view: the same poses).
     budget.measure('Portrait', () => portrait.update(orders.firstId, orders.hud.portraitShown, dts));
+    if (minimap.el.isConnected) {
+      minimap.update(cam.rig.up.toArray(), cam.rig.forward.toArray(), footprint, mapDots, now);
+      budget.report('Minimap', minimap.ms);
+    }
     const renderMs = performance.now() - tRender;
     stats.terrainChunks = terrain.drawn;
     stats.terrainPending = terrain.pending;
