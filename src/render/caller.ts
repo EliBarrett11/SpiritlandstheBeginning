@@ -13,6 +13,10 @@ import { SPIRIT_SCALE, type PeopleItem, type PeopleView } from './people';
 import { GAITS, clipSeconds, frameAt, spiritClip, type PeopleClip } from './peopleClips';
 import type { SpiritStaffs } from './staff';
 
+/** 14e: she walks at the Kin's jog (3.3 m/s); her walk plays at most this fast (x its natural pace) so it stays a
+ *  stately stride rather than a frantic shuffle; the rest is a glide. */
+const CALLER_MAX_RATE = 1.7;
+
 // Step 7d: the Spiritcaller (one per tribe). Always full detail when on screen (a simplified far mesh at planet zoom),
 // posed on the CPU each frame from her baked clips (tools/caller.mjs) with foot IK, look-at, cloth sway and the casting
 // lift, skinned in the vertex shader like the close Kin. Her spirit light: real point lights (a fixed four, so no
@@ -483,7 +487,7 @@ export class CallerView {
       const C = F.clips[clip];
       // Time in her clip: falls from the fall, gaits by the step (no foot slide), casts and prayer from the action.
       if (st !== 'alive') { c.ph = c.fallT; c.pHold = true; }
-      else if (GAITS.has(clip)) { c.ph += (dt * c.speed) / Math.max(0.1, C.speed * SPIRIT_SCALE); c.pHold = false; }
+      else if (GAITS.has(clip)) { c.ph += Math.min(CALLER_MAX_RATE * dt, (dt * c.speed) / Math.max(0.1, C.speed * SPIRIT_SCALE)); c.pHold = false; }
       else if (clip === 'point') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = true; }
       else if (clip === 'pray') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = false; }
       else { c.ph = c.idleT; c.pHold = false; }
@@ -786,7 +790,7 @@ export class CallerView {
     if (c.ust === DEAD || c.ust === DROWNED) { name = 'die'; t = c.fallT; }
     else if (c.ust !== ALIVE) { name = 'knock-back'; t = c.fallT; }
     else if (c.act) { name = c.act.name; t = c.act.t; }
-    else if (c.speed > 0.3) { name = c.speed > 1.9 ? 'run' : 'walk'; t = c.idleT * Math.max(0.6, c.speed / this.clip[name].speed); }
+    else if (c.speed > 0.3) { name = 'walk'; t = c.idleT * Math.min(CALLER_MAX_RATE, Math.max(0.6, c.speed / this.clip[name].speed)); }
     const clip = this.clip[name];
     const f = Math.floor(t * fps);
     const r = clip.start + (clip.loop ? f % clip.frames : Math.min(clip.frames - 1, f));
@@ -808,9 +812,9 @@ export class CallerView {
       // Gait: idle, walk, run by speed (the clips' natural speeds set the playback rate, so feet don't slide).
       const sp = c.speed;
       const walk = this.clip.walk, run = this.clip.run;
-      const wRun = smooth(1.6, 2.2, sp), wMove = smooth(0.08, 0.45, sp);
+      const wRun = 0, wMove = smooth(0.08, 0.45, sp);
       const rate = sp > 0.05 ? sp / (walk.speed * (1 - wRun) + run.speed * wRun) : 0;
-      c.gaitT += dt * Math.max(0.6, rate) * (wMove > 0 ? 1 : 0);
+      c.gaitT += dt * Math.min(CALLER_MAX_RATE, Math.max(0.6, rate)) * (wMove > 0 ? 1 : 0);
       const cyc = (c.gaitT * this.manifest.fps) / walk.frames;
       let base: { rot: Q4[]; pos: V3[] };
       const turning = sp < 0.2 && Math.abs(c.turnRate) > 0.6;

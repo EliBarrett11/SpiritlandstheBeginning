@@ -102,7 +102,8 @@ describe('Step 13b: the Spiritcaller', () => {
     expect(spiritClip(s({}))).toBe('spirit-stand');
     expect(spiritClip(s({ speed: 0.9 }))).toBe('walk');
     expect(spiritClip(s({ speed: 1.4 }))).toBe('brisk');
-    expect(spiritClip(s({ speed: 3 }))).toBe('run');
+    // 14e: she never runs; at the Kin's jog she keeps her brisk walk.
+    expect(spiritClip(s({ speed: 3.3 }))).toBe('brisk');
     expect(spiritClip(s({ speed: 0.8, wading: true }))).toBe('wade');
     for (const act of ['cast-small', 'cast-big', 'channel', 'appear', 'strike']) expect(spiritClip(s({ act }))).toBe('point');
     expect(spiritClip(s({ act: 'prayer' }))).toBe('pray');
