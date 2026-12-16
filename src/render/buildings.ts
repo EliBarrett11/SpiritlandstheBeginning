@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
+import { FAR_FX } from './farFx';
 import type { TerrainTextures } from './terrainTextures';
 import { buildHutModels, FINISHED_P, hutDraws, KIND, KL, LODS, MODEL, type HutModel, type KitGeometry } from './hutKit';
 import { CUTOUT_LAYER, gustAt, uWind } from './trees';
@@ -12,7 +13,7 @@ import { R } from './terrainMath';
 type N = any;
 // The TSL typings fight mixed float/vector maths; this file uses them untyped, like the other render files' nodes.
 const {
-  abs, atan, attribute, clamp, cos, cross, dot, float, floor, Fn, fract, int, interleavedGradientNoise, length, max, mix,
+  abs, atan, attribute, cameraPosition, clamp, cos, cross, dot, float, floor, Fn, fract, int, interleavedGradientNoise, length, max, mix,
   normalize, screenCoordinate, sin, smoothstep, step, texture, transformNormalToView, uniform, uniformArray,
   varying, vec2, vec3, vec4,
 } = tsl as any;
@@ -762,7 +763,8 @@ class HutFx {
       const drift = age.mul(age).mul(mix(float(5), float(8), dark)).mul(gustAt(base).add(0.3));
       const wob = vec3(sin(age.mul(9).add(seed.mul(30))), 0, sin(age.mul(7).add(seed.mul(17)))).mul(0.25);
       const centre: N = base.add(up.mul(rise)).add(wdir.mul(drift)).add(wob);
-      const size = mix(float(0.35), float(2.4), age).mul(scale).mul(mix(float(1), float(1.8), dark));
+      // Step 17e: bigger far away (farFx.ts), so a burning village's smoke reads from the planet view.
+      const size = mix(float(0.35), float(2.4), age).mul(scale).mul(mix(float(1), float(1.8), dark)).mul(length(base.sub(cameraPosition)).div(FAR_FX.near).clamp(1, 5));
       mat.positionNode = centre.add(uCamRight.mul(corner.x.mul(size))).add(uCamUp.mul(corner.y.mul(size)));
       const vAge = varying(age), vC = varying(corner.xy), vS = varying(strength), vD = varying(dark), vSeed = varying(seed.add(corner.z.mul(0.37)));
       const r = length(vC);
@@ -776,7 +778,7 @@ class HutFx {
     } else {
       // A flame: a flickering teardrop of fire, additive.
       const t = uTimeK.mul(2.3).add(seed.mul(20));
-      const size = scale.mul(mix(float(0.8), float(1.25), fract(sin(t.mul(1.7)).mul(43.1)).mul(0.3).add(sin(t).mul(0.35).add(0.65))));
+      const size = scale.mul(mix(float(0.8), float(1.25), fract(sin(t.mul(1.7)).mul(43.1)).mul(0.3).add(sin(t).mul(0.35).add(0.65)))).mul(length(base.sub(cameraPosition)).div(FAR_FX.near).clamp(1, 5));
       const lean = wdir.mul(corner.y.add(1).mul(0.35).mul(size));
       const centre: N = base.add(up.mul(size.mul(0.9)));
       mat.positionNode = centre.add(uCamRight.mul(corner.x.mul(size.mul(0.55)))).add(up.mul(corner.y.mul(size))).add(lean);

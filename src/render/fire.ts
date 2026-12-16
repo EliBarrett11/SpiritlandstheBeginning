@@ -8,6 +8,7 @@ import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
 import { R } from './terrainMath';
 import type { FireSource } from './fireLight';
+import { farBoost } from './farFx';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const { instanceColor, length, smoothstep, uv: uvNode, float } = tsl as any;
@@ -89,7 +90,8 @@ class Particles {
     for (const b of this.bits) {
       const k = b.age / b.life;
       const env = smoke ? Math.min(1, k * 4) * (1 - k) : Math.min(1, k * 10) * (1 - k) ** 1.2;
-      const sz = (b.size + b.grow * b.age) * (smoke ? Math.min(1, (1 - k) * 3) : 1);
+      // Step 17e: bigger far away (farFx.ts), so fire and smoke read from the planet view.
+      const sz = (b.size + b.grow * b.age) * (smoke ? Math.min(1, (1 - k) * 3) : 1) * farBoost(camera.position, b.x);
       this.m.compose(b.x, this.q, this.s.set(sz, sz, sz));
       this.mesh.setMatrixAt(n, this.m);
       this.c.copy(b.c0).lerp(b.c1, k).multiplyScalar(smoke ? 1 : env);

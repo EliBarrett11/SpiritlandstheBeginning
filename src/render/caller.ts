@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { farBoost } from './farFx';
 import * as tsl from 'three/tsl';
 import { loadTerrainTextures, type TerrainTextures } from './terrainTextures';
 import { SHADOW_LAYER, TRIBE_DYES } from './buildings';
@@ -330,7 +331,7 @@ class SpiritFx {
     for (const p of this.p) {
       const k = p.age / p.life;
       const env = Math.min(1, k * 6) * (1 - k) ** 1.3;
-      const sz = p.size + p.grow * p.age;
+      const sz = (p.size + p.grow * p.age) * farBoost(camera.position, p.x); // step 17e
       this.m.compose(p.x, this.q.copy(cq), this.s.set(sz, sz, sz));
       this.mesh.setMatrixAt(n + 1, this.m);
       this.mesh.setColorAt(n + 1, this.c.copy(p.col).multiplyScalar(env));

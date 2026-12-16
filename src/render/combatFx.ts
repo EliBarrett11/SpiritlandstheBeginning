@@ -10,6 +10,7 @@
  * shared fire light list.
  */
 import * as THREE from 'three/webgpu';
+import { farBoost } from './farFx';
 import * as tsl from 'three/tsl';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -110,7 +111,8 @@ export class CombatFx {
     let n = 1;
     const put = (x: THREE.Vector3, size: number, heat: number, a: number, seed: number): void => {
       if (n >= MAX) return;
-      this.m.compose(x, this.q, this.s.set(size, size, size));
+      const sz = size * farBoost(camera.position, x); // step 17e
+      this.m.compose(x, this.q, this.s.set(sz, sz, sz));
       this.mesh.setMatrixAt(n, this.m);
       this.c.setRGB(heat, a, seed);
       this.mesh.setColorAt(n, this.c);

@@ -11,6 +11,7 @@ import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
 import { seaTime } from './sea';
 import { CUTOUT_LAYER, gustAt, uWind } from './trees';
+import { FAR_FX } from './farFx';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -178,7 +179,9 @@ export class CampfireFx {
       const drift = age.mul(age).mul(6.5).mul(gust.add(0.25));
       const wob = side.mul(sin(age.mul(8).add(seed.mul(30))).mul(0.3)).add(wdir.mul(sin(age.mul(6).add(seed.mul(13))).mul(0.2)));
       const centre: N = base.add(up.mul(rise.add(1.2))).add(wdir.mul(drift)).add(wob);
-      const size = mix(float(0.35), float(2.6), age).mul(fuel.mul(0.3).add(0.7));
+      // Step 17e: the column grows with the distance (farFx.ts), so a village's smoke shows from the planet view.
+      const far = length(base.sub(cameraPosition)).div(FAR_FX.near).clamp(1, 4);
+      const size = mix(float(0.35), float(2.6), age).mul(fuel.mul(0.3).add(0.7)).mul(far);
       mat.positionNode = centre.add(uCamRight.mul(corner.x.mul(size))).add(uCamUp.mul(corner.y.mul(size)));
       // No smoke over the lens: puffs fade out within a few metres of the camera.
       const camD = length(centre.sub(cameraPosition));
@@ -203,7 +206,8 @@ export class CampfireFx {
       const vC = varying(corner.xy), vFar = varying(smoothstep(60, 220, camD));
       const r = length(vC);
       const glow = smoothstep(1, 0, r).pow(2.2);
-      mat.colorNode = vec3(2.6, 1.0, 0.28).mul(glow).mul(vFar).mul(uNight);
+      // Step 17e: by day too, fainter (a fire still shows from the planet view).
+      mat.colorNode = vec3(2.6, 1.0, 0.28).mul(glow).mul(vFar).mul(uNight.mul(0.7).add(0.3));
       mat.opacityNode = glow;
       mat.blending = THREE.AdditiveBlending;
     } else if (kind === 'flies') {
