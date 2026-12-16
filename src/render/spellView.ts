@@ -15,7 +15,7 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, type Morph } from '../sim/spells';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -80,7 +80,7 @@ export class SpellView {
   private readonly v = new THREE.Vector3();
   private readonly w = new THREE.Vector3();
   /** Ground redo cost per spell (ms per redo, worst and count), for the build log. */
-  readonly redoCost: { ms: number; worst: number; n: number }[] = [0, 1, 2, 3].map(() => ({ ms: 0, worst: 0, n: 0 }));
+  readonly redoCost: { ms: number; worst: number; n: number }[] = Array.from({ length: SPELL_COUNT }, () => ({ ms: 0, worst: 0, n: 0 }));
   /** Sea re-bake and ground map paint costs (ms, worst). */
   seaWorst = 0;
   private readonly regroundSpots: { x: number; y: number; z: number; r: number }[] = [];

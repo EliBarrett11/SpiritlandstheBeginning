@@ -4,6 +4,74 @@ Newest entry at the top.
 
 ---
 
+## Step 14e: Earthshake and Sinking Mire (2026-12-16, cloud)
+
+**Cloud queue, step 5 of 8** (branch `claude/14e-earthshake-and-mire`, on top of 14d). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Their icons were already in the U2 spell sheet.
+
+**Added on Elliott's ask (2026-12-16): the Spiritcaller's pace.** She now always moves at the Kin's jog (3.3 m/s, was 1.2 m/s for trips under 25 m) but never plays a run: `topSpeed` returns `UNIT_RULES.callerWalk` (now the Kin jog) for her, `spiritClip` gives her the brisk walk at any speed, and `caller.ts` plays her walk at most 1.7x its natural pace (CALLER_MAX_RATE) so it reads as a long stride, not a shuffle; the rest is a slight glide. Tests: `caller.test.ts` (new: a short trip at the jog), `peopleClips13b.test.ts` (brisk, not run, at 3.3 m/s).
+
+**What was built.**
+- **Rules (`src/sim/spells.ts`, `src/sim/units.ts`).** Two new spells, chargeable from the start like the others: `SPELL_QUAKE` = 4 and `SPELL_MIRE` = 5 (`SPELL_COUNT` is now 6).
+
+  | | Earthshake | Sinking Mire |
+  |---|---|---|
+  | cost a charge | 400 mana | 250 mana |
+  | charges held | 2 | 3 |
+  | range | 30 m | 25 m |
+  | cast | 3 s | 1.5 s |
+  | area | 14 m round | 7 m round |
+
+  - **Earthshake** (`LAND.quake`).
+    - Every grid point in the circle jumps up or down by a fixed hash of the point and the cast: up to 1.6 m at the middle, nothing at the edge. Mostly small, sometimes a big step, so you get lumps and cracks. There is no randomness, so it stays in lockstep.
+    - The shaking ripples out from the middle over 4 s.
+    - What it does comes from the rules that were already there:
+      - buildings whose plot moves more than 50 cm are wrecked;
+      - trees on ground that turns steep, or sinks under water, topple;
+      - paths are worked out again.
+    - Everyone standing within **18 m** is knocked off their feet at once, friend and foe. They drop what they were doing and get up after the usual time (`SpellHost.quake`).
+  - **Sinking Mire** (`LAND.mire`).
+    - Live mud on every land point in the circle for **3 minutes** (`Spells.mire`, `mirePts`, in the checksum). The ground sinks into a shallow 35 cm bowl.
+    - Anyone, friend or foe, who ends a tick on a live point is swallowed (it drowns, no body), and that point's mud is spent. So a patch takes a few victims, and the gaps let the rest through.
+    - The mud dries up after 3 minutes.
+- **Drawing.**
+  - The mire is the blue channel of the volcanic ground map (`volcanic.ts`). The terrain shader draws it as black-brown wet mud with a glossy sheen and darker pools (`terrainMaterial.ts`). It is also re-painted where mud was spent.
+  - The quake throws up thick dust from the cracks (`spellView.ts`). The mire bubbles with low dark puffs. Each spell has its own landing ring and sea re-bake radius.
+- **Interface.**
+  - **T** and **Y** are Earthshake and Sinking Mire while your Spiritcaller is selected, next to Q W E R. The clock keys T and Y step aside while she is selected. Her debug tribe switch moved to Shift+T.
+  - Icons come from the U2 sheet (`spells-64.png`, places 7 and 8). Tooltips give cost, range and effect.
+  - Targeting ghosts: Earthshake shows the shaken circle plus a fainter ring where people fall; the mire shows its patch.
+
+**Tests.**
+- New `test/spells14e.test.ts` (5):
+  - the table, and charging;
+  - Earthshake makes lumpy ground (more than half the points move, the biggest step is over 50 cm and under 1.6 m), wrecks a Hut, knocks down everyone near, and they get up again;
+  - Sinking Mire swallows a Kin standing on it, spends that patch, stays above sea level and dries up after 3 minutes;
+  - a cast by order spends a charge and lands;
+  - two runs give the same checksums.
+- Ran while working: `spells14e`, `spells12a`, `tick12a`, `sim-purity`: all pass.
+- Full `npm test` with `CI=1` (after merging 14d and the Spiritcaller pace): 43 files, 312 tests, then the 3 timed files: all pass.
+
+**Perf.** Not run (no real GPU). New per-frame work: a few mud puffs while a mire lives. The mire paint rides on the volcanic map's repaint (only when it changes). Elliott: F3 while casting both near your village is the check.
+
+**Shots** (`docs/shots/step-14e/`, software GPU, 1280 × 720):
+- `docs/shots/step-14e/quake.png`: an Earthshake just cast on a Hut at mid zoom; the Hut is scorched and broken, dust and the turquoise cast glow on the ground.
+- `docs/shots/step-14e/mire.png`: a Sinking Mire beside the Spiritcaller; the mud pools show as dark wet patches on the right. On the software GPU they read weakly. Elliott: check that they are easy to see on the real GPU.
+- The first shot run showed a page error: the spell view's per-spell redo timings only had room for 4 spells, so an Earthshake or Mire threw mid-frame. Fixed (sized by `SPELL_COUNT`) and the shots re-taken with no errors.
+
+**Notes for Elliott.**
+- Numbers to tune are in `SPELLS` and `LAND.quake` / `LAND.mire` (`src/sim/spells.ts`).
+- Friendly fire is on for both, as for every spell.
+- The quake does not cause fire or flooding yet (the step 12 plan had fissures and flooding as extras). Say if you want them.
+- `GAME_STEP` is `14e`.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 15 | 45 | 10 | 45 | 15 | 130 |
+
+- Wasted time: one shot run (about 10 min) was thrown away after it showed the redo-timing error.
+
 ## Step 14d: the Watch Tower (2026-12-16, cloud)
 
 **Cloud queue, step 4 of 8** (branch `claude/14d-watch-tower`, on top of 14c). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. **Its look needs your eye** (F3 and a close look at the model).
