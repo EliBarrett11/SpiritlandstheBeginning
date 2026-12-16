@@ -101,6 +101,17 @@ export const BUILD = {
   towerWorkTicks: 450,
   towerLevelWork: 160,
   towerMaxBuilders: 6,
+  /**
+   * Step 16a: the Dock (type 9, 2 x 4 cells) and the Balloon Hut (type 10, 3 x 3 cells): wood, its split over the four
+   * stages, one Kin's work (about 50 s), levelling, and at most this many builders.
+   */
+  dockWood: 6,
+  dockStageWood: [1, 2, 2, 1] as const,
+  balloonWood: 8,
+  balloonStageWood: [2, 2, 2, 2] as const,
+  yardWorkTicks: 500,
+  yardLevelWork: 200,
+  yardMaxBuilders: 6,
   /** Step 10a: the Shade lodge's pit: its middle points sink this far (cm) below the plot, the ramp to its door half that. */
   shadeDigCm: 100,
   /** Builders sent when a plot is placed with none of your Kin selected (the nearest idle ones). */

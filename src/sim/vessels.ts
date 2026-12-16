@@ -1,0 +1,477 @@
+import { isqrt, SPHERE_UNITS } from './cube';
+import { PLANET_RADIUS_M } from './planetConstants';
+import { PATHING } from './economy';
+
+/**
+ * Step 16a: canoes and balloons. Pure, integer-only and deterministic (the 10 Hz rules).
+ *
+ * A vessel has five seats in a row. Kin make them at a finished Dock (canoes) or Balloon Hut (balloons); the maker
+ * takes it to a free place near by and leaves it there. Anyone may climb into an empty vessel, which then belongs to
+ * their tribe (stealing). A canoe needs someone aboard to move; it moves over water only, along a path of grid points
+ * deep enough to float it, and its passengers step out when it lies at the shore. A balloon rises to its flying height,
+ * flies straight to where it is sent and hovers there; it lands on dry ground to let its passengers out, and an empty
+ * balloon stays on the ground. A vessel left empty for decayTicks falls apart.
+ *
+ * This file keeps the vessels and moves them. The units' rules (units.ts) seat and unseat people, make vessels, and
+ * decide what happens when one arrives (its `then`).
+ */
+
+export const BOAT = 0;
+export const BALLOON = 1;
+export const VESSEL_NAMES = ['Canoe', 'Balloon'] as const;
+
+/** What happens when a vessel gets where it was sent. */
+export const THEN_NONE = 0;
+/** Its passengers step out and walk to `ashore` (a canoe at the shore; a balloon after landing). */
+export const THEN_ASHORE = 1;
+/** A balloon lands (and its passengers step out next to it). */
+export const THEN_LAND = 2;
+/** The maker leaves it here (a new vessel's first trip) and goes back to village life. */
+export const THEN_LAUNCH = 3;
+
+const cm = (c: number): number => Math.floor((c * SPHERE_UNITS) / (PLANET_RADIUS_M * 100));
+
+export const VESSEL = {
+  seats: 5,
+  /** Seats are this far apart along the vessel (cm): five in a row. */
+  seatGapCm: 105,
+  /** Top speed (cm a tick): canoe 4.5 m/s, balloon 3 m/s; they reach it over about 2 s. */
+  speedCm: [45, 30] as const,
+  accelCm: 3,
+  /** A canoe floats where the ground is lower than this (cm, below sea level). */
+  floatCm: 45,
+  /** A balloon flies this high above the ground (or the sea), climbing and sinking this much a tick. */
+  flyCm: 2400,
+  climbCm: 35,
+  /** A canoe lies at the shore when ground that can be walked on (waded) is within this of its middle. */
+  shoreCm: 320,
+  /** A unit this close to where it climbs in gets in. */
+  boardCm: 200,
+  /** Making one at its building (ticks of one Kin's work): canoe 25 s, balloon 35 s. */
+  craftTicks: [250, 350] as const,
+  /** Empty this long (ticks), it falls apart: 3 minutes. */
+  decayTicks: 1800,
+  /** At most this many vessels a tribe. */
+  perTribe: 8,
+  /** Vessels left at the shore keep this far apart (cm). */
+  mooringGapCm: 650,
+  /** Searches over the water reach at most this many points (about the whole sea of the 200 m planet). */
+  searchMax: 40000,
+  /** A balloon can carry no further than this from where it lands (the passengers then walk). */
+  landSearch: 60,
+  /** Mid-air hits: a fireball knocks weak passengers out of a vessel (not Shieldbearers, nor the Spiritcaller). */
+  /** A destroyed vessel's wreck stays this long (ticks) for the renderer, then the record goes. */
+  wreckTicks: 80,
+} as const;
+
+type V = [number, number, number];
+
+export interface Vessel {
+  readonly id: number;
+  readonly kind: number;
+  /** The village (and tribe, village % 4) it belongs to: the last to climb into it empty. */
+  village: number;
+  /** Integer sphere position of its middle, and its heading (tangent, length Q). */
+  readonly p: V;
+  readonly h: V;
+  point: number;
+  /** Units a tick (eased towards its top speed). */
+  speed: number;
+  /** Height of its floor (cm against sea level): a canoe 0 (it floats), a balloon's basket when flying, the ground's when landed. */
+  altCm: number;
+  /** A balloon on the ground (a canoe: false). */
+  grounded: boolean;
+  /** Who sits on each seat (unit ids, 0 empty), front to back. */
+  readonly seats: number[];
+  /** Where it is going (null: it stays), its path over the water (grid points; null for a balloon or when there). */
+  target: V | null;
+  path: number[] | null;
+  pathI: number;
+  /** What happens when it gets there (THEN_*), and where passengers go ashore to. */
+  then: number;
+  readonly ashore: V;
+  /** It got there this tick (the units' rules act on `then`, then clear it). */
+  arrived: boolean;
+  /** The tick it was last left empty (-1: someone is aboard). */
+  emptySince: number;
+  /** The building it was made at (id). */
+  readonly home: number;
+  /** The tick it fell apart (-1 whole). */
+  gone: number;
+}
+
+const Q = 1024;
+const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const len = (a: readonly number[]): number => isqrt(dot(a, a));
+function scaleTo(a: readonly number[], l: number): V {
+  const n = len(a);
+  if (n === 0) return [0, 0, 0];
+  return [Math.round((a[0] * l) / n), Math.round((a[1] * l) / n), Math.round((a[2] * l) / n)];
+}
+function tangent(v: readonly number[], p: readonly number[]): V {
+  const R = SPHERE_UNITS;
+  const s = Math.trunc(dot(v, p) / R);
+  return [v[0] - Math.trunc((p[0] * s) / R), v[1] - Math.trunc((p[1] * s) / R), v[2] - Math.trunc((p[2] * s) / R)];
+}
+const onSphere = (p: readonly number[]): V => scaleTo(p, SPHERE_UNITS);
+const dist2 = (a: readonly number[], b: readonly number[]): number => {
+  const x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
+  return x * x + y * y + z * z;
+};
+
+/** What the vessels need of the point graph (units.ts's PointGraph). */
+export interface VesselGraph {
+  readonly count: number;
+  readonly pos: Int32Array;
+  readonly nStart: Int32Array;
+  readonly nList: Int32Array;
+  nearest(p: readonly number[], start: number): number;
+  d2(id: number, p: readonly number[]): number;
+}
+
+export class Vessels {
+  readonly list: Vessel[] = [];
+  private nextId = 1;
+  /** Bumped whenever a vessel is made, changes hands or goes (the renderer's and interface's cue). */
+  version = 0;
+  private readonly seen: Int32Array;
+  private stamp = 0;
+
+  constructor(private readonly graph: VesselGraph, private readonly heightAt: (pt: number) => number) {
+    this.seen = new Int32Array(graph.count);
+  }
+
+  byId(id: number): Vessel | undefined {
+    for (const v of this.list) if (v.id === id) return v;
+    return undefined;
+  }
+
+  /** Deep enough to float a canoe. */
+  floats(pt: number): boolean {
+    return this.heightAt(pt) < -VESSEL.floatCm;
+  }
+
+  /** Ground a person can stand or wade on (not deep water). */
+  walkable(pt: number): boolean {
+    return this.heightAt(pt) >= -PATHING.deepCm;
+  }
+
+  /** Dry land (a balloon lands only there). */
+  dry(pt: number): boolean {
+    return this.heightAt(pt) >= 20;
+  }
+
+  posOf(pt: number): V {
+    const g = this.graph.pos;
+    return [g[pt * 3], g[pt * 3 + 1], g[pt * 3 + 2]];
+  }
+
+  /** Vessels of a village that are still whole. */
+  countOf(village: number): number {
+    let n = 0;
+    for (const v of this.list) if (v.gone < 0 && v.village % 4 === village % 4) n++;
+    return n;
+  }
+
+  /** A new vessel at p (heading h), empty. */
+  make(kind: number, village: number, p: readonly number[], h: readonly number[], point: number, home: number, tick: number): Vessel {
+    const ground = Math.max(0, this.heightAt(point));
+    const v: Vessel = {
+      id: this.nextId++, kind, village, p: [p[0], p[1], p[2]], h: [h[0], h[1], h[2]], point, speed: 0,
+      altCm: kind === BALLOON ? ground : 0, grounded: kind === BALLOON,
+      seats: new Array(VESSEL.seats).fill(0), target: null, path: null, pathI: 0, then: THEN_NONE, ashore: [0, 0, 0],
+      arrived: false, emptySince: tick, home, gone: -1,
+    };
+    this.list.push(v);
+    this.version++;
+    return v;
+  }
+
+  /** Seat k's place (sphere position): seats run along the heading, the middle one at the vessel's middle. */
+  seatPos(v: Vessel, k: number): V {
+    const off = cm(VESSEL.seatGapCm) * (2 - k);
+    return onSphere([v.p[0] + Math.trunc((v.h[0] * off) / Q), v.p[1] + Math.trunc((v.h[1] * off) / Q), v.p[2] + Math.trunc((v.h[2] * off) / Q)]);
+  }
+
+  aboard(v: Vessel): number {
+    let n = 0;
+    for (const s of v.seats) if (s) n++;
+    return n;
+  }
+
+  /**
+   * Breadth-first search over the grid from `from`: the first point (nearest in steps) passing `goal`, through points
+   * passing `through` (the start always counts), at most `max` points looked at. Returns the path (from's next point
+   * .. the goal), [] if from itself is the goal, or null.
+   */
+  search(from: number, goal: (pt: number) => boolean, through: (pt: number) => boolean, max: number): number[] | null {
+    if (goal(from)) return [];
+    const g = this.graph;
+    const stamp = ++this.stamp;
+    const prev = new Map<number, number>();
+    const q: number[] = [from];
+    this.seen[from] = stamp;
+    for (let n = 0; n < q.length && n < max; n++) {
+      const p = q[n];
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+        const nb = g.nList[k];
+        if (this.seen[nb] === stamp) continue;
+        this.seen[nb] = stamp;
+        prev.set(nb, p);
+        if (goal(nb)) {
+          const path = [nb];
+          let c = p;
+          while (c !== from) {
+            path.push(c);
+            c = prev.get(c) as number;
+          }
+          return path.reverse();
+        }
+        if (through(nb)) q.push(nb);
+      }
+    }
+    return null;
+  }
+
+  /** The nearest walkable point within shoreCm of a canoe (-1 none): where its passengers step out and others climb in. */
+  shorePoint(v: Vessel): number {
+    const r2 = cm(VESSEL.shoreCm) * cm(VESSEL.shoreCm);
+    const g = this.graph;
+    let best = -1, bd = r2;
+    const look = (pt: number): void => {
+      if (!this.walkable(pt)) return;
+      const d = g.d2(pt, v.p);
+      if (d <= bd && (best < 0 || d < bd || pt < best)) {
+        bd = d;
+        best = pt;
+      }
+    };
+    look(v.point);
+    for (let k = g.nStart[v.point]; k < g.nStart[v.point + 1]; k++) {
+      const nb = g.nList[k];
+      look(nb);
+      for (let j = g.nStart[nb]; j < g.nStart[nb + 1]; j++) look(g.nList[j]);
+    }
+    return best;
+  }
+
+  /** Where a unit climbs in: a canoe's shore point, a landed balloon's side (-1: it can't be reached now). */
+  boardPoint(v: Vessel): number {
+    if (v.gone >= 0) return -1;
+    if (v.kind === BALLOON) return v.grounded ? v.point : -1;
+    return this.shorePoint(v);
+  }
+
+  /** A floating point next to walkable ground, near `near` (in steps over the water), clear of other vessels. -1 none. */
+  mooring(near: number, self: Vessel | null): number {
+    const gap2 = cm(VESSEL.mooringGapCm) * cm(VESSEL.mooringGapCm);
+    const clear = (pt: number): boolean => {
+      for (const o of this.list) if (o !== self && o.gone < 0 && this.graph.d2(pt, o.target ?? o.p) < gap2) return false;
+      return true;
+    };
+    const atShore = (pt: number): boolean => {
+      const g = this.graph;
+      for (let k = g.nStart[pt]; k < g.nStart[pt + 1]; k++) if (this.walkable(g.nList[k])) return true;
+      return false;
+    };
+    const path = this.search(near, (pt) => this.floats(pt) && atShore(pt) && clear(pt), (pt) => this.floats(pt) || pt === near, 4000);
+    if (!path) return -1;
+    return path.length ? path[path.length - 1] : near;
+  }
+
+  /** A canoe's start: the floating point nearest `p` (its Dock's tip), -1 none within a few steps. */
+  floatNear(pt: number): number {
+    const path = this.search(pt, (q) => this.floats(q), () => true, 200);
+    if (!path) return -1;
+    return path.length ? path[path.length - 1] : pt;
+  }
+
+  /**
+   * Sends a vessel to a point. A canoe goes by water to the floating point nearest the target (it must be reachable
+   * over the water); a balloon flies straight there. then: what happens there (THEN_*); ashore: where passengers
+   * walk to. False if a canoe can't get anywhere near.
+   */
+  send(v: Vessel, target: readonly number[], then: number, ashore: readonly number[] | null = null): boolean {
+    if (v.gone >= 0) return false;
+    const tp = this.graph.nearest(target, v.point);
+    if (v.kind === BOAT) {
+      // The goal: a floating point; for a target on land, the floating point nearest it in steps.
+      let goalPt = tp;
+      if (!this.floats(tp)) {
+        const toWater = this.search(tp, (q) => this.floats(q), () => true, 3000);
+        if (!toWater) return false;
+        goalPt = toWater.length ? toWater[toWater.length - 1] : tp;
+      }
+      const start = this.floats(v.point) ? v.point : this.floatNear(v.point);
+      if (start < 0) return false;
+      const path = this.search(start, (q) => q === goalPt, (q) => this.floats(q), VESSEL.searchMax);
+      if (!path) return false;
+      v.path = start !== v.point ? [start, ...path] : path;
+      v.pathI = 0;
+      v.target = this.floats(tp) ? [target[0], target[1], target[2]] : this.posOf(goalPt);
+    } else {
+      v.path = null;
+      v.target = [target[0], target[1], target[2]];
+      if (then === THEN_LAND || then === THEN_ASHORE) {
+        // It lands on dry ground: the nearest dry point to the target.
+        const toDry = this.search(tp, (q) => this.dry(q), () => true, VESSEL.landSearch * 40);
+        if (!toDry) return false;
+        const dp = toDry.length ? toDry[toDry.length - 1] : tp;
+        if (dp !== tp) v.target = this.posOf(dp);
+      }
+    }
+    v.then = then;
+    if (ashore) {
+      v.ashore[0] = ashore[0]; v.ashore[1] = ashore[1]; v.ashore[2] = ashore[2];
+    }
+    v.arrived = false;
+    return true;
+  }
+
+  /** Stops where it is (a balloon hovers or stays landed). */
+  halt(v: Vessel): void {
+    v.target = null;
+    v.path = null;
+    v.then = THEN_NONE;
+  }
+
+  /** It falls apart (empty too long; the rules' callers unseat anyone first). */
+  wreck(v: Vessel, tick: number): void {
+    if (v.gone >= 0) return;
+    v.gone = tick;
+    this.halt(v);
+    v.speed = 0;
+    this.version++;
+  }
+
+  /** One tick: every vessel moves (only with someone aboard, or a balloon sinking to land); wrecks go. */
+  step(tick: number): void {
+    for (let k = this.list.length - 1; k >= 0; k--) {
+      const v = this.list[k];
+      if (v.gone >= 0) {
+        if (tick - v.gone >= VESSEL.wreckTicks) {
+          this.list.splice(k, 1);
+          this.version++;
+        }
+        continue;
+      }
+      v.arrived = false;
+      const crew = this.aboard(v) > 0;
+      if (v.kind === BOAT) this.stepBoat(v, crew);
+      else this.stepBalloon(v, crew);
+    }
+  }
+
+  private steer(v: Vessel, aim: readonly number[], top: number, slowAt: number): number {
+    const to = tangent([aim[0] - v.p[0], aim[1] - v.p[1], aim[2] - v.p[2]], v.p);
+    const d = len(to);
+    const want = d < slowAt ? Math.max(cm(40), Math.trunc((top * d) / Math.max(1, slowAt))) : top;
+    v.speed = v.speed < want ? Math.min(want, v.speed + cm(VESSEL.accelCm)) : Math.max(want, v.speed - cm(VESSEL.accelCm) * 2);
+    if (d > 0) {
+      const w = scaleTo(to, Q);
+      // Turn the heading towards the way it goes (at most about 25 degrees a tick).
+      const nh = scaleTo([v.h[0] * 2 + w[0], v.h[1] * 2 + w[1], v.h[2] * 2 + w[2]], Q);
+      const t = scaleTo(tangent(dot(nh, w) > 0 ? nh : w, v.p), Q);
+      if (len(t)) {
+        v.h[0] = t[0]; v.h[1] = t[1]; v.h[2] = t[2];
+      }
+      const step = Math.min(v.speed, d);
+      const np = onSphere([v.p[0] + Math.trunc((w[0] * step) / Q), v.p[1] + Math.trunc((w[1] * step) / Q), v.p[2] + Math.trunc((w[2] * step) / Q)]);
+      return this.moveTo(v, np) ? d - step : d;
+    }
+    return 0;
+  }
+
+  private moveTo(v: Vessel, np: V): boolean {
+    const pt = this.graph.nearest(np, v.point);
+    // A canoe never runs aground: it stays on floating points (or the one it started from).
+    if (v.kind === BOAT && !this.floats(pt) && pt !== v.point) return false;
+    v.p[0] = np[0]; v.p[1] = np[1]; v.p[2] = np[2];
+    v.point = pt;
+    return true;
+  }
+
+  private stepBoat(v: Vessel, crew: boolean): void {
+    if (!v.target || !crew) {
+      v.speed = 0;
+      return;
+    }
+    const top = cm(VESSEL.speedCm[BOAT]);
+    const pass = cm(PATHING.passCm);
+    if (v.path && v.pathI < v.path.length) {
+      const pt = v.path[v.pathI];
+      const last = v.pathI === v.path.length - 1;
+      const aim = last ? v.target : this.posOf(pt);
+      const d = this.steer(v, aim, top, last ? cm(300) : 0);
+      if (d <= (last ? cm(40) : pass) || (!last && this.graph.d2(pt, v.p) <= pass * pass)) v.pathI++;
+      if (v.pathI < v.path.length) return;
+    } else {
+      const d = this.steer(v, v.target, top, cm(300));
+      if (d > cm(40)) return;
+    }
+    v.path = null;
+    v.target = null;
+    v.speed = 0;
+    v.arrived = true;
+  }
+
+  private stepBalloon(v: Vessel, crew: boolean): void {
+    const ground = Math.max(0, this.heightAt(v.point));
+    const climb = cm(VESSEL.climbCm) > 0 ? VESSEL.climbCm : 1;
+    if (!crew || (!v.target && v.grounded)) {
+      // Empty: it sinks to the ground and stays there.
+      v.speed = 0;
+      if (!v.grounded) {
+        v.altCm = Math.max(ground, v.altCm - climb);
+        if (v.altCm <= ground) v.grounded = true;
+      } else v.altCm = ground;
+      return;
+    }
+    const landing = (v.then === THEN_LAND || v.then === THEN_ASHORE) && !!v.target;
+    if (!v.target) {
+      // Hovering: keep the flying height over the ground below.
+      this.toHeight(v, ground + VESSEL.flyCm, climb);
+      v.speed = 0;
+      return;
+    }
+    const d2 = dist2(v.p, v.target);
+    const near = d2 <= cm(60) * cm(60);
+    if (!near) {
+      // Up to its flying height first, then across.
+      v.grounded = false;
+      this.toHeight(v, ground + VESSEL.flyCm, climb);
+      if (v.altCm < ground + (VESSEL.flyCm >> 1)) return;
+      this.steer(v, v.target, cm(VESSEL.speedCm[BALLOON]), cm(500));
+      return;
+    }
+    v.speed = 0;
+    if (!landing) {
+      this.toHeight(v, ground + VESSEL.flyCm, climb);
+      v.target = null;
+      v.arrived = true;
+      return;
+    }
+    // Down to land.
+    v.altCm = Math.max(ground, v.altCm - climb);
+    if (v.altCm <= ground) {
+      v.altCm = ground;
+      v.grounded = true;
+      v.target = null;
+      v.arrived = true;
+    }
+  }
+
+  private toHeight(v: Vessel, want: number, climb: number): void {
+    if (v.altCm < want) v.altCm = Math.min(want, v.altCm + climb);
+    else if (v.altCm > want) v.altCm = Math.max(want, v.altCm - climb);
+  }
+
+  checksum(mix: (v: number) => void): void {
+    mix(this.nextId);
+    for (const v of this.list) {
+      mix(v.id); mix(v.kind); mix(v.village); mix(v.p[0]); mix(v.p[1]); mix(v.p[2]); mix(v.h[0]); mix(v.h[1]); mix(v.h[2]);
+      mix(v.speed); mix(v.altCm); mix(v.grounded ? 1 : 0); for (const s of v.seats) mix(s);
+      mix(v.target ? v.target[0] : 0); mix(v.path ? v.path.length - v.pathI : -1); mix(v.then); mix(v.emptySince); mix(v.gone);
+    }
+  }
+}

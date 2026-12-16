@@ -35,26 +35,46 @@ export const LODGE_CELLS = 3;
 /** Step 14d: the Watch Tower (2 x 2 cells, any of 8 facings): it sees far, and a warrior can be posted on its platform. */
 export const TOWER = 8;
 export const TOWER_CELLS = 2;
-export const BUILDING_TYPE_NAMES = ['Hut', 'Campfire', 'Spirit Circle', 'Woodpile', 'Shieldbearer lodge', 'Emberthrower lodge', 'Truthsinger lodge', 'Shade lodge', 'Watch Tower'] as const;
+/**
+ * Step 16a: the Dock (2 x 4 cells, straight facings only): its back half on the shore, its front half (the pier) over
+ * water. Its facing looks out over the water. Kin make canoes at it.
+ */
+export const DOCK = 9;
+/** Step 16a: the Balloon Hut (3 x 3 cells, any of 8 facings): Kin make balloons at it. */
+export const BALLOON_HUT = 10;
+export const BALLOON_CELLS = 3;
+export const BUILDING_TYPE_NAMES = ['Hut', 'Campfire', 'Spirit Circle', 'Woodpile', 'Shieldbearer lodge', 'Emberthrower lodge', 'Truthsinger lodge', 'Shade lodge', 'Watch Tower', 'Dock', 'Balloon Hut'] as const;
+/** Step 16a: the Dock's water rules (cm against sea level): its back points stand on land at least BUILDING_RULES.minHeightCm
+ *  up; the first row out over the water is below dockWetCm; the pier's tip is below dockTipCm (deep enough to float a canoe). */
+export const DOCK_RULES = { wetCm: -10, tipCm: -60 } as const;
 /** Step 10a: whether a building type is one of the four warrior lodges. */
 export const isLodge = (type: number): boolean => type >= LODGE_SHIELD && type <= LODGE_SHADE;
 /** Step 10a: the types the Kin build from the build bar (the Hut and the four lodges). */
-export const isKinBuilt = (type: number): boolean => type === HUT || isLodge(type) || type === TOWER;
+export const isKinBuilt = (type: number): boolean => type === HUT || isLodge(type) || type === TOWER || type === DOCK || type === BALLOON_HUT;
+/** Step 16a: a building that makes vessels (the Dock canoes, the Balloon Hut balloons). */
+export const isYard = (type: number): boolean => type === DOCK || type === BALLOON_HUT;
 /** Step 10a: footprint cells (i, j pairs) of a building type placed on grid point (i, j) facing `facing`. */
 export function typeCells(type: number, i: number, j: number, facing: number): number[] {
+  if (type === DOCK) return dockCells(i, j, facing);
+  if (type === BALLOON_HUT) return squareCells(i, j, BALLOON_CELLS);
   return isLodge(type) ? squareCells(i, j, LODGE_CELLS) : type === TOWER ? squareCells(i, j, TOWER_CELLS) : hutCells(i, j, facing);
 }
 /** Step 10a: the logs each stage (footings, frame, walls, roof) of a building's current size takes. */
 export function stageWoodRow(type: number, size: number): readonly number[] {
+  if (type === DOCK) return BUILD.dockStageWood;
+  if (type === BALLOON_HUT) return BUILD.balloonStageWood;
   return isLodge(type) ? BUILD.lodgeStageWood[type - LODGE_SHIELD] : type === TOWER ? BUILD.towerStageWood : BUILD.stageWood[size];
 }
 /** Step 10a: the logs a new building of this type (size) needs in all. */
 export function woodNeedOf(type: number, size: number): number {
+  if (type === DOCK) return BUILD.dockWood;
+  if (type === BALLOON_HUT) return BUILD.balloonWood;
   return isLodge(type) ? BUILD.lodgeWood[type - LODGE_SHIELD] : type === TOWER ? BUILD.towerWood : BUILD.hutWood[size];
 }
 /** Step 10a: the most builders a site of this type takes. */
 /** Step 12b: most builders on a site: by type, and for a Hut by the size it is being built to. */
 export function maxBuildersOf(type: number, size = 0): number {
+  if (type === DOCK || type === BALLOON_HUT) return BUILD.yardMaxBuilders;
   return isLodge(type) ? BUILD.lodgeMaxBuilders : type === TOWER ? BUILD.towerMaxBuilders : BUILD.hutMaxBuilders[Math.max(0, Math.min(2, size))];
 }
 
@@ -191,7 +211,7 @@ export type BuildingCommand =
   | { readonly kind: 'remove'; readonly id: number };
 
 /** Why a plot can't go somewhere ('ok' if it can). */
-export type PlaceResult = 'ok' | 'area' | 'edge' | 'water' | 'steep' | 'level' | 'tree' | 'boulder' | 'occupied' | 'walkway' | 'facing';
+export type PlaceResult = 'ok' | 'area' | 'edge' | 'water' | 'steep' | 'level' | 'tree' | 'boulder' | 'occupied' | 'walkway' | 'facing' | 'shore' | 'shallow';
 
 const N = GRID_N;
 /** Diagonal footprint for facing +i +j: cells (x, y) relative to the point, rows of two stepping up the diagonal. */
@@ -305,7 +325,64 @@ export class Buildings {
     if (!(facing >= 0 && facing < 8) || facing !== (facing | 0)) return { result: 'facing', levelCm: 0, cells: [] };
     if (face < 0 || face > 5) return { result: 'edge', levelCm: 0, cells: [] };
     if (!isKinBuilt(type)) return { result: 'area', levelCm: 0, cells: [] };
+    if (type === DOCK) return this.checkDock(face, i, j, facing, allowTrees);
     return this.checkCells(face, typeCells(type, i, j, facing), allowTrees);
+  }
+
+  /**
+   * Step 16a: whether a Dock can go on grid point (i, j) facing `facing` (straight facings only). Its plot runs 4 cells
+   * along the facing, 2 across, the point in its middle: the two rows of points behind the middle row are its shore half
+   * (levelled like any plot, at least minHeightCm up, trees felled), the middle row is the water's edge (left as it is),
+   * the row in front is in the water (below DOCK_RULES.wetCm) and the tip row deep enough to float a canoe (below
+   * DOCK_RULES.tipCm). The walkway ring is kept round the shore half only. Read-only.
+   */
+  checkDock(face: number, i: number, j: number, facing: number, allowTrees = false): { result: PlaceResult; levelCm: number; cells: number[] } {
+    const cells = dockCells(i, j, facing);
+    const fail = (result: PlaceResult): { result: PlaceResult; levelCm: number; cells: number[] } => ({ result, levelCm: 0, cells });
+    if (facing & 1) return fail('facing');
+    if (face < 0 || face > 5) return fail('edge');
+    const pts = cornerPoints(cells);
+    const m = BUILDING_RULES.edgeMargin;
+    for (let k = 0; k < pts.length; k += 2) if (pts[k] < m || pts[k] > N - m) return fail('edge');
+    const hs = this.terrain.heights[face];
+    const [dx, dy] = FACING_DIRS[facing];
+    // Rows by distance along the facing from the middle row: -2, -1 shore; 0 the edge; 1 wet; 2 the tip.
+    const row = (pi: number, pj: number): number => (pi - i) * dx + (pj - j) * dy;
+    const land: number[] = [];
+    let lo = Infinity, hi = -Infinity;
+    for (let k = 0; k < pts.length; k += 2) {
+      const h = hs[pointIndex(pts[k], pts[k + 1])];
+      const r = row(pts[k], pts[k + 1]);
+      if (r < 0) {
+        if (h < BUILDING_RULES.minHeightCm) return fail('water');
+        land.push(h);
+        if (h < lo) lo = h;
+        if (h > hi) hi = h;
+      } else if (r === 1 && h >= DOCK_RULES.wetCm) return fail('shore');
+      else if (r === 2 && h >= DOCK_RULES.tipCm) return fail('shallow');
+    }
+    if (hi - lo > BUILDING_RULES.maxRangeCm) return fail('steep');
+    const level = median(land);
+    for (const h of land) if (Math.abs(h - level) > BUILDING_RULES.maxLevelChangeCm) return fail('level');
+    const occ = this.occupied[face], blk = this.blocked[face];
+    const shore = cells.slice(0, 8);
+    for (let k = 0; k < cells.length; k += 2) {
+      const c = cellKey(cells[k], cells[k + 1]);
+      if (occ[c]) return fail('occupied');
+      if (blk[c] === 1 && !allowTrees) return fail('tree');
+      if (blk[c] === 2) return fail('boulder');
+    }
+    const ringCells = ringOf(shore, N - 1);
+    const inPlot = new Set<number>();
+    for (let k = 0; k < cells.length; k += 2) inPlot.add(cellKey(cells[k], cells[k + 1]));
+    for (let k = 0; k < ringCells.length; k += 2) {
+      const c = cellKey(ringCells[k], ringCells[k + 1]);
+      if (inPlot.has(c)) continue;
+      if (occ[c]) return fail('walkway');
+      if (blk[c] === 2) return fail('boulder');
+      if (blk[c] === 1 && !allowTrees) return fail('tree');
+    }
+    return { result: 'ok', levelCm: level, cells };
   }
 
   /** Whether a footprint (cells as i, j pairs) can be levelled and built on. Read-only. */
@@ -370,7 +447,7 @@ export class Buildings {
     b.village = village;
     b.kin = 1;
     b.woodNeed = woodNeedOf(type, 0);
-    b.levelNeed = isLodge(type) ? BUILD.lodgeLevelWork[type - LODGE_SHIELD] : type === TOWER ? BUILD.towerLevelWork : BUILD.levelWork;
+    b.levelNeed = isLodge(type) ? BUILD.lodgeLevelWork[type - LODGE_SHIELD] : type === TOWER ? BUILD.towerLevelWork : isYard(type) ? BUILD.yardLevelWork : BUILD.levelWork;
     return b;
   }
 
@@ -406,7 +483,7 @@ export class Buildings {
     b.levelStep = step;
     if (step >= n) {
       const plot = this.plotPoints[b.face];
-      const cp = cornerPoints(b.cells);
+      const cp = b.type === DOCK ? dockShorePoints(b.cells) : cornerPoints(b.cells);
       for (let k = 0; k < cp.length; k += 2) plot[pointIndex(cp[k], cp[k + 1])] = 1;
       b.levelPts = [];
     }
@@ -453,7 +530,7 @@ export class Buildings {
     if (b.progress >= PROGRESS_FULL || b.state === DESTROYED || crew <= 0) return false;
     let s = Math.max(1, stageOf(b.progress));
     if (!this.stageReady(b, s)) return false;
-    const total = (isLodge(b.type) ? BUILD.lodgeWorkTicks[b.type - LODGE_SHIELD] : b.type === TOWER ? BUILD.towerWorkTicks : BUILD.workTicks[b.size]) * 100;
+    const total = (isLodge(b.type) ? BUILD.lodgeWorkTicks[b.type - LODGE_SHIELD] : b.type === TOWER ? BUILD.towerWorkTicks : isYard(b.type) ? BUILD.yardWorkTicks : BUILD.workTicks[b.size]) * 100;
     b.work += BUILD.crewRate[Math.min(crew, BUILD.crewRate.length - 1)];
     let p = Math.min(PROGRESS_FULL, Math.max(1, Math.trunc((b.work * PROGRESS_FULL) / total)));
     while (s < 4 && p >= STAGE_STARTS[s + 1]) {
@@ -525,7 +602,7 @@ export class Buildings {
     const count = c.cells.length / 2;
     const levelPts = deferLevel ? this.levelPlan(face, c.cells, c.levelCm, type, facing) : [];
     if (!deferLevel) this.level(face, c.cells, c.levelCm, type, facing);
-    const size = isLodge(type) || type === TOWER ? 0 : clampInt(cmd.size ?? SIZE_SMALL, 0, 2);
+    const size = isLodge(type) || type === TOWER || isYard(type) ? 0 : clampInt(cmd.size ?? SIZE_SMALL, 0, 2);
     const progress = clampInt(cmd.progress ?? 0, 0, PROGRESS_FULL);
     const health = clampInt(cmd.health ?? HEALTH_FULL, 1, HEALTH_FULL);
     const b: Building = {
@@ -557,7 +634,7 @@ export class Buildings {
    * side half that (the ramp down to its door).
    */
   private levelPlan(face: number, cells: readonly number[], level: number, type = HUT, facing = 0): number[] {
-    const pts = cornerPoints(cells);
+    const pts = type === DOCK ? dockShorePoints(cells) : cornerPoints(cells);
     const ring = ringOf(pts, N);
     const plot = this.plotPoints[face];
     const hs = this.terrain.heights[face];
@@ -638,7 +715,7 @@ export class Buildings {
 
   /** Flattens the footprint's points to `level`; the ring gets half the change (points of other plots are kept). */
   private level(face: number, cells: readonly number[], level: number, type = HUT, facing = 0): void {
-    const pts = cornerPoints(cells);
+    const pts = type === DOCK ? dockShorePoints(cells) : cornerPoints(cells);
     const ring = ringOf(pts, N);
     const plot = this.plotPoints[face];
     let i0 = N, j0 = N, i1 = 0, j1 = 0;
@@ -796,6 +873,34 @@ export function shadeDig(cells: readonly number[], pi: number, pj: number, facin
   const [dx, dy] = FACING_DIRS[facing & 7];
   const ramp = dx !== 0 && dy !== 0 ? ox === 3 * dx && oy === 3 * dy : dx !== 0 ? ox === 3 * dx && ay === 1 : oy === 3 * dy && ax === 1;
   return ramp ? BUILD.shadeDigCm >> 1 : 0;
+}
+
+/**
+ * Step 16a: the Dock's 8 cells round grid point (i, j) facing a straight `facing`: the 4 shore cells first (the two rows
+ * behind the point), then the 4 over the water (the two rows in front), each row's two cells side by side across it.
+ */
+export function dockCells(i: number, j: number, facing: number): number[] {
+  const [dx, dy] = FACING_DIRS[facing & 6];
+  const out: number[] = [];
+  for (const a of [-2, -1, 0, 1])
+    for (const b of [-1, 0]) {
+      // Cell (low corner) a cells along the facing from the point, b across it.
+      const along = dx !== 0 ? (dx > 0 ? a : -1 - a) : 0, alongJ = dy !== 0 ? (dy > 0 ? a : -1 - a) : 0;
+      if (dx !== 0) out.push(i + along, j + b);
+      else out.push(i + b, j + alongJ);
+    }
+  return out;
+}
+
+/** Step 16a: the Dock's shore points (levelled): the corners of its shore cells, without the water's edge row. */
+export function dockShorePoints(cells: readonly number[]): number[] {
+  const shore = cornerPoints(cells.slice(0, 8));
+  const wet = new Set<number>();
+  const w = cornerPoints(cells.slice(8));
+  for (let k = 0; k < w.length; k += 2) wet.add(w[k + 1] * (N + 1) + w[k]);
+  const out: number[] = [];
+  for (let k = 0; k < shore.length; k += 2) if (!wet.has(shore[k + 1] * (N + 1) + shore[k])) out.push(shore[k], shore[k + 1]);
+  return out;
 }
 
 /** Cells (i, j pairs) of an n x n square round grid point (i, j) (n even: the point is its middle; odd: a cell's). */
