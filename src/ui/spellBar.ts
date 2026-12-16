@@ -5,15 +5,19 @@
  */
 import { SPELLS, SPELL_COUNT, SPELL_NAMES, type TribeMagic } from '../sim/spells';
 
-export const SPELL_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR'] as const;
-const KEY_LABEL = ['Q', 'W', 'E', 'R'];
-/** The icons' places in the U2 atlas (3 x 3, reading order); the first four are these spells. */
+export const SPELL_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY'] as const;
+const KEY_LABEL = ['Q', 'W', 'E', 'R', 'T', 'Y'];
+/** The icons' places in the U2 atlas (3 x 3, reading order): the land spells 0-3, then (step 14e) Earthshake 7 and
+ * Sinking Mire 8. */
+const ICON = [0, 1, 2, 3, 7, 8];
 const ATLAS = 'ui/spells/spells-64.png';
 const EFFECT = [
   'Raises a walkable path 3 cells wide from her side to the target, up to 30 m, across water if need be. Smooth slopes at the ends.',
   'Flattens a disc about 12 m across the middle to its middle height, with a soft edge. Makes room for Huts on a slope.',
   'The sea eats a round bite about 10 m across, from the middle out: deep water, a beach at the edge. Buildings on it are wrecked; those standing in it drown.',
   'A volcano grows, about 15 m tall and 20 m round, with a crater. Lava runs downhill for about 40 s, burning trees and buildings, then cools to black rock.',
+  'The ground shakes and cracks about 28 m across: lumps and steps up to 1.6 m. Buildings on it are wrecked, trees topple, and everyone near is knocked off their feet.',
+  'A patch of sucking mud about 14 m across, for 3 minutes. Anyone who steps on it is swallowed, and that bit of mud is spent. Friend or foe.',
 ];
 
 export interface SpellBarHandlers {
@@ -44,7 +48,7 @@ export class SpellBar {
       const icon = document.createElement('div');
       icon.className = 'spell-icon';
       icon.style.backgroundImage = `url(${ATLAS})`;
-      icon.style.backgroundPosition = `${(s % 3) * 50}% ${Math.floor(s / 3) * 50}%`;
+      icon.style.backgroundPosition = `${(ICON[s] % 3) * 50}% ${Math.floor(ICON[s] / 3) * 50}%`;
       const NS = 'http://www.w3.org/2000/svg';
       const svg = document.createElementNS(NS, 'svg');
       svg.setAttribute('viewBox', '0 0 40 40');

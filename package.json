@@ -42,7 +42,8 @@
     "check:13a-fix": "npm run build && node tools/check-13a-fix.mjs",
     "shots:13b": "npm run build && node tools/shots-13b.mjs",
     "perf:13b": "npm run build && node tools/perf-13b.mjs",
-    "shots:11a": "npm run build && node tools/shots-11a.mjs"
+    "shots:11a": "npm run build && node tools/shots-11a.mjs",
+    "shots:queue": "npm run build && node tools/shots-queue.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

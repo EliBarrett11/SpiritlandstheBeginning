@@ -1,7 +1,7 @@
 /**
  * Step 12a: where the ground is volcanic, for the terrain shader. A small cube map (VOLC_N texels a face, about
  * 1.2 m each) painted from the rules: red = volcanic rock (a Fire Mountain's cone or cooled lava), green = lava heat
- * (1 fresh, 0 cold). The shader turns it into three materials: lava (hot), cooling crust (orange cracks going dark
+ * (1 fresh, 0 cold), blue = live Sinking Mire (step 14e). The shader turns it into three materials: lava (hot), cooling crust (orange cracks going dark
  * red) and black basalt. Painted on the CPU when the rules' lava changes, at most every PAINT_MS.
  *
  * Its texel layout matches sea.ts's bakeHeightCube (the same direction for each texel), so cubeTexture(p) finds it.
@@ -33,6 +33,8 @@ export class VolcanicMap {
   private at = -1e9;
   /** Points painted last time (cleared before the next paint). */
   private dirty: number[] = [];
+  /** Faces that had mire last paint (cleared again even when the mire is gone). */
+  private readonly mireFaces = new Set<number>();
   /** Last paint's cost (ms) and the points painted. */
   lastMs = 0;
   lastPoints = 0;
@@ -58,14 +60,15 @@ export class VolcanicMap {
    * Repaints from the rules when their lava changed (version), at most every PAINT_MS. pos: grid point positions
    * (sphere units); rock / heat per point (heatMax = fresh).
    */
-  update(now: number, version: number, pos: Int32Array, rock: Uint8Array, heat: Int16Array, heatMax: number, pts: readonly number[]): boolean {
+  update(now: number, version: number, pos: Int32Array, rock: Uint8Array, heat: Int16Array, heatMax: number, pts: readonly number[], mire?: Int32Array, mirePts: readonly number[] = []): boolean {
     if (version === this.seen || now - this.at < PAINT_MS) return false;
     const t0 = performance.now();
     this.seen = version;
     this.at = now;
     // Only faces with volcanic ground are cleared and painted again (rock never goes away, so the rest stay empty).
-    const used = new Set<number>();
-    for (const p of pts) {
+    const used = new Set<number>(this.mireFaces);
+    this.mireFaces.clear();
+    for (const p of [...pts, ...mirePts]) {
       const x = pos[p * 3], y = pos[p * 3 + 1], z = pos[p * 3 + 2];
       const l = Math.hypot(x, y, z);
       used.add(cubeTexel(x / l, y / l, z / l)[0]);
@@ -91,6 +94,23 @@ export class VolcanicMap {
           const wv = Math.min(1, w * 1.6);
           d[k] = Math.max(d[k], Math.round(r * wv));
           d[k + 1] = Math.max(d[k + 1], Math.round(g * wv));
+        }
+    }
+    // Step 14e: blue = live Sinking Mire (the shader turns it into wet black mud).
+    for (const p of mirePts) {
+      if (!mire || !mire[p]) continue;
+      n++;
+      const x = pos[p * 3], y = pos[p * 3 + 1], z = pos[p * 3 + 2];
+      const l = Math.hypot(x, y, z);
+      const [f, ti, tj] = cubeTexel(x / l, y / l, z / l);
+      this.mireFaces.add(f);
+      const d = this.faces[f];
+      for (let j = Math.max(0, Math.floor(tj - R2)); j <= Math.min(VOLC_N - 1, Math.ceil(tj + R2)); j++)
+        for (let i = Math.max(0, Math.floor(ti - R2)); i <= Math.min(VOLC_N - 1, Math.ceil(ti + R2)); i++) {
+          const w = 1 - Math.hypot(i - ti, j - tj) / (R2 + 0.6);
+          if (w <= 0) continue;
+          const k = (j * VOLC_N + i) * 4 + 2;
+          d[k] = Math.max(d[k], Math.round(255 * Math.min(1, w * 1.6)));
         }
     }
     for (const t of this.images) t.needsUpdate = true;

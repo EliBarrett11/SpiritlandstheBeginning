@@ -77,6 +77,7 @@ const LODGE_BTNS: [number, string, number, string][] = [
   [5, 'Emberthrower', 10, 'Emberthrower lodge: a stone round house with a chimney; trains Emberthrowers, who hurl fire. 10 wood, 3 x 3 plot.'],
   [6, 'Truthsinger', 10, 'Truthsinger lodge: a painted drum-house; trains Truthsingers, whose chant makes enemies sit. 10 wood, 3 x 3 plot.'],
   [7, 'Shade', 8, 'Shade lodge: a hidden pit-house, dug first; trains Shades, unseen scouts. 8 wood, 3 x 3 plot.'],
+  [8, 'Watch Tower', 6, 'Watch Tower: sees 45 m round; right-click it with warriors and one stands on its platform. 6 wood, 2 x 2 plot.'],
 ];
 
 const BUTTONS: [Exclude<keyof HudHandlers, 'lodge' | 'narrow'>, string, string, string, string][] = [
@@ -101,7 +102,6 @@ const NEEDS: Record<string, 'kin' | 'war' | 'shade' | 'singer'> = { chop: 'kin',
 /** Step 9b: the build bar: the Hut, and the buildings still to come (greyed). Step 10a: the lodges are in. */
 const LATER: [string, string][] = [
   ['Shrine', ICON_SHRINE],
-  ['Lookout', ICON_LOOKOUT],
 ];
 
 export class Hud {
@@ -237,7 +237,7 @@ export class Hud {
       b.className = 'hud-btn';
       b.dataset.tip = tip;
       b.dataset.lodge = String(type);
-      b.innerHTML = `${ICON_LODGE}<span class="hud-label">${name}</span><span class="hud-cost">${ICON_WOOD}${cost}</span>`;
+      b.innerHTML = `${type === 8 ? ICON_LOOKOUT : ICON_LODGE}<span class="hud-label">${name}</span><span class="hud-cost">${ICON_WOOD}${cost}</span>`;
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         h.lodge(type);

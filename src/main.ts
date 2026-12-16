@@ -1,3 +1,4 @@
+import { warmPipelines } from './render/warmup';
 import './ui/style.css';
 import { World, TICK_MS, DEFAULT_SEED } from './sim';
 import { createRenderer } from './render/gpu';
@@ -15,7 +16,7 @@ import { FireLights, FireShadow, type FireSource } from './render/fireLight';
 import { CombatFx } from './render/combatFx';
 import { CombatOverlay } from './ui/combatOverlay';
 import { CampfireFx } from './render/campfireFx';
-import { PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
+import { fogU, PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
 import { moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type V3 } from './render/timeOfDay';
 import { GameCamera, type ViewSpec } from './render/camera';
@@ -26,7 +27,11 @@ import { SpiritStaffs } from './render/staff';
 import { CallerView, loadCaller } from './render/caller';
 import { kinLook } from './render/kinLook';
 import { UnitPanel, type UnitViewState } from './ui/unitPanel';
-import { SPHERE_UNITS } from './sim/cube';
+import { SPHERE_UNITS, cubePos, pointIndex } from './sim/cube';
+import { Minimap, type MapDot } from './ui/minimap';
+import { FogMap } from './render/fogMap';
+import { TW } from './render/lodgeKit';
+import { TRIBE_DYES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
 import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet';
 import { CUTOUT_LAYER, TreeView } from './render/trees';
@@ -38,7 +43,7 @@ import { SettingsMenu } from './ui/settingsMenu';
 import { Portrait } from './render/portrait';
 import { DummyView } from './render/dummies';
 import { T_FALLEN } from './sim/wood';
-import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, isKinBuilt, isLodge } from './sim/buildings';
+import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isLodge } from './sim/buildings';
 import { Groundcover, loadPlantTextures } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
@@ -52,7 +57,7 @@ import { Overlay } from './ui/overlay';
 import { showGpuBadge } from './ui/gpuBadge';
 import { showVersion } from './ui/version';
 import { BuildingView, SHADOW_LAYER } from './render/buildings';
-import { CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, type Unit } from './sim/units';
+import { ALIVE, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, type Unit } from './sim/units';
 import type { Building } from './sim/buildings';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, spawnHuts, toNextStage } from './render/hutGame';
 import { BuildingPanel, type HutViewState } from './ui/buildingPanel';
@@ -318,6 +323,14 @@ async function boot(): Promise<void> {
     };
   }
   const post = new PostChain(renderer, scene, cam.camera);
+  // Step 14c: the fog of war (matches only; ?fog=0 turns it off). The rules see for every tribe; the player sees tribe 0's.
+  const fogOn = startMode === 'match' && params.get('fog') !== '0';
+  budget.register('Fog', 0.4);
+  const fogMap = fogOn ? new FogMap(world.units.graph, SPHERE_UNITS) : null;
+  if (fogMap) {
+    post.setFog(fogMap.cube);
+    fogU.on.value = 1;
+  }
   // Draw counts split by pass: the main view (the scene pass and the canvas) against shadow cascades, the depth
   // prepass and the small effect and table passes. The limits apply to the main view.
   const passCounts = { draws: 0, tris: 0 };
@@ -421,6 +434,7 @@ async function boot(): Promise<void> {
       return kinDoing(u, siteName(b?.type ?? HUT), !!b && !world.units.siteOpen(b) && world.units.repairable(b));
     },
     lodgeAt: (x: number, y: number) => build.lodgeAt(x, y),
+    towerAt: (x: number, y: number) => build.towerAt(x, y),
     lodgeName: (type: number) => siteName(type).replace(/^the/, 'The'),
     circleAt: (x: number, y: number) => build.circleAt(x, y),
     hoverOrder: () => build.hoverOrder,
@@ -470,6 +484,7 @@ async function boot(): Promise<void> {
       return spot;
     },
     reground: (x, y, z, r) => {
+      minimap?.invalidate();
       trees.reground(x, y, z, r);
       rocks.reground(x, y, z, r, (a, b, c) => heightField.groundDir(a, b, c));
     },
@@ -490,6 +505,44 @@ async function boot(): Promise<void> {
   budget.register('Spells', 0.6);
   budget.register('Portrait', 0.3);
   const portrait = new Portrait(renderer, kin, orders.hud.portrait);
+  // Step 14b: the minimap (bottom left); click or drag on it to fly there at the same height.
+  budget.register('Minimap', 0.5);
+  const minimap = new Minimap((x, y, z) => heightField.groundDir(x, y, z), TRIBE_DYES, (d) => cam.rig.flyTo(new THREE.Vector3(...d), cam.rig.targetAltitude));
+  if (!viewMode && !unitView && params.get('minimap') !== '0') document.body.appendChild(minimap.el);
+  const playerTribe = PLAYER_VILLAGE % 4;
+  let fogMinimapAt = -1e9;
+  if (fogMap) minimap.fogAt = (x, y, z) => fogMap.at(x, y, z);
+  const mapDots = (): MapDot[] => {
+    const out: MapDot[] = [];
+    // Step 14c: rival villages and buildings only once their ground has been explored.
+    const known = (face: number, i: number, j: number): boolean => !fogMap || world.vision.knows(playerTribe, world.units.graph.idOf[face][pointIndex(i, j)]);
+    world.terrain.villages.forEach((v, i) => { if (i % 4 === playerTribe || known(v.face, v.i, v.j)) out.push({ p: cubePos(v.face, v.i, v.j), tribe: i % 4, kind: 'village' }); });
+    for (const b of world.buildings.list) {
+      if (b.destroyedTick >= 0) continue;
+      const t = b.village >= 0 ? b.village % 4 : -1;
+      if (t !== playerTribe && !known(b.face, b.i, b.j)) continue;
+      out.push({ p: cubePos(b.face, b.i, b.j), tribe: t, kind: 'building' });
+    }
+    for (const u of world.units.list) {
+      if (u.state !== ALIVE || kin.hidden.has(u.id) || callers.hidden.has(u.id)) continue;
+      // A disguised enemy Shade shows as a Kin of the tribe it imitates; Wanderers are grey.
+      const masked = u.tribe !== playerTribe && u.disguisedAs >= 0;
+      const shown = u.role === ROLE_WANDERER ? -1 : masked ? u.disguisedAs : u.tribe;
+      out.push({ p: u.p, tribe: shown, kind: u.type === CALLER ? 'caller' : u.role > 0 && u.role !== ROLE_WANDERER && !masked ? 'warrior' : 'unit' });
+    }
+    return out;
+  };
+  const footprint = (): number[][] => {
+    const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
+    const pts: number[][] = [];
+    for (const [x, y] of [[0, 0], [w, 0], [w, h], [0, h]]) {
+      let g = cam.screenToGround(x, y);
+      // Sky at a top corner: the farthest ground down that side of the screen instead.
+      for (let k = 1; !g && k <= 6; k++) g = cam.screenToGround(x, y + (h * k) / 8);
+      if (g) pts.push(g.toArray());
+    }
+    return pts;
+  };
   void portrait.warm().catch(() => {});
   function debugKeys(): boolean {
     return orders.debug;
@@ -653,13 +706,13 @@ async function boot(): Promise<void> {
       return;
     }
     // Step 7d: a selected Spiritcaller: 1 cast small at the cursor, 2 cast big, 3 channel (on / off), 4 appear,
-    // 5 guided prayer (on / off), 6 staff strike, T her tribe (mask and dye).
+    // 5 guided prayer (on / off), 6 staff strike, Shift+T her tribe (mask and dye).
     const sc = callerSelected();
     if (sc.length) {
       const g = cam.screenToGround(pointer.x, pointer.y);
       const names: Record<string, string> = { Digit1: 'cast-small', Digit2: 'cast-big', Digit3: 'channel', Digit4: 'appear', Digit5: 'prayer', Digit6: 'strike' };
       if (names[e.code]) for (const id of sc) callers.play(id, names[e.code], g ?? null);
-      else if (e.code === 'KeyT') for (const id of sc) callers.cycleTribe(id);
+      else if (e.code === 'KeyT' && e.shiftKey) for (const id of sc) callers.cycleTribe(id); // step 14e: T is a spell now
       return;
     }
     // Step 7e: Shift+1..5 trains the selected Kin (Shieldbearer, Emberthrower, Truthsinger, Shade, Wanderer), Shift+0
@@ -693,6 +746,8 @@ async function boot(): Promise<void> {
   });
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+    // Step 14e: T and Y are spells while your Spiritcaller is selected.
+    if ((e.code === 'KeyT' || e.code === 'KeyY') && spellInput.caster() !== null) return;
     if (e.code === 'KeyT' && !(debugKeys() && (callerSelected().length || warriorSelected().length))) {
       day.evening = false;
       setClock(day.hour, world.clock.rate ? 0 : RATE_DAY);
@@ -931,6 +986,27 @@ async function boot(): Promise<void> {
       lookFrom: (v: { pos: number[]; target: number[]; up: number[] } | null) => { camOverride = v; },
       spawnAt: (village: number, n: number) => { for (let i = 0; i < n; i++) world.issue({ kind: 'spawnCaller', village }); },
       lights: () => callers.lights.map((l) => ({ i: l.intensity, d: l.distance, p: l.position.toArray() })),
+    },
+    /** Step 14d: tools: a finished Watch Tower near village v, and a Shieldbearer sent up it. */
+    tower: {
+      place: (v = 0) => {
+        const sp = findHutSpot(world, v, [TOWER]);
+        world.issue({ kind: 'place', ...sp, facing: 0, progress: 1000, type: TOWER });
+        return sp;
+      },
+      man: (v = 0) => {
+        const b = world.buildings.list.find((x) => x.type === TOWER && x.progress >= PROGRESS_FULL);
+        if (!b) return -1;
+        b.village = v;
+        const own = world.units.list.filter((u) => u.village === v && u.type !== CALLER && u.role === 0);
+        const fr = hutFrame(b).dir;
+        own.sort((a, z) => Math.hypot(a.p[0] / SPHERE_UNITS - fr[0], a.p[1] / SPHERE_UNITS - fr[1], a.p[2] / SPHERE_UNITS - fr[2]) - Math.hypot(z.p[0] / SPHERE_UNITS - fr[0], z.p[1] / SPHERE_UNITS - fr[1], z.p[2] / SPHERE_UNITS - fr[2]));
+        const ids = own.slice(0, 1).map((u) => u.id);
+        world.issue({ kind: 'train', ids, role: 1 });
+        world.issue({ kind: 'postTower', ids, tower: b.id });
+        return b.id;
+      },
+      info: () => world.buildings.list.filter((b) => b.type === TOWER).map((b) => ({ id: b.id, progress: b.progress, dir: hutFrame(b).dir, manned: world.units.list.some((u) => u.onTower && u.tower === b.id) })),
     },
     kin: {
       stats: () => ({ ...kin.stats, ...unitTimes, count: world.units.list.length }),
@@ -1489,6 +1565,12 @@ async function boot(): Promise<void> {
     uv.pending = true;
   };
 
+  // Step 14a: pipelines built during load, not on the first flight (not on the software GPU: minutes there).
+  if (!software && params.get('warmup') !== '0') {
+    const ms = await warmPipelines(renderer, scene, cam.camera);
+    (window as unknown as { __warmupMs?: number }).__warmupMs = Math.round(ms);
+  }
+
   renderer.setAnimationLoop((time: number) => {
     framesDrawn++;
     const now = time;
@@ -1526,6 +1608,22 @@ async function boot(): Promise<void> {
       // Step 13b: the Spiritcallers first (their stones take the first lights; the Kin's view then draws them).
       budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, unitDt));
       kin.reservedLights = callers.nearLights;
+      // Step 14c: people the player cannot see now are not drawn.
+      if (fogMap) {
+        const tribe = PLAYER_VILLAGE % 4;
+        kin.hidden.clear();
+        callers.hidden.clear();
+        for (const u of world.units.list)
+          if (u.tribe !== tribe || u.role === ROLE_WANDERER) if (!world.vision.sees(tribe, u.point)) (u.type === CALLER ? callers.hidden : kin.hidden).add(u.id);
+      }
+      // Step 14d: warriors on a Watch Tower stand on its platform.
+      kin.perched.clear();
+      for (const u of kinUnits)
+        if (u.onTower) {
+          const b = world.buildings.byId(u.tower);
+          if (b) kin.perched.set(u.id, { dir: new THREE.Vector3(...hutFrame(b).dir).normalize(), groundM: b.levelCm / 100 + TW.deck });
+        }
+      kin.extraRings = callers.rings(kin.selected);
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
       combatFx.update(world.units.balls, world.units.impacts, world.tick, alpha, cam.camera, unitDt);
       budget.report('Fight fire', combatFx.ms);
@@ -1800,6 +1898,19 @@ async function boot(): Promise<void> {
     post.render();
     // Step 9b: the selection panel's portrait (a few times a second, after the main view: the same poses).
     budget.measure('Portrait', () => portrait.update(orders.firstId, orders.hud.portraitShown, dts));
+    if (fogMap) {
+      const tribe = PLAYER_VILLAGE % 4;
+      const t0 = performance.now();
+      if (fogMap.update(world.vision.version[tribe], world.vision.visible[tribe], world.vision.explored[tribe]) && now - fogMinimapAt > 2000) {
+        fogMinimapAt = now;
+        minimap.invalidate();
+      }
+      budget.report('Fog', performance.now() - t0);
+    }
+    if (minimap.el.isConnected) {
+      minimap.update(cam.rig.up.toArray(), cam.rig.forward.toArray(), footprint, mapDots, now);
+      budget.report('Minimap', minimap.ms);
+    }
     const renderMs = performance.now() - tRender;
     stats.terrainChunks = terrain.drawn;
     stats.terrainPending = terrain.pending;

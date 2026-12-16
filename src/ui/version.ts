@@ -1,5 +1,5 @@
 /** The latest finished step: bump it at the end of every step, so the live site says which one it is. */
-export const GAME_STEP = '11a';
+export const GAME_STEP = '14e';
 
 declare const __BUILD_COMMIT__: string;
 declare const __BUILD_TIME__: string;

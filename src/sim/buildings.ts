@@ -32,27 +32,30 @@ export const LODGE_EMBER = 5;
 export const LODGE_TRUTH = 6;
 export const LODGE_SHADE = 7;
 export const LODGE_CELLS = 3;
-export const BUILDING_TYPE_NAMES = ['Hut', 'Campfire', 'Spirit Circle', 'Woodpile', 'Shieldbearer lodge', 'Emberthrower lodge', 'Truthsinger lodge', 'Shade lodge'] as const;
+/** Step 14d: the Watch Tower (2 x 2 cells, any of 8 facings): it sees far, and a warrior can be posted on its platform. */
+export const TOWER = 8;
+export const TOWER_CELLS = 2;
+export const BUILDING_TYPE_NAMES = ['Hut', 'Campfire', 'Spirit Circle', 'Woodpile', 'Shieldbearer lodge', 'Emberthrower lodge', 'Truthsinger lodge', 'Shade lodge', 'Watch Tower'] as const;
 /** Step 10a: whether a building type is one of the four warrior lodges. */
 export const isLodge = (type: number): boolean => type >= LODGE_SHIELD && type <= LODGE_SHADE;
 /** Step 10a: the types the Kin build from the build bar (the Hut and the four lodges). */
-export const isKinBuilt = (type: number): boolean => type === HUT || isLodge(type);
+export const isKinBuilt = (type: number): boolean => type === HUT || isLodge(type) || type === TOWER;
 /** Step 10a: footprint cells (i, j pairs) of a building type placed on grid point (i, j) facing `facing`. */
 export function typeCells(type: number, i: number, j: number, facing: number): number[] {
-  return isLodge(type) ? squareCells(i, j, LODGE_CELLS) : hutCells(i, j, facing);
+  return isLodge(type) ? squareCells(i, j, LODGE_CELLS) : type === TOWER ? squareCells(i, j, TOWER_CELLS) : hutCells(i, j, facing);
 }
 /** Step 10a: the logs each stage (footings, frame, walls, roof) of a building's current size takes. */
 export function stageWoodRow(type: number, size: number): readonly number[] {
-  return isLodge(type) ? BUILD.lodgeStageWood[type - LODGE_SHIELD] : BUILD.stageWood[size];
+  return isLodge(type) ? BUILD.lodgeStageWood[type - LODGE_SHIELD] : type === TOWER ? BUILD.towerStageWood : BUILD.stageWood[size];
 }
 /** Step 10a: the logs a new building of this type (size) needs in all. */
 export function woodNeedOf(type: number, size: number): number {
-  return isLodge(type) ? BUILD.lodgeWood[type - LODGE_SHIELD] : BUILD.hutWood[size];
+  return isLodge(type) ? BUILD.lodgeWood[type - LODGE_SHIELD] : type === TOWER ? BUILD.towerWood : BUILD.hutWood[size];
 }
 /** Step 10a: the most builders a site of this type takes. */
 /** Step 12b: most builders on a site: by type, and for a Hut by the size it is being built to. */
 export function maxBuildersOf(type: number, size = 0): number {
-  return isLodge(type) ? BUILD.lodgeMaxBuilders : BUILD.hutMaxBuilders[Math.max(0, Math.min(2, size))];
+  return isLodge(type) ? BUILD.lodgeMaxBuilders : type === TOWER ? BUILD.towerMaxBuilders : BUILD.hutMaxBuilders[Math.max(0, Math.min(2, size))];
 }
 
 export const SIZE_SMALL = 0;
@@ -367,7 +370,7 @@ export class Buildings {
     b.village = village;
     b.kin = 1;
     b.woodNeed = woodNeedOf(type, 0);
-    b.levelNeed = isLodge(type) ? BUILD.lodgeLevelWork[type - LODGE_SHIELD] : BUILD.levelWork;
+    b.levelNeed = isLodge(type) ? BUILD.lodgeLevelWork[type - LODGE_SHIELD] : type === TOWER ? BUILD.towerLevelWork : BUILD.levelWork;
     return b;
   }
 
@@ -450,7 +453,7 @@ export class Buildings {
     if (b.progress >= PROGRESS_FULL || b.state === DESTROYED || crew <= 0) return false;
     let s = Math.max(1, stageOf(b.progress));
     if (!this.stageReady(b, s)) return false;
-    const total = (isLodge(b.type) ? BUILD.lodgeWorkTicks[b.type - LODGE_SHIELD] : BUILD.workTicks[b.size]) * 100;
+    const total = (isLodge(b.type) ? BUILD.lodgeWorkTicks[b.type - LODGE_SHIELD] : b.type === TOWER ? BUILD.towerWorkTicks : BUILD.workTicks[b.size]) * 100;
     b.work += BUILD.crewRate[Math.min(crew, BUILD.crewRate.length - 1)];
     let p = Math.min(PROGRESS_FULL, Math.max(1, Math.trunc((b.work * PROGRESS_FULL) / total)));
     while (s < 4 && p >= STAGE_STARTS[s + 1]) {
@@ -522,7 +525,7 @@ export class Buildings {
     const count = c.cells.length / 2;
     const levelPts = deferLevel ? this.levelPlan(face, c.cells, c.levelCm, type, facing) : [];
     if (!deferLevel) this.level(face, c.cells, c.levelCm, type, facing);
-    const size = isLodge(type) ? 0 : clampInt(cmd.size ?? SIZE_SMALL, 0, 2);
+    const size = isLodge(type) || type === TOWER ? 0 : clampInt(cmd.size ?? SIZE_SMALL, 0, 2);
     const progress = clampInt(cmd.progress ?? 0, 0, PROGRESS_FULL);
     const health = clampInt(cmd.health ?? HEALTH_FULL, 1, HEALTH_FULL);
     const b: Building = {

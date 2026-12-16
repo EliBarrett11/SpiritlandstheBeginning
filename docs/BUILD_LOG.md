@@ -4,6 +4,164 @@ Newest entry at the top.
 
 ---
 
+## Step 14a: tidy-ups (2026-12-16, cloud)
+
+**Cloud queue.** First of the 12-hour cloud queue Elliott approved on 2026-12-16 (14a to 15c, each on its own branch stacked on the one before; nothing on main). Built in a cloud container with no real GPU: tests and a software-GPU screenshot only, **no speed run**. Please check F3 on your PC.
+
+**What was built.**
+- **Village life strolls at the plain walk pace (the open 13a gap).** Kin living village life (`ORDER_WANDER`) now top out at 0.87 m/s, each Kin keeping its own ±10 % (`UNIT_RULES.leisureMm`, `topSpeed` in `src/sim/units.ts`). Fetching, going to work and every order are unchanged (brisk 1.39 m/s, run 3.3 m/s). The drawing already picks the `walk` clip below 1.12 m/s, so strollers now play `walk`, not `brisk`.
+- **Shader warm-up at load (`src/render/warmup.ts`).** Before the first frame, `renderer.compileAsync` builds the pipelines of everything in the scene. Hidden and off-screen objects are shown and not culled for the compile only (nothing is drawn), then put back exactly as they were. This is aimed at the first-flight hitches from step 8 (33 ms frames, once a 200 ms one, the first time the camera flies out at night). It does not touch the rare 200 ms frames from 13b: those were shown not to be new shaders. Shadow and post passes still build on first use. Capped at 6 s; skipped on the software GPU; `?warmup=0` turns it off; `window.__warmupMs` says how long it took.
+- **The Spiritcaller's selection ring.** Selecting your Spiritcaller now shows the same ground ring as the Kin, in her tribe's dye, 1.25 × wider (she is taller). `CallerView.rings()` hands the selected Spiritcallers to the Kin view's ring batch (`KinView.extraRings`): no new draw.
+- **Tools:** `npm run shots:queue` (`tools/shots-queue.mjs`), a small shot tool for the queue's steps at 1280 × 720 with long timeouts for the software GPU (`STEP=step-14a ONLY=caller-ring`).
+
+**Tests.**
+- New `test/tidy14a.test.ts` (2): the leisure pace is 0.87 m/s; over 400 ticks of a 40-Kin village, strollers top out within +10 % of 0.87 m/s.
+- Ran while working: `tidy14a`, `speeds13a`, `villageLife`, `kinWork12b`, `evening`, `units`, `world`: all pass.
+- Full `npm test` with `CI=1` (this cloud box is a slow shared machine, so the timed tick tests use their loose CI bound): 38 files, 289 tests, then the 3 timed files: all pass. Without `CI`, `tick10a` fails here on time (worst tick 6-9 ms), as it would on any shared runner.
+
+**Perf.** Not run (no real GPU here). Budget: the warm-up runs at load only; the Spiritcaller ring adds no draw. Elliott: F3 on the first flight from the village to space at night is the check for the warm-up (before: a few 33 ms frames).
+
+**Shots** (`docs/shots/step-14a/`, software GPU, 1280 × 720): `caller-ring.png`, your Spiritcaller selected, close.
+
+**Notes for Elliott.**
+- Strolling is now slower and calmer. Kin walking somewhere with a purpose (fetching wood, going to work) still walk briskly.
+- If the first flight still hitches, `?warmup=0` lets you compare with and without.
+- `GAME_STEP` is `14a`.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 15 | 20 | 5 | 15 | 5 | 60 |
+
+- Wasted time: none to speak of; the software-GPU screenshot takes several minutes to load.
+
+---
+
+## Step 14d: the Watch Tower (2026-12-16, cloud)
+
+**Cloud queue, step 4 of 8** (branch `claude/14d-watch-tower`, on top of 14c). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. **Its look needs your eye** (F3 and a close look at the model).
+
+**What was built.**
+- **Rules (`src/sim/buildings.ts`, `economy.ts`, `units.ts`).** A new building type, `TOWER` (8).
+  - **Plot and cost:** a 2 × 2-cell plot (about 6 m) in any of the 8 facings, 6 wood (1 / 2 / 2 / 1 over the four stages), about 45 s of one Kin's work, at most 6 builders.
+  - **Built like a lodge:** placed from the build bar and built by Kin exactly like the lodges (clearing trees, levelling, fetching wood, stages).
+  - **Sight:** a finished tower sees **45 m** round (16 m while being built).
+  - **Manning it (`postTower`):** right-click your finished tower with warriors selected.
+    - The nearest one climbs to the platform (`Unit.tower`, `Unit.onTower`). The others guard its foot.
+    - It stays up there until it gets any other order.
+    - One warrior a tower: a second order does not put a second one up.
+    - While up, it sees 45 m round from the tower.
+  - Both new unit fields are in the checksum.
+  - The platform's height bonus for attacks waits for combat (11a), which will read `onTower`.
+- **The model (`buildTower` in `src/render/lodgeKit.ts`, R3-6).** Four splayed pine legs on rings of footing stones, X-braced on every side and lashed. A plank platform about 4.6 m up on bearers and joists. A parapet of rails hung with painted hides on three sides, and a ladder up the open front. Finished touches: a dyed banner on a pole at the back corner, feather charms, dyed bands on the front posts. It builds in four stages (footings, legs and braces, the platform, the parapet and ladder) and burns from the deck and hides like the other buildings. Every LOD comes from the same builder.
+- **The warrior on the platform** is drawn standing on the deck (`KinView.perched`).
+- **Interface.**
+  - The build bar's greyed "Lookout" is now the **Watch Tower** button (6 wood).
+  - Placing, the tooltip and its panel (building stages; once finished, who stands on it or how to man it) follow the lodges'.
+  - Picking uses a box fitted to the tower.
+  - The ground round its foot is trampled.
+- Tool hooks: `__game.tower.place(v)`, `.man(v)`, `.info()`.
+
+**Tests.** New `test/tower14d.test.ts` (6):
+- a 2 × 2 plot, 6 wood in four stages;
+- Kin place it and build it to the end with wood from the pile;
+- a finished tower sees every point 38–42 m round it;
+- a warrior sent to it climbs to the platform and sees from there, and a move order brings it down;
+- a second order to a manned tower puts no second warrior up;
+- the model has its parts, fits its plot and stands over 5.5 m.
+
+The kit tests (`hutKit`, sunk footings, no floating parts), `buildings`, `lodges10a`, `buildingPick`, `huts9b`, `warriors`, `training10b` and `sim-purity` pass. Full `npm test`: see below.
+
+**Perf.** Not run (no real GPU). One more model in the kit (4 LODs), drawn like the lodges.
+
+**Shots** (`docs/shots/step-14d/`, software GPU, 1280 × 720): `tower.png` (close, with a Shieldbearer on it), `tower-sight.png` (from 120 m: the 45 m circle of sight in the fog).
+
+**Notes for Elliott.**
+- **Please look at the tower close up.** It is built from the same kit as the lodges; R3-6 was the guide.
+- **Only warriors can man it** (Kin cannot). Say if Kin should be able to keep watch too.
+- The height bonus for a warrior on it comes with combat.
+- `GAME_STEP` is `14d`.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 20 | 70 | 15 | 25 | 5 | 135 |
+
+- Wasted time: none to speak of.
+
+---
+
+## Step 14c: sight and the fog of war (2026-12-16, cloud)
+
+**Cloud queue, step 3 of 8** (branch `claude/14c-sight-and-fog`, on top of 14b). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Please check F3.
+
+**What was built.**
+- **Sight in the rules (`src/sim/vision.ts`, integer, deterministic).** Each tribe sees the grid points (about 3 m apart) near its people and buildings. Sight floods over the point graph from each one's point out to its radius: straight-line distance, so hills do not block (no line of sight yet). What a tribe has ever seen stays **explored**. Sight radii:
+
+  | who | sight |
+  |---|---|
+  | Kin | 18 m |
+  | warriors | 22 m |
+  | Spiritcaller | 30 m |
+  | Hut, Campfire, woodpile | 16 m |
+  | lodges | 18 m |
+  | Spirit Circle | 26 m |
+
+  - Wanderers and the dead do not see.
+  - One tribe is redone a tick in turn (each every 4 ticks, 0.4 s), so the cost is spread. Two people on the same point with the same sight flood once.
+  - Measured on this cloud box: **0.57 ms** for the worst pass with 352 eyes (13,000 points). The speed-test PC should be well under that.
+  - `World.vision` (`sees(tribe, point)`, `knows(tribe, point)`), `World.eyes()`. Sight is worked out from the world, so it is not in the checksum. No rule reads it yet; the computer rival (15a) will.
+- **The fog on screen (`src/render/fogMap.ts`, `src/render/post.ts`).**
+  - A small cube map (128 texels a face, about 2.5 m each) is painted from your tribe's sight whenever it changes. Each texel's nearest grid point is found once at load, so a repaint is one look-up per texel.
+  - The post pass finds each pixel's ground point from the depth prepass and darkens it by the map:
+    - **seen now:** as it is;
+    - **explored:** darker (42 %) and greyer;
+    - **never seen:** almost black (4.5 %).
+  - The sky is left alone. Bloom from fires in the fog is dimmed the same way, so no glow gives away what you cannot see.
+  - Registered in the budget as `Fog` (target 0.4 ms).
+- **Enemies you cannot see are hidden.** People and Spiritcallers of other tribes, and Wanderers, are not drawn and cannot be clicked unless your tribe sees them now (`KinView.hidden`, `CallerView.hidden`).
+- **The minimap follows the fog.**
+  - Its ground is dimmed the same way (seen, explored, never seen).
+  - Enemy dots show only when seen.
+  - Rival villages and their buildings show once their ground has been explored.
+- **When it is on.** Fog is on in matches (the normal start). It is off in `?start=showcase` (the older tools' village) and in the viewers. `?fog=0` turns it off.
+
+**Tests.**
+- New `test/vision14c.test.ts` (5):
+  - a tribe sees its own village and not a rival's;
+  - sight reaches about its radius and no further;
+  - land seen stays explored after the people leave, and what is seen now follows them;
+  - two worlds see the same;
+  - a pass for about 350 people is cheap (measured; loose bound with `CI`).
+- New `test/fog14c.test.ts` (1): the fog map's texel layout matches the terrain's cube maps (`texelDir` is the inverse of `cubeTexel` on every face).
+- `sim-purity` passes (the new rules file is pure).
+- Full `npm test` with `CI=1`: see the result line below.
+
+**Perf.** Not run (no real GPU). The new GPU work is one cube look-up a pixel in the post pass. Elliott: F3 at closest, mid and planet zoom with `Fog` in the budget list is the check.
+
+**Shots** (`docs/shots/step-14c/`, software GPU, 1280 × 720):
+- `fog-high.png`: 220 m over village 0. The explored land round the village, the rest dark, and the minimap the same.
+- `fog-edge.png`: 70 m up at the village edge. Seen, then explored-grey, then black.
+
+**Notes for Elliott.**
+- **Hills do not block sight yet.** Line of sight would cost more; say if you want it.
+- **The darkness levels** (42 % for explored, 4.5 % for never seen) are two numbers in `post.ts`.
+- **Watch Tower (14d)** sees much further, and a warrior posted on it does too.
+- **Trees and grass are cut-out cards that the depth prepass leaves out.** They take the fog of the ground behind them, which only shows right at the edge of sight.
+- `GAME_STEP` is `14c`.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 20 | 55 | 10 | 25 | 5 | 115 |
+
+- Wasted time: a git worktree took a few minutes to check out (the repo is about 3 GB of art and textures).
+
+---
+
 ## Step 11a: first fights (2026-12-16, written on the cloud machine, on branch `claude/project-thread-hsiqty`)
 
 **Not on main yet.** Built from the cloud while Elliott was out; he reviews it and pushes it to main himself. No perf run here (no GPU): Elliott checks F3 on his PC.

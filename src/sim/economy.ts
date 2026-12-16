@@ -92,6 +92,15 @@ export const BUILD = {
   lodgeWorkTicks: [600, 600, 600, 600] as const,
   lodgeLevelWork: [240, 240, 240, 320] as const,
   lodgeMaxBuilders: 8,
+  /**
+   * Step 14d: the Watch Tower (BUILDING type 8, 2 x 2 cells): wood, its split over the four stages (footings, legs and
+   * braces, the platform, the parapet and ladder), one Kin's work (about 45 s), levelling, and at most this many builders.
+   */
+  towerWood: 6,
+  towerStageWood: [1, 2, 2, 1] as const,
+  towerWorkTicks: 450,
+  towerLevelWork: 160,
+  towerMaxBuilders: 6,
   /** Step 10a: the Shade lodge's pit: its middle points sink this far (cm) below the plot, the ramp to its door half that. */
   shadeDigCm: 100,
   /** Builders sent when a plot is placed with none of your Kin selected (the nearest idle ones). */

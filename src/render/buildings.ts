@@ -345,6 +345,8 @@ function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; 
   if (s.type === SITEPILE_T) return [{ model: MODEL.sitepile, p: s.shownP, down: false }];
   // Step 10a: the four lodges (rules types 4-7) in one size, built by stages like a Hut.
   if (isLodgeT(s.type)) return [{ model: MODEL.shield + (s.type! - 4), p: s.shownP, down: false }];
+  // Step 14d: the Watch Tower (rules type 8), one size.
+  if (s.type === 8) return [{ model: MODEL.tower, p: s.shownP, down: false }];
   return hutDraws(s.shownSize, s.fromSize, s.shownP);
 }
 

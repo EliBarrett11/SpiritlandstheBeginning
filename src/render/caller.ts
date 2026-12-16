@@ -347,6 +347,8 @@ export class CallerView {
   readonly lightGroup = new THREE.Group();
   readonly manifest: CallerManifest;
   readonly callers = new Map<number, Caller>();
+  /** Step 14c: Spiritcallers in the fog of war (not drawn, not clickable). */
+  readonly hidden = new Set<number>();
   /** Render-only tribe overrides (debug key T cycles the mask and dye). */
   readonly tribeOf = new Map<number, number>();
   readonly lights: THREE.PointLight[] = [];
@@ -469,6 +471,7 @@ export class CallerView {
     let drawn = 0;
     for (const c of this.callers.values()) {
       if (V.full) break;
+      if (this.hidden.has(c.id)) continue;
       const st = c.ust === DEAD ? 'dead' : c.ust === DROWNED ? 'drowned' : c.ust !== ALIVE ? 'down' : 'alive';
       const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: c.act?.name ?? null });
       if (clip !== c.pc) {
@@ -972,10 +975,17 @@ export class CallerView {
   }
 
   /** Screen positions of the callers (for selection). */
+  /** Step 14a: selection rings for the selected Spiritcallers (a little wider than a Kin's: she is taller). */
+  rings(selected: ReadonlySet<number>): { feet: THREE.Vector3; dir: THREE.Vector3; tribe: number; scale: number }[] {
+    const out: { feet: THREE.Vector3; dir: THREE.Vector3; tribe: number; scale: number }[] = [];
+    for (const c of this.callers.values()) if (selected.has(c.id)) out.push({ feet: c.feet, dir: c.dir, tribe: this.tribeOf.get(c.id) ?? c.tribe, scale: 1.25 });
+    return out;
+  }
+
   screenPositions(camera: THREE.Camera, w: number, h: number): { id: number; x: number; y: number; feet: number[]; ph: number }[] {
     const out: { id: number; x: number; y: number; feet: number[]; ph: number }[] = [];
     for (const c of this.callers.values()) {
-      if (c.id < 0) continue;
+      if (c.id < 0 || this.hidden.has(c.id)) continue;
       const p = c.feet.clone().addScaledVector(c.dir, 0.9 * (this.people ? SPIRIT_SCALE : 1)).project(camera);
       if (p.z > 1) continue;
       const t = c.feet.clone().addScaledVector(c.dir, 1.8).project(camera);

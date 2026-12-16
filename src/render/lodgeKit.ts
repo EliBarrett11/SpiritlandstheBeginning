@@ -927,3 +927,126 @@ export function buildShadeLodge(L: LodOpts, seed: number): HutModel {
   }
   return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke: [], flames: flamesOn(R, 40, seed, ignite), hearth: [0, fy + 1.0, SH.doorZ + 0.9] };
 }
+
+// ---------------------------------------------------------------- step 14d: the Watch Tower
+
+/** Watch Tower: the platform's height and half width, the legs' foot and top half spread (local m, 2 x 2-cell plot). */
+export const TW = { deck: 4.6, half: 1.35, foot: 1.75, top: 1.2, rail: 1.05 } as const;
+
+/**
+ * Step 14d: the Watch Tower (R3-6): four splayed log legs on footing stones, X-braced and lashed, a plank platform
+ * about 4.6 m up with a parapet of posts and rails hung with painted hides, a ladder up the front, a dyed banner on a
+ * pole at one corner. Stages: footings 0-20 %, legs and braces 20-50 %, the platform 50-75 %, the parapet and ladder
+ * 75-100 %, finishing touches (banner, charms) after. The warrior posted on it stands on the deck (y = TW.deck).
+ */
+export function buildTower(L: LodOpts, seed: number): HutModel {
+  const parts: PartInfo[] = [];
+  const O = new Builder(parts), C = new Builder(parts), D = new Builder(parts);
+  const r = rng(seed);
+  const { deck, half, foot, top, rail } = TW;
+  plotStakes(O, L, seed, [[-2.8, 0, -2.8], [-2.8, 0, 2.8], [2.8, 0, 2.8], [2.8, 0, -2.8]]);
+  const corners: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  // Footings (0 - 20 %): a ring of stones round each leg's foot.
+  corners.forEach(([sx, sz], k) => {
+    O.begin(`footing stones ${k}`, { layer: KL.stone, kind: KIND.solid, tIn: 0.03 + 0.035 * k, grounded: true, sink: 0.1 });
+    for (let q = 0; q < (L.lod >= 2 ? 2 : 4); q++) {
+      const a = (q / 4) * Math.PI * 2 + r() * 0.6;
+      stone(O, [sx * foot + Math.cos(a) * 0.36, -0.02, sz * foot + Math.sin(a) * 0.36], 0.2 + r() * 0.08, 0.15 + r() * 0.06, 0.18 + r() * 0.08, seed + 10 + k * 4 + q, L.lod >= 2 ? 0 : 1, r() * 3);
+    }
+  });
+  // Legs (20 - 38 %): four splayed logs from the footings to above the deck (the parapet's corner posts).
+  const legAt = (sx: number, sz: number, y: number): V3 => {
+    const t = y / deck;
+    const s = foot + (top - foot) * t;
+    return [sx * s, y, sz * s];
+  };
+  corners.forEach(([sx, sz], k) => {
+    O.begin(`leg ${k}`, { layer: KL.pinebark, kind: KIND.solid, tIn: 0.21 + 0.04 * k, grounded: true, sink: 0.3, tint: [0.9, 0.84, 0.76] });
+    pole(O, legAt(sx, sz, -0.3), legAt(sx, sz, deck + rail + 0.15), 0.17, 0.12, seed + 20 + k, L.sides, L.lod >= 2 ? 3 : 5, 0.025, true);
+  });
+  // Braces (38 - 50 %): an X on each side at two heights, lashed where they cross the legs.
+  const sides: [number, number][] = [[0, 1], [1, 2], [2, 3], [3, 0]];
+  sides.forEach(([a, b], k) => {
+    for (const [y0, y1] of [[0.45, 2.35], [2.35, 4.25]]) {
+      const [ax, az] = corners[a], [bx, bz] = corners[b];
+      O.begin(`brace ${k}`, { layer: KL.wood, kind: KIND.solid, tIn: 0.38 + 0.015 * k + (y0 > 1 ? 0.05 : 0), tint: [0.88, 0.8, 0.72] });
+      pole(O, legAt(ax, az, y0), legAt(bx, bz, y1), 0.075, 0.07, seed + 40 + k * 3 + y0, Math.max(3, L.sides - 1), 3, 0.03);
+      pole(O, legAt(bx, bz, y0), legAt(ax, az, y1), 0.075, 0.07, seed + 41 + k * 3 + y0, Math.max(3, L.sides - 1), 3, 0.03);
+      if (L.lod <= 1) {
+        O.begin(`brace lashing ${k}`, { layer: KL.rope, kind: KIND.solid, tIn: 0.48 });
+        for (const [c, y] of [[a, y0], [b, y1], [b, y0], [a, y1]] as const) lashing(O, legAt(corners[c][0], corners[c][1], y), [0, 1, 0], 0.16, 0.16, L.sides + 1);
+      }
+    }
+  });
+  // Platform (50 - 75 %): two bearers, joists across, then planks (split logs) laid side by side.
+  for (const s of [-1, 1]) {
+    O.begin('deck bearer', { layer: KL.wood, kind: KIND.solid, tIn: 0.51 });
+    pole(O, [-half - 0.25, deck - 0.2, s * (half - 0.05)], [half + 0.25, deck - 0.2, s * (half - 0.05)], 0.12, 0.11, seed + 60 + s, L.sides, 3, 0.02);
+  }
+  const nJ = L.lod >= 2 ? 3 : 5;
+  for (let k = 0; k < nJ; k++) {
+    const x = -half + 0.1 + ((2 * half - 0.2) * k) / (nJ - 1);
+    O.begin('deck joist', { layer: KL.wood, kind: KIND.solid, tIn: 0.55 + 0.01 * k });
+    pole(O, [x, deck - 0.08, -half - 0.2], [x, deck - 0.08, half + 0.2], 0.07, 0.065, seed + 70 + k, Math.max(3, L.sides - 1), 2, 0.02);
+  }
+  const nP = L.lod >= 2 ? 8 : 15;
+  for (let k = 0; k < nP; k++) {
+    const z = -half + ((2 * half) * (k + 0.5)) / nP;
+    O.begin(`deck plank ${k}`, { layer: KL.pinebark, kind: KIND.solid, tIn: 0.6 + (0.14 * k) / nP, tint: [0.78 + r() * 0.1, 0.7 + r() * 0.08, 0.6] });
+    const w = (2 * half) / nP * 0.55;
+    tube(O, [[-half - 0.1 - r() * 0.1, deck, z], [0, deck + 0.01, z], [half + 0.1 + r() * 0.1, deck, z]], [w, w, w], 4, [0, deck, z], true, 1, 0.05, seed + 80 + k);
+  }
+  // Parapet and ladder (75 - 100 %): rails between the corner posts at two heights, painted hides on three sides,
+  // a ladder up the front with lashed rungs.
+  corners.forEach(([ax, az], k) => {
+    const [bx, bz] = corners[(k + 1) % 4];
+    for (const y of [deck + 0.5, deck + rail]) {
+      O.begin(`parapet rail ${k}`, { layer: KL.wood, kind: KIND.solid, tIn: 0.76 + 0.02 * k + (y > deck + 0.6 ? 0.04 : 0) });
+      pole(O, legAt(ax, az, y), legAt(bx, bz, y), 0.055, 0.05, seed + 100 + k + y, Math.max(3, L.sides - 2), 2, 0.02);
+    }
+    // Hides on every side but the ladder's (front, +z).
+    const front = az > 0 && bz > 0;
+    if (!front) {
+      const tl = legAt(ax, az, deck + rail - 0.02), tr = legAt(bx, bz, deck + rail - 0.02);
+      const out: V3 = norm([(ax + bx) / 2, 0, (az + bz) / 2]);
+      C.begin(`parapet hide ${k}`, { layer: KL.hide, kind: KIND.hide, tIn: 0.86 + 0.02 * k, tint: [0.92, 0.84, 0.7] });
+      panel(C, add(tl, mul(out, 0.07)), add(tr, mul(out, 0.07)), rail - 0.15, L.lod >= 2 ? 2 : 4, L.lod >= 2 ? 1 : 2, 0.05, 0.02, seed + 110 + k, out);
+    }
+  });
+  const ladZ0 = foot + 0.75, ladZ1 = half + 0.05;
+  for (const s of [-1, 1]) {
+    O.begin('ladder rail', { layer: KL.wood, kind: KIND.solid, tIn: 0.8, grounded: true, sink: 0.1 });
+    pole(O, [s * 0.32, -0.1, ladZ0], [s * 0.3, deck + 0.7, ladZ1], 0.05, 0.045, seed + 130 + s, Math.max(3, L.sides - 2), 3, 0.015);
+  }
+  const nR = L.lod >= 2 ? 6 : 12;
+  for (let k = 0; k < nR; k++) {
+    const t = (k + 0.6) / (nR + 0.5);
+    const y = -0.1 + (deck + 0.8) * t, z = ladZ0 + (ladZ1 - ladZ0) * t;
+    O.begin('ladder rung', { layer: KL.wood, kind: KIND.solid, tIn: 0.84 + (0.1 * k) / nR });
+    pole(O, [-0.36, y, z], [0.36, y, z], 0.03, 0.03, seed + 140 + k, Math.max(3, L.sides - 3), 1, 0);
+  }
+  // Finished: the banner pole at the back corner with a dyed banner, a few feather charms hanging from the rails.
+  const bp = legAt(-1, -1, deck + rail + 0.1);
+  O.begin('banner pole', { layer: KL.wood, kind: KIND.solid, tIn: 1.0 });
+  pole(O, add(bp, [0.1, -1.2, 0.1]), add(bp, [0.1, 2.1, 0.1]), 0.04, 0.03, seed + 150, Math.max(3, L.sides - 2), 3, 0.02);
+  C.begin('banner', { layer: KL.hide, kind: KIND.cloth, tIn: 1.01 });
+  panel(C, add(bp, [0.14, 2.0, 0.1]), add(bp, [0.95, 2.0, 0.55]), 1.3, 3, L.lod >= 2 ? 2 : 4, 0.05, 0.15, seed + 151, norm([0.5, 0, -0.85]));
+  if (L.lod <= 1) {
+    for (let k = 0; k < 3; k++) {
+      const p = legAt([-1, 1, 1][k], [1, -1, 1][k], deck + 0.48);
+      feathers(C, add(p, [0, -0.05, 0]), 2, 0.22, seed + 160 + k, L, 1.02);
+    }
+    clothBand(C, legAt(1, 1, deck + rail + 0.05), [0, 1, 0], 0.14, 0.12, L.sides + 1, 1.01);
+    clothBand(C, legAt(-1, 1, deck + rail + 0.05), [0, 1, 0], 0.14, 0.12, L.sides + 1, 1.01);
+  }
+  // Ground: a trampled ring round the foot of the tower.
+  trample(D, L, seed, 0, 0.6, 2.6, 2.9, 0.8);
+  // Flames when it burns: on the hides and the deck.
+  const flames: { p: V3; spread: number }[] = [];
+  for (let k = 0; k < 24; k++) {
+    const a = r() * Math.PI * 2, s = r();
+    const y = deck + (r() < 0.5 ? 0.1 : 0.3 + r() * 0.7);
+    flames.push({ p: [Math.cos(a) * half * s, y, Math.sin(a) * half * s], spread: Math.min(1, s * 0.6 + r() * 0.4) });
+  }
+  return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke: [], flames, hearth: [0, deck + 0.5, 0] };
+}

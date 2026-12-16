@@ -830,6 +830,12 @@ export class KinView {
   private readonly chopPl: Placement[] = [];
   private readonly strokes = new Map<string, number[]>();
   readonly selected = new Set<number>();
+  /** Step 14d: people standing on a Watch Tower's platform: drawn there (the tower's middle, at the deck's height). */
+  readonly perched = new Map<number, { dir: THREE.Vector3; groundM: number }>();
+  /** Step 14c: people in the fog of war (enemies the player cannot see): not drawn, not clickable. */
+  readonly hidden = new Set<number>();
+  /** Step 14a: other selected people drawn elsewhere (the Spiritcallers), ringed with the Kin each frame. */
+  extraRings: readonly { feet: THREE.Vector3; dir: THREE.Vector3; tribe: number; scale: number }[] = [];
   /** Step 9a: whether a tree (index) lies fallen (set by main from the rules' wood state). */
   treeFallen: (t: number) => boolean = () => false;
   /** Stats for the overlay: people per level, draws, triangles, CPU ms. */
@@ -1161,7 +1167,11 @@ export class KinView {
     let tFire = 0;
     this.ragdolls = 0;
     for (const p of list) {
-      p.groundM = this.ground(p.dir.x, p.dir.y, p.dir.z);
+      const perch = this.perched.get(p.id);
+      if (perch) {
+        p.dir.copy(perch.dir);
+        p.groundM = perch.groundM;
+      } else p.groundM = this.ground(p.dir.x, p.dir.y, p.dir.z);
       this.chopStance(p, dt);
       p.feet.copy(p.dir).multiplyScalar(R + p.groundM);
       this.animate(p, dt);
@@ -1224,6 +1234,7 @@ export class KinView {
       this.newMs = { crowd: 0, props: 0 };
     }
     for (const p of list) {
+      if (this.hidden.has(p.id)) continue;
       const d = dist.get(p) as number;
       // Level and cross-fade.
       let lod = 3;
@@ -1320,6 +1331,13 @@ export class KinView {
     this.standIns.count = nStand;
     this.standIns.instanceMatrix.needsUpdate = true;
     if (this.standIns.instanceColor) this.standIns.instanceColor.needsUpdate = true;
+    for (const e of this.extraRings) {
+      if (nRing >= CAP) break;
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), e.dir);
+      new THREE.Matrix4().compose(e.feet.clone().addScaledVector(e.dir, 0.04), q, new THREE.Vector3(e.scale, 1, e.scale)).toArray(ringM, nRing * 16);
+      this.rings.setColorAt(nRing, col.set(TRIBE_DYES[e.tribe]).lerp(new THREE.Color(1, 0.96, 0.85), 0.3).multiplyScalar(1.9));
+      nRing++;
+    }
     this.rings.count = nRing;
     this.rings.instanceMatrix.needsUpdate = true;
     if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;
@@ -2708,7 +2726,7 @@ export class KinView {
     const out: { id: number; x: number; y: number; feet: number[]; ph: number }[] = [];
     const v = new THREE.Vector3(), t = new THREE.Vector3();
     for (const p of this.people.values()) {
-      if (p.id < 0) continue;
+      if (p.id < 0 || this.hidden.has(p.id)) continue;
       v.copy(p.dir).multiplyScalar(R + p.groundM + 0.9).project(camera);
       if (v.z > 1) continue;
       // 13a-fix: the person's height on screen (px), for a click that must be on the person itself.

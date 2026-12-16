@@ -48,7 +48,7 @@ import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
 import { LAND, SPELL_COUNT, SPELLS, Spells } from './spells';
-import { WOODPILE, isKinBuilt, isLodge, maxBuildersOf, LODGE_SHIELD } from './buildings';
+import { WOODPILE, isKinBuilt, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER } from './buildings';
 
 const N = GRID_N;
 const R = SPHERE_UNITS;
@@ -215,6 +215,9 @@ export const UNIT_RULES = {
    *  brisk walk clip), each Kin within +-10 % (strollVar per cent). */
   stroll: unitsFromMm(139),
   strollVar: 10,
+  /** Step 14a: village life (ORDER_WANDER, no task) strolls at the plain walk clip's pace, 0.87 m/s: each Kin's own
+   *  brisk speed x leisureMm / 139 (so the +-10 % spread is kept). Fetching and going to work stay brisk. */
+  leisureMm: 87,
   /** Body radius 0.3 m. */
   bodyR: unitsFromCm(30),
   /** Speed change per tick (full speed in 0.4 s). */
@@ -386,6 +389,8 @@ export type UnitCommand =
   | { readonly kind: 'attack'; readonly ids: readonly number[]; readonly dummy?: number; readonly unit?: number; readonly building?: number }
   | { readonly kind: 'attackMove'; readonly ids: readonly number[]; readonly target: readonly [number, number, number] }
   | { readonly kind: 'guard'; readonly ids: readonly number[]; readonly target: readonly [number, number, number] }
+  /** Step 14d: warriors sent to man a finished Watch Tower: the nearest climbs to its platform, the rest guard its foot. */
+  | { readonly kind: 'postTower'; readonly ids: readonly number[]; readonly tower: number }
   | { readonly kind: 'holdGround'; readonly ids: readonly number[]; readonly on: boolean }
   /** Step 10b: Shades sneak (1.8 m/s) or not. */
   | { readonly kind: 'sneak'; readonly ids: readonly number[]; readonly on: boolean }
@@ -407,7 +412,7 @@ export type UnitCommand =
   /** Step 11a, debug: a test army (warriors of a role, ROLE_KIN for Kin) for a village, standing round a point. */
   | { readonly kind: 'spawnArmy'; readonly village: number; readonly role: number; readonly count: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy']);
 
 /** Step 9b: where a Hut site's builders work, where its wood is put down and its door (sphere points), and its village. */
 export interface SiteInfo {
@@ -546,6 +551,9 @@ export interface Unit {
   readonly guard: [number, number, number];
   /** Stand ground: never moves by itself. */
   hold: boolean;
+  /** Step 14d: the Watch Tower it was sent to man (building id, 0 none), and whether it stands on the platform now. */
+  tower: number;
+  onTower: boolean;
   /** The dummy it attacks (id, 0 none). */
   dummy: number;
   /** An idle warrior's drill (DRILL_*); a Truthsinger chanting; a Shade sneaking. */
@@ -949,6 +957,7 @@ export class Units {
       lavaReached: (pt, v) => this.lavaReached(pt, v),
       lavaCooled: (pts) => { for (const pt of pts) this.paths.setHot(pt, false); },
       manaCounts: (v) => this.manaCounts(v),
+      quake: (at, r) => this.quake(at, r),
     }, this.terrain.villages.length);
     for (let v = 0; v < this.terrain.villages.length; v++) {
       this.busy.push(1); // step 12b: Kin work on their own, on by default
@@ -1457,7 +1466,7 @@ export class Units {
       eve: EVE_NONE, seat: -1, hutId: 0,
       path: null, pathI: 0, pend: null, pendRev: -1, job: JOB_NONE, tree: -1, slot: -1, work: 0, groundId: 0, log: 0,
       site: 0, homeId: 0, dest: 0, moveIn: 0, born: -1, anchor: [0, 0, 0], queue: [],
-      lodge: 0, inside: false, post: [p[0], p[1], p[2]], guard: [0, 0, 0], hold: false, dummy: 0, drill: DRILL_NONE, chant: false, sneak: false,
+      lodge: 0, inside: false, post: [p[0], p[1], p[2]], guard: [0, 0, 0], hold: false, tower: 0, onTower: false, dummy: 0, drill: DRILL_NONE, chant: false, sneak: false,
       spell: -1, castAt: [0, 0, 0], castTick: -1, self: 0, carrier: 0, forSite: 0, stall: 0, stallP: [0, 0, 0],
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
       chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, douse: 0,
@@ -1655,6 +1664,7 @@ export class Units {
       case 'attack':
       case 'attackMove':
       case 'guard':
+      case 'postTower':
       case 'holdGround':
       case 'sneak':
       case 'placeDummy':
@@ -3314,10 +3324,10 @@ export class Units {
     u.post[0] = p[0]; u.post[1] = p[1]; u.post[2] = p[2];
   }
 
-  /** Top speed on an order: Kin 3.3 m/s, warriors 3.6 m/s, a sneaking Shade 1.8 m/s; strolling otherwise. */
+  /** Top speed on an order: Kin 3.3 m/s, warriors 3.6 m/s, a sneaking Shade 1.8 m/s; walking somewhere 1.39 m/s; village life 0.87 m/s (14a). */
   private topSpeed(u: Unit): number {
     if (u.sneak) return UNIT_RULES.sneak;
-    if (!u.running) return u.strollSpeed;
+    if (!u.running) return u.order === ORDER_WANDER ? Math.trunc((u.strollSpeed * UNIT_RULES.leisureMm) / 139) : u.strollSpeed;
     // Step 11a: a disguised Shade moves at Kin speed.
     return isWarrior(u) && u.disguisedAs < 0 ? UNIT_RULES.warWalk : UNIT_RULES.walk;
   }
@@ -3352,6 +3362,11 @@ export class Units {
   }
 
   /** The warriors among some ids (alive, of any village). */
+  /** Step 14d: a finished, standing Watch Tower. */
+  towerReady(b: Building): boolean {
+    return b.type === TOWER && b.progress >= PROGRESS_FULL && b.state !== DESTROYED;
+  }
+
   private warriorsOf(ids: readonly number[]): Unit[] {
     return ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && isWarrior(u));
   }
@@ -3431,6 +3446,23 @@ export class Units {
           this.warOrder(u, ORDER_GUARD);
           const g = this.spotNear(t, k, 130);
           u.guard[0] = g[0]; u.guard[1] = g[1]; u.guard[2] = g[2];
+          this.setPost(u, g);
+        });
+        break;
+      }
+      case 'postTower': {
+        const b = this.building(cmd.tower);
+        if (!b || !this.towerReady(b)) return;
+        const door = this.info(b).door;
+        const us = this.warriorsOf(cmd.ids);
+        us.sort((a, z) => dist2(a.p, door) - dist2(z.p, door) || a.id - z.id);
+        const manned = this.list.some((w) => w.tower === b.id && w.state === ALIVE && w.order === ORDER_GUARD && !us.includes(w));
+        us.forEach((u, k) => {
+          this.warOrder(u, ORDER_GUARD);
+          const up = k === 0 && !manned;
+          const g = up ? door : this.spotNear(door, k, 130);
+          u.guard[0] = g[0]; u.guard[1] = g[1]; u.guard[2] = g[2];
+          u.tower = up ? b.id : 0;
           this.setPost(u, g);
         });
         break;
@@ -3727,6 +3759,13 @@ export class Units {
     }
     const night = inWindow(this.clock.s, CLOCK.homeFire, CLOCK.dawn);
     for (const u of this.list) {
+      // Step 14d: a warrior sent to a tower stands on its platform once at its door (until any other order).
+      if (u.tower && (u.state !== ALIVE || u.order !== ORDER_GUARD)) u.tower = 0;
+      if (u.tower) {
+        const b = this.building(u.tower);
+        if (!b || !this.towerReady(b)) u.tower = 0;
+      }
+      u.onTower = u.tower > 0 && dist2(u.p, u.guard) <= unitsFromCm(80) * unitsFromCm(80);
       if (u.state !== ALIVE || !isWarrior(u) || u.inside) continue;
       // Step 11a: fighting enemies, listening to a chant or setting a fire: fightTick has it.
       if (u.foeU || u.foeB || u.fireB || u.listen) continue;
@@ -3998,6 +4037,36 @@ export class Units {
       u.from[0] = u.p[0]; u.from[1] = u.p[1]; u.from[2] = u.p[2];
       const l = onSphere([u.p[0] + Math.trunc((dir[0] * fly) / Q), u.p[1] + Math.trunc((dir[1] * fly) / Q), u.p[2] + Math.trunc((dir[2] * fly) / Q)]);
       u.land[0] = l[0]; u.land[1] = l[1]; u.land[2] = l[2];
+    }
+  }
+
+  /**
+   * Step 14e: an Earthshake knocks everyone standing within r of `at` off their feet (they drop what they were doing
+   * and get up after UNIT_RULES.downTicks). Friend and foe alike.
+   */
+  private quake(at: readonly number[], r: number): void {
+    for (const u of this.list) {
+      if (u.state !== ALIVE || dist2(u.p, at) >= r * r) continue;
+      this.clearWork(u, true);
+      this.leaveLife(u);
+      this.stopAct(u);
+      if (u.order === ORDER_CAST) this.endCast(u);
+      // Step 11a: a chant stops, a listener wakes; a fighter gets up still fighting (as after a knock-down).
+      if (u.chant && u.role === ROLE_SINGER) this.stopChant(u);
+      u.listen = 0;
+      u.listenT = 0;
+      u.knock = 0;
+      u.fallCm = 0;
+      u.downN = UNIT_RULES.downTicks;
+      if (!(u.foeU || u.foeB)) u.order = ORDER_NONE;
+      u.running = false;
+      u.walking = false;
+      this.unwait(u);
+      u.path = null;
+      this.setTarget(u, u.p);
+      u.speed = 0;
+      u.state = DOWN;
+      u.stateT = UNIT_RULES.downTicks;
     }
   }
 
@@ -5259,6 +5328,13 @@ export class Units {
     }
     // Step 7c: a unit that ends the tick in deep water (pushed there, or the ground changed under it) drowns.
     for (const u of list) if ((u.state === ALIVE || u.state === DOWN) && this.deep(u.p, u.point)) this.drown(u);
+    // Step 14e: a unit on live mire is swallowed (it drowns in the mud), and that patch of mud is spent.
+    if (this.spells.mirePts.length)
+      for (const u of list)
+        if ((u.state === ALIVE || u.state === DOWN) && this.spells.mireAt(u.point)) {
+          this.spells.spendMire(u.point);
+          this.drown(u);
+        }
     if (this.ringsToFix.size) this.fixRings();
     this.tickNo++;
     this.version++;
@@ -6010,7 +6086,7 @@ export class Units {
       mix(u.job); mix(u.tree); mix(u.slot); mix(u.work); mix(u.log); mix(u.groundId); mix(u.queue.length);
       mix(u.site); mix(u.homeId); mix(u.dest); mix(u.moveIn); mix(u.born);
       mix(u.path ? u.pathI : -1); mix(u.path ? u.path.length : -1); mix(u.pend ? u.pend.id : 0);
-      mix(u.lodge); mix(u.inside ? 1 : 0); mix(u.hold ? 1 : 0); mix(u.dummy); mix(u.drill); mix(u.chant ? 1 : 0); mix(u.sneak ? 1 : 0); mix(u.walking ? 1 : 0);
+      mix(u.lodge); mix(u.inside ? 1 : 0); mix(u.hold ? 1 : 0); mix(u.tower); mix(u.onTower ? 1 : 0); mix(u.dummy); mix(u.drill); mix(u.chant ? 1 : 0); mix(u.sneak ? 1 : 0); mix(u.walking ? 1 : 0);
       mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]); mix(u.guard[0]); mix(u.nextSwing);
       mix(u.spell); mix(u.castTick);
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);

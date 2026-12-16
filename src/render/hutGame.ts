@@ -10,7 +10,7 @@ import { TICKS_PER_SECOND } from '../sim/world';
 import { hutLit } from '../sim/dayClock';
 import { GRID_N } from '../sim/planetConstants';
 import { hutFrame, hutScale, lodgeScale } from './hutFrame';
-import { isLodge, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, typeCells } from '../sim/buildings';
+import { isKinBuilt, isLodge, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, TOWER, typeCells } from '../sim/buildings';
 import { SITEPILE_T } from './buildings';
 export { findHutSpot, hutFrame, spawnHuts } from './hutFrame';
 import type { HutTarget } from './buildings';
@@ -77,7 +77,7 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
       t.use = 0;
     }
     // Step 9b: a Hut site's logs lie in a heap beside the plot (the rules' drop point), as many as are on site.
-    if ((b.type === HUT || isLodge(b.type)) && b.state !== DESTROYED && (b.kin > 0 || b.siteWood > 0) && ground) {
+    if (isKinBuilt(b.type) && b.state !== DESTROYED && (b.kin > 0 || b.siteWood > 0) && ground) {
       const p = sitePileAt(world, b);
       out.push({
         key: -b.id - 1, type: SITEPILE_T, dir: p, fwd, levelM: ground(p[0], p[1], p[2]), size: 0, fromSize: -1,
@@ -112,6 +112,7 @@ export function hutSites(world: World): Float32Array {
     // Step 8: the Campfire's worn ground reaches over its dance ground; the Circle's fills its ring.
     // Step 10a: the lodges' worn ground fills their plots; the Shade lodge's is faint (the grass hides it).
     const [hw, hl] = b.type === CAMPFIRE ? [4.6, 7.5] : b.type === CIRCLE ? [5.2, 5.2] : b.type === WOODPILE ? [3.8, 2.9]
+      : b.type === TOWER ? [2.9, 2.9]
       : b.type === LODGE_SHIELD ? [4.6, 4.6] : b.type === LODGE_EMBER || b.type === LODGE_TRUTH ? [4.4, 4.4] : b.type === LODGE_SHADE ? [3.6, 3.6]
       : large ? [3.2, 6.2] : [3.0, 5.6];
     const strength = b.type === LODGE_SHADE ? 0.15 : 1;
