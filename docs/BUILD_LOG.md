@@ -16,7 +16,8 @@ Newest entry at the top.
 
 **Tests.**
 - New `test/tidy14a.test.ts` (2): the leisure pace is 0.87 m/s; over 400 ticks of a 40-Kin village, strollers top out within +10 % of 0.87 m/s.
-- Ran while working: `tidy14a`, `speeds13a`, `villageLife`, `kinWork12b`, `evening`, `units`, `world`: all pass. Full `npm test`: see below.
+- Ran while working: `tidy14a`, `speeds13a`, `villageLife`, `kinWork12b`, `evening`, `units`, `world`: all pass.
+- Full `npm test` with `CI=1` (this cloud box is a slow shared machine, so the timed tick tests use their loose CI bound): 38 files, 289 tests, then the 3 timed files: all pass. Without `CI`, `tick10a` fails here on time (worst tick 6-9 ms), as it would on any shared runner.
 
 **Perf.** Not run (no real GPU here). Budget: the warm-up runs at load only; the Spiritcaller ring adds no draw. Elliott: F3 on the first flight from the village to space at night is the check for the warm-up (before: a few 33 ms frames).
 
