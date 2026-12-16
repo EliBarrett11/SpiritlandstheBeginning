@@ -1,10 +1,20 @@
 /**
- * Step 15b: the match's screens. The title (the game's name, the rival's difficulty, Begin), the pause menu (Resume,
+ * Step 15b: the match's screens. The title (step 18: the match setup: map with a planet preview, rival, fog, start, speed; Begin), the pause menu (Resume,
  * game speed, Restart, Leave to the title), the end screen (Victory / Defeat / Draw, the match time and each side's
  * tally), and a small chip at the top right (pause, speed, the Spiritcaller's return). Carved dark wood and smoked
  * hide like the rest of the interface; the DOM is touched only when something shown changes.
  */
 import type { SideTally } from '../sim/match';
+import { groundColour } from './minimapMath';
+
+type V = number[];
+const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const unit = (a: readonly number[]): V => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const scale = (a: V, k: number): V => [a[0] * k, a[1] * k, a[2] * k];
+const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/** Metres round the planet between two directions. */
+export const arcM = (a: readonly number[], b: readonly number[]): number => Math.acos(Math.max(-1, Math.min(1, dot(unit(a), unit(b))))) * RADIUS_M;
 
 export const SPEEDS = [1, 2, 4] as const;
 const LEVELS = ['Easy', 'Normal', 'Hard'] as const;
@@ -14,8 +24,46 @@ const LEVEL_TIP = [
   'A hard rival: three lodges, more warriors, raids from about 5 minutes.',
 ];
 
+/** Step 18: the choices made on the setup screen before a match. */
+export interface MatchSetup {
+  /** The map (the planet's seed). */
+  seed: number;
+  /** The rival's difficulty, 0 Easy .. 2 Hard. */
+  level: number;
+  /** The rival's village (1 .. 3). */
+  rival: number;
+  fog: boolean;
+  /** 0 Standard start (12 Kin, 3 Huts, 5 wood), 1 Large (20 Kin, 5 Huts, 20 wood). */
+  start: number;
+  /** Game speed at the start (1, 2 or 4). */
+  speed: number;
+}
+
+/** A map for the preview: ground height (metres) in a direction, and the village centres (unit directions). */
+export interface SetupMap {
+  ground(x: number, y: number, z: number): number;
+  villages: readonly (readonly number[])[];
+  /** Share of the planet above the sea, 0..1. */
+  land: number;
+}
+
+export const START_SIZES = [
+  { name: 'Standard', kin: 12, huts: 3, wood: 5 },
+  { name: 'Large', kin: 20, huts: 5, wood: 20 },
+] as const;
+const MAP_MAX = 9999;
+/** The preview's size (CSS px) and pixel grid. */
+const PREVIEW = 232;
+const PREVIEW_RES = 150;
+/** Planet radius (m) and Kin walking pace (m/s), for the distances shown. */
+const RADIUS_M = 200;
+const KIN_MS = 2.5;
+
 export interface MatchScreenHandlers {
-  begin(level: number): void;
+  /** Begin with these choices (the page may reload for a different map, village, fog or start). */
+  begin(setup: MatchSetup): void;
+  /** The map for a seed (cached by the caller or not; called once per shown seed). */
+  mapOf(seed: number): SetupMap;
   pause(on: boolean): void;
   speed(x: number): void;
   restart(): void;
@@ -54,39 +102,23 @@ export class MatchScreens {
   private readonly chipSpeed: HTMLElement;
   private readonly chipNote: HTMLElement;
   private readonly speedBtns: HTMLButtonElement[] = [];
-  private level = 1;
+  private setup: MatchSetup = { seed: 1, level: 1, rival: 1, fog: true, start: 0, speed: 1 };
+  /** The rival's place by distance (0 nearest), kept when the map changes. */
+  private rivalRank = 0;
+  private readonly maps = new Map<number, SetupMap>();
+  private readonly refresh: (() => void)[] = [];
+  private previewCanvas!: HTMLCanvasElement;
+  private mapInfo!: HTMLElement;
+  private seedLabel!: HTMLElement;
+  private drawTimer = 0;
   private lastChip = '';
   paused = false;
   speedX = 1;
 
   constructor(private readonly h: MatchScreenHandlers) {
-    // ---- title
+    // ---- title: the match setup (step 18)
     this.title = el('div', 'match-screen match-title');
-    const box = el('div', 'match-box hud-wood');
-    box.append(el('div', 'match-name', 'Spiritlands'), el('div', 'match-sub', 'The Beginning'));
-    box.append(el('div', 'match-label', 'Your rival'));
-    const row = el('div', 'match-row');
-    const lv: HTMLButtonElement[] = [];
-    LEVELS.forEach((name, k) => {
-      const b = el('button', 'match-btn', name) as HTMLButtonElement;
-      b.dataset.tip = LEVEL_TIP[k];
-      b.addEventListener('click', () => {
-        this.level = k;
-        lv.forEach((x, j) => x.classList.toggle('on', j === k));
-      });
-      lv.push(b);
-      row.append(b);
-    });
-    lv[this.level].classList.add('on');
-    box.append(row);
-    const go = el('button', 'match-btn match-go', 'Begin') as HTMLButtonElement;
-    go.addEventListener('click', () => {
-      this.title.style.display = 'none';
-      this.h.begin(this.level);
-    });
-    box.append(go);
-    box.append(el('div', 'match-hint', 'Grow your village, train warriors, and drive the rival tribe from the land. F10 pauses; − and = change the game speed.'));
-    this.title.append(box);
+    this.title.append(this.buildSetup());
     this.title.style.display = 'none';
 
     // ---- pause
@@ -146,10 +178,187 @@ export class MatchScreens {
     });
   }
 
-  /** Shows the title (the rules wait until Begin). */
-  showTitle(level: number): void {
-    this.level = level;
+  /** Shows the setup screen with these choices picked (the rules wait until Begin). */
+  showTitle(setup: MatchSetup): void {
+    this.setup = { ...setup };
+    const m = this.map(setup.seed);
+    this.rivalRank = Math.max(0, this.byDistance(m).indexOf(setup.rival));
+    this.refreshAll();
     this.title.style.display = '';
+  }
+
+  private map(seed: number): SetupMap {
+    let m = this.maps.get(seed);
+    if (!m) {
+      m = this.h.mapOf(seed);
+      if (this.maps.size > 8) this.maps.delete(this.maps.keys().next().value as number);
+      this.maps.set(seed, m);
+    }
+    return m;
+  }
+
+  /** Villages 1..n ordered nearest first (from yours, village 0). */
+  private byDistance(m: SetupMap): number[] {
+    const v = m.villages;
+    return v.map((_, k) => k).slice(1).sort((a, b) => arcM(v[0], v[a]) - arcM(v[0], v[b]));
+  }
+
+  private refreshAll(): void {
+    for (const f of this.refresh) f();
+  }
+
+  /** The setup box: a planet preview on the left, the choices on the right, Begin below. */
+  private buildSetup(): HTMLElement {
+    const box = el('div', 'match-box match-setup hud-wood');
+    box.append(el('div', 'match-name', 'Spiritlands'), el('div', 'match-sub', 'The Beginning'));
+    const cols = el('div', 'setup-cols');
+    // Left: the map.
+    const left = el('div', 'setup-map');
+    left.append(el('div', 'match-label', 'The land'));
+    this.previewCanvas = document.createElement('canvas');
+    this.previewCanvas.className = 'setup-preview';
+    this.previewCanvas.width = this.previewCanvas.height = PREVIEW_RES;
+    this.previewCanvas.style.width = this.previewCanvas.style.height = `${PREVIEW}px`;
+    left.append(this.previewCanvas);
+    const pick = el('div', 'match-row setup-seed');
+    const prev = el('button', 'match-btn', '◀') as HTMLButtonElement;
+    prev.dataset.tip = 'The map before';
+    this.seedLabel = el('span', 'setup-seed-name', '');
+    const next = el('button', 'match-btn', '▶') as HTMLButtonElement;
+    next.dataset.tip = 'The next map';
+    const rnd = el('button', 'match-btn', 'Random') as HTMLButtonElement;
+    rnd.dataset.tip = 'Any of 9,999 maps';
+    const setSeed = (seed: number): void => {
+      this.setup.seed = ((seed - 1 + MAP_MAX) % MAP_MAX) + 1;
+      this.seedLabel.textContent = `Map ${this.setup.seed}`;
+      this.mapInfo.textContent = 'Shaping the land…';
+      // The land takes a moment to shape (a third of a second): let the label change first, and skip maps flicked past.
+      clearTimeout(this.drawTimer);
+      this.drawTimer = window.setTimeout(() => this.refreshAll(), 120);
+    };
+    prev.addEventListener('click', () => setSeed(this.setup.seed - 1));
+    next.addEventListener('click', () => setSeed(this.setup.seed + 1));
+    rnd.addEventListener('click', () => setSeed(1 + Math.floor(Math.random() * MAP_MAX)));
+    pick.append(prev, this.seedLabel, next, rnd);
+    left.append(pick);
+    this.mapInfo = el('div', 'setup-info', '');
+    left.append(this.mapInfo);
+    this.refresh.push(() => {
+      const m = this.map(this.setup.seed);
+      const order = this.byDistance(m);
+      this.setup.rival = order[Math.min(this.rivalRank, order.length - 1)] ?? 1;
+      this.seedLabel.textContent = `Map ${this.setup.seed}`;
+      const d = arcM(m.villages[0], m.villages[this.setup.rival]);
+      this.mapInfo.textContent = `${Math.round(m.land * 100)}% land · rival ${Math.round(d)} m away, about ${Math.max(1, Math.round(d / KIN_MS / 60))} min on foot · planet ${RADIUS_M * 2} m across`;
+      this.drawPreview(m);
+    });
+    cols.append(left);
+
+    // Right: the choices.
+    const right = el('div', 'setup-opts');
+    const choice = (label: string, names: readonly string[], tips: readonly string[], get: () => number, set: (k: number) => void): HTMLElement => {
+      right.append(el('div', 'match-label', label));
+      const row = el('div', 'match-row');
+      const bs = names.map((name, k) => {
+        const b = el('button', 'match-btn', name) as HTMLButtonElement;
+        if (tips[k]) b.dataset.tip = tips[k];
+        b.addEventListener('click', () => { set(k); this.refreshAll(); });
+        row.append(b);
+        return b;
+      });
+      this.refresh.push(() => bs.forEach((b, k) => b.classList.toggle('on', k === get())));
+      right.append(row);
+      return row;
+    };
+    choice('Your rival', LEVELS, LEVEL_TIP, () => this.setup.level, (k) => (this.setup.level = k));
+    choice('Rival village', ['Near', 'Middle', 'Far'], ['The closest of the other village sites: early fights.', 'The middle village site.', 'The farthest village site: more time to grow.'], () => this.rivalRank, (k) => (this.rivalRank = k));
+    choice('Fog of war', ['On', 'Off'], ['You see only what your people and towers see.', 'The whole planet is in view.'], () => (this.setup.fog ? 0 : 1), (k) => (this.setup.fog = k === 0));
+    choice('Starting village', START_SIZES.map((x) => x.name), START_SIZES.map((x) => `${x.kin} Kin, ${x.huts} Huts, ${x.wood} wood, for both tribes.`), () => this.setup.start, (k) => (this.setup.start = k));
+    choice('Game speed', SPEEDS.map((x) => `${x}×`), ['', '', ''], () => Math.max(0, SPEEDS.indexOf(this.setup.speed as 1)), (k) => (this.setup.speed = SPEEDS[k]));
+    cols.append(right);
+    box.append(cols);
+
+    const go = el('button', 'match-btn match-go', 'Begin') as HTMLButtonElement;
+    go.dataset.tip = 'Enter';
+    const begin = (): void => {
+      this.title.style.display = 'none';
+      this.setSpeed(this.setup.speed);
+      this.h.begin({ ...this.setup });
+    };
+    go.addEventListener('click', begin);
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Enter' && this.titleShown) { e.preventDefault(); begin(); }
+    });
+    box.append(go);
+    box.append(el('div', 'match-hint', 'Grow your village, train warriors, and drive the rival tribe from the land. F10 pauses; − and = change the game speed.'));
+    return box;
+  }
+
+  /**
+   * The whole planet as one disc centred on your village, the rival straight up: distance from the centre is the angle
+   * round the planet (the far side is the rim). Land and sea shaded by height, the village sites as marks.
+   */
+  private drawPreview(m: SetupMap): void {
+    const ctx = this.previewCanvas.getContext('2d')!;
+    const R = PREVIEW_RES;
+    const c = unit(m.villages[0]);
+    const rv = unit(m.villages[this.setup.rival] ?? m.villages[1]);
+    let f = sub(rv, scale(c, dot(rv, c)));
+    if (Math.hypot(f[0], f[1], f[2]) < 1e-6) f = Math.abs(c[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    f = unit(f);
+    const r = cross(f, c);
+    const img = ctx.createImageData(R, R);
+    const dirAt = (x: number, y: number): number[] | null => {
+      const rr = Math.hypot(x, y);
+      if (rr > 1) return null;
+      const a = rr * Math.PI, s = Math.sin(a), co = Math.cos(a);
+      const ux = rr > 1e-9 ? x / rr : 0, uy = rr > 1e-9 ? y / rr : 0;
+      return [0, 1, 2].map((k) => c[k] * co + (r[k] * ux + f[k] * uy) * s);
+    };
+    for (let py = 0; py < R; py++)
+      for (let px = 0; px < R; px++) {
+        const x = ((px + 0.5) / R) * 2 - 1, y = 1 - ((py + 0.5) / R) * 2;
+        const d = dirAt(x, y);
+        const o = (py * R + px) * 4;
+        if (!d) { img.data[o + 3] = 0; continue; }
+        const h = m.ground(d[0], d[1], d[2]);
+        const d2 = dirAt(x + 1.5 / R, y + 1.5 / R);
+        const h2 = d2 ? m.ground(d2[0], d2[1], d2[2]) : h;
+        const shade = Math.max(0.6, Math.min(1.35, 1 + (h - h2) * 0.08));
+        const col = groundColour(h, shade);
+        // The far side darkens a little towards the rim.
+        const rim = 1 - 0.35 * Math.max(0, Math.hypot(x, y) - 0.6) / 0.4;
+        img.data[o] = ((col >> 16) & 255) * rim;
+        img.data[o + 1] = ((col >> 8) & 255) * rim;
+        img.data[o + 2] = (col & 255) * rim;
+        img.data[o + 3] = 255;
+      }
+    ctx.putImageData(img, 0, 0);
+    // Village marks: yours gold in the middle, the rival red, the other sites pale.
+    m.villages.forEach((v, k) => {
+      const u = unit(v);
+      const cz = dot(u, c), cx = dot(u, r), cy = dot(u, f);
+      const a = Math.acos(Math.max(-1, Math.min(1, cz))) / Math.PI, t = Math.hypot(cx, cy) || 1;
+      const x = ((k ? (cx / t) * a : 0) + 1) * 0.5 * R, y = (1 - (k ? (cy / t) * a : 0)) * 0.5 * R;
+      const you = k === 0, foe = k === this.setup.rival;
+      ctx.beginPath();
+      ctx.arc(x, y, you || foe ? 5 : 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = you ? '#f2c94c' : foe ? '#d9483b' : 'rgba(234, 214, 174, 0.55)';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(20, 12, 7, 0.9)';
+      ctx.stroke();
+      if (you || foe) {
+        ctx.font = '600 11px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#f3e2bd';
+        ctx.strokeStyle = 'rgba(10, 6, 3, 0.85)';
+        ctx.lineWidth = 3;
+        const label = you ? 'You' : 'Rival';
+        ctx.strokeText(label, x, y - 9);
+        ctx.fillText(label, x, y - 9);
+      }
+    });
   }
 
   get titleShown(): boolean {

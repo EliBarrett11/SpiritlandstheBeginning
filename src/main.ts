@@ -1,6 +1,6 @@
 import { warmPipelines } from './render/warmup';
 import './ui/style.css';
-import { World, TICK_MS, DEFAULT_SEED } from './sim';
+import { World, TICK_MS, DEFAULT_SEED, generateTerrain, type Terrain } from './sim';
 import { createRenderer } from './render/gpu';
 import * as THREE from 'three/webgpu';
 import { aimLight, buildScene } from './render/scene';
@@ -37,7 +37,7 @@ import { SPHERE_UNITS, cubePos, pointIndex } from './sim/cube';
 import { Minimap, type MapDot } from './ui/minimap';
 import { FogMap } from './render/fogMap';
 import { EASY, HARD, NORMAL, Rival } from './ai/rival';
-import { MatchScreens } from './ui/matchScreens';
+import { MatchScreens, START_SIZES, type MatchSetup, type SetupMap } from './ui/matchScreens';
 import { TW } from './render/lodgeKit';
 import { TRIBE_DYES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
@@ -215,10 +215,36 @@ async function boot(): Promise<void> {
   // until Begin, which picks the rival's difficulty. Tools and shots (?start=match) begin at once.
   const matchMode = startMode === 'match' && !viewMode && !unitView;
   const showTitle = matchMode && !spellTestOn && !params.has('start') && params.get('title') !== '0'; // the Spell Test Range opens straight in
+  // Step 18: the match setup. Its choices live in the address (?seed, ?ai, ?rival, ?fog, ?village, ?speed), so Restart
+  // and Leave keep them. A different map, rival village, fog or start reloads the page with ?start=match (straight in).
+  const startSize = START_SIZES[params.get('village') === 'large' ? 1 : 0];
+  const loaded: MatchSetup = {
+    seed: world.terrain.seed, level: aiLevel, rival: Math.max(1, rivalVillage), fog: params.get('fog') !== '0',
+    start: startSize === START_SIZES[1] ? 1 : 0, speed: [1, 2, 4].includes(Number(params.get('speed'))) ? Number(params.get('speed')) : 1,
+  };
   const beginMatch = (level: number): void => {
     if (rivalVillage > 0) rival = new Rival(world, rivalVillage, level, 0);
     if (rivalVillage > 0) world.issue({ kind: 'startMatch', villages: [0, rivalVillage] });
     screens?.showChip(true);
+  };
+  const setupUrl = (c: MatchSetup, start: boolean): string => {
+    const u = new URL(location.href);
+    u.searchParams.set('seed', String(c.seed));
+    u.searchParams.set('ai', ['easy', 'normal', 'hard'][c.level]);
+    u.searchParams.set('rival', String(c.rival));
+    if (c.fog) u.searchParams.delete('fog'); else u.searchParams.set('fog', '0');
+    if (c.start) u.searchParams.set('village', 'large'); else u.searchParams.delete('village');
+    if (c.speed !== 1) u.searchParams.set('speed', String(c.speed)); else u.searchParams.delete('speed');
+    u.searchParams.delete('title');
+    if (start) u.searchParams.set('start', 'match'); else u.searchParams.delete('start');
+    return u.toString();
+  };
+  /** The setup's map previews: the loaded map is already shaped; others are shaped on demand (~0.3 s each). */
+  const mapOf = (seed: number): SetupMap => {
+    const t: Terrain = seed === world.terrain.seed ? world.terrain : generateTerrain(seed);
+    const hf = seed === world.terrain.seed ? heightField : new HeightField(t);
+    const villages = t.villages.map((v) => { const d = [0, 0, 0]; cubeToDir(v.face, v.i, v.j, d); return d; });
+    return { ground: (x, y, z) => hf.groundDir(x, y, z), villages, land: t.info().landPer10k / 10000 };
   };
   const leaveUrl = (): string => {
     const u = new URL(location.href);
@@ -227,7 +253,16 @@ async function boot(): Promise<void> {
     return u.toString();
   };
   const screens = matchMode ? new MatchScreens({
-    begin: (level) => beginMatch(level),
+    begin: (c) => {
+      // The match setup changes things made at load: start again with them (straight into the match).
+      if (c.seed !== loaded.seed || c.rival !== loaded.rival || c.fog !== loaded.fog || c.start !== loaded.start) {
+        location.href = setupUrl(c, true);
+        return;
+      }
+      history.replaceState(null, '', setupUrl(c, false));
+      beginMatch(c.level);
+    },
+    mapOf,
     pause: () => {},
     speed: () => {},
     restart: () => location.reload(),
@@ -240,11 +275,11 @@ async function boot(): Promise<void> {
     world.step();
   };
   if (startMode === 'match') {
-    const own = Math.min(12, standInCount);
-    world.issue({ kind: 'setupVillage', village: 0, huts: own > 0 ? 3 : 0, kin: own, wood: 5 });
+    const own = Math.min(startSize.kin, standInCount);
+    world.issue({ kind: 'setupVillage', village: 0, huts: own > 0 ? startSize.huts : 0, kin: own, wood: startSize.wood });
     // Step 15a: the computer rival's village starts like yours; the rest of the stand-ins live in the other villages.
-    if (rivalVillage > 0) world.issue({ kind: 'setupVillage', village: rivalVillage, huts: 3, kin: 12, wood: 5 });
-    const rest = standInCount - own - (rivalVillage > 0 ? 12 : 0);
+    if (rivalVillage > 0) world.issue({ kind: 'setupVillage', village: rivalVillage, huts: startSize.huts, kin: startSize.kin, wood: startSize.wood });
+    const rest = standInCount - own - (rivalVillage > 0 ? startSize.kin : 0);
     const homes = Array.from({ length: world.terrain.villages.length }, (_, v) => v).filter((v) => v !== 0 && v !== rivalVillage);
     if (!homes.length) homes.push(0);
     for (let k = 0; k < homes.length && rest > 0; k++) {
@@ -1898,8 +1933,11 @@ async function boot(): Promise<void> {
   if (showTitle && screens) {
     stepWorld();
     stepWorld();
-    screens.showTitle(aiLevel);
-  } else if (matchMode) beginMatch(aiLevel);
+    screens.showTitle(loaded);
+  } else if (matchMode) {
+    if (screens && loaded.speed !== 1) screens.setSpeed(loaded.speed);
+    beginMatch(aiLevel);
+  }
   /** The rules' pace: 0 behind the title, while paused or at the end; else the chosen game speed. */
   const matchRate = (): number => (!screens ? 1 : screens.titleShown || screens.paused ? 0 : screens.speedX);
   let endShown = false;

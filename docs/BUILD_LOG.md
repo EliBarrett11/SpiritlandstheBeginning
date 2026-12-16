@@ -3,6 +3,30 @@
 Newest entry at the top.
 
 ---
+## Step 18: match setup screen (2026-12-16, cloud)
+
+**Built**
+- The title is now a match setup screen (src/ui/matchScreens.ts) in the same carved wood: a round preview of the whole planet (your village in the middle, the rival straight up, the other village sites pale; land and sea shaded by height), Map ◀ ▶ and Random (maps 1-9,999), the land share, the rival's distance and walk time, then the choices: rival difficulty, rival village (Near / Middle / Far), fog of war, starting village (Standard 12 Kin, 3 Huts, 5 wood; Large 20 Kin, 5 Huts, 20 wood; both tribes) and game speed. Enter begins.
+- The choices live in the address (?seed, ?ai, ?rival, ?fog=0, ?village=large, ?speed), so Restart and Leave keep them. Difficulty and speed alone begin at once; a different map, rival village, fog or start reloads with ?start=match and goes straight in.
+- Planet size is shown (400 m across) but not a choice: the radius is a fixed rule of the planet grid; making it a setting is a larger step of its own.
+
+**Tests**: type check clean. The setup screen was checked alone in headless Chrome (layout, map change, picks, Enter). No sim code changed. Full npm test runs once at the end of today's line.
+
+**Notes for Elliott**: a new map takes about a third of a second to shape for the preview.
+
+**Time report**
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 20 |
+| Tests/checks | 8 |
+| Shots/perf | 0 |
+| Fixing | 3 |
+| Total | 41 |
+
+Wasted time: the vite base path for the standalone check.
+
+---
 
 ## Step 17: UI, QoL and UX (2026-12-16, cloud)
 
