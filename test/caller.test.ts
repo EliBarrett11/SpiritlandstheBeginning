@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { World, DEFAULT_SEED } from '../src/sim';
-import { CALLER, KIN } from '../src/sim/units';
+import { CALLER, KIN, UNIT_RULES } from '../src/sim/units';
 
 interface Manifest {
   floatsPerVertex: number; kinds: Record<string, number>; masks: string[]; maskEyes: number[][]; bones: { name: string }[]; framesPerBody: number;
@@ -146,5 +146,19 @@ describe('Spiritcaller rules', () => {
     w.issue({ kind: 'moveUnits', ids: [c.id], target });
     for (let i = 0; i < 60; i++) w.step();
     expect(Math.hypot(c.p[0] - p0[0], c.p[1] - p0[1], c.p[2] - p0[2])).toBeGreaterThan(3000);
+  });
+
+  it('walks a short trip at the Kin jog, 3.3 m/s (14e)', () => {
+    const w = new World(DEFAULT_SEED);
+    w.issue({ kind: 'spawnCaller', village: 0 });
+    for (let i = 0; i < 3; i++) w.step();
+    const c = w.units.list.find((u) => u.type === CALLER)!;
+    const p0 = [...c.p];
+    // About 11 m away, under the 25 m that used to make her run: she still covers it at the jog.
+    w.issue({ kind: 'moveUnits', ids: [c.id], target: [p0[0] + 20000, p0[1], p0[2]] });
+    let top = 0;
+    for (let i = 0; i < 20; i++) { w.step(); top = Math.max(top, c.speed); }
+    // Ground slope trims a little; the old walk was 1.2 m/s.
+    expect(top).toBeGreaterThan(Math.trunc(UNIT_RULES.walk * 0.9));
   });
 });

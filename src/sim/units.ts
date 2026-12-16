@@ -256,8 +256,9 @@ export const UNIT_RULES = {
   /** A fire talk ring takes at most this many. */
   fireGroup: 4,
   // ---- step 7d
-  /** The Spiritcaller: her walking speed (per tick); she runs (at the jog) only to places further than 25 m. */
-  callerWalk: unitsFromCm(12),
+  /** The Spiritcaller: she always moves at the Kin's jog (3.3 m/s, Elliott 2026-12-16), drawn with her walk clip;
+   *  callerRunD2 only says which trips count as `running`. */
+  callerWalk: unitsFromCm(MATCH_SCALE.kinWalkCmPerTick),
   callerRunD2: unitsFromCm(2500) * unitsFromCm(2500),
   /** Debug blast: radius; thrown flyMin..flyMax away (more near the centre) over flyTicks; within killR it kills. */
   blastR: unitsFromCm(600),
@@ -3430,6 +3431,8 @@ export class Units {
   /** Top speed on an order: Kin 3.3 m/s, warriors 3.6 m/s, a sneaking Shade 1.8 m/s; walking somewhere 1.39 m/s; village life 0.87 m/s (14a). */
   private topSpeed(u: Unit): number {
     if (u.sneak) return UNIT_RULES.sneak;
+    // 14e: the Spiritcaller walks everywhere at the Kin's jog.
+    if (u.type === CALLER) return UNIT_RULES.callerWalk;
     if (!u.running) return u.order === ORDER_WANDER ? Math.trunc((u.strollSpeed * UNIT_RULES.leisureMm) / 139) : u.strollSpeed;
     // Step 11a: a disguised Shade moves at Kin speed.
     return isWarrior(u) && u.disguisedAs < 0 ? UNIT_RULES.warWalk : UNIT_RULES.walk;
