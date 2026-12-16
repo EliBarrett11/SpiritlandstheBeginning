@@ -17,7 +17,7 @@ Newest entry at the top.
 **Tests.**
 - New `test/graphics18.test.ts` (6): Ultra equals the old settings; each preset is cheaper than the one above; Low on a 150 % laptop draws < 17 % of Ultra's pixels; presets and Custom recognised, stepping down ends at Low; chip pick (gcn-5 / WebGL2 / SwiftShader = Low, RTX = Ultra); the slow-start check.
 - Rules tick, 400-unit scene, cloud CPU, average of 600 ticks: **5.35 ms before, 4.2 ms after** (push-apart 3.0 ms to 1.2 ms). Remaining: deciding and moving 1.3 ms, sight 0.5 ms.
-- Full `CI=1 npm test` before merging v18/v19: **402 passed, 8 skipped** in the main run; tick10a and tick12a (the 4 ms / 16 ms measured checks) fail on this cloud CPU as before (worst ticks 17-30 ms, see notes). After the merge: see the line below.
+- Full `CI=1 npm test` before merging v18/v19: **402 passed, 8 skipped** in the main run; tick10a and tick12a (the 4 ms / 16 ms measured checks) fail on this cloud CPU as before (worst ticks 17-30 ms, see notes). After the merge with v18/v19: **405 passed, 8 skipped** in the main run.
 
 **Perf / screenshots.** Cloud container, no real GPU: no perf run, no screenshots (Elliott checks with F3). A headless smoke run on the software GPU timed out while the world was still loading (SwiftShader).
 
