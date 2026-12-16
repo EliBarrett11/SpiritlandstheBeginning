@@ -30,6 +30,7 @@ import { UnitPanel, type UnitViewState } from './ui/unitPanel';
 import { SPHERE_UNITS, cubePos, pointIndex } from './sim/cube';
 import { Minimap, type MapDot } from './ui/minimap';
 import { FogMap } from './render/fogMap';
+import { EASY, HARD, NORMAL, Rival } from './ai/rival';
 import { TW } from './render/lodgeKit';
 import { TRIBE_DYES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
@@ -190,14 +191,28 @@ async function boot(): Promise<void> {
   // Step 9b: the match start (default): village 0 has its Spirit Circle, Campfire, woodpile, 3 small Huts, 12 Kin and
   // 5 wood; the other stand-ins live in the other villages. ?start=showcase keeps the old full village 0.
   const startMode = viewMode || unitView ? 'showcase' : params.get('start') === 'showcase' ? 'showcase' : 'match';
+  // Step 15a: a computer rival in matches (?rival=off: none; ?rival=2: in village 2; ?ai=easy|normal|hard).
+  const rivalParam = params.get('rival');
+  const rivalVillage = startMode !== 'match' || rivalParam === 'off' || rivalParam === '0' || standInCount === 0 ? -1 : Math.max(1, Math.min(world.terrain.villages.length - 1, Number(rivalParam ?? 1) | 0));
+  const aiLevel = ({ easy: EASY, normal: NORMAL, hard: HARD } as Record<string, number>)[params.get('ai') ?? 'normal'] ?? NORMAL;
+  const rival = rivalVillage > 0 ? new Rival(world, rivalVillage, aiLevel, 0) : null;
+  budget.register('Rival', 0.3);
+  /** One rules tick, the rival thinking first (its commands go in like a player's). */
+  const stepWorld = (): void => {
+    if (rival) budget.measure('Rival', () => rival.step());
+    world.step();
+  };
   if (startMode === 'match') {
     const own = Math.min(12, standInCount);
     world.issue({ kind: 'setupVillage', village: 0, huts: own > 0 ? 3 : 0, kin: own, wood: 5 });
-    const others = Math.max(1, world.terrain.villages.length - 1);
-    const rest = standInCount - own;
-    for (let v = 1; v <= others && rest > 0; v++) {
-      const n = Math.trunc(rest / others) + (v <= rest % others ? 1 : 0);
-      if (n > 0) world.issue({ kind: 'spawnKin', village: v % world.terrain.villages.length, count: n, wander: true });
+    // Step 15a: the computer rival's village starts like yours; the rest of the stand-ins live in the other villages.
+    if (rivalVillage > 0) world.issue({ kind: 'setupVillage', village: rivalVillage, huts: 3, kin: 12, wood: 5 });
+    const rest = standInCount - own - (rivalVillage > 0 ? 12 : 0);
+    const homes = Array.from({ length: world.terrain.villages.length }, (_, v) => v).filter((v) => v !== 0 && v !== rivalVillage);
+    if (!homes.length) homes.push(0);
+    for (let k = 0; k < homes.length && rest > 0; k++) {
+      const n = Math.trunc(rest / homes.length) + (k < rest % homes.length ? 1 : 0);
+      if (n > 0) world.issue({ kind: 'spawnKin', village: homes[k], count: n, wander: true });
     }
   } else if (standInCount > 0) world.issue({ kind: 'spawnKin', village: 0, count: standInCount, wander: true });
   // Step 9a: felled trees (the fall, the trunk lying and cut log by log, stumps, saplings), from the rules' wood state.
@@ -1123,7 +1138,7 @@ async function boot(): Promise<void> {
       side: (t: number) => [world.woods.side[t * 3], world.woods.side[t * 3 + 1], world.woods.side[t * 3 + 2]],
       /** Tools: runs n rules ticks at once (to show regrowth without waiting minutes). */
       skip: (n: number) => {
-        for (let i = 0; i < n; i++) world.step();
+        for (let i = 0; i < n; i++) stepWorld();
       },
       orders,
     },
@@ -1256,7 +1271,7 @@ async function boot(): Promise<void> {
       /** Step 11a, tools: run the rules n ticks at once (the software-GPU shots, where a frame takes seconds), and the
        *  fireballs in the air now. */
       runTicks: (n: number) => {
-        for (let k = 0; k < n; k++) world.step();
+        for (let k = 0; k < n; k++) stepWorld();
       },
       ballsInAir: () => world.units.balls.length,
       /** The building sites the ground rules see (main thread), and the trampled-earth value at a direction. */
@@ -1583,7 +1598,7 @@ async function boot(): Promise<void> {
     let ticks = 0;
     while (accumulator >= TICK_MS && ticks < MAX_TICKS_PER_FRAME) {
       const tt = performance.now();
-      world.step();
+      stepWorld();
       const tms = performance.now() - tt;
       ruleTimes.ms += tms;
       ruleTimes.n++;

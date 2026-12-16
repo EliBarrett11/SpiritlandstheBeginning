@@ -1,0 +1,92 @@
+/**
+ * Step 15a: a headless match between two computer rivals (no drawing): the same rules and commands as the game, as
+ * fast as the machine runs them. For tuning and for the tests (test/rival15a.test.ts); `npm run ai:duel` runs a set.
+ */
+import { World } from '../sim/world';
+import { DESTROYED, HUT, LODGE_SHIELD, TOWER } from '../sim/buildings';
+import { ALIVE, CALLER, DEAD, DROWNED, isWarrior, KIN } from '../sim/units';
+import { Rival } from './rival';
+
+export interface SideReport {
+  village: number;
+  level: number;
+  kin: number;
+  warriors: number;
+  huts: number;
+  lodges: number;
+  towers: number;
+  /** Buildings of this side destroyed. */
+  lost: number;
+  /** People of this side that died (killed, drowned). */
+  died: number;
+  callerAlive: boolean;
+  placed: number;
+  trained: number;
+  waves: number;
+  casts: number;
+  raids: number;
+}
+
+export interface DuelReport {
+  seed: number;
+  ticks: number;
+  sides: [SideReport, SideReport];
+  /** The side ahead: more people and buildings left (-1 even). */
+  ahead: number;
+  checksum: number;
+}
+
+/** Sets up two villages as at a match start and lets two rivals play for `ticks` ticks. */
+export function runDuel(seed: number, ticks: number, levels: [number, number] = [1, 1], villages: [number, number] = [0, 1], every?: (w: World) => void): DuelReport {
+  const w = new World(seed);
+  for (const v of villages) {
+    w.issue({ kind: 'setupVillage', village: v, huts: 3, kin: 12, wood: 5 });
+    w.issue({ kind: 'spawnCaller', village: v });
+  }
+  const rivals = [new Rival(w, villages[0], levels[0], villages[1]), new Rival(w, villages[1], levels[1], villages[0])];
+  const died = [0, 0];
+  const counted = new Set<number>();
+  /** Every building ever seen, by id: its village (destroyed buildings may leave the list). */
+  const owner = new Map<number, number>();
+  for (let t = 0; t < ticks; t++) {
+    for (const r of rivals) r.step();
+    w.step();
+    if (t % 10 === 0) {
+      for (const u of w.units.list)
+        if ((u.state === DEAD || u.state === DROWNED) && !counted.has(u.id)) {
+          counted.add(u.id);
+          const k = villages.indexOf(u.village);
+          if (k >= 0) died[k]++;
+        }
+      for (const b of w.buildings.list) if (!owner.has(b.id)) owner.set(b.id, w.units.villageOfSite(b));
+      every?.(w);
+    }
+  }
+  const sides = rivals.map((r, k): SideReport => {
+    const v = r.village;
+    const U = w.units;
+    const own = w.buildings.list.filter((b) => U.villageOfSite(b) === v);
+    const alive = own.filter((b) => b.state !== DESTROYED);
+    const people = U.list.filter((u) => u.village === v && u.state === ALIVE);
+    return {
+      village: v,
+      level: r.level,
+      kin: people.filter((u) => u.type === KIN && !isWarrior(u)).length,
+      warriors: people.filter((u) => isWarrior(u)).length,
+      huts: alive.filter((b) => b.type === HUT).length,
+      lodges: alive.filter((b) => b.type >= LODGE_SHIELD && b.type < TOWER).length,
+      towers: alive.filter((b) => b.type === TOWER).length,
+      lost: [...owner].filter(([id, ov]) => ov === v && !alive.some((b) => b.id === id)).length,
+      died: died[k],
+      callerAlive: people.some((u) => u.type === CALLER),
+      placed: r.log.placed.length,
+      trained: r.log.trained,
+      waves: r.log.waves,
+      casts: r.log.casts.reduce((a, b) => a + b, 0),
+      raids: r.log.raids,
+    };
+  }) as [SideReport, SideReport];
+  const score = (s: SideReport): number => s.kin + s.warriors * 2 + s.huts * 3 + s.lodges * 5 - s.lost * 3;
+  const a = score(sides[0]), b = score(sides[1]);
+  return { seed, ticks, sides, ahead: a === b ? -1 : a > b ? 0 : 1, checksum: w.checksum() };
+}

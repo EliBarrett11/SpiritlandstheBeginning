@@ -132,6 +132,30 @@ const SHOTS = {
       });
     },
   },
+  // 15a: the computer rival's village (village 1) after 8 minutes of play, and a Hard rival's wave at your village
+  // after 9 minutes (the rules run ahead with runTicks: a software-GPU frame takes seconds).
+  rival: {
+    query: 'start=match&perf=0&fog=0',
+    run: async (page) => {
+      await page.evaluate(() => window.__game.village.runTicks(4800));
+      await page.evaluate(() => {
+        const g = window.__game;
+        const c = g.spells.callerInfo(1);
+        g.setView({ dir: c.p, altitude: 60, heading: 0 });
+      });
+    },
+  },
+  'rival-wave': {
+    query: 'start=match&perf=0&fog=0&ai=hard',
+    run: async (page) => {
+      await page.evaluate(() => window.__game.village.runTicks(5200));
+      await page.evaluate(() => {
+        const g = window.__game;
+        const c = g.spells.callerInfo(0);
+        g.setView({ dir: c.p, altitude: 70, heading: 0 });
+      });
+    },
+  },
 };
 
 /** 14e: fills village 0's spells and has its Spiritcaller cast spell s about m metres from her (side: -1..1 turn). */
