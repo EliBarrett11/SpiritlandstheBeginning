@@ -1,27 +1,35 @@
 /**
- * Step 15a: the computer rival. It plays a village through the same commands a player issues (world.issue), so a
- * match with it replays and stays in lockstep like any other. Pure and deterministic like the rules: integers only,
- * no randomness, no clocks (test/rival15a.test.ts checks the folder like the sim's purity test).
+ * The computer rival (step 15a; step 16b makes it play like a real player). It plays a village through the same
+ * commands a player issues (world.issue), so a match with it replays and stays in lockstep like any other. Pure and
+ * deterministic like the rules: integers only, no randomness, no clocks (test/rival15a.test.ts checks the folder like
+ * the sim's purity test).
  *
  * It plays fair: it knows the map (where the villages are, as any player does) but picks its targets only from what
- * its tribe sees now (World.vision), and its Spiritcaller casts only at what it sees.
+ * its tribe sees now (World.vision), and its Spiritcaller casts only at what it sees. What it has seen of its foe's
+ * army it remembers for a while (a player does too).
  *
  * Each "think" (every thinkTicks, a different tick for each village) it:
- *  1. keeps its Spiritcaller's spells charging and a few Kin praying;
- *  2. places the next building of its plan when fewer than `sites` are being built (a Hut when the village is nearly
- *     full, otherwise the next lodge, then a Watch Tower on the side facing its foe, then more Huts);
- *  3. trains warriors at its finished lodges until about armyPct of its people are warriors (by the plan's mix);
- *  4. defends: warriors go at enemies seen near the village;
- *  5. attacks in waves: once the wave time has come and enough warriors stand at home, they attack-move to the foe's
- *     village, and its Spiritcaller follows; there they set on the buildings they see;
- *  6. casts: Earthshake on enemy buildings it sees, Sinking Mire under enemy warriors near it, never on its own people.
+ *  1. keeps a few Kin praying, and picks which spells to charge for the state of the game (step 16b);
+ *  2. builds: Huts when nearly full, its lodges, then Watch Towers that open land for outposts (one toward its foe
+ *     is its forward base, with a lodge and Huts of its own), and more Huts spread over its bases (16b);
+ *  3. trains warriors: a share of its people, more when it has seen a big enemy army (16b);
+ *  4. defends every base: warriors at home go at enemies seen near any of its bases, and a wave out comes back if
+ *     home is in real danger (16b);
+ *  5. attacks in waves that gather at the forward base, march along a land route, fight what they meet, raze what
+ *     they see, and fall back when clearly beaten (16b);
+ *  6. keeps its Spiritcaller safe behind its warriors, pulling her back when hurt or exposed (her deaths keep her
+ *     away longer each time), and casts the spell that does the most good now: harm to enemy knots, Huts and lodges,
+ *     her own fighters' help, an escape, Wanderers called in; never on its own people (16b).
  */
 import type { World } from '../sim/world';
 import { isqrt, pointIndex } from '../sim/cube';
 import { CIRCLE, DESTROYED, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, nearestFacing, PROGRESS_FULL, TOWER, WOODPILE, type Building } from '../sim/buildings';
 import { COMBAT } from '../sim/economy';
-import { ALIVE, CALLER, DO_PRAY, isWarrior, KIN, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_CAST, ORDER_GUARD, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
-import { LAND, SPELL_MIRE, SPELL_QUAKE, SPELLS, unitsCm } from '../sim/spells';
+import { ALIVE, CALLER, DO_PRAY, isWarrior, KIN, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_CAST, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
+import {
+  LAND, MAGIC, SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_HAVEN, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE,
+  SPELL_RAPTOR, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_WARD, SPELL_WIND, SPELLS, unitsCm,
+} from '../sim/spells';
 import { VISION } from '../sim/vision';
 
 export const EASY = 0;
@@ -29,19 +37,43 @@ export const NORMAL = 1;
 export const HARD = 2;
 export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
 
-/** The tuning per difficulty. Times in ticks (10 a second). */
+/**
+ * The tuning per difficulty. Times in ticks (10 a second).
+ * towers: Watch Towers it builds (each opens land for an outpost); forward: it builds a forward base toward its foe;
+ * charging: how many spells it charges at once; spells: the spells it knows how to use (its book); careful: per cent
+ * of her health below which the Spiritcaller is pulled back; outnumbered: a wave falls back when the enemies round it
+ * are more than this per cent of it.
+ */
 export const RIVAL = [
-  { thinkTicks: 30, firstWave: 7200, waveEvery: 3600, waveStart: 4, waveGrow: 2, waveMax: 20, sites: 1, maxHuts: 8, armyPct: 25, prayers: 2, lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], tower: false, spells: [SPELL_MIRE] },
-  { thinkTicks: 20, firstWave: 4800, waveEvery: 3000, waveStart: 6, waveGrow: 2, waveMax: 20, sites: 2, maxHuts: 12, armyPct: 35, prayers: 3, lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], tower: true, spells: [SPELL_MIRE, SPELL_QUAKE] },
-  { thinkTicks: 10, firstWave: 3000, waveEvery: 2400, waveStart: 8, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 16, armyPct: 45, prayers: 4, lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], tower: true, spells: [SPELL_MIRE, SPELL_QUAKE] },
+  {
+    thinkTicks: 30, firstWave: 7200, waveEvery: 3600, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 8, armyPct: 25, armyMax: 20, prayers: 2,
+    lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, charging: 2, careful: 25, outnumbered: 250, train: 1,
+    spells: [SPELL_BOLT, SPELL_MIRE, SPELL_SWARM, SPELL_MEND],
+  },
+  {
+    thinkTicks: 20, firstWave: 4800, waveEvery: 3000, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, prayers: 3,
+    lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, charging: 4, careful: 40, outnumbered: 170, train: 2,
+    spells: [SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP],
+  },
+  {
+    thinkTicks: 10, firstWave: 3600, waveEvery: 2400, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 20, armyPct: 45, armyMax: 60, prayers: 4,
+    lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, charging: 6, careful: 50, outnumbered: 140, train: 3,
+    spells: [
+      SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,
+      SPELL_EMBERS, SPELL_STAR, SPELL_WARD, SPELL_HAVEN, SPELL_SICK, SPELL_TRANCE, SPELL_RAPTOR, SPELL_HUSH, SPELL_SWIFT, SPELL_MOUNTAIN,
+    ],
+  },
 ] as const;
 
 /** Which lodge trains which role. */
 const LODGE_OF_ROLE = [-1, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE];
-/** Enemies within this of the village centre are met (cm). */
+/** Enemies within this of the village centre are met (cm); of an outpost's tower. */
 const DEFEND_CM = 4500;
-/** Warriors within this of their own village centre count as at home (cm). */
+const OUTPOST_DEFEND_CM = 3000;
+/** Warriors within this of their own base count as at home (cm). */
 const HOME_CM = 4000;
+/** A tower further than this from the village centre is an outpost (cm). */
+const OUTPOST_CM = 3500;
 /** A wave marches in legs this long (cm), within the paths' search reach. */
 const LEG_CM = 8000;
 /** Ways round when a leg got nowhere: sideways by this many DETOUR_CM. */
@@ -55,9 +87,19 @@ const ROUTE_CLIMB_CM = 210;
 const ROUTE_DEEP_CM = -90;
 /** Kin always kept working (not sent to train). */
 const KEEP_KIN = 6;
+/** What it remembers of the enemy army: the most warriors seen at once, forgotten after this many ticks (5 min). */
+const MEMORY_TICKS = 3000;
+/** The spells charged are looked at again this often (ticks, 30 s). */
+const CHARGE_EVERY = 300;
+/** Her escort: she keeps this far behind her warriors' middle (cm), and is in danger with enemy warriors this near. */
+const BEHIND_CM = 900;
+const DANGER_CM = 1400;
+/** A wave out longer than this (ticks, 8 min) comes home. */
+const WAVE_TICKS = 4800;
 
 type V = readonly [number, number, number] | readonly number[];
 const d2 = (a: V, b: V): number => (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]);
+const r2 = (cm: number): number => unitsFromCm(cm) * unitsFromCm(cm);
 
 /** What a rival did, for the runner and the tests. */
 export interface RivalLog {
@@ -70,16 +112,29 @@ export interface RivalLog {
   raids: number;
   /** Legs of a march ordered. */
   legs: number;
+  /** Step 16b: outposts (towers away from home) placed, waves pulled back, times the Spiritcaller was pulled back,
+   *  waves recalled to defend, and the spells it switched on for charging. */
+  outposts: number;
+  retreats: number;
+  saves: number;
+  recalls: number;
+  charged: number[];
+}
+
+/** A cast it could make now and how much good it would do. */
+interface CastPlan {
+  spell: number;
+  at: [number, number, number];
+  value: number;
 }
 
 export class Rival {
   readonly tune: (typeof RIVAL)[number];
-  readonly log: RivalLog = { placed: [], trained: 0, waves: 0, casts: [0, 0, 0, 0, 0, 0], defends: 0, raids: 0, legs: 0 };
+  readonly log: RivalLog;
   private nextWave: number;
   private waveSize: number;
   /** Ids of the warriors on the current wave. */
   private readonly onWave = new Set<number>();
-  private started = false;
   /** The wave's way round (an index into DETOURS) and its lead's distance to the target at the last leg (units). */
   private detour = 0;
   private legDist = 0;
@@ -92,11 +147,25 @@ export class Rival {
   routePoints = 0;
   /** Round-robin start for the placing search (spreads the village). */
   private spin = 0;
+  /** Step 16b: the most enemy warriors seen at once lately, and when; where the enemy Spiritcaller was last seen. */
+  private seenArmy = 0;
+  private seenAt = -MEMORY_TICKS;
+  /** The tick its spells' charging was last looked at. */
+  private chargeAt = -CHARGE_EVERY;
+  /** Ticks when it last cast each spell (it spreads its casts out a little). */
+  private readonly castAt: number[] = [];
+  /** The tick the wave was pulled back (it waits before the next). */
+  private retreatAt = -10000;
+  /** The tick the wave out set off. */
+  private waveAt = 0;
+  /** Towers placed so far (outposts), to turn each new one a different way. */
+  private towersPlaced = 0;
 
   constructor(private readonly world: World, readonly village: number, readonly level: number, readonly foe: number) {
     this.tune = RIVAL[Math.max(EASY, Math.min(HARD, level))];
     this.nextWave = this.tune.firstWave;
     this.waveSize = this.tune.waveStart;
+    this.log = { placed: [], trained: 0, waves: 0, casts: SPELLS.map(() => 0), defends: 0, raids: 0, legs: 0, outposts: 0, retreats: 0, saves: 0, recalls: 0, charged: [] };
   }
 
   get tribe(): number {
@@ -107,17 +176,16 @@ export class Rival {
   step(): void {
     const w = this.world;
     if ((w.tick + this.village * 7) % this.tune.thinkTicks !== 0) return;
-    if (!this.started) {
-      this.started = true;
-      for (const s of this.tune.spells) w.issue({ kind: 'spellCharge', village: this.village, spell: s, on: true });
-    }
     const mine = this.people();
+    this.remember();
     this.pray(mine);
+    this.charge(mine);
     this.build(mine);
     this.train(mine);
     const defending = this.defend(mine);
     if (!defending) this.attack(mine);
-    this.cast(mine);
+    const busy = this.guardCaller(mine);
+    if (!busy) this.cast(mine);
   }
 
   // ---------------------------------------------------------------- what it has
@@ -125,7 +193,7 @@ export class Rival {
     const kin: Unit[] = [], warriors: Unit[] = [];
     let caller: Unit | null = null;
     for (const u of this.world.units.list) {
-      if (u.village !== this.village || u.state !== ALIVE) continue;
+      if (u.village !== this.village || u.state !== ALIVE || u.phantomT) continue;
       if (u.type === CALLER) caller = u;
       else if (u.type === KIN && isWarrior(u)) warriors.push(u);
       else if (u.type === KIN && u.role === ROLE_KIN) kin.push(u);
@@ -148,7 +216,61 @@ export class Rival {
     return [g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]];
   }
 
-  // ---------------------------------------------------------------- 1. prayers
+  private bPos(b: Building): [number, number, number] {
+    return this.posOf(this.pointOf(b));
+  }
+
+  /** Step 16b: its finished towers away from home (outposts), nearest its foe first. */
+  private outposts(): Building[] {
+    const home = this.world.units.villagePos(this.village);
+    const foe = this.world.units.villagePos(this.foe);
+    return this.ownBuildings()
+      .filter((b) => b.type === TOWER && b.progress >= PROGRESS_FULL && d2(this.bPos(b), home) > r2(OUTPOST_CM))
+      .sort((a, b) => d2(this.bPos(a), foe) - d2(this.bPos(b), foe) || a.id - b.id);
+  }
+
+  /** Its forward base: the outpost nearest its foe, if it is nearer the foe than home is. */
+  private forwardBase(): Building | null {
+    if (!this.tune.forward) return null;
+    const o = this.outposts()[0];
+    if (!o) return null;
+    const U = this.world.units;
+    const foe = U.villagePos(this.foe);
+    return d2(this.bPos(o), foe) < d2(U.villagePos(this.village), foe) ? o : null;
+  }
+
+  // ---------------------------------------------------------------- what it knows of its foe
+  /** The enemy army it sees now, kept in mind for a while. */
+  private remember(): void {
+    const now = this.enemiesIn(null, 0).filter((u) => isWarrior(u)).length;
+    const t = this.world.tick;
+    if (now >= this.seenArmy || t - this.seenAt > MEMORY_TICKS) {
+      this.seenArmy = now;
+      this.seenAt = t;
+    }
+  }
+
+  /** Enemies it sees now (within r cm of a point, or anywhere when `at` is null): people of other tribes, not Wanderers,
+   *  not phantoms it can tell apart (it takes them as real, as a player would). */
+  private enemiesIn(at: V | null, rCm: number): Unit[] {
+    const V2 = this.world.vision;
+    const r = unitsFromCm(rCm);
+    const out: Unit[] = [];
+    for (const u of this.world.units.list) {
+      if (u.state !== ALIVE || u.tribe === this.tribe || u.role === ROLE_WANDERER || u.point < 0) continue;
+      if (u.role === ROLE_SHADE && u.disguisedAs >= 0) continue; // a disguised Shade looks like one of theirs
+      if (at && d2(u.p, at) > r * r) continue;
+      if (!V2.sees(this.tribe, u.point)) continue;
+      out.push(u);
+    }
+    return out;
+  }
+
+  private enemiesNear(at: V, rCm: number): Unit[] {
+    return this.enemiesIn(at, rCm);
+  }
+
+  // ---------------------------------------------------------------- 1. prayers and charging
   private pray(m: { kin: Unit[] }): void {
     const praying = m.kin.filter((u) => u.order === ORDER_ACT && u.act === DO_PRAY).length;
     const want = Math.min(this.tune.prayers, Math.max(0, m.kin.length - KEEP_KIN));
@@ -158,43 +280,126 @@ export class Rival {
     if (ids.length) this.world.issue({ kind: 'pray', ids });
   }
 
+  /**
+   * Step 16b: which spells to charge now. Each spell it knows gets a worth for the state of the game (how long it has
+   * gone, what it has seen, how strong it is), and the best `charging` are switched on; the rest off (mana is shared
+   * between the spells switched on, so a few at a time charge sooner).
+   */
+  private charge(m: { kin: Unit[]; warriors: Unit[]; caller: Unit | null }): void {
+    const w = this.world;
+    if (w.tick - this.chargeAt < CHARGE_EVERY) return;
+    this.chargeAt = w.tick;
+    const T = w.units.spells.tribes[this.village];
+    if (!T) return;
+    const minutes = Math.trunc(w.tick / 600);
+    const army = m.warriors.length;
+    const foeArmy = this.seenArmy;
+    const wanderers = this.wanderersSeen(null, 0).length;
+    const foeCaller = this.enemiesIn(null, 0).some((u) => u.type === CALLER);
+    const deaths = w.units.callerDeaths[this.village] ?? 0;
+    const worth = (s: number): number => {
+      switch (s) {
+        case SPELL_BOLT: return minutes < 8 ? 60 : 30;
+        case SPELL_SWARM: return minutes < 12 ? 45 : 25;
+        case SPELL_MIRE: return 30 + Math.min(40, foeArmy * 4);
+        case SPELL_QUAKE: return minutes >= 6 ? 50 : 10;
+        case SPELL_FEVER: return army >= 6 ? 45 + army : 5;
+        case SPELL_MEND: return army >= 6 ? 35 : 10;
+        case SPELL_SPEAR: return foeCaller ? 60 : 25;
+        case SPELL_CALL: return wanderers ? 55 : 0;
+        case SPELL_HOWL: return foeArmy >= 6 ? 40 : 15;
+        case SPELL_WIND: return minutes >= 10 ? 38 : 12;
+        case SPELL_STEP: return deaths ? 30 + deaths * 10 : 15;
+        case SPELL_EMBERS: return minutes >= 15 ? 50 : 5;
+        case SPELL_STAR: return minutes >= 18 ? 48 : 0;
+        case SPELL_WARD: return foeArmy >= 8 ? 30 : 5;
+        case SPELL_HAVEN: return army >= 12 ? 32 : 0;
+        case SPELL_SICK: return foeArmy >= 8 ? 36 : 10;
+        case SPELL_TRANCE: return foeArmy >= 6 ? 34 : 0;
+        case SPELL_RAPTOR: return minutes >= 20 ? 45 : 0;
+        case SPELL_HUSH: return foeCaller && minutes >= 10 ? 28 : 0;
+        case SPELL_SWIFT: return army >= 10 ? 20 : 0;
+        case SPELL_MOUNTAIN: return minutes >= 25 ? 46 : 0;
+        default: return 0;
+      }
+    };
+    // A spell that is full gives way to one that is not; ties by the book's order.
+    const ranked = [...this.tune.spells]
+      .filter((s) => SPELLS[s].ready)
+      .map((s) => ({ s, v: T.charges[s] >= SPELLS[s].max ? -1 : worth(s) }))
+      .filter((x) => x.v > 0)
+      .sort((a, b) => b.v - a.v || a.s - b.s);
+    const want = new Set(ranked.slice(0, this.tune.charging).map((x) => x.s));
+    for (const s of this.tune.spells) {
+      const on = want.has(s);
+      if (T.on[s] === on) continue;
+      w.issue({ kind: 'spellCharge', village: this.village, spell: s, on });
+      if (on) this.log.charged.push(s);
+    }
+  }
+
   // ---------------------------------------------------------------- 2. building
   private build(m: { kin: Unit[] }): void {
     const U = this.world.units;
     const own = this.ownBuildings();
     const sites = own.filter((b) => b.progress < PROGRESS_FULL && (b.type === HUT || (b.type >= LODGE_SHIELD && b.type <= TOWER))).length;
-    if (sites >= this.tune.sites || m.kin.length < 4) return;
+    const most = this.tune.sites + (m.kin.length >= 30 ? 1 : 0);
+    if (sites >= most || m.kin.length < 4) return;
     const count = (t: number): number => own.filter((b) => b.type === t).length;
     const huts = count(HUT);
     const v = this.village;
+    const full = U.population[v] >= U.housing[v] - 1;
     let type = -1;
-    if (U.population[v] >= U.housing[v] - 1 && huts < this.tune.maxHuts) type = HUT;
+    let anchor: Building | null = null;
+    if (full && huts < this.tune.maxHuts) type = HUT;
     else {
       for (const t of this.tune.lodges) if (count(t) === 0) { type = t; break; }
-      if (type < 0 && this.tune.tower && count(TOWER) === 0 && huts >= 4) type = TOWER;
+      // Watch Towers: each opens land for an outpost. The first faces its foe (the forward base), the next turn aside.
+      if (type < 0 && count(TOWER) < this.tune.towers && huts >= 4 && !own.some((b) => b.type === TOWER && b.progress < PROGRESS_FULL)) type = TOWER;
+      // The forward base gets a lodge of its own (the role its army lacks most), then a Hut.
+      const fwd = this.forwardBase();
+      if (type < 0 && fwd) {
+        const near = own.filter((b) => b !== fwd && d2(this.bPos(b), this.bPos(fwd)) < r2(3500));
+        if (!near.some((b) => b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE)) {
+          type = this.tune.lodges[Math.min(this.tune.lodges.length - 1, 1)];
+          anchor = fwd;
+        } else if (!near.some((b) => b.type === HUT) && huts < this.tune.maxHuts) {
+          type = HUT;
+          anchor = fwd;
+        }
+      }
       if (type < 0 && huts < this.tune.maxHuts && U.population[v] >= U.housing[v] - 3) type = HUT;
     }
     if (type < 0) return;
-    const spot = this.findPlot(type);
+    // Huts spread over the bases (an outpost with no Hut first).
+    if (type === HUT && !anchor) {
+      for (const o of this.outposts()) {
+        if (!own.some((b) => b.type === HUT && d2(this.bPos(b), this.bPos(o)) < r2(3000))) {
+          anchor = o;
+          break;
+        }
+      }
+    }
+    const spot = type === TOWER ? this.towerPlot() : this.findPlot(type, anchor);
     if (!spot) return;
     this.world.issue({ kind: 'placeHut', village: v, face: spot.face, i: spot.i, j: spot.j, facing: spot.facing, ids: [], type });
     this.log.placed.push(type);
+    if (type === TOWER) {
+      this.towersPlaced++;
+      this.log.outposts++;
+    }
   }
 
   /**
-   * A plot for a building of this type: round the village centre in square rings (Huts close in, lodges further out,
-   * a tower on the side facing the foe), the first that the rules allow. At most 600 tries a think.
+   * A plot for a building of this type: round the village centre (or round `anchor`, an outpost's tower) in square
+   * rings (Huts close in, lodges further out), the first that the rules allow. At most 600 tries a think.
    */
-  findPlot(type: number): { face: number; i: number; j: number; facing: number } | null {
+  findPlot(type: number, anchor: Building | null = null): { face: number; i: number; j: number; facing: number } | null {
     const U = this.world.units;
-    const c = this.world.terrain.villages[this.village];
-    const r0 = type === HUT ? 5 : type === TOWER ? 9 : 7;
-    const r1 = type === TOWER ? 15 : 22;
-    const foe = U.villagePos(this.foe);
-    const g = U.graph;
+    const c = anchor ? { face: anchor.face, i: anchor.i, j: anchor.j } : this.world.terrain.villages[this.village];
+    const r0 = anchor ? 3 : type === HUT ? 5 : type === TOWER ? 9 : 7;
+    const r1 = anchor ? 12 : 22;
     let tries = 0;
-    let best: { face: number; i: number; j: number; facing: number } | null = null;
-    let bestD = 0;
     this.spin = (this.spin + 3) % 4;
     for (let ring = r0; ring <= r1; ring++) {
       for (let a = 0; a < 8 * ring; a++) {
@@ -203,20 +408,59 @@ export class Rival {
         // Every other cell only (plots need room between them anyway).
         if ((di + dj) & 1) continue;
         const pi = c.i + di, pj = c.j + dj;
-        if (pi < 1 || pj < 1 || pi >= 255 || pj >= 255) continue;
-        if (++tries > 600) return best;
+        if (pi < 1 || pj < 1 || pi >= 104 || pj >= 104) continue;
+        if (++tries > 600) return null;
         const facing = nearestFacing(-di, -dj);
         if (U.canPlaceHut(this.village, c.face, pi, pj, facing, type) !== 'ok') continue;
-        const spot = { face: c.face, i: pi, j: pj, facing };
-        if (type !== TOWER) return spot;
-        const p = g.idOf[c.face][pointIndex(pi, pj)];
-        const dd = d2(this.posOf(p), foe);
-        if (!best || dd < bestD) {
-          best = spot;
-          bestD = dd;
+        return { face: c.face, i: pi, j: pj, facing };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Step 16b: where its next Watch Tower goes: the plot its rules allow (round home and each outpost) that reaches
+   * furthest toward the way it is growing: its foe first (the forward base), then aside left and right of that line
+   * (outposts on free land). Only plots at least OUTPOST_CM out from the village centre count as new ground.
+   */
+  private towerPlot(): { face: number; i: number; j: number; facing: number } | null {
+    const U = this.world.units;
+    const home = U.villagePos(this.village);
+    const foe = U.villagePos(this.foe);
+    const k = this.towersPlaced % 3;
+    // The way: toward the foe, or toward the foe turned 70 degrees left or right (home x foe gives the side).
+    let goal: [number, number, number] = [foe[0], foe[1], foe[2]];
+    if (k) {
+      const dx = foe[0] - home[0], dy = foe[1] - home[1], dz = foe[2] - home[2];
+      const sx = home[1] * dz - home[2] * dy, sy = home[2] * dx - home[0] * dz, sz = home[0] * dy - home[1] * dx;
+      const sl = Math.max(1, isqrt(sx * sx + sy * sy + sz * sz));
+      const L = isqrt(dx * dx + dy * dy + dz * dz);
+      const s = k === 1 ? 1 : -1;
+      goal = onSphere([home[0] + Math.trunc(dx / 3) + Math.trunc((sx * L * s) / sl), home[1] + Math.trunc(dy / 3) + Math.trunc((sy * L * s) / sl), home[2] + Math.trunc(dz / 3) + Math.trunc((sz * L * s) / sl)]);
+    }
+    // Every point where its towers may stand beyond its area (BUILD.towerSteps out), nearest the goal first.
+    const g = U.graph;
+    const v = this.village;
+    const cand: { p: number; d: number }[] = [];
+    for (let p = 0; p < g.count; p++) {
+      if (U.towerZone[p] !== v || U.zone[p] === v) continue;
+      const at = this.posOf(p);
+      if (d2(at, home) < r2(OUTPOST_CM)) continue;
+      cand.push({ p, d: d2(at, goal) });
+    }
+    cand.sort((a, b) => a.d - b.d || a.p - b.p);
+    let best: { face: number; i: number; j: number; facing: number } | null = null;
+    for (let k = 0; k < cand.length && k < 80 && !best; k++) {
+      const p = cand[k].p;
+      const face = g.face[p], idx = g.idx[p];
+      const i = idx % 105, j = Math.trunc(idx / 105);
+      if (i < 1 || j < 1 || i >= 103 || j >= 103) continue;
+      for (const facing of [0, 2, 4, 6]) {
+        if (U.canPlaceHut(v, face, i, j, facing, TOWER) === 'ok') {
+          best = { face, i, j, facing };
+          break;
         }
       }
-      if (best) return best;
     }
     return best;
   }
@@ -227,14 +471,16 @@ export class Rival {
     const own = this.ownBuildings();
     const training = m.kin.filter((u) => u.order === ORDER_TRAIN).length;
     const people = m.kin.length + m.warriors.length;
-    const want = Math.trunc((people * this.tune.armyPct) / 100);
-    if (m.warriors.length + training >= want || m.kin.length - training <= KEEP_KIN || training >= 2) return;
-    // The role furthest below its share of the mix, that has a finished lodge.
+    // Its share of its people, and more when it has lately seen a big enemy army (as many again, and a few).
+    const share = Math.trunc((people * this.tune.armyPct) / 100);
+    const answer = w.tick - this.seenAt < MEMORY_TICKS ? this.seenArmy + 4 : 0;
+    const want = Math.min(this.tune.armyMax, Math.max(share, answer));
+    if (m.warriors.length + training >= want || m.kin.length - training <= KEEP_KIN || training >= this.tune.train) return;
+    // The role furthest below its share of the mix, that has a finished lodge (the forward base's first).
     let pick = -1, gap = 0;
     for (let r = ROLE_SHIELD; r <= ROLE_SHADE; r++) {
       if (!this.tune.mix[r]) continue;
-      const lodge = own.find((b) => b.type === LODGE_OF_ROLE[r] && b.progress >= PROGRESS_FULL);
-      if (!lodge) continue;
+      if (!own.some((b) => b.type === LODGE_OF_ROLE[r] && b.progress >= PROGRESS_FULL)) continue;
       const have = m.warriors.filter((u) => u.role === r).length;
       const g = Math.trunc(((m.warriors.length + 1) * this.tune.mix[r]) / 100) - have;
       if (pick < 0 || g > gap) {
@@ -243,35 +489,44 @@ export class Rival {
       }
     }
     if (pick < 0) return;
-    const lodge = own.find((b) => b.type === LODGE_OF_ROLE[pick] && b.progress >= PROGRESS_FULL)!;
-    w.issue({ kind: 'trainCall', lodge: lodge.id, count: 1 });
+    const fwd = this.forwardBase();
+    const lodges = own.filter((b) => b.type === LODGE_OF_ROLE[pick] && b.progress >= PROGRESS_FULL);
+    if (fwd) lodges.sort((a, b) => d2(this.bPos(a), this.bPos(fwd)) - d2(this.bPos(b), this.bPos(fwd)) || a.id - b.id);
+    w.issue({ kind: 'trainCall', lodge: lodges[0].id, count: 1 });
     this.log.trained++;
   }
 
   // ---------------------------------------------------------------- 4. defending
-  /** Enemies it sees now within r (cm) of a point: people of other tribes (not Wanderers). */
-  private enemiesNear(at: V, rCm: number): Unit[] {
-    const V2 = this.world.vision;
-    const r = unitsFromCm(rCm);
-    const out: Unit[] = [];
-    for (const u of this.world.units.list) {
-      if (u.state !== ALIVE || u.tribe === this.tribe || u.role === ROLE_WANDERER || u.point < 0) continue;
-      if (u.role === ROLE_SHADE && u.disguisedAs >= 0) continue; // a disguised Shade looks like one of theirs
-      if (d2(u.p, at) > r * r || !V2.sees(this.tribe, u.point)) continue;
-      out.push(u);
-    }
-    return out;
+  /** Every base it has: the village centre (and its reach) and each outpost's tower. */
+  private bases(): { at: [number, number, number]; rCm: number }[] {
+    const home = this.world.units.villagePos(this.village);
+    return [{ at: [home[0], home[1], home[2]], rCm: DEFEND_CM }, ...this.outposts().map((o) => ({ at: this.bPos(o), rCm: OUTPOST_DEFEND_CM }))];
   }
 
   private defend(m: { warriors: Unit[] }): boolean {
-    const home = this.world.units.villagePos(this.village);
-    const foes = this.enemiesNear(home, DEFEND_CM).filter((u) => u.type === CALLER || isWarrior(u));
-    if (!foes.length) return false;
-    // Everyone at home goes at the nearest of them (a wave out stays out).
+    // The base under the worst threat (most armed enemies seen near it).
+    let worst: { at: [number, number, number]; foes: Unit[] } | null = null;
+    for (const b of this.bases()) {
+      const foes = this.enemiesNear(b.at, b.rCm).filter((u) => u.type === CALLER || isWarrior(u));
+      if (foes.length && (!worst || foes.length > worst.foes.length)) worst = { at: b.at, foes };
+    }
+    if (!worst) return false;
+    const at = worst.at;
     const ids = m.warriors.filter((u) => !this.onWave.has(u.id) && u.order !== ORDER_ATTACK && !u.foeU && !u.foeB).map((u) => u.id);
+    // Real danger at home (more of them than it has at home): the wave out comes back.
+    const atHome = m.warriors.filter((u) => !this.onWave.has(u.id)).length;
+    if (this.onWave.size && worst.foes.length > atHome + 2) {
+      const wave = [...this.onWave].filter((id) => this.world.units.byId(id)?.type === KIN);
+      if (wave.length) {
+        this.world.issue({ kind: 'attackMove', ids: wave, target: at });
+        this.onWave.clear();
+        this.log.recalls++;
+      }
+    }
     if (!ids.length) return true;
-    foes.sort((a, b) => d2(a.p, home) - d2(b.p, home) || a.id - b.id);
-    this.world.issue({ kind: 'attackMove', ids, target: [foes[0].p[0], foes[0].p[1], foes[0].p[2]] });
+    worst.foes.sort((a, b) => d2(a.p, at) - d2(b.p, at) || a.id - b.id);
+    const f = worst.foes[0];
+    this.world.issue({ kind: 'attackMove', ids, target: [f.p[0], f.p[1], f.p[2]] });
     this.log.defends++;
     return true;
   }
@@ -284,33 +539,58 @@ export class Rival {
       const u = U.byId(id);
       if (!u || u.state !== ALIVE) this.onWave.delete(id);
     }
-    const home = U.villagePos(this.village);
+    const homeV = U.villagePos(this.village);
+    const fwd = this.forwardBase();
+    const home: [number, number, number] = fwd ? this.bPos(fwd) : [homeV[0], homeV[1], homeV[2]];
     const target = U.villagePos(this.foe);
     // A wave out there. Searches give up beyond about 150 m (units then walk straight and stop at a steep hill or walk
     // into deep water), so a wave marches along its land route (see route()) stop by stop, about 60 m at a time.
-    if (this.onWave.size) {
-      const wave = [...this.onWave].map((id) => U.byId(id)!);
+    const fighters = [...this.onWave].map((id) => U.byId(id)!).filter((u) => u.type === KIN);
+    // What is left of a wave too small to do anything (or one out far too long) comes back and joins the next.
+    if (fighters.length && (fighters.length < Math.max(3, Math.trunc(this.waveSize / 4)) || w.tick - this.waveAt > WAVE_TICKS)) {
+      w.issue({ kind: 'moveUnits', ids: fighters.map((u) => u.id), target: home });
+      this.onWave.clear();
+      this.legDist = 0;
+      return;
+    }
+    if (fighters.length) {
+      // Clearly beaten: the enemies round the wave far outnumber it: back to its base (the Spiritcaller too).
+      const mid = this.middle(fighters);
+      const foes = this.enemiesNear(mid, 2500).filter((u) => isWarrior(u)).length;
+      if (foes * 100 > fighters.length * this.tune.outnumbered && foes >= 3) {
+        const ids = [...this.onWave];
+        w.issue({ kind: 'moveUnits', ids, target: home });
+        this.onWave.clear();
+        this.legDist = 0;
+        this.log.retreats++;
+        this.retreatAt = w.tick;
+        this.nextWave = Math.max(this.nextWave, w.tick + this.tune.waveEvery);
+        return;
+      }
       const fighting = (u: Unit): boolean => !!u.foeU || !!u.foeB || !!u.fireB || u.order === ORDER_ATTACK || u.order === ORDER_CAST;
       // Stalled: not fighting and either standing or walking without getting anywhere since the last think.
       const m1 = unitsFromCm(100);
-      const idle = wave.filter((u) => {
+      const idle = fighters.filter((u) => {
         const was = this.lastPos.get(u.id);
-        const moved = was === undefined || d2(u.p, this.posOfUnitKey(was)) > m1 * m1;
+        const moved = was === undefined || d2(u.p, this.posOf(was)) > m1 * m1;
         return !fighting(u) && (u.order === ORDER_NONE || u.order === ORDER_AMOVE) && (!(u.walking || u.path || u.pend) || !moved);
       }).sort((a, b) => a.id - b.id);
-      for (const u of wave) this.lastPos.set(u.id, u.point);
+      for (const u of fighters) this.lastPos.set(u.id, u.point);
       if (idle.length) {
         const ids = idle.map((u) => u.id);
         const lead = idle[0].p;
-        const there = d2(lead, target) <= unitsFromCm(2500) ** 2;
-        const b = this.nearestSeenBuilding(lead, 4000);
-        const fighters = idle.filter((u) => isWarrior(u)).map((u) => u.id);
-        if (b && fighters.length) {
-          w.issue({ kind: 'attack', ids: fighters, building: b.id });
+        const there = d2(lead, target) <= r2(2500);
+        // Enemy fighters it sees near come first, then buildings (towers and lodges before Huts).
+        const foe = this.enemiesNear(lead, 3000).filter((u) => isWarrior(u) || u.type === CALLER).sort((a, b) => d2(a.p, lead) - d2(b.p, lead) || a.id - b.id)[0];
+        const b = this.bestSeenBuilding(lead, 4000);
+        if (foe) {
+          w.issue({ kind: 'attackMove', ids, target: [foe.p[0], foe.p[1], foe.p[2]] });
+        } else if (b) {
+          w.issue({ kind: 'attack', ids, building: b.id });
           this.log.raids++;
         } else if (!there) {
           // The next stop on the route ahead of the lead (stops it has passed are skipped).
-          while (this.stop < this.route.length - 1 && d2(lead, this.route[this.stop]) < unitsFromCm(2000) ** 2) this.stop++;
+          while (this.stop < this.route.length - 1 && d2(lead, this.route[this.stop]) < r2(2000)) this.stop++;
           const goal = this.stop < this.route.length ? this.route[this.stop] : target;
           const dist = isqrt(d2(lead, goal));
           if (this.legDist > 0 && dist > this.legDist - unitsFromCm(300)) this.detour = (this.detour + 1) % DETOURS.length;
@@ -319,32 +599,53 @@ export class Rival {
           w.issue({ kind: 'attackMove', ids, target: this.waypoint(lead, goal, DETOURS[this.detour]) });
           this.log.legs++;
         } else {
-          // Nothing left to see there: home again.
-          w.issue({ kind: 'moveUnits', ids, target: [home[0], home[1], home[2]] });
+          // Nothing left to see there: back to its base.
+          w.issue({ kind: 'moveUnits', ids, target: home });
           for (const u of idle) this.onWave.delete(u.id);
           this.legDist = 0;
         }
       }
+      return;
     }
-    if (w.tick < this.nextWave) return;
-    const hr = unitsFromCm(HOME_CM);
-    const ready = m.warriors.filter((u) => !this.onWave.has(u.id) && d2(u.p, home) < hr * hr && u.order !== ORDER_ATTACK && !u.foeU && !u.foeB);
-    if (ready.length < this.waveSize) return;
+    if (w.tick < this.nextWave || w.tick - this.retreatAt < 1200) return;
+    // Warriors gather at the forward base (or home) first; the wave goes when enough stand there and it does not
+    // expect to be badly outnumbered (by what it last saw of the enemy army).
+    const hr = r2(HOME_CM);
+    const free = m.warriors.filter((u) => u.order !== ORDER_ATTACK && !u.foeU && !u.foeB && u.order !== ORDER_TRAIN);
+    const ready = free.filter((u) => d2(u.p, home) < hr);
+    if (fwd) {
+      const far = free.filter((u) => d2(u.p, home) >= hr && d2(u.p, homeV) < hr && u.order !== ORDER_MOVE).map((u) => u.id);
+      if (far.length) w.issue({ kind: 'moveUnits', ids: far, target: home });
+    }
+    const expect = w.tick - this.seenAt < MEMORY_TICKS ? this.seenArmy : 0;
+    if (ready.length < this.waveSize || (expect * 100 > ready.length * this.tune.outnumbered && ready.length < this.tune.waveMax)) return;
     ready.sort((a, b) => a.id - b.id);
-    const ids = ready.map((u) => u.id);
+    // A few stay home when it has many.
+    const keep = Math.trunc(ready.length / 5);
+    const ids = ready.slice(keep).map((u) => u.id);
     this.detour = 0;
     this.legDist = 0;
-    this.route = this.findRoute();
+    this.route = this.findRoute(home);
     this.stop = 0;
     this.lastPos.clear();
     w.issue({ kind: 'attackMove', ids, target: this.route.length ? this.route[0] : [target[0], target[1], target[2]] });
     for (const id of ids) this.onWave.add(id);
-    // The Spiritcaller goes along (a little behind: she casts when she sees them).
-    const c = m.caller;
-    if (c && c.order !== ORDER_CAST) this.onWave.add(c.id);
     this.log.waves++;
+    this.waveAt = w.tick;
     this.nextWave = w.tick + this.tune.waveEvery;
     this.waveSize = Math.min(this.tune.waveMax, this.waveSize + this.tune.waveGrow);
+  }
+
+  /** The middle of some people (their mean position, on the sphere). */
+  private middle(us: Unit[]): [number, number, number] {
+    let x = 0, y = 0, z = 0;
+    for (const u of us) {
+      x += u.p[0];
+      y += u.p[1];
+      z += u.p[2];
+    }
+    const n = Math.max(1, us.length);
+    return onSphere([Math.trunc(x / n), Math.trunc(y / n), Math.trunc(z / n)]);
   }
 
   /**
@@ -368,22 +669,20 @@ export class Rival {
     return onSphere(q);
   }
 
-  private posOfUnitKey(p: number): [number, number, number] {
-    return this.posOf(p);
-  }
-
   /**
-   * A land route from home to the foe's village: a breadth-first search over the grid points from the foe's centre,
-   * through ground no deeper than the paths wade and no steeper than they climb, until it reaches home; then every
-   * ROUTE_STEP-th point back. Empty if there is none (an island apart): then the wave goes straight.
+   * A land route from `fromPos` (home by default) to the foe's village: a breadth-first search over the grid points
+   * from the foe's centre, through ground no deeper than the paths wade and no steeper than they climb, until it
+   * reaches the start; then every ROUTE_STEP-th point back. Empty if there is none (an island apart): then the wave
+   * goes straight.
    */
-  findRoute(): [number, number, number][] {
+  findRoute(fromPos?: V): [number, number, number][] {
     const U = this.world.units;
     const g = U.graph;
     const H = this.world.terrain.heights;
     const h = (p: number): number => H[g.face[p]][g.idx[p]];
+    const start = fromPos ?? U.villagePos(this.village);
     const from = g.nearest(U.villagePos(this.foe), g.locate(U.villagePos(this.foe)));
-    const to = g.nearest(U.villagePos(this.village), g.locate(U.villagePos(this.village)));
+    const to = g.nearest(start, g.locate(start));
     const parent = new Int32Array(g.count).fill(-1);
     const q = new Int32Array(g.count);
     let head = 0, tail = 0;
@@ -415,11 +714,11 @@ export class Rival {
     return out;
   }
 
-  /** The nearest enemy building (standing) whose plot its tribe sees now, within r (cm), or null. */
-  private nearestSeenBuilding(at: V, rCm: number): Building | null {
+  /** Enemy buildings (standing, hittable) whose plot its tribe sees now, within r (cm) of a point. */
+  private seenBuildings(at: V, rCm: number): Building[] {
     const U = this.world.units;
-    const r = unitsFromCm(rCm);
-    let best: Building | null = null, bd = 0;
+    const r = r2(rCm);
+    const out: Building[] = [];
     for (const b of this.world.buildings.list) {
       // (Not the Spirit Circle, nor what cannot be hit: woodpiles, bare plots.)
       if (b.state === DESTROYED || b.type === CIRCLE || b.type === WOODPILE || b.progress <= 0 || !((COMBAT.buildingHp[b.type] ?? 0) > 0)) continue;
@@ -427,17 +726,89 @@ export class Rival {
       if (v < 0 || v % VISION.tribes === this.tribe) continue;
       const p = this.pointOf(b);
       if (!this.world.vision.sees(this.tribe, p)) continue;
-      const dd = d2(this.posOf(p), at);
-      if (dd > r * r) continue;
-      if (!best || dd < bd || (dd === bd && b.id < best.id)) {
-        best = b;
-        bd = dd;
-      }
+      if (d2(this.posOf(p), at) > r) continue;
+      out.push(b);
     }
-    return best;
+    return out;
   }
 
-  // ---------------------------------------------------------------- 6. spells
+  /** The enemy building to raze first near a point: towers and lodges before Huts, then the nearest (ties by id). */
+  private bestSeenBuilding(at: V, rCm: number): Building | null {
+    const rank = (b: Building): number => (b.type === TOWER ? 0 : b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE ? 1 : 2);
+    const list = this.seenBuildings(at, rCm).sort((a, b) => rank(a) - rank(b) || d2(this.bPos(a), at) - d2(this.bPos(b), at) || a.id - b.id);
+    return list[0] ?? null;
+  }
+
+  // ---------------------------------------------------------------- 6. the Spiritcaller
+  /**
+   * Step 16b: keeps her alive. Hurt below `careful` per cent, or with enemy warriors near and too few of hers to shield
+   * her, she goes back to the nearest base (by Spirit Step if she has it); with a wave out she follows it a little
+   * behind its middle. Returns true when she has been given an order this think (no cast then).
+   */
+  private guardCaller(m: { warriors: Unit[]; kin: Unit[]; caller: Unit | null }): boolean {
+    const c = m.caller;
+    const w = this.world;
+    if (!c || c.order === ORDER_CAST) return !!c;
+    const hpPct = Math.trunc((c.hp * 100) / COMBAT.callerHp);
+    const danger = this.enemiesNear(c.p, DANGER_CM).filter((u) => isWarrior(u));
+    const guards = m.warriors.filter((u) => d2(u.p, c.p) < r2(DANGER_CM)).length;
+    const homeV = w.units.villagePos(this.village);
+    const bases = this.bases();
+    bases.sort((a, b) => d2(a.at, c.p) - d2(b.at, c.p));
+    const safe = bases[0].at;
+    const exposed = danger.length > 0 && guards < danger.length + 1;
+    if (hpPct < this.tune.careful || exposed) {
+      if (d2(c.p, safe) < r2(1500) && d2(c.p, homeV) < r2(1500)) return false; // already home: fight from there
+      // Spirit Step home if it is charged and she is far out; else walk.
+      const T = w.units.spells.tribes[this.village];
+      if (T && T.charges[SPELL_STEP] > 0 && this.tune.spells.includes(SPELL_STEP as never) && d2(c.p, homeV) < r2(SPELLS[SPELL_STEP].rangeCm) && d2(c.p, homeV) > r2(3000)) {
+        w.issue({ kind: 'cast', id: c.id, spell: SPELL_STEP, target: [homeV[0], homeV[1], homeV[2]] });
+        this.log.casts[SPELL_STEP]++;
+      } else if (c.order !== ORDER_MOVE || !c.walking) {
+        w.issue({ kind: 'moveUnits', ids: [c.id], target: safe });
+      }
+      this.log.saves++;
+      return true;
+    }
+    // With a wave out: a little behind its middle (on the side of home), never in front.
+    const wave = [...this.onWave].map((id) => w.units.byId(id)).filter((u): u is Unit => !!u && u.type === KIN);
+    if (wave.length >= 3) {
+      const mid = this.middle(wave);
+      const back = this.waypointFrom(mid, safe, BEHIND_CM);
+      if (d2(c.p, back) > r2(800)) {
+        w.issue({ kind: 'moveUnits', ids: [c.id], target: back });
+        return false; // she may still cast from where she is
+      }
+    }
+    return false;
+  }
+
+  /** A point `cm` from `from` toward `to` (or `to` if nearer). */
+  private waypointFrom(from: V, to: V, cm: number): [number, number, number] {
+    const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
+    const L = isqrt(dx * dx + dy * dy + dz * dz);
+    const k = Math.min(L, unitsCm(cm));
+    return onSphere([from[0] + Math.trunc((dx * k) / Math.max(1, L)), from[1] + Math.trunc((dy * k) / Math.max(1, L)), from[2] + Math.trunc((dz * k) / Math.max(1, L))]);
+  }
+
+  // ---------------------------------------------------------------- 7. spells
+  /** Wanderers it sees (within r cm of a point, or anywhere). */
+  private wanderersSeen(at: V | null, rCm: number): Unit[] {
+    const out: Unit[] = [];
+    for (const u of this.world.units.list) {
+      if (u.state !== ALIVE || u.role !== ROLE_WANDERER || u.point < 0) continue;
+      if (at && d2(u.p, at) > r2(rCm)) continue;
+      if (!this.world.vision.sees(this.tribe, u.point)) continue;
+      out.push(u);
+    }
+    return out;
+  }
+
+  /**
+   * Step 16b: every charged spell it knows is weighed against what it sees from where she stands (in her reach), and
+   * the one that does the most good is cast. Harmful spells never land where its own people or buildings would be
+   * caught (friendly fire is on).
+   */
   private cast(m: { warriors: Unit[]; kin: Unit[]; caller: Unit | null }): void {
     const c = m.caller;
     const w = this.world;
@@ -445,34 +816,100 @@ export class Rival {
     const T = w.units.spells.tribes[this.village];
     if (!T) return;
     const own = [...m.warriors, ...m.kin, c];
-    const clear = (at: V, rCm: number): boolean => {
-      const r = unitsFromCm(rCm + 300);
-      return !own.some((u) => d2(u.p, at) < r * r);
+    const ownB = this.ownBuildings();
+    const ownNear = (at: V, rCm: number): number => {
+      const r = r2(rCm + 200);
+      return own.filter((u) => d2(u.p, at) < r).length;
     };
-    // Sinking Mire under a knot of enemy warriors (three or more within 6 m) near her.
-    if (T.charges[SPELL_MIRE] > 0) {
-      const foes = this.enemiesNear(c.p, SPELLS[SPELL_MIRE].rangeCm + 1000).filter((u) => isWarrior(u));
-      const r6 = unitsFromCm(600);
-      for (const f of foes) {
-        const knot = foes.filter((o) => d2(o.p, f.p) < r6 * r6);
-        if (knot.length < 3 || !clear(f.p, LAND.mire.radiusCm)) continue;
-        w.issue({ kind: 'cast', id: c.id, spell: SPELL_MIRE, target: [f.p[0], f.p[1], f.p[2]] });
-        this.log.casts[SPELL_MIRE]++;
-        return;
+    const ownBNear = (at: V, rCm: number): boolean => ownB.some((b) => d2(this.bPos(b), at) < r2(rCm + 600));
+    const reach = (s: number): number => SPELLS[s].rangeCm;
+    const seen = this.enemiesNear(c.p, 3200);
+    const armed = seen.filter((u) => isWarrior(u) || u.type === CALLER);
+    const weight = (u: Unit): number => (u.type === CALLER ? 5 : isWarrior(u) ? 2 : 1);
+    /** The enemy knot within reach of her worth most for a circle of rCm: its middle (an enemy's place) and its worth. */
+    const knot = (s: number, rCm: number, armedOnly: boolean): { at: [number, number, number]; v: number } | null => {
+      let best: { at: [number, number, number]; v: number } | null = null;
+      const pool = armedOnly ? armed : seen;
+      for (const f of pool) {
+        if (d2(f.p, c.p) > r2(reach(s))) continue;
+        let v = 0;
+        for (const o of seen) if (d2(o.p, f.p) < r2(rCm)) v += weight(o);
+        if (!best || v > best.v) best = { at: [f.p[0], f.p[1], f.p[2]], v };
+      }
+      return best;
+    };
+    const plans: CastPlan[] = [];
+    const have = (s: number): boolean => T.charges[s] > 0 && (this.tune.spells as readonly number[]).includes(s) && w.tick - (this.castAt[s] ?? -1000) > 30;
+    const harm = (s: number, rCm: number, min: number, armedOnly = true, bonus = 0): void => {
+      if (!have(s)) return;
+      const k = knot(s, rCm, armedOnly);
+      if (!k || k.v < min || ownNear(k.at, rCm) > 0) return;
+      plans.push({ spell: s, at: k.at, value: k.v * 10 + bonus });
+    };
+    harm(SPELL_BOLT, MAGIC.bolt.radiusCm, 2, true);
+    harm(SPELL_SWARM, MAGIC.swarm.radiusCm, 4, false);
+    harm(SPELL_MIRE, LAND.mire.radiusCm, 6, true, 10);
+    harm(SPELL_HOWL, LAND.howl.radiusCm, 6, true);
+    harm(SPELL_SICK, LAND.sick.radiusCm, 6, true);
+    harm(SPELL_EMBERS, LAND.embers.radiusCm, 8, false, 20);
+    harm(SPELL_WIND, MAGIC.wind.radiusCm + 800, 6, false, 5);
+    harm(SPELL_TRANCE, LAND.trance.radiusCm, 6, true, 10);
+    harm(SPELL_RAPTOR, LAND.raptor.huntCm, 8, false, 15);
+    // Sky Spear: the enemy Spiritcaller above all, else a lone warrior.
+    if (have(SPELL_SPEAR)) {
+      const t = armed.filter((u) => d2(u.p, c.p) < r2(reach(SPELL_SPEAR))).sort((a, b) => weight(b) - weight(a) || a.id - b.id)[0];
+      if (t && ownNear(t.p, LAND.spear.pickCm) === 0) plans.push({ spell: SPELL_SPEAR, at: [t.p[0], t.p[1], t.p[2]], value: weight(t) * 14 });
+    }
+    // Hush on the enemy Spiritcaller in reach.
+    if (have(SPELL_HUSH)) {
+      const ec = armed.find((u) => u.type === CALLER && d2(u.p, c.p) < r2(reach(SPELL_HUSH)));
+      if (ec) plans.push({ spell: SPELL_HUSH, at: [ec.p[0], ec.p[1], ec.p[2]], value: 45 });
+    }
+    // Buildings: Earthshake, Falling Star, Fire Mountain on the enemy buildings it sees, none of its own near.
+    for (const [s, rCm, min] of [[SPELL_QUAKE, LAND.quake.radiusCm, 2], [SPELL_STAR, LAND.star.rimOutCm, 1], [SPELL_MOUNTAIN, LAND.mountain.radiusCm + 1500, 3]] as const) {
+      if (!have(s)) continue;
+      for (const b of this.seenBuildings(c.p, reach(s))) {
+        const at = this.bPos(b);
+        const hit = this.seenBuildings(at, rCm).length;
+        if (hit < min || ownBNear(at, rCm) || ownNear(at, rCm + 400) > 0) continue;
+        plans.push({ spell: s, at, value: hit * 18 + (b.type === TOWER || (b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE) ? 15 : 0) });
       }
     }
-    // Earthshake on an enemy building she sees, with none of hers in the shaking.
-    if (T.charges[SPELL_QUAKE] > 0) {
-      const b = this.nearestSeenBuilding(c.p, SPELLS[SPELL_QUAKE].rangeCm + 1000);
-      if (b) {
-        const at = this.posOf(this.pointOf(b));
-        if (clear(at, LAND.quake.knockCm) && !this.ownBuildings().some((o) => d2(this.posOf(this.pointOf(o)), at) < unitsFromCm(LAND.quake.radiusCm + 500) ** 2)) {
-          w.issue({ kind: 'cast', id: c.id, spell: SPELL_QUAKE, target: at });
-          this.log.casts[SPELL_QUAKE]++;
-          return;
-        }
+    // Help for its own fighters: War Fever, Mending Rain, Spirit Haven, Spirit Ward, Swift Wind.
+    const busy = m.warriors.filter((u) => (u.foeU || u.foeB) && d2(u.p, c.p) < r2(2500));
+    if (busy.length >= 4) {
+      const mid = this.middle(busy);
+      const near = (rCm: number): Unit[] => m.warriors.filter((u) => d2(u.p, mid) < r2(rCm));
+      if (have(SPELL_FEVER)) plans.push({ spell: SPELL_FEVER, at: mid, value: near(LAND.fever.radiusCm).length * 8 });
+      if (have(SPELL_MEND)) {
+        const lost = near(LAND.mend.radiusCm).reduce((n, u) => n + Math.max(0, COMBAT.hp[u.role] - u.hp), 0);
+        if (lost >= 120) plans.push({ spell: SPELL_MEND, at: mid, value: Math.trunc(lost / 6) });
+      }
+      if (have(SPELL_HAVEN)) plans.push({ spell: SPELL_HAVEN, at: mid, value: near(LAND.haven.radiusCm).length * 7 });
+      if (have(SPELL_WARD) && armed.some((u) => u.role === ROLE_EMBER)) plans.push({ spell: SPELL_WARD, at: mid, value: near(LAND.ward.radiusCm).length * 7 });
+    }
+    if (have(SPELL_SWIFT)) {
+      const wave = [...this.onWave].map((id) => w.units.byId(id)).filter((u): u is Unit => !!u && u.type === KIN && u.order === ORDER_AMOVE);
+      if (wave.length >= 8 && !armed.length) {
+        const mid = this.middle(wave);
+        if (d2(mid, c.p) < r2(reach(SPELL_SWIFT))) plans.push({ spell: SPELL_SWIFT, at: mid, value: 30 });
       }
     }
-    void ORDER_GUARD; void ORDER_AMOVE; void ROLE_EMBER; void ROLE_SINGER;
+    // Call of Kin: Wanderers in reach join the tribe.
+    if (have(SPELL_CALL)) {
+      let best: CastPlan | null = null;
+      for (const u of this.wanderersSeen(c.p, reach(SPELL_CALL))) {
+        const n = this.wanderersSeen(u.p, LAND.call.radiusCm).length;
+        if (!best || n * 25 > best.value) best = { spell: SPELL_CALL, at: [u.p[0], u.p[1], u.p[2]], value: n * 25 };
+      }
+      if (best) plans.push(best);
+    }
+    if (!plans.length) return;
+    plans.sort((a, b) => b.value - a.value || a.spell - b.spell);
+    const p = plans[0];
+    w.issue({ kind: 'cast', id: c.id, spell: p.spell, target: p.at });
+    this.log.casts[p.spell]++;
+    this.castAt[p.spell] = w.tick;
+    void ROLE_SINGER;
   }
 }

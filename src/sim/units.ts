@@ -408,6 +408,8 @@ export type UnitCommand =
   | { readonly kind: 'fillSpells'; readonly village: number }
   /** Spell Test Range: a tribe's spells never run out (on / off). */
   | { readonly kind: 'spellTest'; readonly village: number; readonly on: boolean }
+  /** Step 16b, debug (tests, sandbox): the village may also build anywhere in its old fixed area (friendly area + 20 m). */
+  | { readonly kind: 'openLand'; readonly village: number; readonly on: boolean }
   /** Spell Test Range: people moved at once to stand round a point (they stop what they were doing). */
   | { readonly kind: 'warp'; readonly ids: readonly number[]; readonly target: readonly [number, number, number] }
   /** Spell Test Range: new people of a village (ROLE_*) standing round a point, not in village life. */
@@ -430,7 +432,7 @@ export type UnitCommand =
   /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
   | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'warp', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'openLand', 'warp', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
 
 /** Step 9b: where a Hut site's builders work, where its wood is put down and its door (sphere points), and its village. */
 export interface SiteInfo {
@@ -998,8 +1000,10 @@ export class Units {
   readonly busy: number[] = [];
   /** Per point: the village whose placing area it is in (its friendly area and about 20 m round it), or -1. */
   readonly zone: Int8Array;
-  /** Step 16a: per point, the village whose Docks may stand there (BUILD.dockSteps out from its friendly area), or -1. */
+  /** Step 16a: per point, the village whose Docks may stand there (BUILD.dockSteps out from its placing area), or -1. */
   readonly dockZone: Int8Array;
+  /** Step 16b: per point, the village whose Watch Towers may stand there (BUILD.towerSteps out from its area), or -1. */
+  readonly towerZone: Int8Array;
   /** Step 16a: canoes and balloons. */
   readonly vessels: Vessels;
   /** Recent births (newest last, at most 32), for the renderer: the Kin, its Hut, the tick. */
@@ -1054,6 +1058,7 @@ export class Units {
     this.buildFriendlyAreas(treePoints);
     this.zone = new Int8Array(g.count).fill(-1);
     this.dockZone = new Int8Array(g.count).fill(-1);
+    this.towerZone = new Int8Array(g.count).fill(-1);
     this.buildZones();
     this.vessels = new Vessels(this.graph, (pt) => this.heightAt(pt), (pt) => this.paths.blocked[pt] !== 0);
     this.spells = new Spells({
@@ -1443,15 +1448,20 @@ export class Units {
 
   /** Toppled trees go; buildings being wrecked take their next damage step. */
   private uprootTick(): void {
-    // Step 16b: a Watch Tower finished or lost: the placing areas are worked out again.
+    // Step 16b: a building finished or lost: the placing areas are worked out again (territory follows buildings).
     if (this.tickNo % 10 === 5 && this.zonesDue < 0) {
       let key = '';
-      for (const b of this.buildings.list) if (b.type === TOWER && b.state !== DESTROYED && b.progress >= PROGRESS_FULL && this.villageOfSite(b) >= 0) key += (key ? ',' : '') + b.id;
-      if (key !== this.towerKey) this.zonesDue = this.tickNo;
+      for (const b of this.buildings.list) {
+        if (b.state === DESTROYED || b.type === WOODPILE) continue;
+        if (b.progress < PROGRESS_FULL && b.type !== CIRCLE && b.type !== CAMPFIRE) continue;
+        if (this.villageOfSite(b) >= 0) key += (key ? ',' : '') + b.id;
+      }
+      if (key !== this.zoneKey) this.zonesDue = this.tickNo;
     }
     if (this.zonesDue >= 0 && this.tickNo >= this.zonesDue) {
       this.zonesDue = -1;
       this.zone.fill(-1);
+      this.dockZone.fill(-1);
       this.buildZones();
     }
     for (let k = 0; k < this.uprooting.length; k++) {
@@ -2084,73 +2094,106 @@ export class Units {
   /** Step 12a: the tick the placing areas are worked out again (after a land spell), or -1. */
   private zonesDue = -1;
 
-  /** Step 9b: each village's placing area: its friendly points and every point within BUILD.areaSteps steps of one. */
+  /**
+   * Each village's placing area. Step 16b (Elliott): territory grows from what a village has built: every point within
+   * BUILD.areaSteps steps of its Spirit Circle or of any of its finished buildings (land above the water line), so a
+   * base spreads as far as its buildings stay close together; the first village to reach a point keeps it. A village
+   * with no building yet (tests, a bare world) has its friendly area instead. Watch Towers may also go further out:
+   * within BUILD.towerSteps of the area (towerZone), to start a new base there.
+   */
   private buildZones(): void {
     const g = this.graph;
-    const dist = new Int16Array(g.count).fill(-1);
+    const FAR = 32767;
+    const dist = new Int16Array(g.count).fill(FAR);
     const q: number[] = [];
-    for (let p = 0; p < g.count; p++)
-      if (this.safe[p] >= 0) {
-        this.zone[p] = this.safe[p];
-        dist[p] = 0;
-        q.push(p);
+    const seeded = new Set<number>();
+    const ids: number[] = [];
+    for (const b of this.buildings.list) {
+      if (b.state === DESTROYED || b.type === WOODPILE) continue;
+      if (b.progress < PROGRESS_FULL && b.type !== CIRCLE && b.type !== CAMPFIRE) continue;
+      const v = this.villageOfSite(b);
+      if (v < 0) continue;
+      ids.push(b.id);
+      const p = this.pointOf(this.info(b).c);
+      seeded.add(v);
+      if (p < 0 || dist[p] <= 0) continue;
+      dist[p] = 0;
+      this.zone[p] = v;
+      q.push(p);
+    }
+    this.zoneKey = ids.join(',');
+    // The Spirit Circle's ground (the village centre, where it stands): a wider reach to begin with, circleSteps.
+    // (A world with no village set up has its friendly area instead.)
+    const head: number[] = [];
+    for (let v = 0; v < this.terrain.villages.length; v++) {
+      if (!seeded.has(v) && !this.circleOf(v)) {
+        for (let p = 0; p < g.count; p++)
+          if (this.safe[p] === v && dist[p] === FAR) {
+            this.zone[p] = v;
+            dist[p] = 0;
+            q.push(p);
+          }
+        continue;
       }
+      const p = g.locate(this.villagePos(v));
+      if (p < 0) continue;
+      this.zone[p] = v;
+      dist[p] = BUILD.areaSteps - BUILD.circleSteps;
+      head.push(p);
+    }
+    // Debug: villages with their old fixed area open (friendly area as a seed).
+    for (let p = 0; p < g.count; p++) {
+      const v = this.safe[p];
+      if (v >= 0 && this.openLand[v] && dist[p] > 0) {
+        if (dist[p] === FAR) q.push(p);
+        this.zone[p] = v;
+        dist[p] = 0;
+      }
+    }
+    // The centres go first (their reach is longest), then the buildings in order.
+    q.unshift(...head);
     for (let n = 0; n < q.length; n++) {
       const p = q[n];
       if (dist[p] >= BUILD.areaSteps) continue;
       for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
         const nb = g.nList[k];
-        if (dist[nb] >= 0) continue;
+        if (dist[nb] <= dist[p] + 1) continue;
+        if (this.zone[nb] >= 0 && this.zone[nb] !== this.zone[p]) continue;
         dist[nb] = dist[p] + 1;
+        if (this.heightAt(nb) < UNIT_RULES.waterCm) continue;
         this.zone[nb] = this.zone[p];
         q.push(nb);
       }
     }
-    this.towerZones();
+    // Watch Towers: up to towerSteps out from the area, on land no other village holds.
+    this.towerZone.fill(-1);
+    const td = new Int16Array(g.count).fill(-1);
+    const tq: number[] = [];
+    for (let p = 0; p < g.count; p++)
+      if (this.zone[p] >= 0) {
+        this.towerZone[p] = this.zone[p];
+        td[p] = 0;
+        tq.push(p);
+      }
+    for (let n = 0; n < tq.length; n++) {
+      const p = tq[n];
+      if (td[p] >= BUILD.towerSteps) continue;
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+        const nb = g.nList[k];
+        if (td[nb] >= 0) continue;
+        td[nb] = td[p] + 1;
+        if (this.heightAt(nb) < UNIT_RULES.waterCm) continue;
+        this.towerZone[nb] = this.towerZone[p];
+        tq.push(nb);
+      }
+    }
     this.buildDockZones();
   }
 
-  /** Step 16b: the finished Watch Towers standing now (ids), to notice when the placing areas must grow or shrink. */
-  private towerKey = '';
-
-  /**
-   * Step 16b: each finished Watch Tower opens the land within BUILD.towerSteps steps of it (ground above the water
-   * line) to its village's building, where no village's area is already.
-   */
-  private towerZones(): void {
-    const g = this.graph;
-    const dist = new Int16Array(g.count).fill(-1);
-    const q: number[] = [];
-    const ids: number[] = [];
-    const owner = new Int8Array(g.count).fill(-1);
-    for (const b of this.buildings.list) {
-      if (b.type !== TOWER || b.state === DESTROYED || b.progress < PROGRESS_FULL) continue;
-      const v = this.villageOfSite(b);
-      if (v < 0) continue;
-      ids.push(b.id);
-      const p = this.pointOf(this.info(b).c);
-      if (p < 0 || dist[p] >= 0) continue;
-      dist[p] = 0;
-      if (this.zone[p] < 0) this.zone[p] = v;
-      q.push(p);
-      // The tower's own village (the first tower to claim a point keeps it).
-      owner[p] = v;
-    }
-    this.towerKey = ids.join(',');
-    for (let n = 0; n < q.length; n++) {
-      const p = q[n];
-      if (dist[p] >= BUILD.towerSteps) continue;
-      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
-        const nb = g.nList[k];
-        if (dist[nb] >= 0) continue;
-        dist[nb] = dist[p] + 1;
-        owner[nb] = owner[p];
-        if (this.heightAt(nb) < UNIT_RULES.waterCm) continue;
-        if (this.zone[nb] < 0) this.zone[nb] = owner[p];
-        q.push(nb);
-      }
-    }
-  }
+  /** Step 16b: the finished buildings standing when the areas were last worked out (ids), to notice a change. */
+  private zoneKey = '';
+  /** Step 16b, debug: villages whose old fixed area is open to building as well ('openLand'). */
+  readonly openLand: boolean[] = [];
 
   /**
    * Step 16a: each village's Dock area: points its Kin can walk to (no deep water, no slope steeper than the paths
@@ -2162,8 +2205,8 @@ export class Units {
     const dist = new Int16Array(g.count).fill(-1);
     const q: number[] = [];
     for (let p = 0; p < g.count; p++)
-      if (this.safe[p] >= 0) {
-        this.dockZone[p] = this.safe[p];
+      if (this.zone[p] >= 0) {
+        this.dockZone[p] = this.zone[p];
         dist[p] = 0;
         q.push(p);
       }
@@ -2559,6 +2602,15 @@ export class Units {
         break;
       case 'spellTest':
         this.spells.setUnlimited(cmd.village, cmd.on);
+        break;
+      case 'openLand':
+        if (cmd.village >= 0 && cmd.village < this.terrain.villages.length) {
+          while (this.openLand.length <= cmd.village) this.openLand.push(false);
+          this.openLand[cmd.village] = cmd.on;
+          this.zone.fill(-1);
+          this.dockZone.fill(-1);
+          this.buildZones();
+        }
         break;
       case 'warp':
         this.warp(cmd.ids, cmd.target);
@@ -3340,7 +3392,7 @@ export class Units {
     if (c.result !== 'ok') return c.result;
     const ids = this.graph.idOf[face];
     // Step 16a: a Dock's shore half (its first four cells) must be in the village's Dock area (further out than for the rest).
-    const zone = type === DOCK ? this.dockZone : this.zone;
+    const zone = type === DOCK ? this.dockZone : type === TOWER ? this.towerZone : this.zone;
     const n = type === DOCK ? 8 : c.cells.length;
     for (let k = 0; k < n; k += 2)
       for (let dj = 0; dj <= 1; dj++) for (let di = 0; di <= 1; di++) if (zone[ids[pointIndex(c.cells[k] + di, c.cells[k + 1] + dj)]] !== v) return 'area';
@@ -3678,6 +3730,10 @@ export class Units {
         b.village = v;
         huts.push(b);
         taken.push([pi, pj]);
+        // Step 16b: each Hut adds land round it (the next may go beside it).
+        this.zone.fill(-1);
+        this.dockZone.fill(-1);
+        this.buildZones();
       }
     const before = this.list.length;
     this.apply({ kind: 'spawnKin', village: v, count: cmd.kin, wander: true });
@@ -7478,6 +7534,7 @@ export class Units {
     mix(this.conversions);
     for (const c of this.callerBack) { mix(c.village); mix(c.at); }
     for (const n of this.callerDeaths) mix(n);
+    for (const o of this.openLand) mix(o ? 1 : 0);
     mix(this.bolts.length); for (const b of this.bolts) { mix(b.id); mix(b.arrive); mix(b.to[0]); }
     mix(this.swarms.length); for (const sw of this.swarms) { mix(sw.id); mix(sw.until); mix(sw.at[0]); }
     mix(this.winds.length); for (const wd of this.winds) { mix(wd.id); mix(wd.until); mix(wd.p[0]); mix(wd.p[1]); mix(wd.p[2]); }

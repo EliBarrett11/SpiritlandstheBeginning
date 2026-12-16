@@ -260,6 +260,9 @@ describe('step 12a: the land spells', () => {
     let done = 0;
     for (let tries = 0; tries < 30 && done < 1; tries++) {
       const w = matchWorld();
+      // (Step 16b: the old wide area, for a slope to try; territory is tested in match16b.)
+      w.issue({ kind: 'openLand', village: 0, on: true });
+      w.step();
       const v = w.terrain.villages[0];
       let spot: { i: number; j: number; facing: number } | null = null;
       let n = 0;

@@ -122,6 +122,9 @@ describe('Step 9b: placing Huts', () => {
 
   it('trees on a plot are felled first, their logs go to the site, and the stumps are dug out', () => {
     const w = matchWorld(1, 12, 0);
+    // (Step 16b: the old wide area, out to the trees; territory is tested in match16b.)
+    w.issue({ kind: 'openLand', village: 0, on: true });
+    w.step();
     const c = w.terrain.villages[0];
     let s: { face: number; i: number; j: number; facing: number } | null = null;
     for (let r = 6; r < 22 && !s; r++)

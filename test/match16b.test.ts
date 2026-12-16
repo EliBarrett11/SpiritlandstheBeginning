@@ -5,20 +5,20 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { ALIVE, CALLER } from '../src/sim/units';
-import { BUILD, COMBAT } from '../src/sim/economy';
-import { TOWER } from '../src/sim/buildings';
+import { COMBAT } from '../src/sim/economy';
+import { HUT, TOWER } from '../src/sim/buildings';
 import { matchWorld } from './train10b.helpers';
 
 /** The tower plot furthest out from village 0's centre that the rules allow. */
-function edgeSpot(w: World): { face: number; i: number; j: number; facing: number } {
+function edgeSpot(w: World, type = TOWER): { face: number; i: number; j: number; facing: number } {
   const c = w.terrain.villages[0];
   for (let r = 30; r >= 5; r--)
     for (let di = -r; di <= r; di++)
       for (let dj = -r; dj <= r; dj++) {
         if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
         const f = (((Math.round(Math.atan2(-dj, -di) / (Math.PI / 4)) % 8) + 8) % 8);
-        if (w.units.canPlaceHut(0, c.face, c.i + di, c.j + dj, f, TOWER) !== 'ok') continue;
-        if (w.buildings.check(c.face, c.i + di, c.j + dj, f, false, TOWER).result !== 'ok') continue;
+        if (w.units.canPlaceHut(0, c.face, c.i + di, c.j + dj, f, type) !== 'ok') continue;
+        if (w.buildings.check(c.face, c.i + di, c.j + dj, f, false, type).result !== 'ok') continue;
         return { face: c.face, i: c.i + di, j: c.j + dj, facing: f };
       }
   throw new Error('no spot');
@@ -58,25 +58,59 @@ describe('step 16b: the Spiritcaller death timer', () => {
   });
 });
 
-describe('step 16b: Watch Towers open land for outposts', () => {
-  it('a finished tower adds land round it to its village area; losing it takes the land back', () => {
+describe('step 16b: territory grows from buildings; towers start new bases', () => {
+  const count = (w: World): number => w.units.zone.reduce((n, z) => n + (z === 0 ? 1 : 0), 0);
+
+  it('a finished building at the edge adds land round it; losing it takes the land back', () => {
     const w = matchWorld(1, 12, 30, 0);
-    run(w, 3);
-    const count = (): number => w.units.zone.reduce((n, z) => n + (z === 0 ? 1 : 0), 0);
-    const before = count();
-    const s = edgeSpot(w);
+    run(w, 12);
+    const before = count(w);
+    const s = edgeSpot(w, HUT);
     const n0 = w.buildings.list.length;
-    w.issue({ kind: 'place', ...s, progress: 1000, type: TOWER });
+    w.issue({ kind: 'place', ...s, progress: 1000, type: HUT });
+    w.step();
+    const b = w.buildings.list[n0];
+    expect(b.type).toBe(HUT);
+    b.village = 0;
+    run(w, 12);
+    expect(count(w)).toBeGreaterThan(before);
+    w.buildings.apply({ kind: 'hurt', id: b.id, amount: 100000 });
+    run(w, 12);
+    expect(count(w)).toBe(before);
+  });
+
+  it('a Watch Tower may stand beyond the area (a Hut may not), and starts a new base round it', () => {
+    const w = matchWorld(1, 12, 30, 0);
+    run(w, 12);
+    // A tower plot outside the placing area but within the towers' reach.
+    const c = w.terrain.villages[0];
+    let spot: { face: number; i: number; j: number; facing: number } | null = null;
+    for (let r = 40; r >= 5 && !spot; r--)
+      for (let di = -r; di <= r && !spot; di++)
+        for (let dj = -r; dj <= r && !spot; dj++) {
+          if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+          const i = c.i + di, j = c.j + dj;
+          if (i < 2 || j < 2 || i > 100 || j > 100) continue;
+          const f = 0;
+          if (w.units.canPlaceHut(0, c.face, i, j, f, TOWER) !== 'ok') continue;
+          if (w.units.canPlaceHut(0, c.face, i, j, f, HUT) === 'ok') continue;
+          spot = { face: c.face, i, j, facing: f };
+        }
+    expect(spot).not.toBeNull();
+    const before = count(w);
+    const n0 = w.buildings.list.length;
+    w.issue({ kind: 'place', ...spot!, progress: 1000, type: TOWER });
     w.step();
     const b = w.buildings.list[n0];
     expect(b.type).toBe(TOWER);
     b.village = 0;
-    run(w, 25);
-    const after = count();
-    expect(after).toBeGreaterThan(before);
-    expect(BUILD.towerSteps).toBeGreaterThan(BUILD.areaSteps);
-    w.buildings.apply({ kind: 'hurt', id: b.id, amount: 100000 });
-    run(w, 25);
-    expect(count()).toBe(before);
+    run(w, 12);
+    expect(count(w)).toBeGreaterThan(before);
+    // A Hut can now go near it.
+    let near = false;
+    for (let di = -10; di <= 10 && !near; di++)
+      for (let dj = -10; dj <= 10 && !near; dj++)
+        if (Math.max(Math.abs(di), Math.abs(dj)) >= 3 && w.units.canPlaceHut(0, spot!.face, spot!.i + di, spot!.j + dj, 0, HUT) === 'ok') near = true;
+    expect(near).toBe(true);
   });
 });

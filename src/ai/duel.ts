@@ -25,6 +25,12 @@ export interface SideReport {
   waves: number;
   casts: number;
   raids: number;
+  /** Step 16b: outposts placed, waves pulled back, Spiritcaller pulled back, her deaths, the spells it cast (kinds). */
+  outposts: number;
+  retreats: number;
+  saves: number;
+  callerDeaths: number;
+  spellKinds: number;
 }
 
 export interface DuelReport {
@@ -90,6 +96,11 @@ export function runDuel(seed: number, ticks: number, levels: [number, number] = 
       waves: r.log.waves,
       casts: r.log.casts.reduce((a, b) => a + b, 0),
       raids: r.log.raids,
+      outposts: r.log.outposts,
+      retreats: r.log.retreats,
+      saves: r.log.saves,
+      callerDeaths: U.callerDeaths[v] ?? 0,
+      spellKinds: r.log.casts.filter((n) => n > 0).length,
     };
   }) as [SideReport, SideReport];
   const score = (s: SideReport): number => s.kin + s.warriors * 2 + s.huts * 3 + s.lodges * 5 - s.lost * 3;

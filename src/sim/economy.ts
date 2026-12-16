@@ -130,11 +130,13 @@ export const BUILD = {
   growFullTicks: [600, 900] as const,
   /** Residents who come out to build a growing Hut. */
   growBuilders: 3,
-  /** Village area for placing: the friendly area plus this many grid steps (about 20 m). */
+  /** Village area for placing (step 16b): this many grid steps (about 20 m) round its Spirit Circle and each of its
+   *  finished buildings, so a base grows as its buildings spread. */
   areaSteps: 7,
-  /** Step 16b: a finished Watch Tower opens the land this many grid steps round it (about 30 m) to its village's
-   *  building (outposts and forward bases); never land already in another village's area. */
-  towerSteps: 10,
+  /** Step 16b: round the Spirit Circle (the village centre) the area reaches this far to begin with (about 40 m). */
+  circleSteps: 14,
+  /** Step 16b: a Watch Tower may stand up to this many grid steps (about 45 m) beyond the area, to start a new base. */
+  towerSteps: 15,
   /** Step 16a: a Dock may stand this many grid steps from the friendly area (about 120 m: the coast near most villages is cliff). */
   dockSteps: 40,
   /** A newcomer stays inside its new Hut this long before coming back out (ticks). */
