@@ -3,6 +3,94 @@
 Newest entry at the top.
 
 ---
+## Step 20: graphics settings for laptops (2026-12-16, cloud)
+
+**Why.** Elliott's brother's laptop (AMD built-in graphics chip, `gcn-5`, 2560 x 1271 canvas) ran the live game at **4 fps**: the graphics chip took **212 ms** a frame. It is about 25 times weaker than the RTX 4070 Ti Super and was drawing the full Ultra picture (1.5x pixels, 4x MSAA, a depth prepass + GTAO + denoise, bloom, three 2048 sun shadow cascades with 311 shadow draws, grass). The overlay's 10.4 ms "Game rules" was mostly the low frame rate (about 3 rules ticks a frame at 4 fps).
+
+**Built** (branch `claude/project-thread-ejtgfz`, on top of the UI thread's v19 `94025d5`).
+- **Graphics section in Settings (Esc)**: Low / Medium / High / Ultra, plus each setting on its own (a hand-picked mix shows "Custom"): Resolution 50-150 % (pixels per screen pixel, capped at the screen's own and at 1.5), Shadows Off / Low (2 x 1024 cascades) / High (3 x 2048), Grass Off / Low / Medium / Full, Smooth edges (4x MSAA), Ambient shadows (GTAO), Glow (bloom), Campfire shadows. Everything applies at once except Smooth edges and the shadow cascades, which show a "Reload now" button. Saved in localStorage. `src/ui/graphics.ts` (pure, tested), `src/ui/graphicsMenu.ts`.
+  - Ultra = today's picture, unchanged. High = screen resolution, less grass. Medium = 80 % resolution, light shadows, no ambient shadows, little grass. Low = 60 % resolution, no MSAA, no shadows, no ambient shadows, no glow, no grass. On a 150 % Windows laptop Low draws about 1/6 of Ultra's pixels.
+- **Auto-detect**: the first start reads the graphics chip; a built-in chip, WebGL2 or a software renderer starts on Low (with a note saying so), anything else on Ultra. Until the player picks settings themselves, a slow start (over 25 ms a frame for 4 s once the ground is in) drops one preset and says so, down to Low. `?gfx=low|medium|high|ultra` sets a preset for one visit. The speed and screenshot tools (a driven browser) keep Ultra, so their numbers stay comparable.
+- The F3 overlay's top line now shows the preset, the pixel ratio, MSAA and shadows.
+- **Cheaper rules tick (same results)**: the crowd push-apart in `Units.step` ran 8 full passes most ticks. It now rechecks only pairs where someone moved since the pair was last checked, and only moved people against obstacles (a pair that neither moved cannot have changed). World checksums over 900 ticks of the 400-unit scene are **identical** to before, so the AI duels and replays are unaffected. Steering also no longer makes two small arrays per obstacle per person.
+
+**Tests.**
+- New `test/graphics18.test.ts` (6): Ultra equals the old settings; each preset is cheaper than the one above; Low on a 150 % laptop draws < 17 % of Ultra's pixels; presets and Custom recognised, stepping down ends at Low; chip pick (gcn-5 / WebGL2 / SwiftShader = Low, RTX = Ultra); the slow-start check.
+- Rules tick, 400-unit scene, cloud CPU, average of 600 ticks: **5.35 ms before, 4.2 ms after** (push-apart 3.0 ms to 1.2 ms). Remaining: deciding and moving 1.3 ms, sight 0.5 ms.
+- Full `CI=1 npm test` before merging v18/v19: **402 passed, 8 skipped** in the main run; tick10a and tick12a (the 4 ms / 16 ms measured checks) fail on this cloud CPU as before (worst ticks 17-30 ms, see notes). After the merge: see the line below.
+
+**Perf / screenshots.** Cloud container, no real GPU: no perf run, no screenshots (Elliott checks with F3). A headless smoke run on the software GPU timed out while the world was still loading (SwiftShader).
+
+**Notes for Elliott.**
+- For your brother: if his laptop also has a separate NVIDIA or Radeon RX chip, Windows Settings > System > Display > Graphics > Chrome > High performance will help far more than any setting.
+- On Low I expect roughly a 10-15x cut in the graphics chip's work, so 30-60 fps on his chip; only his F3 will tell. If it is still short, next candidates: a cheaper ground shader, fewer tree impostors, skipping the depth prepass when fog of war is off, and cheaper far people.
+- Known rules hitch: when a building is finished or lost, the territory is worked out again over the whole planet (16b `buildZones`): about 23 ms on this CPU, once per such event. Worth a small step of its own.
+
+**Time report.**
+
+| Phase | Minutes |
+|---|---|
+| Reading / planning (screenshot, perf code, profile) | 25 |
+| Coding | 30 |
+| Tests (unit, checksums, full run) | 15 |
+| Shots / perf (smoke run only) | 15 |
+| Fixing (merge with v18/v19) | 5 |
+| **Total** | **90** |
+
+Wasted time: the SwiftShader smoke run (10 min, timed out while loading).
+
+---
+## Step 19: day and night (2026-12-16, cloud)
+
+**Built**
+- In a match the sky runs its own day: one day and night every 5 minutes at 1x (3000 rules ticks; faster at 2x and 4x, held while paused), starting at 8:00 at home. The sun and moon circle the planet about an axis chosen per map so every village site sits near the equator (all four get a full day and night; only the empty poles see long dusks). `src/render/timeOfDay.ts`: matchSkyFrame, frameSun, frameMoon, localHour, dayPart, matchHour.
+- Every part of the planet has its own time: the lighting, exposure, campfire glow, fire lights and Hut lights follow the sun where they are (Hut lights now go on by the local evening, `setHutClock` in hutGame.ts).
+- Day/night badge on the minimap's rim: Day / Dusk / Night / Dawn and the local time (quarter hours) where the camera looks (`src/ui/dayNight.ts`).
+- Starry sky (`atmosphereGpu.ts` skyNode): bright stars with a small glow, a dense field of faint ones, and a faint band of light across the sky with dust lanes and coloured clouds; a soft corona round the sun from space; a larger moon with darker seas. Stars now show through a moonlit sky once the sun is down. The star work runs only on pixels where stars can show.
+- The sky tables redraw when the sun or moon has moved about a quarter of a degree, not every frame.
+- The rules' clock (village evenings) is unchanged in matches, so Kin keep working at night and the AI duels are unaffected. T holds or restarts the sky, [ and ] shift it half an hour. ?time= still fixes the hour (tools, shots).
+
+**Tests**: new test/dayNight19.test.ts (3: day length, every village gets day and night on 6 maps, local hours). atmosphere tests pass. The new sky was rendered in a standalone headless page on the software GPU and checked by eye (stars, band, moon, night from the ground).
+
+**Notes for Elliott**: please check the stars and the band at night and from space on your PC; brightness is easy to tune.
+
+**Time report**
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 25 |
+| Tests/checks | 15 |
+| Shots/perf | 0 |
+| Fixing | 5 |
+| Total | 55 |
+
+Wasted time: the standalone sky page captured blank until it ran in a headed browser under xvfb.
+
+---
+## Step 18: match setup screen (2026-12-16, cloud)
+
+**Built**
+- The title is now a match setup screen (src/ui/matchScreens.ts) in the same carved wood: a round preview of the whole planet (your village in the middle, the rival straight up, the other village sites pale; land and sea shaded by height), Map ◀ ▶ and Random (maps 1-9,999), the land share, the rival's distance and walk time, then the choices: rival difficulty, rival village (Near / Middle / Far), fog of war, starting village (Standard 12 Kin, 3 Huts, 5 wood; Large 20 Kin, 5 Huts, 20 wood; both tribes) and game speed. Enter begins.
+- The choices live in the address (?seed, ?ai, ?rival, ?fog=0, ?village=large, ?speed), so Restart and Leave keep them. Difficulty and speed alone begin at once; a different map, rival village, fog or start reloads with ?start=match and goes straight in.
+- Planet size is shown (400 m across) but not a choice: the radius is a fixed rule of the planet grid; making it a setting is a larger step of its own.
+
+**Tests**: type check clean. The setup screen was checked alone in headless Chrome (layout, map change, picks, Enter). No sim code changed. Full npm test runs once at the end of today's line.
+
+**Notes for Elliott**: a new map takes about a third of a second to shape for the preview.
+
+**Time report**
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 20 |
+| Tests/checks | 8 |
+| Shots/perf | 0 |
+| Fixing | 3 |
+| Total | 41 |
+
+Wasted time: the vite base path for the standalone check.
+
+---
 
 ## Step 17: UI, QoL and UX (2026-12-16, cloud)
 

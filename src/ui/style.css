@@ -327,3 +327,26 @@ canvas { display: block; touch-action: none; }
 .gfx-pick select { font: inherit; font-size: 0.9em; color: #f3e2c2; background: rgba(30, 19, 12, 0.9); border: 1px solid rgba(255, 222, 164, 0.3); border-radius: 4px; padding: 0.1em 0.3em; }
 .gfx-reload { font-size: 0.8em; color: #ffd08a; display: flex; align-items: center; gap: 0.6em; }
 .gfx-note { position: fixed; top: 4.2em; left: 50%; transform: translateX(-50%); z-index: 13; padding: 0.5em 1em; border-radius: 8px; font: 500 14px/1.35 'Palatino Linotype', Georgia, serif; color: #f6e2b8; background: rgba(36, 22, 12, 0.92); border: 1px solid rgba(240, 192, 112, 0.45); text-shadow: 0 1px 1px #000; pointer-events: none; transition: opacity 0.6s; }
+
+/* Step 18: the match setup. */
+.match-setup { max-width: 760px; padding: 1.2em 2em 1.3em; }
+.match-setup .match-name { font-size: 46px; }
+.match-setup .match-sub { margin-bottom: .5em; }
+.setup-cols { display: flex; gap: 1.8em; align-items: flex-start; justify-content: center; text-align: center; }
+.setup-map { display: flex; flex-direction: column; align-items: center; width: 300px; }
+.setup-preview { border-radius: 50%; image-rendering: auto; box-shadow: 0 0 0 2px rgba(20, 12, 7, .9), 0 0 0 4px rgba(150, 110, 70, .45), 0 4px 18px rgba(0, 0, 0, .6), 0 0 30px rgba(60, 220, 200, .08); background: #0b0806; }
+.setup-seed { align-items: center; margin-top: .7em; flex-wrap: nowrap; }
+.setup-seed .match-btn { padding: .3em .7em; }
+.setup-seed-name { min-width: 5.6em; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.setup-info { margin-top: .45em; font-size: 13px; line-height: 1.35; opacity: .75; max-width: 290px; }
+.setup-opts { flex: 1; min-width: 300px; }
+.setup-opts .match-label:first-child { margin-top: 0; }
+.setup-opts .match-btn { padding: .38em 1em; }
+@media (max-width: 760px) { .setup-cols { flex-direction: column; align-items: center; } }
+
+/* Step 19: the day/night badge on the minimap's rim. */
+.daynight { position: absolute; left: 50%; top: -0.9em; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: .35em; padding: .1em .7em .15em; border-radius: 9px; white-space: nowrap; font: 600 12.5px/1.3 'Palatino Linotype', 'Book Antiqua', Georgia, serif; color: #ead6ae; letter-spacing: .03em; font-variant-numeric: tabular-nums; pointer-events: auto; }
+.daynight-icon { font-size: 14px; line-height: 1; }
+.daynight[data-part='day'] .daynight-icon { color: #f6d27a; text-shadow: 0 0 6px rgba(246, 200, 110, .55); }
+.daynight[data-part='dusk'] .daynight-icon, .daynight[data-part='dawn'] .daynight-icon { color: #f0a070; text-shadow: 0 0 6px rgba(240, 140, 90, .5); }
+.daynight[data-part='night'] .daynight-icon { color: #bcd0f4; text-shadow: 0 0 6px rgba(160, 190, 255, .5); }

@@ -12,6 +12,12 @@ import { GRID_N } from '../sim/planetConstants';
 import { hutFrame, hutScale, lodgeScale } from './hutFrame';
 import { BALLOON_HUT, DOCK, isKinBuilt, isLodge, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, TOWER, typeCells } from '../sim/buildings';
 import { SITEPILE_T } from './buildings';
+/** Step 19: in a match, a Hut's light follows the local time where it stands (seconds since midnight there). */
+let hutClock: ((dir: readonly number[]) => number) | null = null;
+export function setHutClock(f: ((dir: readonly number[]) => number) | null): void {
+  hutClock = f;
+}
+
 export { findHutSpot, hutFrame, spawnHuts } from './hutFrame';
 import type { HutTarget } from './buildings';
 import { SITE_STRIDE } from './groundRules';
@@ -65,7 +71,7 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
       // Step 8: a Hut's fire burns while someone is home at night (the rules' clock); the Campfire and Circle are
       // round and not stretched to their plots.
       type: b.type,
-      fire: b.fire / 1000, ruinS, tribe: tribe % 4, use: b.type === HUT ? (hutLit(b.id, world.clock.s) ? 0.5 : 0) : 1,
+      fire: b.fire / 1000, ruinS, tribe: tribe % 4, use: b.type === HUT ? (hutLit(b.id, hutClock ? Math.floor(hutClock(dir)) % 86400 : world.clock.s) ? 0.5 : 0) : 1,
       scale, pulse: pulses?.get(b.id) ?? 0,
       ...override,
     });
