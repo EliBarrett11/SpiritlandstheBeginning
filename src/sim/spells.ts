@@ -24,8 +24,16 @@ export const SPELL_MOUNTAIN = 3;
 export const SPELL_QUAKE = 4;
 /** Step 14e: a patch of sucking mud; each grid point of it swallows the first one to step on it. */
 export const SPELL_MIRE = 5;
-export const SPELL_COUNT = 6;
-export const SPELL_NAMES = ['Land Bridge', 'Level Ground', "Sea's Hunger", 'Fire Mountain', 'Earthshake', 'Sinking Mire'] as const;
+/** Step 15c: a bolt of spirit fire that throws and hurts people where it lands (and scorches buildings). */
+export const SPELL_BOLT = 6;
+/** Step 15c: a cloud of stinging insects over a spot for 12 s: everyone in it is stung; Kin run from it. */
+export const SPELL_SWARM = 7;
+/** Step 15c: a whirlwind that travels on from the target for 12 s, throwing people, tearing up trees, battering buildings. */
+export const SPELL_WIND = 8;
+export const SPELL_COUNT = 9;
+export const SPELL_NAMES = ['Land Bridge', 'Level Ground', "Sea's Hunger", 'Fire Mountain', 'Earthshake', 'Sinking Mire', 'Spirit Bolt', 'Stinging Swarm', 'Whirlwind'] as const;
+/** Step 15c: the spells that change the ground (the rest act on people and buildings). */
+export const isLandSpell = (s: number): boolean => s <= SPELL_MIRE;
 
 /** The tuning table. Costs in mana per charge; ranges in cm from the Spiritcaller; cast times in ticks. */
 export const SPELLS: readonly { readonly cost: number; readonly max: number; readonly rangeCm: number; readonly castTicks: number; readonly big: boolean }[] = [
@@ -35,7 +43,25 @@ export const SPELLS: readonly { readonly cost: number; readonly max: number; rea
   { cost: 1000, max: 1, rangeCm: 3000, castTicks: 30, big: true },
   { cost: 400, max: 2, rangeCm: 3000, castTicks: 30, big: true },
   { cost: 250, max: 3, rangeCm: 2500, castTicks: 15, big: false },
+  { cost: 60, max: 4, rangeCm: 2800, castTicks: 8, big: false },
+  { cost: 160, max: 3, rangeCm: 2500, castTicks: 12, big: false },
+  { cost: 320, max: 2, rangeCm: 3000, castTicks: 25, big: true },
 ];
+
+/**
+ * Step 15c: the three spells that act on people. Lengths in cm, times in ticks, damage in health points (a Kin has
+ * COMBAT.hp[0]).
+ *  - bolt: flies at speedCm a tick; where it lands everyone within radiusCm takes dmg (less towards the edge) and is
+ *    thrown up to throwCm away; buildings within reach take buildingDmg.
+ *  - swarm: a cloud radiusCm round for `ticks`; every `every` ticks each person in it takes dmg; Kin run from it.
+ *  - wind: starts at the target and travels on (away from her) speedCm a tick for `ticks`; every `every` ticks each
+ *    person within radiusCm takes dmg and is thrown throwCm, trees there are torn up, buildings take buildingDmg.
+ */
+export const MAGIC = {
+  bolt: { speedCm: 600, radiusCm: 300, dmg: 40, throwCm: 500, buildingDmg: 35 },
+  swarm: { radiusCm: 650, ticks: 120, every: 5, dmg: 3 },
+  wind: { radiusCm: 380, ticks: 120, speedCm: 22, every: 4, dmg: 10, throwCm: 900, buildingDmg: 25 },
+} as const;
 
 /** Mana income per tribe per second (milli-mana), and the reserve's cap (milli-mana). */
 export const MANA = {

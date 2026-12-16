@@ -736,7 +736,7 @@ async function boot(): Promise<void> {
       return;
     }
     // Step 10b: practice dummies: U a straw dummy at the cursor, Shift+U a Kin-dummy (sits for a chant), Alt+U clears.
-    if (e.code === 'KeyU' && !viewMode && !unitView) {
+    if (e.code === 'KeyU' && !viewMode && !unitView && spellInput.caster() === null) {
       if (e.altKey) world.issue({ kind: 'clearDummies' });
       else {
         const g = cam.screenToGround(pointer.x, pointer.y);
@@ -787,6 +787,7 @@ async function boot(): Promise<void> {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     // Step 14e: T and Y are spells while your Spiritcaller is selected.
     if ((e.code === 'KeyT' || e.code === 'KeyY') && spellInput.caster() !== null) return;
+    // (Step 15c: U I O are spells too while she is selected; U's practice dummies are debug keys, behind `.)
     if (e.code === 'KeyT' && !(debugKeys() && (callerSelected().length || warriorSelected().length))) {
       day.evening = false;
       setClock(day.hour, world.clock.rate ? 0 : RATE_DAY);

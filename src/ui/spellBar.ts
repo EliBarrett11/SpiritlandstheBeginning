@@ -5,11 +5,11 @@
  */
 import { SPELLS, SPELL_COUNT, SPELL_NAMES, type TribeMagic } from '../sim/spells';
 
-export const SPELL_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY'] as const;
-const KEY_LABEL = ['Q', 'W', 'E', 'R', 'T', 'Y'];
+export const SPELL_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO'] as const;
+const KEY_LABEL = ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O'];
 /** The icons' places in the U2 atlas (3 x 3, reading order): the land spells 0-3, then (step 14e) Earthshake 7 and
- * Sinking Mire 8. */
-const ICON = [0, 1, 2, 3, 7, 8];
+ * Sinking Mire 8, and (step 15c) Spirit Bolt 4, Stinging Swarm 5, Whirlwind 6. */
+const ICON = [0, 1, 2, 3, 7, 8, 4, 5, 6];
 const ATLAS = 'ui/spells/spells-64.png';
 const EFFECT = [
   'Raises a walkable path 3 cells wide from her side to the target, up to 30 m, across water if need be. Smooth slopes at the ends.',
@@ -18,6 +18,9 @@ const EFFECT = [
   'A volcano grows, about 15 m tall and 20 m round, with a crater. Lava runs downhill for about 40 s, burning trees and buildings, then cools to black rock.',
   'The ground shakes and cracks about 28 m across: lumps and steps up to 1.6 m. Buildings on it are wrecked, trees topple, and everyone near is knocked off their feet.',
   'A patch of sucking mud about 14 m across, for 3 minutes. Anyone who steps on it is swallowed, and that bit of mud is spent. Friend or foe.',
+  'A bolt of spirit fire: where it lands, everyone within 3 m is hurt and thrown, and buildings are scorched. Quick and cheap.',
+  'A cloud of stinging insects over a spot 13 m across for 12 s. Everyone in it is stung over and over; Kin run from it.',
+  'A whirlwind that travels on from the target, away from her, for 12 s: it throws people, tears up trees and batters buildings.',
 ];
 
 export interface SpellBarHandlers {
