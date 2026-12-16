@@ -4,6 +4,76 @@ Newest entry at the top.
 
 ---
 
+## Step 15a: the computer rival (2026-12-16, cloud)
+
+**Cloud queue, step 6 of 8** (branch `claude/15a-rival-ai`). It is built on the combat branch `claude/project-thread-hsiqty` (11a, commit d608e5e) with 14a to 14e merged in, so it has fights, sight, the tower and all six spells. Cloud container, no real GPU: tests, headless duels and software-GPU shots, **no speed run**.
+
+**What was built.**
+- **The rival (`src/ai/rival.ts`).**
+  - It plays a village through the same commands a player issues (`world.issue`), so a match with it replays and stays in lockstep like any other.
+  - Like the rules, it is pure: integers only, no randomness, no clocks. The new test checks `src/ai` against the same rules as `sim-purity`.
+  - **It plays fair.** It knows the map (where the villages are, as any player does). But it picks its targets only from what its tribe sees now (`World.vision`), it does not see disguised Shades, and its Spiritcaller casts only at what it sees.
+  - Each think (every 1–3 s by difficulty):
+    1. Keeps its spells charging and a few Kin praying at the Spirit Circle.
+    2. **Builds:** a Hut when the village is nearly full, otherwise the next lodge of its plan, then (Normal and Hard) a Watch Tower on the side facing you, then more Huts. Plots go in square rings round the village, through the rules' own placement check.
+    3. **Trains** warriors at finished lodges until about 25 / 35 / 45 % of its people are warriors, by its mix. It always keeps 6 Kin working.
+    4. **Defends:** warriors at home go at enemy warriors (or your Spiritcaller) seen within 45 m of the village.
+    5. **Attacks in waves:** once the wave time has come and enough warriors stand at home, they set out and the Spiritcaller goes along. At your village they attack the buildings they see (fights with people start on their own, from 11a); when nothing is left to see there, they go home.
+    6. **Casts:** Sinking Mire under a knot of three or more of your warriors near her, Earthshake on one of your buildings she sees. Never with its own people or buildings in the way.
+  - **The march.** Paths are searched to about 150 m, and beyond that units walk straight, so the first waves stuck on hills or walked into deep water. Now each wave works out one land route at the start: a breadth-first search over the grid, no deeper than wading and no steeper than climbing (1 to 6 ms on the cloud machine, five seeds). The wave marches it stop by stop, 60 m at a time. A leg that gets nowhere tries a way round (sideways 30 m, then 60 m).
+
+  | | Easy | Normal | Hard |
+  |---|---|---|---|
+  | thinks every | 3 s | 2 s | 1 s |
+  | first wave | 12 min | 8 min | 5 min |
+  | then every | 6 min | 5 min | 4 min |
+  | wave size | 4 (+2 a wave, max 20) | 6 (+2, max 20) | 8 (+2, max 24) |
+  | lodges | Shieldbearer | + Emberthrower | + Truthsinger |
+  | warriors | 25 % | 35 % | 45 % |
+  | Watch Tower | no | yes | yes |
+  | spells | Sinking Mire | + Earthshake | + Earthshake |
+
+- **In the game (`src/main.ts`).**
+  - In a match the rival plays village 1. It starts like yours: 3 Huts, 12 Kin, 5 wood, its Spiritcaller. The other stand-ins live in villages 2 and 3, so the 400 are still there.
+  - `?ai=easy|normal|hard` (Normal by default), `?rival=off` for none, `?rival=2` for another village.
+  - Budget part `Rival` (target 0.3 ms a tick).
+- **Headless duels (`src/ai/duel.ts`, `npm run ai:duel`).**
+  - Two rivals play a match with no drawing, as fast as the machine runs it: about 20 s for 30 minutes of play.
+  - `SEEDS=1-10 MINUTES=30 LEVELS=normal,normal npm run ai:duel` prints a line a duel and writes `docs/perf/ai-duel.json`.
+
+**Duels** (30 minutes each, seeds 1–10, Normal against Normal): **side 0 ahead 4, side 1 ahead 6**, none even. Three were routs (seeds 4, 7, 8: one side down to 0–2 people), the rest hard fights (about 45–120 deaths a side). Hard against Easy: Hard wins in either seat (seeds 3 and 4); Easy is left with no people.
+
+**Tests.**
+- New `test/rival15a.test.ts` (5):
+  - `src/ai` is pure;
+  - in its first 5 minutes it prays, charges, places buildings and trains;
+  - it finds a land route to its foe with stops about 60 m apart, fast;
+  - a duel replays to the same checksum;
+  - Hard beats Easy in a 25-minute duel from either seat.
+- After the merge, the 11a, 14a–14e and purity tests pass on this branch.
+- Full `npm test` with `CI=1` (11a, 14a-14e merged in): 45 files, 326 tests, then the 3 timed files: all pass.
+
+**Perf.** Not run (no real GPU). The rival's own cost is small (a think is a few list scans). Each wave start runs the route search once (1 to 6 ms here, every few minutes). Elliott: F3 with `Rival` in the budget list during a long match.
+
+**Shots** (`docs/shots/step-15a/`, software GPU, 1280 × 720):
+- `docs/shots/step-15a/rival.png`: a Hard rival's village after about 8 minutes of play on its own (night): many Huts, lodges and a Watch Tower facing its foe.
+- `docs/shots/step-15a/rival-wave.png`: the player's village (left alone) after a Hard rival's waves: Huts burnt, health bars, Earthshake craters and warriors still in it. The player's Spiritcaller had fallen, so the shot frames a Hut instead (the first try failed on that).
+
+**Notes for Elliott.**
+- Everything to tune is in the `RIVAL` table at the top of `src/ai/rival.ts`.
+- The rival does not use Shades, Wanderers, the land-shaping spells, or the Dock / Balloon yet.
+- It attacks only the player it is set against (village 0). Four-tribe matches would give each rival its own foe.
+- Win and lose come in 15b; until then a match just goes on.
+- `GAME_STEP` is `15a`.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 20 | 60 | 20 | 35 | 40 | 175 |
+
+- Wasted time: the first waves stalled (long paths give up beyond 150 m); finding that and building the land route took most of the fixing time.
+
 ## Step 14e: Earthshake and Sinking Mire (2026-12-16, cloud)
 
 **Cloud queue, step 5 of 8** (branch `claude/14e-earthshake-and-mire`, on top of 14d). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Their icons were already in the U2 spell sheet.
