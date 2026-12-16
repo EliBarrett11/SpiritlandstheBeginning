@@ -1442,6 +1442,34 @@ export class Units {
     for (let p = 0; p < g.count; p++)
       if (this.safe[p] >= 0) {
         this.zone[p] = this.safe[p];
+        dist[p] = 0;
+        q.push(p);
+      }
+    for (let n = 0; n < q.length; n++) {
+      const p = q[n];
+      if (dist[p] >= BUILD.areaSteps) continue;
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+        const nb = g.nList[k];
+        if (dist[nb] >= 0) continue;
+        dist[nb] = dist[p] + 1;
+        this.zone[nb] = this.zone[p];
+        q.push(nb);
+      }
+    }
+    this.buildDockZones();
+  }
+
+  /**
+   * Step 16a: each village's Dock area: points its Kin can walk to (no deep water, no slope steeper than the paths
+   * allow) within BUILD.dockSteps of its friendly area. Most coasts near a village are cliffs, so the nearest beach
+   * can be 100 m or more away.
+   */
+  private buildDockZones(): void {
+    const g = this.graph;
+    const dist = new Int16Array(g.count).fill(-1);
+    const q: number[] = [];
+    for (let p = 0; p < g.count; p++)
+      if (this.safe[p] >= 0) {
         this.dockZone[p] = this.safe[p];
         dist[p] = 0;
         q.push(p);
@@ -1449,15 +1477,19 @@ export class Units {
     for (let n = 0; n < q.length; n++) {
       const p = q[n];
       if (dist[p] >= BUILD.dockSteps) continue;
+      const hp = this.heightAt(p);
       for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
         const nb = g.nList[k];
         if (dist[nb] >= 0) continue;
+        const hn = this.heightAt(nb);
+        if (hn < -PATHING.deepCm) continue;
+        const run = Math.max(1, Math.trunc((isqrt(dist2([g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]], [g.pos[nb * 3], g.pos[nb * 3 + 1], g.pos[nb * 3 + 2]])) * PLANET_RADIUS_M * 100) / R));
+        if (Math.trunc((Math.abs(hn - hp) * 1000) / run) > PATHING.maxGradePerMille) continue;
         dist[nb] = dist[p] + 1;
         this.dockZone[nb] = this.dockZone[p];
         q.push(nb);
       }
     }
-    for (let p = 0; p < g.count; p++) if (dist[p] >= 0 && dist[p] <= BUILD.areaSteps) this.zone[p] = this.dockZone[p];
   }
 
   /**
@@ -1958,13 +1990,13 @@ export class Units {
   }
 
   /** A path for one unit to a sphere position (straight if it is close). */
-  private seek(u: Unit, goal: readonly number[]): void {
+  private seek(u: Unit, goal: readonly number[], maxPoints: number = PATHING.maxPoints): void {
     if (dist2(u.p, goal) < unitsFromCm(600) * unitsFromCm(600)) {
       this.unwait(u);
       u.path = null;
       return;
     }
-    this.wait(u, this.paths.request(this.pointOf(goal, u.point), [u.point]));
+    this.wait(u, this.paths.request(this.pointOf(goal, u.point), [u.point], maxPoints));
   }
 
   /** The woodpile's standing search (from its drop point outwards), started when first needed. */
@@ -5527,10 +5559,10 @@ export class Units {
     return !!b && (b.type === DOCK || b.type === BALLOON_HUT) && b.progress >= PROGRESS_FULL && b.state !== DESTROYED;
   }
 
-  /** Where a Kin making a vessel stands: a Dock's pier root (on its shore half), a Balloon Hut's ramp. */
+  /** Where a Kin making a vessel stands (just outside the plot, which paths can't cross): behind a Dock's shed, at a Balloon Hut's ramp. */
   private yardSpot(b: Building): V {
     const f = this.siteFrame(b);
-    return b.type === DOCK ? Units.local(f, 0, -120) : Units.local(f, 0, this.plotHalfCm(b, f) + 120);
+    return b.type === DOCK ? Units.local(f, 0, -(this.plotHalfCm(b, f) + 120)) : Units.local(f, 0, this.plotHalfCm(b, f) + 120);
   }
 
   private vesselCommand(cmd: UnitCommand): void {
@@ -5545,7 +5577,8 @@ export class Units {
           if (!u || u.state !== ALIVE || u.type !== KIN || isWarrior(u) || u.role === ROLE_WANDERER || u.inside || u.listen || u.vessel) continue;
           if (u.village !== b.village && b.village >= 0) continue;
           this.startMove(u, spot);
-          this.seek(u, spot);
+          // (A Dock can stand well away from the village: a longer search.)
+          this.seek(u, spot, VESSEL.walkSearch);
           u.craft = b.id;
           u.craftT = 0;
           u.board = 0;
@@ -5564,7 +5597,7 @@ export class Units {
           // Someone else's vessel can be taken only while it is empty.
           if (v.village !== u.village && VS.aboard(v) > 0) continue;
           this.startMove(u, at);
-          this.seek(u, at);
+          this.seek(u, at, VESSEL.walkSearch);
           u.board = v.id;
           u.craft = 0;
         }

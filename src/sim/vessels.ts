@@ -44,7 +44,7 @@ export const VESSEL = {
   flyCm: 2400,
   climbCm: 35,
   /** A canoe lies at the shore when ground that can be walked on (waded) is within this of its middle. */
-  shoreCm: 320,
+  shoreCm: 450,
   /** A unit this close to where it climbs in gets in. */
   boardCm: 200,
   /** Making one at its building (ticks of one Kin's work): canoe 25 s, balloon 35 s. */
@@ -63,6 +63,8 @@ export const VESSEL = {
   hitCm: 300,
   /** A destroyed vessel's wreck stays this long (ticks) for the renderer, then the record goes. */
   wreckTicks: 80,
+  /** Walking to a Dock or a vessel (which can be well away from the village) searches up to this many points. */
+  walkSearch: 30000,
 } as const;
 
 type V = [number, number, number];
