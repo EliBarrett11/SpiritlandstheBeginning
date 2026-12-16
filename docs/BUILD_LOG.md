@@ -4,6 +4,46 @@ Newest entry at the top.
 
 ---
 
+## Step 14b: the minimap (2026-12-16, cloud)
+
+**Cloud queue, step 2 of 8** (branch `claude/14b-minimap`, on top of 14a). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Please check F3.
+
+**What was built** (`src/ui/minimap.ts`, `src/ui/minimapMath.ts`, wired in `src/main.ts`).
+- **A round map, bottom left** (the corner the HUD kept free since 9a), 196 px. It shows the planet round the camera, turned so the camera looks up the map. The projection is azimuthal equidistant: the distance from the centre is the walk round the planet. The rim is 100°, a little more than half the planet, so the rival villages (about 110° away) come into view as you turn towards them.
+- **The ground**: sea in blues (deeper is darker), beach, grass, rock and snow by height, lit from the upper left, darker towards the rim.
+- **On it**:
+  - each village's area as a ring in its tribe's dye;
+  - Huts and lodges as small squares;
+  - Kin as small dots and warriors as bigger dots, in their tribe's dye;
+  - each Spiritcaller as a turquoise ring;
+  - Wanderers in grey;
+  - a disguised enemy Shade as a Kin of the tribe it imitates.
+- **The land on screen** is outlined in pale cream (the screen corners cast onto the ground; when a corner shows sky, the farthest ground below it).
+- **Click or drag on the map** to fly there at the same height (`rig.flyTo`). Clicks on the map do not reach the game (no selection or orders through it).
+- **Cost.** The ground picture is redrawn only when the view has moved more than 1.2° (or turned 2.5°), or after a land spell: 16 rows a frame into a hidden canvas, swapped in when whole (8 frames), so there is no tearing. The dots and outline are redrawn 10 times a second. Registered in the budget as `Minimap` (target 0.5 ms).
+- `?minimap=0` hides it. It is hidden in the building and unit viewers.
+
+**Tests.** New `test/minimap14b.test.ts` (4): the centre is the camera focus and its forward is up the map; map to planet and back round-trips; the rim is 100° and the far side is outside; the ground colours (sea blue and darker when deeper, land green, peaks pale). Full `npm test` runs at the end of the queue step that follows (14c), which includes this code.
+
+**Perf.** Not run (no real GPU). Elliott: F3 with `Minimap` in the budget list, while flying round the planet, is the check.
+
+**Shots** (`docs/shots/step-14b/`, software GPU, 1280 × 720): `minimap.png` (game zoom over village 0), `minimap-high.png` (260 m up).
+
+**Notes for Elliott.**
+- The map turns with the camera (forward is always up). If you'd rather have it fixed (north up), that is one line.
+- The map shows everything for now; 14c (fog of war) hides what your tribe cannot see.
+- `GAME_STEP` is `14b`.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 10 | 35 | 5 | 25 | 10 | 85 |
+
+- Wasted time: the first shot run stopped at once because the 14a shot run had left its preview server on the port (fixed in the tool: it now stops the server it started).
+
+---
+
 ## Step 14a: tidy-ups (2026-12-16, cloud)
 
 **Cloud queue.** First of the 12-hour cloud queue Elliott approved on 2026-12-16 (14a to 15c, each on its own branch stacked on the one before; nothing on main). Built in a cloud container with no real GPU: tests and a software-GPU screenshot only, **no speed run**. Please check F3 on your PC.
