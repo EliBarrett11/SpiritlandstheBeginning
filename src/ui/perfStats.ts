@@ -7,6 +7,8 @@ export interface PerfSnapshot {
   backend: string;
   wrongGpu: boolean;
   resolution: string;
+  /** Step 18: the graphics settings in use. */
+  graphics: string;
   fps: number;
   frameMsAvg: number;
   frameMsWorst: number;
@@ -65,6 +67,7 @@ export class PerfStats {
   shadowDraws = 0;
   shadowTriangles = 0;
   resolution = '';
+  graphics = '';
   standIns = 0;
   trees = '';
   ground = '';
@@ -118,6 +121,7 @@ export class PerfStats {
       backend: this.gpuInfo.backend,
       wrongGpu: this.gpuInfo.wrongGpu,
       resolution: this.resolution,
+      graphics: this.graphics,
       fps: span > 0 ? (last1s.length * 1000) / span : 0,
       frameMsAvg: this.samples.length ? sum / this.samples.length : 0,
       frameMsWorst: worst,

@@ -95,10 +95,12 @@ SkyLight.registerNode(SkyLightNode as unknown as typeof THREE.AmbientLightNode);
  * other. Their reach follows the zoom (maxFar), so at the far zoom the last cascade covers the visible planet
  * and hills still cast long shadows at low sun. Cascades snap to whole shadow texels, so edges do not swim.
  */
-export function setupSunShadows(sun: SkyBodyLight): CSMShadowNode {
+export function setupSunShadows(sun: SkyBodyLight, quality: 'low' | 'high' = 'high'): CSMShadowNode {
   sun.castShadow = true;
   const sh = sun.shadow;
-  sh.mapSize.set(2048, 2048);
+  // Step 18: the Low shadow setting (weak graphics chips): two 1024 cascades in place of three 2048.
+  const size = quality === 'low' ? 1024 : 2048;
+  sh.mapSize.set(size, size);
   // Depth range from the planet's size: the light camera starts a planet radius towards the sun (lightMargin) and
   // reaches across the planet and the widest cascade (3.4 R: 680 m at 200 m radius, 2,400 m at 700 m).
   sh.camera.near = 1;
@@ -106,7 +108,7 @@ export function setupSunShadows(sun: SkyBodyLight): CSMShadowNode {
   sh.bias = -0.05 / sh.camera.far; // 5 cm of depth on the first cascade (CSM scales it per cascade)
   sh.normalBias = 0.06; // metres along the normal: stops acne on slopes without lifting shadows off feet
   sh.radius = 2;
-  const csm = new CSMShadowNode(sun, { cascades: 3, maxFar: 2 * PLANET_RADIUS, mode: 'practical', lightMargin: PLANET_RADIUS });
+  const csm = new CSMShadowNode(sun, { cascades: quality === 'low' ? 2 : 3, maxFar: 2 * PLANET_RADIUS, mode: 'practical', lightMargin: PLANET_RADIUS });
   csm.fade = true;
   sh.shadowNode = csm;
   return csm;

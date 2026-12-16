@@ -6253,7 +6253,7 @@ export class Units {
         const d2v = dx * dx + dy * dy + dz * dz;
         if (want > 0 && w.speed > 0 && d2v < RU.passWithin * RU.passWithin) {
           // Ahead of u and coming the other way: a sidestep to u's right (crossR(h, p) points right of the heading).
-          if (dot(u.h, [-dx, -dy, -dz]) > 0 && dot(u.h, w.h) < 0) {
+          if (-(u.h[0] * dx + u.h[1] * dy + u.h[2] * dz) > 0 && dot(u.h, w.h) < 0) {
             const right = scaleTo(crossR(u.h, u.p), Q);
             const s = Math.trunc(((RU.passWithin - isqrt(d2v)) * Q) / (2 * RU.passWithin));
             push[0] += Math.trunc((right[0] * s) / Q);
@@ -6282,10 +6282,12 @@ export class Units {
       const ahead: V = [u.p[0] + Math.trunc((u.h[0] * RU.bodyR * 3) / Q), u.p[1] + Math.trunc((u.h[1] * RU.bodyR * 3) / Q), u.p[2] + Math.trunc((u.h[2] * RU.bodyR * 3) / Q)];
       for (const map of this.maps)
         for (const o of map.near(u.point)) {
-          const c = [map.x[o], map.y[o], map.z[o]];
+          const cx = map.x[o], cy = map.y[o], cz = map.z[o];
           const reachO = map.r[o] + RU.bodyR + obstacleSpace;
-          for (const [q, wgt] of [[u.p, 2], [ahead, 1]] as const) {
-            const dx = q[0] - c[0], dy = q[1] - c[1], dz = q[2] - c[2];
+          // Step 18: the body (weight 2), then the spot ahead (weight 1), with no arrays made per obstacle.
+          for (let wgt = 2; wgt >= 1; wgt--) {
+            const q = wgt === 2 ? u.p : ahead;
+            const dx = q[0] - cx, dy = q[1] - cy, dz = q[2] - cz;
             const d2v = dx * dx + dy * dy + dz * dz;
             if (d2v >= reachO * reachO) continue;
             const d = Math.max(1, isqrt(d2v));
@@ -6380,20 +6382,33 @@ export class Units {
     // (most ticks need one or two). A Kin in village life is not pushed out of its friendly area.
     const minD = 2 * RU.bodyR;
     const pinned = new Uint8Array(list.length);
-    const shove = (u: Unit, np: V): void => {
+    // Step 18 (cost only, same result): a pair is checked again only if one of the two moved since it was last
+    // checked (`cur`: moved in the last pass or so far in this one), and only someone who moved is checked against
+    // the obstacles again. A pair that neither moved since cannot have changed, so the result is the same as checking
+    // everyone every pass; a crowd that has settled no longer costs eight full passes.
+    let cur = new Uint8Array(list.length).fill(1);
+    let nxt = new Uint8Array(list.length);
+    const mark = (k: number): void => {
+      cur[k] = 1;
+      nxt[k] = 1;
+    };
+    const shove = (u: Unit, k: number, np: V): void => {
       if (u.order === ORDER_WANDER && this.safe[this.graph.nearest(np, u.point)] !== u.village) return;
+      if (u.p[0] === np[0] && u.p[1] === np[1] && u.p[2] === np[2]) return;
       u.p[0] = np[0]; u.p[1] = np[1]; u.p[2] = np[2];
+      mark(k);
     };
     for (let pass = 0; pass < 8; pass++) {
       for (let k = 0; k < list.length; k++) {
         const u = list[k];
+        if (!cur[k]) continue; // not moved: the same obstacles, the same pin, the same point
         pinned[k] = 0;
         if (u.state !== ALIVE || u.eve === EVE_INSIDE || u.inside || u.vessel) continue;
         for (const map of this.maps)
           for (const o of map.near(u.point)) {
-            const c = [map.x[o], map.y[o], map.z[o]];
+            const cx = map.x[o], cy = map.y[o], cz = map.z[o];
             const rr = map.r[o] + RU.bodyR;
-            const dx = u.p[0] - c[0], dy = u.p[1] - c[1], dz = u.p[2] - c[2];
+            const dx = u.p[0] - cx, dy = u.p[1] - cy, dz = u.p[2] - cz;
             const d2v = dx * dx + dy * dy + dz * dz;
             if (d2v >= (rr + 4) * (rr + 4)) continue;
             pinned[k] = 1;
@@ -6401,6 +6416,7 @@ export class Units {
             const d = Math.max(1, isqrt(d2v));
             const out = rr - d + 2;
             const np = onSphere([u.p[0] + Math.trunc((dx * out) / d), u.p[1] + Math.trunc((dy * out) / d), u.p[2] + Math.trunc((dz * out) / d)]);
+            if (np[0] !== u.p[0] || np[1] !== u.p[1] || np[2] !== u.p[2]) mark(k);
             u.p[0] = np[0]; u.p[1] = np[1]; u.p[2] = np[2];
           }
         u.point = this.graph.nearest(u.p, u.point);
@@ -6417,17 +6433,18 @@ export class Units {
         const u = list[k];
         if (u.state !== ALIVE || u.eve === EVE_INSIDE || u.inside || u.vessel) continue;
         this.forNear(u.point, (o) => {
-          if (o <= k) return;
+          if (o <= k || (!cur[k] && !cur[o])) return;
           const w = list[o];
           const dx = w.p[0] - u.p[0], dy = w.p[1] - u.p[1], dz = w.p[2] - u.p[2];
           const d2v = dx * dx + dy * dy + dz * dz;
           if (d2v >= minD * minD) return;
           let d = isqrt(d2v);
-          let n: V = [dx, dy, dz];
+          let nx = dx, ny = dy, nz = dz;
           if (d === 0) {
-            n = scaleTo(crossR(u.p, u.h), Q);
+            let n: V = scaleTo(crossR(u.p, u.h), Q);
             d = Q;
             if (len(n) === 0) n = [Q, 0, 0];
+            nx = n[0]; ny = n[1]; nz = n[2];
           }
           const over = minD - isqrt(d2v) + 2;
           // Share of the push that u takes, in quarters.
@@ -6435,14 +6452,20 @@ export class Units {
           if (pinned[k] && !pinned[o]) shareU = 0;
           else if (pinned[o] && !pinned[k]) shareU = 4;
           const mu = Math.trunc((over * shareU) / 4), mw = over - mu;
-          if (mu) shove(u, onSphere([u.p[0] - Math.trunc((n[0] * mu) / d), u.p[1] - Math.trunc((n[1] * mu) / d), u.p[2] - Math.trunc((n[2] * mu) / d)]));
-          if (mw) shove(w, onSphere([w.p[0] + Math.trunc((n[0] * mw) / d), w.p[1] + Math.trunc((n[1] * mw) / d), w.p[2] + Math.trunc((n[2] * mw) / d)]));
+          if (mu) shove(u, k, onSphere([u.p[0] - Math.trunc((nx * mu) / d), u.p[1] - Math.trunc((ny * mu) / d), u.p[2] - Math.trunc((nz * mu) / d)]));
+          if (mw) shove(w, o, onSphere([w.p[0] + Math.trunc((nx * mw) / d), w.p[1] + Math.trunc((ny * mw) / d), w.p[2] + Math.trunc((nz * mw) / d)]));
           moved++;
         });
       }
-      for (const u of list) u.point = this.graph.nearest(u.p, u.point);
+      // Points: everyone after the first pass (as before); after that only those who moved (the walk to the nearest
+      // point from where it already is gives the same point).
+      for (let k = 0; k < list.length; k++) if (pass === 0 || nxt[k]) list[k].point = this.graph.nearest(list[k].p, list[k].point);
       if (!moved) break;
       this.bucket();
+      const t = cur;
+      cur = nxt;
+      nxt = t;
+      nxt.fill(0);
     }
     // Step 7c: a unit that ends the tick in deep water (pushed there, or the ground changed under it) drowns.
     for (const u of list) if ((u.state === ALIVE || u.state === DOWN) && !(u.floatT > this.tickNo) && !u.vessel && this.deep(u.p, u.point)) this.drown(u);

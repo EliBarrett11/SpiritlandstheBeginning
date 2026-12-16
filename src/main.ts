@@ -1,7 +1,8 @@
 import { warmPipelines } from './render/warmup';
 import './ui/style.css';
 import { World, TICK_MS, DEFAULT_SEED } from './sim';
-import { createRenderer } from './render/gpu';
+import { createRenderer, probeChip } from './render/gpu';
+import { PRESETS, PRESET_NAMES, SlowCheck, pixelRatioFor, presetOf, startPreset, stepDown, type Graphics, type Preset } from './ui/graphics';
 import * as THREE from 'three/webgpu';
 import { aimLight, buildScene } from './render/scene';
 import { Atmosphere, mistU } from './render/atmosphereGpu';
@@ -48,6 +49,7 @@ import { OrderMarkers } from './render/orderMarkers';
 import { OrderInput, PLAYER_VILLAGE, type OrderMode } from './input/orders';
 import { BuildInput, kinDoing, siteName } from './input/buildMode';
 import { SettingsMenu } from './ui/settingsMenu';
+import { GraphicsMenu, graphicsNote } from './ui/graphicsMenu';
 import { Portrait } from './render/portrait';
 import { DummyView } from './render/dummies';
 import { T_FALLEN } from './sim/wood';
@@ -89,7 +91,25 @@ async function boot(): Promise<void> {
   const standInCount = Math.max(0, Math.min(4000, Number(params.get('standins') ?? (viewMode ? 0 : unitView ? (viewerScene === 'village' ? 30 : 0) : 400)) | 0));
   const app = document.getElementById('app') as HTMLElement;
 
-  const { renderer, gpuInfo } = await createRenderer(app);
+  // Step 18: graphics settings. ?gfx=low|medium|high|ultra sets them for this visit only. The speed and screenshot
+  // tools (a driven browser) keep Ultra, as before. A first start picks from the graphics chip; until the player picks
+  // settings themselves, a slow start steps them down (SlowCheck below).
+  const gfxParam = params.get('gfx');
+  const tooling = (navigator as Navigator & { webdriver?: boolean }).webdriver === true;
+  let gfx: Graphics;
+  let gfxNote = '';
+  if (gfxParam && gfxParam in PRESETS) gfx = { ...PRESETS[gfxParam as Preset] };
+  else if (tooling) gfx = { ...PRESETS.ultra };
+  else if (settings.graphics) gfx = { ...PRESETS.ultra, ...settings.graphics };
+  else {
+    const first = startPreset(await probeChip());
+    gfx = { ...PRESETS[first] };
+    settings.graphics = { ...gfx };
+    saveSettings();
+    if (first !== 'ultra') gfxNote = `Graphics set to ${PRESET_NAMES[first]} for this computer's graphics chip. Change it in Settings (Esc).`;
+  }
+  const gfxAuto = !(gfxParam && gfxParam in PRESETS) && !tooling && !settings.graphicsChosen;
+  const { renderer, gpuInfo } = await createRenderer(app, { antialias: gfx.antialias, pixelRatio: pixelRatioFor(gfx.renderScale, window.devicePixelRatio) });
   console.info('[gpu]', gpuInfo);
   showGpuBadge(gpuInfo);
   showVersion();
@@ -115,7 +135,8 @@ async function boot(): Promise<void> {
   scene.add(sea.mesh);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  const csm = setupSunShadows(sun);
+  // Step 18: two smaller cascades on the Low shadow setting (Off still builds them: shadows can come back without a reload).
+  const csm = setupSunShadows(sun, gfx.shadows === 'low' ? 'low' : 'high');
   const home = villageDir(0).toArray() as V3;
   const timeParam = params.get('time');
   // Step 8: the time of day is the rules' clock (World.clock); the renderer follows it (between ticks too). Setting it
@@ -159,7 +180,7 @@ async function boot(): Promise<void> {
   const grassAvg = textures.manifest.materials[0].avgLinear;
   const ground = new Groundcover(await loadPlantTextures(renderer, software), grassAvg, heightField, villageDirs, lake);
   const grassParam = params.get('grass');
-  ground.setDensity(grassParam === null ? settings.grassDensity : Number(grassParam));
+  ground.setDensity(grassParam === null ? Math.max(0.25, gfx.grass) : Number(grassParam));
   scene.add(ground.group);
   const rocks = new RockView(world.boulders, textures, heightField, villageDirs, lake);
   scene.add(rocks.group);
@@ -1099,6 +1120,54 @@ async function boot(): Promise<void> {
   };
   window.addEventListener('resize', resize);
   resize();
+
+  // Step 18: applies graphics settings that work straight away (anti-aliasing and the shadow cascades need a reload).
+  const gfxAtStart = { antialias: gfx.antialias, shadows: gfx.shadows === 'low' ? 'low' : 'high' };
+  const applyGraphics = (g: Graphics): void => {
+    gfx = { ...g };
+    renderer.setPixelRatio(pixelRatioFor(g.renderScale, window.devicePixelRatio));
+    resize();
+    post.setEffects({ ao: g.ambientShadows, bloom: g.glow });
+    sun.castShadow = g.shadows !== 'off';
+    fireOn.shadow = g.fireShadows && params.get('fireshadow') !== '0';
+    if (grassParam === null) {
+      ground.grass.mesh.visible = ground.blades.mesh.visible = ground.plants.mesh.visible = g.grass > 0;
+      if (g.grass > 0) ground.setDensity(g.grass);
+    }
+    stats.graphics = `${presetOf(g) ? PRESET_NAMES[presetOf(g)!] : 'Custom'} · ${Math.round(renderer.getPixelRatio() * 100)}% pixels${g.antialias ? ' · MSAA' : ''} · shadows ${g.shadows}`;
+  };
+  /** The reload-only settings differ from the ones this page started with. */
+  const gfxNeedsReload = (g: Graphics): boolean => g.antialias !== gfxAtStart.antialias || (g.shadows !== 'off' && (g.shadows === 'low' ? 'low' : 'high') !== gfxAtStart.shadows);
+  applyGraphics(gfx);
+  const slowCheck = new SlowCheck();
+  if (!gfxAuto) slowCheck.done = true;
+  const gfxMenu = new GraphicsMenu(settingsMenu.graphicsSlot, gfx, {
+    change: (g) => {
+      applyGraphics(g);
+      settings.graphics = { ...g };
+      settings.graphicsChosen = true;
+      saveSettings();
+      slowCheck.done = true;
+    },
+    needsReload: gfxNeedsReload,
+  });
+  if (gfxNote) graphicsNote(gfxNote);
+  /** Step 18: a slow start (over 25 ms a frame for 4 s, once the ground is in) drops one preset, down to Low. */
+  const checkSlow = (now: number, frameMs: number): void => {
+    if (slowCheck.done || terrain.pending > 0) return;
+    if (slowCheck.frame(now, frameMs) !== 'slow') return;
+    const next = stepDown(gfx);
+    if (!next) {
+      slowCheck.done = true;
+      return;
+    }
+    const g = { ...PRESETS[next] };
+    applyGraphics(g);
+    settings.graphics = { ...g };
+    saveSettings();
+    gfxMenu.update(g);
+    graphicsNote(`The game was running slowly, so graphics are now ${PRESET_NAMES[next]}. Change it in Settings (Esc).`);
+  };
 
   let accumulator = 0;
   /** Step 10a, tools: how fast the rules run (village.setSpeed; 1 normal). */
@@ -2325,6 +2394,7 @@ async function boot(): Promise<void> {
       programs: renderer.info.memory.programs,
     };
     stats.frame(now, dt);
+    checkSlow(now, dt);
     budget.measure('Game rules and interface', () => overlay.update(now));
     budget.endFrame();
   });

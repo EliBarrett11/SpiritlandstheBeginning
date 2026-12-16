@@ -1,12 +1,18 @@
+import type { Graphics } from './graphics';
+
 /** Small player settings object, saved in localStorage. A proper settings menu comes later. */
 export interface Settings {
+  /** Step 18: graphics settings (null until the first start picks them from the graphics chip). */
+  graphics: Graphics | null;
+  /** Step 18: the player has picked graphics settings themselves (the slow-start check then leaves them alone). */
+  graphicsChosen: boolean;
   edgeScroll: boolean;
   /** Grass density quality knob, 0.25..1 (step 5b). URL ?grass=N overrides it. */
   grassDensity: number;
 }
 
 const KEY = 'spiritlands.settings.v1';
-const DEFAULTS: Settings = { edgeScroll: true, grassDensity: 1 };
+const DEFAULTS: Settings = { graphics: null, graphicsChosen: false, edgeScroll: true, grassDensity: 1 };
 
 function load(): Settings {
   try {

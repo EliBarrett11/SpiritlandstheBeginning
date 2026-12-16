@@ -66,15 +66,31 @@ function classify(info: Omit<GpuInfo, 'wrongGpu' | 'reason'>): { wrongGpu: boole
   return { wrongGpu: false, reason: '' };
 }
 
-export async function createRenderer(canvasParent: HTMLElement): Promise<{ renderer: WebGPURenderer; gpuInfo: GpuInfo }> {
+/**
+ * Step 18: the graphics chip before the renderer exists (the start-up graphics preset sets the renderer's MSAA).
+ * Same reading and classing as createRenderer's GpuInfo; backend is a guess (WebGPU when the browser has it).
+ */
+export async function probeChip(): Promise<{ backend: Backend; vendor: string; architecture: string; description: string; wrongGpu: boolean }> {
+  const forceWebGL = new URLSearchParams(location.search).get('webgl') === '1';
+  const a = await readAdapter();
+  const backend: Backend = !forceWebGL && typeof navigator !== 'undefined' && navigator.gpu ? 'WebGPU' : 'WebGL2';
+  const name = a.description || [a.vendor, a.architecture].filter(Boolean).join(' ');
+  return { backend, ...a, ...classify({ backend, ...a, name, timestamps: false }) };
+}
+
+export async function createRenderer(
+  canvasParent: HTMLElement,
+  opts: { antialias?: boolean; pixelRatio?: number } = {},
+): Promise<{ renderer: WebGPURenderer; gpuInfo: GpuInfo }> {
   const forceWebGL = new URLSearchParams(location.search).get('webgl') === '1';
   const renderer = new WebGPURenderer({
-    antialias: true,
+    // Step 18: 4x MSAA unless the graphics settings turn it off (applies at start).
+    antialias: opts.antialias ?? true,
     powerPreference: 'high-performance',
     trackTimestamp: true,
     forceWebGL,
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
+  renderer.setPixelRatio(opts.pixelRatio ?? Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
   renderer.setSize(window.innerWidth, window.innerHeight);
   // AgX filmic tone mapping exists in three 0.187 (checked in node_modules/three/src/constants.js).
   renderer.toneMapping = AgXToneMapping;

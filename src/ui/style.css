@@ -317,3 +317,13 @@ canvas { display: block; touch-action: none; }
 .alert-attack { border-left-color: #e0452f; color: #ffd2c4; }
 .alert-caller { border-left-color: #f2c35a; color: #ffe8b0; }
 .alert-good { border-left-color: #7fc463; }
+/* Step 18: the Graphics section of the settings menu, and the one-off note when the game picks or lowers them. */
+.settings-menu { max-height: calc(100vh - 2em); overflow-y: auto; }
+.gfx { display: flex; flex-direction: column; gap: 0.5em; border-top: 1px solid rgba(255, 222, 164, 0.18); padding-top: 0.6em; }
+.gfx-presets { display: flex; gap: 0.3em; }
+.gfx-presets .hud-btn { flex: 1; justify-content: center; }
+.gfx-presets .hud-btn.on { background: rgba(184, 135, 78, 0.45); border-color: rgba(255, 222, 164, 0.6); }
+.gfx-pick { display: flex; justify-content: space-between; align-items: center; gap: 0.8em; }
+.gfx-pick select { font: inherit; font-size: 0.9em; color: #f3e2c2; background: rgba(30, 19, 12, 0.9); border: 1px solid rgba(255, 222, 164, 0.3); border-radius: 4px; padding: 0.1em 0.3em; }
+.gfx-reload { font-size: 0.8em; color: #ffd08a; display: flex; align-items: center; gap: 0.6em; }
+.gfx-note { position: fixed; top: 4.2em; left: 50%; transform: translateX(-50%); z-index: 13; padding: 0.5em 1em; border-radius: 8px; font: 500 14px/1.35 'Palatino Linotype', Georgia, serif; color: #f6e2b8; background: rgba(36, 22, 12, 0.92); border: 1px solid rgba(240, 192, 112, 0.45); text-shadow: 0 1px 1px #000; pointer-events: none; transition: opacity 0.6s; }

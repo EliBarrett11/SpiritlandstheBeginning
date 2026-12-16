@@ -9,6 +9,8 @@ export class SettingsMenu {
   readonly el = document.createElement('div');
   private readonly busy: HTMLInputElement;
   private readonly edge: HTMLInputElement;
+  /** Step 18: the Graphics section goes here (graphicsMenu.ts). */
+  readonly graphicsSlot = document.createElement('div');
 
   constructor(h: { busy(on: boolean): void; edge(on: boolean): void; fullscreen(): void }, edgeOn: boolean) {
     this.el.className = 'hud hud-wood settings-menu';
@@ -36,6 +38,7 @@ export class SettingsMenu {
       saveSettings();
       h.edge(v);
     });
+    this.el.append(this.graphicsSlot);
     const fs = document.createElement('button');
     fs.className = 'hud-btn';
     fs.innerHTML = '<span class="hud-label">Full screen</span><kbd>F11</kbd>';

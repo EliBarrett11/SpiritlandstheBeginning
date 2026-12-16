@@ -78,7 +78,7 @@ export class Overlay {
     const s = this.stats.snapshot();
     this.f.gpu.textContent = s.gpu;
     this.f.gpu.className = s.wrongGpu ? 'bad' : '';
-    this.f.backend.textContent = `${s.backend} · ${s.resolution}`;
+    this.f.backend.textContent = `${s.backend} · ${s.resolution}${s.graphics ? ` · ${s.graphics}` : ''}`;
     this.f.fps.textContent = `${s.fps.toFixed(0)} fps`;
     this.f.fps.className = `p-big ${s.fps >= 59 ? 'good' : s.fps >= 50 ? 'warn' : 'bad'}`;
     this.f.frame.textContent = `frame ${s.frameMsAvg.toFixed(2)} ms avg · ${s.frameMsWorst.toFixed(1)} worst (2 s)`;
