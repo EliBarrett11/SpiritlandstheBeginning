@@ -3,6 +3,33 @@
 Newest entry at the top.
 
 ---
+## Step 19: day and night (2026-12-16, cloud)
+
+**Built**
+- In a match the sky runs its own day: one day and night every 5 minutes at 1x (3000 rules ticks; faster at 2x and 4x, held while paused), starting at 8:00 at home. The sun and moon circle the planet about an axis chosen per map so every village site sits near the equator (all four get a full day and night; only the empty poles see long dusks). `src/render/timeOfDay.ts`: matchSkyFrame, frameSun, frameMoon, localHour, dayPart, matchHour.
+- Every part of the planet has its own time: the lighting, exposure, campfire glow, fire lights and Hut lights follow the sun where they are (Hut lights now go on by the local evening, `setHutClock` in hutGame.ts).
+- Day/night badge on the minimap's rim: Day / Dusk / Night / Dawn and the local time (quarter hours) where the camera looks (`src/ui/dayNight.ts`).
+- Starry sky (`atmosphereGpu.ts` skyNode): bright stars with a small glow, a dense field of faint ones, and a faint band of light across the sky with dust lanes and coloured clouds; a soft corona round the sun from space; a larger moon with darker seas. Stars now show through a moonlit sky once the sun is down. The star work runs only on pixels where stars can show.
+- The sky tables redraw when the sun or moon has moved about a quarter of a degree, not every frame.
+- The rules' clock (village evenings) is unchanged in matches, so Kin keep working at night and the AI duels are unaffected. T holds or restarts the sky, [ and ] shift it half an hour. ?time= still fixes the hour (tools, shots).
+
+**Tests**: new test/dayNight19.test.ts (3: day length, every village gets day and night on 6 maps, local hours). atmosphere tests pass. The new sky was rendered in a standalone headless page on the software GPU and checked by eye (stars, band, moon, night from the ground).
+
+**Notes for Elliott**: please check the stars and the band at night and from space on your PC; brightness is easy to tune.
+
+**Time report**
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 25 |
+| Tests/checks | 15 |
+| Shots/perf | 0 |
+| Fixing | 5 |
+| Total | 55 |
+
+Wasted time: the standalone sky page captured blank until it ran in a headed browser under xvfb.
+
+---
 ## Step 18: match setup screen (2026-12-16, cloud)
 
 **Built**

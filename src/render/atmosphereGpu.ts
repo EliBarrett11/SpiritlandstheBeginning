@@ -8,9 +8,22 @@ import { PLANET_RADIUS_M } from '../sim/planetConstants';
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose; the graph is checked when built. */
 type N = any;
 const {
-  Fn, Loop, asin, atan, clamp, cos, log, dot, exp, float, floor, fract, getViewPosition, length, max, min, mix, normalize,
+  Fn, If, Loop, asin, atan, clamp, cos, log, dot, exp, float, floor, fract, getViewPosition, length, max, min, mix, normalize,
   output, positionWorld, pow, screenUV, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4,
 } = TSL as any;
+
+/** Step 19: smooth 3D value noise, 0..1 (eight hashed corners, smoothstep blend), for the star band and the moon. */
+function noise3(p: N): N {
+  const i = floor(p);
+  const f = fract(p);
+  const u = f.mul(f).mul(float(3).sub(f.mul(2)));
+  const hash = (o: readonly [number, number, number]): N => fract(sin(dot(i.add(vec3(...o)), vec3(127.1, 311.7, 74.7))).mul(43758.5453));
+  const x00 = mix(hash([0, 0, 0]), hash([1, 0, 0]), u.x);
+  const x10 = mix(hash([0, 1, 0]), hash([1, 1, 0]), u.x);
+  const x01 = mix(hash([0, 0, 1]), hash([1, 0, 1]), u.x);
+  const x11 = mix(hash([0, 1, 1]), hash([1, 1, 1]), u.x);
+  return mix(mix(x00, x10, u.y), mix(x01, x11, u.y), u.z);
+}
 
 /**
  * Step 8: ground mist at dusk and night: an exponential layer over the lowest land and the sea (so it lies in
@@ -308,26 +321,59 @@ export class Atmosphere {
       const disc = smoothstep(Math.cos(ATMO.sunRadius * 1.15), Math.cos(ATMO.sunRadius * 0.85), cs);
       const limb = float(0.55).add(float(0.45).mul(smoothstep(Math.cos(ATMO.sunRadius), 1, cs).pow(0.4)));
       sky.addAssign(view.mul(disc.mul(limb).mul(60)));
-      // Moon: a pale disc lit on the sun's side.
+      // Step 19: a soft corona round the sun (it reads from space, where no air scatters its light).
+      const corona = smoothstep(Math.cos(ATMO.sunRadius * 7), Math.cos(ATMO.sunRadius * 1.1), cs).pow(3);
+      sky.addAssign(view.mul(corona.mul(vec3(1.0, 0.86, 0.62)).mul(1.6)));
+      // Moon: a pale disc lit on the sun's side, with darker seas on its face (step 19: a little larger).
       const cm = dot(rd, this.uMoonDir);
-      const moonR = 0.012;
-      const moonDisc = smoothstep(Math.cos(moonR * 1.1), Math.cos(moonR * 0.9), cm);
+      const moonR = 0.019;
+      const moonDisc = smoothstep(Math.cos(moonR * 1.08), Math.cos(moonR * 0.92), cm);
       const moonLit = dot(normalize(rd.sub(this.uMoonDir.mul(cm))), this.uSunDir).mul(0.5).add(0.62).clamp(0.12, 1);
-      sky.addAssign(view.mul(moonDisc.mul(moonLit).mul(vec3(0.75, 0.8, 0.9)).mul(1.4)));
-      // Stars: fixed to the turning sky, faintly twinkling, hidden by daylight and by the air near the horizon.
-      const sd = this.uStarRot.mul(rd);
-      const grid = sd.mul(220);
-      const id = floor(grid);
-      const h = fract(sin(dot(id, vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
-      const h2 = fract(sin(dot(id, vec3(39.346, 11.135, 83.155))).mul(24634.6345));
-      const f = fract(grid).sub(0.5);
-      const spot = smoothstep(0.28, 0.0, length(f));
-      const twinkle = sin(this.uTime.mul(h2.mul(3).add(1.5)).add(h.mul(40))).mul(0.25).add(0.85);
-      const star = smoothstep(0.9935, 1.0, h).mul(spot).mul(twinkle).mul(pow(h2, 3).mul(2.2).add(0.15));
-      const tint = mix(vec3(0.8, 0.87, 1.0), vec3(1.0, 0.9, 0.75), h2);
+      // (Only on the moon's pixels: the seas' noise is worked out there alone.)
+      If(moonDisc.greaterThan(0), () => {
+        const face = rd.sub(this.uMoonDir).mul(1 / moonR);
+        const seas = smoothstep(0.42, 0.62, noise3(face.mul(1.7).add(vec3(3.1, 7.7, 1.3)))).mul(0.3)
+          .add(noise3(face.mul(5.3)).mul(0.12));
+        sky.addAssign(view.mul(moonDisc.mul(moonLit).mul(float(1).sub(seas)).mul(vec3(0.75, 0.8, 0.9)).mul(1.4)));
+      });
+      // Stars, fixed to the turning sky, hidden by daylight, by the air near the horizon and by the planet.
+      // Step 19: three layers: bright stars with a small glow, a dense field of faint ones (thicker along the band),
+      // and the band itself: a faint river of light with darker dust lanes and a few coloured clouds.
+      // Stars show in a dark sky, and through a moonlit one once the sun is well down where the camera is. (The star
+      // work below runs only on pixels where they can show: not on the planet, not in a bright sky.)
       const skyLum = dot(sky, vec3(0.2126, 0.7152, 0.0722));
-      const starVis = smoothstep(0.05, 0.004, skyLum);
-      sky.addAssign(tint.mul(star).mul(view).mul(starVis).mul(select(hitsPlanet, float(0), float(1))));
+      const starVis = max(smoothstep(0.16, 0.01, skyLum), smoothstep(-0.02, -0.2, dot(normalize(ro), this.uSunDir)).mul(0.8)).mul(select(hitsPlanet, float(0), float(1)));
+      If(starVis.greaterThan(0.001), () => {
+        const sd = this.uStarRot.mul(rd);
+        const twinkle = (h: N, h2: N): N => sin(this.uTime.mul(h2.mul(3).add(1.5)).add(h.mul(40))).mul(0.15).add(0.9);
+        const tint = (h2: N): N => mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.86, 0.68), h2);
+        // Where the band is (a great circle of the star sphere), 0..1.
+        const bandN = vec3(0.32, 0.81, -0.49);
+        const bd = dot(sd, bandN);
+        const band = exp(bd.mul(bd).mul(-1 / (0.17 * 0.17)));
+        const cloud = noise3(sd.mul(5)).mul(0.6).add(noise3(sd.mul(13)).mul(0.4));
+        const dust = smoothstep(0.52, 0.75, noise3(sd.mul(15).add(vec3(5.2, 1.7, 9.4))).mul(0.65).add(noise3(sd.mul(34)).mul(0.35))).mul(exp(bd.mul(bd).mul(-1 / (0.05 * 0.05))));
+        // Bright stars.
+        const g1 = sd.mul(150);
+        const i1 = floor(g1);
+        const h1 = fract(sin(dot(i1, vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
+        const k1 = fract(sin(dot(i1, vec3(39.346, 11.135, 83.155))).mul(24634.6345));
+        const r1 = length(fract(g1).sub(0.5));
+        const spot1 = smoothstep(0.2, 0.0, r1).add(smoothstep(0.5, 0.0, r1).pow(3).mul(0.25));
+        const star1 = smoothstep(0.991, 1.0, h1).mul(spot1).mul(twinkle(h1, k1)).mul(pow(k1, 3).mul(7).add(0.9));
+        // Faint stars, more of them along the band.
+        const g2 = sd.mul(470);
+        const i2 = floor(g2);
+        const h3 = fract(sin(dot(i2, vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
+        const k3 = fract(sin(dot(i2, vec3(39.346, 11.135, 83.155))).mul(24634.6345));
+        const spot2 = smoothstep(0.3, 0.0, length(fract(g2).sub(0.5)));
+        const star2 = smoothstep(float(0.975).sub(band.mul(cloud).mul(0.05)), 1.0, h3).mul(spot2).mul(k3.mul(1.1).add(0.2));
+        // The band's glow: cool white, warm at its heart, a little rose and teal in its clouds.
+        const glowCol = mix(mix(vec3(0.55, 0.62, 0.9), vec3(0.95, 0.82, 0.66), cloud.mul(band)), vec3(0.8, 0.5, 0.62), smoothstep(0.62, 0.8, cloud).mul(0.5));
+        const glow = glowCol.mul(band.mul(cloud.mul(0.85).add(0.15)).mul(float(1).sub(dust.mul(0.6))).mul(0.06));
+        const starsAll = tint(k1).mul(star1).add(tint(k3).mul(star2)).add(glow);
+        sky.addAssign(starsAll.mul(view).mul(starVis));
+      });
       return vec4(sky, 1);
     })();
   }
@@ -390,7 +436,18 @@ export class Atmosphere {
     const e = camera.matrixWorld.elements;
     for (let i = 0; i < 16; i++) if (l[i] !== e[i]) { l[i] = e[i]; changed = true; }
     const vals = [this.uLowSun.value, sunDir.x, sunDir.y, sunDir.z, moonDir.x, moonDir.y, moonDir.z, camera.far, camera.projectionMatrix.elements[0]];
-    for (let i = 0; i < vals.length; i++) if (l[16 + i] !== vals[i]) { l[16 + i] = vals[i]; changed = true; }
+    // Step 19: the sun and moon creep across the sky all day; the tables follow them in small steps (about a quarter
+    // of a degree, a few redraws a second) instead of every frame. The disc, moon and stars are drawn per pixel and
+    // stay smooth. Anything else that changed redraws at once.
+    let bodies = false;
+    for (let i = 0; i < vals.length; i++) {
+      if (l[16 + i] === vals[i]) continue;
+      if (i <= 6 && Math.abs(l[16 + i] - vals[i]) < 0.004) continue;
+      if (i <= 6) bodies = true;
+      else { l[16 + i] = vals[i]; changed = true; }
+    }
+    if (bodies || changed) for (let i = 0; i <= 6; i++) l[16 + i] = vals[i];
+    changed ||= bodies;
     const size = renderer.getDrawingBufferSize(this.sizeTmp);
     const w = Math.max(16, Math.round(size.x * SKY_SCALE));
     const h = Math.max(16, Math.round(size.y * SKY_SCALE));

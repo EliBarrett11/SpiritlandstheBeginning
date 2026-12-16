@@ -24,7 +24,7 @@ import { AlertFeed } from './ui/alerts';
 import { CampfireFx } from './render/campfireFx';
 import { fogU, PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
-import { moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type V3 } from './render/timeOfDay';
+import { dayPart, frameMoon, frameSun, localHour, matchHour, matchSkyFrame, moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type SkyFrame, type V3 } from './render/timeOfDay';
 import { GameCamera, type ViewSpec } from './render/camera';
 import { settings, saveSettings } from './ui/settings';
 import { KinView, loadKin } from './render/kin';
@@ -37,6 +37,7 @@ import { SPHERE_UNITS, cubePos, pointIndex } from './sim/cube';
 import { Minimap, type MapDot } from './ui/minimap';
 import { FogMap } from './render/fogMap';
 import { EASY, HARD, NORMAL, Rival } from './ai/rival';
+import { DayNightBadge } from './ui/dayNight';
 import { MatchScreens, START_SIZES, type MatchSetup, type SetupMap } from './ui/matchScreens';
 import { TW } from './render/lodgeKit';
 import { TRIBE_DYES } from './render/buildings';
@@ -71,7 +72,7 @@ import { VesselView } from './render/vesselView';
 const vesselPreview: HutTarget[] = [];
 import { ALIVE, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, type Unit } from './sim/units';
 import type { Building } from './sim/buildings';
-import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, spawnHuts, toNextStage } from './render/hutGame';
+import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, setHutClock, spawnHuts, toNextStage } from './render/hutGame';
 import { BuildingPanel, type HutViewState } from './ui/buildingPanel';
 import { STAGE_STARTS } from './sim/buildings';
 
@@ -121,8 +122,18 @@ async function boot(): Promise<void> {
   // Step 8: the time of day is the rules' clock (World.clock); the renderer follows it (between ticks too). Setting it
   // goes through a command; until that runs, the hour asked for is shown.
   const day = { hour: timeParam === null ? CLOCK.start / 3600 : wrapHour(Number(timeParam)), evening: false, pending: 0 };
-  const setClock = (hours: number, rate: number = world.clock.rate): void => {
+  // Step 19: in a match the sky runs on its own day (5 minutes at 1x, from the rules' tick): the sun and moon circle the
+  // planet about an axis that puts every village near the equator. The rules' clock (village evenings) stays put,
+  // so the Kin keep working through the night. The time keys and tools shift or hold this sky instead.
+  const skyRun = { frame: null as SkyFrame | null, on: true, shift: 0 };
+  const setClock = (hours: number, rateIn?: number): void => {
     day.hour = wrapHour(hours);
+    if (skyRun.frame) {
+      skyRun.shift = day.hour - matchHour(world.tick);
+      if (rateIn !== undefined) skyRun.on = rateIn !== 0;
+      return;
+    }
+    const rate = rateIn ?? world.clock.rate;
     world.issue({ kind: 'clock', s: Math.round(day.hour * 3600) % DAY_S, rate });
     day.pending = world.tick + 1;
   };
@@ -214,6 +225,13 @@ async function boot(): Promise<void> {
   // Step 15b: the match's screens. The title shows on a plain visit (no ?start=, no ?title=0); the rules wait behind it
   // until Begin, which picks the rival's difficulty. Tools and shots (?start=match) begin at once.
   const matchMode = startMode === 'match' && !viewMode && !unitView;
+  if (matchMode && timeParam === null) {
+    skyRun.frame = matchSkyFrame(world.terrain.villages.map((v) => { const d = [0, 0, 0]; cubeToDir(v.face, v.i, v.j, d); return d; }));
+    pole.fromArray(skyRun.frame.pole);
+    const F = skyRun.frame;
+    const sunNow = [0, 0, 0];
+    setHutClock((dir) => localHour(F, sunV.toArray(sunNow), dir) * 3600);
+  }
   const showTitle = matchMode && !spellTestOn && !params.has('start') && params.get('title') !== '0'; // the Spell Test Range opens straight in
   // Step 18: the match setup. Its choices live in the address (?seed, ?ai, ?rival, ?fog, ?village, ?speed), so Restart
   // and Leave keep them. A different map, rival village, fog or start reloads the page with ?start=match (straight in).
@@ -702,6 +720,9 @@ async function boot(): Promise<void> {
   // Step 14b: the minimap (bottom left); click or drag on it to fly there at the same height.
   budget.register('Minimap', 0.5);
   const minimap = new Minimap((x, y, z) => heightField.groundDir(x, y, z), TRIBE_DYES, (d) => cam.rig.flyTo(new THREE.Vector3(...d), cam.rig.targetAltitude));
+  // Step 19: day or night where the camera looks, on the minimap's rim (matches with the running sky).
+  const dayBadge = skyRun.frame ? new DayNightBadge(minimap.el) : null;
+  const sunArr = [0, 0, 0], focusArr = [0, 0, 0];
   if (!viewMode && !unitView && params.get('minimap') !== '0') document.body.appendChild(minimap.el);
   // Step 17d: the alert feed (under attack, finished, ready, Spiritcallers); Space flies to the newest.
   const alerts = new AlertFeed(
@@ -986,7 +1007,8 @@ async function boot(): Promise<void> {
     // (Step 15c: U I O are spells too while she is selected; U's practice dummies are debug keys, behind `.)
     if (e.code === 'KeyT' && !(debugKeys() && (callerSelected().length || warriorSelected().length))) {
       day.evening = false;
-      setClock(day.hour, world.clock.rate ? 0 : RATE_DAY);
+      if (skyRun.frame) setClock(day.hour, skyRun.on ? 0 : 1);
+      else setClock(day.hour, world.clock.rate ? 0 : RATE_DAY);
     } else if (e.code === 'BracketLeft') setClock(day.hour - 0.5);
     else if (e.code === 'BracketRight') setClock(day.hour + 0.5);
     else if (e.code === 'KeyL') {
@@ -2169,14 +2191,15 @@ async function boot(): Promise<void> {
     budget.measure('Sea', () => sea.update(cam.camera, now / 1000));
 
     // Time of day: sun, moon, stars; then the atmosphere tables and the shadow cascades for this view.
-    if (world.tick >= day.pending) day.hour = ((world.clock.s + world.clock.rate * alpha) / 3600) % 24;
+    if (skyRun.frame) { if (skyRun.on) day.hour = matchHour(world.tick, alpha, skyRun.shift); }
+    else if (world.tick >= day.pending) day.hour = ((world.clock.s + world.clock.rate * alpha) / 3600) % 24;
     if (day.evening && world.clock.rate && world.clock.s >= 23 * 3600 && world.clock.s < 23.5 * 3600) {
       day.evening = false;
       setClock(23, 0);
     }
     budget.measure('Colour and effects', () => {
-      sunV.fromArray(sunDirection(home, day.hour));
-      moonV.fromArray(moonDirection(home, day.hour));
+      sunV.fromArray(skyRun.frame ? frameSun(skyRun.frame, day.hour) : sunDirection(home, day.hour));
+      moonV.fromArray(skyRun.frame ? frameMoon(skyRun.frame, day.hour) : moonDirection(home, day.hour));
       aimLight(sun, sunV);
       aimLight(moon, moonV);
       // Spell book batch 6: the Swallowed Sun dims the sunlight (and the exposure below) while it lasts.
@@ -2187,6 +2210,12 @@ async function boot(): Promise<void> {
       starM.makeRotationFromQuaternion(starQ);
       atmosphere.uStarRot.value.setFromMatrix4(starM);
       atmosphere.update(renderer, cam.camera, sunV, moonV, now / 1000);
+      if (dayBadge && skyRun.frame) {
+        sunV.toArray(sunArr);
+        cam.rig.focus.toArray(focusArr);
+        const h = localHour(skyRun.frame, sunArr, focusArr);
+        dayBadge.update(dayPart(sunArr, focusArr, h), h);
+      }
       // Exposure for the time of day where the camera looks: bright day, a lift at dusk, dark but readable night.
       // Step 8: the grade table by the sun's height (golden hour, sunset, blue hour, night); the eye adapts slowly.
       const mu = upV.copy(cam.camera.position).normalize().dot(sunV);
