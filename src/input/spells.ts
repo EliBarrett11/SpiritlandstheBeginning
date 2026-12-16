@@ -8,12 +8,26 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { CALLER, ALIVE } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_STAR, SPELL_TIDE, SPELL_WALL, SPELL_WILD, Spells } from '../sim/spells';
+import { LAND, SPELLS, SPELL_FEVER, SPELL_HAVEN, SPELL_HUSH, SPELL_MEND, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_STAR, SPELL_TIDE, SPELL_WALL, SPELL_WILD, Spells } from '../sim/spells';
 import type { GameCamera } from '../render/camera';
 import { GHOST_LAVA, GHOST_OK, SpellGhost } from '../render/spellGhost';
 
 const GHOST_WATER = new THREE.Color(0.35, 0.65, 1.0);
 const GHOST_LEAF = new THREE.Color(0.45, 0.9, 0.3);
+/** Batch 2: each blessing's ring colour (shared with the view's zone rings). */
+export const BLESS_COLOURS: Readonly<Record<number, THREE.Color>> = {
+  [SPELL_FEVER]: new THREE.Color(1.0, 0.32, 0.18),
+  [SPELL_WARD]: new THREE.Color(0.55, 0.85, 1.0),
+  [SPELL_VEIL]: new THREE.Color(0.8, 0.85, 0.9),
+  [SPELL_SWIFT]: new THREE.Color(0.75, 1.0, 0.85),
+  [SPELL_MEND]: new THREE.Color(0.45, 1.0, 0.55),
+  [SPELL_HAVEN]: new THREE.Color(1.0, 0.85, 0.45),
+  [SPELL_HUSH]: new THREE.Color(0.6, 0.4, 0.95),
+};
+const BLESS_CM: Readonly<Record<number, number>> = {
+  [SPELL_FEVER]: LAND.fever.radiusCm, [SPELL_WARD]: LAND.ward.radiusCm, [SPELL_VEIL]: LAND.veil.radiusCm, [SPELL_SWIFT]: LAND.swift.radiusCm,
+  [SPELL_MEND]: LAND.mend.radiusCm, [SPELL_HAVEN]: LAND.haven.radiusCm, [SPELL_HUSH]: LAND.hush.radiusCm,
+};
 import { R } from '../render/terrainMath';
 import { SpellBar, SPELL_KEYS } from '../ui/spellBar';
 import type { Hud } from '../ui/hud';
@@ -206,6 +220,10 @@ export class SpellInput {
       this.ghost.ring(at, 0, S.killCm / 100, GHOST_LAVA, 0.22, 0.12);
       this.ghost.ring(at, S.radiusCm / 100 - 0.2, S.radiusCm / 100 + 0.2, GHOST_LAVA, 0.8, 0.8);
       this.ghost.ring(at, S.hurtCm / 100 - 0.15, S.hurtCm / 100 + 0.15, GHOST_OK, 0.4, 0.4);
+    } else if (BLESS_CM[s] !== undefined) {
+      const r = BLESS_CM[s] / 100, c = BLESS_COLOURS[s];
+      this.ghost.ring(at, 0, r, c, 0.16, 0.06);
+      this.ghost.ring(at, r - 0.2, r + 0.2, c, 0.75, 0.75);
     }
     void SPELL_COUNT;
     this.ghost.end();

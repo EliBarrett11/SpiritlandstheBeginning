@@ -206,6 +206,11 @@ export class FireFx {
     }
   }
 
+  /** Spell book batch 2: a soft glowing mote (additive) of a colour: velocity v (m/s), size m, life s, pull up m/s2. */
+  glow(at: THREE.Vector3, v: THREE.Vector3, size: number, life: number, c0: THREE.Color, c1: THREE.Color, up = 0, drag = 1): void {
+    this.flames.add({ x: at.clone(), v: v.clone(), age: 0, life, size, grow: 0, c0, c1, up, drag });
+  }
+
   /** Step 12a: low flames licking over hot ground (lava): n flames within spread m. */
   licks(at: THREE.Vector3, n: number, spread: number, size = 0.25): void {
     for (let i = 0; i < n; i++) this.flame(this.t.copy(at).add(this.rnd(spread * 2)), this.rnd(0.3), size * (0.6 + Math.random() * 0.6), 0.4 + Math.random() * 0.4, 1.8);

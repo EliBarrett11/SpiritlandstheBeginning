@@ -10,7 +10,7 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { ALIVE, CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHIELD } from '../sim/units';
-import { SPELLS, SPELL_COUNT } from '../sim/spells';
+import { SPELLS, SPELL_COUNT, SPELL_STAR } from '../sim/spells';
 import { SPHERE_UNITS } from '../sim/cube';
 import { LODGE_EMBER, LODGE_SHIELD } from '../sim/buildings';
 
@@ -187,6 +187,17 @@ export class SpellTestRange {
         const c = centre();
         if (c) W.issue({ kind: 'spawnAt', village: 0, target: c, count: RANGE.squad, role: ROLE_SHIELD });
       }, 'Six of your Shieldbearers at the middle of the screen (for blessings).'),
+      row('Rival Embers here', () => {
+        const c = centre();
+        if (c) W.issue({ kind: 'spawnAt', village: 1, target: c, count: 4, role: ROLE_EMBER });
+      }, 'Four rival Emberthrowers at the middle of the screen (to throw fire at a Spirit Ward).'),
+      row('Rival casts here', () => {
+        const c = centre();
+        const r = W.units.list.find((u) => u.type === CALLER && u.village === 1 && u.state === ALIVE);
+        if (!c || !r) return;
+        W.issue({ kind: 'spellTest', village: 1, on: true });
+        W.issue({ kind: 'cast', id: r.id, spell: SPELL_STAR, target: c });
+      }, 'The rival Spiritcaller walks into reach and drops a Falling Star on the middle of the screen (to try Spirit Ward and Hush).'),
       row('Spiritcaller here', () => {
         const c = centre();
         const id = this.caller();

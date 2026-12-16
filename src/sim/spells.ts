@@ -36,7 +36,15 @@ export const SPELL_TIDE = 10;
 export const SPELL_WILD = 11;
 /** Spell book batch 1: a rock falls from the sky: crater, wrecked buildings, people thrown. */
 export const SPELL_STAR = 12;
-export const SPELL_COUNT = 13;
+/** Spell book batch 2, blessings: War Fever, Spirit Ward, Mist Veil, Swift Wind, Mending Rain, Spirit Haven, Hush. */
+export const SPELL_FEVER = 13;
+export const SPELL_WARD = 14;
+export const SPELL_VEIL = 15;
+export const SPELL_SWIFT = 16;
+export const SPELL_MEND = 17;
+export const SPELL_HAVEN = 18;
+export const SPELL_HUSH = 19;
+export const SPELL_COUNT = 20;
 
 /**
  * Spell book: the pages of the spell bar (each at most 6 spells, keys Q W E R T Y on the open page).
@@ -88,6 +96,20 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'Dense young forest springs up about 15 m across: it blocks building plots and walking until it is felled (and it is wood).' },
   { name: 'Falling Star', cost: 600, max: 1, rangeCm: 3000, castTicks: 30, big: true, page: 1, ready: true, icon: -1, mark: '✶',
     effect: 'A burning rock falls from the sky 2 s after the cast: a crater about 12 m across, buildings in it wrecked and those near badly damaged, people thrown and killed near the middle.' },
+  { name: 'War Fever', cost: 200, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 5, ready: true, icon: -1, mark: '⚔',
+    effect: 'Your people within 8 m of the target hit 50% harder and 30% faster for 30 s.' },
+  { name: 'Spirit Ward', cost: 250, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 5, ready: true, icon: -1, mark: '◯',
+    effect: 'A dome 10 m across for 20 s: enemy fireballs and spells cast at it from outside break on it.' },
+  { name: 'Mist Veil', cost: 150, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 5, ready: true, icon: -1, mark: '☁',
+    effect: 'Your people within 6 m of the target (not the Spiritcaller) are hidden from enemies for 30 s, or until they attack.' },
+  { name: 'Swift Wind', cost: 120, max: 3, rangeCm: 2500, castTicks: 10, big: false, page: 5, ready: true, icon: -1, mark: '»',
+    effect: 'Your people within 8 m of the target move 60% faster for 30 s.' },
+  { name: 'Mending Rain', cost: 200, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 5, ready: true, icon: -1, mark: '✚',
+    effect: 'A soft rain 20 m across for 5 s: your people in it heal to full.' },
+  { name: 'Spirit Haven', cost: 300, max: 1, rangeCm: 2500, castTicks: 30, big: true, page: 5, ready: true, icon: -1, mark: '⌂',
+    effect: 'A zone 15 m across for 45 s where your people and buildings take half damage.' },
+  { name: 'Hush', cost: 300, max: 1, rangeCm: 3000, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '∅',
+    effect: 'For 30 s no enemy Spiritcaller can cast while standing inside a circle 15 m across.' },
 ];
 export const SPELL_NAMES: readonly string[] = SPELLS.map((s) => s.name);
 
@@ -125,14 +147,25 @@ export const LAND = {
    * above the target's ground on every lower point within radiusCm, for lastTicks (45 s); buildings in it lose
    * hurtEvery-tick health steps (HEALTH_FULL is 1000) of hurt each. */
   tide: { radiusCm: 1600, waveCm: 900, throwCm: 600, riseCm: 110, lastTicks: 450, hurtEvery: 10, hurt: 4 },
+  /** Spell book, Wildwood: young trees within radiusCm (cm), up to perPoint a grid point and `most` a cast, at least
+   * gapCm from any trunk or body, not on ground steeper than steepCmPerM; their size (age, 0..255) in a young range. */
+  wild: { radiusCm: 750, perPoint: 2, most: 60, gapCm: 30, steepCmPerM: 70, sizeMin: 35, sizeMax: 80 },
   /** Spell book, Falling Star: it lands delayTicks after the cast (2 s); a crater (radius, depth, rim height, rim's
    * outer edge, cm; it forms over ticks); people within killCm die, within throwCm are thrown; buildings within
    * hurtCm take up to hurtNear health (their type's points, COMBAT.buildingHp) at the middle down to hurtFar at the
    * edge, and catch fire within fireCm. */
-  /** Spell book, Wildwood: young trees within radiusCm (cm), up to perPoint a grid point and `most` a cast, at least
-   * gapCm from any trunk or body, not on ground steeper than steepCmPerM; their size (age, 0..255) in a young range. */
-  wild: { radiusCm: 750, perPoint: 2, most: 60, gapCm: 30, steepCmPerM: 70, sizeMin: 35, sizeMax: 80 },
   star: { delayTicks: 20, radiusCm: 600, depthCm: 260, rimCm: 90, rimOutCm: 900, ticks: 6, killCm: 450, throwCm: 1400, hurtCm: 1400, hurtNear: 400, hurtFar: 60, fireCm: 1000 },
+  /** Spell book batch 2, blessings: each a circle (radius, cm) round the target lasting ticks. People-blessings (War
+   * Fever, Mist Veil, Swift Wind) stay on the people who were inside when it landed; the rest are zones. War Fever's
+   * blows do dmgPct of their damage and come every ratePct of the time; Swift Wind's speed is speedPct; Mending Rain
+   * heals everyone of yours in it to full over its time; Spirit Haven halves damage (keepPct). */
+  fever: { radiusCm: 800, ticks: 300, dmgPct: 150, ratePct: 77 },
+  ward: { radiusCm: 500, ticks: 200 },
+  veil: { radiusCm: 600, ticks: 300 },
+  swift: { radiusCm: 800, ticks: 300, speedPct: 160 },
+  mend: { radiusCm: 1000, ticks: 50 },
+  haven: { radiusCm: 750, ticks: 450, keepPct: 50 },
+  hush: { radiusCm: 750, ticks: 300 },
   /** Ground steeper than this (cm of rise per metre: about 40 degrees) uproots a tree. */
   treeSteepCmPerM: 85,
   /** Trees on ground below this (cm) are uprooted (under water). */
@@ -229,6 +262,9 @@ export interface SpellHost {
   strike(at: readonly number[], village: number): void;
   /** Spell book: Wildwood grows young trees round `at` (seed: the cast's, for the spots). */
   wildwood(at: readonly number[], seed: number): void;
+  /** Spell book batch 2: a blessing on people lands: everyone of `village`'s within r (sphere units) of `at` (War
+   * Fever, Mist Veil, Swift Wind: not the Spiritcaller for Mist Veil) carries it until `until`. */
+  bless(spell: number, village: number, at: readonly number[], r: number, until: number): void;
   /** Spell book: flooded buildings take hurt (health steps) where any of their points is under the tide. */
   floodHurt(flooded: (pt: number) => boolean, hurt: number): void;
 }
@@ -241,6 +277,29 @@ export interface Wall {
   readonly a: readonly [number, number, number];
   readonly b: readonly [number, number, number];
 }
+
+/** Spell book batch 2: a blessing's circle on the ground (sphere position, radius in sphere units), whose, until when. */
+export interface Zone {
+  readonly id: number;
+  readonly spell: number;
+  readonly village: number;
+  readonly at: readonly [number, number, number];
+  readonly r: number;
+  readonly t0: number;
+  readonly until: number;
+}
+
+/** Spell book batch 2: the blessings that are zones on the ground (the rest stay on people). */
+const BLESS: Readonly<Record<number, { readonly radiusCm: number; readonly ticks: number }>> = {
+  [SPELL_FEVER]: LAND.fever, [SPELL_WARD]: LAND.ward, [SPELL_VEIL]: LAND.veil, [SPELL_SWIFT]: LAND.swift,
+  [SPELL_MEND]: LAND.mend, [SPELL_HAVEN]: LAND.haven, [SPELL_HUSH]: LAND.hush,
+};
+export const isBlessing = (spell: number): boolean => BLESS[spell] !== undefined;
+
+const near = (a: readonly number[], b: readonly number[], r: number): boolean => {
+  const x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
+  return x * x + y * y + z * z <= r * r;
+};
 
 /** Height edits for the renderer (a box per face per tick it changed), read and cleared by the renderer. */
 export interface GroundEdit {
@@ -276,6 +335,10 @@ export class Spells {
   readonly wilds: { readonly id: number; readonly at: readonly [number, number, number]; readonly tick: number }[] = [];
   /** Spell book, Falling Star: stars on their way down (where, when they land, whose). */
   readonly stars: { readonly id: number; readonly at: readonly [number, number, number]; readonly lands: number; readonly t0: number; readonly village: number }[] = [];
+  /** Spell book batch 2: every blessing's circle while it lasts (people-blessings too, for the view's ring). */
+  readonly zones: Zone[] = [];
+  /** Spell book batch 2: spells and fireballs that broke on a Spirit Ward (where, when), for the view's flash. */
+  readonly breaks: { readonly at: readonly [number, number, number]; readonly tick: number }[] = [];
   /** Height boxes changed since the renderer last looked. */
   readonly edits: GroundEdit[] = [];
   /** Bumped when lava or rock changes (the renderer redraws the volcanic ground). */
@@ -408,6 +471,18 @@ export class Spells {
    * target (sphere positions). Returns the morph (null if nothing would change).
    */
   land(spell: number, village: number, from: readonly number[], at: readonly number[]): Morph | null {
+    // Batch 2: an enemy's Spirit Ward over the target breaks the spell (cast from outside it); a Hush over the caster.
+    if (this.warded(village, from, at) || this.hushed(village, from)) {
+      this.broke(at);
+      return null;
+    }
+    const B = BLESS[spell];
+    if (B) {
+      const r = unitsCm(B.radiusCm), until = this.tick + B.ticks;
+      this.zones.push({ id: this.nextId++, spell, village, at: [at[0], at[1], at[2]], r, t0: this.tick, until });
+      if (spell === SPELL_FEVER || spell === SPELL_VEIL || spell === SPELL_SWIFT) this.host.bless(spell, village, at, r, until);
+      return null;
+    }
     const shape = Spells.shape(this.host.graph, (p) => this.host.heightAt(p), spell, from, at, this.nextId);
     if (spell === SPELL_QUAKE) this.host.quake(at, unitsCm(LAND.quake.knockCm));
     if (spell === SPELL_MIRE) {
@@ -657,6 +732,30 @@ export class Spells {
   }
 
   /** Spell book: water from a Rushing Tide on this point now? */
+  /** Batch 2: whether a blessing `spell` of `village`'s covers position p. */
+  inZone(spell: number, village: number, p: readonly number[]): boolean {
+    for (const z of this.zones) if (z.spell === spell && z.village === village && near(z.at, p, z.r)) return true;
+    return false;
+  }
+
+  /** Batch 2: whether another tribe's Spirit Ward covers `at` but not `from` (a cast or a fireball breaks on it). */
+  warded(village: number, from: readonly number[], at: readonly number[]): boolean {
+    for (const z of this.zones) if (z.spell === SPELL_WARD && z.village !== village && near(z.at, at, z.r) && !near(z.at, from, z.r)) return true;
+    return false;
+  }
+
+  /** Batch 2: whether another tribe's Hush covers position p (a Spiritcaller there cannot cast). */
+  hushed(village: number, p: readonly number[]): boolean {
+    for (const z of this.zones) if (z.spell === SPELL_HUSH && z.village !== village && near(z.at, p, z.r)) return true;
+    return false;
+  }
+
+  /** Batch 2: a spell or fireball broke on a ward at `at` (the view flashes the dome). */
+  broke(at: readonly number[]): void {
+    this.breaks.push({ at: [at[0], at[1], at[2]], tick: this.tick });
+    if (this.breaks.length > 16) this.breaks.shift();
+  }
+
   flooded(p: number): boolean {
     return this.flood[p] > this.tick;
   }
@@ -703,6 +802,7 @@ export class Spells {
       }
     }
     for (let k = 0; k < this.tides.length; k++) if (this.tides[k].until + 40 < this.tick) this.tides.splice(k--, 1);
+    for (let k = 0; k < this.zones.length; k++) if (this.zones[k].until <= this.tick) this.zones.splice(k--, 1);
   }
 
   /** A fixed integer hash (0 .. 2^31-1) of a point and a seed. */
@@ -1009,6 +1109,8 @@ export class Spells {
     for (const p of this.floodPts) { mix(p); mix(this.flood[p]); mix(this.floodTop[p]); }
     mix(this.stars.length);
     for (const st of this.stars) { mix(st.lands); mix(st.at[0]); }
+    mix(this.zones.length);
+    for (const z of this.zones) { mix(z.spell); mix(z.village); mix(z.until); mix(z.at[0]); }
     mix(this.nextId);
   }
 }

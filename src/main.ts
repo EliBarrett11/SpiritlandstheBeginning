@@ -13,6 +13,7 @@ import { spellSpots } from './render/spellSpots';
 import { SPELL_NAMES, SPELLS } from './sim/spells';
 import { SpellTestRange } from './ui/spellTest';
 import { TideWater } from './render/tideWater';
+import { BlessView } from './render/blessView';
 import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighting';
 import { FireLights, FireShadow, type FireSource } from './render/fireLight';
 import { CombatFx } from './render/combatFx';
@@ -532,6 +533,9 @@ async function boot(): Promise<void> {
   // Spell book, batch 1: the Rushing Tide's standing water (one disc a live tide).
   const tideWater = new TideWater();
   scene.add(tideWater.group);
+  // Spell book, batch 2: the blessings' rings, dome, rain and marks on people.
+  const blessView = new BlessView(world, kin.fire, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(blessView.group);
   const spellView = new SpellView({
     world,
     ground: (x, y, z) => heightField.groundDir(x, y, z),
@@ -1907,6 +1911,7 @@ async function boot(): Promise<void> {
         spellInput.update(now);
         spellView.update(now, dts, world.tick, fireSrc);
         tideWater.update(world.units.spells.tides, world.tick, Math.min(1, accumulator / TICK_MS));
+        blessView.update(dts, world.tick, fireSrc);
         // Spell book: trees Wildwood grew (spare places in the tree list), growing to full size.
         const grown = world.woods.grown;
         if (grown.length) {

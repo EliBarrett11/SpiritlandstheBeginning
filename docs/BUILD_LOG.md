@@ -4,6 +4,69 @@ Newest entry at the top.
 
 ---
 
+## Spell book, batches 0, 1 and 2: Spell Test Range, four land spells, seven blessings (2026-12-16, cloud)
+
+**Branch `claude/project-thread-g4v3hl`** (on top of 14e with `claude/15a-rival-ai` merged in, so 11a fights and the rival are here). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Nothing here goes live until Elliott has tried every spell in the range. Plan, names and open questions: https://claude.ai/artifact/JnTm4z1xFKpiYxcKW7NgJb
+
+**Batch 0: the Spell Test Range and the paged spell book.**
+- **Spell table** (`src/sim/spells.ts`): every spell now has a row (`SpellInfo`: name, cost, charges, range, cast time, page, ready, icon or drawn mark). Ids 0-5 kept; 6-8 are held for the cloud queue's 15c (Spirit Bolt, Stinging Swarm, Whirlwind); 9-12 are batch 1. Unbuilt spells are `ready: false` and are refused by the rules.
+- **Unlimited magic** (`TribeMagic.unlimited`, `setUnlimited`): charges never drop. In the checksum. Only the test range turns it on.
+- **Test commands**: `spellTest`, `warp` (move a unit at once) and `spawnAt` (make people of any role for any tribe at a spot). Rules-side, so they replay.
+- **`?spelltest=1`** (`src/ui/spellTest.ts`): fog off, rival AI off (add `&rival=1` to keep it), your magic unlimited, the rival village gets 8 huts and 24 Kin plus a War Lodge and an Ember Lodge with warriors, your Spiritcaller is put 45 m from it with your own band (6 Kin, 4 Shieldbearers, 3 Emberthrowers). Panel: Restock rival, Rival squad here, Rival Kin here, Your band here, Spiritcaller here, Look at rival, Slow/Normal/Fast, and the whole 35-spell list (unbuilt ones greyed with their batch).
+- **Paged spell book** (`src/ui/spellBar.ts`): pages Shape the land, Earth's wrath, Strike, Curse, Mind, War, Travel and great. **Tab** turns the page; Q..P cast from the open page. Spells without an icon yet show a drawn mark and their name.
+
+**Batch 1: four land spells** (all friendly fire, caster immune):
+
+| | Wall of Earth | Rushing Tide | Wildwood | Falling Star |
+|---|---|---|---|---|
+| cost / charges | 150 mana / 3 | 300 / 2 | 200 / 2 | 600 / 1 |
+| shape | 20 m ridge, 3.2 m tall, drag-free line from her to the cursor | 16 m flood disc | 7.5 m grove | 6 m crater, 2.6 m deep |
+| does | rises over 1.5 s, shoves people off it, blocks paths, sinks after 60 s | a wave knocks people 6 m outward and douses fires; water stands 45 s, people in it wade and take small hurts | grows up to 60 new trees on flat land, skipping plots and paths; they grow in over 2.5 s and can be chopped | 2 s fall, then kills within 4.5 m, throws and hurts out to 14 m, wrecks buildings, sets fires within 10 m |
+
+- Rules in `Spells.land/shape/bookTick` and new `SpellHost` calls (`shoveOff`, `block`, `wave`, `starStrike`, `floodHurt`, `wildwood`) in `units.ts`. Wildwood uses 800 spare tree slots made at world start (`withSpares`, `Woods.spare/grow`) so the tree list never grows mid-game.
+- Looks: `src/render/tideWater.ts` (rising/draining water disc), Falling Star trail, blaze, sparks and dust ring, wave spray, leaf burst (`spellView.ts`), wild trees grow in (`trees.ts`). Cast ghosts for each (`input/spells.ts`).
+
+**Batch 2: seven blessings** (ids 13-19; War page, Hush on the Curse page). Numbers are my defaults from the plan:
+
+| | radius | lasts | does |
+|---|---|---|---|
+| War Fever (200 / 2) | 8 m | 30 s | your people in the circle when it lands hit 150% as hard and 30% more often (melee and fireballs) |
+| Spirit Ward (250 / 2) | 5 m dome | 20 s | another tribe's spells cast at a target inside from outside break (charge spent); their fireballs thrown from outside break; a blue flash |
+| Mist Veil (150 / 2) | 6 m | 30 s | your people (not the Spiritcaller) can't be seen as enemies: not targeted, not chased; they don't pick fights; attacking ends it |
+| Swift Wind (120 / 3) | 8 m | 30 s | your people move 60% faster |
+| Mending Rain (200 / 2) | 10 m | 5 s | your people standing in the rain heal to full over its 5 s |
+| Spirit Haven (300 / 1) | 7.5 m | 45 s | your people and buildings in it take half damage |
+| Hush (300 / 1) | 7.5 m | 30 s | an enemy Spiritcaller standing in it can't start a cast (no charge spent) and a cast she finishes there fizzles |
+
+- Rules: `Spells.zones` (in the checksum) with `inZone`, `warded`, `hushed`; people blessings are `Unit.feverT/swiftT/veilT` (checksum). Hooks in `topSpeed`, `hostile`, `attackNow`, `throwFire`/`landBall` (ball `pct`), `hurtUnit`, `hurtBuilding`, the healing loop and `castTick`.
+- Looks (`src/render/blessView.ts`): glowing motes round every zone's edge in its colour, a faint dome for the Ward and a flash when something breaks on it, falling green drops for Mending Rain, golden motes and a warm light for Spirit Haven, violet smoke for Hush; red embers on fevered people, pale streaks at the feet of swift ones, mist round veiled ones. Cast rings in the same colours.
+- Range panel: **Rival Embers here** and **Rival casts here** (the rival Spiritcaller drops a Falling Star at the middle of the screen) to try the Ward and Hush.
+- Known limits: a Falling Star that lands just outside a Ward still throws people inside it (only spells aimed inside break); veiled people are still drawn normally to the other side (no fog for them yet), the rival AI is not taught about blessings yet.
+
+**Tests.** New `test/spellbook2.test.ts` (10: each blessing, fireballs on a Ward, Hush, replay). New `test/spellbook.test.ts` (table, unlimited, not-ready refused, warp/spawnAt, replay) and `test/spellbook1.test.ts` (each spell's effect, determinism). Spell, wood, tree and purity tests pass. Full suite: see notes.
+
+**Shots** (software GPU, 1280x720, not representative of speed): `docs/shots/spells-b1/range.png` (the range at start), `wall-star.png`, `tide.png`.
+
+**Notes for Elliott.**
+- To try it: check out this branch, `npm run people`, `npm run dev`, open `/?spelltest=1`. Select your Spiritcaller, Tab to a page, press a key, click the ground.
+- Please check with F3 that the range holds 60 fps, and look at the four land spells and the seven blessings (War page). Every number is a first guess.
+- Icons for the 26 spells without one: `/mnt/project-files/prompts/reboot/art-u10-spell-icons.md` (3 ChatGPT sheets).
+
+**Time report.**
+
+| phase | minutes |
+|---|---|
+| reading / planning | 35 |
+| coding | 110 |
+| tests | 20 |
+| shots | 15 |
+| fixing | 20 |
+| total | 200 |
+
+Wasted time: merging the 15a branch (two conflicts) and a duplicate `strike` method name; two timing tests failed only because the shots were loading the CPU.
+
+---
+
 ## Step 14e: Earthshake and Sinking Mire (2026-12-16, cloud)
 
 **Cloud queue, step 5 of 8** (branch `claude/14e-earthshake-and-mire`, on top of 14d). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Their icons were already in the U2 spell sheet.

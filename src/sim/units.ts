@@ -47,7 +47,7 @@ import { BUILD, COMBAT, ECONOMY, PATHING, WAR } from './economy';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
-import { LAND, SPELL_COUNT, SPELLS, Spells } from './spells';
+import { LAND, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_MEND, SPELL_SWIFT, SPELL_VEIL, SPELLS, Spells } from './spells';
 import { WOODPILE, isKinBuilt, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER } from './buildings';
 
 const N = GRID_N;
@@ -601,6 +601,10 @@ export interface Unit {
   deathBack: boolean;
   /** Where an automatic fight began: the unit gives up the chase past COMBAT.leashCm from here. */
   fightAt: [number, number, number];
+  /** Spell book batch 2: the tick War Fever, Swift Wind and Mist Veil wear off (0: none). */
+  feverT: number;
+  swiftT: number;
+  veilT: number;
 }
 
 /** Step 11a: a fireball in flight (two leave an Emberthrower's hands at once). */
@@ -616,6 +620,8 @@ export interface Ball {
   readonly at: number;
   /** -1 left hand, 1 right. */
   readonly side: number;
+  /** Damage in per cent (War Fever: more). */
+  readonly pct: number;
 }
 /** Step 11a: where a fireball landed (the renderer's burst and the small ground fire for 5 s). */
 export interface Impact {
@@ -998,6 +1004,7 @@ export class Units {
       strike: (at, v) => this.starStrike(at, v),
       floodHurt: (flooded, hurt) => this.floodHurt(flooded, hurt),
       wildwood: (at, seed) => this.wildwood(at, seed),
+      bless: (spell, v, at, r, until) => this.bless(spell, v, at, r, until),
     }, this.terrain.villages.length);
     for (let v = 0; v < this.terrain.villages.length; v++) {
       this.busy.push(1); // step 12b: Kin work on their own, on by default
@@ -1146,7 +1153,7 @@ export class Units {
           u.path = null;
           this.setTarget(u, u.p);
           u.speed = 0;
-          if (!this.spells.spend(u.village, u.spell)) {
+          if (this.spells.hushed(u.village, u.p) || !this.spells.spend(u.village, u.spell)) {
             this.endCast(u);
             continue;
           }
@@ -1439,6 +1446,17 @@ export class Units {
     return false;
   }
 
+  /** Spell book batch 2: War Fever, Mist Veil or Swift Wind on everyone of village v's within r of `at` (Mist Veil
+   * not on the Spiritcaller). */
+  private bless(spell: number, v: number, at: readonly number[], r: number, until: number): void {
+    for (const u of this.list) {
+      if (u.village !== v || !this.fightable(u) || dist2(u.p, at) > r * r) continue;
+      if (spell === SPELL_FEVER) u.feverT = until;
+      else if (spell === SPELL_SWIFT) u.swiftT = until;
+      else if (spell === SPELL_VEIL && u.type !== CALLER) u.veilT = until;
+    }
+  }
+
   /** Rushing Tide: a building standing in the water loses `hurt` health steps. */
   private floodHurt(flooded: (pt: number) => boolean, hurt: number): void {
     for (const b of this.buildings.list) {
@@ -1662,6 +1680,7 @@ export class Units {
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
       chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, douse: 0,
       flyN: UNIT_RULES.flyTicks, downN: UNIT_RULES.downTicks, knock: 0, fallCm: 0, deathBack: false, fightAt: [0, 0, 0],
+      feverT: 0, swiftT: 0, veilT: 0,
     };
     this.list.push(u);
     return u;
@@ -3526,6 +3545,11 @@ export class Units {
 
   /** Top speed on an order: Kin 3.3 m/s, warriors 3.6 m/s, a sneaking Shade 1.8 m/s; walking somewhere 1.39 m/s; village life 0.87 m/s (14a). */
   private topSpeed(u: Unit): number {
+    const v = this.baseSpeed(u);
+    return u.swiftT > this.tickNo ? Math.trunc((v * LAND.swift.speedPct) / 100) : v;
+  }
+
+  private baseSpeed(u: Unit): number {
     if (u.sneak) return UNIT_RULES.sneak;
     // 14e: the Spiritcaller walks everywhere at the Kin's jog.
     if (u.type === CALLER) return UNIT_RULES.callerWalk;
@@ -5625,6 +5649,8 @@ export class Units {
   /** Whether a is b's enemy: another tribe, not a Wanderer; a Shade disguised as a's tribe is not seen as one. */
   hostile(a: Unit, b: Unit): boolean {
     if (a.tribe === b.tribe || a.role === ROLE_WANDERER || b.role === ROLE_WANDERER) return false;
+    // Spell book batch 2: someone under a Mist Veil is not seen.
+    if (b.veilT > this.tickNo) return false;
     return !(b.role === ROLE_SHADE && b.disguisedAs === a.tribe);
   }
 
@@ -5822,6 +5848,7 @@ export class Units {
   /** Damage to a unit from an attacker (null: fire, a fall). Its death, a Truthsinger's chant interrupted, a Kin's answer. */
   private hurtUnit(t: Unit, dmg: number, from: Unit | null, src: readonly number[]): void {
     if (!(this.fightable(t) || t.state === FLYING) || dmg <= 0) return;
+    if (this.spells.zones.length && this.spells.inZone(SPELL_HAVEN, t.village, t.p)) dmg = Math.max(1, Math.trunc((dmg * LAND.haven.keepPct) / 100));
     t.hp -= dmg;
     t.hurt = this.tickNo;
     if (t.chant && t.role === ROLE_SINGER) this.stopChant(t);
@@ -5917,6 +5944,7 @@ export class Units {
   private hurtBuilding(b: Building, dmg: number): void {
     const hp = COMBAT.buildingHp[b.type] ?? 0;
     if (!hp || dmg <= 0) return;
+    if (b.village >= 0 && this.spells.zones.length && this.spells.inZone(SPELL_HAVEN, b.village, this.info(b).c)) dmg = Math.max(1, Math.trunc((dmg * LAND.haven.keepPct) / 100));
     this.buildings.apply({ kind: 'hurt', id: b.id, amount: Math.max(1, Math.trunc((dmg * HEALTH_FULL + hp - 1) / hp)) });
     this.buildingHurt.set(b.id, this.tickNo);
   }
@@ -6009,9 +6037,13 @@ export class Units {
   private attackNow(u: Unit, foe: Unit | undefined, b: Building | undefined, tp: readonly number[]): void {
     const T = this.tickNo;
     u.swing = T;
+    // Spell book batch 2: attacking ends a Mist Veil; War Fever hits harder and faster.
+    u.veilT = 0;
+    const fever = u.feverT > T;
+    const pace = (n: number): number => (fever ? Math.trunc((n * LAND.fever.ratePct) / 100) : n);
     if (u.role === ROLE_EMBER) {
       u.swingKind = 1;
-      u.nextSwing = T + COMBAT.fireTicks + this.rng.nextInt(4);
+      u.nextSwing = T + pace(COMBAT.fireTicks + this.rng.nextInt(4));
       this.throwFire(u, foe, tp);
       return;
     }
@@ -6020,8 +6052,9 @@ export class Units {
     const shove = canShove && this.rng.nextInt(COMBAT.shoveOdds) === 0;
     u.swingKind = shove ? 2 : this.rng.nextInt(2);
     if (shove) u.shoveAt = T + COMBAT.shoveTicks;
-    const dmg = shove ? COMBAT.shoveDmg[k === ROLE_SHIELD ? 1 : 0] : k < 0 ? COMBAT.callerDmg : COMBAT.meleeDmg[k] ?? COMBAT.meleeDmg[0];
-    u.nextSwing = T + (k < 0 ? COMBAT.callerTicks : COMBAT.meleeTicks[k] ?? 12) + this.rng.nextInt(4);
+    const base = shove ? COMBAT.shoveDmg[k === ROLE_SHIELD ? 1 : 0] : k < 0 ? COMBAT.callerDmg : COMBAT.meleeDmg[k] ?? COMBAT.meleeDmg[0];
+    const dmg = fever ? Math.trunc((base * LAND.fever.dmgPct) / 100) : base;
+    u.nextSwing = T + pace((k < 0 ? COMBAT.callerTicks : COMBAT.meleeTicks[k] ?? 12) + this.rng.nextInt(4));
     this.blows.push({ from: u.id, to: foe ? foe.id : 0, b: foe ? 0 : (b as Building).id, at: T + COMBAT.meleeLand, dmg, shove });
   }
 
@@ -6039,7 +6072,7 @@ export class Units {
     const side = scaleTo(crossR(u.p, dir), unitsFromCm(COMBAT.twinCm));
     for (const s of [-1, 1]) {
       const to = onSphere([aim[0] + s * side[0], aim[1] + s * side[1], aim[2] + s * side[2]]);
-      this.balls.push({ id: this.nextBall++, owner: u.id, tribe: u.tribe, from: [u.p[0], u.p[1], u.p[2]], to, t0: T + COMBAT.fireLeave, at: T + lead, side: s });
+      this.balls.push({ id: this.nextBall++, owner: u.id, tribe: u.tribe, from: [u.p[0], u.p[1], u.p[2]], to, t0: T + COMBAT.fireLeave, at: T + lead, side: s, pct: u.feverT > T ? LAND.fever.dmgPct : 100 });
     }
   }
 
@@ -6049,6 +6082,11 @@ export class Units {
     const owner = this.byId(ball.owner);
     const c = ball.to;
     this.impacts.push({ p: c, at: T });
+    // Spell book batch 2: a ball thrown from outside an enemy Spirit Ward breaks on it.
+    if (this.spells.warded(owner ? owner.village : ball.tribe, ball.from, c)) {
+      this.spells.broke(c);
+      return;
+    }
     const dR = unitsFromCm(COMBAT.directCm), sR = unitsFromCm(COMBAT.splashCm);
     for (const t of this.fighters) {
       // A body the twin ball knocked over this same tick is still hit.
@@ -6057,7 +6095,7 @@ export class Units {
       const d2v = dist2(justThrown ? t.from : t.p, c);
       if (d2v > sR * sR) continue;
       const d = isqrt(d2v);
-      let dmg = Math.trunc((COMBAT.ballSplash * (sR - d)) / sR) + (d <= dR ? COMBAT.ballDmg : 0);
+      let dmg = Math.trunc(((Math.trunc((COMBAT.ballSplash * (sR - d)) / sR) + (d <= dR ? COMBAT.ballDmg : 0)) * ball.pct) / 100);
       // The shield takes half off a fireball from the front.
       if (t.role === ROLE_SHIELD && dot([ball.from[0] - t.p[0], ball.from[1] - t.p[1], ball.from[2] - t.p[2]], t.h) > 0) dmg = Math.trunc((dmg * (100 - COMBAT.shieldPct)) / 100);
       this.hurtUnit(t, dmg, owner && owner.state === ALIVE ? owner : null, ball.from);
@@ -6237,6 +6275,9 @@ export class Units {
       if (u.state !== ALIVE || u.inside || u.eve === EVE_INSIDE) continue;
       // Healing: 1 a second after 10 s unhurt.
       if ((T + u.id) % 10 === 0 && u.hp < this.hpMax(u) && T - u.hurt >= COMBAT.healAfter) u.hp++;
+      // Spell book batch 2: Mending Rain heals its tribe's people to full over its time.
+      if (this.spells.zones.length && u.hp < this.hpMax(u) && this.spells.inZone(SPELL_MEND, u.village, u.p))
+        u.hp = Math.min(this.hpMax(u), u.hp + Math.trunc((this.hpMax(u) + LAND.mend.ticks - 1) / LAND.mend.ticks));
       if (u.listen) {
         this.listenTick(u);
         continue;
@@ -6271,7 +6312,8 @@ export class Units {
       if (this.armedUnit(u)) {
         // Warriors and Spiritcallers take on enemies near them: idle (stand ground: only within reach), on guard
         // (near the spot), on attack-move. Not while casting, chanting by order, or disguised.
-        if (u.spell >= 0 || (u.role === ROLE_SHADE && u.disguisedAs >= 0)) continue;
+        // Under a Mist Veil they wait unseen until ordered (attacking ends the veil).
+        if (u.spell >= 0 || (u.role === ROLE_SHADE && u.disguisedAs >= 0) || u.veilT > T) continue;
         const o = u.order;
         if (o !== ORDER_NONE && o !== ORDER_GUARD && o !== ORDER_AMOVE) continue;
         if (u.role === ROLE_SINGER) {
@@ -6350,6 +6392,7 @@ export class Units {
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
       mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
       mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.douse); mix(u.knock); mix(u.fallCm); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
+      mix(u.feverT); mix(u.swiftT); mix(u.veilT);
     }
     mix(this.balls.length);
     for (const b of this.balls) { mix(b.id); mix(b.to[0]); mix(b.to[1]); mix(b.to[2]); mix(b.at); }
