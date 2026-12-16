@@ -204,3 +204,21 @@ canvas { display: block; touch-action: none; }
 .spell-test-spell:hover { border-color: rgba(120, 240, 215, 0.85); }
 .spell-test-later { opacity: 0.4; cursor: default; border-color: rgba(234, 214, 174, 0.15); }
 .spell-test [data-tip]:hover::after { left: calc(100% + 0.6em); top: 0; bottom: auto; white-space: normal; width: 18em; }
+
+/* Spell book batch 6: the great spells' banner. */
+.great-banner {
+  position: fixed;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 18px;
+  font: 600 15px/1.3 Georgia, 'Times New Roman', serif;
+  letter-spacing: 0.04em;
+  color: #f3e6c8;
+  background: rgba(20, 14, 10, 0.78);
+  border: 1px solid rgba(214, 180, 120, 0.55);
+  border-radius: 6px;
+  pointer-events: none;
+  z-index: 30;
+  text-shadow: 0 1px 2px #000;
+}

@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Spell book, batches 0 to 5: Spell Test Range, land, blessings, strikes, mind, travel (2026-12-16, cloud)
+## Spell book, batches 0 to 6: Spell Test Range and all 32 new or waiting spells but 15c's three (2026-12-16, cloud)
 
 **Branch `claude/project-thread-g4v3hl`** (on top of 14e with `claude/15a-rival-ai` merged in, so 11a fights and the rival are here). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Nothing here goes live until Elliott has tried every spell in the range. Plan, names and open questions: https://claude.ai/artifact/JnTm4z1xFKpiYxcKW7NgJb
 
@@ -83,6 +83,17 @@ Newest entry at the top.
 - Rules: `SpellHost.travel`; `Units.gates`, `Units.raptors` (checksum), `Unit.floatT`, `Unit.gateT`; `travelTick` in the fight tick; `seek` goes straight while floating; drowning, mire and wading skip floaters.
 - Looks: turquoise rings and light at both gate ends, a burst at both ends of every jump; floaters drawn 40 cm up and bobbing, with white motes under their feet; the raptor is a code-made dark bird (body, swept flapping wings, tail, glowing violet eyes, violet light and trail) that cruises at 6 m and dives on its prey.
 - Tests: `test/spellbook5.test.ts` (5). Not yet tested: a floater actually crossing deep water (needs a test map spot); please try it in the range.
+
+**Batch 6: the great spells** (ids 33-34, Travel and great page; cast anywhere on the planet):
+
+| | cost / charges | does |
+|---|---|---|
+| Last Gathering | 2000 / 1, 5 s cast | a ring of 24 standing stones (18 m) halfway between her village and the nearest other; every tribe's people out in the open (not in buildings or towers, not Wanderers or phantoms) are put down inside it on their own side and fight the nearest enemy (Kin too) until one tribe is left; a banner names the winner. It does not end the match yet (match flow is step 15b, not on this branch) |
+| Swallowed Sun | 1500 / 1, 5 s cast | 60 s: every other tribe's people and buildings see half as far (fog of war) and earn half the mana; the sunlight dims to 8% and the exposure drops; a banner counts down |
+
+- Rules: `SpellHost.gather`, `Units.gathering` and `Unit.gathered` (checksum), `gatherTick`; `Spells.sun` and `darkFor(v)` (income in `manaTick`, sight in `World.eyes`).
+- Looks: the stone ring (code-made rough stones), red motes round it while it runs; the day darkens (sun light tint, exposure) and comes back over a few seconds; `src/ui/greatBanner.ts`.
+- Tests: `test/spellbook6.test.ts` (3).
 
 **Tests.** New `test/spellbook2.test.ts` (10: each blessing, fireballs on a Ward, Hush, replay). New `test/spellbook.test.ts` (table, unlimited, not-ready refused, warp/spawnAt, replay) and `test/spellbook1.test.ts` (each spell's effect, determinism). Spell, wood, tree and purity tests pass. Full suite: see notes.
 

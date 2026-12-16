@@ -618,6 +618,8 @@ export interface Unit {
   /** Spell book batch 5: the tick Feather Walk wears off (0: none), and the tick it may go through a Spirit Gate again. */
   floatT: number;
   gateT: number;
+  /** Spell book batch 6: in the Last Gathering's ring (fights there till it ends). */
+  gathered: boolean;
 }
 
 /** Spell book batch 5: a Spirit Gate (two linked rings) and a Night Raptor (a hunting spirit bird). */
@@ -1046,6 +1048,7 @@ export class Units {
       curse: (spell, v, at, r, until) => this.curse(spell, v, at, r, until),
       mind: (spell, v, at) => this.mind(spell, v, at),
       travel: (spell, v, from, at) => this.travel(spell, v, from, at),
+      gather: (v) => this.gather(v),
     }, this.terrain.villages.length);
     for (let v = 0; v < this.terrain.villages.length; v++) {
       this.busy.push(1); // step 12b: Kin work on their own, on by default
@@ -1672,6 +1675,77 @@ export class Units {
 
   private nextGate = 1;
 
+  /**
+   * Spell book batch 6: the Last Gathering. Its ring stands halfway between the caster's village and the nearest
+   * other; every tribe's people out in the open (not Wanderers) are put down inside it on their own side, and fight.
+   */
+  private gather(v: number): void {
+    if (this.gathering && this.gathering.winner === -1) return;
+    const n = this.terrain.villages.length;
+    const home = this.villagePos(v % n);
+    let other = -1, od = Infinity;
+    for (let w = 0; w < n; w++) {
+      if (w === v % n) continue;
+      const d = dist2(this.villagePos(w), home);
+      if (d < od) {
+        od = d;
+        other = w;
+      }
+    }
+    if (other < 0) return;
+    const there = this.villagePos(other);
+    const at = onSphere([(home[0] + there[0]) >> 1, (home[1] + there[1]) >> 1, (home[2] + there[2]) >> 1]);
+    this.gathering = { at, village: v, t0: this.tickNo, winner: -1, ended: -1 };
+    const side = unitsFromCm(LAND.gather.sideCm);
+    for (let w = 0; w < n; w++) {
+      const ids = this.list.filter((u) => u.village === w && u.role !== ROLE_WANDERER && u.state === ALIVE && !u.inside && !u.onTower && !u.phantomT).map((u) => u.id);
+      if (!ids.length) continue;
+      let dir = scaleTo(tangent([this.villagePos(w)[0] - at[0], this.villagePos(w)[1] - at[1], this.villagePos(w)[2] - at[2]], at), Q);
+      if (!len(dir)) dir = scaleTo(tangent(this.basis(at)[0], at), Q);
+      const spot = onSphere([at[0] + Math.trunc((dir[0] * side) / Q), at[1] + Math.trunc((dir[1] * side) / Q), at[2] + Math.trunc((dir[2] * side) / Q)]);
+      this.warp(ids, spot);
+      for (const id of ids) {
+        const u = this.byId(id)!;
+        u.gathered = true;
+        u.sickT = 0;
+        u.fearT = 0;
+        u.tranceT = 0;
+        u.tribe = u.village % 4;
+      }
+    }
+  }
+
+  /** The Last Gathering each tick: everyone in it takes on the nearest enemy; it ends when one tribe (or none) is left. */
+  private gatherTick(): void {
+    const G = this.gathering;
+    if (!G || G.winner !== -1) return;
+    const T = this.tickNo;
+    const left = new Set<number>();
+    const seek = unitsFromCm(LAND.gather.seekCm);
+    for (const u of this.list) {
+      if (!u.gathered) continue;
+      if (u.state !== ALIVE && u.state !== DOWN && u.state !== FLYING) {
+        u.gathered = false;
+        continue;
+      }
+      left.add(u.tribe);
+      if (u.state !== ALIVE || u.foeU || (T + u.id) % COMBAT.scanTicks !== 0) continue;
+      const f = this.nearestEnemy(u, u.p, seek);
+      if (f) {
+        if (u.order === ORDER_ACT && u.act === DO_FLEE) this.stopAct(u);
+        this.autoFight(u, f);
+      }
+    }
+    if (left.size > 1) return;
+    G.winner = left.size ? [...left][0] : -2;
+    G.ended = T;
+    for (const u of this.list) {
+      if (!u.gathered) continue;
+      u.gathered = false;
+      if (u.state === ALIVE && u.type === KIN && !isWarrior(u) && !u.foeU) this.goLife(u);
+    }
+  }
+
   private jump(a: readonly number[], b: readonly number[]): void {
     this.jumps.push({ a: [a[0], a[1], a[2]], b: [b[0], b[1], b[2]], at: this.tickNo });
     if (this.jumps.length > 32) this.jumps.shift();
@@ -2037,7 +2111,7 @@ export class Units {
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
       chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, douse: 0,
       flyN: UNIT_RULES.flyTicks, downN: UNIT_RULES.downTicks, knock: 0, fallCm: 0, deathBack: false, fightAt: [0, 0, 0],
-      feverT: 0, swiftT: 0, veilT: 0, sickT: 0, fearT: 0, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0,
+      feverT: 0, swiftT: 0, veilT: 0, sickT: 0, fearT: 0, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
     };
     this.list.push(u);
     return u;
@@ -5994,6 +6068,9 @@ export class Units {
   readonly gates: Gate[] = [];
   readonly raptors: Raptor[] = [];
   readonly jumps: { readonly a: V; readonly b: V; readonly at: number }[] = [];
+  /** Spell book batch 6: the Last Gathering (its ring's middle, who cast it, when, the winning tribe: -1 not yet,
+   * -2 nobody left), or null. */
+  gathering: { readonly at: V; readonly village: number; readonly t0: number; winner: number; ended: number } | null = null;
   conversions = 0;
   private nextBall = 1;
   /** Spiritcallers coming back: village and tick. */
@@ -6624,6 +6701,7 @@ export class Units {
   private fightTick(): void {
     const T = this.tickNo;
     if (this.gates.length || this.raptors.length) this.travelTick();
+    if (this.gathering) this.gatherTick();
     this.fighters = this.list.filter((u) => this.fightable(u));
     this.armed = this.fighters.filter((u) => this.armedUnit(u) && u.state === ALIVE);
     this.landBlows();
@@ -6769,7 +6847,7 @@ export class Units {
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
       mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
       mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.douse); mix(u.knock); mix(u.fallCm); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
-      mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.sickT); mix(u.fearT); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT);
+      mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.sickT); mix(u.fearT); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
     }
     mix(this.balls.length);
     for (const b of this.balls) { mix(b.id); mix(b.to[0]); mix(b.to[1]); mix(b.to[2]); mix(b.at); }
@@ -6778,6 +6856,7 @@ export class Units {
     mix(this.conversions);
     for (const c of this.callerBack) { mix(c.village); mix(c.at); }
     this.spells.checksum(mix);
+    if (this.gathering) { mix(this.gathering.at[0]); mix(this.gathering.winner); mix(this.gathering.t0); }
     for (const g of this.gates) { mix(g.id); mix(g.until); mix(g.a[0]); mix(g.b[0]); }
     for (const b of this.raptors) { mix(b.id); mix(b.p[0]); mix(b.p[1]); mix(b.p[2]); mix(b.foe); mix(b.rest); }
     mix(this.badTrees.size);

@@ -14,6 +14,7 @@ import { SPELL_NAMES, SPELLS } from './sim/spells';
 import { SpellTestRange } from './ui/spellTest';
 import { TideWater } from './render/tideWater';
 import { BlessView } from './render/blessView';
+import { GreatBanner } from './ui/greatBanner';
 import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighting';
 import { FireLights, FireShadow, type FireSource } from './render/fireLight';
 import { CombatFx } from './render/combatFx';
@@ -536,6 +537,9 @@ async function boot(): Promise<void> {
   // Spell book, batch 2: the blessings' rings, dome, rain and marks on people.
   const blessView = new BlessView(world, kin.fire, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(blessView.group);
+  // Batch 6: the great spells' banner (Last Gathering, Swallowed Sun).
+  const greatBanner = new GreatBanner(world);
+  document.body.appendChild(greatBanner.el);
   const spellView = new SpellView({
     world,
     ground: (x, y, z) => heightField.groundDir(x, y, z),
@@ -1857,6 +1861,8 @@ async function boot(): Promise<void> {
       moonV.fromArray(moonDirection(home, day.hour));
       aimLight(sun, sunV);
       aimLight(moon, moonV);
+      // Spell book batch 6: the Swallowed Sun dims the sunlight (and the exposure below) while it lasts.
+      sun.tint.setScalar(1 - 0.92 * blessView.dark);
       sky.sunDir.copy(sunV);
       sky.moonDir.copy(moonV);
       starQ.setFromAxisAngle(pole, starAngle(day.hour));
@@ -1867,7 +1873,7 @@ async function boot(): Promise<void> {
       // Step 8: the grade table by the sun's height (golden hour, sunset, blue hour, night); the eye adapts slowly.
       const mu = upV.copy(cam.camera.position).normalize().dot(sunV);
       const gr = gradeAt(mu);
-      exposure += (gr.exposure - exposure) * Math.min(1, dts * 0.6);
+      exposure += (gr.exposure * (1 - 0.45 * blessView.dark) - exposure) * Math.min(1, dts * 0.6);
       renderer.toneMappingExposure = exposure;
       gradeU.shadows.value.set(...gr.shadows);
       gradeU.highs.value.set(...gr.highs);
@@ -1912,6 +1918,7 @@ async function boot(): Promise<void> {
         spellView.update(now, dts, world.tick, fireSrc);
         tideWater.update(world.units.spells.tides, world.tick, Math.min(1, accumulator / TICK_MS));
         blessView.update(dts, world.tick, fireSrc);
+        greatBanner.update();
         // Spell book: trees Wildwood grew (spare places in the tree list), growing to full size.
         const grown = world.woods.grown;
         if (grown.length) {

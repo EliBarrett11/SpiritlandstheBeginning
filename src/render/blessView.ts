@@ -65,6 +65,11 @@ export class BlessView {
   private readonly birds = new Map<number, { g: THREE.Group; wl: THREE.Mesh; wr: THREE.Mesh; pos: THREE.Vector3; fwd: THREE.Vector3; ph: number }>();
   private readonly birdMat = new THREE.MeshStandardMaterial({ color: 0x15121c, roughness: 0.7, side: THREE.DoubleSide, emissive: new THREE.Color(0.08, 0.02, 0.14) });
   private readonly eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.2, 4) });
+  /** Batch 6: the Last Gathering's ring of standing stones (built once where it is cast), and how dark the Swallowed
+   * Sun has made the day (0..1, eased; main.ts dims the sun and exposure by it). */
+  private ring: THREE.Group | null = null;
+  private ringFor = -1;
+  dark = 0;
   private readonly flashes: { at: THREE.Vector3; t: number }[] = [];
   private readonly v = new THREE.Vector3();
   private readonly w = new THREE.Vector3();
@@ -247,6 +252,7 @@ export class BlessView {
     const jumps = this.world.units.jumps;
     if (jumps.length) this.jumpSeen = Math.max(this.jumpSeen, jumps[jumps.length - 1].at);
     this.raptorView(dt, tick, fireSrc);
+    this.greatView(dt, tick);
     // A phantom gone: a puff of grey-blue smoke and a few motes.
     for (const pp of this.world.units.pops) {
       if (pp.at <= this.popSeen) continue;
@@ -281,6 +287,48 @@ export class BlessView {
       fireSrc.push({ x: f.at.x, y: f.at.y, z: f.at.z, r: 0.4 * s, g: 0.8 * s, b: 1.2 * s, range: 10, flicker: 0, seed: i });
     }
     this.domeMat.opacity = 0.1 + 0.03 * Math.sin(tick * 0.3);
+  }
+
+  /** Batch 6: the stone ring of the Last Gathering (24 rough standing stones, some leaning) and the eclipse's dark. */
+  private greatView(dt: number, tick: number): void {
+    const G = this.world.units.gathering;
+    if (G && G.t0 !== this.ringFor) {
+      this.ringFor = G.t0;
+      if (this.ring) this.group.remove(this.ring);
+      const g = new THREE.Group();
+      g.name = 'gathering-ring';
+      const mat = new THREE.MeshStandardMaterial({ color: 0x55524c, roughness: 0.95, flatShading: true });
+      const geo = new THREE.DodecahedronGeometry(1, 0);
+      const at = this.onGround(G.at, new THREE.Vector3());
+      const up = at.clone().normalize();
+      const e1 = new THREE.Vector3(0, 1, 0).cross(up).normalize();
+      const e2 = up.clone().cross(e1);
+      const rM = LAND.gather.ringCm / 100;
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2;
+        const p = at.clone().addScaledVector(e1, Math.cos(a) * rM).addScaledVector(e2, Math.sin(a) * rM).normalize();
+        const base = p.clone().multiplyScalar(R + this.ground(p.x, p.y, p.z) - 0.3);
+        const s = new THREE.Mesh(geo, mat);
+        const h = 2.2 + ((k * 7919) % 13) / 10;
+        s.scale.set(0.55, h, 0.4);
+        s.position.copy(base).addScaledVector(p, h * 0.8);
+        s.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p);
+        s.rotateY(a + ((k * 31) % 7) * 0.1);
+        s.rotateZ((((k * 13) % 9) - 4) * 0.02);
+        s.castShadow = true;
+        g.add(s);
+      }
+      this.ring = g;
+      this.group.add(g);
+    }
+    if (G && G.winner === -1 && Math.random() < dt * 20) {
+      const at = this.onGround(G.at, new THREE.Vector3());
+      const [a, b] = COL[SPELL_HOWL];
+      this.fire.glow(this.spot(at, LAND.gather.ringCm / 100, true, 0.2, this.v), at.clone().normalize().multiplyScalar(1.5), 0.08, 1.6, a, b, 0.4, 0.3);
+    }
+    const sun = this.world.units.spells.sun;
+    const want = sun && tick < sun.until ? 1 : 0;
+    this.dark += (want - this.dark) * Math.min(1, dt * 0.8);
   }
 
   /** A raptor's mesh: a dark body, two long wings that flap, glowing eyes (about 4 m across the wings). */

@@ -9,6 +9,7 @@ import { Vision, VISION, type Eye } from './vision';
 import { CIRCLE, DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, TOWER } from './buildings';
 import { ALIVE, CALLER, ROLE_KIN, ROLE_WANDERER } from './units';
 import { pointIndex } from './cube';
+import { LAND } from './spells';
 
 /** Step 8: sets the day clock (game seconds since midnight, and game seconds per tick; 0 stands still). */
 export interface ClockCommand {
@@ -116,7 +117,9 @@ export class World {
           continue;
         }
       }
-      out.push({ point: u.point, p: u.p, tribe: u.tribe, sightM: u.type === CALLER ? VISION.callerM : u.role > ROLE_KIN ? VISION.warriorM : VISION.kinM });
+      const sight = u.type === CALLER ? VISION.callerM : u.role > ROLE_KIN ? VISION.warriorM : VISION.kinM;
+      // Spell book batch 6: under another tribe's Swallowed Sun it sees half as far.
+      out.push({ point: u.point, p: u.p, tribe: u.tribe, sightM: this.units.spells.darkFor(u.village) ? Math.trunc((sight * LAND.sun.sightPct) / 100) : sight });
     }
     const g = this.units.graph;
     for (const b of this.buildings.list) {
@@ -125,7 +128,7 @@ export class World {
       if (v < 0) continue;
       const point = g.idOf[b.face][pointIndex(b.i, b.j)];
       const sightM = b.type === TOWER ? (b.progress >= PROGRESS_FULL ? VISION.towerM : VISION.hutM) : b.type === CIRCLE ? VISION.circleM : b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE ? VISION.lodgeM : b.type === HUT ? VISION.hutM : VISION.hutM;
-      out.push({ point, p: [g.pos[point * 3], g.pos[point * 3 + 1], g.pos[point * 3 + 2]], tribe: v % VISION.tribes, sightM });
+      out.push({ point, p: [g.pos[point * 3], g.pos[point * 3 + 1], g.pos[point * 3 + 2]], tribe: v % VISION.tribes, sightM: this.units.spells.darkFor(v) ? Math.trunc((sightM * LAND.sun.sightPct) / 100) : sightM });
     }
     return out;
   }

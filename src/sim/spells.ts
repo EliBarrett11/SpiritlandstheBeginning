@@ -60,7 +60,10 @@ export const SPELL_STEP = 29;
 export const SPELL_GATE = 30;
 export const SPELL_FEATHER = 31;
 export const SPELL_RAPTOR = 32;
-export const SPELL_COUNT = 33;
+/** Spell book batch 6, the great spells: Last Gathering, Swallowed Sun. */
+export const SPELL_GATHER = 33;
+export const SPELL_SUN = 34;
+export const SPELL_COUNT = 35;
 
 /**
  * Spell book: the pages of the spell bar (each at most 6 spells, keys Q W E R T Y on the open page).
@@ -152,6 +155,10 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'Your people within 8 m of the target float just above the ground for 30 s: they walk straight over water and cliffs. Over deep water when it ends, they drown.' },
   { name: 'Night Raptor', cost: 600, max: 1, rangeCm: 3000, castTicks: 30, big: true, page: 6, ready: true, icon: -1, mark: '🜲',
     effect: 'A great spirit bird hunts enemy people near the target for 45 s, one at a time: it swoops, kills, and goes for the next nearest.' },
+  { name: 'Last Gathering', cost: 2000, max: 1, rangeCm: 100000, castTicks: 50, big: true, page: 6, ready: true, icon: -1, mark: '⨀',
+    effect: "Every tribe's people out in the open are pulled into a ring of standing stones halfway between the villages and fight there. The last tribe standing in the ring wins the Gathering." },
+  { name: 'Swallowed Sun', cost: 1500, max: 1, rangeCm: 100000, castTicks: 50, big: true, page: 6, ready: true, icon: -1, mark: '◐',
+    effect: 'The sun goes dark for 60 s: every other tribe sees half as far and earns half the mana.' },
 ];
 export const SPELL_NAMES: readonly string[] = SPELLS.map((s) => s.name);
 
@@ -233,6 +240,11 @@ export const LAND = {
   gate: { ringCm: 150, ticks: 600, againTicks: 30 },
   feather: { radiusCm: 800, ticks: 300 },
   raptor: { ticks: 450, huntCm: 2500, cmPerTick: 140, flyCm: 600, strikeCm: 150, restTicks: 15 },
+  /** Spell book batch 6. Last Gathering: the stone ring's radius (cm), each tribe's people put down this far from its
+   * middle on their own side, how far they look for a foe (cm). Swallowed Sun: how long (ticks), and what the others
+   * keep of their sight and income (per cent). */
+  gather: { ringCm: 1800, sideCm: 1100, seekCm: 4000 },
+  sun: { ticks: 600, sightPct: 50, incomePct: 50 },
   /** Ground steeper than this (cm of rise per metre: about 40 degrees) uproots a tree. */
   treeSteepCmPerM: 85,
   /** Trees on ground below this (cm) are uprooted (under water). */
@@ -342,6 +354,8 @@ export interface SpellHost {
   mind(spell: number, village: number, at: readonly number[]): void;
   /** Spell book batch 5: a travel spell lands (from: where she stands). */
   travel(spell: number, village: number, from: readonly number[], at: readonly number[]): void;
+  /** Spell book batch 6: the Last Gathering begins (cast by `village`). */
+  gather(village: number): void;
   /** Spell book: flooded buildings take hurt (health steps) where any of their points is under the tide. */
   floodHurt(flooded: (pt: number) => boolean, hurt: number): void;
 }
@@ -420,6 +434,12 @@ export class Spells {
   readonly spears: { readonly id: number; readonly at: readonly [number, number, number]; readonly tick: number }[] = [];
   readonly rains: { readonly id: number; readonly village: number; readonly pts: number[]; readonly t0: number; readonly until: number }[] = [];
   readonly stones: { readonly id: number; readonly at: readonly [number, number, number]; readonly t0: number; readonly lands: number; readonly village: number }[] = [];
+  /** Spell book batch 6: a Swallowed Sun (whose, from when, until when), or null. */
+  sun: { readonly village: number; readonly t0: number; readonly until: number } | null = null;
+  /** Batch 6: whether a Swallowed Sun darkens `village`'s side now (another tribe cast it). */
+  darkFor(village: number): boolean {
+    return !!this.sun && this.sun.village !== village && this.tick < this.sun.until;
+  }
   /** Height boxes changed since the renderer last looked. */
   readonly edits: GroundEdit[] = [];
   /** Bumped when lava or rock changes (the renderer redraws the volcanic ground). */
@@ -488,7 +508,8 @@ export class Spells {
         T.kin = kin;
         T.praying = praying;
         T.dancing = dancing;
-        const inc = Spells.income(kin, praying, dancing);
+        const full = Spells.income(kin, praying, dancing);
+        const inc = this.darkFor(v) ? Math.trunc((full * LAND.sun.incomePct) / 100) : full;
         if (inc !== T.income) this.version++;
         T.income = inc;
       }
@@ -573,6 +594,15 @@ export class Spells {
       const C = spell === SPELL_SICK ? LAND.sick : LAND.howl;
       this.zones.push({ id: this.nextId++, spell, village, at: [at[0], at[1], at[2]], r: unitsCm(C.radiusCm), t0: this.tick, until: this.tick + 20 });
       this.host.curse(spell, village, at, unitsCm(C.radiusCm), this.tick + C.ticks);
+      return null;
+    }
+    if (spell === SPELL_GATHER) {
+      this.host.gather(village);
+      return null;
+    }
+    if (spell === SPELL_SUN) {
+      this.sun = { village, t0: this.tick, until: this.tick + LAND.sun.ticks };
+      this.version++;
       return null;
     }
     if (spell >= SPELL_STEP && spell <= SPELL_RAPTOR) {
@@ -914,6 +944,7 @@ export class Spells {
     }
     for (let k = 0; k < this.tides.length; k++) if (this.tides[k].until + 40 < this.tick) this.tides.splice(k--, 1);
     for (let k = 0; k < this.zones.length; k++) if (this.zones[k].until <= this.tick) this.zones.splice(k--, 1);
+    if (this.sun && this.tick >= this.sun.until + 30) this.sun = null;
     // Ember Rain: a stone starts falling every everyTicks onto a point of the circle (fixed by a hash); stones land.
     const E = LAND.embers;
     for (let k = 0; k < this.rains.length; k++) {
@@ -1239,6 +1270,7 @@ export class Spells {
     for (const p of this.floodPts) { mix(p); mix(this.flood[p]); mix(this.floodTop[p]); }
     mix(this.stars.length);
     for (const st of this.stars) { mix(st.lands); mix(st.at[0]); }
+    mix(this.sun ? this.sun.until : -1);
     mix(this.rains.length);
     for (const r of this.rains) { mix(r.id); mix(r.until); }
     mix(this.stones.length);
