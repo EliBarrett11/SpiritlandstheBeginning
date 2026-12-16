@@ -12,10 +12,14 @@
 
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, circleStones } from '../sim/gathering';
 import { buildEmberLodge, buildShadeLodge, buildShieldLodge, buildTower, buildTruthLodge } from './lodgeKit';
+import { buildBalloon, buildBalloonHut, buildCanoe, buildDock } from './vesselKit';
 
 /** Texture layers of public/textures/kit-*.bc* (tools/textures.mjs kit writes them in this order). */
-export const KL = { thatch: 0, hide: 1, wattle: 2, daub: 3, wood: 4, rope: 5, carved: 6, turf: 7, pinebark: 8, birchbark: 9, stone: 10 } as const;
-export const KIT_LAYER_NAMES = ['thatch', 'hide', 'wattle', 'daub', 'wood', 'rope', 'carved', 'turf', 'pinebark', 'birchbark', 'boulder'] as const;
+export const KL = { thatch: 0, hide: 1, wattle: 2, daub: 3, wood: 4, rope: 5, carved: 6, turf: 7, pinebark: 8, birchbark: 9, stone: 10, basket: 11, canoe: 12, envelope: 13, planks: 14 } as const;
+export const KIT_LAYER_NAMES = ['thatch', 'hide', 'wattle', 'daub', 'wood', 'rope', 'carved', 'turf', 'pinebark', 'birchbark', 'boulder', 'basket', 'canoe', 'envelope', 'planks'] as const;
+/** Step 16a: the painted and carved pieces of art batch T8 in public/textures/kit-decals.png (KIND.art parts name one by
+ *  their layer). Their uv runs 0..1 over the piece (u left to right, v bottom to top as painted). */
+export const DECAL = { canoePaint: 0, balloonSign: 1, pennant: 2, prow: 3, charms: 4 } as const;
 
 /** What the shader does with a vertex. */
 export const KIND = {
@@ -51,6 +55,9 @@ export const KIND = {
   trample: 14,
   /** Step 10a: hide painted with spirals and a wave band in the tribe dye (the Truthsinger lodge, its drum). */
   painted: 15,
+  /** Step 16a: a T8 art piece from the decal atlas (its layer is the DECAL id; uv 0..1 over the piece; alpha-cut;
+   *  red paint takes the tribe dye; c.w = wind weight, for the pennant). */
+  art: 16,
 } as const;
 
 export const DOOR_H = 1.8;
@@ -833,8 +840,8 @@ export function groundDecals(D: Builder, W: WallSpec, eave: number, L: LodOpts, 
 
 // ---------------------------------------------------------------- the Hut
 
-export const MODEL = { small: 0, annex: 1, large: 2, campfire: 3, circle: 4, woodpile: 5, sitepile: 6, shield: 7, ember: 8, truth: 9, shade: 10, tower: 11 } as const;
-export const MODEL_NAMES = ['small', 'annex', 'large', 'campfire', 'circle', 'woodpile', 'sitepile', 'shieldbearer', 'emberthrower', 'truthsinger', 'shade', 'tower'] as const;
+export const MODEL = { small: 0, annex: 1, large: 2, campfire: 3, circle: 4, woodpile: 5, sitepile: 6, shield: 7, ember: 8, truth: 9, shade: 10, tower: 11, dock: 12, balloonHut: 13, canoe: 14, balloon: 15 } as const;
+export const MODEL_NAMES = ['small', 'annex', 'large', 'campfire', 'circle', 'woodpile', 'sitepile', 'shieldbearer', 'emberthrower', 'truthsinger', 'shade', 'tower', 'dock', 'balloonHut', 'canoe', 'balloon'] as const;
 /** Detail levels: 0 close, 1 near, 2 mid, 3 far (planet zoom). */
 export const LODS = 4;
 
@@ -1764,7 +1771,7 @@ export function buildHutModels(seed = 6): HutModel[][] {
     const row: HutModel[] = [];
     for (let lod = 0; lod < LODS; lod++) {
       const L = lodOpts(lod);
-      const builders = [buildSmall, buildAnnex, buildLarge, buildCampfire, buildCircle, buildWoodpile, buildSitePile, buildShieldLodge, buildEmberLodge, buildTruthLodge, buildShadeLodge, buildTower];
+      const builders = [buildSmall, buildAnnex, buildLarge, buildCampfire, buildCircle, buildWoodpile, buildSitePile, buildShieldLodge, buildEmberLodge, buildTruthLodge, buildShadeLodge, buildTower, buildDock, buildBalloonHut, buildCanoe, buildBalloon];
       row.push(builders[m](L, seed + m));
     }
     out.push(row);

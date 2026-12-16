@@ -32,6 +32,8 @@ const REASONS: Record<Exclude<PlaceResult, 'ok'>, string> = {
   boulder: 'A boulder is in the way',
   occupied: 'Overlapping another building',
   walkway: 'Keep a walkway clear round buildings',
+  shore: 'The front half must reach the water',
+  shallow: 'The pier end needs deeper water',
   facing: 'Turn the plot',
 };
 

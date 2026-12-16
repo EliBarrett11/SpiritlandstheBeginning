@@ -45,6 +45,7 @@ import { SettingsMenu } from './ui/settingsMenu';
 import { Portrait } from './render/portrait';
 import { DummyView } from './render/dummies';
 import { T_FALLEN } from './sim/wood';
+import { DOCK, BALLOON_HUT } from './sim/buildings';
 import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isLodge } from './sim/buildings';
 import { Groundcover, loadPlantTextures } from './render/groundcover';
 import { RockView } from './render/rocks';
@@ -58,7 +59,9 @@ import { PerfStats } from './ui/perfStats';
 import { Overlay } from './ui/overlay';
 import { showGpuBadge } from './ui/gpuBadge';
 import { showVersion } from './ui/version';
-import { BuildingView, SHADOW_LAYER } from './render/buildings';
+import { BuildingView, SHADOW_LAYER, CANOE_T, BALLOON_T, type HutTarget } from './render/buildings';
+/** Step 16a: vessels drawn for the preview only (their rules come later). */
+const vesselPreview: HutTarget[] = [];
 import { ALIVE, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, type Unit } from './sim/units';
 import type { Building } from './sim/buildings';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, spawnHuts, toNextStage } from './render/hutGame';
@@ -1033,6 +1036,54 @@ async function boot(): Promise<void> {
       spawnAt: (village: number, n: number) => { for (let i = 0; i < n; i++) world.issue({ kind: 'spawnCaller', village }); },
       lights: () => callers.lights.map((l) => ({ i: l.intensity, d: l.distance, p: l.position.toArray() })),
     },
+    /**
+     * Step 16a (preview, tools): a finished Dock on the coast nearest village 0, a finished Balloon Hut, a canoe on the
+     * water by the pier and a balloon in the air beside the hut (the vessels are drawn only: their rules come later).
+     */
+    vessels: {
+      preview: (v = 0) => {
+        const c = world.terrain.villages[v];
+        let dock: { face: number; i: number; j: number; facing: number } | null = null;
+        for (let ring = 2; ring < 70 && !dock; ring++)
+          for (let a = 0; a < 8 * ring && !dock; a++) {
+            const i = c.i + Math.round(Math.cos((a / (8 * ring)) * Math.PI * 2) * ring);
+            const j = c.j + Math.round(Math.sin((a / (8 * ring)) * Math.PI * 2) * ring);
+            for (const f of [0, 2, 4, 6]) if (!dock && world.buildings.check(c.face, i, j, f, true, DOCK).result === 'ok') dock = { face: c.face, i, j, facing: f };
+          }
+        if (dock) world.issue({ kind: 'place', ...dock, progress: 1000, type: DOCK });
+        const hut = findHutSpot(world, v, [BALLOON_HUT]);
+        world.issue({ kind: 'place', ...hut, facing: 0, progress: 1000, type: BALLOON_HUT });
+        world.step();
+        const out: { dock: number[] | null; dockFwd: number[] | null; hut: number[] | null; canoe: number[] | null; balloon: number[] | null } = { dock: null, dockFwd: null, hut: null, canoe: null, balloon: null };
+        vesselPreview.length = 0;
+        const along = (fr: { dir: number[]; fwd: number[] }, fwdM: number, sideM: number): number[] => {
+          const u = fr.dir, z = fr.fwd;
+          const x = [u[1] * z[2] - u[2] * z[1], u[2] * z[0] - u[0] * z[2], u[0] * z[1] - u[1] * z[0]];
+          const d = u.map((q, k) => q + (z[k] * fwdM + x[k] * sideM) / R);
+          const l = Math.hypot(d[0], d[1], d[2]);
+          return d.map((q) => q / l);
+        };
+        const base = { size: 0, fromSize: -1, progress: 1, finished: true, damage: 0, fire: 0, ruinS: -1, tribe: v % 4, use: 1, scale: [1, 1] };
+        const db = world.buildings.list.find((b) => b.type === DOCK);
+        if (db) {
+          const fr = hutFrame(db);
+          out.dock = fr.dir;
+          out.dockFwd = fr.fwd;
+          const cd = along(fr, 5.2, 2.6);
+          out.canoe = cd;
+          vesselPreview.push({ key: -900001, type: CANOE_T, dir: cd, fwd: fr.fwd, levelM: -0.24, ...base });
+        }
+        const hb = world.buildings.list.find((b) => b.type === BALLOON_HUT);
+        if (hb) {
+          const fr = hutFrame(hb);
+          out.hut = fr.dir;
+          const bd = along(fr, -3, 9);
+          out.balloon = bd;
+          vesselPreview.push({ key: -900002, type: BALLOON_T, dir: bd, fwd: fr.fwd, levelM: heightField.groundDir(bd[0], bd[1], bd[2]) + 9, ...base });
+        }
+        return out;
+      },
+    },
     /** Step 14d: tools: a finished Watch Tower near village v, and a Shieldbearer sent up it. */
     tower: {
       place: (v = 0) => {
@@ -1812,7 +1863,9 @@ async function boot(): Promise<void> {
         size: v.size, fromSize: v.size > 0 && v.grown ? v.size - 1 : -1, progress: Math.min(1, v.progress), finished: v.progress >= 1,
         damage: v.damage, fire: v.fire, ruinS: v.ruin, tribe: v.tribe, use: v.use,
       } : undefined;
-      huts.sync(hutTargets(world, villageList, alpha, override, (x, y, z) => heightField.groundDir(x, y, z)));
+      const shownHuts = hutTargets(world, villageList, alpha, override, (x, y, z) => heightField.groundDir(x, y, z));
+      for (const t of vesselPreview) shownHuts.push(t);
+      huts.sync(shownHuts);
       // Step 9b: a newborn steps out of the door: people standing near sometimes wave.
       const bl = world.units.births;
       if (bl.length && bl[bl.length - 1].tick > birthSeen) {

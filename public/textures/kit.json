@@ -1,6 +1,6 @@
 {
  "size": 1024,
- "layers": 11,
+ "layers": 15,
  "materials": [
   {
    "name": "thatch",
@@ -133,13 +133,61 @@
     0.23724
    ],
    "avgRoughness": 0.787
+  },
+  {
+   "name": "basket",
+   "layer": 11,
+   "tileM": 0.8,
+   "grain": "u",
+   "avgLinear": [
+    0.36405,
+    0.18432,
+    0.087
+   ],
+   "avgRoughness": 0.814
+  },
+  {
+   "name": "canoe",
+   "layer": 12,
+   "tileM": 1.6,
+   "grain": "u",
+   "avgLinear": [
+    0.27105,
+    0.10032,
+    0.03833
+   ],
+   "avgRoughness": 0.675
+  },
+  {
+   "name": "envelope",
+   "layer": 13,
+   "tileM": 2.4,
+   "grain": "none",
+   "avgLinear": [
+    0.43223,
+    0.30633,
+    0.18216
+   ],
+   "avgRoughness": 0.69
+  },
+  {
+   "name": "planks",
+   "layer": 14,
+   "tileM": 1.4,
+   "grain": "v",
+   "avgLinear": [
+    0.21465,
+    0.19934,
+    0.16332
+   ],
+   "avgRoughness": 0.773
   }
  ],
  "files": {
   "colour": {
    "file": "kit-colour.bc1",
    "format": "bc1",
-   "bytes": 7689704,
+   "bytes": 10485960,
    "levels": [
     {
      "size": 1024,
@@ -148,52 +196,52 @@
     },
     {
      "size": 512,
-     "offset": 5767168,
+     "offset": 7864320,
      "bytesPerLayer": 131072
     },
     {
      "size": 256,
-     "offset": 7208960,
+     "offset": 9830400,
      "bytesPerLayer": 32768
     },
     {
      "size": 128,
-     "offset": 7569408,
+     "offset": 10321920,
      "bytesPerLayer": 8192
     },
     {
      "size": 64,
-     "offset": 7659520,
+     "offset": 10444800,
      "bytesPerLayer": 2048
     },
     {
      "size": 32,
-     "offset": 7682048,
+     "offset": 10475520,
      "bytesPerLayer": 512
     },
     {
      "size": 16,
-     "offset": 7687680,
+     "offset": 10483200,
      "bytesPerLayer": 128
     },
     {
      "size": 8,
-     "offset": 7689088,
+     "offset": 10485120,
      "bytesPerLayer": 32
     },
     {
      "size": 4,
-     "offset": 7689440,
+     "offset": 10485600,
      "bytesPerLayer": 8
     },
     {
      "size": 2,
-     "offset": 7689528,
+     "offset": 10485720,
      "bytesPerLayer": 8
     },
     {
      "size": 1,
-     "offset": 7689616,
+     "offset": 10485840,
      "bytesPerLayer": 8
     }
    ]
@@ -201,7 +249,7 @@
   "normal": {
    "file": "kit-normal.bc5",
    "format": "bc5",
-   "bytes": 15379408,
+   "bytes": 20971920,
    "levels": [
     {
      "size": 1024,
@@ -210,52 +258,52 @@
     },
     {
      "size": 512,
-     "offset": 11534336,
+     "offset": 15728640,
      "bytesPerLayer": 262144
     },
     {
      "size": 256,
-     "offset": 14417920,
+     "offset": 19660800,
      "bytesPerLayer": 65536
     },
     {
      "size": 128,
-     "offset": 15138816,
+     "offset": 20643840,
      "bytesPerLayer": 16384
     },
     {
      "size": 64,
-     "offset": 15319040,
+     "offset": 20889600,
      "bytesPerLayer": 4096
     },
     {
      "size": 32,
-     "offset": 15364096,
+     "offset": 20951040,
      "bytesPerLayer": 1024
     },
     {
      "size": 16,
-     "offset": 15375360,
+     "offset": 20966400,
      "bytesPerLayer": 256
     },
     {
      "size": 8,
-     "offset": 15378176,
+     "offset": 20970240,
      "bytesPerLayer": 64
     },
     {
      "size": 4,
-     "offset": 15378880,
+     "offset": 20971200,
      "bytesPerLayer": 16
     },
     {
      "size": 2,
-     "offset": 15379056,
+     "offset": 20971440,
      "bytesPerLayer": 16
     },
     {
      "size": 1,
-     "offset": 15379232,
+     "offset": 20971680,
      "bytesPerLayer": 16
     }
    ]
@@ -263,7 +311,7 @@
   "surface": {
    "file": "kit-surface.bc5",
    "format": "bc5",
-   "bytes": 15379408,
+   "bytes": 20971920,
    "levels": [
     {
      "size": 1024,
@@ -272,52 +320,52 @@
     },
     {
      "size": 512,
-     "offset": 11534336,
+     "offset": 15728640,
      "bytesPerLayer": 262144
     },
     {
      "size": 256,
-     "offset": 14417920,
+     "offset": 19660800,
      "bytesPerLayer": 65536
     },
     {
      "size": 128,
-     "offset": 15138816,
+     "offset": 20643840,
      "bytesPerLayer": 16384
     },
     {
      "size": 64,
-     "offset": 15319040,
+     "offset": 20889600,
      "bytesPerLayer": 4096
     },
     {
      "size": 32,
-     "offset": 15364096,
+     "offset": 20951040,
      "bytesPerLayer": 1024
     },
     {
      "size": 16,
-     "offset": 15375360,
+     "offset": 20966400,
      "bytesPerLayer": 256
     },
     {
      "size": 8,
-     "offset": 15378176,
+     "offset": 20970240,
      "bytesPerLayer": 64
     },
     {
      "size": 4,
-     "offset": 15378880,
+     "offset": 20971200,
      "bytesPerLayer": 16
     },
     {
      "size": 2,
-     "offset": 15379056,
+     "offset": 20971440,
      "bytesPerLayer": 16
     },
     {
      "size": 1,
-     "offset": 15379232,
+     "offset": 20971680,
      "bytesPerLayer": 16
     }
    ]
@@ -378,6 +426,26 @@
    "dx": 0,
    "dy": 0,
    "ncc": 0.733
+  },
+  "basket": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.619
+  },
+  "canoe": {
+   "dx": 0,
+   "dy": 1,
+   "ncc": 0.413
+  },
+  "envelope": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.415
+  },
+  "planks": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.435
   }
  }
 }

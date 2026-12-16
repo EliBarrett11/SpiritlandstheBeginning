@@ -27,7 +27,7 @@ import {
 // ---------------------------------------------------------------- shared lodge parts
 
 /** Plot stakes at the corners of the levelled plot, with cord between them (gone once the frame is up). */
-function plotStakes(O: Builder, L: LodOpts, seed: number, pts: V3[]): void {
+export function plotStakes(O: Builder, L: LodOpts, seed: number, pts: V3[]): void {
   for (let k = 0; k < pts.length; k++) {
     O.begin(`stake ${k}`, { layer: KL.wood, kind: KIND.solid, tIn: -1, tOut: 0.25, grounded: true, sink: 0.2, tint: [1.1, 1.05, 0.95] });
     const s = pts[k];
@@ -42,7 +42,7 @@ function plotStakes(O: Builder, L: LodOpts, seed: number, pts: V3[]): void {
 }
 
 /** A dyed cloth wrap round a post or a rope (it shows the tribe colour; it does not move in the wind). */
-function clothBand(C: Builder, at: V3, axis: V3, r: number, h: number, sides: number, tIn: number): void {
+export function clothBand(C: Builder, at: V3, axis: V3, r: number, h: number, sides: number, tIn: number): void {
   C.begin('dyed band', { layer: KL.hide, kind: KIND.cloth, tIn });
   const d = norm(axis);
   tube(C, [sub(at, mul(d, h / 2)), at, add(at, mul(d, h / 2))], [r, r * 1.03, r], sides, at);
@@ -107,7 +107,7 @@ function footings(O: Builder, L: LodOpts, W: WallSpec, seed: number, spacing = 0
 }
 
 /** Trampled earth with footprints on the ground (a decal), an oval at (cx, cz). */
-function trample(D: Builder, L: LodOpts, seed: number, cx: number, cz: number, rx: number, rz: number, strength: number): void {
+export function trample(D: Builder, L: LodOpts, seed: number, cx: number, cz: number, rx: number, rz: number, strength: number): void {
   const segs = L.seg(28);
   D.begin('trampled yard', { layer: KL.turf, kind: KIND.trample });
   surface(D, 3, segs, true, (ri, ci) => {
@@ -169,7 +169,7 @@ function spear(O: Builder, C: Builder, foot: V3, tip: V3, seed: number, L: LodOp
 }
 
 /** Feathers hanging from a point: narrow hide cards (pale with dark tips), moving in the wind. */
-function feathers(C: Builder, at: V3, n: number, len0: number, seed: number, L: LodOpts, tIn: number): void {
+export function feathers(C: Builder, at: V3, n: number, len0: number, seed: number, L: LodOpts, tIn: number): void {
   const r = rng(seed);
   for (let k = 0; k < n; k++) {
     const a = r() * Math.PI * 2;

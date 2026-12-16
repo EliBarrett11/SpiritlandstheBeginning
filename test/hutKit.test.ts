@@ -89,7 +89,7 @@ describe('kit texture tool output', () => {
   const manifest = JSON.parse(readFileSync(`${DIR}/kit.json`, 'utf8'));
 
   it('packs the eight T4 materials plus bark and stone, with each material\'s grain recorded', () => {
-    expect(manifest.materials.map((m: { name: string }) => m.name)).toEqual(['thatch', 'hide', 'wattle', 'daub', 'wood', 'rope', 'carved', 'turf', 'pinebark', 'birchbark', 'boulder']);
+    expect(manifest.materials.map((m: { name: string }) => m.name)).toEqual(['thatch', 'hide', 'wattle', 'daub', 'wood', 'rope', 'carved', 'turf', 'pinebark', 'birchbark', 'boulder', 'basket', 'canoe', 'envelope', 'planks']);
     const grain = Object.fromEntries(manifest.materials.map((m: { name: string; grain?: string }) => [m.name, m.grain]));
     // Thatch straws run down the slope (v), wattle rods and rope round (u).
     expect(grain.thatch).toBe('v');
@@ -134,7 +134,8 @@ describe('kit texture tool output', () => {
         // Across the grain of wattle rods and rope strands the seam cuts every rod: it sits at about 1.9x (wattle
         // colour) and 2.35x (rope surface) after three seam fixes, invisible in the tiled sheet (for Elliott to judge).
         const mat = manifest.materials[layer].name;
-        const acrossLimit = (mat === 'wattle' || mat === 'rope') ? 2.4 : 1.6;
+        // Step 16a: the basket weave is a rod weave like wattle (about 2.2-2.3x across its rods).
+        const acrossLimit = (mat === 'wattle' || mat === 'rope' || mat === 'basket') ? 2.4 : 1.6;
         if (lr >= innerCols * acrossLimit + 2 || tb >= innerRows * 1.6 + 2) fails.push(`${name} ${lr.toFixed(1)}/${innerCols.toFixed(1)} ${tb.toFixed(1)}/${innerRows.toFixed(1)}`);
       }
     }

@@ -10,7 +10,7 @@ import { TICKS_PER_SECOND } from '../sim/world';
 import { hutLit } from '../sim/dayClock';
 import { GRID_N } from '../sim/planetConstants';
 import { hutFrame, hutScale, lodgeScale } from './hutFrame';
-import { isKinBuilt, isLodge, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, TOWER, typeCells } from '../sim/buildings';
+import { BALLOON_HUT, DOCK, isKinBuilt, isLodge, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, TOWER, typeCells } from '../sim/buildings';
 import { SITEPILE_T } from './buildings';
 export { findHutSpot, hutFrame, spawnHuts } from './hutFrame';
 import type { HutTarget } from './buildings';
@@ -36,7 +36,7 @@ function placed(b: Building, villages: readonly number[][]): Placed {
       tribe = k;
     }
   });
-  c = { face: b.face, cx16: b.cx16, cy16: b.cy16, facing: b.facing, cells: b.cells.length, type: b.type, dir, fwd, scale: b.type === HUT ? hutScale(b, R) : isLodge(b.type) ? lodgeScale(b, R) : [1, 1], tribe };
+  c = { face: b.face, cx16: b.cx16, cy16: b.cy16, facing: b.facing, cells: b.cells.length, type: b.type, dir, fwd, scale: b.type === HUT || b.type === DOCK ? hutScale(b, R) : isLodge(b.type) || b.type === BALLOON_HUT ? lodgeScale(b, R) : [1, 1], tribe };
   if (placedCache.size > 4096) placedCache.clear();
   placedCache.set(b.id, c);
   return c;
@@ -113,6 +113,8 @@ export function hutSites(world: World): Float32Array {
     // Step 10a: the lodges' worn ground fills their plots; the Shade lodge's is faint (the grass hides it).
     const [hw, hl] = b.type === CAMPFIRE ? [4.6, 7.5] : b.type === CIRCLE ? [5.2, 5.2] : b.type === WOODPILE ? [3.8, 2.9]
       : b.type === TOWER ? [2.9, 2.9]
+      // Step 16a: the Dock's worn ground is its shed half only (the pier stands in the water); the Balloon Hut's fills its plot.
+      : b.type === DOCK ? [3.0, 2.8] : b.type === BALLOON_HUT ? [4.2, 4.2]
       : b.type === LODGE_SHIELD ? [4.6, 4.6] : b.type === LODGE_EMBER || b.type === LODGE_TRUTH ? [4.4, 4.4] : b.type === LODGE_SHADE ? [3.6, 3.6]
       : large ? [3.2, 6.2] : [3.0, 5.6];
     const strength = b.type === LODGE_SHADE ? 0.15 : 1;
