@@ -4,40 +4,6 @@ Newest entry at the top.
 
 ---
 
-## Step 14a: tidy-ups (2026-12-16, cloud)
-
-**Cloud queue.** First of the 12-hour cloud queue Elliott approved on 2026-12-16 (14a to 15c, each on its own branch stacked on the one before; nothing on main). Built in a cloud container with no real GPU: tests and a software-GPU screenshot only, **no speed run**. Please check F3 on your PC.
-
-**What was built.**
-- **Village life strolls at the plain walk pace (the open 13a gap).** Kin living village life (`ORDER_WANDER`) now top out at 0.87 m/s, each Kin keeping its own ±10 % (`UNIT_RULES.leisureMm`, `topSpeed` in `src/sim/units.ts`). Fetching, going to work and every order are unchanged (brisk 1.39 m/s, run 3.3 m/s). The drawing already picks the `walk` clip below 1.12 m/s, so strollers now play `walk`, not `brisk`.
-- **Shader warm-up at load (`src/render/warmup.ts`).** Before the first frame, `renderer.compileAsync` builds the pipelines of everything in the scene. Hidden and off-screen objects are shown and not culled for the compile only (nothing is drawn), then put back exactly as they were. This is aimed at the first-flight hitches from step 8 (33 ms frames, once a 200 ms one, the first time the camera flies out at night). It does not touch the rare 200 ms frames from 13b: those were shown not to be new shaders. Shadow and post passes still build on first use. Capped at 6 s; skipped on the software GPU; `?warmup=0` turns it off; `window.__warmupMs` says how long it took.
-- **The Spiritcaller's selection ring.** Selecting your Spiritcaller now shows the same ground ring as the Kin, in her tribe's dye, 1.25 × wider (she is taller). `CallerView.rings()` hands the selected Spiritcallers to the Kin view's ring batch (`KinView.extraRings`): no new draw.
-- **Tools:** `npm run shots:queue` (`tools/shots-queue.mjs`), a small shot tool for the queue's steps at 1280 × 720 with long timeouts for the software GPU (`STEP=step-14a ONLY=caller-ring`).
-
-**Tests.**
-- New `test/tidy14a.test.ts` (2): the leisure pace is 0.87 m/s; over 400 ticks of a 40-Kin village, strollers top out within +10 % of 0.87 m/s.
-- Ran while working: `tidy14a`, `speeds13a`, `villageLife`, `kinWork12b`, `evening`, `units`, `world`: all pass.
-- Full `npm test` with `CI=1` (this cloud box is a slow shared machine, so the timed tick tests use their loose CI bound): 38 files, 289 tests, then the 3 timed files: all pass. Without `CI`, `tick10a` fails here on time (worst tick 6-9 ms), as it would on any shared runner.
-
-**Perf.** Not run (no real GPU here). Budget: the warm-up runs at load only; the Spiritcaller ring adds no draw. Elliott: F3 on the first flight from the village to space at night is the check for the warm-up (before: a few 33 ms frames).
-
-**Shots** (`docs/shots/step-14a/`, software GPU, 1280 × 720): `caller-ring.png`, your Spiritcaller selected, close.
-
-**Notes for Elliott.**
-- Strolling is now slower and calmer. Kin walking somewhere with a purpose (fetching wood, going to work) still walk briskly.
-- If the first flight still hitches, `?warmup=0` lets you compare with and without.
-- `GAME_STEP` is `14a`.
-
-**Time report** (minutes):
-
-| reading / planning | coding | tests | shots / perf | fixing | total |
-|---|---|---|---|---|---|
-| 15 | 20 | 5 | 15 | 5 | 60 |
-
-- Wasted time: none to speak of; the software-GPU screenshot takes several minutes to load.
-
----
-
 ## Step 14d: the Watch Tower (2026-12-16, cloud)
 
 **Cloud queue, step 4 of 8** (branch `claude/14d-watch-tower`, on top of 14c). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. **Its look needs your eye** (F3 and a close look at the model).
@@ -71,7 +37,7 @@ Newest entry at the top.
 - a second order to a manned tower puts no second warrior up;
 - the model has its parts, fits its plot and stands over 5.5 m.
 
-The kit tests (`hutKit`, sunk footings, no floating parts), `buildings`, `lodges10a`, `buildingPick`, `huts9b`, `warriors`, `training10b` and `sim-purity` pass. Full `npm test`: see below.
+The kit tests (`hutKit`, sunk footings, no floating parts), `buildings`, `lodges10a`, `buildingPick`, `huts9b`, `warriors`, `training10b` and `sim-purity` pass. Full `npm test` with `CI=1` (after merging 14c): 42 files, 306 tests, then the 3 timed files: all pass.
 
 **Perf.** Not run (no real GPU). One more model in the kit (4 LODs), drawn like the lodges.
 
@@ -87,9 +53,9 @@ The kit tests (`hutKit`, sunk footings, no floating parts), `buildings`, `lodges
 
 | reading / planning | coding | tests | shots / perf | fixing | total |
 |---|---|---|---|---|---|
-| 20 | 70 | 15 | 25 | 5 | 135 |
+| 20 | 70 | 15 | 50 | 10 | 165 |
 
-- Wasted time: none to speak of.
+- Wasted time: the first close shot framed the tower off the top of the picture, and a retry timed out while tests ran alongside (the software GPU needs the machine to itself).
 
 ---
 
@@ -121,6 +87,7 @@ The kit tests (`hutKit`, sunk footings, no floating parts), `buildings`, `lodges
     - **never seen:** almost black (4.5 %).
   - The sky is left alone. Bloom from fires in the fog is dimmed the same way, so no glow gives away what you cannot see.
   - Registered in the budget as `Fog` (target 0.4 ms).
+  - **Tree leaves and far trees** are cut-out cards that the depth prepass leaves out. Against the sky they were drawn bright over black land (seen in the first `fog-edge` shot). They now darken themselves by the fog map where no ground is behind them (`src/render/fogTint.ts`, shared with the post pass); where ground is behind them the post pass does it, as before.
 - **Enemies you cannot see are hidden.** People and Spiritcallers of other tribes, and Wanderers, are not drawn and cannot be clicked unless your tribe sees them now (`KinView.hidden`, `CallerView.hidden`).
 - **The minimap follows the fog.**
   - Its ground is dimmed the same way (seen, explored, never seen).
@@ -137,7 +104,7 @@ The kit tests (`hutKit`, sunk footings, no floating parts), `buildings`, `lodges
   - a pass for about 350 people is cheap (measured; loose bound with `CI`).
 - New `test/fog14c.test.ts` (1): the fog map's texel layout matches the terrain's cube maps (`texelDir` is the inverse of `cubeTexel` on every face).
 - `sim-purity` passes (the new rules file is pure).
-- Full `npm test` with `CI=1`: see the result line below.
+- Full `npm test` with `CI=1`: 41 files, 300 tests, then the 3 timed files: all pass. After the tree-fog fix below, `fog14c`, `vision14c` and the tree tests were run again: all pass.
 
 **Perf.** Not run (no real GPU). The new GPU work is one cube look-up a pixel in the post pass. Elliott: F3 at closest, mid and planet zoom with `Fog` in the budget list is the check.
 
@@ -149,19 +116,90 @@ The kit tests (`hutKit`, sunk footings, no floating parts), `buildings`, `lodges
 - **Hills do not block sight yet.** Line of sight would cost more; say if you want it.
 - **The darkness levels** (42 % for explored, 4.5 % for never seen) are two numbers in `post.ts`.
 - **Watch Tower (14d)** sees much further, and a warrior posted on it does too.
-- **Trees and grass are cut-out cards that the depth prepass leaves out.** They take the fog of the ground behind them, which only shows right at the edge of sight.
+- **Tree leaves over ground take the fog of the ground behind them**, so right at the edge of sight a tree can be a little lighter or darker than its own spot.
 - `GAME_STEP` is `14c`.
 
 **Time report** (minutes):
 
 | reading / planning | coding | tests | shots / perf | fixing | total |
 |---|---|---|---|---|---|
-| 20 | 55 | 10 | 25 | 5 | 115 |
+| 20 | 55 | 10 | 35 | 15 | 135 |
 
 - Wasted time: a git worktree took a few minutes to check out (the repo is about 3 GB of art and textures).
 
 ---
 
+## Step 14b: the minimap (2026-12-16, cloud)
+
+**Cloud queue, step 2 of 8** (branch `claude/14b-minimap`, on top of 14a). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Please check F3.
+
+**What was built** (`src/ui/minimap.ts`, `src/ui/minimapMath.ts`, wired in `src/main.ts`).
+- **A round map, bottom left** (the corner the HUD kept free since 9a), 196 px. It shows the planet round the camera, turned so the camera looks up the map. The projection is azimuthal equidistant: the distance from the centre is the walk round the planet. The rim is 100°, a little more than half the planet, so the rival villages (about 110° away) come into view as you turn towards them.
+- **The ground**: sea in blues (deeper is darker), beach, grass, rock and snow by height, lit from the upper left, darker towards the rim.
+- **On it**:
+  - each village's area as a ring in its tribe's dye;
+  - Huts and lodges as small squares;
+  - Kin as small dots and warriors as bigger dots, in their tribe's dye;
+  - each Spiritcaller as a turquoise ring;
+  - Wanderers in grey;
+  - a disguised enemy Shade as a Kin of the tribe it imitates.
+- **The land on screen** is outlined in pale cream (the screen corners cast onto the ground; when a corner shows sky, the farthest ground below it).
+- **Click or drag on the map** to fly there at the same height (`rig.flyTo`). Clicks on the map do not reach the game (no selection or orders through it).
+- **Cost.** The ground picture is redrawn only when the view has moved more than 1.2° (or turned 2.5°), or after a land spell: 16 rows a frame into a hidden canvas, swapped in when whole (8 frames), so there is no tearing. The dots and outline are redrawn 10 times a second. Registered in the budget as `Minimap` (target 0.5 ms).
+- `?minimap=0` hides it. It is hidden in the building and unit viewers.
+
+**Tests.** New `test/minimap14b.test.ts` (4): the centre is the camera focus and its forward is up the map; map to planet and back round-trips; the rim is 100° and the far side is outside; the ground colours (sea blue and darker when deeper, land green, peaks pale). Full `npm test` runs at the end of the queue step that follows (14c), which includes this code.
+
+**Perf.** Not run (no real GPU). Elliott: F3 with `Minimap` in the budget list, while flying round the planet, is the check.
+
+**Shots** (`docs/shots/step-14b/`, software GPU, 1280 × 720): `minimap.png` (game zoom over village 0), `minimap-high.png` (260 m up).
+
+**Notes for Elliott.**
+- The map turns with the camera (forward is always up). If you'd rather have it fixed (north up), that is one line.
+- The map shows everything for now; 14c (fog of war) hides what your tribe cannot see.
+- `GAME_STEP` is `14b`.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 10 | 35 | 5 | 25 | 10 | 85 |
+
+- Wasted time: the first shot run stopped at once because the 14a shot run had left its preview server on the port (fixed in the tool: it now stops the server it started).
+
+---
+
+## Step 14a: tidy-ups (2026-12-16, cloud)
+
+**Cloud queue.** First of the 12-hour cloud queue Elliott approved on 2026-12-16 (14a to 15c, each on its own branch stacked on the one before; nothing on main). Built in a cloud container with no real GPU: tests and a software-GPU screenshot only, **no speed run**. Please check F3 on your PC.
+
+**What was built.**
+- **Village life strolls at the plain walk pace (the open 13a gap).** Kin living village life (`ORDER_WANDER`) now top out at 0.87 m/s, each Kin keeping its own ±10 % (`UNIT_RULES.leisureMm`, `topSpeed` in `src/sim/units.ts`). Fetching, going to work and every order are unchanged (brisk 1.39 m/s, run 3.3 m/s). The drawing already picks the `walk` clip below 1.12 m/s, so strollers now play `walk`, not `brisk`.
+- **Shader warm-up at load (`src/render/warmup.ts`).** Before the first frame, `renderer.compileAsync` builds the pipelines of everything in the scene. Hidden and off-screen objects are shown and not culled for the compile only (nothing is drawn), then put back exactly as they were. This is aimed at the first-flight hitches from step 8 (33 ms frames, once a 200 ms one, the first time the camera flies out at night). It does not touch the rare 200 ms frames from 13b: those were shown not to be new shaders. Shadow and post passes still build on first use. Capped at 6 s; skipped on the software GPU; `?warmup=0` turns it off; `window.__warmupMs` says how long it took.
+- **The Spiritcaller's selection ring.** Selecting your Spiritcaller now shows the same ground ring as the Kin, in her tribe's dye, 1.25 × wider (she is taller). `CallerView.rings()` hands the selected Spiritcallers to the Kin view's ring batch (`KinView.extraRings`): no new draw.
+- **Tools:** `npm run shots:queue` (`tools/shots-queue.mjs`), a small shot tool for the queue's steps at 1280 × 720 with long timeouts for the software GPU (`STEP=step-14a ONLY=caller-ring`).
+
+**Tests.**
+- New `test/tidy14a.test.ts` (2): the leisure pace is 0.87 m/s; over 400 ticks of a 40-Kin village, strollers top out within +10 % of 0.87 m/s.
+- Ran while working: `tidy14a`, `speeds13a`, `villageLife`, `kinWork12b`, `evening`, `units`, `world`: all pass.
+- Full `npm test` with `CI=1` (this cloud box is a slow shared machine, so the timed tick tests use their loose CI bound): 38 files, 289 tests, then the 3 timed files: all pass. Without `CI`, `tick10a` fails here on time (worst tick 6-9 ms), as it would on any shared runner.
+
+**Perf.** Not run (no real GPU here). Budget: the warm-up runs at load only; the Spiritcaller ring adds no draw. Elliott: F3 on the first flight from the village to space at night is the check for the warm-up (before: a few 33 ms frames).
+
+**Shots** (`docs/shots/step-14a/`, software GPU, 1280 × 720): `caller-ring.png`, your Spiritcaller selected, close.
+
+**Notes for Elliott.**
+- Strolling is now slower and calmer. Kin walking somewhere with a purpose (fetching wood, going to work) still walk briskly.
+- If the first flight still hitches, `?warmup=0` lets you compare with and without.
+- `GAME_STEP` is `14a`.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 15 | 20 | 5 | 15 | 5 | 60 |
+
+- Wasted time: none to speak of; the software-GPU screenshot takes several minutes to load.
 ## Step 11a: first fights (2026-12-16, written on the cloud machine, on branch `claude/project-thread-hsiqty`)
 
 **Not on main yet.** Built from the cloud while Elliott was out; he reviews it and pushes it to main himself. No perf run here (no GPU): Elliott checks F3 on his PC.

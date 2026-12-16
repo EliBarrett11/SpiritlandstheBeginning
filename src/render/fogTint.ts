@@ -1,0 +1,59 @@
+/**
+ * Step 14c: the fog of war's look, shared by the post pass (everything in the depth prepass) and the cut-out cards
+ * that are not in it (tree leaves and far-tree impostors). A card darkens itself only where no ground is behind it
+ * (against the sky), because where ground is behind it the post pass already darkens the pixel by that ground.
+ */
+import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import { PLANET_RADIUS } from './planet';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+const { cameraPosition, cubeTexture, dot, float, mix, normalize, select, smoothstep, uniform, vec3 } = TSL as N;
+
+/** `on` 0 switches it off (the viewers, ?fog=0). */
+export const fogU = {
+  on: uniform(0),
+  projInv: uniform(new THREE.Matrix4()),
+  camWorld: uniform(new THREE.Matrix4()),
+};
+
+/** Until the real fog map exists: one white texel a face (all seen, nothing darkened). */
+const blank = (() => {
+  const imgs = Array.from({ length: 6 }, () => new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1));
+  const c = new THREE.CubeTexture(imgs as unknown as HTMLImageElement[]);
+  c.format = THREE.RGBAFormat;
+  c.type = THREE.UnsignedByteType;
+  c.generateMipmaps = false;
+  c.needsUpdate = true;
+  return c;
+})();
+const cardNodes: N[] = [];
+
+/** The fog map the cards read (the post pass gets it through Post.setFog). */
+export function setCardFog(cube: THREE.CubeTexture | null): void {
+  for (const n of cardNodes) n.value = cube ?? blank;
+}
+
+/** A colour under the fog, by the map's value f (1 seen, ~0.43 explored, 0 never seen). */
+export function fogged(rgb: N, f: N): { rgb: N; k: N } {
+  const seen = smoothstep(0.62, 0.95, f);
+  const known = smoothstep(0.08, 0.4, f);
+  const lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+  const dim = mix(vec3(lum), rgb, 0.4).mul(0.42);
+  return { rgb: mix(rgb.mul(0.045), mix(dim, rgb, seen), known), k: mix(float(0.045), mix(float(0.42), float(1), seen), known) };
+}
+
+/** A cut-out card's final colour (world position wp) under the fog, where nothing solid is behind it. */
+export function cardFog(rgb: N, wp: N): N {
+  const node = cubeTexture(blank, wp);
+  cardNodes.push(node);
+  const o = cameraPosition;
+  const d = normalize(wp.sub(o));
+  const b = dot(o, d);
+  const c = dot(o, o).sub((PLANET_RADIUS - 1) * (PLANET_RADIUS - 1));
+  // The view ray, carried on past the card, meets the planet: the post pass fogs this pixel by the ground there.
+  const groundBehind = b.lessThan(0).and(b.mul(b).sub(c).greaterThan(0));
+  const k = select(groundBehind, float(0), fogU.on);
+  return mix(rgb, fogged(rgb, node.r).rgb, k);
+}

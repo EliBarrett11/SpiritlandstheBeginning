@@ -3,6 +3,7 @@ import * as TSL from 'three/tsl';
 import { ao as aoRaw } from 'three/addons/tsl/display/GTAONode.js';
 import { denoise as denoiseRaw } from 'three/addons/tsl/display/DenoiseNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { fogged as fogLook, fogU, setCardFog } from './fogTint';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
 type N = any;
@@ -64,11 +65,7 @@ export const gradeU = {
  * seen now as it is; explored but not seen now darker and greyer; never seen almost black. The sky is left alone.
  * `on` 0 switches it off (the viewers, ?fog=0).
  */
-export const fogU = {
-  on: uniform(0),
-  projInv: uniform(new THREE.Matrix4()),
-  camWorld: uniform(new THREE.Matrix4()),
-};
+export { fogU };
 
 export interface Effects {
   ao: boolean;
@@ -141,6 +138,7 @@ export class PostChain {
   /** Step 14c: the fog map to darken the picture by (null: none). */
   setFog(cube: THREE.CubeTexture | null): void {
     this.fogCube = cube;
+    setCardFog(cube);
     this.apply();
   }
 
@@ -171,17 +169,13 @@ export class PostChain {
       const vp = getViewPosition(screenUV, dz, fogU.projInv);
       const wp = fogU.camWorld.mul(vec4(vp, 1)).xyz;
       const f = cubeTexture(this.fogCube, wp).r;
-      const seen = smoothstep(0.62, 0.95, f);
-      const known = smoothstep(0.08, 0.4, f);
       const rgb = color.rgb;
-      const lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-      const dim = mix(vec3(lum), rgb, 0.4).mul(0.42);
-      const fogged = mix(rgb.mul(0.045), mix(dim, rgb, seen), known);
+      const fl = fogLook(rgb, f);
       const sky = smoothstep(0.99995, 1.0, dz);
       const k = fogU.on.mul(float(1).sub(sky));
-      color = vec4(mix(rgb, fogged, k), color.a);
+      color = vec4(mix(rgb, fl.rgb, k), color.a);
       // Bloom from fires in the fog is dimmed the same way (no glow gives away what you cannot see).
-      bloomK = mix(float(1), mix(float(0.045), mix(float(0.42), float(1), seen), known), k);
+      bloomK = mix(float(1), fl.k, k);
     }
     const withBloom: N = effects.bloom ? color.add(this.bloomNode.mul(bloomK)) : color;
     this.pipeline.outputNode = effects.grade ? grade(withBloom) : withBloom;

@@ -3,6 +3,7 @@
 // Run on a cloud box: SOFTWARE_GPU=1 xvfb-run -a npm run shots:queue (loads take minutes there; timeouts are long).
 import { mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { execSync } from 'node:child_process';
 import { launchBrowser, startPreview, BASE_URL } from './launch.mjs';
 
 const STEP = process.env.STEP || 'step-14a';
@@ -87,12 +88,12 @@ const SHOTS = {
         const g = window.__game;
         const t = g.tower.info()[0];
         const c = g.spells.callerInfo(0);
-        // From about 22 m out on the side away from the village centre, looking back at the tower.
+        // Centred on the tower, seen from the side away from the village centre (like the Hut viewer frames a lodge).
         const cl = Math.hypot(...c.p), cd = c.p.map((x) => x / cl);
         const away = t.dir.map((x, k) => x - cd[k]);
         const al = Math.hypot(...away) || 1;
-        const eye = t.dir.map((x, k) => x + (away[k] / al) * 0.11);
-        g.setView({ dir: eye, toward: t.dir, altitude: 11 });
+        const toward = t.dir.map((x, k) => x - (away[k] / al) * 0.01);
+        g.setView({ dir: t.dir, toward, altitude: 16 });
       });
     },
   },
@@ -211,4 +212,6 @@ try {
 } finally {
   await browser.close();
   preview?.kill?.();
+  // npx leaves its vite child running on Linux: end it too, or the next run finds the port taken.
+  if (process.platform !== 'win32') try { execSync('pkill -f "vite preview"'); } catch { /* none left */ }
 }
