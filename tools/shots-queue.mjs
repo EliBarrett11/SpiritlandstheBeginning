@@ -1,0 +1,63 @@
+// npm run shots:queue (cloud queue steps 14a-15c): a few screenshots of each step at 1280 x 720, for the software GPU.
+// STEP=step-14a ONLY=caller-ring writes docs/shots/${STEP}/<name>.png. Each step adds its shots to SHOTS below.
+// Run on a cloud box: SOFTWARE_GPU=1 xvfb-run -a npm run shots:queue (loads take minutes there; timeouts are long).
+import { mkdirSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { launchBrowser, startPreview, BASE_URL } from './launch.mjs';
+
+const STEP = process.env.STEP || 'step-14a';
+const dir = `docs/shots/${STEP}`;
+mkdirSync(dir, { recursive: true });
+const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
+const VIEW = { width: 1280, height: 720 };
+
+const settle = async (page, extra = 3000) => {
+  const t0 = Date.now();
+  let calm = 0;
+  while (Date.now() - t0 < 240000 && calm < 3) {
+    await sleep(1000);
+    calm = (await page.evaluate(() => window.__game.terrainPending())) === 0 ? calm + 1 : 0;
+  }
+  await sleep(extra);
+};
+
+/** name -> { query, run(page) }: run sets the scene up; the shot is taken after it settles. */
+const SHOTS = {
+  // 14a: the selected Spiritcaller with her new selection ring.
+  'caller-ring': {
+    query: 'start=match&perf=0',
+    run: async (page) => {
+      await page.evaluate(() => {
+        const g = window.__game;
+        g.spells.select(0);
+        const c = g.spells.callerInfo(0);
+        g.setView({ dir: c.p, altitude: 6, heading: 30 });
+      });
+    },
+  },
+};
+
+const preview = await startPreview();
+const { browser } = await launchBrowser();
+try {
+  for (const [name, s] of Object.entries(SHOTS)) {
+    if (only && !only.includes(name)) continue;
+    const context = await browser.newContext({ viewport: VIEW, deviceScaleFactor: 1 });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    page.setDefaultTimeout(600000);
+    await page.goto(`${BASE_URL}?${s.query}`);
+    await page.waitForFunction(() => window.__game?.ready === true, null, { timeout: 900000, polling: 2000 });
+    await s.run(page);
+    await settle(page);
+    await page.screenshot({ path: `${dir}/${name}.png`, timeout: 600000 });
+    console.log(`Saved ${dir}/${name}.png`);
+    if (errors.length) console.log(`Console (${errors.length}):\n  ${errors.slice(0, 6).join('\n  ')}`);
+    await context.close();
+  }
+} finally {
+  await browser.close();
+  preview?.kill?.();
+}

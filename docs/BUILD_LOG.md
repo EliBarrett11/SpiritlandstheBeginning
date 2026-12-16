@@ -4,6 +4,39 @@ Newest entry at the top.
 
 ---
 
+## Step 14a: tidy-ups (2026-12-16, cloud)
+
+**Cloud queue.** First of the 12-hour cloud queue Elliott approved on 2026-12-16 (14a to 15c, each on its own branch stacked on the one before; nothing on main). Built in a cloud container with no real GPU: tests and a software-GPU screenshot only, **no speed run**. Please check F3 on your PC.
+
+**What was built.**
+- **Village life strolls at the plain walk pace (the open 13a gap).** Kin living village life (`ORDER_WANDER`) now top out at 0.87 m/s, each Kin keeping its own ±10 % (`UNIT_RULES.leisureMm`, `topSpeed` in `src/sim/units.ts`). Fetching, going to work and every order are unchanged (brisk 1.39 m/s, run 3.3 m/s). The drawing already picks the `walk` clip below 1.12 m/s, so strollers now play `walk`, not `brisk`.
+- **Shader warm-up at load (`src/render/warmup.ts`).** Before the first frame, `renderer.compileAsync` builds the pipelines of everything in the scene. Hidden and off-screen objects are shown and not culled for the compile only (nothing is drawn), then put back exactly as they were. This is aimed at the first-flight hitches from step 8 (33 ms frames, once a 200 ms one, the first time the camera flies out at night). It does not touch the rare 200 ms frames from 13b: those were shown not to be new shaders. Shadow and post passes still build on first use. Capped at 6 s; skipped on the software GPU; `?warmup=0` turns it off; `window.__warmupMs` says how long it took.
+- **The Spiritcaller's selection ring.** Selecting your Spiritcaller now shows the same ground ring as the Kin, in her tribe's dye, 1.25 × wider (she is taller). `CallerView.rings()` hands the selected Spiritcallers to the Kin view's ring batch (`KinView.extraRings`): no new draw.
+- **Tools:** `npm run shots:queue` (`tools/shots-queue.mjs`), a small shot tool for the queue's steps at 1280 × 720 with long timeouts for the software GPU (`STEP=step-14a ONLY=caller-ring`).
+
+**Tests.**
+- New `test/tidy14a.test.ts` (2): the leisure pace is 0.87 m/s; over 400 ticks of a 40-Kin village, strollers top out within +10 % of 0.87 m/s.
+- Ran while working: `tidy14a`, `speeds13a`, `villageLife`, `kinWork12b`, `evening`, `units`, `world`: all pass. Full `npm test`: see below.
+
+**Perf.** Not run (no real GPU here). Budget: the warm-up runs at load only; the Spiritcaller ring adds no draw. Elliott: F3 on the first flight from the village to space at night is the check for the warm-up (before: a few 33 ms frames).
+
+**Shots** (`docs/shots/step-14a/`, software GPU, 1280 × 720): `caller-ring.png`, your Spiritcaller selected, close.
+
+**Notes for Elliott.**
+- Strolling is now slower and calmer. Kin walking somewhere with a purpose (fetching wood, going to work) still walk briskly.
+- If the first flight still hitches, `?warmup=0` lets you compare with and without.
+- `GAME_STEP` is `14a`.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 15 | 20 | 5 | 15 | 5 | 60 |
+
+- Wasted time: none to speak of; the software-GPU screenshot takes several minutes to load.
+
+---
+
 ## Step 13b: the new Shade and Spiritcaller (2026-12-15)
 
 **What was built.** The Shade and the Spiritcaller are now drawn as the new people, on 13a's renderer (PeopleView, merged near materials, shadow LOD, crowd instancing), extended rather than rebuilt. The Wanderer keeps its old model. No new rules, buildings, spells or animations.

@@ -827,6 +827,8 @@ export class KinView {
   private readonly chopPl: Placement[] = [];
   private readonly strokes = new Map<string, number[]>();
   readonly selected = new Set<number>();
+  /** Step 14a: other selected people drawn elsewhere (the Spiritcallers), ringed with the Kin each frame. */
+  extraRings: readonly { feet: THREE.Vector3; dir: THREE.Vector3; tribe: number; scale: number }[] = [];
   /** Step 9a: whether a tree (index) lies fallen (set by main from the rules' wood state). */
   treeFallen: (t: number) => boolean = () => false;
   /** Stats for the overlay: people per level, draws, triangles, CPU ms. */
@@ -1317,6 +1319,13 @@ export class KinView {
     this.standIns.count = nStand;
     this.standIns.instanceMatrix.needsUpdate = true;
     if (this.standIns.instanceColor) this.standIns.instanceColor.needsUpdate = true;
+    for (const e of this.extraRings) {
+      if (nRing >= CAP) break;
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), e.dir);
+      new THREE.Matrix4().compose(e.feet.clone().addScaledVector(e.dir, 0.04), q, new THREE.Vector3(e.scale, 1, e.scale)).toArray(ringM, nRing * 16);
+      this.rings.setColorAt(nRing, col.set(TRIBE_DYES[e.tribe]).lerp(new THREE.Color(1, 0.96, 0.85), 0.3).multiplyScalar(1.9));
+      nRing++;
+    }
     this.rings.count = nRing;
     this.rings.instanceMatrix.needsUpdate = true;
     if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;

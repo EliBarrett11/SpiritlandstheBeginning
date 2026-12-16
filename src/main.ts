@@ -1,3 +1,4 @@
+import { warmPipelines } from './render/warmup';
 import './ui/style.css';
 import { World, TICK_MS, DEFAULT_SEED } from './sim';
 import { createRenderer } from './render/gpu';
@@ -1452,6 +1453,12 @@ async function boot(): Promise<void> {
     uv.pending = true;
   };
 
+  // Step 14a: pipelines built during load, not on the first flight (not on the software GPU: minutes there).
+  if (!software && params.get('warmup') !== '0') {
+    const ms = await warmPipelines(renderer, scene, cam.camera);
+    (window as unknown as { __warmupMs?: number }).__warmupMs = Math.round(ms);
+  }
+
   renderer.setAnimationLoop((time: number) => {
     framesDrawn++;
     const now = time;
@@ -1489,6 +1496,7 @@ async function boot(): Promise<void> {
       // Step 13b: the Spiritcallers first (their stones take the first lights; the Kin's view then draws them).
       budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, unitDt));
       kin.reservedLights = callers.nearLights;
+      kin.extraRings = callers.rings(kin.selected);
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
       budget.report('spiritcaller-people', callers.peopleMs);
       kin.computePoses(renderer);

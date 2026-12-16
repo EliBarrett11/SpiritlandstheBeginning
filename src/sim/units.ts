@@ -215,6 +215,9 @@ export const UNIT_RULES = {
    *  brisk walk clip), each Kin within +-10 % (strollVar per cent). */
   stroll: unitsFromMm(139),
   strollVar: 10,
+  /** Step 14a: village life (ORDER_WANDER, no task) strolls at the plain walk clip's pace, 0.87 m/s: each Kin's own
+   *  brisk speed x leisureMm / 139 (so the +-10 % spread is kept). Fetching and going to work stay brisk. */
+  leisureMm: 87,
   /** Body radius 0.3 m. */
   bodyR: unitsFromCm(30),
   /** Speed change per tick (full speed in 0.4 s). */
@@ -3225,10 +3228,10 @@ export class Units {
     u.post[0] = p[0]; u.post[1] = p[1]; u.post[2] = p[2];
   }
 
-  /** Top speed on an order: Kin 3.3 m/s, warriors 3.6 m/s, a sneaking Shade 1.8 m/s; strolling otherwise. */
+  /** Top speed on an order: Kin 3.3 m/s, warriors 3.6 m/s, a sneaking Shade 1.8 m/s; walking somewhere 1.39 m/s; village life 0.87 m/s (14a). */
   private topSpeed(u: Unit): number {
     if (u.sneak) return UNIT_RULES.sneak;
-    if (!u.running) return u.strollSpeed;
+    if (!u.running) return u.order === ORDER_WANDER ? Math.trunc((u.strollSpeed * UNIT_RULES.leisureMm) / 139) : u.strollSpeed;
     return isWarrior(u) ? UNIT_RULES.warWalk : UNIT_RULES.walk;
   }
 
