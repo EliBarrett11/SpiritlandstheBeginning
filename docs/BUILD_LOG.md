@@ -37,7 +37,7 @@ Newest entry at the top.
 - a second order to a manned tower puts no second warrior up;
 - the model has its parts, fits its plot and stands over 5.5 m.
 
-The kit tests (`hutKit`, sunk footings, no floating parts), `buildings`, `lodges10a`, `buildingPick`, `huts9b`, `warriors`, `training10b` and `sim-purity` pass. Full `npm test`: see below.
+The kit tests (`hutKit`, sunk footings, no floating parts), `buildings`, `lodges10a`, `buildingPick`, `huts9b`, `warriors`, `training10b` and `sim-purity` pass. Full `npm test` with `CI=1` (after merging 14c): 42 files, 306 tests, then the 3 timed files: all pass.
 
 **Perf.** Not run (no real GPU). One more model in the kit (4 LODs), drawn like the lodges.
 
@@ -53,9 +53,9 @@ The kit tests (`hutKit`, sunk footings, no floating parts), `buildings`, `lodges
 
 | reading / planning | coding | tests | shots / perf | fixing | total |
 |---|---|---|---|---|---|
-| 20 | 70 | 15 | 25 | 5 | 135 |
+| 20 | 70 | 15 | 50 | 10 | 165 |
 
-- Wasted time: none to speak of.
+- Wasted time: the first close shot framed the tower off the top of the picture, and a retry timed out while tests ran alongside (the software GPU needs the machine to itself).
 
 ---
 
