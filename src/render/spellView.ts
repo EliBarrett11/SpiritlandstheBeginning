@@ -15,7 +15,7 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, type Morph } from '../sim/spells';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -43,12 +43,15 @@ const SMOKE0 = new THREE.Color(0.1, 0.09, 0.085);
 const SMOKE1 = new THREE.Color(0.3, 0.29, 0.28);
 const ASH0 = new THREE.Color(0.2, 0.19, 0.18);
 /** Spell target ring radius (m) while the cast builds. */
-const RING_M = [3, LAND.level.radiusCm / 100, LAND.hunger.radiusCm / 100, 8, LAND.quake.radiusCm / 100, LAND.mire.radiusCm / 100];
+const RING_M = [3, LAND.level.radiusCm / 100, LAND.hunger.radiusCm / 100, 8, LAND.quake.radiusCm / 100, LAND.mire.radiusCm / 100, 3, 6.5, 4];
 /** Sea re-bake radius (m) per spell. */
-const SEA_R = [22, 18, 16, 24, 20, 10];
+const SEA_R = [22, 18, 16, 24, 20, 10, 0, 0, 0];
 /** Step 14e: mud bubbling on the Sinking Mire. */
 const MUD0 = new THREE.Color(0.06, 0.055, 0.035);
 const MUD1 = new THREE.Color(0.13, 0.12, 0.08);
+/** Step 15c: the swarm's specks. */
+const SWARM0 = new THREE.Color(0.03, 0.03, 0.025);
+const SWARM1 = new THREE.Color(0.09, 0.08, 0.05);
 
 export interface SpellViewDeps {
   world: World;
@@ -199,6 +202,75 @@ export class SpellView {
     this.lavaWorst = Math.max(this.lavaWorst, performance.now() - t0);
     this.lavaFx(dt, fireSrc);
     this.mireFx(dt);
+    this.magicFx(dt, tick, fireSrc);
+  }
+
+  // ---------------------------------------------------------------- step 15c: Spirit Bolt, Stinging Swarm, Whirlwind
+  /** Bolts seen in flight (id -> where they land), to burst where one has landed. */
+  private readonly boltsSeen = new Map<number, THREE.Vector3>();
+  private readonly _m = new THREE.Vector3();
+  private readonly _n = new THREE.Vector3();
+
+  private magicFx(dt: number, tick: number, fireSrc: FireSource[]): void {
+    const U = this.d.world.units;
+    const fx = this.d.callers.fx;
+    const fire = this.d.fire;
+    // Bolts: a bright turquoise head on a low arc with a trail of spirit motes and its own light; a burst where it lands.
+    const live = new Set<number>();
+    for (const b of U.bolts) {
+      live.add(b.id);
+      const a = this.dirAt(b.from, this._m).clone().addScaledVector(this._m.clone().normalize(), 1.6);
+      const z = this.dirAt(b.to, this._n).clone().addScaledVector(this._n.clone().normalize(), 0.4);
+      if (!this.boltsSeen.has(b.id)) this.boltsSeen.set(b.id, z.clone());
+      const k = Math.min(1, Math.max(0, (tick - b.t0 + 0.5) / Math.max(1, b.arrive - b.t0)));
+      const head = a.clone().lerp(z, k).addScaledVector(z.clone().normalize(), Math.sin(k * Math.PI) * Math.min(6, a.distanceTo(z) * 0.18));
+      for (let i = 0; i < 4; i++) {
+        const v = new THREE.Vector3((Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8);
+        fx.spawn(head, v, 0.35 + Math.random() * 0.25, 0.12, -0.15, SPIRIT, 1.5, 0);
+      }
+      fireSrc.push({ x: head.x, y: head.y, z: head.z, r: 0.2 * 30, g: 1.0 * 30, b: 0.86 * 30, range: 10, flicker: 0.1, seed: b.id });
+    }
+    for (const [id, at] of this.boltsSeen) {
+      if (live.has(id)) continue;
+      this.boltsSeen.delete(id);
+      const up = at.clone().normalize();
+      for (let i = 0; i < 40; i++) {
+        const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(3 + Math.random() * 4).addScaledVector(up, 2);
+        fx.spawn(at, v, 0.5 + Math.random() * 0.5, 0.16, -0.2, SPIRIT, 2.2, -2);
+      }
+      fire.puffs(at, 6, 1.6, 0.7, 2.2, DUST0, DUST1, 0.5, 0.9);
+      this.pulses.push({ at: at.clone(), t: 0, r: MAGIC.bolt.radiusCm / 100 });
+    }
+    // Swarms: a restless haze of tiny dark specks over the spot.
+    for (const sw of U.swarms) {
+      const c = this.dirAt(sw.at, this._m).clone();
+      const up = c.clone().normalize();
+      const r = MAGIC.swarm.radiusCm / 100;
+      const n = Math.min(10, Math.ceil(dt * 120));
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * r;
+        const t1 = new THREE.Vector3(1, 0, 0).cross(up).normalize();
+        const t2 = up.clone().cross(t1);
+        const at = c.clone().addScaledVector(t1, Math.cos(a) * d).addScaledVector(t2, Math.sin(a) * d).addScaledVector(up, 0.4 + Math.random() * 1.8);
+        fire.puffs(at, 1, 0.3, 0.05, 0.5, SWARM0, SWARM1, 0.1, 0.4);
+      }
+    }
+    // Whirlwinds: dust and torn leaves rising round a column that leans with its travel.
+    for (const w of U.winds) {
+      const c = this.dirAt(w.p, this._m).clone();
+      const up = c.clone().normalize();
+      const n = Math.min(14, Math.ceil(dt * 160));
+      const t1 = new THREE.Vector3(0, 1, 0).cross(up).normalize();
+      if (t1.lengthSq() < 0.5) t1.set(1, 0, 0).cross(up).normalize();
+      const t2 = up.clone().cross(t1);
+      for (let i = 0; i < n; i++) {
+        const h = Math.random() * 9;
+        const rad = 0.5 + h * 0.32;
+        const a = Math.random() * Math.PI * 2;
+        const at = c.clone().addScaledVector(t1, Math.cos(a) * rad).addScaledVector(t2, Math.sin(a) * rad).addScaledVector(up, h);
+        fire.puffs(at, 1, 0.4, 0.35 + h * 0.06, 0.9, DUST0, DUST1, 1.2, 1.6);
+      }
+    }
   }
 
   /** Step 14e: the mire bubbles now and then (a few low dark puffs a second over the live mud). */

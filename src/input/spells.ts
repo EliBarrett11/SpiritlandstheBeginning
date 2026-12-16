@@ -8,7 +8,7 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { CALLER, ALIVE } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, Spells } from '../sim/spells';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, MAGIC, Spells } from '../sim/spells';
 import type { GameCamera } from '../render/camera';
 import { GHOST_LAVA, GHOST_OK, SpellGhost } from '../render/spellGhost';
 import { R } from '../render/terrainMath';
@@ -39,7 +39,7 @@ export class SpellInput {
       toggle: (s) => this.toggle(s),
     });
     const taken = cam.keyTaken;
-    // Q W E R T Y are the spells while she is selected (Q E: the camera's turn keys otherwise; T Y: the clock).
+    // Q W E R T Y U I O are the spells while she is selected (Q E: the camera's turn keys otherwise; T Y: the clock).
     cam.keyTaken = (code) => ((SPELL_KEYS as readonly string[]).includes(code) && this.caster() !== null) || taken(code);
     window.addEventListener('pointermove', (e) => {
       this.pointer.x = e.clientX;
@@ -173,6 +173,16 @@ export class SpellInput {
       const r = LAND.mire.radiusCm / 100;
       this.ghost.ring(at, 0, r, GHOST_OK, 0.22, 0.1);
       this.ghost.ring(at, r - 0.25, r + 0.25, GHOST_OK, 0.75, 0.75);
+    } else if (s === SPELL_BOLT || s === SPELL_SWARM) {
+      const r = (s === SPELL_BOLT ? MAGIC.bolt.radiusCm : MAGIC.swarm.radiusCm) / 100;
+      this.ghost.ring(at, 0, r, GHOST_LAVA, 0.2, 0.1);
+      this.ghost.ring(at, r - 0.2, r + 0.2, GHOST_LAVA, 0.75, 0.75);
+    } else if (s === SPELL_WIND) {
+      // Its path: from the target on, away from her, for the length it travels.
+      const len = (MAGIC.wind.speedCm * MAGIC.wind.ticks) / 100;
+      const dir = at.clone().sub(from);
+      const end = at.clone().addScaledVector(dir.normalize(), len).normalize().multiplyScalar(R);
+      this.ghost.ribbon(at, end, MAGIC.wind.radiusCm / 100, len + 1, 0.45);
     }
     void SPELL_COUNT;
     this.ghost.end();

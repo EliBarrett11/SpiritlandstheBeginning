@@ -133,6 +133,66 @@ const SHOTS = {
       });
     },
   },
+  // 15c: Spirit Bolt in flight / bursting, a Stinging Swarm, a Whirlwind among the Huts (each cast by village 0's
+  // Spiritcaller a few metres away; the frame is taken while the spell is still at work).
+  bolt: {
+    query: 'start=match&perf=0',
+    run: async (page) => {
+      await page.evaluate(() => {
+        const g = window.__game;
+        const c = g.spells.callerInfo(0);
+        g.setView({ dir: c.p, altitude: 18, heading: 30 });
+      });
+      await sleep(8000);
+      // The far end of her reach, so the bolt is in the air for a few ticks; the rules step by hand to the tick after
+      // it leaves her hand, then stop (setSpeed 0) so the frame catches it mid-flight.
+      await castNear(page, 6, 25, 0.5);
+      await page.evaluate(() => {
+        const g = window.__game;
+        g.village.setSpeed(0);
+        for (let k = 0; k < 120 && g.spells.magicLive().bolts === 0; k++) g.village.runTicks(1);
+        g.village.runTicks(1);
+      });
+      await sleep(6000);
+    },
+  },
+  swarm: {
+    query: 'start=match&perf=0',
+    run: async (page) => {
+      await page.evaluate(() => {
+        const g = window.__game;
+        const c = g.spells.callerInfo(0);
+        g.setView({ dir: c.p, altitude: 14, heading: 160 });
+      });
+      await sleep(8000);
+      // A software-GPU frame takes seconds, so the rules step by hand until the swarm is out, then 2 s more.
+      await castNear(page, 7, 8, -0.4);
+      await page.evaluate(() => {
+        const g = window.__game;
+        for (let k = 0; k < 120 && g.spells.magicLive().swarms === 0; k++) g.village.runTicks(1);
+        g.village.runTicks(20);
+      });
+      await sleep(8000);
+    },
+  },
+  whirlwind: {
+    query: 'start=match&perf=0',
+    run: async (page) => {
+      await page.evaluate(() => {
+        const g = window.__game;
+        const c = g.spells.callerInfo(0);
+        g.setView({ dir: c.p, altitude: 26, heading: 20 });
+      });
+      await sleep(8000);
+      await castNear(page, 8, 12, 0.6);
+      await page.evaluate(() => {
+        const g = window.__game;
+        for (let k = 0; k < 120 && g.spells.magicLive().winds === 0; k++) g.village.runTicks(1);
+        g.village.runTicks(30);
+      });
+      await sleep(8000);
+    },
+  },
   // 15a: the computer rival's village (village 1) after 8 minutes of play, and a Hard rival's wave at your village
   // after 9 minutes (the rules run ahead with runTicks: a software-GPU frame takes seconds).
   rival: {
