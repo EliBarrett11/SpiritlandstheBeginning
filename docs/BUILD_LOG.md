@@ -3,6 +3,18 @@
 Newest entry at the top.
 
 ---
+## Go-live fix: slow ticks when a building finishes (2026-12-16, cloud)
+
+The site build on main stopped twice on the measured rules-tick checks (tick10a/10b/12a: single ticks of 20-40 ms on GitHub's runner; they passed there at 13b). A profile of the slow ticks showed step 16b's territory rebuild (`buildZones` + `buildDockZones`, run whenever a building finishes) at about 9 ms, most of it working out each grid step's length again with a square root and new arrays. Each step's length is now kept once worked out (`edgeRun`, the grid never moves): the rebuild takes about half as long and gives the same areas (hash checked). Full CI=1 npm test: 405 passed, and the three measured tick checks pass on the cloud box too (worst ticks 9-10 ms, limit 16).
+
+| Part | Minutes |
+|---|---|
+| Reading CI logs | 5 |
+| Profiling | 15 |
+| Fix + tests | 10 |
+| Total | 30 |
+
+---
 ## Step 20: graphics settings for laptops (2026-12-16, cloud)
 
 **Why.** Elliott's brother's laptop (AMD built-in graphics chip, `gcn-5`, 2560 x 1271 canvas) ran the live game at **4 fps**: the graphics chip took **212 ms** a frame. It is about 25 times weaker than the RTX 4070 Ti Super and was drawing the full Ultra picture (1.5x pixels, 4x MSAA, a depth prepass + GTAO + denoise, bloom, three 2048 sun shadow cascades with 311 shadow draws, grass). The overlay's 10.4 ms "Game rules" was mostly the low frame rate (about 3 rules ticks a frame at 4 fps).

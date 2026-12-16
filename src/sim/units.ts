@@ -2197,6 +2197,12 @@ export class Units {
     this.buildDockZones();
   }
 
+  /** Each grid step's length, cm (index as graph.nList; 0 = not worked out yet). */
+  private edgeRunCache: Int32Array | null = null;
+  private get edgeRun(): Int32Array {
+    return (this.edgeRunCache ??= new Int32Array(this.graph.nList.length));
+  }
+
   /** Step 16b: the finished buildings standing when the areas were last worked out (ids), to notice a change. */
   private zoneKey = '';
   /** Step 16b, debug: villages whose old fixed area is open to building as well ('openLand'). */
@@ -2209,6 +2215,7 @@ export class Units {
    */
   private buildDockZones(): void {
     const g = this.graph;
+    const er = this.edgeRun;
     const dist = new Int16Array(g.count).fill(-1);
     const q: number[] = [];
     for (let p = 0; p < g.count; p++)
@@ -2226,7 +2233,12 @@ export class Units {
         if (dist[nb] >= 0) continue;
         const hn = this.heightAt(nb);
         if (hn < -PATHING.deepCm) continue;
-        const run = Math.max(1, Math.trunc((isqrt(dist2([g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]], [g.pos[nb * 3], g.pos[nb * 3 + 1], g.pos[nb * 3 + 2]])) * PLANET_RADIUS_M * 100) / R));
+        // (Each step's length in cm is worked out once and kept: the grid never moves.)
+        let run = er[k];
+        if (run === 0) {
+          run = Math.max(1, Math.trunc((isqrt(dist2([g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]], [g.pos[nb * 3], g.pos[nb * 3 + 1], g.pos[nb * 3 + 2]])) * PLANET_RADIUS_M * 100) / R));
+          er[k] = run;
+        }
         if (Math.trunc((Math.abs(hn - hp) * 1000) / run) > PATHING.maxGradePerMille) continue;
         dist[nb] = dist[p] + 1;
         this.dockZone[nb] = this.dockZone[p];
