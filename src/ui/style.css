@@ -198,6 +198,7 @@ canvas { display: block; touch-action: none; }
 .match-btn:hover { filter: brightness(1.18); }
 .match-btn.on { outline: 2px solid rgba(110, 230, 210, .65); outline-offset: 1px; }
 .match-go { margin: 1em auto .2em; display: block; font-size: 20px; padding: .5em 2.4em; }
+.match-row .match-go { margin: 0; font-size: inherit; padding: .45em 1.6em; font-weight: 600; }
 .match-hint { margin-top: 1em; font-size: 13px; opacity: .65; }
 .match-table { margin: .6em auto .4em; border-collapse: collapse; font-size: 15px; }
 .match-table th { padding: .2em .9em; font-weight: 600; letter-spacing: .04em; border-bottom: 1px solid rgba(234, 214, 174, .25); }

@@ -152,8 +152,10 @@ const SHOTS = {
       await page.evaluate(() => window.__game.village.runTicks(5200));
       await page.evaluate(() => {
         const g = window.__game;
+        // Her Spiritcaller may have fallen to the wave: then frame one of village 0's Huts.
         const c = g.spells.callerInfo(0);
-        g.setView({ dir: c.p, altitude: 70, heading: 0 });
+        const h = g.village.state().huts.find((x) => x.village === 0);
+        g.setView({ dir: c ? c.p : h.dir, altitude: 70, heading: 0 });
       });
     },
   },

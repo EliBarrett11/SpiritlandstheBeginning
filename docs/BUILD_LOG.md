@@ -4,6 +4,144 @@ Newest entry at the top.
 
 ---
 
+## Step 15a: the computer rival (2026-12-16, cloud)
+
+**Cloud queue, step 6 of 8** (branch `claude/15a-rival-ai`). It is built on the combat branch `claude/project-thread-hsiqty` (11a, commit d608e5e) with 14a to 14e merged in, so it has fights, sight, the tower and all six spells. Cloud container, no real GPU: tests, headless duels and software-GPU shots, **no speed run**.
+
+**What was built.**
+- **The rival (`src/ai/rival.ts`).**
+  - It plays a village through the same commands a player issues (`world.issue`), so a match with it replays and stays in lockstep like any other.
+  - Like the rules, it is pure: integers only, no randomness, no clocks. The new test checks `src/ai` against the same rules as `sim-purity`.
+  - **It plays fair.** It knows the map (where the villages are, as any player does). But it picks its targets only from what its tribe sees now (`World.vision`), it does not see disguised Shades, and its Spiritcaller casts only at what it sees.
+  - Each think (every 1–3 s by difficulty):
+    1. Keeps its spells charging and a few Kin praying at the Spirit Circle.
+    2. **Builds:** a Hut when the village is nearly full, otherwise the next lodge of its plan, then (Normal and Hard) a Watch Tower on the side facing you, then more Huts. Plots go in square rings round the village, through the rules' own placement check.
+    3. **Trains** warriors at finished lodges until about 25 / 35 / 45 % of its people are warriors, by its mix. It always keeps 6 Kin working.
+    4. **Defends:** warriors at home go at enemy warriors (or your Spiritcaller) seen within 45 m of the village.
+    5. **Attacks in waves:** once the wave time has come and enough warriors stand at home, they set out and the Spiritcaller goes along. At your village they attack the buildings they see (fights with people start on their own, from 11a); when nothing is left to see there, they go home.
+    6. **Casts:** Sinking Mire under a knot of three or more of your warriors near her, Earthshake on one of your buildings she sees. Never with its own people or buildings in the way.
+  - **The march.** Paths are searched to about 150 m, and beyond that units walk straight, so the first waves stuck on hills or walked into deep water. Now each wave works out one land route at the start: a breadth-first search over the grid, no deeper than wading and no steeper than climbing (1 to 6 ms on the cloud machine, five seeds). The wave marches it stop by stop, 60 m at a time. A leg that gets nowhere tries a way round (sideways 30 m, then 60 m).
+
+  | | Easy | Normal | Hard |
+  |---|---|---|---|
+  | thinks every | 3 s | 2 s | 1 s |
+  | first wave | 12 min | 8 min | 5 min |
+  | then every | 6 min | 5 min | 4 min |
+  | wave size | 4 (+2 a wave, max 20) | 6 (+2, max 20) | 8 (+2, max 24) |
+  | lodges | Shieldbearer | + Emberthrower | + Truthsinger |
+  | warriors | 25 % | 35 % | 45 % |
+  | Watch Tower | no | yes | yes |
+  | spells | Sinking Mire | + Earthshake | + Earthshake |
+
+- **In the game (`src/main.ts`).**
+  - In a match the rival plays village 1. It starts like yours: 3 Huts, 12 Kin, 5 wood, its Spiritcaller. The other stand-ins live in villages 2 and 3, so the 400 are still there.
+  - `?ai=easy|normal|hard` (Normal by default), `?rival=off` for none, `?rival=2` for another village.
+  - Budget part `Rival` (target 0.3 ms a tick).
+- **Headless duels (`src/ai/duel.ts`, `npm run ai:duel`).**
+  - Two rivals play a match with no drawing, as fast as the machine runs it: about 20 s for 30 minutes of play.
+  - `SEEDS=1-10 MINUTES=30 LEVELS=normal,normal npm run ai:duel` prints a line a duel and writes `docs/perf/ai-duel.json`.
+
+**Duels** (30 minutes each, seeds 1–10, Normal against Normal): **side 0 ahead 4, side 1 ahead 6**, none even. Three were routs (seeds 4, 7, 8: one side down to 0–2 people), the rest hard fights (about 45–120 deaths a side). Hard against Easy: Hard wins in either seat (seeds 3 and 4); Easy is left with no people.
+
+**Tests.**
+- New `test/rival15a.test.ts` (5):
+  - `src/ai` is pure;
+  - in its first 5 minutes it prays, charges, places buildings and trains;
+  - it finds a land route to its foe with stops about 60 m apart, fast;
+  - a duel replays to the same checksum;
+  - Hard beats Easy in a 25-minute duel from either seat.
+- After the merge, the 11a, 14a–14e and purity tests pass on this branch.
+- Full `npm test` with `CI=1` (11a, 14a-14e merged in): 45 files, 326 tests, then the 3 timed files: all pass.
+
+**Perf.** Not run (no real GPU). The rival's own cost is small (a think is a few list scans). Each wave start runs the route search once (1 to 6 ms here, every few minutes). Elliott: F3 with `Rival` in the budget list during a long match.
+
+**Shots** (`docs/shots/step-15a/`, software GPU, 1280 × 720):
+- `docs/shots/step-15a/rival.png`: a Hard rival's village after about 8 minutes of play on its own (night): many Huts, lodges and a Watch Tower facing its foe.
+- `docs/shots/step-15a/rival-wave.png`: the player's village (left alone) after a Hard rival's waves: Huts burnt, health bars, Earthshake craters and warriors still in it. The player's Spiritcaller had fallen, so the shot frames a Hut instead (the first try failed on that).
+
+**Notes for Elliott.**
+- Everything to tune is in the `RIVAL` table at the top of `src/ai/rival.ts`.
+- The rival does not use Shades, Wanderers, the land-shaping spells, or the Dock / Balloon yet.
+- It attacks only the player it is set against (village 0). Four-tribe matches would give each rival its own foe.
+- Win and lose come in 15b; until then a match just goes on.
+- `GAME_STEP` is `15a`.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 20 | 60 | 20 | 35 | 40 | 175 |
+
+- Wasted time: the first waves stalled (long paths give up beyond 150 m); finding that and building the land route took most of the fixing time.
+
+## Step 14e: Earthshake and Sinking Mire (2026-12-16, cloud)
+
+**Cloud queue, step 5 of 8** (branch `claude/14e-earthshake-and-mire`, on top of 14d). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Their icons were already in the U2 spell sheet.
+
+**Added on Elliott's ask (2026-12-16): the Spiritcaller's pace.** She now always moves at the Kin's jog (3.3 m/s, was 1.2 m/s for trips under 25 m) but never plays a run: `topSpeed` returns `UNIT_RULES.callerWalk` (now the Kin jog) for her, `spiritClip` gives her the brisk walk at any speed, and `caller.ts` plays her walk at most 1.7x its natural pace (CALLER_MAX_RATE) so it reads as a long stride, not a shuffle; the rest is a slight glide. Tests: `caller.test.ts` (new: a short trip at the jog), `peopleClips13b.test.ts` (brisk, not run, at 3.3 m/s).
+
+**What was built.**
+- **Rules (`src/sim/spells.ts`, `src/sim/units.ts`).** Two new spells, chargeable from the start like the others: `SPELL_QUAKE` = 4 and `SPELL_MIRE` = 5 (`SPELL_COUNT` is now 6).
+
+  | | Earthshake | Sinking Mire |
+  |---|---|---|
+  | cost a charge | 400 mana | 250 mana |
+  | charges held | 2 | 3 |
+  | range | 30 m | 25 m |
+  | cast | 3 s | 1.5 s |
+  | area | 14 m round | 7 m round |
+
+  - **Earthshake** (`LAND.quake`).
+    - Every grid point in the circle jumps up or down by a fixed hash of the point and the cast: up to 1.6 m at the middle, nothing at the edge. Mostly small, sometimes a big step, so you get lumps and cracks. There is no randomness, so it stays in lockstep.
+    - The shaking ripples out from the middle over 4 s.
+    - What it does comes from the rules that were already there:
+      - buildings whose plot moves more than 50 cm are wrecked;
+      - trees on ground that turns steep, or sinks under water, topple;
+      - paths are worked out again.
+    - Everyone standing within **18 m** is knocked off their feet at once, friend and foe. They drop what they were doing and get up after the usual time (`SpellHost.quake`).
+  - **Sinking Mire** (`LAND.mire`).
+    - Live mud on every land point in the circle for **3 minutes** (`Spells.mire`, `mirePts`, in the checksum). The ground sinks into a shallow 35 cm bowl.
+    - Anyone, friend or foe, who ends a tick on a live point is swallowed (it drowns, no body), and that point's mud is spent. So a patch takes a few victims, and the gaps let the rest through.
+    - The mud dries up after 3 minutes.
+- **Drawing.**
+  - The mire is the blue channel of the volcanic ground map (`volcanic.ts`). The terrain shader draws it as black-brown wet mud with a glossy sheen and darker pools (`terrainMaterial.ts`). It is also re-painted where mud was spent.
+  - The quake throws up thick dust from the cracks (`spellView.ts`). The mire bubbles with low dark puffs. Each spell has its own landing ring and sea re-bake radius.
+- **Interface.**
+  - **T** and **Y** are Earthshake and Sinking Mire while your Spiritcaller is selected, next to Q W E R. The clock keys T and Y step aside while she is selected. Her debug tribe switch moved to Shift+T.
+  - Icons come from the U2 sheet (`spells-64.png`, places 7 and 8). Tooltips give cost, range and effect.
+  - Targeting ghosts: Earthshake shows the shaken circle plus a fainter ring where people fall; the mire shows its patch.
+
+**Tests.**
+- New `test/spells14e.test.ts` (5):
+  - the table, and charging;
+  - Earthshake makes lumpy ground (more than half the points move, the biggest step is over 50 cm and under 1.6 m), wrecks a Hut, knocks down everyone near, and they get up again;
+  - Sinking Mire swallows a Kin standing on it, spends that patch, stays above sea level and dries up after 3 minutes;
+  - a cast by order spends a charge and lands;
+  - two runs give the same checksums.
+- Ran while working: `spells14e`, `spells12a`, `tick12a`, `sim-purity`: all pass.
+- Full `npm test` with `CI=1` (after merging 14d and the Spiritcaller pace): 43 files, 312 tests, then the 3 timed files: all pass.
+
+**Perf.** Not run (no real GPU). New per-frame work: a few mud puffs while a mire lives. The mire paint rides on the volcanic map's repaint (only when it changes). Elliott: F3 while casting both near your village is the check.
+
+**Shots** (`docs/shots/step-14e/`, software GPU, 1280 × 720):
+- `docs/shots/step-14e/quake.png`: an Earthshake just cast on a Hut at mid zoom; the Hut is scorched and broken, dust and the turquoise cast glow on the ground.
+- `docs/shots/step-14e/mire.png`: a Sinking Mire beside the Spiritcaller; the mud pools show as dark wet patches on the right. On the software GPU they read weakly. Elliott: check that they are easy to see on the real GPU.
+- The first shot run showed a page error: the spell view's per-spell redo timings only had room for 4 spells, so an Earthshake or Mire threw mid-frame. Fixed (sized by `SPELL_COUNT`) and the shots re-taken with no errors.
+
+**Notes for Elliott.**
+- Numbers to tune are in `SPELLS` and `LAND.quake` / `LAND.mire` (`src/sim/spells.ts`).
+- Friendly fire is on for both, as for every spell.
+- The quake does not cause fire or flooding yet (the step 12 plan had fissures and flooding as extras). Say if you want them.
+- `GAME_STEP` is `14e`.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 15 | 45 | 10 | 45 | 15 | 130 |
+
+- Wasted time: one shot run (about 10 min) was thrown away after it showed the redo-timing error.
+
 ## Step 14d: the Watch Tower (2026-12-16, cloud)
 
 **Cloud queue, step 4 of 8** (branch `claude/14d-watch-tower`, on top of 14c). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. **Its look needs your eye** (F3 and a close look at the model).
