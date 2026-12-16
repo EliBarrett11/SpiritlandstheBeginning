@@ -4,6 +4,64 @@ Newest entry at the top.
 
 ---
 
+## Step 16b: towards a full match against the computer (2026-12-16, cloud)
+
+**Branch `claude/16b-match-ai`**: 16a (vessels) merged into the spell book branch (all 35 spells), then this step. Cloud container, no real GPU: tests and AI-vs-AI duels, no screenshots, **no speed run** (Elliott: F3 on his PC).
+
+**What was built.**
+- **Spiritcaller death timer.** Her first return takes 20 s; each later death doubles it (40 s, 80 s, 160 s ...) up to 10 min 40 s (`COMBAT.callerBack` 200 ticks, `callerBackMax` 6400). The count is per village and in the checksum. The existing chip shows "Spiritcaller returns in N s". So killing her repeatedly buys long windows to go for her Kin and warriors.
+- **Territory (Elliott's rule).** No fixed village radius any more. A village may build about 40 m round its Spirit Circle to begin with (`BUILD.circleSteps` 14 grid steps), and every **finished** building adds about 20 m round itself (`areaSteps` 7), so a base grows as long as its buildings stay close together; a destroyed building takes its land back. A **Watch Tower** may be placed up to about 45 m beyond the area (`towerSteps` 15), so it can start a new base: once it is finished, buildings go round it and each of those grows that base in turn. Water and other villages' land are never claimed. Docks use the same grown area. The area is rebuilt only when the set of finished buildings changes (checked once a second).
+- **Watch Towers can be destroyed** (900 health), so outposts can be taken out.
+- **The rival AI, rewritten** (`src/ai/rival.ts`; same API, Easy / Normal / Hard):
+  - *Develops its base*: Huts when housing is full, its lodges, prayers for mana, warriors trained from the lodge nearest the front.
+  - *Outposts and forward bases* (Normal, Hard): Watch Towers placed out along its way to the foe or off to the side; the forward base gets a lodge and a Hut; Huts spread over all bases.
+  - *Army*: enough warriors for a share of its people, more when it has seen a big enemy army; defends whichever base is attacked worst (recalling a wave when home is in real danger).
+  - *Waves*: gather at the forward base, march as one body along a land route a crowd can walk, fight what they meet, raze towers and lodges before Huts, hunt down the last Kin; fall back when badly outnumbered; walk round Sinking Mire it can see; go straight for the enemy Spiritcaller when she comes close to cast.
+  - *Over water*: when no land route a crowd can walk exists (seen on 2 of the 6 test maps, where the only way is a strait too deep for a crowd), Normal and Hard build a **Balloon Hut**, make balloons (up to 6 / 8), and fly their waves over two to a balloon to dry ground near the enemy village. Hard and Normal send their Spiritcaller along in the first balloon when she is healthy; there she follows the wave, and Spirit Steps home when the wave is gone.
+  - *Spiritcaller*: kept a little behind the wave; pulled back (Spirit Step if charged) when hurt or when enemy warriors outnumber her guards.
+  - *Spells*: chooses which spells to charge from the state of the game (minutes played, armies seen, the enemy Spiritcaller and her deaths, Wanderers), and casts the best one: harm spells on enemy knots (never where its own people stand), Sky Spear on her rival first, Hush, building spells when none of its own are near, War Fever / Mending Rain / Spirit Haven / Spirit Ward when its fighters are in a fight, Swift Wind for a marching wave, Call of Kin on Wanderers.
+- **Debug:** `openLand` command (old wide build area for a village; used by a few tests). Shots hook `__game.match.rival()` (its towers, balloons, flights).
+
+**Duels (headless, `npm run ai:duel`, 6 maps x 40 min).**
+
+| Pairing | Result |
+|---|---|
+| Hard (seat 0) vs Easy | Hard ahead on all 6; won outright on maps 3 and 4 (22, 23 min); Easy left with 0-1 Kin on 3 more |
+| Easy vs Hard (seat 1) | Hard ahead on all 6; won outright on maps 4 and 5 (40, 31 min) |
+| Normal vs Normal | 4-2 by seat 0 / seat 1 (maps differ), no runaway |
+
+**Tests.**
+- New in `test/match16b.test.ts`: the death timer doubles to the cap; a finished building at the edge grows the area and losing it shrinks it back; a tower may stand where a Hut can't and starts a base; **Hard starts outposts, casts several kinds of spell and wins against Easy (map 3)**; **with no walkable way, Hard builds a Balloon Hut and flies its warriors over (map 5)**.
+- `rival15a` "Hard beats Easy" now runs 30 minutes (Hard builds up longer before its first raid on map 4); `huts9b`, `spells12a` and `tick10a` turn on `openLand` because their scenes need the old wide area.
+- Full `CI=1 npm test`: **401 of 403 pass**; the 2 misses were the 4 ms rules-speed tests (tick10a, tick12a) with everything running at once. Run alone, both pass (tick10a needed `openLand`, fixed).
+
+**Screenshots.** Skipped this step (Elliott checks visuals on his PC). Two set-ups are ready if wanted: `STEP=step-16b ONLY=rival-outpost,rival-flight npm run shots:queue`.
+
+**Perf.** Not measured (cloud). The territory rebuild is a grid search run only when finished buildings change; the rival thinks every 1-3 s. Please check F3 in a Hard match.
+
+**Notes for Elliott.**
+- **Values to try:** start area ~40 m, ~20 m per finished building, towers up to ~45 m out; death timer 20 s doubling to 10 min 40 s; tower health 900.
+- **Sinking Mire is very strong** against a crowd (each patch of mud swallows one person): an Easy rival's Mire once took 60 of Hard's warriors standing in a crowd. The AI now walks round mud it sees and charges her Spiritcaller, but you may want Mire weaker.
+- **Crowds can shove each other into deep water** (the 7c rule, kept). A wave squeezing through a strait nearly at the wading limit lost many that way, which is why the AI now flies over instead.
+- Empty balloons left on the enemy side fall apart after 3 minutes (the AI makes new ones); the enemy can steal them.
+- Easy never builds outposts or balloons; on a map with no walkable way it cannot attack at all.
+
+**Time report.**
+
+| Phase | Minutes |
+|---|---|
+| Reading / planning | 30 |
+| Coding (timer, territory, AI, balloons) | 190 |
+| Tests | 35 |
+| AI duels and tuning | 150 |
+| Shots (stopped) | 10 |
+| Fixing | 45 |
+| **Total** | **460** |
+
+Wasted time: several tuning rounds went into waves that seemed to stall, before the probe showed that the only land way on two maps was a strait a crowd cannot walk (they either stuck or were shoved under); after that the balloon ferry fixed it. An attempt to stop crowds shoving people into deep water was dropped because it changes the 7c rule its test protects.
+
+---
+
 ## Step 16a: the Dock, the Balloon Hut, canoes and balloons (2026-12-16, cloud)
 
 **Branch `claude/project-thread-jay2eu`**, on top of 15c (all queue steps and combat 11a merged in). Cloud container, no real GPU: tests and 3 software-GPU shots, **no speed run** (Elliott: F3 on his PC).
