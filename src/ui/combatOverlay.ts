@@ -45,6 +45,8 @@ export class CombatOverlay {
   /** Places pinged lately (5 s each). */
   private readonly recent: Ping[] = [];
   ms = 0;
+  /** Step 17b: Alt held: every unit's and building's bar, not only the hurt and the selected. */
+  allBars = false;
 
   constructor(private readonly src: OverlaySources) {
     Object.assign(this.canvas.style, { position: 'fixed', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '5' });
@@ -86,11 +88,11 @@ export class CombatOverlay {
       const max = this.src.hpMax(u);
       const isSel = sel.has(u.id);
       // Hurt (or selected); and a fresh hit on one of yours off screen pings.
-      if (u.hp >= max && !isSel && T - u.hurt > 30) continue;
+      if (u.hp >= max && !isSel && T - u.hurt > 30 && !this.allBars) continue;
       if (!this.src.headOf(u.id, head)) continue;
       const s = proj(head);
       if (u.village === me && u.hurt >= 0 && T - u.hurt < 2 && !s.on) this.ping(head, now);
-      if (!s.on || s.d > 160 || (u.hp >= max && !isSel)) continue;
+      if (!s.on || s.d > (this.allBars ? 260 : 160) || (u.hp >= max && !isSel && !this.allBars)) continue;
       const w = Math.max(18, Math.min(44, 1400 / s.d));
       this.bar(s.x, s.y - w * 0.5, w, Math.max(0, u.hp) / max, TRIBE_BAR[this.src.shownTribe(u) & 3]);
     }
@@ -99,7 +101,7 @@ export class CombatOverlay {
     for (const b of this.src.buildings()) {
       if (b.state === 4 || b.progress <= 0) continue;
       const hit = hurtB.get(b.id) ?? -1;
-      if (b.health >= 1000 && b.fire === 0 && b.id !== selB) continue;
+      if (b.health >= 1000 && b.fire === 0 && b.id !== selB && !this.allBars) continue;
       const top = this.src.buildingTop(b, head);
       const s = proj(top);
       const mine = this.src.villageOf(b) === me;

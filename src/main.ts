@@ -19,6 +19,7 @@ import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighti
 import { FireLights, FireShadow, type FireSource } from './render/fireLight';
 import { CombatFx } from './render/combatFx';
 import { CombatOverlay } from './ui/combatOverlay';
+import { MapMarkers } from './ui/mapMarkers';
 import { CampfireFx } from './render/campfireFx';
 import { fogU, PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
@@ -528,6 +529,51 @@ async function boot(): Promise<void> {
     buildingHurt: () => world.units.buildingHurt,
   });
   if (viewMode || unitView) combatUi.canvas.style.display = 'none';
+  // Step 17b: unit markers and building badges for reading the map at any zoom; the enemy Spiritcaller always marked.
+  budget.register('Map markers', 0.5);
+  const markerTop = new THREE.Vector3();
+  const mapMarkers = new MapMarkers({
+    people: () => kin.screenPositions(cam.camera, innerWidth, innerHeight),
+    callers: () => callers.screenPositions(cam.camera, innerWidth, innerHeight),
+    look: (id) => {
+      const u = world.units.byId(id);
+      if (!u) return null;
+      const mine = u.village === PLAYER_VILLAGE;
+      if (u.role === ROLE_WANDERER) return { tribe: -1, role: 0, mine: false, caller: false };
+      // A disguised enemy Shade shows as a Kin of the tribe it imitates (until selected).
+      if (u.role === ROLE_SHADE && u.disguisedAs >= 0 && !mine && !kin.selected.has(u.id)) return { tribe: u.disguisedAs, role: 0, mine: u.disguisedAs === PLAYER_VILLAGE % 4, caller: false };
+      return { tribe: u.tribe, role: u.type === CALLER ? 0 : u.role, mine, caller: u.type === CALLER };
+    },
+    selected: () => kin.selected,
+    buildings: (each) => {
+      const tribe = PLAYER_VILLAGE % 4;
+      const g = world.units.graph;
+      for (const b of world.buildings.list) {
+        if (b.state === 4 || b.progress <= 0) continue;
+        const v = world.units.villageOfSite(b);
+        if (fogMap && v !== PLAYER_VILLAGE && !world.vision.knows(tribe, g.idOf[b.face][pointIndex(b.i, b.j)])) continue;
+        const d = hutFrame(b).dir;
+        markerTop.set(d[0], d[1], d[2]).normalize();
+        markerTop.multiplyScalar(R + heightField.groundDir(markerTop.x, markerTop.y, markerTop.z) + (b.type === HUT ? 4.6 : b.type === TOWER ? 9 : 6));
+        each(markerTop, v < 0 ? -1 : v % 4, b.type, b.progress >= PROGRESS_FULL, v === PLAYER_VILLAGE);
+      }
+    },
+  });
+  if (viewMode || unitView) mapMarkers.canvas.style.display = 'none';
+  // Step 17b: hold Alt to see every unit's and building's health bar.
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Alt') {
+      e.preventDefault();
+      combatUi.allBars = true;
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'Alt') {
+      e.preventDefault();
+      combatUi.allBars = false;
+    }
+  });
+  window.addEventListener('blur', () => (combatUi.allBars = false));
   // Step 12a: casting (the spell bar, aiming, the ghosts) and how the spells look.
   const spellGhost = new SpellGhost((x, y, z) => heightField.groundDir(x, y, z));
   scene.add(spellGhost.mesh);
@@ -2165,6 +2211,8 @@ async function boot(): Promise<void> {
     if (!viewMode && !unitView) {
       combatUi.update(cam.camera, now / 1000);
       budget.report('Health bars', combatUi.ms);
+      mapMarkers.update(cam.camera, now / 1000);
+      budget.report('Map markers', mapMarkers.ms);
     }
     budget.register('Mist', 0.3);
     budget.measure('Mist', () => {
