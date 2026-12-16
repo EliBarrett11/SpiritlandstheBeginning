@@ -287,6 +287,36 @@ export class PathFinder {
     return (dh < 0 ? -dh : dh) * 1000 > PATHING.maxGradePerMille * this.stepCm[k];
   }
 
+  /**
+   * Step 17a: whether a straight walk from point a to point b stays on walkable ground: a greedy walk over the grid
+   * (each step to the neighbour nearest b) that meets no blocked point, cut step, too-steep step or wading (a straight
+   * cut never wades where the path kept dry), and gets there within maxSteps. Used to straighten paths.
+   */
+  clearLine(a: number, b: number, maxSteps: number): boolean {
+    const g = this.g, P = g.pos, B = this.blocked;
+    const bx = P[b * 3], by = P[b * 3 + 1], bz = P[b * 3 + 2];
+    let p = a;
+    for (let n = 0; n < maxSteps; n++) {
+      if (p === b) return true;
+      let best = -1, bk = -1, bd = Infinity;
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+        const q = g.nList[k];
+        const x = P[q * 3] - bx, y = P[q * 3 + 1] - by, z = P[q * 3 + 2] - bz;
+        const d = x * x + y * y + z * z;
+        if (d < bd || (d === bd && q < best)) {
+          bd = d;
+          best = q;
+          bk = k;
+        }
+      }
+      if (best < 0) return false;
+      if ((B[best] && best !== b) || this.edgeBlocked[bk] || this.steep(p, best, bk)) return false;
+      if (this.heightAt(best) < 0 && this.heightAt(p) >= 0) return false;
+      p = best;
+    }
+    return p === b;
+  }
+
   /** A search from `starts` to `goal` (both point ids), served over the next ticks. */
   request(goal: number, starts: readonly number[], maxPoints: number = PATHING.maxPoints): Search {
     const s = new Search(this.nextId++, goal, Array.from(new Set(starts)).sort((a, b) => a - b), maxPoints, null as unknown as Workspace);

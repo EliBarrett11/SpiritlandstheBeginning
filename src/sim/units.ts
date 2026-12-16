@@ -43,7 +43,7 @@ import type { BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
-import { BUILD, COMBAT, ECONOMY, PATHING, WAR } from './economy';
+import { BUILD, COMBAT, ECONOMY, FORMATION, PATHING, WAR } from './economy';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
@@ -221,11 +221,11 @@ export const UNIT_RULES = {
   leisureMm: 87,
   /** Body radius 0.3 m. */
   bodyR: unitsFromCm(30),
-  /** Speed change per tick (full speed in 0.4 s). */
-  accel: unitsFromCm(7),
-  /** Most the heading turns in a tick: 20 degrees (180 degrees in 0.9 s). cos, sin x Q. */
-  turnCos: 962,
-  turnSin: 350,
+  /** Speed change per tick (step 17a: from 7 cm; a jog is reached in 0.3 s, so orders feel snappy). */
+  accel: unitsFromCm(10),
+  /** Most the heading turns in a tick: step 17a, 30 degrees (180 degrees in 0.6 s; was 20). cos, sin x Q. */
+  turnCos: 887,
+  turnSin: 512,
   /** Extra room kept round other bodies, and round obstacles, when steering. */
   personalSpace: unitsFromCm(30),
   obstacleSpace: unitsFromCm(35),
@@ -334,7 +334,7 @@ export type UnitCommand =
   /** Step 7d: the village's Spiritcaller, 8 m from its centre. */
   | { readonly kind: 'spawnCaller'; readonly village: number }
   /** Sends units to a point (integer sphere position); they jog there and arrive as a loose cluster round it. */
-  | { readonly kind: 'moveUnits'; readonly ids: readonly number[]; readonly target: readonly [number, number, number]; readonly queue?: boolean }
+  | { readonly kind: 'moveUnits'; readonly ids: readonly number[]; readonly target: readonly [number, number, number]; readonly queue?: boolean; readonly lineEnd?: readonly [number, number, number] }
   /**
    * Step 9a: Chop a tree (its index in the tree list). A group spreads over the trees round it, 2 per tree; each cuts
    * logs, carries them to its village's woodpile and goes on until no tree with room is near. queue: after the
@@ -538,6 +538,9 @@ export interface Unit {
   /** A path (grid point ids, the goal last) and the next one to reach; null: straight to the target. */
   path: number[] | null;
   pathI: number;
+  /** Step 17a: the path and path index last straightened from (a cache: straightening runs once per point passed). */
+  losPath?: number[] | null;
+  losAt?: number;
   /** Waiting for a search (stands meanwhile); the point it searched from, or (from the woodpile) the tree point to reverse to. */
   pend: Search | null;
   pendRev: number;
@@ -2458,10 +2461,13 @@ export class Units {
         const t = onSphere(cmd.target);
         const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE);
         // Step 10b: a group with warriors in it ends in a formation (Shieldbearers in front), facing the way it moved.
-        if (us.some(isWarrior)) {
-          this.formationMove(us, t, !!cmd.queue, ORDER_MOVE);
+        // Step 17a: a right-drag gives the front line (target = its middle, lineEnd = one end): any group lines up on it.
+        if (us.some(isWarrior) || (cmd.lineEnd && us.length > 1)) {
+          this.formationMove(us, t, !!cmd.queue, ORDER_MOVE, cmd.lineEnd ? onSphere(cmd.lineEnd) : null);
           break;
         }
+        // Step 17a: a close-knit group sent further than it is wide keeps its shape (each to its own place in it).
+        if (us.length > 1 && !cmd.queue && this.keepShape(us, t)) break;
         // Nearest unit takes the nearest place (fewer crossings), ties by id.
         us.sort((a, b) => dist2(a.p, t) - dist2(b.p, t) || a.id - b.id);
         const e = this.basis(t);
@@ -4597,7 +4603,51 @@ export class Units {
    * Emberthrowers, Truthsingers and Shades (any Kin with them at the back). Each row takes its units left to right by
    * where they stand across the way, so few paths cross. `order` is ORDER_MOVE, or ORDER_AMOVE for the warriors.
    */
-  private formationMove(us: Unit[], t: V, queue: boolean, order: number): void {
+  /**
+   * Step 17a: a group whose people all stand within FORMATION.keepM of their middle, sent further than that, keeps
+   * its shape: each goes to its own offset from the target (a blocked one to the nearest free place). False when the
+   * group is too spread out (the caller packs it round the target instead).
+   */
+  private keepShape(us: Unit[], t: V): boolean {
+    const n = us.length;
+    let cx = 0, cy = 0, cz = 0;
+    for (const u of us) {
+      cx += u.p[0];
+      cy += u.p[1];
+      cz += u.p[2];
+    }
+    const c = onSphere([Math.trunc(cx / n), Math.trunc(cy / n), Math.trunc(cz / n)]);
+    const keep = unitsFromCm(FORMATION.keepM * 100);
+    let spread = 0;
+    for (const u of us) spread = Math.max(spread, dist2(u.p, c));
+    if (spread > keep * keep || dist2(c, t) < spread * 4) return false;
+    const sorted = [...us].sort((a, b) => a.id - b.id);
+    let start = this.pointOf(t);
+    const started: Unit[] = [];
+    for (const u of sorted) {
+      let q = onSphere([t[0] + u.p[0] - c[0], t[1] + u.p[1] - c[1], t[2] + u.p[2] - c[2]]);
+      let pt = this.graph.nearest(q, start);
+      start = pt;
+      if (!this.free(q, pt, 0, true)) {
+        const e = this.basis(q);
+        for (const [x, y] of Units.hexSlots(12, unitsFromCm(90))) {
+          const q2 = this.offset(q, e, x, y);
+          const p2 = this.graph.nearest(q2, pt);
+          if (this.free(q2, p2, 0, true)) {
+            q = q2;
+            pt = p2;
+            break;
+          }
+        }
+      }
+      this.startMove(u, q);
+      started.push(u);
+    }
+    this.groupPath(started, t);
+    return true;
+  }
+
+  private formationMove(us: Unit[], t: V, queue: boolean, order: number, lineEnd: V | null = null): void {
     const n = us.length;
     let cx = 0, cy = 0, cz = 0;
     for (const u of us) {
@@ -4609,10 +4659,24 @@ export class Units {
     let dir = scaleTo(tangent([t[0] - c[0], t[1] - c[1], t[2] - c[2]], t), Q);
     if (len(dir) < Q / 2) dir = scaleTo(tangent(us[0].h, t), Q);
     if (len(dir) < Q / 2) dir = this.basis(t)[0];
-    const side = scaleTo(crossR(t, dir), Q);
+    let side = scaleTo(crossR(t, dir), Q);
+    const colU0 = unitsFromCm(WAR.colCm);
+    let lineCols = 0;
+    if (lineEnd) {
+      // Step 17a: the drawn front line: its direction is the side, the front faces away from where the group stands.
+      const along = tangent([lineEnd[0] - t[0], lineEnd[1] - t[1], lineEnd[2] - t[2]], t);
+      if (len(along) * 2 >= colU0) {
+        side = scaleTo(along, Q);
+        let d2 = scaleTo(crossR(side, t), Q);
+        if (dot(d2, [t[0] - c[0], t[1] - c[1], t[2] - c[2]]) < 0) d2 = [-d2[0], -d2[1], -d2[2]];
+        dir = d2;
+        side = scaleTo(crossR(t, dir), Q);
+        lineCols = Math.trunc((len(along) * 2) / colU0) + 1;
+      }
+    }
     const rank = (u: Unit): number => (isWarrior(u) ? u.role : 9);
     const sorted = [...us].sort((a, b) => rank(a) - rank(b) || a.id - b.id);
-    const cols = Math.min(n, Math.max(3, isqrt(2 * n - 1) + 1));
+    const cols = lineCols ? Math.max(1, Math.min(n, lineCols)) : Math.min(n, Math.max(3, isqrt(2 * n - 1) + 1));
     const rows = Math.trunc((n + cols - 1) / cols);
     const colU = unitsFromCm(WAR.colCm), rowU = unitsFromCm(WAR.rowCm), jit = unitsFromCm(WAR.jitterCm);
     const lat = (u: Unit): number => dot([u.p[0] - t[0], u.p[1] - t[1], u.p[2] - t[2]], side);
@@ -6001,6 +6065,19 @@ export class Units {
       u.best = 1 << 30;
       u.stuck = 0;
     }
+    // Step 17a: straightened: aim at the furthest of the next few path points that a straight walk reaches.
+    if ((u.losPath !== path || u.losAt !== u.pathI) && u.pathI < path.length - 1) {
+      const look = Math.min(PATHING.lookAhead, path.length - 1 - u.pathI);
+      for (let k = look; k >= 1; k--)
+        if (this.paths.clearLine(u.point, path[u.pathI + k], 2 * k + 3)) {
+          u.pathI += k;
+          u.best = 1 << 30;
+          u.stuck = 0;
+          break;
+        }
+      u.losPath = path;
+      u.losAt = u.pathI;
+    }
     // The last point: once the target itself is nearer than it, go straight for the target.
     if (u.pathI >= path.length || (u.pathI === path.length - 1 && dist2(u.p, u.target) < pass * pass * 4)) {
       u.path = null;
@@ -6080,7 +6157,13 @@ export class Units {
       const moving = u.order === ORDER_MOVE || u.order === ORDER_TASK || (u.order === ORDER_ACT && !u.acting) || (life && u.walking) || chopWalk || warWalk;
       // Step 9a: waiting for its path (a tick or two): it stands.
       if (moving && u.pend) {
-        /* stands */
+        // Step 17a: an order answers at once: while its path is worked out (a big group's can take a few ticks), it
+        // sets off straight towards the target (the walk never steps into deep water; the path takes over when ready).
+        const to = tangent([u.target[0] - u.p[0], u.target[1] - u.p[1], u.target[2] - u.p[2]], u.p);
+        if ((u.order === ORDER_MOVE || u.order === ORDER_AMOVE) && len(to) > RU.arriveNear) {
+          goal = scaleTo(to, Q);
+          want = this.topSpeed(u);
+        }
       } else if (moving && u.path && this.followPath(u)) {
         const to = tangent([this.aim[0] - u.p[0], this.aim[1] - u.p[1], this.aim[2] - u.p[2]], u.p);
         const d = len(to);

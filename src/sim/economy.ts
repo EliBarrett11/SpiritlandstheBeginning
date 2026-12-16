@@ -63,6 +63,8 @@ export const PATHING = {
   passCm: 160,
   /** A wading step costs this many times a dry one, x100 (60 % speed). */
   wadeCostPct: 167,
+  /** Step 17a: paths are straightened: a walker aims at the furthest of this many path points ahead in a clear line. */
+  lookAhead: 8,
 } as const;
 
 /**
@@ -309,4 +311,10 @@ export const COMBAT = {
   setFireTicks: 60,
   /** A dead body stays this long. */
   bodyTicks: 200,
+} as const;
+
+/** Step 17a: group moves. */
+export const FORMATION = {
+  /** A group whose people all stand within this many metres of its middle keeps its shape when sent further. */
+  keepM: 12,
 } as const;
