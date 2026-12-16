@@ -166,7 +166,8 @@ export function spiritClip(s: SpiritState): PeopleClip {
   if (s.state === 'drowned') return 'drown';
   if (s.state === 'down') return 'knocked-down';
   if (s.wading && s.speed > 0.1) return 'wade';
-  if (s.speed > 0.3) return s.speed > 1.9 ? 'run' : s.speed < BRISK_FROM ? 'walk' : 'brisk';
+  // 14e: she never runs; at the Kin's jog she keeps her brisk walk (caller.ts caps its playback rate).
+  if (s.speed > 0.3) return s.speed < BRISK_FROM ? 'walk' : 'brisk';
   if (s.act === 'prayer') return 'pray';
   if (s.act) return 'point';
   return 'spirit-stand';
