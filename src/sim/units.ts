@@ -5351,6 +5351,12 @@ export class Units {
   private nextBall = 1;
   /** Spiritcallers coming back: village and tick. */
   private readonly callerBack: { village: number; at: number }[] = [];
+
+  /** Step 15b: ticks until a village's fallen Spiritcaller comes back, or -1 (none on the way). */
+  callerReturn(v: number): number {
+    for (const c of this.callerBack) if (c.village === v) return Math.max(0, c.at - this.tickNo);
+    return -1;
+  }
   /** Bodies that can be fought this tick (alive or down, outside), and the armed among them (warriors, Spiritcallers). */
   private fighters: Unit[] = [];
   private armed: Unit[] = [];

@@ -3,6 +3,7 @@ import { generateTerrain, type Terrain } from './terrain';
 import { plantTrees, treeChecksum, type TreeList } from './trees';
 import { boulderChecksum, placeBoulders, type BoulderList } from './boulders';
 import { Buildings, type BuildingCommand } from './buildings';
+import { Match } from './match';
 import { Units, UNIT_COMMAND_KINDS, type UnitCommand } from './units';
 import { DayClock } from './dayClock';
 import { Vision, VISION, type Eye } from './vision';
@@ -18,7 +19,13 @@ export interface ClockCommand {
 }
 
 /** Every command the rules take. */
-export type Command = BuildingCommand | UnitCommand | ClockCommand;
+/** Step 15b: a match starts between these villages (who is out and who won is worked out from then on). */
+export interface MatchCommand {
+  readonly kind: 'startMatch';
+  readonly villages: readonly number[];
+}
+
+export type Command = BuildingCommand | UnitCommand | ClockCommand | MatchCommand;
 
 /** A command stamped with the tick it runs on (the rules apply them in the order they were issued). */
 export interface QueuedCommand {
@@ -74,6 +81,9 @@ export class World {
     this.vision = new Vision(this.units.graph);
   }
 
+  /** Step 15b: who is playing, who is out, who won. */
+  readonly match = new Match();
+
   /**
    * Queues a command for the next tick. Every change to the rules' state goes through here, so a replay of the same
    * commands on the same ticks gives the same world.
@@ -90,6 +100,7 @@ export class World {
     while (n < this.queue.length && this.queue[n].tick <= this.tick) {
       const cmd = this.queue[n++].cmd;
       if (cmd.kind === 'clock') this.clock.set(cmd.s, cmd.rate);
+      else if (cmd.kind === 'startMatch') this.match.start(cmd.villages);
       else if (UNIT_COMMAND_KINDS.has(cmd.kind)) this.units.apply(cmd as UnitCommand);
       else this.buildings.apply(cmd as BuildingCommand);
     }
@@ -98,6 +109,7 @@ export class World {
     this.buildings.step(this.tick);
     this.units.step();
     this.vision.step(this.tick, () => this.eyes());
+    this.match.step(this.tick, this.units, this.buildings);
     this.accum = (this.accum + this.rng.nextInt(1000)) | 0;
   }
 
@@ -144,6 +156,7 @@ export class World {
     mix(boulderChecksum(this.boulders));
     mix(this.buildings.checksum());
     mix(this.units.checksum());
+    this.match.checksum(mix);
     mix(this.clock.s);
     mix(this.clock.rate);
     return h >>> 0;

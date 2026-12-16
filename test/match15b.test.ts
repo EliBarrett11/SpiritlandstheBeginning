@@ -1,0 +1,67 @@
+/**
+ * Step 15b: the match in the rules (src/sim/match.ts): who is out, who won, the tallies; and a duel played to its end.
+ */
+import { describe, expect, it } from 'vitest';
+import { World } from '../src/sim/world';
+import { ALIVE, KIN } from '../src/sim/units';
+import { runDuel } from '../src/ai/duel';
+import { EASY, HARD } from '../src/ai/rival';
+
+const run = (w: World, n: number): void => {
+  for (let k = 0; k < n; k++) w.step();
+};
+
+describe('step 15b: the match', () => {
+  it('a side with nobody left is out, and the other wins', () => {
+    const w = new World(1);
+    w.issue({ kind: 'setupVillage', village: 0, huts: 3, kin: 6, wood: 5 });
+    w.issue({ kind: 'setupVillage', village: 1, huts: 3, kin: 6, wood: 5 });
+    w.issue({ kind: 'startMatch', villages: [0, 1] });
+    run(w, 30);
+    expect(w.match.on).toBe(true);
+    expect(w.match.tally[1].peak).toBe(6);
+    // Village 1's people are all killed (a blast where each stands, close enough to kill).
+    for (const u of w.units.list.filter((x) => x.village === 1 && x.type === KIN)) w.issue({ kind: 'blast', centre: [u.p[0], u.p[1], u.p[2]] });
+    run(w, 200);
+    const left = w.units.list.filter((u) => u.village === 1 && u.type === KIN && u.state === ALIVE).length;
+    expect(left).toBe(0);
+    expect(w.match.outAt[1]).toBeGreaterThan(0);
+    expect(w.match.winner).toBe(0);
+    expect(w.match.endedAt).toBeGreaterThan(0);
+    expect(w.match.tally[1].lost).toBe(6);
+  });
+
+  it('no one left on either side is a draw; a village never set up is out at the first check', () => {
+    const w = new World(2);
+    w.issue({ kind: 'setupVillage', village: 0, huts: 3, kin: 4, wood: 5 });
+    w.issue({ kind: 'startMatch', villages: [0, 1] });
+    run(w, 25);
+    expect(w.match.winner).toBe(0);
+    const d = new World(2);
+    d.issue({ kind: 'startMatch', villages: [0, 1] });
+    run(d, 25);
+    expect(d.match.winner).toBe(-2);
+  });
+
+  it('the match is in the checksum, and replays the same', () => {
+    const sums = [0, 1].map(() => {
+      const w = new World(3);
+      w.issue({ kind: 'setupVillage', village: 0, huts: 3, kin: 6, wood: 5 });
+      w.issue({ kind: 'startMatch', villages: [0, 1] });
+      run(w, 40);
+      return w.checksum();
+    });
+    expect(sums[1]).toBe(sums[0]);
+    const w = new World(3);
+    w.issue({ kind: 'setupVillage', village: 0, huts: 3, kin: 6, wood: 5 });
+    run(w, 40);
+    expect(w.checksum()).not.toBe(sums[0]);
+  });
+
+  it('a Hard rival beats an Easy one: the duel ends with a winner', () => {
+    const r = runDuel(4, 30000, [EASY, HARD]);
+    expect(r.winner).toBe(1);
+    expect(r.endedAt).toBeGreaterThan(0);
+    expect(r.sides[0].kin + r.sides[0].warriors).toBe(0);
+  }, 120000);
+});
