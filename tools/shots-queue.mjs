@@ -156,6 +156,46 @@ const SHOTS = {
       });
     },
   },
+  // 15b: the title on a plain visit; the pause menu in a match; the end screen after a Hard rival's raids (the rules
+  // run ahead until the match ends).
+  title: {
+    query: 'perf=0',
+    run: async (page) => {
+      await page.evaluate(() => {
+        const g = window.__game;
+        const c = g.spells.callerInfo(0);
+        g.setView({ dir: c.p, altitude: 38, heading: 25 });
+      });
+    },
+  },
+  pause: {
+    query: 'start=match&perf=0',
+    run: async (page) => {
+      await page.evaluate(() => {
+        const g = window.__game;
+        const c = g.spells.callerInfo(0);
+        g.setView({ dir: c.p, altitude: 45, heading: 20 });
+        g.match.pause(true);
+      });
+    },
+  },
+  end: {
+    query: 'start=match&perf=0&fog=0&ai=hard',
+    run: async (page) => {
+      for (let k = 0; k < 40; k++) {
+        const done = await page.evaluate(() => {
+          window.__game.village.runTicks(1000);
+          return window.__game.match.info().endedAt >= 0;
+        });
+        if (done) break;
+      }
+      await page.evaluate(() => {
+        const g = window.__game;
+        const c = g.spells.callerInfo(1) ?? g.spells.callerInfo(0);
+        if (c) g.setView({ dir: c.p, altitude: 60, heading: 0 });
+      });
+    },
+  },
 };
 
 /** 14e: fills village 0's spells and has its Spiritcaller cast spell s about m metres from her (side: -1..1 turn). */
