@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { ALIVE, KIN } from '../src/sim/units';
+import { HEALTH_FULL, HUT } from '../src/sim/buildings';
 import { runDuel } from '../src/ai/duel';
 import { EASY, HARD } from '../src/ai/rival';
 
@@ -29,6 +30,19 @@ describe('step 15b: the match', () => {
     expect(w.match.winner).toBe(0);
     expect(w.match.endedAt).toBeGreaterThan(0);
     expect(w.match.tally[1].lost).toBe(6);
+  });
+
+  it('a destroyed Hut counts as lost once, however long it lies there', () => {
+    const w = new World(1);
+    w.issue({ kind: 'setupVillage', village: 0, huts: 3, kin: 6, wood: 5 });
+    w.issue({ kind: 'setupVillage', village: 1, huts: 3, kin: 6, wood: 5 });
+    w.issue({ kind: 'startMatch', villages: [0, 1] });
+    run(w, 30);
+    const hut = w.buildings.list.find((b) => b.type === HUT && w.units.villageOfSite(b) === 1)!;
+    w.buildings.apply({ kind: 'hurt', id: hut.id, amount: HEALTH_FULL });
+    run(w, 300);
+    expect(w.match.tally[1].razed).toBe(1);
+    expect(w.match.tally[0].razed).toBe(0);
   });
 
   it('no one left on either side is a draw; a village never set up is out at the first check', () => {

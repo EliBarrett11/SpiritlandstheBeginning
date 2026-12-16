@@ -38,6 +38,8 @@ export class Match {
   private readonly seenWarrior = new Set<number>();
   private readonly seenBuilt = new Set<number>();
   private readonly ownerOf = new Map<number, number>();
+  /** Buildings already counted as lost (a destroyed one stays in the list a while; count it once). */
+  private readonly razedIds = new Set<number>();
 
   /** Starts a match between these villages (from the next check). */
   start(villages: readonly number[]): void {
@@ -47,6 +49,8 @@ export class Match {
       this.outAt.push(-1);
       this.tally.push({ peak: 0, lost: 0, built: 0, razed: 0, trained: 0 });
     }
+    for (const set of [this.seenDead, this.seenWarrior, this.seenBuilt, this.razedIds]) set.clear();
+    this.ownerOf.clear();
     this.winner = -1;
     this.endedAt = -1;
   }
@@ -78,7 +82,7 @@ export class Match {
     for (const b of buildings.list) {
       const v = b.village >= 0 ? b.village : units.villageOfSite(b);
       const k = seat(v);
-      if (k < 0) continue;
+      if (k < 0 || this.razedIds.has(b.id)) continue;
       if (!this.ownerOf.has(b.id)) this.ownerOf.set(b.id, k);
       const counts = b.type === HUT || (b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE) || b.type === TOWER;
       if (!counts || b.state === DESTROYED) continue;
@@ -93,6 +97,7 @@ export class Match {
       if (standing.has(id) || !this.seenBuilt.has(id)) continue;
       this.tally[k].razed++;
       this.ownerOf.delete(id);
+      this.razedIds.add(id);
     }
     let left = 0, last = -1;
     for (let k = 0; k < this.sides.length; k++) {
