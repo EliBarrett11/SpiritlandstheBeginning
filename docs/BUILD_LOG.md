@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Spell book, batches 0 to 4: Spell Test Range, land, blessings, strikes, mind (2026-12-16, cloud)
+## Spell book, batches 0 to 5: Spell Test Range, land, blessings, strikes, mind, travel (2026-12-16, cloud)
 
 **Branch `claude/project-thread-g4v3hl`** (on top of 14e with `claude/15a-rival-ai` merged in, so 11a fights and the rival are here). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Nothing here goes live until Elliott has tried every spell in the range. Plan, names and open questions: https://claude.ai/artifact/JnTm4z1xFKpiYxcKW7NgJb
 
@@ -70,6 +70,19 @@ Newest entry at the top.
 - Looks: violet motes circling over entranced heads; a blue shimmer on your own phantoms (the other side sees them as real); a smoke puff when one vanishes; cast rings in each spell's colour.
 - Range panel: **Wanderers here**.
 - Tests: `test/spellbook4.test.ts` (6).
+
+**Batch 5: travel and the Night Raptor** (ids 29-32, page Travel and great):
+
+| | cost / charges | does |
+|---|---|---|
+| Spirit Step | 300 / 2, reach 80 m | she and your people within 6 m of her vanish and appear round the target |
+| Spirit Gate | 350 / 1, reach 60 m | two linked rings for 60 s, at her feet and at the target; anyone of yours who steps into one comes out of the other (3 s before they can go again) |
+| Feather Walk | 200 / 2 | your people within 8 m float about 40 cm up for 30 s: orders go in a straight line over water and cliffs, no wading, no drowning; over deep water when it ends, they drown |
+| Night Raptor | 600 / 1 | a spirit bird hunts for 45 s within 25 m of the target: it flies at 14 m/s to the nearest enemy person (not Spiritcallers or Wanderers), kills it, rests 1.5 s, takes the next |
+
+- Rules: `SpellHost.travel`; `Units.gates`, `Units.raptors` (checksum), `Unit.floatT`, `Unit.gateT`; `travelTick` in the fight tick; `seek` goes straight while floating; drowning, mire and wading skip floaters.
+- Looks: turquoise rings and light at both gate ends, a burst at both ends of every jump; floaters drawn 40 cm up and bobbing, with white motes under their feet; the raptor is a code-made dark bird (body, swept flapping wings, tail, glowing violet eyes, violet light and trail) that cruises at 6 m and dives on its prey.
+- Tests: `test/spellbook5.test.ts` (5). Not yet tested: a floater actually crossing deep water (needs a test map spot); please try it in the range.
 
 **Tests.** New `test/spellbook2.test.ts` (10: each blessing, fireballs on a Ward, Hush, replay). New `test/spellbook.test.ts` (table, unlimited, not-ready refused, warp/spawnAt, replay) and `test/spellbook1.test.ts` (each spell's effect, determinism). Spell, wood, tree and purity tests pass. Full suite: see notes.
 

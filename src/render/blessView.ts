@@ -13,7 +13,7 @@ import type { FireSource } from './fireLight';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { ALIVE, DOWN } from '../sim/units';
-import { LAND, SPELL_BIND, SPELL_CALL, SPELL_HOST, SPELL_MIRROR, SPELL_TRANCE, SPELL_FEVER, SPELL_HAVEN, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_SICK, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD } from '../sim/spells';
+import { LAND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_HOST, SPELL_MIRROR, SPELL_TRANCE, SPELL_FEVER, SPELL_HAVEN, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_SICK, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD } from '../sim/spells';
 
 const COL: Record<number, [THREE.Color, THREE.Color]> = {
   [SPELL_FEVER]: [new THREE.Color(3.2, 0.7, 0.25), new THREE.Color(0.5, 0.05, 0.02)],
@@ -31,6 +31,10 @@ const COL: Record<number, [THREE.Color, THREE.Color]> = {
   [SPELL_BIND]: [new THREE.Color(2.4, 0.9, 1.8), new THREE.Color(0.3, 0.05, 0.2)],
   [SPELL_HOST]: [new THREE.Color(0.7, 1.2, 2.2), new THREE.Color(0.05, 0.1, 0.3)],
 };
+COL[SPELL_STEP] = [new THREE.Color(0.6, 2.2, 2.0), new THREE.Color(0.05, 0.3, 0.3)];
+COL[SPELL_GATE] = [new THREE.Color(0.5, 2.0, 2.4), new THREE.Color(0.05, 0.25, 0.35)];
+COL[SPELL_FEATHER] = [new THREE.Color(2.2, 2.2, 2.4), new THREE.Color(0.3, 0.3, 0.4)];
+COL[SPELL_RAPTOR] = [new THREE.Color(1.2, 0.6, 2.4), new THREE.Color(0.1, 0.02, 0.25)];
 const SHADE0 = new THREE.Color(0.25, 0.3, 0.4);
 const SHADE1 = new THREE.Color(0.12, 0.14, 0.2);
 const BOLT0 = new THREE.Color(4, 5, 7);
@@ -56,6 +60,11 @@ export class BlessView {
   /** Whose phantoms show their shimmer (the player's village; the other side sees them as real). */
   viewer = 0;
   private readonly bolts: { at: THREE.Vector3; t: number }[] = [];
+  private jumpSeen = -1;
+  /** Night Raptors drawn: a dark bird of code-made wings, smoothed toward where the rules have it. */
+  private readonly birds = new Map<number, { g: THREE.Group; wl: THREE.Mesh; wr: THREE.Mesh; pos: THREE.Vector3; fwd: THREE.Vector3; ph: number }>();
+  private readonly birdMat = new THREE.MeshStandardMaterial({ color: 0x15121c, roughness: 0.7, side: THREE.DoubleSide, emissive: new THREE.Color(0.08, 0.02, 0.14) });
+  private readonly eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.2, 4) });
   private readonly flashes: { at: THREE.Vector3; t: number }[] = [];
   private readonly v = new THREE.Vector3();
   private readonly w = new THREE.Vector3();
@@ -164,6 +173,10 @@ export class BlessView {
         const [a, b] = COL[SPELL_HOST];
         fire.glow(p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 0.6)), up.clone().multiplyScalar(0.3), 0.03, 0.9, a, b, 0.2, 0.8);
       }
+      if (u.floatT > tick && Math.random() < dt * 8) {
+        const [a, b] = COL[SPELL_FEATHER];
+        fire.glow(p.clone().addScaledVector(up, -0.85), new THREE.Vector3((Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6), 0.04, 0.9, a, b, -0.3, 1);
+      }
       if (fear && Math.random() < dt * 6) fire.puffs(p.clone().addScaledVector(up, 0.6), 1, 0.25, 0.3, 0.9, DREAD0, DREAD1, 0.3, 0.6);
     }
     // Sky Spear: a jagged bolt from high up to where it struck, a blinding flash, sparks and a small fire.
@@ -208,6 +221,32 @@ export class BlessView {
       const e1 = new THREE.Vector3(0, 1, 0).cross(up).normalize();
       fire.throw(to.clone().addScaledVector(up, 40).addScaledVector(e1, 14), to, fall);
     }
+    // Spirit Gates: two rings of turquoise motes, a column of light at each.
+    for (const g of this.world.units.gates) {
+      const [a, b] = COL[SPELL_GATE];
+      const fade = Math.min(1, (g.until - tick) / 20, (tick - g.t0 + 1) / 5);
+      for (const end of [g.a, g.b]) {
+        const at = this.onGround(end, new THREE.Vector3());
+        const up = at.clone().normalize();
+        const rM = LAND.gate.ringCm / 100;
+        const n = Math.ceil(dt * 50 * fade);
+        for (let i = 0; i < n; i++) fire.glow(this.spot(at, rM, true, 0.1, this.v), up.clone().multiplyScalar(0.8 + Math.random() * 1.5), 0.06, 1.4, a, b, 0.4, 0.3);
+        const s = 6 * fade;
+        fireSrc.push({ x: at.x + up.x * 1.5, y: at.y + up.y * 1.5, z: at.z + up.z * 1.5, r: 0.3 * s, g: 1.0 * s, b: 1.1 * s, range: 8, flicker: 0.05, seed: g.id });
+      }
+    }
+    // Spirit Step and Gate jumps: a burst at both ends.
+    for (const j of this.world.units.jumps) {
+      if (j.at <= this.jumpSeen) continue;
+      const [a, b] = COL[SPELL_STEP];
+      for (const end of [j.a, j.b]) {
+        const at = this.onGround(end, new THREE.Vector3(), 0.8);
+        for (let i = 0; i < 30; i++) fire.glow(at, new THREE.Vector3(Math.random() - 0.5, Math.random() * 1.5, Math.random() - 0.5).multiplyScalar(3), 0.05, 0.9, a, b, 0.8, 1.2);
+      }
+    }
+    const jumps = this.world.units.jumps;
+    if (jumps.length) this.jumpSeen = Math.max(this.jumpSeen, jumps[jumps.length - 1].at);
+    this.raptorView(dt, tick, fireSrc);
     // A phantom gone: a puff of grey-blue smoke and a few motes.
     for (const pp of this.world.units.pops) {
       if (pp.at <= this.popSeen) continue;
@@ -242,5 +281,82 @@ export class BlessView {
       fireSrc.push({ x: f.at.x, y: f.at.y, z: f.at.z, r: 0.4 * s, g: 0.8 * s, b: 1.2 * s, range: 10, flicker: 0, seed: i });
     }
     this.domeMat.opacity = 0.1 + 0.03 * Math.sin(tick * 0.3);
+  }
+
+  /** A raptor's mesh: a dark body, two long wings that flap, glowing eyes (about 4 m across the wings). */
+  private bird(): { g: THREE.Group; wl: THREE.Mesh; wr: THREE.Mesh } {
+    const g = new THREE.Group();
+    g.name = 'night-raptor';
+    const body = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.6, 8), this.birdMat);
+    body.rotation.x = Math.PI / 2;
+    g.add(body);
+    const wing = new THREE.BufferGeometry();
+    // A swept wing: root along the body, tip out to the side and back.
+    wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.45, 0, 0, -0.35, 2.1, 0.05, -0.75, 0, 0, 0.45, 2.1, 0.05, -0.75, 1.6, 0.02, 0.05], 3));
+    wing.computeVertexNormals();
+    const wl = new THREE.Mesh(wing, this.birdMat);
+    const wr = new THREE.Mesh(wing, this.birdMat);
+    wr.scale.x = -1;
+    g.add(wl, wr);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.8, 4), this.birdMat);
+    tail.rotation.x = -Math.PI / 2;
+    tail.position.z = -1.0;
+    tail.scale.y = 0.2;
+    g.add(tail);
+    for (const x of [-0.1, 0.1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), this.eyeMat);
+      eye.position.set(x, 0.08, 0.6);
+      g.add(eye);
+    }
+    this.group.add(g);
+    return { g, wl, wr };
+  }
+
+  private raptorView(dt: number, tick: number, fireSrc: FireSource[]): void {
+    const U = this.world.units;
+    const live = new Set<number>();
+    const [c0, c1] = COL[SPELL_RAPTOR];
+    for (const r of U.raptors) {
+      live.add(r.id);
+      let b = this.birds.get(r.id);
+      const ground = this.onGround(r.p, new THREE.Vector3());
+      const up = ground.clone().normalize();
+      const foe = r.foe ? U.list.find((u) => u.id === r.foe) : undefined;
+      // Cruising high; diving low as it closes on its prey; low for a moment after a strike.
+      let alt = LAND.raptor.flyCm / 100;
+      if (foe) {
+        const fp = this.onGround(foe.p, new THREE.Vector3());
+        alt = Math.min(alt, 0.9 + fp.distanceTo(ground) * 0.45);
+      }
+      if (tick - r.struck < 6) alt = 0.9;
+      const goal = ground.clone().addScaledVector(up, alt);
+      if (!b) {
+        const m = this.bird();
+        b = { ...m, pos: goal.clone().addScaledVector(up, 25), fwd: new THREE.Vector3(1, 0, 0), ph: Math.random() * 6 };
+        this.birds.set(r.id, b);
+      }
+      const k = 1 - Math.exp(-dt * 6);
+      const prev = b.pos.clone();
+      b.pos.lerp(goal, k);
+      const v = b.pos.clone().sub(prev);
+      v.addScaledVector(up, -v.dot(up));
+      if (v.lengthSq() > 1e-8) b.fwd.lerp(v.normalize(), 1 - Math.exp(-dt * 8)).normalize();
+      b.g.position.copy(b.pos);
+      b.g.up.copy(up);
+      b.g.lookAt(b.pos.clone().add(b.fwd));
+      b.g.scale.setScalar(1.3);
+      b.ph += dt * (foe && alt < 3 ? 4 : 9);
+      const flap = Math.sin(b.ph) * (foe && alt < 3 ? 0.15 : 0.55);
+      b.wl.rotation.z = flap;
+      b.wr.rotation.z = -flap;
+      if (Math.random() < dt * 30) this.fire.glow(b.pos.clone().addScaledVector(b.fwd, -0.8), new THREE.Vector3(), 0.08, 0.8, c0, c1, 0, 0);
+      fireSrc.push({ x: b.pos.x, y: b.pos.y, z: b.pos.z, r: 0.8, g: 0.3, b: 1.6, range: 6, flicker: 0.1, seed: r.id });
+    }
+    for (const [id, b] of this.birds)
+      if (!live.has(id)) {
+        this.fire.puffs(b.pos, 10, 0.6, 0.7, 1.5, SHADE0, SHADE1, 0.5, 0.8);
+        this.group.remove(b.g);
+        this.birds.delete(id);
+      }
   }
 }

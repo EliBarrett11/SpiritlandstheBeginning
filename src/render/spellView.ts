@@ -47,9 +47,10 @@ const RING_M = [3, LAND.level.radiusCm / 100, LAND.hunger.radiusCm / 100, 8, LAN
   3, 6, 6, LAND.wall.lengthCm / 200, LAND.tide.waveCm / 100, 7, LAND.star.radiusCm / 100,
   LAND.fever.radiusCm / 100, LAND.ward.radiusCm / 100, LAND.veil.radiusCm / 100, LAND.swift.radiusCm / 100, LAND.mend.radiusCm / 100, LAND.haven.radiusCm / 100, LAND.hush.radiusCm / 100,
   LAND.spear.pickCm / 100, LAND.embers.radiusCm / 100, LAND.sick.radiusCm / 100, LAND.howl.radiusCm / 100,
-  LAND.call.radiusCm / 100, LAND.trance.radiusCm / 100, 1.5, LAND.bind.pickCm / 100, 4];
+  LAND.call.radiusCm / 100, LAND.trance.radiusCm / 100, 1.5, LAND.bind.pickCm / 100, 4,
+  LAND.step.takeCm / 100, LAND.gate.ringCm / 100, LAND.feather.radiusCm / 100, 3];
 /** Sea re-bake radius (m) per spell. */
-const SEA_R = [22, 18, 16, 24, 20, 10, 10, 10, 10, 14, 10, 10, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const SEA_R = [22, 18, 16, 24, 20, 10, 10, 10, 10, 14, 10, 10, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 /** Spell book: the Falling Star's fall (from how high and how far to the side, m) and its colours. */
 const STAR_FROM_UP = 70;
 const STAR_FROM_SIDE = 35;

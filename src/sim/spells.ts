@@ -55,7 +55,12 @@ export const SPELL_TRANCE = 25;
 export const SPELL_MIRROR = 26;
 export const SPELL_BIND = 27;
 export const SPELL_HOST = 28;
-export const SPELL_COUNT = 29;
+/** Spell book batch 5, travel: Spirit Step, Spirit Gate, Feather Walk, Night Raptor. */
+export const SPELL_STEP = 29;
+export const SPELL_GATE = 30;
+export const SPELL_FEATHER = 31;
+export const SPELL_RAPTOR = 32;
+export const SPELL_COUNT = 33;
 
 /**
  * Spell book: the pages of the spell bar (each at most 6 spells, keys Q W E R T Y on the open page).
@@ -139,6 +144,14 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'The enemy person nearest the target (within 4 m, never a Spiritcaller) joins your tribe for good.' },
   { name: 'Shadow Host', cost: 400, max: 1, rangeCm: 2500, castTicks: 30, big: true, page: 4, ready: true, icon: -1, mark: '♞',
     effect: 'Eight phantom warriors (5 Shieldbearers, 3 Emberthrowers) appear at the target for 40 s under your orders. Enemies fight them, but they do no harm; one hit and each is gone.' },
+  { name: 'Spirit Step', cost: 300, max: 2, rangeCm: 8000, castTicks: 20, big: false, page: 6, ready: true, icon: -1, mark: '⇝',
+    effect: 'She and your people within 6 m of her vanish and appear at the target, up to 80 m away.' },
+  { name: 'Spirit Gate', cost: 350, max: 1, rangeCm: 6000, castTicks: 30, big: true, page: 6, ready: true, icon: -1, mark: '◎',
+    effect: 'Two linked rings for 60 s, one at her feet and one at the target (up to 60 m): any of yours who steps into one comes out of the other.' },
+  { name: 'Feather Walk', cost: 200, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 6, ready: true, icon: -1, mark: '❦',
+    effect: 'Your people within 8 m of the target float just above the ground for 30 s: they walk straight over water and cliffs. Over deep water when it ends, they drown.' },
+  { name: 'Night Raptor', cost: 600, max: 1, rangeCm: 3000, castTicks: 30, big: true, page: 6, ready: true, icon: -1, mark: '🜲',
+    effect: 'A great spirit bird hunts enemy people near the target for 45 s, one at a time: it swoops, kills, and goes for the next nearest.' },
 ];
 export const SPELL_NAMES: readonly string[] = SPELLS.map((s) => s.name);
 
@@ -213,6 +226,13 @@ export const LAND = {
   mirror: { ticks: 400 },
   bind: { pickCm: 400 },
   host: { ticks: 400, shield: 5, ember: 3 },
+  /** Spell book batch 5. Spirit Step: her people within takeCm go with her. Spirit Gate: rings of ringCm for ticks;
+   * one who goes through can't again for againTicks. Feather Walk: radiusCm, ticks. Night Raptor: hunts for ticks
+   * within huntCm of the cast, flying cmPerTick at flyCm up; strikes within strikeCm, then rests restTicks. */
+  step: { takeCm: 600 },
+  gate: { ringCm: 150, ticks: 600, againTicks: 30 },
+  feather: { radiusCm: 800, ticks: 300 },
+  raptor: { ticks: 450, huntCm: 2500, cmPerTick: 140, flyCm: 600, strikeCm: 150, restTicks: 15 },
   /** Ground steeper than this (cm of rise per metre: about 40 degrees) uproots a tree. */
   treeSteepCmPerM: 85,
   /** Trees on ground below this (cm) are uprooted (under water). */
@@ -320,6 +340,8 @@ export interface SpellHost {
   curse(spell: number, village: number, at: readonly number[], r: number, until: number): void;
   /** Spell book batch 4: a mind spell (Call of Kin, Trance Song, Mirror Spirit, Soul Bind, Shadow Host) lands. */
   mind(spell: number, village: number, at: readonly number[]): void;
+  /** Spell book batch 5: a travel spell lands (from: where she stands). */
+  travel(spell: number, village: number, from: readonly number[], at: readonly number[]): void;
   /** Spell book: flooded buildings take hurt (health steps) where any of their points is under the tide. */
   floodHurt(flooded: (pt: number) => boolean, hurt: number): void;
 }
@@ -551,6 +573,12 @@ export class Spells {
       const C = spell === SPELL_SICK ? LAND.sick : LAND.howl;
       this.zones.push({ id: this.nextId++, spell, village, at: [at[0], at[1], at[2]], r: unitsCm(C.radiusCm), t0: this.tick, until: this.tick + 20 });
       this.host.curse(spell, village, at, unitsCm(C.radiusCm), this.tick + C.ticks);
+      return null;
+    }
+    if (spell >= SPELL_STEP && spell <= SPELL_RAPTOR) {
+      const r = spell === SPELL_FEATHER ? LAND.feather.radiusCm : spell === SPELL_STEP ? LAND.step.takeCm : 300;
+      this.zones.push({ id: this.nextId++, spell, village, at: [at[0], at[1], at[2]], r: unitsCm(r), t0: this.tick, until: this.tick + 20 });
+      this.host.travel(spell, village, from, at);
       return null;
     }
     if (spell >= SPELL_CALL && spell <= SPELL_HOST) {

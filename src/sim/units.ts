@@ -47,7 +47,7 @@ import { BUILD, COMBAT, ECONOMY, PATHING, WAR } from './economy';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
-import { LAND, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELLS, Spells } from './spells';
+import { LAND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELLS, Spells } from './spells';
 import { WOODPILE, isKinBuilt, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER } from './buildings';
 
 const N = GRID_N;
@@ -615,6 +615,32 @@ export interface Unit {
    * tick a phantom (Mirror Spirit, Shadow Host) vanishes (0: a real person). */
   tranceT: number;
   phantomT: number;
+  /** Spell book batch 5: the tick Feather Walk wears off (0: none), and the tick it may go through a Spirit Gate again. */
+  floatT: number;
+  gateT: number;
+}
+
+/** Spell book batch 5: a Spirit Gate (two linked rings) and a Night Raptor (a hunting spirit bird). */
+export interface Gate {
+  readonly id: number;
+  readonly village: number;
+  readonly a: V;
+  readonly b: V;
+  readonly t0: number;
+  readonly until: number;
+}
+export interface Raptor {
+  readonly id: number;
+  readonly village: number;
+  /** Where it was cast (it hunts round here), where it is (on the sphere; it flies above), whom it hunts. */
+  readonly home: V;
+  readonly p: V;
+  foe: number;
+  /** Resting after a strike until this tick; 0 cruising; the tick it last struck. */
+  rest: number;
+  struck: number;
+  readonly t0: number;
+  readonly until: number;
 }
 
 /** Step 11a: a fireball in flight (two leave an Emberthrower's hands at once). */
@@ -1019,6 +1045,7 @@ export class Units {
       emberStone: (at, v) => this.emberStone(at, v),
       curse: (spell, v, at, r, until) => this.curse(spell, v, at, r, until),
       mind: (spell, v, at) => this.mind(spell, v, at),
+      travel: (spell, v, from, at) => this.travel(spell, v, from, at),
     }, this.terrain.villages.length);
     for (let v = 0; v < this.terrain.villages.length; v++) {
       this.busy.push(1); // step 12b: Kin work on their own, on by default
@@ -1624,6 +1651,98 @@ export class Units {
     }
   }
 
+  /** Spell book batch 5: the travel spells land. */
+  private travel(spell: number, v: number, from: readonly number[], at: readonly number[]): void {
+    const T = this.tickNo;
+    if (spell === SPELL_STEP) {
+      const r = unitsFromCm(LAND.step.takeCm);
+      const ids = this.list.filter((u) => u.village === v && u.state === ALIVE && !u.inside && !u.onTower && dist2(u.p, from) <= r * r).map((u) => u.id);
+      this.warp(ids, at);
+      this.jump(from, at);
+    } else if (spell === SPELL_GATE) {
+      this.gates.push({ id: this.nextGate++, village: v, a: onSphere(from), b: onSphere(at), t0: T, until: T + LAND.gate.ticks });
+    } else if (spell === SPELL_FEATHER) {
+      const r = unitsFromCm(LAND.feather.radiusCm);
+      for (const u of this.list) if (u.village === v && this.fightable(u) && dist2(u.p, at) <= r * r) u.floatT = T + LAND.feather.ticks;
+    } else if (spell === SPELL_RAPTOR) {
+      const c = onSphere(at);
+      this.raptors.push({ id: this.nextGate++, village: v, home: c, p: [c[0], c[1], c[2]], foe: 0, rest: 0, struck: -1, t0: T, until: T + LAND.raptor.ticks });
+    }
+  }
+
+  private nextGate = 1;
+
+  private jump(a: readonly number[], b: readonly number[]): void {
+    this.jumps.push({ a: [a[0], a[1], a[2]], b: [b[0], b[1], b[2]], at: this.tickNo });
+    if (this.jumps.length > 32) this.jumps.shift();
+  }
+
+  /** Each tick: Spirit Gates take those of theirs who step in to the other ring; Night Raptors hunt. */
+  private travelTick(): void {
+    const T = this.tickNo;
+    for (let k = 0; k < this.gates.length; k++) {
+      const g = this.gates[k];
+      if (T >= g.until) {
+        this.gates.splice(k--, 1);
+        continue;
+      }
+      const r = unitsFromCm(LAND.gate.ringCm);
+      for (const u of this.list) {
+        if (u.village !== g.village || u.state !== ALIVE || u.inside || u.gateT > T) continue;
+        const inA = dist2(u.p, g.a) <= r * r, inB = !inA && dist2(u.p, g.b) <= r * r;
+        if (!inA && !inB) continue;
+        const to = inA ? g.b : g.a;
+        this.warp([u.id], to);
+        u.gateT = T + LAND.gate.againTicks;
+        this.jump(inA ? g.a : g.b, to);
+      }
+    }
+    const R2 = LAND.raptor;
+    for (let k = 0; k < this.raptors.length; k++) {
+      const b = this.raptors[k];
+      if (T >= b.until) {
+        this.raptors.splice(k--, 1);
+        continue;
+      }
+      let foe = b.foe ? this.byId(b.foe) : undefined;
+      if (!foe || !this.preyOf(b, foe)) {
+        foe = undefined;
+        b.foe = 0;
+        if (T >= b.rest) {
+          const hr = unitsFromCm(R2.huntCm);
+          let bd = Infinity;
+          for (const u of this.list) {
+            if (!this.preyOf(b, u) || dist2(u.p, b.home) > hr * hr) continue;
+            const d = dist2(u.p, b.p);
+            if (d < bd || (d === bd && foe && u.id < foe.id)) {
+              bd = d;
+              foe = u;
+            }
+          }
+          if (foe) b.foe = foe.id;
+        }
+      }
+      const goal = foe ? foe.p : b.home;
+      const d = isqrt(dist2(b.p, goal));
+      const step = unitsFromCm(R2.cmPerTick);
+      if (d > 0) {
+        const n = onSphere(d <= step ? goal : [b.p[0] + Math.trunc(((goal[0] - b.p[0]) * step) / d), b.p[1] + Math.trunc(((goal[1] - b.p[1]) * step) / d), b.p[2] + Math.trunc(((goal[2] - b.p[2]) * step) / d)]);
+        b.p[0] = n[0]; b.p[1] = n[1]; b.p[2] = n[2];
+      }
+      if (foe && T >= b.rest && dist2(b.p, foe.p) <= unitsFromCm(R2.strikeCm) * unitsFromCm(R2.strikeCm)) {
+        this.hurtUnit(foe, 100000, null, b.p);
+        b.foe = 0;
+        b.struck = T;
+        b.rest = T + R2.restTicks;
+      }
+    }
+  }
+
+  /** Whom a Night Raptor hunts: the enemies of its tribe (people, not Spiritcallers or Wanderers), out in the open. */
+  private preyOf(b: Raptor, u: Unit): boolean {
+    return u.village !== b.village && u.tribe !== b.village % 4 && u.type !== CALLER && u.role !== ROLE_WANDERER && u.state === ALIVE && !u.inside && !u.onTower;
+  }
+
   /** Out of any fight, work or chant (a mind spell takes it). */
   private dropFight(u: Unit): void {
     if (u.chant && u.role === ROLE_SINGER) this.stopChant(u);
@@ -1918,7 +2037,7 @@ export class Units {
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
       chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, douse: 0,
       flyN: UNIT_RULES.flyTicks, downN: UNIT_RULES.downTicks, knock: 0, fallCm: 0, deathBack: false, fightAt: [0, 0, 0],
-      feverT: 0, swiftT: 0, veilT: 0, sickT: 0, fearT: 0, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0,
+      feverT: 0, swiftT: 0, veilT: 0, sickT: 0, fearT: 0, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0,
     };
     this.list.push(u);
     return u;
@@ -2258,7 +2377,8 @@ export class Units {
 
   /** A path for one unit to a sphere position (straight if it is close). */
   private seek(u: Unit, goal: readonly number[]): void {
-    if (dist2(u.p, goal) < unitsFromCm(600) * unitsFromCm(600)) {
+    // Spell book batch 5: Feather Walk goes straight, over water and cliffs.
+    if (u.floatT > this.tickNo || dist2(u.p, goal) < unitsFromCm(600) * unitsFromCm(600)) {
       this.unwait(u);
       u.path = null;
       return;
@@ -4623,7 +4743,7 @@ export class Units {
           u.hurt = this.tickNo;
           if (u.hp <= 0) u.killed = true;
         }
-        if (this.deep(u.p, u.point)) this.drown(u);
+        if (this.deep(u.p, u.point) && !(u.floatT > this.tickNo)) this.drown(u);
         else if (u.killed) {
           u.state = DEAD;
           u.stateT = RU.deadTicks;
@@ -5755,7 +5875,7 @@ export class Units {
         }
       }
       // Step 7c: wading (ground below sea level) is slower.
-      u.wading = this.below(u.p, u.point, 0) || this.spells.flooded(u.point);
+      u.wading = !(u.floatT > this.tickNo) && (this.below(u.p, u.point, 0) || this.spells.flooded(u.point));
       if (u.wading) want = Math.trunc((want * RU.wadePct) / 100);
       // Speed changes smoothly.
       if (u.speed < want) u.speed = Math.min(want, u.speed + RU.accel);
@@ -5847,11 +5967,11 @@ export class Units {
       this.bucket();
     }
     // Step 7c: a unit that ends the tick in deep water (pushed there, or the ground changed under it) drowns.
-    for (const u of list) if ((u.state === ALIVE || u.state === DOWN) && this.deep(u.p, u.point)) this.drown(u);
+    for (const u of list) if ((u.state === ALIVE || u.state === DOWN) && !(u.floatT > this.tickNo) && this.deep(u.p, u.point)) this.drown(u);
     // Step 14e: a unit on live mire is swallowed (it drowns in the mud), and that patch of mud is spent.
     if (this.spells.mirePts.length)
       for (const u of list)
-        if ((u.state === ALIVE || u.state === DOWN) && this.spells.mireAt(u.point)) {
+        if ((u.state === ALIVE || u.state === DOWN) && !(u.floatT > this.tickNo) && this.spells.mireAt(u.point)) {
           this.spells.spendMire(u.point);
           this.drown(u);
         }
@@ -5869,6 +5989,11 @@ export class Units {
   readonly impacts: Impact[] = [];
   /** Spell book batch 4: phantoms that vanished (where, when), for the view's puff. */
   readonly pops: Impact[] = [];
+  /** Spell book batch 5: Spirit Gates open, Night Raptors hunting, and people moved by a Spirit Step or a Gate (from,
+   * to, when) for the view's flash at both ends. */
+  readonly gates: Gate[] = [];
+  readonly raptors: Raptor[] = [];
+  readonly jumps: { readonly a: V; readonly b: V; readonly at: number }[] = [];
   conversions = 0;
   private nextBall = 1;
   /** Spiritcallers coming back: village and tick. */
@@ -6498,6 +6623,7 @@ export class Units {
   /** Each tick, after the warriors' own orders: everything fighting. */
   private fightTick(): void {
     const T = this.tickNo;
+    if (this.gates.length || this.raptors.length) this.travelTick();
     this.fighters = this.list.filter((u) => this.fightable(u));
     this.armed = this.fighters.filter((u) => this.armedUnit(u) && u.state === ALIVE);
     this.landBlows();
@@ -6643,7 +6769,7 @@ export class Units {
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
       mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
       mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.douse); mix(u.knock); mix(u.fallCm); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
-      mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.sickT); mix(u.fearT); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT);
+      mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.sickT); mix(u.fearT); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT);
     }
     mix(this.balls.length);
     for (const b of this.balls) { mix(b.id); mix(b.to[0]); mix(b.to[1]); mix(b.to[2]); mix(b.at); }
@@ -6652,6 +6778,8 @@ export class Units {
     mix(this.conversions);
     for (const c of this.callerBack) { mix(c.village); mix(c.at); }
     this.spells.checksum(mix);
+    for (const g of this.gates) { mix(g.id); mix(g.until); mix(g.a[0]); mix(g.b[0]); }
+    for (const b of this.raptors) { mix(b.id); mix(b.p[0]); mix(b.p[1]); mix(b.p[2]); mix(b.foe); mix(b.rest); }
     mix(this.badTrees.size);
     mix(this.uprooting.length);
     mix(this.wrecks.length);

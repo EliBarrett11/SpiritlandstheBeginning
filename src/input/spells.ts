@@ -8,7 +8,7 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { CALLER, ALIVE } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
-import { LAND, SPELLS, SPELL_BIND, SPELL_CALL, SPELL_HOST, SPELL_MIRROR, SPELL_TRANCE, SPELL_EMBERS, SPELL_HOWL, SPELL_SICK, SPELL_SPEAR, SPELL_FEVER, SPELL_HAVEN, SPELL_HUSH, SPELL_MEND, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_STAR, SPELL_TIDE, SPELL_WALL, SPELL_WILD, Spells } from '../sim/spells';
+import { LAND, SPELLS, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_HOST, SPELL_MIRROR, SPELL_TRANCE, SPELL_EMBERS, SPELL_HOWL, SPELL_SICK, SPELL_SPEAR, SPELL_FEVER, SPELL_HAVEN, SPELL_HUSH, SPELL_MEND, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_STAR, SPELL_TIDE, SPELL_WALL, SPELL_WILD, Spells } from '../sim/spells';
 import type { GameCamera } from '../render/camera';
 import { GHOST_LAVA, GHOST_OK, SpellGhost } from '../render/spellGhost';
 
@@ -32,12 +32,17 @@ export const BLESS_COLOURS: Readonly<Record<number, THREE.Color>> = {
   [SPELL_MIRROR]: new THREE.Color(0.5, 0.8, 1.0),
   [SPELL_BIND]: new THREE.Color(1.0, 0.45, 0.8),
   [SPELL_HOST]: new THREE.Color(0.45, 0.6, 1.0),
+  [SPELL_STEP]: new THREE.Color(0.3, 1.0, 0.95),
+  [SPELL_GATE]: new THREE.Color(0.3, 0.9, 1.0),
+  [SPELL_FEATHER]: new THREE.Color(0.95, 0.95, 1.0),
+  [SPELL_RAPTOR]: new THREE.Color(0.65, 0.35, 1.0),
 };
 const BLESS_CM: Readonly<Record<number, number>> = {
   [SPELL_FEVER]: LAND.fever.radiusCm, [SPELL_WARD]: LAND.ward.radiusCm, [SPELL_VEIL]: LAND.veil.radiusCm, [SPELL_SWIFT]: LAND.swift.radiusCm,
   [SPELL_MEND]: LAND.mend.radiusCm, [SPELL_HAVEN]: LAND.haven.radiusCm, [SPELL_HUSH]: LAND.hush.radiusCm,
   [SPELL_SPEAR]: LAND.spear.pickCm, [SPELL_EMBERS]: LAND.embers.radiusCm, [SPELL_SICK]: LAND.sick.radiusCm, [SPELL_HOWL]: LAND.howl.radiusCm,
   [SPELL_CALL]: LAND.call.radiusCm, [SPELL_TRANCE]: LAND.trance.radiusCm, [SPELL_MIRROR]: 150, [SPELL_BIND]: LAND.bind.pickCm, [SPELL_HOST]: 400,
+  [SPELL_STEP]: LAND.step.takeCm, [SPELL_GATE]: LAND.gate.ringCm, [SPELL_FEATHER]: LAND.feather.radiusCm, [SPELL_RAPTOR]: LAND.raptor.huntCm,
 };
 import { R } from '../render/terrainMath';
 import { SpellBar, SPELL_KEYS } from '../ui/spellBar';

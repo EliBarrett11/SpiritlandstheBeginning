@@ -717,6 +717,9 @@ interface Person {
   holdRow: number;
   /** Drawn offsets: lift (thrown, no ragdoll), sink (drowning), fade (dying), the chop stance (eased 0..1). */
   lift: number;
+  /** Spell book batch 5: Feather Walk: floating (the rules say so) and the drawn height above the ground (m). */
+  floating: boolean;
+  floatM: number;
   sink: number;
   fadeMul: number;
   /** Step 8: the evening routine's state (rules' EVE_*), the stance it holds (sitting, warming hands) and the fade
@@ -1177,6 +1180,12 @@ export class KinView {
       this.animate(p, dt);
       // Step 7c: thrown (no ragdoll) lifts on its arc; drowning sinks.
       if (p.lift || p.sink) p.feet.addScaledVector(p.dir, p.lift - p.sink);
+      // Feather Walk: float about 40 cm up, bobbing gently; over water, above the sea.
+      p.floatM += ((p.floating ? 0.4 + 0.06 * Math.sin(performance.now() / 400 + p.id) : 0) - p.floatM) * Math.min(1, dt * 4);
+      if (p.floatM > 0.005) {
+        if (p.floating && p.groundM < 0) p.feet.addScaledVector(p.dir, -p.groundM);
+        p.feet.addScaledVector(p.dir, p.floatM);
+      }
       const tr = performance.now();
       this.ragdoll(p, dt, cam);
       this.effects(p, dt, cam);
@@ -1415,7 +1424,7 @@ export class KinView {
       wading: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), ragAcc: 0, wantRag: false, gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null,
-      lift: 0, sink: 0, fadeMul: 1, eve: 0, eveStance: null, eveFade: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
+      lift: 0, floating: false, floatM: 0, sink: 0, fadeMul: 1, eve: 0, eveStance: null, eveFade: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
       inside: false, uSneak: false, warSt: null, dummyHit: -1, converted: -2, work: 0, danceA: 0, item: null,
     };
   }
@@ -1646,6 +1655,7 @@ export class KinView {
       p.ust = u.state;
     }
     p.secLeft = Math.max(0, (u.stateT - alpha) * 0.1);
+    p.floating = u.floatT > tick;
     // Step 8: the evening routine: dancers dance (the circle dance), those on the log seats sit facing the fire,
     // the night watch warms its hands; someone going in at a Hut door fades out (and back in at dawn).
     const eve = u.activity === ACT_EVENING ? u.eve : 0;
