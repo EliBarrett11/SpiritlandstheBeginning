@@ -12,6 +12,8 @@ import { spellSpots } from './render/spellSpots';
 import { SPELL_NAMES } from './sim/spells';
 import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighting';
 import { FireLights, FireShadow, type FireSource } from './render/fireLight';
+import { CombatFx } from './render/combatFx';
+import { CombatOverlay } from './ui/combatOverlay';
 import { CampfireFx } from './render/campfireFx';
 import { PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
@@ -228,6 +230,11 @@ async function boot(): Promise<void> {
   budget.register('Effects', 0.6);
   const campFx = new CampfireFx();
   scene.add(campFx.group);
+  // Step 11a: fireballs in flight and their blasts (one instanced draw), health bars and the under-attack ping.
+  budget.register('Fight fire', 0.3);
+  budget.register('Health bars', 0.3);
+  const combatFx = new CombatFx(kin.fire, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(combatFx.mesh);
   {
     // Fireflies: by trees on low ground with water within a few metres (the shore, lakes), spread out, nearest the
     // villages first.
@@ -418,8 +425,32 @@ async function boot(): Promise<void> {
     circleAt: (x: number, y: number) => build.circleAt(x, y),
     hoverOrder: () => build.hoverOrder,
     hoverOwn: () => !!build.hover && world.units.villageOfSite(build.hover) === PLAYER_VILLAGE && isKinBuilt(build.hover.type),
+    // Step 11a.
+    anyBuildingAt: (x: number, y: number) => build.buildingAt(x, y),
+    points: () => [...kin.screenPositions(cam.camera, innerWidth, innerHeight), ...callers.screenPositions(cam.camera, innerWidth, innerHeight)],
+    sideChanged: (v: number) => { kin.viewerVillage = v; },
   };
   if (viewMode || unitView) build.panel.el.style.display = 'none';
+  // Step 11a: health bars over the hurt and the selected, and the under-attack ping.
+  const combatUi = new CombatOverlay({
+    units: () => world.units.list,
+    buildings: () => world.buildings.list,
+    hpMax: (u) => world.units.hpMax(u),
+    selected: () => kin.selected,
+    selectedBuilding: () => build.hutId,
+    headOf: (id, out) => kin.headOf(id, out) ?? callers.headOf(id, out),
+    buildingTop: (b, out) => {
+      const d = hutFrame(b).dir;
+      out.set(d[0], d[1], d[2]).normalize();
+      return out.multiplyScalar(R + heightField.groundDir(out.x, out.y, out.z) + (b.type === HUT ? 4.2 : 5.5));
+    },
+    shownTribe: (u) => (u.role === ROLE_SHADE && u.disguisedAs >= 0 && u.village !== PLAYER_VILLAGE && !kin.selected.has(u.id) ? u.disguisedAs : u.tribe),
+    villageOf: (b) => world.units.villageOfSite(b),
+    player: () => PLAYER_VILLAGE,
+    tick: () => world.tick,
+    buildingHurt: () => world.units.buildingHurt,
+  });
+  if (viewMode || unitView) combatUi.canvas.style.display = 'none';
   // Step 12a: casting (the spell bar, aiming, the ghosts) and how the spells look.
   const spellGhost = new SpellGhost((x, y, z) => heightField.groundDir(x, y, z));
   scene.add(spellGhost.mesh);
@@ -1146,6 +1177,12 @@ async function boot(): Promise<void> {
       setSpeed: (n: number) => {
         simSpeed = Math.max(0, Math.min(16, n));
       },
+      /** Step 11a, tools: run the rules n ticks at once (the software-GPU shots, where a frame takes seconds), and the
+       *  fireballs in the air now. */
+      runTicks: (n: number) => {
+        for (let k = 0; k < n; k++) world.step();
+      },
+      ballsInAir: () => world.units.balls.length,
       /** The building sites the ground rules see (main thread), and the trampled-earth value at a direction. */
       earth: (dir: number[]) => ({ sites: buildingSites().length / 10, at: earthMask(dir[0], dir[1], dir[2], villageDirs) }),
       /** Step 10b, tools: training, warriors and practice dummies. */
@@ -1490,6 +1527,8 @@ async function boot(): Promise<void> {
       budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, unitDt));
       kin.reservedLights = callers.nearLights;
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
+      combatFx.update(world.units.balls, world.units.impacts, world.tick, alpha, cam.camera, unitDt);
+      budget.report('Fight fire', combatFx.ms);
       budget.report('spiritcaller-people', callers.peopleMs);
       kin.computePoses(renderer);
       budget.report('people-crowd', kin.newMs.crowd);
@@ -1700,6 +1739,7 @@ async function boot(): Promise<void> {
       for (let k = 0; k < fireSrc.length; k++) if (fireSrc[k].range > 9.5 && fireSrc[k].g < fireSrc[k].r * 0.6) fireIdx.push(k);
       fireSrc.push(...callers.spiritLights);
       kin.fire.lights(fireSrc);
+      combatFx.lights(fireSrc);
       // Step 12a: the land spells (ground redo, sea, effects, lava and its light).
       budget.measure('Spells', () => {
         spellInput.update(now);
@@ -1716,6 +1756,10 @@ async function boot(): Promise<void> {
       else fireLights.update(cam.camera, [], 0);
     });
     budget.report('Fire shadow', 0);
+    if (!viewMode && !unitView) {
+      combatUi.update(cam.camera, now / 1000);
+      budget.report('Health bars', combatUi.ms);
+    }
     budget.register('Mist', 0.3);
     budget.measure('Mist', () => {
       // Step 8: ground mist from dusk; moonlit when the moon is up; warm round the campfire with the shadowed light.

@@ -193,3 +193,89 @@ export const WAR = {
   /** A seated Kin-dummy stays down this long after the chant stops (ticks). */
   sitTicks: 25,
 } as const;
+
+/**
+ * Step 11a: fighting. Starting numbers (Elliott tunes them in play). Per role: Kin, Shieldbearer, Emberthrower,
+ * Truthsinger, Shade, Wanderer; the Spiritcaller has her own.
+ */
+export const COMBAT = {
+  hp: [60, 160, 90, 100, 80, 60] as readonly number[],
+  callerHp: 300,
+  /** Melee: a blow's damage, ticks between blows, reach (cm, centre to centre). Kin: fists; Shieldbearer: flint sword;
+   *  Emberthrower: a fire swipe; Truthsinger: a push; Shade: dagger; the Spiritcaller: her staff. */
+  meleeDmg: [5, 14, 6, 4, 8, 5] as readonly number[],
+  meleeTicks: [12, 14, 12, 12, 12, 12] as readonly number[],
+  meleeCm: [140, 180, 140, 140, 140, 140] as readonly number[],
+  callerDmg: 20,
+  callerTicks: 16,
+  callerCm: 170,
+  /** A blow lands this many ticks after the swing starts (the punch's and the sword's strike frames). */
+  meleeLand: 4,
+  /** Shoves (Kin and Shieldbearers): at most one every shoveTicks; one swing in shoveOdds is a shove (when ready);
+   *  it does shoveDmg and throws the target shoveCm[0]..shoveCm[1] away (a Kin's shove: the low end). */
+  shoveTicks: 60,
+  shoveOdds: 3,
+  shoveDmg: [2, 6] as readonly number[],
+  shoveCm: [150, 300] as readonly number[],
+  /** Emberthrower: two fireballs (one from each palm) every fireTicks, leaving fireLeave ticks into the push; each does
+   *  ballDmg to a body within directCm of where it lands and ballSplash (falling off) within splashCm, which also
+   *  knocks bodies back knockCm[0]..knockCm[1]. Flight at fireCmPerTick; reach fireRangeCm. x3 on buildings, which burn. */
+  fireTicks: 22,
+  fireLeave: 5,
+  fireCmPerTick: 170,
+  fireRangeCm: 1800,
+  ballDmg: 20,
+  ballSplash: 6,
+  directCm: 80,
+  splashCm: 200,
+  knockCm: [50, 150] as readonly number[],
+  ballBuilding: 3,
+  /** The two balls fly this far apart (cm, each side of the line). */
+  twinCm: 30,
+  /** The Shieldbearer's shield takes this per cent off fireballs from the front. */
+  shieldPct: 50,
+  /** Emberthrowers step back from melee enemies closer than kiteCm, to kiteToCm away. */
+  kiteCm: 400,
+  kiteToCm: 700,
+  /** Height: +1 m of range per 2 m of height advantage, at most +4 m (ranged only). */
+  heightMaxCm: 400,
+  /** Warriors on guard, attack-move or idle take on enemies within scanCm (scanned every scanTicks); an enemy they
+   *  chose themselves is let go past leashCm. */
+  scanCm: 1000,
+  scanTicks: 5,
+  leashCm: 1600,
+  /** Kin flee from enemy warriors within fleeCm (unless ordered). */
+  fleeCm: 800,
+  /** Healing: 1 health a second after healAfter ticks without being hurt. */
+  healAfter: 100,
+  /** The chant: reach, the most listeners, ticks to convert a Kin / a warrior, the cooldown after an interruption. */
+  chantCm: 700,
+  listenMax: 6,
+  convertKin: 80,
+  convertWarrior: 140,
+  chantCool: 40,
+  /** Knock-downs: ticks in the air and on the ground (one roll; two rolls take rollExtra more in the air). */
+  knockFly: 7,
+  rollExtra: 4,
+  knockDown: 5,
+  /** Over 2 rolls from this far (cm; the renderer's knocked-down-2). */
+  twoRollsCm: 350,
+  /** Falls: a drop of over fallCm (a cliff) does fallPerM health per metre fallen. */
+  fallCm: 400,
+  fallPerM: 10,
+  /** The Spiritcaller comes back at her Spirit Circle this long after dying (while it stands). */
+  callerBack: 300,
+  /** Buildings' health by type (Hut, Campfire, Spirit Circle, woodpile (never hurt), four lodges); melee does
+   *  meleeBuildingPct per cent of its damage to them. */
+  buildingHp: [600, 400, 2000, 0, 1000, 1000, 1000, 1000] as readonly number[],
+  meleeBuildingPct: 25,
+  /** Fire spreads to buildings within spreadCm (edge to edge): one chance in spreadOdds a second each. */
+  spreadCm: 300,
+  spreadOdds: 8,
+  /** A burning building's fire: lowered this much a tick per Kin putting it out (it grows 8 a tick). */
+  douse: 12,
+  /** A Shade kneels this long setting a fire. */
+  setFireTicks: 60,
+  /** A dead body stays this long. */
+  bodyTicks: 200,
+} as const;

@@ -697,7 +697,8 @@ interface Person {
   reactAt: number;
   reactKind: number;
   /** A clip played once over the rest (gestures, swings, pick-up...), then the next one if any. */
-  ov: { name: string; t: number; next?: string } | null;
+  /** Step 11a: as: the new people's clip to play for it (a fight's sword, fireball push or shove); dur: its length. */
+  ov: { name: string; t: number; next?: string; as?: string; dur?: number } | null;
   /** Wading (eased 0..1). */
   wading: boolean;
   wadeW: number;
@@ -758,6 +759,8 @@ interface Person {
   warSt: string | null;
   /** A Kin-dummy (debug practice target): its last hit seen. */
   dummyHit: number;
+  /** Step 11a: the rules' conversion tick last seen (-2: not yet seen). */
+  converted: number;
 }
 
 /** The person shown in the unit viewer (not from the rules). */
@@ -1395,7 +1398,7 @@ export class KinView {
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), ragAcc: 0, wantRag: false, gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null,
       lift: 0, sink: 0, fadeMul: 1, eve: 0, eveStance: null, eveFade: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
-      inside: false, uSneak: false, warSt: null, dummyHit: -1, work: 0, danceA: 0, item: null,
+      inside: false, uSneak: false, warSt: null, dummyHit: -1, converted: -2, work: 0, danceA: 0, item: null,
     };
   }
 
@@ -1599,7 +1602,8 @@ export class KinView {
         p.land.set(u.land[0] / S, u.land[1] / S, u.land[2] / S).normalize();
         // Thrown the way it faces: falls on its front.
         p.knockFront = p.land.clone().sub(p.from).dot(p.h1) > 0;
-        p.wantRag = true;
+        // Step 11a: a fight's knock-down plays the approved roll(s) (no ragdoll); the debug blast keeps the ragdoll.
+        p.wantRag = u.knock === 0;
         p.ov = null;
         p.gu = null;
       } else if (u.state === DROWNED) {
@@ -1613,6 +1617,13 @@ export class KinView {
       } else if (p.ust === FLYING && (u.state === DOWN || u.state === DEAD)) {
         // Landed: a puff of dust.
         this.fx.burst('puff', p.feet.clone(), 14, null, 0.9);
+      } else if (p.ust === ALIVE && u.state === DEAD) {
+        // Step 11a: killed where it stood: forward onto its front, or (hit from in front) onto its back.
+        p.fallT = 0;
+        p.killed = false;
+        p.knockFront = !u.deathBack;
+        p.ov = null;
+        p.gu = null;
       }
       p.ust = u.state;
     }
@@ -1621,7 +1632,12 @@ export class KinView {
     // the night watch warms its hands; someone going in at a Hut door fades out (and back in at dawn).
     const eve = u.activity === ACT_EVENING ? u.eve : 0;
     p.eve = eve;
-    const eveSt = p.ust !== ALIVE || u.walking ? null : eve === EVE_SEAT ? 'kneel' : eve === EVE_WATCH ? 'tie' : null;
+    // Step 11a: a chant's listeners sit (the evening seat's stance) facing the singer.
+    const eveSt = p.ust !== ALIVE || u.walking ? null : u.listen ? 'kneel' : eve === EVE_SEAT ? 'kneel' : eve === EVE_WATCH ? 'tie' : null;
+    if (u.converted !== p.converted) {
+      if (p.converted !== -2 && u.converted >= 0 && p.ust === ALIVE) this.fx.burst('puff', p.feet.clone().addScaledVector(p.dir, 1.0), 16, null, 0.8);
+      p.converted = u.converted;
+    }
     if (eveSt !== p.eveStance) {
       if (p.eveStance && p.stance === p.eveStance) {
         p.stance = null;
@@ -1653,8 +1669,18 @@ export class KinView {
       p.swingTick = u.swing;
       if (u.swing >= 0 && p.ust === ALIVE) {
         // Step 10b: an Emberthrower at a dummy throws a fireball at it; practising, it swipes a flare.
-        if (u.role === ROLE_EMBER && isWarrior(u)) this.emberSwing(p, u);
-        else p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: Math.max(0, (tick - u.swing + alpha) * 0.1) };
+        const t0 = Math.max(0, (tick - u.swing + alpha) * 0.1);
+        // Step 11a: real fights: the Emberthrower's twin-fireball push, the Shieldbearer's sword, a shove (Kin and
+        // Shieldbearers), fists. The fireballs themselves come from the rules (CombatFx).
+        if (u.foeU || u.foeB) {
+          if (u.role === ROLE_EMBER) {
+            p.ov = { name: 'club-swing-b', t: t0, as: 'ember-attack', dur: 1.4 };
+            p.fireWant = 1;
+          } else if (u.swingKind === 2) p.ov = { name: 'club-swing-a', t: t0, as: 'push', dur: 1.3 };
+          else if (u.role === ROLE_SHIELD) p.ov = { name: 'club-swing-a', t: t0, as: 'shield-attack', dur: 1.2 };
+          else p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: t0 };
+        } else if (u.role === ROLE_EMBER && isWarrior(u)) this.emberSwing(p, u);
+        else p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: t0 };
       }
     }
     if (u.react !== p.reactTick) {
@@ -1806,6 +1832,8 @@ export class KinView {
       else if (u.chant) st = 'talk-a';
       else if (u.role === ROLE_SHIELD && (u.acting || u.drill === DRILL_PRACTICE)) st = 'club-ready';
       else if (u.role === ROLE_SHADE && u.drill === DRILL_PRACTICE) st = 'kneel';
+      // Step 11a: a Shade lighting a building kneels at it.
+      if (u.role === ROLE_SHADE && u.fireB && u.acting) st = 'kneel';
     }
     if (st !== p.warSt) {
       if (p.warSt && p.stance === p.warSt) {
@@ -2085,7 +2113,7 @@ export class KinView {
       return;
     }
     o.t += dt;
-    const d = this.dur(o.name);
+    const d = o.dur ?? this.dur(o.name);
     if (o.t >= d) {
       p.ov = o.next ? { name: o.next, t: 0 } : null;
       return;
@@ -2495,8 +2523,11 @@ export class KinView {
   private newSide(p: Person, row: number, file: { clips: Record<string, any>; bones: string[] }): { clip: string; t: number; hold: boolean } | null {
     const o = this.oldAt(row);
     const ctx: ClipContext = { role: p.drawRole, carrying: false, praying: p.act === DO_PRAY, speed: p.speed };
-    const clip = mapClip(o.name, ctx);
+    // Step 11a: a fight's own clip (sword, fireball push, shove), played from its start as the rules' swing.
+    const ovSide = !!p.ov && o.name === p.ov.name && !!p.ov.as;
+    const clip = ovSide ? (p.ov!.as as string) : mapClip(o.name, ctx);
     if (!clip) return null;
+    if (ovSide && file.clips[clip]) return { clip, t: p.ov!.t, hold: true };
     const C = file.clips[clip];
     const loopT = p.idleT * p.rate + p.loopOff;
     let t = o.t, hold = !o.loop;
@@ -2686,6 +2717,13 @@ export class KinView {
       out.push({ id: p.id, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, feet: p.feet.toArray(), ph });
     }
     return out;
+  }
+
+  /** Step 11a: where a person's health bar goes (world, over the head), or null when not drawn. */
+  headOf(id: number, out: THREE.Vector3): THREE.Vector3 | null {
+    const p = this.people.get(id);
+    if (!p || p.id < 0) return null;
+    return out.copy(p.dir).multiplyScalar(R + p.groundM + 2.05);
   }
 
   /** Tools: one person's drawn feet position (world) and heading. */

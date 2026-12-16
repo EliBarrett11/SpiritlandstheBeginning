@@ -181,6 +181,9 @@ export type BuildingCommand =
   | { readonly kind: 'damage'; readonly id: number }
   /** Sets it on fire. */
   | { readonly kind: 'burn'; readonly id: number }
+  /** Step 11a: loses amount of HEALTH_FULL (fighting); a fire lowered by amount (Kin putting it out). */
+  | { readonly kind: 'hurt'; readonly id: number; readonly amount: number }
+  | { readonly kind: 'douse'; readonly id: number; readonly amount: number }
   /** Debug (the building viewer): takes the record away at once; the levelled plot stays. */
   | { readonly kind: 'remove'; readonly id: number };
 
@@ -666,7 +669,8 @@ export class Buildings {
       this.removeRecord(b);
       return;
     }
-    if (!b || b.state === DESTROYED || !isKinBuilt(b.type)) return;
+    // Step 11a: fighting hurts the Campfire and the Spirit Circle too (never the woodpile); only Kin-built ones burn.
+    if (!b || b.state === DESTROYED || (!isKinBuilt(b.type) && !(cmd.kind === 'hurt' && b.type !== WOODPILE))) return;
     switch (cmd.kind) {
       case 'advance': {
         const amount = clampInt(cmd.amount, 0, PROGRESS_FULL);
@@ -698,6 +702,19 @@ export class Buildings {
       case 'burn':
         if (b.fire === 0) b.fire = 1;
         if (b.state === FINISHED) b.state = DAMAGED;
+        break;
+      case 'hurt': {
+        const amount = clampInt(cmd.amount, 0, HEALTH_FULL);
+        if (amount === 0 || b.state === DESTROYED) return;
+        b.health = Math.max(0, b.health - amount);
+        if (b.health === 0) this.destroy(b);
+        else if (b.state === FINISHED) b.state = DAMAGED;
+        this.stateVersion++;
+        break;
+      }
+      case 'douse':
+        if (b.fire === 0 || b.state === DESTROYED) return;
+        b.fire = Math.max(0, b.fire - clampInt(cmd.amount, 0, 1000));
         break;
     }
     this.version++;

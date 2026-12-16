@@ -1,5 +1,5 @@
 import { ICON_BUILD, ICON_CHOP, ICON_HUT, ICON_IDLE, ICON_KIN, ICON_LIFE, ICON_LODGE, ICON_LOOKOUT, ICON_MOVE, ICON_SETTINGS, ICON_SHRINE, ICON_STOP, ICON_WOOD } from './icons';
-import { ICON_MANA, ICON_PRAY } from './icons';
+import { ICON_FIRE, ICON_MANA, ICON_PRAY } from './icons';
 import { ICON_AMOVE, ICON_ATTACK, ICON_DISGUISE, ICON_EMBER, ICON_GUARD, ICON_HOLD, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_SNEAK, ICON_WARRIOR } from './icons';
 
 /** Step 10b: the kinds in a selection (role 0 Kin .. 4 Shade): icon, one, many. */
@@ -36,7 +36,7 @@ export interface HudInfo {
   /** Step 9b: what the first selected Kin is doing (under the portrait). */
   doing: string;
   /** An order button waiting for a click on the ground or a tree (step 10b: or a dummy). */
-  mode: 'move' | 'chop' | 'attack' | 'amove' | 'guard' | null;
+  mode: 'move' | 'chop' | 'attack' | 'amove' | 'guard' | 'repair' | 'fire' | null;
   /** Step 9b: the build bar shown without a selection (B), and a Hut plot being placed. */
   build: boolean;
   placing: boolean;
@@ -65,6 +65,10 @@ export interface HudHandlers {
   narrow(role: number): void;
   /** Step 12a: the selected Kin kneel at the Spirit Circle and pray. */
   pray(): void;
+  /** Step 11a: Kin put out and mend a building; Shades set fire to one; Truthsingers chant. */
+  repair(): void;
+  setFire(): void;
+  chant(): void;
 }
 
 /** Step 10a: the build bar's lodges: rules type, name, cost, tip. */
@@ -78,18 +82,21 @@ const LODGE_BTNS: [number, string, number, string][] = [
 const BUTTONS: [Exclude<keyof HudHandlers, 'lodge' | 'narrow'>, string, string, string, string][] = [
   ['move', 'Move', 'M', ICON_MOVE, 'Move: then click the ground (or right-click it). Shift queues the order. Warriors end in a block, shields in front.'],
   ['chop', 'Chop', 'C', ICON_CHOP, 'Chop: then click a tree (or right-click it). They carry the logs to the woodpile.'],
-  ['attack', 'Attack', 'F', ICON_ATTACK, 'Attack: then click a dummy (or right-click it). Each strikes in its own way, at its own reach.'],
+  ['attack', 'Attack', 'F', ICON_ATTACK, 'Attack: then click an enemy, an enemy building or a dummy (or right-click it). Each strikes in its own way, at its own reach; Kin fight with their fists.'],
   ['amove', 'Attack-move', 'A', ICON_AMOVE, 'Attack-move: then click the ground. They march there and strike whatever they meet on the way.'],
   ['stop', 'Stop', 'S', ICON_STOP, 'Stop: they stand where they are and forget their orders.'],
   ['guard', 'Guard', 'G', ICON_GUARD, 'Guard: then click a spot. They stay within 8 m of it, strike what comes near, and return.'],
   ['hold', 'Stand ground', 'D', ICON_HOLD, 'Stand ground: they never take a step by themselves, and strike only what is in reach.'],
   ['disguise', 'Disguise', 'V', ICON_DISGUISE, "Disguise: Shades put on another tribe's look (each press the next tribe, then their own again). Shift+V takes it off."],
   ['sneak', 'Sneak', 'N', ICON_SNEAK, 'Sneak: Shades go slowly, bent low (1.8 m/s). Press again to walk.'],
+  ['repair', 'Repair', 'R', ICON_BUILD, 'Repair: then click one of your buildings. A burning one: they beat the fire out (two put it out), then mend it with wood (1 log a 100 health).'],
+  ['setFire', 'Set fire', 'B', ICON_FIRE, 'Set fire: then click an enemy building. The Shade kneels for 6 s and lights it; the disguise is gone after.'],
+  ['chant', 'Chant', 'K', ICON_SINGER, 'Chant: Truthsingers sing where they stand. Enemies within 7 m sit and listen, and join you after 8 s (Kin) or 14 s (warriors). Hurting or moving the singer breaks it.'],
   ['pray', 'Pray', 'P', ICON_PRAY, 'Pray: they kneel at the Spirit Circle until given another order. Each praying Kin adds 0.3 mana a second.'],
   ['life', 'Village life', 'H', ICON_LIFE, 'Village life: they go home to the village (a carried log is put down).'],
 ];
 /** Step 10b: which buttons need Kin, warriors or Shades in the selection. */
-const NEEDS: Record<string, 'kin' | 'war' | 'shade'> = { chop: 'kin', life: 'kin', pray: 'kin', attack: 'war', amove: 'war', guard: 'war', hold: 'war', disguise: 'shade', sneak: 'shade' };
+const NEEDS: Record<string, 'kin' | 'war' | 'shade' | 'singer'> = { chop: 'kin', life: 'kin', pray: 'kin', repair: 'kin', amove: 'war', guard: 'war', hold: 'war', disguise: 'shade', sneak: 'shade', setFire: 'shade', chant: 'singer' };
 
 /** Step 9b: the build bar: the Hut, and the buildings still to come (greyed). Step 10a: the lodges are in. */
 const LATER: [string, string][] = [
@@ -284,7 +291,8 @@ export class Hud {
       this.idleBox.classList.toggle('hud-none', i.idle === 0);
       this.btn.get('move')!.classList.toggle('hud-on', i.mode === 'move');
       this.btn.get('chop')!.classList.toggle('hud-on', i.mode === 'chop');
-      for (const m of ['attack', 'amove', 'guard'] as const) this.btn.get(m)!.classList.toggle('hud-on', i.mode === m);
+      for (const m of ['attack', 'amove', 'guard', 'repair'] as const) this.btn.get(m)!.classList.toggle('hud-on', i.mode === m);
+      this.btn.get('setFire')!.classList.toggle('hud-on', i.mode === 'fire');
       this.warEl.textContent = String(i.war[0]);
       this.warBox.classList.toggle('hud-none', i.war[0] === 0);
       this.warBox.dataset.tip = `Warriors: ${[1, 2, 3, 4].map((r) => `${i.war[r]} ${i.war[r] === 1 ? KINDS[r][1] : KINDS[r][2]}`).join(' · ')}`;
@@ -319,7 +327,7 @@ export class Hud {
     const war = all - kinds[0];
     for (const [key] of BUTTONS) {
       const need = NEEDS[key];
-      const on = !need || (need === 'kin' ? kinds[0] > 0 : need === 'war' ? war > 0 : i.shades > 0);
+      const on = !need || (need === 'kin' ? kinds[0] > 0 : need === 'war' ? war > 0 : need === 'singer' ? kinds[3] > 0 : i.shades > 0);
       this.btn.get(key)!.style.display = on ? '' : 'none';
     }
     const parts: string[] = [];
