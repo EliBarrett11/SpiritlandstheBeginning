@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
-import { ALIVE, CALLER, isWarrior, KIN, ORDER_CHOP, ORDER_MOVE, ORDER_TASK, ORDER_TRAIN, ROLE_SHADE, type Unit } from '../sim/units';
+import { ALIVE, CALLER, DOWN, isWarrior, KIN, ORDER_CHOP, ORDER_MOVE, ORDER_TASK, ORDER_TRAIN, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, type Unit } from '../sim/units';
 import { queueMaxOf } from '../sim/lodgeLine';
-import { LODGE_SHIELD } from '../sim/buildings';
+import { DESTROYED, LODGE_SHIELD, isKinBuilt, type Building } from '../sim/buildings';
 import { SPHERE_UNITS } from '../sim/cube';
 import type { GameCamera } from '../render/camera';
 import type { KinView } from '../render/kin';
@@ -13,10 +13,13 @@ import { Hud } from '../ui/hud';
 import { CURSOR_ATTACK, CURSOR_BUILD, CURSOR_CHOP, CURSOR_MOVE, CURSOR_TRAIN } from '../ui/icons';
 
 /** Step 10b: an order button waiting for a click (Move, Chop; the warriors' Attack, Attack-move, Guard). */
-export type OrderMode = 'move' | 'chop' | 'attack' | 'amove' | 'guard';
+export type OrderMode = 'move' | 'chop' | 'attack' | 'amove' | 'guard' | 'repair' | 'fire';
 
-/** The player's village (and tribe). */
-export const PLAYER_VILLAGE = 0;
+/** The player's village (and tribe). Step 11a: the debug "control the rival" switch changes it (a live binding). */
+export let PLAYER_VILLAGE = 0;
+export function setPlayerVillage(v: number): void {
+  PLAYER_VILLAGE = v;
+}
 
 /**
  * Step 9a, commanding Kin: selection (click, box drag, double-click = all your Kin on screen, Ctrl+1-9 groups, 1-9
@@ -78,6 +81,11 @@ export class OrderInput {
     /** 13a-fix: the right-click order over the building under the cursor ('' none), and whether it is one of yours. */
     hoverOrder: (): string => '',
     hoverOwn: (): boolean => false,
+    /** Step 11a: any building under a screen point; every unit's screen point (Kin, warriors, Spiritcallers);
+     *  the rival control switch changed (the renderer's viewer side). */
+    anyBuildingAt: (_x: number, _y: number): Building | null => null,
+    points: (): { id: number; x: number; y: number; ph?: number }[] => [],
+    sideChanged: (_v: number): void => {},
   };
   /** Step 10b: a short message over the panel (a full training line...). */
   private readonly sayEl = document.createElement('div');
@@ -117,6 +125,9 @@ export class OrderInput {
       sneak: () => this.sneak(),
       narrow: (role) => this.narrow(role),
       pray: () => this.pray(),
+      repair: () => this.setMode('repair'),
+      setFire: () => this.setMode('fire'),
+      chant: () => this.chant(),
     });
     this.sayEl.className = 'hud-say';
     this.sayEl.style.opacity = '0';
@@ -229,8 +240,46 @@ export class OrderInput {
   }
 
   setMode(m: OrderMode | null): void {
-    const war = m === 'attack' || m === 'amove' || m === 'guard';
-    this.mode = m && (war ? this.warriors() : this.own()).length ? m : null;
+    const war = m === 'amove' || m === 'guard';
+    const need = war ? this.warriors() : m === 'fire' ? this.ofRole(ROLE_SHADE) : m === 'repair' ? this.ofRole(ROLE_KIN) : this.own();
+    this.mode = m && need.length ? m : null;
+  }
+
+  /** Step 11a: the selected units of yours of one role (ROLE_KIN: Kin, not the Spiritcaller). */
+  ofRole(role: number): number[] {
+    return this.own().filter((id) => this.world.units.byId(id)?.role === role);
+  }
+
+  /** Step 11a: the selected Truthsingers chant where they stand (until moved). */
+  chant(): void {
+    const ids = this.ofRole(ROLE_SINGER);
+    if (ids.length) this.world.issue({ kind: 'chant', ids });
+  }
+
+  /** Step 11a: all selected units are Shades (B is Set fire, not the build bar). */
+  shadeOnly(): boolean {
+    const ids = this.own();
+    return ids.length > 0 && ids.every((id) => this.world.units.byId(id)?.role === ROLE_SHADE);
+  }
+
+  /** Whether a unit is an enemy as the player sees it (a Shade disguised as one of yours looks like your Kin). */
+  private enemy(u: Unit): boolean {
+    const mine = PLAYER_VILLAGE % 4;
+    return u.village !== PLAYER_VILLAGE && u.tribe !== mine && (u.state === ALIVE || u.state === DOWN) && !u.inside && u.role !== 5 && !(u.role === ROLE_SHADE && u.disguisedAs === mine);
+  }
+
+  /** Step 11a: the enemy unit under a screen point (within 26 px of its middle), or null. */
+  enemyAt(x: number, y: number): Unit | null {
+    let best: Unit | null = null, bd = 26 * 26;
+    for (const p of this.hooks.points()) {
+      const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+      if (d >= bd) continue;
+      const u = this.world.units.byId(p.id);
+      if (!u || !this.enemy(u)) continue;
+      bd = d;
+      best = u;
+    }
+    return best;
   }
 
   /** A selection from a click or box (screen points of the people). Returns true when a click picked nobody. */
@@ -239,6 +288,25 @@ export class OrderInput {
    * its height ph in px), not merely near it.
    */
   select(pts: { id: number; x: number; y: number; ph?: number }[], x0: number, y0: number, x1: number, y1: number, add: boolean, tight = false): void {
+    // Step 11a: an enemy's disguised Shade caught by a click or box is revealed at once (a rules command, so it works
+    // the same online). A click on no unit of yours may pick an enemy (shown, read only).
+    const units = this.world.units;
+    const myTribe = PLAYER_VILLAGE % 4;
+    const isClick = x1 - x0 < 6 && y1 - y0 < 6;
+    let near: { id: number; d: number } | null = null;
+    for (const p of pts) {
+      const u = units.byId(p.id);
+      if (!u || u.village === PLAYER_VILLAGE) continue;
+      if (isClick) {
+        const d = (p.x - x0) ** 2 + (p.y - y0) ** 2;
+        if (d < 30 * 30 && (!near || d < near.d)) near = { id: p.id, d };
+      } else if (u.role === ROLE_SHADE && u.disguisedAs >= 0 && u.tribe !== myTribe && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1)
+        this.world.issue({ kind: 'reveal', id: u.id });
+    }
+    if (near && !this.debug) {
+      const u = units.byId(near.id)!;
+      if (u.role === ROLE_SHADE && u.disguisedAs >= 0 && u.tribe !== myTribe) this.world.issue({ kind: 'reveal', id: u.id });
+    }
     const mine = this.debug ? null : this.ownIds();
     // Step 12a: your Spiritcaller too (the spell bar shows while she is selected).
     if (mine) for (const u of this.world.units.list) if (u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE) mine.add(u.id);
@@ -262,6 +330,7 @@ export class OrderInput {
         // Double-click: all your Kin on screen.
         for (const p of pts) if (ok(p.id) && p.x >= 0 && p.y >= 0 && p.x <= innerWidth && p.y <= innerHeight) this.kin.selected.add(p.id);
       } else if (best !== null) this.kin.selected.add(best);
+      else if (near && !add) this.kin.selected.add(near.id);
     } else for (const p of pts) if (ok(p.id) && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) this.kin.selected.add(p.id);
     this.mode = null;
   }
@@ -322,6 +391,34 @@ export class OrderInput {
     // Step 10b: warriors take the war orders; Kin the work (a mixed selection splits).
     const war = this.warriors();
     const kinIds = ids.filter((id) => !war.includes(id));
+    // Step 11a: an enemy (right-click or Attack): everyone selected fights it (Kin with fists). A disguised Shade
+    // can't attack. An enemy building: attacked (Set fire: a Shade lights it).
+    if (want === null || want === 'attack') {
+      const foe = this.enemyAt(x, y);
+      if (foe) {
+        const fighters = ids.filter((id) => { const u = this.world.units.byId(id); return !!u && !(u.role === ROLE_SHADE && u.disguisedAs >= 0); });
+        if (fighters.length) this.world.issue({ kind: 'attack', ids: fighters, unit: foe.id });
+        this.kin.markTarget(new THREE.Vector3(...(this.kin.personAt(foe.id)?.feet ?? [0, 0, 0])));
+        return true;
+      }
+    }
+    const bAt = want === null || want === 'attack' || want === 'fire' || want === 'repair' ? this.hooks.anyBuildingAt(x, y) : null;
+    const theirs = !!bAt && bAt.state !== DESTROYED && this.world.units.villageOfSite(bAt) !== PLAYER_VILLAGE;
+    if (want === 'fire') {
+      if (bAt && theirs && isKinBuilt(bAt.type)) for (const id of this.ofRole(ROLE_SHADE)) this.world.issue({ kind: 'setFire', id, building: bAt.id });
+      return !!bAt && theirs;
+    }
+    if (bAt && theirs && (want === 'attack' || (want === null && war.length))) {
+      const fighters = (want === 'attack' ? ids : war).filter((id) => { const u = this.world.units.byId(id); return !!u && !(u.role === ROLE_SHADE && u.disguisedAs >= 0); });
+      if (fighters.length) this.world.issue({ kind: 'attack', ids: fighters, building: bAt.id });
+      return true;
+    }
+    // Repair (or right-click your burning building): Kin put the fire out, then mend it with wood.
+    if (bAt && !theirs && kinIds.length && (want === 'repair' || (want === null && bAt.fire > 0))) {
+      this.world.issue({ kind: 'repair', ids: kinIds.filter((id) => this.world.units.byId(id)?.type === KIN), building: bAt.id });
+      return true;
+    }
+    if (want === 'repair') return false;
     // A practice dummy: the warriors attack it (each with its own blow, at its own reach); Kin walk to it.
     if (war.length && (want === null || want === 'attack' || want === 'amove')) {
       const dm = this.dummyAt(x, y);
@@ -472,6 +569,18 @@ export class OrderInput {
       this.groupSet = { n: Number(dm[1]), how: e.ctrlKey ? 'ctrl' : 'alt', t: performance.now() };
       return;
     }
+    // Step 11a, debug: F7 controls the rival tribe instead of yours (and back); F8 gives the rival a test army next to
+    // its village (Shift+F8: yours).
+    if (this.debug && (e.code === 'F7' || e.code === 'F8')) {
+      e.preventDefault();
+      if (e.code === 'F7') {
+        setPlayerVillage(PLAYER_VILLAGE === 0 ? 1 : 0);
+        this.kin.selected.clear();
+        this.hooks.sideChanged(PLAYER_VILLAGE);
+        this.say(PLAYER_VILLAGE ? 'Controlling the rival tribe' : 'Controlling your own tribe');
+      } else this.testArmy(e.shiftKey ? PLAYER_VILLAGE : PLAYER_VILLAGE === 0 ? 1 : 0);
+      return;
+    }
     if (this.debug) return; // the old debug keys (in main) use the digits, C, H, S...
     if (dm && !e.shiftKey && !e.altKey && !e.repeat) {
       const n = Number(dm[1]);
@@ -491,6 +600,10 @@ export class OrderInput {
     else if (e.code === 'KeyP') this.pray();
     else if (e.code === 'KeyM') this.setMode('move');
     else if (e.code === 'KeyC') this.setMode('chop');
+    // Step 11a: R Repair (Kin), K Chant (Truthsingers), B Set fire (only Shades selected).
+    else if (e.code === 'KeyR' && !this.hooks.placing() && this.ofRole(ROLE_KIN).length) this.setMode('repair');
+    else if (e.code === 'KeyK' && this.ofRole(ROLE_SINGER).length) this.chant();
+    else if (e.code === 'KeyB' && this.shadeOnly()) this.setMode('fire');
     // Step 10b: the warriors' orders.
     else if (this.warriors().length) {
       if (e.code === 'KeyF') this.setMode('attack');
@@ -500,6 +613,20 @@ export class OrderInput {
       else if (e.code === 'KeyV') this.disguise(e.shiftKey);
       else if (e.code === 'KeyN') this.sneak();
     }
+  }
+
+  /** Step 11a, debug: a test army for a village, a little way out from its centre towards the planet's middle line. */
+  private testArmy(v: number): void {
+    const c = this.world.units.villagePos(v);
+    const n = new THREE.Vector3(c[0], c[1], c[2]).normalize();
+    const side = new THREE.Vector3(0, 1, 0).cross(n);
+    if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+    side.normalize();
+    const at = n.clone().addScaledVector(side, 40 / 200).normalize().multiplyScalar(SPHERE_UNITS);
+    const t: [number, number, number] = [Math.round(at.x), Math.round(at.y), Math.round(at.z)];
+    for (const [role, count] of [[ROLE_SHIELD, 10], [ROLE_EMBER, 6], [ROLE_SINGER, 3], [ROLE_SHADE, 2]] as const)
+      this.world.issue({ kind: 'spawnArmy', village: v, role, count, at: t });
+    this.say(`Test army for ${v === PLAYER_VILLAGE ? 'you' : 'the rival'}: 10 Shieldbearers, 6 Emberthrowers, 3 Truthsingers, 2 Shades`);
   }
 
   /** Per frame: markers, the cursor, and (a few times a second) the interface numbers. */
@@ -522,7 +649,8 @@ export class OrderInput {
     let want = '';
     // Step 10b: a spear point over a dummy (warriors selected), or with Attack / Attack-move waiting.
     const overDummy = warSel > 0 && this.pointer.x >= 0 && this.mode !== 'chop' && this.mode !== 'move' && this.mode !== 'guard' && this.dummyAt(this.pointer.x, this.pointer.y) >= 0;
-    if (this.ownSel.size && this.pointer.x >= 0 && !this.hooks.placing() && (overDummy || this.mode === 'attack' || this.mode === 'amove')) want = CURSOR_ATTACK;
+    if (this.ownSel.size && this.pointer.x >= 0 && !this.hooks.placing() && (overDummy || this.mode === 'attack' || this.mode === 'amove' || this.mode === 'fire' || (!this.mode && this.enemyAt(this.pointer.x, this.pointer.y)))) want = CURSOR_ATTACK;
+    else if (this.ownSel.size && this.mode === 'repair') want = CURSOR_BUILD;
     else if (this.ownSel.size && this.pointer.x >= 0 && !this.hooks.placing()) {
       this.hoverSite = this.mode ? -1 : this.hooks.siteAt(this.pointer.x, this.pointer.y);
       this.hoverTree = this.mode === 'move' || this.hoverSite >= 0 ? -1 : this.treeAt(this.pointer.x, this.pointer.y);

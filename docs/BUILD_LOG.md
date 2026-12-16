@@ -268,6 +268,56 @@ The kit tests (`hutKit`, sunk footings, no floating parts), `buildings`, `lodges
 | 15 | 20 | 5 | 15 | 5 | 60 |
 
 - Wasted time: none to speak of; the software-GPU screenshot takes several minutes to load.
+## Step 11a: first fights (2026-12-16, written on the cloud machine, on branch `claude/project-thread-hsiqty`)
+
+**Not on main yet.** Built from the cloud while Elliott was out; he reviews it and pushes it to main himself. No perf run here (no GPU): Elliott checks F3 on his PC.
+
+**What was built.**
+- **Rules (`src/sim`, integers, in the checksum):** health per role (Kin 60, Shieldbearer 160, Emberthrower 90, Truthsinger 100, Shade 80, Spiritcaller 300; `COMBAT` in `economy.ts`). Melee per role; the Kin and Shieldbearer shove (1 in 3 blows, 1.5 to 3 m, knocks over; into deep water it drowns). Healing 1 a second after 10 s unhurt. Death (forward or on the back). Fall damage over 4 m. Height bonus for Emberthrowers (+range up to 4 m). Buildings take damage (scaled to each type's health), burn, and fire spreads to buildings within 3 m (edge to edge). Kin repair: on a burning building they beat the fire out first, then mend it.
+- **Fights:** attack a unit or a building (right-click an enemy); attack-move, guard and stand ground now fight real enemies (they used to fight only dummies). A fight that started by itself gives up after 16 m of chase from where it began. A unit sent by its player and whose foe falls takes the next enemy within 10 m. Kin only fight when ordered or hit by a Kin; hit by a warrior, or near enemy warriors (8 m), they run.
+- **Emberthrower:** the approved push throw: two fireballs, one from each palm, fly straight, a small explosion that hurts (friendly fire stays on) and can knock nearby units over; x3 against buildings, which they set burning. They back off (at a walk) from melee enemies closer than 4 m.
+- **Truthsinger:** chants (K, or by itself at enemies within 10 m): up to 6 enemies within 6.5 m kneel and listen; Kin convert after 8 s, warriors after 14 s (they change tribe and village). Truthsingers and Spiritcallers never listen. A hit interrupts the chant (4 s cooldown). A unit sent by its player to attack does not stop to listen.
+- **Shade:** while disguised, enemies ignore it. Set fire (B, Shades only, then click an enemy building): it kneels 6 s, the building burns, the disguise drops. Selecting an enemy Shade (click or box) reveals it.
+- **Spiritcaller:** fights with her staff; when she dies she comes back at her Spirit Circle after 30 s.
+- **Drawing:** fireballs with trails and burst on landing (`src/render/combatFx.ts`, one instanced draw); health bars for hurt or selected units and damaged buildings, a flame mark on burning ones, and edge pings when your units or buildings are hit off screen (`src/ui/combatOverlay.ts`). The approved MetaHuman clips play: sword attack, Emberthrower push throw, Truthsinger chant (drum and rattle), push, knock-down rolls, deaths. Listeners kneel facing the singer. The Emberthrower v2 look (shirtless, spiky helmet, fire paint, bare feet) is in.
+- **Buttons/keys:** Repair (R, Kin), Chant (K, Truthsingers), Set fire (B, Shades only). The selection caption now says Fighting / Attacking a building / Chanting / Listening / Setting a fire / Putting out a fire. Debug: F8 spawns a test army for the rival (Shift+F8 for you) 40 m from your centre; F7 switches which tribe you control.
+- `tools/people.mjs` now merges each `<who>_clips_<tag>.json` from the private repo into `<who>_clips.json`.
+
+**Test battles** (headless, 10 seeds each, `test/combat11a.test.ts` replays some with checksums):
+
+| battle | result |
+|---|---|
+| 10 Shieldbearers vs 10 Shieldbearers (attack-move through each other) | always ends, 37-45 s; wins 5-5 by seed |
+| 10 Emberthrowers vs 10 Shieldbearers (re-ordered every 30 s, as a player would) | Emberthrowers win 5, lead 1, Shieldbearers win/lead 4; several run past 180 s |
+| 3 Truthsingers vs 8 Kin | all 8 convert |
+| ... with 2 Shieldbearers sent at a singer | the 8 Kin still convert (the guards start 25 m off), the guards are not converted and kill all 3 singers |
+| disguised Shade into the rival village | sets the Hut on fire, it burns, the disguise drops |
+| shove at the water edge | the target is thrown into deep water and drowns |
+| fireball into a mixed crowd | both sides hurt |
+| a burning Hut with a neighbour within 3 m | the neighbour catches |
+
+Not done as asked: "the side with height wins more often" was not measured (no reliable hill spot in the test map yet); fall damage has no test (no cliff found quickly).
+
+**Tests.** New `test/combat11a.test.ts` (9). Fixed in the rules for `training10b`: a singer chanting at a dummy keeps chanting. Full `npm test`: 38 files, 296 tests pass. The three rules-speed tests (`tick10a/10b/12a`, "no tick over 4 ms") fail on this cloud machine, and they fail the same way on main (a25b562) here, so it is this machine's CPU. Compared on the same machine, the 10b tick average went from about 2.6 to 3.0 ms with the fight rules: **Elliott, please run `npm test` on your PC** to confirm they still pass there.
+
+**Shots** (`docs/shots/step-11a/`, software GPU, 1280 x 720, `node tools/shots-11a.mjs`; the rules are fast-forwarded with `__game.village.runTicks(n)` because a software frame takes ~20 s): `battle.png` (melee + a fireball burst, health bars in tribe colours), `fire.png` (an Emberthrower volley), `chant.png` (Truthsingers drumming, Heron Kin kneeling to listen). The caption fix came after the shots, so they still say "Attacking a dummy". The other shots and the four videos in the prompt need the real GPU: run them on Elliott's PC.
+
+**Decisions for Elliott to check.**
+1. Emberthrowers back off at a walk, so Shieldbearers catch them (running away kept battles going for minutes over 150 m).
+2. A unit sent to attack something ignores Truthsingers until its fight is over; a unit fighting on its own can still be converted.
+3. Fire spreads only between buildings closer than 3 m edge to edge; the start village's Huts stand about 3.3 m apart, so they do not set each other alight.
+4. No flinch (Elliott's rule). Ragdolls are the approved roll / death clips, not physics.
+5. Enemy units can be selected to look at (read only).
+
+**Known gaps.** Perf not measured (cloud). The rare ~200 ms frame is still not traced. Shade sabotage, Spiritcaller cast and Wanderer clips are still stand-ins (`STAND_INS`).
+
+**Time report** (approximate, minutes):
+
+| reading/planning | combat rules | fireballs | chant | Shade | interface | test battles | tests | shots/perf | fixing | total |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 20 | 110 | 30 | 20 | 20 | 45 | 30 | 20 | 25 | 45 | 365 |
+
+Wasted time: the shots tool timed out at 2560 x 1440 on the software GPU (now 1280 x 720 with long waits), and a leftover preview server blocked the second run.
 
 ---
 

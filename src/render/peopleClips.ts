@@ -13,6 +13,8 @@ export const PEOPLE_CLIPS = [
   'turn-left', 'turn-right', 'die', 'die-back', 'die-landed',
   // Step 13b: the Shade's and the Spiritcaller's own stands.
   'shade-stand', 'spirit-stand',
+  // Step 11a (made in 13c, merged in by tools/people.mjs): the sword, the twin-fireball push, the chant.
+  'shield-attack', 'ember-attack', 'truth-chant',
 ] as const;
 export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
 
@@ -63,6 +65,8 @@ export function mapClip(old: string, c: ClipContext): PeopleClip | null {
     case 'turn-left': case 'turn-right':
       return carry ? 'carry-idle' : name;
     case 'talk-a': case 'talk-b': case 'talk-c':
+      // Step 11a: a Truthsinger's held chant is its own clip (drum and rattle).
+      if (c.role === ROLE_SINGER) return 'truth-chant';
       return carry ? 'carry-idle' : 'talk';
     case 'listen-a': case 'listen-b': case 'listen-c':
       return carry ? 'carry-idle' : 'listen';
@@ -81,6 +85,9 @@ export function mapClip(old: string, c: ClipContext): PeopleClip | null {
     case 'club-ready':
       return c.role === ROLE_SHIELD ? 'shield-stand' : c.role === ROLE_SHADE ? 'shade-stand' : 'punch';
     case 'club-swing-a': case 'club-swing-b': case 'swipe':
+      // Step 11a: the warriors' own attack clips (a fight's overlay names them directly too).
+      if (c.role === ROLE_SHIELD) return 'shield-attack';
+      if (c.role === ROLE_EMBER && name === 'club-swing-b') return 'ember-attack';
       return 'punch';
     case 'shove': case 'push':
       return 'push';
@@ -112,9 +119,7 @@ export const STAND_INS: readonly [string, string][] = [
   ['night watch warming hands at the fire', 'idle'],
   ['walk uphill / Shade-style sneak', 'walk'],
   ['bucking a fallen trunk', 'hammer (stone maul)'],
-  ['Shieldbearer attack (thrust, overhead)', 'punch, flint sword in hand'],
-  ['Emberthrower attack (throw, set-fire)', 'punch, fireball leaves at the cross\'s strike frame'],
-  ['Truthsinger chant', 'talk, drum and rattle in hand'],
+  ['Emberthrower set-fire / practice swipe', 'punch'],
   ['block, flinch, hurt, startle', 'none (Elliott: fights are quick)'],
   ['get-up after a knock-down', 'none: knocked-down ends standing'],
   // Step 13b.

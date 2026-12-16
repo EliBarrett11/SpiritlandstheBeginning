@@ -998,6 +998,12 @@ export class CallerView {
     }
     return out;
   }
+  /** Step 11a: where her health bar goes (world, over the headdress), or null when not drawn. */
+  headOf(id: number, out: THREE.Vector3): THREE.Vector3 | null {
+    const c = this.callers.get(id);
+    if (!c || c.id < 0) return null;
+    return out.copy(c.feet).addScaledVector(c.dir, 2.3);
+  }
   /** For tools: where a caller is and what she does. */
   info(id: number): { feet: number[]; head: number[]; dir: number[]; crystal: number[]; act: string | null; glow: number; light: number; tribe: number } | null {
     const c = this.callers.get(id);

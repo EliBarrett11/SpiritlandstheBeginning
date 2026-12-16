@@ -56,6 +56,14 @@ export function siteName(type: number): string {
 export function kinDoing(u: Unit, site = 'a Hut', repair = false): string {
   // Step 10b: training and warriors.
   if (u.order === ORDER_TRAIN) return u.inside ? `Training in ${site}` : `Waiting to train at ${site}`;
+  // Step 11a: fights.
+  if (u.listen) return 'Listening to a Truthsinger';
+  if (u.fireB) return 'Setting a fire';
+  if (u.order === ORDER_ATTACK && (u.foeU || u.foeB)) {
+    const disg = u.role === ROLE_SHADE && u.disguisedAs >= 0 ? ' · disguised' : '';
+    return u.chant ? 'Chanting' : u.foeB ? `Attacking a building${disg}` : `Fighting${disg}`;
+  }
+  if (u.douse) return 'Putting out a fire';
   if (isWarrior(u)) {
     const disg = u.role === ROLE_SHADE && u.disguisedAs >= 0 ? ' · disguised' : '';
     const sneak = u.sneak ? ' · sneaking' : '';
@@ -63,6 +71,7 @@ export function kinDoing(u: Unit, site = 'a Hut', repair = false): string {
     if (u.order === ORDER_AMOVE) return `Attack-moving${disg}`;
     if (u.order === ORDER_GUARD) return `Guarding${disg}`;
     if (u.order === ORDER_MOVE) return `Marching${sneak}${disg}`;
+    if (u.chantOn) return 'Chanting';
     if (u.hold) return `Standing ground${disg}`;
     if (u.walking) return `Back to the lodge${disg}`;
     if (u.drill === DRILL_SIT) return `Resting by the lodge${disg}`;
@@ -404,6 +413,8 @@ export class BuildInput {
       return;
     }
     if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+    // Step 11a: with only Shades selected, B is their Set fire.
+    if (e.code === 'KeyB' && this.orders.shadeOnly()) return;
     if (e.code === 'KeyB') {
       take();
       if (this.placing) {

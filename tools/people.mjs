@@ -1,6 +1,6 @@
 // Copies the private MetaHuman people data into public/people/ (never committed: see .gitignore and tools/checkPeople.mjs).
 // Source: PEOPLE_SRC, else ./people-src (CI checkout), else ../SpiritlandsPeople (local clone).
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const candidates = [process.env.PEOPLE_SRC, 'people-src', '../SpiritlandsPeople'].filter(Boolean);
@@ -15,3 +15,18 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(resolve(root, 'data'), out, { recursive: true });
 console.log(`people: copied ${readdirSync(out).length} files from ${root}\\data to public/people`);
+// Step 11a: action clips made after a step's main clip file (`<who>_clips_<tag>.json`, e.g. 13c: shield-attack,
+// ember-attack, truth-chant) are merged into `<who>_clips.json` (same bones; a clip already there is kept).
+for (const who of ['man', 'woman']) {
+  const main = resolve(out, `${who}_clips.json`);
+  const file = JSON.parse(readFileSync(main, 'utf8'));
+  const added = [];
+  for (const f of readdirSync(out).filter((n) => n.startsWith(`${who}_clips_`) && n.endsWith('.json')).sort()) {
+    const extra = JSON.parse(readFileSync(resolve(out, f), 'utf8'));
+    if (JSON.stringify(extra.bones) !== JSON.stringify(file.bones)) throw new Error(`npm run people: ${f} has other bones than ${who}_clips.json`);
+    for (const [k, c] of Object.entries(extra.clips)) if (!file.clips[k]) { file.clips[k] = c; added.push(k); }
+    rmSync(resolve(out, f));
+  }
+  writeFileSync(main, JSON.stringify(file));
+  if (added.length) console.log(`people: ${who}_clips.json + ${added.join(', ')}`);
+}

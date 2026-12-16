@@ -43,7 +43,7 @@ import type { BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
-import { BUILD, ECONOMY, PATHING, WAR } from './economy';
+import { BUILD, COMBAT, ECONOMY, PATHING, WAR } from './economy';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
@@ -387,7 +387,7 @@ export type UnitCommand =
   /** Step 10b: a lodge's rally point (null clears it: new warriors stand in its yard). */
   | { readonly kind: 'rally'; readonly lodge: number; readonly target: readonly [number, number, number] | null }
   /** Step 10b, warriors: attack a dummy; attack-move to a point; guard a spot; stand ground (on / off). */
-  | { readonly kind: 'attack'; readonly ids: readonly number[]; readonly dummy: number }
+  | { readonly kind: 'attack'; readonly ids: readonly number[]; readonly dummy?: number; readonly unit?: number; readonly building?: number }
   | { readonly kind: 'attackMove'; readonly ids: readonly number[]; readonly target: readonly [number, number, number] }
   | { readonly kind: 'guard'; readonly ids: readonly number[]; readonly target: readonly [number, number, number] }
   /** Step 14d: warriors sent to man a finished Watch Tower: the nearest climbs to its platform, the rest guard its foot. */
@@ -410,9 +410,16 @@ export type UnitCommand =
   /** Spell Test Range: people moved at once to stand round a point (they stop what they were doing). */
   | { readonly kind: 'warp'; readonly ids: readonly number[]; readonly target: readonly [number, number, number] }
   /** Spell Test Range: new people of a village (ROLE_*) standing round a point, not in village life. */
-  | { readonly kind: 'spawnAt'; readonly village: number; readonly target: readonly [number, number, number]; readonly count: number; readonly role: number };
+  | { readonly kind: 'spawnAt'; readonly village: number; readonly target: readonly [number, number, number]; readonly count: number; readonly role: number }
+  /** Step 11a: Truthsingers chant where they stand (until moved); a Shade sets fire to a building; Kin put out a
+   *  burning building, then mend it (a damaged one: mend it at once). */
+  | { readonly kind: 'chant'; readonly ids: readonly number[] }
+  | { readonly kind: 'setFire'; readonly id: number; readonly building: number }
+  | { readonly kind: 'repair'; readonly ids: readonly number[]; readonly building: number }
+  /** Step 11a, debug: a test army (warriors of a role, ROLE_KIN for Kin) for a village, standing round a point. */
+  | { readonly kind: 'spawnArmy'; readonly village: number; readonly role: number; readonly count: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'cast', 'spellCharge', 'fillSpells', 'spellTest', 'warp', 'spawnAt']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'warp', 'spawnAt']);
 
 /** Step 9b: where a Hut site's builders work, where its wood is put down and its door (sphere points), and its village. */
 export interface SiteInfo {
@@ -426,13 +433,14 @@ export interface SiteInfo {
 export interface Unit {
   readonly id: number;
   readonly type: number;
-  readonly tribe: number;
+  /** Step 11a: a converted unit changes tribe and village. */
+  tribe: number;
   /** Step 7e: ROLE_* (a Kin's training). */
   role: number;
   /** Step 7e: a Shade's disguise, the tribe whose Kin it looks like (-1 none). */
   disguisedAs: number;
   /** Home village (the friendly area of its village life). */
-  readonly village: number;
+  village: number;
   /** Seeds the look (body, skin, hair, beard, necklace, tunic tint): the same person for life, also once trained. */
   readonly appearance: number;
   /** Integer sphere position (on the sphere of radius SPHERE_UNITS). */
@@ -559,6 +567,69 @@ export interface Unit {
   drill: number;
   chant: boolean;
   sneak: boolean;
+  // ---- step 11a: fighting
+  /** Health (0 .. hpMax) and the tick it was last hurt (-1 never). */
+  hp: number;
+  hurt: number;
+  /** What it fights: an enemy unit (id) or building (id); 0 none. auto: it chose the enemy itself (let go past the
+   *  leash); resume: the order it goes back to when the fight ends. */
+  foeU: number;
+  foeB: number;
+  auto: boolean;
+  resume: number;
+  /** Earliest tick of its next shove. */
+  shoveAt: number;
+  /** A Truthsinger: chanting by order (stays until moved), and the tick before which it can't start again. */
+  chantOn: boolean;
+  chantCool: number;
+  /** Listening to a Truthsinger (its id, 0 none) and for how many ticks. */
+  listen: number;
+  listenT: number;
+  /** The tick it changed tribe (-1 never: the renderer's shimmer), and the tick a disguised Shade was revealed. */
+  converted: number;
+  revealed: number;
+  /** A Shade setting a fire: the building (id, 0 none). A Kin putting a fire out: that building (id, 0 none). */
+  fireB: number;
+  douse: number;
+  /** A throw: its ticks in the air and on the ground; knock: rolls of a fight knock-down (0: the debug blast);
+   *  the drop of the throw (cm, for fall damage). */
+  flyN: number;
+  downN: number;
+  knock: number;
+  fallCm: number;
+  /** Died thrown back (on its back), else forward. */
+  deathBack: boolean;
+  /** Where an automatic fight began: the unit gives up the chase past COMBAT.leashCm from here. */
+  fightAt: [number, number, number];
+}
+
+/** Step 11a: a fireball in flight (two leave an Emberthrower's hands at once). */
+export interface Ball {
+  readonly id: number;
+  /** The thrower (unit id) and its tribe. */
+  readonly owner: number;
+  readonly tribe: number;
+  /** Where it leaves (the thrower's place), where it lands; the tick it leaves the hand and the tick it lands. */
+  readonly from: V;
+  readonly to: V;
+  readonly t0: number;
+  readonly at: number;
+  /** -1 left hand, 1 right. */
+  readonly side: number;
+}
+/** Step 11a: where a fireball landed (the renderer's burst and the small ground fire for 5 s). */
+export interface Impact {
+  readonly p: V;
+  readonly at: number;
+}
+/** Step 11a: a blow on its way (lands at tick at). */
+interface Blow {
+  readonly from: number;
+  readonly to: number;
+  readonly b: number;
+  readonly at: number;
+  readonly dmg: number;
+  readonly shove: boolean;
 }
 
 /** Step 8: a village's Campfire as the routine uses it (sphere positions). */
@@ -1404,6 +1475,9 @@ export class Units {
       site: 0, homeId: 0, dest: 0, moveIn: 0, born: -1, anchor: [0, 0, 0], queue: [],
       lodge: 0, inside: false, post: [p[0], p[1], p[2]], guard: [0, 0, 0], hold: false, tower: 0, onTower: false, dummy: 0, drill: DRILL_NONE, chant: false, sneak: false,
       spell: -1, castAt: [0, 0, 0], castTick: -1, self: 0, carrier: 0, forSite: 0, stall: 0, stallP: [0, 0, 0],
+      hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
+      chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, douse: 0,
+      flyN: UNIT_RULES.flyTicks, downN: UNIT_RULES.downTicks, knock: 0, fallCm: 0, deathBack: false, fightAt: [0, 0, 0],
     };
     this.list.push(u);
     return u;
@@ -1556,6 +1630,7 @@ export class Units {
           if (u && u.type === KIN && cmd.role >= ROLE_KIN && cmd.role <= ROLE_WANDERER) {
             u.role = cmd.role;
             u.disguisedAs = -1;
+            u.hp = this.hpMax(u);
           }
         }
         break;
@@ -1566,7 +1641,10 @@ export class Units {
       }
       case 'reveal': {
         const u = this.byId(cmd.id);
-        if (u) u.disguisedAs = -1;
+        if (u && u.disguisedAs >= 0) {
+          u.disguisedAs = -1;
+          u.revealed = this.tickNo;
+        }
         break;
       }
       case 'placeHut':
@@ -1620,6 +1698,12 @@ export class Units {
         break;
       case 'fillSpells':
         this.spells.fill(cmd.village);
+        break;
+      case 'chant':
+      case 'setFire':
+      case 'repair':
+      case 'spawnArmy':
+        this.fightCommand(cmd);
         break;
       case 'talk': {
         const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && !isWarrior(u));
@@ -3239,6 +3323,11 @@ export class Units {
   /** Out of any warrior order or stance (and, for a Kin, out of a lodge's line). */
   private leaveWar(u: Unit): void {
     u.dummy = 0;
+    // Step 11a: moving a chanting Truthsinger interrupts the chant (its cooldown starts); out of any fight.
+    if (u.chant && u.role === ROLE_SINGER) u.chantCool = this.tickNo + COMBAT.chantCool;
+    u.chantOn = false;
+    u.foeU = u.foeB = u.fireB = 0;
+    u.auto = false;
     u.chant = false;
     u.drill = DRILL_NONE;
     u.hold = false;
@@ -3257,7 +3346,8 @@ export class Units {
     // 14e: the Spiritcaller walks everywhere at the Kin's jog.
     if (u.type === CALLER) return UNIT_RULES.callerWalk;
     if (!u.running) return u.order === ORDER_WANDER ? Math.trunc((u.strollSpeed * UNIT_RULES.leisureMm) / 139) : u.strollSpeed;
-    return isWarrior(u) ? UNIT_RULES.warWalk : UNIT_RULES.walk;
+    // Step 11a: a disguised Shade moves at Kin speed.
+    return isWarrior(u) && u.disguisedAs < 0 ? UNIT_RULES.warWalk : UNIT_RULES.walk;
   }
 
   /** Reach of a warrior's attack (units). */
@@ -3347,7 +3437,12 @@ export class Units {
         break;
       }
       case 'attack': {
-        const d = this.dummyById(cmd.dummy);
+        // Step 11a: an enemy unit or building.
+        if (cmd.unit || cmd.building) {
+          this.attackOrder(cmd.ids, cmd.unit ?? 0, cmd.building ?? 0);
+          break;
+        }
+        const d = this.dummyById(cmd.dummy ?? 0);
         if (!d) return;
         for (const u of this.warriorsOf(cmd.ids)) {
           this.warOrder(u, ORDER_ATTACK);
@@ -3523,6 +3618,7 @@ export class Units {
     u.inside = false;
     u.role = Units.lodgeRole(b.type);
     u.disguisedAs = -1;
+    u.hp = this.hpMax(u);
     // It leaves its Hut (the Hut has room for births again); warriors live at their lodge.
     u.homeId = 0;
     u.lodge = b.id;
@@ -3689,6 +3785,8 @@ export class Units {
       }
       u.onTower = u.tower > 0 && dist2(u.p, u.guard) <= unitsFromCm(80) * unitsFromCm(80);
       if (u.state !== ALIVE || !isWarrior(u) || u.inside) continue;
+      // Step 11a: fighting enemies, listening to a chant or setting a fire: fightTick has it.
+      if (u.foeU || u.foeB || u.fireB || u.listen) continue;
       if (u.order === ORDER_ATTACK) {
         const d = this.dummyById(u.dummy);
         if (!d) {
@@ -3949,6 +4047,10 @@ export class Units {
       u.speed = 0;
       u.state = FLYING;
       u.stateT = RU.flyTicks;
+      u.flyN = RU.flyTicks;
+      u.downN = RU.downTicks;
+      u.knock = 0;
+      u.fallCm = 0;
       u.killed = d < RU.killR;
       u.from[0] = u.p[0]; u.from[1] = u.p[1]; u.from[2] = u.p[2];
       const l = onSphere([u.p[0] + Math.trunc((dir[0] * fly) / Q), u.p[1] + Math.trunc((dir[1] * fly) / Q), u.p[2] + Math.trunc((dir[2] * fly) / Q)]);
@@ -3967,7 +4069,14 @@ export class Units {
       this.leaveLife(u);
       this.stopAct(u);
       if (u.order === ORDER_CAST) this.endCast(u);
-      u.order = ORDER_NONE;
+      // Step 11a: a chant stops, a listener wakes; a fighter gets up still fighting (as after a knock-down).
+      if (u.chant && u.role === ROLE_SINGER) this.stopChant(u);
+      u.listen = 0;
+      u.listenT = 0;
+      u.knock = 0;
+      u.fallCm = 0;
+      u.downN = UNIT_RULES.downTicks;
+      if (!(u.foeU || u.foeB)) u.order = ORDER_NONE;
       u.running = false;
       u.walking = false;
       this.unwait(u);
@@ -4044,6 +4153,9 @@ export class Units {
     u.speed = 0;
     u.state = DROWNED;
     u.stateT = UNIT_RULES.drownTicks;
+    u.hp = 0;
+    u.listen = 0;
+    if (u.type === CALLER) this.callerDied(u);
   }
 
   /** Thrown, down, dead and drowned units: the throw, landing, getting up, and removal. Before moving. */
@@ -4052,24 +4164,35 @@ export class Units {
     for (const u of this.list) {
       if (u.state === ALIVE) continue;
       if (u.state === FLYING) {
-        const k = RU.flyTicks - u.stateT + 1;
-        const np = onSphere([u.from[0] + Math.trunc(((u.land[0] - u.from[0]) * k) / RU.flyTicks), u.from[1] + Math.trunc(((u.land[1] - u.from[1]) * k) / RU.flyTicks), u.from[2] + Math.trunc(((u.land[2] - u.from[2]) * k) / RU.flyTicks)]);
+        const N = u.flyN;
+        const k = N - u.stateT + 1;
+        const np = onSphere([u.from[0] + Math.trunc(((u.land[0] - u.from[0]) * k) / N), u.from[1] + Math.trunc(((u.land[1] - u.from[1]) * k) / N), u.from[2] + Math.trunc(((u.land[2] - u.from[2]) * k) / N)]);
         u.p[0] = np[0]; u.p[1] = np[1]; u.p[2] = np[2];
         u.point = this.graph.nearest(u.p, u.point);
         if (--u.stateT > 0) continue;
         // Landed.
+        // Step 11a: off a cliff, a drop of over 4 m hurts (10 a metre).
+        if (!this.deep(u.p, u.point) && !u.killed && u.fallCm > COMBAT.fallCm) {
+          u.hp -= Math.trunc((u.fallCm * COMBAT.fallPerM) / 100);
+          u.hurt = this.tickNo;
+          if (u.hp <= 0) u.killed = true;
+        }
         if (this.deep(u.p, u.point)) this.drown(u);
         else if (u.killed) {
           u.state = DEAD;
           u.stateT = RU.deadTicks;
+          u.hp = 0;
+          if (u.type === CALLER) this.callerDied(u);
         } else {
           u.state = DOWN;
-          u.stateT = RU.downTicks;
+          u.stateT = u.downN;
         }
       } else if (--u.stateT <= 0) {
         if (u.state === DOWN) {
           u.state = ALIVE;
-          if (this.safe[u.point] === u.village) this.enterLife(u);
+          // Step 11a: a fighter gets up still fighting; warriors stand where they landed.
+          if (this.safe[u.point] === u.village && !u.foeU && !u.foeB && (u.type !== KIN || !isWarrior(u))) this.enterLife(u);
+          else if (u.type === KIN && !isWarrior(u) && !u.foeU && !u.foeB) this.goLife(u);
         }
       }
     }
@@ -4976,6 +5099,8 @@ export class Units {
     // Step 10b: the lodges' lines and training, then the warriors.
     if (this.lodgeQ.size) this.trainTick();
     this.warTick();
+    // Step 11a: blows, fireballs, fights, chants, Shades' fires, burning buildings, healing.
+    this.fightTick();
     // Step 12a: casting, then the land spells and lava (the ground moves before anyone walks on it this tick).
     this.castTick();
     this.spells.step(this.tickNo);
@@ -4986,7 +5111,7 @@ export class Units {
     // ---- decide and move
     for (let k = 0; k < list.length; k++) {
       const u = list[k];
-      if (u.state !== ALIVE || u.eve === EVE_INSIDE || u.inside) {
+      if (u.state !== ALIVE || u.eve === EVE_INSIDE || u.inside || u.listen) {
         u.action = IDLE;
         u.speed = 0;
         continue;
@@ -5290,6 +5415,711 @@ export class Units {
   }
 
   /** The closest two bodies come (centre distance, units), and the deepest any body is inside an obstacle (units). For tests. */
+  // ---------------------------------------------------------------- step 11a: fighting
+
+  /** Fireballs in flight, blows on their way, where fireballs landed (last 5 s), Kin and warriors converted so far. */
+  readonly balls: Ball[] = [];
+  private readonly blows: Blow[] = [];
+  readonly impacts: Impact[] = [];
+  conversions = 0;
+  private nextBall = 1;
+  /** Spiritcallers coming back: village and tick. */
+  private readonly callerBack: { village: number; at: number }[] = [];
+  /** Bodies that can be fought this tick (alive or down, outside), and the armed among them (warriors, Spiritcallers). */
+  private fighters: Unit[] = [];
+  private armed: Unit[] = [];
+  /** Buildings' reach from their centre (units), worked out once. */
+  private readonly bRad = new Map<number, number>();
+  /** Each building's last tick hit (the interface's under-attack ping). */
+  readonly buildingHurt = new Map<number, number>();
+
+  /** Full health. */
+  hpMax(u: Unit): number {
+    return u.type === CALLER ? COMBAT.callerHp : COMBAT.hp[u.role] ?? COMBAT.hp[0];
+  }
+
+  /** Whether a is b's enemy: another tribe, not a Wanderer; a Shade disguised as a's tribe is not seen as one. */
+  hostile(a: Unit, b: Unit): boolean {
+    if (a.tribe === b.tribe || a.role === ROLE_WANDERER || b.role === ROLE_WANDERER) return false;
+    return !(b.role === ROLE_SHADE && b.disguisedAs === a.tribe);
+  }
+
+  private fightable(u: Unit): boolean {
+    return (u.state === ALIVE || u.state === DOWN) && !u.inside && u.eve !== EVE_INSIDE;
+  }
+
+  private armedUnit(u: Unit): boolean {
+    return u.type === CALLER || isWarrior(u);
+  }
+
+  /** A building's reach from its centre (half the plot, units). */
+  private bRadius(b: Building): number {
+    let r = this.bRad.get(b.id);
+    if (r === undefined) {
+      r = unitsFromCm(this.plotHalfCm(b, this.siteFrame(b)));
+      this.bRad.set(b.id, r);
+    }
+    return r;
+  }
+
+  /** A building that fighting can hurt. */
+  private hittable(b: Building | undefined): b is Building {
+    return !!b && b.state !== DESTROYED && b.type !== WOODPILE && (COMBAT.buildingHp[b.type] ?? 0) > 0 && b.progress > 0;
+  }
+
+  /** Melee reach (units, centre to centre). */
+  private meleeReach(u: Unit): number {
+    return unitsFromCm(u.type === CALLER ? COMBAT.callerCm : COMBAT.meleeCm[u.role] ?? COMBAT.meleeCm[0]);
+  }
+
+  /** Extra range from standing higher (cm): +1 m per 2 m, at most +4 m. */
+  private heightBonusCm(from: number, to: number): number {
+    return Math.max(0, Math.min(COMBAT.heightMaxCm, (this.heightAt(from) - this.heightAt(to)) >> 1));
+  }
+
+  /** How far u attacks a target on grid point `at` from (units): fireballs (with the height bonus), the chant, or melee. */
+  private attackReach(u: Unit, at: number, singerChants: boolean): number {
+    if (u.role === ROLE_EMBER) return unitsFromCm(COMBAT.fireRangeCm + this.heightBonusCm(u.point, at));
+    if (u.role === ROLE_SINGER && singerChants) return unitsFromCm(COMBAT.chantCm - 50);
+    return this.meleeReach(u);
+  }
+
+  /** The nearest enemy body within r of p (ties by id), optionally only the armed ones. */
+  private nearestEnemy(u: Unit, p: readonly number[], r: number, armedOnly = false): Unit | undefined {
+    let best: Unit | undefined, bd = r * r;
+    for (const w of armedOnly ? this.armed : this.fighters) {
+      if (w === u || !this.fightable(w) || !this.hostile(u, w)) continue;
+      const d = dist2(p, w.p);
+      if (d < bd || (d === bd && best && w.id < best.id)) {
+        bd = d;
+        best = w;
+      }
+    }
+    return best;
+  }
+
+  private fightCommand(cmd: UnitCommand): void {
+    switch (cmd.kind) {
+      case 'chant':
+        for (const u of this.warriorsOf(cmd.ids)) {
+          if (u.role !== ROLE_SINGER || u.listen) continue;
+          this.warOrder(u, ORDER_NONE);
+          this.setTarget(u, u.p);
+          this.setPost(u, u.p);
+          u.chantOn = true;
+        }
+        break;
+      case 'setFire': {
+        const u = this.byId(cmd.id);
+        const b = this.building(cmd.building);
+        if (!u || u.state !== ALIVE || u.role !== ROLE_SHADE || u.listen || !b || !isKinBuilt(b.type) || b.state === DESTROYED || b.progress <= 0) return;
+        this.warOrder(u, ORDER_ATTACK);
+        u.fireB = b.id;
+        u.work = 0;
+        break;
+      }
+      case 'repair': {
+        const b = this.building(cmd.building);
+        if (!b || b.state === DESTROYED) return;
+        const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && !isWarrior(u) && !u.listen);
+        if (!us.length) return;
+        if (b.fire > 0) {
+          // Putting it out: they stand round it (the 7c ring) and beat the fire down; then they mend it.
+          this.startAct({ kind: 'act', ids: us.map((u) => u.id), act: DO_BUILD, target: this.info(b).c, ringCm: Math.trunc((this.bRadius(b) * PLANET_RADIUS_M * 100) / R) + 90 });
+          for (const u of us) u.douse = b.id;
+        } else this.apply({ kind: 'build', ids: us.map((u) => u.id), site: b.id });
+        break;
+      }
+      case 'spawnArmy': {
+        const v = cmd.village % this.terrain.villages.length;
+        const t = onSphere(cmd.at);
+        const e = this.basis(t);
+        let start = this.graph.locate(t);
+        let made = 0;
+        for (const [a, b] of Units.hexSlots(cmd.count * 3 + 30, unitsFromCm(130))) {
+          if (made >= cmd.count) break;
+          const p = this.offset(t, e, a, b);
+          const point = this.graph.nearest(p, start);
+          start = point;
+          if (this.deep(p, point) || !this.free(p, point, unitsFromCm(10)) || this.crowded(p, 2 * UNIT_RULES.bodyR + unitsFromCm(10))) continue;
+          const u = this.newUnit(v, p, scaleTo(tangent(e[0], p), Q), point, false);
+          if (cmd.role > ROLE_KIN && cmd.role <= ROLE_SHADE) u.role = cmd.role;
+          u.hp = this.hpMax(u);
+          this.setPost(u, p);
+          made++;
+        }
+        break;
+      }
+    }
+  }
+
+  /** The attack order on an enemy unit or building (any fighter; a disguised Shade can't attack). */
+  private attackOrder(ids: readonly number[], unit: number, building: number): void {
+    const foe = unit ? this.byId(unit) : undefined;
+    const b = building ? this.building(building) : undefined;
+    if (unit && (!foe || !this.fightable(foe))) return;
+    if (building && !this.hittable(b)) return;
+    for (const id of ids) {
+      const u = this.byId(id);
+      if (!u || u.state !== ALIVE || u.listen || u.role === ROLE_WANDERER || (u.role === ROLE_SHADE && u.disguisedAs >= 0)) continue;
+      if (foe && (foe === u || foe.tribe === u.tribe)) continue;
+      if (u.type === KIN && !isWarrior(u)) {
+        this.clearWork(u, true);
+        this.stopAct(u);
+        this.leaveLife(u);
+      }
+      this.warOrder(u, ORDER_ATTACK);
+      u.foeU = foe ? foe.id : 0;
+      u.foeB = foe ? 0 : (b as Building).id;
+      u.auto = false;
+      u.resume = ORDER_NONE;
+    }
+  }
+
+  /** Takes on an enemy it found itself; it goes back to `resume` (its order before) when the fight ends. */
+  private autoFight(u: Unit, foe: Unit): void {
+    const resume = u.order === ORDER_ATTACK ? u.resume : u.order;
+    if (u.order !== ORDER_ATTACK || !u.auto) { u.fightAt[0] = u.p[0]; u.fightAt[1] = u.p[1]; u.fightAt[2] = u.p[2]; }
+    const hold = u.hold;
+    if (u.type === KIN && !isWarrior(u)) {
+      this.clearWork(u, true);
+      this.stopAct(u);
+      this.leaveLife(u);
+    }
+    u.dummy = 0;
+    u.drill = DRILL_NONE;
+    u.order = ORDER_ATTACK;
+    u.foeU = foe.id;
+    u.foeB = 0;
+    u.auto = true;
+    u.resume = resume;
+    u.hold = hold;
+  }
+
+  /** The fight is over (the enemy fell, fled past the leash, was converted, or the building fell). */
+  private endFight(u: Unit): void {
+    const resume = u.resume, auto = u.auto, hold = u.hold;
+    // Sent by its player and the foe is down: it takes on the next enemy close by, still on that order.
+    if (!auto && u.foeU && !hold && u.state === ALIVE && this.armedUnit(u) && u.role !== ROLE_SINGER) {
+      const next = this.nearestEnemy(u, u.p, unitsFromCm(COMBAT.scanCm));
+      if (next && next.id !== u.foeU) {
+        u.foeU = next.id;
+        u.foeB = 0;
+        return;
+      }
+    }
+    u.foeU = u.foeB = u.fireB = 0;
+    u.auto = false;
+    u.acting = false;
+    u.chant = u.chantOn;
+    u.walking = false;
+    this.unwait(u);
+    u.path = null;
+    if (u.type === KIN && !isWarrior(u)) {
+      u.order = ORDER_NONE;
+      this.goLife(u);
+      return;
+    }
+    u.order = auto ? resume : ORDER_NONE;
+    u.hold = hold;
+    if (u.order === ORDER_AMOVE) {
+      // On to where it was sent.
+      this.setTarget(u, u.post);
+      u.walking = true;
+      u.running = true;
+      this.seek(u, u.post);
+    } else if (u.order !== ORDER_GUARD) {
+      if (u.order !== ORDER_NONE) u.order = ORDER_NONE;
+      this.setTarget(u, u.p);
+      if (!auto) this.setPost(u, u.p);
+    }
+  }
+
+  /** Damage to a unit from an attacker (null: fire, a fall). Its death, a Truthsinger's chant interrupted, a Kin's answer. */
+  private hurtUnit(t: Unit, dmg: number, from: Unit | null, src: readonly number[]): void {
+    if (!(this.fightable(t) || t.state === FLYING) || dmg <= 0) return;
+    t.hp -= dmg;
+    t.hurt = this.tickNo;
+    if (t.chant && t.role === ROLE_SINGER) this.stopChant(t);
+    if (t.hp <= 0 && t.state === FLYING) {
+      t.killed = true;
+      t.deathBack = true;
+      return;
+    }
+    if (t.hp <= 0) {
+      const toward = [src[0] - t.p[0], src[1] - t.p[1], src[2] - t.p[2]];
+      this.kill(t, dot(toward, t.h) > 0);
+      return;
+    }
+    // A Kin hit by a Kin hits back; by a warrior (or the Spiritcaller) it runs, unless ordered to fight.
+    if (from && t.type === KIN && !isWarrior(t) && t.role !== ROLE_WANDERER && t.state === ALIVE && !t.listen && t.order !== ORDER_ATTACK && this.hostile(t, from)) {
+      if (this.armedUnit(from)) this.flee(t, from.p);
+      else this.autoFight(t, from);
+    }
+    // A warrior or Spiritcaller hit while not fighting turns on the one who hit it.
+    if (from && this.armedUnit(t) && t.state === ALIVE && !t.listen && !t.fireB && !t.foeU && !t.foeB && t.spell < 0 && this.hostile(t, from) && !(t.role === ROLE_SHADE && t.disguisedAs >= 0))
+      this.autoFight(t, from);
+  }
+
+  /** Dies where it stands (back: thrown on its back). */
+  private kill(u: Unit, back: boolean): void {
+    this.clearWork(u, true);
+    this.leaveLife(u);
+    this.stopAct(u);
+    if (u.chant && u.role === ROLE_SINGER) this.stopChant(u);
+    this.leaveWar(u);
+    u.listen = 0;
+    u.listenT = 0;
+    u.order = ORDER_NONE;
+    u.speed = 0;
+    u.walking = false;
+    u.hp = 0;
+    u.state = DEAD;
+    u.stateT = COMBAT.bodyTicks;
+    u.deathBack = back;
+    if (u.type === CALLER) this.callerDied(u);
+  }
+
+  private callerDied(u: Unit): void {
+    this.callerBack.push({ village: u.village, at: this.tickNo + COMBAT.callerBack });
+  }
+
+  /** Knocked over: thrown dist (units) away from src, rolling once or twice, then up again. */
+  private knock(u: Unit, src: readonly number[], dist: number): void {
+    if (u.state !== ALIVE && u.state !== DOWN) return;
+    let dir = scaleTo(tangent([u.p[0] - src[0], u.p[1] - src[1], u.p[2] - src[2]], u.p), Q);
+    if (!len(dir)) dir = [-u.h[0], -u.h[1], -u.h[2]];
+    this.clearWork(u, true);
+    this.leaveLife(u);
+    this.stopAct(u);
+    if (u.chant && u.role === ROLE_SINGER) this.stopChant(u);
+    const keep = { foeU: u.foeU, foeB: u.foeB, auto: u.auto, resume: u.resume, order: u.order };
+    u.listen = 0;
+    u.listenT = 0;
+    u.speed = 0;
+    u.walking = false;
+    u.state = FLYING;
+    const rolls = dist >= unitsFromCm(COMBAT.twoRollsCm) ? 2 : 1;
+    u.knock = rolls;
+    u.flyN = COMBAT.knockFly + (rolls - 1) * COMBAT.rollExtra;
+    u.downN = COMBAT.knockDown;
+    u.stateT = u.flyN;
+    u.killed = false;
+    u.from[0] = u.p[0]; u.from[1] = u.p[1]; u.from[2] = u.p[2];
+    const l = onSphere([u.p[0] + Math.trunc((dir[0] * dist) / Q), u.p[1] + Math.trunc((dir[1] * dist) / Q), u.p[2] + Math.trunc((dir[2] * dist) / Q)]);
+    u.land[0] = l[0]; u.land[1] = l[1]; u.land[2] = l[2];
+    u.fallCm = this.heightAt(u.point) - this.heightAt(this.graph.nearest(l, u.point));
+    // A fighter gets up still fighting; anyone else gets up and goes on with its day.
+    if (keep.foeU || keep.foeB) {
+      u.foeU = keep.foeU; u.foeB = keep.foeB; u.auto = keep.auto; u.resume = keep.resume; u.order = keep.order;
+    } else if (u.type === KIN && !isWarrior(u)) u.order = ORDER_NONE;
+  }
+
+  /** A Kin runs from an enemy (the 7c flee: 15 m straight away), then back to its day. */
+  private flee(u: Unit, from: readonly number[]): void {
+    this.clearWork(u, true);
+    this.leaveLife(u);
+    this.stopAct(u);
+    u.order = ORDER_ACT;
+    u.act = DO_FLEE;
+    u.running = true;
+    let away = scaleTo(tangent([u.p[0] - from[0], u.p[1] - from[1], u.p[2] - from[2]], u.p), Q);
+    if (!len(away)) away = [-u.h[0], -u.h[1], -u.h[2]];
+    const RU = UNIT_RULES;
+    this.setTarget(u, onSphere([u.p[0] + Math.trunc((away[0] * RU.fleeDist) / Q), u.p[1] + Math.trunc((away[1] * RU.fleeDist) / Q), u.p[2] + Math.trunc((away[2] * RU.fleeDist) / Q)]));
+  }
+
+  /** Damage to a building (in health points of its type). */
+  private hurtBuilding(b: Building, dmg: number): void {
+    const hp = COMBAT.buildingHp[b.type] ?? 0;
+    if (!hp || dmg <= 0) return;
+    this.buildings.apply({ kind: 'hurt', id: b.id, amount: Math.max(1, Math.trunc((dmg * HEALTH_FULL + hp - 1) / hp)) });
+    this.buildingHurt.set(b.id, this.tickNo);
+  }
+
+  private stopChant(s: Unit): void {
+    s.chant = false;
+    s.chantOn = false;
+    s.chantCool = this.tickNo + COMBAT.chantCool;
+  }
+
+  /** Walks to (or keeps) a place to fight from: near the target, on the attacker's side of it. */
+  private closeIn(u: Unit, tp: readonly number[], stayU: number): void {
+    let dir = scaleTo(tangent([u.p[0] - tp[0], u.p[1] - tp[1], u.p[2] - tp[2]], tp), Q);
+    if (!len(dir)) dir = [-u.h[0], -u.h[1], -u.h[2]];
+    const spot = onSphere([tp[0] + Math.trunc((dir[0] * stayU) / Q), tp[1] + Math.trunc((dir[1] * stayU) / Q), tp[2] + Math.trunc((dir[2] * stayU) / Q)]);
+    if (u.walking && dist2(u.target, spot) <= unitsFromCm(60) * unitsFromCm(60)) return;
+    this.setTarget(u, spot);
+    u.walking = true;
+    u.running = true;
+    u.acting = false;
+    if (dist2(u.p, spot) > unitsFromCm(1200) * unitsFromCm(1200)) this.seek(u, spot);
+    else {
+      this.unwait(u);
+      u.path = null;
+    }
+  }
+
+  private stand(u: Unit, face: readonly number[]): void {
+    if (u.walking) {
+      u.walking = false;
+      this.unwait(u);
+      u.path = null;
+      this.setTarget(u, u.p);
+    }
+    u.running = false;
+    u.acting = true;
+    u.face[0] = face[0]; u.face[1] = face[1]; u.face[2] = face[2];
+  }
+
+  /** One fighting unit's tick: close in, keep away (Emberthrowers), strike, throw, chant. */
+  private fightOn(u: Unit): void {
+    const T = this.tickNo;
+    const foe = u.foeU ? this.byId(u.foeU) : undefined;
+    const b = u.foeB ? this.building(u.foeB) : undefined;
+    // (A foe thrown through the air is still the foe: wait for it to land.)
+    if (u.foeU && (!foe || !(foe.state === FLYING || this.fightable(foe)) || !this.hostile(u, foe))) return this.endFight(u);
+    if (u.foeB && !this.hittable(b)) return this.endFight(u);
+    if (u.role === ROLE_SHADE && u.disguisedAs >= 0) return this.endFight(u);
+    const tp = foe ? foe.p : this.info(b as Building).c;
+    const tPoint = foe ? foe.point : this.pointOf(tp, u.point);
+    const d2v = dist2(u.p, tp);
+    // An automatic fight ends when the enemy gets far away, or the chase has led far from where it began.
+    const leash2 = unitsFromCm(COMBAT.leashCm) * unitsFromCm(COMBAT.leashCm);
+    if (u.auto && (d2v > leash2 || dist2(u.p, u.fightAt) > leash2)) return this.endFight(u);
+    // Emberthrowers step back from melee enemies.
+    if (u.role === ROLE_EMBER && !u.hold) {
+      const near = this.nearestEnemy(u, u.p, unitsFromCm(COMBAT.kiteCm), true);
+      if (near && near.role !== ROLE_EMBER && near.state === ALIVE) {
+        this.closeIn(u, near.p, unitsFromCm(COMBAT.kiteToCm));
+        // It backs off at a walk, so a determined chaser still catches it (a few free throws, not an endless chase).
+        u.running = false;
+        return;
+      }
+    }
+    const singer = u.role === ROLE_SINGER;
+    const chantNow = singer && !!foe && T >= u.chantCool && foe.type !== CALLER && foe.role !== ROLE_SINGER;
+    const extra = b ? this.bRadius(b) : 0;
+    const reach = this.attackReach(u, tPoint, chantNow) + extra;
+    if (d2v > reach * reach) {
+      u.chant = u.chantOn;
+      if (u.hold) {
+        if (u.auto) this.endFight(u);
+        else u.acting = false;
+        return;
+      }
+      const ranged = u.role === ROLE_EMBER || chantNow;
+      this.closeIn(u, tp, ranged ? Math.trunc((reach * 3) / 4) : Math.max(extra + unitsFromCm(60), Math.trunc((reach * 2) / 3)));
+      return;
+    }
+    this.stand(u, tp);
+    if (chantNow) {
+      u.chant = true;
+      return;
+    }
+    if (foe && foe.state === FLYING) return;
+    if (T >= u.nextSwing) this.attackNow(u, foe, b, tp);
+  }
+
+  /** A blow, a shove or a pair of fireballs. */
+  private attackNow(u: Unit, foe: Unit | undefined, b: Building | undefined, tp: readonly number[]): void {
+    const T = this.tickNo;
+    u.swing = T;
+    if (u.role === ROLE_EMBER) {
+      u.swingKind = 1;
+      u.nextSwing = T + COMBAT.fireTicks + this.rng.nextInt(4);
+      this.throwFire(u, foe, tp);
+      return;
+    }
+    const k = u.type === CALLER ? -1 : u.role;
+    const canShove = !!foe && (k === ROLE_KIN || k === ROLE_SHIELD) && T >= u.shoveAt && foe.state === ALIVE;
+    const shove = canShove && this.rng.nextInt(COMBAT.shoveOdds) === 0;
+    u.swingKind = shove ? 2 : this.rng.nextInt(2);
+    if (shove) u.shoveAt = T + COMBAT.shoveTicks;
+    const dmg = shove ? COMBAT.shoveDmg[k === ROLE_SHIELD ? 1 : 0] : k < 0 ? COMBAT.callerDmg : COMBAT.meleeDmg[k] ?? COMBAT.meleeDmg[0];
+    u.nextSwing = T + (k < 0 ? COMBAT.callerTicks : COMBAT.meleeTicks[k] ?? 12) + this.rng.nextInt(4);
+    this.blows.push({ from: u.id, to: foe ? foe.id : 0, b: foe ? 0 : (b as Building).id, at: T + COMBAT.meleeLand, dmg, shove });
+  }
+
+  /** Two fireballs at a target, aimed where it will be (it can still dodge). */
+  private throwFire(u: Unit, foe: Unit | undefined, tp: readonly number[]): void {
+    const T = this.tickNo;
+    const speed = unitsFromCm(COMBAT.fireCmPerTick);
+    const fly = Math.max(2, Math.trunc((isqrt(dist2(u.p, tp)) + speed - 1) / speed));
+    const lead = COMBAT.fireLeave + fly;
+    let aim: V = [tp[0], tp[1], tp[2]];
+    if (foe && foe.state === ALIVE && foe.speed > 0)
+      aim = onSphere([aim[0] + Math.trunc((foe.h[0] * foe.speed * lead) / Q), aim[1] + Math.trunc((foe.h[1] * foe.speed * lead) / Q), aim[2] + Math.trunc((foe.h[2] * foe.speed * lead) / Q)]);
+    let dir = scaleTo(tangent([aim[0] - u.p[0], aim[1] - u.p[1], aim[2] - u.p[2]], u.p), Q);
+    if (!len(dir)) dir = [u.h[0], u.h[1], u.h[2]];
+    const side = scaleTo(crossR(u.p, dir), unitsFromCm(COMBAT.twinCm));
+    for (const s of [-1, 1]) {
+      const to = onSphere([aim[0] + s * side[0], aim[1] + s * side[1], aim[2] + s * side[2]]);
+      this.balls.push({ id: this.nextBall++, owner: u.id, tribe: u.tribe, from: [u.p[0], u.p[1], u.p[2]], to, t0: T + COMBAT.fireLeave, at: T + lead, side: s });
+    }
+  }
+
+  /** A fireball lands: damage and splash (friendly fire on), knock-backs, buildings hit catch fire. */
+  private landBall(ball: Ball): void {
+    const T = this.tickNo;
+    const owner = this.byId(ball.owner);
+    const c = ball.to;
+    this.impacts.push({ p: c, at: T });
+    const dR = unitsFromCm(COMBAT.directCm), sR = unitsFromCm(COMBAT.splashCm);
+    for (const t of this.fighters) {
+      // A body the twin ball knocked over this same tick is still hit.
+      const justThrown = t.state === FLYING && t.knock > 0 && t.stateT === t.flyN;
+      if (!(this.fightable(t) || justThrown) || (t.state === FLYING && !justThrown)) continue;
+      const d2v = dist2(justThrown ? t.from : t.p, c);
+      if (d2v > sR * sR) continue;
+      const d = isqrt(d2v);
+      let dmg = Math.trunc((COMBAT.ballSplash * (sR - d)) / sR) + (d <= dR ? COMBAT.ballDmg : 0);
+      // The shield takes half off a fireball from the front.
+      if (t.role === ROLE_SHIELD && dot([ball.from[0] - t.p[0], ball.from[1] - t.p[1], ball.from[2] - t.p[2]], t.h) > 0) dmg = Math.trunc((dmg * (100 - COMBAT.shieldPct)) / 100);
+      this.hurtUnit(t, dmg, owner && owner.state === ALIVE ? owner : null, ball.from);
+      if (t.state === ALIVE || t.state === DOWN) {
+        const kn = unitsFromCm(COMBAT.knockCm[0]) + Math.trunc(((unitsFromCm(COMBAT.knockCm[1]) - unitsFromCm(COMBAT.knockCm[0])) * (sR - d)) / sR);
+        this.knock(t, d < unitsFromCm(10) ? ball.from : c, kn);
+      }
+    }
+    for (const b of this.buildings.list) {
+      if (!this.hittable(b)) continue;
+      const r = this.bRadius(b) + unitsFromCm(50);
+      if (dist2(this.info(b).c, c) > r * r) continue;
+      this.hurtBuilding(b, (COMBAT.ballDmg + COMBAT.ballSplash) * COMBAT.ballBuilding);
+      if (isKinBuilt(b.type)) this.buildings.apply({ kind: 'burn', id: b.id });
+    }
+  }
+
+  /** Blows that land this tick (if the target is still in reach). */
+  private landBlows(): void {
+    const T = this.tickNo;
+    let w = 0;
+    for (const h of this.blows) {
+      if (h.at > T) {
+        this.blows[w++] = h;
+        continue;
+      }
+      const a = this.byId(h.from);
+      if (!a || a.state !== ALIVE) continue;
+      if (h.to) {
+        const t = this.byId(h.to);
+        if (!t || !this.fightable(t) || t.state === FLYING) continue;
+        const r = this.meleeReach(a) + unitsFromCm(100);
+        if (dist2(a.p, t.p) > r * r) continue;
+        this.hurtUnit(t, h.dmg, a, a.p);
+        if (h.shove && (t.state === ALIVE || t.state === DOWN)) {
+          const lo = unitsFromCm(COMBAT.shoveCm[0]), hi = unitsFromCm(COMBAT.shoveCm[1]);
+          this.knock(t, a.p, a.role === ROLE_SHIELD ? lo + this.rng.nextInt(hi - lo + 1) : lo);
+        }
+      } else {
+        const b = this.building(h.b);
+        if (this.hittable(b)) this.hurtBuilding(b, Math.max(1, Math.trunc((h.dmg * COMBAT.meleeBuildingPct) / 100)));
+      }
+    }
+    this.blows.length = w;
+  }
+
+  /** A Truthsinger's chant: enemies within reach (not Truthsingers or Spiritcallers) sit and listen, up to six. */
+  private chantTick(listeners: Map<number, number>): void {
+    const R2 = unitsFromCm(COMBAT.chantCm) * unitsFromCm(COMBAT.chantCm);
+    for (const s of this.list) {
+      if (s.role !== ROLE_SINGER || s.state !== ALIVE || s.inside || s.listen) continue;
+      if (!s.chant && !(s.chantOn && this.tickNo >= s.chantCool && !s.walking)) continue;
+      if (s.walking) {
+        this.stopChant(s);
+        continue;
+      }
+      s.chant = true;
+      let n = listeners.get(s.id) ?? 0;
+      for (const f of this.fighters) {
+        if (n >= COMBAT.listenMax) break;
+        if (f.state !== ALIVE || f.listen || f.type === CALLER || f.role === ROLE_SINGER || !this.hostile(s, f) || f.fireB || (f.foeU && !f.auto)) continue;
+        // (A unit sent by its player to attack someone is too set on it to stop and listen.)
+        if (dist2(f.p, s.p) > R2) continue;
+        this.startListen(f, s);
+        n++;
+      }
+      listeners.set(s.id, n);
+      // Nobody left to sing to (and not chanting by order): it stops.
+      if (n === 0 && !s.chantOn && !s.foeU && !s.dummy) s.chant = false;
+    }
+  }
+
+  private startListen(f: Unit, s: Unit): void {
+    this.clearWork(f, true);
+    this.leaveLife(f);
+    this.stopAct(f);
+    this.leaveWar(f);
+    f.order = ORDER_NONE;
+    f.walking = false;
+    f.speed = 0;
+    f.listen = s.id;
+    f.listenT = 0;
+    this.setTarget(f, f.p);
+    f.face[0] = s.p[0]; f.face[1] = s.p[1]; f.face[2] = s.p[2];
+  }
+
+  /** A listener: converted after 8 s (Kin) or 14 s (warriors); released if the chant stops. */
+  private listenTick(f: Unit): void {
+    const s = this.byId(f.listen);
+    if (!s || s.state !== ALIVE || !s.chant) {
+      f.listen = 0;
+      f.listenT = 0;
+      if (f.type === KIN && !isWarrior(f)) this.goLife(f);
+      return;
+    }
+    f.face[0] = s.p[0]; f.face[1] = s.p[1]; f.face[2] = s.p[2];
+    if (++f.listenT < (isWarrior(f) ? COMBAT.convertWarrior : COMBAT.convertKin)) return;
+    // Converted: the singer's tribe and village from now on.
+    f.listen = 0;
+    f.listenT = 0;
+    f.tribe = s.tribe;
+    f.village = s.village;
+    f.disguisedAs = -1;
+    f.converted = this.tickNo;
+    f.homeId = 0;
+    f.lodge = 0;
+    f.hutId = 0;
+    const c = this.villagePos(s.village % this.terrain.villages.length);
+    f.home[0] = c[0]; f.home[1] = c[1]; f.home[2] = c[2];
+    this.conversions++;
+    if (f.type === KIN && !isWarrior(f)) this.goLife(f);
+    else {
+      f.order = ORDER_NONE;
+      this.setTarget(f, f.p);
+      this.setPost(f, f.p);
+    }
+  }
+
+  /** A Shade setting a fire: walks to the building, kneels 6 s, and it burns (the disguise is gone). */
+  private setFireTick(u: Unit): void {
+    const b = this.building(u.fireB);
+    if (!b || b.state === DESTROYED || b.fire > 0) return this.endFight(u);
+    const c = this.info(b).c;
+    const r = this.bRadius(b) + unitsFromCm(90);
+    if (dist2(u.p, c) > (r + unitsFromCm(60)) * (r + unitsFromCm(60))) {
+      u.work = 0;
+      this.closeIn(u, c, r);
+      return;
+    }
+    this.stand(u, c);
+    if (++u.work < COMBAT.setFireTicks) return;
+    this.buildings.apply({ kind: 'burn', id: b.id });
+    this.buildingHurt.set(b.id, this.tickNo);
+    if (u.disguisedAs >= 0) {
+      u.disguisedAs = -1;
+      u.revealed = this.tickNo;
+    }
+    u.work = 0;
+    this.endFight(u);
+  }
+
+  /** Fire spreads between buildings within 3 m (edge to edge), once a second. */
+  private spreadFire(): void {
+    const list = this.buildings.list;
+    const gap = unitsFromCm(COMBAT.spreadCm);
+    for (const a of list) {
+      if (a.fire < 200 || a.state === DESTROYED) continue;
+      const ca = this.info(a).c, ra = this.bRadius(a);
+      for (const b of list) {
+        if (b === a || b.fire > 0 || b.state === DESTROYED || !isKinBuilt(b.type) || b.progress <= 0) continue;
+        const r = ra + this.bRadius(b) + gap;
+        if (dist2(ca, this.info(b).c) > r * r) continue;
+        if (this.rng.nextInt(COMBAT.spreadOdds) === 0) this.buildings.apply({ kind: 'burn', id: b.id });
+      }
+    }
+  }
+
+  /** Each tick, after the warriors' own orders: everything fighting. */
+  private fightTick(): void {
+    const T = this.tickNo;
+    this.fighters = this.list.filter((u) => this.fightable(u));
+    this.armed = this.fighters.filter((u) => this.armedUnit(u) && u.state === ALIVE);
+    this.landBlows();
+    if (this.balls.length && this.balls.some((b) => b.at <= T)) {
+      const landing = this.balls.filter((b) => b.at <= T);
+      const flying = this.balls.filter((b) => b.at > T);
+      this.balls.length = 0;
+      this.balls.push(...flying);
+      for (const b of landing) this.landBall(b);
+    }
+    while (this.impacts.length && this.impacts[0].at < T - 50) this.impacts.shift();
+    // Listeners per singer this tick.
+    const listeners = new Map<number, number>();
+    for (const u of this.list) if (u.listen && u.state === ALIVE) listeners.set(u.listen, (listeners.get(u.listen) ?? 0) + 1);
+    const scanR = unitsFromCm(COMBAT.scanCm), fleeR = unitsFromCm(COMBAT.fleeCm);
+    for (const u of this.list) {
+      if (u.state !== ALIVE || u.inside || u.eve === EVE_INSIDE) continue;
+      // Healing: 1 a second after 10 s unhurt.
+      if ((T + u.id) % 10 === 0 && u.hp < this.hpMax(u) && T - u.hurt >= COMBAT.healAfter) u.hp++;
+      if (u.listen) {
+        this.listenTick(u);
+        continue;
+      }
+      if (u.fireB) {
+        this.setFireTick(u);
+        continue;
+      }
+      if (u.order === ORDER_ATTACK && (u.foeU || u.foeB)) {
+        this.fightOn(u);
+        continue;
+      }
+      // Douse: Kin round a burning building beat the fire down; when it is out they mend it.
+      if (u.douse) {
+        const b = this.building(u.douse);
+        if (u.order !== ORDER_ACT || u.act !== DO_BUILD) u.douse = 0;
+        else
+        if (!b || b.state === DESTROYED) {
+          u.douse = 0;
+          this.goLife(u);
+        } else if (b.fire > 0) {
+          if (u.acting) this.buildings.apply({ kind: 'douse', id: b.id, amount: COMBAT.douse });
+        } else {
+          const id = b.id;
+          u.douse = 0;
+          this.goLife(u);
+          this.apply({ kind: 'build', ids: [u.id], site: id });
+        }
+        if (u.douse) continue;
+      }
+      if ((T + u.id) % COMBAT.scanTicks !== 0) continue;
+      if (this.armedUnit(u)) {
+        // Warriors and Spiritcallers take on enemies near them: idle (stand ground: only within reach), on guard
+        // (near the spot), on attack-move. Not while casting, chanting by order, or disguised.
+        if (u.spell >= 0 || (u.role === ROLE_SHADE && u.disguisedAs >= 0)) continue;
+        const o = u.order;
+        if (o !== ORDER_NONE && o !== ORDER_GUARD && o !== ORDER_AMOVE) continue;
+        if (u.role === ROLE_SINGER) {
+          // A Truthsinger chants at enemies near it rather than fighting.
+          if (u.chant || T < u.chantCool) continue;
+          const f = this.nearestEnemy(u, u.p, u.hold ? unitsFromCm(COMBAT.chantCm) : scanR);
+          if (f && f.type !== CALLER && f.role !== ROLE_SINGER) this.autoFight(u, f);
+          continue;
+        }
+        const f = u.hold ? this.nearestEnemy(u, u.p, this.attackReach(u, u.point, false))
+          : o === ORDER_GUARD ? this.nearestEnemy(u, u.guard, unitsFromCm(WAR.guardCm) + this.attackReach(u, u.point, false))
+          : this.nearestEnemy(u, u.p, Math.max(scanR, u.role === ROLE_EMBER ? this.attackReach(u, u.point, false) : 0));
+        if (f) this.autoFight(u, f);
+      } else if (u.type === KIN && u.role === ROLE_KIN) {
+        // Kin not ordered to fight run from enemy warriors close by (not those on your orders: moving, working).
+        if (u.order === ORDER_ACT || u.order === ORDER_TRAIN || u.order === ORDER_MOVE || (this.ordered(u) && u.self === 0)) continue;
+        // (Not from Truthsingers: Kin stop to hear them.)
+        const f = this.nearestEnemy(u, u.p, fleeR, true);
+        if (f && f.role !== ROLE_SINGER) this.flee(u, f.p);
+      }
+    }
+    this.chantTick(listeners);
+    if (T % 10 === 3) this.spreadFire();
+    for (let k = this.callerBack.length - 1; k >= 0; k--) {
+      const c = this.callerBack[k];
+      if (c.at > T) continue;
+      this.callerBack.splice(k, 1);
+      const circle = this.circleOf(c.village);
+      if (circle && circle.state !== DESTROYED) this.apply({ kind: 'spawnCaller', village: c.village });
+    }
+  }
+
   overlapReport(): { minPair: number; worstObstacle: number } {
     let minPair = Infinity, worstObstacle = 0;
     this.bucket();
@@ -5331,10 +6161,18 @@ export class Units {
       mix(u.site); mix(u.homeId); mix(u.dest); mix(u.moveIn); mix(u.born);
       mix(u.path ? u.pathI : -1); mix(u.path ? u.path.length : -1); mix(u.pend ? u.pend.id : 0);
       mix(u.lodge); mix(u.inside ? 1 : 0); mix(u.hold ? 1 : 0); mix(u.tower); mix(u.onTower ? 1 : 0); mix(u.dummy); mix(u.drill); mix(u.chant ? 1 : 0); mix(u.sneak ? 1 : 0); mix(u.walking ? 1 : 0);
-      mix(u.post[0]); mix(u.post[1]); mix(u.post[2]); mix(u.guard[0]); mix(u.nextSwing);
+      mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]); mix(u.guard[0]); mix(u.nextSwing);
       mix(u.spell); mix(u.castTick);
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
+      mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
+      mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.douse); mix(u.knock); mix(u.fallCm); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
     }
+    mix(this.balls.length);
+    for (const b of this.balls) { mix(b.id); mix(b.to[0]); mix(b.to[1]); mix(b.to[2]); mix(b.at); }
+    mix(this.blows.length);
+    for (const b of this.blows) { mix(b.to); mix(b.b); mix(b.at); mix(b.dmg); }
+    mix(this.conversions);
+    for (const c of this.callerBack) { mix(c.village); mix(c.at); }
     this.spells.checksum(mix);
     mix(this.badTrees.size);
     mix(this.uprooting.length);

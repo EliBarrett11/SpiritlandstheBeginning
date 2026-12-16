@@ -14,6 +14,8 @@ import { SPELL_NAMES, SPELLS } from './sim/spells';
 import { SpellTestRange } from './ui/spellTest';
 import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighting';
 import { FireLights, FireShadow, type FireSource } from './render/fireLight';
+import { CombatFx } from './render/combatFx';
+import { CombatOverlay } from './ui/combatOverlay';
 import { CampfireFx } from './render/campfireFx';
 import { fogU, PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
@@ -29,6 +31,7 @@ import { UnitPanel, type UnitViewState } from './ui/unitPanel';
 import { SPHERE_UNITS, cubePos, pointIndex } from './sim/cube';
 import { Minimap, type MapDot } from './ui/minimap';
 import { FogMap } from './render/fogMap';
+import { EASY, HARD, NORMAL, Rival } from './ai/rival';
 import { TW } from './render/lodgeKit';
 import { TRIBE_DYES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
@@ -191,14 +194,28 @@ async function boot(): Promise<void> {
   const startMode = viewMode || unitView ? 'showcase' : params.get('start') === 'showcase' ? 'showcase' : 'match';
   // Spell book, batch 0: ?spelltest=1 is the Spell Test Range (a match; unlimited spells, no fog, a rival to hit).
   const spellTestOn = startMode === 'match' && params.get('spelltest') === '1';
+  // Step 15a: a computer rival in matches (the Spell Test Range: none unless ?rival= is given; ?rival=off: none; ?rival=2: in village 2; ?ai=easy|normal|hard).
+  const rivalParam = params.get('rival');
+  const rivalVillage = startMode !== 'match' || rivalParam === 'off' || (spellTestOn && rivalParam === null) || rivalParam === '0' || standInCount === 0 ? -1 : Math.max(1, Math.min(world.terrain.villages.length - 1, Number(rivalParam ?? 1) | 0));
+  const aiLevel = ({ easy: EASY, normal: NORMAL, hard: HARD } as Record<string, number>)[params.get('ai') ?? 'normal'] ?? NORMAL;
+  const rival = rivalVillage > 0 ? new Rival(world, rivalVillage, aiLevel, 0) : null;
+  budget.register('Rival', 0.3);
+  /** One rules tick, the rival thinking first (its commands go in like a player's). */
+  const stepWorld = (): void => {
+    if (rival) budget.measure('Rival', () => rival.step());
+    world.step();
+  };
   if (startMode === 'match') {
     const own = Math.min(12, standInCount);
     world.issue({ kind: 'setupVillage', village: 0, huts: own > 0 ? 3 : 0, kin: own, wood: 5 });
-    const others = Math.max(1, world.terrain.villages.length - 1);
-    const rest = standInCount - own;
-    for (let v = 1; v <= others && rest > 0; v++) {
-      const n = Math.trunc(rest / others) + (v <= rest % others ? 1 : 0);
-      if (n > 0) world.issue({ kind: 'spawnKin', village: v % world.terrain.villages.length, count: n, wander: true });
+    // Step 15a: the computer rival's village starts like yours; the rest of the stand-ins live in the other villages.
+    if (rivalVillage > 0) world.issue({ kind: 'setupVillage', village: rivalVillage, huts: 3, kin: 12, wood: 5 });
+    const rest = standInCount - own - (rivalVillage > 0 ? 12 : 0);
+    const homes = Array.from({ length: world.terrain.villages.length }, (_, v) => v).filter((v) => v !== 0 && v !== rivalVillage);
+    if (!homes.length) homes.push(0);
+    for (let k = 0; k < homes.length && rest > 0; k++) {
+      const n = Math.trunc(rest / homes.length) + (k < rest % homes.length ? 1 : 0);
+      if (n > 0) world.issue({ kind: 'spawnKin', village: homes[k], count: n, wander: true });
     }
   } else if (standInCount > 0) world.issue({ kind: 'spawnKin', village: 0, count: standInCount, wander: true });
   // Step 9a: felled trees (the fall, the trunk lying and cut log by log, stumps, saplings), from the rules' wood state.
@@ -236,6 +253,11 @@ async function boot(): Promise<void> {
   budget.register('Effects', 0.6);
   const campFx = new CampfireFx();
   scene.add(campFx.group);
+  // Step 11a: fireballs in flight and their blasts (one instanced draw), health bars and the under-attack ping.
+  budget.register('Fight fire', 0.3);
+  budget.register('Health bars', 0.3);
+  const combatFx = new CombatFx(kin.fire, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(combatFx.mesh);
   {
     // Fireflies: by trees on low ground with water within a few metres (the shore, lakes), spread out, nearest the
     // villages first.
@@ -435,8 +457,32 @@ async function boot(): Promise<void> {
     circleAt: (x: number, y: number) => build.circleAt(x, y),
     hoverOrder: () => build.hoverOrder,
     hoverOwn: () => !!build.hover && world.units.villageOfSite(build.hover) === PLAYER_VILLAGE && isKinBuilt(build.hover.type),
+    // Step 11a.
+    anyBuildingAt: (x: number, y: number) => build.buildingAt(x, y),
+    points: () => [...kin.screenPositions(cam.camera, innerWidth, innerHeight), ...callers.screenPositions(cam.camera, innerWidth, innerHeight)],
+    sideChanged: (v: number) => { kin.viewerVillage = v; },
   };
   if (viewMode || unitView) build.panel.el.style.display = 'none';
+  // Step 11a: health bars over the hurt and the selected, and the under-attack ping.
+  const combatUi = new CombatOverlay({
+    units: () => world.units.list,
+    buildings: () => world.buildings.list,
+    hpMax: (u) => world.units.hpMax(u),
+    selected: () => kin.selected,
+    selectedBuilding: () => build.hutId,
+    headOf: (id, out) => kin.headOf(id, out) ?? callers.headOf(id, out),
+    buildingTop: (b, out) => {
+      const d = hutFrame(b).dir;
+      out.set(d[0], d[1], d[2]).normalize();
+      return out.multiplyScalar(R + heightField.groundDir(out.x, out.y, out.z) + (b.type === HUT ? 4.2 : 5.5));
+    },
+    shownTribe: (u) => (u.role === ROLE_SHADE && u.disguisedAs >= 0 && u.village !== PLAYER_VILLAGE && !kin.selected.has(u.id) ? u.disguisedAs : u.tribe),
+    villageOf: (b) => world.units.villageOfSite(b),
+    player: () => PLAYER_VILLAGE,
+    tick: () => world.tick,
+    buildingHurt: () => world.units.buildingHurt,
+  });
+  if (viewMode || unitView) combatUi.canvas.style.display = 'none';
   // Step 12a: casting (the spell bar, aiming, the ghosts) and how the spells look.
   const spellGhost = new SpellGhost((x, y, z) => heightField.groundDir(x, y, z));
   scene.add(spellGhost.mesh);
@@ -1134,7 +1180,7 @@ async function boot(): Promise<void> {
       side: (t: number) => [world.woods.side[t * 3], world.woods.side[t * 3 + 1], world.woods.side[t * 3 + 2]],
       /** Tools: runs n rules ticks at once (to show regrowth without waiting minutes). */
       skip: (n: number) => {
-        for (let i = 0; i < n; i++) world.step();
+        for (let i = 0; i < n; i++) stepWorld();
       },
       orders,
     },
@@ -1264,6 +1310,12 @@ async function boot(): Promise<void> {
       setSpeed: (n: number) => {
         simSpeed = Math.max(0, Math.min(16, n));
       },
+      /** Step 11a, tools: run the rules n ticks at once (the software-GPU shots, where a frame takes seconds), and the
+       *  fireballs in the air now. */
+      runTicks: (n: number) => {
+        for (let k = 0; k < n; k++) stepWorld();
+      },
+      ballsInAir: () => world.units.balls.length,
       /** The building sites the ground rules see (main thread), and the trampled-earth value at a direction. */
       earth: (dir: number[]) => ({ sites: buildingSites().length / 10, at: earthMask(dir[0], dir[1], dir[2], villageDirs) }),
       /** Step 10b, tools: training, warriors and practice dummies. */
@@ -1588,7 +1640,7 @@ async function boot(): Promise<void> {
     let ticks = 0;
     while (accumulator >= TICK_MS && ticks < MAX_TICKS_PER_FRAME) {
       const tt = performance.now();
-      world.step();
+      stepWorld();
       const tms = performance.now() - tt;
       ruleTimes.ms += tms;
       ruleTimes.n++;
@@ -1630,6 +1682,8 @@ async function boot(): Promise<void> {
         }
       kin.extraRings = callers.rings(kin.selected);
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
+      combatFx.update(world.units.balls, world.units.impacts, world.tick, alpha, cam.camera, unitDt);
+      budget.report('Fight fire', combatFx.ms);
       budget.report('spiritcaller-people', callers.peopleMs);
       kin.computePoses(renderer);
       budget.report('people-crowd', kin.newMs.crowd);
@@ -1840,6 +1894,7 @@ async function boot(): Promise<void> {
       for (let k = 0; k < fireSrc.length; k++) if (fireSrc[k].range > 9.5 && fireSrc[k].g < fireSrc[k].r * 0.6) fireIdx.push(k);
       fireSrc.push(...callers.spiritLights);
       kin.fire.lights(fireSrc);
+      combatFx.lights(fireSrc);
       // Step 12a: the land spells (ground redo, sea, effects, lava and its light).
       budget.measure('Spells', () => {
         spellTest?.update();
@@ -1857,6 +1912,10 @@ async function boot(): Promise<void> {
       else fireLights.update(cam.camera, [], 0);
     });
     budget.report('Fire shadow', 0);
+    if (!viewMode && !unitView) {
+      combatUi.update(cam.camera, now / 1000);
+      budget.report('Health bars', combatUi.ms);
+    }
     budget.register('Mist', 0.3);
     budget.measure('Mist', () => {
       // Step 8: ground mist from dusk; moonlit when the moon is up; warm round the campfire with the shadowed light.

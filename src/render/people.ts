@@ -172,6 +172,11 @@ const U6: Record<string, [string, boolean]> = { swolf: ['wolfhead', true], scape
 for (const [k, [f, card]] of Object.entries(U6)) GARMENTS['p_' + k] = { c: `u6_${f}.png`, n: `u6_${f}_n.jpg`, tint: [1, 1, 1], rough: k === 'snecklace' || k === 'sdagger' ? 0.5 : 0.9, wrapU: !card, wrapV: false };
 const U7: Record<string, [string, boolean]> = { cmask_bison: ['mask_bison', true], cmask_heron: ['mask_heron', true], cmask_serpent: ['mask_serpent', true], cmask_owl: ['mask_owl', true], ccloak: ['cloak', false], cshawl: ['shawl', false], cskirt: ['skirt', false], cboot: ['boot', false], csash: ['sash', true], cdisc: ['disc', true], cpendants: ['pendants', true], cnecklace: ['necklace', true], ccuff1: ['cuff1', false], ccuff2: ['cuff2', false], cbundle: ['bundle', true], cbraid: ['braid', true] };
 for (const [k, [f, card]] of Object.entries(U7)) GARMENTS['p_' + k] = { c: `u7_${f}.png`, n: `u7_${f}_n.jpg`, tint: [1, 1, 1], rough: /mask|disc|pendants|necklace|ccuff/.test(k) ? 0.55 : 0.9, wrapU: !card, wrapV: false };
+// Step 11a: the Emberthrower v2 (U9, approved on the test page): flame-hem kilt, wrist and ankle wraps, the woman's
+// chest band, horn flask, ember pot; the spiked helmet's leather, spikes and cord; obsidian shards at its front.
+const U9: Record<string, [string, boolean, boolean]> = { ekilt: ['kilt', false, false], ewrist: ['wrist', false, false], eband: ['band', false, false], ehorn: ['horn', true, false], epot: ['pot', true, false], ehelm: ['helm', false, true], espike: ['spike', false, true], ecord: ['cord', false, true] };
+for (const [k, [f, card, rep]] of Object.entries(U9)) GARMENTS['p_' + k] = { c: `u9_${f}.png`, n: `u9_${f}_n.jpg`, tint: [1, 1, 1], rough: k === 'epot' || k === 'ehorn' ? 0.6 : 0.85, wrapU: !card, wrapV: rep };
+GARMENTS.obsidian = { c: 'u_horn_c.jpg', n: 'u_horn_n.jpg', tint: [0.05, 0.05, 0.06], rough: 0.2, wrapU: true, wrapV: false };
 for (const t of ['bison', 'heron', 'serpent', 'owl']) for (const p of ['f1', 'f2', 'f3', 'flap', 'band', 's1', 's2', 's3'])
   GARMENTS[`p_chd_${t}_${p}`] = { c: `u7b_${t}_${p}.png`, n: `u7b_${t}_${p}_n.jpg`, tint: [1, 1, 1], rough: p[0] === 's' ? 0.55 : 0.85, wrapU: false, wrapV: false };
 
@@ -607,6 +612,7 @@ async function ormWithHide(orm: string, hide: string): Promise<THREE.Texture> {
  * The Emberthrower's small body texture: its sooty skin, with the boots painted on as on the Kin's
  * (the boot pixels of the Kin's painted texture: changed by the painting, and as dark as the boot colour).
  */
+const EMBER_BAREFOOT = true;
 async function emberSmallBody(who: Sex): Promise<THREE.Texture> {
   const S = 512;
   const [painted, orig, ember] = await Promise.all([bitmap(`${who}_body_c_s.jpg`), bitmap(`${who}_body_c.jpg`), bitmap(`${who}_body_c_ember.jpg`)]);
@@ -616,6 +622,19 @@ async function emberSmallBody(who: Sex): Promise<THREE.Texture> {
     return x.getImageData(0, 0, S, S).data;
   };
   const P = get(painted), O = get(orig), E = get(ember);
+  // Step 11a: the Emberthrower v2 goes barefoot (ankle wraps): no boots painted on.
+  if (EMBER_BAREFOOT) {
+    const c = new OffscreenCanvas(S, S);
+    c.getContext('2d')!.putImageData(new ImageData(E as any, S, S), 0, 0);
+    const t = new THREE.Texture(c as any);
+    t.flipY = false;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.needsUpdate = true;
+    return t;
+  }
   for (let k = 0; k < P.length; k += 4) {
     const diff = Math.abs(P[k] - O[k]) + Math.abs(P[k + 1] - O[k + 1]) + Math.abs(P[k + 2] - O[k + 2]);
     const lum = 0.3 * P[k] + 0.59 * P[k + 1] + 0.11 * P[k + 2];
