@@ -154,13 +154,14 @@ function envelope(O: Builder, C: Builder, L: LodOpts, seed: number, cx: number, 
   const rx = 3.3 * k, ry = 3.9 * k, rz = 4.0 * k, throat = 0.75 * k;
   const rows = L.lod >= 2 ? 9 : 18, cols = L.lod >= 2 ? 12 : 26;
   const pt = (phi: number, a: number, out = 0): V3 => {
-    // phi 0 at the mouth (bottom) .. pi at the crown; the lower part narrows into the throat. slack: a half-filled sag.
+    // phi 0 at the mouth (bottom) .. pi at the crown. Above phi0 it is round; below, it tapers in a gentle cone to the
+    // throat (the classic teardrop). slack: a half-filled sag (the hut's resting envelope).
+    const phi0 = 1.25, t0 = throat / Math.max(0.001, rx), s0 = Math.sin(phi0);
     const s = Math.sin(phi);
-    const narrow = phi < 0.9 ? throat / Math.max(0.001, rx) + (1 - throat / Math.max(0.001, rx)) * Math.pow(phi / 0.9, 1.3) : 1;
-    const r = Math.max(s, narrow * (phi < 0.9 ? Math.sin(0.9) : 1)) * (phi < 0.9 ? 1 : 1);
+    const r = phi >= phi0 ? s : t0 + (s0 - t0) * Math.pow(phi / phi0, 0.85);
     const sag = 1 - slack * 0.25 * (1 + Math.cos(a * 3 + seed)) * s;
     const bulge = 1 + 0.035 * Math.cos(a * 12) * s; // the panels between the ropes puff out a little
-    const rr = (phi < 0.9 ? Math.min(r, narrow * Math.sin(0.9) * (phi / 0.9) + throat / rx * (1 - phi / 0.9)) : r) * bulge * sag;
+    const rr = r * bulge * sag;
     return [cx + (rx + out) * rr * Math.cos(a), cy - (ry + out) * Math.cos(phi) * (1 - slack * 0.12), cz + (rz + out) * rr * Math.sin(a)];
   };
   O.begin('envelope', { layer: KL.envelope, kind: KIND.solid, tIn, tint: [1.04, 1.0, 0.95] });

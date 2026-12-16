@@ -638,7 +638,14 @@ export class BuildingView {
           const k = 2.4 * night;
           out.push({ x, y, z, r: k, g: k * 0.45, b: k * 0.15, range: 6, flicker: 0.3, seed: s.key * 0.519 });
         }
-      } else if (s.use > 0 && night > 0.01 && s.ruinS < 0 && s.finished) {
+      } else if (s.type === BALLOON_T) {
+        // Step 16a: the balloon's fire pot lights its gondola and the underside of the envelope, day and night.
+        const f = this.models[MODEL.balloon][0].fires?.[0];
+        if (!f) continue;
+        const [x, y, z] = at(s, f.p[0], f.p[1] + 0.4, f.p[2]);
+        const kk = 4 * (0.5 + 0.5 * night);
+        out.push({ x, y, z, r: kk, g: kk * 0.42, b: kk * 0.1, range: 7, flicker: 0.3, seed: s.key * 0.41 });
+      } else if ((s.type ?? 0) === 0 && s.use > 0 && night > 0.01 && s.ruinS < 0 && s.finished) {
         // The firelight through the door, a step outside it (large Huts' doors are further out).
         const [x, y, z] = at(s, 0, 1.0, s.size === 2 ? 6.3 : 3.9);
         const k = 2.8 * night * Math.min(1, s.use * 2);

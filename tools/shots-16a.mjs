@@ -42,7 +42,7 @@ try {
       const mid = norm(a.hut.map((x, k) => x + a.balloon[k]));
       const d = a.balloon.map((x, k) => x - a.hut[k]);
       const t = [mid[1] * d[2] - mid[2] * d[1], mid[2] * d[0] - mid[0] * d[2], mid[0] * d[1] - mid[1] * d[0]];
-      return { dir: mid, toward: t, altitude: 22 };
+      return { dir: mid, toward: t, altitude: 30 };
     },
     wide: (a) => ({ dir: a.dock, toward: a.dockFwd.map((x) => -x), altitude: 45 }),
   };

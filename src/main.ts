@@ -1071,7 +1071,7 @@ async function boot(): Promise<void> {
           out.dockFwd = fr.fwd;
           const cd = along(fr, 5.2, 2.6);
           out.canoe = cd;
-          vesselPreview.push({ key: -900001, type: CANOE_T, dir: cd, fwd: fr.fwd, levelM: -0.24, ...base });
+          vesselPreview.push({ key: -900001, type: CANOE_T, dir: cd, fwd: fr.fwd, levelM: -0.08, ...base });
         }
         const hb = world.buildings.list.find((b) => b.type === BALLOON_HUT);
         if (hb) {

@@ -44,9 +44,12 @@ export const DOCK = 9;
 export const BALLOON_HUT = 10;
 export const BALLOON_CELLS = 3;
 export const BUILDING_TYPE_NAMES = ['Hut', 'Campfire', 'Spirit Circle', 'Woodpile', 'Shieldbearer lodge', 'Emberthrower lodge', 'Truthsinger lodge', 'Shade lodge', 'Watch Tower', 'Dock', 'Balloon Hut'] as const;
-/** Step 16a: the Dock's water rules (cm against sea level): its back points stand on land at least BUILDING_RULES.minHeightCm
- *  up; the first row out over the water is below dockWetCm; the pier's tip is below dockTipCm (deep enough to float a canoe). */
-export const DOCK_RULES = { wetCm: -10, tipCm: -60 } as const;
+/**
+ * Step 16a: the Dock's water rules (cm against sea level). The shore half stands on dry land (above dryCm; a low beach is
+ * raised to BUILDING_RULES.minHeightCm like any plot) no higher than highCm (never on a cliff top); the first row out is
+ * in the water (below wetCm) and the pier's tip deep enough to float a canoe (below tipCm).
+ */
+export const DOCK_RULES = { wetCm: 0, tipCm: -40, dryCm: -5, highCm: 300 } as const;
 /** Step 10a: whether a building type is one of the four warrior lodges. */
 export const isLodge = (type: number): boolean => type >= LODGE_SHIELD && type <= LODGE_SHADE;
 /** Step 10a: the types the Kin build from the build bar (the Hut and the four lodges). */
@@ -211,7 +214,7 @@ export type BuildingCommand =
   | { readonly kind: 'remove'; readonly id: number };
 
 /** Why a plot can't go somewhere ('ok' if it can). */
-export type PlaceResult = 'ok' | 'area' | 'edge' | 'water' | 'steep' | 'level' | 'tree' | 'boulder' | 'occupied' | 'walkway' | 'facing' | 'shore' | 'shallow';
+export type PlaceResult = 'ok' | 'area' | 'edge' | 'water' | 'steep' | 'level' | 'tree' | 'boulder' | 'occupied' | 'walkway' | 'facing' | 'shore' | 'shallow' | 'cliff';
 
 const N = GRID_N;
 /** Diagonal footprint for facing +i +j: cells (x, y) relative to the point, rows of two stepping up the diagonal. */
@@ -343,7 +346,7 @@ export class Buildings {
     if (face < 0 || face > 5) return fail('edge');
     const pts = cornerPoints(cells);
     const m = BUILDING_RULES.edgeMargin;
-    for (let k = 0; k < pts.length; k += 2) if (pts[k] < m || pts[k] > N - m) return fail('edge');
+    for (let k = 0; k < pts.length; k++) if (pts[k] < m || pts[k] > N - m) return fail('edge');
     const hs = this.terrain.heights[face];
     const [dx, dy] = FACING_DIRS[facing];
     // Rows by distance along the facing from the middle row: -2, -1 shore; 0 the edge; 1 wet; 2 the tip.
@@ -354,7 +357,8 @@ export class Buildings {
       const h = hs[pointIndex(pts[k], pts[k + 1])];
       const r = row(pts[k], pts[k + 1]);
       if (r < 0) {
-        if (h < BUILDING_RULES.minHeightCm) return fail('water');
+        if (h < DOCK_RULES.dryCm) return fail('water');
+        if (h > DOCK_RULES.highCm) return fail('cliff');
         land.push(h);
         if (h < lo) lo = h;
         if (h > hi) hi = h;
@@ -362,7 +366,8 @@ export class Buildings {
       else if (r === 2 && h >= DOCK_RULES.tipCm) return fail('shallow');
     }
     if (hi - lo > BUILDING_RULES.maxRangeCm) return fail('steep');
-    const level = median(land);
+    // A low beach is built up to the usual dry level (the Kin raise it like any plot).
+    const level = Math.max(BUILDING_RULES.minHeightCm, median(land));
     for (const h of land) if (Math.abs(h - level) > BUILDING_RULES.maxLevelChangeCm) return fail('level');
     const occ = this.occupied[face], blk = this.blocked[face];
     const shore = cells.slice(0, 8);

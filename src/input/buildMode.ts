@@ -34,6 +34,7 @@ const REASONS: Record<Exclude<PlaceResult, 'ok'>, string> = {
   walkway: 'Keep a walkway clear round buildings',
   shore: 'The front half must reach the water',
   shallow: 'The pier end needs deeper water',
+  cliff: 'The shore is too high above the water',
   facing: 'Turn the plot',
 };
 
