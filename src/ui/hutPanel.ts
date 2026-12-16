@@ -30,6 +30,8 @@ export interface HutInfo {
   lodge?: {
     trains: string;
     ready: boolean;
+    /** Step 14d: the Watch Tower (no training: its line says who stands on it). */
+    tower?: boolean;
     train?: { line: LineKin[]; max: number; progress: number; left: string; rally: string; made: number };
   };
 }
@@ -173,7 +175,7 @@ export class HutPanel {
     for (const k of ['res', 'birth', 'growth']) this.rows.get(k)!.parentElement!.style.display = i.lodge ? 'none' : '';
     this.rows.get('trains')!.parentElement!.style.display = i.lodge ? '' : 'none';
     const t = i.lodge?.train;
-    this.trainEl.style.display = i.lodge ? '' : 'none';
+    this.trainEl.style.display = i.lodge && !i.lodge.tower ? '' : 'none';
     this.trainEl.disabled = !t;
     this.trainEl.classList.toggle('hud-later', !t);
     this.trainEl.dataset.tip = t ? this.trainEl.dataset.tip : 'Train: once the lodge is finished';

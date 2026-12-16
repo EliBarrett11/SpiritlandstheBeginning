@@ -23,6 +23,8 @@ export const VISION = {
   hutM: 16,
   lodgeM: 18,
   circleM: 26,
+  /** Step 14d: a finished Watch Tower, and the warrior on its platform. */
+  towerM: 45,
 } as const;
 
 /** What vision needs of the point graph (units.ts PointGraph). */

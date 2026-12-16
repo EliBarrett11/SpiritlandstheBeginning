@@ -38,6 +38,61 @@ Newest entry at the top.
 
 ---
 
+## Step 14d: the Watch Tower (2026-12-16, cloud)
+
+**Cloud queue, step 4 of 8** (branch `claude/14d-watch-tower`, on top of 14c). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. **Its look needs your eye** (F3 and a close look at the model).
+
+**What was built.**
+- **Rules (`src/sim/buildings.ts`, `economy.ts`, `units.ts`).** A new building type, `TOWER` (8).
+  - **Plot and cost:** a 2 × 2-cell plot (about 6 m) in any of the 8 facings, 6 wood (1 / 2 / 2 / 1 over the four stages), about 45 s of one Kin's work, at most 6 builders.
+  - **Built like a lodge:** placed from the build bar and built by Kin exactly like the lodges (clearing trees, levelling, fetching wood, stages).
+  - **Sight:** a finished tower sees **45 m** round (16 m while being built).
+  - **Manning it (`postTower`):** right-click your finished tower with warriors selected.
+    - The nearest one climbs to the platform (`Unit.tower`, `Unit.onTower`). The others guard its foot.
+    - It stays up there until it gets any other order.
+    - One warrior a tower: a second order does not put a second one up.
+    - While up, it sees 45 m round from the tower.
+  - Both new unit fields are in the checksum.
+  - The platform's height bonus for attacks waits for combat (11a), which will read `onTower`.
+- **The model (`buildTower` in `src/render/lodgeKit.ts`, R3-6).** Four splayed pine legs on rings of footing stones, X-braced on every side and lashed. A plank platform about 4.6 m up on bearers and joists. A parapet of rails hung with painted hides on three sides, and a ladder up the open front. Finished touches: a dyed banner on a pole at the back corner, feather charms, dyed bands on the front posts. It builds in four stages (footings, legs and braces, the platform, the parapet and ladder) and burns from the deck and hides like the other buildings. Every LOD comes from the same builder.
+- **The warrior on the platform** is drawn standing on the deck (`KinView.perched`).
+- **Interface.**
+  - The build bar's greyed "Lookout" is now the **Watch Tower** button (6 wood).
+  - Placing, the tooltip and its panel (building stages; once finished, who stands on it or how to man it) follow the lodges'.
+  - Picking uses a box fitted to the tower.
+  - The ground round its foot is trampled.
+- Tool hooks: `__game.tower.place(v)`, `.man(v)`, `.info()`.
+
+**Tests.** New `test/tower14d.test.ts` (6):
+- a 2 × 2 plot, 6 wood in four stages;
+- Kin place it and build it to the end with wood from the pile;
+- a finished tower sees every point 38–42 m round it;
+- a warrior sent to it climbs to the platform and sees from there, and a move order brings it down;
+- a second order to a manned tower puts no second warrior up;
+- the model has its parts, fits its plot and stands over 5.5 m.
+
+The kit tests (`hutKit`, sunk footings, no floating parts), `buildings`, `lodges10a`, `buildingPick`, `huts9b`, `warriors`, `training10b` and `sim-purity` pass. Full `npm test`: see below.
+
+**Perf.** Not run (no real GPU). One more model in the kit (4 LODs), drawn like the lodges.
+
+**Shots** (`docs/shots/step-14d/`, software GPU, 1280 × 720): `tower.png` (close, with a Shieldbearer on it), `tower-sight.png` (from 120 m: the 45 m circle of sight in the fog).
+
+**Notes for Elliott.**
+- **Please look at the tower close up.** It is built from the same kit as the lodges; R3-6 was the guide.
+- **Only warriors can man it** (Kin cannot). Say if Kin should be able to keep watch too.
+- The height bonus for a warrior on it comes with combat.
+- `GAME_STEP` is `14d`.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 20 | 70 | 15 | 25 | 5 | 135 |
+
+- Wasted time: none to speak of.
+
+---
+
 ## Step 14c: sight and the fog of war (2026-12-16, cloud)
 
 **Cloud queue, step 3 of 8** (branch `claude/14c-sight-and-fog`, on top of 14b). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Please check F3.

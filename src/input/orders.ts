@@ -69,6 +69,8 @@ export class OrderInput {
     doing: (_u: Unit): string => '',
     /** Step 10b: the player's finished lodge under a screen point (Kin right-click it to train), or null. */
     lodgeAt: (_x: number, _y: number): { id: number; type: number } | null => null,
+    /** Step 14d: the player's finished Watch Tower under a screen point (warriors right-click it to man it), or null. */
+    towerAt: (_x: number, _y: number): { id: number } | null => null,
     /** Step 10b: a lodge's name in a sentence. */
     lodgeName: (_type: number): string => 'the lodge',
     /** 13a-fix: the building picker: your Spirit Circle under a screen point (null: no building there at all). */
@@ -328,6 +330,14 @@ export class OrderInput {
         const at = this.kin.dummyAt.get(dm);
         if (kinIds.length && at) this.world.issue({ kind: 'moveUnits', ids: kinIds, target: this.toSphere(at) });
         return true;
+      }
+    }
+    // Step 14d: your finished Watch Tower: the nearest warrior climbs to its platform, the rest guard its foot.
+    if (!want && war.length) {
+      const tower = this.hooks.towerAt(x, y);
+      if (tower) {
+        this.world.issue({ kind: 'postTower', ids: war, tower: tower.id });
+        if (!kinIds.length) return true;
       }
     }
     // Step 12a: your Spirit Circle: the Kin pray there.

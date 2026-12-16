@@ -827,6 +827,8 @@ export class KinView {
   private readonly chopPl: Placement[] = [];
   private readonly strokes = new Map<string, number[]>();
   readonly selected = new Set<number>();
+  /** Step 14d: people standing on a Watch Tower's platform: drawn there (the tower's middle, at the deck's height). */
+  readonly perched = new Map<number, { dir: THREE.Vector3; groundM: number }>();
   /** Step 14c: people in the fog of war (enemies the player cannot see): not drawn, not clickable. */
   readonly hidden = new Set<number>();
   /** Step 14a: other selected people drawn elsewhere (the Spiritcallers), ringed with the Kin each frame. */
@@ -1162,7 +1164,11 @@ export class KinView {
     let tFire = 0;
     this.ragdolls = 0;
     for (const p of list) {
-      p.groundM = this.ground(p.dir.x, p.dir.y, p.dir.z);
+      const perch = this.perched.get(p.id);
+      if (perch) {
+        p.dir.copy(perch.dir);
+        p.groundM = perch.groundM;
+      } else p.groundM = this.ground(p.dir.x, p.dir.y, p.dir.z);
       this.chopStance(p, dt);
       p.feet.copy(p.dir).multiplyScalar(R + p.groundM);
       this.animate(p, dt);

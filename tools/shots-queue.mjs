@@ -78,7 +78,49 @@ const SHOTS = {
       });
     },
   },
+  // 14d: a Watch Tower by village 0 with a Shieldbearer on its platform, close; and from higher up (its 45 m sight).
+  tower: {
+    query: 'start=match&perf=0',
+    run: async (page) => {
+      await towerUp(page);
+      await page.evaluate(() => {
+        const g = window.__game;
+        const t = g.tower.info()[0];
+        const c = g.spells.callerInfo(0);
+        // From about 22 m out on the side away from the village centre, looking back at the tower.
+        const cl = Math.hypot(...c.p), cd = c.p.map((x) => x / cl);
+        const away = t.dir.map((x, k) => x - cd[k]);
+        const al = Math.hypot(...away) || 1;
+        const eye = t.dir.map((x, k) => x + (away[k] / al) * 0.11);
+        g.setView({ dir: eye, toward: t.dir, altitude: 11 });
+      });
+    },
+  },
+  'tower-sight': {
+    query: 'start=match&perf=0',
+    run: async (page) => {
+      await towerUp(page);
+      await page.evaluate(() => {
+        const g = window.__game;
+        const t = g.tower.info()[0];
+        g.setView({ dir: t.dir, altitude: 120, heading: 0 });
+      });
+    },
+  },
 };
+
+/** 14d: places a finished tower by village 0, trains a Shieldbearer and sends it up; waits until it stands there. */
+async function towerUp(page) {
+  await page.evaluate(() => window.__game.tower.place(0));
+  await sleep(1500);
+  await page.evaluate(() => window.__game.tower.man(0));
+  const t0 = Date.now();
+  while (Date.now() - t0 < 300000) {
+    const m = await page.evaluate(() => window.__game.tower.info()[0]?.manned);
+    if (m) break;
+    await sleep(2000);
+  }
+}
 
 const preview = await startPreview();
 const { browser } = await launchBrowser();

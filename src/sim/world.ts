@@ -6,7 +6,7 @@ import { Buildings, type BuildingCommand } from './buildings';
 import { Units, UNIT_COMMAND_KINDS, type UnitCommand } from './units';
 import { DayClock } from './dayClock';
 import { Vision, VISION, type Eye } from './vision';
-import { CIRCLE, DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD } from './buildings';
+import { CIRCLE, DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, TOWER } from './buildings';
 import { ALIVE, CALLER, ROLE_KIN, ROLE_WANDERER } from './units';
 import { pointIndex } from './cube';
 
@@ -106,6 +106,15 @@ export class World {
     const out: Eye[] = [];
     for (const u of this.units.list) {
       if (u.state !== ALIVE || u.role === ROLE_WANDERER || u.point < 0) continue;
+      if (u.onTower) {
+        // Step 14d: on a tower's platform it sees from the tower.
+        const b = this.buildings.byId(u.tower);
+        if (b) {
+          const g = this.units.graph, point = g.idOf[b.face][pointIndex(b.i, b.j)];
+          out.push({ point, p: [g.pos[point * 3], g.pos[point * 3 + 1], g.pos[point * 3 + 2]], tribe: u.tribe, sightM: VISION.towerM });
+          continue;
+        }
+      }
       out.push({ point: u.point, p: u.p, tribe: u.tribe, sightM: u.type === CALLER ? VISION.callerM : u.role > ROLE_KIN ? VISION.warriorM : VISION.kinM });
     }
     const g = this.units.graph;
@@ -114,7 +123,7 @@ export class World {
       const v = b.village >= 0 ? b.village : this.units.villageOfSite(b);
       if (v < 0) continue;
       const point = g.idOf[b.face][pointIndex(b.i, b.j)];
-      const sightM = b.type === CIRCLE ? VISION.circleM : b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE ? VISION.lodgeM : b.type === HUT ? VISION.hutM : VISION.hutM;
+      const sightM = b.type === TOWER ? (b.progress >= PROGRESS_FULL ? VISION.towerM : VISION.hutM) : b.type === CIRCLE ? VISION.circleM : b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE ? VISION.lodgeM : b.type === HUT ? VISION.hutM : VISION.hutM;
       out.push({ point, p: [g.pos[point * 3], g.pos[point * 3 + 1], g.pos[point * 3 + 2]], tribe: v % VISION.tribes, sightM });
     }
     return out;

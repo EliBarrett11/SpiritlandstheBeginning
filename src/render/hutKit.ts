@@ -11,7 +11,7 @@
  */
 
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, circleStones } from '../sim/gathering';
-import { buildEmberLodge, buildShadeLodge, buildShieldLodge, buildTruthLodge } from './lodgeKit';
+import { buildEmberLodge, buildShadeLodge, buildShieldLodge, buildTower, buildTruthLodge } from './lodgeKit';
 
 /** Texture layers of public/textures/kit-*.bc* (tools/textures.mjs kit writes them in this order). */
 export const KL = { thatch: 0, hide: 1, wattle: 2, daub: 3, wood: 4, rope: 5, carved: 6, turf: 7, pinebark: 8, birchbark: 9, stone: 10 } as const;
@@ -833,8 +833,8 @@ export function groundDecals(D: Builder, W: WallSpec, eave: number, L: LodOpts, 
 
 // ---------------------------------------------------------------- the Hut
 
-export const MODEL = { small: 0, annex: 1, large: 2, campfire: 3, circle: 4, woodpile: 5, sitepile: 6, shield: 7, ember: 8, truth: 9, shade: 10 } as const;
-export const MODEL_NAMES = ['small', 'annex', 'large', 'campfire', 'circle', 'woodpile', 'sitepile', 'shieldbearer', 'emberthrower', 'truthsinger', 'shade'] as const;
+export const MODEL = { small: 0, annex: 1, large: 2, campfire: 3, circle: 4, woodpile: 5, sitepile: 6, shield: 7, ember: 8, truth: 9, shade: 10, tower: 11 } as const;
+export const MODEL_NAMES = ['small', 'annex', 'large', 'campfire', 'circle', 'woodpile', 'sitepile', 'shieldbearer', 'emberthrower', 'truthsinger', 'shade', 'tower'] as const;
 /** Detail levels: 0 close, 1 near, 2 mid, 3 far (planet zoom). */
 export const LODS = 4;
 
@@ -1764,7 +1764,7 @@ export function buildHutModels(seed = 6): HutModel[][] {
     const row: HutModel[] = [];
     for (let lod = 0; lod < LODS; lod++) {
       const L = lodOpts(lod);
-      const builders = [buildSmall, buildAnnex, buildLarge, buildCampfire, buildCircle, buildWoodpile, buildSitePile, buildShieldLodge, buildEmberLodge, buildTruthLodge, buildShadeLodge];
+      const builders = [buildSmall, buildAnnex, buildLarge, buildCampfire, buildCircle, buildWoodpile, buildSitePile, buildShieldLodge, buildEmberLodge, buildTruthLodge, buildShadeLodge, buildTower];
       row.push(builders[m](L, seed + m));
     }
     out.push(row);

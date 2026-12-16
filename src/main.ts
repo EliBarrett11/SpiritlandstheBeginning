@@ -28,6 +28,7 @@ import { UnitPanel, type UnitViewState } from './ui/unitPanel';
 import { SPHERE_UNITS, cubePos, pointIndex } from './sim/cube';
 import { Minimap, type MapDot } from './ui/minimap';
 import { FogMap } from './render/fogMap';
+import { TW } from './render/lodgeKit';
 import { TRIBE_DYES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
 import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet';
@@ -40,7 +41,7 @@ import { SettingsMenu } from './ui/settingsMenu';
 import { Portrait } from './render/portrait';
 import { DummyView } from './render/dummies';
 import { T_FALLEN } from './sim/wood';
-import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, isKinBuilt, isLodge } from './sim/buildings';
+import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isLodge } from './sim/buildings';
 import { Groundcover, loadPlantTextures } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
@@ -426,6 +427,7 @@ async function boot(): Promise<void> {
       return kinDoing(u, siteName(b?.type ?? HUT), !!b && !world.units.siteOpen(b) && world.units.repairable(b));
     },
     lodgeAt: (x: number, y: number) => build.lodgeAt(x, y),
+    towerAt: (x: number, y: number) => build.towerAt(x, y),
     lodgeName: (type: number) => siteName(type).replace(/^the/, 'The'),
     circleAt: (x: number, y: number) => build.circleAt(x, y),
     hoverOrder: () => build.hoverOrder,
@@ -951,6 +953,27 @@ async function boot(): Promise<void> {
       lookFrom: (v: { pos: number[]; target: number[]; up: number[] } | null) => { camOverride = v; },
       spawnAt: (village: number, n: number) => { for (let i = 0; i < n; i++) world.issue({ kind: 'spawnCaller', village }); },
       lights: () => callers.lights.map((l) => ({ i: l.intensity, d: l.distance, p: l.position.toArray() })),
+    },
+    /** Step 14d: tools: a finished Watch Tower near village v, and a Shieldbearer sent up it. */
+    tower: {
+      place: (v = 0) => {
+        const sp = findHutSpot(world, v, [TOWER]);
+        world.issue({ kind: 'place', ...sp, facing: 0, progress: 1000, type: TOWER });
+        return sp;
+      },
+      man: (v = 0) => {
+        const b = world.buildings.list.find((x) => x.type === TOWER && x.progress >= PROGRESS_FULL);
+        if (!b) return -1;
+        b.village = v;
+        const own = world.units.list.filter((u) => u.village === v && u.type !== CALLER && u.role === 0);
+        const fr = hutFrame(b).dir;
+        own.sort((a, z) => Math.hypot(a.p[0] / SPHERE_UNITS - fr[0], a.p[1] / SPHERE_UNITS - fr[1], a.p[2] / SPHERE_UNITS - fr[2]) - Math.hypot(z.p[0] / SPHERE_UNITS - fr[0], z.p[1] / SPHERE_UNITS - fr[1], z.p[2] / SPHERE_UNITS - fr[2]));
+        const ids = own.slice(0, 1).map((u) => u.id);
+        world.issue({ kind: 'train', ids, role: 1 });
+        world.issue({ kind: 'postTower', ids, tower: b.id });
+        return b.id;
+      },
+      info: () => world.buildings.list.filter((b) => b.type === TOWER).map((b) => ({ id: b.id, progress: b.progress, dir: hutFrame(b).dir, manned: world.units.list.some((u) => u.onTower && u.tower === b.id) })),
     },
     kin: {
       stats: () => ({ ...kin.stats, ...unitTimes, count: world.units.list.length }),
@@ -1554,6 +1577,13 @@ async function boot(): Promise<void> {
         for (const u of world.units.list)
           if (u.tribe !== tribe || u.role === ROLE_WANDERER) if (!world.vision.sees(tribe, u.point)) (u.type === CALLER ? callers.hidden : kin.hidden).add(u.id);
       }
+      // Step 14d: warriors on a Watch Tower stand on its platform.
+      kin.perched.clear();
+      for (const u of kinUnits)
+        if (u.onTower) {
+          const b = world.buildings.byId(u.tower);
+          if (b) kin.perched.set(u.id, { dir: new THREE.Vector3(...hutFrame(b).dir).normalize(), groundM: b.levelCm / 100 + TW.deck });
+        }
       kin.extraRings = callers.rings(kin.selected);
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
       budget.report('spiritcaller-people', callers.peopleMs);
