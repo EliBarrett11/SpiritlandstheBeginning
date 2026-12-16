@@ -23,9 +23,10 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TRIBE_DYES, SHADOW_LAYER } from './buildings';
 import { FIRE_SHADOW_LAYER } from './fireLight';
-import { OUTFITS, punchStrikeFrame, logRestFrame, spiritGate, spiritKeepsColour, type ClipsFile, type DrawOutfit, type Outfit } from './peopleClips';
+import { OUTFITS, punchStrikeFrame, logRestFrame, spiritShowMask, spiritKeepsColour, spiritV2, type ClipsFile, type DrawOutfit, type Outfit } from './peopleClips';
 import type { Placement } from './kinProps';
 import { outlineMask } from './post';
+import { STAFF_FEATHERS } from './staff';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -110,10 +111,12 @@ function tex(name: string, srgb: boolean, size = 0): Promise<THREE.Texture> {
   return p;
 }
 
-/** Step 13b: the Spiritcaller's staff textures (crops of Elliott's staff painting). */
-export async function staffTextures(): Promise<{ wood: THREE.Texture; band: THREE.Texture; cord: THREE.Texture; cryst: THREE.Texture }> {
-  const [wood, band, cord, cryst] = await Promise.all(['wood', 'band', 'cord', 'cryst'].map((k) => tex(`u7s_${k}.jpg`, true)));
-  return { wood, band, cord, cryst };
+/** The Spiritcaller's staff textures: wood and cord (crops of Elliott's staff painting); U10: each tribe's feathers. */
+export async function staffTextures(): Promise<{ wood: THREE.Texture; cord: THREE.Texture; feathers: THREE.Texture[][] }> {
+  const [wood, cord] = await Promise.all(['wood', 'cord'].map((k) => tex(`u7s_${k}.jpg`, true)));
+  const feathers = await Promise.all(STAFF_FEATHERS.map((list) => Promise.all(list.map((f) => tex(`${f}.png`, true)))));
+  for (const l of feathers) for (const t of l) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return { wood, cord, feathers };
 }
 
 interface ClipMeta { fps: number; frames: number; speed: number; hold?: boolean; q: number[][]; pelvis: number[]; prop?: any }
@@ -183,6 +186,17 @@ for (const [k, [f, card, rep]] of Object.entries(U9)) GARMENTS['p_' + k] = { c: 
 GARMENTS.obsidian = { c: 'u_horn_c.jpg', n: 'u_horn_n.jpg', tint: [0.05, 0.05, 0.06], rough: 0.2, wrapU: true, wrapV: false };
 for (const t of ['bison', 'heron', 'serpent', 'owl']) for (const p of ['f1', 'f2', 'f3', 'flap', 'band', 's1', 's2', 's3'])
   GARMENTS[`p_chd_${t}_${p}`] = { c: `u7b_${t}_${p}.png`, n: `u7b_${t}_${p}_n.jpg`, tint: [1, 1, 1], rough: p[0] === 's' ? 0.55 : 0.85, wrapU: false, wrapV: false };
+// U10 (Elliott 2026-12-16): the new Bison (u10_*) and Lion (u10L_*) Spiritcallers: breast band, belt, carved disc, woven
+// panels, hide flaps, collar, cuffs, anklets, the 3D masks (Lion's of stone), cheek strands, crown feathers; dark and tawny manes.
+const U10B = ['breast', 'belt', 'disc', 'panel', 'flap', 'collar', 'armcuff', 'wristcuff', 'anklet', 'strand'];
+const U10_CARD = new Set(['disc', 'panel', 'flap', 'collar', 'strand', 'mask_bison', 'mask_lion', 'fRed', 'fRed2', 'fCream', 'f0', 'f3', 'f5']);
+const u10Look = (f: string, k: string): GarmentLook => ({ c: `${f}.png`, n: `${f}_n.jpg`, tint: [1, 1, 1], rough: /mask_lion/.test(k) ? 0.82 : /mask|disc|collar|cuff|anklet|strand/.test(k) ? 0.55 : 0.88, wrapU: !U10_CARD.has(k), wrapV: false });
+for (const k of [...U10B, 'fRed', 'fRed2', 'fCream']) GARMENTS['p_q' + k] = u10Look(`u10_${k}`, k);
+for (const k of [...U10B, 'f0', 'f3', 'f5']) GARMENTS['p_l' + k] = u10Look(`u10L_${k}`, k);
+GARMENTS.p_qmask_bison = u10Look('u10_mask_bison', 'mask_bison');
+GARMENTS.p_qmask_lion = u10Look('u10_mask_lion', 'mask_lion');
+GARMENTS.tuftDark = { c: 'u_tuft.png', n: 'u_tuft_n.jpg', tint: [0.42, 0.36, 0.32], rough: 0.95, wrapU: true, wrapV: false };
+GARMENTS.tuftLion = { c: 'u_tuft.png', n: 'u_tuft_n.jpg', tint: [1.35, 1.0, 0.62], rough: 0.95, wrapU: true, wrapV: false };
 
 /** Logical bone rows per texel row of the bone texture (the clips outgrew WebGPU's 8192 rows). */
 const BONE_FOLD = 2;
@@ -505,13 +519,22 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
 
   // ---- step 13b: the Spiritcaller (a woman; near only). Each part carries its tribe gate (-1: every tribe).
   if (who === 'woman') {
-    const sp = await json<OutfitJson>('woman_spirit.json');
-    near.spirit = [{ geo: sp.parts.map((p) => {
-      const g = withPart(garmentGeometry(p, sp.joints, colOfName, toPerson), -1);
-      g.setAttribute('gate', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(spiritGate(p.name)), 1));
-      g.userData.mat = p.mat;
-      return g;
-    }) as any, mat: 'garments' }];
+    // 'gate': which tribes show the part (bit t: tribe t). U10: Bison (woman_spirit2) and Lion (woman_spirit2L) wear the
+    // new look; the v1 file's parts stay only for Serpent and Owl (parts no tribe shows any more are not loaded).
+    const [sp, v2b, v2l] = await Promise.all([json<OutfitJson>('woman_spirit.json'), json<OutfitJson>('woman_spirit2.json'), json<OutfitJson>('woman_spirit2L.json')]);
+    const geos: THREE.BufferGeometry[] = [];
+    const addParts = (f: OutfitJson, v2Tribe?: number): void => {
+      for (const p of f.parts) {
+        const mask = spiritShowMask(p.name, v2Tribe);
+        if (!mask) continue;
+        const g = withPart(garmentGeometry(p, f.joints, colOfName, toPerson), -1);
+        g.setAttribute('gate', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(mask), 1));
+        g.userData.mat = p.mat;
+        geos.push(g);
+      }
+    };
+    addParts(sp); addParts(v2b, 0); addParts(v2l, 1);
+    near.spirit = [{ geo: geos as any, mat: 'garments' }];
   }
 
   // ---- where things happen in the clips
@@ -695,6 +718,9 @@ export async function loadPeople(): Promise<PeopleAssets> {
     // The body's ORM with the hide mask in its unused blue channel (one texture fewer in the near skin's shader).
     [T.bodyOrmH, T.bodyOrmHE] = await Promise.all([ormWithHide(`${w}_body_orm.jpg`, `${w}_body_hide.png`), ormWithHide(`${w}_body_orm.jpg`, `${w}_body_hide_ember.png`)]);
     for (const k of ['hairAtlas', 'brows', 'beard']) if (T[k]) T[k].wrapS = T[k].wrapT = THREE.ClampToEdgeWrapping;
+    // U10: the Bison and Lion Spiritcallers' tattooed skins, and the hide mask of their much smaller outfit.
+    if (w === 'woman') await Promise.all([L('bodySp0', 'woman_body_c_spirit2.jpg', true), L('bodySp1', 'woman_body_c_spirit2L.jpg', true),
+      (async () => { T.bodyOrmHSp = await ormWithHide('woman_body_orm.jpg', 'woman_body_hide_spirit2.png'); })()]);
   }));
   // Garment atlases per outfit (both bodies wear the same materials).
   const atlas = {} as PeopleAssets['atlas'];
@@ -1128,6 +1154,16 @@ export class PeopleView {
       this.nearAll.push(garm);
       this.spiritGarm = garm;
       this.near.set('womanspirit', [this.nearSkin.get('woman')!, this.nearHair.get('woman')!, garm]);
+      // U10: the Bison's and Lion's own skin draws (their tattooed skins, the smaller outfit's hide mask); Serpent and
+      // Owl keep the Kin woman's skin, as before. One body texture per draw (the fragment stage's texture limit).
+      const of = (m: string): THREE.BufferGeometry | null => a.sexes.woman.near.kin!.find((x) => x.mat === m)?.geo ?? null;
+      const skinGeo = merge([of('head')!, of('body')!, ...(of('eye') ? [of('eye')!] : [])]);
+      for (const t of [0, 1]) {
+        const skin = this.batch(skinGeo, this.nearSkinMaterial('woman', 'kin', t), `people-near-woman-spirit${t}-skin`, false);
+        this.nearSkin.set('womanSpirit' + t, skin);
+        this.nearAll.push(skin);
+        this.near.set('womanspirit' + t, [skin, this.nearHair.get('woman')!, garm]);
+      }
     }
     this.makeProps();
   }
@@ -1232,9 +1268,10 @@ export class PeopleView {
     m.positionNode = sk.pos;
     m.mrtNode = outlineMask(sk.hl);
     if (o === 'spirit') {
-      // Another tribe's mask or headdress: collapsed onto the feet in the vertex stage (never rasterised).
+      // A part this tribe does not wear (gate: bit t for tribe t): collapsed onto the feet in the vertex stage.
       const gate = attribute('gate', 'float'), tribe = attribute('iS', 'vec4').y;
-      const hidden = step(-0.5, gate).mul(step(0.5, abs(gate.sub(tribe))));
+      const bit = floor(gate.div(tsl.exp2(floor(tribe.add(0.5))))).mod(2);
+      const hidden = float(1).sub(step(0.5, bit));
       m.positionNode = mix(sk.pos, attribute('iP', 'vec4').xyz, hidden);
     }
     const u = uv();
@@ -1266,7 +1303,7 @@ export class PeopleView {
 
 
   /** Near skin: head (part 0), body (1), eyes (2) in one draw (the Emberthrower's: his sooty skin and hide mask). */
-  private nearSkinMaterial(w: Sex, kind: SkinKind): THREE.MeshStandardNodeMaterial {
+  private nearSkinMaterial(w: Sex, kind: SkinKind, spiritTribe = -1): THREE.MeshStandardNodeMaterial {
     const ember = kind === 'ember', shade = kind === 'shade';
     const S = this.a.sexes[w], T = S.tex;
     const sk = skinned(this.gpu.read, this.a.cols);
@@ -1278,19 +1315,20 @@ export class PeopleView {
     const part = varying(attribute('part', 'float'), 'vPartS');
     const isBody = step(0.5, part).mul(float(1).sub(step(1.5, part))), isEye = step(1.5, part);
     const head = texture(ember ? T.headE : shade ? T.headSh : T.head, u).rgb;
-    const body = texture(ember ? T.bodyE : shade ? T.bodySh : T.body, u).rgb;
+    // U10 Spiritcaller (spiritTribe 0 Bison, 1 Lion): her tattooed skin.
+    const body = texture(spiritTribe >= 0 ? T['bodySp' + spiritTribe] : ember ? T.bodyE : shade ? T.bodySh : T.body, u).rgb;
     m.colorNode = mix(mix(head, body, isBody).mul(sk.tint), texture(T.eye, u).rgb, isEye);
     // Unreal normal maps are DirectX style (green down); the eyes keep their own normal.
     const n = mix(mix(texture(T.headN, u).rgb, texture(T.bodyN, u).rgb, isBody), vec3(0.5, 0.5, 1), isEye);
     m.normalNode = (tsl as any).normalMap(n, vec2(1, -1));
-    const orm = mix(texture(T.headOrm, u), texture(ember ? T.bodyOrmHE : T.bodyOrmH, u), isBody);
+    const orm = mix(texture(T.headOrm, u), texture(spiritTribe >= 0 ? T.bodyOrmHSp : ember ? T.bodyOrmHE : T.bodyOrmH, u), isBody);
     m.roughnessNode = mix(orm.g.max(0.45), float(0.25), isEye);
     m.aoNode = mix(orm.r, float(1), isEye);
     m.metalnessNode = float(0);
     // Skin that lies well under the close-up clothes is not drawn (it can never poke through them).
     const hide = orm.b;
     m.maskNode = keep(sk.fade).and(hide.greaterThan(0.5).or(isBody.lessThan(0.5)));
-    m.name = `people-near-${w}${kind === 'kin' ? '' : '-' + kind}-skin`;
+    m.name = `people-near-${w}${kind === 'kin' ? '' : '-' + kind}${spiritTribe >= 0 ? '-spirit' + spiritTribe : ''}-skin`;
     return m;
   }
 
@@ -1417,6 +1455,7 @@ export class PeopleView {
   /** Draws a person: crowd, near or both (cross-fading), its shadow, and its props. */
   add(it: PeopleItem): void {
     const key = it.sex + it.outfit;
+    const nearKey = it.outfit === 'spirit' && spiritV2(it.tribe) ? key + it.tribe : key;
     const f = it.fade;
     const spirit = it.outfit === 'spirit';
     // The Spiritcaller is always near (her garments cast their own shadow; her body's comes from the Kin's copy).
@@ -1431,7 +1470,7 @@ export class PeopleView {
     }
     if (nearW > 0) {
       const t0 = performance.now();
-      for (const b of this.near.get(key)!) this.write(b, it, nearW < 1 ? nearW : f);
+      for (const b of this.near.get(nearKey)!) this.write(b, it, nearW < 1 ? nearW : f);
       this.nearMs += performance.now() - t0;
     }
     if (it.distance < PROP_M) this.addProps(it);
@@ -1560,6 +1599,21 @@ export class PeopleView {
     if (!B) return null;
     return out.compose(it.feet, it.q, this.sc.setScalar(it.scale)).multiply(B).multiply(u.m);
   }
+
+  /** U10: the Spiritcaller's staff: a clip may carry its own grip (the strut's level carry: prop {kind 'staff', bone, m}),
+   *  else the sword's grip. */
+  heldStaff(it: { sex: Sex; feet: THREE.Vector3; q: THREE.Quaternion; scale: number; clip: string; frame: number }, out: THREE.Matrix4): THREE.Matrix4 | null {
+    const S = this.a.sexes[it.sex];
+    const pr = (S.file.clips[it.clip] as any)?.prop;
+    if (pr?.kind === 'staff' && pr.m && pr.bone) {
+      let m = this.staffGrip.get(it.clip);
+      if (!m) { m = new THREE.Matrix4().fromArray(pr.m); this.staffGrip.set(it.clip, m); }
+      const B = this.bone(it.sex, pr.bone, it.clip, it.frame, this.m4);
+      if (B) return out.compose(it.feet, it.q, this.sc.setScalar(it.scale)).multiply(B).multiply(m);
+    }
+    return this.held(it, 'sword', out);
+  }
+  private readonly staffGrip = new Map<string, THREE.Matrix4>();
 
   /** A hand's palm in the world (the fire's source), or null. */
   palm(it: { sex: Sex; feet: THREE.Vector3; q: THREE.Quaternion; scale: number; clip: string; frame: number }, side: 'l' | 'r', out: THREE.Vector3): THREE.Vector3 | null {

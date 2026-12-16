@@ -15,8 +15,12 @@ export const PEOPLE_CLIPS = [
   'shade-stand', 'spirit-stand',
   // Step 11a (made in 13c, merged in by tools/people.mjs): the sword, the twin-fireball push, the chant.
   'shield-attack', 'ember-attack', 'truth-chant',
+  // U10 (merged in by tools/people.mjs, woman only): the new Spiritcaller's boss stance and her run-pace strut.
+  'spirit-boss', 'spirit-strut',
 ] as const;
 export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
+/** Clips only the woman's file has (the Spiritcaller is always a woman). */
+export const WOMAN_ONLY_CLIPS: ReadonlySet<string> = new Set(['spirit-boss', 'spirit-strut']);
 
 /** Roles drawn by the new people (the Wanderer keeps its old model; the Spiritcaller is drawn by caller.ts). */
 export const PEOPLE_ROLES: readonly number[] = [ROLE_KIN, ROLE_SHIELD, ROLE_EMBER, ROLE_SINGER, ROLE_SHADE];
@@ -140,7 +144,7 @@ export function shadeLook(u: { role: number; tribe: number; disguisedAs: number 
   return { role: ROLE_KIN, tribe: u.disguisedAs };
 }
 
-/** The tribes' names as the Spiritcaller's parts spell them (TRIBE_NAMES order: Bison, Heron, Serpent, Owl). */
+/** The tribes' names as the Spiritcaller's v1 parts spell them (TRIBE_NAMES order: Bison, Lion (was Heron), Serpent, Owl). */
 export const SPIRIT_TRIBES = ['bison', 'heron', 'serpent', 'owl'] as const;
 /**
  * Which tribe's Spiritcaller shows an outfit part: -1 every tribe; else only that tribe. Each tribe has its own mask
@@ -152,8 +156,25 @@ export function spiritGate(part: string): number {
   if (/^chorn/.test(part) || part === 'cbrowBand') return 0;
   return -1;
 }
-/** Spiritcaller materials that keep their own colours (never take the tribe dye): the masks and the headdresses. */
-export const spiritKeepsColour = (mat: string): boolean => /^p_(cmask_|chd_)/.test(mat);
+/** Spiritcaller materials that keep their own colours (never take the tribe dye): the masks and the headdresses; and
+ *  every piece of the U10 outfit (already painted in its tribe's colours: p_q* Bison, p_l* Lion, their manes). */
+export const spiritKeepsColour = (mat: string): boolean =>
+  /^p_(cmask_|chd_|q)/.test(mat) || /^p_l(breast|belt|disc|panel|flap|collar|armcuff|wristcuff|anklet|strand|f\d)$/.test(mat) || /^tuft(Dark|Lion)$/.test(mat);
+
+/** U10 (Elliott 2026-12-16): the Bison and Lion Spiritcallers wear the new look (little dress, tribe tattoos, 3D mask and
+ *  headdress, slim staff, boss stance, run-pace strut). Serpent and Owl keep the v1 cloak look for now. */
+export const spiritV2 = (tribe: number): boolean => tribe === 0 || tribe === 1;
+/** The v1 outfit's tribes as a bit mask (bit t: tribe t). */
+const V1_TRIBES = 0b1100;
+/**
+ * Which tribes (bit t set: tribe t) show a Spiritcaller part. v1 parts (spiritGate's names) only for the tribes still in
+ * v1; a U10 part (v2Tribe given) only for its own tribe.
+ */
+export function spiritShowMask(part: string, v2Tribe?: number): number {
+  if (v2Tribe !== undefined) return 1 << v2Tribe;
+  const g = spiritGate(part);
+  return (g < 0 ? 0b1111 : 1 << g) & V1_TRIBES;
+}
 
 /** The Spiritcaller's state as caller.ts sees it, for her clip. */
 export interface SpiritState {
@@ -165,17 +186,19 @@ export interface SpiritState {
   /** Her action (caller.ts names): cast-small, cast-big, channel, appear, strike, prayer; or null. */
   act: string | null;
 }
-/** Her clip: spirit-stand idle, the normal gaits, pray, die, drown, knocked down; every cast points at its target. */
-export function spiritClip(s: SpiritState): PeopleClip {
+/** Her clip: spirit-stand idle, the normal gaits, pray, die, drown, knocked down; every cast points at its target.
+ *  U10 tribes (spiritV2): the boss stance for her idle and the strut (long strides at the Kin's run pace) for every gait. */
+export function spiritClip(s: SpiritState, tribe = 2): PeopleClip {
+  const v2 = spiritV2(tribe);
   if (s.state === 'dead') return 'die';
   if (s.state === 'drowned') return 'drown';
   if (s.state === 'down') return 'knocked-down';
   if (s.wading && s.speed > 0.1) return 'wade';
   // 14e: she never runs; at the Kin's jog she keeps her brisk walk (caller.ts caps its playback rate).
-  if (s.speed > 0.3) return s.speed < BRISK_FROM ? 'walk' : 'brisk';
+  if (s.speed > 0.3) return v2 ? 'spirit-strut' : s.speed < BRISK_FROM ? 'walk' : 'brisk';
   if (s.act === 'prayer') return 'pray';
   if (s.act) return 'point';
-  return 'spirit-stand';
+  return v2 ? 'spirit-boss' : 'spirit-stand';
 }
 
 // ---------------------------------------------------------------- clip data and timing
@@ -213,7 +236,7 @@ export function frameAt(c: ClipData, t: number, hold: boolean): [number, number,
 }
 
 /** Gait clips: played by the step phase (0..1) at ground speed over the clip's own speed, so the feet don't slide. */
-export const GAITS = new Set<string>(['walk', 'brisk', 'run', 'flee', 'carry-brisk', 'carry-run', 'wade', 'dance']);
+export const GAITS = new Set<string>(['walk', 'brisk', 'run', 'flee', 'carry-brisk', 'carry-run', 'wade', 'dance', 'spirit-strut']);
 
 /** Strokes per log: the chop plays exactly this many swings over the rules' cut, the last landing on the cut tick. */
 export const CHOP_STROKES = 4;

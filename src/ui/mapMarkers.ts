@@ -15,7 +15,7 @@
 import * as THREE from 'three/webgpu';
 import { ICON_BALLOON, ICON_CANOE, ICON_EMBER, ICON_HUT, ICON_LOOKOUT, ICON_SHADE, ICON_SHIELD, ICON_SHRINE, ICON_SINGER } from './icons';
 
-/** The tribes' marker dyes (Bison red, Heron blue, Serpent green, Owl ochre), brightened for small sizes; Wanderers grey. */
+/** The tribes' marker dyes (Bison red, Lion blue, Serpent green, Owl ochre), brightened for small sizes; Wanderers grey. */
 export const TRIBE_MARK = ['#d2492f', '#4a7fd6', '#47a75b', '#ddb03a'];
 const WANDERER = '#9a948a';
 const BONE = '#f0e2c0';

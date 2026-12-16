@@ -19,9 +19,9 @@ const {
   varying, vec2, vec3, vec4,
 } = tsl as any;
 
-/** The four tribe dyes from the style bible: Bison madder red, Heron indigo, Serpent malachite, Owl saffron. */
+/** The four tribe dyes from the style bible: Bison madder red, Lion indigo, Serpent malachite, Owl saffron. */
 export const TRIBE_DYES = ['#9e2f24', '#2f4a7a', '#2e7a4f', '#d9a21b'] as const;
-export const TRIBE_NAMES = ['Bison', 'Heron', 'Serpent', 'Owl'] as const;
+export const TRIBE_NAMES = ['Bison', 'Lion', 'Serpent', 'Owl'] as const;
 
 /** Camera distances (m) where each detail level hands over to the next; cross-faded over +-8 %. */
 export const LOD_DIST = [32, 75, 170] as const;

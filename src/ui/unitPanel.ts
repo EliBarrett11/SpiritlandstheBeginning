@@ -169,7 +169,7 @@ export class UnitPanel {
     this.select('hair', 'Hair', lists.hairStyles.map((h) => h), 1, m);
     this.slider('hairTone', 'Hair colour', 0, 3, 0.05, (v) => ['black', 'dark brown', 'brown', 'grey'][Math.round(v)], m);
     this.select('beard', 'Beard', ['none', 'short', 'full'], 0, m);
-    this.select('tribe', 'Tribe', ['Bison (red)', 'Heron (indigo)', 'Serpent (green)', 'Owl (saffron)'], 0, m);
+    this.select('tribe', 'Tribe', ['Bison (red)', 'Lion (indigo)', 'Serpent (green)', 'Owl (saffron)'], 0, m);
     this.select('carry', 'Carrying', ['no', 'logs'], 0, m);
     this.select('ik', 'Foot IK', ['off', 'on'], 0, m);
     this.select('lod', 'Detail', ['automatic', 'close', 'mid', 'far', 'stand-in'], 0, m);

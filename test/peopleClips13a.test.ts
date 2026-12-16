@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { ECONOMY, WAR } from '../src/sim/economy';
 import { ROLE_EMBER, ROLE_KIN, ROLE_SHIELD, ROLE_SINGER } from '../src/sim/units';
 import {
-  CHOP_STROKES, LOG_LEAD_S, NO_CLIP, OLD_ACTIONS, PEOPLE_CLIPS, STAND_INS, chopTime, frameAt, logClipStart, logRestFrame, mapClip,
+  CHOP_STROKES, LOG_LEAD_S, NO_CLIP, OLD_ACTIONS, PEOPLE_CLIPS, WOMAN_ONLY_CLIPS, STAND_INS, chopTime, frameAt, logClipStart, logRestFrame, mapClip,
   punchStart, punchStrikeFrame, type ClipsFile,
 } from '../src/render/peopleClips';
 
@@ -53,7 +53,7 @@ describe('Step 13a: every game action has a clip', () => {
     expect(STAND_INS.length).toBeGreaterThan(0);
   });
   it.skipIf(!have)('every approved clip is in both clip files', () => {
-    for (const who of ['man', 'woman'] as const) for (const c of PEOPLE_CLIPS) expect(files[who]!.clips[c], `${who} ${c}`).toBeDefined();
+    for (const who of ['man', 'woman'] as const) for (const c of PEOPLE_CLIPS) if (who === 'woman' || !WOMAN_ONLY_CLIPS.has(c)) expect(files[who]!.clips[c], `${who} ${c}`).toBeDefined();
   });
 });
 

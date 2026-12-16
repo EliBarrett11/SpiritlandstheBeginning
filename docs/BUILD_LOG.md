@@ -3,6 +3,32 @@
 Newest entry at the top.
 
 ---
+## Step 23: the new Bison and Lion Spiritcallers (2026-12-16, cloud)
+
+**Built** (Elliott: "Perfection, get them in the game right away"; the look, staffs and motion were approved on the MetaHuman test page)
+- **Bison (red) and Lion (blue) Spiritcallers wear the new U10 look**: little dress (woven breast band, bone and tooth collar, braided belt with the carved tribe disc, long woven front and back panels, ragged hide flaps, arm and wrist cuffs, bead anklets, barefoot), the body a tattoo canvas in the tribe's ink (painted into her skin: Bison madder hooves, zigzags and the skull on her back; Lion indigo claws, pawprint bands and the roaring lion on her back), and a real 3D mask and headdress (Bison: carved mask with horns, a three-row feather crown, long dark mane; Lion: carved stone lion mask, a tawny ruff all round the face, indigo and cream feather crown, mane down her back). **Serpent and Owl keep the v1 look for now** (Elliott).
+- **Her motion** (Bison and Lion): the boss stance when she stands (weight on one hip, staff planted, hand on hip, slow scan of the ground, a menacing head tilt now and then); the strut for every gait: long strides at the Kin run pace (3.3 m/s, 0.65 s cycle), upright, the staff carried level at her side with the tip pointing forward. Serpent and Owl keep spirit-stand and the brisk walk.
+- **New staff for all four tribes**: slim, slightly crooked pole, the top splitting into four thin tines, a small glowing turquoise bead in the fork, cord wraps and painted bands in the tribe's colour, three bead strands ending in the tribe's own feathers (after Elliott's four-guardians picture). Per tribe 6 instanced draws, only for tribes that have a Spiritcaller on screen.
+- **Heron is now the Lion clan** in every name the game shows (tribe names, panels, banners).
+- How: the outfit, skins, textures and the two clips live in the private people repo (`woman_spirit2.json`, `woman_spirit2L.json`, `u10_*`, `u10L_*`, `woman_body_c_spirit2(L).jpg`, `woman_body_hide_spirit2.png`, `woman_clips_spirit.json`, merged into the woman's clips by `npm run people`). The Spiritcaller's garments draw now carries a tribe bit mask per part (`spiritShowMask`), so v1 parts show only for Serpent and Owl. Bison and Lion each get their own skin draw (one body texture per draw: the fragment stage's 16-texture limit). The strut's level staff grip is stored with the clip (`prop {kind 'staff', bone 'hand_r', m}`, `PeopleView.heldStaff`).
+
+**Tests**: npm test: 423 passed; the three rules-tick timing tests fail on this shared cloud machine at the PC limit (4 ms) and pass with CI=1 (as in earlier cloud steps). New test/spiritcallerU10.test.ts (tribe masks, kept colours, her clips, strut pace 3.2-3.45 m/s, staff grip). The game was loaded in the animation viewer on the software GPU with no errors (Bison stance, Lion strut, Owl v1); not perf-checked here: please press F3 on your PC with Spiritcallers on screen.
+
+**Notes for Elliott**
+- The Spiritcaller's garment atlas grew to 67 materials (4608 px) because Serpent and Owl still need the v1 pieces; once they get the new look the v1 pieces go and it shrinks.
+- The bone texture has room: the two new clips add 280 frames to the woman.
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 25 |
+| Tests/checks | 15 |
+| Fixing | 10 |
+| Total | 60 |
+
+Wasted time: the first skin version sampled three extra body textures and broke the 16-texture limit (caught by the viewer smoke test).
+
+---
 ## Step 22: hover outlines that follow each shape (2026-12-16, cloud)
 
 **Built** (Elliott's play-test feedback)

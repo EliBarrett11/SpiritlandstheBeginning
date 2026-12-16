@@ -41,7 +41,7 @@ export class BuildingPanel {
     this.slider('ruin', 'Ruin (s)', -1, 60, 0.5, (v) => (v < 0 ? 'no' : v.toFixed(0)));
     this.slider('use', 'In use', 0, 1, 0.05, (v) => v.toFixed(2));
     this.select('grown', 'Built from', ['a bare plot', 'the size below']);
-    this.select('tribe', 'Tribe', ['Bison (red)', 'Heron (indigo)', 'Serpent (green)', 'Owl (saffron)']);
+    this.select('tribe', 'Tribe', ['Bison (red)', 'Lion (indigo)', 'Serpent (green)', 'Owl (saffron)']);
     this.select('facing', 'Facing', ['+i', '+i +j', '+j', '-i +j', '-i', '-i -j', '-j', '+i -j']);
     this.slider('hour', 'Time', 0, 24, 0.25, (v) => `${Math.floor(v)}:${String(Math.round((v % 1) * 60)).padStart(2, '0')}`);
     document.body.appendChild(this.el);

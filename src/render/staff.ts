@@ -157,51 +157,151 @@ export function makeStaff(tex: { wood: THREE.Texture; band: THREE.Texture; cord:
 
 // ---------------------------------------------------------------- step 13b: the staves in the game
 
+// U10 Spiritcaller staff (Elliott 2026-12-16, after the four-guardians picture): slim and elegant, not chunky. A thin, slightly
+// crooked pole; the top splits into four slender tines that flare and curve up like antler or claw points; cord wraps
+// and painted bands in the tribe's dye down the shaft; three strands of beads and the tribe's own feathers hang from under
+// the fork; a small turquoise bead glows in the fork. Frame as makeStaff: metres, +Y along the shaft, the grip at y = 0.
+export function makeStaff2(tex: { wood: THREE.Texture; cord: THREE.Texture; feathers: THREE.Texture[] }, dye: THREE.Color, seedIn = 11) {
+  seed = seedIn;
+  tex.wood.wrapS = tex.wood.wrapT = THREE.RepeatWrapping; tex.cord.wrapS = tex.cord.wrapT = THREE.MirroredRepeatWrapping;
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ map: tex.wood, bumpMap: tex.wood, bumpScale: 2, roughness: 0.9, color: new THREE.Color(0.78, 0.66, 0.56) });
+  const cordM = new THREE.MeshStandardMaterial({ map: tex.cord, bumpMap: tex.cord, bumpScale: 2, roughness: 0.9, color: dye.clone().multiplyScalar(2.4) });
+  const paint = new THREE.MeshStandardMaterial({ color: dye, roughness: 0.8 });
+  const sinew = new THREE.MeshStandardMaterial({ map: tex.cord, roughness: 0.9, color: new THREE.Color(0.7, 0.6, 0.45) });
+  const bone = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.8, 0.72, 0.58), roughness: 0.5 });
+  const turq = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.08, 0.45, 0.44), roughness: 0.3, emissive: new THREE.Color(0.05, 0.5, 0.45), emissiveIntensity: 0.15 });
+  const bead = new THREE.MeshStandardMaterial({ color: dye.clone().multiplyScalar(1.6), roughness: 0.45 });
+  const string = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.22, 0.14, 0.08), roughness: 0.9 });
+  const add = (geo: THREE.BufferGeometry, m: THREE.Material) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); return o; };
+  const yBot = -1.17, yFork = 0.62, yTop = 0.86;
+  const wob = (y: number) => new THREE.Vector3(0.007 * Math.sin(y * 3.1 + 0.5) + 0.003 * Math.sin(y * 8.3), y, 0.005 * Math.sin(y * 2.7 + 1.7));
+  const rS = (y: number) => { const t = (y - yBot) / (yFork - yBot); return 0.0175 - 0.004 * t + 0.006 * Math.max(0, (t - 0.93) / 0.07) ** 2; };
+  { const p: THREE.Vector3[] = [], r: number[] = [];
+    for (let i = 0; i <= 80; i++) { const y = yBot + (yFork + 0.02 - yBot) * i / 80; p.push(wob(y)); r.push(rS(y) * (1 + 0.08 * Math.sin(i * 1.7) * Math.sin(i * 0.41))); }
+    add(tube(p, r, 14, 1, 0.3, 0.06), wood); }
+  // the fork: four slender tines, out then up, tips curving in a little, each a little different
+  const F = wob(yFork);
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2 + 0.4 + (rnd() - 0.5) * 0.3, L = (yTop - yFork) * (0.8 + rnd() * 0.35), out = 0.035 + rnd() * 0.02;
+    const key = [[0, 0], [out * 0.45, L * 0.2], [out, L * 0.5], [out * 1.05, L * 0.8], [out * 0.8, L]].map(([r, y]) => new THREE.Vector3(F.x + Math.cos(a) * r, F.y + y, F.z + Math.sin(a) * r));
+    const p = new THREE.CatmullRomCurve3(key).getPoints(20);
+    add(tube(p, p.map((_, i) => 0.0085 * (1 - i / 20) ** 0.9 + 0.0012), 8, 1, 0.2, 0.12), wood);
+    if (k % 2 === 0) { const s0 = p[9], b = a + 0.6; const q = new THREE.CatmullRomCurve3([s0, new THREE.Vector3(s0.x + Math.cos(b) * 0.025, s0.y + 0.035, s0.z + Math.sin(b) * 0.025), new THREE.Vector3(s0.x + Math.cos(b) * 0.03, s0.y + 0.06, s0.z + Math.sin(b) * 0.03)]).getPoints(8);
+      add(tube(q, q.map((_, i) => 0.004 * (1 - i / 8) + 0.001), 6, 1, 0.2, 0.1), wood); }
+  }
+  // the glowing turquoise bead set in the fork
+  { const o = add(new THREE.SphereGeometry(0.012, 14, 10), turq); o.position.set(F.x, F.y + 0.025, F.z); o.scale.set(1, 1.25, 1); }
+  // cord wraps (tribe dye) and painted bands down the shaft, each with a rolled sinew lip
+  const wrap = (y0: number, y1: number, m: THREE.Material, e: number) => { const c = wob((y0 + y1) / 2), r = rS((y0 + y1) / 2) + e;
+    const o = add(ring(y0, y1, r, 20), m); o.position.x = c.x; o.position.z = c.z;
+    for (const yy of [y0, y1]) { const t = add(new THREE.TorusGeometry(r, 0.0018, 5, 20), sinew); t.rotation.x = Math.PI / 2; t.position.set(c.x, yy, c.z); } };
+  for (const [y0, y1, m, e] of [[0.565, 0.605, cordM, 0.002], [0.47, 0.485, paint, 0.0008], [0.14, 0.18, cordM, 0.002], [-0.1, -0.05, cordM, 0.002], [-0.3, -0.285, paint, 0.0008], [-0.6, -0.57, cordM, 0.002], [-0.95, -0.935, paint, 0.0008]] as [number, number, THREE.Material, number][]) wrap(y0, y1, m, e);
+  // a spiral binding up the upper shaft in the tribe dye
+  { const p: THREE.Vector3[] = []; for (let i = 0; i <= 70; i++) { const t = i / 70, y = 0.2 + (0.44 - 0.2) * t, a = t * Math.PI * 2 * 5, c = wob(y), r = rS(y) + 0.0015;
+      p.push(new THREE.Vector3(c.x + Math.cos(a) * r, y, c.z + Math.sin(a) * r)); }
+    add(tube(p, p.map(() => 0.0016), 5, 1, 0.05, 0, false), cordM); }
+  // a feather: a bent double-sided blade (textured) with the quill tied to a strand (one material per texture)
+  const fMats = new Map<THREE.Texture, THREE.MeshStandardMaterial>();
+  const feather = (top: THREE.Vector3, L: number, ti: number, ang: number) => {
+    const t = tex.feathers[ti % tex.feathers.length]; const W = L * 0.2; const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    const side = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang)), nrm = new THREE.Vector3(-Math.sin(ang), 0, Math.cos(ang));
+    for (let r = 0; r <= 8; r++) { const v = r / 8; const y = top.y - L * v; const bend = 0.04 * L * v * v;
+      for (const [uu, f] of [[0, 0], [0.5, 1], [1, 0]]) { const p = top.clone().add(side.clone().multiplyScalar((uu - 0.5) * W)).add(nrm.clone().multiplyScalar(f * 0.07 * W + bend)); p.y = y;
+        pos.push(p.x, p.y, p.z); uv.push(uu, v); } }
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 2; c++) { const a = r * 3 + c, b = a + 3; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+    let m = fMats.get(t); if (!m) { m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, side: THREE.DoubleSide, alphaTest: 0.45 }); fMats.set(t, m); } add(geo, m);
+  };
+  // three strands from just under the fork: cord with beads (bone, dye, turquoise), feathers tied at the end
+  const strands = [[0.4, 0.2, 2], [2.5, 0.3, 3], [4.3, 0.16, 2]];
+  for (let s = 0; s < strands.length; s++) {
+    const [ang, len, nf] = strands[s]; const y0 = 0.6, c = wob(y0), r0 = rS(y0) + 0.022; const x = c.x + Math.cos(ang) * r0, z = c.z + Math.sin(ang) * r0, y1 = y0 - len;
+    add(tube([new THREE.Vector3(c.x + Math.cos(ang) * rS(y0), y0 + 0.012, c.z + Math.sin(ang) * rS(y0)), new THREE.Vector3(x, y0, z), new THREE.Vector3(x, y1, z)], [0.0011, 0.0011, 0.0011], 5, 1, 1, 0, false), string);
+    let y = y0 - 0.02; let i = 0;
+    while (y > y1 + 0.03) { const k = i % 4; const geo = k === 1 ? new THREE.SphereGeometry(0.0038, 8, 6) : new THREE.CylinderGeometry(0.003, 0.0034, 0.011, 8);
+      const o = add(geo, k === 1 ? turq : k === 3 ? bead : bone); o.position.set(x, y, z); y -= k === 1 ? 0.03 : 0.022; i++; }
+    const tie = add(new THREE.SphereGeometry(0.006, 8, 6), bead); tie.position.set(x, y1, z);
+    for (let f = 0; f < nf; f++) feather(new THREE.Vector3(x, y1 + 0.01, z), 0.15 + 0.05 * rnd(), s * 3 + f, ang + (f - (nf - 1) / 2) * 0.5);
+  }
+  // soft glow in the fork (the same hooks as makeStaff)
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const cx = cv.getContext('2d')!; const gr = cx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(200,255,250,0.8)'); gr.addColorStop(0.3, 'rgba(60,230,220,0.3)'); gr.addColorStop(1, 'rgba(0,120,140,0)'); cx.fillStyle = gr; cx.fillRect(0, 0, 64, 64);
+  const glowT = new THREE.CanvasTexture(cv); glowT.colorSpace = THREE.SRGBColorSpace;
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowT, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  glow.scale.setScalar(0.07); glow.position.set(F.x, F.y + 0.025, F.z); g.add(glow);
+  const light = new THREE.PointLight(new THREE.Color(0.35, 1, 0.95), 0.03, 0.8, 2); light.position.set(F.x, F.y + 0.03, F.z - 0.05); g.add(light);
+  g.userData.glow = glow; g.userData.light = light; g.userData.glowBase = 0.07; g.userData.glowAt = glow.position.clone();
+  return g;
+}
+
 /** The stone's centre in the staff's frame (m along the shaft from the grip). */
 export const STAFF_STONE_Y = Y(130);
 
+/** U10 staff looks per tribe (Bison, Lion, Serpent, Owl): the dye of its wraps and beads, and its feathers' textures. */
+export const STAFF_DYES: readonly [number, number, number][] = [[0.42, 0.05, 0.04], [0.06, 0.09, 0.3], [0.05, 0.25, 0.1], [0.6, 0.38, 0.06]];
+export const STAFF_FEATHERS: readonly string[][] = [['u10_fRed', 'u10_fCream', 'u10_fRed2'], ['u10L_f0', 'u10L_f3', 'u10L_f5'], ['u10_fGreen', 'u10_fCream', 'u10_fSmall1'], ['u10_fBar', 'u10_fGrey', 'u10_fCream']];
+
 /**
- * Every Spiritcaller's staff in a few draws: makeStaff's meshes merged per material (wood, vine, band, cord, red, bone,
- * turquoise, string, stone), each one instanced mesh with a copy per Spiritcaller; the stone's glow sprite each.
- * The test page's point light is not used: the stone's light joins the game's fire light list (caller.ts).
+ * Every Spiritcaller's staff in a few draws (U10, Elliott 2026-12-16: slim and elegant, decorated in the tribe's colour).
+ * Per tribe one makeStaff2: its meshes merged into the wood (textured), the cord wraps (textured, coloured per vertex),
+ * the plain pieces (paint, bone, turquoise, beads, string: colours per vertex) and its three feathers, each an instanced
+ * mesh with a copy per Spiritcaller of that tribe (a tribe that has none draws nothing); the fork bead's glow sprite each.
  */
 export class SpiritStaffs {
   readonly group = new THREE.Group();
-  private readonly meshes: THREE.InstancedMesh[] = [];
+  private readonly tribes: { meshes: THREE.InstancedMesh[]; n: number; glowAt: THREE.Vector3; glowK: number }[] = [];
   private readonly glows: THREE.Sprite[] = [];
-  private n = 0;
+  private g = 0;
   private readonly v = new THREE.Vector3();
-  constructor(tex: { wood: THREE.Texture; band: THREE.Texture; cord: THREE.Texture; cryst: THREE.Texture }, readonly max = 8) {
+  constructor(tex: { wood: THREE.Texture; cord: THREE.Texture; feathers: THREE.Texture[][] }, readonly max = 8) {
     this.group.name = 'spirit-staffs';
-    const g = makeStaff(tex);
-    g.updateMatrixWorld(true);
-    const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
-    g.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh) return;
-      const src = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
-      const geo = new THREE.BufferGeometry();
-      for (const k of ['position', 'normal', 'uv']) geo.setAttribute(k, src.attributes[k]);
-      geo.applyMatrix4(m.matrixWorld);
-      const mat = m.material as THREE.Material;
-      if (!byMat.has(mat)) byMat.set(mat, []);
-      byMat.get(mat)!.push(geo);
-    });
-    let k = 0;
-    for (const [mat, list] of byMat) {
-      const im = new THREE.InstancedMesh(mergeGeometries(list)!, mat, max);
-      im.count = 0;
-      im.frustumCulled = false;
-      // Only the shaft and claws (the wood) cast: the beads and tassels are too small to see in the sun's shadow.
-      im.castShadow = k === 0;
-      im.receiveShadow = true;
-      im.name = `spirit-staff-${k++}`;
-      this.meshes.push(im);
-      this.group.add(im);
+    const woodM = new THREE.MeshStandardMaterial({ map: tex.wood, bumpMap: tex.wood, bumpScale: 2, roughness: 0.9, color: new THREE.Color(0.78, 0.66, 0.56) });
+    const cordM = new THREE.MeshStandardMaterial({ map: tex.cord, bumpMap: tex.cord, bumpScale: 2, roughness: 0.9, vertexColors: true });
+    const plainM = new THREE.MeshStandardMaterial({ roughness: 0.6, vertexColors: true });
+    let glowMat: THREE.SpriteMaterial | null = null;
+    for (let t = 0; t < 4; t++) {
+      const d = STAFF_DYES[t];
+      const g = makeStaff2({ wood: tex.wood, cord: tex.cord, feathers: tex.feathers[t] }, new THREE.Color(d[0], d[1], d[2]), 11 + 12 * t);
+      g.updateMatrixWorld(true);
+      const groups = new Map<THREE.Material, THREE.BufferGeometry[]>();
+      g.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        const src = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        const geo = new THREE.BufferGeometry();
+        for (const k of ['position', 'normal', 'uv']) geo.setAttribute(k, src.attributes[k]);
+        geo.applyMatrix4(m.matrixWorld);
+        const mat = m.material as THREE.MeshStandardMaterial;
+        const into = mat.map === tex.wood ? woodM : mat.map === tex.cord ? cordM : !mat.map ? plainM : mat;
+        if (into === cordM || into === plainM) {
+          const n = geo.attributes.position.count, col = new Float32Array(n * 3);
+          for (let i = 0; i < n; i++) col.set([mat.color.r, mat.color.g, mat.color.b], i * 3);
+          geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        }
+        if (!groups.has(into)) groups.set(into, []);
+        groups.get(into)!.push(geo);
+      });
+      const meshes: THREE.InstancedMesh[] = [];
+      let k = 0;
+      for (const [mat, list] of groups) {
+        // the colour attribute only where the material reads it
+        const merged = mergeGeometries(list.map((x) => { if (mat !== cordM && mat !== plainM) x.deleteAttribute('color'); return x; }))!;
+        const im = new THREE.InstancedMesh(merged, mat, max);
+        im.count = 0;
+        im.visible = false;
+        im.frustumCulled = false;
+        im.castShadow = mat === woodM; // the slim pole and tines; beads and feathers are too small for the sun's shadow
+        im.receiveShadow = true;
+        im.name = `spirit-staff-${t}-${k++}`;
+        meshes.push(im);
+        this.group.add(im);
+      }
+      this.tribes.push({ meshes, n: 0, glowAt: (g.userData.glowAt as THREE.Vector3).clone(), glowK: (g.userData.glowBase as number) / 0.16 });
+      glowMat ??= (g.userData.glow as THREE.Sprite).material;
     }
-    const glow = g.userData.glow as THREE.Sprite;
     for (let i = 0; i < max; i++) {
-      const sp = new THREE.Sprite(glow.material);
+      const sp = new THREE.Sprite(glowMat!);
       sp.visible = false;
       sp.name = `spirit-stone-glow-${i}`;
       this.glows.push(sp);
@@ -209,27 +309,31 @@ export class SpiritStaffs {
     }
   }
   /** Draw calls this frame. */
-  get draws(): number { return this.n ? this.meshes.length + this.glows.filter((x) => x.visible).length : 0; }
-  get materials(): number { return this.meshes.length; }
-  begin(): void { this.n = 0; }
-  /** One staff at a frame (world, metres; Y along the shaft, the grip at 0). Returns the stone's centre (world). */
-  add(m: THREE.Matrix4, glowScale: number, out: THREE.Vector3): THREE.Vector3 {
-    out.set(0, STAFF_STONE_Y, 0).applyMatrix4(m);
-    if (this.n >= this.max) return out;
-    for (const im of this.meshes) im.setMatrixAt(this.n, m);
-    const sp = this.glows[this.n];
-    sp.position.copy(out);
-    sp.scale.setScalar(glowScale * this.v.setFromMatrixScale(m).x);
-    sp.visible = glowScale > 0;
-    this.n++;
+  get draws(): number { let d = 0; for (const t of this.tribes) if (t.n) d += t.meshes.length; return d + this.glows.filter((x) => x.visible).length; }
+  get materials(): number { return this.tribes[0].meshes.length; }
+  begin(): void { for (const t of this.tribes) t.n = 0; this.g = 0; }
+  /** One staff at a frame (world, metres; Y along the shaft, the grip at 0), in its tribe's look. Returns the fork bead's
+   *  centre (world): where her spirit light sits. */
+  add(m: THREE.Matrix4, glowScale: number, out: THREE.Vector3, tribe = 0): THREE.Vector3 {
+    const T = this.tribes[Math.max(0, Math.min(3, tribe | 0))];
+    out.copy(T.glowAt).applyMatrix4(m);
+    if (T.n >= this.max) return out;
+    for (const im of T.meshes) im.setMatrixAt(T.n, m);
+    T.n++;
+    if (this.g < this.max) {
+      const sp = this.glows[this.g++];
+      sp.position.copy(out);
+      sp.scale.setScalar(glowScale * T.glowK * this.v.setFromMatrixScale(m).x);
+      sp.visible = glowScale > 0;
+    }
     return out;
   }
   end(): void {
-    for (const im of this.meshes) {
-      im.count = this.n;
-      im.visible = this.n > 0;
-      if (this.n) im.instanceMatrix.needsUpdate = true;
+    for (const T of this.tribes) for (const im of T.meshes) {
+      im.count = T.n;
+      im.visible = T.n > 0;
+      if (T.n) im.instanceMatrix.needsUpdate = true;
     }
-    for (let i = this.n; i < this.max; i++) this.glows[i].visible = false;
+    for (let i = this.g; i < this.max; i++) this.glows[i].visible = false;
   }
 }

@@ -483,7 +483,8 @@ export class CallerView {
       if (V.full) break;
       if (this.hidden.has(c.id)) continue;
       const st = c.ust === DEAD ? 'dead' : c.ust === DROWNED ? 'drowned' : c.ust !== ALIVE ? 'down' : 'alive';
-      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: c.act?.name ?? null });
+      const tribe = this.tribeOf.get(c.id) ?? c.tribe;
+      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: c.act?.name ?? null }, tribe);
       if (clip !== c.pc) {
         c.prev = { clip: c.pc, t: c.ph, hold: c.pHold };
         c.prevW = 1;
@@ -510,7 +511,7 @@ export class CallerView {
       const dist = cam ? c.feet.distanceTo(cam.position) : 0;
       const seen = !cam || this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(c.feet).addScaledVector(c.dir, 1.1), 1.8));
       const it: PeopleItem = {
-        slot, seen, sex: 'woman', outfit: 'spirit', feet: c.feet, q, scale: SPIRIT_SCALE, tribe: this.tribeOf.get(c.id) ?? c.tribe,
+        slot, seen, sex: 'woman', outfit: 'spirit', feet: c.feet, q, scale: SPIRIT_SCALE, tribe,
         tint: 1, hair: 1, near: 1, fade: Math.max(0.001, c.fade),
         clip: A.clip, frame: a0, clipB: clip, frameB: b0, blend: w, carry: false, workProp: false, dust: 0, flame: 0, distance: dist,
         hl: c.id === this.hoverId ? 1 : 0,
@@ -518,11 +519,11 @@ export class CallerView {
       V.add(it);
       drawn++;
       // The staff in her hand (the sword's grip), the stone's glow: brighter as she casts.
-      const held = V.held({ sex: 'woman', feet: c.feet, q, scale: SPIRIT_SCALE, clip: lead, frame: leadF }, 'sword', this.staffM);
+      const held = V.heldStaff({ sex: 'woman', feet: c.feet, q, scale: SPIRIT_SCALE, clip: lead, frame: leadF }, this.staffM);
       if (held) {
         const tt = this.time + c.id * 1.7;
         const glow = c.ust === DEAD || c.ust === DROWNED || !seen || dist > 90 ? 0 : (0.16 + 0.015 * Math.sin(tt * 2.1)) * (1 + 0.35 * Math.max(0, c.glow - 0.4)) * c.fade;
-        staffs.add(held, glow, c.crystal);
+        staffs.add(held, glow, c.crystal, tribe);
       } else c.crystal.copy(c.feet).addScaledVector(c.dir, 1.9);
     }
     staffs.end();

@@ -10,7 +10,7 @@ import * as THREE from 'three/webgpu';
 import type { Unit } from '../sim/units';
 import type { Building } from '../sim/buildings';
 
-/** The tribes' bar colours (Bison red, Heron blue, Serpent green, Owl ochre: the style bible's dyes, brightened). */
+/** The tribes' bar colours (Bison red, Lion blue, Serpent green, Owl ochre: the style bible's dyes, brightened). */
 const TRIBE_BAR = ['#c8402c', '#3d6fc4', '#3f9a52', '#d2a234'];
 
 export interface OverlaySources {
