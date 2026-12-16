@@ -39,9 +39,11 @@ Newest entry at the top.
 
 **Perf.** Not measured (cloud). The territory rebuild is a grid search run only when finished buildings change; the rival thinks every 1-3 s. Please check F3 in a Hard match.
 
+**Sinking Mire change (Elliott, after the first report).** Mire is now a small square patch about a building's size (3 x 3 grid points, about 6-9 m across; `LAND.mire.half` 1) instead of a 7 m disc. The mud swallows whoever steps on it, and the whole patch dissolves once it has swallowed 10 people (`swallow`) or after 60 s (`lastTicks` 600, was 3 min). Patches and their counts are in the checksum. `spells14e` Mire test rewritten (square size, still there after one, gone at ten, dries up in time). After the change, duels: Hard ahead of Easy on all 12 (6 maps, both seats; one outright win in 40 min, Easy usually left with no warriors); Normal vs Normal 5-1 by seat. The 16b "Hard vs Easy" test now checks that Hard is ahead, Easy has lost buildings, has no warriors and at most 12 Kin after 25 minutes (map 3 no longer ends before then). Tests: all pass (the three 4 ms timing tests pass run alone).
+
 **Notes for Elliott.**
 - **Values to try:** start area ~40 m, ~20 m per finished building, towers up to ~45 m out; death timer 20 s doubling to 10 min 40 s; tower health 900.
-- **Sinking Mire is very strong** against a crowd (each patch of mud swallows one person): an Easy rival's Mire once took 60 of Hard's warriors standing in a crowd. The AI now walks round mud it sees and charges her Spiritcaller, but you may want Mire weaker.
+- **Sinking Mire** was very strong against a crowd (an Easy rival's Mire once took 60 of Hard's warriors); changed as you asked (see above).
 - **Crowds can shove each other into deep water** (the 7c rule, kept). A wave squeezing through a strait nearly at the wading limit lost many that way, which is why the AI now flies over instead.
 - Empty balloons left on the enemy side fall apart after 3 minutes (the AI makes new ones); the enemy can steal them.
 - Easy never builds outposts or balloons; on a map with no walkable way it cannot attack at all.
