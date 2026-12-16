@@ -78,6 +78,26 @@ const SHOTS = {
       });
     },
   },
+  // Batches 2-6 smoke check (STEP=... ONLY=smoke): every new spell cast in turn near the rival, frames drawn between.
+  smoke: {
+    run: async (page) => {
+      await ready(page);
+      for (const [sp, f] of [[14, 0.2], [13, 0.1], [17, 0.1], [18, 0.1], [22, 0.85], [23, 0.85], [32, 0.8], [30, 0.5], [20, 0.9], [21, 0.9], [26, 0.3], [28, 0.4], [31, 0.1], [29, 0.4], [34, 0.5], [33, 0.5]]) {
+        await page.evaluate(([s, k]) => {
+          const g = window.__game;
+          const r = g.spells.range();
+          g.spells.cast(s, window.towards(r, k), 0);
+          g.village.runTicks(70);
+        }, [sp, f]);
+        await sleep(4000);
+      }
+      await page.evaluate(() => {
+        const g = window.__game;
+        const r = g.spells.range();
+        g.setView({ dir: window.towards(r, 0.5), toward: r.rival, altitude: 40 });
+      });
+    },
+  },
 };
 
 const preview = await startPreview();

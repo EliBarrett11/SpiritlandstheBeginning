@@ -95,9 +95,10 @@ Newest entry at the top.
 - Looks: the stone ring (code-made rough stones), red motes round it while it runs; the day darkens (sun light tint, exposure) and comes back over a few seconds; `src/ui/greatBanner.ts`.
 - Tests: `test/spellbook6.test.ts` (3).
 
-**Tests.** New `test/spellbook2.test.ts` (10: each blessing, fireballs on a Ward, Hush, replay). New `test/spellbook.test.ts` (table, unlimited, not-ready refused, warp/spawnAt, replay) and `test/spellbook1.test.ts` (each spell's effect, determinism). Spell, wood, tree and purity tests pass. Full suite: see notes.
+**Tests.** New `test/spellbook2.test.ts` (10: each blessing, fireballs on a Ward, Hush, replay). New `test/spellbook.test.ts` (table, unlimited, not-ready refused, warp/spawnAt, replay) and `test/spellbook1.test.ts` (each spell's effect, determinism). Spell, wood, tree and purity tests pass.
+Full `npm test`: 367 of 371 pass. The 4 that fail are speed tests: `kinClips` cross-fade (passes alone; it timed out under load) and the three rules-tick tests `tick10a/10b/12a` (no tick over 4 ms). Those fail on this cloud CPU at the commit before the spell book too (tick10a: 8.7 ms there, 6.8 ms here), so they say nothing about the spells; they need a run on Elliott's PC.
 
-**Shots** (software GPU, 1280x720, not representative of speed): `docs/shots/spells-b1/range.png` (the range at start), `wall-star.png`, `tide.png`.
+**Shots** (software GPU, 1280x720, not representative of speed): `docs/shots/spells-b1/range.png` (the range at start), `wall-star.png`, `tide.png`. A browser smoke run (`ONLY=smoke`, not kept) cast 16 of the new spells in turn in the range with frames drawn between: no console errors; the darkness and the banner show.
 
 **Notes for Elliott.**
 - To try it: check out this branch, `npm run people`, `npm run dev`, open `/?spelltest=1`. Select your Spiritcaller, Tab to a page, press a key, click the ground.
@@ -108,14 +109,14 @@ Newest entry at the top.
 
 | phase | minutes |
 |---|---|
-| reading / planning | 35 |
-| coding | 110 |
-| tests | 20 |
-| shots | 15 |
-| fixing | 20 |
-| total | 200 |
+| reading / planning | 45 |
+| coding | 190 |
+| tests | 35 |
+| shots | 15 (ran in the background, ~30 min wall) |
+| fixing | 25 |
+| total | 310 |
 
-Wasted time: merging the 15a branch (two conflicts) and a duplicate `strike` method name; two timing tests failed only because the shots were loading the CPU.
+Wasted time: merging the 15a branch (two conflicts) and a duplicate `strike` method name; timing tests failing under load (and on the cloud CPU at the base commit too); each software-GPU shot takes ~10 minutes to load.
 
 ---
 

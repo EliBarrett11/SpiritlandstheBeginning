@@ -199,7 +199,7 @@ canvas { display: block; touch-action: none; }
 .spell-test-note { font-size: 0.8em; opacity: 0.8; margin: 0.25em 0 0.5em; }
 .spell-test-tools { display: flex; flex-wrap: wrap; gap: 0.3em; margin-bottom: 0.45em; }
 .spell-test-tools .hud-btn { font-size: 0.8em; padding: 0.25em 0.5em; }
-.spell-test-book { display: flex; flex-wrap: wrap; gap: 0.25em; max-height: 14em; overflow-y: auto; }
+.spell-test-book { display: flex; flex-wrap: wrap; gap: 0.25em; max-height: 11em; overflow-y: auto; }
 .spell-test-spell { font: inherit; font-size: 0.75em; color: #e9d7ae; background: rgba(40, 27, 17, 0.75); border: 1px solid rgba(120, 240, 215, 0.35); border-radius: 5px; padding: 0.15em 0.4em; cursor: pointer; }
 .spell-test-spell:hover { border-color: rgba(120, 240, 215, 0.85); }
 .spell-test-later { opacity: 0.4; cursor: default; border-color: rgba(234, 214, 174, 0.15); }
