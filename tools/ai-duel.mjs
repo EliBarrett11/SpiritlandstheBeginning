@@ -21,7 +21,7 @@ try {
   for (const seed of seeds) {
     const t0 = Date.now();
     const r = runDuel(seed, minutes * 600, levels);
-    const s = r.sides.map((x) => `v${x.village}: kin ${x.kin} war ${x.warriors} huts ${x.huts} lodges ${x.lodges} lost ${x.lost} died ${x.died} waves ${x.waves} out ${x.outposts} back ${x.retreats} casts ${x.casts}/${x.spellKinds} kinds, her deaths ${x.callerDeaths}`);
+    const s = r.sides.map((x) => `v${x.village}: kin ${x.kin} war ${x.warriors} huts ${x.huts} lodges ${x.lodges} lost ${x.lost} died ${x.died} waves ${x.waves} out ${x.outposts} back ${x.retreats} casts ${x.casts}/${x.spellKinds} kinds, her deaths ${x.callerDeaths} flights ${x.flights}`);
     console.log(`seed ${seed}: ${r.winner >= 0 ? `side ${r.winner} WON at ${Math.round(r.endedAt / 600)} min` : r.ahead < 0 ? 'even' : `side ${r.ahead} ahead`} (${((Date.now() - t0) / 1000).toFixed(1)} s)  ${s.join('  |  ')}`);
     wins[r.ahead < 0 ? 2 : r.ahead]++;
     out.push(r);

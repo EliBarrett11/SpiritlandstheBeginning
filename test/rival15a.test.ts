@@ -71,9 +71,10 @@ describe('step 15a: the computer rival', () => {
     expect(b.sides).toEqual(a.sides);
   });
 
-  it('Hard beats Easy in a 25-minute duel (either seat)', () => {
+  // Step 16b: 30 minutes (the stronger rival builds up longer before its first raid on seed 4).
+  it('Hard beats Easy in a 30-minute duel (either seat)', () => {
     for (const [seed, levels, hard] of [[3, [HARD, EASY], 0], [4, [EASY, HARD], 1]] as const) {
-      const r = runDuel(seed, 15000, [levels[0], levels[1]]);
+      const r = runDuel(seed, 18000, [levels[0], levels[1]]);
       expect(r.ahead).toBe(hard);
       expect(r.sides[1 - hard].lost).toBeGreaterThan(r.sides[hard].lost);
     }

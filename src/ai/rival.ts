@@ -23,7 +23,7 @@
  */
 import type { World } from '../sim/world';
 import { isqrt, pointIndex } from '../sim/cube';
-import { CIRCLE, DESTROYED, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, nearestFacing, PROGRESS_FULL, TOWER, WOODPILE, type Building } from '../sim/buildings';
+import { BALLOON_HUT, CIRCLE, DESTROYED, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, nearestFacing, PROGRESS_FULL, TOWER, WOODPILE, type Building } from '../sim/buildings';
 import { COMBAT } from '../sim/economy';
 import { ALIVE, CALLER, DO_PRAY, isWarrior, KIN, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_CAST, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
 import {
@@ -31,6 +31,7 @@ import {
   SPELL_RAPTOR, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_WARD, SPELL_WIND, SPELLS, unitsCm,
 } from '../sim/spells';
 import { VISION } from '../sim/vision';
+import { BALLOON, VESSEL, type Vessel } from '../sim/vessels';
 
 export const EASY = 0;
 export const NORMAL = 1;
@@ -47,17 +48,17 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
 export const RIVAL = [
   {
     thinkTicks: 30, firstWave: 7200, waveEvery: 3600, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 8, armyPct: 25, armyMax: 20, prayers: 2,
-    lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, charging: 2, careful: 25, outnumbered: 250, train: 1,
+    lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, ferry: 0, charging: 2, careful: 25, outnumbered: 250, train: 1,
     spells: [SPELL_BOLT, SPELL_MIRE, SPELL_SWARM, SPELL_MEND],
   },
   {
     thinkTicks: 20, firstWave: 4800, waveEvery: 3000, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, prayers: 3,
-    lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, charging: 3, careful: 40, outnumbered: 170, train: 2,
+    lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, charging: 3, careful: 40, outnumbered: 170, train: 2,
     spells: [SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP],
   },
   {
     thinkTicks: 10, firstWave: 3600, waveEvery: 2400, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 20, armyPct: 45, armyMax: 60, prayers: 4,
-    lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, charging: 4, careful: 50, outnumbered: 140, train: 3,
+    lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, charging: 4, careful: 50, outnumbered: 140, train: 3,
     spells: [
       SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,
       SPELL_EMBERS, SPELL_STAR, SPELL_WARD, SPELL_HAVEN, SPELL_SICK, SPELL_TRANCE, SPELL_RAPTOR, SPELL_HUSH, SPELL_SWIFT, SPELL_MOUNTAIN,
@@ -76,15 +77,22 @@ const HOME_CM = 4000;
 const OUTPOST_CM = 3500;
 /** A wave marches in legs this long (cm), within the paths' search reach. */
 const LEG_CM = 8000;
-/** Ways round when a leg got nowhere: sideways by this many DETOUR_CM. */
-const DETOURS = [0, 1, -1, 2, -2];
+/** How far aside a waypoint steps when asked to (cm). */
 const DETOUR_CM = 3000;
 /** Route stops every this many grid points (about 3 m each: about 60 m). */
 const ROUTE_STEP = 20;
 /** A route step may not climb more than this between neighbouring points (cm: about 35 degrees over 3 m). */
 const ROUTE_CLIMB_CM = 210;
-/** Water deeper than this is not on a route (cm below sea level, the paths' wading limit). */
-const ROUTE_DEEP_CM = -90;
+/**
+ * Water deeper than this is not on a route (cm below sea level). A route first keeps to dry ground or ankle-deep
+ * water (16b: a wave crowding through a strait nearly as deep as the paths' wading limit got stuck or pushed under);
+ * only if there is none does it wade as deep as the paths do.
+ */
+const ROUTE_DEEP_CM = [-30, -65, -90];
+/** Water a wave can really walk through: a strait deeper than this (but within the paths' -90 cm) stops a crowd. */
+const WALK_DEEP_CM = -65;
+/** A flight lands this far from the foe's village centre (cm), on the side nearest home. */
+const LAND_CM = 4000;
 /** Kin always kept working (not sent to train). */
 const KEEP_KIN = 6;
 /** What it remembers of the enemy army: the most warriors seen at once, forgotten after this many ticks (5 min). */
@@ -100,6 +108,8 @@ const FORWARD_GAP_CM = 8000;
 const MIRE_KEEP_CM = 1000;
 /** A wave member that has neither moved nor fought for this long (ticks) is stuck and leaves the wave. */
 const STUCK_TICKS = 450;
+/** A wave that has not reached its route stop in this long goes on to the next (ticks: 75 s). */
+const STOP_TICKS = 750;
 /** A wave out longer than this (ticks, 8 min) comes home. */
 const WAVE_TICKS = 4800;
 
@@ -125,6 +135,8 @@ export interface RivalLog {
   saves: number;
   recalls: number;
   charged: number[];
+  /** Balloons sent over the water with warriors aboard. */
+  flights: number;
 }
 
 /** A cast it could make now and how much good it would do. */
@@ -141,9 +153,9 @@ export class Rival {
   private waveSize: number;
   /** Ids of the warriors on the current wave. */
   private readonly onWave = new Set<number>();
-  /** The wave's way round (an index into DETOURS) and its lead's distance to the target at the last leg (units). */
-  private detour = 0;
-  private legDist = 0;
+  /** The route stop the wave was last sent to (-1 a fight, -2 - id a building) and when it got that stop. */
+  private goal = -1;
+  private stopAt = 0;
   /** The wave's land route to the foe (sphere positions about ROUTE_STEP points apart) and the next stop on it. */
   private route: [number, number, number][] = [];
   private stop = 0;
@@ -151,6 +163,15 @@ export class Rival {
   private readonly lastPos = new Map<number, number>();
   /** Step 16b: the tick each wave member last moved or fought. */
   private readonly movedAt = new Map<number, number>();
+  /** Step 16b: whether its waves must fly (no route a wave can walk: null not yet known) and when that was found. */
+  private ferryNeed: boolean | null = null;
+  private ferryAt = 0;
+  /** Balloons on a flight: vessel id -> stage (0 boarding, 1 flying, 2 landing) and the tick it got that stage. */
+  private readonly flying = new Map<number, { stage: number; at: number }>();
+  /** Where the current flight lands (dry ground on the foe's side), or null. */
+  private landAt: [number, number, number] | null = null;
+  /** Its Spiritcaller flew over with a wave (she follows it there and falls back to where it landed). */
+  private callerFlew = false;
   /** Cost of the last route search (points visited), for the runner. */
   routePoints = 0;
   /** Round-robin start for the placing search (spreads the village). */
@@ -173,7 +194,7 @@ export class Rival {
     this.tune = RIVAL[Math.max(EASY, Math.min(HARD, level))];
     this.nextWave = this.tune.firstWave;
     this.waveSize = this.tune.waveStart;
-    this.log = { placed: [], trained: 0, waves: 0, casts: SPELLS.map(() => 0), defends: 0, raids: 0, legs: 0, outposts: 0, retreats: 0, saves: 0, recalls: 0, charged: [] };
+    this.log = { placed: [], trained: 0, waves: 0, casts: SPELLS.map(() => 0), defends: 0, raids: 0, legs: 0, outposts: 0, retreats: 0, saves: 0, recalls: 0, charged: [], flights: 0 };
   }
 
   get tribe(): number {
@@ -189,7 +210,9 @@ export class Rival {
     this.pray(mine);
     this.charge(mine);
     this.build(mine);
+    this.craft(mine);
     this.train(mine);
+    this.ferryTick();
     const defending = this.defend(mine);
     if (!defending) this.attack(mine);
     const busy = this.guardCaller(mine);
@@ -239,7 +262,8 @@ export class Rival {
 
   /** Its forward base: the outpost nearest its foe, if it is nearer the foe than home is. */
   private forwardBase(): Building | null {
-    if (!this.tune.forward) return null;
+    // (Waves that fly gather at home, by the Balloon Hut.)
+    if (!this.tune.forward || this.needFerry()) return null;
     const o = this.outposts()[0];
     if (!o) return null;
     const U = this.world.units;
@@ -362,6 +386,8 @@ export class Rival {
     if (full && huts < this.tune.maxHuts) type = HUT;
     else {
       for (const t of this.tune.lodges) if (count(t) === 0) { type = t; break; }
+      // No way over land to the foe that a wave can walk: a Balloon Hut, to fly it over (16b).
+      if (type < 0 && count(BALLOON_HUT) === 0 && this.needFerry()) type = BALLOON_HUT;
       // Watch Towers: each opens land for an outpost. The first faces its foe (the forward base), the next turn aside.
       if (type < 0 && count(TOWER) < this.tune.towers && huts >= 4 && !own.some((b) => b.type === TOWER && b.progress < PROGRESS_FULL)) type = TOWER;
       // The forward base gets a lodge of its own (the role its army lacks most), then a Hut.
@@ -528,7 +554,7 @@ export class Rival {
     const ids = m.warriors.filter((u) => !this.onWave.has(u.id) && u.order !== ORDER_ATTACK && !u.foeU && !u.foeB).map((u) => u.id);
     // Real danger at home (more of them than it has at home): the wave out comes back.
     const atHome = m.warriors.filter((u) => !this.onWave.has(u.id)).length;
-    if (this.onWave.size && worst.foes.length > atHome + 2) {
+    if (this.onWave.size && worst.foes.length > atHome + 2 && !this.needFerry()) {
       const wave = [...this.onWave].filter((id) => this.world.units.byId(id)?.type === KIN);
       if (wave.length) {
         this.world.issue({ kind: 'attackMove', ids: wave, target: at });
@@ -543,6 +569,137 @@ export class Rival {
     this.world.issue({ kind: 'attackMove', ids, target: [f.p[0], f.p[1], f.p[2]] });
     this.log.defends++;
     return true;
+  }
+
+  // ---------------------------------------------------------------- 4b. balloons (16b)
+  /**
+   * Whether its waves must fly: no land route it can walk to the foe (only one through a strait too deep for a crowd,
+   * or none). Easy never flies. Found again every 5 minutes (land spells change the ground).
+   */
+  private needFerry(): boolean {
+    if (!this.tune.ferry) return false;
+    const w = this.world;
+    if (this.ferryNeed === null || w.tick - this.ferryAt > 3000) {
+      this.ferryNeed = this.routeThrough(undefined, WALK_DEEP_CM).length === 0;
+      this.ferryAt = w.tick;
+    }
+    return this.ferryNeed;
+  }
+
+  /** Its balloons that are whole. */
+  private balloons(): Vessel[] {
+    return this.world.units.vessels.list.filter((v) => v.village === this.village && v.kind === BALLOON && v.gone < 0);
+  }
+
+  /** Kin make balloons at its finished Balloon Hut, one at a time, up to `ferry`. */
+  private craft(m: { kin: Unit[] }): void {
+    if (!this.needFerry()) return;
+    const hut = this.ownBuildings().find((b) => b.type === BALLOON_HUT && b.progress >= PROGRESS_FULL);
+    if (!hut) return;
+    const making = m.kin.filter((u) => u.craft === hut.id).length;
+    const want = Math.min(this.tune.ferry, VESSEL.perTribe);
+    if (making >= 4 || this.balloons().length + making >= want || m.kin.length <= KEEP_KIN + 2) return;
+    const u = m.kin.filter((k) => (k.order === ORDER_WANDER || k.order === ORDER_NONE) && !k.log && !k.inside).sort((a, b) => a.id - b.id)[0];
+    if (u) this.world.issue({ kind: 'craft', ids: [u.id], building: hut.id });
+  }
+
+  /**
+   * Dry ground on the foe's own land (where a wave can walk to its village) about LAND_CM from its centre, on the side
+   * nearest home: where a flight lands.
+   */
+  private landingSpot(): [number, number, number] | null {
+    const U = this.world.units;
+    const g = U.graph;
+    const H = this.world.terrain.heights;
+    const h = (p: number): number => H[g.face[p]][g.idx[p]];
+    const foe = U.villagePos(this.foe);
+    const home = U.villagePos(this.village);
+    const from = g.nearest(foe, g.locate(foe));
+    const seen = new Uint8Array(g.count);
+    const q = [from];
+    seen[from] = 1;
+    let best = -1, bestD = 0;
+    const lo = r2(LAND_CM - 1000), hi = r2(LAND_CM + 1000);
+    for (let head = 0; head < q.length && q.length < 12000; head++) {
+      const p = q[head];
+      const pp = this.posOf(p);
+      const df = d2(pp, foe);
+      if (df > hi) continue;
+      if (df >= lo && h(p) > 60) {
+        const dh = d2(pp, home);
+        if (best < 0 || dh < bestD) {
+          best = p;
+          bestD = dh;
+        }
+      }
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+        const n = g.nList[k];
+        if (seen[n] || h(n) < WALK_DEEP_CM || Math.abs(h(n) - h(p)) > ROUTE_CLIMB_CM) continue;
+        seen[n] = 1;
+        q.push(n);
+      }
+    }
+    return best < 0 ? null : this.posOf(best);
+  }
+
+  /** Balloons on a flight: when full (or after a wait) off they go; over the landing spot they land; empty, done. */
+  private ferryTick(): void {
+    const w = this.world;
+    const VS = w.units.vessels;
+    for (const [id, f] of [...this.flying]) {
+      const v = VS.byId(id);
+      if (!v || v.gone >= 0 || !this.landAt) {
+        this.flying.delete(id);
+        continue;
+      }
+      const n = VS.aboard(v);
+      if (f.stage === 0) {
+        if (n >= VESSEL.seats[BALLOON] || (n > 0 && w.tick - f.at > 300)) {
+          w.issue({ kind: 'sail', village: this.village, vessel: id, target: this.landAt });
+          this.flying.set(id, { stage: 1, at: w.tick });
+          this.log.flights++;
+        } else if (w.tick - f.at > 600) this.flying.delete(id);
+      } else if (f.stage === 1) {
+        if (n === 0) this.flying.delete(id);
+        else if (!v.target || d2(v.p, this.landAt) < r2(1500) || w.tick - f.at > 2400) {
+          w.issue({ kind: 'land', village: this.village, vessel: id });
+          this.flying.set(id, { stage: 2, at: w.tick });
+        }
+      } else if (n === 0 || w.tick - f.at > 600) this.flying.delete(id);
+    }
+    // Those who were to board but never got in leave the wave.
+    if (!this.flying.size) return;
+    for (const id of [...this.onWave]) {
+      const u = w.units.byId(id);
+      if (u && !u.vessel && !u.board && d2(u.p, this.landAt!) > r2(6000) && [...this.flying.values()].every((f) => f.stage > 0)) this.onWave.delete(id);
+    }
+  }
+
+  /** Puts ready warriors two to a balloon on its grounded empty balloons at home; returns those sent to board. */
+  private boardFlight(ready: Unit[], home: V, caller: Unit | null): number[] {
+    const w = this.world;
+    const VS = w.units.vessels;
+    const free = this.balloons().filter((v) => v.grounded && VS.aboard(v) === 0 && !this.flying.has(v.id) && d2(v.p, home) < r2(9000));
+    const ids: number[] = [];
+    const seats = VESSEL.seats[BALLOON];
+    // Normal and Hard send their Spiritcaller along when she is well (in the first balloon, with one guard).
+    const her = this.tune.forward && caller && !caller.vessel && caller.order !== ORDER_CAST && caller.hp * 100 >= COMBAT.callerHp * 80 && d2(caller.p, home) < r2(9000) ? caller : null;
+    this.callerFlew = false;
+    if (her && free.length && ready.length) {
+      const v = free.shift()!;
+      w.issue({ kind: 'board', ids: [her.id, ready[0].id], vessel: v.id });
+      this.flying.set(v.id, { stage: 0, at: w.tick });
+      ids.push(ready[0].id);
+      this.callerFlew = true;
+    }
+    for (const v of free) {
+      const two = ready.slice(ids.length, ids.length + seats).map((u) => u.id);
+      if (!two.length) break;
+      w.issue({ kind: 'board', ids: two, vessel: v.id });
+      this.flying.set(v.id, { stage: 0, at: w.tick });
+      ids.push(...two);
+    }
+    return ids;
   }
 
   // ---------------------------------------------------------------- 5. waves
@@ -560,88 +717,109 @@ export class Rival {
     // A wave out there. Searches give up beyond about 150 m (units then walk straight and stop at a steep hill or walk
     // into deep water), so a wave marches along its land route (see route()) stop by stop, about 60 m at a time.
     const fighters = [...this.onWave].map((id) => U.byId(id)!).filter((u) => u.type === KIN);
+    // A flight on its way: the wave gathers where it lands and goes on from there when all are down.
+    if (this.flying.size) {
+      for (const u of fighters) this.movedAt.set(u.id, w.tick);
+      return;
+    }
+    // Over the water (it flew), a wave cannot walk home: it fights on to the end.
+    const over = this.needFerry();
     // What is left of a wave too small to do anything (or one out far too long) comes back and joins the next.
-    if (fighters.length && (fighters.length < Math.max(3, Math.trunc(this.waveSize / 4)) || w.tick - this.waveAt > WAVE_TICKS)) {
+    if (fighters.length && !over && (fighters.length < Math.max(3, Math.trunc(this.waveSize / 4)) || w.tick - this.waveAt > WAVE_TICKS)) {
       w.issue({ kind: 'moveUnits', ids: fighters.map((u) => u.id), target: home });
       this.onWave.clear();
-      this.legDist = 0;
       return;
     }
     if (fighters.length) {
       // Clearly beaten: the enemies round the wave far outnumber it: back to its base (the Spiritcaller too).
-      const mid = this.middle(fighters);
-      const foes = this.enemiesNear(mid, 2500).filter((u) => isWarrior(u)).length;
-      if (foes * 100 > fighters.length * this.tune.outnumbered && foes >= 3) {
+      const centre = this.middle(fighters);
+      const foes = this.enemiesNear(centre, 2500).filter((u) => isWarrior(u)).length;
+      if (!over && foes * 100 > fighters.length * this.tune.outnumbered && foes >= 3) {
         const ids = [...this.onWave];
         w.issue({ kind: 'moveUnits', ids, target: home });
         this.onWave.clear();
-        this.legDist = 0;
         this.log.retreats++;
         this.retreatAt = w.tick;
         this.nextWave = Math.max(this.nextWave, w.tick + this.tune.waveEvery);
         return;
       }
+      // Their Spiritcaller close to the wave (come to cast on it): everyone who isn't already on her goes for her.
+      const ec = this.enemiesIn(null, 0).find((u) => u.type === CALLER && fighters.some((f) => d2(f.p, u.p) < r2(3500)));
+      if (ec) {
+        const ids = fighters.filter((u) => u.foeU !== ec.id).map((u) => u.id);
+        if (ids.length) w.issue({ kind: 'attack', ids, unit: ec.id });
+        return;
+      }
       const fighting = (u: Unit): boolean => !!u.foeU || !!u.foeB || !!u.fireB || u.order === ORDER_ATTACK || u.order === ORDER_CAST;
-      // Stalled: not fighting and either standing or walking without getting anywhere since the last think.
+      // Who has not moved (nor fought) for a long while is stuck: it leaves the wave.
       const m1 = unitsFromCm(100);
-      const idle = fighters.filter((u) => {
-        const was = this.lastPos.get(u.id);
-        const moved = was === undefined || d2(u.p, this.posOf(was)) > m1 * m1;
-        return !fighting(u) && (u.order === ORDER_NONE || u.order === ORDER_AMOVE) && (!(u.walking || u.path || u.pend) || !moved);
-      }).sort((a, b) => a.id - b.id);
       for (const u of fighters) {
         const was = this.lastPos.get(u.id);
         if (was === undefined || d2(u.p, this.posOf(was)) > m1 * m1 || fighting(u)) this.movedAt.set(u.id, w.tick);
         this.lastPos.set(u.id, u.point);
-      }
-      // One that has not moved (nor fought) for a long while is stuck: it leaves the wave.
-      for (const u of fighters)
         if (w.tick - (this.movedAt.get(u.id) ?? w.tick) > STUCK_TICKS) {
           this.onWave.delete(u.id);
           this.movedAt.delete(u.id);
         }
-      // The wave keeps together: while most of it is still on its way, those waiting close up on its middle.
-      if (idle.length && idle.length * 100 < fighters.length * 60) {
-        const mid = this.middle(fighters);
-        const lag = idle.filter((u) => d2(u.p, mid) > r2(1200) && !this.enemiesNear(u.p, 2000).length).map((u) => u.id);
-        if (lag.length) w.issue({ kind: 'attackMove', ids: lag, target: this.clearOfMire(lag.length ? w.units.byId(lag[0])!.p : mid, mid) });
-        const stuck = idle.filter((u) => d2(u.p, mid) <= r2(1200));
-        if (stuck.length * 100 < fighters.length * 30) return;
       }
-      if (idle.length) {
-        const ids = idle.map((u) => u.id);
-        const lead = idle[0].p;
-        const there = d2(lead, target) <= r2(2500);
-        // Enemy fighters it sees near come first, then buildings (towers and lodges before Huts).
-        const near = this.enemiesNear(lead, 3000).sort((a, b) => d2(a.p, lead) - d2(b.p, lead) || a.id - b.id);
-        const foe = near.find((u) => isWarrior(u) || u.type === CALLER);
-        const b = this.bestSeenBuilding(lead, there ? 9000 : 4000);
-        // Near the end: any of theirs it sees anywhere (their last Kin) are hunted down.
-        const prey = near[0] ?? (there || !this.route.length ? this.enemiesIn(null, 0).sort((a, z) => d2(a.p, lead) - d2(z.p, lead) || a.id - z.id)[0] : undefined);
-        if (foe) {
-          w.issue({ kind: 'attackMove', ids, target: this.clearOfMire(lead, foe.p) });
-        } else if (b) {
-          w.issue({ kind: 'attack', ids, building: b.id });
-          this.log.raids++;
-        } else if (prey) {
-          w.issue({ kind: 'attackMove', ids, target: this.clearOfMire(lead, prey.p) });
-        } else if (!there) {
-          // The next stop on the route ahead of the lead (stops it has passed are skipped).
-          while (this.stop < this.route.length - 1 && d2(lead, this.route[this.stop]) < r2(2000)) this.stop++;
-          const goal = this.stop < this.route.length ? this.route[this.stop] : target;
-          const dist = isqrt(d2(lead, goal));
-          if (this.legDist > 0 && dist > this.legDist - unitsFromCm(300)) this.detour = (this.detour + 1) % DETOURS.length;
-          else this.detour = 0;
-          this.legDist = dist;
-          w.issue({ kind: 'attackMove', ids, target: this.clearOfMire(lead, this.waypoint(lead, goal, DETOURS[this.detour])) });
-          this.log.legs++;
-        } else {
-          // Nothing left to see there: back to its base.
-          w.issue({ kind: 'moveUnits', ids, target: home });
-          for (const u of idle) this.onWave.delete(u.id);
-          this.legDist = 0;
-        }
+      const wave = fighters.filter((u) => this.onWave.has(u.id));
+      if (!wave.length) return;
+      // The wave moves as one body: every order goes to all of it that is not busy fighting, from its middle.
+      const mid = this.middle(wave);
+      const free = wave.filter((u) => !fighting(u));
+      const ids = free.map((u) => u.id);
+      const standing = free.filter((u) => !(u.walking || u.path || u.pend)).map((u) => u.id);
+      // Enemy fighters it sees round it come first.
+      const near = this.enemiesNear(mid, 3000).sort((a, z) => d2(a.p, mid) - d2(z.p, mid) || a.id - z.id);
+      const foe = near.find((u) => isWarrior(u) || u.type === CALLER);
+      if (foe) {
+        if (ids.length) w.issue({ kind: 'attackMove', ids, target: this.clearOfMire(mid, foe.p) });
+        this.goal = -1;
+        return;
       }
+      // Some still fighting (a building, a straggler): the rest wait for them.
+      if (free.length < wave.length) return;
+      const there = d2(mid, target) <= r2(2500);
+      // Then buildings (towers and lodges before Huts).
+      const b = this.bestSeenBuilding(mid, there ? 9000 : 4000);
+      if (b) {
+        w.issue({ kind: 'attack', ids, building: b.id });
+        if (this.goal !== -2 - b.id) this.log.raids++;
+        this.goal = -2 - b.id;
+        return;
+      }
+      // Near the end: any of theirs it sees anywhere (their last Kin) are hunted down.
+      const prey = near[0] ?? (there || !this.route.length ? this.enemiesIn(null, 0).sort((a, z) => d2(a.p, mid) - d2(z.p, mid) || a.id - z.id)[0] : undefined);
+      if (prey) {
+        w.issue({ kind: 'attackMove', ids, target: this.clearOfMire(mid, prey.p) });
+        this.goal = -1;
+        return;
+      }
+      if (there) {
+        // Nothing left to see there: back to its base (over the water, it stays and waits for what comes).
+        if (over) return;
+        w.issue({ kind: 'moveUnits', ids, target: home });
+        this.onWave.clear();
+        return;
+      }
+      // On along the route: the next stop once over half the wave stands near this one (or it has been at it long
+      // enough that the rest are stuck); stops behind its middle are skipped.
+      const at = (q: V, cm: number): number => wave.filter((u) => d2(u.p, q) < r2(cm)).length;
+      while (
+        this.stop < this.route.length - 1 &&
+        (at(this.route[this.stop], 2000) * 2 > wave.length || d2(mid, this.route[this.stop]) < r2(1500) || w.tick - this.stopAt > STOP_TICKS)
+      ) {
+        this.stop++;
+        this.stopAt = w.tick;
+      }
+      const goal = this.stop < this.route.length ? this.route[this.stop] : target;
+      const to = this.clearOfMire(mid, goal);
+      // A new stop: everyone goes. Otherwise only those standing about are sent on (so walkers keep their paths).
+      if (this.goal !== this.stop) {
+        w.issue({ kind: 'attackMove', ids, target: to });
+        this.goal = this.stop;
+        this.log.legs++;
+      } else if (standing.length) w.issue({ kind: 'attackMove', ids: standing, target: to });
       return;
     }
     // A full army does not wait for the wave timer (a player at the cap goes and uses it).
@@ -661,15 +839,24 @@ export class Rival {
     // A few stay home when it has many.
     const keep = Math.trunc(ready.length / 5);
     const ids = ready.slice(keep).map((u) => u.id);
-    this.detour = 0;
-    this.legDist = 0;
-    this.route = this.findRoute(home);
+    this.goal = 0;
     this.stop = 0;
+    let sent = ids;
+    if (this.needFerry()) {
+      // Over the water: by balloon to dry ground on their side, then on foot from there.
+      this.landAt = this.landingSpot();
+      const fit = this.balloons().filter((v) => v.grounded && w.units.vessels.aboard(v) === 0 && d2(v.p, home) < r2(9000)).length * VESSEL.seats[BALLOON];
+      if (!this.landAt || fit < Math.min(this.waveSize, this.tune.ferry)) return;
+      sent = this.boardFlight(ready.slice(keep), home, m.caller);
+      if (!sent.length) return;
+      this.route = this.findRoute(this.landAt);
+    } else this.route = this.findRoute(home);
+    this.stopAt = w.tick;
     this.lastPos.clear();
     this.movedAt.clear();
-    for (const id of ids) this.movedAt.set(id, w.tick);
-    w.issue({ kind: 'attackMove', ids, target: this.route.length ? this.route[0] : [target[0], target[1], target[2]] });
-    for (const id of ids) this.onWave.add(id);
+    for (const id of sent) this.movedAt.set(id, w.tick);
+    if (!this.flying.size) w.issue({ kind: 'attackMove', ids, target: this.route.length ? this.route[0] : [target[0], target[1], target[2]] });
+    for (const id of sent) this.onWave.add(id);
     this.log.waves++;
     this.waveAt = w.tick;
     this.nextWave = w.tick + this.tune.waveEvery;
@@ -758,6 +945,14 @@ export class Rival {
    * goes straight.
    */
   findRoute(fromPos?: V): [number, number, number][] {
+    for (const deep of ROUTE_DEEP_CM) {
+      const r = this.routeThrough(fromPos, deep);
+      if (r.length) return r;
+    }
+    return [];
+  }
+
+  private routeThrough(fromPos: V | undefined, deepCm: number): [number, number, number][] {
     const U = this.world.units;
     const g = U.graph;
     const H = this.world.terrain.heights;
@@ -782,7 +977,7 @@ export class Rival {
         const n = g.nList[k];
         if (parent[n] >= 0) continue;
         const hn = h(n);
-        if (hn < ROUTE_DEEP_CM || Math.abs(hn - hp) > ROUTE_CLIMB_CM) continue;
+        if (hn < deepCm || Math.abs(hn - hp) > ROUTE_CLIMB_CM) continue;
         parent[n] = p;
         q[tail++] = n;
       }
@@ -830,14 +1025,26 @@ export class Rival {
   private guardCaller(m: { warriors: Unit[]; kin: Unit[]; caller: Unit | null }): boolean {
     const c = m.caller;
     const w = this.world;
-    if (!c || c.order === ORDER_CAST) return !!c;
+    if (!c) this.callerFlew = false;
+    if (!c || c.order === ORDER_CAST || c.vessel || c.board) return !!c;
     const hpPct = Math.trunc((c.hp * 100) / COMBAT.callerHp);
     const danger = this.enemiesNear(c.p, DANGER_CM).filter((u) => isWarrior(u));
     const guards = m.warriors.filter((u) => d2(u.p, c.p) < r2(DANGER_CM)).length;
     const homeV = w.units.villagePos(this.village);
     const bases = this.bases();
     bases.sort((a, b) => d2(a.at, c.p) - d2(b.at, c.p));
-    const safe = bases[0].at;
+    const homeNear = d2(c.p, homeV) < r2(HOME_CM);
+    if (homeNear) this.callerFlew = false;
+    // Over the water with a wave she falls back to where it landed (unless Spirit Step can take her home).
+    const away = this.callerFlew && !!this.landAt;
+    const safe = away ? this.landAt! : bases[0].at;
+    const T0 = w.units.spells.tribes[this.village];
+    const canStep = !!T0 && T0.charges[SPELL_STEP] > 0 && this.tune.spells.includes(SPELL_STEP as never) && d2(c.p, homeV) < r2(SPELLS[SPELL_STEP].rangeCm);
+    if (away && !this.onWave.size && canStep) {
+      w.issue({ kind: 'cast', id: c.id, spell: SPELL_STEP, target: [homeV[0], homeV[1], homeV[2]] });
+      this.log.casts[SPELL_STEP]++;
+      return true;
+    }
     const exposed = danger.length > 0 && guards < danger.length + 1;
     if (hpPct < this.tune.careful || exposed) {
       if (d2(c.p, safe) < r2(1500) && d2(c.p, homeV) < r2(1500)) return false; // already home: fight from there
@@ -854,7 +1061,7 @@ export class Rival {
     }
     // With a wave out: a little behind its middle (on the side of home), never in front.
     const wave = [...this.onWave].map((id) => w.units.byId(id)).filter((u): u is Unit => !!u && u.type === KIN);
-    if (wave.length >= 3) {
+    if (wave.length >= 3 && (!this.needFerry() || this.callerFlew)) {
       const mid = this.middle(wave);
       const back = this.waypointFrom(mid, safe, BEHIND_CM);
       if (d2(c.p, back) > r2(800)) {

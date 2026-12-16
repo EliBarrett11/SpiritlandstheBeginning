@@ -31,6 +31,8 @@ export interface SideReport {
   saves: number;
   callerDeaths: number;
   spellKinds: number;
+  /** Balloons it sent over the water with warriors aboard. */
+  flights: number;
 }
 
 export interface DuelReport {
@@ -101,6 +103,7 @@ export function runDuel(seed: number, ticks: number, levels: [number, number] = 
       saves: r.log.saves,
       callerDeaths: U.callerDeaths[v] ?? 0,
       spellKinds: r.log.casts.filter((n) => n > 0).length,
+      flights: r.log.flights,
     };
   }) as [SideReport, SideReport];
   const score = (s: SideReport): number => s.kin + s.warriors * 2 + s.huts * 3 + s.lodges * 5 - s.lost * 3;

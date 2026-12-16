@@ -8,6 +8,8 @@ import { ALIVE, CALLER } from '../src/sim/units';
 import { COMBAT } from '../src/sim/economy';
 import { HUT, TOWER } from '../src/sim/buildings';
 import { matchWorld } from './train10b.helpers';
+import { runDuel } from '../src/ai/duel';
+import { EASY, HARD } from '../src/ai/rival';
 
 /** The tower plot furthest out from village 0's centre that the rules allow. */
 function edgeSpot(w: World, type = TOWER): { face: number; i: number; j: number; facing: number } {
@@ -113,4 +115,23 @@ describe('step 16b: territory grows from buildings; towers start new bases', () 
         if (Math.max(Math.abs(di), Math.abs(dj)) >= 3 && w.units.canPlaceHut(0, spot!.face, spot!.i + di, spot!.j + dj, 0, HUT) === 'ok') near = true;
     expect(near).toBe(true);
   });
+});
+
+describe('step 16b: the rival plays a whole match', () => {
+  it('Hard starts outposts, casts several kinds of spell, and wins against Easy', () => {
+    const r = runDuel(3, 15000, [HARD, EASY]);
+    const hard = r.sides[0];
+    console.log(`seed 3: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
+    expect(hard.outposts).toBeGreaterThanOrEqual(1);
+    expect(hard.spellKinds).toBeGreaterThanOrEqual(3);
+    expect(r.winner).toBe(0);
+  }, 120000);
+
+  it('with no way over land a crowd can walk, Hard builds a Balloon Hut and flies its warriors over', () => {
+    const r = runDuel(5, 15000, [EASY, HARD]);
+    const hard = r.sides[1];
+    console.log(`seed 5: flights ${hard.flights}, enemy lost ${r.sides[0].lost} buildings, ${r.sides[0].died} died`);
+    expect(hard.flights).toBeGreaterThanOrEqual(3);
+    expect(r.sides[0].lost).toBeGreaterThan(0);
+  }, 120000);
 });

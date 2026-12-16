@@ -1031,6 +1031,20 @@ async function boot(): Promise<void> {
       begin: (level = 1) => { if (screens?.titleShown) (document.querySelector('.match-title .match-go') as HTMLButtonElement | null)?.click(); else beginMatch(level); },
       pause: (on: boolean) => screens?.setPaused(on),
       speed: (x: number) => screens?.setSpeed(x),
+      /** Step 16b (shots): the rival's Watch Towers and balloons (directions; a balloon's height in m and who is aboard). */
+      rival: () => {
+        if (!rival) return null;
+        const v = rival.village;
+        const unit = (d: readonly number[]): number[] => { const l = Math.hypot(d[0], d[1], d[2]) || 1; return [d[0] / l, d[1] / l, d[2] / l]; };
+        const VS = world.units.vessels;
+        return {
+          village: v,
+          towers: world.buildings.list.filter((b) => b.type === TOWER && b.state !== 4 && world.units.villageOfSite(b) === v).map((b) => ({ dir: hutFrame(b).dir, progress: b.progress })),
+          balloons: VS.list.filter((x) => x.village === v && x.kind === 1 && x.gone < 0).map((x) => ({ dir: unit(x.p), altM: x.altCm / 100, aboard: VS.aboard(x), grounded: x.grounded })),
+          flights: rival.log.flights,
+          outposts: rival.log.outposts,
+        };
+      },
     },
     spells: {
       fill: (v = 0) => world.issue({ kind: 'fillSpells', village: v }),

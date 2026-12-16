@@ -47,6 +47,9 @@ export function scene10a(seed = 1): World {
   w.woods.addStart(pile!.id, 0, 80);
   for (let k = 0; k < 15; k++) w.step();
   const own = w.units.list.filter((u) => u.village === 0 && u.type === KIN).map((u) => u.id);
+  // Step 16b: the land a village may build on now grows from its buildings; this busy scene opens the old wide area.
+  w.issue({ kind: 'openLand', village: 0, on: true });
+  w.step();
   const taken: { i: number; j: number }[] = w.buildings.list.map((b) => ({ i: b.i, j: b.j }));
   const huts = plots(w, 0, 8, 0, taken);
   let k = 0;

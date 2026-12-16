@@ -259,6 +259,39 @@ const SHOTS = {
       });
     },
   },
+  // 16b: a Hard rival's outpost (its first Watch Tower away from home, with the land it opened built on) after 15
+  // minutes; and on a map whose villages no crowd can walk between (seed 5), its warriors flying over by balloon.
+  'rival-outpost': {
+    query: 'start=match&perf=0&fog=0&ai=hard',
+    run: async (page) => {
+      await page.evaluate(() => window.__game.village.runTicks(9000));
+      await page.evaluate(() => {
+        const g = window.__game;
+        const r = g.match.rival();
+        const t = r.towers.find((x) => x.progress >= 1000) ?? r.towers[0];
+        const c = g.spells.callerInfo(r.village);
+        g.setView({ dir: t ? t.dir : c.p, altitude: 55, heading: 0 });
+      });
+    },
+  },
+  'rival-flight': {
+    query: 'seed=5&start=match&perf=0&fog=0&ai=hard',
+    run: async (page) => {
+      for (let k = 0; k < 60; k++) {
+        const ok = await page.evaluate((first) => {
+          window.__game.village.runTicks(first ? 9000 : 100);
+          return window.__game.match.rival().balloons.some((b) => b.aboard > 0 && b.altM > 15);
+        }, k === 0);
+        if (ok) break;
+      }
+      await page.evaluate(() => {
+        const g = window.__game;
+        const b = g.match.rival().balloons.find((x) => x.aboard > 0 && x.altM > 15) ?? g.match.rival().balloons[0];
+        const c = g.spells.callerInfo(1);
+        g.setView({ dir: b ? b.dir : c.p, altitude: 70, heading: 0 });
+      });
+    },
+  },
 };
 
 /** 14e: fills village 0's spells and has its Spiritcaller cast spell s about m metres from her (side: -1..1 turn). */
