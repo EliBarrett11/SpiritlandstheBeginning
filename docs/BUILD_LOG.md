@@ -4,6 +4,75 @@ Newest entry at the top.
 
 ---
 
+## Step 14c: sight and the fog of war (2026-12-16, cloud)
+
+**Cloud queue, step 3 of 8** (branch `claude/14c-sight-and-fog`, on top of 14b). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Please check F3.
+
+**What was built.**
+- **Sight in the rules (`src/sim/vision.ts`, integer, deterministic).** Each tribe sees the grid points (about 3 m apart) near its people and buildings. Sight floods over the point graph from each one's point out to its radius: straight-line distance, so hills do not block (no line of sight yet). What a tribe has ever seen stays **explored**. Sight radii:
+
+  | who | sight |
+  |---|---|
+  | Kin | 18 m |
+  | warriors | 22 m |
+  | Spiritcaller | 30 m |
+  | Hut, Campfire, woodpile | 16 m |
+  | lodges | 18 m |
+  | Spirit Circle | 26 m |
+
+  - Wanderers and the dead do not see.
+  - One tribe is redone a tick in turn (each every 4 ticks, 0.4 s), so the cost is spread. Two people on the same point with the same sight flood once.
+  - Measured on this cloud box: **0.57 ms** for the worst pass with 352 eyes (13,000 points). The speed-test PC should be well under that.
+  - `World.vision` (`sees(tribe, point)`, `knows(tribe, point)`), `World.eyes()`. Sight is worked out from the world, so it is not in the checksum. No rule reads it yet; the computer rival (15a) will.
+- **The fog on screen (`src/render/fogMap.ts`, `src/render/post.ts`).**
+  - A small cube map (128 texels a face, about 2.5 m each) is painted from your tribe's sight whenever it changes. Each texel's nearest grid point is found once at load, so a repaint is one look-up per texel.
+  - The post pass finds each pixel's ground point from the depth prepass and darkens it by the map:
+    - **seen now:** as it is;
+    - **explored:** darker (42 %) and greyer;
+    - **never seen:** almost black (4.5 %).
+  - The sky is left alone. Bloom from fires in the fog is dimmed the same way, so no glow gives away what you cannot see.
+  - Registered in the budget as `Fog` (target 0.4 ms).
+- **Enemies you cannot see are hidden.** People and Spiritcallers of other tribes, and Wanderers, are not drawn and cannot be clicked unless your tribe sees them now (`KinView.hidden`, `CallerView.hidden`).
+- **The minimap follows the fog.**
+  - Its ground is dimmed the same way (seen, explored, never seen).
+  - Enemy dots show only when seen.
+  - Rival villages and their buildings show once their ground has been explored.
+- **When it is on.** Fog is on in matches (the normal start). It is off in `?start=showcase` (the older tools' village) and in the viewers. `?fog=0` turns it off.
+
+**Tests.**
+- New `test/vision14c.test.ts` (5):
+  - a tribe sees its own village and not a rival's;
+  - sight reaches about its radius and no further;
+  - land seen stays explored after the people leave, and what is seen now follows them;
+  - two worlds see the same;
+  - a pass for about 350 people is cheap (measured; loose bound with `CI`).
+- New `test/fog14c.test.ts` (1): the fog map's texel layout matches the terrain's cube maps (`texelDir` is the inverse of `cubeTexel` on every face).
+- `sim-purity` passes (the new rules file is pure).
+- Full `npm test` with `CI=1`: see the result line below.
+
+**Perf.** Not run (no real GPU). The new GPU work is one cube look-up a pixel in the post pass. Elliott: F3 at closest, mid and planet zoom with `Fog` in the budget list is the check.
+
+**Shots** (`docs/shots/step-14c/`, software GPU, 1280 × 720):
+- `fog-high.png`: 220 m over village 0. The explored land round the village, the rest dark, and the minimap the same.
+- `fog-edge.png`: 70 m up at the village edge. Seen, then explored-grey, then black.
+
+**Notes for Elliott.**
+- **Hills do not block sight yet.** Line of sight would cost more; say if you want it.
+- **The darkness levels** (42 % for explored, 4.5 % for never seen) are two numbers in `post.ts`.
+- **Watch Tower (14d)** sees much further, and a warrior posted on it does too.
+- **Trees and grass are cut-out cards that the depth prepass leaves out.** They take the fog of the ground behind them, which only shows right at the edge of sight.
+- `GAME_STEP` is `14c`.
+
+**Time report** (minutes):
+
+| reading / planning | coding | tests | shots / perf | fixing | total |
+|---|---|---|---|---|---|
+| 20 | 55 | 10 | 25 | 5 | 115 |
+
+- Wasted time: a git worktree took a few minutes to check out (the repo is about 3 GB of art and textures).
+
+---
+
 ## Step 14b: the minimap (2026-12-16, cloud)
 
 **Cloud queue, step 2 of 8** (branch `claude/14b-minimap`, on top of 14a). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Please check F3.
@@ -75,75 +144,6 @@ Newest entry at the top.
 | 15 | 20 | 5 | 15 | 5 | 60 |
 
 - Wasted time: none to speak of; the software-GPU screenshot takes several minutes to load.
-
----
-
-## Step 14c: sight and the fog of war (2026-12-16, cloud)
-
-**Cloud queue, step 3 of 8** (branch `claude/14c-sight-and-fog`, on top of 14b). Cloud container, no real GPU: tests and software-GPU shots, **no speed run**. Please check F3.
-
-**What was built.**
-- **Sight in the rules (`src/sim/vision.ts`, integer, deterministic).** Each tribe sees the grid points (about 3 m apart) near its people and buildings. Sight floods over the point graph from each one's point out to its radius: straight-line distance, so hills do not block (no line of sight yet). What a tribe has ever seen stays **explored**. Sight radii:
-
-  | who | sight |
-  |---|---|
-  | Kin | 18 m |
-  | warriors | 22 m |
-  | Spiritcaller | 30 m |
-  | Hut, Campfire, woodpile | 16 m |
-  | lodges | 18 m |
-  | Spirit Circle | 26 m |
-
-  - Wanderers and the dead do not see.
-  - One tribe is redone a tick in turn (each every 4 ticks, 0.4 s), so the cost is spread. Two people on the same point with the same sight flood once.
-  - Measured on this cloud box: **0.57 ms** for the worst pass with 352 eyes (13,000 points). The speed-test PC should be well under that.
-  - `World.vision` (`sees(tribe, point)`, `knows(tribe, point)`), `World.eyes()`. Sight is worked out from the world, so it is not in the checksum. No rule reads it yet; the computer rival (15a) will.
-- **The fog on screen (`src/render/fogMap.ts`, `src/render/post.ts`).**
-  - A small cube map (128 texels a face, about 2.5 m each) is painted from your tribe's sight whenever it changes. Each texel's nearest grid point is found once at load, so a repaint is one look-up per texel.
-  - The post pass finds each pixel's ground point from the depth prepass and darkens it by the map:
-    - **seen now:** as it is;
-    - **explored:** darker (42 %) and greyer;
-    - **never seen:** almost black (4.5 %).
-  - The sky is left alone. Bloom from fires in the fog is dimmed the same way, so no glow gives away what you cannot see.
-  - Registered in the budget as `Fog` (target 0.4 ms).
-- **Enemies you cannot see are hidden.** People and Spiritcallers of other tribes, and Wanderers, are not drawn and cannot be clicked unless your tribe sees them now (`KinView.hidden`, `CallerView.hidden`).
-- **The minimap follows the fog.**
-  - Its ground is dimmed the same way (seen, explored, never seen).
-  - Enemy dots show only when seen.
-  - Rival villages and their buildings show once their ground has been explored.
-- **When it is on.** Fog is on in matches (the normal start). It is off in `?start=showcase` (the older tools' village) and in the viewers. `?fog=0` turns it off.
-
-**Tests.**
-- New `test/vision14c.test.ts` (5):
-  - a tribe sees its own village and not a rival's;
-  - sight reaches about its radius and no further;
-  - land seen stays explored after the people leave, and what is seen now follows them;
-  - two worlds see the same;
-  - a pass for about 350 people is cheap (measured; loose bound with `CI`).
-- New `test/fog14c.test.ts` (1): the fog map's texel layout matches the terrain's cube maps (`texelDir` is the inverse of `cubeTexel` on every face).
-- `sim-purity` passes (the new rules file is pure).
-- Full `npm test` with `CI=1`: see the result line below.
-
-**Perf.** Not run (no real GPU). The new GPU work is one cube look-up a pixel in the post pass. Elliott: F3 at closest, mid and planet zoom with `Fog` in the budget list is the check.
-
-**Shots** (`docs/shots/step-14c/`, software GPU, 1280 × 720):
-- `fog-high.png`: 220 m over village 0. The explored land round the village, the rest dark, and the minimap the same.
-- `fog-edge.png`: 70 m up at the village edge. Seen, then explored-grey, then black.
-
-**Notes for Elliott.**
-- **Hills do not block sight yet.** Line of sight would cost more; say if you want it.
-- **The darkness levels** (42 % for explored, 4.5 % for never seen) are two numbers in `post.ts`.
-- **Watch Tower (14d)** sees much further, and a warrior posted on it does too.
-- **Trees and grass are cut-out cards that the depth prepass leaves out.** They take the fog of the ground behind them, which only shows right at the edge of sight.
-- `GAME_STEP` is `14c`.
-
-**Time report** (minutes):
-
-| reading / planning | coding | tests | shots / perf | fixing | total |
-|---|---|---|---|---|---|
-| 20 | 55 | 10 | 25 | 5 | 115 |
-
-- Wasted time: a git worktree took a few minutes to check out (the repo is about 3 GB of art and textures).
 
 ---
 
