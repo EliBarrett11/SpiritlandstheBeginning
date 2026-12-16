@@ -3,13 +3,14 @@ import {
   abs, attribute, batchColor, cameraPosition, cameraViewMatrix, clamp, cross, dot, float, floor, Fn, fract, fwidth,
   interleavedGradientNoise, length, log2, max, mix, normalize, positionGeometry, positionLocal, positionWorld, pow,
   screenCoordinate, select, sin, smoothstep, sqrt, texture, transformNormalToView, uniform, uniformArray, uv, varying,
-  vec2, vec3, vec4, atan, asin, int, mod, min,
+  vec2, vec3, vec4, atan, asin, int, mod, min, output,
 } from 'three/tsl';
 import type { TreeList } from '../sim/trees';
 import { BIRCH, PINE, TREE_VARIANTS } from '../sim/trees';
 import { decodeBC1, decodeBC3, decodeBC5 } from './bcDecode';
 import { PLANET_RADIUS } from './planet';
 import { seaTime } from './sea';
+import { cardFog } from './fogTint';
 import { dirToFace, type FaceST } from './terrainMath';
 import { GRID_N } from '../sim/planetConstants';
 import {
@@ -293,6 +294,8 @@ function leafMaterial(tx: TreeTextures): THREE.MeshStandardNodeMaterial {
   const dist = length(uEye.sub(positionWorld));
   // (The batch colour multiplies in; its alpha is the special row, divided back out here.)
   mat.colorNode = vec4(albedo, c.a.div(batchColor.a));
+  // Step 14c: leaves against the sky darken under the fog of war themselves (they are not in the depth prepass).
+  mat.outputNode = vec4(cardFog(output.rgb, positionWorld), output.a);
   mat.maskNode = lodVisible(varying(info.y), dist).and(specKeep(lp));
   mat.maskShadowNode = nearShadowVisible(dist).and(specKeep(lp));
   mat.alphaTest = 0.5;
@@ -493,6 +496,7 @@ function impostorMaterial(atlas: Atlas, cols: number): THREE.MeshStandardNodeMat
   const a = min(c.a.mul(float(1).add(lod.mul(0.45))), 1);
   const albedo = c.rgb.div(max(c.a, 0.02)).mul(vTint);
   mat.colorNode = vec4(albedo, a);
+  mat.outputNode = vec4(cardFog(output.rgb, positionWorld), output.a);
   mat.maskNode = dither().greaterThanEqual(midAmount(vDist));
   mat.maskShadowNode = dither().greaterThanEqual(nearAmount(vDist));
   mat.alphaTest = 0.5;
