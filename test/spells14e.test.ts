@@ -85,23 +85,44 @@ describe('step 14e: Earthshake and Sinking Mire', () => {
     for (const u of near) expect(u.state === DOWN).toBe(false);
   });
 
-  it('Sinking Mire swallows a Kin standing on it, spends that patch, and dries up', () => {
-    const w = matchWorld();
-    const kin = w.units.list.find((u) => u.type === KIN && u.village === 0 && u.state === ALIVE)!;
-    w.issue({ kind: 'stop', ids: [kin.id] });
+  // Step 16b (Elliott): a small square patch about a building's size, which dissolves after swallowing 10 people or
+  // after its time.
+  it('Sinking Mire: a small square patch swallows people, dissolves after 10, and dries up in time', () => {
+    const w = matchWorld(1, 16);
+    const kin = w.units.list.filter((u) => u.type === KIN && u.village === 0 && u.state === ALIVE);
+    w.issue({ kind: 'stop', ids: kin.map((u) => u.id) });
     run(w, 2);
-    const at: V = [kin.p[0], kin.p[1], kin.p[2]];
+    const at: V = [kin[0].p[0], kin[0].p[1], kin[0].p[2]];
     const S = w.units.spells;
     S.land(SPELL_MIRE, 0, callerOf(w).p, at);
     const live = S.mirePts.length;
-    expect(live).toBeGreaterThan(10);
+    expect(live).toBeGreaterThanOrEqual(4);
+    expect(live).toBeLessThanOrEqual((2 * LAND.mire.half + 1) ** 2);
+    // Every point within a step of the middle (a square about 6 m across).
+    for (const p of S.mirePts) expect(dist([w.units.graph.pos[p * 3], w.units.graph.pos[p * 3 + 1], w.units.graph.pos[p * 3 + 2]], at)).toBeLessThan(unitsCm(LAND.mire.radiusCm + 200));
     run(w, 2);
-    expect(kin.state).toBe(DROWNED);
-    expect(S.mirePts.filter((p) => S.mireAt(p)).length).toBeLessThan(live);
-    // The ground sank into a shallow bowl, never below the sea.
+    expect(kin[0].state).toBe(DROWNED);
+    // One swallowed: the patch is still all there.
+    expect(S.mirePts.filter((p) => S.mireAt(p)).length).toBe(live);
     for (const p of S.mirePts) expect(H(w, p)).toBeGreaterThanOrEqual(0);
+    // Nine more walk onto it, one a tick: at ten the whole patch is gone.
+    const pts = S.mirePts.slice();
+    for (let k = 1; k <= 9; k++) {
+      const u = kin[k];
+      const p = pts[k % pts.length];
+      const g = w.units.graph;
+      u.p[0] = g.pos[p * 3]; u.p[1] = g.pos[p * 3 + 1]; u.p[2] = g.pos[p * 3 + 2];
+      u.point = p;
+      run(w, 1);
+      expect(u.state).toBe(DROWNED);
+      expect(S.mirePts.some((q) => S.mireAt(q))).toBe(k < 9);
+    }
+    // A fresh patch with no one on it dries up after its time.
+    S.land(SPELL_MIRE, 0, callerOf(w).p, off(at, 30, 1, 0, 0));
+    expect(S.mirePts.length).toBeGreaterThan(0);
     run(w, LAND.mire.lastTicks + 20);
     expect(S.mirePts.length).toBe(0);
+    expect(S.mirePatches.length).toBe(0);
   });
 
   it('a cast by order: she walks into range, spends a charge and the spell lands', () => {

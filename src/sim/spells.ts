@@ -203,9 +203,11 @@ export const LAND = {
    * whole quake runs and each point takes (ticks), and how far out people are knocked down (cm). Each point's rise or
    * fall is a fixed hash of its id and the cast (no randomness), smaller towards the edge, rippling out from the middle. */
   quake: { radiusCm: 1400, ampCm: 160, ticks: 40, eachTicks: 12, knockCm: 1800 },
-  /** Step 14e, Sinking Mire: the patch (cm), how far its ground sinks into a shallow bowl (cm), how long that takes and
-   * how long the mud lasts (ticks: 3 minutes). */
-  mire: { radiusCm: 700, sinkCm: 35, ticks: 20, lastTicks: 1800 },
+  /** Step 14e, Sinking Mire; 16b (Elliott): a small square patch about a building's size: `half` grid steps each side
+   * of the middle point (3 x 3 points, about 6-9 m across; radiusCm is its rough reach, for aiming rings and the AI).
+   * The ground sinks a little (cm) over `ticks`; the mud swallows whoever stands on it, and the whole patch dissolves
+   * once it has swallowed `swallow` people or after lastTicks (60 s). */
+  mire: { radiusCm: 450, half: 1, sinkCm: 35, ticks: 20, lastTicks: 600, swallow: 10 },
   /** Spell book, Wall of Earth: a line across her line of sight at the target (cm), its crest above the ground (cm),
    * the ends' taper (cm), how long it takes to rise from the middle out and each point (ticks), how long it stands
    * (60 s), how long it takes to sink, and how far people standing on it are pushed off (cm). */
@@ -432,6 +434,10 @@ export class Spells {
   readonly mire: Int32Array;
   /** Points with live mire, in the order they were made. */
   readonly mirePts: number[] = [];
+  /** Step 16b: per point, the mire patch it belongs to (its id; 0 none), and each live patch: its points and how many
+   *  it has swallowed. */
+  readonly mireOf: Int32Array;
+  readonly mirePatches: { id: number; pts: number[]; eaten: number }[] = [];
   /** Spell book: walls standing (they sink back when their time is up). */
   readonly walls: Wall[] = [];
   /** Spell book, Rushing Tide: per point, the tick its water drains (0 none) and the water's surface (cm). */
@@ -474,6 +480,7 @@ export class Spells {
     this.lava = { vol: new Int32Array(n), heat: new Int16Array(n), fed: new Int32Array(n), active: [] };
     this.rock = new Uint8Array(n);
     this.mire = new Int32Array(n);
+    this.mireOf = new Int32Array(n);
     this.flood = new Int32Array(n);
     this.floodTop = new Int32Array(n);
     const zeros = (): number[] => Array.from({ length: SPELL_COUNT }, () => 0);
@@ -648,11 +655,15 @@ export class Spells {
       // The mud is there at once (the ground sinks under it over the next two seconds); land only, not under water.
       const g = this.host.graph;
       const until = this.tick + LAND.mire.lastTicks;
-      for (const [p] of Spells.disc(g, g.nearest(at, g.locate(at)), at, unitsCm(LAND.mire.radiusCm))) {
+      const patch = { id: this.nextId++, pts: [] as number[], eaten: 0 };
+      for (const p of Spells.square(g, g.nearest(at, g.locate(at)), LAND.mire.half)) {
         if (this.host.heightAt(p) < 0) continue;
         if (this.mire[p] === 0) this.mirePts.push(p);
         this.mire[p] = until;
+        this.mireOf[p] = patch.id;
+        patch.pts.push(p);
       }
+      if (patch.pts.length) this.mirePatches.push(patch);
       this.lavaVersion++;
     }
     if (spell === SPELL_TIDE) this.tide(village, at);
@@ -806,10 +817,11 @@ export class Spells {
     if (spell === SPELL_MIRE) {
       // A shallow bowl: the middle sinks sinkCm, the edge not at all (never below the sea).
       const M = LAND.mire;
-      for (const [p, d] of Spells.disc(g, centre, at, unitsCm(M.radiusCm))) {
+      for (const p of Spells.square(g, centre, M.half)) {
         const h0 = H(p);
         if (h0 < 0) continue;
-        const w = smooth1000(clamp(Math.trunc(((M.radiusCm - cmOf(d)) * 1000) / M.radiusCm), 0, 1000));
+        // (Square patch, 16b: the middle sinks sinkCm, the rest half that.)
+        const w = p === centre ? 1000 : 500;
         add(p, Math.max(5, h0 - Math.trunc((M.sinkCm * w) / 1000)), 0, M.ticks);
       }
       return out;
@@ -999,10 +1011,24 @@ export class Spells {
     return this.mire[p] > this.tick;
   }
 
-  /** The mire at this point swallowed someone: it is spent (firm ground again). */
+  /** The mire at this point swallowed someone (16b: its patch counts them; at `swallow` the whole patch dissolves). */
   spendMire(p: number): void {
     if (this.mire[p] === 0) return;
-    this.mire[p] = 0;
+    const k = this.mirePatches.findIndex((m) => m.id === this.mireOf[p]);
+    if (k < 0) {
+      this.mire[p] = 0;
+      this.mireOf[p] = 0;
+      this.lavaVersion++;
+      return;
+    }
+    const m = this.mirePatches[k];
+    if (++m.eaten < LAND.mire.swallow) return;
+    for (const q of m.pts) {
+      if (this.mireOf[q] !== m.id) continue;
+      this.mire[q] = 0;
+      this.mireOf[q] = 0;
+    }
+    this.mirePatches.splice(k, 1);
     this.lavaVersion++;
   }
 
@@ -1012,8 +1038,13 @@ export class Spells {
     let w = 0;
     for (const p of this.mirePts) {
       if (this.mire[p] > this.tick) this.mirePts[w++] = p;
-      else this.mire[p] = 0;
+      else {
+        this.mire[p] = 0;
+        this.mireOf[p] = 0;
+      }
     }
+    // Patches with no live mud left go.
+    for (let k = this.mirePatches.length - 1; k >= 0; k--) if (!this.mirePatches[k].pts.some((q) => this.mire[q] > this.tick)) this.mirePatches.splice(k, 1);
     if (w !== this.mirePts.length) this.lavaVersion++;
     this.mirePts.length = w;
   }
@@ -1031,6 +1062,21 @@ export class Spells {
     const rim = f(M.craterCm);
     const k = Math.trunc((dc * 1000) / M.craterCm);
     return rim - Math.trunc((M.craterDepthCm * (1000 * 1000 - k * k)) / 1_000_000);
+  }
+
+  /** Step 16b: a square of grid points `half` steps each side of `centre` on its cube face (clipped at the face edge). */
+  static square(g: PointGraph, centre: number, half: number): number[] {
+    const f = g.face[centre], ix = g.idx[centre];
+    const ci = ix % (GRID_N + 1), cj = Math.trunc(ix / (GRID_N + 1));
+    const out: number[] = [];
+    for (let dj = -half; dj <= half; dj++)
+      for (let di = -half; di <= half; di++) {
+        const i = ci + di, j = cj + dj;
+        if (i < 0 || j < 0 || i > GRID_N || j > GRID_N) continue;
+        const p = g.idOf[f][j * (GRID_N + 1) + i];
+        if (p >= 0 && !out.includes(p)) out.push(p);
+      }
+    return out;
   }
 
   /** Points within r (sphere units) of `at`, with their distances, found by a search out from `centre`. */
@@ -1281,7 +1327,9 @@ export class Spells {
     mix(this.lava.active.length);
     for (const p of this.lava.active) { mix(p); mix(this.lava.vol[p]); mix(this.lava.heat[p]); }
     mix(this.mirePts.length);
-    for (const p of this.mirePts) { mix(p); mix(this.mire[p]); }
+    for (const p of this.mirePts) { mix(p); mix(this.mire[p]); mix(this.mireOf[p]); }
+    mix(this.mirePatches.length);
+    for (const m of this.mirePatches) { mix(m.id); mix(m.eaten); }
     mix(this.walls.length);
     for (const w of this.walls) { mix(w.until); mix(w.pts.length); }
     mix(this.floodPts.length);

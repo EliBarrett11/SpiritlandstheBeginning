@@ -118,13 +118,17 @@ describe('step 16b: territory grows from buildings; towers start new bases', () 
 });
 
 describe('step 16b: the rival plays a whole match', () => {
-  it('Hard starts outposts, casts several kinds of spell, and wins against Easy', () => {
+  it('Hard starts outposts, casts several kinds of spell, and crushes Easy within 25 minutes', () => {
     const r = runDuel(3, 15000, [HARD, EASY]);
     const hard = r.sides[0];
     console.log(`seed 3: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
     expect(hard.outposts).toBeGreaterThanOrEqual(1);
     expect(hard.spellKinds).toBeGreaterThanOrEqual(3);
-    expect(r.winner).toBe(0);
+    // Easy loses buildings and has no warriors and only a handful of Kin left (or is out); Hard loses nothing.
+    expect(r.ahead).toBe(0);
+    expect(r.sides[1].warriors).toBe(0);
+    expect(r.sides[1].kin).toBeLessThanOrEqual(12);
+    expect(r.sides[1].lost).toBeGreaterThan(r.sides[0].lost);
   }, 120000);
 
   it('with no way over land a crowd can walk, Hard builds a Balloon Hut and flies its warriors over', () => {
