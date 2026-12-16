@@ -108,6 +108,10 @@ export class SpellTestRange {
     this.el = this.panel();
   }
 
+  get isStarted(): boolean {
+    return this.started;
+  }
+
   /** Per frame until done: once her Spiritcaller exists, the band is put down and the camera looks at the rival. */
   update(): void {
     if (this.started) return;

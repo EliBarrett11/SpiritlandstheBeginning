@@ -41,6 +41,8 @@ const BUCKET_CELLS = 13;
 const BUCKETS = GRID_N / BUCKET_CELLS;
 /** Trees sit this far into the ground (the root flare reaches 0.8 m below the origin, for slopes). */
 const SINK_M = 0.12;
+/** Spell book: seconds a Wildwood tree takes to grow to full size. */
+const GROW_S = 2.5;
 /** Wind: the same world direction the sea's ripples drift (src/render/sea.ts). */
 export const WIND = new THREE.Vector3(0.55, 0.12, 0.4).normalize();
 /**
@@ -716,6 +718,77 @@ export class TreeView {
     this.impostors.layers.set(CUTOUT_LAYER);
     this.impostors.name = 'trees-impostors';
     this.group.add(this.impostors);
+    // Spell book: spare places (Wildwood) are not drawn until a tree grows there.
+    this.wildFrom = list.count - list.wild;
+    for (let k = this.wildFrom; k < list.count; k++) {
+      this.hiddenT[k] = 1;
+      iData[k * 4 + 1] = 0;
+    }
+  }
+
+  /** Spell book: the first spare place; wild trees drawn now (they are not in the position buckets); growing ones. */
+  private readonly wildFrom: number;
+  private readonly wildOn = new Set<number>();
+  private readonly growing = new Map<number, number>();
+
+  /**
+   * Spell book, Wildwood: a tree grew in spare place k (its spot is in the rules' list now): placed on the ground as
+   * the planted trees are, and drawn from now on, growing to full size over GROW_S.
+   */
+  wild(k: number, list: TreeList, nowS: number): void {
+    if (k < this.wildFrom || k >= list.count) return;
+    const p = this.placed;
+    const dx = list.pos[k * 3], dy = list.pos[k * 3 + 1], dz = list.pos[k * 3 + 2];
+    const l = Math.hypot(dx, dy, dz);
+    _y.set(dx / l, dy / l, dz / l);
+    const h = this.groundFn(_y.x, _y.y, _y.z);
+    p.ground[k] = h;
+    const r = PLANET_RADIUS + h - SINK_M;
+    p.pos[k * 3] = _y.x * r; p.pos[k * 3 + 1] = _y.y * r; p.pos[k * 3 + 2] = _y.z * r;
+    const sp = list.species[k];
+    p.shape[k] = sp * TREE_VARIANTS + list.variant[k];
+    p.scale[k] = treeScale(sp, list.size[k], this.shapeTop[p.shape[k]]);
+    this.wildMatrix(k, 0.05);
+    const a = this.impostors.geometry.getAttribute('iPos') as THREE.InstancedBufferAttribute;
+    const d = this.impostors.geometry.getAttribute('iData') as THREE.InstancedBufferAttribute;
+    (d.array as Float32Array)[k * 4 + 2] = p.shape[k];
+    a.needsUpdate = true;
+    this.wildOn.add(k);
+    this.growing.set(k, nowS);
+    this.hiddenT[k] = 1;
+    this.setHidden(k, false);
+  }
+
+  /** A wild tree's matrix at a fraction of its scale (its turn as the planted trees', from its index). */
+  private wildMatrix(k: number, f: number): void {
+    const p = this.placed;
+    const s = p.scale[k] * f;
+    _y.set(p.pos[k * 3], p.pos[k * 3 + 1], p.pos[k * 3 + 2]).normalize();
+    const yaw = hashU(k * 7 + 3) * Math.PI * 2;
+    const ref = Math.abs(_y.y) < 0.99 ? _x.set(0, 1, 0) : _x.set(1, 0, 0);
+    const tx = _z.crossVectors(ref, _y).normalize();
+    const tz = new THREE.Vector3().crossVectors(tx, _y);
+    const X = tx.clone().multiplyScalar(Math.cos(yaw)).addScaledVector(tz, Math.sin(yaw));
+    const Z = new THREE.Vector3().crossVectors(X, _y);
+    _m.makeBasis(X.multiplyScalar(s), _p.copy(_y).multiplyScalar(s), Z.multiplyScalar(s));
+    _m.setPosition(p.pos[k * 3], p.pos[k * 3 + 1], p.pos[k * 3 + 2]);
+    _m.toArray(p.matrix, k * 16);
+    const d = this.impostors.geometry.getAttribute('iData') as THREE.InstancedBufferAttribute;
+    if (!this.hiddenT[k]) (d.array as Float32Array)[k * 4 + 1] = s;
+    d.needsUpdate = true;
+  }
+
+  /** Spell book: wild trees growing to full size (per frame; nowS in seconds). */
+  growWild(nowS: number): void {
+    if (!this.growing.size) return;
+    for (const [k, t0] of this.growing) {
+      const f = Math.min(1, (nowS - t0) / GROW_S);
+      // Fast at first, settling: a spring-like ease out.
+      const e = 1 - Math.pow(1 - f, 3);
+      this.wildMatrix(k, Math.max(0.05, e));
+      if (f >= 1) this.growing.delete(k);
+    }
+    this.dirty = true;
   }
 
   static async create(renderer: THREE.WebGPURenderer, list: TreeList, ground: (x: number, y: number, z: number) => number, software = false): Promise<TreeView> {
@@ -815,7 +888,7 @@ export class TreeView {
       if (dx * dx + dy * dy + dz * dz > (reach + 45) ** 2) continue;
       for (let q = s0; q < s1; q++) {
         const k = p.order[q];
-        if (this.hiddenT[k]) continue;
+        if (this.hiddenT[k] || k >= this.wildFrom) continue;
         const ex = p.pos[k * 3] - eye.x, ey = p.pos[k * 3 + 1] - eye.y, ez = p.pos[k * 3 + 2] - eye.z;
         const d = Math.sqrt(ex * ex + ey * ey + ez * ez);
         if (d < NEAR_END + margin) {
@@ -826,6 +899,20 @@ export class TreeView {
           perGeom[this.geomIds[0].length + p.shape[k]].push(k);
           mid++;
         }
+      }
+    }
+    // Spell book: wild trees (Wildwood) are in no bucket: each checked on its own.
+    for (const k of this.wildOn) {
+      if (this.hiddenT[k]) continue;
+      const ex = p.pos[k * 3] - eye.x, ey = p.pos[k * 3 + 1] - eye.y, ez = p.pos[k * 3 + 2] - eye.z;
+      const d = Math.sqrt(ex * ex + ey * ey + ez * ez);
+      if (d < NEAR_END + margin) {
+        perGeom[p.shape[k]].push(k);
+        near++;
+      }
+      if (d > NEAR_END - NEAR_FADE - margin && d < reach) {
+        perGeom[this.geomIds[0].length + p.shape[k]].push(k);
+        mid++;
       }
     }
     let slot = 0;

@@ -43,9 +43,16 @@ const SMOKE0 = new THREE.Color(0.1, 0.09, 0.085);
 const SMOKE1 = new THREE.Color(0.3, 0.29, 0.28);
 const ASH0 = new THREE.Color(0.2, 0.19, 0.18);
 /** Spell target ring radius (m) while the cast builds. */
-const RING_M = [3, LAND.level.radiusCm / 100, LAND.hunger.radiusCm / 100, 8, LAND.quake.radiusCm / 100, LAND.mire.radiusCm / 100];
+const RING_M = [3, LAND.level.radiusCm / 100, LAND.hunger.radiusCm / 100, 8, LAND.quake.radiusCm / 100, LAND.mire.radiusCm / 100,
+  3, 6, 6, LAND.wall.lengthCm / 200, LAND.tide.waveCm / 100, 7, LAND.star.radiusCm / 100];
 /** Sea re-bake radius (m) per spell. */
-const SEA_R = [22, 18, 16, 24, 20, 10];
+const SEA_R = [22, 18, 16, 24, 20, 10, 10, 10, 10, 14, 10, 10, 14];
+/** Spell book: the Falling Star's fall (from how high and how far to the side, m) and its colours. */
+const STAR_FROM_UP = 70;
+const STAR_FROM_SIDE = 35;
+const STAR_HOT = new THREE.Color(1.0, 0.55, 0.18);
+const LEAF0 = new THREE.Color(0.12, 0.2, 0.06);
+const LEAF1 = new THREE.Color(0.25, 0.34, 0.1);
 /** Step 14e: mud bubbling on the Sinking Mire. */
 const MUD0 = new THREE.Color(0.06, 0.055, 0.035);
 const MUD1 = new THREE.Color(0.13, 0.12, 0.08);
@@ -77,6 +84,11 @@ export class SpellView {
   private readonly pulses: { at: THREE.Vector3; t: number; r: number }[] = [];
   private readonly craters: { at: THREE.Vector3; t: number }[] = [];
   private readonly burning = new Set<number>();
+  /** Spell book: stars falling (id: where it lands), impacts glowing (where, age s), tides whose wave was drawn. */
+  private readonly starsSeen = new Map<number, THREE.Vector3>();
+  private readonly impacts: { at: THREE.Vector3; t: number }[] = [];
+  private readonly waves: { at: THREE.Vector3; t: number }[] = [];
+  private readonly tidesSeen = new Set<number>();
   private readonly v = new THREE.Vector3();
   private readonly w = new THREE.Vector3();
   /** Ground redo cost per spell (ms per redo, worst and count), for the build log. */
@@ -199,6 +211,117 @@ export class SpellView {
     this.lavaWorst = Math.max(this.lavaWorst, performance.now() - t0);
     this.lavaFx(dt, fireSrc);
     this.mireFx(dt);
+    this.starFx(tick, dt, fireSrc);
+    this.waveFx(dt);
+    this.wildFx();
+  }
+
+  /** Spell book, Wildwood: a burst of leaves and soil where the young forest springs up. */
+  private wildSeen = 0;
+  private wildFx(): void {
+    const S = this.d.world.units.spells;
+    for (const w of S.wilds) {
+      if (w.id <= this.wildSeen) continue;
+      this.wildSeen = w.id;
+      const at = this.dirAt(w.at, new THREE.Vector3()).clone();
+      const r = LAND.wild.radiusCm / 100;
+      const up = at.clone().normalize();
+      const e1 = new THREE.Vector3(0, 1, 0).cross(up).normalize();
+      const e2 = up.clone().cross(e1);
+      for (let k = 0; k < 70; k++) {
+        const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * r;
+        const q = at.clone().addScaledVector(e1, Math.cos(a) * d).addScaledVector(e2, Math.sin(a) * d);
+        const n = q.clone().normalize();
+        q.copy(n.multiplyScalar(R + this.d.ground(n.x, n.y, n.z) + 0.2));
+        if (k % 2) this.d.fire.puffs(q, 1, 0.5, 0.5, 1.6, LEAF0, LEAF1, 1.6, 2.2);
+        else this.d.fire.puffs(q, 1, 0.4, 0.4, 1.2, DUST0, DUST1, 0.5, 0.6);
+      }
+    }
+  }
+
+  /** Spell book: the Falling Star: a burning rock and its trail coming down, then the blast where it lands. */
+  private starFx(tick: number, dt: number, fireSrc: FireSource[]): void {
+    const S = this.d.world.units.spells;
+    const fire = this.d.fire;
+    const now = new Set<number>();
+    for (const st of S.stars) {
+      now.add(st.id);
+      const at = this.dirAt(st.at, new THREE.Vector3());
+      this.starsSeen.set(st.id, at.clone());
+      const up = at.clone().normalize();
+      const e1 = new THREE.Vector3(0, 1, 0).cross(up).normalize();
+      const k = Math.min(1, Math.max(0, (tick - st.t0) / (st.lands - st.t0)));
+      // Faster as it comes (k squared), from high up and to one side.
+      const f = k * k;
+      const p = at.clone().addScaledVector(up, STAR_FROM_UP * (1 - f)).addScaledVector(e1, STAR_FROM_SIDE * (1 - f));
+      fire.licks(p, 3, 0.6, 0.9);
+      fire.puffs(p, 1, 0.5, 0.9, 2.2, SMOKE0, SMOKE1, 0.2, 0.3);
+      if (Math.random() < dt * 20) fire.sparks(p, 3, 3, 0.8);
+      const s = 10 + 40 * f;
+      fireSrc.push({ x: p.x, y: p.y, z: p.z, r: STAR_HOT.r * s, g: STAR_HOT.g * s, b: STAR_HOT.b * s, range: 30, flicker: 0.1, seed: st.id });
+    }
+    for (const [id, at] of this.starsSeen)
+      if (!now.has(id)) {
+        this.starsSeen.delete(id);
+        this.impacts.push({ at, t: 0 });
+        const up = at.clone().normalize();
+        fire.blaze(at.clone().addScaledVector(up, 0.3), 10, 2.2);
+        fire.sparks(at.clone().addScaledVector(up, 0.6), 60, 12, 2.2);
+        for (let k = 0; k < 28; k++) {
+          const a = (k / 28) * Math.PI * 2;
+          const e1 = new THREE.Vector3(0, 1, 0).cross(up).normalize();
+          const e2 = up.clone().cross(e1);
+          const q = at.clone().addScaledVector(e1, Math.cos(a) * 5).addScaledVector(e2, Math.sin(a) * 5);
+          fire.puffs(q, 2, 1.5, 1.4, 4, DUST0, DUST1, 1.2, 1.6);
+        }
+      }
+    for (let i = this.impacts.length - 1; i >= 0; i--) {
+      const m = this.impacts[i];
+      m.t += dt;
+      if (m.t > 6) {
+        this.impacts.splice(i, 1);
+        continue;
+      }
+      const up = m.at.clone().normalize();
+      const k = Math.max(0, 1 - m.t / 6);
+      if (Math.random() < dt * 6 * k) fire.puffs(m.at.clone().addScaledVector(up, 1), 1, 1.5, 1.2, 6, SMOKE0, SMOKE1, 1.6, 2.4);
+      const s = m.t < 0.4 ? 120 * (1 - m.t / 0.4) + 20 : 20 * k;
+      fireSrc.push({ x: m.at.x + up.x * 2, y: m.at.y + up.y * 2, z: m.at.z + up.z * 2, r: STAR_HOT.r * s, g: STAR_HOT.g * s, b: STAR_HOT.b * s, range: 26, flicker: 0.2, seed: i + 7 });
+    }
+  }
+
+  /** Spell book: the Rushing Tide's wave: spray thrown out in a ring from the middle over half a second. */
+  private waveFx(dt: number): void {
+    const S = this.d.world.units.spells;
+    const fire = this.d.fire;
+    for (const t of S.tides) {
+      if (this.tidesSeen.has(t.id)) continue;
+      this.tidesSeen.add(t.id);
+      this.waves.push({ at: this.dirAt(t.at, new THREE.Vector3()).clone(), t: 0 });
+    }
+    if (this.tidesSeen.size > 64) this.tidesSeen.clear();
+    const rMax = LAND.tide.waveCm / 100;
+    for (let i = this.waves.length - 1; i >= 0; i--) {
+      const w = this.waves[i];
+      const t0 = w.t;
+      w.t += dt;
+      if (t0 > 0.8) {
+        this.waves.splice(i, 1);
+        continue;
+      }
+      const up = w.at.clone().normalize();
+      const e1 = new THREE.Vector3(0, 1, 0).cross(up).normalize();
+      const e2 = up.clone().cross(e1);
+      const r = rMax * Math.min(1, w.t / 0.6);
+      const n = Math.ceil(dt * 160);
+      for (let k = 0; k < n; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const q = w.at.clone().addScaledVector(e1, Math.cos(a) * r).addScaledVector(e2, Math.sin(a) * r);
+        const d = q.clone().normalize();
+        q.copy(d.multiplyScalar(R + this.d.ground(d.x, d.y, d.z) + 0.3));
+        fire.puffs(q, 1, 0.6, 0.6, 1.4, SPRAY0, SPRAY1, 1.2, 1.8);
+      }
+    }
   }
 
   /** Step 14e: the mire bubbles now and then (a few low dark puffs a second over the live mud). */

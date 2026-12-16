@@ -38,7 +38,7 @@ import { cubePos, FACES, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type Cube
 import { GRID_N, MATCH_SCALE, PLANET_RADIUS_M } from './planetConstants';
 import { Rng } from './rng';
 import { VILLAGE_DIAMETER_M, type Terrain } from './terrain';
-import type { TreeList } from './trees';
+import { treeSpot, TREE_RULES, TREE_VARIANTS, type TreeList } from './trees';
 import type { BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
@@ -845,6 +845,29 @@ class ObstacleMap {
   near(point: number): readonly number[] {
     return this.at.get(point) ?? EMPTY;
   }
+
+  /** Spell book: circle `id` moves to c with radius r (it is put on the points round its new place; its old points
+   * keep it too, which only costs a distance check there). */
+  place(id: number, c: readonly number[], r: number, startPoint: number): void {
+    this.x[id] = c[0]; this.y[id] = c[1]; this.z[id] = c[2];
+    this.r[id] = r;
+    const reach = r + UNIT_RULES.bodyR + UNIT_RULES.obstacleSpace + unitsFromCm(230);
+    const first = this.g.nearest(c, startPoint);
+    const seen = new Set<number>([first]);
+    const queue = [first];
+    while (queue.length) {
+      const p = queue.pop() as number;
+      let l = this.at.get(p);
+      if (!l) this.at.set(p, (l = []));
+      if (!l.includes(id)) l.push(id);
+      for (let k = this.g.nStart[p]; k < this.g.nStart[p + 1]; k++) {
+        const nb = this.g.nList[k];
+        if (seen.has(nb)) continue;
+        seen.add(nb);
+        if (this.g.d2(nb, c) <= reach * reach) queue.push(nb);
+      }
+    }
+  }
 }
 const EMPTY: readonly number[] = [];
 
@@ -869,6 +892,8 @@ export class Units {
   private readonly uprooting: [number, number][] = [];
   private readonly wrecks: [number, number][] = [];
   private pathLayout = -1;
+  /** Spell book: where Wildwood looks for its next spare tree place. */
+  private wildNext = 0;
   /** Per village: its woodpile (building id, where carriers put the log down) and the woodpile's standing search. */
   readonly piles: ({ id: number; centre: V; drop: V; front: V } | null)[] = [];
   private readonly fields: (Search | null)[] = [];
@@ -944,8 +969,10 @@ export class Units {
     for (let k = 0; k < trees.count; k++) {
       const c = [trees.pos[k * 3], trees.pos[k * 3 + 1], trees.pos[k * 3 + 2]];
       const pt = g.idOf[trees.face[k]][pointIndex(trees.i[k], trees.j[k])];
-      this.fixed.add(c, UNIT_RULES.trunkR, pt);
-      treePoints.add(pt);
+      // Spell book: a spare place (Wildwood) blocks nothing until a tree grows there (same index as its tree).
+      const spare = k >= trees.count - trees.wild;
+      this.fixed.add(spare ? [0, 0, 0] : c, spare ? 0 : UNIT_RULES.trunkR, pt);
+      if (!spare) treePoints.add(pt);
     }
     for (let k = 0; k < boulders.count; k++) {
       const c = [boulders.pos[k * 3], boulders.pos[k * 3 + 1], boulders.pos[k * 3 + 2]];
@@ -965,6 +992,12 @@ export class Units {
       lavaCooled: (pts) => { for (const pt of pts) this.paths.setHot(pt, false); },
       manaCounts: (v) => this.manaCounts(v),
       quake: (at, r) => this.quake(at, r),
+      shoveOff: (a, b, r, d) => this.shoveOff(a, b, r, d),
+      block: (pts, on) => { for (const pt of pts) this.paths.setHot(pt, on); },
+      wave: (at, r, d, v) => this.wave(at, r, d, v),
+      strike: (at, v) => this.starStrike(at, v),
+      floodHurt: (flooded, hurt) => this.floodHurt(flooded, hurt),
+      wildwood: (at, seed) => this.wildwood(at, seed),
     }, this.terrain.villages.length);
     for (let v = 0; v < this.terrain.villages.length; v++) {
       this.busy.push(1); // step 12b: Kin work on their own, on by default
@@ -1265,6 +1298,157 @@ export class Units {
     for (const u of this.list)
       if (u.state === ALIVE && u.type === KIN && !(u.order === ORDER_ACT && u.act === DO_FLEE) && u.order !== ORDER_TRAIN && dist2(u.p, pos) < flee * flee) ids.push(u.id);
     if (ids.length) this.startAct({ kind: 'act', ids, act: DO_FLEE, target: pos });
+  }
+
+  // ---------------------------------------------------------------- spell book, batch 1
+  /** A building's middle grid point and sphere position. */
+  private middleOf(b: Building): [number, V] {
+    const g = this.graph;
+    const pt = g.idOf[b.face][pointIndex(b.i, b.j)];
+    return [pt, [g.pos[pt * 3], g.pos[pt * 3 + 1], g.pos[pt * 3 + 2]]];
+  }
+
+  /** The caster's own Spiritcaller: spared by her own spell's throw. */
+  private isCasterOf(u: Unit, village: number): boolean {
+    return u.type === CALLER && u.village === village;
+  }
+
+  /** Wall of Earth: people within r of the wall's line are pushed off to the side they stand on (dist away). */
+  private shoveOff(a: readonly number[], b: readonly number[], r: number, dist: number): void {
+    const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const L2 = dot(ab, ab);
+    for (const u of this.list) {
+      if (u.state !== ALIVE && u.state !== DOWN) continue;
+      const ap = [u.p[0] - a[0], u.p[1] - a[1], u.p[2] - a[2]];
+      const t = L2 ? Math.max(0, Math.min(1024, Math.trunc((dot(ap, ab) * 1024) / L2))) : 0;
+      const c: V = [a[0] + Math.trunc((ab[0] * t) / 1024), a[1] + Math.trunc((ab[1] * t) / 1024), a[2] + Math.trunc((ab[2] * t) / 1024)];
+      if (dist2(u.p, c) >= r * r) continue;
+      // Standing right on the line: pushed out its left side (as seen along a to b).
+      const src = dist2(u.p, c) < unitsFromCm(20) * unitsFromCm(20) ? (() => {
+        const side = crossR(u.p, scaleTo(tangent(ab, u.p), Q));
+        return [u.p[0] - side[0], u.p[1] - side[1], u.p[2] - side[2]];
+      })() : c;
+      this.knock(u, src, dist);
+    }
+  }
+
+  /** Rushing Tide's wave: everyone within r (her own Spiritcaller spared) thrown away from `at`, further near the
+   * middle; fires in buildings it reaches put out. */
+  private wave(at: readonly number[], r: number, dist: number, village: number): void {
+    for (const u of this.list) {
+      if ((u.state !== ALIVE && u.state !== DOWN) || this.isCasterOf(u, village)) continue;
+      const d2v = dist2(u.p, at);
+      if (d2v >= r * r) continue;
+      const d = isqrt(d2v);
+      this.knock(u, at, Math.max(unitsFromCm(150), Math.trunc((dist * (r - d)) / r) + unitsFromCm(150)));
+    }
+    for (const b of this.buildings.list) {
+      if (b.state === DESTROYED || b.fire === 0) continue;
+      const [, c] = this.middleOf(b);
+      if (dist2(c, at) < r * r) this.buildings.apply({ kind: 'douse', id: b.id, amount: 1000 });
+    }
+  }
+
+  /** Falling Star lands: the near dead, the rest thrown; buildings hurt by distance and set burning near the middle. */
+  private starStrike(at: readonly number[], village: number): void {
+    const S = LAND.star;
+    const kill = unitsFromCm(S.killCm), thr = unitsFromCm(S.throwCm);
+    for (const u of this.list) {
+      if ((u.state !== ALIVE && u.state !== DOWN) || this.isCasterOf(u, village)) continue;
+      const d2v = dist2(u.p, at);
+      if (d2v >= thr * thr) continue;
+      const d = isqrt(d2v);
+      this.knock(u, at, unitsFromCm(300) + Math.trunc((unitsFromCm(900) * (thr - d)) / thr));
+      if (d < kill) u.killed = true;
+      else this.hurtUnit(u, Math.trunc((COMBAT.hp[ROLE_KIN] * (thr - d)) / (2 * thr)), null, at);
+    }
+    const hr = unitsFromCm(S.hurtCm), fr = unitsFromCm(S.fireCm);
+    for (const b of this.buildings.list) {
+      if (b.state === DESTROYED) continue;
+      const [, c] = this.middleOf(b);
+      const d2v = dist2(c, at);
+      if (d2v >= hr * hr) continue;
+      const d = isqrt(d2v);
+      const hp = COMBAT.buildingHp[b.type] ?? 0;
+      if (hp) this.hurtBuilding(b, Math.trunc((hp * (S.hurtFar + Math.trunc(((S.hurtNear - S.hurtFar) * (hr - d)) / hr))) / 1000));
+      if (d < fr && b.fire === 0) this.buildings.apply({ kind: 'burn', id: b.id });
+    }
+    const W = this.woods;
+    const pt = this.graph.nearest(at, this.graph.locate(at));
+    W.forNear(pt, at, unitsFromCm(S.radiusCm + 200), (t) => {
+      if (W.state[t] !== T_GONE && !W.uprooted[t]) this.uprootTree(t, at, true);
+    });
+  }
+
+  /**
+   * Wildwood: young pines and birches spring up on open ground within LAND.wild.radiusCm of `at`: up to two a grid
+   * point (spots fixed by a hash of the point and the cast), not in water, on lava, on steep ground, in a building's
+   * plot, or too close to a trunk, a boulder or anyone standing there. Each takes a spare place in the tree list.
+   */
+  private wildwood(at: readonly number[], seed: number): void {
+    const g = this.graph, W = this.woods, T = W.trees;
+    const Wd = LAND.wild;
+    const r = unitsFromCm(Wd.radiusCm);
+    const centre = g.nearest(at, g.locate(at));
+    let grown = 0;
+    for (const [p] of Spells.disc(g, centre, at, r)) {
+      if (this.heightAt(p) < TREE_RULES.minHeightCm || this.spells.lava.vol[p] > 0 || this.spells.flooded(p) || this.steepAt(p) > Wd.steepCmPerM) continue;
+      const f = g.face[p];
+      const i0 = g.idx[p] % (GRID_N + 1), j0 = Math.trunc(g.idx[p] / (GRID_N + 1));
+      for (let k = 0; k < Wd.perPoint; k++) {
+        const h = Spells.hash(p, seed * 7 + k);
+        // The cell to this point's lower-left or upper-right, and a spot in it.
+        const i = Math.min(GRID_N - 1, Math.max(0, i0 - (k & 1))), j = Math.min(GRID_N - 1, Math.max(0, j0 - (k & 1)));
+        const u = (h >>> 3) & 255, v = (h >>> 11) & 255;
+        const spot = treeSpot(this.terrain, f, i, j, u, v);
+        if (dist2(spot.pos, at) > r * r || spot.hCm < TREE_RULES.minHeightCm) continue;
+        if (!this.free(spot.pos, p, unitsFromCm(Wd.gapCm)) || this.crowded(spot.pos, unitsFromCm(90))) continue;
+        if (this.inPlot(spot.pos, p)) continue;
+        const t = W.spare(this.wildNext);
+        if (t < 0) return;
+        this.wildNext = t + 1;
+        T.face[t] = f; T.i[t] = i; T.j[t] = j; T.u[t] = u; T.v[t] = v;
+        T.species[t] = (h >>> 19) % 3 === 0 ? 1 : 0;
+        T.variant[t] = (h >>> 21) % TREE_VARIANTS;
+        T.size[t] = Wd.sizeMin + ((h >>> 5) % (Wd.sizeMax - Wd.sizeMin + 1));
+        T.pos[t * 3] = spot.pos[0]; T.pos[t * 3 + 1] = spot.pos[1]; T.pos[t * 3 + 2] = spot.pos[2];
+        T.groundCm[t] = spot.hCm;
+        const ci = i + (u >= 128 ? 1 : 0), cj = j + (v >= 128 ? 1 : 0);
+        const pt = g.idOf[f][pointIndex(ci, cj)];
+        W.grow(t, pt, this.tickNo);
+        this.fixed.place(t, spot.pos, UNIT_RULES.trunkR, pt);
+        grown++;
+        if (grown >= Wd.most) break;
+      }
+      if (grown >= Wd.most) break;
+    }
+    // The paths see the new trunks.
+    if (grown) this.pathLayout = -1;
+  }
+
+  /** Spell book: whether a spot is inside a standing building's plot (Wildwood never grows there). */
+  private inPlot(p: readonly number[], pt: number): boolean {
+    void p;
+    const g = this.graph;
+    for (const b of this.buildings.list) {
+      if (b.state === DESTROYED || b.face !== g.face[pt]) continue;
+      const ids = g.idOf[b.face];
+      for (let c = 0; c < b.cells.length; c += 2)
+        for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (ids[pointIndex(b.cells[c] + di, b.cells[c + 1] + dj)] === pt) return true;
+    }
+    return false;
+  }
+
+  /** Rushing Tide: a building standing in the water loses `hurt` health steps. */
+  private floodHurt(flooded: (pt: number) => boolean, hurt: number): void {
+    for (const b of this.buildings.list) {
+      if (b.state === DESTROYED || !isKinBuilt(b.type)) continue;
+      const [pt] = this.middleOf(b);
+      if (flooded(pt)) {
+        this.buildings.apply({ kind: 'hurt', id: b.id, amount: hurt });
+        this.buildingHurt.set(b.id, this.tickNo);
+      }
+    }
   }
 
   /** After a land spell: the friendly areas, placing areas and places to stroll to again; paths through new water redone. */
@@ -5309,7 +5493,7 @@ export class Units {
         }
       }
       // Step 7c: wading (ground below sea level) is slower.
-      u.wading = this.below(u.p, u.point, 0);
+      u.wading = this.below(u.p, u.point, 0) || this.spells.flooded(u.point);
       if (u.wading) want = Math.trunc((want * RU.wadePct) / 100);
       // Speed changes smoothly.
       if (u.speed < want) u.speed = Math.min(want, u.speed + RU.accel);

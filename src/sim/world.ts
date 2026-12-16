@@ -1,6 +1,6 @@
 import { Rng } from './rng';
 import { generateTerrain, type Terrain } from './terrain';
-import { plantTrees, treeChecksum, type TreeList } from './trees';
+import { plantTrees, treeChecksum, withSpares, WILD_SPARES, type TreeList } from './trees';
 import { boulderChecksum, placeBoulders, type BoulderList } from './boulders';
 import { Buildings, type BuildingCommand } from './buildings';
 import { Units, UNIT_COMMAND_KINDS, type UnitCommand } from './units';
@@ -65,7 +65,8 @@ export class World {
     this.seed = seed | 0;
     this.rng = new Rng(seed);
     this.terrain = generateTerrain(this.seed);
-    this.trees = plantTrees(this.terrain, this.seed);
+    // Spell book: spare places at the end for the trees Wildwood grows.
+    this.trees = withSpares(plantTrees(this.terrain, this.seed), WILD_SPARES);
     this.boulders = placeBoulders(this.terrain, this.trees, this.seed);
     this.buildings = new Buildings(this.terrain, this.trees, this.boulders);
     // Step 8: every village's Campfire and Spirit Circle (before the Kin: their friendly areas see the levelled plots).

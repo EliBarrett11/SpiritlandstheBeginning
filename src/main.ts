@@ -12,6 +12,7 @@ import { SpellInput } from './input/spells';
 import { spellSpots } from './render/spellSpots';
 import { SPELL_NAMES, SPELLS } from './sim/spells';
 import { SpellTestRange } from './ui/spellTest';
+import { TideWater } from './render/tideWater';
 import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighting';
 import { FireLights, FireShadow, type FireSource } from './render/fireLight';
 import { CombatFx } from './render/combatFx';
@@ -528,6 +529,9 @@ async function boot(): Promise<void> {
       }, PLANET_RADIUS)
     : null;
   let lakeNow = lake;
+  // Spell book, batch 1: the Rushing Tide's standing water (one disc a live tide).
+  const tideWater = new TideWater();
+  scene.add(tideWater.group);
   const spellView = new SpellView({
     world,
     ground: (x, y, z) => heightField.groundDir(x, y, z),
@@ -984,6 +988,8 @@ async function boot(): Promise<void> {
         return id ?? -1;
       },
       aim: (s: number) => spellInput.aim(s),
+      /** Spell book: the Spell Test Range (null when off): where her band stands and the rival village (directions). */
+      range: () => (spellTest ? { stand: spellTest.stand, rival: spellTest.rival, started: spellTest.isStarted } : null),
       cast: (s: number, dir: number[], v = 0) => {
         const id = world.units.list.find((u) => u.type === CALLER && u.village === v)?.id;
         const l = Math.hypot(dir[0], dir[1], dir[2]);
@@ -1900,6 +1906,14 @@ async function boot(): Promise<void> {
         spellTest?.update();
         spellInput.update(now);
         spellView.update(now, dts, world.tick, fireSrc);
+        tideWater.update(world.units.spells.tides, world.tick, Math.min(1, accumulator / TICK_MS));
+        // Spell book: trees Wildwood grew (spare places in the tree list), growing to full size.
+        const grown = world.woods.grown;
+        if (grown.length) {
+          for (const k of grown) trees.wild(k, world.trees, now / 1000);
+          grown.length = 0;
+        }
+        trees.growWild(now / 1000);
       });
       // Measured from the camera itself: close views get the shadow, the mid zoom (70 m up) does not need it.
       if (fireOn.shadow) fireShadow.update(cam.camera.position, fireSrc, fireIdx, now / 1000);

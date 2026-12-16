@@ -8,9 +8,12 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { CALLER, ALIVE } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, Spells } from '../sim/spells';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_STAR, SPELL_TIDE, SPELL_WALL, SPELL_WILD, Spells } from '../sim/spells';
 import type { GameCamera } from '../render/camera';
 import { GHOST_LAVA, GHOST_OK, SpellGhost } from '../render/spellGhost';
+
+const GHOST_WATER = new THREE.Color(0.35, 0.65, 1.0);
+const GHOST_LEAF = new THREE.Color(0.45, 0.9, 0.3);
 import { R } from '../render/terrainMath';
 import { SpellBar, SPELL_KEYS } from '../ui/spellBar';
 import type { Hud } from '../ui/hud';
@@ -180,6 +183,29 @@ export class SpellInput {
       const r = LAND.mire.radiusCm / 100;
       this.ghost.ring(at, 0, r, GHOST_OK, 0.22, 0.1);
       this.ghost.ring(at, r - 0.25, r + 0.25, GHOST_OK, 0.75, 0.75);
+    } else if (s === SPELL_WALL) {
+      // Across her line of sight at the target (from where she stands now; she casts from the edge of her reach).
+      const toS = (v: THREE.Vector3): [number, number, number] => {
+        const d = v.clone().normalize().multiplyScalar(SPHERE_UNITS);
+        return [Math.round(d.x), Math.round(d.y), Math.round(d.z)];
+      };
+      const [a, b] = Spells.wallEnds(toS(from), toS(at));
+      const A = new THREE.Vector3(...a).normalize().multiplyScalar(R), B = new THREE.Vector3(...b).normalize().multiplyScalar(R);
+      this.ghost.ribbon(A, B, LAND.wall.coreCm / 100, 1e9, 0.6);
+    } else if (s === SPELL_TIDE) {
+      const r = LAND.tide.radiusCm / 100, k = LAND.tide.waveCm / 100;
+      this.ghost.ring(at, 0, r, GHOST_WATER, 0.16, 0.05);
+      this.ghost.ring(at, r - 0.25, r + 0.25, GHOST_WATER, 0.7, 0.7);
+      this.ghost.ring(at, k - 0.15, k + 0.15, GHOST_OK, 0.45, 0.45);
+    } else if (s === SPELL_WILD) {
+      const r = LAND.wild.radiusCm / 100;
+      this.ghost.ring(at, 0, r, GHOST_LEAF, 0.2, 0.08);
+      this.ghost.ring(at, r - 0.25, r + 0.25, GHOST_LEAF, 0.75, 0.75);
+    } else if (s === SPELL_STAR) {
+      const S = LAND.star;
+      this.ghost.ring(at, 0, S.killCm / 100, GHOST_LAVA, 0.22, 0.12);
+      this.ghost.ring(at, S.radiusCm / 100 - 0.2, S.radiusCm / 100 + 0.2, GHOST_LAVA, 0.8, 0.8);
+      this.ghost.ring(at, S.hurtCm / 100 - 0.15, S.hurtCm / 100 + 0.15, GHOST_OK, 0.4, 0.4);
     }
     void SPELL_COUNT;
     this.ghost.end();

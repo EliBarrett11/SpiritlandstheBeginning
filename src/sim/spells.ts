@@ -117,6 +117,22 @@ export const LAND = {
   /** Step 14e, Sinking Mire: the patch (cm), how far its ground sinks into a shallow bowl (cm), how long that takes and
    * how long the mud lasts (ticks: 3 minutes). */
   mire: { radiusCm: 700, sinkCm: 35, ticks: 20, lastTicks: 1800 },
+  /** Spell book, Wall of Earth: a line across her line of sight at the target (cm), its crest above the ground (cm),
+   * the ends' taper (cm), how long it takes to rise from the middle out and each point (ticks), how long it stands
+   * (60 s), how long it takes to sink, and how far people standing on it are pushed off (cm). */
+  wall: { lengthCm: 2000, coreCm: 230, heightCm: 320, taperCm: 250, riseTicks: 15, eachTicks: 10, lastTicks: 600, sinkTicks: 30, shoveCm: 400 },
+  /** Spell book, Rushing Tide: the wave throws people within waveCm (cm) up to throwCm away; then water stands riseCm
+   * above the target's ground on every lower point within radiusCm, for lastTicks (45 s); buildings in it lose
+   * hurtEvery-tick health steps (HEALTH_FULL is 1000) of hurt each. */
+  tide: { radiusCm: 1600, waveCm: 900, throwCm: 600, riseCm: 110, lastTicks: 450, hurtEvery: 10, hurt: 4 },
+  /** Spell book, Falling Star: it lands delayTicks after the cast (2 s); a crater (radius, depth, rim height, rim's
+   * outer edge, cm; it forms over ticks); people within killCm die, within throwCm are thrown; buildings within
+   * hurtCm take up to hurtNear health (their type's points, COMBAT.buildingHp) at the middle down to hurtFar at the
+   * edge, and catch fire within fireCm. */
+  /** Spell book, Wildwood: young trees within radiusCm (cm), up to perPoint a grid point and `most` a cast, at least
+   * gapCm from any trunk or body, not on ground steeper than steepCmPerM; their size (age, 0..255) in a young range. */
+  wild: { radiusCm: 750, perPoint: 2, most: 60, gapCm: 30, steepCmPerM: 70, sizeMin: 35, sizeMax: 80 },
+  star: { delayTicks: 20, radiusCm: 600, depthCm: 260, rimCm: 90, rimOutCm: 900, ticks: 6, killCm: 450, throwCm: 1400, hurtCm: 1400, hurtNear: 400, hurtFar: 60, fireCm: 1000 },
   /** Ground steeper than this (cm of rise per metre: about 40 degrees) uproots a tree. */
   treeSteepCmPerM: 85,
   /** Trees on ground below this (cm) are uprooted (under water). */
@@ -202,6 +218,28 @@ export interface SpellHost {
   manaCounts(v: number): [number, number, number];
   /** Step 14e: an Earthshake lands at `at`: people within r (sphere units) are knocked down. */
   quake(at: readonly number[], r: number): void;
+  /** Spell book: people within r (sphere units) of the segment a-b are pushed off it, dist (units) to its side. */
+  shoveOff(a: readonly number[], b: readonly number[], r: number, dist: number): void;
+  /** Spell book: points that cannot be walked (a wall) or can again. */
+  block(pts: readonly number[], on: boolean): void;
+  /** Spell book: a wave (Rushing Tide) at `at`: people within r thrown up to dist away (units), building fires put out;
+   * `village` the caster's (her Spiritcaller is spared). */
+  wave(at: readonly number[], r: number, dist: number, village: number): void;
+  /** Spell book: a Falling Star lands at `at` (people killed, thrown; buildings hurt and set burning). */
+  strike(at: readonly number[], village: number): void;
+  /** Spell book: Wildwood grows young trees round `at` (seed: the cast's, for the spots). */
+  wildwood(at: readonly number[], seed: number): void;
+  /** Spell book: flooded buildings take hurt (health steps) where any of their points is under the tide. */
+  floodHurt(flooded: (pt: number) => boolean, hurt: number): void;
+}
+
+/** Spell book: a Wall of Earth standing: its points, how much each was raised (cm), when it sinks, its ends. */
+export interface Wall {
+  readonly pts: number[];
+  readonly add: number[];
+  readonly until: number;
+  readonly a: readonly [number, number, number];
+  readonly b: readonly [number, number, number];
 }
 
 /** Height edits for the renderer (a box per face per tick it changed), read and cleared by the renderer. */
@@ -226,6 +264,18 @@ export class Spells {
   readonly mire: Int32Array;
   /** Points with live mire, in the order they were made. */
   readonly mirePts: number[] = [];
+  /** Spell book: walls standing (they sink back when their time is up). */
+  readonly walls: Wall[] = [];
+  /** Spell book, Rushing Tide: per point, the tick its water drains (0 none) and the water's surface (cm). */
+  readonly flood: Int32Array;
+  readonly floodTop: Int32Array;
+  /** Points under the tide, in the order they flooded; the tides (centre, surface cm, radius units, until) for the view. */
+  readonly floodPts: number[] = [];
+  readonly tides: { readonly id: number; readonly at: readonly [number, number, number]; readonly topCm: number; readonly until: number; readonly t0: number }[] = [];
+  /** Spell book, Wildwood: the last casts (for the view's burst of leaves). */
+  readonly wilds: { readonly id: number; readonly at: readonly [number, number, number]; readonly tick: number }[] = [];
+  /** Spell book, Falling Star: stars on their way down (where, when they land, whose). */
+  readonly stars: { readonly id: number; readonly at: readonly [number, number, number]; readonly lands: number; readonly t0: number; readonly village: number }[] = [];
   /** Height boxes changed since the renderer last looked. */
   readonly edits: GroundEdit[] = [];
   /** Bumped when lava or rock changes (the renderer redraws the volcanic ground). */
@@ -242,6 +292,8 @@ export class Spells {
     this.lava = { vol: new Int32Array(n), heat: new Int16Array(n), fed: new Int32Array(n), active: [] };
     this.rock = new Uint8Array(n);
     this.mire = new Int32Array(n);
+    this.flood = new Int32Array(n);
+    this.floodTop = new Int32Array(n);
     const zeros = (): number[] => Array.from({ length: SPELL_COUNT }, () => 0);
     for (let v = 0; v < villages; v++)
       this.tribes.push({ reserve: 0, stored: zeros(), charges: zeros(), on: Array.from({ length: SPELL_COUNT }, () => false), income: 0, carry: 0, kin: 0, praying: 0, dancing: 0, unlimited: false });
@@ -369,10 +421,24 @@ export class Spells {
       }
       this.lavaVersion++;
     }
+    if (spell === SPELL_TIDE) this.tide(village, at);
+    if (spell === SPELL_WILD) {
+      this.host.wildwood(at, this.nextId);
+      this.wilds.push({ id: this.nextId++, at: [at[0], at[1], at[2]], tick: this.tick });
+      if (this.wilds.length > 16) this.wilds.shift();
+    }
+    if (spell === SPELL_STAR) this.stars.push({ id: this.nextId, at: [at[0], at[1], at[2]], lands: this.tick + LAND.star.delayTicks, t0: this.tick, village });
     if (!shape.pts.length) return null;
     const end = shape.delay.reduce((m, d, k) => Math.max(m, d + shape.dur[k]), 0);
     const m: Morph = { id: this.nextId++, spell, village, t0: this.tick, ...shape, end, at: [at[0], at[1], at[2]], from: [from[0], from[1], from[2]] };
     this.morphs.push(m);
+    if (spell === SPELL_WALL) {
+      const [a, b] = Spells.wallEnds(from, at);
+      const W = LAND.wall;
+      this.walls.push({ pts: [...shape.pts], add: shape.pts.map((_, k) => shape.h1[k] - shape.h0[k]), until: this.tick + W.lastTicks, a, b });
+      this.host.shoveOff(a, b, unitsCm(W.coreCm + 60), unitsCm(W.shoveCm));
+      this.host.block(shape.pts, true);
+    }
     if (spell === SPELL_MOUNTAIN) {
       for (const p of shape.pts)
         if (this.rock[p] === 0) {
@@ -450,7 +516,45 @@ export class Spells {
       }
       return out;
     }
+    if (spell === SPELL_TIDE || spell === SPELL_WILD) return out;
     const centre = g.nearest(at, g.locate(at));
+    if (spell === SPELL_WALL) {
+      // Points within coreCm of the line rise heightCm (less over the last taperCm of each end), from the middle out.
+      const W = LAND.wall;
+      const [a, b] = Spells.wallEnds(from, at);
+      const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const L2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+      const half = unitsCm(W.lengthCm >> 1), core = unitsCm(W.coreCm);
+      for (const [p, dc] of Spells.disc(g, centre, at, half + core)) {
+        const px = g.pos[p * 3] - a[0], py = g.pos[p * 3 + 1] - a[1], pz = g.pos[p * 3 + 2] - a[2];
+        const t = L2 ? clamp(Math.trunc(((px * ab[0] + py * ab[1] + pz * ab[2]) * 1024) / L2), 0, 1024) : 512;
+        const cx = px - Math.trunc((ab[0] * t) / 1024), cy = py - Math.trunc((ab[1] * t) / 1024), cz = pz - Math.trunc((ab[2] * t) / 1024);
+        if (cx * cx + cy * cy + cz * cz > core * core) continue;
+        // Along the wall from its nearer end (cm): the taper.
+        const endCm = Math.trunc((Math.min(t, 1024 - t) * W.lengthCm) / 1024);
+        const k = endCm >= W.taperCm ? 1000 : smooth1000(Math.trunc((endCm * 1000) / W.taperCm));
+        const h = Math.trunc((W.heightCm * k) / 1000);
+        if (h < 30) continue;
+        add(p, H(p) + h, Math.trunc((cmOf(dc) * (W.riseTicks - W.eachTicks)) / (W.lengthCm >> 1)), W.eachTicks);
+      }
+      return out;
+    }
+    if (spell === SPELL_STAR) {
+      // A bowl depthCm deep to radiusCm, a raised rim falling away to rimOutCm; all at once when the star lands.
+      const S = LAND.star;
+      for (const [p, d] of Spells.disc(g, centre, at, unitsCm(S.rimOutCm))) {
+        const dc = cmOf(d);
+        let dh: number;
+        if (dc <= S.radiusCm) {
+          const k = Math.trunc((dc * 1000) / S.radiusCm);
+          dh = -Math.trunc((S.depthCm * (1000 * 1000 - k * k)) / 1_000_000) + Math.trunc((S.rimCm * k * k) / 1_000_000);
+        } else dh = Math.trunc((S.rimCm * smooth1000(Math.trunc(((S.rimOutCm - dc) * 1000) / (S.rimOutCm - S.radiusCm)))) / 1000);
+        const h0 = H(p);
+        // Never dug below the sea floor by more than the bowl; the sea fills a crater by the shore.
+        add(p, h0 + dh, S.delayTicks, S.ticks);
+      }
+      return out;
+    }
     if (spell === SPELL_QUAKE) {
       // Each point jumps up or down by a fixed hash of (point, cast): full at the middle, nothing at the edge; the
       // shaking reaches the edge over the quake's time. Lumps and cracks, not a smooth shape.
@@ -512,6 +616,93 @@ export class Spells {
       if (add2 > 0) add(p, H(p) + add2, 0, LAND.mountain.ticks);
     }
     return out;
+  }
+
+  /** Spell book: a wall's two ends (sphere positions): lengthCm long, across the line from `from` to `at`, centred on `at`. */
+  static wallEnds(from: readonly number[], at: readonly number[]): [[number, number, number], [number, number, number]] {
+    const R = SPHERE_UNITS;
+    // The way she looks, flat on the ground at the target, and the way across it (both tangents at `at`).
+    let d = [at[0] - from[0], at[1] - from[1], at[2] - from[2]];
+    const s = Math.trunc((d[0] * at[0] + d[1] * at[1] + d[2] * at[2]) / R);
+    d = [d[0] - Math.trunc((at[0] * s) / R), d[1] - Math.trunc((at[1] * s) / R), d[2] - Math.trunc((at[2] * s) / R)];
+    if (isqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) < 64) d = Math.abs(at[0]) < (R >> 1) ? [R, 0, 0] : [0, R, 0];
+    let w = [at[1] * d[2] - at[2] * d[1], at[2] * d[0] - at[0] * d[2], at[0] * d[1] - at[1] * d[0]].map((x) => Math.trunc(x / R));
+    const wl = isqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]) || 1;
+    const half = unitsCm(LAND.wall.lengthCm >> 1);
+    w = w.map((x) => Math.trunc((x * half) / wl));
+    const on = (p: number[]): [number, number, number] => {
+      const l = isqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]) || 1;
+      return [Math.trunc((p[0] * R) / l), Math.trunc((p[1] * R) / l), Math.trunc((p[2] * R) / l)];
+    };
+    return [on([at[0] - w[0], at[1] - w[1], at[2] - w[2]]), on([at[0] + w[0], at[1] + w[1], at[2] + w[2]])];
+  }
+
+  /** Spell book, Rushing Tide: the wave, then water on every point within radiusCm lower than the target's ground plus riseCm. */
+  private tide(village: number, at: readonly number[]): void {
+    const T = LAND.tide;
+    const g = this.host.graph;
+    this.host.wave(at, unitsCm(T.waveCm), unitsCm(T.throwCm), village);
+    const centre = g.nearest(at, g.locate(at));
+    const top = Math.max(0, this.host.heightAt(centre)) + T.riseCm;
+    const until = this.tick + T.lastTicks;
+    for (const [p] of Spells.disc(g, centre, at, unitsCm(T.radiusCm))) {
+      const h = this.host.heightAt(p);
+      if (h >= top || h < 0) continue;
+      if (this.flood[p] === 0) this.floodPts.push(p);
+      this.flood[p] = until;
+      this.floodTop[p] = Math.max(this.floodTop[p], top);
+    }
+    this.tides.push({ id: this.nextId, at: [at[0], at[1], at[2]], topCm: top, until, t0: this.tick });
+    this.lavaVersion++;
+  }
+
+  /** Spell book: water from a Rushing Tide on this point now? */
+  flooded(p: number): boolean {
+    return this.flood[p] > this.tick;
+  }
+
+  /** Spell book: walls sink when their time is up; the tide drains; stars land. */
+  private bookTick(): void {
+    for (let k = 0; k < this.walls.length; k++) {
+      const w = this.walls[k];
+      if (this.tick < w.until) continue;
+      this.walls.splice(k--, 1);
+      this.host.block(w.pts, false);
+      const h0 = w.pts.map((p) => this.host.heightAt(p));
+      const h1 = w.pts.map((_, i) => clamp(h0[i] - w.add[i], MIN_HEIGHT_CM, MAX_HEIGHT_CM));
+      const pts: number[] = [], a: number[] = [], b: number[] = [];
+      w.pts.forEach((p, i) => {
+        if (h1[i] !== h0[i]) {
+          pts.push(p); a.push(h0[i]); b.push(h1[i]);
+        }
+      });
+      if (pts.length) {
+        const at: [number, number, number] = [(w.a[0] + w.b[0]) >> 1, (w.a[1] + w.b[1]) >> 1, (w.a[2] + w.b[2]) >> 1];
+        this.morphs.push({ id: this.nextId++, spell: SPELL_WALL, village: -1, t0: this.tick, pts, h0: a, h1: b, delay: pts.map(() => 0), dur: pts.map(() => LAND.wall.sinkTicks), end: LAND.wall.sinkTicks, at, from: at });
+      }
+    }
+    for (let k = 0; k < this.stars.length; k++) {
+      const st = this.stars[k];
+      if (this.tick < st.lands) continue;
+      this.stars.splice(k--, 1);
+      this.host.strike(st.at, st.village);
+    }
+    if (this.floodPts.length) {
+      if (this.tick % LAND.tide.hurtEvery === 0) this.host.floodHurt((p) => this.flooded(p), LAND.tide.hurt);
+      if (this.tick % 10 === 0) {
+        let w = 0;
+        for (const p of this.floodPts) {
+          if (this.flood[p] > this.tick) this.floodPts[w++] = p;
+          else {
+            this.flood[p] = 0;
+            this.floodTop[p] = 0;
+          }
+        }
+        if (w !== this.floodPts.length) this.lavaVersion++;
+        this.floodPts.length = w;
+      }
+    }
+    for (let k = 0; k < this.tides.length; k++) if (this.tides[k].until + 40 < this.tick) this.tides.splice(k--, 1);
   }
 
   /** A fixed integer hash (0 .. 2^31-1) of a point and a seed. */
@@ -627,6 +818,7 @@ export class Spells {
     if (changed.length || final) this.host.groundChanged(changed, final, before);
     this.lavaTick(tick);
     this.mireTick();
+    this.bookTick();
   }
 
   // ---------------------------------------------------------------- lava
@@ -811,6 +1003,12 @@ export class Spells {
     for (const p of this.lava.active) { mix(p); mix(this.lava.vol[p]); mix(this.lava.heat[p]); }
     mix(this.mirePts.length);
     for (const p of this.mirePts) { mix(p); mix(this.mire[p]); }
+    mix(this.walls.length);
+    for (const w of this.walls) { mix(w.until); mix(w.pts.length); }
+    mix(this.floodPts.length);
+    for (const p of this.floodPts) { mix(p); mix(this.flood[p]); mix(this.floodTop[p]); }
+    mix(this.stars.length);
+    for (const st of this.stars) { mix(st.lands); mix(st.at[0]); }
     mix(this.nextId);
   }
 }

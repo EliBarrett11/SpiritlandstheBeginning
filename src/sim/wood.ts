@@ -99,6 +99,11 @@ export class Woods {
   private readonly nextT: Int32Array;
   /** Each tree's grid point. */
   readonly point: Int32Array;
+  /** Spell book: the first spare place (Wildwood), and trees grown in spare places not yet seen by the renderer. */
+  readonly wildFrom: number;
+  readonly grown: number[] = [];
+  /** Per spare place: on a point's list now. */
+  private readonly linked: Uint8Array;
 
   constructor(
     readonly trees: TreeList,
@@ -118,7 +123,15 @@ export class Woods {
     this.head = new Int32Array(g.count).fill(-1);
     this.nextT = new Int32Array(n).fill(-1);
     this.point = new Int32Array(n);
-    for (let t = 0; t < n; t++) {
+    this.linked = new Uint8Array(trees.wild);
+    // Spell book: spare places (Wildwood) are no tree yet: gone, never regrowing, on no point.
+    this.wildFrom = n - trees.wild;
+    for (let t = this.wildFrom; t < n; t++) {
+      this.state[t] = T_GONE;
+      this.logs[t] = 0;
+      this.cleared[t] = 1;
+    }
+    for (let t = 0; t < this.wildFrom; t++) {
       // The cell's nearest corner (u, v are the sub-cell offset, 0..255).
       const i = trees.i[t] + (trees.u[t] >= 128 ? 1 : 0), j = trees.j[t] + (trees.v[t] >= 128 ? 1 : 0);
       const pt = g.idOf[trees.face[t]][pointIndex(i, j)];
@@ -399,6 +412,46 @@ export class Woods {
     this.activate(t);
     this.trunkVersion++;
     this.version++;
+  }
+
+  /**
+   * Spell book, Wildwood: a spare place becomes a young full tree at grid point pt (its spot in the tree list was set
+   * by the caller). If the place held a tree before, it leaves its old point's list first.
+   */
+  grow(t: number, pt: number, tick: number): void {
+    if (t < this.wildFrom) return;
+    const old = this.point[t];
+    if (this.linked[t - this.wildFrom]) {
+      if (this.head[old] === t) this.head[old] = this.nextT[t];
+      else
+        for (let q = this.head[old]; q >= 0; q = this.nextT[q])
+          if (this.nextT[q] === t) {
+            this.nextT[q] = this.nextT[t];
+            break;
+          }
+    }
+    this.linked[t - this.wildFrom] = 1;
+    this.point[t] = pt;
+    this.nextT[t] = this.head[pt];
+    this.head[pt] = t;
+    this.state[t] = T_FULL;
+    this.logs[t] = ECONOMY.logsPerTree;
+    this.since[t] = tick;
+    this.cleared[t] = 0;
+    this.uprooted[t] = 0;
+    this.side[t * 3] = this.side[t * 3 + 1] = this.side[t * 3 + 2] = 0;
+    this.fall[t * 3] = this.fall[t * 3 + 1] = this.fall[t * 3 + 2] = 0;
+    this.chopper[t * 2] = this.chopper[t * 2 + 1] = 0;
+    this.grown.push(t);
+    this.trunkVersion++;
+    this.version++;
+  }
+
+  /** Spell book: a spare place free for Wildwood (no tree there now), from `from` on; -1 if none. */
+  spare(from: number): number {
+    for (let t = Math.max(from, this.wildFrom); t < this.count; t++) if (this.state[t] === T_GONE) return t;
+    for (let t = this.wildFrom; t < Math.min(from, this.count); t++) if (this.state[t] === T_GONE) return t;
+    return -1;
   }
 
   /** Step 9b: the match start's logs on a woodpile. */

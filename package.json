@@ -36,6 +36,7 @@
     "shots:12b": "npm run build && node tools/shots-12b.mjs",
     "icons:spells": "node tools/spellIcons.mjs",
     "people": "node tools/people.mjs",
+    "shots:spells": "npm run build && node tools/shots-spells.mjs",
     "check:people": "node tools/checkPeople.mjs",
     "shots:13a": "npm run build && node tools/shots-13a.mjs",
     "perf:13a": "npm run build && node tools/perf-13a.mjs",

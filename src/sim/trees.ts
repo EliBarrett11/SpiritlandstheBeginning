@@ -50,7 +50,13 @@ export interface TreeList {
   readonly groundCm: Int32Array;
   /** Trees per species. */
   readonly perSpecies: [number, number];
+  /** Spell book (Wildwood): spare places at the end of the list (no tree yet; the rules give them a spot when a
+   * spell grows a tree). The planted trees are 0 .. count - wild - 1. */
+  readonly wild: number;
 }
+
+/** Spell book: spare tree places for Wildwood (the most young trees the spell can have grown over a match). */
+export const WILD_SPARES = 800;
 
 const UNITS_PER_M = SPHERE_UNITS / PLANET_RADIUS_M;
 const units = (metres: number): number => Math.round(metres * UNITS_PER_M);
@@ -208,7 +214,49 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
     pos: Int32Array.from(pos),
     groundCm: Int32Array.from(gcm),
     perSpecies: per,
+    wild: 0,
   };
+}
+
+/**
+ * Spell book: the list with n spare places at the end (each a copy of tree 0, so it sits somewhere valid until the
+ * rules give it its own spot; a spare is never a tree until then).
+ */
+export function withSpares(t: TreeList, n: number): TreeList {
+  const c = t.count + n;
+  const grow = <A extends Uint8Array | Uint16Array | Int32Array>(a: A, per: number, make: (len: number) => A): A => {
+    const b = make(c * per);
+    b.set(a);
+    for (let k = t.count; k < c; k++) for (let q = 0; q < per; q++) b[k * per + q] = a[q];
+    return b;
+  };
+  return {
+    count: c,
+    face: grow(t.face, 1, (l) => new Uint8Array(l)),
+    i: grow(t.i, 1, (l) => new Uint16Array(l)),
+    j: grow(t.j, 1, (l) => new Uint16Array(l)),
+    u: grow(t.u, 1, (l) => new Uint8Array(l)),
+    v: grow(t.v, 1, (l) => new Uint8Array(l)),
+    species: grow(t.species, 1, (l) => new Uint8Array(l)),
+    variant: grow(t.variant, 1, (l) => new Uint8Array(l)),
+    size: grow(t.size, 1, (l) => new Uint8Array(l)),
+    pos: grow(t.pos, 3, (l) => new Int32Array(l)),
+    groundCm: grow(t.groundCm, 1, (l) => new Int32Array(l)),
+    perSpecies: t.perSpecies,
+    wild: t.wild + n,
+  };
+}
+
+/** Spell book: where a tree at cell (f, i, j) and sub-cell offset (u, v) stands, and its ground height (cm). */
+export function treeSpot(terrain: Terrain, f: number, i: number, j: number, u: number, v: number): { pos: [number, number, number]; hCm: number } {
+  const hs = terrain.heights[f];
+  const h00 = hs[pointIndex(i, j)], h10 = hs[pointIndex(i + 1, j)];
+  const h01 = hs[pointIndex(i, j + 1)], h11 = hs[pointIndex(i + 1, j + 1)];
+  const uu = 2 * u + 1, vv = 2 * v + 1;
+  const hCm = Math.floor(((h00 * (512 - uu) + h10 * uu) * (512 - vv) + (h01 * (512 - uu) + h11 * uu) * vv) / (512 * 512));
+  const p00 = spherifyInt(cubePos(f, i, j)), p10 = spherifyInt(cubePos(f, i + 1, j));
+  const p01 = spherifyInt(cubePos(f, i, j + 1)), p11 = spherifyInt(cubePos(f, i + 1, j + 1));
+  return { pos: bilerp3(p00, p10, p01, p11, Math.floor(uu / 2), Math.floor(vv / 2)), hCm };
 }
 
 /** FNV-1a over the tree list (for the world checksum). */
