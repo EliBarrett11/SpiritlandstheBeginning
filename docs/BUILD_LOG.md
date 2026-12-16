@@ -27,7 +27,7 @@ Newest entry at the top.
 **Tests.**
 - New `test/control17a.test.ts`: 50 of 50 set off within 3 ticks of an order; a walker on open ground walks within 1 % of the straight line; a group keeps its shape (within 0.5 m); a drawn line lines a group up; two worlds stay identical.
 - Changed: `spellbook2` compares Swift Wind's speed at the same gait (the fight beside them can change it); `match15b` "Hard beats Easy, ends with a winner" uses map 5 (map 4 now runs past 50 min with Hard ahead); `match16b` "crushes Easy" uses map 4 over 35 min (was map 3 over 25).
-- Full `CI=1 npm test`: **396 of 396 pass in the main run** after the fixes above (the last full run had 3 misses, then fixed and re-run). The 4 ms rules-speed tests (tick10a, tick12a) fail on this cloud CPU as before (averages 4-7 ms here); tick10b passes.
+- Full `CI=1 npm test`: last full run **393 of 396** in the main run; the 3 misses (the two duel tests above and the drawn-line test, now 6 of 8 within 2 m) were then fixed and pass when re-run alone. A final full run comes before the merge to main. The 4 ms rules-speed tests (tick10a, tick12a) fail on this cloud CPU as before (averages 4-7 ms here); tick10b passes.
 
 **AI duels (40 min, all 6 maps, both seats):** Hard ahead of Easy in **12 of 12** (4 outright wins). Before this step: 12 of 12 too.
 
