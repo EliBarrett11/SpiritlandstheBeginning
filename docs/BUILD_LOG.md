@@ -3,6 +3,30 @@
 Newest entry at the top.
 
 ---
+## Step 32: the Spirit console (2026-12-17, cloud)
+
+**Built** (Elliott's brief: a Shaman UI that shows her mana coming in, which spells it is charging and how it splits, when charges are ready; a button that finds her; buildings and spells in separate smart tabs; fun and on theme. Design mockup https://claude.ai/artifact/VMfyVJYZnvYiBx767Lck3Z, approved: "Let's get something like that into live!")
+- **Only the 7 workshop spells are live**: `LIVE_SPELLS` in `src/sim/spells.ts` (Spirit Bolt, Sky Spear, Ember Rain, Call of Kin, Whirlwind, Spirit Ward, Fire Mountain). The console offers only these, and the rival AI charges only these (`src/ai/rival.ts`). The other 28 stay in the table for the workshop and the tests.
+- **The console** (`src/ui/spellBar.ts`, rewritten; `src/ui/hud.ts`; `src/ui/style.css` "Step 31" block): minimap | spirit slot | tray | orders.
+  - **Her medallion**: her mask on a disc in the tribe's colour, a health ring (green, amber, red). Click selects her; click again or double-click flies the camera to her (F4 still works). Gone: grey, with a countdown to her return ("Returning"); a click flies to the Spirit Circle.
+  - **The mana well**: a carved gourd; its spirit liquid is the reserve (up to 200; a thin glow always sits in the bottom). An inflow stream as thick as the income, "+X/s", Kin / praying / dancing, and how many spells are charging. A spout leads into the tray.
+  - **Smart tabs**: Spells (badge: ready charges), Build (bigger tiles with names and wood cost), Selected (badge: how many; the old selection panel). Placing a building or B opens Build; selecting people opens Selected; selecting her alone opens Spells; clearing the selection goes back to the tab last chosen. The orders stay at the right and only show with a selection.
+  - **Spell tablets**: carved stone, a painted glyph (spirit teal, ember orange, gold) in a ring that fills as the next charge builds, beads for charges (a bead pops in with a flash and the tablet flares when a charge completes; gold when full), "+1.7/s · 12s" share and time to the next charge, and a strip that switches charging. A glowing channel runs from the well's spout over the tablets and a stream drops into each charging spell, thicker for a bigger share. Click (or Q W E R T Y U) aims; if she isn't selected she is selected first; a spell with no charge that is off is switched on instead. Right-click also switches charging. Hover: a card with cost, charges held, range, what it does and how to use it.
+- Budget: new part `Spirit console` (0.15 ms); the DOM is touched only when a shown value changes. Flow animations are CSS (none with Reduce Motion).
+
+**Tests**: new `test/liveSpells31.test.ts`; rival15a, sim-purity, spells12a, spellshop pass. Full run: 457 of 460 passed; the 3 that fail are the rules-speed timing tests (`tick10a`, `tick10b`, `tick12a`, 4 ms a tick), which fail on this cloud CPU at step 30 and 31 too (not a regression; the console does not touch the rules tick).
+
+**Perf**: no GPU here. The console is a few small SVGs and CSS animations. Elliott checks with F3 live.
+
+**Shots**: at Elliott's request one in-game shot on the software GPU (1280 x 720, low): `/mnt/project-files/shots/spell-console/spell-console-in-game.png` (not committed). Layout also checked at 1280 x 720, 1920 x 1080 and 2560 x 1440 in a page with the console alone.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|---|
+| 32 | 15 | 35 | 10 | 25 | 10 | 95 |
+
+Wasted time: the first in-game shot at 1920 x 1080 timed out on the software GPU; 1280 x 720 worked.
+
+---
 ## Step 31: Fire Mountain in the Spell Workshop (2026-12-17, cloud)
 
 **Built** (the coordinator's design, approved by Elliott as is: "Sounds perfect!"; Elliott chose Fire Mountain over Earthshake for the seventh spell: the same size as before, but the lava falls down every side, the most destructive spell in the game)
