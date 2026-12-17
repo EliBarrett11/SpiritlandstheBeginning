@@ -485,3 +485,116 @@ canvas { display: block; touch-action: none; }
 }
 .tray-tab:active { transform: translateY(0.12em); }
 @keyframes tablet-breathe { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
+/* Step 34: Elliott's notes on v33. The spells leave the bottom console for a stone column down the left side: her
+   medallion, the orb and its pool, the Spells / Build keys, then the slabs two by two either side of a carved channel
+   that the mana pours down. Slabs sit in sockets: proud of the stone when off, pushed deep when charging (light leaks
+   round the seams). The bottom console keeps the minimap, the selection and its orders. */
+/* the column's width: 18 of the HUD's ems */
+:root { --col-w: calc(18 * clamp(13px, calc(0.45vw + 6.5px), 18px)); }
+.hud-console { grid-template-columns: calc(var(--con-h) + 0.6em) minmax(0, 1fr) auto; }
+.spirit-column {
+  position: fixed; left: 0; top: 0; bottom: calc(var(--con-h) + 7px); width: var(--col-w); z-index: 6; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 0.45em; padding: 0.7em 0.75em 0.8em; user-select: none;
+  background:
+    radial-gradient(ellipse at 50% 22%, rgba(79, 220, 200, 0.09), transparent 55%),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.25), rgba(255, 245, 230, 0.05) 45%, rgba(0, 0, 0, 0.35)),
+    linear-gradient(180deg, rgba(20, 17, 14, 0.15), rgba(10, 8, 6, 0.4)),
+    var(--ui-stone, none) center / 10em, #3d3832;
+  border-right: 1px solid #0b0907; border-bottom: 1px solid #0b0907; border-radius: 0 0 1.1em 0;
+  box-shadow: inset -0.35em 0 0.5em -0.2em rgba(0, 0, 0, 0.6), inset -1px 0 0 rgba(255, 245, 230, 0.12), inset 0 -1px 0 rgba(255, 245, 230, 0.1), 0.25em 0 0.9em rgba(0, 0, 0, 0.55);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9);
+}
+.spirit-column .hud-spiritslot { padding: 0; border: none; box-shadow: none; background: none; flex: none; }
+.spirit-column .spirit-slot { flex-direction: column; align-items: stretch; gap: 0.15em; padding: 0; height: auto; }
+.spirit-column .spirit-medal { width: min(12em, 21vh); height: min(12em, 21vh); }
+.spirit-column .spirit-name { font-size: 0.72em; }
+.spirit-column .spirit-well { width: auto; display: grid; grid-template-columns: 1fr 7.5em 1fr; align-items: center; gap: 0.2em; }
+.spirit-column .spirit-orb { width: 7.5em; height: min(6.2em, 12vh); }
+.spirit-column .spirit-income { text-align: right; font-size: 1em; }
+.spirit-column .spirit-welltext { text-align: left; white-space: normal; }
+.spirit-column .spirit-from, .spirit-column .spirit-store { white-space: normal; font-size: 0.7em; }
+.spirit-column .spirit-income { font-size: 1.15em; }
+/* The keys: two carved stone keys with the channel running between them. */
+.spirit-column .tray-tabs { display: grid; grid-template-columns: 1fr 1.5em 1fr; gap: 0; height: auto; padding: 0 0 0.25em; flex: none; }
+.spirit-column .tray-tab:nth-child(2) { grid-column: 3; }
+.spirit-column .tray-tab { justify-content: center; padding: 0.42em 0.4em 0.36em; font-size: 0.78em; }
+.spirit-column .tray-tab.on { transform: translateY(0.14em); }
+/* The channel: a groove carved down the middle of the slabs. */
+.spirit-column .tray-spells { position: relative; }
+.spirit-column .tray-spells::before { content: ''; position: absolute; left: 50%; top: -2.6em; bottom: 0.2em; width: 0.55em; transform: translateX(-50%); border-radius: 0.3em; background: linear-gradient(90deg, rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0.45)); box-shadow: inset 0 0 0.25em #000, 1px 0 0 rgba(255, 245, 230, 0.1); pointer-events: none; }
+.spirit-column .spell-tray { padding-top: 0.2em; }
+.spirit-column .spell-row { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(min-content, 10em); column-gap: 1.5em; row-gap: 0.6em; align-content: start; flex: 1; min-height: 0; }
+.spirit-column .spell-tablet:last-child:nth-child(odd) { grid-column: 1 / span 2; justify-self: center; width: calc(50% - 0.75em); }
+.spirit-column .spell-trails { z-index: 3; }
+.spirit-column .spell-card { left: calc(100% + 1.4em); bottom: auto; top: 0; transform: none; }
+.spirit-column [data-tip]:hover::after { left: calc(100% + 0.6em); top: 0; bottom: auto; transform: none; white-space: normal; width: 18em; text-align: left; z-index: 20; }
+.spirit-column .tray-build { padding: 0.2em 0 0; }
+.spirit-column .tray-build .hud-grid { grid-template-columns: repeat(3, 1fr); gap: 0.4em; }
+.spirit-column .tray-build .hud-tile { width: auto; height: 5em; }
+/* A slab in its socket. The socket (.spell-tablet) is a dark hole in the stone; the slab rises out of it. */
+.spirit-column .spell-tablet {
+  width: auto; min-height: 0; transform: none; filter: none; overflow: visible; border-radius: 0.6em;
+  background: radial-gradient(ellipse at 50% 50%, #0b0908, #050403); border: 1px solid rgba(255, 245, 230, 0.12);
+  box-shadow: inset 0 0.35em 0.6em rgba(0, 0, 0, 0.95), 0 1px 0 rgba(255, 245, 230, 0.08);
+}
+.spirit-column .spell-tablet::after { content: none; animation: none; }
+.spirit-column .spell-slab {
+  position: relative; height: 100%; display: flex; flex-direction: column; border-radius: 0.55em; overflow: hidden;
+  background: linear-gradient(180deg, rgba(255, 244, 228, 0.2), rgba(10, 8, 6, 0.15) 60%, rgba(0, 0, 0, 0.42)), var(--ui-stone, none) 30% 40% / 6.5em, #57514a;
+  border: 1px solid #0d0a08;
+  transform: translateY(-0.5em);
+  box-shadow: 0 0.5em 0 #26221e, 0 0.52em 0 1px #0b0907, 0 0.9em 0.9em rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 250, 240, 0.28), inset 0 -2px 3px rgba(0, 0, 0, 0.45);
+  filter: saturate(0.55) brightness(0.72);
+  transition: transform 0.16s cubic-bezier(0.3, 0.7, 0.4, 1.4), box-shadow 0.16s ease-out, filter 0.25s;
+}
+.spirit-column .spell-tablet:hover .spell-slab { filter: saturate(0.75) brightness(0.88); }
+.spirit-column .spell-tablet:active .spell-slab { transform: translateY(0.1em) scale(0.95); }
+/* Switched on: pushed deep, under the stone's face, its own top in shadow; the socket's seam glows. */
+.spirit-column .spell-tablet.on { box-shadow: inset 0 0.3em 0.6em rgba(0, 0, 0, 0.95), 0 1px 0 rgba(255, 245, 230, 0.08), 0 0 0.9em rgba(79, 220, 200, 0.35); border-color: rgba(143, 244, 220, 0.55); background: radial-gradient(ellipse at 50% 50%, #3fd6c1, #0d5c55 70%, #06302c); }
+.spirit-column .spell-tablet.on .spell-slab {
+  transform: translateY(0.12em) scale(0.92); filter: none;
+  box-shadow: 0 0 0 #26221e, inset 0 0.55em 0.8em rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(143, 244, 220, 0.45), 0 0 0.7em rgba(143, 244, 220, 0.65);
+}
+.spirit-column .spell-tablet.active .spell-slab::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 1.2em rgba(143, 244, 220, 0.75); animation: tablet-breathe 2.4s ease-in-out infinite; }
+.spirit-column .spell-tablet.active { animation: seam-breathe 2.4s ease-in-out infinite; }
+/* Full: gold. Kept on, it sits pressed in a gold seam; switched off with charges kept, it stands with a gold rim. */
+.spirit-column .spell-tablet.full { border-color: rgba(242, 196, 107, 0.7); box-shadow: inset 0 0.3em 0.6em rgba(0, 0, 0, 0.9), 0 0 0.9em rgba(242, 196, 107, 0.4); }
+.spirit-column .spell-tablet.full.on { background: radial-gradient(ellipse at 50% 50%, #ffd889, #8a5a14 70%, #3a2508); }
+.spirit-column .spell-tablet.full .spell-slab { filter: none; }
+.spirit-column .spell-tablet.full.on .spell-slab { box-shadow: inset 0 0.55em 0.8em rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(242, 196, 107, 0.8), 0 0 0.8em rgba(242, 196, 107, 0.6); }
+.spirit-column .spell-tablet.full:not(.on) .spell-slab { box-shadow: 0 0.5em 0 #26221e, 0 0.52em 0 1px #0b0907, 0 0.9em 0.9em rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(242, 196, 107, 0.85); }
+.spirit-column .spell-tablet.full .spell-slab::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0.9em rgba(242, 196, 107, 0.55); animation: tablet-breathe 3.4s ease-in-out infinite; }
+.spirit-column .spell-tablet.aim .spell-slab { box-shadow: inset 0 0 0 2px #fff0d0, 0 0 1em rgba(143, 244, 220, 0.9); filter: none; }
+.spirit-column .spell-tablet.lit .spell-slab { filter: saturate(0.85) brightness(0.9); }
+.spirit-column .spell-tablet.on.lit .spell-slab, .spirit-column .spell-tablet.full.lit .spell-slab { filter: none; }
+/* Off slabs read as resting: grey glyph, dim words. */
+.spirit-column .spell-tablet:not(.on):not(.lit) .spell-name { opacity: 0.65; }
+.spirit-column .spell-glyph { width: 3em; height: 3em; }
+.spirit-column .spell-name { font-size: 0.8em; }
+.spirit-column .spell-share { font-size: 0.7em; }
+.spirit-column .spell-beads { height: 0.6em; }
+.spirit-column .spell-beads i { width: 0.55em; height: 0.55em; }
+.spirit-column .spell-face kbd { font-size: 0.62em; }
+.spirit-column .tray-tab.on { color: #dffcf6; background: linear-gradient(180deg, rgba(10, 40, 36, 0.35), rgba(10, 8, 6, 0.5)), var(--ui-stone, none) center / 8em, #3a4440; }
+.spirit-column .spell-face { gap: 0.1em; }
+.spirit-column .spell-strip { height: 2.2em; font-size: 0.68em; }
+@keyframes seam-breathe { 0%, 100% { box-shadow: inset 0 0.3em 0.6em rgba(0, 0, 0, 0.95), 0 0 0.5em rgba(79, 220, 200, 0.25); } 50% { box-shadow: inset 0 0.3em 0.6em rgba(0, 0, 0, 0.95), 0 0 1.3em rgba(79, 220, 200, 0.7); } }
+@media (prefers-reduced-motion: reduce) {
+  .spirit-column .spell-tablet.active, .spirit-column .spell-tablet .spell-slab::after { animation: none; }
+}
+/* Short screens (720p and the like): a smaller medallion and orb, tighter slabs. */
+@media (max-height: 860px) {
+  .spirit-column { gap: 0.3em; padding-top: 0.5em; padding-bottom: 0.5em; }
+  .spirit-column .spirit-medal { width: 12.5vh; height: 12.5vh; }
+  .spirit-column .spirit-name { display: none; }
+  .spirit-column .spirit-orb { height: 8.5vh; }
+  .spirit-column .spell-row { row-gap: 0.45em; }
+  .spirit-column .spell-glyph { width: 2.1em; height: 2.1em; }
+  .spirit-column .spell-face { gap: 0; padding: 0.15em 0.15em 0.1em; }
+  .spirit-column .spell-strip { height: 1.8em; }
+}
+/* Panels that sat at the top left now sit beside the column. */
+.alert-feed { left: calc(var(--col-w) + 12px); }
+.spell-test, .shop-list { left: calc(var(--col-w) + 0.6em); }
+.gpu-badge { left: calc(var(--col-w) + 10px); }

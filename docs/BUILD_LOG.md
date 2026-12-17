@@ -3,6 +3,27 @@
 Newest entry at the top.
 
 ---
+## Step 34: the Spirit column (2026-12-17, cloud)
+
+**Built** (Elliott's notes on v33: spells on the left side, stone, deeper slabs, clearer active spells)
+- **A stone column down the left side** (`Hud.column`, CSS "Step 34"): her live medallion at the top, the mana orb and its pool under it, then the Spells / Build keys, then the seven spell slabs two by two with a carved channel down the middle (Fire Mountain alone on the last row, on the channel). The column is carved from the T1 rock (`public/ui/stone.jpg`). The bottom console now holds only the minimap, the selection and its orders (the Selected tab is gone: the selection always shows there). Build stays a tab in the column (3 tiles a row); placing a building still opens it, selecting her alone opens Spells.
+- **The mana flows down**: the trails pour out of the orb's pool, run down the channel between the Spells / Build keys and the slabs, and turn into the inner edge of each charging slab (into the top of the one on the channel). Brighter than v33.
+- **Deeper slabs**: each spell is a slab in a socket. Off, it stands proud of the stone (a thick side edge and a long shadow) and is dimmed and grey (Resting / Switch on). On, it is pushed deep into the socket (smaller, its face in shadow) and spirit light leaks round its seams, breathing; full spells glow gold. Only charging spells get a trail.
+- **Short screens** (under 860 px high, e.g. 720p): a smaller medallion and orb and tighter slabs so the column fits.
+- The alert feed, the GPU warning badge, the Spell Test Range panel and the workshop list moved right of the column.
+
+**Tests**: no rule changes. `npm test`: 457 of 457 pass; the 3 rules-timing tests (tick10a, tick10b, tick12a) fail on the cloud CPU as before (known).
+
+**Perf**: no GPU here; no new rendering cost (the same canvases, one layout). Elliott checks F3 live (`Her medallion`, `Spirit console`).
+
+**Shots**: in-game, software GPU, 1280 x 720 (low): `/mnt/project-files/shots/spell-console/spell-console-v34.png` (not committed).
+
+| Time (min) | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|---|
+| 34 | 10 | 30 | 10 | 20 | 10 | 80 |
+
+Wasted time: nothing much; the 720p layout needed a second pass (slabs overlapped).
+
 ## Step 33: the Spirit console, second pass (2026-12-17, cloud)
 
 **Built** (Elliott's notes on v32: "looks a bit AI generated"; he asked for each of these)

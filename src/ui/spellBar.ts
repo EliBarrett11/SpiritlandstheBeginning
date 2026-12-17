@@ -18,6 +18,12 @@
  * mana is a living orb of spirit light over a stone pool, growing with the reserve; the channel is gone: flowing
  * trails of magic (a 2D canvas over the console, `trails`) arc from the orb into each charging spell; the tablets
  * are stone keys that press in when switched on and breathe while charging.
+ *
+ * Step 34 (Elliott's notes on v33): it all moves to a stone column down the left side (the Hud's `column`): her
+ * medallion at the top, the orb and its pool under it, the Spells / Build tabs, then the spell slabs two by two with a
+ * carved channel between them. The mana pours from the pool down the channel and turns into each charging slab. Each
+ * slab sits in a socket: switched off it stands proud of the stone; switched on it is pushed deep into it, light
+ * leaking round its seams.
  */
 import { LIVE_SPELLS, SPELLS, type TribeMagic } from '../sim/spells';
 
@@ -137,7 +143,7 @@ export class SpellBar {
   private readonly bursts: Mote[] = [];
   private readonly trailList: Trail[] = [];
   private geomAt = 0;
-  private orbAt = { x: 0, y: 0, r: 0 };
+  private orbAt = { x: 0, y: 0, r: 0, pool: 0 };
   private readonly still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor(private readonly h: SpellBarHandlers, dye: string) {
@@ -195,10 +201,10 @@ export class SpellBar {
 
     const well = el('div', 'spirit-well', this.spirit);
     well.dataset.tip = 'Mana: the orb grows as mana gathers (up to 200 kept when nothing is charging); switched-on spells share the income';
+    this.incomeEl = el('div', 'spirit-income', well);
     this.orb = el('canvas', 'spirit-orb', well);
     this.orbCtx = this.orb.getContext('2d') as CanvasRenderingContext2D;
     const txt = el('div', 'spirit-welltext', well);
-    this.incomeEl = el('div', 'spirit-income', txt);
     this.fromEl = el('div', 'spirit-from', txt);
     this.storeEl = el('div', 'spirit-store', txt);
 
@@ -221,7 +227,8 @@ export class SpellBar {
     const S = SPELLS[s];
     const g = GLYPHS[S.name] ?? FALLBACK;
     const box = el('div', `spell-tablet hue-${g.hue}`, row);
-    const face = el('button', 'spell-face', box);
+    const slab = el('div', 'spell-slab', box);
+    const face = el('button', 'spell-face', slab);
     face.setAttribute('aria-label', `${S.name} (${KEY_LABEL[k]})`);
     const kbd = el('kbd', '', face);
     kbd.textContent = KEY_LABEL[k] ?? '';
@@ -238,7 +245,7 @@ export class SpellBar {
     const beads: HTMLElement[] = [];
     for (let b = 0; b < S.max; b++) beads.push(el('i', '', beadRow));
     const share = el('div', 'spell-share', face);
-    const strip = el('button', 'spell-strip', box);
+    const strip = el('button', 'spell-strip', slab);
     face.addEventListener('click', (e) => {
       e.stopPropagation();
       this.h.pick(s);
@@ -276,8 +283,9 @@ export class SpellBar {
     el('div', 'spell-card-text', this.card).textContent = S.effect;
     el('div', 'spell-card-how', this.card).textContent = 'Click: aim, then click the ground. The strip or a right-click: charging on or off.';
     this.card.style.display = '';
+    // Step 34: beside the column, level with the slab.
     const t = this.tablets[k].el;
-    this.card.style.left = `${t.offsetLeft + t.offsetWidth / 2}px`;
+    this.card.style.top = `${Math.max(0, t.offsetTop - 8)}px`;
   }
 
   /** The live spell under a key (index into SPELL_KEYS), or -1. */
@@ -419,9 +427,10 @@ export class SpellBar {
     const cx = W / 2, cy = H * 0.42;
     const base = Math.min(W, H * 0.8);
     const r = base * (0.25 + 0.15 * this.level) * (1 + 0.035 * Math.sin(t * 2.1));
-    this.orbAt = { x: cx / dpr, y: cy / dpr, r: r / dpr };
+    this.orbAt = { x: cx / dpr, y: cy / dpr, r: r / dpr, pool: this.orbAt.pool };
     // The pool: a carved stone basin, its water lit from the orb above.
-    const py = H * 0.86, prx = W * 0.44, pry = H * 0.085;
+    const py = H * 0.86, prx = Math.min(W * 0.44, base * 0.62), pry = H * 0.085;
+    this.orbAt.pool = py / dpr;
     g.fillStyle = '#1b1612';
     g.beginPath();
     g.ellipse(cx, py + pry * 0.35, prx * 1.06, pry * 1.5, 0, 0, Math.PI * 2);
@@ -521,23 +530,32 @@ export class SpellBar {
     g.globalCompositeOperation = 'source-over';
   }
 
-  /** Each trail's curve (canvas pixels): from the orb's edge up over the tablets and down into the charging one. */
+  /**
+   * Each trail's curve (canvas pixels), step 34: out of the pool under the orb, straight down the channel between
+   * the slabs, then turning into the inner edge of the slab it feeds (into the top of a slab that sits on the channel).
+   */
   private layoutTrails(dpr: number): void {
     const box = this.trails.getBoundingClientRect();
     const ob = this.orb.getBoundingClientRect();
-    const ox = (ob.left - box.left + this.orbAt.x) * dpr, oy = (ob.top - box.top + this.orbAt.y) * dpr;
-    const or = this.orbAt.r * dpr;
+    if (!ob.width) {
+      for (const tr of this.trailList) tr.p = [];
+      return;
+    }
+    const cx = (ob.left - box.left + ob.width / 2) * dpr, sy = (ob.top - box.top + this.orbAt.pool) * dpr;
     for (const tr of this.trailList) {
       const tb = this.tablets[tr.k].el.getBoundingClientRect();
       if (!tb.width) {
         tr.p = [];
         continue;
       }
-      const ex = (tb.left - box.left + tb.width / 2) * dpr, ey = (tb.top - box.top + 3) * dpr;
-      // Low over the tablets' tops (under the tabs), dropping into the one it feeds.
-      const sx = ox + or * 0.9, sy = oy - or * 0.2;
-      const fly = Math.min(sy, ey - 7 * dpr);
-      tr.p = [sx, sy, sx + (ex - sx) * 0.4, fly - 4 * dpr, ex - Math.sign(ex - sx) * 10 * dpr, ey - 12 * dpr, ex, ey];
+      const tcx = (tb.left - box.left + tb.width / 2) * dpr;
+      if (Math.abs(tcx - cx) < 6 * dpr) {
+        const ey = (tb.top - box.top + 2) * dpr;
+        tr.p = [cx, sy, cx, sy + (ey - sy) * 0.4, cx, sy + (ey - sy) * 0.75, cx, ey];
+        continue;
+      }
+      const ex = ((tcx < cx ? tb.right - 6 : tb.left + 6) - box.left) * dpr, ey = (tb.top - box.top + tb.height * 0.34) * dpr;
+      tr.p = [cx, sy, cx, sy + (ey - sy) * 0.55, cx, ey, ex, ey];
     }
   }
 
@@ -588,7 +606,7 @@ export class SpellBar {
           if (i) g.lineTo(x, y);
           else g.moveTo(x, y);
         }
-        g.strokeStyle = `rgba(143,244,220,${(0.22 + 0.08 * Math.sin(t * 2 + strand)) * f})`;
+        g.strokeStyle = `rgba(143,244,220,${(0.38 + 0.1 * Math.sin(t * 2 + strand)) * f})`;
         g.lineWidth = (1 + tr.width * 0.5) * dpr;
         g.stroke();
       }
@@ -596,7 +614,7 @@ export class SpellBar {
       g.beginPath();
       g.moveTo(p[0], p[1]);
       g.bezierCurveTo(p[2], p[3], p[4], p[5], p[6], p[7]);
-      g.strokeStyle = `rgba(79,220,200,${0.1 * f})`;
+      g.strokeStyle = `rgba(79,220,200,${0.2 * f})`;
       g.lineWidth = (6 + tr.width * 2) * dpr;
       g.stroke();
       // Pulses of mana travelling along it, each with a tail.
