@@ -49,13 +49,15 @@ const newOnes = (w: World, f: () => void): Unit[] => {
 const U = (w: World): any => w.units;
 
 describe('spell book batch 4: Call of Kin and Soul Bind', () => {
-  it('Call of Kin: Wanderers in the circle become your Kin; others are untouched', () => {
+  it('Call of Kin: Wanderers in the circle become your Kin (after the orb flies and they kneel); others are untouched', () => {
     const w = matchWorld();
     const c = callerOf(w);
     const at = off(c.p, 40, 1, 0, 0);
     const wand = spawn(w, 1, at, 4, ROLE_WANDERER);
     const foes = spawn(w, 1, at, 2, ROLE_KIN);
     w.units.spells.land(SPELL_CALL, 0, c.p, at);
+    // Step 28: an orb now: it flies (about 3 s for 40 m), the called kneel 2.5 s, then join.
+    run(w, 60);
     for (const u of wand) {
       expect(u.village).toBe(0);
       expect(u.role).toBe(ROLE_KIN);

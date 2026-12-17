@@ -137,8 +137,8 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'Enemies within 8 m sicken: they lose health slowly until 60 s after the cast and pass it to their own people they stand beside. Mending Rain cures it.' },
   { name: 'Dread Howl', cost: 250, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '☠',
     effect: 'Enemies within 10 m panic and run for 12 s, dropping what they were doing; each can pass the panic once to one of their own beside them.' },
-  { name: 'Call of Kin', cost: 150, max: 3, rangeCm: 3000, castTicks: 15, big: false, page: 4, ready: true, icon: -1, mark: '☼',
-    effect: 'Wanderers within 10 m of the target join your tribe and walk to your village.' },
+  { name: 'Call of Kin', cost: 150, max: 3, rangeCm: 6000, castTicks: 12, big: false, page: 4, ready: true, icon: -1, mark: '☼',
+    effect: 'A slow golden spirit orb drifts out to the target, up to 60 m away, and blooms into a wave of light 20 m across: every grey Wanderer it touches kneels, takes your colours, bows and walks to her side. Only Wanderers: it never touches enemy people or buildings.' },
   { name: 'Trance Song', cost: 350, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 4, ready: true, icon: -1, mark: '♫',
     effect: 'Enemy people within 6 m (never a Spiritcaller) fight for you for 30 s, then go back to their own side.' },
   { name: 'Mirror Spirit', cost: 150, max: 2, rangeCm: 2500, castTicks: 10, big: false, page: 4, ready: true, icon: -1, mark: '⚇',
@@ -252,7 +252,9 @@ export const LAND = {
   /** Spell book batch 4. Call of Kin: Wanderers within radiusCm. Trance Song: enemies within radiusCm for ticks.
    * Mirror Spirit and Shadow Host: phantoms for ticks (the host: shield + ember warriors). Soul Bind: the enemy
    * nearest the target within pickCm. */
-  call: { radiusCm: 1000 },
+  /** Step 28: Call of Kin is an orb that flies cmPerTick (at least minTicks); Wanderers within radiusCm of where it
+   * lands kneel for kneelTicks, then join her tribe and walk to her side (sideCm from her). */
+  call: { radiusCm: 1000, cmPerTick: 150, minTicks: 10, kneelTicks: 25, sideCm: 300 },
   trance: { radiusCm: 600, ticks: 300 },
   mirror: { ticks: 400 },
   bind: { pickCm: 400 },
@@ -465,6 +467,8 @@ export class Spells {
   /** Spell book batch 3: Sky Spears struck (where, when), Ember Rains falling and their stones in the air. */
   readonly spears: { readonly id: number; readonly at: readonly [number, number, number]; readonly tick: number; readonly chain: readonly (readonly number[])[] }[] = [];
   readonly rains: { readonly id: number; readonly village: number; readonly pts: number[]; readonly t0: number; readonly until: number; readonly at: readonly [number, number, number]; readonly r: number }[] = [];
+  /** Step 28: Call of Kin orbs in flight (from where she stood to the target; lands on tick `lands`). */
+  readonly orbs: { readonly id: number; readonly village: number; readonly from: readonly [number, number, number]; readonly at: readonly [number, number, number]; readonly t0: number; readonly lands: number }[] = [];
   readonly stones: { readonly id: number; readonly at: readonly [number, number, number]; readonly t0: number; readonly lands: number; readonly village: number }[] = [];
   /** Spell book batch 6: a Swallowed Sun (whose, from when, until when), or null. */
   sun: { readonly village: number; readonly t0: number; readonly until: number } | null = null;
@@ -642,6 +646,14 @@ export class Spells {
       const r = spell === SPELL_FEATHER ? LAND.feather.radiusCm : spell === SPELL_STEP ? LAND.step.takeCm : 300;
       this.zones.push({ id: this.nextId++, spell, village, at: [at[0], at[1], at[2]], r: unitsCm(r), t0: this.tick, until: this.tick + 20 });
       this.host.travel(spell, village, from, at);
+      return null;
+    }
+    if (spell === SPELL_CALL) {
+      // Step 28: an orb: slow, so it flies a while before the call lands (a tick per cmPerTick of the way).
+      const x = at[0] - from[0], y = at[1] - from[1], z = at[2] - from[2];
+      const cm = Math.floor((isqrt(x * x + y * y + z * z) * PLANET_RADIUS_M * 100) / SPHERE_UNITS);
+      const fly = Math.max(LAND.call.minTicks, Math.floor((cm + LAND.call.cmPerTick - 1) / LAND.call.cmPerTick));
+      this.orbs.push({ id: this.nextId++, village, from: [from[0], from[1], from[2]], at: [at[0], at[1], at[2]], t0: this.tick, lands: this.tick + fly });
       return null;
     }
     if (spell >= SPELL_CALL && spell <= SPELL_HOST) {
@@ -981,6 +993,14 @@ export class Spells {
       }
     }
     for (let k = 0; k < this.tides.length; k++) if (this.tides[k].until + 40 < this.tick) this.tides.splice(k--, 1);
+    // Step 28: Call of Kin orbs land: the wave of light, and the Wanderers in it are called.
+    for (let k = 0; k < this.orbs.length; k++) {
+      const o = this.orbs[k];
+      if (this.tick < o.lands) continue;
+      this.orbs.splice(k--, 1);
+      this.zones.push({ id: this.nextId++, spell: SPELL_CALL, village: o.village, at: o.at, r: unitsCm(LAND.call.radiusCm), t0: this.tick, until: this.tick + 20 });
+      this.host.mind(SPELL_CALL, o.village, o.at);
+    }
     for (let k = 0; k < this.zones.length; k++) if (this.zones[k].until <= this.tick) this.zones.splice(k--, 1);
     if (this.sun && this.tick >= this.sun.until + 30) this.sun = null;
     // Ember Rain: a stone starts falling every everyTicks onto a point of the circle (fixed by a hash); stones land.
@@ -1349,6 +1369,8 @@ export class Spells {
     mix(this.sun ? this.sun.until : -1);
     mix(this.rains.length);
     for (const r of this.rains) { mix(r.id); mix(r.until); }
+    mix(this.orbs.length);
+    for (const o of this.orbs) { mix(o.id); mix(o.lands); mix(o.at[0]); }
     mix(this.stones.length);
     for (const st of this.stones) { mix(st.lands); mix(st.at[0]); mix(st.at[1]); }
     mix(this.zones.length);

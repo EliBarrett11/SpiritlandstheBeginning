@@ -5,7 +5,7 @@
  * Flight, Impact). Graphics only: never read by the rules.
  */
 import * as THREE from 'three/webgpu';
-import { SPELL_BOLT, SPELL_EMBERS, SPELL_SPEAR } from '../sim/spells';
+import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_SPEAR } from '../sim/spells';
 
 export type LookValues = Record<string, number | string>;
 
@@ -143,10 +143,41 @@ export const EMBER_LOOK: LookValues = {
 };
 
 /** Spell id -> its proposed look (Spell Workshop only). */
+/** Call of Kin (step 28): her cast, the slow golden orb and its threads, the wave, the called kneeling in light. */
+export const CALL_LOOK: LookValues = {
+  // Colours.
+  goldColour: '#ffc85a', // soft gold: motes, threads, the wave
+  warmColour: '#fff0c8', // warm white: the orb's heart, flashes, the bead
+  deepColour: '#c87a1e', // the threads' cooler ends
+  // Cast.
+  riseRate: 70, // golden motes rising round her feet a second
+  ringRate: 50, // motes drifting out round her a second
+  // The orb.
+  orbSize: 0.32, // its heart (m)
+  haloSize: 1.1, // its soft halo (m)
+  arc: 0.16, // how high it arcs (share of the distance, at most arcMax m)
+  arcMax: 9,
+  threads: 3, // soft threads of light wound round it
+  threadRadius: 0.45, // how far they wind from it (m)
+  trailRate: 160, // trail motes a second (they linger behind it)
+  trailLife: 1.1,
+  orbLight: 40,
+  // The wave.
+  waveTime: 0.9, // seconds to spread to its edge
+  waveRate: 900, // motes a second along its ring
+  bloom: 1.6, // the bloom's flash size (m)
+  bloomLight: 90,
+  // The called.
+  columnRate: 40, // motes rising in each one's column a second
+  columnHeight: 2.4,
+  threadRate: 18, // spirit threads drifting from each to her a second
+  turnFlash: 0.9, // the flash as each one turns (m)
+};
+
 export const SPELL_DRAFTS: Record<number, LookValues> = {};
 
 /** Spell id -> its look table (Spirit Bolt, Sky Spear, Ember Rain; the rest join one at a time). */
-export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK };
+export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK };
 
 const colours = new Map<string, THREE.Color>();
 /** A colour value as a (cached) THREE.Color. */

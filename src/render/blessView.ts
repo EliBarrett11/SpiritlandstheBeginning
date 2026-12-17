@@ -105,6 +105,7 @@ export class BlessView {
     const fire = this.fire;
     let dome = 0;
     for (const z of S.zones) {
+      if (z.spell === SPELL_CALL) continue; // step 28: Call of Kin's wave is drawn by callFx.ts
       const at = this.onGround(z.at, new THREE.Vector3());
       const up = at.clone().normalize();
       const rM = (z.r * R) / SPHERE_UNITS;

@@ -646,6 +646,9 @@ export interface Unit {
   fearT: number;
   /** Step 27b: the tick an Ember Rain's fire on this person goes out (0: none); it burns till then. */
   burnT: number;
+  /** Step 28: Call of Kin: the tick this Wanderer, kneeling, joins village callV (0: not called). */
+  callT: number;
+  callV: number;
   fearPass: number;
   fearFrom: [number, number, number];
   /** Spell book batch 4: the tick a Trance Song wears off (0: none; it fights for another tribe till then), and the
@@ -1862,7 +1865,23 @@ export class Units {
     const T = this.tickNo;
     if (spell === SPELL_CALL) {
       const r = unitsFromCm(LAND.call.radiusCm);
-      for (const u of this.list) if (u.role === ROLE_WANDERER && u.state === ALIVE && dist2(u.p, at) <= r * r) this.convert(u, v);
+      // Step 28: the Wanderers in the wave stop, face her and kneel; kneelTicks later they join (callTick).
+      const her = this.list.find((c) => c.type === CALLER && c.village === v && c.state === ALIVE && !c.phantomT);
+      for (const u of this.list) {
+        if (u.role !== ROLE_WANDERER || u.state !== ALIVE || u.callT || u.vessel || dist2(u.p, at) > r * r) continue;
+        this.clearWork(u, true);
+        this.leaveLife(u);
+        this.stopAct(u);
+        this.dropFight(u);
+        u.order = ORDER_NONE;
+        u.walking = false;
+        u.speed = 0;
+        u.callT = T + LAND.call.kneelTicks;
+        u.callV = v;
+        this.setTarget(u, u.p);
+        const f = her ? her.p : at;
+        u.face[0] = f[0]; u.face[1] = f[1]; u.face[2] = f[2];
+      }
     } else if (spell === SPELL_TRANCE) {
       const r = unitsFromCm(LAND.trance.radiusCm);
       for (const u of this.list) {
@@ -2484,7 +2503,7 @@ export class Units {
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
       chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, douse: 0,
       flyN: UNIT_RULES.flyTicks, downN: UNIT_RULES.downTicks, knock: 0, fallCm: 0, deathBack: false, fightAt: [0, 0, 0],
-      feverT: 0, swiftT: 0, veilT: 0, sickT: 0, fearT: 0, burnT: 0, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
+      feverT: 0, swiftT: 0, veilT: 0, sickT: 0, fearT: 0, burnT: 0, callT: 0, callV: 0, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
       vessel: 0, vSeat: -1, board: 0, craft: 0, craftT: 0,
     };
     this.list.push(u);
@@ -7827,6 +7846,21 @@ export class Units {
     f.face[0] = s.p[0]; f.face[1] = s.p[1]; f.face[2] = s.p[2];
   }
 
+  /** Step 28: one called by Call of Kin kneels, facing her; then joins her tribe, rises and walks to her side. */
+  private callTick(u: Unit): void {
+    const her = this.list.find((c) => c.type === CALLER && c.village === u.callV && c.state === ALIVE && !c.phantomT);
+    if (her) { u.face[0] = her.p[0]; u.face[1] = her.p[1]; u.face[2] = her.p[2]; }
+    if (this.tickNo < u.callT) return;
+    u.callT = 0;
+    u.hold = false;
+    this.convert(u, u.callV);
+    if (!her) return;
+    // To her side: a few metres from her, on the side it comes from.
+    const d = tangent([u.p[0] - her.p[0], u.p[1] - her.p[1], u.p[2] - her.p[2]], her.p);
+    const off = len(d) ? scaleTo(d, unitsFromCm(LAND.call.sideCm)) : [0, 0, 0];
+    this.apply({ kind: 'moveUnits', ids: [u.id], target: [her.p[0] + off[0], her.p[1] + off[1], her.p[2] + off[2]] });
+  }
+
   /** A listener: converted after 8 s (Kin) or 14 s (warriors); released if the chant stops. */
   private listenTick(f: Unit): void {
     const s = this.byId(f.listen);
@@ -7941,6 +7975,10 @@ export class Units {
       }
       // Spell book batch 3: sickness and panic.
       if ((u.sickT > T || u.fearT > T) && this.curseTick(u)) continue;
+      if (u.callT) {
+        this.callTick(u);
+        continue;
+      }
       if (u.listen) {
         this.listenTick(u);
         continue;
@@ -8075,7 +8113,7 @@ export class Units {
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
       mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
       mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.douse); mix(u.knock); mix(u.fallCm); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
-      mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.sickT); mix(u.fearT); mix(u.burnT); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
+      mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.sickT); mix(u.fearT); mix(u.burnT); mix(u.callT); mix(u.callV); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
       mix(u.vessel); mix(u.vSeat); mix(u.board); mix(u.craft); mix(u.craftT);
       mix(u.nerve); mix(u.routed ? 1 : 0); mix(u.hitT); mix(u.hitKind); mix(u.hitBy); mix(u.atSide);
     }

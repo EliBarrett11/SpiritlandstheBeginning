@@ -14,6 +14,7 @@
 import { BoltFx, type BoltNow } from './boltFx';
 import { SpearFx, type SpearCast } from './spearFx';
 import { EmberFx, type EmberCast, type EmberClump, type EmberStorm } from './emberFx';
+import { CallFx, type CallOrb, type Called } from './callFx';
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
@@ -119,6 +120,7 @@ export class SpellView {
     this.bolts.group.add(this.spear.group);
     this.embers = new EmberFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.embers.group);
+    this.call = new CallFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.call.radiusCm / 100);
     const sp = d.world.units.spells.spears;
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
   }
@@ -360,6 +362,10 @@ export class SpellView {
   private spearSeen = 0;
   /** Ember Rain's look (src/render/emberFx.ts; drawn inside bolts.group). */
   readonly embers: EmberFx;
+  /** Call of Kin's look (src/render/callFx.ts; particles and light only). */
+  readonly call: CallFx;
+  private readonly orbFrom = new Map<number, THREE.Vector3>();
+  private readonly calling = new Set<number>();
   private readonly _m = new THREE.Vector3();
   private readonly _n = new THREE.Vector3();
 
@@ -409,6 +415,33 @@ export class SpellView {
     const storms: EmberStorm[] = U.spells.rains.map((r) => ({ id: r.id, at: this.dirAt(r.at, new THREE.Vector3()), r: LAND.embers.radiusCm / 100, t: (tick + alpha - r.t0) / 10, last: (r.until - r.t0) / 10 }));
     const clumps: EmberClump[] = U.spells.stones.map((st) => ({ id: st.id, at: this.dirAt(st.at, new THREE.Vector3()), k: Math.min(1, Math.max(0, (tick + alpha - st.t0) / Math.max(1, st.lands - st.t0))) }));
     this.embers.update(dt * this.fxRate, this.d.camera, eCasts, storms, clumps, burning, fireSrc, dt);
+    // Call of Kin: orbs in flight (from her hand as it opened), the called kneeling in light, each one as it turns.
+    const orbs: CallOrb[] = [];
+    for (const o of U.spells.orbs) {
+      let from = this.orbFrom.get(o.id);
+      if (!from) {
+        const her = U.list.find((x) => x.type === CALLER && x.village === o.village && x.state === ALIVE);
+        from = (her && this.d.callers.callHand(her.id)?.clone()) ?? this.dirAt(o.from, this._m).clone().addScaledVector(this._m.clone().normalize(), 1.4);
+        this.orbFrom.set(o.id, from);
+      }
+      const to = this.dirAt(o.at, new THREE.Vector3());
+      orbs.push({ id: o.id, from, to, k: Math.min(1, Math.max(0, (tick + alpha - o.t0) / Math.max(1, o.lands - o.t0))) });
+    }
+    for (const id of this.orbFrom.keys()) if (!U.spells.orbs.some((o) => o.id === id)) this.orbFrom.delete(id);
+    const called: Called[] = [];
+    for (const u of U.list) {
+      if (u.callT) {
+        this.calling.add(u.id);
+        const her = U.list.find((x) => x.type === CALLER && x.village === u.callV && x.state === ALIVE);
+        const hp = her ? this.d.callers.crystalOf(her.id) ?? this.dirAt(her.p, new THREE.Vector3()) : null;
+        called.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), her: hp, t: (LAND.call.kneelTicks - (u.callT - tick - alpha)) / 10, turned: false });
+      } else if (this.calling.has(u.id)) {
+        this.calling.delete(u.id);
+        if (u.state === ALIVE) called.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), her: null, t: 0, turned: true });
+      }
+    }
+    if (this.calling.size > 400) this.calling.clear();
+    this.call.update(dt * this.fxRate, orbs, called, fireSrc);
     // Swarms: a restless haze of tiny dark specks over the spot.
     for (const sw of U.swarms) {
       const c = this.dirAt(sw.at, this._m).clone();

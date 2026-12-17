@@ -3,6 +3,31 @@
 Newest entry at the top.
 
 ---
+## Step 28: Call of Kin in the Spell Workshop (2026-12-17, cloud)
+
+**Built** (the coordinator's design with Elliott's changes: a projectile with one of the longest reaches, for grey Wanderers only, never enemy people)
+- **Rules** (`LAND.call`, `src/sim/spells.ts`; `callTick` in `src/sim/units.ts`): reach **60 m** (was 30; only Spirit Step, Spirit Gate and the two world spells reach further), cast 1.2 s, 150 mana. The cast sends an **orb** (`Spells.orbs`) that flies at 15 m/s (at least 1 s): about 4 s to the edge of her reach. Where it lands, every Wanderer within 10 m (a wave 20 m across) stops, faces her and **kneels** for 2.5 s (`Unit.callT`, `callV`), then joins her tribe and walks to her side (3 m from her). Enemy Kin, warriors and buildings in the wave are untouched (the warrior stun and enemy-Kin conversion of the first design are dropped, as Elliott asked). The rival AI already casts it at Wanderers it sees and now gets the longer reach.
+- **Her own cast, `spirit-call`** (1.7 s, `tools/spells/call.mjs` in the people repo): she opens both arms wide, the free hand palm to the sky and the staff held out at her side, chest open and face lifted; draws both in to her chest, head bowed; then opens the free hand forward, palm out, releasing the orb at 1.15 s, and lowers her arms. Wrists stay within 79 degrees of straight (the palm-out release). Golden motes rise round her feet, a ring of drifting motes spreads out round her, the bead pulses warm white, light gathers into her hand as it comes to her chest, and a warm flash as it opens.
+- **The orb** (`src/render/callFx.ts`, `CALL_LOOK`): a warm white heart in a soft golden halo, gently breathing, three soft threads of light wound round it, a lingering trail of golden motes, a golden light on the ground under it; it drifts in a gentle arc (up to 9 m high) with a soft start and settle.
+- **The bloom**: a warm flash and a burst of motes where it lands, then a golden wave ripples out over the ground to the edge of the call in 0.9 s, with a warm light that fades.
+- **The called**: each kneels in a soft column of rising golden light, wisps of golden spirit thread drifting from it to her; as it turns, a warm flash and a shimmer of motes cover the change to her colours, and it rises and walks to her side. (No bow yet: there is no bow clip; it rises from the kneel.)
+- **Workshop targets**: five Wanderers near (25 m), five far (58 m, near the edge of her reach; she casts from her village's side), and three Wanderers among three enemy Kin at 40 m (only the Wanderers answer). The result line says how many joined, how many still kneel, and that the enemy Kin are untouched.
+
+**Tests**: 443 of 445 passed in the full run; `vision14c` and the `wood` rules-cost test (timing) failed only while the load-check browser loaded the CPU and pass alone. New `test/callOfKin.test.ts` (reach; the orb flies over 3 s to 50 m; far Wanderers kneel, join and walk to her; enemy Kin untouched); `test/spellbook4.test.ts` now lets the orb fly; `test/spiritcallerU10.test.ts` covers the clip mapping.
+
+**Perf**: no GPU here. Particles and a few lights only while it plays. Elliott checks with F3 live.
+
+**Shots**: none (Elliott checks live). Load check on the software GPU, stepping the rules: workshop loads, the far cast flies and lands, all five Wanderers joined (population 12 to 17) and walked toward her; no errors.
+
+**Notes for Elliott**: try it at Slow on "Wanderers, far". A bow can come with a bow clip later if you want one.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|---|
+| 28 | 15 | 45 | 8 | 25 | 10 | 103 |
+
+Wasted time: the first far layout put her past the stage's edge (over a cliff); she now casts from her village's side.
+
+---
 ## Step 27c: Ember Rain covers three Huts, and her own whirl-and-slam cast (2026-12-17, cloud)
 
 **Built** (Elliott: Ember Rain should cover 3 buildings standing close together; every spell gets its own cast animation, made with the spell)

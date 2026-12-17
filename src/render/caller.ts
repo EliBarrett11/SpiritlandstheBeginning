@@ -11,7 +11,7 @@ import { mixPoses } from './kinRagdoll';
 import type { KinAssets } from './kin';
 import { ALIVE, DEAD, DOWN, DROWNED, FLYING, type Unit } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
-import { SPELL_BOLT, SPELL_EMBERS, SPELL_SPEAR } from '../sim/spells';
+import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_SPEAR } from '../sim/spells';
 import { SPIRIT_SCALE, type PeopleItem, type PeopleView } from './people';
 import { GAITS, clipSeconds, frameAt, spiritClip, type PeopleClip } from './peopleClips';
 import type { SpiritStaffs } from './staff';
@@ -489,7 +489,7 @@ export class CallerView {
       if (this.hidden.has(c.id)) continue;
       const st = c.ust === DEAD ? 'dead' : c.ust === DROWNED ? 'drowned' : c.ust !== ALIVE ? 'down' : 'alive';
       const tribe = this.tribeOf.get(c.id) ?? c.tribe;
-      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : emberCast(c) ? 'cast-ember' : c.act?.name ?? null }, tribe);
+      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : emberCast(c) ? 'cast-ember' : callCast(c) ? 'cast-call' : c.act?.name ?? null }, tribe);
       if (clip !== c.pc) {
         c.prev = { clip: c.pc, t: c.ph, hold: c.pHold };
         c.prevW = 1;
@@ -505,7 +505,7 @@ export class CallerView {
       else if (clip === 'punch') { c.ph = Math.min(BOLT_REACH, (c.act ? c.act.t : 1) * (BOLT_REACH / BOLT_CUE)); c.pHold = true; }
       // Sky Spear: the overhead lift, fast: both hands (and the staff) thrust up to the sky and held there.
       // Ember Rain (27c): her own clip, played as the act runs (the slam lands on EMBER_CUE).
-      else if (clip === 'spirit-ember') { c.ph = c.act ? c.act.t : 9; c.pHold = true; }
+      else if (clip === 'spirit-ember' || clip === 'spirit-call') { c.ph = c.act ? c.act.t : 9; c.pHold = true; }
       else if (clip === 'lift') { c.ph = SPEAR_FROM + Math.min(SPEAR_UP, (c.act ? c.act.t : 1) * SPEAR_RATE); c.pHold = true; }
       else if (clip === 'pray') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = false; }
       else { c.ph = c.idleT; c.pHold = false; }
@@ -536,7 +536,7 @@ export class CallerView {
         const glow = c.ust === DEAD || c.ust === DROWNED || !seen || dist > 90 ? 0 : (0.16 + 0.015 * Math.sin(tt * 2.1)) * (1 + 0.35 * Math.max(0, c.glow - 0.4)) * c.fade;
         staffs.add(held, glow, c.crystal, tribe);
       } else c.crystal.copy(c.feet).addScaledVector(c.dir, 1.9);
-      if (boltCast(c) && !V.palm({ sex: 'woman', feet: c.feet, q, scale: SPIRIT_SCALE, clip: lead, frame: leadF }, 'l', c.palm))
+      if ((boltCast(c) || callCast(c)) && !V.palm({ sex: 'woman', feet: c.feet, q, scale: SPIRIT_SCALE, clip: lead, frame: leadF }, 'l', c.palm))
         c.palm.copy(c.feet).addScaledVector(c.dir, 1.4).addScaledVector(c.head, 0.5);
     }
     staffs.end();
@@ -556,6 +556,12 @@ export class CallerView {
   boltHand(id: number): THREE.Vector3 | null {
     const c = this.callers.get(id);
     return c && boltCast(c) ? c.palm : null;
+  }
+
+  /** Step 28: her free hand while she casts Call of Kin (where the orb leaves from), or null. */
+  callHand(id: number): THREE.Vector3 | null {
+    const c = this.callers.get(id);
+    return c && callCast(c) ? c.palm : null;
   }
 
   /** Starts an action on a Spiritcaller: 'cast-small', 'cast-big', 'channel' (toggles), 'appear', 'prayer' (toggles), 'strike'. */
@@ -759,7 +765,7 @@ export class CallerView {
     if (c.act) {
       c.act.t += dt;
       const clip = this.clip[c.act.name];
-      const dur = boltCast(c) ? BOLT_ACT : spearCast(c) ? SPEAR_ACT : emberCast(c) ? EMBER_ACT : clip.frames / this.manifest.fps;
+      const dur = boltCast(c) ? BOLT_ACT : spearCast(c) ? SPEAR_ACT : emberCast(c) ? EMBER_ACT : callCast(c) ? CALL_ACT : clip.frames / this.manifest.fps;
       if (!c.act.loop && c.act.t >= dur) { this.crossFrom(c); c.act = null; }
     }
     // Moving cancels an action (but not a fall).
@@ -936,7 +942,7 @@ export class CallerView {
       up.copy(c.dir);
       const near = c.feet.distanceTo(cam) < 120;
       if (a) {
-        const cue = boltCast(c) ? BOLT_CUE : spearCast(c) ? SPEAR_CUE : emberCast(c) ? EMBER_CUE : this.clip[a.name].cue ?? 0;
+        const cue = boltCast(c) ? BOLT_CUE : spearCast(c) ? SPEAR_CUE : emberCast(c) ? EMBER_CUE : callCast(c) ? CALL_CUE : this.clip[a.name].cue ?? 0;
         const tc = a.t - cue;
         if (boltCast(c)) {
           // Spirit Bolt: spirit light gathers in her free hand as she reaches out, then a flash leaves it.
@@ -1013,6 +1019,49 @@ export class CallerView {
                 fx.spawn(foot, out.multiplyScalar(5 + Math.random() * 2).addScaledVector(up, 0.6), 0.6, 0.08, 0.1, (Math.random() < 0.3 ? hot : flame).clone().multiplyScalar(2), 2.5, -2);
               }
               for (let k = 0; k < 30; k++) fx.spawn(c.crystal, new THREE.Vector3(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(3).addScaledVector(up, 3), 0.6 + Math.random() * 0.4, 0.04, -0.03, flame.clone().multiplyScalar(2.5), 1, -6);
+            }
+          }
+        } else if (callCast(c)) {
+          // Call of Kin: soft golden light rises from her feet and the bead pulses warm white while her arms open;
+          // light gathers to her free hand as she draws it to her chest; a warm flash as it opens out (the orb).
+          const L = SPELL_LOOKS[SPELL_CALL];
+          const gold = lookColour(L.goldColour), warm = lookColour(L.warmColour);
+          const open = smooth(0.1, 0.45, a.t), after = Math.exp(-Math.max(0, tc) / 0.4);
+          const pulse2 = 0.5 + 0.5 * Math.sin(a.t * 9);
+          glow = 0.4 + (0.8 + 0.6 * pulse2) * open * (tc < 0 ? 1 : after);
+          light = 1 + 5 * open * (tc < 0 ? 1 : after) + 16 * Math.exp(-((tc / 0.1) ** 2));
+          dist = 6;
+          if (near && tc < 0.3) {
+            const lf = new THREE.Vector3().crossVectors(up, c.head).normalize();
+            // Rising light round her feet.
+            const n = Math.ceil(dt * lookNum(L, 'riseRate') * open);
+            for (let k = 0; k < n; k++) {
+              const ang = Math.random() * Math.PI * 2, rr = 0.2 + Math.random() * 0.6;
+              const p = c.feet.clone().addScaledVector(lf, Math.cos(ang) * rr).addScaledVector(c.head, Math.sin(ang) * rr).addScaledVector(up, 0.05);
+              fx.spawn(p, up.clone().multiplyScalar(0.6 + Math.random() * 0.8), 1.2 + Math.random() * 0.6, 0.05, 0.02, gold.clone().multiplyScalar(1.6), 0.4, 0.2);
+            }
+            // A ring of drifting motes spreading out round her.
+            if (tc < 0 && Math.random() < dt * lookNum(L, 'ringRate') * open) {
+              const ang = Math.random() * Math.PI * 2;
+              const out = lf.clone().multiplyScalar(Math.cos(ang)).addScaledVector(c.head, Math.sin(ang));
+              fx.spawn(c.feet.clone().addScaledVector(out, 0.6).addScaledVector(up, 0.3 + Math.random() * 0.6), out.multiplyScalar(1.4).addScaledVector(up, 0.15), 2.0, 0.045, 0.03, warm.clone().multiplyScalar(1.4), 0.3, 0);
+            }
+            // Light drawn in to her free hand as she brings it to her chest.
+            const draw = smooth(0.6, 1.0, a.t) * (tc < 0 ? 1 : 0);
+            if (draw > 0) {
+              const m = Math.ceil(dt * 120 * draw);
+              for (let k = 0; k < m; k++) {
+                const off = new THREE.Vector3(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(0.5 + Math.random() * 0.4);
+                fx.spawn(c.palm.clone().add(off), off.clone().multiplyScalar(-1 / 0.35), 0.35, 0.04, -0.05, gold.clone().multiplyScalar(1.8), 0, 0);
+              }
+              fx.spawn(c.palm, new THREE.Vector3(), Math.max(0.03, dt * 1.5), 0.08 + 0.18 * draw, 0, warm.clone().multiplyScalar(1.4 + 2 * draw), 0);
+            }
+          }
+          if (!a.fired && tc >= 0) {
+            a.fired = true;
+            if (near) {
+              fx.spawn(c.palm, new THREE.Vector3(), 0.25, 0.45, 2, warm.clone().multiplyScalar(3), 0);
+              for (let k = 0; k < 24; k++) fx.spawn(c.palm, new THREE.Vector3(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(1.2 + Math.random()), 0.8, 0.04, 0, gold.clone().multiplyScalar(2), 1.5, 0.3);
             }
           }
         } else if (spearCast(c)) {
@@ -1191,6 +1240,13 @@ function spearCast(c: Caller): boolean {
 }
 
 /** Whether she is casting a Spirit Bolt (the swift free-hand cast). */
+/** Call of Kin's cast (step 28): her own clip 'spirit-call' (tools/spells/call.mjs in the people repo): arms wide,
+ *  drawn to her chest, the free hand opened forward at CALL_CUE (the rules' orb leaves on the 12th tick). */
+const CALL_CUE = 1.15;
+const CALL_ACT = 1.7;
+function callCast(c: Caller): boolean {
+  return c.act?.name === 'cast-small' && c.act.spell === SPELL_CALL;
+}
 function boltCast(c: Caller): boolean {
   return c.act?.name === 'cast-small' && c.act.spell === SPELL_BOLT;
 }

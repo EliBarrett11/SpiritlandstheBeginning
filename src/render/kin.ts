@@ -1687,12 +1687,14 @@ export class KinView {
     p.eve = eve;
     // Step 11a: a chant's listeners sit (the evening seat's stance) facing the singer.
     // Step 16a: aboard a canoe or balloon they sit (the kneeling seat until a real sitting clip is made).
-    const eveSt = p.ust !== ALIVE ? null : u.vessel ? 'kneel' : u.walking ? null : u.listen ? 'kneel' : eve === EVE_SEAT ? 'kneel' : eve === EVE_WATCH ? 'tie' : null;
+    const eveSt = p.ust !== ALIVE ? null : u.vessel ? 'kneel' : u.callT ? 'kneel' : u.walking ? null : u.listen ? 'kneel' : eve === EVE_SEAT ? 'kneel' : eve === EVE_WATCH ? 'tie' : null;
     if (u.converted !== p.converted) {
       if (p.converted !== -2 && u.converted >= 0 && p.ust === ALIVE) this.fx.burst('puff', p.feet.clone().addScaledVector(p.dir, 1.0), 16, null, 0.8);
       p.converted = u.converted;
     }
     if (eveSt !== p.eveStance) {
+      // Step 28: one called by Call of Kin rises from its kneel as it joins (then walks to her side).
+      if (p.eveStance === 'kneel' && !eveSt && p.ust === ALIVE && u.converted >= 0 && tick - u.converted < 5) p.ov = { name: 'rise', t: 0 };
       if (p.eveStance && p.stance === p.eveStance) {
         p.stance = null;
         p.faceTo = null;
