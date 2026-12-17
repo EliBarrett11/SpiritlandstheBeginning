@@ -697,6 +697,10 @@ interface Person {
   reactTick: number;
   reactAt: number;
   reactKind: number;
+  /** Step 25b: the last blow that reached it (rules tick), and the jolt it gave (1 at the blow, easing to 0) away from the striker. */
+  hitTick: number;
+  jolt: number;
+  joltDir: THREE.Vector3;
   /** A clip played once over the rest (gestures, swings, pick-up...), then the next one if any. */
   /** Step 11a: as: the new people's clip to play for it (a fight's sword, fireball push or shove); dur: its length. */
   ov: { name: string; t: number; next?: string; as?: string; dur?: number } | null;
@@ -1190,6 +1194,11 @@ export class KinView {
       this.animate(p, dt);
       // Step 7c: thrown (no ragdoll) lifts on its arc; drowning sinks.
       if (p.lift || p.sink) p.feet.addScaledVector(p.dir, p.lift - p.sink);
+      // Step 25b: a blow's jolt (about 8 cm, gone in 0.2 s).
+      if (p.jolt > 0) {
+        p.feet.addScaledVector(p.joltDir, 0.08 * p.jolt * p.jolt);
+        p.jolt = Math.max(0, p.jolt - dt / 0.2);
+      }
       // Feather Walk: float about 40 cm up, bobbing gently; over water, above the sea.
       p.floatM += ((p.floating ? 0.4 + 0.06 * Math.sin(performance.now() / 400 + p.id) : 0) - p.floatM) * Math.min(1, dt * 4);
       if (p.floatM > 0.005) {
@@ -1430,7 +1439,7 @@ export class KinView {
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
       prop: 0, logKind: 0, buck: false, carryVis: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
-      act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, ov: null,
+      act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, joltDir: new THREE.Vector3(), ov: null,
       wading: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), ragAcc: 0, wantRag: false, gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null,
@@ -1720,6 +1729,29 @@ export class KinView {
           else p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: t0 };
         } else if (u.role === ROLE_EMBER && isWarrior(u)) this.emberSwing(p, u);
         else p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: t0 };
+      }
+    }
+    // Step 25b: hit feedback (the Combat Arena's proposed rules): a jolt through the body away from the blow, dust and a
+    // few dark flecks of blood (a small mark where they land); a shield block throws chips off the shield instead.
+    if (u.hitT !== p.hitTick) {
+      p.hitTick = u.hitT;
+      const by = this.people.get(u.hitBy);
+      if (u.hitT >= 0 && tick - u.hitT < 4 && by && p.ust === ALIVE) {
+        const away = p.dir.clone().sub(by.dir);
+        away.addScaledVector(p.dir, -away.dot(p.dir));
+        if (away.lengthSq() > 1e-12) {
+          away.normalize();
+          const chest = p.feet.clone().addScaledVector(p.dir, 1.25);
+          if (u.hitKind === 2) {
+            this.fx.burst('spark', chest.addScaledVector(away, -0.35), 7, away.clone().negate(), 1.3);
+            p.jolt = 0.4;
+          } else {
+            this.fx.burst('blood', chest.clone().addScaledVector(away, 0.12), 5, away, 1.6);
+            this.fx.burst('dust', p.feet.clone().addScaledVector(away, 0.2), 4, away, 0.5);
+            p.jolt = 1;
+          }
+          p.joltDir.copy(away);
+        }
       }
     }
     if (u.react !== p.reactTick) {

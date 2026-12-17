@@ -2,8 +2,9 @@
  * Step 25: the Combat Arena (?arena=1). Two small armies (Bison red against Lion blue) meet on a chosen piece of
  * ground well away from the villages and fight it out, to see how unit-on-unit combat looks and plays. Pick a matchup
  * (or set the numbers with - and +), the ground (flat, a slope with red uphill, a shore with blue's backs to deep
- * water, a cliff edge behind blue) and the rules: the combat design page's proposed rules (COMBAT2: pairs, flanks,
- * the shield's block, nerve and routs, the Shade's first strike, wading, the high ground, faster fights) or today's.
+ * water, a cliff edge behind blue) and the rules: the proposed rules from Elliott's answers on the combat design page
+ * (COMBAT2: up to four on one enemy, flanks, the shield's block, hit feedback, the Shade's first strike, wading, much
+ * faster fights, no nerve, Kin stand and fight) or today's.
  * Replay (Enter), Repeat, slow motion, a close or wide camera, and a line on who won, how fast, and how.
  *
  * No tuning here (Elliott describes changes in words): rules live in src/sim/economy.ts (COMBAT, COMBAT2).
@@ -384,7 +385,7 @@ export class Arena {
       this.button("Today's rules", () => { this.newRules = false; this.drawSide(); this.replay(); }, this.newRules ? '' : 'hud-on'),
     );
     div('shop-note', this.newRules
-      ? 'The design page defaults: pairs, flanks and back blows, the shield blocks, nerve and routs, Shades strike from disguise, wading and the high ground, faster fights.'
+      ? 'Your choices: up to four on one enemy (one each side, free enemies first), side and back blows, the shield blocks, hit feedback, Shades strike first from disguise, half damage wading, much faster fights; everyone fights to the death and Kin stand and fight.'
       : 'Combat as it is in the game now.');
     div('shop-page', 'Play');
     row(

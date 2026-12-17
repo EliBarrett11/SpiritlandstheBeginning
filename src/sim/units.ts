@@ -523,6 +523,12 @@ export interface Unit {
   /** Step 25 (the Combat Arena's new rules): nerve 0..100, and running from a fight it lost its nerve in. */
   nerve: number;
   routed: boolean;
+  /** Step 25b (COMBAT2): the last blow that reached it: tick (-1 none), 1 a hit or 2 a shield block, and who struck. */
+  hitT: number;
+  hitKind: number;
+  hitBy: number;
+  /** Step 25b (COMBAT2): the side of its enemy it fights from (0 front, 1 right, 2 back, 3 left; -1 none). */
+  atSide: number;
   /** Step 12a, a Spiritcaller: the spell she is casting (-1 none), its target, and the tick the cast began (-1 walking into range). */
   spell: number;
   readonly castAt: [number, number, number];
@@ -2398,7 +2404,7 @@ export class Units {
       wh: [0, 0, 0], press: 0, chatCool: 0, retry: 0,
       point, best: 0, stuck: 0,
       state: ALIVE, stateT: 0, from: [0, 0, 0], land: [0, 0, 0], killed: false,
-      act: DO_NONE, acting: false, actId: -1, foe: 0, swing: -1, swingKind: 0, react: -1, reactKind: 0, nextSwing: 0, wading: false, nerve: 100, routed: false,
+      act: DO_NONE, acting: false, actId: -1, foe: 0, swing: -1, swingKind: 0, react: -1, reactKind: 0, nextSwing: 0, wading: false, nerve: 100, routed: false, hitT: -1, hitKind: 0, hitBy: 0, atSide: -1,
       eve: EVE_NONE, seat: -1, hutId: 0,
       path: null, pathI: 0, pend: null, pendRev: -1, job: JOB_NONE, tree: -1, slot: -1, work: 0, groundId: 0, log: 0,
       site: 0, homeId: 0, dest: 0, moveIn: 0, born: -1, anchor: [0, 0, 0], queue: [],
@@ -7064,6 +7070,7 @@ export class Units {
     u.order = ORDER_ATTACK;
     u.foeU = foe.id;
     u.foeB = 0;
+    u.atSide = -1;
     u.auto = true;
     u.resume = resume;
     u.hold = hold;
@@ -7082,6 +7089,7 @@ export class Units {
       }
     }
     u.foeU = u.foeB = u.fireB = 0;
+    u.atSide = -1;
     u.auto = false;
     u.acting = false;
     u.chant = u.chantOn;
@@ -7129,7 +7137,8 @@ export class Units {
     // A Kin hit by a Kin hits back; by a warrior (or the Spiritcaller) it runs, unless ordered to fight.
     if (t.routed) return;
     if (from && t.type === KIN && !isWarrior(t) && t.role !== ROLE_WANDERER && t.state === ALIVE && !t.listen && t.order !== ORDER_ATTACK && this.hostile(t, from)) {
-      if (this.armedUnit(from)) this.flee(t, from.p);
+      // Step 25b (COMBAT2): Kin stand and fight (Elliott); only spells make them run.
+      if (this.armedUnit(from) && !this.combat2) this.flee(t, from.p);
       else this.autoFight(t, from);
     }
     // A warrior or Spiritcaller hit while not fighting turns on the one who hit it.
@@ -7321,6 +7330,17 @@ export class Units {
       this.closeIn(u, tp, ranged ? Math.trunc((reach * 3) / 4) : Math.max(extra + unitsFromCm(60), Math.trunc((reach * 2) / 3)));
       return;
     }
+    // Step 25b (COMBAT2): melee spreads round its enemy, one on each side (front, right, back, left).
+    if (this.combat2 && foe && foe.state === ALIVE && this.melee(u)) {
+      if (u.atSide < 0 || (T + u.id) % 5 === 0) u.atSide = this.pickSide(u, foe);
+      const sd = this.sideDir(foe, u.atSide);
+      const stay = Math.trunc((this.meleeReach(u) * 2) / 3);
+      const spot = onSphere([foe.p[0] + Math.trunc((sd[0] * stay) / Q), foe.p[1] + Math.trunc((sd[1] * stay) / Q), foe.p[2] + Math.trunc((sd[2] * stay) / Q)]);
+      if (dist2(u.p, spot) > unitsFromCm(70) * unitsFromCm(70)) {
+        this.closeAt(u, spot);
+        return;
+      }
+    }
     this.stand(u, tp);
     if (chantNow) {
       u.chant = true;
@@ -7402,7 +7422,8 @@ export class Units {
       // Step 16a: a ball thrown up at a balloon misses the ground under it, and one thrown at the ground misses a balloon.
       if (Math.abs(this.altOf(t) - ball.toCm) > VESSEL.hitCm) continue;
       const d = isqrt(d2v);
-      let dmg = Math.trunc(((Math.trunc((COMBAT.ballSplash * (sR - d)) / sR) + (d <= dR ? COMBAT.ballDmg : 0)) * ball.pct) / 100);
+      const bSplash = this.combat2 ? COMBAT2.ballSplash : COMBAT.ballSplash, bDmg = this.combat2 ? COMBAT2.ballDmg : COMBAT.ballDmg;
+      let dmg = Math.trunc(((Math.trunc((bSplash * (sR - d)) / sR) + (d <= dR ? bDmg : 0)) * ball.pct) / 100);
       // The shield takes half off a fireball from the front.
       if (t.role === ROLE_SHIELD && dot([ball.from[0] - t.p[0], ball.from[1] - t.p[1], ball.from[2] - t.p[2]], t.h) > 0) dmg = Math.trunc((dmg * (100 - (this.combat2 ? COMBAT2.shieldPct : COMBAT.shieldPct))) / 100);
       this.hurtUnit(t, dmg, owner && owner.state === ALIVE ? owner : null, ball.from);
@@ -7431,7 +7452,8 @@ export class Units {
   private pairTick(): void {
     this.pairs.clear();
     this.callers.clear();
-    for (const u of this.armed) {
+    for (const u of this.fighters) {
+      if (u.state !== ALIVE) continue;
       if (u.type === CALLER) this.callers.set(u.village, u);
       if (u.order === ORDER_ATTACK && u.foeU && this.melee(u)) this.pairs.set(u.foeU, (this.pairs.get(u.foeU) ?? 0) + 1);
     }
@@ -7439,17 +7461,59 @@ export class Units {
 
   /** The nearest enemy within r that fewer than pairMax melee attackers have chosen (not `not`). */
   private pairEnemy(u: Unit, r: number, not: Unit | null): Unit | undefined {
-    let best: Unit | undefined, bd = r * r;
+    let best: Unit | undefined, bd = Infinity;
     for (const w of this.fighters) {
       if (w === u || w === not || !this.fightable(w) || !this.hostile(u, w) || w.vessel) continue;
-      if ((this.pairs.get(w.id) ?? 0) >= COMBAT2.pairMax) continue;
+      const n = this.pairs.get(w.id) ?? 0;
+      if (n >= COMBAT2.pairMax) continue;
       const d = dist2(u.p, w.p);
-      if (d < bd || (d === bd && best && w.id < best.id)) {
-        bd = d;
+      if (d > r * r) continue;
+      // Enemies nobody is fighting yet first, then the least swarmed, then the nearest.
+      const score = n * (r * r + 1) + d;
+      if (score < bd || (score === bd && best && w.id < best.id)) {
+        bd = score;
         best = w;
       }
     }
     return best;
+  }
+
+  /** Side k of a unit (0 its front, 1 its right, 2 its back, 3 its left): a tangent direction of length Q. */
+  private sideDir(t: Unit, k: number): V {
+    const f = scaleTo(tangent(t.h, t.p), Q);
+    const r = scaleTo(crossR(f, t.p), Q);
+    return k === 0 ? f : k === 1 ? r : k === 2 ? [-f[0], -f[1], -f[2]] : [-r[0], -r[1], -r[2]];
+  }
+
+  /** The free side of foe nearest to where u stands now (one attacker a side). */
+  private pickSide(u: Unit, foe: Unit): number {
+    let taken = 0;
+    for (const w of this.fighters) if (w !== u && w.foeU === foe.id && w.atSide >= 0 && w.state === ALIVE && w.order === ORDER_ATTACK && this.melee(w)) taken |= 1 << w.atSide;
+    const to: V = [u.p[0] - foe.p[0], u.p[1] - foe.p[1], u.p[2] - foe.p[2]];
+    let best = u.atSide >= 0 ? u.atSide : 0, bd = -Infinity;
+    for (let k = 0; k < 4; k++) {
+      if (taken & (1 << k)) continue;
+      const d = dot(this.sideDir(foe, k), to);
+      if (d > bd) {
+        bd = d;
+        best = k;
+      }
+    }
+    return best;
+  }
+
+  /** Walks to a fighting place (as closeIn, to an exact spot). */
+  private closeAt(u: Unit, spot: V): void {
+    if (u.walking && dist2(u.target, spot) <= unitsFromCm(40) * unitsFromCm(40)) return;
+    this.setTarget(u, spot);
+    u.walking = true;
+    u.running = true;
+    u.acting = false;
+    if (dist2(u.p, spot) > unitsFromCm(1200) * unitsFromCm(1200)) this.seek(u, spot);
+    else {
+      this.unwait(u);
+      u.path = null;
+    }
   }
 
   /** A Shade's pick: the nearest Emberthrower or Truthsinger within r. */
@@ -7481,10 +7545,16 @@ export class Units {
     } else if (!shove && t.role === ROLE_SHIELD && t.type !== CALLER && this.rng.nextInt(C.blockOdds) === 0) {
       this.arenaStats.blocks++;
       t.hurt = this.tickNo;
+      t.hitT = this.tickNo;
+      t.hitKind = 2;
+      t.hitBy = a.id;
       return 0;
     }
     if (a.wading) dmg = Math.trunc((dmg * C.wadePct) / 100);
     if (this.heightAt(a.point) - this.heightAt(t.point) >= C.uphillCm) dmg = Math.trunc((dmg * C.uphillPct) / 100);
+    t.hitT = this.tickNo;
+    t.hitKind = 1;
+    t.hitBy = a.id;
     return Math.max(1, dmg);
   }
 
@@ -7496,7 +7566,7 @@ export class Units {
 
   /** Loses nerve (scaled by role; less for units sent to attack); breaks at 0. A chanting Truthsinger never does. */
   private shaken(u: Unit, n: number): void {
-    if (!this.combat2 || u.state !== ALIVE || u.type === CALLER || u.role === ROLE_WANDERER || u.routed) return;
+    if (!this.combat2 || !COMBAT2.nerveOn || u.state !== ALIVE || u.type === CALLER || u.role === ROLE_WANDERER || u.routed) return;
     if (u.role === ROLE_SINGER && u.chant) return;
     let pct = COMBAT2.dropPct[u.role] ?? 100;
     if (u.order === ORDER_ATTACK && !u.auto) pct = Math.trunc((pct * COMBAT2.orderedPct) / 100);
@@ -7734,7 +7804,7 @@ export class Units {
         continue;
       }
       if (u.tranceT) this.tranceTick(u);
-      if (this.combat2 && (T + u.id) % 10 === 7) this.nerveTick(u);
+      if (this.combat2 && COMBAT2.nerveOn && (T + u.id) % 10 === 7) this.nerveTick(u);
       // Spell book batch 3: sickness and panic.
       if ((u.sickT > T || u.fearT > T) && this.curseTick(u)) continue;
       if (u.listen) {
@@ -7800,6 +7870,16 @@ export class Units {
         // Kin not ordered to fight run from enemy warriors close by (not those on your orders: moving, working).
         if (u.order === ORDER_ACT || u.order === ORDER_TRAIN || u.order === ORDER_MOVE || (this.ordered(u) && u.self === 0)) continue;
         // (Not from Truthsingers: Kin stop to hear them.)
+        if (this.combat2) {
+          // Step 25b (COMBAT2): Kin stand and fight the enemies that come near (Truthsingers are listened to).
+          const near = this.nearestEnemy(u, u.p, fleeR);
+          const f = near && near.role !== ROLE_SINGER ? this.pairEnemy(u, fleeR, null) ?? near : undefined;
+          if (f && f.role !== ROLE_SINGER) {
+            this.autoFight(u, f);
+            this.pairs.set(f.id, (this.pairs.get(f.id) ?? 0) + 1);
+          }
+          continue;
+        }
         const f = this.nearestEnemy(u, u.p, fleeR, true);
         if (f && f.role !== ROLE_SINGER) this.flee(u, f.p);
       }
@@ -7863,7 +7943,7 @@ export class Units {
       mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.douse); mix(u.knock); mix(u.fallCm); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
       mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.sickT); mix(u.fearT); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
       mix(u.vessel); mix(u.vSeat); mix(u.board); mix(u.craft); mix(u.craftT);
-      mix(u.nerve); mix(u.routed ? 1 : 0);
+      mix(u.nerve); mix(u.routed ? 1 : 0); mix(u.hitT); mix(u.hitKind); mix(u.hitBy); mix(u.atSide);
     }
     mix(this.combat2 ? 1 : 0);
     this.vessels.checksum(mix);

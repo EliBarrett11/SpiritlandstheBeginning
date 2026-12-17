@@ -3,6 +3,28 @@
 Newest entry at the top.
 
 ---
+## Step 25b: the Combat Arena's proposed rules follow Elliott's 12 answers (2026-12-17, cloud)
+
+**Built** (Elliott's answers on the combat design page; still the arena's "Proposed rules" only, the real game is unchanged)
+- **Up to four on one enemy, one on each side** (front, right, back, left): each melee attacker takes a free side of its enemy and walks round to it; units pick enemies nobody is fighting yet first, then the least swarmed, then the nearest (`COMBAT2.pairMax` 4, `Unit.atSide`).
+- **No nerve, no routs**: everyone fights to the death (`COMBAT2.nerveOn` false; the numbers stay for a later look). **Kin stand and fight**: hit by a warrior they hit back, and they take on enemies that come within 8 m instead of running (only spells make units run).
+- **No high-ground bonus** in melee. **Even faster fights**: melee Kin 10, Shieldbearer 26, Shade 18, Emberthrower swipe 8, Truthsinger 5; fireballs 26 direct, splash 8. 8 Shieldbearers v 8 now ends in about 19 s.
+- **Hit feedback** (no gore): a landed blow jolts the body about 8 cm away from the striker (gone in 0.2 s), kicks up a little dust and throws a few dark blood flecks that lie as a small mark for about 6 s; a shield block throws pale chips off the shield. Drawn from the rules' new `hitT` / `hitKind` / `hitBy` (set only under the proposed rules), through the Kin effects (`blood`, `spark` bits).
+- Kept: side +50% and back x2 (never blocked), the shield blocks 1 front blow in 3, the Shade's first strike x3 from disguise, half damage wading, friendly fire. No finishers (later, with the animation step).
+
+**Tests**: test/arena25.test.ts updated (to the death: no routs; up to four on one; blocks and flank blows; Kin stand and fight a Shieldbearer; replays exactly). Full CI=1 npm test: 434 passed. Not looked at on a GPU here: please check the hit feedback and F3 in a big arena fight.
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 5 |
+| Coding | 25 |
+| Tests/checks | 10 |
+| Fixing | 0 |
+| Total | 40 |
+
+Wasted time: none.
+
+---
 ## Step 25: the Combat Arena, with the combat design page's proposed rules (2026-12-17, cloud)
 
 **Built** (Elliott: "perfecting the game's unit combat"; step 1 was the design page https://claude.ai/artifact/17jkb7afV41nMFge7bmrrK, step 2 is this tool; his 12 choices on the page are not answered yet, so it runs on my defaults)

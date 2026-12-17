@@ -319,11 +319,15 @@ export const COMBAT = {
  */
 export const COMBAT2 = {
   /** Faster fights: a melee blow's damage by role (Kin, Shieldbearer, Emberthrower, Truthsinger, Shade, Wanderer). */
-  meleeDmg: [8, 20, 6, 4, 14, 5] as readonly number[],
+  meleeDmg: [10, 26, 8, 5, 18, 6] as readonly number[],
+  /** Fireballs: a direct hit and the splash's most (even faster fights, Elliott). */
+  ballDmg: 26,
+  ballSplash: 8,
   /** The shield takes this per cent off fireballs from the front. */
   shieldPct: 60,
-  /** Pairing: at most this many melee attackers choose the same enemy (the rest find another). */
-  pairMax: 2,
+  /** Pairing (Elliott 2026-12-17: chaotic battles): up to pairMax melee attackers on one enemy, one on each side (front,
+   *  right, back, left); the rest find another, enemies nobody is fighting yet first. */
+  pairMax: 4,
   /** A blow from the side (more than 60 degrees off the target's facing) and from behind (more than 120). */
   sidePct: 150,
   backPct: 200,
@@ -333,8 +337,10 @@ export const COMBAT2 = {
   shadeFirstPct: 300,
   /** Fighting while wading (melee and fireballs). */
   wadePct: 50,
-  /** Melee from at least uphillCm higher. */
-  uphillPct: 120,
+  /** No high-ground bonus in melee (Elliott). Nerve and routs are off too (units fight to the death; only spells make
+   *  them run); the nerve numbers below stay for a later look (nerveOn). */
+  nerveOn: false,
+  uphillPct: 100,
   uphillCm: 100,
   /** Nerve (0..100). Losses: a friend dying within friendCm, outnumbered 2 to 1 within nearCm (a second), hit from
    *  behind, its own Spiritcaller dying. Gains a second: no enemy within nearCm, its Spiritcaller within callerCm, on

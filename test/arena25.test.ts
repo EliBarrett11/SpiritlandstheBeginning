@@ -43,7 +43,7 @@ function battle(seed: number, on: boolean, a: [number, number], b: [number, numb
 }
 
 describe('Combat Arena rules (step 25)', () => {
-  it('off by default; on, a Shieldbearer battle ends with routs and flank blows, and replays exactly', () => {
+  it('off by default; on, Shieldbearers fight to the death (up to four on one, side and back blows, blocks) and replay exactly', () => {
     expect(new World(3).units.combat2).toBe(false);
     let worstPair = 0;
     const r1 = battle(3, true, [ROLE_SHIELD, 10], [ROLE_SHIELD, 10], 900, (w) => {
@@ -54,15 +54,32 @@ describe('Combat Arena rules (step 25)', () => {
     const r2 = battle(3, true, [ROLE_SHIELD, 10], [ROLE_SHIELD, 10], 900);
     expect(r2.sums).toEqual(r1.sums);
     const s = r1.w.units.arenaStats;
-    expect(s.routs).toBeGreaterThan(0);
+    expect(s.routs).toBe(0);
     expect(s.flanks + s.backstabs).toBeGreaterThan(0);
     expect(s.blocks).toBeGreaterThan(0);
-    // Pairs: hardly ever more than two chose the same enemy (a third only for a tick before it moves on).
-    expect(worstPair).toBeLessThanOrEqual(COMBAT2.pairMax + 2);
-    // A side wins (the other dead or running).
-    const a = live(r1.w, 0).filter((u) => !u.routed).length, b = live(r1.w, 1).filter((u) => !u.routed).length;
+    expect(worstPair).toBeLessThanOrEqual(COMBAT2.pairMax + 1);
+    // To the death: one side is gone, nobody ran.
+    const a = live(r1.w, 0).length, b = live(r1.w, 1).length;
     expect(a === 0 || b === 0).toBe(true);
+    expect(r1.w.units.list.some((u) => u.routed)).toBe(false);
   }, 120000);
+
+  it('Kin stand and fight a Shieldbearer instead of running', () => {
+    const w = new World(4);
+    w.issue({ kind: 'combatRules', on: true });
+    w.issue({ kind: 'spawnArmy', village: 0, role: 0, count: 4, at: at(w, 0, 40, -3) });
+    w.issue({ kind: 'spawnArmy', village: 1, role: ROLE_SHIELD, count: 1, at: at(w, 0, 40, 3) });
+    w.step();
+    const sb = live(w, 1, ROLE_SHIELD)[0];
+    w.issue({ kind: 'attack', ids: [sb.id], unit: live(w, 0, 0)[0].id, building: 0 });
+    let fought = 0;
+    for (let t = 0; t < 150; t++) {
+      w.step();
+      fought = Math.max(fought, live(w, 0, 0).filter((u) => u.order === ORDER_ATTACK).length);
+    }
+    expect(fought).toBeGreaterThanOrEqual(2);
+    expect(live(w, 0, 0).some((u) => u.act === 7)).toBe(false);
+  }, 60000);
 
   it('the old rules are untouched when off', () => {
     const r = battle(3, false, [ROLE_SHIELD, 6], [ROLE_SHIELD, 6], 300);

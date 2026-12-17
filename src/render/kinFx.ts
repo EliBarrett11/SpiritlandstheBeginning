@@ -11,7 +11,7 @@
 import * as THREE from 'three/webgpu';
 import { R } from './terrainMath';
 
-export type FxKind = 'chip' | 'dust' | 'dirt' | 'drop' | 'bubble' | 'puff' | 'needle' | 'leaf';
+export type FxKind = 'chip' | 'dust' | 'dirt' | 'drop' | 'bubble' | 'puff' | 'needle' | 'leaf' | 'blood' | 'spark';
 
 interface Bit {
   p: THREE.Vector3;
@@ -26,6 +26,8 @@ interface Bit {
   col: THREE.Color;
   /** Bubbles stop at the surface. */
   float: boolean;
+  /** Step 25b: blood stays a few seconds as a small dark mark where it lands. */
+  stain?: boolean;
 }
 
 interface Ripple {
@@ -49,6 +51,9 @@ const COLS: Record<FxKind, number> = {
   // Step 9a: a tree falling (pine needles, birch leaves).
   needle: 0x47512b,
   leaf: 0x7c8636,
+  // Step 25b: hit feedback (dark blood flecks, no gore; pale stone and wood chips off a blocked blow).
+  blood: 0x4a0b08,
+  spark: 0xd9ccb0,
 };
 
 export class KinFx {
@@ -131,6 +136,22 @@ export class KinFx {
           b.drag = 2.6;
           b.col.offsetHSL(0, 0, (Math.random() - 0.5) * 0.1);
           break;
+        case 'blood':
+          // A few dark flecks thrown off the hit, falling to lie as a small mark for a few seconds.
+          b.v.addScaledVector(up, 0.4 + Math.random() * 0.8);
+          b.size = 0.008 + Math.random() * 0.01;
+          b.life = 1.2;
+          b.drag = 0.6;
+          b.stain = true;
+          b.col.offsetHSL(0, 0, (Math.random() - 0.5) * 0.04);
+          break;
+        case 'spark':
+          // Chips off a shield: quick and light.
+          b.v.addScaledVector(up, 0.6 + Math.random() * 0.8);
+          b.size = 0.006 + Math.random() * 0.008;
+          b.life = 0.45 + Math.random() * 0.25;
+          b.drag = 0.8;
+          break;
         case 'bubble':
           b.v.multiplyScalar(0.2).addScaledVector(up, 0.5 + Math.random() * 0.5);
           b.size = 0.012 + Math.random() * 0.02;
@@ -173,6 +194,14 @@ export class KinFx {
           b.v.multiplyScalar(0.2);
           // Droplets end where they hit the water; chips lie a moment then go.
           if (b.col.getHex() === COLS.drop) b.t = b.life;
+          // Blood lies flat as a small mark, spreading a little, and fades after about 6 s.
+          if (b.stain) {
+            b.stain = false;
+            b.v.set(0, 0, 0);
+            b.g = 0;
+            b.grow = 0.01;
+            b.life = b.t + 6;
+          }
         }
       }
       const fade = 1 - Math.max(0, (b.t - b.life * 0.6) / (b.life * 0.4));
