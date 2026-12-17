@@ -3,6 +3,29 @@
 Newest entry at the top.
 
 ---
+## Step 27c: Ember Rain covers three Huts, and her own whirl-and-slam cast (2026-12-17, cloud)
+
+**Built** (Elliott: Ember Rain should cover 3 buildings standing close together; every spell gets its own cast animation, made with the spell)
+- **Size, measured on real villages** (seeds 1-3, six-Hut start): a Hut is about 5.2-6.7 m across its footprint radius and close Huts stand 15-20 m apart (centre to centre, typically 17 m), so three close Huts sit on a triangle about 10 m from its middle. Ember Rain's circle is now **24 m across** (`LAND.embers.radiusCm` 1200, was 600). The storm scales with it: up to 320 embers a second (was 140), 26 small ground fires (was 14), thicker smoke (20 a second). Damage, burn and panic are unchanged.
+- **Her own cast, `spirit-ember`** (1.5 s, made in the people repo by `tools/spells/ember.mjs` on the MetaHuman rig, merged in by `npm run people`): she swings the staff up and whirls it 1.25 times round over her head like a lasso, the staff pointing out from the ring (the elbow turns with it, so the forearm never twists), looking up at the sky with her chest open, her left arm out for balance; the staff comes upright in front of her, her left hand takes it under the right, and she drives its foot into the ground at 0.93 s, hips dropping and knees bending over planted feet, head down; she holds a moment and rises. The clip carries its own staff grip. Wrists stay within 62 degrees of straight all through (the idle itself sits at 30-50).
+- **Effects follow the staff**: the whirl now sheds sparks and flame from the staff head itself, so the ring of fire is drawn by the staff as it sweeps round; the slam's flash and ember ring burst where the staff's foot strikes, just in front of her.
+- Workshop: Wide view pulls back further for the bigger circle.
+
+**Tests**: 442 of 443 passed in the full run; `vision14c` (a timing test) failed only while the load-check browser was loading the CPU and passes alone. New: Ember Rain plays `spirit-ember` with its own staff grip and the slam at 0.93 s (`test/spiritcallerU10.test.ts`); `test/emberRain.test.ts` expects the 24 m circle.
+
+**Perf**: no GPU here; nothing new per frame beyond a few more particles while it rains. Elliott checks with F3 live.
+
+**Shots**: none (Elliott checks live). Load check on the software GPU: workshop loads, Ember Rain casts and rains, no errors.
+
+**Notes for Elliott**: watch her cast at Slow in the workshop. Every spell from now on gets its own clip the same way (Sky Spear still borrows the lift; it can get its own later).
+
+| Time (min) | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|---|
+| 27c | 10 | 30 | 8 | 12 | 15 | 75 |
+
+Wasted time: the first whirl had the palm facing the wrong way (wrist folded back 174 degrees); found by sweeping palm directions against the tool's wrist check.
+
+---
 ## Step 27b: Ember Rain in the Spell Workshop (2026-12-17, cloud)
 
 **Built** (the coordinator's Ember Rain design, approved by Elliott as is; same quality bar as Spirit Bolt and Sky Spear)

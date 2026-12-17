@@ -103,7 +103,7 @@ export const SPEAR_LOOK: LookValues = {
 };
 
 /** Ember Rain (coordinator's design, approved by Elliott 2026-12-17): she whirls her staff overhead and slams it down;
- *  a red glow spreads in the sky, embers and blobs of fire rain on a 12 m circle for 6 s, big clumps burst, small
+ *  a red glow spreads in the sky, embers and blobs of fire rain on a circle 24 m across (3 close Huts; Elliott 2026-12-17) for 6 s, big clumps burst, small
  *  fires spring up, a smoke column rises lit from below, a smouldering patch fades (src/render/emberFx.ts). */
 export const EMBER_LOOK: LookValues = {
   // Colours.
@@ -115,22 +115,22 @@ export const EMBER_LOOK: LookValues = {
   castSparks: 60, // sparks a second whirling round her
   slamRing: 48, // embers thrown out along the ground when she slams the staff down
   // The sky.
-  radius: 6, // m (the cast's warning; the storm uses the rules' radius)
+  radius: 12, // m (the cast's warning; the storm uses the rules' radius)
   skyHeight: 14, // m
   skyGlow: 0.9,
   light: 140, // warm light on the land
   haze: 0.9, // heat haze strength
   // The storm.
-  emberRate: 140, // embers a second at full
+  emberRate: 320, // embers a second at full
   blobShare: 0.2, // share that are fist-sized blobs
   fallSpeed: 9, // m/s
   emberWidth: 0.12, // m
   blobWidth: 0.34, // m
   streak: 0.18, // s of flight in each streak
   streakGlow: 2.4,
-  groundFires: 14, // small fires a storm leaves
+  groundFires: 26, // small fires a storm leaves
   fireLife: 7, // s they burn (the storm is 6 s)
-  smokeRate: 14, // smoke puffs a second in the column
+  smokeRate: 20, // smoke puffs a second in the column
   stormFor: 6, // s (the rules' storm length, for the patch)
   // Big clumps.
   clumpWidth: 0.6, // m

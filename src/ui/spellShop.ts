@@ -222,7 +222,7 @@ export class SpellShop {
     // target together; for Sky Spear centred nearer the target and farther back, to see the storm knot over it.
     const sky = this.spell === SPELL_SPEAR || this.spell === SPELL_EMBERS;
     const focus = sky ? C.clone().lerp(T, 0.65).normalize() : mid;
-    const alt = sky ? (this.wide ? 75 : 48) : this.wide ? 55 : 30;
+    const alt = this.spell === SPELL_EMBERS ? (this.wide ? 95 : 62) : sky ? (this.wide ? 75 : 48) : this.wide ? 55 : 30;
     this.h.setView(focus.toArray() as V3, side.clone().negate().toArray() as V3, alt);
   }
 

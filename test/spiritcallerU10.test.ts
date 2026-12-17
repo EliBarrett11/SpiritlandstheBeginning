@@ -48,4 +48,16 @@ describe('U10 Spiritcaller', () => {
     expect(c.prop.bone).toBe('hand_r');
     expect(c.prop.m).toHaveLength(16);
   });
+  // Step 27c: every spell gets its own cast. Ember Rain's: the staff whirled overhead, then slammed down.
+  it('Ember Rain plays her own whirl-and-slam clip, with its own staff grip and the slam at 0.93 s', () => {
+    for (const t of [0, 1, 2, 3]) expect(spiritClip(s({ act: 'cast-ember' }), t)).toBe('spirit-ember');
+    expect(WOMAN_ONLY_CLIPS.has('spirit-ember')).toBe(true);
+    if (!existsSync(f)) return;
+    const c = JSON.parse(readFileSync(f, 'utf8')).clips['spirit-ember'];
+    expect(c.frames / c.fps).toBeCloseTo(1.5, 1);
+    expect(c.loop).toBe(false);
+    expect(c.cue).toBeCloseTo(0.93, 2);
+    expect(c.prop.kind).toBe('staff');
+    expect(c.prop.m).toHaveLength(16);
+  });
 });

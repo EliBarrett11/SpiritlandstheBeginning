@@ -132,7 +132,7 @@ export const SPELLS: readonly SpellInfo[] = [
   { name: 'Sky Spear', cost: 250, max: 3, rangeCm: 3000, castTicks: 6, big: false, page: 2, ready: true, icon: -1, mark: 'ϟ',
     effect: 'Lightning from a storm knot she calls down strikes the person nearest the target (killing anyone but a Spiritcaller, who is left close to dead) and jumps on to up to three people near, hurting and stunning them; with no one there it badly damages and burns a building, or sets a tree alight.' },
   { name: 'Ember Rain', cost: 500, max: 1, rangeCm: 3000, castTicks: 10, big: true, page: 2, ready: true, icon: -1, mark: '☄',
-    effect: 'Fire rains on a circle 12 m across for 6 s: everyone standing in it catches fire, burns and runs in a panic (a Kin dies in about 3 s, a Shieldbearer in about 6); big clumps of fire knock people down; buildings and trees in it burn.' },
+    effect: 'Fire rains on a circle 24 m across (three Huts close together) for 6 s: everyone standing in it catches fire, burns and runs in a panic (a Kin dies in about 3 s, a Shieldbearer in about 6); big clumps of fire knock people down; buildings and trees in it burn.' },
   { name: 'Wasting Fever', cost: 300, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '☣',
     effect: 'Enemies within 8 m sicken: they lose health slowly until 60 s after the cast and pass it to their own people they stand beside. Mending Rain cures it.' },
   { name: 'Dread Howl', cost: 250, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '☠',
@@ -246,7 +246,7 @@ export const LAND = {
    * radiusCm sicken until ticks after the cast, losing dmg every everyTicks, and pass it to their own within
    * passCm. Dread Howl: enemies within radiusCm flee for ticks; each passes it once to one of theirs within passCm. */
   spear: { pickCm: 400, dmg: 270, chainN: 3, chainCm: 600, chainDmg: 75, hurtPct: 60 },
-  embers: { radiusCm: 600, lastTicks: 60, burnEvery: 2, burnDmg: 5, burnTicks: 20, panicTicks: 20, igniteAt: 10, everyTicks: 5, fallTicks: 8, hitCm: 150, dmg: 25, knockCm: 80, hurt: 40 },
+  embers: { radiusCm: 1200, lastTicks: 60, burnEvery: 2, burnDmg: 5, burnTicks: 20, panicTicks: 20, igniteAt: 10, everyTicks: 5, fallTicks: 8, hitCm: 150, dmg: 25, knockCm: 80, hurt: 40 },
   sick: { radiusCm: 800, ticks: 600, everyTicks: 20, dmg: 3, passCm: 200 },
   howl: { radiusCm: 1000, ticks: 120, passCm: 250 },
   /** Spell book batch 4. Call of Kin: Wanderers within radiusCm. Trance Song: enemies within radiusCm for ticks.

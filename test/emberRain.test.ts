@@ -1,5 +1,5 @@
 /**
- * Ember Rain (step 27b, the coordinator's design approved by Elliott): everyone in the 12 m circle catches fire and
+ * Ember Rain (step 27b, the coordinator's design approved by Elliott): everyone in the circle (24 m across, three close Huts) catches fire and
  * burns (a Kin in about 3 s, a Shieldbearer in about 6), panics for 2 s when it catches; buildings in it burn; people
  * outside are untouched.
  */
@@ -35,14 +35,14 @@ describe('Ember Rain (step 27b)', () => {
     expect(COMBAT.hp[0] / perS).toBeLessThan(3.5);
     expect(COMBAT.hp[1] / perS).toBeGreaterThan(5);
     expect(COMBAT.hp[1] / perS).toBeLessThan(7);
-    expect(E.radiusCm).toBe(600);
+    expect(E.radiusCm).toBe(1200);
     expect(E.lastTicks).toBe(60);
     expect(SPELLS[SPELL_EMBERS].castTicks).toBeLessThanOrEqual(10);
   });
 
   it('a Kin in the middle catches fire, panics and dies; people well outside are untouched', () => {
     const { w, me } = stage();
-    const T = spot(me, 14), far = spot(me, 26);
+    const T = spot(me, 14), far = spot(me, 40);
     w.issue({ kind: 'spawnAt', village: 1, target: T, count: 1, role: ROLE_KIN });
     w.issue({ kind: 'spawnAt', village: 1, target: far, count: 1, role: ROLE_SHIELD });
     w.step(); w.step();
