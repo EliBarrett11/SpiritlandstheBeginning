@@ -117,8 +117,8 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'A burning rock falls from the sky 2 s after the cast: a crater about 12 m across, buildings in it wrecked and those near badly damaged, people thrown and killed near the middle.' },
   { name: 'War Fever', cost: 200, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 5, ready: true, icon: -1, mark: '⚔',
     effect: 'Your people within 8 m of the target hit 50% harder and 30% faster for 30 s.' },
-  { name: 'Spirit Ward', cost: 250, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 5, ready: true, icon: -1, mark: '◯',
-    effect: 'A dome 10 m across for 20 s: enemy fireballs and spells cast at it from outside break on it.' },
+  { name: 'Spirit Ward', cost: 250, max: 2, rangeCm: 2500, castTicks: 9, big: false, page: 5, ready: true, icon: -1, mark: '◯',
+    effect: 'Up to 10 of your people within 5 m of the target (not the Spiritcaller) are warded for 30 s: half damage from weapons and fireballs, no spell can throw them, and enemy chants cannot sway them.' },
   { name: 'Mist Veil', cost: 150, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 5, ready: true, icon: -1, mark: '☁',
     effect: 'Your people within 6 m of the target (not the Spiritcaller) are hidden from enemies for 30 s, or until they attack.' },
   { name: 'Swift Wind', cost: 120, max: 3, rangeCm: 2500, castTicks: 10, big: false, page: 5, ready: true, icon: -1, mark: '»',
@@ -234,7 +234,10 @@ export const LAND = {
    * blows do dmgPct of their damage and come every ratePct of the time; Swift Wind's speed is speedPct; Mending Rain
    * heals everyone of yours in it to full over its time; Spirit Haven halves damage (keepPct). */
   fever: { radiusCm: 800, ticks: 300, dmgPct: 150, ratePct: 77 },
-  ward: { radiusCm: 500, ticks: 200 },
+  /** Step 30: Spirit Ward: up to `max` of her people nearest the target within radius (not her) carry a ward for
+   * `ticks`: weapons and fireballs do keepPct; no spell knockback or throw; deaf to an enemy chant. The ring on the
+   * ground lasts ringTicks. */
+  ward: { radiusCm: 500, ticks: 300, max: 10, keepPct: 50, ringTicks: 20 },
   veil: { radiusCm: 600, ticks: 300 },
   swift: { radiusCm: 800, ticks: 300, speedPct: 160 },
   mend: { radiusCm: 1000, ticks: 50 },
@@ -614,8 +617,8 @@ export class Spells {
    * target (sphere positions). Returns the morph (null if nothing would change).
    */
   land(spell: number, village: number, from: readonly number[], at: readonly number[]): Morph | null {
-    // Batch 2: an enemy's Spirit Ward over the target breaks the spell (cast from outside it); a Hush over the caster.
-    if (this.warded(village, from, at) || this.hushed(village, from)) {
+    // Batch 2: a Hush over the caster fizzles the spell.
+    if (this.hushed(village, from)) {
       this.broke(at);
       return null;
     }
@@ -669,8 +672,9 @@ export class Spells {
     const B = BLESS[spell];
     if (B) {
       const r = unitsCm(B.radiusCm), until = this.tick + B.ticks;
-      this.zones.push({ id: this.nextId++, spell, village, at: [at[0], at[1], at[2]], r, t0: this.tick, until });
-      if (spell === SPELL_FEVER || spell === SPELL_VEIL || spell === SPELL_SWIFT) this.host.bless(spell, village, at, r, until);
+      // (Step 30: a Spirit Ward lives on its people; its circle on the ground is only the landing's.)
+      this.zones.push({ id: this.nextId++, spell, village, at: [at[0], at[1], at[2]], r, t0: this.tick, until: spell === SPELL_WARD ? this.tick + LAND.ward.ringTicks : until });
+      if (spell === SPELL_FEVER || spell === SPELL_VEIL || spell === SPELL_SWIFT || spell === SPELL_WARD) this.host.bless(spell, village, at, r, until);
       return null;
     }
     const shape = Spells.shape(this.host.graph, (p) => this.host.heightAt(p), spell, from, at, this.nextId);
@@ -933,19 +937,13 @@ export class Spells {
     return false;
   }
 
-  /** Batch 2: whether another tribe's Spirit Ward covers `at` but not `from` (a cast or a fireball breaks on it). */
-  warded(village: number, from: readonly number[], at: readonly number[]): boolean {
-    for (const z of this.zones) if (z.spell === SPELL_WARD && z.village !== village && near(z.at, at, z.r) && !near(z.at, from, z.r)) return true;
-    return false;
-  }
-
   /** Batch 2: whether another tribe's Hush covers position p (a Spiritcaller there cannot cast). */
   hushed(village: number, p: readonly number[]): boolean {
     for (const z of this.zones) if (z.spell === SPELL_HUSH && z.village !== village && near(z.at, p, z.r)) return true;
     return false;
   }
 
-  /** Batch 2: a spell or fireball broke on a ward at `at` (the view flashes the dome). */
+  /** Batch 2: a spell fizzled under a Hush at `at` (the view flashes). */
   broke(at: readonly number[]): void {
     this.breaks.push({ at: [at[0], at[1], at[2]], tick: this.tick });
     if (this.breaks.length > 16) this.breaks.shift();

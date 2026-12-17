@@ -11,8 +11,8 @@
  */
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
-import { ALIVE, CALLER, DEAD, DROWNED, ORDER_ATTACK, ORDER_CAST, ROLE_EMBER, ROLE_KIN, ROLE_SHIELD, ROLE_WANDERER } from '../sim/units';
-import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_SPEAR, SPELL_WIND, SPELLS } from '../sim/spells';
+import { ALIVE, CALLER, DEAD, DROWNED, FLYING, ORDER_ATTACK, ORDER_CAST, ROLE_EMBER, ROLE_KIN, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
+import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_SPEAR, SPELL_WARD, SPELL_WIND, SPELLS } from '../sim/spells';
 import { T_FULL } from '../sim/wood';
 import { pointIndex, SPHERE_UNITS } from '../sim/cube';
 import { DESTROYED, HEALTH_FULL, HUT } from '../sim/buildings';
@@ -32,8 +32,8 @@ export interface SpellShopHooks {
 }
 
 /** What a spell can be cast at on the stage. */
-type Target = 'foes' | 'shield' | 'caller' | 'hut' | 'tree' | 'own' | 'wnear' | 'wfar' | 'wmix' | 'row' | 'crowd' | 'shore';
-const TARGET_NAME: Record<Target, string> = { foes: 'Enemy followers', shield: 'Enemy Shieldbearer', caller: 'Enemy Spiritcaller', hut: 'Enemy Hut', tree: 'A tree', own: 'Your own followers', wnear: 'Wanderers, near', wfar: 'Wanderers, far', wmix: 'Wanderers among enemies', row: 'A row of enemy Huts', crowd: 'An enemy crowd', shore: 'Enemies by the sea' };
+type Target = 'foes' | 'shield' | 'caller' | 'hut' | 'tree' | 'own' | 'wnear' | 'wfar' | 'wmix' | 'row' | 'crowd' | 'shore' | 'wember' | 'wbolt' | 'wwind' | 'wsong';
+const TARGET_NAME: Record<Target, string> = { foes: 'Enemy followers', shield: 'Enemy Shieldbearer', caller: 'Enemy Spiritcaller', hut: 'Enemy Hut', tree: 'A tree', own: 'Your own followers', wnear: 'Wanderers, near', wfar: 'Wanderers, far', wmix: 'Wanderers among enemies', row: 'A row of enemy Huts', crowd: 'An enemy crowd', shore: 'Enemies by the sea', wember: 'Yours vs Emberthrowers', wbolt: 'Yours vs a Spirit Bolt', wwind: 'Yours vs a Whirlwind', wsong: 'Yours vs a Truthsinger' };
 const TARGET_NOTE: Record<Target, string> = {
   foes: 'An enemy squad (3 Shieldbearers, 3 Kin, 2 Emberthrowers).',
   shield: 'Aimed square at one Shieldbearer of an enemy squad (3 Shieldbearers, 3 Kin, 2 Emberthrowers).',
@@ -47,12 +47,16 @@ const TARGET_NOTE: Record<Target, string> = {
   row: 'Cast in line with the rival Huts nearest her, so it runs through them (they are mended on Replay).',
   crowd: 'A packed enemy crowd (4 Shieldbearers, 6 Kin, 2 Emberthrowers).',
   shore: 'Enemy Kin and Shieldbearers on high ground near the sea, cast toward the water.',
+  wember: 'Your band (5 Shieldbearers, 3 Kin) warded, then three enemy Emberthrowers 14 m off open fire on them.',
+  wbolt: 'Your band warded, then the rival Spiritcaller, 24 m to the side, casts a Spirit Bolt into them.',
+  wwind: 'Your band warded, then the rival Spiritcaller, 24 m to the side, sends a Whirlwind through them.',
+  wsong: 'Your band warded, then two enemy Truthsingers 5 m off start to chant at them.',
 };
 /** The spells in the workshop so far, and the targets each is tried on. */
-const SHOP_SPELLS = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND];
+const SHOP_SPELLS = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD];
 /** Her distance from the target (m). */
 const CASTER_M = 25;
-const TARGETS: Record<number, Target[]> = { [SPELL_BOLT]: ['foes', 'hut', 'own'], [SPELL_SPEAR]: ['shield', 'caller', 'hut', 'tree', 'own'], [SPELL_EMBERS]: ['foes', 'hut', 'tree', 'own'], [SPELL_CALL]: ['wnear', 'wfar', 'wmix'], [SPELL_WIND]: ['row', 'crowd', 'shore'] };
+const TARGETS: Record<number, Target[]> = { [SPELL_BOLT]: ['foes', 'hut', 'own'], [SPELL_SPEAR]: ['shield', 'caller', 'hut', 'tree', 'own'], [SPELL_EMBERS]: ['foes', 'hut', 'tree', 'own'], [SPELL_CALL]: ['wnear', 'wfar', 'wmix'], [SPELL_WIND]: ['row', 'crowd', 'shore'], [SPELL_WARD]: ['wember', 'wbolt', 'wwind', 'wsong'] };
 /** Her distance from the target for a target that sets its own (m). */
 const CASTER_AT: Partial<Record<Target, number>> = { wfar: 58, wmix: 40 };
 const toSphere = (d: readonly number[]): V3 => {
@@ -93,6 +97,14 @@ export class SpellShop {
   private readonly rM: number;
   private stopAt = -1;
   private recastAt = -100;
+  /** Step 30 (Spirit Ward): the rival Spiritcaller who strikes at the warded band (-1 none), where she stands, whether
+   * the attack was sent, who of the band were thrown, and how many were warded. */
+  private strikerId = -1;
+  private strikerSpot: V3 = [0, 0, 0];
+  private struck = false;
+  private readonly thrown = new Set<number>();
+  private wardedN = 0;
+  private ownIds: number[] = [];
 
   constructor(private readonly h: SpellShopHooks, planetRadiusM: number) {
     this.rM = planetRadiusM;
@@ -202,6 +214,10 @@ export class SpellShop {
     this.hutId = -1;
     this.rivalId = -1;
     this.treeId = -1;
+    this.strikerId = -1;
+    this.struck = false;
+    this.thrown.clear();
+    this.wardedN = 0;
     const stand = unit(this.h.stand), rival = unit(this.h.rival);
     // People targets stand 20 m on the far side of her stand from the rival village (clear of its Kin).
     let T = along(stand, rival, -20, this.rM);
@@ -283,6 +299,27 @@ export class SpellShop {
     } else if (this.aimAt === 'own') {
       spawn(0, 4, ROLE_SHIELD);
       spawn(0, 2, ROLE_EMBER);
+    } else if (this.aimAt === 'wember' || this.aimAt === 'wbolt' || this.aimAt === 'wwind' || this.aimAt === 'wsong') {
+      // Spirit Ward: her band, warded; then the enemy strikes at them (update(), once the ward is on).
+      spawn(0, 5, ROLE_SHIELD);
+      spawn(0, 3, ROLE_KIN);
+      const toStand = stand.clone().sub(T.clone().multiplyScalar(T.dot(stand))).normalize();
+      const perp = new THREE.Vector3().crossVectors(T, toStand).normalize();
+      const sideAt = T.clone().multiplyScalar(Math.cos(24 / this.rM)).addScaledVector(perp, Math.sin(24 / this.rM)).normalize();
+      if (this.aimAt === 'wember') W.issue({ kind: 'spawnAt', village: 1, target: toSphere(along(T, stand, 14, this.rM).toArray()), count: 3, role: ROLE_EMBER });
+      if (this.aimAt === 'wsong') W.issue({ kind: 'spawnAt', village: 1, target: toSphere(along(T, stand, 5, this.rM).toArray()), count: 2, role: ROLE_SINGER });
+      if (this.aimAt === 'wbolt' || this.aimAt === 'wwind') {
+        const her = this.caller(1);
+        if (her) {
+          this.strikerId = her.id;
+          this.strikerSpot = toSphere(sideAt.toArray());
+          W.issue({ kind: 'spellTest', village: 1, on: true });
+          W.issue({ kind: 'stop', ids: [her.id] });
+          W.issue({ kind: 'warp', ids: [her.id], target: this.strikerSpot });
+          W.issue({ kind: 'heal', ids: [her.id] });
+          W.issue({ kind: 'holdGround', ids: [her.id], on: true });
+        }
+      }
     }
     this.t0 = W.tick;
     this.castAt = -1;
@@ -303,8 +340,8 @@ export class SpellShop {
     // Centred on the stage and side-on to the throw (looking along -side), back far enough to see her and the
     // target together; for Sky Spear centred nearer the target and farther back, to see the storm knot over it.
     const sky = this.spell === SPELL_SPEAR || this.spell === SPELL_EMBERS;
-    const focus = this.spell === SPELL_WIND ? C.clone().lerp(T, 1.5).normalize() : sky ? C.clone().lerp(T, 0.65).normalize() : this.spell === SPELL_CALL ? C.clone().lerp(T, 0.6).normalize() : mid;
-    const alt = this.spell === SPELL_WIND ? (this.wide ? 110 : 70) : this.spell === SPELL_CALL ? (this.aimAt === 'wnear' ? (this.wide ? 55 : 34) : this.aimAt === 'wfar' ? (this.wide ? 110 : 75) : this.wide ? 85 : 55) : this.spell === SPELL_EMBERS ? (this.wide ? 95 : 62) : sky ? (this.wide ? 75 : 48) : this.wide ? 55 : 30;
+    const focus = this.spell === SPELL_WARD ? C.clone().lerp(T, 0.8).normalize() : this.spell === SPELL_WIND ? C.clone().lerp(T, 1.5).normalize() : sky ? C.clone().lerp(T, 0.65).normalize() : this.spell === SPELL_CALL ? C.clone().lerp(T, 0.6).normalize() : mid;
+    const alt = this.spell === SPELL_WARD ? (this.wide ? 70 : this.aimAt === 'wwind' || this.aimAt === 'wbolt' ? 46 : 36) : this.spell === SPELL_WIND ? (this.wide ? 110 : 70) : this.spell === SPELL_CALL ? (this.aimAt === 'wnear' ? (this.wide ? 55 : 34) : this.aimAt === 'wfar' ? (this.wide ? 110 : 75) : this.wide ? 85 : 55) : this.spell === SPELL_EMBERS ? (this.wide ? 95 : 62) : sky ? (this.wide ? 75 : 48) : this.wide ? 55 : 30;
     this.h.setView(focus.toArray() as V3, side.clone().negate().toArray() as V3, alt);
   }
 
@@ -320,8 +357,13 @@ export class SpellShop {
       this.stageIds = W.units.list.filter((u) => u.id > this.maxIdBefore && u.type !== CALLER).map((u) => u.id);
       // They stand where they were put (no running at her before the bolt lands).
       if (this.stageIds.length) W.issue({ kind: 'holdGround', ids: this.stageIds, on: true });
+      // Spirit Ward: her band closes up on the spot first (the ward takes the 10 nearest within 5 m).
+      if (this.spell === SPELL_WARD) {
+        const band = W.units.list.filter((u) => this.stageIds.includes(u.id) && u.village === 0).map((u) => u.id);
+        if (band.length) W.issue({ kind: 'moveUnits', ids: band, target: this.target });
+      }
     }
-    if (dt >= 3 && this.castAt < 0) {
+    if (dt >= (this.spell === SPELL_WARD ? 30 : 3) && this.castAt < 0) {
       // No Hut left to aim at: the village was restocked last time; take its nearest Hut now.
       if ((this.aimAt === 'hut') && this.hutId < 0) {
         const hut = this.nearestHut();
@@ -367,6 +409,7 @@ export class SpellShop {
     }
     if (this.landed < 0) return;
     const since = W.tick - this.landed;
+    if (this.spell === SPELL_WARD) this.wardPlay(since);
     // She stays where she is: no running off to fight the stage people after the cast.
     const me = this.caller(0);
     if (me && me.order === ORDER_ATTACK && W.tick - this.stopAt >= 5) {
@@ -374,8 +417,32 @@ export class SpellShop {
       W.issue({ kind: 'stop', ids: [me.id] });
     }
     // The bolt flies on after her cast ends: report once it has hit and the thrown have come down.
-    if (since >= 40 && !this.result) this.report();
-    if (this.auto && since >= 70) this.replay();
+    const late = this.spell === SPELL_WARD ? 120 : 40;
+    if (since >= late && !this.result) this.report();
+    if (this.auto && since >= (this.spell === SPELL_WARD ? 340 : 70)) this.replay();
+  }
+
+  /** Step 30: once her ward is on, the enemy strikes at her band (Emberthrowers open fire, the rival Spiritcaller casts
+   * a Bolt or a Whirlwind into them, Truthsingers chant); who of the band is thrown is noted for the report. */
+  private wardPlay(since: number): void {
+    const W = this.h.world;
+    const mine = W.units.list.filter((u) => this.stageIds.includes(u.id) && u.village === 0);
+    for (const u of mine) if (u.state === FLYING) this.thrown.add(u.id);
+    if (since < 3 || this.struck) return;
+    this.struck = true;
+    this.wardedN = mine.filter((u) => u.wardT > W.tick).length;
+    this.ownIds = mine.map((u) => u.id);
+    const alive = mine.filter((u) => u.state === ALIVE);
+    const foes = W.units.list.filter((u) => this.stageIds.includes(u.id) && u.village === 1);
+    if (this.aimAt === 'wember') foes.forEach((f, i) => alive.length && W.issue({ kind: 'attack', ids: [f.id], unit: alive[i % alive.length].id }));
+    if (this.aimAt === 'wsong') W.issue({ kind: 'chant', ids: foes.map((f) => f.id) });
+    if (this.strikerId >= 0 && alive.length) {
+      const c: V3 = toSphere(alive.reduce((m, u) => [m[0] + u.p[0], m[1] + u.p[1], m[2] + u.p[2]], [0, 0, 0]));
+      // The Whirlwind forms 6 m short of them and runs on through them, away from both casters.
+      const at = this.aimAt === 'wwind' ? toSphere(along(unit(c), unit(this.strikerSpot), 6, this.rM).toArray()) : c;
+      W.issue({ kind: 'stop', ids: [this.strikerId] });
+      W.issue({ kind: 'cast', id: this.strikerId, spell: this.aimAt === 'wwind' ? SPELL_WIND : SPELL_BOLT, target: at });
+    }
   }
 
   /** The last cast's result in words (hurt, killed, the Hut's health). */
@@ -404,6 +471,16 @@ export class SpellShop {
         const near = this.rivalHuts().filter((x) => x.d * this.rM < 45).map((x) => W.buildings.list.find((b) => b.id === x.id)!);
         parts.push(`Huts: ${near.map((b) => (b.state === DESTROYED ? 'wrecked' : `${Math.round((b.health * 100) / HEALTH_FULL)}%`)).join(', ')}`);
       }
+    }
+    if (this.spell === SPELL_WARD) {
+      const mine = W.units.list.filter((u) => this.ownIds.includes(u.id) && u.village === 0);
+      const lost = W.units.list.filter((u) => this.ownIds.includes(u.id) && u.village !== 0).length;
+      let taken = 0;
+      for (const u of mine) taken += Math.max(0, (this.before.get(u.id) ?? u.hp) - (u.state === DEAD ? 0 : u.hp));
+      parts.length = 0;
+      parts.push(`${this.wardedN} of ${this.ownIds.length} warded`, `${taken} damage taken (half from weapons)`, `${mine.filter((u) => u.state === DEAD).length} killed`);
+      if (this.aimAt === 'wbolt' || this.aimAt === 'wwind') parts.push(this.thrown.size ? `${this.thrown.size} thrown` : 'none thrown');
+      if (this.aimAt === 'wsong') parts.push(lost ? `${lost} won over` : `none won over (${mine.filter((u) => u.listen).length} sitting to listen)`);
     }
     if (this.spell === SPELL_CALL) {
       const ids = [...this.before.keys()];

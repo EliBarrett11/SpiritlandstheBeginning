@@ -3,6 +3,27 @@
 Newest entry at the top.
 
 ---
+## Step 30: Spirit Ward in the Spell Workshop (2026-12-17, cloud)
+
+**Built** (the coordinator's design, approved by Elliott as is)
+- **Rules** (`LAND.ward`, `src/sim/spells.ts`; `Units.ward`, `hurtUnit`, `knock`, the chant in `src/sim/units.ts`): the ward now lives on people, not as a dome. Up to **10** of her people nearest the target within 5 m (a circle 10 m across) are warded for **30 s** (`Unit.wardT`, in the checksum). Never the Spiritcaller herself, never enemies, never phantoms. Warded people take **half damage from weapons and fireballs** (spell damage is full), **no spell can knock or throw them** (Spirit Bolt, Whirlwind, Earthshake, Sky Spear, Ember Rain stones, Falling Star, Rushing Tide all stop at the ward; a Whirlwind no longer drags them in), and **an enemy Truthsinger's chant can't sway them** (anyone already sitting to listen gets up). A shove from a weapon still knocks them back. Cast 0.9 s (was 1.5 s). The old dome that broke enemy spells and fireballs cast from outside it is gone. Every hit on a ward is noted (`Units.wardHits`, view only) for the ripple.
+- **Her own cast, `spirit-ward`** (1.15 s, `tools/spells/ward.mjs` in the people repo): she lifts her staff crosswise above her head in both hands (her left hand on the shaft toward the stone), holds it a breath, then lets go with her left and sweeps the staff down and out in a wide arc (up and out to her right, then forward and down), the stone pointed at the target at 0.6 s, her free hand opening out to her side. Wrists within 77 degrees of straight. The bead glows pale cyan-white as she lifts it; threads of light spill from it along the arc; a soft flash as it points.
+- **The look** (`src/render/wardFx.ts`, `WARD_LOOK`): a shimmer of pale light races from her staff to the target in a low arc; a soft pulse of light and a ring of light spreading over the ground (10 m across). Round each warded person five glowing marks of her tribe (code-drawn, original: Bison horns, Lion sun-mane, Serpent coil, Owl eyes) rise from the ground, spin once round them and fold upward over their head, and the bubble forms: a close-fitting shell of faint rippling spirit light (one instanced sphere: a soft cyan fresnel rim, noise shimmer with her tribe's colour running through it, a slow breathing ripple), bright as it forms, then subtle with slow drifting motes. A hit lights a bright **hexagonal ripple** running out from where the blow or spell landed, with a white heart, a spray of sparks (the attack fizzling off it) and a small flash of light. In its last 4 s it flickers, faster toward the end. At the end it **cracks like thin ice** (bright crack lines, then the pieces go) and dissolves into falling motes.
+- **Workshop targets** (your band of 5 Shieldbearers and 3 Kin, warded; once the ward is on the enemy strikes): three enemy Emberthrowers 14 m off open fire; the rival Spiritcaller 24 m to the side casts a Spirit Bolt into them; or sends a Whirlwind through them; or two enemy Truthsingers start to chant at them. The result line (8 s after) says how many were warded, the damage taken, the killed, and (as fits) how many were thrown or won over.
+
+**Tests**: new `test/spiritWard30.test.ts` (10 nearest of 14 warded for 30 s, never her or the enemy; weapons half, spells full, hits noted; a spell can't knock them but a weapon can; a rival Spirit Bolt hurts but doesn't fling a warded Shieldbearer; a chant can't sway them and a listener gets up). `test/spellbook2.test.ts` loses the two old dome tests. Full run: 451 of 454 passed; the three rules-speed tests (`tick10a`, `tick10b`, `tick12a`, 4 ms a tick) fail on this cloud machine today, alone too, and fail the same at the step 29 commit (not a regression; they pass on a normal CPU).
+
+**Perf**: no GPU here. One instanced sphere draw for all bubbles (up to 64) and one instanced quad draw for the rising marks, plus particles; the meshes hide when nothing is warded. Elliott checks with F3 live.
+
+**Shots**: none (Elliott checks live). Load check on the software GPU, stepping the rules: "Yours vs Emberthrowers": the ward landed (the ground ring and the bubbles showed), the Emberthrowers' fireballs rippled on the wards (9 hits in the first seconds); "Yours vs a Spirit Bolt": the band closed up, 7 of 8 were warded, the rival's bolt hurt them (279 in all) and threw none; no errors. (`__game.magicLive().ward` gives the warded count and hits.)
+
+| Time (min) | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|---|
+| 30 | 15 | 60 | 10 | 15 | 5 | 105 |
+
+Wasted time: nothing much; the rules-speed tests needed a run at the old commit to show they fail there too.
+
+---
 ## Step 29: Whirlwind in the Spell Workshop (2026-12-17, cloud)
 
 **Built** (the coordinator's design with Elliott's changes: it travels a fair way, weakening as it goes, so lucky drift can wreck several buildings; it goes generally the way it was cast, fairly random, but never backwards or far to either side; no homing on crowds)

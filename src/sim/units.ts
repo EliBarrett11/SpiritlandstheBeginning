@@ -47,7 +47,7 @@ import { BUILD, COMBAT, COMBAT2, ECONOMY, FORMATION, PATHING, WAR } from './econ
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
-import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELLS, Spells } from './spells';
+import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, Spells } from './spells';
 import { WOODPILE, isKinBuilt, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT } from './buildings';
 import { BALLOON, BOAT, THEN_ASHORE, THEN_LAND, THEN_LAUNCH, THEN_NONE, VESSEL, Vessels, type Vessel } from './vessels';
 
@@ -642,6 +642,9 @@ export interface Unit {
   feverT: number;
   swiftT: number;
   veilT: number;
+  /** Step 30: the tick this one's Spirit Ward wears off (0: none): half damage from weapons and fireballs, no spell
+   * knockback or throws, deaf to an enemy chant. */
+  wardT: number;
   /** Spell book batch 3: the tick Wasting Fever and Dread Howl wear off (0: none); whether this one can still pass
    * the panic on (once), and where it runs from. */
   sickT: number;
@@ -1307,13 +1310,16 @@ export class Units {
   readonly swarms: { id: number; village: number; at: V; t0: number; until: number }[] = [];
   /** Whirlwinds: at `p`, moving along `dir` (a tangent, length Q) until tick `until`. */
   readonly winds: Wind[] = [];
+  /** Step 30: hits on Spirit Wards (the warded one, where the blow or spell came from, when; spell: a throw it
+   * stopped), for the view's ripple. Not rules: the newest 32. */
+  readonly wardHits: { id: number; from: V; tick: number; spell: boolean }[] = [];
   private magicId = 1;
 
   /** A cast of one of the three lands. */
   private magic(u: Unit): void {
     const at: V = [u.castAt[0], u.castAt[1], u.castAt[2]];
-    // Spell book batch 2: an enemy Spirit Ward over the target breaks it; a Hush over her fizzles it.
-    if (this.spells.warded(u.village, u.p, at) || this.spells.hushed(u.village, u.p)) {
+    // Spell book batch 2: a Hush over her fizzles it.
+    if (this.spells.hushed(u.village, u.p)) {
       this.spells.broke(at);
       return;
     }
@@ -1450,8 +1456,8 @@ export class Units {
         u.stateT = M.flyTicks;
         u.throwDmg = Math.trunc((throwCm * M.landDmgPerM) / 100);
         if (u.vessel === 0 && u.type === CALLER) u.throwDmg = Math.trunc(u.throwDmg / 2);
-      } else if (u.state === ALIVE) {
-        // Drawn in.
+      } else if (u.state === ALIVE && u.wardT <= T) {
+        // Drawn in (a Spirit Ward holds its people where they stand).
         const to = scaleTo(tangent([w.p[0] - u.p[0], w.p[1] - u.p[1], w.p[2] - u.p[2]], u.p), pullStep);
         const q = onSphere([u.p[0] + to[0], u.p[1] + to[1], u.p[2] + to[2]]);
         u.p[0] = q[0]; u.p[1] = q[1]; u.p[2] = q[2];
@@ -1749,12 +1755,39 @@ export class Units {
   /** Spell book batch 2: War Fever, Mist Veil or Swift Wind on everyone of village v's within r of `at` (Mist Veil
    * not on the Spiritcaller). */
   private bless(spell: number, v: number, at: readonly number[], r: number, until: number): void {
+    if (spell === SPELL_WARD) return this.ward(v, at, r, until);
     for (const u of this.list) {
       if (u.village !== v || !this.fightable(u) || dist2(u.p, at) > r * r) continue;
       if (spell === SPELL_FEVER) u.feverT = until;
       else if (spell === SPELL_SWIFT) u.swiftT = until;
       else if (spell === SPELL_VEIL && u.type !== CALLER) u.veilT = until;
     }
+  }
+
+  /** Step 30: Spirit Ward on up to LAND.ward.max of village v's people nearest `at` within r (never the Spiritcaller,
+   * never a phantom); anyone of theirs sitting to listen to an enemy chant is freed. */
+  private ward(v: number, at: readonly number[], r: number, until: number): void {
+    const pick: [number, Unit][] = [];
+    for (const u of this.list) {
+      if (u.village !== v || u.type === CALLER || u.phantomT || u.role === ROLE_WANDERER || u.inside || u.vessel) continue;
+      if (!(this.fightable(u) || u.state === FLYING)) continue;
+      const d = dist2(u.p, at);
+      if (d <= r * r) pick.push([d, u]);
+    }
+    pick.sort((a, b) => a[0] - b[0] || a[1].id - b[1].id);
+    for (let k = 0; k < pick.length && k < LAND.ward.max; k++) pick[k][1].wardT = until;
+  }
+
+  /** Step 30: under a Spirit Ward now? */
+  warded(u: Unit): boolean {
+    return u.wardT > this.tickNo;
+  }
+
+  private wardHit(u: Unit, from: readonly number[], spell: boolean): void {
+    // (A held throw, as from a Whirlwind's core, sparks every few ticks, not every tick.)
+    if (spell) for (let k = this.wardHits.length - 1; k >= 0 && this.wardHits[k].tick > this.tickNo - 4; k--) if (this.wardHits[k].id === u.id && this.wardHits[k].spell) return;
+    this.wardHits.push({ id: u.id, from: [from[0], from[1], from[2]], tick: this.tickNo, spell });
+    if (this.wardHits.length > 32) this.wardHits.shift();
   }
 
   /** Spell book batch 3: the Sky Spear strikes the person nearest `at` within reach (not her): huge damage and knocked
@@ -2569,7 +2602,7 @@ export class Units {
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
       chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, douse: 0,
       flyN: UNIT_RULES.flyTicks, downN: UNIT_RULES.downTicks, knock: 0, fallCm: 0, throwDmg: 0, deathBack: false, fightAt: [0, 0, 0],
-      feverT: 0, swiftT: 0, veilT: 0, sickT: 0, fearT: 0, burnT: 0, callT: 0, callV: 0, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
+      feverT: 0, swiftT: 0, veilT: 0, wardT: 0, sickT: 0, fearT: 0, burnT: 0, callT: 0, callV: 0, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
       vessel: 0, vSeat: -1, board: 0, craft: 0, craftT: 0,
     };
     this.list.push(u);
@@ -7286,9 +7319,14 @@ export class Units {
   }
 
   /** Damage to a unit from an attacker (null: fire, a fall). Its death, a Truthsinger's chant interrupted, a Kin's answer. */
-  private hurtUnit(t: Unit, dmg: number, from: Unit | null, src: readonly number[]): void {
+  private hurtUnit(t: Unit, dmg: number, from: Unit | null, src: readonly number[], weapon = false): void {
     if (!(this.fightable(t) || t.state === FLYING) || dmg <= 0) return;
     if (t.phantomT) return this.vanish(t);
+    // Step 30: a Spirit Ward ripples where it is struck; weapons and fireballs do half.
+    if (t.wardT > this.tickNo) {
+      this.wardHit(t, src, !weapon);
+      if (weapon) dmg = Math.max(1, Math.trunc((dmg * LAND.ward.keepPct) / 100));
+    }
     if (this.spells.zones.length && this.spells.inZone(SPELL_HAVEN, t.village, t.p)) dmg = Math.max(1, Math.trunc((dmg * LAND.haven.keepPct) / 100));
     t.hp -= dmg;
     t.hurt = this.tickNo;
@@ -7351,8 +7389,10 @@ export class Units {
   }
 
   /** Knocked over: thrown dist (units) away from src, rolling once or twice, then up again. */
-  private knock(u: Unit, src: readonly number[], dist: number): void {
+  private knock(u: Unit, src: readonly number[], dist: number, weapon = false): void {
     if (u.state !== ALIVE && u.state !== DOWN) return;
+    // Step 30: a Spirit Ward stops every spell's knockback and throw (it sparks).
+    if (!weapon && u.wardT > this.tickNo) return this.wardHit(u, src, true);
     // Step 16a: a blast knocks the weak out of a vessel (into the water, or a long fall from a balloon); a Shieldbearer
     // or the Spiritcaller holds on.
     let dropCm = 0;
@@ -7604,11 +7644,6 @@ export class Units {
     const owner = this.byId(ball.owner);
     const c = ball.to;
     this.impacts.push({ p: c, at: T });
-    // Spell book batch 2: a ball thrown from outside an enemy Spirit Ward breaks on it.
-    if (this.spells.warded(owner ? owner.village : ball.tribe, ball.from, c)) {
-      this.spells.broke(c);
-      return;
-    }
     const dR = unitsFromCm(COMBAT.directCm), sR = unitsFromCm(COMBAT.splashCm);
     for (const t of this.fighters) {
       // A body the twin ball knocked over this same tick is still hit.
@@ -7623,10 +7658,10 @@ export class Units {
       let dmg = Math.trunc(((Math.trunc((bSplash * (sR - d)) / sR) + (d <= dR ? bDmg : 0)) * ball.pct) / 100);
       // The shield takes half off a fireball from the front.
       if (t.role === ROLE_SHIELD && dot([ball.from[0] - t.p[0], ball.from[1] - t.p[1], ball.from[2] - t.p[2]], t.h) > 0) dmg = Math.trunc((dmg * (100 - (this.combat2 ? COMBAT2.shieldPct : COMBAT.shieldPct))) / 100);
-      this.hurtUnit(t, dmg, owner && owner.state === ALIVE ? owner : null, ball.from);
+      this.hurtUnit(t, dmg, owner && owner.state === ALIVE ? owner : null, ball.from, true);
       if ((t.state === ALIVE || t.state === DOWN) && ball.pct > 0) {
         const kn = unitsFromCm(COMBAT.knockCm[0]) + Math.trunc(((unitsFromCm(COMBAT.knockCm[1]) - unitsFromCm(COMBAT.knockCm[0])) * (sR - d)) / sR);
-        this.knock(t, d < unitsFromCm(10) ? ball.from : c, kn);
+        this.knock(t, d < unitsFromCm(10) ? ball.from : c, kn, true);
       }
     }
     for (const b of this.buildings.list) {
@@ -7866,10 +7901,10 @@ export class Units {
         if (!t || !this.fightable(t) || t.state === FLYING) continue;
         const r = this.meleeReach(a) + unitsFromCm(100);
         if (dist2(a.p, t.p) > r * r) continue;
-        this.hurtUnit(t, this.combat2 ? this.blowMods(a, t, h.shove, h.dmg) : h.dmg, a, a.p);
+        this.hurtUnit(t, this.combat2 ? this.blowMods(a, t, h.shove, h.dmg) : h.dmg, a, a.p, true);
         if (h.shove && (t.state === ALIVE || t.state === DOWN)) {
           const lo = unitsFromCm(COMBAT.shoveCm[0]), hi = unitsFromCm(COMBAT.shoveCm[1]);
-          this.knock(t, a.p, a.role === ROLE_SHIELD ? lo + this.rng.nextInt(hi - lo + 1) : lo);
+          this.knock(t, a.p, a.role === ROLE_SHIELD ? lo + this.rng.nextInt(hi - lo + 1) : lo, true);
         }
       } else {
         const b = this.building(h.b);
@@ -7893,7 +7928,7 @@ export class Units {
       let n = listeners.get(s.id) ?? 0;
       for (const f of this.fighters) {
         if (n >= COMBAT.listenMax) break;
-        if (f.state !== ALIVE || f.listen || f.vessel || f.type === CALLER || f.role === ROLE_SINGER || !this.hostile(s, f) || f.fireB || (f.foeU && !f.auto)) continue;
+        if (f.state !== ALIVE || f.listen || f.vessel || f.type === CALLER || f.role === ROLE_SINGER || !this.hostile(s, f) || f.fireB || (f.foeU && !f.auto) || f.wardT > this.tickNo) continue;
         // (A unit sent by its player to attack someone is too set on it to stop and listen.)
         if (dist2(f.p, s.p) > R2) continue;
         this.startListen(f, s);
@@ -7937,7 +7972,7 @@ export class Units {
   /** A listener: converted after 8 s (Kin) or 14 s (warriors); released if the chant stops. */
   private listenTick(f: Unit): void {
     const s = this.byId(f.listen);
-    if (!s || s.state !== ALIVE || !s.chant) {
+    if (!s || s.state !== ALIVE || !s.chant || f.wardT > this.tickNo) {
       f.listen = 0;
       f.listenT = 0;
       if (f.type === KIN && !isWarrior(f)) this.goLife(f);
@@ -8186,7 +8221,7 @@ export class Units {
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
       mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
       mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.douse); mix(u.knock); mix(u.fallCm); mix(u.throwDmg); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
-      mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.sickT); mix(u.fearT); mix(u.burnT); mix(u.callT); mix(u.callV); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
+      mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.wardT); mix(u.sickT); mix(u.fearT); mix(u.burnT); mix(u.callT); mix(u.callV); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
       mix(u.vessel); mix(u.vSeat); mix(u.board); mix(u.craft); mix(u.craftT);
       mix(u.nerve); mix(u.routed ? 1 : 0); mix(u.hitT); mix(u.hitKind); mix(u.hitBy); mix(u.atSide);
     }

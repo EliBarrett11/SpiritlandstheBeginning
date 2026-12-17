@@ -6,7 +6,7 @@ import { World } from '../src/sim/world';
 import { SPHERE_UNITS } from '../src/sim/cube';
 import { ALIVE, CALLER, KIN, ROLE_EMBER, ROLE_SHIELD, type Unit } from '../src/sim/units';
 import { COMBAT } from '../src/sim/economy';
-import { LAND, SPELLS, SPELL_FEVER, SPELL_HAVEN, SPELL_HUSH, SPELL_LEVEL, SPELL_MEND, SPELL_STAR, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD } from '../src/sim/spells';
+import { LAND, SPELLS, SPELL_FEVER, SPELL_HAVEN, SPELL_HUSH, SPELL_LEVEL, SPELL_MEND, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD } from '../src/sim/spells';
 
 type V = [number, number, number];
 const R = SPHERE_UNITS;
@@ -146,39 +146,6 @@ describe('spell book batch 2: zones', () => {
     U(w).hurtUnit(b, 20, null, b.p);
     expect(ha - a.hp).toBe(10);
     expect(hb - b.hp).toBe(20);
-  });
-
-  it('Spirit Ward: an enemy spell cast at it from outside breaks; from inside, or your own, it lands', () => {
-    const w = matchWorld();
-    const c = callerOf(w);
-    const at = off(c.p, 40, 1, 0, 0);
-    const S = w.units.spells;
-    S.land(SPELL_WARD, 0, c.p, at);
-    const outside = off(at, 25, 0, 1, 0);
-    expect(S.warded(1, outside, at)).toBe(true);
-    expect(S.warded(0, outside, at)).toBe(false);
-    expect(S.warded(1, at, at)).toBe(false);
-    S.land(SPELL_STAR, 1, outside, at);
-    expect(S.stars.length).toBe(0);
-    expect(S.breaks.length).toBe(1);
-    S.land(SPELL_STAR, 1, outside, off(at, 15, 0, 1, 0));
-    expect(S.stars.length).toBe(1);
-    run(w, LAND.ward.ticks + 1);
-    expect(S.warded(1, outside, at)).toBe(false);
-  });
-
-  it('Spirit Ward: enemy fireballs thrown from outside break on it', () => {
-    const w = matchWorld();
-    const c = callerOf(w);
-    const at = off(c.p, 40, 1, 0, 0);
-    const [a] = spawn(w, 0, at, 1, ROLE_SHIELD);
-    const [e] = spawn(w, 1, off(at, 12, 0, 1, 0), 1, ROLE_EMBER);
-    w.units.spells.land(SPELL_WARD, 0, c.p, at);
-    const hp = a.hp;
-    U(w).throwFire(e, a, a.p);
-    run(w, 20);
-    expect(a.hp).toBe(hp);
-    expect(w.units.spells.breaks.length).toBeGreaterThan(0);
   });
 
   it('Hush: an enemy Spiritcaller standing in it cannot start a cast (no charge spent)', () => {

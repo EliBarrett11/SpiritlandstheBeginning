@@ -11,7 +11,7 @@ import { mixPoses } from './kinRagdoll';
 import type { KinAssets } from './kin';
 import { ALIVE, DEAD, DOWN, DROWNED, FLYING, type Unit } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
-import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_SPEAR, SPELL_WIND } from '../sim/spells';
+import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_SPEAR, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 import { SPIRIT_SCALE, type PeopleItem, type PeopleView } from './people';
 import { GAITS, clipSeconds, frameAt, spiritClip, type PeopleClip } from './peopleClips';
 import type { SpiritStaffs } from './staff';
@@ -489,7 +489,7 @@ export class CallerView {
       if (this.hidden.has(c.id)) continue;
       const st = c.ust === DEAD ? 'dead' : c.ust === DROWNED ? 'drowned' : c.ust !== ALIVE ? 'down' : 'alive';
       const tribe = this.tribeOf.get(c.id) ?? c.tribe;
-      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : emberCast(c) ? 'cast-ember' : callCast(c) ? 'cast-call' : windCast(c) ? 'cast-wind' : c.act?.name ?? null }, tribe);
+      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : emberCast(c) ? 'cast-ember' : callCast(c) ? 'cast-call' : windCast(c) ? 'cast-wind' : wardCast(c) ? 'cast-ward' : c.act?.name ?? null }, tribe);
       if (clip !== c.pc) {
         c.prev = { clip: c.pc, t: c.ph, hold: c.pHold };
         c.prevW = 1;
@@ -505,7 +505,7 @@ export class CallerView {
       else if (clip === 'punch') { c.ph = Math.min(BOLT_REACH, (c.act ? c.act.t : 1) * (BOLT_REACH / BOLT_CUE)); c.pHold = true; }
       // Sky Spear: the overhead lift, fast: both hands (and the staff) thrust up to the sky and held there.
       // Ember Rain (27c): her own clip, played as the act runs (the slam lands on EMBER_CUE).
-      else if (clip === 'spirit-ember' || clip === 'spirit-call' || clip === 'spirit-wind') { c.ph = c.act ? c.act.t : 9; c.pHold = true; }
+      else if (clip === 'spirit-ember' || clip === 'spirit-call' || clip === 'spirit-wind' || clip === 'spirit-ward') { c.ph = c.act ? c.act.t : 9; c.pHold = true; }
       else if (clip === 'lift') { c.ph = SPEAR_FROM + Math.min(SPEAR_UP, (c.act ? c.act.t : 1) * SPEAR_RATE); c.pHold = true; }
       else if (clip === 'pray') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = false; }
       else { c.ph = c.idleT; c.pHold = false; }
@@ -766,7 +766,7 @@ export class CallerView {
     if (c.act) {
       c.act.t += dt;
       const clip = this.clip[c.act.name];
-      const dur = boltCast(c) ? BOLT_ACT : spearCast(c) ? SPEAR_ACT : emberCast(c) ? EMBER_ACT : callCast(c) ? CALL_ACT : windCast(c) ? WIND_ACT : clip.frames / this.manifest.fps;
+      const dur = boltCast(c) ? BOLT_ACT : spearCast(c) ? SPEAR_ACT : emberCast(c) ? EMBER_ACT : callCast(c) ? CALL_ACT : windCast(c) ? WIND_ACT : wardCast(c) ? WARD_ACT : clip.frames / this.manifest.fps;
       if (!c.act.loop && c.act.t >= dur) { this.crossFrom(c); c.act = null; }
     }
     // Moving cancels an action (but not a fall).
@@ -945,7 +945,7 @@ export class CallerView {
       up.copy(c.dir);
       const near = c.feet.distanceTo(cam) < 120;
       if (a) {
-        const cue = boltCast(c) ? BOLT_CUE : spearCast(c) ? SPEAR_CUE : emberCast(c) ? EMBER_CUE : callCast(c) ? CALL_CUE : windCast(c) ? WIND_CUE : this.clip[a.name].cue ?? 0;
+        const cue = boltCast(c) ? BOLT_CUE : spearCast(c) ? SPEAR_CUE : emberCast(c) ? EMBER_CUE : callCast(c) ? CALL_CUE : windCast(c) ? WIND_CUE : wardCast(c) ? WARD_CUE : this.clip[a.name].cue ?? 0;
         const tc = a.t - cue;
         if (boltCast(c)) {
           // Spirit Bolt: spirit light gathers in her free hand as she reaches out, then a flash leaves it.
@@ -1049,6 +1049,26 @@ export class CallerView {
               a.fired = true;
               const dirTo = a.target ? a.target.clone().sub(c.palm).normalize() : c.head.clone();
               for (let k = 0; k < 40; k++) fx.spawn(c.palm.clone(), dirTo.clone().multiplyScalar(8 + Math.random() * 6).add(new THREE.Vector3(rnd(1.5), rnd(1.5), rnd(1.5))), 0.45, 0.03, 0.1, streak.clone(), 2, 0);
+            }
+          }
+        } else if (wardCast(c)) {
+          // Spirit Ward: the bead glows pale cyan-white as she lifts the staff; threads of light spill from it along the
+          // sweep's arc; a soft flash as the stone points at the target (the shimmer leaves it: wardFx.ts).
+          const L = SPELL_LOOKS[SPELL_WARD];
+          const pale = lookColour(L.paleColour), edge = lookColour(L.edgeColour);
+          const lift = smooth(0.05, 0.35, a.t), after = Math.exp(-Math.max(0, tc) / 0.35);
+          glow = 0.4 + lookNum(L, 'beadGlow') * lift * (tc < 0 ? 1 : after);
+          light = 1 + 6 * lift * (tc < 0 ? 1 : after) + 12 * Math.exp(-((tc / 0.1) ** 2));
+          dist = 5;
+          if (near) {
+            if (tc < 0) fx.spawn(c.crystal, new THREE.Vector3(), Math.max(0.035, dt * 1.6), 0.12 + 0.22 * lift, 0, pale.clone().multiplyScalar(1.4 + 2 * lift), 0);
+            const sweep = smooth(0.4, 0.46, a.t) * (1 - smooth(cue + 0.05, cue + 0.2, a.t));
+            const n = Math.ceil(dt * lookNum(L, 'threadRate') * sweep);
+            for (let k = 0; k < n; k++)
+              fx.spawn(c.crystal.clone().add(new THREE.Vector3(rnd(0.06), rnd(0.06), rnd(0.06))), new THREE.Vector3(rnd(0.15), rnd(0.15), rnd(0.15)).addScaledVector(up, -0.1), 0.5 + Math.random() * 0.4, 0.04, -0.02, (Math.random() < 0.4 ? edge : pale).clone().multiplyScalar(1.8), 1.2, -0.3);
+            if (!a.fired && tc >= 0) {
+              a.fired = true;
+              fx.spawn(c.crystal, new THREE.Vector3(), 0.18, 0.45, 2, pale.clone().multiplyScalar(3), 0);
             }
           }
         } else if (callCast(c)) {
@@ -1281,6 +1301,14 @@ const WIND_CUE = 1.0;
 const WIND_ACT = 1.4;
 function windSpin(t: number): number {
   return Math.PI * 2 * smooth(WIND_SPIN[0], WIND_SPIN[1], t);
+}
+/** Spirit Ward's cast (step 30): her own clip 'spirit-ward' (tools/spells/ward.mjs): the staff lifted crosswise above
+ *  her head in both hands, then swept down and out in a wide arc, the stone pointed at the target at WARD_CUE (the rules
+ *  land the ward on the 9th tick, as the shimmer from her staff reaches it). */
+const WARD_CUE = 0.6;
+const WARD_ACT = 1.15;
+function wardCast(c: Caller): boolean {
+  return c.act?.name === 'cast-small' && c.act.spell === SPELL_WARD;
 }
 function windCast(c: Caller): boolean {
   return c.act?.name === 'cast-big' && c.act.spell === SPELL_WIND;

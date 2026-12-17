@@ -5,7 +5,7 @@
  * Flight, Impact). Graphics only: never read by the rules.
  */
 import * as THREE from 'three/webgpu';
-import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_SPEAR, SPELL_WIND } from '../sim/spells';
+import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_SPEAR, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 
 export type LookValues = Record<string, number | string>;
 
@@ -198,10 +198,50 @@ export const WIND_LOOK: LookValues = {
   endTime: 2.2, // s to lift off and fade
 };
 
+/** Spirit Ward (step 30): her cast's light, the shimmer to the target, the rising tribe marks, each one's bubble, the
+ * ripple where it is struck, the flicker as it ends and the crack. */
+export const WARD_LOOK: LookValues = {
+  // Colours.
+  paleColour: '#dff8ff', // pale cyan-white: the bead, the threads, the shimmer's head, the hit's heart
+  edgeColour: '#58d2ff', // soft cyan: the bubble's rim, the ring, the hex ripple
+  tribeMix: 0.45, // how much of her tribe's colour runs through the bubble's shimmer
+  // Cast.
+  beadGlow: 1.8, // the bead's glow while she lifts the staff
+  threadRate: 220, // motes a second spilling off the bead along the sweep
+  // The shimmer from her staff to the target.
+  shimmerRate: 500, // sparkles a second along its path
+  shimmerArc: 1.5, // m it arcs up on the way
+  // Landing.
+  ringRate: 700, // motes a second on the ground ring as it spreads
+  ringTime: 0.5, // s to spread to its edge (then it holds and fades)
+  pulseLight: 70,
+  // The marks.
+  marks: 5, // tribe marks rising round each one
+  markSize: 0.42, // m
+  markRing: 0.95, // m out from them
+  markTime: 1.3, // s to rise, spin once and fold upward
+  // The bubble.
+  width: 0.6, // m (half: across)
+  height: 1.08, // m (half: up)
+  rim: 1.0, // the rim's strength once settled (subtle)
+  formFlash: 2.6, // the rim's strength as it forms
+  motes: 2.5, // drifting motes a second on each
+  flickerFrom: 4, // s before the end it starts to flicker
+  // A hit.
+  hexScale: 26, // hex cells round it
+  rippleSpeed: 4.5, // how fast the ripple runs over it
+  rippleTime: 0.7, // s it lasts
+  hitSparks: 14,
+  hitLight: 18,
+  // The end.
+  crackTime: 0.75, // s to crack and dissolve
+  crackMotes: 26,
+};
+
 export const SPELL_DRAFTS: Record<number, LookValues> = {};
 
 /** Spell id -> its look table (Spirit Bolt, Sky Spear, Ember Rain; the rest join one at a time). */
-export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK };
+export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK };
 
 const colours = new Map<string, THREE.Color>();
 /** A colour value as a (cached) THREE.Color. */

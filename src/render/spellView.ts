@@ -16,11 +16,12 @@ import { SpearFx, type SpearCast } from './spearFx';
 import { EmberFx, type EmberCast, type EmberClump, type EmberStorm } from './emberFx';
 import { CallFx, type CallOrb, type Called } from './callFx';
 import { WindFx, type WindNow } from './windFx';
+import { WardFx, type WardCast, type WardHit, type WardNow, type WardRing } from './wardFx';
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
-import { ALIVE, DOWN, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, Units, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, MAGIC, type Morph } from '../sim/spells';
+import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, Units, type Unit } from '../sim/units';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_WARD, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -124,6 +125,8 @@ export class SpellView {
     this.wind = new WindFx(d.fire, d.ground);
     this.bolts.group.add(this.wind.group);
     this.call = new CallFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.call.radiusCm / 100);
+    this.ward = new WardFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.bolts.group.add(this.ward.group);
     const sp = d.world.units.spells.spears;
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
   }
@@ -369,6 +372,9 @@ export class SpellView {
   readonly wind: WindFx;
   /** Call of Kin's look (src/render/callFx.ts; particles and light only). */
   readonly call: CallFx;
+  /** Spirit Ward's look (src/render/wardFx.ts; drawn inside bolts.group). */
+  readonly ward: WardFx;
+  private readonly wardSeen = new WeakSet<object>();
   private readonly orbFrom = new Map<number, THREE.Vector3>();
   private readonly calling = new Set<number>();
   private readonly _m = new THREE.Vector3();
@@ -472,6 +478,23 @@ export class SpellView {
       form: MAGIC.wind.formTicks / 10,
     }));
     this.wind.update(dt * this.fxRate, tw);
+    // Spirit Ward (step 30): the shimmer from her staff, the landing ring, each warded one's bubble, hits on them.
+    const wards: WardNow[] = [], wCasts: WardCast[] = [], hits: WardHit[] = [];
+    for (const u of U.list) {
+      if (u.wardT > tick && u.state !== DEAD && u.state !== DROWNED && !u.inside)
+        wards.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), t: (tick + alpha - (u.wardT - LAND.ward.ticks)) / 10, left: (u.wardT - tick - alpha) / 10, tribe: u.village % 4 });
+      if (u.order === ORDER_CAST && u.spell === SPELL_WARD && u.castTick >= 0)
+        wCasts.push({ key: u.id * 100000 + u.castTick, staff: this.d.callers.crystalOf(u.id), at: this.dirAt(u.castAt, new THREE.Vector3()), k: Math.min(1, Math.max(0, (tick + alpha - u.castTick) / SPELLS[SPELL_WARD].castTicks)), tribe: u.village % 4 });
+    }
+    for (const h of U.wardHits) {
+      if (this.wardSeen.has(h)) continue;
+      this.wardSeen.add(h);
+      const f = this.dirAt(h.from, new THREE.Vector3());
+      hits.push({ id: h.id, from: f.addScaledVector(f.clone().normalize(), 1), spell: h.spell });
+    }
+    const rings: WardRing[] = [];
+    for (const z of U.spells.zones) if (z.spell === SPELL_WARD) rings.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: LAND.ward.radiusCm / 100, t: (tick + alpha - z.t0) / 10, last: (z.until - z.t0) / 10, tribe: z.village % 4 });
+    this.ward.update(dt * this.fxRate, wards, wCasts, rings, hits, fireSrc);
   }
 
   /** Step 14e: the mire bubbles now and then (a few low dark puffs a second over the live mud). */
