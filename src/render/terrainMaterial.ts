@@ -121,9 +121,19 @@ function comp(axis: N, v: N): N {
  * fills the hollows of earth). Far away each material fades to its average colour, so distant ground is calm
  * instead of shimmering. Large-scale tone noise gives the ground variation at a scale no tile can repeat.
  */
-export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.CubeTexture, textured = true): THREE.MeshStandardNodeMaterial {
+/**
+ * Step 37: 'lite' is the Lowest graphics preset's ground (weak graphics chips): each material's colour texture sampled
+ * once (one projection plane, one placement, no warp, no normal or surface maps), no shallow-water wobble, beach run-up
+ * or cliff streaks. About 2 texture reads a pixel instead of 24. 'plain' (speed checks) uses each material's average.
+ */
+export type GroundMode = 'full' | 'lite' | 'plain';
+
+export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.CubeTexture, mode: GroundMode | boolean = 'full'): THREE.MeshStandardNodeMaterial {
+  if (typeof mode === 'boolean') mode = mode ? 'full' : 'plain';
+  const textured = mode !== 'plain';
+  const lite = mode === 'lite';
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
-  mat.name = textured ? 'terrain' : 'terrain (untextured)';
+  mat.name = mode === 'full' ? 'terrain' : mode === 'lite' ? 'terrain (lite)' : 'terrain (untextured)';
   const mats = tex.manifest.materials;
   // Per material: (1 / tile, cos turn, sin turn, normal strength), (fade start, fade end, average roughness, cliff
   // flag) and the average colour. Texture detail fades to the material's average late (step 3: the mid zoom looked
@@ -219,8 +229,8 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   const wob = float(1).sub(smoothstep(-0.25, 0.02, h)).mul(smoothstep(-5, -2.5, h)).mul(float(1).sub(smoothstep(15, 60, dist)));
   const wobT = seaTime.mul(0.9);
   const wobble = vec2(noise3(p.mul(0.7).add(vec3(wobT, 0, wobT.mul(0.6)))), noise3(p.mul(0.7).add(vec3(5.3, wobT, 2.1)))).sub(0.5).mul(wob.mul(0.09));
-  const warpMajor = warpOf(major).add(wobble).toVar('warpA');
-  const warpMedian = warpOf(median).add(wobble).toVar('warpB');
+  const warpMajor = lite ? vec2(0, 0) : warpOf(major).add(wobble).toVar('warpA');
+  const warpMedian = lite ? vec2(0, 0) : warpOf(median).add(wobble).toVar('warpB');
 
   interface Sample {
     col: N;
@@ -285,6 +295,12 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
       const sf = texture(tex.surface, uv).grad(gx, gy).depth(idx).rg;
       return { col, t: unturn(nx), rough: sf.x, height: sf.y };
     };
+    if (lite) {
+      // One placement, colour only (flat, average roughness, mid height).
+      const off = vec2(cellHash(cellA.mul(2), 7919), cellHash(cellA.mul(2), 104729));
+      const col = texture(tex.colour, flip(base.add(off))).grad(flip(gbx), flip(gby)).depth(idx).rgb;
+      return { col, nrm: vec3(0), rough: tabB(idx).z, height: float(0.5) };
+    }
     const A = one(cellA.mul(2));
     const B = one(cellB.mul(2).add(1));
     // k = share of B: 1 where A steps, 0 where B steps; in between a height-aware blend (the height bias is zero at
@@ -307,6 +323,10 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
     const tb2 = tabB(idx);
     if (!textured) return { col: tabC(idx).xyz, nrm: vec3(0), rough: tb2.z, height: float(0.5) };
     const a = samplePlane(idx, major, warpMajor);
+    if (lite) {
+      const fadeL = smoothstep(tb2.x, tb2.y, dist);
+      return { col: mix(a.col, tabC(idx).xyz, fadeL), nrm: vec3(0), rough: tb2.z, height: float(0.5) };
+    }
     const b = samplePlane(idx, median, warpMedian);
     // Distance fade to the material's average (and flat, and its average roughness).
     const fade = smoothstep(tb2.x, tb2.y, dist);
@@ -352,7 +372,7 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   const hMix = mix(A.height, B.height, tb);
   col = col.mul(mix(float(1), hMix.mul(0.45).add(0.95), cliffShare));
   const side = normalize(cross(up, nGeom).add(vec3(1e-5, 0, 0)));
-  const streak = smoothstep(0.58, 0.82, noise2(vec2(dot(p, side).mul(0.7), h.mul(0.05)))).mul(smoothstep(0.3, 0.7, noise2(vec2(dot(p, side).mul(0.11), h.mul(0.13).add(5.1)))));
+  const streak = lite ? float(0) : smoothstep(0.58, 0.82, noise2(vec2(dot(p, side).mul(0.7), h.mul(0.05)))).mul(smoothstep(0.3, 0.7, noise2(vec2(dot(p, side).mul(0.11), h.mul(0.13).add(5.1)))));
   col = col.mul(mix(float(1), float(0.78), streak.mul(cliffShare)));
   // Scree reads paler than the T1 rock: bring it down to the cliff's tone.
   const screeShare = select(i1.equal(int(MAT.scree)), float(1).sub(tb), float(0)).add(select(i2.equal(int(MAT.scree)), tb, float(0)));
@@ -376,7 +396,7 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // rhythm drifts along the beach so the whole coast does not breathe at once.
   const runPh = fract(seaTime.div(7.5).add(noise3(p.mul(1 / 21)).mul(2.2)));
   const runTop = float(0.1).add(float(0.38).mul(smoothstep(0, 0.18, runPh)).mul(float(1).sub(smoothstep(0.18, 1, runPh).mul(0.85))));
-  const runWet = float(1).sub(smoothstep(runTop.sub(0.06), runTop.add(0.04), h.add(shoreJitter.mul(0.3)))).mul(smoothstep(-0.1, 0.05, h))
+  const runWet = lite ? float(0) : float(1).sub(smoothstep(runTop.sub(0.06), runTop.add(0.04), h.add(shoreJitter.mul(0.3)))).mul(smoothstep(-0.1, 0.05, h))
     .mul(w[MAT.sand].add(w[MAT.wetsand])).mul(smoothstep(0.9, 0.97, c)).mul(float(1).sub(lake));
   const damp = max(wetW.mul(float(1).sub(pebbles)).mul(w[MAT.sand]), runWet.mul(0.75)).toVar('damp');
   col = col.mul(mix(float(1), float(0.68), damp));

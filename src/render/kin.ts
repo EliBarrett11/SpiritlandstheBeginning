@@ -1247,7 +1247,7 @@ export class KinView {
     const ringM = this.rings.instanceMatrix.array as Float32Array;
     const col = new THREE.Color();
     // The close level's edge: 30 m, or nearer when more than MAX_CLOSE people are inside it (eased, so it doesn't pop).
-    const crowdEdge = list.length > MAX_CLOSE ? (dist.get(list[MAX_CLOSE]) as number) / (1 + LOD_BAND) : Infinity;
+    const crowdEdge = list.length > this.closeMax ? (dist.get(list[this.closeMax]) as number) / (1 + LOD_BAND) : Infinity;
     const want = Math.max(CLOSE_MIN_M, Math.min(KIN_LOD_DIST[0], crowdEdge));
     this.closeEdge = this.closeEdge < 0 ? want : this.closeEdge + (want - this.closeEdge) * Math.min(1, dt * 2);
     const lodDist = [this.closeEdge, KIN_LOD_DIST[1], KIN_LOD_DIST[2]];
@@ -1255,7 +1255,7 @@ export class KinView {
     let newN = 0;
     if (this.newView) {
       let k = 0, at = Infinity;
-      for (const p of list) if (this.isNew(p) && ++k > NEAR_MAX) { at = dist.get(p) as number; break; }
+      for (const p of list) if (this.isNew(p) && ++k > this.nearMax) { at = dist.get(p) as number; break; }
       const wantN = Math.max(3, Math.min(NEAR_M, at - FADE_M / 2));
       this.nearEdge += (wantN - this.nearEdge) * Math.min(1, dt * 3);
       this.newView.begin(dt);
@@ -1292,7 +1292,7 @@ export class KinView {
       const q = this.frameQuat(p, this.drawQ);
       // Step 13a: Kin and the first three warriors are the new people (out to the stand-ins' distance).
       if (this.newView && forced < 0 && (d < lodDist[2] || (p.id === this.portraitId && p.id >= 0)) && this.isNew(p)) {
-        const nearW = newN < NEAR_MAX + 2 ? Math.max(0, Math.min(1, (this.nearEdge + FADE_M / 2 - d) / FADE_M)) : 0;
+        const nearW = newN < this.nearMax + 2 ? Math.max(0, Math.min(1, (this.nearEdge + FADE_M / 2 - d) / FADE_M)) : 0;
         if (nearW > 0) newN++;
         if (this.drawNew(p, d, nearW)) {
           counts.close++;
@@ -2573,6 +2573,10 @@ export class KinView {
   /** CPU this frame: the new people's poses and batches, their props (ms). */
   newMs = { crowd: 0, props: 0 };
   private nearEdge = NEAR_M;
+  /** Step 37: most full-detail people at once (NEAR_MAX; fewer on the Lowest graphics preset). */
+  nearMax = NEAR_MAX;
+  /** Step 37: most people at the close level (MAX_CLOSE; fewer on the Lowest graphics preset). */
+  closeMax = MAX_CLOSE;
   private alpha = 0;
   private lastDt = 1 / 60;
   private palmLights = 0;

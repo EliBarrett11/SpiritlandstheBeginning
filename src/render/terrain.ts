@@ -63,7 +63,7 @@ export class TerrainView {
   readonly bounds: HeightBounds;
   private readonly roots: Chunk[];
   private material: THREE.Material;
-  private readonly materials: { textured: THREE.Material; plain: THREE.Material };
+  private readonly materials: { textured: THREE.Material; plain: THREE.Material; lite: THREE.Material | null };
   private readonly index: THREE.BufferAttribute;
   private readonly cache = new Map<string, Entry>();
   private readonly free: THREE.Mesh[] = [];
@@ -102,13 +102,13 @@ export class TerrainView {
   /** Chunk uploads allowed per frame. */
   uploadsPerFrame = UPLOADS_PER_FRAME;
 
-  constructor(data: TerrainData, hf: HeightField, textures: TerrainTextures, villages: number[], groundCube: THREE.CubeTexture) {
+  constructor(data: TerrainData, hf: HeightField, private readonly textures: TerrainTextures, villages: number[], private readonly groundCube: THREE.CubeTexture) {
     this.hf = hf;
     this.data = data;
     this.bounds = new HeightBounds(hf);
     this.roots = [0, 1, 2, 3, 4, 5].map((f) => makeChunk(this.bounds, f, 0, 0, 0));
     this.index = new THREE.BufferAttribute(buildIndices(), 1);
-    this.materials = { textured: makeTerrainMaterial(textures, groundCube, true), plain: makeTerrainMaterial(textures, groundCube, false) };
+    this.materials = { textured: makeTerrainMaterial(textures, groundCube, 'full'), plain: makeTerrainMaterial(textures, groundCube, 'plain'), lite: null };
     this.material = this.materials.textured;
     this.group.name = 'terrain';
 
@@ -161,6 +161,13 @@ export class TerrainView {
 
   setTextured(on: boolean): void {
     this.material = on ? this.materials.textured : this.materials.plain;
+    for (const m of this.group.children) (m as THREE.Mesh).material = this.material;
+  }
+
+  /** Step 37: the Lowest preset's simple ground (built the first time it is asked for), or the full one. */
+  setSimple(on: boolean): void {
+    if (on && !this.materials.lite) this.materials.lite = makeTerrainMaterial(this.textures, this.groundCube, 'lite');
+    this.material = on ? this.materials.lite! : this.materials.textured;
     for (const m of this.group.children) (m as THREE.Mesh).material = this.material;
   }
 

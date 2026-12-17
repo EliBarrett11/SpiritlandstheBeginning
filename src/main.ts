@@ -55,6 +55,8 @@ import { OrderInput, PLAYER_VILLAGE, onBody, type OrderMode } from './input/orde
 import { BuildInput, kinDoing, siteName } from './input/buildMode';
 import { SettingsMenu } from './ui/settingsMenu';
 import { GraphicsMenu, graphicsNote } from './ui/graphicsMenu';
+import { NEAR_MAX } from './render/people';
+import { MAX_CLOSE } from './render/kin';
 import { Portrait } from './render/portrait';
 import { HerCam } from './render/herCam';
 import { DummyView } from './render/dummies';
@@ -1292,11 +1294,17 @@ async function boot(): Promise<void> {
     fireOn.shadow = g.fireShadows && params.get('fireshadow') !== '0';
     // Step 21: weak chips light the scene with the 12 nearest fires (torches included), not 32.
     fireLights.limit = presetOf(g) === 'low' || g.renderScale <= 0.6 ? 12 : 32;
+    // Step 37: the Lowest preset's simple ground, half-resolution fog-of-war depth (when no ambient shadows read it)
+    // and fewer people in full detail.
+    terrain.setSimple(!!g.simple);
+    post.setPrepassScale(g.simple && !g.ambientShadows ? 0.5 : 1);
+    kin.nearMax = g.simple ? 4 : NEAR_MAX;
+    kin.closeMax = g.simple ? 30 : MAX_CLOSE;
     if (grassParam === null) {
       ground.grass.mesh.visible = ground.blades.mesh.visible = ground.plants.mesh.visible = g.grass > 0;
       if (g.grass > 0) ground.setDensity(g.grass);
     }
-    stats.graphics = `${presetOf(g) ? PRESET_NAMES[presetOf(g)!] : 'Custom'} · ${Math.round(renderer.getPixelRatio() * 100)}% pixels${g.antialias ? ' · MSAA' : ''} · shadows ${g.shadows}`;
+    stats.graphics = `${presetOf(g) ? PRESET_NAMES[presetOf(g)!] : 'Custom'} · ${Math.round(renderer.getPixelRatio() * 100)}% pixels${g.antialias ? ' · MSAA' : ''} · shadows ${g.shadows}${g.simple ? ' · simple' : ''}`;
   };
   /** The reload-only settings differ from the ones this page started with. */
   const gfxNeedsReload = (g: Graphics): boolean => g.antialias !== gfxAtStart.antialias || (g.shadows !== 'off' && (g.shadows === 'low' ? 'low' : 'high') !== gfxAtStart.shadows);

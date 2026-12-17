@@ -34,14 +34,15 @@ describe('Step 18: graphics settings', () => {
     expect(presetOf({ ...PRESETS.high, glow: false })).toBeNull();
     expect(stepDown(PRESETS.ultra)).toBe('high');
     expect(stepDown(PRESETS.medium)).toBe('low');
-    expect(stepDown(PRESETS.low)).toBeNull();
+    expect(stepDown(PRESETS.low)).toBe('lowest');
+    expect(stepDown(PRESETS.lowest)).toBeNull();
     expect(stepDown({ ...PRESETS.ultra, renderScale: 0.9 })).toBe('medium');
   });
 
-  it('a built-in graphics chip, WebGL2 or a software renderer starts on Low; a real graphics card on Ultra', () => {
-    expect(startPreset(chip({ vendor: 'amd', architecture: 'gcn-5', wrongGpu: true }))).toBe('low');
+  it('a built-in graphics chip or a software renderer starts on Lowest, WebGL2 on Low, a real graphics card on Ultra', () => {
+    expect(startPreset(chip({ vendor: 'amd', architecture: 'gcn-5', wrongGpu: true }))).toBe('lowest');
     expect(startPreset(chip({ backend: 'WebGL2' }))).toBe('low');
-    expect(startPreset(chip({ vendor: 'google', description: 'SwiftShader' }))).toBe('low');
+    expect(startPreset(chip({ vendor: 'google', description: 'SwiftShader' }))).toBe('lowest');
     expect(startPreset(chip({ vendor: 'nvidia', architecture: 'ada', description: 'NVIDIA GeForce RTX 4070 Ti SUPER' }))).toBe('ultra');
   });
 
@@ -61,5 +62,13 @@ describe('Step 18: graphics settings', () => {
     expect(run(16.7)).toBe('ok');
     expect(c.done).toBe(true);
     expect(c.frame(t + 10000, 500)).toBeNull();
+  });
+
+  it('step 37: Lowest is Low plus half the pixels and the simple ground; older saves without it read as before', () => {
+    expect(PRESETS.lowest).toEqual({ ...PRESETS.low, renderScale: 0.5, simple: true });
+    expect(presetOf({ ...PRESETS.low, simple: false })).toBe('low');
+    expect(presetOf({ ...PRESETS.low })).toBe('low');
+    expect(presetOf({ ...PRESETS.lowest })).toBe('lowest');
+    expect(pixelRatioFor(PRESETS.lowest.renderScale, 1.5) ** 2 / pixelRatioFor(PRESETS.ultra.renderScale, 1.5) ** 2).toBeLessThan(0.12);
   });
 });

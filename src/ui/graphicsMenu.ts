@@ -16,6 +16,7 @@ export class GraphicsMenu {
   private readonly ao: HTMLInputElement;
   private readonly glow: HTMLInputElement;
   private readonly fire: HTMLInputElement;
+  private readonly simple: HTMLInputElement;
   private readonly reload = document.createElement('div');
   private g: Graphics;
 
@@ -78,6 +79,7 @@ export class GraphicsMenu {
     this.aa = check('Smooth edges', 'Anti-aliasing (4x MSAA). Needs a reload.', (v) => this.set({ ...this.g, antialias: v }));
     this.ao = check('Ambient shadows', 'Soft shade in corners, under roofs and between people.', (v) => this.set({ ...this.g, ambientShadows: v }));
     this.glow = check('Glow', 'Glow round the sun, fires and spirit light.', (v) => this.set({ ...this.g, glow: v }));
+    this.simple = check('Simple ground and people', 'A lighter ground shader and fewer people in full detail. Much faster on weak graphics chips.', (v) => this.set({ ...this.g, simple: v }));
     this.fire = check('Campfire shadows', 'Real shadows from the nearest campfire at night.', (v) => this.set({ ...this.g, fireShadows: v }));
     this.reload.className = 'gfx-reload';
     const rb = document.createElement('button');
@@ -116,11 +118,13 @@ export class GraphicsMenu {
     this.ao.checked = g.ambientShadows;
     this.glow.checked = g.glow;
     this.fire.checked = g.fireShadows;
+    this.simple.checked = !!g.simple;
     this.reload.style.display = this.h.needsReload(g) ? '' : 'none';
   }
 }
 
 const TIPS: Record<Preset, string> = {
+  lowest: 'For the weakest laptops: half the pixels, simple ground, fewer people in full detail, no shadows or grass.',
   low: 'For laptops and built-in graphics chips: fewer pixels, no shadows, no grass.',
   medium: 'Lighter shadows, less grass, no ambient shadows.',
   high: 'Full picture at screen resolution, a little less grass.',

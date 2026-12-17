@@ -3,6 +3,27 @@
 Newest entry at the top.
 
 ---
+## Step 37: the Lowest graphics preset (2026-12-17, cloud)
+
+**Built** (Elliott: his brother's laptop is still slow on Low; "just number 1", push live when ready)
+- **Lowest** preset in Settings > Graphics (and a "Simple ground and people" option): 50 % resolution, no MSAA, shadows, ambient shadows, glow or grass (as Low), plus:
+  - **Simple ground shader** (`makeTerrainMaterial(..., 'lite')`, `TerrainView.setSimple`): each material's colour texture read once (one projection plane, one placement, no warp), no normal or surface maps, no shallow-water wobble, beach run-up or cliff streaks. About 2 texture reads a pixel instead of 24, and far fewer noise evaluations. Same material placement, tone noise, snow, seabed and water colour.
+  - **Fog-of-war depth pass at half resolution** (`PostChain.setPrepassScale`) when ambient shadows are off.
+  - **Fewer people in full detail**: at most 4 full MetaHumans (was 12) and 30 at the close level (was 80); the rest use the crowd level (`KinView.nearMax`, `closeMax`).
+- A built-in graphics chip or a software renderer now **starts on Lowest** (WebGL2 still on Low); the slow-start check can step down to Lowest. Older saved settings read as before.
+
+**Tests**: `test/graphics18.test.ts` updated (stepping down ends at Lowest; chip pick) plus a Lowest test (Lowest = Low + 50 % + simple; old saves; < 12 % of Ultra's pixels on a 150 % laptop). Full `CI=1` main run: **449 passed, 9 skipped** (the 3 rules-timing tests excluded, as before).
+
+**Perf / shots**: cloud, no GPU: no perf run. A headless check on the software GPU (with the people files) loaded Lowest once in 16 s with no shader errors, but its 3D view came out black after a WebGPU device loss, and two later runs (Low, then Lowest again) never finished loading on SwiftShader, so **the simple ground has not been seen on screen yet**: Elliott, pick Lowest on your PC first. Elliott's brother checks with F3.
+
+**Notes for Elliott**: the simple ground is flatter up close (no relief maps). If Lowest is still slow, his F3 screenshot shows what to cut next (likely candidates: the sea shader, trees' far impostors, the sky).
+
+| Time (min) | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|---|
+| 37 | 10 | 20 | 10 | 40 | 0 | 80 |
+
+Wasted time: about 30 min of software-GPU runs that never finished loading.
+
 ## Step 36: a kinder graphics note (2026-12-17, cloud)
 
 **Built** (Elliott: his brother's laptop showed the red "wrong GPU" banner)

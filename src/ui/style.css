@@ -301,7 +301,7 @@ canvas { display: block; touch-action: none; }
 .settings-menu { max-height: calc(100vh - 2em); overflow-y: auto; }
 .gfx { display: flex; flex-direction: column; gap: 0.5em; border-top: 1px solid rgba(255, 222, 164, 0.18); padding-top: 0.6em; }
 .gfx-presets { display: flex; gap: 0.3em; }
-.gfx-presets .hud-btn { flex: 1; justify-content: center; }
+.gfx-presets .hud-btn { flex: 1; justify-content: center; padding-left: 0.35em; padding-right: 0.35em; }
 .gfx-presets .hud-btn.on { background: rgba(184, 135, 78, 0.45); border-color: rgba(255, 222, 164, 0.6); }
 .gfx-pick { display: flex; justify-content: space-between; align-items: center; gap: 0.8em; }
 .gfx-pick select { font: inherit; font-size: 0.9em; color: #f3e2c2; background: rgba(30, 19, 12, 0.9); border: 1px solid rgba(255, 222, 164, 0.3); border-radius: 4px; padding: 0.1em 0.3em; }

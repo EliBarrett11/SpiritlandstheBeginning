@@ -5,7 +5,7 @@
  * shows them.
  */
 
-export type Preset = 'low' | 'medium' | 'high' | 'ultra';
+export type Preset = 'lowest' | 'low' | 'medium' | 'high' | 'ultra';
 export type ShadowQuality = 'off' | 'low' | 'high';
 
 export interface Graphics {
@@ -23,6 +23,11 @@ export interface Graphics {
   grass: number;
   /** The nearest campfire's real shadows at night. */
   fireShadows: boolean;
+  /**
+   * Step 37 (the Lowest preset): a simple ground shader (one colour texture read per material, no relief maps), the
+   * fog of war's depth pass at half resolution, and fewer people in full detail. Missing in older saves: off.
+   */
+  simple?: boolean;
 }
 
 export const PRESETS: Record<Preset, Graphics> = {
@@ -31,10 +36,12 @@ export const PRESETS: Record<Preset, Graphics> = {
   high: { renderScale: 1, antialias: true, shadows: 'high', ambientShadows: true, glow: true, grass: 0.6, fireShadows: true },
   medium: { renderScale: 0.8, antialias: true, shadows: 'low', ambientShadows: false, glow: true, grass: 0.35, fireShadows: false },
   low: { renderScale: 0.6, antialias: false, shadows: 'off', ambientShadows: false, glow: false, grass: 0, fireShadows: false },
+  // Step 37: for the weakest built-in graphics chips.
+  lowest: { renderScale: 0.5, antialias: false, shadows: 'off', ambientShadows: false, glow: false, grass: 0, fireShadows: false, simple: true },
 };
 
-export const PRESET_ORDER: Preset[] = ['low', 'medium', 'high', 'ultra'];
-export const PRESET_NAMES: Record<Preset, string> = { low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
+export const PRESET_ORDER: Preset[] = ['lowest', 'low', 'medium', 'high', 'ultra'];
+export const PRESET_NAMES: Record<Preset, string> = { lowest: 'Lowest', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
 export const RENDER_SCALES = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.25, 1.5];
 
 /** The canvas pixel ratio for a render scale: never above the screen's own pixels, nor above 1.5. */
@@ -48,12 +55,12 @@ export function presetOf(g: Graphics): Preset | null {
   for (const p of PRESET_ORDER) {
     const q = PRESETS[p];
     if (q.renderScale === g.renderScale && q.antialias === g.antialias && q.shadows === g.shadows && q.ambientShadows === g.ambientShadows &&
-      q.glow === g.glow && q.grass === g.grass && q.fireShadows === g.fireShadows) return p;
+      q.glow === g.glow && q.grass === g.grass && q.fireShadows === g.fireShadows && !!q.simple === !!g.simple) return p;
   }
   return null;
 }
 
-/** The next preset down (null at Low). A custom mix steps to the preset below its render scale's. */
+/** The next preset down (null at Lowest). A custom mix steps to the preset below its render scale's. */
 export function stepDown(g: Graphics): Preset | null {
   const p = presetOf(g);
   if (p) {
@@ -61,7 +68,7 @@ export function stepDown(g: Graphics): Preset | null {
     return i > 0 ? PRESET_ORDER[i - 1] : null;
   }
   for (let i = PRESET_ORDER.length - 1; i >= 0; i--) if (PRESETS[PRESET_ORDER[i]].renderScale < g.renderScale) return PRESET_ORDER[i];
-  return g.renderScale > PRESETS.low.renderScale || g.antialias || g.shadows !== 'off' ? 'low' : null;
+  return g.simple && !g.antialias && g.shadows === 'off' ? null : 'lowest';
 }
 
 export interface ChipInfo {
@@ -73,20 +80,21 @@ export interface ChipInfo {
 }
 
 /**
- * The first-start preset from the graphics chip: a built-in (integrated) chip or WebGL2 starts on Low, a software
- * renderer on Low, anything else on Ultra (the slow-start check then steps down if needed).
+ * The first-start preset from the graphics chip: a built-in (integrated) chip or a software renderer starts on Lowest
+ * (step 37: Low was still too slow on a laptop's built-in AMD chip), WebGL2 on Low, anything else on Ultra (the
+ * slow-start check then steps down if needed).
  */
 export function startPreset(chip: ChipInfo): Preset {
   const text = `${chip.vendor} ${chip.architecture} ${chip.description}`;
-  if (/swiftshader|llvmpipe|software/i.test(text)) return 'low';
-  if (chip.wrongGpu) return 'low';
+  if (/swiftshader|llvmpipe|software/i.test(text)) return 'lowest';
+  if (chip.wrongGpu) return 'lowest';
   if (chip.backend !== 'WebGPU') return 'low';
   return 'ultra';
 }
 
 /**
  * The slow-start check: after the world is up, average the frame time over a window; slower than `slowMs` drops one
- * preset and checks again, up to Low. It ends once a window is fast enough, or the player picks settings.
+ * preset and checks again, down to Lowest. It ends once a window is fast enough, or the player picks settings.
  */
 export class SlowCheck {
   private t0 = -1;

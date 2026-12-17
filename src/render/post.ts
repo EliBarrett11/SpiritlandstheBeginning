@@ -164,6 +164,11 @@ export class PostChain {
     this.apply();
   }
 
+  /** Step 37: the depth prepass's resolution (0.5 on the Lowest preset, where only the fog of war reads it). */
+  setPrepassScale(k: number): void {
+    if (this.prePass.getResolutionScale() !== k) this.prePass.setResolutionScale(k);
+  }
+
   /** Ambient occlusion radius in metres (call per frame with the camera height). */
   setAoRadius(m: number): void {
     this.aoNode.radius.value = m;
