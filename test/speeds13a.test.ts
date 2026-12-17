@@ -10,12 +10,14 @@ import { matchWorld } from './train10b.helpers';
 const mps = (u: number): number => (u * PLANET_RADIUS_M * 10) / SPHERE_UNITS;
 
 describe('Step 13a: speeds', () => {
-  it('the brisk walk is 1.39 m/s, the Kin run 3.3 m/s, warriors 3.6 m/s', () => {
+  it('the brisk walk is 1.39 m/s, every unit, the Spiritcaller too, 3.3 m/s (step 38)', () => {
     expect(mps(UNIT_RULES.stroll)).toBeCloseTo(1.39, 2);
     expect(MATCH_SCALE.kinWalkCmPerTick).toBe(33);
-    expect(MATCH_SCALE.warriorWalkCmPerTick).toBe(36);
+    expect(MATCH_SCALE.warriorWalkCmPerTick).toBe(33);
     expect(mps(UNIT_RULES.walk)).toBeCloseTo(3.3, 1);
-    expect(mps(UNIT_RULES.warWalk)).toBeCloseTo(3.6, 1);
+    expect(mps(UNIT_RULES.warWalk)).toBeCloseTo(3.3, 1);
+    expect(UNIT_RULES.callerWalk).toBe(UNIT_RULES.walk);
+    expect(UNIT_RULES.warWalk).toBe(UNIT_RULES.walk);
   });
 
   it('every Kin walks within +-10 % of 1.39 m/s; the walk times between villages', () => {

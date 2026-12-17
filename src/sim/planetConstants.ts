@@ -24,9 +24,11 @@ export const FACE_POINTS = (GRID_N + 1) * (GRID_N + 1);
  *  - halfway round the planet is 628 m, about 4 minutes for a Kin.
  * Speeds are in cm per tick at the 10 Hz rules clock. Step 10b (Elliott approved, from 2.5 / 3): every Kin order 3.3 m/s,
  * warriors 3.6 m/s, the Shade sneaking 1.8 m/s; strolling stays 1.3 m/s.
+ * Step 38 (Elliott 2026-12-17): every unit, the Spiritcaller included, moves at the same speed on orders, 3.3 m/s
+ * (warriors from 3.6).
  */
 export const MATCH_SCALE = {
   kinWalkCmPerTick: 33,
-  warriorWalkCmPerTick: 36,
+  warriorWalkCmPerTick: 33,
   sneakCmPerTick: 18,
 } as const;

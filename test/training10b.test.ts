@@ -187,7 +187,7 @@ describe('Step 10b: order speeds', () => {
     });
     return top;
   };
-  it('Kin 3.3 m/s, warriors 3.6 m/s, a sneaking Shade 1.8 m/s (walking somewhere: 1.39, step 13a)', () => {
+  it('Kin and warriors 3.3 m/s (step 38), a sneaking Shade 1.8 m/s (walking somewhere: 1.39, step 13a)', () => {
     const kin = topSpeed(() => undefined);
     const shield = topSpeed((w, u) => w.issue({ kind: 'train', ids: [u.id], role: ROLE_SHIELD }));
     const shade = topSpeed((w, u) => w.issue({ kind: 'train', ids: [u.id], role: ROLE_SHADE }));
@@ -197,8 +197,8 @@ describe('Step 10b: order speeds', () => {
     });
     console.log(`top speed (m/s): Kin ${(kin / 10).toFixed(2)}, Shieldbearer ${(shield / 10).toFixed(2)}, Shade ${(shade / 10).toFixed(2)}, Shade sneaking ${(sneak / 10).toFixed(2)}`);
     expect(kin).toBeCloseTo(33, 0);
-    expect(shield).toBeCloseTo(36, 0);
-    expect(shade).toBeCloseTo(36, 0);
+    expect(shield).toBeCloseTo(33, 0);
+    expect(shade).toBeCloseTo(33, 0);
     expect(sneak).toBeCloseTo(18, 0);
   });
 });
@@ -298,7 +298,9 @@ describe('Step 10b: warrior orders and dummies', () => {
   it('a group move ends in formation: Shieldbearers in front, then Emberthrowers, Truthsingers and Shades, facing the way', () => {
     const w = matchWorld(1, 20, 0, 0);
     const us = [...warriors(w, 4, ROLE_SHADE), ...warriors(w, 4, ROLE_SINGER), ...warriors(w, 4, ROLE_EMBER), ...warriors(w, 4, ROLE_SHIELD)];
-    const c = us[0].p;
+    // The way of travel is measured from the group's middle, as the formation itself does (from one unit, the axis
+    // tilts and a wide row's end seems to fall back; step 38's speeds showed it).
+    const c = [0, 1, 2].map((i) => us.reduce((a, u) => a + u.p[i], 0) / us.length);
     const t = ahead(us[0], 25);
     w.issue({ kind: 'moveUnits', ids: us.map((u) => u.id), target: t });
     run(w, 250);

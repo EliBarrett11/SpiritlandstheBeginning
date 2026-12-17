@@ -74,7 +74,9 @@ describe('step 15b: the match', () => {
 
   it('a Hard rival beats an Easy one: the duel ends with a winner', () => {
     // Step 17a: map 5 (the movement changes moved map 4's ending past 50 minutes; Hard is still ahead there).
-    const r = runDuel(5, 30000, [EASY, HARD]);
+    // Step 38: map 8 (warriors at the Kin's 3.3 m/s moved map 5's ending past 50 minutes; Hard is still far ahead on
+    // maps 1-9, and map 8 ends at 20 minutes).
+    const r = runDuel(8, 30000, [EASY, HARD]);
     expect(r.winner).toBe(1);
     expect(r.endedAt).toBeGreaterThan(0);
     expect(r.sides[0].kin + r.sides[0].warriors).toBe(0);

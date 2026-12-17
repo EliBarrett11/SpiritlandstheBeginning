@@ -3,6 +3,22 @@
 Newest entry at the top.
 
 ---
+## Step 38: every unit at one speed (2026-12-17, cloud)
+
+**Built** (Elliott, from his brother: "make all the units have the same speed", the Spiritcaller included)
+- On an order every unit now moves at **3.3 m/s**: Kin, all four warriors (were 3.6 m/s) and the Spiritcaller (already 3.3). `MATCH_SCALE.warriorWalkCmPerTick` 36 -> 33 in `src/sim/planetConstants.ts`.
+- Unchanged on purpose: the Shade's sneak (1.8 m/s, a mode you switch on), village life strolling (0.87 / 1.39 m/s, not on orders) and the Swift spell's boost.
+
+**Tests**: speed tests updated (`speeds13a`, `training10b`, `caller`): every unit's order speed equals the Kin's. Two tests moved by the new speeds: the formation test now measures the way of travel from the group's middle, as the formation does (from one unit the axis tilted and a wide row's end seemed to fall back); the Easy-vs-Hard duel moves to map 8 (map 5 no longer ended within 50 minutes; Hard is still far ahead on maps 1-9). Full `npm test`: 448 passed, 9 skipped, 1 failed (that duel), which passes after the map change.
+
+**Perf / shots**: none (rules numbers only; Elliott checks live).
+
+| Time (min) | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|---|
+| 38 | 5 | 5 | 12 | 0 | 10 | 32 |
+
+Wasted time: none; the full suite and the AI duels take about 5 minutes each on the cloud CPU.
+
 ## Step 37: the Lowest graphics preset (2026-12-17, cloud)
 
 **Built** (Elliott: his brother's laptop is still slow on Low; "just number 1", push live when ready)

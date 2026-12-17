@@ -148,7 +148,7 @@ describe('Spiritcaller rules', () => {
     expect(Math.hypot(c.p[0] - p0[0], c.p[1] - p0[1], c.p[2] - p0[2])).toBeGreaterThan(3000);
   });
 
-  it('walks a short trip at the Kin jog, 3.3 m/s (14e)', () => {
+  it('walks a short trip at the one unit speed, 3.3 m/s (14e, step 38)', () => {
     const w = new World(DEFAULT_SEED);
     w.issue({ kind: 'spawnCaller', village: 0 });
     for (let i = 0; i < 3; i++) w.step();
@@ -159,6 +159,7 @@ describe('Spiritcaller rules', () => {
     let top = 0;
     for (let i = 0; i < 20; i++) { w.step(); top = Math.max(top, c.speed); }
     // Ground slope trims a little; the old walk was 1.2 m/s.
-    expect(top).toBeGreaterThan(Math.trunc(UNIT_RULES.walk * 0.9));
+    expect(top).toBeGreaterThan(Math.trunc(UNIT_RULES.callerWalk * 0.9));
+    expect(top).toBeLessThanOrEqual(UNIT_RULES.callerWalk);
   });
 });

@@ -16,7 +16,7 @@ import { SPIRIT_SCALE, type PeopleItem, type PeopleView } from './people';
 import { GAITS, clipSeconds, frameAt, spiritClip, type PeopleClip } from './peopleClips';
 import type { SpiritStaffs } from './staff';
 
-/** 14e: she walks at the Kin's jog (3.3 m/s); her walk plays at most this fast (x its natural pace) so it stays a
+/** 14e: she walks at the one unit speed (3.3 m/s); her walk plays at most this fast (x its natural pace) so it stays a
  *  stately stride rather than a frantic shuffle; the rest is a glide. */
 const CALLER_MAX_RATE = 1.7;
 
