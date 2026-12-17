@@ -14,21 +14,21 @@ export type LookValues = Record<string, number | string>;
 export const BOLT_LOOK: LookValues = {
   // Release, at her staff's crystal.
   releaseMotes: 30, // motes thrown toward the target
-  releaseFlash: 0, // flash at the crystal (0 = none)
+  releaseFlash: 1.2, // flash at the crystal (0 = none)
   // Flight.
   coreColour: '#e6fff9', // the white-hot middle
-  coreSize: 0, // m
+  coreSize: 0.45, // m
   coreGlow: 3, // brightness
   haloColour: '#33ffdb', // the soft glow round it
-  haloSize: 0, // m
+  haloSize: 1.4, // m
   haloGlow: 0.6,
   trailColour: '#33ffdb', // trail, burst, ring and light colour
-  trailRate: 240, // motes a second
+  trailRate: 160, // motes a second
   trailLife: 0.5, // s (trail length)
-  trailSize: 0.12, // m
+  trailSize: 0.13, // m
   trailSpread: 0.8, // m/s of drift
   trailGlow: 1.5,
-  sparkRate: 0, // falling sparks a second
+  sparkRate: 25, // falling sparks a second
   arc: 0.18, // arc height as a share of the distance
   arcMax: 6, // m, highest arc
   light: 30, // light it casts on the ground

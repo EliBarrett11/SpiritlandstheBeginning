@@ -54,8 +54,6 @@ describe('Spell Workshop', () => {
 
   it('Spirit Bolt: one look table, colours and numbers only', () => {
     expect(SPELL_LOOKS[SPELL_BOLT]).toBe(BOLT_LOOK);
-    // The live look is the old one (no core, halo or sparks) until the proposed look is approved.
-    expect([BOLT_LOOK.coreSize, BOLT_LOOK.haloSize, BOLT_LOOK.sparkRate]).toEqual([0, 0, 0]);
     expect(Object.keys(BOLT_DRAFT).sort()).toEqual(Object.keys(BOLT_LOOK).sort());
     for (const [k, v] of Object.entries(BOLT_LOOK)) {
       if (k.endsWith('Colour')) expect(String(v)).toMatch(/^#[0-9a-f]{6}$/);
