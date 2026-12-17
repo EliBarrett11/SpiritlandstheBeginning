@@ -421,9 +421,11 @@ export class Hud {
   }
 
   /** Step 31: the Spirit console's parts (the spirit slot's content, the Spells page and its hover card). */
-  mountSpells(spirit: HTMLElement, tray: HTMLElement): void {
+  mountSpells(spirit: HTMLElement, tray: HTMLElement, trails?: HTMLElement): void {
     this.spiritSlot.append(spirit);
     this.spellsPage.append(tray);
+    // Step 33: the magic trails lie over the whole console (they arc from the orb into the tray).
+    if (trails) this.console.append(trails);
   }
 
   /** Step 31: per frame from the spells: ready charges (the Spells badge) and whether she alone is selected. */

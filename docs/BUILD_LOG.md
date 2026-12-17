@@ -3,6 +3,28 @@
 Newest entry at the top.
 
 ---
+## Step 33: the Spirit console, second pass (2026-12-17, cloud)
+
+**Built** (Elliott's notes on v32: "looks a bit AI generated"; he asked for each of these)
+- **Her medallion is live**: `src/render/herCam.ts`. A second camera at her side (profile), her whole body and the land behind her, from the real scene, 8 times a second into a 192 px target, read back into the medallion's canvas and tone mapped (like the selection portrait). It copies the main camera's layers (the people are on the cut-out layer) and does not redraw the shadow maps (their `autoUpdate` is off for its render). It renders with the same outline MRT as the post chain's scene pass, into attachments named `output` and `outline` (MRT matches by name). Near plane 2.5 m, so people walking past the lens are clipped. Her painted mask shows while she is gone or before the first picture. `CallerView.poseOf(id)` gives her feet, up and heading. Budget part `Her medallion` (0.3 ms).
+- **The mana is a living orb**: a 2D canvas (`SpellBar.drawOrb`): an orb of spirit light over a carved stone pool, growing with the mana gathered, breathing, swirls turning both ways inside it (faster with more income), a column of light and motes rising from the pool into it (more with more income), ripples on the pool.
+- **Magic trails** replace the channel: one canvas over the console (`SpellBar.drawTrails`): from the orb, low over the tablets' tops and down into each charging spell, two twisting strands of light, a soft glow, pulses of mana with tails travelling along (more and brighter for a bigger share), sparks drifting off, a glowing splash where it lands. A charge completing throws a burst of sparks (gold when the spell is full). Trails fade in and out as spells are switched.
+- **Stone keys that press in**: the tablets and the tray tabs are carved from real rock (`public/ui/stone.jpg`, from the T1 rock art) with a thick edge; switched on, they sit pressed into the console (shadowed inside, teal rim); full spells keep a gold rim. Glyphs are cut into the stone (a dark cut under the paint).
+- **A breath**: charging spells glow in and out slowly (2.6 s); full spells breathe gold, slower. None of it with Reduce Motion.
+
+**Tests**: no rule changes. `npm test`: 457 of 457 pass; the 3 rules-timing tests (tick10a, tick10b, tick12a) fail on the cloud CPU as at v32 (known, not a regression).
+
+**Perf**: no GPU here. The medallion's camera is the new cost: a small render of the scene 8 times a second (no shadow redraw); the orb and trails are two small 2D canvases. Elliott checks with F3 live (parts `Her medallion`, `Spirit console`).
+
+**Shots**: in-game on the software GPU at 1280 x 720 (low), for Elliott: `/mnt/project-files/shots/spell-console/spell-console-v33.png` (not committed).
+
+| Time (min) | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|---|
+| 33 | 15 | 45 | 15 | 40 | 35 | 150 |
+
+Wasted time: about 35 minutes on the medallion: first only her staff showed (the people are on the cut-out camera layer), then no people at all (their outline mask output replaced the colour without an MRT target), then WGSL errors until the MRT attachments were named `output`/`outline`. Each in-game shot takes ~7 minutes on the software GPU.
+
+---
 ## Step 32: the Spirit console (2026-12-17, cloud)
 
 **Built** (Elliott's brief: a Shaman UI that shows her mana coming in, which spells it is charging and how it splits, when charges are ready; a button that finds her; buildings and spells in separate smart tabs; fun and on theme. Design mockup https://claude.ai/artifact/VMfyVJYZnvYiBx767Lck3Z, approved: "Let's get something like that into live!")

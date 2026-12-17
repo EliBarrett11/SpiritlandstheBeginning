@@ -56,6 +56,7 @@ import { BuildInput, kinDoing, siteName } from './input/buildMode';
 import { SettingsMenu } from './ui/settingsMenu';
 import { GraphicsMenu, graphicsNote } from './ui/graphicsMenu';
 import { Portrait } from './render/portrait';
+import { HerCam } from './render/herCam';
 import { DummyView } from './render/dummies';
 import { T_FALLEN } from './sim/wood';
 import { DOCK, BALLOON_HUT, DESTROYED } from './sim/buildings';
@@ -790,6 +791,9 @@ async function boot(): Promise<void> {
     : null;
   if (arena && spellTest) spellTest.el.style.display = 'none';
   spellInput.vesselAt = (x, y) => vesselView.vesselAt(x, y, cam.camera);
+  // Step 33: the Spirit console's medallion: her, live, from a camera at her side.
+  const herCam = new HerCam(renderer, scene, spellInput.bar.herCanvas, () => [...(csm as unknown as { lights: THREE.DirectionalLight[] }).lights, sun, fireShadow.light], cam.camera);
+  budget.register('Her medallion', 0.3);
   let lakeNow = lake;
   // Spell book, batch 1: the Rushing Tide's standing water (one disc a live tide).
   const tideWater = new TideWater();
@@ -2573,6 +2577,11 @@ async function boot(): Promise<void> {
     if (shakeOff) cam.camera.position.sub(shakeOff);
     // Step 9b: the selection panel's portrait (a few times a second, after the main view: the same poses).
     budget.measure('Portrait', () => portrait.update(orders.firstId, orders.hud.portraitShown, dts));
+    budget.measure('Her medallion', () => {
+      const me = viewMode || unitView ? undefined : world.units.list.find((u) => u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE);
+      herCam.update(me ? callers.poseOf(me.id) : null, dts);
+      spellInput.bar.setLive(herCam.live && !!me);
+    });
     // Step 15b: the match clock and her return on the chip; the end screen once someone has won.
     if (screens && world.match.sides.length) {
       const back = world.units.callerReturn(PLAYER_VILLAGE);

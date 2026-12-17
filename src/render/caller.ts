@@ -1269,6 +1269,12 @@ export class CallerView {
     }
     return out;
   }
+  /** Step 33: where she stands, her up and the way she faces (the Spirit console's live medallion), or null. */
+  poseOf(id: number): { feet: THREE.Vector3; up: THREE.Vector3; heading: THREE.Vector3 } | null {
+    const c = this.callers.get(id);
+    if (!c || c.id < 0 || this.hidden.has(c.id)) return null;
+    return { feet: c.feet, up: c.dir, heading: c.h1 };
+  }
   /** Step 11a: where her health bar goes (world, over the headdress), or null when not drawn. */
   headOf(id: number, out: THREE.Vector3): THREE.Vector3 | null {
     const c = this.callers.get(id);

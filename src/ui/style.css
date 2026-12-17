@@ -352,15 +352,11 @@ canvas { display: block; touch-action: none; }
 .spirit-back { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 1.5em; font-weight: 700; color: #f3e6c8; text-shadow: 0 2px 4px #000; pointer-events: none; font-variant-numeric: tabular-nums; }
 .spirit-name { font-size: 0.68em; letter-spacing: 0.14em; text-transform: uppercase; color: #e3c98f; white-space: nowrap; }
 .spirit-well { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 5.4em; }
-.spirit-gourd { height: calc(var(--con-h) - 4.4em); width: auto; overflow: visible; filter: drop-shadow(0 0 6px rgba(79, 220, 200, 0.25)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6)); }
-.spirit-fall { stroke-dasharray: 6 6; animation: spirit-fall 0.6s linear infinite; }
 .spirit-welltext { text-align: center; line-height: 1.12; }
 .spirit-income { font-size: 1.05em; font-weight: 700; color: #8ff4dc; text-shadow: 0 0 6px rgba(79, 220, 200, 0.55), 0 1px 1px #000; font-variant-numeric: tabular-nums; }
 .spirit-income em { font-style: normal; font-size: 0.7em; opacity: 0.8; }
 .spirit-from, .spirit-store { font-size: 0.68em; white-space: nowrap; opacity: 0.85; }
 .spirit-store { opacity: 0.6; }
-.spirit-spout { position: absolute; right: 0; top: 2.2em; width: 2.8em; height: 0.34em; border-radius: 0.17em 0 0 0.17em; background: #120c08; box-shadow: inset 0 1px 2px #000, 0 1px 0 rgba(255, 220, 160, 0.08); }
-.spirit-spout.on::after { content: ''; position: absolute; inset: 0.08em 0; border-radius: 0.1em; background: repeating-linear-gradient(90deg, #8ff4dc 0 0.4em, transparent 0.4em 0.9em); animation: spout-flow 0.9s linear infinite; filter: drop-shadow(0 0 3px rgba(79, 220, 200, 0.9)); }
 .hud-console .hud-tray { flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 0.4em 0.7em 0.35em 0; position: relative; }
 .tray-hidden > * { visibility: hidden; }
 .tray-tabs { display: flex; gap: 0.3em; height: 1.75em; align-items: flex-end; padding-left: 0.4em; flex: none; }
@@ -380,12 +376,6 @@ canvas { display: block; touch-action: none; }
 .tray-build .hud-tile .hud-cost { right: 0.3em; top: 0.25em; bottom: auto; }
 .tray-build [data-tip]:hover::after { left: 50%; transform: translateX(-50%); bottom: calc(100% + 0.6em); white-space: normal; width: 22em; text-align: left; z-index: 20; }
 .spell-tray { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.spell-channel { height: 0.8em; flex: none; display: block; overflow: visible; }
-.spell-groove { fill: none; stroke: #120c08; stroke-width: 34; stroke-linecap: round; }
-.spell-groove-drop { stroke-width: 24; stroke-linecap: butt; }
-.spell-flow { fill: none; stroke: #8ff4dc; stroke-width: 16; stroke-dasharray: 40 50; animation: spirit-flow 0.9s linear infinite; filter: drop-shadow(0 0 3px rgba(79, 220, 200, 0.9)); }
-.spell-drop { opacity: 0; transition: opacity 0.3s; stroke-linecap: butt; }
-.spell-drop.on { opacity: 1; }
 .spell-row { display: flex; gap: 0.4em; flex: 1; min-height: 0; }
 .spell-tablet {
   position: relative; width: 6em; flex: none; display: flex; flex-direction: column; border-radius: 0.55em; overflow: hidden;
@@ -435,11 +425,63 @@ canvas { display: block; touch-action: none; }
 .spell-card-facts b { color: #8ff4dc; }
 .spell-card-text { font-size: 0.85em; line-height: 1.35; }
 .spell-card-how { font-size: 0.75em; font-style: italic; opacity: 0.6; margin-top: 0.45em; }
-@keyframes spirit-flow { from { stroke-dashoffset: 90; } to { stroke-dashoffset: 0; } }
-@keyframes spirit-fall { from { stroke-dashoffset: 12; } to { stroke-dashoffset: 0; } }
-@keyframes spout-flow { from { background-position: 0 0; } to { background-position: 0.9em 0; } }
 @keyframes tablet-pop { 0% { transform: translateY(-3px) scale(1.05); box-shadow: 0 0 0 2px #c8fff5, 0 0 34px 8px rgba(143, 244, 220, 0.95); } 100% { transform: none; } }
 @keyframes bead-pop { 0% { transform: scale(2.6); box-shadow: 0 0 14px 4px #c8fff5; } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) {
-  .spell-flow, .spirit-fall, .spirit-spout.on::after, .spell-tablet.pop, .spell-beads i.pop { animation: none; }
+  .spell-tablet.pop, .spell-beads i.pop, .spell-tablet.active::after, .spell-tablet.full::after { animation: none; }
 }
+
+/* Step 33: Elliott's notes on v32. Her medallion live, the mana orb, magic trails, stone keys that press in, a breath
+   on the charging spells. The trails are a canvas over the console; the stone is public/ui/stone.jpg (--ui-stone). */
+.spirit-live { position: absolute; left: 14.3%; top: 14.3%; width: 71.4%; height: 71.4%; border-radius: 50%; display: none; }
+.spirit-glass { position: absolute; left: 14.3%; top: 14.3%; width: 71.4%; height: 71.4%; border-radius: 50%; pointer-events: none; display: none; box-shadow: inset 0 0 0.6em rgba(0, 0, 0, 0.85), inset 0 0 0 2px rgba(143, 244, 220, 0.25); background: radial-gradient(ellipse at 35% 25%, rgba(255, 255, 255, 0.14), transparent 45%); }
+.spirit-medal.live .spirit-live, .spirit-medal.live .spirit-glass { display: block; }
+.spirit-medal.gone .spirit-live, .spirit-medal.gone .spirit-glass { display: none; }
+.spirit-well { width: 6.6em; }
+.spirit-orb { display: block; width: 6.6em; height: calc(var(--con-h) - 4.1em); }
+.spirit-slot { padding-right: 0.9em; }
+.spell-trails { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+.spell-tray { padding-top: 0.7em; }
+.spell-glyph { width: 2.2em; height: 2.2em; }
+.spell-face { gap: 0.08em; padding-top: 0.2em; }
+.spell-tablet {
+  background: linear-gradient(180deg, rgba(255, 244, 228, 0.13), rgba(10, 8, 6, 0.42) 70%, rgba(0, 0, 0, 0.55)), var(--ui-stone, none) center / 9em, #4a453f;
+  border: 1px solid #0d0a08; border-radius: 0.5em; overflow: visible;
+  transform: translateY(-0.16em);
+  box-shadow: 0 0.28em 0 #1f1b17, 0 0.3em 0 1px #0d0a08, 0 0.45em 0.6em rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 250, 240, 0.22), inset 0 -2px 3px rgba(0, 0, 0, 0.45);
+  filter: saturate(0.75) brightness(0.78); transition: transform 0.12s ease-out, box-shadow 0.12s ease-out, filter 0.25s;
+}
+.spell-tablet .spell-face, .spell-tablet .spell-strip { border-radius: 0; }
+.spell-tablet .spell-face { border-radius: 0.5em 0.5em 0 0; }
+.spell-tablet .spell-strip { border-radius: 0 0 0.5em 0.5em; }
+.spell-tablet:hover { filter: saturate(0.85) brightness(0.92); }
+.spell-tablet.on {
+  transform: translateY(0.1em);
+  box-shadow: 0 0.04em 0 #1f1b17, 0 0.06em 0 1px #0d0a08, inset 0 0.3em 0.55em rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(143, 244, 220, 0.5), 0 0 0.8em rgba(79, 220, 200, 0.3);
+}
+.spell-tablet.full { box-shadow: 0 0.04em 0 #1f1b17, 0 0.06em 0 1px #0d0a08, inset 0 0.3em 0.55em rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(242, 196, 107, 0.85), 0 0 0.9em rgba(242, 196, 107, 0.35); }
+.spell-tablet.full:not(.on) { transform: translateY(-0.16em); box-shadow: 0 0.28em 0 #1f1b17, 0 0.3em 0 1px #0d0a08, inset 0 0 0 1px rgba(242, 196, 107, 0.85), 0 0 0.9em rgba(242, 196, 107, 0.35); }
+.spell-tablet.aim { box-shadow: 0 0.04em 0 #1f1b17, inset 0 0 0 2px #fff0d0, 0 0 1em rgba(143, 244, 220, 0.85); }
+.spell-tablet:active { transform: translateY(0.14em); }
+.spell-tablet.active::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 1em rgba(143, 244, 220, 0.6), 0 0 0.9em rgba(79, 220, 200, 0.45); animation: tablet-breathe 2.6s ease-in-out infinite; }
+.spell-tablet.full::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0.8em rgba(242, 196, 107, 0.5); animation: tablet-breathe 3.4s ease-in-out infinite; }
+.spell-disc { fill: #120e0b; stroke: #2a231d; stroke-width: 2.5; }
+.spell-mark-cut { stroke: rgba(0, 0, 0, 0.75) !important; transform: translate(0.9px, 1.1px); filter: none !important; }
+.spell-name { text-shadow: 0 1px 0 #000, 0 0 3px rgba(0, 0, 0, 0.8); }
+.spell-strip { background: linear-gradient(180deg, #17120e, #0e0b08); color: rgba(234, 214, 174, 0.55); box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.7); }
+.spell-strip[data-state='on'] { color: #e8fffb; background: linear-gradient(180deg, rgba(31, 110, 100, 0.9), rgba(12, 60, 55, 0.95)); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.55), inset 0 0 0.6em rgba(143, 244, 220, 0.35); text-shadow: 0 0 6px rgba(143, 244, 220, 0.9); }
+.tray-tabs { gap: 0.45em; height: 1.85em; align-items: center; }
+.tray-tab {
+  border-radius: 0.4em; border: 1px solid #0d0a08; padding: 0.3em 1em 0.25em; letter-spacing: 0.14em;
+  background: linear-gradient(180deg, rgba(255, 244, 228, 0.12), rgba(10, 8, 6, 0.45)), var(--ui-stone, none) center / 8em, #4a453f;
+  color: rgba(240, 226, 196, 0.78); text-shadow: 0 1px 0 #000;
+  transform: translateY(-0.12em); transition: transform 0.12s, box-shadow 0.12s, color 0.2s;
+  box-shadow: 0 0.22em 0 #1f1b17, 0 0.24em 0 1px #0d0a08, 0 0.35em 0.5em rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 250, 240, 0.22);
+}
+.tray-tab:hover { color: #fff3d8; }
+.tray-tab.on {
+  transform: translateY(0.1em); color: #dffcf6; text-shadow: 0 0 6px rgba(143, 244, 220, 0.85), 0 1px 0 #000;
+  box-shadow: 0 0.02em 0 #1f1b17, 0 0.04em 0 1px #0d0a08, inset 0 0.25em 0.45em rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(143, 244, 220, 0.45);
+}
+.tray-tab:active { transform: translateY(0.12em); }
+@keyframes tablet-breathe { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }

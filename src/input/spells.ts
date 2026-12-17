@@ -82,7 +82,7 @@ export class SpellInput {
       toggle: (s) => this.toggle(s),
       her: (double) => this.her(double),
     }, TRIBE_DYES[PLAYER_VILLAGE % TRIBE_DYES.length]);
-    hud.mountSpells(this.bar.spirit, this.bar.el);
+    hud.mountSpells(this.bar.spirit, this.bar.el, this.bar.trails);
     const taken = cam.keyTaken;
     // Q W E R T Y are the spells while she is selected (Q E: the camera's turn keys otherwise; T Y: the clock).
     cam.keyTaken = (code) => (((SPELL_KEYS as readonly string[]).includes(code) || code === 'Tab') && this.caster() !== null) || taken(code);
