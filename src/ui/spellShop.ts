@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
-import { ALIVE, CALLER, DEAD, ORDER_CAST, ROLE_EMBER, ROLE_KIN, ROLE_SHIELD } from '../sim/units';
+import { ALIVE, CALLER, DEAD, ORDER_ATTACK, ORDER_CAST, ROLE_EMBER, ROLE_KIN, ROLE_SHIELD } from '../sim/units';
 import { SPELL_BOLT, SPELLS } from '../sim/spells';
 import { pointIndex, SPHERE_UNITS } from '../sim/cube';
 import { DESTROYED, HEALTH_FULL, HUT } from '../sim/buildings';
@@ -141,6 +141,8 @@ export class SpellShop {
     this.target = toSphere(T.toArray());
     this.casterSpot = toSphere(C.toArray());
     W.issue({ kind: 'spellTest', village: 0, on: true });
+    // Out of any fight and put at her spot (update() keeps her out of fights while the stage plays).
+    W.issue({ kind: 'stop', ids: [me.id] });
     W.issue({ kind: 'warp', ids: [me.id], target: this.casterSpot });
     const spawn = (v: number, n: number, role: number): void => {
       W.issue({ kind: 'spawnAt', village: v, target: this.target, count: n, role });
@@ -222,6 +224,9 @@ export class SpellShop {
     }
     if (this.landed < 0) return;
     const since = W.tick - this.landed;
+    // She stays where she is: no running off to fight the stage people after the cast.
+    const me = this.caller(0);
+    if (me && me.order === ORDER_ATTACK && since % 5 === 0) W.issue({ kind: 'stop', ids: [me.id] });
     // The bolt flies on after her cast ends: report once it has hit and the thrown have come down.
     if (since >= 40 && !this.result) this.report();
     if (this.auto && since >= 70) this.replay();
