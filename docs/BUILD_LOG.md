@@ -8,7 +8,7 @@ Newest entry at the top.
 **Built** (Elliott: his brother's laptop showed the red "wrong GPU" banner)
 - `src/ui/gpuBadge.ts`: the red banner that stayed for good is now a small wood-and-gold note beside the column: "Running on built-in graphics (name), so the game may run slowly. If this computer has a graphics card: Windows Settings > System > Display > Graphics > Chrome > High performance, then restart Chrome." It has a close button and fades by itself after 10 s. Same test as before (built-in or software graphics, or the WebGL2 fallback); the F3 overlay still names the GPU.
 
-**Tests**: `npm test`: 457 of 457 pass; the 3 rules-timing tests fail on the cloud CPU as before (known).
+**Tests**: `npm test`: 456 of 457; the one failure was the `vision14c` timing test ("a pass for 400 people stays cheap"), which passed 5 of 5 when re-run alone (cloud CPU load, no code it covers changed). The 3 rules-timing tests fail on the cloud CPU as before (known).
 
 **Perf**: no change. **Shots**: none (checked the note on the HUD test page).
 
