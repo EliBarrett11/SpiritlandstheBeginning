@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { lookColour, lookNum, SPELL_LOOKS } from './spellLooks';
 import { farBoost } from './farFx';
 import * as tsl from 'three/tsl';
 import { loadTerrainTextures, type TerrainTextures } from './terrainTextures';
@@ -272,7 +273,7 @@ interface Caller {
   speed: number; turnRate: number;
   idleT: number; gaitT: number;
   /** The playing action: clip name, time, and whether it loops until stopped. */
-  act: { name: string; t: number; loop: boolean; target: THREE.Vector3 | null; fired: boolean } | null;
+  act: { name: string; t: number; loop: boolean; target: THREE.Vector3 | null; fired: boolean; spell?: number } | null;
   actW: number;
   /** A crossfade from the last drawn pose. */
   from: { rot: Q4[]; pos: V3[] } | null; fromW: number;
@@ -534,14 +535,14 @@ export class CallerView {
   private lastDt = 1 / 60;
 
   /** Starts an action on a Spiritcaller: 'cast-small', 'cast-big', 'channel' (toggles), 'appear', 'prayer' (toggles), 'strike'. */
-  play(id: number, name: string, target: THREE.Vector3 | null = null): void {
+  play(id: number, name: string, target: THREE.Vector3 | null = null, spell = -1): void {
     const c = this.callers.get(id);
     if (!c || c.ust !== ALIVE) return;
     const clip = this.clip[name];
     if (!clip) return;
     if (clip.loop && c.act?.name === name) { c.act = null; return; }
     this.crossFrom(c);
-    c.act = { name, t: 0, loop: clip.loop, target: target?.clone() ?? null, fired: false };
+    c.act = { name, t: 0, loop: clip.loop, target: target?.clone() ?? null, fired: false, spell };
     if (name === 'appear') { c.fade = 0; c.actW = 1; }
   }
   /** Animation viewer: stop her action (fully visible again, in case "appear" was cut short). */
@@ -927,7 +928,12 @@ export class CallerView {
           if (!a.fired && tc >= 0) {
             a.fired = true;
             const dirTo = a.target ? a.target.clone().sub(c.crystal).normalize() : c.head.clone();
-            for (let k = 0; k < 30; k++) fx.spawn(c.crystal, dirTo.clone().multiplyScalar(1.5 + Math.random() * 2).add(new THREE.Vector3(rnd(0.6), rnd(0.6), rnd(0.6))), 0.8 + Math.random() * 0.5, 0.05, 0.1, SPIRIT.clone().multiplyScalar(0.8), 2.5, 0.2);
+            // A spell with its own look (src/render/spellLooks.ts) sets the release's motes, flash and colour.
+            const look = a.spell !== undefined ? SPELL_LOOKS[a.spell] : undefined;
+            const n = look ? lookNum(look, 'releaseMotes') : 30;
+            const col = look ? lookColour(look.trailColour).clone().multiplyScalar(0.8) : SPIRIT.clone().multiplyScalar(0.8);
+            for (let k = 0; k < n; k++) fx.spawn(c.crystal, dirTo.clone().multiplyScalar(1.5 + Math.random() * 2).add(new THREE.Vector3(rnd(0.6), rnd(0.6), rnd(0.6))), 0.8 + Math.random() * 0.5, 0.05, 0.1, col, 2.5, 0.2);
+            if (look && lookNum(look, 'releaseFlash') > 0) fx.spawn(c.crystal, new THREE.Vector3(), 0.18, 0.3 * lookNum(look, 'releaseFlash'), 1.2, lookColour(look.coreColour).clone().multiplyScalar(2 * lookNum(look, 'releaseFlash')), 0);
           }
         } else if (a.name === 'cast-big' || a.name === 'appear') {
           const big = a.name === 'cast-big';

@@ -205,6 +205,15 @@ canvas { display: block; touch-action: none; }
 .spell-test-later { opacity: 0.4; cursor: default; border-color: rgba(234, 214, 174, 0.15); }
 .spell-test [data-tip]:hover::after { left: calc(100% + 0.6em); top: 0; bottom: auto; white-space: normal; width: 18em; }
 
+/* The Spell Workshop (?spellshop=1): the spell, its targets and replay. */
+.shop-list { left: 0.6em; top: 7.5em; width: 15em; padding: 0.6em 0.7em; border-radius: 10px; font-size: 0.9em; display: flex; flex-direction: column; gap: 0.3em; }
+.shop-title { font-weight: 700; color: #bff3e6; letter-spacing: 0.03em; }
+.shop-note { font-size: 0.8em; opacity: 0.8; margin: 0.1em 0 0.3em; }
+.shop-result { opacity: 1; color: #fff0d0; font-style: italic; }
+.shop-page { margin-top: 0.6em; font-weight: 700; font-size: 0.8em; color: #d9b77a; text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 1px solid rgba(217, 183, 122, 0.3); padding-bottom: 0.1em; }
+.shop-row { display: flex; flex-wrap: wrap; gap: 0.3em; margin-top: 0.3em; }
+.shop-row .hud-btn, .shop-spell { font-size: 0.8em; padding: 0.25em 0.5em; text-align: left; }
+
 /* Spell book batch 6: the great spells' banner. */
 .great-banner {
   position: fixed;

@@ -78,6 +78,8 @@ export interface SpellTestHooks {
   aim(spell: number): void;
   /** Opens the page a spell is on. */
   openPageOf(spell: number): void;
+  /** The Spell Workshop: no band and no rival squad (the workshop puts down its own stage). */
+  readonly bare?: boolean;
 }
 
 const toSphere = (d: readonly number[]): V3 => {
@@ -122,13 +124,14 @@ export class SpellTestRange {
     this.h.placeLodges(1, [LODGE_SHIELD, LODGE_EMBER]);
     const at = toSphere(this.stand);
     W.issue({ kind: 'warp', ids: [me.id], target: at });
+    this.h.setView(this.stand, this.rival, 32);
+    this.h.select([me.id]);
+    if (this.h.bare) return;
     const back = toSphere(new THREE.Vector3(...this.stand).lerp(new THREE.Vector3(...this.h.villageDir(0)), 0.04).toArray());
     W.issue({ kind: 'spawnAt', village: 0, target: back, count: RANGE.band.kin, role: ROLE_KIN });
     W.issue({ kind: 'spawnAt', village: 0, target: back, count: RANGE.band.shield, role: ROLE_SHIELD });
     W.issue({ kind: 'spawnAt', village: 0, target: back, count: RANGE.band.ember, role: ROLE_EMBER });
     this.rivalWarriors();
-    this.h.setView(this.stand, this.rival, 32);
-    this.h.select([me.id]);
   }
 
   private rivalWarriors(): void {

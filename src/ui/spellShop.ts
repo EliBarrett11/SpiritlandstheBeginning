@@ -1,0 +1,320 @@
+/**
+ * The Spell Workshop (?spellshop=1): one spell at a time on a small stage next to the rival village, to review how it
+ * looks and plays before it goes live. Pick a target (enemy followers, an enemy Hut, or your own followers: friendly
+ * fire is on), and her Spiritcaller stands 14 m off and casts the spell at it. Replay (Enter) resets the stage (people
+ * put back, the Hut mended) and casts again; a line says what the last cast did. No tuning here: changes are asked
+ * for in words and made in code (looks in src/render/spellLooks.ts, rules in src/sim/spells.ts).
+ *
+ * Spirit Bolt only for now: it is the quality template; the other spells join one at a time (SHOP_SPELLS, TARGETS).
+ *
+ * Interface only: the stage is set through world.issue (spawnAt, warp, despawn, restore, setupVillage, cast).
+ */
+import * as THREE from 'three/webgpu';
+import type { World } from '../sim';
+import { ALIVE, CALLER, DEAD, ORDER_CAST, ROLE_EMBER, ROLE_KIN, ROLE_SHIELD } from '../sim/units';
+import { SPELL_BOLT, SPELLS } from '../sim/spells';
+import { pointIndex, SPHERE_UNITS } from '../sim/cube';
+import { DESTROYED, HEALTH_FULL, HUT } from '../sim/buildings';
+
+type V3 = [number, number, number];
+
+export interface SpellShopHooks {
+  readonly world: World;
+  /** Where her band stands and the rival village (unit directions), from the Spell Test Range. */
+  readonly stand: V3;
+  readonly rival: V3;
+  setView(dir: V3, toward: V3, altitude: number): void;
+  select(ids: number[]): void;
+  setSpeed(n: number): void;
+  openPageOf(spell: number): void;
+}
+
+/** What a spell can be cast at on the stage. */
+type Target = 'foes' | 'hut' | 'own';
+const TARGET_NAME: Record<Target, string> = { foes: 'Enemy followers', hut: 'Enemy Hut', own: 'Your own followers' };
+const TARGET_NOTE: Record<Target, string> = {
+  foes: 'An enemy squad (3 Shieldbearers, 3 Kin, 2 Emberthrowers).',
+  hut: 'The rival Hut nearest her (mended on Replay).',
+  own: 'Your own band (4 Shieldbearers, 2 Emberthrowers): friendly fire is on.',
+};
+/** The spells in the workshop so far, and the targets each is tried on. */
+const SHOP_SPELLS = [SPELL_BOLT];
+const TARGETS: Record<number, Target[]> = { [SPELL_BOLT]: ['foes', 'hut', 'own'] };
+const toSphere = (d: readonly number[]): V3 => {
+  const l = Math.hypot(d[0], d[1], d[2]) || 1;
+  return [Math.round((d[0] / l) * SPHERE_UNITS), Math.round((d[1] / l) * SPHERE_UNITS), Math.round((d[2] / l) * SPHERE_UNITS)];
+};
+const unit = (d: readonly number[]): THREE.Vector3 => new THREE.Vector3(d[0], d[1], d[2]).normalize();
+/** From a toward b by m metres on the planet (radius rM), as a unit direction. */
+const along = (a: THREE.Vector3, b: THREE.Vector3, m: number, rM: number): THREE.Vector3 => {
+  const t = b.clone().sub(a.clone().multiplyScalar(a.dot(b))).normalize();
+  return a.clone().multiplyScalar(Math.cos(m / rM)).addScaledVector(t, Math.sin(m / rM)).normalize();
+};
+
+export class SpellShop {
+  readonly el: HTMLElement;
+  private readonly side: HTMLElement;
+  private spell = SPELL_BOLT;
+  private aimAt: Target = 'foes';
+  private stageIds: number[] = [];
+  private hutId = -1;
+  /** The play: the tick the stage was reset (-1 none), when the cast was issued and when it landed. */
+  private t0 = -1;
+  private castAt = -1;
+  private landed = -1;
+  private wasCasting = false;
+  private target: V3 = [0, 0, 0];
+  private casterSpot: V3 = [0, 0, 0];
+  private maxIdBefore = 0;
+  /** Health before the cast (people by id, the Hut), for the "last cast" line. */
+  private before = new Map<number, number>();
+  private hutBefore = -1;
+  private result = '';
+  private wide = false;
+  private auto = false;
+  private readonly rM: number;
+
+  constructor(private readonly h: SpellShopHooks, planetRadiusM: number) {
+    this.rM = planetRadiusM;
+    this.el = document.createElement('div');
+    this.el.className = 'spell-shop';
+    this.side = document.createElement('div');
+    this.side.className = 'hud hud-wood shop-list';
+    this.el.append(this.side);
+    document.body.appendChild(this.el);
+    this.drawSide();
+    addEventListener('keydown', (e) => {
+      if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !(e.target instanceof HTMLInputElement)) {
+        e.preventDefault();
+        this.replay();
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------- the stage
+  private caller(v: number): { id: number; order: number } | undefined {
+    const u = this.h.world.units.list.find((x) => x.type === CALLER && x.village === v && x.state === ALIVE && !x.phantomT);
+    return u ? { id: u.id, order: u.order } : undefined;
+  }
+
+  /** The rival Hut nearest her stand (unit direction and id), or null. */
+  private nearestHut(): { at: THREE.Vector3; id: number } | null {
+    const W = this.h.world, g = W.units.graph, s = unit(this.h.stand);
+    let best: { at: THREE.Vector3; id: number } | null = null, bd = Infinity;
+    for (const b of W.buildings.list) {
+      if (b.type !== HUT || b.state === DESTROYED || b.village !== 1) continue;
+      const pt = g.idOf[b.face][pointIndex(b.i, b.j)];
+      const d = new THREE.Vector3(g.pos[pt * 3], g.pos[pt * 3 + 1], g.pos[pt * 3 + 2]).normalize();
+      const k = d.distanceTo(s);
+      if (k < bd) {
+        bd = k;
+        best = { at: d, id: b.id };
+      }
+    }
+    return best;
+  }
+
+  /** Clears the stage and plays the chosen spell at the chosen target again. */
+  replay(): void {
+    const W = this.h.world;
+    const me = this.caller(0);
+    if (!me) return;
+    const old = W.units.list.filter((u) => u.type !== CALLER && this.stageIds.includes(u.id)).map((u) => u.id);
+    if (old.length) W.issue({ kind: 'despawn', ids: old });
+    this.stageIds = [];
+    this.hutId = -1;
+    const stand = unit(this.h.stand), rival = unit(this.h.rival);
+    // People targets stand 20 m on the far side of her stand from the rival village (clear of its Kin).
+    let T = along(stand, rival, -20, this.rM);
+    if (this.aimAt === 'hut') {
+      const hut = this.nearestHut();
+      if (hut) {
+        T = hut.at;
+        this.hutId = hut.id;
+        W.issue({ kind: 'restore', id: hut.id });
+      } else W.issue({ kind: 'setupVillage', village: 1, huts: 4, kin: 0, wood: 0 });
+    }
+    const C = this.aimAt === 'hut' ? along(T, stand, 14, this.rM) : along(T, stand, -14, this.rM);
+    this.target = toSphere(T.toArray());
+    this.casterSpot = toSphere(C.toArray());
+    W.issue({ kind: 'spellTest', village: 0, on: true });
+    W.issue({ kind: 'warp', ids: [me.id], target: this.casterSpot });
+    const spawn = (v: number, n: number, role: number): void => {
+      W.issue({ kind: 'spawnAt', village: v, target: this.target, count: n, role });
+    };
+    if (this.aimAt === 'foes') {
+      spawn(1, 3, ROLE_SHIELD);
+      spawn(1, 3, ROLE_KIN);
+      spawn(1, 2, ROLE_EMBER);
+    } else if (this.aimAt === 'own') {
+      spawn(0, 4, ROLE_SHIELD);
+      spawn(0, 2, ROLE_EMBER);
+    }
+    this.t0 = W.tick;
+    this.castAt = -1;
+    this.landed = -1;
+    this.wasCasting = false;
+    this.result = '';
+    this.maxIdBefore = W.units.list.reduce((m, u) => Math.max(m, u.id), 0);
+    this.h.select([me.id]);
+    this.h.openPageOf(this.spell);
+    this.camera();
+    this.showResult();
+  }
+
+  private camera(): void {
+    const C = unit(this.casterSpot), T = unit(this.target);
+    const mid = C.clone().lerp(T, 0.5).normalize();
+    const side = new THREE.Vector3().crossVectors(mid, T.clone().sub(C)).normalize();
+    const eye = mid.clone().addScaledVector(side, (this.wide ? 22 : 12) / this.rM).normalize();
+    this.h.setView(eye.toArray() as V3, mid.toArray() as V3, this.wide ? 48 : 24);
+  }
+
+  /** Per frame: collects the stage's people, casts when ready, reports what the cast did. */
+  update(): void {
+    const W = this.h.world;
+    if (this.t0 < 0) {
+      if (W.tick > 5 && this.caller(0)) this.replay();
+      return;
+    }
+    const dt = W.tick - this.t0;
+    if (dt >= 2 && !this.stageIds.length) {
+      this.stageIds = W.units.list.filter((u) => u.id > this.maxIdBefore && u.type !== CALLER).map((u) => u.id);
+      // They stand where they were put (no running at her before the bolt lands).
+      if (this.stageIds.length) W.issue({ kind: 'holdGround', ids: this.stageIds, on: true });
+    }
+    if (dt >= 3 && this.castAt < 0) {
+      // No Hut left to aim at: the village was restocked last time; take its nearest Hut now.
+      if (this.aimAt === 'hut' && this.hutId < 0) {
+        const hut = this.nearestHut();
+        if (hut) {
+          this.hutId = hut.id;
+          this.target = toSphere(hut.at.toArray());
+        }
+      }
+      // People as the target: aim at the middle of where they stand now.
+      const ppl = W.units.list.filter((u) => this.stageIds.includes(u.id) && u.state === ALIVE);
+      if (this.aimAt !== 'hut' && ppl.length) this.target = toSphere(ppl.reduce((m, u) => [m[0] + u.p[0], m[1] + u.p[1], m[2] + u.p[2]], [0, 0, 0]));
+      const me = this.caller(0);
+      if (me) {
+        W.issue({ kind: 'stop', ids: [me.id] });
+        W.issue({ kind: 'cast', id: me.id, spell: this.spell, target: this.target });
+      }
+      this.castAt = W.tick;
+      this.before = new Map(W.units.list.filter((u) => this.stageIds.includes(u.id)).map((u) => [u.id, u.hp]));
+      this.hutBefore = W.buildings.list.find((b) => b.id === this.hutId)?.health ?? -1;
+      return;
+    }
+    if (this.castAt >= 0 && this.landed < 0) {
+      const me = this.caller(0);
+      const casting = !!me && me.order === ORDER_CAST;
+      if (casting) this.wasCasting = true;
+      // Pulled into a fight before her cast began (enemies close by): tell her again.
+      else if (!this.wasCasting && me && W.tick - this.castAt < 40) {
+        W.issue({ kind: 'stop', ids: [me.id] });
+        W.issue({ kind: 'cast', id: me.id, spell: this.spell, target: this.target });
+      }
+      if ((this.wasCasting && !casting) || W.tick - this.castAt > 300) this.landed = W.tick;
+      return;
+    }
+    if (this.landed < 0) return;
+    const since = W.tick - this.landed;
+    // The bolt flies on after her cast ends: report once it has hit and the thrown have come down.
+    if (since >= 40 && !this.result) this.report();
+    if (this.auto && since >= 70) this.replay();
+  }
+
+  /** The last cast's result in words (hurt, killed, the Hut's health). */
+  private report(): void {
+    const W = this.h.world;
+    let hurt = 0, killed = 0, dmg = 0;
+    for (const [id, hp0] of this.before) {
+      const u = W.units.list.find((x) => x.id === id);
+      const gone = !u || u.state === DEAD || u.hp <= 0;
+      const hp = gone ? 0 : u.hp;
+      if (hp < hp0) {
+        hurt++;
+        dmg += hp0 - hp;
+      }
+      if (gone) killed++;
+    }
+    const parts = [`${hurt} of ${this.before.size} hurt`, `${killed} killed`, `${dmg} damage in all`];
+    if (this.hutId >= 0) {
+      const b = W.buildings.list.find((x) => x.id === this.hutId);
+      const hp = !b || b.state === DESTROYED ? 0 : b.health;
+      parts.push(`Hut ${Math.round((this.hutBefore * 100) / HEALTH_FULL)}% to ${Math.round((hp * 100) / HEALTH_FULL)}%${b?.fire ? ', on fire' : ''}`);
+    }
+    this.result = 'Last cast: ' + parts.join(', ') + '.';
+    this.showResult();
+  }
+  private showResult(): void {
+    const r = this.side.querySelector('.shop-result');
+    if (r) r.textContent = this.result || 'Last cast: (waiting for it to land)';
+  }
+
+  // ---------------------------------------------------------------- the panels
+  private button(text: string, fn: () => void, cls = ''): HTMLButtonElement {
+    const b = document.createElement('button');
+    b.className = 'hud-btn ' + cls;
+    b.textContent = text;
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      fn();
+    });
+    return b;
+  }
+
+  /** Left: the spell, its targets, Replay, speed and camera. */
+  private drawSide(): void {
+    const el = this.side;
+    el.replaceChildren();
+    const div = (cls: string, text: string): HTMLElement => {
+      const x = document.createElement('div');
+      x.className = cls;
+      x.textContent = text;
+      el.append(x);
+      return x;
+    };
+    div('shop-title', 'Spell Workshop');
+    div('shop-note', 'Watch a spell cast on its targets, then tell me how you want it to look or play.');
+    div('shop-page', 'Spell');
+    for (const s of SHOP_SPELLS) {
+      const b = this.button(SPELLS[s].name, () => {
+        this.spell = s;
+        this.aimAt = TARGETS[s][0];
+        this.drawSide();
+        this.replay();
+      }, 'shop-spell' + (s === this.spell ? ' hud-on' : ''));
+      b.title = SPELLS[s].effect;
+      el.append(b);
+    }
+    div('shop-note', 'More spells join one at a time.');
+    div('shop-page', 'Cast it at');
+    for (const t of TARGETS[this.spell]) {
+      const b = this.button(TARGET_NAME[t], () => {
+        this.aimAt = t;
+        this.drawSide();
+        this.replay();
+      }, 'shop-spell' + (t === this.aimAt ? ' hud-on' : ''));
+      b.title = TARGET_NOTE[t];
+      el.append(b);
+    }
+    div('shop-note', TARGET_NOTE[this.aimAt]);
+    div('shop-page', 'Play');
+    const row1 = document.createElement('div');
+    row1.className = 'shop-row';
+    row1.append(
+      this.button('Replay (Enter)', () => this.replay()),
+      this.button(this.auto ? 'Repeat: on' : 'Repeat: off', () => { this.auto = !this.auto; this.drawSide(); }, this.auto ? 'hud-on' : ''),
+      this.button(this.wide ? 'Wide view' : 'Close view', () => { this.wide = !this.wide; this.camera(); this.drawSide(); }),
+    );
+    const row2 = document.createElement('div');
+    row2.className = 'shop-row';
+    for (const [t, n] of [['Slow', 0.25], ['Normal', 1], ['Fast', 3]] as const) row2.append(this.button(t, () => this.h.setSpeed(n)));
+    el.append(row1, row2);
+    div('shop-page', 'What it does');
+    div('shop-note', SPELLS[this.spell].effect);
+    div('shop-note shop-result', '');
+    this.showResult();
+  }
+}

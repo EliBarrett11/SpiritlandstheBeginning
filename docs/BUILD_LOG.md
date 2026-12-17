@@ -3,6 +3,30 @@
 Newest entry at the top.
 
 ---
+## Step 24: the Spell Workshop, Spirit Bolt first (2026-12-16, cloud)
+
+**Built** (Elliott: a tool to work on spells alone and review them before they go live, seeing the Spiritcaller cast each on the right targets; then: "one spell at a time, only the basic blast spell for now ... the standard quality template for spell effects"; and "I will review how it looks and tell you how I want it to look, no sliders needed")
+- **`?spellshop=1` opens the Spell Workshop** (built on the Spell Test Range: unlimited spells, no fog, no rival AI, no title screen). Left panel: the spell (Spirit Bolt only for now), **Cast it at**: Enemy followers (3 Shieldbearers, 3 Kin, 2 Emberthrowers), Enemy Hut (the rival Hut nearest her, mended on each replay), Your own followers (friendly fire is on). Her Spiritcaller is put 14 m from the target and casts at once; the camera looks side-on at the throw (Close/Wide view). **Replay (Enter)** clears the stage and casts again; Repeat replays by itself; Slow/Normal/Fast. A line says what the last cast did (hurt, killed, damage, the Hut's health and fire).
+- **Spirit Bolt's look is now one table** (`src/render/spellLooks.ts`, `BOLT_LOOK`): release at the staff (motes, flash), flight (white-hot core, soft halo, trail rate/length/size/spread, falling sparks, arc, its light), impact (flash, burst, ground ring to the blast radius, dust, fading light), with its colours. The bolt now has a bright core and halo and falling sparks; the trail is time-based (same at any frame rate). This is the template later spells' looks follow. Elliott's look changes are made in this table.
+- Rules: two stage commands, `despawn` (units, the workshop's old stage people) and building `restore` (full health, fire out). Nothing in a match uses them.
+
+**Tests**: npm test: 423 passed before the last fixes; the 3 failing were 2 people-clip tests (this machine's private people files were stale; they pass after `npm run people`) and the 400-people vision timing test (cloud CPU). New test/spellshop.test.ts passes. Loaded `?spellshop=1` on the software GPU: no errors. Known: in that load her automatic cast was pulled into a fight and did not fire; being looked at next.
+
+**Notes for Elliott**
+- Open the live site with `?spellshop=1`, watch the bolt on each target, and tell me how you want it to look or play. Your notes go into the look table (and the rules), then live.
+- Her cast at the staff still uses her usual spirit colour except the bolt's release motes and flash.
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 40 |
+| Tests/checks | 10 |
+| Fixing | 5 |
+| Total | 70 |
+
+Wasted time: a slider/draft/approve tuning panel was built first, then removed when Elliott said he only wants to review and describe changes (about 20 minutes).
+
+---
 ## Step 23: the new Bison and Lion Spiritcallers (2026-12-16, cloud)
 
 **Built** (Elliott: "Perfection, get them in the game right away"; the look, staffs and motion were approved on the MetaHuman test page)

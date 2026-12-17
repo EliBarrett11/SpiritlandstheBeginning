@@ -210,6 +210,8 @@ export type BuildingCommand =
   /** Step 11a: loses amount of HEALTH_FULL (fighting); a fire lowered by amount (Kin putting it out). */
   | { readonly kind: 'hurt'; readonly id: number; readonly amount: number }
   | { readonly kind: 'douse'; readonly id: number; readonly amount: number }
+  /** The Spell Workshop: back to full health with no fire (a finished building only). */
+  | { readonly kind: 'restore'; readonly id: number }
   /** Debug (the building viewer): takes the record away at once; the levelled plot stays. */
   | { readonly kind: 'remove'; readonly id: number };
 
@@ -761,7 +763,7 @@ export class Buildings {
       return;
     }
     // Step 11a: fighting hurts the Campfire and the Spirit Circle too (never the woodpile); only Kin-built ones burn.
-    if (!b || b.state === DESTROYED || (!isKinBuilt(b.type) && !(cmd.kind === 'hurt' && b.type !== WOODPILE))) return;
+    if (!b || b.state === DESTROYED || (!isKinBuilt(b.type) && !((cmd.kind === 'hurt' || cmd.kind === 'restore') && b.type !== WOODPILE))) return;
     switch (cmd.kind) {
       case 'advance': {
         const amount = clampInt(cmd.amount, 0, PROGRESS_FULL);
@@ -806,6 +808,13 @@ export class Buildings {
       case 'douse':
         if (b.fire === 0 || b.state === DESTROYED) return;
         b.fire = Math.max(0, b.fire - clampInt(cmd.amount, 0, 1000));
+        break;
+      case 'restore':
+        if (b.progress < PROGRESS_FULL) return;
+        b.health = HEALTH_FULL;
+        b.fire = 0;
+        if (b.state === DAMAGED) b.state = FINISHED;
+        this.stateVersion++;
         break;
     }
     this.version++;

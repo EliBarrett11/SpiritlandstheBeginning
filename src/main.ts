@@ -13,6 +13,7 @@ import { SpellInput } from './input/spells';
 import { spellSpots } from './render/spellSpots';
 import { SPELL_NAMES, SPELLS } from './sim/spells';
 import { SpellTestRange } from './ui/spellTest';
+import { SpellShop } from './ui/spellShop';
 import { TideWater } from './render/tideWater';
 import { BlessView } from './render/blessView';
 import { GreatBanner } from './ui/greatBanner';
@@ -237,7 +238,9 @@ async function boot(): Promise<void> {
   // 5 wood; the other stand-ins live in the other villages. ?start=showcase keeps the old full village 0.
   const startMode = viewMode || unitView ? 'showcase' : params.get('start') === 'showcase' ? 'showcase' : 'match';
   // Spell book, batch 0: ?spelltest=1 is the Spell Test Range (a match; unlimited spells, no fog, a rival to hit).
-  const spellTestOn = startMode === 'match' && params.get('spelltest') === '1';
+  // The Spell Workshop (?spellshop=1) is built on the Spell Test Range: same setup, its own panels.
+  const spellShopOn = startMode === 'match' && params.get('spellshop') === '1';
+  const spellTestOn = startMode === 'match' && (params.get('spelltest') === '1' || spellShopOn);
   // Step 15a: a computer rival in matches (the Spell Test Range: none unless ?rival= is given; ?rival=off: none; ?rival=2: in village 2; ?ai=easy|normal|hard).
   const rivalParam = params.get('rival');
   const rivalVillage = startMode !== 'match' || rivalParam === 'off' || (spellTestOn && rivalParam === null) || rivalParam === '0' || standInCount === 0 ? -1 : Math.max(1, Math.min(world.terrain.villages.length - 1, Number(rivalParam ?? 1) | 0));
@@ -749,8 +752,26 @@ async function boot(): Promise<void> {
         },
         aim: (s) => spellInput.aim(s),
         openPageOf: (s) => spellInput.bar.open(SPELLS[s].page),
+        bare: spellShopOn,
       }, PLANET_RADIUS)
     : null;
+  const spellShop = spellShopOn && spellTest
+    ? new SpellShop({
+        world,
+        stand: spellTest.stand,
+        rival: spellTest.rival,
+        setView: (dir, toward, altitude) => cam.setView({ dir, toward, altitude }),
+        select: (ids) => {
+          kin.selected.clear();
+          for (const id of ids) kin.selected.add(id);
+        },
+        setSpeed: (n) => {
+          simSpeed = n;
+        },
+        openPageOf: (s) => spellInput.bar.open(SPELLS[s].page),
+      }, PLANET_RADIUS)
+    : null;
+  if (spellShop && spellTest) spellTest.el.style.display = 'none';
   spellInput.vesselAt = (x, y) => vesselView.vesselAt(x, y, cam.camera);
   let lakeNow = lake;
   // Spell book, batch 1: the Rushing Tide's standing water (one disc a live tide).
@@ -2402,6 +2423,7 @@ async function boot(): Promise<void> {
       // Step 12a: the land spells (ground redo, sea, effects, lava and its light).
       budget.measure('Spells', () => {
         spellTest?.update();
+        spellShop?.update();
         spellInput.update(now);
         spellView.update(now, dts, world.tick, fireSrc);
         tideWater.update(world.units.spells.tides, world.tick, Math.min(1, accumulator / TICK_MS));

@@ -413,6 +413,8 @@ export type UnitCommand =
   | { readonly kind: 'openLand'; readonly village: number; readonly on: boolean }
   /** Spell Test Range: people moved at once to stand round a point (they stop what they were doing). */
   | { readonly kind: 'warp'; readonly ids: readonly number[]; readonly target: readonly [number, number, number] }
+  /** Spell Workshop: take people off the stage at once (no body), and set people's health (per cent of full). */
+  | { readonly kind: 'despawn'; readonly ids: readonly number[] }
   /** Spell Test Range: new people of a village (ROLE_*) standing round a point, not in village life. */
   | { readonly kind: 'spawnAt'; readonly village: number; readonly target: readonly [number, number, number]; readonly count: number; readonly role: number }
   /** Step 11a: Truthsingers chant where they stand (until moved); a Shade sets fire to a building; Kin put out a
@@ -433,7 +435,7 @@ export type UnitCommand =
   /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
   | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'openLand', 'warp', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'openLand', 'warp', 'despawn', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
 
 /** Step 9b: where a Hut site's builders work, where its wood is put down and its door (sphere points), and its village. */
 export interface SiteInfo {
@@ -2636,6 +2638,23 @@ export class Units {
         break;
       case 'warp':
         this.warp(cmd.ids, cmd.target);
+        break;
+      case 'despawn':
+        for (const id of cmd.ids) {
+          const u = this.byId(id);
+          if (!u || u.type === CALLER || u.state === DROWNED) continue;
+          this.clearWork(u, true);
+          this.leaveLife(u);
+          this.stopAct(u);
+          this.leaveWar(u);
+          u.foeU = u.foeB = u.fireB = 0;
+          u.order = ORDER_NONE;
+          u.speed = 0;
+          u.walking = false;
+          u.hp = 0;
+          u.state = DROWNED;
+          u.stateT = 1;
+        }
         break;
       case 'spawnAt':
         this.spawnAt(cmd.village, cmd.target, cmd.count, cmd.role);

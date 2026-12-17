@@ -11,6 +11,7 @@
  *    lava, smoke, ash and sparks from the crater, burning trees.
  * All effects are CPU particles in the existing fire and spirit systems (no new draw calls but the ground map).
  */
+import { BOLT_LOOK, lookColour, lookNum } from './spellLooks';
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
@@ -336,6 +337,10 @@ export class SpellView {
   // ---------------------------------------------------------------- step 15c: Spirit Bolt, Stinging Swarm, Whirlwind
   /** Bolts seen in flight (id -> where they land), to burst where one has landed. */
   private readonly boltsSeen = new Map<number, THREE.Vector3>();
+  /** Spirit Bolt landings still lighting the ground, and the trail's and sparks' leftover fractions of a mote. */
+  private readonly boltHits: { at: THREE.Vector3; t: number; r: number }[] = [];
+  private boltCarry = 0;
+  private sparkCarry = 0;
   private readonly _m = new THREE.Vector3();
   private readonly _n = new THREE.Vector3();
 
@@ -343,7 +348,11 @@ export class SpellView {
     const U = this.d.world.units;
     const fx = this.d.callers.fx;
     const fire = this.d.fire;
-    // Bolts: a bright turquoise head on a low arc with a trail of spirit motes and its own light; a burst where it lands.
+    // Bolts (their look is the BOLT_LOOK table): a bright core in a soft halo on a low
+    // arc, a trail of spirit motes and falling sparks, its own light; where it lands a flash, a burst, a ring
+    // racing out along the ground, dust and a fading light.
+    const L = BOLT_LOOK, n = (k: string): number => lookNum(L, k);
+    const core = lookColour(L.coreColour), halo = lookColour(L.haloColour), trail = lookColour(L.trailColour);
     const live = new Set<number>();
     for (const b of U.bolts) {
       live.add(b.id);
@@ -351,23 +360,59 @@ export class SpellView {
       const z = this.dirAt(b.to, this._n).clone().addScaledVector(this._n.clone().normalize(), 0.4);
       if (!this.boltsSeen.has(b.id)) this.boltsSeen.set(b.id, z.clone());
       const k = Math.min(1, Math.max(0, (tick - b.t0 + 0.5) / Math.max(1, b.arrive - b.t0)));
-      const head = a.clone().lerp(z, k).addScaledVector(z.clone().normalize(), Math.sin(k * Math.PI) * Math.min(6, a.distanceTo(z) * 0.18));
-      for (let i = 0; i < 4; i++) {
-        const v = new THREE.Vector3((Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8);
-        fx.spawn(head, v, 0.35 + Math.random() * 0.25, 0.12, -0.15, SPIRIT, 1.5, 0);
+      const head = a.clone().lerp(z, k).addScaledVector(z.clone().normalize(), Math.sin(k * Math.PI) * Math.min(n('arcMax'), a.distanceTo(z) * n('arc')));
+      // Core and halo: one short-lived mote each a frame, so the head reads as a solid ball.
+      if (n('coreSize') > 0) fx.spawn(head, new THREE.Vector3(), Math.max(0.03, dt * 1.5), n('coreSize'), 0, core.clone().multiplyScalar(n('coreGlow')), 0);
+      if (n('haloSize') > 0) fx.spawn(head, new THREE.Vector3(), Math.max(0.03, dt * 1.5), n('haloSize'), 0, halo.clone().multiplyScalar(n('haloGlow')), 0);
+      this.boltCarry += dt * n('trailRate');
+      const sp = n('trailSpread');
+      for (; this.boltCarry >= 1; this.boltCarry--) {
+        const v = new THREE.Vector3((Math.random() - 0.5) * sp, (Math.random() - 0.5) * sp, (Math.random() - 0.5) * sp);
+        fx.spawn(head, v, n('trailLife') * (0.7 + Math.random() * 0.5), n('trailSize'), -n('trailSize'), trail.clone().multiplyScalar(n('trailGlow')), 1.5, 0);
       }
-      fireSrc.push({ x: head.x, y: head.y, z: head.z, r: 0.2 * 30, g: 1.0 * 30, b: 0.86 * 30, range: 10, flicker: 0.1, seed: b.id });
+      this.sparkCarry += dt * n('sparkRate');
+      for (; this.sparkCarry >= 1; this.sparkCarry--) {
+        const v = new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2);
+        fx.spawn(head, v, 0.6 + Math.random() * 0.5, 0.035, 0, core.clone().multiplyScalar(2.5), 0.6, -6);
+      }
+      const li = n('light');
+      fireSrc.push({ x: head.x, y: head.y, z: head.z, r: trail.r * li, g: trail.g * li, b: trail.b * li, range: n('lightRange'), flicker: 0.1, seed: b.id });
     }
     for (const [id, at] of this.boltsSeen) {
       if (live.has(id)) continue;
       this.boltsSeen.delete(id);
       const up = at.clone().normalize();
-      for (let i = 0; i < 40; i++) {
-        const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(3 + Math.random() * 4).addScaledVector(up, 2);
-        fx.spawn(at, v, 0.5 + Math.random() * 0.5, 0.16, -0.2, SPIRIT, 2.2, -2);
+      if (n('flashSize') > 0) fx.spawn(at.clone().addScaledVector(up, 0.5), new THREE.Vector3(), 0.25, n('flashSize'), n('flashSize') * 2, core.clone().multiplyScalar(n('flashGlow')), 0);
+      for (let i = 0; i < n('burst'); i++) {
+        const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(n('burstSpeed') * (0.6 + Math.random() * 0.8)).addScaledVector(up, 2);
+        fx.spawn(at, v, 0.5 + Math.random() * 0.5, 0.16, -0.2, trail.clone().multiplyScalar(2.2), 2.2, -2);
       }
-      fire.puffs(at, 6, 1.6, 0.7, 2.2, DUST0, DUST1, 0.5, 0.9);
-      this.pulses.push({ at: at.clone(), t: 0, r: MAGIC.bolt.radiusCm / 100 });
+      if (n('dust') > 0) fire.puffs(at, n('dust'), 1.6, n('dustSize'), 2.2, DUST0, DUST1, 0.5, 0.9);
+      this.boltHits.push({ at: at.clone(), t: 0, r: MAGIC.bolt.radiusCm / 100 });
+    }
+    for (let i = this.boltHits.length - 1; i >= 0; i--) {
+      const h = this.boltHits[i];
+      if (h.t === 0) {
+        // The ring: motes racing out along the ground to the edge of what it hurts.
+        const up = h.at.clone().normalize();
+        const e1 = new THREE.Vector3(0, 1, 0).cross(up).normalize();
+        const e2 = up.clone().cross(e1);
+        const m = n('ring');
+        for (let q = 0; q < m; q++) {
+          const ang = (q / m) * Math.PI * 2;
+          const dir = e1.clone().multiplyScalar(Math.cos(ang)).addScaledVector(e2, Math.sin(ang));
+          fx.spawn(h.at.clone().addScaledVector(up, 0.4), dir.multiplyScalar(h.r * n('ringSpeed')).addScaledVector(up, -0.6), 0.8, 0.22, -0.1, trail.clone().multiplyScalar(n('ringGlow')), 1.5, 0);
+        }
+      }
+      h.t += dt;
+      const life = n('impactTime');
+      if (h.t > life) {
+        this.boltHits.splice(i, 1);
+        continue;
+      }
+      const up = h.at.clone().normalize();
+      const s = Math.max(0, 1 - h.t / life) * n('impactLight');
+      fireSrc.push({ x: h.at.x + up.x * 1.2, y: h.at.y + up.y * 1.2, z: h.at.z + up.z * 1.2, r: trail.r * s, g: trail.g * s, b: trail.b * s, range: h.r + 8, flicker: 0, seed: 7000 + i });
     }
     // Swarms: a restless haze of tiny dark specks over the spot.
     for (const sw of U.swarms) {
@@ -422,7 +467,7 @@ export class SpellView {
     const target = this.dirAt(u.castAt, this.v).clone();
     if (seen !== u.castTick) {
       this.castSeen.set(u.id, u.castTick);
-      this.d.callers.play(u.id, SPELLS[u.spell].big ? 'cast-big' : 'cast-small', target);
+      this.d.callers.play(u.id, SPELLS[u.spell].big ? 'cast-big' : 'cast-small', target, u.spell);
     }
     // The ring of motes at the target, thickening as the cast builds.
     const k = Math.min(1, (this.d.world.tick - u.castTick) / SPELLS[u.spell].castTicks);
