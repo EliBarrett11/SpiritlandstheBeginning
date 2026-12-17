@@ -11,7 +11,7 @@ import { mixPoses } from './kinRagdoll';
 import type { KinAssets } from './kin';
 import { ALIVE, DEAD, DOWN, DROWNED, FLYING, type Unit } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
-import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_SPEAR, SPELL_WARD, SPELL_WIND } from '../sim/spells';
+import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_MOUNTAIN, SPELL_SPEAR, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 import { SPIRIT_SCALE, type PeopleItem, type PeopleView } from './people';
 import { GAITS, clipSeconds, frameAt, spiritClip, type PeopleClip } from './peopleClips';
 import type { SpiritStaffs } from './staff';
@@ -489,7 +489,7 @@ export class CallerView {
       if (this.hidden.has(c.id)) continue;
       const st = c.ust === DEAD ? 'dead' : c.ust === DROWNED ? 'drowned' : c.ust !== ALIVE ? 'down' : 'alive';
       const tribe = this.tribeOf.get(c.id) ?? c.tribe;
-      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : emberCast(c) ? 'cast-ember' : callCast(c) ? 'cast-call' : windCast(c) ? 'cast-wind' : wardCast(c) ? 'cast-ward' : c.act?.name ?? null }, tribe);
+      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : emberCast(c) ? 'cast-ember' : callCast(c) ? 'cast-call' : windCast(c) ? 'cast-wind' : wardCast(c) ? 'cast-ward' : mountainCast(c) ? 'cast-mountain' : c.act?.name ?? null }, tribe);
       if (clip !== c.pc) {
         c.prev = { clip: c.pc, t: c.ph, hold: c.pHold };
         c.prevW = 1;
@@ -505,7 +505,7 @@ export class CallerView {
       else if (clip === 'punch') { c.ph = Math.min(BOLT_REACH, (c.act ? c.act.t : 1) * (BOLT_REACH / BOLT_CUE)); c.pHold = true; }
       // Sky Spear: the overhead lift, fast: both hands (and the staff) thrust up to the sky and held there.
       // Ember Rain (27c): her own clip, played as the act runs (the slam lands on EMBER_CUE).
-      else if (clip === 'spirit-ember' || clip === 'spirit-call' || clip === 'spirit-wind' || clip === 'spirit-ward') { c.ph = c.act ? c.act.t : 9; c.pHold = true; }
+      else if (clip === 'spirit-ember' || clip === 'spirit-call' || clip === 'spirit-wind' || clip === 'spirit-ward' || clip === 'spirit-mountain') { c.ph = c.act ? c.act.t : 9; c.pHold = true; }
       else if (clip === 'lift') { c.ph = SPEAR_FROM + Math.min(SPEAR_UP, (c.act ? c.act.t : 1) * SPEAR_RATE); c.pHold = true; }
       else if (clip === 'pray') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = false; }
       else { c.ph = c.idleT; c.pHold = false; }
@@ -537,7 +537,7 @@ export class CallerView {
         const glow = c.ust === DEAD || c.ust === DROWNED || !seen || dist > 90 ? 0 : (0.16 + 0.015 * Math.sin(tt * 2.1)) * (1 + 0.35 * Math.max(0, c.glow - 0.4)) * c.fade;
         staffs.add(held, glow, c.crystal, tribe);
       } else c.crystal.copy(c.feet).addScaledVector(c.dir, 1.9);
-      if ((boltCast(c) || callCast(c) || windCast(c)) && !V.palm({ sex: 'woman', feet: c.feet, q, scale: SPIRIT_SCALE, clip: lead, frame: leadF }, 'l', c.palm))
+      if ((boltCast(c) || callCast(c) || windCast(c) || mountainCast(c)) && !V.palm({ sex: 'woman', feet: c.feet, q, scale: SPIRIT_SCALE, clip: lead, frame: leadF }, 'l', c.palm))
         c.palm.copy(c.feet).addScaledVector(c.dir, 1.4).addScaledVector(c.head, 0.5);
     }
     staffs.end();
@@ -557,6 +557,12 @@ export class CallerView {
   boltHand(id: number): THREE.Vector3 | null {
     const c = this.callers.get(id);
     return c && boltCast(c) ? c.palm : null;
+  }
+
+  /** Step 31: her free hand while she casts Fire Mountain (pressed to the earth: the cracks run from it), or null. */
+  mountainHand(id: number): THREE.Vector3 | null {
+    const c = this.callers.get(id);
+    return c && mountainCast(c) ? c.palm : null;
   }
 
   /** Step 28: her free hand while she casts Call of Kin (where the orb leaves from), or null. */
@@ -766,7 +772,7 @@ export class CallerView {
     if (c.act) {
       c.act.t += dt;
       const clip = this.clip[c.act.name];
-      const dur = boltCast(c) ? BOLT_ACT : spearCast(c) ? SPEAR_ACT : emberCast(c) ? EMBER_ACT : callCast(c) ? CALL_ACT : windCast(c) ? WIND_ACT : wardCast(c) ? WARD_ACT : clip.frames / this.manifest.fps;
+      const dur = boltCast(c) ? BOLT_ACT : spearCast(c) ? SPEAR_ACT : emberCast(c) ? EMBER_ACT : callCast(c) ? CALL_ACT : windCast(c) ? WIND_ACT : wardCast(c) ? WARD_ACT : mountainCast(c) ? MOUNTAIN_ACT : clip.frames / this.manifest.fps;
       if (!c.act.loop && c.act.t >= dur) { this.crossFrom(c); c.act = null; }
     }
     // Moving cancels an action (but not a fall).
@@ -945,7 +951,7 @@ export class CallerView {
       up.copy(c.dir);
       const near = c.feet.distanceTo(cam) < 120;
       if (a) {
-        const cue = boltCast(c) ? BOLT_CUE : spearCast(c) ? SPEAR_CUE : emberCast(c) ? EMBER_CUE : callCast(c) ? CALL_CUE : windCast(c) ? WIND_CUE : wardCast(c) ? WARD_CUE : this.clip[a.name].cue ?? 0;
+        const cue = boltCast(c) ? BOLT_CUE : spearCast(c) ? SPEAR_CUE : emberCast(c) ? EMBER_CUE : callCast(c) ? CALL_CUE : windCast(c) ? WIND_CUE : wardCast(c) ? WARD_CUE : mountainCast(c) ? MOUNTAIN_CUE : this.clip[a.name].cue ?? 0;
         const tc = a.t - cue;
         if (boltCast(c)) {
           // Spirit Bolt: spirit light gathers in her free hand as she reaches out, then a flash leaves it.
@@ -1049,6 +1055,28 @@ export class CallerView {
               a.fired = true;
               const dirTo = a.target ? a.target.clone().sub(c.palm).normalize() : c.head.clone();
               for (let k = 0; k < 40; k++) fx.spawn(c.palm.clone(), dirTo.clone().multiplyScalar(8 + Math.random() * 6).add(new THREE.Vector3(rnd(1.5), rnd(1.5), rnd(1.5))), 0.45, 0.03, 0.1, streak.clone(), 2, 0);
+            }
+          }
+        } else if (mountainCast(c)) {
+          // Fire Mountain: the bead burns deep red as she drives the staff down; when her palm meets the earth, red
+          // light leaks from under it and grit jumps round it (the cracks toward the target: mountainFx.ts).
+          const L = SPELL_LOOKS[SPELL_MOUNTAIN];
+          const bead = lookColour(L.beadColour), hot = lookColour(L.hotColour);
+          const burn = smooth(0.1, MOUNTAIN_DRIVE, a.t), after = Math.exp(-Math.max(0, tc) / 0.6);
+          glow = 0.4 + lookNum(L, 'beadGlow') * burn * (tc < 0 ? 1 : after);
+          light = 1 + 7 * burn * (tc < 0 ? 1 : after) + 20 * Math.exp(-(((a.t - MOUNTAIN_DRIVE) / 0.08) ** 2));
+          dist = 6;
+          if (near && tc < 0) {
+            fx.spawn(c.crystal, new THREE.Vector3(), Math.max(0.035, dt * 1.6), 0.1 + 0.2 * burn, 0, bead.clone().multiplyScalar(1.2 + 2.2 * burn), 0);
+            // The staff's foot strikes the ground: a jolt of grit and sparks round her feet.
+            if (!a.fired && a.t >= MOUNTAIN_DRIVE) {
+              a.fired = true;
+              for (let k = 0; k < 24; k++) fx.spawn(c.feet.clone().addScaledVector(c.head, 0.4).addScaledVector(up, 0.1), new THREE.Vector3(rnd(2.5), rnd(2.5), rnd(2.5)).addScaledVector(up, 2 + Math.random() * 2), 0.5 + Math.random() * 0.3, 0.035, 0, bead.clone().multiplyScalar(2), 0.6, -9.8);
+            }
+            const press = smooth(MOUNTAIN_KNEEL - 0.15, MOUNTAIN_KNEEL + 0.2, a.t);
+            if (press > 0) {
+              if (Math.random() < dt * 30 * press) fx.spawn(c.palm.clone().addScaledVector(up, -0.05).add(new THREE.Vector3(rnd(0.25), rnd(0.25), rnd(0.25))), new THREE.Vector3(rnd(0.3), rnd(0.3), rnd(0.3)).addScaledVector(up, 0.6 + Math.random()), 0.5, 0.05, 0.02, (Math.random() < 0.3 ? hot : bead).clone().multiplyScalar(1.8), 1, 0.5);
+              light += 6 * press;
             }
           }
         } else if (wardCast(c)) {
@@ -1307,6 +1335,16 @@ function windSpin(t: number): number {
  *  land the ward on the 9th tick, as the shimmer from her staff reaches it). */
 const WARD_CUE = 0.6;
 const WARD_ACT = 1.15;
+/** Fire Mountain's cast (step 31): her own clip 'spirit-mountain' (tools/spells/mountain.mjs): the staff driven into the
+ *  ground (MOUNTAIN_DRIVE), down on one knee with her free palm pressed to the earth (MOUNTAIN_KNEEL), holding while the
+ *  ground answers; the rules raise the mountain on the 25th tick (MOUNTAIN_CUE). */
+const MOUNTAIN_DRIVE = 0.6;
+const MOUNTAIN_KNEEL = 1.2;
+const MOUNTAIN_CUE = 2.5;
+const MOUNTAIN_ACT = 2.6;
+function mountainCast(c: Caller): boolean {
+  return c.act?.name === 'cast-big' && c.act.spell === SPELL_MOUNTAIN;
+}
 function wardCast(c: Caller): boolean {
   return c.act?.name === 'cast-small' && c.act.spell === SPELL_WARD;
 }

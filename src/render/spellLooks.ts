@@ -5,7 +5,7 @@
  * Flight, Impact). Graphics only: never read by the rules.
  */
 import * as THREE from 'three/webgpu';
-import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_SPEAR, SPELL_WARD, SPELL_WIND } from '../sim/spells';
+import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_MOUNTAIN, SPELL_SPEAR, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 
 export type LookValues = Record<string, number | string>;
 
@@ -238,10 +238,63 @@ export const WARD_LOOK: LookValues = {
   crackMotes: 26,
 };
 
+/** Fire Mountain (step 31): src/render/mountainFx.ts, plus the cast's bead and cracks in caller.ts. */
+export const MOUNTAIN_LOOK: LookValues = {
+  // Colours.
+  crackColour: '#ff2a06', // the glowing cracks (deep red-orange, hot white-orange down the middle)
+  hotColour: '#ffc46a', // the hottest light: blast, bombs' cores, thrown rock
+  lavaColour: '#ff5a10', // lava thrown up, bombs' skins, the lit underside of the ash column
+  beadColour: '#ff2a08', // her bead burning deep red as she casts
+  // The cast.
+  beadGlow: 2.2,
+  castKneel: 1.1, // s into the cast her palm meets the ground: the cracks start from it
+  castReach: 30, // m the cracks run toward the target (at most)
+  castWidth: 0.16, // m
+  castGlow: 1.3,
+  castDust: 40, // dust jumps a second at the target (at the end)
+  castDustR: 9, // m round the target
+  castShake: 0.12, // the rumble
+  // The rising.
+  starArms: 9, // cracks in the star
+  starRadius: 21, // m
+  starWidth: 0.5, // m
+  starGrow: 1.6, // s to spread
+  starGlow: 1.5,
+  crackLift: 0.12, // m over the ground
+  riseRocks: 40, // hot rocks a second flung off it
+  riseDust: 14, // dust clouds a second rolling out from its foot
+  riseShake: 0.35,
+  heaveAt: 0.8, // s: everyone thrown off (the rules' heave tick)
+  heaveShake: 0.9,
+  // The eruption.
+  blastShake: 1.4,
+  eruptShake: 0.12, // the steady tremble while it pours
+  blastLight: 160,
+  craterLight: 30,
+  waveRadius: 36, // m the shockwave ring races out to (in 1 s)
+  waveRate: 260, // dust puffs a second on the ring
+  columnRate: 34, // ash puffs a second
+  columnSpeed: 9, // m/s they climb
+  canopyRate: 3, // wide ash clouds a second high over it
+  canopyHeight: 38, // m
+  fountainRate: 45, // lava blobs a second out of the crater
+  ashRate: 45, // ash flakes a second falling round it
+  ashRadius: 45, // m
+  haze: 0.9,
+  gloom: 0.4, // how much the light dims near it
+  // Lava bombs.
+  bombSize: 0.55, // m
+  bombArc: 10, // m (plus a third of the distance)
+  trailRate: 30, // smoke puffs a second behind each
+  bombLight: 45,
+  bombBurn: 7, // s the fire burns where one lands
+  bombShake: 0.35,
+};
+
 export const SPELL_DRAFTS: Record<number, LookValues> = {};
 
 /** Spell id -> its look table (Spirit Bolt, Sky Spear, Ember Rain; the rest join one at a time). */
-export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK };
+export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK };
 
 const colours = new Map<string, THREE.Color>();
 /** A colour value as a (cached) THREE.Color. */

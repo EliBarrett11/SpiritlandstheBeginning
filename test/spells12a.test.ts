@@ -422,7 +422,7 @@ describe('step 12a: Fire Mountain and lava', () => {
     }
     expect(found).not.toBeNull();
     w.units.spells.land(SPELL_MOUNTAIN, 0, callerOf(w).p, found!.at);
-    run(w, LAND.mountain.ticks + LAND.lava.pourTicks + 100);
+    run(w, LAND.mountain.ticks + LAND.lava.pourTicks + 160);
     let burnt = 0;
     for (let t = 0; t < W.count; t++) if (W.uprooted[t] === 2) {
       burnt++;

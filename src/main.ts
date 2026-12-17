@@ -27,6 +27,7 @@ import { MapMarkers } from './ui/mapMarkers';
 import { AlertFeed } from './ui/alerts';
 import { CampfireFx } from './render/campfireFx';
 import { fogU, outlineU, PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
+import { MOUNTAIN_LOOK, lookNum } from './render/spellLooks';
 import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
 import { dayPart, frameMoon, frameSun, localHour, matchHour, matchSkyFrame, moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type SkyFrame, type V3 } from './render/timeOfDay';
 import { GameCamera, type ViewSpec } from './render/camera';
@@ -1329,6 +1330,7 @@ async function boot(): Promise<void> {
   let accumulator = 0;
   let boltShake = 0;
   let spearShake = 0;
+  let mountainShake = 0;
   let flashShown = 0;
   const flashEl = document.createElement('div');
   flashEl.style.cssText = 'position:fixed;inset:0;background:#f4f0ff;opacity:0;pointer-events:none;z-index:5;mix-blend-mode:screen';
@@ -1389,7 +1391,9 @@ async function boot(): Promise<void> {
         }
         return out;
       },
-      magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length, spear: spellView.spear.counts, embers: spellView.embers.counts, call: spellView.call.counts, wind: spellView.wind.counts, ward: { on: world.units.list.filter((u) => u.wardT > world.tick).length, hits: world.units.wardHits.length } }),
+      magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length, spear: spellView.spear.counts, embers: spellView.embers.counts, call: spellView.call.counts, wind: spellView.wind.counts, ward: { on: world.units.list.filter((u) => u.wardT > world.tick).length, hits: world.units.wardHits.length }, mountain: { eruptions: world.units.spells.eruptions.length, bombs: world.units.spells.bombs.length, lava: world.units.spells.lava.active.length, shake: +spellView.mountain.shake.toFixed(2), gloom: +spellView.mountain.gloom.toFixed(2), seg: spellView.mountain.counts.seg, light: Math.round(spellView.mountain.counts.light), fx: spellView.mountain.group.visible } }),
+      /** Step 31 (tools): Fire Mountain's look on or off. */
+      mountainFx: (on: boolean) => { spellView.mountain.group.visible = on; },
       select: (v = 0) => {
         kin.selected.clear();
         const id = world.units.list.find((u) => u.type === CALLER && u.village === v)?.id;
@@ -2410,7 +2414,7 @@ async function boot(): Promise<void> {
       // Step 8: the grade table by the sun's height (golden hour, sunset, blue hour, night); the eye adapts slowly.
       const mu = upV.copy(cam.camera.position).normalize().dot(sunV);
       const gr = gradeAt(mu);
-      exposure += (gr.exposure * (1 - 0.45 * blessView.dark) - exposure) * Math.min(1, dts * 0.6);
+      exposure += (gr.exposure * (1 - 0.45 * blessView.dark) * (1 - lookNum(MOUNTAIN_LOOK, 'gloom') * spellView.mountain.gloom) - exposure) * Math.min(1, dts * 0.6);
       renderer.toneMappingExposure = exposure;
       gradeU.shadows.value.set(...gr.shadows);
       gradeU.highs.value.set(...gr.highs);
@@ -2530,8 +2534,9 @@ async function boot(): Promise<void> {
           shimmerU.strength.value = fireShadow.weight * Math.min(1, Math.max(0, (30 - dist) / 18));
         }
       }
-      // Step 27b: Ember Rain's heat haze over its circle (wins over the campfire's while it is stronger).
-      const hz = spellView.embers.haze;
+      // Step 27b: Ember Rain's heat haze over its circle (wins over the campfire's while it is stronger); step 31: or
+      // Fire Mountain's, whichever is stronger.
+      const hz = spellView.mountain.haze.strength > spellView.embers.haze.strength ? spellView.mountain.haze : spellView.embers.haze;
       if (fireOn.shimmer && hz.strength > shimmerU.strength.value) {
         const c = cam.camera;
         const up = hz.at.clone().normalize();
@@ -2553,7 +2558,10 @@ async function boot(): Promise<void> {
     // Sky Spear's crack: sharper and shorter than the bolt's thump; its white flash over the whole screen.
     spearShake = Math.max(spearShake * Math.exp(-dts * 18), spellView.spear.shake);
     spellView.spear.shake = 0;
-    const shakeAmp = Math.max(boltShake, spearShake);
+    // Fire Mountain's rumble, heave and blast (slower to settle than the bolt's thump).
+    mountainShake = Math.max(mountainShake * Math.exp(-dts * 6), spellView.mountain.shake);
+    spellView.mountain.shake = 0;
+    const shakeAmp = Math.max(boltShake, spearShake, mountainShake);
     const fl = spellView.spear.flash;
     if (fl !== flashShown) {
       flashShown = fl;
