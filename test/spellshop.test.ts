@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { ALIVE, CALLER, KIN, ROLE_SHIELD } from '../src/sim/units';
 import { HUT, HEALTH_FULL, DESTROYED } from '../src/sim/buildings';
-import { BOLT_LOOK, SPELL_LOOKS } from '../src/render/spellLooks';
+import { BOLT_DRAFT, BOLT_LOOK, SPELL_LOOKS } from '../src/render/spellLooks';
 import { SPELL_BOLT } from '../src/sim/spells';
 
 function world(seed = 3): World {
@@ -54,6 +54,9 @@ describe('Spell Workshop', () => {
 
   it('Spirit Bolt: one look table, colours and numbers only', () => {
     expect(SPELL_LOOKS[SPELL_BOLT]).toBe(BOLT_LOOK);
+    // The live look is the old one (no core, halo or sparks) until the proposed look is approved.
+    expect([BOLT_LOOK.coreSize, BOLT_LOOK.haloSize, BOLT_LOOK.sparkRate]).toEqual([0, 0, 0]);
+    expect(Object.keys(BOLT_DRAFT).sort()).toEqual(Object.keys(BOLT_LOOK).sort());
     for (const [k, v] of Object.entries(BOLT_LOOK)) {
       if (k.endsWith('Colour')) expect(String(v)).toMatch(/^#[0-9a-f]{6}$/);
       else expect(Number.isFinite(v) && (v as number) >= 0).toBe(true);

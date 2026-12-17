@@ -15,6 +15,7 @@ import { ALIVE, CALLER, DEAD, ORDER_CAST, ROLE_EMBER, ROLE_KIN, ROLE_SHIELD } fr
 import { SPELL_BOLT, SPELLS } from '../sim/spells';
 import { pointIndex, SPHERE_UNITS } from '../sim/cube';
 import { DESTROYED, HEALTH_FULL, HUT } from '../sim/buildings';
+import { SPELL_DRAFTS, SPELL_LOOKS } from '../render/spellLooks';
 
 type V3 = [number, number, number];
 
@@ -76,6 +77,8 @@ export class SpellShop {
 
   constructor(private readonly h: SpellShopHooks, planetRadiusM: number) {
     this.rM = planetRadiusM;
+    // The workshop shows each spell's proposed look (the live game keeps its approved one).
+    for (const [s, d] of Object.entries(SPELL_DRAFTS)) Object.assign(SPELL_LOOKS[Number(s)], d);
     this.el = document.createElement('div');
     this.el.className = 'spell-shop';
     this.side = document.createElement('div');
