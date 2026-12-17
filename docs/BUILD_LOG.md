@@ -30,6 +30,28 @@ Newest entry at the top.
 Wasted time: the workshop's landing check missed casts that started and ended between two slow frames (the new 0.2 s cast); found with a per-tick log.
 
 ---
+## Step 25c: smoother fights (2026-12-17, cloud)
+
+**Built** (Elliott approved points 1-4 of the smooth-combat plan; new mocap and hand grips wait for the animation polish step)
+- **Spacing and facing** (the arena's proposed rules, `COMBAT2`): each fighter stands at its weapon's distance from its enemy, centre to centre (fists 85 cm, dagger 80, flint sword 125, staff 135), so blows meet bodies. Once in place it **holds its place** and fights; it only steps again when pushed more than 60 cm off. Whoever arrives adapts: two fighting each other stand face to face on the line between them; extra attackers take a free side in the ground's fixed frame (so places don't swing round as the enemy turns), and keep it; a fifth waits 2.8 m back, facing, for a place. It **turns to its enemy on the spot before it swings** (within about 30 degrees), and never steps mid-swing. In a 10 v 10 Shieldbearer fight, engaged fighters now spend most of their time standing and swinging (before: endless circling and chasing).
+- **Contact timing** (all games): the sword and the shove now meet the body on the rules' blow, as the punch already did. Each fight clip's contact frame is measured from the clip itself (the end of the right arm's fastest move: sword frame 14, shove 15, punch kept at its straight-elbow frame), and the hit feedback (jolt, dust, blood, chips off a block) lands on that same moment.
+- **Variety** (all games): every swing gets its own pace round the same contact moment (88-112%: a quicker or slower wind-up and follow-through) and its own fullness (82-100%), and swings already start at different times, so a crowd never moves in step.
+- **Smooth blends** (all games): a fighter's swing carries on through a small step instead of being cut off; fight swings ease in over 0.12 s; a fighter's small steps start the walk sooner and stop it sooner (no sliding feet), and its turns on the spot show the turn clip sooner.
+- Not possible without new clips: two or three different swing moves per unit (only one sword swing, one punch and one shove exist). That needs the new mocap in the animation polish step.
+
+**Tests**: test/arena25.test.ts adds: fight clips' contact frames lie after the wind-up in the first 60%; engaged fighters spend more time standing than walking. Full CI=1 npm test: 436 passed. Not looked at on a GPU here: please watch a few arena fights (Slow helps) and press F3.
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 30 |
+| Tests/checks | 15 |
+| Fixing | 15 |
+| Total | 75 |
+
+Wasted time: the first side places turned with the enemy and two foes picked the same side of each other, so pairs chased each other in circles (two fixes: the ground's fixed frame, then "in place holds, whoever arrives adapts").
+
+---
 ## Step 25b: the Combat Arena's proposed rules follow Elliott's 12 answers (2026-12-17, cloud)
 
 **Built** (Elliott's answers on the combat design page; still the arena's "Proposed rules" only, the real game is unchanged)

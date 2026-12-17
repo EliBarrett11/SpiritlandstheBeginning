@@ -264,6 +264,31 @@ export function punchStrikeFrame(file: ClipsFile): number {
   return best;
 }
 
+/**
+ * Step 25c: a fight clip's contact frame (the sword meeting the body, the shove's hands landing): the end of the
+ * right arm's fastest move (shoulder and elbow together), measured from the clip itself.
+ */
+export function contactFrame(file: ClipsFile, clip: string): number {
+  const c = file.clips[clip];
+  const ang = (q: readonly number[], i: number, j: number): number => {
+    let d = 0;
+    for (let k = 0; k < 4; k++) d += q[4 * i + k] * q[4 * j + k];
+    return 2 * Math.acos(Math.min(1, Math.abs(d)));
+  };
+  const up = c.q[file.bones.indexOf('upperarm_r')], lo = c.q[file.bones.indexOf('lowerarm_r')];
+  if (!up || !lo) return Math.floor(c.frames / 2);
+  let best = 1, bs = -1;
+  for (let f = 1; f < c.frames; f++) {
+    const s = ang(up, f, f - 1) + ang(lo, f, f - 1);
+    if (s > bs) {
+      bs = s;
+      best = f;
+    }
+  }
+  // The contact is the end of that fastest frame step.
+  return Math.min(c.frames - 1, best + 1);
+}
+
 /** The time (s) to start the punch at so its strike lands `landTicks` rules ticks (0.1 s) after the swing starts. */
 export function punchStart(file: ClipsFile, landTicks: number): number {
   return punchStrikeFrame(file) / file.clips.punch.fps - landTicks * 0.1;

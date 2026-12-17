@@ -48,7 +48,7 @@ describe('Combat Arena rules (step 25)', () => {
     let worstPair = 0;
     const r1 = battle(3, true, [ROLE_SHIELD, 10], [ROLE_SHIELD, 10], 900, (w) => {
       const n = new Map<number, number>();
-      for (const u of w.units.list) if (u.order === ORDER_ATTACK && u.auto && u.foeU && u.state === 0) n.set(u.foeU, (n.get(u.foeU) ?? 0) + 1);
+      for (const u of w.units.list) if (u.order === ORDER_ATTACK && u.auto && u.foeU && u.state === 0 && u.acting) n.set(u.foeU, (n.get(u.foeU) ?? 0) + 1);
       for (const v of n.values()) worstPair = Math.max(worstPair, v);
     });
     const r2 = battle(3, true, [ROLE_SHIELD, 10], [ROLE_SHIELD, 10], 900);
@@ -123,5 +123,38 @@ describe('Combat Arena rules (step 25)', () => {
       if (k === 'shore') expect(Math.min(at(18), at(22))).toBeLessThan(-1);
       for (const v of vs) expect(Math.acos(Math.min(1, s!.c.dot({ x: v[0], y: v[1], z: v[2] } as never) / Math.hypot(...v))) * PLANET_RADIUS_M).toBeGreaterThan(50);
     }
+  }, 60000);
+});
+
+describe('smooth fights (step 25c)', () => {
+  it('fight clips have a contact frame in their first half, after the wind-up', async () => {
+    const { readFileSync, existsSync } = await import('node:fs');
+    const { contactFrame } = await import('../src/render/peopleClips');
+    if (!existsSync('public/people/man_clips.json')) return;
+    for (const who of ['man', 'woman']) {
+      const f = JSON.parse(readFileSync(`public/people/${who}_clips.json`, 'utf8'));
+      for (const c of ['push', 'shield-attack']) {
+        const k = contactFrame(f, c);
+        expect(k).toBeGreaterThan(5);
+        expect(k).toBeLessThan(f.clips[c].frames * 0.6);
+      }
+    }
+  });
+
+  it('engaged fighters hold their place: most of a fight is spent standing and swinging, not circling', () => {
+    let standing = 0, moving = 0;
+    battle(3, true, [ROLE_SHIELD, 10], [ROLE_SHIELD, 10], 300, (w) => {
+      const byId = new Map(w.units.list.map((x) => [x.id, x]));
+      for (const u of w.units.list) {
+        const f = byId.get(u.foeU);
+        if (u.order !== ORDER_ATTACK || !f || u.state !== 0) continue;
+        // Within 2.5 m of its enemy (engaged, not still on the way in).
+        const d = Math.hypot(u.p[0] - f.p[0], u.p[1] - f.p[1], u.p[2] - f.p[2]) * (PLANET_RADIUS_M / SPHERE_UNITS);
+        if (d > 2.5) continue;
+        if (!u.walking) standing++;
+        else moving++;
+      }
+    });
+    expect(standing).toBeGreaterThan(moving);
   }, 60000);
 });

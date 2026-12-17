@@ -320,6 +320,17 @@ export const COMBAT = {
 export const COMBAT2 = {
   /** Faster fights: a melee blow's damage by role (Kin, Shieldbearer, Emberthrower, Truthsinger, Shade, Wanderer). */
   meleeDmg: [10, 26, 8, 5, 18, 6] as readonly number[],
+  /** Step 25c (smooth fights): where each melee fighter stands from its enemy, centre to centre, so the blow meets the
+   *  body (fists and dagger close, the flint sword further), by role; the Spiritcaller's staff. A fighter in place
+   *  only steps again when pushed more than slackCm off it (no shuffling), and swings only when facing its enemy
+   *  within faceCos (per 1024: about 30 degrees). */
+  standCm: [85, 125, 90, 90, 80, 90] as readonly number[],
+  callerStandCm: 135,
+  slackCm: 60,
+  arriveCm: 45,
+  /** A fifth attacker waits this far from the enemy for a free side. */
+  waitCm: 280,
+  faceCos: 887,
   /** Fireballs: a direct hit and the splash's most (even faster fights, Elliott). */
   ballDmg: 26,
   ballSplash: 8,

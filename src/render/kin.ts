@@ -21,7 +21,7 @@ import { SPHERE_UNITS } from '../sim/cube';
 import { ECONOMY, WAR } from '../sim/economy';
 import { seedU } from './kinLook';
 import { NEAR_M, NEAR_MAX, FADE_M, type PeopleView, type Sex } from './people';
-import { BRISK_FROM, GAITS, PEOPLE_ROLES, TWO_ROLLS_FROM_M, chopTime, clipSeconds, frameAt, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, type ClipContext } from './peopleClips';
+import { BRISK_FROM, GAITS, PEOPLE_ROLES, TWO_ROLLS_FROM_M, chopTime, clipSeconds, contactFrame, frameAt, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, type ClipContext } from './peopleClips';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -703,7 +703,10 @@ interface Person {
   joltDir: THREE.Vector3;
   /** A clip played once over the rest (gestures, swings, pick-up...), then the next one if any. */
   /** Step 11a: as: the new people's clip to play for it (a fight's sword, fireball push or shove); dur: its length. */
-  ov: { name: string; t: number; next?: string; as?: string; dur?: number } | null;
+  /** Step 25c: rate (the swing's own speed round its contact, 0.88-1.12) and amp (how full the swing is, 0.82-1). */
+  ov: { name: string; t: number; next?: string; as?: string; dur?: number; rate?: number; amp?: number } | null;
+  /** Step 25c: fighting (an attack order with an enemy): steps start and stop sooner (no sliding feet), turns show sooner. */
+  inFight: boolean;
   /** Wading (eased 0..1). */
   wading: boolean;
   wadeW: number;
@@ -1439,7 +1442,7 @@ export class KinView {
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
       prop: 0, logKind: 0, buck: false, carryVis: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
-      act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, joltDir: new THREE.Vector3(), ov: null,
+      act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, joltDir: new THREE.Vector3(), inFight: false, ov: null,
       wading: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), ragAcc: 0, wantRag: false, gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null,
@@ -1570,27 +1573,30 @@ export class KinView {
       p.swapT = 0;
     }
     const idleName = p.standName;
+    // Step 25c: a fighter's small steps walk (no sliding feet) and its turns on the spot show sooner.
+    const F = p.inFight;
+    const goV = F ? 0.16 : 0.35, haltV = F ? 0.08 : 0.15, stopV = F ? 0.12 : 0.3, turnV = F ? 0.7 : 1.2;
     switch (p.mode) {
       case 'idle':
-        if (v > 0.35) set('start');
-        else if (Math.abs(p.turnRate) > 1.2) {
+        if (v > goV) set('start');
+        else if (Math.abs(p.turnRate) > turnV) {
           set('turn');
           p.turnSign = p.turnRate > 0 ? 1 : -1;
         }
         break;
       case 'start':
         if (p.modeT > 0.35) set('move');
-        else if (v < 0.15) set('idle');
+        else if (v < haltV) set('idle');
         break;
       case 'move':
-        if (v < 0.3) set('stop');
+        if (v < stopV) set('stop');
         break;
       case 'stop':
         if (v > 0.6) set('move');
         else if (p.modeT > 0.45) set('idle');
         break;
       case 'turn':
-        if (v > 0.35) set('start');
+        if (v > goV) set('start');
         else if (Math.abs(p.turnRate) < 0.5 && p.modeT > 0.4) set('idle');
         break;
     }
@@ -1721,12 +1727,16 @@ export class KinView {
         // Step 11a: real fights: the Emberthrower's twin-fireball push, the Shieldbearer's sword, a shove (Kin and
         // Shieldbearers), fists. The fireballs themselves come from the rules (CombatFx).
         if (u.foeU || u.foeB) {
+          // Step 25c: every swing its own pace (round the same contact moment) and fullness, so a crowd never moves
+          // in step.
+          const rate = 0.88 + 0.24 * seedU((u.swing * 7919 + p.id * 104729) >>> 0, 41);
+          const amp = 0.82 + 0.18 * seedU((u.swing * 7919 + p.id * 104729) >>> 0, 42);
           if (u.role === ROLE_EMBER) {
             p.ov = { name: 'club-swing-b', t: t0, as: 'ember-attack', dur: 1.4 };
             p.fireWant = 1;
-          } else if (u.swingKind === 2) p.ov = { name: 'club-swing-a', t: t0, as: 'push', dur: 1.3 };
-          else if (u.role === ROLE_SHIELD) p.ov = { name: 'club-swing-a', t: t0, as: 'shield-attack', dur: 1.2 };
-          else p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: t0 };
+          } else if (u.swingKind === 2) p.ov = { name: 'club-swing-a', t: t0, as: 'push', dur: 1.3, rate };
+          else if (u.role === ROLE_SHIELD) p.ov = { name: 'club-swing-a', t: t0, as: 'shield-attack', dur: 1.2, rate, amp };
+          else p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: t0, rate, amp };
         } else if (u.role === ROLE_EMBER && isWarrior(u)) this.emberSwing(p, u);
         else p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: t0 };
       }
@@ -1893,6 +1903,7 @@ export class KinView {
 
   private takeWar(p: Person, u: Unit): void {
     p.inside = u.inside;
+    p.inFight = u.order === ORDER_ATTACK && (!!u.foeU || !!u.foeB) && u.state === ALIVE;
     if (u.sneak !== p.uSneak) {
       p.uSneak = u.sneak;
       p.sneak = u.sneak;
@@ -2179,17 +2190,22 @@ export class KinView {
   private overlay(p: Person, dt: number): void {
     const o = p.ov;
     if (!o) return;
-    if (p.mode === 'move' || p.mode === 'start') {
+    // Step 25c: a fight's swing carries on through a small step (it is cut only by a real walk or run).
+    const fightSwing = p.inFight && (!!o.as || o.name.startsWith('club'));
+    if ((p.mode === 'move' || p.mode === 'start') && !(fightSwing && p.speed < 1.0)) {
       p.ov = null;
       return;
     }
     o.t += dt;
-    const d = o.dur ?? this.dur(o.name);
+    // A faster or slower swing ends sooner or later after its contact.
+    const land = WAR.meleeLand * 0.1;
+    const d0 = o.dur ?? this.dur(o.name);
+    const d = o.rate ? land + Math.max(0.2, d0 - land) / o.rate : d0;
     if (o.t >= d) {
       p.ov = o.next ? { name: o.next, t: 0 } : null;
       return;
     }
-    const w = smooth(0, 0.2, o.t) * (1 - smooth(d - 0.25, d, o.t));
+    const w = smooth(0, fightSwing ? 0.12 : 0.2, o.t) * (1 - smooth(d - 0.25, d, o.t)) * (o.amp ?? 1);
     const base = p.blend < 0.5 ? p.rowA : p.rowB;
     p.rowA = base;
     p.rowB = this.row(o.name, o.t, false);
@@ -2590,6 +2606,16 @@ export class KinView {
     return { name: c.name, t: (row - c.start) / this.manifest.fps, loop: c.loop };
   }
 
+  /** Step 25c: a fight clip's contact time (s), per clip file. */
+  private readonly contacts = new WeakMap<object, Map<string, number>>();
+  private contactS(file: { clips: Record<string, any>; bones: string[] }, clip: string): number {
+    let m = this.contacts.get(file);
+    if (!m) this.contacts.set(file, (m = new Map()));
+    let s = m.get(clip);
+    if (s === undefined) m.set(clip, (s = contactFrame(file as any, clip) / file.clips[clip].fps));
+    return s;
+  }
+
   /** One side of the old blend as a new clip and time (null: no approved clip). */
   private newSide(p: Person, row: number, file: { clips: Record<string, any>; bones: string[] }): { clip: string; t: number; hold: boolean } | null {
     const o = this.oldAt(row);
@@ -2598,7 +2624,14 @@ export class KinView {
     const ovSide = !!p.ov && o.name === p.ov.name && !!p.ov.as;
     const clip = ovSide ? (p.ov!.as as string) : mapClip(o.name, ctx);
     if (!clip) return null;
-    if (ovSide && file.clips[clip]) return { clip, t: p.ov!.t, hold: true };
+    if (ovSide && file.clips[clip]) {
+      // Step 25c: the sword and the shove meet the body on the rules' blow (WAR.meleeLand ticks after the swing).
+      if (clip === 'shield-attack' || clip === 'push') {
+        const hitS = this.contactS(file as any, clip);
+        return { clip, t: hitS + (p.ov!.t - WAR.meleeLand * 0.1) * (p.ov!.rate ?? 1), hold: true };
+      }
+      return { clip, t: p.ov!.t, hold: true };
+    }
     const C = file.clips[clip];
     const loopT = p.idleT * p.rate + p.loopOff;
     let t = o.t, hold = !o.loop;
@@ -2615,7 +2648,7 @@ export class KinView {
     if (clip === 'punch') {
       // The strike lands as the rules' blow does (WAR.meleeLand ticks after the swing); a held fight stance loops it.
       if (p.ov && o.name === p.ov.name) {
-        t = p.ov.t + punchStart(file as any, WAR.meleeLand);
+        t = punchStart(file as any, WAR.meleeLand) + WAR.meleeLand * 0.1 + (p.ov.t - WAR.meleeLand * 0.1) * (p.ov.rate ?? 1);
         hold = true;
       } else hold = false;
     }

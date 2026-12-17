@@ -527,7 +527,7 @@ export interface Unit {
   hitT: number;
   hitKind: number;
   hitBy: number;
-  /** Step 25b (COMBAT2): the side of its enemy it fights from (0 front, 1 right, 2 back, 3 left; -1 none). */
+  /** Step 25b (COMBAT2): the side of its enemy it fights from (one of four, in the ground's frame; -1 none). */
   atSide: number;
   /** Step 12a, a Spiritcaller: the spell she is casting (-1 none), its target, and the tick the cast began (-1 walking into range). */
   spell: number;
@@ -7334,13 +7334,36 @@ export class Units {
     }
     // Step 25b (COMBAT2): melee spreads round its enemy, one on each side (front, right, back, left).
     if (this.combat2 && foe && foe.state === ALIVE && this.melee(u)) {
-      if (u.atSide < 0 || (T + u.id) % 5 === 0) u.atSide = this.pickSide(u, foe);
-      const sd = this.sideDir(foe, u.atSide);
-      const stay = Math.trunc((this.meleeReach(u) * 2) / 3);
-      const spot = onSphere([foe.p[0] + Math.trunc((sd[0] * stay) / Q), foe.p[1] + Math.trunc((sd[1] * stay) / Q), foe.p[2] + Math.trunc((sd[2] * stay) / Q)]);
-      if (dist2(u.p, spot) > unitsFromCm(70) * unitsFromCm(70)) {
-        this.closeAt(u, spot);
+      // Mid-swing it holds its place (a step would cut the swing short).
+      const swinging = u.swing >= 0 && T - u.swing <= COMBAT.meleeLand + 2;
+      if (!swinging && (u.atSide < 0 || (T + u.id) % 5 === 0)) u.atSide = this.pickSide(u, foe);
+      const stay = unitsFromCm(u.type === CALLER ? COMBAT2.callerStandCm : COMBAT2.standCm[u.role] ?? COMBAT2.standCm[0]);
+      // Step 25c: in place (standing within its stand distance plus a little), it holds and fights: whoever arrives
+      // adapts, so engaged fighters never chase each other round. Arriving, it goes face to face on the line to an
+      // enemy that is moving or fighting it back, else to a free side of it.
+      const d = isqrt(d2v);
+      const mutualFoe = foe.foeU === u.id && this.melee(foe) && foe.order === ORDER_ATTACK;
+      // Four already round it: it waits a few steps back, ready, for a place (or another enemy).
+      if (u.atSide < 0 && !mutualFoe && !swinging) {
+        if (d > unitsFromCm(COMBAT2.waitCm + 60)) this.closeIn(u, foe.p, unitsFromCm(COMBAT2.waitCm));
+        else {
+          this.stand(u, tp);
+          u.acting = false;
+        }
         return;
+      }
+      const inPlace = u.acting && !u.walking && d <= stay + unitsFromCm(COMBAT2.slackCm);
+      if (!swinging && !inPlace) {
+        let sd: V;
+        if (foe.walking || mutualFoe) {
+          sd = scaleTo(tangent([u.p[0] - foe.p[0], u.p[1] - foe.p[1], u.p[2] - foe.p[2]], foe.p), Q);
+          if (!len(sd)) sd = this.sideDir(foe, 0);
+        } else sd = this.sideDir(foe, u.atSide < 0 ? 0 : u.atSide);
+        const spot = onSphere([foe.p[0] + Math.trunc((sd[0] * stay) / Q), foe.p[1] + Math.trunc((sd[1] * stay) / Q), foe.p[2] + Math.trunc((sd[2] * stay) / Q)]);
+        if (dist2(u.p, spot) > unitsFromCm(COMBAT2.arriveCm) * unitsFromCm(COMBAT2.arriveCm)) {
+          this.closeAt(u, spot);
+          return;
+        }
       }
     }
     this.stand(u, tp);
@@ -7349,6 +7372,11 @@ export class Units {
       return;
     }
     if (foe && foe.state === FLYING) return;
+    // Step 25c (COMBAT2): it turns to its enemy on the spot first, then swings (or throws).
+    if (this.combat2 && T >= u.nextSwing) {
+      const f = scaleTo(tangent([tp[0] - u.p[0], tp[1] - u.p[1], tp[2] - u.p[2]], u.p), Q);
+      if (len(f) && dot(u.h, f) < COMBAT2.faceCos * Q) return;
+    }
     if (T >= u.nextSwing) this.attackNow(u, foe, b, tp);
   }
 
@@ -7480,17 +7508,41 @@ export class Units {
     return best;
   }
 
-  /** Side k of a unit (0 its front, 1 its right, 2 its back, 3 its left): a tangent direction of length Q. */
+  /** Side k of a unit, in the ground's own fixed frame at it (so the four places don't swing round as it turns, and
+   *  two units fighting each other choose opposite sides): a tangent direction of length Q. */
   private sideDir(t: Unit, k: number): V {
-    const f = scaleTo(tangent(t.h, t.p), Q);
-    const r = scaleTo(crossR(f, t.p), Q);
+    const [f, r] = this.basis(t.p);
     return k === 0 ? f : k === 1 ? r : k === 2 ? [-f[0], -f[1], -f[2]] : [-r[0], -r[1], -r[2]];
   }
 
   /** The free side of foe nearest to where u stands now (one attacker a side). */
   private pickSide(u: Unit, foe: Unit): number {
+    // The side a unit stands on now (the four sides' nearest to its bearing from foe).
+    const bearing = (w: Unit): number => {
+      const to: V = [w.p[0] - foe.p[0], w.p[1] - foe.p[1], w.p[2] - foe.p[2]];
+      let k0 = 0, kd = -Infinity;
+      for (let k = 0; k < 4; k++) {
+        const d = dot(this.sideDir(foe, k), to);
+        if (d > kd) {
+          kd = d;
+          k0 = k;
+        }
+      }
+      return k0;
+    };
+    const mutual = (w: Unit): boolean => foe.foeU === w.id && this.melee(foe) && foe.order === ORDER_ATTACK;
+    if (mutual(u)) return bearing(u);
     let taken = 0;
-    for (const w of this.fighters) if (w !== u && w.foeU === foe.id && w.atSide >= 0 && w.state === ALIVE && w.order === ORDER_ATTACK && this.melee(w)) taken |= 1 << w.atSide;
+    for (const w of this.fighters) {
+      if (w === u || w.foeU !== foe.id || w.state !== ALIVE || w.order !== ORDER_ATTACK || !this.melee(w)) continue;
+      // Foe's own enemy stands face to face with it: that side is taken.
+      if (mutual(w)) taken |= 1 << bearing(w);
+      else if (w.atSide >= 0) taken |= 1 << w.atSide;
+    }
+    // It keeps its side while nobody else has it (no circling).
+    if (u.atSide >= 0 && !(taken & (1 << u.atSide))) return u.atSide;
+    // All four sides taken: it waits (-1).
+    if (taken === 15) return -1;
     const to: V = [u.p[0] - foe.p[0], u.p[1] - foe.p[1], u.p[2] - foe.p[2]];
     let best = u.atSide >= 0 ? u.atSide : 0, bd = -Infinity;
     for (let k = 0; k < 4; k++) {
