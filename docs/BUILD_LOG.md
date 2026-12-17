@@ -3,6 +3,32 @@
 Newest entry at the top.
 
 ---
+## Step 25: the Combat Arena, with the combat design page's proposed rules (2026-12-17, cloud)
+
+**Built** (Elliott: "perfecting the game's unit combat"; step 1 was the design page https://claude.ai/artifact/17jkb7afV41nMFge7bmrrK, step 2 is this tool; his 12 choices on the page are not answered yet, so it runs on my defaults)
+- **`?arena=1` opens the Combat Arena** (built on the Spell Test Range: no fog, no rival AI, no title screen). Two small armies, Bison red against Lion blue, meet on ground well away from the villages and fight. Left panel: **Matchup** (8 presets: 5 Shields v 5 Shields, 5 Shields v 5 Embers, mixed 4+3 v 4+3, 3 Shades v 3 Shields + 3 Embers, 2 Truthsingers + 3 Shields v 6 Shields, 3 Truthsingers v 4 Embers, 8 Kin v 8 Kin, big mixed 10 v 10), **Armies** (- and + per unit type per side, then "Fight these armies"), **Ground** (Flat; Slope with red 5-8 m uphill; Shore with blue's backs to deep water; Cliff edge with a drop of over 6 m behind blue), **Rules** (Proposed rules / Today's rules), **Play** (Replay with Enter, Repeat, Close/Wide view, Slow/Normal/Fast). A live line counts who is fighting and running and the time; at the end a line says who won, how fast, killed, drowned, converted, broke and ran, and (proposed rules) blocks, side blows, back blows and Shade first strikes.
+- **Proposed rules (`COMBAT2` in `src/sim/economy.ts`, on only in the arena via the new `combatRules` command; the real game is unchanged):** pairs (at most 2 melee attackers choose one enemy; a third finds a free one), side blows +50% and back blows x2 (never blocked), a Shieldbearer blocks 1 front blow in 3 (not shoves), a Shade's first blow out of its disguise does x3 and ends the disguise (disguised Shades go for Emberthrowers and Truthsingers), half damage while wading (melee and fireballs), +20% melee from 1 m or more uphill, faster melee (Kin 8, Shieldbearer 20, Shade 14 a blow), the shield takes 60% off front fireballs. **Nerve** 0-100: a friend dying within 10 m -25, outnumbered 2 to 1 within 10 m -8 a second, a back blow -5, its Spiritcaller dying -30; Kin lose 150%, Shieldbearers 70%, units you sent to attack 75%; a chanting Truthsinger never breaks. At 0 a unit breaks and runs (it doesn't fight back while running) and rallies at 50 (+3 a second with no enemy near, +3 near its Spiritcaller, +2 on its own land).
+- Fix: `spawnAt` people now start at their role's full health (a spawned Shieldbearer had a Kin's 60 and healed up slowly).
+- Not built: finishers (a render job for the animation polish step), "a big spell nearby" and "a Watch Tower overhead" in nerve.
+
+**Tests**: new test/arena25.test.ts (rules off by default and untouched when off; 10 v 10 Shieldbearers end with routs, flank and back blows and blocks, pairs hold, and replay to the same checksums; the Shade's first strike; all four grounds found on seed 1). In a 10 v 10 Shieldbearer fight under the proposed rules the losing side broke after about 20 s with 4 left. Full npm test (CI=1): 433 passed. The arena was loaded on the software GPU (no errors, the fight started); no screenshots (Elliott checks live).
+
+**Notes for Elliott**
+- Open the live site with `?arena=1`. Start with "Proposed rules" and compare with "Today's rules" on the same matchup. Tell me in words what feels wrong; your answers to the 12 choices on the design page change the rules here.
+- Kin are workers: in Kin v Kin the arena sends each idle Kin at the nearest enemy (as a player would).
+- Finding a slope, shore or cliff the first time takes about half a second (a short pause).
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 45 |
+| Tests/checks | 15 |
+| Fixing | 10 |
+| Total | 85 |
+
+Wasted time: the software-GPU smoke run ran the rules very slowly (under 1 s of game in 45 s), so the ground search was checked in a unit test instead.
+
+---
 ## Step 24: the Spell Workshop, Spirit Bolt first (2026-12-16, cloud)
 
 **Built** (Elliott: a tool to work on spells alone and review them before they go live, seeing the Spiritcaller cast each on the right targets; then: "one spell at a time, only the basic blast spell for now ... the standard quality template for spell effects"; and "I will review how it looks and tell you how I want it to look, no sliders needed")

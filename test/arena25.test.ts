@@ -1,0 +1,110 @@
+/**
+ * Step 25: the Combat Arena's proposed rules (COMBAT2, the combat design page's defaults), on only by the
+ * 'combatRules' command. Pairs, flanks, the shield's block, nerve and routs, the Shade's first strike; every fight
+ * still replays to the same checksum, and with the rules off nothing changes.
+ */
+import { describe, expect, it } from 'vitest';
+import { World } from '../src/sim/world';
+import { DEAD, DROWNED, ORDER_ATTACK, ROLE_EMBER, ROLE_SHADE, ROLE_SHIELD, type Unit } from '../src/sim/units';
+import { SPHERE_UNITS } from '../src/sim/cube';
+import { COMBAT2 } from '../src/sim/economy';
+import { PLANET_RADIUS_M } from '../src/sim/planetConstants';
+import { findArenaSpot, type Ground } from '../src/ui/arena';
+
+function at(w: World, v: number, eastM: number, northM: number): [number, number, number] {
+  const c = w.units.villagePos(v);
+  const n = c.map((x) => x / SPHERE_UNITS);
+  let e = [-n[1], n[0], 0];
+  const l = Math.hypot(...e);
+  e = e.map((x) => x / l);
+  const nn = [n[1] * e[2] - n[2] * e[1], n[2] * e[0] - n[0] * e[2], n[0] * e[1] - n[1] * e[0]];
+  const p = c.map((x, k) => x + ((e[k] * eastM + nn[k] * northM) * SPHERE_UNITS) / PLANET_RADIUS_M);
+  const L = Math.hypot(...p);
+  return p.map((x) => Math.round((x * SPHERE_UNITS) / L)) as [number, number, number];
+}
+const live = (w: World, tribe: number, role?: number): Unit[] =>
+  w.units.list.filter((u) => u.tribe === tribe && u.state !== DEAD && u.state !== DROWNED && (role === undefined || u.role === role));
+
+function battle(seed: number, on: boolean, a: [number, number], b: [number, number], ticks: number, each?: (w: World) => void): { w: World; sums: number[] } {
+  const w = new World(seed);
+  if (on) w.issue({ kind: 'combatRules', on: true });
+  w.issue({ kind: 'spawnArmy', village: 0, role: a[0], count: a[1], at: at(w, 0, 40, -12) });
+  w.issue({ kind: 'spawnArmy', village: 1, role: b[0], count: b[1], at: at(w, 0, 40, 12) });
+  w.step();
+  w.issue({ kind: 'attackMove', ids: live(w, 0, a[0]).map((u) => u.id), target: at(w, 0, 40, 20) });
+  w.issue({ kind: 'attackMove', ids: live(w, 1, b[0]).map((u) => u.id), target: at(w, 0, 40, -20) });
+  const sums: number[] = [];
+  for (let t = 0; t < ticks; t++) {
+    w.step();
+    each?.(w);
+    if (t % 100 === 99) sums.push(w.checksum());
+  }
+  return { w, sums };
+}
+
+describe('Combat Arena rules (step 25)', () => {
+  it('off by default; on, a Shieldbearer battle ends with routs and flank blows, and replays exactly', () => {
+    expect(new World(3).units.combat2).toBe(false);
+    let worstPair = 0;
+    const r1 = battle(3, true, [ROLE_SHIELD, 10], [ROLE_SHIELD, 10], 900, (w) => {
+      const n = new Map<number, number>();
+      for (const u of w.units.list) if (u.order === ORDER_ATTACK && u.auto && u.foeU && u.state === 0) n.set(u.foeU, (n.get(u.foeU) ?? 0) + 1);
+      for (const v of n.values()) worstPair = Math.max(worstPair, v);
+    });
+    const r2 = battle(3, true, [ROLE_SHIELD, 10], [ROLE_SHIELD, 10], 900);
+    expect(r2.sums).toEqual(r1.sums);
+    const s = r1.w.units.arenaStats;
+    expect(s.routs).toBeGreaterThan(0);
+    expect(s.flanks + s.backstabs).toBeGreaterThan(0);
+    expect(s.blocks).toBeGreaterThan(0);
+    // Pairs: hardly ever more than two chose the same enemy (a third only for a tick before it moves on).
+    expect(worstPair).toBeLessThanOrEqual(COMBAT2.pairMax + 2);
+    // A side wins (the other dead or running).
+    const a = live(r1.w, 0).filter((u) => !u.routed).length, b = live(r1.w, 1).filter((u) => !u.routed).length;
+    expect(a === 0 || b === 0).toBe(true);
+  }, 120000);
+
+  it('the old rules are untouched when off', () => {
+    const r = battle(3, false, [ROLE_SHIELD, 6], [ROLE_SHIELD, 6], 300);
+    expect(r.w.units.arenaStats.routs + r.w.units.arenaStats.blocks + r.w.units.arenaStats.flanks).toBe(0);
+    expect(r.w.units.list.every((u) => u.nerve === 100)).toBe(true);
+  }, 60000);
+
+  it('a disguised Shade strikes first from its disguise for triple damage, then is seen', () => {
+    const w = new World(5);
+    w.issue({ kind: 'combatRules', on: true });
+    w.issue({ kind: 'spawnArmy', village: 1, role: ROLE_EMBER, count: 1, at: at(w, 0, 40, 6) });
+    w.issue({ kind: 'spawnArmy', village: 0, role: ROLE_SHADE, count: 1, at: at(w, 0, 40, -2) });
+    w.step();
+    const shade = live(w, 0, ROLE_SHADE)[0], ember = live(w, 1, ROLE_EMBER)[0];
+    w.issue({ kind: 'disguise', id: shade.id, tribe: 1 });
+    w.issue({ kind: 'attackMove', ids: [shade.id], target: at(w, 0, 40, 10) });
+    let first = -1;
+    for (let t = 0; t < 200 && first < 0; t++) {
+      const hp = ember.hp;
+      w.step();
+      if (ember.hp < hp) first = hp - ember.hp;
+    }
+    expect(first).toBeGreaterThanOrEqual(Math.trunc((COMBAT2.meleeDmg[ROLE_SHADE] * COMBAT2.shadeFirstPct) / 100));
+    expect(shade.disguisedAs).toBe(-1);
+    expect(w.units.arenaStats.firstStrikes).toBe(1);
+  }, 60000);
+
+  it('the arena finds flat ground, a slope (red uphill), a shore and a cliff edge away from the villages', () => {
+    const w = new World(1);
+    const g = w.units.graph;
+    const ground = (d: number[]): number => {
+      const p = d.map((x) => Math.round(x * SPHERE_UNITS));
+      return w.units.groundCm(p, g.locate(p)) / 100;
+    };
+    const vs = w.terrain.villages.map((_, i) => w.units.villagePos(i).map((x) => x / SPHERE_UNITS) as [number, number, number]);
+    for (const k of ['flat', 'slope', 'shore', 'cliff'] as Ground[]) {
+      const s = findArenaSpot(k, vs[1], vs, ground, PLANET_RADIUS_M);
+      expect(s, k).not.toBeNull();
+      const at = (m: number): number => ground(s!.c.clone().addScaledVector(s!.axis, m / PLANET_RADIUS_M).normalize().toArray());
+      if (k === 'slope') expect(at(-9) - at(9)).toBeGreaterThanOrEqual(4);
+      if (k === 'shore') expect(Math.min(at(18), at(22))).toBeLessThan(-1);
+      for (const v of vs) expect(Math.acos(Math.min(1, s!.c.dot({ x: v[0], y: v[1], z: v[2] } as never) / Math.hypot(...v))) * PLANET_RADIUS_M).toBeGreaterThan(50);
+    }
+  }, 60000);
+});

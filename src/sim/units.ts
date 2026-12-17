@@ -43,7 +43,7 @@ import type { BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
-import { BUILD, COMBAT, ECONOMY, FORMATION, PATHING, WAR } from './economy';
+import { BUILD, COMBAT, COMBAT2, ECONOMY, FORMATION, PATHING, WAR } from './economy';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
@@ -409,6 +409,8 @@ export type UnitCommand =
   | { readonly kind: 'fillSpells'; readonly village: number }
   /** Spell Test Range: a tribe's spells never run out (on / off). */
   | { readonly kind: 'spellTest'; readonly village: number; readonly on: boolean }
+  /** Step 25, Combat Arena: the combat overhaul's proposed rules (COMBAT2) on or off for everyone. */
+  | { readonly kind: 'combatRules'; readonly on: boolean }
   /** Step 16b, debug (tests, sandbox): the village may also build anywhere in its old fixed area (friendly area + 20 m). */
   | { readonly kind: 'openLand'; readonly village: number; readonly on: boolean }
   /** Spell Test Range: people moved at once to stand round a point (they stop what they were doing). */
@@ -435,7 +437,7 @@ export type UnitCommand =
   /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
   | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'openLand', 'warp', 'despawn', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
 
 /** Step 9b: where a Hut site's builders work, where its wood is put down and its door (sphere points), and its village. */
 export interface SiteInfo {
@@ -518,6 +520,9 @@ export interface Unit {
   nextSwing: number;
   /** Ground under it is below sea level (wading). */
   wading: boolean;
+  /** Step 25 (the Combat Arena's new rules): nerve 0..100, and running from a fight it lost its nerve in. */
+  nerve: number;
+  routed: boolean;
   /** Step 12a, a Spiritcaller: the spell she is casting (-1 none), its target, and the tick the cast began (-1 walking into range). */
   spell: number;
   readonly castAt: [number, number, number];
@@ -953,6 +958,8 @@ const EMPTY: readonly number[] = [];
 export class Units {
   readonly list: Unit[] = [];
   readonly graph = new PointGraph();
+  /** Step 25: the combat overhaul's proposed rules (COMBAT2: pairs, flanks, blocks, nerve ...); the Combat Arena only. */
+  combat2 = false;
   private readonly rng: Rng;
   private readonly fixed: ObstacleMap;
   private readonly huts: ObstacleMap;
@@ -2391,7 +2398,7 @@ export class Units {
       wh: [0, 0, 0], press: 0, chatCool: 0, retry: 0,
       point, best: 0, stuck: 0,
       state: ALIVE, stateT: 0, from: [0, 0, 0], land: [0, 0, 0], killed: false,
-      act: DO_NONE, acting: false, actId: -1, foe: 0, swing: -1, swingKind: 0, react: -1, reactKind: 0, nextSwing: 0, wading: false,
+      act: DO_NONE, acting: false, actId: -1, foe: 0, swing: -1, swingKind: 0, react: -1, reactKind: 0, nextSwing: 0, wading: false, nerve: 100, routed: false,
       eve: EVE_NONE, seat: -1, hutId: 0,
       path: null, pathI: 0, pend: null, pendRev: -1, job: JOB_NONE, tree: -1, slot: -1, work: 0, groundId: 0, log: 0,
       site: 0, homeId: 0, dest: 0, moveIn: 0, born: -1, anchor: [0, 0, 0], queue: [],
@@ -2626,6 +2633,14 @@ export class Units {
         break;
       case 'spellTest':
         this.spells.setUnlimited(cmd.village, cmd.on);
+        break;
+      case 'combatRules':
+        this.combat2 = cmd.on;
+        this.arenaStats.blocks = this.arenaStats.flanks = this.arenaStats.backstabs = this.arenaStats.firstStrikes = this.arenaStats.routs = 0;
+        for (const u of this.list) {
+          u.nerve = 100;
+          u.routed = false;
+        }
         break;
       case 'openLand':
         if (cmd.village >= 0 && cmd.village < this.terrain.villages.length) {
@@ -5188,6 +5203,7 @@ export class Units {
       const h = scaleTo(tangent([c[0] - p[0] + e[0][0], c[1] - p[1] + e[0][1], c[2] - p[2] + e[0][2]], p), Q);
       const u = this.newUnit(v, p, len(h) ? h : scaleTo(tangent(e[0], p), Q), point, false);
       u.role = role;
+      u.hp = this.hpMax(u);
     }
   }
 
@@ -5203,6 +5219,7 @@ export class Units {
     u.hp = 0;
     u.listen = 0;
     if (u.type === CALLER && !u.phantomT) this.callerDied(u);
+    if (this.combat2) this.lossNear(u);
   }
 
   /** Thrown, down, dead and drowned units: the throw, landing, getting up, and removal. Before moving. */
@@ -6262,7 +6279,7 @@ export class Units {
             if (u.act === DO_FLEE) {
               this.stopAct(u);
               u.order = ORDER_NONE;
-              if (this.safe[u.point] === u.village) this.enterLife(u);
+              if (this.safe[u.point] === u.village && !(u.routed && isWarrior(u))) this.enterLife(u);
             } else u.acting = true;
           } else this.arrived(u);
         } else if (precise && d < 2 * RU.slotSlack) {
@@ -6874,6 +6891,11 @@ export class Units {
   /** Bodies that can be fought this tick (alive or down, outside), and the armed among them (warriors, Spiritcallers). */
   private fighters: Unit[] = [];
   private armed: Unit[] = [];
+  /** Step 25 (COMBAT2): melee attackers per enemy this tick, and each village's living Spiritcaller. */
+  private pairs = new Map<number, number>();
+  private callers = new Map<number, Unit>();
+  /** Step 25: what the new rules did since the last 'combatRules' command (the Combat Arena's result line). */
+  readonly arenaStats = { blocks: 0, flanks: 0, backstabs: 0, firstStrikes: 0, routs: 0 };
   /** Buildings' reach from their centre (units), worked out once. */
   private readonly bRad = new Map<number, number>();
   /** Each building's last tick hit (the interface's under-attack ping). */
@@ -7105,6 +7127,7 @@ export class Units {
       return;
     }
     // A Kin hit by a Kin hits back; by a warrior (or the Spiritcaller) it runs, unless ordered to fight.
+    if (t.routed) return;
     if (from && t.type === KIN && !isWarrior(t) && t.role !== ROLE_WANDERER && t.state === ALIVE && !t.listen && t.order !== ORDER_ATTACK && this.hostile(t, from)) {
       if (this.armedUnit(from)) this.flee(t, from.p);
       else this.autoFight(t, from);
@@ -7131,6 +7154,7 @@ export class Units {
     u.stateT = COMBAT.bodyTicks;
     u.deathBack = back;
     if (u.type === CALLER && !u.phantomT) this.callerDied(u);
+    if (this.combat2) this.lossNear(u);
   }
 
   private callerDied(u: Unit): void {
@@ -7254,8 +7278,18 @@ export class Units {
     // (A foe thrown through the air is still the foe: wait for it to land.)
     if (u.foeU && (!foe || !(foe.state === FLYING || this.fightable(foe)) || !this.hostile(u, foe))) return this.endFight(u);
     if (u.foeB && !this.hittable(b)) return this.endFight(u);
-    if (u.role === ROLE_SHADE && u.disguisedAs >= 0) return this.endFight(u);
+    if (u.role === ROLE_SHADE && u.disguisedAs >= 0 && !this.combat2) return this.endFight(u);
     if (((foe && foe.vessel) || u.vessel) && u.role !== ROLE_EMBER) return this.endFight(u);
+    // Step 25 (COMBAT2): a unit that chose its own enemy leaves one swarmed by too many for a free one near it.
+    if (this.combat2 && foe && u.auto && this.melee(u) && (T + u.id) % 10 === 0 && (this.pairs.get(foe.id) ?? 0) > COMBAT2.pairMax) {
+      const other = this.pairEnemy(u, unitsFromCm(COMBAT.scanCm), foe);
+      if (other) {
+        this.pairs.set(foe.id, (this.pairs.get(foe.id) ?? 1) - 1);
+        this.pairs.set(other.id, (this.pairs.get(other.id) ?? 0) + 1);
+        u.foeU = other.id;
+        return;
+      }
+    }
     const tp = foe ? foe.p : this.info(b as Building).c;
     const tPoint = foe ? foe.point : this.pointOf(tp, u.point);
     const d2v = dist2(u.p, tp);
@@ -7315,7 +7349,15 @@ export class Units {
     const shove = canShove && this.rng.nextInt(COMBAT.shoveOdds) === 0;
     u.swingKind = shove ? 2 : this.rng.nextInt(2);
     if (shove) u.shoveAt = T + COMBAT.shoveTicks;
-    const base = shove ? COMBAT.shoveDmg[k === ROLE_SHIELD ? 1 : 0] : k < 0 ? COMBAT.callerDmg : COMBAT.meleeDmg[k] ?? COMBAT.meleeDmg[0];
+    const table = this.combat2 ? COMBAT2.meleeDmg : COMBAT.meleeDmg;
+    let base = shove ? COMBAT.shoveDmg[k === ROLE_SHIELD ? 1 : 0] : k < 0 ? COMBAT.callerDmg : table[k] ?? table[0];
+    // Step 25 (COMBAT2): a Shade's first blow out of its disguise, which ends it.
+    if (this.combat2 && u.role === ROLE_SHADE && u.disguisedAs >= 0) {
+      base = Math.trunc((base * COMBAT2.shadeFirstPct) / 100);
+      u.disguisedAs = -1;
+      u.revealed = T;
+      this.arenaStats.firstStrikes++;
+    }
     const dmg = u.phantomT ? 0 : fever ? Math.trunc((base * LAND.fever.dmgPct) / 100) : base;
     u.nextSwing = T + pace((k < 0 ? COMBAT.callerTicks : COMBAT.meleeTicks[k] ?? 12) + this.rng.nextInt(4));
     this.blows.push({ from: u.id, to: foe ? foe.id : 0, b: foe ? 0 : (b as Building).id, at: T + COMBAT.meleeLand, dmg, shove });
@@ -7335,7 +7377,7 @@ export class Units {
     const side = scaleTo(crossR(u.p, dir), unitsFromCm(COMBAT.twinCm));
     for (const s of [-1, 1]) {
       const to = onSphere([aim[0] + s * side[0], aim[1] + s * side[1], aim[2] + s * side[2]]);
-      this.balls.push({ id: this.nextBall++, owner: u.id, tribe: u.tribe, from: [u.p[0], u.p[1], u.p[2]], to, t0: T + COMBAT.fireLeave, at: T + lead, side: s, pct: u.phantomT ? 0 : u.feverT > T ? LAND.fever.dmgPct : 100, fromCm: this.altOf(u), toCm: foe ? this.altOf(foe) : 0 });
+      this.balls.push({ id: this.nextBall++, owner: u.id, tribe: u.tribe, from: [u.p[0], u.p[1], u.p[2]], to, t0: T + COMBAT.fireLeave, at: T + lead, side: s, pct: this.ballPct(u), fromCm: this.altOf(u), toCm: foe ? this.altOf(foe) : 0 });
     }
   }
 
@@ -7362,7 +7404,7 @@ export class Units {
       const d = isqrt(d2v);
       let dmg = Math.trunc(((Math.trunc((COMBAT.ballSplash * (sR - d)) / sR) + (d <= dR ? COMBAT.ballDmg : 0)) * ball.pct) / 100);
       // The shield takes half off a fireball from the front.
-      if (t.role === ROLE_SHIELD && dot([ball.from[0] - t.p[0], ball.from[1] - t.p[1], ball.from[2] - t.p[2]], t.h) > 0) dmg = Math.trunc((dmg * (100 - COMBAT.shieldPct)) / 100);
+      if (t.role === ROLE_SHIELD && dot([ball.from[0] - t.p[0], ball.from[1] - t.p[1], ball.from[2] - t.p[2]], t.h) > 0) dmg = Math.trunc((dmg * (100 - (this.combat2 ? COMBAT2.shieldPct : COMBAT.shieldPct))) / 100);
       this.hurtUnit(t, dmg, owner && owner.state === ALIVE ? owner : null, ball.from);
       if ((t.state === ALIVE || t.state === DOWN) && ball.pct > 0) {
         const kn = unitsFromCm(COMBAT.knockCm[0]) + Math.trunc(((unitsFromCm(COMBAT.knockCm[1]) - unitsFromCm(COMBAT.knockCm[0])) * (sR - d)) / sR);
@@ -7376,6 +7418,144 @@ export class Units {
       if (!ball.pct) continue;
       this.hurtBuilding(b, Math.trunc(((COMBAT.ballDmg + COMBAT.ballSplash) * COMBAT.ballBuilding * ball.pct) / 100));
       if (isKinBuilt(b.type)) this.buildings.apply({ kind: 'burn', id: b.id });
+    }
+  }
+
+  // ---------------------------------------------------------------- step 25: the proposed rules (COMBAT2)
+  /** Fights hand to hand (not an Emberthrower or a Truthsinger). */
+  private melee(u: Unit): boolean {
+    return u.role !== ROLE_EMBER && u.role !== ROLE_SINGER;
+  }
+
+  /** Melee attackers per enemy, and each village's Spiritcaller. */
+  private pairTick(): void {
+    this.pairs.clear();
+    this.callers.clear();
+    for (const u of this.armed) {
+      if (u.type === CALLER) this.callers.set(u.village, u);
+      if (u.order === ORDER_ATTACK && u.foeU && this.melee(u)) this.pairs.set(u.foeU, (this.pairs.get(u.foeU) ?? 0) + 1);
+    }
+  }
+
+  /** The nearest enemy within r that fewer than pairMax melee attackers have chosen (not `not`). */
+  private pairEnemy(u: Unit, r: number, not: Unit | null): Unit | undefined {
+    let best: Unit | undefined, bd = r * r;
+    for (const w of this.fighters) {
+      if (w === u || w === not || !this.fightable(w) || !this.hostile(u, w) || w.vessel) continue;
+      if ((this.pairs.get(w.id) ?? 0) >= COMBAT2.pairMax) continue;
+      const d = dist2(u.p, w.p);
+      if (d < bd || (d === bd && best && w.id < best.id)) {
+        bd = d;
+        best = w;
+      }
+    }
+    return best;
+  }
+
+  /** A Shade's pick: the nearest Emberthrower or Truthsinger within r. */
+  private softEnemy(u: Unit, r: number): Unit | undefined {
+    let best: Unit | undefined, bd = r * r;
+    for (const w of this.armed) {
+      if ((w.role !== ROLE_EMBER && w.role !== ROLE_SINGER) || !this.hostile(u, w) || w.vessel) continue;
+      const d = dist2(u.p, w.p);
+      if (d < bd || (d === bd && best && w.id < best.id)) {
+        bd = d;
+        best = w;
+      }
+    }
+    return best;
+  }
+
+  /** A blow's damage under the new rules: flank and back, the shield's block, wading, the high ground. */
+  private blowMods(a: Unit, t: Unit, shove: boolean, dmg: number): number {
+    const C = COMBAT2;
+    const to = scaleTo(tangent([a.p[0] - t.p[0], a.p[1] - t.p[1], a.p[2] - t.p[2]], t.p), Q);
+    const f = len(to) ? Math.trunc(dot(to, t.h) / Q) : Q;
+    if (f < -(Q >> 1)) {
+      dmg = Math.trunc((dmg * C.backPct) / 100);
+      this.arenaStats.backstabs++;
+      this.shaken(t, C.backHit);
+    } else if (f <= Q >> 1) {
+      dmg = Math.trunc((dmg * C.sidePct) / 100);
+      this.arenaStats.flanks++;
+    } else if (!shove && t.role === ROLE_SHIELD && t.type !== CALLER && this.rng.nextInt(C.blockOdds) === 0) {
+      this.arenaStats.blocks++;
+      t.hurt = this.tickNo;
+      return 0;
+    }
+    if (a.wading) dmg = Math.trunc((dmg * C.wadePct) / 100);
+    if (this.heightAt(a.point) - this.heightAt(t.point) >= C.uphillCm) dmg = Math.trunc((dmg * C.uphillPct) / 100);
+    return Math.max(1, dmg);
+  }
+
+  /** A fireball's strength in per cent: none from a phantom, War Fever, half when thrown wading (new rules). */
+  private ballPct(u: Unit): number {
+    const pct = u.phantomT ? 0 : u.feverT > this.tickNo ? LAND.fever.dmgPct : 100;
+    return this.combat2 && u.wading ? Math.trunc((pct * COMBAT2.wadePct) / 100) : pct;
+  }
+
+  /** Loses nerve (scaled by role; less for units sent to attack); breaks at 0. A chanting Truthsinger never does. */
+  private shaken(u: Unit, n: number): void {
+    if (!this.combat2 || u.state !== ALIVE || u.type === CALLER || u.role === ROLE_WANDERER || u.routed) return;
+    if (u.role === ROLE_SINGER && u.chant) return;
+    let pct = COMBAT2.dropPct[u.role] ?? 100;
+    if (u.order === ORDER_ATTACK && !u.auto) pct = Math.trunc((pct * COMBAT2.orderedPct) / 100);
+    u.nerve = Math.max(0, u.nerve - Math.max(1, Math.trunc((n * pct) / 100)));
+    if (u.nerve === 0) this.rout(u);
+  }
+
+  /** Breaks: drops its fight and runs from the nearest enemy. */
+  private rout(u: Unit): void {
+    u.routed = true;
+    this.arenaStats.routs++;
+    const f = this.nearestEnemy(u, u.p, unitsFromCm(COMBAT2.nearCm), true) ?? this.nearestEnemy(u, u.p, unitsFromCm(COMBAT2.nearCm));
+    if (u.chant && u.role === ROLE_SINGER) this.stopChant(u);
+    u.foeU = u.foeB = u.fireB = 0;
+    u.auto = false;
+    u.hold = false;
+    u.resume = ORDER_NONE;
+    this.flee(u, f ? f.p : u.p);
+  }
+
+  /** Someone died: friends near it lose nerve; a Spiritcaller's death shakes her whole village. */
+  private lossNear(u: Unit): void {
+    const R2 = unitsFromCm(COMBAT2.friendCm) * unitsFromCm(COMBAT2.friendCm);
+    for (const w of this.list) {
+      if (w === u || w.village !== u.village || w.state !== ALIVE) continue;
+      if (u.type === CALLER) this.shaken(w, COMBAT2.callerDies);
+      else if (dist2(w.p, u.p) <= R2) this.shaken(w, COMBAT2.friendDies);
+    }
+  }
+
+  /** Once a second: outnumbered 2 to 1 drains nerve; calm, its Spiritcaller near and home ground bring it back. */
+  private nerveTick(u: Unit): void {
+    if (u.type === CALLER || u.role === ROLE_WANDERER || u.listen || u.vessel) return;
+    const C = COMBAT2;
+    const R2 = unitsFromCm(C.nearCm) * unitsFromCm(C.nearCm);
+    let foes = 0, friends = 0, nearest: Unit | undefined, nd = R2 + 1;
+    for (const w of this.fighters) {
+      if (w.state !== ALIVE || w.listen) continue;
+      const d = dist2(w.p, u.p);
+      if (d > R2) continue;
+      if (w.village === u.village) friends++;
+      else if (this.hostile(u, w) && (this.armedUnit(w) || w.order === ORDER_ATTACK)) {
+        foes++;
+        if (d < nd) {
+          nd = d;
+          nearest = w;
+        }
+      }
+    }
+    if (foes > 0 && foes >= 2 * friends) this.shaken(u, C.outnumbered);
+    let gain = foes === 0 ? C.calm : 0;
+    const c = this.callers.get(u.village);
+    if (c && dist2(c.p, u.p) <= unitsFromCm(C.callerCm) * unitsFromCm(C.callerCm)) gain += C.callerNear;
+    if (this.zone[u.point] === u.village) gain += C.home;
+    if (u.state !== ALIVE) return;
+    u.nerve = Math.min(100, u.nerve + gain);
+    if (u.routed) {
+      if (u.nerve >= C.rallyAt) u.routed = false;
+      else if (nearest && !(u.order === ORDER_ACT && u.act === DO_FLEE)) this.flee(u, nearest.p);
     }
   }
 
@@ -7395,7 +7575,7 @@ export class Units {
         if (!t || !this.fightable(t) || t.state === FLYING) continue;
         const r = this.meleeReach(a) + unitsFromCm(100);
         if (dist2(a.p, t.p) > r * r) continue;
-        this.hurtUnit(t, h.dmg, a, a.p);
+        this.hurtUnit(t, this.combat2 ? this.blowMods(a, t, h.shove, h.dmg) : h.dmg, a, a.p);
         if (h.shove && (t.state === ALIVE || t.state === DOWN)) {
           const lo = unitsFromCm(COMBAT.shoveCm[0]), hi = unitsFromCm(COMBAT.shoveCm[1]);
           this.knock(t, a.p, a.role === ROLE_SHIELD ? lo + this.rng.nextInt(hi - lo + 1) : lo);
@@ -7526,6 +7706,7 @@ export class Units {
     if (this.gathering) this.gatherTick();
     this.fighters = this.list.filter((u) => this.fightable(u));
     this.armed = this.fighters.filter((u) => this.armedUnit(u) && u.state === ALIVE);
+    if (this.combat2) this.pairTick();
     this.landBlows();
     if (this.balls.length && this.balls.some((b) => b.at <= T)) {
       const landing = this.balls.filter((b) => b.at <= T);
@@ -7553,6 +7734,7 @@ export class Units {
         continue;
       }
       if (u.tranceT) this.tranceTick(u);
+      if (this.combat2 && (T + u.id) % 10 === 7) this.nerveTick(u);
       // Spell book batch 3: sickness and panic.
       if ((u.sickT > T || u.fearT > T) && this.curseTick(u)) continue;
       if (u.listen) {
@@ -7587,11 +7769,12 @@ export class Units {
       }
       if ((T + u.id) % COMBAT.scanTicks !== 0) continue;
       if (u.vessel && u.role !== ROLE_EMBER) continue;
+      if (u.routed) continue;
       if (this.armedUnit(u)) {
         // Warriors and Spiritcallers take on enemies near them: idle (stand ground: only within reach), on guard
         // (near the spot), on attack-move. Not while casting, chanting by order, or disguised.
         // Under a Mist Veil they wait unseen until ordered (attacking ends the veil).
-        if (u.spell >= 0 || (u.role === ROLE_SHADE && u.disguisedAs >= 0) || u.veilT > T) continue;
+        if (u.spell >= 0 || (u.role === ROLE_SHADE && u.disguisedAs >= 0 && !this.combat2) || u.veilT > T) continue;
         const o = u.order;
         if (o !== ORDER_NONE && o !== ORDER_GUARD && o !== ORDER_AMOVE) continue;
         if (u.role === ROLE_SINGER) {
@@ -7601,10 +7784,18 @@ export class Units {
           if (f && f.type !== CALLER && f.role !== ROLE_SINGER) this.autoFight(u, f);
           continue;
         }
-        const f = u.hold ? this.nearestEnemy(u, u.p, this.attackReach(u, u.point, false))
+        let f = u.hold ? this.nearestEnemy(u, u.p, this.attackReach(u, u.point, false))
           : o === ORDER_GUARD ? this.nearestEnemy(u, u.guard, unitsFromCm(WAR.guardCm) + this.attackReach(u, u.point, false))
           : this.nearestEnemy(u, u.p, Math.max(scanR, u.role === ROLE_EMBER ? this.attackReach(u, u.point, false) : 0));
-        if (f) this.autoFight(u, f);
+        // Step 25 (COMBAT2): a disguised Shade goes for the soft back line; melee pairs off (at most two on one).
+        if (f && this.combat2 && !u.hold && o !== ORDER_GUARD) {
+          if (u.role === ROLE_SHADE && u.disguisedAs >= 0) f = this.softEnemy(u, scanR) ?? f;
+          else if (this.melee(u)) f = this.pairEnemy(u, scanR, null) ?? f;
+        }
+        if (f) {
+          this.autoFight(u, f);
+          if (this.combat2 && this.melee(u)) this.pairs.set(f.id, (this.pairs.get(f.id) ?? 0) + 1);
+        }
       } else if (u.type === KIN && u.role === ROLE_KIN) {
         // Kin not ordered to fight run from enemy warriors close by (not those on your orders: moving, working).
         if (u.order === ORDER_ACT || u.order === ORDER_TRAIN || u.order === ORDER_MOVE || (this.ordered(u) && u.self === 0)) continue;
@@ -7672,7 +7863,9 @@ export class Units {
       mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.douse); mix(u.knock); mix(u.fallCm); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
       mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.sickT); mix(u.fearT); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
       mix(u.vessel); mix(u.vSeat); mix(u.board); mix(u.craft); mix(u.craftT);
+      mix(u.nerve); mix(u.routed ? 1 : 0);
     }
+    mix(this.combat2 ? 1 : 0);
     this.vessels.checksum(mix);
     mix(this.balls.length);
     for (const b of this.balls) { mix(b.id); mix(b.to[0]); mix(b.to[1]); mix(b.to[2]); mix(b.at); }

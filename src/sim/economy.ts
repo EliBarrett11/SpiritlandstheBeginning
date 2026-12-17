@@ -313,6 +313,48 @@ export const COMBAT = {
   bodyTicks: 200,
 } as const;
 
+/**
+ * Step 25: the combat overhaul's proposed rules (the combat design page's defaults, 2026-12-17). On only in the
+ * Combat Arena (?arena=1, the 'combatRules' command) until Elliott approves them for the real game.
+ */
+export const COMBAT2 = {
+  /** Faster fights: a melee blow's damage by role (Kin, Shieldbearer, Emberthrower, Truthsinger, Shade, Wanderer). */
+  meleeDmg: [8, 20, 6, 4, 14, 5] as readonly number[],
+  /** The shield takes this per cent off fireballs from the front. */
+  shieldPct: 60,
+  /** Pairing: at most this many melee attackers choose the same enemy (the rest find another). */
+  pairMax: 2,
+  /** A blow from the side (more than 60 degrees off the target's facing) and from behind (more than 120). */
+  sidePct: 150,
+  backPct: 200,
+  /** A Shieldbearer blocks one front blow (not a shove) in blockOdds. */
+  blockOdds: 3,
+  /** A Shade's first blow out of its disguise. */
+  shadeFirstPct: 300,
+  /** Fighting while wading (melee and fireballs). */
+  wadePct: 50,
+  /** Melee from at least uphillCm higher. */
+  uphillPct: 120,
+  uphillCm: 100,
+  /** Nerve (0..100). Losses: a friend dying within friendCm, outnumbered 2 to 1 within nearCm (a second), hit from
+   *  behind, its own Spiritcaller dying. Gains a second: no enemy within nearCm, its Spiritcaller within callerCm, on
+   *  its own village's land. Breaks at 0 (runs), rallies at rallyAt. */
+  friendDies: 25,
+  friendCm: 1000,
+  nearCm: 1000,
+  outnumbered: 8,
+  backHit: 5,
+  callerDies: 30,
+  calm: 3,
+  callerNear: 3,
+  callerCm: 1500,
+  home: 2,
+  rallyAt: 50,
+  /** How hard losses hit by role (per cent): Kin break first, Shieldbearers last; units sent to attack hold longer. */
+  dropPct: [150, 70, 100, 100, 100, 100] as readonly number[],
+  orderedPct: 75,
+} as const;
+
 /** Step 17a: group moves. */
 export const FORMATION = {
   /** A group whose people all stand within this many metres of its middle keeps its shape when sent further. */

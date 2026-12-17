@@ -359,3 +359,14 @@ canvas { display: block; touch-action: none; }
 .daynight[data-part='day'] .daynight-icon { color: #f6d27a; text-shadow: 0 0 6px rgba(246, 200, 110, .55); }
 .daynight[data-part='dusk'] .daynight-icon, .daynight[data-part='dawn'] .daynight-icon { color: #f0a070; text-shadow: 0 0 6px rgba(240, 140, 90, .5); }
 .daynight[data-part='night'] .daynight-icon { color: #bcd0f4; text-shadow: 0 0 6px rgba(160, 190, 255, .5); }
+
+/* Step 25: the Combat Arena (?arena=1). */
+.arena-list { width: 17em; max-height: calc(100vh - 9em); overflow-y: auto; }
+.arena-count { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.3em; font-size: 0.8em; }
+.arena-role { text-align: center; opacity: 0.9; }
+.arena-num { display: inline-flex; align-items: center; gap: 0.25em; padding: 0.05em 0.2em; border-radius: 6px; }
+.arena-num b { min-width: 1.3em; text-align: center; }
+.arena-red { background: rgba(190, 60, 50, 0.35); }
+.arena-blue { background: rgba(60, 110, 190, 0.35); }
+.arena-pm { padding: 0 0.45em; font-size: 0.95em; line-height: 1.4; }
+.arena-live { color: #d8f0ff; }
