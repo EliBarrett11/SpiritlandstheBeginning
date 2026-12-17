@@ -3,6 +3,21 @@
 Newest entry at the top.
 
 ---
+## Step 36: a kinder graphics note (2026-12-17, cloud)
+
+**Built** (Elliott: his brother's laptop showed the red "wrong GPU" banner)
+- `src/ui/gpuBadge.ts`: the red banner that stayed for good is now a small wood-and-gold note beside the column: "Running on built-in graphics (name), so the game may run slowly. If this computer has a graphics card: Windows Settings > System > Display > Graphics > Chrome > High performance, then restart Chrome." It has a close button and fades by itself after 10 s. Same test as before (built-in or software graphics, or the WebGL2 fallback); the F3 overlay still names the GPU.
+
+**Tests**: `npm test`: 457 of 457 pass; the 3 rules-timing tests fail on the cloud CPU as before (known).
+
+**Perf**: no change. **Shots**: none (checked the note on the HUD test page).
+
+| Time (min) | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|---|
+| 36 | 2 | 6 | 8 | 2 | 0 | 18 |
+
+Wasted time: none.
+
 ## Step 35: no bottom panel (2026-12-17, cloud)
 
 **Built** (Elliott: "move the mini map onto the screen in the top right corner and remove the bottom panel completely, use the full left side for the spells tabs etc.")
