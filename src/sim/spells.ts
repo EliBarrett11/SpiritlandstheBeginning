@@ -95,8 +95,8 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'Flattens a disc about 12 m across the middle to its middle height, with a soft edge. Makes room for Huts on a slope.' },
   { name: "Sea's Hunger", cost: 350, max: 2, rangeCm: 2500, castTicks: 30, big: true, page: 0, ready: true, icon: 2, mark: '',
     effect: 'The sea eats a round bite about 10 m across, from the middle out: deep water, a beach at the edge. Buildings on it are wrecked; those standing in it drown.' },
-  { name: 'Fire Mountain', cost: 1000, max: 1, rangeCm: 3000, castTicks: 30, big: true, page: 1, ready: true, icon: 3, mark: '',
-    effect: 'A volcano grows, about 15 m tall and 20 m round, with a crater. Lava runs downhill for about 40 s, burning trees and buildings, then cools to black rock.' },
+  { name: 'Fire Mountain', cost: 1000, max: 1, rangeCm: 3000, castTicks: 25, big: true, page: 1, ready: true, icon: 3, mark: '',
+    effect: 'The ground heaves up into a volcano 40 m across, throwing off and badly hurting everyone on it and wrecking its buildings. It erupts for 20 s: lava pours down every side, killing anyone it touches and burning what it reaches, and lava bombs crash down far around. It cools to black rock.' },
   { name: 'Earthshake', cost: 400, max: 2, rangeCm: 3000, castTicks: 30, big: true, page: 1, ready: true, icon: 7, mark: '',
     effect: 'The ground shakes and cracks about 28 m across: lumps and steps up to 1.6 m. Buildings on it are wrecked, trees topple, and everyone near is knocked off their feet.' },
   { name: 'Sinking Mire', cost: 250, max: 3, rangeCm: 2500, castTicks: 15, big: false, page: 1, ready: true, icon: 8, mark: '',
@@ -199,11 +199,17 @@ export const LAND = {
   bridge: { halfWidthCm: 450, skirtCm: 300, minCm: 80, slopeCmPerM: 46, riseTicks: 30, eachTicks: 15 },
   level: { radiusCm: 1200, edgeCm: 400, ticks: 20 },
   hunger: { radiusCm: 1000, coreCm: 400, beachCm: 400, deepCm: -700, rimCm: -120, beachTopCm: 40, ticks: 60, eachTicks: 20 },
-  mountain: { radiusCm: 2000, heightCm: 2100, craterCm: 450, craterDepthCm: 500, ticks: 100 },
+  /** Step 31: rises in `ticks`; at heaveTick everyone on it is thrown off (throwMin-Max cm, more near the middle) and
+   * hurt (heavePct of their health at the foot, twice that in the middle), buildings within ruinCm are wrecked outright and its trees torn out. */
+  mountain: { radiusCm: 2000, heightCm: 2100, craterCm: 450, craterDepthCm: 500, ticks: 30, heaveTick: 8, heavePct: 35, throwMinCm: 500, throwMaxCm: 1300, ruinCm: 1800 },
   /** Lava: volume (cm, summed over the cells it fills), what each cell keeps, how often it flows (ticks), how long
    * the crater pours (ticks), how hot a new cell is (1 heat a tick of cooling: about 2 minutes) and how soon after
    * its last inflow a cell starts to cool. */
-  lava: { volumeCm: 9000, keepCm: 60, flowEvery: 8, pourTicks: 400, heat: 1200, coolAfter: 30, fleeCm: 1000, burnCm: 250 },
+  // Step 31: it pours from up to `sources` points round the rim at once (every side), for 20 s; cools in about a minute.
+  // Lava bombs: every bombEvery ticks while it pours, one lands bombMin-Max cm from the middle (bombFly ticks in the
+  // air), bombDmg to people within bombHitCm (thrown), buildings and trees within bombFireCm hurt and set burning.
+  lava: { volumeCm: 16000, keepCm: 60, flowEvery: 6, pourTicks: 200, heat: 600, coolAfter: 30, fleeCm: 1000, burnCm: 250, sources: 8,
+    bombEvery: 3, bombMinCm: 2200, bombMaxCm: 4600, bombFly: 14, bombDmg: 140, bombHitCm: 300, bombFireCm: 400, bombHurt: 250, bombKnockCm: 300 },
   /** Step 14e, Earthshake: the shaken disc (cm), how far each point is thrown up or down at most (cm), how long the
    * whole quake runs and each point takes (ticks), and how far out people are knocked down (cm). Each point's rise or
    * fall is a fixed hash of its id and the cast (no randomness), smaller towards the edge, rippling out from the middle. */
@@ -393,6 +399,10 @@ export interface SpellHost {
   travel(spell: number, village: number, from: readonly number[], at: readonly number[]): void;
   /** Spell book batch 6: the Last Gathering begins (cast by `village`). */
   gather(village: number): void;
+  /** Step 31: a Fire Mountain heaves up at `at` (everyone on it thrown off and hurt, its buildings wrecked). */
+  heave(at: readonly number[], village: number): void;
+  /** Step 31: a lava bomb lands at `at`. */
+  lavaBomb(at: readonly number[], village: number): void;
   /** Spell book: flooded buildings take hurt (health steps) where any of their points is under the tide. */
   floodHurt(flooded: (pt: number) => boolean, hurt: number): void;
 }
@@ -477,6 +487,11 @@ export class Spells {
   /** Step 28: Call of Kin orbs in flight (from where she stood to the target; lands on tick `lands`). */
   readonly orbs: { readonly id: number; readonly village: number; readonly from: readonly [number, number, number]; readonly at: readonly [number, number, number]; readonly t0: number; readonly lands: number }[] = [];
   readonly stones: { readonly id: number; readonly at: readonly [number, number, number]; readonly t0: number; readonly lands: number; readonly village: number }[] = [];
+  /** Step 31: Fire Mountains: heaving (heave tick), erupting (from t0, the pour's start, until), their bombs' landing
+   * spots (grid points 22-46 m out). */
+  readonly eruptions: { readonly id: number; readonly village: number; readonly at: readonly [number, number, number]; readonly heave: number; t0: number; until: number; ring: number[] }[] = [];
+  /** Step 31: lava bombs in the air (from the crater to `at`). */
+  readonly bombs: { readonly id: number; readonly village: number; readonly from: readonly [number, number, number]; readonly at: readonly [number, number, number]; readonly t0: number; readonly lands: number }[] = [];
   /** Spell book batch 6: a Swallowed Sun (whose, from when, until when), or null. */
   sun: { readonly village: number; readonly t0: number; readonly until: number } | null = null;
   /** Batch 6: whether a Swallowed Sun darkens `village`'s side now (another tribe cast it). */
@@ -713,6 +728,7 @@ export class Spells {
       this.host.block(shape.pts, true);
     }
     if (spell === SPELL_MOUNTAIN) {
+      this.eruptions.push({ id: m.id, village, at: [at[0], at[1], at[2]], heave: this.tick + LAND.mountain.heaveTick, t0: -1, until: -1, ring: [] });
       for (const p of shape.pts)
         if (this.rock[p] === 0) {
           this.rock[p] = 1;
@@ -955,6 +971,25 @@ export class Spells {
 
   /** Spell book: walls sink when their time is up; the tide drains; stars land. */
   private bookTick(): void {
+    // Step 31: Fire Mountains heave (everyone on them thrown off), then while they erupt bombs fly out and land.
+    const LV = LAND.lava, g = this.host.graph;
+    for (let k = 0; k < this.eruptions.length; k++) {
+      const e = this.eruptions[k];
+      if (this.tick === e.heave) this.host.heave(e.at, e.village);
+      if (e.t0 >= 0 && this.tick < e.until && (this.tick - e.t0) % LV.bombEvery === 0 && e.ring.length) {
+        const h = Spells.hash(this.tick * 7 + e.id, e.id * 31 + 5);
+        const p = e.ring[h % e.ring.length];
+        const fly = LV.bombFly + ((h >>> 10) % 7);
+        this.bombs.push({ id: this.nextId++, village: e.village, from: e.at, at: [g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]], t0: this.tick, lands: this.tick + fly });
+      }
+      if (e.t0 >= 0 && this.tick > e.until + 30) this.eruptions.splice(k--, 1);
+    }
+    for (let k = 0; k < this.bombs.length; k++) {
+      const b = this.bombs[k];
+      if (this.tick < b.lands) continue;
+      this.bombs.splice(k--, 1);
+      this.host.lavaBomb(b.at, b.village);
+    }
     for (let k = 0; k < this.walls.length; k++) {
       const w = this.walls[k];
       if (this.tick < w.until) continue;
@@ -1181,9 +1216,49 @@ export class Spells {
   // ---------------------------------------------------------------- lava
   private startPour(m: Morph): void {
     const g = this.host.graph;
-    const source = Spells.breach(g, (p) => this.host.heightAt(p), m.at);
-    if (source < 0) return;
-    this.pours.push({ source, left: LAND.lava.volumeCm, until: this.tick + LAND.lava.pourTicks, village: m.village });
+    const LV = LAND.lava;
+    const sources = Spells.breaches(g, (p) => this.host.heightAt(p), m.at);
+    for (const source of sources) this.pours.push({ source, left: Math.trunc(LV.volumeCm / sources.length), until: this.tick + LV.pourTicks, village: m.village });
+    // The eruption: bombs while it pours, landing on points 22-46 m out.
+    const e = this.eruptions.find((x) => x.id === m.id);
+    if (e) {
+      e.t0 = this.tick;
+      e.until = this.tick + LV.pourTicks;
+      const centre = g.nearest(m.at, g.locate(m.at));
+      const lo = unitsCm(LV.bombMinCm);
+      e.ring = Spells.disc(g, centre, m.at, unitsCm(LV.bombMaxCm)).filter(([, d]) => d >= lo).map(([p]) => p).sort((a, b) => a - b);
+    }
+  }
+
+  /** Step 31: the points a crater pours from: in each of 8 sectors round it, the rim point with the lowest ground just
+   * outside (ties by id): lava runs down every side. */
+  static breaches(g: PointGraph, H: (pt: number) => number, at: readonly number[]): number[] {
+    const M = LAND.mountain;
+    const centre = g.nearest(at, g.locate(at));
+    const c = [g.pos[centre * 3], g.pos[centre * 3 + 1], g.pos[centre * 3 + 2]];
+    const S = SPHERE_UNITS;
+    // A frame on the ground at the centre (integers, about S long).
+    const ax = Math.abs(c[0]) < Math.abs(c[2]) ? [S, 0, 0] : [0, 0, S];
+    const e1 = [Math.trunc((c[1] * ax[2] - c[2] * ax[1]) / S), Math.trunc((c[2] * ax[0] - c[0] * ax[2]) / S), Math.trunc((c[0] * ax[1] - c[1] * ax[0]) / S)];
+    const e2 = [Math.trunc((c[1] * e1[2] - c[2] * e1[1]) / S), Math.trunc((c[2] * e1[0] - c[0] * e1[2]) / S), Math.trunc((c[0] * e1[1] - c[1] * e1[0]) / S)];
+    const rimIn = unitsCm(M.craterCm), rimOut = unitsCm(M.craterCm + 450);
+    const best = new Array<number>(8).fill(-1), bestH = new Array<number>(8).fill(0);
+    for (const [p, d] of Spells.disc(g, centre, at, rimOut)) {
+      if (d < rimIn) continue;
+      const o = [g.pos[p * 3] - c[0], g.pos[p * 3 + 1] - c[1], g.pos[p * 3 + 2] - c[2]];
+      const x = o[0] * e1[0] + o[1] * e1[1] + o[2] * e1[2], y = o[0] * e2[0] + o[1] * e2[1] + o[2] * e2[2];
+      const sec = (x >= 0 ? 0 : 4) + (y >= 0 ? 0 : 2) + (Math.abs(x) >= Math.abs(y) ? 0 : 1);
+      let low = H(p);
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+        const nb = g.nList[k];
+        if (g.d2(nb, at) > d * d) low = Math.min(low, H(nb));
+      }
+      if (best[sec] < 0 || low < bestH[sec] || (low === bestH[sec] && p < best[sec])) {
+        best[sec] = p;
+        bestH[sec] = low;
+      }
+    }
+    return best.filter((p) => p >= 0).slice(0, LAND.lava.sources);
   }
 
   /** The point a crater pours from: on its rim, the one with the lowest ground just outside (ties by id). */
@@ -1327,21 +1402,23 @@ export class Spells {
     const cone = new Map<number, number>();
     for (const [p, d] of Spells.disc(g, centre, at, unitsCm(LAND.mountain.radiusCm))) cone.set(p, Spells.coneCm(cmOf(d)));
     const H = (p: number): number => H0(p) + (cone.get(p) ?? 0);
-    const source = Spells.breach(g, H, at);
-    if (source < 0) return [];
-    // The same pour as the real one (a share of the volume every flow step), then the flow to its end.
+    const sources = Spells.breaches(g, H, at);
+    if (!sources.length) return [];
+    // The same pours as the real ones (a share of the volume every flow step), then the flow to its end.
     const LV = LAND.lava;
     const vol = new Int32Array(g.count);
     const active: number[] = [];
-    let left: number = LV.volumeCm;
+    const left = sources.map(() => Math.trunc(LV.volumeCm / sources.length));
     const steps = Math.trunc(LV.pourTicks / LV.flowEvery);
     for (let s = 0; s < steps + 40; s++) {
-      const give = left > 0 ? Math.min(left, Math.max(LV.keepCm, Math.trunc(left / Math.max(1, steps - s)))) : 0;
-      if (give > 0) {
-        left -= give;
-        if (vol[source] === 0) active.push(source);
-        vol[source] += give;
-      }
+      sources.forEach((source, i) => {
+        const give = left[i] > 0 ? Math.min(left[i], Math.max(LV.keepCm, Math.trunc(left[i] / Math.max(1, steps - s)))) : 0;
+        if (give > 0) {
+          left[i] -= give;
+          if (vol[source] === 0) active.push(source);
+          vol[source] += give;
+        }
+      });
       Spells.flow(g, H, vol, active, () => {});
     }
     return active;
@@ -1373,6 +1450,10 @@ export class Spells {
     for (const r of this.rains) { mix(r.id); mix(r.until); }
     mix(this.orbs.length);
     for (const o of this.orbs) { mix(o.id); mix(o.lands); mix(o.at[0]); }
+    mix(this.eruptions.length);
+    for (const e of this.eruptions) { mix(e.id); mix(e.t0); mix(e.until); mix(e.ring.length); }
+    mix(this.bombs.length);
+    for (const b of this.bombs) { mix(b.lands); mix(b.at[0]); mix(b.at[1]); mix(b.at[2]); }
     mix(this.stones.length);
     for (const st of this.stones) { mix(st.lands); mix(st.at[0]); mix(st.at[1]); }
     mix(this.zones.length);

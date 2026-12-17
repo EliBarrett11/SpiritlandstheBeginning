@@ -1115,6 +1115,8 @@ export class Units {
       block: (pts, on) => { for (const pt of pts) this.paths.setHot(pt, on); },
       wave: (at, r, d, v) => this.wave(at, r, d, v),
       strike: (at, v) => this.starStrike(at, v),
+      heave: (at, v) => this.heave(at, v),
+      lavaBomb: (at, v) => this.lavaBomb(at, v),
       floodHurt: (flooded, hurt) => this.floodHurt(flooded, hurt),
       wildwood: (at, seed) => this.wildwood(at, seed),
       bless: (spell, v, at, r, until) => this.bless(spell, v, at, r, until),
@@ -1663,6 +1665,66 @@ export class Units {
   }
 
   /** Falling Star lands: the near dead, the rest thrown; buildings hurt by distance and set burning near the middle. */
+  /** Step 31: a Fire Mountain heaves up: everyone on it (not her) is thrown off outward and badly hurt (more near the
+   * middle); buildings within ruinCm are wrecked outright; its trees are torn out. */
+  private heave(at: readonly number[], village: number): void {
+    const M = LAND.mountain;
+    const R = unitsFromCm(M.radiusCm);
+    for (const u of this.list) {
+      if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || this.isCasterOf(u, village)) continue;
+      const d2v = dist2(u.p, at);
+      if (d2v >= R * R) continue;
+      const d = isqrt(d2v);
+      const near = R - d; // 0 at the foot, R at the middle
+      // Badly hurt: from heavePct of its health at the foot to twice that in the middle (a Kin can die near the top).
+      this.hurtUnit(u, Math.trunc((this.hpMax(u) * (M.heavePct + Math.trunc((M.heavePct * near) / R))) / 100), null, at);
+      if (u.state === ALIVE || u.state === DOWN) this.knock(u, d < unitsFromCm(30) ? [at[0] + 1, at[1], at[2]] : at, unitsFromCm(M.throwMinCm) + Math.trunc((unitsFromCm(M.throwMaxCm - M.throwMinCm) * near) / R));
+    }
+    const ruin = unitsFromCm(M.ruinCm);
+    for (const b of this.buildings.list) {
+      if (b.state === DESTROYED) continue;
+      const [, c] = this.middleOf(b);
+      if (dist2(c, at) >= ruin * ruin) continue;
+      const hp = COMBAT.buildingHp[b.type] ?? 0;
+      if (hp) this.buildings.apply({ kind: 'hurt', id: b.id, amount: HEALTH_FULL * 4 });
+      else if (!this.wrecks.some((w) => w[0] === b.id)) this.wrecks.push([b.id, this.tickNo]);
+    }
+    const W = this.woods, g = this.graph;
+    const torn: number[] = [];
+    W.forNear(g.nearest(at, g.locate(at)), at, R, (t) => {
+      if (W.state[t] !== T_GONE && !W.uprooted[t]) torn.push(t);
+    });
+    torn.sort((a, b) => a - b);
+    for (const t of torn) this.uprootTree(t, at, false);
+  }
+
+  /** Step 31: a lava bomb lands: people within bombHitCm (not her) hurt and thrown; buildings within bombFireCm hurt
+   * and set burning; trees there set burning. */
+  private lavaBomb(at: readonly number[], village: number): void {
+    const LV = LAND.lava;
+    const r = unitsFromCm(LV.bombHitCm);
+    for (const u of this.list) {
+      if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || this.isCasterOf(u, village) || dist2(u.p, at) > r * r) continue;
+      this.hurtUnit(u, LV.bombDmg, null, at);
+      if (u.state === ALIVE || u.state === DOWN) this.knock(u, at, unitsFromCm(LV.bombKnockCm));
+    }
+    const fr = unitsFromCm(LV.bombFireCm);
+    for (const b of this.buildings.list) {
+      if (!this.hittable(b)) continue;
+      const br = fr + this.bRadius(b);
+      if (dist2(this.info(b).c, at) > br * br) continue;
+      this.hurtBuilding(b, LV.bombHurt);
+      if (isKinBuilt(b.type) && b.fire === 0 && b.state !== DESTROYED) this.buildings.apply({ kind: 'burn', id: b.id });
+    }
+    const W = this.woods, g = this.graph;
+    const burn: number[] = [];
+    W.forNear(g.nearest(at, g.locate(at)), at, fr, (t) => {
+      if (W.state[t] !== T_GONE && !W.uprooted[t]) burn.push(t);
+    });
+    burn.sort((a, b) => a - b);
+    for (const t of burn) this.uprootTree(t, at, true);
+  }
+
   private starStrike(at: readonly number[], village: number): void {
     const S = LAND.star;
     const kill = unitsFromCm(S.killCm), thr = unitsFromCm(S.throwCm);
@@ -8045,6 +8107,17 @@ export class Units {
     const T = this.tickNo;
     if (this.gates.length || this.raptors.length) this.travelTick();
     if (this.gathering) this.gatherTick();
+    // Step 31: lava kills anyone who touches it, at once (wards and havens are no help).
+    const LA = this.spells.lava;
+    if (LA.active.length)
+      for (const u of this.list) {
+        if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || u.vessel || u.onTower || u.phantomT) continue;
+        const pt = u.point;
+        if (pt >= 0 && LA.vol[pt] > 0 && LA.heat[pt] > 0) {
+          u.burnT = T + 30;
+          this.kill(u, false);
+        }
+      }
     this.fighters = this.list.filter((u) => this.fightable(u));
     this.armed = this.fighters.filter((u) => this.armedUnit(u) && u.state === ALIVE);
     if (this.combat2) this.pairTick();

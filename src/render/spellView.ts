@@ -16,6 +16,7 @@ import { SpearFx, type SpearCast } from './spearFx';
 import { EmberFx, type EmberCast, type EmberClump, type EmberStorm } from './emberFx';
 import { CallFx, type CallOrb, type Called } from './callFx';
 import { WindFx, type WindNow } from './windFx';
+import { MountainFx, type MountainBomb, type MountainCast, type MountainNow } from './mountainFx';
 import { WardFx, type WardCast, type WardHit, type WardNow, type WardRing } from './wardFx';
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
@@ -47,6 +48,8 @@ const SPRAY0 = new THREE.Color(0.75, 0.8, 0.82);
 const SPRAY1 = new THREE.Color(0.55, 0.6, 0.62);
 const SMOKE0 = new THREE.Color(0.1, 0.09, 0.085);
 const SMOKE1 = new THREE.Color(0.3, 0.29, 0.28);
+const STEAM0 = new THREE.Color(0.55, 0.54, 0.53);
+const STEAM1 = new THREE.Color(0.8, 0.8, 0.8);
 const ASH0 = new THREE.Color(0.2, 0.19, 0.18);
 /** Spell target ring radius (m) while the cast builds. */
 const RING_M = [3, LAND.level.radiusCm / 100, LAND.hunger.radiusCm / 100, 8, LAND.quake.radiusCm / 100, LAND.mire.radiusCm / 100,
@@ -127,6 +130,8 @@ export class SpellView {
     this.call = new CallFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.call.radiusCm / 100);
     this.ward = new WardFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.ward.group);
+    this.mountain = new MountainFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.bolts.group.add(this.mountain.group);
     const sp = d.world.units.spells.spears;
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
   }
@@ -374,6 +379,8 @@ export class SpellView {
   readonly call: CallFx;
   /** Spirit Ward's look (src/render/wardFx.ts; drawn inside bolts.group). */
   readonly ward: WardFx;
+  /** Fire Mountain's look (src/render/mountainFx.ts; drawn inside bolts.group). */
+  readonly mountain: MountainFx;
   private readonly wardSeen = new WeakSet<object>();
   private readonly orbFrom = new Map<number, THREE.Vector3>();
   private readonly calling = new Set<number>();
@@ -495,6 +502,20 @@ export class SpellView {
     const rings: WardRing[] = [];
     for (const z of U.spells.zones) if (z.spell === SPELL_WARD) rings.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: LAND.ward.radiusCm / 100, t: (tick + alpha - z.t0) / 10, last: (z.until - z.t0) / 10, tribe: z.village % 4 });
     this.ward.update(dt * this.fxRate, wards, wCasts, rings, hits, fireSrc);
+    // Fire Mountain (step 31): cracks from her palm as she casts; the mountain rising, erupting; its lava bombs.
+    const mCasts: MountainCast[] = [];
+    for (const u of U.list)
+      if (u.order === ORDER_CAST && u.spell === SPELL_MOUNTAIN && u.castTick >= 0)
+        mCasts.push({ key: u.id * 100000 + u.castTick, palm: this.d.callers.mountainHand(u.id), at: this.dirAt(u.castAt, new THREE.Vector3()), t: (tick + alpha - u.castTick) / 10, last: SPELLS[SPELL_MOUNTAIN].castTicks / 10 });
+    const mounts: MountainNow[] = U.spells.eruptions.map((e) => ({
+      id: e.id,
+      at: this.dirAt(e.at, new THREE.Vector3()),
+      t: (tick + alpha - (e.heave - LAND.mountain.heaveTick)) / 10,
+      erupt: e.t0 >= 0 ? (tick + alpha - e.t0) / 10 : -1,
+      last: LAND.lava.pourTicks / 10,
+    }));
+    const mBombs: MountainBomb[] = U.spells.bombs.map((b) => ({ id: b.id, from: this.dirAt(b.from, new THREE.Vector3()), to: this.dirAt(b.at, new THREE.Vector3()), k: Math.min(1, Math.max(0, (tick + alpha - b.t0) / Math.max(1, b.lands - b.t0))), fly: (b.lands - b.t0) / 10 }));
+    this.mountain.update(dt * this.fxRate, this.d.camera, mCasts, mounts, mBombs, fireSrc, dt);
   }
 
   /** Step 14e: the mire bubbles now and then (a few low dark puffs a second over the live mud). */
@@ -646,6 +667,14 @@ export class SpellView {
         if (h < 0.6 || Math.random() > h) continue;
         fire.licks(this.pointAt(p, this.v, 0.05), 1, 1.0, 0.22 * h);
         if (Math.random() < 0.1) fire.puffs(this.v, 1, 0.8, 0.5, 3, SMOKE0, SMOKE1, 0.8, 0.8);
+      }
+      // Step 31: steam and thin smoke off the rivers as their edges cool.
+      const steams = Math.min(3, Math.ceil(dt * 14));
+      for (let k = 0; k < steams; k++) {
+        const p = act[Math.floor(Math.random() * act.length)];
+        const h = L.heat[p] / LAND.lava.heat;
+        if (h < 0.15 || h > 0.75 || Math.random() > 0.6) continue;
+        fire.puffs(this.pointAt(p, this.v, 0.2), 1, 0.9, 0.6, 3.5, STEAM0, STEAM1, 0.9, 1.1);
       }
     }
     // Craters: smoke, ash and sparks, strong while lava pours and fading as it cools.
