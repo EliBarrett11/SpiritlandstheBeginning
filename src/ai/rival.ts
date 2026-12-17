@@ -28,7 +28,7 @@ import { COMBAT } from '../sim/economy';
 import { ALIVE, CALLER, DO_PRAY, isWarrior, KIN, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_CAST, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
 import {
   LAND, MAGIC, SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_HAVEN, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE,
-  SPELL_RAPTOR, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_WARD, SPELL_WIND, SPELLS, unitsCm,
+  SPELL_RAPTOR, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
 } from '../sim/spells';
 import { VISION } from '../sim/vision';
 import { BALLOON, VESSEL, type Vessel } from '../sim/vessels';
@@ -357,7 +357,7 @@ export class Rival {
     };
     // A spell that is full gives way to one that is not; ties by the book's order.
     const ranked = [...this.tune.spells]
-      .filter((s) => SPELLS[s].ready)
+      .filter((s) => SPELLS[s].ready && LIVE_SPELLS.includes(s))
       .map((s) => ({ s, v: T.charges[s] >= SPELLS[s].max ? -1 : worth(s) }))
       .filter((x) => x.v > 0)
       .sort((a, b) => b.v - a.v || a.s - b.s);

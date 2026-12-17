@@ -1,0 +1,14 @@
+import { describe, expect, it } from 'vitest';
+import { LIVE_SPELLS, SPELLS, SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_MOUNTAIN, SPELL_SPEAR, SPELL_WARD, SPELL_WIND } from '../src/sim/spells';
+import { SPELL_KEYS } from '../src/ui/spellBar';
+
+describe('step 31: the live spells', () => {
+  it('are the seven workshop spells, in the console order, all in the book', () => {
+    expect([...LIVE_SPELLS]).toEqual([SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN]);
+    expect(new Set(LIVE_SPELLS).size).toBe(LIVE_SPELLS.length);
+    for (const s of LIVE_SPELLS) expect(SPELLS[s].ready).toBe(true);
+  });
+  it('each has its own key', () => {
+    expect(SPELL_KEYS.length).toBeGreaterThanOrEqual(LIVE_SPELLS.length);
+  });
+});

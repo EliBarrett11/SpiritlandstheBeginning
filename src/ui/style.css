@@ -155,38 +155,6 @@ canvas { display: block; touch-action: none; }
 .hud-say { position: fixed; left: 50%; bottom: 9.5em; transform: translateX(-50%); z-index: 11; pointer-events: none; color: #f0d6a0; font-size: 15px; padding: 0.35em 0.9em; border-radius: 6px; background: rgba(24, 15, 9, 0.88); border: 1px solid rgba(255, 220, 160, 0.18); text-shadow: 0 1px 1px #000; transition: opacity 0.4s; }
 .hud-btn .hud-label { white-space: nowrap; }
 
-/* Step 12a: the spell bar (your Spiritcaller selected) and mana. */
-.spell-bar { bottom: 0; left: 50%; transform: translateX(-50%); padding: 0.45em 0.8em 0.6em; border-bottom: none; border-radius: 10px 10px 0 0; }
-.spell-title { font-weight: 700; letter-spacing: 0.03em; margin: 0 0.15em 0.4em; color: #bff3e6; }
-.spell-row { display: flex; gap: 0.55em; }
-.spell-btn {
-  position: relative; width: 4.2em; height: 4.2em; padding: 0; cursor: pointer; border-radius: 8px; font: inherit; color: inherit;
-  background: linear-gradient(180deg, rgba(92, 64, 42, 0.55), rgba(44, 29, 19, 0.75));
-  border: 1px solid rgba(14, 8, 4, 0.85); box-shadow: inset 0 1px 0 rgba(255, 220, 160, 0.12);
-}
-.spell-btn:hover { background: linear-gradient(180deg, rgba(120, 84, 54, 0.6), rgba(58, 38, 24, 0.8)); }
-.spell-btn.hud-on { box-shadow: inset 0 0 0 2px rgba(120, 240, 215, 0.85), 0 0 10px rgba(80, 230, 200, 0.45); }
-.spell-icon { position: absolute; inset: 0.35em; background-size: 300% 300%; background-repeat: no-repeat; border-radius: 50%; }
-.spell-btn.spell-empty .spell-icon { filter: saturate(0.35) brightness(0.62); }
-.spell-ring { position: absolute; inset: 0.05em; width: calc(100% - 0.1em); height: calc(100% - 0.1em); transform: rotate(-90deg); pointer-events: none; }
-.spell-ring circle { fill: none; stroke: rgba(110, 240, 210, 0.85); stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 0 100; }
-.spell-pips { position: absolute; left: 50%; bottom: -0.1em; transform: translateX(-50%); display: flex; gap: 0.18em; }
-.spell-pips i { width: 0.45em; height: 0.45em; border-radius: 50%; background: rgba(20, 12, 7, 0.9); border: 1px solid rgba(120, 240, 210, 0.5); }
-.spell-pips i.on { background: #7ff0d8; box-shadow: 0 0 4px #5fe6c8; }
-.spell-mark { position: absolute; right: 0.15em; top: 0.05em; font-size: 0.8em; color: rgba(234, 214, 174, 0.3); }
-.spell-mark.on { color: #8ff4dc; text-shadow: 0 0 4px #4fd8bd; }
-.spell-btn kbd { position: absolute; left: 0.2em; top: 0.15em; font: 600 0.65em/1 ui-monospace, Consolas, monospace; opacity: 0.75; }
-/* Spell book: page tabs, drawn marks for spells without an icon yet, names under the buttons. */
-.spell-head { display: flex; align-items: baseline; gap: 0.8em; margin-bottom: 0.4em; }
-.spell-head .spell-title { margin-bottom: 0; }
-.spell-tabs { display: flex; gap: 0.25em; flex-wrap: wrap; }
-.spell-tab { font: 600 0.72em/1.2 inherit; color: rgba(234, 214, 174, 0.75); background: rgba(30, 20, 12, 0.6); border: 1px solid rgba(234, 214, 174, 0.18); border-radius: 6px; padding: 0.2em 0.55em; cursor: pointer; }
-.spell-tab:hover { color: #f3e6c8; }
-.spell-tab.hud-on { color: #bff3e6; border-color: rgba(120, 240, 215, 0.7); }
-.spell-icon-drawn { display: flex; align-items: center; justify-content: center; font-size: 1.5em; color: #e9d7ae; background: radial-gradient(circle at 40% 35%, rgba(110, 80, 52, 0.95), rgba(36, 24, 15, 0.95)); text-shadow: 0 0 6px rgba(120, 240, 215, 0.5); }
-.spell-name { position: absolute; left: 50%; top: calc(100% + 0.35em); transform: translateX(-50%); font-size: 0.6em; white-space: nowrap; color: rgba(234, 214, 174, 0.8); pointer-events: none; }
-.spell-row { padding-bottom: 0.9em; }
-.spell-bar [data-tip]:hover::after { bottom: calc(100% + 0.7em); white-space: normal; width: 22em; text-align: left; }
 .hud-mana svg { stroke: #8ff4dc; }
 
 /* Step 14b: the minimap, bottom left. */
@@ -289,7 +257,6 @@ canvas { display: block; touch-action: none; }
 .minimap { left: calc(0.3em + 10px); bottom: 12px; width: calc(var(--con-h) - 24px); height: calc(var(--con-h) - 24px); z-index: 7; }
 .hud-selslot { display: flex; align-items: center; justify-content: center; min-width: 0; border-left: 1px solid rgba(0, 0, 0, 0.5); border-right: 1px solid rgba(0, 0, 0, 0.5); box-shadow: inset 1px 0 0 rgba(255, 220, 160, 0.06), inset -1px 0 0 rgba(255, 220, 160, 0.06); background: radial-gradient(ellipse at 50% 120%, rgba(0, 0, 0, 0.28), transparent 70%); }
 .hud-console .hud-panel { position: static; transform: none; background: none; border: none; box-shadow: none; min-width: 0; max-width: 100%; padding: 0.4em 0.8em; }
-.hud-console-empty .hud-selslot::after { content: 'Select your people: click, drag a box, double-click for all of a kind'; opacity: 0.35; font-style: italic; font-size: 0.85em; }
 .hud-cmdslot { display: flex; flex-direction: column; justify-content: center; gap: 0.35em; padding: 0.4em 0.8em 0.4em 0.7em; }
 .hud-grid { display: grid; grid-template-columns: repeat(6, 2.7em); gap: 0.28em; }
 .hud-grid.hud-build { border-top: none; padding-top: 0; }
@@ -314,7 +281,6 @@ canvas { display: block; touch-action: none; }
 .hud-selslot [data-tip]:hover::after { bottom: calc(100% + 0.5em); }
 /* The selected building's panel sits in the console's middle; the spell bar, messages and version above the console. */
 .hud-panel.hut-sel { bottom: calc(var(--con-h) * 0.06); background: none; border: none; box-shadow: none; z-index: 8; max-height: calc(var(--con-h) * 0.9); overflow: visible; }
-.spell-bar { bottom: var(--con-h); }
 .hud-say { bottom: calc(var(--con-h) + 5.6em); }
 .version-label { bottom: calc(var(--con-h) + 6px); }
 .great-banner { top: 3.4em; }
@@ -370,3 +336,110 @@ canvas { display: block; touch-action: none; }
 .arena-blue { background: rgba(60, 110, 190, 0.35); }
 .arena-pm { padding: 0 0.45em; font-size: 0.95em; line-height: 1.4; }
 .arena-live { color: #d8f0ff; }
+
+/* Step 31: the Spirit console. The console becomes: minimap | spirit slot (her medallion, the mana well) | the tray
+   with smart tabs (Spells, Build, Selected) | the orders. The spells are carved stone tablets fed by a glowing channel
+   from the well's spout; a stream drops into each spell that is charging. */
+.hud-console { grid-template-columns: calc(var(--con-h) + 0.6em) auto minmax(0, 1fr) auto; }
+.hud-spiritslot { position: relative; padding: 0.4em 0 0.35em 0.5em; border-left: 1px solid rgba(0, 0, 0, 0.5); box-shadow: inset 1px 0 0 rgba(255, 220, 160, 0.06); background: radial-gradient(ellipse at 40% 110%, rgba(79, 220, 200, 0.07), transparent 65%); }
+.spirit-slot { display: flex; gap: 0.35em; height: 100%; padding-right: 1.3em; }
+.spirit-medalbox { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1em; }
+.spirit-medal { position: relative; width: calc(var(--con-h) - 3em); height: calc(var(--con-h) - 3em); padding: 0; border: none; border-radius: 50%; background: none; cursor: pointer; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.65)); transition: filter 0.2s; }
+.spirit-medal svg { width: 100%; height: 100%; display: block; transition: filter 0.4s; }
+.spirit-medal:hover { filter: drop-shadow(0 0 8px rgba(143, 244, 220, 0.55)) brightness(1.08); }
+.spirit-medal.picked { filter: drop-shadow(0 0 7px rgba(143, 244, 220, 0.9)); }
+.spirit-medal.gone svg { filter: grayscale(1) brightness(0.5); }
+.spirit-back { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 1.5em; font-weight: 700; color: #f3e6c8; text-shadow: 0 2px 4px #000; pointer-events: none; font-variant-numeric: tabular-nums; }
+.spirit-name { font-size: 0.68em; letter-spacing: 0.14em; text-transform: uppercase; color: #e3c98f; white-space: nowrap; }
+.spirit-well { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 5.4em; }
+.spirit-gourd { height: calc(var(--con-h) - 4.4em); width: auto; overflow: visible; filter: drop-shadow(0 0 6px rgba(79, 220, 200, 0.25)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6)); }
+.spirit-fall { stroke-dasharray: 6 6; animation: spirit-fall 0.6s linear infinite; }
+.spirit-welltext { text-align: center; line-height: 1.12; }
+.spirit-income { font-size: 1.05em; font-weight: 700; color: #8ff4dc; text-shadow: 0 0 6px rgba(79, 220, 200, 0.55), 0 1px 1px #000; font-variant-numeric: tabular-nums; }
+.spirit-income em { font-style: normal; font-size: 0.7em; opacity: 0.8; }
+.spirit-from, .spirit-store { font-size: 0.68em; white-space: nowrap; opacity: 0.85; }
+.spirit-store { opacity: 0.6; }
+.spirit-spout { position: absolute; right: 0; top: 2.2em; width: 2.8em; height: 0.34em; border-radius: 0.17em 0 0 0.17em; background: #120c08; box-shadow: inset 0 1px 2px #000, 0 1px 0 rgba(255, 220, 160, 0.08); }
+.spirit-spout.on::after { content: ''; position: absolute; inset: 0.08em 0; border-radius: 0.1em; background: repeating-linear-gradient(90deg, #8ff4dc 0 0.4em, transparent 0.4em 0.9em); animation: spout-flow 0.9s linear infinite; filter: drop-shadow(0 0 3px rgba(79, 220, 200, 0.9)); }
+.hud-console .hud-tray { flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 0.4em 0.7em 0.35em 0; position: relative; }
+.tray-hidden > * { visibility: hidden; }
+.tray-tabs { display: flex; gap: 0.3em; height: 1.75em; align-items: flex-end; padding-left: 0.4em; flex: none; }
+.tray-tab { position: relative; display: flex; align-items: center; gap: 0.45em; font: inherit; font-size: 0.74em; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(234, 214, 174, 0.7); padding: 0.28em 0.95em 0.22em; border-radius: 7px 7px 0 0; cursor: pointer; background: linear-gradient(180deg, rgba(60, 42, 28, 0.7), rgba(30, 20, 13, 0.85)); border: 1px solid rgba(14, 8, 4, 0.9); border-bottom: none; text-shadow: 0 1px 1px #000; }
+.tray-tab:hover { color: #f6e6c4; }
+.tray-tab.on { color: #fff0d0; background: linear-gradient(180deg, rgba(112, 80, 52, 0.8), rgba(52, 36, 23, 0.9)); box-shadow: inset 0 2px 0 rgba(143, 244, 220, 0.65); }
+.tray-badge { min-width: 1.5em; height: 1.5em; padding: 0 0.3em; box-sizing: border-box; border-radius: 0.75em; font: 700 0.85em/1.5em system-ui, sans-serif; letter-spacing: 0; text-align: center; color: #0e2420; background: #8ff4dc; box-shadow: 0 0 6px rgba(143, 244, 220, 0.75); text-shadow: none; }
+.tray-badge:empty { display: none; }
+.tray-tab:nth-child(3) .tray-badge { background: #e3c98f; color: #2a1a0e; box-shadow: none; }
+.tray-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tray-sel { align-items: center; justify-content: center; }
+.tray-build { padding: 0.45em 0 0 0.4em; }
+.tray-build .hud-grid { grid-template-columns: repeat(8, 4.6em); gap: 0.35em; }
+.tray-build .hud-tile { width: 4.6em; height: min(5.2em, calc(var(--con-h) - 3.6em)); flex-direction: column; gap: 0.25em; border-radius: 0.5em; }
+.tray-build .hud-tile svg { width: 1.9em; height: 1.9em; }
+.tray-build .hud-tile .hud-label { display: block; font-size: 0.6em; letter-spacing: 0.04em; }
+.tray-build .hud-tile .hud-cost { right: 0.3em; top: 0.25em; bottom: auto; }
+.tray-build [data-tip]:hover::after { left: 50%; transform: translateX(-50%); bottom: calc(100% + 0.6em); white-space: normal; width: 22em; text-align: left; z-index: 20; }
+.spell-tray { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.spell-channel { height: 0.8em; flex: none; display: block; overflow: visible; }
+.spell-groove { fill: none; stroke: #120c08; stroke-width: 34; stroke-linecap: round; }
+.spell-groove-drop { stroke-width: 24; stroke-linecap: butt; }
+.spell-flow { fill: none; stroke: #8ff4dc; stroke-width: 16; stroke-dasharray: 40 50; animation: spirit-flow 0.9s linear infinite; filter: drop-shadow(0 0 3px rgba(79, 220, 200, 0.9)); }
+.spell-drop { opacity: 0; transition: opacity 0.3s; stroke-linecap: butt; }
+.spell-drop.on { opacity: 1; }
+.spell-row { display: flex; gap: 0.4em; flex: 1; min-height: 0; }
+.spell-tablet {
+  position: relative; width: 6em; flex: none; display: flex; flex-direction: column; border-radius: 0.55em; overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 240, 220, 0.09), transparent 60%),
+    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.018) 0 3px, rgba(0, 0, 0, 0.05) 3px 7px),
+    linear-gradient(180deg, #4b453e, #2c2824);
+  border: 1px solid #0f0b08;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 220, 0.14), inset 0 -2px 4px rgba(0, 0, 0, 0.45), 0 2px 5px rgba(0, 0, 0, 0.55);
+  filter: saturate(0.7) brightness(0.8); transition: filter 0.25s, box-shadow 0.25s;
+}
+.spell-tablet.on, .spell-tablet.lit { filter: none; }
+.spell-tablet.on { box-shadow: inset 0 0 0 1px rgba(143, 244, 220, 0.45), inset 0 1px 0 rgba(255, 240, 220, 0.14), 0 0 10px rgba(79, 220, 200, 0.25), 0 2px 5px rgba(0, 0, 0, 0.55); }
+.spell-tablet.full { box-shadow: inset 0 0 0 1px rgba(242, 196, 107, 0.8), 0 0 12px rgba(242, 196, 107, 0.35), 0 2px 5px rgba(0, 0, 0, 0.55); }
+.spell-tablet.aim { box-shadow: inset 0 0 0 2px #fff0d0, 0 0 16px rgba(143, 244, 220, 0.85); }
+.spell-tablet.pop { animation: tablet-pop 0.9s ease-out; }
+.spell-face { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.12em; padding: 0.25em 0.15em 0.2em; font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+.spell-face:hover { background: radial-gradient(ellipse at 50% 40%, rgba(143, 244, 220, 0.14), transparent 70%); }
+.spell-face kbd { position: absolute; left: 0.35em; top: 0.3em; font: 600 0.55em/1 ui-monospace, Consolas, monospace; padding: 0.15em 0.25em; border-radius: 3px; background: rgba(14, 8, 4, 0.7); opacity: 0.8; }
+.spell-glyph { width: 2.4em; height: 2.4em; flex: none; overflow: visible; }
+.spell-disc { fill: #17120e; stroke: #6b5a48; stroke-width: 1.5; }
+.spell-ringbg { fill: none; stroke: rgba(0, 0, 0, 0.6); stroke-width: 6; }
+.spell-ring { fill: none; stroke: rgba(143, 244, 220, 0.35); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 0 100; transition: stroke-dasharray 0.3s; }
+.spell-tablet.on .spell-ring { stroke: #8ff4dc; filter: drop-shadow(0 0 3px rgba(79, 220, 200, 0.85)); }
+.spell-tablet.full .spell-ring { stroke: #f2c46b; filter: drop-shadow(0 0 4px rgba(242, 196, 107, 0.9)); }
+.spell-mark { fill: none; stroke: #8a8076; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.spell-tablet.on .spell-mark, .spell-tablet.lit .spell-mark { filter: drop-shadow(0 0 2px currentColor); }
+.hue-spirit.on .spell-mark, .hue-spirit.lit .spell-mark { stroke: #8ff4dc; color: #4fdcc8; }
+.hue-ember.on .spell-mark, .hue-ember.lit .spell-mark { stroke: #ff9a4a; color: #ff7a2a; }
+.hue-gold.on .spell-mark, .hue-gold.lit .spell-mark { stroke: #f2c46b; color: #e8a83a; }
+.spell-name { font-size: 0.68em; letter-spacing: 0.05em; font-variant: small-caps; text-align: center; white-space: nowrap; color: rgba(240, 222, 186, 0.9); }
+.spell-beads { display: flex; gap: 0.22em; height: 0.5em; align-items: center; }
+.spell-beads i { width: 0.45em; height: 0.45em; border-radius: 50%; box-sizing: border-box; background: #120c08; border: 1px solid rgba(143, 244, 220, 0.35); }
+.spell-beads i.on { background: radial-gradient(circle at 35% 35%, #e6fffb, #5fe8d6 60%, #1a9c8e); border-color: #c8fff5; box-shadow: 0 0 5px rgba(143, 244, 220, 0.9); }
+.spell-tablet.full .spell-beads i.on { background: radial-gradient(circle at 35% 35%, #fff6dc, #f2c46b 60%, #a8741e); border-color: #ffe9b8; box-shadow: 0 0 5px rgba(242, 196, 107, 0.9); }
+.spell-beads i.pop { animation: bead-pop 0.8s ease-out; }
+.spell-share { font-size: 0.6em; font-weight: 600; white-space: nowrap; color: rgba(234, 214, 174, 0.55); font-variant-numeric: tabular-nums; }
+.spell-tablet.on .spell-share { color: #8ff4dc; }
+.spell-tablet.full .spell-share { color: #f2c46b; }
+.spell-strip { flex: none; height: 2.3em; font-family: inherit; font-size: 0.6em; font-weight: 700; line-height: 1; letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer; color: rgba(234, 214, 174, 0.6); background: linear-gradient(180deg, #211a14, #15100c); border: none; border-top: 1px solid rgba(0, 0, 0, 0.7); }
+.spell-strip[data-state='on'] { color: #e2fffa; background: linear-gradient(180deg, #1f5a53, #123c37); box-shadow: inset 0 1px 0 rgba(143, 244, 220, 0.45); }
+.spell-strip:hover { filter: brightness(1.3); }
+.spell-card { position: absolute; bottom: calc(100% + 2.2em); transform: translateX(-50%); width: 19em; z-index: 30; padding: 0.6em 0.8em 0.65em; border-radius: 0.5em; font-size: 0.85em; pointer-events: none; color: #ead6ae; background: linear-gradient(180deg, rgba(44, 30, 20, 0.97), rgba(24, 16, 10, 0.97)); border: 1px solid rgba(143, 244, 220, 0.35); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 220, 160, 0.12); }
+.spell-card-head { display: flex; align-items: center; gap: 0.5em; font-size: 1.25em; font-weight: 700; letter-spacing: 0.03em; color: #f6e8c8; }
+.spell-card-head kbd { font: 600 0.6em/1 ui-monospace, Consolas, monospace; padding: 0.15em 0.3em; border: 1px solid rgba(234, 214, 174, 0.35); border-radius: 3px; opacity: 0.7; }
+.spell-card-facts { display: flex; gap: 1em; font-size: 0.85em; margin: 0.2em 0 0.4em; opacity: 0.9; }
+.spell-card-facts b { color: #8ff4dc; }
+.spell-card-text { font-size: 0.85em; line-height: 1.35; }
+.spell-card-how { font-size: 0.75em; font-style: italic; opacity: 0.6; margin-top: 0.45em; }
+@keyframes spirit-flow { from { stroke-dashoffset: 90; } to { stroke-dashoffset: 0; } }
+@keyframes spirit-fall { from { stroke-dashoffset: 12; } to { stroke-dashoffset: 0; } }
+@keyframes spout-flow { from { background-position: 0 0; } to { background-position: 0.9em 0; } }
+@keyframes tablet-pop { 0% { transform: translateY(-3px) scale(1.05); box-shadow: 0 0 0 2px #c8fff5, 0 0 34px 8px rgba(143, 244, 220, 0.95); } 100% { transform: none; } }
+@keyframes bead-pop { 0% { transform: scale(2.6); box-shadow: 0 0 14px 4px #c8fff5; } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .spell-flow, .spirit-fall, .spirit-spout.on::after, .spell-tablet.pop, .spell-beads i.pop { animation: none; }
+}

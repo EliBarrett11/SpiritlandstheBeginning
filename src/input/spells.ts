@@ -49,6 +49,10 @@ const BLESS_CM: Readonly<Record<number, number>> = {
 };
 import { R } from '../render/terrainMath';
 import { SpellBar, SPELL_KEYS } from '../ui/spellBar';
+import { budget } from '../ui/budget';
+import { TRIBE_DYES } from '../render/buildings';
+import { COMBAT } from '../sim/economy';
+import type { Unit } from '../sim/units';
 import type { Hud } from '../ui/hud';
 import { PLAYER_VILLAGE } from './orders';
 
@@ -72,10 +76,13 @@ export class SpellInput {
     private readonly hud: Hud,
     private readonly debug: () => boolean,
   ) {
+    // Step 31: the Spirit console (her medallion, the mana well, the spell tablets) inside the bottom console.
     this.bar = new SpellBar({
-      pick: (s) => this.aim(s),
+      pick: (s) => this.pickFromBar(s),
       toggle: (s) => this.toggle(s),
-    });
+      her: (double) => this.her(double),
+    }, TRIBE_DYES[PLAYER_VILLAGE % TRIBE_DYES.length]);
+    hud.mountSpells(this.bar.spirit, this.bar.el);
     const taken = cam.keyTaken;
     // Q W E R T Y are the spells while she is selected (Q E: the camera's turn keys otherwise; T Y: the clock).
     cam.keyTaken = (code) => (((SPELL_KEYS as readonly string[]).includes(code) || code === 'Tab') && this.caster() !== null) || taken(code);
@@ -90,6 +97,45 @@ export class SpellInput {
   caster(): number | null {
     for (const u of this.world.units.list) if (u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE && this.selected.has(u.id)) return u.id;
     return null;
+  }
+
+  /** Step 31: your Spiritcaller, alive (selected or not). */
+  private her_(): Unit | undefined {
+    return this.world.units.list.find((u) => u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE);
+  }
+
+  /** Step 31: her medallion: selects her alone; clicked again (or a double-click) the camera flies to her. Gone: to the Spirit Circle. */
+  her(double: boolean): void {
+    const me = this.her_();
+    if (!me) {
+      const c = this.world.units.circleCentreOf(PLAYER_VILLAGE);
+      if (c) this.cam.rig.flyTo(this._v.set(c[0], c[1], c[2]).normalize().clone());
+      return;
+    }
+    const again = this.selected.size === 1 && this.selected.has(me.id);
+    this.selected.clear();
+    this.selected.add(me.id);
+    if (again || double) this.cam.rig.flyTo(this._v.set(me.p[0], me.p[1], me.p[2]).normalize().clone());
+  }
+
+  /**
+   * Step 31: a tablet clicked. She is selected first if she isn't (so the player never has to find her). A spell with
+   * a charge (or unlimited) is aimed; one with none that is switched off is switched on; else nothing to aim yet.
+   */
+  pickFromBar(s: number): void {
+    const T = this.world.units.spells.tribes[PLAYER_VILLAGE];
+    if (!T) return;
+    if (T.charges[s] <= 0 && !T.unlimited) {
+      if (!T.on[s]) this.toggle(s);
+      return;
+    }
+    const me = this.her_();
+    if (!me) return;
+    if (this.caster() === null) {
+      this.selected.clear();
+      this.selected.add(me.id);
+    }
+    this.aim(s);
   }
 
   aim(s: number): void {
@@ -169,8 +215,17 @@ export class SpellInput {
     if (!T) return;
     const id = this.caster();
     if (id === null) this.aiming = -1;
-    this.bar.show(id !== null);
-    this.bar.update(T, this.aiming);
+    const herU = this.her_();
+    const back = this.world.units.callerReturn(PLAYER_VILLAGE);
+    budget.measure('Spirit console', () => {
+      this.bar.update(T, this.aiming, {
+        alive: !!herU,
+        hp: herU ? herU.hp / Math.max(1, COMBAT.callerHp) : 0,
+        backIn: herU ? -1 : back < 0 ? -1 : back / 10,
+        selected: id !== null,
+      });
+      this.hud.setSpells(this.bar.ready, id !== null);
+    });
     let charging = 0;
     for (let s = 0; s < SPELL_COUNT; s++) if (T.on[s] && T.charges[s] < SPELLS[s].max) charging++;
     this.hud.setMana(T.reserve, T.income, T.kin, T.praying, T.dancing, charging);

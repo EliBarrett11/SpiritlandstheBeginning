@@ -83,6 +83,9 @@ export interface HudHandlers {
   army(idleOnly: boolean): void;
 }
 
+/** Step 31: the console tray's tabs. */
+type TrayTab = 'spells' | 'build' | 'sel';
+
 /** Step 17c: the most selection cards shown (the rest as "+N"). */
 const CARD_MAX = 30;
 
@@ -160,10 +163,23 @@ export class Hud {
   private readonly cardsEl: HTMLElement;
   private readonly cardEls: HTMLElement[] = [];
   private readonly moreCards: HTMLElement;
-  private readonly buildRow: HTMLElement;
   private readonly idleWarBox: HTMLElement;
   private readonly idleWarEl: HTMLElement;
   private lastCards = '';
+  /** Step 31: the spirit slot, the tray (tabs and pages) and the orders' slot. */
+  private readonly spiritSlot: HTMLElement;
+  private readonly traySlot: HTMLElement;
+  private readonly cmdSlot: HTMLElement;
+  private readonly spellsPage: HTMLElement;
+  private readonly tabBtns = new Map<TrayTab, HTMLButtonElement>();
+  private readonly pages = new Map<TrayTab, HTMLElement>();
+  /** Step 31: the open tab, the one the player last chose, and what made the last automatic switch. */
+  private tab: TrayTab = 'spells';
+  private userTab: TrayTab = 'spells';
+  private lastAuto = '';
+  private casterSel = false;
+  private ready = 0;
+  private lastBadge = '';
 
   constructor(h: HudHandlers) {
     this.root = document.createElement('div');
@@ -251,7 +267,6 @@ export class Hud {
     }
     // Step 9b: the build bar.
     const buildRow = document.createElement('div');
-    this.buildRow = buildRow;
     buildRow.className = 'hud-buttons hud-build';
     const tag = document.createElement('span');
     tag.className = 'hud-tag';
@@ -304,19 +319,57 @@ export class Hud {
     this.panel.append(this.portraitBox, body);
     // Step 17c: the bottom console: a carved band with the minimap's socket (left), the selection (middle) and the
     // command grid (right: the orders of what is selected, and the build tiles).
+    // Step 31: the Spirit console. After the minimap, the spirit slot (her medallion and the mana well); the middle
+    // is a tray with smart tabs (Spells, Build, Selected); the right keeps the orders of what is selected.
     this.console = document.createElement('div');
     this.console.className = 'hud-console hud-wood';
     const mapSlot = document.createElement('div');
     mapSlot.className = 'hud-mapslot';
+    this.spiritSlot = document.createElement('div');
+    this.spiritSlot.className = 'hud-spiritslot';
     const selSlot = document.createElement('div');
-    selSlot.className = 'hud-selslot';
+    selSlot.className = 'hud-selslot hud-tray';
+    this.traySlot = selSlot;
     const cmdSlot = document.createElement('div');
     cmdSlot.className = 'hud-cmdslot';
+    this.cmdSlot = cmdSlot;
     this.orderRow.classList.add('hud-grid');
     buildRow.classList.add('hud-grid');
-    selSlot.append(this.panel);
-    cmdSlot.append(this.orderRow, buildRow);
-    this.console.append(mapSlot, selSlot, cmdSlot);
+    const tabs = document.createElement('div');
+    tabs.className = 'tray-tabs';
+    const tab = (key: TrayTab, label: string, tip: string): HTMLButtonElement => {
+      const b = document.createElement('button');
+      b.className = 'tray-tab';
+      b.innerHTML = `<span>${label}</span><b class="tray-badge"></b>`;
+      b.dataset.tip = tip;
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.tab = key;
+        this.userTab = key;
+        this.showTab();
+      });
+      tabs.append(b);
+      this.tabBtns.set(key, b);
+      return b;
+    };
+    tab('spells', 'Spells', 'Spells: her mana and the spells it charges');
+    tab('build', 'Build', 'Build (B): Huts, lodges and the rest');
+    tab('sel', 'Selected', 'What you have selected, and what they are doing');
+    const page = (key: TrayTab, cls: string, ...kids: HTMLElement[]): void => {
+      const p = document.createElement('div');
+      p.className = `tray-page ${cls}`;
+      p.append(...kids);
+      this.pages.set(key, p);
+    };
+    this.spellsPage = document.createElement('div');
+    this.spellsPage.className = 'tray-page tray-spells';
+    this.pages.set('spells', this.spellsPage);
+    page('build', 'tray-build', buildRow);
+    page('sel', 'tray-sel', this.panel);
+    selSlot.append(tabs, this.spellsPage, this.pages.get('build')!, this.pages.get('sel')!);
+    cmdSlot.append(this.orderRow);
+    this.console.append(mapSlot, this.spiritSlot, selSlot, cmdSlot);
+    this.showTab();
     // Clicks on the interface never reach the land below.
     for (const el of [this.top, this.console]) for (const t of ['pointerdown', 'pointerup', 'contextmenu', 'wheel'] as const) el.addEventListener(t, (e) => e.stopPropagation());
     this.root.append(this.top, this.console);
@@ -367,6 +420,48 @@ export class Hud {
     this.moreCards.textContent = `+${list.length - CARD_MAX}`;
   }
 
+  /** Step 31: the Spirit console's parts (the spirit slot's content, the Spells page and its hover card). */
+  mountSpells(spirit: HTMLElement, tray: HTMLElement): void {
+    this.spiritSlot.append(spirit);
+    this.spellsPage.append(tray);
+  }
+
+  /** Step 31: per frame from the spells: ready charges (the Spells badge) and whether she alone is selected. */
+  setSpells(ready: number, casterSelected: boolean): void {
+    this.ready = ready;
+    this.casterSel = casterSelected;
+  }
+
+  /**
+   * Step 31: the smart tabs. Placing a building (or B) opens Build; selecting your people opens Selected; selecting
+   * her alone opens Spells; with nothing selected the tray goes back to the tab the player last chose.
+   */
+  private smartTab(why: string, selected: number): void {
+    if (why !== this.lastAuto) {
+      this.lastAuto = why;
+      this.tab = why === 'build' ? 'build' : why === 'sel' ? 'sel' : why === 'caster' ? 'spells' : this.userTab === 'sel' ? 'spells' : this.userTab;
+      this.showTab();
+    }
+    const bk = `${this.ready}|${selected}`;
+    if (bk === this.lastBadge) return;
+    this.lastBadge = bk;
+    const sb = this.tabBtns.get('spells')!.querySelector('b') as HTMLElement;
+    sb.textContent = this.ready ? String(this.ready) : '';
+    sb.style.display = this.ready ? '' : 'none';
+    const sel = this.tabBtns.get('sel')!;
+    (sel.querySelector('b') as HTMLElement).textContent = String(selected);
+    sel.style.display = selected ? '' : 'none';
+    if (!selected && this.tab === 'sel') {
+      this.tab = this.userTab === 'sel' ? 'spells' : this.userTab;
+      this.showTab();
+    }
+  }
+
+  private showTab(): void {
+    for (const [k, b] of this.tabBtns) b.classList.toggle('on', k === this.tab);
+    for (const [k, p] of this.pages) p.style.display = k === this.tab ? '' : 'none';
+  }
+
   /** Step 9b: whether the portrait is on screen (the renderer skips it otherwise). */
   get portraitShown(): boolean {
     return this.panel.style.display !== 'none' && this.portraitBox.style.display !== 'none';
@@ -396,16 +491,19 @@ export class Hud {
     const s = i.kinds ? i.sel : null;
     const kinds = i.kinds;
     this.cards(i.cards ?? []);
+    this.smartTab(i.placing || i.build ? 'build' : s ? 'sel' : this.casterSel ? 'caster' : 'none', s ? s.total : 0);
     const sk = s && kinds ? `${i.aboard}|${s.total}|${s.chopping}|${s.carrying}|${s.moving}|${s.idle}|${s.building}|${s.training}|${kinds.join(',')}|${i.doing}|${this.hidden}` : `${i.build}|${this.hidden}`;
     if (sk === this.lastSel) return;
     this.lastSel = sk;
     // Step 17c: the middle shows the selection (or nothing: a selected building's own panel sits there); the
     // command grid the orders of the selection, and the build tiles with nothing of yours selected or Kin in it.
+    // Step 31: the tray's Selected tab holds the selection; the right slot only the orders (gone with nothing
+    // selected, so the tray takes the room). A selected building's own panel sits over the tray.
     const show = !this.hidden && !!s;
     this.panel.style.display = show ? '' : 'none';
     this.orderRow.style.display = show ? '' : 'none';
-    this.buildRow.style.display = !s || (kinds && kinds[0] > 0) || i.build ? '' : 'none';
-    this.console.classList.toggle('hud-console-empty', !s);
+    this.cmdSlot.style.display = show ? '' : 'none';
+    this.traySlot.classList.toggle('tray-hidden', this.hidden);
     if (!show) return;
     this.portraitBox.style.display = s ? '' : 'none';
     this.head.style.display = s ? '' : 'none';

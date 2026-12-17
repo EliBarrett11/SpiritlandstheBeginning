@@ -717,7 +717,7 @@ async function boot(): Promise<void> {
   const spellGhost = new SpellGhost((x, y, z) => heightField.groundDir(x, y, z));
   scene.add(spellGhost.mesh);
   const spellInput = new SpellInput(world, cam, kin.selected, spellGhost, orders.hud, () => orders.debug);
-  if (viewMode || unitView) spellInput.bar.el.style.display = 'none';
+  if (viewMode || unitView) spellInput.bar.spirit.style.display = 'none';
   // Spell book, batch 0: the Spell Test Range panel and its setup (?spelltest=1).
   const spellTest = spellTestOn
     ? new SpellTestRange({
@@ -833,6 +833,7 @@ async function boot(): Promise<void> {
   });
   scene.add(spellView.bolts.group);
   budget.register('Spells', 0.6);
+  budget.register('Spirit console', 0.15);
   budget.register('Portrait', 0.3);
   const portrait = new Portrait(renderer, kin, orders.hud.portrait);
   // Step 14b: the minimap (bottom left); click or drag on it to fly there at the same height.

@@ -1380,3 +1380,9 @@ export class Spells {
     mix(this.nextId);
   }
 }
+
+/**
+ * Step 31: the spells in the live game (the player's Spirit console and the rival's book), in the console's order.
+ * The rest stay in the table for the Spell Workshop and the tests, but are not offered in a match.
+ */
+export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN];
