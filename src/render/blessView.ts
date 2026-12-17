@@ -3,7 +3,7 @@
  * faint dome; Mending Rain falls as soft green drops; Spirit Haven sends up golden motes; a Hush darkens with violet
  * smoke. People carrying a blessing show it: War Fever red embers, Swift Wind pale streaks at the feet, Mist Veil a
  * grey mist round them. A spell or fireball that breaks on a ward flashes the dome. All CPU particles through FireFx.
- * Batch 3 (strikes): Ember Rain's burning stones (thrown fireballs from the sky),
+ * Batch 3 (strikes):
  * sickly motes on people with Wasting Fever and dark wisps on panicking ones.
  */
 import * as THREE from 'three/webgpu';
@@ -52,7 +52,6 @@ export class BlessView {
   private readonly domes: THREE.Mesh[] = [];
   private readonly domeMat: THREE.MeshBasicMaterial;
   private breakSeen = -1;
-  private stoneSeen = 0;
   private popSeen = -1;
   /** Whose phantoms show their shimmer (the player's village; the other side sees them as real). */
   viewer = 0;
@@ -181,16 +180,7 @@ export class BlessView {
       if (fear && Math.random() < dt * 6) fire.puffs(p.clone().addScaledVector(up, 0.6), 1, 0.25, 0.3, 0.9, DREAD0, DREAD1, 0.3, 0.6);
     }
     // Sky Spear: drawn by src/render/spearFx.ts (step 27).
-    // Ember Rain: each stone is a burning ball thrown from high up and to the side, landing when the rules say.
-    const fall = LAND.embers.fallTicks / 10;
-    for (const st of S.stones) {
-      if (st.id <= this.stoneSeen) continue;
-      this.stoneSeen = st.id;
-      const to = this.onGround(st.at, new THREE.Vector3(), 0.1);
-      const up = to.clone().normalize();
-      const e1 = new THREE.Vector3(0, 1, 0).cross(up).normalize();
-      fire.throw(to.clone().addScaledVector(up, 40).addScaledVector(e1, 14), to, fall);
-    }
+    // Ember Rain: drawn by src/render/emberFx.ts (step 27b).
     // Spirit Gates: two rings of turquoise motes, a column of light at each.
     for (const g of this.world.units.gates) {
       const [a, b] = COL[SPELL_GATE];

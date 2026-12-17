@@ -1388,7 +1388,7 @@ async function boot(): Promise<void> {
         }
         return out;
       },
-      magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length, spear: spellView.spear.counts }),
+      magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length, spear: spellView.spear.counts, embers: spellView.embers.counts }),
       select: (v = 0) => {
         kin.selected.clear();
         const id = world.units.list.find((u) => u.type === CALLER && u.village === v)?.id;
@@ -2527,6 +2527,19 @@ async function boot(): Promise<void> {
           shimmerU.radius.value = Math.max(0.01, Math.abs(top.y - air.y) * 0.5 * 0.55 + 0.01);
           shimmerU.aspect.value = c.aspect;
           shimmerU.strength.value = fireShadow.weight * Math.min(1, Math.max(0, (30 - dist) / 18));
+        }
+      }
+      // Step 27b: Ember Rain's heat haze over its circle (wins over the campfire's while it is stronger).
+      const hz = spellView.embers.haze;
+      if (fireOn.shimmer && hz.strength > shimmerU.strength.value) {
+        const c = cam.camera;
+        const up = hz.at.clone().normalize();
+        const air = hz.at.clone().project(c), top = hz.at.clone().addScaledVector(up, hz.height).project(c);
+        if (air.z < 1) {
+          shimmerU.at.value.set(air.x * 0.5 + 0.5, air.y * 0.5 + 0.5);
+          shimmerU.radius.value = Math.max(0.02, Math.abs(top.y - air.y) * 0.5 * 0.8 + 0.02);
+          shimmerU.aspect.value = c.aspect;
+          shimmerU.strength.value = hz.strength;
         }
       }
     });

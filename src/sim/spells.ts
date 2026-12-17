@@ -131,8 +131,8 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'For 30 s no enemy Spiritcaller can cast while standing inside a circle 15 m across.' },
   { name: 'Sky Spear', cost: 250, max: 3, rangeCm: 3000, castTicks: 6, big: false, page: 2, ready: true, icon: -1, mark: 'ϟ',
     effect: 'Lightning from a storm knot she calls down strikes the person nearest the target (killing anyone but a Spiritcaller, who is left close to dead) and jumps on to up to three people near, hurting and stunning them; with no one there it badly damages and burns a building, or sets a tree alight.' },
-  { name: 'Ember Rain', cost: 500, max: 1, rangeCm: 3000, castTicks: 30, big: true, page: 2, ready: true, icon: -1, mark: '☄',
-    effect: 'Burning stones rain over a circle 20 m across for 8 s: each burns and throws the people it lands near and sets buildings alight.' },
+  { name: 'Ember Rain', cost: 500, max: 1, rangeCm: 3000, castTicks: 10, big: true, page: 2, ready: true, icon: -1, mark: '☄',
+    effect: 'Fire rains on a circle 12 m across for 6 s: everyone standing in it catches fire, burns and runs in a panic (a Kin dies in about 3 s, a Shieldbearer in about 6); big clumps of fire knock people down; buildings and trees in it burn.' },
   { name: 'Wasting Fever', cost: 300, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '☣',
     effect: 'Enemies within 8 m sicken: they lose health slowly until 60 s after the cast and pass it to their own people they stand beside. Mending Rain cures it.' },
   { name: 'Dread Howl', cost: 250, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '☠',
@@ -246,7 +246,7 @@ export const LAND = {
    * radiusCm sicken until ticks after the cast, losing dmg every everyTicks, and pass it to their own within
    * passCm. Dread Howl: enemies within radiusCm flee for ticks; each passes it once to one of theirs within passCm. */
   spear: { pickCm: 400, dmg: 270, chainN: 3, chainCm: 600, chainDmg: 75, hurtPct: 60 },
-  embers: { radiusCm: 1000, lastTicks: 80, everyTicks: 2, fallTicks: 10, hitCm: 200, dmg: 25, knockCm: 150, hurt: 40 },
+  embers: { radiusCm: 600, lastTicks: 60, burnEvery: 2, burnDmg: 5, burnTicks: 20, panicTicks: 20, igniteAt: 10, everyTicks: 5, fallTicks: 8, hitCm: 150, dmg: 25, knockCm: 80, hurt: 40 },
   sick: { radiusCm: 800, ticks: 600, everyTicks: 20, dmg: 3, passCm: 200 },
   howl: { radiusCm: 1000, ticks: 120, passCm: 250 },
   /** Spell book batch 4. Call of Kin: Wanderers within radiusCm. Trance Song: enemies within radiusCm for ticks.
@@ -373,6 +373,9 @@ export interface SpellHost {
   skySpear(at: readonly number[], village: number): { at: readonly number[]; chain: (readonly number[])[] };
   /** Spell book batch 3: an Ember Rain stone lands at `at`. */
   emberStone(at: readonly number[], village: number): void;
+  /** Step 27b: Ember Rain's fire over its circle (centre, radius in sphere units) this tick: everyone in it catches
+   * fire and panics; ignite: buildings and trees in it burn too. */
+  emberBurn(at: readonly number[], r: number, village: number, ignite: boolean): void;
   /** Spell book batch 3: Wasting Fever (sick) or Dread Howl (afraid) on the enemies of `village` within r of `at`. */
   curse(spell: number, village: number, at: readonly number[], r: number, until: number): void;
   /** Spell book batch 4: a mind spell (Call of Kin, Trance Song, Mirror Spirit, Soul Bind, Shadow Host) lands. */
@@ -461,7 +464,7 @@ export class Spells {
   readonly breaks: { readonly at: readonly [number, number, number]; readonly tick: number }[] = [];
   /** Spell book batch 3: Sky Spears struck (where, when), Ember Rains falling and their stones in the air. */
   readonly spears: { readonly id: number; readonly at: readonly [number, number, number]; readonly tick: number; readonly chain: readonly (readonly number[])[] }[] = [];
-  readonly rains: { readonly id: number; readonly village: number; readonly pts: number[]; readonly t0: number; readonly until: number }[] = [];
+  readonly rains: { readonly id: number; readonly village: number; readonly pts: number[]; readonly t0: number; readonly until: number; readonly at: readonly [number, number, number]; readonly r: number }[] = [];
   readonly stones: { readonly id: number; readonly at: readonly [number, number, number]; readonly t0: number; readonly lands: number; readonly village: number }[] = [];
   /** Spell book batch 6: a Swallowed Sun (whose, from when, until when), or null. */
   sun: { readonly village: number; readonly t0: number; readonly until: number } | null = null;
@@ -617,7 +620,7 @@ export class Spells {
     if (spell === SPELL_EMBERS) {
       const g = this.host.graph;
       const pts = Spells.disc(g, g.nearest(at, g.locate(at)), at, unitsCm(LAND.embers.radiusCm)).map(([p]) => p);
-      if (pts.length) this.rains.push({ id: this.nextId++, village, pts, t0: this.tick, until: this.tick + LAND.embers.lastTicks });
+      if (pts.length) this.rains.push({ id: this.nextId++, village, pts, t0: this.tick, until: this.tick + LAND.embers.lastTicks, at: [at[0], at[1], at[2]], r: unitsCm(LAND.embers.radiusCm) });
       return null;
     }
     if (spell === SPELL_SICK || spell === SPELL_HOWL) {
@@ -988,7 +991,9 @@ export class Spells {
         this.rains.splice(k--, 1);
         continue;
       }
-      if ((this.tick - r.t0) % E.everyTicks !== 0) continue;
+      const age = this.tick - r.t0;
+      if (age % E.burnEvery === 0 || age === E.igniteAt) this.host.emberBurn(r.at, r.r, r.village, age === E.igniteAt);
+      if (age % E.everyTicks !== 0) continue;
       const p = r.pts[Spells.hash(this.tick, r.id) % r.pts.length];
       const g = this.host.graph;
       this.stones.push({ id: this.nextId++, at: [g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]], t0: this.tick, lands: this.tick + E.fallTicks, village: r.village });

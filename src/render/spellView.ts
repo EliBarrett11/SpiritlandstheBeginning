@@ -13,11 +13,12 @@
  */
 import { BoltFx, type BoltNow } from './boltFx';
 import { SpearFx, type SpearCast } from './spearFx';
+import { EmberFx, type EmberCast, type EmberClump, type EmberStorm } from './emberFx';
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
-import { CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, MAGIC, type Morph } from '../sim/spells';
+import { ALIVE, DOWN, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, type Unit } from '../sim/units';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -116,6 +117,8 @@ export class SpellView {
     this.bolts = new BoltFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up));
     this.spear = new SpearFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.spear.group);
+    this.embers = new EmberFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.bolts.group.add(this.embers.group);
     const sp = d.world.units.spells.spears;
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
   }
@@ -355,6 +358,8 @@ export class SpellView {
    *  timings follow it, so the workshop's Slow slows the strike and the landing too. */
   fxRate = 1;
   private spearSeen = 0;
+  /** Ember Rain's look (src/render/emberFx.ts; drawn inside bolts.group). */
+  readonly embers: EmberFx;
   private readonly _m = new THREE.Vector3();
   private readonly _n = new THREE.Vector3();
 
@@ -388,6 +393,22 @@ export class SpellView {
       this.spear.strike(this.dirAt(sp.at, new THREE.Vector3()), sp.chain.map((c) => this.dirAt(c, new THREE.Vector3())));
     }
     this.spear.update(dt * this.fxRate, this.d.camera, casts, fireSrc, dt);
+    // Ember Rain: the sky over each cast, the storms the rules have going, their big clumps, people on fire.
+    const eCasts: EmberCast[] = [];
+    const burning: THREE.Vector3[] = [];
+    for (const u of U.list) {
+      if (u.order === ORDER_CAST && u.spell === SPELL_EMBERS && u.castTick >= 0) {
+        const k = Math.min(1, Math.max(0, (tick + alpha - u.castTick) / SPELLS[SPELL_EMBERS].castTicks));
+        eCasts.push({ key: u.id * 100000 + u.castTick, at: this.dirAt(u.castAt, new THREE.Vector3()), k });
+      }
+      if (u.burnT > tick && (u.state === ALIVE || u.state === DOWN) && !u.inside) {
+        const p = this.dirAt(u.p, new THREE.Vector3());
+        burning.push(p.addScaledVector(p.clone().normalize(), u.state === DOWN ? 0.3 : 0.9));
+      }
+    }
+    const storms: EmberStorm[] = U.spells.rains.map((r) => ({ id: r.id, at: this.dirAt(r.at, new THREE.Vector3()), r: LAND.embers.radiusCm / 100, t: (tick + alpha - r.t0) / 10, last: (r.until - r.t0) / 10 }));
+    const clumps: EmberClump[] = U.spells.stones.map((st) => ({ id: st.id, at: this.dirAt(st.at, new THREE.Vector3()), k: Math.min(1, Math.max(0, (tick + alpha - st.t0) / Math.max(1, st.lands - st.t0))) }));
+    this.embers.update(dt * this.fxRate, this.d.camera, eCasts, storms, clumps, burning, fireSrc, dt);
     // Swarms: a restless haze of tiny dark specks over the spot.
     for (const sw of U.swarms) {
       const c = this.dirAt(sw.at, this._m).clone();
@@ -444,7 +465,7 @@ export class SpellView {
       this.d.callers.play(u.id, SPELLS[u.spell].big ? 'cast-big' : 'cast-small', target, u.spell);
     }
     // The ring of motes at the target, thickening as the cast builds (not for Sky Spear: its storm knot is the warning).
-    if (u.spell === SPELL_SPEAR) return;
+    if (u.spell === SPELL_SPEAR || u.spell === SPELL_EMBERS) return;
     const k = Math.min(1, (this.d.world.tick - u.castTick) / SPELLS[u.spell].castTicks);
     const r = RING_M[u.spell];
     const up = target.clone().normalize();

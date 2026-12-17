@@ -5,14 +5,14 @@
  * put back, the Hut mended) and casts again; a line says what the last cast did. No tuning here: changes are asked
  * for in words and made in code (looks in src/render/spellLooks.ts, rules in src/sim/spells.ts).
  *
- * Spirit Bolt (the quality template) and Sky Spear so far; the other spells join one at a time (SHOP_SPELLS, TARGETS).
+ * Spirit Bolt (the quality template), Sky Spear and Ember Rain so far; the other spells join one at a time (SHOP_SPELLS, TARGETS).
  *
  * Interface only: the stage is set through world.issue (spawnAt, warp, despawn, restore, setupVillage, cast).
  */
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { ALIVE, CALLER, DEAD, ORDER_ATTACK, ORDER_CAST, ROLE_EMBER, ROLE_KIN, ROLE_SHIELD } from '../sim/units';
-import { SPELL_BOLT, SPELL_SPEAR, SPELLS } from '../sim/spells';
+import { SPELL_BOLT, SPELL_EMBERS, SPELL_SPEAR, SPELLS } from '../sim/spells';
 import { T_FULL } from '../sim/wood';
 import { pointIndex, SPHERE_UNITS } from '../sim/cube';
 import { DESTROYED, HEALTH_FULL, HUT } from '../sim/buildings';
@@ -43,10 +43,10 @@ const TARGET_NOTE: Record<Target, string> = {
   own: 'Your own band (4 Shieldbearers, 2 Emberthrowers): friendly fire is on.',
 };
 /** The spells in the workshop so far, and the targets each is tried on. */
-const SHOP_SPELLS = [SPELL_BOLT, SPELL_SPEAR];
+const SHOP_SPELLS = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS];
 /** Her distance from the target (m). */
 const CASTER_M = 25;
-const TARGETS: Record<number, Target[]> = { [SPELL_BOLT]: ['foes', 'hut', 'own'], [SPELL_SPEAR]: ['shield', 'caller', 'hut', 'tree', 'own'] };
+const TARGETS: Record<number, Target[]> = { [SPELL_BOLT]: ['foes', 'hut', 'own'], [SPELL_SPEAR]: ['shield', 'caller', 'hut', 'tree', 'own'], [SPELL_EMBERS]: ['foes', 'hut', 'tree', 'own'] };
 const toSphere = (d: readonly number[]): V3 => {
   const l = Math.hypot(d[0], d[1], d[2]) || 1;
   return [Math.round((d[0] / l) * SPHERE_UNITS), Math.round((d[1] / l) * SPHERE_UNITS), Math.round((d[2] / l) * SPHERE_UNITS)];
@@ -220,7 +220,7 @@ export class SpellShop {
     const side = new THREE.Vector3().crossVectors(mid, T.clone().sub(C)).normalize();
     // Centred on the stage and side-on to the throw (looking along -side), back far enough to see her and the
     // target together; for Sky Spear centred nearer the target and farther back, to see the storm knot over it.
-    const sky = this.spell === SPELL_SPEAR;
+    const sky = this.spell === SPELL_SPEAR || this.spell === SPELL_EMBERS;
     const focus = sky ? C.clone().lerp(T, 0.65).normalize() : mid;
     const alt = sky ? (this.wide ? 75 : 48) : this.wide ? 55 : 30;
     this.h.setView(focus.toArray() as V3, side.clone().negate().toArray() as V3, alt);
@@ -277,7 +277,7 @@ export class SpellShop {
       }
       // Landed: her cast is over (it can be over between two frames) and nothing of hers is still in the air.
       const over = !casting && W.tick - this.castAt >= SPELLS[this.spell].castTicks + 3;
-      const flying = !!me && W.units.bolts.some((b) => b.caster === me.id);
+      const flying = (!!me && W.units.bolts.some((b) => b.caster === me.id)) || W.units.spells.rains.length > 0 || W.units.spells.stones.length > 0;
       if ((over && !flying) || W.tick - this.castAt > 300) this.landed = W.tick;
       return;
     }

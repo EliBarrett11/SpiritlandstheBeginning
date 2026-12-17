@@ -3,10 +3,38 @@
 Newest entry at the top.
 
 ---
+## Step 27b: Ember Rain in the Spell Workshop (2026-12-17, cloud)
+
+**Built** (the coordinator's Ember Rain design, approved by Elliott as is; same quality bar as Spirit Bolt and Sky Spear)
+- **Her cast** (1 s): she raises her staff overhead (the lift clip, fast), a ring of ember sparks whirls round its head and sparks swirl up round her, then she brings it down hard: a flash at her feet and a ring of embers thrown out over the ground. Her tattoos don't glow: a glow drawn from the difference between her tattooed and plain skin needs a 17th texture in her skin shader, over WebGPU's limit of 16 (the load check caught it: she vanished). It needs a tattoo mask baked into her skin textures in a later step. The same goes for Sky Spear: only the staff bead flares there (step 27 said tattoos too; corrected).
+- **The warning**: a red glow spreads in the sky 14 m over the target under a dark churning cloud, the ground below flickers orange, and the air ripples with heat (the campfire's heat shimmer, driven by the storm while it is stronger).
+- **The storm** (`src/render/emberFx.ts`): embers and fist-sized blobs of fire fall from the glowing sky on a slight slant, slowly at first, then thick and fast (up to 140 a second), each with a short streak of flame (a white-hot head, orange, cooling to deep red); they hiss as they land (a pale puff and a few sparks). The rules' big clumps fall every half second trailing smoke and flame and burst in a splash of flame, spraying 60 embers, with a flash of light. Up to 14 small fires spring up where blobs land and burn about 7 s (past the storm's end). A column of black smoke rises, lit orange from below; warm flickering light on everything near; people on fire carry flames and smoke.
+- **The end**: the last embers drift down, the sky glow fades over 1.5 s, the smoke thins over 3 s, and a blackened, ragged patch with twinkling glowing embers fades over 30 s.
+- **Rules** (`LAND.embers`): a circle 12 m across for 6 s (cast 10 ticks, was 30). Everyone in it (friend or foe, not her) catches fire and burns 5 every 0.2 s (25 a second: a Kin dies in about 2.5 s, a Shieldbearer in about 6.5 s) and keeps burning 2 s after leaving; on catching fire everyone but a Spiritcaller panics for 2 s, running from the middle, then can be ordered again. Big clumps every 0.5 s: 25 more to those within 1.5 m, knocked down (80 cm). One second in, every building and tree in the circle catches fire (buildings burn until Kin put them out; trees burn and fall).
+- **Spell Workshop**: Ember Rain joins (targets: enemy followers, enemy Hut, a tree, your own followers); the report waits for the storm to end. The old Ember Rain look (blessView) is gone; all numbers and colours in `EMBER_LOOK` (`src/render/spellLooks.ts`).
+
+**Tests**: new test/emberRain.test.ts (burn rate: a Kin in 2-3.5 s, a Shieldbearer in 5-7 s; a Kin in the middle catches fire, panics and dies while a Shieldbearer 12 m off is untouched; a building in the circle catches fire). Full npm test: all 442 tests pass (two timing tests that failed while the browser check loaded the CPU pass when run alone); only the three rules-tick timing tests (tick10a/10b/12a) fail, on this shared cloud CPU at the 4 ms PC limit, as before. Workshop load check on the software GPU: no errors (after removing the tattoo glow); slowed frames show the dark cloud and red glow over the squad, embers and clumps falling, the smoke column, the squad alight. The sky glow was then made an even sheet (it read as separate balls) and the ember streaks wider. Not perf-checked: please press F3 in the workshop on your PC (a full storm adds about 200 streaks, ~150 smoke puffs and up to 14 small fires).
+
+**Notes for Elliott**
+- Review it at https://elibarrett11.github.io/SpiritlandstheBeginning/?spellshop=1, pick Ember Rain.
+- "12 m circle" read as 12 m across. Say if you meant 12 m out from the middle.
+- The staff sweep is drawn by the ring of sparks round the staff head; her arms hold the staff up rather than swinging it round (no clip has that swing). No sound yet (rumble, crackle, hiss).
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 60 |
+| Tests/checks | 30 |
+| Fixing | 5 |
+| Total | 110 |
+
+Wasted time: a load-check script bug (read a setting inside the page), and a tattoo glow that went over the texture limit and had to come out.
+
+---
 ## Step 27: Sky Spear in the Spell Workshop (2026-12-17, cloud)
 
 **Built** (the coordinator's Sky Spear design, with Elliott's one change: a direct hit kills even a Shieldbearer and leaves a Spiritcaller close to dead; same quality bar as Spirit Bolt)
-- **Her cast** (0.6 s): she thrusts her staff straight up with both hands (the lift clip's rise, played fast and held overhead); her tattoos and the staff bead flare cyan-white, sparks crackle at the staff tip, a flash at the strike.
+- **Her cast** (0.6 s): she thrusts her staff straight up with both hands (the lift clip's rise, played fast and held overhead); the staff bead flares (not her tattoos: see step 27b), sparks crackle at the staff tip, a flash at the strike.
 - **The storm knot** (`src/render/spearFx.ts`): while she casts, dark storm cloud swirls together 14 m over the target (puffs drawn in round a turning ring), flickering violet inside with small arcs and light, faster as the strike nears. A thin arc crackles from her staff tip up into it.
 - **The strike**: a jagged white-violet bolt, thick at the top, forking into 3 branches near the ground (with twigs), reaching down from the cloud in 30 ms then flickering 3 times in a quarter second with a new shape each time; the whole screen flashes white with each stroke (near the camera); a huge white-violet light on the land (60 m); one last bright crack from her staff to the cloud.
 - **The impact**: a blinding ball, 140 sparks, a fast ring of dust racing out low, earth kicked up; arcs crawl over the ground (6, new shapes every 40 ms for 0.6 s) and jump on to the chained people one after another; the chained spark and twitch for 1.5 s; the one struck smokes for 3 s; a star-shaped burn scar with glowing ember veins fades over 20 s; a sharp, short camera shake (faster than the bolt's thump).

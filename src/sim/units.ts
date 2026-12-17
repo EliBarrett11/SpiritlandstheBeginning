@@ -644,6 +644,8 @@ export interface Unit {
    * the panic on (once), and where it runs from. */
   sickT: number;
   fearT: number;
+  /** Step 27b: the tick an Ember Rain's fire on this person goes out (0: none); it burns till then. */
+  burnT: number;
   fearPass: number;
   fearFrom: [number, number, number];
   /** Spell book batch 4: the tick a Trance Song wears off (0: none; it fights for another tribe till then), and the
@@ -1103,6 +1105,7 @@ export class Units {
       bless: (spell, v, at, r, until) => this.bless(spell, v, at, r, until),
       skySpear: (at, v) => this.skySpear(at, v),
       emberStone: (at, v) => this.emberStone(at, v),
+      emberBurn: (at, r, v, ignite) => this.emberBurn(at, r, v, ignite),
       curse: (spell, v, at, r, until) => this.curse(spell, v, at, r, until),
       mind: (spell, v, at) => this.mind(spell, v, at),
       travel: (spell, v, from, at) => this.travel(spell, v, from, at),
@@ -1781,6 +1784,35 @@ export class Units {
     }
   }
 
+  /** Step 27b: Ember Rain's fire over its circle: everyone in it (not her) catches fire and, but a Spiritcaller, runs
+   * in a panic from the middle; ignite: buildings in it and trees in it burn. */
+  private emberBurn(at: readonly number[], r: number, v: number, ignite: boolean): void {
+    const E = LAND.embers, T = this.tickNo;
+    for (const u of this.list) {
+      if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || this.isCasterOf(u, v) || dist2(u.p, at) > r * r) continue;
+      // Newly alight: a 2 s panic, running from the middle (then it can be ordered again, still burning while in it).
+      if (u.burnT <= T && u.type !== CALLER && this.fightable(u)) {
+        this.frighten(u, at, Math.max(u.fearT, T + E.panicTicks));
+        u.fearPass = 0;
+      }
+      u.burnT = T + E.burnTicks;
+    }
+    if (!ignite) return;
+    for (const b of this.buildings.list) {
+      if (!this.hittable(b)) continue;
+      const br = r + this.bRadius(b);
+      if (dist2(this.info(b).c, at) > br * br) continue;
+      if (isKinBuilt(b.type) && b.fire === 0) this.buildings.apply({ kind: 'burn', id: b.id });
+    }
+    const W = this.woods, g = this.graph;
+    const burn: number[] = [];
+    W.forNear(g.nearest(at, g.locate(at)), at, r, (t) => {
+      if (W.state[t] !== T_GONE && !W.uprooted[t]) burn.push(t);
+    });
+    burn.sort((a, b) => a - b);
+    for (const t of burn) this.uprootTree(t, at, true);
+  }
+
   /** Spell book batch 3: Wasting Fever or Dread Howl on village v's enemies within r of `at` (never a Spiritcaller). */
   private curse(spell: number, v: number, at: readonly number[], r: number, until: number): void {
     for (const u of this.list) {
@@ -2452,7 +2484,7 @@ export class Units {
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
       chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, douse: 0,
       flyN: UNIT_RULES.flyTicks, downN: UNIT_RULES.downTicks, knock: 0, fallCm: 0, deathBack: false, fightAt: [0, 0, 0],
-      feverT: 0, swiftT: 0, veilT: 0, sickT: 0, fearT: 0, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
+      feverT: 0, swiftT: 0, veilT: 0, sickT: 0, fearT: 0, burnT: 0, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
       vessel: 0, vSeat: -1, board: 0, craft: 0, craftT: 0,
     };
     this.list.push(u);
@@ -7902,6 +7934,11 @@ export class Units {
       }
       if (u.tranceT) this.tranceTick(u);
       if (this.combat2 && COMBAT2.nerveOn && (T + u.id) % 10 === 7) this.nerveTick(u);
+      // Step 27b: Ember Rain's fire on a person burns till it goes out.
+      if (u.burnT > T && (T + u.id) % LAND.embers.burnEvery === 0) {
+        this.hurtUnit(u, LAND.embers.burnDmg, null, u.p);
+        if (u.state !== ALIVE) continue;
+      }
       // Spell book batch 3: sickness and panic.
       if ((u.sickT > T || u.fearT > T) && this.curseTick(u)) continue;
       if (u.listen) {
@@ -8038,7 +8075,7 @@ export class Units {
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
       mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
       mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.douse); mix(u.knock); mix(u.fallCm); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
-      mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.sickT); mix(u.fearT); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
+      mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.sickT); mix(u.fearT); mix(u.burnT); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
       mix(u.vessel); mix(u.vSeat); mix(u.board); mix(u.craft); mix(u.craftT);
       mix(u.nerve); mix(u.routed ? 1 : 0); mix(u.hitT); mix(u.hitKind); mix(u.hitBy); mix(u.atSide);
     }

@@ -5,7 +5,7 @@
  * Flight, Impact). Graphics only: never read by the rules.
  */
 import * as THREE from 'three/webgpu';
-import { SPELL_BOLT, SPELL_SPEAR } from '../sim/spells';
+import { SPELL_BOLT, SPELL_EMBERS, SPELL_SPEAR } from '../sim/spells';
 
 export type LookValues = Record<string, number | string>;
 
@@ -70,7 +70,7 @@ export const SPEAR_LOOK: LookValues = {
   knotSpin: 1.6, // turns a second (at the rim)
   knotFlicker: 9, // inner flickers a second
   staffArc: 1, // arc from her staff tip to the knot (0 = none)
-  tattooFlare: 1.6, // her inlays and staff bead flare
+  tattooFlare: 1.6, // her staff bead flares (her tattoos can't glow yet: see the step 27b log)
   // Strike.
   flickers: 3, // strokes, a new shape each
   strikeTime: 0.26, // s the strokes last
@@ -102,11 +102,51 @@ export const SPEAR_LOOK: LookValues = {
   shake: 0.28, // m, sharp and short
 };
 
+/** Ember Rain (coordinator's design, approved by Elliott 2026-12-17): she whirls her staff overhead and slams it down;
+ *  a red glow spreads in the sky, embers and blobs of fire rain on a 12 m circle for 6 s, big clumps burst, small
+ *  fires spring up, a smoke column rises lit from below, a smouldering patch fades (src/render/emberFx.ts). */
+export const EMBER_LOOK: LookValues = {
+  // Colours.
+  hotColour: '#fff1c4', // white-hot heads
+  flameColour: '#ff7418', // flame orange: streaks, light, splashes
+  deepColour: '#9a1a04', // streak tails, cooling
+  skyColour: '#ff3a12', // the sky's red glow
+  // Cast.
+  castSparks: 60, // sparks a second whirling round her
+  slamRing: 48, // embers thrown out along the ground when she slams the staff down
+  // The sky.
+  radius: 6, // m (the cast's warning; the storm uses the rules' radius)
+  skyHeight: 14, // m
+  skyGlow: 0.9,
+  light: 140, // warm light on the land
+  haze: 0.9, // heat haze strength
+  // The storm.
+  emberRate: 140, // embers a second at full
+  blobShare: 0.2, // share that are fist-sized blobs
+  fallSpeed: 9, // m/s
+  emberWidth: 0.12, // m
+  blobWidth: 0.34, // m
+  streak: 0.18, // s of flight in each streak
+  streakGlow: 2.4,
+  groundFires: 14, // small fires a storm leaves
+  fireLife: 7, // s they burn (the storm is 6 s)
+  smokeRate: 14, // smoke puffs a second in the column
+  stormFor: 6, // s (the rules' storm length, for the patch)
+  // Big clumps.
+  clumpWidth: 0.6, // m
+  splash: 60, // embers sprayed out
+  splashSpeed: 7, // m/s
+  burstLight: 60,
+  // After.
+  patchTime: 30, // s the smouldering patch fades over
+  patchEmbers: 1.8,
+};
+
 /** Spell id -> its proposed look (Spell Workshop only). */
 export const SPELL_DRAFTS: Record<number, LookValues> = {};
 
-/** Spell id -> its look table (Spirit Bolt, Sky Spear; the rest join one at a time). */
-export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK };
+/** Spell id -> its look table (Spirit Bolt, Sky Spear, Ember Rain; the rest join one at a time). */
+export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK };
 
 const colours = new Map<string, THREE.Color>();
 /** A colour value as a (cached) THREE.Color. */

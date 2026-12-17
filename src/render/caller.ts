@@ -11,7 +11,7 @@ import { mixPoses } from './kinRagdoll';
 import type { KinAssets } from './kin';
 import { ALIVE, DEAD, DOWN, DROWNED, FLYING, type Unit } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
-import { SPELL_BOLT, SPELL_SPEAR } from '../sim/spells';
+import { SPELL_BOLT, SPELL_EMBERS, SPELL_SPEAR } from '../sim/spells';
 import { SPIRIT_SCALE, type PeopleItem, type PeopleView } from './people';
 import { GAITS, clipSeconds, frameAt, spiritClip, type PeopleClip } from './peopleClips';
 import type { SpiritStaffs } from './staff';
@@ -282,6 +282,7 @@ interface Caller {
   ust: number; stateT: number; fallT: number; fade: number;
   spring: THREE.Vector3; springV: THREE.Vector3; vel: THREE.Vector3; lift: number;
   glow: number; inlay: number;
+
   yawOff: number;
   look: { yaw: number; pitch: number };
   light: number;
@@ -488,7 +489,7 @@ export class CallerView {
       if (this.hidden.has(c.id)) continue;
       const st = c.ust === DEAD ? 'dead' : c.ust === DROWNED ? 'drowned' : c.ust !== ALIVE ? 'down' : 'alive';
       const tribe = this.tribeOf.get(c.id) ?? c.tribe;
-      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : c.act?.name ?? null }, tribe);
+      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) || emberCast(c) ? 'cast-spear' : c.act?.name ?? null }, tribe);
       if (clip !== c.pc) {
         c.prev = { clip: c.pc, t: c.ph, hold: c.pHold };
         c.prevW = 1;
@@ -503,6 +504,7 @@ export class CallerView {
       // Spirit Bolt: the left jab of the punch clip, quick (reaches out by BOLT_CUE) and held out until the act ends.
       else if (clip === 'punch') { c.ph = Math.min(BOLT_REACH, (c.act ? c.act.t : 1) * (BOLT_REACH / BOLT_CUE)); c.pHold = true; }
       // Sky Spear: the overhead lift, fast: both hands (and the staff) thrust up to the sky and held there.
+      else if (clip === 'lift' && emberCast(c)) { c.ph = emberPhase(c.act ? c.act.t : 9); c.pHold = true; }
       else if (clip === 'lift') { c.ph = SPEAR_FROM + Math.min(SPEAR_UP, (c.act ? c.act.t : 1) * SPEAR_RATE); c.pHold = true; }
       else if (clip === 'pray') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = false; }
       else { c.ph = c.idleT; c.pHold = false; }
@@ -756,7 +758,7 @@ export class CallerView {
     if (c.act) {
       c.act.t += dt;
       const clip = this.clip[c.act.name];
-      const dur = boltCast(c) ? BOLT_ACT : spearCast(c) ? SPEAR_ACT : clip.frames / this.manifest.fps;
+      const dur = boltCast(c) ? BOLT_ACT : spearCast(c) ? SPEAR_ACT : emberCast(c) ? EMBER_ACT : clip.frames / this.manifest.fps;
       if (!c.act.loop && c.act.t >= dur) { this.crossFrom(c); c.act = null; }
     }
     // Moving cancels an action (but not a fall).
@@ -933,7 +935,7 @@ export class CallerView {
       up.copy(c.dir);
       const near = c.feet.distanceTo(cam) < 120;
       if (a) {
-        const cue = boltCast(c) ? BOLT_CUE : spearCast(c) ? SPEAR_CUE : this.clip[a.name].cue ?? 0;
+        const cue = boltCast(c) ? BOLT_CUE : spearCast(c) ? SPEAR_CUE : emberCast(c) ? EMBER_CUE : this.clip[a.name].cue ?? 0;
         const tc = a.t - cue;
         if (boltCast(c)) {
           // Spirit Bolt: spirit light gathers in her free hand as she reaches out, then a flash leaves it.
@@ -968,8 +970,50 @@ export class CallerView {
               }
             }
           }
+        } else if (emberCast(c)) {
+          // Ember Rain: her staff whirls overhead in a ring of sparks and the bead glows, then she slams its
+          // foot into the ground: a flash, embers thrown out along the ground, dust.
+          const L = SPELL_LOOKS[SPELL_EMBERS];
+          const hot = lookColour(L.hotColour), flame = lookColour(L.flameColour);
+          const up2 = smooth(0, EMBER_RISE, a.t), after = Math.exp(-Math.max(0, tc) / 0.5);
+          glow = 0.4 + 1.5 * up2 * (tc < 0 ? 1 : after);
+          light = 1 + 6 * up2 * (tc < 0 ? 1 : after) + 25 * Math.exp(-((tc / 0.08) ** 2));
+          dist = 7;
+          if (near && tc < 0 && a.t > EMBER_RISE * 0.6) {
+            // The whirl: sparks on a turning ring round the staff head, leaving a trail.
+            const n = Math.ceil(dt * lookNum(L, 'castSparks') * 2);
+            const lf = new THREE.Vector3().crossVectors(up, c.head).normalize();
+            for (let k = 0; k < n; k++) {
+              const ang = a.t * 11 + (k / n) * 0.6 + Math.random() * 0.2;
+              const rr = 0.7 + Math.random() * 0.15;
+              const p = c.crystal.clone().addScaledVector(lf, Math.cos(ang) * rr).addScaledVector(c.head, Math.sin(ang) * rr).addScaledVector(up, rnd(0.1));
+              fx.spawn(p, new THREE.Vector3(rnd(0.5), rnd(0.5), rnd(0.5)).addScaledVector(up, 0.6), 0.35, 0.06, -0.05, (Math.random() < 0.4 ? hot : flame).clone().multiplyScalar(2.4), 1, 0);
+            }
+            // And sparks swirling up round her.
+            if (Math.random() < dt * lookNum(L, 'castSparks')) {
+              const ang = Math.random() * Math.PI * 2;
+              const p = c.feet.clone().addScaledVector(lf, Math.cos(ang) * 0.8).addScaledVector(c.head, Math.sin(ang) * 0.8).addScaledVector(up, 0.2 + Math.random());
+              const tan = lf.clone().multiplyScalar(-Math.sin(ang)).addScaledVector(c.head, Math.cos(ang));
+              fx.spawn(p, tan.multiplyScalar(2).addScaledVector(up, 1.5), 0.8, 0.035, 0, flame.clone().multiplyScalar(2), 1.2, 0.5);
+            }
+          }
+          if (!a.fired && tc >= 0) {
+            a.fired = true;
+            if (near) {
+              const foot = c.feet.clone().addScaledVector(up, 0.15);
+              fx.spawn(foot, new THREE.Vector3(), 0.2, 0.5, 3, hot.clone().multiplyScalar(4), 0);
+              const lf = new THREE.Vector3().crossVectors(up, c.head).normalize();
+              const R0 = lookNum(L, 'slamRing');
+              for (let k = 0; k < R0; k++) {
+                const ang = (k / R0) * Math.PI * 2;
+                const out = lf.clone().multiplyScalar(Math.cos(ang)).addScaledVector(c.head, Math.sin(ang));
+                fx.spawn(foot, out.multiplyScalar(5 + Math.random() * 2).addScaledVector(up, 0.6), 0.6, 0.08, 0.1, (Math.random() < 0.3 ? hot : flame).clone().multiplyScalar(2), 2.5, -2);
+              }
+              for (let k = 0; k < 30; k++) fx.spawn(c.crystal, new THREE.Vector3(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(3).addScaledVector(up, 3), 0.6 + Math.random() * 0.4, 0.04, -0.03, flame.clone().multiplyScalar(2.5), 1, -6);
+            }
+          }
         } else if (spearCast(c)) {
-          // Sky Spear: her tattoos and the staff bead flare cyan-white as the staff goes up; crackling motes at the tip.
+          // Sky Spear: the staff bead flares cyan-white as the staff goes up; crackling motes at the tip.
           const L = SPELL_LOOKS[SPELL_SPEAR];
           const flare = lookNum(L, 'tattooFlare');
           const up2 = smooth(0, 0.3, a.t), after = Math.exp(-Math.max(0, tc) / 0.35);
@@ -1129,6 +1173,20 @@ const SPEAR_UP = 0.67;
 const SPEAR_RATE = 2.2;
 const SPEAR_CUE = 0.6;
 const SPEAR_ACT = 1.15;
+/** Ember Rain's cast (step 27b): the lift clip: staff up overhead fast (frames 24-44 in EMBER_RISE s), held while it
+ *  whirls, then brought down hard (frames 64-84 in EMBER_SLAM s) to the slam at EMBER_CUE (the rules' 10-tick cast). */
+const EMBER_RISE = 0.25;
+const EMBER_SLAM = 0.18;
+const EMBER_CUE = 0.95;
+const EMBER_ACT = 1.5;
+function emberPhase(t: number): number {
+  if (t < EMBER_RISE) return 0.8 + (t / EMBER_RISE) * 0.67;
+  if (t < EMBER_CUE - EMBER_SLAM) return 1.47;
+  return 2.13 + Math.min(1, (t - (EMBER_CUE - EMBER_SLAM)) / EMBER_SLAM) * 0.67;
+}
+function emberCast(c: Caller): boolean {
+  return c.act?.name === 'cast-big' && c.act.spell === SPELL_EMBERS;
+}
 function spearCast(c: Caller): boolean {
   return c.act?.name === 'cast-small' && c.act.spell === SPELL_SPEAR;
 }
