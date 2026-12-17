@@ -83,8 +83,8 @@ export interface HudHandlers {
   army(idleOnly: boolean): void;
 }
 
-/** Step 31: the console tray's tabs (step 34: the Spirit column's tabs; the selection lives in the bottom console). */
-type TrayTab = 'spells' | 'build';
+/** Step 31: the console tray's tabs (step 35: the Spirit column's tabs: there is no bottom console any more). */
+type TrayTab = 'spells' | 'build' | 'sel';
 
 /** Step 17c: the most selection cards shown (the rest as "+N"). */
 const CARD_MAX = 30;
@@ -320,6 +320,8 @@ export class Hud {
     this.panel.append(this.portraitBox, body);
     // Step 17c: the bottom console: a carved band with the minimap's socket (left), the selection (middle) and the
     // command grid (right: the orders of what is selected, and the build tiles).
+    // Step 35 (Elliott): no bottom console at all: the minimap sits on the screen at the top right and the column
+    // runs the full height of the left side, with a third tab, Selected (the selection and its orders).
     // Step 31: the Spirit console. Step 34 (Elliott): the spells move to a stone column down the left side: her
     // medallion at the top, the mana orb under it, then the Spells / Build tabs and their slabs, the mana flowing down
     // into them. The bottom console keeps the minimap, the selection (middle) and its orders (right).
@@ -357,6 +359,7 @@ export class Hud {
     };
     tab('spells', 'Spells', 'Spells: her mana and the spells it charges');
     tab('build', 'Build', 'Build (B): Huts, lodges and the rest');
+    tab('sel', 'Units', 'What you have selected, their orders and what they are doing');
     this.spellsPage = document.createElement('div');
     this.spellsPage.className = 'tray-page tray-spells';
     this.pages.set('spells', this.spellsPage);
@@ -364,14 +367,17 @@ export class Hud {
     buildPage.className = 'tray-page tray-build';
     buildPage.append(buildRow);
     this.pages.set('build', buildPage);
-    this.column.append(this.spiritSlot, tabs, this.spellsPage, buildPage);
-    selSlot.append(this.panel);
+    const selPage = document.createElement('div');
+    selPage.className = 'tray-page tray-sel';
+    selPage.append(this.panel, cmdSlot);
+    this.pages.set('sel', selPage);
+    this.column.append(this.spiritSlot, tabs, this.spellsPage, buildPage, selPage);
     cmdSlot.append(this.orderRow);
-    this.console.append(mapSlot, selSlot, cmdSlot);
+    this.console.append(mapSlot, selSlot);
     this.showTab();
     // Clicks on the interface never reach the land below.
     for (const el of [this.top, this.console, this.column]) for (const t of ['pointerdown', 'pointerup', 'contextmenu', 'wheel'] as const) el.addEventListener(t, (e) => e.stopPropagation());
-    this.root.append(this.top, this.console, this.column);
+    this.root.append(this.top, this.column);
     document.body.appendChild(this.root);
   }
 
@@ -440,7 +446,7 @@ export class Hud {
   private smartTab(why: string, selected: number): void {
     if (why !== this.lastAuto) {
       this.lastAuto = why;
-      this.tab = why === 'build' ? 'build' : why === 'caster' ? 'spells' : this.userTab;
+      this.tab = why === 'build' ? 'build' : why === 'sel' ? 'sel' : why === 'caster' ? 'spells' : this.userTab === 'sel' ? 'spells' : this.userTab;
       this.showTab();
     }
     const bk = `${this.ready}|${selected}`;
@@ -449,6 +455,13 @@ export class Hud {
     const sb = this.tabBtns.get('spells')!.querySelector('b') as HTMLElement;
     sb.textContent = this.ready ? String(this.ready) : '';
     sb.style.display = this.ready ? '' : 'none';
+    const sel = this.tabBtns.get('sel')!;
+    (sel.querySelector('b') as HTMLElement).textContent = selected ? String(selected) : '';
+    sel.classList.toggle('tray-off', !selected);
+    if (!selected && this.tab === 'sel') {
+      this.tab = this.userTab === 'sel' ? 'spells' : this.userTab;
+      this.showTab();
+    }
   }
 
   private showTab(): void {

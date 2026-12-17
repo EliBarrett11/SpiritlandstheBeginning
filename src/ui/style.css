@@ -598,3 +598,30 @@ canvas { display: block; touch-action: none; }
 .alert-feed { left: calc(var(--col-w) + 12px); }
 .spell-test, .shop-list { left: calc(var(--col-w) + 0.6em); }
 .gpu-badge { left: calc(var(--col-w) + 10px); }
+
+/* Step 35: Elliott: no bottom panel. The minimap sits on the screen at the top right (its own carved ring); the
+   column runs the whole left side with a third key, Units (the selection and its orders). Things that sat above the
+   console now sit near the bottom of the screen. */
+:root { --con-h: 0px; --map-d: clamp(150px, 17vh, 230px); }
+.hud-console { display: none; }
+.minimap { left: auto; bottom: auto; right: 14px; top: 2.9em; width: var(--map-d); height: var(--map-d); z-index: 7;
+  box-shadow: 0 0 0 5px #3d3832, 0 0 0 6px #0b0907, 0 0 0 7px rgba(255, 245, 230, 0.12), 0 4px 14px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(234, 214, 174, 0.25); }
+.spirit-column { bottom: 0; border-radius: 0; border-bottom: none; }
+.spirit-column .tray-tabs { grid-template-columns: 1fr 1.5em 1fr 1fr; column-gap: 0; }
+.spirit-column .tray-tab:nth-child(2) { grid-column: 3; margin-right: 0.15em; }
+.spirit-column .tray-tab:nth-child(3) { grid-column: 4; margin-left: 0.15em; }
+.spirit-column .tray-tab:nth-child(n+2) { font-size: 0.68em; letter-spacing: 0.08em; padding-left: 0.2em; padding-right: 0.2em; gap: 0.25em; }
+.spirit-column .tray-tab.tray-off { opacity: 0.45; pointer-events: none; }
+.spirit-column .tray-tab:nth-child(3) .tray-badge { background: #e3c98f; color: #2a1a0e; box-shadow: none; }
+.spirit-column .tray-sel { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0.6em; padding-top: 0.3em; min-height: 0; overflow-y: auto; overflow-x: visible; }
+.spirit-column .tray-sel .hud-panel { position: static; transform: none; min-width: 0; max-width: 100%; padding: 0.5em 0.55em; border-radius: 0.6em; background: rgba(10, 8, 6, 0.55); border: 1px solid rgba(255, 245, 230, 0.1); box-shadow: inset 0 0.2em 0.5em rgba(0, 0, 0, 0.7); }
+.spirit-column .tray-sel .hud-cards { grid-template-columns: repeat(auto-fill, 2.05em); }
+.spirit-column .tray-sel .hud-cmdslot { padding: 0; display: block; }
+.spirit-column .tray-sel .hud-grid { grid-template-columns: repeat(5, 1fr); gap: 0.35em; }
+.spirit-column .tray-sel .hud-tile { width: auto; height: 2.9em; }
+/* The selected building's panel stands on its own at the bottom middle, in wood. */
+.hud-panel.hut-sel { bottom: 0.6em; max-height: none; background: linear-gradient(180deg, rgba(58, 38, 24, 0.94), rgba(30, 19, 12, 0.96)); border: 1px solid rgba(20, 12, 7, 0.9); border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 220, 160, 0.14); left: calc(50% + var(--col-w) / 2); }
+.hud-say { bottom: 9em; left: calc(50% + var(--col-w) / 2); }
+.alert-feed { bottom: 1em; }
+.spirit-column .tray-sel .hud-panel { flex-direction: column; align-items: stretch; gap: 0.45em; }
+.spirit-column .tray-sel .hud-portrait { width: 100%; height: 7em; }

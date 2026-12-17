@@ -3,6 +3,26 @@
 Newest entry at the top.
 
 ---
+## Step 35: no bottom panel (2026-12-17, cloud)
+
+**Built** (Elliott: "move the mini map onto the screen in the top right corner and remove the bottom panel completely, use the full left side for the spells tabs etc.")
+- **The bottom console is gone** (`Hud.console` is no longer put on the page; `--con-h` is 0, so everything that sat above it now sits near the bottom of the screen).
+- **The minimap** stands on the screen at the top right, under the match chip, in a carved stone ring (`--map-d`, 150-230 px).
+- **The Spirit column runs the full left side**, with a third stone key, **Units** (with a count; greyed when nothing is selected): the selection (portrait, what they do, a card each) and its orders (5 a row). Selecting your people opens it again (smart tabs as in step 31); selecting her alone opens Spells.
+- The selected building's panel now stands alone at the bottom middle of the view, in wood; the "say" line, alert feed and GPU badge moved to fit.
+
+**Tests**: no rule changes. `npm test`: 457 of 457 pass; the 3 rules-timing tests (tick10a, tick10b, tick12a) fail on the cloud CPU as before (known).
+
+**Perf**: no GPU here; nothing new drawn. Elliott checks F3 live.
+
+**Shots**: in-game, software GPU, 1280 x 720 (low): `/mnt/project-files/shots/spell-console/spell-console-v35.png` (not committed).
+
+| Time (min) | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|---|
+| 35 | 5 | 15 | 10 | 15 | 0 | 45 |
+
+Wasted time: none.
+
 ## Step 34: the Spirit column (2026-12-17, cloud)
 
 **Built** (Elliott's notes on v33: spells on the left side, stone, deeper slabs, clearer active spells)
