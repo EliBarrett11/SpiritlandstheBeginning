@@ -1346,7 +1346,9 @@ export class Units {
         const d = isqrt(dist2(u.p, b.to));
         const f = 1000 - Math.trunc((d * 600) / R); // 1000 at the middle, 400 at the edge
         this.hurtUnit(u, Math.trunc((M.dmg * f) / 1000), caster && caster.state === ALIVE ? caster : null, b.to);
-        if (u.state === ALIVE || u.state === DOWN) this.knock(u, b.to, unitsFromCm(Math.trunc((M.throwCm * f) / 1000)));
+        // The weak fly far, the strong a little: the throw scales with a Kin's health over theirs.
+        const thrown = Math.trunc((M.throwCm * f * COMBAT.hp[0]) / (1000 * this.hpMax(u)));
+        if (u.state === ALIVE || u.state === DOWN) this.knock(u, b.to, unitsFromCm(thrown));
       }
       for (const bd of this.buildingsNear(b.to, R + unitsFromCm(200))) this.hurtBuilding(bd, M.buildingDmg);
     }

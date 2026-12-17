@@ -1,7 +1,7 @@
 /**
  * The Spell Workshop (?spellshop=1): one spell at a time on a small stage next to the rival village, to review how it
  * looks and plays before it goes live. Pick a target (enemy followers, an enemy Hut, or your own followers: friendly
- * fire is on), and her Spiritcaller stands 14 m off and casts the spell at it. Replay (Enter) resets the stage (people
+ * fire is on), and her Spiritcaller stands 25 m off and casts the spell at it. Replay (Enter) resets the stage (people
  * put back, the Hut mended) and casts again; a line says what the last cast did. No tuning here: changes are asked
  * for in words and made in code (looks in src/render/spellLooks.ts, rules in src/sim/spells.ts).
  *
@@ -40,6 +40,8 @@ const TARGET_NOTE: Record<Target, string> = {
 };
 /** The spells in the workshop so far, and the targets each is tried on. */
 const SHOP_SPELLS = [SPELL_BOLT];
+/** Her distance from the target (m). */
+const CASTER_M = 25;
 const TARGETS: Record<number, Target[]> = { [SPELL_BOLT]: ['foes', 'hut', 'own'] };
 const toSphere = (d: readonly number[]): V3 => {
   const l = Math.hypot(d[0], d[1], d[2]) || 1;
@@ -74,6 +76,7 @@ export class SpellShop {
   private wide = false;
   private auto = false;
   private readonly rM: number;
+  private stopAt = -1;
 
   constructor(private readonly h: SpellShopHooks, planetRadiusM: number) {
     this.rM = planetRadiusM;
@@ -137,7 +140,8 @@ export class SpellShop {
         W.issue({ kind: 'restore', id: hut.id });
       } else W.issue({ kind: 'setupVillage', village: 1, huts: 4, kin: 0, wood: 0 });
     }
-    const C = this.aimAt === 'hut' ? along(T, stand, 14, this.rM) : along(T, stand, -14, this.rM);
+    // 25 m off: within her reach (28 m) and out of the enemy Emberthrowers' (18 m, up to 22 m from high ground).
+    const C = this.aimAt === 'hut' ? along(T, stand, CASTER_M, this.rM) : along(T, stand, -CASTER_M, this.rM);
     this.target = toSphere(T.toArray());
     this.casterSpot = toSphere(C.toArray());
     W.issue({ kind: 'spellTest', village: 0, on: true });
@@ -171,8 +175,9 @@ export class SpellShop {
     const C = unit(this.casterSpot), T = unit(this.target);
     const mid = C.clone().lerp(T, 0.5).normalize();
     const side = new THREE.Vector3().crossVectors(mid, T.clone().sub(C)).normalize();
-    const eye = mid.clone().addScaledVector(side, (this.wide ? 22 : 12) / this.rM).normalize();
-    this.h.setView(eye.toArray() as V3, mid.toArray() as V3, this.wide ? 48 : 24);
+    // Side-on to the throw, back far enough to see her and the target together.
+    const eye = mid.clone().addScaledVector(side, (this.wide ? 34 : 22) / this.rM).normalize();
+    this.h.setView(eye.toArray() as V3, mid.toArray() as V3, this.wide ? 55 : 30);
   }
 
   /** Per frame: collects the stage's people, casts when ready, reports what the cast did. */
@@ -219,14 +224,20 @@ export class SpellShop {
         W.issue({ kind: 'stop', ids: [me.id] });
         W.issue({ kind: 'cast', id: me.id, spell: this.spell, target: this.target });
       }
-      if ((this.wasCasting && !casting) || W.tick - this.castAt > 300) this.landed = W.tick;
+      // Landed: her cast is over (it can be over between two frames) and nothing of hers is still in the air.
+      const over = !casting && W.tick - this.castAt >= SPELLS[this.spell].castTicks + 3;
+      const flying = !!me && W.units.bolts.some((b) => b.caster === me.id);
+      if ((over && !flying) || W.tick - this.castAt > 300) this.landed = W.tick;
       return;
     }
     if (this.landed < 0) return;
     const since = W.tick - this.landed;
     // She stays where she is: no running off to fight the stage people after the cast.
     const me = this.caller(0);
-    if (me && me.order === ORDER_ATTACK && since % 5 === 0) W.issue({ kind: 'stop', ids: [me.id] });
+    if (me && me.order === ORDER_ATTACK && W.tick - this.stopAt >= 5) {
+      this.stopAt = W.tick;
+      W.issue({ kind: 'stop', ids: [me.id] });
+    }
     // The bolt flies on after her cast ends: report once it has hit and the thrown have come down.
     if (since >= 40 && !this.result) this.report();
     if (this.auto && since >= 70) this.replay();

@@ -101,8 +101,8 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'The ground shakes and cracks about 28 m across: lumps and steps up to 1.6 m. Buildings on it are wrecked, trees topple, and everyone near is knocked off their feet.' },
   { name: 'Sinking Mire', cost: 250, max: 3, rangeCm: 2500, castTicks: 15, big: false, page: 1, ready: true, icon: 8, mark: '',
     effect: 'A patch of sucking mud about 14 m across, for 3 minutes. Anyone who steps on it is swallowed, and that bit of mud is spent. Friend or foe.' },
-  { name: 'Spirit Bolt', cost: 60, max: 4, rangeCm: 2800, castTicks: 8, big: false, page: 2, ready: true, icon: 4, mark: '',
-    effect: 'A bolt of spirit fire flies to the target: it throws and hurts people where it lands and scorches buildings.' },
+  { name: 'Spirit Bolt', cost: 60, max: 4, rangeCm: 2800, castTicks: 2, big: false, page: 2, ready: true, icon: 4, mark: '',
+    effect: 'Three bolts of spirit fire leap from her hand, weave round each other and crash down together: a Kin hit square dies, everyone near is thrown (the weak far, the strong a little), buildings are scorched.' },
   { name: 'Stinging Swarm', cost: 160, max: 3, rangeCm: 2500, castTicks: 12, big: false, page: 3, ready: true, icon: 5, mark: '',
     effect: 'A cloud of stinging insects over a spot for 12 s: everyone in it is stung, and Kin run from it.' },
   { name: 'Whirlwind', cost: 320, max: 2, rangeCm: 3000, castTicks: 25, big: true, page: 2, ready: true, icon: 6, mark: '',
@@ -168,14 +168,15 @@ export const isLandSpell = (s: number): boolean => s !== SPELL_BOLT && s !== SPE
 /**
  * Step 15c: the three spells that act on people. Lengths in cm, times in ticks, damage in health points (a Kin has
  * COMBAT.hp[0]).
- *  - bolt: flies at speedCm a tick; where it lands everyone within radiusCm takes dmg (less towards the edge) and is
- *    thrown up to throwCm away; buildings within reach take buildingDmg.
+ *  - bolt: flies at speedCm a tick; where it lands everyone within radiusCm takes dmg (less towards the edge: a Kin
+ *    hit square dies) and is thrown up to throwCm away, less the stronger they are (throwCm x a Kin's health / theirs);
+ *    buildings within reach take buildingDmg.
  *  - swarm: a cloud radiusCm round for `ticks`; every `every` ticks each person in it takes dmg; Kin run from it.
  *  - wind: starts at the target and travels on (away from her) speedCm a tick for `ticks`; every `every` ticks each
  *    person within radiusCm takes dmg and is thrown throwCm, trees there are torn up, buildings take buildingDmg.
  */
 export const MAGIC = {
-  bolt: { speedCm: 600, radiusCm: 300, dmg: 40, throwCm: 500, buildingDmg: 35 },
+  bolt: { speedCm: 450, radiusCm: 320, dmg: 66, throwCm: 1000, buildingDmg: 35 },
   swarm: { radiusCm: 650, ticks: 120, every: 5, dmg: 3 },
   wind: { radiusCm: 380, ticks: 120, speedCm: 22, every: 4, dmg: 10, throwCm: 900, buildingDmg: 25 },
 } as const;

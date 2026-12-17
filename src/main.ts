@@ -829,7 +829,9 @@ async function boot(): Promise<void> {
     },
     fire: kin.fire,
     callers,
+    camera: cam.camera,
   });
+  scene.add(spellView.bolts.group);
   budget.register('Spells', 0.6);
   budget.register('Portrait', 0.3);
   const portrait = new Portrait(renderer, kin, orders.hud.portrait);
@@ -1324,6 +1326,7 @@ async function boot(): Promise<void> {
   };
 
   let accumulator = 0;
+  let boltShake = 0;
   /** Step 10a, tools: how fast the rules run (village.setSpeed; 1 normal). */
   let simSpeed = 1;
   let last = -1;
@@ -1366,6 +1369,20 @@ async function boot(): Promise<void> {
         return u ? { id: u.id, walking: u.walking, order: u.order, castTick: u.castTick, p: [...u.p] } : null;
       },
       /** 15c, tools: Spirit Bolts in the air, Swarms and Whirlwinds at work. */
+      /** Tools: her palms (person space, metres) over a clip's frames, every 4th frame. */
+      palmTrack: (clip: string) => {
+        const V = callers.people;
+        if (!V) return null;
+        const out: number[][] = [];
+        const z = new THREE.Vector3(), q = new THREE.Quaternion();
+        for (let f = 0; f < 400; f += 4) {
+          const l = V.palm({ sex: 'woman', feet: z, q, scale: 1, clip, frame: f }, 'l', new THREE.Vector3());
+          const r = V.palm({ sex: 'woman', feet: z, q, scale: 1, clip, frame: f }, 'r', new THREE.Vector3());
+          if (!l || !r || Number.isNaN(l.x)) break;
+          out.push([f, ...l.toArray().map((x) => Math.round(x * 100)), ...r.toArray().map((x) => Math.round(x * 100))]);
+        }
+        return out;
+      },
       magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length }),
       select: (v = 0) => {
         kin.selected.clear();
@@ -2442,7 +2459,7 @@ async function boot(): Promise<void> {
         spellShop?.update();
         arena?.update();
         spellInput.update(now);
-        spellView.update(now, dts, world.tick, fireSrc);
+        spellView.update(now, dts, world.tick, fireSrc, Math.min(1, accumulator / TICK_MS));
         tideWater.update(world.units.spells.tides, world.tick, Math.min(1, accumulator / TICK_MS));
         blessView.update(dts, world.tick, fireSrc);
         greatBanner.update();
@@ -2510,7 +2527,13 @@ async function boot(): Promise<void> {
     const tRender = performance.now();
     passCounts.draws = 0;
     passCounts.tris = 0;
+    // Spirit Bolt's thump: the camera shakes for a moment where a bolt crashes down (only while drawing this frame).
+    const shakeAmp = (boltShake = Math.max(boltShake * Math.exp(-dts * 9), spellView.bolts.shake));
+    spellView.bolts.shake = 0;
+    const shakeOff = shakeAmp > 0.004 ? new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(shakeAmp * 2) : null;
+    if (shakeOff) cam.camera.position.add(shakeOff);
     post.render();
+    if (shakeOff) cam.camera.position.sub(shakeOff);
     // Step 9b: the selection panel's portrait (a few times a second, after the main view: the same poses).
     budget.measure('Portrait', () => portrait.update(orders.firstId, orders.hud.portraitShown, dts));
     // Step 15b: the match clock and her return on the chip; the end screen once someone has won.

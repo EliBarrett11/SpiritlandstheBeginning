@@ -183,7 +183,7 @@ export interface SpiritState {
   /** Ground speed, m/s. */
   speed: number;
   wading: boolean;
-  /** Her action (caller.ts names): cast-small, cast-big, channel, appear, strike, prayer; or null. */
+  /** Her action (caller.ts names): cast-small, cast-big, channel, appear, strike, prayer, cast-bolt; or null. */
   act: string | null;
 }
 /** Her clip: spirit-stand idle, the normal gaits, pray, die, drown, knocked down; every cast points at its target.
@@ -197,6 +197,8 @@ export function spiritClip(s: SpiritState, tribe = 2): PeopleClip {
   // 14e: she never runs; at the Kin's jog she keeps her brisk walk (caller.ts caps its playback rate).
   if (s.speed > 0.3) return v2 ? 'spirit-strut' : s.speed < BRISK_FROM ? 'walk' : 'brisk';
   if (s.act === 'prayer') return 'pray';
+  // Spirit Bolt: a swift, aggressive reach with her free hand (the punch clip's left jab).
+  if (s.act === 'cast-bolt') return 'punch';
   if (s.act) return 'point';
   return v2 ? 'spirit-boss' : 'spirit-stand';
 }

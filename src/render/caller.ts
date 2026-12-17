@@ -11,6 +11,7 @@ import { mixPoses } from './kinRagdoll';
 import type { KinAssets } from './kin';
 import { ALIVE, DEAD, DOWN, DROWNED, FLYING, type Unit } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
+import { SPELL_BOLT } from '../sim/spells';
 import { SPIRIT_SCALE, type PeopleItem, type PeopleView } from './people';
 import { GAITS, clipSeconds, frameAt, spiritClip, type PeopleClip } from './peopleClips';
 import type { SpiritStaffs } from './staff';
@@ -285,6 +286,8 @@ interface Caller {
   look: { yaw: number; pitch: number };
   light: number;
   crystal: THREE.Vector3;
+  /** Her free (left) hand's palm in the world, kept while she casts a Spirit Bolt (the bolts leave from it). */
+  palm: THREE.Vector3;
   seen: number;
   /** Step 13b (the new Spiritcaller): wading; her clip and its time (s), the clip she leaves and its fade (1 -> 0). */
   wading: boolean;
@@ -300,7 +303,7 @@ class SpiritFx {
   private readonly q = new THREE.Quaternion();
   private readonly s = new THREE.Vector3();
   private readonly c = new THREE.Color();
-  static readonly MAX = 900;
+  static readonly MAX = 2000;
   constructor() {
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     const d = length(uvNode().sub(0.5)).mul(2);
@@ -485,7 +488,7 @@ export class CallerView {
       if (this.hidden.has(c.id)) continue;
       const st = c.ust === DEAD ? 'dead' : c.ust === DROWNED ? 'drowned' : c.ust !== ALIVE ? 'down' : 'alive';
       const tribe = this.tribeOf.get(c.id) ?? c.tribe;
-      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: c.act?.name ?? null }, tribe);
+      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : c.act?.name ?? null }, tribe);
       if (clip !== c.pc) {
         c.prev = { clip: c.pc, t: c.ph, hold: c.pHold };
         c.prevW = 1;
@@ -497,6 +500,8 @@ export class CallerView {
       if (st !== 'alive') { c.ph = c.fallT; c.pHold = true; }
       else if (GAITS.has(clip)) { c.ph += Math.min(CALLER_MAX_RATE * dt, (dt * c.speed) / Math.max(0.1, C.speed * SPIRIT_SCALE)); c.pHold = false; }
       else if (clip === 'point') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = true; }
+      // Spirit Bolt: the left jab of the punch clip, quick (reaches out by BOLT_CUE) and held out until the act ends.
+      else if (clip === 'punch') { c.ph = Math.min(BOLT_REACH, (c.act ? c.act.t : 1) * (BOLT_REACH / BOLT_CUE)); c.pHold = true; }
       else if (clip === 'pray') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = false; }
       else { c.ph = c.idleT; c.pHold = false; }
       if (GAITS.has(clip)) c.ph %= clipSeconds(C);
@@ -526,6 +531,8 @@ export class CallerView {
         const glow = c.ust === DEAD || c.ust === DROWNED || !seen || dist > 90 ? 0 : (0.16 + 0.015 * Math.sin(tt * 2.1)) * (1 + 0.35 * Math.max(0, c.glow - 0.4)) * c.fade;
         staffs.add(held, glow, c.crystal, tribe);
       } else c.crystal.copy(c.feet).addScaledVector(c.dir, 1.9);
+      if (boltCast(c) && !V.palm({ sex: 'woman', feet: c.feet, q, scale: SPIRIT_SCALE, clip: lead, frame: leadF }, 'l', c.palm))
+        c.palm.copy(c.feet).addScaledVector(c.dir, 1.4).addScaledVector(c.head, 0.5);
     }
     staffs.end();
     this.peopleDraws = (drawn ? 1 : 0) + staffs.draws;
@@ -533,6 +540,12 @@ export class CallerView {
     this.stats = { ...this.stats, drawn, far: 0, triangles: 0 };
   }
   private lastDt = 1 / 60;
+
+  /** Her free hand while she casts a Spirit Bolt (where the bolts leave from), or null. */
+  boltHand(id: number): THREE.Vector3 | null {
+    const c = this.callers.get(id);
+    return c && boltCast(c) ? c.palm : null;
+  }
 
   /** Starts an action on a Spiritcaller: 'cast-small', 'cast-big', 'channel' (toggles), 'appear', 'prayer' (toggles), 'strike'. */
   play(id: number, name: string, target: THREE.Vector3 | null = null, spell = -1): void {
@@ -702,7 +715,7 @@ export class CallerView {
       id, tribe, p0: d.clone(), p1: d.clone(), h0: h.clone(), h1: h.clone(), dir: d.clone(), head: h.clone(), feet: new THREE.Vector3(),
       lastTick: -1, speed: 0, turnRate: 0, idleT: Math.random() * 10, gaitT: 0, act: null, actW: 0, from: null, fromW: 0, last: null,
       ust: ALIVE, stateT: 0, fallT: 0, fade: 1, spring: new THREE.Vector3(), springV: new THREE.Vector3(), vel: new THREE.Vector3(), lift: 0,
-      glow: 0.2, inlay: 0, yawOff: 0, look: { yaw: 0, pitch: 0 }, light: 0, crystal: new THREE.Vector3(), seen: 0,
+      glow: 0.2, inlay: 0, yawOff: 0, look: { yaw: 0, pitch: 0 }, light: 0, crystal: new THREE.Vector3(), palm: new THREE.Vector3(), seen: 0,
       wading: false, pc: 'spirit-stand', ph: 0, pHold: false, prev: null, prevW: 0,
     };
   }
@@ -735,7 +748,7 @@ export class CallerView {
     if (c.act) {
       c.act.t += dt;
       const clip = this.clip[c.act.name];
-      const dur = clip.frames / this.manifest.fps;
+      const dur = boltCast(c) ? BOLT_ACT : clip.frames / this.manifest.fps;
       if (!c.act.loop && c.act.t >= dur) { this.crossFrom(c); c.act = null; }
     }
     // Moving cancels an action (but not a fall).
@@ -912,9 +925,42 @@ export class CallerView {
       up.copy(c.dir);
       const near = c.feet.distanceTo(cam) < 120;
       if (a) {
-        const cue = this.clip[a.name].cue ?? 0;
+        const cue = boltCast(c) ? BOLT_CUE : this.clip[a.name].cue ?? 0;
         const tc = a.t - cue;
-        if (a.name === 'cast-small') {
+        if (boltCast(c)) {
+          // Spirit Bolt: spirit light gathers in her free hand as she reaches out, then a flash leaves it.
+          const gather = smooth(0, cue, a.t), after = Math.exp(-Math.max(0, tc) / 0.25);
+          glow = 0.4 + 1.2 * gather * (tc < 0 ? 1 : after);
+          light = 1 + 6 * gather * (tc < 0 ? 1 : after) + 14 * Math.exp(-((tc / 0.08) ** 2));
+          dist = 5;
+          const L = SPELL_LOOKS[a.spell ?? -1] ?? {};
+          const tint = lookColour(L.trailColour ?? '#33ffdb'), core = lookColour(L.coreColour ?? '#e6fff9');
+          if (near && tc < 0) {
+            // Motes spiralling into the palm, faster and brighter as the reach ends.
+            const n = Math.ceil(dt * 160);
+            for (let k = 0; k < n; k++) {
+              const off = new THREE.Vector3(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(0.35 + Math.random() * 0.3);
+              const v = off.clone().multiplyScalar(-1 / 0.18).add(off.clone().cross(up).multiplyScalar(4));
+              fx.spawn(c.palm.clone().add(off), v, 0.18, 0.05, -0.1, tint.clone().multiplyScalar(1.6), 0, 0);
+            }
+            fx.spawn(c.palm, new THREE.Vector3(), Math.max(0.03, dt * 1.5), 0.12 + 0.25 * gather, 0, core.clone().multiplyScalar(1.5 + 3 * gather), 0);
+          }
+          if (!a.fired && tc >= 0) {
+            a.fired = true;
+            if (near) {
+              const dirTo = a.target ? a.target.clone().sub(c.palm).normalize() : c.head.clone();
+              fx.spawn(c.palm, new THREE.Vector3(), 0.16, 0.5 * lookNum(L, 'releaseFlash'), 3, core.clone().multiplyScalar(4), 0);
+              for (let k = 0; k < lookNum(L, 'releaseMotes'); k++)
+                fx.spawn(c.palm, dirTo.clone().multiplyScalar(3 + Math.random() * 5).add(new THREE.Vector3(rnd(1.5), rnd(1.5), rnd(1.5))), 0.3 + Math.random() * 0.3, 0.04, 0.05, tint.clone().multiplyScalar(2), 3, 0);
+              // A ring of light thrown off the hand, facing the throw.
+              const e1 = new THREE.Vector3().crossVectors(dirTo, up).normalize(), e2 = new THREE.Vector3().crossVectors(e1, dirTo);
+              for (let k = 0; k < 28; k++) {
+                const ang = (k / 28) * Math.PI * 2;
+                fx.spawn(c.palm, e1.clone().multiplyScalar(Math.cos(ang) * 3.5).addScaledVector(e2, Math.sin(ang) * 3.5).addScaledVector(dirTo, 1.5), 0.22, 0.07, -0.1, tint.clone().multiplyScalar(2.5), 6, 0);
+              }
+            }
+          }
+        } else if (a.name === 'cast-small') {
           const gather = smooth(0.1, cue, a.t), after = Math.exp(-Math.max(0, tc) / 0.5);
           glow = 0.4 + 2.2 * gather * (tc < 0 ? 1 : after) + 1.5 * Math.exp(-((tc / 0.08) ** 2));
           light = 1 + 9 * gather * (tc < 0 ? 1 : after) + 8 * Math.exp(-((tc / 0.1) ** 2));
@@ -1042,3 +1088,14 @@ export class CallerView {
 }
 
 void clamp; void min; void vec4;
+
+// ---------------------------------------------------------------- Spirit Bolt's cast (Elliott 2026-12-17)
+/** Seconds: her reach peaks and the bolts leave her hand (the rules' cast: 2 ticks); the jab's peak in the punch
+ *  clip; and how long the act lasts before she comes back to her stance. */
+const BOLT_CUE = 0.2;
+const BOLT_REACH = 0.27;
+const BOLT_ACT = 0.6;
+/** Whether she is casting a Spirit Bolt (the swift free-hand cast). */
+function boltCast(c: Caller): boolean {
+  return c.act?.name === 'cast-small' && c.act.spell === SPELL_BOLT;
+}

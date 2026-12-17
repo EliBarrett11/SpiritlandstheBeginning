@@ -9,50 +9,53 @@ import { SPELL_BOLT } from '../sim/spells';
 
 export type LookValues = Record<string, number | string>;
 
-/** Spirit Bolt: a ball of spirit fire thrown from the staff on a low arc, bursting where it lands. The live look
- *  (what players see); the proposed look under review is BOLT_DRAFT. */
+/** Spirit Bolt (Elliott 2026-12-17): three cyan bolts leave her free hand, weave round each other on a low arc with
+ *  line-shaped trails, and crash down together (drawn by src/render/boltFx.ts). */
 export const BOLT_LOOK: LookValues = {
-  // Release, at her staff's crystal.
-  releaseMotes: 30, // motes thrown toward the target
-  releaseFlash: 1.2, // flash at the crystal (0 = none)
+  // Release, at her free hand.
+  releaseMotes: 40, // motes thrown toward the target
+  releaseFlash: 1.5, // flash at the hand
+  // Colours.
+  coreColour: '#effffd', // white-hot heads and ribbon cores
+  trailColour: '#2fe8ff', // the cyan of the bolts, trails, sparks, shockwave and light
+  deepColour: '#0b6cff', // the trails' tails cool to this
   // Flight.
-  coreColour: '#e6fff9', // the white-hot middle
-  coreSize: 0.45, // m
-  coreGlow: 3, // brightness
-  haloColour: '#33ffdb', // the soft glow round it
-  haloSize: 1.4, // m
-  haloGlow: 0.6,
-  trailColour: '#33ffdb', // trail, burst, ring and light colour
-  trailRate: 160, // motes a second
-  trailLife: 0.5, // s (trail length)
-  trailSize: 0.13, // m
-  trailSpread: 0.8, // m/s of drift
-  trailGlow: 1.5,
-  sparkRate: 25, // falling sparks a second
-  arc: 0.18, // arc height as a share of the distance
-  arcMax: 6, // m, highest arc
-  light: 30, // light it casts on the ground
-  lightRange: 10, // m
+  strands: 3, // bolts
+  weaveTurns: 2.2, // turns round each other in a flight
+  weaveRadius: 0.55, // m, widest apart (mid-flight)
+  arc: 0.22, // arc height as a share of the distance
+  arcMax: 7, // m, highest arc
+  headSize: 0.45, // m
+  headGlow: 4,
+  haloSize: 1.1, // m
+  haloGlow: 1,
+  ribbonWidth: 0.45, // m, each trail's glow
+  coreWidth: 0.09, // m, each trail's white-hot line
+  trailLife: 0.28, // s, trail length
+  trailGlow: 1.6,
+  sparkRate: 60, // sparks a second per bolt
+  light: 40, // light it casts while flying
+  lightRange: 12, // m
   // Impact.
-  flashSize: 3, // m
-  flashGlow: 5,
-  burst: 40, // motes
-  burstSpeed: 5, // m/s
-  ring: 90, // motes racing out along the ground
-  ringSpeed: 1.4, // x the blast radius a second
-  ringGlow: 2.2,
-  dust: 6, // puffs
-  dustSize: 0.7, // m
-  impactLight: 18,
-  impactTime: 1.2, // s the impact light fades over
+  flashSize: 4, // m
+  flashGlow: 8,
+  burst: 120, // spirit sparks
+  burstSpeed: 9, // m/s
+  embers: 80, // embers skidding over the ground
+  dust: 10, // puffs
+  dustSize: 1.1, // m
+  shockRadius: 1.8, // x the blast radius
+  shockTime: 0.45, // s
+  shockGlow: 3.5,
+  scorchTime: 2.5, // s the scorch glows
+  scorchGlow: 1.2,
+  impactLight: 45,
+  impactTime: 0.9, // s the impact light fades over
+  shake: 0.35, // m, the camera's thump (near)
 };
 
-/** Spirit Bolt's proposed look, shown only in the Spell Workshop until Elliott approves it (then it becomes BOLT_LOOK):
- *  a white-hot core in a soft halo, a release flash at the staff and falling sparks. */
-export const BOLT_DRAFT: LookValues = { ...BOLT_LOOK, releaseFlash: 1.2, coreSize: 0.45, haloSize: 1.4, trailRate: 160, trailSize: 0.13, sparkRate: 25 };
-
 /** Spell id -> its proposed look (Spell Workshop only). */
-export const SPELL_DRAFTS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_DRAFT };
+export const SPELL_DRAFTS: Record<number, LookValues> = {};
 
 /** Spell id -> its look table (Spirit Bolt only so far; the rest join one at a time). */
 export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK };

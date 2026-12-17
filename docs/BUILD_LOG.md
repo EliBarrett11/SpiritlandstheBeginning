@@ -3,6 +3,33 @@
 Newest entry at the top.
 
 ---
+## Step 26: Spirit Bolt to Elliott's brief (2026-12-17, cloud)
+
+**Built** (Elliott's brief: a swift, aggressive free-hand cast; the bolt leaves her hand; quick to cast, fly and land but powerful and magical, AAA-cinematic; three cyan bolts that arc and weave round each other with line-shaped trails; all three land together with a magical burst, loads of particles and a thumping crash; the weak thrown far, everyone some distance by strength; a good hit kills a Kin)
+- **Her cast**: a quick left-hand jab (the punch clip's jab, reaching out in 0.2 s and held a moment); spirit light spirals into her palm as she reaches, then a flash, a spray of motes and a ring of light leave the hand. The staff hand stays still.
+- **The bolts** (`src/render/boltFx.ts`): three bolts leave her palm, arc to the target weaving round each other (2.2 turns, widest mid-flight, together at both ends), each with a white-hot head in a cyan halo and a ribbon trail (a wide cyan glow cooling to deep blue, a thin white-hot core line), shedding sparks; their own moving light.
+- **The landing**: all three meet at once: a white flash and cyan bloom, a column of light, 120 spirit sparks bursting and falling, 80 embers skidding over the ground, dust thrown up, a shockwave ring racing out over the ground, a ragged glowing scorch that cools over 2.5 s, a flash of light on everything near, and a camera thump (full within 15 m, none past 60 m).
+- **Rules**: cast 2 ticks (was 8), flight 45 m/s (was 60, so the weave can be seen), damage 66 at the middle (a Kin has 60: a square hit kills), radius 3.2 m, throw 10 m x a Kin's health / theirs (Kin-weak units fly far, a Shieldbearer about 3.7 m, the Spiritcaller 2 m).
+- **Look numbers** all in `BOLT_LOOK` (`src/render/spellLooks.ts`); her cast in `src/render/caller.ts` (boltCast, BOLT_CUE/REACH/ACT).
+- **Spell Workshop**: she stands 25 m from the target (out of the enemy Emberthrowers' reach, they were throwing at her), the camera is set back side-on to see the whole throw, the landing is found even when the cast is over between two frames, and she is kept out of fights after the cast.
+
+**Tests**: npm test: all files pass except the three rules-tick timing tests (tick10a/10b/12a), which fail on this shared cloud CPU at the 4 ms PC limit as in earlier cloud steps (they pass with CI=1). New test/spiritBolt.test.ts (quick cast and landing, a Kin hit square dies, the weak thrown farther). Loaded `?spellshop=1` on the software GPU: no errors; slowed frames show the three weaving trails leaving her hand and the landing throwing the squad. Not perf-checked: please press F3 in the workshop on your PC.
+
+**Notes for Elliott**
+- Review it at https://elibarrett11.github.io/SpiritlandstheBeginning/?spellshop=1 (Slow shows the weave best). Tell me what to change.
+- The spirit particles' pool grew from 900 to 2000 for the landing's sparks.
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 45 |
+| Tests/checks | 25 |
+| Fixing | 15 |
+| Total | 100 |
+
+Wasted time: the workshop's landing check missed casts that started and ended between two slow frames (the new 0.2 s cast); found with a per-tick log.
+
+---
 ## Step 25b: the Combat Arena's proposed rules follow Elliott's 12 answers (2026-12-17, cloud)
 
 **Built** (Elliott's answers on the combat design page; still the arena's "Proposed rules" only, the real game is unchanged)
