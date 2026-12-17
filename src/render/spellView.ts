@@ -15,10 +15,11 @@ import { BoltFx, type BoltNow } from './boltFx';
 import { SpearFx, type SpearCast } from './spearFx';
 import { EmberFx, type EmberCast, type EmberClump, type EmberStorm } from './emberFx';
 import { CallFx, type CallOrb, type Called } from './callFx';
+import { WindFx, type WindNow } from './windFx';
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
-import { ALIVE, DOWN, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, type Unit } from '../sim/units';
+import { ALIVE, DOWN, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, Units, type Unit } from '../sim/units';
 import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
@@ -120,6 +121,8 @@ export class SpellView {
     this.bolts.group.add(this.spear.group);
     this.embers = new EmberFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.embers.group);
+    this.wind = new WindFx(d.fire, d.ground);
+    this.bolts.group.add(this.wind.group);
     this.call = new CallFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.call.radiusCm / 100);
     const sp = d.world.units.spells.spears;
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
@@ -362,6 +365,8 @@ export class SpellView {
   private spearSeen = 0;
   /** Ember Rain's look (src/render/emberFx.ts; drawn inside bolts.group). */
   readonly embers: EmberFx;
+  /** Whirlwind's look (src/render/windFx.ts; drawn inside bolts.group). */
+  readonly wind: WindFx;
   /** Call of Kin's look (src/render/callFx.ts; particles and light only). */
   readonly call: CallFx;
   private readonly orbFrom = new Map<number, THREE.Vector3>();
@@ -456,22 +461,17 @@ export class SpellView {
         fire.puffs(at, 1, 0.3, 0.05, 0.5, SWARM0, SWARM1, 0.1, 0.4);
       }
     }
-    // Whirlwinds: dust and torn leaves rising round a column that leans with its travel.
-    for (const w of U.winds) {
-      const c = this.dirAt(w.p, this._m).clone();
-      const up = c.clone().normalize();
-      const n = Math.min(14, Math.ceil(dt * 160));
-      const t1 = new THREE.Vector3(0, 1, 0).cross(up).normalize();
-      if (t1.lengthSq() < 0.5) t1.set(1, 0, 0).cross(up).normalize();
-      const t2 = up.clone().cross(t1);
-      for (let i = 0; i < n; i++) {
-        const h = Math.random() * 9;
-        const rad = 0.5 + h * 0.32;
-        const a = Math.random() * Math.PI * 2;
-        const at = c.clone().addScaledVector(t1, Math.cos(a) * rad).addScaledVector(t2, Math.sin(a) * rad).addScaledVector(up, h);
-        fire.puffs(at, 1, 0.4, 0.35 + h * 0.06, 0.9, DUST0, DUST1, 1.2, 1.6);
-      }
-    }
+    // Whirlwinds (step 29): drawn by WindFx (the funnel, its cloud, dust ring and debris).
+    const tw: WindNow[] = U.winds.map((w) => ({
+      id: w.id,
+      at: this.dirAt(w.p, new THREE.Vector3()),
+      dir: new THREE.Vector3(w.dir[0], w.dir[1], w.dir[2]).normalize(),
+      s: Units.windStrength(w, tick) / 1000,
+      t: (tick + alpha - w.t0) / 10,
+      left: (w.until - tick - alpha) / 10,
+      form: MAGIC.wind.formTicks / 10,
+    }));
+    this.wind.update(dt * this.fxRate, tw);
   }
 
   /** Step 14e: the mire bubbles now and then (a few low dark puffs a second over the live mud). */

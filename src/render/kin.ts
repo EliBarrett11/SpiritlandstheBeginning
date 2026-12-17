@@ -719,6 +719,8 @@ interface Person {
   ragFeet: THREE.Vector3;
   ragAcc: number;
   wantRag: boolean;
+  /** Step 29: flung by a Whirlwind: seconds in the air (0: an ordinary knock). */
+  windFly: number;
   /** Getting up: clip, seconds into it; the turn and shift that line it up with the ragdoll (eased away). */
   gu: { name: string; t: number; yaw: number; off: V3; set: boolean } | null;
   /** The clip row held when a get-up hands over to standing. */
@@ -1444,7 +1446,7 @@ export class KinView {
       prop: 0, logKind: 0, buck: false, carryVis: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
       act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, joltDir: new THREE.Vector3(), inFight: false, ov: null,
       wading: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
-      rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), ragAcc: 0, wantRag: false, gu: null, holdRow: 0,
+      rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), ragAcc: 0, wantRag: false, windFly: 0, gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null,
       lift: 0, floating: false, floatM: 0, sink: 0, fadeMul: 1, eve: 0, eveStance: null, eveFade: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
       inside: false, uSneak: false, warSt: null, dummyHit: -1, converted: -2, work: 0, danceA: 0, item: null,
@@ -1655,7 +1657,9 @@ export class KinView {
         // Thrown the way it faces: falls on its front.
         p.knockFront = p.land.clone().sub(p.from).dot(p.h1) > 0;
         // Step 11a: a fight's knock-down plays the approved roll(s) (no ragdoll); the debug blast keeps the ragdoll.
-        p.wantRag = u.knock === 0;
+        // Step 29: a Whirlwind's throw is a ragdoll too: lifted high, tumbling, flung.
+        p.wantRag = u.knock === 0 || u.knock === 3;
+        p.windFly = u.knock === 3 ? u.flyN / 10 : 0;
         p.ov = null;
         p.gu = null;
       } else if (u.state === DROWNED) {
@@ -2239,8 +2243,9 @@ export class KinView {
     const fall = p.killed ? (p.knockFront ? 'die-b' : 'die-a') : p.knockFront ? 'knock-front' : 'knock-back';
     const lying = this.row(fall, p.fallT, false);
     if (p.ust === FLYING && !p.rag) {
-      const k = Math.min(1, p.fallT / 0.8);
-      p.lift = 3.2 * k * (1 - k);
+      const T = p.windFly || 0.8;
+      const k = Math.min(1, p.fallT / T);
+      p.lift = (p.windFly ? 4.9 * T * T : 3.2) * k * (1 - k);
     }
     if (p.ust === DEAD) p.fadeMul = Math.min(1, p.secLeft / 2.5);
     // Getting up: timed to end as the rules stand the unit up.
@@ -2308,10 +2313,12 @@ export class KinView {
         p.ragFeet.copy(p.feet);
         const qi = p.ragQ.clone().invert();
         // The throw's speed (it lands in 0.8 s), up to make the arc, and a tumble the way it is thrown.
-        const vel = p.land.clone().sub(p.from).multiplyScalar(R / 0.8).applyQuaternion(qi);
+        const T = p.windFly || 0.8;
+        const vel = p.land.clone().sub(p.from).multiplyScalar(R / T).applyQuaternion(qi);
         vel.y = 0;
         const dir = vel.clone().normalize();
-        p.rag = startRagdoll(this.skel, this.anim.heads[p.look.body], pos, [vel.x, 3.9, vel.z], 2.5, [dir.x, dir.y, dir.z]);
+        // A Whirlwind's throw goes up high (lands in its flight time) and tumbles hard.
+        p.rag = startRagdoll(this.skel, this.anim.heads[p.look.body], pos, [vel.x, p.windFly ? 4.9 * T : 3.9, vel.z], p.windFly ? 7 : 2.5, [dir.x, dir.y, dir.z]);
         p.ragAcc = 0;
       }
     }

@@ -18,11 +18,11 @@ export const PEOPLE_CLIPS = [
   // U10 (merged in by tools/people.mjs, woman only): the new Spiritcaller's boss stance and her run-pace strut.
   'spirit-boss', 'spirit-strut',
   // Step 27c (tools/spells in the people repo, woman only): each spell's own cast. Ember Rain: the staff whirl and slam.
-  'spirit-ember', 'spirit-call',
+  'spirit-ember', 'spirit-call', 'spirit-wind',
 ] as const;
 export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
 /** Clips only the woman's file has (the Spiritcaller is always a woman). */
-export const WOMAN_ONLY_CLIPS: ReadonlySet<string> = new Set(['spirit-boss', 'spirit-strut', 'spirit-ember', 'spirit-call']);
+export const WOMAN_ONLY_CLIPS: ReadonlySet<string> = new Set(['spirit-boss', 'spirit-strut', 'spirit-ember', 'spirit-call', 'spirit-wind']);
 
 /** Roles drawn by the new people (the Wanderer keeps its old model; the Spiritcaller is drawn by caller.ts). */
 export const PEOPLE_ROLES: readonly number[] = [ROLE_KIN, ROLE_SHIELD, ROLE_EMBER, ROLE_SINGER, ROLE_SHADE];
@@ -206,6 +206,8 @@ export function spiritClip(s: SpiritState, tribe = 2): PeopleClip {
   if (s.act === 'cast-ember') return 'spirit-ember';
   // Call of Kin (step 28): arms wide, drawn to her chest, the free hand opened forward.
   if (s.act === 'cast-call') return 'spirit-call';
+  // Whirlwind (step 29): staff planted, a spin, the free arm flung at the target.
+  if (s.act === 'cast-wind') return 'spirit-wind';
   if (s.act) return 'point';
   return v2 ? 'spirit-boss' : 'spirit-stand';
 }

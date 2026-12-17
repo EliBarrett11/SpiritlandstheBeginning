@@ -5,7 +5,7 @@
  * Flight, Impact). Graphics only: never read by the rules.
  */
 import * as THREE from 'three/webgpu';
-import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_SPEAR } from '../sim/spells';
+import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_SPEAR, SPELL_WIND } from '../sim/spells';
 
 export type LookValues = Record<string, number | string>;
 
@@ -174,10 +174,34 @@ export const CALL_LOOK: LookValues = {
   turnFlash: 0.9, // the flash as each one turns (m)
 };
 
+/** Whirlwind (step 29): her spin's wind and dust; the tornado's funnel, cloud, dust ring and debris. */
+export const WIND_LOOK: LookValues = {
+  // Colours.
+  dustColour: '#9c8a72', // dust: the funnel's bands, the ground ring
+  darkColour: '#5a4c3c', // the dense dusty core
+  cloudColour: '#8a8d92', // the churning grey cloud
+  debrisColour: '#3a2e22', // dirt, sticks
+  strawColour: '#a88a4e', // grass and thatch
+  streakColour: '#d8dde0', // wind streaks round her as she spins
+  // Cast.
+  castStreaks: 260, // wind streaks a second round her while she spins
+  castDust: 30, // dust puffs a second at her feet
+  // The tornado.
+  height: 26, // m, at full strength (shrinks to 70%)
+  baseRadius: 2.4, // m: the funnel's scale (the core's foot is 0.8 of it: about 4 m across at full strength)
+  lean: 4, // m the top leads its travel
+  spin: 2.2, // how fast the streaks go round
+  rise: 0.9, // how fast they climb
+  cloudRate: 22, // cloud puffs a second overhead
+  dustRate: 160, // dust a second in the ring round its foot
+  debrisRate: 140, // bits of debris a second
+  endTime: 2.2, // s to lift off and fade
+};
+
 export const SPELL_DRAFTS: Record<number, LookValues> = {};
 
 /** Spell id -> its look table (Spirit Bolt, Sky Spear, Ember Rain; the rest join one at a time). */
-export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK };
+export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK };
 
 const colours = new Map<string, THREE.Color>();
 /** A colour value as a (cached) THREE.Color. */

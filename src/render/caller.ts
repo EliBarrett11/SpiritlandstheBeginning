@@ -11,7 +11,7 @@ import { mixPoses } from './kinRagdoll';
 import type { KinAssets } from './kin';
 import { ALIVE, DEAD, DOWN, DROWNED, FLYING, type Unit } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
-import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_SPEAR } from '../sim/spells';
+import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_SPEAR, SPELL_WIND } from '../sim/spells';
 import { SPIRIT_SCALE, type PeopleItem, type PeopleView } from './people';
 import { GAITS, clipSeconds, frameAt, spiritClip, type PeopleClip } from './peopleClips';
 import type { SpiritStaffs } from './staff';
@@ -489,7 +489,7 @@ export class CallerView {
       if (this.hidden.has(c.id)) continue;
       const st = c.ust === DEAD ? 'dead' : c.ust === DROWNED ? 'drowned' : c.ust !== ALIVE ? 'down' : 'alive';
       const tribe = this.tribeOf.get(c.id) ?? c.tribe;
-      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : emberCast(c) ? 'cast-ember' : callCast(c) ? 'cast-call' : c.act?.name ?? null }, tribe);
+      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : emberCast(c) ? 'cast-ember' : callCast(c) ? 'cast-call' : windCast(c) ? 'cast-wind' : c.act?.name ?? null }, tribe);
       if (clip !== c.pc) {
         c.prev = { clip: c.pc, t: c.ph, hold: c.pHold };
         c.prevW = 1;
@@ -505,7 +505,7 @@ export class CallerView {
       else if (clip === 'punch') { c.ph = Math.min(BOLT_REACH, (c.act ? c.act.t : 1) * (BOLT_REACH / BOLT_CUE)); c.pHold = true; }
       // Sky Spear: the overhead lift, fast: both hands (and the staff) thrust up to the sky and held there.
       // Ember Rain (27c): her own clip, played as the act runs (the slam lands on EMBER_CUE).
-      else if (clip === 'spirit-ember' || clip === 'spirit-call') { c.ph = c.act ? c.act.t : 9; c.pHold = true; }
+      else if (clip === 'spirit-ember' || clip === 'spirit-call' || clip === 'spirit-wind') { c.ph = c.act ? c.act.t : 9; c.pHold = true; }
       else if (clip === 'lift') { c.ph = SPEAR_FROM + Math.min(SPEAR_UP, (c.act ? c.act.t : 1) * SPEAR_RATE); c.pHold = true; }
       else if (clip === 'pray') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = false; }
       else { c.ph = c.idleT; c.pHold = false; }
@@ -517,7 +517,8 @@ export class CallerView {
       const [a0, a1, fa] = frameAt(F.clips[A.clip], A.t, A.hold);
       const [b0, b1, fb] = frameAt(C, c.ph, c.pHold);
       const slot = V.slot('woman', S.start[A.clip] + a0, S.start[A.clip] + a1, fa, S.start[clip] + b0, S.start[clip] + b1, fb, w);
-      const q = this.basisQuat(c);
+      // Whirlwind (step 29): she spins once on the spot (the clip holds her arms out for it).
+      const q = this.basisQuat(c, windCast(c) && c.act ? windSpin(c.act.t) : 0);
       const lead = w >= 0.5 ? clip : A.clip, leadF = w >= 0.5 ? b0 : a0;
       const dist = cam ? c.feet.distanceTo(cam.position) : 0;
       const seen = !cam || this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(c.feet).addScaledVector(c.dir, 1.1), 1.8));
@@ -536,7 +537,7 @@ export class CallerView {
         const glow = c.ust === DEAD || c.ust === DROWNED || !seen || dist > 90 ? 0 : (0.16 + 0.015 * Math.sin(tt * 2.1)) * (1 + 0.35 * Math.max(0, c.glow - 0.4)) * c.fade;
         staffs.add(held, glow, c.crystal, tribe);
       } else c.crystal.copy(c.feet).addScaledVector(c.dir, 1.9);
-      if ((boltCast(c) || callCast(c)) && !V.palm({ sex: 'woman', feet: c.feet, q, scale: SPIRIT_SCALE, clip: lead, frame: leadF }, 'l', c.palm))
+      if ((boltCast(c) || callCast(c) || windCast(c)) && !V.palm({ sex: 'woman', feet: c.feet, q, scale: SPIRIT_SCALE, clip: lead, frame: leadF }, 'l', c.palm))
         c.palm.copy(c.feet).addScaledVector(c.dir, 1.4).addScaledVector(c.head, 0.5);
     }
     staffs.end();
@@ -765,7 +766,7 @@ export class CallerView {
     if (c.act) {
       c.act.t += dt;
       const clip = this.clip[c.act.name];
-      const dur = boltCast(c) ? BOLT_ACT : spearCast(c) ? SPEAR_ACT : emberCast(c) ? EMBER_ACT : callCast(c) ? CALL_ACT : clip.frames / this.manifest.fps;
+      const dur = boltCast(c) ? BOLT_ACT : spearCast(c) ? SPEAR_ACT : emberCast(c) ? EMBER_ACT : callCast(c) ? CALL_ACT : windCast(c) ? WIND_ACT : clip.frames / this.manifest.fps;
       if (!c.act.loop && c.act.t >= dur) { this.crossFrom(c); c.act = null; }
     }
     // Moving cancels an action (but not a fall).
@@ -808,6 +809,8 @@ export class CallerView {
       else if (a.name === 'cast-small') lift = 0.35 * smooth(0.2, cue, a.t) * (1 - smooth(cue + 0.3, cue + 1.2, a.t));
       else if (a.name === 'channel') lift = 0.4 + 0.08 * Math.sin(a.t * 3);
       else if (a.name === 'appear') lift = 1 - smooth(0.3, 2.0, a.t);
+      // Whirlwind: her hair, panels and feathers flare out as she spins.
+      if (windCast(c)) lift = Math.max(lift, 1.3 * smooth(WIND_SPIN[0], WIND_SPIN[0] + 0.15, a.t) * (1 - smooth(WIND_SPIN[1], WIND_SPIN[1] + 0.3, a.t)));
     }
     c.lift += (lift - c.lift) * Math.min(1, dt * 6);
   }
@@ -942,7 +945,7 @@ export class CallerView {
       up.copy(c.dir);
       const near = c.feet.distanceTo(cam) < 120;
       if (a) {
-        const cue = boltCast(c) ? BOLT_CUE : spearCast(c) ? SPEAR_CUE : emberCast(c) ? EMBER_CUE : callCast(c) ? CALL_CUE : this.clip[a.name].cue ?? 0;
+        const cue = boltCast(c) ? BOLT_CUE : spearCast(c) ? SPEAR_CUE : emberCast(c) ? EMBER_CUE : callCast(c) ? CALL_CUE : windCast(c) ? WIND_CUE : this.clip[a.name].cue ?? 0;
         const tc = a.t - cue;
         if (boltCast(c)) {
           // Spirit Bolt: spirit light gathers in her free hand as she reaches out, then a flash leaves it.
@@ -1019,6 +1022,33 @@ export class CallerView {
                 fx.spawn(foot, out.multiplyScalar(5 + Math.random() * 2).addScaledVector(up, 0.6), 0.6, 0.08, 0.1, (Math.random() < 0.3 ? hot : flame).clone().multiplyScalar(2), 2.5, -2);
               }
               for (let k = 0; k < 30; k++) fx.spawn(c.crystal, new THREE.Vector3(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(3).addScaledVector(up, 3), 0.6 + Math.random() * 0.4, 0.04, -0.03, flame.clone().multiplyScalar(2.5), 1, -6);
+            }
+          }
+        } else if (windCast(c)) {
+          // Whirlwind: dust lifts at her feet and wind streaks curl round her as she spins; a gust leaves her hand.
+          const L = SPELL_LOOKS[SPELL_WIND];
+          const dust = lookColour(L.dustColour), streak = lookColour(L.streakColour);
+          const spinning = smooth(WIND_SPIN[0] - 0.1, WIND_SPIN[0] + 0.1, a.t) * (1 - smooth(WIND_SPIN[1], WIND_SPIN[1] + 0.25, a.t));
+          glow = 0.4 + 0.6 * spinning;
+          light = 1 + 2 * spinning;
+          if (near) {
+            const lf = new THREE.Vector3().crossVectors(up, c.head).normalize();
+            const n = Math.ceil(dt * lookNum(L, 'castStreaks') * spinning);
+            for (let k = 0; k < n; k++) {
+              const ang = Math.random() * Math.PI * 2, rr = 0.6 + Math.random() * 0.7, h = 0.1 + Math.random() * 1.6;
+              const out = lf.clone().multiplyScalar(Math.cos(ang)).addScaledVector(c.head, Math.sin(ang));
+              const tan = lf.clone().multiplyScalar(-Math.sin(ang)).addScaledVector(c.head, Math.cos(ang));
+              fx.spawn(c.feet.clone().addScaledVector(out, rr).addScaledVector(up, h), tan.multiplyScalar(5 + Math.random() * 3).addScaledVector(up, 0.6), 0.35, 0.03, 0.05, streak.clone().multiplyScalar(0.9), 1.5, 0);
+            }
+            if (Math.random() < dt * lookNum(L, 'castDust') * spinning) {
+              const ang = Math.random() * Math.PI * 2;
+              const out = lf.clone().multiplyScalar(Math.cos(ang)).addScaledVector(c.head, Math.sin(ang));
+              fx.spawn(c.feet.clone().addScaledVector(out, 0.5).addScaledVector(up, 0.1), out.multiplyScalar(1.5).addScaledVector(up, 0.5), 1.2, 0.3, 0.6, dust.clone(), 1.2, 0.2);
+            }
+            if (!a.fired && tc >= 0) {
+              a.fired = true;
+              const dirTo = a.target ? a.target.clone().sub(c.palm).normalize() : c.head.clone();
+              for (let k = 0; k < 40; k++) fx.spawn(c.palm.clone(), dirTo.clone().multiplyScalar(8 + Math.random() * 6).add(new THREE.Vector3(rnd(1.5), rnd(1.5), rnd(1.5))), 0.45, 0.03, 0.1, streak.clone(), 2, 0);
             }
           }
         } else if (callCast(c)) {
@@ -1244,6 +1274,17 @@ function spearCast(c: Caller): boolean {
  *  drawn to her chest, the free hand opened forward at CALL_CUE (the rules' orb leaves on the 12th tick). */
 const CALL_CUE = 1.15;
 const CALL_ACT = 1.7;
+/** Whirlwind's cast (step 29): her own clip 'spirit-wind' (tools/spells/wind.mjs): staff planted, one spin on the spot
+ *  (turned here, WIND_SPIN s), the free arm coiled and flung at the target at WIND_CUE. */
+const WIND_SPIN: readonly [number, number] = [0.15, 0.75];
+const WIND_CUE = 1.0;
+const WIND_ACT = 1.4;
+function windSpin(t: number): number {
+  return Math.PI * 2 * smooth(WIND_SPIN[0], WIND_SPIN[1], t);
+}
+function windCast(c: Caller): boolean {
+  return c.act?.name === 'cast-big' && c.act.spell === SPELL_WIND;
+}
 function callCast(c: Caller): boolean {
   return c.act?.name === 'cast-small' && c.act.spell === SPELL_CALL;
 }

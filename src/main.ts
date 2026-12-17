@@ -1388,7 +1388,7 @@ async function boot(): Promise<void> {
         }
         return out;
       },
-      magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length, spear: spellView.spear.counts, embers: spellView.embers.counts, call: spellView.call.counts }),
+      magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length, spear: spellView.spear.counts, embers: spellView.embers.counts, call: spellView.call.counts, wind: spellView.wind.counts }),
       select: (v = 0) => {
         kin.selected.clear();
         const id = world.units.list.find((u) => u.type === CALLER && u.village === v)?.id;

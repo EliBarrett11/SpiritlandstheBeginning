@@ -632,6 +632,8 @@ export interface Unit {
   downN: number;
   knock: number;
   fallCm: number;
+  /** Step 29: damage taken on landing from a Whirlwind's throw (0 none). */
+  throwDmg: number;
   /** Died thrown back (on its back), else forward. */
   deathBack: boolean;
   /** Where an automatic fight began: the unit gives up the chase past COMBAT.leashCm from here. */
@@ -766,6 +768,13 @@ interface TalkGroup {
   /** Ring orientation, 6 degree steps (turned to fit where the members stand when it changes size). */
   rot: number;
 }
+
+/** Step 29: a Whirlwind: where it is (p) and the way it heads now (dir); the cast's way (base, carried along) and its
+ * side; how far it has strayed sideways from the cast's line (units); its wobble (ang, -4..4 of 10 degrees). */
+export interface Wind { id: number; village: number; p: V; dir: V; base: V; o: V; side0: V; ang: number; t0: number; until: number }
+
+/** cos and sin x 1000 of -40..40 degrees in 10 degree steps (index ang + 4). */
+const WOBBLE: readonly (readonly [number, number])[] = [[766, -643], [866, -500], [940, -342], [985, -174], [1000, 0], [985, 174], [940, 342], [866, 500], [766, 643]];
 
 // ---------------------------------------------------------------- small integer vector helpers
 type V = [number, number, number];
@@ -1297,7 +1306,7 @@ export class Units {
   /** Swarms: over `at` until tick `until`. */
   readonly swarms: { id: number; village: number; at: V; t0: number; until: number }[] = [];
   /** Whirlwinds: at `p`, moving along `dir` (a tangent, length Q) until tick `until`. */
-  readonly winds: { id: number; village: number; p: V; dir: V; t0: number; until: number }[] = [];
+  readonly winds: Wind[] = [];
   private magicId = 1;
 
   /** A cast of one of the three lands. */
@@ -1318,7 +1327,8 @@ export class Units {
     } else if (u.spell === SPELL_WIND) {
       let dir = scaleTo(tangent([at[0] - u.p[0], at[1] - u.p[1], at[2] - u.p[2]], at), Q);
       if (!len(dir)) dir = scaleTo(tangent([u.h[0], u.h[1], u.h[2]], at), Q);
-      this.winds.push({ id, village: u.village, p: at, dir, t0: this.tickNo, until: this.tickNo + MAGIC.wind.ticks });
+      const side = scaleTo(crossR(at, dir), Q);
+      this.winds.push({ id, village: u.village, p: at, dir: [dir[0], dir[1], dir[2]], base: dir, o: [at[0], at[1], at[2]], side0: side, ang: 0, t0: this.tickNo, until: this.tickNo + MAGIC.wind.ticks });
     }
   }
 
@@ -1378,26 +1388,82 @@ export class Units {
         this.winds.splice(k--, 1);
         continue;
       }
-      const step = unitsFromCm(MAGIC.wind.speedCm);
-      const np = onSphere([w.p[0] + Math.trunc((w.dir[0] * step) / Q), w.p[1] + Math.trunc((w.dir[1] * step) / Q), w.p[2] + Math.trunc((w.dir[2] * step) / Q)]);
-      // Keep its heading a tangent where it is now.
-      const nd = scaleTo(tangent(w.dir, np), Q);
-      w.p[0] = np[0]; w.p[1] = np[1]; w.p[2] = np[2];
-      if (len(nd)) { w.dir[0] = nd[0]; w.dir[1] = nd[1]; w.dir[2] = nd[2]; }
-      if ((T - w.t0) % MAGIC.wind.every !== 0) continue;
-      const R = unitsFromCm(MAGIC.wind.radiusCm);
-      for (const u of this.peopleNear(w.p, R)) {
-        if (u.state === FLYING) continue;
-        this.hurtUnit(u, MAGIC.wind.dmg, null, w.p);
-        if (u.state === ALIVE || u.state === DOWN) this.knock(u, w.p, unitsFromCm(MAGIC.wind.throwCm));
-      }
-      const pt = this.graph.nearest(w.p, this.graph.locate(w.p));
-      const Wd = this.woods;
-      Wd.forNear(pt, w.p, R, (t) => {
-        if (Wd.state[t] !== T_GONE && !Wd.uprooted[t]) this.uprootTree(t, w.p, false);
-      });
-      if ((T - w.t0) % (MAGIC.wind.every * 5) === 0) for (const b of this.buildingsNear(w.p, R + unitsFromCm(250))) this.hurtBuilding(b, MAGIC.wind.buildingDmg);
+      this.windTick(w, T);
     }
+  }
+
+  /** Step 29 (Elliott): a Whirlwind's strength (per mille): full at the start, weakening to fadeTo at its end. */
+  static windStrength(w: { t0: number; until: number }, T: number): number {
+    const M = MAGIC.wind;
+    const t0 = w.t0 + M.formTicks;
+    return 1000 - Math.trunc(((1000 - M.fadeTo) * Math.max(0, T - t0)) / Math.max(1, w.until - t0));
+  }
+
+  /**
+   * Step 29: a Whirlwind's tick. It goes on the way it was cast, wobbling (a random walk of 10 degree turns every
+   * turnEvery ticks, never more than 40 degrees off: never back) and pulled back toward the cast's line when it strays
+   * more than strayCm to a side. It weakens as it goes: smaller, slower to throw, gentler on buildings. People near it
+   * are drawn in; anyone it reaches is lifted and flung 8-15 m (less as it weakens) in a random way, hurt on landing
+   * (more off a cliff; deep water drowns). Trees in it are torn out; buildings it passes are battered.
+   */
+  private windTick(w: Wind, T: number): void {
+    const M = MAGIC.wind;
+    // It forms first (the funnel comes down): nothing moves or is touched yet.
+    if (T - w.t0 < M.formTicks) return;
+    const age = T - w.t0 - M.formTicks, s = Units.windStrength(w, T);
+    if (age > 0 && age % M.turnEvery === 0) {
+      w.ang += ((Spells.hash(T, w.id ^ w.o[0] ^ (w.o[1] << 3)) >>> 0) % 3) - 1;
+      const lat = Math.trunc(dot([w.p[0] - w.o[0], w.p[1] - w.o[1], w.p[2] - w.o[2]], w.side0) / Q);
+      const L = unitsFromCm(M.strayCm);
+      if (lat > L) w.ang = Math.min(w.ang, -1);
+      else if (lat < -L) w.ang = Math.max(w.ang, 1);
+      w.ang = Math.max(-4, Math.min(4, w.ang));
+    }
+    const [c, sn] = WOBBLE[w.ang + 4];
+    const side = scaleTo(crossR(w.p, w.base), Q);
+    const d = scaleTo([w.base[0] * c + side[0] * sn, w.base[1] * c + side[1] * sn, w.base[2] * c + side[2] * sn], Q);
+    w.dir[0] = d[0]; w.dir[1] = d[1]; w.dir[2] = d[2];
+    const step = unitsFromCm(M.speedCm);
+    const np = onSphere([w.p[0] + Math.trunc((d[0] * step) / Q), w.p[1] + Math.trunc((d[1] * step) / Q), w.p[2] + Math.trunc((d[2] * step) / Q)]);
+    const nb = scaleTo(tangent(w.base, np), Q);
+    w.p[0] = np[0]; w.p[1] = np[1]; w.p[2] = np[2];
+    if (len(nb)) { w.base[0] = nb[0]; w.base[1] = nb[1]; w.base[2] = nb[2]; }
+    // Its reach shrinks as it weakens (to about half).
+    const size = 500 + Math.trunc(s / 2);
+    const core = unitsFromCm(Math.trunc((M.radiusCm * size) / 1000)), pull = unitsFromCm(Math.trunc((M.pullCm * size) / 1000));
+    const pullStep = unitsFromCm(Math.trunc((M.pullStepCm * s) / 1000));
+    for (const u of this.peopleNear(w.p, pull)) {
+      if (u.state !== ALIVE && u.state !== DOWN) continue;
+      if (u.vessel || u.inside || u.onTower) continue;
+      const d2 = dist2(u.p, w.p);
+      if (d2 <= core * core) {
+        // Caught: lifted, spun and flung a random way, hurt by the landing (throwDmg).
+        const r = Spells.hash(T * 131 + u.id, w.id) >>> 0;
+        const throwCm = Math.trunc(((M.throwMinCm + (r % (M.throwMaxCm - M.throwMinCm + 1))) * size) / 1000);
+        const a = WOBBLE[(r >>> 8) % 9], back = ((r >>> 12) & 1) === 1 ? -1 : 1, swap = ((r >>> 13) & 1) === 1;
+        const f = swap ? side : w.base, g = swap ? w.base : side;
+        const away: V = [Math.trunc((f[0] * a[0] * back + g[0] * a[1]) / 1000), Math.trunc((f[1] * a[0] * back + g[1] * a[1]) / 1000), Math.trunc((f[2] * a[0] * back + g[2] * a[1]) / 1000)];
+        this.knock(u, [u.p[0] - away[0], u.p[1] - away[1], u.p[2] - away[2]], unitsFromCm(throwCm));
+        if ((u.state as number) !== FLYING) continue;
+        u.knock = 3;
+        u.flyN = M.flyTicks;
+        u.stateT = M.flyTicks;
+        u.throwDmg = Math.trunc((throwCm * M.landDmgPerM) / 100);
+        if (u.vessel === 0 && u.type === CALLER) u.throwDmg = Math.trunc(u.throwDmg / 2);
+      } else if (u.state === ALIVE) {
+        // Drawn in.
+        const to = scaleTo(tangent([w.p[0] - u.p[0], w.p[1] - u.p[1], w.p[2] - u.p[2]], u.p), pullStep);
+        const q = onSphere([u.p[0] + to[0], u.p[1] + to[1], u.p[2] + to[2]]);
+        u.p[0] = q[0]; u.p[1] = q[1]; u.p[2] = q[2];
+        u.point = this.graph.nearest(u.p, u.point);
+      }
+    }
+    const pt = this.graph.nearest(w.p, this.graph.locate(w.p));
+    const Wd = this.woods;
+    Wd.forNear(pt, w.p, unitsFromCm(Math.trunc((M.treeCm * size) / 1000)), (t) => {
+      if (Wd.state[t] !== T_GONE && !Wd.uprooted[t]) this.uprootTree(t, w.p, false);
+    });
+    if (age % M.buildingEvery === 0) for (const b of this.buildingsNear(w.p, core + unitsFromCm(M.buildingReachCm))) this.hurtBuilding(b, Math.trunc((M.buildingDmg * s) / 1000));
   }
 
   /** Steepest rise from a point to a neighbour, cm per metre. */
@@ -2502,7 +2568,7 @@ export class Units {
       spell: -1, castAt: [0, 0, 0], castTick: -1, self: 0, carrier: 0, forSite: 0, stall: 0, stallP: [0, 0, 0],
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
       chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, douse: 0,
-      flyN: UNIT_RULES.flyTicks, downN: UNIT_RULES.downTicks, knock: 0, fallCm: 0, deathBack: false, fightAt: [0, 0, 0],
+      flyN: UNIT_RULES.flyTicks, downN: UNIT_RULES.downTicks, knock: 0, fallCm: 0, throwDmg: 0, deathBack: false, fightAt: [0, 0, 0],
       feverT: 0, swiftT: 0, veilT: 0, sickT: 0, fearT: 0, burnT: 0, callT: 0, callV: 0, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
       vessel: 0, vSeat: -1, board: 0, craft: 0, craftT: 0,
     };
@@ -5337,6 +5403,13 @@ export class Units {
         u.point = this.graph.nearest(u.p, u.point);
         if (--u.stateT > 0) continue;
         // Landed.
+        // Step 29: flung by a Whirlwind: the landing hurts (not in deep water: that drowns).
+        if (u.throwDmg && !this.deep(u.p, u.point) && !u.killed) {
+          u.hp -= u.throwDmg;
+          u.hurt = this.tickNo;
+          if (u.hp <= 0) u.killed = true;
+        }
+        u.throwDmg = 0;
         // Step 11a: off a cliff, a drop of over 4 m hurts (10 a metre).
         if (!this.deep(u.p, u.point) && !u.killed && u.fallCm > COMBAT.fallCm) {
           u.hp -= Math.trunc((u.fallCm * COMBAT.fallPerM) / 100);
@@ -8112,7 +8185,7 @@ export class Units {
       mix(u.spell); mix(u.castTick);
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
       mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
-      mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.douse); mix(u.knock); mix(u.fallCm); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
+      mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.douse); mix(u.knock); mix(u.fallCm); mix(u.throwDmg); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
       mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.sickT); mix(u.fearT); mix(u.burnT); mix(u.callT); mix(u.callV); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
       mix(u.vessel); mix(u.vSeat); mix(u.board); mix(u.craft); mix(u.craftT);
       mix(u.nerve); mix(u.routed ? 1 : 0); mix(u.hitT); mix(u.hitKind); mix(u.hitBy); mix(u.atSide);
@@ -8129,7 +8202,7 @@ export class Units {
     for (const o of this.openLand) mix(o ? 1 : 0);
     mix(this.bolts.length); for (const b of this.bolts) { mix(b.id); mix(b.arrive); mix(b.to[0]); }
     mix(this.swarms.length); for (const sw of this.swarms) { mix(sw.id); mix(sw.until); mix(sw.at[0]); }
-    mix(this.winds.length); for (const wd of this.winds) { mix(wd.id); mix(wd.until); mix(wd.p[0]); mix(wd.p[1]); mix(wd.p[2]); }
+    mix(this.winds.length); for (const wd of this.winds) { mix(wd.id); mix(wd.until); mix(wd.p[0]); mix(wd.p[1]); mix(wd.p[2]); mix(wd.ang); mix(wd.base[0]); }
     mix(this.magicId);
     this.spells.checksum(mix);
     if (this.gathering) { mix(this.gathering.at[0]); mix(this.gathering.winner); mix(this.gathering.t0); }

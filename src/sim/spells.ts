@@ -105,8 +105,8 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'Three bolts of spirit fire leap from her hand, weave round each other and crash down together: a Kin hit square dies, everyone near is thrown (the weak far, the strong a little), buildings are scorched.' },
   { name: 'Stinging Swarm', cost: 160, max: 3, rangeCm: 2500, castTicks: 12, big: false, page: 3, ready: true, icon: 5, mark: '',
     effect: 'A cloud of stinging insects over a spot for 12 s: everyone in it is stung, and Kin run from it.' },
-  { name: 'Whirlwind', cost: 320, max: 2, rangeCm: 3000, castTicks: 25, big: true, page: 2, ready: true, icon: 6, mark: '',
-    effect: 'A whirlwind travels on from the target for 12 s, throwing people, tearing up trees and battering buildings.' },
+  { name: 'Whirlwind', cost: 320, max: 2, rangeCm: 3000, castTicks: 12, big: true, page: 2, ready: true, icon: 6, mark: '',
+    effect: 'A tornado forms at the target and wanders on the way it was cast for 16 s (about 48 m), weakening as it goes: people near it are drawn in, anyone it reaches is lifted and flung 8 to 15 m (a Kin usually dies, a Shieldbearer is badly hurt; deep water drowns, cliffs hurt more), trees are torn out and buildings it passes are wrecked. Friendly fire is on.' },
   { name: 'Wall of Earth', cost: 150, max: 3, rangeCm: 2500, castTicks: 15, big: false, page: 0, ready: true, icon: -1, mark: '▬',
     effect: 'A wall of earth about 20 m long and 3 m tall rises across the line from her to the target. No one can cross it; it sinks back after 60 s.' },
   { name: 'Rushing Tide', cost: 300, max: 2, rangeCm: 2500, castTicks: 30, big: true, page: 0, ready: true, icon: -1, mark: '≈',
@@ -172,13 +172,17 @@ export const isLandSpell = (s: number): boolean => s !== SPELL_BOLT && s !== SPE
  *    hit square dies) and is thrown up to throwCm away, less the stronger they are (throwCm x a Kin's health / theirs);
  *    buildings within reach take buildingDmg.
  *  - swarm: a cloud radiusCm round for `ticks`; every `every` ticks each person in it takes dmg; Kin run from it.
- *  - wind: starts at the target and travels on (away from her) speedCm a tick for `ticks`; every `every` ticks each
- *    person within radiusCm takes dmg and is thrown throwCm, trees there are torn up, buildings take buildingDmg.
+ *  - wind (step 29): forms at the target for formTicks (nothing happens yet), then travels on (away from her) speedCm a tick for `ticks`, wobbling up to
+ *    40 degrees either way of the cast's line (never more than strayCm aside), weakening to fadeTo per mille (its reach
+ *    shrinks to about half). People within pullCm are drawn in pullStepCm a tick; anyone within radiusCm is lifted and
+ *    flung throwMinCm..throwMaxCm a random way (flyTicks in the air) and takes landDmgPerM a metre thrown on landing;
+ *    trees within treeCm are torn out; buildings within buildingReachCm take buildingDmg every buildingEvery ticks.
  */
 export const MAGIC = {
   bolt: { speedCm: 450, radiusCm: 320, dmg: 66, throwCm: 1000, buildingDmg: 35 },
   swarm: { radiusCm: 650, ticks: 120, every: 5, dmg: 3 },
-  wind: { radiusCm: 380, ticks: 120, speedCm: 22, every: 4, dmg: 10, throwCm: 900, buildingDmg: 25 },
+  /** Step 29 (Elliott: it travels a fair way, weakening, generally the way it was cast, never back or far aside). */
+  wind: { formTicks: 10, radiusCm: 200, treeCm: 450, pullCm: 650, pullStepCm: 22, ticks: 170, speedCm: 30, fadeTo: 300, turnEvery: 6, strayCm: 900, throwMinCm: 800, throwMaxCm: 1500, flyTicks: 16, landDmgPerM: 7, buildingEvery: 5, buildingReachCm: 300, buildingDmg: 170 },
 } as const;
 
 /** Mana income per tribe per second (milli-mana), and the reserve's cap (milli-mana). */

@@ -3,6 +3,30 @@
 Newest entry at the top.
 
 ---
+## Step 29: Whirlwind in the Spell Workshop (2026-12-17, cloud)
+
+**Built** (the coordinator's design with Elliott's changes: it travels a fair way, weakening as it goes, so lucky drift can wreck several buildings; it goes generally the way it was cast, fairly random, but never backwards or far to either side; no homing on crowds)
+- **Rules** (`MAGIC.wind`, `Units.windTick` in `src/sim/units.ts`): it forms at the target for 1 s (nothing touched yet), then travels 3 m a second for 16 s (about 48 m): about 17 s in all, as Elliott asked. Its heading wobbles in 10-degree turns every 0.6 s (a seeded random walk), never more than 40 degrees off the cast's line, and turns back whenever it strays over 9 m to a side. Its strength falls from full to 30% over its run (`Units.windStrength`); its reach shrinks to about half. People within 6.5 m are drawn in; anyone within its 2 m core is lifted and flung 8 to 15 m (less as it weakens) a random way, 1.6 s in the air, and takes 7 a metre thrown on landing (a Kin usually dies, a Shieldbearer loses about half), more off a cliff (the existing fall rule); landing in deep water drowns. Trees within 4.5 m are torn out; buildings within 3 m of its edge take 170 every half second at full strength (a Hut it passes through at full strength is wrecked in about 2 s). Friendly fire is on (her own people too). Cast 1.2 s.
+- **Her own cast, `spirit-wind`** (1.4 s, `tools/spells/wind.mjs` in the people repo, the spin turned in `caller.ts`): she plants her staff, spins once on the spot with her arms flung out (wind streaks curl round her, dust lifts at her feet, her hair and panels flare), coils her free arm across her chest, then flings it out at the target, palm open, with a gust of streaks (cue 1.0 s). Wrists within 75 degrees of straight.
+- **The tornado** (`src/render/windFx.ts`, `WIND_LOOK`): a churning grey cloud overhead and dust swirling in a widening circle on the ground; the funnel twists down from the cloud and touches the ground in a burst of dust. Its funnel is three code-made cones flaring toward the sky (about 4 m wide at the foot, 26 m tall), each with noise streaks scrolled round and up: a dense dark dusty core, faster lighter outer bands, a thin haze; it leans with its travel and snakes. A ring of flying dust round its foot, debris (dirt, sticks, grass and thatch) spun round it and flung off. It shrinks and pales as it weakens; at the end the funnel lifts off the ground into the cloud and fades, and debris rains down.
+- **The flung**: thrown people go up in a tumbling ragdoll (high, landing in the rules' 1.6 s); beyond the ragdoll limit they play the roll with a higher arc.
+- **Workshop targets**: a row of enemy Huts (cast in line with the two rival Huts nearest her; the Huts within 45 m are mended on Replay), an enemy crowd (12), and enemies by the sea (on high ground with deep water 6-14 m off, cast toward it). The result line adds the drowned and each Hut's state.
+
+**Not done**: trees bending toward it (they are torn out within its reach, but standing trees nearby don't bend: that needs a wind sway in the tree shader); thatch and planks torn from buildings as separate pieces (debris is generic bits).
+
+**Tests**: new `test/whirlwind29.test.ts` (on five seeds: about 48 m travelled, always forward of the cast's line, never more than 12 m aside, weakens to 30%; flung Kin mostly die and Shieldbearers are badly hurt; a Hut it passes is wrecked); `test/spells15c.test.ts` still passes (trees torn, replays match); clip mapping in `test/spiritcallerU10.test.ts`. Full run: 447 of 448 passed; `vision14c` (a timing test) failed only under the full run's load and passes alone. The rival AI's Whirlwind now checks the 48 m it will run past its target for its own people (it was flinging its own army: in the seed-4 Hard-vs-Easy duel Hard lost 80 people and Easy kept 16 Kin; now Hard loses 50 and wins at 29 minutes), and aims by its pull reach.
+
+**Perf**: no GPU here. Three funnel cones per tornado (pool of 3) and particles while it runs. Elliott checks with F3 live.
+
+**Shots**: none (Elliott checks live). Load check on the software GPU, stepping the rules, "A row of enemy Huts": the funnel forms and stands as a tall dusty layered cone, people fly from it, the first Hut was wrecked and it moved on to the second; no errors. (Two tornadoes showed because the check script picked the target twice in a row, each a Replay that casts; the workshop now resends a cast at most every 8 ticks.)
+
+| Time (min) | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|---|
+| 29 | 15 | 55 | 10 | 20 | 10 | 110 |
+
+Wasted time: the first path test measured sideways drift with a chord across the curved planet (read 21 m when it was 9 m); it now uses the rules' own sideways measure.
+
+---
 ## Step 28: Call of Kin in the Spell Workshop (2026-12-17, cloud)
 
 **Built** (the coordinator's design with Elliott's changes: a projectile with one of the longest reaches, for grey Wanderers only, never enemy people)

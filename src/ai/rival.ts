@@ -1133,6 +1133,16 @@ export class Rival {
       if (!have(s)) return;
       const k = knot(s, rCm, armedOnly);
       if (!k || k.v < min || ownNear(k.at, rCm) > 0) return;
+      // Step 29: a Whirlwind runs on about 48 m past its target: not if its own people stand on that way.
+      if (s === SPELL_WIND) {
+        const dx = k.at[0] - c.p[0], dy = k.at[1] - c.p[1], dz = k.at[2] - c.p[2];
+        const l = isqrt(dx * dx + dy * dy + dz * dz) || 1;
+        for (const m of [1500, 3000, 4500]) {
+          const step = unitsFromCm(m);
+          const p = onSphere([k.at[0] + Math.trunc((dx * step) / l), k.at[1] + Math.trunc((dy * step) / l), k.at[2] + Math.trunc((dz * step) / l)]);
+          if (ownNear(p, MAGIC.wind.pullCm + 900) > 0) return;
+        }
+      }
       plans.push({ spell: s, at: k.at, value: k.v * 10 + bonus });
     };
     harm(SPELL_BOLT, MAGIC.bolt.radiusCm, 2, true);
@@ -1141,7 +1151,7 @@ export class Rival {
     harm(SPELL_HOWL, LAND.howl.radiusCm, 6, true);
     harm(SPELL_SICK, LAND.sick.radiusCm, 6, true);
     harm(SPELL_EMBERS, LAND.embers.radiusCm, 8, false, 20);
-    harm(SPELL_WIND, MAGIC.wind.radiusCm + 800, 6, false, 5);
+    harm(SPELL_WIND, MAGIC.wind.pullCm + 500, 6, false, 5); // step 29: it draws people in from pullCm
     harm(SPELL_TRANCE, LAND.trance.radiusCm, 6, true, 10);
     harm(SPELL_RAPTOR, LAND.raptor.huntCm, 8, false, 15);
     // Sky Spear: the enemy Spiritcaller above all, else a lone warrior.
