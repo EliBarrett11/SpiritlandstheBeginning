@@ -209,7 +209,7 @@ const COS60 = [1000, 995, 978, 951, 914, 866, 809, 743, 669, 588, 500, 407, 309,
 export const UNIT_RULES = {
   /** Every order and task: the jog at the Kin's match speed, 3.3 m/s (MATCH_SCALE; step 10b, from 2.5); units per tick. */
   walk: unitsFromCm(MATCH_SCALE.kinWalkCmPerTick),
-  /** Step 10b: warriors' order speed (3.6 m/s) and the Shade's sneak (1.8 m/s). */
+  /** Step 10b: warriors' order speed (step 38: 3.3 m/s, the same as every unit) and the Shade's sneak (1.8 m/s). */
   warWalk: unitsFromCm(MATCH_SCALE.warriorWalkCmPerTick),
   sneak: unitsFromCm(MATCH_SCALE.sneakCmPerTick),
   /** Walking somewhere (village life, fetching, going to work): a brisk walk, 1.39 m/s (step 13a: the new people's
@@ -4602,7 +4602,7 @@ export class Units {
     u.post[0] = p[0]; u.post[1] = p[1]; u.post[2] = p[2];
   }
 
-  /** Top speed on an order: Kin 3.3 m/s, warriors 3.6 m/s, a sneaking Shade 1.8 m/s; walking somewhere 1.39 m/s; village life 0.87 m/s (14a). */
+  /** Top speed on an order: every unit 3.3 m/s (step 38), a sneaking Shade 1.8 m/s; walking somewhere 1.39 m/s; village life 0.87 m/s (14a). */
   private topSpeed(u: Unit): number {
     const v = this.baseSpeed(u);
     return u.swiftT > this.tickNo ? Math.trunc((v * LAND.swift.speedPct) / 100) : v;
