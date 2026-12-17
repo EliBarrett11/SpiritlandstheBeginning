@@ -3,6 +3,37 @@
 Newest entry at the top.
 
 ---
+## Step 27: Sky Spear in the Spell Workshop (2026-12-17, cloud)
+
+**Built** (the coordinator's Sky Spear design, with Elliott's one change: a direct hit kills even a Shieldbearer and leaves a Spiritcaller close to dead; same quality bar as Spirit Bolt)
+- **Her cast** (0.6 s): she thrusts her staff straight up with both hands (the lift clip's rise, played fast and held overhead); her tattoos and the staff bead flare cyan-white, sparks crackle at the staff tip, a flash at the strike.
+- **The storm knot** (`src/render/spearFx.ts`): while she casts, dark storm cloud swirls together 14 m over the target (puffs drawn in round a turning ring), flickering violet inside with small arcs and light, faster as the strike nears. A thin arc crackles from her staff tip up into it.
+- **The strike**: a jagged white-violet bolt, thick at the top, forking into 3 branches near the ground (with twigs), reaching down from the cloud in 30 ms then flickering 3 times in a quarter second with a new shape each time; the whole screen flashes white with each stroke (near the camera); a huge white-violet light on the land (60 m); one last bright crack from her staff to the cloud.
+- **The impact**: a blinding ball, 140 sparks, a fast ring of dust racing out low, earth kicked up; arcs crawl over the ground (6, new shapes every 40 ms for 0.6 s) and jump on to the chained people one after another; the chained spark and twitch for 1.5 s; the one struck smokes for 3 s; a star-shaped burn scar with glowing ember veins fades over 20 s; a sharp, short camera shake (faster than the bolt's thump).
+- **Rules** (`LAND.spear`): the person nearest the aim (within 4 m) takes 270 (kills anyone but a Spiritcaller: 300 health, left with 30) and is knocked flat where they stand, not thrown; the lightning jumps from person to person up to 3 times (each within 6 m of the last, friend or foe, not her), 75 damage each and knocked down where they stand (about 1.2 s down: the stun); with no one there it badly damages and burns the nearest building, else burns and fells the nearest tree. Cast 6 ticks (was 10).
+- **Spell Workshop**: Sky Spear joins (targets: Enemy Shieldbearer (aimed square at one in a squad), Enemy Spiritcaller (the rival one, put on the stage and healed to full each Replay, with 3 of her Kin), Enemy Hut, A tree, Your own followers). New workshop-only rules command `heal`. The workshop camera now centres on the stage, side-on (it used to sit off to one side, with the action near the top of the screen); for Sky Spear it sits farther back so the storm cloud is in view. The workshop's Slow now slows Spirit Bolt's and Sky Spear's effects too (their flight, strokes, arcs and scars follow the game's pace).
+- The old Sky Spear look (blessView) is gone; all numbers and colours in `SPEAR_LOOK` (`src/render/spellLooks.ts`).
+
+**Tests**: new test/skySpear.test.ts (a Shieldbearer hit dies; a Spiritcaller is left at no more than 15% and knocked flat in place; the chain hits 2-3 others for 75 and knocks them down, the rest untouched). Full npm test: 439 tests pass; only the three rules-tick timing tests (tick10a/10b/12a) fail, on this shared cloud CPU at the 4 ms PC limit, as in earlier cloud steps. Loaded the workshop on the software GPU with Sky Spear: no errors; slowed frames show the storm cloud over the squad, the arc from her staff, three differently shaped forked strokes, the white screen flash, the ground arcs and the chain to the squad. Not perf-checked: please press F3 in the workshop on your PC.
+
+**Notes for Elliott**
+- Review it at https://elibarrett11.github.io/SpiritlandstheBeginning/?spellshop=1, pick Sky Spear (Slow shows the strokes best).
+- No thunder or crack yet: the game has no sound system.
+- Chained people take 75 (a Kin, 60 health, dies from it; a Shieldbearer is left with 85). Say if it should be gentler on Kin.
+- The "head thrown back" part of the pose isn't in the lift clip; her arms and staff go up, her head stays level.
+- The screen flash is a white layer over the whole screen, so it also brightens the panels for a moment.
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 50 |
+| Tests/checks | 45 |
+| Fixing | 15 |
+| Total | 125 |
+
+Wasted time: about 20 minutes on load checks: a leftover preview server blocked one run, and the cloud's software GPU takes ~45 s a frame, so the 0.26 s strike was missed until the effects followed the game's Slow pace.
+
+---
 ## Step 26: Spirit Bolt to Elliott's brief (2026-12-17, cloud)
 
 **Built** (Elliott's brief: a swift, aggressive free-hand cast; the bolt leaves her hand; quick to cast, fly and land but powerful and magical, AAA-cinematic; three cyan bolts that arc and weave round each other with line-shaped trails; all three land together with a magical burst, loads of particles and a thumping crash; the weak thrown far, everyone some distance by strength; a good hit kills a Kin)

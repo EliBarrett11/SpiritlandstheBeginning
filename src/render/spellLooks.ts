@@ -5,7 +5,7 @@
  * Flight, Impact). Graphics only: never read by the rules.
  */
 import * as THREE from 'three/webgpu';
-import { SPELL_BOLT } from '../sim/spells';
+import { SPELL_BOLT, SPELL_SPEAR } from '../sim/spells';
 
 export type LookValues = Record<string, number | string>;
 
@@ -54,11 +54,59 @@ export const BOLT_LOOK: LookValues = {
   shake: 0.35, // m, the camera's thump (near)
 };
 
+/** Sky Spear (coordinator's design, Elliott 2026-12-17): she thrusts her staff to the sky, a dark storm knot gathers
+ *  over the target and flickers, then a forked white-violet bolt cracks down 2-3 times, the screen flashes, arcs crawl
+ *  over the ground and jump to people near, and a star-shaped burn scar glows and fades (src/render/spearFx.ts). */
+export const SPEAR_LOOK: LookValues = {
+  // Colours.
+  coreColour: '#f6f0ff', // white-hot core of the bolt
+  glowColour: '#a98bff', // violet glow round it, arcs, sparks
+  deepColour: '#5a3cff', // the glow's outer edge, the knot's inner flicker
+  emberColour: '#ff7a2a', // the scar's glowing veins
+  // Cast: the storm knot over the target.
+  knotHeight: 14, // m above the target
+  knotRadius: 3.2, // m
+  knotSmoke: 70, // puffs a second
+  knotSpin: 1.6, // turns a second (at the rim)
+  knotFlicker: 9, // inner flickers a second
+  staffArc: 1, // arc from her staff tip to the knot (0 = none)
+  tattooFlare: 1.6, // her inlays and staff bead flare
+  // Strike.
+  flickers: 3, // strokes, a new shape each
+  strikeTime: 0.26, // s the strokes last
+  mainWidth: 1.6, // m glow width at the top
+  coreWidth: 0.26, // m white core at the top
+  taper: 0.45, // width at the ground as a share of the top
+  jag: 0.16, // how jagged (share of length)
+  forks: 3, // branches near the ground
+  forkLength: 4.5, // m
+  boltGlow: 3,
+  screenFlash: 0.55, // white over the whole screen (near)
+  light: 220, // the flash's light on the land
+  lightRange: 60, // m
+  // Impact.
+  ballSize: 2.2, // m blinding ball
+  ballGlow: 10,
+  dustRing: 36, // dust puffs thrown out in a ring
+  dustSpeed: 9, // m/s
+  sparks: 140,
+  sparkSpeed: 11, // m/s
+  groundArcs: 6, // arcs crawling over the ground
+  groundArcLength: 4, // m
+  arcTime: 0.6, // s ground and chain arcs crackle
+  twitchTime: 1.5, // s the chained twitch and spark
+  smokeTime: 3, // s the one struck smokes
+  scarSize: 4.5, // m across
+  scarTime: 20, // s the scar fades over
+  scarVeins: 1.6, // vein glow at first
+  shake: 0.28, // m, sharp and short
+};
+
 /** Spell id -> its proposed look (Spell Workshop only). */
 export const SPELL_DRAFTS: Record<number, LookValues> = {};
 
-/** Spell id -> its look table (Spirit Bolt only so far; the rest join one at a time). */
-export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK };
+/** Spell id -> its look table (Spirit Bolt, Sky Spear; the rest join one at a time). */
+export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK };
 
 const colours = new Map<string, THREE.Color>();
 /** A colour value as a (cached) THREE.Color. */

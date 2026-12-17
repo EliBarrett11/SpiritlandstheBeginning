@@ -129,8 +129,8 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'A zone 15 m across for 45 s where your people and buildings take half damage.' },
   { name: 'Hush', cost: 300, max: 1, rangeCm: 3000, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '∅',
     effect: 'For 30 s no enemy Spiritcaller can cast while standing inside a circle 15 m across.' },
-  { name: 'Sky Spear', cost: 250, max: 3, rangeCm: 3000, castTicks: 10, big: false, page: 2, ready: true, icon: -1, mark: 'ϟ',
-    effect: 'One bolt from the sky strikes the person nearest the target (killing them) or, if no one is there, the building: badly damaged and set alight.' },
+  { name: 'Sky Spear', cost: 250, max: 3, rangeCm: 3000, castTicks: 6, big: false, page: 2, ready: true, icon: -1, mark: 'ϟ',
+    effect: 'Lightning from a storm knot she calls down strikes the person nearest the target (killing anyone but a Spiritcaller, who is left close to dead) and jumps on to up to three people near, hurting and stunning them; with no one there it badly damages and burns a building, or sets a tree alight.' },
   { name: 'Ember Rain', cost: 500, max: 1, rangeCm: 3000, castTicks: 30, big: true, page: 2, ready: true, icon: -1, mark: '☄',
     effect: 'Burning stones rain over a circle 20 m across for 8 s: each burns and throws the people it lands near and sets buildings alight.' },
   { name: 'Wasting Fever', cost: 300, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '☣',
@@ -236,13 +236,16 @@ export const LAND = {
   mend: { radiusCm: 1000, ticks: 50 },
   haven: { radiusCm: 750, ticks: 450, keepPct: 50 },
   hush: { radiusCm: 750, ticks: 300 },
-  /** Spell book batch 3. Sky Spear: the person nearest the target within pickCm dies; else the nearest building
-   * within its reach + pickCm loses hurtPct per cent of its health and burns; people within knockCm are thrown.
+  /** Spell book batch 3. Sky Spear (Elliott 2026-12-17): the person nearest the target within pickCm takes dmg (kills
+   * anyone but a Spiritcaller, who is left close to dead) and is knocked flat; the lightning jumps on to up to
+   * chainN more people within chainCm of it (friend or foe, not her), each taking chainDmg and knocked down
+   * twitching; with no one there the nearest building within its reach + pickCm loses hurtPct per cent of its
+   * health and burns, else the nearest tree within pickCm burns and falls.
    * Ember Rain: stones land every everyTicks for lastTicks over radiusCm, falling fallTicks; each does dmg to people
    * within hitCm (thrown knockCm), and hurt points to buildings it hits, which burn. Wasting Fever: enemies within
    * radiusCm sicken until ticks after the cast, losing dmg every everyTicks, and pass it to their own within
    * passCm. Dread Howl: enemies within radiusCm flee for ticks; each passes it once to one of theirs within passCm. */
-  spear: { pickCm: 400, hurtPct: 60, knockCm: 250 },
+  spear: { pickCm: 400, dmg: 270, chainN: 3, chainCm: 600, chainDmg: 75, hurtPct: 60 },
   embers: { radiusCm: 1000, lastTicks: 80, everyTicks: 2, fallTicks: 10, hitCm: 200, dmg: 25, knockCm: 150, hurt: 40 },
   sick: { radiusCm: 800, ticks: 600, everyTicks: 20, dmg: 3, passCm: 200 },
   howl: { radiusCm: 1000, ticks: 120, passCm: 250 },
@@ -365,8 +368,9 @@ export interface SpellHost {
   /** Spell book batch 2: a blessing on people lands: everyone of `village`'s within r (sphere units) of `at` (War
    * Fever, Mist Veil, Swift Wind: not the Spiritcaller for Mist Veil) carries it until `until`. */
   bless(spell: number, village: number, at: readonly number[], r: number, until: number): void;
-  /** Spell book batch 3: a Sky Spear strikes near `at`: returns where it struck (a person, a building or the ground). */
-  skySpear(at: readonly number[], village: number): readonly number[];
+  /** Spell book batch 3: a Sky Spear strikes near `at`: returns where it struck (a person, a building, a tree or the
+   * ground) and where the lightning jumped on to (the chained people). */
+  skySpear(at: readonly number[], village: number): { at: readonly number[]; chain: (readonly number[])[] };
   /** Spell book batch 3: an Ember Rain stone lands at `at`. */
   emberStone(at: readonly number[], village: number): void;
   /** Spell book batch 3: Wasting Fever (sick) or Dread Howl (afraid) on the enemies of `village` within r of `at`. */
@@ -456,7 +460,7 @@ export class Spells {
   /** Spell book batch 2: spells and fireballs that broke on a Spirit Ward (where, when), for the view's flash. */
   readonly breaks: { readonly at: readonly [number, number, number]; readonly tick: number }[] = [];
   /** Spell book batch 3: Sky Spears struck (where, when), Ember Rains falling and their stones in the air. */
-  readonly spears: { readonly id: number; readonly at: readonly [number, number, number]; readonly tick: number }[] = [];
+  readonly spears: { readonly id: number; readonly at: readonly [number, number, number]; readonly tick: number; readonly chain: readonly (readonly number[])[] }[] = [];
   readonly rains: { readonly id: number; readonly village: number; readonly pts: number[]; readonly t0: number; readonly until: number }[] = [];
   readonly stones: { readonly id: number; readonly at: readonly [number, number, number]; readonly t0: number; readonly lands: number; readonly village: number }[] = [];
   /** Spell book batch 6: a Swallowed Sun (whose, from when, until when), or null. */
@@ -606,7 +610,7 @@ export class Spells {
     }
     if (spell === SPELL_SPEAR) {
       const hit = this.host.skySpear(at, village);
-      this.spears.push({ id: this.nextId++, at: [hit[0], hit[1], hit[2]], tick: this.tick });
+      this.spears.push({ id: this.nextId++, at: [hit.at[0], hit.at[1], hit.at[2]], tick: this.tick, chain: hit.chain.map((c) => [c[0], c[1], c[2]]) });
       if (this.spears.length > 16) this.spears.shift();
       return null;
     }

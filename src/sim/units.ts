@@ -417,6 +417,8 @@ export type UnitCommand =
   | { readonly kind: 'warp'; readonly ids: readonly number[]; readonly target: readonly [number, number, number] }
   /** Spell Workshop: take people off the stage at once (no body), and set people's health (per cent of full). */
   | { readonly kind: 'despawn'; readonly ids: readonly number[] }
+  /** Step 27, Spell Workshop: people (a Spiritcaller too) back to full health. */
+  | { readonly kind: 'heal'; readonly ids: readonly number[] }
   /** Spell Test Range: new people of a village (ROLE_*) standing round a point, not in village life. */
   | { readonly kind: 'spawnAt'; readonly village: number; readonly target: readonly [number, number, number]; readonly count: number; readonly role: number }
   /** Step 11a: Truthsingers chant where they stand (until moved); a Shade sets fire to a building; Kin put out a
@@ -437,7 +439,7 @@ export type UnitCommand =
   /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
   | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
 
 /** Step 9b: where a Hut site's builders work, where its wood is put down and its door (sphere points), and its village. */
 export interface SiteInfo {
@@ -1683,24 +1685,47 @@ export class Units {
     }
   }
 
-  /** Spell book batch 3: the Sky Spear strikes the person nearest `at` within reach (not her), else the nearest
-   * building; people close by are thrown. Returns where it struck. */
-  private skySpear(at: readonly number[], v: number): readonly number[] {
+  /** Spell book batch 3: the Sky Spear strikes the person nearest `at` within reach (not her): huge damage and knocked
+   * flat; it chains on to up to chainN people near (half-ish damage, knocked down twitching). With no one there, the
+   * nearest building burns, else the nearest tree. Returns where it struck and the chained people's spots. */
+  private skySpear(at: readonly number[], v: number): { at: readonly number[]; chain: (readonly number[])[] } {
     const S = LAND.spear;
     const pick = unitsFromCm(S.pickCm);
-    let best: Unit | undefined, bd = pick * pick;
-    for (const u of this.list) {
-      if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || this.isCasterOf(u, v)) continue;
-      const d = dist2(u.p, at);
-      if (d < bd || (d === bd && best && u.id < best.id)) {
-        bd = d;
-        best = u;
+    const caster = this.list.find((u) => this.isCasterOf(u, v) && u.state === ALIVE) ?? null;
+    const near = (c: readonly number[], r: number, skip: Set<number>): Unit | undefined => {
+      let best: Unit | undefined, bd = r * r;
+      for (const u of this.list) {
+        if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || this.isCasterOf(u, v) || skip.has(u.id)) continue;
+        const d = dist2(u.p, c);
+        if (d < bd || (d === bd && best && u.id < best.id)) {
+          bd = d;
+          best = u;
+        }
       }
-    }
+      return best;
+    };
+    const struck = new Set<number>();
+    const best = near(at, pick, struck);
     let hit: readonly number[] = at;
+    const chain: (readonly number[])[] = [];
     if (best) {
       hit = [best.p[0], best.p[1], best.p[2]];
-      this.hurtUnit(best, 100000, null, hit);
+      struck.add(best.id);
+      this.hurtUnit(best, S.dmg, caster, hit);
+      // Knocked flat where it stands (not thrown): a short fall.
+      if (best.state === ALIVE || best.state === DOWN) this.knock(best, hit, 0);
+      // The chain: each jump from the last one hit to the nearest not yet struck.
+      let from = hit;
+      for (let k = 0; k < S.chainN; k++) {
+        const n = near(from, unitsFromCm(S.chainCm), struck);
+        if (!n) break;
+        struck.add(n.id);
+        const p: readonly number[] = [n.p[0], n.p[1], n.p[2]];
+        chain.push(p);
+        this.hurtUnit(n, S.chainDmg, caster, from);
+        if (n.state === ALIVE || n.state === DOWN) this.knock(n, p, 0);
+        from = p;
+      }
     } else {
       let bb: Building | undefined, bbd = Infinity;
       for (const b of this.buildings.list) {
@@ -1716,14 +1741,26 @@ export class Units {
         hit = this.info(bb).c;
         this.hurtBuilding(bb, Math.trunc(((COMBAT.buildingHp[bb.type] ?? 0) * S.hurtPct) / 100));
         if (isKinBuilt(bb.type) && bb.fire === 0) this.buildings.apply({ kind: 'burn', id: bb.id });
+      } else {
+        // A tree: it burns and falls.
+        const W = this.woods;
+        let bt = -1, btd = pick * pick;
+        const g = this.graph;
+        W.forNear(g.nearest(at, g.locate(at)), at, pick, (t, d) => {
+          if (W.state[t] === T_GONE || W.uprooted[t]) return;
+          if (d < btd || (d === btd && t < bt)) {
+            btd = d;
+            bt = t;
+          }
+        });
+        if (bt >= 0) {
+          const tp = W.pos(bt);
+          hit = [tp[0], tp[1], tp[2]];
+          this.uprootTree(bt, hit, true);
+        }
       }
     }
-    const kr = unitsFromCm(S.knockCm);
-    for (const u of this.list) {
-      if (u === best || (u.state !== ALIVE && u.state !== DOWN) || u.inside || this.isCasterOf(u, v) || dist2(u.p, hit) > kr * kr) continue;
-      this.knock(u, hit, unitsFromCm(200));
-    }
-    return hit;
+    return { at: hit, chain };
   }
 
   /** Spell book batch 3: an Ember Rain stone lands: people near it burned and thrown, a building it hits burns. */
@@ -2661,6 +2698,12 @@ export class Units {
         break;
       case 'warp':
         this.warp(cmd.ids, cmd.target);
+        break;
+      case 'heal':
+        for (const id of cmd.ids) {
+          const u = this.byId(id);
+          if (u && (u.state === ALIVE || u.state === DOWN)) u.hp = this.hpMax(u);
+        }
         break;
       case 'despawn':
         for (const id of cmd.ids) {

@@ -1327,6 +1327,11 @@ async function boot(): Promise<void> {
 
   let accumulator = 0;
   let boltShake = 0;
+  let spearShake = 0;
+  let flashShown = 0;
+  const flashEl = document.createElement('div');
+  flashEl.style.cssText = 'position:fixed;inset:0;background:#f4f0ff;opacity:0;pointer-events:none;z-index:5;mix-blend-mode:screen';
+  document.body.appendChild(flashEl);
   /** Step 10a, tools: how fast the rules run (village.setSpeed; 1 normal). */
   let simSpeed = 1;
   let last = -1;
@@ -1383,7 +1388,7 @@ async function boot(): Promise<void> {
         }
         return out;
       },
-      magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length }),
+      magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length, spear: spellView.spear.counts }),
       select: (v = 0) => {
         kin.selected.clear();
         const id = world.units.list.find((u) => u.type === CALLER && u.village === v)?.id;
@@ -2459,6 +2464,7 @@ async function boot(): Promise<void> {
         spellShop?.update();
         arena?.update();
         spellInput.update(now);
+        spellView.fxRate = simSpeed * matchRate();
         spellView.update(now, dts, world.tick, fireSrc, Math.min(1, accumulator / TICK_MS));
         tideWater.update(world.units.spells.tides, world.tick, Math.min(1, accumulator / TICK_MS));
         blessView.update(dts, world.tick, fireSrc);
@@ -2528,8 +2534,17 @@ async function boot(): Promise<void> {
     passCounts.draws = 0;
     passCounts.tris = 0;
     // Spirit Bolt's thump: the camera shakes for a moment where a bolt crashes down (only while drawing this frame).
-    const shakeAmp = (boltShake = Math.max(boltShake * Math.exp(-dts * 9), spellView.bolts.shake));
+    boltShake = Math.max(boltShake * Math.exp(-dts * 9), spellView.bolts.shake);
     spellView.bolts.shake = 0;
+    // Sky Spear's crack: sharper and shorter than the bolt's thump; its white flash over the whole screen.
+    spearShake = Math.max(spearShake * Math.exp(-dts * 18), spellView.spear.shake);
+    spellView.spear.shake = 0;
+    const shakeAmp = Math.max(boltShake, spearShake);
+    const fl = spellView.spear.flash;
+    if (fl !== flashShown) {
+      flashShown = fl;
+      flashEl.style.opacity = fl > 0.005 ? fl.toFixed(3) : '0';
+    }
     const shakeOff = shakeAmp > 0.004 ? new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(shakeAmp * 2) : null;
     if (shakeOff) cam.camera.position.add(shakeOff);
     post.render();

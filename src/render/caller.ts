@@ -11,7 +11,7 @@ import { mixPoses } from './kinRagdoll';
 import type { KinAssets } from './kin';
 import { ALIVE, DEAD, DOWN, DROWNED, FLYING, type Unit } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
-import { SPELL_BOLT } from '../sim/spells';
+import { SPELL_BOLT, SPELL_SPEAR } from '../sim/spells';
 import { SPIRIT_SCALE, type PeopleItem, type PeopleView } from './people';
 import { GAITS, clipSeconds, frameAt, spiritClip, type PeopleClip } from './peopleClips';
 import type { SpiritStaffs } from './staff';
@@ -488,7 +488,7 @@ export class CallerView {
       if (this.hidden.has(c.id)) continue;
       const st = c.ust === DEAD ? 'dead' : c.ust === DROWNED ? 'drowned' : c.ust !== ALIVE ? 'down' : 'alive';
       const tribe = this.tribeOf.get(c.id) ?? c.tribe;
-      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : c.act?.name ?? null }, tribe);
+      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : c.act?.name ?? null }, tribe);
       if (clip !== c.pc) {
         c.prev = { clip: c.pc, t: c.ph, hold: c.pHold };
         c.prevW = 1;
@@ -502,6 +502,8 @@ export class CallerView {
       else if (clip === 'point') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = true; }
       // Spirit Bolt: the left jab of the punch clip, quick (reaches out by BOLT_CUE) and held out until the act ends.
       else if (clip === 'punch') { c.ph = Math.min(BOLT_REACH, (c.act ? c.act.t : 1) * (BOLT_REACH / BOLT_CUE)); c.pHold = true; }
+      // Sky Spear: the overhead lift, fast: both hands (and the staff) thrust up to the sky and held there.
+      else if (clip === 'lift') { c.ph = SPEAR_FROM + Math.min(SPEAR_UP, (c.act ? c.act.t : 1) * SPEAR_RATE); c.pHold = true; }
       else if (clip === 'pray') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = false; }
       else { c.ph = c.idleT; c.pHold = false; }
       if (GAITS.has(clip)) c.ph %= clipSeconds(C);
@@ -540,6 +542,12 @@ export class CallerView {
     this.stats = { ...this.stats, drawn, far: 0, triangles: 0 };
   }
   private lastDt = 1 / 60;
+
+  /** Her staff's tip (crystal) in the world, or null if she isn't drawn. */
+  crystalOf(id: number): THREE.Vector3 | null {
+    const c = this.callers.get(id);
+    return c && !this.hidden.has(id) ? c.crystal : null;
+  }
 
   /** Her free hand while she casts a Spirit Bolt (where the bolts leave from), or null. */
   boltHand(id: number): THREE.Vector3 | null {
@@ -748,7 +756,7 @@ export class CallerView {
     if (c.act) {
       c.act.t += dt;
       const clip = this.clip[c.act.name];
-      const dur = boltCast(c) ? BOLT_ACT : clip.frames / this.manifest.fps;
+      const dur = boltCast(c) ? BOLT_ACT : spearCast(c) ? SPEAR_ACT : clip.frames / this.manifest.fps;
       if (!c.act.loop && c.act.t >= dur) { this.crossFrom(c); c.act = null; }
     }
     // Moving cancels an action (but not a fall).
@@ -925,7 +933,7 @@ export class CallerView {
       up.copy(c.dir);
       const near = c.feet.distanceTo(cam) < 120;
       if (a) {
-        const cue = boltCast(c) ? BOLT_CUE : this.clip[a.name].cue ?? 0;
+        const cue = boltCast(c) ? BOLT_CUE : spearCast(c) ? SPEAR_CUE : this.clip[a.name].cue ?? 0;
         const tc = a.t - cue;
         if (boltCast(c)) {
           // Spirit Bolt: spirit light gathers in her free hand as she reaches out, then a flash leaves it.
@@ -959,6 +967,24 @@ export class CallerView {
                 fx.spawn(c.palm, e1.clone().multiplyScalar(Math.cos(ang) * 3.5).addScaledVector(e2, Math.sin(ang) * 3.5).addScaledVector(dirTo, 1.5), 0.22, 0.07, -0.1, tint.clone().multiplyScalar(2.5), 6, 0);
               }
             }
+          }
+        } else if (spearCast(c)) {
+          // Sky Spear: her tattoos and the staff bead flare cyan-white as the staff goes up; crackling motes at the tip.
+          const L = SPELL_LOOKS[SPELL_SPEAR];
+          const flare = lookNum(L, 'tattooFlare');
+          const up2 = smooth(0, 0.3, a.t), after = Math.exp(-Math.max(0, tc) / 0.35);
+          glow = 0.5 + 3 * flare * up2 * (tc < 0 ? 1 : after) + 4 * Math.exp(-((tc / 0.06) ** 2));
+          inlay = flare * up2 * (tc < 0 ? 1 : 0.3 + 0.7 * after);
+          light = 2 + 10 * up2 * (tc < 0 ? 1 : after) + 30 * Math.exp(-((tc / 0.06) ** 2));
+          dist = 7;
+          const core = lookColour(L.coreColour), tint = lookColour(L.glowColour);
+          if (near && tc < 0.2 && Math.random() < dt * 50 * up2) {
+            const off = new THREE.Vector3(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(0.15 + Math.random() * 0.25);
+            fx.spawn(c.crystal.clone().add(off), off.clone().multiplyScalar(4).addScaledVector(up, 1.5), 0.15, 0.04, 0, (Math.random() < 0.5 ? core : tint).clone().multiplyScalar(2.5), 3, 0);
+          }
+          if (!a.fired && tc >= 0) {
+            a.fired = true;
+            if (near) fx.spawn(c.crystal, new THREE.Vector3(), 0.2, 0.4, 2.5, core.clone().multiplyScalar(5), 0);
           }
         } else if (a.name === 'cast-small') {
           const gather = smooth(0.1, cue, a.t), after = Math.exp(-Math.max(0, tc) / 0.5);
@@ -1095,6 +1121,18 @@ void clamp; void min; void vec4;
 const BOLT_CUE = 0.2;
 const BOLT_REACH = 0.27;
 const BOLT_ACT = 0.6;
+// ---------------------------------------------------------------- Sky Spear's cast (step 27)
+/** The lift clip's rise to overhead (frames 24-44 at 30 fps: from 0.8 s, 0.67 s long), played at SPEAR_RATE so her
+ *  staff is up in 0.3 s; the strike (the rules' 6-tick cast) and how long she stays up before coming back. */
+const SPEAR_FROM = 0.8;
+const SPEAR_UP = 0.67;
+const SPEAR_RATE = 2.2;
+const SPEAR_CUE = 0.6;
+const SPEAR_ACT = 1.15;
+function spearCast(c: Caller): boolean {
+  return c.act?.name === 'cast-small' && c.act.spell === SPELL_SPEAR;
+}
+
 /** Whether she is casting a Spirit Bolt (the swift free-hand cast). */
 function boltCast(c: Caller): boolean {
   return c.act?.name === 'cast-small' && c.act.spell === SPELL_BOLT;

@@ -3,7 +3,7 @@
  * faint dome; Mending Rain falls as soft green drops; Spirit Haven sends up golden motes; a Hush darkens with violet
  * smoke. People carrying a blessing show it: War Fever red embers, Swift Wind pale streaks at the feet, Mist Veil a
  * grey mist round them. A spell or fireball that breaks on a ward flashes the dome. All CPU particles through FireFx.
- * Batch 3 (strikes): the Sky Spear's bolt and flash, Ember Rain's burning stones (thrown fireballs from the sky),
+ * Batch 3 (strikes): Ember Rain's burning stones (thrown fireballs from the sky),
  * sickly motes on people with Wasting Fever and dark wisps on panicking ones.
  */
 import * as THREE from 'three/webgpu';
@@ -37,8 +37,6 @@ COL[SPELL_FEATHER] = [new THREE.Color(2.2, 2.2, 2.4), new THREE.Color(0.3, 0.3, 
 COL[SPELL_RAPTOR] = [new THREE.Color(1.2, 0.6, 2.4), new THREE.Color(0.1, 0.02, 0.25)];
 const SHADE0 = new THREE.Color(0.25, 0.3, 0.4);
 const SHADE1 = new THREE.Color(0.12, 0.14, 0.2);
-const BOLT0 = new THREE.Color(4, 5, 7);
-const BOLT1 = new THREE.Color(0.6, 0.8, 1.6);
 const SICK0 = new THREE.Color(0.35, 0.4, 0.12);
 const SICK1 = new THREE.Color(0.25, 0.28, 0.1);
 const DREAD0 = new THREE.Color(0.06, 0.03, 0.04);
@@ -54,12 +52,10 @@ export class BlessView {
   private readonly domes: THREE.Mesh[] = [];
   private readonly domeMat: THREE.MeshBasicMaterial;
   private breakSeen = -1;
-  private spearSeen = 0;
   private stoneSeen = 0;
   private popSeen = -1;
   /** Whose phantoms show their shimmer (the player's village; the other side sees them as real). */
   viewer = 0;
-  private readonly bolts: { at: THREE.Vector3; t: number }[] = [];
   private jumpSeen = -1;
   /** Night Raptors drawn: a dark bird of code-made wings, smoothed toward where the rules have it. */
   private readonly birds = new Map<number, { g: THREE.Group; wl: THREE.Mesh; wr: THREE.Mesh; pos: THREE.Vector3; fwd: THREE.Vector3; ph: number }>();
@@ -184,38 +180,7 @@ export class BlessView {
       }
       if (fear && Math.random() < dt * 6) fire.puffs(p.clone().addScaledVector(up, 0.6), 1, 0.25, 0.3, 0.9, DREAD0, DREAD1, 0.3, 0.6);
     }
-    // Sky Spear: a jagged bolt from high up to where it struck, a blinding flash, sparks and a small fire.
-    for (const sp of S.spears) {
-      if (sp.id <= this.spearSeen) continue;
-      this.spearSeen = sp.id;
-      const at = this.onGround(sp.at, new THREE.Vector3(), 0.2);
-      const up = at.clone().normalize();
-      const e1 = new THREE.Vector3(0, 1, 0).cross(up).normalize();
-      const e2 = up.clone().cross(e1);
-      const top = 70;
-      let x = 0, y = 0;
-      for (let h = top; h > 0; h -= 0.35) {
-        x += (Math.random() - 0.5) * 0.9;
-        y += (Math.random() - 0.5) * 0.9;
-        const k = h / top;
-        const q = at.clone().addScaledVector(up, h).addScaledVector(e1, x * k).addScaledVector(e2, y * k);
-        fire.glow(q, new THREE.Vector3(), 0.16, 0.22 + Math.random() * 0.1, BOLT0, BOLT1, 0, 0);
-      }
-      fire.sparks(at, 50, 9, 1.2);
-      fire.blaze(at, 3, 0.7);
-      this.bolts.push({ at, t: 0 });
-    }
-    for (let i = this.bolts.length - 1; i >= 0; i--) {
-      const b = this.bolts[i];
-      b.t += dt;
-      if (b.t > 0.4) {
-        this.bolts.splice(i, 1);
-        continue;
-      }
-      const s = 160 * (1 - b.t / 0.4) * (b.t < 0.08 || b.t > 0.16 ? 1 : 0.3);
-      const up = b.at.clone().normalize();
-      fireSrc.push({ x: b.at.x + up.x * 4, y: b.at.y + up.y * 4, z: b.at.z + up.z * 4, r: 0.6 * s, g: 0.75 * s, b: 1.0 * s, range: 40, flicker: 0, seed: i + 31 });
-    }
+    // Sky Spear: drawn by src/render/spearFx.ts (step 27).
     // Ember Rain: each stone is a burning ball thrown from high up and to the side, landing when the rules say.
     const fall = LAND.embers.fallTicks / 10;
     for (const st of S.stones) {

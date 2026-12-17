@@ -5,14 +5,15 @@
  * put back, the Hut mended) and casts again; a line says what the last cast did. No tuning here: changes are asked
  * for in words and made in code (looks in src/render/spellLooks.ts, rules in src/sim/spells.ts).
  *
- * Spirit Bolt only for now: it is the quality template; the other spells join one at a time (SHOP_SPELLS, TARGETS).
+ * Spirit Bolt (the quality template) and Sky Spear so far; the other spells join one at a time (SHOP_SPELLS, TARGETS).
  *
  * Interface only: the stage is set through world.issue (spawnAt, warp, despawn, restore, setupVillage, cast).
  */
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { ALIVE, CALLER, DEAD, ORDER_ATTACK, ORDER_CAST, ROLE_EMBER, ROLE_KIN, ROLE_SHIELD } from '../sim/units';
-import { SPELL_BOLT, SPELLS } from '../sim/spells';
+import { SPELL_BOLT, SPELL_SPEAR, SPELLS } from '../sim/spells';
+import { T_FULL } from '../sim/wood';
 import { pointIndex, SPHERE_UNITS } from '../sim/cube';
 import { DESTROYED, HEALTH_FULL, HUT } from '../sim/buildings';
 import { SPELL_DRAFTS, SPELL_LOOKS } from '../render/spellLooks';
@@ -31,18 +32,21 @@ export interface SpellShopHooks {
 }
 
 /** What a spell can be cast at on the stage. */
-type Target = 'foes' | 'hut' | 'own';
-const TARGET_NAME: Record<Target, string> = { foes: 'Enemy followers', hut: 'Enemy Hut', own: 'Your own followers' };
+type Target = 'foes' | 'shield' | 'caller' | 'hut' | 'tree' | 'own';
+const TARGET_NAME: Record<Target, string> = { foes: 'Enemy followers', shield: 'Enemy Shieldbearer', caller: 'Enemy Spiritcaller', hut: 'Enemy Hut', tree: 'A tree', own: 'Your own followers' };
 const TARGET_NOTE: Record<Target, string> = {
   foes: 'An enemy squad (3 Shieldbearers, 3 Kin, 2 Emberthrowers).',
+  shield: 'Aimed square at one Shieldbearer of an enemy squad (3 Shieldbearers, 3 Kin, 2 Emberthrowers).',
+  caller: 'The rival Spiritcaller with 3 of her Kin; she is put on the spot and healed to full on Replay.',
+  tree: 'The standing tree nearest the stage (a new one each Replay).',
   hut: 'The rival Hut nearest her (mended on Replay).',
   own: 'Your own band (4 Shieldbearers, 2 Emberthrowers): friendly fire is on.',
 };
 /** The spells in the workshop so far, and the targets each is tried on. */
-const SHOP_SPELLS = [SPELL_BOLT];
+const SHOP_SPELLS = [SPELL_BOLT, SPELL_SPEAR];
 /** Her distance from the target (m). */
 const CASTER_M = 25;
-const TARGETS: Record<number, Target[]> = { [SPELL_BOLT]: ['foes', 'hut', 'own'] };
+const TARGETS: Record<number, Target[]> = { [SPELL_BOLT]: ['foes', 'hut', 'own'], [SPELL_SPEAR]: ['shield', 'caller', 'hut', 'tree', 'own'] };
 const toSphere = (d: readonly number[]): V3 => {
   const l = Math.hypot(d[0], d[1], d[2]) || 1;
   return [Math.round((d[0] / l) * SPHERE_UNITS), Math.round((d[1] / l) * SPHERE_UNITS), Math.round((d[2] / l) * SPHERE_UNITS)];
@@ -61,6 +65,9 @@ export class SpellShop {
   private aimAt: Target = 'foes';
   private stageIds: number[] = [];
   private hutId = -1;
+  /** The rival Spiritcaller on the stage (-1 none) and the tree aimed at (-1 none). */
+  private rivalId = -1;
+  private treeId = -1;
   /** The play: the tick the stage was reset (-1 none), when the cast was issued and when it landed. */
   private t0 = -1;
   private castAt = -1;
@@ -120,6 +127,22 @@ export class SpellShop {
     return best;
   }
 
+  /** The standing tree nearest a spot (unit direction and id), or null. */
+  private nearestTree(near: THREE.Vector3): { at: THREE.Vector3; id: number } | null {
+    const Wd = this.h.world.units.woods;
+    let best: { at: THREE.Vector3; id: number } | null = null, bd = Infinity;
+    for (let t = 0; t < Wd.state.length; t++) {
+      if (Wd.state[t] !== T_FULL || Wd.uprooted[t]) continue;
+      const d = unit(Wd.pos(t));
+      const k = d.distanceToSquared(near);
+      if (k < bd) {
+        bd = k;
+        best = { at: d, id: t };
+      }
+    }
+    return best;
+  }
+
   /** Clears the stage and plays the chosen spell at the chosen target again. */
   replay(): void {
     const W = this.h.world;
@@ -129,6 +152,8 @@ export class SpellShop {
     if (old.length) W.issue({ kind: 'despawn', ids: old });
     this.stageIds = [];
     this.hutId = -1;
+    this.rivalId = -1;
+    this.treeId = -1;
     const stand = unit(this.h.stand), rival = unit(this.h.rival);
     // People targets stand 20 m on the far side of her stand from the rival village (clear of its Kin).
     let T = along(stand, rival, -20, this.rM);
@@ -139,6 +164,13 @@ export class SpellShop {
         this.hutId = hut.id;
         W.issue({ kind: 'restore', id: hut.id });
       } else W.issue({ kind: 'setupVillage', village: 1, huts: 4, kin: 0, wood: 0 });
+    }
+    if (this.aimAt === 'tree') {
+      const tree = this.nearestTree(T);
+      if (tree) {
+        T = tree.at;
+        this.treeId = tree.id;
+      }
     }
     // 25 m off: within her reach (28 m) and out of the enemy Emberthrowers' (18 m, up to 22 m from high ground).
     const C = this.aimAt === 'hut' ? along(T, stand, CASTER_M, this.rM) : along(T, stand, -CASTER_M, this.rM);
@@ -151,7 +183,18 @@ export class SpellShop {
     const spawn = (v: number, n: number, role: number): void => {
       W.issue({ kind: 'spawnAt', village: v, target: this.target, count: n, role });
     };
-    if (this.aimAt === 'foes') {
+    if (this.aimAt === 'caller') {
+      const her = this.caller(1);
+      if (her) {
+        this.rivalId = her.id;
+        W.issue({ kind: 'stop', ids: [her.id] });
+        W.issue({ kind: 'warp', ids: [her.id], target: this.target });
+        W.issue({ kind: 'heal', ids: [her.id] });
+        W.issue({ kind: 'holdGround', ids: [her.id], on: true });
+      }
+      spawn(1, 3, ROLE_KIN);
+    }
+    if (this.aimAt === 'foes' || this.aimAt === 'shield') {
       spawn(1, 3, ROLE_SHIELD);
       spawn(1, 3, ROLE_KIN);
       spawn(1, 2, ROLE_EMBER);
@@ -175,9 +218,12 @@ export class SpellShop {
     const C = unit(this.casterSpot), T = unit(this.target);
     const mid = C.clone().lerp(T, 0.5).normalize();
     const side = new THREE.Vector3().crossVectors(mid, T.clone().sub(C)).normalize();
-    // Side-on to the throw, back far enough to see her and the target together.
-    const eye = mid.clone().addScaledVector(side, (this.wide ? 34 : 22) / this.rM).normalize();
-    this.h.setView(eye.toArray() as V3, mid.toArray() as V3, this.wide ? 55 : 30);
+    // Centred on the stage and side-on to the throw (looking along -side), back far enough to see her and the
+    // target together; for Sky Spear centred nearer the target and farther back, to see the storm knot over it.
+    const sky = this.spell === SPELL_SPEAR;
+    const focus = sky ? C.clone().lerp(T, 0.65).normalize() : mid;
+    const alt = sky ? (this.wide ? 75 : 48) : this.wide ? 55 : 30;
+    this.h.setView(focus.toArray() as V3, side.clone().negate().toArray() as V3, alt);
   }
 
   /** Per frame: collects the stage's people, casts when ready, reports what the cast did. */
@@ -204,14 +250,19 @@ export class SpellShop {
       }
       // People as the target: aim at the middle of where they stand now.
       const ppl = W.units.list.filter((u) => this.stageIds.includes(u.id) && u.state === ALIVE);
-      if (this.aimAt !== 'hut' && ppl.length) this.target = toSphere(ppl.reduce((m, u) => [m[0] + u.p[0], m[1] + u.p[1], m[2] + u.p[2]], [0, 0, 0]));
+      if (this.aimAt !== 'hut' && this.aimAt !== 'tree' && ppl.length) this.target = toSphere(ppl.reduce((m, u) => [m[0] + u.p[0], m[1] + u.p[1], m[2] + u.p[2]], [0, 0, 0]));
+      // Square on one Shieldbearer, or on the rival Spiritcaller.
+      const shield = ppl.find((u) => u.role === ROLE_SHIELD);
+      if (this.aimAt === 'shield' && shield) this.target = [shield.p[0], shield.p[1], shield.p[2]];
+      const her = W.units.list.find((u) => u.id === this.rivalId && u.state === ALIVE);
+      if (this.aimAt === 'caller' && her) this.target = [her.p[0], her.p[1], her.p[2]];
       const me = this.caller(0);
       if (me) {
         W.issue({ kind: 'stop', ids: [me.id] });
         W.issue({ kind: 'cast', id: me.id, spell: this.spell, target: this.target });
       }
       this.castAt = W.tick;
-      this.before = new Map(W.units.list.filter((u) => this.stageIds.includes(u.id)).map((u) => [u.id, u.hp]));
+      this.before = new Map(W.units.list.filter((u) => this.stageIds.includes(u.id) || u.id === this.rivalId).map((u) => [u.id, u.hp]));
       this.hutBefore = W.buildings.list.find((b) => b.id === this.hutId)?.health ?? -1;
       return;
     }
@@ -258,6 +309,9 @@ export class SpellShop {
       if (gone) killed++;
     }
     const parts = [`${hurt} of ${this.before.size} hurt`, `${killed} killed`, `${dmg} damage in all`];
+    const her = W.units.list.find((u) => u.id === this.rivalId);
+    if (her) parts.push(`the enemy Spiritcaller ${her.state === DEAD || her.hp <= 0 ? 'killed' : `left with ${her.hp} of ${this.before.get(her.id) ?? her.hp} health`}`);
+    if (this.treeId >= 0) parts.push(W.units.woods.uprooted[this.treeId] ? 'the tree struck, burning and falling' : 'the tree missed');
     if (this.hutId >= 0) {
       const b = W.buildings.list.find((x) => x.id === this.hutId);
       const hp = !b || b.state === DESTROYED ? 0 : b.health;

@@ -12,11 +12,12 @@
  * All effects are CPU particles in the existing fire and spirit systems (no new draw calls but the ground map).
  */
 import { BoltFx, type BoltNow } from './boltFx';
+import { SpearFx, type SpearCast } from './spearFx';
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, MAGIC, type Morph } from '../sim/spells';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -113,6 +114,10 @@ export class SpellView {
 
   constructor(private readonly d: SpellViewDeps) {
     this.bolts = new BoltFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up));
+    this.spear = new SpearFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.bolts.group.add(this.spear.group);
+    const sp = d.world.units.spells.spears;
+    this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
   }
 
   /** A grid point's world position on the drawn ground (m). */
@@ -344,6 +349,12 @@ export class SpellView {
   /** Spirit Bolt's look (src/render/boltFx.ts) and where each bolt in flight left from (her hand). */
   readonly bolts: BoltFx;
   private readonly boltFrom = new Map<number, THREE.Vector3>();
+  /** Sky Spear's look (src/render/spearFx.ts; drawn inside bolts.group) and the last strike drawn. */
+  readonly spear: SpearFx;
+  /** The game's pace (1 normal, 0.25 Slow, 0 paused; main.ts sets it each frame): Spirit Bolt's and Sky Spear's
+   *  timings follow it, so the workshop's Slow slows the strike and the landing too. */
+  fxRate = 1;
+  private spearSeen = 0;
   private readonly _m = new THREE.Vector3();
   private readonly _n = new THREE.Vector3();
 
@@ -363,7 +374,20 @@ export class SpellView {
       now.push({ id: b.id, from, to, k, r: MAGIC.bolt.radiusCm / 100 });
     }
     for (const id of this.boltFrom.keys()) if (!U.bolts.some((b) => b.id === id)) this.boltFrom.delete(id);
-    this.bolts.update(dt, this.d.camera, now, fireSrc);
+    this.bolts.update(dt * this.fxRate, this.d.camera, now, fireSrc);
+    // Sky Spear: a storm knot over each cast (with her staff tip for the arc), a strike for each new one the rules made.
+    const casts: SpearCast[] = [];
+    for (const u of U.list) {
+      if (u.order !== ORDER_CAST || u.spell !== SPELL_SPEAR || u.castTick < 0) continue;
+      const k = Math.min(1, Math.max(0, (tick + alpha - u.castTick) / SPELLS[SPELL_SPEAR].castTicks));
+      casts.push({ key: u.id * 100000 + u.castTick, at: this.dirAt(u.castAt, new THREE.Vector3()), k, staff: this.d.callers.crystalOf(u.id) });
+    }
+    for (const sp of U.spells.spears) {
+      if (sp.id <= this.spearSeen) continue;
+      this.spearSeen = sp.id;
+      this.spear.strike(this.dirAt(sp.at, new THREE.Vector3()), sp.chain.map((c) => this.dirAt(c, new THREE.Vector3())));
+    }
+    this.spear.update(dt * this.fxRate, this.d.camera, casts, fireSrc, dt);
     // Swarms: a restless haze of tiny dark specks over the spot.
     for (const sw of U.swarms) {
       const c = this.dirAt(sw.at, this._m).clone();
@@ -419,7 +443,8 @@ export class SpellView {
       this.castSeen.set(u.id, u.castTick);
       this.d.callers.play(u.id, SPELLS[u.spell].big ? 'cast-big' : 'cast-small', target, u.spell);
     }
-    // The ring of motes at the target, thickening as the cast builds.
+    // The ring of motes at the target, thickening as the cast builds (not for Sky Spear: its storm knot is the warning).
+    if (u.spell === SPELL_SPEAR) return;
     const k = Math.min(1, (this.d.world.tick - u.castTick) / SPELLS[u.spell].castTicks);
     const r = RING_M[u.spell];
     const up = target.clone().normalize();

@@ -199,6 +199,12 @@ export class FireFx {
     }
   }
 
+  /** Step 27 (Sky Spear): one smoke puff of a colour with its own velocity (storm knot, dust ring): v m/s, size m,
+   *  grow m/s, life s, up = pull up m/s2, drag per s. */
+  cloud(at: THREE.Vector3, v: THREE.Vector3, size: number, grow: number, life: number, c0: THREE.Color, c1: THREE.Color, up = 0, drag = 1): void {
+    this.smoke.add({ x: at.clone(), v: v.clone(), age: 0, life, size, grow, c0, c1, up, drag });
+  }
+
   /** Step 12a: sparks (additive embers) thrown up from a point; speed m/s. */
   sparks(at: THREE.Vector3, n: number, speed = 6, life = 1.4): void {
     const up = this.t.copy(at).normalize().clone();
