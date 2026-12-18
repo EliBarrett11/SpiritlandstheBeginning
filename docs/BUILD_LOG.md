@@ -4,6 +4,41 @@ Newest entry at the top.
 
 ---
 
+## Step 43: match setup part 1 (your tribe, 1-3 rivals, population limit) (2026-12-18)
+
+**Built.** The setup screen gains three choices:
+- **Your tribe:** Bison, Lion, Serpent or Owl.
+- **Rivals:** 1, 2 or 3. With two or three, the rivals take the sites nearest yours and it is a free-for-all (step 40 AI). "Rival village" (Near/Middle/Far) shows only with one rival.
+- **Population limit:** 50, 100, 150 or 200 per tribe.
+
+Other screen changes:
+- "Your rival" is renamed "Rival strength" and applies to every rival.
+- The planet preview centres on your tribe and marks every rival.
+- The rows are tighter, and the box scrolls on short screens.
+
+Address: `?tribe=`, `?ais=2|3` (count) or `?rival=N` (one), `?pop=`. Changing tribe, rivals or the rival village reloads straight into the match, as seed, fog and start already did. The tools' `?rivals=a,b,c` list still fixes the sides.
+
+Rules: `startMatch` carries `popCap`, and `Units.popCap` (default BUILD.popCap 100) stops births there; the Hut panel says "at its most" at that limit.
+
+Part 2 (planet size grows with the number of players) is next.
+
+**Tests.** New test/setup43.test.ts (rival picks; births stop at the limit). Full `CI=1 npm test`: 463 + 3 passed.
+
+**Checked headless.** Clicking Owl, 2 rivals, 150, Hard, then Begin gives `?tribe=3&ais=2&pop=150&ai=hard&start=match`. That match boots with player 3 and rivals 2 and 1, no page errors. Shot: docs/shots/step-43/setup-3-rivals.png (1280x720, software GPU).
+
+**Time report**
+| Phase | Minutes |
+|---|---|
+| Reading/planning | 8 |
+| Coding | 12 |
+| Tests | 4 |
+| Shots / headless checks | 20 |
+| Total | ~44 |
+
+Wasted time: the first full-page screenshot timed out on the software GPU. Fixed by hiding the 3D canvas for the shot.
+
+---
+
 ## Step 42: the Owl Spiritcaller in the U10 look, so every tribe now has it (2026-12-18)
 
 **Built.** The yellow Owl Spiritcaller now wears the U10 look. Elliott's O0-O7 art (tattoo sheet redone on white) was keyed and built in the private people repo (tools/u10/key_u10O.py, paint_u10O.py, garments.mjs owl block):

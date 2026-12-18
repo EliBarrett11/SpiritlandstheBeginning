@@ -43,7 +43,7 @@ import { Minimap, type MapDot } from './ui/minimap';
 import { FogMap } from './render/fogMap';
 import { EASY, HARD, NORMAL, nearestSide, Rival } from './ai/rival';
 import { DayNightBadge } from './ui/dayNight';
-import { MatchScreens, START_SIZES, type MatchSetup, type SetupMap } from './ui/matchScreens';
+import { MatchScreens, POP_LIMITS, START_SIZES, rivalsOf, type MatchSetup, type SetupMap } from './ui/matchScreens';
 import { TW } from './render/lodgeKit';
 import { TRIBE_DYES, TRIBE_NAMES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
@@ -79,6 +79,7 @@ import { BuildingView, SHADOW_LAYER, CANOE_T, BALLOON_T, type HutTarget } from '
 import { VesselView } from './render/vesselView';
 /** Step 16a: vessels drawn for the preview only (their rules come later). */
 const vesselPreview: HutTarget[] = [];
+import { BUILD } from './sim/economy';
 import { ALIVE, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, type Unit } from './sim/units';
 import type { Building } from './sim/buildings';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, setHutClock, spawnHuts, toNextStage } from './render/hutGame';
@@ -258,9 +259,15 @@ async function boot(): Promise<void> {
   const rivalsOn = !(startMode !== 'match' || rivalParam === 'off' || (spellTestOn && rivalParam === null && params.get('rivals') === null) || standInCount === 0);
   // Step 40: ?rivals=1,2,3 puts a computer rival in each of those villages (a free-for-all); ?rival=N one rival (as
   // before; with ?tribe, ?rival=0 is the Bison village). Without either: one rival in the next village after yours.
+  // Step 43 (the setup screen): ?ais=2|3 puts that many rivals in the sites nearest yours (a free-for-all).
+  const aisParam = Number(params.get('ais')) | 0;
+  const siteDirs = world.terrain.villages.map((v) => { const d = [0, 0, 0]; cubeToDir(v.face, v.i, v.j, d); return d; });
   const rivalVillages = !rivalsOn ? [] : params.get('rivals') !== null
     ? [...new Set(params.get('rivals')!.split(',').map((x) => Number(x) | 0))].filter((v) => others.includes(v))
+    : aisParam > 1 ? rivalsOf(siteDirs, { tribe: me, ais: aisParam, rival: -1 })
     : rivalParam === null ? [others[0]] : rivalParam === '0' && me === 0 ? [] : [Number(rivalParam) | 0].filter((v) => others.includes(v));
+  // Step 43: each tribe's population limit (?pop=50|100|150|200; 100 by default).
+  const popLimit = (POP_LIMITS as readonly number[]).includes(Number(params.get('pop'))) ? Number(params.get('pop')) : BUILD.popCap;
   const rivalVillage = rivalVillages.length ? rivalVillages[0] : -1;
   const aiLevel = ({ easy: EASY, normal: NORMAL, hard: HARD } as Record<string, number>)[params.get('ai') ?? 'normal'] ?? NORMAL;
   let rival: Rival | null = null;
@@ -283,22 +290,29 @@ async function boot(): Promise<void> {
   const loaded: MatchSetup = {
     seed: world.terrain.seed, level: aiLevel, rival: Math.max(0, rivalVillage), fog: params.get('fog') !== '0',
     start: startSize === START_SIZES[1] ? 1 : 0, speed: [1, 2, 4].includes(Number(params.get('speed'))) ? Number(params.get('speed')) : 1,
+    tribe: me, ais: Math.max(1, Math.min(3, rivalVillages.length)), pop: popLimit,
   };
-  const fixedSides = me !== 0 || params.get('rivals') !== null;
-  const beginMatch = (level: number): void => {
+  // Tools' ?rivals= list fixes the sides: the setup's rival choices are then not used.
+  const fixedSides = params.get('rivals') !== null;
+  const beginMatch = (level: number, pop = popLimit): void => {
     // Step 40: every rival first goes for the nearest other side (ties: the lower village); when that side is out it
     // turns on the next nearest (Rival.retarget).
     const sides = [me, ...rivalVillages];
     rivals = rivalVillages.map((v) => new Rival(world, v, level, nearestSide(world, v, sides)));
     rival = rivals[0] ?? null;
-    if (rivals.length) world.issue({ kind: 'startMatch', villages: sides });
+    if (rivals.length) world.issue({ kind: 'startMatch', villages: sides, popCap: pop });
     screens?.showChip(true);
   };
   const setupUrl = (c: MatchSetup, start: boolean): string => {
     const u = new URL(location.href);
     u.searchParams.set('seed', String(c.seed));
     u.searchParams.set('ai', ['easy', 'normal', 'hard'][c.level]);
-    if (!fixedSides) u.searchParams.set('rival', String(c.rival));
+    if (!fixedSides) {
+      if (c.tribe) u.searchParams.set('tribe', String(c.tribe)); else u.searchParams.delete('tribe');
+      if (c.ais > 1) { u.searchParams.set('ais', String(c.ais)); u.searchParams.delete('rival'); }
+      else { u.searchParams.delete('ais'); u.searchParams.set('rival', String(c.rival)); }
+    }
+    if (c.pop !== BUILD.popCap) u.searchParams.set('pop', String(c.pop)); else u.searchParams.delete('pop');
     if (c.fog) u.searchParams.delete('fog'); else u.searchParams.set('fog', '0');
     if (c.start) u.searchParams.set('village', 'large'); else u.searchParams.delete('village');
     if (c.speed !== 1) u.searchParams.set('speed', String(c.speed)); else u.searchParams.delete('speed');
@@ -323,12 +337,13 @@ async function boot(): Promise<void> {
     begin: (c) => {
       // The match setup changes things made at load: start again with them (straight into the match).
       // (Step 40: with ?tribe or ?rivals the rivals come from the address; the Rival village choice is not used.)
-      if (c.seed !== loaded.seed || (!fixedSides && c.rival !== loaded.rival) || c.fog !== loaded.fog || c.start !== loaded.start) {
+      const sidesChanged = !fixedSides && (c.tribe !== loaded.tribe || c.ais !== loaded.ais || (c.ais === 1 && c.rival !== loaded.rival));
+      if (c.seed !== loaded.seed || sidesChanged || c.fog !== loaded.fog || c.start !== loaded.start) {
         location.href = setupUrl(c, true);
         return;
       }
       history.replaceState(null, '', setupUrl(c, false));
-      beginMatch(c.level);
+      beginMatch(c.level, c.pop);
     },
     mapOf,
     pause: () => {},

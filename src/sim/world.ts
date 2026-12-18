@@ -25,6 +25,8 @@ export interface ClockCommand {
 export interface MatchCommand {
   readonly kind: 'startMatch';
   readonly villages: readonly number[];
+  /** Step 43: each tribe's population limit for this match (BUILD.popCap when left out). */
+  readonly popCap?: number;
 }
 
 export type Command = BuildingCommand | UnitCommand | ClockCommand | MatchCommand;
@@ -106,7 +108,7 @@ export class World {
     while (n < this.queue.length && this.queue[n].tick <= this.tick) {
       const cmd = this.queue[n++].cmd;
       if (cmd.kind === 'clock') this.clock.set(cmd.s, cmd.rate);
-      else if (cmd.kind === 'startMatch') this.match.start(cmd.villages);
+      else if (cmd.kind === 'startMatch') { this.match.start(cmd.villages); if (cmd.popCap !== undefined) this.units.popCap = Math.max(1, cmd.popCap | 0); }
       else if (UNIT_COMMAND_KINDS.has(cmd.kind)) this.units.apply(cmd as UnitCommand);
       else this.buildings.apply(cmd as BuildingCommand);
     }

@@ -542,7 +542,7 @@ export class BuildInput {
     let birth = 'Not lived in yet';
     if (cap) {
       if (res === 0) birth = 'Not lived in yet';
-      else if (U.population[v] >= BUILD.popCap) birth = 'The tribe is at its most';
+      else if (U.population[v] >= U.popCap) birth = 'The tribe is at its most';
       else if (U.kinPop[v] >= U.housing[v] + BUILD.birthSlack) birth = 'Waiting for room in the village';
       else birth = `Next Kin in ${Math.max(0, Math.ceil((BUILD.birthTicks[size] - b.birthT) / TICKS_PER_SECOND))} s`;
     }

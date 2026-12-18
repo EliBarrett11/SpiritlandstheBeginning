@@ -322,6 +322,9 @@ canvas { display: block; touch-action: none; }
 .setup-opts { flex: 1; min-width: 300px; }
 .setup-opts .match-label:first-child { margin-top: 0; }
 .setup-opts .match-btn { padding: .38em 1em; }
+/* Step 43: two more choices (tribe, rivals, population): tighter rows, and the box scrolls on short screens. */
+.setup-opts .match-label { margin: .6em 0 .3em; }
+.match-setup { max-height: calc(100vh - 24px); overflow-y: auto; }
 @media (max-width: 760px) { .setup-cols { flex-direction: column; align-items: center; } }
 
 /* Step 19: the day/night badge on the minimap's rim. */

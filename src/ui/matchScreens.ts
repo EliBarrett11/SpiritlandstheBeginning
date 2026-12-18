@@ -6,6 +6,7 @@
  */
 import type { SideTally } from '../sim/match';
 import { groundColour } from './minimapMath';
+import { TRIBE_NAMES } from '../render/buildings';
 
 type V = number[];
 const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -30,8 +31,14 @@ export interface MatchSetup {
   seed: number;
   /** The rival's difficulty, 0 Easy .. 2 Hard. */
   level: number;
-  /** The rival's village (1 .. 3). */
+  /** The rival's village (0 .. 3, not yours) when there is one rival. */
   rival: number;
+  /** Step 43: your tribe (village) 0 Bison, 1 Lion, 2 Serpent, 3 Owl. */
+  tribe: number;
+  /** Step 43: how many computer rivals (1 .. 3; 2 or 3 is a free-for-all against the nearest sites). */
+  ais: number;
+  /** Step 43: each tribe's population limit (50, 100, 150 or 200). */
+  pop: number;
   fog: boolean;
   /** 0 Standard start (12 Kin, 3 Huts, 5 wood), 1 Large (20 Kin, 5 Huts, 20 wood). */
   start: number;
@@ -52,6 +59,25 @@ export const START_SIZES = [
   { name: 'Large', kin: 20, huts: 5, wood: 20 },
 ] as const;
 const MAP_MAX = 9999;
+/** Step 43: the population limits on offer (people per tribe). */
+export const POP_LIMITS = [50, 100, 150, 200] as const;
+const TRIBE_TIP = [
+  'The Bison clan: red, horned mask, a crown of red feathers.',
+  'The Lion clan: indigo, carved stone lion mask and mane.',
+  'The Serpent clan: green, snake mask and cobra hood.',
+  'The Owl clan: saffron, barn-owl mask and a great feather halo.',
+];
+
+/** Villages other than yours, nearest first. */
+export function byDistanceFrom(villages: readonly (readonly number[])[], tribe: number): number[] {
+  return villages.map((_, k) => k).filter((k) => k !== tribe).sort((a, b) => arcM(villages[tribe], villages[a]) - arcM(villages[tribe], villages[b]));
+}
+/** Step 43: the rival villages for a setup: the chosen one when there is one rival, else the nearest sites. */
+export function rivalsOf(villages: readonly (readonly number[])[], c: Pick<MatchSetup, 'tribe' | 'ais' | 'rival'>): number[] {
+  const order = byDistanceFrom(villages, c.tribe);
+  if (c.ais <= 1) return [order.includes(c.rival) ? c.rival : order[0]];
+  return order.slice(0, Math.min(c.ais, order.length));
+}
 /** The preview's size (CSS px) and pixel grid. */
 const PREVIEW = 232;
 const PREVIEW_RES = 150;
@@ -104,7 +130,7 @@ export class MatchScreens {
   private readonly chipSpeed: HTMLElement;
   private readonly chipNote: HTMLElement;
   private readonly speedBtns: HTMLButtonElement[] = [];
-  private setup: MatchSetup = { seed: 1, level: 1, rival: 1, fog: true, start: 0, speed: 1 };
+  private setup: MatchSetup = { seed: 1, level: 1, rival: 1, fog: true, start: 0, speed: 1, tribe: 0, ais: 1, pop: 100 };
   /** The rival's place by distance (0 nearest), kept when the map changes. */
   private rivalRank = 0;
   private readonly maps = new Map<number, SetupMap>();
@@ -199,10 +225,9 @@ export class MatchScreens {
     return m;
   }
 
-  /** Villages 1..n ordered nearest first (from yours, village 0). */
+  /** The other villages ordered nearest first (from yours). */
   private byDistance(m: SetupMap): number[] {
-    const v = m.villages;
-    return v.map((_, k) => k).slice(1).sort((a, b) => arcM(v[0], v[a]) - arcM(v[0], v[b]));
+    return byDistanceFrom(m.villages, this.setup.tribe);
   }
 
   private refreshAll(): void {
@@ -248,10 +273,12 @@ export class MatchScreens {
     this.refresh.push(() => {
       const m = this.map(this.setup.seed);
       const order = this.byDistance(m);
-      this.setup.rival = order[Math.min(this.rivalRank, order.length - 1)] ?? 1;
+      this.setup.rival = order[Math.min(this.rivalRank, order.length - 1)] ?? order[0];
       this.seedLabel.textContent = `Map ${this.setup.seed}`;
-      const d = arcM(m.villages[0], m.villages[this.setup.rival]);
-      this.mapInfo.textContent = `${Math.round(m.land * 100)}% land · rival ${Math.round(d)} m away, about ${Math.max(1, Math.round(d / KIN_MS / 60))} min on foot · planet ${RADIUS_M * 2} m across`;
+      const near = rivalsOf(m.villages, this.setup)[0];
+      const d = arcM(m.villages[this.setup.tribe], m.villages[near]);
+      const who = this.setup.ais > 1 ? `${this.setup.ais} rivals, the nearest` : 'rival';
+      this.mapInfo.textContent = `${Math.round(m.land * 100)}% land · ${who} ${Math.round(d)} m away, about ${Math.max(1, Math.round(d / KIN_MS / 60))} min on foot · planet ${RADIUS_M * 2} m across`;
       this.drawPreview(m);
     });
     cols.append(left);
@@ -272,10 +299,16 @@ export class MatchScreens {
       right.append(row);
       return row;
     };
-    choice('Your rival', LEVELS, LEVEL_TIP, () => this.setup.level, (k) => (this.setup.level = k));
-    choice('Rival village', ['Near', 'Middle', 'Far'], ['The closest of the other village sites: early fights.', 'The middle village site.', 'The farthest village site: more time to grow.'], () => this.rivalRank, (k) => (this.rivalRank = k));
+    choice('Your tribe', TRIBE_NAMES, TRIBE_TIP, () => this.setup.tribe, (k) => (this.setup.tribe = k));
+    choice('Rivals', ['1', '2', '3'], ['One computer rival.', 'Two computer rivals: every tribe for itself.', 'Three computer rivals: all four tribes, every tribe for itself.'], () => this.setup.ais - 1, (k) => (this.setup.ais = k + 1));
+    choice('Rival strength', LEVELS, LEVEL_TIP, () => this.setup.level, (k) => (this.setup.level = k));
+    const whereRow = choice('Rival village', ['Near', 'Middle', 'Far'], ['The closest of the other village sites: early fights.', 'The middle village site.', 'The farthest village site: more time to grow.'], () => this.rivalRank, (k) => (this.rivalRank = k));
+    const whereLabel = whereRow.previousElementSibling as HTMLElement;
+    // With two or three rivals they take the nearest sites: no village to pick.
+    this.refresh.push(() => { for (const e of [whereLabel, whereRow]) e.style.display = this.setup.ais > 1 ? 'none' : ''; });
+    choice('Population limit', POP_LIMITS.map(String), POP_LIMITS.map((n) => `At most ${n} people in each tribe.`), () => Math.max(0, POP_LIMITS.indexOf(this.setup.pop as 100)), (k) => (this.setup.pop = POP_LIMITS[k]));
     choice('Fog of war', ['On', 'Off'], ['You see only what your people and towers see.', 'The whole planet is in view.'], () => (this.setup.fog ? 0 : 1), (k) => (this.setup.fog = k === 0));
-    choice('Starting village', START_SIZES.map((x) => x.name), START_SIZES.map((x) => `${x.kin} Kin, ${x.huts} Huts, ${x.wood} wood, for both tribes.`), () => this.setup.start, (k) => (this.setup.start = k));
+    choice('Starting village', START_SIZES.map((x) => x.name), START_SIZES.map((x) => `${x.kin} Kin, ${x.huts} Huts, ${x.wood} wood, for every tribe.`), () => this.setup.start, (k) => (this.setup.start = k));
     choice('Game speed', SPEEDS.map((x) => `${x}×`), ['', '', ''], () => Math.max(0, SPEEDS.indexOf(this.setup.speed as 1)), (k) => (this.setup.speed = SPEEDS[k]));
     cols.append(right);
     box.append(cols);
@@ -292,7 +325,7 @@ export class MatchScreens {
       if (e.code === 'Enter' && this.titleShown) { e.preventDefault(); begin(); }
     });
     box.append(go);
-    box.append(el('div', 'match-hint', 'Grow your village, train warriors, and drive the rival tribe from the land. F10 pauses; − and = change the game speed.'));
+    box.append(el('div', 'match-hint', 'Grow your village, train warriors, and drive the rival tribes from the land. F10 pauses; − and = change the game speed.'));
     return box;
   }
 
@@ -303,8 +336,9 @@ export class MatchScreens {
   private drawPreview(m: SetupMap): void {
     const ctx = this.previewCanvas.getContext('2d')!;
     const R = PREVIEW_RES;
-    const c = unit(m.villages[0]);
-    const rv = unit(m.villages[this.setup.rival] ?? m.villages[1]);
+    const foes = rivalsOf(m.villages, this.setup);
+    const c = unit(m.villages[this.setup.tribe]);
+    const rv = unit(m.villages[foes[0]]);
     let f = sub(rv, scale(c, dot(rv, c)));
     if (Math.hypot(f[0], f[1], f[2]) < 1e-6) f = Math.abs(c[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
     f = unit(f);
@@ -341,8 +375,8 @@ export class MatchScreens {
       const u = unit(v);
       const cz = dot(u, c), cx = dot(u, r), cy = dot(u, f);
       const a = Math.acos(Math.max(-1, Math.min(1, cz))) / Math.PI, t = Math.hypot(cx, cy) || 1;
-      const x = ((k ? (cx / t) * a : 0) + 1) * 0.5 * R, y = (1 - (k ? (cy / t) * a : 0)) * 0.5 * R;
-      const you = k === 0, foe = k === this.setup.rival;
+      const you = k === this.setup.tribe, foe = foes.includes(k);
+      const x = ((!you ? (cx / t) * a : 0) + 1) * 0.5 * R, y = (1 - (!you ? (cy / t) * a : 0)) * 0.5 * R;
       ctx.beginPath();
       ctx.arc(x, y, you || foe ? 5 : 3.5, 0, Math.PI * 2);
       ctx.fillStyle = you ? '#f2c94c' : foe ? '#d9483b' : 'rgba(234, 214, 174, 0.55)';

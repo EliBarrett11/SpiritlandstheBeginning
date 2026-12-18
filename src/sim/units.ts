@@ -1053,6 +1053,8 @@ export class Units {
   readonly residents = new Map<number, number>();
   readonly housing: number[] = [];
   readonly population: number[] = [];
+  /** Step 43: each tribe's population limit (the match setup's choice; births stop there). */
+  popCap: number = BUILD.popCap;
   /** Sites' places, by building id (fixed once placed). */
   private readonly infos = new Map<number, SiteInfo>();
   /** Buildings by id (rebuilt when the layout changes). */
@@ -4257,7 +4259,7 @@ export class Units {
         const size = b.fromSize >= 0 ? b.fromSize : b.size;
         if (b.birthT >= BUILD.birthTicks[size]) {
           b.birthT = 0;
-          if (this.kinPop[v] < this.housing[v] + BUILD.birthSlack && this.population[v] < BUILD.popCap) {
+          if (this.kinPop[v] < this.housing[v] + BUILD.birthSlack && this.population[v] < this.popCap) {
             const u = this.birth(b, v);
             this.population[v]++;
             this.kinPop[v]++;
