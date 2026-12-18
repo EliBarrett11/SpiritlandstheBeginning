@@ -4,6 +4,38 @@ Newest entry at the top.
 
 ---
 
+## Step 45: rules speed-ups for 800 units, same results (2026-12-18)
+
+**Measured first (cloud CPU, headless).** New tools/tick-probe.mjs: 4 tribes on the 285 m planet, cap 200, fast births, peace. At about 715 people, the rules took **~20 ms a tick** (p99 ~40 ms), against ~4 ms at 400. Enemy search, torch posts and vision all compared every unit with every other one.
+
+Draw calls do **not** grow with people: at 100 vs 800 stand-ins they were 72 vs 54 draws and ~145 shadow draws (people are batched). Triangles do grow, from 2.0M to 6.6M in the opening view. The 7,000-draw problem from the MetaHuman test is already solved in the game.
+
+**Built.** Every change is cost only. New tools/sum-probe.mjs plays a 16-24 min 4-tribe Hard free-for-all and prints the world checksum and a vision hash each 2 minutes. They are identical before and after every change below.
+- **Fighter grid:** fighters go into a coarse 3D grid each tick (12 m cells, 6 m pad). The nearest enemy, a melee pair and a Shade's soft target look only at nearby cells. Ties still go to the lower id, so order does not matter.
+- **Torch posts:** a 4 m grid of people for the quench/relight check.
+- **Vision:** an eye whose whole sight circle lies inside the circle of a flood that already reached its point is skipped. That flood's area holds everything the eye would reach. `Vision.skipCovered = false` turns this off, for the check.
+- **Push-apart:** a unit that did not move, with nobody moved on or next to its point, skips its pair checks. Pair checks stop at the first index not above k (bucket lists fall in index order).
+- **Decide-and-move:** the body check loops over neighbours without a callback. This made no measurable difference, but it is the same order.
+
+**Result (same probe, peace, ~715 people):** avg 20.5 → **14.4 ms**, p99 ~41 → **~19 ms**, worst ~50 → ~27-35 ms. In the war probe at 16 min (~580 people): 13.5 → 9.7 ms.
+
+**Still too slow for 800 at a steady 60 fps.** What is left is mostly the bodies-near-bodies work in packed villages (forNear + push-apart ~45%), which is real work. Next options (in the reply to Elliott): run the rules in a Web Worker so a tick never lands on a frame, and/or update far-away idle people less often.
+
+**Tests.** Full `CI=1 npm test`: 466 + 3 passed.
+
+**Time report**
+| Phase | Minutes |
+|---|---|
+| Probes + profiling | 45 |
+| Coding | 20 |
+| Equivalence runs | 25 |
+| Tests | 5 |
+| Total | ~95 |
+
+Wasted time: the decide-and-move callback inlining (no gain).
+
+---
+
 ## Step 44: match setup part 2: the planet grows with the tribes (2026-12-18)
 
 **Built.** The planet's size is set by how many tribes play, so each tribe keeps about the same land (radius proportional to the square root of the tribes; grid cells stay about 3 m):

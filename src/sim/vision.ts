@@ -59,6 +59,17 @@ export class Vision {
   private readonly srcStamp: Int32Array;
   private readonly srcR: Int32Array;
   private srcNow = 0;
+  /**
+   * Step 45 (cost only, same result): which flood of this pass reached each point (own, valid when ownAt is this
+   * pass), and each flood's centre and reach. An eye on a point some flood reached, whose whole circle lies inside
+   * that flood's circle, can only reach points that flood already reached: it is skipped.
+   */
+  private readonly own: Int32Array;
+  private readonly ownAt: Int32Array;
+  private fp: number[] = [];
+  private fr: number[] = [];
+  /** Tools: false floods every eye (to check the skip changes nothing). */
+  static skipCovered = true;
 
   constructor(private readonly g: VisionGraph) {
     const n = g.count;
@@ -69,6 +80,8 @@ export class Vision {
     this.queue = new Int32Array(n);
     this.srcStamp = new Int32Array(n);
     this.srcR = new Int32Array(n);
+    this.own = new Int32Array(n);
+    this.ownAt = new Int32Array(n);
   }
 
   /** Per tick: redo one tribe's sight (tick % every), from the eyes given (all tribes'; others are skipped). */
@@ -83,13 +96,22 @@ export class Vision {
     const vis = this.visible[tribe], exp = this.explored[tribe];
     vis.fill(0);
     this.srcNow++;
+    this.fp.length = 0;
+    this.fr.length = 0;
     let visits = 0;
     for (const e of eyes) {
       if (e.tribe !== tribe || e.point < 0) continue;
       const r = unitsFromM(e.sightM);
       if (this.srcStamp[e.point] === this.srcNow && this.srcR[e.point] >= r) continue;
+      if (Vision.skipCovered && this.ownAt[e.point] === this.srcNow) {
+        const f = this.own[e.point], R = this.fr[f];
+        const dx = e.p[0] - this.fp[f * 3], dy = e.p[1] - this.fp[f * 3 + 1], dz = e.p[2] - this.fp[f * 3 + 2];
+        if (R >= r && dx * dx + dy * dy + dz * dz <= (R - r) * (R - r)) continue;
+      }
       this.srcStamp[e.point] = this.srcNow;
       this.srcR[e.point] = r;
+      this.fp.push(e.p[0], e.p[1], e.p[2]);
+      this.fr.push(r);
       visits += this.flood(e.point, e.p, r * r, vis);
     }
     for (let k = 0; k < vis.length; k++) if (vis[k]) exp[k] = 1;
@@ -113,10 +135,13 @@ export class Vision {
       this.stampNow = 1;
     }
     const s = this.stampNow;
+    const own = this.own, ownAt = this.ownAt, f = this.fr.length - 1, now = this.srcNow;
     let head = 0, tail = 0;
     this.queue[tail++] = start;
     this.stamp[start] = s;
     vis[start] = 1;
+    own[start] = f;
+    ownAt[start] = now;
     while (head < tail) {
       const a = this.queue[head++];
       for (let k = nStart[a]; k < nStart[a + 1]; k++) {
@@ -126,6 +151,8 @@ export class Vision {
         const x = pos[b * 3] - p[0], y = pos[b * 3 + 1] - p[1], z = pos[b * 3 + 2] - p[2];
         if (x * x + y * y + z * z > r2) continue;
         vis[b] = 1;
+        own[b] = f;
+        ownAt[b] = now;
         this.queue[tail++] = b;
       }
     }

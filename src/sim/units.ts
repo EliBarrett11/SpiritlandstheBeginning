@@ -54,6 +54,9 @@ import { BALLOON, BOAT, THEN_ASHORE, THEN_LAND, THEN_LAUNCH, THEN_NONE, VESSEL, 
 const N = GRID_N;
 const R = SPHERE_UNITS;
 /** Sphere units from centimetres (floor). */
+/** Step 45: the fighter grid's cell, and the margin a search adds for anyone who moved since the grid was filled. */
+const FGRID_CM = 1200, FGRID_PAD_CM = 600;
+const fKey = (x: number, y: number, z: number): number => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
 export const unitsFromCm = (cm: number): number => Math.floor((cm * R) / (PLANET_RADIUS_M * 100));
 /** Sphere units from millimetres (floor). */
 export const unitsFromMm = (mm: number): number => Math.floor((mm * R) / (PLANET_RADIUS_M * 1000));
@@ -1013,6 +1016,10 @@ export class Units {
   /** Unit buckets by point (index into list, -1 ends), rebuilt each tick. */
   private readonly head: Int32Array;
   private readonly next: number[] = [];
+  /** Step 45: each unit's point when bucketed (-1: not bucketed), and the points holding someone who moved this push pass. */
+  private readonly bpt: number[] = [];
+  private readonly dirty: Uint8Array;
+  private readonly dirtyList: number[] = [];
   /** Ticks of steering and moving, for the budget overlay (counted by the caller). */
   version = 0;
   /** Ticks stepped. */
@@ -1071,6 +1078,7 @@ export class Units {
   ) {
     this.rng = new Rng((seed ^ 0x4b1e7) | 0);
     this.head = new Int32Array(this.graph.count).fill(-1);
+    this.dirty = new Uint8Array(this.graph.count);
     {
       const g0 = this.graph, n0 = g0.nList[g0.nStart[0]];
       this.cell = Math.trunc((isqrt(dist2([g0.pos[0], g0.pos[1], g0.pos[2]], [g0.pos[n0 * 3], g0.pos[n0 * 3 + 1], g0.pos[n0 * 3 + 2]])) * 4) / 3);
@@ -6344,17 +6352,31 @@ export class Units {
     for (const pt of this.filled) this.head[pt] = -1;
     this.filled.length = 0;
     this.next.length = this.list.length;
+    this.bpt.length = this.list.length;
     for (let k = 0; k < this.list.length; k++) {
       const u = this.list[k];
+      this.bpt[k] = -1;
       // Step 7c: bodies on the ground or in the air don't push or block.
       // Step 8: nor does anyone inside a Hut.
       if (u.state !== ALIVE || u.eve === EVE_INSIDE || u.inside || u.vessel) continue;
+      this.bpt[k] = u.point;
       if (this.head[u.point] < 0) this.filled.push(u.point);
       this.next[k] = this.head[u.point];
       this.head[u.point] = k;
     }
   }
   private readonly filled: number[] = [];
+
+  /**
+   * Step 45: forNear for only the units listed after index k (o > k). bucket() puts each point's units in falling index
+   * order, so each point's list stops at the first index not above k: the same calls, in the same order, as forNear
+   * with a callback that returns at once for o <= k.
+   */
+  private forNearAfter(point: number, k: number, fn: (o: number) => void): void {
+    const g = this.graph, head = this.head, next = this.next;
+    for (let o = head[point]; o > k; o = next[o]) fn(o);
+    for (let n = g.nStart[point]; n < g.nStart[point + 1]; n++) for (let o = head[g.nList[n]]; o > k; o = next[o]) fn(o);
+  }
 
   /** Calls fn(index) for every unit on point `point` and its neighbours. */
   private forNear(point: number, fn: (k: number) => void): void {
@@ -6566,38 +6588,42 @@ export class Units {
       // Avoidance: other bodies and obstacles push the wish aside; two walkers meeting keep to their right.
       const push: V = [0, 0, 0];
       const reach = 2 * RU.bodyR + RU.personalSpace;
-      this.forNear(u.point, (o) => {
-        if (o === k) return;
-        const w = list[o];
-        const dx = u.p[0] - w.p[0], dy = u.p[1] - w.p[1], dz = u.p[2] - w.p[2];
-        const d2v = dx * dx + dy * dy + dz * dz;
-        if (want > 0 && w.speed > 0 && d2v < RU.passWithin * RU.passWithin) {
-          // Ahead of u and coming the other way: a sidestep to u's right (crossR(h, p) points right of the heading).
-          if (-(u.h[0] * dx + u.h[1] * dy + u.h[2] * dz) > 0 && dot(u.h, w.h) < 0) {
-            const right = scaleTo(crossR(u.h, u.p), Q);
-            const s = Math.trunc(((RU.passWithin - isqrt(d2v)) * Q) / (2 * RU.passWithin));
-            push[0] += Math.trunc((right[0] * s) / Q);
-            push[1] += Math.trunc((right[1] * s) / Q);
-            push[2] += Math.trunc((right[2] * s) / Q);
-          }
-          this.maybeChat(u, w, d2v);
+      // Step 45 (cost only, same order): the units on its point, then on each neighbour (forNear, without a callback).
+      const P0 = u.point, nS = this.graph.nStart, nL = this.graph.nList, hd = this.head, nx = this.next;
+      for (let n = nS[P0] - 1; n < nS[P0 + 1]; n++) {
+        for (let o = hd[n < nS[P0] ? P0 : nL[n]]; o >= 0; o = nx[o]) {
+            if (o === k) continue;
+            const w = list[o];
+            const dx = u.p[0] - w.p[0], dy = u.p[1] - w.p[1], dz = u.p[2] - w.p[2];
+            const d2v = dx * dx + dy * dy + dz * dz;
+            if (want > 0 && w.speed > 0 && d2v < RU.passWithin * RU.passWithin) {
+              // Ahead of u and coming the other way: a sidestep to u's right (crossR(h, p) points right of the heading).
+              if (-(u.h[0] * dx + u.h[1] * dy + u.h[2] * dz) > 0 && dot(u.h, w.h) < 0) {
+                const right = scaleTo(crossR(u.h, u.p), Q);
+                const s = Math.trunc(((RU.passWithin - isqrt(d2v)) * Q) / (2 * RU.passWithin));
+                push[0] += Math.trunc((right[0] * s) / Q);
+                push[1] += Math.trunc((right[1] * s) / Q);
+                push[2] += Math.trunc((right[2] * s) / Q);
+              }
+              this.maybeChat(u, w, d2v);
+            }
+            if (d2v >= reach * reach) continue;
+            const d = isqrt(d2v);
+            // Strength 0..Q as the gap closes; a carrier pushes twice as hard, and is pushed at a third.
+            let s = Math.trunc(((reach - d) * Q) / reach);
+            if (w.carrying && !u.carrying) s *= 2;
+            if (u.carrying && !w.carrying) s = Math.trunc(s / 3);
+            // A unit that is just standing gives way to one that is walking.
+            if (!moving && w.speed > 0) s = Math.trunc((s * 3) / 2);
+            if (d === 0) {
+              push[0] += o < k ? s : -s;
+              continue;
+            }
+            push[0] += Math.trunc((dx * s) / d);
+            push[1] += Math.trunc((dy * s) / d);
+            push[2] += Math.trunc((dz * s) / d);
         }
-        if (d2v >= reach * reach) return;
-        const d = isqrt(d2v);
-        // Strength 0..Q as the gap closes; a carrier pushes twice as hard, and is pushed at a third.
-        let s = Math.trunc(((reach - d) * Q) / reach);
-        if (w.carrying && !u.carrying) s *= 2;
-        if (u.carrying && !w.carrying) s = Math.trunc(s / 3);
-        // A unit that is just standing gives way to one that is walking.
-        if (!moving && w.speed > 0) s = Math.trunc((s * 3) / 2);
-        if (d === 0) {
-          push[0] += o < k ? s : -s;
-          return;
-        }
-        push[0] += Math.trunc((dx * s) / d);
-        push[1] += Math.trunc((dy * s) / d);
-        push[2] += Math.trunc((dz * s) / d);
-      });
+      }
       // Obstacles: pushed out, and steered round one that lies ahead.
       const ahead: V = [u.p[0] + Math.trunc((u.h[0] * RU.bodyR * 3) / Q), u.p[1] + Math.trunc((u.h[1] * RU.bodyR * 3) / Q), u.p[2] + Math.trunc((u.h[2] * RU.bodyR * 3) / Q)];
       for (const map of this.maps)
@@ -6708,9 +6734,22 @@ export class Units {
     // everyone every pass; a crowd that has settled no longer costs eight full passes.
     let cur = new Uint8Array(list.length).fill(1);
     let nxt = new Uint8Array(list.length);
+    // Step 45 (cost only, same result): the points holding someone who moved (cur), so a unit that has not moved and
+    // has nobody who moved on its point or the points round it skips its pair checks (they would all be skipped).
+    const dirty = this.dirty, dl = this.dirtyList, bpt = this.bpt, g = this.graph;
+    const setDirty = (k: number): void => {
+      const q = bpt[k];
+      if (q >= 0 && !dirty[q]) { dirty[q] = 1; dl.push(q); }
+    };
+    const nearDirty = (q: number): boolean => {
+      if (dirty[q]) return true;
+      for (let n = g.nStart[q]; n < g.nStart[q + 1]; n++) if (dirty[g.nList[n]]) return true;
+      return false;
+    };
     const mark = (k: number): void => {
       cur[k] = 1;
       nxt[k] = 1;
+      setDirty(k);
     };
     const shove = (u: Unit, k: number, np: V): void => {
       if (u.order === ORDER_WANDER && this.safe[this.graph.nearest(np, u.point)] !== u.village) return;
@@ -6748,11 +6787,15 @@ export class Units {
         if ((u.hold && !u.walking) || (u.order === ORDER_ATTACK && u.acting)) pinned[k] = 1;
       }
       this.bucket();
+      for (const q of dl) dirty[q] = 0;
+      dl.length = 0;
+      for (let k = 0; k < list.length; k++) if (cur[k]) setDirty(k);
       let moved = 0;
       for (let k = 0; k < list.length; k++) {
         const u = list[k];
         if (u.state !== ALIVE || u.eve === EVE_INSIDE || u.inside || u.vessel) continue;
-        this.forNear(u.point, (o) => {
+        if (!cur[k] && !nearDirty(u.point)) continue;
+        this.forNearAfter(u.point, k, (o) => {
           if (o <= k || (!cur[k] && !cur[o])) return;
           const w = list[o];
           const dx = w.p[0] - u.p[0], dy = w.p[1] - u.p[1], dz = w.p[2] - u.p[2];
@@ -7163,6 +7206,38 @@ export class Units {
   /** Bodies that can be fought this tick (alive or down, outside), and the armed among them (warriors, Spiritcallers). */
   private fighters: Unit[] = [];
   private armed: Unit[] = [];
+  /**
+   * Step 45: the fighters in a coarse 3D grid (cells FGRID_CM wide), filled with fighters and armed each tick, so an
+   * enemy search looks at the units near it, not all 800. Searches add FGRID_PAD_CM for anyone who moved since.
+   * Every search keeps its exact rule (nearest, ties by the lower id), so the result does not depend on the order.
+   */
+  private readonly fGrid = new Map<number, Unit[]>();
+  private readonly fArmed = new Set<Unit>();
+  private fCell = 1;
+  private fillFighterGrid(): void {
+    for (const a of this.fGrid.values()) a.length = 0;
+    this.fArmed.clear();
+    this.fCell = unitsFromCm(FGRID_CM);
+    const C = this.fCell;
+    for (const w of this.fighters) {
+      const k = fKey(Math.floor(w.p[0] / C), Math.floor(w.p[1] / C), Math.floor(w.p[2] / C));
+      let a = this.fGrid.get(k);
+      if (!a) this.fGrid.set(k, (a = []));
+      a.push(w);
+    }
+    for (const w of this.armed) this.fArmed.add(w);
+  }
+  /** Calls fn for every fighter whose grid cell lies within r (+ the pad) of p. */
+  private nearFighters(p: readonly number[], r: number, fn: (w: Unit) => void): void {
+    const C = this.fCell, R2 = r + unitsFromCm(FGRID_PAD_CM);
+    const x0 = Math.floor((p[0] - R2) / C), x1 = Math.floor((p[0] + R2) / C);
+    const y0 = Math.floor((p[1] - R2) / C), y1 = Math.floor((p[1] + R2) / C);
+    const z0 = Math.floor((p[2] - R2) / C), z1 = Math.floor((p[2] + R2) / C);
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) {
+      const a = this.fGrid.get(fKey(x, y, z));
+      if (a) for (const w of a) fn(w);
+    }
+  }
   /** Step 25 (COMBAT2): melee attackers per enemy this tick, and each village's living Spiritcaller. */
   private pairs = new Map<number, number>();
   private callers = new Map<number, Unit>();
@@ -7229,15 +7304,16 @@ export class Units {
   /** The nearest enemy body within r of p (ties by id), optionally only the armed ones. */
   private nearestEnemy(u: Unit, p: readonly number[], r: number, armedOnly = false): Unit | undefined {
     let best: Unit | undefined, bd = r * r;
-    for (const w of armedOnly ? this.armed : this.fighters) {
-      if (w === u || !this.fightable(w) || !this.hostile(u, w)) continue;
-      if (w.vessel && u.role !== ROLE_EMBER) continue;
+    this.nearFighters(p, r, (w) => {
+      if (armedOnly && !this.fArmed.has(w)) return;
+      if (w === u || !this.fightable(w) || !this.hostile(u, w)) return;
+      if (w.vessel && u.role !== ROLE_EMBER) return;
       const d = dist2(p, w.p);
       if (d < bd || (d === bd && best && w.id < best.id)) {
         bd = d;
         best = w;
       }
-    }
+    });
     return best;
   }
 
@@ -7758,19 +7834,19 @@ export class Units {
   /** The nearest enemy within r that fewer than pairMax melee attackers have chosen (not `not`). */
   private pairEnemy(u: Unit, r: number, not: Unit | null): Unit | undefined {
     let best: Unit | undefined, bd = Infinity;
-    for (const w of this.fighters) {
-      if (w === u || w === not || !this.fightable(w) || !this.hostile(u, w) || w.vessel) continue;
+    this.nearFighters(u.p, r, (w) => {
+      if (w === u || w === not || !this.fightable(w) || !this.hostile(u, w) || w.vessel) return;
       const n = this.pairs.get(w.id) ?? 0;
-      if (n >= COMBAT2.pairMax) continue;
+      if (n >= COMBAT2.pairMax) return;
       const d = dist2(u.p, w.p);
-      if (d > r * r) continue;
+      if (d > r * r) return;
       // Enemies nobody is fighting yet first, then the least swarmed, then the nearest.
       const score = n * (r * r + 1) + d;
       if (score < bd || (score === bd && best && w.id < best.id)) {
         bd = score;
         best = w;
       }
-    }
+    });
     return best;
   }
 
@@ -7839,14 +7915,15 @@ export class Units {
   /** A Shade's pick: the nearest Emberthrower or Truthsinger within r. */
   private softEnemy(u: Unit, r: number): Unit | undefined {
     let best: Unit | undefined, bd = r * r;
-    for (const w of this.armed) {
-      if ((w.role !== ROLE_EMBER && w.role !== ROLE_SINGER) || !this.hostile(u, w) || w.vessel) continue;
+    this.nearFighters(u.p, r, (w) => {
+      if (!this.fArmed.has(w)) return;
+      if ((w.role !== ROLE_EMBER && w.role !== ROLE_SINGER) || !this.hostile(u, w) || w.vessel) return;
       const d = dist2(u.p, w.p);
       if (d < bd || (d === bd && best && w.id < best.id)) {
         bd = d;
         best = w;
       }
-    }
+    });
     return best;
   }
 
@@ -8122,6 +8199,7 @@ export class Units {
       }
     this.fighters = this.list.filter((u) => this.fightable(u));
     this.armed = this.fighters.filter((u) => this.armedUnit(u) && u.state === ALIVE);
+    this.fillFighterGrid();
     if (this.combat2) this.pairTick();
     this.landBlows();
     if (this.balls.length && this.balls.some((b) => b.at <= T)) {

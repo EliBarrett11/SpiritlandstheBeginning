@@ -15,7 +15,7 @@
 import { pointIndex, SPHERE_UNITS } from './cube';
 import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { BALLOON_HUT, CAMPFIRE, DESTROYED, DAMAGED, FACING_DIRS, FINISHED, HUT, isLodge, TOWER, type Building, type Buildings } from './buildings';
-import { ALIVE, ROLE_KIN, ROLE_WANDERER, type Units } from './units';
+import { ALIVE, ROLE_KIN, ROLE_WANDERER, type Unit, type Units } from './units';
 import type { Terrain } from './terrain';
 
 export const DOOR_POST = 0;
@@ -89,6 +89,8 @@ export function doorCorners(cells: readonly number[], facing: number): number[] 
   return [pts[loK], pts[loK + 1], pts[hiK], pts[hiK + 1]];
 }
 
+const cellKey = (x: number, y: number, z: number): number => ((x + 4096) * 8192 + (y + 4096)) * 8192 + (z + 4096);
+
 export class Torches {
   readonly list: TorchPost[] = [];
   /** Bumped when a post is added, removed, lit or put out (the renderer redraws). */
@@ -96,6 +98,7 @@ export class Torches {
   private nextId = 1;
   private seenState = -1;
   private readonly withPosts = new Set<number>();
+  private readonly grid = new Map<number, Unit[]>();
 
   constructor(private readonly terrain: Terrain) {}
 
@@ -180,11 +183,25 @@ export class Torches {
     const q = unitsOfM(TORCH_RULES.quenchM), r = unitsOfM(TORCH_RULES.relightM);
     const q2 = q * q, r2 = r * r;
     let changed = false;
+    // Step 45 (cost only, same result): the people in a coarse grid (cells r wide), so each post looks only at the
+    // cells round it, not at all 800. Who is near is the same; the answer (any enemy / any friend) has no order.
+    const grid = this.grid;
+    for (const a of grid.values()) a.length = 0;
+    for (const u of units.list) {
+      if (u.state !== ALIVE || u.role === ROLE_WANDERER) continue;
+      const k = cellKey(Math.floor(u.p[0] / r), Math.floor(u.p[1] / r), Math.floor(u.p[2] / r));
+      let a = grid.get(k);
+      if (!a) grid.set(k, (a = []));
+      a.push(u);
+    }
     for (const t of this.list) {
       let enemy = false, friend = false;
       const [px, py, pz] = t.p;
-      for (const u of units.list) {
-        if (u.state !== ALIVE || u.role === ROLE_WANDERER) continue;
+      const cx = Math.floor(px / r), cy = Math.floor(py / r), cz = Math.floor(pz / r);
+      for (let ix = cx - 1; ix <= cx + 1 && !enemy; ix++) for (let iy = cy - 1; iy <= cy + 1 && !enemy; iy++) for (let iz = cz - 1; iz <= cz + 1 && !enemy; iz++) {
+      const cell = grid.get(cellKey(ix, iy, iz));
+      if (!cell) continue;
+      for (const u of cell) {
         const dx = u.p[0] - px;
         if (dx > r || dx < -r) continue;
         const dy = u.p[1] - py;
@@ -195,6 +212,7 @@ export class Torches {
         if (u.tribe !== t.tribe) {
           if (d2 <= q2) { enemy = true; break; }
         } else if (u.role === ROLE_KIN && d2 <= r2) friend = true;
+      }
       }
       if (enemy && t.lit) {
         t.lit = 0;
