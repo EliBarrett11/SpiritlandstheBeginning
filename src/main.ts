@@ -752,6 +752,7 @@ async function boot(): Promise<void> {
   // Step 12a: casting (the spell bar, aiming, the ghosts) and how the spells look.
   const spellGhost = new SpellGhost((x, y, z) => heightField.groundDir(x, y, z));
   scene.add(spellGhost.mesh);
+  scene.add(spellGhost.land.group);
   const spellInput = new SpellInput(world, cam, kin.selected, spellGhost, orders.hud, () => orders.debug);
   if (viewMode || unitView) orders.hud.column.style.display = 'none';
   // Spell book, batch 0: the Spell Test Range panel and its setup (?spelltest=1).
@@ -1458,7 +1459,7 @@ async function boot(): Promise<void> {
       },
       pray: (ids: number[]) => world.issue({ kind: 'pray', ids }),
       spots: (v = 0) => spellSpots(world, v, villageDir(v).toArray()),
-      ghost: () => ({ visible: spellGhost.mesh.visible, aiming: spellInput.aiming }),
+      ghost: () => ({ visible: spellGhost.mesh.visible, aiming: spellInput.aiming, land: spellGhost.land.group.visible ? spellGhost.land.tris : 0 }),
       circle: (v = 0) => {
         const c = world.units.circleCentreOf(v);
         return c ? new THREE.Vector3(c[0], c[1], c[2]).normalize().toArray() : null;

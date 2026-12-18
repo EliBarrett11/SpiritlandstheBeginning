@@ -5,7 +5,7 @@
  * Flight, Impact). Graphics only: never read by the rules.
  */
 import * as THREE from 'three/webgpu';
-import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_WARD, SPELL_WIND } from '../sim/spells';
+import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 
 export type LookValues = Record<string, number | string>;
 
@@ -326,10 +326,40 @@ export const QUAKE_LOOK: LookValues = {
   scarFade: 15, // s they take to fade (the rifts stay in the ground for good)
 };
 
+/** Level Ground (step 47): src/render/levelFx.ts, the cast's bead in caller.ts. Peaceful: no shake. */
+export const LEVEL_LOOK: LookValues = {
+  // Colours.
+  beadColour: '#6ff5e0', // her bead: soft turquoise
+  ringColour: '#7ff0dc', // the ring of spirit light, the wave fronts, the motes
+  mistColour: '#a9d6cf', // the low mist (pale turquoise-grey)
+  mistColour1: '#d4ece6',
+  gridColour: '#8ff7e6', // the grid left on the new flat ground
+  // The cast.
+  beadGlow: 1.6,
+  // The levelling.
+  lift: 0.05, // m over the ground
+  ringTime: 0.8, // s for the ring to spread over the 16 m
+  ringWidth: 0.35, // m
+  ringGlow: 1.1,
+  waves: 3, // rings of light riding the ground's wave fronts
+  frontWidth: 0.7, // m
+  frontGlow: 0.45,
+  mistRate: 16, // mist puffs a second
+  moteRate: 40, // spirit motes a second
+  moteGlow: 1.3,
+  dustRate: 6, // fine dust puffs a second
+  light: 6, // soft turquoise light over it while it flows
+  // After.
+  gridStep: 1.5, // m between grid lines
+  gridWidth: 0.09, // m
+  gridGlow: 0.7,
+  gridFade: 4, // s the grid takes to fade
+};
+
 export const SPELL_DRAFTS: Record<number, LookValues> = {};
 
 /** Spell id -> its look table (Spirit Bolt, Sky Spear, Ember Rain; the rest join one at a time). */
-export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK, [SPELL_QUAKE]: QUAKE_LOOK };
+export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK, [SPELL_QUAKE]: QUAKE_LOOK, [SPELL_LEVEL]: LEVEL_LOOK };
 
 const colours = new Map<string, THREE.Color>();
 /** A colour value as a (cached) THREE.Color. */

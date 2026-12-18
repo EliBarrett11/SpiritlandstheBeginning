@@ -91,8 +91,8 @@ export interface SpellInfo {
 export const SPELLS: readonly SpellInfo[] = [
   { name: 'Land Bridge', cost: 120, max: 4, rangeCm: 3000, castTicks: 15, big: false, page: 0, ready: true, icon: 0, mark: '',
     effect: 'Raises a walkable path 3 cells wide from her side to the target, up to 30 m, across water if need be. Smooth slopes at the ends.' },
-  { name: 'Level Ground', cost: 80, max: 4, rangeCm: 2500, castTicks: 15, big: false, page: 0, ready: true, icon: 1, mark: '',
-    effect: 'Flattens a disc about 12 m across the middle to its middle height, with a soft edge. Makes room for Huts on a slope.' },
+  { name: 'Level Ground', cost: 80, max: 4, rangeCm: 2500, castTicks: 12, big: false, page: 0, ready: true, icon: 1, mark: '',
+    effect: 'The ground 16 m across flows gently to its average height over 4 s, its edge blending into the land: good building land. People, trees and buildings ride with it unharmed (a building tilted on the way takes a little damage). It smooths Earthshake scars too, but never its deep rifts.' },
   { name: "Sea's Hunger", cost: 350, max: 2, rangeCm: 2500, castTicks: 30, big: true, page: 0, ready: true, icon: 2, mark: '',
     effect: 'The sea eats a round bite about 10 m across, from the middle out: deep water, a beach at the edge. Buildings on it are wrecked; those standing in it drown.' },
   { name: 'Fire Mountain', cost: 1000, max: 1, rangeCm: 3000, castTicks: 25, big: true, page: 1, ready: true, icon: 3, mark: '',
@@ -197,7 +197,10 @@ export const MANA = {
 /** The land spells' shapes (cm) and times (ticks). */
 export const LAND = {
   bridge: { halfWidthCm: 450, skirtCm: 300, minCm: 80, slopeCmPerM: 46, riseTicks: 30, eachTicks: 15 },
-  level: { radiusCm: 1200, edgeCm: 400, ticks: 20 },
+  /** Step 47, Level Ground: a disc radiusCm across flows to the average height of its middle (rift points kept), the
+   * edge blending out over edgeCm; it rolls out from the middle in waves (each point eachTicks; all done by ticks).
+   * Buildings ride with the ground; one whose plot was tilted more than tiltCm on the way takes tiltDmg (hit points; a Hut has 600). */
+  level: { radiusCm: 550, edgeCm: 250, ticks: 40, eachTicks: 18, tiltCm: 40, tiltDmg: 90 },
   hunger: { radiusCm: 1000, coreCm: 400, beachCm: 400, deepCm: -700, rimCm: -120, beachTopCm: 40, ticks: 60, eachTicks: 20 },
   /** Step 31: rises in `ticks`; at heaveTick everyone on it is thrown off (throwMin-Max cm, more near the middle) and
    * hurt (heavePct of their health at the foot, twice that in the middle), buildings within ruinCm are wrecked outright and its trees torn out. */
@@ -370,7 +373,7 @@ export interface SpellHost {
   heightAt(pt: number): number;
   setHeight(pt: number, h: number): void;
   /** Points whose height changed this tick, their heights before (final: a spell finished). */
-  groundChanged(pts: readonly number[], final: boolean, before: readonly number[]): void;
+  groundChanged(pts: readonly number[], final: boolean, before: readonly number[], ride?: readonly number[]): void;
   /** A point just filled with lava. */
   lavaReached(pt: number, village: number): void;
   /** Lava cooled on these points (the paths open again). */
@@ -467,6 +470,8 @@ export class Spells {
   readonly lava: LavaField;
   /** Per point: 1 volcanic rock (a Fire Mountain's cone), 2 cooled lava. The ground material shows it. */
   readonly rock: Uint8Array;
+  /** Step 47: per point, 1 where an Earthshake rift was torn (Level Ground leaves these deep cracks for good). */
+  readonly riftMark: Uint8Array;
   /** Every point rock has ever been set on, in order (the renderer paints only these, not the whole grid). */
   readonly rockPts: number[] = [];
   private readonly pours: Pour[] = [];
@@ -529,6 +534,7 @@ export class Spells {
     const n = host.graph.count;
     this.lava = { vol: new Int32Array(n), heat: new Int16Array(n), fed: new Int32Array(n), active: [] };
     this.rock = new Uint8Array(n);
+    this.riftMark = new Uint8Array(n);
     this.mire = new Int32Array(n);
     this.mireOf = new Int32Array(n);
     this.flood = new Int32Array(n);
@@ -710,11 +716,12 @@ export class Spells {
     }
     if (spell === SPELL_QUAKE) {
       const r = Spells.rift(this.host.graph, at, this.nextId);
+      for (const p of r.pts) this.riftMark[p] = 1;
       this.quakes.push({ id: this.nextId, village, at: [at[0], at[1], at[2]], t0: this.tick, until: this.tick + LAND.quake.ticks, rift: r.pts, arms: r.arms });
       // The first wave at once; the rest every waveTicks (bookTick).
       this.host.quake(at, unitsCm(LAND.quake.knockCm), village, 0);
     }
-    const shape = Spells.shape(this.host.graph, (p) => this.host.heightAt(p), spell, from, at, this.nextId);
+    const shape = Spells.shape(this.host.graph, (p) => this.host.heightAt(p), spell, from, at, this.nextId, (p) => this.riftMark[p] === 1);
     if (spell === SPELL_MIRE) {
       // The mud is there at once (the ground sinks under it over the next two seconds); land only, not under water.
       const g = this.host.graph;
@@ -764,7 +771,7 @@ export class Spells {
    * The points a spell changes, with their start and end heights, delays and durations. Pure: the targeting
    * preview uses it too.
    */
-  static shape(g: PointGraph, H: (pt: number) => number, spell: number, from: readonly number[], at: readonly number[], seed = 0): { pts: number[]; h0: number[]; h1: number[]; delay: number[]; dur: number[] } {
+  static shape(g: PointGraph, H: (pt: number) => number, spell: number, from: readonly number[], at: readonly number[], seed = 0, keep: (pt: number) => boolean = () => false): { pts: number[]; h0: number[]; h1: number[]; delay: number[]; dur: number[] } {
     const out = { pts: [] as number[], h0: [] as number[], h1: [] as number[], delay: [] as number[], dur: [] as number[] };
     const add = (p: number, h1: number, delay: number, dur: number): void => {
       const h0 = H(p);
@@ -904,15 +911,20 @@ export class Spells {
     const R = spell === SPELL_LEVEL ? LAND.level.radiusCm + LAND.level.edgeCm : spell === SPELL_HUNGER ? LAND.hunger.radiusCm + LAND.hunger.beachCm : LAND.mountain.radiusCm;
     const disc = Spells.disc(g, centre, at, unitsCm(R));
     if (spell === SPELL_LEVEL) {
+      // Step 47: the average height of the middle (rift points left out: they stay as they are, for good).
       const Lv = LAND.level;
-      const inner = disc.filter(([, d]) => d <= unitsCm(Lv.radiusCm)).map(([p]) => H(p)).sort((a, b) => a - b);
-      if (!inner.length) return out;
-      const median = inner[inner.length >> 1];
+      const outer = Lv.radiusCm + Lv.edgeCm;
+      let sum = 0, n = 0;
+      for (const [p, d] of disc) if (d <= unitsCm(Lv.radiusCm) && !keep(p)) { sum += H(p); n++; }
+      if (!n) return out;
+      const mean = Math.trunc(sum / n);
       for (const [p, d] of disc) {
+        if (keep(p)) continue;
         const dc = cmOf(d);
-        const w = dc <= Lv.radiusCm ? 1000 : smooth1000(clamp(Math.trunc(((Lv.radiusCm + Lv.edgeCm - dc) * 1000) / Lv.edgeCm), 0, 1000));
+        const w = dc <= Lv.radiusCm ? 1000 : smooth1000(clamp(Math.trunc(((outer - dc) * 1000) / Lv.edgeCm), 0, 1000));
         const h0 = H(p);
-        add(p, h0 + Math.trunc(((median - h0) * w) / 1000), 0, Lv.ticks);
+        // Rolling out from the middle: each point starts a little after the one inside it.
+        add(p, h0 + Math.trunc(((mean - h0) * w) / 1000), Math.trunc((dc * (Lv.ticks - Lv.eachTicks)) / outer), Lv.eachTicks);
       }
       return out;
     }
@@ -1213,6 +1225,7 @@ export class Spells {
     this.manaTick();
     const changed: number[] = [];
     const before: number[] = [];
+    const ride: number[] = [];
     let final = false;
     const g = this.host.graph;
     for (let k = 0; k < this.morphs.length; k++) {
@@ -1230,6 +1243,7 @@ export class Spells {
         this.host.setHeight(p, h);
         changed.push(p);
         before.push(was);
+        if (m.spell === SPELL_LEVEL) ride.push(p);
         const f = g.face[p], ix = g.idx[p] % (GRID_N + 1), jx = Math.trunc(g.idx[p] / (GRID_N + 1));
         const b = box.get(f);
         if (!b) box.set(f, { face: f, i0: ix, j0: jx, i1: ix, j1: jx });
@@ -1247,7 +1261,7 @@ export class Spells {
         if (m.spell === SPELL_MOUNTAIN) this.startPour(m);
       }
     }
-    if (changed.length || final) this.host.groundChanged(changed, final, before);
+    if (changed.length || final) this.host.groundChanged(changed, final, before, ride);
     this.lavaTick(tick);
     this.mireTick();
     this.bookTick();
@@ -1540,6 +1554,9 @@ export class Spells {
     for (const o of this.orbs) { mix(o.id); mix(o.lands); mix(o.at[0]); }
     mix(this.quakes.length);
     for (const q of this.quakes) { mix(q.id); mix(q.t0); mix(q.rift.length); }
+    let rifts = 0;
+    for (let p = 0; p < this.riftMark.length; p++) rifts += this.riftMark[p] * ((p % 997) + 1);
+    mix(rifts);
     mix(this.eruptions.length);
     for (const e of this.eruptions) { mix(e.id); mix(e.t0); mix(e.until); mix(e.ring.length); }
     mix(this.bombs.length);
@@ -1556,4 +1573,4 @@ export class Spells {
  * Step 31: the spells in the live game (the player's Spirit console and the rival's book), in the console's order.
  * The rest stay in the table for the Spell Workshop and the tests, but are not offered in a match.
  */
-export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE];
+export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL];

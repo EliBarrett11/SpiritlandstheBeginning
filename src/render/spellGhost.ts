@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { R } from './terrainMath';
+import { LandPreview } from './landPreview';
 
 const MAX_V = 24000;
 const LIFT = 0.22;
@@ -14,6 +15,8 @@ export const GHOST_LAVA = new THREE.Color(1.0, 0.45, 0.08);
 
 export class SpellGhost {
   readonly mesh: THREE.Mesh;
+  /** Step 47: the ghostly land a land spell will leave (Level Ground, Land Bridge); add `land.group` to the scene. */
+  readonly land = new LandPreview();
   private readonly pos = new Float32Array(MAX_V * 3);
   private readonly col = new Float32Array(MAX_V * 4);
   private n = 0;
@@ -51,6 +54,7 @@ export class SpellGhost {
 
   hide(): void {
     this.mesh.visible = false;
+    this.land.hide();
   }
 
   /** A point on the ground (lifted) from a direction. */

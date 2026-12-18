@@ -62,7 +62,7 @@ function crackLine(x0: number, y0: number, ang: number, len: number, step: numbe
 }
 
 /** A strip of flat quads on the ground, rebuilt every frame (additive glow, or a dark scar). */
-class Ribbon {
+export class Ribbon {
   readonly mesh: THREE.Mesh;
   private readonly pos: Float32Array;
   private readonly col: Float32Array;

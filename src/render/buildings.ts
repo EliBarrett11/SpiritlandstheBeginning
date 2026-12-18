@@ -513,6 +513,9 @@ export class BuildingView {
         s.z.addScaledVector(s.up, -s.z.dot(s.up)).normalize();
         s.x.crossVectors(s.up, s.z).normalize();
         s.origin.copy(s.up).multiplyScalar(R + t.levelM);
+      } else if (t.levelM !== s.levelM) {
+        // Step 47: its plot rode Level Ground up or down.
+        s.origin.copy(s.up).multiplyScalar(R + t.levelM);
       }
       if (t.size !== s.shownSize) {
         s.shownSize = t.size;

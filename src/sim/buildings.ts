@@ -212,6 +212,8 @@ export type BuildingCommand =
   | { readonly kind: 'douse'; readonly id: number; readonly amount: number }
   /** The Spell Workshop: back to full health with no fire (a finished building only). */
   | { readonly kind: 'restore'; readonly id: number }
+  /** Step 47 (Level Ground): the ground under it moved: its plot is flattened again at levelCm (it rides along). */
+  | { readonly kind: 'relevel'; readonly id: number; readonly levelCm: number }
   /** Debug (the building viewer): takes the record away at once; the levelled plot stays. */
   | { readonly kind: 'remove'; readonly id: number };
 
@@ -803,6 +805,13 @@ export class Buildings {
         if (b.health === 0) this.destroy(b);
         else if (b.state === FINISHED) b.state = DAMAGED;
         this.stateVersion++;
+        break;
+      }
+      case 'relevel': {
+        const lv = clampInt(cmd.levelCm, -100_000, 100_000);
+        if (b.state === DESTROYED || lv === b.levelCm) return;
+        (b as { levelCm: number }).levelCm = lv;
+        this.level(b.face, b.cells, lv, b.type, b.facing);
         break;
       }
       case 'douse':

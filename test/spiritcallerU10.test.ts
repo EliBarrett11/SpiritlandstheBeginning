@@ -54,7 +54,7 @@ describe('U10 Spiritcaller', () => {
   it('Ember Rain plays her own whirl-and-slam clip, with its own staff grip and the slam at 0.93 s', () => {
     for (const t of [0, 1, 2, 3]) expect(spiritClip(s({ act: 'cast-ember' }), t)).toBe('spirit-ember');
     // Steps 28, 29: Call of Kin's and Whirlwind's own casts.
-    for (const t of [0, 1, 2, 3]) { expect(spiritClip(s({ act: 'cast-call' }), t)).toBe('spirit-call'); expect(spiritClip(s({ act: 'cast-wind' }), t)).toBe('spirit-wind'); expect(spiritClip(s({ act: 'cast-ward' }), t)).toBe('spirit-ward'); expect(spiritClip(s({ act: 'cast-mountain' }), t)).toBe('spirit-mountain'); expect(spiritClip(s({ act: 'cast-quake' }), t)).toBe('spirit-quake'); }
+    for (const t of [0, 1, 2, 3]) { expect(spiritClip(s({ act: 'cast-call' }), t)).toBe('spirit-call'); expect(spiritClip(s({ act: 'cast-wind' }), t)).toBe('spirit-wind'); expect(spiritClip(s({ act: 'cast-ward' }), t)).toBe('spirit-ward'); expect(spiritClip(s({ act: 'cast-mountain' }), t)).toBe('spirit-mountain'); expect(spiritClip(s({ act: 'cast-quake' }), t)).toBe('spirit-quake'); expect(spiritClip(s({ act: 'cast-level' }), t)).toBe('spirit-level'); }
     expect(WOMAN_ONLY_CLIPS.has('spirit-ember')).toBe(true);
     if (!existsSync(f)) return;
     const c = JSON.parse(readFileSync(f, 'utf8')).clips['spirit-ember'];

@@ -1116,7 +1116,7 @@ export class Units {
       graph: this.graph,
       heightAt: (pt) => this.heightAt(pt),
       setHeight: (pt, h) => this.terrain.setHeight({ face: this.graph.face[pt], i: this.graph.idx[pt] % (N + 1), j: Math.trunc(this.graph.idx[pt] / (N + 1)) }, h),
-      groundChanged: (pts, final, before) => this.groundChanged(pts, final, before),
+      groundChanged: (pts, final, before, ride) => this.groundChanged(pts, final, before, ride),
       lavaReached: (pt, v) => this.lavaReached(pt, v),
       lavaCooled: (pts) => { for (const pt of pts) this.paths.setHot(pt, false); },
       manaCounts: (v) => this.manaCounts(v),
@@ -1504,7 +1504,9 @@ export class Units {
    * too steep uprooted, buildings whose plot moved more than LAND.wreckCm wrecked. When a spell finishes, the friendly
    * areas and the places to stroll to are worked out again and paths through new water found again.
    */
-  private groundChanged(pts: readonly number[], final: boolean, before: readonly number[]): void {
+  private groundChanged(pts: readonly number[], final: boolean, before: readonly number[], ride: readonly number[] = []): void {
+    const riding = ride.length ? new Set(ride) : null;
+    const movedNow = riding ? new Set(pts) : null;
     // Heights before the first change of any spell running (a building is wrecked by how far its ground moved).
     pts.forEach((p, k) => {
       if (!this.groundBase.has(p)) this.groundBase.set(p, before[k]);
@@ -1524,27 +1526,50 @@ export class Units {
         });
       }
       // Buildings on ground that moved: wrecked in four damage steps half a second apart.
+      // (Step 47: ground moved only by Level Ground carries them instead: the plot is flattened again at the middle
+      // height of its corners; how far it was tilted on the way is kept for the damage when the spell ends.)
       for (const b of this.buildings.list) {
         if (b.state === DESTROYED || this.wrecks.some((w) => w[0] === b.id)) continue;
         const ids = g.idOf[b.face];
-        let moved = 0, touched = false;
+        let moved = 0, touched = false, allRide = !!riding && b.type !== DOCK, anyRide = false;
+        const hs: number[] = [];
         for (let c = 0; c < b.cells.length; c += 2)
           for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
             const id = ids[pointIndex(b.cells[c] + di, b.cells[c + 1] + dj)];
+            hs.push(this.heightAt(id));
+            if (riding?.has(id)) anyRide = true;
             const base = this.groundBase.get(id);
             if (base === undefined) continue;
             touched = true;
+            if (riding && !riding.has(id) && movedNow!.has(id)) allRide = false;
             moved = Math.max(moved, Math.abs(this.heightAt(id) - base));
           }
+        if (allRide && anyRide) {
+          hs.sort((x, y) => x - y);
+          const tilt = hs[hs.length - 1] - hs[0];
+          this.tilted.set(b.id, Math.max(this.tilted.get(b.id) ?? 0, tilt));
+          this.buildings.apply({ kind: 'relevel', id: b.id, levelCm: hs[hs.length >> 1] });
+          continue;
+        }
         if (touched && moved > LAND.wreckCm) this.wrecks.push([b.id, this.tickNo]);
       }
     }
     if (final) {
       this.rebuildAreas(this.groundBase.keys());
-      if (!this.spells.morphs.length) this.groundBase.clear();
+      if (!this.spells.morphs.length) {
+        this.groundBase.clear();
+        // Step 47: a building tilted too far while it rode takes a little damage (never wrecked by it).
+        for (const [id, tilt] of this.tilted) {
+          const b = this.buildings.list.find((x) => x.id === id);
+          if (b && tilt > LAND.level.tiltCm) this.hurtBuilding(b, LAND.level.tiltDmg);
+        }
+        this.tilted.clear();
+      }
     }
   }
   private readonly groundBase = new Map<number, number>();
+  /** Step 47: buildings riding Level Ground, by id: the most their plot was tilted (cm) on the way. */
+  private readonly tilted = new Map<number, number>();
 
   /** A tree topples (uprooted or burnt): it stops blocking at once and is gone when its fall is over. */
   private uprootTree(t: number, from: readonly number[] | null, burn: boolean): void {

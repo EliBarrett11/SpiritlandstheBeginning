@@ -12,7 +12,7 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { ALIVE, CALLER, DEAD, DROWNED, FLYING, ORDER_ATTACK, ORDER_CAST, ROLE_EMBER, ROLE_KIN, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
-import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_WARD, SPELL_WIND, SPELLS } from '../sim/spells';
+import { LAND, SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_WARD, SPELL_WIND, SPELLS } from '../sim/spells';
 import { T_FULL } from '../sim/wood';
 import { pointIndex, SPHERE_UNITS } from '../sim/cube';
 import { DESTROYED, HEALTH_FULL, HUT } from '../sim/buildings';
@@ -32,8 +32,8 @@ export interface SpellShopHooks {
 }
 
 /** What a spell can be cast at on the stage. */
-type Target = 'foes' | 'shield' | 'caller' | 'hut' | 'tree' | 'own' | 'wnear' | 'wfar' | 'wmix' | 'row' | 'crowd' | 'shore' | 'wember' | 'wbolt' | 'wwind' | 'wsong' | 'village' | 'pair';
-const TARGET_NAME: Record<Target, string> = { foes: 'Enemy followers', shield: 'Enemy Shieldbearer', caller: 'Enemy Spiritcaller', hut: 'Enemy Hut', tree: 'A tree', own: 'Your own followers', wnear: 'Wanderers, near', wfar: 'Wanderers, far', wmix: 'Wanderers among enemies', row: 'A row of enemy Huts', crowd: 'An enemy crowd', shore: 'Enemies by the sea', wember: 'Yours vs Emberthrowers', wbolt: 'Yours vs a Spirit Bolt', wwind: 'Yours vs a Whirlwind', wsong: 'Yours vs a Truthsinger', village: 'An enemy village', pair: 'Two close enemy Huts' };
+type Target = 'foes' | 'shield' | 'caller' | 'hut' | 'tree' | 'own' | 'wnear' | 'wfar' | 'wmix' | 'row' | 'crowd' | 'shore' | 'wember' | 'wbolt' | 'wwind' | 'wsong' | 'village' | 'pair' | 'rough' | 'byhut';
+const TARGET_NAME: Record<Target, string> = { foes: 'Enemy followers', shield: 'Enemy Shieldbearer', caller: 'Enemy Spiritcaller', hut: 'Enemy Hut', tree: 'A tree', own: 'Your own followers', wnear: 'Wanderers, near', wfar: 'Wanderers, far', wmix: 'Wanderers among enemies', row: 'A row of enemy Huts', crowd: 'An enemy crowd', shore: 'Enemies by the sea', wember: 'Yours vs Emberthrowers', wbolt: 'Yours vs a Spirit Bolt', wwind: 'Yours vs a Whirlwind', wsong: 'Yours vs a Truthsinger', village: 'An enemy village', pair: 'Two close enemy Huts', rough: 'The roughest ground near her', byhut: 'Beside an enemy Hut' };
 const TARGET_NOTE: Record<Target, string> = {
   foes: 'An enemy squad (3 Shieldbearers, 3 Kin, 2 Emberthrowers).',
   shield: 'Aimed square at one Shieldbearer of an enemy squad (3 Shieldbearers, 3 Kin, 2 Emberthrowers).',
@@ -52,15 +52,17 @@ const TARGET_NOTE: Record<Target, string> = {
   wwind: 'Your band warded, then the rival Spiritcaller, 24 m to the side, sends a Whirlwind through them.',
   wsong: 'Your band warded, then two enemy Truthsingers 5 m off start to chant at them.',
   village: 'The middle of the rival village: its Huts (mended), 3 Shieldbearers, 5 Kin and 2 Emberthrowers among them. The ground is changed for good, so Replay reloads the page.',
+  rough: 'The bumpiest dry ground 12-30 m from her stand. Aim it yourself too: with her selected press O and hover to see the ghost of the new land. The ground stays changed, so Replay reloads the page.',
+  byhut: 'Half on the plot of the rival Hut nearest her (mended): the Hut should ride up or down with the ground, unharmed. Replay reloads the page.',
   pair: 'Between the two rival Huts that stand closest together (mended), with 3 Shieldbearers, 5 Kin and 2 Emberthrowers round them. The rifts stay for good, so Replay reloads the page.',
 };
 /** The spells in the workshop so far, and the targets each is tried on. */
-const SHOP_SPELLS = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE];
+const SHOP_SPELLS = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL];
 /** Her distance from the target (m). */
 const CASTER_M = 25;
-const TARGETS: Record<number, Target[]> = { [SPELL_BOLT]: ['foes', 'hut', 'own'], [SPELL_SPEAR]: ['shield', 'caller', 'hut', 'tree', 'own'], [SPELL_EMBERS]: ['foes', 'hut', 'tree', 'own'], [SPELL_CALL]: ['wnear', 'wfar', 'wmix'], [SPELL_WIND]: ['row', 'crowd', 'shore'], [SPELL_WARD]: ['wember', 'wbolt', 'wwind', 'wsong'], [SPELL_MOUNTAIN]: ['village'], [SPELL_QUAKE]: ['pair', 'village'] };
+const TARGETS: Record<number, Target[]> = { [SPELL_BOLT]: ['foes', 'hut', 'own'], [SPELL_SPEAR]: ['shield', 'caller', 'hut', 'tree', 'own'], [SPELL_EMBERS]: ['foes', 'hut', 'tree', 'own'], [SPELL_CALL]: ['wnear', 'wfar', 'wmix'], [SPELL_WIND]: ['row', 'crowd', 'shore'], [SPELL_WARD]: ['wember', 'wbolt', 'wwind', 'wsong'], [SPELL_MOUNTAIN]: ['village'], [SPELL_QUAKE]: ['pair', 'village'], [SPELL_LEVEL]: ['rough', 'byhut'] };
 /** Her distance from the target for a target that sets its own (m). */
-const CASTER_AT: Partial<Record<Target, number>> = { wfar: 58, wmix: 40, village: 28, pair: 28 };
+const CASTER_AT: Partial<Record<Target, number>> = { wfar: 58, wmix: 40, village: 28, pair: 28, rough: 20, byhut: 20 };
 const toSphere = (d: readonly number[]): V3 => {
   const l = Math.hypot(d[0], d[1], d[2]) || 1;
   return [Math.round((d[0] / l) * SPHERE_UNITS), Math.round((d[1] / l) * SPHERE_UNITS), Math.round((d[2] / l) * SPHERE_UNITS)];
@@ -199,6 +201,50 @@ export class SpellShop {
     return null;
   }
 
+  /** Step 47: Level Ground's report: highest minus lowest point (cm) of the flat middle round `at`. */
+  private levelBefore = -1;
+  private spread(at: THREE.Vector3): number {
+    const W = this.h.world, g = W.units.graph;
+    let lo = Infinity, hi = -Infinity;
+    for (let p = 0; p < g.count; p++) {
+      const d = new THREE.Vector3(g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]).normalize();
+      if (d.distanceTo(at) * this.rM * 100 > LAND.level.radiusCm - 50 || W.units.spells.riftMark[p]) continue;
+      const h = W.terrain.heights[g.face[p]][g.idx[p]];
+      lo = Math.min(lo, h);
+      hi = Math.max(hi, h);
+    }
+    return hi >= lo ? hi - lo : 0;
+  }
+
+  /** Step 47: the bumpiest dry spot 12-30 m from her stand (highest minus lowest point within 6 m), or null. */
+  private roughSpot(): THREE.Vector3 | null {
+    const W = this.h.world, g = W.units.graph, s = unit(this.h.stand);
+    const H = (p: number): number => W.terrain.heights[g.face[p]][g.idx[p]];
+    const near: { p: number; d: THREE.Vector3 }[] = [];
+    for (let p = 0; p < g.count; p++) {
+      const d = new THREE.Vector3(g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]).normalize();
+      if (d.distanceTo(s) * this.rM < 38) near.push({ p, d });
+    }
+    let best: THREE.Vector3 | null = null, bs = -1;
+    for (const c of near) {
+      const m = c.d.distanceTo(s) * this.rM;
+      if (m < 12 || m > 30 || H(c.p) < 60) continue;
+      let lo = Infinity, hi = -Infinity, wet = false;
+      for (const o of near) {
+        if (o.d.distanceTo(c.d) * this.rM > 6) continue;
+        const h = H(o.p);
+        if (h < 20) wet = true;
+        lo = Math.min(lo, h);
+        hi = Math.max(hi, h);
+      }
+      if (!wet && hi - lo > bs) {
+        bs = hi - lo;
+        best = c.d;
+      }
+    }
+    return best;
+  }
+
   /** The standing tree nearest a spot (unit direction and id), or null. */
   private nearestTree(near: THREE.Vector3): { at: THREE.Vector3; id: number } | null {
     const Wd = this.h.world.units.woods;
@@ -285,6 +331,20 @@ export class SpellShop {
         T = rival;
       }
     }
+    // Step 47, Level Ground: the roughest ground near her, or half on the plot of the rival Hut nearest her.
+    if (this.aimAt === 'rough') {
+      const r = this.roughSpot();
+      if (r) T = r;
+    }
+    if (this.aimAt === 'byhut') {
+      const hut = this.nearestHut();
+      if (hut) {
+        T = along(hut.at, stand, 4, this.rM);
+        this.hutId = hut.id;
+        W.issue({ kind: 'restore', id: hut.id });
+      } else W.issue({ kind: 'setupVillage', village: 1, huts: 4, kin: 0, wood: 0 });
+    }
+    this.levelBefore = this.spell === SPELL_LEVEL ? this.spread(T) : -1;
     // Step 32, Earthshake: midway between the two rival Huts that stand closest together (both mended).
     if (this.aimAt === 'pair') {
       const huts = this.rivalHuts();
@@ -402,8 +462,8 @@ export class SpellShop {
     // Centred on the stage and side-on to the throw (looking along -side), back far enough to see her and the
     // target together; for Sky Spear centred nearer the target and farther back, to see the storm knot over it.
     const sky = this.spell === SPELL_SPEAR || this.spell === SPELL_EMBERS;
-    const focus = this.spell === SPELL_QUAKE ? C.clone().lerp(T, 0.92).normalize() : this.spell === SPELL_MOUNTAIN ? C.clone().lerp(T, 0.7).normalize() : this.spell === SPELL_WARD ? C.clone().lerp(T, 0.8).normalize() : this.spell === SPELL_WIND ? C.clone().lerp(T, 1.5).normalize() : sky ? C.clone().lerp(T, 0.65).normalize() : this.spell === SPELL_CALL ? C.clone().lerp(T, 0.6).normalize() : mid;
-    const alt = this.spell === SPELL_QUAKE ? (this.wide ? 100 : 55) : this.spell === SPELL_MOUNTAIN ? (this.wide ? 135 : 80) : this.spell === SPELL_WARD ? (this.wide ? 70 : this.aimAt === 'wwind' || this.aimAt === 'wbolt' ? 46 : 36) : this.spell === SPELL_WIND ? (this.wide ? 110 : 70) : this.spell === SPELL_CALL ? (this.aimAt === 'wnear' ? (this.wide ? 55 : 34) : this.aimAt === 'wfar' ? (this.wide ? 110 : 75) : this.wide ? 85 : 55) : this.spell === SPELL_EMBERS ? (this.wide ? 95 : 62) : sky ? (this.wide ? 75 : 48) : this.wide ? 55 : 30;
+    const focus = this.spell === SPELL_LEVEL ? C.clone().lerp(T, 0.85).normalize() : this.spell === SPELL_QUAKE ? C.clone().lerp(T, 0.92).normalize() : this.spell === SPELL_MOUNTAIN ? C.clone().lerp(T, 0.7).normalize() : this.spell === SPELL_WARD ? C.clone().lerp(T, 0.8).normalize() : this.spell === SPELL_WIND ? C.clone().lerp(T, 1.5).normalize() : sky ? C.clone().lerp(T, 0.65).normalize() : this.spell === SPELL_CALL ? C.clone().lerp(T, 0.6).normalize() : mid;
+    const alt = this.spell === SPELL_LEVEL ? (this.wide ? 80 : 42) : this.spell === SPELL_QUAKE ? (this.wide ? 100 : 55) : this.spell === SPELL_MOUNTAIN ? (this.wide ? 135 : 80) : this.spell === SPELL_WARD ? (this.wide ? 70 : this.aimAt === 'wwind' || this.aimAt === 'wbolt' ? 46 : 36) : this.spell === SPELL_WIND ? (this.wide ? 110 : 70) : this.spell === SPELL_CALL ? (this.aimAt === 'wnear' ? (this.wide ? 55 : 34) : this.aimAt === 'wfar' ? (this.wide ? 110 : 75) : this.wide ? 85 : 55) : this.spell === SPELL_EMBERS ? (this.wide ? 95 : 62) : sky ? (this.wide ? 75 : 48) : this.wide ? 55 : 30;
     this.h.setView(focus.toArray() as V3, side.clone().negate().toArray() as V3, alt);
   }
 
@@ -448,7 +508,7 @@ export class SpellShop {
         W.issue({ kind: 'cast', id: me.id, spell: this.spell, target: this.target });
       }
       this.castAt = W.tick;
-      if (this.spell === SPELL_MOUNTAIN || this.spell === SPELL_QUAKE) this.raised = true;
+      if (this.spell === SPELL_MOUNTAIN || this.spell === SPELL_QUAKE || this.spell === SPELL_LEVEL) this.raised = true;
       if ((this.aimAt === 'village' || this.aimAt === 'pair') && !this.villageHuts.length) this.villageHuts = this.rivalHuts().filter((x) => x.at.distanceTo(unit(this.target)) * this.rM < 30).map((x) => x.id);
       this.before = new Map(W.units.list.filter((u) => this.stageIds.includes(u.id) || u.id === this.rivalId).map((u) => [u.id, u.hp]));
       this.hutBefore = W.buildings.list.find((b) => b.id === this.hutId)?.health ?? -1;
@@ -559,6 +619,10 @@ export class SpellShop {
       const gone = hs.filter((b) => !b || b.state === DESTROYED).length, burning = hs.filter((b) => b && b.state !== DESTROYED && b.fire).length;
       const hurt = hs.filter((b) => b && b.state !== DESTROYED).map((b) => `${Math.round(((b?.health ?? 0) * 100) / HEALTH_FULL)}%`);
       parts.push(`Huts: ${gone} of ${hs.length} destroyed${burning ? `, ${burning} burning` : ''}${this.spell === SPELL_QUAKE && hurt.length ? ` (the rest at ${hurt.join(', ')})` : ''}`);
+    }
+    if (this.spell === SPELL_LEVEL && this.levelBefore >= 0) {
+      const after = this.spread(unit(this.target));
+      parts.push(`the middle 11 m went from ${(this.levelBefore / 100).toFixed(1)} m between its lowest and highest point to ${(after / 100).toFixed(2)} m`);
     }
     if (this.treeId >= 0) parts.push(W.units.woods.uprooted[this.treeId] ? 'the tree struck, burning and falling' : 'the tree missed');
     if (this.hutId >= 0) {

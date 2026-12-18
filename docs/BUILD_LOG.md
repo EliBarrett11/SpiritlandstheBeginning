@@ -4,6 +4,53 @@ Newest entry at the top.
 
 ---
 
+## Step 47: Level Ground in the Spell Workshop, with a ghostly preview of the new land, and live (2026-12-18)
+
+Built to the coordinator's design (Elliott: "It's perfect"), plus Elliott's addition: while aiming, a spectral preview of the land as the spell will leave it. The preview is reusable; Land Bridge (Rising Path) uses it already.
+
+**Rules (src/sim/spells.ts LAND.level, units.ts groundChanged, buildings.ts 'relevel').**
+- Cast 12 ticks. The area is 16 m across: an 11 m middle flows to its average height, and a 2.5 m edge blends into the land.
+- The ground rolls out from the middle (each point takes 1.8 s; all done in 4 s).
+- People and trees ride with the ground. Buildings ride too: their plot is flattened again at its new height, and the building view moves them with it. A building is never wrecked by Level Ground; one tilted more than 40 cm on the way takes 90 damage (15% of a Hut).
+- Earthshake's rift points are marked for good (Spells.riftMark, in the checksum). Level Ground leaves them as they are and does not count them in the average, so it smooths the scars but never the deep cracks.
+- It is now in LIVE_SPELLS (9th slab, key O). The rival AI does not charge it (no worth given).
+
+**Cast clip.** spirit-level (people repo tools/spells/level.mjs, 1.6 s, cue 1.2). The staff is held level across her body in both hands and swept slowly right, then left. She then presses it down flat, palms to the ground, knees bending. Highest wrist bend is 70°. Her bead glows soft turquoise with drifting motes.
+
+**Look (src/render/levelFx.ts, LEVEL_LOOK).**
+- A turquoise ring of light spreads over the area, then settles as a soft rim.
+- Rings of light ride the ground's wave fronts.
+- Low mist, spirit motes, fine dust and a soft turquoise light. No shake.
+- After, a faint grid shows on the new flat ground and fades over 4 s.
+- The generic land pulse and dust are skipped for Level Ground.
+
+**Preview (src/render/landPreview.ts, on SpellGhost.land).**
+- While Level Ground or Land Bridge is aimed, the rules' own Spells.shape for that aim is drawn as a see-through additive surface with cell lines and a slow shimmer.
+- Turquoise means the ground will rise, pale blue that it will be cut. It is strongest where the change is biggest.
+- Parts inside today's hills show faintly through them.
+- It is recomputed when the aim moves to a new grid point.
+
+**Workshop.** ?spellshop=1&spell=1. Targets:
+- aim=rough: the bumpiest dry ground 12-30 m from her.
+- aim=byhut: half on the nearest rival Hut's plot.
+Replay reloads the page. The report gives the middle's spread before and after. Quake rifts from step 46 survive a level cast (tested).
+
+**Tests.** New test/levelGround47.test.ts (5). Full `CI=1 npm test`: 477 + 3 passed. Load check (software GPU): the cast flattened a 2.1 m spread to 0; the preview showed (72 triangles) while aiming; no errors. No perf run (cloud).
+
+**Time report**
+| Phase | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Rules + tests | 35 |
+| Cast clip | 15 |
+| Look + preview + wiring | 50 |
+| Load checks | 25 |
+| Total | ~140 |
+
+Wasted time: the load-check script's mouse moves did not reach the page at first (the moves needed steps).
+
+---
+
 ## Step 46: Earthshake in the Spell Workshop, and live (2026-12-18)
 
 Built to the coordinator's design, which Elliott approved with his change: the middle is torn apart for good by jagged rifts wide enough to split a building, strong enough to destroy one building or two standing close together.

@@ -17,6 +17,7 @@ import { EmberFx, type EmberCast, type EmberClump, type EmberStorm } from './emb
 import { CallFx, type CallOrb, type Called } from './callFx';
 import { WindFx, type WindNow } from './windFx';
 import { MountainFx, type MountainBomb, type MountainCast, type MountainNow } from './mountainFx';
+import { LevelFx, type LevelNow } from './levelFx';
 import { QuakeFx, type QuakeBuilding, type QuakeCast, type QuakeNow } from './quakeFx';
 import { HUT, DESTROYED } from '../sim/buildings';
 import { WardFx, type WardCast, type WardHit, type WardNow, type WardRing } from './wardFx';
@@ -136,6 +137,8 @@ export class SpellView {
     this.bolts.group.add(this.mountain.group);
     this.quake = new QuakeFx(d.fire, d.ground);
     this.bolts.group.add(this.quake.group);
+    this.level = new LevelFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.bolts.group.add(this.level.group);
     const sp = d.world.units.spells.spears;
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
   }
@@ -236,6 +239,8 @@ export class SpellView {
     for (const m of S.morphs) {
       if (this.morphSeen.has(m.id)) continue;
       this.morphSeen.add(m.id);
+      // (Level Ground's own ring: levelFx.ts.)
+      if (m.spell === SPELL_LEVEL) continue;
       this.pulses.push({ at: this.dirAt(m.at, new THREE.Vector3()).clone(), t: 0, r: RING_M[m.spell] });
     }
     this.pulseFx(dt, fireSrc);
@@ -387,6 +392,8 @@ export class SpellView {
   readonly mountain: MountainFx;
   /** Earthshake's look (src/render/quakeFx.ts; drawn inside bolts.group). */
   readonly quake: QuakeFx;
+  /** Level Ground's look (src/render/levelFx.ts; drawn inside bolts.group). */
+  readonly level: LevelFx;
   private readonly wardSeen = new WeakSet<object>();
   private readonly orbFrom = new Map<number, THREE.Vector3>();
   private readonly calling = new Set<number>();
@@ -548,6 +555,12 @@ export class SpellView {
       return out;
     };
     this.quake.update(dt * this.fxRate, this.d.camera, qCasts, qNow, near, fireSrc, dt);
+    // Level Ground (step 47): the ring of spirit light, the mist and the waves while the ground flows; the grid after.
+    const LV = LAND.level;
+    const lNow: LevelNow[] = [];
+    for (const m of U.spells.morphs)
+      if (m.spell === SPELL_LEVEL) lNow.push({ id: m.id, at: this.dirAt(m.at, new THREE.Vector3()), t: (tick + alpha - m.t0) / 10, last: m.end / 10, r: LV.radiusCm / 100, outer: (LV.radiusCm + LV.edgeCm) / 100, front: (LV.ticks - LV.eachTicks) / 10 });
+    this.level.update(dt * this.fxRate, this.d.camera, lNow, fireSrc, dt);
   }
 
   /** Step 14e: the mire bubbles now and then (a few low dark puffs a second over the live mud). */
@@ -620,6 +633,8 @@ export class SpellView {
   private morphFx(m: Morph, tick: number, dt: number): void {
     const t = tick - m.t0;
     const fire = this.d.fire;
+    // (Level Ground: its own calm mist and dust, levelFx.ts.)
+    if (m.spell === SPELL_LEVEL) return;
     // A few moving points a frame (the busiest spells about 25 puffs a second).
     const tries = Math.min(12, Math.ceil(dt * 60));
     for (let k = 0; k < tries; k++) {
@@ -643,7 +658,6 @@ export class SpellView {
         fire.puffs(at, 1, 0.7, m.spell === SPELL_MOUNTAIN ? 0.8 : 0.45, 2.2, DUST0, DUST1, 0.35, 0.8);
       }
     }
-    void SPELL_LEVEL;
   }
 
   private moteAt = 0;

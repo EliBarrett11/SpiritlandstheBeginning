@@ -208,6 +208,33 @@ export class SpellInput {
     return true;
   }
 
+  private previewKey = '';
+  private previewT = 0;
+  private lastFrame = 0;
+  /** Step 47: Spells.shape (the rules' own) for this aim, shown by the ghost's LandPreview. */
+  private landPreview(s: number, from: readonly number[], at: THREE.Vector3, now: number): void {
+    const W = this.world, gph = W.units.graph;
+    const toS = (v: readonly number[] | THREE.Vector3): [number, number, number] => {
+      const d = (v instanceof THREE.Vector3 ? v.clone() : new THREE.Vector3(v[0], v[1], v[2])).normalize().multiplyScalar(SPHERE_UNITS);
+      return [Math.round(d.x), Math.round(d.y), Math.round(d.z)];
+    };
+    const aim = toS(at);
+    const c = gph.nearest(aim, gph.locate(aim));
+    const H = (p: number): number => W.terrain.heights[gph.face[p]][gph.idx[p]];
+    const key = `${s}:${c}:${s === SPELL_BRIDGE ? gph.nearest(from, gph.locate(from)) : 0}:${W.units.spells.morphs.length}`;
+    this.ghost.land.tick(Math.min(0.1, Math.max(0, (now - this.lastFrame) / 1000)));
+    this.lastFrame = now;
+    if (key === this.previewKey && now - this.previewT < 1000) {
+      this.ghost.land.group.visible = true;
+      return;
+    }
+    if (now - this.previewT < 80 && this.previewKey) return;
+    this.previewKey = key;
+    this.previewT = now;
+    const sh = Spells.shape(gph, H, s, toS(from), aim, 0, (p) => W.units.spells.riftMark[p] === 1);
+    this.ghost.land.show(gph, sh.pts, sh.h1, H);
+  }
+
   /** Per frame: the bar, mana in the top bar, and the ghost. */
   update(now: number): void {
     const S = this.world.units.spells;
@@ -243,6 +270,9 @@ export class SpellInput {
     const at = g.clone();
     this.ghost.begin();
     const s = this.aiming;
+    // Step 47: the land as the spell will leave it (a ghostly surface), worked out again when the aim moves.
+    if (s === SPELL_LEVEL || s === SPELL_BRIDGE) this.landPreview(s, me.p, at, now);
+    else this.ghost.land.hide();
     if (s === SPELL_BRIDGE) {
       // From where she will stand: at the edge of her reach if the target is beyond it she walks closer first.
       this.ghost.ribbon(from, at, LAND.bridge.halfWidthCm / 100, SPELLS[s].rangeCm / 100, 0.55);
