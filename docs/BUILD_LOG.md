@@ -3,6 +3,37 @@
 Newest entry at the top.
 
 ---
+
+## Step 41: the Serpent Spiritcaller in the U10 look (2026-12-18)
+
+**Built.** The green Serpent Spiritcaller now wears the U10 look, like Bison and Lion. That covers Elliott's art (S0-S7), keyed and built in the private people repo (tools/u10/key_u10S.py, paint_u10S.py, garments.mjs serpent block):
+- woven breast band, belt with serpent disc, front/back panels, hide flaps, collar, cuffs, anklets;
+- carved stone serpent mask (depth-grid shell, dark throat behind the mouth);
+- cobra hood: two rows of green feathers (f0-f7) plus two rows of carved scale plates, seven crown scales on top;
+- a coiled brow snake (snakeskin tube) rising over the mask and striking forward;
+- tattoos painted into her skin: scales on stomach, back, shoulders and arm/leg bands, and the great serpent coiling up her left leg.
+- Her staff carries her own green feathers (u10S_f0, f1, f4).
+- Game: `spiritV2` now covers tribes 0-2. The v1 cloak parts show only for the Owl (V1_TRIBES 0b1000). There is a skin batch per tribe (bodySp2), and the `p_s*` / `p_qmask_serpent` looks plus `p_ssnake` are in GARMENTS.
+- The Owl keeps v1 until her build (all her art is in now).
+
+**Tests.** Full `CI=1 npm test`: 460 of 461 passed. The one failure was peopleClips13b, which used spiritClip's default tribe (2, now v2). That default is now 3 (the v1 Owl); caller.ts always passes the tribe. That test and spiritcallerU10 were re-run: 16/16 pass.
+
+**Perf.** Cloud machine, so no perf run. She adds one skin batch and about 220 small parts on one unit, so the cost is negligible. Elliott checks with F3 live.
+
+**Time report**
+| Phase | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Art keying + mask + garments (people repo) | 75 |
+| Tattoo painting + previews | 35 |
+| Game code | 10 |
+| Tests | 6 |
+| Total | ~136 |
+
+Wasted time: the first hood read as a sunburst and the brow snake hid under the hair dome, so it took two rebuilds.
+
+---
+
 ## Step 40: four tribes in one match (2026-12-18, cloud)
 
 **Built** (Elliott's 4-tribe plan, step 2: all four tribes in live matches, you any tribe, the AI any tribe)
