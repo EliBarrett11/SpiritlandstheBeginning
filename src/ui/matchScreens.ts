@@ -7,6 +7,7 @@
 import type { SideTally } from '../sim/match';
 import { groundColour } from './minimapMath';
 import { TRIBE_NAMES } from '../render/buildings';
+import { PLANET_RADIUS_M, planetFor } from '../sim/planetConstants';
 
 type V = number[];
 const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -14,8 +15,8 @@ const unit = (a: readonly number[]): V => { const l = Math.hypot(a[0], a[1], a[2
 const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const scale = (a: V, k: number): V => [a[0] * k, a[1] * k, a[2] * k];
 const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-/** Metres round the planet between two directions. */
-export const arcM = (a: readonly number[], b: readonly number[]): number => Math.acos(Math.max(-1, Math.min(1, dot(unit(a), unit(b))))) * RADIUS_M;
+/** Metres round the planet between two directions (on this planet, or one of radius r). */
+export const arcM = (a: readonly number[], b: readonly number[], r = PLANET_RADIUS_M): number => Math.acos(Math.max(-1, Math.min(1, dot(unit(a), unit(b))))) * r;
 
 export const SPEEDS = [1, 2, 4] as const;
 const LEVELS = ['Easy', 'Normal', 'Hard'] as const;
@@ -81,9 +82,8 @@ export function rivalsOf(villages: readonly (readonly number[])[], c: Pick<Match
 /** The preview's size (CSS px) and pixel grid. */
 const PREVIEW = 232;
 const PREVIEW_RES = 150;
-/** Planet radius (m) and Kin walking pace (m/s), for the distances shown. */
-const RADIUS_M = 200;
-const KIN_MS = 2.5;
+/** Kin pace on orders (m/s, step 38), for the times shown. */
+const KIN_MS = 3.3;
 
 export interface MatchScreenHandlers {
   /** Begin with these choices (the page may reload for a different map, village, fog or start). */
@@ -276,9 +276,11 @@ export class MatchScreens {
       this.setup.rival = order[Math.min(this.rivalRank, order.length - 1)] ?? order[0];
       this.seedLabel.textContent = `Map ${this.setup.seed}`;
       const near = rivalsOf(m.villages, this.setup)[0];
-      const d = arcM(m.villages[this.setup.tribe], m.villages[near]);
+      // Step 44: the planet grows with the tribes (the match loads at that size; the preview keeps this one's shape).
+      const radius = planetFor(this.setup.ais + 1).radiusM;
+      const d = arcM(m.villages[this.setup.tribe], m.villages[near], radius);
       const who = this.setup.ais > 1 ? `${this.setup.ais} rivals, the nearest` : 'rival';
-      this.mapInfo.textContent = `${Math.round(m.land * 100)}% land · ${who} ${Math.round(d)} m away, about ${Math.max(1, Math.round(d / KIN_MS / 60))} min on foot · planet ${RADIUS_M * 2} m across`;
+      this.mapInfo.textContent = `${Math.round(m.land * 100)}% land · ${who} ${Math.round(d)} m away, about ${Math.max(1, Math.round(d / KIN_MS / 60))} min on foot · planet ${radius * 2} m across`;
       this.drawPreview(m);
     });
     cols.append(left);

@@ -1,3 +1,4 @@
+import { GRID_N, PLANET_RADIUS_M } from '../sim/planetConstants';
 import * as THREE from 'three/webgpu';
 import type { Terrain as TerrainData } from '../sim';
 import { HeightField } from './terrainMath';
@@ -114,7 +115,7 @@ export class TerrainView {
 
     const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2));
     for (let i = 0; i < n; i++) {
-      const w = new Worker(new URL('./terrainWorker.ts', import.meta.url), { type: 'module' });
+      const w = new Worker(new URL('./terrainWorkerBoot.ts', import.meta.url), { type: 'module', name: `planet:${PLANET_RADIUS_M}:${GRID_N}` });
       const init: InitRequest = { type: 'init', seed: data.seed, heights: data.heights, villages };
       w.postMessage(init);
       w.onmessage = (e: MessageEvent<BuiltChunk>) => {

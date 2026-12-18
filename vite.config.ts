@@ -13,6 +13,8 @@ function commit(): string {
 export default defineConfig({
   base: '/SpiritlandstheBeginning/',
   build: { target: 'es2022', chunkSizeWarningLimit: 2000 },
+  // Step 44: the terrain workers load their chunk builder after setting the planet's size (a dynamic import): ES workers.
+  worker: { format: 'es' },
   preview: { port: 4173, strictPort: true },
   define: {
     __BUILD_COMMIT__: JSON.stringify(commit()),

@@ -25,6 +25,7 @@ import type { World } from '../sim/world';
 import { isqrt, pointIndex } from '../sim/cube';
 import { BALLOON_HUT, CIRCLE, DESTROYED, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, nearestFacing, PROGRESS_FULL, TOWER, WOODPILE, type Building } from '../sim/buildings';
 import { COMBAT } from '../sim/economy';
+import { GRID_N } from '../sim/planetConstants';
 import { ALIVE, CALLER, DO_PRAY, isWarrior, KIN, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_CAST, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
 import {
   LAND, MAGIC, SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_HAVEN, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE,
@@ -471,7 +472,7 @@ export class Rival {
         // Every other cell only (plots need room between them anyway).
         if ((di + dj) & 1) continue;
         const pi = c.i + di, pj = c.j + dj;
-        if (pi < 1 || pj < 1 || pi >= 104 || pj >= 104) continue;
+        if (pi < 1 || pj < 1 || pi >= GRID_N || pj >= GRID_N) continue;
         if (++tries > 600) return null;
         const facing = nearestFacing(-di, -dj);
         if (U.canPlaceHut(this.village, c.face, pi, pj, facing, type) !== 'ok') continue;
@@ -521,8 +522,8 @@ export class Rival {
     for (let k = 0; k < cand.length && k < 80 && !best; k++) {
       const p = cand[k].p;
       const face = g.face[p], idx = g.idx[p];
-      const i = idx % 105, j = Math.trunc(idx / 105);
-      if (i < 1 || j < 1 || i >= 103 || j >= 103) continue;
+      const i = idx % (GRID_N + 1), j = Math.trunc(idx / (GRID_N + 1));
+      if (i < 1 || j < 1 || i >= GRID_N - 1 || j >= GRID_N - 1) continue;
       for (const facing of [0, 2, 4, 6]) {
         if (U.canPlaceHut(v, face, i, j, facing, TOWER) === 'ok') {
           best = { face, i, j, facing };

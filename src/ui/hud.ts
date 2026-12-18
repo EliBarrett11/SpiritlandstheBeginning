@@ -25,6 +25,8 @@ export interface HudInfo {
   kin: number;
   /** Step 9b: room in the village's Huts. */
   housing: number;
+  /** Step 43: the tribe's population limit this match (100 when left out). */
+  cap?: number;
   idle: number;
   /** The selected Kin (not warriors), null when nothing of yours is selected. */
   sel: { total: number; chopping: number; carrying: number; moving: number; idle: number; building: number; training: number } | null;
@@ -475,7 +477,7 @@ export class Hud {
   }
 
   update(i: HudInfo): void {
-    const key = `${i.wood}|${i.kin}|${i.housing}|${i.idle}|${i.mode}|${i.placing}|${i.placeType}|${i.war.join(',')}|${i.idleWar ?? 0}`;
+    const key = `${i.wood}|${i.kin}|${i.housing}|${i.cap ?? TRIBE_CAP}|${i.idle}|${i.mode}|${i.placing}|${i.placeType}|${i.war.join(',')}|${i.idleWar ?? 0}`;
     if (key !== this.last) {
       this.last = key;
       this.woodEl.textContent = String(i.wood);
@@ -491,7 +493,8 @@ export class Hud {
       this.warEl.textContent = String(i.war[0]);
       this.warBox.classList.toggle('hud-none', i.war[0] === 0);
       this.warBox.dataset.tip = `Warriors: ${[1, 2, 3, 4].map((r) => `${i.war[r]} ${i.war[r] === 1 ? KINDS[r][1] : KINDS[r][2]}`).join(' · ')}`;
-      this.tribeEl.innerHTML = `${i.kin + i.war[0]}<em> / ${TRIBE_CAP}</em>`;
+      this.tribeEl.innerHTML = `${i.kin + i.war[0]}<em> / ${i.cap ?? TRIBE_CAP}</em>`;
+      (this.tribeEl.parentElement as HTMLElement).dataset.tip = `Your tribe: Kin and warriors, out of the most a tribe can be (${i.cap ?? TRIBE_CAP})`;
       this.hutBtn.classList.toggle('hud-on', i.placing && i.placeType === 0);
       for (const [t, b] of this.lodgeBtns) b.classList.toggle('hud-on', i.placing && i.placeType === t);
     }

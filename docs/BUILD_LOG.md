@@ -4,6 +4,45 @@ Newest entry at the top.
 
 ---
 
+## Step 44: match setup part 2: the planet grows with the tribes (2026-12-18)
+
+**Built.** The planet's size is set by how many tribes play, so each tribe keeps about the same land (radius proportional to the square root of the tribes; grid cells stay about 3 m):
+
+| Tribes | Radius | Across | Grid (cells per face edge) |
+|---|---|---|---|
+| 2 (1v1) | 200 m | 400 m | 104 (unchanged) |
+| 3 | 245 m | 490 m | 128 |
+| 4 | 285 m | 570 m | 152 |
+
+How:
+- `PLANET_RADIUS_M`, `GRID_N` and `FACE_POINTS` are now set once at boot by `setPlanetSize`, through `planetFor(tribes)` and `PLANET_SIZES`.
+- The page entry is the new `src/boot.ts`. It reads `?ais=2|3`, the tools' `?rivals=` list, or `?planet=2..4`, sets the size, then loads main.ts. Every module therefore derives its constants from the right size.
+- Terrain workers get the size in their name and load through `terrainWorkerBoot.ts`, which keeps early messages in order. Vite workers are now ES (`worker.format: 'es'`).
+- Hard-coded 104/105 in the AI's plot search and spellSpots now use GRID_N. Tree buckets are 8 x 8 per face on every size.
+- The setup screen shows the planet size and distances for the chosen number of rivals, at 3.3 m/s Kin pace.
+- The HUD's tribe count now shows the match's population limit (left over from step 43).
+
+**Tests.** New test/planet44.test.ts: the sizes; then 3- and 4-tribe planets built fresh at their size, with 4 villages about 1.6-2.2 radii apart and every AI placing buildings. Full `CI=1 npm test`: 466 passed.
+
+The timing trio (tick10a/10b/12a) failed once in the full run on worst-tick noise. Before this change, at HEAD, it shows the same noise and also needs retries (avg 3.6-5.1 ms both ways). Re-run alone: 3/3 passed.
+
+**Checked headless.** `?tribe=2&ais=3&start=match` boots a 4-tribe match on the 285 m planet: Serpent player, rivals 0, 3 and 1, terrain workers building, no page errors. Shot: docs/shots/step-44/four-tribe-planet-285m.png (software GPU, Lowest; the ragged rim is the software render, the same at 200 m).
+
+**Perf.** Not measured on the cloud. The 285 m planet has about 2.1x the grid points: more terrain, trees and pathing. Step 4 of the plan (800 units, 60 fps on Ultra) measures and fixes this on Elliott's RTX.
+
+**Time report**
+| Phase | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 15 |
+| Tests | 15 |
+| Headless checks | 12 |
+| Total | ~52 |
+
+Wasted time: about 10 min telling the timing test's noise apart from a real slowdown. It was noise.
+
+---
+
 ## Step 43: match setup part 1 (your tribe, 1-3 rivals, population limit) (2026-12-18)
 
 **Built.** The setup screen gains three choices:

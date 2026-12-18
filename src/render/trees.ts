@@ -37,8 +37,9 @@ export const MID_END = 150;
 export const MID_FADE = 30;
 const REBUILD_M = 6;
 /** Rules cells per spatial bucket (about 39 m). */
-const BUCKET_CELLS = 13;
-const BUCKETS = GRID_N / BUCKET_CELLS;
+// Step 44: 8 x 8 buckets per face on every planet size (13 cells each on the 200 m planet).
+const BUCKETS = 8;
+const BUCKET_CELLS = GRID_N / BUCKETS;
 /** Trees sit this far into the ground (the root flare reaches 0.8 m below the origin, for slopes). */
 const SINK_M = 0.12;
 /** Spell book: seconds a Wildwood tree takes to grow to full size. */

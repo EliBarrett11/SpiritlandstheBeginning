@@ -8,6 +8,7 @@
  */
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
+import { GRID_N } from '../sim/planetConstants';
 
 type D = [number, number, number];
 
@@ -27,7 +28,7 @@ export function spellSpots(world: World, v: number, villageDir: readonly number[
     if (m > 12 && m < 120) near.push(p);
   }
   const blds = world.buildings.list.map((b) => {
-    const id = g.idOf[b.face][b.cells[1] * 105 + b.cells[0]];
+    const id = g.idOf[b.face][b.cells[1] * (GRID_N + 1) + b.cells[0]];
     return dir(id);
   });
   const clear = (d: readonly number[], m: number): boolean => blds.every((b) => M(b, d) > m);
