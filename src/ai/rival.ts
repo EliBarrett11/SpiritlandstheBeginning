@@ -192,7 +192,11 @@ export class Rival {
   /** Towers placed so far (outposts), to turn each new one a different way. */
   private towersPlaced = 0;
 
-  constructor(private readonly world: World, readonly village: number, readonly level: number, readonly foe: number) {
+  /** The village it is fighting now (step 40: in a match of more than two it turns on another side when this one is out). */
+  foe: number;
+
+  constructor(private readonly world: World, readonly village: number, readonly level: number, foe: number) {
+    this.foe = foe;
     this.tune = RIVAL[Math.max(EASY, Math.min(HARD, level))];
     this.nextWave = this.tune.firstWave;
     this.waveSize = this.tune.waveStart;
@@ -207,6 +211,7 @@ export class Rival {
   step(): void {
     const w = this.world;
     if ((w.tick + this.village * 7) % this.tune.thinkTicks !== 0) return;
+    this.retarget();
     const mine = this.people();
     this.remember();
     this.pray(mine);
@@ -219,6 +224,28 @@ export class Rival {
     if (!defending) this.attack(mine);
     const busy = this.guardCaller(mine);
     if (!busy) this.cast(mine);
+  }
+
+  /**
+   * Step 40: in a match, when its foe is out (or not playing), it turns on the nearest side still in (ties: the lower
+   * village). Its route, landing spot and what it knew of the old foe's army are forgotten; a wave out marches on.
+   */
+  private retarget(): void {
+    const M = this.world.match;
+    if (!M.sides.length || !M.sides.includes(this.village)) return;
+    const k = M.sides.indexOf(this.foe);
+    if (k >= 0 && M.outAt[k] < 0) return;
+    const left = M.sides.filter((v, j) => v !== this.village && M.outAt[j] < 0);
+    if (!left.length) return;
+    const next = nearestSide(this.world, this.village, left);
+    if (next === this.foe) return;
+    this.foe = next;
+    this.route = [];
+    this.stop = 0;
+    this.goal = -1;
+    this.ferryNeed = null;
+    this.landAt = null;
+    this.seenArmy = 0;
   }
 
   // ---------------------------------------------------------------- what it has
@@ -1213,4 +1240,17 @@ export class Rival {
     this.castAt[p.spell] = w.tick;
     void ROLE_SINGER;
   }
+}
+
+/** Step 40: of `sides`, the village nearest village `v` (straight line between centres; ties: the lower village). */
+export function nearestSide(world: World, v: number, sides: readonly number[]): number {
+  const U = world.units;
+  const at = U.villagePos(v);
+  let best = -1, bestD = 0;
+  for (const s of sides) {
+    if (s === v) continue;
+    const d = d2(U.villagePos(s), at);
+    if (best < 0 || d < bestD || (d === bestD && s < best)) { best = s; bestD = d; }
+  }
+  return best;
 }

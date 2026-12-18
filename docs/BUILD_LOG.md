@@ -3,6 +3,29 @@
 Newest entry at the top.
 
 ---
+## Step 40: four tribes in one match (2026-12-18, cloud)
+
+**Built** (Elliott's 4-tribe plan, step 2: all four tribes in live matches, you any tribe, the AI any tribe)
+- **Green and yellow AI**: checked first that the rival already plays the Serpent (village 2) and Owl (village 3) exactly as it plays the Lion: 24 headless 30-minute AI-vs-AI matches (Bison-Lion, Bison-Serpent, Bison-Owl, Serpent-Owl, 6 maps each) all grew to about 100 people, built lodges, outposts, sent waves and balloons and cast spells. `VILLAGES=2,3 npm run ai:duel` picks the villages.
+- **Play any tribe**: `?tribe=0..3` (0 Bison, 1 Lion, 2 Serpent, 3 Owl). Your village, camera start, Home key and sky's home follow it.
+- **More than one rival**: `?rivals=1,2,3` puts a computer rival in each listed village (a free-for-all; one AI level for all, `?ai=`). `?rival=N` still gives one rival; with no rival setting, one rival in the next village after yours (as before for Bison).
+- **Free-for-all AI**: each rival goes for the nearest other side (ties: the lower village); when that side is out it turns on the nearest side still in (`Rival.retarget`, forgets its route, landing spot and what it saw of the old foe's army). It fights any tribe it meets on the way.
+- **End screen**: with more than one rival you get Defeat as soon as your side is out (the others play on behind); Victory when every rival is out; the table has a column per tribe with its name.
+- Villages not playing still get the wandering stand-ins; with all four playing there are none.
+- The match setup screen is unchanged for now (step 3 adds tribe, rival count, planet size and pop limit). With `?tribe` or `?rivals` its Rival village choice is not used.
+
+**Tests**: new `test/ffa40.test.ts` (nearest side, Serpent and Owl rivals play from the start, a rival turns on the next side when its foe is out). Free-for-all runs: 3 tribes (Owl Hard vs Bison and Lion Easy, 3 maps, 50 min) and 4 tribes (Hard + 3 Easy, 3 maps; 4 Normal, 2 maps): sides get knocked out and the rest fight on; no errors. Full `CI=1 npm test`: **464 passed** (461 + the 3 rules-timing tests).
+
+**Perf / shots**: none (no GPU here). A headless boot with `?tribe=2&rivals=0,1,3` started a 4-side match with no errors. With 4 tribes at the 100 cap that is 400 people: the 800-unit Ultra target is step 4.
+
+**Notes for Elliott**: try `?tribe=2&rivals=0,1,3` (you Serpent, three rivals) or `?tribe=3&rival=1` (you Owl vs Lion). Serpent and Owl Spiritcallers still wear the old v1 look until your art is in.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|---|
+| 40 | 15 | 25 | 25 | 5 | 0 | 70 |
+
+Wasted time: Playwright's own browser was missing (use `/opt/pw-browsers/chromium`).
+
 ## Step 39: slower population growth (2026-12-18, cloud)
 
 **Built** (Elliott: the population grew too fast; a 1v1 between two good players should boom gradually towards about 200 people around minute 50)

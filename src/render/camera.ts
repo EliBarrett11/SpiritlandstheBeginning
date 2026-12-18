@@ -63,10 +63,11 @@ export class GameCamera {
   private lastY = 0;
   private zoomAnchorAt: [number, number] | null = null;
 
-  constructor(private readonly el: HTMLElement, edgeScroll: boolean) {
+  /** Step 40: `homeVillage` is the player's village (the start view and the Home key). */
+  constructor(private readonly el: HTMLElement, edgeScroll: boolean, private readonly homeVillage = 0) {
     this.rig = new CameraRig(el.clientWidth / Math.max(1, el.clientHeight), surfaceHeight, clearanceHeight);
     this.edgeScroll = edgeScroll;
-    this.rig.setView(villageDir(0), HOME_ALTITUDE, 0);
+    this.rig.setView(villageDir(this.homeVillage), HOME_ALTITUDE, 0);
 
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     el.addEventListener('pointerdown', (e) => this.onPointerDown(e));
@@ -128,7 +129,7 @@ export class GameCamera {
   }
 
   home(): void {
-    this.rig.flyTo(villageDir(0), HOME_ALTITUDE);
+    this.rig.flyTo(villageDir(this.homeVillage), HOME_ALTITUDE);
   }
 
   // ---------------------------------------------------------------- per frame

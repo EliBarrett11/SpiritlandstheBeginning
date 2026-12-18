@@ -74,8 +74,10 @@ export interface EndInfo {
   /** 'win', 'lose' or 'draw' for you. */
   result: 'win' | 'lose' | 'draw';
   ticks: number;
-  /** Your tally first, then the rival's. */
+  /** Your tally first, then the rivals'. */
   names: string[];
+  /** Step 40: how many rivals there were (1 when left out). */
+  rivals?: number;
   tallies: SideTally[];
 }
 
@@ -407,7 +409,7 @@ export class MatchScreens {
     e.replaceChildren();
     const box = el('div', 'match-box hud-wood');
     box.append(el('div', `match-head match-${info.result}`, info.result === 'win' ? 'Victory' : info.result === 'lose' ? 'Defeat' : 'Draw'));
-    box.append(el('div', 'match-sub', info.result === 'win' ? 'The rival tribe is gone from the land.' : info.result === 'lose' ? 'Your village is gone.' : 'No one is left.'));
+    box.append(el('div', 'match-sub', info.result === 'win' ? ((info.rivals ?? 1) > 1 ? 'The rival tribes are gone from the land.' : 'The rival tribe is gone from the land.') : info.result === 'lose' ? 'Your village is gone.' : 'No one is left.'));
     box.append(el('div', 'match-label', `Match time ${clockOf(info.ticks)}`));
     const table = el('table', 'match-table');
     const head = document.createElement('tr');

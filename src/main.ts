@@ -41,17 +41,17 @@ import { UnitPanel, type UnitViewState } from './ui/unitPanel';
 import { SPHERE_UNITS, cubePos, pointIndex } from './sim/cube';
 import { Minimap, type MapDot } from './ui/minimap';
 import { FogMap } from './render/fogMap';
-import { EASY, HARD, NORMAL, Rival } from './ai/rival';
+import { EASY, HARD, NORMAL, nearestSide, Rival } from './ai/rival';
 import { DayNightBadge } from './ui/dayNight';
 import { MatchScreens, START_SIZES, type MatchSetup, type SetupMap } from './ui/matchScreens';
 import { TW } from './render/lodgeKit';
-import { TRIBE_DYES } from './render/buildings';
+import { TRIBE_DYES, TRIBE_NAMES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
 import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet';
 import { CUTOUT_LAYER, TreeView } from './render/trees';
 import { FellView } from './render/felling';
 import { OrderMarkers } from './render/orderMarkers';
-import { OrderInput, PLAYER_VILLAGE, onBody, type OrderMode } from './input/orders';
+import { OrderInput, PLAYER_VILLAGE, onBody, setPlayerVillage, type OrderMode } from './input/orders';
 import { BuildInput, kinDoing, siteName } from './input/buildMode';
 import { SettingsMenu } from './ui/settingsMenu';
 import { GraphicsMenu, graphicsNote } from './ui/graphicsMenu';
@@ -97,6 +97,9 @@ async function boot(): Promise<void> {
   const viewerScene = unitView && params.get('scene') !== 'empty' ? 'village' : 'empty';
   // Step 7b: ?standins=N spawns N Kin wandering round village 0 (they replace step 0's capsules).
   const standInCount = Math.max(0, Math.min(4000, Number(params.get('standins') ?? (viewMode ? 0 : unitView ? (viewerScene === 'village' ? 30 : 0) : 400)) | 0));
+  // Step 40 (four tribes): ?tribe=0..3 is the village (and tribe) you play: 0 Bison, 1 Lion, 2 Serpent, 3 Owl.
+  const tribeParam = Number(params.get('tribe') ?? 0) | 0;
+  if (tribeParam >= 1 && tribeParam <= 3) setPlayerVillage(tribeParam);
   const app = document.getElementById('app') as HTMLElement;
 
   // Step 18: graphics settings. ?gfx=low|medium|high|ultra sets them for this visit only. The speed and screenshot
@@ -145,7 +148,7 @@ async function boot(): Promise<void> {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // Step 18: two smaller cascades on the Low shadow setting (Off still builds them: shadows can come back without a reload).
   const csm = setupSunShadows(sun, gfx.shadows === 'low' ? 'low' : 'high');
-  const home = villageDir(0).toArray() as V3;
+  const home = villageDir(PLAYER_VILLAGE).toArray() as V3;
   const timeParam = params.get('time');
   // Step 8: the time of day is the rules' clock (World.clock); the renderer follows it (between ticks too). Setting it
   // goes through a command; until that runs, the hour asked for is shown.
@@ -223,7 +226,7 @@ async function boot(): Promise<void> {
   const hutsParam = params.get('huts');
   if (hutsParam !== null || viewerScene === 'village') console.info('[huts] spawned', spawnHuts(world, hutsParam !== null ? Number(hutsParam) | 0 : 40));
   const edgeParam = params.get('edge');
-  const cam = new GameCamera(renderer.domElement, edgeParam === null ? settings.edgeScroll : edgeParam !== '0');
+  const cam = new GameCamera(renderer.domElement, edgeParam === null ? settings.edgeScroll : edgeParam !== '0', PLAYER_VILLAGE);
   // Leaf cards and impostors are on their own layer (kept out of the ambient-occlusion depth); the view sees both.
   cam.camera.layers.enable(CUTOUT_LAYER);
 
@@ -250,10 +253,19 @@ async function boot(): Promise<void> {
   const spellTestOn = startMode === 'match' && (params.get('spelltest') === '1' || spellShopOn || arenaOn);
   // Step 15a: a computer rival in matches (the Spell Test Range: none unless ?rival= is given; ?rival=off: none; ?rival=2: in village 2; ?ai=easy|normal|hard).
   const rivalParam = params.get('rival');
-  const rivalVillage = startMode !== 'match' || rivalParam === 'off' || (spellTestOn && rivalParam === null) || rivalParam === '0' || standInCount === 0 ? -1 : Math.max(1, Math.min(world.terrain.villages.length - 1, Number(rivalParam ?? 1) | 0));
+  const me = PLAYER_VILLAGE;
+  const others = Array.from({ length: world.terrain.villages.length }, (_, v) => v).filter((v) => v !== me);
+  const rivalsOn = !(startMode !== 'match' || rivalParam === 'off' || (spellTestOn && rivalParam === null && params.get('rivals') === null) || standInCount === 0);
+  // Step 40: ?rivals=1,2,3 puts a computer rival in each of those villages (a free-for-all); ?rival=N one rival (as
+  // before; with ?tribe, ?rival=0 is the Bison village). Without either: one rival in the next village after yours.
+  const rivalVillages = !rivalsOn ? [] : params.get('rivals') !== null
+    ? [...new Set(params.get('rivals')!.split(',').map((x) => Number(x) | 0))].filter((v) => others.includes(v))
+    : rivalParam === null ? [others[0]] : rivalParam === '0' && me === 0 ? [] : [Number(rivalParam) | 0].filter((v) => others.includes(v));
+  const rivalVillage = rivalVillages.length ? rivalVillages[0] : -1;
   const aiLevel = ({ easy: EASY, normal: NORMAL, hard: HARD } as Record<string, number>)[params.get('ai') ?? 'normal'] ?? NORMAL;
   let rival: Rival | null = null;
-  budget.register('Rival', 0.3);
+  let rivals: Rival[] = [];
+  budget.register('Rival', 0.3 * Math.max(1, rivalVillages.length));
   // Step 15b: the match's screens. The title shows on a plain visit (no ?start=, no ?title=0); the rules wait behind it
   // until Begin, which picks the rival's difficulty. Tools and shots (?start=match) begin at once.
   const matchMode = startMode === 'match' && !viewMode && !unitView;
@@ -269,19 +281,24 @@ async function boot(): Promise<void> {
   // and Leave keep them. A different map, rival village, fog or start reloads the page with ?start=match (straight in).
   const startSize = START_SIZES[params.get('village') === 'large' ? 1 : 0];
   const loaded: MatchSetup = {
-    seed: world.terrain.seed, level: aiLevel, rival: Math.max(1, rivalVillage), fog: params.get('fog') !== '0',
+    seed: world.terrain.seed, level: aiLevel, rival: Math.max(0, rivalVillage), fog: params.get('fog') !== '0',
     start: startSize === START_SIZES[1] ? 1 : 0, speed: [1, 2, 4].includes(Number(params.get('speed'))) ? Number(params.get('speed')) : 1,
   };
+  const fixedSides = me !== 0 || params.get('rivals') !== null;
   const beginMatch = (level: number): void => {
-    if (rivalVillage > 0) rival = new Rival(world, rivalVillage, level, 0);
-    if (rivalVillage > 0) world.issue({ kind: 'startMatch', villages: [0, rivalVillage] });
+    // Step 40: every rival first goes for the nearest other side (ties: the lower village); when that side is out it
+    // turns on the next nearest (Rival.retarget).
+    const sides = [me, ...rivalVillages];
+    rivals = rivalVillages.map((v) => new Rival(world, v, level, nearestSide(world, v, sides)));
+    rival = rivals[0] ?? null;
+    if (rivals.length) world.issue({ kind: 'startMatch', villages: sides });
     screens?.showChip(true);
   };
   const setupUrl = (c: MatchSetup, start: boolean): string => {
     const u = new URL(location.href);
     u.searchParams.set('seed', String(c.seed));
     u.searchParams.set('ai', ['easy', 'normal', 'hard'][c.level]);
-    u.searchParams.set('rival', String(c.rival));
+    if (!fixedSides) u.searchParams.set('rival', String(c.rival));
     if (c.fog) u.searchParams.delete('fog'); else u.searchParams.set('fog', '0');
     if (c.start) u.searchParams.set('village', 'large'); else u.searchParams.delete('village');
     if (c.speed !== 1) u.searchParams.set('speed', String(c.speed)); else u.searchParams.delete('speed');
@@ -305,7 +322,8 @@ async function boot(): Promise<void> {
   const screens = matchMode ? new MatchScreens({
     begin: (c) => {
       // The match setup changes things made at load: start again with them (straight into the match).
-      if (c.seed !== loaded.seed || c.rival !== loaded.rival || c.fog !== loaded.fog || c.start !== loaded.start) {
+      // (Step 40: with ?tribe or ?rivals the rivals come from the address; the Rival village choice is not used.)
+      if (c.seed !== loaded.seed || (!fixedSides && c.rival !== loaded.rival) || c.fog !== loaded.fog || c.start !== loaded.start) {
         location.href = setupUrl(c, true);
         return;
       }
@@ -320,23 +338,22 @@ async function boot(): Promise<void> {
   }) : null;
   /** One rules tick, the rival thinking first (its commands go in like a player's). */
   const stepWorld = (): void => {
-    const r = rival;
-    if (r) budget.measure('Rival', () => r.step());
+    if (rivals.length) budget.measure('Rival', () => { for (const r of rivals) r.step(); });
     world.step();
   };
   if (startMode === 'match') {
     const own = Math.min(startSize.kin, standInCount);
-    world.issue({ kind: 'setupVillage', village: 0, huts: own > 0 ? startSize.huts : 0, kin: own, wood: startSize.wood });
-    // Step 15a: the computer rival's village starts like yours; the rest of the stand-ins live in the other villages.
-    if (rivalVillage > 0) world.issue({ kind: 'setupVillage', village: rivalVillage, huts: startSize.huts, kin: startSize.kin, wood: startSize.wood });
-    const rest = standInCount - own - (rivalVillage > 0 ? startSize.kin : 0);
-    const homes = Array.from({ length: world.terrain.villages.length }, (_, v) => v).filter((v) => v !== 0 && v !== rivalVillage);
-    if (!homes.length) homes.push(0);
+    world.issue({ kind: 'setupVillage', village: me, huts: own > 0 ? startSize.huts : 0, kin: own, wood: startSize.wood });
+    // Step 15a: each computer rival's village starts like yours; the rest of the stand-ins live in the villages not
+    // playing (step 40: none when every village plays).
+    for (const v of rivalVillages) world.issue({ kind: 'setupVillage', village: v, huts: startSize.huts, kin: startSize.kin, wood: startSize.wood });
+    const rest = standInCount - own - rivalVillages.length * startSize.kin;
+    const homes = others.filter((v) => !rivalVillages.includes(v));
     for (let k = 0; k < homes.length && rest > 0; k++) {
       const n = Math.trunc(rest / homes.length) + (k < rest % homes.length ? 1 : 0);
       if (n > 0) world.issue({ kind: 'spawnKin', village: homes[k], count: n, wander: true });
     }
-  } else if (standInCount > 0) world.issue({ kind: 'spawnKin', village: 0, count: standInCount, wander: true });
+  } else if (standInCount > 0) world.issue({ kind: 'spawnKin', village: me, count: standInCount, wander: true });
   // Step 9a: felled trees (the fall, the trunk lying and cut log by log, stumps, saplings), from the rules' wood state.
   budget.register('Felling', 0.3);
   budget.register('Orders', 0.15);
@@ -1362,6 +1379,8 @@ async function boot(): Promise<void> {
     /** Step 15b, tools: the match (sides, out, winner, tallies), the screens, and ending it now for a shot. */
     match: {
       info: () => ({ sides: [...world.match.sides], outAt: [...world.match.outAt], winner: world.match.winner, endedAt: world.match.endedAt, tally: world.match.tally.map((t) => ({ ...t })), title: screens?.titleShown ?? false, paused: screens?.paused ?? false, speed: screens?.speedX ?? 1 }),
+      /** Step 40: the village you play and each computer rival's village and its foe now. */
+      sides: () => ({ player: PLAYER_VILLAGE, rivals: rivals.map((r) => ({ village: r.village, foe: r.foe, waves: r.log.waves, placed: r.log.placed.length })) }),
       begin: (level = 1) => { if (screens?.titleShown) (document.querySelector('.match-title .match-go') as HTMLButtonElement | null)?.click(); else beginMatch(level); },
       pause: (on: boolean) => screens?.setPaused(on),
       speed: (x: number) => screens?.setSpeed(x),
@@ -2595,14 +2614,17 @@ async function boot(): Promise<void> {
       const back = world.units.callerReturn(PLAYER_VILLAGE);
       screens.update(world.tick, back >= 0 ? `Spiritcaller returns in ${Math.ceil(back / 10)} s` : '');
       const M = world.match;
-      if (M.endedAt >= 0 && !endShown) {
+      const mine = M.sides.indexOf(PLAYER_VILLAGE);
+      // Step 40: with more than one rival, your match ends when your side is out (the others play on behind it).
+      const outAt = mine >= 0 && M.sides.length > 2 ? M.outAt[mine] : -1;
+      if ((M.endedAt >= 0 || outAt >= 0) && !endShown) {
         endShown = true;
-        const me = M.sides.indexOf(PLAYER_VILLAGE);
-        const order = [me, ...M.sides.map((_, k) => k).filter((k) => k !== me)];
+        const order = [mine, ...M.sides.map((_, k) => k).filter((k) => k !== mine)];
         screens.showEnd({
-          result: M.winner === PLAYER_VILLAGE ? 'win' : M.winner === -2 ? 'draw' : 'lose',
-          ticks: M.endedAt,
-          names: order.map((k) => (k === me ? 'Your tribe' : 'Rival')),
+          result: M.winner === PLAYER_VILLAGE ? 'win' : M.winner === -2 && outAt < 0 ? 'draw' : 'lose',
+          ticks: outAt >= 0 && M.endedAt < 0 ? outAt : M.endedAt,
+          rivals: M.sides.length - 1,
+          names: order.map((k) => (k === mine ? 'Your tribe' : M.sides.length > 2 ? TRIBE_NAMES[M.sides[k] % 4] : 'Rival')),
           tallies: order.map((k) => M.tally[k]),
         });
       }

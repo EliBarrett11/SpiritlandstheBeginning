@@ -5,7 +5,7 @@
 import { World } from '../sim/world';
 import { DESTROYED, HUT, LODGE_SHIELD, TOWER } from '../sim/buildings';
 import { ALIVE, CALLER, DEAD, DROWNED, isWarrior, KIN } from '../sim/units';
-import { Rival } from './rival';
+import { nearestSide, Rival } from './rival';
 
 export interface SideReport {
   village: number;
@@ -38,8 +38,9 @@ export interface SideReport {
 export interface DuelReport {
   seed: number;
   ticks: number;
-  sides: [SideReport, SideReport];
-  /** The side ahead: the winner if the match ended, else more people and buildings left (-1 even). */
+  /** One report per side (step 40: two or more sides). */
+  sides: SideReport[];
+  /** The side ahead: the winner if the match ended, else the most people and buildings left (-1 even). */
   ahead: number;
   /** Step 15b: the winning side (0 or 1), -1 still on at the end, -2 a draw; and the tick it ended. */
   winner: number;
@@ -47,16 +48,19 @@ export interface DuelReport {
   checksum: number;
 }
 
-/** Sets up two villages as at a match start and lets two rivals play for `ticks` ticks. */
-export function runDuel(seed: number, ticks: number, levels: [number, number] = [1, 1], villages: [number, number] = [0, 1], every?: (w: World) => void): DuelReport {
+/**
+ * Sets up villages as at a match start and lets a rival play each for `ticks` ticks. Two villages by default; step 40:
+ * more make a free-for-all (each rival goes for the nearest side and turns on the next when it is out).
+ */
+export function runDuel(seed: number, ticks: number, levels: readonly number[] = [1, 1], villages: readonly number[] = [0, 1], every?: (w: World) => void): DuelReport {
   const w = new World(seed);
   for (const v of villages) {
     w.issue({ kind: 'setupVillage', village: v, huts: 3, kin: 12, wood: 5 });
     w.issue({ kind: 'spawnCaller', village: v });
   }
-  w.issue({ kind: 'startMatch', villages: [villages[0], villages[1]] });
-  const rivals = [new Rival(w, villages[0], levels[0], villages[1]), new Rival(w, villages[1], levels[1], villages[0])];
-  const died = [0, 0];
+  w.issue({ kind: 'startMatch', villages: [...villages] });
+  const rivals = villages.map((v, k) => new Rival(w, v, levels[k] ?? levels[0], nearestSide(w, v, villages)));
+  const died = villages.map(() => 0);
   const counted = new Set<number>();
   /** Every building ever seen, by id: its village (destroyed buildings may leave the list). */
   const owner = new Map<number, number>();
@@ -105,10 +109,12 @@ export function runDuel(seed: number, ticks: number, levels: [number, number] = 
       spellKinds: r.log.casts.filter((n) => n > 0).length,
       flights: r.log.flights,
     };
-  }) as [SideReport, SideReport];
+  });
   const score = (s: SideReport): number => s.kin + s.warriors * 2 + s.huts * 3 + s.lodges * 5 - s.lost * 3;
-  const a = score(sides[0]), b = score(sides[1]);
+  const scores = sides.map(score);
+  const top = Math.max(...scores);
   const M = w.match;
   const winner = M.winner >= 0 ? villages.indexOf(M.winner) : M.winner === -2 ? -2 : -1;
-  return { seed, ticks: w.tick, sides, ahead: winner >= 0 ? winner : a === b ? -1 : a > b ? 0 : 1, winner, endedAt: M.endedAt, checksum: w.checksum() };
+  const ahead = winner >= 0 ? winner : scores.filter((x) => x === top).length > 1 ? -1 : scores.indexOf(top);
+  return { seed, ticks: w.tick, sides, ahead, winner, endedAt: M.endedAt, checksum: w.checksum() };
 }
