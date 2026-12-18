@@ -768,7 +768,8 @@ export class OrderInput {
     if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || !this.own().length) return;
     if (e.code === 'KeyS') this.stop();
     else if (e.code === 'KeyH') this.life();
-    else if (e.code === 'KeyP') this.pray();
+    // (Step 48: with her selected, P aims Rising Path, the 10th spell.)
+    else if (e.code === 'KeyP' && !this.own().some((id) => this.world.units.byId(id)?.type === CALLER)) this.pray();
     else if (e.code === 'KeyM') this.setMode('move');
     else if (e.code === 'KeyC') this.setMode('chop');
     // Step 11a: R Repair (Kin), K Chant (Truthsingers), B Set fire (only Shades selected).

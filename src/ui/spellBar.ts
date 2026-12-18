@@ -27,8 +27,8 @@
  */
 import { LIVE_SPELLS, SPELLS, type TribeMagic } from '../sim/spells';
 
-export const SPELL_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO'] as const;
-const KEY_LABEL = ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O'];
+export const SPELL_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP'] as const;
+const KEY_LABEL = ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'];
 const NS = 'http://www.w3.org/2000/svg';
 
 /** Each live spell's glyph (40 x 40, stroked) and its paint. */

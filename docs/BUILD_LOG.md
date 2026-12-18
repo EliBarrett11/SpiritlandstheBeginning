@@ -4,6 +4,49 @@ Newest entry at the top.
 
 ---
 
+## Step 48: Rising Path (the land bridge) in the Spell Workshop, and live (2026-12-18)
+
+Built to the coordinator's design with Elliott's changes: it reaches far enough to join nearby islands, is about 4 people wide, and forms a smooth ramp up or down from her to the target. There is no drag start point: the path runs from where she stands.
+
+**Rules (src/sim/spells.ts LAND.bridge, shape()).**
+- Renamed from Land Bridge to Rising Path. Range 60 m (was 30), cast 15 ticks.
+- The top is 5 m wide: a straight ramp between the ground at her feet and the ground at the target. It is cut or filled to the ramp, and stands at least 0.8 m above the sea where it crosses water.
+- The sides bank to the land over 4 m at 120 cm/m, so a sea crossing stays a narrow causeway.
+- It rolls out from her end over 5 s.
+- Before this step the bridge only ever raised ground; it now also cuts.
+- Earthshake's rift points are left alone (as with Level Ground).
+- Buildings ride with it as with Level Ground (never wrecked).
+- Now in LIVE_SPELLS (10th slab, key P; with her selected, P no longer also sends her to pray). The rival AI does not charge it.
+
+**Cast clip.** spirit-rise (people repo tools/spells/rise.mjs, 1.9 s, cue 1.5). She crouches with the staff level and low, sweeps it from her right to her left, then stands, lifting it slowly to her chest. Palms-up lifting twisted her wrists past 150°, so she keeps an overhand grip. Highest bend is 78°. Her bead glows earthy gold, and grit and dust lift under the staff.
+
+**Look (src/render/riseFx.ts, RISE_LOOK).** As each point starts to move:
+- On land: rock and soil are thrown up, with dust.
+- From the sea: spray bursts, and while it rises water sheets off it and sand trickles.
+- Gold motes mark the wave front.
+The generic land pulse is skipped. The ghostly preview from step 47 shows the finished path while aiming.
+
+**Workshop.** ?spellshop=1&spell=0. Targets:
+- aim=islands: 40-58 m of sea, dry land at both ends.
+- aim=uphill and aim=downhill: 25-45 m, 4 m+ of height difference.
+Each aim uses the nearest such spot to her stand; she is placed at one end. Replay reloads the page.
+
+**Tests.** New test/risingPath48.test.ts (5): islands joined and walkable by the path finder; up and down ramps stay within a cell's slack of the straight line and never reverse. spells12a's bridge test now waits for riseTicks. Full `CI=1 npm test`: 482 + 3 passed. Load check (software GPU): islands 42 m and uphill 34 m cast fine, the preview showed while aiming, no errors. No perf run (cloud).
+
+**Time report**
+| Phase | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Rules + tests | 30 |
+| Cast clip | 15 |
+| Look + workshop + wiring | 35 |
+| Load checks | 30 |
+| Total | ~120 |
+
+Wasted time: none to speak of. The first sides (60 cm/m over 5 m) made the sea crossing a wide spit, so they were steepened after the first look.
+
+---
+
 ## Step 47: Level Ground in the Spell Workshop, with a ghostly preview of the new land, and live (2026-12-18)
 
 Built to the coordinator's design (Elliott: "It's perfect"), plus Elliott's addition: while aiming, a spectral preview of the land as the spell will leave it. The preview is reusable; Land Bridge (Rising Path) uses it already.

@@ -18,6 +18,7 @@ import { CallFx, type CallOrb, type Called } from './callFx';
 import { WindFx, type WindNow } from './windFx';
 import { MountainFx, type MountainBomb, type MountainCast, type MountainNow } from './mountainFx';
 import { LevelFx, type LevelNow } from './levelFx';
+import { RiseFx } from './riseFx';
 import { QuakeFx, type QuakeBuilding, type QuakeCast, type QuakeNow } from './quakeFx';
 import { HUT, DESTROYED } from '../sim/buildings';
 import { WardFx, type WardCast, type WardHit, type WardNow, type WardRing } from './wardFx';
@@ -139,6 +140,7 @@ export class SpellView {
     this.bolts.group.add(this.quake.group);
     this.level = new LevelFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.level.group);
+    this.rise = new RiseFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up));
     const sp = d.world.units.spells.spears;
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
   }
@@ -241,6 +243,7 @@ export class SpellView {
       this.morphSeen.add(m.id);
       // (Level Ground's own ring: levelFx.ts.)
       if (m.spell === SPELL_LEVEL) continue;
+      if (m.spell === SPELL_BRIDGE) continue;
       this.pulses.push({ at: this.dirAt(m.at, new THREE.Vector3()).clone(), t: 0, r: RING_M[m.spell] });
     }
     this.pulseFx(dt, fireSrc);
@@ -394,6 +397,10 @@ export class SpellView {
   readonly quake: QuakeFx;
   /** Level Ground's look (src/render/levelFx.ts; drawn inside bolts.group). */
   readonly level: LevelFx;
+  /** Rising Path's look (src/render/riseFx.ts). */
+  readonly rise: RiseFx;
+  /** Rising Path: per path, which of its points have started to move. */
+  private readonly riseStarted = new Map<number, Uint8Array>();
   private readonly wardSeen = new WeakSet<object>();
   private readonly orbFrom = new Map<number, THREE.Vector3>();
   private readonly calling = new Set<number>();
@@ -635,6 +642,28 @@ export class SpellView {
     const fire = this.d.fire;
     // (Level Ground: its own calm mist and dust, levelFx.ts.)
     if (m.spell === SPELL_LEVEL) return;
+    if (m.spell === SPELL_BRIDGE) {
+      // Rising Path (step 48): the surface breaks as each point starts to move; water sheets off the ones from the sea.
+      let st = this.riseStarted.get(m.id);
+      if (!st) {
+        st = new Uint8Array(m.pts.length);
+        this.riseStarted.set(m.id, st);
+        for (const id of this.riseStarted.keys()) if (!this.d.world.units.spells.morphs.some((x) => x.id === id)) this.riseStarted.delete(id);
+      }
+      const cam = this.d.camera.position;
+      for (let i = 0; i < m.pts.length; i++) {
+        if (t < m.delay[i]) continue;
+        const dh = (m.h1[i] - m.h0[i]) / 100;
+        if (Math.abs(dh) < 0.3) continue;
+        const k = Math.min(1, (t - m.delay[i]) / m.dur[i]);
+        const wet = m.h0[i] < 0;
+        if (!st[i]) {
+          st[i] = 1;
+          this.rise.start({ at: this.pointAt(m.pts[i], new THREE.Vector3(), 0.1), wet, rise: dh, k }, cam);
+        } else if (wet && k < 1) this.rise.rising({ at: this.pointAt(m.pts[i], this.w, 0.1), wet, rise: dh, k }, dt, cam);
+      }
+      return;
+    }
     // A few moving points a frame (the busiest spells about 25 puffs a second).
     const tries = Math.min(12, Math.ceil(dt * 60));
     for (let k = 0; k < tries; k++) {

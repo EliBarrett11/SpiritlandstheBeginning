@@ -236,7 +236,7 @@ describe('step 12a: the land spells', () => {
     const wasWet = new Set<number>();
     for (let p = 0; p < w.units.graph.count; p++) if (H(w, p) < 0) wasWet.add(p);
     w.units.spells.land(SPELL_BRIDGE, 0, P(w, a), P(w, b));
-    run(w, 45);
+    run(w, LAND.bridge.riseTicks + 2);
     expect(H(w, mid)).toBeGreaterThanOrEqual(LAND.bridge.minCm);
     const s = w.units.paths.request(b, [a], 20000);
     for (let k = 0; k < 400 && !s.done; k++) w.units.paths.step();

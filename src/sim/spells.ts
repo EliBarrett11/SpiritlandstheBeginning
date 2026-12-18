@@ -89,8 +89,8 @@ export interface SpellInfo {
   readonly effect: string;
 }
 export const SPELLS: readonly SpellInfo[] = [
-  { name: 'Land Bridge', cost: 120, max: 4, rangeCm: 3000, castTicks: 15, big: false, page: 0, ready: true, icon: 0, mark: '',
-    effect: 'Raises a walkable path 3 cells wide from her side to the target, up to 30 m, across water if need be. Smooth slopes at the ends.' },
+  { name: 'Rising Path', cost: 120, max: 4, rangeCm: 6000, castTicks: 15, big: false, page: 0, ready: true, icon: 0, mark: '',
+    effect: 'Raises a walkable path about 5 m wide from her feet to the target, up to 60 m: a smooth ramp up or down between the two, standing just above the water where it crosses the sea, its sides banked into the land. Joins islands; anyone can walk it, enemies too.' },
   { name: 'Level Ground', cost: 80, max: 4, rangeCm: 2500, castTicks: 12, big: false, page: 0, ready: true, icon: 1, mark: '',
     effect: 'The ground 16 m across flows gently to its average height over 4 s, its edge blending into the land: good building land. People, trees and buildings ride with it unharmed (a building tilted on the way takes a little damage). It smooths Earthshake scars too, but never its deep rifts.' },
   { name: "Sea's Hunger", cost: 350, max: 2, rangeCm: 2500, castTicks: 30, big: true, page: 0, ready: true, icon: 2, mark: '',
@@ -196,7 +196,11 @@ export const MANA = {
 
 /** The land spells' shapes (cm) and times (ticks). */
 export const LAND = {
-  bridge: { halfWidthCm: 450, skirtCm: 300, minCm: 80, slopeCmPerM: 46, riseTicks: 30, eachTicks: 15 },
+  /** Step 48, Rising Path (Elliott: reach far enough to join nearby islands, about 4 people wide, a smooth ramp up or
+   * down from her to the target): a straight ramp between the ground at her feet and at the target (never below minCm
+   * where it crosses water), its top halfWidthCm each side of the line; the sides bank up or down to the land over
+   * skirtCm at slopeCmPerM. It rolls out from her end (each point eachTicks; all done by riseTicks). */
+  bridge: { halfWidthCm: 250, skirtCm: 400, minCm: 80, slopeCmPerM: 120, riseTicks: 50, eachTicks: 15 },
   /** Step 47, Level Ground: a disc radiusCm across flows to the average height of its middle (rift points kept), the
    * edge blending out over edgeCm; it rolls out from the middle in waves (each point eachTicks; all done by ticks).
    * Buildings ride with the ground; one whose plot was tilted more than tiltCm on the way takes tiltDmg (hit points; a Hut has 600). */
@@ -798,7 +802,6 @@ export class Spells {
       const hA = H(pa), hB = H(pb);
       const half = unitsCm(B.halfWidthCm), skirt = unitsCm(B.skirtCm);
       const reach = half + skirt;
-      const lenCm = cmOf(L);
       // Every point within reach of the segment (a search out from her side).
       const seen = new Set<number>([pa]);
       const q = [pa];
@@ -811,17 +814,14 @@ export class Spells {
         const cx = px - Math.trunc((ab[0] * tc) / 1024), cy = py - Math.trunc((ab[1] * tc) / 1024), cz = pz - Math.trunc((ab[2] * tc) / 1024);
         const d = isqrt(cx * cx + cy * cy + cz * cz);
         if (d > reach) continue;
-        {
-          // The surface: a straight ramp between the ends' ground, at least minCm above the sea, no steeper than
-          // slopeCmPerM coming up from either end; the skirt falls away at the same slope.
-          const along = Math.trunc((lenCm * tc) / 1024);
-          let s = Math.max(hA + Math.trunc(((hB - hA) * tc) / 1024), B.minCm);
-          s = Math.min(s, hA + Math.trunc((along * B.slopeCmPerM) / 100) + 20, hB + Math.trunc(((lenCm - along) * B.slopeCmPerM) / 100) + 20);
-          s = Math.max(s, Math.min(B.minCm, Math.max(hA, hB)));
-          const off = d > half ? Math.trunc((cmOf(d - half) * B.slopeCmPerM * 2) / 100) : 0;
-          const want = s - off;
+        if (!keep(p) && tn >= -64 && tn <= 1088) {
+          // Step 48: the top is a straight ramp between the ground at her feet and at the target (up or down), at
+          // least minCm above the sea; inside halfWidth it is cut or filled to it, the sides bank to the land.
+          const s = Math.max(hA + Math.trunc(((hB - hA) * tc) / 1024), B.minCm);
+          const off = d > half ? Math.trunc((cmOf(d - half) * B.slopeCmPerM) / 100) : 0;
           const h0 = H(p);
-          if (want > h0 && tn >= -64 && tn <= 1088) add(p, want, Math.trunc((tc * (B.riseTicks - B.eachTicks)) / 1024), B.eachTicks);
+          const want = h0 < s - off ? s - off : h0 > s + off ? s + off : h0;
+          if (want !== h0) add(p, want, Math.trunc((tc * (B.riseTicks - B.eachTicks)) / 1024), B.eachTicks);
         }
         for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
           const nb = g.nList[k];
@@ -1243,7 +1243,7 @@ export class Spells {
         this.host.setHeight(p, h);
         changed.push(p);
         before.push(was);
-        if (m.spell === SPELL_LEVEL) ride.push(p);
+        if (m.spell === SPELL_LEVEL || m.spell === SPELL_BRIDGE) ride.push(p);
         const f = g.face[p], ix = g.idx[p] % (GRID_N + 1), jx = Math.trunc(g.idx[p] / (GRID_N + 1));
         const b = box.get(f);
         if (!b) box.set(f, { face: f, i0: ix, j0: jx, i1: ix, j1: jx });
@@ -1573,4 +1573,4 @@ export class Spells {
  * Step 31: the spells in the live game (the player's Spirit console and the rival's book), in the console's order.
  * The rest stay in the table for the Spell Workshop and the tests, but are not offered in a match.
  */
-export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL];
+export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE];
