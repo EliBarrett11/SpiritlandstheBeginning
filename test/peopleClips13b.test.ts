@@ -98,22 +98,24 @@ describe('Step 13b: the Spiritcaller', () => {
   });
 
   it('plays spirit-stand, the normal gaits and falls, pray, and points to cast', () => {
+    // Step 42: every tribe wears U10; the v1 clip set stays for a Spiritcaller of no tribe.
+    const V1 = -1;
     const s = (o: Partial<SpiritState>): SpiritState => ({ state: 'alive', speed: 0, wading: false, act: null, ...o });
-    expect(spiritClip(s({}))).toBe('spirit-stand');
-    expect(spiritClip(s({ speed: 0.9 }))).toBe('walk');
-    expect(spiritClip(s({ speed: 1.4 }))).toBe('brisk');
+    expect(spiritClip(s({}), V1)).toBe('spirit-stand');
+    expect(spiritClip(s({ speed: 0.9 }), V1)).toBe('walk');
+    expect(spiritClip(s({ speed: 1.4 }), V1)).toBe('brisk');
     // 14e: she never runs; at the Kin's jog she keeps her brisk walk.
-    expect(spiritClip(s({ speed: 3.3 }))).toBe('brisk');
-    expect(spiritClip(s({ speed: 0.8, wading: true }))).toBe('wade');
-    for (const act of ['cast-small', 'cast-big', 'channel', 'appear', 'strike']) expect(spiritClip(s({ act }))).toBe('point');
-    expect(spiritClip(s({ act: 'prayer' }))).toBe('pray');
-    expect(spiritClip(s({ state: 'dead' }))).toBe('die');
-    expect(spiritClip(s({ state: 'drowned' }))).toBe('drown');
-    expect(spiritClip(s({ state: 'down' }))).toBe('knocked-down');
+    expect(spiritClip(s({ speed: 3.3 }), V1)).toBe('brisk');
+    expect(spiritClip(s({ speed: 0.8, wading: true }), V1)).toBe('wade');
+    for (const act of ['cast-small', 'cast-big', 'channel', 'appear', 'strike']) expect(spiritClip(s({ act }), V1)).toBe('point');
+    expect(spiritClip(s({ act: 'prayer' }), V1)).toBe('pray');
+    expect(spiritClip(s({ state: 'dead' }), V1)).toBe('die');
+    expect(spiritClip(s({ state: 'drowned' }), V1)).toBe('drown');
+    expect(spiritClip(s({ state: 'down' }), V1)).toBe('knocked-down');
     // Moving cancels a cast (as in caller.ts): she walks.
-    expect(spiritClip(s({ act: 'cast-small', speed: 1 }))).toBe('walk');
+    expect(spiritClip(s({ act: 'cast-small', speed: 1 }), V1)).toBe('walk');
     for (const st of ['alive', 'down', 'dead', 'drowned'] as const) for (const act of [null, 'cast-big', 'prayer']) for (const speed of [0, 1, 3]) {
-      const c = spiritClip(s({ state: st, act, speed }));
+      const c = spiritClip(s({ state: st, act, speed }), V1);
       expect(PEOPLE_CLIPS).toContain(c);
       if (clips.woman) expect(Object.keys(clips.woman.clips)).toContain(c);
     }

@@ -1,5 +1,5 @@
 // U10 (Elliott 2026-12-16): the Bison and Lion Spiritcallers wear the new look, boss stance and run-pace strut;
-// step 41 adds the Serpent; the Owl keeps v1 for now. Which parts each tribe shows, and her clips.
+// step 41 adds the Serpent and step 42 the Owl: every tribe. Which parts each tribe shows, and her clips.
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { GAITS, WOMAN_ONLY_CLIPS, spiritClip, spiritKeepsColour, spiritShowMask, spiritV2, type SpiritState } from '../src/render/peopleClips';
@@ -8,27 +8,28 @@ const s = (o: Partial<SpiritState>): SpiritState => ({ state: 'alive', speed: 0,
 const shows = (mask: number, tribe: number): boolean => ((mask >> tribe) & 1) === 1;
 
 describe('U10 Spiritcaller', () => {
-  it('Bison, Lion and Serpent are the new look; Owl keeps v1', () => {
-    expect([0, 1, 2, 3].map(spiritV2)).toEqual([true, true, true, false]);
+  it('every tribe wears the new look', () => {
+    expect([0, 1, 2, 3].map(spiritV2)).toEqual([true, true, true, true]);
   });
-  it('v1 parts show only for the Owl; each U10 part only for its own tribe', () => {
-    for (const p of ['cCloak', 'cShawl', 'cSash']) expect(spiritShowMask(p)).toBe(0b1000);
+  it('no tribe shows v1 parts; each U10 part only for its own tribe', () => {
+    for (const p of ['cCloak', 'cShawl', 'cSash']) expect(spiritShowMask(p)).toBe(0);
     expect(spiritShowMask('cMask_bison')).toBe(0);
     expect(spiritShowMask('cMask_heron')).toBe(0);
     expect(spiritShowMask('cMask_serpent')).toBe(0);
     expect(spiritShowMask('qMask_serpent', 2)).toBe(0b0100);
-    expect(spiritShowMask('cHd_owl_band')).toBe(0b1000);
+    expect(spiritShowMask('cHd_owl_band')).toBe(0);
+    expect(spiritShowMask('qMask_owl', 3)).toBe(0b1000);
     expect(spiritShowMask('chorn_l')).toBe(0);
     expect(shows(spiritShowMask('qBreast', 0), 0)).toBe(true);
     expect(shows(spiritShowMask('qBreast', 0), 1)).toBe(false);
     expect(spiritShowMask('qMask_lion', 1)).toBe(0b0010);
   });
   it('the U10 pieces keep their own painted colours (no tribe dye on top)', () => {
-    for (const m of ['p_qbreast', 'p_qmask_bison', 'p_qfRed', 'p_lbreast', 'p_lf3', 'p_qmask_lion', 'tuftDark', 'tuftLion', 'p_sbreast', 'p_sf4', 'p_sscale', 'p_ssnake', 'p_qmask_serpent']) expect(spiritKeepsColour(m), m).toBe(true);
+    for (const m of ['p_qbreast', 'p_qmask_bison', 'p_qfRed', 'p_lbreast', 'p_lf3', 'p_qmask_lion', 'tuftDark', 'tuftLion', 'p_sbreast', 'p_sf4', 'p_sscale', 'p_ssnake', 'p_qmask_serpent', 'p_obreast', 'p_of9', 'p_qmask_owl']) expect(spiritKeepsColour(m), m).toBe(true);
     for (const m of ['p_legwrap', 'p_ccloak', 'hide', 'p_lflapx']) expect(spiritKeepsColour(m), m).toBe(false);
   });
-  it('her clips: boss stance at rest, the strut for every gait (Bison, Lion, Serpent); v1 unchanged (Owl)', () => {
-    for (const t of [0, 1, 2]) {
+  it('her clips: boss stance at rest, the strut for every gait (every tribe); v1 kept for a tribeless caller', () => {
+    for (const t of [0, 1, 2, 3]) {
       expect(spiritClip(s({}), t)).toBe('spirit-boss');
       for (const speed of [0.9, 1.4, 3.3]) expect(spiritClip(s({ speed }), t)).toBe('spirit-strut');
       expect(spiritClip(s({ speed: 0.8, wading: true }), t)).toBe('wade');
@@ -36,7 +37,7 @@ describe('U10 Spiritcaller', () => {
       expect(spiritClip(s({ act: 'cast-big' }), t)).toBe('point');
       expect(spiritClip(s({ state: 'dead' }), t)).toBe('die');
     }
-    for (const t of [3]) { expect(spiritClip(s({}), t)).toBe('spirit-stand'); expect(spiritClip(s({ speed: 3.3 }), t)).toBe('brisk'); }
+    for (const t of [-1]) { expect(spiritClip(s({}), t)).toBe('spirit-stand'); expect(spiritClip(s({ speed: 3.3 }), t)).toBe('brisk'); }
     expect(GAITS.has('spirit-strut')).toBe(true);
     expect(WOMAN_ONLY_CLIPS.has('spirit-boss')).toBe(true);
   });

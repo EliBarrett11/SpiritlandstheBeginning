@@ -4,6 +4,36 @@ Newest entry at the top.
 
 ---
 
+## Step 42: the Owl Spiritcaller in the U10 look, so every tribe now has it (2026-12-18)
+
+**Built.** The yellow Owl Spiritcaller now wears the U10 look. Elliott's O0-O7 art (tattoo sheet redone on white) was keyed and built in the private people repo (tools/u10/key_u10O.py, paint_u10O.py, garments.mjs owl block):
+- slatted breast band, braided belt with teeth and the carved owl disc, chevron owl panels, hide flaps, bone-and-turquoise collar, cuffs, anklets;
+- carved barn-owl mask (depth-grid shell, turquoise eyes);
+- a great round halo of barred feathers behind the head: three rows (38/32/26), the soft downy ones inside, reaching round to the shoulders;
+- nine downy crown feathers over the head;
+- two ear tufts of five feathers each;
+- tattoos: the feathered eye on her stomach, the spread owl across her back, feather drops on her shoulders, barred bands on the forearms and thighs, tapered barred sleeves on the shins;
+- her staff carries owl feathers (u10O_f2, f5, f8).
+- Game: `spiritV2` covers all four tribes and `V1_TRIBES` is 0, so no tribe shows the v1 cloak look. bodySp3 has its own skin batch. The `p_o*` / `p_qmask_owl` looks are in GARMENTS. spiritClip's default tribe is 0, and the v1 clip set stays only for a tribeless caller (tests use -1).
+
+**Tests.** Full `CI=1 npm test`: 461 + 3 passed.
+
+**Perf.** Cloud machine, so no perf run. One more skin batch and about 240 small parts on one unit.
+
+**Time report**
+| Phase | Minutes |
+|---|---|
+| Reading/planning | 4 |
+| Art keying + mask | 8 |
+| Garments + tattoos + previews | 12 |
+| Game code + tests | 6 |
+| Test run | 4 |
+| Total | ~34 |
+
+Wasted time: none. The Serpent tools carried straight over.
+
+---
+
 ## Step 41: the Serpent Spiritcaller in the U10 look (2026-12-18)
 
 **Built.** The green Serpent Spiritcaller now wears the U10 look, like Bison and Lion. That covers Elliott's art (S0-S7), keyed and built in the private people repo (tools/u10/key_u10S.py, paint_u10S.py, garments.mjs serpent block):

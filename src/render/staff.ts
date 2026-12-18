@@ -240,7 +240,7 @@ export const STAFF_STONE_Y = Y(130);
 
 /** U10 staff looks per tribe (Bison, Lion, Serpent, Owl): the dye of its wraps and beads, and its feathers' textures. */
 export const STAFF_DYES: readonly [number, number, number][] = [[0.42, 0.05, 0.04], [0.06, 0.09, 0.3], [0.05, 0.25, 0.1], [0.6, 0.38, 0.06]];
-export const STAFF_FEATHERS: readonly string[][] = [['u10_fRed', 'u10_fCream', 'u10_fRed2'], ['u10L_f0', 'u10L_f3', 'u10L_f5'], ['u10S_f0', 'u10S_f1', 'u10S_f4'], ['u10_fBar', 'u10_fGrey', 'u10_fCream']];
+export const STAFF_FEATHERS: readonly string[][] = [['u10_fRed', 'u10_fCream', 'u10_fRed2'], ['u10L_f0', 'u10L_f3', 'u10L_f5'], ['u10S_f0', 'u10S_f1', 'u10S_f4'], ['u10O_f2', 'u10O_f5', 'u10O_f8']];
 
 /**
  * Every Spiritcaller's staff in a few draws (U10, Elliott 2026-12-16: slim and elegant, decorated in the tribe's colour).

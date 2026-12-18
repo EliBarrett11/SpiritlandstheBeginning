@@ -161,13 +161,13 @@ export function spiritGate(part: string): number {
 /** Spiritcaller materials that keep their own colours (never take the tribe dye): the masks and the headdresses; and
  *  every piece of the U10 outfit (already painted in its tribe's colours: p_q* Bison, p_l* Lion, their manes). */
 export const spiritKeepsColour = (mat: string): boolean =>
-  /^p_(cmask_|chd_|q)/.test(mat) || /^p_[ls](breast|belt|disc|panel|flap|collar|armcuff|wristcuff|anklet|strand|f\d|scale|snake)$/.test(mat) || /^tuft(Dark|Lion)$/.test(mat);
+  /^p_(cmask_|chd_|q)/.test(mat) || /^p_[lso](breast|belt|disc|panel|flap|collar|armcuff|wristcuff|anklet|strand|f\d|scale|snake)$/.test(mat) || /^tuft(Dark|Lion)$/.test(mat);
 
 /** U10 (Elliott 2026-12-16): the Bison and Lion Spiritcallers wear the new look (little dress, tribe tattoos, 3D mask and
- *  headdress, slim staff, boss stance, run-pace strut); step 41 adds the Serpent. The Owl keeps the v1 cloak look for now. */
-export const spiritV2 = (tribe: number): boolean => tribe >= 0 && tribe <= 2;
+ *  headdress, slim staff, boss stance, run-pace strut); step 41 adds the Serpent, step 42 the Owl: every tribe now. */
+export const spiritV2 = (tribe: number): boolean => tribe >= 0 && tribe <= 3;
 /** The v1 outfit's tribes as a bit mask (bit t: tribe t). */
-const V1_TRIBES = 0b1000;
+const V1_TRIBES = 0b0000;
 /**
  * Which tribes (bit t set: tribe t) show a Spiritcaller part. v1 parts (spiritGate's names) only for the tribes still in
  * v1; a U10 part (v2Tribe given) only for its own tribe.
@@ -190,7 +190,7 @@ export interface SpiritState {
 }
 /** Her clip: spirit-stand idle, the normal gaits, pray, die, drown, knocked down; every cast points at its target.
  *  U10 tribes (spiritV2): the boss stance for her idle and the strut (long strides at the Kin's run pace) for every gait. */
-export function spiritClip(s: SpiritState, tribe = 3): PeopleClip {
+export function spiritClip(s: SpiritState, tribe = 0): PeopleClip {
   const v2 = spiritV2(tribe);
   if (s.state === 'dead') return 'die';
   if (s.state === 'drowned') return 'drown';

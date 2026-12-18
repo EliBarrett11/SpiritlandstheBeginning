@@ -189,7 +189,7 @@ for (const t of ['bison', 'heron', 'serpent', 'owl']) for (const p of ['f1', 'f2
 // U10 (Elliott 2026-12-16): the new Bison (u10_*) and Lion (u10L_*) Spiritcallers: breast band, belt, carved disc, woven
 // panels, hide flaps, collar, cuffs, anklets, the 3D masks (Lion's of stone), cheek strands, crown feathers; dark and tawny manes.
 const U10B = ['breast', 'belt', 'disc', 'panel', 'flap', 'collar', 'armcuff', 'wristcuff', 'anklet', 'strand'];
-const U10_CARD = new Set(['disc', 'panel', 'flap', 'collar', 'strand', 'mask_bison', 'mask_lion', 'mask_serpent', 'fRed', 'fRed2', 'fCream', 'f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'scale']);
+const U10_CARD = new Set(['disc', 'panel', 'flap', 'collar', 'strand', 'mask_bison', 'mask_lion', 'mask_serpent', 'mask_owl', 'fRed', 'fRed2', 'fCream', 'f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'scale']);
 const u10Look = (f: string, k: string): GarmentLook => ({ c: `${f}.png`, n: `${f}_n.jpg`, tint: [1, 1, 1], rough: /mask_lion/.test(k) ? 0.82 : /mask|disc|collar|cuff|anklet|strand/.test(k) ? 0.55 : 0.88, wrapU: !U10_CARD.has(k), wrapV: false });
 for (const k of [...U10B, 'fRed', 'fRed2', 'fCream']) GARMENTS['p_q' + k] = u10Look(`u10_${k}`, k);
 for (const k of [...U10B, 'f0', 'f3', 'f5']) GARMENTS['p_l' + k] = u10Look(`u10L_${k}`, k);
@@ -200,6 +200,9 @@ GARMENTS.p_qmask_lion = u10Look('u10_mask_lion', 'mask_lion');
 for (const k of [...U10B, 'f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'scale']) GARMENTS['p_s' + k] = u10Look(`u10S_${k}`, k);
 GARMENTS.p_qmask_serpent = u10Look('u10_mask_serpent', 'mask_serpent');
 GARMENTS.p_ssnake = { c: 'u10S_snakeskin.jpg', n: 'u10S_snakeskin_n.jpg', tint: [1, 1, 1], rough: 0.6, wrapU: true, wrapV: true };
+// Step 42: the Owl (u10O_*): the same cut in saffron, a carved barn-owl mask, a great round halo of barred feathers.
+for (const k of [...U10B, 'f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9']) GARMENTS['p_o' + k] = u10Look(`u10O_${k}`, k);
+GARMENTS.p_qmask_owl = u10Look('u10_mask_owl', 'mask_owl');
 GARMENTS.tuftDark = { c: 'u_tuft.png', n: 'u_tuft_n.jpg', tint: [0.42, 0.36, 0.32], rough: 0.95, wrapU: true, wrapV: false };
 GARMENTS.tuftLion = { c: 'u_tuft.png', n: 'u_tuft_n.jpg', tint: [1.35, 1.0, 0.62], rough: 0.95, wrapU: true, wrapV: false };
 
@@ -524,9 +527,9 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
 
   // ---- step 13b: the Spiritcaller (a woman; near only). Each part carries its tribe gate (-1: every tribe).
   if (who === 'woman') {
-    // 'gate': which tribes show the part (bit t: tribe t). U10: Bison (woman_spirit2), Lion (woman_spirit2L) and Serpent
-    // (woman_spirit2S, step 41) wear the new look; the v1 file's parts stay only for the Owl (parts no tribe shows are not loaded).
-    const [sp, v2b, v2l, v2s] = await Promise.all([json<OutfitJson>('woman_spirit.json'), json<OutfitJson>('woman_spirit2.json'), json<OutfitJson>('woman_spirit2L.json'), json<OutfitJson>('woman_spirit2S.json')]);
+    // 'gate': which tribes show the part (bit t: tribe t). U10: Bison (woman_spirit2), Lion (woman_spirit2L), Serpent
+    // (woman_spirit2S, step 41) and Owl (woman_spirit2O, step 42) all wear the new look; no tribe shows the v1 file's parts now.
+    const [sp, v2b, v2l, v2s, v2o] = await Promise.all([json<OutfitJson>('woman_spirit.json'), json<OutfitJson>('woman_spirit2.json'), json<OutfitJson>('woman_spirit2L.json'), json<OutfitJson>('woman_spirit2S.json'), json<OutfitJson>('woman_spirit2O.json')]);
     const geos: THREE.BufferGeometry[] = [];
     const addParts = (f: OutfitJson, v2Tribe?: number): void => {
       for (const p of f.parts) {
@@ -538,7 +541,7 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
         geos.push(g);
       }
     };
-    addParts(sp); addParts(v2b, 0); addParts(v2l, 1); addParts(v2s, 2);
+    addParts(sp); addParts(v2b, 0); addParts(v2l, 1); addParts(v2s, 2); addParts(v2o, 3);
     near.spirit = [{ geo: geos as any, mat: 'garments' }];
   }
 
@@ -724,7 +727,7 @@ export async function loadPeople(): Promise<PeopleAssets> {
     [T.bodyOrmH, T.bodyOrmHE] = await Promise.all([ormWithHide(`${w}_body_orm.jpg`, `${w}_body_hide.png`), ormWithHide(`${w}_body_orm.jpg`, `${w}_body_hide_ember.png`)]);
     for (const k of ['hairAtlas', 'brows', 'beard']) if (T[k]) T[k].wrapS = T[k].wrapT = THREE.ClampToEdgeWrapping;
     // U10: the Bison and Lion Spiritcallers' tattooed skins, and the hide mask of their much smaller outfit.
-    if (w === 'woman') await Promise.all([L('bodySp0', 'woman_body_c_spirit2.jpg', true), L('bodySp1', 'woman_body_c_spirit2L.jpg', true), L('bodySp2', 'woman_body_c_spirit2S.jpg', true),
+    if (w === 'woman') await Promise.all([L('bodySp0', 'woman_body_c_spirit2.jpg', true), L('bodySp1', 'woman_body_c_spirit2L.jpg', true), L('bodySp2', 'woman_body_c_spirit2S.jpg', true), L('bodySp3', 'woman_body_c_spirit2O.jpg', true),
       (async () => { T.bodyOrmHSp = await ormWithHide('woman_body_orm.jpg', 'woman_body_hide_spirit2.png'); })()]);
   }));
   // Garment atlases per outfit (both bodies wear the same materials).
@@ -1159,11 +1162,11 @@ export class PeopleView {
       this.nearAll.push(garm);
       this.spiritGarm = garm;
       this.near.set('womanspirit', [this.nearSkin.get('woman')!, this.nearHair.get('woman')!, garm]);
-      // U10: the Bison's, Lion's and Serpent's own skin draws (tattooed skins, the smaller outfit's hide mask); the
-      // Owl keeps the Kin woman's skin, as before. One body texture per draw (the fragment stage's texture limit).
+      // U10: each tribe's own skin draw (tattooed skins, the smaller outfit's hide mask). One body texture per draw
+      // (the fragment stage's texture limit).
       const of = (m: string): THREE.BufferGeometry | null => a.sexes.woman.near.kin!.find((x) => x.mat === m)?.geo ?? null;
       const skinGeo = merge([of('head')!, of('body')!, ...(of('eye') ? [of('eye')!] : [])]);
-      for (const t of [0, 1, 2]) {
+      for (const t of [0, 1, 2, 3]) {
         const skin = this.batch(skinGeo, this.nearSkinMaterial('woman', 'kin', t), `people-near-woman-spirit${t}-skin`, false);
         this.nearSkin.set('womanSpirit' + t, skin);
         this.nearAll.push(skin);
