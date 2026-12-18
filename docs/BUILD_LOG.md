@@ -3,6 +3,34 @@
 Newest entry at the top.
 
 ---
+## Step 39: slower population growth (2026-12-18, cloud)
+
+**Built** (Elliott: the population grew too fast; a 1v1 between two good players should boom gradually towards about 200 people around minute 50)
+- **Births about 4-6 times slower**: a lived-in Hut adds a Kin every 2 min 40 s (small), 2 min 15 s (medium), 1 min 55 s (large); was 40 / 30 / 20 s (`BUILD.birthTicks` 1600 / 1350 / 1150 in `src/sim/economy.ts`). Large Huts still breed fastest, but by less, so the late game booms without running away. Nothing else in housing, growth or the 100 cap changed.
+- **Computer rival retimed** to the slower pace (`RIVAL` in `src/ai/rival.ts`): first wave twice as late, waves 1.5 times further apart (Easy 20 / 9 min, Normal 15 / 7.5, Hard 12 / 6). Without this, Hard's early waves cost it too many of its few people and it lost to Easy on map 3.
+
+**Measured** (headless AI duels, people per tribe; before: Hard vs Hard hit 100 each at 10-15 min):
+
+| Minute | 5 | 10 | 20 | 30 | 40 | 50 |
+|---|---|---|---|---|---|---|
+| Two Hard rivals, no attacks (3 maps, both tribes summed) | 30 | 43-50 | 79-97 | 138-181 | 166-200 | 159-198 |
+| Two Hard rivals fighting (3 maps, summed) | 30 | 41-50 | 40-85 | 38-98 | 49-152 | 54-127 |
+| One scripted tribe, no enemy (`match10b` script) | 14 | 14 | 21 | 42 | 72+20 warriors | at 100 from about 42 min |
+
+Hard beats Easy on all 12 duels tried (maps 1-9, both seats, 50 min); fewer duels now end inside 50 minutes.
+
+**Tests**: tests that encoded the old pace now use the new one: `huts9b` (first birth after one small-Hut birth time; housing + 2 after 20 min; 40 Kin in under 22 min, about 18), `match10b` (20 warriors and 40 Kin within 35 min, about 30), `match15b` (map 8 with Hard seated first, ends at 25 min), `match16b` (balloon flights checked over 40 min). Full `npm test`: **449 passed, 9 skipped**; the 3 rules-timing tests (`tick10a/10b/12a`, 4 ms a tick) fail on the cloud CPU as in earlier cloud steps (no rules hot path changed).
+
+**Perf / shots**: none (rules numbers only; Elliott checks live).
+
+**Notes for Elliott**: the Hard AI fights so much that its numbers stay lower than two good human players would; between two players who build more than they fight, expect about 150-200 people in all by minute 40-50. If it now feels too slow early (about 15 each at 5 min, 20-25 at 10 min), the small-Hut birth time is the knob to shorten first. One oddity seen while measuring, not changed: on the old pace one tribe briefly counted 148 people (above the cap of 100), likely from converted or summoned people; worth a look later.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|---|
+| 39 | 10 | 10 | 25 | 0 | 15 | 60 |
+
+Wasted time: about 15 minutes of AI-duel runs repeated after a cloud restart and after stacking on step 38's speed change.
+
 ## Step 38: every unit at one speed (2026-12-17, cloud)
 
 **Built** (Elliott, from his brother: "make all the units have the same speed", the Spiritcaller included)

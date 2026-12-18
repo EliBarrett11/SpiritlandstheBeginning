@@ -2,7 +2,7 @@
  * Step 10b, Part 5: the AI-free match check. From the match start (3 small Huts, 12 Kin, 5 wood), a script plays the
  * village the way a player would without any enemy: Busy village on, a few Kin kept chopping, a Hut plot placed
  * whenever the Huts are nearly full, one lodge of each kind built, and 5 of each warrior trained while the village
- * keeps growing. It must reach 20 warriors and 40 Kin within 20 minutes of game time. The curve (Kin, warriors and
+ * keeps growing. It must reach 20 warriors and 40 Kin within 35 minutes of game time (20 before step 39's slower births; about 30 now). The curve (Kin, warriors and
  * wood each minute) is printed for the build log.
  */
 import { describe, expect, it } from 'vitest';
@@ -13,7 +13,7 @@ import { WAR } from '../src/sim/economy';
 import { lodgeSpot } from './train10b.helpers';
 
 const LODGES = [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE];
-const MINUTES = 20;
+const MINUTES = 35;
 
 /** The scripted match: returns the curve, one row a minute: [minute, Kin, warriors, wood]. */
 export function playMatch(seed: number): { rows: number[][]; reached: number; w: World } {
@@ -92,7 +92,7 @@ export function playMatch(seed: number): { rows: number[][]; reached: number; w:
 }
 
 describe('Step 10b: the AI-free match check', () => {
-  it('reaches 20 warriors and 40 Kin within 20 minutes of game time', () => {
+  it('reaches 20 warriors and 40 Kin within 35 minutes of game time', () => {
     const { rows, reached, w } = playMatch(1);
     console.log(`minute | Kin | warriors | wood\n${rows.map((r) => r.join(' | ')).join('\n')}\nreached at minute ${reached}; by type ${w.units.warCounts(0).slice(1).join(' / ')}; training ${WAR.trainTicks.join('/')}`);
     expect(reached, 'minute both were reached').toBeGreaterThan(0);

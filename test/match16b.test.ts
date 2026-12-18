@@ -134,7 +134,8 @@ describe('step 16b: the rival plays a whole match', () => {
   }, 120000);
 
   it('with no way over land a crowd can walk, Hard builds a Balloon Hut and flies its warriors over', () => {
-    const r = runDuel(5, 15000, [EASY, HARD]);
+    // Step 39: 40 minutes (the slower births and later waves put the first flights later).
+    const r = runDuel(5, 24000, [EASY, HARD]);
     const hard = r.sides[1];
     console.log(`seed 5: flights ${hard.flights}, enemy lost ${r.sides[0].lost} buildings, ${r.sides[0].died} died`);
     expect(hard.flights).toBeGreaterThanOrEqual(3);

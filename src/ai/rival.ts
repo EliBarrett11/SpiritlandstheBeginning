@@ -44,20 +44,22 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
  * charging: how many spells it charges at once; spells: the spells it knows how to use (its book); careful: per cent
  * of her health below which the Spiritcaller is pulled back; outnumbered: a wave falls back when the enemies round it
  * are more than this per cent of it.
+ * Step 39: the first wave twice as late and waves 1.5 times further apart (Easy 20 / 9, Normal 15 / 7.5, Hard 12 / 6
+ * minutes), to fit the slower births.
  */
 export const RIVAL = [
   {
-    thinkTicks: 30, firstWave: 7200, waveEvery: 3600, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 8, armyPct: 25, armyMax: 20, prayers: 2,
+    thinkTicks: 30, firstWave: 12000, waveEvery: 5400, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 8, armyPct: 25, armyMax: 20, prayers: 2,
     lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, ferry: 0, charging: 2, careful: 25, outnumbered: 250, train: 1,
     spells: [SPELL_BOLT, SPELL_MIRE, SPELL_SWARM, SPELL_MEND],
   },
   {
-    thinkTicks: 20, firstWave: 4800, waveEvery: 3000, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, prayers: 3,
+    thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, prayers: 3,
     lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, charging: 3, careful: 40, outnumbered: 170, train: 2,
     spells: [SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP],
   },
   {
-    thinkTicks: 10, firstWave: 3600, waveEvery: 2400, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 20, armyPct: 45, armyMax: 60, prayers: 4,
+    thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 20, armyPct: 45, armyMax: 60, prayers: 4,
     lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, charging: 4, careful: 50, outnumbered: 140, train: 3,
     spells: [
       SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,

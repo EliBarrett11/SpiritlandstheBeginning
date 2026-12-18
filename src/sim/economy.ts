@@ -123,8 +123,12 @@ export const BUILD = {
   levelSteps: 4,
   /** Kin a Hut houses, by size. */
   houses: [4, 7, 10] as const,
-  /** A lived-in Hut adds a Kin every this many ticks, by size (40 s, 30 s, 20 s)... */
-  birthTicks: [400, 300, 200] as const,
+  /**
+   * A lived-in Hut adds a Kin every this many ticks, by size (2 min 40 s, 2 min 15 s, 1 min 55 s)... Step 39: four to
+   * six times slower than 9b's 40/30/20 s (Elliott: a 1v1 between two good players should boom gradually towards
+   * about 200 people near minute 50; AI duels capped at 10-15 min before, about 35-45 min unhindered now).
+   */
+  birthTicks: [1600, 1350, 1150] as const,
   /** ...while the tribe is below its housing total + this, and below popCap. */
   birthSlack: 2,
   popCap: 100,

@@ -202,15 +202,16 @@ describe('Step 9b: housing, births and growth', () => {
 
   it('after the Huts grow (none full any more), births go on until housing + 2', () => {
     // Every start Hut grows to medium: 21 places, 15 Kin spread over three Huts with room.
+    // Step 39: 20 minutes (births are slower).
     const w = matchWorld(1, 12, 30);
-    for (let t = 0; t < 6000; t++) w.step();
+    for (let t = 0; t < 12000; t++) w.step();
     expect(huts(w).every((b) => b.size >= SIZE_MEDIUM)).toBe(true);
     expect(mine(w).length).toBe(w.units.housing[0] + BUILD.birthSlack);
   });
 
-  it('a birth: the new Kin steps out of a full Hut\'s door, every 40 s for a small Hut', () => {
+  it('a birth: the new Kin steps out of a full Hut\'s door, every 2 min 40 s for a small Hut (step 39)', () => {
     const w = matchWorld(1, 12, 0);
-    for (let t = 0; t < 900 && !w.units.births.length; t++) w.step();
+    for (let t = 0; t < BUILD.birthTicks[0] + 100 && !w.units.births.length; t++) w.step();
     expect(w.units.births.length).toBeGreaterThan(0);
     const birth = w.units.births[0];
     const u = w.units.byId(birth.id)!;
@@ -218,7 +219,7 @@ describe('Step 9b: housing, births and growth', () => {
     const b = w.buildings.byId(birth.hut)!;
     const door = w.units.info(b).door;
     expect(Math.hypot(u.p[0] - door[0], u.p[1] - door[1], u.p[2] - door[2])).toBeLessThan(1722 * 3);
-    // The first births come about 40 s after the start (the Huts are full from the start).
+    // The first births come one small Hut's birth time after the start (the Huts are full from the start).
     expect(birth.tick).toBeGreaterThanOrEqual(BUILD.birthTicks[0] - 10);
     expect(birth.tick).toBeLessThanOrEqual(BUILD.birthTicks[0] + 20);
   });
@@ -339,9 +340,9 @@ export function economyRun(seed: number, maxTicks: number, each?: (w: World, t: 
 }
 
 describe('Step 9b: the economy', () => {
-  it('from the match start, a scripted player reaches 40 Kin in under 12 minutes of game time; wood is conserved', () => {
+  it('from the match start, a scripted player reaches 40 Kin in under 22 minutes of game time (step 39: slower births; about 18); wood is conserved', () => {
     let worst = 0;
-    const { reached, curve } = economyRun(1, 12 * 600, (w, t) => {
+    const { reached, curve } = economyRun(1, 22 * 600, (w, t) => {
       if (t % 25) return;
       const [a, z] = woodBalance(w);
       worst = Math.max(worst, Math.abs(a - z));
@@ -349,7 +350,7 @@ describe('Step 9b: the economy', () => {
     console.info('[economy] 40 Kin at', (reached / 600).toFixed(2), 'min; curve', JSON.stringify(curve));
     expect(worst).toBe(0);
     expect(reached).toBeGreaterThan(0);
-    expect(reached).toBeLessThan(12 * 600);
+    expect(reached).toBeLessThan(22 * 600);
   });
 });
 
