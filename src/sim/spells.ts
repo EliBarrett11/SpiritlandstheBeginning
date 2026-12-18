@@ -97,8 +97,8 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'The sea eats a round bite about 10 m across, from the middle out: deep water, a beach at the edge. Buildings on it are wrecked; those standing in it drown.' },
   { name: 'Fire Mountain', cost: 1000, max: 1, rangeCm: 3000, castTicks: 25, big: true, page: 1, ready: true, icon: 3, mark: '',
     effect: 'The ground heaves up into a volcano 40 m across, throwing off and badly hurting everyone on it and wrecking its buildings. It erupts for 20 s: lava pours down every side, killing anyone it touches and burning what it reaches, and lava bombs crash down far around. It cools to black rock.' },
-  { name: 'Earthshake', cost: 400, max: 2, rangeCm: 3000, castTicks: 30, big: true, page: 1, ready: true, icon: 7, mark: '',
-    effect: 'The ground shakes and cracks about 28 m across: lumps and steps up to 1.6 m. Buildings on it are wrecked, trees topple, and everyone near is knocked off their feet.' },
+  { name: 'Earthshake', cost: 400, max: 2, rangeCm: 3000, castTicks: 15, big: true, page: 1, ready: true, icon: 7, mark: '',
+    effect: 'The ground quakes for 8 s, 20 m across: people are thrown off their feet again and again and drop what they carry, those at the middle are hurt, buildings take heavy damage and trees topple. Deep jagged rifts tear open at the middle and split any building there for good; the land is left rough and broken.' },
   { name: 'Sinking Mire', cost: 250, max: 3, rangeCm: 2500, castTicks: 15, big: false, page: 1, ready: true, icon: 8, mark: '',
     effect: 'A patch of sucking mud about 14 m across, for 3 minutes. Anyone who steps on it is swallowed, and that bit of mud is spent. Friend or foe.' },
   { name: 'Spirit Bolt', cost: 60, max: 4, rangeCm: 2800, castTicks: 2, big: false, page: 2, ready: true, icon: 4, mark: '',
@@ -213,7 +213,15 @@ export const LAND = {
   /** Step 14e, Earthshake: the shaken disc (cm), how far each point is thrown up or down at most (cm), how long the
    * whole quake runs and each point takes (ticks), and how far out people are knocked down (cm). Each point's rise or
    * fall is a fixed hash of its id and the cast (no randomness), smaller towards the edge, rippling out from the middle. */
-  quake: { radiusCm: 1400, ampCm: 160, ticks: 40, eachTicks: 12, knockCm: 1800 },
+  // Step 32 (Elliott): 8 s over a 20 m circle in waves (every waveTicks everyone standing in it is thrown down again;
+  // within centreCm they lose centrePct of their health a wave); buildings take buildDmg a wave at the middle, falling
+  // to buildEdgeDmg at the edge; a tree topples at each wave with treePct% chance. At riftTick deep jagged rifts tear
+  // open from the middle (riftArms arms, riftLenCm long, riftDepthCm deep, their lips raised lipCm): for good. Any
+  // building with its middle within coreCm of the middle, or within riftCm of a rift point, is split and destroyed;
+  // anyone standing on a rift falls in (fallPct of their health).
+  quake: { radiusCm: 1000, ampCm: 140, ticks: 80, eachTicks: 14, knockCm: 1000, waveTicks: 15, centreCm: 400, centrePct: 8,
+    buildDmg: 150, buildEdgeDmg: 30, treePct: 18, riftTick: 30, riftArms: 3, riftLenCm: 950, riftStepCm: 140, riftDepthCm: 420,
+    lipCm: 70, coreCm: 500, riftCm: 250, fallPct: 45, downTicks: 11 },
   /** Step 14e, Sinking Mire; 16b (Elliott): a small square patch about a building's size: `half` grid steps each side
    * of the middle point (3 x 3 points, about 6-9 m across; radiusCm is its rough reach, for aiming rings and the AI).
    * The ground sinks a little (cm) over `ticks`; the mud swallows whoever stands on it, and the whole patch dissolves
@@ -300,6 +308,8 @@ const cmOf = (units: number): number => Math.floor((units * PLANET_RADIUS_M * 10
 void UPM;
 
 /** Integer smoothstep on 0..1000. */
+/** Step 32: 16 compass directions (x 1000), for integer walks. */
+const DIR16: readonly (readonly [number, number])[] = [[1000, 0], [924, 383], [707, 707], [383, 924], [0, 1000], [-383, 924], [-707, 707], [-924, 383], [-1000, 0], [-924, -383], [-707, -707], [-383, -924], [0, -1000], [383, -924], [707, -707], [924, -383]];
 const smooth1000 = (s: number): number => Math.trunc((s * s * (3000 - 2 * s)) / 1_000_000);
 const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
 
@@ -367,8 +377,11 @@ export interface SpellHost {
   lavaCooled(pts: readonly number[]): void;
   /** Per tribe: Kin, Kin praying at its Spirit Circle, Kin dancing at its Campfire. */
   manaCounts(v: number): [number, number, number];
-  /** Step 14e: an Earthshake lands at `at`: people within r (sphere units) are knocked down. */
-  quake(at: readonly number[], r: number): void;
+  /** Step 14e / 32: an Earthshake wave at `at`: people within r (sphere units) are knocked down (and hurt near the
+   * middle), its buildings shaken and trees toppled (wave n of the quake). */
+  quake(at: readonly number[], r: number, village: number, wave: number): void;
+  /** Step 32: an Earthshake's rifts open (grid points): what stands on them is split. */
+  rift(at: readonly number[], pts: readonly number[], village: number): void;
   /** Spell book: people within r (sphere units) of the segment a-b are pushed off it, dist (units) to its side. */
   shoveOff(a: readonly number[], b: readonly number[], r: number, dist: number): void;
   /** Spell book: points that cannot be walked (a wall) or can again. */
@@ -489,6 +502,9 @@ export class Spells {
   readonly stones: { readonly id: number; readonly at: readonly [number, number, number]; readonly t0: number; readonly lands: number; readonly village: number }[] = [];
   /** Step 31: Fire Mountains: heaving (heave tick), erupting (from t0, the pour's start, until), their bombs' landing
    * spots (grid points 22-46 m out). */
+  /** Step 32: Earthshakes under way (their waves and rifts) and, after, their rifts for the view (grid points along
+   * each arm in order; `arms` = where each arm starts in `rift`). Kept riftKeep ticks after the end. */
+  readonly quakes: { readonly id: number; readonly village: number; readonly at: readonly [number, number, number]; readonly t0: number; readonly until: number; readonly rift: number[]; readonly arms: number[] }[] = [];
   readonly eruptions: { readonly id: number; readonly village: number; readonly at: readonly [number, number, number]; readonly heave: number; t0: number; until: number; ring: number[] }[] = [];
   /** Step 31: lava bombs in the air (from the crater to `at`). */
   readonly bombs: { readonly id: number; readonly village: number; readonly from: readonly [number, number, number]; readonly at: readonly [number, number, number]; readonly t0: number; readonly lands: number }[] = [];
@@ -692,8 +708,13 @@ export class Spells {
       if (spell === SPELL_FEVER || spell === SPELL_VEIL || spell === SPELL_SWIFT || spell === SPELL_WARD) this.host.bless(spell, village, at, r, until);
       return null;
     }
+    if (spell === SPELL_QUAKE) {
+      const r = Spells.rift(this.host.graph, at, this.nextId);
+      this.quakes.push({ id: this.nextId, village, at: [at[0], at[1], at[2]], t0: this.tick, until: this.tick + LAND.quake.ticks, rift: r.pts, arms: r.arms });
+      // The first wave at once; the rest every waveTicks (bookTick).
+      this.host.quake(at, unitsCm(LAND.quake.knockCm), village, 0);
+    }
     const shape = Spells.shape(this.host.graph, (p) => this.host.heightAt(p), spell, from, at, this.nextId);
-    if (spell === SPELL_QUAKE) this.host.quake(at, unitsCm(LAND.quake.knockCm));
     if (spell === SPELL_MIRE) {
       // The mud is there at once (the ground sinks under it over the next two seconds); land only, not under water.
       const g = this.host.graph;
@@ -848,8 +869,18 @@ export class Spells {
       // Each point jumps up or down by a fixed hash of (point, cast): full at the middle, nothing at the edge; the
       // shaking reaches the edge over the quake's time. Lumps and cracks, not a smooth shape.
       const Q = LAND.quake;
+      // Step 32: the rifts (deep, for good) and their raised lips; the rest lumps and steps.
+      const rift = new Set(Spells.rift(g, at, seed).pts);
+      const lip = new Set<number>();
+      for (const p of rift) for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) if (!rift.has(g.nList[k])) lip.add(g.nList[k]);
+      for (const p of rift) add(p, H(p) - Q.riftDepthCm + (Spells.hash(p, seed + 3) % 90), Q.riftTick, 6);
       for (const [p, d] of Spells.disc(g, centre, at, unitsCm(Q.radiusCm))) {
+        if (rift.has(p)) continue;
         const dc = cmOf(d);
+        if (lip.has(p)) {
+          add(p, H(p) + Q.lipCm - (Spells.hash(p, seed + 5) % 50), Q.riftTick, 6);
+          continue;
+        }
         const w = smooth1000(clamp(Math.trunc(((Q.radiusCm - dc) * 1000) / Q.radiusCm), 0, 1000));
         const r = (Spells.hash(p, seed) % 2001) - 1000; // -1000..1000
         // Mostly small, sometimes a big step: cube-ish curve keeps the sign.
@@ -971,6 +1002,15 @@ export class Spells {
 
   /** Spell book: walls sink when their time is up; the tide drains; stars land. */
   private bookTick(): void {
+    // Step 32: Earthshakes: a wave every waveTicks while it lasts; the rifts open at riftTick.
+    const Q = LAND.quake;
+    for (let k = 0; k < this.quakes.length; k++) {
+      const q = this.quakes[k];
+      const t = this.tick - q.t0;
+      if (t > 0 && this.tick < q.until && t % Q.waveTicks === 0) this.host.quake(q.at, unitsCm(Q.knockCm), q.village, Math.trunc(t / Q.waveTicks));
+      if (t === Q.riftTick) this.host.rift(q.at, q.rift, q.village);
+      if (this.tick > q.until + 600) this.quakes.splice(k--, 1);
+    }
     // Step 31: Fire Mountains heave (everyone on them thrown off), then while they erupt bombs fly out and land.
     const LV = LAND.lava, g = this.host.graph;
     for (let k = 0; k < this.eruptions.length; k++) {
@@ -1232,6 +1272,54 @@ export class Spells {
 
   /** Step 31: the points a crater pours from: in each of 8 sectors round it, the rim point with the lowest ground just
    * outside (ties by id): lava runs down every side. */
+  /** Step 32: an Earthshake's rifts: riftArms jagged arms from the middle (a fixed hash of the cast), each a walk of
+   * riftStepCm steps that turns a little now and then, with a fork from its middle. Grid points in order along each arm
+   * (no repeats); `arms` = where each arm (and fork) starts. */
+  static rift(g: PointGraph, at: readonly number[], seed: number): { pts: number[]; arms: number[] } {
+    const Q = LAND.quake;
+    const centre = g.nearest(at, g.locate(at));
+    const c = [g.pos[centre * 3], g.pos[centre * 3 + 1], g.pos[centre * 3 + 2]];
+    const S = SPHERE_UNITS;
+    const ax = Math.abs(c[0]) < Math.abs(c[2]) ? [S, 0, 0] : [0, 0, S];
+    const e1 = [Math.trunc((c[1] * ax[2] - c[2] * ax[1]) / S), Math.trunc((c[2] * ax[0] - c[0] * ax[2]) / S), Math.trunc((c[0] * ax[1] - c[1] * ax[0]) / S)];
+    const e2 = [Math.trunc((c[1] * e1[2] - c[2] * e1[1]) / S), Math.trunc((c[2] * e1[0] - c[0] * e1[2]) / S), Math.trunc((c[0] * e1[1] - c[1] * e1[0]) / S)];
+    const pts: number[] = [], arms: number[] = [], seen = new Set<number>();
+    const pointAt = (x: number, y: number): number => {
+      const ux = unitsCm(x), uy = unitsCm(y);
+      const q = [c[0] + Math.trunc((e1[0] * ux + e2[0] * uy) / S), c[1] + Math.trunc((e1[1] * ux + e2[1] * uy) / S), c[2] + Math.trunc((e1[2] * ux + e2[2] * uy) / S)];
+      return g.nearest(q, centre);
+    };
+    const walk = (x0: number, y0: number, dir0: number, len: number, salt: number): void => {
+      arms.push(pts.length);
+      let x = x0, y = y0, dir = dir0;
+      const n = Math.max(1, Math.trunc(len / Q.riftStepCm));
+      for (let i = 0; i <= n; i++) {
+        const p = i === 0 && x0 === 0 && y0 === 0 ? centre : pointAt(x, y);
+        if (!seen.has(p)) {
+          seen.add(p);
+          pts.push(p);
+        }
+        const h = Spells.hash(salt * 131 + i, seed);
+        if (h % 100 < 35) dir = (dir + (h % 2 ? 1 : 15)) % 16;
+        const [dx, dy] = DIR16[dir];
+        x += Math.trunc((dx * Q.riftStepCm) / 1000);
+        y += Math.trunc((dy * Q.riftStepCm) / 1000);
+      }
+    };
+    const base = Spells.hash(seed, 77) % 16;
+    for (let a = 0; a < Q.riftArms; a++) {
+      const h = Spells.hash(seed + a * 11, 91);
+      const dir = (base + Math.trunc((a * 16) / Q.riftArms) + (h % 3) - 1 + 16) % 16;
+      const len = Q.riftLenCm - (h >>> 4) % 250;
+      walk(0, 0, dir, len, a + 1);
+      // A fork from about its middle, off to one side.
+      const half = Math.trunc(len / 2);
+      const [dx, dy] = DIR16[dir];
+      walk(Math.trunc((dx * half) / 1000), Math.trunc((dy * half) / 1000), (dir + ((h >>> 9) % 2 ? 3 : 13)) % 16, Math.trunc(len * 2 / 5), a + 10);
+    }
+    return { pts, arms };
+  }
+
   static breaches(g: PointGraph, H: (pt: number) => number, at: readonly number[]): number[] {
     const M = LAND.mountain;
     const centre = g.nearest(at, g.locate(at));
@@ -1450,6 +1538,8 @@ export class Spells {
     for (const r of this.rains) { mix(r.id); mix(r.until); }
     mix(this.orbs.length);
     for (const o of this.orbs) { mix(o.id); mix(o.lands); mix(o.at[0]); }
+    mix(this.quakes.length);
+    for (const q of this.quakes) { mix(q.id); mix(q.t0); mix(q.rift.length); }
     mix(this.eruptions.length);
     for (const e of this.eruptions) { mix(e.id); mix(e.t0); mix(e.until); mix(e.ring.length); }
     mix(this.bombs.length);
@@ -1466,4 +1556,4 @@ export class Spells {
  * Step 31: the spells in the live game (the player's Spirit console and the rival's book), in the console's order.
  * The rest stay in the table for the Spell Workshop and the tests, but are not offered in a match.
  */
-export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN];
+export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE];

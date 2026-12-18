@@ -535,13 +535,36 @@ export class BuildingView {
   /** Step 22: the building (key) under the cursor, outlined; -1 none. */
   hoverKey = -1;
 
+  /** Step 32: Earthshakes under way (where, reach m, strength 0..1): buildings in them rock and jolt (drawn only). */
+  quakes: { at: THREE.Vector3; r: number; k: number }[] = [];
+  private shakeT = 0;
+  private readonly saveO = new THREE.Vector3();
+  private readonly saveU = new THREE.Vector3();
+
   update(camera: THREE.Camera, dt: number, sunDir: THREE.Vector3): void {
     uNightDir.value.copy(sunDir);
     for (const row of this.batches) for (const lods of row) for (const b of lods) if (b) b.n = 0;
     for (const b of this.shadowBatches) b.n = 0;
     const cam = camera.position;
     let huts = 0;
+    this.shakeT += dt;
     for (const s of this.shown.values()) {
+      // Step 32: rocked by a quake: the origin jolts about and the building tilts, hardest near the middle.
+      let shook = false;
+      for (const q of this.quakes) {
+        const dq = s.origin.distanceTo(q.at);
+        if (dq >= q.r || q.k <= 0) continue;
+        const w = q.k * (1 - dq / q.r);
+        const t = this.shakeT * 13 + s.seed * 7.1;
+        if (!shook) {
+          this.saveO.copy(s.origin);
+          this.saveU.copy(s.up);
+          shook = true;
+        }
+        const jx = (Math.sin(t) + 0.6 * Math.sin(t * 2.7 + 1.3)) * 0.09 * w, jz = (Math.sin(t * 1.3 + 2.1) + 0.6 * Math.sin(t * 3.1)) * 0.09 * w;
+        s.origin.addScaledVector(s.x, jx).addScaledVector(s.z, jz).addScaledVector(s.up, Math.abs(Math.sin(t * 2.2)) * 0.05 * w);
+        s.up.addScaledVector(s.x, jx * 0.5).addScaledVector(s.z, jz * 0.5).normalize();
+      }
       const target = s.finished ? FINISHED_P : s.progress;
       s.shownP = s.shownP < target ? Math.min(target, s.shownP + (s.type === 3 || s.type === SITEPILE_T ? WOODPILE_RATE : SHOW_RATE) * dt) : target;
       const d = this.v.copy(s.origin).sub(cam).length();
@@ -573,6 +596,10 @@ export class BuildingView {
             this.write(b, s, dr.p, dr.down, lv[1], lv[2]);
           }
         }
+      }
+      if (shook) {
+        s.origin.copy(this.saveO);
+        s.up.copy(this.saveU);
       }
     }
     let draws = 0, tris = 0, inst = 0;

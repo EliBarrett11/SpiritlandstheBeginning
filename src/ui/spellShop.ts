@@ -5,14 +5,14 @@
  * put back, the Hut mended) and casts again; a line says what the last cast did. No tuning here: changes are asked
  * for in words and made in code (looks in src/render/spellLooks.ts, rules in src/sim/spells.ts).
  *
- * Spirit Bolt (the quality template), Sky Spear and Ember Rain so far; the other spells join one at a time (SHOP_SPELLS, TARGETS).
+ * Spirit Bolt (the quality template) through Earthshake so far; the other spells join one at a time (SHOP_SPELLS, TARGETS).
  *
  * Interface only: the stage is set through world.issue (spawnAt, warp, despawn, restore, setupVillage, cast).
  */
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { ALIVE, CALLER, DEAD, DROWNED, FLYING, ORDER_ATTACK, ORDER_CAST, ROLE_EMBER, ROLE_KIN, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
-import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_MOUNTAIN, SPELL_SPEAR, SPELL_WARD, SPELL_WIND, SPELLS } from '../sim/spells';
+import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_WARD, SPELL_WIND, SPELLS } from '../sim/spells';
 import { T_FULL } from '../sim/wood';
 import { pointIndex, SPHERE_UNITS } from '../sim/cube';
 import { DESTROYED, HEALTH_FULL, HUT } from '../sim/buildings';
@@ -32,8 +32,8 @@ export interface SpellShopHooks {
 }
 
 /** What a spell can be cast at on the stage. */
-type Target = 'foes' | 'shield' | 'caller' | 'hut' | 'tree' | 'own' | 'wnear' | 'wfar' | 'wmix' | 'row' | 'crowd' | 'shore' | 'wember' | 'wbolt' | 'wwind' | 'wsong' | 'village';
-const TARGET_NAME: Record<Target, string> = { foes: 'Enemy followers', shield: 'Enemy Shieldbearer', caller: 'Enemy Spiritcaller', hut: 'Enemy Hut', tree: 'A tree', own: 'Your own followers', wnear: 'Wanderers, near', wfar: 'Wanderers, far', wmix: 'Wanderers among enemies', row: 'A row of enemy Huts', crowd: 'An enemy crowd', shore: 'Enemies by the sea', wember: 'Yours vs Emberthrowers', wbolt: 'Yours vs a Spirit Bolt', wwind: 'Yours vs a Whirlwind', wsong: 'Yours vs a Truthsinger', village: 'An enemy village' };
+type Target = 'foes' | 'shield' | 'caller' | 'hut' | 'tree' | 'own' | 'wnear' | 'wfar' | 'wmix' | 'row' | 'crowd' | 'shore' | 'wember' | 'wbolt' | 'wwind' | 'wsong' | 'village' | 'pair';
+const TARGET_NAME: Record<Target, string> = { foes: 'Enemy followers', shield: 'Enemy Shieldbearer', caller: 'Enemy Spiritcaller', hut: 'Enemy Hut', tree: 'A tree', own: 'Your own followers', wnear: 'Wanderers, near', wfar: 'Wanderers, far', wmix: 'Wanderers among enemies', row: 'A row of enemy Huts', crowd: 'An enemy crowd', shore: 'Enemies by the sea', wember: 'Yours vs Emberthrowers', wbolt: 'Yours vs a Spirit Bolt', wwind: 'Yours vs a Whirlwind', wsong: 'Yours vs a Truthsinger', village: 'An enemy village', pair: 'Two close enemy Huts' };
 const TARGET_NOTE: Record<Target, string> = {
   foes: 'An enemy squad (3 Shieldbearers, 3 Kin, 2 Emberthrowers).',
   shield: 'Aimed square at one Shieldbearer of an enemy squad (3 Shieldbearers, 3 Kin, 2 Emberthrowers).',
@@ -51,15 +51,16 @@ const TARGET_NOTE: Record<Target, string> = {
   wbolt: 'Your band warded, then the rival Spiritcaller, 24 m to the side, casts a Spirit Bolt into them.',
   wwind: 'Your band warded, then the rival Spiritcaller, 24 m to the side, sends a Whirlwind through them.',
   wsong: 'Your band warded, then two enemy Truthsingers 5 m off start to chant at them.',
-  village: 'The middle of the rival village: its Huts (mended), 3 Shieldbearers, 5 Kin and 2 Emberthrowers among them. The mountain stays for good, so Replay reloads the page.',
+  village: 'The middle of the rival village: its Huts (mended), 3 Shieldbearers, 5 Kin and 2 Emberthrowers among them. The ground is changed for good, so Replay reloads the page.',
+  pair: 'Between the two rival Huts that stand closest together (mended), with 3 Shieldbearers, 5 Kin and 2 Emberthrowers round them. The rifts stay for good, so Replay reloads the page.',
 };
 /** The spells in the workshop so far, and the targets each is tried on. */
-const SHOP_SPELLS = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN];
+const SHOP_SPELLS = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE];
 /** Her distance from the target (m). */
 const CASTER_M = 25;
-const TARGETS: Record<number, Target[]> = { [SPELL_BOLT]: ['foes', 'hut', 'own'], [SPELL_SPEAR]: ['shield', 'caller', 'hut', 'tree', 'own'], [SPELL_EMBERS]: ['foes', 'hut', 'tree', 'own'], [SPELL_CALL]: ['wnear', 'wfar', 'wmix'], [SPELL_WIND]: ['row', 'crowd', 'shore'], [SPELL_WARD]: ['wember', 'wbolt', 'wwind', 'wsong'], [SPELL_MOUNTAIN]: ['village'] };
+const TARGETS: Record<number, Target[]> = { [SPELL_BOLT]: ['foes', 'hut', 'own'], [SPELL_SPEAR]: ['shield', 'caller', 'hut', 'tree', 'own'], [SPELL_EMBERS]: ['foes', 'hut', 'tree', 'own'], [SPELL_CALL]: ['wnear', 'wfar', 'wmix'], [SPELL_WIND]: ['row', 'crowd', 'shore'], [SPELL_WARD]: ['wember', 'wbolt', 'wwind', 'wsong'], [SPELL_MOUNTAIN]: ['village'], [SPELL_QUAKE]: ['pair', 'village'] };
 /** Her distance from the target for a target that sets its own (m). */
-const CASTER_AT: Partial<Record<Target, number>> = { wfar: 58, wmix: 40, village: 28 };
+const CASTER_AT: Partial<Record<Target, number>> = { wfar: 58, wmix: 40, village: 28, pair: 28 };
 const toSphere = (d: readonly number[]): V3 => {
   const l = Math.hypot(d[0], d[1], d[2]) || 1;
   return [Math.round((d[0] / l) * SPHERE_UNITS), Math.round((d[1] / l) * SPHERE_UNITS), Math.round((d[2] / l) * SPHERE_UNITS)];
@@ -284,6 +285,28 @@ export class SpellShop {
         T = rival;
       }
     }
+    // Step 32, Earthshake: midway between the two rival Huts that stand closest together (both mended).
+    if (this.aimAt === 'pair') {
+      const huts = this.rivalHuts();
+      let best: [THREE.Vector3, THREE.Vector3] | null = null, bd = Infinity;
+      for (let i = 0; i < huts.length; i++) for (let j = i + 1; j < huts.length; j++) {
+        const k = huts[i].at.distanceTo(huts[j].at);
+        if (k < bd) {
+          bd = k;
+          best = [huts[i].at, huts[j].at];
+        }
+      }
+      if (best) {
+        T = best[0].clone().add(best[1]).normalize();
+        for (const hh of huts) if (hh.at.distanceTo(T) * this.rM < 16) {
+          W.issue({ kind: 'restore', id: hh.id });
+          this.villageHuts.push(hh.id);
+        }
+      } else {
+        W.issue({ kind: 'setupVillage', village: 1, huts: 6, kin: 0, wood: 0 });
+        T = rival;
+      }
+    }
     if (this.aimAt === 'tree') {
       const tree = this.nearestTree(T);
       if (tree) {
@@ -319,7 +342,7 @@ export class SpellShop {
       spawn(1, 3, ROLE_SHIELD);
       spawn(1, 3, ROLE_KIN);
       spawn(1, 2, ROLE_EMBER);
-    } else if (this.aimAt === 'village') {
+    } else if (this.aimAt === 'village' || this.aimAt === 'pair') {
       spawn(1, 3, ROLE_SHIELD);
       spawn(1, 5, ROLE_KIN);
       spawn(1, 2, ROLE_EMBER);
@@ -379,8 +402,8 @@ export class SpellShop {
     // Centred on the stage and side-on to the throw (looking along -side), back far enough to see her and the
     // target together; for Sky Spear centred nearer the target and farther back, to see the storm knot over it.
     const sky = this.spell === SPELL_SPEAR || this.spell === SPELL_EMBERS;
-    const focus = this.spell === SPELL_MOUNTAIN ? C.clone().lerp(T, 0.7).normalize() : this.spell === SPELL_WARD ? C.clone().lerp(T, 0.8).normalize() : this.spell === SPELL_WIND ? C.clone().lerp(T, 1.5).normalize() : sky ? C.clone().lerp(T, 0.65).normalize() : this.spell === SPELL_CALL ? C.clone().lerp(T, 0.6).normalize() : mid;
-    const alt = this.spell === SPELL_MOUNTAIN ? (this.wide ? 135 : 80) : this.spell === SPELL_WARD ? (this.wide ? 70 : this.aimAt === 'wwind' || this.aimAt === 'wbolt' ? 46 : 36) : this.spell === SPELL_WIND ? (this.wide ? 110 : 70) : this.spell === SPELL_CALL ? (this.aimAt === 'wnear' ? (this.wide ? 55 : 34) : this.aimAt === 'wfar' ? (this.wide ? 110 : 75) : this.wide ? 85 : 55) : this.spell === SPELL_EMBERS ? (this.wide ? 95 : 62) : sky ? (this.wide ? 75 : 48) : this.wide ? 55 : 30;
+    const focus = this.spell === SPELL_QUAKE ? C.clone().lerp(T, 0.92).normalize() : this.spell === SPELL_MOUNTAIN ? C.clone().lerp(T, 0.7).normalize() : this.spell === SPELL_WARD ? C.clone().lerp(T, 0.8).normalize() : this.spell === SPELL_WIND ? C.clone().lerp(T, 1.5).normalize() : sky ? C.clone().lerp(T, 0.65).normalize() : this.spell === SPELL_CALL ? C.clone().lerp(T, 0.6).normalize() : mid;
+    const alt = this.spell === SPELL_QUAKE ? (this.wide ? 100 : 55) : this.spell === SPELL_MOUNTAIN ? (this.wide ? 135 : 80) : this.spell === SPELL_WARD ? (this.wide ? 70 : this.aimAt === 'wwind' || this.aimAt === 'wbolt' ? 46 : 36) : this.spell === SPELL_WIND ? (this.wide ? 110 : 70) : this.spell === SPELL_CALL ? (this.aimAt === 'wnear' ? (this.wide ? 55 : 34) : this.aimAt === 'wfar' ? (this.wide ? 110 : 75) : this.wide ? 85 : 55) : this.spell === SPELL_EMBERS ? (this.wide ? 95 : 62) : sky ? (this.wide ? 75 : 48) : this.wide ? 55 : 30;
     this.h.setView(focus.toArray() as V3, side.clone().negate().toArray() as V3, alt);
   }
 
@@ -413,7 +436,7 @@ export class SpellShop {
       }
       // People as the target: aim at the middle of where they stand now.
       const ppl = W.units.list.filter((u) => this.stageIds.includes(u.id) && u.state === ALIVE);
-      if (this.aimAt !== 'hut' && this.aimAt !== 'tree' && this.aimAt !== 'row' && this.aimAt !== 'shore' && this.aimAt !== 'village' && ppl.length) this.target = toSphere(ppl.reduce((m, u) => [m[0] + u.p[0], m[1] + u.p[1], m[2] + u.p[2]], [0, 0, 0]));
+      if (this.aimAt !== 'hut' && this.aimAt !== 'tree' && this.aimAt !== 'row' && this.aimAt !== 'shore' && this.aimAt !== 'village' && this.aimAt !== 'pair' && ppl.length) this.target = toSphere(ppl.reduce((m, u) => [m[0] + u.p[0], m[1] + u.p[1], m[2] + u.p[2]], [0, 0, 0]));
       // Square on one Shieldbearer, or on the rival Spiritcaller.
       const shield = ppl.find((u) => u.role === ROLE_SHIELD);
       if (this.aimAt === 'shield' && shield) this.target = [shield.p[0], shield.p[1], shield.p[2]];
@@ -425,8 +448,8 @@ export class SpellShop {
         W.issue({ kind: 'cast', id: me.id, spell: this.spell, target: this.target });
       }
       this.castAt = W.tick;
-      if (this.spell === SPELL_MOUNTAIN) this.raised = true;
-      if (this.aimAt === 'village' && !this.villageHuts.length) this.villageHuts = this.rivalHuts().filter((x) => x.at.distanceTo(unit(this.target)) * this.rM < 30).map((x) => x.id);
+      if (this.spell === SPELL_MOUNTAIN || this.spell === SPELL_QUAKE) this.raised = true;
+      if ((this.aimAt === 'village' || this.aimAt === 'pair') && !this.villageHuts.length) this.villageHuts = this.rivalHuts().filter((x) => x.at.distanceTo(unit(this.target)) * this.rM < 30).map((x) => x.id);
       this.before = new Map(W.units.list.filter((u) => this.stageIds.includes(u.id) || u.id === this.rivalId).map((u) => [u.id, u.hp]));
       this.hutBefore = W.buildings.list.find((b) => b.id === this.hutId)?.health ?? -1;
       return;
@@ -444,8 +467,8 @@ export class SpellShop {
       }
       // Landed: her cast is over (it can be over between two frames) and nothing of hers is still in the air.
       const over = !casting && W.tick - this.castAt >= SPELLS[this.spell].castTicks + 3;
-      const flying = (!!me && W.units.bolts.some((b) => b.caster === me.id)) || W.units.spells.rains.length > 0 || W.units.spells.stones.length > 0 || W.units.spells.orbs.length > 0 || W.units.winds.length > 0 || W.units.spells.eruptions.length > 0 || W.units.spells.bombs.length > 0;
-      if ((over && !flying) || W.tick - this.castAt > (this.spell === SPELL_MOUNTAIN ? 400 : 300)) this.landed = W.tick;
+      const flying = (!!me && W.units.bolts.some((b) => b.caster === me.id)) || W.units.spells.rains.length > 0 || W.units.spells.stones.length > 0 || W.units.spells.orbs.length > 0 || W.units.winds.length > 0 || W.units.spells.eruptions.length > 0 || W.units.spells.bombs.length > 0 || W.units.spells.quakes.some((q) => W.tick < q.until);
+      if ((over && !flying) || W.tick - this.castAt > (this.spell === SPELL_MOUNTAIN || this.spell === SPELL_QUAKE ? 400 : 300)) this.landed = W.tick;
       return;
     }
     if (this.landed < 0) return;
@@ -531,10 +554,11 @@ export class SpellShop {
       parts.length = 0;
       parts.push(`${joined} joined you`, calling ? `${calling} still kneeling` : '', wand ? `${wand} Wanderers left` : '', foes ? `${foes} enemy Kin untouched` : '');
     }
-    if (this.spell === SPELL_MOUNTAIN && this.villageHuts.length) {
+    if ((this.spell === SPELL_MOUNTAIN || this.spell === SPELL_QUAKE) && this.villageHuts.length) {
       const hs = this.villageHuts.map((id) => W.buildings.list.find((b) => b.id === id));
       const gone = hs.filter((b) => !b || b.state === DESTROYED).length, burning = hs.filter((b) => b && b.state !== DESTROYED && b.fire).length;
-      parts.push(`Huts: ${gone} of ${hs.length} destroyed${burning ? `, ${burning} burning` : ''}`);
+      const hurt = hs.filter((b) => b && b.state !== DESTROYED).map((b) => `${Math.round(((b?.health ?? 0) * 100) / HEALTH_FULL)}%`);
+      parts.push(`Huts: ${gone} of ${hs.length} destroyed${burning ? `, ${burning} burning` : ''}${this.spell === SPELL_QUAKE && hurt.length ? ` (the rest at ${hurt.join(', ')})` : ''}`);
     }
     if (this.treeId >= 0) parts.push(W.units.woods.uprooted[this.treeId] ? 'the tree struck, burning and falling' : 'the tree missed');
     if (this.hutId >= 0) {

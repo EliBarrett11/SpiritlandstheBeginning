@@ -4,6 +4,48 @@ Newest entry at the top.
 
 ---
 
+## Step 46: Earthshake in the Spell Workshop, and live (2026-12-18)
+
+Built to the coordinator's design, which Elliott approved with his change: the middle is torn apart for good by jagged rifts wide enough to split a building, strong enough to destroy one building or two standing close together.
+
+**Rules (src/sim/spells.ts LAND.quake, src/sim/units.ts quake/rift).**
+- Cast 15 ticks. The quake lasts 8 s over 20 m, with a wave every 1.5 s. Each wave knocks people down for about 1 s, so they fall again and again and drop what they carry. People within 4 m of the middle lose 8% health a wave. Buildings take 150 damage a wave at the middle, falling to 30 at the edge. Trees have an 18% chance a wave to topple.
+- At 3 s the rifts open (Spells.rift): 3 jagged arms, each with a fork, 6-12 m long, cut 4.2 m deep with raised lips. Every building within 5 m of the middle, or within 2.5 m of a rift, is destroyed, and people on a rift take 45% damage. The rifts are part of the ground and never go away.
+- It hits everyone, the caster's own tribe included (she is spared). It is now in LIVE_SPELLS, so it gets the 8th slab (key I) and the rival AI can cast it.
+- The old 14e quake test now allows ground changes as deep as the rifts.
+
+**Cast clip.** spirit-quake (people repo tools/spells/quake.mjs, 1.9 s). She raises the staff high in both hands, then slams its foot down at 1.4 s, dropping into a deep, wide stance. Highest wrist bend is 65°. Her bead warms to amber, then flashes at the slam with a spray of grit.
+
+**Look (src/render/quakeFx.ts, QUAKE_LOOK).**
+- A ring of dust bursts from the staff's foot.
+- A rolling camera shake sways the view slowly rather than jittering it, and jolts when the rifts open.
+- A ring of dust rolls out with each wave, and dust and small stones jump all over the area.
+- A web of jagged cracks spreads out, glowing faintly and pulsing with each wave.
+- When the rifts open there is a burst of dust and a hot glow from their depths that slowly dies.
+- Buildings rock and tilt (BuildingView.quakes) and shed thatch and planks.
+- Dark scars stay for about 50 s, then fade. Dust settles at the end.
+
+**Workshop.** ?spellshop=1&spell=4. Targets:
+- aim=pair: midway between the two closest rival Huts.
+- aim=village.
+Replay reloads the page, because the rifts stay for good. The report lists Huts destroyed and the rest's health.
+
+**Tests.** New test/earthshake32.test.ts (6 tests). Full `CI=1 npm test`: 472 + 3 passed. Load check (software GPU, ?spellshop=1&spell=4&aim=pair): no errors. No perf run (cloud).
+
+**Time report**
+| Phase | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Rules + tests | 50 |
+| Cast clip | 45 |
+| Look + wiring | 60 |
+| Tests + load check | 20 |
+| Total | ~190 |
+
+Wasted time: the left-wrist grip on the raised staff (115-154° bend) took several tries before a grid search found keys that kept it at 65°.
+
+---
+
 ## Step 45: rules speed-ups for 800 units, same results (2026-12-18)
 
 **Measured first (cloud CPU, headless).** New tools/tick-probe.mjs: 4 tribes on the 285 m planet, cap 200, fast births, peace. At about 715 people, the rules took **~20 ms a tick** (p99 ~40 ms), against ~4 ms at 400. Enemy search, torch posts and vision all compared every unit with every other one.

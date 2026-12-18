@@ -78,7 +78,8 @@ describe('step 14e: Earthshake and Sinking Mire', () => {
     }
     expect(moved).toBeGreaterThan(before.size / 2);
     expect(worst).toBeGreaterThan(LAND.wreckCm);
-    expect(worst).toBeLessThanOrEqual(LAND.quake.ampCm);
+    // (Step 32: the rifts at the middle go deeper than the lumps.)
+    expect(worst).toBeLessThanOrEqual(LAND.quake.riftDepthCm);
     expect(w.buildings.byId(hut.id)!.state).toBe(DESTROYED);
     // They get up again.
     run(w, 200);

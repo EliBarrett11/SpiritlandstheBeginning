@@ -1120,7 +1120,8 @@ export class Units {
       lavaReached: (pt, v) => this.lavaReached(pt, v),
       lavaCooled: (pts) => { for (const pt of pts) this.paths.setHot(pt, false); },
       manaCounts: (v) => this.manaCounts(v),
-      quake: (at, r) => this.quake(at, r),
+      quake: (at, r, village, wave) => this.quake(at, r, village, wave),
+      rift: (at, pts, village) => this.rift(at, pts, village),
       shoveOff: (a, b, r, d) => this.shoveOff(a, b, r, d),
       block: (pts, on) => { for (const pt of pts) this.paths.setHot(pt, on); },
       wave: (at, r, d, v) => this.wave(at, r, d, v),
@@ -5397,9 +5398,32 @@ export class Units {
    * Step 14e: an Earthshake knocks everyone standing within r of `at` off their feet (they drop what they were doing
    * and get up after UNIT_RULES.downTicks). Friend and foe alike.
    */
-  private quake(at: readonly number[], r: number): void {
+  private quake(at: readonly number[], r: number, village = -1, wave = 0): void {
+    const Q = LAND.quake;
+    // Step 32: near the middle the shaking hurts (each wave); everyone standing in it is thrown down again.
+    const cr = unitsFromCm(Q.centreCm);
     for (const u of this.list) {
-      if (u.state !== ALIVE || dist2(u.p, at) >= r * r) continue;
+      if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || this.isCasterOf(u, village) || dist2(u.p, at) >= cr * cr) continue;
+      this.hurtUnit(u, Math.max(1, Math.trunc((this.hpMax(u) * Q.centrePct) / 100)), null, at);
+    }
+    // Buildings shake: heavy damage at the middle, less toward the edge.
+    for (const b of this.buildings.list) {
+      if (!this.hittable(b)) continue;
+      const d2 = dist2(this.info(b).c, at);
+      if (d2 >= r * r) continue;
+      const d = isqrt(d2);
+      this.hurtBuilding(b, Q.buildEdgeDmg + Math.trunc(((Q.buildDmg - Q.buildEdgeDmg) * (r - d)) / r));
+    }
+    // Trees topple, a few each wave.
+    const W = this.woods, g = this.graph;
+    const fall: number[] = [];
+    W.forNear(g.nearest(at, g.locate(at)), at, r, (t) => {
+      if (W.state[t] !== T_GONE && !W.uprooted[t] && Spells.hash(t * 7 + wave, at[0] & 0xffff) % 100 < Q.treePct) fall.push(t);
+    });
+    fall.sort((a, b) => a - b);
+    for (const t of fall) this.uprootTree(t, at, false);
+    for (const u of this.list) {
+      if (u.state !== ALIVE || u.inside || this.isCasterOf(u, village) || dist2(u.p, at) >= r * r) continue;
       this.clearWork(u, true);
       this.leaveLife(u);
       this.stopAct(u);
@@ -5410,7 +5434,8 @@ export class Units {
       u.listenT = 0;
       u.knock = 0;
       u.fallCm = 0;
-      u.downN = UNIT_RULES.downTicks;
+      // (Step 32: down a moment, up, and down again at the next wave.)
+      u.downN = Q.downTicks;
       if (!(u.foeU || u.foeB)) u.order = ORDER_NONE;
       u.running = false;
       u.walking = false;
@@ -5419,7 +5444,36 @@ export class Units {
       this.setTarget(u, u.p);
       u.speed = 0;
       u.state = DOWN;
-      u.stateT = UNIT_RULES.downTicks;
+      u.stateT = Q.downTicks;
+    }
+  }
+
+  /** Step 32: an Earthshake's rifts open: any building with its middle near the quake's middle or near a rift is split
+   * and destroyed; anyone standing on a rift falls in (badly hurt, down). */
+  private rift(at: readonly number[], pts: readonly number[], village: number): void {
+    const Q = LAND.quake, g = this.graph;
+    const core = unitsFromCm(Q.coreCm), rr = unitsFromCm(Q.riftCm);
+    const P = pts.map((p): [number, number, number] => [g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]]);
+    const nearRift = (c: readonly number[], extra: number): boolean => {
+      const r2 = (rr + extra) * (rr + extra);
+      for (const q of P) if (dist2(c, q) < r2) return true;
+      return false;
+    };
+    for (const b of this.buildings.list) {
+      if (b.state === DESTROYED) continue;
+      const [, c] = this.middleOf(b);
+      const br = this.bRadius(b);
+      if (dist2(c, at) >= (core + br) * (core + br) && !nearRift(c, br)) continue;
+      const hp = COMBAT.buildingHp[b.type] ?? 0;
+      if (hp) this.buildings.apply({ kind: 'hurt', id: b.id, amount: HEALTH_FULL * 4 });
+      else if (!this.wrecks.some((w) => w[0] === b.id)) this.wrecks.push([b.id, this.tickNo]);
+    }
+    const fallR = unitsFromCm(150);
+    for (const u of this.list) {
+      if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || this.isCasterOf(u, village)) continue;
+      let on = false;
+      for (const q of P) if (dist2(u.p, q) < fallR * fallR) { on = true; break; }
+      if (on) this.hurtUnit(u, Math.trunc((this.hpMax(u) * Q.fallPct) / 100), null, at);
     }
   }
 

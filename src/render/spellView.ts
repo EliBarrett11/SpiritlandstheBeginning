@@ -17,6 +17,8 @@ import { EmberFx, type EmberCast, type EmberClump, type EmberStorm } from './emb
 import { CallFx, type CallOrb, type Called } from './callFx';
 import { WindFx, type WindNow } from './windFx';
 import { MountainFx, type MountainBomb, type MountainCast, type MountainNow } from './mountainFx';
+import { QuakeFx, type QuakeBuilding, type QuakeCast, type QuakeNow } from './quakeFx';
+import { HUT, DESTROYED } from '../sim/buildings';
 import { WardFx, type WardCast, type WardHit, type WardNow, type WardRing } from './wardFx';
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
@@ -132,6 +134,8 @@ export class SpellView {
     this.bolts.group.add(this.ward.group);
     this.mountain = new MountainFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.mountain.group);
+    this.quake = new QuakeFx(d.fire, d.ground);
+    this.bolts.group.add(this.quake.group);
     const sp = d.world.units.spells.spears;
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
   }
@@ -381,6 +385,8 @@ export class SpellView {
   readonly ward: WardFx;
   /** Fire Mountain's look (src/render/mountainFx.ts; drawn inside bolts.group). */
   readonly mountain: MountainFx;
+  /** Earthshake's look (src/render/quakeFx.ts; drawn inside bolts.group). */
+  readonly quake: QuakeFx;
   private readonly wardSeen = new WeakSet<object>();
   private readonly orbFrom = new Map<number, THREE.Vector3>();
   private readonly calling = new Set<number>();
@@ -516,6 +522,32 @@ export class SpellView {
     }));
     const mBombs: MountainBomb[] = U.spells.bombs.map((b) => ({ id: b.id, from: this.dirAt(b.from, new THREE.Vector3()), to: this.dirAt(b.at, new THREE.Vector3()), k: Math.min(1, Math.max(0, (tick + alpha - b.t0) / Math.max(1, b.lands - b.t0))), fly: (b.lands - b.t0) / 10 }));
     this.mountain.update(dt * this.fxRate, this.d.camera, mCasts, mounts, mBombs, fireSrc, dt);
+    // Earthshake (step 32): dust at her staff's slam; the waves, cracks and rifts; buildings shedding thatch.
+    const qCasts: QuakeCast[] = [];
+    for (const u of U.list)
+      if (u.order === ORDER_CAST && u.spell === SPELL_QUAKE && u.castTick >= 0)
+        qCasts.push({ key: u.id * 100000 + u.castTick, feet: this.dirAt(u.p, new THREE.Vector3()), at: this.dirAt(u.castAt, new THREE.Vector3()), t: (tick + alpha - u.castTick) / 10 });
+    const LQ = LAND.quake;
+    const qNow: QuakeNow[] = U.spells.quakes.map((q) => {
+      const arms: THREE.Vector3[][] = [];
+      for (let a = 0; a < q.arms.length; a++) {
+        const end = a + 1 < q.arms.length ? q.arms[a + 1] : q.rift.length;
+        const arm: THREE.Vector3[] = [];
+        for (let i = q.arms[a]; i < end; i++) arm.push(this.pointAt(q.rift[i], new THREE.Vector3()));
+        arms.push(arm);
+      }
+      return { id: q.id, at: this.dirAt(q.at, new THREE.Vector3()), t: (tick + alpha - q.t0) / 10, last: LQ.ticks / 10, riftAt: LQ.riftTick / 10, arms, r: LQ.radiusCm / 100, wave: LQ.waveTicks / 10 };
+    });
+    const near = (at: THREE.Vector3, r: number): QuakeBuilding[] => {
+      const out: QuakeBuilding[] = [];
+      for (const b of this.d.world.buildings.list) {
+        if (b.state === DESTROYED) continue;
+        const p = this.dirAt(U.info(b).c, new THREE.Vector3());
+        if (p.distanceTo(at) < r) out.push({ at: p, thatch: b.type === HUT });
+      }
+      return out;
+    };
+    this.quake.update(dt * this.fxRate, this.d.camera, qCasts, qNow, near, fireSrc, dt);
   }
 
   /** Step 14e: the mire bubbles now and then (a few low dark puffs a second over the live mud). */

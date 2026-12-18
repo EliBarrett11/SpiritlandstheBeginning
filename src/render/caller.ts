@@ -11,7 +11,7 @@ import { mixPoses } from './kinRagdoll';
 import type { KinAssets } from './kin';
 import { ALIVE, DEAD, DOWN, DROWNED, FLYING, type Unit } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
-import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_MOUNTAIN, SPELL_SPEAR, SPELL_WARD, SPELL_WIND } from '../sim/spells';
+import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 import { SPIRIT_SCALE, type PeopleItem, type PeopleView } from './people';
 import { GAITS, clipSeconds, frameAt, spiritClip, type PeopleClip } from './peopleClips';
 import type { SpiritStaffs } from './staff';
@@ -489,7 +489,7 @@ export class CallerView {
       if (this.hidden.has(c.id)) continue;
       const st = c.ust === DEAD ? 'dead' : c.ust === DROWNED ? 'drowned' : c.ust !== ALIVE ? 'down' : 'alive';
       const tribe = this.tribeOf.get(c.id) ?? c.tribe;
-      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : emberCast(c) ? 'cast-ember' : callCast(c) ? 'cast-call' : windCast(c) ? 'cast-wind' : wardCast(c) ? 'cast-ward' : mountainCast(c) ? 'cast-mountain' : c.act?.name ?? null }, tribe);
+      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : emberCast(c) ? 'cast-ember' : callCast(c) ? 'cast-call' : windCast(c) ? 'cast-wind' : wardCast(c) ? 'cast-ward' : mountainCast(c) ? 'cast-mountain' : quakeCast(c) ? 'cast-quake' : c.act?.name ?? null }, tribe);
       if (clip !== c.pc) {
         c.prev = { clip: c.pc, t: c.ph, hold: c.pHold };
         c.prevW = 1;
@@ -505,7 +505,7 @@ export class CallerView {
       else if (clip === 'punch') { c.ph = Math.min(BOLT_REACH, (c.act ? c.act.t : 1) * (BOLT_REACH / BOLT_CUE)); c.pHold = true; }
       // Sky Spear: the overhead lift, fast: both hands (and the staff) thrust up to the sky and held there.
       // Ember Rain (27c): her own clip, played as the act runs (the slam lands on EMBER_CUE).
-      else if (clip === 'spirit-ember' || clip === 'spirit-call' || clip === 'spirit-wind' || clip === 'spirit-ward' || clip === 'spirit-mountain') { c.ph = c.act ? c.act.t : 9; c.pHold = true; }
+      else if (clip === 'spirit-ember' || clip === 'spirit-call' || clip === 'spirit-wind' || clip === 'spirit-ward' || clip === 'spirit-mountain' || clip === 'spirit-quake') { c.ph = c.act ? c.act.t : 9; c.pHold = true; }
       else if (clip === 'lift') { c.ph = SPEAR_FROM + Math.min(SPEAR_UP, (c.act ? c.act.t : 1) * SPEAR_RATE); c.pHold = true; }
       else if (clip === 'pray') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = false; }
       else { c.ph = c.idleT; c.pHold = false; }
@@ -772,7 +772,7 @@ export class CallerView {
     if (c.act) {
       c.act.t += dt;
       const clip = this.clip[c.act.name];
-      const dur = boltCast(c) ? BOLT_ACT : spearCast(c) ? SPEAR_ACT : emberCast(c) ? EMBER_ACT : callCast(c) ? CALL_ACT : windCast(c) ? WIND_ACT : wardCast(c) ? WARD_ACT : mountainCast(c) ? MOUNTAIN_ACT : clip.frames / this.manifest.fps;
+      const dur = boltCast(c) ? BOLT_ACT : spearCast(c) ? SPEAR_ACT : emberCast(c) ? EMBER_ACT : callCast(c) ? CALL_ACT : windCast(c) ? WIND_ACT : wardCast(c) ? WARD_ACT : mountainCast(c) ? MOUNTAIN_ACT : quakeCast(c) ? QUAKE_ACT : clip.frames / this.manifest.fps;
       if (!c.act.loop && c.act.t >= dur) { this.crossFrom(c); c.act = null; }
     }
     // Moving cancels an action (but not a fall).
@@ -951,7 +951,7 @@ export class CallerView {
       up.copy(c.dir);
       const near = c.feet.distanceTo(cam) < 120;
       if (a) {
-        const cue = boltCast(c) ? BOLT_CUE : spearCast(c) ? SPEAR_CUE : emberCast(c) ? EMBER_CUE : callCast(c) ? CALL_CUE : windCast(c) ? WIND_CUE : wardCast(c) ? WARD_CUE : mountainCast(c) ? MOUNTAIN_CUE : this.clip[a.name].cue ?? 0;
+        const cue = boltCast(c) ? BOLT_CUE : spearCast(c) ? SPEAR_CUE : emberCast(c) ? EMBER_CUE : callCast(c) ? CALL_CUE : windCast(c) ? WIND_CUE : wardCast(c) ? WARD_CUE : mountainCast(c) ? MOUNTAIN_CUE : quakeCast(c) ? QUAKE_CUE : this.clip[a.name].cue ?? 0;
         const tc = a.t - cue;
         if (boltCast(c)) {
           // Spirit Bolt: spirit light gathers in her free hand as she reaches out, then a flash leaves it.
@@ -1055,6 +1055,24 @@ export class CallerView {
               a.fired = true;
               const dirTo = a.target ? a.target.clone().sub(c.palm).normalize() : c.head.clone();
               for (let k = 0; k < 40; k++) fx.spawn(c.palm.clone(), dirTo.clone().multiplyScalar(8 + Math.random() * 6).add(new THREE.Vector3(rnd(1.5), rnd(1.5), rnd(1.5))), 0.45, 0.03, 0.1, streak.clone(), 2, 0);
+            }
+          }
+        } else if (quakeCast(c)) {
+          // Earthshake: the bead warms to amber as she raises the staff and flashes as its foot strikes; a ring of dust
+          // and grit bursts from the impact (the waves and cracks: quakeFx.ts).
+          const L = SPELL_LOOKS[SPELL_QUAKE];
+          const amber = lookColour(L.amberColour);
+          const raise = smooth(0.1, QUAKE_RAISE, a.t), after = Math.exp(-Math.max(0, tc) / 0.4);
+          glow = 0.4 + lookNum(L, 'beadGlow') * raise * (tc < 0 ? 1 : after);
+          light = 1 + 5 * raise * (tc < 0 ? 1 : after) + lookNum(L, 'slamLight') * Math.exp(-((tc / 0.08) ** 2));
+          dist = 6;
+          if (near && tc < 0) fx.spawn(c.crystal, new THREE.Vector3(), Math.max(0.035, dt * 1.6), 0.08 + 0.16 * raise, 0, amber.clone().multiplyScalar(1 + 1.6 * raise), 0);
+          if (!a.fired && tc >= 0) {
+            a.fired = true;
+            if (near) {
+              fx.spawn(c.crystal, new THREE.Vector3(), 0.2, 0.5, 2, amber.clone().multiplyScalar(3), 0);
+              const foot = c.feet.clone().addScaledVector(c.head, 0.55);
+              for (let k = 0; k < 30; k++) fx.spawn(foot.clone().addScaledVector(up, 0.1), new THREE.Vector3(rnd(3), rnd(3), rnd(3)).addScaledVector(up, 2 + Math.random() * 3), 0.6 + Math.random() * 0.4, 0.03, 0, amber.clone().multiplyScalar(1.4), 0.5, -9.8);
             }
           }
         } else if (mountainCast(c)) {
@@ -1348,6 +1366,14 @@ const MOUNTAIN_DRIVE = 0.6;
 const MOUNTAIN_KNEEL = 1.2;
 const MOUNTAIN_CUE = 2.5;
 const MOUNTAIN_ACT = 2.6;
+/** Earthshake's cast (step 32): her own clip 'spirit-quake' (tools/spells/quake.mjs): the staff raised high in both
+ *  hands (QUAKE_RAISE), slammed down hard at QUAKE_CUE into a deep wide stance (the rules' first wave lands then). */
+const QUAKE_RAISE = 0.6;
+const QUAKE_CUE = 1.4;
+const QUAKE_ACT = 1.9;
+function quakeCast(c: Caller): boolean {
+  return c.act?.name === 'cast-big' && c.act.spell === SPELL_QUAKE;
+}
 function mountainCast(c: Caller): boolean {
   return c.act?.name === 'cast-big' && c.act.spell === SPELL_MOUNTAIN;
 }

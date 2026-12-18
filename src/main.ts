@@ -1375,6 +1375,8 @@ async function boot(): Promise<void> {
   let boltShake = 0;
   let spearShake = 0;
   let mountainShake = 0;
+  let quakeShake = 0;
+  let quakeRollT = 0;
   let flashShown = 0;
   const flashEl = document.createElement('div');
   flashEl.style.cssText = 'position:fixed;inset:0;background:#f4f0ff;opacity:0;pointer-events:none;z-index:5;mix-blend-mode:screen';
@@ -1437,7 +1439,7 @@ async function boot(): Promise<void> {
         }
         return out;
       },
-      magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length, spear: spellView.spear.counts, embers: spellView.embers.counts, call: spellView.call.counts, wind: spellView.wind.counts, ward: { on: world.units.list.filter((u) => u.wardT > world.tick).length, hits: world.units.wardHits.length }, mountain: { eruptions: world.units.spells.eruptions.length, bombs: world.units.spells.bombs.length, lava: world.units.spells.lava.active.length, shake: +spellView.mountain.shake.toFixed(2), gloom: +spellView.mountain.gloom.toFixed(2), seg: spellView.mountain.counts.seg, light: Math.round(spellView.mountain.counts.light), fx: spellView.mountain.group.visible } }),
+      magicLive: () => ({ bolts: world.units.bolts.length, swarms: world.units.swarms.length, winds: world.units.winds.length, spear: spellView.spear.counts, embers: spellView.embers.counts, call: spellView.call.counts, wind: spellView.wind.counts, ward: { on: world.units.list.filter((u) => u.wardT > world.tick).length, hits: world.units.wardHits.length }, mountain: { eruptions: world.units.spells.eruptions.length, bombs: world.units.spells.bombs.length, lava: world.units.spells.lava.active.length, shake: +spellView.mountain.shake.toFixed(2), gloom: +spellView.mountain.gloom.toFixed(2), seg: spellView.mountain.counts.seg, light: Math.round(spellView.mountain.counts.light), fx: spellView.mountain.group.visible }, quake: { quakes: world.units.spells.quakes.length, glow: spellView.quake.counts.glow, scar: spellView.quake.counts.scar, shake: +quakeShake.toFixed(2) } }),
       /** Step 31 (tools): Fire Mountain's look on or off. */
       mountainFx: (on: boolean) => { spellView.mountain.group.visible = on; },
       select: (v = 0) => {
@@ -2422,6 +2424,7 @@ async function boot(): Promise<void> {
         birthSeen = bl[bl.length - 1].tick;
       }
       if (viewer) huts.snap();
+      huts.quakes = spellView.quake.shakers;
       huts.update(cam.camera, dts, sunV);
       huts.fx.setLight(Math.min(1, Math.max(0, (sunV.dot(upV.copy(cam.camera.position).normalize()) + 0.1) / 0.3)));
       if (placing) ghost.update(world, cam.screenToGround(pointer.x, pointer.y));
@@ -2607,13 +2610,22 @@ async function boot(): Promise<void> {
     // Fire Mountain's rumble, heave and blast (slower to settle than the bolt's thump).
     mountainShake = Math.max(mountainShake * Math.exp(-dts * 6), spellView.mountain.shake);
     spellView.mountain.shake = 0;
-    const shakeAmp = Math.max(boltShake, spearShake, mountainShake);
+    // Earthshake's rolling shake: slow swaying waves (not a jitter) that fade as it ends.
+    quakeShake = Math.max(quakeShake * Math.exp(-dts * 2.5), spellView.quake.shake);
+    spellView.quake.shake = 0;
+    quakeRollT += dts;
+    const shakeAmp = Math.max(boltShake, spearShake, mountainShake, quakeShake * 0.25);
     const fl = spellView.spear.flash;
     if (fl !== flashShown) {
       flashShown = fl;
       flashEl.style.opacity = fl > 0.005 ? fl.toFixed(3) : '0';
     }
-    const shakeOff = shakeAmp > 0.004 ? new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(shakeAmp * 2) : null;
+    let shakeOff = shakeAmp > 0.004 ? new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(shakeAmp * 2) : null;
+    if (quakeShake > 0.004) {
+      const q = quakeShake * 0.6, t = quakeRollT;
+      const roll = new THREE.Vector3(Math.sin(t * 5.3) + 0.5 * Math.sin(t * 11.7 + 1), Math.sin(t * 4.1 + 2) + 0.4 * Math.sin(t * 9.3), Math.sin(t * 6.2 + 4) * 0.6).multiplyScalar(q);
+      shakeOff = shakeOff ? shakeOff.add(roll) : roll;
+    }
     if (shakeOff) cam.camera.position.add(shakeOff);
     post.render();
     if (shakeOff) cam.camera.position.sub(shakeOff);

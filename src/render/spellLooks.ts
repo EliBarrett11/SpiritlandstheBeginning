@@ -5,7 +5,7 @@
  * Flight, Impact). Graphics only: never read by the rules.
  */
 import * as THREE from 'three/webgpu';
-import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_MOUNTAIN, SPELL_SPEAR, SPELL_WARD, SPELL_WIND } from '../sim/spells';
+import { SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 
 export type LookValues = Record<string, number | string>;
 
@@ -291,10 +291,45 @@ export const MOUNTAIN_LOOK: LookValues = {
   bombShake: 0.35,
 };
 
+/** Earthshake (step 32): src/render/quakeFx.ts, the buildings' rocking (buildings.ts), the cast's bead in caller.ts. */
+export const QUAKE_LOOK: LookValues = {
+  // Colours.
+  amberColour: '#ffb040', // her bead as she raises the staff, and the grit at the slam
+  glowColour: '#ff7a24', // the faint glow from under the web of cracks
+  riftColour: '#ff5a14', // the hot glow down in the rifts as they tear open
+  scarColour: '#1a130d', // the dark scars the cracks leave
+  // The cast.
+  beadGlow: 2,
+  slamLight: 14, // the flash at her bead as the staff strikes
+  slamAt: 1.4, // s into the cast the staff's foot strikes (the clip's cue)
+  slamShake: 0.45,
+  // The quake.
+  rollShake: 0.55, // the rolling camera shake (fades with distance)
+  webArms: 9, // cracks out from the middle
+  webCross: 7, // short cracks across the web
+  webWidth: 0.16, // m
+  webGrow: 2.5, // s for the web to spread
+  webGlow: 0.9,
+  crackLift: 0.06, // m over the ground
+  waveRate: 160, // dust puffs a second on each rolling ring
+  dustRate: 40, // dust jumps a second over the whole quake
+  stoneRate: 60, // small stones a second
+  shedBits: 10, // thatch/plank bits a building sheds each wave
+  // The rifts (3 s in).
+  riftShake: 1.1,
+  riftGlow: 1.6,
+  riftWidth: 0.9, // m
+  riftLight: 26,
+  // After.
+  scarDark: 0.85,
+  scarLast: 50, // s the scars stay at full darkness after the shaking
+  scarFade: 15, // s they take to fade (the rifts stay in the ground for good)
+};
+
 export const SPELL_DRAFTS: Record<number, LookValues> = {};
 
 /** Spell id -> its look table (Spirit Bolt, Sky Spear, Ember Rain; the rest join one at a time). */
-export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK };
+export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK, [SPELL_QUAKE]: QUAKE_LOOK };
 
 const colours = new Map<string, THREE.Color>();
 /** A colour value as a (cached) THREE.Color. */
