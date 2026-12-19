@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 53: only Kin chop and build (checked), and Emberthrowers stand and turn to throw from balloons and canoes (2026-12-19)
+
+**Only Kin chop and build (Elliott: "only Kin can chop and build, not other units").**
+- Checked the rules: chop, build, repair, help-build and vessel-making orders already filter to plain Kin (type Kin, not trained). Shieldbearers, Emberthrowers, Truthsingers, Shades and the Spiritcaller in a mixed selection are left out; the Kin in it go. The Busy-village helpers are Kin only too.
+- New test/kinOnlyWork52.test.ts locks it in (mixed selection of every role + the Spiritcaller: chop and repair reach only the Kin).
+
+**Emberthrowers firing from a vessel (src/render/kin.ts).**
+- Before: they stayed kneeling, facing along the balloon or canoe, and the throw played over the kneel, aimed the wrong way.
+- Now: while fighting from a vessel an Emberthrower stands up in it, turns to its target (Person.vesselFace from the rules' fight facing) and throws with the normal fight clip; the vessel's drift no longer counts as walking. When the fight ends it kneels again, facing along the vessel.
+- Rules unchanged (fireballs already start at the vessel's height).
+
+**Tests.** New test passes; full suite passes except the 4 ms rules-speed timings, which fail on this loaded cloud box at the old commit too (same numbers at 189d8c3) and pass on CI's 16 ms limit.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 15 |
+| Tests | 15 |
+| Shots/perf | 0 |
+| Fixing | 0 |
+| Total | 45 |
+
+Wasted time: checking whether the step 51 territory change slowed the rules tick (it didn't).
+
+---
+
 ## Step 52: panicked flee sprint, and a square selection outline on diagonal Huts (2026-12-19)
 
 Elliott: "Arms pumping up in a panicked sprint please, no looking back. It should look like it works when scared and when on fire." Also from his list: the white selection outline on a diagonal Hut had a bad shape.

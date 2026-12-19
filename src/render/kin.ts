@@ -760,6 +760,8 @@ interface Person {
   tribeShift: number;
   /** Sitting and listening: the singer (world feet) faced. */
   faceTo: THREE.Vector3 | null;
+  /** Step 53: an Emberthrower fighting from a canoe or balloon stands up in it and turns to its target (null otherwise). */
+  vesselFace: THREE.Vector3 | null;
   // ---- step 10b
   /** Inside a lodge, training (faded out at the door); the rules' sneaking last seen; the warrior's held stance. */
   inside: boolean;
@@ -1139,7 +1141,7 @@ export class KinView {
       nh.addScaledVector(p.dir, -nh.dot(p.dir)).normalize();
       const prevHead = p.head.clone();
       p.head.copy(nh);
-      if (p.faceTo && p.stance === 'kneel') {
+      if (p.faceTo && (p.stance === 'kneel' || p.vesselFace)) {
         const f = p.faceTo.clone().sub(p.dir.clone().multiplyScalar(R));
         f.addScaledVector(p.dir, -f.dot(p.dir));
         if (f.lengthSq() > 1e-4) p.head.copy(f.normalize());
@@ -1192,7 +1194,12 @@ export class KinView {
         p.dir.copy(perch.dir);
         p.groundM = perch.groundM;
         // Step 16a: sitting in a vessel faces along it.
-        if (perch.face && p.stance === 'kneel') p.faceTo = perch.face;
+        if (perch.face && p.stance === 'kneel' && !p.vesselFace) p.faceTo = perch.face;
+        // Step 53: standing to throw, the vessel's own drift is not walking.
+        if (p.vesselFace) {
+          p.speed = 0;
+          p.turnRate = 0;
+        }
       } else p.groundM = this.ground(p.dir.x, p.dir.y, p.dir.z);
       this.chopStance(p, dt);
       p.feet.copy(p.dir).multiplyScalar(R + p.groundM);
@@ -1447,7 +1454,7 @@ export class KinView {
       act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, joltDir: new THREE.Vector3(), inFight: false, ov: null,
       wading: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), ragAcc: 0, wantRag: false, windFly: 0, gu: null, holdRow: 0,
-      role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null,
+      role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null, vesselFace: null,
       lift: 0, floating: false, floatM: 0, sink: 0, fadeMul: 1, eve: 0, eveStance: null, eveFade: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
       inside: false, uSneak: false, warSt: null, dummyHit: -1, converted: -2, work: 0, danceA: 0, item: null,
     };
@@ -1691,7 +1698,9 @@ export class KinView {
     p.eve = eve;
     // Step 11a: a chant's listeners sit (the evening seat's stance) facing the singer.
     // Step 16a: aboard a canoe or balloon they sit (the kneeling seat until a real sitting clip is made).
-    const eveSt = p.ust !== ALIVE ? null : u.vessel ? 'kneel' : u.callT ? 'kneel' : u.walking ? null : u.listen ? 'kneel' : eve === EVE_SEAT ? 'kneel' : eve === EVE_WATCH ? 'tie' : null;
+    // Step 53 (Elliott): an Emberthrower fighting from a vessel stands in it, faces its target and throws.
+    const vFight = p.ust === ALIVE && !!u.vessel && u.role === ROLE_EMBER && !!(u.foeU || u.foeB) && u.acting && (u.face[0] !== 0 || u.face[1] !== 0 || u.face[2] !== 0);
+    const eveSt = p.ust !== ALIVE ? null : u.vessel ? (vFight ? null : 'kneel') : u.callT ? 'kneel' : u.walking ? null : u.listen ? 'kneel' : eve === EVE_SEAT ? 'kneel' : eve === EVE_WATCH ? 'tie' : null;
     if (u.converted !== p.converted) {
       if (p.converted !== -2 && u.converted >= 0 && p.ust === ALIVE) this.fx.burst('puff', p.feet.clone().addScaledVector(p.dir, 1.0), 16, null, 0.8);
       p.converted = u.converted;
@@ -1708,6 +1717,13 @@ export class KinView {
         if (eveSt === 'kneel' && !u.vessel && (u.face[0] || u.face[1] || u.face[2])) p.faceTo = new THREE.Vector3(u.face[0], u.face[1], u.face[2]).normalize().multiplyScalar(R);
       }
       p.eveStance = eveSt;
+    }
+    if (vFight) {
+      p.vesselFace = (p.vesselFace ?? new THREE.Vector3()).set(u.face[0], u.face[1], u.face[2]).normalize().multiplyScalar(R);
+      p.faceTo = p.vesselFace;
+    } else if (p.vesselFace) {
+      if (p.faceTo === p.vesselFace) p.faceTo = null;
+      p.vesselFace = null;
     }
     // Step 9a: a Chop order chops like the 7c action (and bucks a fallen trunk with downward blows).
     // Step 9b: builders dig (levelling), hammer, lift and tie (building), and chop a plot's trees, like the 7c actions.
