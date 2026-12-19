@@ -4,6 +4,46 @@ Newest entry at the top.
 
 ---
 
+## Step 63: inland cliffs and terraces (2026-12-19)
+
+Step 1 of the natural landmarks update Elliott approved ("go with all of your recommendations"; plan: https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5). Next steps, one at a time: hill lakes, rivers and fords, waterfalls, small landmarks, large landmarks.
+
+**Built (src/sim/terrain.ts, TERRACE).**
+- Inside a few patches of hill country (a 110 m noise, about 10-20 % of the land), the land is stepped into terraces: flat treads and short steep risers. One step height per planet, 7-11 m from the seed. The riser is 11 % of the climb, so on a gentle hill it is a cliff face (well over 35 degrees).
+- Never nearer a village than 125 m (full strength from 150 m; a village and its blend reach 110 m), never on beaches or low coast (under 2.5 m).
+- Ramps: winding gullies where a 45 m noise crosses zero keep the natural slope, so most shelves have several ways up.
+- Last pass (openRamps): floods the walkable land from the villages with the pathfinder's rules (no deep water, no step over 35 degrees). Any terraced shelf of 24+ grid points nobody can reach gets a ramp: the terracing fades out in a 9-16 m disc where it meets reached land. Seeds 1-12 needed 0-4 such ramps each.
+- New seeds are drawn after all the old ones, so coasts, hills, village sites and the Watcher Head spots come out as before; only the land in the patches changes.
+
+**Already in the rules, so unchanged.** Pathing treats a riser as a wall (steps over 35 degrees). A unit knocked off a cliff takes fall damage (over 4 m, 10 a metre, step 11a). Rising Path builds a walkable ramp up a cliff. Cliff rock and scree looks and the cliff-top and cliff-foot boulders follow the new slopes by themselves.
+
+**Checks.**
+- New test/cliffs63.test.ts (7 cases): terraced() treads and risers; seeds 1-6 each have terraces, a step height in range, no shelf left cut off, at least 95 % of dry land walkable from the villages, and no step over 35 degrees inside any village site.
+- Walkable land from the villages, seeds 1-12: 95.8-98.8 % (it was 96.2-98.9 %; the difference is the riser faces themselves).
+- Planet generation time unchanged within noise (about 0.2-0.4 s on the cloud box).
+- match15b's Hard-beats-Easy duel moved from map 6 to map 4: the terraces pushed map 6 past 50 minutes. Hard wins maps 4, 8 and 9 and is ahead on all 13 tried (none lost).
+- Suite: 523 of 532 pass, 9 skipped, none failed. tick10a/10b/12a fail their 4 ms checks on the cloud box, as at earlier commits (CI uses 16 ms).
+- No screenshots (Elliott checks looks live). A height-shaded map of seed 1 before and after was checked by eye: stepped shelves with cliff lines in about 5 patches, gullies through them.
+
+**Budget.** No new per-frame part: the terraces are part of the planet's heights, made once at boot. Drawing cost is the same terrain as before.
+
+**Notes for Elliott.** Some terrace patches on bigger hills come out as a maze of small shelves; if that reads badly, the riser share or the patch size can be tuned. The grass lip and hanging roots on cliff tops from the plan are not in this step (look polish; can follow with the T9 art).
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 25 |
+| Tests | 25 (incl. 13 duel maps) |
+| Shots/perf | 5 (height-map check) |
+| Fixing | 10 (ramp pass opened riser faces; stuck shelves) |
+| Total | 80 |
+
+Wasted time: about 5 minutes: the first ramp pass treated single riser points as cut-off shelves and hit its cap.
+
+---
+
 ## Step 62: Watcher Heads, the first ancient site (2026-12-19)
 
 Elliott's design (thread "Design ancient sites to explore"): Kin pray at a huge stone head for ONE charge of the spell it shows; the prayer time depends on the spell's power; after 3 spells it sleeps 8 minutes, then wakes with 3 new random spells. The other kept sites (Hall of the First Ones, Spirit Springs, Sky Stone) come next, one at a time.

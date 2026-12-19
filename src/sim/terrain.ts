@@ -2,7 +2,7 @@ import { CM_PER_M, FACE_POINTS, GRID_N, PLANET_RADIUS_M } from './planetConstant
 import { copiesOf, cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type CubePoint, type Vec3i } from './cube';
 import { fbm, gradNoise, ridged } from './noise';
 import { Rng } from './rng';
-import { classifyWater } from './water';
+import { classifyWater, gridGeometry } from './water';
 
 /**
  * The planet's height grid: 6 cube faces x (N+1)^2 corner points, int32 centimetres above sea level.
@@ -168,6 +168,9 @@ interface Seeds {
   mtnMask: number;
   ridges: number;
   undulate: number;
+  /** Step 63: where the inland cliff bands are, and their ramps. */
+  terrace: number;
+  ramps: number;
 }
 
 const KNEE_CM = 4500;
@@ -258,7 +261,13 @@ export function generateTerrain(seed: number): Terrain {
     mtnMask: rng.nextU32() | 0,
     ridges: rng.nextU32() | 0,
     undulate: rng.nextU32() | 0,
+    terrace: 0,
+    ramps: 0,
   };
+  // Step 63: drawn after the others, so every planet's coasts, hills and villages stay as they were.
+  seeds.terrace = rng.nextU32() | 0;
+  seeds.ramps = rng.nextU32() | 0;
+  const stepCm = TERRACE.stepCm[0] + rng.nextInt(TERRACE.stepCm[1] - TERRACE.stepCm[0] + 1);
 
   // 1. Sphere positions and the continent field for every point.
   const pos: Int32Array[] = [];
@@ -363,6 +372,10 @@ export function generateTerrain(seed: number): Terrain {
   const PLATEAU = m(66 * VS);
   const REACH = PLATEAU + m(80 * VS);
   const heights: Int32Array[] = [];
+  // Step 63: per point (face * FACE_POINTS + k), the land before and after terracing and how much of it was taken.
+  const natural = new Int32Array(6 * FACE_POINTS);
+  const stepped = new Int32Array(6 * FACE_POINTS);
+  const weight = new Int32Array(6 * FACE_POINTS);
   for (let f = 0; f < 6; f++) {
     const hArr = new Int32Array(FACE_POINTS);
     for (let k = 0; k < FACE_POINTS; k++) {
@@ -378,6 +391,16 @@ export function generateTerrain(seed: number): Terrain {
       const dv0 = dist2(s, v0.s);
       const boost = dv0 < m(260 * VS) * m(260 * VS) ? smooth(m(260 * VS), m(160 * VS), isqrt(dv0)) : 0;
       let h = baseHeight(s, d, coastScale, boost, seeds).h;
+      // Step 63: inland cliff bands (terraces), well away from every village.
+      const tw = terraceWeight(s, h, villages, seeds);
+      if (tw > 0) {
+        const t = terraced(h, stepCm);
+        const g = f * FACE_POINTS + k;
+        natural[g] = h;
+        stepped[g] = t;
+        weight[g] = tw;
+        h = mixFx(h, t, tw);
+      }
       for (let v = 0; v < villages.length; v++) {
         const d2 = dist2(s, villages[v].s);
         if (d2 >= REACH * REACH) continue;
@@ -394,6 +417,12 @@ export function generateTerrain(seed: number): Terrain {
     heights.push(hArr);
   }
 
+  let terracedPoints = 0;
+  for (let g = 0; g < weight.length; g++) if (weight[g]) terracedPoints++;
+  terraceStats.points = terracedPoints;
+  terraceStats.stepCm = stepCm;
+  terraceStats.stuck = 0;
+  terraceStats.opens = openRamps(heights, natural, stepped, weight, villages.map((v) => v.p));
   fillTinyLakes(heights);
   return new Terrain(seed | 0, heights, villages.map((v) => v.p));
 }
@@ -495,6 +524,205 @@ function placeVillages(headlands: Sample[], samples: Sample[], buckets: Buckets,
   }
   return best;
 }
+
+/**
+ * Step 63 (Elliott approved the natural landmarks plan, 2026-12-19): inland cliff bands. Inside a few patches of
+ * hill country, well away from every village, the land is stepped into terraces: flat treads and short steep risers
+ * (cliff faces nobody can walk up). Narrow gullies wind through each patch as natural ramps, and a last pass opens
+ * a ramp anywhere a terrace would otherwise be cut off.
+ */
+export const TERRACE = {
+  /** Size of the hill-country patches (metres) and the noise range that makes one (fixed point, about 1 in 6 of the land). */
+  cellM: 110,
+  patch: [4200, 7600] as readonly [number, number],
+  /** Height of one step (cm), chosen per planet. */
+  stepCm: [700, 1100] as readonly [number, number],
+  /** The riser takes this share of the climb (per mille): 10 % of a gentle hill's width becomes a cliff face. */
+  riserPm: 110,
+  /** No terraces nearer a village than fromM, full strength beyond toM (a village and its blend reach 110 m). */
+  villageM: [125, 150] as readonly [number, number],
+  /** Only on land this high (cm): beaches and low coasts keep their shapes. */
+  landCm: [250, 700] as readonly [number, number],
+  /** Ramps: gullies where a winding noise crosses zero (cell in metres; the band in fixed point, about 8-12 m wide). */
+  rampCellM: 45,
+  ramp: [1400, 3600] as readonly [number, number],
+  /** The ramp opened to reach a cut-off terrace: a disc rampM across where the terracing fades out. */
+  openM: [9, 16] as readonly [number, number],
+  /** A cut-off shelf this many grid points or more (about 9 m^2 each) gets a ramp; how many ramps the last pass opens at most. */
+  minPoints: 24,
+  maxOpens: 48,
+} as const;
+
+/** How much of the terracing to take at sphere position s with natural height h (0..ONE). */
+function terraceWeight(s: Vec3i, h: number, villages: readonly Sample[], seeds: Seeds): number {
+  if (h < TERRACE.landCm[0]) return 0;
+  let near = Infinity;
+  for (const v of villages) near = Math.min(near, dist2(s, v.s));
+  const vf = m(TERRACE.villageM[0]);
+  if (near <= vf * vf) return 0;
+  const patch = smooth(TERRACE.patch[0], TERRACE.patch[1], fbm(s[0], s[1], s[2], m(TERRACE.cellM), 2, seeds.terrace));
+  if (patch === 0) return 0;
+  const away = smooth(vf, m(TERRACE.villageM[1]), isqrt(near));
+  const land = smooth(TERRACE.landCm[0], TERRACE.landCm[1], h);
+  const g = gradNoise(s[0], s[1], s[2], m(TERRACE.rampCellM), seeds.ramps);
+  const ramp = smooth(TERRACE.ramp[0], TERRACE.ramp[1], g < 0 ? -g : g);
+  return Math.floor((Math.floor((Math.floor((patch * away) / ONE) * land) / ONE) * ramp) / ONE);
+}
+
+/** A height stepped into terraces of stepCm: flat treads, each ending in a short steep riser up to the next. */
+export function terraced(h: number, stepCm: number): number {
+  const q = Math.floor(h / stepCm);
+  const f = h - q * stepCm;
+  const e0 = stepCm - Math.floor((stepCm * TERRACE.riserPm) / 1000);
+  return q * stepCm + Math.floor((stepCm * smooth(e0, stepCm, f)) / ONE);
+}
+
+/** Walking: points below this are deep water (PATHING.deepCm), steps steeper than gradePm per mille are walls (PATHING.maxGradePerMille). */
+const WALK_DEEP_CM = -90;
+const WALK_GRADE_PM = 700;
+
+/**
+ * Floods the walkable land from the points `from` (ids face * FACE_POINTS + k), marking `seen` (same rules as the
+ * pathfinder: no deep water, no step steeper than 35 degrees; neighbours are the 4 grid steps, the mesh diagonal and
+ * the copies across face edges). Returns the points it marked.
+ */
+function flood(heights: Int32Array[], from: readonly number[], seen: Uint8Array): number[] {
+  const { pos: P, copies: C } = gridGeometry();
+  const STRIDE = GRID_N + 1;
+  const H = (g: number): number => heights[(g / FACE_POINTS) | 0][g % FACE_POINTS];
+  const out: number[] = [];
+  const stack: number[] = [];
+  for (const g of from) {
+    if (seen[g]) continue;
+    seen[g] = 1;
+    stack.push(g);
+  }
+  const UM = Math.max(1, Math.floor(SPHERE_UNITS / PLANET_RADIUS_M));
+  const go = (a: number, b: number): void => {
+    if (seen[b]) return;
+    const hb = H(b);
+    if (hb < WALK_DEEP_CM) return;
+    const dx = P[a * 3] - P[b * 3], dy = P[a * 3 + 1] - P[b * 3 + 1], dz = P[a * 3 + 2] - P[b * 3 + 2];
+    const stepCm = Math.floor((isqrt(dx * dx + dy * dy + dz * dz) * CM_PER_M) / UM);
+    const dh = hb - H(a);
+    if ((dh < 0 ? -dh : dh) * 1000 > WALK_GRADE_PM * stepCm) return;
+    seen[b] = 1;
+    stack.push(b);
+  };
+  while (stack.length) {
+    const g = stack.pop() as number;
+    out.push(g);
+    const f = (g / FACE_POINTS) | 0;
+    const k = g % FACE_POINTS;
+    const i = k % STRIDE;
+    const j = (k / STRIDE) | 0;
+    const base = f * FACE_POINTS;
+    if (i > 0) go(g, base + k - 1);
+    if (i < GRID_N) go(g, base + k + 1);
+    if (j > 0) go(g, base + k - STRIDE);
+    if (j < GRID_N) go(g, base + k + STRIDE);
+    if (i > 0 && j > 0) go(g, base + k - STRIDE - 1);
+    if (i < GRID_N && j < GRID_N) go(g, base + k + STRIDE + 1);
+    if (i === 0 || j === 0 || i === GRID_N || j === GRID_N) {
+      // A copy is the same spot: it is reached together with this one.
+      for (let n = 0; n < 3; n++) {
+        const c = C[g * 3 + n];
+        if (c >= 0 && !seen[c]) {
+          seen[c] = 1;
+          stack.push(c);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** The land a walker can reach from the villages (1 per reached point, face * FACE_POINTS + k). */
+export function walkReach(heights: Int32Array[], from: readonly CubePoint[]): Uint8Array {
+  const seen = new Uint8Array(6 * FACE_POINTS);
+  flood(heights, from.map((p) => p.face * FACE_POINTS + pointIndex(p.i, p.j)), seen);
+  return seen;
+}
+
+/**
+ * 6b. No terrace is cut off: flood the walkable land from the villages; any terraced shelf of at least minPoints the
+ * walker cannot reach gets a ramp: the terracing fades out in a small disc where it meets the reached land by a step
+ * that was walkable before terracing (or, failing that, at its point nearest the reached land). Repeats until every
+ * shelf is reached (or maxOpens). Returns how many ramps it opened.
+ */
+function openRamps(heights: Int32Array[], natural: Int32Array, stepped: Int32Array, weight: Int32Array, from: readonly CubePoint[]): number {
+  const { pos: P } = gridGeometry();
+  const total = 6 * FACE_POINTS;
+  const STRIDE = GRID_N + 1;
+  const UM = Math.max(1, Math.floor(SPHERE_UNITS / PLANET_RADIUS_M));
+  const inner = m(TERRACE.openM[0]);
+  const outer = m(TERRACE.openM[1]);
+  const starts = from.map((p) => p.face * FACE_POINTS + pointIndex(p.i, p.j));
+  // Shelves that could not be opened (their ramp did not join them up): left as they are.
+  const given = new Uint8Array(total);
+  let last = -1;
+  let opens = 0;
+  for (let n = 0; n < TERRACE.maxOpens * 2 && opens < TERRACE.maxOpens; n++) {
+    const seen = new Uint8Array(total);
+    flood(heights, starts, seen);
+    const done = seen.slice();
+    for (let g = 0; g < total; g++) if (given[g]) done[g] = 1;
+    let gate = -1;
+    let shelfOf: number[] = [];
+    for (let g = 0; g < total && gate < 0; g++) {
+      if (!weight[g] || done[g] || heights[(g / FACE_POINTS) | 0][g % FACE_POINTS] < WALK_DEEP_CM) continue;
+      const shelf = flood(heights, [g], done);
+      if (shelf.length < TERRACE.minPoints) continue;
+      shelfOf = shelf;
+      // Its gate: the first shelf point (lowest id) next to reached land by a step that was walkable before terracing.
+      shelf.sort((a, b) => a - b);
+      for (const q of shelf) {
+        const f = (q / FACE_POINTS) | 0;
+        const k = q % FACE_POINTS;
+        const i = k % STRIDE;
+        const j = (k / STRIDE) | 0;
+        const base = f * FACE_POINTS;
+        const nb = [i > 0 ? base + k - 1 : -1, i < GRID_N ? base + k + 1 : -1, j > 0 ? base + k - STRIDE : -1, j < GRID_N ? base + k + STRIDE : -1];
+        for (const b of nb) {
+          if (b < 0 || !seen[b]) continue;
+          const dx = P[q * 3] - P[b * 3], dy = P[q * 3 + 1] - P[b * 3 + 1], dz = P[q * 3 + 2] - P[b * 3 + 2];
+          const stepCm = Math.floor((isqrt(dx * dx + dy * dy + dz * dz) * CM_PER_M) / UM);
+          const nq = weight[q] ? natural[q] : heights[f][k];
+          const nbH = weight[b] ? natural[b] : heights[(b / FACE_POINTS) | 0][b % FACE_POINTS];
+          const dh = nq - nbH;
+          if ((dh < 0 ? -dh : dh) * 1000 <= WALK_GRADE_PM * stepCm) {
+            gate = q;
+            break;
+          }
+        }
+        if (gate >= 0) break;
+      }
+    }
+    if (gate < 0) return opens;
+    if (gate === last) {
+      for (const q of shelfOf) given[q] = 1;
+      terraceStats.stuck++;
+      continue;
+    }
+    last = gate;
+    opens++;
+    // Fade the terracing out round the gate (every copy of a point gets the same weight: it depends on position only).
+    const gx = P[gate * 3], gy = P[gate * 3 + 1], gz = P[gate * 3 + 2];
+    for (let g = 0; g < total; g++) {
+      if (!weight[g]) continue;
+      const dx = P[g * 3] - gx, dy = P[g * 3 + 1] - gy, dz = P[g * 3 + 2] - gz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 >= outer * outer) continue;
+      const w = Math.floor((weight[g] * smooth(inner, outer, isqrt(d2))) / ONE);
+      weight[g] = w;
+      heights[(g / FACE_POINTS) | 0][g % FACE_POINTS] = clamp(mixFx(natural[g], stepped[g], w), MIN_HEIGHT_CM, MAX_HEIGHT_CM);
+    }
+  }
+  return opens;
+}
+
+/** Step 63: what the last generated planet's terracing did (for tests and the debug overlay). */
+export const terraceStats = { points: 0, opens: 0, stepCm: 0, stuck: 0 };
 
 /** Enclosed lakes narrower than this are filled in with land (they read as puddles at game scale). */
 export const MIN_LAKE_M = 30;

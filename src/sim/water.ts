@@ -56,6 +56,12 @@ function gridSphere(): Int32Array {
 }
 let copies: Int32Array = new Int32Array(0);
 
+/** Step 63: every grid point's sphere position (x, y, z per point) and its copies on other faces (3 per point, -1 for none). */
+export function gridGeometry(): { pos: Int32Array; copies: Int32Array } {
+  const pos = gridSphere();
+  return { pos, copies };
+}
+
 /** Labels the water bodies of a height grid (per face, (N+1)^2 heights in cm, index j * (N+1) + i). */
 export function classifyWater(heights: Int32Array[]): WaterMap {
   const total = 6 * FACE_POINTS;

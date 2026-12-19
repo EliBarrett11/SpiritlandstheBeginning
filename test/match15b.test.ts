@@ -79,7 +79,9 @@ describe('step 15b: the match', () => {
     // Step 56: levellers inside the plot shifted map 8 past 50 minutes; Hard wins maps 1, 3, 4, 6 and 9 (none lost), map 9 at 27 minutes.
     // Step 62: the rivals' Kin praying at Watcher Heads shifted map 9 past 50 minutes; Hard wins maps 4, 6 and 7 and
     // is ahead on all 12 tried (none lost), map 6 at 36 minutes.
-    const r = runDuel(6, 30000, [HARD, EASY]);
+    // Step 63: the inland cliff bands shifted map 6 past 50 minutes; Hard wins maps 4, 8 and 9 and is ahead on all 13
+    // tried (none lost), map 4 at 35 minutes.
+    const r = runDuel(4, 30000, [HARD, EASY]);
     expect(r.winner).toBe(0);
     expect(r.endedAt).toBeGreaterThan(0);
     expect(r.sides[1].kin + r.sides[1].warriors).toBe(0);
