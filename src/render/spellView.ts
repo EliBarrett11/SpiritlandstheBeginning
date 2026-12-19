@@ -19,6 +19,7 @@ import { WindFx, type WindNow } from './windFx';
 import { MountainFx, type MountainBomb, type MountainCast, type MountainNow } from './mountainFx';
 import { LevelFx, type LevelNow } from './levelFx';
 import { RiseFx } from './riseFx';
+import { HungerFx, type HungerNow } from './hungerFx';
 import { FeverFx, type FeverCloud, type FeverFlight, type FeverSick } from './feverFx';
 import { QuakeFx, type QuakeBuilding, type QuakeCast, type QuakeNow } from './quakeFx';
 import { HUT, DESTROYED } from '../sim/buildings';
@@ -144,6 +145,7 @@ export class SpellView {
     this.level = new LevelFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.level.group);
     this.rise = new RiseFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up));
+    this.hunger = new HungerFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up));
     this.fever = new FeverFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.fever.group);
     const sp = d.world.units.spells.spears;
@@ -402,6 +404,9 @@ export class SpellView {
   readonly quake: QuakeFx;
   /** Level Ground's look (src/render/levelFx.ts; drawn inside bolts.group). */
   readonly level: LevelFx;
+  /** Sea's Hunger's look (src/render/hungerFx.ts); per bite, each point's state (1 falling, 2 under the sea). */
+  readonly hunger: HungerFx;
+  private readonly hungerState = new Map<number, Uint8Array>();
   /** Wasting Fever's look (src/render/feverFx.ts). */
   readonly fever: FeverFx;
   /** Rising Path's look (src/render/riseFx.ts). */
@@ -600,6 +605,12 @@ export class SpellView {
       fSick.push({ id: u.id, head, face: face.normalize(), pow: u.sickPow / 100 });
     }
     this.fever.update(dt * this.fxRate, this.d.camera, fFlights, fClouds, fSick, fireSrc);
+    // Sea's Hunger (step 60): the rim tearing as it lands, the new water churning while it sinks and after.
+    const HG = LAND.hunger;
+    const hNow: HungerNow[] = [];
+    for (const m of U.spells.morphs)
+      if (m.spell === SPELL_HUNGER) hNow.push({ id: m.id, at: this.dirAt(m.at, new THREE.Vector3()), r: HG.radiusCm / 100, t: (tick + alpha - m.t0) / 10, last: m.end / 10 });
+    this.hunger.update(dt * this.fxRate, this.d.camera.position, hNow, fireSrc);
   }
 
   /** Step 14e: the mire bubbles now and then (a few low dark puffs a second over the live mud). */
@@ -674,6 +685,36 @@ export class SpellView {
     const fire = this.d.fire;
     // (Level Ground: its own calm mist and dust, levelFx.ts.)
     if (m.spell === SPELL_LEVEL) return;
+    if (m.spell === SPELL_HUNGER) {
+      // Sea's Hunger (step 60): each point breaks as it starts to fall; dry land dropping under the sea floods.
+      let st = this.hungerState.get(m.id);
+      if (!st) {
+        st = new Uint8Array(m.pts.length);
+        this.hungerState.set(m.id, st);
+        for (const id of this.hungerState.keys()) if (!this.d.world.units.spells.morphs.some((x) => x.id === id)) this.hungerState.delete(id);
+      }
+      const cam = this.d.camera.position;
+      const c = this.dirAt(m.at, new THREE.Vector3());
+      for (let i = 0; i < m.pts.length; i++) {
+        if (t < m.delay[i] || st[i] === 2) continue;
+        const k = Math.min(1, (t - m.delay[i]) / m.dur[i]);
+        const h = m.h0[i] + (m.h1[i] - m.h0[i]) * k * k * (3 - 2 * k);
+        const at = this.pointAt(m.pts[i], new THREE.Vector3(), 0.1);
+        const inward = c.clone().sub(at);
+        inward.addScaledVector(at.clone().normalize(), -inward.dot(at.clone().normalize()));
+        if (inward.lengthSq() > 1e-6) inward.normalize();
+        const p = { at, inward, fall: (m.h0[i] - m.h1[i]) / 100 };
+        if (!st[i]) {
+          st[i] = 1;
+          if (p.fall > 0.3) this.hunger.start(p, cam);
+        }
+        if (m.h0[i] >= 0 && h < 0) {
+          st[i] = 2;
+          this.hunger.flood(p, cam);
+        }
+      }
+      return;
+    }
     if (m.spell === SPELL_BRIDGE) {
       // Rising Path (step 48): the surface breaks as each point starts to move; water sheets off the ones from the sea.
       let st = this.riseStarted.get(m.id);

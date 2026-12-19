@@ -11,7 +11,7 @@ import { mixPoses } from './kinRagdoll';
 import type { KinAssets } from './kin';
 import { ALIVE, DEAD, DOWN, DROWNED, FLYING, type Unit } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
-import { SPELL_BOLT, SPELL_BRIDGE, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_WARD, SPELL_WIND } from '../sim/spells';
+import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 import { SPIRIT_SCALE, type PeopleItem, type PeopleView } from './people';
 import { GAITS, clipSeconds, frameAt, spiritClip, type PeopleClip } from './peopleClips';
 import type { SpiritStaffs } from './staff';
@@ -489,7 +489,7 @@ export class CallerView {
       if (this.hidden.has(c.id)) continue;
       const st = c.ust === DEAD ? 'dead' : c.ust === DROWNED ? 'drowned' : c.ust !== ALIVE ? 'down' : 'alive';
       const tribe = this.tribeOf.get(c.id) ?? c.tribe;
-      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : emberCast(c) ? 'cast-ember' : callCast(c) ? 'cast-call' : windCast(c) ? 'cast-wind' : wardCast(c) ? 'cast-ward' : mountainCast(c) ? 'cast-mountain' : quakeCast(c) ? 'cast-quake' : levelCast(c) ? 'cast-level' : riseCast(c) ? 'cast-rise' : feverCast(c) ? 'cast-fever' : c.act?.name ?? null }, tribe);
+      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : emberCast(c) ? 'cast-ember' : callCast(c) ? 'cast-call' : windCast(c) ? 'cast-wind' : wardCast(c) ? 'cast-ward' : mountainCast(c) ? 'cast-mountain' : quakeCast(c) ? 'cast-quake' : levelCast(c) ? 'cast-level' : riseCast(c) ? 'cast-rise' : feverCast(c) ? 'cast-fever' : hungerCast(c) ? 'cast-hunger' : c.act?.name ?? null }, tribe);
       if (clip !== c.pc) {
         c.prev = { clip: c.pc, t: c.ph, hold: c.pHold };
         c.prevW = 1;
@@ -505,7 +505,7 @@ export class CallerView {
       else if (clip === 'punch') { c.ph = Math.min(BOLT_REACH, (c.act ? c.act.t : 1) * (BOLT_REACH / BOLT_CUE)); c.pHold = true; }
       // Sky Spear: the overhead lift, fast: both hands (and the staff) thrust up to the sky and held there.
       // Ember Rain (27c): her own clip, played as the act runs (the slam lands on EMBER_CUE).
-      else if (clip === 'spirit-ember' || clip === 'spirit-call' || clip === 'spirit-wind' || clip === 'spirit-ward' || clip === 'spirit-mountain' || clip === 'spirit-quake' || clip === 'spirit-level' || clip === 'spirit-rise' || clip === 'spirit-fever') { c.ph = c.act ? c.act.t : 9; c.pHold = true; }
+      else if (clip === 'spirit-ember' || clip === 'spirit-call' || clip === 'spirit-wind' || clip === 'spirit-ward' || clip === 'spirit-mountain' || clip === 'spirit-quake' || clip === 'spirit-level' || clip === 'spirit-rise' || clip === 'spirit-fever' || clip === 'spirit-hunger') { c.ph = c.act ? c.act.t : 9; c.pHold = true; }
       else if (clip === 'lift') { c.ph = SPEAR_FROM + Math.min(SPEAR_UP, (c.act ? c.act.t : 1) * SPEAR_RATE); c.pHold = true; }
       else if (clip === 'pray') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = false; }
       else { c.ph = c.idleT; c.pHold = false; }
@@ -537,7 +537,7 @@ export class CallerView {
         const glow = c.ust === DEAD || c.ust === DROWNED || !seen || dist > 90 ? 0 : (0.16 + 0.015 * Math.sin(tt * 2.1)) * (1 + 0.35 * Math.max(0, c.glow - 0.4)) * c.fade;
         staffs.add(held, glow, c.crystal, tribe);
       } else c.crystal.copy(c.feet).addScaledVector(c.dir, 1.9);
-      if ((boltCast(c) || callCast(c) || windCast(c) || mountainCast(c) || feverCast(c)) && !V.palm({ sex: 'woman', feet: c.feet, q, scale: SPIRIT_SCALE, clip: lead, frame: leadF }, 'l', c.palm))
+      if ((boltCast(c) || callCast(c) || windCast(c) || mountainCast(c) || feverCast(c) || hungerCast(c)) && !V.palm({ sex: 'woman', feet: c.feet, q, scale: SPIRIT_SCALE, clip: lead, frame: leadF }, 'l', c.palm))
         c.palm.copy(c.feet).addScaledVector(c.dir, 1.4).addScaledVector(c.head, 0.5);
     }
     staffs.end();
@@ -778,7 +778,7 @@ export class CallerView {
     if (c.act) {
       c.act.t += dt;
       const clip = this.clip[c.act.name];
-      const dur = boltCast(c) ? BOLT_ACT : spearCast(c) ? SPEAR_ACT : emberCast(c) ? EMBER_ACT : callCast(c) ? CALL_ACT : windCast(c) ? WIND_ACT : wardCast(c) ? WARD_ACT : mountainCast(c) ? MOUNTAIN_ACT : quakeCast(c) ? QUAKE_ACT : levelCast(c) ? LEVEL_ACT : riseCast(c) ? RISE_ACT : feverCast(c) ? FEVER_ACT : clip.frames / this.manifest.fps;
+      const dur = boltCast(c) ? BOLT_ACT : spearCast(c) ? SPEAR_ACT : emberCast(c) ? EMBER_ACT : callCast(c) ? CALL_ACT : windCast(c) ? WIND_ACT : wardCast(c) ? WARD_ACT : mountainCast(c) ? MOUNTAIN_ACT : quakeCast(c) ? QUAKE_ACT : levelCast(c) ? LEVEL_ACT : riseCast(c) ? RISE_ACT : feverCast(c) ? FEVER_ACT : hungerCast(c) ? HUNGER_ACT : clip.frames / this.manifest.fps;
       if (!c.act.loop && c.act.t >= dur) { this.crossFrom(c); c.act = null; }
     }
     // Moving cancels an action (but not a fall).
@@ -957,7 +957,7 @@ export class CallerView {
       up.copy(c.dir);
       const near = c.feet.distanceTo(cam) < 120;
       if (a) {
-        const cue = boltCast(c) ? BOLT_CUE : spearCast(c) ? SPEAR_CUE : emberCast(c) ? EMBER_CUE : callCast(c) ? CALL_CUE : windCast(c) ? WIND_CUE : wardCast(c) ? WARD_CUE : mountainCast(c) ? MOUNTAIN_CUE : quakeCast(c) ? QUAKE_CUE : levelCast(c) ? LEVEL_CUE : riseCast(c) ? RISE_CUE : feverCast(c) ? FEVER_CUE : this.clip[a.name].cue ?? 0;
+        const cue = boltCast(c) ? BOLT_CUE : spearCast(c) ? SPEAR_CUE : emberCast(c) ? EMBER_CUE : callCast(c) ? CALL_CUE : windCast(c) ? WIND_CUE : wardCast(c) ? WARD_CUE : mountainCast(c) ? MOUNTAIN_CUE : quakeCast(c) ? QUAKE_CUE : levelCast(c) ? LEVEL_CUE : riseCast(c) ? RISE_CUE : feverCast(c) ? FEVER_CUE : hungerCast(c) ? HUNGER_CUE : this.clip[a.name].cue ?? 0;
         const tc = a.t - cue;
         if (boltCast(c)) {
           // Spirit Bolt: spirit light gathers in her free hand as she reaches out, then a flash leaves it.
@@ -1063,6 +1063,18 @@ export class CallerView {
               for (let k = 0; k < 40; k++) fx.spawn(c.palm.clone(), dirTo.clone().multiplyScalar(8 + Math.random() * 6).add(new THREE.Vector3(rnd(1.5), rnd(1.5), rnd(1.5))), 0.45, 0.03, 0.1, streak.clone(), 2, 0);
             }
           }
+        } else if (hungerCast(c)) {
+          // Sea's Hunger: the bead turns sea blue through the sweep; as she presses down, sea-blue drops fall from her
+          // palm and the land under it starts to give (the bite itself: the rules' morph, hungerFx.ts).
+          const L = SPELL_LOOKS[SPELL_HUNGER];
+          const sea = lookColour(L.beadColour);
+          const on = smooth(0.15, 0.6, a.t), press = smooth(HUNGER_CUE - 0.4, HUNGER_CUE, a.t);
+          glow = 0.4 + lookNum(L, 'beadGlow') * on * (0.6 + 0.4 * press);
+          light = 1 + 2 * on + 4 * press;
+          dist = 5;
+          if (near && press > 0.05 && Math.random() < dt * 24 * press)
+            fx.spawn(c.palm.clone().add(new THREE.Vector3(rnd(0.05), rnd(0.05), rnd(0.05))), up.clone().multiplyScalar(-1.5 - Math.random()), 0.5, 0.025, 0, sea.clone().multiplyScalar(1.6), 0.2, -2);
+          if (!a.fired && tc >= 0) a.fired = true;
         } else if (feverCast(c)) {
           // Wasting Fever: the bead turns a sickly yellow-green; a pinch of sickly dust smoulders in her cupped palm
           // as she draws breath, and blows off it toward the target at the cue (the cloud's flight: feverFx.ts).
@@ -1411,6 +1423,14 @@ const MOUNTAIN_ACT = 2.6;
 const QUAKE_RAISE = 0.6;
 const QUAKE_CUE = 1.4;
 const QUAKE_ACT = 1.9;
+/** Sea's Hunger's cast (step 60): her own clip 'spirit-hunger' (people repo tools/spells/hunger.mjs): the staff swept
+ *  low across from her right to her left, the free hand up to her chest palm down, then pressed slowly down as she
+ *  sinks into her knees (HUNGER_CUE); the rules' land starts to sink as the cast ends (castTicks 14). */
+const HUNGER_CUE = 1.3;
+const HUNGER_ACT = 1.9;
+function hungerCast(c: Caller): boolean {
+  return c.act?.spell === SPELL_HUNGER && (c.act.name === 'cast-big' || c.act.name === 'cast-small');
+}
 /** Wasting Fever's cast (step 59): her own clip 'spirit-fever' (people repo tools/spells/fever.mjs): the free hand up
  *  to her chin, cupped, a slow breath, then she leans in and blows across the palm (FEVER_CUE); the cloud flies on to
  *  land as the rules' cast ends (castTicks). */

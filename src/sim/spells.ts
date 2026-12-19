@@ -93,8 +93,8 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'Raises a walkable path about 5 m wide from her feet to the target, up to 60 m: a smooth ramp up or down between the two, standing just above the water where it crosses the sea, its sides banked into the land. Joins islands; anyone can walk it, enemies too.' },
   { name: 'Level Ground', cost: 80, max: 4, rangeCm: 2500, castTicks: 12, big: false, page: 0, ready: true, icon: 1, mark: '',
     effect: 'The ground 16 m across flows gently to its average height over 4 s, its edge blending into the land: good building land. People, trees and buildings ride with it unharmed (a building tilted on the way takes a little damage). It smooths Earthshake scars too, but never its deep rifts.' },
-  { name: "Sea's Hunger", cost: 350, max: 2, rangeCm: 2500, castTicks: 30, big: true, page: 0, ready: true, icon: 2, mark: '',
-    effect: 'The sea eats a round bite about 10 m across, from the middle out: deep water, a beach at the edge. Buildings on it are wrecked; those standing in it drown.' },
+  { name: "Sea's Hunger", cost: 350, max: 2, rangeCm: 2500, castTicks: 14, big: true, page: 0, ready: true, icon: 2, mark: '',
+    effect: 'The land 20 m across tears at its rim and sinks under the sea over about 4 s, from the middle out: deep water in the middle, a shallow wading rim, a beach at the edge; inland it leaves a lake. Buildings on it sink and are wrecked, trees topple in, and anyone left in the deep water drowns. For good; friend or foe.' },
   { name: 'Fire Mountain', cost: 1000, max: 1, rangeCm: 3000, castTicks: 25, big: true, page: 1, ready: true, icon: 3, mark: '',
     effect: 'The ground heaves up into a volcano 40 m across, throwing off and badly hurting everyone on it and wrecking its buildings. It erupts for 20 s: lava pours down every side, killing anyone it touches and burning what it reaches, and lava bombs crash down far around. It cools to black rock.' },
   { name: 'Earthshake', cost: 400, max: 2, rangeCm: 3000, castTicks: 15, big: true, page: 1, ready: true, icon: 7, mark: '',
@@ -207,7 +207,8 @@ export const LAND = {
    * edge blending out over edgeCm; it rolls out from the middle in waves (each point eachTicks; all done by ticks).
    * Buildings ride with the ground; one whose plot was tilted more than tiltCm on the way takes tiltDmg (hit points; a Hut has 600). */
   level: { radiusCm: 550, edgeCm: 250, ticks: 40, eachTicks: 18, tiltCm: 40, tiltDmg: 90 },
-  hunger: { radiusCm: 1000, coreCm: 400, beachCm: 400, deepCm: -700, rimCm: -120, beachTopCm: 40, ticks: 60, eachTicks: 20 },
+  /** Step 60 (Elliott OK'd the design): sinks over about 4 s, from the middle out. */
+  hunger: { radiusCm: 1000, coreCm: 400, beachCm: 400, deepCm: -700, rimCm: -120, beachTopCm: 40, ticks: 40, eachTicks: 16 },
   /** Step 31: rises in `ticks`; at heaveTick everyone on it is thrown off (throwMin-Max cm, more near the middle) and
    * hurt (heavePct of their health at the foot, twice that in the middle), buildings within ruinCm are wrecked outright and its trees torn out. */
   mountain: { radiusCm: 2000, heightCm: 2100, craterCm: 450, craterDepthCm: 500, ticks: 30, heaveTick: 8, heavePct: 35, throwMinCm: 500, throwMaxCm: 1300, ruinCm: 1800 },
@@ -1597,4 +1598,4 @@ export class Spells {
  * Step 31: the spells in the live game (the player's Spirit console and the rival's book), in the console's order.
  * The rest stay in the table for the Spell Workshop and the tests, but are not offered in a match.
  */
-export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK];
+export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER];

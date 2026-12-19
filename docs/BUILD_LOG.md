@@ -4,6 +4,56 @@ Newest entry at the top.
 
 ---
 
+## Step 60: Sea's Hunger (the Erode spell) with the ghostly preview (2026-12-19)
+
+The coordinator's design, which Elliott approved ("Sounds great"). His ask: if this is Erode, use the spectral preview again so the player can see the result before casting.
+
+**Preview (src/render/landPreview.ts, input/spells.ts).**
+- While aiming, the Level Ground / Rising Path ghost now shows Sea's Hunger too: the sunken land as a pale ghost surface.
+- New: a ghostly blue water sheet at sea level over every cell of today's dry land that will end up under the sea. It is brighter where the land falls deepest, so the new water line is plain before the cast.
+
+**Rules (LAND.hunger; the shape and wrecking already existed from 12a).**
+- Land 20 m across (radius 10 m) sinks: deep water (-7 m) in the middle 8 m, a wading rim, then a beach out to 14 m. Inland it leaves a lake (the lake map is rebuilt when it ends).
+- It now sinks in 4 s (ticks 40, was 6 s), from the middle out.
+- Cast time is 1.4 s (castTicks 14, was 30), so the land goes as her palm presses down.
+- Buildings on it are wrecked and trees topple. Anyone in the deep water drowns, friend or foe; that check already ran every tick.
+- Cost 350, 2 charges, range 25 m. It is the 12th live spell, on key O.
+- The rival (Hard) uses it on a cluster of 3 or more enemy buildings after minute 20, with none of its own near. At first it used it from minute 12 on any 2 buildings, and then Hard no longer crushed Easy by 35 minutes in test/match16b, so it was tuned down.
+
+**Her cast (people repo tools/spells/hunger.mjs, clip spirit-hunger, 1.9 s).**
+- She sweeps the staff low across in front of her, from her right to her left, like a wave drawing back off the sand. Her free hand rises to her chest, palm down.
+- At 1.3 s she sinks into her knees and pushes the palm slowly down toward the ground, and holds.
+- Wrists stay at 61 degrees or less. Her bead turns sea blue, and sea-blue drops fall from her palm as she presses.
+
+**Look (src/render/hungerFx.ts, HUNGER_LOOK).**
+- As it lands, the rim tears: a ring of dust and a sea-blue ring of spirit light sinking into the ground.
+- Each point that starts to fall breaks, and soil and stones tumble in toward the middle.
+- Each point of dry land that drops under the sea throws up foam and spray rushing inward.
+- The new water churns: foam circles the bowl in a whirl that slows over 5 s as the sea settles. A faint sea-blue light sits under it while it sinks.
+
+**Workshop (?spellshop=1&spell=2).** Four targets: enemies by the sea, an enemy Hut, enemy followers inland (a lake), and an enemy village. The land stays changed, so Replay reloads the page.
+
+**Checks.**
+- New test/seasHunger60.test.ts, 3 cases: timings; a Hut wrecked and the enemy in the middle drowned; the preview shape is deep in the middle, never raised, with many points under the sea.
+- spells12a still passes (its own Kin drowns). liveSpells31 now has 12 spells. match16b passes after the rival tuning.
+- Suite: all pass apart from the known 4 ms cloud timing checks (wood under load, tick10a/10b/12a).
+- No browser run this time: the software GPU can't play a cast in reasonable time (see step 59). Elliott checks the look and F3 live.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 30 |
+| Tests | 10 |
+| Shots/perf | 0 |
+| Fixing | 10 (the rival duel) |
+| Total | 60 |
+
+Wasted time: none to speak of.
+
+---
+
 ## Step 59: Wasting Fever, the plague spell, replaces Sinking Mire (2026-12-19)
 
 The coordinator's design, which Elliott approved with one change: "It shouldn't effect your own tribe this time."

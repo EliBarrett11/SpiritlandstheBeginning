@@ -29,7 +29,7 @@ import { GRID_N } from '../sim/planetConstants';
 import { ALIVE, CALLER, DO_PRAY, isWarrior, KIN, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_CAST, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
 import {
   LAND, MAGIC, SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_HAVEN, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE,
-  SPELL_RAPTOR, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
+  SPELL_RAPTOR, SPELL_HUNGER, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
 } from '../sim/spells';
 import { VISION } from '../sim/vision';
 import { BALLOON, VESSEL, type Vessel } from '../sim/vessels';
@@ -65,6 +65,7 @@ export const RIVAL = [
     spells: [
       SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,
       SPELL_EMBERS, SPELL_STAR, SPELL_WARD, SPELL_HAVEN, SPELL_SICK, SPELL_TRANCE, SPELL_RAPTOR, SPELL_HUSH, SPELL_SWIFT, SPELL_MOUNTAIN,
+      SPELL_HUNGER,
     ],
   },
 ] as const;
@@ -382,6 +383,7 @@ export class Rival {
         case SPELL_HUSH: return foeCaller && minutes >= 10 ? 28 : 0;
         case SPELL_SWIFT: return army >= 10 ? 20 : 0;
         case SPELL_MOUNTAIN: return minutes >= 25 ? 46 : 0;
+        case SPELL_HUNGER: return minutes >= 20 ? 20 : 0;
         default: return 0;
       }
     };
@@ -1195,8 +1197,8 @@ export class Rival {
       const ec = armed.find((u) => u.type === CALLER && d2(u.p, c.p) < r2(reach(SPELL_HUSH)));
       if (ec) plans.push({ spell: SPELL_HUSH, at: [ec.p[0], ec.p[1], ec.p[2]], value: 45 });
     }
-    // Buildings: Earthshake, Falling Star, Fire Mountain on the enemy buildings it sees, none of its own near.
-    for (const [s, rCm, min] of [[SPELL_QUAKE, LAND.quake.radiusCm, 2], [SPELL_STAR, LAND.star.rimOutCm, 1], [SPELL_MOUNTAIN, LAND.mountain.radiusCm + 1500, 3]] as const) {
+    // Buildings: Earthshake, Falling Star, Fire Mountain, Sea's Hunger (step 60) on the enemy buildings it sees, none of its own near.
+    for (const [s, rCm, min] of [[SPELL_QUAKE, LAND.quake.radiusCm, 2], [SPELL_HUNGER, LAND.hunger.radiusCm + LAND.hunger.beachCm, 3], [SPELL_STAR, LAND.star.rimOutCm, 1], [SPELL_MOUNTAIN, LAND.mountain.radiusCm + 1500, 3]] as const) {
       if (!have(s)) continue;
       for (const b of this.seenBuildings(c.p, reach(s))) {
         const at = this.bPos(b);

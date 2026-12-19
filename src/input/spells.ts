@@ -240,7 +240,7 @@ export class SpellInput {
     this.previewKey = key;
     this.previewT = now;
     const sh = Spells.shape(gph, H, s, toS(from), aim, 0, (p) => W.units.spells.riftMark[p] === 1);
-    this.ghost.land.show(gph, sh.pts, sh.h1, H);
+    this.ghost.land.show(gph, sh.pts, sh.h1, H, 1, s === SPELL_HUNGER);
   }
 
   /** Per frame: the bar, mana in the top bar, and the ghost. */
@@ -279,7 +279,7 @@ export class SpellInput {
     this.ghost.begin();
     const s = this.aiming;
     // Step 47: the land as the spell will leave it (a ghostly surface), worked out again when the aim moves.
-    if (s === SPELL_LEVEL || s === SPELL_BRIDGE) this.landPreview(s, me.p, at, now);
+    if (s === SPELL_LEVEL || s === SPELL_BRIDGE || s === SPELL_HUNGER) this.landPreview(s, me.p, at, now);
     else this.ghost.land.hide();
     if (s === SPELL_BRIDGE) {
       // From where she will stand: at the edge of her reach if the target is beyond it she walks closer first.
