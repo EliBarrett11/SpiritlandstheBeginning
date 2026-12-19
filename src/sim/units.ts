@@ -654,6 +654,8 @@ export interface Unit {
   fearT: number;
   /** Step 27b: the tick an Ember Rain's fire on this person goes out (0: none); it burns till then. */
   burnT: number;
+  /** Step 50 (Elliott): thrown by her own spell (a Spiritcaller): the landing and the fall hurt, but never kill. */
+  ownThrow: boolean;
   /** Step 28: Call of Kin: the tick this Wanderer, kneeling, joins village callV (0: not called). */
   callT: number;
   callV: number;
@@ -1382,10 +1384,12 @@ export class Units {
       for (const u of this.peopleNear(b.to, R)) {
         const d = isqrt(dist2(u.p, b.to));
         const f = 1000 - Math.trunc((d * 600) / R); // 1000 at the middle, 400 at the edge
-        this.hurtUnit(u, Math.trunc((M.dmg * f) / 1000), caster && caster.state === ALIVE ? caster : null, b.to);
+        const own = u.id === b.caster;
+        if (!own) this.hurtUnit(u, Math.trunc((M.dmg * f) / 1000), caster && caster.state === ALIVE ? caster : null, b.to);
         // The weak fly far, the strong a little: the throw scales with a Kin's health over theirs.
         const thrown = Math.trunc((M.throwCm * f * COMBAT.hp[0]) / (1000 * this.hpMax(u)));
         if (u.state === ALIVE || u.state === DOWN) this.knock(u, b.to, unitsFromCm(thrown));
+        this.markOwn(u, own);
       }
       for (const bd of this.buildingsNear(b.to, R + unitsFromCm(200))) this.hurtBuilding(bd, M.buildingDmg);
     }
@@ -1397,7 +1401,7 @@ export class Units {
       }
       if ((T - s.t0) % MAGIC.swarm.every !== 0) continue;
       for (const u of this.peopleNear(s.at, unitsFromCm(MAGIC.swarm.radiusCm))) {
-        this.hurtUnit(u, MAGIC.swarm.dmg, null, s.at);
+        if (!this.isCasterOf(u, s.village)) this.hurtUnit(u, MAGIC.swarm.dmg, null, s.at);
         if (u.state === ALIVE && u.type === KIN && u.role === ROLE_KIN && !(u.order === ORDER_ACT && u.act === DO_FLEE) && u.order !== ORDER_ATTACK) this.flee(u, s.at);
       }
     }
@@ -1469,6 +1473,8 @@ export class Units {
         u.stateT = M.flyTicks;
         u.throwDmg = Math.trunc((throwCm * M.landDmgPerM) / 100);
         if (u.vessel === 0 && u.type === CALLER) u.throwDmg = Math.trunc(u.throwDmg / 2);
+        // Step 50 (Elliott): her own Whirlwind carries her up and the fall hurts, but it never kills her.
+        this.markOwn(u, this.isCasterOf(u, w.village));
       } else if (u.state === ALIVE && u.wardT <= T) {
         // Drawn in (a Spirit Ward holds its people where they stand).
         const to = scaleTo(tangent([w.p[0] - u.p[0], w.p[1] - u.p[1], w.p[2] - u.p[2]], u.p), pullStep);
@@ -1664,6 +1670,11 @@ export class Units {
     return u.type === CALLER && u.village === village;
   }
 
+  /** Step 50 (Elliott): a Spiritcaller thrown by her own spell: her landing and fall can hurt but never kill her. */
+  private markOwn(u: Unit, own: boolean): void {
+    if (own && u.state === FLYING) u.ownThrow = true;
+  }
+
   /** Wall of Earth: people within r of the wall's line are pushed off to the side they stand on (dist away). */
   private shoveOff(a: readonly number[], b: readonly number[], r: number, dist: number): void {
     const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -1707,14 +1718,17 @@ export class Units {
     const M = LAND.mountain;
     const R = unitsFromCm(M.radiusCm);
     for (const u of this.list) {
-      if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || this.isCasterOf(u, village)) continue;
+      if ((u.state !== ALIVE && u.state !== DOWN) || u.inside) continue;
+      const own = this.isCasterOf(u, village);
       const d2v = dist2(u.p, at);
       if (d2v >= R * R) continue;
       const d = isqrt(d2v);
       const near = R - d; // 0 at the foot, R at the middle
       // Badly hurt: from heavePct of its health at the foot to twice that in the middle (a Kin can die near the top).
-      this.hurtUnit(u, Math.trunc((this.hpMax(u) * (M.heavePct + Math.trunc((M.heavePct * near) / R))) / 100), null, at);
+      // Step 50: she is thrown by her own mountain, never hurt by it.
+      if (!own) this.hurtUnit(u, Math.trunc((this.hpMax(u) * (M.heavePct + Math.trunc((M.heavePct * near) / R))) / 100), null, at);
       if (u.state === ALIVE || u.state === DOWN) this.knock(u, d < unitsFromCm(30) ? [at[0] + 1, at[1], at[2]] : at, unitsFromCm(M.throwMinCm) + Math.trunc((unitsFromCm(M.throwMaxCm - M.throwMinCm) * near) / R));
+      this.markOwn(u, own);
     }
     const ruin = unitsFromCm(M.ruinCm);
     for (const b of this.buildings.list) {
@@ -1740,9 +1754,11 @@ export class Units {
     const LV = LAND.lava;
     const r = unitsFromCm(LV.bombHitCm);
     for (const u of this.list) {
-      if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || this.isCasterOf(u, village) || dist2(u.p, at) > r * r) continue;
-      this.hurtUnit(u, LV.bombDmg, null, at);
+      if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || dist2(u.p, at) > r * r) continue;
+      const own = this.isCasterOf(u, village);
+      if (!own) this.hurtUnit(u, LV.bombDmg, null, at);
       if (u.state === ALIVE || u.state === DOWN) this.knock(u, at, unitsFromCm(LV.bombKnockCm));
+      this.markOwn(u, own);
     }
     const fr = unitsFromCm(LV.bombFireCm);
     for (const b of this.buildings.list) {
@@ -1971,9 +1987,11 @@ export class Units {
     const E = LAND.embers;
     const r = unitsFromCm(E.hitCm);
     for (const u of this.list) {
-      if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || this.isCasterOf(u, v) || dist2(u.p, at) > r * r) continue;
-      this.hurtUnit(u, E.dmg, null, at);
+      if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || dist2(u.p, at) > r * r) continue;
+      const own = this.isCasterOf(u, v);
+      if (!own) this.hurtUnit(u, E.dmg, null, at);
       if (u.state === ALIVE || u.state === DOWN) this.knock(u, at, unitsFromCm(E.knockCm));
+      this.markOwn(u, own);
     }
     for (const b of this.buildings.list) {
       if (!this.hittable(b)) continue;
@@ -2700,7 +2718,7 @@ export class Units {
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
       chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, douse: 0,
       flyN: UNIT_RULES.flyTicks, downN: UNIT_RULES.downTicks, knock: 0, fallCm: 0, throwDmg: 0, deathBack: false, fightAt: [0, 0, 0],
-      feverT: 0, swiftT: 0, veilT: 0, wardT: 0, sickT: 0, fearT: 0, burnT: 0, callT: 0, callV: 0, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
+      feverT: 0, swiftT: 0, veilT: 0, wardT: 0, sickT: 0, fearT: 0, burnT: 0, ownThrow: false, callT: 0, callV: 0, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
       vessel: 0, vSeat: -1, board: 0, craft: 0, craftT: 0,
     };
     this.list.push(u);
@@ -5448,7 +5466,8 @@ export class Units {
     fall.sort((a, b) => a - b);
     for (const t of fall) this.uprootTree(t, at, false);
     for (const u of this.list) {
-      if (u.state !== ALIVE || u.inside || this.isCasterOf(u, village) || dist2(u.p, at) >= r * r) continue;
+      // Step 50 (Elliott): her own quake throws her down too (it never hurts her).
+      if (u.state !== ALIVE || u.inside || dist2(u.p, at) >= r * r) continue;
       this.clearWork(u, true);
       this.leaveLife(u);
       this.stopAct(u);
@@ -5588,18 +5607,21 @@ export class Units {
         if (--u.stateT > 0) continue;
         // Landed.
         // Step 29: flung by a Whirlwind: the landing hurts (not in deep water: that drowns).
+        // Step 50 (Elliott): a Spiritcaller thrown by her own spell is hurt by the landing but left with 1 at least.
+        const floor = u.ownThrow ? Math.min(u.hp, 1) : -Infinity;
         if (u.throwDmg && !this.deep(u.p, u.point) && !u.killed) {
-          u.hp -= u.throwDmg;
+          u.hp = Math.max(floor, u.hp - u.throwDmg);
           u.hurt = this.tickNo;
           if (u.hp <= 0) u.killed = true;
         }
         u.throwDmg = 0;
         // Step 11a: off a cliff, a drop of over 4 m hurts (10 a metre).
         if (!this.deep(u.p, u.point) && !u.killed && u.fallCm > COMBAT.fallCm) {
-          u.hp -= Math.trunc((u.fallCm * COMBAT.fallPerM) / 100);
+          u.hp = Math.max(floor, u.hp - Math.trunc((u.fallCm * COMBAT.fallPerM) / 100));
           u.hurt = this.tickNo;
           if (u.hp <= 0) u.killed = true;
         }
+        u.ownThrow = false;
         if (this.deep(u.p, u.point) && !(u.floatT > this.tickNo)) this.drown(u);
         else if (u.killed) {
           u.state = DEAD;
@@ -7632,6 +7654,7 @@ export class Units {
     u.speed = 0;
     u.walking = false;
     u.state = FLYING;
+    u.ownThrow = false;
     const rolls = dist >= unitsFromCm(COMBAT.twoRollsCm) ? 2 : 1;
     u.knock = rolls;
     u.flyN = COMBAT.knockFly + (rolls - 1) * COMBAT.rollExtra;
@@ -8274,7 +8297,8 @@ export class Units {
       for (const u of this.list) {
         if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || u.vessel || u.onTower || u.phantomT) continue;
         const pt = u.point;
-        if (pt >= 0 && LA.vol[pt] > 0 && LA.heat[pt] > 0) {
+        // Step 50 (Elliott): a Spiritcaller walks through her own lava unharmed.
+        if (pt >= 0 && LA.vol[pt] > 0 && LA.heat[pt] > 0 && !this.isCasterOf(u, LA.own[pt] - 1)) {
           u.burnT = T + 30;
           this.kill(u, false);
         }
@@ -8456,7 +8480,7 @@ export class Units {
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
       mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
       mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.douse); mix(u.knock); mix(u.fallCm); mix(u.throwDmg); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
-      mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.wardT); mix(u.sickT); mix(u.fearT); mix(u.burnT); mix(u.callT); mix(u.callV); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
+      mix(u.ownThrow ? 1 : 0); mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.wardT); mix(u.sickT); mix(u.fearT); mix(u.burnT); mix(u.callT); mix(u.callV); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
       mix(u.vessel); mix(u.vSeat); mix(u.board); mix(u.craft); mix(u.craftT);
       mix(u.nerve); mix(u.routed ? 1 : 0); mix(u.hitT); mix(u.hitKind); mix(u.hitBy); mix(u.atSide);
     }

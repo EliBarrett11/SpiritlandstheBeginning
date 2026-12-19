@@ -27,8 +27,9 @@
  */
 import { LIVE_SPELLS, SPELLS, type TribeMagic } from '../sim/spells';
 
-export const SPELL_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP'] as const;
-const KEY_LABEL = ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'];
+/** Step 50 (Elliott): the spells sit on the number row 1-0, a hotbar beside WASD (they were Q to P). */
+export const SPELL_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'] as const;
+const KEY_LABEL = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 const NS = 'http://www.w3.org/2000/svg';
 
 /** Each live spell's glyph (40 x 40, stroked) and its paint. */

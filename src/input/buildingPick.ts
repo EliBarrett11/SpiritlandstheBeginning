@@ -22,13 +22,14 @@ export const PICK_BOXES: Readonly<Record<number, PickBox>> = {
   [CIRCLE]: { cx: 0, cz: 0, hx: 4.2 + M, hz: 4.2 + M, y0: -0.5, y1: 2.2 + M },
   [WOODPILE]: { cx: 0, cz: 0, hx: 2.0 + M, hz: 2.0 + M, y0: -0.5, y1: 1.8 + M },
   // Shieldbearer: the gabled hall, its roof x -4.1..2.2, z -4.45..4.15 (porch), the crossed rafter ends to 5.4 m.
-  [LODGE_SHIELD]: { cx: -0.95, cz: -0.15, hx: 3.15 + M, hz: 4.3 + M, y0: -0.5, y1: 5.4 + M },
+  // Step 50: the three big lodges drawn 4/3 wider and taller above the door; the Shade at a small Hut's size (0.66).
+  [LODGE_SHIELD]: { cx: -1.27, cz: -0.2, hx: 4.2 + M, hz: 5.73 + M, y0: -0.5, y1: 6.5 + M },
   // Emberthrower: the round house (3 m) and its tall chimney (to about 6 m).
-  [LODGE_EMBER]: { cx: -0.45, cz: -0.2, hx: 3.3 + M, hz: 3.3 + M, y0: -0.5, y1: 6.0 + M },
+  [LODGE_EMBER]: { cx: -0.6, cz: -0.27, hx: 4.4 + M, hz: 4.4 + M, y0: -0.5, y1: 7.3 + M },
   // Truthsinger: the dome (3.05 m, 4.65 m high) and its ring of poles (4.05 m).
-  [LODGE_TRUTH]: { cx: 0, cz: -0.35, hx: 4.1 + M, hz: 4.1 + M, y0: -0.5, y1: 4.8 + M },
+  [LODGE_TRUTH]: { cx: 0, cz: -0.47, hx: 5.47 + M, hz: 5.47 + M, y0: -0.5, y1: 5.7 + M },
   // Shade: the half-sunken pit-house, a low mound with the ramp in front (about 2 m above the ground).
-  [LODGE_SHADE]: { cx: 0, cz: -0.2, hx: 3.0 + M, hz: 3.0 + M, y0: -1.2, y1: 2.2 + M },
+  [LODGE_SHADE]: { cx: 0, cz: -0.13, hx: 2.0 + M, hz: 2.0 + M, y0: -1.2, y1: 2.2 + M },
   // Step 14d: the Watch Tower, legs spread 1.75 m at the foot, the ladder out to 2.5 m in front, the banner to 8 m.
   [TOWER]: { cx: 0, cz: 0.4, hx: 2.0 + M, hz: 2.2 + M, y0: -0.5, y1: 7.0 + M },
 };

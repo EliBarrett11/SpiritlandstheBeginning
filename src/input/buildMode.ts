@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
-import { BALLOON_HUT, CIRCLE, DOCK, HEALTH_FULL, HUT, isKinBuilt, isLodge, isYard, LODGE_SHIELD, PROGRESS_FULL, STAGE_STARTS, TOWER, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
+import { BALLOON_HUT, CIRCLE, DOCK, HEALTH_FULL, HUT, isKinBuilt, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STAGE_STARTS, TOWER, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
 import { VESSEL } from '../sim/vessels';
 import { BUILD, WAR } from '../sim/economy';
 import { queueMaxOf } from '../sim/lodgeLine';
@@ -271,7 +271,7 @@ export class BuildInput {
       if (!mine(b)) continue;
       const { dir } = hutFrame(b);
       const d = (dir[0] * r - p.x) ** 2 + (dir[1] * r - p.y) ** 2 + (dir[2] * r - p.z) ** 2;
-      if (d < bd && d < (isLodge(b.type) ? 4.5 * 4.5 : 3.5 * 3.5)) {
+      if (d < bd && d < (isLodge(b.type) && b.type !== LODGE_SHADE ? 6 * 6 : 3.5 * 3.5)) {
         bd = d;
         best = b;
       }

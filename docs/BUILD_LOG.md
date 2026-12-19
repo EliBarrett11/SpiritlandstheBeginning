@@ -4,6 +4,49 @@ Newest entry at the top.
 
 ---
 
+## Step 50: four list items: own-spell immunity, longer Ember Rain, WASD keys, bigger lodges (2026-12-19)
+
+Elliott's answers, item by item (all in this step):
+
+**1. A Spiritcaller is immune to her own spells (src/sim/units.ts, src/sim/spells.ts).**
+- She takes no damage from her own Spirit Bolt, Fire Mountain heave and lava bombs, Ember Rain stones and burning, or Earthshake.
+- She can walk in her own lava: lava now remembers whose mountain it came from (LavaField.own, in the checksum).
+- Her own spells still move her: the heave and bombs throw her, the stones knock her over, and her own Earthshake throws her down (that used to skip her).
+- A throw or fall caused by her own spell (Unit.ownThrow, set by markOwn) still hurts on landing, but always leaves her at least 1 health. Whirlwind included.
+- This applies to every Spiritcaller, the rivals' too. Her own people are still hurt (friendly fire).
+
+**2. Ember Rain lasts 9 s (LAND.embers.lastTicks 60 to 90).** Same rate each second, so about 50% more damage in all. The spell card text says 9 s.
+
+**3. Keys (option A).**
+- WASD and the arrows always move the camera, and Q/E always turn it (orders no longer take them).
+- Spells are on the number row 1-0 (SPELL_KEYS, slab labels).
+- Control groups: Ctrl/Alt+1-9 selects (twice flies to it), Ctrl/Alt+Shift+1-9 saves. Shift+1-9 "add to group" is gone.
+- Orders: Stop H, Attack-move G, Stand ground Z, Village life L (L still lands a vessel when people aboard are selected), Guard T (T on a selected lodge still trains), Pray P. The HUD button letters match.
+- The old dev clock keys (T, Y, L, [ ]) now wait behind the debug key `.
+
+**4. Bigger training lodges.**
+- The Shieldbearer, Emberthrower and Truthsinger lodges stand on 4 x 4 cells (was 3 x 3).
+- They are drawn 4/3 wider, and everything above 2.1 m stretches 4/3 taller. This happens in the kit shader (iT.w packs the stretch) and in the CPU fire and smoke positions (stretchY). Doors stay one person tall.
+- Wood cost is the same. Door offsets, pick boxes, worn ground and click radius are all scaled to match.
+- The Shade's pit-house is excluded: it now sits on a small Hut's plot, drawn at 0.66 (the size of a small Hut). It is dug at its middle point and the one behind it, with a half-dug ramp point in front.
+- The Balloon Hut is unchanged.
+
+**Tests.**
+- New: test/ownSpells50.test.ts.
+- Updated: emberRain (9 s), lodges10a (Shade dig on a Hut plot, 4 x 4 placement), buildingPick (ground 13 m off), lodgeLine13aFix (picks straight and diagonal spots explicitly).
+- match16b: the seed-5 balloon raid now counts buildings lost OR 10+ killed. The lodge door change flipped that seed from a burnt building to 14 dead, and duels flip on any small change.
+- Full npm test: 79 files, 488 tests; all pass (the last run had only match16b failing, now fixed and re-run).
+
+**Checks.** Building viewer shots (software GPU, no errors): the Shieldbearer lodge, the Shade lodge and the small Hut.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|---|
+| | 15 | 35 | 10 | 5 | 10 | 75 |
+
+Wasted time: the H and G keys were already Village life and Guard, so those moved to L and T.
+
+---
+
 ## Step 49: combat feedback: Shieldbearers stand firm, dizzy stars, new fireballs (2026-12-19)
 
 Elliott's feedback on the combat clip.

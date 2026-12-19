@@ -151,7 +151,8 @@ export class OrderInput {
       this.treeTop.set([p.x + up.x, p.y + up.y, p.z + up.z], k * 3);
     }
     // S (Stop) with your units selected; step 10b: A (Attack-move) and D (Stand ground) with warriors selected.
-    cam.keyTaken = (code) => !this.debug && ((code === 'KeyS' && this.own().length > 0) || ((code === 'KeyA' || code === 'KeyD') && this.warriors().length > 0));
+    // Step 50 (Elliott): WASD (and the arrows) always move the camera, Q/E always turn it; no order takes them.
+    cam.keyTaken = () => false;
     window.addEventListener('pointermove', (e) => {
       this.pointer.x = e.clientX;
       this.pointer.y = e.clientY;
@@ -723,12 +724,27 @@ export class OrderInput {
       }
     }
     const dm = /^Digit([1-9])$/.exec(e.code);
-    if (dm && (e.ctrlKey || e.altKey)) {
-      // Ctrl+1-9: this selection becomes group n. In a window Chrome keeps Ctrl+1-9 for its tabs (only full screen,
-      // with the keyboard locked, hands them to the page), so Alt+1-9 does the same (step 9b).
+    if (dm && (e.ctrlKey || e.altKey) && e.shiftKey) {
+      // Step 50 (Elliott; the plain digits are the spells now): Ctrl+Shift+1-9 makes this selection group n. In a
+      // window Chrome keeps Ctrl+1-9 for its tabs (only full screen, with the keyboard locked, hands them to the
+      // page), so Alt+Shift+1-9 does the same (step 9b).
       e.preventDefault();
       this.groups[Number(dm[1])] = this.own();
       this.groupSet = { n: Number(dm[1]), how: e.ctrlKey ? 'ctrl' : 'alt', t: performance.now() };
+      return;
+    }
+    if (dm && (e.ctrlKey || e.altKey) && !e.repeat) {
+      // Step 50: Ctrl+1-9 (Alt+1-9 in a window) selects group n; twice quickly flies the camera to it.
+      e.preventDefault();
+      const n = Number(dm[1]);
+      const g = (this.groups[n] ?? []).filter((id) => this.world.units.list.some((u) => u.id === id && u.state === ALIVE));
+      if (!g.length) return;
+      this.kin.selected.clear();
+      for (const id of g) this.kin.selected.add(id);
+      const now = performance.now();
+      if (this.lastGroup.n === n && now - this.lastGroup.t < 450) this.centreOn(g);
+      this.lastGroup = { n, t: now };
+      this.mode = null;
       return;
     }
     // Step 11a, debug: F7 controls the rival tribe instead of yours (and back); F8 gives the rival a test army next to
@@ -744,32 +760,11 @@ export class OrderInput {
       return;
     }
     if (this.debug) return; // the old debug keys (in main) use the digits, C, H, S...
-    if (dm && e.shiftKey && !e.altKey && !e.ctrlKey && !e.repeat) {
-      // Step 17d: Shift+1-9 adds this selection to group n.
-      const n = Number(dm[1]);
-      const g = new Set(this.groups[n] ?? []);
-      for (const id of this.own()) g.add(id);
-      this.groups[n] = [...g];
-      this.say(`Added to group ${n} (${this.groups[n].length})`);
-      return;
-    }
-    if (dm && !e.shiftKey && !e.altKey && !e.repeat) {
-      const n = Number(dm[1]);
-      const g = (this.groups[n] ?? []).filter((id) => this.world.units.list.some((u) => u.id === id && u.state === ALIVE));
-      if (!g.length) return;
-      this.kin.selected.clear();
-      for (const id of g) this.kin.selected.add(id);
-      const now = performance.now();
-      if (this.lastGroup.n === n && now - this.lastGroup.t < 450) this.centreOn(g);
-      this.lastGroup = { n, t: now };
-      this.mode = null;
-      return;
-    }
     if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || !this.own().length) return;
-    if (e.code === 'KeyS') this.stop();
-    else if (e.code === 'KeyH') this.life();
-    // (Step 48: with her selected, P aims Rising Path, the 10th spell.)
-    else if (e.code === 'KeyP' && !this.own().some((id) => this.world.units.byId(id)?.type === CALLER)) this.pray();
+    // Step 50 (Elliott): H stop, G attack-move, Z hold (WASD is the camera); village life moved to L, guard to T.
+    if (e.code === 'KeyH') this.stop();
+    else if (e.code === 'KeyL') this.life();
+    else if (e.code === 'KeyP') this.pray();
     else if (e.code === 'KeyM') this.setMode('move');
     else if (e.code === 'KeyC') this.setMode('chop');
     // Step 11a: R Repair (Kin), K Chant (Truthsingers), B Set fire (only Shades selected).
@@ -779,9 +774,9 @@ export class OrderInput {
     // Step 10b: the warriors' orders.
     else if (this.warriors().length) {
       if (e.code === 'KeyF') this.setMode('attack');
-      else if (e.code === 'KeyA') this.setMode('amove');
-      else if (e.code === 'KeyG') this.setMode('guard');
-      else if (e.code === 'KeyD') this.hold();
+      else if (e.code === 'KeyG') this.setMode('amove');
+      else if (e.code === 'KeyT') this.setMode('guard');
+      else if (e.code === 'KeyZ') this.hold();
       else if (e.code === 'KeyV') this.disguise(e.shiftKey);
       else if (e.code === 'KeyN') this.sneak();
     }

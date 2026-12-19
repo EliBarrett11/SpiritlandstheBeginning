@@ -106,10 +106,10 @@ const BUTTONS: [Exclude<keyof HudHandlers, 'lodge' | 'narrow' | 'pick' | 'army'>
   ['move', 'Move', 'M', ICON_MOVE, 'Move: then click the ground (or right-click it). Shift queues the order. Warriors end in a block, shields in front.'],
   ['chop', 'Chop', 'C', ICON_CHOP, 'Chop: then click a tree (or right-click it). They carry the logs to the woodpile.'],
   ['attack', 'Attack', 'F', ICON_ATTACK, 'Attack: then click an enemy, an enemy building or a dummy (or right-click it). Each strikes in its own way, at its own reach; Kin fight with their fists.'],
-  ['amove', 'Attack-move', 'A', ICON_AMOVE, 'Attack-move: then click the ground. They march there and strike whatever they meet on the way.'],
-  ['stop', 'Stop', 'S', ICON_STOP, 'Stop: they stand where they are and forget their orders.'],
-  ['guard', 'Guard', 'G', ICON_GUARD, 'Guard: then click a spot. They stay within 8 m of it, strike what comes near, and return.'],
-  ['hold', 'Stand ground', 'D', ICON_HOLD, 'Stand ground: they never take a step by themselves, and strike only what is in reach.'],
+  ['amove', 'Attack-move', 'G', ICON_AMOVE, 'Attack-move: then click the ground. They march there and strike whatever they meet on the way.'],
+  ['stop', 'Stop', 'H', ICON_STOP, 'Stop: they stand where they are and forget their orders.'],
+  ['guard', 'Guard', 'T', ICON_GUARD, 'Guard: then click a spot. They stay within 8 m of it, strike what comes near, and return.'],
+  ['hold', 'Stand ground', 'Z', ICON_HOLD, 'Stand ground: they never take a step by themselves, and strike only what is in reach.'],
   ['disguise', 'Disguise', 'V', ICON_DISGUISE, "Disguise: Shades put on another tribe's look (each press the next tribe, then their own again). Shift+V takes it off."],
   ['sneak', 'Sneak', 'N', ICON_SNEAK, 'Sneak: Shades go slowly, bent low (1.8 m/s). Press again to walk.'],
   ['repair', 'Repair', 'R', ICON_BUILD, 'Repair: then click one of your buildings. A burning one: they beat the fire out (two put it out), then mend it with wood (1 log a 100 health).'],
@@ -117,7 +117,7 @@ const BUTTONS: [Exclude<keyof HudHandlers, 'lodge' | 'narrow' | 'pick' | 'army'>
   ['chant', 'Chant', 'K', ICON_SINGER, 'Chant: Truthsingers sing where they stand. Enemies within 7 m sit and listen, and join you after 8 s (Kin) or 14 s (warriors). Hurting or moving the singer breaks it.'],
   ['pray', 'Pray', 'P', ICON_PRAY, 'Pray: they kneel at the Spirit Circle until given another order. Each praying Kin adds 0.3 mana a second.'],
   ['land', 'Land / get out', 'L', ICON_LAND, 'Land / get out: a balloon comes down and everyone in it steps out; a canoe at the shore lets everyone out. (Right-click land with a canoe selected: it goes ashore and they walk there.)'],
-  ['life', 'Village life', 'H', ICON_LIFE, 'Village life: they go home to the village (a carried log is put down).'],
+  ['life', 'Village life', 'L', ICON_LIFE, 'Village life: they go home to the village (a carried log is put down).'],
 ];
 /** Step 10b: which buttons need Kin, warriors or Shades in the selection. */
 const NEEDS: Record<string, 'kin' | 'war' | 'shade' | 'singer' | 'aboard'> = { land: 'aboard', chop: 'kin', life: 'kin', pray: 'kin', repair: 'kin', amove: 'war', guard: 'war', hold: 'war', disguise: 'shade', sneak: 'shade', setFire: 'shade', chant: 'singer' };

@@ -121,7 +121,8 @@ export function hutSites(world: World): Float32Array {
       : b.type === TOWER ? [2.9, 2.9]
       // Step 16a: the Dock's worn ground is its shed half only (the pier stands in the water); the Balloon Hut's fills its plot.
       : b.type === DOCK ? [3.0, 2.8] : b.type === BALLOON_HUT ? [4.2, 4.2]
-      : b.type === LODGE_SHIELD ? [4.6, 4.6] : b.type === LODGE_EMBER || b.type === LODGE_TRUTH ? [4.4, 4.4] : b.type === LODGE_SHADE ? [3.6, 3.6]
+            // Step 50: the big lodges' plots are 4 x 4 cells now; the Shade's a small Hut's.
+      : b.type === LODGE_SHIELD ? [6.1, 6.1] : b.type === LODGE_EMBER || b.type === LODGE_TRUTH ? [5.9, 5.9] : b.type === LODGE_SHADE ? [2.6, 3.4]
       : large ? [3.2, 6.2] : [3.0, 5.6];
     const strength = b.type === LODGE_SHADE ? 0.15 : 1;
     out.set([dir[0], dir[1], dir[2], fwd[0], fwd[1], fwd[2], hw, hl, (b.id * 0.6180339) % 1, strength], k * SITE_STRIDE);

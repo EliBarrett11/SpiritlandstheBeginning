@@ -1,5 +1,5 @@
 import type { World } from '../sim';
-import { FACING_DIRS, HEALTH_FULL, PROGRESS_FULL, type Building } from '../sim/buildings';
+import { FACING_DIRS, HEALTH_FULL, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, PROGRESS_FULL, type Building } from '../sim/buildings';
 import { rng } from './hutKit';
 import { cubeToDir } from './terrainMath';
 
@@ -54,7 +54,7 @@ export function hutScale(b: Pick<Building, 'face' | 'cx16' | 'cy16' | 'facing' |
  * ways (round lodges stay round) to the plot's narrower half-width, clamped like a Hut's.
  */
 export const LODGE_HALF = 4.5;
-export function lodgeScale(b: Pick<Building, 'face' | 'cx16' | 'cy16' | 'facing' | 'cells'>, radius: number): number[] {
+export function lodgeScale(b: Pick<Building, 'face' | 'cx16' | 'cy16' | 'facing' | 'cells'> & { type?: number }, radius: number): number[] {
   const fr = hutFrame(b);
   const u = fr.dir, z = fr.fwd;
   const x = [u[1] * z[2] - u[2] * z[1], u[2] * z[0] - u[0] * z[2], u[0] * z[1] - u[1] * z[0]];
@@ -69,8 +69,23 @@ export function lodgeScale(b: Pick<Building, 'face' | 'cx16' | 'cy16' | 'facing'
     }
   // A diagonal plot is a square turned 45 degrees: its inscribed square is the half-diagonal / sqrt 2.
   const half = (b.facing & 1) === 1 ? Math.min(hx, hz) * 0.7071 : Math.min(hx, hz);
-  const k = Math.min(1.2, Math.max(0.75, half / LODGE_HALF));
-  return [k, k];
+  // Step 50 (Elliott): the big lodges fill their 4 x 4-cell plots (k up to 4/3) and grow taller above the door (the
+  // third value: the height stretch over LODGE_DOOR_TOP; the door stays one person tall). The Shade's pit-house is
+  // drawn the size of a small Hut, on a small Hut's plot.
+  if (b.type === LODGE_SHADE) return (b.facing & 1) === 1 ? [0.6, 0.6, 1] : [0.66, 0.66, 1];
+  if (b.type === undefined || b.type < LODGE_SHIELD || b.type > LODGE_TRUTH) {
+    const k0 = Math.min(1.2, Math.max(0.75, half / LODGE_HALF));
+    return [k0, k0];
+  }
+  const k = Math.min(1.34, Math.max(0.75, half / LODGE_HALF));
+  return [k, k, Math.max(1, k)];
+}
+
+/** Step 50: lodge parts above this height (m, local) are stretched up by the plot's height stretch (scale[2]). */
+export const LODGE_DOOR_TOP = 2.1;
+/** A local height after the lodge's height stretch (k = scale[2], 1 for everything else). */
+export function stretchY(y: number, k = 1): number {
+  return y <= LODGE_DOOR_TOP ? y : LODGE_DOOR_TOP + (y - LODGE_DOOR_TOP) * k;
 }
 
 /** A local kit point (x, y, z) of a building on its plot, to world (planet centre at the origin). */
@@ -79,7 +94,7 @@ export function hutToWorld(frame: { dir: number[]; fwd: number[] }, levelM: numb
   const x = [u[1] * z[2] - u[2] * z[1], u[2] * z[0] - u[0] * z[2], u[0] * z[1] - u[1] * z[0]];
   const px = p[0] * scale[0], pz = p[2] * scale[1];
   // The plan bends with the planet: the plot is level on the sphere, not on a flat plane (9 cm drop 6 m out).
-  const h = radius + levelM + p[1] - (px * px + pz * pz) / (2 * radius);
+  const h = radius + levelM + stretchY(p[1], scale[2] ?? 1) - (px * px + pz * pz) / (2 * radius);
   return [0, 1, 2].map((k) => u[k] * h + x[k] * px + z[k] * pz);
 }
 

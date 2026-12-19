@@ -42,7 +42,7 @@ export class SettingsMenu {
     const fs = document.createElement('button');
     fs.className = 'hud-btn';
     fs.innerHTML = '<span class="hud-label">Full screen</span><kbd>F11</kbd>';
-    fs.dataset.tip = 'Full screen holds the keyboard: Ctrl+1-9 reach the game. In a window, use Alt+1-9.';
+    fs.dataset.tip = 'Full screen holds the keyboard: Ctrl+1-9 (groups) reach the game. In a window, use Alt+1-9.';
     fs.addEventListener('click', () => h.fullscreen());
     const close = document.createElement('button');
     close.className = 'hud-btn';

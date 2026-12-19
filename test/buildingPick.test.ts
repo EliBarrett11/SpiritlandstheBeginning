@@ -56,7 +56,7 @@ const item = (id: number, type: number, at: number[] = [0, 0], progress = PROGRE
 
 describe('13a-fix: picking buildings by the camera ray', () => {
   for (const [type, roof] of ROOFS)
-    it(`lodge ${type}: its roof picks it from tilt 50 and 66, closest and mid zoom, all sides; the ground 10 m off does not`, () => {
+    it(`lodge ${type}: its roof picks it from tilt 50 and 66, closest and mid zoom, all sides; the ground 13 m off does not`, () => {
       const items = [item(1, type)];
       for (const tilt of [50, 66])
         for (const alt of [10, 40])
@@ -69,8 +69,8 @@ describe('13a-fix: picking buildings by the camera ray', () => {
             const h = (heading * Math.PI) / 180;
             const toCam = [-Math.sin(h), -Math.cos(h)], across = [Math.cos(h), -Math.sin(h)];
             for (const v of [toCam, across, [-across[0], -across[1]]]) {
-              const g = clickRay(c, world(v[0] * 10, 0, v[1] * 10));
-              expect(pickBuilding(g.o, g.d, items, R), `ground 10 m off, tilt ${tilt} alt ${alt} heading ${heading}`).toBeNull();
+              const g = clickRay(c, world(v[0] * 13, 0, v[1] * 13)); // step 50: the big lodges are 4/3 wider
+              expect(pickBuilding(g.o, g.d, items, R), `ground 13 m off, tilt ${tilt} alt ${alt} heading ${heading}`).toBeNull();
             }
           }
     });

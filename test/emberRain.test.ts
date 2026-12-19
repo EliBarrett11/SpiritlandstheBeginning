@@ -36,7 +36,7 @@ describe('Ember Rain (step 27b)', () => {
     expect(COMBAT.hp[1] / perS).toBeGreaterThan(5);
     expect(COMBAT.hp[1] / perS).toBeLessThan(7);
     expect(E.radiusCm).toBe(1200);
-    expect(E.lastTicks).toBe(60);
+    expect(E.lastTicks).toBe(90); // step 50 (Elliott): 9 s, 50% longer and stronger
     expect(SPELLS[SPELL_EMBERS].castTicks).toBeLessThanOrEqual(10);
   });
 

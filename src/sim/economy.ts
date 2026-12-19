@@ -188,7 +188,7 @@ export const WAR = {
   /** Within this of the door the Kin goes in (cm). */
   doorCm: 45,
   /** The lodges' doors across the plot (cm; the kit's door offsets; the door axis is the plot's facing). */
-  doorXCm: [-95, -45, 0, 0] as const,
+  doorXCm: [-127, -60, 0, 0] as const, // step 50: the big lodges drawn 4/3 wider
   /** Reach of each warrior's own attack (cm): spear, fireball, chant, club. */
   rangeCm: [170, 1400, 700, 140] as const,
   /** Ticks between attacks (the Truthsinger's chant is held, not repeated). */

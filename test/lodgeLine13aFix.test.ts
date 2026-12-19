@@ -67,7 +67,15 @@ describe('13a-fix: the line rings the lodge', () => {
     // Seed 1 places the lodges facing straight along the grid, seed 2 facing a corner.
     for (const [seed, type] of LODGES.flatMap((t) => [[1, t], [2, t]])) {
       const w = matchWorld(seed, 10, 30, 3);
-      const b = finishedLodge(w, type);
+      // Step 50: the bigger plots change which spot comes first, so take the first spot facing straight (seed 1) or
+      // a corner (seed 2).
+      let s = lodgeSpot(w, type);
+      for (let k = 1; (s.facing & 1) !== (seed === 2 ? 1 : 0); k++) s = lodgeSpot(w, type, 0, k);
+      const nb = w.buildings.list.length;
+      w.issue({ kind: 'place', ...s, progress: 1000, type });
+      w.step();
+      const b = w.buildings.list[nb];
+      b.village = 0;
       expect(b.facing & 1).toBe(seed === 2 ? 1 : 0);
       const ids = mine(w).slice(0, 6).map((u) => u.id);
       w.issue({ kind: 'trainAt', ids, lodge: b.id });

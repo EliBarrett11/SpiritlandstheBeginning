@@ -31,7 +31,9 @@ export const LODGE_SHIELD = 4;
 export const LODGE_EMBER = 5;
 export const LODGE_TRUTH = 6;
 export const LODGE_SHADE = 7;
-export const LODGE_CELLS = 3;
+/** Step 50 (Elliott): the Shieldbearer, Emberthrower and Truthsinger lodges stand on 4 x 4 cells (was 3 x 3); the
+ *  Shade's pit-house on a small Hut's plot (hutCells). */
+export const LODGE_CELLS = 4;
 /** Step 14d: the Watch Tower (2 x 2 cells, any of 8 facings): it sees far, and a warrior can be posted on its platform. */
 export const TOWER = 8;
 export const TOWER_CELLS = 2;
@@ -60,6 +62,7 @@ export const isYard = (type: number): boolean => type === DOCK || type === BALLO
 export function typeCells(type: number, i: number, j: number, facing: number): number[] {
   if (type === DOCK) return dockCells(i, j, facing);
   if (type === BALLOON_HUT) return squareCells(i, j, BALLOON_CELLS);
+  if (type === LODGE_SHADE) return hutCells(i, j, facing);
   return isLodge(type) ? squareCells(i, j, LODGE_CELLS) : type === TOWER ? squareCells(i, j, TOWER_CELLS) : hutCells(i, j, facing);
 }
 /** Step 10a: the logs each stage (footings, frame, walls, roof) of a building's current size takes. */
@@ -897,11 +900,12 @@ export function shadeDig(cells: readonly number[], pi: number, pj: number, facin
   }
   const n = cells.length / 2;
   const ox = 2 * pi - Math.trunc(sx / n), oy = 2 * pj - Math.trunc(sy / n);
-  const ax = Math.abs(ox), ay = Math.abs(oy);
-  if (ax <= 1 && ay <= 1) return BUILD.shadeDigCm;
+  // Step 50: on a small Hut's plot (its middle a grid point): the middle point and the one behind it are dug, the one in
+  // front (the ramp) half; along the facing's line only.
   const [dx, dy] = FACING_DIRS[facing & 7];
-  const ramp = dx !== 0 && dy !== 0 ? ox === 3 * dx && oy === 3 * dy : dx !== 0 ? ox === 3 * dx && ay === 1 : oy === 3 * dy && ax === 1;
-  return ramp ? BUILD.shadeDigCm >> 1 : 0;
+  for (const [k, cm] of [[0, BUILD.shadeDigCm], [-1, BUILD.shadeDigCm], [1, BUILD.shadeDigCm >> 1]] as const)
+    if (ox === 2 * k * dx && oy === 2 * k * dy) return cm;
+  return 0;
 }
 
 /**

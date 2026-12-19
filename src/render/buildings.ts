@@ -9,6 +9,7 @@ import type { CampfireSpot } from './campfireFx';
 import { seaTime } from './sea';
 import { R } from './terrainMath';
 import { outlineMask } from './post';
+import { LODGE_DOOR_TOP, stretchY } from './hutFrame';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -147,9 +148,13 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const yS = mix(lp0.y, float(1.0).add(lp0.y.sub(1.0).mul(0.22)).sub(valueNoise3(lp0.mul(0.9)).mul(0.25)), slump);
   const sinkAway = smoothstep(10, 62, ruin).mul(ruined).mul(float(1).sub(isKind(kind, KIND.ash))).mul(2.6);
   // Plan stretched to the plot, and bent down with the planet's curve (the plot is level on the sphere).
-  const sx = iT.w, sz = iO.w;
+  const kq = floor(iT.w.div(10));
+  const sx = iT.w.sub(kq.mul(10)), sz = iO.w;
+  // Step 50: a big lodge grows taller above its door (the door stays one person tall).
+  const kY = kq.div(100).add(1);
+  const yT = mix(yS, float(LODGE_DOOR_TOP).add(yS.sub(LODGE_DOOR_TOP).mul(kY)), step(float(LODGE_DOOR_TOP), yS));
   const px = lp0.x.mul(sx), pz = lp0.z.mul(sz);
-  const lp: N = vec3(px, yS.sub(sinkAway).sub(px.mul(px).add(pz.mul(pz)).div(2 * R)), pz);
+  const lp: N = vec3(px, yT.sub(sinkAway).sub(px.mul(px).add(pz.mul(pz)).div(2 * R)), pz);
   // Cloth and hides move in the shared wind (more at the free bottom edge).
   const cloth = isKind(kind, KIND.cloth), hide = isKind(kind, KIND.hide);
   const windy = max(max(cloth, hide), isKind(kind, KIND.art));
@@ -643,7 +648,10 @@ export class BuildingView {
     A[o + 4] = s.x.x; A[o + 5] = s.x.y; A[o + 6] = s.x.z; A[o + 7] = s.tribe;
     A[o + 8] = s.up.x; A[o + 9] = s.up.y; A[o + 10] = s.up.z; A[o + 11] = down ? 1 : 0;
     A[o + 12] = p; A[o + 13] = s.damage; A[o + 14] = s.fire; A[o + 15] = s.ruinS;
-    A[o + 16] = Math.min(1, s.use) + 2 * Math.round((s.pulse ?? 0) * 50); A[o + 17] = fade; A[o + 18] = other; A[o + 19] = s.scale[0];
+    A[o + 16] = Math.min(1, s.use) + 2 * Math.round((s.pulse ?? 0) * 50); A[o + 17] = fade; A[o + 18] = other;
+    // Step 50: iT.w packs the plan stretch across (under 10) and the lodge's height stretch over its door, in hundredths
+    // above 1, times 10.
+    A[o + 19] = s.scale[0] + 10 * Math.round(((s.scale[2] ?? 1) - 1) * 100);
     b.n++;
   }
 
@@ -654,11 +662,11 @@ export class BuildingView {
    */
   fireSources(out: FireSource[], night: number, fuel: (key: number) => number): void {
     const at = (s: Shown, x: number, y: number, z: number): [number, number, number] => {
-      const sx = x * s.scale[0], sz = z * s.scale[1];
+      const sx = x * s.scale[0], sz = z * s.scale[1], sy = stretchY(y, s.scale[2]);
       return [
-        s.origin.x + s.x.x * sx + s.up.x * y + s.z.x * sz,
-        s.origin.y + s.x.y * sx + s.up.y * y + s.z.y * sz,
-        s.origin.z + s.x.z * sx + s.up.z * y + s.z.z * sz,
+        s.origin.x + s.x.x * sx + s.up.x * sy + s.z.x * sz,
+        s.origin.y + s.x.y * sx + s.up.y * sy + s.z.y * sz,
+        s.origin.z + s.x.z * sx + s.up.z * sy + s.z.z * sz,
       ];
     };
     for (const s of this.shown.values()) {
@@ -724,7 +732,7 @@ export class BuildingView {
           for (let k = 0; k < hm.fires.length; k++) {
             const f = hm.fires[k];
             const px = f.p[0] * s.scale[0], pz = f.p[2] * s.scale[1];
-            const p = s.origin.clone().addScaledVector(s.x, px).addScaledVector(s.up, f.p[1] - (px * px + pz * pz) / (2 * R)).addScaledVector(s.z, pz);
+            const p = s.origin.clone().addScaledVector(s.x, px).addScaledVector(s.up, stretchY(f.p[1], s.scale[2]) - (px * px + pz * pz) / (2 * R)).addScaledVector(s.z, pz);
             fires.push({ x: p.x, y: p.y, z: p.z, fuel: f.fuel, seed: (s.seed + k * 0.37) % 1 });
           }
       }
@@ -859,7 +867,7 @@ class HutFx {
     const local = new THREE.Vector3();
     const toWorld = (s: Shown, p: readonly number[], out: THREE.Vector3): THREE.Vector3 => {
       const px = p[0] * s.scale[0], pz = p[2] * s.scale[1];
-      return out.copy(s.origin).addScaledVector(s.x, px).addScaledVector(s.up, p[1] - (px * px + pz * pz) / (2 * R)).addScaledVector(s.z, pz);
+      return out.copy(s.origin).addScaledVector(s.x, px).addScaledVector(s.up, stretchY(p[1], s.scale[2]) - (px * px + pz * pz) / (2 * R)).addScaledVector(s.z, pz);
     };
     for (const s of huts) {
       const far = this.v.copy(s.origin).sub(cam).length() > 900;

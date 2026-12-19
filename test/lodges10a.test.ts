@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import {
-  FINISHED, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, PROGRESS_FULL, STAGE_STARTS, isLodge, shadeDig, squareCells,
+  FINISHED, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, PROGRESS_FULL, STAGE_STARTS, isLodge, shadeDig, squareCells, hutCells,
   stageWoodRow, type Building,
 } from '../src/sim/buildings';
 import { pointIndex } from '../src/sim/cube';
@@ -109,38 +109,44 @@ describe('Step 10a: lodge rules', () => {
     expect(b.state).toBe(FINISHED);
     const hs = w.terrain.heights[b.face];
     const h = (pi: number, pj: number): number => hs[pointIndex(pi, pj)];
-    // Corner points i-1..i+2, j-1..j+2: the four inner ones dug 100 cm, the two on the door side (+i) 50, the rest level.
-    let dug = 0, ramp = 0, level = 0;
-    for (let pj = b.j - 1; pj <= b.j + 2; pj++)
-      for (let pi = b.i - 1; pi <= b.i + 2; pi++) {
-        const d = b.levelCm - h(pi, pj);
-        expect(d).toBe(shadeDig(b.cells, pi, pj, b.facing));
-        if (d === BUILD.shadeDigCm) dug++;
-        else if (d === BUILD.shadeDigCm >> 1) ramp++;
-        else if (d === 0) level++;
+    // Step 50: on a small Hut's plot: its middle point and the one behind it dug 100 cm, the one in front 50, the rest level.
+    const seen = new Set<number>(), pts: number[] = [];
+    for (let k = 0; k < b.cells.length; k += 2)
+      for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const key = (b.cells[k] + di) * 4096 + b.cells[k + 1] + dj;
+        if (!seen.has(key)) { seen.add(key); pts.push(b.cells[k] + di, b.cells[k + 1] + dj); }
       }
-    expect([dug, ramp, level]).toEqual([4, 2, 10]);
-    expect(b.levelCm - h(b.i + 2, b.j)).toBe(50);
-    // A diagonal facing ramps at its corner point.
-    expect(shadeDig(squareCells(10, 10, 3), 12, 12, 1)).toBe(50);
-    expect(shadeDig(squareCells(10, 10, 3), 9, 9, 1)).toBe(0);
+    let dug = 0, ramp = 0, level = 0;
+    for (let k = 0; k < pts.length; k += 2) {
+      const d = b.levelCm - h(pts[k], pts[k + 1]);
+      expect(d).toBe(shadeDig(b.cells, pts[k], pts[k + 1], b.facing));
+      if (d === BUILD.shadeDigCm) dug++;
+      else if (d === BUILD.shadeDigCm >> 1) ramp++;
+      else if (d === 0) level++;
+    }
+    expect([dug, ramp]).toEqual([2, 1]);
+    expect(level).toBe(pts.length / 2 - 3);
+    // A diagonal facing ramps one point out along its diagonal.
+    expect(shadeDig(hutCells(10, 10, 1), 11, 11, 1)).toBe(50);
+    expect(shadeDig(hutCells(10, 10, 1), 9, 9, 1)).toBe(100);
+    expect(shadeDig(hutCells(10, 10, 1), 11, 9, 1)).toBe(0);
   });
 
-  it('3 x 3 placement: the same 9 cells in all 8 facings; occupied and walkway are refused', () => {
+  it('4 x 4 placement (step 50): the same 16 cells in all 8 facings; occupied and walkway are refused', () => {
     const w = matchWorld(1, 12, 0);
     const s = lodgeSpot(w, LODGE_SHIELD);
     for (let f = 0; f < 8; f++) {
       const c = w.buildings.check(s.face, s.i, s.j, f, false, LODGE_SHIELD);
       expect(c.result, `facing ${f}`).toBe('ok');
-      expect(c.cells).toEqual(squareCells(s.i, s.j, 3));
+      expect(c.cells).toEqual(squareCells(s.i, s.j, 4));
     }
     const b = placeLodge(w, LODGE_SHIELD, [], { ...s, facing: 3 });
     expect(b.facing).toBe(3);
-    expect(b.cells.length).toBe(18);
+    expect(b.cells.length).toBe(32);
     expect(w.units.canPlaceHut(0, s.face, s.i, s.j, 0, LODGE_EMBER)).toBe('occupied');
-    // Three cells over: the plots would touch (no walkway between them).
-    expect(w.units.canPlaceHut(0, s.face, s.i + 3, s.j, 0, LODGE_EMBER)).toBe('walkway');
-    expect(w.units.canPlaceHut(0, s.face, s.i + 3, s.j, 0)).not.toBe('ok');
+    // Four cells over: the plots would touch (no walkway between them).
+    expect(w.units.canPlaceHut(0, s.face, s.i + 4, s.j, 0, LODGE_EMBER)).toBe('walkway');
+    expect(w.units.canPlaceHut(0, s.face, s.i + 4, s.j, 0)).not.toBe('ok');
   });
 
   it('wood is conserved with lodges being built and one cancelled; the cancelled wood goes back', () => {

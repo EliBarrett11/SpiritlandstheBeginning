@@ -1166,10 +1166,9 @@ async function boot(): Promise<void> {
   });
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
-    // Step 14e: T and Y are spells while your Spiritcaller is selected.
-    if ((e.code === 'KeyT' || e.code === 'KeyY') && spellInput.caster() !== null) return;
-    // (Step 15c: U I O are spells too while she is selected; U's practice dummies are debug keys, behind `.)
-    if (e.code === 'KeyT' && !(debugKeys() && (callerSelected().length || warriorSelected().length))) {
+    // Step 50: the old clock and campfire keys (T, Y, L, [ ]) are debug keys now, behind ` (T is Guard, L Village life).
+    if (!debugKeys()) return;
+    if (e.code === 'KeyT' && !(callerSelected().length || warriorSelected().length)) {
       day.evening = false;
       if (skyRun.frame) setClock(day.hour, skyRun.on ? 0 : 1);
       else setClock(day.hour, world.clock.rate ? 0 : RATE_DAY);

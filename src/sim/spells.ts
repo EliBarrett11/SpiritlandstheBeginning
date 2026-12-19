@@ -132,7 +132,7 @@ export const SPELLS: readonly SpellInfo[] = [
   { name: 'Sky Spear', cost: 250, max: 3, rangeCm: 3000, castTicks: 6, big: false, page: 2, ready: true, icon: -1, mark: 'ϟ',
     effect: 'Lightning from a storm knot she calls down strikes the person nearest the target (killing anyone but a Spiritcaller, who is left close to dead) and jumps on to up to three people near, hurting and stunning them; with no one there it badly damages and burns a building, or sets a tree alight.' },
   { name: 'Ember Rain', cost: 500, max: 1, rangeCm: 3000, castTicks: 10, big: true, page: 2, ready: true, icon: -1, mark: '☄',
-    effect: 'Fire rains on a circle 24 m across (three Huts close together) for 6 s: everyone standing in it catches fire, burns and runs in a panic (a Kin dies in about 3 s, a Shieldbearer in about 6); big clumps of fire knock people down; buildings and trees in it burn.' },
+    effect: 'Fire rains on a circle 24 m across (three Huts close together) for 9 s: everyone standing in it catches fire, burns and runs in a panic (a Kin dies in about 3 s, a Shieldbearer in about 6); big clumps of fire knock people down; buildings and trees in it burn.' },
   { name: 'Wasting Fever', cost: 300, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '☣',
     effect: 'Enemies within 8 m sicken: they lose health slowly until 60 s after the cast and pass it to their own people they stand beside. Mending Rain cures it.' },
   { name: 'Dread Howl', cost: 250, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '☠',
@@ -269,12 +269,12 @@ export const LAND = {
    * chainN more people within chainCm of it (friend or foe, not her), each taking chainDmg and knocked down
    * twitching; with no one there the nearest building within its reach + pickCm loses hurtPct per cent of its
    * health and burns, else the nearest tree within pickCm burns and falls.
-   * Ember Rain: stones land every everyTicks for lastTicks over radiusCm, falling fallTicks; each does dmg to people
+   * Ember Rain (step 50: 9 s, Elliott): stones land every everyTicks for lastTicks over radiusCm, falling fallTicks; each does dmg to people
    * within hitCm (thrown knockCm), and hurt points to buildings it hits, which burn. Wasting Fever: enemies within
    * radiusCm sicken until ticks after the cast, losing dmg every everyTicks, and pass it to their own within
    * passCm. Dread Howl: enemies within radiusCm flee for ticks; each passes it once to one of theirs within passCm. */
   spear: { pickCm: 400, dmg: 270, chainN: 3, chainCm: 600, chainDmg: 75, hurtPct: 60 },
-  embers: { radiusCm: 1200, lastTicks: 60, burnEvery: 2, burnDmg: 5, burnTicks: 20, panicTicks: 20, igniteAt: 10, everyTicks: 5, fallTicks: 8, hitCm: 150, dmg: 25, knockCm: 80, hurt: 40 },
+  embers: { radiusCm: 1200, lastTicks: 90, burnEvery: 2, burnDmg: 5, burnTicks: 20, panicTicks: 20, igniteAt: 10, everyTicks: 5, fallTicks: 8, hitCm: 150, dmg: 25, knockCm: 80, hurt: 40 },
   sick: { radiusCm: 800, ticks: 600, everyTicks: 20, dmg: 3, passCm: 200 },
   howl: { radiusCm: 1000, ticks: 120, passCm: 250 },
   /** Spell book batch 4. Call of Kin: Wanderers within radiusCm. Trance Song: enemies within radiusCm for ticks.
@@ -359,6 +359,8 @@ export interface LavaField {
   readonly vol: Int32Array;
   readonly heat: Int16Array;
   readonly fed: Int32Array;
+  /** Step 50: per point, the village (+1) whose Fire Mountain's lava reached it (0: none); she is safe in her own. */
+  readonly own: Int8Array;
   /** Hot points, in the order they filled. */
   readonly active: number[];
 }
@@ -536,7 +538,7 @@ export class Spells {
 
   constructor(private readonly host: SpellHost, villages: number) {
     const n = host.graph.count;
-    this.lava = { vol: new Int32Array(n), heat: new Int16Array(n), fed: new Int32Array(n), active: [] };
+    this.lava = { vol: new Int32Array(n), heat: new Int16Array(n), fed: new Int32Array(n), own: new Int8Array(n), active: [] };
     this.rock = new Uint8Array(n);
     this.riftMark = new Uint8Array(n);
     this.mire = new Int32Array(n);
@@ -1488,6 +1490,7 @@ export class Spells {
   private newLava(p: number, village: number, tick: number): void {
     this.lava.heat[p] = LAND.lava.heat;
     this.lava.fed[p] = tick;
+    this.lava.own[p] = village + 1;
     if (this.rock[p] === 0) {
       this.rock[p] = 2;
       this.rockPts.push(p);
@@ -1536,7 +1539,7 @@ export class Spells {
     mix(this.pours.length);
     for (const p of this.pours) { mix(p.source); mix(p.left); mix(p.until); }
     mix(this.lava.active.length);
-    for (const p of this.lava.active) { mix(p); mix(this.lava.vol[p]); mix(this.lava.heat[p]); }
+    for (const p of this.lava.active) { mix(p); mix(this.lava.vol[p]); mix(this.lava.heat[p]); mix(this.lava.own[p]); }
     mix(this.mirePts.length);
     for (const p of this.mirePts) { mix(p); mix(this.mire[p]); mix(this.mireOf[p]); }
     mix(this.mirePatches.length);
