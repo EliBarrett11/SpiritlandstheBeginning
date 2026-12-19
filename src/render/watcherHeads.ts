@@ -33,6 +33,7 @@ const SCALE = 1.25;
 const RX = 1.45, RY = 2.5, RZ = 1.7, LIFT = 1.55;
 const RING_R = 3.35;
 const SPIRIT = new THREE.Color(0.35, 0.9, 1.0);
+export { ringGeometry };
 
 const g1 = (x: number, s: number): number => Math.exp(-(x / s) * (x / s));
 const smooth = (a: number, b: number, x: number): number => {
@@ -122,7 +123,7 @@ function headGeometry(): THREE.BufferGeometry {
 }
 
 /** Stone (triplanar t3_boulder, as the boulders), moss, lichen, darker carvings; eyes glowing with uGlow. */
-function stoneMaterial(tex: TerrainTextures, uGlow: N): THREE.MeshStandardNodeMaterial {
+export function stoneMaterial(tex: TerrainTextures, uGlow: N): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
   const tile = (tex.manifest.materials[BOULDER_LAYER]?.tileM ?? 2.5) * 1.3;
   const p: N = positionWorld.div(tile);
@@ -401,9 +402,9 @@ function brighten(hex: number): THREE.Color {
 }
 
 /** A flat ring round a head's foot (frac of the way round, from the face side), lying in the local x-z plane. */
-function ringGeometry(frac: number, col: THREE.Color): THREE.BufferGeometry {
+function ringGeometry(frac: number, col: THREE.Color, ringR = RING_R): THREE.BufferGeometry {
   const seg = Math.max(3, Math.ceil(96 * frac));
-  const geo = new THREE.RingGeometry(RING_R - 0.18, RING_R + 0.18, seg, 1, Math.PI / 2, Math.PI * 2 * frac);
+  const geo = new THREE.RingGeometry(ringR - 0.18, ringR + 0.18, seg, 1, Math.PI / 2, Math.PI * 2 * frac);
   geo.rotateX(-Math.PI / 2);
   // uv.y across the band (0 inside, 1 outside) for the soft edges.
   const pos = geo.getAttribute('position') as THREE.BufferAttribute;
@@ -411,7 +412,7 @@ function ringGeometry(frac: number, col: THREE.Color): THREE.BufferGeometry {
   const cols = new Float32Array(pos.count * 3);
   for (let k = 0; k < pos.count; k++) {
     const r = Math.hypot(pos.getX(k), pos.getZ(k));
-    uvA.setXY(k, 0, (r - (RING_R - 0.18)) / 0.36);
+    uvA.setXY(k, 0, (r - (ringR - 0.18)) / 0.36);
     cols[k * 3] = col.r; cols[k * 3 + 1] = col.g; cols[k * 3 + 2] = col.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));

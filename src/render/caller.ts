@@ -9,7 +9,8 @@ import { R } from './terrainMath';
 import { applyLayers, applyLook, blendPose, halfToFloat, skeleton, type KinAnim, type Q4, type Skeleton, type V3 } from './kinPose';
 import { mixPoses } from './kinRagdoll';
 import type { KinAssets } from './kin';
-import { ALIVE, DEAD, DOWN, DROWNED, FLYING, type Unit } from '../sim/units';
+import { ALIVE, DEAD, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, type Unit } from '../sim/units';
+import { HALL_RULES } from '../sim/hall';
 import { SPHERE_UNITS } from '../sim/cube';
 import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 import { SPIRIT_SCALE, type PeopleItem, type PeopleView } from './people';
@@ -572,6 +573,11 @@ export class CallerView {
   }
 
   /** Step 28: her free hand while she casts Call of Kin (where the orb leaves from), or null. */
+  /** Step 64: where a Spiritcaller's feet are drawn now (null: not drawn). */
+  feetOf(id: number): THREE.Vector3 | null {
+    return this.callers.get(id)?.feet ?? null;
+  }
+
   callHand(id: number): THREE.Vector3 | null {
     const c = this.callers.get(id);
     return c && callCast(c) ? c.palm : null;
@@ -644,6 +650,10 @@ export class CallerView {
       }
       c.stateT = u.stateT;
       c.wading = u.wading && u.state === ALIVE;
+      // Step 64: kneeling in prayer at the Hall of the First Ones.
+      const hallPraying = u.state === ALIVE && u.order === ORDER_ACT && u.act === DO_PRAY && u.acting && u.actId === HALL_RULES.actId;
+      if (hallPraying && c.act?.name !== 'prayer' && this.clip.prayer) this.play(u.id, 'prayer');
+      else if (!hallPraying && c.act?.name === 'prayer') { this.crossFrom(c); c.act = null; }
       c.seen = this.frameNo;
       this.place(c, alpha, dt);
     }

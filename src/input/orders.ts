@@ -91,6 +91,8 @@ export class OrderInput {
     yardAt: (_x: number, _y: number): { id: number; type: number } | null => null,
     /** Step 62: the Watcher Head under a screen point (its id), or -1 (Kin right-click it to pray there). */
     headAt: (_x: number, _y: number): number => -1,
+    /** Step 64: whether a screen point is on the Hall of the First Ones (your Spiritcaller right-clicks it to pray there). */
+    hallAt: (_x: number, _y: number): boolean => false,
   };
   /** Step 10b: a short message over the panel (a full training line...). */
   private readonly sayEl = document.createElement('div');
@@ -511,6 +513,16 @@ export class OrderInput {
       if (tower) {
         this.world.issue({ kind: 'postTower', ids: [...her, ...war], tower: tower.id });
         if (!kinIds.some((id) => !her.includes(id))) return true;
+      }
+    }
+    // Step 64: the Hall of the First Ones: your Spiritcaller goes up to its altar and prays (once a match).
+    if (!want) {
+      const her = ids.find((id) => this.world.units.byId(id)?.type === CALLER);
+      if (her !== undefined && this.hooks.hallAt(x, y)) {
+        const H = this.world.units.hall;
+        if (H && H.used[PLAYER_VILLAGE]) this.say('Your tribe has already been blessed at the Hall of the First Ones');
+        else this.world.issue({ kind: 'hallPray', id: her });
+        return true;
       }
     }
     // Step 62: a Watcher Head: the Kin kneel and pray there (it gives a spell charge); not while it sleeps.

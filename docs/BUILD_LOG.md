@@ -4,6 +4,47 @@ Newest entry at the top.
 
 ---
 
+## Step 64: Hall of the First Ones, the second ancient site (2026-12-19)
+
+The second of the four ancient sites Elliott kept (design approved 2026-12-19: "The Hall should appear in a location difficult to reach for all tribes. Praying there with a Shaman should buff her until she dies, it could make her faster, stronger and give her more range.").
+
+**Rules (src/sim/hall.ts, HALL_RULES; placement and prayer in src/sim/units.ts).**
+- One Hall per planet, on a rock raised 10 m above the highest ground around it: a flat top 19 m across and sheer walls out to 27 m. No walkway leads up, so nobody can walk there. The ways up are spells (Spirit Step, Feather Walk) or a balloon; a Rising Path ramp would open it to walkers too. None of these trips was tried in play yet.
+- Placed near the point opposite the last village (searched within 50 m for the spot with fewest trees and rocks, as even as possible to villages 0-2). Seeds 1-5: more than 150 m from every village.
+- Right-click the Hall with your Spiritcaller selected: she walks to the altar and kneels in prayer. 30 s of unbroken prayer (leaving, being knocked down or acting otherwise resets it).
+- Blessing, until she dies (it ends at her death, and each tribe is blessed only once a match): walks 20 % faster, spells reach 25 % further, takes about a third less damage (65 %).
+- Checksum includes the Hall; the rules stay pure.
+
+**Look (src/render/hallView.ts).** A ring of 8 tall carved pillars (two broken) with lintels, a stone floor and a banded altar, in the Watcher Heads' carved stone. Golden flame on the altar while any tribe can still be blessed (dim when all are). Gold prayer ring while she kneels, a gold light column when the blessing lands, and a soft gold aura plus foot ring on a blessed Spiritcaller. Her kneel uses the existing 'prayer' clip.
+
+**Checks.**
+- New test/hall64.test.ts (3 cases): seeds 1-5: the rock top can't be walked onto from any village, it stands at its height, far from villages; blessing lands at 30 s (not at 25 s) and gives range, speed and damage cut, once per tribe, cleared at death; leaving resets the prayer.
+- The rock changes the land, so the AI duels shifted: match15b's Hard-vs-Easy now runs on map 8, match16b on map 9. Hard is ahead on all 12 maps tried and wins 7, 8 and 9.
+- Suite: all pass except tick10a/10b/12a, whose 4 ms checks fail on the cloud box as at earlier commits (CI uses 16 ms).
+- Cloud screenshots (software GPU, 1280 x 720, Elliott asked for them): /mnt/project-files/shots/hall-v64/.
+
+**Budget.** Hall drawing runs inside the 'Watcher Heads' part (0.1 ms): one merged stone mesh, a few sprites and rings.
+
+**Notes for Elliott.**
+- "Stronger" is a third less damage taken, not +30 % spell power (spell damage is spread through every spell's own rules; a damage cut was one clean rule). Easy to switch if he prefers.
+- The Hall is placed fairly for the first three tribes; in a 4-tribe match it sits opposite tribe 4's village, so tribe 4 is the furthest.
+- The rival AI does not use the Hall yet (it would need to plan a Spirit Step or balloon trip).
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 45 |
+| Tests | 30 (incl. 12 duel maps) |
+| Shots/perf | 35 (software GPU) |
+| Fixing | 15 (duel maps, flame/aura glow drawn as hard discs) |
+| Total | 140 |
+
+Wasted time: the software-GPU shots take 10+ minutes each run; the first set was at night.
+
+---
+
 ## Step 63: inland cliffs and terraces (2026-12-19)
 
 Step 1 of the natural landmarks update Elliott approved ("go with all of your recommendations"; plan: https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5). Next steps, one at a time: hill lakes, rivers and fords, waterfalls, small landmarks, large landmarks.

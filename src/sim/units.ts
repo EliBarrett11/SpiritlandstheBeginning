@@ -50,6 +50,7 @@ import { T_GONE, Woods } from './wood';
 import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, Spells } from './spells';
 import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT } from './buildings';
 import { HEAD_RULES, Heads, type HeadGift } from './heads';
+import { HALL_RULES, hallChecksum, isBlessed, newHall, type Hall } from './hall';
 import { BALLOON, BOAT, THEN_ASHORE, THEN_LAND, THEN_LAUNCH, THEN_NONE, VESSEL, Vessels, type Vessel } from './vessels';
 
 const N = GRID_N;
@@ -408,6 +409,8 @@ export type UnitCommand =
   | { readonly kind: 'pray'; readonly ids: readonly number[] }
   /** Step 62: Kin kneel and pray at a Watcher Head (by its id; refused while it sleeps). */
   | { readonly kind: 'worship'; readonly ids: readonly number[]; readonly head: number }
+  /** Step 64: a Spiritcaller goes to the Hall of the First Ones and kneels at its altar (refused once her tribe was blessed). */
+  | { readonly kind: 'hallPray'; readonly id: number }
   /** Step 12a: a Spiritcaller casts a spell (SPELL_*) at a point (she walks into range first; a charge is spent then). */
   | { readonly kind: 'cast'; readonly id: number; readonly spell: number; readonly target: readonly [number, number, number] }
   /** Step 12a: a spell's charging on or off for a tribe; debug: every spell of a tribe full. */
@@ -445,7 +448,7 @@ export type UnitCommand =
   /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
   | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'worship', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
 
 /** Step 9b: where a Hut site's builders work, where its wood is put down and its door (sphere points), and its village. */
 export interface SiteInfo {
@@ -1019,6 +1022,8 @@ export class Units {
   readonly spells: Spells;
   /** Step 62: the Watcher Heads (ancient sites: Kin pray there for spell charges). */
   readonly heads: Heads;
+  /** Step 64: the Hall of the First Ones on its rock (null: no spot for it). */
+  readonly hall: Hall | null;
   /** Step 12a: uprooted trees, removed when their topple is over (tree, tick); buildings being wrecked (id, next step). */
   private readonly uprooting: [number, number][] = [];
   private readonly wrecks: [number, number][] = [];
@@ -1125,6 +1130,19 @@ export class Units {
       const c = [boulders.pos[k * 3], boulders.pos[k * 3 + 1], boulders.pos[k * 3 + 2]];
       // The part above ground is a little narrower than the stone (it is sunk).
       this.fixed.add(c, unitsFromCm(Math.floor((boulders.diamCm[k] * 42) / 100)), g.idOf[boulders.face[k]][pointIndex(boulders.i[k], boulders.j[k])]);
+    }
+    // Step 64: the Hall of the First Ones: its rock raised first (the heads keep away from it).
+    this.hall = this.placeHall(trees, boulders);
+    if (this.hall) {
+      const H = this.hall, f = this.hallFrame();
+      this.fixed.add(H.p, unitsFromCm(HALL_RULES.altarCm), H.point);
+      for (let k = 0; k < HALL_RULES.pillars; k++) {
+        const [x, z] = polarCm(HALL_RULES.ringCm, Math.trunc((k * 60) / HALL_RULES.pillars));
+        const q = Units.local(f, x, z);
+        this.fixed.add(q, unitsFromCm(HALL_RULES.pillarCm), g.nearest(q, H.point));
+      }
+      const N1 = N + 1, ix = g.idx[H.point];
+      this.buildings.blockStone(g.face[H.point], ix % N1, Math.trunc(ix / N1), 5);
     }
     // Step 62: the Watcher Heads stand where nothing else does (placed after the trees and boulders), and block walking.
     this.heads = new Heads(this.placeHeads(), seed, this.terrain.villages.length);
@@ -1286,7 +1304,7 @@ export class Units {
     const vs = this.terrain.villages.map((c) => at(g.idOf[c.face][pointIndex(c.i, c.j)]));
     const out: { point: number; p: [number, number, number]; pair: number }[] = [];
     const apart = unitsFromCm(R2.apartCm);
-    const clear = unitsFromCm(450), fair = unitsFromCm(R2.fairCm);
+    const clear = unitsFromCm(450), fair = unitsFromCm(R2.fairCm), hallAway = unitsFromCm(4000);
     for (let a = 0; a < vs.length; a++)
       for (let b = a + 1; b < vs.length; b++)
         for (const wide of [1, 2]) {
@@ -1310,6 +1328,7 @@ export class Units {
             }
             if (!gentle || !this.free(p, pt, clear)) continue;
             if (vs.some((v) => dist2(v, p) < away * away) || out.some((o) => dist2(o.p, p) < apart * apart)) continue;
+          if (this.hall && dist2(this.hall.p, p) < hallAway * hallAway) continue;
             best = pt;
             bestD = d;
           }
@@ -1369,6 +1388,115 @@ export class Units {
     }
   }
 
+  // ---------------------------------------------------------------- step 64: the Hall of the First Ones
+  /**
+   * Where the Hall stands and its rock: near the spot opposite village site 3 (about as far from sites 0, 1 and 2),
+   * where no tree or boulder is within clearCm and the three sites are most nearly as far; the ground within footCm is
+   * raised into a flat-topped rock riseCm above the highest ground (or sea) round it, its sides sheer cliffs.
+   */
+  private placeHall(trees: TreeList, boulders: BoulderList): Hall | null {
+    const R3 = HALL_RULES, g = this.graph, vs0 = this.terrain.villages;
+    if (vs0.length < 2) return null;
+    const at = (pt: number): V => [g.pos[pt * 3], g.pos[pt * 3 + 1], g.pos[pt * 3 + 2]];
+    const vs = vs0.map((c) => at(g.idOf[c.face][pointIndex(c.i, c.j)]));
+    const last = vs[vs.length - 1];
+    const ideal = onSphere([-last[0], -last[1], -last[2]]);
+    const fairOf = vs.length > 3 ? vs.slice(0, 3) : vs.slice(0, 2);
+    const search = unitsFromCm(R3.searchCm), clear = unitsFromCm(R3.clearCm);
+    let best = -1, bestScore = 0;
+    for (let pt = 0; pt < g.count; pt++) {
+      const p = at(pt);
+      if (dist2(p, ideal) > search * search) continue;
+      let blocked = 0;
+      for (let k = 0; k < trees.count - trees.wild; k++) if (dist2(p, [trees.pos[k * 3], trees.pos[k * 3 + 1], trees.pos[k * 3 + 2]]) < clear * clear) blocked++;
+      for (let k = 0; k < boulders.count; k++) if (dist2(p, [boulders.pos[k * 3], boulders.pos[k * 3 + 1], boulders.pos[k * 3 + 2]]) < clear * clear) blocked++;
+      const ds = fairOf.map((v) => isqrt(dist2(v, p)));
+      const spread = Math.max(...ds) - Math.min(...ds);
+      const score = blocked * 1_000_000 + spread + Math.trunc(isqrt(dist2(p, ideal)) / 8);
+      if (best < 0 || score < bestScore || (score === bestScore && pt < best)) {
+        best = pt;
+        bestScore = score;
+      }
+    }
+    if (best < 0) return null;
+    // The rock.
+    const c = at(best), foot = unitsFromCm(R3.footCm);
+    const pts: number[] = [], dCm: number[] = [];
+    let high = 0;
+    for (let pt = 0; pt < g.count; pt++) {
+      const d = dist2(at(pt), c);
+      if (d > foot * foot) continue;
+      pts.push(pt);
+      dCm.push(Math.trunc((isqrt(d) * PLANET_RADIUS_M * 100) / R));
+      high = Math.max(high, this.heightAt(pt));
+    }
+    const top = high + R3.riseCm;
+    pts.forEach((pt, k) => {
+      const d = dCm[k];
+      const h0 = this.heightAt(pt);
+      const h = d <= R3.topCm ? top : top + Math.trunc(((h0 - top) * (d - R3.topCm)) / (R3.footCm - R3.topCm));
+      this.terrain.setHeight({ face: g.face[pt], i: g.idx[pt] % (N + 1), j: Math.trunc(g.idx[pt] / (N + 1)) }, h);
+    });
+    return newHall(best, c, top, 0, vs0.length);
+  }
+
+  /** Step 64: the Hall's frame (its middle, and two directions along the ground). */
+  private hallFrame(): { c: V; x: V; z: V } {
+    const H = this.hall!, g = this.graph;
+    const c: V = [H.p[0], H.p[1], H.p[2]];
+    const n0 = g.nList[g.nStart[H.point]];
+    const z = scaleTo(tangent([g.pos[n0 * 3] - c[0], g.pos[n0 * 3 + 1] - c[1], g.pos[n0 * 3 + 2] - c[2]], c), Q);
+    return { c, x: scaleTo(crossR(c, z), Q), z };
+  }
+
+  /** Step 64: where a Spiritcaller kneels at the Hall's altar (sphere position), or null. */
+  hallKneel(): V | null {
+    return this.hall ? Units.local(this.hallFrame(), 0, HALL_RULES.kneelFromCm) : null;
+  }
+
+  /** Step 64: a Spiritcaller is told to pray at the Hall: she walks to its altar (if she can get up) and kneels. */
+  private hallPray(id: number): void {
+    const u = this.byId(id), H = this.hall;
+    if (!H || !u || u.type !== CALLER || u.state !== ALIVE || u.phantomT || u.vessel || H.used[u.village]) return;
+    const spot = this.hallKneel()!;
+    this.clearWork(u, false);
+    this.stopAct(u);
+    if (u.order === ORDER_CAST) this.endCast(u);
+    u.act = DO_PRAY;
+    u.order = ORDER_ACT;
+    u.running = true;
+    u.actId = HALL_RULES.actId;
+    this.setTarget(u, spot);
+    this.seek(u, spot);
+    u.face[0] = H.p[0]; u.face[1] = H.p[1]; u.face[2] = H.p[2];
+  }
+
+  /** Step 64: counts each Spiritcaller's prayer at the Hall (leaving starts it over); a full prayer blesses her. */
+  private hallTick(): void {
+    const H = this.hall!, R3 = HALL_RULES;
+    const spot = this.hallKneel()!, near = unitsFromCm(R3.kneelCm);
+    const seen = H.prayer.map(() => false);
+    for (const u of this.list) {
+      if (u.type !== CALLER || u.state !== ALIVE || u.order !== ORDER_ACT || u.act !== DO_PRAY || u.actId !== R3.actId) continue;
+      const v = u.village;
+      if (v < 0 || v >= H.prayer.length || H.used[v] || !u.acting || dist2(u.p, spot) > near * near) continue;
+      seen[v] = true;
+      H.prayer[v] += R3.every;
+      if (H.prayer[v] < R3.prayTicks) continue;
+      H.used[v] = true;
+      H.blessed[v] = u.id;
+      H.prayer[v] = 0;
+      H.given.push({ village: v, tick: this.tickNo });
+      if (H.given.length > 8) H.given.shift();
+      // She rises, blessed.
+      this.stopAct(u);
+      u.order = ORDER_NONE;
+      u.running = false;
+      this.setTarget(u, u.p);
+    }
+    for (let v = 0; v < H.prayer.length; v++) if (!seen[v]) H.prayer[v] = 0;
+  }
+
   /** Step 62: gifts from the Watcher Heads (newest last), for the interface and the renderer. */
   get headGifts(): readonly HeadGift[] {
     return this.heads.gifts;
@@ -1421,7 +1549,8 @@ export class Units {
 
   /** Step 54 (Elliott): a spell's range for her, half as far again from a Watch Tower (or a balloon, step 55). */
   spellRangeCm(u: Unit, spell: number): number {
-    const r = SPELLS[spell].rangeCm;
+    // Step 64: blessed at the Hall of the First Ones, her spells reach a quarter further.
+    const r = isBlessed(this.hall, u.village, u.id) ? Math.trunc((SPELLS[spell].rangeCm * HALL_RULES.rangePct) / 100) : SPELLS[spell].rangeCm;
     return u.onTower || this.inBalloon(u) ? Math.trunc((r * LAND.perchRangePct) / 100) : r;
   }
 
@@ -3220,6 +3349,9 @@ export class Units {
       case 'worship':
         this.worship(cmd.ids, cmd.head);
         break;
+      case 'hallPray':
+        this.hallPray(cmd.id);
+        break;
       case 'cast':
         this.castOrder(cmd.id, cmd.spell, cmd.target);
         break;
@@ -4960,7 +5092,8 @@ export class Units {
   private baseSpeed(u: Unit): number {
     if (u.sneak) return UNIT_RULES.sneak;
     // 14e: the Spiritcaller walks everywhere at the Kin's jog.
-    if (u.type === CALLER) return UNIT_RULES.callerWalk;
+    // Step 64: blessed at the Hall, faster.
+    if (u.type === CALLER) return isBlessed(this.hall, u.village, u.id) ? Math.trunc((UNIT_RULES.callerWalk * HALL_RULES.speedPct) / 100) : UNIT_RULES.callerWalk;
     if (!u.running) return u.order === ORDER_WANDER ? Math.trunc((u.strollSpeed * UNIT_RULES.leisureMm) / 139) : u.strollSpeed;
     // Step 11a: a disguised Shade moves at Kin speed.
     return isWarrior(u) && u.disguisedAs < 0 ? UNIT_RULES.warWalk : UNIT_RULES.walk;
@@ -6899,6 +7032,7 @@ export class Units {
     this.lifeTick();
     this.actTick();
     if (this.tickNo % HEAD_RULES.every === 0) this.headTick();
+    if (this.hall && this.tickNo % HALL_RULES.every === 0) this.hallTick();
     this.workTick();
     // Step 9b: Hut sites, then (once a second) housing, births and growth, and the Busy village option.
     this.buildTick();
@@ -7903,6 +8037,8 @@ export class Units {
       if (weapon) dmg = Math.max(1, Math.trunc((dmg * LAND.ward.keepPct) / 100));
     }
     if (this.spells.zones.length && this.spells.inZone(SPELL_HAVEN, t.village, t.p)) dmg = Math.max(1, Math.trunc((dmg * LAND.haven.keepPct) / 100));
+    // Step 64: blessed at the Hall, she takes a third less.
+    if (t.type === CALLER && isBlessed(this.hall, t.village, t.id)) dmg = Math.max(1, Math.trunc((dmg * HALL_RULES.hurtPct) / 100));
     t.hp -= dmg;
     t.hurt = this.tickNo;
     if (t.chant && t.role === ROLE_SINGER) this.stopChant(t);
@@ -7949,6 +8085,8 @@ export class Units {
   }
 
   private callerDied(u: Unit): void {
+    // Step 64: the Hall's blessing lasts until she dies.
+    if (this.hall && this.hall.blessed[u.village] === u.id) this.hall.blessed[u.village] = -1;
     // Step 16b: each death keeps her away twice as long as the last (so killing Kin and warriors wins matches).
     while (this.callerDeaths.length <= u.village) this.callerDeaths.push(0);
     this.callerBack.push({ village: u.village, at: this.tickNo + this.callerWait(u.village) });
@@ -8885,6 +9023,7 @@ export class Units {
     mix(this.magicId);
     this.spells.checksum(mix);
     this.heads.checksum(mix);
+    hallChecksum(this.hall, mix);
     if (this.gathering) { mix(this.gathering.at[0]); mix(this.gathering.winner); mix(this.gathering.t0); }
     for (const g of this.gates) { mix(g.id); mix(g.until); mix(g.a[0]); mix(g.b[0]); }
     for (const b of this.raptors) { mix(b.id); mix(b.p[0]); mix(b.p[1]); mix(b.p[2]); mix(b.foe); mix(b.rest); }

@@ -68,6 +68,7 @@ import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PRO
 import { Groundcover, loadPlantTextures } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { WatcherHeadView } from './render/watcherHeads';
+import { HallView } from './render/hallView';
 import { spellGlyph } from './ui/spellBar';
 import { SPELLS as HEAD_SPELLS } from './sim/spells';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
@@ -463,6 +464,9 @@ async function boot(): Promise<void> {
   /** Step 13b, tools: the new Spiritcallers' draws on or off (to measure them). */
   const spiritShow: { people: boolean; staffs: THREE.Object3D | null } = { people: true, staffs: null };
   const callers = new CallerView(await loadCaller(renderer, kinAssets, software), (x, y, z) => heightField.groundDir(x, y, z), params.get('spiritlights') === '0' ? 0 : undefined);
+  // Step 64: the Hall of the First Ones (its auras follow the blessed Spiritcallers).
+  const hallView = new HallView(world.units.hall, textures, (a, b, c) => heightField.groundDir(a, b, c), () => world.units.list, (id) => callers.feetOf(id));
+  hallView.addTo(scene);
   scene.add(callers.group, callers.lightGroup);
   // Step 13b: the new Spiritcaller (the KinWoman in her tribe's mask and headdress, her spirit staff), drawn with the people.
   {
@@ -652,6 +656,7 @@ async function boot(): Promise<void> {
     vesselAt: (x: number, y: number) => vesselView.vesselAt(x, y, cam.camera),
     yardAt: (x: number, y: number) => build.yardAt(x, y),
     headAt: (x: number, y: number) => headView.headAt(x, y, cam.camera),
+    hallAt: (x: number, y: number) => !!hallView?.hallAt(x, y, cam.camera),
   };
   if (viewMode || unitView) build.panel.el.style.display = 'none';
   // Step 11a: health bars over the hurt and the selected, and the under-attack ping.
@@ -1925,6 +1930,11 @@ async function boot(): Promise<void> {
     },
     villages: Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()),
     /** Step 62: the Watcher Heads (direction, the spell it shows, spells given since it woke, asleep until tick). */
+    /** Step 64: the Hall of the First Ones (direction, where she kneels, per tribe: prayer, used, blessed id). */
+    hall: () => {
+      const H = world.units.hall, k = world.units.hallKneel();
+      return H && k ? { dir: new THREE.Vector3(H.p[0], H.p[1], H.p[2]).normalize().toArray(), kneel: [k[0], k[1], k[2]], prayer: [...H.prayer], used: [...H.used], blessed: [...H.blessed] } : null;
+    },
     heads: () => world.units.heads.list.map((h) => ({ dir: new THREE.Vector3(h.p[0], h.p[1], h.p[2]).normalize().toArray(), spell: world.units.heads.showing(h), done: h.done, sleepUntil: h.sleepUntil })),
     /** Tools: screen pixel (x, y) of a ground point (direction, height m), and whether it faces the camera. */
     project: (dir: number[], h = 0) => {
@@ -2369,7 +2379,10 @@ async function boot(): Promise<void> {
     budget.measure('Grass', () => ground.updateGrass(cam.camera, sunV, sunColour));
     budget.measure('Plants', () => ground.updatePlants(cam.camera));
     budget.measure('Rocks', () => rocks.update(cam.camera));
-    budget.measure('Watcher Heads', () => headView.update(now / 1000, dts));
+    budget.measure('Watcher Heads', () => {
+      headView.update(now / 1000, dts);
+      hallView?.update(now / 1000, dts);
+    });
     budget.measure('Buildings', () => {
       // A plot placed or a record removed: redo the ground (levelled plot, trampled earth) and the grass round it.
       // Step 9b: placing or removing a plot only changes the trampled earth; levelling (now step by step) changes
