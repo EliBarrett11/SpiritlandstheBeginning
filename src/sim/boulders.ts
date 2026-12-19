@@ -66,8 +66,8 @@ export const KIND_ERRATIC = 6;
 
 /**
  * Step 64, natural landmarks (Elliott approved the plan 2026-12-19): rock tors and erratics, made from boulders.
- *  - A tor: a stack of big weathered slabs on high ground, a ring of 4-5 at the foot, 2-3 resting on them and a
- *    capstone: 5-8 m tall, a lookout and a wall.
+ *  - A tor: a stack of big, flat, weathered slabs on high ground: a plinth of 2-3 side by side and a column of
+ *    2-3 smaller ones on top (step 64c), about 4-6 m tall, a lookout and a wall.
  *  - An erratic: one lone, mossy, house-sized boulder in open meadow, left by old ice.
  * Both block walking like any boulder. Far from villages, spaced apart, never on a trunk.
  */
@@ -352,7 +352,7 @@ function addLandmarkRocks(
     return false;
   };
   // A boulder at sphere position s (rough: snapped to the candidate's cell, offset by (oi, oj) cells in 1/256ths).
-  const push = (c: (typeof cand)[number], ou: number, ov: number, diam: number, kind: number, lift: number, salt: number): void => {
+  const push = (c: (typeof cand)[number], ou: number, ov: number, diam: number, kind: number, lift: number, salt: number, yaw = -1): void => {
     const hs = terrain.heights[c.f];
     // ou, ov: offset from the corner in 1/256 cells, -512..512 (two cells either way).
     const ci = c.i + Math.floor(ou / 256), cj = c.j + Math.floor(ov / 256);
@@ -363,10 +363,12 @@ function addLandmarkRocks(
     const hCm = Math.floor(((h00 * (256 - u) + h10 * u) * (256 - v) + (h01 * (256 - u) + h11 * u) * v) / 65536);
     const hh = hash3(ci, cj, salt, seed ^ SALT2);
     out.face.push(c.f); out.i.push(ci); out.j.push(cj); out.u.push(u); out.v.push(v);
-    out.variant.push(Math.floor((((hh >>> 4) & 0xfff) * BOULDER_VARIANTS) / 4096));
+    // Tor slabs use only the angular shapes (odd variants: faceted or split), so the stack reads as blocky layers.
+    const vr = Math.floor((((hh >>> 4) & 0xfff) * BOULDER_VARIANTS) / 4096);
+    out.variant.push(kind === KIND_TOR ? (vr | 1) % BOULDER_VARIANTS : vr);
     out.diam.push(diam);
-    out.yaw.push((hh >>> 20) & 255);
-    out.sink.push(lift ? 0 : Math.floor((diam * (kind === KIND_ERRATIC ? 22 : 18)) / 100));
+    out.yaw.push(yaw >= 0 ? yaw & 255 : (hh >>> 20) & 255);
+    out.sink.push(lift ? 0 : Math.floor((diam * (kind === KIND_ERRATIC ? 22 : 10)) / 100));
     out.pos.push(s[0], s[1], s[2]);
     out.g.push(hCm);
     out.kind.push(kind);
@@ -385,25 +387,29 @@ function addLandmarkRocks(
       push(c, 128, 128, size(L.erraticCm2, hh), KIND_ERRATIC, 0, 1);
       continue;
     }
-    // A tor: a ring of 4-5 base slabs about 1.6 m out, 2-3 slabs resting on them, a capstone on top.
-    const nBase = 4 + (hh & 1);
-    const nMid = 2 + ((hh >>> 1) & 1);
-    const ring = (n: number, rCells: number, turn: number): [number, number][] => {
-      // Integer points round a circle: 8 fixed directions (in 1/256 cells, radius 256 = one cell, about 3 m).
-      const D: [number, number][] = [[256, 0], [181, 181], [0, 256], [-181, 181], [-256, 0], [-181, -181], [0, -256], [181, -181]];
-      const pts: [number, number][] = [];
-      for (let k = 0; k < n; k++) {
-        const d = D[(turn + Math.floor((k * 8) / n)) & 7];
-        pts.push([128 + Math.floor((d[0] * rCells) / 256), 128 + Math.floor((d[1] * rCells) / 256)]);
-      }
-      return pts;
-    };
+    // A tor (step 64c, after Elliott's review: tidier, nothing floating): a plinth of 2-3 broad slabs side by side
+    // along one line, then a column of 2-3 flat slabs stacked on top, each smaller and nudged a little off centre.
+    // All slabs share one grain (yaw within a few steps), so the tor reads as weathered layers of one outcrop.
+    // liftCm is the layer's rough height; the renderer seats each slab exactly on the ones below.
+    const D: [number, number][] = [[256, 0], [181, 181], [0, 256], [-181, 181]];
+    const axis = D[(hh >>> 9) & 3];
+    const grain = (hh >>> 20) & 255;
+    const nBase = 2 + (hh & 1);
     const base = size(L.torBaseCm, hh >>> 3);
-    ring(nBase, 140, (hh >>> 9) & 7).forEach(([a, b], k) => push(c, a, b, base - k * 25, KIND_TOR, 0, 10 + k));
-    const upper = size(L.torUpperCm, hh >>> 13);
-    const lift1 = Math.floor((base * 45) / 100);
-    ring(nMid, 70, (hh >>> 17) & 7).forEach(([a, b], k) => push(c, a, b, upper - k * 30, KIND_TOR, lift1, 20 + k));
-    push(c, 128 + ((hh >>> 21) & 31) - 16, 128 + ((hh >>> 26) & 31) - 16, Math.floor((upper * 80) / 100), KIND_TOR, lift1 + Math.floor((upper * 42) / 100), 30);
+    for (let k = 0; k < nBase; k++) {
+      // Offsets along the axis: 2 slabs at -0.55/+0.55 cells, 3 at -0.9/0/+0.9 (about 1.7-2.7 m apart).
+      const t2 = nBase === 2 ? (k ? 140 : -140) : (k - 1) * 230;
+      push(c, 128 + Math.floor((axis[0] * t2) / 256), 128 + Math.floor((axis[1] * t2) / 256), base - k * 30, KIND_TOR, 0, 10 + k, grain + ((k * 5) & 7) - 3);
+    }
+    const nUp = 2 + ((hh >>> 1) & 1);
+    let d = size(L.torUpperCm, hh >>> 13);
+    let lift = Math.floor((base * 32) / 100); // the plinth's rough thickness (flattened slabs)
+    for (let k = 0; k < nUp; k++) {
+      const nudge = (((hash3(k, c.i, c.j, seed ^ SALT2) >>> 3) & 63) - 32); // -32..31 / 256 cells (about +-0.4 m)
+      push(c, 128 + nudge, 128 - Math.floor(nudge / 2), d, KIND_TOR, lift, 20 + k, grain + ((k * 3) & 7) - 4);
+      lift += Math.floor((d * 30) / 100);
+      d = Math.floor((d * 78) / 100);
+    }
     void cellU;
   }
 }

@@ -53,6 +53,9 @@ export interface TreeList {
   /** Spell book (Wildwood): spare places at the end of the list (no tree yet; the rules give them a spot when a
    * spell grows a tree). The planted trees are 0 .. count - wild - 1. */
   readonly wild: number;
+  /** Step 64b: a fallen giant (natural landmark): 0 an ordinary tree, 1-8 a giant lying towards grid direction (n - 1)
+   * (0 +i, 1 +i+j, 2 +j, 3 -i+j, 4 -i, 5 -i-j, 6 -j, 7 +i-j). Set by markGiants after planting. */
+  readonly giant: Uint8Array;
 }
 
 /** Spell book: spare tree places for Wildwood (the most young trees the spell can have grown over a match). */
@@ -215,6 +218,7 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
     groundCm: Int32Array.from(gcm),
     perSpecies: per,
     wild: 0,
+    giant: new Uint8Array(face.length),
   };
 }
 
@@ -244,6 +248,11 @@ export function withSpares(t: TreeList, n: number): TreeList {
     groundCm: grow(t.groundCm, 1, (l) => new Int32Array(l)),
     perSpecies: t.perSpecies,
     wild: t.wild + n,
+    giant: (() => {
+      const g = new Uint8Array(c);
+      g.set(t.giant);
+      return g;
+    })(),
   };
 }
 
@@ -268,6 +277,103 @@ export function treeChecksum(t: TreeList): number {
   mix(t.count);
   for (let k = 0; k < t.count; k++) {
     mix(t.face[k]); mix(t.i[k]); mix(t.j[k]); mix(t.u[k]); mix(t.v[k]); mix(t.species[k]); mix(t.variant[k]); mix(t.size[k]);
+    if (t.giant[k]) mix(t.giant[k]);
   }
   return h >>> 0;
+}
+
+/**
+ * Step 64b, natural landmarks: fallen giants. A few of the biggest pines far from the villages were once twice the
+ * size of any other tree and fell long ago: they lie across the land, a wall until Kin cut them up, and hold
+ * GIANT.logs logs (an ordinary tree holds 4). Each lies along a grid direction with no other trunk on its line.
+ */
+export const GIANT = {
+  /** How many on the 1v1 planet (more on bigger planets, by area). */
+  count: 5,
+  /** Logs in one (an ordinary tree: ECONOMY.logsPerTree). */
+  logs: 12,
+  /** Drawn this many times an ordinary tree of its size (per mille). */
+  scalePm: 2100,
+  /** How long it lies (cm, stump to the end of the logs) and how thick it blocks (cm, radius). */
+  lengthCm: 3000,
+  blockCm: 55,
+  /** Not nearer a village than this (m); at least this far apart (m). */
+  villageM: 90,
+  spacingM: 60,
+  /** No other trunk within this of its line (m). */
+  clearM: 2.5,
+} as const;
+
+const GDIR: readonly [number, number][] = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+
+/** Marks the fallen giants in a planted tree list (call before anything reads the list). */
+export function markGiants(t: TreeList, terrain: Terrain, seed: number): void {
+  const G = GIANT;
+  const scale = Math.max(1, Math.floor((PLANET_RADIUS_M * PLANET_RADIUS_M * 4) / (200 * 200)));
+  const want = Math.floor((G.count * scale) / 4);
+  const villages = terrain.villages.map((p) => spherifyInt(cubePos(p.face, p.i, p.j)));
+  const vClear = units(G.villageM), space = units(G.spacingM), clear = units(G.clearM);
+  const n = t.count - t.wild;
+  const cand: { k: number; score: number }[] = [];
+  for (let k = 0; k < n; k++) {
+    if (t.species[k] !== PINE || t.size[k] < 170) continue;
+    const p = [t.pos[k * 3], t.pos[k * 3 + 1], t.pos[k * 3 + 2]];
+    if (villages.some((v) => (v[0] - p[0]) ** 2 + (v[1] - p[1]) ** 2 + (v[2] - p[2]) ** 2 < vClear * vClear)) continue;
+    cand.push({ k, score: hash3(k, t.size[k], 7, seed ^ 0x61a7) });
+  }
+  cand.sort((a, b) => a.score - b.score || a.k - b.k);
+  // Trees by 6 m bucket, for the line check.
+  const B = units(6);
+  const key = (x: number, y: number, z: number): number => ((Math.floor(x / B) + 1024) * 2048 + Math.floor(y / B) + 1024) * 2048 + Math.floor(z / B) + 1024;
+  const buckets = new Map<number, number[]>();
+  for (let k = 0; k < n; k++) {
+    const kk = key(t.pos[k * 3], t.pos[k * 3 + 1], t.pos[k * 3 + 2]);
+    const l = buckets.get(kk);
+    if (l) l.push(k);
+    else buckets.set(kk, [k]);
+  }
+  const chosen: number[] = [];
+  for (const { k, score } of cand) {
+    if (chosen.length >= want) break;
+    const p = [t.pos[k * 3], t.pos[k * 3 + 1], t.pos[k * 3 + 2]];
+    if (chosen.some((c) => (t.pos[c * 3] - p[0]) ** 2 + (t.pos[c * 3 + 1] - p[1]) ** 2 + (t.pos[c * 3 + 2] - p[2]) ** 2 < space * space)) continue;
+    const f = t.face[k], i = t.i[k], j = t.j[k];
+    const hs = terrain.heights[f];
+    // Try the 8 directions from a seeded start: the line must stay on its face, on gentle dry land, clear of trunks.
+    for (let a = 0; a < 8; a++) {
+      const d = (a + (score >>> 8)) & 7;
+      const [di, dj] = GDIR[d];
+      const cell = di && dj ? 427 : 302; // cm per grid step (a diagonal is about 1.414 cells)
+      const steps = Math.floor((G.lengthCm + cell - 1) / cell);
+      const ei = i + di * steps, ej = j + dj * steps;
+      if (ei < 0 || ej < 0 || ei > GRID_N || ej > GRID_N) continue;
+      let ok = true;
+      let prev = hs[pointIndex(i, j)];
+      for (let s = 1; s <= steps && ok; s++) {
+        const h = hs[pointIndex(i + di * s, j + dj * s)];
+        if (h < TREE_RULES.minHeightCm || Math.abs(h - prev) > 150) ok = false;
+        prev = h;
+      }
+      if (!ok) continue;
+      const e = spherifyInt(cubePos(f, ei, ej));
+      // Other trunks near the line (point-to-segment distance, sampled every 2 m).
+      const segs = Math.floor((G.lengthCm + 199) / 200);
+      for (let s = 0; s <= segs && ok; s++) {
+        const q = [p[0] + Math.trunc(((e[0] - p[0]) * s) / segs), p[1] + Math.trunc(((e[1] - p[1]) * s) / segs), p[2] + Math.trunc(((e[2] - p[2]) * s) / segs)];
+        const bx = Math.floor(q[0] / B), by = Math.floor(q[1] / B), bz = Math.floor(q[2] / B);
+        for (let x = -1; x <= 1 && ok; x++)
+          for (let y = -1; y <= 1 && ok; y++)
+            for (let z = -1; z <= 1 && ok; z++)
+              for (const o of buckets.get(key((bx + x) * B, (by + y) * B, (bz + z) * B)) ?? []) {
+                if (o === k) continue;
+                const dx = t.pos[o * 3] - q[0], dy = t.pos[o * 3 + 1] - q[1], dz = t.pos[o * 3 + 2] - q[2];
+                if (dx * dx + dy * dy + dz * dz < clear * clear) { ok = false; break; }
+              }
+      }
+      if (!ok) continue;
+      t.giant[k] = d + 1;
+      chosen.push(k);
+      break;
+    }
+  }
 }

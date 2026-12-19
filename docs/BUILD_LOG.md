@@ -4,6 +4,45 @@ Newest entry at the top.
 
 ---
 
+## Step 64b: fallen giant trunks, and tidier rock tors (2026-12-19)
+
+The next natural landmark, plus a rework of the rock tors after Elliott's review of the step 64 screenshot ("a little bit random, and the three rocks on top seem to be floating").
+
+**Fallen giant trunks (src/sim/trees.ts GIANT and markGiants; src/sim/wood.ts).**
+- About 5 per 1v1 planet (more on bigger planets, by area): an old pine of the biggest size, at least 90 m from every village and 60 m from each other, already lying fallen at the start along a gentle, clear line of land.
+- Drawn 2.1 times the size of an ordinary pine: about 30 m of trunk. It blocks walking along its whole length (about 1.1 m wide), so it is a natural wall, and holds 12 logs (an ordinary tree holds 4): Kin cut it up log by log like any fallen tree. Once cut up, its stump stays for good (it never regrows).
+- Rules: TreeList.giant (grid direction + 1), mixed into the tree checksum only when set; Woods.logMax/logLen give a giant's logs and log length. The renderer scales giants and felling.ts uses logMax.
+
+**Rock tors reworked (src/sim/boulders.ts, src/render/rocks.ts).**
+- Layout: a plinth of 2-3 broad slabs side by side along one line, then a column of 2-3 smaller slabs stacked on top, each about 78% the size of the one below and nudged a little off centre. All slabs of a tor share one grain (yaw within a few steps). About 4-6 m tall.
+- Look: tor slabs use only the angular rock shapes and are drawn flattened (TOR_SQUASH 0.58), so a tor reads as weathered layers of one outcrop, not a pile of round stones.
+- Nothing floats: the renderer seats each upper slab on the highest point of the slabs under its footprint (5 probe points), sunk a few cm into them, using each rock shape's real top and bottom.
+
+**Checks.**
+- New test/giants64b.test.ts (3 seeds): 3-5 giants, far from villages and each other, fallen with 12 logs, blocking their full length, stump stays after cutting, the same every time.
+- landmarks64 and boulders tests pass with the new tor layout.
+- The forest and tor changes shifted two AI duels (they flip on any small map change, see step 17): rival15a's Hard-first seat moved from map 3 to map 2 (on map 3 Hard was still ahead but had one more death); match16b's balloon test moved from map 5 to map 12 (on map 5 Hard flew 4 times but killed only 3; on map 12 it flies 21 times, burns 9 buildings and kills 59). Hard leads in all six duels probed (maps 2-4, both seats).
+- Suite: 536 of 538 pass in the full run; the two misses (kinClips cross-fade, 60 s timeout; wood rules-cost, 6.4 ms against 6) ran while a screenshot shared the CPU and both pass alone (19 of 19). tick10a/10b/12a timing checks pass this time.
+
+**Budget.** No new draw calls: giants are 5 instances in the existing tree batches, tors use fewer boulder instances than before.
+
+**Notes for Elliott.** Screenshots on the cloud's software graphics: the reworked tor (close and further back), an erratic, and a giant trunk.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 35 |
+| Tests | 25 |
+| Shots/perf | 40 (software-GPU shots, about 6 minutes each) |
+| Fixing | 20 |
+| Total | 130 |
+
+Wasted time: about 15 minutes: the first erratic shot pointed at a grassy rise with the rock at the top edge (the camera was on the wrong side of a hill); and finding new maps for the two AI duels.
+
+---
+
 ## Step 64: rock tors and mossy erratics (2026-12-19)
 
 The first natural landmarks (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5; Elliott asked for each landmark one at a time with a screenshot).

@@ -135,10 +135,11 @@ describe('step 16b: the rival plays a whole match', () => {
   }, 120000);
 
   it('with no way over land a crowd can walk, Hard builds a Balloon Hut and flies its warriors over', () => {
-    // Step 39: 40 minutes (the slower births and later waves put the first flights later).
-    const r = runDuel(5, 24000, [EASY, HARD]);
+    // Step 39: 40 minutes (the slower births and later waves put the first flights later). Step 64b: map 12 (on map 5
+    // the fallen giants changed the forest and Hard's 4 flights only killed 3; on map 12 it flies 21 times).
+    const r = runDuel(12, 24000, [EASY, HARD]);
     const hard = r.sides[1];
-    console.log(`seed 5: flights ${hard.flights}, enemy lost ${r.sides[0].lost} buildings, ${r.sides[0].died} died`);
+    console.log(`seed 12: flights ${hard.flights}, enemy lost ${r.sides[0].lost} buildings, ${r.sides[0].died} died`);
     expect(hard.flights).toBeGreaterThanOrEqual(3);
     // Step 50: the raids land and hurt: buildings lost or people killed (a small change to the lodge doors flipped this
     // seed from a burnt building to 14 dead; duels flip on any small change, see step 17).

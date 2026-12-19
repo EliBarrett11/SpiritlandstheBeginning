@@ -6,7 +6,7 @@ import {
   vec2, vec3, vec4, atan, asin, int, mod, min, output,
 } from 'three/tsl';
 import type { TreeList } from '../sim/trees';
-import { BIRCH, PINE, TREE_VARIANTS } from '../sim/trees';
+import { BIRCH, GIANT, PINE, TREE_VARIANTS } from '../sim/trees';
 import { decodeBC1, decodeBC3, decodeBC5 } from './bcDecode';
 import { PLANET_RADIUS } from './planet';
 import { seaTime } from './sea';
@@ -579,7 +579,8 @@ function placeTrees(list: TreeList, ground: (x: number, y: number, z: number) =>
     pos[k * 3 + 2] = _y.z * r;
     const sp = list.species[k];
     shape[k] = sp * TREE_VARIANTS + list.variant[k];
-    const s = treeScale(sp, list.size[k], shapeHeight[shape[k]]);
+    // Step 64b: a fallen giant was twice the size of any other tree.
+    const s = treeScale(sp, list.size[k], shapeHeight[shape[k]]) * (list.giant?.[k] ? GIANT.scalePm / 1000 : 1);
     scale[k] = s;
     const yaw = hashU(k * 7 + 3) * Math.PI * 2;
     // Frame: Y up, X and Z in the tangent plane, turned by yaw (the impostor shader builds the same frame).
