@@ -4,6 +4,39 @@ Newest entry at the top.
 
 ---
 
+## Step 64e: driftwood (2026-12-19)
+
+The next natural landmark (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5): "a little free wood for Kin to collect".
+
+**Built (src/sim/trees.ts DRIFT and addDriftwood; src/sim/wood.ts; src/render/trees.ts).**
+- About 10 pieces per 1v1 planet (more on bigger planets, by area): pale, bleached trunks washed up on sea beaches (ground 0.15-1.6 m up with the sea within 2 cells), at least 40 m from village middles and 18 m apart.
+- Each lies along the shore (the grid direction whose ground stays nearest its own height), already fallen at the start, and holds 2 logs. Kin cut it up like any fallen trunk. Once cut up it is gone for good: no stump, no regrowth.
+- Rules: driftwood pieces are birches appended after the planted trees (TreeList.drift = grid direction + 1, mixed into the tree checksum only when set), so every other tree keeps its place. Drawn at 80% size; birch bark gives the bleached look.
+
+**Checks.**
+- New test/drift64e.test.ts (3 seeds): 7-10 pieces on dry beach ground, away from villages, fallen with 2 logs, gone once cut and never back, the same every time.
+- The new beach trunks shifted the AI duels again: rival15a now uses map 4 in both seats (Easy edges ahead at 30 minutes with Hard seated first on maps 2 and 3; Hard is ahead on maps 4, 6 and 8 in both seats). match15b moved from map 4 (now past 50 minutes with Easy down to 1 person) to map 9 (ends at 41 minutes). match16b's map 9 and map 12 still pass.
+- Suite: 543 of 544 pass; the wood rules-cost timing check missed while a screenshot shared the CPU and passes alone (9 of 9).
+
+**Budget.** No new draw calls: about 10 more trees in the existing batches.
+
+**Notes for Elliott.** The duel balance is worth a look when you next play an AI match: with Hard seated first, Easy now leads at 30 minutes on 2 of 5 maps tried (before the landmarks, Hard led on all of them). Hard still wins or leads by 40-50 minutes.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 5 |
+| Coding | 15 |
+| Tests | 20 |
+| Shots/perf | 10 |
+| Fixing | 5 |
+| Total | 55 |
+
+Wasted time: about 15 minutes re-probing the AI duels, which shift with every new obstacle.
+
+---
+
 ## Step 64d: hoodoos (2026-12-19)
 
 The next natural landmark (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5).

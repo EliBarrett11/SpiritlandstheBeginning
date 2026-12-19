@@ -1,6 +1,6 @@
 import { Rng } from './rng';
 import { generateTerrain, type Terrain } from './terrain';
-import { markGiants, plantTrees, treeChecksum, withSpares, WILD_SPARES, type TreeList } from './trees';
+import { addDriftwood, markGiants, plantTrees, treeChecksum, withSpares, WILD_SPARES, type TreeList } from './trees';
 import { boulderChecksum, placeBoulders, type BoulderList } from './boulders';
 import { Buildings, type BuildingCommand } from './buildings';
 import { Match } from './match';
@@ -77,7 +77,8 @@ export class World {
     this.rng = new Rng(seed);
     this.terrain = generateTerrain(this.seed);
     // Spell book: spare places at the end for the trees Wildwood grows.
-    const planted = plantTrees(this.terrain, this.seed);
+    // Step 64e: driftwood on the beaches, appended after the planted trees.
+    const planted = addDriftwood(plantTrees(this.terrain, this.seed), this.terrain, this.seed);
     // Step 64b: a few fallen giants (natural landmarks) among them.
     markGiants(planted, this.terrain, this.seed);
     this.trees = withSpares(planted, WILD_SPARES);

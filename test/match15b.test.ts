@@ -81,7 +81,9 @@ describe('step 15b: the match', () => {
     // is ahead on all 12 tried (none lost), map 6 at 36 minutes.
     // Step 63: the inland cliff bands shifted map 6 past 50 minutes; Hard wins maps 4, 8 and 9 and is ahead on all 13
     // tried (none lost), map 4 at 35 minutes.
-    const r = runDuel(4, 30000, [HARD, EASY]);
+    // Step 64e: the landmarks (giants, hoodoos, driftwood) shifted map 4 past 50 minutes (Easy down to 1 person);
+    // map 9 ends at 41 minutes.
+    const r = runDuel(9, 30000, [HARD, EASY]);
     expect(r.winner).toBe(0);
     expect(r.endedAt).toBeGreaterThan(0);
     expect(r.sides[1].kin + r.sides[1].warriors).toBe(0);

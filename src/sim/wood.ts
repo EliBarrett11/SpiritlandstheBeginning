@@ -13,7 +13,7 @@ import { isqrt, pointIndex } from './cube';
 import { ECONOMY } from './economy';
 import { PLANET_RADIUS_M } from './planetConstants';
 import { SPHERE_UNITS } from './cube';
-import { GIANT, type TreeList } from './trees';
+import { DRIFT, GIANT, type TreeList } from './trees';
 import type { Graph } from './paths';
 
 export const T_FULL = 0;
@@ -140,8 +140,9 @@ export class Woods {
       this.head[pt] = t;
     }
     // Step 64b: the fallen giants lie where they fell long ago (no fall to see), full of logs.
+    // Step 64e: driftwood lies on its beach the same way, with DRIFT.logs logs.
     for (let t = 0; t < this.wildFrom; t++) {
-      const gd = trees.giant[t];
+      const gd = trees.giant[t] || trees.drift[t];
       if (!gd) continue;
       const D = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]][gd - 1];
       const ids = g.idOf[trees.face[t]];
@@ -150,7 +151,7 @@ export class Woods {
       const f = scaleTo(tangent([g.pos[b * 3] - g.pos[a * 3], g.pos[b * 3 + 1] - g.pos[a * 3 + 1], g.pos[b * 3 + 2] - g.pos[a * 3 + 2]], c), Q);
       this.fall[t * 3] = f[0]; this.fall[t * 3 + 1] = f[1]; this.fall[t * 3 + 2] = f[2];
       this.state[t] = T_FALLEN;
-      this.logs[t] = GIANT.logs;
+      this.logs[t] = this.logMax(t);
       this.since[t] = -1000000;
       this.activate(t);
       this.trunkVersion++;
@@ -159,7 +160,7 @@ export class Woods {
 
   /** Logs in a whole tree: a fallen giant holds GIANT.logs (step 64b), any other ECONOMY.logsPerTree. */
   logMax(t: number): number {
-    return this.trees.giant[t] ? GIANT.logs : ECONOMY.logsPerTree;
+    return this.trees.giant[t] ? GIANT.logs : this.trees.drift[t] ? DRIFT.logs : ECONOMY.logsPerTree;
   }
 
   /** Length of one log along the trunk (cm): a giant's logs are cut along its whole length. */
@@ -274,7 +275,8 @@ export class Woods {
     this.logs[t]--;
     this.cutTotal++;
     if (this.logs[t] === 0) {
-      this.state[t] = T_STUMP;
+      // Step 64e: driftwood leaves nothing behind (no stump, never regrows).
+      this.state[t] = this.trees.drift[t] ? T_GONE : T_STUMP;
       this.since[t] = tick;
       this.chopper[t * 2] = this.chopper[t * 2 + 1] = 0;
     }
