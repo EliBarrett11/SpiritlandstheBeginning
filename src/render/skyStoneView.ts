@@ -228,6 +228,7 @@ export class SkyStoneView {
     // The open shell, once hatched: dark outside, bright inside.
     const sm = new THREE.MeshStandardNodeMaterial({ roughness: 0.35, metalness: 0.5, side: THREE.DoubleSide });
     sm.colorNode = vec3(0.05, 0.055, 0.07);
+    sm.userData.ownSkyReflection = true;
     sm.emissiveNode = vec3(STAR0.r, STAR0.g, STAR0.b).mul(0.06).mul(this.uPulse.mul(0.5).add(0.5));
     for (const s of [1, -1]) {
       const m = new THREE.Mesh(shellGeometry(s), sm);
@@ -273,6 +274,9 @@ export class SkyStoneView {
     this.scaleMat.colorNode = mix(vec3(0.015, 0.016, 0.03), vec3(0.06, 0.05, 0.1), noise3(sp.mul(16)));
     this.scaleMat.emissiveNode = vec3(STAR0.r, STAR0.g, STAR0.b).mul(smoothstep(0.8, 0.9, noise3(sp.mul(13))).mul(0.6).add(0.015));
     this.wingMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
+    // Dark scales and membranes: no stand-in sky reflection (at grazing angles it washed them pale blue).
+    this.scaleMat.userData.ownSkyReflection = true;
+    this.wingMat.userData.ownSkyReflection = true;
     this.wingMat.colorNode = mix(vec3(0.012, 0.012, 0.025), vec3(0.04, 0.03, 0.07), noise3(sp.mul(2.5)));
     this.wingMat.emissiveNode = vec3(STAR0.r, STAR0.g, STAR0.b).mul(smoothstep(0.86, 0.95, noise3(sp.mul(1.6))).mul(0.5).add(0.03));
   }
