@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, dot, float, int, mix, normalize, normalWorldGeometry, positionWorld, pow, sin, smoothstep, texture, uniform, uv, vec2, vec3,
+  abs, attribute, dot, float, int, mix, normalize, normalView, normalWorldGeometry, positionWorld, pow, sin, smoothstep, texture, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import { BOULDER_LAYER } from './groundRules';
 import { R, valueNoise } from './terrainMath';
@@ -207,7 +207,7 @@ export class WatcherHeadView {
     const backMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     backMat.colorNode = vec3(0.12, 0.14, 0.15).mul(smoothstep(0, 0.5, uv().y).mul(smoothstep(1, 0.5, uv().y)));
     const ringBackGeo = ringGeometry(1, new THREE.Color(1, 1, 1));
-    const beamGeo = new THREE.CylinderGeometry(1.3, 2.2, 40, 32, 1, true);
+    const beamGeo = new THREE.CylinderGeometry(0.9, 1.8, 40, 32, 1, true);
     beamGeo.translate(0, 20, 0);
     const pickGeo = new THREE.CylinderGeometry(RX * SCALE * 1.05, RX * SCALE * 1.1, (RY + LIFT) * SCALE, 12);
     pickGeo.translate(0, ((RY + LIFT) * SCALE) / 2, 0);
@@ -243,7 +243,9 @@ export class WatcherHeadView {
       g.add(ringBack);
       const uBeam = uniform(0);
       const beamMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-      beamMat.colorNode = vec3(SPIRIT.r, SPIRIT.g, SPIRIT.b).mul(smoothstep(1, 0, uv().y).pow(1.5)).mul(uBeam).mul(1.4);
+      // Soft: brightest down its middle (facing the camera), fading to nothing at its sides and towards the top.
+      const core = pow(abs(normalView.z), float(3));
+      beamMat.colorNode = vec3(SPIRIT.r, SPIRIT.g, SPIRIT.b).mul(smoothstep(1, 0, uv().y).pow(2)).mul(smoothstep(0, 0.06, uv().y)).mul(core).mul(uBeam).mul(0.55);
       const beam = new THREE.Mesh(beamGeo, beamMat);
       beam.visible = false;
       g.add(beam);
