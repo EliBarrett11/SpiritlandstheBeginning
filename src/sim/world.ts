@@ -2,6 +2,7 @@ import { Rng } from './rng';
 import { generateTerrain, type Terrain } from './terrain';
 import { addDriftwood, markGiants, plantTrees, treeChecksum, withSpares, WILD_SPARES, type TreeList } from './trees';
 import { boulderChecksum, placeBoulders, type BoulderList } from './boulders';
+import { placeBones, type BoneList } from './bones';
 import { Buildings, type BuildingCommand } from './buildings';
 import { Match } from './match';
 import { Units, UNIT_COMMAND_KINDS, type UnitCommand } from './units';
@@ -55,6 +56,8 @@ export class World {
   readonly trees: TreeList;
   /** Every big boulder (they will block walking), placed after the trees. */
   readonly boulders: BoulderList;
+  /** Step 64f: giant beast bones (look only). */
+  readonly bones: BoneList;
   /** Buildings (step 6b: Huts), with the plots they levelled. */
   readonly buildings: Buildings;
   /** Units (step 7b: the Kin). */
@@ -83,6 +86,7 @@ export class World {
     markGiants(planted, this.terrain, this.seed);
     this.trees = withSpares(planted, WILD_SPARES);
     this.boulders = placeBoulders(this.terrain, this.trees, this.seed);
+    this.bones = placeBones(this.terrain, this.trees, this.boulders, this.seed);
     this.buildings = new Buildings(this.terrain, this.trees, this.boulders);
     // Step 8: every village's Campfire and Spirit Circle (before the Kin: their friendly areas see the levelled plots).
     this.buildings.placeVillageSites(this.terrain.villages);

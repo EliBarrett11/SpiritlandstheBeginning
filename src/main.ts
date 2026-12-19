@@ -68,6 +68,7 @@ import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PRO
 import { Groundcover, loadPlantTextures } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { WatcherHeadView } from './render/watcherHeads';
+import { BeastBonesView } from './render/beastBones';
 import { spellGlyph } from './ui/spellBar';
 import { SPELLS as HEAD_SPELLS } from './sim/spells';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
@@ -216,6 +217,10 @@ async function boot(): Promise<void> {
   budget.register('Watcher Heads', 0.1);
   const headView = new WatcherHeadView(world.units.heads, textures, (a, b, c) => heightField.groundDir(a, b, c), (s) => (HEAD_SPELLS[s] ? { d: spellGlyph(HEAD_SPELLS[s].name), name: HEAD_SPELLS[s].name } : null));
   scene.add(headView.group);
+  // Step 64f: giant beast bones (look only): one static mesh, built once; no per-frame work.
+  const bonesView = new BeastBonesView(world.bones, (a, b, c) => heightField.groundDir(a, b, c));
+  scene.add(bonesView.group);
+  budget.register('Beast bones', 0.02);
   console.info('[heads]', world.units.heads.list.length, 'Watcher Heads');
   // Buildings (step 6b): the rules' building list drawn with the code-built kit; trampled ground round each plot.
   // Step 10a: 1.5 ms for about 80 buildings (the lodges with them).
@@ -2041,6 +2046,10 @@ async function boot(): Promise<void> {
       total: trees.total,
       drawn: () => ({ near: trees.nearCount, mid: trees.midCount, rebuilds: trees.rebuilds }),
       treeAt: (k: number) => trees.treeAt(k),
+      /** Tools: felled/fallen trees drawn as specials right now, and the fallen-tree state of one tree. */
+      /** Tools: the beast bones mesh (centre, radius, vertices, in the scene). */
+      bones: () => { const m = bonesView.group.children[0] as THREE.Mesh | undefined; return m ? { c: m.geometry.boundingSphere?.center.toArray(), r: m.geometry.boundingSphere?.radius, n: m.geometry.attributes.position.count, inScene: !!bonesView.group.parent, visible: m.visible } : null; },
+      fallen: (k: number) => ({ shown: fell.shown, state: world.woods.state[k], logs: world.woods.logs[k], giant: world.trees.giant[k], drift: world.trees.drift[k] }),
       findSpot: (kind: 'edge' | 'grove', near: number[], facing: number[] | null = null) => trees.findSpot(kind, near, facing),
       /** Tools: the crown top over a direction (m above sea level), as the camera sees it, and the ground there. */
       canopyAt: (d: number[]) => {

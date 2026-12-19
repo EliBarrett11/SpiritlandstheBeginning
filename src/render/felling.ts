@@ -112,7 +112,8 @@ export class FellView {
     const h0 = this.ground(up.x, up.y, up.z), h1 = this.ground(far.x, far.y, far.z);
     const phi = Math.PI / 2 + Math.max(-0.45, Math.min(0.45, Math.atan2(h0 - h1, 6)));
     // Step 12a: an uprooted tree turns about its root (no stump, nothing cut).
-    const root = W.uprooted[k] > 0;
+    // Step 64e: driftwood came ashore without a stump: it lies from its root, like an uprooted tree.
+    const root = W.uprooted[k] > 0 || world.trees.drift[k] > 0;
     r = { k, dir, dl, axis, phi, c: root ? 0 : STUMP_M / info.scale, top: info.top, s: info.scale, pine: world.trees.species[k] === PINE, clip: STUMP_M / info.scale, hit: false, gone: false, trimFx: 0 };
     this.recs.set(k, r);
     return r;
@@ -144,7 +145,7 @@ export class FellView {
       let grow = 0;
       if (st === T_SAPLING) grow = Math.min(1, Math.max(0, (now - W.since[k] - ECONOMY.saplingTicks) / (ECONOMY.regrowTicks - ECONOMY.saplingTicks)));
       const up = _up.setFromMatrixPosition(M).normalize();
-      if (n < SPECIALS && !uprooted) {
+      if (n < SPECIALS && !uprooted && !world.trees.drift[k]) {
         const sp = this.pool[n++];
         sp.k = k;
         _t.makeTranslation(up.x * -grow * 0.55, up.y * -grow * 0.55, up.z * -grow * 0.55);
@@ -173,7 +174,8 @@ export class FellView {
         }
         // Shorter log by log from the stump end (the crown stays till the last).
         const lm = W.logMax(k);
-        const done = lm - W.logs[k] - 1;
+        // (Step 64b: a giant or driftwood lies whole, no log cut yet: nothing taken off.)
+        const done = Math.max(0, lm - W.logs[k] - 1);
         const want = uprooted ? 0 : r.c + (done / (lm - 1)) * 0.62 * r.top;
         r.clip += (want - r.clip) * Math.min(1, dt * 3);
         // Pivot at the stump cut: M * T(0, c) * R * T(0, -c).

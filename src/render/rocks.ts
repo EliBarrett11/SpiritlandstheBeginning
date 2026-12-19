@@ -266,7 +266,8 @@ export class RockView {
       const l = Math.hypot(x, y, z) || SU;
       const dx = x / l, dy = y / l, dz = z / l;
       const g = hf.groundDir(dx, dy, dz);
-      const radius = list.diamCm[k] / 200;
+      // Step 64d: hoodoo spires drawn slimmer than their footprint (tall, thin), their caps a little smaller.
+      const radius = (list.diamCm[k] / 200) * (list.kind[k] === KIND_HOODOO ? (list.liftCm[k] > 0 ? 0.85 : 0.7) : 1);
       const sq = 0.62 + 0.25 * hashU(list.variant[k], 3, 3);
       const sink = list.sinkCm[k] / 100;
       // Step 64: an erratic is old and mossy; a tor weathered with a little moss in its joints.
@@ -278,10 +279,11 @@ export class RockView {
       let ysq = 1;
       if (kind === KIND_TOR || kind === KIND_HOODOO) {
         // Step 64c: tor slabs are flattened, and each upper slab is seated on the highest point of the slabs under
-        // its footprint (sunk a few cm into them), so nothing floats. Step 64d: a hoodoo spire is drawn 2.2-3.2 times
-        // as tall as it is wide, and its capstone flat, seated on the spire the same way.
+        // its footprint (sunk a few cm into them), so nothing floats. Step 64d: a hoodoo spire is drawn 4.2-6
+        // times as tall as its (slimmed) width, so it reads tall and thin, and its capstone flat, seated on the spire the
+        // same way.
         const lifted = list.liftCm[k] > 0;
-        ysq = kind === KIND_TOR ? TOR_SQUASH : lifted ? 0.45 : 2.2 + hashU(k, 7, 7);
+        ysq = kind === KIND_TOR ? TOR_SQUASH : lifted ? 0.5 : 4.2 + 1.8 * hashU(k, 7, 7);
         const v = list.variant[k];
         const thick = (fine.hi[v] - fine.lo[v]) * radius * ysq;
         let bottom = R + g - sink; // a plinth slab: on the ground

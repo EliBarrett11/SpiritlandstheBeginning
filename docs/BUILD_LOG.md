@@ -4,6 +4,39 @@ Newest entry at the top.
 
 ---
 
+## Step 64f: giant beast bones, and stumpless driftwood (2026-12-19)
+
+The next natural landmark (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5): "look only (old skeleton half buried in grass)".
+
+**Built.**
+- Rules (src/sim/bones.ts, World.bones): 3 skeletons per 1v1 planet (more on bigger planets, by area) in open, gentle meadow 2-22 m up, at least 70 m from villages, 9 m clear of trunks and boulders, 60 m apart, 11-16 m long, each with its own heading. Look only: they never block walking or building, so the AI duels are unchanged. The rules only choose the spots, so every player draws them in the same places.
+- Drawing (src/render/beastBones.ts, BeastBonesView): each skeleton is code-built: a curved spine of 26 worn vertebrae with a bony ridge over the back, 9 pairs of ribs arching up to about a fifth of its length (about one in four snapped short, some leaning), a pelvis, a long skull lying a little on its side with its jaw fallen beside it, two curved tusks, and four loose leg bones. Every point follows the ground under it, so it lies on the slope, half sunk. Textured with the T9 bleached bone (triplanar), darker and greener on the undersides. All skeletons are one static mesh, one draw call, no per-frame work (registered as "Beast bones" in the budget).
+- Driftwood (step 64e) is now drawn without a stump: it lies from its root, like an uprooted tree.
+- Bug fix (felling.ts): a fallen giant or driftwood with no log cut yet was clipped away to almost nothing when drawn (the trunk-shortening worked out one log too many and flipped into the stump-only clip), so steps 64b and 64e showed no trunk (driftwood even stood upright). Nothing is taken off until the first log is cut.
+- Tools: window.__game.trees.fallen(k) and trees.bones() report a fallen tree's state and the bones mesh, for the cloud screenshot checks.
+
+**Art note.** Three T9 file names are swapped in art/raw/t9: t9_bone.png is a grey height map (it looks like wet rock_b's), t9_bone_height.png is the bleached bone colour, and t9_wetrock_height.png looks like the bone's height map. The game uses the bone colour from t9_bone_height.png (copied to public/textures/landmarks/bone.jpg, 512 px). The names will be put right when the wet rock is used.
+
+**Checks.**
+- New test/bones64f.test.ts (3 seeds): 3 skeletons, sizes in range, far from villages, trunks and each other, the same every time, placed in under 400 ms.
+- Hoodoos made taller and thinner after seeing them (they read as stubby mushrooms): spires drawn at 70% of their footprint and 4.2-6 times as tall (about 5-7 m), caps at 85%. Drawing only; the rules' footprints are unchanged.
+- Suite: 545 of 548 pass; kinClips (60 s timeout), vision14c and wood (timing) missed while a screenshot shared the CPU. Run again alone, kinClips and wood pass; vision14c's loose timing bound still missed while the screenshot kept running (it passed alone in steps 64d and 64e, and this step changes nothing it measures).
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 30 |
+| Tests | 10 |
+| Shots/perf | 20 |
+| Fixing | 5 |
+| Total | 75 |
+
+Wasted time: none to speak of; the screenshot queue on the software GPU (5-6 minutes a shot) is the slow part.
+
+---
+
 ## Step 64e: driftwood (2026-12-19)
 
 The next natural landmark (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5): "a little free wood for Kin to collect".
