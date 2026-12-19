@@ -448,6 +448,8 @@ export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'mov
 export interface SiteInfo {
   readonly c: V;
   readonly spots: V[];
+  /** Step 56 (Elliott): where its levellers jump, inside the roped plot (a Dock's: its outer places, half is water). */
+  readonly inner: V[];
   readonly drop: V;
   readonly door: V;
   readonly village: number;
@@ -3748,6 +3750,10 @@ export class Units {
       spots: b.type === DOCK ? [at(-(hx + m), -Math.trunc(hz / 8)), at(hx + m, -Math.trunc(hz / 8)), at(-(hx + m), -Math.trunc((hz * 2) / 3)), at(hx + m, -Math.trunc((hz * 2) / 3)), at(0, -(hz + m)), at(-(hx >> 1), -(hz + m))] : [at(-(hx + m), hz >> 2), at(hx + m, hz >> 2), at(-(hx + m), -Math.trunc(hz / 3)), at(hx + m, -Math.trunc(hz / 3)), at(0, hz + m), at(0, -(hz + m)),
         // Step 10a: a lodge takes 8 builders: two more places, at its back corners.
         ...(isLodge(b.type) ? [at(-(hx + m) + (hx >> 1), -(hz + m)), at(hx + m - (hx >> 1), -(hz + m))] : [])],
+      inner: b.type === DOCK ? [] : (() => {
+        const a = Math.trunc((hx * 11) / 20), c = Math.trunc((hz * 11) / 20), c3 = Math.trunc(hz / 5);
+        return [at(-a, c), at(a, c), at(-a, -c), at(a, -c), at(0, c3), at(0, -c3), ...(isLodge(b.type) ? [at(-a, 0), at(a, 0)] : [])];
+      })(),
       drop: at(-(hx + unitsFromCm(115)), -Math.trunc((hz * 11) / 20)),
       door: at(0, hz + unitsFromCm(110)),
       village: b.village >= 0 ? b.village : this.villageOf(f.c),
@@ -3968,7 +3974,9 @@ export class Units {
     const s = this.info(b);
     let rank = 0;
     for (const w of this.list) if (w !== u && w.site === b.id && w.order === ORDER_BUILD && w.id < u.id) rank++;
-    const spot = s.spots[rank % s.spots.length];
+    // Step 56: levellers jump inside the plot's rope; the rest work round it.
+    const list = job === JOB_LEVEL && s.inner.length ? s.inner : s.spots;
+    const spot = list[rank % list.length];
     u.job = job;
     u.act = DO_NONE;
     u.acting = false;

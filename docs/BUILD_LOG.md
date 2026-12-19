@@ -4,6 +4,30 @@ Newest entry at the top.
 
 ---
 
+## Step 56: Kin level a plot by jumping inside its rope (2026-12-19)
+
+Elliott: "they currently jump around the outside of the rope; they should be inside the roped space jumping to level the ground floor of the building."
+
+**Rules (src/sim/units.ts SiteInfo.inner, toSpot).** Each site now has inner places: 6 inside the plot (8 for a lodge), at about half its size from the middle. Levellers go to those; builders, wood carriers and waiters keep the places round the outside. A new plot doesn't block walking until building starts, so they can walk in. A Dock keeps the outside places, because its front half is over the water.
+
+**Tests.**
+- New test/levelInside56.test.ts covers a Hut and a War Lodge. Every leveller jumping stands within the inner places.
+- match15b: "Hard beats Easy" moved from map 8 to map 9. This change pushed map 8's end past 50 minutes. A sweep had Hard win maps 1, 3, 4, 6 and 9, with no Easy wins.
+- Suite: all files pass, apart from the 4 ms timing checks noted before.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 6 |
+| Coding | 5 |
+| Tests (incl. duel sweep) | 15 |
+| Shots/perf | 0 |
+| Fixing | 2 |
+| Total | 28 |
+
+---
+
 ## Step 55: the Spiritcaller in a balloon (2026-12-19)
 
 Elliott: from a balloon she can cast any spell, with range up 50% (as from a tower); land spells shape the ground at the target; knocked out, she falls with the normal fall damage.

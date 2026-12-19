@@ -76,7 +76,8 @@ describe('step 15b: the match', () => {
     // Step 17a: map 5 (the movement changes moved map 4's ending past 50 minutes; Hard is still ahead there).
     // Step 38: map 8 (warriors at the Kin's 3.3 m/s). Step 39: the slower births and later waves end fewer duels
     // within 50 minutes (Hard still ahead on maps 1-9 in either seat); map 8 with Hard seated first ends at 25 minutes.
-    const r = runDuel(8, 30000, [HARD, EASY]);
+    // Step 56: levellers inside the plot shifted map 8 past 50 minutes; Hard wins maps 1, 3, 4, 6 and 9 (none lost), map 9 at 27 minutes.
+    const r = runDuel(9, 30000, [HARD, EASY]);
     expect(r.winner).toBe(0);
     expect(r.endedAt).toBeGreaterThan(0);
     expect(r.sides[1].kin + r.sides[1].warriors).toBe(0);
