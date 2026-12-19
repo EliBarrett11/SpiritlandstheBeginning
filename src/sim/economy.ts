@@ -99,6 +99,17 @@ export const BUILD = {
    * braces, the platform, the parapet and ladder), one Kin's work (about 45 s), levelling, and at most this many builders.
    */
   towerWood: 6,
+  /** Step 57 (Elliott): a Campfire from the build bar (as many as you like, a small wood cost; 2 x 2 cells) and the
+   *  Spirit Circle (one standing or being built at a time; 3 x 3 cells; its large area spreads from its own spot). */
+  campfireWood: 2,
+  campfireStageWood: [1, 1, 0, 0] as const,
+  campfireWorkTicks: 150,
+  campfireLevelWork: 80,
+  campfireMaxBuilders: 3,
+  circleWood: 10,
+  circleStageWood: [2, 3, 3, 2] as const,
+  circleWorkTicks: 600,
+  circleLevelWork: 240,
   towerStageWood: [1, 2, 2, 1] as const,
   towerWorkTicks: 450,
   towerLevelWork: 160,

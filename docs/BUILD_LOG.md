@@ -4,6 +4,37 @@ Newest entry at the top.
 
 ---
 
+## Step 57: Campfire and Spirit Circle on the build bar (2026-12-19)
+
+What Elliott asked for: one Spirit Circle per player at a time, with a large area that spreads from its own spot. Campfires as many as you like, at a small wood cost.
+
+**Rules.** Changes are in src/sim/buildings.ts (isFeature, isPlotType, isKinMade) and src/sim/units.ts. The new numbers are in BUILD.campfire* and BUILD.circle*.
+
+Campfire:
+- Costs 2 wood and has a 2 x 2 plot. It takes up to 3 builders.
+- It adds the usual small area round it.
+- Evenings are still spent at the village's first fire.
+
+Spirit Circle:
+- Costs 10 wood and has a 3 x 3 plot. It takes up to 8 builders.
+- Placing is refused while one of yours stands or is being built (new reason 'circle').
+- Its 40 m area now comes from the Circle itself. The first one still spreads from the village centre.
+- If you lose it, you lose that area until you rebuild one.
+- The Spiritcaller comes back by a Circle the Kin built.
+- Kin pray at it once it is finished. Units.circleOf only counts finished ones now.
+
+Both are built by Kin like any site: they level the plot, bring wood and work through the stages. The first ones keep their old behaviour (not burnable).
+
+**View.** While a Circle or Campfire is being built, it shows its plot's marking stakes, then the finished model appears. There are two new build bar tiles, with fire and prayer icons.
+
+**Tests.**
+- New test/buildBar57.test.ts: Campfires are cheap and you can build several. A second Circle is refused. A lost one is rebuilt, its area reaches about 30 m round it, and she comes back by it.
+- Suite: 85 files pass. The build passes.
+
+**Time report.** Reading/planning 15, coding 30, tests 10, fixing 5 (an apostrophe in a tooltip broke the build), total 60 minutes.
+
+---
+
 ## Step 56: Kin level a plot by jumping inside its rope (2026-12-19)
 
 Elliott: "they currently jump around the outside of the rope; they should be inside the roped space jumping to level the ground floor of the building."

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
-import { BALLOON_HUT, CIRCLE, DOCK, HEALTH_FULL, HUT, isKinBuilt, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STAGE_STARTS, TOWER, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
+import { BALLOON_HUT, CAMPFIRE, CIRCLE, DOCK, HEALTH_FULL, HUT, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STAGE_STARTS, TOWER, maxBuildersOf, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
 import { VESSEL } from '../sim/vessels';
 import { BUILD, WAR } from '../sim/economy';
 import { queueMaxOf } from '../sim/lodgeLine';
@@ -24,6 +24,7 @@ import { PLAYER_VILLAGE, type OrderInput } from './orders';
 
 /** What a plot that can't go somewhere says (the ghost's tooltip). */
 const REASONS: Record<Exclude<PlaceResult, 'ok'>, string> = {
+  circle: 'You already have a Spirit Circle (one at a time)',
   area: 'Outside the village area',
   edge: 'Too near the edge of the land',
   water: 'Water',
@@ -53,7 +54,7 @@ export const LODGES: readonly { type: number; name: string; trains: string; one:
 export const WARRIOR_NAMES = ['Kin', 'Shieldbearer', 'Emberthrower', 'Truthsinger', 'Shade'] as const;
 /** A building's name in a sentence ('a Hut', 'the Shade lodge'). */
 export function siteName(type: number): string {
-  return isLodge(type) ? `the ${LODGES[type - LODGE_SHIELD].name}` : type === TOWER ? 'the Watch Tower' : type === DOCK ? 'the Dock' : type === BALLOON_HUT ? 'the Balloon Hut' : 'a Hut';
+  return isLodge(type) ? `the ${LODGES[type - LODGE_SHIELD].name}` : type === TOWER ? 'the Watch Tower' : type === DOCK ? 'the Dock' : type === BALLOON_HUT ? 'the Balloon Hut' : type === CAMPFIRE ? 'a Campfire' : type === CIRCLE ? 'the Spirit Circle' : 'a Hut';
 }
 
 /** A Kin's doing in a few words (the portrait's caption); `site` names what they build (default a Hut). */
@@ -260,7 +261,7 @@ export class BuildInput {
    * the sea nothing was ever within reach).
    */
   hutAt(x: number, y: number): Building | null {
-    const mine = (b: Building) => isKinBuilt(b.type) && this.world.units.villageOfSite(b) === PLAYER_VILLAGE;
+    const mine = (b: Building) => isKinMade(b) && this.world.units.villageOfSite(b) === PLAYER_VILLAGE;
     const hit = this.buildingAt(x, y);
     if (hit) return mine(hit) ? hit : null;
     const p = this.cam.screenToGround(x, y, this._g);
@@ -460,8 +461,8 @@ export class BuildInput {
         const ok = g.result === 'ok';
         const own = this.multi === 0 ? this.orders.own().length : 0;
         const t = this.placeType;
-        const name = isLodge(t) ? LODGES[t - LODGE_SHIELD].name : t === TOWER ? 'Watch Tower' : t === DOCK ? 'Dock' : t === BALLOON_HUT ? 'Balloon Hut' : 'Hut';
-        const most = isLodge(t) ? BUILD.lodgeMaxBuilders : t === TOWER ? BUILD.towerMaxBuilders : isYard(t) ? BUILD.yardMaxBuilders : BUILD.hutMaxBuilders[0];
+        const name = isLodge(t) ? LODGES[t - LODGE_SHIELD].name : t === TOWER ? 'Watch Tower' : t === DOCK ? 'Dock' : t === BALLOON_HUT ? 'Balloon Hut' : t === CAMPFIRE ? 'Campfire' : t === CIRCLE ? 'Spirit Circle' : 'Hut';
+        const most = maxBuildersOf(t, 0);
         const where = g.snapped ? ' · moved to the nearest spot that fits' : '';
         const why = t === DOCK && !ok ? ' · no Dock spot near: look along the coast' : '';
         const text = ok ? `${name} · ${woodNeedOf(t, 0)} wood · ${own ? `${Math.min(own, most)} selected Kin build it` : 'the 3 nearest idle Kin build it'}${where}` : REASONS[g.result as Exclude<PlaceResult, 'ok'>] + why;
@@ -498,7 +499,7 @@ export class BuildInput {
     let order: BuildInput['hoverOrder'] = '';
     if (b && mine && kinSel) {
       if (isLodge(b.type) && U.lodgeReady(b)) order = 'Train';
-      else if (isKinBuilt(b.type) && U.siteOpen(b)) order = 'Help build';
+      else if (isKinMade(b) && U.siteOpen(b)) order = 'Help build';
       else if (b.type === CIRCLE) order = 'Pray';
       else if (isYard(b.type) && b.progress >= PROGRESS_FULL) order = b.type === DOCK ? 'Make a canoe' : 'Make a balloon';
     }

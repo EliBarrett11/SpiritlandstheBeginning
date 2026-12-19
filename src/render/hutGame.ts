@@ -10,7 +10,7 @@ import { TICKS_PER_SECOND } from '../sim/world';
 import { hutLit } from '../sim/dayClock';
 import { GRID_N } from '../sim/planetConstants';
 import { hutFrame, hutScale, lodgeScale } from './hutFrame';
-import { BALLOON_HUT, DOCK, isKinBuilt, isLodge, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, TOWER, typeCells } from '../sim/buildings';
+import { BALLOON_HUT, DOCK, isKinMade, isLodge, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, TOWER, typeCells } from '../sim/buildings';
 import { SITEPILE_T } from './buildings';
 /** Step 19: in a match, a Hut's light follows the local time where it stands (seconds since midnight there). */
 let hutClock: ((dir: readonly number[]) => number) | null = null;
@@ -83,7 +83,7 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
       t.use = 0;
     }
     // Step 9b: a Hut site's logs lie in a heap beside the plot (the rules' drop point), as many as are on site.
-    if (isKinBuilt(b.type) && b.state !== DESTROYED && (b.kin > 0 || b.siteWood > 0) && ground) {
+    if (isKinMade(b) && b.state !== DESTROYED && (b.kin > 0 || b.siteWood > 0) && ground) {
       const p = sitePileAt(world, b);
       out.push({
         key: -b.id - 1, type: SITEPILE_T, dir: p, fwd, levelM: ground(p[0], p[1], p[2]), size: 0, fromSize: -1,

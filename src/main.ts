@@ -64,7 +64,7 @@ import { HerCam } from './render/herCam';
 import { DummyView } from './render/dummies';
 import { T_FALLEN } from './sim/wood';
 import { DOCK, BALLOON_HUT, DESTROYED } from './sim/buildings';
-import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isLodge } from './sim/buildings';
+import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
 import { Groundcover, loadPlantTextures } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
@@ -636,7 +636,7 @@ async function boot(): Promise<void> {
     lodgeName: (type: number) => siteName(type).replace(/^the/, 'The'),
     circleAt: (x: number, y: number) => build.circleAt(x, y),
     hoverOrder: () => build.hoverOrder,
-    hoverOwn: () => !!build.hover && world.units.villageOfSite(build.hover) === PLAYER_VILLAGE && isKinBuilt(build.hover.type),
+    hoverOwn: () => !!build.hover && world.units.villageOfSite(build.hover) === PLAYER_VILLAGE && isKinMade(build.hover),
     // Step 11a.
     anyBuildingAt: (x: number, y: number) => build.buildingAt(x, y),
     points: () => [...kin.screenPositions(cam.camera, innerWidth, innerHeight), ...callers.screenPositions(cam.camera, innerWidth, innerHeight)],

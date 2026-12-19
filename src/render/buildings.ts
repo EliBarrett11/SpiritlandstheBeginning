@@ -365,6 +365,9 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
 
 /** Step 8: the models a building draws: a Hut by its size and progress, the Campfire and Spirit Circle whole. */
 function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; shownP: number }): { model: number; p: number; down: boolean }[] {
+  // Step 57: one the Kin are still building shows its plot's marking stakes and cord (a Hut's, or a 3 x 3 building's)
+  // until it is finished.
+  if ((s.type === 1 || s.type === 2) && s.shownP < FINISHED_P - 1e-3) return [{ model: s.type === 1 ? MODEL.small : MODEL.balloonHut, p: Math.min(s.shownP, 0.2), down: false }];
   if (s.type === 1) return [{ model: MODEL.campfire, p: FINISHED_P, down: false }];
   if (s.type === 2) return [{ model: MODEL.circle, p: FINISHED_P, down: false }];
   // Step 9a: the woodpile shows as many logs as its progress says (the rules' count).

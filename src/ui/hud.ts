@@ -100,6 +100,8 @@ const LODGE_BTNS: [number, string, number, string][] = [
   [8, 'Watch Tower', 6, 'Watch Tower: sees 45 m round; right-click it with warriors and one stands on its platform, or with your Spiritcaller and she climbs in (her spells reach half as far again; it soaks the first 3 fireballs; an enemy at the door can pull her out). 6 wood, 2 x 2 plot.'],
   [9, 'Dock', 6, 'Dock: a boat shed and pier, half on the shore and half over the water (the plot snaps to the nearest place that fits). Right-click it with Kin: each makes a canoe for five. 6 wood, 2 x 4 plot.'],
   [10, 'Balloon Hut', 8, 'Balloon Hut: right-click it with Kin: each makes a hide balloon for five, which flies over land and water. 8 wood, 3 x 3 plot.'],
+  [1, 'Campfire', 2, 'Campfire: build as many as you like. A fire with log seats that lights the night and adds a little land round it (evenings are still spent at the first fire). 2 wood, 2 x 2 plot.'],
+  [2, 'Spirit Circle', 10, 'Spirit Circle: one at a time (build a new one if yours is lost). Kin pray there, your Spiritcaller comes back there, and it brings a large area of land round where it stands. 10 wood, 3 x 3 plot.'],
 ];
 
 const BUTTONS: [Exclude<keyof HudHandlers, 'lodge' | 'narrow' | 'pick' | 'army'>, string, string, string, string][] = [
@@ -290,7 +292,7 @@ export class Hud {
       b.dataset.tip = tip;
       b.dataset.lodge = String(type);
       // Step 17c: each lodge's tile shows the mark of the warrior it trains.
-      const mark = type === 8 ? ICON_LOOKOUT : type === 9 ? ICON_CANOE : type === 10 ? ICON_BALLOON : KINDS[type - 3]?.[0] ?? ICON_LODGE;
+      const mark = type === 8 ? ICON_LOOKOUT : type === 9 ? ICON_CANOE : type === 10 ? ICON_BALLOON : type === 1 ? ICON_FIRE : type === 2 ? ICON_PRAY : KINDS[type - 3]?.[0] ?? ICON_LODGE;
       b.innerHTML = `${mark}<span class="hud-label">${name}</span><span class="hud-cost">${ICON_WOOD}${cost}</span>`;
       b.addEventListener('click', (e) => {
         e.stopPropagation();

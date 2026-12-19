@@ -48,7 +48,7 @@ import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
 import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, Spells } from './spells';
-import { WOODPILE, isKinBuilt, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT } from './buildings';
+import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT } from './buildings';
 import { BALLOON, BOAT, THEN_ASHORE, THEN_LAND, THEN_LAUNCH, THEN_NONE, VESSEL, Vessels, type Vessel } from './vessels';
 
 const N = GRID_N;
@@ -1189,7 +1189,7 @@ export class Units {
   /** A village's Spirit Circle (finished), or undefined. */
   circleOf(v: number): Building | undefined {
     for (const b of this.buildings.list)
-      if (b.type === CIRCLE && b.state !== DESTROYED && this.villageOf(this.siteFrame(b).c) === v) return b;
+      if (b.type === CIRCLE && b.state !== DESTROYED && b.progress >= PROGRESS_FULL && this.villageOfSite(b) === v) return b;
     return undefined;
   }
 
@@ -1623,7 +1623,7 @@ export class Units {
       let key = '';
       for (const b of this.buildings.list) {
         if (b.state === DESTROYED || b.type === WOODPILE) continue;
-        if (b.progress < PROGRESS_FULL && b.type !== CIRCLE && b.type !== CAMPFIRE) continue;
+        if (b.progress < PROGRESS_FULL && (b.kin === 1 || (b.type !== CIRCLE && b.type !== CAMPFIRE))) continue;
         if (this.villageOfSite(b) >= 0) key += (key ? ',' : '') + b.id;
       }
       if (key !== this.zoneKey) this.zonesDue = this.tickNo;
@@ -2460,21 +2460,19 @@ export class Units {
     const ids: number[] = [];
     for (const b of this.buildings.list) {
       if (b.state === DESTROYED || b.type === WOODPILE) continue;
-      if (b.progress < PROGRESS_FULL && b.type !== CIRCLE && b.type !== CAMPFIRE) continue;
+      if (b.progress < PROGRESS_FULL && (b.kin === 1 || (b.type !== CIRCLE && b.type !== CAMPFIRE))) continue;
       const v = this.villageOfSite(b);
       if (v < 0 || v >= V) continue;
       ids.push(b.id);
-      const p = this.pointOf(this.info(b).c);
-      if (p >= 0) seeds[v].push(p, b.type === TOWER ? BUILD.towerAreaSteps : BUILD.areaSteps);
+      // Step 57 (Elliott): the Spirit Circle's large area spreads from where it stands (the first one: the village centre).
+      const p = b.type === CIRCLE && b.kin !== 1 ? this.graph.locate(this.villagePos(v)) : this.pointOf(this.info(b).c);
+      if (p >= 0) seeds[v].push(p, b.type === CIRCLE ? BUILD.circleSteps : b.type === TOWER ? BUILD.towerAreaSteps : BUILD.areaSteps);
     }
     this.zoneKey = ids.join(',');
     for (let v = 0; v < V; v++) {
       // (A world with no village set up has its friendly area instead.)
       if (!seeds[v].length && !this.circleOf(v)) {
         for (let p = 0; p < g.count; p++) if (this.safe[p] === v) seeds[v].push(p, BUILD.areaSteps);
-      } else {
-        const p = g.locate(this.villagePos(v));
-        if (p >= 0) seeds[v].push(p, BUILD.circleSteps);
       }
       // Debug: villages with their old fixed area open (friendly area as a seed).
       if (this.openLand[v]) for (let p = 0; p < g.count; p++) if (this.safe[p] === v) seeds[v].push(p, BUILD.areaSteps);
@@ -2759,7 +2757,9 @@ export class Units {
     }
     switch (cmd.kind) {
       case 'spawnCaller': {
-        const centre = this.villagePos(cmd.village);
+        // Step 57: by a Spirit Circle the Kin built (the first one stands by the village centre).
+        const built = this.circleOf(cmd.village % this.terrain.villages.length);
+        const centre = built && built.kin === 1 ? this.siteFrame(built).c : this.villagePos(cmd.village);
         const e = this.basis(centre);
         const v = cmd.village % this.terrain.villages.length;
         let start = this.graph.locate(centre);
@@ -3615,7 +3615,7 @@ export class Units {
 
   /** A site Kin are building: a Kin-built Hut not yet finished (a new one, or one growing); step 10a: or a lodge. */
   siteOpen(b: Building): boolean {
-    return isKinBuilt(b.type) && b.kin === 1 && b.state !== DESTROYED && b.progress < PROGRESS_FULL;
+    return isKinMade(b) && b.kin === 1 && b.state !== DESTROYED && b.progress < PROGRESS_FULL;
   }
 
   /** Logs a site still needs beyond those on it, used, and on their way. */
@@ -3749,10 +3749,10 @@ export class Units {
       // Step 16a: a Dock's builders all stand on its shore half (its front half is over the water).
       spots: b.type === DOCK ? [at(-(hx + m), -Math.trunc(hz / 8)), at(hx + m, -Math.trunc(hz / 8)), at(-(hx + m), -Math.trunc((hz * 2) / 3)), at(hx + m, -Math.trunc((hz * 2) / 3)), at(0, -(hz + m)), at(-(hx >> 1), -(hz + m))] : [at(-(hx + m), hz >> 2), at(hx + m, hz >> 2), at(-(hx + m), -Math.trunc(hz / 3)), at(hx + m, -Math.trunc(hz / 3)), at(0, hz + m), at(0, -(hz + m)),
         // Step 10a: a lodge takes 8 builders: two more places, at its back corners.
-        ...(isLodge(b.type) ? [at(-(hx + m) + (hx >> 1), -(hz + m)), at(hx + m - (hx >> 1), -(hz + m))] : [])],
+        ...(isLodge(b.type) || b.type === CIRCLE ? [at(-(hx + m) + (hx >> 1), -(hz + m)), at(hx + m - (hx >> 1), -(hz + m))] : [])],
       inner: b.type === DOCK ? [] : (() => {
         const a = Math.trunc((hx * 11) / 20), c = Math.trunc((hz * 11) / 20), c3 = Math.trunc(hz / 5);
-        return [at(-a, c), at(a, c), at(-a, -c), at(a, -c), at(0, c3), at(0, -c3), ...(isLodge(b.type) ? [at(-a, 0), at(a, 0)] : [])];
+        return [at(-a, c), at(a, c), at(-a, -c), at(a, -c), at(0, c3), at(0, -c3), ...(isLodge(b.type) || b.type === CIRCLE ? [at(-a, 0), at(a, 0)] : [])];
       })(),
       drop: at(-(hx + unitsFromCm(115)), -Math.trunc((hz * 11) / 20)),
       door: at(0, hz + unitsFromCm(110)),
@@ -3779,6 +3779,8 @@ export class Units {
 
   /** Whether a Hut plot (step 10a: or a lodge's, by type) can go here for village v (the rules' checks, the village area); 'ok' if it can. */
   canPlaceHut(v: number, face: number, i: number, j: number, facing: number, type = HUT): PlaceResult {
+    // Step 57 (Elliott): one Spirit Circle a village at a time (standing or being built).
+    if (type === CIRCLE && this.buildings.list.some((b) => b.type === CIRCLE && b.state !== DESTROYED && this.villageOfSite(b) === v)) return 'circle';
     const c = this.buildings.check(face, i, j, facing, true, type);
     if (c.result !== 'ok') return c.result;
     const ids = this.graph.idOf[face];
@@ -6401,10 +6403,11 @@ export class Units {
     }
     for (const b of this.buildings.list) {
       if (b.state === DESTROYED) continue;
-      if (b.type === CAMPFIRE || b.type === CIRCLE) {
+      if ((b.type === CAMPFIRE || b.type === CIRCLE) && b.progress >= PROGRESS_FULL) {
         // Step 8: what blocks walking is the fire ring and the seats, or the stones and the totem; not the plot.
         const f = this.siteFrame(b);
-        const v = this.villageOf(f.c);
+        // Step 57: one the Kin built belongs to the village that built it.
+        const v = b.kin === 1 ? b.village : this.villageOf(f.c);
         const near = this.graph.nearest(f.c, this.graph.locate(f.c));
         if (b.type === CAMPFIRE) {
           const L = CAMPFIRE_LAYOUT;
