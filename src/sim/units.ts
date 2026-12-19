@@ -1048,12 +1048,15 @@ export class Units {
   // ---- step 9b
   /** Per village: the Busy village option (1 on). */
   readonly busy: number[] = [];
-  /** Per point: the village whose placing area it is in (its friendly area and about 20 m round it), or -1. */
-  readonly zone: Int8Array;
-  /** Step 16a: per point, the village whose Docks may stand there (BUILD.dockSteps out from its placing area), or -1. */
-  readonly dockZone: Int8Array;
-  /** Step 16b: per point, the village whose Watch Towers may stand there (BUILD.towerSteps out from its area), or -1. */
-  readonly towerZone: Int8Array;
+  /** Per point: bit v set where village v may place buildings (step 50: territories overlap and are shared). */
+  readonly zone: Uint8Array;
+  /** Step 50: scratch for spread(). */
+  private readonly spreadRem: Int16Array;
+  /** Step 16a: per point, bit v where village v's Docks may stand (BUILD.dockSteps out from its placing area). */
+  readonly dockZone: Uint8Array;
+  /** Step 16b: per point, bit v near village v's area (BUILD.towerSteps out): where the rival looks for outposts. Step
+   *  50: Towers themselves may stand anywhere on the map. */
+  readonly towerZone: Uint8Array;
   /** Step 16a: canoes and balloons. */
   readonly vessels: Vessels;
   /** Recent births (newest last, at most 32), for the renderer: the Kin, its Hut, the tick. */
@@ -1109,9 +1112,10 @@ export class Units {
     }
     this.safe = new Int8Array(g.count).fill(-1);
     this.buildFriendlyAreas(treePoints);
-    this.zone = new Int8Array(g.count).fill(-1);
-    this.dockZone = new Int8Array(g.count).fill(-1);
-    this.towerZone = new Int8Array(g.count).fill(-1);
+    this.zone = new Uint8Array(g.count);
+    this.dockZone = new Uint8Array(g.count);
+    this.towerZone = new Uint8Array(g.count);
+    this.spreadRem = new Int16Array(g.count);
     this.buildZones();
     this.vessels = new Vessels(this.graph, (pt) => this.heightAt(pt), (pt) => this.paths.blocked[pt] !== 0);
     this.spells = new Spells({
@@ -1608,8 +1612,6 @@ export class Units {
     }
     if (this.zonesDue >= 0 && this.tickNo >= this.zonesDue) {
       this.zonesDue = -1;
-      this.zone.fill(-1);
-      this.dockZone.fill(-1);
       this.buildZones();
     }
     for (let k = 0; k < this.uprooting.length; k++) {
@@ -2430,89 +2432,39 @@ export class Units {
    */
   private buildZones(): void {
     const g = this.graph;
-    const FAR = 32767;
-    const dist = new Int16Array(g.count).fill(FAR);
-    const q: number[] = [];
-    const seeded = new Set<number>();
+    const V = this.terrain.villages.length;
+    this.zone.fill(0);
+    this.towerZone.fill(0);
+    // Step 50 (Elliott): each village's own area, worked out on its own: territories may overlap and are shared. Seeds
+    // with a reach (grid steps): the Spirit Circle (the village centre) circleSteps, a Watch Tower towerAreaSteps, any
+    // other finished building areaSteps.
+    const seeds: number[][] = Array.from({ length: V }, () => []);
     const ids: number[] = [];
     for (const b of this.buildings.list) {
       if (b.state === DESTROYED || b.type === WOODPILE) continue;
       if (b.progress < PROGRESS_FULL && b.type !== CIRCLE && b.type !== CAMPFIRE) continue;
       const v = this.villageOfSite(b);
-      if (v < 0) continue;
+      if (v < 0 || v >= V) continue;
       ids.push(b.id);
       const p = this.pointOf(this.info(b).c);
-      seeded.add(v);
-      if (p < 0 || dist[p] <= 0) continue;
-      dist[p] = 0;
-      this.zone[p] = v;
-      q.push(p);
+      if (p >= 0) seeds[v].push(p, b.type === TOWER ? BUILD.towerAreaSteps : BUILD.areaSteps);
     }
     this.zoneKey = ids.join(',');
-    // The Spirit Circle's ground (the village centre, where it stands): a wider reach to begin with, circleSteps.
-    // (A world with no village set up has its friendly area instead.)
-    const head: number[] = [];
-    for (let v = 0; v < this.terrain.villages.length; v++) {
-      if (!seeded.has(v) && !this.circleOf(v)) {
-        for (let p = 0; p < g.count; p++)
-          if (this.safe[p] === v && dist[p] === FAR) {
-            this.zone[p] = v;
-            dist[p] = 0;
-            q.push(p);
-          }
-        continue;
+    for (let v = 0; v < V; v++) {
+      // (A world with no village set up has its friendly area instead.)
+      if (!seeds[v].length && !this.circleOf(v)) {
+        for (let p = 0; p < g.count; p++) if (this.safe[p] === v) seeds[v].push(p, BUILD.areaSteps);
+      } else {
+        const p = g.locate(this.villagePos(v));
+        if (p >= 0) seeds[v].push(p, BUILD.circleSteps);
       }
-      const p = g.locate(this.villagePos(v));
-      if (p < 0) continue;
-      this.zone[p] = v;
-      dist[p] = BUILD.areaSteps - BUILD.circleSteps;
-      head.push(p);
-    }
-    // Debug: villages with their old fixed area open (friendly area as a seed).
-    for (let p = 0; p < g.count; p++) {
-      const v = this.safe[p];
-      if (v >= 0 && this.openLand[v] && dist[p] > 0) {
-        if (dist[p] === FAR) q.push(p);
-        this.zone[p] = v;
-        dist[p] = 0;
-      }
-    }
-    // The centres go first (their reach is longest), then the buildings in order.
-    q.unshift(...head);
-    for (let n = 0; n < q.length; n++) {
-      const p = q[n];
-      if (dist[p] >= BUILD.areaSteps) continue;
-      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
-        const nb = g.nList[k];
-        if (dist[nb] <= dist[p] + 1) continue;
-        if (this.zone[nb] >= 0 && this.zone[nb] !== this.zone[p]) continue;
-        dist[nb] = dist[p] + 1;
-        if (this.heightAt(nb) < UNIT_RULES.waterCm) continue;
-        this.zone[nb] = this.zone[p];
-        q.push(nb);
-      }
-    }
-    // Watch Towers: up to towerSteps out from the area, on land no other village holds.
-    this.towerZone.fill(-1);
-    const td = new Int16Array(g.count).fill(-1);
-    const tq: number[] = [];
-    for (let p = 0; p < g.count; p++)
-      if (this.zone[p] >= 0) {
-        this.towerZone[p] = this.zone[p];
-        td[p] = 0;
-        tq.push(p);
-      }
-    for (let n = 0; n < tq.length; n++) {
-      const p = tq[n];
-      if (td[p] >= BUILD.towerSteps) continue;
-      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
-        const nb = g.nList[k];
-        if (td[nb] >= 0) continue;
-        td[nb] = td[p] + 1;
-        if (this.heightAt(nb) < UNIT_RULES.waterCm) continue;
-        this.towerZone[nb] = this.towerZone[p];
-        tq.push(nb);
-      }
+      // Debug: villages with their old fixed area open (friendly area as a seed).
+      if (this.openLand[v]) for (let p = 0; p < g.count; p++) if (this.safe[p] === v) seeds[v].push(p, BUILD.areaSteps);
+      this.spread(this.zone, v, seeds[v], true);
+      // Watch Towers (the rival's outposts look here): up to towerSteps out from the area.
+      const out: number[] = [];
+      for (let p = 0; p < g.count; p++) if (this.zone[p] & (1 << v)) out.push(p, BUILD.towerSteps);
+      this.spread(this.towerZone, v, out, true);
     }
     this.buildDockZones();
   }
@@ -2524,7 +2476,8 @@ export class Units {
   }
 
   /** Step 16b: the finished buildings standing when the areas were last worked out (ids), to notice a change. */
-  private zoneKey = '';
+  /** Step 50: public so the placing border knows when to rebuild. */
+  zoneKey = '';
   /** Step 16b, debug: villages whose old fixed area is open to building as well ('openLand'). */
   readonly openLand: boolean[] = [];
 
@@ -2533,36 +2486,80 @@ export class Units {
    * allow) within BUILD.dockSteps of its friendly area. Most coasts near a village are cliffs, so the nearest beach
    * can be 100 m or more away.
    */
+  /**
+   * Step 50: marks village v's bit on every point within reach of a seed (pairs: point, reach in grid steps; land only
+   * when dry), nearest-reach first so the longest reach wins where two meet.
+   */
+  private spread(out: Uint8Array, v: number, seeds: readonly number[], dry: boolean): void {
+    const g = this.graph;
+    const bit = 1 << v;
+    const rem = this.spreadRem;
+    rem.fill(-1);
+    let top = 0;
+    for (let k = 1; k < seeds.length; k += 2) top = Math.max(top, seeds[k]);
+    const buckets: number[][] = Array.from({ length: top + 1 }, () => []);
+    for (let k = 0; k < seeds.length; k += 2) {
+      const p = seeds[k], r = seeds[k + 1];
+      if (r > rem[p]) {
+        rem[p] = r;
+        buckets[r].push(p);
+      }
+    }
+    for (let r = top; r >= 0; r--)
+      for (const p of buckets[r]) {
+        if (rem[p] !== r) continue;
+        if (dry && this.heightAt(p) < UNIT_RULES.waterCm) continue;
+        out[p] |= bit;
+        if (r === 0) continue;
+        for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+          const nb = g.nList[k];
+          if (rem[nb] >= r - 1) continue;
+          rem[nb] = r - 1;
+          buckets[r - 1].push(nb);
+        }
+      }
+  }
+
+  /**
+   * Step 16a: each village's Dock area: points its Kin can walk to (no deep water, no slope steeper than the paths
+   * allow) within BUILD.dockSteps of its placing area (step 50: per village, as bits). Most coasts near a village are
+   * cliffs, so the nearest beach can be 100 m or more away.
+   */
   private buildDockZones(): void {
     const g = this.graph;
     const er = this.edgeRun;
-    const dist = new Int16Array(g.count).fill(-1);
-    const q: number[] = [];
-    for (let p = 0; p < g.count; p++)
-      if (this.zone[p] >= 0) {
-        this.dockZone[p] = this.zone[p];
-        dist[p] = 0;
-        q.push(p);
-      }
-    for (let n = 0; n < q.length; n++) {
-      const p = q[n];
-      if (dist[p] >= BUILD.dockSteps) continue;
-      const hp = this.heightAt(p);
-      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
-        const nb = g.nList[k];
-        if (dist[nb] >= 0) continue;
-        const hn = this.heightAt(nb);
-        if (hn < -PATHING.deepCm) continue;
-        // (Each step's length in cm is worked out once and kept: the grid never moves.)
-        let run = er[k];
-        if (run === 0) {
-          run = Math.max(1, Math.trunc((isqrt(dist2([g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]], [g.pos[nb * 3], g.pos[nb * 3 + 1], g.pos[nb * 3 + 2]])) * PLANET_RADIUS_M * 100) / R));
-          er[k] = run;
+    const dist = new Int16Array(g.count);
+    this.dockZone.fill(0);
+    for (let v = 0; v < this.terrain.villages.length; v++) {
+      const bit = 1 << v;
+      dist.fill(-1);
+      const q: number[] = [];
+      for (let p = 0; p < g.count; p++)
+        if (this.zone[p] & bit) {
+          this.dockZone[p] |= bit;
+          dist[p] = 0;
+          q.push(p);
         }
-        if (Math.trunc((Math.abs(hn - hp) * 1000) / run) > PATHING.maxGradePerMille) continue;
-        dist[nb] = dist[p] + 1;
-        this.dockZone[nb] = this.dockZone[p];
-        q.push(nb);
+      for (let n = 0; n < q.length; n++) {
+        const p = q[n];
+        if (dist[p] >= BUILD.dockSteps) continue;
+        const hp = this.heightAt(p);
+        for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+          const nb = g.nList[k];
+          if (dist[nb] >= 0) continue;
+          const hn = this.heightAt(nb);
+          if (hn < -PATHING.deepCm) continue;
+          // (Each step's length in cm is worked out once and kept: the grid never moves.)
+          let run = er[k];
+          if (run === 0) {
+            run = Math.max(1, Math.trunc((isqrt(dist2([g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]], [g.pos[nb * 3], g.pos[nb * 3 + 1], g.pos[nb * 3 + 2]])) * PLANET_RADIUS_M * 100) / R));
+            er[k] = run;
+          }
+          if (Math.trunc((Math.abs(hn - hp) * 1000) / run) > PATHING.maxGradePerMille) continue;
+          dist[nb] = dist[p] + 1;
+          this.dockZone[nb] |= bit;
+          q.push(nb);
+        }
       }
     }
   }
@@ -2957,8 +2954,6 @@ export class Units {
         if (cmd.village >= 0 && cmd.village < this.terrain.villages.length) {
           while (this.openLand.length <= cmd.village) this.openLand.push(false);
           this.openLand[cmd.village] = cmd.on;
-          this.zone.fill(-1);
-          this.dockZone.fill(-1);
           this.buildZones();
         }
         break;
@@ -3766,10 +3761,13 @@ export class Units {
     if (c.result !== 'ok') return c.result;
     const ids = this.graph.idOf[face];
     // Step 16a: a Dock's shore half (its first four cells) must be in the village's Dock area (further out than for the rest).
-    const zone = type === DOCK ? this.dockZone : type === TOWER ? this.towerZone : this.zone;
+    // Step 50 (Elliott): a Watch Tower may stand anywhere on the map (to claim land away from home).
+    if (type === TOWER) return 'ok';
+    const zone = type === DOCK ? this.dockZone : this.zone;
     const n = type === DOCK ? 8 : c.cells.length;
+    const bit = 1 << v;
     for (let k = 0; k < n; k += 2)
-      for (let dj = 0; dj <= 1; dj++) for (let di = 0; di <= 1; di++) if (zone[ids[pointIndex(c.cells[k] + di, c.cells[k + 1] + dj)]] !== v) return 'area';
+      for (let dj = 0; dj <= 1; dj++) for (let di = 0; di <= 1; di++) if (!(zone[ids[pointIndex(c.cells[k] + di, c.cells[k + 1] + dj)]] & bit)) return 'area';
     return 'ok';
   }
 
@@ -4105,8 +4103,6 @@ export class Units {
         huts.push(b);
         taken.push([pi, pj]);
         // Step 16b: each Hut adds land round it (the next may go beside it).
-        this.zone.fill(-1);
-        this.dockZone.fill(-1);
         this.buildZones();
       }
     const before = this.list.length;
@@ -8122,7 +8118,7 @@ export class Units {
     let gain = foes === 0 ? C.calm : 0;
     const c = this.callers.get(u.village);
     if (c && dist2(c.p, u.p) <= unitsFromCm(C.callerCm) * unitsFromCm(C.callerCm)) gain += C.callerNear;
-    if (this.zone[u.point] === u.village) gain += C.home;
+    if (this.zone[u.point] & (1 << u.village)) gain += C.home;
     if (u.state !== ALIVE) return;
     u.nerve = Math.min(100, u.nerve + gain);
     if (u.routed) {

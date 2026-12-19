@@ -23,6 +23,7 @@ import { FireLights, FireShadow, type FireSource } from './render/fireLight';
 import { TorchPostView } from './render/torchPosts';
 import { CombatFx } from './render/combatFx';
 import { DizzyFx } from './render/dizzyFx';
+import { TerritoryBorder } from './render/territoryBorder';
 import { CombatOverlay } from './ui/combatOverlay';
 import { MapMarkers } from './ui/mapMarkers';
 import { AlertFeed } from './ui/alerts';
@@ -418,6 +419,10 @@ async function boot(): Promise<void> {
   const dizzyFx = new DizzyFx();
   scene.add(dizzyFx.mesh);
   budget.register('Dizzy stars', 0.1);
+  // Step 50 (Elliott): a faint glowing border in your tribe's colour round your land while placing a building.
+  const territoryBorder = new TerritoryBorder((x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(territoryBorder.group);
+  budget.register('Territory border', 0.2);
   {
     // Fireflies: by trees on low ground with water within a few metres (the shore, lakes), spread out, nearest the
     // villages first.
@@ -2284,6 +2289,7 @@ async function boot(): Promise<void> {
       budget.report('Fight fire', combatFx.ms);
       dizzyFx.update(world.units.list, (u) => world.units.hpMax(u), (id, out) => kin.headOf(id, out) ?? callers.headOf(id, out), cam.camera, now / 1000);
       budget.report('Dizzy stars', dizzyFx.ms);
+      budget.measure('Territory border', () => territoryBorder.update(build.placing, world.units.graph, world.units.zone, PLAYER_VILLAGE, PLAYER_VILLAGE % 4, world.units.zoneKey, now / 1000, cam.camera));
       budget.report('spiritcaller-people', callers.peopleMs);
       kin.computePoses(renderer);
       budget.report('people-crowd', kin.newMs.crowd);

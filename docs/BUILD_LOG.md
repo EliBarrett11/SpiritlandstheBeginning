@@ -4,6 +4,39 @@ Newest entry at the top.
 
 ---
 
+## Step 51: territory to Elliott's rules, and the placing border (2026-12-19)
+
+Elliott's rules:
+- one Spirit Circle with a large area (like the starting area);
+- Watch Towers give smaller areas, as many as you like, and may be built anywhere on the map to grab land;
+- every building adds a little land round it (enough to build neighbouring Huts close);
+- territories may overlap and are shared;
+- a faint glowing tribe-coloured border shows while placing.
+
+**What changed (src/sim/units.ts buildZones, spread, buildDockZones; BUILD.towerAreaSteps).**
+- Each village's area is now worked out on its own, as one bit per village (Units.zone, dockZone, towerZone are Uint8Array bitmasks). Before, the first village to reach a point kept it. So territories overlap, and a point can belong to two tribes at once.
+- Reaches, in grid steps of about 2.9 m:
+  - Spirit Circle (the village centre): 14, about 40 m (unchanged);
+  - finished Watch Tower: 10, about 29 m (new: towerAreaSteps);
+  - any other finished building: 7, about 20 m (unchanged).
+- Watch Towers may be placed anywhere on the map (canPlaceHut skips the area check for TOWER). The rival still looks for outposts within towerSteps of its land, now as a bit test.
+- Docks keep their walkable reach from the area, per village.
+
+**Border (src/render/territoryBorder.ts, BORDER_LOOK).**
+- While placing any building, a faint glow in your tribe's colour runs along the edge of your land: camera-facing glow quads (the quake Ribbon), 0.25 m off the ground, breathing slowly.
+- It is rebuilt only when the territory key changes. Budget part: 'Territory border' 0.2 ms.
+
+**Tests.**
+- New: test/territory50.test.ts (reach order; a Tower far from home where a Hut may not go, adding about 150+ points; a rival's Tower inside your land leaves it yours and shares the overlap).
+- Updated: match16b (Tower spot check), rival15a (seed 3: Hard is ahead with no buildings burnt either side at 30 min, so the check is buildings lost, or else people killed).
+- Full npm test: 80 files, 491 tests; the one duel failure is fixed as above and re-run.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|---|
+| | 10 | 20 | 10 | 0 | 10 | 50 |
+
+---
+
 ## Step 50: four list items: own-spell immunity, longer Ember Rain, WASD keys, bigger lodges (2026-12-19)
 
 Elliott's answers, item by item (all in this step):

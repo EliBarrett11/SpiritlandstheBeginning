@@ -141,8 +141,11 @@ export const BUILD = {
   areaSteps: 7,
   /** Step 16b: round the Spirit Circle (the village centre) the area reaches this far to begin with (about 40 m). */
   circleSteps: 14,
-  /** Step 16b: a Watch Tower may stand up to this many grid steps (about 45 m) beyond the area, to start a new base. */
+  /** Step 16b: how far beyond its area (about 45 m) the rival looks for outpost spots (step 50: Towers may stand
+   *  anywhere). */
   towerSteps: 15,
+  /** Step 50 (Elliott): a finished Watch Tower's own area, a smaller Spirit Circle's (about 30 m). */
+  towerAreaSteps: 10,
   /** Step 16a: a Dock may stand this many grid steps from the friendly area (about 120 m: the coast near most villages is cliff). */
   dockSteps: 40,
   /** A newcomer stays inside its new Hut this long before coming back out (ticks). */

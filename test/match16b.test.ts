@@ -61,7 +61,7 @@ describe('step 16b: the Spiritcaller death timer', () => {
 });
 
 describe('step 16b: territory grows from buildings; towers start new bases', () => {
-  const count = (w: World): number => w.units.zone.reduce((n, z) => n + (z === 0 ? 1 : 0), 0);
+  const count = (w: World): number => w.units.zone.reduce((n, z) => n + (z & 1 ? 1 : 0), 0);
 
   it('a finished building at the edge adds land round it; losing it takes the land back', () => {
     const w = matchWorld(1, 12, 30, 0);
@@ -84,7 +84,7 @@ describe('step 16b: territory grows from buildings; towers start new bases', () 
   it('a Watch Tower may stand beyond the area (a Hut may not), and starts a new base round it', () => {
     const w = matchWorld(1, 12, 30, 0);
     run(w, 12);
-    // A tower plot outside the placing area but within the towers' reach.
+    // A tower plot outside the placing area (step 50: Towers may stand anywhere).
     const c = w.terrain.villages[0];
     let spot: { face: number; i: number; j: number; facing: number } | null = null;
     for (let r = 40; r >= 5 && !spot; r--)
@@ -95,6 +95,7 @@ describe('step 16b: territory grows from buildings; towers start new bases', () 
           if (i < 2 || j < 2 || i > 100 || j > 100) continue;
           const f = 0;
           if (w.units.canPlaceHut(0, c.face, i, j, f, TOWER) !== 'ok') continue;
+          if (w.buildings.check(c.face, i, j, f, false, TOWER).result !== 'ok') continue;
           if (w.units.canPlaceHut(0, c.face, i, j, f, HUT) === 'ok') continue;
           spot = { face: c.face, i, j, facing: f };
         }

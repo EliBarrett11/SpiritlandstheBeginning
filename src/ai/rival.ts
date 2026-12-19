@@ -512,7 +512,7 @@ export class Rival {
     const v = this.village;
     const cand: { p: number; d: number }[] = [];
     for (let p = 0; p < g.count; p++) {
-      if (U.towerZone[p] !== v || U.zone[p] === v) continue;
+      if (!(U.towerZone[p] & (1 << v)) || U.zone[p] & (1 << v)) continue;
       const at = this.posOf(p);
       if (d2(at, home) < r2(OUTPOST_CM) || d2(at, foe) < r2(FORWARD_GAP_CM)) continue;
       cand.push({ p, d: d2(at, goal) });
