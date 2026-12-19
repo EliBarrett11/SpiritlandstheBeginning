@@ -262,6 +262,71 @@ export class PlacementGhost {
     this.mesh.visible = true;
   }
 
+  /**
+   * Step 50 (Elliott: a diagonal Hut's selection outline was a staircase): the selected building's ring as a rectangle
+   * square to the building itself (its frame, as it is drawn), just outside its plot, following the ground.
+   */
+  showBuilding(b: Pick<Building, 'face' | 'cx16' | 'cy16' | 'facing' | 'cells'>, rgb: readonly number[]): void {
+    const key = `rect:${b.face},${b.cx16},${b.cy16},${b.facing},${b.cells.length}`;
+    if (key === this.key && this.mesh.visible) return;
+    this.key = key;
+    const fr = hutFrame(b);
+    const u = fr.dir, z = fr.fwd;
+    const x = [u[1] * z[2] - u[2] * z[1], u[2] * z[0] - u[0] * z[2], u[0] * z[1] - u[1] * z[0]];
+    let hx = 0, hz = 0;
+    const d = [0, 0, 0];
+    for (let c = 0; c < b.cells.length; c += 2)
+      for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        cubeToDir(b.face, b.cells[c] + di, b.cells[c + 1] + dj, d);
+        const v = [d[0] - u[0], d[1] - u[1], d[2] - u[2]];
+        hx = Math.max(hx, Math.abs((v[0] * x[0] + v[1] * x[1] + v[2] * x[2]) * R));
+        hz = Math.max(hz, Math.abs((v[0] * z[0] + v[1] * z[1] + v[2] * z[2]) * R));
+      }
+    // A diagonal plot is a staircase: its corners reach further out than the building (as hutScale).
+    if (b.facing & 1) {
+      hx *= 0.8;
+      hz *= 0.8;
+    }
+    const m = 0.25, w = 0.28, SEG = 6;
+    let q = 0;
+    const put = (a: number, c: number): void => {
+      const p = [u[0] * R + x[0] * a + z[0] * c, u[1] * R + x[1] * a + z[1] * c, u[2] * R + x[2] * a + z[2] * c];
+      const l = Math.hypot(p[0], p[1], p[2]);
+      const n = [p[0] / l, p[1] / l, p[2] / l];
+      const h = R + this.hf.groundDir(n[0], n[1], n[2]) + 0.1;
+      this.pos[q * 3] = n[0] * h;
+      this.pos[q * 3 + 1] = n[1] * h;
+      this.pos[q * 3 + 2] = n[2] * h;
+      q++;
+    };
+    const ax = hx + m, az = hz + m;
+    // Four sides, each in SEG pieces: inner edge on the rectangle, outer edge w further out.
+    const sides: [number, number, number, number, number, number][] = [
+      [-ax, -az, ax, -az, 0, -1], [ax, -az, ax, az, 1, 0], [ax, az, -ax, az, 0, 1], [-ax, az, -ax, -az, -1, 0],
+    ];
+    for (const [a0, c0, a1, c1, na, nc] of sides)
+      for (let k = 0; k < SEG && q < (GHOST_QUADS - 1) * 4; k++) {
+        const t0 = k / SEG, t1 = (k + 1) / SEG;
+        const pa = a0 + (a1 - a0) * t0, pc = c0 + (c1 - c0) * t0, qa = a0 + (a1 - a0) * t1, qc = c0 + (c1 - c0) * t1;
+        // The outer edge reaches out past the corners so the sides meet.
+        const ea = (k === 0 ? -w : 0), eb = (k === SEG - 1 ? w : 0);
+        const ta = (a1 - a0) / (Math.hypot(a1 - a0, c1 - c0) || 1), tc = (c1 - c0) / (Math.hypot(a1 - a0, c1 - c0) || 1);
+        put(pa, pc);
+        put(qa, qc);
+        put(qa + na * w + ta * eb, qc + nc * w + tc * eb);
+        put(pa + na * w + ta * ea, pc + nc * w + tc * ea);
+      }
+    for (let v = 0; v < q; v++) {
+      this.col[v * 3] = rgb[0];
+      this.col[v * 3 + 1] = rgb[1];
+      this.col[v * 3 + 2] = rgb[2];
+    }
+    this.mesh.geometry.setDrawRange(0, (q / 4) * 6);
+    this.mesh.geometry.attributes.position.needsUpdate = true;
+    this.mesh.geometry.attributes.color.needsUpdate = true;
+    this.mesh.visible = true;
+  }
+
   hide(): void {
     this.mesh.visible = false;
     this.key = '';

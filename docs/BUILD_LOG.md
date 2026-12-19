@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 52: panicked flee sprint, and a square selection outline on diagonal Huts (2026-12-19)
+
+Elliott: "Arms pumping up in a panicked sprint please, no looking back. It should look like it works when scared and when on fire." Also from his list: the white selection outline on a diagonal Hut had a bad shape.
+
+**Flee clip (people repo 1f7e06f, tools/flee50.mjs + tools/flee.mjs).**
+- Remade from the run clip on the game mesh: no glance back (head stays forward), arms pump high and hard (elbows bent, hands rising to chest/face height on the forward swing), legs unchanged.
+- Both woman and man clips regenerated. The game plays it whenever a unit flees (fear spells and burning panic both use 'panic-run'), so no game code changed for it.
+
+**Selection outline (src/render/hutGame.ts PlacementGhost.showBuilding, src/input/buildMode.ts).**
+- A selected building's outline is now a rectangle squared to the building's own facing (hutFrame), sized from its plot and following the ground. Before, it traced the grid cells, which on a diagonal Hut made a jagged, skewed shape.
+
+**Tests.** tsc clean; full npm test at the end (see commit).
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding (clip + outline) | 35 |
+| Tests | 10 |
+| Shots/perf | 0 |
+| Fixing | 5 |
+| Total | 60 |
+
+Wasted time: the mocap source folders were not in the container, so the clip was rebuilt from the existing run clip instead.
+
+---
+
 ## Step 51: territory to Elliott's rules, and the placing border (2026-12-19)
 
 Elliott's rules:

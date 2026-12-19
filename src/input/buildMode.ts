@@ -476,7 +476,7 @@ export class BuildInput {
     if (!b) {
       this.hutId = -1;
       this.ring.hide();
-    } else this.ring.show(b.face, b.cells, b.facing, [1, 0.82, 0.45]);
+    } else this.ring.showBuilding(b, [1, 0.82, 0.45]); // step 50: square to the building (diagonal Huts too)
     this.hoverUpdate(pointer);
     this.orders.hud.hidden = !!b;
     if (this.frame++ % 6 === 0) this.panel.update(b ? this.info(b) : null);
