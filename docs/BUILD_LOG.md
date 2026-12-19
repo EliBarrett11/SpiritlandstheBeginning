@@ -4,6 +4,36 @@ Newest entry at the top.
 
 ---
 
+## Step 64g: driftwood looks like driftwood, and the Sky Arch (2026-12-19)
+
+**Driftwood.** After the step 64f fix the driftwood drew lying down but still as a small leafy birch, and then half under the sand.
+- Drawn bare: a fallen tree marked as driftwood is drawn without its leaves (TreeSpecial.bare; render only).
+- Bigger: full-grown birches (size 170-233, was 90-153) drawn at 90% (was 80%).
+- On the sand: driftwood turns about its root at ground level, so it is lifted by about its trunk's radius (it lay half buried, only its branch stubs showing).
+- It draws as a dark, weathered log with a few broken branches. I tried tinting it pale (bleached) through the tree batch colour, but the bark shader does not take that colour, so that was left out.
+
+**Sky Arch (the first large landmark).**
+- Rules (src/sim/boulders.ts, KIND_ARCH, LANDMARK_ROCKS.arch*): one per 1v1 planet (more on bigger planets, by area). Its two feet stand on gentle dry land about 26-31 m apart along a grid line, at about the same height, with dry land all the way between, at least 100 m from every village and 55 m from other landmarks (a looser second try, 80 m and rougher feet, so every planet gets one; seed 5 needs it). Each foot is a 9 m boulder-kind obstacle (blocks walking) and blocks building in a 2-cell radius; the span is walked under. The arch's height (25-35 m) rides on the first foot's liftCm. Placed in a pass of its own after the other landmarks.
+- Drawing (src/render/skyArch.ts, SkyArchView): a code-built arch along an ellipse from foot to foot, rooted 2.5 m into the ground. The first cloud shot looked like two smooth grey tubes (tree trunks), so it was reshaped: a squarish slab wider across than thick (7 x 5 m over the top, 11 x 8 m at the feet), feet that flare out over the lowest 6 m, layered ledges that jut out at each stratum's base, flat fractured faces, 14 angular fallen blocks heaped round each foot, and much less moss (the first reshape came out with a green grassy-looking top). Warm sandstone (triplanar cliff rock tinted, larger tiling), paler bands, moss on the up-facing parts, dark streaks down the steep sides. One static mesh; rocks.ts draws nothing at the feet.
+- Tests: test/landmarks64.test.ts, new arch cases (seeds 1-5): one arch, feet 24-36 m apart, height in range, away from villages.
+- AI duels (flipped again by the new obstacle): match15b Hard v Easy now map 7 over 60 minutes (no tried map ends within 50; Hard ahead on 7 of 8), match16b crush test map 9 within 40 minutes; rival15a stays map 4. Balance note: the landmarks make Hard slower to finish Easy.
+- Suite: 95 files, 553 tests pass. The three timing tests (tick10a/10b/12a, 4 ms) fail on the loaded cloud box as before; CI runs them.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 35 |
+| Tests | 30 |
+| Shots/perf | 70 |
+| Fixing | 15 |
+| Total | 160 |
+
+Wasted time: about 20 minutes on two driftwood re-shoots (under the sand, then a tint that did nothing), the AI duel tests again, and two arch shot runs lost (a leftover preview on the port; a geometry merge error, caught by the shot run, since the renderer has no unit test).
+
+---
+
 ## Step 64f: giant beast bones, and stumpless driftwood (2026-12-19)
 
 The next natural landmark (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5): "look only (old skeleton half buried in grass)".
@@ -1385,7 +1415,7 @@ Wasted time: a load-check script bug (read a setting inside the page), and a tat
 | Coding | 50 |
 | Tests/checks | 45 |
 | Fixing | 15 |
-| Total | 125 |
+| Total | 160 |
 
 Wasted time: about 20 minutes on load checks: a leftover preview server blocked one run, and the cloud's software GPU takes ~45 s a frame, so the 0.26 s strike was missed until the effects followed the game's Slow pace.
 

@@ -60,10 +60,12 @@ export interface BoulderList {
   readonly liftCm: Uint16Array;
 }
 
-export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo'] as const;
+export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch'] as const;
 export const KIND_TOR = 5;
 export const KIND_ERRATIC = 6;
 export const KIND_HOODOO = 7;
+/** Step 64h: a Sky Arch's two feet (the pair lies together in the list, A then B; liftCm on A is the arch's height). */
+export const KIND_ARCH = 8;
 
 /**
  * Step 64, natural landmarks (Elliott approved the plan 2026-12-19): rock tors and erratics, made from boulders.
@@ -94,6 +96,13 @@ export const LANDMARK_ROCKS = {
   /** Spire thickness (cm across; drawn 2.2-3.2 times as tall) and spires per group. */
   hoodooDiamCm: [150, 230] as readonly [number, number],
   hoodooPer: [4, 6] as readonly [number, number],
+  /** Step 64h, the Sky Arch (a large landmark): one per 1v1 planet, a stone arch over open ground, its feet this far
+   * apart (grid cells either side of the middle), this tall (cm), each foot this thick (cm); far from villages (m). */
+  arches: 1,
+  archHalfCells: 5,
+  archHeightCm: [2500, 3500] as readonly [number, number],
+  archFootCm: 900,
+  archVillageM: 100,
 } as const;
 
 const UNITS_PER_M = SPHERE_UNITS / PLANET_RADIUS_M;
@@ -441,6 +450,54 @@ function addLandmarkRocks(
       push(c, 128 + a + ((hk >>> 16) & 31) - 16, 128 + b + ((hk >>> 22) & 31) - 16, d, KIND_HOODOO, 0, 40 + k);
       // Its capstone: a flat, wider slab the renderer seats on the spire's top (liftCm: the spire's rough height).
       push(c, 128 + a + ((hk >>> 16) & 31) - 16, 128 + b + ((hk >>> 22) & 31) - 16, Math.floor((d * 135) / 100), KIND_HOODOO, Math.floor((d * 260) / 100), 50 + k);
+    }
+  }
+  // Step 64h: the Sky Arch, in a pass of its own after the others. Its two feet stand on gentle dry land about 30 m
+  // apart along a grid line, at about the same height, with dry land all the way between; the span is walked under.
+  const SALT4 = 0x5a1c;
+  const acand = cand.map((c) => ({ c, score: hash3(c.i, c.j, c.f, seed ^ SALT4) }));
+  acand.sort((a, b) => a.score - b.score || a.c.f - b.c.f || a.c.j - b.c.j || a.c.i - b.c.i);
+  const wantA = Math.floor((L.arches * scale) / 4);
+  const H = L.archHalfCells;
+  let arches = 0;
+  // A second, looser try on a crowded or rugged planet (village 80 m, rougher feet) so every planet gets its arch.
+  for (const [villM, roughCm, stepCm] of [[L.archVillageM, 180, 400], [80, 320, 700]] as const) {
+    const aClear = units(villM);
+    const AX: [number, number][] = [[1, 0], [0, 1], [1, 1], [1, -1]];
+    for (const { c, score: hh } of acand) {
+      if (arches >= wantA) break;
+      if (c.i < H + 3 || c.j < H + 3 || c.i > N - H - 4 || c.j > N - H - 4) continue;
+      if (villages.some((v) => { const dx = v[0] - c.s[0], dy = v[1] - c.s[1], dz = v[2] - c.s[2]; return dx * dx + dy * dy + dz * dz < aClear * aClear; })) continue;
+      if (placed.some((p) => { const dx = p[0] - c.s[0], dy = p[1] - c.s[1], dz = p[2] - c.s[2]; return dx * dx + dy * dy + dz * dz < spacing * spacing; })) continue;
+      const hs = terrain.heights[c.f];
+      const ax = AX[hh & 3];
+      // Diagonals: 4 cells (about 17 m) each way instead of 5.
+      const n = ax[0] && ax[1] ? H - 1 : H;
+      let ok = true;
+      for (let t = -n; t <= n && ok; t++) {
+        const i = c.i + ax[0] * t, j = c.j + ax[1] * t;
+        if (water[c.f][pointIndex(i, j)] !== LAND || hs[pointIndex(i, j)] < 150) ok = false;
+      }
+      if (!ok) continue;
+      const foot = (t: number): { i: number; j: number; h: number; gentle: boolean } => {
+        const i = c.i + ax[0] * t, j = c.j + ax[1] * t;
+        const h = hs[pointIndex(i, j)];
+        let lo = h, hi = h;
+        for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) { const q = hs[pointIndex(a, b)]; lo = Math.min(lo, q); hi = Math.max(hi, q); }
+        let steep = false;
+        for (let b = j - 2; b <= j + 1 && !steep; b++) for (let a = i - 2; a <= i + 1; a++) if (cliff[c.f][b * N + a]) { steep = true; break; }
+        return { i, j, h, gentle: hi - lo <= roughCm && !steep };
+      };
+      const fa = foot(-n), fb = foot(n);
+      if (!fa.gentle || !fb.gentle || Math.abs(fa.h - fb.h) > stepCm) continue;
+      const sA = spherifyInt(cubePos(c.f, fa.i, fa.j)), sB = spherifyInt(cubePos(c.f, fb.i, fb.j));
+      if (trunkNear(sA, units(6)) || trunkNear(sB, units(6))) continue;
+      placed.push(c.s);
+      arches++;
+      const tall = size(L.archHeightCm, hh >>> 4);
+      // Offsets from the candidate corner in 1/256 cells: the feet sit on grid points (the middle of cell corners).
+      push(c, 256 * ax[0] * -n, 256 * ax[1] * -n, L.archFootCm, KIND_ARCH, tall, 60, (hh >>> 16) & 255);
+      push(c, 256 * ax[0] * n, 256 * ax[1] * n, L.archFootCm, KIND_ARCH, tall, 61, (hh >>> 16) & 255);
     }
   }
 }

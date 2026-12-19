@@ -83,9 +83,11 @@ describe('step 15b: the match', () => {
     // tried (none lost), map 4 at 35 minutes.
     // Step 64e: the landmarks (giants, hoodoos, driftwood) shifted map 4 past 50 minutes (Easy down to 1 person);
     // map 9 ends at 41 minutes.
-    const r = runDuel(9, 30000, [HARD, EASY]);
+    // Step 64g: with the Sky Arch no tried map (1-4, 6-9) ends within 50 minutes (Hard ahead on 7 of 8); map 7 ends
+    // at 52 minutes, so this runs 60.
+    const r = runDuel(7, 36000, [HARD, EASY]);
     expect(r.winner).toBe(0);
     expect(r.endedAt).toBeGreaterThan(0);
     expect(r.sides[1].kin + r.sides[1].warriors).toBe(0);
-  }, 120000);
+  }, 300000);
 });

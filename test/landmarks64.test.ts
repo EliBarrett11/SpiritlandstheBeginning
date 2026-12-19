@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateTerrain } from '../src/sim/terrain';
 import { plantTrees } from '../src/sim/trees';
-import { placeBoulders, KIND_ERRATIC, KIND_HOODOO, KIND_TOR, LANDMARK_ROCKS } from '../src/sim/boulders';
+import { placeBoulders, KIND_ARCH, KIND_ERRATIC, KIND_HOODOO, KIND_TOR, LANDMARK_ROCKS } from '../src/sim/boulders';
 import { cubePos, spherifyInt, SPHERE_UNITS } from '../src/sim/cube';
 import { PLANET_RADIUS_M } from '../src/sim/planetConstants';
 
@@ -22,7 +22,7 @@ describe('step 64: tors and erratics', () => {
       const tors: number[] = [];
       let erratics = 0;
       for (let k = 0; k < b.count; k++) {
-        if (b.kind[k] < KIND_TOR || b.kind[k] === KIND_HOODOO) continue;
+        if (b.kind[k] < KIND_TOR || b.kind[k] === KIND_HOODOO || b.kind[k] === KIND_ARCH) continue;
         for (let v = 0; v < t.villages.length; v++) expect(d(b.pos, k, vill, v)).toBeGreaterThan(LANDMARK_ROCKS.villageM - 5);
         for (let q = 0; q < trees.count; q++) expect(d(b.pos, k, trees.pos, q)).toBeGreaterThan(b.diamCm[k] / 200);
         if (b.kind[k] === KIND_ERRATIC) {
@@ -49,7 +49,7 @@ describe('step 64d: hoodoos', () => {
       const spires: number[] = [], caps: number[] = [], others: number[] = [];
       for (let k = 0; k < b.count; k++) {
         if (b.kind[k] === KIND_HOODOO) (b.liftCm[k] ? caps : spires).push(k);
-        else if (b.kind[k] >= KIND_TOR) others.push(k);
+        else if (b.kind[k] >= KIND_TOR && b.kind[k] !== KIND_ARCH) others.push(k);
       }
       expect(caps.length).toBe(spires.length);
       const groups: number[] = [];
@@ -62,6 +62,29 @@ describe('step 64d: hoodoos', () => {
       }
       expect(groups.length).toBe(LANDMARK_ROCKS.hoodooGroups);
       expect(spires.length).toBeGreaterThanOrEqual(LANDMARK_ROCKS.hoodooGroups * LANDMARK_ROCKS.hoodooPer[0]);
+    }, 60000);
+  }
+});
+
+/** Step 64h: the Sky Arch: two feet about 30 m apart, far from villages, as tall as the rules say. */
+describe('step 64h: Sky Arch', () => {
+  for (const seed of [1, 2, 3, 4, 5]) {
+    it(`seed ${seed}: one arch, its feet 24-36 m apart and well away from every village`, () => {
+      const t = generateTerrain(seed);
+      const trees = plantTrees(t, seed);
+      const b = placeBoulders(t, trees, seed);
+      const feet: number[] = [];
+      for (let k = 0; k < b.count; k++) if (b.kind[k] === KIND_ARCH) feet.push(k);
+      expect(feet.length).toBe(2 * LANDMARK_ROCKS.arches);
+      const [a, c] = feet;
+      expect(c).toBe(a + 1);
+      const span = d(b.pos, a, b.pos, c);
+      expect(span).toBeGreaterThan(24);
+      expect(span).toBeLessThan(36);
+      expect(b.liftCm[a]).toBeGreaterThanOrEqual(LANDMARK_ROCKS.archHeightCm[0]);
+      expect(b.liftCm[a]).toBeLessThanOrEqual(LANDMARK_ROCKS.archHeightCm[1]);
+      const vill = Int32Array.from(t.villages.flatMap((v) => spherifyInt(cubePos(v.face, v.i, v.j))));
+      for (const k of feet) for (let v = 0; v < t.villages.length; v++) expect(d(b.pos, k, vill, v)).toBeGreaterThan(60);
     }, 60000);
   }
 });

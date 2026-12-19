@@ -69,6 +69,7 @@ import { Groundcover, loadPlantTextures } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { WatcherHeadView } from './render/watcherHeads';
 import { BeastBonesView } from './render/beastBones';
+import { SkyArchView } from './render/skyArch';
 import { spellGlyph } from './ui/spellBar';
 import { SPELLS as HEAD_SPELLS } from './sim/spells';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
@@ -221,6 +222,10 @@ async function boot(): Promise<void> {
   const bonesView = new BeastBonesView(world.bones, (a, b, c) => heightField.groundDir(a, b, c));
   scene.add(bonesView.group);
   budget.register('Beast bones', 0.02);
+  // Step 64h: the Sky Arch (static mesh, built once).
+  const archView = new SkyArchView(world.boulders, textures, (a, b, c) => heightField.groundDir(a, b, c));
+  scene.add(archView.group);
+  budget.register('Sky Arch', 0.02);
   console.info('[heads]', world.units.heads.list.length, 'Watcher Heads');
   // Buildings (step 6b): the rules' building list drawn with the code-built kit; trampled ground round each plot.
   // Step 10a: 1.5 ms for about 80 buildings (the lodges with them).

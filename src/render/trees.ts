@@ -62,6 +62,8 @@ export interface TreeSpecial {
   wind: number;
   trimA: number;
   trimY: number;
+  /** Step 64g: drawn without its leaves (driftwood: a bare, weathered trunk). */
+  bare?: boolean;
 }
 
 /** The special row of this instance (or -1), and what it keeps: clip, trimmed side. */
@@ -862,7 +864,7 @@ export class TreeView {
           m.setGeometryIdAt(slot, this.geomIds[lod][p.shape[k]]);
           m.setMatrixAt(slot, sp.m);
           m.setColorAt(slot, this._v4 as unknown as THREE.Color);
-          m.setVisibleAt(slot, true);
+          m.setVisibleAt(slot, m === this.bark || !sp.bare);
         }
       }
       (uSpec.array[i] as THREE.Vector4).set(sp.clip, sp.wind, sp.trimA, sp.trimY);

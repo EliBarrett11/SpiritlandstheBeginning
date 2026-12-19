@@ -151,6 +151,7 @@ export class FellView {
         _t.makeTranslation(up.x * -grow * 0.55, up.y * -grow * 0.55, up.z * -grow * 0.55);
         sp.m.multiplyMatrices(_t, M);
         sp.clip = -r.c;
+        sp.bare = false;
         sp.wind = 0;
         sp.trimY = 1e4;
         if (grow < 0.98) caps = this.cap(caps, sp.m, r.c, r, false);
@@ -185,10 +186,14 @@ export class FellView {
         // It comes to rest a little lower than the cut (on its branches).
         if (ageS >= CREAK + FALL) {
           const sink = Math.min(1, (ageS - CREAK - FALL) / BOUNCE) * 0.22 + (uprooted ? Math.max(0, ageS - CREAK - FALL - 1.2) * 0.9 : 0);
-          _t.makeTranslation(-up.x * sink, -up.y * sink, -up.z * sink);
+          // Step 64g: driftwood turns about its root at ground level: lift it by about its trunk's radius so the trunk
+          // lies on the sand instead of half under it (only the branch stubs showed).
+          const drift = world.trees.drift[k] > 0 ? 0.22 + 0.2 * r.s : 0;
+          _t.makeTranslation(-up.x * (sink - drift), -up.y * (sink - drift), -up.z * (sink - drift));
           sp.m.premultiply(_t);
         }
         sp.clip = r.clip;
+        sp.bare = world.trees.drift[k] > 0;
         sp.wind = th > 0.2 ? 0 : 1 - th / 0.2;
         sp.trimA = Math.atan2(-r.dl.z, -r.dl.x);
         const tt = uprooted ? 0 : ageS - CREAK - FALL - TRIM_DELAY;
@@ -213,6 +218,7 @@ export class FellView {
         const g = 0.06 + 0.94 * grow * grow * (3 - 2 * grow);
         sp.m.multiplyMatrices(M, _t.makeScale(g, g, g));
         sp.clip = 0;
+        sp.bare = false;
         sp.wind = 1;
         sp.trimY = 1e4;
       }

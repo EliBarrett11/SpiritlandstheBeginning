@@ -4,7 +4,7 @@ import {
   texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vertexIndex,
 } from 'three/tsl';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOULDER_VARIANTS, KIND_ERRATIC, KIND_HOODOO, KIND_TOR, type BoulderList } from '../sim/boulders';
+import { BOULDER_VARIANTS, KIND_ARCH, KIND_ERRATIC, KIND_HOODOO, KIND_TOR, type BoulderList } from '../sim/boulders';
 import { BOULDER_LAYER, forestMask, MAT } from './groundRules';
 import { CellCache, hashU, type CellInfo } from './groundcover';
 import { R, valueNoise, type HeightField } from './terrainMath';
@@ -267,7 +267,8 @@ export class RockView {
       const dx = x / l, dy = y / l, dz = z / l;
       const g = hf.groundDir(dx, dy, dz);
       // Step 64d: hoodoo spires drawn slimmer than their footprint (tall, thin), their caps a little smaller.
-      const radius = (list.diamCm[k] / 200) * (list.kind[k] === KIND_HOODOO ? (list.liftCm[k] > 0 ? 0.85 : 0.7) : 1);
+      // Step 64h: a Sky Arch's feet are drawn by the arch itself (src/render/skyArch.ts): no boulder there.
+      const radius = list.kind[k] === KIND_ARCH ? 0 : (list.diamCm[k] / 200) * (list.kind[k] === KIND_HOODOO ? (list.liftCm[k] > 0 ? 0.85 : 0.7) : 1);
       const sq = 0.62 + 0.25 * hashU(list.variant[k], 3, 3);
       const sink = list.sinkCm[k] / 100;
       // Step 64: an erratic is old and mossy; a tor weathered with a little moss in its joints.

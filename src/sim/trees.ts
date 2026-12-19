@@ -397,7 +397,7 @@ export const DRIFT = {
   count: 10,
   logs: 2,
   /** Drawn at this size against an ordinary birch of its size (per mille). */
-  scalePm: 800,
+  scalePm: 900,
   /** Beach: land this high (cm) with sea within 2 cells. */
   beachCm: [15, 160] as readonly [number, number],
   /** Not nearer a village middle than this (m); pieces at least this far apart (m). */
@@ -479,7 +479,7 @@ export function addDriftwood(t: TreeList, terrain: Terrain, seed: number): TreeL
     out.face[k] = p.f; out.i[k] = p.i; out.j[k] = p.j; out.u[k] = 128; out.v[k] = 128;
     out.species[k] = BIRCH;
     out.variant[k] = (p.hh >>> 8) % TREE_VARIANTS;
-    out.size[k] = 90 + ((p.hh >>> 16) & 63);
+    out.size[k] = 170 + ((p.hh >>> 16) & 63);
     out.pos[k * 3] = p.pos[0]; out.pos[k * 3 + 1] = p.pos[1]; out.pos[k * 3 + 2] = p.pos[2];
     out.groundCm[k] = p.h;
     out.drift[k] = p.dir + 1;

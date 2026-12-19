@@ -2,7 +2,7 @@ import { GRID_N } from './planetConstants';
 import { pointIndex } from './cube';
 import type { Terrain } from './terrain';
 import type { TreeList } from './trees';
-import type { BoulderList } from './boulders';
+import { KIND_ARCH, type BoulderList } from './boulders';
 import { BUILD } from './economy';
 
 /**
@@ -342,7 +342,11 @@ export class Buildings {
     this.blocked = Array.from({ length: 6 }, () => new Uint8Array(N * N));
     this.plotPoints = Array.from({ length: 6 }, () => new Uint8Array((N + 1) * (N + 1)));
     for (let k = 0; k < trees.count; k++) this.blocked[trees.face[k]][cellKey(trees.i[k], trees.j[k])] = 1;
-    for (let k = 0; k < boulders.count; k++) this.blocked[boulders.face[k]][cellKey(boulders.i[k], boulders.j[k])] = 2;
+    for (let k = 0; k < boulders.count; k++) {
+      this.blocked[boulders.face[k]][cellKey(boulders.i[k], boulders.j[k])] = 2;
+      // Step 64h: a Sky Arch's foot is about 9 m thick: nothing is built over it.
+      if (boulders.kind[k] === KIND_ARCH) this.blockStone(boulders.face[k], boulders.i[k], boulders.j[k], 2);
+    }
   }
 
   byId(id: number): Building | undefined {
