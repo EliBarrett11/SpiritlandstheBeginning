@@ -836,6 +836,7 @@ async function boot(): Promise<void> {
     : null;
   if (arena && spellTest) spellTest.el.style.display = 'none';
   spellInput.vesselAt = (x, y) => vesselView.vesselAt(x, y, cam.camera);
+  spellInput.towerAt = (x, y) => build.towerAt(x, y);
   // Step 33: the Spirit console's medallion: her, live, from a camera at her side.
   const herCam = new HerCam(renderer, scene, spellInput.bar.herCanvas, () => [...(csm as unknown as { lights: THREE.DirectionalLight[] }).lights, sun, fireShadow.light], cam.camera);
   budget.register('Her medallion', 0.3);

@@ -4,6 +4,31 @@ Newest entry at the top.
 
 ---
 
+## Step 55: the Spiritcaller in a balloon (2026-12-19)
+
+Elliott: from a balloon she can cast any spell, with range up 50% (as from a tower); land spells shape the ground at the target; knocked out, she falls with the normal fall damage.
+
+**Rules (src/sim/units.ts).**
+- Units.spellRangeCm: 150% (LAND.perchRangePct) in a balloon as on a tower. Out of that reach the cast is refused, as before.
+- Any spell casts from the basket; land spells shape the ground at the target, never under the balloon.
+- knock(): she is no longer held in a balloon. A push throws her out, and the fall from the balloon's height hurts like any other fall (COMBAT.fallPerM). Her own spells still never kill her (step 50). In a canoe she still holds on, so she is not thrown into deep water. Shieldbearers still hold on in both.
+- Step 54 follow-up: with only her selected, right-clicking your Watch Tower now sends her up (SpellInput.towerAt).
+
+**Tests.** New test/balloon55.test.ts (range 150%; Level Ground at 130% of her normal range is cast and lands while she stays aboard; knocked out she falls and loses at least the fall's damage). vessels16a's "the Spiritcaller stays in" check is dropped. Suite: 83 files pass.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 8 |
+| Coding | 8 |
+| Tests | 8 |
+| Shots/perf | 0 |
+| Fixing | 0 |
+| Total | 24 |
+
+---
+
 ## Step 54: the Spiritcaller in a Watch Tower (2026-12-19)
 
 Elliott: she climbs in and her spell range goes up 50%; warriors can't hit her there, but an enemy can enter the tower and pull her out; the tower soaks a few fireballs before the one inside is hurt; a fireball push can knock them out.

@@ -276,7 +276,7 @@ describe('Step 16a: fighting from vessels', () => {
     expect(ember.vessel).toBe(b.id);
   });
 
-  it('a fireball at the basket knocks weak people out of a balloon (a long fall); the Spiritcaller stays in', () => {
+  it('a fireball at the basket knocks weak people out of a balloon (a long fall)', () => {
     const w = matchWorld(1, 10, 0, 0);
     const ks = mine(w);
     const kin = ks[0], shield = ks[1];
@@ -295,7 +295,8 @@ describe('Step 16a: fighting from vessels', () => {
     expect(kin.vessel).toBe(0);
     run(w, 40);
     expect([DEAD, DROWNED].includes(kin.state) || kin.hp < 60).toBe(true);
-    expect(caller.vessel === b.id || caller.state !== ALIVE).toBe(true);
+    // (Step 55: the Spiritcaller can be knocked out of a balloon too: test/balloon55.test.ts.)
+    void caller;
     void shield;
   });
 });

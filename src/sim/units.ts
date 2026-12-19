@@ -1280,7 +1280,14 @@ export class Units {
   /** Step 54 (Elliott): a spell's range for her, half as far again from a Watch Tower (or a balloon, step 55). */
   spellRangeCm(u: Unit, spell: number): number {
     const r = SPELLS[spell].rangeCm;
-    return u.onTower ? Math.trunc((r * LAND.perchRangePct) / 100) : r;
+    return u.onTower || this.inBalloon(u) ? Math.trunc((r * LAND.perchRangePct) / 100) : r;
+  }
+
+  /** Step 55: aboard a balloon (not a canoe). */
+  private inBalloon(u: Unit): boolean {
+    if (!u.vessel) return false;
+    const v = this.vessels.byId(u.vessel);
+    return !!v && v.kind === BALLOON;
   }
 
   /** Within the spell's range of its target (a metre to spare). */
@@ -4801,7 +4808,7 @@ export class Units {
         const us = this.warriorsOf(cmd.ids);
         us.sort((a, z) => dist2(a.p, door) - dist2(z.p, door) || a.id - z.id);
         // Step 54 (Elliott): a Spiritcaller of the tower's village climbs in (first; whoever was up comes down to its foot).
-        const her = cmd.ids.map((id) => this.byId(id)).find((u): u is Unit => !!u && u.type === CALLER && u.state === ALIVE && u.village === b.village && !u.vessel && !u.phantomT);
+        const her = cmd.ids.map((id) => this.byId(id)).find((u): u is Unit => !!u && u.type === CALLER && u.state === ALIVE && u.village === this.villageOfSite(b) && !u.vessel && !u.phantomT);
         if (her) {
           for (const w of this.list)
             if (w.tower === b.id && w !== her) {
@@ -7698,7 +7705,8 @@ export class Units {
       this.offTower(u);
     }
     if (u.vessel) {
-      if (u.role === ROLE_SHIELD || u.type === CALLER) return;
+      // Step 55 (Elliott): the Spiritcaller is knocked out of a balloon too (and falls); she still holds on in a canoe.
+      if (u.role === ROLE_SHIELD || (u.type === CALLER && !this.inBalloon(u))) return;
       dropCm = this.altOf(u);
       this.unseat(u);
     }

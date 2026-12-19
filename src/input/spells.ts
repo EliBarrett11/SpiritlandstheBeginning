@@ -67,6 +67,8 @@ export class SpellInput {
   private readonly _v = new THREE.Vector3();
   /** Step 16a: the vessel under a screen point (0 none); main sets it. */
   vesselAt: (x: number, y: number) => number = () => 0;
+  /** Step 54: your finished Watch Tower under a screen point (she climbs in), or null; main sets it. */
+  towerAt: (x: number, y: number) => { id: number } | null = () => null;
 
   constructor(
     private readonly world: World,
@@ -197,6 +199,12 @@ export class SpellInput {
     const vAt = this.vesselAt(x, y);
     if (me && !me.vessel && vAt > 0) {
       this.world.issue({ kind: 'board', ids: [id], vessel: vAt });
+      return true;
+    }
+    // Step 54: your Watch Tower clicked: she climbs in.
+    const tw = me && !me.vessel ? this.towerAt(x, y) : null;
+    if (tw) {
+      this.world.issue({ kind: 'postTower', ids: [id], tower: tw.id });
       return true;
     }
     const g = this.cam.screenToGround(x, y);
