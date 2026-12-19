@@ -15,12 +15,12 @@ The next natural landmark (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb
 
 **Checks.**
 - New test/drift64e.test.ts (3 seeds): 7-10 pieces on dry beach ground, away from villages, fallen with 2 logs, gone once cut and never back, the same every time.
-- The new beach trunks shifted the AI duels again: rival15a now uses map 4 in both seats (Easy edges ahead at 30 minutes with Hard seated first on maps 2 and 3; Hard is ahead on maps 4, 6 and 8 in both seats). match15b moved from map 4 (now past 50 minutes with Easy down to 1 person) to map 9 (ends at 41 minutes). match16b's map 9 and map 12 still pass.
+- The new beach trunks shifted the AI duels again: rival15a now uses map 4 in both seats (with Hard seated first, Easy edges ahead at 30 minutes on map 2 and they are level on map 3; Hard is ahead on maps 4, 6 and 8 in both seats). match15b moved from map 4 (now past 50 minutes with Easy down to 1 person) to map 9 (ends at 41 minutes). match16b's map 9 and map 12 still pass.
 - Suite: 543 of 544 pass; the wood rules-cost timing check missed while a screenshot shared the CPU and passes alone (9 of 9).
 
 **Budget.** No new draw calls: about 10 more trees in the existing batches.
 
-**Notes for Elliott.** The duel balance is worth a look when you next play an AI match: with Hard seated first, Easy now leads at 30 minutes on 2 of 5 maps tried (before the landmarks, Hard led on all of them). Hard still wins or leads by 40-50 minutes.
+**Notes for Elliott.** The duel balance is worth a look when you next play an AI match: with Hard seated first, Easy now leads at 30 minutes on map 2 and the two are level on map 3, of 5 maps tried (before the landmarks, Hard led on all of them). Hard still wins or leads by 40-50 minutes.
 
 **Time report.**
 
