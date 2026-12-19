@@ -648,6 +648,14 @@ export class Spells {
     return true;
   }
 
+  /** Step 62: a Watcher Head gives a tribe one charge of a spell (on top of what it has, even past its most). */
+  gift(v: number, spell: number): void {
+    const T = this.tribes[v];
+    if (!T || !SPELLS[spell]) return;
+    T.charges[spell]++;
+    this.version++;
+  }
+
   /** Spell Test Range: a tribe's spells never run out (every one full, a cast spends nothing). */
   setUnlimited(v: number, on: boolean): void {
     const T = this.tribes[v];

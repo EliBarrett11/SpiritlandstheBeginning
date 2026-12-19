@@ -28,6 +28,7 @@ import { WardFx, type WardCast, type WardHit, type WardNow, type WardRing } from
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
+import { HEAD_RULES } from '../sim/heads';
 import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, Units, type Unit } from '../sim/units';
 import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_WARD, SPELL_SICK, SPELL_SWARM, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
@@ -790,17 +791,20 @@ export class SpellView {
     for (const u of W.units.list) {
       if (u.type !== KIN || u.order !== ORDER_ACT || u.act !== DO_PRAY || !u.acting) continue;
       if (Math.random() > 0.08) continue;
-      let to = totems.get(u.village);
+      // Step 62: Kin praying at a Watcher Head send their motes to its eyes.
+      const head = u.actId >= HEAD_RULES.idBase ? W.units.heads.byActId(u.actId) : undefined;
+      const key = head ? -1 - head.id : u.village;
+      let to = totems.get(key);
       if (to === undefined) {
-        const tp = W.units.totemOf(u.village);
+        const tp = head ? head.p : W.units.totemOf(u.village);
         to = tp ? this.dirAt(tp, new THREE.Vector3()).clone() : null;
-        totems.set(u.village, to);
+        totems.set(key, to);
       }
       if (!to) continue;
       const from = this.dirAt(u.p, this.v).clone();
       const up = from.clone().normalize();
       from.addScaledVector(up, 1.0);
-      const top = to.clone().addScaledVector(to.clone().normalize(), 2.6);
+      const top = to.clone().addScaledVector(to.clone().normalize(), head ? 3.3 : 2.6);
       const life = 2.4;
       const vel = top.sub(from).divideScalar(life).addScaledVector(up, 0.25);
       fx.spawn(from, vel, life, 0.05, 0.01, SPIRIT.clone().multiplyScalar(0.7), 0, 0);

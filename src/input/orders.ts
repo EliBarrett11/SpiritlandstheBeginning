@@ -89,6 +89,8 @@ export class OrderInput {
     /** Step 16a: the vessel under a screen point (id, -1 none); your finished Dock or Balloon Hut under it (Kin make vessels there). */
     vesselAt: (_x: number, _y: number): number => 0,
     yardAt: (_x: number, _y: number): { id: number; type: number } | null => null,
+    /** Step 62: the Watcher Head under a screen point (its id), or -1 (Kin right-click it to pray there). */
+    headAt: (_x: number, _y: number): number => -1,
   };
   /** Step 10b: a short message over the panel (a full training line...). */
   private readonly sayEl = document.createElement('div');
@@ -509,6 +511,16 @@ export class OrderInput {
       if (tower) {
         this.world.issue({ kind: 'postTower', ids: [...her, ...war], tower: tower.id });
         if (!kinIds.some((id) => !her.includes(id))) return true;
+      }
+    }
+    // Step 62: a Watcher Head: the Kin kneel and pray there (it gives a spell charge); not while it sleeps.
+    if (!want && kinIds.length) {
+      const head = this.hooks.headAt(x, y);
+      if (head >= 0) {
+        const H = this.world.units.heads, h = H.list[head];
+        if (h && !H.awake(h)) this.say(`The Watcher Head sleeps (it wakes in ${Math.max(1, Math.ceil((h.sleepUntil - this.world.tick) / 600))} min)`);
+        else this.world.issue({ kind: 'worship', ids: kinIds, head });
+        if (!war.length) return true;
       }
     }
     // Step 12a: your Spirit Circle: the Kin pray there.

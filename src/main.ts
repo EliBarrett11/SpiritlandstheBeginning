@@ -67,6 +67,9 @@ import { DOCK, BALLOON_HUT, DESTROYED } from './sim/buildings';
 import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
 import { Groundcover, loadPlantTextures } from './render/groundcover';
 import { RockView } from './render/rocks';
+import { WatcherHeadView } from './render/watcherHeads';
+import { spellGlyph } from './ui/spellBar';
+import { SPELLS as HEAD_SPELLS } from './sim/spells';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
 import { MAT, forestMask, materialWeights, numOps, villageMask, buildingSites, earthMask } from './render/groundRules';
 import { GRID_N } from './sim/planetConstants';
@@ -209,6 +212,11 @@ async function boot(): Promise<void> {
   const rocks = new RockView(world.boulders, textures, heightField, villageDirs, lake);
   scene.add(rocks.group);
   console.info('[rocks]', world.boulders.count, 'boulders from the rules');
+  // Step 62: the Watcher Heads (ancient sites from the rules).
+  budget.register('Watcher Heads', 0.1);
+  const headView = new WatcherHeadView(world.units.heads, textures, (a, b, c) => heightField.groundDir(a, b, c), (s) => (HEAD_SPELLS[s] ? { d: spellGlyph(HEAD_SPELLS[s].name), name: HEAD_SPELLS[s].name } : null));
+  scene.add(headView.group);
+  console.info('[heads]', world.units.heads.list.length, 'Watcher Heads');
   // Buildings (step 6b): the rules' building list drawn with the code-built kit; trampled ground round each plot.
   // Step 10a: 1.5 ms for about 80 buildings (the lodges with them).
   budget.register('Buildings', 1.5);
@@ -643,6 +651,7 @@ async function boot(): Promise<void> {
     sideChanged: (v: number) => { kin.viewerVillage = v; },
     vesselAt: (x: number, y: number) => vesselView.vesselAt(x, y, cam.camera),
     yardAt: (x: number, y: number) => build.yardAt(x, y),
+    headAt: (x: number, y: number) => headView.headAt(x, y, cam.camera),
   };
   if (viewMode || unitView) build.panel.el.style.display = 'none';
   // Step 11a: health bars over the hurt and the selected, and the under-attack ping.
@@ -1915,6 +1924,8 @@ async function boot(): Promise<void> {
       },
     },
     villages: Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()),
+    /** Step 62: the Watcher Heads (direction, the spell it shows, spells given since it woke, asleep until tick). */
+    heads: () => world.units.heads.list.map((h) => ({ dir: new THREE.Vector3(h.p[0], h.p[1], h.p[2]).normalize().toArray(), spell: world.units.heads.showing(h), done: h.done, sleepUntil: h.sleepUntil })),
     /** Tools: screen pixel (x, y) of a ground point (direction, height m), and whether it faces the camera. */
     project: (dir: number[], h = 0) => {
       const c = cam.rig.camera;
@@ -2358,6 +2369,7 @@ async function boot(): Promise<void> {
     budget.measure('Grass', () => ground.updateGrass(cam.camera, sunV, sunColour));
     budget.measure('Plants', () => ground.updatePlants(cam.camera));
     budget.measure('Rocks', () => rocks.update(cam.camera));
+    budget.measure('Watcher Heads', () => headView.update(now / 1000, dts));
     budget.measure('Buildings', () => {
       // A plot placed or a record removed: redo the ground (levelled plot, trampled earth) and the grass round it.
       // Step 9b: placing or removing a plot only changes the trampled earth; levelling (now step by step) changes

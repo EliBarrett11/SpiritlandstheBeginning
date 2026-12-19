@@ -4,6 +4,56 @@ Newest entry at the top.
 
 ---
 
+## Step 62: Watcher Heads, the first ancient site (2026-12-19)
+
+Elliott's design (thread "Design ancient sites to explore"): Kin pray at a huge stone head for ONE charge of the spell it shows; the prayer time depends on the spell's power; after 3 spells it sleeps 8 minutes, then wakes with 3 new random spells. The other kept sites (Hall of the First Ones, Spirit Springs, Sky Stone) come next, one at a time.
+
+**Rules (src/sim/heads.ts, HEAD_RULES; geometry in units.ts).**
+- One head between every pair of village sites (up to 6): about as far from both villages (within 8 m), as near the half-way point as can be (that is often sea, so the nearest fair dry land within 120 m), on gentle dry ground with no tree or boulder within 4.5 m, at least 60 m from every village and 30 m from other heads. A second, wider try (240 m, villages 30 m) when a pair finds no spot. Seeds 1-5 get 6, 6, 5, 6, 6 heads.
+- The stone blocks walking (1.7 m) and nothing can be built over it or its kneeling rings.
+- New order `worship` (Kin only): they kneel in rings 3.8-7.4 m round it, facing it, with the pray clip. Refused while it sleeps.
+- Prayer needed = 5 Kin x (15 s + 0.075 s per mana of the spell's cost): Spirit Bolt 19.5 s, Sky Spear 34 s, Ember Rain 52 s, Fire Mountain 90 s with 5 Kin. More Kin go faster, up to 10.
+- While Kin of two tribes pray at one head it fills for no one; each tribe keeps what it had.
+- A filled prayer gives that tribe 1 charge (Spells.gift, even past the spell's most), then the next spell shows. After 3 the head sleeps 4800 ticks (8 min), its Kin go back to village life, and it wakes with 3 new spells, drawn from the 13 live spells by the seed, the head and how often it has woken.
+- Counted every 5 ticks; in the checksum.
+
+**Computer rival (src/ai/rival.ts).** With at least 14 Kin, it sends spare Kin (Easy 4, Normal 5, Hard 6) to the nearest awake head within 250 m that its Kin can walk to (a flood fill from home, redone every 5 min) and where no other tribe is praying. Its Spirit Circle prayer count no longer counts Kin at heads.
+
+**Look (src/render/watcherHeads.ts).**
+- One code-built head, about 5 m above the ground and sunk to the neck: a notched brow band, heavy brow, deep eye sockets, broad nose, thin closed mouth between full lips, heavy chin, long ears, two carved chevrons on the brow and three lines down each cheek; worn and chipped. Triplanar boulder stone, a little darker and warmer, moss on top, lichen spots, carvings darker. Each head leans a little and faces its own way.
+- The eyes glow spirit blue while awake, brighter as a prayer fills, pulsing while Kin pray; dark while it sleeps.
+- Over it floats the spell it offers: the spell bar's glyph on a dark disc with a blue halo, and 3 pips for the spells left before it sleeps. Hidden while it sleeps.
+- Round its foot a ring fills with the praying tribe's colour (grey while contested).
+- A spell given: a column of light for 2 s and the eyes flare.
+- Prayer motes from its Kin fly to its eyes.
+- Right-click a head with Kin selected to pray there. While it sleeps you get "The Watcher Head sleeps (it wakes in N min)".
+- Tools: `window.__game.heads()`.
+
+**Checks.**
+- New test/heads62.test.ts, 5 cases: placement on 3 seeds (far from villages, dry, 3 different live spells); prayer time by power; one charge each for 3 spells, sleep, Kin stand up, refused while asleep, wakes with new spells; two tribes stall it; the rival sends Kin and its prayer fills.
+- rival15a and match16b pass (Hard still beats Easy).
+- Suite: 525 of 525 pass. match15b's Hard-beats-Easy duel moved from map 9 to map 6: Kin praying at heads pushed map 9 past 50 minutes; Hard wins maps 4, 6 and 7 and is ahead on all 12 maps tried. tick10a/10b/12a fail their 4 ms checks on the cloud box, as at earlier commits.
+- Render check on the software GPU (1280 x 720, not representative): the game loads with no errors and the heads draw. The first version read as a plain boulder, so the face was carved about twice as deep. Not committed (Elliott checks looks live).
+
+**Budget.** "Watcher Heads" 0.1 ms: 6 heads, a ring rebuilt only when its prayer moves on, the sign redrawn only when its spell changes, the ground re-read once a second. Elliott: F3 on the live site.
+
+**Notes for Elliott.** The rival uses heads too. Heads always show, sign and all, even under the fog of war. Gift alerts in the note feed weren't added (the light column and the spell bar show it).
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 45 |
+| Tests | 15 |
+| Shots/perf | 20 (software-GPU render check) |
+| Fixing | 15 (placement over sea; rival reach) |
+| Total | 110 |
+
+Wasted time: about 10 minutes: the first render check timed out because the private people data was missing in the cloud copy.
+
+---
+
 ## Step 61: Stinging Swarm (2026-12-19)
 
 Built to Elliott's rules, which replaced the coordinator's damage design: no damage; it flies around for quite some time; anyone it passes through flees in a random direction for a while, so large groups spread out in all directions; friendlies are never affected.

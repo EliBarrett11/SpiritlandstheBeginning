@@ -49,6 +49,7 @@ import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
 import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, Spells } from './spells';
 import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT } from './buildings';
+import { HEAD_RULES, Heads, type HeadGift } from './heads';
 import { BALLOON, BOAT, THEN_ASHORE, THEN_LAND, THEN_LAUNCH, THEN_NONE, VESSEL, Vessels, type Vessel } from './vessels';
 
 const N = GRID_N;
@@ -405,6 +406,8 @@ export type UnitCommand =
   | { readonly kind: 'clearDummies' }
   /** Step 12a: Kin kneel and pray at their village's Spirit Circle (until another order). */
   | { readonly kind: 'pray'; readonly ids: readonly number[] }
+  /** Step 62: Kin kneel and pray at a Watcher Head (by its id; refused while it sleeps). */
+  | { readonly kind: 'worship'; readonly ids: readonly number[]; readonly head: number }
   /** Step 12a: a Spiritcaller casts a spell (SPELL_*) at a point (she walks into range first; a charge is spent then). */
   | { readonly kind: 'cast'; readonly id: number; readonly spell: number; readonly target: readonly [number, number, number] }
   /** Step 12a: a spell's charging on or off for a tribe; debug: every spell of a tribe full. */
@@ -442,7 +445,7 @@ export type UnitCommand =
   /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
   | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'worship', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
 
 /** Step 9b: where a Hut site's builders work, where its wood is put down and its door (sphere points), and its village. */
 export interface SiteInfo {
@@ -1014,6 +1017,8 @@ export class Units {
   readonly paths: PathFinder;
   /** Step 12a: mana, charging, the land spells and lava. */
   readonly spells: Spells;
+  /** Step 62: the Watcher Heads (ancient sites: Kin pray there for spell charges). */
+  readonly heads: Heads;
   /** Step 12a: uprooted trees, removed when their topple is over (tree, tick); buildings being wrecked (id, next step). */
   private readonly uprooting: [number, number][] = [];
   private readonly wrecks: [number, number][] = [];
@@ -1120,6 +1125,14 @@ export class Units {
       const c = [boulders.pos[k * 3], boulders.pos[k * 3 + 1], boulders.pos[k * 3 + 2]];
       // The part above ground is a little narrower than the stone (it is sunk).
       this.fixed.add(c, unitsFromCm(Math.floor((boulders.diamCm[k] * 42) / 100)), g.idOf[boulders.face[k]][pointIndex(boulders.i[k], boulders.j[k])]);
+    }
+    // Step 62: the Watcher Heads stand where nothing else does (placed after the trees and boulders), and block walking.
+    this.heads = new Heads(this.placeHeads(), seed, this.terrain.villages.length);
+    for (const h of this.heads.list) {
+      this.fixed.add(h.p, unitsFromCm(HEAD_RULES.stoneCm), h.point);
+      // Nothing is built over it or its kneeling rings (about 6 m round).
+      const N1 = N + 1, ix = this.graph.idx[h.point];
+      this.buildings.blockStone(this.graph.face[h.point], ix % N1, Math.trunc(ix / N1), 3);
     }
     this.safe = new Int8Array(g.count).fill(-1);
     this.buildFriendlyAreas(treePoints);
@@ -1257,6 +1270,126 @@ export class Units {
         this.seek(u, slots[best]);
         u.face[0] = totem[0]; u.face[1] = totem[1]; u.face[2] = totem[2];
       }
+    }
+  }
+
+  // ---------------------------------------------------------------- step 62: Watcher Heads
+  /**
+   * Where the Watcher Heads stand: one between every pair of village sites (6 with 4 sites), about as far from both
+   * (within fairCm) and as near the half-way point as can be (it is often sea), on dry, gentle ground with nothing
+   * within a few metres, far from every village and from each other. With no such spot within searchCm, a second try
+   * looks twice as far (villages half as far); a pair with none there either gets no head.
+   */
+  private placeHeads(): { point: number; p: [number, number, number]; pair: number }[] {
+    const R2 = HEAD_RULES, g = this.graph;
+    const at = (pt: number): V => [g.pos[pt * 3], g.pos[pt * 3 + 1], g.pos[pt * 3 + 2]];
+    const vs = this.terrain.villages.map((c) => at(g.idOf[c.face][pointIndex(c.i, c.j)]));
+    const out: { point: number; p: [number, number, number]; pair: number }[] = [];
+    const apart = unitsFromCm(R2.apartCm);
+    const clear = unitsFromCm(450), fair = unitsFromCm(R2.fairCm);
+    for (let a = 0; a < vs.length; a++)
+      for (let b = a + 1; b < vs.length; b++)
+        for (const wide of [1, 2]) {
+          // A second, wider try (twice the search, villages half as far) when the first finds no spot.
+          if (wide === 2 && out.some((o) => o.pair === a * 8 + b)) break;
+          const search = unitsFromCm(R2.searchCm * wide), away = unitsFromCm(Math.trunc(R2.awayFromVillageCm / wide));
+          const mid = onSphere([vs[a][0] + vs[b][0], vs[a][1] + vs[b][1], vs[a][2] + vs[b][2]]);
+          // Every point about as far from both villages (within `fair`) and within `search` of the half-way point; the
+          // nearest to it wins (the half-way point is often sea: then the nearest fair land).
+          let best = -1, bestD = 0;
+          for (let pt = 0; pt < g.count; pt++) {
+            const p = at(pt);
+            const d = dist2(p, mid);
+            if (d > search * search || (best >= 0 && (d > bestD || (d === bestD && pt > best)))) continue;
+            const h = this.heightAt(pt);
+            if (h < 150 || Math.abs(isqrt(dist2(p, vs[a])) - isqrt(dist2(p, vs[b]))) > fair) continue;
+            let gentle = true;
+            for (let n = g.nStart[pt]; gentle && n < g.nStart[pt + 1]; n++) {
+              const hn = this.heightAt(g.nList[n]);
+              if (hn < 100 || Math.abs(hn - h) > 120) gentle = false;
+            }
+            if (!gentle || !this.free(p, pt, clear)) continue;
+            if (vs.some((v) => dist2(v, p) < away * away) || out.some((o) => dist2(o.p, p) < apart * apart)) continue;
+            best = pt;
+            bestD = d;
+          }
+          if (best >= 0) out.push({ point: best, p: at(best), pair: a * 8 + b });
+        }
+    return out;
+  }
+
+  /**
+   * Kin kneel and pray round a Watcher Head (refused while it sleeps): places in rings round it about 1.1 m apart,
+   * facing it; the nearest Kin to the nearest place.
+   */
+  private worship(ids: readonly number[], headId: number): void {
+    const h = this.heads.list[headId];
+    if (!h || !this.heads.awake(h)) return;
+    const list = ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && !isWarrior(u) && u.role === ROLE_KIN && !u.vessel);
+    if (!list.length) return;
+    const actId = HEAD_RULES.idBase + h.id, g = this.graph;
+    const c: V = [h.p[0], h.p[1], h.p[2]];
+    const n0 = g.nList[g.nStart[h.point]];
+    const z = scaleTo(tangent([g.pos[n0 * 3] - c[0], g.pos[n0 * 3 + 1] - c[1], g.pos[n0 * 3 + 2] - c[2]], c), Q);
+    const f = { c, x: scaleTo(crossR(c, z), Q), z };
+    const taken: V[] = [];
+    for (const w of this.list) if (w.order === ORDER_ACT && w.act === DO_PRAY && w.actId === actId && !list.includes(w)) taken.push([w.target[0], w.target[1], w.target[2]]);
+    const slots: V[] = [];
+    let start = h.point;
+    for (const r of HEAD_RULES.rings) {
+      const n = Math.max(6, Math.trunc((6283 * r) / 1000 / 110));
+      for (let k = 0; k < n; k++) {
+        const [x, zz] = polarCm(r, Math.trunc((k * 60) / n));
+        const q = Units.local(f, x, zz);
+        const point = this.graph.nearest(q, start);
+        start = point;
+        if (!this.free(q, point, unitsFromCm(10)) || this.heightAt(point) < UNIT_RULES.waterCm) continue;
+        if (taken.some((t) => dist2(t, q) < unitsFromCm(60) * unitsFromCm(60))) continue;
+        slots.push(q);
+      }
+      if (slots.length >= list.length) break;
+    }
+    list.sort((a, b) => dist2(a.p, c) - dist2(b.p, c) || a.id - b.id);
+    const free = slots.map(() => true);
+    for (const u of list) {
+      let best = -1;
+      for (let k = 0; k < slots.length; k++) if (free[k] && (best < 0 || dist2(u.p, slots[k]) < dist2(u.p, slots[best]))) best = k;
+      if (best < 0) break;
+      free[best] = false;
+      this.clearWork(u, true);
+      this.leaveLife(u);
+      this.stopAct(u);
+      u.act = DO_PRAY;
+      u.order = ORDER_ACT;
+      u.running = true;
+      u.actId = actId;
+      this.setTarget(u, slots[best]);
+      this.seek(u, slots[best]);
+      u.face[0] = c[0]; u.face[1] = c[1]; u.face[2] = c[2];
+    }
+  }
+
+  /** Step 62: gifts from the Watcher Heads (newest last), for the interface and the renderer. */
+  get headGifts(): readonly HeadGift[] {
+    return this.heads.gifts;
+  }
+
+  /** Step 62: counts the Kin praying at each head; a filled prayer gives its tribe one charge; a head that falls asleep sends its Kin home. */
+  private headTick(): void {
+    const H = this.heads;
+    if (!H.list.length) return;
+    const nv = this.terrain.villages.length;
+    const counts = H.list.map(() => new Array<number>(nv).fill(0));
+    for (const u of this.list) {
+      if (u.order !== ORDER_ACT || u.act !== DO_PRAY || !u.acting || u.state !== ALIVE || u.actId < HEAD_RULES.idBase) continue;
+      const h = H.byActId(u.actId);
+      if (h && u.village >= 0 && u.village < nv) counts[h.id][u.village]++;
+    }
+    const { gifts, slept } = H.step(this.tickNo, counts);
+    for (const gft of gifts) this.spells.gift(gft.village, gft.spell);
+    for (const id of slept) {
+      const actId = HEAD_RULES.idBase + id;
+      for (const u of this.list) if (u.order === ORDER_ACT && u.act === DO_PRAY && u.actId === actId && u.state === ALIVE) this.goLife(u);
     }
   }
 
@@ -3083,6 +3216,9 @@ export class Units {
         break;
       case 'pray':
         this.pray(cmd.ids);
+        break;
+      case 'worship':
+        this.worship(cmd.ids, cmd.head);
         break;
       case 'cast':
         this.castOrder(cmd.id, cmd.spell, cmd.target);
@@ -6762,6 +6898,7 @@ export class Units {
     this.bucket();
     this.lifeTick();
     this.actTick();
+    if (this.tickNo % HEAD_RULES.every === 0) this.headTick();
     this.workTick();
     // Step 9b: Hut sites, then (once a second) housing, births and growth, and the Busy village option.
     this.buildTick();
@@ -8747,6 +8884,7 @@ export class Units {
     mix(this.winds.length); for (const wd of this.winds) { mix(wd.id); mix(wd.until); mix(wd.p[0]); mix(wd.p[1]); mix(wd.p[2]); mix(wd.ang); mix(wd.base[0]); }
     mix(this.magicId);
     this.spells.checksum(mix);
+    this.heads.checksum(mix);
     if (this.gathering) { mix(this.gathering.at[0]); mix(this.gathering.winner); mix(this.gathering.t0); }
     for (const g of this.gates) { mix(g.id); mix(g.until); mix(g.a[0]); mix(g.b[0]); }
     for (const b of this.raptors) { mix(b.id); mix(b.p[0]); mix(b.p[1]); mix(b.p[2]); mix(b.foe); mix(b.rest); }

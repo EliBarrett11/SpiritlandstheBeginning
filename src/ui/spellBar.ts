@@ -48,6 +48,11 @@ const GLYPHS: Readonly<Record<string, { d: string; hue: 'spirit' | 'ember' | 'go
 };
 const FALLBACK = { hue: 'spirit' as const, d: 'M20 6 a14 14 0 1 0 0.01 0' };
 
+/** Step 62: a spell's glyph path (40 x 40) by its name (the Watcher Heads' signs draw it too). */
+export function spellGlyph(name: string): string {
+  return (GLYPHS[name] ?? FALLBACK).d;
+}
+
 /** A soft round glow (drawn once), stamped along the trails and in the orb. */
 function glowSprite(rgb: string, size = 32): HTMLCanvasElement {
   const c = document.createElement('canvas');
