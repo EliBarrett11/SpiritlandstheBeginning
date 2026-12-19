@@ -4,6 +4,31 @@ Newest entry at the top.
 
 ---
 
+## Step 64b: the Hall's rock made more natural (2026-12-19)
+
+Elliott on the Hall screenshots: "I just want the pillar itself to look a bit more natural, more naturally blended into the area around it."
+
+**Changed.**
+- The rock is a crag now, not a cone (src/sim/units.ts placeHall; shape numbers in HALL_RULES flatCm/edgeCm/talusUpCm/talusCm). Its outline wanders: three smooth waves round it, set by the spot, push the top's edge 6-12 m out. The flat top (8 m, where the pillars stand) rounds off at its edge. The cliff drops within one grid step, and a broad mound of scree is heaped 4.5 m up against it, easing out into the land over about 17 m, with a little roughness. The terrain's own rock, scree and grass looks follow the new slopes.
+- The Hall's stone floor is smaller (6.4 m) with a broken edge, set into the turf so grass shows round it (src/render/hallView.ts).
+
+**Checks.**
+- Nobody can walk up on any of seeds 1-12 (walking from the top never gets past 11.6 m from its middle). hall64 passes. heads62, match15b (map 8) and match16b (map 9) still pass.
+- Screenshots: /mnt/project-files/shots/hall-v64b/.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 5 |
+| Coding | 15 |
+| Tests | 10 |
+| Shots | 15 |
+| Fixing | 15 (a smooth cliff let walkers zig-zag down it; now it drops in one step) |
+| Total | 60 |
+
+---
+
 ## Step 64: Hall of the First Ones, the second ancient site (2026-12-19)
 
 The second of the four ancient sites Elliott kept (design approved 2026-12-19: "The Hall should appear in a location difficult to reach for all tribes. Praying there with a Shaman should buff her until she dies, it could make her faster, stronger and give her more range.").

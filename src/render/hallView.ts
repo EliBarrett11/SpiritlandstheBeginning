@@ -63,8 +63,21 @@ const smoothstep01 = (x: number): number => (x < 0.55 ? 0 : x > 0.75 ? 1 : ((x -
 function hallGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   // Floor: a ring of worn slabs and a round middle.
-  const floor = new THREE.CylinderGeometry(7.6, 7.9, 0.5, 48, 1);
-  floor.translate(0, -0.2, 0);
+  // Step 64b: smaller, sunk into the turf, its worn edge broken (grass shows round it).
+  const floor = new THREE.CylinderGeometry(6.4, 6.6, 0.5, 48, 1);
+  {
+    const fp = floor.attributes.position;
+    for (let k = 0; k < fp.count; k++) {
+      const x = fp.getX(k), z = fp.getZ(k), r = Math.hypot(x, z);
+      if (r < 6) continue;
+      const a = Math.atan2(z, x);
+      const f = 1 + 0.06 * Math.sin(a * 5 + 1.3) + 0.04 * Math.sin(a * 11 + 0.4) - 0.05 * Math.max(0, Math.sin(a * 3 + 2));
+      fp.setX(k, x * f);
+      fp.setZ(k, z * f);
+    }
+    floor.computeVertexNormals();
+  }
+  floor.translate(0, -0.27, 0);
   parts.push(withAttrs(floor, 0.4));
   const rr = HALL_RULES.ringCm / 100;
   const tops: (THREE.Vector3 | null)[] = [];

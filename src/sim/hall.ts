@@ -28,6 +28,12 @@ export const HALL_RULES = {
   topCm: 950,
   footCm: 1350,
   riseCm: 1000,
+  /** Step 64b, the rock's shape (cm): flat out to flatCm, its edge (topCm, wandering) rounds down edgeCm; the cliff
+   * drops from it to a talus of scree heaped talusUpCm against it, easing out into the land over talusCm. */
+  flatCm: 800,
+  edgeCm: 40,
+  talusUpCm: 450,
+  talusCm: 1700,
   clearCm: 1500,
   searchCm: 5000,
   /** The ring of pillars (radius, count, each pillar's radius for walking) and the altar (cm). */

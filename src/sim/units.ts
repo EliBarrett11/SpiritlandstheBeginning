@@ -1419,22 +1419,56 @@ export class Units {
       }
     }
     if (best < 0) return null;
-    // The rock.
-    const c = at(best), foot = unitsFromCm(R3.footCm);
-    const pts: number[] = [], dCm: number[] = [];
+    // The rock (step 64b, Elliott: more natural): a butte, not a cone. Its outline wanders (three smooth waves round
+    // it, set by the spot); the top is flat where the pillars stand and rounds off at its edge; a sheer cliff drops
+    // to a talus of scree that spreads out and eases into the land. Only the cliff is too steep to climb.
+    const c = at(best);
+    const n0 = g.nList[g.nStart[best]];
+    const fz = scaleTo(tangent([g.pos[n0 * 3] - c[0], g.pos[n0 * 3 + 1] - c[1], g.pos[n0 * 3 + 2] - c[2]], c), Q);
+    const fx = scaleTo(crossR(c, fz), Q);
+    const rng = new Rng(hash32(best, 0x4a11));
+    const wave = Array.from({ length: 6 }, () => rng.nextInt(2001) - 1000);
+    // How far out each part reaches at a direction (cm): wobble -1000..1000 from the waves (cos/sin of 1-3 turns).
+    const wobble = (x: number, z: number): number => {
+      const r = isqrt(x * x + z * z);
+      if (r === 0) return 0;
+      const cs = Math.trunc((x * 1000) / r), sn = Math.trunc((z * 1000) / r);
+      const c2 = Math.trunc((cs * cs - sn * sn) / 1000), s2 = Math.trunc((2 * cs * sn) / 1000);
+      const c3 = Math.trunc((cs * c2 - sn * s2) / 1000), s3 = Math.trunc((sn * c2 + cs * s2) / 1000);
+      return Math.trunc((wave[0] * cs + wave[1] * sn) / 2500 + (wave[2] * c2 + wave[3] * s2) / 2500 + (wave[4] * c3 + wave[5] * s3) / 4000);
+    };
+    const reach = unitsFromCm(R3.topCm + 300 + R3.talusCm + 700);
+    const pts: number[] = [], loc: [number, number][] = [];
     let high = 0;
     for (let pt = 0; pt < g.count; pt++) {
-      const d = dist2(at(pt), c);
-      if (d > foot * foot) continue;
+      const p = at(pt);
+      if (dist2(p, c) > reach * reach) continue;
+      const dv: V = [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
+      const toCm = (u: number): number => Math.trunc((u * PLANET_RADIUS_M * 100) / R);
+      const lx = toCm(Math.trunc((dv[0] * fx[0] + dv[1] * fx[1] + dv[2] * fx[2]) / Q));
+      const lz = toCm(Math.trunc((dv[0] * fz[0] + dv[1] * fz[1] + dv[2] * fz[2]) / Q));
       pts.push(pt);
-      dCm.push(Math.trunc((isqrt(d) * PLANET_RADIUS_M * 100) / R));
-      high = Math.max(high, this.heightAt(pt));
+      loc.push([lx, lz]);
+      const cliffOut = R3.topCm + 300 + 300;
+      if (lx * lx + lz * lz <= cliffOut * cliffOut) high = Math.max(high, this.heightAt(pt));
     }
     const top = high + R3.riseCm;
     pts.forEach((pt, k) => {
-      const d = dCm[k];
+      const [lx, lz] = loc[k];
+      const d = isqrt(lx * lx + lz * lz), w = wobble(lx, lz);
+      const rTop = Math.max(R3.flatCm + 100, R3.topCm + Math.trunc((w * 300) / 1000));
+      const rFoot = rTop + R3.talusCm + Math.trunc((w * 600) / 1000);
       const h0 = this.heightAt(pt);
-      const h = d <= R3.topCm ? top : top + Math.trunc(((h0 - top) * (d - R3.topCm)) / (R3.footCm - R3.topCm));
+      const jit = (hash32(pt, 0x7e1) % 101) - 50;
+      let h: number;
+      if (d <= R3.flatCm) h = top;
+      else if (d <= rTop) h = top - Math.trunc((R3.edgeCm * (d - R3.flatCm) * (d - R3.flatCm)) / ((rTop - R3.flatCm) * (rTop - R3.flatCm)));
+      else if (d <= rFoot) {
+        // Past the top's edge the cliff drops at once (within one grid step, so no ledge on it can be climbed); at its
+        // foot a talus of scree is heaped against it, easing out into the land.
+        const u = 1000 - Math.trunc(((d - rTop) * 1000) / (rFoot - rTop));
+        h = h0 + Math.trunc((R3.talusUpCm * u * u) / 1_000_000) + Math.trunc((jit * u) / 2000);
+      } else return;
       this.terrain.setHeight({ face: g.face[pt], i: g.idx[pt] % (N + 1), j: Math.trunc(g.idx[pt] / (N + 1)) }, h);
     });
     return newHall(best, c, top, 0, vs0.length);
