@@ -13,6 +13,7 @@ import { ROLE_EMBER, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from 
 import { poseCut } from './deadBlend';
 import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT, EVE_WATCH } from '../sim/units';
 import { DRILL_PRACTICE, DRILL_SIT, DUMMY_KIN, HIT_FIRE, isWarrior, ORDER_ATTACK, type Dummy } from '../sim/units';
+import { SKY_RULES } from '../sim/skystone';
 import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_BUILD, ORDER_CHOP, REACT_BLOCK, type Unit } from '../sim/units';
 import { faceDown, mixPoses, movePose, ragdollPose, startRagdoll, stepRagdoll, type Ragdoll } from './kinRagdoll';
 import { chopPlacement, lowPoints, propTip, tipTrack, type Placement } from './kinProps';
@@ -1750,7 +1751,9 @@ export class KinView {
     // Step 9a: a Chop order chops like the 7c action (and bucks a fallen trunk with downward blows).
     // Step 9b: builders dig (levelling), hammer, lift and tie (building), and chop a plot's trees, like the 7c actions.
     const act = u.order === ORDER_ACT || u.order === ORDER_CHOP || u.order === ORDER_BUILD ? u.act : eve === EVE_DANCE && u.acting ? DO_DANCE : 0;
-    p.buck = (u.order === ORDER_CHOP || u.order === ORDER_BUILD) && u.tree >= 0 && u.act === DO_CHOP && this.treeFallen(u.tree);
+    p.buck = ((u.order === ORDER_CHOP || u.order === ORDER_BUILD) && u.tree >= 0 && u.act === DO_CHOP && this.treeFallen(u.tree)) ||
+      // Step 65: Kin at the Sky Stone strike it with downward hammer blows.
+      (u.order === ORDER_ACT && u.act === DO_CHOP && u.actId === SKY_RULES.actId);
     p.logKind = u.log;
     p.work = u.work;
     if (act !== p.act) {

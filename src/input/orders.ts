@@ -93,6 +93,8 @@ export class OrderInput {
     headAt: (_x: number, _y: number): number => -1,
     /** Step 64: whether a screen point is on the Hall of the First Ones (your Spiritcaller right-clicks it to pray there). */
     hallAt: (_x: number, _y: number): boolean => false,
+    /** Step 65: whether a screen point is on the Sky Stone (Kin right-click it to hammer at it). */
+    skyAt: (_x: number, _y: number): boolean => false,
   };
   /** Step 10b: a short message over the panel (a full training line...). */
   private readonly sayEl = document.createElement('div');
@@ -524,6 +526,11 @@ export class OrderInput {
         else this.world.issue({ kind: 'hallPray', id: her });
         return true;
       }
+    }
+    // Step 65: the Sky Stone: the Kin go and hammer at it (it breaks open in the end).
+    if (!want && kinIds.length && this.hooks.skyAt(x, y)) {
+      this.world.issue({ kind: 'crack', ids: kinIds });
+      if (!war.length) return true;
     }
     // Step 62: a Watcher Head: the Kin kneel and pray there (it gives a spell charge); not while it sleeps.
     if (!want && kinIds.length) {

@@ -69,6 +69,7 @@ import { Groundcover, loadPlantTextures } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { WatcherHeadView } from './render/watcherHeads';
 import { HallView } from './render/hallView';
+import { SkyStoneView } from './render/skyStoneView';
 import { spellGlyph } from './ui/spellBar';
 import { SPELLS as HEAD_SPELLS } from './sim/spells';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
@@ -215,6 +216,7 @@ async function boot(): Promise<void> {
   console.info('[rocks]', world.boulders.count, 'boulders from the rules');
   // Step 62: the Watcher Heads (ancient sites from the rules).
   budget.register('Watcher Heads', 0.1);
+  budget.register('Sky Stone', 0.15);
   const headView = new WatcherHeadView(world.units.heads, textures, (a, b, c) => heightField.groundDir(a, b, c), (s) => (HEAD_SPELLS[s] ? { d: spellGlyph(HEAD_SPELLS[s].name), name: HEAD_SPELLS[s].name } : null));
   scene.add(headView.group);
   console.info('[heads]', world.units.heads.list.length, 'Watcher Heads');
@@ -467,6 +469,8 @@ async function boot(): Promise<void> {
   // Step 64: the Hall of the First Ones (its auras follow the blessed Spiritcallers).
   const hallView = new HallView(world.units.hall, textures, (a, b, c) => heightField.groundDir(a, b, c), () => world.units.list, (id) => callers.feetOf(id));
   hallView.addTo(scene);
+  const skyView = new SkyStoneView(world.units.sky, textures, kin.fire, (a, b, c) => heightField.groundDir(a, b, c), () => world.units.list);
+  skyView.addTo(scene);
   scene.add(callers.group, callers.lightGroup);
   // Step 13b: the new Spiritcaller (the KinWoman in her tribe's mask and headdress, her spirit staff), drawn with the people.
   {
@@ -657,6 +661,7 @@ async function boot(): Promise<void> {
     yardAt: (x: number, y: number) => build.yardAt(x, y),
     headAt: (x: number, y: number) => headView.headAt(x, y, cam.camera),
     hallAt: (x: number, y: number) => !!hallView?.hallAt(x, y, cam.camera),
+    skyAt: (x: number, y: number) => !!skyView?.stoneAt(x, y, cam.camera),
   };
   if (viewMode || unitView) build.panel.el.style.display = 'none';
   // Step 11a: health bars over the hurt and the selected, and the under-attack ping.
@@ -1931,6 +1936,11 @@ async function boot(): Promise<void> {
     villages: Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()),
     /** Step 62: the Watcher Heads (direction, the spell it shows, spells given since it woke, asleep until tick). */
     /** Step 64: the Hall of the First Ones (direction, where she kneels, per tribe: prayer, used, blessed id). */
+    /** Step 65, tools: the Sky Stone (dir, work done, hatched) and the Starwyrms. */
+    sky: () => {
+      const S = world.units.sky;
+      return S ? { dir: new THREE.Vector3(S.p[0], S.p[1], S.p[2]).normalize().toArray(), work: S.work, hatchedAt: S.hatchedAt, releasedBy: S.releasedBy, wyrms: world.units.wyrms.map((w) => ({ id: w.id, p: [...w.p], foe: w.foe, kills: w.kills })) } : null;
+    },
     hall: () => {
       const H = world.units.hall, k = world.units.hallKneel();
       return H && k ? { dir: new THREE.Vector3(H.p[0], H.p[1], H.p[2]).normalize().toArray(), kneel: [k[0], k[1], k[2]], prayer: [...H.prayer], used: [...H.used], blessed: [...H.blessed] } : null;
@@ -2544,6 +2554,7 @@ async function boot(): Promise<void> {
       fireSrc.push(...callers.spiritLights);
       kin.fire.lights(fireSrc);
       combatFx.lights(fireSrc);
+      budget.measure('Sky Stone', () => skyView.update(now / 1000, dts, world.units.wyrms, world.tick, fireSrc));
       // Step 21: the Kin's hand torches and the posts and braziers (the nearest get real light; the rest glow).
       budget.measure('Torches', () => {
         kin.torchLights(fireSrc);

@@ -83,6 +83,8 @@ describe('step 15b: the match', () => {
     // tried (none lost), map 4 at 35 minutes.
     // Step 64: the Hall's rock shifted map 4 past 50 minutes; Hard wins maps 7, 8 and 9 and is ahead on all 12 (none
     // lost), map 8 at 40 minutes.
+    // Step 65: the Sky Stone (crater and Starwyrm): map 8 still; Hard wins maps 4, 7, 8, 9 and 10 and is ahead on all 12,
+    // map 8 at 24 minutes.
     const r = runDuel(8, 30000, [HARD, EASY]);
     expect(r.winner).toBe(0);
     expect(r.endedAt).toBeGreaterThan(0);

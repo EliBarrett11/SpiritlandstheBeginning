@@ -4,6 +4,42 @@ Newest entry at the top.
 
 ---
 
+## Step 65: the Sky Stone and its Starwyrm, the third ancient site (2026-12-19)
+
+Elliott's design (2026-12-19): "the star itself in the crater could be cracked into with Kin using their hammer animation. The star would eventually crack revealing it to be an egg that releases a dragon creature ... similar to the Angel of Death spell creature but with a unique look and increased power, it would fight for whoever released it, searching the whole planet for enemies to hunt for a prolonged time, moving far between each target."
+
+**Rules (src/sim/skystone.ts SKY_RULES; placement, 'crack' command, skyTick, wyrmTick in src/sim/units.ts).**
+- One per map, in a crater dug into dry land at least 90 m from every village, as near as the land allows to equally far from the first two village sites (seeds 1-12: within 0-34 m of each other, most within 5 m), away from the Hall and the Watcher Heads. Bowl 24 m across and 3.3 m deep with a 1.5 m lip, gentle enough to walk in. Placed last, so the heads and the Hall keep their spots.
+- Right-click the star with Kin: they stand in rings round it and hammer it (the hammer clip, downward blows). More Kin, faster (up to 12): 8 Kin crack it in 2 minutes. Cracks stay; work is never lost. While two tribes hammer at once it cracks for no one.
+- When it breaks, the tribe whose Kin were at it gets the Starwyrm. It spirals up out of the egg (3 s), then hunts that tribe's enemies over the whole planet for 3 minutes: it picks the nearest prey at least 60 m from its last kill (the nearest of all if none that far), flies at 25 m/s, and strikes: the prey dies, others within 5 m take 40 and are thrown, enemy buildings within 5 m lose a quarter of their health and catch fire. It rests 6 s after each strike. With nobody to hunt it roams the planet. It never hurts its own tribe, Spiritcallers or Wanderers.
+- Rival AI: Normal (8 Kin) and Hard (10 Kin) go for it from minute 8 if they can walk there and nobody else is at it. Easy leaves it alone.
+
+**Look (src/render/skyStoneView.ts).** A dark glassy egg-shaped star (4 m tall) half sunk in the bowl, a faint cold light breathing inside it. Star-fire veins spread over it from the top down as it cracks; blows throw sparks. Scorched ash in and round the crater, with rays thrown outward and a ragged edge into the grass, and 26 scorched rocks lying on the ground round it. Hatching: a flash, a burst of shards and sparks, and the shell lies open in two halves. The Starwyrm: a long serpent body of dark scales with glowing veins, following the path its head flew; a horned head; two great bat-like wings that beat slowly and fold back in a dive; star motes stream off it, and it lights the ground under it.
+
+**Checks.**
+- New test/sky65.test.ts (3 cases): seeds 1-5 placement (far, fair between the first two villages, bowl lower than its rim); 8 Kin crack it in 110-140 s, the Starwyrm hunts village 1 and never village 0, refused after hatching, gone after 3 minutes; two tribes stall it and the work stays.
+- AI duels, Hard vs Easy, maps 1-12 at 50 minutes: Hard ahead on all 12, wins maps 4, 7, 8, 9 and 10. Before Easy was barred from the stone, Easy's Starwyrm swung 5 maps its way: the dragon decides matches, as Elliott asked. match15b (map 8) and match16b (map 9) still pass.
+- Cloud screenshots (software GPU, 1280 x 720, for Elliott): /mnt/project-files/shots/sky-v65/.
+
+**Budget.** 'Sky Stone' 0.15 ms: one egg, 26 rocks, a scorch disc (regrounded every 2 s), and per Starwyrm 21 small meshes.
+
+**Notes for Elliott.** The fair placement is fair between the first two tribes; in 4-tribe matches it may sit nearer some. Numbers to tune by feel: 2 minutes for 8 Kin, 3 minutes of hunting, 6 s rest between kills.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 60 |
+| Tests | 30 (incl. 2 x 12 duel maps) |
+| Shots | 45 (software GPU, three passes) |
+| Fixing | 25 (placement found no spot on rough maps; crater too faint; dragon too strong for Easy) |
+| Total | 175 |
+
+Wasted time: running the duel scan alongside the software-GPU shots made both slow.
+
+---
+
 ## Step 64b: the Hall's rock made more natural (2026-12-19)
 
 Elliott on the Hall screenshots: "I just want the pillar itself to look a bit more natural, more naturally blended into the area around it."

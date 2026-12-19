@@ -154,7 +154,7 @@ export function stoneMaterial(tex: TerrainTextures, uGlow: N): THREE.MeshStandar
 }
 
 /** Cheap 3D value noise in TSL (0..1). */
-function noise3(p: N): N {
+export function noise3(p: N): N {
   const i = p.floor();
   const f = p.fract();
   const u = f.mul(f).mul(f.mul(-2).add(3));

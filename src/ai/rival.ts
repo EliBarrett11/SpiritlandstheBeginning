@@ -26,7 +26,8 @@ import { isqrt, pointIndex } from '../sim/cube';
 import { BALLOON_HUT, CIRCLE, DESTROYED, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, nearestFacing, PROGRESS_FULL, TOWER, WOODPILE, type Building } from '../sim/buildings';
 import { COMBAT } from '../sim/economy';
 import { GRID_N } from '../sim/planetConstants';
-import { ALIVE, CALLER, DO_PRAY, isWarrior, KIN, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_CAST, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
+import { SKY_RULES } from '../sim/skystone';
+import { ALIVE, CALLER, DO_CHOP, DO_PRAY, isWarrior, KIN, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_CAST, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
 import {
   LAND, MAGIC, SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_HAVEN, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE,
   SPELL_RAPTOR, SPELL_HUNGER, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
@@ -51,17 +52,17 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
  */
 export const RIVAL = [
   {
-    thinkTicks: 30, firstWave: 12000, waveEvery: 5400, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 8, armyPct: 25, armyMax: 20, prayers: 2, heads: 4,
+    thinkTicks: 30, firstWave: 12000, waveEvery: 5400, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 8, armyPct: 25, armyMax: 20, prayers: 2, heads: 4, sky: 0,
     lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, ferry: 0, charging: 2, careful: 25, outnumbered: 250, train: 1,
     spells: [SPELL_BOLT, SPELL_MIRE, SPELL_SWARM, SPELL_MEND],
   },
   {
-    thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, prayers: 3, heads: 5,
+    thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, prayers: 3, heads: 5, sky: 8,
     lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, charging: 3, careful: 40, outnumbered: 170, train: 2,
     spells: [SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP],
   },
   {
-    thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 20, armyPct: 45, armyMax: 60, prayers: 4, heads: 6,
+    thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 20, armyPct: 45, armyMax: 60, prayers: 4, heads: 6, sky: 10,
     lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, charging: 4, careful: 50, outnumbered: 140, train: 3,
     spells: [
       SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,
@@ -199,6 +200,8 @@ export class Rival {
   /** Step 62: per Watcher Head, whether its Kin can walk there from home (worked out now and then: spells move land). */
   private headReach: boolean[] = [];
   private headReachAt = -1e9;
+  private skyReach = false;
+  private skyReachAt = -1e9;
 
   /** The village it is fighting now (step 40: in a match of more than two it turns on another side when this one is out). */
   foe: number;
@@ -224,6 +227,7 @@ export class Rival {
     this.remember();
     this.pray(mine);
     this.worship(mine);
+    this.crackStone(mine);
     this.charge(mine);
     this.build(mine);
     this.craft(mine);
@@ -363,6 +367,27 @@ export class Rival {
     const idle = m.kin.filter((u) => (u.order === ORDER_WANDER || u.order === ORDER_NONE) && !u.log).sort((a, b) => a.id - b.id);
     const ids = idle.slice(0, this.tune.heads - at.length).map((u) => u.id);
     if (ids.length) this.world.issue({ kind: 'worship', ids, head: head.id });
+  }
+
+  // ---------------------------------------------------------------- 1c. the Sky Stone (step 65)
+  /**
+   * From minute 8, with Kin to spare, it sends tune.sky of them (none on Easy) to hammer at the Sky Stone if they can walk to it and
+   * no other tribe is at it (it leaves a contested stone alone; work done stays).
+   */
+  private crackStone(m: { kin: Unit[] }): void {
+    const S = this.world.units.sky;
+    if (!S || !this.tune.sky || S.hatchedAt >= 0 || this.world.tick < 4800 || m.kin.length < KEEP_KIN + 12) return;
+    if (S.hammering.some((n, v) => v !== this.village && n > 0)) return;
+    if (this.world.tick - this.skyReachAt > 3000) {
+      this.skyReachAt = this.world.tick;
+      this.skyReach = this.reachable([S.point])[0];
+    }
+    if (!this.skyReach) return;
+    const at = m.kin.filter((u) => u.order === ORDER_ACT && u.act === DO_CHOP && u.actId === SKY_RULES.actId);
+    if (at.length >= this.tune.sky) return;
+    const idle = m.kin.filter((u) => (u.order === ORDER_WANDER || u.order === ORDER_NONE) && !u.log).sort((a, b) => a.id - b.id);
+    const ids = idle.slice(0, this.tune.sky - at.length).map((u) => u.id);
+    if (ids.length) this.world.issue({ kind: 'crack', ids });
   }
 
   /** Step 62: which of these points its Kin can walk to from home (wading the shallows, as the routes do). */

@@ -51,6 +51,7 @@ import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FE
 import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT } from './buildings';
 import { HEAD_RULES, Heads, type HeadGift } from './heads';
 import { HALL_RULES, hallChecksum, isBlessed, newHall, type Hall } from './hall';
+import { newSkyStone, SKY_RULES, skyChecksum, skyStep, type SkyStone, type Wyrm } from './skystone';
 import { BALLOON, BOAT, THEN_ASHORE, THEN_LAND, THEN_LAUNCH, THEN_NONE, VESSEL, Vessels, type Vessel } from './vessels';
 
 const N = GRID_N;
@@ -411,6 +412,8 @@ export type UnitCommand =
   | { readonly kind: 'worship'; readonly ids: readonly number[]; readonly head: number }
   /** Step 64: a Spiritcaller goes to the Hall of the First Ones and kneels at its altar (refused once her tribe was blessed). */
   | { readonly kind: 'hallPray'; readonly id: number }
+  /** Step 65: Kin go to hammer at the Sky Stone. */
+  | { readonly kind: 'crack'; readonly ids: readonly number[] }
   /** Step 12a: a Spiritcaller casts a spell (SPELL_*) at a point (she walks into range first; a charge is spent then). */
   | { readonly kind: 'cast'; readonly id: number; readonly spell: number; readonly target: readonly [number, number, number] }
   /** Step 12a: a spell's charging on or off for a tribe; debug: every spell of a tribe full. */
@@ -448,7 +451,7 @@ export type UnitCommand =
   /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
   | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
 
 /** Step 9b: where a Hut site's builders work, where its wood is put down and its door (sphere points), and its village. */
 export interface SiteInfo {
@@ -1024,6 +1027,9 @@ export class Units {
   readonly heads: Heads;
   /** Step 64: the Hall of the First Ones on its rock (null: no spot for it). */
   readonly hall: Hall | null;
+  /** Step 65: the Sky Stone in its crater (null: no spot for it), and Starwyrms on the hunt. */
+  readonly sky: SkyStone | null;
+  readonly wyrms: Wyrm[] = [];
   /** Step 12a: uprooted trees, removed when their topple is over (tree, tick); buildings being wrecked (id, next step). */
   private readonly uprooting: [number, number][] = [];
   private readonly wrecks: [number, number][] = [];
@@ -1151,6 +1157,14 @@ export class Units {
       // Nothing is built over it or its kneeling rings (about 6 m round).
       const N1 = N + 1, ix = this.graph.idx[h.point];
       this.buildings.blockStone(this.graph.face[h.point], ix % N1, Math.trunc(ix / N1), 3);
+    }
+    // Step 65: the Sky Stone's crater, placed last (the heads and the Hall keep their spots), blocks building round it.
+    this.sky = this.placeSky(trees, boulders);
+    if (this.sky) {
+      const S = this.sky;
+      this.fixed.add(S.p, unitsFromCm(SKY_RULES.stoneCm), S.point);
+      const N1 = N + 1, ix = g.idx[S.point];
+      this.buildings.blockStone(g.face[S.point], ix % N1, Math.trunc(ix / N1), 3);
     }
     this.safe = new Int8Array(g.count).fill(-1);
     this.buildFriendlyAreas(treePoints);
@@ -1385,6 +1399,235 @@ export class Units {
       this.setTarget(u, slots[best]);
       this.seek(u, slots[best]);
       u.face[0] = c[0]; u.face[1] = c[1]; u.face[2] = c[2];
+    }
+  }
+
+  // ---------------------------------------------------------------- step 65: the Sky Stone and its Starwyrm
+  /**
+   * Where the Sky Stone lies: on dry, fairly even land as far from village sites 0 and 1 and about as far from the others (at least
+   * awayFromVillageCm from each), away from the Hall and the Watcher Heads, with no tree or boulder in its crater. The
+   * crater is dug there: a bowl depthCm deep out to bowlCm, then a low lip out to rimCm meeting the land.
+   */
+  private placeSky(trees: TreeList, boulders: BoulderList): SkyStone | null {
+    const S = SKY_RULES, g = this.graph, vs0 = this.terrain.villages;
+    if (vs0.length < 2) return null;
+    const at = (pt: number): V => [g.pos[pt * 3], g.pos[pt * 3 + 1], g.pos[pt * 3 + 2]];
+    const vs = vs0.map((c) => at(g.idOf[c.face][pointIndex(c.i, c.j)]));
+    const away = unitsFromCm(S.awayFromVillageCm), hallAway = unitsFromCm(S.awayFromHallCm), headAway = unitsFromCm(4000);
+    const rim = unitsFromCm(S.rimCm);
+    const cands: [number, number][] = [];
+    for (let pt = 0; pt < g.count; pt++) {
+      if (this.heightAt(pt) < S.dryCm) continue;
+      const p = at(pt);
+      let lo = Infinity, hi = 0;
+      for (const v of vs) {
+        const d = isqrt(dist2(v, p));
+        lo = Math.min(lo, d);
+        hi = Math.max(hi, d);
+      }
+      if (lo < away) continue;
+      // Fairest between the first two sites (every match uses them), then as even as it can be for the rest.
+      const pair = Math.abs(isqrt(dist2(vs[0], p)) - isqrt(dist2(vs[1], p)));
+      if (this.hall && dist2(this.hall.p, p) < hallAway * hallAway) continue;
+      if (this.heads.list.some((h) => dist2(h.p, p) < headAway * headAway)) continue;
+      cands.push([pair * 30 + (hi - lo), pt]);
+    }
+    cands.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    let best = -1, bestScore = 0;
+    for (let k = 0; k < cands.length && k < S.tryBest; k++) {
+      const pt = cands[k][1], p = at(pt);
+      // The ground in the crater: all dry, not too rough.
+      let lo = Infinity, hi = -Infinity;
+      // The points within the rim, found by walking out over the grid from the middle.
+      const near = [pt], seen = new Set<number>(near);
+      for (let qi = 0; qi < near.length; qi++) {
+        const q = near[qi], h = this.heightAt(q);
+        lo = Math.min(lo, h);
+        hi = Math.max(hi, h);
+        for (let n = g.nStart[q]; n < g.nStart[q + 1]; n++) {
+          const m = g.nList[n];
+          if (seen.has(m)) continue;
+          seen.add(m);
+          if (dist2(at(m), p) <= rim * rim) near.push(m);
+        }
+      }
+      if (lo < S.dryCm || hi - lo > S.roughCm) continue;
+      let blocked = 0;
+      for (let t = 0; t < trees.count - trees.wild; t++) if (dist2(p, [trees.pos[t * 3], trees.pos[t * 3 + 1], trees.pos[t * 3 + 2]]) < rim * rim) blocked++;
+      for (let t = 0; t < boulders.count; t++) if (dist2(p, [boulders.pos[t * 3], boulders.pos[t * 3 + 1], boulders.pos[t * 3 + 2]]) < rim * rim) blocked++;
+      // Fairness first: each tree or rock in it counts as 4 m of unfairness, and rough ground as 3 m for every metre
+      // between its highest and lowest point.
+      const score = cands[k][0] + unitsFromCm(blocked * 400 + (hi - lo) * 3) * 30;
+      if (best < 0 || score < bestScore) {
+        best = pt;
+        bestScore = score;
+      }
+    }
+    if (best < 0) return null;
+    const c = at(best);
+    const ref = this.heightAt(best);
+    const pts: number[] = [], dCm: number[] = [];
+    for (let pt = 0; pt < g.count; pt++) {
+      const d = dist2(at(pt), c);
+      if (d > rim * rim) continue;
+      pts.push(pt);
+      dCm.push(Math.trunc((isqrt(d) * PLANET_RADIUS_M * 100) / R));
+    }
+    pts.forEach((pt, k) => {
+      const d = dCm[k], h0 = this.heightAt(pt);
+      let h: number;
+      if (d <= S.bowlCm) h = ref - S.depthCm + Math.trunc((S.depthCm * d * d) / (S.bowlCm * S.bowlCm));
+      else {
+        const t = Math.trunc(((d - S.bowlCm) * 1000) / (S.rimCm - S.bowlCm));
+        h = ref + Math.trunc(((h0 - ref) * t) / 1000) + Math.trunc((S.lipCm * 4 * t * (1000 - t)) / 1_000_000);
+      }
+      this.terrain.setHeight({ face: g.face[pt], i: g.idx[pt] % (N + 1), j: Math.trunc(g.idx[pt] / (N + 1)) }, h);
+    });
+    return newSkyStone(best, c, Math.trunc(hash32(best, 0x5ca7) % 360), vs0.length);
+  }
+
+  /**
+   * Step 65: Kin go to hammer at the Sky Stone (refused once it has hatched): places on rings round it about 1.1 m
+   * apart, facing it; the nearest Kin to the nearest place.
+   */
+  private crack(ids: readonly number[]): void {
+    const S = this.sky;
+    if (!S || S.hatchedAt >= 0) return;
+    const list = ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && !isWarrior(u) && u.role === ROLE_KIN && !u.vessel);
+    if (!list.length) return;
+    const actId = SKY_RULES.actId, g = this.graph;
+    const c: V = [S.p[0], S.p[1], S.p[2]];
+    const n0 = g.nList[g.nStart[S.point]];
+    const z = scaleTo(tangent([g.pos[n0 * 3] - c[0], g.pos[n0 * 3 + 1] - c[1], g.pos[n0 * 3 + 2] - c[2]], c), Q);
+    const f = { c, x: scaleTo(crossR(c, z), Q), z };
+    const taken: V[] = [];
+    for (const w of this.list) if (w.order === ORDER_ACT && w.act === DO_CHOP && w.actId === actId && !list.includes(w)) taken.push([w.target[0], w.target[1], w.target[2]]);
+    const slots: V[] = [];
+    let start = S.point;
+    for (const r of SKY_RULES.rings) {
+      const n = Math.max(6, Math.trunc((6283 * r) / 1000 / 110));
+      for (let k = 0; k < n; k++) {
+        const [x, zz] = polarCm(r, Math.trunc((k * 60) / n));
+        const q = Units.local(f, x, zz);
+        const point = this.graph.nearest(q, start);
+        start = point;
+        if (!this.free(q, point, unitsFromCm(10)) || this.heightAt(point) < UNIT_RULES.waterCm) continue;
+        if (taken.some((t) => dist2(t, q) < unitsFromCm(60) * unitsFromCm(60))) continue;
+        slots.push(q);
+      }
+    }
+    list.sort((a, b) => dist2(a.p, c) - dist2(b.p, c) || a.id - b.id);
+    const free = slots.map(() => true);
+    for (const u of list) {
+      let best = -1;
+      for (let k = 0; k < slots.length; k++) if (free[k] && (best < 0 || dist2(u.p, slots[k]) < dist2(u.p, slots[best]))) best = k;
+      if (best < 0) break;
+      free[best] = false;
+      this.clearWork(u, true);
+      this.leaveLife(u);
+      this.stopAct(u);
+      u.act = DO_CHOP;
+      u.order = ORDER_ACT;
+      u.running = true;
+      u.actId = actId;
+      this.setTarget(u, slots[best]);
+      this.seek(u, slots[best]);
+      u.face[0] = c[0]; u.face[1] = c[1]; u.face[2] = c[2];
+    }
+  }
+
+  /** Step 65: counts the Kin hammering at the Sky Stone; when it breaks, a Starwyrm hatches for the last tribe at it. */
+  private skyTick(): void {
+    const S = this.sky!, nv = this.terrain.villages.length;
+    if (S.hatchedAt >= 0) return;
+    const counts = new Array<number>(nv).fill(0);
+    for (const u of this.list)
+      if (u.order === ORDER_ACT && u.act === DO_CHOP && u.acting && u.state === ALIVE && u.actId === SKY_RULES.actId && u.village >= 0 && u.village < nv) counts[u.village]++;
+    const who = skyStep(S, counts);
+    if (who < 0) return;
+    S.hatchedAt = this.tickNo;
+    S.releasedBy = who;
+    for (const u of this.list) if (u.order === ORDER_ACT && u.act === DO_CHOP && u.actId === SKY_RULES.actId && u.state === ALIVE) this.goLife(u);
+    const W = SKY_RULES.wyrm, T = this.tickNo + W.hatchTicks;
+    this.wyrms.push({ id: this.nextGate++, village: who, p: [S.p[0], S.p[1], S.p[2]], foe: 0, last: [S.p[0], S.p[1], S.p[2]], roam: [S.p[0], S.p[1], S.p[2]], rest: T, struck: -1, kills: 0, t0: T, until: T + W.ticks });
+  }
+
+  /** Whom a Starwyrm hunts: the enemies of its tribe (people, not Spiritcallers or Wanderers), out in the open. */
+  private wyrmPrey(w: Wyrm, u: Unit): boolean {
+    return u.village !== w.village && u.tribe !== w.village % 4 && u.type !== CALLER && u.role !== ROLE_WANDERER && u.state === ALIVE && !u.inside && !u.onTower && u.village >= 0;
+  }
+
+  /**
+   * Step 65: each tick, Starwyrms hunt over the whole planet. A wyrm with no prey picks the nearest enemy at least farCm
+   * from where it last struck (the nearest of all if none is that far), flies to it, and strikes: its prey dies, other
+   * enemies round it are hurt and thrown, enemy buildings there catch fire.
+   */
+  private wyrmTick(): void {
+    const T = this.tickNo, W = SKY_RULES.wyrm;
+    for (let k = 0; k < this.wyrms.length; k++) {
+      const w = this.wyrms[k];
+      if (T >= w.until) {
+        this.wyrms.splice(k--, 1);
+        continue;
+      }
+      if (T < w.t0) continue;
+      let foe = w.foe ? this.byId(w.foe) : undefined;
+      if (!foe || !this.wyrmPrey(w, foe)) {
+        foe = undefined;
+        w.foe = 0;
+        if (T >= w.rest) {
+          const far = unitsFromCm(W.farCm);
+          let bestFar: Unit | undefined, dFar = Infinity, bestAny: Unit | undefined, dAny = Infinity;
+          for (const u of this.list) {
+            if (!this.wyrmPrey(w, u)) continue;
+            const d = dist2(u.p, w.p);
+            if (d < dAny || (d === dAny && bestAny && u.id < bestAny.id)) { dAny = d; bestAny = u; }
+            if (dist2(u.p, w.last) >= far * far && (d < dFar || (d === dFar && bestFar && u.id < bestFar.id))) { dFar = d; bestFar = u; }
+          }
+          foe = bestFar ?? bestAny;
+          if (foe) w.foe = foe.id;
+        }
+      }
+      let goal: V;
+      if (foe) goal = foe.p;
+      else {
+        // Nothing to hunt: it roams the planet, flying to one far place after another.
+        if (dist2(w.p, w.roam) <= unitsFromCm(W.strikeCm * 4) * unitsFromCm(W.strikeCm * 4)) {
+          const pt = this.rng.nextInt(this.graph.count);
+          w.roam[0] = this.graph.pos[pt * 3]; w.roam[1] = this.graph.pos[pt * 3 + 1]; w.roam[2] = this.graph.pos[pt * 3 + 2];
+        }
+        goal = w.roam;
+      }
+      const d = isqrt(dist2(w.p, goal));
+      const step = unitsFromCm(W.cmPerTick);
+      if (d > 0) {
+        const n = onSphere(d <= step ? goal : [w.p[0] + Math.trunc(((goal[0] - w.p[0]) * step) / d), w.p[1] + Math.trunc(((goal[1] - w.p[1]) * step) / d), w.p[2] + Math.trunc(((goal[2] - w.p[2]) * step) / d)]);
+        w.p[0] = n[0]; w.p[1] = n[1]; w.p[2] = n[2];
+      }
+      if (!foe || T < w.rest || dist2(w.p, foe.p) > unitsFromCm(W.strikeCm) * unitsFromCm(W.strikeCm)) continue;
+      // The strike.
+      const at: V = [foe.p[0], foe.p[1], foe.p[2]];
+      this.hurtUnit(foe, 100000, null, w.p);
+      const sp = unitsFromCm(W.splashCm);
+      for (const u of this.list) {
+        if (u === foe || !this.wyrmPrey(w, u) || dist2(u.p, at) >= sp * sp) continue;
+        this.knock(u, at, unitsFromCm(400));
+        this.hurtUnit(u, W.splashDmg, null, at);
+      }
+      const br = unitsFromCm(W.burnCm);
+      for (const b of this.buildings.list) {
+        if (b.state === DESTROYED || this.villageOfSite(b) === w.village) continue;
+        const [, bc] = this.middleOf(b);
+        if (dist2(bc, at) >= br * br) continue;
+        const hp = COMBAT.buildingHp[b.type] ?? 0;
+        if (hp) this.hurtBuilding(b, Math.trunc((hp * W.burnPermille) / 1000));
+        if (b.fire === 0) this.buildings.apply({ kind: 'burn', id: b.id });
+      }
+      w.last[0] = at[0]; w.last[1] = at[1]; w.last[2] = at[2];
+      w.foe = 0;
+      w.struck = T;
+      w.kills++;
+      w.rest = T + W.restTicks;
     }
   }
 
@@ -3385,6 +3628,9 @@ export class Units {
         break;
       case 'hallPray':
         this.hallPray(cmd.id);
+        break;
+      case 'crack':
+        this.crack(cmd.ids);
         break;
       case 'cast':
         this.castOrder(cmd.id, cmd.spell, cmd.target);
@@ -7067,6 +7313,8 @@ export class Units {
     this.actTick();
     if (this.tickNo % HEAD_RULES.every === 0) this.headTick();
     if (this.hall && this.tickNo % HALL_RULES.every === 0) this.hallTick();
+    if (this.sky && this.tickNo % SKY_RULES.every === 0) this.skyTick();
+    if (this.wyrms.length) this.wyrmTick();
     this.workTick();
     // Step 9b: Hut sites, then (once a second) housing, births and growth, and the Busy village option.
     this.buildTick();
@@ -9058,6 +9306,8 @@ export class Units {
     this.spells.checksum(mix);
     this.heads.checksum(mix);
     hallChecksum(this.hall, mix);
+    skyChecksum(this.sky, mix);
+    for (const w of this.wyrms) { mix(w.id); mix(w.p[0]); mix(w.p[1]); mix(w.p[2]); mix(w.foe); mix(w.rest); mix(w.kills); mix(w.roam[0]); }
     if (this.gathering) { mix(this.gathering.at[0]); mix(this.gathering.winner); mix(this.gathering.t0); }
     for (const g of this.gates) { mix(g.id); mix(g.until); mix(g.a[0]); mix(g.b[0]); }
     for (const b of this.raptors) { mix(b.id); mix(b.p[0]); mix(b.p[1]); mix(b.p[2]); mix(b.foe); mix(b.rest); }
