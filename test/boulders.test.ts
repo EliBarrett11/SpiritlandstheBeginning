@@ -24,7 +24,8 @@ describe('boulders in the rules (step 5b)', () => {
     expect(boulders.count).toBeGreaterThan(300);
     expect(boulders.count).toBeLessThan(1500);
     expect(new Set(boulders.variant).size).toBe(BOULDER_VARIANTS);
-    const d = [...boulders.diamCm].sort((a, b) => a - b);
+    // (Step 64: tors and erratics are landmarks, bigger on purpose: checked in landmarks64.)
+    const d = [...boulders.diamCm].filter((_, k) => boulders.kind[k] < 5).sort((a, b) => a - b);
     expect(d[0]).toBeGreaterThanOrEqual(BOULDER_RULES.minDiamCm);
     expect(d[d.length - 1]).toBeLessThanOrEqual(BOULDER_RULES.maxDiamCm);
     expect(d[d.length >> 1]).toBeLessThan(150); // median under 1.5 m
@@ -46,12 +47,15 @@ describe('boulders in the rules (step 5b)', () => {
     let worstTree = Infinity;
     let worstRock = Infinity;
     for (let k = 0; k < boulders.count; k++) {
+      // (Step 64: a tor's slabs rest on each other: checked in landmarks64.)
+      if (boulders.kind[k] >= 5) continue;
       const r = boulders.diamCm[k] / 200;
       for (let t = 0; t < trees.count; t++) {
         const d = dist(boulders.pos, k, trees.pos, t);
         if (d < 6) worstTree = Math.min(worstTree, d - r);
       }
       for (let q = k + 1; q < boulders.count; q++) {
+        if (boulders.kind[q] >= 5) continue;
         const d = dist(boulders.pos, k, boulders.pos, q);
         if (d < 6) worstRock = Math.min(worstRock, d / (r + boulders.diamCm[q] / 200));
       }

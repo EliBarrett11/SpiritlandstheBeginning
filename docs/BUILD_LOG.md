@@ -4,6 +4,41 @@ Newest entry at the top.
 
 ---
 
+## Step 64: rock tors and mossy erratics (2026-12-19)
+
+The first natural landmarks (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5; Elliott asked for each landmark one at a time with a screenshot).
+
+**Built (src/sim/boulders.ts, LANDMARK_ROCKS; drawn by src/render/rocks.ts).**
+- Rock tors: about 6 per 1v1 planet (more on bigger planets, by area), on gentle high ground (15 m up or more). Each is a stack of big boulders: a ring of 4-5 base slabs (4.2-6.2 m), 2-3 resting on them and a capstone, about 5-8 m tall.
+- Erratics: 7 per 1v1 planet, one lone house-sized boulder (5.6-8.6 m) in open meadow between 2.5 and 18 m up, mossy.
+- Both: at least 75 m from every village and 55 m from each other, never on a trunk or next to a cliff, on gentle dry ground. They block walking like any boulder (the rules already make every boulder an obstacle).
+- Added after the ordinary boulders, so those come out exactly as before. New boulder field liftCm (how high a tor slab rests); kinds 5 tor and 6 erratic. The renderer lifts tor slabs onto the ones below and gives tors a little moss and erratics a lot.
+
+**Checks.**
+- New test/landmarks64.test.ts (3 seeds): 7 erratics, 4-6 tors, all far from villages and clear of trunks, the same every time.
+- boulders.test.ts: its size and overlap rules now skip tors and erratics (bigger and stacked on purpose).
+- Suite: 535 of 535 pass (vision14c's timing check failed once while a screenshot run shared the CPU and passed alone). tick10a/10b/12a fail their 4 ms checks on the cloud box, as at earlier commits.
+- Screenshot on the cloud's software graphics (1280 x 720 at 2x, not committed): a tor on a hillside.
+
+**Budget.** No new draw calls: tors and erratics are about 55 more instances in the existing boulder batches (about 800-1,100 boulders already).
+
+**Notes for Elliott.** The tor slabs are the existing rounded boulder shapes, so a tor reads a little like a pile of rounded stones rather than flat, blocky slabs. If you want flatter, more angular slabs, that's a new rock shape (small follow-up).
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 20 |
+| Tests | 10 |
+| Shots/perf | 45 (software-GPU shots: about 6 minutes each plus finding a daylight hour) |
+| Fixing | 5 |
+| Total | 90 |
+
+Wasted time: about 20 minutes: the first shots came out at dusk or night (the clock is set at home, not at the landmark); the shot tool now picks the hour by the sun's height at the view.
+
+---
+
 ## Step 63: inland cliffs and terraces (2026-12-19)
 
 Step 1 of the natural landmarks update Elliott approved ("go with all of your recommendations"; plan: https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5). Next steps, one at a time: hill lakes, rivers and fords, waterfalls, small landmarks, large landmarks.

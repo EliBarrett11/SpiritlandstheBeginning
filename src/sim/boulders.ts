@@ -54,11 +54,40 @@ export interface BoulderList {
   readonly pos: Int32Array;
   /** Ground height there, cm. */
   readonly groundCm: Int32Array;
-  /** Where it was placed: 0 meadow, 1 high ground, 2 cliff top, 3 cliff foot, 4 forest. */
+  /** Where it was placed: 0 meadow, 1 high ground, 2 cliff top, 3 cliff foot, 4 forest; step 64: 5 tor, 6 erratic. */
   readonly kind: Uint8Array;
+  /** Step 64: how far above the ground its base sits (cm): the upper slabs of a tor rest on the ones below. */
+  readonly liftCm: Uint16Array;
 }
 
-export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest'] as const;
+export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic'] as const;
+export const KIND_TOR = 5;
+export const KIND_ERRATIC = 6;
+
+/**
+ * Step 64, natural landmarks (Elliott approved the plan 2026-12-19): rock tors and erratics, made from boulders.
+ *  - A tor: a stack of big weathered slabs on high ground, a ring of 4-5 at the foot, 2-3 resting on them and a
+ *    capstone: 5-8 m tall, a lookout and a wall.
+ *  - An erratic: one lone, mossy, house-sized boulder in open meadow, left by old ice.
+ * Both block walking like any boulder. Far from villages, spaced apart, never on a trunk.
+ */
+export const LANDMARK_ROCKS = {
+  /** How many of each on the 1v1 planet (more on bigger planets, by area). */
+  tors: 6,
+  erratics: 7,
+  /** Tors: on ground at least this high (cm); erratics between these heights. */
+  torMinCm: 1500,
+  erraticCm: [250, 1800] as readonly [number, number],
+  /** Not nearer a village than this (m); at least this far from another tor or erratic (m). */
+  villageM: 75,
+  spacingM: 55,
+  /** Clear of trunks within this (m) of the middle. */
+  treeClearM: 7,
+  /** Sizes (cm across). */
+  torBaseCm: [420, 620] as readonly [number, number],
+  torUpperCm: [320, 460] as readonly [number, number],
+  erraticCm2: [560, 860] as readonly [number, number],
+} as const;
 
 const UNITS_PER_M = SPHERE_UNITS / PLANET_RADIUS_M;
 const units = (metres: number): number => Math.round(metres * UNITS_PER_M);
@@ -122,7 +151,7 @@ export function placeBoulders(terrain: Terrain, trees: TreeList, seed: number): 
 
   const out = {
     face: [] as number[], i: [] as number[], j: [] as number[], u: [] as number[], v: [] as number[], variant: [] as number[],
-    diam: [] as number[], yaw: [] as number[], sink: [] as number[], pos: [] as number[], g: [] as number[], kind: [] as number[],
+    diam: [] as number[], yaw: [] as number[], sink: [] as number[], pos: [] as number[], g: [] as number[], kind: [] as number[], lift: [] as number[],
   };
 
   for (let f = 0; f < 6; f++) {
@@ -238,6 +267,7 @@ export function placeBoulders(terrain: Terrain, trees: TreeList, seed: number): 
           out.pos.push(s[0], s[1], s[2]);
           out.g.push(hCm);
           out.kind.push(kind);
+          out.lift.push(0);
           const kk = key(s[0], s[1], s[2]);
           const l = rockB.get(kk);
           if (l) l.push(idx);
@@ -246,6 +276,7 @@ export function placeBoulders(terrain: Terrain, trees: TreeList, seed: number): 
       }
     }
   }
+  addLandmarkRocks(terrain, trees, seed, villages, water.kind, cliff, cellU, out, treeB, key, BUCKET);
   return {
     count: out.face.length,
     face: Uint8Array.from(out.face),
@@ -260,7 +291,121 @@ export function placeBoulders(terrain: Terrain, trees: TreeList, seed: number): 
     pos: Int32Array.from(out.pos),
     groundCm: Int32Array.from(out.g),
     kind: Uint8Array.from(out.kind),
+    liftCm: Uint16Array.from(out.lift),
   };
+}
+
+type RockOut = {
+  face: number[]; i: number[]; j: number[]; u: number[]; v: number[]; variant: number[];
+  diam: number[]; yaw: number[]; sink: number[]; pos: number[]; g: number[]; kind: number[]; lift: number[];
+};
+
+/** Step 64: tors and erratics, added after the ordinary boulders (so those stay exactly as they were). */
+function addLandmarkRocks(
+  terrain: Terrain, trees: TreeList, seed: number, villages: Vec3i[], water: Uint8Array[], cliff: Uint8Array[], cellU: Int32Array,
+  out: RockOut, treeB: Map<number, number[]>, key: (x: number, y: number, z: number) => number, BUCKET: number,
+): void {
+  const L = LANDMARK_ROCKS;
+  const N = GRID_N;
+  const SALT2 = 0x70e5;
+  // Bigger planets get more, by area (radius squared, 200 m = 1).
+  const scale = Math.max(1, Math.floor((PLANET_RADIUS_M * PLANET_RADIUS_M * 4) / (200 * 200)));
+  const want = [Math.floor((L.tors * scale) / 4), Math.floor((L.erratics * scale) / 4)];
+  const vClear = units(L.villageM);
+  const spacing = units(L.spacingM);
+  const tClear = units(L.treeClearM);
+  // Candidates: cell corners on gentle dry land, no cliff cell within 2 cells, with a seeded score.
+  const cand: { f: number; i: number; j: number; s: Vec3i; h: number; score: number }[] = [];
+  for (let f = 0; f < 6; f++) {
+    const hs = terrain.heights[f];
+    for (let j = 2; j < N - 2; j++)
+      for (let i = 2; i < N - 2; i++) {
+        const h = hs[pointIndex(i, j)];
+        if (h < L.erraticCm[0] || water[f][pointIndex(i, j)] !== LAND) continue;
+        let steep = false;
+        for (let b = j - 2; b <= j + 1 && !steep; b++) for (let a = i - 2; a <= i + 1; a++) if (cliff[f][b * N + a]) { steep = true; break; }
+        if (steep) continue;
+        // Gentle: no corner of the 2-cell square more than 1.2 m off (about 11 degrees).
+        let lo = h, hi = h;
+        for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) { const q = hs[pointIndex(a, b)]; lo = Math.min(lo, q); hi = Math.max(hi, q); }
+        if (hi - lo > 120) continue;
+        const s = spherifyInt(cubePos(f, i, j));
+        let near = false;
+        for (const vc of villages) { const dx = s[0] - vc[0], dy = s[1] - vc[1], dz = s[2] - vc[2]; if (dx * dx + dy * dy + dz * dz < vClear * vClear) near = true; }
+        if (near) continue;
+        cand.push({ f, i, j, s, h, score: hash3(i, j, f, seed ^ SALT2) });
+      }
+  }
+  cand.sort((a, b) => a.score - b.score || a.f - b.f || a.j - b.j || a.i - b.i);
+  const placed: Vec3i[] = [];
+  const counts = [0, 0];
+  const trunkNear = (s: Vec3i, r: number): boolean => {
+    const R = Math.ceil(r / BUCKET);
+    const bx = Math.floor(s[0] / BUCKET), by = Math.floor(s[1] / BUCKET), bz = Math.floor(s[2] / BUCKET);
+    for (let dx = -R; dx <= R; dx++)
+      for (let dy = -R; dy <= R; dy++)
+        for (let dz = -R; dz <= R; dz++)
+          for (const t of treeB.get(key((bx + dx) * BUCKET, (by + dy) * BUCKET, (bz + dz) * BUCKET)) ?? []) {
+            const ex = trees.pos[t * 3] - s[0], ey = trees.pos[t * 3 + 1] - s[1], ez = trees.pos[t * 3 + 2] - s[2];
+            if (ex * ex + ey * ey + ez * ez < r * r) return true;
+          }
+    return false;
+  };
+  // A boulder at sphere position s (rough: snapped to the candidate's cell, offset by (oi, oj) cells in 1/256ths).
+  const push = (c: (typeof cand)[number], ou: number, ov: number, diam: number, kind: number, lift: number, salt: number): void => {
+    const hs = terrain.heights[c.f];
+    // ou, ov: offset from the corner in 1/256 cells, -512..512 (two cells either way).
+    const ci = c.i + Math.floor(ou / 256), cj = c.j + Math.floor(ov / 256);
+    const u = ((ou % 256) + 256) % 256, v = ((ov % 256) + 256) % 256;
+    const P = (a: number, b: number): Vec3i => spherifyInt(cubePos(c.f, a, b));
+    const s = bilerp3(P(ci, cj), P(ci + 1, cj), P(ci, cj + 1), P(ci + 1, cj + 1), u, v);
+    const h00 = hs[pointIndex(ci, cj)], h10 = hs[pointIndex(ci + 1, cj)], h01 = hs[pointIndex(ci, cj + 1)], h11 = hs[pointIndex(ci + 1, cj + 1)];
+    const hCm = Math.floor(((h00 * (256 - u) + h10 * u) * (256 - v) + (h01 * (256 - u) + h11 * u) * v) / 65536);
+    const hh = hash3(ci, cj, salt, seed ^ SALT2);
+    out.face.push(c.f); out.i.push(ci); out.j.push(cj); out.u.push(u); out.v.push(v);
+    out.variant.push(Math.floor((((hh >>> 4) & 0xfff) * BOULDER_VARIANTS) / 4096));
+    out.diam.push(diam);
+    out.yaw.push((hh >>> 20) & 255);
+    out.sink.push(lift ? 0 : Math.floor((diam * (kind === KIND_ERRATIC ? 22 : 18)) / 100));
+    out.pos.push(s[0], s[1], s[2]);
+    out.g.push(hCm);
+    out.kind.push(kind);
+    out.lift.push(lift);
+  };
+  const size = (r: readonly [number, number], hh: number): number => r[0] + Math.floor(((hh & 1023) * (r[1] - r[0])) / 1023);
+  for (const c of cand) {
+    const t = c.h >= L.torMinCm && counts[0] < want[0] ? 0 : c.h <= L.erraticCm[1] && counts[1] < want[1] ? 1 : -1;
+    if (t < 0) continue;
+    if (placed.some((p) => { const dx = p[0] - c.s[0], dy = p[1] - c.s[1], dz = p[2] - c.s[2]; return dx * dx + dy * dy + dz * dz < spacing * spacing; })) continue;
+    if (trunkNear(c.s, tClear)) continue;
+    placed.push(c.s);
+    counts[t]++;
+    const hh = c.score;
+    if (t === 1) {
+      push(c, 128, 128, size(L.erraticCm2, hh), KIND_ERRATIC, 0, 1);
+      continue;
+    }
+    // A tor: a ring of 4-5 base slabs about 1.6 m out, 2-3 slabs resting on them, a capstone on top.
+    const nBase = 4 + (hh & 1);
+    const nMid = 2 + ((hh >>> 1) & 1);
+    const ring = (n: number, rCells: number, turn: number): [number, number][] => {
+      // Integer points round a circle: 8 fixed directions (in 1/256 cells, radius 256 = one cell, about 3 m).
+      const D: [number, number][] = [[256, 0], [181, 181], [0, 256], [-181, 181], [-256, 0], [-181, -181], [0, -256], [181, -181]];
+      const pts: [number, number][] = [];
+      for (let k = 0; k < n; k++) {
+        const d = D[(turn + Math.floor((k * 8) / n)) & 7];
+        pts.push([128 + Math.floor((d[0] * rCells) / 256), 128 + Math.floor((d[1] * rCells) / 256)]);
+      }
+      return pts;
+    };
+    const base = size(L.torBaseCm, hh >>> 3);
+    ring(nBase, 140, (hh >>> 9) & 7).forEach(([a, b], k) => push(c, a, b, base - k * 25, KIND_TOR, 0, 10 + k));
+    const upper = size(L.torUpperCm, hh >>> 13);
+    const lift1 = Math.floor((base * 45) / 100);
+    ring(nMid, 70, (hh >>> 17) & 7).forEach(([a, b], k) => push(c, a, b, upper - k * 30, KIND_TOR, lift1, 20 + k));
+    push(c, 128 + ((hh >>> 21) & 31) - 16, 128 + ((hh >>> 26) & 31) - 16, Math.floor((upper * 80) / 100), KIND_TOR, lift1 + Math.floor((upper * 42) / 100), 30);
+    void cellU;
+  }
 }
 
 /** FNV-1a over the boulder list (for the world checksum). */
@@ -272,6 +417,7 @@ export function boulderChecksum(b: BoulderList): number {
   mix(b.count);
   for (let k = 0; k < b.count; k++) {
     mix(b.face[k]); mix(b.i[k]); mix(b.j[k]); mix(b.u[k]); mix(b.v[k]); mix(b.variant[k]); mix(b.diamCm[k]); mix(b.yaw[k]); mix(b.sinkCm[k]);
+    if (b.liftCm[k]) mix(b.liftCm[k]);
   }
   return h >>> 0;
 }

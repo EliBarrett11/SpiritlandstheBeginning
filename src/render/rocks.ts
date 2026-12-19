@@ -4,7 +4,7 @@ import {
   texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vertexIndex,
 } from 'three/tsl';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOULDER_VARIANTS, type BoulderList } from '../sim/boulders';
+import { BOULDER_VARIANTS, KIND_ERRATIC, KIND_TOR, type BoulderList } from '../sim/boulders';
 import { BOULDER_LAYER, forestMask, MAT } from './groundRules';
 import { CellCache, hashU, type CellInfo } from './groundcover';
 import { R, valueNoise, type HeightField } from './terrainMath';
@@ -259,9 +259,14 @@ export class RockView {
       const radius = list.diamCm[k] / 200;
       const sq = 0.62 + 0.25 * hashU(list.variant[k], 3, 3);
       const sink = list.sinkCm[k] / 100;
-      const damp = Math.min(1, forestMask(dx, dy, dz, villages) * 0.8 + lake(dx, dy, dz) * 0.7 + (list.kind[k] === 3 ? 0.3 : 0) + Math.max(0, 1 - g / 6) * 0.4);
+      // Step 64: an erratic is old and mossy; a tor weathered with a little moss in its joints.
+      const kind = list.kind[k];
+      const old = kind === KIND_ERRATIC ? 0.75 : kind === KIND_TOR ? 0.3 : 0;
+      const damp = Math.min(1, forestMask(dx, dy, dz, villages) * 0.8 + lake(dx, dy, dz) * 0.7 + (kind === 3 ? 0.3 : 0) + Math.max(0, 1 - g / 6) * 0.4 + old);
+      // A tor's upper slabs rest on the ones below (liftCm).
+      const lift = (list.liftCm?.[k] ?? 0) / 100;
       const o = k * STRIDE;
-      this.all.set([dx * (R + g), dy * (R + g), dz * (R + g), (list.yaw[k] / 256) * Math.PI * 2, radius, 0.32 * sq * radius - sink, list.variant[k], damp, 1, (hashU(k, 5, 5) - 0.5) * 0.12, 0], o);
+      this.all.set([dx * (R + g), dy * (R + g), dz * (R + g), (list.yaw[k] / 256) * Math.PI * 2, radius, 0.32 * sq * radius - sink + lift, list.variant[k], damp, 1, (hashU(k, 5, 5) - 0.5) * 0.12, 0], o);
     }
     this.nearBuf = new Float32Array(list.count * STRIDE);
     this.farBuf = new Float32Array(list.count * STRIDE);
