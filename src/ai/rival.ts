@@ -1179,7 +1179,8 @@ export class Rival {
     harm(SPELL_SWARM, MAGIC.swarm.radiusCm, 4, false);
     harm(SPELL_MIRE, LAND.mire.radiusCm, 6, true, 10);
     harm(SPELL_HOWL, LAND.howl.radiusCm, 6, true);
-    harm(SPELL_SICK, LAND.sick.radiusCm, 6, true);
+    // Step 59: Wasting Fever never touches its own tribe; best on a crowd (it spreads), Kin included.
+    harm(SPELL_SICK, LAND.sick.radiusCm, 6, false);
     harm(SPELL_EMBERS, LAND.embers.radiusCm, 8, false, 20);
     harm(SPELL_WIND, MAGIC.wind.pullCm + 500, 6, false, 5); // step 29: it draws people in from pullCm
     harm(SPELL_TRANCE, LAND.trance.radiusCm, 6, true, 10);

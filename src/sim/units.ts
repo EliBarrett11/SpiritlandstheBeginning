@@ -656,6 +656,13 @@ export interface Unit {
    * the panic on (once), and where it runs from. */
   sickT: number;
   fearT: number;
+  /** Step 59, Wasting Fever: the sickness's strength (100 from the cloud, less each catch), how many this one has
+   * passed it to, and the tick until which one who got well cannot catch it again (0: never sick). */
+  sickPow: number;
+  sickN: number;
+  /** Step 59: the village whose Spiritcaller cast the sickness this one has (Elliott: never her own tribe). */
+  sickBy: number;
+  sickImm: number;
   /** Step 27b: the tick an Ember Rain's fire on this person goes out (0: none); it burns till then. */
   burnT: number;
   /** Step 50 (Elliott): thrown by her own spell (a Spiritcaller): the landing and the fall hurt, but never kill. */
@@ -2051,13 +2058,93 @@ export class Units {
     for (const t of burn) this.uprootTree(t, at, true);
   }
 
-  /** Spell book batch 3: Wasting Fever or Dread Howl on village v's enemies within r of `at` (never a Spiritcaller). */
+  /** Spell book batch 3: Dread Howl on village v's enemies within r of `at` (never a Spiritcaller); step 59: Wasting
+   * Fever on everyone within r of `at` but village v's own (never a Spiritcaller; Wanderers too). */
   private curse(spell: number, v: number, at: readonly number[], r: number, until: number): void {
     for (const u of this.list) {
+      if (spell === SPELL_SICK) {
+        if (dist2(u.p, at) <= r * r) this.catchSick(u, 100, v);
+        continue;
+      }
       if (u.village === v || u.type === CALLER || u.role === ROLE_WANDERER || !this.fightable(u) || dist2(u.p, at) > r * r) continue;
-      if (spell === SPELL_SICK) u.sickT = Math.max(u.sickT, until);
-      else this.frighten(u, at, until);
+      this.frighten(u, at, until);
     }
+  }
+
+  /** Step 59: whether this one can fall sick now with village by's fever (alive, out in the open, not of village by,
+   * not a Spiritcaller or a phantom, not sick already, not just recovered). */
+  private canSicken(u: Unit, by: number): boolean {
+    return u.state === ALIVE && u.village !== by && u.type !== CALLER && !u.inside && u.eve !== EVE_INSIDE && !u.phantomT && u.sickT === 0 && u.sickImm <= this.tickNo;
+  }
+
+  /** Step 59: village by's Wasting Fever takes hold at strength pow: a Kin on the village's work drops it (and its log). */
+  catchSick(u: Unit, pow: number, by: number): void {
+    if (!this.canSicken(u, by) || pow <= 0) return;
+    u.sickT = this.tickNo + LAND.sick.ticks;
+    u.sickPow = pow;
+    u.sickN = 0;
+    u.sickBy = by;
+    this.sickStopWork(u);
+  }
+
+  /** Step 59: the sick cannot work: a Kin chopping, building or hauling goes back to village life. */
+  private sickStopWork(u: Unit): void {
+    if (u.type === KIN && !isWarrior(u) && (u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_HAUL)) this.goLife(u);
+  }
+
+  /** Step 59: sick in the open: true when this one is (sick or) still sick. */
+  sick(u: Unit): boolean {
+    return u.sickT > this.tickNo;
+  }
+
+  /** Step 59: each tick for a sick person: health drains, it spreads, it runs its course (faster by a Campfire or
+   * praying at a Spirit Circle), and the one who is well again cannot catch it for a while. */
+  private sickTick(u: Unit): void {
+    const T = this.tickNo, S = LAND.sick;
+    if ((T + u.id) % S.passEvery === 0) {
+      // Resting by a lit Campfire, or praying at a Spirit Circle: the sickness runs restX times as fast.
+      if (this.sickRests(u)) u.sickT = Math.max(T, u.sickT - (S.restX - 1) * S.passEvery);
+      this.sickStopWork(u);
+    }
+    if (u.sickT <= T) {
+      u.sickT = 0;
+      u.sickPow = 0;
+      u.sickBy = -1;
+      u.sickImm = T + S.immuneTicks;
+      return;
+    }
+    // Health: at full strength hurtPct per cent of a Kin's full health over the whole sickness, 1 at a time.
+    const every = Math.max(1, Math.trunc((S.ticks * 10000) / (COMBAT.hp[0] * S.hurtPct * u.sickPow)));
+    if ((T + u.id) % every === 0) {
+      this.hurtUnit(u, 1, null, u.p);
+      if (u.state !== ALIVE) return;
+    }
+    // It spreads to the nearest well person close by, weaker each catch.
+    if ((T + u.id) % S.passEvery === 0 && u.sickN < S.passMax && u.sickPow >= S.passMin) {
+      const pr = unitsFromCm(S.passCm);
+      let best: Unit | null = null, bd = pr * pr + 1;
+      for (const w of this.list) {
+        if (w === u || !this.canSicken(w, u.sickBy)) continue;
+        const d = dist2(w.p, u.p);
+        if (d < bd) {
+          bd = d;
+          best = w;
+        }
+      }
+      if (best) {
+        u.sickN++;
+        this.catchSick(best, Math.trunc((u.sickPow * S.passPct) / 100), u.sickBy);
+      }
+    }
+  }
+
+  /** Step 59: within campfireCm of a lit Campfire, or praying at a Spirit Circle. */
+  private sickRests(u: Unit): boolean {
+    if (u.order === ORDER_ACT && u.act === DO_PRAY && u.acting) return true;
+    const r = unitsFromCm(LAND.sick.campfireCm);
+    for (const b of this.buildings.list)
+      if (b.type === CAMPFIRE && b.state !== DESTROYED && b.progress >= PROGRESS_FULL && dist2(this.info(b).c, u.p) <= r * r) return true;
+    return false;
   }
 
   private frighten(u: Unit, from: readonly number[], until: number): void {
@@ -2066,16 +2153,9 @@ export class Units {
     u.fearFrom[0] = from[0]; u.fearFrom[1] = from[1]; u.fearFrom[2] = from[2];
   }
 
-  /** Each tick for a sick or frightened person: loses health, passes it on; runs. True: it is panicking (no fighting). */
+  /** Each tick for a frightened person: passes it on; runs. True: it is panicking (no fighting). */
   private curseTick(u: Unit): boolean {
     const T = this.tickNo;
-    if (u.sickT > T && (T + u.id) % LAND.sick.everyTicks === 0) {
-      const pr = unitsFromCm(LAND.sick.passCm);
-      for (const w of this.list)
-        if (w !== u && w.village === u.village && w.type !== CALLER && w.sickT <= T && w.state === ALIVE && !w.inside && dist2(w.p, u.p) <= pr * pr) w.sickT = u.sickT;
-      this.hurtUnit(u, LAND.sick.dmg, null, u.p);
-      if (u.state !== ALIVE) return true;
-    }
     if (u.fearT <= T) return false;
     if (u.fearPass && (T + u.id) % 5 === 0) {
       const pr = unitsFromCm(LAND.howl.passCm);
@@ -2731,7 +2811,7 @@ export class Units {
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
       chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, douse: 0,
       flyN: UNIT_RULES.flyTicks, downN: UNIT_RULES.downTicks, knock: 0, fallCm: 0, throwDmg: 0, deathBack: false, fightAt: [0, 0, 0],
-      feverT: 0, swiftT: 0, veilT: 0, wardT: 0, sickT: 0, fearT: 0, burnT: 0, ownThrow: false, callT: 0, callV: 0, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
+      feverT: 0, swiftT: 0, veilT: 0, wardT: 0, sickT: 0, sickPow: 0, sickN: 0, sickBy: -1, sickImm: 0, fearT: 0, burnT: 0, ownThrow: false, callT: 0, callV: 0, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
       vessel: 0, vSeat: -1, board: 0, craft: 0, craftT: 0,
     };
     this.list.push(u);
@@ -4422,6 +4502,8 @@ export class Units {
   findJob(u: Unit): boolean {
     // 13a-fix: a Kin in a lodge's line is never taken out of it for the village's work.
     if (u.type !== KIN || u.state !== ALIVE || isWarrior(u) || u.order === ORDER_TRAIN) return false;
+    // Step 59: the sick cannot work.
+    if (u.sickT > this.tickNo) return false;
     const v = u.village % this.terrain.villages.length;
     if (!this.busy[v]) return false;
     const sites = this.workSites(v);
@@ -4681,7 +4763,9 @@ export class Units {
   /** Top speed on an order: every unit 3.3 m/s (step 38), a sneaking Shade 1.8 m/s; walking somewhere 1.39 m/s; village life 0.87 m/s (14a). */
   private topSpeed(u: Unit): number {
     const v = this.baseSpeed(u);
-    return u.swiftT > this.tickNo ? Math.trunc((v * LAND.swift.speedPct) / 100) : v;
+    const f = u.swiftT > this.tickNo ? Math.trunc((v * LAND.swift.speedPct) / 100) : v;
+    // Step 59: the sick walk slower.
+    return u.sickT > this.tickNo ? Math.trunc((f * LAND.sick.slowPct) / 100) : f;
   }
 
   private baseSpeed(u: Unit): number {
@@ -4961,7 +5045,8 @@ export class Units {
           q.ids.shift();
           this.graduate(head, q, b);
         }
-      } else if (head && !head.walking && dist2(head.p, this.lodgePlaces(b).door) <= UNIT_RULES.arriveNear * UNIT_RULES.arriveNear) {
+      } else if (head && !head.walking && head.sickT <= this.tickNo && dist2(head.p, this.lodgePlaces(b).door) <= UNIT_RULES.arriveNear * UNIT_RULES.arriveNear) {
+        // (Step 59: a sick Kin waits at the door till it is well.)
         // At the door: in it goes (it fades in the doorway) and trains.
         head.inside = true;
         head.speed = 0;
@@ -8421,7 +8506,12 @@ export class Units {
       // Spell book batch 2: Mending Rain heals its tribe's people to full over its time.
       if (this.spells.zones.length && u.hp < this.hpMax(u) && this.spells.inZone(SPELL_MEND, u.village, u.p))
         u.hp = Math.min(this.hpMax(u), u.hp + Math.trunc((this.hpMax(u) + LAND.mend.ticks - 1) / LAND.mend.ticks));
-      if (u.sickT && this.spells.zones.length && this.spells.inZone(SPELL_MEND, u.village, u.p)) u.sickT = 0;
+      if (u.sickT && this.spells.zones.length && this.spells.inZone(SPELL_MEND, u.village, u.p)) {
+        u.sickT = 0;
+        u.sickPow = 0;
+        u.sickBy = -1;
+        u.sickImm = T + LAND.sick.immuneTicks;
+      }
       // Spell book batch 4: phantoms vanish when their time is up; a trance runs its course.
       if (u.phantomT && T >= u.phantomT) {
         this.vanish(u);
@@ -8434,8 +8524,17 @@ export class Units {
         this.hurtUnit(u, LAND.embers.burnDmg, null, u.p);
         if (u.state !== ALIVE) continue;
       }
-      // Spell book batch 3: sickness and panic.
-      if ((u.sickT > T || u.fearT > T) && this.curseTick(u)) continue;
+      // Step 59: Wasting Fever: its cloud while it hangs, and the sickness.
+      if (u.sickT === 0 && this.spells.zones.length) {
+        const by = this.spells.sickCloudBy(u.p, u.village);
+        if (by >= 0) this.catchSick(u, 100, by);
+      }
+      if (u.sickT) {
+        this.sickTick(u);
+        if (u.state !== ALIVE) continue;
+      }
+      // Spell book batch 3: panic.
+      if (u.fearT > T && this.curseTick(u)) continue;
       if (u.callT) {
         this.callTick(u);
         continue;
@@ -8576,7 +8675,7 @@ export class Units {
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
       mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
       mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.douse); mix(u.knock); mix(u.fallCm); mix(u.throwDmg); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
-      mix(u.ownThrow ? 1 : 0); mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.wardT); mix(u.sickT); mix(u.fearT); mix(u.burnT); mix(u.callT); mix(u.callV); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
+      mix(u.ownThrow ? 1 : 0); mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.wardT); mix(u.sickT); mix(u.sickPow); mix(u.sickN); mix(u.sickBy); mix(u.sickImm); mix(u.fearT); mix(u.burnT); mix(u.callT); mix(u.callV); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
       mix(u.vessel); mix(u.vSeat); mix(u.board); mix(u.craft); mix(u.craftT);
       mix(u.nerve); mix(u.routed ? 1 : 0); mix(u.hitT); mix(u.hitKind); mix(u.hitBy); mix(u.atSide);
     }

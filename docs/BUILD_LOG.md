@@ -4,6 +4,64 @@ Newest entry at the top.
 
 ---
 
+## Step 59: Wasting Fever, the plague spell, replaces Sinking Mire (2026-12-19)
+
+The coordinator's design, which Elliott approved with one change: "It shouldn't effect your own tribe this time."
+
+**Rules (src/sim/spells.ts LAND.sick, src/sim/units.ts sickTick).**
+- She blows a cloud 10 m across (radiusCm 500) onto the target. It hangs there for 5 s (a zone, cloudTicks 50). Anyone who is in it, or walks in while it hangs, falls sick at full strength (100).
+- It never touches her own tribe or any Spiritcaller. Wanderers can catch it. Each sickness remembers whose it is (Unit.sickBy), and it only passes to people outside that tribe.
+- The sickness lasts 40 s (ticks 400). The sick lose health one point at a time, all the way through. At full strength that comes to about 50 health, out of a Kin's 60. A full-health Kin is left weak; a hurt Kin dies.
+- The sick walk at 70 % speed. They can't work: a Kin chopping, building or hauling drops it and its log, and findJob won't give them a job. They can't train either: a sick Kin at the head of a lodge line waits at the door until well.
+- It spreads every 1 s, from a sick person to the nearest well person within 1.5 m. Each sick person can pass it on at most twice, at 60 % of their own strength. Below strength 30 it stops passing on. So it goes 100, 60, 36 and fades out. Lower strength also means slower health loss.
+- Recovery is three times as fast within 8 m of a lit Campfire, or while praying at a Spirit Circle. Once well (or cured by Mending Rain), a person can't catch it again for 20 s.
+- Cast time is 1.8 s, cost 300, 2 charges, range 25 m. It is the 11th live spell, on key I. The rival AI uses it on crowds of any kind, Kin included.
+
+**Her cast (people repo tools/spells/fever.mjs, clip spirit-fever, 1.6 s).**
+- Her free hand comes up to her chin, cupped and palm up, about 12 cm in front of her mouth. She draws a slow breath, chest and face lifting.
+- At 0.9 s she leans in and blows across her palm. The hand pushes forward and opens. She holds, watching it go.
+- Staff upright in her right hand. Wrists stay under 60 degrees.
+- A sickly yellow-green pinch of spores glints in her palm before the blow.
+
+**The sick cough (people repo tools/cough.mjs, clip cough, man and woman).** A 3.2 s loop: a fist comes up to the mouth, three hard coughs that jolt the head and body forward, then the hand drops and a tired breath. It replaces standing idle, talk, listen and the warriors' stands while sick. Walking and working use their normal clips.
+
+**Look (src/render/feverFx.ts, FEVER_LOOK).**
+- The blown cloud leaves her palm at the blow and rolls on a low arc to the target, growing as it goes.
+- It lands in a billow that fills the 10 m, then hangs low and murky with a slow swirl. Faint spores glint in it, and a weak sickly light sits under it. It thins away once the rules' cloud ends.
+- The sick give off a small puff at the mouth with each cough, three to a fit, every 3 s or so, plus a faint sickly haze (blessView).
+
+**Workshop (?spellshop=1&spell=22).** Five targets:
+- Enemy followers.
+- Enemies mixed with yours, to show yours stay well.
+- Spreading to a crowd: the sick walk into eight more Kin once the cloud has thinned.
+- An enemy village.
+- Your own followers, where nothing should happen.
+
+The report comes 20 s after landing: how many caught it in the cloud, how many from the sick and at what strengths, how many are still sick, how many died, and how many of yours got sick.
+
+**Checks.**
+- New test/wastingFever59.test.ts, 7 cases: enemies only, never hers or a Spiritcaller; the cloud hangs 5 s; slowed, drained, recovered and immune; spreads weaker and at most twice each, never to hers; the sick stop work; faster by a Campfire; deterministic.
+- The old Wasting Fever case in spellbook3 was removed (rebuilt here). liveSpells31 now has 11 spells.
+- With the people data copied in, peopleClips13a/13b pass: cough is in both clip files, and spirit-fever is in the woman's.
+- Suite: 513 of 514 pass outside the timing files. The one failure is wood.test's 4 ms tick timing, which failed under load and passes alone. tick10a, 10b and 12a fail their 4 ms checks on this cloud box, the same as at the base commit (checked: tick12a at c628fe9 shows 12 ms).
+- Browser on WebGPU (software GPU): the workshop loads at Wasting Fever ('mixed') with no errors in the console. The software GPU runs about one tick in several seconds, so the cast itself wasn't watched to the end. Elliott reviews the look live.
+- Speed: sickTick runs only for the sick. The Campfire check is every 10 ticks per sick person. The cloud check runs only while a fever zone exists. Elliott checks F3 live.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 45 |
+| Tests | 10 |
+| Shots/perf | 15 (load check on the software GPU only) |
+| Fixing | 5 |
+| Total | 90 |
+
+Wasted time: the software GPU is too slow to play a whole cast in the workshop in under a few minutes.
+
+---
+
 ## Step 58: smoother animation switches (dead blending) and eased turning (2026-12-19)
 
 Elliott asked for animations that switch super smoothly, with nothing robotic, stuttering or glitching, like a modern Total War. This step is item 2 of my animation review, the blending only. No new clips.

@@ -6,7 +6,7 @@ import { World } from '../src/sim/world';
 import { SPHERE_UNITS } from '../src/sim/cube';
 import { DESTROYED, HUT } from '../src/sim/buildings';
 import { ALIVE, CALLER, DEAD, DO_FLEE, ORDER_ACT, ROLE_KIN, ROLE_SHIELD, type Unit } from '../src/sim/units';
-import { LAND, SPELL_EMBERS, SPELL_HOWL, SPELL_MEND, SPELL_SICK, SPELL_SPEAR } from '../src/sim/spells';
+import { LAND, SPELL_EMBERS, SPELL_HOWL, SPELL_SICK, SPELL_SPEAR } from '../src/sim/spells';
 
 type V = [number, number, number];
 const R = SPHERE_UNITS;
@@ -89,33 +89,7 @@ describe('spell book batch 3: Ember Rain', () => {
   });
 });
 
-describe('spell book batch 3: Wasting Fever', () => {
-  it('sickens enemies in the circle (not its own, not Spiritcallers); they lose health and pass it on; Mending Rain cures', () => {
-    const w = matchWorld();
-    const c = callerOf(w);
-    const at = off(c.p, 40, 1, 0, 0);
-    const foes = spawn(w, 1, at, 3, ROLE_SHIELD);
-    const mine = spawn(w, 0, at, 2, ROLE_SHIELD);
-    const S = w.units.spells;
-    S.land(SPELL_SICK, 0, c.p, at);
-    for (const u of foes) expect(u.sickT).toBeGreaterThan(w.tick);
-    for (const u of mine) expect(u.sickT).toBe(0);
-    // One of theirs standing beside a sick one catches it.
-    const [late] = spawn(w, 1, [foes[0].p[0], foes[0].p[1], foes[0].p[2]], 1, ROLE_SHIELD);
-    expect(late.sickT).toBe(0);
-    run(w, 25);
-    expect(late.sickT).toBe(foes[0].sickT);
-    const hp = foes[1].hp;
-    run(w, 40);
-    expect(foes[1].hp).toBeLessThan(hp);
-    // Mending Rain of theirs cures it.
-    S.land(SPELL_MEND, 1, callerOf(w, 1).p, [foes[1].p[0], foes[1].p[1], foes[1].p[2]]);
-    run(w, 2);
-    expect(foes[1].sickT).toBe(0);
-    run(w, LAND.sick.ticks);
-    for (const u of foes) expect(u.sickT <= w.tick).toBe(true);
-  });
-});
+// (Wasting Fever: rebuilt in step 59, test/wastingFever59.test.ts.)
 
 describe('spell book batch 3: Dread Howl', () => {
   it('enemies in the circle run, stop fighting, and each passes it on once', () => {

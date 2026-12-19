@@ -105,7 +105,8 @@ export class BlessView {
     const fire = this.fire;
     let dome = 0;
     for (const z of S.zones) {
-      if (z.spell === SPELL_CALL || z.spell === SPELL_WARD) continue; // step 28/30: Call of Kin and Spirit Ward are drawn by callFx.ts / wardFx.ts
+      // Step 28/30/59: Call of Kin, Spirit Ward and Wasting Fever are drawn by callFx.ts / wardFx.ts / feverFx.ts.
+      if (z.spell === SPELL_CALL || z.spell === SPELL_WARD || z.spell === SPELL_SICK) continue;
       const at = this.onGround(z.at, new THREE.Vector3());
       const up = at.clone().normalize();
       const rM = (z.r * R) / SPHERE_UNITS;
@@ -159,11 +160,8 @@ export class BlessView {
         fire.glow(foot, new THREE.Vector3(-u.h[0], -u.h[1], -u.h[2]).normalize().multiplyScalar(2), 0.05, 0.5, a, b, 0, 2);
       }
       if (ve && Math.random() < dt * 5) fire.puffs(p, 1, 0.4, 0.5, 1.6, MIST0, MIST1, 0.1, 0.15);
-      if (sick && Math.random() < dt * 4) {
-        fire.puffs(p, 1, 0.3, 0.35, 1.8, SICK0, SICK1, 0.05, 0.2);
-        const [a, b] = COL[SPELL_SICK];
-        fire.glow(p, up.clone().multiplyScalar(0.5), 0.03, 1.2, a, b, 0.1, 0.5);
-      }
+      // Step 59: Wasting Fever: a faint sickly haze round the sick (their coughs: feverFx.ts).
+      if (sick && Math.random() < dt * 2.5) fire.puffs(p, 1, 0.3, 0.3, 1.6, SICK0, SICK1, 0.05, 0.2);
       if (tr && Math.random() < dt * 8) {
         const [a, b] = COL[SPELL_TRANCE];
         const t = performance.now() / 300 + u.id;

@@ -19,6 +19,7 @@ import { WindFx, type WindNow } from './windFx';
 import { MountainFx, type MountainBomb, type MountainCast, type MountainNow } from './mountainFx';
 import { LevelFx, type LevelNow } from './levelFx';
 import { RiseFx } from './riseFx';
+import { FeverFx, type FeverCloud, type FeverFlight, type FeverSick } from './feverFx';
 import { QuakeFx, type QuakeBuilding, type QuakeCast, type QuakeNow } from './quakeFx';
 import { HUT, DESTROYED } from '../sim/buildings';
 import { WardFx, type WardCast, type WardHit, type WardNow, type WardRing } from './wardFx';
@@ -26,7 +27,7 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, Units, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_WARD, MAGIC, type Morph } from '../sim/spells';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_WARD, SPELL_SICK, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -55,6 +56,8 @@ const SMOKE1 = new THREE.Color(0.3, 0.29, 0.28);
 const STEAM0 = new THREE.Color(0.55, 0.54, 0.53);
 const STEAM1 = new THREE.Color(0.8, 0.8, 0.8);
 const ASH0 = new THREE.Color(0.2, 0.19, 0.18);
+/** Wasting Fever: seconds into her cast when she blows (caller.ts FEVER_CUE): the cloud leaves her palm then. */
+const FEVER_BLOW = 0.9;
 /** Spell target ring radius (m) while the cast builds. */
 const RING_M = [3, LAND.level.radiusCm / 100, LAND.hunger.radiusCm / 100, 8, LAND.quake.radiusCm / 100, LAND.mire.radiusCm / 100,
   3, 6.5, 4, LAND.wall.lengthCm / 200, LAND.tide.waveCm / 100, 7, LAND.star.radiusCm / 100,
@@ -141,6 +144,8 @@ export class SpellView {
     this.level = new LevelFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.level.group);
     this.rise = new RiseFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up));
+    this.fever = new FeverFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.bolts.group.add(this.fever.group);
     const sp = d.world.units.spells.spears;
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
   }
@@ -397,6 +402,8 @@ export class SpellView {
   readonly quake: QuakeFx;
   /** Level Ground's look (src/render/levelFx.ts; drawn inside bolts.group). */
   readonly level: LevelFx;
+  /** Wasting Fever's look (src/render/feverFx.ts). */
+  readonly fever: FeverFx;
   /** Rising Path's look (src/render/riseFx.ts). */
   readonly rise: RiseFx;
   /** Rising Path: per path, which of its points have started to move. */
@@ -568,6 +575,31 @@ export class SpellView {
     for (const m of U.spells.morphs)
       if (m.spell === SPELL_LEVEL) lNow.push({ id: m.id, at: this.dirAt(m.at, new THREE.Vector3()), t: (tick + alpha - m.t0) / 10, last: m.end / 10, r: LV.radiusCm / 100, outer: (LV.radiusCm + LV.edgeCm) / 100, front: (LV.ticks - LV.eachTicks) / 10 });
     this.level.update(dt * this.fxRate, this.d.camera, lNow, fireSrc, dt);
+    // Wasting Fever (step 59): the cloud blown from her palm (after the blow, FEVER_BLOW s into the cast), the cloud
+    // hanging over the target while the rules have it, and the sick coughing.
+    const fFlights: FeverFlight[] = [];
+    const ct = SPELLS[SPELL_SICK].castTicks;
+    for (const u of U.list) {
+      if (u.order !== ORDER_CAST || u.spell !== SPELL_SICK || u.castTick < 0) continue;
+      const s = (tick + alpha - u.castTick) / 10;
+      if (s < FEVER_BLOW) continue;
+      fFlights.push({ key: u.id * 100000 + u.castTick, palm: this.d.callers.feverHand(u.id), to: this.dirAt(u.castAt, new THREE.Vector3()), k: Math.min(1, (s - FEVER_BLOW) / Math.max(0.1, ct / 10 - FEVER_BLOW)) });
+    }
+    const fClouds: FeverCloud[] = [];
+    for (const z of U.spells.zones)
+      if (z.spell === SPELL_SICK) fClouds.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: (z.r * R) / SPHERE_UNITS, t: (tick + alpha - z.t0) / 10, left: (z.until - tick - alpha) / 10 });
+    const fSick: FeverSick[] = [];
+    for (const u of U.list) {
+      if (u.sickT <= tick || u.state !== ALIVE || u.inside) continue;
+      const head = this.dirAt(u.p, new THREE.Vector3());
+      const up = head.clone().normalize();
+      head.addScaledVector(up, 1.55);
+      const face = new THREE.Vector3(u.h[0], u.h[1], u.h[2]);
+      face.addScaledVector(up, -face.dot(up));
+      if (face.lengthSq() < 1e-6) face.set(0, 1, 0).cross(up);
+      fSick.push({ id: u.id, head, face: face.normalize(), pow: u.sickPow / 100 });
+    }
+    this.fever.update(dt * this.fxRate, this.d.camera, fFlights, fClouds, fSick, fireSrc);
   }
 
   /** Step 14e: the mire bubbles now and then (a few low dark puffs a second over the live mud). */

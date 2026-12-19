@@ -28,8 +28,9 @@
 import { LIVE_SPELLS, SPELLS, type TribeMagic } from '../sim/spells';
 
 /** Step 50 (Elliott): the spells sit on the number row 1-0, a hotbar beside WASD (they were Q to P). */
-export const SPELL_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'] as const;
-const KEY_LABEL = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+// (Step 59: the 11th spell, Wasting Fever, on I.)
+export const SPELL_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'KeyI'] as const;
+const KEY_LABEL = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'I'];
 const NS = 'http://www.w3.org/2000/svg';
 
 /** Each live spell's glyph (40 x 40, stroked) and its paint. */
@@ -40,6 +41,7 @@ const GLYPHS: Readonly<Record<string, { d: string; hue: 'spirit' | 'ember' | 'go
   'Call of Kin': { hue: 'gold', d: 'M15 15 a5 5 0 1 0 10 0 a5 5 0 1 0 -10 0 M20 2 V6 M9 6 L12 9 M31 6 L28 9 M4 15 H8 M32 15 H36 M10 37 Q20 20 30 37' },
   Whirlwind: { hue: 'spirit', d: 'M5 6 H35 M8 12 H32 M11 18 H29 M14 24 H26 M16 30 H24 M19 30 Q18 36 24 37' },
   'Spirit Ward': { hue: 'spirit', d: 'M20 3 L33 8 V18 C33 27 27 33 20 36 C13 33 7 27 7 18 V8 Z M14 19 L18 23 L26 14' },
+  'Wasting Fever': { hue: 'gold', d: 'M6 25 Q6 19 12 19 Q13 12 20 13 Q26 8 30 15 Q36 16 35 22 Q35 27 30 27 H10 Q6 27 6 25 Z M9 33 L10 34 M16 35 L17 36 M23 33 L24 34 M30 35 L31 36' },
   'Fire Mountain': { hue: 'ember', d: 'M3 36 L15 17 L19 20 L23 17 L37 36 Z M16 15 Q13 9 17 6 M23 15 Q26 9 23 3 M19 12 Q21 9 19 6' },
 };
 const FALLBACK = { hue: 'spirit' as const, d: 'M20 6 a14 14 0 1 0 0.01 0' };

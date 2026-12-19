@@ -22,7 +22,7 @@ import { SPHERE_UNITS } from '../sim/cube';
 import { ECONOMY, WAR } from '../sim/economy';
 import { seedU } from './kinLook';
 import { NEAR_M, NEAR_MAX, FADE_M, type PeopleView, type Sex } from './people';
-import { BRISK_FROM, GAITS, PEOPLE_ROLES, TWO_ROLLS_FROM_M, chopTime, clipSeconds, contactFrame, frameAt, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, type ClipContext } from './peopleClips';
+import { BRISK_FROM, GAITS, PEOPLE_ROLES, TWO_ROLLS_FROM_M, chopTime, clipSeconds, coughsFor, contactFrame, frameAt, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, type ClipContext } from './peopleClips';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -712,6 +712,8 @@ interface Person {
   inFight: boolean;
   /** Wading (eased 0..1). */
   wading: boolean;
+  /** Step 59: sick with Wasting Fever: coughs instead of standing idle. */
+  sick: boolean;
   wadeW: number;
   /** Loops: own rate (95-105 %) and start. */
   rate: number;
@@ -1472,7 +1474,7 @@ export class KinView {
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
       prop: 0, logKind: 0, buck: false, carryVis: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
       act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, joltDir: new THREE.Vector3(), inFight: false, ov: null,
-      wading: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
+      wading: false, sick: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), ragAcc: 0, wantRag: false, windFly: 0, gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null, vesselFace: null, lastPose: null, deadT: 1e3, deadDur: 0.3,
       lift: 0, floating: false, floatM: 0, sink: 0, fadeMul: 1, eve: 0, eveStance: null, eveFade: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
@@ -1823,6 +1825,7 @@ export class KinView {
     const ovC = p.ov && (p.ov.name === 'pick-up' || p.ov.name === 'put-down') ? p.ov : null;
     p.carryVis = ovC ? (ovC.t < 0.55 * this.dur(ovC.name)) !== p.carrying : p.carrying;
     p.wading = u.wading && u.state === ALIVE;
+    p.sick = u.sickT > tick && u.state === ALIVE;
   }
 
   private dur(name: string): number {
@@ -2671,8 +2674,10 @@ export class KinView {
     const ctx: ClipContext = { role: p.drawRole, carrying: false, praying: p.act === DO_PRAY, speed: p.speed };
     // Step 11a: a fight's own clip (sword, fireball push, shove), played from its start as the rules' swing.
     const ovSide = !!p.ov && o.name === p.ov.name && !!p.ov.as;
-    const clip = ovSide ? (p.ov!.as as string) : mapClip(o.name, ctx);
+    let clip = ovSide ? (p.ov!.as as string) : mapClip(o.name, ctx);
     if (!clip) return null;
+    // Step 59: the sick cough where they would stand idle (the clip from the people repo, tools/cough.mjs).
+    if (p.sick && coughsFor(clip) && file.clips.cough) clip = 'cough';
     if (ovSide && file.clips[clip]) {
       // Step 25c: the sword and the shove meet the body on the rules' blow (WAR.meleeLand ticks after the swing).
       if (clip === 'shield-attack' || clip === 'push') {
@@ -2719,7 +2724,8 @@ export class KinView {
     let b = this.newSide(p, p.rowB, file);
     let w = p.blend;
     if (!a && !b) {
-      const idle = { clip: mapClip('idle-a', { role: p.drawRole, carrying: p.carrying, praying: false, speed: 0 }) ?? 'idle', t: p.idleT * p.rate + p.loopOff, hold: false };
+      const still = mapClip('idle-a', { role: p.drawRole, carrying: p.carrying, praying: false, speed: 0 }) ?? 'idle';
+      const idle = { clip: p.sick && coughsFor(still) && file.clips.cough ? 'cough' : still, t: p.idleT * p.rate + p.loopOff, hold: false };
       a = b = idle;
       w = 0;
     } else if (!a) {

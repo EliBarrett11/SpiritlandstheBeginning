@@ -133,8 +133,8 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'Lightning from a storm knot she calls down strikes the person nearest the target (killing anyone but a Spiritcaller, who is left close to dead) and jumps on to up to three people near, hurting and stunning them; with no one there it badly damages and burns a building, or sets a tree alight.' },
   { name: 'Ember Rain', cost: 500, max: 1, rangeCm: 3000, castTicks: 10, big: true, page: 2, ready: true, icon: -1, mark: '☄',
     effect: 'Fire rains on a circle 24 m across (three Huts close together) for 9 s: everyone standing in it catches fire, burns and runs in a panic (a Kin dies in about 3 s, a Shieldbearer in about 6); big clumps of fire knock people down; buildings and trees in it burn.' },
-  { name: 'Wasting Fever', cost: 300, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '☣',
-    effect: 'Enemies within 8 m sicken: they lose health slowly until 60 s after the cast and pass it to their own people they stand beside. Mending Rain cures it.' },
+  { name: 'Wasting Fever', cost: 300, max: 2, rangeCm: 2500, castTicks: 18, big: false, page: 3, ready: true, icon: -1, mark: '☣',
+    effect: 'She blows a sickly cloud 10 m across onto the target; it hangs there 5 s. Anyone caught falls sick for about 40 s (never your own tribe): they cough, walk slower, lose health (the weakest Kin can die) and cannot work or train. It spreads to their people standing close, weaker with each catch, so it fades out. A Campfire or praying at the Spirit Circle speeds recovery, and the recovered cannot catch it again for a while.' },
   { name: 'Dread Howl', cost: 250, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '☠',
     effect: 'Enemies within 10 m panic and run for 12 s, dropping what they were doing; each can pass the panic once to one of their own beside them.' },
   { name: 'Call of Kin', cost: 150, max: 3, rangeCm: 6000, castTicks: 12, big: false, page: 4, ready: true, icon: -1, mark: '☼',
@@ -272,12 +272,18 @@ export const LAND = {
    * twitching; with no one there the nearest building within its reach + pickCm loses hurtPct per cent of its
    * health and burns, else the nearest tree within pickCm burns and falls.
    * Ember Rain (step 50: 9 s, Elliott): stones land every everyTicks for lastTicks over radiusCm, falling fallTicks; each does dmg to people
-   * within hitCm (thrown knockCm), and hurt points to buildings it hits, which burn. Wasting Fever: enemies within
-   * radiusCm sicken until ticks after the cast, losing dmg every everyTicks, and pass it to their own within
-   * passCm. Dread Howl: enemies within radiusCm flee for ticks; each passes it once to one of theirs within passCm. */
+   * within hitCm (thrown knockCm), and hurt points to buildings it hits, which burn. Dread Howl: enemies within radiusCm flee for ticks; each passes it once to one of theirs within passCm. */
   spear: { pickCm: 400, dmg: 270, chainN: 3, chainCm: 600, chainDmg: 75, hurtPct: 60 },
   embers: { radiusCm: 1200, lastTicks: 90, burnEvery: 2, burnDmg: 5, burnTicks: 20, panicTicks: 20, igniteAt: 10, everyTicks: 5, fallTicks: 8, hitCm: 150, dmg: 25, knockCm: 80, hurt: 40 },
-  sick: { radiusCm: 800, ticks: 600, everyTicks: 20, dmg: 3, passCm: 200 },
+  /** Step 59, Wasting Fever (replaces Sinking Mire; Elliott 2026-12-19): a sickly cloud radiusCm round the target
+   * hangs for cloudTicks; anyone in it (never her own tribe, never a Spiritcaller) falls sick for ticks at full strength (100).
+   * The sick lose health all along: at full strength hurtPct per cent of a Kin's full health over the whole sickness
+   * (the weakest Kin can die), less as the strength falls; they walk at slowPct, cannot work or train. Every passEvery
+   * ticks a sick one at strength passMin or more passes it to the nearest well person within passCm (not of her tribe), at
+   * most passMax times, at passPct of its own strength, so it fades out. Within campfireCm of a lit Campfire, or
+   * praying at a Spirit Circle, the sickness runs restX times as fast; once well (or cured by Mending Rain) one cannot
+   * catch it again for immuneTicks. */
+  sick: { radiusCm: 500, cloudTicks: 50, ticks: 400, hurtPct: 80, slowPct: 70, passEvery: 10, passCm: 150, passMax: 2, passPct: 60, passMin: 30, campfireCm: 800, restX: 3, immuneTicks: 200 },
   howl: { radiusCm: 1000, ticks: 120, passCm: 250 },
   /** Spell book batch 4. Call of Kin: Wanderers within radiusCm. Trance Song: enemies within radiusCm for ticks.
    * Mirror Spirit and Shadow Host: phantoms for ticks (the host: shield + ember warriors). Soul Bind: the enemy
@@ -415,7 +421,8 @@ export interface SpellHost {
   /** Step 27b: Ember Rain's fire over its circle (centre, radius in sphere units) this tick: everyone in it catches
    * fire and panics; ignite: buildings and trees in it burn too. */
   emberBurn(at: readonly number[], r: number, village: number, ignite: boolean): void;
-  /** Spell book batch 3: Wasting Fever (sick) or Dread Howl (afraid) on the enemies of `village` within r of `at`. */
+  /** Spell book batch 3: Dread Howl (afraid) on the enemies of `village` within r of `at`; step 59: Wasting Fever
+   * (sick) on everyone within r of `at` but `village`'s own (never a Spiritcaller). */
   curse(spell: number, village: number, at: readonly number[], r: number, until: number): void;
   /** Spell book batch 4: a mind spell (Call of Kin, Trance Song, Mirror Spirit, Soul Bind, Shadow Host) lands. */
   mind(spell: number, village: number, at: readonly number[]): void;
@@ -679,8 +686,14 @@ export class Spells {
       if (pts.length) this.rains.push({ id: this.nextId++, village, pts, t0: this.tick, until: this.tick + LAND.embers.lastTicks, at: [at[0], at[1], at[2]], r: unitsCm(LAND.embers.radiusCm) });
       return null;
     }
-    if (spell === SPELL_SICK || spell === SPELL_HOWL) {
-      const C = spell === SPELL_SICK ? LAND.sick : LAND.howl;
+    if (spell === SPELL_SICK) {
+      // Step 59: the cloud hangs over the spot for cloudTicks; anyone in it while it hangs falls sick (units.ts).
+      this.zones.push({ id: this.nextId++, spell, village, at: [at[0], at[1], at[2]], r: unitsCm(LAND.sick.radiusCm), t0: this.tick, until: this.tick + LAND.sick.cloudTicks });
+      this.host.curse(spell, village, at, unitsCm(LAND.sick.radiusCm), this.tick + LAND.sick.ticks);
+      return null;
+    }
+    if (spell === SPELL_HOWL) {
+      const C = LAND.howl;
       this.zones.push({ id: this.nextId++, spell, village, at: [at[0], at[1], at[2]], r: unitsCm(C.radiusCm), t0: this.tick, until: this.tick + 20 });
       this.host.curse(spell, village, at, unitsCm(C.radiusCm), this.tick + C.ticks);
       return null;
@@ -998,6 +1011,12 @@ export class Spells {
   inZone(spell: number, village: number, p: readonly number[]): boolean {
     for (const z of this.zones) if (z.spell === spell && z.village === village && near(z.at, p, z.r)) return true;
     return false;
+  }
+
+  /** Step 59: the village of a Wasting Fever cloud hanging over position p now that is not village v's own (-1: none). */
+  sickCloudBy(p: readonly number[], v: number): number {
+    for (const z of this.zones) if (z.spell === SPELL_SICK && z.village !== v && near(z.at, p, z.r)) return z.village;
+    return -1;
   }
 
   /** Batch 2: whether another tribe's Hush covers position p (a Spiritcaller there cannot cast). */
@@ -1578,4 +1597,4 @@ export class Spells {
  * Step 31: the spells in the live game (the player's Spirit console and the rival's book), in the console's order.
  * The rest stay in the table for the Spell Workshop and the tests, but are not offered in a match.
  */
-export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE];
+export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK];

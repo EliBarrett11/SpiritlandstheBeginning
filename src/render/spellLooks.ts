@@ -5,7 +5,7 @@
  * Flight, Impact). Graphics only: never read by the rules.
  */
 import * as THREE from 'three/webgpu';
-import { SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_EMBERS, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_WARD, SPELL_WIND } from '../sim/spells';
+import { SPELL_BOLT, SPELL_BRIDGE, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 
 export type LookValues = Record<string, number | string>;
 
@@ -373,10 +373,42 @@ export const RISE_LOOK: LookValues = {
   moteGlow: 1.2,
 };
 
+/** Wasting Fever (step 59): src/render/feverFx.ts (the blown cloud, the sick cloud, coughs), the cast in caller.ts. */
+export const FEVER_LOOK: LookValues = {
+  // Colours.
+  beadColour: '#b8c83a', // her bead: sickly yellow-green
+  sporeColour: '#d8e060', // the faint glinting spores
+  cloudColour: '#8a9435', // the cloud, lit side
+  cloudColour1: '#4b5222', // the cloud, its shadowed, older puffs
+  coughColour: '#9aa24a', // a cough's little puff
+  // The cast.
+  beadGlow: 1.2,
+  sporeGlow: 1.6,
+  // The blown cloud's flight (from her palm to the target).
+  flightArc: 1.6, // m, how high it rises on the way
+  flightPuffs: 70, // puffs a second along it
+  flightSize: 0.35, // m, a puff as it leaves her hand
+  flightGrow: 1.4, // m/s
+  // The cloud over the target while it hangs.
+  burstPuffs: 40, // puffs as it lands
+  fillPuffs: 26, // puffs a second while it hangs
+  puffSize: 1.3, // m
+  puffGrow: 0.5, // m/s
+  puffLife: 3.2, // s
+  low: 1.2, // m, how high the puffs sit (most low, a few higher)
+  swirl: 0.35, // m/s, slow drift round its middle
+  spores: 30, // glinting spores a second
+  light: 3, // a faint sickly light under it
+  // The sick.
+  coughEvery: 3.2, // s between coughing fits (three coughs)
+  coughSize: 0.12, // m
+  coughLife: 1.4, // s
+};
+
 export const SPELL_DRAFTS: Record<number, LookValues> = {};
 
 /** Spell id -> its look table (Spirit Bolt, Sky Spear, Ember Rain; the rest join one at a time). */
-export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK, [SPELL_QUAKE]: QUAKE_LOOK, [SPELL_LEVEL]: LEVEL_LOOK, [SPELL_BRIDGE]: RISE_LOOK };
+export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK, [SPELL_QUAKE]: QUAKE_LOOK, [SPELL_LEVEL]: LEVEL_LOOK, [SPELL_BRIDGE]: RISE_LOOK, [SPELL_SICK]: FEVER_LOOK };
 
 const colours = new Map<string, THREE.Color>();
 /** A colour value as a (cached) THREE.Color. */

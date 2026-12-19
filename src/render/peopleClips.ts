@@ -19,10 +19,17 @@ export const PEOPLE_CLIPS = [
   'spirit-boss', 'spirit-strut',
   // Step 27c (tools/spells in the people repo, woman only): each spell's own cast. Ember Rain: the staff whirl and slam.
   'spirit-ember', 'spirit-call', 'spirit-wind', 'spirit-ward', 'spirit-mountain', 'spirit-quake', 'spirit-level', 'spirit-rise',
+  // Step 59: her Wasting Fever cast (woman only), and the sick's cough (both, tools/cough.mjs).
+  'spirit-fever', 'cough',
 ] as const;
 export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
 /** Clips only the woman's file has (the Spiritcaller is always a woman). */
-export const WOMAN_ONLY_CLIPS: ReadonlySet<string> = new Set(['spirit-boss', 'spirit-strut', 'spirit-ember', 'spirit-call', 'spirit-wind', 'spirit-ward', 'spirit-mountain', 'spirit-quake', 'spirit-level', 'spirit-rise']);
+export const WOMAN_ONLY_CLIPS: ReadonlySet<string> = new Set(['spirit-boss', 'spirit-strut', 'spirit-ember', 'spirit-call', 'spirit-wind', 'spirit-ward', 'spirit-mountain', 'spirit-quake', 'spirit-level', 'spirit-rise', 'spirit-fever']);
+
+/** Step 59: the clips a sick person plays 'cough' in place of (standing idle, a warrior's stand, talking, listening). */
+export function coughsFor(clip: string): boolean {
+  return clip === 'idle' || clip === 'talk' || clip === 'listen' || clip === 'shield-stand' || clip === 'ember-stand' || clip === 'truth-stand' || clip === 'shade-stand';
+}
 
 /** Roles drawn by the new people (the Wanderer keeps its old model; the Spiritcaller is drawn by caller.ts). */
 export const PEOPLE_ROLES: readonly number[] = [ROLE_KIN, ROLE_SHIELD, ROLE_EMBER, ROLE_SINGER, ROLE_SHADE];
@@ -216,6 +223,7 @@ export function spiritClip(s: SpiritState, tribe = 0): PeopleClip {
   if (s.act === 'cast-quake') return 'spirit-quake';
   if (s.act === 'cast-level') return 'spirit-level';
   if (s.act === 'cast-rise') return 'spirit-rise';
+  if (s.act === 'cast-fever') return 'spirit-fever';
   if (s.act) return 'point';
   return v2 ? 'spirit-boss' : 'spirit-stand';
 }

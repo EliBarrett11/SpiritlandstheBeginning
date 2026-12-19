@@ -12,7 +12,7 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { ALIVE, CALLER, DEAD, DROWNED, FLYING, ORDER_ATTACK, ORDER_CAST, ROLE_EMBER, ROLE_KIN, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
-import { LAND, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_EMBERS, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_WARD, SPELL_WIND, SPELLS } from '../sim/spells';
+import { LAND, SPELL_SICK, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_EMBERS, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_WARD, SPELL_WIND, SPELLS } from '../sim/spells';
 import { T_FULL } from '../sim/wood';
 import { pointIndex, SPHERE_UNITS } from '../sim/cube';
 import { DESTROYED, HEALTH_FULL, HUT } from '../sim/buildings';
@@ -32,8 +32,8 @@ export interface SpellShopHooks {
 }
 
 /** What a spell can be cast at on the stage. */
-type Target = 'foes' | 'shield' | 'caller' | 'hut' | 'tree' | 'own' | 'wnear' | 'wfar' | 'wmix' | 'row' | 'crowd' | 'shore' | 'wember' | 'wbolt' | 'wwind' | 'wsong' | 'village' | 'pair' | 'rough' | 'byhut' | 'islands' | 'uphill' | 'downhill';
-const TARGET_NAME: Record<Target, string> = { foes: 'Enemy followers', shield: 'Enemy Shieldbearer', caller: 'Enemy Spiritcaller', hut: 'Enemy Hut', tree: 'A tree', own: 'Your own followers', wnear: 'Wanderers, near', wfar: 'Wanderers, far', wmix: 'Wanderers among enemies', row: 'A row of enemy Huts', crowd: 'An enemy crowd', shore: 'Enemies by the sea', wember: 'Yours vs Emberthrowers', wbolt: 'Yours vs a Spirit Bolt', wwind: 'Yours vs a Whirlwind', wsong: 'Yours vs a Truthsinger', village: 'An enemy village', pair: 'Two close enemy Huts', rough: 'The roughest ground near her', byhut: 'Beside an enemy Hut', islands: 'Island to island', uphill: 'Up a slope', downhill: 'Down a slope' };
+type Target = 'foes' | 'shield' | 'caller' | 'hut' | 'tree' | 'own' | 'wnear' | 'wfar' | 'wmix' | 'row' | 'crowd' | 'shore' | 'wember' | 'wbolt' | 'wwind' | 'wsong' | 'village' | 'pair' | 'rough' | 'byhut' | 'islands' | 'uphill' | 'downhill' | 'mixed' | 'spread';
+const TARGET_NAME: Record<Target, string> = { foes: 'Enemy followers', shield: 'Enemy Shieldbearer', caller: 'Enemy Spiritcaller', hut: 'Enemy Hut', tree: 'A tree', own: 'Your own followers', wnear: 'Wanderers, near', wfar: 'Wanderers, far', wmix: 'Wanderers among enemies', row: 'A row of enemy Huts', crowd: 'An enemy crowd', shore: 'Enemies by the sea', wember: 'Yours vs Emberthrowers', wbolt: 'Yours vs a Spirit Bolt', wwind: 'Yours vs a Whirlwind', wsong: 'Yours vs a Truthsinger', village: 'An enemy village', pair: 'Two close enemy Huts', rough: 'The roughest ground near her', byhut: 'Beside an enemy Hut', islands: 'Island to island', uphill: 'Up a slope', downhill: 'Down a slope', mixed: 'Enemies mixed with yours', spread: 'Spreading to a crowd' };
 const TARGET_NOTE: Record<Target, string> = {
   foes: 'An enemy squad (3 Shieldbearers, 3 Kin, 2 Emberthrowers).',
   shield: 'Aimed square at one Shieldbearer of an enemy squad (3 Shieldbearers, 3 Kin, 2 Emberthrowers).',
@@ -56,14 +56,16 @@ const TARGET_NOTE: Record<Target, string> = {
   islands: 'From a shore across 40-58 m of sea to the land on the other side (the nearest such crossing). Aim it yourself too: with her selected press P and hover to see the ghost of the path. The land stays, so Replay reloads the page.',
   uphill: 'From low ground up to ground 4 m or more higher, 25-45 m off: a smooth ramp, cut and filled. Replay reloads the page.',
   downhill: 'From high ground down to ground 4 m or more lower, 25-45 m off: a smooth ramp, cut and filled. Replay reloads the page.',
+  mixed: 'Four enemy Kin and two enemy Shieldbearers standing among four of your Shieldbearers: only the enemies fall sick (never her own tribe).',
+  spread: 'Four enemy Kin in the cloud; 9 m off, a crowd of eight more. Once the cloud has thinned, the sick walk into the crowd: watch it spread, weaker each catch, and fade out.',
   byhut: 'Half on the plot of the rival Hut nearest her (mended): the Hut should ride up or down with the ground, unharmed. Replay reloads the page.',
   pair: 'Between the two rival Huts that stand closest together (mended), with 3 Shieldbearers, 5 Kin and 2 Emberthrowers round them. The rifts stay for good, so Replay reloads the page.',
 };
 /** The spells in the workshop so far, and the targets each is tried on. */
-const SHOP_SPELLS = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE];
+const SHOP_SPELLS = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK];
 /** Her distance from the target (m). */
 const CASTER_M = 25;
-const TARGETS: Record<number, Target[]> = { [SPELL_BOLT]: ['foes', 'hut', 'own'], [SPELL_SPEAR]: ['shield', 'caller', 'hut', 'tree', 'own'], [SPELL_EMBERS]: ['foes', 'hut', 'tree', 'own'], [SPELL_CALL]: ['wnear', 'wfar', 'wmix'], [SPELL_WIND]: ['row', 'crowd', 'shore'], [SPELL_WARD]: ['wember', 'wbolt', 'wwind', 'wsong'], [SPELL_MOUNTAIN]: ['village'], [SPELL_QUAKE]: ['pair', 'village'], [SPELL_LEVEL]: ['rough', 'byhut'], [SPELL_BRIDGE]: ['islands', 'uphill', 'downhill'] };
+const TARGETS: Record<number, Target[]> = { [SPELL_BOLT]: ['foes', 'hut', 'own'], [SPELL_SPEAR]: ['shield', 'caller', 'hut', 'tree', 'own'], [SPELL_EMBERS]: ['foes', 'hut', 'tree', 'own'], [SPELL_CALL]: ['wnear', 'wfar', 'wmix'], [SPELL_WIND]: ['row', 'crowd', 'shore'], [SPELL_WARD]: ['wember', 'wbolt', 'wwind', 'wsong'], [SPELL_MOUNTAIN]: ['village'], [SPELL_QUAKE]: ['pair', 'village'], [SPELL_LEVEL]: ['rough', 'byhut'], [SPELL_BRIDGE]: ['islands', 'uphill', 'downhill'], [SPELL_SICK]: ['foes', 'mixed', 'spread', 'village', 'own'] };
 /** Her distance from the target for a target that sets its own (m). */
 const CASTER_AT: Partial<Record<Target, number>> = { wfar: 58, wmix: 40, village: 28, pair: 28, rough: 20, byhut: 20 };
 const toSphere = (d: readonly number[]): V3 => {
@@ -112,6 +114,11 @@ export class SpellShop {
   private readonly thrown = new Set<number>();
   private wardedN = 0;
   private ownIds: number[] = [];
+  /** Step 59, Wasting Fever: each stage person's strongest sickness seen (100: from the cloud), the crowd's spot, and
+   *  whether the sick have been sent into it. */
+  private readonly sickSeen = new Map<number, number>();
+  private crowdSpot: V3 = [0, 0, 0];
+  private sentIn = false;
   /** Step 31 (Fire Mountain): the rival Huts round the target (ids), and whether a mountain was raised on this page
    * (it stays for good: the next Replay reloads the page, coming back to this spell and target). */
   private villageHuts: number[] = [];
@@ -327,6 +334,8 @@ export class SpellShop {
     this.struck = false;
     this.thrown.clear();
     this.wardedN = 0;
+    this.sickSeen.clear();
+    this.sentIn = false;
     const stand = unit(this.h.stand), rival = unit(this.h.rival);
     // People targets stand 20 m on the far side of her stand from the rival village (clear of its Kin).
     let T = along(stand, rival, -20, this.rM);
@@ -475,6 +484,15 @@ export class SpellShop {
     } else if (this.aimAt === 'own') {
       spawn(0, 4, ROLE_SHIELD);
       spawn(0, 2, ROLE_EMBER);
+    } else if (this.aimAt === 'mixed') {
+      spawn(1, 4, ROLE_KIN);
+      spawn(1, 2, ROLE_SHIELD);
+      spawn(0, 4, ROLE_SHIELD);
+    } else if (this.aimAt === 'spread') {
+      // The crowd 9 m beyond the target, away from her.
+      spawn(1, 4, ROLE_KIN);
+      this.crowdSpot = toSphere(along(T, C, -9, this.rM).toArray());
+      W.issue({ kind: 'spawnAt', village: 1, target: this.crowdSpot, count: 8, role: ROLE_KIN });
     } else if (this.aimAt === 'wember' || this.aimAt === 'wbolt' || this.aimAt === 'wwind' || this.aimAt === 'wsong') {
       // Spirit Ward: her band, warded; then the enemy strikes at them (update(), once the ward is on).
       spawn(0, 5, ROLE_SHIELD);
@@ -516,8 +534,8 @@ export class SpellShop {
     // Centred on the stage and side-on to the throw (looking along -side), back far enough to see her and the
     // target together; for Sky Spear centred nearer the target and farther back, to see the storm knot over it.
     const sky = this.spell === SPELL_SPEAR || this.spell === SPELL_EMBERS;
-    const focus = this.spell === SPELL_BRIDGE ? C.clone().lerp(T, 0.7).normalize() : this.spell === SPELL_LEVEL ? C.clone().lerp(T, 0.85).normalize() : this.spell === SPELL_QUAKE ? C.clone().lerp(T, 0.92).normalize() : this.spell === SPELL_MOUNTAIN ? C.clone().lerp(T, 0.7).normalize() : this.spell === SPELL_WARD ? C.clone().lerp(T, 0.8).normalize() : this.spell === SPELL_WIND ? C.clone().lerp(T, 1.5).normalize() : sky ? C.clone().lerp(T, 0.65).normalize() : this.spell === SPELL_CALL ? C.clone().lerp(T, 0.6).normalize() : mid;
-    const alt = this.spell === SPELL_BRIDGE ? (this.wide ? 90 : 60) : this.spell === SPELL_LEVEL ? (this.wide ? 80 : 42) : this.spell === SPELL_QUAKE ? (this.wide ? 100 : 55) : this.spell === SPELL_MOUNTAIN ? (this.wide ? 135 : 80) : this.spell === SPELL_WARD ? (this.wide ? 70 : this.aimAt === 'wwind' || this.aimAt === 'wbolt' ? 46 : 36) : this.spell === SPELL_WIND ? (this.wide ? 110 : 70) : this.spell === SPELL_CALL ? (this.aimAt === 'wnear' ? (this.wide ? 55 : 34) : this.aimAt === 'wfar' ? (this.wide ? 110 : 75) : this.wide ? 85 : 55) : this.spell === SPELL_EMBERS ? (this.wide ? 95 : 62) : sky ? (this.wide ? 75 : 48) : this.wide ? 55 : 30;
+    const focus = this.spell === SPELL_SICK ? C.clone().lerp(T, this.aimAt === 'spread' ? 0.85 : 0.65).normalize() : this.spell === SPELL_BRIDGE ? C.clone().lerp(T, 0.7).normalize() : this.spell === SPELL_LEVEL ? C.clone().lerp(T, 0.85).normalize() : this.spell === SPELL_QUAKE ? C.clone().lerp(T, 0.92).normalize() : this.spell === SPELL_MOUNTAIN ? C.clone().lerp(T, 0.7).normalize() : this.spell === SPELL_WARD ? C.clone().lerp(T, 0.8).normalize() : this.spell === SPELL_WIND ? C.clone().lerp(T, 1.5).normalize() : sky ? C.clone().lerp(T, 0.65).normalize() : this.spell === SPELL_CALL ? C.clone().lerp(T, 0.6).normalize() : mid;
+    const alt = this.spell === SPELL_SICK ? (this.wide ? 75 : this.aimAt === 'village' ? 55 : 42) : this.spell === SPELL_BRIDGE ? (this.wide ? 90 : 60) : this.spell === SPELL_LEVEL ? (this.wide ? 80 : 42) : this.spell === SPELL_QUAKE ? (this.wide ? 100 : 55) : this.spell === SPELL_MOUNTAIN ? (this.wide ? 135 : 80) : this.spell === SPELL_WARD ? (this.wide ? 70 : this.aimAt === 'wwind' || this.aimAt === 'wbolt' ? 46 : 36) : this.spell === SPELL_WIND ? (this.wide ? 110 : 70) : this.spell === SPELL_CALL ? (this.aimAt === 'wnear' ? (this.wide ? 55 : 34) : this.aimAt === 'wfar' ? (this.wide ? 110 : 75) : this.wide ? 85 : 55) : this.spell === SPELL_EMBERS ? (this.wide ? 95 : 62) : sky ? (this.wide ? 75 : 48) : this.wide ? 55 : 30;
     this.h.setView(focus.toArray() as V3, side.clone().negate().toArray() as V3, alt);
   }
 
@@ -588,6 +606,15 @@ export class SpellShop {
     if (this.landed < 0) return;
     const since = W.tick - this.landed;
     if (this.spell === SPELL_WARD) this.wardPlay(since);
+    if (this.spell === SPELL_SICK) {
+      for (const u of W.units.list) if (this.stageIds.includes(u.id) && u.sickPow > (this.sickSeen.get(u.id) ?? 0)) this.sickSeen.set(u.id, u.sickPow);
+      // Spreading: once the cloud has thinned, the sick walk into the crowd.
+      if (this.aimAt === 'spread' && !this.sentIn && since >= LAND.sick.cloudTicks + 5) {
+        this.sentIn = true;
+        const ids = W.units.list.filter((u) => this.stageIds.includes(u.id) && u.sickT > W.tick && u.state === ALIVE).map((u) => u.id);
+        if (ids.length) W.issue({ kind: 'moveUnits', ids, target: this.crowdSpot });
+      }
+    }
     // She stays where she is: no running off to fight the stage people after the cast.
     const me = this.caller(0);
     if (me && me.order === ORDER_ATTACK && W.tick - this.stopAt >= 5) {
@@ -595,9 +622,10 @@ export class SpellShop {
       W.issue({ kind: 'stop', ids: [me.id] });
     }
     // The bolt flies on after her cast ends: report once it has hit and the thrown have come down.
-    const late = this.spell === SPELL_WARD ? 120 : 40;
+    // (Wasting Fever: reported 20 s in, once it has had time to spread; the sickness itself runs 40 s.)
+    const late = this.spell === SPELL_WARD ? 120 : this.spell === SPELL_SICK ? 200 : 40;
     if (since >= late && !this.result) this.report();
-    if (this.auto && !this.raised && since >= (this.spell === SPELL_WARD ? 340 : 70)) this.replay();
+    if (this.auto && !this.raised && since >= (this.spell === SPELL_WARD ? 340 : this.spell === SPELL_SICK ? 450 : 70)) this.replay();
   }
 
   /** Step 30: once her ward is on, the enemy strikes at her band (Emberthrowers open fire, the rival Spiritcaller casts
@@ -675,6 +703,17 @@ export class SpellShop {
       parts.push(`Huts: ${gone} of ${hs.length} destroyed${burning ? `, ${burning} burning` : ''}${this.spell === SPELL_QUAKE && hurt.length ? ` (the rest at ${hurt.join(', ')})` : ''}`);
     }
     if (this.spell === SPELL_BRIDGE && this.pathNote) parts.push(this.pathNote);
+    if (this.spell === SPELL_SICK) {
+      const st = W.units.list.filter((u) => this.stageIds.includes(u.id));
+      const theirs = st.filter((u) => u.village !== 0), mine = st.filter((u) => u.village === 0);
+      const cloud = [...this.sickSeen.values()].filter((p) => p === 100).length, caught = [...this.sickSeen.values()].filter((p) => p < 100).length;
+      const now = st.filter((u) => u.sickT > W.tick && u.state === ALIVE).length;
+      const dead = theirs.filter((u) => u.state === DEAD || u.hp <= 0).length + (this.before.size - st.length);
+      const pows = [...new Set([...this.sickSeen.values()])].sort((a, b) => b - a);
+      parts.length = 0;
+      parts.push(`${cloud} caught it in the cloud`, `${caught} caught it from the sick (strengths ${pows.join(', ')})`, `${now} still sick`, `${dead} died`);
+      if (mine.length) parts.push(`yours sick: ${mine.filter((u) => this.sickSeen.has(u.id)).length} of ${mine.length}`);
+    }
     if (this.spell === SPELL_LEVEL && this.levelBefore >= 0) {
       const after = this.spread(unit(this.target));
       parts.push(`the middle 11 m went from ${(this.levelBefore / 100).toFixed(1)} m between its lowest and highest point to ${(after / 100).toFixed(2)} m`);
