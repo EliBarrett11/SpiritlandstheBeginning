@@ -21,6 +21,7 @@ import { LevelFx, type LevelNow } from './levelFx';
 import { RiseFx } from './riseFx';
 import { HungerFx, type HungerNow } from './hungerFx';
 import { FeverFx, type FeverCloud, type FeverFlight, type FeverSick } from './feverFx';
+import { SwarmFx, type SwarmCloud, type SwarmKnot, type SwarmStream } from './swarmFx';
 import { QuakeFx, type QuakeBuilding, type QuakeCast, type QuakeNow } from './quakeFx';
 import { HUT, DESTROYED } from '../sim/buildings';
 import { WardFx, type WardCast, type WardHit, type WardNow, type WardRing } from './wardFx';
@@ -28,7 +29,7 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, Units, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_WARD, SPELL_SICK, MAGIC, type Morph } from '../sim/spells';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_WARD, SPELL_SICK, SPELL_SWARM, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -77,9 +78,10 @@ const LEAF1 = new THREE.Color(0.25, 0.34, 0.1);
 /** Step 14e: mud bubbling on the Sinking Mire. */
 const MUD0 = new THREE.Color(0.06, 0.055, 0.035);
 const MUD1 = new THREE.Color(0.13, 0.12, 0.08);
-/** Step 15c: the swarm's specks. */
-const SWARM0 = new THREE.Color(0.03, 0.03, 0.025);
-const SWARM1 = new THREE.Color(0.09, 0.08, 0.05);
+/** Stinging Swarm (step 61): the knot gathers round her bead from SWARM_STIR s into the cast; the ribbon leaves it at
+ *  SWARM_THROW (her thrust) and reaches the target as the rules' cloud lands (castTicks). */
+const SWARM_STIR = 0.25;
+const SWARM_THROW = 1.05;
 
 export interface SpellViewDeps {
   world: World;
@@ -148,6 +150,8 @@ export class SpellView {
     this.hunger = new HungerFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up));
     this.fever = new FeverFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.fever.group);
+    this.swarm = new SwarmFx(d.fire, d.ground);
+    this.bolts.group.add(this.swarm.group);
     const sp = d.world.units.spells.spears;
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
   }
@@ -409,6 +413,8 @@ export class SpellView {
   private readonly hungerState = new Map<number, Uint8Array>();
   /** Wasting Fever's look (src/render/feverFx.ts). */
   readonly fever: FeverFx;
+  /** Stinging Swarm's look (src/render/swarmFx.ts). */
+  readonly swarm: SwarmFx;
   /** Rising Path's look (src/render/riseFx.ts). */
   readonly rise: RiseFx;
   /** Rising Path: per path, which of its points have started to move. */
@@ -421,7 +427,6 @@ export class SpellView {
 
   private magicFx(dt: number, tick: number, alpha: number, fireSrc: FireSource[]): void {
     const U = this.d.world.units;
-    const fire = this.d.fire;
     // Bolts: drawn by BoltFx (three weaving bolts, their trails and the landing); from her free hand when seen.
     const now: BoltNow[] = [];
     for (const b of U.bolts) {
@@ -492,19 +497,31 @@ export class SpellView {
     }
     if (this.calling.size > 400) this.calling.clear();
     this.call.update(dt * this.fxRate, orbs, called, fireSrc);
-    // Swarms: a restless haze of tiny dark specks over the spot.
-    for (const sw of U.swarms) {
-      const c = this.dirAt(sw.at, this._m).clone();
-      const up = c.clone().normalize();
-      const r = MAGIC.swarm.radiusCm / 100;
-      const n = Math.min(10, Math.ceil(dt * 120));
-      for (let i = 0; i < n; i++) {
-        const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * r;
-        const t1 = new THREE.Vector3(1, 0, 0).cross(up).normalize();
-        const t2 = up.clone().cross(t1);
-        const at = c.clone().addScaledVector(t1, Math.cos(a) * d).addScaledVector(t2, Math.sin(a) * d).addScaledVector(up, 0.4 + Math.random() * 1.8);
-        fire.puffs(at, 1, 0.3, 0.05, 0.5, SWARM0, SWARM1, 0.1, 0.4);
+    // Stinging Swarm (step 61): the knot round her bead as she whirls, the ribbon to the target from her thrust, the
+    // swarm while the rules have it, and a knot round each head it panicked (near it).
+    {
+      const SW = MAGIC.swarm;
+      const ct = SPELLS[SPELL_SWARM].castTicks;
+      const sKnots: SwarmKnot[] = [], sStreams: SwarmStream[] = [];
+      for (const u of U.list) {
+        if (u.order !== ORDER_CAST || u.spell !== SPELL_SWARM || u.castTick < 0) continue;
+        const s = (tick + alpha - u.castTick) / 10;
+        const bead = this.d.callers.crystalOf(u.id);
+        if (bead && s >= SWARM_STIR && s < SWARM_THROW + 0.15) sKnots.push({ at: bead.clone(), k: Math.min(1, (s - SWARM_STIR) / 0.4) * (s < SWARM_THROW ? 1 : 1 - (s - SWARM_THROW) / 0.15) });
+        if (s >= SWARM_THROW) sStreams.push({ key: u.id * 100000 + u.castTick, from: bead, to: this.dirAt(u.castAt, new THREE.Vector3()), k: Math.min(1, (s - SWARM_THROW) / Math.max(0.1, ct / 10 - SWARM_THROW)) });
       }
+      const sClouds: SwarmCloud[] = U.swarms.map((sw) => ({ id: sw.id, at: this.dirAt(sw.at, new THREE.Vector3()), r: SW.radiusCm / 100, t: (tick + alpha - sw.t0) / 10, left: (sw.until - tick - alpha) / 10 }));
+      if (U.swarms.length) {
+        const kr = ((SW.radiusCm + 900) * SPHERE_UNITS) / (R * 100);
+        const near = (a: readonly number[], b: readonly number[]): boolean => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2 <= kr * kr;
+        for (const u of U.list) {
+          if (u.fearT <= tick || u.state !== ALIVE || u.inside || !U.swarms.some((sw) => near(u.p, sw.at))) continue;
+          const head = this.dirAt(u.p, new THREE.Vector3());
+          head.addScaledVector(head.clone().normalize(), 1.55);
+          sKnots.push({ at: head, k: Math.min(1, (u.fearT - tick) / 20) });
+        }
+      }
+      this.swarm.update(dt * this.fxRate, this.d.camera, sClouds, sKnots, sStreams);
     }
     // Whirlwinds (step 29): drawn by WindFx (the funnel, its cloud, dust ring and debris).
     const tw: WindNow[] = U.winds.map((w) => ({

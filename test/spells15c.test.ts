@@ -62,19 +62,19 @@ describe('step 15c: Spirit Bolt, Stinging Swarm, Whirlwind', () => {
     void MAGIC;
   });
 
-  it('Stinging Swarm stings everyone in it, Kin run from it, and it is gone after 12 s', () => {
+  it('Stinging Swarm never touches her own tribe, and it is gone after 25 s (step 61; the rest: test/swarm61.test.ts)', () => {
     const w = world();
     const { kin, at } = target(w);
     const c = callerOf(w);
     w.issue({ kind: 'cast', id: c.id, spell: SPELL_SWARM, target: at });
     let ran = false, seen = false;
-    run(w, 200, () => {
+    run(w, 280, () => {
       if (w.units.swarms.length) seen = true;
       if (kin.order === ORDER_ACT && kin.act === DO_FLEE) ran = true;
     });
     expect(seen).toBe(true);
-    expect(ran).toBe(true);
-    expect(kin.hp).toBeLessThan(COMBAT.hp[ROLE_KIN]);
+    expect(ran).toBe(false);
+    expect(kin.hp).toBe(COMBAT.hp[ROLE_KIN]);
     expect(w.units.swarms.length).toBe(0);
   });
 

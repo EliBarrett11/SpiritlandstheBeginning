@@ -23,10 +23,11 @@ export const PEOPLE_CLIPS = [
   'spirit-fever', 'cough',
   // Step 60: her Sea's Hunger cast (woman only).
   'spirit-hunger',
+  'spirit-swarm',
 ] as const;
 export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
 /** Clips only the woman's file has (the Spiritcaller is always a woman). */
-export const WOMAN_ONLY_CLIPS: ReadonlySet<string> = new Set(['spirit-boss', 'spirit-strut', 'spirit-ember', 'spirit-call', 'spirit-wind', 'spirit-ward', 'spirit-mountain', 'spirit-quake', 'spirit-level', 'spirit-rise', 'spirit-fever', 'spirit-hunger']);
+export const WOMAN_ONLY_CLIPS: ReadonlySet<string> = new Set(['spirit-boss', 'spirit-strut', 'spirit-ember', 'spirit-call', 'spirit-wind', 'spirit-ward', 'spirit-mountain', 'spirit-quake', 'spirit-level', 'spirit-rise', 'spirit-fever', 'spirit-hunger', 'spirit-swarm']);
 
 /** Step 59: the clips a sick person plays 'cough' in place of (standing idle, a warrior's stand, talking, listening). */
 export function coughsFor(clip: string): boolean {
@@ -227,6 +228,7 @@ export function spiritClip(s: SpiritState, tribe = 0): PeopleClip {
   if (s.act === 'cast-rise') return 'spirit-rise';
   if (s.act === 'cast-fever') return 'spirit-fever';
   if (s.act === 'cast-hunger') return 'spirit-hunger';
+  if (s.act === 'cast-swarm') return 'spirit-swarm';
   if (s.act) return 'point';
   return v2 ? 'spirit-boss' : 'spirit-stand';
 }

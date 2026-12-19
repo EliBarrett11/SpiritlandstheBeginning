@@ -4,6 +4,56 @@ Newest entry at the top.
 
 ---
 
+## Step 61: Stinging Swarm (2026-12-19)
+
+Built to Elliott's rules, which replaced the coordinator's damage design: no damage; it flies around for quite some time; anyone it passes through flees in a random direction for a while, so large groups spread out in all directions; friendlies are never affected.
+
+**Rules (MAGIC.swarm, Units.swarmTick).**
+- A swarm 9 m across (radius 450 cm) flies about for 25 s (250 ticks) at 2.5 m/s, slower than a running person.
+- Every second it heads for the thickest knot of calm enemies (within 4 m of each other) within 15 m of it. People already panicking don't count, so once a crowd scatters it moves on to the next one. With no enemies near, it wanders to seeded spots.
+- It never goes more than 25 m from where it landed (roamCm 2500).
+- Every enemy it passes through who isn't already panicking runs off a random way (their own, seeded) for 6 s (panicTicks 60). They drop work and carried logs, warriors break off fights, Truthsingers stop chanting (the existing panic and flee). So a big crowd spreads out in all directions.
+- No damage. Buildings are untouched. Her own tribe is never touched. An enemy Spiritcaller keeps her head.
+- Cast time 1.6 s (castTicks 16, was 12). It is the 13th live spell, on key J.
+- The computer rival rates it low (it charges it only when little else is worth it) and casts it only to save its Spiritcaller, when 3 or more enemies are within 8 m of her. It may land among its own people, since it can't touch them. When the rival scattered raids and fights with it, the enemy's warriors lived on and Hard stopped crushing Easy in test/match16b. Charging it as highly as before also cost Hard's other spells their share of mana.
+
+**Her cast (people repo tools/spells/swarm.mjs, clip spirit-swarm, 1.6 s).**
+- She lifts the staff high over her head and whirls it round in two quick circles, her free hand cupped up at her shoulder.
+- At 1.15 s she steps into a hard thrust, the staff driven forward at the target, the free hand flung back. Then she settles.
+- Wrists stay at 57 degrees or less. The bead smoulders a dull amber while she whirls and pulses on the thrust.
+
+**Look (src/render/swarmFx.ts, SWARM_LOOK).**
+- Every insect is its own speck moved on the GPU, never smaller than about a pixel and a half so the cloud reads from far off. Wings flicker as they catch the light.
+- As she whirls, a knot of insects gathers round her bead.
+- On the thrust, a dark, writhing ribbon of insects streams from the bead on a low arc to the target.
+- There it bursts into a swarm of 1600 insects that wheel and dart round heads and shoulders, swell and shrink, over a faint murk. It follows the rules' swarm smoothly as it flies, and thins away insect by insect at the end.
+- Each enemy it panics runs off with a little knot of insects round the head while still near it.
+- The old haze of dark puffs is gone.
+
+**Workshop (?spellshop=1&spell=7).** Five targets: enemy followers; enemies 12 m to one side (watch it fly to them); a fight between bands; enemies mixed with yours; an enemy crowd. The report, 25 s in, gives how many ran in a panic and how many of yours panicked (none).
+
+**Checks.**
+- New test/swarm61.test.ts, 2 cases: a crowd of 10 scatters every which way with no damage (its middle stays put while they spread out); it flies to enemies, stays within 25 m and ends after 25 s.
+- spells15c's swarm case now checks that it never touches her own tribe. liveSpells31 has 13 spells.
+- rival15a and match16b pass after the rival tuning.
+- Suite: 519 of 519 pass (wood's 4 ms timing check failed under the full run and passes alone); tick10a/10b/12a fail their 4 ms checks on the cloud box as at earlier commits.
+- No browser run: the software GPU can't play a cast in reasonable time (see step 59). Elliott checks the look and F3 live.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 40 |
+| Tests | 15 |
+| Shots/perf | 0 |
+| Fixing | 40 (the rival duels; Elliott's new rules arrived mid-build) |
+| Total | 105 |
+
+Wasted time: about 15 minutes on the damage-and-creep rules, built while the design waited for Elliott; his rules replaced them.
+
+---
+
 ## Step 60: Sea's Hunger (the Erode spell) with the ghostly preview (2026-12-19)
 
 The coordinator's design, which Elliott approved ("Sounds great"). His ask: if this is Erode, use the spectral preview again so the player can see the result before casting.

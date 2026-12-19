@@ -363,7 +363,7 @@ export class Rival {
     const worth = (s: number): number => {
       switch (s) {
         case SPELL_BOLT: return minutes < 8 ? 60 : 30;
-        case SPELL_SWARM: return minutes < 12 ? 45 : 25;
+        case SPELL_SWARM: return 10; // step 61: no damage now (it scatters); charged only when little else is worth it
         case SPELL_MIRE: return 50 + Math.min(40, foeArmy * 4);
         case SPELL_QUAKE: return minutes >= 6 ? 50 : 10;
         case SPELL_FEVER: return army >= 6 ? 45 + army : 5;
@@ -1164,7 +1164,8 @@ export class Rival {
     const harm = (s: number, rCm: number, min: number, armedOnly = true, bonus = 0): void => {
       if (!have(s)) return;
       const k = knot(s, rCm, armedOnly);
-      if (!k || k.v < min || ownNear(k.at, rCm) > 0) return;
+      // (Step 61: a Stinging Swarm never touches its own tribe, so it may go into a fight.)
+      if (!k || k.v < min || (s !== SPELL_SWARM && ownNear(k.at, rCm) > 0)) return;
       // Step 29: a Whirlwind runs on about 48 m past its target: not if its own people stand on that way.
       if (s === SPELL_WIND) {
         const dx = k.at[0] - c.p[0], dy = k.at[1] - c.p[1], dz = k.at[2] - c.p[2];
@@ -1178,7 +1179,9 @@ export class Rival {
       plans.push({ spell: s, at: k.at, value: k.v * 10 + bonus });
     };
     harm(SPELL_BOLT, MAGIC.bolt.radiusCm, 2, true);
-    harm(SPELL_SWARM, MAGIC.swarm.radiusCm, 4, false);
+    // Step 61: a Stinging Swarm does no damage; it scatters a crowd. Kept to save her when enemies close in on her
+    // (scattering raids at home or fights in the field let the enemy's warriors live on: Hard stopped crushing Easy).
+    if (seen.filter((u) => d2(u.p, c.p) < r2(800)).length >= 3) harm(SPELL_SWARM, MAGIC.swarm.radiusCm, 3, false);
     harm(SPELL_MIRE, LAND.mire.radiusCm, 6, true, 10);
     harm(SPELL_HOWL, LAND.howl.radiusCm, 6, true);
     // Step 59: Wasting Fever never touches its own tribe; best on a crowd (it spreads), Kin included.

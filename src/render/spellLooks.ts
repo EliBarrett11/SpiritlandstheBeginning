@@ -5,7 +5,7 @@
  * Flight, Impact). Graphics only: never read by the rules.
  */
 import * as THREE from 'three/webgpu';
-import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_WARD, SPELL_WIND } from '../sim/spells';
+import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 
 export type LookValues = Record<string, number | string>;
 
@@ -428,7 +428,40 @@ export const HUNGER_LOOK: LookValues = {
 export const SPELL_DRAFTS: Record<number, LookValues> = {};
 
 /** Spell id -> its look table (Spirit Bolt, Sky Spear, Ember Rain; the rest join one at a time). */
-export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK, [SPELL_QUAKE]: QUAKE_LOOK, [SPELL_LEVEL]: LEVEL_LOOK, [SPELL_BRIDGE]: RISE_LOOK, [SPELL_SICK]: FEVER_LOOK, [SPELL_HUNGER]: HUNGER_LOOK };
+/** Stinging Swarm (step 61, to Elliott's rules): she whirls the staff overhead (a knot of insects gathers round the
+ *  bead), then thrusts it: a dark, writhing ribbon of insects streams to the target and bursts into a restless swarm
+ *  that flies about after crowds of her enemies; those it panics run with a little knot of insects round their heads
+ *  (drawn by src/render/swarmFx.ts). */
+export const SWARM_LOOK: LookValues = {
+  // Colours.
+  bugColour: '#0b0a07', // an insect's body
+  glintColour: '#6e6a58', // the flicker of its wings in the light
+  hazeColour: '#16140d', // the faint murk in the cloud
+  hazeColour1: '#2c281b',
+  beadColour: '#c9a640', // her bead while she stirs them up: dull amber
+  // The insects.
+  bugSize: 0.035, // m (never under about a pixel and a half far off)
+  pixelSize: 0.0022, // m per metre of distance, the smallest an insect is drawn
+  // The cloud.
+  cloudBugs: 1600, // insects in a cloud
+  height: 2.4, // m, how high they fly (most low, round heads and shoulders)
+  swirl: 1.1, // rad/s, how fast they wheel round its middle (inner ones faster)
+  dart: 0.45, // m, how far each darts about
+  breathe: 0.18, // the cloud swells and shrinks by this share
+  burst: 0.7, // s, from the ribbon's landing to the full cloud
+  haze: 14, // murky puffs a second
+  follow: 8, // how quickly the drawn swarm catches up with the rules' one (per second)
+  // The knot round her bead as she whirls, and round each head it panics.
+  knotBugs: 48,
+  knotRadius: 0.45, // m
+  // The ribbon from her bead to the target.
+  streamBugs: 700,
+  streamArc: 2.2, // m, how high it rises on the way
+  streamWidth: 0.7, // m, how wide it gets as it nears the target
+  writhe: 0.55, // m, its snake-like weave
+};
+
+export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK, [SPELL_QUAKE]: QUAKE_LOOK, [SPELL_LEVEL]: LEVEL_LOOK, [SPELL_BRIDGE]: RISE_LOOK, [SPELL_SICK]: FEVER_LOOK, [SPELL_HUNGER]: HUNGER_LOOK, [SPELL_SWARM]: SWARM_LOOK };
 
 const colours = new Map<string, THREE.Color>();
 /** A colour value as a (cached) THREE.Color. */

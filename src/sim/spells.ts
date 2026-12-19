@@ -24,7 +24,7 @@ export const SPELL_MOUNTAIN = 3;
 export const SPELL_QUAKE = 4;
 /** Step 14e: a patch of sucking mud; each grid point of it swallows the first one to step on it. */
 export const SPELL_MIRE = 5;
-/** Step 15c: Spirit Bolt (a bolt of spirit fire), Stinging Swarm (insects over a spot 12 s), Whirlwind (travels on 12 s). */
+/** Step 15c: Spirit Bolt (a bolt of spirit fire), Stinging Swarm (insects that fly about 25 s), Whirlwind (travels on 12 s). */
 export const SPELL_BOLT = 6;
 export const SPELL_SWARM = 7;
 export const SPELL_WIND = 8;
@@ -103,8 +103,8 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'A patch of sucking mud about 14 m across, for 3 minutes. Anyone who steps on it is swallowed, and that bit of mud is spent. Friend or foe.' },
   { name: 'Spirit Bolt', cost: 60, max: 4, rangeCm: 2800, castTicks: 2, big: false, page: 2, ready: true, icon: 4, mark: '',
     effect: 'Three bolts of spirit fire leap from her hand, weave round each other and crash down together: a Kin hit square dies, everyone near is thrown (the weak far, the strong a little), buildings are scorched.' },
-  { name: 'Stinging Swarm', cost: 160, max: 3, rangeCm: 2500, castTicks: 12, big: false, page: 3, ready: true, icon: 5, mark: '',
-    effect: 'A cloud of stinging insects over a spot for 12 s: everyone in it is stung, and Kin run from it.' },
+  { name: 'Stinging Swarm', cost: 160, max: 3, rangeCm: 2500, castTicks: 16, big: false, page: 3, ready: true, icon: 5, mark: '',
+    effect: 'A swarm of stinging insects 9 m across flies about for 25 s, darting after crowds of your enemies (never more than 25 m from where it landed). Every enemy it passes through drops what they are doing and runs off in a panic, each a random way, for 6 s: large groups scatter in all directions. No damage; buildings are untouched and your own tribe is never touched.' },
   { name: 'Whirlwind', cost: 320, max: 2, rangeCm: 3000, castTicks: 12, big: true, page: 2, ready: true, icon: 6, mark: '',
     effect: 'A tornado forms at the target and wanders on the way it was cast for 16 s (about 48 m), weakening as it goes: people near it are drawn in, anyone it reaches is lifted and flung 8 to 15 m (a Kin usually dies, a Shieldbearer is badly hurt; deep water drowns, cliffs hurt more), trees are torn out and buildings it passes are wrecked. Friendly fire is on.' },
   { name: 'Wall of Earth', cost: 150, max: 3, rangeCm: 2500, castTicks: 15, big: false, page: 0, ready: true, icon: -1, mark: '▬',
@@ -171,7 +171,11 @@ export const isLandSpell = (s: number): boolean => s !== SPELL_BOLT && s !== SPE
  *  - bolt: flies at speedCm a tick; where it lands everyone within radiusCm takes dmg (less towards the edge: a Kin
  *    hit square dies) and is thrown up to throwCm away, less the stronger they are (throwCm x a Kin's health / theirs);
  *    buildings within reach take buildingDmg.
- *  - swarm: a cloud radiusCm round for `ticks`; every `every` ticks each person in it takes dmg; Kin run from it.
+ *  - swarm (step 61, Elliott's rules): a swarm radiusCm round flies about for `ticks` at speedCm a tick: every
+ *    seekEvery ticks it heads for the thickest knot of her enemies within seekCm (none: a seeded spot to wander to),
+ *    never more than roamCm from where it landed. Every `every` ticks each of her enemies in it that isn't already
+ *    panicking drops what it does and carries and runs a random way (fleeCm on) for panicTicks; warriors break off.
+ *    No damage. An enemy Spiritcaller keeps her head. Her own tribe is never touched.
  *  - wind (step 29): forms at the target for formTicks (nothing happens yet), then travels on (away from her) speedCm a tick for `ticks`, wobbling up to
  *    40 degrees either way of the cast's line (never more than strayCm aside), weakening to fadeTo per mille (its reach
  *    shrinks to about half). People within pullCm are drawn in pullStepCm a tick; anyone within radiusCm is lifted and
@@ -180,7 +184,7 @@ export const isLandSpell = (s: number): boolean => s !== SPELL_BOLT && s !== SPE
  */
 export const MAGIC = {
   bolt: { speedCm: 450, radiusCm: 320, dmg: 66, throwCm: 1000, buildingDmg: 35 },
-  swarm: { radiusCm: 650, ticks: 120, every: 5, dmg: 3 },
+  swarm: { radiusCm: 450, ticks: 250, every: 2, speedCm: 25, seekCm: 1500, seekEvery: 10, knotCm: 400, roamCm: 2500, panicTicks: 60, fleeCm: 500 },
   /** Step 29 (Elliott: it travels a fair way, weakening, generally the way it was cast, never back or far aside). */
   wind: { formTicks: 10, radiusCm: 200, treeCm: 450, pullCm: 650, pullStepCm: 22, ticks: 170, speedCm: 30, fadeTo: 300, turnEvery: 6, strayCm: 900, throwMinCm: 800, throwMaxCm: 1500, flyTicks: 16, landDmgPerM: 7, buildingEvery: 5, buildingReachCm: 300, buildingDmg: 170 },
 } as const;
@@ -1598,4 +1602,4 @@ export class Spells {
  * Step 31: the spells in the live game (the player's Spirit console and the rival's book), in the console's order.
  * The rest stay in the table for the Spell Workshop and the tests, but are not offered in a match.
  */
-export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER];
+export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM];

@@ -1351,7 +1351,8 @@ export class Units {
   /** Bolts in flight: from her staff to the target, landing on tick `arrive`. */
   readonly bolts: { id: number; village: number; caster: number; from: V; to: V; t0: number; arrive: number }[] = [];
   /** Swarms: over `at` until tick `until`. */
-  readonly swarms: { id: number; village: number; at: V; t0: number; until: number }[] = [];
+  /** Swarms: where each is now (`at`, step 61: it creeps after her enemies), where it landed (`o`), and where it is going. */
+  readonly swarms: { id: number; village: number; at: V; o: V; to: V; t0: number; until: number }[] = [];
   /** Whirlwinds: at `p`, moving along `dir` (a tangent, length Q) until tick `until`. */
   readonly winds: Wind[] = [];
   /** Step 30: hits on Spirit Wards (the warded one, where the blow or spell came from, when; spell: a throw it
@@ -1373,7 +1374,7 @@ export class Units {
       const cm = Math.trunc((isqrt(dist2(from, at)) * PLANET_RADIUS_M * 100) / SPHERE_UNITS);
       this.bolts.push({ id, village: u.village, caster: u.id, from, to: at, t0: this.tickNo, arrive: this.tickNo + Math.max(1, Math.trunc(cm / MAGIC.bolt.speedCm)) });
     } else if (u.spell === SPELL_SWARM) {
-      this.swarms.push({ id, village: u.village, at, t0: this.tickNo, until: this.tickNo + MAGIC.swarm.ticks });
+      this.swarms.push({ id, village: u.village, at, o: [at[0], at[1], at[2]], to: [at[0], at[1], at[2]], t0: this.tickNo, until: this.tickNo + MAGIC.swarm.ticks });
     } else if (u.spell === SPELL_WIND) {
       let dir = scaleTo(tangent([at[0] - u.p[0], at[1] - u.p[1], at[2] - u.p[2]], at), Q);
       if (!len(dir)) dir = scaleTo(tangent([u.h[0], u.h[1], u.h[2]], at), Q);
@@ -1428,11 +1429,7 @@ export class Units {
         this.swarms.splice(k--, 1);
         continue;
       }
-      if ((T - s.t0) % MAGIC.swarm.every !== 0) continue;
-      for (const u of this.peopleNear(s.at, unitsFromCm(MAGIC.swarm.radiusCm))) {
-        if (!this.isCasterOf(u, s.village)) this.hurtUnit(u, MAGIC.swarm.dmg, null, s.at);
-        if (u.state === ALIVE && u.type === KIN && u.role === ROLE_KIN && !(u.order === ORDER_ACT && u.act === DO_FLEE) && u.order !== ORDER_ATTACK) this.flee(u, s.at);
-      }
+      this.swarmTick(s, T);
     }
     for (let k = 0; k < this.winds.length; k++) {
       const w = this.winds[k];
@@ -2173,6 +2170,62 @@ export class Units {
       this.flee(u, u.fearFrom);
     }
     return true;
+  }
+
+  /** Step 61 (Elliott): a Stinging Swarm flies about after crowds of her enemies (never far from where it landed);
+   * every enemy it passes through runs off a random way in a panic for a while. No damage; never her own tribe. */
+  private swarmTick(s: { id: number; village: number; at: V; o: V; to: V; t0: number }, T: number): void {
+    const M = MAGIC.swarm;
+    const foe = (u: Unit): boolean => u.village !== s.village && !u.phantomT;
+    const roam = unitsFromCm(M.roamCm);
+    if ((T - s.t0) % M.seekEvery === 0) {
+      // The enemy with the most calm enemies round it within seekCm (nearer first on a tie; the panicking don't count,
+      // so it goes on to the next crowd); none: a seeded spot within roamCm of where it landed.
+      const near = this.peopleNear(s.at, unitsFromCm(M.seekCm)).filter((u) => foe(u) && u.state === ALIVE && u.fearT <= T && !u.inside && dist2(u.p, s.o) <= roam * roam);
+      const kr = unitsFromCm(M.knotCm);
+      let best: Unit | null = null, bn = -1, bd = 0;
+      for (const u of near) {
+        let n = 0;
+        for (const w of near) if (dist2(w.p, u.p) <= kr * kr) n++;
+        const d = dist2(u.p, s.at);
+        if (n > bn || (n === bn && d < bd)) {
+          bn = n;
+          bd = d;
+          best = u;
+        }
+      }
+      if (best) s.to = [best.p[0], best.p[1], best.p[2]];
+      else if (dist2(s.to, s.at) <= unitsFromCm(M.speedCm * 2) ** 2 || (T - s.t0) % (M.seekEvery * 4) === 0) {
+        const h = Spells.hash(T, s.id);
+        const r = [((h & 0x3ff) - 512) * 64, (((h >>> 10) & 0x3ff) - 512) * 64, (((h >>> 20) & 0x3ff) - 512) * 64];
+        const d = scaleTo(tangent(r, s.o), Math.trunc((roam * (40 + ((h >>> 5) % 60))) / 100));
+        if (len(d)) s.to = onSphere([s.o[0] + d[0], s.o[1] + d[1], s.o[2] + d[2]]);
+      }
+    }
+    // Fly toward it, held within roamCm of where it landed.
+    const step = unitsFromCm(M.speedCm);
+    const d = [s.to[0] - s.at[0], s.to[1] - s.at[1], s.to[2] - s.at[2]];
+    const dl = isqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (dl > step) {
+      const mv = scaleTo(tangent(d, s.at), step);
+      const next = onSphere([s.at[0] + mv[0], s.at[1] + mv[1], s.at[2] + mv[2]]);
+      if (dist2(next, s.o) <= roam * roam) s.at = next;
+    }
+    if ((T - s.t0) % M.every !== 0) return;
+    const fr = unitsFromCm(M.fleeCm);
+    for (const u of this.peopleNear(s.at, unitsFromCm(M.radiusCm))) {
+      if (!foe(u) || u.state !== ALIVE || u.type === CALLER || u.fearT > T) continue;
+      // Panic: runs a random way (its own, seeded) for panicTicks (no passing it on).
+      const h = Spells.hash(T * 7 + u.id, s.id);
+      const r = [((h & 0x3ff) - 512) * 64, (((h >>> 10) & 0x3ff) - 512) * 64, (((h >>> 20) & 0x3ff) - 512) * 64];
+      let away = scaleTo(tangent(r, u.p), fr);
+      if (!len(away)) away = scaleTo(tangent([u.h[0], u.h[1], u.h[2]], u.p), fr);
+      u.fearT = T + M.panicTicks;
+      u.fearPass = 0;
+      u.fearFrom[0] = u.p[0] - away[0]; u.fearFrom[1] = u.p[1] - away[1]; u.fearFrom[2] = u.p[2] - away[2];
+      this.stopAct(u);
+      u.order = ORDER_NONE;
+    }
   }
 
   /** Spell book batch 4: the mind spells land. */
@@ -8690,7 +8743,7 @@ export class Units {
     for (const n of this.callerDeaths) mix(n);
     for (const o of this.openLand) mix(o ? 1 : 0);
     mix(this.bolts.length); for (const b of this.bolts) { mix(b.id); mix(b.arrive); mix(b.to[0]); }
-    mix(this.swarms.length); for (const sw of this.swarms) { mix(sw.id); mix(sw.until); mix(sw.at[0]); }
+    mix(this.swarms.length); for (const sw of this.swarms) { mix(sw.id); mix(sw.until); mix(sw.at[0]); mix(sw.at[1]); mix(sw.at[2]); mix(sw.to[0]); }
     mix(this.winds.length); for (const wd of this.winds) { mix(wd.id); mix(wd.until); mix(wd.p[0]); mix(wd.p[1]); mix(wd.p[2]); mix(wd.ang); mix(wd.base[0]); }
     mix(this.magicId);
     this.spells.checksum(mix);
