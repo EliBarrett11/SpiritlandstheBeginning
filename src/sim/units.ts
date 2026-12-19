@@ -7878,7 +7878,10 @@ export class Units {
       // The shield takes half off a fireball from the front.
       if (t.role === ROLE_SHIELD && dot([ball.from[0] - t.p[0], ball.from[1] - t.p[1], ball.from[2] - t.p[2]], t.h) > 0) dmg = Math.trunc((dmg * (100 - (this.combat2 ? COMBAT2.shieldPct : COMBAT.shieldPct))) / 100);
       this.hurtUnit(t, dmg, owner && owner.state === ALIVE ? owner : null, ball.from, true);
-      if ((t.state === ALIVE || t.state === DOWN) && ball.pct > 0) {
+      // Step 49 (Elliott): a Shieldbearer stands firm under fireballs; only one nearly dead (hp at or under
+      // COMBAT.reelPct of full) is knocked back.
+      const firm = t.role === ROLE_SHIELD && t.hp * 100 > this.hpMax(t) * COMBAT.reelPct;
+      if ((t.state === ALIVE || t.state === DOWN) && ball.pct > 0 && !firm) {
         const kn = unitsFromCm(COMBAT.knockCm[0]) + Math.trunc(((unitsFromCm(COMBAT.knockCm[1]) - unitsFromCm(COMBAT.knockCm[0])) * (sR - d)) / sR);
         this.knock(t, d < unitsFromCm(10) ? ball.from : c, kn, true);
       }

@@ -2,12 +2,11 @@
  * Step 11a: the fight's fire. Fireballs in flight come from the rules (`Units.balls`: thrower, from, to, the tick each
  * leaves the hand and lands); where they landed (`Units.impacts`) shows a blast, then a small ground fire for 5 s.
  *
- * The look is the one Elliott approved on the test page (realistic fire, a fireball with trailing fire): ragged,
- * noise-driven flame puffs, alpha blended so they keep their orange (an additive glow only in the hot core), with a
- * trail of puffs behind each ball that cools from yellow-white to deep red and then to smoke. Everything is in one
- * instanced mesh of camera-facing quads (one draw), each instance carrying its heat, opacity and a noise seed in its
- * colour; the impacts use the 7e particle fire (FireFx: burst, blaze). Fireballs light their surroundings through the
- * shared fire light list.
+ * Step 49 look (BALL_LOOK): a small white-hot core with a soft additive glow, wrapped in a few ragged noise flame puffs
+ * (alpha blended so they keep their orange), a camera-facing fire ribbon behind that tapers and cools to deep red,
+ * embers shed along the way and a thin smoke wisp; the ball flies a low arc. Two instanced meshes of camera-facing
+ * quads (flame, glow) and one ribbon: three draws. The impacts flash, then use the 7e particle fire (FireFx: burst,
+ * blaze). Fireballs light their surroundings through the shared fire light list.
  */
 import * as THREE from 'three/webgpu';
 import { farBoost } from './farFx';
@@ -15,17 +14,58 @@ import * as tsl from 'three/tsl';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
 import type { FireSource } from './fireLight';
+import { Ribbon } from './quakeFx';
 import type { Ball, Impact } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const { float, vec3, uv, smoothstep, mix, length, clamp, instanceColor, mx_fractal_noise_float, time } = tsl as any;
 
-/** Puffs behind a ball (the trail), and the most quads drawn. */
-const TRAIL = 22;
-const MAX = 1400;
-/** Seconds between trail puffs. */
-const STEP = 0.012;
+/** Soft additive glow: colour (HDR) from the instance colour, a radial falloff with a hot spike in the middle. */
+function glowMaterial(): THREE.MeshBasicNodeMaterial {
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const r = length(uv().sub(0.5).mul(2));
+  const fall = clamp(float(1).sub(r), 0, 1);
+  m.colorNode = instanceColor.mul(fall.mul(fall).mul(0.6).add(fall.pow(8).mul(1.4)));
+  m.name = 'combat-fire-glow';
+  return m;
+}
+
+/** The most quads drawn in each of the two instanced meshes. */
+const MAX = 2400;
+
+/** Step 49 (Elliott: fireballs too large, unrealistic and basic; bring them to the spells' quality). A small,
+ *  white-hot core in a tight flickering flame, a tapering ribbon of fire behind it, embers shed as it goes and a thin
+ *  wisp of smoke, flying a low arc; the landing flashes and leaves a short, small fire. */
+export const BALL_LOOK = {
+  /** Arc: the peak over the straight line (m) per m flown, at most. */
+  arcPerM: 0.05,
+  arcMax: 1.3,
+  /** The white core and the glow round it (m), and the flame puffs wrapped round the core. */
+  core: 0.12,
+  halo: 0.6,
+  haloA: 0.32,
+  puffs: 5,
+  puffSize: [0.13, 0.22] as const,
+  /** The fire ribbon behind (m long, widest m), in segments. */
+  trailM: 1.5,
+  trailW: 0.17,
+  trailSeg: 12,
+  /** Smoke wisps after the ribbon (from trailM to smokeM back). */
+  smokeN: 7,
+  smokeM: 3.4,
+  /** Embers shed behind (count, size m, how far they stray m). */
+  embers: 9,
+  emberSize: 0.035,
+  emberStray: 0.35,
+  /** The landing: a flash (m, s) and the small ground fire after (s, size). */
+  flash: 1.5,
+  flashS: 0.18,
+  groundFireS: 3,
+  groundFireSize: 0.4,
+  /** Light from a ball in flight. */
+  light: { r: 11, g: 4.6, b: 1.2, range: 7 },
+};
 
 /** The flame material: heat 0..1 in instance colour r, opacity in g, seed in b. */
 function flameMaterial(): THREE.MeshBasicNodeMaterial {
@@ -53,34 +93,54 @@ function flameMaterial(): THREE.MeshBasicNodeMaterial {
   return m;
 }
 
-interface Shown {
-  head: THREE.Vector3;
-  /** Where it has been (the trail): newest first, one every STEP s of flight. */
-  path: THREE.Vector3[];
+interface Flash {
+  at: THREE.Vector3;
+  t: number;
+}
+
+/** A small seeded random in [0, 1) (render only: the same ember offsets every frame for one ball). */
+function hash(n: number): number {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
 }
 
 export class CombatFx {
-  readonly mesh: THREE.InstancedMesh;
+  /** Everything (scene.add this). */
+  readonly mesh = new THREE.Group();
+  private readonly flame: THREE.InstancedMesh;
+  private readonly glow: THREE.InstancedMesh;
+  private readonly ribbon = new Ribbon(true, 'combat-fire-trail');
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
   private readonly s = new THREE.Vector3();
   private readonly c = new THREE.Color();
-  private readonly shown = new Map<number, Shown>();
+  private readonly v1 = new THREE.Vector3();
+  private readonly v2 = new THREE.Vector3();
+  private readonly toCam = new THREE.Vector3();
+  private readonly flashes: Flash[] = [];
   private lastImpact = -1;
+  private clock = 0;
   /** Balls in flight drawn this frame (for the light list and the tools). */
   readonly lit: THREE.Vector3[] = [];
   /** Ms spent last update. */
   ms = 0;
 
   constructor(private readonly fire: FireFx, private readonly ground: (x: number, y: number, z: number) => number) {
-    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), flameMaterial(), MAX);
-    this.mesh.frustumCulled = false;
+    const mk = (mat: THREE.MeshBasicNodeMaterial, name: string, order: number): THREE.InstancedMesh => {
+      const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, MAX);
+      im.frustumCulled = false;
+      im.name = name;
+      // Never zero instances (the pipeline would be built when the first one appears: a hitch).
+      im.count = 1;
+      im.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0));
+      im.setColorAt(0, new THREE.Color(0, 0, 0));
+      im.renderOrder = order;
+      return im;
+    };
+    this.flame = mk(flameMaterial(), 'combat-fire', 5);
+    this.glow = mk(glowMaterial(), 'combat-fire-glow', 6);
+    this.mesh.add(this.flame, this.glow, this.ribbon.mesh);
     this.mesh.name = 'combat-fire';
-    // Never zero instances (the pipeline would be built when the first one appears: a hitch).
-    this.mesh.count = 1;
-    this.mesh.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0));
-    this.mesh.setColorAt(0, new THREE.Color(0, 0, 0));
-    this.mesh.renderOrder = 5;
   }
 
   /** A sphere position (rules) at a height above the drawn ground (m). */
@@ -89,83 +149,146 @@ export class CombatFx {
     return out.multiplyScalar(R + this.ground(out.x, out.y, out.z) + up);
   }
 
-  /** Where a ball is at rules time T (ticks, with the fraction): out of the palm, straight at the target. */
-  private ballPos(b: Ball, T: number, out: THREE.Vector3): THREE.Vector3 | null {
-    if (T < b.t0) return null;
-    const k = Math.min(1, (T - b.t0) / Math.max(1, b.at - b.t0));
-    const a = this.at(b.from, 1.3, new THREE.Vector3());
-    const z = this.at(b.to, 0.9, new THREE.Vector3());
-    // Out of the palm: forward of the body, to its side.
-    const fwd = z.clone().sub(a);
-    const up = a.clone().normalize();
+  /** Where a ball is at flight fraction k (0 in the palm, 1 landed): out of the palm on a low arc to the target. */
+  private ballAt(b: Ball, k: number, out: THREE.Vector3): THREE.Vector3 {
+    const a = this.at(b.from, 1.3, this.v1);
+    const z = this.at(b.to, 0.9, this.v2);
+    const up = this.s.copy(a).normalize();
+    const fwd = out.copy(z).sub(a);
+    const dist = fwd.length();
     fwd.addScaledVector(up, -fwd.dot(up)).normalize();
+    // Out of the palm: forward of the body, to its side.
     const side = new THREE.Vector3().crossVectors(up, fwd).multiplyScalar(0.17 * b.side);
     a.addScaledVector(fwd, 0.75).add(side);
-    return out.copy(a).lerp(z, k);
+    const peak = Math.min(BALL_LOOK.arcMax, dist * BALL_LOOK.arcPerM);
+    return out.copy(a).lerp(z, k).addScaledVector(up, 4 * peak * k * (1 - k));
   }
 
   update(balls: readonly Ball[], impacts: readonly Impact[], tick: number, alpha: number, camera: THREE.Camera, dt: number): void {
     const t0 = performance.now();
+    const L = BALL_LOOK;
     const T = tick + alpha;
+    this.clock += dt;
     this.q.copy(camera.quaternion);
-    let n = 1;
-    const put = (x: THREE.Vector3, size: number, heat: number, a: number, seed: number): void => {
-      if (n >= MAX) return;
-      const sz = size * farBoost(camera.position, x); // step 17e
+    const cam = camera.position;
+    let nf = 1, ng = 1;
+    const putF = (x: THREE.Vector3, size: number, heat: number, a: number, seed: number): void => {
+      if (nf >= MAX) return;
+      const sz = size * farBoost(cam, x); // step 17e
       this.m.compose(x, this.q, this.s.set(sz, sz, sz));
-      this.mesh.setMatrixAt(n, this.m);
+      this.flame.setMatrixAt(nf, this.m);
       this.c.setRGB(heat, a, seed);
-      this.mesh.setColorAt(n, this.c);
-      n++;
+      this.flame.setColorAt(nf, this.c);
+      nf++;
     };
+    const putG = (x: THREE.Vector3, size: number, r: number, g: number, b: number): void => {
+      if (ng >= MAX) return;
+      const sz = size * farBoost(cam, x);
+      this.m.compose(x, this.q, this.s.set(sz, sz, sz));
+      this.glow.setMatrixAt(ng, this.m);
+      this.c.setRGB(r, g, b);
+      this.glow.setColorAt(ng, this.c);
+      ng++;
+    };
+    this.ribbon.n = 0;
     this.lit.length = 0;
-    const live = new Set<number>();
+    const hot = new THREE.Color(1, 0.82, 0.45), mid = new THREE.Color(1, 0.42, 0.08), cool = new THREE.Color(0.55, 0.1, 0.02);
+    const col = new THREE.Color();
+    const a = new THREE.Vector3(), b2 = new THREE.Vector3(), p = new THREE.Vector3();
     for (const b of balls) {
-      const head = this.ballPos(b, T, new THREE.Vector3());
-      if (!head) continue;
-      live.add(b.id);
-      let s = this.shown.get(b.id);
-      if (!s) {
-        s = { head: head.clone(), path: [] };
-        this.shown.set(b.id, s);
-      }
-      // The trail: the ball's own past places (one every STEP s of flight), so it streams behind it.
-      const back = Math.min(TRAIL, Math.floor(((T - b.t0) * 0.1) / STEP));
+      if (T < b.t0) continue;
+      const span = Math.max(1, b.at - b.t0);
+      const k = Math.min(1, (T - b.t0) / span);
+      const head = this.ballAt(b, k, new THREE.Vector3());
+      // Metres flown per unit of k (for trail lengths in metres).
+      const flown = Math.max(1, this.ballAt(b, 0, a).distanceTo(this.ballAt(b, 1, b2)));
       const seedB = (b.id * 0.6180339) % 1;
-      for (let k = back; k >= 1; k--) {
-        const pk = this.ballPos(b, T - (k * STEP) / 0.1, this.s);
-        if (!pk) continue;
-        const f = k / TRAIL;
-        const heat = 0.95 - 0.9 * f;
-        const a = Math.pow(1 - f, 1.2) * 0.9;
-        // Drifting up and spreading as it cools.
-        pk.addScaledVector(pk.clone().normalize(), 0.25 * f * f);
-        put(pk.clone(), 0.32 + 0.5 * f, heat, a, (seedB + k * 0.137) % 1);
+      const up = a.copy(head).normalize();
+      this.toCam.copy(cam).sub(head).normalize();
+      // The fire ribbon: widest just behind the core, tapering and cooling to deep red.
+      const kTrail = Math.min(k, L.trailM / flown);
+      let prev = this.ballAt(b, k, b2).clone();
+      for (let i = 1; i <= L.trailSeg; i++) {
+        const f = i / L.trailSeg;
+        const kk = k - kTrail * f;
+        if (kk < 0) break;
+        const cur = this.ballAt(b, kk, p).clone();
+        // A little flicker side to side, more further back.
+        cur.addScaledVector(up, Math.sin(this.clock * 31 + i * 1.7 + seedB * 9) * 0.03 * f);
+        const w = L.trailW * (1 - f) * (0.85 + 0.15 * Math.sin(this.clock * 40 + i));
+        if (f < 0.35) col.copy(hot).lerp(mid, f / 0.35);
+        else col.copy(mid).lerp(cool, (f - 0.35) / 0.65);
+        this.ribbon.quad(prev, cur, this.toCam, w, col, 2.6 * (1 - f * 0.7), 1);
+        prev = cur;
       }
-      put(head, 0.62, 1, 1, seedB);
-      put(head, 0.38, 1, 1, (seedB + 0.5) % 1);
+      // Smoke: a thin wisp after the fire, rising and spreading as it fades.
+      for (let i = 0; i < L.smokeN; i++) {
+        const mBack = L.trailM * 0.7 + ((L.smokeM - L.trailM * 0.7) * i) / L.smokeN;
+        const kk = k - mBack / flown;
+        if (kk < 0) break;
+        const f = i / L.smokeN;
+        const sp = this.ballAt(b, kk, p).addScaledVector(up, 0.12 * f + 0.05);
+        putF(sp, 0.12 + 0.3 * f, 0.0, 0.3 * (1 - f), (seedB + i * 0.21) % 1);
+      }
+      // Embers shed along the way: they stray out and fall behind the ball.
+      for (let i = 0; i < L.embers; i++) {
+        const h1 = hash(b.id * 17 + i), h2 = hash(b.id * 31 + i * 7), h3 = hash(b.id * 13 + i * 3);
+        const mBack = 0.2 + h1 * (L.trailM + 0.6);
+        const kk = k - mBack / flown;
+        if (kk < 0) continue;
+        const f = mBack / (L.trailM + 0.8);
+        const ep = this.ballAt(b, kk, p).clone();
+        ep.addScaledVector(up, (h2 - 0.5) * L.emberStray * f - 0.25 * f * f);
+        ep.addScaledVector(this.v1.crossVectors(up, this.toCam).normalize(), (h3 - 0.5) * L.emberStray * f * 1.4);
+        const e = (1 - f) * (0.6 + 0.4 * Math.sin(this.clock * 25 + i * 3));
+        putG(ep, L.emberSize * (1 - 0.5 * f), 6 * e, 2.4 * e, 0.4 * e);
+      }
+      // The flame wrapped round the core: a few small ragged puffs that dance, slightly behind.
+      for (let i = 0; i < L.puffs; i++) {
+        const j = new THREE.Vector3(Math.sin(this.clock * 23 + i * 2.1 + seedB * 7), Math.sin(this.clock * 19 + i * 1.3), Math.cos(this.clock * 21 + i * 2.7)).multiplyScalar(0.045);
+        const kk = Math.max(0, k - (0.06 * i) / flown);
+        const pp = this.ballAt(b, kk, p).clone().add(j);
+        const sz = L.puffSize[0] + (L.puffSize[1] - L.puffSize[0]) * hash(b.id * 7 + i + Math.floor(this.clock * 12));
+        putF(pp, sz, 0.97 - i * 0.04, 0.95, (seedB + i * 0.37) % 1);
+      }
+      // The white-hot core and the glow round it.
+      putG(head, L.halo, 1.4 * L.haloA * 3, 0.55 * L.haloA * 3, 0.12 * L.haloA * 3);
+      putG(head, L.core, 9, 7.5, 4.5);
       this.lit.push(head);
-      s.head.copy(head);
     }
-    for (const id of this.shown.keys()) if (!live.has(id)) this.shown.delete(id);
-    // New impacts: the blast (flames, sparks, smoke) and a small ground fire for 5 s.
+    // New impacts: a quick flash, the blast (flames, sparks, smoke) and a short, small ground fire.
     for (const im of impacts) {
       if (im.at <= this.lastImpact) continue;
-      const p = this.at(im.p, 0.15, new THREE.Vector3());
-      this.fire.burst(p.clone());
-      this.fire.blaze(this.at(im.p, 0, new THREE.Vector3()), 5, 0.55);
+      const at = this.at(im.p, 0.15, new THREE.Vector3());
+      this.fire.burst(at.clone());
+      this.fire.blaze(this.at(im.p, 0, new THREE.Vector3()), L.groundFireS, L.groundFireSize);
+      this.flashes.push({ at: this.at(im.p, 0.4, new THREE.Vector3()), t: this.clock });
     }
     if (impacts.length) this.lastImpact = Math.max(this.lastImpact, impacts[impacts.length - 1].at);
-    this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
-    void dt;
+    for (let i = this.flashes.length - 1; i >= 0; i--) {
+      const fl = this.flashes[i];
+      const age = (this.clock - fl.t) / L.flashS;
+      if (age >= 1) {
+        this.flashes.splice(i, 1);
+        continue;
+      }
+      const e = (1 - age) * (1 - age);
+      putG(fl.at, L.flash * (0.6 + 0.4 * age), 5 * e, 2.6 * e, 0.8 * e);
+    }
+    this.ribbon.finish();
+    this.flame.count = nf;
+    this.glow.count = ng;
+    for (const im of [this.flame, this.glow]) {
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    }
     this.ms = performance.now() - t0;
   }
 
   /** The fireballs light their surroundings (the shared fire light list). */
   lights(out: FireSource[]): void {
     let k = 0;
-    for (const x of this.lit) out.push({ x: x.x, y: x.y, z: x.z, r: 16, g: 6.5, b: 1.6, range: 10, flicker: 0.25, seed: 50 + k++ * 1.3 });
+    const L = BALL_LOOK.light;
+    for (const x of this.lit) out.push({ x: x.x, y: x.y, z: x.z, r: L.r, g: L.g, b: L.b, range: L.range, flicker: 0.25, seed: 50 + k++ * 1.3 });
   }
 }

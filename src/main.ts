@@ -22,6 +22,7 @@ import { scaleShadowBias, setupSunShadows, useAtmosphere } from './render/lighti
 import { FireLights, FireShadow, type FireSource } from './render/fireLight';
 import { TorchPostView } from './render/torchPosts';
 import { CombatFx } from './render/combatFx';
+import { DizzyFx } from './render/dizzyFx';
 import { CombatOverlay } from './ui/combatOverlay';
 import { MapMarkers } from './ui/mapMarkers';
 import { AlertFeed } from './ui/alerts';
@@ -413,6 +414,10 @@ async function boot(): Promise<void> {
   budget.register('Health bars', 0.3);
   const combatFx = new CombatFx(kin.fire, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(combatFx.mesh);
+  // Step 49 (Elliott): dizzy stars over the nearly dead.
+  const dizzyFx = new DizzyFx();
+  scene.add(dizzyFx.mesh);
+  budget.register('Dizzy stars', 0.1);
   {
     // Fireflies: by trees on low ground with water within a few metres (the shore, lakes), spread out, nearest the
     // villages first.
@@ -2278,6 +2283,8 @@ async function boot(): Promise<void> {
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
       combatFx.update(world.units.balls, world.units.impacts, world.tick, alpha, cam.camera, unitDt);
       budget.report('Fight fire', combatFx.ms);
+      dizzyFx.update(world.units.list, (u) => world.units.hpMax(u), (id, out) => kin.headOf(id, out) ?? callers.headOf(id, out), cam.camera, now / 1000);
+      budget.report('Dizzy stars', dizzyFx.ms);
       budget.report('spiritcaller-people', callers.peopleMs);
       kin.computePoses(renderer);
       budget.report('people-crowd', kin.newMs.crowd);

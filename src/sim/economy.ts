@@ -256,6 +256,9 @@ export const COMBAT = {
   fireTicks: 22,
   fireLeave: 5,
   fireCmPerTick: 170,
+  /** Step 49 (Elliott): at or under this per cent of full health a unit is nearly dead: fireballs knock a Shieldbearer
+   *  back only then, and dizzy stars circle its head. */
+  reelPct: 20,
   fireRangeCm: 1800,
   ballDmg: 20,
   ballSplash: 6,

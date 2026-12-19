@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 49: combat feedback: Shieldbearers stand firm, dizzy stars, new fireballs (2026-12-19)
+
+Elliott's feedback on the combat clip.
+
+**Rules (src/sim/units.ts landBall, COMBAT.reelPct 20).** A fireball still hurts a Shieldbearer, but it no longer knocks it back unless the hit leaves it at 20% of its health or less. Everyone else (Kin, Emberthrowers, Truthsingers, Shades) is still knocked back as before. This applies to both rule sets (old and arena COMBAT2).
+
+**Dizzy stars (src/render/dizzyFx.ts, DIZZY_LOOK).** Any unit at 20% health or less has three small golden stars circling just over its head. They ride a tilted, bobbing ring and twinkle, and the stars behind the head are dimmer. It is one instanced draw, shown within 140 m of the camera. Budget part: 'Dizzy stars' 0.1 ms.
+
+**Fireballs (src/render/combatFx.ts, BALL_LOOK).** Rebuilt to spell quality:
+- The ball: about 0.25 m across (was about 0.6 m, with puffs up to 0.8 m). It has a 0.12 m white-hot core, a soft additive glow, and five small ragged flame puffs dancing round the core.
+- Behind it: a 1.5 m camera-facing fire ribbon that tapers and cools from yellow-white to deep red, 9 embers shed and falling behind, and a thin smoke wisp out to 3.4 m.
+- It flies a low arc (5 cm per metre, at most 1.3 m).
+- On landing: a 0.18 s flash, the old particle burst, and a shorter, smaller ground fire (3 s at 0.4, was 5 s at 0.55).
+- Its light is dimmer and shorter (range 7 m, was 10).
+- Draws: 3 (flame quads, glow quads, ribbon).
+
+**Tests.** New test/combat49.test.ts: a healthy Shieldbearer under fire is hit but never knocked back, one at 19% is knocked back, and Kin are still knocked back. combat11a, arena25 and sim-purity pass. Full npm test: 78 files, 484 tests pass (the cloud timing tests needed retries, as before).
+
+**Clip.** Recorded again from the Combat Arena (Mixed 4+3 v 4+3, proposed rules) at 960 x 540 on the software GPU: /mnt/project-files/clips/combat-arena-v49.mp4.
+
+| Time (min) | Reading/planning | Coding | Tests | Clip | Fixing | Total |
+|---|---|---|---|---|---|---|
+| | 5 | 15 | 3 | 15 | 2 | 40 |
+
+Wasted time: none to speak of (the software GPU draws a frame in about 4 s, so the clip is slow).
+
+---
+
 ## Step 48: Rising Path (the land bridge) in the Spell Workshop, and live (2026-12-18)
 
 Built to the coordinator's design with Elliott's changes: it reaches far enough to join nearby islands, is about 4 people wide, and forms a smooth ramp up or down from her to the target. There is no drag start point: the path runs from where she stands.
