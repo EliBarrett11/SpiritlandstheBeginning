@@ -2257,6 +2257,10 @@ async function boot(): Promise<void> {
         if (u.vessel) {
           const st = vesselView.seat(u.vessel, u.vSeat);
           if (st) callers.perched.set(u.id, { dir: st.dir, groundM: st.groundM });
+        } else if (u.onTower) {
+          // Step 54: up on a Watch Tower's platform.
+          const b = world.buildings.byId(u.tower);
+          if (b) callers.perched.set(u.id, { dir: new THREE.Vector3(...hutFrame(b).dir).normalize(), groundM: b.levelCm / 100 + TW.deck });
         }
       budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, unitDt));
       kin.reservedLights = callers.nearLights;

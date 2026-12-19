@@ -196,6 +196,8 @@ export const MANA = {
 
 /** The land spells' shapes (cm) and times (ticks). */
 export const LAND = {
+  /** Step 54 (Elliott): from a Watch Tower (and step 55: a balloon) her spells reach half as far again (%). */
+  perchRangePct: 150,
   /** Step 48, Rising Path (Elliott: reach far enough to join nearby islands, about 4 people wide, a smooth ramp up or
    * down from her to the target): a straight ramp between the ground at her feet and at the target (never below minCm
    * where it crosses water), its top halfWidthCm each side of the line; the sides bank up or down to the land over

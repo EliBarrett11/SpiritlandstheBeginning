@@ -172,6 +172,8 @@ export const BUILD = {
  * 10 Hz ticks, lengths in cm. Arrays by warrior (Shieldbearer, Emberthrower, Truthsinger, Shade: ROLE_* 1-4).
  */
 export const WAR = {
+  /** Step 54: a Watch Tower's platform height (cm; the view's TW.deck), the drop for someone knocked off it. */
+  towerDeckCm: 460,
   /** Training time inside the lodge: 12 s, 16 s, 16 s, 14 s. */
   trainTicks: [120, 160, 160, 140] as const,
   /**
@@ -302,6 +304,9 @@ export const COMBAT = {
   /** Falls: a drop of over fallCm (a cliff) does fallPerM health per metre fallen. */
   fallCm: 400,
   fallPerM: 10,
+  /** Step 54 (Elliott): fireballs a Watch Tower soaks before the one on it is hurt (each climb up), and how far a melee enemy pulls them out at its door (cm). */
+  towerSoak: 3,
+  pullOutCm: 150,
   /** The Spiritcaller comes back at her Spirit Circle this long after her first death (while it stands); step 16b:
    *  each later death doubles it (callerBack x 2^deaths), up to callerBackMax (20 s, 40 s, 80 s ... 10 min 40 s). */
   callerBack: 200,

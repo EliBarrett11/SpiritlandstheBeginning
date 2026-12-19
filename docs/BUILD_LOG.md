@@ -4,6 +4,35 @@ Newest entry at the top.
 
 ---
 
+## Step 54: the Spiritcaller in a Watch Tower (2026-12-19)
+
+Elliott: she climbs in and her spell range goes up 50%; warriors can't hit her there, but an enemy can enter the tower and pull her out; the tower soaks a few fireballs before the one inside is hurt; a fireball push can knock them out.
+
+**Rules (src/sim/units.ts, COMBAT.towerSoak 3, COMBAT.pullOutCm 150, WAR.towerDeckCm 460, LAND.perchRangePct 150).**
+- Right-click your finished Watch Tower with her selected: she walks to its door and climbs up (postTower takes a Spiritcaller of the tower's village first; a warrior already up comes down to guard its foot). Warriors in the same selection guard the foot.
+- Up there she stays: she does not run off to fight; casting keeps her up and she is back on guard after it. Any other order brings her down.
+- Spells from the tower reach 150% (Units.spellRangeCm). Out of that reach the cast is refused (as from a balloon) rather than her climbing down.
+- No blow reaches anyone on a tower: a melee enemy who reaches the door pulls them out instead (off the tower, knocked 1.5 m), and the fight goes on.
+- Fireballs: the tower soaks the first 3 at the one on it (Unit.towerSoak, refilled each climb up). After that they are hurt as normal, and a fireball's push knocks them off the platform: a 4.6 m fall with its usual fall damage. Any other knock (spells too) also knocks them off.
+- The warrior on a tower gets the same protection (pull-out, soak, knocked off).
+
+**View.** She stands on the platform (callers.perched, main.ts). Build bar tooltip updated.
+
+**Tests.** New test/tower54.test.ts (climbs and stays; range 150%; casts at 130% of normal range and stays up; 3 fireballs soaked then hurt and knocked off; a Shieldbearer at the door pulls her out without hurting her up there). Suite: 82 files pass (rules-speed timings as before on this cloud box).
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 25 |
+| Tests | 10 |
+| Shots/perf | 0 |
+| Fixing | 2 |
+| Total | 52 |
+
+---
+
 ## Step 53: only Kin chop and build (checked), and Emberthrowers stand and turn to throw from balloons and canoes (2026-12-19)
 
 **Only Kin chop and build (Elliott: "only Kin can chop and build, not other units").**

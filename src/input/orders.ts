@@ -502,11 +502,13 @@ export class OrderInput {
       }
     }
     // Step 14d: your finished Watch Tower: the nearest warrior climbs to its platform, the rest guard its foot.
-    if (!want && war.length) {
+    // Step 54: your Spiritcaller climbs in herself (the warriors then guard its foot).
+    const her = ids.filter((id) => this.world.units.byId(id)?.type === CALLER);
+    if (!want && (war.length || her.length)) {
       const tower = this.hooks.towerAt(x, y);
       if (tower) {
-        this.world.issue({ kind: 'postTower', ids: war, tower: tower.id });
-        if (!kinIds.length) return true;
+        this.world.issue({ kind: 'postTower', ids: [...her, ...war], tower: tower.id });
+        if (!kinIds.some((id) => !her.includes(id))) return true;
       }
     }
     // Step 12a: your Spirit Circle: the Kin pray there.

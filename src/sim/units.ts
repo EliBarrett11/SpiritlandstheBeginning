@@ -599,6 +599,8 @@ export interface Unit {
   /** Step 14d: the Watch Tower it was sent to man (building id, 0 none), and whether it stands on the platform now. */
   tower: number;
   onTower: boolean;
+  /** Step 54 (Elliott): fireballs the tower still soaks before the one on it is hurt (refilled each time it climbs up). */
+  towerSoak: number;
   /** The dummy it attacks (id, 0 none). */
   dummy: number;
   /** An idle warrior's drill (DRILL_*); a Truthsinger chanting; a Shade sneaking. */
@@ -1262,8 +1264,8 @@ export class Units {
     u.castTick = -1;
     u.castAt[0] = target[0]; u.castAt[1] = target[1]; u.castAt[2] = target[2];
     u.eve = EVE_NONE;
-    // Step 16a: from a vessel she casts only within range (she can't walk closer).
-    if (u.vessel && !this.inRange(u)) {
+    // Step 16a: from a vessel she casts only within range (she can't walk closer). Step 54: from a tower too.
+    if ((u.vessel || u.onTower) && !this.inRange(u)) {
       this.endCast(u);
       return;
     }
@@ -1275,9 +1277,15 @@ export class Units {
     }
   }
 
+  /** Step 54 (Elliott): a spell's range for her, half as far again from a Watch Tower (or a balloon, step 55). */
+  spellRangeCm(u: Unit, spell: number): number {
+    const r = SPELLS[spell].rangeCm;
+    return u.onTower ? Math.trunc((r * LAND.perchRangePct) / 100) : r;
+  }
+
   /** Within the spell's range of its target (a metre to spare). */
   private inRange(u: Unit): boolean {
-    const r = unitsFromCm(SPELLS[u.spell].rangeCm - 100);
+    const r = unitsFromCm(this.spellRangeCm(u, u.spell) - 100);
     return dist2(u.p, u.castAt) <= r * r;
   }
 
@@ -1315,7 +1323,8 @@ export class Units {
   }
 
   private endCast(u: Unit): void {
-    u.order = ORDER_NONE;
+    // Step 54: from a tower she stays up there.
+    u.order = u.tower && u.onTower ? ORDER_GUARD : ORDER_NONE;
     u.spell = -1;
     u.castTick = -1;
     u.walking = false;
@@ -2710,7 +2719,7 @@ export class Units {
       eve: EVE_NONE, seat: -1, hutId: 0,
       path: null, pathI: 0, pend: null, pendRev: -1, job: JOB_NONE, tree: -1, slot: -1, work: 0, groundId: 0, log: 0,
       site: 0, homeId: 0, dest: 0, moveIn: 0, born: -1, anchor: [0, 0, 0], queue: [],
-      lodge: 0, inside: false, post: [p[0], p[1], p[2]], guard: [0, 0, 0], hold: false, tower: 0, onTower: false, dummy: 0, drill: DRILL_NONE, chant: false, sneak: false,
+      lodge: 0, inside: false, post: [p[0], p[1], p[2]], guard: [0, 0, 0], hold: false, tower: 0, onTower: false, towerSoak: 0, dummy: 0, drill: DRILL_NONE, chant: false, sneak: false,
       spell: -1, castAt: [0, 0, 0], castTick: -1, self: 0, carrier: 0, forSite: 0, stall: 0, stallP: [0, 0, 0],
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
       chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, douse: 0,
@@ -4791,7 +4800,29 @@ export class Units {
         const door = this.info(b).door;
         const us = this.warriorsOf(cmd.ids);
         us.sort((a, z) => dist2(a.p, door) - dist2(z.p, door) || a.id - z.id);
-        const manned = this.list.some((w) => w.tower === b.id && w.state === ALIVE && w.order === ORDER_GUARD && !us.includes(w));
+        // Step 54 (Elliott): a Spiritcaller of the tower's village climbs in (first; whoever was up comes down to its foot).
+        const her = cmd.ids.map((id) => this.byId(id)).find((u): u is Unit => !!u && u.type === CALLER && u.state === ALIVE && u.village === b.village && !u.vessel && !u.phantomT);
+        if (her) {
+          for (const w of this.list)
+            if (w.tower === b.id && w !== her) {
+              w.tower = 0;
+              w.onTower = false;
+              const g = this.spotNear(door, 1, 130);
+              w.guard[0] = g[0]; w.guard[1] = g[1]; w.guard[2] = g[2];
+              this.setPost(w, g);
+            }
+          for (const o of this.list) if (o !== her && o.type === CALLER && o.tower === b.id) o.tower = 0;
+          this.clearWork(her, true);
+          this.stopAct(her);
+          if (her.order === ORDER_CAST) this.endCast(her);
+          her.foeU = 0;
+          her.foeB = 0;
+          her.order = ORDER_GUARD;
+          her.guard[0] = door[0]; her.guard[1] = door[1]; her.guard[2] = door[2];
+          her.tower = b.id;
+          her.walking = false;
+        }
+        const manned = !!her || this.list.some((w) => w.tower === b.id && w.state === ALIVE && w.order === ORDER_GUARD && !us.includes(w));
         us.forEach((u, k) => {
           this.warOrder(u, ORDER_GUARD);
           const up = k === 0 && !manned;
@@ -5153,12 +5184,26 @@ export class Units {
     const night = inWindow(this.clock.s, CLOCK.homeFire, CLOCK.dawn);
     for (const u of this.list) {
       // Step 14d: a warrior sent to a tower stands on its platform once at its door (until any other order).
-      if (u.tower && (u.state !== ALIVE || u.order !== ORDER_GUARD)) u.tower = 0;
+      // Step 54: the Spiritcaller stays up there while she casts from it.
+      if (u.tower && (u.state !== ALIVE || (u.order !== ORDER_GUARD && !(u.type === CALLER && u.order === ORDER_CAST && u.onTower)))) u.tower = 0;
       if (u.tower) {
         const b = this.building(u.tower);
         if (!b || !this.towerReady(b)) u.tower = 0;
       }
-      u.onTower = u.tower > 0 && dist2(u.p, u.guard) <= unitsFromCm(80) * unitsFromCm(80);
+      const up = u.tower > 0 && dist2(u.p, u.guard) <= unitsFromCm(80) * unitsFromCm(80);
+      if (up && !u.onTower) u.towerSoak = COMBAT.towerSoak;
+      u.onTower = up;
+      // Step 54: the Spiritcaller sent to a tower walks to its door and climbs up (no drill or dummies for her).
+      if (u.type === CALLER && u.tower && u.state === ALIVE && u.order === ORDER_GUARD) {
+        if (!u.onTower && (!u.walking || dist2(u.target, u.guard) > 0)) {
+          this.setTarget(u, u.guard);
+          u.walking = true;
+          u.running = true;
+          this.seek(u, u.guard);
+        }
+        if (u.onTower) u.walking = false;
+        continue;
+      }
       if (u.state !== ALIVE || !isWarrior(u) || u.inside) continue;
       // Step 11a: fighting enemies, listening to a chant or setting a fire: fightTick has it.
       if (u.foeU || u.foeB || u.fireB || u.listen) continue;
@@ -7625,6 +7670,20 @@ export class Units {
     return Math.min(COMBAT.callerBackMax, t);
   }
 
+  /** Step 54: down from a tower (its order ends; a fight goes on). */
+  private offTower(u: Unit): void {
+    u.tower = 0;
+    u.onTower = false;
+    if (u.order === ORDER_GUARD) u.order = ORDER_NONE;
+    else if (u.order === ORDER_CAST) this.endCast(u);
+  }
+
+  /** Step 54: a melee enemy pulls someone out of a tower: down at its door, knocked over. */
+  private pullOut(u: Unit, by: Unit): void {
+    this.offTower(u);
+    this.knock(u, by.p, unitsFromCm(COMBAT.pullOutCm), true);
+  }
+
   /** Knocked over: thrown dist (units) away from src, rolling once or twice, then up again. */
   private knock(u: Unit, src: readonly number[], dist: number, weapon = false): void {
     if (u.state !== ALIVE && u.state !== DOWN) return;
@@ -7633,6 +7692,11 @@ export class Units {
     // Step 16a: a blast knocks the weak out of a vessel (into the water, or a long fall from a balloon); a Shieldbearer
     // or the Spiritcaller holds on.
     let dropCm = 0;
+    // Step 54 (Elliott): a push knocks someone off a tower's platform (the fall hurts like any other).
+    if (u.onTower) {
+      dropCm = WAR.towerDeckCm;
+      this.offTower(u);
+    }
     if (u.vessel) {
       if (u.role === ROLE_SHIELD || u.type === CALLER) return;
       dropCm = this.altOf(u);
@@ -7812,6 +7876,16 @@ export class Units {
       }
     }
     this.stand(u, tp);
+    // Step 54 (Elliott): no blow reaches someone up in a tower; a melee enemy at its door goes in and pulls them out.
+    if (foe && foe.onTower && this.melee(u)) {
+      if (T >= u.nextSwing) {
+        u.swing = T;
+        u.swingKind = 2;
+        u.nextSwing = T + COMBAT.meleeTicks[0];
+        this.pullOut(foe, u);
+      }
+      return;
+    }
     if (chantNow) {
       u.chant = true;
       return;
@@ -7891,6 +7965,11 @@ export class Units {
       if (d2v > sR * sR) continue;
       // Step 16a: a ball thrown up at a balloon misses the ground under it, and one thrown at the ground misses a balloon.
       if (Math.abs(this.altOf(t) - ball.toCm) > VESSEL.hitCm) continue;
+      // Step 54 (Elliott): the tower soaks the first few fireballs at someone on it.
+      if (t.onTower && t.towerSoak > 0) {
+        if (ball.pct > 0) t.towerSoak--;
+        continue;
+      }
       const d = isqrt(d2v);
       const bSplash = this.combat2 ? COMBAT2.ballSplash : COMBAT.ballSplash, bDmg = this.combat2 ? COMBAT2.ballDmg : COMBAT.ballDmg;
       let dmg = Math.trunc(((Math.trunc((bSplash * (sR - d)) / sR) + (d <= dR ? bDmg : 0)) * ball.pct) / 100);
@@ -8375,6 +8454,8 @@ export class Units {
       if ((T + u.id) % COMBAT.scanTicks !== 0) continue;
       if (u.vessel && u.role !== ROLE_EMBER) continue;
       if (u.routed) continue;
+      // Step 54: up in a tower she stays there and casts.
+      if (u.type === CALLER && u.onTower) continue;
       if (this.armedUnit(u)) {
         // Warriors and Spiritcallers take on enemies near them: idle (stand ground: only within reach), on guard
         // (near the spot), on attack-move. Not while casting, chanting by order, or disguised.
@@ -8470,7 +8551,7 @@ export class Units {
       mix(u.job); mix(u.tree); mix(u.slot); mix(u.work); mix(u.log); mix(u.groundId); mix(u.queue.length);
       mix(u.site); mix(u.homeId); mix(u.dest); mix(u.moveIn); mix(u.born);
       mix(u.path ? u.pathI : -1); mix(u.path ? u.path.length : -1); mix(u.pend ? u.pend.id : 0);
-      mix(u.lodge); mix(u.inside ? 1 : 0); mix(u.hold ? 1 : 0); mix(u.tower); mix(u.onTower ? 1 : 0); mix(u.dummy); mix(u.drill); mix(u.chant ? 1 : 0); mix(u.sneak ? 1 : 0); mix(u.walking ? 1 : 0);
+      mix(u.lodge); mix(u.inside ? 1 : 0); mix(u.hold ? 1 : 0); mix(u.tower); mix(u.onTower ? 1 : 0); mix(u.towerSoak); mix(u.dummy); mix(u.drill); mix(u.chant ? 1 : 0); mix(u.sneak ? 1 : 0); mix(u.walking ? 1 : 0);
       mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]); mix(u.guard[0]); mix(u.nextSwing);
       mix(u.spell); mix(u.castTick);
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
