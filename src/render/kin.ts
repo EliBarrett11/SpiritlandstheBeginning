@@ -10,6 +10,7 @@ import { R } from './terrainMath';
 import { applyLayers, applyLook, blendPose, legacyBlendPose, halfToFloat, linkRatios, qmul, qrot, skeleton, type KinAnim, type Layers, type Q4, type Skeleton, type V3 } from './kinPose';
 import type { FireSource } from './fireLight';
 import { ROLE_EMBER, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
+import { poseCut } from './deadBlend';
 import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT, EVE_WATCH } from '../sim/units';
 import { DRILL_PRACTICE, DRILL_SIT, DUMMY_KIN, HIT_FIRE, isWarrior, ORDER_ATTACK, type Dummy } from '../sim/units';
 import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_BUILD, ORDER_CHOP, REACT_BLOCK, type Unit } from '../sim/units';
@@ -178,6 +179,8 @@ export const MAX_CLOSE = 80;
 const CLOSE_MIN_M = 15;
 const LOD_BAND = 0.1;
 const STANDIN_HIDE = new THREE.Color(0.32, 0.22, 0.14);
+/** Step 58: how fast a drawn person's facing follows the rules' (1/s; 16 = about 95 % in 0.2 s). */
+const TURN_EASE = 16;
 /** At most this many people get the close treatment (CPU pose with foot IK, look-at, lean, springs). */
 export const MAX_POSED = 40;
 const CAP = 512;
@@ -760,6 +763,10 @@ interface Person {
   tribeShift: number;
   /** Sitting and listening: the singer (world feet) faced. */
   faceTo: THREE.Vector3 | null;
+  /** Step 58: last frame's clips (dead blending spots a switch against them), seconds since the last switch, its length. */
+  lastPose: { a: string; at: number; ah: boolean; b: string; bt: number; bh: boolean; w: number; frame: number } | null;
+  deadT: number;
+  deadDur: number;
   /** Step 53: an Emberthrower fighting from a canoe or balloon stands up in it and turns to its target (null otherwise). */
   vesselFace: THREE.Vector3 | null;
   // ---- step 10b
@@ -1146,6 +1153,19 @@ export class KinView {
         f.addScaledVector(p.dir, -f.dot(p.dir));
         if (f.lengthSq() > 1e-4) p.head.copy(f.normalize());
       }
+      // Step 58: turns ease in and out (about 0.2 s), so someone the rules turn round in one tick never snaps.
+      if (p.ust === ALIVE) {
+        const ph = prevHead.clone().addScaledVector(p.dir, -prevHead.dot(p.dir));
+        if (ph.lengthSq() > 1e-8) {
+          ph.normalize();
+          const ang = Math.acos(Math.max(-1, Math.min(1, ph.dot(p.head))));
+          if (ang > 1e-3) {
+            const sgn = ph.clone().cross(p.head).dot(p.dir) >= 0 ? 1 : -1;
+            ph.applyAxisAngle(p.dir, sgn * ang * (1 - Math.exp(-dt * TURN_EASE)));
+            p.head.copy(ph);
+          }
+        }
+      }
       // Ground speed (m/s), smoothed; turn rate (rad/s).
       const sp = p.p1.distanceTo(p.p0) * R * 10;
       p.speed += (sp - p.speed) * Math.min(1, dt * 8);
@@ -1454,7 +1474,7 @@ export class KinView {
       act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, joltDir: new THREE.Vector3(), inFight: false, ov: null,
       wading: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), ragAcc: 0, wantRag: false, windFly: 0, gu: null, holdRow: 0,
-      role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null, vesselFace: null,
+      role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null, vesselFace: null, lastPose: null, deadT: 1e3, deadDur: 0.3,
       lift: 0, floating: false, floatM: 0, sink: 0, fadeMul: 1, eve: 0, eveStance: null, eveFade: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
       inside: false, uSneak: false, warSt: null, dummyHit: -1, converted: -2, work: 0, danceA: 0, item: null,
     };
@@ -2712,6 +2732,24 @@ export class KinView {
     return { a: a!, b: b!, w };
   }
 
+  /**
+   * Step 58 (dead blending): whether this frame's clips cut away from last frame's in a way a cross-fade doesn't
+   * cover: a clip that was showing (weight over 6 %) loses more than 30 % of its weight in one frame, or a one-shot
+   * clip jumps in time (restarted, or skipped ahead). Then the bone pass fades from the pose they had, still moving,
+   * over deadDur (shorter in a fight and when knocked over).
+   */
+  private poseSwitched(p: Person, pose: { a: { clip: string; t: number; hold: boolean }; b: { clip: string; t: number; hold: boolean }; w: number }): boolean {
+    const L = p.lastPose;
+    const dt = this.lastDt;
+    const sw = !!L && L.frame === this.frameNo - 1 && poseCut(L, pose, dt);
+    if (sw) {
+      p.deadT = 0;
+      p.deadDur = p.ust !== ALIVE ? 0.2 : p.inFight ? 0.18 : 0.3;
+    } else p.deadT += dt;
+    p.lastPose = { a: pose.a.clip, at: pose.a.t, ah: pose.a.hold, b: pose.b.clip, bt: pose.b.t, bh: pose.b.hold, w: pose.w, frame: this.frameNo };
+    return sw;
+  }
+
   /** Hands one person to the new people's view: pose, place (dancers circle the fire), looks, props. False when full. */
   private drawNew(p: Person, d: number, nearW: number): boolean {
     const V = this.newView!;
@@ -2723,7 +2761,8 @@ export class KinView {
     const pose = this.newPose(p, F);
     const [a0, a1, fa] = frameAt(F.clips[pose.a.clip], pose.a.t, pose.a.hold);
     const [b0, b1, fb] = frameAt(F.clips[pose.b.clip], pose.b.t, pose.b.hold);
-    const slot = V.slot(sex, S.start[pose.a.clip] + a0, S.start[pose.a.clip] + a1, fa, S.start[pose.b.clip] + b0, S.start[pose.b.clip] + b1, fb, pose.w);
+    const switched = this.poseSwitched(p, pose);
+    const slot = V.slot(sex, S.start[pose.a.clip] + a0, S.start[pose.a.clip] + a1, fa, S.start[pose.b.clip] + b0, S.start[pose.b.clip] + b1, fb, pose.w, { id: p.id, since: p.deadT, dur: p.deadDur, switched });
     // The dance travels forward (1.08 m/s): drawn, the dancers turn round the fire's centre at that speed.
     if (p.act === DO_DANCE && p.acting && p.ust === ALIVE && p.speed < 0.3 && (pose.a.clip === 'dance' || pose.b.clip === 'dance')) {
       const c = p.face;

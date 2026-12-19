@@ -4,6 +4,42 @@ Newest entry at the top.
 
 ---
 
+## Step 58: smoother animation switches (dead blending) and eased turning (2026-12-19)
+
+Elliott asked for animations that switch super smoothly, with nothing robotic, stuttering or glitching, like a modern Total War. This step is item 2 of my animation review, the blending only. No new clips.
+
+**Dead blending (src/render/people.ts boneCompute, src/render/deadBlend.ts, kin.ts poseSwitched).**
+- Each drawn person now keeps their last two output poses in GPU buffers. A history index stays theirs while they are seen (HIST_CAP 1024).
+- Every frame, deadBlend.poseCut checks the person's two-clip blend against last frame's. A cut is either a showing clip (over 6 %) losing more than 30 % of its weight in one frame, or a one-shot clip restarting or skipping ahead.
+- On a cut, the bone pass takes the pose they had and each joint's motion from their last two frames.
+- It carries that motion on while it dies away (DEAD_DECAY 9/s; turns clamped to 0.6 rad), and fades from there into the new clips with a smootherstep.
+- The fade takes 0.3 s, 0.18 s in a fight, and 0.2 s when knocked over or killed.
+- This covers everything at once: actions cutting in (swings, chops, casts, pick-ups), knock-downs and deaths, idles swapping mid-fade, and fights.
+- Ordinary cross-fades are left as they were.
+
+**Eased turning (kin.ts).** A drawn person's facing now follows the rules' heading at TURN_EASE 16/s (about 95 % in 0.2 s). Before, a unit the rules turned round in one tick snapped.
+
+**Checks.**
+- New test/deadBlend58.test.ts (4 cases): smooth fades and loop wraps are not cuts; a vanished clip and a restarted one-shot are.
+- Browser on WebGPU (software GPU): a match loads and people draw, with no shader errors. Shot: /tmp/lc/a0.png, not kept.
+- Speed: one extra pass over each person's bones, inside the existing compute dispatch. Elliott checks F3.
+- Suite: all files pass, apart from the 4 ms cloud timing checks noted before.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 30 |
+| Tests | 5 |
+| Shots/perf | 25 (software GPU is about 0.25 fps) |
+| Fixing | 5 |
+| Total | 80 |
+
+Wasted time: the browser script's waits (the setup screen reloads the page on Begin).
+
+---
+
 ## Step 57: Campfire and Spirit Circle on the build bar (2026-12-19)
 
 What Elliott asked for: one Spirit Circle per player at a time, with a large area that spreads from its own spot. Campfires as many as you like, at a small wood cost.

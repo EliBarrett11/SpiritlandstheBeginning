@@ -31,7 +31,7 @@ import { STAFF_FEATHERS } from './staff';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
 const {
-  attribute, float, int, ivec2, vec2, vec3, vec4, Fn, If, mix, max, min, clamp, dot, step, smoothstep, fract, floor, texture, textureLoad,
+  attribute, float, int, select, ivec2, vec2, vec3, vec4, Fn, If, mix, max, min, clamp, dot, step, smoothstep, fract, floor, texture, textureLoad,
   storage, instanceIndex, uniform, uniformArray, uv, interleavedGradientNoise, screenCoordinate, normalLocal, positionGeometry, normalGeometry,
   varying, dFdx, dFdy, cross, time, sin, pow, abs,
 } = tsl as any;
@@ -971,15 +971,33 @@ const nlerp = (a: N, b: N, t: N): N => {
 const INST_STRIDE = 16;
 const INST = ['iP', 'iQ', 'iS', 'iL'] as const;
 
+/** Step 58: people with a pose history (for dead blending), and what a job holds (floats). */
+export const HIST_CAP = 1024;
+const JOB_FLOATS = 12;
+/** Step 58 (dead blending): how fast the old motion's speed dies away after a switch (1/s), and its largest turn (rad). */
+export const DEAD_DECAY = 9;
+const DEAD_MAX_TURN = 0.6;
+
 /**
  * The bone pass: per person (slot), each column's turn and shift, blended from two clips (each between two frames).
- * Jobs: (rowA0, rowA1, fracA, restRow), (rowB0, rowB1, fracB, weight B).
+ * Jobs: (rowA0, rowA1, fracA, restRow), (rowB0, rowB1, fracB, weight B), (history, seconds since a switch, the
+ * switch's length, 1 on the frame of a switch).
+ *
+ * Step 58 (Elliott: switching between animations super smooth): dead blending. Each person keeps their last two
+ * output poses (by a history index that stays theirs). When their clips switch in a way a cross-fade can't hide (a
+ * clip that was showing is gone or jumps, the weight leaps), the pass takes the pose they had a moment ago and its
+ * motion, carries that motion on while it dies away, and fades from it to the new clips over the switch's length. Any
+ * move can cut into any other without a pop.
  */
-function boneCompute(a: PeopleAssets): { jobs: THREE.StorageBufferAttribute; count: N; node: N; read: N } {
+function boneCompute(a: PeopleAssets): { jobs: THREE.StorageBufferAttribute; count: N; node: N; read: N; dt: N } {
   const COLS = a.cols;
-  const jobs = new THREE.StorageBufferAttribute(new Float32Array(PEOPLE_CAP * 8), 4);
+  const jobs = new THREE.StorageBufferAttribute(new Float32Array(PEOPLE_CAP * JOB_FLOATS), 4);
+  const hist = (): THREE.StorageBufferAttribute => new THREE.StorageBufferAttribute(new Float32Array(HIST_CAP * COLS * 2 * 4), 4);
+  const Hlast = storage(hist(), 'vec4', HIST_CAP * COLS * 2), Hprev = storage(hist(), 'vec4', HIST_CAP * COLS * 2);
+  const Hfrom = storage(hist(), 'vec4', HIST_CAP * COLS * 2), Hvel = storage(hist(), 'vec4', HIST_CAP * COLS * 2);
+  const dtU = uniform(1 / 60);
   const out = new THREE.StorageBufferAttribute(new Float32Array(PEOPLE_CAP * COLS * 2 * 4), 4);
-  const J = storage(jobs, 'vec4', PEOPLE_CAP * 2).toReadOnly();
+  const J = storage(jobs, 'vec4', PEOPLE_CAP * 3).toReadOnly();
   const O = storage(out, 'vec4', PEOPLE_CAP * COLS * 2);
   const read = storage(out, 'vec4', PEOPLE_CAP * COLS * 2).toReadOnly();
   const count = uniform(0);
@@ -987,14 +1005,63 @@ function boneCompute(a: PeopleAssets): { jobs: THREE.StorageBufferAttribute; cou
   const node = Fn(() => {
     const i = int(instanceIndex);
     If(float(i).lessThan(count), () => {
-      const ja = J.element(i.mul(2)), jb = J.element(i.mul(2).add(1));
+      const ja = J.element(i.mul(3)), jb = J.element(i.mul(3).add(1)), jh = J.element(i.mul(3).add(2));
       const a0 = int(ja.x), a1 = int(ja.y), fa = ja.z, rr = int(ja.w), b0 = int(jb.x), b1 = int(jb.y), fb = jb.z, w = jb.w;
+      const h = int(jh.x), since = jh.y, dur = jh.z, trig = jh.w;
+      const hasH = h.greaterThanEqual(0);
+      const hb = max(h, int(0)).mul(COLS * 2);
+      // The fade from the old motion: 0 at the switch, 1 when done (smootherstep); none without a history.
+      const k = clamp(since.div(max(dur, float(1e-3))), 0, 1);
+      const fadeW = select(hasH.and(since.lessThan(dur)), k.mul(k).mul(k).mul(k.mul(k.mul(6).sub(15)).add(10)), float(1));
+      // How far the old motion carries on by now: v (1 - e^(-decay t)) / decay.
+      const carry = float(1).sub(tsl.exp(since.mul(-DEAD_DECAY))).div(DEAD_DECAY);
       for (let c = 0; c < COLS; c++) {
         const ld = (r: N, k: number): N => textureLoad(T, ivec2(r.mod(BONE_FOLD).mul(COLS * 2).add(c * 2 + k), r.div(BONE_FOLD)));
         const qa = nlerp(ld(a0, 0), ld(a1, 0), fa), qb = nlerp(ld(b0, 0), ld(b1, 0), fb);
         const q = nlerp(qa, qb, w).toVar();
         const pa = mix(ld(a0, 1).xyz, ld(a1, 1).xyz, fa), pb = mix(ld(b0, 1).xyz, ld(b1, 1).xyz, fb);
-        const p = mix(pa, pb, w);
+        const p = mix(pa, pb, w).toVar();
+        If(hasH, () => {
+          const iq = hb.add(c * 2), ip = iq.add(1);
+          const lastQ = Hlast.element(iq), lastP = Hlast.element(ip);
+          // A switch: the pose they had and how it was moving (the last two frames) become the fade's start.
+          If(trig.greaterThan(0.5), () => {
+            const prevQ = Hprev.element(iq), prevP = Hprev.element(ip);
+            const sgn = step(float(0), dot(lastQ, prevQ)).mul(2).sub(1);
+            const pq = prevQ.mul(sgn);
+            // last * conj(prev): the turn over one frame, as a rotation vector (2 x its axis part, the short way).
+            const dq = vec4(
+              lastQ.w.mul(pq.xyz.negate()).add(pq.w.mul(lastQ.xyz)).add(cross(lastQ.xyz, pq.xyz.negate())),
+              lastQ.w.mul(pq.w).add(dot(lastQ.xyz, pq.xyz)),
+            );
+            const dsg = step(float(0), dq.w).mul(2).sub(1);
+            const av = dq.xyz.mul(dsg).mul(2).div(max(dtU, float(1e-3)));
+            Hfrom.element(iq).assign(lastQ);
+            Hfrom.element(ip).assign(lastP);
+            Hvel.element(iq).assign(vec4(av, 0));
+            Hvel.element(ip).assign(vec4(lastP.xyz.sub(prevP.xyz).div(max(dtU, float(1e-3))), 0));
+          });
+          If(fadeW.lessThan(1), () => {
+            const fq = Hfrom.element(iq), fp = Hfrom.element(ip);
+            // The old pose carried on by its own motion (a small, clamped turn), then faded into the new clips.
+            let r = Hvel.element(iq).xyz.mul(carry);
+            const rl = dot(r, r).sqrt();
+            r = r.mul(min(float(1), float(DEAD_MAX_TURN).div(max(rl, float(1e-6)))));
+            const ra = min(rl, float(DEAD_MAX_TURN)).mul(0.5);
+            const rq = vec4(r.div(max(rl, float(1e-6))).mul(sin(ra)), tsl.cos(ra));
+            const eq = vec4(
+              rq.w.mul(fq.xyz).add(fq.w.mul(rq.xyz)).add(cross(rq.xyz, fq.xyz)),
+              rq.w.mul(fq.w).sub(dot(rq.xyz, fq.xyz)),
+            );
+            const ep = fp.xyz.add(Hvel.element(ip).xyz.mul(carry));
+            q.assign(nlerp(eq, q, fadeW));
+            p.assign(mix(ep, p, fadeW));
+          });
+          Hprev.element(iq).assign(lastQ);
+          Hprev.element(ip).assign(lastP);
+          Hlast.element(iq).assign(q);
+          Hlast.element(ip).assign(vec4(p, 0));
+        });
         const rest = ld(rr, 1).xyz;
         const o = i.mul(COLS * 2).add(c * 2);
         O.element(o).assign(q);
@@ -1002,7 +1069,7 @@ function boneCompute(a: PeopleAssets): { jobs: THREE.StorageBufferAttribute; cou
       }
     });
   })().compute(PEOPLE_CAP);
-  return { jobs, count, node, read };
+  return { jobs, count, node, read, dt: dtU };
 }
 
 const LUM = vec3(0.2126, 0.7152, 0.0722);
@@ -1422,15 +1489,58 @@ export class PeopleView {
     (this.props.get('dust')!.mesh as THREE.InstancedMesh).setColorAt(0, new THREE.Color(1, 1, 1));
   }
 
-  /** Reserves a bone slot for a person this frame: their two clips (absolute rows), each between two frames. */
-  slot(sex: Sex, a0: number, a1: number, fa: number, b0: number, b1: number, fb: number, w: number): number {
+  /**
+   * Reserves a bone slot for a person this frame: their two clips (absolute rows), each between two frames. Step 58:
+   * `blend` (person id, seconds since their last switch, its length, a switch this frame) for dead blending.
+   */
+  slot(sex: Sex, a0: number, a1: number, fa: number, b0: number, b1: number, fb: number, w: number, blend?: { id: number; since: number; dur: number; switched: boolean }): number {
     const k = this.jobN++;
     const J = this.gpu.jobs.array as Float32Array;
-    const o = k * 8;
+    const o = k * JOB_FLOATS;
     const rb = this.a.rowBase[sex];
     J[o] = rb + a0; J[o + 1] = rb + a1; J[o + 2] = fa; J[o + 3] = this.a.restRow[sex];
     J[o + 4] = rb + b0; J[o + 5] = rb + b1; J[o + 6] = fb; J[o + 7] = w;
+    let h = -1, switched = false, since = 1e3;
+    if (blend) {
+      const had = this.hist.get(blend.id);
+      h = this.histOf(blend.id);
+      // A history from the last frame only (one just made, or out of sight a while, holds nothing to fade from).
+      // (Two frames running: the motion is read from the last two poses.)
+      const e = this.hist.get(blend.id);
+      const running = had !== undefined && e !== undefined && e.seen === this.frameNo - 1;
+      if (e && !running) {
+        e.first = this.frameNo;
+        e.fromOk = false;
+      }
+      const fresh = running && e!.first <= this.frameNo - 2;
+      switched = blend.switched && fresh;
+      if (e && switched) e.fromOk = true;
+      // Only a switch the pass saw has a pose to fade from.
+      since = e?.fromOk ? blend.since : 1e3;
+      if (e) e.seen = this.frameNo;
+    }
+    J[o + 8] = h; J[o + 9] = since; J[o + 10] = blend?.dur ?? 0; J[o + 11] = switched ? 1 : 0;
     return k;
+  }
+
+  /** Step 58: each drawn person's history index (kept while they are seen; freed after a second out of sight). */
+  private readonly hist = new Map<number, { h: number; seen: number; first: number; fromOk: boolean }>();
+  private readonly histFree: number[] = Array.from({ length: HIST_CAP }, (_, k) => HIST_CAP - 1 - k);
+  private frameNo = 0;
+  private histOf(id: number): number {
+    const e = this.hist.get(id);
+    if (e) return e.h;
+    if (!this.histFree.length) {
+      for (const [pid, x] of this.hist)
+        if (this.frameNo - x.seen > 60) {
+          this.hist.delete(pid);
+          this.histFree.push(x.h);
+        }
+      if (!this.histFree.length) return -1;
+    }
+    const h = this.histFree.pop()!;
+    this.hist.set(id, { h, seen: -10, first: this.frameNo, fromOk: false });
+    return h;
   }
   get slots(): number { return this.jobN; }
   get full(): boolean { return this.jobN >= PEOPLE_CAP; }
@@ -1440,6 +1550,8 @@ export class PeopleView {
 
   begin(dt: number): void {
     this.jobN = 0;
+    this.frameNo++;
+    this.gpu.dt.value = Math.max(1 / 240, Math.min(0.1, dt));
     this.nearMs = 0;
     this.flameT.value += dt;
     for (const b of this.crowd.values()) b.n = 0;
@@ -1661,7 +1773,7 @@ export class PeopleView {
     this.gpu.count.value = this.jobN;
     if (this.jobN) {
       this.gpu.jobs.clearUpdateRanges();
-      this.gpu.jobs.addUpdateRange(0, this.jobN * 8);
+      this.gpu.jobs.addUpdateRange(0, this.jobN * JOB_FLOATS);
       this.gpu.jobs.needsUpdate = true;
     }
     this.stats = { crowd, near, props, draws, triangles: tris };
