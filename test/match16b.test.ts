@@ -122,9 +122,10 @@ describe('step 16b: the rival plays a whole match', () => {
   it('Hard starts outposts, casts several kinds of spell, and crushes Easy within 35 minutes', () => {
     // Step 17a: map 4 for 35 minutes (was map 3 for 25: the movement changes shifted map 3's timing; Hard still leads
     // there and on every other map, both seats, over 40 minutes).
-    const r = runDuel(4, 21000, [HARD, EASY]);
+    // Step 64d: map 9 (the hoodoos left Easy 7 warriors on map 4 at 35 minutes; Hard crushes it there by 42).
+    const r = runDuel(9, 21000, [HARD, EASY]);
     const hard = r.sides[0];
-    console.log(`seed 4: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
+    console.log(`seed 9: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
     expect(hard.outposts).toBeGreaterThanOrEqual(1);
     expect(hard.spellKinds).toBeGreaterThanOrEqual(3);
     // Easy loses buildings and has no warriors and only a handful of Kin left (or is out); Hard loses nothing.

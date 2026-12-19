@@ -60,9 +60,10 @@ export interface BoulderList {
   readonly liftCm: Uint16Array;
 }
 
-export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic'] as const;
+export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo'] as const;
 export const KIND_TOR = 5;
 export const KIND_ERRATIC = 6;
+export const KIND_HOODOO = 7;
 
 /**
  * Step 64, natural landmarks (Elliott approved the plan 2026-12-19): rock tors and erratics, made from boulders.
@@ -87,6 +88,12 @@ export const LANDMARK_ROCKS = {
   torBaseCm: [420, 620] as readonly [number, number],
   torUpperCm: [320, 460] as readonly [number, number],
   erraticCm2: [560, 860] as readonly [number, number],
+  /** Step 64d, hoodoos: groups of thin rock spires with a flat capstone, on dry mid-height ground. */
+  hoodooGroups: 3,
+  hoodooCm: [500, 1500] as readonly [number, number],
+  /** Spire thickness (cm across; drawn 2.2-3.2 times as tall) and spires per group. */
+  hoodooDiamCm: [150, 230] as readonly [number, number],
+  hoodooPer: [4, 6] as readonly [number, number],
 } as const;
 
 const UNITS_PER_M = SPHERE_UNITS / PLANET_RADIUS_M;
@@ -365,7 +372,7 @@ function addLandmarkRocks(
     out.face.push(c.f); out.i.push(ci); out.j.push(cj); out.u.push(u); out.v.push(v);
     // Tor slabs use only the angular shapes (odd variants: faceted or split), so the stack reads as blocky layers.
     const vr = Math.floor((((hh >>> 4) & 0xfff) * BOULDER_VARIANTS) / 4096);
-    out.variant.push(kind === KIND_TOR ? (vr | 1) % BOULDER_VARIANTS : vr);
+    out.variant.push(kind === KIND_TOR || kind === KIND_HOODOO ? (vr | 1) % BOULDER_VARIANTS : vr);
     out.diam.push(diam);
     out.yaw.push(yaw >= 0 ? yaw & 255 : (hh >>> 20) & 255);
     out.sink.push(lift ? 0 : Math.floor((diam * (kind === KIND_ERRATIC ? 22 : 10)) / 100));
@@ -411,6 +418,30 @@ function addLandmarkRocks(
       d = Math.floor((d * 78) / 100);
     }
     void cellU;
+  }
+  // Step 64d: hoodoo groups, in a pass of their own after the tors and erratics (which stay exactly as before).
+  const SALT3 = 0x4d0d;
+  const hcand = cand.filter((c) => c.h >= L.hoodooCm[0] && c.h <= L.hoodooCm[1]).map((c) => ({ c, score: hash3(c.i, c.j, c.f, seed ^ SALT3) }));
+  hcand.sort((a, b) => a.score - b.score || a.c.f - b.c.f || a.c.j - b.c.j || a.c.i - b.c.i);
+  const wantH = Math.floor((L.hoodooGroups * scale) / 4);
+  let groups = 0;
+  for (const { c, score: hh } of hcand) {
+    if (groups >= wantH) break;
+    if (placed.some((p) => { const dx = p[0] - c.s[0], dy = p[1] - c.s[1], dz = p[2] - c.s[2]; return dx * dx + dy * dy + dz * dz < spacing * spacing; })) continue;
+    if (trunkNear(c.s, tClear)) continue;
+    placed.push(c.s);
+    groups++;
+    // Spires on a loose arc round the corner, about 1.5-3.5 m apart: offsets in 1/256 cells (one cell is about 3 m).
+    const D: [number, number][] = [[0, 0], [150, 60], [-140, 90], [60, -160], [-90, -150], [200, -60]];
+    const n = L.hoodooPer[0] + (hh % (L.hoodooPer[1] - L.hoodooPer[0] + 1));
+    for (let k = 0; k < n; k++) {
+      const hk = hash3(k, c.i, c.j, seed ^ SALT3);
+      const d = size(L.hoodooDiamCm, hk >>> 5);
+      const [a, b] = D[k];
+      push(c, 128 + a + ((hk >>> 16) & 31) - 16, 128 + b + ((hk >>> 22) & 31) - 16, d, KIND_HOODOO, 0, 40 + k);
+      // Its capstone: a flat, wider slab the renderer seats on the spire's top (liftCm: the spire's rough height).
+      push(c, 128 + a + ((hk >>> 16) & 31) - 16, 128 + b + ((hk >>> 22) & 31) - 16, Math.floor((d * 135) / 100), KIND_HOODOO, Math.floor((d * 260) / 100), 50 + k);
+    }
   }
 }
 

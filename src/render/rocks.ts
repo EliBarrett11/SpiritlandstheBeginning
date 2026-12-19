@@ -4,7 +4,7 @@ import {
   texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vertexIndex,
 } from 'three/tsl';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOULDER_VARIANTS, KIND_ERRATIC, KIND_TOR, type BoulderList } from '../sim/boulders';
+import { BOULDER_VARIANTS, KIND_ERRATIC, KIND_HOODOO, KIND_TOR, type BoulderList } from '../sim/boulders';
 import { BOULDER_LAYER, forestMask, MAT } from './groundRules';
 import { CellCache, hashU, type CellInfo } from './groundcover';
 import { R, valueNoise, type HeightField } from './terrainMath';
@@ -271,19 +271,21 @@ export class RockView {
       const sink = list.sinkCm[k] / 100;
       // Step 64: an erratic is old and mossy; a tor weathered with a little moss in its joints.
       const kind = list.kind[k];
-      const old = kind === KIND_ERRATIC ? 0.75 : kind === KIND_TOR ? 0.3 : 0;
+      const old = kind === KIND_ERRATIC ? 0.75 : kind === KIND_TOR ? 0.3 : kind === KIND_HOODOO ? 0.1 : 0;
       const damp = Math.min(1, forestMask(dx, dy, dz, villages) * 0.8 + lake(dx, dy, dz) * 0.7 + (kind === 3 ? 0.3 : 0) + Math.max(0, 1 - g / 6) * 0.4 + old);
       const o = k * STRIDE;
       let up = 0.32 * sq * radius - sink;
       let ysq = 1;
-      if (kind === KIND_TOR) {
+      if (kind === KIND_TOR || kind === KIND_HOODOO) {
         // Step 64c: tor slabs are flattened, and each upper slab is seated on the highest point of the slabs under
-        // its footprint (sunk a few cm into them), so nothing floats.
-        ysq = TOR_SQUASH;
+        // its footprint (sunk a few cm into them), so nothing floats. Step 64d: a hoodoo spire is drawn 2.2-3.2 times
+        // as tall as it is wide, and its capstone flat, seated on the spire the same way.
+        const lifted = list.liftCm[k] > 0;
+        ysq = kind === KIND_TOR ? TOR_SQUASH : lifted ? 0.45 : 2.2 + hashU(k, 7, 7);
         const v = list.variant[k];
         const thick = (fine.hi[v] - fine.lo[v]) * radius * ysq;
         let bottom = R + g - sink; // a plinth slab: on the ground
-        if (list.liftCm[k] > 0) {
+        if (lifted) {
           let best = -Infinity;
           const ref = Math.abs(dy) > 0.9 ? [1, 0, 0] : [0, 1, 0];
           let ax = dy * ref[2] - dz * ref[1], ay = dz * ref[0] - dx * ref[2], az = dx * ref[1] - dy * ref[0];
@@ -305,7 +307,7 @@ export class RockView {
         torSeat.push({ dx, dy, dz, r: radius, bottom, thick });
         up = bottom - (R + g) - fine.lo[v] * radius * ysq;
       }
-      this.all.set([dx * (R + g), dy * (R + g), dz * (R + g), (list.yaw[k] / 256) * Math.PI * 2, radius, up, list.variant[k], damp, ysq, kind === KIND_TOR ? 0 : (hashU(k, 5, 5) - 0.5) * 0.12, 0], o);
+      this.all.set([dx * (R + g), dy * (R + g), dz * (R + g), (list.yaw[k] / 256) * Math.PI * 2, radius, up, list.variant[k], damp, ysq, kind === KIND_TOR || kind === KIND_HOODOO ? 0 : (hashU(k, 5, 5) - 0.5) * 0.12, 0], o);
     }
     this.nearBuf = new Float32Array(list.count * STRIDE);
     this.farBuf = new Float32Array(list.count * STRIDE);

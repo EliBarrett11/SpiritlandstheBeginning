@@ -4,6 +4,37 @@ Newest entry at the top.
 
 ---
 
+## Step 64d: hoodoos (2026-12-19)
+
+The next natural landmark (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5).
+
+**Built (src/sim/boulders.ts KIND_HOODOO and LANDMARK_ROCKS.hoodoo*; drawn by src/render/rocks.ts).**
+- 3 hoodoo groups per 1v1 planet (more on bigger planets, by area), on gentle, dry ground 5-15 m up, at least 75 m from villages and 55 m from any tor, erratic or other group, clear of trunks.
+- A group is 4-6 thin rock spires (1.5-2.3 m thick) on a loose arc about 1.5-3.5 m apart. Each spire is drawn 2.2-3.2 times as tall as it is wide (about 4-7 m) and wears a flat capstone a third wider, seated on its top by the step 64c seating (nothing floats).
+- Spires and caps block walking like any boulder. They are placed in a pass of their own after the tors and erratics, so those stay exactly where they were.
+
+**Checks.**
+- test/landmarks64.test.ts: new hoodoo cases (3 seeds): 3 groups, 4-6 spires each, every spire capped, far from villages and other landmarks. Tor counting now skips hoodoos.
+- The new obstacles shifted one AI duel again: match16b's "Hard crushes Easy" moved from map 4 to map 9 (on map 4 Easy still had 7 warriors at 35 minutes; Hard finishes it there by 42). Probed maps 2, 3, 4, 6, 8, 9: Hard is ahead on all.
+- Suite: 539 of 541 pass in the full run; vision14c and wood timing checks missed while a screenshot shared the CPU and pass alone (14 of 14).
+
+**Budget.** No new draw calls: about 30 more instances in the existing boulder batches.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 5 |
+| Coding | 15 |
+| Tests | 15 |
+| Shots/perf | 15 |
+| Fixing | 10 |
+| Total | 60 |
+
+Wasted time: about 10 minutes re-finding a map for the duel test, which flips on any new obstacle.
+
+---
+
 ## Step 64b: fallen giant trunks, and tidier rock tors (2026-12-19)
 
 The next natural landmark, plus a rework of the rock tors after Elliott's review of the step 64 screenshot ("a little bit random, and the three rocks on top seem to be floating").

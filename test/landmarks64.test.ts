@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateTerrain } from '../src/sim/terrain';
 import { plantTrees } from '../src/sim/trees';
-import { placeBoulders, KIND_ERRATIC, KIND_TOR, LANDMARK_ROCKS } from '../src/sim/boulders';
+import { placeBoulders, KIND_ERRATIC, KIND_HOODOO, KIND_TOR, LANDMARK_ROCKS } from '../src/sim/boulders';
 import { cubePos, spherifyInt, SPHERE_UNITS } from '../src/sim/cube';
 import { PLANET_RADIUS_M } from '../src/sim/planetConstants';
 
@@ -22,7 +22,7 @@ describe('step 64: tors and erratics', () => {
       const tors: number[] = [];
       let erratics = 0;
       for (let k = 0; k < b.count; k++) {
-        if (b.kind[k] < KIND_TOR) continue;
+        if (b.kind[k] < KIND_TOR || b.kind[k] === KIND_HOODOO) continue;
         for (let v = 0; v < t.villages.length; v++) expect(d(b.pos, k, vill, v)).toBeGreaterThan(LANDMARK_ROCKS.villageM - 5);
         for (let q = 0; q < trees.count; q++) expect(d(b.pos, k, trees.pos, q)).toBeGreaterThan(b.diamCm[k] / 200);
         if (b.kind[k] === KIND_ERRATIC) {
@@ -34,6 +34,34 @@ describe('step 64: tors and erratics', () => {
       expect(erratics).toBe(LANDMARK_ROCKS.erratics);
       expect(tors.length).toBeGreaterThanOrEqual(LANDMARK_ROCKS.tors - 2);
       expect(tors.length).toBeLessThanOrEqual(LANDMARK_ROCKS.tors);
+    }, 60000);
+  }
+});
+
+/** Step 64d: hoodoo groups: thin spires, each with a capstone, on dry mid-height ground. */
+describe('step 64d: hoodoos', () => {
+  for (const seed of [1, 2, 3]) {
+    it(`seed ${seed}: ${LANDMARK_ROCKS.hoodooGroups} groups of ${LANDMARK_ROCKS.hoodooPer[0]}-${LANDMARK_ROCKS.hoodooPer[1]} capped spires, away from villages, other landmarks and trunks`, () => {
+      const t = generateTerrain(seed);
+      const trees = plantTrees(t, seed);
+      const b = placeBoulders(t, trees, seed);
+      const vill = Int32Array.from(t.villages.flatMap((v) => spherifyInt(cubePos(v.face, v.i, v.j))));
+      const spires: number[] = [], caps: number[] = [], others: number[] = [];
+      for (let k = 0; k < b.count; k++) {
+        if (b.kind[k] === KIND_HOODOO) (b.liftCm[k] ? caps : spires).push(k);
+        else if (b.kind[k] >= KIND_TOR) others.push(k);
+      }
+      expect(caps.length).toBe(spires.length);
+      const groups: number[] = [];
+      for (const k of spires) {
+        expect(b.diamCm[k]).toBeGreaterThanOrEqual(LANDMARK_ROCKS.hoodooDiamCm[0]);
+        expect(b.groundCm[k]).toBeGreaterThan(LANDMARK_ROCKS.hoodooCm[0] - 200);
+        for (let v = 0; v < t.villages.length; v++) expect(d(b.pos, k, vill, v)).toBeGreaterThan(LANDMARK_ROCKS.villageM - 10);
+        for (const o of others) expect(d(b.pos, k, b.pos, o)).toBeGreaterThan(LANDMARK_ROCKS.spacingM - 10);
+        if (!groups.some((g) => d(b.pos, k, b.pos, g) < 10)) groups.push(k);
+      }
+      expect(groups.length).toBe(LANDMARK_ROCKS.hoodooGroups);
+      expect(spires.length).toBeGreaterThanOrEqual(LANDMARK_ROCKS.hoodooGroups * LANDMARK_ROCKS.hoodooPer[0]);
     }, 60000);
   }
 });
