@@ -164,7 +164,7 @@ export class WaterfallView {
     fmat.colorNode = vec3(0.88, 0.91, 0.9);
     // Thick churn in the middle, breaking up into streaks towards a soft rim.
     const fall0: N = float(1).sub(smoothstep(0.15, 0.95, fu.x));
-    fmat.opacityNode = smoothstep(float(0.75).sub(fall0.mul(0.6)), 1.0, f1.mul(0.55).add(f2.mul(0.45)).add(fall0.mul(0.45))).mul(fall0).mul(0.95).clamp(0, 0.9);
+    fmat.opacityNode = smoothstep(0.5, 0.95, f1.mul(0.55).add(f2.mul(0.45)).add(fall0.mul(0.2))).mul(fall0).mul(0.6);
     fmat.name = 'waterfall-foam';
     const foamMesh = new THREE.Mesh(fgeo, fmat);
     foamMesh.name = 'waterfall-foam';
