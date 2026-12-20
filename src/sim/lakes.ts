@@ -37,6 +37,8 @@ export const LAKES = {
   regionPad: 10,
   /** Keep the bowl only if the water covers at least this share of it, per cent. */
   minFillPct: 40,
+  /** A lake needs at least this many wading points (water 90 cm deep or less). */
+  shallowMin: 6,
   /** Lakes keep this many grid cells clear of the face edges. */
   edgeCells: 12,
   /** Level change per tick: at least minStepCm, else the gap / settleTicks (about 2-4 s to settle). */
@@ -64,6 +66,8 @@ export interface Lake {
   points: number[];
   /** Rivers keep this many cells clear past the bowl (default RIVERS.lakeCells; the Broken Crown's rim needs more). */
   readonly clearCells?: number;
+  /** Held at its level whatever the ground does (the Riven Gorge's stream). */
+  readonly fixed?: boolean;
 }
 
 /** A tiny binary min-heap of (height, point) pairs, ties broken by point index: deterministic order. */
@@ -256,7 +260,7 @@ export class LakeSet {
   retarget(heights: Int32Array[], version: number): void {
     if (version === this.seenVersion) return;
     this.seenVersion = version;
-    for (const lake of this.list) lake.target = restingLevel(heights[lake.face], lake);
+    for (const lake of this.list) lake.target = lake.fixed ? lake.level : restingLevel(heights[lake.face], lake);
   }
 
   /** One tick: each lake rises or drains a step towards its resting level. */
@@ -299,7 +303,7 @@ export const lakeStats = { tried: 0, kept: 0, reverted: 0 };
  * Carves the planet's hill lakes into the height grid (after everything else in generateTerrain) and returns them.
  * Uses its own random stream (from the seed), so the coasts, hills, villages and terraces stay as they were.
  */
-export function carveLakes(heights: Int32Array[], seed: number, villages: readonly CubePoint[], first: Lake | null = null, firstM = 0): LakeSet {
+export function carveLakes(heights: Int32Array[], seed: number, villages: readonly CubePoint[], first: Lake | null = null, firstM = 0, extra: { lakes: Lake[]; m: number }[] = []): LakeSet {
   const rng = new Rng((seed ^ 0x6c616b65) | 0);
   const L = LAKES;
   const want = L.count[0] + rng.nextInt(L.count[1] - L.count[0] + 1);
@@ -326,10 +330,18 @@ export function carveLakes(heights: Int32Array[], seed: number, villages: readon
     list.push(first);
     placed.push({ s: spherifyInt(cubePos(first.face, first.ci, first.cj)), r: firstM });
   }
+  // The Riven Gorge's stream lakes come next (on top of the planet's own count); the others keep clear by m metres.
+  let more = 0;
+  for (const e of extra)
+    for (const l of e.lakes) {
+      list.push(l);
+      placed.push({ s: spherifyInt(cubePos(l.face, l.ci, l.cj)), r: e.m });
+      more++;
+    }
   lakeStats.tried = 0;
   lakeStats.kept = 0;
   lakeStats.reverted = 0;
-  for (let tries = 0; tries < 200 && list.length < want && cands.length; tries++) {
+  for (let tries = 0; tries < 200 && list.length < want + more && cands.length; tries++) {
     const c = cands[rng.nextInt(cands.length)];
     const rM = L.radiusM[0] + rng.nextInt(L.radiusM[1] - L.radiusM[0] + 1);
     const depth = L.depthCm[0] + rng.nextInt(L.depthCm[1] - L.depthCm[0] + 1);
@@ -403,8 +415,12 @@ export function carveLakes(heights: Int32Array[], seed: number, villages: readon
       carve(edge, dep + (edge - lo + L.edgeCm));
       lv = restingLevel(hs, lake);
     }
-    const wet = lv > 0 ? waterPoints(hs, lake, lv).length : 0;
-    if (wet * 100 < bowl * L.minFillPct || wet > bowl * 3) {
+    const wp = lv > 0 ? waterPoints(hs, lake, lv) : [];
+    const wet = wp.length;
+    // Step 71: every lake keeps a wading edge (a hollow that filled up a steep-sided dip had none).
+    let shallow = 0;
+    for (const k of wp) if (lv - hs[k] <= 90) shallow++;
+    if (wet * 100 < bowl * L.minFillPct || wet > bowl * 3 || shallow < L.shallowMin) {
       for (const [k, h] of saved) hs[k] = h;
       lakeStats.reverted++;
       continue;

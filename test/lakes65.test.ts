@@ -15,7 +15,8 @@ describe('step 65: hill lakes', () => {
   for (const seed of [1, 2, 3, 4, 5]) {
     it(`seed ${seed}: 1-3 lakes, above the sea, away from villages, shallow edge and deep middle`, () => {
       const t = generateTerrain(seed);
-      const lakes = t.lakes.list;
+      // (Step 71: the Riven Gorge's stream lakes are held at a fixed level; they are tested in gorge71.)
+      const lakes = t.lakes.list.filter((l) => !l.fixed);
       expect(lakes.length).toBeGreaterThanOrEqual(1);
       expect(lakes.length).toBeLessThanOrEqual(LAKES.count[1]);
       const vill = t.villages.map((v) => spherifyInt(cubePos(v.face, v.i, v.j)));

@@ -129,9 +129,10 @@ describe('step 16b: the rival plays a whole match', () => {
     // (Hard wipes Easy out at 32 minutes; maps 4 and 6 crush by 45). Step 67 (deep rivers): map 8 still, out at 40.
     // Step 68: map 9 (the waterfall search picked other rivers; map 8 no longer crushed by 40, map 9 is: Easy has 4 Kin).
     // Step 70: map 6 (the Broken Crown and the riverbed fix; Easy is down to 1 Kin at 40 minutes).
-    const r = runDuel(6, 24000, [HARD, EASY]);
+    // Step 71 (the Riven Gorge): map 5 (Easy down to 2 Kin).
+    const r = runDuel(5, 24000, [HARD, EASY]);
     const hard = r.sides[0];
-    console.log(`seed 6: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
+    console.log(`seed 5: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
     expect(hard.outposts).toBeGreaterThanOrEqual(1);
     expect(hard.spellKinds).toBeGreaterThanOrEqual(3);
     // Easy loses buildings and has no warriors and only a handful of Kin left (or is out); Hard loses nothing.

@@ -4,6 +4,50 @@ Newest entry at the top.
 
 ---
 
+## Step 71: the Riven Gorge (2026-12-20)
+
+Fourth water landmark (large): a canyon that splits the land, with a stream on its floor and one natural rock bridge.
+
+**Rules (src/sim/gorge.ts).** carveGorge (own random stream, after the Broken Crown, before the hill lakes) picks a
+straight line in one of 8 directions on high, fairly even land (10.5 m or more along the floor and its sides, varying
+no more than 26 m), with its ends clear of the villages and the crown. It cuts: a flat floor 16-22 cells long (about
+50-65 m) and about 2.5 cells wide, 8-16 m below the lowest land along it; walls far steeper than 35 degrees up to the
+land; at each end a 34-degree ramp from the floor up to the land (anyone knocked in can walk out); a rock spine about
+10 m wide left standing across the middle (the bridge: the one crossing besides going round the ends); a round stream
+channel along the floor each side of the bridge. The stream is two narrow lakes held at a fixed level just under the
+floor (Lake.fixed: they don't retarget after spells). Terrain.gorge holds it. 6 of seeds 1-8 get one.
+
+**Lakes.** carveLakes takes the stream lakes after the crater lake, on top of the planet's own count; the other lakes
+keep clear of the gorge. New quality rule: a lake needs at least 6 wading points (some hollows that filled a
+steep-sided dip had no shallow edge at all; seed 4's big lake was one). The fall-first river search went to 300 tries.
+
+**Drawing.** Nothing new: the walls are terrain (cliff rock from the slope rules), the stream is drawn as lake water.
+
+**Tests.** test/gorge71.test.ts: 6 or more of seeds 1-8 have one; two stream lakes with water; the floor 6 m or more
+below the land at both sides, both sides of the bridge; the bridge stands up out of it; from the villages on foot the
+bridge top and the floor each side are reachable; village links are just as without the gorge (seeds 1, 4, 5 and 7
+have island villages already). lakes65 skips the fixed stream lakes; cliffs63 allows 94 % of dry land reached (was
+95: the crown's rim and the gorge's walls). Duel tests moved to map 5 (match15b, match16b crush) after probing maps
+1-12. Full suite: 103 files, 595 tests pass (tick10a/10b/12a excluded; wood and vision timings re-run alone).
+
+**Shots (cloud, software GPU).** /mnt/project-files/shots/step-71/.
+
+**Time report.**
+
+| Part | Minutes |
+| --- | --- |
+| Reading / planning | 15 |
+| Coding | 30 |
+| Tests | 20 |
+| Shots | 25 |
+| Fixing (site search, bridge width, lake edge rule) | 30 |
+| Total | 120 |
+
+Wasted time: the first site rules were too strict (most planets had no land high enough); the gorge depth now follows
+the land.
+
+---
+
 ## Step 70: the Broken Crown (2026-12-20)
 
 Third water landmark (large): an old volcano's rim round a crater lake, with one breach: a natural fortress with one

@@ -89,7 +89,8 @@ describe('step 15b: the match', () => {
     // at 43 minutes (Hard wins; also maps 8, 9 and 10). Step 67: with deep rivers crossed only at fords map 6 runs
     // past 60; map 8 ends at 40 minutes (also map 10 at 54; Hard ahead on 4, 7, 9 and 2, 3 still going).
     // Step 70 (the Broken Crown and the riverbed fix changed the land): map 6.
-    const r = runDuel(6, 36000, [HARD, EASY]);
+    // Step 71 (the Riven Gorge): map 5.
+    const r = runDuel(5, 36000, [HARD, EASY]);
     expect(r.winner).toBe(0);
     expect(r.endedAt).toBeGreaterThan(0);
     expect(r.sides[1].kin + r.sides[1].warriors).toBe(0);

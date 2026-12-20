@@ -58,7 +58,7 @@ export const RIVERS = {
    *  point; a plunge pool plungeCm deep for plungeCells points below its foot. */
   fallCm: 300,
   /** Tries spent looking for a river with a waterfall first. */
-  fallTries: 160,
+  fallTries: 300,
   fallStepCm: 120,
   fallGap: 6,
   lipT: 560,
