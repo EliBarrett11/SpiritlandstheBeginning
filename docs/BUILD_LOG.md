@@ -4,6 +4,53 @@ Newest entry at the top.
 
 ---
 
+## Step 70: the Broken Crown (2026-12-20)
+
+Third water landmark (large): an old volcano's rim round a crater lake, with one breach: a natural fortress with one
+way in.
+
+**Rules (src/sim/crown.ts).** carveCrown (own random stream, after the terraces, before the hill lakes) picks a site
+on fairly even land, 80 m or more past the crest from every village, and carves: a flat crater floor 1.5 m above the
+land round it; a rim whose crest (13-16 cells out, so about 80-100 m across) stands 12-18 m over the floor, with
+jagged teeth by direction (up to 4 m low, 3 m high); walls inside and out far steeper than 35 degrees (no one climbs
+them); one breach about 15 m wide facing the highest land outside, at floor height, with a 20-degree ramp down to the
+land. The crater lake in the middle (about 25 m across, 4.5-7 m deep, shallow wading edge) is a hill lake like the
+others: carveLakes takes it as its first lake (it follows the land after spells), the other lakes keep clear of the
+rim, rivers stay 6 cells clear of the crest (Lake.clearCells). Terrain.crown holds it. 6 of seeds 1-8 get one (seeds
+4 and 5 have no even land far enough from the coast and the villages).
+
+**Fixes the new land showed up.** The puddle filler after the rivers (fillTinyLakes) was filling river beds that dip
+under sea level in coastal flats back up to 20 cm, leaving long stretches only knee deep and plunge pools under 2 m;
+it now leaves points under a river's (or lake's) water alone. The first river tries looking for a waterfall went from
+80 to 160 (the new land had fewer falls on the first tries).
+
+**Drawing.** Nothing new: the rim is terrain (cliff rock from the slope rules) and the lake is drawn by the lake
+water. The spring stones (step 69) were drawn inside out (left-handed frame), which made them look like dark holes:
+fixed.
+
+**Tests.** test/crown70.test.ts: 6 or more of seeds 1-8 have a crown, a deep crater lake, a dry floor ring, a crest 8 m
+or more over the floor all round but the breach; the floor reaches the villages on foot, and once the breach is walled
+up it doesn't. Duel tests moved to map 6 (match15b, match16b crush), found by probing maps 1-12. test/water.test.ts skips
+bodies under a river's water. Full suite: 102 files, 593 tests pass (tick10a/10b/12a excluded; wood and vision timings
+re-run alone after the screenshot run had the CPU).
+
+**Shots (cloud, software GPU).** /mnt/project-files/shots/step-70/.
+
+**Time report.**
+
+| Part | Minutes |
+| --- | --- |
+| Reading / planning | 15 |
+| Coding | 30 |
+| Tests | 15 |
+| Shots | 30 |
+| Fixing (rivers, duel maps) | 35 |
+| Total | 125 |
+
+Wasted time: none big; the duel maps flip with every terrain change (probing 12 maps takes about 10 minutes).
+
+---
+
 ## Step 69: reed beds and springs (2026-12-20)
 
 First of the water landmarks (Elliott: "Yes please!" to reed beds, springs, Broken Crown, Riven Gorge, Steaming

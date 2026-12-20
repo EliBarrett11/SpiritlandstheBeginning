@@ -119,7 +119,8 @@ function stone(q: THREE.Vector3, groundM: number, size: number, seed: number): T
     v.fromBufferAttribute(p, i);
     const n = valueNoise(v.x * 1.7 + seed * 0.37, v.y * 1.7, v.z * 1.7);
     const k = size * (0.85 + 0.35 * n);
-    const out = centre.clone().addScaledVector(t1, v.x * k * 1.1).addScaledVector(t2, v.z * k * 0.9).addScaledVector(up, v.y * k * 0.55);
+    // (z to -t2 keeps the mesh right-handed: (t1, up, -t2) like (x, y, z), so the faces still point outwards.)
+    const out = centre.clone().addScaledVector(t1, v.x * k * 1.1).addScaledVector(t2, -v.z * k * 0.9).addScaledVector(up, v.y * k * 0.55);
     p.setXYZ(i, out.x, out.y, out.z);
   }
   g.computeVertexNormals();

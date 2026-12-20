@@ -62,6 +62,8 @@ export interface Lake {
   target: number;
   /** Point indices (on the face) that hold this lake's level: the water and a one-cell shore band. */
   points: number[];
+  /** Rivers keep this many cells clear past the bowl (default RIVERS.lakeCells; the Broken Crown's rim needs more). */
+  readonly clearCells?: number;
 }
 
 /** A tiny binary min-heap of (height, point) pairs, ties broken by point index: deterministic order. */
@@ -297,7 +299,7 @@ export const lakeStats = { tried: 0, kept: 0, reverted: 0 };
  * Carves the planet's hill lakes into the height grid (after everything else in generateTerrain) and returns them.
  * Uses its own random stream (from the seed), so the coasts, hills, villages and terraces stay as they were.
  */
-export function carveLakes(heights: Int32Array[], seed: number, villages: readonly CubePoint[]): LakeSet {
+export function carveLakes(heights: Int32Array[], seed: number, villages: readonly CubePoint[], first: Lake | null = null, firstM = 0): LakeSet {
   const rng = new Rng((seed ^ 0x6c616b65) | 0);
   const L = LAKES;
   const want = L.count[0] + rng.nextInt(L.count[1] - L.count[0] + 1);
@@ -319,6 +321,11 @@ export function carveLakes(heights: Int32Array[], seed: number, villages: readon
       }
   const list: Lake[] = [];
   const placed: { s: number[]; r: number }[] = [];
+  // Natural landmarks: the Broken Crown's crater lake comes first; the others keep clear of its rim (firstM, metres).
+  if (first) {
+    list.push(first);
+    placed.push({ s: spherifyInt(cubePos(first.face, first.ci, first.cj)), r: firstM });
+  }
   lakeStats.tried = 0;
   lakeStats.kept = 0;
   lakeStats.reverted = 0;

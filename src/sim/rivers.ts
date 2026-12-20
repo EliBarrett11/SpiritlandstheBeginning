@@ -22,6 +22,8 @@ export const RIVERS = {
   villageM: 72,
   /** Clear of the hill lakes (their bowl and banks) by this many cells past the bowl. */
   lakeCells: 8,
+  /** The river ends at the first line point lower than this, cm (low beach flats are the sea's). */
+  shoreCm: 30,
   /** Rivers this many cells apart at least. */
   spacingCells: 14,
   /** The water surface stands at least this far below the ground on the line, cm. */
@@ -56,7 +58,7 @@ export const RIVERS = {
    *  point; a plunge pool plungeCm deep for plungeCells points below its foot. */
   fallCm: 300,
   /** Tries spent looking for a river with a waterfall first. */
-  fallTries: 80,
+  fallTries: 160,
   fallStepCm: 120,
   fallGap: 6,
   lipT: 560,
@@ -199,7 +201,7 @@ export function carveRivers(heights: Int32Array[], seed: number, villages: reado
   const nearLake = (f: number, k: number): boolean =>
     lakes.list.some((l) => {
       if (l.face !== f) return false;
-      const di = (k % S) - l.ci, dj = ((k / S) | 0) - l.cj, r = l.rCells + R.lakeCells;
+      const di = (k % S) - l.ci, dj = ((k / S) | 0) - l.cj, r = l.rCells + (l.clearCells ?? R.lakeCells);
       return di * di + dj * dj <= r * r;
     });
   // Springs: every 4th point of hill ground, away from villages and lakes.
@@ -230,7 +232,7 @@ export function carveRivers(heights: Int32Array[], seed: number, villages: reado
     if (!run) continue;
     // The river ends where it meets the shore (low beach flats on the way are the sea's, not a long lagoon).
     let end = run.length - 1;
-    for (let n = 0; n < run.length; n++) if (hs[run[n]] < 30) { end = n; break; }
+    for (let n = 0; n < run.length; n++) if (hs[run[n]] < R.shoreCm) { end = n; break; }
     // Straighten it: the flood wanders across flat ground; from each point jump to the furthest later point that
     // is its neighbour (no zig-zags, no loops).
     const raw = run.slice(0, end + 1);

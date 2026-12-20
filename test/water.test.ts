@@ -40,9 +40,12 @@ describe('ocean and lakes (step 4b)', () => {
 
   it('the generated planet has one open ocean and no lake under 30 m across', () => {
     for (const seed of [DEFAULT_SEED, 2]) {
-      const w = classifyWater(generateTerrain(seed).heights);
+      const t = generateTerrain(seed);
+      const w = classifyWater(t.heights);
       const ocean = w.bodies[0].points.length;
       for (const b of w.bodies.slice(1)) {
+        // Step 70: a river's bed may dip under sea level in coastal flats; that is river, not a sea-level lake.
+        if (b.points.every((g) => t.lakes.level[Math.trunc(g / FACE_POINTS)][g % FACE_POINTS] > 0)) continue;
         expect(b.points.length).toBeLessThan(ocean / 10);
         expect(b.extent / UNITS_PER_M).toBeGreaterThanOrEqual(MIN_LAKE_M);
       }

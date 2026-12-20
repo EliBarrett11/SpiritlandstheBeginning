@@ -5,6 +5,7 @@ import { Rng } from './rng';
 import { classifyWater, gridGeometry, LAKE, LAND, type WaterMap } from './water';
 import { carveLakes, LakeSet } from './lakes';
 import { carveRivers, type River } from './rivers';
+import { carveCrown, type Crown } from './crown';
 
 /**
  * The planet's height grid: 6 cube faces x (N+1)^2 corner points, int32 centimetres above sea level.
@@ -58,13 +59,16 @@ export class Terrain {
   readonly lakes: LakeSet;
   /** Step 66: the rivers (their water levels are in lakes.level too). */
   readonly rivers: River[];
+  /** Natural landmarks: the Broken Crown (an old volcano rim round a crater lake), or null where none fits. */
+  readonly crown: Crown | null;
   /** Counts height changes (the lakes work out their levels again when it moves). */
   version = 0;
   private sum = 0;
   private sumValid = false;
 
-  constructor(seed: number, heights: Int32Array[], villages: CubePoint[], lakes: LakeSet = new LakeSet(), rivers: River[] = []) {
+  constructor(seed: number, heights: Int32Array[], villages: CubePoint[], lakes: LakeSet = new LakeSet(), rivers: River[] = [], crown: Crown | null = null) {
     this.seed = seed;
+    this.crown = crown;
     this.heights = heights;
     this.villages = villages;
     this.lakes = lakes;
@@ -463,12 +467,15 @@ export function generateTerrain(seed: number): Terrain {
   terraceStats.opens = openRamps(heights, natural, stepped, weight, villages.map((v) => v.p));
   fillTinyLakes(heights);
   // Step 65: the hill lakes, carved last (their own random stream: everything above stays as it was).
-  const lakes = carveLakes(heights, seed | 0, villages.map((v) => v.p));
+  // Natural landmarks: the Broken Crown, before the lakes (its crater lake is their first; own random stream).
+  const crowned = carveCrown(heights, seed | 0, villages.map((v) => v.p));
+  const lakes = carveLakes(heights, seed | 0, villages.map((v) => v.p), crowned?.lake ?? null, crowned ? (crowned.crown.crestCells + 6) * 3 : 0);
   // Step 66: the rivers, after the lakes (and clear of them), on their own random stream too.
   const rivers = carveRivers(heights, seed | 0, villages.map((v) => v.p), lakes);
-  // (A channel cut down to the shore can leave a puddle below sea level beside it: filled like any other.)
-  fillTinyLakes(heights);
-  return new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes, rivers);
+  // (A channel cut down to the shore can leave a puddle below sea level beside it: filled like any other. Step 70:
+  // not the river's own bed, which may dip under sea level in coastal flats and stays deep under the river's water.)
+  fillTinyLakes(heights, lakes);
+  return new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes, rivers, crowned?.crown ?? null);
 }
 
 /** Fixed-point radians of an arc of `metres` along the sea-level sphere. */
@@ -775,7 +782,7 @@ export const MIN_LAKE_M = 30;
  * 7. Fills every enclosed lake under MIN_LAKE_M across: its points rise to just below the lowest land around it
  * (at least 20 cm above sea level), a flat damp hollow instead of a puddle. The open ocean is never touched.
  */
-function fillTinyLakes(heights: Int32Array[]): void {
+function fillTinyLakes(heights: Int32Array[], keep: LakeSet | null = null): void {
   const water = classifyWater(heights);
   const STRIDE = GRID_N + 1;
   for (let b = 1; b < water.bodies.length; b++) {
@@ -794,7 +801,11 @@ function fillTinyLakes(heights: Int32Array[]): void {
       if (j < GRID_N && a[k + STRIDE] > 0) rim = Math.min(rim, a[k + STRIDE]);
     }
     const fill = Math.max(20, Math.floor((rim * 3) / 4));
-    for (const g of lake.points) heights[(g / FACE_POINTS) | 0][g % FACE_POINTS] = fill;
+    for (const g of lake.points) {
+      const f = (g / FACE_POINTS) | 0, k = g % FACE_POINTS;
+      if (keep && keep.level[f][k] > 0) continue;
+      heights[f][k] = fill;
+    }
   }
 }
 
