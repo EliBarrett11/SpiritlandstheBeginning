@@ -7731,8 +7731,8 @@ export class Units {
     if (a.tribe === b.tribe || a.role === ROLE_WANDERER || b.role === ROLE_WANDERER) return false;
     // Spell book batch 2: someone under a Mist Veil is not seen.
     if (b.veilT > this.tickNo) return false;
-    // Step 68: in a waterfall's spray, unseen until they attack.
-    if (this.mist && this.mist[b.point] === 1 && this.tickNo - b.swing > RIVERS.mistRevealTicks) return false;
+    // Step 68: in a waterfall's spray or (step 69) wading in a reed bed, unseen until they attack.
+    if (this.cover && this.cover[b.point] === 1 && this.tickNo - b.swing > RIVERS.mistRevealTicks) return false;
     return !(b.role === ROLE_SHADE && b.disguisedAs === a.tribe);
   }
 
@@ -8017,8 +8017,8 @@ export class Units {
     this.knock(u, by.p, unitsFromCm(COMBAT.pullOutCm), true);
   }
 
-  /** Step 68: per walking-graph point, 1 in a waterfall's spray (set by the World; none in a bare Units). */
-  mist: Uint8Array | null = null;
+  /** Steps 68-69: per walking-graph point, 1 in a waterfall's spray or a reed bed: cover (set by the World). */
+  cover: Uint8Array | null = null;
   /** Step 64i: the shore's blowholes (set by the World after it makes them; none in a bare Units). */
   blowholes: BlowholeList | null = null;
 

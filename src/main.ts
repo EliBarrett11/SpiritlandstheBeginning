@@ -75,6 +75,8 @@ import { BlowholeView } from './render/blowholes';
 import { NeedleStacksView } from './render/needleStacks';
 import { LakeWaterView } from './render/lakeWater';
 import { WaterfallView } from './render/waterfalls';
+import { ReedBedView } from './render/reedBeds';
+import { SpringView } from './render/springs';
 import { InlandWaterMap, setInlandWater } from './render/lakeGround';
 import { spellGlyph } from './ui/spellBar';
 import { SPELLS as HEAD_SPELLS } from './sim/spells';
@@ -173,6 +175,13 @@ async function boot(): Promise<void> {
   const waterfallView = new WaterfallView(world.terrain.rivers, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(waterfallView.group);
   budget.register('Waterfalls', 0.3);
+  // Step 69: the reed beds (static instanced cards; their sway is in the shader).
+  const reedView = new ReedBedView(world.reeds, world.terrain.lakes, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(reedView.group);
+  // Springs: stones and welling rings where each river rises (look only).
+  const springView = new SpringView(world.terrain.rivers, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(springView.group);
+  budget.register('Reeds and springs', 0.2);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // Step 18: two smaller cascades on the Low shadow setting (Off still builds them: shadows can come back without a reload).

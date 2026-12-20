@@ -37,7 +37,7 @@ describe('step 68: waterfalls', () => {
     for (let n = f.lip; n <= f.foot; n++) expect(U.paths.blocked[g.idOf[rv.face][rv.path[n]]]).toBe(1);
     const mist = mistPoints(t.rivers);
     expect(mist.length).toBeGreaterThan(20);
-    expect(U.mist).not.toBeNull();
+    expect(U.cover).not.toBeNull();
     // Someone standing in the spray: an enemy doesn't see them as a foe; once they strike, it does.
     const a = U.list.find((u) => U.list.some((v) => U.hostile(u, v))) as (typeof U.list)[number];
     expect(a).toBeDefined();

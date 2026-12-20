@@ -4,6 +4,46 @@ Newest entry at the top.
 
 ---
 
+## Step 69: reed beds and springs (2026-12-20)
+
+First of the water landmarks (Elliott: "Yes please!" to reed beds, springs, Broken Crown, Riven Gorge, Steaming
+Springs, Drowned Hollow, a shot of each).
+
+**Rules (src/sim/reeds.ts).** placeReeds (own random stream) picks 6-10 reed beds, 2-3 cells across, in the shallow
+edges of the hill lakes and rivers (wading water down to 70 cm and the wet edge), at least 9 cells apart, never at a
+ford, a waterfall or the sea. World.reeds holds the points. Someone in a reed bed is hidden from enemies until 5 s
+after they attack, like the waterfall spray: Units.mist is now Units.cover (spray + reeds). Seed 1: 8 beds, 32 points.
+
+**Drawing.** src/render/reedBeds.ts: one instanced mesh, 7 clumps per reed point of two crossed cards from the T9 reeds
+art (keyed into a 2 x 2 atlas, public/textures/landmarks/reeds.png: reeds with plumes, bulrushes, rushes, sedge),
+rooted on the bed no deeper than a metre and standing 1.5-2.4 m out of the water, tops swaying in the wind.
+src/render/springs.ts (look only, as the plan says): at each river's source a broken ring of wet mossy stones
+(T9 wet rock, public/textures/landmarks/wetrock.jpg) open on the downstream side, and rings welling up on the pool.
+Both are static meshes (sway and rings in the shaders): budget line 'Reeds and springs' 0.2 ms, no per-frame CPU.
+
+**Tests.** test/reeds69.test.ts: 3 or more beds on seeds 1-4, every reed point in shallow lake or river water and
+never at a ford, same beds for the same seed, someone in reeds hidden until they attack. Full suite: 101 files,
+590 tests pass (tick10a/10b/12a timing tests excluded on the cloud box). Duel tests unchanged (the rules' terrain
+didn't change).
+
+**Shots (cloud, software GPU).** /mnt/project-files/shots/step-69/.
+
+**Time report.**
+
+| Part | Minutes |
+| --- | --- |
+| Reading / planning | 10 |
+| Coding | 35 |
+| Tests | 10 |
+| Shots | 60 |
+| Fixing | 10 |
+| Total | 125 |
+
+Wasted time: several shots missed the reed beds (the camera's focus point and the beds' places were mixed up); a probe
+with red reeds showed they drew fine.
+
+---
+
 ## Step 68: waterfalls (2026-12-20)
 
 Step 4 of the planet-building plan (Elliott, after step 67: "I'd love to see some waterfalls next").

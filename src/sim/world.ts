@@ -4,6 +4,8 @@ import { addOldGiant, markGiants, plantTrees, treeChecksum, withSpares, WILD_SPA
 import { boulderChecksum, placeBoulders, type BoulderList } from './boulders';
 import { placeBones, type BoneList } from './bones';
 import { mistPoints, riverChecksum } from './rivers';
+import { placeReeds, type ReedBeds } from './reeds';
+import { FACE_POINTS } from './planetConstants';
 import { blowholeChecksum, placeBlowholes, type BlowholeList } from './blowholes';
 import { Buildings, type BuildingCommand } from './buildings';
 import { Match } from './match';
@@ -62,6 +64,8 @@ export class World {
   readonly bones: BoneList;
   /** Step 64i: blowhole rocks on the shore (they replace step 64e's driftwood). */
   readonly blowholes: BlowholeList;
+  /** Step 69: the reed beds on the lake and river edges. */
+  readonly reeds: ReedBeds;
   /** Buildings (step 6b: Huts), with the plots they levelled. */
   readonly buildings: Buildings;
   /** Units (step 7b: the Kin). */
@@ -98,16 +102,17 @@ export class World {
     this.buildings.placeVillageSites(this.terrain.villages);
     this.units = new Units(this.terrain, this.trees, this.boulders, this.buildings, this.seed, this.clock);
     this.units.blowholes = this.blowholes;
-    // Step 68: the spray at the waterfalls' feet.
-    const mist = mistPoints(this.terrain.rivers);
-    if (mist.length) {
+    // Steps 68-69: cover: the spray at the waterfalls' feet and the reed beds.
+    this.reeds = placeReeds(this.terrain, this.seed);
+    const cover = [...mistPoints(this.terrain.rivers), ...this.reeds.points.map((p) => ({ face: Math.trunc(p / FACE_POINTS), k: p % FACE_POINTS }))];
+    if (cover.length) {
       const g = this.units.graph;
       const m = new Uint8Array(g.count);
-      for (const p of mist) {
+      for (const p of cover) {
         const id = g.idOf[p.face][p.k];
         if (id >= 0) m[id] = 1;
       }
-      this.units.mist = m;
+      this.units.cover = m;
     }
     this.vision = new Vision(this.units.graph);
     this.torches = new Torches(this.terrain);
