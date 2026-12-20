@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateTerrain } from '../src/sim/terrain';
 import { plantTrees } from '../src/sim/trees';
-import { placeBoulders, KIND_ARCH, KIND_ERRATIC, KIND_HOODOO, KIND_TOR, LANDMARK_ROCKS } from '../src/sim/boulders';
+import { placeBoulders, KIND_ARCH, KIND_ERRATIC, KIND_HOODOO, KIND_NEEDLE, KIND_TOR, LANDMARK_ROCKS } from '../src/sim/boulders';
 import { cubePos, spherifyInt, SPHERE_UNITS } from '../src/sim/cube';
 import { PLANET_RADIUS_M } from '../src/sim/planetConstants';
 
@@ -22,7 +22,7 @@ describe('step 64: tors and erratics', () => {
       const tors: number[] = [];
       let erratics = 0;
       for (let k = 0; k < b.count; k++) {
-        if (b.kind[k] < KIND_TOR || b.kind[k] === KIND_HOODOO || b.kind[k] === KIND_ARCH) continue;
+        if (b.kind[k] < KIND_TOR || b.kind[k] === KIND_HOODOO || b.kind[k] === KIND_ARCH || b.kind[k] === KIND_NEEDLE) continue;
         for (let v = 0; v < t.villages.length; v++) expect(d(b.pos, k, vill, v)).toBeGreaterThan(LANDMARK_ROCKS.villageM - 5);
         for (let q = 0; q < trees.count; q++) expect(d(b.pos, k, trees.pos, q)).toBeGreaterThan(b.diamCm[k] / 200);
         if (b.kind[k] === KIND_ERRATIC) {
@@ -49,7 +49,7 @@ describe('step 64d: hoodoos', () => {
       const spires: number[] = [], caps: number[] = [], others: number[] = [];
       for (let k = 0; k < b.count; k++) {
         if (b.kind[k] === KIND_HOODOO) (b.liftCm[k] ? caps : spires).push(k);
-        else if (b.kind[k] >= KIND_TOR && b.kind[k] !== KIND_ARCH) others.push(k);
+        else if (b.kind[k] >= KIND_TOR && b.kind[k] !== KIND_ARCH && b.kind[k] !== KIND_NEEDLE) others.push(k);
       }
       expect(caps.length).toBe(spires.length);
       const groups: number[] = [];

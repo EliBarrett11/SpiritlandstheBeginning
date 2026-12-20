@@ -2,7 +2,7 @@ import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type Vec3i } from './cube';
 import { hash3 } from './noise';
 import { FX, forestMaskFx, noiseAt, smoothFx, VILLAGE_CLEAR_M } from './forest';
-import { classifyWater, LAND } from './water';
+import { classifyWater, LAND, OCEAN } from './water';
 import type { Terrain } from './terrain';
 import { OLD_GIANT, type TreeList } from './trees';
 
@@ -60,7 +60,7 @@ export interface BoulderList {
   readonly liftCm: Uint16Array;
 }
 
-export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch', 'old giant'] as const;
+export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch', 'old giant', 'needle'] as const;
 export const KIND_TOR = 5;
 export const KIND_ERRATIC = 6;
 export const KIND_HOODOO = 7;
@@ -68,6 +68,8 @@ export const KIND_HOODOO = 7;
 export const KIND_ARCH = 8;
 /** Step 64h: the Old Giant's roots (an obstacle at the tree, src/sim/trees.ts OLD_GIANT; not drawn as a rock). */
 export const KIND_OLD_GIANT = 9;
+/** Step 64j: a Needle Stack pillar standing in the sea (liftCm = its height above the sea; drawn by needleStacks.ts). */
+export const KIND_NEEDLE = 10;
 
 /**
  * Step 64, natural landmarks (Elliott approved the plan 2026-12-19): rock tors and erratics, made from boulders.
@@ -105,6 +107,18 @@ export const LANDMARK_ROCKS = {
   archHeightCm: [2500, 3500] as readonly [number, number],
   archFootCm: 900,
   archVillageM: 100,
+  /** Step 64j, the Needle Stacks (a large landmark): one row per 1v1 planet of needlePer tall rock pillars standing in
+   * the sea off a coast, needleStepCells apart along a grid line, in water this deep (cm), no land within
+   * needleLandCells of any pillar but land within needleCoastCells of the row's middle; each this thick (cm) and
+   * this tall above the sea (cm). Canoes can't pass them (src/sim/vessels.ts). */
+  needleRows: 1,
+  needlePer: [5, 7] as readonly [number, number],
+  needleStepCells: 3,
+  needleDepthCm: [-2400, -200] as readonly [number, number],
+  needleLandCells: 2,
+  needleCoastCells: 9,
+  needleDiamCm: [380, 860] as readonly [number, number],
+  needleTallCm: [700, 3400] as readonly [number, number],
 } as const;
 
 const UNITS_PER_M = SPHERE_UNITS / PLANET_RADIUS_M;
@@ -505,6 +519,62 @@ function addLandmarkRocks(
   // Step 64h: the Old Giant's roots, last of all (every other rock stays as it was).
   const og = trees.old;
   if (og >= 0) push({ f: trees.face[og], i: trees.i[og], j: trees.j[og], s: [0, 0, 0], h: 0, score: 0 }, trees.u[og], trees.v[og], OLD_GIANT.blockDiamCm, KIND_OLD_GIANT, 0, 70);
+
+  // Step 64j: the Needle Stacks, after everything else (every other rock stays as it was).
+  const SALT5 = 0x5eed1e;
+  const rows = Math.floor((L.needleRows * scale) / 4) || L.needleRows;
+  const nc: { f: number; i: number; j: number; s: Vec3i; h: number; score: number }[] = [];
+  for (let f = 0; f < 6; f++) {
+    const hs = terrain.heights[f];
+    for (let j = 4; j < N - 4; j++)
+      for (let i = 4; i < N - 4; i++) {
+        const h = hs[pointIndex(i, j)];
+        if (h < L.needleDepthCm[0] || h > L.needleDepthCm[1] || water[f][pointIndex(i, j)] !== OCEAN) continue;
+        nc.push({ f, i, j, s: spherifyInt(cubePos(f, i, j)), h, score: hash3(i, j, f, seed ^ SALT5) });
+      }
+  }
+  nc.sort((a, b) => a.score - b.score || a.f - b.f || a.j - b.j || a.i - b.i);
+  const AX: [number, number][] = [[1, 0], [0, 1], [1, 1], [1, -1]];
+  let made = 0;
+  for (const c of nc) {
+    if (made >= rows) break;
+    if (villages.some((v) => (v[0] - c.s[0]) ** 2 + (v[1] - c.s[1]) ** 2 + (v[2] - c.s[2]) ** 2 < units(60) ** 2)) continue;
+    const hs = terrain.heights[c.f], wk = water[c.f];
+    // Off a coast: land within needleCoastCells of the middle.
+    let coast = false;
+    const C = L.needleCoastCells;
+    for (let b = Math.max(0, c.j - C); b <= Math.min(N, c.j + C) && !coast; b++)
+      for (let a = Math.max(0, c.i - C); a <= Math.min(N, c.i + C); a++) if (hs[pointIndex(a, b)] > 0) { coast = true; break; }
+    if (!coast) continue;
+    const per = L.needlePer[0] + ((c.score >>> 8) % (L.needlePer[1] - L.needlePer[0] + 1));
+    const half = Math.floor(per / 2), st = L.needleStepCells, Ld = L.needleLandCells;
+    for (let x = 0; x < 4; x++) {
+      const [ai, aj] = AX[(x + (c.score >>> 4)) & 3];
+      let ok = true;
+      for (let n = -half; n < per - half && ok; n++) {
+        const pi = c.i + ai * n * st, pj = c.j + aj * n * st;
+        if (pi < Ld || pj < Ld || pi > N - Ld || pj > N - Ld) { ok = false; break; }
+        const h = hs[pointIndex(pi, pj)];
+        if (h < L.needleDepthCm[0] || h > L.needleDepthCm[1] || wk[pointIndex(pi, pj)] !== OCEAN) { ok = false; break; }
+        for (let b = pj - Ld; b <= pj + Ld && ok; b++) for (let a = pi - Ld; a <= pi + Ld; a++) if (hs[pointIndex(a, b)] > -100) { ok = false; break; }
+      }
+      if (!ok) continue;
+      for (let n = -half; n < per - half; n++) {
+        const hh = hash3(c.i + n, c.j - n, 77, seed ^ SALT5);
+        // Off the line a little, each its own thickness and height (the middle ones tallest).
+        // Off the line by up to a cell (an uneven row), each its own thickness and height: mostly tall, a few low
+        // stumps where a pillar has fallen, the middle ones tallest.
+        const ou = 256 * ai * n * st + (((hh >>> 3) & 511) - 256), ov = 256 * aj * n * st + (((hh >>> 12) & 511) - 256);
+        const mid = Math.floor((40 * (half + 1 - Math.abs(n))) / (half + 1));
+        const stump = (hh >>> 21) % 5 === 0;
+        const share = stump ? (hh >>> 24) % 18 : 45 + mid + ((hh >>> 17) % 45);
+        const tall = L.needleTallCm[0] + Math.floor(((L.needleTallCm[1] - L.needleTallCm[0]) * share) / 130);
+        push(c, ou, ov, size(L.needleDiamCm, (hh >>> 7) ^ (hh >>> 19)), KIND_NEEDLE, tall, 80 + n);
+      }
+      made++;
+      break;
+    }
+  }
 }
 
 /** FNV-1a over the boulder list (for the world checksum). */

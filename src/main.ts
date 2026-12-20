@@ -72,6 +72,7 @@ import { BeastBonesView } from './render/beastBones';
 import { SkyArchView } from './render/skyArch';
 import { OldGiantView } from './render/oldGiant';
 import { BlowholeView } from './render/blowholes';
+import { NeedleStacksView } from './render/needleStacks';
 import { spellGlyph } from './ui/spellBar';
 import { SPELLS as HEAD_SPELLS } from './sim/spells';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
@@ -236,6 +237,10 @@ async function boot(): Promise<void> {
   const blowholeView = new BlowholeView(world.blowholes, textures, (a, b, c) => heightField.groundDir(a, b, c));
   scene.add(blowholeView.group);
   budget.register('Blowholes', 0.1);
+  // Step 64j: the Needle Stacks (static mesh, built once).
+  const needleView = new NeedleStacksView(world.boulders, textures, (a, b, c) => heightField.groundDir(a, b, c));
+  scene.add(needleView.group);
+  budget.register('Needle Stacks', 0.02);
   console.info('[heads]', world.units.heads.list.length, 'Watcher Heads');
   // Buildings (step 6b): the rules' building list drawn with the code-built kit; trampled ground round each plot.
   // Step 10a: 1.5 ms for about 80 buildings (the lodges with them).

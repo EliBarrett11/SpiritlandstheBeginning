@@ -39,7 +39,7 @@ import { GRID_N, MATCH_SCALE, PLANET_RADIUS_M } from './planetConstants';
 import { Rng } from './rng';
 import { VILLAGE_DIAMETER_M, type Terrain } from './terrain';
 import { treeSpot, TREE_RULES, TREE_VARIANTS, type TreeList } from './trees';
-import type { BoulderList } from './boulders';
+import { KIND_NEEDLE, type BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
@@ -1142,7 +1142,15 @@ export class Units {
     this.towerZone = new Uint8Array(g.count);
     this.spreadRem = new Int16Array(g.count);
     this.buildZones();
-    this.vessels = new Vessels(this.graph, (pt) => this.heightAt(pt), (pt) => this.paths.blocked[pt] !== 0);
+    // Step 64j: canoes can't pass the Needle Stacks: every point within a pillar's radius + 2.5 m is no water to sail.
+    const reef = new Uint8Array(this.graph.count);
+    for (let k = 0; k < boulders.count; k++) {
+      if (boulders.kind[k] !== KIND_NEEDLE) continue;
+      const c = [boulders.pos[k * 3], boulders.pos[k * 3 + 1], boulders.pos[k * 3 + 2]];
+      const r = unitsFromCm(Math.trunc(boulders.diamCm[k] / 2) + 250);
+      for (let pt = 0; pt < this.graph.count; pt++) if (dist2([this.graph.pos[pt * 3], this.graph.pos[pt * 3 + 1], this.graph.pos[pt * 3 + 2]], c) <= r * r) reef[pt] = 1;
+    }
+    this.vessels = new Vessels(this.graph, (pt) => this.heightAt(pt), (pt) => this.paths.blocked[pt] !== 0, reef);
     this.spells = new Spells({
       graph: this.graph,
       heightAt: (pt) => this.heightAt(pt),

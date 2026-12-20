@@ -4,6 +4,35 @@ Newest entry at the top.
 
 ---
 
+## Step 64j: the Needle Stacks (2026-12-20)
+
+The third large landmark (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5): "a row of tall rock pillars standing in the sea off a coast; blocks canoes".
+
+**Rules.**
+- src/sim/boulders.ts (KIND_NEEDLE 10, LANDMARK_ROCKS.needle*), in a pass after every other rock (so the others are unchanged): one row per 1v1 planet of 5-7 pillars about 3 cells (9 m) apart along a grid line, each off the line by up to a cell, in sea 2-24 m deep, no land within 2 cells of any pillar but land within 9 cells of the row's middle, 60 m from villages. Each 3.8-8.6 m thick and 7-34 m above the water (liftCm), the middle ones tallest; about one in five a low stump.
+- Canoes can't pass them: Units marks every point within a pillar's radius + 2.5 m as reef and Vessels.floats() is false there, so canoe searches steer round the row (and through the gaps where they are wide enough).
+
+**Drawing (src/render/needleStacks.ts, NeedleStacksView).** One static mesh: each pillar a leaning column (1-5 degrees) rising from the sea bed, wider below, with ledged strata, flat fractured faces, a wave-cut notch at the waterline, a dark wet band and weed line, a flat broken-off top with grass; triplanar cliff rock in paler bands. rocks.ts draws nothing for them. The first shot's pillars all looked alike (even row, rounded tops), so the spacing, heights, thickness, lean and tops were varied.
+
+**Tests.** test/needles64j.test.ts (seeds 1-5): one row of 5-7 pillars under water, heights in range, neighbours 3-17 m apart, and no canoe floats at the grid point nearest each pillar.
+- AI duels: unchanged, all pass (the row is at sea; no duel map moved).
+- Suite: 97 files, 565 tests pass (boulders and landmarks64 now leave the sea pillars out of their dry-land checks). Timing tests tick10a/10b/12a left to CI.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 25 |
+| Tests | 15 |
+| Shots/perf | 25 |
+| Fixing | 5 |
+| Total | 80 |
+
+Wasted time: none to speak of.
+
+---
+
 ## Step 64i: blowhole rocks replace the driftwood (2026-12-20)
 
 Elliott found the driftwood boring and asked for something in the ocean instead; he chose blowhole rocks (2026-12-19 23:56).

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateTerrain, DEFAULT_SEED } from '../src/sim/terrain';
 import { plantTrees } from '../src/sim/trees';
-import { boulderChecksum, placeBoulders, BOULDER_RULES, BOULDER_VARIANTS } from '../src/sim/boulders';
+import { boulderChecksum, placeBoulders, BOULDER_RULES, BOULDER_VARIANTS, KIND_NEEDLE } from '../src/sim/boulders';
 import { classifyWater, LAND } from '../src/sim/water';
 import { cubePos, pointIndex, spherifyInt, SPHERE_UNITS } from '../src/sim/cube';
 import { PLANET_RADIUS_M } from '../src/sim/planetConstants';
@@ -36,6 +36,8 @@ describe('boulders in the rules (step 5b)', () => {
     const vill = terrain.villages.map((v) => spherifyInt(cubePos(v.face, v.i, v.j)));
     const water = classifyWater(terrain.heights);
     for (let k = 0; k < boulders.count; k++) {
+      // Step 64j: the Needle Stacks stand in the sea on purpose (test/needles64j.test.ts).
+      if (boulders.kind[k] === KIND_NEEDLE) continue;
       for (const v of vill) expect(dist(boulders.pos, k, v, 0)).toBeGreaterThan(BOULDER_RULES.villageClearM - 0.01);
       expect(boulders.groundCm[k]).toBeGreaterThanOrEqual(BOULDER_RULES.minHeightCm);
       const f = boulders.face[k], i = boulders.i[k], j = boulders.j[k];
