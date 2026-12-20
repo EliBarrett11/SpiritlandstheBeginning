@@ -4,10 +4,10 @@ import { Rng } from './rng';
 import type { LakeSet } from './lakes';
 
 /**
- * Step 66: rivers. Each runs from a spring high on the hills down a carved valley to the sea, 100-250 m long and
- * 6-15 m wide. The water stands at its own height along the way (LakeSet.level, as the hill lakes do): mostly
- * wading-deep, a few deep pools that drown, and 2-3 fords where the bed rises to a wide gravel crossing ankle-deep.
- * Where the river meets the sea its water is the sea's. Integer-only and deterministic.
+ * Steps 66-67: rivers. Each runs from a spring high on the hills down a carved valley to the sea, 100-250 m long and
+ * 8-16 m wide. The water stands at its own height along the way (LakeSet.level, as the hill lakes do), always below
+ * both bank tops. The channel is round and deep (drowning in the middle); 2-3 fords are wide gravel bars ankle-deep,
+ * the only places to cross. Where the river meets the sea its water is the sea's. Integer-only and deterministic.
  */
 export const RIVERS = {
   /** How many rivers a planet tries for. */
@@ -24,21 +24,35 @@ export const RIVERS = {
   lakeCells: 8,
   /** Rivers this many cells apart at least. */
   spacingCells: 14,
-  /** The channel is cut this far below the ground along its line, cm, at least. */
-  cutCm: 160,
-  /** Water depth: normal (wading), fords and pools, cm. */
-  depthCm: 60,
+  /** The water surface stands at least this far below the ground on the line, cm. */
+  cutCm: 100,
+  /** Water depth in the middle of the channel: normal (over a man's head), fords and pools, cm. */
+  depthCm: 180,
   fordCm: 25,
-  poolCm: 170,
-  /** Fords and pools per river. */
+  poolCm: 260,
+  /** Near the spring the river starts shallow and deepens over this many line points. */
+  springCells: 4,
+  springDepthCm: 60,
+  /** Fords and pools per river; a ford is this many line points either side of its middle. */
   fords: [2, 3] as const,
   pools: [1, 2] as const,
+  fordHalfLen: 1,
+  /** The water's half width is halfW cells plus this (1/256 cell). */
+  channelPad: 154,
   /** The valley sides ease up to the land over this many cells past the banks. */
   valleyCells: 6,
   /** A line that would need a cut deeper than this anywhere (a trench through a ridge) is not used, cm. */
-  maxCutCm: 650,
-  /** The banks stand this far above the water, cm. */
-  bankCm: 40,
+  maxCutCm: 1000,
+  /** The mouth: this many last line points, which may cut deeper. */
+  mouthCells: 5,
+  /** The water eases down to sea level over this many last line points. */
+  mouthRamp: 8,
+  /** The bank tops stand this far above the water (on both sides, all the way), cm. */
+  bankCm: 90,
+  /** Where the land beside the river is lower than that, a levee is built up by at most this much, cm. */
+  leveeCm: 150,
+  /** Smoothing the water along the line may lift it this much at most (from the bank-safe level), cm. */
+  smoothSlackCm: 20,
   /** Face-edge margin, cells. */
   edgeCells: 4,
 };
@@ -174,6 +188,7 @@ export function carveRivers(heights: Int32Array[], seed: number, villages: reado
         cands.push({ f, k });
       }
   const rivers: River[] = [];
+  const fields: RiverField[] = [];
   const minSteps = Math.trunc((R.lengthM[0] * 100) / 330), maxSteps = Math.trunc((R.lengthM[1] * 100) / 302);
   riverStats.tried = 0;
   riverStats.kept = 0;
@@ -217,152 +232,209 @@ export function carveRivers(heights: Int32Array[], seed: number, villages: reado
     }
     if (!ok) continue;
     const halfW = R.halfW[0] + rng.nextInt(R.halfW[1] - R.halfW[0] + 1);
-    // Bed: cut below the ground, never rising downstream; the last points reach the sea.
+    // Water surface: below the lowest ground beside the line by the bank height (so both banks stand clear of the
+    // water the whole way), never rising downstream, then smoothed along the line (no stair-step falls).
     const L = path.length;
-    const bed: number[] = [];
-    let prev = hs[path[0]] - R.cutCm;
+    const ring = halfW + 2;
+    const s0: number[] = [];
+    let sPrev = 1 << 30;
     for (let n = 0; n < L; n++) {
-      const b = Math.min(prev, hs[path[n]] - R.cutCm);
-      bed.push(b);
-      prev = b;
+      const k0 = path[n], i0 = k0 % S, j0 = (k0 / S) | 0;
+      let lo = hs[k0];
+      for (let dj = -ring; dj <= ring; dj++)
+        for (let di = -ring; di <= ring; di++) {
+          const i = i0 + di, j = j0 + dj;
+          if (di * di + dj * dj > ring * ring || i < 0 || j < 0 || i > N || j > N) continue;
+          const h = hs[pointIndex(i, j)];
+          // The sea beside the mouth doesn't count: there the river runs out into it.
+          if (h > 0) lo = Math.min(lo, h);
+        }
+      sPrev = Math.min(sPrev, lo - R.bankCm + R.leveeCm, hs[k0] - R.cutCm);
+      s0.push(sPrev);
     }
-    // Rivers follow valleys: no gorge cut through a ridge.
-    let deepest = 0;
-    for (let n = 0; n < L; n++) deepest = Math.max(deepest, hs[path[n]] - bed[n]);
-    if (deepest > R.maxCutCm) continue;
+    const surface: number[] = [];
+    for (let n = 0; n < L; n++) {
+      let sum = 0;
+      for (let m = n - 3; m <= n + 3; m++) sum += s0[Math.max(0, Math.min(L - 1, m))];
+      surface.push(Math.min(Math.trunc(sum / 7), s0[n] + R.smoothSlackCm));
+    }
+    // The mouth: the water eases down to the sea's level over the last points (no step down into the sea; the
+    // channel stays deep under it, so the mouth is no crossing either).
+    const m0 = Math.max(0, L - 1 - R.mouthRamp);
+    for (let n = m0; n < L; n++) surface[n] = Math.min(surface[n], Math.trunc((Math.max(0, surface[m0]) * (L - 1 - n)) / Math.max(1, L - 1 - m0)));
     // Fords and pools at spread-out places along the middle of the run (not at the spring or the mouth).
     const nf = R.fords[0] + rng.nextInt(R.fords[1] - R.fords[0] + 1);
     const np = R.pools[0] + rng.nextInt(R.pools[1] - R.pools[0] + 1);
     const fords: number[] = [], pools: number[] = [];
     for (let n = 0; n < nf; n++) fords.push(Math.trunc((L * (2 + n * 6 + rng.nextInt(3))) / (6 * nf + 4)));
     for (let n = 0; n < np; n++) pools.push(Math.trunc((L * (5 + n * 6 + rng.nextInt(3))) / (6 * np + 6)));
-    // Water surface: the normal depth over the bed, never rising downstream; fords raise the bed, pools deepen it.
-    const surface: number[] = [];
-    let sPrev = bed[0] + R.depthCm;
-    for (let n = 0; n < L; n++) {
-      const s = Math.min(sPrev, bed[n] + R.depthCm);
-      surface.push(s);
-      sPrev = s;
-    }
-    const near = (list: number[], n: number, w: number): number => {
-      let best = w + 1;
+    const near = (list: number[], n: number): number => {
+      let best = 1 << 20;
       for (const x of list) best = Math.min(best, Math.abs(x - n));
       return best;
     };
+    // Depth in the middle of the channel at each line point, and how flat its bed is across (fords are flat bars).
+    const depth: number[] = [], flat: number[] = [];
     for (let n = 0; n < L; n++) {
-      if (near(fords, n, 2) <= 1) bed[n] = Math.max(bed[n], surface[n] - R.fordCm);
-      if (near(pools, n, 2) <= 1) bed[n] = Math.min(bed[n], surface[n] - R.poolCm);
+      let d = R.depthCm;
+      if (n < R.springCells) d = R.springDepthCm + Math.trunc(((R.depthCm - R.springDepthCm) * n) / R.springCells);
+      let fl = 0;
+      if (near(pools, n) <= 1) d = R.poolCm;
+      if (near(fords, n) <= R.fordHalfLen) { d = R.fordCm; fl = 1024; }
+      depth.push(d);
+      flat.push(fl);
     }
-    // Carve: every point near the line goes down to the channel (bed in the middle, banks at the edge) and the
-    // valley sides ease up to the land beyond. Each point takes the lowest target of the line points near it.
-    const reach = halfW + R.valleyCells;
-    const target = new Map<number, number>();
-    const fordW = halfW + 1;
-    // Each point's nearest line point (the channel follows it, so the bed never drops below that point's water).
-    const nearest = new Map<number, number>(), nearD = new Map<number, number>();
-    for (let n = 0; n < L; n++) {
-      const k0 = path[n], i0 = k0 % S, j0 = (k0 / S) | 0;
-      for (let dj = -reach; dj <= reach; dj++)
-        for (let di = -reach; di <= reach; di++) {
-          const q2 = di * di + dj * dj;
-          const i = i0 + di, j = j0 + dj;
-          if (q2 > reach * reach || i < 1 || j < 1 || i > N - 1 || j > N - 1) continue;
-          const k = pointIndex(i, j);
-          const d = nearD.get(k);
-          if (d === undefined || q2 < d) { nearD.set(k, q2); nearest.set(k, n); }
-        }
-    }
-    for (let n = 0; n < L; n++) {
-      const k0 = path[n], i0 = k0 % S, j0 = (k0 / S) | 0;
-      const ford = near(fords, n, 2) <= 1;
-      const w = ford ? fordW : halfW;
-      for (let dj = -reach; dj <= reach; dj++)
-        for (let di = -reach; di <= reach; di++) {
-          const q2 = di * di + dj * dj;
-          if (q2 > reach * reach) continue;
-          const i = i0 + di, j = j0 + dj;
-          if (i < 1 || j < 1 || i > N - 1 || j > N - 1) continue;
-          const k = pointIndex(i, j);
-          // Only from this point's own nearest line point (a downstream point's lower water must not cut it).
-          if (nearest.get(k) !== n) continue;
-          let t: number;
-          if (q2 <= w * w) {
-            // Across the channel: bed in the middle rising to just under the water at the banks (a dish).
-            const fr = Math.trunc(((w * w - q2) * 1024) / Math.max(1, w * w));
-            t = surface[n] - Math.trunc(((surface[n] - bed[n]) * fr) / 1024) - 10;
-            if (ford) t = Math.max(t, bed[n]);
-          } else {
-            // Valley side: from the bank top up to the ground, eased out.
-            const a = Math.trunc(((q2 - w * w) * 1024) / (reach * reach - w * w));
-            const e = 1024 - Math.trunc(((1024 - a) * (1024 - a)) / 1024);
-            const top = surface[n] + R.bankCm;
-            t = hs[k] > top ? top + Math.trunc(((hs[k] - top) * e) / 1024) : hs[k];
-          }
-          const had = target.get(k);
-          if (had === undefined || t < had) target.set(k, t);
-        }
-    }
-    for (const [k, t] of target) if (hs[k] > t) hs[k] = t;
-    // Fords: the bed is raised to the ford level across the whole width (gravel bar), wherever the cut went deeper.
-    for (let n = 0; n < L; n++) {
-      if (near(fords, n, 2) > 1) continue;
-      const k0 = path[n], i0 = k0 % S, j0 = (k0 / S) | 0;
-      for (let dj = -fordW; dj <= fordW; dj++)
-        for (let di = -fordW; di <= fordW; di++) {
-          if (di * di + dj * dj > fordW * fordW) continue;
-          const k = pointIndex(i0 + di, j0 + dj);
-          if (nearest.get(k) !== n) continue;
-          if (hs[k] < surface[n] - R.fordCm) hs[k] = surface[n] - R.fordCm;
-        }
+    let deepest = 0;
+    // (The last few points are the mouth, which may cut through a low coastal bluff.)
+    for (let n = 0; n < L - Math.max(R.mouthCells, R.mouthRamp); n++) deepest = Math.max(deepest, hs[path[n]] - (surface[n] - depth[n]));
+    if (deepest > R.maxCutCm) continue;
+    // Carve: every point near the line takes the cross-section of its nearest place on the (smoothed) line: a round
+    // bed under the water, a short bank up to the bank top, then the valley side easing out to the land.
+    const field = riverField(path, halfW);
+    const W2 = channelW2(halfW);
+    const reach2 = sq256(halfW * 256 + R.channelPad + 256 + R.valleyCells * 256);
+    const bank2 = sq256(halfW * 256 + R.channelPad + 256);
+    for (const k of field.keys) {
+      const d2 = field.d2[k];
+      if (d2 > reach2) continue;
+      const n = field.seg[k], t = field.t[k];
+      const n1 = Math.min(L - 1, n + 1);
+      const s = lerp(surface[n], surface[n1], t);
+      const dep = lerp(depth[n], depth[n1], t);
+      const fl = lerp(flat[n], flat[n1], t);
+      let target: number;
+      if (d2 <= W2) {
+        // Across the channel: f = (distance / half width)^2; a U shape (flat-ish middle, rounded sides).
+        const f = Math.trunc((d2 * 1024) / W2);
+        const u = 1024 - Math.trunc((f + Math.trunc((f * f) / 1024)) / 2);
+        const prof = u + Math.trunc(((1024 - u) * fl) / 1024);
+        target = s - Math.trunc((dep * prof) / 1024);
+      } else if (d2 <= bank2) {
+        // The bank: from the water's edge up to the bank top within one cell.
+        const edge = s - Math.trunc((dep * fl) / 1024);
+        const a = Math.trunc(((d2 - W2) * 1024) / Math.max(1, bank2 - W2));
+        target = edge + Math.trunc(((s + R.bankCm - edge) * a) / 1024);
+      } else {
+        const a = Math.trunc(((d2 - bank2) * 1024) / Math.max(1, reach2 - bank2));
+        const e = 1024 - Math.trunc(((1024 - a) * (1024 - a)) / 1024);
+        const top = s + R.bankCm;
+        // Higher land eases down to the bank top; lower land (a hillside river) gets a levee shoulder easing out.
+        target = hs[k] > top ? top + Math.trunc(((hs[k] - top) * e) / 1024) : top - Math.trunc(((top - hs[k]) * e) / 1024);
+      }
+      // (No levee is built out into the sea.)
+      if (hs[k] > target || hs[k] > 0) hs[k] = target;
     }
     rivers.push({ face: c.f, path, surface, halfW, fords, pools, points: [] });
+    fields.push(field);
     riverStats.kept++;
   }
-  for (let n = 0; n < rivers.length; n++) paintRiver(lakes, heights, rivers[n], RIVER_OWNER + n);
+  for (let n = 0; n < rivers.length; n++) paintRiver(lakes, heights, rivers[n], fields[n], RIVER_OWNER + n);
   return rivers;
 }
 
+const sq256 = (v: number): number => v * v;
+const lerp = (a: number, b: number, t: number): number => a + Math.trunc(((b - a) * t) / 1024);
+/** The water's half width squared, in (1/256 cell)^2. */
+const channelW2 = (halfW: number): number => sq256(halfW * 256 + RIVERS.channelPad);
+
+/** For every point near a river: squared distance to its smoothed line (1/256 cell units), segment and place on it. */
+interface RiverField {
+  keys: number[];
+  d2: Int32Array;
+  seg: Int32Array;
+  t: Int32Array;
+}
+
 /**
- * Lays a river's water level onto the points of its channel (each the surface of its nearest line point) and a
- * one-cell band beyond; points at or below sea level are left to the sea.
+ * The distance field of a river line. The line runs through the path points smoothed with their neighbours (a gentle
+ * curve, not grid zig-zags); each nearby point keeps its nearest segment.
  */
-function paintRiver(lakes: LakeSet, heights: Int32Array[], r: River, id: number): void {
-  const lv = lakes.level[r.face], ow = lakes.owner[r.face];
-  const hs = heights[r.face];
-  const w = r.halfW + 1;
-  const best = new Map<number, number>();
-  const dist = new Map<number, number>();
-  for (let n = 0; n < r.path.length; n++) {
-    const k0 = r.path[n], i0 = k0 % S, j0 = (k0 / S) | 0;
-    for (let dj = -w; dj <= w; dj++)
-      for (let di = -w; di <= w; di++) {
-        const q2 = di * di + dj * dj;
-        if (q2 > w * w) continue;
-        const i = i0 + di, j = j0 + dj;
-        if (i < 0 || j < 0 || i > N || j > N) continue;
+function riverField(path: number[], halfW: number): RiverField {
+  const L = path.length;
+  const cx: number[] = [], cy: number[] = [];
+  for (let n = 0; n < L; n++) {
+    // Weights 1-2-1: rounds the grid corners off but stays within half a cell of the path points.
+    const a = path[Math.max(0, n - 1)], b = path[n], c = path[Math.min(L - 1, n + 1)];
+    cx.push(((a % S) + 2 * (b % S) + (c % S)) * 64);
+    cy.push((((a / S) | 0) + 2 * ((b / S) | 0) + ((c / S) | 0)) * 64);
+  }
+  const reach = halfW + RIVERS.valleyCells + 3;
+  const out: RiverField = {
+    keys: [],
+    d2: new Int32Array(FACE_POINTS).fill(0x7fffffff),
+    seg: new Int32Array(FACE_POINTS),
+    t: new Int32Array(FACE_POINTS),
+  };
+  for (let n = 0; n < Math.max(1, L - 1); n++) {
+    const n1 = Math.min(L - 1, n + 1);
+    const ax = cx[n], ay = cy[n], dx = cx[n1] - ax, dy = cy[n1] - ay;
+    const len2 = dx * dx + dy * dy;
+    const i0 = Math.max(1, Math.trunc(Math.min(ax, ax + dx) / 256) - reach);
+    const i1 = Math.min(N - 1, Math.trunc(Math.max(ax, ax + dx) / 256) + reach + 1);
+    const j0 = Math.max(1, Math.trunc(Math.min(ay, ay + dy) / 256) - reach);
+    const j1 = Math.min(N - 1, Math.trunc(Math.max(ay, ay + dy) / 256) + reach + 1);
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const px = i * 256 - ax, py = j * 256 - ay;
+        let t = len2 > 0 ? Math.trunc(((px * dx + py * dy) * 1024) / len2) : 0;
+        t = Math.max(0, Math.min(1024, t));
+        const ex = px - Math.trunc((dx * t) / 1024), ey = py - Math.trunc((dy * t) / 1024);
+        const d2 = ex * ex + ey * ey;
+        if (d2 > reach * reach * 65536) continue;
         const k = pointIndex(i, j);
-        const d = dist.get(k);
-        if (d === undefined || q2 < d || (q2 === d && r.surface[n] < (best.get(k) as number))) {
-          dist.set(k, q2);
-          best.set(k, r.surface[n]);
+        if (out.d2[k] === 0x7fffffff) out.keys.push(k);
+        if (d2 < out.d2[k]) {
+          out.d2[k] = d2;
+          out.seg[k] = n;
+          out.t[k] = t;
         }
       }
   }
+  out.keys.sort((a, b) => a - b);
+  return out;
+}
+
+/**
+ * Lays a river's water level onto the points of its channel (the surface at each point's nearest place on the line)
+ * and a band to the bank top. Where the river surface is at or below the sea's, the sea has it.
+ */
+function paintRiver(lakes: LakeSet, heights: Int32Array[], r: River, field: RiverField, id: number): void {
+  const lv = lakes.level[r.face], ow = lakes.owner[r.face];
+  const hs = heights[r.face];
+  const L = r.path.length;
+  const band2 = sq256(r.halfW * 256 + RIVERS.channelPad + 256);
   const pts: number[] = [];
-  for (const [k, s] of best) {
-    if (s <= 0 || hs[k] <= 0) continue;
+  for (const k of field.keys) {
+    if (field.d2[k] > band2) continue;
+    const n = field.seg[k];
+    const s = lerp(r.surface[n], r.surface[Math.min(L - 1, n + 1)], field.t[k]);
+    if (s <= 0) continue;
     if (ow[k] !== 0 && ow[k] !== id) continue;
-    // Only points in the water or right beside it (not valley sides far above it).
+    // Only points in the water or right beside it (not the bank tops).
     if (hs[k] > s + 25) continue;
     lv[k] = s;
     ow[k] = id;
     pts.push(k);
     lakes.changed.push(r.face * FACE_POINTS + k);
   }
-  pts.sort((a, b) => a - b);
+  // Where the river drops fast (rapids), upstream water can sit beside the lower bank of the next stretch: such
+  // water is brought down to that land, so it never hangs over dry ground beside it.
+  const held = new Set(pts);
+  for (let pass = 0; pass < 3; pass++)
+    for (const k of pts) {
+      const i = k % S, j = (k / S) | 0;
+      let cap = lv[k];
+      for (let q4 = 0; q4 < 4; q4++) {
+        const ii = i + (q4 === 0 ? 1 : q4 === 1 ? -1 : 0), jj = j + (q4 === 2 ? 1 : q4 === 3 ? -1 : 0);
+        if (ii < 0 || jj < 0 || ii > N || jj > N) continue;
+        const q = pointIndex(ii, jj);
+        if (held.has(q) || hs[q] <= 0 || ow[q] !== 0) continue;
+        cap = Math.min(cap, hs[q] + 5);
+      }
+      lv[k] = cap;
+    }
   r.points = pts;
 }
-
 /** A river's checksum part. */
 export function riverChecksum(rivers: readonly River[]): number {
   let h = 0x811c9dc5;

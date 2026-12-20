@@ -1,6 +1,6 @@
 {
  "size": 1024,
- "layers": 12,
+ "layers": 14,
  "materials": [
   {
    "name": "grass",
@@ -133,13 +133,35 @@
     0.04935
    ],
    "avgRoughness": 0.821
+  },
+  {
+   "name": "riverbed",
+   "layer": 12,
+   "tileM": 2.6,
+   "avgLinear": [
+    0.19511,
+    0.15087,
+    0.11074
+   ],
+   "avgRoughness": 0.67
+  },
+  {
+   "name": "wetrock",
+   "layer": 13,
+   "tileM": 4,
+   "avgLinear": [
+    0.08389,
+    0.09519,
+    0.05214
+   ],
+   "avgRoughness": 0.582
   }
  ],
  "files": {
   "colour": {
    "file": "terrain-colour.bc1",
    "format": "bc1",
-   "bytes": 8388768,
+   "bytes": 9786896,
    "levels": [
     {
      "size": 1024,
@@ -148,52 +170,52 @@
     },
     {
      "size": 512,
-     "offset": 6291456,
+     "offset": 7340032,
      "bytesPerLayer": 131072
     },
     {
      "size": 256,
-     "offset": 7864320,
+     "offset": 9175040,
      "bytesPerLayer": 32768
     },
     {
      "size": 128,
-     "offset": 8257536,
+     "offset": 9633792,
      "bytesPerLayer": 8192
     },
     {
      "size": 64,
-     "offset": 8355840,
+     "offset": 9748480,
      "bytesPerLayer": 2048
     },
     {
      "size": 32,
-     "offset": 8380416,
+     "offset": 9777152,
      "bytesPerLayer": 512
     },
     {
      "size": 16,
-     "offset": 8386560,
+     "offset": 9784320,
      "bytesPerLayer": 128
     },
     {
      "size": 8,
-     "offset": 8388096,
+     "offset": 9786112,
      "bytesPerLayer": 32
     },
     {
      "size": 4,
-     "offset": 8388480,
+     "offset": 9786560,
      "bytesPerLayer": 8
     },
     {
      "size": 2,
-     "offset": 8388576,
+     "offset": 9786672,
      "bytesPerLayer": 8
     },
     {
      "size": 1,
-     "offset": 8388672,
+     "offset": 9786784,
      "bytesPerLayer": 8
     }
    ]
@@ -201,7 +223,7 @@
   "normal": {
    "file": "terrain-normal.bc5",
    "format": "bc5",
-   "bytes": 16777536,
+   "bytes": 19573792,
    "levels": [
     {
      "size": 1024,
@@ -210,52 +232,52 @@
     },
     {
      "size": 512,
-     "offset": 12582912,
+     "offset": 14680064,
      "bytesPerLayer": 262144
     },
     {
      "size": 256,
-     "offset": 15728640,
+     "offset": 18350080,
      "bytesPerLayer": 65536
     },
     {
      "size": 128,
-     "offset": 16515072,
+     "offset": 19267584,
      "bytesPerLayer": 16384
     },
     {
      "size": 64,
-     "offset": 16711680,
+     "offset": 19496960,
      "bytesPerLayer": 4096
     },
     {
      "size": 32,
-     "offset": 16760832,
+     "offset": 19554304,
      "bytesPerLayer": 1024
     },
     {
      "size": 16,
-     "offset": 16773120,
+     "offset": 19568640,
      "bytesPerLayer": 256
     },
     {
      "size": 8,
-     "offset": 16776192,
+     "offset": 19572224,
      "bytesPerLayer": 64
     },
     {
      "size": 4,
-     "offset": 16776960,
+     "offset": 19573120,
      "bytesPerLayer": 16
     },
     {
      "size": 2,
-     "offset": 16777152,
+     "offset": 19573344,
      "bytesPerLayer": 16
     },
     {
      "size": 1,
-     "offset": 16777344,
+     "offset": 19573568,
      "bytesPerLayer": 16
     }
    ]
@@ -263,7 +285,7 @@
   "surface": {
    "file": "terrain-surface.bc5",
    "format": "bc5",
-   "bytes": 16777536,
+   "bytes": 19573792,
    "levels": [
     {
      "size": 1024,
@@ -272,52 +294,52 @@
     },
     {
      "size": 512,
-     "offset": 12582912,
+     "offset": 14680064,
      "bytesPerLayer": 262144
     },
     {
      "size": 256,
-     "offset": 15728640,
+     "offset": 18350080,
      "bytesPerLayer": 65536
     },
     {
      "size": 128,
-     "offset": 16515072,
+     "offset": 19267584,
      "bytesPerLayer": 16384
     },
     {
      "size": 64,
-     "offset": 16711680,
+     "offset": 19496960,
      "bytesPerLayer": 4096
     },
     {
      "size": 32,
-     "offset": 16760832,
+     "offset": 19554304,
      "bytesPerLayer": 1024
     },
     {
      "size": 16,
-     "offset": 16773120,
+     "offset": 19568640,
      "bytesPerLayer": 256
     },
     {
      "size": 8,
-     "offset": 16776192,
+     "offset": 19572224,
      "bytesPerLayer": 64
     },
     {
      "size": 4,
-     "offset": 16776960,
+     "offset": 19573120,
      "bytesPerLayer": 16
     },
     {
      "size": 2,
-     "offset": 16777152,
+     "offset": 19573344,
      "bytesPerLayer": 16
     },
     {
      "size": 1,
-     "offset": 16777344,
+     "offset": 19573568,
      "bytesPerLayer": 16
     }
    ]
@@ -348,6 +370,11 @@
    "dx": 0,
    "dy": 1,
    "ncc": 0.586
+  },
+  "wetrock": {
+   "dx": 0,
+   "dy": 1,
+   "ncc": 0.373
   }
  }
 }

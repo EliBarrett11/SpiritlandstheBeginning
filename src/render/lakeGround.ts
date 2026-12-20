@@ -41,10 +41,13 @@ export class InlandWaterMap {
     this.bake();
   }
 
-  /** The shift (m) and the inland-water mask (0..1) at a world direction node. */
-  sample(up: N): { shift: N; area: N } {
+  /**
+   * The shift (m) and the inland-water mask (0..1) at a world direction node; river: 1 where that water is a river's;
+   * banks: 1 within about two cells of a river's water (its bank slopes, step 67).
+   */
+  sample(up: N): { shift: N; area: N; river: N; banks: N } {
     const c = (cubeTexture as any)(this.cube, up).level(0);
-    return { shift: c.r, area: c.g.clamp(0, 1) };
+    return { shift: c.r, area: c.g.clamp(0, 1), river: c.b.clamp(0, 1), banks: c.a.clamp(0, 1) };
   }
 
   private signature(): number {
@@ -66,6 +69,24 @@ export class InlandWaterMap {
     this.sigs[0] = this.signature();
     const st: FaceST = { face: 0, s: 0, t: 0 };
     const H = this.heights;
+    // Step 67: river points, and the points within two cells of them (their banks).
+    const isRiver: Uint8Array[] = [], nearRiver: Uint8Array[] = [];
+    for (let f = 0; f < 6; f++) {
+      const ow = this.water.owner[f];
+      const r = new Uint8Array(S * S), b = new Uint8Array(S * S);
+      for (let k = 0; k < S * S; k++) if (ow[k] >= 100) r[k] = 1;
+      for (let k = 0; k < S * S; k++) {
+        if (!r[k]) continue;
+        const i0 = k % S, j0 = (k / S) | 0;
+        for (let dj = -2; dj <= 2; dj++)
+          for (let di = -2; di <= 2; di++) {
+            const i = i0 + di, j = j0 + dj;
+            if (i >= 0 && j >= 0 && i < S && j < S && di * di + dj * dj <= 5) b[j * S + i] = 1;
+          }
+      }
+      isRiver.push(r);
+      nearRiver.push(b);
+    }
     for (let f = 0; f < 6; f++) {
       const d = this.data[f];
       let any = false;
@@ -78,18 +99,23 @@ export class InlandWaterMap {
           const a = Math.floor(s), b = Math.floor(t), u = s - a, v = t - b;
           const k = b * S + a;
           const l00 = lv[k], l10 = lv[k + 1], l01 = lv[k + S], l11 = lv[k + S + 1];
-          let shift = 0, area = 0;
+          let shift = 0, area = 0, river = 0;
+          const w00 = (1 - u) * (1 - v), w10 = u * (1 - v), w01 = (1 - u) * v, w11 = u * v;
+          const rv = isRiver[q.face], nb = nearRiver[q.face];
+          const banks = nb[k] * w00 + nb[k + 1] * w10 + nb[k + S] * w01 + nb[k + S + 1] * w11;
           if (l00 || l10 || l01 || l11) {
-            const w00 = (1 - u) * (1 - v), w10 = u * (1 - v), w01 = (1 - u) * v, w11 = u * v;
             area = (l00 ? w00 : 0) + (l10 ? w10 : 0) + (l01 ? w01 : 0) + (l11 ? w11 : 0);
             // The level of the held corners (a held corner's level stands in for the others), in metres.
             const sum = l00 * w00 + l10 * w10 + l01 * w01 + l11 * w11;
             shift = area > 0 ? (sum / area / 100) * Math.min(1, area * 1.6) : 0;
+            river = area > 0 ? (rv[k] * w00 + rv[k + 1] * w10 + rv[k + S] * w01 + rv[k + S + 1] * w11) / area : 0;
             any = true;
           }
           const o = (j * CUBE + i) * 4;
           d[o] = THREE.DataUtils.toHalfFloat(shift);
           d[o + 1] = THREE.DataUtils.toHalfFloat(area);
+          d[o + 2] = THREE.DataUtils.toHalfFloat(river);
+          d[o + 3] = THREE.DataUtils.toHalfFloat(banks);
         }
       void any;
       void H;

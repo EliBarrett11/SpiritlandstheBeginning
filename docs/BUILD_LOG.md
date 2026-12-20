@@ -4,6 +4,56 @@ Newest entry at the top.
 
 ---
 
+## Step 67: deeper, more believable rivers (2026-12-20)
+
+Elliott's notes on step 66: rivers should be deeper with a smooth, round bed, use the T9 river art, not look like they
+spill over their sides, and be crossable only at shallow crossing points.
+
+**Rules (src/sim/rivers.ts).**
+- The channel is carved from the river's line (the path smoothed 1-2-1, as segments), not point by point: every point
+  near the river takes the cross-section of its nearest place on the line. A U-shaped round bed 1.8 m deep in the middle
+  (deeper pools 2.6 m), a short bank up to 90 cm above the water, then the valley side easing out to the land.
+- The water stands below the lowest ground beside the line (minus the bank), never rises downstream, and is smoothed
+  along the line. Where the land beside the river is lower (a river across a hillside) a levee shoulder of up to 1.5 m
+  is built instead (never out into the sea). Near the spring it starts 60 cm deep; at the mouth it eases down to sea
+  level over 8 points, the channel staying deep under the sea, so the mouth is no crossing either.
+- Fords (2-3 per river, 3 line points long) are flat gravel bars 25 cm under the water across the whole width: the only
+  places to wade over. Everywhere else the middle is out of a man's depth (walkers' paths treat it as blocked).
+- Where a river drops fast, water that would sit above the dry bank of the next stretch is brought down to that land
+  (no water hanging over dry ground).
+
+**Drawing.**
+- Ground texture layers 12 and 13 (tools/textures.mjs, art/raw/t9): river pebbles (t9_riverbed; its height map is a
+  different pebble layout, so height comes from the colour's brightness) and wet mossy bank rock (t9_wetrock_b and its
+  own height). Sheet: docs/art/t9-river-sheet.png.
+- The inland-water cube map gains blue = river and alpha = within two cells of a river. The ground draws river pebbles
+  under the water and at its edge, wet rock on steep banks, no sea-floor sand in rivers, and clearer water (half the
+  sea's absorbing path, light tint) so the pebbles show.
+
+**Tests.** test/rivers67.test.ts (was rivers66): seeds 1-5, the middle of the channel is deeper than 90 cm everywhere
+between spring and mouth except at the fords, the water never stands over a dry neighbour, and in the world every such
+line point is blocked to walkers while every ford is open. Ground texture test: 14 layers. Duels moved (they flip with
+any terrain change): match15b map 8 (Hard wins at 40 min), rival15a map 9 (maps 4, 5, 7, 9, 10 pass both seats),
+match16b still map 8. Full suite: 99 files pass (tick10a/10b/12a timing tests excluded on the cloud box; wood timing
+fails only while shots run).
+
+**Shots** (cloud software GPU, 1280 x 720): /mnt/project-files/shots/step-67/.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 35 |
+| Tests | 25 |
+| Shots/perf | 35 |
+| Fixing | 25 |
+| Total | 130 |
+
+Wasted time: the first shot round was taken before noticing the shader replaced every underwater bed with sea sand.
+
+---
+
 ## Step 66: rivers (2026-12-20)
 
 Step 3 of the planet-building plan: rivers from the hills to the sea, with fords and deep pools.

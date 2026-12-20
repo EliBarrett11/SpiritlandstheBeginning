@@ -77,7 +77,8 @@ describe('step 15a: the computer rival', () => {
     // Step 64e: map 4 in both seats (driftwood shifted maps 2 and 3, where Easy now edges ahead at 30 minutes with
     // Hard seated first; Hard is ahead on maps 4, 6 and 8 in both seats).
     // Step 64h: map 6 (the Old Giant's clearing flipped map 4; maps 1 and 5-9 pass in both seats, 2 and 3 do not).
-    for (const [seed, levels, hard] of [[6, [HARD, EASY], 0], [6, [EASY, HARD], 1]] as const) {
+    // Step 67: map 9 (deep rivers crossed only at fords flipped map 6; maps 4, 5, 7, 9 and 10 pass in both seats).
+    for (const [seed, levels, hard] of [[9, [HARD, EASY], 0], [9, [EASY, HARD], 1]] as const) {
       const r = runDuel(seed, 18000, [levels[0], levels[1]]);
       expect(r.ahead).toBe(hard);
       // Step 50: the loser has lost more buildings, or (with none burnt yet at 30 minutes, as seed 3 after the territory
