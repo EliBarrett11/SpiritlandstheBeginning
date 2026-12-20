@@ -14,7 +14,8 @@ villages, the other large landmarks, the Steaming Springs and 3 cells clear of a
 4-5 cells in radius (about 24-30 m across) with a ragged edge, straight down from the land to 1.2 m under the water at
 the wall and 6.5 m deep in the middle; the water stands 4-6 m under the lowest point of the rim. Its water is a fixed
 lake (Lake.fixed) added to the lake set after the rivers. Nothing walks in or out (the walls are sheer, the water too
-deep to wade): anyone blasted in drowns. Terrain.hollow holds it.
+deep to wade): anyone blasted in drowns. Terrain.hollow holds it. No trees grow in it or on a bare rock lip 3 cells
+past the rim (onHollow, used by the tree placement), so it can be seen from above.
 
 **Drawing.** Nothing new: the sides are terrain (cliff rock from the slope rules), the water is drawn as lake water.
 
@@ -22,7 +23,8 @@ deep to wade): anyone blasted in drowns. Terrain.hollow holds it.
 more above the water all round; the villages reach the rim on foot, not the water. gorge71 now picks its own stream
 lakes by place (the hollow's lake is fixed too). test/trees.test.ts: the tree count floor is now 1400 (was 1500) and the
 per-tree cost ceiling 36 (was 34), as the landmarks take ground from the forest. Full suite: 105 files pass (tick10a/10b/12a
-excluded; wood and vision timings re-run alone, as they only fail while screenshots load the box).
+excluded; kinClips, wood and vision timings re-run alone, as they only fail while screenshots load the box). The
+duel tests still pass on map 7 with the bare lip.
 
 **Shots (cloud, software GPU).** /mnt/project-files/shots/step-73/.
 

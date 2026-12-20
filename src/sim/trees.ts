@@ -1,4 +1,5 @@
 import { onHotSprings } from './hotsprings';
+import { onHollow } from './hollow';
 import { FACE_POINTS, GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type Vec3i } from './cube';
 import { hash3 } from './noise';
@@ -128,6 +129,8 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         if (lakeLv[pointIndex(i, j)] || lakeLv[pointIndex(i + 1, j)] || lakeLv[pointIndex(i, j + 1)] || lakeLv[pointIndex(i + 1, j + 1)]) continue;
         // Natural landmarks: nor on the Steaming Springs' crust.
         if (onHotSprings(terrain.hotSprings, f, pointIndex(i, j))) continue;
+        // Nor in the Drowned Hollow or on its bare lip.
+        if (onHollow(terrain.hollow, f, pointIndex(i, j))) continue;
 
         const hA = hash3(i, j, f, seed ^ SALT);
         const hB = hash3(j, f, i, (seed ^ SALT) + 1);

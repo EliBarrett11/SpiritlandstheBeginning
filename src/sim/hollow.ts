@@ -21,6 +21,8 @@ export const HOLLOW = {
   spreadCm: 700,
   /** Clear of village sites, metres. */
   villageM: 55,
+  /** Bare rock round the lip: no trees this many cells past the rim. */
+  bareCells: 3,
 };
 
 const N = GRID_N;
@@ -34,6 +36,13 @@ export interface Hollow {
   readonly rCells: number;
   /** Its water level, cm. */
   readonly levelCm: number;
+}
+
+/** True where point k of a face is in the hollow or on its bare lip (no trees there). */
+export function onHollow(h: Hollow | null, face: number, k: number): boolean {
+  if (!h || h.face !== face) return false;
+  const di = (k % (N + 1)) - h.ci, dj = ((k / (N + 1)) | 0) - h.cj, r = h.rCells + HOLLOW.bareCells;
+  return di * di + dj * dj <= r * r;
 }
 
 /** Cheap integer hash, 0..1023. */
