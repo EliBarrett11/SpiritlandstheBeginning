@@ -19,8 +19,9 @@ describe('trees in the rules (step 5a)', () => {
   }, 60000);
 
   // Step 5r: the 200 m planet keeps step 5a's forest density per square metre, so the count falls to ~1,500-2,000.
+  // Steps 70-73: the large landmarks (crown, gorge, hot springs, hollow) take some forest land: 1,400 at least.
   it('plants about 1,500-2,000 trees on the default seed, both species, every variant', () => {
-    expect(trees.count).toBeGreaterThan(1500);
+    expect(trees.count).toBeGreaterThan(1400);
     expect(trees.count).toBeLessThan(2000);
     expect(trees.perSpecies[PINE] + trees.perSpecies[BIRCH]).toBe(trees.count);
     expect(trees.perSpecies[BIRCH]).toBeGreaterThan(trees.count * 0.2);
@@ -94,7 +95,8 @@ describe('trees in the rules (step 5a)', () => {
     const forestArea = landArea * (forestCells / landCells);
     const perTree = forestArea / inForest;
     expect(perTree).toBeGreaterThan(16);
-    expect(perTree).toBeLessThan(34);
+    // (Steps 70-73: forest-mask land now holds the large landmarks' walls and water too, so a little sparser.)
+    expect(perTree).toBeLessThan(36);
     const openPerTree = (landArea - forestArea) / (trees.count - inForest);
     expect(openPerTree).toBeGreaterThan(perTree * 5);
   });

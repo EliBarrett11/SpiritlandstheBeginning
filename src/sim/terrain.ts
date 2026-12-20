@@ -8,6 +8,7 @@ import { carveRivers, type River } from './rivers';
 import { carveCrown, type Crown } from './crown';
 import { carveGorge, type Gorge } from './gorge';
 import { carveHotSprings, onHotSprings, type HotSprings } from './hotsprings';
+import { carveHollow, type Hollow } from './hollow';
 
 /**
  * The planet's height grid: 6 cube faces x (N+1)^2 corner points, int32 centimetres above sea level.
@@ -67,13 +68,16 @@ export class Terrain {
   readonly gorge: Gorge | null;
   /** Natural landmarks: the Steaming Springs (hot pools and geysers on bare crust), or null where none fits. */
   readonly hotSprings: HotSprings | null;
+  /** Natural landmarks: the Drowned Hollow (a sheer-sided sinkhole of deep water), or null where none fits. */
+  readonly hollow: Hollow | null;
   /** Counts height changes (the lakes work out their levels again when it moves). */
   version = 0;
   private sum = 0;
   private sumValid = false;
 
-  constructor(seed: number, heights: Int32Array[], villages: CubePoint[], lakes: LakeSet = new LakeSet(), rivers: River[] = [], crown: Crown | null = null, gorge: Gorge | null = null, hotSprings: HotSprings | null = null) {
+  constructor(seed: number, heights: Int32Array[], villages: CubePoint[], lakes: LakeSet = new LakeSet(), rivers: River[] = [], crown: Crown | null = null, gorge: Gorge | null = null, hotSprings: HotSprings | null = null, hollow: Hollow | null = null) {
     this.seed = seed;
+    this.hollow = hollow;
     this.crown = crown;
     this.gorge = gorge;
     this.hotSprings = hotSprings;
@@ -487,13 +491,21 @@ export function generateTerrain(seed: number): Terrain {
   if (riven) marks.push({ face: riven.gorge.face, ci: riven.gorge.ci, cj: riven.gorge.cj, r: riven.gorge.halfLen + 4 });
   const springs = carveHotSprings(heights, seed | 0, villages.map((v) => v.p), marks);
   const keepOut = springs ? [{ face: springs.face, ci: springs.ci, cj: springs.cj, r: springs.rCells + 6 }] : [];
-  const lakes = carveLakes(heights, seed | 0, villages.map((v) => v.p), crowned?.lake ?? null, crowned ? (crowned.crown.crestCells + 6) * 3 : 0, riven ? [{ lakes: riven.lakes, m: Math.max(10, riven.gorge.halfLen * 3 - 30) }] : [], keepOut);
+  const extraLakes = riven ? [{ lakes: riven.lakes, m: Math.max(10, riven.gorge.halfLen * 3 - 30) }] : [];
+  const lakes = carveLakes(heights, seed | 0, villages.map((v) => v.p), crowned?.lake ?? null, crowned ? (crowned.crown.crestCells + 6) * 3 : 0, extraLakes, keepOut);
   // Step 66: the rivers, after the lakes (and clear of them), on their own random stream too.
   const rivers = carveRivers(heights, seed | 0, villages.map((v) => v.p), lakes, keepOut);
   // (A channel cut down to the shore can leave a puddle below sea level beside it: filled like any other. Step 70:
   // not the river's own bed, which may dip under sea level in coastal flats and stays deep under the river's water.)
   fillTinyLakes(heights, lakes);
-  return new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes, rivers, crowned?.crown ?? null, riven?.gorge ?? null, springs);
+  // Step 73: the Drowned Hollow last (own stream too), clear of every landmark, lake and river so far; its water is a
+  // fixed lake like the gorge's stream, added to the lake set.
+  const sunk = carveHollow(heights, seed | 0, villages.map((v) => v.p), [...marks, ...keepOut], lakes);
+  if (sunk) {
+    lakes.list.push(sunk.lake);
+    lakes.paint(heights, lakes.list.length - 1);
+  }
+  return new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes, rivers, crowned?.crown ?? null, riven?.gorge ?? null, springs, sunk?.hollow ?? null);
 }
 
 /** Fixed-point radians of an arc of `metres` along the sea-level sphere. */

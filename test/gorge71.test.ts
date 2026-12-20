@@ -18,7 +18,8 @@ describe('step 71: the Riven Gorge', () => {
       const hs = t.heights[g.face];
       const at = (a: number, p: number): number => pointIndex(g.ci + Math.round((a * g.dx - p * g.dy) / 1024), g.cj + Math.round((a * g.dy + p * g.dx) / 1024));
       // The stream lakes hold water.
-      const streams = t.lakes.list.filter((l) => l.fixed);
+      // (Its own: the fixed lakes along it; step 73's Drowned Hollow is a fixed lake too.)
+      const streams = t.lakes.list.filter((l) => l.fixed && l.face === g.face && (l.ci - g.ci) ** 2 + (l.cj - g.cj) ** 2 <= g.halfLen * g.halfLen);
       expect(streams.length).toBe(2);
       for (const l of streams) expect(l.points.length).toBeGreaterThan(5);
       // Floor well below the land beside it, on both sides of the bridge.
