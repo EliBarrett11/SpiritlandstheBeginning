@@ -8,6 +8,10 @@ import type { SideTally } from '../sim/match';
 import { groundColour } from './minimapMath';
 import { TRIBE_NAMES } from '../render/buildings';
 import { PLANET_RADIUS_M, planetFor } from '../sim/planetConstants';
+import {
+  CLASSIC, cleanSettings, LANDMARK_LEVELS, MIX_MAX, MOUNTAIN_LEVELS, parsePlanetCode, PLANET_PRESETS, planetCode, sameSettings, TERRAINS,
+  WATER_LEVELS, type PlanetSettings,
+} from '../sim/planetSettings';
 
 type V = number[];
 const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -45,6 +49,8 @@ export interface MatchSetup {
   start: number;
   /** Game speed at the start (1, 2 or 4). */
   speed: number;
+  /** Terrain types update (P1): the Planet panel's settings (water, mountains, landmarks, the terrain mix). */
+  planet: PlanetSettings;
 }
 
 /** A map for the preview: ground height (metres) in a direction, and the village centres (unit directions). */
@@ -88,8 +94,8 @@ const KIN_MS = 3.3;
 export interface MatchScreenHandlers {
   /** Begin with these choices (the page may reload for a different map, village, fog or start). */
   begin(setup: MatchSetup): void;
-  /** The map for a seed (cached by the caller or not; called once per shown seed). */
-  mapOf(seed: number): SetupMap;
+  /** The map for a seed and planet settings (cached by the caller or not; called once per shown planet). */
+  mapOf(seed: number, planet: PlanetSettings): SetupMap;
   pause(on: boolean): void;
   speed(x: number): void;
   restart(): void;
@@ -130,10 +136,12 @@ export class MatchScreens {
   private readonly chipSpeed: HTMLElement;
   private readonly chipNote: HTMLElement;
   private readonly speedBtns: HTMLButtonElement[] = [];
-  private setup: MatchSetup = { seed: 1, level: 1, rival: 1, fog: true, start: 0, speed: 1, tribe: 0, ais: 1, pop: 100 };
+  private setup: MatchSetup = { seed: 1, level: 1, rival: 1, fog: true, start: 0, speed: 1, tribe: 0, ais: 1, pop: 100, planet: CLASSIC };
+  /** The Planet panel's mode: 0 Random, 1 Preset, 2 Custom. */
+  private planetMode = 1;
   /** The rival's place by distance (0 nearest), kept when the map changes. */
   private rivalRank = 0;
-  private readonly maps = new Map<number, SetupMap>();
+  private readonly maps = new Map<string, SetupMap>();
   private readonly refresh: (() => void)[] = [];
   private previewCanvas!: HTMLCanvasElement;
   private mapInfo!: HTMLElement;
@@ -209,6 +217,7 @@ export class MatchScreens {
   /** Shows the setup screen with these choices picked (the rules wait until Begin). */
   showTitle(setup: MatchSetup): void {
     this.setup = { ...setup };
+    this.planetMode = PLANET_PRESETS.some((p) => sameSettings(p.settings, setup.planet)) ? 1 : 2;
     const m = this.map(setup.seed);
     this.rivalRank = Math.max(0, this.byDistance(m).indexOf(setup.rival));
     this.refreshAll();
@@ -216,11 +225,12 @@ export class MatchScreens {
   }
 
   private map(seed: number): SetupMap {
-    let m = this.maps.get(seed);
+    const key = planetCode(seed, this.setup.planet);
+    let m = this.maps.get(key);
     if (!m) {
-      m = this.h.mapOf(seed);
-      if (this.maps.size > 8) this.maps.delete(this.maps.keys().next().value as number);
-      this.maps.set(seed, m);
+      m = this.h.mapOf(seed, this.setup.planet);
+      if (this.maps.size > 8) this.maps.delete(this.maps.keys().next().value as string);
+      this.maps.set(key, m);
     }
     return m;
   }
@@ -270,6 +280,7 @@ export class MatchScreens {
     left.append(pick);
     this.mapInfo = el('div', 'setup-info', '');
     left.append(this.mapInfo);
+    left.append(this.buildPlanetPanel(setSeed));
     this.refresh.push(() => {
       const m = this.map(this.setup.seed);
       const order = this.byDistance(m);
@@ -328,6 +339,140 @@ export class MatchScreens {
     });
     box.append(go);
     box.append(el('div', 'match-hint', 'Grow your village, train warriors, and drive the rival tribes from the land. F10 pauses; − and = change the game speed.'));
+    return box;
+  }
+
+  /**
+   * Terrain types update (P1): the Planet panel under the map. Random (a new planet each press), Preset (ready-made
+   * planets) or Custom (how much of each terrain, water, mountains, landmarks, the starting terrain), and the planet
+   * code (the seed and settings in one; paste one to load it).
+   */
+  private buildPlanetPanel(setSeed: (seed: number) => void): HTMLElement {
+    const box = el('div', 'setup-planet');
+    box.append(el('div', 'match-label', 'Planet'));
+    const redraw = (): void => {
+      this.mapInfo.textContent = 'Shaping the land…';
+      clearTimeout(this.drawTimer);
+      this.drawTimer = window.setTimeout(() => this.refreshAll(), 120);
+    };
+    const setPlanet = (p: Partial<PlanetSettings>): void => {
+      this.setup.planet = cleanSettings({ ...this.setup.planet, ...p });
+      redraw();
+    };
+    const pickInt = (n: number): number => Math.floor(Math.random() * n);
+    const roll = (): void => {
+      const built = TERRAINS.map((t) => t.built);
+      const mix = built.map((b) => (b ? 1 + pickInt(MIX_MAX) : 0));
+      this.setup.planet = cleanSettings({ mix, water: pickInt(WATER_LEVELS.length), mountains: pickInt(MOUNTAIN_LEVELS.length), landmarks: 1 + pickInt(LANDMARK_LEVELS.length - 1), mixedStarts: false });
+      setSeed(1 + pickInt(MAP_MAX));
+    };
+    // Modes.
+    const modes = el('div', 'match-row');
+    const modeNames = ['Random', 'Preset', 'Custom'];
+    const modeTips = ['A new planet each press: any map, any mix.', 'Ready-made planets.', 'Set how much of each terrain, water, mountains and landmarks.'];
+    const modeBtns = modeNames.map((name, k) => {
+      const b = el('button', 'match-btn', name) as HTMLButtonElement;
+      b.dataset.tip = modeTips[k];
+      b.addEventListener('click', () => {
+        this.planetMode = k;
+        if (k === 0) roll();
+        this.refreshAll();
+      });
+      modes.append(b);
+      return b;
+    });
+    box.append(modes);
+    // Presets.
+    const presets = el('div', 'match-row setup-presets');
+    const presetBtns = PLANET_PRESETS.map((p) => {
+      const b = el('button', 'match-btn', p.name) as HTMLButtonElement;
+      b.dataset.tip = p.tip;
+      b.addEventListener('click', () => setPlanet(p.settings));
+      presets.append(b);
+      return b;
+    });
+    box.append(presets);
+    // Custom.
+    const custom = el('div', 'setup-custom');
+    const sliderRow = (label: string, tip: string, max: number, names: readonly string[] | null, get: () => number, set: (x: number) => void): (() => void) => {
+      const row = el('label', 'setup-slider');
+      row.dataset.tip = tip;
+      const name = el('span', 'setup-slider-name', label);
+      const input = document.createElement('input');
+      input.type = 'range';
+      input.min = '0';
+      input.max = String(max);
+      input.step = '1';
+      const val = el('span', 'setup-slider-val', '');
+      input.addEventListener('input', () => { val.textContent = names ? names[Number(input.value)] : input.value; });
+      input.addEventListener('change', () => set(Number(input.value)));
+      row.append(name, input, val);
+      custom.append(row);
+      return () => { input.value = String(get()); val.textContent = names ? names[get()] : String(get()); };
+    };
+    const syncs: (() => void)[] = [];
+    custom.append(el('div', 'setup-sub', 'Terrain'));
+    // (A slider per built terrain once there are two to mix; until then only the note.)
+    const mixable = TERRAINS.filter((t) => t.built).length > 1;
+    TERRAINS.forEach((t, k) => {
+      if (!t.built || !mixable) return;
+      syncs.push(sliderRow(t.name, `How much ${t.name} the planet has.`, MIX_MAX, null, () => this.setup.planet.mix[k], (x) => {
+        const mix = [...this.setup.planet.mix];
+        mix[k] = x;
+        setPlanet({ mix });
+      }));
+    });
+    const soon = TERRAINS.filter((t) => !t.built).map((t) => t.name);
+    custom.append(el('div', 'setup-soon', `Greenwood for now. Coming with the next updates: ${soon.join(', ')}.`));
+    custom.append(el('div', 'setup-sub', 'The whole planet'));
+    syncs.push(sliderRow('Water', 'How much of the planet is sea.', WATER_LEVELS.length - 1, WATER_LEVELS, () => this.setup.planet.water, (x) => setPlanet({ water: x })));
+    syncs.push(sliderRow('Mountains', 'How tall the mountain ranges stand.', MOUNTAIN_LEVELS.length - 1, MOUNTAIN_LEVELS, () => this.setup.planet.mountains, (x) => setPlanet({ mountains: x })));
+    syncs.push(sliderRow('Landmarks', 'How many natural landmarks: rocks, giant trees, craters, gorges.', LANDMARK_LEVELS.length - 1, LANDMARK_LEVELS, () => this.setup.planet.landmarks, (x) => setPlanet({ landmarks: x })));
+    const starts = el('div', 'match-row');
+    const startBtns = ['Same for all', 'Mixed'].map((name, k) => {
+      const b = el('button', 'match-btn', name) as HTMLButtonElement;
+      b.dataset.tip = k ? 'Each tribe starts in a different terrain.' : 'Every tribe starts in the same terrain (the fairest).';
+      b.addEventListener('click', () => setPlanet({ mixedStarts: k === 1 }));
+      starts.append(b);
+      return b;
+    });
+    const startsLabel = el('div', 'setup-sub', 'Starting terrain');
+    custom.append(startsLabel, starts);
+    box.append(custom);
+    // The planet code.
+    const codeRow = el('div', 'match-row setup-code');
+    const code = document.createElement('input');
+    code.className = 'setup-code-input';
+    code.spellcheck = false;
+    code.dataset.tip = 'This planet\'s code: paste one and press Enter to load that planet.';
+    const copy = el('button', 'match-btn', 'Copy') as HTMLButtonElement;
+    copy.addEventListener('click', () => { void navigator.clipboard?.writeText(code.value); copy.textContent = 'Copied'; window.setTimeout(() => (copy.textContent = 'Copy'), 1200); });
+    const load = (): void => {
+      const got = parsePlanetCode(code.value);
+      if (!got) { code.classList.add('bad'); return; }
+      code.classList.remove('bad');
+      this.setup.planet = got.settings;
+      this.planetMode = PLANET_PRESETS.some((p) => sameSettings(p.settings, got.settings)) ? 1 : 2;
+      if (got.seed !== null) setSeed(got.seed); else redraw();
+    };
+    code.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') load(); });
+    code.addEventListener('change', load);
+    codeRow.append(el('span', 'setup-code-name', 'Planet code'), code, copy);
+    box.append(codeRow);
+
+    this.refresh.push(() => {
+      const p = this.setup.planet;
+      modeBtns.forEach((b, k) => b.classList.toggle('on', k === this.planetMode));
+      presets.style.display = this.planetMode === 1 ? '' : 'none';
+      custom.style.display = this.planetMode === 2 ? '' : 'none';
+      presetBtns.forEach((b, k) => b.classList.toggle('on', sameSettings(PLANET_PRESETS[k].settings, p)));
+      for (const f of syncs) f();
+      const several = p.mix.filter((x) => x > 0).length > 1;
+      startsLabel.style.display = starts.style.display = several ? '' : 'none';
+      startBtns.forEach((b, k) => b.classList.toggle('on', (k === 1) === p.mixedStarts));
+      if (document.activeElement !== code) code.value = planetCode(this.setup.seed, p);
+      code.classList.remove('bad');
+    });
     return box;
   }
 

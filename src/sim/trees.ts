@@ -1,3 +1,4 @@
+import { landmarkCount } from './planetSettings';
 import { onHotSprings } from './hotsprings';
 import { onHollow } from './hollow';
 import { FACE_POINTS, GRID_N, PLANET_RADIUS_M } from './planetConstants';
@@ -325,7 +326,7 @@ const GDIR: readonly [number, number][] = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1,
 export function markGiants(t: TreeList, terrain: Terrain, seed: number): void {
   const G = GIANT;
   const scale = Math.max(1, Math.floor((PLANET_RADIUS_M * PLANET_RADIUS_M * 4) / (200 * 200)));
-  const want = Math.floor((G.count * scale) / 4);
+  const want = landmarkCount(terrain.planet, Math.floor((G.count * scale) / 4));
   const villages = terrain.villages.map((p) => spherifyInt(cubePos(p.face, p.i, p.j)));
   const vClear = units(G.villageM), space = units(G.spacingM), clear = units(G.clearM);
   const n = t.count - t.wild;
@@ -425,6 +426,7 @@ export const OLD_GIANT = {
 /** Returns the list with the Old Giant chosen among the planted pines and its clearing cut (call after markGiants). */
 export function addOldGiant(t: TreeList, terrain: Terrain, seed: number): TreeList {
   const O = OLD_GIANT;
+  if (terrain.planet.landmarks === 0) return t;
   const villages = terrain.villages.map((p) => spherifyInt(cubePos(p.face, p.i, p.j)));
   const n = t.count - t.wild;
   const at = (k: number): [number, number, number] => [t.pos[k * 3], t.pos[k * 3 + 1], t.pos[k * 3 + 2]];

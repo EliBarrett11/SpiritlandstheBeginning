@@ -1,3 +1,4 @@
+import { landmarkCount } from './planetSettings';
 import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type Vec3i } from './cube';
 import { hash3 } from './noise';
@@ -58,7 +59,7 @@ export function placeBlowholes(terrain: Terrain, trees: TreeList, boulders: Boul
   const B = BLOWHOLES;
   const N = GRID_N;
   const scale = Math.max(1, Math.floor((PLANET_RADIUS_M * PLANET_RADIUS_M * 4) / (200 * 200)));
-  const want = Math.floor((B.count * scale) / 4);
+  const want = landmarkCount(terrain.planet, Math.floor((B.count * scale) / 4));
   const water = terrain.waterMap().kind;
   const villages = terrain.villages.map((v) => spherifyInt(cubePos(v.face, v.i, v.j)));
   const vClear = units(B.villageM), clear = units(B.clearM), space = units(B.spacingM);

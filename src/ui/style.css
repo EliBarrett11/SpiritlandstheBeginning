@@ -325,6 +325,21 @@ canvas { display: block; touch-action: none; }
 /* Step 43: two more choices (tribe, rivals, population): tighter rows, and the box scrolls on short screens. */
 .setup-opts .match-label { margin: .6em 0 .3em; }
 .match-setup { max-height: calc(100vh - 24px); overflow-y: auto; }
+/* Terrain types update (P1): the Planet panel under the map. */
+.setup-planet { width: 100%; margin-top: .6em; }
+.setup-planet .match-label { margin: .4em 0 .3em; text-align: center; }
+.setup-planet .match-btn { padding: .3em .8em; }
+.setup-presets .match-btn { font-size: 13px; padding: .28em .65em; }
+.setup-custom { display: flex; flex-direction: column; gap: .25em; margin-top: .2em; }
+.setup-sub { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; opacity: .6; margin-top: .45em; }
+.setup-soon { font-size: 12px; opacity: .55; line-height: 1.3; }
+.setup-slider { display: grid; grid-template-columns: 6.2em 1fr 4.2em; align-items: center; gap: .5em; font-size: 14px; }
+.setup-slider input { width: 100%; accent-color: #6ee6d2; }
+.setup-slider-val { font-size: 12px; opacity: .8; text-align: right; font-variant-numeric: tabular-nums; }
+.setup-code { align-items: center; flex-wrap: nowrap; margin-top: .6em; }
+.setup-code-name { font-size: 12px; opacity: .7; white-space: nowrap; }
+.setup-code-input { font: 13px ui-monospace, monospace; color: #ead6ae; background: rgba(20, 12, 7, .7); border: 1px solid rgba(234, 214, 174, .25); border-radius: 6px; padding: .3em .45em; width: 10.5em; }
+.setup-code-input.bad { border-color: #d9483b; }
 @media (max-width: 760px) { .setup-cols { flex-direction: column; align-items: center; } }
 
 /* Step 19: the day/night badge on the minimap's rim. */

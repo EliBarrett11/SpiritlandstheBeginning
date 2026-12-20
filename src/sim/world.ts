@@ -1,5 +1,6 @@
 import { Rng } from './rng';
 import { generateTerrain, type Terrain } from './terrain';
+import { CLASSIC, type PlanetSettings } from './planetSettings';
 import { addOldGiant, markGiants, plantTrees, treeChecksum, withSpares, WILD_SPARES, type TreeList } from './trees';
 import { boulderChecksum, placeBoulders, type BoulderList } from './boulders';
 import { placeBones, type BoneList } from './bones';
@@ -83,10 +84,10 @@ export class World {
   /** Placeholder integer state so the checksum covers real data. */
   private accum = 0;
 
-  constructor(seed: number) {
+  constructor(seed: number, planet: PlanetSettings = CLASSIC) {
     this.seed = seed | 0;
     this.rng = new Rng(seed);
-    this.terrain = generateTerrain(this.seed);
+    this.terrain = generateTerrain(this.seed, planet);
     // Spell book: spare places at the end for the trees Wildwood grows.
     // (Step 64e's driftwood was replaced by the blowhole rocks in step 64i.)
     const planted = plantTrees(this.terrain, this.seed);

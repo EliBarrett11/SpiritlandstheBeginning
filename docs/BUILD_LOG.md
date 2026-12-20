@@ -4,6 +4,40 @@ Newest entry at the top.
 
 ---
 
+## Step 76 (terrain types update, P1): the Planet panel and the terrain map (2026-12-20)
+
+Elliott approved the terrain types plan on 2026-12-20 ("Sounds perfect!"): nine terrain types (Greenwood today, then Sunscar desert, Greenwild jungle, Goldgrass savanna, Frostmoor tundra; later Mirefen, Ashlands, Emberleaf, Stonecrown), each with its own textures, water colour, wildlife and small and large landmarks, and a match setup where the planet is random, a preset or set by sliders. Design doc: https://claude.ai/artifact/2aG2aEZPSkY1ZgGmaKkuJZ. P1 is the system; no new terrain looks yet.
+
+**Built.**
+- `src/sim/planetSettings.ts`: the Planet settings (terrain mix 0-10 per type, Water Dry-Lots, Mountains Flat-Huge, Landmarks Off-Many, Same or Mixed starts), presets (Classic, Island Sea, Great Land, High Peaks, Gentle Hills), planet codes (`seed-wmls-mix`, e.g. `1-4220-a00000000`; a Classic planet is just its seed).
+- Planet making (`generateTerrain(seed, settings)`, `new World(seed, settings)`): Water moves sea level (40-70% of the continent field below the sea; Classic 55%), Mountains scales the mountain ranges (0-170%), Landmarks scales every landmark count (Off none, Few half, Many 1.5x) and makes the four large carved landmarks only at Normal and Many. **Classic gives exactly the old planets** (same checksums; all old tests unchanged).
+- `src/sim/terrainMap.ts`: the terrain map, fair on any mix. Each village gets the same layout: its start terrain out to 62 m, then a ring out to 160 m of 12 sectors dealt from the mix in the same order for every village, then seeded patches beyond. Borders wobble with noise. Stored as `Terrain.map`, read with `terrain.terrainAt(face, k)`. With one terrain (today) it is all Greenwood and costs nothing.
+- Match setup: a Planet panel under the map: Random (a new map and settings each press), Preset, Custom (Water, Mountains, Landmarks sliders; terrain sliders and Starting terrain appear once a second terrain is built), and the planet code with Copy (paste a code and press Enter to load it). Settings travel in the address as `?land=`.
+
+**Checks.**
+- New test/planetSettingsP1.test.ts (9 cases): settings cleaning, codes, landmark counts; Classic = old planet; more water = less land, huge mountains higher than flat; Landmarks Off has no crater, gorge, springs, hollow, bones, blowholes, giants or landmark rocks; the deal paints every point from the mix, village sites in the start terrain, Mixed starts differ; **every village's terrain within 160 m matches every other's to under 10% of the area** (seeds 1, 2, 3, 5, 8, three mixes).
+- Full `npm test`: 619 of 619 passed in the main run. The three machine-speed tick checks (tick10a, tick10b, tick12a: no tick over 4 ms) fail on this cloud CPU at 6-9 ms; they fail the same way on the commit before this step, so they measure the cloud machine, not this change (nothing here runs per tick).
+- Cloud check (software GPU, 1280 x 720): the panel in Preset and Custom mode; Water Lots took map 1 from 51% to 40% land; a match started on `?land=4041-a00000000` (Lots of water, flat, many landmarks) with no page errors.
+
+**Budget.** Nothing new per frame. Planet making: no extra cost on one-terrain planets; the terrain map takes about 0.2 s more once mixes exist.
+
+**Notes for Elliott.** Water "Lots" and "Dry" are deliberately not extreme, so village sites still fit; say if you want them stronger. The art prompts for the desert are in prompts/reboot/art-t10-sunscar-desert.md (8 items). Next: P2, the wildlife system.
+
+**Time report.**
+
+| Phase | Minutes |
+| --- | --- |
+| Reading/planning | 15 |
+| Coding | 35 |
+| Tests | 15 |
+| Shots | 15 |
+| Fixing | 10 |
+| Total | 90 |
+
+Wasted time: the first fairness design (patches dealt like cards) gave up to 35% difference between villages; replaced by the same ring layout round every village. A screenshot script needed the pre-installed Chromium path.
+
+---
+
 ## Step 75 (built as 65 on the ancient-sites branch): the Sky Stone and its Starwyrm, the third ancient site (2026-12-19)
 
 Merged onto main after the natural-landmark steps 64-73, so these three are numbered 74, 74b and 75 on main. The duel maps in match15b/match16b were re-picked after the merge (see the tests).

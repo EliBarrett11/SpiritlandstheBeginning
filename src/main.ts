@@ -1,6 +1,7 @@
 import { warmPipelines } from './render/warmup';
 import './ui/style.css';
 import { World, TICK_MS, DEFAULT_SEED, generateTerrain, type Terrain } from './sim';
+import { CLASSIC, isClassic, parsePlanetCode, sameSettings, settingsCode, type PlanetSettings } from './sim/planetSettings';
 import { createRenderer, probeChip } from './render/gpu';
 import { PRESETS, PRESET_NAMES, SlowCheck, pixelRatioFor, presetOf, startPreset, stepDown, type Graphics, type Preset } from './ui/graphics';
 import * as THREE from 'three/webgpu';
@@ -146,7 +147,9 @@ async function boot(): Promise<void> {
 
   // Deterministic game rules on a fixed 10 Hz clock. The world generates the planet's height grid from the seed.
   const seedParam = params.get('seed');
-  const world = new World(seedParam === null ? DEFAULT_SEED : Number(seedParam) | 0);
+  // Terrain types update (P1): ?land= holds the Planet panel's settings (a planet code; Classic when left out).
+  const planetSettings = parsePlanetCode(params.get('land') ?? '')?.settings ?? CLASSIC;
+  const world = new World(seedParam === null ? DEFAULT_SEED : Number(seedParam) | 0, planetSettings);
   const heightField = new HeightField(world.terrain);
   setGroundHeight((x, y, z) => heightField.groundDir(x, y, z));
   setVillages(world.terrain);
@@ -360,7 +363,7 @@ async function boot(): Promise<void> {
   const loaded: MatchSetup = {
     seed: world.terrain.seed, level: aiLevel, rival: Math.max(0, rivalVillage), fog: params.get('fog') !== '0',
     start: startSize === START_SIZES[1] ? 1 : 0, speed: [1, 2, 4].includes(Number(params.get('speed'))) ? Number(params.get('speed')) : 1,
-    tribe: me, ais: Math.max(1, Math.min(3, rivalVillages.length)), pop: popLimit,
+    tribe: me, ais: Math.max(1, Math.min(3, rivalVillages.length)), pop: popLimit, planet: world.terrain.planet,
   };
   // Tools' ?rivals= list fixes the sides: the setup's rival choices are then not used.
   const fixedSides = params.get('rivals') !== null;
@@ -386,14 +389,16 @@ async function boot(): Promise<void> {
     if (c.fog) u.searchParams.delete('fog'); else u.searchParams.set('fog', '0');
     if (c.start) u.searchParams.set('village', 'large'); else u.searchParams.delete('village');
     if (c.speed !== 1) u.searchParams.set('speed', String(c.speed)); else u.searchParams.delete('speed');
+    if (isClassic(c.planet)) u.searchParams.delete('land'); else u.searchParams.set('land', settingsCode(c.planet));
     u.searchParams.delete('title');
     if (start) u.searchParams.set('start', 'match'); else u.searchParams.delete('start');
     return u.toString();
   };
   /** The setup's map previews: the loaded map is already shaped; others are shaped on demand (~0.3 s each). */
-  const mapOf = (seed: number): SetupMap => {
-    const t: Terrain = seed === world.terrain.seed ? world.terrain : generateTerrain(seed);
-    const hf = seed === world.terrain.seed ? heightField : new HeightField(t);
+  const mapOf = (seed: number, planet: PlanetSettings): SetupMap => {
+    const same = seed === world.terrain.seed && sameSettings(planet, world.terrain.planet);
+    const t: Terrain = same ? world.terrain : generateTerrain(seed, planet);
+    const hf = same ? heightField : new HeightField(t);
     const villages = t.villages.map((v) => { const d = [0, 0, 0]; cubeToDir(v.face, v.i, v.j, d); return d; });
     return { ground: (x, y, z) => hf.groundDir(x, y, z), villages, land: t.info().landPer10k / 10000 };
   };
@@ -408,7 +413,7 @@ async function boot(): Promise<void> {
       // The match setup changes things made at load: start again with them (straight into the match).
       // (Step 40: with ?tribe or ?rivals the rivals come from the address; the Rival village choice is not used.)
       const sidesChanged = !fixedSides && (c.tribe !== loaded.tribe || c.ais !== loaded.ais || (c.ais === 1 && c.rival !== loaded.rival));
-      if (c.seed !== loaded.seed || sidesChanged || c.fog !== loaded.fog || c.start !== loaded.start) {
+      if (c.seed !== loaded.seed || !sameSettings(c.planet, loaded.planet) || sidesChanged || c.fog !== loaded.fog || c.start !== loaded.start) {
         location.href = setupUrl(c, true);
         return;
       }

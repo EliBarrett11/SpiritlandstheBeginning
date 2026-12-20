@@ -1,3 +1,4 @@
+import { landmarkCount } from './planetSettings';
 import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type Vec3i } from './cube';
 import { hash3 } from './noise';
@@ -342,7 +343,8 @@ function addLandmarkRocks(
   const SALT2 = 0x70e5;
   // Bigger planets get more, by area (radius squared, 200 m = 1).
   const scale = Math.max(1, Math.floor((PLANET_RADIUS_M * PLANET_RADIUS_M * 4) / (200 * 200)));
-  const want = [Math.floor((L.tors * scale) / 4), Math.floor((L.erratics * scale) / 4)];
+  // (Terrain types update: the Landmarks setting scales every landmark count.)
+  const want = [landmarkCount(terrain.planet, Math.floor((L.tors * scale) / 4)), landmarkCount(terrain.planet, Math.floor((L.erratics * scale) / 4))];
   const vClear = units(L.villageM);
   const spacing = units(L.spacingM);
   const tClear = units(L.treeClearM);
@@ -448,7 +450,7 @@ function addLandmarkRocks(
   const SALT3 = 0x4d0d;
   const hcand = cand.filter((c) => c.h >= L.hoodooCm[0] && c.h <= L.hoodooCm[1]).map((c) => ({ c, score: hash3(c.i, c.j, c.f, seed ^ SALT3) }));
   hcand.sort((a, b) => a.score - b.score || a.c.f - b.c.f || a.c.j - b.c.j || a.c.i - b.c.i);
-  const wantH = Math.floor((L.hoodooGroups * scale) / 4);
+  const wantH = landmarkCount(terrain.planet, Math.floor((L.hoodooGroups * scale) / 4));
   let groups = 0;
   for (const { c, score: hh } of hcand) {
     if (groups >= wantH) break;
@@ -473,7 +475,7 @@ function addLandmarkRocks(
   const SALT4 = 0x5a1c;
   const acand = cand.map((c) => ({ c, score: hash3(c.i, c.j, c.f, seed ^ SALT4) }));
   acand.sort((a, b) => a.score - b.score || a.c.f - b.c.f || a.c.j - b.c.j || a.c.i - b.c.i);
-  const wantA = Math.floor((L.arches * scale) / 4);
+  const wantA = terrain.planet.landmarks === 0 ? 0 : Math.floor((L.arches * scale) / 4);
   const H = L.archHalfCells;
   let arches = 0;
   // A second, looser try on a crowded or rugged planet (village 80 m, rougher feet) so every planet gets its arch.
@@ -522,7 +524,7 @@ function addLandmarkRocks(
 
   // Step 64j: the Needle Stacks, after everything else (every other rock stays as it was).
   const SALT5 = 0x5eed1e;
-  const rows = Math.floor((L.needleRows * scale) / 4) || L.needleRows;
+  const rows = terrain.planet.landmarks === 0 ? 0 : Math.floor((L.needleRows * scale) / 4) || L.needleRows;
   const nc: { f: number; i: number; j: number; s: Vec3i; h: number; score: number }[] = [];
   for (let f = 0; f < 6; f++) {
     const hs = terrain.heights[f];

@@ -9,6 +9,8 @@ import { carveCrown, type Crown } from './crown';
 import { carveGorge, type Gorge } from './gorge';
 import { carveHotSprings, onHotSprings, type HotSprings } from './hotsprings';
 import { carveHollow, type Hollow } from './hollow';
+import { bigLandmarks, CLASSIC, cleanSettings, mountainPercent, seaPercentile, type PlanetSettings } from './planetSettings';
+import { dealTerrain, type TerrainMap } from './terrainMap';
 
 /**
  * The planet's height grid: 6 cube faces x (N+1)^2 corner points, int32 centimetres above sea level.
@@ -70,6 +72,9 @@ export class Terrain {
   readonly hotSprings: HotSprings | null;
   /** Natural landmarks: the Drowned Hollow (a sheer-sided sinkhole of deep water), or null where none fits. */
   readonly hollow: Hollow | null;
+  /** Terrain types update: the Planet settings this planet was made with, and its terrain map. */
+  planet: PlanetSettings = CLASSIC;
+  map: TerrainMap = { kind: [], starts: [], ring: [], patches: [], patchKind: [] };
   /** Counts height changes (the lakes work out their levels again when it moves). */
   version = 0;
   private sum = 0;
@@ -114,6 +119,11 @@ export class Terrain {
   /** One tick of the hill lakes: they rise or drain towards the level the ground now holds. */
   stepLakes(): void {
     this.lakes.step(this.heights, this.version);
+  }
+
+  /** Terrain types update: the terrain type (planetSettings.ts TERRAINS id) at a grid point. */
+  terrainAt(face: number, k: number): number {
+    return this.map.kind[face]?.[k] ?? this.planet.mix.findIndex((x) => x > 0);
   }
 
   heightAt(face: number, i: number, j: number): number {
@@ -227,6 +237,8 @@ interface Seeds {
   /** Step 63: where the inland cliff bands are, and their ramps. */
   terrace: number;
   ramps: number;
+  /** Terrain types update: mountain height, percent of the classic planet's (100 = as ever). */
+  mtnPct: number;
 }
 
 const KNEE_CM = 4500;
@@ -298,7 +310,8 @@ function baseHeight(s: Vec3i, dRaw: number, coastScale: number, cliffBoost: numb
   if (mtn > 0) {
     const r = ridged(x, y, z, RIDGE_CELL, 4, seeds.ridges);
     const r2 = Math.floor((r * r) / ONE);
-    h += Math.floor((mtn * 500) / ONE) + Math.floor((Math.floor((mtn * r2) / ONE) * 5200) / ONE);
+    const lift = Math.floor((mtn * 500) / ONE) + Math.floor((Math.floor((mtn * r2) / ONE) * 5200) / ONE);
+    h += seeds.mtnPct === 100 ? lift : Math.floor((lift * seeds.mtnPct) / 100);
   }
   // Soft ceiling: heights above 45 m are compressed so peaks round off just under 60 m instead of clipping flat.
   if (h > KNEE_CM) h = MAX_HEIGHT_CM - Math.floor(((MAX_HEIGHT_CM - KNEE_CM) * (MAX_HEIGHT_CM - KNEE_CM)) / (h - KNEE_CM + (MAX_HEIGHT_CM - KNEE_CM)));
@@ -308,7 +321,8 @@ function baseHeight(s: Vec3i, dRaw: number, coastScale: number, cliffBoost: numb
 /**
  * Generates a planet. Pure and deterministic: the same seed gives the same heights on every machine.
  */
-export function generateTerrain(seed: number): Terrain {
+export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC): Terrain {
+  const planet = cleanSettings(settings);
   const rng = new Rng(seed);
   const seeds: Seeds = {
     continent: rng.nextU32() | 0,
@@ -319,6 +333,7 @@ export function generateTerrain(seed: number): Terrain {
     undulate: rng.nextU32() | 0,
     terrace: 0,
     ramps: 0,
+    mtnPct: mountainPercent(planet),
   };
   // Step 63: drawn after the others, so every planet's coasts, hills and villages stay as they were.
   seeds.terrace = rng.nextU32() | 0;
@@ -351,7 +366,8 @@ export function generateTerrain(seed: number): Terrain {
   for (let f = 0; f < 6; f++) for (let k = 0; k < FACE_POINTS; k += 7) sub.push(cont[f][k]);
   sub.sort((a, b) => a - b);
   // (55%, not the median: the land lifted around the three meadow villages adds a few percent back.)
-  const thr = sub[Math.floor((sub.length * 55) / 100)];
+  // (Terrain types update: the Water setting moves this, 40-70%; Normal is the classic 55%.)
+  const thr = sub[Math.floor((sub.length * seaPercentile(planet)) / 100)];
   const coastScale = Math.max(1, sub[Math.floor((sub.length * 85) / 100)] - thr);
 
   // 3. Coarse samples for choosing villages.
@@ -482,14 +498,16 @@ export function generateTerrain(seed: number): Terrain {
   fillTinyLakes(heights);
   // Step 65: the hill lakes, carved last (their own random stream: everything above stays as it was).
   // Natural landmarks: the Broken Crown, before the lakes (its crater lake is their first; own random stream).
-  const crowned = carveCrown(heights, seed | 0, villages.map((v) => v.p));
+  // (Terrain types update: the large carved landmarks only at the Landmarks settings Normal and Many.)
+  const big = bigLandmarks(planet);
+  const crowned = big ? carveCrown(heights, seed | 0, villages.map((v) => v.p)) : null;
   // The Riven Gorge next (own stream too); its stream lakes follow the crater lake.
-  const riven = carveGorge(heights, seed | 0, villages.map((v) => v.p), crowned?.crown ?? null);
+  const riven = big ? carveGorge(heights, seed | 0, villages.map((v) => v.p), crowned?.crown ?? null) : null;
   // The Steaming Springs next (own stream too), clear of both.
   const marks: { face: number; ci: number; cj: number; r: number }[] = [];
   if (crowned) marks.push({ face: crowned.crown.face, ci: crowned.crown.ci, cj: crowned.crown.cj, r: crowned.crown.crestCells + 6 });
   if (riven) marks.push({ face: riven.gorge.face, ci: riven.gorge.ci, cj: riven.gorge.cj, r: riven.gorge.halfLen + 4 });
-  const springs = carveHotSprings(heights, seed | 0, villages.map((v) => v.p), marks);
+  const springs = big ? carveHotSprings(heights, seed | 0, villages.map((v) => v.p), marks) : null;
   const keepOut = springs ? [{ face: springs.face, ci: springs.ci, cj: springs.cj, r: springs.rCells + 6 }] : [];
   const extraLakes = riven ? [{ lakes: riven.lakes, m: Math.max(10, riven.gorge.halfLen * 3 - 30) }] : [];
   const lakes = carveLakes(heights, seed | 0, villages.map((v) => v.p), crowned?.lake ?? null, crowned ? (crowned.crown.crestCells + 6) * 3 : 0, extraLakes, keepOut);
@@ -500,12 +518,16 @@ export function generateTerrain(seed: number): Terrain {
   fillTinyLakes(heights, lakes);
   // Step 73: the Drowned Hollow last (own stream too), clear of every landmark, lake and river so far; its water is a
   // fixed lake like the gorge's stream, added to the lake set.
-  const sunk = carveHollow(heights, seed | 0, villages.map((v) => v.p), [...marks, ...keepOut], lakes);
+  const sunk = big ? carveHollow(heights, seed | 0, villages.map((v) => v.p), [...marks, ...keepOut], lakes) : null;
   if (sunk) {
     lakes.list.push(sunk.lake);
     lakes.paint(heights, lakes.list.length - 1);
   }
-  return new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes, rivers, crowned?.crown ?? null, riven?.gorge ?? null, springs, sunk?.hollow ?? null);
+  const t = new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes, rivers, crowned?.crown ?? null, riven?.gorge ?? null, springs, sunk?.hollow ?? null);
+  t.planet = planet;
+  // Terrain types update: which terrain every point is (all Greenwood on a planet of one terrain).
+  t.map = dealTerrain(seed | 0, t.villages, planet);
+  return t;
 }
 
 /** Fixed-point radians of an arc of `metres` along the sea-level sphere. */

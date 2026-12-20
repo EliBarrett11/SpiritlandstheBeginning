@@ -1,0 +1,120 @@
+/**
+ * Planet settings (terrain types update, step P1; Elliott approved 2026-12-20): what the match setup's Planet panel
+ * chooses, and the game rules read when they shape the planet. Pure and integer-only.
+ *
+ *  - mix: how much of each terrain type, 0..10 per type (a share, not a count). Only built types count.
+ *  - water: Dry, Less, Normal, More, Lots (0..4): how much of the planet is sea.
+ *  - mountains: Flat, Low, Normal, High, Huge (0..4): how tall the mountain ranges stand.
+ *  - landmarks: Off, Few, Normal, Many (0..3): how many natural landmarks.
+ *  - mixedStarts: every tribe starts in the same terrain (false) or in a different one (true).
+ *
+ * CLASSIC is the planet as it was before this update: generateTerrain(seed, CLASSIC) gives exactly the old planet.
+ * A planet code ("1-2220-a00000000") holds the seed and the settings, to replay or share a planet.
+ */
+
+/** The terrain types, in id order (ids are stored in the terrain map and planet codes: never reorder). */
+export const TERRAINS = [
+  { key: 'greenwood', name: 'Greenwood', built: true },
+  { key: 'sunscar', name: 'Sunscar', built: false },
+  { key: 'greenwild', name: 'Greenwild', built: false },
+  { key: 'goldgrass', name: 'Goldgrass', built: false },
+  { key: 'frostmoor', name: 'Frostmoor', built: false },
+  { key: 'mirefen', name: 'Mirefen', built: false },
+  { key: 'ashlands', name: 'Ashlands', built: false },
+  { key: 'emberleaf', name: 'Emberleaf', built: false },
+  { key: 'stonecrown', name: 'Stonecrown', built: false },
+] as const;
+export const TERRAIN_COUNT = TERRAINS.length;
+export const GREENWOOD = 0;
+
+export const WATER_LEVELS = ['Dry', 'Less', 'Normal', 'More', 'Lots'] as const;
+export const MOUNTAIN_LEVELS = ['Flat', 'Low', 'Normal', 'High', 'Huge'] as const;
+export const LANDMARK_LEVELS = ['Off', 'Few', 'Normal', 'Many'] as const;
+/** The most of one terrain a slider gives. */
+export const MIX_MAX = 10;
+
+export interface PlanetSettings {
+  readonly mix: readonly number[];
+  readonly water: number;
+  readonly mountains: number;
+  readonly landmarks: number;
+  readonly mixedStarts: boolean;
+}
+
+export const CLASSIC: PlanetSettings = { mix: [MIX_MAX, 0, 0, 0, 0, 0, 0, 0, 0], water: 2, mountains: 2, landmarks: 2, mixedStarts: false };
+
+/** Ready-made planets (only those whose terrains are built are offered). */
+export const PLANET_PRESETS: readonly { name: string; tip: string; settings: PlanetSettings }[] = [
+  { name: 'Classic', tip: 'The planet as it has always been.', settings: CLASSIC },
+  { name: 'Island Sea', tip: 'Small islands in a wide sea.', settings: { ...CLASSIC, water: 4 } },
+  { name: 'Great Land', tip: 'One big landmass, little sea.', settings: { ...CLASSIC, water: 0 } },
+  { name: 'High Peaks', tip: 'Huge mountain ranges.', settings: { ...CLASSIC, mountains: 4, landmarks: 3 } },
+  { name: 'Gentle Hills', tip: 'Low, rolling land with few landmarks.', settings: { ...CLASSIC, mountains: 1, landmarks: 1 } },
+];
+
+const clampI = (x: number, lo: number, hi: number): number => (Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.trunc(x))) : lo);
+
+/** The settings made safe: every value in range, unbuilt terrains at 0 (unless allowed), at least one terrain. */
+export function cleanSettings(s: Partial<PlanetSettings>, allowUnbuilt = false): PlanetSettings {
+  const mix = TERRAINS.map((t, k) => (t.built || allowUnbuilt ? clampI(s.mix?.[k] ?? 0, 0, MIX_MAX) : 0));
+  if (!mix.some((x) => x > 0)) mix[GREENWOOD] = MIX_MAX;
+  return {
+    mix,
+    water: clampI(s.water ?? CLASSIC.water, 0, WATER_LEVELS.length - 1),
+    mountains: clampI(s.mountains ?? CLASSIC.mountains, 0, MOUNTAIN_LEVELS.length - 1),
+    landmarks: clampI(s.landmarks ?? CLASSIC.landmarks, 0, LANDMARK_LEVELS.length - 1),
+    mixedStarts: !!s.mixedStarts,
+  };
+}
+
+export function sameSettings(a: PlanetSettings, b: PlanetSettings): boolean {
+  return a.water === b.water && a.mountains === b.mountains && a.landmarks === b.landmarks && a.mixedStarts === b.mixedStarts && a.mix.every((x, k) => x === (b.mix[k] ?? 0));
+}
+
+/** True when the settings give the planet as it was before this update (no terrain map needed, landmarks as ever). */
+export function isClassic(s: PlanetSettings): boolean {
+  return sameSettings(cleanSettings(s), CLASSIC);
+}
+
+/** The settings part of a planet code: water, mountains, landmarks, starts, then one base-36 digit per terrain. */
+export function settingsCode(s: PlanetSettings): string {
+  return `${s.water}${s.mountains}${s.landmarks}${s.mixedStarts ? 1 : 0}-${s.mix.map((x) => x.toString(36)).join('')}`;
+}
+
+/** A planet code: "seed-settings" ("1-2220-a00000000"); a classic planet is just its seed. */
+export function planetCode(seed: number, s: PlanetSettings): string {
+  return isClassic(s) ? String(seed) : `${seed}-${settingsCode(s)}`;
+}
+
+/** Reads a planet code (or the settings part of one); null when it is not one. */
+export function parsePlanetCode(code: string): { seed: number | null; settings: PlanetSettings } | null {
+  const parts = code.trim().toLowerCase().split('-').filter((p) => p !== '');
+  let seed: number | null = null;
+  if (parts.length === 0) return null;
+  if (parts.length === 1 || parts.length === 3) {
+    if (!/^\d{1,6}$/.test(parts[0])) return null;
+    seed = Number(parts.shift());
+  }
+  if (parts.length === 0) return { seed, settings: CLASSIC };
+  if (parts.length !== 2 || !/^[0-9]{4}$/.test(parts[0]) || !/^[0-9a-z]{1,9}$/.test(parts[1])) return null;
+  const d = parts[0].split('').map(Number);
+  const mix = parts[1].split('').map((c) => parseInt(c, 36));
+  return { seed, settings: cleanSettings({ water: d[0], mountains: d[1], landmarks: d[2], mixedStarts: d[3] === 1, mix }) };
+}
+
+/**
+ * Landmark counts by the Landmarks setting (percent of the usual count: Off none, Few half, Many one and a half).
+ * `base` is the usual count on this planet.
+ */
+export function landmarkCount(s: PlanetSettings, base: number): number {
+  return Math.floor((base * [0, 50, 100, 150][s.landmarks]) / 100);
+}
+
+/** The large carved landmarks (Broken Crown, Riven Gorge, Steaming Springs, Drowned Hollow) are made at Normal and Many. */
+export const bigLandmarks = (s: PlanetSettings): boolean => s.landmarks >= 2;
+
+/** Sea level as the percentile of the continent field below it (55 = the classic planet, about half land). */
+export const seaPercentile = (s: PlanetSettings): number => [40, 48, 55, 62, 70][s.water];
+
+/** How tall the mountains stand, percent of the classic planet's. */
+export const mountainPercent = (s: PlanetSettings): number => [0, 55, 100, 135, 170][s.mountains];
