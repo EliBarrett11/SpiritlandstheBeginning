@@ -65,11 +65,22 @@ import { DummyView } from './render/dummies';
 import { T_FALLEN } from './sim/wood';
 import { DOCK, BALLOON_HUT, DESTROYED } from './sim/buildings';
 import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
-import { Groundcover, loadPlantTextures } from './render/groundcover';
+import { Groundcover, loadPlantTextures, setHillLakeShift } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { WatcherHeadView } from './render/watcherHeads';
 import { HallView } from './render/hallView';
 import { SkyStoneView } from './render/skyStoneView';
+import { BeastBonesView } from './render/beastBones';
+import { SkyArchView } from './render/skyArch';
+import { OldGiantView } from './render/oldGiant';
+import { BlowholeView } from './render/blowholes';
+import { NeedleStacksView } from './render/needleStacks';
+import { LakeWaterView } from './render/lakeWater';
+import { WaterfallView } from './render/waterfalls';
+import { ReedBedView } from './render/reedBeds';
+import { SpringView } from './render/springs';
+import { HotSpringsView } from './render/hotSprings';
+import { InlandWaterMap, setInlandWater } from './render/lakeGround';
 import { spellGlyph } from './ui/spellBar';
 import { SPELLS as HEAD_SPELLS } from './sim/spells';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
@@ -152,6 +163,32 @@ async function boot(): Promise<void> {
   const groundCube = bakeHeightCube((x, y, z) => heightField.groundDir(x, y, z), lakeField(world.terrain.heights));
   const sea = new Sea(groundCube, atmosphere);
   scene.add(sea.mesh);
+  // Step 65: the hill lakes' water (each at its own level; rebuilt when one rises or drains).
+  const lakeView = new LakeWaterView(world.terrain.lakes, world.terrain.heights, atmosphere, (x, y, z) => heightField.groundDir(x, y, z), world.terrain.rivers);
+  scene.add(lakeView.group);
+  // Steps 65-66: the inland water's level for the ground shader (lake and river beds drawn like the sea bed).
+  const inlandMap = new InlandWaterMap(world.terrain.lakes, world.terrain.heights, world.terrain.rivers);
+  setInlandWater(inlandMap);
+  setHillLakeShift((f, i, j) => {
+    const lv = world.terrain.lakes.level[f], k = j * (GRID_N + 1) + i;
+    return Math.max(lv[k] ?? 0, lv[k + 1] ?? 0, lv[k + GRID_N + 1] ?? 0, lv[k + GRID_N + 2] ?? 0) / 100;
+  });
+  budget.register('Lakes', 0.4);
+  // Step 68: the waterfalls (sheets, foam on the plunge pools, mist).
+  const waterfallView = new WaterfallView(world.terrain.rivers, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(waterfallView.group);
+  budget.register('Waterfalls', 0.3);
+  // Step 69: the reed beds (static instanced cards; their sway is in the shader).
+  const reedView = new ReedBedView(world.reeds, world.terrain.lakes, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(reedView.group);
+  // Springs: stones and welling rings where each river rises (look only).
+  const springView = new SpringView(world.terrain.rivers, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(springView.group);
+  budget.register('Reeds and springs', 0.2);
+  // Step 72: the Steaming Springs (crust, pools, steam; geyser spray placed each frame from the rules' beat).
+  const hotView = new HotSpringsView(world.terrain.hotSprings, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(hotView.group);
+  budget.register('Hot springs', 0.2);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // Step 18: two smaller cascades on the Low shadow setting (Off still builds them: shadows can come back without a reload).
@@ -219,6 +256,26 @@ async function boot(): Promise<void> {
   budget.register('Sky Stone', 0.15);
   const headView = new WatcherHeadView(world.units.heads, textures, (a, b, c) => heightField.groundDir(a, b, c), (s) => (HEAD_SPELLS[s] ? { d: spellGlyph(HEAD_SPELLS[s].name), name: HEAD_SPELLS[s].name } : null));
   scene.add(headView.group);
+  // Step 64f: giant beast bones (look only): one static mesh, built once; no per-frame work.
+  const bonesView = new BeastBonesView(world.bones, (a, b, c) => heightField.groundDir(a, b, c));
+  scene.add(bonesView.group);
+  budget.register('Beast bones', 0.02);
+  // Step 64h: the Sky Arch (static mesh, built once).
+  const archView = new SkyArchView(world.boulders, textures, (a, b, c) => heightField.groundDir(a, b, c));
+  scene.add(archView.group);
+  budget.register('Sky Arch', 0.02);
+  // Step 64h: the Old Giant's buttress roots (static mesh; the tree is in the tree batches).
+  const oldGiantView = new OldGiantView(world.trees, (a, b, c) => heightField.groundDir(a, b, c));
+  scene.add(oldGiantView.group);
+  budget.register('Old Giant', 0.02);
+  // Step 64i: blowhole rocks (static rock; spray puffs placed each frame from the rules' beat).
+  const blowholeView = new BlowholeView(world.blowholes, textures, (a, b, c) => heightField.groundDir(a, b, c));
+  scene.add(blowholeView.group);
+  budget.register('Blowholes', 0.1);
+  // Step 64j: the Needle Stacks (static mesh, built once).
+  const needleView = new NeedleStacksView(world.boulders, textures, (a, b, c) => heightField.groundDir(a, b, c));
+  scene.add(needleView.group);
+  budget.register('Needle Stacks', 0.02);
   console.info('[heads]', world.units.heads.list.length, 'Watcher Heads');
   // Buildings (step 6b): the rules' building list drawn with the code-built kit; trampled ground round each plot.
   // Step 10a: 1.5 ms for about 80 buildings (the lodges with them).
@@ -2061,6 +2118,12 @@ async function boot(): Promise<void> {
       total: trees.total,
       drawn: () => ({ near: trees.nearCount, mid: trees.midCount, rebuilds: trees.rebuilds }),
       treeAt: (k: number) => trees.treeAt(k),
+      /** Tools: felled/fallen trees drawn as specials right now, and the fallen-tree state of one tree. */
+      /** Tools: the beast bones mesh (centre, radius, vertices, in the scene). */
+      blowholeHold: (sec: number | null) => { blowholeView.hold = sec; },
+      geyserHold: (sec: number | null) => { hotView.hold = sec; },
+      bones: () => { const m = bonesView.group.children[0] as THREE.Mesh | undefined; return m ? { c: m.geometry.boundingSphere?.center.toArray(), r: m.geometry.boundingSphere?.radius, n: m.geometry.attributes.position.count, inScene: !!bonesView.group.parent, visible: m.visible } : null; },
+      fallen: (k: number) => ({ shown: fell.shown, state: world.woods.state[k], logs: world.woods.logs[k], giant: world.trees.giant[k] }),
       findSpot: (kind: 'edge' | 'grove', near: number[], facing: number[] | null = null) => trees.findSpot(kind, near, facing),
       /** Tools: the crown top over a direction (m above sea level), as the camera sees it, and the ground there. */
       canopyAt: (d: number[]) => {
@@ -2378,6 +2441,9 @@ async function boot(): Promise<void> {
     const terrainMs = performance.now() - tTerrain;
     kin.setSun(sunV, sunColour);
     budget.measure('Felling', () => fell.update(world, alpha, cam.camera, dts));
+    budget.measure('Blowholes', () => blowholeView.update(world.tick, alpha, cam.camera));
+    budget.measure('Hot springs', () => hotView.update(world.tick, alpha, now / 1000, cam.camera));
+    budget.measure('Waterfalls', () => waterfallView.update(now / 1000, cam.camera));
     budget.measure('Orders', () => {
       orders.update(dts);
       if (!viewMode && !unitView) build.update(orders.pointer);
@@ -2485,6 +2551,7 @@ async function boot(): Promise<void> {
     budget.report('Cliffs', 0);
     // The sea follows the camera (its grid is recentred under it each frame).
     budget.measure('Sea', () => sea.update(cam.camera, now / 1000));
+    budget.measure('Lakes', () => { lakeView.update(); inlandMap.update(now); });
 
     // Time of day: sun, moon, stars; then the atmosphere tables and the shadow cascades for this view.
     if (skyRun.frame) { if (skyRun.on) day.hour = matchHour(world.tick, alpha, skyRun.shift); }

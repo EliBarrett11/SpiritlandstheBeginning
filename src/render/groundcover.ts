@@ -87,6 +87,12 @@ const smooth = (a: number, b: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
+/** Step 65: a hill lake's level (m) over a grid cell (face, i, j) in its area, else 0; main sets it. */
+export let hillLakeShift: (face: number, i: number, j: number) => number = () => 0;
+export function setHillLakeShift(f: (face: number, i: number, j: number) => number): void {
+  hillLakeShift = f;
+}
+
 /** What a cell's generator needs to know about the ground at its centre. */
 export interface CellInfo {
   face: number;
@@ -150,7 +156,8 @@ export class CellCache {
     const d = [0, 0, 0];
     cubeToDir(face, s, t, d);
     const hf = this.hf;
-    const h = hf.smooth(face, s, t);
+    // Step 65: height above a hill lake's level in its area (its bed grows nothing, its shore is sand, like the sea's).
+    const h = hf.smooth(face, s, t) - hillLakeShift(face, i, j);
     const cell = ((Math.PI / 2) * R) / GRID_N;
     const gx = (hf.smooth(face, s + 0.5, t) - hf.smooth(face, s - 0.5, t)) / cell;
     const gy = (hf.smooth(face, s, t + 0.5) - hf.smooth(face, s, t - 0.5)) / cell;

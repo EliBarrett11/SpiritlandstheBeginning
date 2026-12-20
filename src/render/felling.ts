@@ -172,8 +172,10 @@ export class FellView {
           if (ageS < CREAK + FALL + 1) this.impact(r, M);
         }
         // Shorter log by log from the stump end (the crown stays till the last).
-        const done = ECONOMY.logsPerTree - W.logs[k] - 1;
-        const want = uprooted ? 0 : r.c + (done / (ECONOMY.logsPerTree - 1)) * 0.62 * r.top;
+        const lm = W.logMax(k);
+        // (Step 64b: a giant or driftwood lies whole, no log cut yet: nothing taken off.)
+        const done = Math.max(0, lm - W.logs[k] - 1);
+        const want = uprooted ? 0 : r.c + (done / (lm - 1)) * 0.62 * r.top;
         r.clip += (want - r.clip) * Math.min(1, dt * 3);
         // Pivot at the stump cut: M * T(0, c) * R * T(0, -c).
         _q.setFromAxisAngle(r.axis, th);

@@ -4,7 +4,7 @@ import {
   texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vertexIndex,
 } from 'three/tsl';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOULDER_VARIANTS, type BoulderList } from '../sim/boulders';
+import { BOULDER_VARIANTS, KIND_ARCH, KIND_NEEDLE, KIND_OLD_GIANT, KIND_ERRATIC, KIND_HOODOO, KIND_TOR, type BoulderList } from '../sim/boulders';
 import { BOULDER_LAYER, forestMask, MAT } from './groundRules';
 import { CellCache, hashU, type CellInfo } from './groundcover';
 import { R, valueNoise, type HeightField } from './terrainMath';
@@ -28,6 +28,8 @@ type N = any;
  */
 
 const SHAPES = BOULDER_VARIANTS;
+/** Step 64c: tor slabs are drawn this flat (y squash), so a tor reads as layered slabs, not round stones. */
+const TOR_SQUASH = 0.58;
 /** Instance layout: base xyz, yaw, radius m, lift m (centre above the base), shape, damp, y squash, tilt, unused. */
 const STRIDE = 11;
 export const ROCK_NEAR_M = 45;
@@ -38,6 +40,9 @@ interface ShapeSet {
   verts: number;
   pos: THREE.DataTexture;
   nrm: THREE.DataTexture;
+  /** Per shape: lowest and highest local y (unit radius, before the instance's y squash). */
+  lo: Float32Array;
+  hi: Float32Array;
 }
 
 /** Shape k's radius in direction d (unit), before squash; the base is flattened afterwards. */
@@ -74,6 +79,7 @@ function buildShapes(detail: number): ShapeSet {
   const pos = new Float32Array(V * SHAPES * 4);
   const nrm = new Float32Array(V * SHAPES * 4);
   const p = base.attributes.position.array as Float32Array;
+  const lo = new Float32Array(SHAPES), hi = new Float32Array(SHAPES);
   for (let k = 0; k < SHAPES; k++) {
     const sq = 0.62 + 0.25 * hashU(k, 3, 3); // flatter than tall
     const sz = 0.72 + 0.28 * hashU(k, 4, 4);
@@ -87,6 +93,8 @@ function buildShapes(detail: number): ShapeSet {
       if (y < fl) y = fl + (y - fl) * 0.18; // flattish base
       arr[v * 3] = dx * r;
       arr[v * 3 + 1] = y;
+      lo[k] = Math.min(lo[k], y);
+      hi[k] = Math.max(hi[k], y);
       arr[v * 3 + 2] = dz * r * sz;
     }
     g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
@@ -108,7 +116,7 @@ function buildShapes(detail: number): ShapeSet {
   const geom = new THREE.InstancedBufferGeometry();
   geom.setIndex(base.index);
   geom.setAttribute('position', base.attributes.position);
-  return { geom, verts: V, pos: tex(pos), nrm: tex(nrm) };
+  return { geom, verts: V, pos: tex(pos), nrm: tex(nrm), lo, hi };
 }
 
 const uEye = uniform(new THREE.Vector3());
@@ -251,17 +259,58 @@ export class RockView {
     this.boulderCount = list.count;
     this.all = new Float32Array(list.count * STRIDE);
     const SU = 344409; // sphere units (rules)
+    // Seated tor slabs so far (the rules list each tor's plinth first, then its column bottom to top).
+    const torSeat: { dx: number; dy: number; dz: number; r: number; bottom: number; thick: number }[] = [];
     for (let k = 0; k < list.count; k++) {
       const x = list.pos[k * 3], y = list.pos[k * 3 + 1], z = list.pos[k * 3 + 2];
       const l = Math.hypot(x, y, z) || SU;
       const dx = x / l, dy = y / l, dz = z / l;
       const g = hf.groundDir(dx, dy, dz);
-      const radius = list.diamCm[k] / 200;
+      // Step 64d: hoodoo spires drawn slimmer than their footprint (tall, thin), their caps a little smaller.
+      // Step 64h: a Sky Arch's feet are drawn by the arch itself (src/render/skyArch.ts): no boulder there.
+      const radius = list.kind[k] === KIND_ARCH || list.kind[k] === KIND_OLD_GIANT || list.kind[k] === KIND_NEEDLE ? 0 : (list.diamCm[k] / 200) * (list.kind[k] === KIND_HOODOO ? (list.liftCm[k] > 0 ? 0.85 : 0.7) : 1);
       const sq = 0.62 + 0.25 * hashU(list.variant[k], 3, 3);
       const sink = list.sinkCm[k] / 100;
-      const damp = Math.min(1, forestMask(dx, dy, dz, villages) * 0.8 + lake(dx, dy, dz) * 0.7 + (list.kind[k] === 3 ? 0.3 : 0) + Math.max(0, 1 - g / 6) * 0.4);
+      // Step 64: an erratic is old and mossy; a tor weathered with a little moss in its joints.
+      const kind = list.kind[k];
+      const old = kind === KIND_ERRATIC ? 0.75 : kind === KIND_TOR ? 0.3 : kind === KIND_HOODOO ? 0.1 : 0;
+      const damp = Math.min(1, forestMask(dx, dy, dz, villages) * 0.8 + lake(dx, dy, dz) * 0.7 + (kind === 3 ? 0.3 : 0) + Math.max(0, 1 - g / 6) * 0.4 + old);
       const o = k * STRIDE;
-      this.all.set([dx * (R + g), dy * (R + g), dz * (R + g), (list.yaw[k] / 256) * Math.PI * 2, radius, 0.32 * sq * radius - sink, list.variant[k], damp, 1, (hashU(k, 5, 5) - 0.5) * 0.12, 0], o);
+      let up = 0.32 * sq * radius - sink;
+      let ysq = 1;
+      if (kind === KIND_TOR || kind === KIND_HOODOO) {
+        // Step 64c: tor slabs are flattened, and each upper slab is seated on the highest point of the slabs under
+        // its footprint (sunk a few cm into them), so nothing floats. Step 64d: a hoodoo spire is drawn 4.2-6
+        // times as tall as its (slimmed) width, so it reads tall and thin, and its capstone flat, seated on the spire the
+        // same way.
+        const lifted = list.liftCm[k] > 0;
+        ysq = kind === KIND_TOR ? TOR_SQUASH : lifted ? 0.5 : 4.2 + 1.8 * hashU(k, 7, 7);
+        const v = list.variant[k];
+        const thick = (fine.hi[v] - fine.lo[v]) * radius * ysq;
+        let bottom = R + g - sink; // a plinth slab: on the ground
+        if (lifted) {
+          let best = -Infinity;
+          const ref = Math.abs(dy) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+          let ax = dy * ref[2] - dz * ref[1], ay = dz * ref[0] - dx * ref[2], az = dx * ref[1] - dy * ref[0];
+          const al = Math.hypot(ax, ay, az);
+          ax /= al; ay /= al; az /= al;
+          const bx = dy * az - dz * ay, by = dz * ax - dx * az, bz = dx * ay - dy * ax;
+          const P = 0.45 * radius;
+          const probes = [[0, 0], [P, 0], [-P, 0], [0, P], [0, -P]];
+          for (const s of torSeat) {
+            for (const [pa, pb] of probes) {
+              const px = (dx * R + ax * pa + bx * pb) / R, py = (dy * R + ay * pa + by * pb) / R, pz = (dz * R + az * pa + bz * pb) / R;
+              const h = Math.hypot(px - s.dx, py - s.dy, pz - s.dz) * R / (s.r * 0.88);
+              if (h >= 1) continue;
+              best = Math.max(best, s.bottom + s.thick * Math.sqrt(1 - h * h));
+            }
+          }
+          if (best > -Infinity) bottom = best - Math.min(0.15, 0.08 * thick);
+        }
+        torSeat.push({ dx, dy, dz, r: radius, bottom, thick });
+        up = bottom - (R + g) - fine.lo[v] * radius * ysq;
+      }
+      this.all.set([dx * (R + g), dy * (R + g), dz * (R + g), (list.yaw[k] / 256) * Math.PI * 2, radius, up, list.variant[k], damp, ysq, kind === KIND_TOR || kind === KIND_HOODOO ? 0 : (hashU(k, 5, 5) - 0.5) * 0.12, 0], o);
     }
     this.nearBuf = new Float32Array(list.count * STRIDE);
     this.farBuf = new Float32Array(list.count * STRIDE);

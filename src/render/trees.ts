@@ -6,7 +6,7 @@ import {
   vec2, vec3, vec4, atan, asin, int, mod, min, output,
 } from 'three/tsl';
 import type { TreeList } from '../sim/trees';
-import { BIRCH, PINE, TREE_VARIANTS } from '../sim/trees';
+import { BIRCH, GIANT, OLD_GIANT, PINE, TREE_VARIANTS } from '../sim/trees';
 import { decodeBC1, decodeBC3, decodeBC5 } from './bcDecode';
 import { PLANET_RADIUS } from './planet';
 import { seaTime } from './sea';
@@ -579,7 +579,8 @@ function placeTrees(list: TreeList, ground: (x: number, y: number, z: number) =>
     pos[k * 3 + 2] = _y.z * r;
     const sp = list.species[k];
     shape[k] = sp * TREE_VARIANTS + list.variant[k];
-    const s = treeScale(sp, list.size[k], shapeHeight[shape[k]]);
+    // Step 64b: a fallen giant was twice the size of any other tree; step 64h: the Old Giant about 40 m tall.
+    const s = treeScale(sp, list.size[k], shapeHeight[shape[k]]) * (list.giant?.[k] ? GIANT.scalePm / 1000 : k === list.old ? OLD_GIANT.scalePm / 1000 : 1);
     scale[k] = s;
     const yaw = hashU(k * 7 + 3) * Math.PI * 2;
     // Frame: Y up, X and Z in the tangent plane, turned by yaw (the impostor shader builds the same frame).
@@ -588,7 +589,9 @@ function placeTrees(list: TreeList, ground: (x: number, y: number, z: number) =>
     const tz = new THREE.Vector3().crossVectors(tx, _y);
     const X = tx.clone().multiplyScalar(Math.cos(yaw)).addScaledVector(tz, Math.sin(yaw));
     const Z = new THREE.Vector3().crossVectors(X, _y);
-    _m.makeBasis(X.multiplyScalar(s), _p.copy(_y).multiplyScalar(s), Z.multiplyScalar(s));
+    // Step 64h: the Old Giant is broad as well as tall (an old pine spreads: trunk and crown 1.5 times wider).
+    const wide = k === list.old ? OLD_GIANT.widePm / 1000 : 1;
+    _m.makeBasis(X.multiplyScalar(s * wide), _p.copy(_y).multiplyScalar(s), Z.multiplyScalar(s * wide));
     _m.setPosition(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]);
     _m.toArray(matrix, k * 16);
     // Small colour differences between trees (healthier, yellower, darker).

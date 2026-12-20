@@ -35,11 +35,11 @@
  * point's 3 x 3 neighbourhood. Obstacles are registered on every point near them, so a unit checks only its own point.
  */
 import { cubePos, FACES, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type CubePoint } from './cube';
-import { GRID_N, MATCH_SCALE, PLANET_RADIUS_M } from './planetConstants';
+import { FACE_POINTS, GRID_N, MATCH_SCALE, PLANET_RADIUS_M } from './planetConstants';
 import { Rng } from './rng';
 import { VILLAGE_DIAMETER_M, type Terrain } from './terrain';
 import { treeSpot, TREE_RULES, TREE_VARIANTS, type TreeList } from './trees';
-import type { BoulderList } from './boulders';
+import { KIND_NEEDLE, type BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
@@ -52,6 +52,9 @@ import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, 
 import { HEAD_RULES, Heads, type HeadGift } from './heads';
 import { HALL_RULES, hallChecksum, isBlessed, newHall, type Hall } from './hall';
 import { newSkyStone, SKY_RULES, skyChecksum, skyStep, type SkyStone, type Wyrm } from './skystone';
+import { BLOWHOLES, blowsAt, type BlowholeList } from './blowholes';
+import { HOTSPRINGS, geyserBlows, type Geyser } from './hotsprings';
+import { RIVERS } from './rivers';
 import { BALLOON, BOAT, THEN_ASHORE, THEN_LAND, THEN_LAUNCH, THEN_NONE, VESSEL, Vessels, type Vessel } from './vessels';
 
 const N = GRID_N;
@@ -1121,7 +1124,7 @@ export class Units {
     this.props = new ObstacleMap(this.graph);
     this.maps = [this.fixed, this.huts, this.trunks, this.props];
     this.woods = new Woods(trees, this.graph, (pt) => this.heightAt(pt));
-    this.paths = new PathFinder(this.graph, (pt) => this.heightAt(pt));
+    this.paths = new PathFinder(this.graph, (pt) => this.heightAt(pt), (pt) => this.wetAt(pt));
     const g = this.graph;
     const treePoints = new Set<number>();
     for (let k = 0; k < trees.count; k++) {
@@ -1173,7 +1176,15 @@ export class Units {
     this.towerZone = new Uint8Array(g.count);
     this.spreadRem = new Int16Array(g.count);
     this.buildZones();
-    this.vessels = new Vessels(this.graph, (pt) => this.heightAt(pt), (pt) => this.paths.blocked[pt] !== 0);
+    // Step 64j: canoes can't pass the Needle Stacks: every point within a pillar's radius + 2.5 m is no water to sail.
+    const reef = new Uint8Array(this.graph.count);
+    for (let k = 0; k < boulders.count; k++) {
+      if (boulders.kind[k] !== KIND_NEEDLE) continue;
+      const c = [boulders.pos[k * 3], boulders.pos[k * 3 + 1], boulders.pos[k * 3 + 2]];
+      const r = unitsFromCm(Math.trunc(boulders.diamCm[k] / 2) + 250);
+      for (let pt = 0; pt < this.graph.count; pt++) if (dist2([this.graph.pos[pt * 3], this.graph.pos[pt * 3 + 1], this.graph.pos[pt * 3 + 2]], c) <= r * r) reef[pt] = 1;
+    }
+    this.vessels = new Vessels(this.graph, (pt) => this.heightAt(pt), (pt) => this.paths.blocked[pt] !== 0, reef);
     this.spells = new Spells({
       graph: this.graph,
       heightAt: (pt) => this.heightAt(pt),
@@ -1278,7 +1289,7 @@ export class Units {
           const q = Units.local(f, x, z);
           const point = this.graph.nearest(q, start);
           start = point;
-          if (!this.free(q, point, unitsFromCm(10)) || this.heightAt(point) < UNIT_RULES.waterCm) continue;
+          if (!this.free(q, point, unitsFromCm(10)) || this.wetAt(point) < UNIT_RULES.waterCm) continue;
           if (taken.some((t) => dist2(t, q) < unitsFromCm(60) * unitsFromCm(60))) continue;
           slots.push(q);
         }
@@ -1334,7 +1345,7 @@ export class Units {
             const d = dist2(p, mid);
             if (d > search * search || (best >= 0 && (d > bestD || (d === bestD && pt > best)))) continue;
             const h = this.heightAt(pt);
-            if (h < 150 || Math.abs(isqrt(dist2(p, vs[a])) - isqrt(dist2(p, vs[b]))) > fair) continue;
+            if (h < 150 || this.wetAt(pt) < 150 || Math.abs(isqrt(dist2(p, vs[a])) - isqrt(dist2(p, vs[b]))) > fair) continue;
             let gentle = true;
             for (let n = g.nStart[pt]; gentle && n < g.nStart[pt + 1]; n++) {
               const hn = this.heightAt(g.nList[n]);
@@ -1376,7 +1387,7 @@ export class Units {
         const q = Units.local(f, x, zz);
         const point = this.graph.nearest(q, start);
         start = point;
-        if (!this.free(q, point, unitsFromCm(10)) || this.heightAt(point) < UNIT_RULES.waterCm) continue;
+        if (!this.free(q, point, unitsFromCm(10)) || this.wetAt(point) < UNIT_RULES.waterCm) continue;
         if (taken.some((t) => dist2(t, q) < unitsFromCm(60) * unitsFromCm(60))) continue;
         slots.push(q);
       }
@@ -1417,7 +1428,7 @@ export class Units {
     const rim = unitsFromCm(S.rimCm);
     const cands: [number, number][] = [];
     for (let pt = 0; pt < g.count; pt++) {
-      if (this.heightAt(pt) < S.dryCm) continue;
+      if (this.wetAt(pt) < S.dryCm) continue;
       const p = at(pt);
       let lo = Infinity, hi = 0;
       for (const v of vs) {
@@ -1441,7 +1452,7 @@ export class Units {
       // The points within the rim, found by walking out over the grid from the middle.
       const near = [pt], seen = new Set<number>(near);
       for (let qi = 0; qi < near.length; qi++) {
-        const q = near[qi], h = this.heightAt(q);
+        const q = near[qi], h = Math.min(this.heightAt(q), this.wetAt(q));
         lo = Math.min(lo, h);
         hi = Math.max(hi, h);
         for (let n = g.nStart[q]; n < g.nStart[q + 1]; n++) {
@@ -2093,7 +2104,7 @@ export class Units {
         W.forNear(p, pos, this.cell >> 1, (t) => {
           if (W.state[t] === T_GONE || W.uprooted[t]) return;
           const tp = W.point[t];
-          if (this.heightAt(tp) < LAND.treeWetCm || this.steepAt(tp) > LAND.treeSteepCmPerM) this.uprootTree(t, null, false);
+          if (this.wetAt(tp) < LAND.treeWetCm || this.steepAt(tp) > LAND.treeSteepCmPerM) this.uprootTree(t, null, false);
         });
       }
       // Buildings on ground that moved: wrecked in four damage steps half a second apart.
@@ -2382,7 +2393,7 @@ export class Units {
     const centre = g.nearest(at, g.locate(at));
     let grown = 0;
     for (const [p] of Spells.disc(g, centre, at, r)) {
-      if (this.heightAt(p) < TREE_RULES.minHeightCm || this.spells.lava.vol[p] > 0 || this.spells.flooded(p) || this.steepAt(p) > Wd.steepCmPerM) continue;
+      if (this.wetAt(p) < TREE_RULES.minHeightCm || this.spells.lava.vol[p] > 0 || this.spells.flooded(p) || this.steepAt(p) > Wd.steepCmPerM) continue;
       const f = g.face[p];
       const i0 = g.idx[p] % (GRID_N + 1), j0 = Math.trunc(g.idx[p] / (GRID_N + 1));
       for (let k = 0; k < Wd.perPoint; k++) {
@@ -3196,7 +3207,7 @@ export class Units {
     for (let r = top; r >= 0; r--)
       for (const p of buckets[r]) {
         if (rem[p] !== r) continue;
-        if (dry && this.heightAt(p) < UNIT_RULES.waterCm) continue;
+        if (dry && this.wetAt(p) < UNIT_RULES.waterCm) continue;
         out[p] |= bit;
         if (r === 0) continue;
         for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
@@ -3269,10 +3280,10 @@ export class Units {
     const H = (pt: number): number => this.heightAt(pt);
     const okGround = (pt: number): boolean => {
       const h = H(pt);
-      if (h < RU.waterCm + RU.shoreCm) return false;
+      if (this.wetAt(pt) < RU.waterCm + RU.shoreCm) return false;
       for (let n = g.nStart[pt]; n < g.nStart[pt + 1]; n++) {
         const hn = H(g.nList[n]);
-        if (hn < RU.waterCm || Math.abs(hn - h) > RU.cliffCm) return false;
+        if (this.wetAt(g.nList[n]) < RU.waterCm || Math.abs(hn - h) > RU.cliffCm) return false;
       }
       return true;
     };
@@ -3322,6 +3333,11 @@ export class Units {
     return this.terrain.heights[this.graph.face[point]][this.graph.idx[point]];
   }
 
+  /** Step 65: height above the water at a point id (a hill lake's level there, else the sea), cm; below 0 is water. */
+  private wetAt(point: number): number {
+    return this.terrain.wet(this.graph.face[point], this.graph.idx[point]);
+  }
+
   /** Sphere position of a village centre. */
   villagePos(village: number): V {
     const v: CubePoint = this.terrain.villages[village % this.terrain.villages.length];
@@ -3348,7 +3364,7 @@ export class Units {
   /** Whether a body could stand at p (dry ground, clear of obstacles). */
   private free(p: readonly number[], point: number, margin: number, wet = false): boolean {
     // Step 7c: orders may stand in shallow water (wet), never in deep.
-    if (wet ? this.deep(p, point) : this.heightAt(point) < UNIT_RULES.waterCm) return false;
+    if (wet ? this.deep(p, point) : this.wetAt(point) < UNIT_RULES.waterCm) return false;
     for (const map of this.maps)
       for (const o of map.near(point)) {
         const rr = map.r[o] + UNIT_RULES.bodyR + margin;
@@ -4001,6 +4017,12 @@ export class Units {
         this.pileTrip(u);
         continue;
       }
+      // Step 64h: a Chop order on the Old Giant gathers the logs it dropped first (it can't be felled).
+      if (t0 === W.trees.old) {
+        u.tree = t0;
+        if (this.groundNear(u, c0)) continue;
+        u.tree = -1;
+      }
       while (k < trees.length && !W.room(trees[k])) k++;
       if (k >= trees.length || !this.goTree(u, trees[k], false)) {
         this.orderDone(u);
@@ -4149,21 +4171,25 @@ export class Units {
     const t = u.tree;
     if (t < 0) return this.orderDone(u);
     const near = unitsFromCm(ECONOMY.nextTreeCm);
-    const c = W.pos(t);
-    let gl = null;
-    for (const g of W.ground) if (!g.claim && dist2(g.p, c) <= near * near && (!gl || g.id < gl.id)) gl = g;
-    if (gl) {
-      gl.claim = u.id;
-      u.groundId = gl.id;
-      u.job = JOB_GROUND;
-      u.act = DO_NONE;
-      u.running = true;
-      this.setTarget(u, gl.p);
-      this.seek(u, gl.p);
-      return;
-    }
+    if (this.groundNear(u, W.pos(t))) return;
     const n = W.room(t, u.id) ? t : W.nearestWithRoom(t, near, u.id);
     if (n < 0 || !this.goTree(u, n)) this.orderDone(u);
+  }
+
+  /** A dropped log near c (within nextTreeCm, unclaimed, lowest id): the Kin sets out to pick it up. False if none. */
+  private groundNear(u: Unit, c: readonly number[]): boolean {
+    const near = unitsFromCm(ECONOMY.nextTreeCm);
+    let gl = null;
+    for (const g of this.woods.ground) if (!g.claim && dist2(g.p, c) <= near * near && (!gl || g.id < gl.id)) gl = g;
+    if (!gl) return false;
+    gl.claim = u.id;
+    u.groundId = gl.id;
+    u.job = JOB_GROUND;
+    u.act = DO_NONE;
+    u.running = true;
+    this.setTarget(u, gl.p);
+    this.seek(u, gl.p);
+    return true;
   }
 
   /** A Chop order's walk ended: start cutting, put the log on the woodpile, or pick up a ground log. */
@@ -6044,7 +6070,7 @@ export class Units {
 
   // ---------------------------------------------------------------- step 7c: actions, blasts, water
   /** Ground height (cm) under p: a tent-weighted mix of its grid point and the neighbours (smoother than the point). */
-  groundCm(p: readonly number[], point: number): number {
+  groundCm(p: readonly number[], point: number, wet = false): number {
     // (No temporary arrays or closures: this runs for every walking unit, every tick.)
     const g = this.graph;
     let sw = 0, sh = 0;
@@ -6053,9 +6079,9 @@ export class Units {
       const x = p[0] - g.pos[q * 3], y = p[1] - g.pos[q * 3 + 1], z = p[2] - g.pos[q * 3 + 2];
       const w = Math.max(0, this.cell - isqrt(x * x + y * y + z * z));
       sw += w;
-      sh += w * this.heightAt(q);
+      sh += w * (wet ? this.wetAt(q) : this.heightAt(q));
     }
-    return sw ? Math.trunc(sh / sw) : this.heightAt(point);
+    return sw ? Math.trunc(sh / sw) : wet ? this.wetAt(point) : this.heightAt(point);
   }
 
   /** Whether p (on grid point point) is in deep water. */
@@ -6070,9 +6096,10 @@ export class Units {
    */
   private below(p: readonly number[], point: number, cm: number): boolean {
     const g = this.graph;
-    let low = this.heightAt(point) < cm;
-    for (let n = g.nStart[point]; !low && n < g.nStart[point + 1]; n++) low = this.heightAt(g.nList[n]) < cm;
-    return low && this.groundCm(p, point) < cm;
+    // Step 65: by the height above the water (a hill lake's own level, else the sea).
+    let low = this.wetAt(point) < cm;
+    for (let n = g.nStart[point]; !low && n < g.nStart[point + 1]; n++) low = this.wetAt(g.nList[n]) < cm;
+    return low && this.groundCm(p, point, true) < cm;
   }
 
   private stopAct(u: Unit): void {
@@ -7301,9 +7328,22 @@ export class Units {
   }
 
   step(): void {
+    // Step 65: a hill lake rose or drained: its deep water is worked out again for walking.
+    const lc = this.terrain.lakes.changed;
+    if (lc.length) {
+      const pts: number[] = [];
+      for (const gk of lc) {
+        const id = this.graph.idOf[(gk / FACE_POINTS) | 0][gk % FACE_POINTS];
+        if (id >= 0) pts.push(id);
+      }
+      lc.length = 0;
+      this.paths.refreshPoints(pts);
+    }
     this.refreshHuts();
     this.refreshWood();
     this.woods.step(this.tickNo);
+    this.blowholeTick();
+    this.geyserTick();
     this.paths.step();
     this.bodyTick();
     // Step 16a: vessels are made, boarded, moved and left; people aboard follow their seats.
@@ -8109,6 +8149,8 @@ export class Units {
     if (a.tribe === b.tribe || a.role === ROLE_WANDERER || b.role === ROLE_WANDERER) return false;
     // Spell book batch 2: someone under a Mist Veil is not seen.
     if (b.veilT > this.tickNo) return false;
+    // Step 68: in a waterfall's spray or (step 69) wading in a reed bed, unseen until they attack.
+    if (this.cover && this.cover[b.point] === 1 && this.tickNo - b.swing > RIVERS.mistRevealTicks) return false;
     return !(b.role === ROLE_SHADE && b.disguisedAs === a.tribe);
   }
 
@@ -8395,6 +8437,48 @@ export class Units {
   private pullOut(u: Unit, by: Unit): void {
     this.offTower(u);
     this.knock(u, by.p, unitsFromCm(COMBAT.pullOutCm), true);
+  }
+
+  /** Steps 68-69: per walking-graph point, 1 in a waterfall's spray or a reed bed: cover (set by the World). */
+  cover: Uint8Array | null = null;
+  /** Step 64i: the shore's blowholes (set by the World after it makes them; none in a bare Units). */
+  blowholes: BlowholeList | null = null;
+  /** Step 72: the Steaming Springs: per walking-graph point, 1 in a hot pool (heals); and its geysers (set by the World). */
+  hotPool: Uint8Array | null = null;
+  geysers: readonly Geyser[] = [];
+
+  /** Step 72: on a geyser's eruption, everyone on or beside its vent is thrown away from it (a Spirit Ward stops it). */
+  private geyserTick(): void {
+    if (!this.geysers.length) return;
+    const reach = unitsFromCm(HOTSPRINGS.reachCm), knock = unitsFromCm(HOTSPRINGS.knockCm);
+    for (const g of this.geysers) {
+      if (!geyserBlows(g, this.tickNo)) continue;
+      const v = g.pos;
+      for (const u of this.list) {
+        if ((u.state !== ALIVE && u.state !== DOWN) || u.vessel || dist2(u.p, v) > reach * reach) continue;
+        // Right on the vent there is no "away": thrown the way they face (backwards off it).
+        const src = dist2(u.p, v) < unitsFromCm(30) * unitsFromCm(30) ? [u.p[0] + u.h[0], u.p[1] + u.h[1], u.p[2] + u.h[2]] : v;
+        this.knock(u, src, knock);
+      }
+    }
+  }
+
+  /** Step 64i: on a blowhole's blast, everyone on or right by its vent is thrown away from it (a Spirit Ward stops it). */
+  private blowholeTick(): void {
+    const b = this.blowholes;
+    if (!b) return;
+    const reach = unitsFromCm(BLOWHOLES.reachCm), knock = unitsFromCm(BLOWHOLES.knockCm);
+    for (let k = 0; k < b.count; k++) {
+      if (!blowsAt(b, k, this.tickNo)) continue;
+      const v = [b.pos[k * 3], b.pos[k * 3 + 1], b.pos[k * 3 + 2]];
+      for (const u of this.list) {
+        if ((u.state !== ALIVE && u.state !== DOWN) || u.vessel || dist2(u.p, v) > reach * reach) continue;
+        // Right on the vent there is no "away": thrown inland, away from a point a metre out to sea.
+        const off = unitsFromCm(100);
+        const src = dist2(u.p, v) < unitsFromCm(40) * unitsFromCm(40) ? [v[0] + Math.trunc((b.sea[k * 3] * off) / 1024), v[1] + Math.trunc((b.sea[k * 3 + 1] * off) / 1024), v[2] + Math.trunc((b.sea[k * 3 + 2] * off) / 1024)] : v;
+        this.knock(u, src, knock);
+      }
+    }
   }
 
   /** Knocked over: thrown dist (units) away from src, rolling once or twice, then up again. */
@@ -9113,6 +9197,8 @@ export class Units {
       if (u.state !== ALIVE || u.inside || u.eve === EVE_INSIDE) continue;
       // Healing: 1 a second after 10 s unhurt.
       if ((T + u.id) % 10 === 0 && u.hp < this.hpMax(u) && T - u.hurt >= COMBAT.healAfter) u.hp++;
+      // Step 72: a hot pool heals fast (hurt or not).
+      if (this.hotPool && this.hotPool[u.point] === 1 && (T + u.id) % HOTSPRINGS.healEvery === 0 && u.hp < this.hpMax(u)) u.hp++;
       // Spell book batch 2: Mending Rain heals its tribe's people to full over its time.
       if (this.spells.zones.length && u.hp < this.hpMax(u) && this.spells.inZone(SPELL_MEND, u.village, u.p))
         u.hp = Math.min(this.hpMax(u), u.hp + Math.trunc((this.hpMax(u) + LAND.mend.ticks - 1) / LAND.mend.ticks));

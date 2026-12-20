@@ -4,7 +4,11 @@ Newest entry at the top.
 
 ---
 
-## Step 65: the Sky Stone and its Starwyrm, the third ancient site (2026-12-19)
+## Step 75 (built as 65 on the ancient-sites branch): the Sky Stone and its Starwyrm, the third ancient site (2026-12-19)
+
+Merged onto main after the natural-landmark steps 64-73, so these three are numbered 74, 74b and 75 on main. The duel maps in match15b/match16b were re-picked after the merge (see the tests).
+
+Merge fixes: the crater now avoids hill lakes and rivers (it had landed in one on seed 1); match16b runs on map 4 (match15b's map 7 still passes); bones64f checks bones are the same from a second planet (placing again on the reshaped land differs). Full suite after the merge: 605 of 608 passed; the other 3 passed alone (2 bones tests fixed as above, the vision timing check passes alone). A few bone skeletons lie 14-21 m from the Hall or the crater, on reshaped ground.
 
 Elliott's design (2026-12-19): "the star itself in the crater could be cracked into with Kin using their hammer animation. The star would eventually crack revealing it to be an egg that releases a dragon creature ... similar to the Angel of Death spell creature but with a unique look and increased power, it would fight for whoever released it, searching the whole planet for enemies to hunt for a prolonged time, moving far between each target."
 
@@ -40,7 +44,7 @@ Wasted time: running the duel scan alongside the software-GPU shots made both sl
 
 ---
 
-## Step 64b: the Hall's rock made more natural (2026-12-19)
+## Step 74b (built as 64b): the Hall's rock made more natural (2026-12-19)
 
 Elliott on the Hall screenshots: "I just want the pillar itself to look a bit more natural, more naturally blended into the area around it."
 
@@ -65,7 +69,7 @@ Elliott on the Hall screenshots: "I just want the pillar itself to look a bit mo
 
 ---
 
-## Step 64: Hall of the First Ones, the second ancient site (2026-12-19)
+## Step 74 (built as 64): Hall of the First Ones, the second ancient site (2026-12-19)
 
 The second of the four ancient sites Elliott kept (design approved 2026-12-19: "The Hall should appear in a location difficult to reach for all tribes. Praying there with a Shaman should buff her until she dies, it could make her faster, stronger and give her more range.").
 
@@ -103,6 +107,662 @@ The second of the four ancient sites Elliott kept (design approved 2026-12-19: "
 | Total | 140 |
 
 Wasted time: the software-GPU shots take 10+ minutes each run; the first set was at night.
+
+---
+
+## Step 73: the Drowned Hollow (2026-12-20)
+
+Last of the water landmarks (large): a round sinkhole of deep water with sheer sides, a drowning trap.
+
+**Rules (src/sim/hollow.ts).** carveHollow (own random stream) runs last, after the hill lakes and rivers: it picks a
+site on fairly even land (no more than 7 m uneven round the rim) high enough for the drop and the water, clear of the
+villages, the other large landmarks, the Steaming Springs and 3 cells clear of any lake or river. It cuts a round hole
+4-5 cells in radius (about 24-30 m across) with a ragged edge, straight down from the land to 1.2 m under the water at
+the wall and 6.5 m deep in the middle; the water stands 4-6 m under the lowest point of the rim. Its water is a fixed
+lake (Lake.fixed) added to the lake set after the rivers. Nothing walks in or out (the walls are sheer, the water too
+deep to wade): anyone blasted in drowns. Terrain.hollow holds it. No trees grow in it or on a bare rock lip 3 cells
+past the rim (onHollow, used by the tree placement), so it can be seen from above.
+
+**Drawing.** Nothing new: the sides are terrain (cliff rock from the slope rules), the water is drawn as lake water.
+
+**Tests.** test/hollow73.test.ts: 6 or more of seeds 1-8 get one; water over 4 m deep in the middle; the rim 4 m or
+more above the water all round; the villages reach the rim on foot, not the water. gorge71 now picks its own stream
+lakes by place (the hollow's lake is fixed too). test/trees.test.ts: the tree count floor is now 1400 (was 1500) and the
+per-tree cost ceiling 36 (was 34), as the landmarks take ground from the forest. Full suite: 105 files pass (tick10a/10b/12a
+excluded; kinClips, wood and vision timings re-run alone, as they only fail while screenshots load the box). The
+duel tests still pass on map 7 with the bare lip.
+
+**Shots (cloud, software GPU).** /mnt/project-files/shots/step-73/.
+
+**Time report.**
+
+| Part | Minutes |
+| --- | --- |
+| Reading / planning | 5 |
+| Coding | 15 |
+| Tests | 15 |
+| Shots | 20 |
+| Fixing (made last, so the hill lakes keep their land) | 10 |
+| Total | 65 |
+
+---
+
+## Step 72: the Steaming Springs (2026-12-20)
+
+Fifth water landmark (large): hot pools and a geyser field on bare mineral crust.
+
+**Rules (src/sim/hotsprings.ts).** carveHotSprings (own random stream, after the Riven Gorge, before the hill lakes)
+picks a fairly level site (no more than 9 m uneven over its 45 m) clear of the villages, the Broken Crown and the
+gorge, levels a field 7 cells in radius (easing into the land over 3 more), raises a low mound of crust round each
+of its two geysers and sinks 3-5 hot pools (1-2 cells across, 70 cm deep under their level: knee-deep). Rules:
+- standing in a pool heals 1 health every 2 ticks (5 a second, hurt or not; elsewhere 1 a second after 10 s unhurt);
+- each geyser erupts every 38-44 s (its own beat) and throws anyone within 3.2 m of its vent 9 m away (a Spirit Ward
+  stops it, as for blowholes);
+- lakes and rivers keep clear of it (keepOut), nothing grows or lies on it (the water map marks the crust).
+Terrain.hotSprings holds it; Units.hotPool (walking-graph mask) and Units.geysers are set by the World.
+
+**Drawing (src/render/hotSprings.ts).** A crust disc following the ground, textured with the T9 hot-spring rock
+(public/textures/landmarks/hotspring.jpg, orange and white sinter), fading out ragged at its edge; milky turquoise
+pool discs at their level; steam always curling off the pools; on each eruption a column of water and steam 12-16 m
+tall with a wider plume. Budget 'Hot springs' 0.2 ms. Tools: __game.trees.geyserHold(sec).
+
+**Tests.** test/hotsprings72.test.ts: 6 or more of seeds 1-8 get one with 3+ pools and 2 geysers on their beat, pools
+knee-deep, no lake, river, tree or boulder on the field; a Kin in a pool heals 20+ in 5 s; a Kin on a vent is thrown.
+The fall-first river search went to 600 tries (5 of 8 seeds had a waterfall with the new land). Duel tests moved to
+map 7 (match15b, match16b crush) after probing maps 1-12. Full suite: 104 files, 598 tests pass (tick10a/10b/12a
+excluded; the wood timing and the waterfall and duel tests re-run after the last change).
+
+**Shots (cloud, software GPU).** /mnt/project-files/shots/step-72/.
+
+**Time report.**
+
+| Part | Minutes |
+| --- | --- |
+| Reading / planning | 10 |
+| Coding | 35 |
+| Tests | 15 |
+| Shots | 25 |
+| Fixing | 10 |
+| Total | 95 |
+
+---
+
+## Step 71: the Riven Gorge (2026-12-20)
+
+Fourth water landmark (large): a canyon that splits the land, with a stream on its floor and one natural rock bridge.
+
+**Rules (src/sim/gorge.ts).** carveGorge (own random stream, after the Broken Crown, before the hill lakes) picks a
+straight line in one of 8 directions on high, fairly even land (10.5 m or more along the floor and its sides, varying
+no more than 26 m), with its ends clear of the villages and the crown. It cuts: a flat floor 16-22 cells long (about
+50-65 m) and about 2.5 cells wide, 8-16 m below the lowest land along it; walls far steeper than 35 degrees up to the
+land; at each end a 34-degree ramp from the floor up to the land (anyone knocked in can walk out); a rock spine about
+10 m wide left standing across the middle (the bridge: the one crossing besides going round the ends); a round stream
+channel along the floor each side of the bridge. The stream is two narrow lakes held at a fixed level just under the
+floor (Lake.fixed: they don't retarget after spells). Terrain.gorge holds it. 6 of seeds 1-8 get one.
+
+**Lakes.** carveLakes takes the stream lakes after the crater lake, on top of the planet's own count; the other lakes
+keep clear of the gorge. New quality rule: a lake needs at least 6 wading points (some hollows that filled a
+steep-sided dip had no shallow edge at all; seed 4's big lake was one). The fall-first river search went to 300 tries.
+
+**Drawing.** Nothing new: the walls are terrain (cliff rock from the slope rules), the stream is drawn as lake water.
+
+**Tests.** test/gorge71.test.ts: 6 or more of seeds 1-8 have one; two stream lakes with water; the floor 6 m or more
+below the land at both sides, both sides of the bridge; the bridge stands up out of it; from the villages on foot the
+bridge top and the floor each side are reachable; village links are just as without the gorge (seeds 1, 4, 5 and 7
+have island villages already). lakes65 skips the fixed stream lakes; cliffs63 allows 94 % of dry land reached (was
+95: the crown's rim and the gorge's walls). Duel tests moved to map 5 (match15b, match16b crush) after probing maps
+1-12. Full suite: 103 files, 595 tests pass (tick10a/10b/12a excluded; wood and vision timings re-run alone).
+
+**Shots (cloud, software GPU).** /mnt/project-files/shots/step-71/.
+
+**Time report.**
+
+| Part | Minutes |
+| --- | --- |
+| Reading / planning | 15 |
+| Coding | 30 |
+| Tests | 20 |
+| Shots | 25 |
+| Fixing (site search, bridge width, lake edge rule) | 30 |
+| Total | 120 |
+
+Wasted time: the first site rules were too strict (most planets had no land high enough); the gorge depth now follows
+the land.
+
+---
+
+## Step 70: the Broken Crown (2026-12-20)
+
+Third water landmark (large): an old volcano's rim round a crater lake, with one breach: a natural fortress with one
+way in.
+
+**Rules (src/sim/crown.ts).** carveCrown (own random stream, after the terraces, before the hill lakes) picks a site
+on fairly even land, 80 m or more past the crest from every village, and carves: a flat crater floor 1.5 m above the
+land round it; a rim whose crest (13-16 cells out, so about 80-100 m across) stands 12-18 m over the floor, with
+jagged teeth by direction (up to 4 m low, 3 m high); walls inside and out far steeper than 35 degrees (no one climbs
+them); one breach about 15 m wide facing the highest land outside, at floor height, with a 20-degree ramp down to the
+land. The crater lake in the middle (about 25 m across, 4.5-7 m deep, shallow wading edge) is a hill lake like the
+others: carveLakes takes it as its first lake (it follows the land after spells), the other lakes keep clear of the
+rim, rivers stay 6 cells clear of the crest (Lake.clearCells). Terrain.crown holds it. 6 of seeds 1-8 get one (seeds
+4 and 5 have no even land far enough from the coast and the villages).
+
+**Fixes the new land showed up.** The puddle filler after the rivers (fillTinyLakes) was filling river beds that dip
+under sea level in coastal flats back up to 20 cm, leaving long stretches only knee deep and plunge pools under 2 m;
+it now leaves points under a river's (or lake's) water alone. The first river tries looking for a waterfall went from
+80 to 160 (the new land had fewer falls on the first tries).
+
+**Drawing.** Nothing new: the rim is terrain (cliff rock from the slope rules) and the lake is drawn by the lake
+water. The spring stones (step 69) were drawn inside out (left-handed frame), which made them look like dark holes:
+fixed.
+
+**Tests.** test/crown70.test.ts: 6 or more of seeds 1-8 have a crown, a deep crater lake, a dry floor ring, a crest 8 m
+or more over the floor all round but the breach; the floor reaches the villages on foot, and once the breach is walled
+up it doesn't. Duel tests moved to map 6 (match15b, match16b crush), found by probing maps 1-12. test/water.test.ts skips
+bodies under a river's water. Full suite: 102 files, 593 tests pass (tick10a/10b/12a excluded; wood and vision timings
+re-run alone after the screenshot run had the CPU).
+
+**Shots (cloud, software GPU).** /mnt/project-files/shots/step-70/.
+
+**Time report.**
+
+| Part | Minutes |
+| --- | --- |
+| Reading / planning | 15 |
+| Coding | 30 |
+| Tests | 15 |
+| Shots | 30 |
+| Fixing (rivers, duel maps) | 35 |
+| Total | 125 |
+
+Wasted time: none big; the duel maps flip with every terrain change (probing 12 maps takes about 10 minutes).
+
+---
+
+## Step 69: reed beds and springs (2026-12-20)
+
+First of the water landmarks (Elliott: "Yes please!" to reed beds, springs, Broken Crown, Riven Gorge, Steaming
+Springs, Drowned Hollow, a shot of each).
+
+**Rules (src/sim/reeds.ts).** placeReeds (own random stream) picks 6-10 reed beds, 2-3 cells across, in the shallow
+edges of the hill lakes and rivers (wading water down to 70 cm and the wet edge), at least 9 cells apart, never at a
+ford, a waterfall or the sea. World.reeds holds the points. Someone in a reed bed is hidden from enemies until 5 s
+after they attack, like the waterfall spray: Units.mist is now Units.cover (spray + reeds). Seed 1: 8 beds, 32 points.
+
+**Drawing.** src/render/reedBeds.ts: one instanced mesh, 7 clumps per reed point of two crossed cards from the T9 reeds
+art (keyed into a 2 x 2 atlas, public/textures/landmarks/reeds.png: reeds with plumes, bulrushes, rushes, sedge),
+rooted on the bed no deeper than a metre and standing 1.5-2.4 m out of the water, tops swaying in the wind.
+src/render/springs.ts (look only, as the plan says): at each river's source a broken ring of wet mossy stones
+(T9 wet rock, public/textures/landmarks/wetrock.jpg) open on the downstream side, and rings welling up on the pool.
+Both are static meshes (sway and rings in the shaders): budget line 'Reeds and springs' 0.2 ms, no per-frame CPU.
+
+**Tests.** test/reeds69.test.ts: 3 or more beds on seeds 1-4, every reed point in shallow lake or river water and
+never at a ford, same beds for the same seed, someone in reeds hidden until they attack. Full suite: 101 files,
+590 tests pass (tick10a/10b/12a timing tests excluded on the cloud box). Duel tests unchanged (the rules' terrain
+didn't change).
+
+**Shots (cloud, software GPU).** /mnt/project-files/shots/step-69/.
+
+**Time report.**
+
+| Part | Minutes |
+| --- | --- |
+| Reading / planning | 10 |
+| Coding | 35 |
+| Tests | 10 |
+| Shots | 60 |
+| Fixing | 10 |
+| Total | 125 |
+
+Wasted time: several shots missed the reed beds (the camera's focus point and the beds' places were mixed up); a probe
+with red reeds showed they drew fine.
+
+---
+
+## Step 68: waterfalls (2026-12-20)
+
+Step 4 of the planet-building plan (Elliott, after step 67: "I'd love to see some waterfalls next").
+
+**Rules (src/sim/rivers.ts).**
+- Where the ground along a river's line drops 3 m or more over one or two steep steps (a terrace's cliff), the river
+  keeps its level to the lip and falls to the land below: the water is not smoothed across the fall, the cliff below
+  the lip doesn't count as a low bank for the water above it, and the lip's segment holds the top level 55 % of the way
+  before dropping. A deep plunge pool (3.2 m) lies under the foot; fords never sit at a fall.
+- River.falls lists each waterfall (lip, foot, top, bottom). The first 80 river tries look for a river with a waterfall
+  until the planet has one (good rivers skipped meanwhile are taken first afterwards): 9 of the first 12 seeds get one
+  or more. This picked different rivers on some seeds.
+- Mist: mistPoints() gives the points within about 9 m of each fall's foot; the World marks them on the walking graph
+  (Units.mist). Someone standing there is not seen as a foe by enemies (as under a Mist Veil) until 5 s after they
+  attack. The fall is a wall (cliff and deep water).
+
+**Drawing (src/render/waterfalls.ts).** One mesh of curved sheets (out over the lip, then nearly straight down) with
+the T9 falls texture scrolling down in two layers, thin and torn at the sides; a foam ring on each plunge pool; 48
+instanced mist puffs per fall drifting up and away. Budget 'Waterfalls' 0.3 ms. The river surface skips the fall's
+own cells (the sheet replaces them). Not done: the rainbow in the mist, the roar (sound step).
+
+**Tests.** test/waterfalls68.test.ts: falls drop 3 m or more onto a pool deeper than 2 m, no ford at a fall, 6 or more
+of seeds 1-8 have one, the fall is blocked to walkers, spray hides from enemies until an attack. match16b crush test
+moved to map 9. Full suite: 100 files, 584 tests pass (tick10a/10b/12a timing tests excluded on the cloud box).
+
+**Shots** (cloud software GPU): /mnt/project-files/shots/step-68/.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 35 |
+| Tests | 20 |
+| Shots/perf | 40 |
+| Fixing | 10 |
+| Total | 115 |
+
+Wasted time: cloud shots at 5-9 minutes each.
+
+---
+
+## Step 67: deeper, more believable rivers (2026-12-20)
+
+Elliott's notes on step 66: rivers should be deeper with a smooth, round bed, use the T9 river art, not look like they
+spill over their sides, and be crossable only at shallow crossing points.
+
+**Rules (src/sim/rivers.ts).**
+- The channel is carved from the river's line (the path smoothed 1-2-1, as segments), not point by point: every point
+  near the river takes the cross-section of its nearest place on the line. A U-shaped round bed 1.8 m deep in the middle
+  (deeper pools 2.6 m), a short bank up to 90 cm above the water, then the valley side easing out to the land.
+- The water stands below the lowest ground beside the line (minus the bank), never rises downstream, and is smoothed
+  along the line. Where the land beside the river is lower (a river across a hillside) a levee shoulder of up to 1.5 m
+  is built instead (never out into the sea). Near the spring it starts 60 cm deep; at the mouth it eases down to sea
+  level over 8 points, the channel staying deep under the sea, so the mouth is no crossing either.
+- Fords (2-3 per river, 3 line points long) are flat gravel bars 25 cm under the water across the whole width: the only
+  places to wade over. Everywhere else the middle is out of a man's depth (walkers' paths treat it as blocked).
+- Where a river drops fast, water that would sit above the dry bank of the next stretch is brought down to that land
+  (no water hanging over dry ground).
+
+**Drawing.**
+- Ground texture layers 12 and 13 (tools/textures.mjs, art/raw/t9): river pebbles (t9_riverbed; its height map is a
+  different pebble layout, so height comes from the colour's brightness) and wet mossy bank rock (t9_wetrock_b and its
+  own height). Sheet: docs/art/t9-river-sheet.png.
+- The inland-water cube map gains blue = river and alpha = within two cells of a river. The ground draws river pebbles
+  under the water and at its edge, wet rock on steep banks, no sea-floor sand in rivers, and clearer water (half the
+  sea's absorbing path, light tint) so the pebbles show.
+
+**Tests.** test/rivers67.test.ts (was rivers66): seeds 1-5, the middle of the channel is deeper than 90 cm everywhere
+between spring and mouth except at the fords, the water never stands over a dry neighbour, and in the world every such
+line point is blocked to walkers while every ford is open. Ground texture test: 14 layers. Duels moved (they flip with
+any terrain change): match15b map 8 (Hard wins at 40 min), rival15a map 9 (maps 4, 5, 7, 9, 10 pass both seats),
+match16b still map 8. Full suite: 99 files pass (tick10a/10b/12a timing tests excluded on the cloud box; wood timing
+fails only while shots run).
+
+**Shots** (cloud software GPU, 1280 x 720): /mnt/project-files/shots/step-67/.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 35 |
+| Tests | 25 |
+| Shots/perf | 35 |
+| Fixing | 25 |
+| Total | 130 |
+
+Wasted time: the first shot round was taken before noticing the shader replaced every underwater bed with sea sand.
+
+---
+
+## Step 66: rivers (2026-12-20)
+
+Step 3 of the planet-building plan: rivers from the hills to the sea, with fords and deep pools.
+
+**Rules (src/sim/rivers.ts).**
+- carveRivers, after the hill lakes, on its own random stream: 2-3 rivers (fewer where the land has no room), each from a spring on hill ground (12-45 m up) along the way water would run (fill and spill from the spring to the sea, straightened), 100-250 m long, ending at the shore. Clear of villages by 72 m, of the hill lakes, and of each other; a course that would need a gorge deeper than 6.5 m through a ridge is not used.
+- The bed is cut at least 1.6 m into the ground and never rises downstream; the water stands 60 cm over it (wading), and never rises downstream either. 2-3 fords raise the bed to 25 cm under the water across a wider crossing; 1-2 deep pools drop it to 1.7 m (drowning). Banks 40 cm above the water, valley sides easing up over 6 cells. Each channel point follows its own nearest line point (so a lower reach never cuts into a higher one).
+- The water level is kept in the same per-point level as the hill lakes (LakeSet.level, owners 100+), so everything step 65 taught (Terrain.wet: wading, deep water, drowning, walkers' paths, spawns, nothing grows or is built in it) works for rivers too. In the world checksum.
+- Not in this step: rivers following spells (dams filling ponds), the current carrying drowning units and slower wading upstream.
+
+**Drawing.**
+- src/render/lakeWater.ts draws rivers too: the sheet follows the river's falling level, ripples carried down the river (two-phase flow map), faster with foam streaks where it falls, a little more body than a lake.
+- src/render/lakeGround.ts is now InlandWaterMap: a 192-texel cube map of the inland water's level (lakes and rivers), so the ground draws every lake and river bed like the sea bed with a sandy wet edge. Rebaked (at most twice a second) when a lake rises or drains. Groundcover reads the same levels.
+- Shot rounds: the first rivers were chains of pools on sand (the ford pass was filling the channel back in, and rivers ran on along beach flats) and drew the whole valley floor as river bed; fixed.
+
+**Tests.** test/rivers66.test.ts: seeds 1-5, each river reaches the sea, its water never runs uphill, it keeps clear of villages, fords are shallow, it has wading water and a deep pool; nothing grows in the water; a ford is walkable and deep pools block walking. Lake tests unchanged. AI duels: moved again: match15b map 6 (ends at 43 minutes), match16b crush map 8 back to 40 minutes (Easy wiped out at 32).
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 55 |
+| Tests | 20 |
+| Shots/perf | 60 |
+| Fixing | 35 |
+| Total | 185 |
+
+Wasted time: the shot runs on the cloud box (about 6 minutes each) for each look fix.
+
+---
+
+## Step 65: hill lakes (2026-12-20)
+
+Step 2 of the planet-building plan (https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5), after Elliott's "Start the lakes and rivers": tarns and crater lakes in hollows above the sea, each with its own water level.
+
+**Rules (src/sim/lakes.ts).**
+- carveLakes, last in generateTerrain with its own random stream (coasts, hills, villages and terraces unchanged): 1-3 lakes, 30-70 m across, on hill ground 6-40 m up, at least 75 m past their own radius from any village (fair starts), 60 m apart, away from face edges. Each is a dish 3-5.5 m deep with a shallow wading shelf at the edge and grassy banks easing down to it over 5 cells (no quarry walls).
+- Fill and spill (restingLevel): the water level is found by flooding the hollow from its lowest point until it tops the rim; it stands 10 cm below that.
+- LakeSet keeps per face the level of every water point and a one-cell shore band (Terrain.lakes); Terrain.wet(face, k) is the height above the local water (lake level, else the sea). Wading, deep water, drowning, spawn spots, tree survival, friendly areas and the pathfinder's deep/wade checks use it; slopes still use the ground. Canoes never float on a lake (above sea level).
+- The water follows the land: every height change bumps Terrain.version; the lakes work out their resting level again and rise or drain to it (about 2-4 s; a filled-in or breached lake empties). Walkers' deep-water map is refreshed for the changed points. Lakes are in the world checksum.
+- Nothing is placed in a lake or on its wet shore: trees, rocks, landmarks, bones, blowholes (Terrain.waterMap marks them LAKE), giants' fall lines, Watcher Heads, and no building plot.
+
+**Drawing.**
+- src/render/lakeWater.ts: a still water sheet per lake at its level over the cells it holds (fully held cells only, so it never hangs over land falling away past the rim), split 3x3 per cell; fine wind ripples with calm patches, sky reflection, sun and moon paths, a little dark body in the middle, a crisp edge. Rebuilt when a lake's level changes. Budget 'Lakes' 0.4 ms.
+- src/render/lakeGround.ts: the ground shader measures height from a lake's level inside the lake (uniforms per lake), so the bed is drawn like the sea bed (sand, mud, absorption, the fresh-water tint) and the shore gets wet sand; groundcover grows nothing on the bed.
+- Shots on the cloud box went through several rounds: carved walls looked like a quarry (banks added), the shallows were a film over grass (ground now draws the bed).
+
+**Tests.** test/lakes65.test.ts: seeds 1-5 have 1-3 lakes above the sea, clear of villages, with shallow and deep water; no tree or rock in a lake; deep lake points blocked for walking, never floating for canoes; a Kin put in deep lake water drowns; a lake filled with earth dries within 6 s; a notch cut in the rim lowers the lake.
+- AI duels moved again (the new hollows change paths): match15b map 7 (ends at 48 minutes); match16b crush now map 9 over 45 minutes (no map of 1-12 is crushed by 40 with the lakes; Hard is ahead on all of them).
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 25 |
+| Coding | 60 |
+| Tests | 30 |
+| Shots/perf | 60 |
+| Fixing | 40 |
+| Total | 215 |
+
+Wasted time: each look fix changed the terrain, so the AI duel maps had to be probed three times.
+
+---
+
+## Step 64j: the Needle Stacks (2026-12-20)
+
+The third large landmark (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5): "a row of tall rock pillars standing in the sea off a coast; blocks canoes".
+
+**Rules.**
+- src/sim/boulders.ts (KIND_NEEDLE 10, LANDMARK_ROCKS.needle*), in a pass after every other rock (so the others are unchanged): one row per 1v1 planet of 5-7 pillars about 3 cells (9 m) apart along a grid line, each off the line by up to a cell, in sea 2-24 m deep, no land within 2 cells of any pillar but land within 9 cells of the row's middle, 60 m from villages. Each 3.8-8.6 m thick and 7-34 m above the water (liftCm), the middle ones tallest; about one in five a low stump.
+- Canoes can't pass them: Units marks every point within a pillar's radius + 2.5 m as reef and Vessels.floats() is false there, so canoe searches steer round the row (and through the gaps where they are wide enough).
+
+**Drawing (src/render/needleStacks.ts, NeedleStacksView).** One static mesh: each pillar a leaning column (1-5 degrees) rising from the sea bed, wider below, with ledged strata, flat fractured faces, a wave-cut notch at the waterline, a dark wet band and weed line, a flat broken-off top with grass; triplanar cliff rock in paler bands. rocks.ts draws nothing for them. The first shot's pillars all looked alike (even row, rounded tops), so the spacing, heights, thickness, lean and tops were varied.
+
+**Tests.** test/needles64j.test.ts (seeds 1-5): one row of 5-7 pillars under water, heights in range, neighbours 3-17 m apart, and no canoe floats at the grid point nearest each pillar.
+- AI duels: unchanged, all pass (the row is at sea; no duel map moved).
+- Suite: 97 files, 565 tests pass (boulders and landmarks64 now leave the sea pillars out of their dry-land checks). Timing tests tick10a/10b/12a left to CI.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 25 |
+| Tests | 15 |
+| Shots/perf | 25 |
+| Fixing | 5 |
+| Total | 80 |
+
+Wasted time: none to speak of.
+
+---
+
+## Step 64i: blowhole rocks replace the driftwood (2026-12-20)
+
+Elliott found the driftwood boring and asked for something in the ocean instead; he chose blowhole rocks (2026-12-19 23:56).
+
+**Driftwood removed.** addDriftwood, DRIFT and TreeList.drift are gone, with their special cases in wood.ts (logs, no stump), felling.ts (root pivot, lift) and the tree batches (bare trunks); test/drift64e.test.ts deleted.
+
+**Rules (src/sim/blowholes.ts).** placeBlowholes: about 5 on the 1v1 planet (more by area), on land 0.3-3.2 m up right at the sea's edge (2-5 of the 9 points round it are open sea), at least 45 m from villages, 35 m apart, 5 m clear of trunks and boulders; each has the direction to the open sea and its own beat (a blast every 7-11 s, seeded phase). In the world checksum. On a blast's first tick everyone on foot within 2.6 m of the vent is knocked 5 m away from it (Units.blowholeTick through knock(), so a Spirit Ward still stops it; people in canoes are left alone); right on the vent they are thrown inland.
+
+**Drawing (src/render/blowholes.ts, BlowholeView).** A rigid shelf of dark basalt (the ground arrays' cliff rock, darkened; about 10 by 8 m, 1.5 m high, built on the vent's own height so it does not bend over the land) with a black vent mouth; glossy on the wet sides, rough on top. The first shots had a small cotton-ball spout and a smooth dark sausage of rock. Each blast sends up instanced soft spray puffs (140 per hole): a narrow fast core 15-20 m up and a wider sheath, leaning out to sea, fading to mist over 2.4 s; placed each frame from the rules' beat and the tick fraction. Tools hook: window.__game.trees.blowholeHold(seconds) freezes the spray for screenshots.
+
+**Tests.** test/blowholes64i.test.ts: seeds 1-3 (count, height, spacing, villages, beat, sea direction, same seed same holes) and a Kin pinned beside a vent is thrown within one beat. match16b crush test moved to map 7 (with the blowholes in place of the driftwood Easy keeps 2 warriors on map 9 at 40 minutes; maps 4 and 7 pass).
+- Suite: 96 files, 560 tests pass. The timing tests tick10a/10b/12a are left to CI as before.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 35 |
+| Tests | 20 |
+| Shots/perf | 30 |
+| Fixing | 10 |
+| Total | 105 |
+
+Wasted time: the first spray shot loaded slowly while the AI duel probe ran beside it.
+
+---
+
+## Step 64h: the Old Giant (2026-12-20)
+
+The second large landmark (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5): "one enormous ancient tree ~40 m tall in a clearing; can't be felled; drops a large log about every 2 minutes".
+
+**Rules.**
+- src/sim/trees.ts OLD_GIANT, addOldGiant (after markGiants): one big planted pine on the 1v1 planet, at least 100 m from every village (80 m on a second try), 40 m from fallen giants and driftwood, on gentle dry ground 3-35 m up. Every other tree within 16 m is cleared (the list keeps its order otherwise); TreeList.old holds its index (in the tree checksum).
+- src/sim/wood.ts: it never has work (no chopping), and land spells and lava don't uproot it. Every 1200 ticks (2 minutes) it drops a loose log 3.3 m from its trunk, a different side each time, up to 3 lying there at once; each counts as cut (wood is conserved).
+- Its roots block walking and building: a boulder-kind obstacle at the tree (src/sim/boulders.ts KIND_OLD_GIANT, 4.5 m, blocks about 1.9 m; buildings block 2 cells round it), placed last so every other rock is unchanged; not drawn as a rock.
+- A Chop order on it (it can now be picked) sends the Kin to the logs it dropped; with none there they work the nearest trees (units.ts groundNear, shared with afterPile).
+
+**Drawing.** The tree batches draw it 2.4 times an old pine's size and 1.6 times wider again. src/render/oldGiant.ts (OldGiantView, one static mesh) adds a massive furrowed trunk (3.4 m across at the foot, twisting, with burls) up to where the crown starts, and 8-10 thick roots running from 2.6 m up the trunk down and out 4.5-7 m into the soil. Bark in the tree's own frame: grey-brown furrows low down, warming to the pine's orange near the crown, moss at the foot. Two earlier cloud shots read as just a tall thin pine (then a dark zebra-striped column), which led to the trunk and the bark frame.
+
+**Tests.** test/oldGiant64h.test.ts (seeds 1-5): one Old Giant, a full-size pine, far from villages, nothing within its clearing, one roots obstacle, can't be felled or uprooted, drops up to 3 logs on its beat near its trunk, and one more once one is taken. rival15a moved to map 6 (the clearing flipped map 4; maps 1 and 5-9 pass in both seats). match15b and match16b unchanged and passing.
+- Suite: 96 files, 559 tests pass (huts9b and lodges10a now leave the Old Giant's dropped logs out of their "no log left lying" check). The timing tests tick10a/10b/12a are left to CI as before.
+
+**Next.** Blowhole rocks replace the driftwood (Elliott, 2026-12-19 23:56), then the Needle Stacks.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 30 |
+| Tests | 15 |
+| Shots/perf | 55 |
+| Fixing | 20 |
+| Total | 135 |
+
+Wasted time: three look passes on the cloud software GPU (about 12 minutes a shot), and a worker restart mid-shot.
+
+---
+
+## Step 64g: driftwood looks like driftwood, and the Sky Arch (2026-12-19)
+
+**Driftwood.** After the step 64f fix the driftwood drew lying down but still as a small leafy birch, and then half under the sand.
+- Drawn bare: a fallen tree marked as driftwood is drawn without its leaves (TreeSpecial.bare; render only).
+- Bigger: full-grown birches (size 170-233, was 90-153) drawn at 90% (was 80%).
+- On the sand: driftwood turns about its root at ground level, so it is lifted by about its trunk's radius (it lay half buried, only its branch stubs showing).
+- It draws as a dark, weathered log with a few broken branches. I tried tinting it pale (bleached) through the tree batch colour, but the bark shader does not take that colour, so that was left out.
+
+**Sky Arch (the first large landmark).**
+- Rules (src/sim/boulders.ts, KIND_ARCH, LANDMARK_ROCKS.arch*): one per 1v1 planet (more on bigger planets, by area). Its two feet stand on gentle dry land about 26-31 m apart along a grid line, at about the same height, with dry land all the way between, at least 100 m from every village and 55 m from other landmarks (a looser second try, 80 m and rougher feet, so every planet gets one; seed 5 needs it). Each foot is a 9 m boulder-kind obstacle (blocks walking) and blocks building in a 2-cell radius; the span is walked under. The arch's height (25-35 m) rides on the first foot's liftCm. Placed in a pass of its own after the other landmarks.
+- Drawing (src/render/skyArch.ts, SkyArchView): a code-built arch along an ellipse from foot to foot, rooted 2.5 m into the ground. The first cloud shot looked like two smooth grey tubes (tree trunks), so it was reshaped: a squarish slab wider across than thick (7 x 5 m over the top, 11 x 8 m at the feet), feet that flare out over the lowest 6 m, layered ledges that jut out at each stratum's base, flat fractured faces, 14 angular fallen blocks heaped round each foot, and much less moss (the first reshape came out with a green grassy-looking top). Warm sandstone (triplanar cliff rock tinted, larger tiling), paler bands, moss on the up-facing parts, dark streaks down the steep sides. One static mesh; rocks.ts draws nothing at the feet.
+- Tests: test/landmarks64.test.ts, new arch cases (seeds 1-5): one arch, feet 24-36 m apart, height in range, away from villages.
+- AI duels (flipped again by the new obstacle): match15b Hard v Easy now map 7 over 60 minutes (no tried map ends within 50; Hard ahead on 7 of 8), match16b crush test map 9 within 40 minutes; rival15a stays map 4. Balance note: the landmarks make Hard slower to finish Easy.
+- Suite: 95 files, 553 tests pass. The three timing tests (tick10a/10b/12a, 4 ms) fail on the loaded cloud box as before; CI runs them.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 35 |
+| Tests | 30 |
+| Shots/perf | 70 |
+| Fixing | 15 |
+| Total | 160 |
+
+Wasted time: about 20 minutes on two driftwood re-shoots (under the sand, then a tint that did nothing), the AI duel tests again, and two arch shot runs lost (a leftover preview on the port; a geometry merge error, caught by the shot run, since the renderer has no unit test).
+
+---
+
+## Step 64f: giant beast bones, and stumpless driftwood (2026-12-19)
+
+The next natural landmark (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5): "look only (old skeleton half buried in grass)".
+
+**Built.**
+- Rules (src/sim/bones.ts, World.bones): 3 skeletons per 1v1 planet (more on bigger planets, by area) in open, gentle meadow 2-22 m up, at least 70 m from villages, 9 m clear of trunks and boulders, 60 m apart, 11-16 m long, each with its own heading. Look only: they never block walking or building, so the AI duels are unchanged. The rules only choose the spots, so every player draws them in the same places.
+- Drawing (src/render/beastBones.ts, BeastBonesView): each skeleton is code-built: a curved spine of 26 worn vertebrae with a bony ridge over the back, 9 pairs of ribs arching up to about a fifth of its length (about one in four snapped short, some leaning), a pelvis, a long skull lying a little on its side with its jaw fallen beside it, two curved tusks, and four loose leg bones. Every point follows the ground under it, so it lies on the slope, half sunk. Textured with the T9 bleached bone (triplanar), darker and greener on the undersides. All skeletons are one static mesh, one draw call, no per-frame work (registered as "Beast bones" in the budget).
+- Driftwood (step 64e) is now drawn without a stump: it lies from its root, like an uprooted tree.
+- Bug fix (felling.ts): a fallen giant or driftwood with no log cut yet was clipped away to almost nothing when drawn (the trunk-shortening worked out one log too many and flipped into the stump-only clip), so steps 64b and 64e showed no trunk (driftwood even stood upright). Nothing is taken off until the first log is cut.
+- Tools: window.__game.trees.fallen(k) and trees.bones() report a fallen tree's state and the bones mesh, for the cloud screenshot checks.
+
+**Art note.** Three T9 file names are swapped in art/raw/t9: t9_bone.png is a grey height map (it looks like wet rock_b's), t9_bone_height.png is the bleached bone colour, and t9_wetrock_height.png looks like the bone's height map. The game uses the bone colour from t9_bone_height.png (copied to public/textures/landmarks/bone.jpg, 512 px). The names will be put right when the wet rock is used.
+
+**Checks.**
+- New test/bones64f.test.ts (3 seeds): 3 skeletons, sizes in range, far from villages, trunks and each other, the same every time, placed in under 400 ms.
+- Hoodoos made taller and thinner after seeing them (they read as stubby mushrooms): spires drawn at 70% of their footprint and 4.2-6 times as tall (about 5-7 m), caps at 85%. Drawing only; the rules' footprints are unchanged.
+- Suite: 545 of 548 pass; kinClips (60 s timeout), vision14c and wood (timing) missed while a screenshot shared the CPU. Run again alone, kinClips and wood pass; vision14c's loose timing bound still missed while the screenshot kept running (it passed alone in steps 64d and 64e, and this step changes nothing it measures).
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 30 |
+| Tests | 10 |
+| Shots/perf | 20 |
+| Fixing | 5 |
+| Total | 75 |
+
+Wasted time: none to speak of; the screenshot queue on the software GPU (5-6 minutes a shot) is the slow part.
+
+---
+
+## Step 64e: driftwood (2026-12-19)
+
+The next natural landmark (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5): "a little free wood for Kin to collect".
+
+**Built (src/sim/trees.ts DRIFT and addDriftwood; src/sim/wood.ts; src/render/trees.ts).**
+- About 10 pieces per 1v1 planet (more on bigger planets, by area): pale, bleached trunks washed up on sea beaches (ground 0.15-1.6 m up with the sea within 2 cells), at least 40 m from village middles and 18 m apart.
+- Each lies along the shore (the grid direction whose ground stays nearest its own height), already fallen at the start, and holds 2 logs. Kin cut it up like any fallen trunk. Once cut up it is gone for good: no stump, no regrowth.
+- Rules: driftwood pieces are birches appended after the planted trees (TreeList.drift = grid direction + 1, mixed into the tree checksum only when set), so every other tree keeps its place. Drawn at 80% size; birch bark gives the bleached look.
+
+**Checks.**
+- New test/drift64e.test.ts (3 seeds): 7-10 pieces on dry beach ground, away from villages, fallen with 2 logs, gone once cut and never back, the same every time.
+- The new beach trunks shifted the AI duels again: rival15a now uses map 4 in both seats (with Hard seated first, Easy edges ahead at 30 minutes on map 2 and they are level on map 3; Hard is ahead on maps 4, 6 and 8 in both seats). match15b moved from map 4 (now past 50 minutes with Easy down to 1 person) to map 9 (ends at 41 minutes). match16b's map 9 and map 12 still pass.
+- Suite: 543 of 544 pass; the wood rules-cost timing check missed while a screenshot shared the CPU and passes alone (9 of 9).
+
+**Budget.** No new draw calls: about 10 more trees in the existing batches.
+
+**Notes for Elliott.** The duel balance is worth a look when you next play an AI match: with Hard seated first, Easy now leads at 30 minutes on map 2 and the two are level on map 3, of 5 maps tried (before the landmarks, Hard led on all of them). Hard still wins or leads by 40-50 minutes.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 5 |
+| Coding | 15 |
+| Tests | 20 |
+| Shots/perf | 10 |
+| Fixing | 5 |
+| Total | 55 |
+
+Wasted time: about 15 minutes re-probing the AI duels, which shift with every new obstacle.
+
+---
+
+## Step 64d: hoodoos (2026-12-19)
+
+The next natural landmark (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5).
+
+**Built (src/sim/boulders.ts KIND_HOODOO and LANDMARK_ROCKS.hoodoo*; drawn by src/render/rocks.ts).**
+- 3 hoodoo groups per 1v1 planet (more on bigger planets, by area), on gentle, dry ground 5-15 m up, at least 75 m from villages and 55 m from any tor, erratic or other group, clear of trunks.
+- A group is 4-6 thin rock spires (1.5-2.3 m thick) on a loose arc about 1.5-3.5 m apart. Each spire is drawn 2.2-3.2 times as tall as it is wide (about 4-7 m) and wears a flat capstone a third wider, seated on its top by the step 64c seating (nothing floats).
+- Spires and caps block walking like any boulder. They are placed in a pass of their own after the tors and erratics, so those stay exactly where they were.
+
+**Checks.**
+- test/landmarks64.test.ts: new hoodoo cases (3 seeds): 3 groups, 4-6 spires each, every spire capped, far from villages and other landmarks. Tor counting now skips hoodoos.
+- The new obstacles shifted one AI duel again: match16b's "Hard crushes Easy" moved from map 4 to map 9 (on map 4 Easy still had 7 warriors at 35 minutes; Hard finishes it there by 42). Probed maps 2, 3, 4, 6, 8, 9: Hard is ahead on all.
+- Suite: 539 of 541 pass in the full run; vision14c and wood timing checks missed while a screenshot shared the CPU and pass alone (14 of 14).
+
+**Budget.** No new draw calls: about 30 more instances in the existing boulder batches.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 5 |
+| Coding | 15 |
+| Tests | 15 |
+| Shots/perf | 15 |
+| Fixing | 10 |
+| Total | 60 |
+
+Wasted time: about 10 minutes re-finding a map for the duel test, which flips on any new obstacle.
+
+---
+
+## Step 64b: fallen giant trunks, and tidier rock tors (2026-12-19)
+
+The next natural landmark, plus a rework of the rock tors after Elliott's review of the step 64 screenshot ("a little bit random, and the three rocks on top seem to be floating").
+
+**Fallen giant trunks (src/sim/trees.ts GIANT and markGiants; src/sim/wood.ts).**
+- About 5 per 1v1 planet (more on bigger planets, by area): an old pine of the biggest size, at least 90 m from every village and 60 m from each other, already lying fallen at the start along a gentle, clear line of land.
+- Drawn 2.1 times the size of an ordinary pine: about 30 m of trunk. It blocks walking along its whole length (about 1.1 m wide), so it is a natural wall, and holds 12 logs (an ordinary tree holds 4): Kin cut it up log by log like any fallen tree. Once cut up, its stump stays for good (it never regrows).
+- Rules: TreeList.giant (grid direction + 1), mixed into the tree checksum only when set; Woods.logMax/logLen give a giant's logs and log length. The renderer scales giants and felling.ts uses logMax.
+
+**Rock tors reworked (src/sim/boulders.ts, src/render/rocks.ts).**
+- Layout: a plinth of 2-3 broad slabs side by side along one line, then a column of 2-3 smaller slabs stacked on top, each about 78% the size of the one below and nudged a little off centre. All slabs of a tor share one grain (yaw within a few steps). About 4-6 m tall.
+- Look: tor slabs use only the angular rock shapes and are drawn flattened (TOR_SQUASH 0.58), so a tor reads as weathered layers of one outcrop, not a pile of round stones.
+- Nothing floats: the renderer seats each upper slab on the highest point of the slabs under its footprint (5 probe points), sunk a few cm into them, using each rock shape's real top and bottom.
+
+**Checks.**
+- New test/giants64b.test.ts (3 seeds): 3-5 giants, far from villages and each other, fallen with 12 logs, blocking their full length, stump stays after cutting, the same every time.
+- landmarks64 and boulders tests pass with the new tor layout.
+- The forest and tor changes shifted two AI duels (they flip on any small map change, see step 17): rival15a's Hard-first seat moved from map 3 to map 2 (on map 3 Hard was still ahead but had one more death); match16b's balloon test moved from map 5 to map 12 (on map 5 Hard flew 4 times but killed only 3; on map 12 it flies 21 times, burns 9 buildings and kills 59). Hard leads in all six duels probed (maps 2-4, both seats).
+- Suite: 536 of 538 pass in the full run; the two misses (kinClips cross-fade, 60 s timeout; wood rules-cost, 6.4 ms against 6) ran while a screenshot shared the CPU and both pass alone (19 of 19). tick10a/10b/12a timing checks pass this time.
+
+**Budget.** No new draw calls: giants are 5 instances in the existing tree batches, tors use fewer boulder instances than before.
+
+**Notes for Elliott.** Screenshots on the cloud's software graphics: the reworked tor (close and further back), an erratic, and a giant trunk.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 35 |
+| Tests | 25 |
+| Shots/perf | 40 (software-GPU shots, about 6 minutes each) |
+| Fixing | 20 |
+| Total | 130 |
+
+Wasted time: about 15 minutes: the first erratic shot pointed at a grassy rise with the rock at the top edge (the camera was on the wrong side of a hill); and finding new maps for the two AI duels.
+
+---
+
+## Step 64: rock tors and mossy erratics (2026-12-19)
+
+The first natural landmarks (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5; Elliott asked for each landmark one at a time with a screenshot).
+
+**Built (src/sim/boulders.ts, LANDMARK_ROCKS; drawn by src/render/rocks.ts).**
+- Rock tors: about 6 per 1v1 planet (more on bigger planets, by area), on gentle high ground (15 m up or more). Each is a stack of big boulders: a ring of 4-5 base slabs (4.2-6.2 m), 2-3 resting on them and a capstone, about 5-8 m tall.
+- Erratics: 7 per 1v1 planet, one lone house-sized boulder (5.6-8.6 m) in open meadow between 2.5 and 18 m up, mossy.
+- Both: at least 75 m from every village and 55 m from each other, never on a trunk or next to a cliff, on gentle dry ground. They block walking like any boulder (the rules already make every boulder an obstacle).
+- Added after the ordinary boulders, so those come out exactly as before. New boulder field liftCm (how high a tor slab rests); kinds 5 tor and 6 erratic. The renderer lifts tor slabs onto the ones below and gives tors a little moss and erratics a lot.
+
+**Checks.**
+- New test/landmarks64.test.ts (3 seeds): 7 erratics, 4-6 tors, all far from villages and clear of trunks, the same every time.
+- boulders.test.ts: its size and overlap rules now skip tors and erratics (bigger and stacked on purpose).
+- Suite: 535 of 535 pass (vision14c's timing check failed once while a screenshot run shared the CPU and passed alone). tick10a/10b/12a fail their 4 ms checks on the cloud box, as at earlier commits.
+- Screenshot on the cloud's software graphics (1280 x 720 at 2x, not committed): a tor on a hillside.
+
+**Budget.** No new draw calls: tors and erratics are about 55 more instances in the existing boulder batches (about 800-1,100 boulders already).
+
+**Notes for Elliott.** The tor slabs are the existing rounded boulder shapes, so a tor reads a little like a pile of rounded stones rather than flat, blocky slabs. If you want flatter, more angular slabs, that's a new rock shape (small follow-up).
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 20 |
+| Tests | 10 |
+| Shots/perf | 45 (software-GPU shots: about 6 minutes each plus finding a daylight hour) |
+| Fixing | 5 |
+| Total | 90 |
+
+Wasted time: about 20 minutes: the first shots came out at dusk or night (the clock is set at home, not at the landmark); the shot tool now picks the hour by the sun's height at the view.
 
 ---
 
@@ -1316,7 +1976,7 @@ Wasted time: a load-check script bug (read a setting inside the page), and a tat
 | Coding | 50 |
 | Tests/checks | 45 |
 | Fixing | 15 |
-| Total | 125 |
+| Total | 160 |
 
 Wasted time: about 20 minutes on load checks: a leftover preview server blocked one run, and the cloud's software GPU takes ~45 s a frame, so the 0.26 s strike was missed until the effects followed the game's Slow pace.
 

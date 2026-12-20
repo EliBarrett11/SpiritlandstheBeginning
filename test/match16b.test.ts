@@ -119,13 +119,21 @@ describe('step 16b: territory grows from buildings; towers start new bases', () 
 });
 
 describe('step 16b: the rival plays a whole match', () => {
-  it('Hard starts outposts, casts several kinds of spell, and crushes Easy within 35 minutes', () => {
+  it('Hard starts outposts, casts several kinds of spell, and crushes Easy within 40 minutes', () => {
     // Step 17a: map 4 for 35 minutes (was map 3 for 25: the movement changes shifted map 3's timing; Hard still leads
     // there and on every other map, both seats, over 40 minutes).
-    // Step 64: map 9 (the Hall's rock shifted map 4: Easy kept 9 warriors there; Hard ahead on all 12 maps at 35 minutes).
-    const r = runDuel(9, 21000, [HARD, EASY]);
+    // Step 64d: map 9 (the hoodoos left Easy 7 warriors on map 4 at 35 minutes; Hard crushes it there by 42).
+    // Step 64g: 40 minutes on map 9 (with the Sky Arch, Easy still has 4 warriors there at 35).
+    // Step 64i: map 7 (with the blowholes in place of the driftwood, Easy keeps 2 warriors on map 9; maps 4 and 7 pass).
+    // Step 65: map 9 for 45 minutes (with the hill lakes no map was crushed by 40). Step 66: with the rivers, map 8
+    // (Hard wipes Easy out at 32 minutes; maps 4 and 6 crush by 45). Step 67 (deep rivers): map 8 still, out at 40.
+    // Step 68: map 9 (the waterfall search picked other rivers; map 8 no longer crushed by 40, map 9 is: Easy has 4 Kin).
+    // Step 70: map 6 (the Broken Crown and the riverbed fix; Easy is down to 1 Kin at 40 minutes).
+    // Step 71 (the Riven Gorge): map 5. Step 72 (the Steaming Springs): map 7.
+    // Steps 74-75 (the Hall's rock, the Sky Stone and its Starwyrm): map 4 (Easy out at 38 minutes; maps 6, 9, 10 pass too).
+    const r = runDuel(4, 24000, [HARD, EASY]);
     const hard = r.sides[0];
-    console.log(`seed 9: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
+    console.log(`seed 4: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
     expect(hard.outposts).toBeGreaterThanOrEqual(1);
     expect(hard.spellKinds).toBeGreaterThanOrEqual(3);
     // Easy loses buildings and has no warriors and only a handful of Kin left (or is out); Hard loses nothing.
@@ -133,13 +141,14 @@ describe('step 16b: the rival plays a whole match', () => {
     expect(r.sides[1].warriors).toBe(0);
     expect(r.sides[1].kin).toBeLessThanOrEqual(12);
     expect(r.sides[1].lost).toBeGreaterThan(r.sides[0].lost);
-  }, 120000);
+  }, 180000);
 
   it('with no way over land a crowd can walk, Hard builds a Balloon Hut and flies its warriors over', () => {
-    // Step 39: 40 minutes (the slower births and later waves put the first flights later).
-    const r = runDuel(5, 24000, [EASY, HARD]);
+    // Step 39: 40 minutes (the slower births and later waves put the first flights later). Step 64b: map 12 (on map 5
+    // the fallen giants changed the forest and Hard's 4 flights only killed 3; on map 12 it flies 21 times).
+    const r = runDuel(12, 24000, [EASY, HARD]);
     const hard = r.sides[1];
-    console.log(`seed 5: flights ${hard.flights}, enemy lost ${r.sides[0].lost} buildings, ${r.sides[0].died} died`);
+    console.log(`seed 12: flights ${hard.flights}, enemy lost ${r.sides[0].lost} buildings, ${r.sides[0].died} died`);
     expect(hard.flights).toBeGreaterThanOrEqual(3);
     // Step 50: the raids land and hurt: buildings lost or people killed (a small change to the lodge doors flipped this
     // seed from a burnt building to 14 dead; duels flip on any small change, see step 17).

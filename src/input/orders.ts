@@ -377,7 +377,7 @@ export class OrderInput {
       const o = k * 3;
       const dx = b[o] - g.x, dy = b[o + 1] - g.y, dz = b[o + 2] - g.z;
       if (dx * dx + dy * dy + dz * dz > 30 * 30) continue;
-      if (!woods.hasWork(k)) continue;
+      if (!woods.hasWork(k) && k !== this.world.trees.old) continue; // step 64h: the Old Giant gathers its logs
       const p = this._v.set(b[o], b[o + 1], b[o + 2]).project(cam);
       const q = this._w.set(t[o], t[o + 1], t[o + 2]).project(cam);
       if (p.z > 1 || q.z > 1) continue;

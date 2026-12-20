@@ -344,7 +344,7 @@ export function bakeHeightCube(
 }
 
 /** The world direction a texel (face, i, j) of the height cube holds. */
-function texelDir(face: number, i: number, j: number, n = CUBE_N): [number, number, number] {
+export function texelDir(face: number, i: number, j: number, n = CUBE_N): [number, number, number] {
   {
     const sc = ((i + 0.5) / n) * 2 - 1;
     const tc = ((j + 0.5) / n) * 2 - 1;

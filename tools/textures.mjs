@@ -1,7 +1,7 @@
 // npm run textures: turns Elliott's raw ground textures (art/raw/t1, and the rock tiles of art/raw/t3) into GPU-ready
 // texture arrays in public/textures.
 // Offline only: the game loads the results as they are.
-//   terrain-colour.bc1   colour (sRGB), BC1, 12 layers (6 ground, cliff, scree, boulder, lava, crust, basalt), 1024 x 1024 with all mipmaps
+//   terrain-colour.bc1   colour (sRGB), BC1, 14 layers (6 ground, cliff, scree, boulder, lava, crust, basalt, riverbed, wetrock), 1024 x 1024 with all mipmaps
 //   terrain-normal.bc5   tangent-space normal x, y (z rebuilt in the shader), BC5
 //   terrain-surface.bc5  roughness, height, BC5
 //   terrain.json         layout, byte offsets, materials, tile sizes, average colours (for distance fading)
@@ -55,6 +55,12 @@ const MATERIALS = [
   { name: 'lava', raw: 'art/raw/t7/t7_lava', tile: 6, relief: 0.12, rough: (h) => 0.55 + 0.35 * h, align: true, alignInverted: true },
   { name: 'crust', raw: 'art/raw/t7/t7_crust', tile: 5, relief: 0.1, rough: (h) => 0.6 + 0.3 * h, lumHeight: true, lumInverted: true },
   { name: 'basalt', raw: 'art/raw/t7/t7_basalt', tile: 4.5, relief: 0.12, rough: (h) => 0.72 + 0.2 * (1 - h), align: true },
+  // Step 67 (art/raw/t9): river beds and fords (rounded river pebbles in gravel) and the wet, mossy rock of steep river
+  // banks. t9_riverbed_height is a different pebble layout from its colour (best match 0.19): the height comes from
+  // the colour's brightness. The wet rock is the second version (t9_wetrock_b), whose height map is its own
+  // (t9_wetrock's is swapped with the bone tile's).
+  { name: 'riverbed', raw: 'art/raw/t9/t9_riverbed', tile: 2.6, relief: 0.05, rough: (h) => 0.45 + 0.4 * h, lumHeight: true },
+  { name: 'wetrock', raw: 'art/raw/t9/t9_wetrock_b', tile: 4, relief: 0.2, rough: (h) => 0.38 + 0.4 * (1 - h), align: true, grade: { sat: 0.85, gain: 0.95 } },
 ];
 
 /**
@@ -363,5 +369,8 @@ const t3 = MATERIALS.findIndex((m) => m.name === 'lava');
 await writeSheet(sheetTiles.slice(t1, t3), MATERIALS.slice(t1, t3).map((m) => m.name), `${SHEET_T3}/textures-rock.png`);
 // Step 12a: the T7 volcanic rows (kept apart from the step 12a shots).
 mkdirSync('docs/art', { recursive: true });
-await writeSheet(sheetTiles.slice(t3), MATERIALS.slice(t3).map((m) => m.name), 'docs/art/t7-volcanic-sheet.png');
+const t9 = MATERIALS.findIndex((m) => m.name === 'riverbed');
+await writeSheet(sheetTiles.slice(t3, t9), MATERIALS.slice(t3, t9).map((m) => m.name), 'docs/art/t7-volcanic-sheet.png');
+// Step 67: the T9 river rows.
+await writeSheet(sheetTiles.slice(t9), MATERIALS.slice(t9).map((m) => m.name), 'docs/art/t9-river-sheet.png');
 }

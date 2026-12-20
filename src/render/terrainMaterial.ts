@@ -11,12 +11,16 @@ import { FACE_SIZE_M, MORPH_START, SPLIT } from './terrainLod';
 import { R } from './terrainMath';
 import type { TerrainTextures } from './terrainTextures';
 import { volcanic } from './volcanic';
+import { inlandWater } from './lakeGround';
 
 /** Step 12a: texture layers of the volcanic ground (after the boulder stone, layer 8). */
 export const LAYER_LAVA = 9;
 export const LAYER_CRUST = 10;
 export const LAYER_BASALT = 11;
-const LAYERS = 12;
+/** Step 67: river pebbles (beds and fords) and wet bank rock (art/raw/t9). */
+export const LAYER_RIVERBED = 12;
+export const LAYER_WETROCK = 13;
+const LAYERS = 14;
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose; the graph is checked when built. */
 type N = any;
@@ -42,9 +46,9 @@ const SNOW = vec3(0.81, 0.8, 0.78); // linear of #e9e8e4
 const SEA_FLOOR = vec3(0.046, 0.06, 0.042); // linear of the old muddy sea-floor tone
 const SEABED_SAND = vec3(0.4, 0.35, 0.26); // pale sea sand on the flat seabed (turns turquoise under water)
 /** Fixed rotation per material (radians), so no two materials share a grid direction. */
-const ROTATION = [0.61, 2.03, 1.17, 2.71, 0.37, 1.83, 0, 2.37, 1.1, 0.4, 1.4, 2.2]; // cliff (6): turned per pixel so its strata stay level
+const ROTATION = [0.61, 2.03, 1.17, 2.71, 0.37, 1.83, 0, 2.37, 1.1, 0.4, 1.4, 2.2, 0.9, 1.6]; // cliff (6): turned per pixel so its strata stay level
 /** Normal map strength per material (the maps are baked at full strength; this trims them in the shader). */
-const NORMAL_STRENGTH = [1.0, 1.0, 1.0, 0.9, 0.8, 1.0, 0.7, 1.0, 1.0, 0.9, 1.0, 1.0];
+const NORMAL_STRENGTH = [1.0, 1.0, 1.0, 0.9, 0.8, 1.0, 0.7, 1.0, 1.0, 0.9, 1.0, 1.0, 1.0, 0.9];
 /** Step 12a: glow of fresh lava (linear, times the texture's own colour) and of a crust's cracks as it cools. */
 const LAVA_HOT = vec3(1.0, 0.42, 0.08);
 const LAVA_COOL = vec3(0.7, 0.07, 0.01);
@@ -156,8 +160,10 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
 
   // ---- fragment
   const p = positionWorld;
-  const h = length(p).sub(R).toVar('gh');
   const up = normalize(p);
+  // Height above the water here: the sea, or a hill lake's own level in its area (step 65).
+  const inland = inlandWater()?.sample(up) ?? { shift: float(0), area: float(0), river: float(0), banks: float(0) };
+  const h = length(p).sub(R).sub(inland.shift).toVar('gh');
   const c = dot(nGeom, up).toVar('gc'); // cos(slope)
   const grassVar = aux.y;
   // Village earth edge, frayed (step 3): small-scale noise pushes the soft mask in and out, so the edge breaks
@@ -172,7 +178,7 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // bank of a few metres reads as earth or grass instead of a pale rock patch (step 4b).
   const gCube = cubeTexture(groundCube, p).toVar('gCube');
   const steepBroad = gCube.g;
-  const lake = gCube.b; // 1 in and around enclosed lakes (no waves there)
+  const lake = max(gCube.b, inland.area); // 1 in and around enclosed lakes (no waves there), hill lakes and rivers too
   const cBroad = float(1).div(sqrt(steepBroad.mul(steepBroad).add(1)));
   const wBase = materialWeights(tslOps, h.add(shoreJitter), c, aux.z, vFrayed, cBroad);
   // Wet band is mostly damp sand (darker, smoother, slightly glossy); the pebbly wet-sand texture only in patches.
@@ -188,9 +194,18 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   const crustW = smoothstep(0.02, 0.2, heat).mul(float(1).sub(lavaW)).toVar('crustW');
   const basaltW = max(volc.r.sub(lavaW).sub(crustW), 0).toVar('basaltW');
   const volcAll = clamp(lavaW.add(crustW).add(basaltW), 0, 1).toVar('volcAll');
-  const keep = float(1).sub(volcAll);
+  // Step 67: rivers. Their beds and fords are river pebbles (under the water and at its edge); their steep banks wet,
+  // mossy rock. Volcanic ground still wins over both.
+  const hasRiver = ids.length >= LAYERS;
+  const bedW = hasRiver ? inland.river.mul(inland.area).mul(float(1).sub(smoothstep(0.15, 0.45, h.add(shoreJitter.mul(0.4))))).toVar('riverBedW') : float(0);
+  const bankW = hasRiver
+    ? inland.banks.mul(smoothstep(0.94, 0.82, c)).mul(float(1).sub(bedW)).toVar('wetRockW')
+    : float(0);
+  const riverAll = clamp(bedW.add(bankW), 0, 1).mul(float(1).sub(volcAll));
+  const keep = float(1).sub(volcAll).mul(float(1).sub(riverAll));
   const w: N[] = wBase.map((x, i) => x.mul(keep).toVar(`w${i}`));
-  if (ids.length >= LAYERS) w.push(float(0), lavaW.mul(1.2), crustW.mul(1.2), basaltW.mul(1.2));
+  if (ids.length >= 12) w.push(float(0), lavaW.mul(1.2), crustW.mul(1.2), basaltW.mul(1.2));
+  if (hasRiver) w.push(bedW.mul(float(1).sub(volcAll)).mul(1.3), bankW.mul(float(1).sub(volcAll)).mul(1.3));
 
   // Two strongest materials.
   let w1: N = w[0];
@@ -421,7 +436,8 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
 
   // Seabed: pale sand on the flats, muddy on slopes, darker in deep water.
   const bedFlat = smoothstep(0.86, 0.95, c);
-  const bed = float(1).sub(smoothstep(-1.4, -0.4, h));
+  // (Not in rivers: their beds keep their own river pebbles.)
+  const bed = float(1).sub(smoothstep(-1.4, -0.4, h)).mul(float(1).sub(inland.river));
   col = mix(col, mix(SEA_FLOOR, SEABED_SAND, bedFlat), bed);
   // Under water: light crosses the water down to the ground and back up to the eye (bent towards straight
   // down at the surface), losing red first; the water's own colour fills in what was absorbed (seaLook.ts).
@@ -429,7 +445,8 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   const view = normalize(cameraPosition.sub(p));
   const cv = clamp(dot(view, up), 0, 1);
   const cRefr = sqrt(float(1).sub(float(1).sub(cv.mul(cv)).div(1.77)));
-  const path = wd.mul(float(1).add(float(1).div(cRefr)));
+  // (River water is clear and runs over a shallow-looking pebble bed: half the absorbing path.)
+  const path = wd.mul(float(1).add(float(1).div(cRefr))).mul(float(1).sub(inland.river.mul(0.5)));
   const trans = vec3(
     exp2(path.mul(-ABSORB[0] / Math.LN2)),
     exp2(path.mul(-ABSORB[1] / Math.LN2)),
@@ -440,6 +457,10 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   col = col.mul(trans).add(tone.mul(vec3(1).sub(trans)));
   // Fresh-water lakes: peaty, a little greener and darker than the sea over the same bed.
   col = col.mul(mix(vec3(1), vec3(0.74, 0.88, 0.7), lake.mul(float(1).sub(smoothstep(-0.3, 0.0, h)))));
+  // Step 65: hill lakes are peaty tarns: browner, greener and darker than the sea, a dark bed fading in from the shore.
+  // (Rivers are clear running water: their pebbles show through, only lightly tinted.)
+  const tarn = inland.area.mul(float(1).sub(smoothstep(-0.25, 0.0, h))).mul(float(1).sub(inland.river.mul(0.6)));
+  col = col.mul(mix(vec3(1), mix(vec3(0.62, 0.66, 0.46), vec3(0.4, 0.46, 0.34), smoothstep(-0.6, -2.5, h)), tarn));
   // Wet ground under water has no shine of its own (the water surface does the reflecting).
   rough = mix(rough, float(1), float(1).sub(smoothstep(-0.15, 0.0, h)));
 

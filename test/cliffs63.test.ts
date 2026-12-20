@@ -26,7 +26,8 @@ describe('step 63: cliffs and terraces', () => {
       expect(terraceStats.stepCm).toBeGreaterThanOrEqual(TERRACE.stepCm[0]);
       expect(terraceStats.stepCm).toBeLessThanOrEqual(TERRACE.stepCm[1]);
       expect(terraceStats.stuck).toBe(0);
-      // Nearly all dry land stays walkable from the villages (the cut-off bits are riser faces and natural crags).
+      // Nearly all dry land stays walkable from the villages (the cut-off bits are riser faces and natural crags; from
+      // step 71 also the Broken Crown's rim and the Riven Gorge's walls, so 94 % rather than 95).
       const seen = walkReach(t.heights, t.villages);
       let land = 0, reached = 0;
       for (let g = 0; g < 6 * FACE_POINTS; g++) {
@@ -34,7 +35,7 @@ describe('step 63: cliffs and terraces', () => {
         land++;
         if (seen[g]) reached++;
       }
-      expect(reached * 100).toBeGreaterThan(land * 95);
+      expect(reached * 100).toBeGreaterThan(land * 94);
       // Each village site stays gentle: no step inside it steeper than 35 degrees.
       const S = GRID_N + 1;
       const cells = Math.floor(VILLAGE_DIAMETER_M / 2 / 3.02) - 2;

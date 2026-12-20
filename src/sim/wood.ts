@@ -13,7 +13,7 @@ import { isqrt, pointIndex } from './cube';
 import { ECONOMY } from './economy';
 import { PLANET_RADIUS_M } from './planetConstants';
 import { SPHERE_UNITS } from './cube';
-import type { TreeList } from './trees';
+import { GIANT, OLD_GIANT, type TreeList } from './trees';
 import type { Graph } from './paths';
 
 export const T_FULL = 0;
@@ -139,6 +139,32 @@ export class Woods {
       this.nextT[t] = this.head[pt];
       this.head[pt] = t;
     }
+    // Step 64b: the fallen giants lie where they fell long ago (no fall to see), full of logs.
+    for (let t = 0; t < this.wildFrom; t++) {
+      const gd = trees.giant[t];
+      if (!gd) continue;
+      const D = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]][gd - 1];
+      const ids = g.idOf[trees.face[t]];
+      const a = ids[pointIndex(trees.i[t], trees.j[t])], b = ids[pointIndex(trees.i[t] + D[0], trees.j[t] + D[1])];
+      const c = this.pos(t);
+      const f = scaleTo(tangent([g.pos[b * 3] - g.pos[a * 3], g.pos[b * 3 + 1] - g.pos[a * 3 + 1], g.pos[b * 3 + 2] - g.pos[a * 3 + 2]], c), Q);
+      this.fall[t * 3] = f[0]; this.fall[t * 3 + 1] = f[1]; this.fall[t * 3 + 2] = f[2];
+      this.state[t] = T_FALLEN;
+      this.logs[t] = this.logMax(t);
+      this.since[t] = -1000000;
+      this.activate(t);
+      this.trunkVersion++;
+    }
+  }
+
+  /** Logs in a whole tree: a fallen giant holds GIANT.logs (step 64b), any other ECONOMY.logsPerTree. */
+  logMax(t: number): number {
+    return this.trees.giant[t] ? GIANT.logs : ECONOMY.logsPerTree;
+  }
+
+  /** Length of one log along the trunk (cm): a giant's logs are cut along its whole length. */
+  private logLen(t: number): number {
+    return this.trees.giant[t] ? Math.trunc(GIANT.lengthCm / GIANT.logs) : ECONOMY.logCm;
   }
 
   /** Trunk position (sphere). */
@@ -148,7 +174,7 @@ export class Woods {
 
   /** Logs can still be cut from it (a full tree, or a fallen trunk with logs left). */
   hasWork(t: number): boolean {
-    return t >= 0 && t < this.count && (this.state[t] === T_FULL || (this.state[t] === T_FALLEN && this.logs[t] > 0));
+    return t >= 0 && t < this.count && t !== this.trees.old && (this.state[t] === T_FULL || (this.state[t] === T_FALLEN && this.logs[t] > 0));
   }
 
   choppers(t: number): number {
@@ -223,8 +249,8 @@ export class Woods {
     const c = this.pos(t);
     if (this.state[t] !== T_FALLEN) return c;
     const f: V = [this.fall[t * 3], this.fall[t * 3 + 1], this.fall[t * 3 + 2]];
-    const done = ECONOMY.logsPerTree - this.logs[t];
-    return along(c, f, woodUnits(ECONOMY.stumpCm + Math.trunc(((done - 1) * 2 + 1) * ECONOMY.logCm / 2)));
+    const done = this.logMax(t) - this.logs[t];
+    return along(c, f, woodUnits(ECONOMY.stumpCm + Math.trunc(((done - 1) * 2 + 1) * this.logLen(t) / 2)));
   }
 
   /**
@@ -280,13 +306,45 @@ export class Woods {
     return scaleTo(v, mag);
   }
 
-  /** Each tick: stumps sprout, saplings grow into full trees. */
+  /** Step 64h: logs the Old Giant dropped that still lie on the ground (ids). */
+  readonly oldDrops: number[] = [];
+
+  /** Step 64h: every OLD_GIANT.dropTicks the Old Giant drops a log by its roots (up to maxLoose lying there). */
+  private oldGiantStep(tick: number): void {
+    const t = this.trees.old;
+    const O = OLD_GIANT;
+    if (t < 0 || tick <= 0 || tick % O.dropTicks !== 0) return;
+    let w = 0;
+    for (const id of this.oldDrops) if (this.ground.some((g) => g.id === id)) this.oldDrops[w++] = id;
+    this.oldDrops.length = w;
+    if (w >= O.maxLoose) return;
+    const c = this.pos(t);
+    // Round its trunk, a different side each time: 8 directions from a tangent frame at the trunk.
+    let e = scaleTo(tangent([0, R, 0], c), Q);
+    if (!len(e)) e = scaleTo(tangent([R, 0, 0], c), Q);
+    const l = leftOf(c, e);
+    const k = Math.floor(tick / O.dropTicks) * 3 + t;
+    const D: [number, number][] = [[1024, 0], [724, 724], [0, 1024], [-724, 724], [-1024, 0], [-724, -724], [0, -1024], [724, -724]];
+    const [a, b] = D[k & 7];
+    const dir = scaleTo([Math.trunc((e[0] * a + l[0] * b) / Q), Math.trunc((e[1] * a + l[1] * b) / Q), Math.trunc((e[2] * a + l[2] * b) / Q)], Q);
+    this.oldDrops.push(this.nextGround);
+    this.cutTotal++;
+    this.drop(along(c, dir, woodUnits(O.dropCm)), this.trees.species[t]);
+  }
+
+  /** Each tick: stumps sprout, saplings grow into full trees; the Old Giant drops a log now and then. */
   step(tick: number): void {
+    this.oldGiantStep(tick);
     let w = 0;
     for (let n = 0; n < this.active.length; n++) {
       const t = this.active[n];
       const s = this.state[t];
       if (s === T_GONE || (this.cleared[t] && s !== T_FULL)) {
+        this.active[w++] = t;
+        continue;
+      }
+      // Step 64b: a fallen giant, once cut up, leaves its stump for good.
+      if (s === T_STUMP && this.trees.giant[t]) {
         this.active[w++] = t;
         continue;
       }
@@ -366,10 +424,14 @@ export class Woods {
       if (this.state[t] !== T_FALLEN || this.logs[t] === 0) continue;
       const c = this.pos(t);
       const f: V = [this.fall[t * 3], this.fall[t * 3 + 1], this.fall[t * 3 + 2]];
-      const done = E.logsPerTree - this.logs[t];
-      // From just past the next cut (the cutters stand beside it) along the uncut length.
-      const from = E.stumpCm + (done - 1) * E.logCm + Math.trunc(E.logCm / 2) + E.trunkBlockCm;
-      for (let a = from; a <= from + E.trunkBlockLenCm; a += E.trunkStepCm) fn(along(c, f, woodUnits(a)), woodUnits(E.trunkBlockCm), this.point[t]);
+      const done = this.logMax(t) - this.logs[t];
+      const giant = this.trees.giant[t] > 0;
+      const L = this.logLen(t);
+      const r = giant ? GIANT.blockCm : E.trunkBlockCm;
+      // From just past the next cut (the cutters stand beside it) along the uncut length (a giant: all of it).
+      const from = E.stumpCm + (done - 1) * L + Math.trunc(L / 2) + r;
+      const to = giant ? E.stumpCm + GIANT.lengthCm : from + E.trunkBlockLenCm;
+      for (let a = from; a <= to; a += E.trunkStepCm) fn(along(c, f, woodUnits(a)), woodUnits(r), this.point[t]);
     }
   }
 
@@ -378,7 +440,7 @@ export class Woods {
    * with no logs to cut; the caller removes it a few seconds later (remove()).
    */
   uproot(t: number, tick: number, from: readonly number[] | null, burn: boolean): void {
-    if (this.state[t] === T_GONE) return;
+    if (this.state[t] === T_GONE || t === this.trees.old) return;
     const c = this.pos(t);
     if (this.state[t] === T_FULL) {
       let f: V = from ? scaleTo(tangent([c[0] - from[0], c[1] - from[1], c[2] - from[2]], c), Q) : [0, 0, 0];

@@ -1,7 +1,12 @@
 import { Rng } from './rng';
 import { generateTerrain, type Terrain } from './terrain';
-import { plantTrees, treeChecksum, withSpares, WILD_SPARES, type TreeList } from './trees';
+import { addOldGiant, markGiants, plantTrees, treeChecksum, withSpares, WILD_SPARES, type TreeList } from './trees';
 import { boulderChecksum, placeBoulders, type BoulderList } from './boulders';
+import { placeBones, type BoneList } from './bones';
+import { mistPoints, riverChecksum } from './rivers';
+import { placeReeds, type ReedBeds } from './reeds';
+import { FACE_POINTS } from './planetConstants';
+import { blowholeChecksum, placeBlowholes, type BlowholeList } from './blowholes';
 import { Buildings, type BuildingCommand } from './buildings';
 import { Match } from './match';
 import { Units, UNIT_COMMAND_KINDS, type UnitCommand } from './units';
@@ -55,6 +60,12 @@ export class World {
   readonly trees: TreeList;
   /** Every big boulder (they will block walking), placed after the trees. */
   readonly boulders: BoulderList;
+  /** Step 64f: giant beast bones (look only). */
+  readonly bones: BoneList;
+  /** Step 64i: blowhole rocks on the shore (they replace step 64e's driftwood). */
+  readonly blowholes: BlowholeList;
+  /** Step 69: the reed beds on the lake and river edges. */
+  readonly reeds: ReedBeds;
   /** Buildings (step 6b: Huts), with the plots they levelled. */
   readonly buildings: Buildings;
   /** Units (step 7b: the Kin). */
@@ -77,12 +88,44 @@ export class World {
     this.rng = new Rng(seed);
     this.terrain = generateTerrain(this.seed);
     // Spell book: spare places at the end for the trees Wildwood grows.
-    this.trees = withSpares(plantTrees(this.terrain, this.seed), WILD_SPARES);
+    // (Step 64e's driftwood was replaced by the blowhole rocks in step 64i.)
+    const planted = plantTrees(this.terrain, this.seed);
+    // Step 64b: a few fallen giants (natural landmarks) among them.
+    markGiants(planted, this.terrain, this.seed);
+    // Step 64h: the Old Giant in its clearing.
+    this.trees = withSpares(addOldGiant(planted, this.terrain, this.seed), WILD_SPARES);
     this.boulders = placeBoulders(this.terrain, this.trees, this.seed);
+    this.bones = placeBones(this.terrain, this.trees, this.boulders, this.seed);
+    this.blowholes = placeBlowholes(this.terrain, this.trees, this.boulders, this.seed);
     this.buildings = new Buildings(this.terrain, this.trees, this.boulders);
     // Step 8: every village's Campfire and Spirit Circle (before the Kin: their friendly areas see the levelled plots).
     this.buildings.placeVillageSites(this.terrain.villages);
     this.units = new Units(this.terrain, this.trees, this.boulders, this.buildings, this.seed, this.clock);
+    this.units.blowholes = this.blowholes;
+    // Steps 68-69: cover: the spray at the waterfalls' feet and the reed beds.
+    this.reeds = placeReeds(this.terrain, this.seed);
+    const cover = [...mistPoints(this.terrain.rivers), ...this.reeds.points.map((p) => ({ face: Math.trunc(p / FACE_POINTS), k: p % FACE_POINTS }))];
+    if (cover.length) {
+      const g = this.units.graph;
+      const m = new Uint8Array(g.count);
+      for (const p of cover) {
+        const id = g.idOf[p.face][p.k];
+        if (id >= 0) m[id] = 1;
+      }
+      this.units.cover = m;
+    }
+    // Step 72: the Steaming Springs: hot pools heal, geysers throw.
+    const hot = this.terrain.hotSprings;
+    if (hot) {
+      const g = this.units.graph;
+      const m = new Uint8Array(g.count);
+      for (const p of hot.poolPoints) {
+        const id = g.idOf[Math.trunc(p / FACE_POINTS)][p % FACE_POINTS];
+        if (id >= 0) m[id] = 1;
+      }
+      this.units.hotPool = m;
+      this.units.geysers = hot.geysers;
+    }
     this.vision = new Vision(this.units.graph);
     this.torches = new Torches(this.terrain);
   }
@@ -115,6 +158,7 @@ export class World {
     if (n) this.queue.splice(0, n);
     this.clock.step();
     this.buildings.step(this.tick);
+    this.terrain.stepLakes();
     this.units.step();
     this.vision.step(this.tick, () => this.eyes());
     this.match.step(this.tick, this.units, this.buildings);
@@ -165,6 +209,9 @@ export class World {
     mix(this.terrain.checksum());
     mix(treeChecksum(this.trees));
     mix(boulderChecksum(this.boulders));
+    mix(blowholeChecksum(this.blowholes));
+    mix(this.terrain.lakes.checksum());
+    mix(riverChecksum(this.terrain.rivers));
     mix(this.buildings.checksum());
     mix(this.units.checksum());
     this.match.checksum(mix);

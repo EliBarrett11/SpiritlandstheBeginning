@@ -2,7 +2,7 @@ import { GRID_N } from './planetConstants';
 import { pointIndex } from './cube';
 import type { Terrain } from './terrain';
 import type { TreeList } from './trees';
-import type { BoulderList } from './boulders';
+import { KIND_ARCH, KIND_OLD_GIANT, type BoulderList } from './boulders';
 import { BUILD } from './economy';
 
 /**
@@ -342,7 +342,11 @@ export class Buildings {
     this.blocked = Array.from({ length: 6 }, () => new Uint8Array(N * N));
     this.plotPoints = Array.from({ length: 6 }, () => new Uint8Array((N + 1) * (N + 1)));
     for (let k = 0; k < trees.count; k++) this.blocked[trees.face[k]][cellKey(trees.i[k], trees.j[k])] = 1;
-    for (let k = 0; k < boulders.count; k++) this.blocked[boulders.face[k]][cellKey(boulders.i[k], boulders.j[k])] = 2;
+    for (let k = 0; k < boulders.count; k++) {
+      this.blocked[boulders.face[k]][cellKey(boulders.i[k], boulders.j[k])] = 2;
+      // Step 64h: a Sky Arch's foot is about 9 m thick: nothing is built over it.
+      if (boulders.kind[k] === KIND_ARCH || boulders.kind[k] === KIND_OLD_GIANT) this.blockStone(boulders.face[k], boulders.i[k], boulders.j[k], 2);
+    }
   }
 
   byId(id: number): Building | undefined {
@@ -436,6 +440,10 @@ export class Buildings {
     }
     for (let k = 0; k < ring.length; k += 2) if (hs[pointIndex(ring[k], ring[k + 1])] < BUILDING_RULES.minHeightCm) return fail('water', cells);
     if (lo < BUILDING_RULES.minHeightCm) return fail('water', cells);
+    // Step 65: not in a hill lake or on its wet shore.
+    const lake = this.terrain.lakes.level[face];
+    for (let k = 0; k < pts.length; k += 2) if (lake[pointIndex(pts[k], pts[k + 1])]) return fail('water', cells);
+    for (let k = 0; k < ring.length; k += 2) if (lake[pointIndex(ring[k], ring[k + 1])]) return fail('water', cells);
     if (hi - lo > BUILDING_RULES.maxRangeCm) return fail('steep', cells);
     const level = median(fh);
     for (const h of fh) if (Math.abs(h - level) > BUILDING_RULES.maxLevelChangeCm) return fail('level', cells);

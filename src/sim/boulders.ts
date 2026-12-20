@@ -2,9 +2,9 @@ import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type Vec3i } from './cube';
 import { hash3 } from './noise';
 import { FX, forestMaskFx, noiseAt, smoothFx, VILLAGE_CLEAR_M } from './forest';
-import { classifyWater, LAND } from './water';
+import { LAND, OCEAN } from './water';
 import type { Terrain } from './terrain';
-import type { TreeList } from './trees';
+import { OLD_GIANT, type TreeList } from './trees';
 
 /**
  * Big boulders: they will block walking, so where each one lies is part of the game rules. Made here,
@@ -54,11 +54,72 @@ export interface BoulderList {
   readonly pos: Int32Array;
   /** Ground height there, cm. */
   readonly groundCm: Int32Array;
-  /** Where it was placed: 0 meadow, 1 high ground, 2 cliff top, 3 cliff foot, 4 forest. */
+  /** Where it was placed: 0 meadow, 1 high ground, 2 cliff top, 3 cliff foot, 4 forest; step 64: 5 tor, 6 erratic. */
   readonly kind: Uint8Array;
+  /** Step 64: how far above the ground its base sits (cm): the upper slabs of a tor rest on the ones below. */
+  readonly liftCm: Uint16Array;
 }
 
-export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest'] as const;
+export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch', 'old giant', 'needle'] as const;
+export const KIND_TOR = 5;
+export const KIND_ERRATIC = 6;
+export const KIND_HOODOO = 7;
+/** Step 64h: a Sky Arch's two feet (the pair lies together in the list, A then B; liftCm on A is the arch's height). */
+export const KIND_ARCH = 8;
+/** Step 64h: the Old Giant's roots (an obstacle at the tree, src/sim/trees.ts OLD_GIANT; not drawn as a rock). */
+export const KIND_OLD_GIANT = 9;
+/** Step 64j: a Needle Stack pillar standing in the sea (liftCm = its height above the sea; drawn by needleStacks.ts). */
+export const KIND_NEEDLE = 10;
+
+/**
+ * Step 64, natural landmarks (Elliott approved the plan 2026-12-19): rock tors and erratics, made from boulders.
+ *  - A tor: a stack of big, flat, weathered slabs on high ground: a plinth of 2-3 side by side and a column of
+ *    2-3 smaller ones on top (step 64c), about 4-6 m tall, a lookout and a wall.
+ *  - An erratic: one lone, mossy, house-sized boulder in open meadow, left by old ice.
+ * Both block walking like any boulder. Far from villages, spaced apart, never on a trunk.
+ */
+export const LANDMARK_ROCKS = {
+  /** How many of each on the 1v1 planet (more on bigger planets, by area). */
+  tors: 6,
+  erratics: 7,
+  /** Tors: on ground at least this high (cm); erratics between these heights. */
+  torMinCm: 1500,
+  erraticCm: [250, 1800] as readonly [number, number],
+  /** Not nearer a village than this (m); at least this far from another tor or erratic (m). */
+  villageM: 75,
+  spacingM: 55,
+  /** Clear of trunks within this (m) of the middle. */
+  treeClearM: 7,
+  /** Sizes (cm across). */
+  torBaseCm: [420, 620] as readonly [number, number],
+  torUpperCm: [320, 460] as readonly [number, number],
+  erraticCm2: [560, 860] as readonly [number, number],
+  /** Step 64d, hoodoos: groups of thin rock spires with a flat capstone, on dry mid-height ground. */
+  hoodooGroups: 3,
+  hoodooCm: [500, 1500] as readonly [number, number],
+  /** Spire thickness (cm across; drawn 2.2-3.2 times as tall) and spires per group. */
+  hoodooDiamCm: [150, 230] as readonly [number, number],
+  hoodooPer: [4, 6] as readonly [number, number],
+  /** Step 64h, the Sky Arch (a large landmark): one per 1v1 planet, a stone arch over open ground, its feet this far
+   * apart (grid cells either side of the middle), this tall (cm), each foot this thick (cm); far from villages (m). */
+  arches: 1,
+  archHalfCells: 5,
+  archHeightCm: [2500, 3500] as readonly [number, number],
+  archFootCm: 900,
+  archVillageM: 100,
+  /** Step 64j, the Needle Stacks (a large landmark): one row per 1v1 planet of needlePer tall rock pillars standing in
+   * the sea off a coast, needleStepCells apart along a grid line, in water this deep (cm), no land within
+   * needleLandCells of any pillar but land within needleCoastCells of the row's middle; each this thick (cm) and
+   * this tall above the sea (cm). Canoes can't pass them (src/sim/vessels.ts). */
+  needleRows: 1,
+  needlePer: [5, 7] as readonly [number, number],
+  needleStepCells: 3,
+  needleDepthCm: [-2400, -200] as readonly [number, number],
+  needleLandCells: 2,
+  needleCoastCells: 9,
+  needleDiamCm: [380, 860] as readonly [number, number],
+  needleTallCm: [700, 3400] as readonly [number, number],
+} as const;
 
 const UNITS_PER_M = SPHERE_UNITS / PLANET_RADIUS_M;
 const units = (metres: number): number => Math.round(metres * UNITS_PER_M);
@@ -78,7 +139,7 @@ function bilerp3(a: Vec3i, b: Vec3i, c: Vec3i, d: Vec3i, u: number, v: number): 
 /** Places the planet's boulders from the seed (after the trees). */
 export function placeBoulders(terrain: Terrain, trees: TreeList, seed: number): BoulderList {
   const villages = terrain.villages.map((p) => spherifyInt(cubePos(p.face, p.i, p.j)));
-  const water = classifyWater(terrain.heights);
+  const water = terrain.waterMap();
   const clear = units(BOULDER_RULES.villageClearM);
   const N = GRID_N;
   const toU = (cm: number): number => Math.floor((cm * SPHERE_UNITS) / (PLANET_RADIUS_M * 100));
@@ -122,7 +183,7 @@ export function placeBoulders(terrain: Terrain, trees: TreeList, seed: number): 
 
   const out = {
     face: [] as number[], i: [] as number[], j: [] as number[], u: [] as number[], v: [] as number[], variant: [] as number[],
-    diam: [] as number[], yaw: [] as number[], sink: [] as number[], pos: [] as number[], g: [] as number[], kind: [] as number[],
+    diam: [] as number[], yaw: [] as number[], sink: [] as number[], pos: [] as number[], g: [] as number[], kind: [] as number[], lift: [] as number[],
   };
 
   for (let f = 0; f < 6; f++) {
@@ -238,6 +299,7 @@ export function placeBoulders(terrain: Terrain, trees: TreeList, seed: number): 
           out.pos.push(s[0], s[1], s[2]);
           out.g.push(hCm);
           out.kind.push(kind);
+          out.lift.push(0);
           const kk = key(s[0], s[1], s[2]);
           const l = rockB.get(kk);
           if (l) l.push(idx);
@@ -246,6 +308,7 @@ export function placeBoulders(terrain: Terrain, trees: TreeList, seed: number): 
       }
     }
   }
+  addLandmarkRocks(terrain, trees, seed, villages, water.kind, cliff, cellU, out, treeB, key, BUCKET);
   return {
     count: out.face.length,
     face: Uint8Array.from(out.face),
@@ -260,7 +323,258 @@ export function placeBoulders(terrain: Terrain, trees: TreeList, seed: number): 
     pos: Int32Array.from(out.pos),
     groundCm: Int32Array.from(out.g),
     kind: Uint8Array.from(out.kind),
+    liftCm: Uint16Array.from(out.lift),
   };
+}
+
+type RockOut = {
+  face: number[]; i: number[]; j: number[]; u: number[]; v: number[]; variant: number[];
+  diam: number[]; yaw: number[]; sink: number[]; pos: number[]; g: number[]; kind: number[]; lift: number[];
+};
+
+/** Step 64: tors and erratics, added after the ordinary boulders (so those stay exactly as they were). */
+function addLandmarkRocks(
+  terrain: Terrain, trees: TreeList, seed: number, villages: Vec3i[], water: Uint8Array[], cliff: Uint8Array[], cellU: Int32Array,
+  out: RockOut, treeB: Map<number, number[]>, key: (x: number, y: number, z: number) => number, BUCKET: number,
+): void {
+  const L = LANDMARK_ROCKS;
+  const N = GRID_N;
+  const SALT2 = 0x70e5;
+  // Bigger planets get more, by area (radius squared, 200 m = 1).
+  const scale = Math.max(1, Math.floor((PLANET_RADIUS_M * PLANET_RADIUS_M * 4) / (200 * 200)));
+  const want = [Math.floor((L.tors * scale) / 4), Math.floor((L.erratics * scale) / 4)];
+  const vClear = units(L.villageM);
+  const spacing = units(L.spacingM);
+  const tClear = units(L.treeClearM);
+  // Candidates: cell corners on gentle dry land, no cliff cell within 2 cells, with a seeded score.
+  const cand: { f: number; i: number; j: number; s: Vec3i; h: number; score: number }[] = [];
+  for (let f = 0; f < 6; f++) {
+    const hs = terrain.heights[f];
+    for (let j = 2; j < N - 2; j++)
+      for (let i = 2; i < N - 2; i++) {
+        const h = hs[pointIndex(i, j)];
+        if (h < L.erraticCm[0] || water[f][pointIndex(i, j)] !== LAND) continue;
+        let steep = false;
+        for (let b = j - 2; b <= j + 1 && !steep; b++) for (let a = i - 2; a <= i + 1; a++) if (cliff[f][b * N + a]) { steep = true; break; }
+        if (steep) continue;
+        // Gentle: no corner of the 2-cell square more than 1.2 m off (about 11 degrees).
+        let lo = h, hi = h;
+        for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) { const q = hs[pointIndex(a, b)]; lo = Math.min(lo, q); hi = Math.max(hi, q); }
+        if (hi - lo > 120) continue;
+        const s = spherifyInt(cubePos(f, i, j));
+        let near = false;
+        for (const vc of villages) { const dx = s[0] - vc[0], dy = s[1] - vc[1], dz = s[2] - vc[2]; if (dx * dx + dy * dy + dz * dz < vClear * vClear) near = true; }
+        if (near) continue;
+        cand.push({ f, i, j, s, h, score: hash3(i, j, f, seed ^ SALT2) });
+      }
+  }
+  cand.sort((a, b) => a.score - b.score || a.f - b.f || a.j - b.j || a.i - b.i);
+  const placed: Vec3i[] = [];
+  const counts = [0, 0];
+  const trunkNear = (s: Vec3i, r: number): boolean => {
+    const R = Math.ceil(r / BUCKET);
+    const bx = Math.floor(s[0] / BUCKET), by = Math.floor(s[1] / BUCKET), bz = Math.floor(s[2] / BUCKET);
+    for (let dx = -R; dx <= R; dx++)
+      for (let dy = -R; dy <= R; dy++)
+        for (let dz = -R; dz <= R; dz++)
+          for (const t of treeB.get(key((bx + dx) * BUCKET, (by + dy) * BUCKET, (bz + dz) * BUCKET)) ?? []) {
+            const ex = trees.pos[t * 3] - s[0], ey = trees.pos[t * 3 + 1] - s[1], ez = trees.pos[t * 3 + 2] - s[2];
+            if (ex * ex + ey * ey + ez * ez < r * r) return true;
+          }
+    return false;
+  };
+  // A boulder at sphere position s (rough: snapped to the candidate's cell, offset by (oi, oj) cells in 1/256ths).
+  const push = (c: (typeof cand)[number], ou: number, ov: number, diam: number, kind: number, lift: number, salt: number, yaw = -1): void => {
+    const hs = terrain.heights[c.f];
+    // ou, ov: offset from the corner in 1/256 cells, -512..512 (two cells either way).
+    const ci = c.i + Math.floor(ou / 256), cj = c.j + Math.floor(ov / 256);
+    const u = ((ou % 256) + 256) % 256, v = ((ov % 256) + 256) % 256;
+    const P = (a: number, b: number): Vec3i => spherifyInt(cubePos(c.f, a, b));
+    const s = bilerp3(P(ci, cj), P(ci + 1, cj), P(ci, cj + 1), P(ci + 1, cj + 1), u, v);
+    const h00 = hs[pointIndex(ci, cj)], h10 = hs[pointIndex(ci + 1, cj)], h01 = hs[pointIndex(ci, cj + 1)], h11 = hs[pointIndex(ci + 1, cj + 1)];
+    const hCm = Math.floor(((h00 * (256 - u) + h10 * u) * (256 - v) + (h01 * (256 - u) + h11 * u) * v) / 65536);
+    const hh = hash3(ci, cj, salt, seed ^ SALT2);
+    out.face.push(c.f); out.i.push(ci); out.j.push(cj); out.u.push(u); out.v.push(v);
+    // Tor slabs use only the angular shapes (odd variants: faceted or split), so the stack reads as blocky layers.
+    const vr = Math.floor((((hh >>> 4) & 0xfff) * BOULDER_VARIANTS) / 4096);
+    out.variant.push(kind === KIND_TOR || kind === KIND_HOODOO ? (vr | 1) % BOULDER_VARIANTS : vr);
+    out.diam.push(diam);
+    out.yaw.push(yaw >= 0 ? yaw & 255 : (hh >>> 20) & 255);
+    out.sink.push(lift ? 0 : Math.floor((diam * (kind === KIND_ERRATIC ? 22 : 10)) / 100));
+    out.pos.push(s[0], s[1], s[2]);
+    out.g.push(hCm);
+    out.kind.push(kind);
+    out.lift.push(lift);
+  };
+  const size = (r: readonly [number, number], hh: number): number => r[0] + Math.floor(((hh & 1023) * (r[1] - r[0])) / 1023);
+  for (const c of cand) {
+    const t = c.h >= L.torMinCm && counts[0] < want[0] ? 0 : c.h <= L.erraticCm[1] && counts[1] < want[1] ? 1 : -1;
+    if (t < 0) continue;
+    if (placed.some((p) => { const dx = p[0] - c.s[0], dy = p[1] - c.s[1], dz = p[2] - c.s[2]; return dx * dx + dy * dy + dz * dz < spacing * spacing; })) continue;
+    if (trunkNear(c.s, tClear)) continue;
+    placed.push(c.s);
+    counts[t]++;
+    const hh = c.score;
+    if (t === 1) {
+      push(c, 128, 128, size(L.erraticCm2, hh), KIND_ERRATIC, 0, 1);
+      continue;
+    }
+    // A tor (step 64c, after Elliott's review: tidier, nothing floating): a plinth of 2-3 broad slabs side by side
+    // along one line, then a column of 2-3 flat slabs stacked on top, each smaller and nudged a little off centre.
+    // All slabs share one grain (yaw within a few steps), so the tor reads as weathered layers of one outcrop.
+    // liftCm is the layer's rough height; the renderer seats each slab exactly on the ones below.
+    const D: [number, number][] = [[256, 0], [181, 181], [0, 256], [-181, 181]];
+    const axis = D[(hh >>> 9) & 3];
+    const grain = (hh >>> 20) & 255;
+    const nBase = 2 + (hh & 1);
+    const base = size(L.torBaseCm, hh >>> 3);
+    for (let k = 0; k < nBase; k++) {
+      // Offsets along the axis: 2 slabs at -0.55/+0.55 cells, 3 at -0.9/0/+0.9 (about 1.7-2.7 m apart).
+      const t2 = nBase === 2 ? (k ? 140 : -140) : (k - 1) * 230;
+      push(c, 128 + Math.floor((axis[0] * t2) / 256), 128 + Math.floor((axis[1] * t2) / 256), base - k * 30, KIND_TOR, 0, 10 + k, grain + ((k * 5) & 7) - 3);
+    }
+    const nUp = 2 + ((hh >>> 1) & 1);
+    let d = size(L.torUpperCm, hh >>> 13);
+    let lift = Math.floor((base * 32) / 100); // the plinth's rough thickness (flattened slabs)
+    for (let k = 0; k < nUp; k++) {
+      const nudge = (((hash3(k, c.i, c.j, seed ^ SALT2) >>> 3) & 63) - 32); // -32..31 / 256 cells (about +-0.4 m)
+      push(c, 128 + nudge, 128 - Math.floor(nudge / 2), d, KIND_TOR, lift, 20 + k, grain + ((k * 3) & 7) - 4);
+      lift += Math.floor((d * 30) / 100);
+      d = Math.floor((d * 78) / 100);
+    }
+    void cellU;
+  }
+  // Step 64d: hoodoo groups, in a pass of their own after the tors and erratics (which stay exactly as before).
+  const SALT3 = 0x4d0d;
+  const hcand = cand.filter((c) => c.h >= L.hoodooCm[0] && c.h <= L.hoodooCm[1]).map((c) => ({ c, score: hash3(c.i, c.j, c.f, seed ^ SALT3) }));
+  hcand.sort((a, b) => a.score - b.score || a.c.f - b.c.f || a.c.j - b.c.j || a.c.i - b.c.i);
+  const wantH = Math.floor((L.hoodooGroups * scale) / 4);
+  let groups = 0;
+  for (const { c, score: hh } of hcand) {
+    if (groups >= wantH) break;
+    if (placed.some((p) => { const dx = p[0] - c.s[0], dy = p[1] - c.s[1], dz = p[2] - c.s[2]; return dx * dx + dy * dy + dz * dz < spacing * spacing; })) continue;
+    if (trunkNear(c.s, tClear)) continue;
+    placed.push(c.s);
+    groups++;
+    // Spires on a loose arc round the corner, about 1.5-3.5 m apart: offsets in 1/256 cells (one cell is about 3 m).
+    const D: [number, number][] = [[0, 0], [150, 60], [-140, 90], [60, -160], [-90, -150], [200, -60]];
+    const n = L.hoodooPer[0] + (hh % (L.hoodooPer[1] - L.hoodooPer[0] + 1));
+    for (let k = 0; k < n; k++) {
+      const hk = hash3(k, c.i, c.j, seed ^ SALT3);
+      const d = size(L.hoodooDiamCm, hk >>> 5);
+      const [a, b] = D[k];
+      push(c, 128 + a + ((hk >>> 16) & 31) - 16, 128 + b + ((hk >>> 22) & 31) - 16, d, KIND_HOODOO, 0, 40 + k);
+      // Its capstone: a flat, wider slab the renderer seats on the spire's top (liftCm: the spire's rough height).
+      push(c, 128 + a + ((hk >>> 16) & 31) - 16, 128 + b + ((hk >>> 22) & 31) - 16, Math.floor((d * 135) / 100), KIND_HOODOO, Math.floor((d * 260) / 100), 50 + k);
+    }
+  }
+  // Step 64h: the Sky Arch, in a pass of its own after the others. Its two feet stand on gentle dry land about 30 m
+  // apart along a grid line, at about the same height, with dry land all the way between; the span is walked under.
+  const SALT4 = 0x5a1c;
+  const acand = cand.map((c) => ({ c, score: hash3(c.i, c.j, c.f, seed ^ SALT4) }));
+  acand.sort((a, b) => a.score - b.score || a.c.f - b.c.f || a.c.j - b.c.j || a.c.i - b.c.i);
+  const wantA = Math.floor((L.arches * scale) / 4);
+  const H = L.archHalfCells;
+  let arches = 0;
+  // A second, looser try on a crowded or rugged planet (village 80 m, rougher feet) so every planet gets its arch.
+  for (const [villM, roughCm, stepCm] of [[L.archVillageM, 180, 400], [80, 320, 700]] as const) {
+    const aClear = units(villM);
+    const AX: [number, number][] = [[1, 0], [0, 1], [1, 1], [1, -1]];
+    for (const { c, score: hh } of acand) {
+      if (arches >= wantA) break;
+      if (c.i < H + 3 || c.j < H + 3 || c.i > N - H - 4 || c.j > N - H - 4) continue;
+      if (villages.some((v) => { const dx = v[0] - c.s[0], dy = v[1] - c.s[1], dz = v[2] - c.s[2]; return dx * dx + dy * dy + dz * dz < aClear * aClear; })) continue;
+      if (placed.some((p) => { const dx = p[0] - c.s[0], dy = p[1] - c.s[1], dz = p[2] - c.s[2]; return dx * dx + dy * dy + dz * dz < spacing * spacing; })) continue;
+      const hs = terrain.heights[c.f];
+      const ax = AX[hh & 3];
+      // Diagonals: 4 cells (about 17 m) each way instead of 5.
+      const n = ax[0] && ax[1] ? H - 1 : H;
+      let ok = true;
+      for (let t = -n; t <= n && ok; t++) {
+        const i = c.i + ax[0] * t, j = c.j + ax[1] * t;
+        if (water[c.f][pointIndex(i, j)] !== LAND || hs[pointIndex(i, j)] < 150) ok = false;
+      }
+      if (!ok) continue;
+      const foot = (t: number): { i: number; j: number; h: number; gentle: boolean } => {
+        const i = c.i + ax[0] * t, j = c.j + ax[1] * t;
+        const h = hs[pointIndex(i, j)];
+        let lo = h, hi = h;
+        for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) { const q = hs[pointIndex(a, b)]; lo = Math.min(lo, q); hi = Math.max(hi, q); }
+        let steep = false;
+        for (let b = j - 2; b <= j + 1 && !steep; b++) for (let a = i - 2; a <= i + 1; a++) if (cliff[c.f][b * N + a]) { steep = true; break; }
+        return { i, j, h, gentle: hi - lo <= roughCm && !steep };
+      };
+      const fa = foot(-n), fb = foot(n);
+      if (!fa.gentle || !fb.gentle || Math.abs(fa.h - fb.h) > stepCm) continue;
+      const sA = spherifyInt(cubePos(c.f, fa.i, fa.j)), sB = spherifyInt(cubePos(c.f, fb.i, fb.j));
+      if (trunkNear(sA, units(6)) || trunkNear(sB, units(6))) continue;
+      placed.push(c.s);
+      arches++;
+      const tall = size(L.archHeightCm, hh >>> 4);
+      // Offsets from the candidate corner in 1/256 cells: the feet sit on grid points (the middle of cell corners).
+      push(c, 256 * ax[0] * -n, 256 * ax[1] * -n, L.archFootCm, KIND_ARCH, tall, 60, (hh >>> 16) & 255);
+      push(c, 256 * ax[0] * n, 256 * ax[1] * n, L.archFootCm, KIND_ARCH, tall, 61, (hh >>> 16) & 255);
+    }
+  }
+  // Step 64h: the Old Giant's roots, last of all (every other rock stays as it was).
+  const og = trees.old;
+  if (og >= 0) push({ f: trees.face[og], i: trees.i[og], j: trees.j[og], s: [0, 0, 0], h: 0, score: 0 }, trees.u[og], trees.v[og], OLD_GIANT.blockDiamCm, KIND_OLD_GIANT, 0, 70);
+
+  // Step 64j: the Needle Stacks, after everything else (every other rock stays as it was).
+  const SALT5 = 0x5eed1e;
+  const rows = Math.floor((L.needleRows * scale) / 4) || L.needleRows;
+  const nc: { f: number; i: number; j: number; s: Vec3i; h: number; score: number }[] = [];
+  for (let f = 0; f < 6; f++) {
+    const hs = terrain.heights[f];
+    for (let j = 4; j < N - 4; j++)
+      for (let i = 4; i < N - 4; i++) {
+        const h = hs[pointIndex(i, j)];
+        if (h < L.needleDepthCm[0] || h > L.needleDepthCm[1] || water[f][pointIndex(i, j)] !== OCEAN) continue;
+        nc.push({ f, i, j, s: spherifyInt(cubePos(f, i, j)), h, score: hash3(i, j, f, seed ^ SALT5) });
+      }
+  }
+  nc.sort((a, b) => a.score - b.score || a.f - b.f || a.j - b.j || a.i - b.i);
+  const AX: [number, number][] = [[1, 0], [0, 1], [1, 1], [1, -1]];
+  let made = 0;
+  for (const c of nc) {
+    if (made >= rows) break;
+    if (villages.some((v) => (v[0] - c.s[0]) ** 2 + (v[1] - c.s[1]) ** 2 + (v[2] - c.s[2]) ** 2 < units(60) ** 2)) continue;
+    const hs = terrain.heights[c.f], wk = water[c.f];
+    // Off a coast: land within needleCoastCells of the middle.
+    let coast = false;
+    const C = L.needleCoastCells;
+    for (let b = Math.max(0, c.j - C); b <= Math.min(N, c.j + C) && !coast; b++)
+      for (let a = Math.max(0, c.i - C); a <= Math.min(N, c.i + C); a++) if (hs[pointIndex(a, b)] > 0) { coast = true; break; }
+    if (!coast) continue;
+    const per = L.needlePer[0] + ((c.score >>> 8) % (L.needlePer[1] - L.needlePer[0] + 1));
+    const half = Math.floor(per / 2), st = L.needleStepCells, Ld = L.needleLandCells;
+    for (let x = 0; x < 4; x++) {
+      const [ai, aj] = AX[(x + (c.score >>> 4)) & 3];
+      let ok = true;
+      for (let n = -half; n < per - half && ok; n++) {
+        const pi = c.i + ai * n * st, pj = c.j + aj * n * st;
+        if (pi < Ld || pj < Ld || pi > N - Ld || pj > N - Ld) { ok = false; break; }
+        const h = hs[pointIndex(pi, pj)];
+        if (h < L.needleDepthCm[0] || h > L.needleDepthCm[1] || wk[pointIndex(pi, pj)] !== OCEAN) { ok = false; break; }
+        for (let b = pj - Ld; b <= pj + Ld && ok; b++) for (let a = pi - Ld; a <= pi + Ld; a++) if (hs[pointIndex(a, b)] > -100) { ok = false; break; }
+      }
+      if (!ok) continue;
+      for (let n = -half; n < per - half; n++) {
+        const hh = hash3(c.i + n, c.j - n, 77, seed ^ SALT5);
+        // Off the line a little, each its own thickness and height (the middle ones tallest).
+        // Off the line by up to a cell (an uneven row), each its own thickness and height: mostly tall, a few low
+        // stumps where a pillar has fallen, the middle ones tallest.
+        const ou = 256 * ai * n * st + (((hh >>> 3) & 511) - 256), ov = 256 * aj * n * st + (((hh >>> 12) & 511) - 256);
+        const mid = Math.floor((40 * (half + 1 - Math.abs(n))) / (half + 1));
+        const stump = (hh >>> 21) % 5 === 0;
+        const share = stump ? (hh >>> 24) % 18 : 45 + mid + ((hh >>> 17) % 45);
+        const tall = L.needleTallCm[0] + Math.floor(((L.needleTallCm[1] - L.needleTallCm[0]) * share) / 130);
+        push(c, ou, ov, size(L.needleDiamCm, (hh >>> 7) ^ (hh >>> 19)), KIND_NEEDLE, tall, 80 + n);
+      }
+      made++;
+      break;
+    }
+  }
 }
 
 /** FNV-1a over the boulder list (for the world checksum). */
@@ -272,6 +586,7 @@ export function boulderChecksum(b: BoulderList): number {
   mix(b.count);
   for (let k = 0; k < b.count; k++) {
     mix(b.face[k]); mix(b.i[k]); mix(b.j[k]); mix(b.u[k]); mix(b.v[k]); mix(b.variant[k]); mix(b.diamCm[k]); mix(b.yaw[k]); mix(b.sinkCm[k]);
+    if (b.liftCm[k]) mix(b.liftCm[k]);
   }
   return h >>> 0;
 }

@@ -144,8 +144,14 @@ export class Vessels {
   /**
    * blocked: points people can't stand on (building footprints; from the paths). A canoe's boarding point and a
    * mooring's shore must be clear of them, or no one could walk there (a canoe at a Dock's pier end).
+   * reef (step 64j): points by the Needle Stacks' pillars, where no canoe can go (1).
    */
-  constructor(private readonly graph: VesselGraph, private readonly heightAt: (pt: number) => number, private readonly blocked: (pt: number) => boolean = () => false) {
+  constructor(
+    private readonly graph: VesselGraph,
+    private readonly heightAt: (pt: number) => number,
+    private readonly blocked: (pt: number) => boolean = () => false,
+    private readonly reef: Uint8Array | null = null,
+  ) {
     this.seen = new Int32Array(graph.count);
   }
 
@@ -156,7 +162,7 @@ export class Vessels {
 
   /** Deep enough to float a canoe. */
   floats(pt: number): boolean {
-    return this.heightAt(pt) < -VESSEL.floatCm;
+    return this.heightAt(pt) < -VESSEL.floatCm && !this.reef?.[pt];
   }
 
   /** Ground a person can stand or wade on (not deep water). */
