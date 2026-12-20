@@ -4,6 +4,38 @@ Newest entry at the top.
 
 ---
 
+## Step 64h: the Old Giant (2026-12-20)
+
+The second large landmark (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5): "one enormous ancient tree ~40 m tall in a clearing; can't be felled; drops a large log about every 2 minutes".
+
+**Rules.**
+- src/sim/trees.ts OLD_GIANT, addOldGiant (after markGiants): one big planted pine on the 1v1 planet, at least 100 m from every village (80 m on a second try), 40 m from fallen giants and driftwood, on gentle dry ground 3-35 m up. Every other tree within 16 m is cleared (the list keeps its order otherwise); TreeList.old holds its index (in the tree checksum).
+- src/sim/wood.ts: it never has work (no chopping), and land spells and lava don't uproot it. Every 1200 ticks (2 minutes) it drops a loose log 3.3 m from its trunk, a different side each time, up to 3 lying there at once; each counts as cut (wood is conserved).
+- Its roots block walking and building: a boulder-kind obstacle at the tree (src/sim/boulders.ts KIND_OLD_GIANT, 4.5 m, blocks about 1.9 m; buildings block 2 cells round it), placed last so every other rock is unchanged; not drawn as a rock.
+- A Chop order on it (it can now be picked) sends the Kin to the logs it dropped; with none there they work the nearest trees (units.ts groundNear, shared with afterPile).
+
+**Drawing.** The tree batches draw it 2.4 times an old pine's size and 1.6 times wider again. src/render/oldGiant.ts (OldGiantView, one static mesh) adds a massive furrowed trunk (3.4 m across at the foot, twisting, with burls) up to where the crown starts, and 8-10 thick roots running from 2.6 m up the trunk down and out 4.5-7 m into the soil. Bark in the tree's own frame: grey-brown furrows low down, warming to the pine's orange near the crown, moss at the foot. Two earlier cloud shots read as just a tall thin pine (then a dark zebra-striped column), which led to the trunk and the bark frame.
+
+**Tests.** test/oldGiant64h.test.ts (seeds 1-5): one Old Giant, a full-size pine, far from villages, nothing within its clearing, one roots obstacle, can't be felled or uprooted, drops up to 3 logs on its beat near its trunk, and one more once one is taken. rival15a moved to map 6 (the clearing flipped map 4; maps 1 and 5-9 pass in both seats). match15b and match16b unchanged and passing.
+- Suite: 96 files, 559 tests pass (huts9b and lodges10a now leave the Old Giant's dropped logs out of their "no log left lying" check). The timing tests tick10a/10b/12a are left to CI as before.
+
+**Next.** Blowhole rocks replace the driftwood (Elliott, 2026-12-19 23:56), then the Needle Stacks.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 30 |
+| Tests | 15 |
+| Shots/perf | 55 |
+| Fixing | 20 |
+| Total | 135 |
+
+Wasted time: three look passes on the cloud software GPU (about 12 minutes a shot), and a worker restart mid-shot.
+
+---
+
 ## Step 64g: driftwood looks like driftwood, and the Sky Arch (2026-12-19)
 
 **Driftwood.** After the step 64f fix the driftwood drew lying down but still as a small leafy birch, and then half under the sand.

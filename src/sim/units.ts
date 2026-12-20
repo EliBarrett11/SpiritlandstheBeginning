@@ -3589,6 +3589,12 @@ export class Units {
         this.pileTrip(u);
         continue;
       }
+      // Step 64h: a Chop order on the Old Giant gathers the logs it dropped first (it can't be felled).
+      if (t0 === W.trees.old) {
+        u.tree = t0;
+        if (this.groundNear(u, c0)) continue;
+        u.tree = -1;
+      }
       while (k < trees.length && !W.room(trees[k])) k++;
       if (k >= trees.length || !this.goTree(u, trees[k], false)) {
         this.orderDone(u);
@@ -3737,21 +3743,25 @@ export class Units {
     const t = u.tree;
     if (t < 0) return this.orderDone(u);
     const near = unitsFromCm(ECONOMY.nextTreeCm);
-    const c = W.pos(t);
-    let gl = null;
-    for (const g of W.ground) if (!g.claim && dist2(g.p, c) <= near * near && (!gl || g.id < gl.id)) gl = g;
-    if (gl) {
-      gl.claim = u.id;
-      u.groundId = gl.id;
-      u.job = JOB_GROUND;
-      u.act = DO_NONE;
-      u.running = true;
-      this.setTarget(u, gl.p);
-      this.seek(u, gl.p);
-      return;
-    }
+    if (this.groundNear(u, W.pos(t))) return;
     const n = W.room(t, u.id) ? t : W.nearestWithRoom(t, near, u.id);
     if (n < 0 || !this.goTree(u, n)) this.orderDone(u);
+  }
+
+  /** A dropped log near c (within nextTreeCm, unclaimed, lowest id): the Kin sets out to pick it up. False if none. */
+  private groundNear(u: Unit, c: readonly number[]): boolean {
+    const near = unitsFromCm(ECONOMY.nextTreeCm);
+    let gl = null;
+    for (const g of this.woods.ground) if (!g.claim && dist2(g.p, c) <= near * near && (!gl || g.id < gl.id)) gl = g;
+    if (!gl) return false;
+    gl.claim = u.id;
+    u.groundId = gl.id;
+    u.job = JOB_GROUND;
+    u.act = DO_NONE;
+    u.running = true;
+    this.setTarget(u, gl.p);
+    this.seek(u, gl.p);
+    return true;
   }
 
   /** A Chop order's walk ended: start cutting, put the log on the woodpile, or pick up a ground log. */

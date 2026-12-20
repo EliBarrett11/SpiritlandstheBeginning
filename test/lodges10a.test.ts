@@ -167,7 +167,8 @@ describe('Step 10a: lodge rules', () => {
     }
     expect(a.state).toBe(FINISHED);
     expect(w.buildings.byId(b.id)).toBeUndefined();
-    expect(w.woods.ground.length).toBe(0);
+    // Step 64h: the Old Giant's dropped logs lie by its roots until someone fetches them.
+    expect(w.woods.ground.filter((g) => !w.woods.oldDrops.includes(g.id)).length).toBe(0);
   });
 
   it('a recorded command list with lodges replayed gives the same checksums', () => {

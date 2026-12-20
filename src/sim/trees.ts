@@ -59,6 +59,9 @@ export interface TreeList {
   /** Step 64e: driftwood (natural landmark): 0 none, 1-8 a bleached trunk lying on a beach towards grid direction
    * (n - 1), as for giant. Added by addDriftwood after planting, at the end of the planted trees. */
   readonly drift: Uint8Array;
+  /** Step 64h: the Old Giant (large natural landmark): the index of the one ancient tree that can't be felled and
+   * drops a log now and then (OLD_GIANT), or -1. Set by addOldGiant. */
+  readonly old: number;
 }
 
 /** Spell book: spare tree places for Wildwood (the most young trees the spell can have grown over a match). */
@@ -223,6 +226,7 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
     wild: 0,
     giant: new Uint8Array(face.length),
     drift: new Uint8Array(face.length),
+    old: -1,
   };
 }
 
@@ -262,6 +266,7 @@ export function withSpares(t: TreeList, n: number): TreeList {
       g.set(t.drift);
       return g;
     })(),
+    old: t.old,
   };
 }
 
@@ -289,6 +294,7 @@ export function treeChecksum(t: TreeList): number {
     if (t.giant[k]) mix(t.giant[k]);
     if (t.drift[k]) mix(0x100 + t.drift[k]);
   }
+  if (t.old >= 0) mix(0x200 + t.old);
   return h >>> 0;
 }
 
@@ -473,6 +479,7 @@ export function addDriftwood(t: TreeList, terrain: Terrain, seed: number): TreeL
     wild: t.wild,
     giant: ext(t.giant, 1, (l) => new Uint8Array(l)),
     drift: ext(t.drift, 1, (l) => new Uint8Array(l)),
+    old: t.old,
   };
   picked.forEach((p, q) => {
     const k = t.count + q;
@@ -485,4 +492,109 @@ export function addDriftwood(t: TreeList, terrain: Terrain, seed: number): TreeL
     out.drift[k] = p.dir + 1;
   });
   return out;
+}
+
+/**
+ * Step 64h, natural landmarks: the Old Giant. One enormous ancient pine, about 40 m tall, alone in a clearing far
+ * from the villages. It can't be felled (no axe, no land spell, no lava brings it down) and blocks a wide circle
+ * round its roots (a boulder-kind obstacle, src/sim/boulders.ts KIND_OLD_GIANT); every dropTicks it drops a log by
+ * its roots (up to maxLoose lying there at once) for Kin to collect (a Chop order on it gathers them).
+ */
+export const OLD_GIANT = {
+  /** How many on the 1v1 planet (more on bigger planets, by area). */
+  count: 1,
+  /** Drawn this many times an ordinary pine of its size (per mille): an old pine is about 17 m, this about 40. */
+  scalePm: 2400,
+  /** Drawn this much wider again (per mille): an ancient tree's trunk and crown spread (render only). */
+  widePm: 1600,
+  /** Not nearer a village than this (m); a looser second try (m) on a crowded planet. */
+  villageM: [100, 80] as readonly [number, number],
+  /** Its clearing: no other tree within this (m); no fallen giant or driftwood within farM (m). */
+  clearM: 16,
+  farM: 40,
+  /** Ground: this high (cm), and within this of its height over the points two cells round it (cm). */
+  groundCm: [300, 3500] as readonly [number, number],
+  roughCm: 260,
+  /** A log every dropTicks (2 minutes), up to maxLoose lying by its roots at once, dropCm from its trunk. */
+  dropTicks: 1200,
+  maxLoose: 3,
+  dropCm: 330,
+  /** Its roots block walking in a circle this wide (cm, a boulder's diameter: it blocks 42% of it, ~1.9 m). */
+  blockDiamCm: 450,
+} as const;
+
+/** Returns the list with the Old Giant chosen among the planted pines and its clearing cut (call after markGiants). */
+export function addOldGiant(t: TreeList, terrain: Terrain, seed: number): TreeList {
+  const O = OLD_GIANT;
+  const villages = terrain.villages.map((p) => spherifyInt(cubePos(p.face, p.i, p.j)));
+  const n = t.count - t.wild;
+  const at = (k: number): [number, number, number] => [t.pos[k * 3], t.pos[k * 3 + 1], t.pos[k * 3 + 2]];
+  const dd = (a: readonly number[], b: readonly number[]): number => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+  const marked: number[] = [];
+  for (let k = 0; k < n; k++) if (t.giant[k] || t.drift[k]) marked.push(k);
+  const cand: { k: number; score: number }[] = [];
+  for (let k = 0; k < n; k++) {
+    if (t.species[k] !== PINE || t.size[k] < 150 || t.giant[k] || t.drift[k]) continue;
+    const h = t.groundCm[k];
+    if (h < O.groundCm[0] || h > O.groundCm[1]) continue;
+    cand.push({ k, score: hash3(k, t.size[k], 11, seed ^ 0x01d6) });
+  }
+  cand.sort((a, b) => a.score - b.score || a.k - b.k);
+  const far = units(O.farM);
+  let pick = -1;
+  for (const vm of O.villageM) {
+    const vClear = units(vm);
+    for (const { k } of cand) {
+      const p = at(k);
+      if (villages.some((v) => dd(v, p) < vClear * vClear)) continue;
+      if (marked.some((m) => dd(at(m), p) < far * far)) continue;
+      const hs = terrain.heights[t.face[k]];
+      const i = t.i[k], j = t.j[k];
+      if (i < 2 || j < 2 || i > GRID_N - 3 || j > GRID_N - 3) continue;
+      let ok = true;
+      for (let b = j - 2; b <= j + 3 && ok; b++)
+        for (let a = i - 2; a <= i + 3; a++) if (Math.abs(hs[pointIndex(a, b)] - t.groundCm[k]) > O.roughCm || hs[pointIndex(a, b)] <= 0) { ok = false; break; }
+      if (!ok) continue;
+      pick = k;
+      break;
+    }
+    if (pick >= 0) break;
+  }
+  if (pick < 0) return t;
+  // The clearing: every other tree within clearM goes (the list keeps its order otherwise).
+  const clear = units(O.clearM);
+  const pp = at(pick);
+  const keep: number[] = [];
+  for (let k = 0; k < t.count; k++) if (k === pick || k >= n || dd(at(k), pp) >= clear * clear) keep.push(k);
+  const take = <A extends Uint8Array | Uint16Array | Int32Array>(a: A, per: number, make: (len: number) => A): A => {
+    const b = make(keep.length * per);
+    keep.forEach((k, q) => {
+      for (let r = 0; r < per; r++) b[q * per + r] = a[k * per + r];
+    });
+    return b;
+  };
+  const species = take(t.species, 1, (l) => new Uint8Array(l));
+  const size = take(t.size, 1, (l) => new Uint8Array(l));
+  const old = keep.indexOf(pick);
+  size[old] = 255;
+  let pines = 0;
+  for (let q = 0; q < keep.length - t.wild; q++) if (species[q] === PINE) pines++;
+  return {
+    count: keep.length,
+    face: take(t.face, 1, (l) => new Uint8Array(l)),
+    i: take(t.i, 1, (l) => new Uint16Array(l)),
+    j: take(t.j, 1, (l) => new Uint16Array(l)),
+    u: take(t.u, 1, (l) => new Uint8Array(l)),
+    v: take(t.v, 1, (l) => new Uint8Array(l)),
+    species,
+    variant: take(t.variant, 1, (l) => new Uint8Array(l)),
+    size,
+    pos: take(t.pos, 3, (l) => new Int32Array(l)),
+    groundCm: take(t.groundCm, 1, (l) => new Int32Array(l)),
+    perSpecies: [pines, keep.length - t.wild - pines],
+    wild: t.wild,
+    giant: take(t.giant, 1, (l) => new Uint8Array(l)),
+    drift: take(t.drift, 1, (l) => new Uint8Array(l)),
+    old,
+  };
 }

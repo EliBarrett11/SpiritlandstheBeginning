@@ -13,7 +13,7 @@ import { isqrt, pointIndex } from './cube';
 import { ECONOMY } from './economy';
 import { PLANET_RADIUS_M } from './planetConstants';
 import { SPHERE_UNITS } from './cube';
-import { DRIFT, GIANT, type TreeList } from './trees';
+import { DRIFT, GIANT, OLD_GIANT, type TreeList } from './trees';
 import type { Graph } from './paths';
 
 export const T_FULL = 0;
@@ -175,7 +175,7 @@ export class Woods {
 
   /** Logs can still be cut from it (a full tree, or a fallen trunk with logs left). */
   hasWork(t: number): boolean {
-    return t >= 0 && t < this.count && (this.state[t] === T_FULL || (this.state[t] === T_FALLEN && this.logs[t] > 0));
+    return t >= 0 && t < this.count && t !== this.trees.old && (this.state[t] === T_FULL || (this.state[t] === T_FALLEN && this.logs[t] > 0));
   }
 
   choppers(t: number): number {
@@ -308,8 +308,35 @@ export class Woods {
     return scaleTo(v, mag);
   }
 
-  /** Each tick: stumps sprout, saplings grow into full trees. */
+  /** Step 64h: logs the Old Giant dropped that still lie on the ground (ids). */
+  readonly oldDrops: number[] = [];
+
+  /** Step 64h: every OLD_GIANT.dropTicks the Old Giant drops a log by its roots (up to maxLoose lying there). */
+  private oldGiantStep(tick: number): void {
+    const t = this.trees.old;
+    const O = OLD_GIANT;
+    if (t < 0 || tick <= 0 || tick % O.dropTicks !== 0) return;
+    let w = 0;
+    for (const id of this.oldDrops) if (this.ground.some((g) => g.id === id)) this.oldDrops[w++] = id;
+    this.oldDrops.length = w;
+    if (w >= O.maxLoose) return;
+    const c = this.pos(t);
+    // Round its trunk, a different side each time: 8 directions from a tangent frame at the trunk.
+    let e = scaleTo(tangent([0, R, 0], c), Q);
+    if (!len(e)) e = scaleTo(tangent([R, 0, 0], c), Q);
+    const l = leftOf(c, e);
+    const k = Math.floor(tick / O.dropTicks) * 3 + t;
+    const D: [number, number][] = [[1024, 0], [724, 724], [0, 1024], [-724, 724], [-1024, 0], [-724, -724], [0, -1024], [724, -724]];
+    const [a, b] = D[k & 7];
+    const dir = scaleTo([Math.trunc((e[0] * a + l[0] * b) / Q), Math.trunc((e[1] * a + l[1] * b) / Q), Math.trunc((e[2] * a + l[2] * b) / Q)], Q);
+    this.oldDrops.push(this.nextGround);
+    this.cutTotal++;
+    this.drop(along(c, dir, woodUnits(O.dropCm)), this.trees.species[t]);
+  }
+
+  /** Each tick: stumps sprout, saplings grow into full trees; the Old Giant drops a log now and then. */
   step(tick: number): void {
+    this.oldGiantStep(tick);
     let w = 0;
     for (let n = 0; n < this.active.length; n++) {
       const t = this.active[n];
@@ -415,7 +442,7 @@ export class Woods {
    * with no logs to cut; the caller removes it a few seconds later (remove()).
    */
   uproot(t: number, tick: number, from: readonly number[] | null, burn: boolean): void {
-    if (this.state[t] === T_GONE) return;
+    if (this.state[t] === T_GONE || t === this.trees.old) return;
     const c = this.pos(t);
     if (this.state[t] === T_FULL) {
       let f: V = from ? scaleTo(tangent([c[0] - from[0], c[1] - from[1], c[2] - from[2]], c), Q) : [0, 0, 0];

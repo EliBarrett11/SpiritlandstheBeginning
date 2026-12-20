@@ -1,6 +1,6 @@
 import { Rng } from './rng';
 import { generateTerrain, type Terrain } from './terrain';
-import { addDriftwood, markGiants, plantTrees, treeChecksum, withSpares, WILD_SPARES, type TreeList } from './trees';
+import { addDriftwood, addOldGiant, markGiants, plantTrees, treeChecksum, withSpares, WILD_SPARES, type TreeList } from './trees';
 import { boulderChecksum, placeBoulders, type BoulderList } from './boulders';
 import { placeBones, type BoneList } from './bones';
 import { Buildings, type BuildingCommand } from './buildings';
@@ -84,7 +84,8 @@ export class World {
     const planted = addDriftwood(plantTrees(this.terrain, this.seed), this.terrain, this.seed);
     // Step 64b: a few fallen giants (natural landmarks) among them.
     markGiants(planted, this.terrain, this.seed);
-    this.trees = withSpares(planted, WILD_SPARES);
+    // Step 64h: the Old Giant in its clearing.
+    this.trees = withSpares(addOldGiant(planted, this.terrain, this.seed), WILD_SPARES);
     this.boulders = placeBoulders(this.terrain, this.trees, this.seed);
     this.bones = placeBones(this.terrain, this.trees, this.boulders, this.seed);
     this.buildings = new Buildings(this.terrain, this.trees, this.boulders);

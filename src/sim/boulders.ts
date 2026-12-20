@@ -4,7 +4,7 @@ import { hash3 } from './noise';
 import { FX, forestMaskFx, noiseAt, smoothFx, VILLAGE_CLEAR_M } from './forest';
 import { classifyWater, LAND } from './water';
 import type { Terrain } from './terrain';
-import type { TreeList } from './trees';
+import { OLD_GIANT, type TreeList } from './trees';
 
 /**
  * Big boulders: they will block walking, so where each one lies is part of the game rules. Made here,
@@ -60,12 +60,14 @@ export interface BoulderList {
   readonly liftCm: Uint16Array;
 }
 
-export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch'] as const;
+export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch', 'old giant'] as const;
 export const KIND_TOR = 5;
 export const KIND_ERRATIC = 6;
 export const KIND_HOODOO = 7;
 /** Step 64h: a Sky Arch's two feet (the pair lies together in the list, A then B; liftCm on A is the arch's height). */
 export const KIND_ARCH = 8;
+/** Step 64h: the Old Giant's roots (an obstacle at the tree, src/sim/trees.ts OLD_GIANT; not drawn as a rock). */
+export const KIND_OLD_GIANT = 9;
 
 /**
  * Step 64, natural landmarks (Elliott approved the plan 2026-12-19): rock tors and erratics, made from boulders.
@@ -500,6 +502,9 @@ function addLandmarkRocks(
       push(c, 256 * ax[0] * n, 256 * ax[1] * n, L.archFootCm, KIND_ARCH, tall, 61, (hh >>> 16) & 255);
     }
   }
+  // Step 64h: the Old Giant's roots, last of all (every other rock stays as it was).
+  const og = trees.old;
+  if (og >= 0) push({ f: trees.face[og], i: trees.i[og], j: trees.j[og], s: [0, 0, 0], h: 0, score: 0 }, trees.u[og], trees.v[og], OLD_GIANT.blockDiamCm, KIND_OLD_GIANT, 0, 70);
 }
 
 /** FNV-1a over the boulder list (for the world checksum). */

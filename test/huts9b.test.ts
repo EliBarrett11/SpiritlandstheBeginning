@@ -174,7 +174,8 @@ describe('Step 9b: placing Huts', () => {
       const [a, z] = woodBalance(w);
       expect(z).toBe(a);
     }
-    expect(w.woods.ground.length).toBe(0);
+    // Step 64h: the Old Giant's dropped logs lie by its roots until someone fetches them.
+    expect(w.woods.ground.filter((g) => !w.woods.oldDrops.includes(g.id)).length).toBe(0);
     expect(w.woods.wood[0]).toBe(5);
     for (const u of w.units.list.filter((x) => ids.includes(x.id))) expect(u.order === ORDER_WANDER || u.order === ORDER_NONE).toBe(true);
   });

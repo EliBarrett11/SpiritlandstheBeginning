@@ -70,6 +70,7 @@ import { RockView } from './render/rocks';
 import { WatcherHeadView } from './render/watcherHeads';
 import { BeastBonesView } from './render/beastBones';
 import { SkyArchView } from './render/skyArch';
+import { OldGiantView } from './render/oldGiant';
 import { spellGlyph } from './ui/spellBar';
 import { SPELLS as HEAD_SPELLS } from './sim/spells';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
@@ -226,6 +227,10 @@ async function boot(): Promise<void> {
   const archView = new SkyArchView(world.boulders, textures, (a, b, c) => heightField.groundDir(a, b, c));
   scene.add(archView.group);
   budget.register('Sky Arch', 0.02);
+  // Step 64h: the Old Giant's buttress roots (static mesh; the tree is in the tree batches).
+  const oldGiantView = new OldGiantView(world.trees, (a, b, c) => heightField.groundDir(a, b, c));
+  scene.add(oldGiantView.group);
+  budget.register('Old Giant', 0.02);
   console.info('[heads]', world.units.heads.list.length, 'Watcher Heads');
   // Buildings (step 6b): the rules' building list drawn with the code-built kit; trampled ground round each plot.
   // Step 10a: 1.5 ms for about 80 buildings (the lodges with them).
