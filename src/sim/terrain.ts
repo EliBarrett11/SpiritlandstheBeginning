@@ -7,6 +7,7 @@ import { carveLakes, LakeSet } from './lakes';
 import { carveRivers, type River } from './rivers';
 import { carveCrown, type Crown } from './crown';
 import { carveGorge, type Gorge } from './gorge';
+import { carveHotSprings, onHotSprings, type HotSprings } from './hotsprings';
 
 /**
  * The planet's height grid: 6 cube faces x (N+1)^2 corner points, int32 centimetres above sea level.
@@ -64,15 +65,18 @@ export class Terrain {
   readonly crown: Crown | null;
   /** Natural landmarks: the Riven Gorge (a canyon with one rock bridge), or null where none fits. */
   readonly gorge: Gorge | null;
+  /** Natural landmarks: the Steaming Springs (hot pools and geysers on bare crust), or null where none fits. */
+  readonly hotSprings: HotSprings | null;
   /** Counts height changes (the lakes work out their levels again when it moves). */
   version = 0;
   private sum = 0;
   private sumValid = false;
 
-  constructor(seed: number, heights: Int32Array[], villages: CubePoint[], lakes: LakeSet = new LakeSet(), rivers: River[] = [], crown: Crown | null = null, gorge: Gorge | null = null) {
+  constructor(seed: number, heights: Int32Array[], villages: CubePoint[], lakes: LakeSet = new LakeSet(), rivers: River[] = [], crown: Crown | null = null, gorge: Gorge | null = null, hotSprings: HotSprings | null = null) {
     this.seed = seed;
     this.crown = crown;
     this.gorge = gorge;
+    this.hotSprings = hotSprings;
     this.heights = heights;
     this.villages = villages;
     this.lakes = lakes;
@@ -97,6 +101,8 @@ export class Terrain {
     for (let f = 0; f < 6; f++) {
       const lv = this.lakes.level[f], kind = w.kind[f];
       for (let k = 0; k < FACE_POINTS; k++) if (lv[k] > 0 && kind[k] === LAND) kind[k] = LAKE;
+      // (The Steaming Springs' crust is bare: marked so that nothing is placed on it.)
+      if (this.hotSprings && this.hotSprings.face === f) for (let k = 0; k < FACE_POINTS; k++) if (kind[k] === LAND && onHotSprings(this.hotSprings, f, k)) kind[k] = LAKE;
     }
     return w;
   }
@@ -475,13 +481,19 @@ export function generateTerrain(seed: number): Terrain {
   const crowned = carveCrown(heights, seed | 0, villages.map((v) => v.p));
   // The Riven Gorge next (own stream too); its stream lakes follow the crater lake.
   const riven = carveGorge(heights, seed | 0, villages.map((v) => v.p), crowned?.crown ?? null);
-  const lakes = carveLakes(heights, seed | 0, villages.map((v) => v.p), crowned?.lake ?? null, crowned ? (crowned.crown.crestCells + 6) * 3 : 0, riven ? [{ lakes: riven.lakes, m: Math.max(10, riven.gorge.halfLen * 3 - 30) }] : []);
+  // The Steaming Springs next (own stream too), clear of both.
+  const marks: { face: number; ci: number; cj: number; r: number }[] = [];
+  if (crowned) marks.push({ face: crowned.crown.face, ci: crowned.crown.ci, cj: crowned.crown.cj, r: crowned.crown.crestCells + 6 });
+  if (riven) marks.push({ face: riven.gorge.face, ci: riven.gorge.ci, cj: riven.gorge.cj, r: riven.gorge.halfLen + 4 });
+  const springs = carveHotSprings(heights, seed | 0, villages.map((v) => v.p), marks);
+  const keepOut = springs ? [{ face: springs.face, ci: springs.ci, cj: springs.cj, r: springs.rCells + 6 }] : [];
+  const lakes = carveLakes(heights, seed | 0, villages.map((v) => v.p), crowned?.lake ?? null, crowned ? (crowned.crown.crestCells + 6) * 3 : 0, riven ? [{ lakes: riven.lakes, m: Math.max(10, riven.gorge.halfLen * 3 - 30) }] : [], keepOut);
   // Step 66: the rivers, after the lakes (and clear of them), on their own random stream too.
-  const rivers = carveRivers(heights, seed | 0, villages.map((v) => v.p), lakes);
+  const rivers = carveRivers(heights, seed | 0, villages.map((v) => v.p), lakes, keepOut);
   // (A channel cut down to the shore can leave a puddle below sea level beside it: filled like any other. Step 70:
   // not the river's own bed, which may dip under sea level in coastal flats and stays deep under the river's water.)
   fillTinyLakes(heights, lakes);
-  return new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes, rivers, crowned?.crown ?? null, riven?.gorge ?? null);
+  return new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes, rivers, crowned?.crown ?? null, riven?.gorge ?? null, springs);
 }
 
 /** Fixed-point radians of an arc of `metres` along the sea-level sphere. */

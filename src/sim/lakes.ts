@@ -303,7 +303,7 @@ export const lakeStats = { tried: 0, kept: 0, reverted: 0 };
  * Carves the planet's hill lakes into the height grid (after everything else in generateTerrain) and returns them.
  * Uses its own random stream (from the seed), so the coasts, hills, villages and terraces stay as they were.
  */
-export function carveLakes(heights: Int32Array[], seed: number, villages: readonly CubePoint[], first: Lake | null = null, firstM = 0, extra: { lakes: Lake[]; m: number }[] = []): LakeSet {
+export function carveLakes(heights: Int32Array[], seed: number, villages: readonly CubePoint[], first: Lake | null = null, firstM = 0, extra: { lakes: Lake[]; m: number }[] = [], keepOut: readonly { face: number; ci: number; cj: number; r: number }[] = []): LakeSet {
   const rng = new Rng((seed ^ 0x6c616b65) | 0);
   const L = LAKES;
   const want = L.count[0] + rng.nextInt(L.count[1] - L.count[0] + 1);
@@ -348,6 +348,8 @@ export function carveLakes(heights: Int32Array[], seed: number, villages: readon
     const r = Math.max(3, cells(rM));
     const pad = r + L.regionPad + L.bankCells;
     if (c.i - pad < 2 || c.j - pad < 2 || c.i + pad > N - 2 || c.j + pad > N - 2) continue;
+    // (Clear of the Steaming Springs: keepOut circles, cells, past the bowl and its banks.)
+    if (keepOut.some((o) => o.face === c.f && (c.i - o.ci) ** 2 + (c.j - o.cj) ** 2 < (o.r + pad) ** 2)) continue;
     const s = spherifyInt(cubePos(c.f, c.i, c.j));
     if (placed.some((p) => d2(p.s, s) < um(p.r + rM + L.spacingM) * um(p.r + rM + L.spacingM))) continue;
     const hs = heights[c.f];

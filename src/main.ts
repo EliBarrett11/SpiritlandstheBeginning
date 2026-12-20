@@ -77,6 +77,7 @@ import { LakeWaterView } from './render/lakeWater';
 import { WaterfallView } from './render/waterfalls';
 import { ReedBedView } from './render/reedBeds';
 import { SpringView } from './render/springs';
+import { HotSpringsView } from './render/hotSprings';
 import { InlandWaterMap, setInlandWater } from './render/lakeGround';
 import { spellGlyph } from './ui/spellBar';
 import { SPELLS as HEAD_SPELLS } from './sim/spells';
@@ -182,6 +183,10 @@ async function boot(): Promise<void> {
   const springView = new SpringView(world.terrain.rivers, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(springView.group);
   budget.register('Reeds and springs', 0.2);
+  // Step 72: the Steaming Springs (crust, pools, steam; geyser spray placed each frame from the rules' beat).
+  const hotView = new HotSpringsView(world.terrain.hotSprings, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(hotView.group);
+  budget.register('Hot springs', 0.2);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // Step 18: two smaller cascades on the Low shadow setting (Off still builds them: shadows can come back without a reload).
@@ -2096,6 +2101,7 @@ async function boot(): Promise<void> {
       /** Tools: felled/fallen trees drawn as specials right now, and the fallen-tree state of one tree. */
       /** Tools: the beast bones mesh (centre, radius, vertices, in the scene). */
       blowholeHold: (sec: number | null) => { blowholeView.hold = sec; },
+      geyserHold: (sec: number | null) => { hotView.hold = sec; },
       bones: () => { const m = bonesView.group.children[0] as THREE.Mesh | undefined; return m ? { c: m.geometry.boundingSphere?.center.toArray(), r: m.geometry.boundingSphere?.radius, n: m.geometry.attributes.position.count, inScene: !!bonesView.group.parent, visible: m.visible } : null; },
       fallen: (k: number) => ({ shown: fell.shown, state: world.woods.state[k], logs: world.woods.logs[k], giant: world.trees.giant[k] }),
       findSpot: (kind: 'edge' | 'grove', near: number[], facing: number[] | null = null) => trees.findSpot(kind, near, facing),
@@ -2416,6 +2422,7 @@ async function boot(): Promise<void> {
     kin.setSun(sunV, sunColour);
     budget.measure('Felling', () => fell.update(world, alpha, cam.camera, dts));
     budget.measure('Blowholes', () => blowholeView.update(world.tick, alpha, cam.camera));
+    budget.measure('Hot springs', () => hotView.update(world.tick, alpha, now / 1000, cam.camera));
     budget.measure('Waterfalls', () => waterfallView.update(now / 1000, cam.camera));
     budget.measure('Orders', () => {
       orders.update(dts);

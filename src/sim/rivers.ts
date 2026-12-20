@@ -58,7 +58,7 @@ export const RIVERS = {
    *  point; a plunge pool plungeCm deep for plungeCells points below its foot. */
   fallCm: 300,
   /** Tries spent looking for a river with a waterfall first. */
-  fallTries: 300,
+  fallTries: 600,
   fallStepCm: 120,
   fallGap: 6,
   lipT: 560,
@@ -188,7 +188,7 @@ function runoff(hs: Int32Array, src: number, maxSteps: number): number[] | null 
  * Carves the planet's rivers into the height grid (after the lakes) and adds them to the lake set, whose per-point
  * water level they share. Its own random stream: everything else stays as it was.
  */
-export function carveRivers(heights: Int32Array[], seed: number, villages: readonly CubePoint[], lakes: LakeSet): River[] {
+export function carveRivers(heights: Int32Array[], seed: number, villages: readonly CubePoint[], lakes: LakeSet, keepOut: readonly { face: number; ci: number; cj: number; r: number }[] = []): River[] {
   const R = RIVERS;
   const rng = new Rng((seed ^ 0x72697672) | 0);
   const want = R.count[0] + rng.nextInt(R.count[1] - R.count[0] + 1);
@@ -199,6 +199,7 @@ export function carveRivers(heights: Int32Array[], seed: number, villages: reado
     return vpos.some((v) => (v[0] - s[0]) ** 2 + (v[1] - s[1]) ** 2 + (v[2] - s[2]) ** 2 < vfar * vfar);
   };
   const nearLake = (f: number, k: number): boolean =>
+    keepOut.some((o) => o.face === f && ((k % S) - o.ci) ** 2 + (((k / S) | 0) - o.cj) ** 2 <= o.r * o.r) ||
     lakes.list.some((l) => {
       if (l.face !== f) return false;
       const di = (k % S) - l.ci, dj = ((k / S) | 0) - l.cj, r = l.rCells + (l.clearCells ?? R.lakeCells);

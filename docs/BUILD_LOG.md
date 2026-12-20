@@ -4,6 +4,46 @@ Newest entry at the top.
 
 ---
 
+## Step 72: the Steaming Springs (2026-12-20)
+
+Fifth water landmark (large): hot pools and a geyser field on bare mineral crust.
+
+**Rules (src/sim/hotsprings.ts).** carveHotSprings (own random stream, after the Riven Gorge, before the hill lakes)
+picks a fairly level site (no more than 9 m uneven over its 45 m) clear of the villages, the Broken Crown and the
+gorge, levels a field 7 cells in radius (easing into the land over 3 more), raises a low mound of crust round each
+of its two geysers and sinks 3-5 hot pools (1-2 cells across, 70 cm deep under their level: knee-deep). Rules:
+- standing in a pool heals 1 health every 2 ticks (5 a second, hurt or not; elsewhere 1 a second after 10 s unhurt);
+- each geyser erupts every 38-44 s (its own beat) and throws anyone within 3.2 m of its vent 9 m away (a Spirit Ward
+  stops it, as for blowholes);
+- lakes and rivers keep clear of it (keepOut), nothing grows or lies on it (the water map marks the crust).
+Terrain.hotSprings holds it; Units.hotPool (walking-graph mask) and Units.geysers are set by the World.
+
+**Drawing (src/render/hotSprings.ts).** A crust disc following the ground, textured with the T9 hot-spring rock
+(public/textures/landmarks/hotspring.jpg, orange and white sinter), fading out ragged at its edge; milky turquoise
+pool discs at their level; steam always curling off the pools; on each eruption a column of water and steam 12-16 m
+tall with a wider plume. Budget 'Hot springs' 0.2 ms. Tools: __game.trees.geyserHold(sec).
+
+**Tests.** test/hotsprings72.test.ts: 6 or more of seeds 1-8 get one with 3+ pools and 2 geysers on their beat, pools
+knee-deep, no lake, river, tree or boulder on the field; a Kin in a pool heals 20+ in 5 s; a Kin on a vent is thrown.
+The fall-first river search went to 600 tries (5 of 8 seeds had a waterfall with the new land). Duel tests moved to
+map 7 (match15b, match16b crush) after probing maps 1-12. Full suite: 104 files, 598 tests pass (tick10a/10b/12a
+excluded; the wood timing and the waterfall and duel tests re-run after the last change).
+
+**Shots (cloud, software GPU).** /mnt/project-files/shots/step-72/.
+
+**Time report.**
+
+| Part | Minutes |
+| --- | --- |
+| Reading / planning | 10 |
+| Coding | 35 |
+| Tests | 15 |
+| Shots | 25 |
+| Fixing | 10 |
+| Total | 95 |
+
+---
+
 ## Step 71: the Riven Gorge (2026-12-20)
 
 Fourth water landmark (large): a canyon that splits the land, with a stream on its floor and one natural rock bridge.

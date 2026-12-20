@@ -114,6 +114,18 @@ export class World {
       }
       this.units.cover = m;
     }
+    // Step 72: the Steaming Springs: hot pools heal, geysers throw.
+    const hot = this.terrain.hotSprings;
+    if (hot) {
+      const g = this.units.graph;
+      const m = new Uint8Array(g.count);
+      for (const p of hot.poolPoints) {
+        const id = g.idOf[Math.trunc(p / FACE_POINTS)][p % FACE_POINTS];
+        if (id >= 0) m[id] = 1;
+      }
+      this.units.hotPool = m;
+      this.units.geysers = hot.geysers;
+    }
     this.vision = new Vision(this.units.graph);
     this.torches = new Torches(this.terrain);
   }

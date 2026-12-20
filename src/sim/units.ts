@@ -51,6 +51,7 @@ import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FE
 import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT } from './buildings';
 import { HEAD_RULES, Heads, type HeadGift } from './heads';
 import { BLOWHOLES, blowsAt, type BlowholeList } from './blowholes';
+import { HOTSPRINGS, geyserBlows, type Geyser } from './hotsprings';
 import { RIVERS } from './rivers';
 import { BALLOON, BOAT, THEN_ASHORE, THEN_LAND, THEN_LAUNCH, THEN_NONE, VESSEL, Vessels, type Vessel } from './vessels';
 
@@ -6929,6 +6930,7 @@ export class Units {
     this.refreshWood();
     this.woods.step(this.tickNo);
     this.blowholeTick();
+    this.geyserTick();
     this.paths.step();
     this.bodyTick();
     // Step 16a: vessels are made, boarded, moved and left; people aboard follow their seats.
@@ -8021,6 +8023,25 @@ export class Units {
   cover: Uint8Array | null = null;
   /** Step 64i: the shore's blowholes (set by the World after it makes them; none in a bare Units). */
   blowholes: BlowholeList | null = null;
+  /** Step 72: the Steaming Springs: per walking-graph point, 1 in a hot pool (heals); and its geysers (set by the World). */
+  hotPool: Uint8Array | null = null;
+  geysers: readonly Geyser[] = [];
+
+  /** Step 72: on a geyser's eruption, everyone on or beside its vent is thrown away from it (a Spirit Ward stops it). */
+  private geyserTick(): void {
+    if (!this.geysers.length) return;
+    const reach = unitsFromCm(HOTSPRINGS.reachCm), knock = unitsFromCm(HOTSPRINGS.knockCm);
+    for (const g of this.geysers) {
+      if (!geyserBlows(g, this.tickNo)) continue;
+      const v = g.pos;
+      for (const u of this.list) {
+        if ((u.state !== ALIVE && u.state !== DOWN) || u.vessel || dist2(u.p, v) > reach * reach) continue;
+        // Right on the vent there is no "away": thrown the way they face (backwards off it).
+        const src = dist2(u.p, v) < unitsFromCm(30) * unitsFromCm(30) ? [u.p[0] + u.h[0], u.p[1] + u.h[1], u.p[2] + u.h[2]] : v;
+        this.knock(u, src, knock);
+      }
+    }
+  }
 
   /** Step 64i: on a blowhole's blast, everyone on or right by its vent is thrown away from it (a Spirit Ward stops it). */
   private blowholeTick(): void {
@@ -8756,6 +8777,8 @@ export class Units {
       if (u.state !== ALIVE || u.inside || u.eve === EVE_INSIDE) continue;
       // Healing: 1 a second after 10 s unhurt.
       if ((T + u.id) % 10 === 0 && u.hp < this.hpMax(u) && T - u.hurt >= COMBAT.healAfter) u.hp++;
+      // Step 72: a hot pool heals fast (hurt or not).
+      if (this.hotPool && this.hotPool[u.point] === 1 && (T + u.id) % HOTSPRINGS.healEvery === 0 && u.hp < this.hpMax(u)) u.hp++;
       // Spell book batch 2: Mending Rain heals its tribe's people to full over its time.
       if (this.spells.zones.length && u.hp < this.hpMax(u) && this.spells.inZone(SPELL_MEND, u.village, u.p))
         u.hp = Math.min(this.hpMax(u), u.hp + Math.trunc((this.hpMax(u) + LAND.mend.ticks - 1) / LAND.mend.ticks));
