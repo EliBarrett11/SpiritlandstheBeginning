@@ -65,7 +65,7 @@ import { DummyView } from './render/dummies';
 import { T_FALLEN } from './sim/wood';
 import { DOCK, BALLOON_HUT, DESTROYED } from './sim/buildings';
 import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
-import { Groundcover, loadPlantTextures } from './render/groundcover';
+import { Groundcover, loadPlantTextures, setHillLakeShift } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { WatcherHeadView } from './render/watcherHeads';
 import { BeastBonesView } from './render/beastBones';
@@ -73,6 +73,8 @@ import { SkyArchView } from './render/skyArch';
 import { OldGiantView } from './render/oldGiant';
 import { BlowholeView } from './render/blowholes';
 import { NeedleStacksView } from './render/needleStacks';
+import { LakeWaterView } from './render/lakeWater';
+import { updateLakeGround } from './render/lakeGround';
 import { spellGlyph } from './ui/spellBar';
 import { SPELLS as HEAD_SPELLS } from './sim/spells';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
@@ -155,6 +157,18 @@ async function boot(): Promise<void> {
   const groundCube = bakeHeightCube((x, y, z) => heightField.groundDir(x, y, z), lakeField(world.terrain.heights));
   const sea = new Sea(groundCube, atmosphere);
   scene.add(sea.mesh);
+  // Step 65: the hill lakes' water (each at its own level; rebuilt when one rises or drains).
+  const lakeView = new LakeWaterView(world.terrain.lakes, world.terrain.heights, atmosphere, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(lakeView.group);
+  updateLakeGround(world.terrain.lakes, world.terrain.heights);
+  setHillLakeShift((f, i, j) => {
+    for (const l of world.terrain.lakes.list) {
+      const di = i + 0.5 - l.ci, dj = j + 0.5 - l.cj, r = l.rCells + 2;
+      if (l.face === f && l.level > 0 && di * di + dj * dj <= r * r) return l.level / 100;
+    }
+    return 0;
+  });
+  budget.register('Lakes', 0.4);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // Step 18: two smaller cascades on the Low shadow setting (Off still builds them: shadows can come back without a reload).
@@ -2493,6 +2507,7 @@ async function boot(): Promise<void> {
     budget.report('Cliffs', 0);
     // The sea follows the camera (its grid is recentred under it each frame).
     budget.measure('Sea', () => sea.update(cam.camera, now / 1000));
+    budget.measure('Lakes', () => { lakeView.update(); updateLakeGround(world.terrain.lakes, world.terrain.heights); });
 
     // Time of day: sun, moon, stars; then the atmosphere tables and the shadow cascades for this view.
     if (skyRun.frame) { if (skyRun.on) day.hour = matchHour(world.tick, alpha, skyRun.shift); }

@@ -151,6 +151,8 @@ export class PathFinder {
   constructor(
     private readonly g: Graph,
     private readonly heightAt: (pt: number) => number,
+    /** Step 65: height above the water (the sea, or a hill lake's level): deep water and wading go by this. */
+    private readonly wetAt: (pt: number) => number = heightAt,
   ) {
     this.blocked = new Uint8Array(g.count);
     this.blockedBy = new Int32Array(g.count);
@@ -271,7 +273,7 @@ export class PathFinder {
   private baseBodyR = -1;
   private blockerOf(p: number, circles: { near: (pt: number) => readonly number[]; x: readonly number[]; y: readonly number[]; z: readonly number[]; r: readonly number[] }, bodyR: number): number {
     const g = this.g;
-    if (this.heightAt(p) < -PATHING.deepCm) return -2;
+    if (this.wetAt(p) < -PATHING.deepCm) return -2;
     for (const o of circles.near(p)) {
       if (circles.r[o] === 0) continue;
       const rr = circles.r[o] + bodyR;
@@ -312,10 +314,10 @@ export class PathFinder {
       }
       if (best < 0) return false;
       if ((B[best] && best !== b) || this.edgeBlocked[bk] || this.steep(p, best, bk)) return false;
-      if (this.heightAt(best) < 0 && this.heightAt(p) >= 0) return false;
+      if (this.wetAt(best) < 0 && this.wetAt(p) >= 0) return false;
       // Near deep water a walker keeps to the path itself (single file along a shore or to a pier: a crowd cutting
       // in from all sides there shoves people under).
-      for (let k = g.nStart[best]; k < g.nStart[best + 1]; k++) if (this.heightAt(g.nList[k]) < -PATHING.deepCm) return false;
+      for (let k = g.nStart[best]; k < g.nStart[best + 1]; k++) if (this.wetAt(g.nList[k]) < -PATHING.deepCm) return false;
       p = best;
     }
     // partial: only the first maxSteps steps need to be clear (the way ahead is open).
@@ -420,7 +422,7 @@ export class PathFinder {
       if (startSet.length && binHas(startSet, p)) remaining--;
       // A blocked point is a dead end unless it is the goal (walking out of a doorway).
       if (B[p] && p !== s.goal) continue;
-      const wade = this.heightAt(p) < 0;
+      const wade = this.wetAt(p) < 0;
       for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
         const q = g.nList[k];
         if (ws.stamp[q] === ws.gen && ws.closed[q]) continue;

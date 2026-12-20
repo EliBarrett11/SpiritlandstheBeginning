@@ -2,7 +2,7 @@ import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type Vec3i } from './cube';
 import { hash3 } from './noise';
 import { FX, forestMaskFx, noiseAt, smoothFx, VILLAGE_CLEAR_M } from './forest';
-import { classifyWater, LAND, OCEAN } from './water';
+import { LAND, OCEAN } from './water';
 import type { Terrain } from './terrain';
 import { OLD_GIANT, type TreeList } from './trees';
 
@@ -139,7 +139,7 @@ function bilerp3(a: Vec3i, b: Vec3i, c: Vec3i, d: Vec3i, u: number, v: number): 
 /** Places the planet's boulders from the seed (after the trees). */
 export function placeBoulders(terrain: Terrain, trees: TreeList, seed: number): BoulderList {
   const villages = terrain.villages.map((p) => spherifyInt(cubePos(p.face, p.i, p.j)));
-  const water = classifyWater(terrain.heights);
+  const water = terrain.waterMap();
   const clear = units(BOULDER_RULES.villageClearM);
   const N = GRID_N;
   const toU = (cm: number): number => Math.floor((cm * SPHERE_UNITS) / (PLANET_RADIUS_M * 100));

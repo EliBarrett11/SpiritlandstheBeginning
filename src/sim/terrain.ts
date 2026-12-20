@@ -2,7 +2,8 @@ import { CM_PER_M, FACE_POINTS, GRID_N, PLANET_RADIUS_M } from './planetConstant
 import { copiesOf, cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type CubePoint, type Vec3i } from './cube';
 import { fbm, gradNoise, ridged } from './noise';
 import { Rng } from './rng';
-import { classifyWater, gridGeometry } from './water';
+import { classifyWater, gridGeometry, LAKE, LAND, type WaterMap } from './water';
+import { carveLakes, LakeSet } from './lakes';
 
 /**
  * The planet's height grid: 6 cube faces x (N+1)^2 corner points, int32 centimetres above sea level.
@@ -52,13 +53,45 @@ export class Terrain {
   /** Village centres (one per tribe); village 0 is the headland above the rocky coast. */
   readonly villages: CubePoint[];
   readonly seed: number;
+  /** Step 65: the hill lakes (each with its own water level above the sea). */
+  readonly lakes: LakeSet;
+  /** Counts height changes (the lakes work out their levels again when it moves). */
+  version = 0;
   private sum = 0;
   private sumValid = false;
 
-  constructor(seed: number, heights: Int32Array[], villages: CubePoint[]) {
+  constructor(seed: number, heights: Int32Array[], villages: CubePoint[], lakes: LakeSet = new LakeSet()) {
     this.seed = seed;
     this.heights = heights;
     this.villages = villages;
+    this.lakes = lakes;
+  }
+
+  /**
+   * Step 65: height above the water at a point, cm: the height above sea level, except at a hill lake (and its shore
+   * band), where it is the height above the lake's level. Below 0 is water; wading and drowning go by this.
+   */
+  wet(face: number, k: number): number {
+    const l = this.lakes.level[face][k];
+    return l > 0 ? this.heights[face][k] - l : this.heights[face][k];
+  }
+
+  /**
+   * The water map (sea, sea-level lakes) with the hill lakes and their shore bands marked LAKE too: what the
+   * planet's things (trees, rocks, bones) are placed by.
+   */
+  waterMap(): WaterMap {
+    const w = classifyWater(this.heights);
+    for (let f = 0; f < 6; f++) {
+      const lv = this.lakes.level[f], kind = w.kind[f];
+      for (let k = 0; k < FACE_POINTS; k++) if (lv[k] > 0 && kind[k] === LAND) kind[k] = LAKE;
+    }
+    return w;
+  }
+
+  /** One tick of the hill lakes: they rise or drain towards the level the ground now holds. */
+  stepLakes(): void {
+    this.lakes.step(this.heights, this.version);
   }
 
   heightAt(face: number, i: number, j: number): number {
@@ -70,6 +103,7 @@ export class Terrain {
     const v = clamp(h | 0, MIN_HEIGHT_CM, MAX_HEIGHT_CM);
     for (const c of copiesOf(cubePos(point.face, point.i, point.j))) this.heights[c.face][pointIndex(c.i, c.j)] = v;
     this.sumValid = false;
+    this.version++;
   }
 
   /** FNV-1a over every height (cached until a height changes). */
@@ -424,7 +458,9 @@ export function generateTerrain(seed: number): Terrain {
   terraceStats.stuck = 0;
   terraceStats.opens = openRamps(heights, natural, stepped, weight, villages.map((v) => v.p));
   fillTinyLakes(heights);
-  return new Terrain(seed | 0, heights, villages.map((v) => v.p));
+  // Step 65: the hill lakes, carved last (their own random stream: everything above stays as it was).
+  const lakes = carveLakes(heights, seed | 0, villages.map((v) => v.p));
+  return new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes);
 }
 
 /** Fixed-point radians of an arc of `metres` along the sea-level sphere. */

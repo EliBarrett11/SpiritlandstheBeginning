@@ -2,7 +2,7 @@ import { FACE_POINTS, GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type Vec3i } from './cube';
 import { hash3 } from './noise';
 import { FX, forestMaskFx, noiseAt, smoothFx, VILLAGE_CLEAR_M } from './forest';
-import { classifyWater, LAKE } from './water';
+import { LAKE } from './water';
 import type { Terrain } from './terrain';
 
 /**
@@ -70,7 +70,7 @@ const SALT = 0x7aee5;
 
 /** Grid points (per face) within a few cells of an enclosed lake: birches like lake shores. */
 function nearLakes(terrain: Terrain): Uint8Array[] {
-  const water = classifyWater(terrain.heights);
+  const water = terrain.waterMap();
   const S = GRID_N + 1;
   const R = 6;
   return water.kind.map((kind) => {
@@ -114,6 +114,7 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
   for (let f = 0; f < 6; f++) {
     const hs = terrain.heights[f];
     const near = lakeNear[f];
+    const lakeLv = terrain.lakes.level[f];
     for (let j = 0; j < GRID_N; j++) {
       for (let i = 0; i < GRID_N; i++) {
         const h00 = hs[pointIndex(i, j)], h10 = hs[pointIndex(i + 1, j)];
@@ -122,6 +123,8 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         const lo = Math.min(h00, h10, h01, h11);
         const hi = Math.max(h00, h10, h01, h11);
         if (hi < TREE_RULES.minHeightCm || lo > TREE_RULES.maxHeightCm) continue;
+        // Step 65: nothing grows in a hill lake or on its wet shore.
+        if (lakeLv[pointIndex(i, j)] || lakeLv[pointIndex(i + 1, j)] || lakeLv[pointIndex(i, j + 1)] || lakeLv[pointIndex(i + 1, j + 1)]) continue;
 
         const hA = hash3(i, j, f, seed ^ SALT);
         const hB = hash3(j, f, i, (seed ^ SALT) + 1);
@@ -357,7 +360,7 @@ export function markGiants(t: TreeList, terrain: Terrain, seed: number): void {
       let prev = hs[pointIndex(i, j)];
       for (let s = 1; s <= steps && ok; s++) {
         const h = hs[pointIndex(i + di * s, j + dj * s)];
-        if (h < TREE_RULES.minHeightCm || Math.abs(h - prev) > 150) ok = false;
+        if (h < TREE_RULES.minHeightCm || Math.abs(h - prev) > 150 || terrain.lakes.level[f][pointIndex(i + di * s, j + dj * s)]) ok = false;
         prev = h;
       }
       if (!ok) continue;

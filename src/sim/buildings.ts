@@ -440,6 +440,10 @@ export class Buildings {
     }
     for (let k = 0; k < ring.length; k += 2) if (hs[pointIndex(ring[k], ring[k + 1])] < BUILDING_RULES.minHeightCm) return fail('water', cells);
     if (lo < BUILDING_RULES.minHeightCm) return fail('water', cells);
+    // Step 65: not in a hill lake or on its wet shore.
+    const lake = this.terrain.lakes.level[face];
+    for (let k = 0; k < pts.length; k += 2) if (lake[pointIndex(pts[k], pts[k + 1])]) return fail('water', cells);
+    for (let k = 0; k < ring.length; k += 2) if (lake[pointIndex(ring[k], ring[k + 1])]) return fail('water', cells);
     if (hi - lo > BUILDING_RULES.maxRangeCm) return fail('steep', cells);
     const level = median(fh);
     for (const h of fh) if (Math.abs(h - level) > BUILDING_RULES.maxLevelChangeCm) return fail('level', cells);

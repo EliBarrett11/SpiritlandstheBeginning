@@ -11,6 +11,7 @@ import { FACE_SIZE_M, MORPH_START, SPLIT } from './terrainLod';
 import { R } from './terrainMath';
 import type { TerrainTextures } from './terrainTextures';
 import { volcanic } from './volcanic';
+import { lakeArea, lakeShift } from './lakeGround';
 
 /** Step 12a: texture layers of the volcanic ground (after the boulder stone, layer 8). */
 export const LAYER_LAVA = 9;
@@ -156,8 +157,9 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
 
   // ---- fragment
   const p = positionWorld;
-  const h = length(p).sub(R).toVar('gh');
   const up = normalize(p);
+  // Height above the water here: the sea, or a hill lake's own level in its area (step 65).
+  const h = length(p).sub(R).sub(lakeShift(up)).toVar('gh');
   const c = dot(nGeom, up).toVar('gc'); // cos(slope)
   const grassVar = aux.y;
   // Village earth edge, frayed (step 3): small-scale noise pushes the soft mask in and out, so the edge breaks
@@ -172,7 +174,7 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // bank of a few metres reads as earth or grass instead of a pale rock patch (step 4b).
   const gCube = cubeTexture(groundCube, p).toVar('gCube');
   const steepBroad = gCube.g;
-  const lake = gCube.b; // 1 in and around enclosed lakes (no waves there)
+  const lake = max(gCube.b, lakeArea(up)); // 1 in and around enclosed lakes (no waves there), hill lakes too
   const cBroad = float(1).div(sqrt(steepBroad.mul(steepBroad).add(1)));
   const wBase = materialWeights(tslOps, h.add(shoreJitter), c, aux.z, vFrayed, cBroad);
   // Wet band is mostly damp sand (darker, smoother, slightly glossy); the pebbly wet-sand texture only in patches.
@@ -440,6 +442,9 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   col = col.mul(trans).add(tone.mul(vec3(1).sub(trans)));
   // Fresh-water lakes: peaty, a little greener and darker than the sea over the same bed.
   col = col.mul(mix(vec3(1), vec3(0.74, 0.88, 0.7), lake.mul(float(1).sub(smoothstep(-0.3, 0.0, h)))));
+  // Step 65: hill lakes are peaty tarns: browner, greener and darker than the sea, a dark bed fading in from the shore.
+  const tarn = lakeArea(up).mul(float(1).sub(smoothstep(-0.25, 0.0, h)));
+  col = col.mul(mix(vec3(1), mix(vec3(0.62, 0.66, 0.46), vec3(0.4, 0.46, 0.34), smoothstep(-0.6, -2.5, h)), tarn));
   // Wet ground under water has no shine of its own (the water surface does the reflecting).
   rough = mix(rough, float(1), float(1).sub(smoothstep(-0.15, 0.0, h)));
 

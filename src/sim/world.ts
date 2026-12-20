@@ -129,6 +129,7 @@ export class World {
     if (n) this.queue.splice(0, n);
     this.clock.step();
     this.buildings.step(this.tick);
+    this.terrain.stepLakes();
     this.units.step();
     this.vision.step(this.tick, () => this.eyes());
     this.match.step(this.tick, this.units, this.buildings);
@@ -180,6 +181,7 @@ export class World {
     mix(treeChecksum(this.trees));
     mix(boulderChecksum(this.boulders));
     mix(blowholeChecksum(this.blowholes));
+    mix(this.terrain.lakes.checksum());
     mix(this.buildings.checksum());
     mix(this.units.checksum());
     this.match.checksum(mix);

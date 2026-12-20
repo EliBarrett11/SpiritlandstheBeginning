@@ -35,7 +35,7 @@
  * point's 3 x 3 neighbourhood. Obstacles are registered on every point near them, so a unit checks only its own point.
  */
 import { cubePos, FACES, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type CubePoint } from './cube';
-import { GRID_N, MATCH_SCALE, PLANET_RADIUS_M } from './planetConstants';
+import { FACE_POINTS, GRID_N, MATCH_SCALE, PLANET_RADIUS_M } from './planetConstants';
 import { Rng } from './rng';
 import { VILLAGE_DIAMETER_M, type Terrain } from './terrain';
 import { treeSpot, TREE_RULES, TREE_VARIANTS, type TreeList } from './trees';
@@ -1111,7 +1111,7 @@ export class Units {
     this.props = new ObstacleMap(this.graph);
     this.maps = [this.fixed, this.huts, this.trunks, this.props];
     this.woods = new Woods(trees, this.graph, (pt) => this.heightAt(pt));
-    this.paths = new PathFinder(this.graph, (pt) => this.heightAt(pt));
+    this.paths = new PathFinder(this.graph, (pt) => this.heightAt(pt), (pt) => this.wetAt(pt));
     const g = this.graph;
     const treePoints = new Set<number>();
     for (let k = 0; k < trees.count; k++) {
@@ -1255,7 +1255,7 @@ export class Units {
           const q = Units.local(f, x, z);
           const point = this.graph.nearest(q, start);
           start = point;
-          if (!this.free(q, point, unitsFromCm(10)) || this.heightAt(point) < UNIT_RULES.waterCm) continue;
+          if (!this.free(q, point, unitsFromCm(10)) || this.wetAt(point) < UNIT_RULES.waterCm) continue;
           if (taken.some((t) => dist2(t, q) < unitsFromCm(60) * unitsFromCm(60))) continue;
           slots.push(q);
         }
@@ -1311,7 +1311,7 @@ export class Units {
             const d = dist2(p, mid);
             if (d > search * search || (best >= 0 && (d > bestD || (d === bestD && pt > best)))) continue;
             const h = this.heightAt(pt);
-            if (h < 150 || Math.abs(isqrt(dist2(p, vs[a])) - isqrt(dist2(p, vs[b]))) > fair) continue;
+            if (h < 150 || this.wetAt(pt) < 150 || Math.abs(isqrt(dist2(p, vs[a])) - isqrt(dist2(p, vs[b]))) > fair) continue;
             let gentle = true;
             for (let n = g.nStart[pt]; gentle && n < g.nStart[pt + 1]; n++) {
               const hn = this.heightAt(g.nList[n]);
@@ -1352,7 +1352,7 @@ export class Units {
         const q = Units.local(f, x, zz);
         const point = this.graph.nearest(q, start);
         start = point;
-        if (!this.free(q, point, unitsFromCm(10)) || this.heightAt(point) < UNIT_RULES.waterCm) continue;
+        if (!this.free(q, point, unitsFromCm(10)) || this.wetAt(point) < UNIT_RULES.waterCm) continue;
         if (taken.some((t) => dist2(t, q) < unitsFromCm(60) * unitsFromCm(60))) continue;
         slots.push(q);
       }
@@ -1696,7 +1696,7 @@ export class Units {
         W.forNear(p, pos, this.cell >> 1, (t) => {
           if (W.state[t] === T_GONE || W.uprooted[t]) return;
           const tp = W.point[t];
-          if (this.heightAt(tp) < LAND.treeWetCm || this.steepAt(tp) > LAND.treeSteepCmPerM) this.uprootTree(t, null, false);
+          if (this.wetAt(tp) < LAND.treeWetCm || this.steepAt(tp) > LAND.treeSteepCmPerM) this.uprootTree(t, null, false);
         });
       }
       // Buildings on ground that moved: wrecked in four damage steps half a second apart.
@@ -1985,7 +1985,7 @@ export class Units {
     const centre = g.nearest(at, g.locate(at));
     let grown = 0;
     for (const [p] of Spells.disc(g, centre, at, r)) {
-      if (this.heightAt(p) < TREE_RULES.minHeightCm || this.spells.lava.vol[p] > 0 || this.spells.flooded(p) || this.steepAt(p) > Wd.steepCmPerM) continue;
+      if (this.wetAt(p) < TREE_RULES.minHeightCm || this.spells.lava.vol[p] > 0 || this.spells.flooded(p) || this.steepAt(p) > Wd.steepCmPerM) continue;
       const f = g.face[p];
       const i0 = g.idx[p] % (GRID_N + 1), j0 = Math.trunc(g.idx[p] / (GRID_N + 1));
       for (let k = 0; k < Wd.perPoint; k++) {
@@ -2799,7 +2799,7 @@ export class Units {
     for (let r = top; r >= 0; r--)
       for (const p of buckets[r]) {
         if (rem[p] !== r) continue;
-        if (dry && this.heightAt(p) < UNIT_RULES.waterCm) continue;
+        if (dry && this.wetAt(p) < UNIT_RULES.waterCm) continue;
         out[p] |= bit;
         if (r === 0) continue;
         for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
@@ -2872,10 +2872,10 @@ export class Units {
     const H = (pt: number): number => this.heightAt(pt);
     const okGround = (pt: number): boolean => {
       const h = H(pt);
-      if (h < RU.waterCm + RU.shoreCm) return false;
+      if (this.wetAt(pt) < RU.waterCm + RU.shoreCm) return false;
       for (let n = g.nStart[pt]; n < g.nStart[pt + 1]; n++) {
         const hn = H(g.nList[n]);
-        if (hn < RU.waterCm || Math.abs(hn - h) > RU.cliffCm) return false;
+        if (this.wetAt(g.nList[n]) < RU.waterCm || Math.abs(hn - h) > RU.cliffCm) return false;
       }
       return true;
     };
@@ -2925,6 +2925,11 @@ export class Units {
     return this.terrain.heights[this.graph.face[point]][this.graph.idx[point]];
   }
 
+  /** Step 65: height above the water at a point id (a hill lake's level there, else the sea), cm; below 0 is water. */
+  private wetAt(point: number): number {
+    return this.terrain.wet(this.graph.face[point], this.graph.idx[point]);
+  }
+
   /** Sphere position of a village centre. */
   villagePos(village: number): V {
     const v: CubePoint = this.terrain.villages[village % this.terrain.villages.length];
@@ -2951,7 +2956,7 @@ export class Units {
   /** Whether a body could stand at p (dry ground, clear of obstacles). */
   private free(p: readonly number[], point: number, margin: number, wet = false): boolean {
     // Step 7c: orders may stand in shallow water (wet), never in deep.
-    if (wet ? this.deep(p, point) : this.heightAt(point) < UNIT_RULES.waterCm) return false;
+    if (wet ? this.deep(p, point) : this.wetAt(point) < UNIT_RULES.waterCm) return false;
     for (const map of this.maps)
       for (const o of map.near(point)) {
         const rr = map.r[o] + UNIT_RULES.bodyR + margin;
@@ -5650,7 +5655,7 @@ export class Units {
 
   // ---------------------------------------------------------------- step 7c: actions, blasts, water
   /** Ground height (cm) under p: a tent-weighted mix of its grid point and the neighbours (smoother than the point). */
-  groundCm(p: readonly number[], point: number): number {
+  groundCm(p: readonly number[], point: number, wet = false): number {
     // (No temporary arrays or closures: this runs for every walking unit, every tick.)
     const g = this.graph;
     let sw = 0, sh = 0;
@@ -5659,9 +5664,9 @@ export class Units {
       const x = p[0] - g.pos[q * 3], y = p[1] - g.pos[q * 3 + 1], z = p[2] - g.pos[q * 3 + 2];
       const w = Math.max(0, this.cell - isqrt(x * x + y * y + z * z));
       sw += w;
-      sh += w * this.heightAt(q);
+      sh += w * (wet ? this.wetAt(q) : this.heightAt(q));
     }
-    return sw ? Math.trunc(sh / sw) : this.heightAt(point);
+    return sw ? Math.trunc(sh / sw) : wet ? this.wetAt(point) : this.heightAt(point);
   }
 
   /** Whether p (on grid point point) is in deep water. */
@@ -5676,9 +5681,10 @@ export class Units {
    */
   private below(p: readonly number[], point: number, cm: number): boolean {
     const g = this.graph;
-    let low = this.heightAt(point) < cm;
-    for (let n = g.nStart[point]; !low && n < g.nStart[point + 1]; n++) low = this.heightAt(g.nList[n]) < cm;
-    return low && this.groundCm(p, point) < cm;
+    // Step 65: by the height above the water (a hill lake's own level, else the sea).
+    let low = this.wetAt(point) < cm;
+    for (let n = g.nStart[point]; !low && n < g.nStart[point + 1]; n++) low = this.wetAt(g.nList[n]) < cm;
+    return low && this.groundCm(p, point, true) < cm;
   }
 
   private stopAct(u: Unit): void {
@@ -6907,6 +6913,17 @@ export class Units {
   }
 
   step(): void {
+    // Step 65: a hill lake rose or drained: its deep water is worked out again for walking.
+    const lc = this.terrain.lakes.changed;
+    if (lc.length) {
+      const pts: number[] = [];
+      for (const gk of lc) {
+        const id = this.graph.idOf[(gk / FACE_POINTS) | 0][gk % FACE_POINTS];
+        if (id >= 0) pts.push(id);
+      }
+      lc.length = 0;
+      this.paths.refreshPoints(pts);
+    }
     this.refreshHuts();
     this.refreshWood();
     this.woods.step(this.tickNo);

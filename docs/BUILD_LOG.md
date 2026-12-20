@@ -4,6 +4,40 @@ Newest entry at the top.
 
 ---
 
+## Step 65: hill lakes (2026-12-20)
+
+Step 2 of the planet-building plan (https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5), after Elliott's "Start the lakes and rivers": tarns and crater lakes in hollows above the sea, each with its own water level.
+
+**Rules (src/sim/lakes.ts).**
+- carveLakes, last in generateTerrain with its own random stream (coasts, hills, villages and terraces unchanged): 1-3 lakes, 30-70 m across, on hill ground 6-40 m up, at least 75 m past their own radius from any village (fair starts), 60 m apart, away from face edges. Each is a dish 3-5.5 m deep with a shallow wading shelf at the edge and grassy banks easing down to it over 5 cells (no quarry walls).
+- Fill and spill (restingLevel): the water level is found by flooding the hollow from its lowest point until it tops the rim; it stands 10 cm below that.
+- LakeSet keeps per face the level of every water point and a one-cell shore band (Terrain.lakes); Terrain.wet(face, k) is the height above the local water (lake level, else the sea). Wading, deep water, drowning, spawn spots, tree survival, friendly areas and the pathfinder's deep/wade checks use it; slopes still use the ground. Canoes never float on a lake (above sea level).
+- The water follows the land: every height change bumps Terrain.version; the lakes work out their resting level again and rise or drain to it (about 2-4 s; a filled-in or breached lake empties). Walkers' deep-water map is refreshed for the changed points. Lakes are in the world checksum.
+- Nothing is placed in a lake or on its wet shore: trees, rocks, landmarks, bones, blowholes (Terrain.waterMap marks them LAKE), giants' fall lines, Watcher Heads, and no building plot.
+
+**Drawing.**
+- src/render/lakeWater.ts: a still water sheet per lake at its level over the cells it holds (fully held cells only, so it never hangs over land falling away past the rim), split 3x3 per cell; fine wind ripples with calm patches, sky reflection, sun and moon paths, a little dark body in the middle, a crisp edge. Rebuilt when a lake's level changes. Budget 'Lakes' 0.4 ms.
+- src/render/lakeGround.ts: the ground shader measures height from a lake's level inside the lake (uniforms per lake), so the bed is drawn like the sea bed (sand, mud, absorption, the fresh-water tint) and the shore gets wet sand; groundcover grows nothing on the bed.
+- Shots on the cloud box went through several rounds: carved walls looked like a quarry (banks added), the shallows were a film over grass (ground now draws the bed).
+
+**Tests.** test/lakes65.test.ts: seeds 1-5 have 1-3 lakes above the sea, clear of villages, with shallow and deep water; no tree or rock in a lake; deep lake points blocked for walking, never floating for canoes; a Kin put in deep lake water drowns; a lake filled with earth dries within 6 s; a notch cut in the rim lowers the lake.
+- AI duels moved again (the new hollows change paths): match15b map 7 (ends at 48 minutes); match16b crush now map 9 over 45 minutes (no map of 1-12 is crushed by 40 with the lakes; Hard is ahead on all of them).
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 25 |
+| Coding | 60 |
+| Tests | 30 |
+| Shots/perf | 60 |
+| Fixing | 40 |
+| Total | 215 |
+
+Wasted time: each look fix changed the terrain, so the AI duel maps had to be probed three times.
+
+---
+
 ## Step 64j: the Needle Stacks (2026-12-20)
 
 The third large landmark (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5): "a row of tall rock pillars standing in the sea off a coast; blocks canoes".

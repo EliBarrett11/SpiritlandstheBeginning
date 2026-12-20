@@ -1,7 +1,7 @@
 import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type Vec3i } from './cube';
 import { hash3 } from './noise';
-import { classifyWater, OCEAN } from './water';
+import { OCEAN } from './water';
 import type { Terrain } from './terrain';
 import type { TreeList } from './trees';
 import type { BoulderList } from './boulders';
@@ -59,7 +59,7 @@ export function placeBlowholes(terrain: Terrain, trees: TreeList, boulders: Boul
   const N = GRID_N;
   const scale = Math.max(1, Math.floor((PLANET_RADIUS_M * PLANET_RADIUS_M * 4) / (200 * 200)));
   const want = Math.floor((B.count * scale) / 4);
-  const water = classifyWater(terrain.heights).kind;
+  const water = terrain.waterMap().kind;
   const villages = terrain.villages.map((v) => spherifyInt(cubePos(v.face, v.i, v.j)));
   const vClear = units(B.villageM), clear = units(B.clearM), space = units(B.spacingM);
   const near = (p: readonly number[], q: ArrayLike<number>, o: number, r: number): boolean => {
