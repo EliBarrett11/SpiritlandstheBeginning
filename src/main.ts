@@ -74,7 +74,7 @@ import { OldGiantView } from './render/oldGiant';
 import { BlowholeView } from './render/blowholes';
 import { NeedleStacksView } from './render/needleStacks';
 import { LakeWaterView } from './render/lakeWater';
-import { updateLakeGround } from './render/lakeGround';
+import { InlandWaterMap, setInlandWater } from './render/lakeGround';
 import { spellGlyph } from './ui/spellBar';
 import { SPELLS as HEAD_SPELLS } from './sim/spells';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
@@ -158,15 +158,14 @@ async function boot(): Promise<void> {
   const sea = new Sea(groundCube, atmosphere);
   scene.add(sea.mesh);
   // Step 65: the hill lakes' water (each at its own level; rebuilt when one rises or drains).
-  const lakeView = new LakeWaterView(world.terrain.lakes, world.terrain.heights, atmosphere, (x, y, z) => heightField.groundDir(x, y, z));
+  const lakeView = new LakeWaterView(world.terrain.lakes, world.terrain.heights, atmosphere, (x, y, z) => heightField.groundDir(x, y, z), world.terrain.rivers);
   scene.add(lakeView.group);
-  updateLakeGround(world.terrain.lakes, world.terrain.heights);
+  // Steps 65-66: the inland water's level for the ground shader (lake and river beds drawn like the sea bed).
+  const inlandMap = new InlandWaterMap(world.terrain.lakes, world.terrain.heights, world.terrain.rivers);
+  setInlandWater(inlandMap);
   setHillLakeShift((f, i, j) => {
-    for (const l of world.terrain.lakes.list) {
-      const di = i + 0.5 - l.ci, dj = j + 0.5 - l.cj, r = l.rCells + 2;
-      if (l.face === f && l.level > 0 && di * di + dj * dj <= r * r) return l.level / 100;
-    }
-    return 0;
+    const lv = world.terrain.lakes.level[f], k = j * (GRID_N + 1) + i;
+    return Math.max(lv[k] ?? 0, lv[k + 1] ?? 0, lv[k + GRID_N + 1] ?? 0, lv[k + GRID_N + 2] ?? 0) / 100;
   });
   budget.register('Lakes', 0.4);
   renderer.shadowMap.enabled = true;
@@ -2507,7 +2506,7 @@ async function boot(): Promise<void> {
     budget.report('Cliffs', 0);
     // The sea follows the camera (its grid is recentred under it each frame).
     budget.measure('Sea', () => sea.update(cam.camera, now / 1000));
-    budget.measure('Lakes', () => { lakeView.update(); updateLakeGround(world.terrain.lakes, world.terrain.heights); });
+    budget.measure('Lakes', () => { lakeView.update(); inlandMap.update(now); });
 
     // Time of day: sun, moon, stars; then the atmosphere tables and the shadow cascades for this view.
     if (skyRun.frame) { if (skyRun.on) day.hour = matchHour(world.tick, alpha, skyRun.shift); }

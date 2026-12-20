@@ -1,65 +1,109 @@
 import * as THREE from 'three/webgpu';
-import { dot, float, smoothstep, uniform } from 'three/tsl';
+import { cubeTexture } from 'three/tsl';
 import type { LakeSet } from '../sim/lakes';
-import { cubePos, spherifyInt } from '../sim/cube';
-import { GRID_N, PLANET_RADIUS_M } from '../sim/planetConstants';
+import { GRID_N } from '../sim/planetConstants';
+import { dirToFace, type FaceST } from './terrainMath';
+import { texelDir } from './sea';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
 
-/** Hill lakes the ground shader knows about (a planet has at most 3). */
-const SLOTS = 4;
-/** Per slot: centre direction (xyz) and the cos of the outer edge of its area (w; 2 = unused). */
-const uA = Array.from({ length: SLOTS }, () => uniform(new THREE.Vector4(0, 0, 1, 2)));
-/** Per slot: cos of the inner edge (x) and the water level in metres (y). */
-const uB = Array.from({ length: SLOTS }, () => uniform(new THREE.Vector4(2, 0, 0, 0)));
+/** Texels per cube face edge of the inland-water map (about 1.6 m at a face centre). */
+const CUBE = 192;
+const S = GRID_N + 1;
 
 /**
- * Step 65: how far the ground's own water level is above the sea at `up` (m): a hill lake's level inside its area
- * (fading out past its banks), else 0. The ground shader measures height from this, so a lake bed is drawn like the
- * sea bed (sand and mud, darkened and tinted through the water) and its shore gets wet sand like a beach.
+ * Steps 65-66: the inland water (hill lakes and rivers) for the ground shader, as a cube map: red = the water's
+ * level above the sea (m) at points the water holds (its water and a one-cell shore band round it), 0 elsewhere;
+ * green = 1 there. The ground measures its height from that level, so a lake or river bed is drawn like the sea
+ * bed (sand and mud, darkened and tinted through the water) and its shore gets wet sand; outside it nothing changes.
  */
-export function lakeShift(up: N): N {
-  let s: N = float(0);
-  for (let k = 0; k < SLOTS; k++) {
-    const a = uA[k], b = uB[k];
-    s = s.add(b.y.mul(smoothstep(a.w, b.x, dot(up, a.xyz))));
-  }
-  return s;
-}
+export class InlandWaterMap {
+  readonly cube: THREE.CubeTexture;
+  private readonly data: Uint16Array[] = [];
+  private readonly sigs: number[] = [];
+  private lastBake = -1e9;
 
-/** Inside the lakes' areas (0..1): they are fresh water (peaty tint) like the enclosed sea-level lakes. */
-export function lakeArea(up: N): N {
-  let s: N = float(0);
-  for (let k = 0; k < SLOTS; k++) s = s.add(smoothstep(uA[k].w, uB[k].x, dot(up, uA[k].xyz)).mul(uB[k].y.greaterThan(0).select(1, 0)));
-  return s.clamp(0, 1);
-}
-
-const seen: number[] = [];
-
-/** Copies the lakes' centres, areas and levels into the shader (each frame: the levels move when one drains). */
-export function updateLakeGround(lakes: LakeSet, heights: Int32Array[]): void {
-  const cellRad = Math.PI / 2 / GRID_N;
-  for (let k = 0; k < SLOTS; k++) {
-    const l = lakes.list[k];
-    if (!l) continue;
-    const sig = l.level * 4096 + l.points.length;
-    if (seen[k] === sig) continue;
-    seen[k] = sig;
-    const c = spherifyInt(cubePos(l.face, l.ci, l.cj));
-    const len = Math.hypot(c[0], c[1], c[2]);
-    // Inner edge: just past the farthest water point; the shift fades out over the next two cells (its shore).
-    // (Not further: land beyond the rim can lie below the lake's level and must not be drawn as lake bed.)
-    let ext = 0;
-    const S = GRID_N + 1;
-    for (const k of l.points) {
-      if (!lakes.under(l.face, k, heights[l.face][k])) continue;
-      const di = (k % S) - l.ci, dj = Math.floor(k / S) - l.cj;
-      ext = Math.max(ext, Math.hypot(di, dj));
+  constructor(private readonly water: LakeSet, private readonly heights: Int32Array[], private readonly rivers: { points: number[] }[]) {
+    const images: THREE.DataTexture[] = [];
+    for (let f = 0; f < 6; f++) {
+      const d = new Uint16Array(CUBE * CUBE * 4);
+      this.data.push(d);
+      images.push(new THREE.DataTexture(d, CUBE, CUBE, THREE.RGBAFormat, THREE.HalfFloatType));
     }
-    const inner = (ext + 0.6) * cellRad, outer = (ext + 2.4) * cellRad;
-    uA[k].value.set(c[0] / len, c[1] / len, c[2] / len, Math.cos(outer));
-    uB[k].value.set(Math.cos(inner), l.level / 100, 0, 0);
+    const cube = new THREE.CubeTexture(images as unknown as HTMLImageElement[]);
+    cube.format = THREE.RGBAFormat;
+    cube.type = THREE.HalfFloatType;
+    cube.magFilter = THREE.LinearFilter;
+    cube.minFilter = THREE.LinearFilter;
+    cube.generateMipmaps = false;
+    this.cube = cube;
+    this.bake();
   }
-  void PLANET_RADIUS_M;
+
+  /** The shift (m) and the inland-water mask (0..1) at a world direction node. */
+  sample(up: N): { shift: N; area: N } {
+    const c = (cubeTexture as any)(this.cube, up).level(0);
+    return { shift: c.r, area: c.g.clamp(0, 1) };
+  }
+
+  private signature(): number {
+    let s = 0;
+    for (const l of this.water.list) s = (s * 31 + l.level * 4096 + l.points.length) | 0;
+    for (const r of this.rivers) s = (s * 31 + r.points.length) | 0;
+    return s;
+  }
+
+  /** Bakes again when a lake rose or drained (at most twice a second while it moves). */
+  update(nowMs: number): void {
+    const sig = this.signature();
+    if (sig === this.sigs[0] || nowMs - this.lastBake < 500) return;
+    this.lastBake = nowMs;
+    this.bake();
+  }
+
+  private bake(): void {
+    this.sigs[0] = this.signature();
+    const st: FaceST = { face: 0, s: 0, t: 0 };
+    const H = this.heights;
+    for (let f = 0; f < 6; f++) {
+      const d = this.data[f];
+      let any = false;
+      for (let j = 0; j < CUBE; j++)
+        for (let i = 0; i < CUBE; i++) {
+          const dir = texelDir(f, i, j, CUBE);
+          const q = dirToFace(dir[0], dir[1], dir[2], st);
+          const lv = this.water.level[q.face];
+          const s = Math.min(GRID_N - 1e-6, Math.max(0, q.s)), t = Math.min(GRID_N - 1e-6, Math.max(0, q.t));
+          const a = Math.floor(s), b = Math.floor(t), u = s - a, v = t - b;
+          const k = b * S + a;
+          const l00 = lv[k], l10 = lv[k + 1], l01 = lv[k + S], l11 = lv[k + S + 1];
+          let shift = 0, area = 0;
+          if (l00 || l10 || l01 || l11) {
+            const w00 = (1 - u) * (1 - v), w10 = u * (1 - v), w01 = (1 - u) * v, w11 = u * v;
+            area = (l00 ? w00 : 0) + (l10 ? w10 : 0) + (l01 ? w01 : 0) + (l11 ? w11 : 0);
+            // The level of the held corners (a held corner's level stands in for the others), in metres.
+            const sum = l00 * w00 + l10 * w10 + l01 * w01 + l11 * w11;
+            shift = area > 0 ? (sum / area / 100) * Math.min(1, area * 1.6) : 0;
+            any = true;
+          }
+          const o = (j * CUBE + i) * 4;
+          d[o] = THREE.DataUtils.toHalfFloat(shift);
+          d[o + 1] = THREE.DataUtils.toHalfFloat(area);
+        }
+      void any;
+      void H;
+    }
+    for (const img of this.cube.images as unknown as THREE.DataTexture[]) img.needsUpdate = true;
+    this.cube.needsUpdate = true;
+  }
+}
+
+let current: InlandWaterMap | null = null;
+/** main sets the map before the ground material is made. */
+export function setInlandWater(m: InlandWaterMap): void {
+  current = m;
+}
+export function inlandWater(): InlandWaterMap | null {
+  return current;
 }

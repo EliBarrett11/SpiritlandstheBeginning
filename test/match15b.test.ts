@@ -85,8 +85,9 @@ describe('step 15b: the match', () => {
     // map 9 ends at 41 minutes.
     // Step 64g: with the Sky Arch no tried map (1-4, 6-9) ends within 50 minutes (Hard ahead on 7 of 8); map 7 ends
     // at 52 minutes, so this runs 60.
-    // Step 65: with the hill lakes map 7 ends at 48 minutes (Hard wins; map 1 at 51; maps 3, 4, 5, 9 run past 60).
-    const r = runDuel(7, 36000, [HARD, EASY]);
+    // Step 65: with the hill lakes map 7 ends at 48 minutes. Step 66: with the rivers map 7 runs past 60; map 6 ends
+    // at 43 minutes (Hard wins; also maps 8, 9 and 10).
+    const r = runDuel(6, 36000, [HARD, EASY]);
     expect(r.winner).toBe(0);
     expect(r.endedAt).toBeGreaterThan(0);
     expect(r.sides[1].kin + r.sides[1].warriors).toBe(0);

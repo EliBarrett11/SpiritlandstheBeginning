@@ -3,6 +3,7 @@ import { generateTerrain, type Terrain } from './terrain';
 import { addOldGiant, markGiants, plantTrees, treeChecksum, withSpares, WILD_SPARES, type TreeList } from './trees';
 import { boulderChecksum, placeBoulders, type BoulderList } from './boulders';
 import { placeBones, type BoneList } from './bones';
+import { riverChecksum } from './rivers';
 import { blowholeChecksum, placeBlowholes, type BlowholeList } from './blowholes';
 import { Buildings, type BuildingCommand } from './buildings';
 import { Match } from './match';
@@ -182,6 +183,7 @@ export class World {
     mix(boulderChecksum(this.boulders));
     mix(blowholeChecksum(this.blowholes));
     mix(this.terrain.lakes.checksum());
+    mix(riverChecksum(this.terrain.rivers));
     mix(this.buildings.checksum());
     mix(this.units.checksum());
     this.match.checksum(mix);

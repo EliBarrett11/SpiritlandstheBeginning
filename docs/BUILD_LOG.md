@@ -4,6 +4,38 @@ Newest entry at the top.
 
 ---
 
+## Step 66: rivers (2026-12-20)
+
+Step 3 of the planet-building plan: rivers from the hills to the sea, with fords and deep pools.
+
+**Rules (src/sim/rivers.ts).**
+- carveRivers, after the hill lakes, on its own random stream: 2-3 rivers (fewer where the land has no room), each from a spring on hill ground (12-45 m up) along the way water would run (fill and spill from the spring to the sea, straightened), 100-250 m long, ending at the shore. Clear of villages by 72 m, of the hill lakes, and of each other; a course that would need a gorge deeper than 6.5 m through a ridge is not used.
+- The bed is cut at least 1.6 m into the ground and never rises downstream; the water stands 60 cm over it (wading), and never rises downstream either. 2-3 fords raise the bed to 25 cm under the water across a wider crossing; 1-2 deep pools drop it to 1.7 m (drowning). Banks 40 cm above the water, valley sides easing up over 6 cells. Each channel point follows its own nearest line point (so a lower reach never cuts into a higher one).
+- The water level is kept in the same per-point level as the hill lakes (LakeSet.level, owners 100+), so everything step 65 taught (Terrain.wet: wading, deep water, drowning, walkers' paths, spawns, nothing grows or is built in it) works for rivers too. In the world checksum.
+- Not in this step: rivers following spells (dams filling ponds), the current carrying drowning units and slower wading upstream.
+
+**Drawing.**
+- src/render/lakeWater.ts draws rivers too: the sheet follows the river's falling level, ripples carried down the river (two-phase flow map), faster with foam streaks where it falls, a little more body than a lake.
+- src/render/lakeGround.ts is now InlandWaterMap: a 192-texel cube map of the inland water's level (lakes and rivers), so the ground draws every lake and river bed like the sea bed with a sandy wet edge. Rebaked (at most twice a second) when a lake rises or drains. Groundcover reads the same levels.
+- Shot rounds: the first rivers were chains of pools on sand (the ford pass was filling the channel back in, and rivers ran on along beach flats) and drew the whole valley floor as river bed; fixed.
+
+**Tests.** test/rivers66.test.ts: seeds 1-5, each river reaches the sea, its water never runs uphill, it keeps clear of villages, fords are shallow, it has wading water and a deep pool; nothing grows in the water; a ford is walkable and deep pools block walking. Lake tests unchanged. AI duels: moved again: match15b map 6 (ends at 43 minutes), match16b crush map 8 back to 40 minutes (Easy wiped out at 32).
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 55 |
+| Tests | 20 |
+| Shots/perf | 60 |
+| Fixing | 35 |
+| Total | 185 |
+
+Wasted time: the shot runs on the cloud box (about 6 minutes each) for each look fix.
+
+---
+
 ## Step 65: hill lakes (2026-12-20)
 
 Step 2 of the planet-building plan (https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5), after Elliott's "Start the lakes and rivers": tarns and crater lakes in hollows above the sea, each with its own water level.

@@ -4,6 +4,7 @@ import { fbm, gradNoise, ridged } from './noise';
 import { Rng } from './rng';
 import { classifyWater, gridGeometry, LAKE, LAND, type WaterMap } from './water';
 import { carveLakes, LakeSet } from './lakes';
+import { carveRivers, type River } from './rivers';
 
 /**
  * The planet's height grid: 6 cube faces x (N+1)^2 corner points, int32 centimetres above sea level.
@@ -55,16 +56,19 @@ export class Terrain {
   readonly seed: number;
   /** Step 65: the hill lakes (each with its own water level above the sea). */
   readonly lakes: LakeSet;
+  /** Step 66: the rivers (their water levels are in lakes.level too). */
+  readonly rivers: River[];
   /** Counts height changes (the lakes work out their levels again when it moves). */
   version = 0;
   private sum = 0;
   private sumValid = false;
 
-  constructor(seed: number, heights: Int32Array[], villages: CubePoint[], lakes: LakeSet = new LakeSet()) {
+  constructor(seed: number, heights: Int32Array[], villages: CubePoint[], lakes: LakeSet = new LakeSet(), rivers: River[] = []) {
     this.seed = seed;
     this.heights = heights;
     this.villages = villages;
     this.lakes = lakes;
+    this.rivers = rivers;
   }
 
   /**
@@ -460,7 +464,11 @@ export function generateTerrain(seed: number): Terrain {
   fillTinyLakes(heights);
   // Step 65: the hill lakes, carved last (their own random stream: everything above stays as it was).
   const lakes = carveLakes(heights, seed | 0, villages.map((v) => v.p));
-  return new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes);
+  // Step 66: the rivers, after the lakes (and clear of them), on their own random stream too.
+  const rivers = carveRivers(heights, seed | 0, villages.map((v) => v.p), lakes);
+  // (A channel cut down to the shore can leave a puddle below sea level beside it: filled like any other.)
+  fillTinyLakes(heights);
+  return new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes, rivers);
 }
 
 /** Fixed-point radians of an arc of `metres` along the sea-level sphere. */
