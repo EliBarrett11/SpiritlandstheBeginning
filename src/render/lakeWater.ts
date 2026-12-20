@@ -88,7 +88,10 @@ export class LakeWaterView {
     for (let j = 0; j < GRID_N; j++)
       for (let i = 0; i < GRID_N; i++) {
         const k = pointIndex(i, j);
-        if (ow[k] === n + 1 && ow[k + 1] === n + 1 && ow[k + S] === n + 1 && ow[k + S + 1] === n + 1) cells.push(i, j);
+        if (ow[k] !== n + 1 || ow[k + 1] !== n + 1 || ow[k + S] !== n + 1 || ow[k + S + 1] !== n + 1) continue;
+        // Step 68: a waterfall's cells (the level drops metres across them) are left to the falling sheet.
+        if (river && Math.max(lv[k], lv[k + 1], lv[k + S], lv[k + S + 1]) - Math.min(lv[k], lv[k + 1], lv[k + S], lv[k + S + 1]) > 200) continue;
+        cells.push(i, j);
       }
     if (!cells.length) return null;
     const corner = (i: number, j: number): THREE.Vector3 => {

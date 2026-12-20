@@ -3,7 +3,7 @@ import { generateTerrain, type Terrain } from './terrain';
 import { addOldGiant, markGiants, plantTrees, treeChecksum, withSpares, WILD_SPARES, type TreeList } from './trees';
 import { boulderChecksum, placeBoulders, type BoulderList } from './boulders';
 import { placeBones, type BoneList } from './bones';
-import { riverChecksum } from './rivers';
+import { mistPoints, riverChecksum } from './rivers';
 import { blowholeChecksum, placeBlowholes, type BlowholeList } from './blowholes';
 import { Buildings, type BuildingCommand } from './buildings';
 import { Match } from './match';
@@ -98,6 +98,17 @@ export class World {
     this.buildings.placeVillageSites(this.terrain.villages);
     this.units = new Units(this.terrain, this.trees, this.boulders, this.buildings, this.seed, this.clock);
     this.units.blowholes = this.blowholes;
+    // Step 68: the spray at the waterfalls' feet.
+    const mist = mistPoints(this.terrain.rivers);
+    if (mist.length) {
+      const g = this.units.graph;
+      const m = new Uint8Array(g.count);
+      for (const p of mist) {
+        const id = g.idOf[p.face][p.k];
+        if (id >= 0) m[id] = 1;
+      }
+      this.units.mist = m;
+    }
     this.vision = new Vision(this.units.graph);
     this.torches = new Torches(this.terrain);
   }

@@ -74,6 +74,7 @@ import { OldGiantView } from './render/oldGiant';
 import { BlowholeView } from './render/blowholes';
 import { NeedleStacksView } from './render/needleStacks';
 import { LakeWaterView } from './render/lakeWater';
+import { WaterfallView } from './render/waterfalls';
 import { InlandWaterMap, setInlandWater } from './render/lakeGround';
 import { spellGlyph } from './ui/spellBar';
 import { SPELLS as HEAD_SPELLS } from './sim/spells';
@@ -168,6 +169,10 @@ async function boot(): Promise<void> {
     return Math.max(lv[k] ?? 0, lv[k + 1] ?? 0, lv[k + GRID_N + 1] ?? 0, lv[k + GRID_N + 2] ?? 0) / 100;
   });
   budget.register('Lakes', 0.4);
+  // Step 68: the waterfalls (sheets, foam on the plunge pools, mist).
+  const waterfallView = new WaterfallView(world.terrain.rivers, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(waterfallView.group);
+  budget.register('Waterfalls', 0.3);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // Step 18: two smaller cascades on the Low shadow setting (Off still builds them: shadows can come back without a reload).
@@ -2402,6 +2407,7 @@ async function boot(): Promise<void> {
     kin.setSun(sunV, sunColour);
     budget.measure('Felling', () => fell.update(world, alpha, cam.camera, dts));
     budget.measure('Blowholes', () => blowholeView.update(world.tick, alpha, cam.camera));
+    budget.measure('Waterfalls', () => waterfallView.update(now / 1000, cam.camera));
     budget.measure('Orders', () => {
       orders.update(dts);
       if (!viewMode && !unitView) build.update(orders.pointer);

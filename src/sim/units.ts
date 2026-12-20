@@ -51,6 +51,7 @@ import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FE
 import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT } from './buildings';
 import { HEAD_RULES, Heads, type HeadGift } from './heads';
 import { BLOWHOLES, blowsAt, type BlowholeList } from './blowholes';
+import { RIVERS } from './rivers';
 import { BALLOON, BOAT, THEN_ASHORE, THEN_LAND, THEN_LAUNCH, THEN_NONE, VESSEL, Vessels, type Vessel } from './vessels';
 
 const N = GRID_N;
@@ -7730,6 +7731,8 @@ export class Units {
     if (a.tribe === b.tribe || a.role === ROLE_WANDERER || b.role === ROLE_WANDERER) return false;
     // Spell book batch 2: someone under a Mist Veil is not seen.
     if (b.veilT > this.tickNo) return false;
+    // Step 68: in a waterfall's spray, unseen until they attack.
+    if (this.mist && this.mist[b.point] === 1 && this.tickNo - b.swing > RIVERS.mistRevealTicks) return false;
     return !(b.role === ROLE_SHADE && b.disguisedAs === a.tribe);
   }
 
@@ -8014,6 +8017,8 @@ export class Units {
     this.knock(u, by.p, unitsFromCm(COMBAT.pullOutCm), true);
   }
 
+  /** Step 68: per walking-graph point, 1 in a waterfall's spray (set by the World; none in a bare Units). */
+  mist: Uint8Array | null = null;
   /** Step 64i: the shore's blowholes (set by the World after it makes them; none in a bare Units). */
   blowholes: BlowholeList | null = null;
 

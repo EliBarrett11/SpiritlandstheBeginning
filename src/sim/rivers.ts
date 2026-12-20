@@ -51,6 +51,21 @@ export const RIVERS = {
   bankCm: 90,
   /** Where the land beside the river is lower than that, a levee is built up by at most this much, cm. */
   leveeCm: 150,
+  /** Step 68: a waterfall: the ground along the line drops this much (cm) over one or two steps, each at least
+   *  fallStepCm; falls at least fallGap points apart; its lip holds the top level lipT/1024 of the way to the next
+   *  point; a plunge pool plungeCm deep for plungeCells points below its foot. */
+  fallCm: 300,
+  /** Tries spent looking for a river with a waterfall first. */
+  fallTries: 80,
+  fallStepCm: 120,
+  fallGap: 6,
+  lipT: 560,
+  plungeCm: 320,
+  plungeCells: 2,
+  /** The spray at a waterfall's foot hides people within this many cells (about 9 m). */
+  mistCells: 3,
+  /** Ticks after an attack that someone in the spray stays seen. */
+  mistRevealTicks: 50,
   /** Smoothing the water along the line may lift it this much at most (from the bank-safe level), cm. */
   smoothSlackCm: 20,
   /** Face-edge margin, cells. */
@@ -75,8 +90,18 @@ export interface River {
   /** Indices into path of the fords and the deep pools. */
   readonly fords: number[];
   readonly pools: number[];
+  /** Step 68: waterfalls, where the river drops over a cliff (lip and foot are indices into path). */
+  readonly falls: Waterfall[];
   /** Points holding the river's level (water and a one-cell shore band). */
   points: number[];
+}
+
+/** Step 68: a waterfall: the river leaves its lip (path index) at top and lands at its foot at bottom (cm). */
+export interface Waterfall {
+  readonly lip: number;
+  readonly foot: number;
+  readonly top: number;
+  readonly bottom: number;
 }
 
 /** Statistics of the last river carving (tests and debug). */
@@ -192,8 +217,13 @@ export function carveRivers(heights: Int32Array[], seed: number, villages: reado
   const minSteps = Math.trunc((R.lengthM[0] * 100) / 330), maxSteps = Math.trunc((R.lengthM[1] * 100) / 302);
   riverStats.tried = 0;
   riverStats.kept = 0;
-  for (let tries = 0; tries < 120 && rivers.length < want && cands.length; tries++) {
-    const c = cands[rng.nextInt(cands.length)];
+  const later: { f: number; k: number }[] = [];
+  for (let tries = 0; tries < 120 + RIVERS.fallTries && rivers.length < want && cands.length; tries++) {
+    // Step 68: the first tries look for a river with a waterfall, until the planet has one.
+    const needFall = tries < RIVERS.fallTries && !rivers.some((r) => r.falls.length > 0);
+    const pick = cands[rng.nextInt(cands.length)];
+    // (Good rivers passed over while looking for a waterfall are taken first afterwards.)
+    const c = !needFall && later.length ? (later.shift() as { f: number; k: number }) : pick;
     riverStats.tried++;
     const hs = heights[c.f];
     const run = runoff(hs, c.k, maxSteps);
@@ -236,6 +266,27 @@ export function carveRivers(heights: Int32Array[], seed: number, villages: reado
     // water the whole way), never rising downstream, then smoothed along the line (no stair-step falls).
     const L = path.length;
     const ring = halfW + 2;
+    // Step 68: waterfalls. Where the ground along the line drops off a cliff (fallCm or more over one or two steep
+    // steps), the river keeps its level to the lip and falls to the land below: no smoothing across it, and the
+    // cliff below the lip doesn't count as a low bank for the water above it.
+    const lips: number[] = [], feet: number[] = [];
+    for (let n = R.springCells; n < L - R.mouthRamp - 3; n++) {
+      if (feet.length && n < feet[feet.length - 1] + R.fallGap) continue;
+      const g0 = hs[path[n]];
+      for (let j = 1; j <= 2; j++) {
+        let steep = true;
+        for (let m = 0; m < j; m++) if (hs[path[n + m]] - hs[path[n + m + 1]] < R.fallStepCm) steep = false;
+        if (steep && g0 - hs[path[n + j]] >= R.fallCm) {
+          lips.push(n);
+          feet.push(n + j);
+          break;
+        }
+      }
+    }
+    const lipNear = (n: number): number => {
+      for (let q = 0; q < lips.length; q++) if (n <= lips[q] && n >= lips[q] - ring - 1) return lips[q];
+      return -1;
+    };
     const s0: number[] = [];
     let sPrev = 1 << 30;
     for (let n = 0; n < L; n++) {
@@ -247,17 +298,44 @@ export function carveRivers(heights: Int32Array[], seed: number, villages: reado
           if (di * di + dj * dj > ring * ring || i < 0 || j < 0 || i > N || j > N) continue;
           const h = hs[pointIndex(i, j)];
           // The sea beside the mouth doesn't count: there the river runs out into it.
-          if (h > 0) lo = Math.min(lo, h);
+          if (h <= 0) continue;
+          // (Above a waterfall, the land below the cliff isn't a bank.)
+          const lp = lipNear(n);
+          if (lp >= 0 && h < hs[path[lp]] - R.fallCm + R.fallStepCm) continue;
+          lo = Math.min(lo, h);
         }
       sPrev = Math.min(sPrev, lo - R.bankCm + R.leveeCm, hs[k0] - R.cutCm);
       s0.push(sPrev);
     }
+    // Smoothed within each stretch between waterfalls.
     const surface: number[] = [];
-    for (let n = 0; n < L; n++) {
+    for (let n = 0, sec = 0; n < L; n++) {
+      while (sec < lips.length && n > lips[sec]) sec++;
+      const a = sec > 0 ? lips[sec - 1] + 1 : 0, b = sec < lips.length ? lips[sec] : L - 1;
       let sum = 0;
-      for (let m = n - 3; m <= n + 3; m++) sum += s0[Math.max(0, Math.min(L - 1, m))];
+      for (let m = n - 3; m <= n + 3; m++) sum += s0[Math.max(a, Math.min(b, m))];
       surface.push(Math.min(Math.trunc(sum / 7), s0[n] + R.smoothSlackCm));
     }
+    // A fall over two steps: its middle point is the cliff face, at the foot's level.
+    for (let q = 0; q < lips.length; q++) for (let m = lips[q] + 1; m < feet[q]; m++) surface[m] = surface[feet[q]];
+    // Keep only real falls (the water itself drops fallCm or more); smaller ones are rapids.
+    const falls: Waterfall[] = [];
+    for (let q = 0; q < lips.length; q++)
+      if (surface[lips[q]] - surface[feet[q]] >= R.fallCm - R.fallStepCm && surface[feet[q]] > 0)
+        falls.push({ lip: lips[q], foot: feet[q], top: surface[lips[q]], bottom: surface[feet[q]] });
+    if (needFall && !falls.length) {
+      if (!later.includes(c)) later.push(c);
+      continue;
+    }
+    // Segment n's water: a waterfall's lip segment keeps the top level most of the way, then drops.
+    const fallSeg = new Uint8Array(L);
+    for (const f of falls) for (let m = f.lip; m < f.foot; m++) fallSeg[m] = m === f.lip ? 1 : 2;
+    const surfAt = (n: number, t: number): number => {
+      const n1 = Math.min(L - 1, n + 1);
+      if (fallSeg[n] === 1) return t < R.lipT ? surface[n] : surface[n1];
+      if (fallSeg[n] === 2) return surface[n1];
+      return lerp(surface[n], surface[n1], t);
+    };
     // The mouth: the water eases down to the sea's level over the last points (no step down into the sea; the
     // channel stays deep under it, so the mouth is no crossing either).
     const m0 = Math.max(0, L - 1 - R.mouthRamp);
@@ -268,6 +346,13 @@ export function carveRivers(heights: Int32Array[], seed: number, villages: reado
     const fords: number[] = [], pools: number[] = [];
     for (let n = 0; n < nf; n++) fords.push(Math.trunc((L * (2 + n * 6 + rng.nextInt(3))) / (6 * nf + 4)));
     for (let n = 0; n < np; n++) pools.push(Math.trunc((L * (5 + n * 6 + rng.nextInt(3))) / (6 * np + 6)));
+    // (No ford at a waterfall: one there moves just below its plunge pool, or above the lip.)
+    for (let q = 0; q < fords.length; q++)
+      for (const f of falls) {
+        if (fords[q] < f.lip - R.fordHalfLen - 1 || fords[q] > f.foot + R.plungeCells + R.fordHalfLen + 1) continue;
+        const below = f.foot + R.plungeCells + R.fordHalfLen + 2;
+        fords[q] = below < L - R.mouthRamp - 2 ? below : Math.max(R.springCells + 1, f.lip - R.fordHalfLen - 2);
+      }
     const near = (list: number[], n: number): number => {
       let best = 1 << 20;
       for (const x of list) best = Math.min(best, Math.abs(x - n));
@@ -281,6 +366,8 @@ export function carveRivers(heights: Int32Array[], seed: number, villages: reado
       let fl = 0;
       if (near(pools, n) <= 1) d = R.poolCm;
       if (near(fords, n) <= R.fordHalfLen) { d = R.fordCm; fl = 1024; }
+      // A deep plunge pool where a waterfall lands (no ford there).
+      for (const f of falls) if (n >= f.foot && n <= f.foot + R.plungeCells) { d = R.plungeCm; fl = 0; }
       depth.push(d);
       flat.push(fl);
     }
@@ -299,8 +386,8 @@ export function carveRivers(heights: Int32Array[], seed: number, villages: reado
       if (d2 > reach2) continue;
       const n = field.seg[k], t = field.t[k];
       const n1 = Math.min(L - 1, n + 1);
-      const s = lerp(surface[n], surface[n1], t);
-      const dep = lerp(depth[n], depth[n1], t);
+      const s = surfAt(n, t);
+      const dep = fallSeg[n] === 1 && t < R.lipT ? depth[n] : fallSeg[n] ? depth[n1] : lerp(depth[n], depth[n1], t);
       const fl = lerp(flat[n], flat[n1], t);
       let target: number;
       if (d2 <= W2) {
@@ -324,7 +411,7 @@ export function carveRivers(heights: Int32Array[], seed: number, villages: reado
       // (No levee is built out into the sea.)
       if (hs[k] > target || hs[k] > 0) hs[k] = target;
     }
-    rivers.push({ face: c.f, path, surface, halfW, fords, pools, points: [] });
+    rivers.push({ face: c.f, path, surface, halfW, fords, pools, falls, points: [] });
     fields.push(field);
     riverStats.kept++;
   }
@@ -401,13 +488,12 @@ function riverField(path: number[], halfW: number): RiverField {
 function paintRiver(lakes: LakeSet, heights: Int32Array[], r: River, field: RiverField, id: number): void {
   const lv = lakes.level[r.face], ow = lakes.owner[r.face];
   const hs = heights[r.face];
-  const L = r.path.length;
   const band2 = sq256(r.halfW * 256 + RIVERS.channelPad + 256);
   const pts: number[] = [];
   for (const k of field.keys) {
     if (field.d2[k] > band2) continue;
     const n = field.seg[k];
-    const s = lerp(r.surface[n], r.surface[Math.min(L - 1, n + 1)], field.t[k]);
+    const s = riverSurfaceAt(r, n, field.t[k]);
     if (s <= 0) continue;
     if (ow[k] !== 0 && ow[k] !== id) continue;
     // Only points in the water or right beside it (not the bank tops).
@@ -420,8 +506,11 @@ function paintRiver(lakes: LakeSet, heights: Int32Array[], r: River, field: Rive
   // Where the river drops fast (rapids), upstream water can sit beside the lower bank of the next stretch: such
   // water is brought down to that land, so it never hangs over dry ground beside it.
   const held = new Set(pts);
+  // (Not at a waterfall's lip: there the water does pour over the edge, drawn as the falling sheet.)
+  const atFall = (k: number): boolean => r.falls.some((f) => field.seg[k] >= f.lip - 1 && field.seg[k] < f.foot);
   for (let pass = 0; pass < 3; pass++)
     for (const k of pts) {
+      if (atFall(k)) continue;
       const i = k % S, j = (k / S) | 0;
       let cap = lv[k];
       for (let q4 = 0; q4 < 4; q4++) {
@@ -435,12 +524,43 @@ function paintRiver(lakes: LakeSet, heights: Int32Array[], r: River, field: Rive
     }
   r.points = pts;
 }
+/** The river's water level at line segment n, t/1024 of the way along (a waterfall's lip holds, then drops). */
+export function riverSurfaceAt(r: River, n: number, t: number): number {
+  const L = r.path.length, n1 = Math.min(L - 1, n + 1);
+  for (const f of r.falls) {
+    if (n === f.lip) return t < RIVERS.lipT ? r.surface[n] : r.surface[n1];
+    if (n > f.lip && n < f.foot) return r.surface[n1];
+  }
+  return lerp(r.surface[n], r.surface[n1], t);
+}
+
+/**
+ * Step 68: the points in a waterfall's spray (within mistCells of where it lands, bigger falls a little wider):
+ * people standing there are hidden from their enemies, as under a Mist Veil, until they attack.
+ */
+export function mistPoints(rivers: readonly River[]): { face: number; k: number }[] {
+  const out: { face: number; k: number }[] = [];
+  for (const r of rivers)
+    for (const f of r.falls) {
+      const k0 = r.path[f.foot], i0 = k0 % S, j0 = (k0 / S) | 0;
+      const rr = RIVERS.mistCells + (f.top - f.bottom >= 800 ? 1 : 0);
+      for (let dj = -rr; dj <= rr; dj++)
+        for (let di = -rr; di <= rr; di++) {
+          const i = i0 + di, j = j0 + dj;
+          if (di * di + dj * dj > rr * rr || i < 0 || j < 0 || i > N || j > N) continue;
+          out.push({ face: r.face, k: pointIndex(i, j) });
+        }
+    }
+  return out;
+}
+
 /** A river's checksum part. */
 export function riverChecksum(rivers: readonly River[]): number {
   let h = 0x811c9dc5;
   for (const r of rivers) {
     h = Math.imul(h ^ r.face, 0x01000193);
     for (let n = 0; n < r.path.length; n++) h = Math.imul(h ^ r.path[n] ^ (r.surface[n] << 12), 0x01000193);
+    for (const f of r.falls) h = Math.imul(h ^ f.lip ^ (f.foot << 8), 0x01000193);
   }
   return h >>> 0;
 }

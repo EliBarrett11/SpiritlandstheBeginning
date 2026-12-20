@@ -4,6 +4,48 @@ Newest entry at the top.
 
 ---
 
+## Step 68: waterfalls (2026-12-20)
+
+Step 4 of the planet-building plan (Elliott, after step 67: "I'd love to see some waterfalls next").
+
+**Rules (src/sim/rivers.ts).**
+- Where the ground along a river's line drops 3 m or more over one or two steep steps (a terrace's cliff), the river
+  keeps its level to the lip and falls to the land below: the water is not smoothed across the fall, the cliff below
+  the lip doesn't count as a low bank for the water above it, and the lip's segment holds the top level 55 % of the way
+  before dropping. A deep plunge pool (3.2 m) lies under the foot; fords never sit at a fall.
+- River.falls lists each waterfall (lip, foot, top, bottom). The first 80 river tries look for a river with a waterfall
+  until the planet has one (good rivers skipped meanwhile are taken first afterwards): 9 of the first 12 seeds get one
+  or more. This picked different rivers on some seeds.
+- Mist: mistPoints() gives the points within about 9 m of each fall's foot; the World marks them on the walking graph
+  (Units.mist). Someone standing there is not seen as a foe by enemies (as under a Mist Veil) until 5 s after they
+  attack. The fall is a wall (cliff and deep water).
+
+**Drawing (src/render/waterfalls.ts).** One mesh of curved sheets (out over the lip, then nearly straight down) with
+the T9 falls texture scrolling down in two layers, thin and torn at the sides; a foam ring on each plunge pool; 48
+instanced mist puffs per fall drifting up and away. Budget 'Waterfalls' 0.3 ms. The river surface skips the fall's
+own cells (the sheet replaces them). Not done: the rainbow in the mist, the roar (sound step).
+
+**Tests.** test/waterfalls68.test.ts: falls drop 3 m or more onto a pool deeper than 2 m, no ford at a fall, 6 or more
+of seeds 1-8 have one, the fall is blocked to walkers, spray hides from enemies until an attack. match16b crush test
+moved to map 9. Full suite: 100 files, 584 tests pass (tick10a/10b/12a timing tests excluded on the cloud box).
+
+**Shots** (cloud software GPU): /mnt/project-files/shots/step-68/.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 35 |
+| Tests | 20 |
+| Shots/perf | 40 |
+| Fixing | 10 |
+| Total | 115 |
+
+Wasted time: cloud shots at 5-9 minutes each.
+
+---
+
 ## Step 67: deeper, more believable rivers (2026-12-20)
 
 Elliott's notes on step 66: rivers should be deeper with a smooth, round bed, use the T9 river art, not look like they
