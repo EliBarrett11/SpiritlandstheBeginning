@@ -6,7 +6,7 @@ import {
   vec2, vec3, vec4, atan, asin, int, mod, min, output,
 } from 'three/tsl';
 import type { TreeList } from '../sim/trees';
-import { BIRCH, DRIFT, GIANT, OLD_GIANT, PINE, TREE_VARIANTS } from '../sim/trees';
+import { BIRCH, GIANT, OLD_GIANT, PINE, TREE_VARIANTS } from '../sim/trees';
 import { decodeBC1, decodeBC3, decodeBC5 } from './bcDecode';
 import { PLANET_RADIUS } from './planet';
 import { seaTime } from './sea';
@@ -62,8 +62,6 @@ export interface TreeSpecial {
   wind: number;
   trimA: number;
   trimY: number;
-  /** Step 64g: drawn without its leaves (driftwood: a bare, weathered trunk). */
-  bare?: boolean;
 }
 
 /** The special row of this instance (or -1), and what it keeps: clip, trimmed side. */
@@ -582,7 +580,7 @@ function placeTrees(list: TreeList, ground: (x: number, y: number, z: number) =>
     const sp = list.species[k];
     shape[k] = sp * TREE_VARIANTS + list.variant[k];
     // Step 64b: a fallen giant was twice the size of any other tree; step 64h: the Old Giant about 40 m tall.
-    const s = treeScale(sp, list.size[k], shapeHeight[shape[k]]) * (list.giant?.[k] ? GIANT.scalePm / 1000 : list.drift?.[k] ? DRIFT.scalePm / 1000 : k === list.old ? OLD_GIANT.scalePm / 1000 : 1);
+    const s = treeScale(sp, list.size[k], shapeHeight[shape[k]]) * (list.giant?.[k] ? GIANT.scalePm / 1000 : k === list.old ? OLD_GIANT.scalePm / 1000 : 1);
     scale[k] = s;
     const yaw = hashU(k * 7 + 3) * Math.PI * 2;
     // Frame: Y up, X and Z in the tangent plane, turned by yaw (the impostor shader builds the same frame).
@@ -866,7 +864,7 @@ export class TreeView {
           m.setGeometryIdAt(slot, this.geomIds[lod][p.shape[k]]);
           m.setMatrixAt(slot, sp.m);
           m.setColorAt(slot, this._v4 as unknown as THREE.Color);
-          m.setVisibleAt(slot, m === this.bark || !sp.bare);
+          m.setVisibleAt(slot, true);
         }
       }
       (uSpec.array[i] as THREE.Vector4).set(sp.clip, sp.wind, sp.trimA, sp.trimY);

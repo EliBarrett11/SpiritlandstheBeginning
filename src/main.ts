@@ -71,6 +71,7 @@ import { WatcherHeadView } from './render/watcherHeads';
 import { BeastBonesView } from './render/beastBones';
 import { SkyArchView } from './render/skyArch';
 import { OldGiantView } from './render/oldGiant';
+import { BlowholeView } from './render/blowholes';
 import { spellGlyph } from './ui/spellBar';
 import { SPELLS as HEAD_SPELLS } from './sim/spells';
 import { HeightField, R, cubeToDir } from './render/terrainMath';
@@ -231,6 +232,10 @@ async function boot(): Promise<void> {
   const oldGiantView = new OldGiantView(world.trees, (a, b, c) => heightField.groundDir(a, b, c));
   scene.add(oldGiantView.group);
   budget.register('Old Giant', 0.02);
+  // Step 64i: blowhole rocks (static rock; spray puffs placed each frame from the rules' beat).
+  const blowholeView = new BlowholeView(world.blowholes, textures, (a, b, c) => heightField.groundDir(a, b, c));
+  scene.add(blowholeView.group);
+  budget.register('Blowholes', 0.1);
   console.info('[heads]', world.units.heads.list.length, 'Watcher Heads');
   // Buildings (step 6b): the rules' building list drawn with the code-built kit; trampled ground round each plot.
   // Step 10a: 1.5 ms for about 80 buildings (the lodges with them).
@@ -2058,8 +2063,9 @@ async function boot(): Promise<void> {
       treeAt: (k: number) => trees.treeAt(k),
       /** Tools: felled/fallen trees drawn as specials right now, and the fallen-tree state of one tree. */
       /** Tools: the beast bones mesh (centre, radius, vertices, in the scene). */
+      blowholeHold: (sec: number | null) => { blowholeView.hold = sec; },
       bones: () => { const m = bonesView.group.children[0] as THREE.Mesh | undefined; return m ? { c: m.geometry.boundingSphere?.center.toArray(), r: m.geometry.boundingSphere?.radius, n: m.geometry.attributes.position.count, inScene: !!bonesView.group.parent, visible: m.visible } : null; },
-      fallen: (k: number) => ({ shown: fell.shown, state: world.woods.state[k], logs: world.woods.logs[k], giant: world.trees.giant[k], drift: world.trees.drift[k] }),
+      fallen: (k: number) => ({ shown: fell.shown, state: world.woods.state[k], logs: world.woods.logs[k], giant: world.trees.giant[k] }),
       findSpot: (kind: 'edge' | 'grove', near: number[], facing: number[] | null = null) => trees.findSpot(kind, near, facing),
       /** Tools: the crown top over a direction (m above sea level), as the camera sees it, and the ground there. */
       canopyAt: (d: number[]) => {
@@ -2377,6 +2383,7 @@ async function boot(): Promise<void> {
     const terrainMs = performance.now() - tTerrain;
     kin.setSun(sunV, sunColour);
     budget.measure('Felling', () => fell.update(world, alpha, cam.camera, dts));
+    budget.measure('Blowholes', () => blowholeView.update(world.tick, alpha, cam.camera));
     budget.measure('Orders', () => {
       orders.update(dts);
       if (!viewMode && !unitView) build.update(orders.pointer);

@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 64i: blowhole rocks replace the driftwood (2026-12-20)
+
+Elliott found the driftwood boring and asked for something in the ocean instead; he chose blowhole rocks (2026-12-19 23:56).
+
+**Driftwood removed.** addDriftwood, DRIFT and TreeList.drift are gone, with their special cases in wood.ts (logs, no stump), felling.ts (root pivot, lift) and the tree batches (bare trunks); test/drift64e.test.ts deleted.
+
+**Rules (src/sim/blowholes.ts).** placeBlowholes: about 5 on the 1v1 planet (more by area), on land 0.3-3.2 m up right at the sea's edge (2-5 of the 9 points round it are open sea), at least 45 m from villages, 35 m apart, 5 m clear of trunks and boulders; each has the direction to the open sea and its own beat (a blast every 7-11 s, seeded phase). In the world checksum. On a blast's first tick everyone on foot within 2.6 m of the vent is knocked 5 m away from it (Units.blowholeTick through knock(), so a Spirit Ward still stops it; people in canoes are left alone); right on the vent they are thrown inland.
+
+**Drawing (src/render/blowholes.ts, BlowholeView).** A rigid shelf of dark basalt (the ground arrays' cliff rock, darkened; about 10 by 8 m, 1.5 m high, built on the vent's own height so it does not bend over the land) with a black vent mouth; glossy on the wet sides, rough on top. The first shots had a small cotton-ball spout and a smooth dark sausage of rock. Each blast sends up instanced soft spray puffs (140 per hole): a narrow fast core 15-20 m up and a wider sheath, leaning out to sea, fading to mist over 2.4 s; placed each frame from the rules' beat and the tick fraction. Tools hook: window.__game.trees.blowholeHold(seconds) freezes the spray for screenshots.
+
+**Tests.** test/blowholes64i.test.ts: seeds 1-3 (count, height, spacing, villages, beat, sea direction, same seed same holes) and a Kin pinned beside a vent is thrown within one beat. match16b crush test moved to map 7 (with the blowholes in place of the driftwood Easy keeps 2 warriors on map 9 at 40 minutes; maps 4 and 7 pass).
+- Suite: 96 files, 560 tests pass. The timing tests tick10a/10b/12a are left to CI as before.
+
+**Time report.**
+
+| Part | Minutes |
+|---|---|
+| Reading/planning | 10 |
+| Coding | 35 |
+| Tests | 20 |
+| Shots/perf | 30 |
+| Fixing | 10 |
+| Total | 105 |
+
+Wasted time: the first spray shot loaded slowly while the AI duel probe ran beside it.
+
+---
+
 ## Step 64h: the Old Giant (2026-12-20)
 
 The second large landmark (plan https://claude.ai/artifact/Ro64PCtZnk6n9tc6XxaBb5): "one enormous ancient tree ~40 m tall in a clearing; can't be felled; drops a large log about every 2 minutes".

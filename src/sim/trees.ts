@@ -2,7 +2,7 @@ import { FACE_POINTS, GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type Vec3i } from './cube';
 import { hash3 } from './noise';
 import { FX, forestMaskFx, noiseAt, smoothFx, VILLAGE_CLEAR_M } from './forest';
-import { classifyWater, LAKE, OCEAN } from './water';
+import { classifyWater, LAKE } from './water';
 import type { Terrain } from './terrain';
 
 /**
@@ -56,9 +56,6 @@ export interface TreeList {
   /** Step 64b: a fallen giant (natural landmark): 0 an ordinary tree, 1-8 a giant lying towards grid direction (n - 1)
    * (0 +i, 1 +i+j, 2 +j, 3 -i+j, 4 -i, 5 -i-j, 6 -j, 7 +i-j). Set by markGiants after planting. */
   readonly giant: Uint8Array;
-  /** Step 64e: driftwood (natural landmark): 0 none, 1-8 a bleached trunk lying on a beach towards grid direction
-   * (n - 1), as for giant. Added by addDriftwood after planting, at the end of the planted trees. */
-  readonly drift: Uint8Array;
   /** Step 64h: the Old Giant (large natural landmark): the index of the one ancient tree that can't be felled and
    * drops a log now and then (OLD_GIANT), or -1. Set by addOldGiant. */
   readonly old: number;
@@ -225,7 +222,6 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
     perSpecies: per,
     wild: 0,
     giant: new Uint8Array(face.length),
-    drift: new Uint8Array(face.length),
     old: -1,
   };
 }
@@ -261,11 +257,6 @@ export function withSpares(t: TreeList, n: number): TreeList {
       g.set(t.giant);
       return g;
     })(),
-    drift: (() => {
-      const g = new Uint8Array(c);
-      g.set(t.drift);
-      return g;
-    })(),
     old: t.old,
   };
 }
@@ -292,7 +283,6 @@ export function treeChecksum(t: TreeList): number {
   for (let k = 0; k < t.count; k++) {
     mix(t.face[k]); mix(t.i[k]); mix(t.j[k]); mix(t.u[k]); mix(t.v[k]); mix(t.species[k]); mix(t.variant[k]); mix(t.size[k]);
     if (t.giant[k]) mix(t.giant[k]);
-    if (t.drift[k]) mix(0x100 + t.drift[k]);
   }
   if (t.old >= 0) mix(0x200 + t.old);
   return h >>> 0;
@@ -395,106 +385,6 @@ export function markGiants(t: TreeList, terrain: Terrain, seed: number): void {
 }
 
 /**
- * Step 64e, natural landmarks: driftwood. Bleached trunks washed up on sea beaches, lying along the shore: a little
- * free wood (DRIFT.logs each) for Kin to collect. Cut up, a piece is gone for good (no stump, no regrowth).
- */
-export const DRIFT = {
-  /** Pieces on the 1v1 planet (more on bigger planets, by area). */
-  count: 10,
-  logs: 2,
-  /** Drawn at this size against an ordinary birch of its size (per mille). */
-  scalePm: 900,
-  /** Beach: land this high (cm) with sea within 2 cells. */
-  beachCm: [15, 160] as readonly [number, number],
-  /** Not nearer a village middle than this (m); pieces at least this far apart (m). */
-  villageM: 40,
-  spacingM: 18,
-} as const;
-
-/** Returns the planted list with driftwood appended (call before withSpares; it has no spare places yet). */
-export function addDriftwood(t: TreeList, terrain: Terrain, seed: number): TreeList {
-  const D = DRIFT;
-  const N = GRID_N;
-  const scale = Math.max(1, Math.floor((PLANET_RADIUS_M * PLANET_RADIUS_M * 4) / (200 * 200)));
-  const want = Math.floor((D.count * scale) / 4);
-  const kinds = classifyWater(terrain.heights).kind;
-  const villages = terrain.villages.map((p) => spherifyInt(cubePos(p.face, p.i, p.j)));
-  const vClear = units(D.villageM), space = units(D.spacingM);
-  const cand: { f: number; i: number; j: number; score: number }[] = [];
-  for (let f = 0; f < 6; f++) {
-    const hs = terrain.heights[f], kd = kinds[f];
-    for (let j = 3; j < N - 3; j++)
-      for (let i = 3; i < N - 3; i++) {
-        const h = hs[pointIndex(i, j)];
-        if (h < D.beachCm[0] || h > D.beachCm[1]) continue;
-        let sea = false;
-        for (let b = j - 2; b <= j + 2 && !sea; b++) for (let a = i - 2; a <= i + 2; a++) if (kd[pointIndex(a, b)] === OCEAN) { sea = true; break; }
-        if (!sea) continue;
-        cand.push({ f, i, j, score: hash3(i, j, f, seed ^ 0xd71f) });
-      }
-  }
-  cand.sort((a, b) => a.score - b.score || a.f - b.f || a.j - b.j || a.i - b.i);
-  const picked: { f: number; i: number; j: number; dir: number; pos: [number, number, number]; h: number; hh: number }[] = [];
-  const far = (p: readonly number[], q: readonly number[], r: number): boolean => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2 >= r * r;
-  for (const c of cand) {
-    if (picked.length >= want) break;
-    const spot = treeSpot(terrain, c.f, c.i, c.j, 128, 128);
-    const hc = terrain.heights[c.f];
-    if (spot.hCm < D.beachCm[0] || spot.hCm > D.beachCm[1] || hc[pointIndex(c.i + 1, c.j)] <= 0 || hc[pointIndex(c.i, c.j + 1)] <= 0 || hc[pointIndex(c.i + 1, c.j + 1)] <= 0) continue;
-    if (!villages.every((v) => far(v, spot.pos, vClear))) continue;
-    if (!picked.every((o) => far(o.pos, spot.pos, space))) continue;
-    // Lies along the shore: the grid direction (two cells out) whose ground is nearest its own height, all of it dry.
-    const hs = terrain.heights[c.f];
-    let dir = -1, best = 1 << 30;
-    for (let d = 0; d < 8; d++) {
-      const [di, dj] = GDIR[d];
-      const a = hs[pointIndex(c.i + di, c.j + dj)], b = hs[pointIndex(c.i + 2 * di, c.j + 2 * dj)];
-      if (a <= 0 || b <= 0) continue;
-      const cost = Math.abs(a - spot.hCm) + Math.abs(b - spot.hCm);
-      if (cost < best) { best = cost; dir = d; }
-    }
-    if (dir < 0) continue;
-    picked.push({ f: c.f, i: c.i, j: c.j, dir, pos: spot.pos, h: spot.hCm, hh: c.score });
-  }
-  const m = picked.length;
-  const n = t.count + m;
-  const ext = <A extends Uint8Array | Uint16Array | Int32Array>(a: A, per: number, make: (len: number) => A): A => {
-    const b = make(n * per);
-    b.set(a);
-    return b;
-  };
-  const out = {
-    count: n,
-    face: ext(t.face, 1, (l) => new Uint8Array(l)),
-    i: ext(t.i, 1, (l) => new Uint16Array(l)),
-    j: ext(t.j, 1, (l) => new Uint16Array(l)),
-    u: ext(t.u, 1, (l) => new Uint8Array(l)),
-    v: ext(t.v, 1, (l) => new Uint8Array(l)),
-    species: ext(t.species, 1, (l) => new Uint8Array(l)),
-    variant: ext(t.variant, 1, (l) => new Uint8Array(l)),
-    size: ext(t.size, 1, (l) => new Uint8Array(l)),
-    pos: ext(t.pos, 3, (l) => new Int32Array(l)),
-    groundCm: ext(t.groundCm, 1, (l) => new Int32Array(l)),
-    perSpecies: [t.perSpecies[0], t.perSpecies[1] + m] as [number, number],
-    wild: t.wild,
-    giant: ext(t.giant, 1, (l) => new Uint8Array(l)),
-    drift: ext(t.drift, 1, (l) => new Uint8Array(l)),
-    old: t.old,
-  };
-  picked.forEach((p, q) => {
-    const k = t.count + q;
-    out.face[k] = p.f; out.i[k] = p.i; out.j[k] = p.j; out.u[k] = 128; out.v[k] = 128;
-    out.species[k] = BIRCH;
-    out.variant[k] = (p.hh >>> 8) % TREE_VARIANTS;
-    out.size[k] = 170 + ((p.hh >>> 16) & 63);
-    out.pos[k * 3] = p.pos[0]; out.pos[k * 3 + 1] = p.pos[1]; out.pos[k * 3 + 2] = p.pos[2];
-    out.groundCm[k] = p.h;
-    out.drift[k] = p.dir + 1;
-  });
-  return out;
-}
-
-/**
  * Step 64h, natural landmarks: the Old Giant. One enormous ancient pine, about 40 m tall, alone in a clearing far
  * from the villages. It can't be felled (no axe, no land spell, no lava brings it down) and blocks a wide circle
  * round its roots (a boulder-kind obstacle, src/sim/boulders.ts KIND_OLD_GIANT); every dropTicks it drops a log by
@@ -509,7 +399,7 @@ export const OLD_GIANT = {
   widePm: 1600,
   /** Not nearer a village than this (m); a looser second try (m) on a crowded planet. */
   villageM: [100, 80] as readonly [number, number],
-  /** Its clearing: no other tree within this (m); no fallen giant or driftwood within farM (m). */
+  /** Its clearing: no other tree within this (m); no fallen giant within farM (m). */
   clearM: 16,
   farM: 40,
   /** Ground: this high (cm), and within this of its height over the points two cells round it (cm). */
@@ -531,10 +421,10 @@ export function addOldGiant(t: TreeList, terrain: Terrain, seed: number): TreeLi
   const at = (k: number): [number, number, number] => [t.pos[k * 3], t.pos[k * 3 + 1], t.pos[k * 3 + 2]];
   const dd = (a: readonly number[], b: readonly number[]): number => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
   const marked: number[] = [];
-  for (let k = 0; k < n; k++) if (t.giant[k] || t.drift[k]) marked.push(k);
+  for (let k = 0; k < n; k++) if (t.giant[k]) marked.push(k);
   const cand: { k: number; score: number }[] = [];
   for (let k = 0; k < n; k++) {
-    if (t.species[k] !== PINE || t.size[k] < 150 || t.giant[k] || t.drift[k]) continue;
+    if (t.species[k] !== PINE || t.size[k] < 150 || t.giant[k]) continue;
     const h = t.groundCm[k];
     if (h < O.groundCm[0] || h > O.groundCm[1]) continue;
     cand.push({ k, score: hash3(k, t.size[k], 11, seed ^ 0x01d6) });
@@ -594,7 +484,6 @@ export function addOldGiant(t: TreeList, terrain: Terrain, seed: number): TreeLi
     perSpecies: [pines, keep.length - t.wild - pines],
     wild: t.wild,
     giant: take(t.giant, 1, (l) => new Uint8Array(l)),
-    drift: take(t.drift, 1, (l) => new Uint8Array(l)),
     old,
   };
 }

@@ -1,8 +1,9 @@
 import { Rng } from './rng';
 import { generateTerrain, type Terrain } from './terrain';
-import { addDriftwood, addOldGiant, markGiants, plantTrees, treeChecksum, withSpares, WILD_SPARES, type TreeList } from './trees';
+import { addOldGiant, markGiants, plantTrees, treeChecksum, withSpares, WILD_SPARES, type TreeList } from './trees';
 import { boulderChecksum, placeBoulders, type BoulderList } from './boulders';
 import { placeBones, type BoneList } from './bones';
+import { blowholeChecksum, placeBlowholes, type BlowholeList } from './blowholes';
 import { Buildings, type BuildingCommand } from './buildings';
 import { Match } from './match';
 import { Units, UNIT_COMMAND_KINDS, type UnitCommand } from './units';
@@ -58,6 +59,8 @@ export class World {
   readonly boulders: BoulderList;
   /** Step 64f: giant beast bones (look only). */
   readonly bones: BoneList;
+  /** Step 64i: blowhole rocks on the shore (they replace step 64e's driftwood). */
+  readonly blowholes: BlowholeList;
   /** Buildings (step 6b: Huts), with the plots they levelled. */
   readonly buildings: Buildings;
   /** Units (step 7b: the Kin). */
@@ -80,18 +83,20 @@ export class World {
     this.rng = new Rng(seed);
     this.terrain = generateTerrain(this.seed);
     // Spell book: spare places at the end for the trees Wildwood grows.
-    // Step 64e: driftwood on the beaches, appended after the planted trees.
-    const planted = addDriftwood(plantTrees(this.terrain, this.seed), this.terrain, this.seed);
+    // (Step 64e's driftwood was replaced by the blowhole rocks in step 64i.)
+    const planted = plantTrees(this.terrain, this.seed);
     // Step 64b: a few fallen giants (natural landmarks) among them.
     markGiants(planted, this.terrain, this.seed);
     // Step 64h: the Old Giant in its clearing.
     this.trees = withSpares(addOldGiant(planted, this.terrain, this.seed), WILD_SPARES);
     this.boulders = placeBoulders(this.terrain, this.trees, this.seed);
     this.bones = placeBones(this.terrain, this.trees, this.boulders, this.seed);
+    this.blowholes = placeBlowholes(this.terrain, this.trees, this.boulders, this.seed);
     this.buildings = new Buildings(this.terrain, this.trees, this.boulders);
     // Step 8: every village's Campfire and Spirit Circle (before the Kin: their friendly areas see the levelled plots).
     this.buildings.placeVillageSites(this.terrain.villages);
     this.units = new Units(this.terrain, this.trees, this.boulders, this.buildings, this.seed, this.clock);
+    this.units.blowholes = this.blowholes;
     this.vision = new Vision(this.units.graph);
     this.torches = new Torches(this.terrain);
   }
@@ -174,6 +179,7 @@ export class World {
     mix(this.terrain.checksum());
     mix(treeChecksum(this.trees));
     mix(boulderChecksum(this.boulders));
+    mix(blowholeChecksum(this.blowholes));
     mix(this.buildings.checksum());
     mix(this.units.checksum());
     this.match.checksum(mix);

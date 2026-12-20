@@ -50,6 +50,7 @@ import { T_GONE, Woods } from './wood';
 import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, Spells } from './spells';
 import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT } from './buildings';
 import { HEAD_RULES, Heads, type HeadGift } from './heads';
+import { BLOWHOLES, blowsAt, type BlowholeList } from './blowholes';
 import { BALLOON, BOAT, THEN_ASHORE, THEN_LAND, THEN_LAUNCH, THEN_NONE, VESSEL, Vessels, type Vessel } from './vessels';
 
 const N = GRID_N;
@@ -6901,6 +6902,7 @@ export class Units {
     this.refreshHuts();
     this.refreshWood();
     this.woods.step(this.tickNo);
+    this.blowholeTick();
     this.paths.step();
     this.bodyTick();
     // Step 16a: vessels are made, boarded, moved and left; people aboard follow their seats.
@@ -7985,6 +7987,27 @@ export class Units {
   private pullOut(u: Unit, by: Unit): void {
     this.offTower(u);
     this.knock(u, by.p, unitsFromCm(COMBAT.pullOutCm), true);
+  }
+
+  /** Step 64i: the shore's blowholes (set by the World after it makes them; none in a bare Units). */
+  blowholes: BlowholeList | null = null;
+
+  /** Step 64i: on a blowhole's blast, everyone on or right by its vent is thrown away from it (a Spirit Ward stops it). */
+  private blowholeTick(): void {
+    const b = this.blowholes;
+    if (!b) return;
+    const reach = unitsFromCm(BLOWHOLES.reachCm), knock = unitsFromCm(BLOWHOLES.knockCm);
+    for (let k = 0; k < b.count; k++) {
+      if (!blowsAt(b, k, this.tickNo)) continue;
+      const v = [b.pos[k * 3], b.pos[k * 3 + 1], b.pos[k * 3 + 2]];
+      for (const u of this.list) {
+        if ((u.state !== ALIVE && u.state !== DOWN) || u.vessel || dist2(u.p, v) > reach * reach) continue;
+        // Right on the vent there is no "away": thrown inland, away from a point a metre out to sea.
+        const off = unitsFromCm(100);
+        const src = dist2(u.p, v) < unitsFromCm(40) * unitsFromCm(40) ? [v[0] + Math.trunc((b.sea[k * 3] * off) / 1024), v[1] + Math.trunc((b.sea[k * 3 + 1] * off) / 1024), v[2] + Math.trunc((b.sea[k * 3 + 2] * off) / 1024)] : v;
+        this.knock(u, src, knock);
+      }
+    }
   }
 
   /** Knocked over: thrown dist (units) away from src, rolling once or twice, then up again. */
