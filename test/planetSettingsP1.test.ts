@@ -19,11 +19,11 @@ const highest = (t: ReturnType<typeof generateTerrain>): number => Math.max(...t
 
 describe('planet settings and codes', () => {
   it('cleans values into range and keeps unbuilt terrains out', () => {
-    const s = cleanSettings({ mix: [0, 7, 3], water: 9, mountains: -2, landmarks: 1.7 });
+    const s = cleanSettings({ mix: [0, 0, 3], water: 9, mountains: -2, landmarks: 1.7 });
     expect(s.water).toBe(4);
     expect(s.mountains).toBe(0);
     expect(s.landmarks).toBe(1);
-    // Only Greenwood is built yet: the unbuilt shares are dropped and Greenwood fills in.
+    // Greenwild is not built yet: its share is dropped and Greenwood fills in (step 79: Sunscar is built).
     expect(s.mix[0]).toBe(10);
     expect(s.mix.slice(1).every((x) => x === 0)).toBe(true);
     expect(cleanSettings({ mix: [0, 7, 3] }, true).mix.slice(0, 3)).toEqual([0, 7, 3]);

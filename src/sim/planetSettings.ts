@@ -15,7 +15,7 @@
 /** The terrain types, in id order (ids are stored in the terrain map and planet codes: never reorder). */
 export const TERRAINS = [
   { key: 'greenwood', name: 'Greenwood', built: true },
-  { key: 'sunscar', name: 'Sunscar', built: false },
+  { key: 'sunscar', name: 'Sunscar', built: true },
   { key: 'greenwild', name: 'Greenwild', built: false },
   { key: 'goldgrass', name: 'Goldgrass', built: false },
   { key: 'frostmoor', name: 'Frostmoor', built: false },
@@ -26,6 +26,8 @@ export const TERRAINS = [
 ] as const;
 export const TERRAIN_COUNT = TERRAINS.length;
 export const GREENWOOD = 0;
+/** Step 79: the red desert. */
+export const SUNSCAR = 1;
 
 export const WATER_LEVELS = ['Dry', 'Less', 'Normal', 'More', 'Lots'] as const;
 export const MOUNTAIN_LEVELS = ['Flat', 'Low', 'Normal', 'High', 'Huge'] as const;
@@ -46,6 +48,9 @@ export const CLASSIC: PlanetSettings = { mix: [MIX_MAX, 0, 0, 0, 0, 0, 0, 0, 0],
 /** Ready-made planets (only those whose terrains are built are offered). */
 export const PLANET_PRESETS: readonly { name: string; tip: string; settings: PlanetSettings }[] = [
   { name: 'Classic', tip: 'The planet as it has always been.', settings: CLASSIC },
+  // Step 79: the first planets with desert.
+  { name: 'Balanced', tip: 'Green woods and red desert, half and half.', settings: { ...CLASSIC, mix: [5, 5, 0, 0, 0, 0, 0, 0, 0] } },
+  { name: 'Dune World', tip: 'Red desert everywhere: dunes, mesas and rare oases.', settings: { ...CLASSIC, mix: [0, 10, 0, 0, 0, 0, 0, 0, 0], water: 1 } },
   { name: 'Island Sea', tip: 'Small islands in a wide sea.', settings: { ...CLASSIC, water: 4 } },
   { name: 'Great Land', tip: 'One big landmass, little sea.', settings: { ...CLASSIC, water: 0 } },
   { name: 'High Peaks', tip: 'Huge mountain ranges.', settings: { ...CLASSIC, mountains: 4, landmarks: 3 } },

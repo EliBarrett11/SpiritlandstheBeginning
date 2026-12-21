@@ -1,0 +1,102 @@
+import * as THREE from 'three/webgpu';
+import { cubeTexture } from 'three/tsl';
+import { GRID_N } from '../sim/planetConstants';
+import { SUNSCAR } from '../sim/planetSettings';
+import type { TerrainMap } from '../sim/terrainMap';
+import { texelDir } from './sea';
+import { dirToFace, type FaceST } from './terrainMath';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type N = any;
+
+/** Texels per cube face edge (about 2.4 m at a face centre: borders are soft and wobbled in the shader anyway). */
+const CUBE = 128;
+const S = GRID_N + 1;
+/** Grid cells (about 3 m each) the border between terrains is softened over. */
+const SOFT = 2;
+
+/**
+ * Step 79 (terrain types): where each terrain is, for the ground shader and the ground cover, as a cube map baked once
+ * from the rules' terrain map: red = Sunscar (0..1, soft at borders). Green, blue and alpha are kept for the next
+ * terrains. Only made on a planet that has a terrain other than Greenwood, so a Classic planet's ground is unchanged.
+ */
+export class TerrainKindMap {
+  readonly cube: THREE.CubeTexture;
+  /** Per face, per grid point: Sunscar weight 0..1 (softened). */
+  readonly desert: Float32Array[] = [];
+  readonly hasDesert: boolean;
+
+  constructor(map: TerrainMap) {
+    let any = false;
+    for (let f = 0; f < 6; f++) {
+      const kind = map.kind[f];
+      const raw = new Float32Array(S * S);
+      for (let k = 0; k < S * S; k++) if (kind[k] === SUNSCAR) { raw[k] = 1; any = true; }
+      // Box blur over SOFT cells each way (twice: a smooth ramp about 4 cells wide).
+      let a = raw;
+      for (let pass = 0; pass < 2; pass++) {
+        const b = new Float32Array(S * S);
+        for (let j = 0; j < S; j++)
+          for (let i = 0; i < S; i++) {
+            let sum = 0, n = 0;
+            for (let dj = -SOFT; dj <= SOFT; dj++)
+              for (let di = -SOFT; di <= SOFT; di++) {
+                const x = Math.min(S - 1, Math.max(0, i + di)), y = Math.min(S - 1, Math.max(0, j + dj));
+                sum += a[y * S + x];
+                n++;
+              }
+            b[j * S + i] = sum / n;
+          }
+        a = b;
+      }
+      this.desert.push(a);
+    }
+    this.hasDesert = any;
+    const images: THREE.DataTexture[] = [];
+    const st: FaceST = { face: 0, s: 0, t: 0 };
+    for (let f = 0; f < 6; f++) {
+      const d = new Uint8Array(CUBE * CUBE * 4);
+      for (let j = 0; j < CUBE; j++)
+        for (let i = 0; i < CUBE; i++) {
+          const dir = texelDir(f, i, j, CUBE);
+          const q = dirToFace(dir[0], dir[1], dir[2], st);
+          d[(j * CUBE + i) * 4] = Math.round(255 * this.desertAt(q.face, q.s, q.t));
+        }
+      images.push(new THREE.DataTexture(d, CUBE, CUBE, THREE.RGBAFormat, THREE.UnsignedByteType));
+    }
+    const cube = new THREE.CubeTexture(images as unknown as HTMLImageElement[]);
+    cube.format = THREE.RGBAFormat;
+    cube.type = THREE.UnsignedByteType;
+    cube.magFilter = THREE.LinearFilter;
+    cube.minFilter = THREE.LinearFilter;
+    cube.generateMipmaps = false;
+    cube.colorSpace = THREE.NoColorSpace;
+    for (const img of images) img.needsUpdate = true;
+    cube.needsUpdate = true;
+    this.cube = cube;
+  }
+
+  /** Sunscar weight (0..1) at grid position (face, s, t), bilinear. */
+  desertAt(face: number, s: number, t: number): number {
+    const lv = this.desert[face];
+    const ss = Math.min(GRID_N - 1e-6, Math.max(0, s)), tt = Math.min(GRID_N - 1e-6, Math.max(0, t));
+    const a = Math.floor(ss), b = Math.floor(tt), u = ss - a, v = tt - b;
+    const k = b * S + a;
+    return lv[k] * (1 - u) * (1 - v) + lv[k + 1] * u * (1 - v) + lv[k + S] * (1 - u) * v + lv[k + S + 1] * u * v;
+  }
+
+  /** The weights at a world direction node: desert = Sunscar 0..1. */
+  sample(up: N): { desert: N } {
+    const c = (cubeTexture as any)(this.cube, up).level(0);
+    return { desert: c.r };
+  }
+}
+
+let current: TerrainKindMap | null = null;
+/** main sets the map (only on a planet with a terrain other than Greenwood) before the ground material is made. */
+export function setTerrainKinds(m: TerrainKindMap | null): void {
+  current = m;
+}
+export function terrainKinds(): TerrainKindMap | null {
+  return current;
+}

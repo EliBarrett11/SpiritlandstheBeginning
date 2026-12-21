@@ -11,6 +11,7 @@ import { carveHotSprings, onHotSprings, type HotSprings } from './hotsprings';
 import { carveHollow, type Hollow } from './hollow';
 import { bigLandmarks, CLASSIC, cleanSettings, mountainPercent, seaPercentile, type PlanetSettings } from './planetSettings';
 import { dealTerrain, type TerrainMap } from './terrainMap';
+import { carveOases, shapeDesert, type DesertShapes } from './desert';
 
 /**
  * The planet's height grid: 6 cube faces x (N+1)^2 corner points, int32 centimetres above sea level.
@@ -75,6 +76,8 @@ export class Terrain {
   /** Terrain types update: the Planet settings this planet was made with, and its terrain map. */
   planet: PlanetSettings = CLASSIC;
   map: TerrainMap = { kind: [], starts: [], ring: [], patches: [], patchKind: [] };
+  /** Step 79: the desert's mesas, dry stream beds and oases (null on a planet without desert). */
+  desert: DesertShapes | null = null;
   /** Counts height changes (the lakes work out their levels again when it moves). */
   version = 0;
   private sum = 0;
@@ -495,6 +498,11 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   terraceStats.stepCm = stepCm;
   terraceStats.stuck = 0;
   terraceStats.opens = openRamps(heights, natural, stepped, weight, villages.map((v) => v.p));
+  // Terrain types update: which terrain every point is (all Greenwood on a planet of one terrain; it depends only on
+  // the seed, the village sites and the settings). Step 79: then the desert's dunes, mesas and dry stream beds (own
+  // random stream; nothing changes on a planet without desert).
+  const map = dealTerrain(seed | 0, villages.map((v) => v.p), planet);
+  const desert = shapeDesert(heights, seed | 0, map, villages.map((v) => v.p));
   fillTinyLakes(heights);
   // Step 65: the hill lakes, carved last (their own random stream: everything above stays as it was).
   // Natural landmarks: the Broken Crown, before the lakes (its crater lake is their first; own random stream).
@@ -523,10 +531,18 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
     lakes.list.push(sunk.lake);
     lakes.paint(heights, lakes.list.length - 1);
   }
+  // Step 79: the desert's oases, last (fixed-level pools, clear of everything so far).
+  if (desert) {
+    const avoid = [...marks, ...keepOut, ...(sunk ? [{ face: sunk.hollow.face, ci: sunk.hollow.ci, cj: sunk.hollow.cj, r: sunk.hollow.rCells + 4 }] : [])];
+    for (const lake of carveOases(heights, seed | 0, map, villages.map((v) => v.p), desert, lakes, avoid)) {
+      lakes.list.push(lake);
+      lakes.paint(heights, lakes.list.length - 1);
+    }
+  }
   const t = new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes, rivers, crowned?.crown ?? null, riven?.gorge ?? null, springs, sunk?.hollow ?? null);
   t.planet = planet;
-  // Terrain types update: which terrain every point is (all Greenwood on a planet of one terrain).
-  t.map = dealTerrain(seed | 0, t.villages, planet);
+  t.map = map;
+  t.desert = desert;
   return t;
 }
 

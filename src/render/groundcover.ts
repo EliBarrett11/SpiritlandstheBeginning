@@ -93,6 +93,12 @@ export function setHillLakeShift(f: (face: number, i: number, j: number) => numb
   hillLakeShift = f;
 }
 
+/** Step 79: the Sunscar weight (0..1) at grid position (face, s, t); main sets it on a planet with desert. */
+export let desertAt: (face: number, s: number, t: number) => number = () => 0;
+export function setDesertAt(f: (face: number, s: number, t: number) => number): void {
+  desertAt = f;
+}
+
 /** What a cell's generator needs to know about the ground at its centre. */
 export interface CellInfo {
   face: number;
@@ -166,6 +172,12 @@ export class CellCache {
     const village = earthMask(d[0], d[1], d[2], this.villages);
     // Broad slope ~ the cell slope here (cells are ~3 m); a little gentler so short banks stay grassy.
     const w = materialWeights(numOps, h, c, forest, village, Math.min(1, c * 1.04));
+    // Step 79: no meadow grass or woodland plants on desert ground (its own plants come with the desert's life).
+    const dry = desertAt(face, s, t);
+    if (dry > 0) {
+      const keep = Math.max(0, 1 - dry * 1.6);
+      for (const m of [MAT.grass, MAT.forest, MAT.earth, MAT.rock, MAT.scree, MAT.cliff]) w[m] *= keep;
+    }
     return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dir: d };
   }
 

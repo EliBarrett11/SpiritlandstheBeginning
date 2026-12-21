@@ -13,6 +13,9 @@
 // and the sheet docs/shots/step-06b/textures-sheet.png.
 //
 // `node tools/textures.mjs unit` (step 7b) makes the Kin's arrays (unit-*.bc1/.bc5, unit.json) from art/raw/t5.
+//
+// `node tools/textures.mjs desert` (step 79, Sunscar) makes the desert ground's extra layers (desert-*.bc1/.bc5,
+// desert.json) from art/raw/t10. The game appends them to the ground arrays only on a planet with Sunscar in it.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { blur, compress, flattenTone, makeImage, makeSeamless, mipChain, normalMap, normalise, toLinear, toSrgb } from './texlib.mjs';
@@ -20,9 +23,9 @@ import { blur, compress, flattenTone, makeImage, makeSeamless, mipChain, normalM
 const SIZE = 1024;
 const RAW = 'art/raw/t1';
 const OUT = 'public/textures';
-const SET = ['kit', 'unit'].includes(process.argv[2]) ? process.argv[2] : 'ground';
+const SET = ['kit', 'unit', 'desert'].includes(process.argv[2]) ? process.argv[2] : 'ground';
 const PREFIX = SET === 'ground' ? 'terrain' : SET;
-const SHEET = SET === 'kit' ? 'docs/shots/step-06b' : SET === 'unit' ? 'docs/shots/step-07b2' : process.env.SHEET_DIR || 'docs/shots/step-02b';
+const SHEET = SET === 'desert' ? 'docs/art' : SET === 'kit' ? 'docs/shots/step-06b' : SET === 'unit' ? 'docs/shots/step-07b2' : process.env.SHEET_DIR || 'docs/shots/step-02b';
 const SHEET_T3 = 'docs/shots/step-05b';
 
 /**
@@ -108,7 +111,21 @@ const UNIT_MATERIALS = [
   { name: 'wraps', raw: 'art/raw/t6/t6_wraps', tile: 0.3, relief: 0.004, grain: 'u', rough: (h) => 0.82 + 0.12 * (1 - h), align: true, seam: { sharp: [false, true], across: [18, 0] } },
   { name: 'trims', raw: 'art/raw/t6/t6_hide_trims', tile: 0.24, relief: 0.003, grain: 'u', rough: (h) => 0.8 + 0.14 * (1 - h), lumHeight: true, seam: { axes: [0] } },
 ];
-const LIST = SET === 'kit' ? KIT_MATERIALS : SET === 'unit' ? UNIT_MATERIALS : MATERIALS;
+/**
+ * Step 79 (art/raw/t10, Sunscar): the desert ground, layers 14-18 after the ground's 14. Each has its own height map
+ * (aligned like T3). Dune sand: wind ripples; gravel: the desert pavement of flats and dry beds; claypan: cracked
+ * clay of low flats; salt: crusted white flats in the lowest pans; sandstone: the red rock of slopes, cliffs and mesas
+ * (drawn with level strata like the cliff).
+ */
+const DESERT_MATERIALS = [
+  // Graded toward the style bible's earthy palette: the dune sand photo is a saturated orange, the claypan near white.
+  { name: 'dunesand', raw: 'art/raw/t10/t10_dunesand', tile: 4, relief: 0.03, rough: (h) => 0.84 + 0.08 * h, align: true, grade: { sat: 0.78, gain: 0.8 } },
+  { name: 'gravel', raw: 'art/raw/t10/t10_gravel', tile: 3, relief: 0.04, rough: (h) => 0.8 + 0.12 * (1 - h), align: true },
+  { name: 'claypan', raw: 'art/raw/t10/t10_claypan', tile: 4.5, relief: 0.03, rough: (h) => 0.82 + 0.1 * h, align: true, grade: { sat: 1.15, gain: 0.62 } },
+  { name: 'salt', raw: 'art/raw/t10/t10_salt', tile: 4, relief: 0.02, rough: (h) => 0.62 + 0.25 * h, align: true, grade: { sat: 1, gain: 0.85 } },
+  { name: 'sandstone', raw: 'art/raw/t10/t10_sandstone', tile: 8, relief: 0.3, rough: (h) => 0.74 + 0.16 * (1 - h), align: true },
+];
+const LIST = SET === 'desert' ? DESERT_MATERIALS : SET === 'kit' ? KIT_MATERIALS : SET === 'unit' ? UNIT_MATERIALS : MATERIALS;
 
 /** Luminance of an RGB image (0..1 floats) with its slow variation removed (for matching edges). */
 function highPass(img) {
@@ -356,7 +373,9 @@ await sharp({ create: { width: 140 + 3 * (cell + 8), height: rows.length * (cell
   .toFile(file);
 console.log(`Saved ${file} (each row: colour tiled 2x2, height, normal)`);
 }
-if (SET === 'kit') {
+if (SET === 'desert') {
+  await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/t10-desert-sheet.png`);
+} else if (SET === 'kit') {
   await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/textures-sheet.png`);
 } else if (SET === 'unit') {
   // tools/unitTextures.mjs adds the hair and feather cards below these rows.

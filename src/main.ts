@@ -1,7 +1,7 @@
 import { warmPipelines } from './render/warmup';
 import './ui/style.css';
 import { World, TICK_MS, DEFAULT_SEED, generateTerrain, type Terrain } from './sim';
-import { CLASSIC, isClassic, parsePlanetCode, sameSettings, settingsCode, type PlanetSettings } from './sim/planetSettings';
+import { CLASSIC, GREENWOOD, isClassic, parsePlanetCode, sameSettings, settingsCode, type PlanetSettings } from './sim/planetSettings';
 import { createRenderer, probeChip } from './render/gpu';
 import { PRESETS, PRESET_NAMES, SlowCheck, pixelRatioFor, presetOf, startPreset, stepDown, type Graphics, type Preset } from './ui/graphics';
 import * as THREE from 'three/webgpu';
@@ -67,7 +67,7 @@ import { DummyView } from './render/dummies';
 import { T_FALLEN } from './sim/wood';
 import { DOCK, BALLOON_HUT, DESTROYED } from './sim/buildings';
 import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
-import { Groundcover, loadPlantTextures, setHillLakeShift } from './render/groundcover';
+import { Groundcover, loadPlantTextures, setDesertAt, setHillLakeShift } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { WatcherHeadView } from './render/watcherHeads';
 import { HallView } from './render/hallView';
@@ -92,6 +92,7 @@ import { MAT, forestMask, materialWeights, numOps, villageMask, buildingSites, e
 import { GRID_N } from './sim/planetConstants';
 import { TerrainView } from './render/terrain';
 import { loadTerrainTextures, setHalfTextures } from './render/terrainTextures';
+import { setTerrainKinds, TerrainKindMap } from './render/terrainKinds';
 import { budget } from './ui/budget';
 import { PerfStats } from './ui/perfStats';
 import { Overlay } from './ui/overlay';
@@ -159,6 +160,11 @@ async function boot(): Promise<void> {
   const heightField = new HeightField(world.terrain);
   setGroundHeight((x, y, z) => heightField.groundDir(x, y, z));
   setVillages(world.terrain);
+  // Step 79: the terrain types' map for the ground shader, water and ground cover (only on a planet with more than Greenwood);
+  // the desert's texture layers are downloaded only when the planet has Sunscar.
+  const kindMap = world.terrain.map.kind.some((f) => f.some((k) => k !== GREENWOOD)) ? new TerrainKindMap(world.terrain.map) : null;
+  setTerrainKinds(kindMap);
+  if (kindMap) setDesertAt((f, s, t) => kindMap.desertAt(f, s, t));
 
   const { scene, sun, moon, sky } = buildScene();
   // Sky, haze and sun colour: one atmosphere model (step 3).
@@ -237,7 +243,7 @@ async function boot(): Promise<void> {
   const upV = new THREE.Vector3();
   // Software rendering (cloud tools only): cheaper texture filtering and faster chunk uploads, so screenshots finish.
   const software = /swiftshader|llvmpipe/i.test(`${gpuInfo.vendor} ${gpuInfo.architecture} ${gpuInfo.description}`);
-  const textures = await loadTerrainTextures(renderer, software);
+  const textures = await loadTerrainTextures(renderer, software, 'terrain', kindMap?.hasDesert ? ['desert'] : []);
   console.info('[textures]', textures.compressed ? 'BC compressed' : 'decoded RGBA8 (no BC support)');
   const villageDirs = Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()).flat();
   const terrain = new TerrainView(world.terrain, heightField, textures, villageDirs, groundCube);
@@ -2055,6 +2061,17 @@ async function boot(): Promise<void> {
     },
     /** Places for screenshots: highest peak and a cliff coast near village 0 (directions). */
     landmarks: () => findLandmarks(world, heightField),
+    /** Step 79: where the desert's mesas, dry stream beds (their middle) and oases are (unit directions). */
+    desertInfo: () => {
+      const d = world.terrain.desert;
+      const dir = (f: number, i: number, j: number): number[] => { const v = [0, 0, 0]; cubeToDir(f, i, j, v); return v; };
+      if (!d) return null;
+      return {
+        mesas: d.mesas.map((m) => ({ dir: dir(m.face, m.ci, m.cj), r: m.rCells, top: m.topCm })),
+        wadis: d.wadis.map((w) => { const k = w.points[w.points.length >> 1]; return { dir: dir(w.face, k % (GRID_N + 1), Math.floor(k / (GRID_N + 1))), n: w.points.length }; }),
+        oases: d.oases.map((o) => ({ dir: dir(o.face, o.ci, o.cj), r: o.rCells, level: o.levelCm })),
+      };
+    },
     groundSpots: () => findGroundSpots(heightField, villageDirs),
     /** Speed check: fly forward continuously (null stops), and zoom smoothly to an altitude. */
     autopilot: (a: { screensPerSecond: number; turnPerSecond: number } | null) => {

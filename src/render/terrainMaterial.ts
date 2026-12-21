@@ -12,6 +12,7 @@ import { R } from './terrainMath';
 import type { TerrainTextures } from './terrainTextures';
 import { volcanic } from './volcanic';
 import { inlandWater } from './lakeGround';
+import { terrainKinds } from './terrainKinds';
 
 /** Step 12a: texture layers of the volcanic ground (after the boulder stone, layer 8). */
 export const LAYER_LAVA = 9;
@@ -21,6 +22,16 @@ export const LAYER_BASALT = 11;
 export const LAYER_RIVERBED = 12;
 export const LAYER_WETROCK = 13;
 const LAYERS = 14;
+/** Step 79 (Sunscar, art/raw/t10): the desert's layers, appended after the ground's 14 only on a planet with desert. */
+export const LAYER_DUNESAND = 14;
+export const LAYER_GRAVEL = 15;
+export const LAYER_CLAYPAN = 16;
+export const LAYER_SALT = 17;
+export const LAYER_SANDSTONE = 18;
+const DESERT_LAYERS = 19;
+/** Turquoise of shallow desert seas and the jade of oasis water (linear), mixed into the water tones on Sunscar. */
+const DESERT_SHALLOW = vec3(0.05, 0.42, 0.4);
+const OASIS_TINT = vec3(0.55, 0.95, 0.72);
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose; the graph is checked when built. */
 type N = any;
@@ -48,9 +59,9 @@ const SNOW = vec3(0.81, 0.8, 0.78); // linear of #e9e8e4
 const SEA_FLOOR = vec3(0.046, 0.06, 0.042); // linear of the old muddy sea-floor tone
 const SEABED_SAND = vec3(0.4, 0.35, 0.26); // pale sea sand on the flat seabed (turns turquoise under water)
 /** Fixed rotation per material (radians), so no two materials share a grid direction. */
-const ROTATION = [0.61, 2.03, 1.17, 2.71, 0.37, 1.83, 0, 2.37, 1.1, 0.4, 1.4, 2.2, 0.9, 1.6]; // cliff (6): turned per pixel so its strata stay level
+const ROTATION = [0.61, 2.03, 1.17, 2.71, 0.37, 1.83, 0, 2.37, 1.1, 0.4, 1.4, 2.2, 0.9, 1.6, 0.25, 1.35, 2.55, 0.75, 0]; // cliff (6): turned per pixel so its strata stay level
 /** Normal map strength per material (the maps are baked at full strength; this trims them in the shader). */
-const NORMAL_STRENGTH = [1.0, 1.0, 1.0, 0.9, 0.8, 1.0, 0.7, 1.0, 1.0, 0.9, 1.0, 1.0, 1.0, 0.9];
+const NORMAL_STRENGTH = [1.0, 1.0, 1.0, 0.9, 0.8, 1.0, 0.7, 1.0, 1.0, 0.9, 1.0, 1.0, 1.0, 0.9, 0.9, 1.0, 0.9, 0.8, 0.6];
 /** Step 12a: glow of fresh lava (linear, times the texture's own colour) and of a crust's cracks as it cools. */
 const LAVA_HOT = vec3(1.0, 0.42, 0.08);
 const LAVA_COOL = vec3(0.7, 0.07, 0.01);
@@ -145,9 +156,12 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // flag) and the average colour. Texture detail fades to the material's average late (step 3: the mid zoom looked
   // flat when it went at 16-48 tiles).
   // Step 12a: every texture layer has a row (the boulder stone, layer 8, is never chosen here).
-  const ids = Array.from({ length: Math.min(LAYERS, mats.length) }, (_, i) => i);
+  // Step 79: the desert's five layers too, when they were loaded (a planet with Sunscar).
+  const kinds = terrainKinds();
+  const desertOn = !!kinds?.hasDesert && mats.length >= DESERT_LAYERS;
+  const ids = Array.from({ length: Math.min(desertOn ? DESERT_LAYERS : LAYERS, mats.length) }, (_, i) => i);
   const tabA = table(ids.map((i) => [1 / mats[i].tileM, Math.cos(ROTATION[i]), Math.sin(ROTATION[i]), NORMAL_STRENGTH[i]]), 'matA');
-  const tabB = table(ids.map((i) => [mats[i].tileM * 40, mats[i].tileM * 130, mats[i].avgRoughness, i === MAT.cliff ? 1 : 0]), 'matB');
+  const tabB = table(ids.map((i) => [mats[i].tileM * 40, mats[i].tileM * 130, mats[i].avgRoughness, i === MAT.cliff || i === LAYER_SANDSTONE ? 1 : 0]), 'matB');
   const tabC = table(ids.map((i) => mats[i].avgLinear), 'matC');
 
   // ---- vertex: morph towards the parent chunk's shape with distance (CDLOD). end = SPLIT x parent size.
@@ -199,6 +213,13 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // Step 67: rivers. Their beds and fords are river pebbles (under the water and at its edge); their steep banks wet,
   // mossy rock. Volcanic ground still wins over both.
   const hasRiver = ids.length >= LAYERS;
+  // Step 79: Sunscar (the terrain map's red channel), its border wobbled by noise so it never follows the grid.
+  let desert: N = float(0);
+  if (desertOn && kinds) {
+    const dRaw = kinds.sample(up).desert;
+    const wob = noise3(p.mul(1 / 9).add(vec3(2.3, 5.1, 8.7))).sub(0.5).add(noise3(p.mul(1 / 2.6)).sub(0.5).mul(0.4));
+    desert = smoothstep(0.3, 0.7, dRaw.add(wob.mul(dRaw.mul(float(1).sub(dRaw)).mul(3)))).toVar('desert');
+  }
   const bedW = hasRiver ? inland.river.mul(inland.area).mul(float(1).sub(smoothstep(0.15, 0.45, h.add(shoreJitter.mul(0.4))))).toVar('riverBedW') : float(0);
   const bankW = hasRiver
     ? inland.banks.mul(smoothstep(0.94, 0.82, c)).mul(float(1).sub(bedW)).toVar('wetRockW')
@@ -208,6 +229,30 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   const w: N[] = wBase.map((x, i) => x.mul(keep).toVar(`w${i}`));
   if (ids.length >= 12) w.push(float(0), lavaW.mul(1.2), crustW.mul(1.2), basaltW.mul(1.2));
   if (hasRiver) w.push(bedW.mul(float(1).sub(volcAll)).mul(1.3), bankW.mul(float(1).sub(volcAll)).mul(1.3));
+  if (desertOn) {
+    // Step 79: the desert's ground in place of the green land's. Meadow and forest floor become dune sand in broad
+    // fields, with gravel pavement and cracked claypan between them; bare earth (slopes, village floors) claypan;
+    // scree gravel; rock and cliffs red sandstone (level strata). Salt crusts the flattest low pans near the sea.
+    // Beaches, river beds and volcanic ground keep their own.
+    const flat = w[MAT.grass].add(w[MAT.forest]);
+    // (Wide ramps and two scales of noise: narrow ones drew round, hard-edged patches like a cow's hide.)
+    const dunes = smoothstep(0.36, 0.66, noise3(p.mul(1 / 37).add(vec3(4.1, 9.3, 1.7))).mul(0.75).add(noise3(p.mul(1 / 9)).mul(0.25))).toVar('dunes');
+    const clayN = smoothstep(0.5, 0.78, noise3(p.mul(1 / 21).add(vec3(7.7, 1.2, 3.9))).mul(0.7).add(noise3(p.mul(1 / 5.5).add(vec3(1.1, 4.2, 0.3))).mul(0.3)));
+    const rest = flat.mul(float(1).sub(dunes));
+    const saltM = smoothstep(0.965, 0.99, c).mul(float(1).sub(smoothstep(1.2, 3.5, h))).mul(smoothstep(0.5, 0.64, noise3(p.mul(1 / 17).add(vec3(3.3, 6.6, 2.2))))).toVar('saltM');
+    const clay = rest.mul(clayN).add(w[MAT.earth]);
+    const gravel = rest.mul(float(1).sub(clayN)).add(w[MAT.scree]);
+    const dIn = desert.mul(float(1).sub(volcAll));
+    const dOut = float(1).sub(desert);
+    for (const m of [MAT.grass, MAT.earth, MAT.rock, MAT.forest, MAT.cliff, MAT.scree]) w[m] = w[m].mul(dOut);
+    w.push(
+      flat.mul(dunes).mul(dIn),
+      gravel.mul(float(1).sub(saltM)).mul(dIn),
+      clay.mul(float(1).sub(saltM)).mul(dIn),
+      clay.add(gravel).mul(saltM).mul(dIn).mul(1.2),
+      wBase[MAT.rock].add(wBase[MAT.cliff]).mul(keep).mul(dIn),
+    );
+  }
 
   // Two strongest materials.
   let w1: N = w[0];
@@ -385,7 +430,8 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
 
   // Cliff walls (step 5b): height-based shading from t3_cliff's height map, so ledges catch the light and the
   // recesses under them go dark; and a few dark wet streaks running down the wall. Lighter grey-brown overall.
-  const cliffShare = select(i1.equal(int(MAT.cliff)), float(1).sub(tb), float(0)).add(select(i2.equal(int(MAT.cliff)), tb, float(0))).mul(uCliffs).toVar('cliffShare');
+  const cliffShare = select(i1.equal(int(MAT.cliff)), float(1).sub(tb), float(0)).add(select(i2.equal(int(MAT.cliff)), tb, float(0)))
+    .add(desertOn ? shareOf(LAYER_SANDSTONE).mul(0.6) : float(0)).mul(uCliffs).toVar('cliffShare');
   const hMix = mix(A.height, B.height, tb);
   col = col.mul(mix(float(1), hMix.mul(0.45).add(0.95), cliffShare));
   const side = normalize(cross(up, nGeom).add(vec3(1e-5, 0, 0)));
@@ -424,7 +470,7 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   col = col.mul(mix(vec3(1), vec3(1.14, 1.02, 0.78), dry)).mul(mix(vec3(1), vec3(0.88, 1.02, 0.9), lush));
 
   // Snow above the snow line: keeps its colour, with a gentle bump from the ground beneath.
-  const snowW = snowWeight(tslOps, h.add(grassVar.sub(0.5).mul(1.5)), c).toVar('snow');
+  const snowW = snowWeight(tslOps, h.add(grassVar.sub(0.5).mul(1.5)), c).mul(float(1).sub(desert)).toVar('snow');
   col = mix(col, SNOW, snowW);
   pert = pert.mul(float(1).sub(snowW.mul(0.65)));
   rough = mix(rough, float(0.62), snowW);
@@ -455,14 +501,18 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
     exp2(path.mul(-ABSORB[2] / Math.LN2)),
   );
   const toneT = smoothstep(WATER_TONE_DEPTH[0], WATER_TONE_DEPTH[1], wd);
-  const tone = mix(mix(vec3(...WATER_SHALLOW), vec3(...WATER_DEEP), toneT), mix(vec3(...LAKE_SHALLOW), vec3(...LAKE_DEEP), toneT), lake);
+  // (Step 79: desert seas are turquoise in the shallows.)
+  const seaShallow = desertOn ? mix(vec3(...WATER_SHALLOW), DESERT_SHALLOW, desert) : vec3(...WATER_SHALLOW);
+  const tone = mix(mix(seaShallow, vec3(...WATER_DEEP), toneT), mix(vec3(...LAKE_SHALLOW), vec3(...LAKE_DEEP), toneT), lake);
   col = col.mul(trans).add(tone.mul(vec3(1).sub(trans)));
   // Fresh-water lakes: peaty, a little greener and darker than the sea over the same bed.
   col = col.mul(mix(vec3(1), vec3(0.74, 0.88, 0.7), lake.mul(float(1).sub(smoothstep(-0.3, 0.0, h)))));
   // Step 65: hill lakes are peaty tarns: browner, greener and darker than the sea, a dark bed fading in from the shore.
   // (Rivers are clear running water: their pebbles show through, only lightly tinted.)
   const tarn = inland.area.mul(float(1).sub(smoothstep(-0.25, 0.0, h))).mul(float(1).sub(inland.river.mul(0.6)));
-  col = col.mul(mix(vec3(1), mix(vec3(0.62, 0.66, 0.46), vec3(0.4, 0.46, 0.34), smoothstep(-0.6, -2.5, h)), tarn));
+  // (Step 79: in the desert, clear jade oasis water instead.)
+  const tarnTint = mix(vec3(0.62, 0.66, 0.46), vec3(0.4, 0.46, 0.34), smoothstep(-0.6, -2.5, h));
+  col = col.mul(mix(vec3(1), desertOn ? mix(tarnTint, OASIS_TINT, desert) : tarnTint, tarn));
   // Wet ground under water has no shine of its own (the water surface does the reflecting).
   rough = mix(rough, float(1), float(1).sub(smoothstep(-0.15, 0.0, h)));
 

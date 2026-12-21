@@ -1,3 +1,4 @@
+import { terrainKinds } from './terrainKinds';
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 
@@ -230,7 +231,11 @@ function lakeMaterial(atmo: Atmosphere): THREE.MeshPhysicalNodeMaterial {
   // from the lake's level, like the sea bed); the surface adds only a little body in the deepest middle.
   // (A river is shallow: it gets a little more body of its own, so the running water reads against its bed.)
   const body = max(smoothstep(2.0, 7.0, depth).mul(0.55), run.mul(smoothstep(0.05, 1.0, depth)).mul(0.42)).toVar('lakeBody');
-  mat.colorNode = mix(mix(vec3(0.012, 0.03, 0.022), vec3(0.03, 0.075, 0.07), run).mul(body).mul(notF), vec3(0.8, 0.82, 0.8), foam);
+  let bodyCol: N = mix(vec3(0.012, 0.03, 0.022), vec3(0.03, 0.075, 0.07), run);
+  // Step 79: oasis water in the desert is a clear jade.
+  const kinds = terrainKinds();
+  if (kinds?.hasDesert) bodyCol = mix(bodyCol, vec3(0.012, 0.075, 0.055), kinds.sample(up).desert);
+  mat.colorNode = mix(bodyCol.mul(body).mul(notF), vec3(0.8, 0.82, 0.8), foam);
   // The edge: the surface fades out over the last few centimetres where it meets the shore.
   const edge = smoothstep(-0.03, 0.05, depth);
 

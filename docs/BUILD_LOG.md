@@ -4,6 +4,38 @@ Newest entry at the top.
 
 ---
 
+## Step 79 (terrain types update, P3): Sunscar land and water (2026-12-21)
+
+Elliott said "Ready to continue" after P2 went live: the red desert's ground, shapes and water. (Its trees, plants, animals and rules twists are P4.)
+
+**Built.**
+- Art T10 into the repo (`art/raw/t10`, 15 files). `node tools/textures.mjs desert` (also in `npm run textures`) makes `public/textures/desert-*.bc1/.bc5` + `desert.json`: dune sand, gravel, claypan, salt, sandstone (dune sand graded down from a saturated orange, claypan from near white).
+- `src/render/terrainTextures.ts`: extra sets appended to the ground's texture arrays per mip level (layers 14-18), downloaded only when the planet has Sunscar (a Classic planet loads exactly what it did). Works with the Lowest preset's half-size range requests.
+- `src/render/terrainKinds.ts`: the terrain map baked into a small cube map (red = Sunscar, softened over ~4 cells); made only on a planet with more than Greenwood. The ground shader (`terrainMaterial.ts`) then swaps the green land for the desert's: meadow and forest floor become dune-sand fields with gravel pavement and cracked claypan between, bare earth and village floors claypan, scree gravel, rock and cliffs red sandstone with level strata, salt on the flattest low pans; no snow. Borders wobble with noise. Beaches, river beds and lava keep their own.
+- Water: turquoise shallows and a bluer deep on desert coasts (ground shader + `sea.ts`); jade oasis water in desert lakes (ground + `lakeWater.ts`).
+- No meadow grass, ferns or heather on desert ground (`groundcover.ts`, `setDesertAt`).
+- `src/sim/desert.ts` (pure, integer, own random stream): dunes (ridged noise in fields, up to 2.3 m, never steeper than 35 degrees, fading at the desert edge, the shore and within 72-97 m of a village), 4 mesas (flat-topped, 7-11 m sheer sides, a scree skirt), up to 4 dry stream beds (90 cm U-shaped gullies that stop before the sea), 1-2 oases (fixed-level pools in a gentle hollow, carved last). The terrain map is now dealt before these (same result as before).
+- Planet panel: Sunscar is a built terrain (its slider shows); new presets Balanced (half and half) and Dune World (all desert, less water). Tools hook `__game.desertInfo()`.
+
+**Tests.** `test/desert79.test.ts` (no shapes without desert; mesas/beds/oases on Dune World seeds 1-4, deterministic; dunes walkable and village floors untouched); P1 settings test updated (Sunscar now built). Classic planets unchanged (P1 checks). Full `npm test`: 629 + 3: all pass except the three measured tick checks (tick10a, tick10b, tick12a), which fail at 8-15 ms on this cloud CPU before and after this step (deploy CI passed them for v76 and v78).
+
+**Shots** (software GPU, WebGL2 fallback): `/mnt/project-files/shots/sunscar-p3/` mid (dune sand and gravel near a village), mesa, oasis, wadi.
+
+**Notes for Elliott.** Trees are still the woods' pines and birches until P4 (fan palms, ironthorn). Try `?land=2220-0a` (Dune World) or `?land=2220-55` (Balanced), or the presets in match setup. F3 check on the desert please: the ground shader samples the same number of textures as before (still the two strongest materials).
+
+| Time (min) | |
+|---|---|
+| Reading/planning | 15 |
+| Coding | 45 |
+| Tests | 10 |
+| Shots | 30 |
+| Fixing | 10 |
+| Total | 110 |
+
+Wasted time: the cloud renderer takes ~10 s a frame; searching for a daylight hour per landmark cost two reruns.
+
+---
+
 ## Step 78 (terrain types update, P2): wildlife (2026-12-21)
 
 Elliott approved P2 on 2026-12-21 ("Sounds good, let's go ahead"): look-only animals that graze, fly and run off from people, drawn only near the camera, each terrain with its own species; Greenwood first (red deer, rabbits, crows, butterflies). He asked for a close-up screenshot of each animal.

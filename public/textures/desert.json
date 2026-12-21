@@ -1,0 +1,276 @@
+{
+ "size": 1024,
+ "layers": 5,
+ "materials": [
+  {
+   "name": "dunesand",
+   "layer": 0,
+   "tileM": 4,
+   "avgLinear": [
+    0.30809,
+    0.06731,
+    0.03515
+   ],
+   "avgRoughness": 0.88
+  },
+  {
+   "name": "gravel",
+   "layer": 1,
+   "tileM": 3,
+   "avgLinear": [
+    0.27821,
+    0.12179,
+    0.06346
+   ],
+   "avgRoughness": 0.859
+  },
+  {
+   "name": "claypan",
+   "layer": 2,
+   "tileM": 4.5,
+   "avgLinear": [
+    0.3912,
+    0.21927,
+    0.15871
+   ],
+   "avgRoughness": 0.868
+  },
+  {
+   "name": "salt",
+   "layer": 3,
+   "tileM": 4,
+   "avgLinear": [
+    0.50755,
+    0.48045,
+    0.48848
+   ],
+   "avgRoughness": 0.696
+  },
+  {
+   "name": "sandstone",
+   "layer": 4,
+   "tileM": 8,
+   "avgLinear": [
+    0.43556,
+    0.14323,
+    0.07591
+   ],
+   "avgRoughness": 0.813
+  }
+ ],
+ "files": {
+  "colour": {
+   "file": "desert-colour.bc1",
+   "format": "bc1",
+   "bytes": 3495320,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 524288
+    },
+    {
+     "size": 512,
+     "offset": 2621440,
+     "bytesPerLayer": 131072
+    },
+    {
+     "size": 256,
+     "offset": 3276800,
+     "bytesPerLayer": 32768
+    },
+    {
+     "size": 128,
+     "offset": 3440640,
+     "bytesPerLayer": 8192
+    },
+    {
+     "size": 64,
+     "offset": 3481600,
+     "bytesPerLayer": 2048
+    },
+    {
+     "size": 32,
+     "offset": 3491840,
+     "bytesPerLayer": 512
+    },
+    {
+     "size": 16,
+     "offset": 3494400,
+     "bytesPerLayer": 128
+    },
+    {
+     "size": 8,
+     "offset": 3495040,
+     "bytesPerLayer": 32
+    },
+    {
+     "size": 4,
+     "offset": 3495200,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 2,
+     "offset": 3495240,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 1,
+     "offset": 3495280,
+     "bytesPerLayer": 8
+    }
+   ]
+  },
+  "normal": {
+   "file": "desert-normal.bc5",
+   "format": "bc5",
+   "bytes": 6990640,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 5242880,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 6553600,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 6881280,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 6963200,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 6983680,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 6988800,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 6990080,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 6990400,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 6990480,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 6990560,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "surface": {
+   "file": "desert-surface.bc5",
+   "format": "bc5",
+   "bytes": 6990640,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 5242880,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 6553600,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 6881280,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 6963200,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 6983680,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 6988800,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 6990080,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 6990400,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 6990480,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 6990560,
+     "bytesPerLayer": 16
+    }
+   ]
+  }
+ },
+ "heightShifts": {
+  "dunesand": {
+   "dx": 0,
+   "dy": 2,
+   "ncc": 0.113
+  },
+  "gravel": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.43
+  },
+  "claypan": {
+   "dx": 0,
+   "dy": 1,
+   "ncc": 0.418
+  },
+  "salt": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.383
+  },
+  "sandstone": {
+   "dx": 0,
+   "dy": 1,
+   "ncc": 0.549
+  }
+ }
+}

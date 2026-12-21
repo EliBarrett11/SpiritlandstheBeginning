@@ -1,3 +1,4 @@
+import { terrainKinds } from './terrainKinds';
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 
@@ -177,7 +178,10 @@ export class Sea {
 
     // Opaque deep-water body (the seabed stops being drawn below SEABED_CULL_M); lakes a little greener/darker.
     const body = smoothstep(OPAQUE_DEPTH[0], OPAQUE_DEPTH[1], depth);
-    const deep = mix(vec3(...WATER_DEEP), vec3(...LAKE_DEEP), lake);
+    let deep = mix(vec3(...WATER_DEEP), vec3(...LAKE_DEEP), lake);
+    // Step 79: desert seas are a clearer, bluer teal.
+    const kinds = terrainKinds();
+    if (kinds?.hasDesert) deep = mix(deep, vec3(0.018, 0.085, 0.1), kinds.sample(up).desert.mul(float(1).sub(lake)));
     const notF = float(1).sub(fres);
     // Diffuse: the water body (lit like the ground) and foam (bright white surf, softer beach foam).
     const foamCol = mix(vec3(0.82, 0.84, 0.82), vec3(0.95, 0.96, 0.95), surf);
