@@ -10,11 +10,12 @@ import { FLEE, FLY, GRAZE, LAND, ALERT, PASS, WILDLIFE_RULES, WildlifeBrain, typ
 /**
  * Terrain types update, step P2 (game step 78): the wildlife, drawn. Look only (see wildlifeBrain.ts for what they do).
  *
- * Every animal is built in code from a few rigid parts (body, neck, head, leg segments, wings), each part one instanced
- * mesh shared by every animal of its kind, posed on the CPU each frame (at most 64 animals, a few hundred matrices).
- * Colours are painted into the vertices to the style bible's grounded, natural look: Greenwood's red deer (hinds and
- * antlered stags, red-brown coat, pale belly and rump), brown rabbits with white scuts, glossy black crows and small
- * butterflies (orange, pale yellow, blue). About 15 draws; only the deer cast shadows.
+ * Every animal is built in code. Deer are one smooth skin each (sdfModel.ts) on 11 bones, so they bend at the neck,
+ * knees and hocks; rabbits, crows and butterflies are a few rigid parts (bodies also smooth skins), each part one
+ * instanced mesh shared by every animal of its kind, posed on the CPU each frame. Colours are painted into the vertices
+ * to the style bible's grounded, natural look: Greenwood's red deer (hinds and antlered stags, red-brown coat, paler
+ * belly and buff rump), grey-brown rabbits with white scuts, black crows, and butterflies with painted wings (orange,
+ * pale yellow, blue, red). Only the deer cast shadows.
  */
 
 const S = GRID_N + 1;
@@ -326,27 +327,100 @@ function crowGeometry(): Record<string, THREE.BufferGeometry> {
   return { body, legs, wingL: wingShape(out, -1, col), wingR: wingShape(out, 1, col) };
 }
 
+/** A butterfly's wings: one painted quad each (5 cm), root at the body; the right wing, and the left mirrored. */
 function butterflyGeometry(): Record<string, THREE.BufferGeometry> {
-  // Fore and hind wing lobes; white so the instance colour tints them; dark edges and body.
-  const out: [number, number][] = [
-    [0, 0.008],
-    [0.02, 0.03],
-    [0.04, 0.034],
-    [0.048, 0.02],
-    [0.04, 0.0],
-    [0.036, -0.012],
-    [0.03, -0.026],
-    [0.016, -0.03],
-    [0, -0.01],
-  ];
-  const col = (x: number, z: number): THREE.Color => (Math.hypot(x, z) > 0.042 ? lin(0x2a2420) : lin(0xffffff));
-  const bodyG = paint(blob(0.004, 0.004, 0.02, [0, 0, 0], 5), () => lin(0x1e1a17));
-  return { wingL: merge([wingShape(out, -1, col), bodyG]), wingR: wingShape(out, 1, col) };
+  const wing = (side: 1 | -1): THREE.BufferGeometry => {
+    const g = new THREE.PlaneGeometry(0.05, 0.05);
+    g.rotateX(-Math.PI / 2);
+    g.translate(0.025, 0, 0);
+    if (side < 0) g.scale(-1, 1, 1);
+    return g;
+  };
+  const body = paint(
+    merge([blob(0.0035, 0.0035, 0.016, [0, 0, -0.004], 6), blob(0.003, 0.003, 0.003, [0, 0.001, 0.014], 5), limb([0.001, 0.002, 0.015], [0.006, 0.006, 0.03], 0.0006, 0.0005, 3), limb([-0.001, 0.002, 0.015], [-0.006, 0.006, 0.03], 0.0006, 0.0005, 3)]),
+    () => lin(0x1a1613),
+  );
+  return { wingL: wing(-1), wingR: wing(1), body };
+}
+
+/**
+ * The wing pattern, painted once at start on a canvas: forewing and rounded hindwing, a dark border with pale spots,
+ * veins, and an eye spot on the hindwing. Pale parts take the butterfly's colour (instance tint), dark parts stay dark.
+ * Canvas left edge = the wing root; top = towards the tail, bottom = towards the head.
+ */
+function butterflyTexture(): THREE.Texture {
+  const S2 = 256;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S2;
+  const g = cv.getContext('2d')!;
+  const shape = (): void => {
+    g.beginPath();
+    // Forewing (head side, lower half): leading edge out to a pointed tip, outer edge, trailing edge back.
+    g.moveTo(6, 134);
+    g.bezierCurveTo(60, 200, 150, 250, 238, 236);
+    g.bezierCurveTo(250, 200, 236, 160, 200, 140);
+    g.bezierCurveTo(140, 128, 60, 126, 8, 128);
+    // Hindwing (tail side, upper half): a rounded lobe.
+    g.bezierCurveTo(70, 124, 170, 118, 190, 80);
+    g.bezierCurveTo(200, 40, 150, 6, 100, 12);
+    g.bezierCurveTo(50, 20, 14, 80, 6, 122);
+    g.closePath();
+  };
+  g.clearRect(0, 0, S2, S2);
+  shape();
+  g.fillStyle = '#ffffff';
+  g.fill();
+  g.save();
+  shape();
+  g.clip();
+  // Dark border and root.
+  g.lineWidth = 26;
+  g.strokeStyle = '#1c1714';
+  shape();
+  g.stroke();
+  const root = g.createRadialGradient(0, 128, 4, 0, 128, 70);
+  root.addColorStop(0, 'rgba(40,30,25,0.95)');
+  root.addColorStop(1, 'rgba(40,30,25,0)');
+  g.fillStyle = root;
+  g.fillRect(0, 0, S2, S2);
+  // Veins.
+  g.strokeStyle = 'rgba(30,24,20,0.7)';
+  g.lineWidth = 2.2;
+  for (const [x, y] of [[230, 228], [215, 190], [200, 150], [150, 236], [90, 214], [185, 84], [160, 30], [110, 14], [60, 30]]) {
+    g.beginPath();
+    g.moveTo(6, 128);
+    g.quadraticCurveTo((x as number) * 0.5, 128 + ((y as number) - 128) * 0.25, x as number, y as number);
+    g.stroke();
+  }
+  // Pale spots in the forewing's border; an eye spot on the hindwing.
+  g.fillStyle = '#f2eee6';
+  for (const [x, y, r] of [[226, 214, 6], [210, 226, 5], [232, 190, 5], [196, 236, 4]]) {
+    g.beginPath();
+    g.arc(x as number, y as number, r as number, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.fillStyle = '#16110e';
+  g.beginPath();
+  g.arc(150, 50, 15, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#e8d9b0';
+  g.beginPath();
+  g.arc(150, 50, 9, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#2a4a8a';
+  g.beginPath();
+  g.arc(150, 50, 5, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
 }
 
 // ---------------------------------------------------------------------------------------------- the view
 
-const BUTTERFLY_TINTS = [0xe58a2c, 0xf1e6a8, 0x6f8fd8, 0xf4f1ea].map((h) => lin(h));
+const BUTTERFLY_TINTS = [0xe8892a, 0xf0e09a, 0x6d93dc, 0xd8553a].map((h) => lin(h));
 
 export class WildlifeView {
   readonly group = new THREE.Group();
@@ -385,8 +459,6 @@ export class WildlifeView {
     solid.name = 'wildlife';
     const glossy = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.75, metalness: 0, side: THREE.DoubleSide });
     glossy.name = 'wildlife-feathers';
-    const wings = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.7, metalness: 0, side: THREE.DoubleSide });
-    wings.name = 'wildlife-wings';
     const add = (name: string, g: THREE.BufferGeometry, mat: THREE.Material, count: number, shadow: boolean): void => {
       const mesh = new THREE.InstancedMesh(g, mat, count);
       mesh.name = `wild-${name}`;
@@ -410,13 +482,16 @@ export class WildlifeView {
     add('crow.wingR', c.wingR, glossy, WILDLIFE_RULES.crow.max, false);
     add('crow.legs', c.legs, solid, WILDLIFE_RULES.crow.max, false);
     const b = butterflyGeometry();
-    add('butterfly.wingL', b.wingL, wings, WILDLIFE_RULES.butterfly.max, false);
-    add('butterfly.wingR', b.wingR, wings, WILDLIFE_RULES.butterfly.max, false);
+    const painted = new THREE.MeshStandardNodeMaterial({ map: butterflyTexture(), alphaTest: 0.5, roughness: 0.75, metalness: 0, side: THREE.DoubleSide });
+    painted.name = 'wildlife-butterfly';
+    add('butterfly.wingL', b.wingL, painted, WILDLIFE_RULES.butterfly.max, false);
+    add('butterfly.wingR', b.wingR, painted, WILDLIFE_RULES.butterfly.max, false);
+    add('butterfly.body', b.body, solid, WILDLIFE_RULES.butterfly.max, false);
 
     this.poses = {
       rabbit: { parts: ['rabbit.body', 'rabbit.head'], pose: poseRabbit },
       crow: { parts: ['crow.body', 'crow.wingL', 'crow.wingR', 'crow.legs'], pose: poseCrow },
-      butterfly: { parts: ['butterfly.wingL', 'butterfly.wingR'], pose: poseButterfly },
+      butterfly: { parts: ['butterfly.wingL', 'butterfly.wingR', 'butterfly.body'], pose: poseButterfly },
     };
 
     const env: WildEnv = {
@@ -669,5 +744,6 @@ const poseButterfly: Pose = (a, frame, out, time) => {
   const ang = 0.15 + open * 0.65 * (beat * 0.5 + 0.5) * 1.6;
   joint(out[0], frame, 0, 0, 0, 0, -ang);
   joint(out[1], frame, 0, 0, 0, 0, ang);
+  out[2].copy(frame);
 };
 

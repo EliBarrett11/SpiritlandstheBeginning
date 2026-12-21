@@ -11,13 +11,13 @@ Elliott approved P2 on 2026-12-21 ("Sounds good, let's go ahead"): look-only ani
 **Built.**
 - `src/render/wildlifeBrain.ts` (no Three.js, tested): the animals near the camera and what they do. Groups appear out of sight at the edge of the area round the camera's focus (the whole area at once after a jump) and are dropped once well outside it; at most 64 at once (deer 16, rabbits 10, crows 18, butterflies 20). Deer graze, take a few steps back to the herd, look up at a person 40 m off and bound away at 27 m (the whole herd goes); rabbits nibble, sit up and hop off; crows peck and walk, take off when someone comes within 15 m, circle and land somewhere quiet; a few crows cross high over now and then; butterflies flutter near their patch in daylight only. Species per terrain in `WILDLIFE_BY_TERRAIN` (the other terrains add theirs in their own steps). Look only: nothing in `src/sim` changed, no effect on the game.
 - `src/render/sdfModel.ts`: animals modelled in code as one smooth skin: soft shapes (round cones, ellipsoids) on bones blended like clay, meshed once at load (narrow-band surface nets), normals from the field, painted by colour rules and weighted to the bones.
-- `src/render/wildlife.ts`: the drawing. Red deer are skinned meshes (11 bones: they bend at the neck, knees and hocks; hinds and antlered stags; walk is four-beat, running is a bound; grazing puts the head down to the grass), pooled. Rabbits, crows and butterflies are instanced rigid parts (crows flap with banking turns, wings folded on the ground; butterflies tinted orange, pale yellow, blue, white). Walkers lean with the slope. People the player can't see don't scare anything (no hints through the fog).
+- `src/render/wildlife.ts`: the drawing. Red deer are skinned meshes (11 bones: they bend at the neck, knees and hocks; hinds and antlered stags; walk is four-beat, running is a bound; grazing puts the head down to the grass), pooled. Rabbits, crows and butterflies are instanced rigid parts (crows flap with banking turns, fold their wings and tuck their legs; butterflies have wings painted at start on a canvas, veins, dark borders, pale spots and an eye spot, tinted orange, pale yellow, blue or red). Walkers lean with the slope. People the player can't see don't scare anything (no hints through the fog).
 - Hooked in `src/main.ts`: budget line `Wildlife` (0.3 ms), `?wildlife=0` switches it off (also off in the animation viewer), at most 6 deer on the Lowest preset, tools `window.__game.wildlife.info() / place(species, dir, n) / scare(dir, m) / freeze(on)`.
 - `test/wildlife78.test.ts`: area fills within the caps; nothing on closed ground; a herd runs from a person; crows take off and land again; none when the camera is high, no butterflies at night; the deer skin is closed, faces outward, stands on the ground and its weights sum to one.
 
 **Tests.** wildlife78: 6/6. Full `npm test`: 624/625 in the main run (vision14c's measured bound failed while the screenshot run shared the CPU; passed on its own), and the three measured tick tests (tick10a/10b/12a, no tick over 4 ms) fail at 8-15 ms on this cloud CPU, as they did on the step 76 base without this step (wildlife does not touch the rules).
 
-**Shots (cloud, software GPU, WebGL2 fallback, 1280 x 720).** `/mnt/project-files/shots/wildlife-p2/` (deer, rabbit, crow, crow-flying, butterfly, herd). The cloud browser's WebGPU path stopped loading the game this session (also on the step 76 build), so these went through `?webgl=1` headless.
+**Shots (cloud, software GPU, WebGL2 fallback, 1280 x 720).** `/mnt/project-files/shots/wildlife-p2/` (deer-stag, rabbit, crow, crow-flying, butterfly), animals held still with `wildlife.freeze`; grass and plants hidden for the rabbit, crow and butterfly close-ups (in the game they sit down in the grass). The cloud browser's WebGPU path stopped loading the game this session (also on the step 76 build), so these went through `?webgl=1` headless.
 
 **Perf.** Not measured here (no GPU). Expected: about 15 draws for the rigid animals plus one per deer (at most 16) and their shadows; the deer skin is about 23k triangles. Deer and rabbit models take about half a second to build at load.
 
@@ -25,7 +25,7 @@ Elliott approved P2 on 2026-12-21 ("Sounds good, let's go ahead"): look-only ani
 
 | Time (min) | Reading/planning | Coding | Tests | Shots | Fixing | Total |
 |---|---|---|---|---|---|---|
-| Step 78 | 15 | 45 | 5 | 30 | 25 | 120 |
+| Step 78 | 15 | 75 | 10 | 70 | 40 | 210 |
 
 Wasted time: the cloud browser stopped loading the game over WebGPU (about 25 min to find the WebGL2 headless route); the first deer, built from rigid pieces, looked blocky and was rebuilt as one smooth skin.
 
