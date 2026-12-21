@@ -280,6 +280,7 @@ export class WildlifeBrain {
       grow: 0,
       pitch: 0,
     };
+    a.altGoal = a.alt;
     // A random heading.
     this.tangent(a.p, a.h);
     this.rotate(a.h, a.p, this.rand() * Math.PI * 2);

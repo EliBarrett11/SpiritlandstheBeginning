@@ -290,7 +290,7 @@ export function rabbitGeometry(): Record<string, THREE.BufferGeometry> {
 }
 
 function crowGeometry(): Record<string, THREE.BufferGeometry> {
-  const black = lin(0x141518), beak = lin(0x0c0c0d), sheen = lin(0x1c2130);
+  const black = lin(0x0c0d0f), beak = lin(0x080809), sheen = lin(0x121620);
   const body = sdfGeometry(
     [
       { kind: 'ell', bone: 0, c: [0, 0, -0.01], r: [0.052, 0.056, 0.15] },
@@ -383,7 +383,7 @@ export class WildlifeView {
 
     const solid = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
     solid.name = 'wildlife';
-    const glossy = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, side: THREE.DoubleSide });
+    const glossy = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.75, metalness: 0, side: THREE.DoubleSide });
     glossy.name = 'wildlife-feathers';
     const wings = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.7, metalness: 0, side: THREE.DoubleSide });
     wings.name = 'wildlife-wings';
