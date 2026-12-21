@@ -81,6 +81,8 @@ import { WaterfallView } from './render/waterfalls';
 import { ReedBedView } from './render/reedBeds';
 import { SpringView } from './render/springs';
 import { HotSpringsView } from './render/hotSprings';
+import { WildlifeView } from './render/wildlife';
+import type { Species } from './render/wildlifeBrain';
 import { InlandWaterMap, setInlandWater } from './render/lakeGround';
 import { spellGlyph } from './ui/spellBar';
 import { SPELLS as HEAD_SPELLS } from './sim/spells';
@@ -192,6 +194,11 @@ async function boot(): Promise<void> {
   const hotView = new HotSpringsView(world.terrain.hotSprings, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(hotView.group);
   budget.register('Hot springs', 0.2);
+  // Terrain types P2 (step 78): wildlife near the camera (look only; ?wildlife=0 leaves the land empty).
+  const wildView = new WildlifeView(world.terrain, world.trees, (x, y, z) => heightField.groundDir(x, y, z));
+  const wildOn = params.get('wildlife') !== '0';
+  scene.add(wildView.group);
+  budget.register('Wildlife', 0.3);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // Step 18: two smaller cascades on the Low shadow setting (Off still builds them: shadows can come back without a reload).
@@ -1484,6 +1491,13 @@ async function boot(): Promise<void> {
   const w = window as unknown as Record<string, unknown>;
   Object.defineProperty(w, '__perf', { get: () => ({ ...stats.snapshot(), gpuInfo, tick: world.tick, checksum: world.checksum() }) });
   w.__game = {
+    /** Step 78, tools: the wildlife near the camera (counts by species) and putting a group down at a direction. */
+    wildlife: {
+      info: () => wildView.brain.animals.map((a) => ({ sp: a.sp, state: a.state, p: [...a.p], h: [...a.h], alt: a.alt, ground: heightField.groundDir(a.p[0], a.p[1], a.p[2]), speed: a.speed })),
+      place: (sp: Species, dir: readonly number[], n: number) => wildView.brain.place(sp, dir, n),
+      scare: (dir: readonly number[], m = 30) => wildView.brain.scareAt(dir, m),
+      freeze: (on: boolean) => { wildView.brain.frozen = on; },
+    },
     /** Step 12a: spells for the tools: fill a tribe, select its Spiritcaller, cast (target: a unit direction), state, costs. */
     /** Step 15b, tools: the match (sides, out, winner, tallies), the screens, and ending it now for a shot. */
     match: {
@@ -2448,6 +2462,23 @@ async function boot(): Promise<void> {
     budget.measure('Felling', () => fell.update(world, alpha, cam.camera, dts));
     budget.measure('Blowholes', () => blowholeView.update(world.tick, alpha, cam.camera));
     budget.measure('Hot springs', () => hotView.update(world.tick, alpha, now / 1000, cam.camera));
+    budget.measure('Wildlife', () => {
+      // People the player can't see now don't scare anything (no hints through the fog).
+      wildView.setPeople(world.units.list.length, (out) => {
+        let n = 0;
+        for (const u of world.units.list) {
+          if (kin.hidden.has(u.id) || callers.hidden.has(u.id)) continue;
+          const l = Math.hypot(u.p[0], u.p[1], u.p[2]) || 1;
+          out[n * 3] = u.p[0] / l;
+          out[n * 3 + 1] = u.p[1] / l;
+          out[n * 3 + 2] = u.p[2] / l;
+          n++;
+        }
+        return n;
+      });
+      wildView.enabled = wildOn && !unitViewer;
+      wildView.update(dts, cam.camera, cam.rig.focus, cam.rig.altitude, cam.rig.screenGroundSpan(), sunV);
+    });
     budget.measure('Waterfalls', () => waterfallView.update(now / 1000, cam.camera));
     budget.measure('Orders', () => {
       orders.update(dts);

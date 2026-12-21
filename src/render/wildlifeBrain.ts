@@ -1,0 +1,638 @@
+/**
+ * Terrain types update, step P2 (game step 78): the wildlife's behaviour. Look only: animals never touch the game's
+ * rules, so this lives with the drawing (src/render) and may use any random numbers. No Three.js here (it is tested
+ * on its own); src/render/wildlife.ts draws the animals.
+ *
+ * Only animals near the camera exist. Groups appear out of sight at the edge of the area round the camera's focus and
+ * are dropped once they are well outside it. Each terrain type has its own species (WILDLIFE_BY_TERRAIN); Greenwood
+ * has red deer, rabbits, crows and butterflies. They graze, wander, fly, and run or fly off when people come near.
+ */
+
+export type Species = 'deer' | 'rabbit' | 'crow' | 'butterfly';
+export const SPECIES: readonly Species[] = ['deer', 'rabbit', 'crow', 'butterfly'];
+
+/** Behaviour states. */
+export const GRAZE = 0, WALK = 1, ALERT = 2, FLEE = 3, FLY = 4, LAND = 5, FLUTTER = 6, PASS = 7;
+
+export interface SpeciesRule {
+  /** Groups wanted round the camera (scaled by the size of the area), members per group. */
+  readonly groups: number;
+  readonly size: readonly [number, number];
+  /** Most alive at once (also the drawing's instance count). */
+  readonly max: number;
+  /** Metres: a person this close makes it look up / run. Safe again beyond safe. */
+  readonly alertM: number;
+  readonly fleeM: number;
+  readonly safeM: number;
+  /** Metres per second: walking (or hopping about), running or flying. */
+  readonly walk: number;
+  readonly run: number;
+  /** Only shown when the camera is lower than this (metres): smaller animals vanish into the land further out. */
+  readonly maxAltitude: number;
+  /** Groups only appear this far from the focus at most (butterflies stay close). */
+  readonly nearM?: number;
+  readonly dayOnly?: boolean;
+}
+
+export const WILDLIFE_RULES: Readonly<Record<Species, SpeciesRule>> = {
+  deer: { groups: 2, size: [3, 6], max: 16, alertM: 40, fleeM: 27, safeM: 70, walk: 1.1, run: 9, maxAltitude: 170 },
+  rabbit: { groups: 4, size: [1, 2], max: 10, alertM: 17, fleeM: 11, safeM: 30, walk: 1.2, run: 6.5, maxAltitude: 90 },
+  crow: { groups: 2, size: [3, 7], max: 18, alertM: 18, fleeM: 15, safeM: 30, walk: 0.35, run: 7.5, maxAltitude: 170 },
+  butterfly: { groups: 4, size: [2, 4], max: 20, alertM: 3, fleeM: 2.5, safeM: 5, walk: 1.3, run: 2.5, maxAltitude: 50, nearM: 34, dayOnly: true },
+};
+
+/** Species per terrain type (planetSettings.ts TERRAINS order). The other terrains add theirs in their own steps. */
+export const WILDLIFE_BY_TERRAIN: readonly (readonly Species[])[] = [['deer', 'rabbit', 'crow', 'butterfly']];
+
+/** At most this many animals at once (all species). */
+export const WILDLIFE_MAX = 64;
+
+export interface Animal {
+  readonly id: number;
+  readonly sp: Species;
+  readonly group: number;
+  /** Unit direction of where it stands (or flies over). */
+  readonly p: [number, number, number];
+  /** Heading: unit tangent at p. */
+  readonly h: [number, number, number];
+  state: number;
+  /** Seconds left in the state (or until the next small decision). */
+  t: number;
+  /** Seconds until it next looks round for people. */
+  scan: number;
+  /** Speed now and the speed it eases to (m/s). */
+  speed: number;
+  goal: number;
+  /** Gait cycles walked (legs, hops, wing beats) and the head's grazing amount 0 (up) .. 1 (down at the grass). */
+  gait: number;
+  head: number;
+  /** Height above the ground (birds, butterflies) and the height it eases to, metres. */
+  alt: number;
+  altGoal: number;
+  /** Turn rate when circling (rad/s) and the latest turn (for banking). */
+  circle: number;
+  turn: number;
+  /** A stag (antlers) or a hind; the drawn size and a small colour shift. */
+  readonly stag: boolean;
+  readonly scale: number;
+  readonly tint: number;
+  /** Where it is afraid of (unit direction) while alert or running; home: a butterfly's patch, a crow's landing spot. */
+  readonly from: [number, number, number];
+  readonly home: [number, number, number];
+  /** 0 .. 1 while it appears (drawn growing in, out of sight anyway). */
+  grow: number;
+  /** Body pitch on slopes, eased (radians, nose up positive). */
+  pitch: number;
+}
+
+export interface WildEnv {
+  /** Ground height above the planet's radius at a direction, metres. */
+  ground(x: number, y: number, z: number): number;
+  /** Open land an animal may stand or walk on: dry, not too steep, no tree trunk, away from the villages. */
+  open(x: number, y: number, z: number): boolean;
+  /** Terrain type id at a direction. */
+  kind(x: number, y: number, z: number): number;
+  /** True if the camera would see this spot now (new animals appear out of sight when they can). */
+  seen?(x: number, y: number, z: number): boolean;
+}
+
+export interface WildFrame {
+  /** The camera's focus (unit direction) and how far round it animals live, metres (0: none). */
+  readonly focus: readonly [number, number, number];
+  readonly radiusM: number;
+  readonly altitude: number;
+  /** People as unit directions, xyz packed, n of them. */
+  readonly people: Float32Array;
+  readonly peopleN: number;
+  readonly night: boolean;
+}
+
+/** The animals near the camera and what they do (R: planet radius in metres). */
+export class WildlifeBrain {
+  readonly animals: Animal[] = [];
+  private nextId = 1;
+  private nextGroup = 1;
+  private readonly lastFocus: [number, number, number] = [0, 0, 0];
+  private hadFocus = false;
+  private readonly spawnWait: Record<Species, number> = { deer: 0, rabbit: 0, crow: 0, butterfly: 0 };
+  private passWait = 8;
+  private readonly tmp: [number, number, number] = [0, 0, 0];
+  private readonly tmp2: [number, number, number] = [0, 0, 0];
+  private readonly te: [number, number, number] = [0, 0, 0];
+  private readonly tw: [number, number, number] = [0, 0, 0];
+
+  constructor(
+    private readonly env: WildEnv,
+    private readonly R: number,
+    private readonly rand: () => number = Math.random,
+  ) {}
+
+  count(sp: Species): number {
+    let n = 0;
+    for (const a of this.animals) if (a.sp === sp) n++;
+    return n;
+  }
+
+  /** Puts a group down at a spot (tools and tests). Returns how many fitted. */
+  place(sp: Species, at: readonly number[], n: number, state = -1): number {
+    const g = this.nextGroup++;
+    let c = 0;
+    for (let i = 0; i < n * 6 && c < n; i++) {
+      const p = this.around(at, i === 0 ? 0 : 1.5 + this.rand() * (sp === 'deer' ? 7 : 4), this.tmp2);
+      if (sp !== 'butterfly' && !this.env.open(p[0], p[1], p[2])) continue;
+      if (this.add(sp, g, p, state, at)) c++;
+    }
+    return c;
+  }
+
+  /** Startles every animal within m metres of q as if a person had come right up (tools). */
+  scareAt(q: readonly number[], m: number): void {
+    const at: [number, number, number] = [q[0], q[1], q[2]];
+    for (const a of this.animals) if (this.dist(a.p, at) < m) this.scare(a, at, true);
+  }
+
+  /** Tools: hold every animal still (for close-up shots). */
+  frozen = false;
+
+  update(dt: number, fr: WildFrame): void {
+    if (this.frozen) return;
+    dt = Math.min(dt, 0.1);
+    const f = fr.focus;
+    // A jump (minimap, a hotkey) or the first frame: fill the whole area at once; otherwise new groups come in from
+    // the edge, out of sight.
+    const moved = this.hadFocus ? this.dist(f, this.lastFocus) : Infinity;
+    const jump = moved > Math.max(30, fr.radiusM * 0.6);
+    this.lastFocus[0] = f[0];
+    this.lastFocus[1] = f[1];
+    this.lastFocus[2] = f[2];
+    this.hadFocus = true;
+
+    // Drop what is far outside the area (or every animal when the camera is high above the planet).
+    for (let i = this.animals.length - 1; i >= 0; i--) {
+      const a = this.animals[i];
+      const r = WILDLIFE_RULES[a.sp];
+      const limit = Math.min(fr.radiusM, r.nearM ?? Infinity) * 1.6 + (a.state === PASS ? 40 : 0);
+      if (fr.radiusM <= 0 || fr.altitude > r.maxAltitude * 1.15 || (r.dayOnly && fr.night) || this.dist(a.p, f) > limit) this.animals.splice(i, 1);
+    }
+    if (fr.radiusM > 0) {
+      const here = this.env.kind(f[0], f[1], f[2]);
+      const list = WILDLIFE_BY_TERRAIN[here] ?? WILDLIFE_BY_TERRAIN[0];
+      for (const sp of SPECIES) {
+        const r = WILDLIFE_RULES[sp];
+        if (fr.altitude > r.maxAltitude || (r.dayOnly && fr.night)) continue;
+        // (The area round a high camera is bigger: more groups, up to the species' cap.)
+        const area = Math.min(2.2, Math.max(0.6, (fr.radiusM / 80) ** 2));
+        const want = Math.min(r.max, Math.round(r.groups * area * ((r.size[0] + r.size[1]) / 2)));
+        if (jump) this.spawnWait[sp] = 0;
+        let tries = jump ? 8 : 1;
+        while (tries-- > 0 && this.count(sp) < want && this.animals.length < WILDLIFE_MAX) {
+          if (!jump && (this.spawnWait[sp] -= dt) > 0) break;
+          this.spawnWait[sp] = 0.3;
+          this.spawnGroup(sp, list, fr, jump);
+        }
+      }
+      // Now and then a few crows cross high over the camera.
+      if (list.includes('crow') && fr.altitude <= WILDLIFE_RULES.crow.maxAltitude && (this.passWait -= dt) <= 0) {
+        this.passWait = 14 + this.rand() * 20;
+        this.spawnPass(fr);
+      }
+    }
+
+    for (const a of this.animals) this.think(a, dt, fr);
+  }
+
+  // ------------------------------------------------------------------ spawning
+
+  private spawnGroup(sp: Species, list: readonly Species[], fr: WildFrame, jump: boolean): void {
+    const r = WILDLIFE_RULES[sp];
+    if (!list.includes(sp)) return;
+    const far = Math.min(fr.radiusM, r.nearM ?? Infinity);
+    for (let i = 0; i < 10; i++) {
+      // Anywhere in the area after a jump; at its edge otherwise (they walk or fly in).
+      const d = jump || r.nearM ? far * Math.sqrt(this.rand()) : far * (0.7 + 0.3 * this.rand());
+      const p = this.around(fr.focus, d, this.tmp);
+      if (!(WILDLIFE_BY_TERRAIN[this.env.kind(p[0], p[1], p[2])] ?? WILDLIFE_BY_TERRAIN[0]).includes(sp)) continue;
+      if (!this.env.open(p[0], p[1], p[2])) continue;
+      if (this.nearestPerson(p, fr) < r.alertM * 1.3) continue;
+      if (!jump && !r.nearM && this.env.seen?.(p[0], p[1], p[2])) continue;
+      const n = r.size[0] + Math.floor(this.rand() * (r.size[1] - r.size[0] + 1));
+      this.place(sp, [p[0], p[1], p[2]], Math.min(n, r.max - this.count(sp)));
+      return;
+    }
+  }
+
+  /** Crows crossing high over the camera, out of sight on one side to out of sight on the other. */
+  private spawnPass(fr: WildFrame): void {
+    const r = WILDLIFE_RULES.crow;
+    const n = 2 + Math.floor(this.rand() * 3);
+    if (this.count('crow') + n > r.max) return;
+    const start = this.around(fr.focus, fr.radiusM * 1.2, this.tmp);
+    const g = this.nextGroup++;
+    for (let i = 0; i < n; i++) {
+      const p = this.around(start, 2 + this.rand() * 6, this.tmp2);
+      const a = this.add('crow', g, p, PASS, fr.focus);
+      if (!a) continue;
+      // Heading: across the focus (a little off it).
+      this.headTo(a, fr.focus);
+      this.rotate(a.h, a.p, (this.rand() - 0.5) * 0.5);
+      a.alt = a.altGoal = 16 + this.rand() * 8;
+      a.speed = a.goal = r.run;
+    }
+  }
+
+  private add(sp: Species, group: number, p: readonly number[], state: number, home: readonly number[]): Animal | null {
+    if (this.animals.length >= WILDLIFE_MAX || this.count(sp) >= WILDLIFE_RULES[sp].max) return null;
+    const a: Animal = {
+      id: this.nextId++,
+      sp,
+      group,
+      p: [p[0], p[1], p[2]],
+      h: [0, 0, 0],
+      state: state >= 0 ? state : sp === 'butterfly' ? FLUTTER : GRAZE,
+      t: 1 + this.rand() * 4,
+      scan: this.rand() * 0.3,
+      speed: 0,
+      goal: 0,
+      gait: this.rand() * 10,
+      head: sp === 'deer' || sp === 'rabbit' ? 0.6 + 0.4 * this.rand() : 0,
+      alt: sp === 'butterfly' ? 0.5 + this.rand() : 0,
+      altGoal: 0,
+      circle: 0,
+      turn: 0,
+      stag: sp === 'deer' && this.rand() < 0.3,
+      scale: sp === 'deer' ? 0.92 + 0.16 * this.rand() : sp === 'crow' ? 0.9 + 0.2 * this.rand() : 0.85 + 0.3 * this.rand(),
+      tint: this.rand(),
+      from: [p[0], p[1], p[2]],
+      home: [home[0], home[1], home[2]],
+      grow: 0,
+      pitch: 0,
+    };
+    // A random heading.
+    this.tangent(a.p, a.h);
+    this.rotate(a.h, a.p, this.rand() * Math.PI * 2);
+    this.animals.push(a);
+    return a;
+  }
+
+  // ------------------------------------------------------------------ behaviour
+
+  private think(a: Animal, dt: number, fr: WildFrame): void {
+    const r = WILDLIFE_RULES[a.sp];
+    a.grow = Math.min(1, a.grow + dt * 2);
+    a.t -= dt;
+    // Looking round for people (staggered: about five times a second).
+    if ((a.scan -= dt) <= 0 && a.state !== PASS) {
+      a.scan = 0.2;
+      const d = this.nearestPerson(a.p, fr, this.tmp2);
+      if (d < r.fleeM && a.state !== FLEE && a.state !== FLY) this.scare(a, this.tmp2, true);
+      else if (d < r.alertM && (a.state === GRAZE || a.state === WALK)) this.scare(a, this.tmp2, false);
+      else if ((a.state === FLEE || a.state === ALERT) && d < r.safeM) {
+        a.from[0] = this.tmp2[0];
+        a.from[1] = this.tmp2[1];
+        a.from[2] = this.tmp2[2];
+        if (a.state === FLEE) a.t = Math.max(a.t, 1);
+        if (a.state === ALERT && d < r.fleeM * 1.3) this.scare(a, this.tmp2, true);
+      }
+    }
+    switch (a.sp) {
+      case 'deer':
+      case 'rabbit':
+        this.walker(a, r, dt);
+        break;
+      case 'crow':
+        this.crow(a, r, dt, fr);
+        break;
+      case 'butterfly':
+        this.butterfly(a, r, dt);
+        break;
+    }
+    // Ease speed and height; walk the gait on.
+    a.speed += (a.goal - a.speed) * Math.min(1, dt * (a.goal > a.speed ? 3 : 2));
+    a.alt += (a.altGoal - a.alt) * Math.min(1, dt * (a.sp === 'crow' ? 1.2 : 2));
+    const stride = a.sp === 'deer' ? (a.speed > 3 ? 3.4 : 1.5) : a.sp === 'rabbit' ? (a.speed > 2 ? 1.1 : 0.45) : 1;
+    if (a.sp === 'deer' || a.sp === 'rabbit') a.gait += (a.speed / stride) * dt;
+    if (a.speed > 0.01) this.step(a, a.speed * dt);
+  }
+
+  /** Something has seen a person at q: look up (run = false) or run, and so does the rest of its group. */
+  private scare(a: Animal, q: readonly number[], run: boolean): void {
+    for (const b of this.animals) {
+      if (b.group !== a.group) continue;
+      if (b.state === FLEE || b.state === FLY || b.state === PASS) continue;
+      b.from[0] = q[0];
+      b.from[1] = q[1];
+      b.from[2] = q[2];
+      if (run) {
+        if (b.sp === 'crow') {
+          b.state = FLY;
+          b.t = 5 + this.rand() * 5;
+          b.altGoal = 9 + this.rand() * 6;
+          b.goal = WILDLIFE_RULES.crow.run;
+          b.circle = (b.group % 2 ? 1 : -1) * (0.35 + 0.15 * this.rand());
+          this.headAway(b, q);
+        } else {
+          b.state = FLEE;
+          b.t = 3 + this.rand() * 2;
+          // (The others go a beat later.)
+          if (b !== a) b.t += this.rand() * 0.4;
+          this.headAway(b, q);
+          b.goal = WILDLIFE_RULES[b.sp].run * (0.9 + 0.2 * this.rand());
+        }
+      } else if (b.state === GRAZE || b.state === WALK) {
+        b.state = ALERT;
+        b.t = 1.5 + this.rand() * 2;
+        b.goal = 0;
+      }
+    }
+  }
+
+  /** Deer and rabbits: graze, take a few steps, look up, run. */
+  private walker(a: Animal, r: SpeciesRule, dt: number): void {
+    const deer = a.sp === 'deer';
+    switch (a.state) {
+      case GRAZE:
+        a.head += (1 - a.head) * Math.min(1, dt * 1.5);
+        a.goal = 0;
+        if (a.t <= 0) {
+          // A few slow steps, back towards the group if it has drifted off.
+          a.state = WALK;
+          a.t = deer ? 1.5 + this.rand() * 3 : 0.4 + this.rand() * 0.8;
+          a.goal = r.walk * (deer ? 0.7 + 0.3 * this.rand() : 1);
+          const c = this.groupCentre(a, this.tmp);
+          if (c && this.dist(c, a.p) > (deer ? 7 : 3)) this.headTo(a, c);
+          else this.rotate(a.h, a.p, (this.rand() - 0.5) * 2.4);
+        }
+        break;
+      case WALK:
+        a.head += ((deer ? 0.25 : 0.5) - a.head) * Math.min(1, dt * 2);
+        this.avoid(a);
+        if (a.t <= 0) {
+          a.state = GRAZE;
+          a.t = deer ? 3 + this.rand() * 8 : 2 + this.rand() * 5;
+        }
+        break;
+      case ALERT:
+        a.head += (-0.25 - a.head) * Math.min(1, dt * 4);
+        a.goal = 0;
+        // (Turns to watch, slowly.)
+        this.turnTo(a, a.from, dt * 1.2, false);
+        if (a.t <= 0) {
+          a.state = GRAZE;
+          a.t = 2 + this.rand() * 4;
+        }
+        break;
+      case FLEE: {
+        a.head += (0 - a.head) * Math.min(1, dt * 4);
+        this.turnTo(a, a.from, dt * 2.5, true);
+        this.avoid(a);
+        if (a.t <= 0) {
+          a.state = ALERT;
+          a.t = 1.5 + this.rand() * 2;
+          a.goal = 0;
+        }
+        break;
+      }
+    }
+  }
+
+  private crow(a: Animal, r: SpeciesRule, dt: number, fr: WildFrame): void {
+    switch (a.state) {
+      case GRAZE:
+      case WALK:
+      case ALERT:
+        a.altGoal = 0;
+        a.goal = a.state === WALK ? r.walk : 0;
+        a.head = a.state === GRAZE ? 0.5 + 0.5 * Math.sin(a.t * 9 + a.id) : 0;
+        if (a.state === WALK) this.avoid(a);
+        if (a.t <= 0) {
+          a.state = a.state === WALK ? GRAZE : WALK;
+          a.t = a.state === WALK ? 0.6 + this.rand() : 1.5 + this.rand() * 4;
+          if (a.state === WALK) this.rotate(a.h, a.p, (this.rand() - 0.5) * 3);
+        }
+        break;
+      case FLY:
+        // Circles up and round, then picks somewhere quiet to land.
+        a.turn = a.circle;
+        this.rotate(a.h, a.p, a.circle * dt);
+        if (a.t <= 0) {
+          const spot = this.landingSpot(a, fr);
+          if (spot) {
+            a.home[0] = spot[0];
+            a.home[1] = spot[1];
+            a.home[2] = spot[2];
+            a.state = LAND;
+            a.t = 25;
+          } else a.t = 2;
+        }
+        break;
+      case LAND: {
+        const d = this.dist(a.p, a.home);
+        a.turn = this.turnTo(a, a.home, dt * 1.6, false);
+        a.goal = d < 10 ? Math.max(1.2, r.run * (d / 10)) : r.run;
+        a.altGoal = d < 14 ? 0 : 8;
+        if (d < 0.8 || a.t <= 0) {
+          a.state = GRAZE;
+          a.t = 2 + this.rand() * 3;
+          a.goal = 0;
+          a.altGoal = 0;
+          a.turn = 0;
+        }
+        break;
+      }
+      case PASS:
+        a.turn = 0;
+        break;
+    }
+  }
+
+  private butterfly(a: Animal, r: SpeciesRule, dt: number): void {
+    // Wandering flight near its patch, up and down; shies from people.
+    if (a.t <= 0) {
+      a.t = 0.3 + this.rand() * 1.2;
+      a.circle = (this.rand() - 0.5) * 5;
+      a.altGoal = 0.25 + this.rand() * 1.5;
+      a.goal = r.walk * (0.5 + this.rand());
+      if (this.dist(a.p, a.home) > 9) this.headTo(a, a.home);
+    }
+    if (a.state === FLEE) {
+      this.turnTo(a, a.from, dt * 5, true);
+      a.goal = r.run;
+      a.altGoal = 2.2;
+      if (a.t <= 0) a.state = FLUTTER;
+    } else this.rotate(a.h, a.p, a.circle * dt);
+  }
+
+  // ------------------------------------------------------------------ helpers
+
+  /** Steers a walker round what it may not stand on (water, trees, steep ground, the villages). */
+  private avoid(a: Animal): void {
+    const look = a.speed > 3 ? 3 : 1.5;
+    if (this.clearAhead(a, look)) return;
+    const h0 = [a.h[0], a.h[1], a.h[2]];
+    for (const turn of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.5, -2.5]) {
+      a.h[0] = h0[0];
+      a.h[1] = h0[1];
+      a.h[2] = h0[2];
+      this.rotate(a.h, a.p, turn);
+      if (this.clearAhead(a, look)) return;
+    }
+    // Boxed in: stop here.
+    a.h[0] = h0[0];
+    a.h[1] = h0[1];
+    a.h[2] = h0[2];
+    a.goal = 0;
+    a.speed = Math.min(a.speed, 0.2);
+  }
+
+  private clearAhead(a: Animal, m: number): boolean {
+    const s = m / this.R;
+    const x = a.p[0] + a.h[0] * s, y = a.p[1] + a.h[1] * s, z = a.p[2] + a.h[2] * s;
+    return this.env.open(x, y, z);
+  }
+
+  private step(a: Animal, m: number): void {
+    const s = m / this.R;
+    a.p[0] += a.h[0] * s;
+    a.p[1] += a.h[1] * s;
+    a.p[2] += a.h[2] * s;
+    norm(a.p);
+    // Keep the heading a tangent.
+    const d = a.h[0] * a.p[0] + a.h[1] * a.p[1] + a.h[2] * a.p[2];
+    a.h[0] -= d * a.p[0];
+    a.h[1] -= d * a.p[1];
+    a.h[2] -= d * a.p[2];
+    norm(a.h);
+  }
+
+  /** Turns the heading towards q (away from it if away) by at most maxTurn radians. Returns the turn rate's sign. */
+  private turnTo(a: Animal, q: readonly number[], maxTurn: number, away: boolean): number {
+    const want = this.tw;
+    want[0] = q[0] - a.p[0];
+    want[1] = q[1] - a.p[1];
+    want[2] = q[2] - a.p[2];
+    if (away) {
+      want[0] = -want[0];
+      want[1] = -want[1];
+      want[2] = -want[2];
+    }
+    const d = want[0] * a.p[0] + want[1] * a.p[1] + want[2] * a.p[2];
+    want[0] -= d * a.p[0];
+    want[1] -= d * a.p[1];
+    want[2] -= d * a.p[2];
+    if (!norm(want)) return 0;
+    // Signed angle from h to want about p.
+    const cx = a.h[1] * want[2] - a.h[2] * want[1], cy = a.h[2] * want[0] - a.h[0] * want[2], cz = a.h[0] * want[1] - a.h[1] * want[0];
+    const sin = cx * a.p[0] + cy * a.p[1] + cz * a.p[2];
+    const cos = a.h[0] * want[0] + a.h[1] * want[1] + a.h[2] * want[2];
+    const ang = Math.atan2(sin, cos);
+    const t = Math.max(-maxTurn, Math.min(maxTurn, ang));
+    this.rotate(a.h, a.p, t);
+    return Math.sign(ang);
+  }
+
+  private headTo(a: Animal, q: readonly number[]): void {
+    this.turnTo(a, q, Math.PI, false);
+  }
+
+  private headAway(a: Animal, q: readonly number[]): void {
+    this.turnTo(a, q, Math.PI, true);
+  }
+
+  private groupCentre(a: Animal, out: [number, number, number]): [number, number, number] | null {
+    let n = 0;
+    out[0] = out[1] = out[2] = 0;
+    for (const b of this.animals)
+      if (b.group === a.group) {
+        out[0] += b.p[0];
+        out[1] += b.p[1];
+        out[2] += b.p[2];
+        n++;
+      }
+    if (n < 2) return null;
+    norm(out);
+    return out;
+  }
+
+  private landingSpot(a: Animal, fr: WildFrame): [number, number, number] | null {
+    for (let i = 0; i < 8; i++) {
+      const p = this.around(a.p, 25 + this.rand() * 35, this.tmp2);
+      if (!this.env.open(p[0], p[1], p[2])) continue;
+      if (this.nearestPerson(p, fr) < 28) continue;
+      if (fr.radiusM > 0 && this.dist(p, fr.focus) > fr.radiusM * 1.3) continue;
+      return [p[0], p[1], p[2]];
+    }
+    return null;
+  }
+
+  /** Metres to the nearest person (and their direction into out). */
+  private nearestPerson(p: readonly number[], fr: WildFrame, out?: [number, number, number]): number {
+    let best = Infinity;
+    const P = fr.people;
+    for (let i = 0; i < fr.peopleN; i++) {
+      const dx = P[i * 3] - p[0], dy = P[i * 3 + 1] - p[1], dz = P[i * 3 + 2] - p[2];
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < best) {
+        best = d2;
+        if (out) {
+          out[0] = P[i * 3];
+          out[1] = P[i * 3 + 1];
+          out[2] = P[i * 3 + 2];
+        }
+      }
+    }
+    return Math.sqrt(best) * this.R;
+  }
+
+  /** Metres between two unit directions (chord; close enough over the short distances here). */
+  dist(a: readonly number[], b: readonly number[]): number {
+    const dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
+    return Math.sqrt(dx * dx + dy * dy + dz * dz) * this.R;
+  }
+
+  /** A direction d metres from c on a random bearing. */
+  private around(c: readonly number[], d: number, out: [number, number, number]): [number, number, number] {
+    const e = this.te;
+    this.tangent(c, e);
+    const b = this.rand() * Math.PI * 2;
+    // e2 = c x e
+    const fx = c[1] * e[2] - c[2] * e[1], fy = c[2] * e[0] - c[0] * e[2], fz = c[0] * e[1] - c[1] * e[0];
+    const cb = Math.cos(b), sb = Math.sin(b), ang = d / this.R, ca = Math.cos(ang), sa = Math.sin(ang);
+    out[0] = c[0] * ca + (e[0] * cb + fx * sb) * sa;
+    out[1] = c[1] * ca + (e[1] * cb + fy * sb) * sa;
+    out[2] = c[2] * ca + (e[2] * cb + fz * sb) * sa;
+    norm(out);
+    return out;
+  }
+
+  /** Some unit tangent at p. */
+  private tangent(p: readonly number[], out: [number, number, number]): void {
+    // out = p x (axis least like p)
+    const ax = Math.abs(p[0]), ay = Math.abs(p[1]), az = Math.abs(p[2]);
+    const k = ax <= ay && ax <= az ? 0 : ay <= az ? 1 : 2;
+    const u = [0, 0, 0];
+    u[k] = 1;
+    out[0] = p[1] * u[2] - p[2] * u[1];
+    out[1] = p[2] * u[0] - p[0] * u[2];
+    out[2] = p[0] * u[1] - p[1] * u[0];
+    norm(out);
+  }
+
+  /** Rotates the tangent h about the up direction p by ang radians (positive turns towards p x h). */
+  private rotate(h: [number, number, number], p: readonly number[], ang: number): void {
+    const c = Math.cos(ang), s = Math.sin(ang);
+    const x = p[1] * h[2] - p[2] * h[1], y = p[2] * h[0] - p[0] * h[2], z = p[0] * h[1] - p[1] * h[0];
+    h[0] = h[0] * c + x * s;
+    h[1] = h[1] * c + y * s;
+    h[2] = h[2] * c + z * s;
+    norm(h);
+  }
+}
+
+function norm(v: [number, number, number]): boolean {
+  const l = Math.hypot(v[0], v[1], v[2]);
+  if (l < 1e-12) return false;
+  v[0] /= l;
+  v[1] /= l;
+  v[2] /= l;
+  return true;
+}
