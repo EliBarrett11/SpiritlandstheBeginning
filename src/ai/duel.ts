@@ -52,13 +52,14 @@ export interface DuelReport {
  * Sets up villages as at a match start and lets a rival play each for `ticks` ticks. Two villages by default; step 40:
  * more make a free-for-all (each rival goes for the nearest side and turns on the next when it is out).
  */
-export function runDuel(seed: number, ticks: number, levels: readonly number[] = [1, 1], villages: readonly number[] = [0, 1], every?: (w: World) => void): DuelReport {
+export function runDuel(seed: number, ticks: number, levels: readonly number[] = [1, 1], villages: readonly number[] = [0, 1], every?: (w: World) => void, wild = 0): DuelReport {
   const w = new World(seed);
   for (const v of villages) {
     w.issue({ kind: 'setupVillage', village: v, huts: 3, kin: 12, wood: 5 });
     w.issue({ kind: 'spawnCaller', village: v });
   }
-  w.issue({ kind: 'startMatch', villages: [...villages] });
+  // Step 80: wild men only when asked for (0: none, as before).
+  w.issue({ kind: 'startMatch', villages: [...villages], wild });
   const rivals = villages.map((v, k) => new Rival(w, v, levels[k] ?? levels[0], nearestSide(w, v, villages)));
   const died = villages.map(() => 0);
   const counted = new Set<number>();

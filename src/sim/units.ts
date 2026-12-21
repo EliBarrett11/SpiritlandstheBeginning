@@ -682,6 +682,8 @@ export interface Unit {
   /** Step 28: Call of Kin: the tick this Wanderer, kneeling, joins village callV (0: not called). */
   callT: number;
   callV: number;
+  /** Step 80: a wild man resting at its band's camp sits (kneels) facing the camp's middle (face). */
+  wildSit: boolean;
   fearPass: number;
   fearFrom: [number, number, number];
   /** Spell book batch 4: the tick a Trance Song wears off (0: none; it fights for another tribe till then), and the
@@ -808,7 +810,7 @@ export interface Wind { id: number; village: number; p: V; dir: V; base: V; o: V
 const WOBBLE: readonly (readonly [number, number])[] = [[766, -643], [866, -500], [940, -342], [985, -174], [1000, 0], [985, 174], [940, 342], [866, 500], [766, 643]];
 
 // ---------------------------------------------------------------- small integer vector helpers
-type V = [number, number, number];
+export type V = [number, number, number];
 const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const len = (a: readonly number[]): number => isqrt(dot(a, a));
 /** a scaled to length l (a zero vector stays zero). */
@@ -1097,6 +1099,8 @@ export class Units {
   readonly population: number[] = [];
   /** Step 43: each tribe's population limit (the match setup's choice; births stop there). */
   popCap: number = BUILD.popCap;
+  /** Step 80: Call of Kin stops at the population limit (on in matches with wild men; off in the test range). */
+  wildCap = false;
   /** Sites' places, by building id (fixed once placed). */
   private readonly infos = new Map<number, SiteInfo>();
   /** Buildings by id (rebuilt when the layout changes). */
@@ -2445,7 +2449,7 @@ export class Units {
   private bless(spell: number, v: number, at: readonly number[], r: number, until: number): void {
     if (spell === SPELL_WARD) return this.ward(v, at, r, until);
     for (const u of this.list) {
-      if (u.village !== v || !this.fightable(u) || dist2(u.p, at) > r * r) continue;
+      if (u.village !== v || u.role === ROLE_WANDERER || !this.fightable(u) || dist2(u.p, at) > r * r) continue;
       if (spell === SPELL_FEVER) u.feverT = until;
       else if (spell === SPELL_SWIFT) u.swiftT = until;
       else if (spell === SPELL_VEIL && u.type !== CALLER) u.veilT = until;
@@ -2796,6 +2800,7 @@ export class Units {
         u.speed = 0;
         u.callT = T + LAND.call.kneelTicks;
         u.callV = v;
+        u.wildSit = false;
         this.setTarget(u, u.p);
         const f = her ? her.p : at;
         u.face[0] = f[0]; u.face[1] = f[1]; u.face[2] = f[2];
@@ -2847,14 +2852,14 @@ export class Units {
     const T = this.tickNo;
     if (spell === SPELL_STEP) {
       const r = unitsFromCm(LAND.step.takeCm);
-      const ids = this.list.filter((u) => u.village === v && u.state === ALIVE && !u.inside && !u.onTower && dist2(u.p, from) <= r * r).map((u) => u.id);
+      const ids = this.list.filter((u) => u.village === v && u.role !== ROLE_WANDERER && u.state === ALIVE && !u.inside && !u.onTower && dist2(u.p, from) <= r * r).map((u) => u.id);
       this.warp(ids, at);
       this.jump(from, at);
     } else if (spell === SPELL_GATE) {
       this.gates.push({ id: this.nextGate++, village: v, a: onSphere(from), b: onSphere(at), t0: T, until: T + LAND.gate.ticks });
     } else if (spell === SPELL_FEATHER) {
       const r = unitsFromCm(LAND.feather.radiusCm);
-      for (const u of this.list) if (u.village === v && this.fightable(u) && dist2(u.p, at) <= r * r) u.floatT = T + LAND.feather.ticks;
+      for (const u of this.list) if (u.village === v && u.role !== ROLE_WANDERER && this.fightable(u) && dist2(u.p, at) <= r * r) u.floatT = T + LAND.feather.ticks;
     } else if (spell === SPELL_RAPTOR) {
       const c = onSphere(at);
       this.raptors.push({ id: this.nextGate++, village: v, home: c, p: [c[0], c[1], c[2]], foe: 0, rest: 0, struck: -1, t0: T, until: T + LAND.raptor.ticks });
@@ -3419,7 +3424,7 @@ export class Units {
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
       chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, douse: 0,
       flyN: UNIT_RULES.flyTicks, downN: UNIT_RULES.downTicks, knock: 0, fallCm: 0, throwDmg: 0, deathBack: false, fightAt: [0, 0, 0],
-      feverT: 0, swiftT: 0, veilT: 0, wardT: 0, sickT: 0, sickPow: 0, sickN: 0, sickBy: -1, sickImm: 0, fearT: 0, burnT: 0, ownThrow: false, callT: 0, callV: 0, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
+      feverT: 0, swiftT: 0, veilT: 0, wardT: 0, sickT: 0, sickPow: 0, sickN: 0, sickBy: -1, sickImm: 0, fearT: 0, burnT: 0, ownThrow: false, callT: 0, callV: 0, wildSit: false, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
       vessel: 0, vSeat: -1, board: 0, craft: 0, craftT: 0,
     };
     this.list.push(u);
@@ -3941,7 +3946,7 @@ export class Units {
 
   /** Back to village life: at once inside the friendly area, else a jog home first (a task run ends in village life). */
   private goLife(u: Unit): void {
-    if (u.vessel) {
+    if (u.vessel || u.role === ROLE_WANDERER) {
       u.order = ORDER_NONE;
       return;
     }
@@ -4527,7 +4532,7 @@ export class Units {
     if (!us.length) {
       // None of your Kin selected: the nearest idle ones go.
       const c = this.info(b).c;
-      const idle = this.list.filter((u) => u.village === v && u.type === KIN && u.state === ALIVE && !u.log && (u.order === ORDER_WANDER || u.order === ORDER_NONE));
+      const idle = this.list.filter((u) => u.village === v && u.type === KIN && u.state === ALIVE && u.role !== ROLE_WANDERER && !u.log && (u.order === ORDER_WANDER || u.order === ORDER_NONE));
       idle.sort((a, z) => dist2(a.p, c) - dist2(z.p, c) || a.id - z.id);
       us = idle.slice(0, BUILD.autoBuilders);
     }
@@ -4989,7 +4994,8 @@ export class Units {
     }
     this.residents.clear();
     for (const u of this.list) {
-      if (u.type !== KIN || u.state === DEAD || u.state === DROWNED) continue;
+      // Step 80: wild men (Wanderers) belong to no tribe: they count for nobody until they are called.
+      if (u.type !== KIN || u.state === DEAD || u.state === DROWNED || u.role === ROLE_WANDERER) continue;
       // Step 10b: the cap of 100 counts Kin and warriors; births follow the Kin (warriors don't live in Huts).
       this.population[u.village % nv]++;
       if (isWarrior(u)) this.warPop[u.village % nv][u.role]++;
@@ -5128,7 +5134,7 @@ export class Units {
    */
   findJob(u: Unit): boolean {
     // 13a-fix: a Kin in a lodge's line is never taken out of it for the village's work.
-    if (u.type !== KIN || u.state !== ALIVE || isWarrior(u) || u.order === ORDER_TRAIN) return false;
+    if (u.type !== KIN || u.state !== ALIVE || isWarrior(u) || u.role === ROLE_WANDERER || u.order === ORDER_TRAIN) return false;
     // Step 59: the sick cannot work.
     if (u.sickT > this.tickNo) return false;
     const v = u.village % this.terrain.villages.length;
@@ -5224,7 +5230,7 @@ export class Units {
     const c = out;
     c.chopping = c.carrying = c.moving = c.idle = c.total = c.building = c.training = 0;
     for (const u of this.list) {
-      if (u.village !== village || u.type !== KIN || u.state !== ALIVE || isWarrior(u)) continue;
+      if (u.village !== village || u.type !== KIN || u.state !== ALIVE || isWarrior(u) || u.role === ROLE_WANDERER) continue;
       if (only && !only.has(u.id)) continue;
       c.total++;
       if (u.log) c.carrying++;
@@ -6350,6 +6356,65 @@ export class Units {
     }
   }
 
+  // ---------------------------------------------------------------- step 80: wild men (used by wild.ts)
+  /** Step 80: a band of wild men (Wanderers: no tribe) put down round a point, standing; their ids. */
+  wildSpawn(v: number, target: readonly number[], count: number): number[] {
+    const c = onSphere(target);
+    const e = this.basis(c);
+    const ids: number[] = [];
+    for (const [p, point] of this.placesAround(c, Math.min(count, 12))) {
+      const h = scaleTo(tangent([c[0] - p[0] + e[0][0], c[1] - p[1] + e[0][1], c[2] - p[2] + e[0][2]], p), Q);
+      const u = this.newUnit(v, p, len(h) ? h : scaleTo(tangent(e[0], p), Q), point, false);
+      u.role = ROLE_WANDERER;
+      u.hp = this.hpMax(u);
+      ids.push(u.id);
+    }
+    return ids;
+  }
+
+  /** Step 80: a band walks (or runs) together to a place round `target` (one path search for them all). */
+  wildWalk(ids: readonly number[], target: readonly number[], run: boolean): void {
+    const t = onSphere(target);
+    const us = ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.role === ROLE_WANDERER && !u.callT && !u.vessel);
+    if (!us.length) return;
+    us.sort((a, b) => dist2(a.p, t) - dist2(b.p, t) || a.id - b.id);
+    const e = this.basis(t);
+    const slots = Units.hexSlots(us.length * 2 + 12, unitsFromCm(150));
+    let start = this.graph.locate(t);
+    let s = 0;
+    for (const u of us) {
+      let p: V = t;
+      while (s < slots.length) {
+        const [a, b] = slots[s++];
+        const q = this.offset(t, e, a + this.jitter(UNIT_RULES.groupJitter), b + this.jitter(UNIT_RULES.groupJitter));
+        const point = this.graph.nearest(q, start);
+        start = point;
+        if (this.free(q, point, 0)) {
+          p = q;
+          break;
+        }
+      }
+      u.wildSit = false;
+      this.startMove(u, p);
+      u.running = run;
+    }
+    this.groupPath(us, t);
+  }
+
+  /** Step 80: whether a camp could be at p: dry ground, clear of trees, rocks and buildings. */
+  wildSpotOk(p: readonly number[]): boolean {
+    const c = onSphere(p);
+    const point = this.graph.nearest(c, this.graph.locate(c));
+    return this.free(c, point, unitsFromCm(150)) && !this.deep(c, point) && !this.paths.blocked[point];
+  }
+
+  /** Step 80: a wild man sits (kneels) facing a point, or gets up. */
+  wildRest(u: Unit, sit: boolean, face: readonly number[]): void {
+    if (u.state !== ALIVE || u.role !== ROLE_WANDERER || u.callT || u.walking) return;
+    u.wildSit = sit;
+    if (sit) { u.face[0] = face[0]; u.face[1] = face[1]; u.face[2] = face[2]; }
+  }
+
   /** Ends a unit's life in deep water: the drown (no body). */
   private drown(u: Unit): void {
     this.clearWork(u, true);
@@ -6475,7 +6540,8 @@ export class Units {
   /** Starts village life (standing, about to choose). */
   private enterLife(u: Unit): void {
     // Step 10b: warriors never join village life: they stand (and practise) where they are. Step 16a: nor does anyone aboard.
-    if (isWarrior(u) || u.vessel) {
+    // Step 80: nor do wild men (they have no village).
+    if (isWarrior(u) || u.vessel || u.role === ROLE_WANDERER) {
       u.order = ORDER_NONE;
       u.running = false;
       u.walking = false;
@@ -9080,7 +9146,11 @@ export class Units {
     if (this.tickNo < u.callT) return;
     u.callT = 0;
     u.hold = false;
+    // Step 80: never past the tribe's population limit; anyone left over stays wild (and gets up again).
+    const v = u.callV % this.terrain.villages.length;
+    if (this.wildCap && (this.population[v] ?? 0) >= this.popCap) return;
     this.convert(u, u.callV);
+    if (this.population[v] !== undefined) this.population[v]++;
     if (!her) return;
     // To her side: a few metres from her, on the side it comes from.
     const d = tangent([u.p[0] - her.p[0], u.p[1] - her.p[1], u.p[2] - her.p[2]], her.p);
@@ -9371,7 +9441,7 @@ export class Units {
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
       mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
       mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.douse); mix(u.knock); mix(u.fallCm); mix(u.throwDmg); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
-      mix(u.ownThrow ? 1 : 0); mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.wardT); mix(u.sickT); mix(u.sickPow); mix(u.sickN); mix(u.sickBy); mix(u.sickImm); mix(u.fearT); mix(u.burnT); mix(u.callT); mix(u.callV); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
+      mix(u.ownThrow ? 1 : 0); mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.wardT); mix(u.sickT); mix(u.sickPow); mix(u.sickN); mix(u.sickBy); mix(u.sickImm); mix(u.fearT); mix(u.burnT); mix(u.callT); mix(u.callV); mix(u.wildSit ? 1 : 0); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
       mix(u.vessel); mix(u.vSeat); mix(u.board); mix(u.craft); mix(u.craftT);
       mix(u.nerve); mix(u.routed ? 1 : 0); mix(u.hitT); mix(u.hitKind); mix(u.hitBy); mix(u.atSide);
     }

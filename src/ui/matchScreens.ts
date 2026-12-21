@@ -6,6 +6,7 @@
  */
 import type { SideTally } from '../sim/match';
 import { groundColour } from './minimapMath';
+import { WILD_LEVEL_NAMES, WILD_NORMAL } from '../sim/wild';
 import { TRIBE_NAMES } from '../render/buildings';
 import { PLANET_RADIUS_M, planetFor } from '../sim/planetConstants';
 import {
@@ -44,6 +45,8 @@ export interface MatchSetup {
   ais: number;
   /** Step 43: each tribe's population limit (50, 100, 150 or 200). */
   pop: number;
+  /** Step 80: wild men in the world: 0 None, 1 Few, 2 Normal, 3 Many. */
+  wild: number;
   fog: boolean;
   /** 0 Standard start (12 Kin, 3 Huts, 5 wood), 1 Large (20 Kin, 5 Huts, 20 wood). */
   start: number;
@@ -136,7 +139,7 @@ export class MatchScreens {
   private readonly chipSpeed: HTMLElement;
   private readonly chipNote: HTMLElement;
   private readonly speedBtns: HTMLButtonElement[] = [];
-  private setup: MatchSetup = { seed: 1, level: 1, rival: 1, fog: true, start: 0, speed: 1, tribe: 0, ais: 1, pop: 100, planet: CLASSIC };
+  private setup: MatchSetup = { seed: 1, level: 1, rival: 1, fog: true, start: 0, speed: 1, tribe: 0, ais: 1, pop: 100, wild: WILD_NORMAL, planet: CLASSIC };
   /** The Planet panel's mode: 0 Random, 1 Preset, 2 Custom. */
   private planetMode = 1;
   /** The rival's place by distance (0 nearest), kept when the map changes. */
@@ -320,6 +323,7 @@ export class MatchScreens {
     // With two or three rivals they take the nearest sites: no village to pick.
     this.refresh.push(() => { for (const e of [whereLabel, whereRow]) e.style.display = this.setup.ais > 1 ? 'none' : ''; });
     choice('Population limit', POP_LIMITS.map(String), POP_LIMITS.map((n) => `At most ${n} people in each tribe.`), () => Math.max(0, POP_LIMITS.indexOf(this.setup.pop as 100)), (k) => (this.setup.pop = POP_LIMITS[k]));
+    choice('Wild men', WILD_LEVEL_NAMES, ['No wild men.', 'A few small bands of grey wild men roam the land: call them with Call of Kin.', 'Small bands of grey wild men roam the land and drift towards whoever has fewest people: call them with Call of Kin.', 'Many bands of wild men roam the land.'], () => this.setup.wild, (k) => (this.setup.wild = k));
     choice('Fog of war', ['On', 'Off'], ['You see only what your people and towers see.', 'The whole planet is in view.'], () => (this.setup.fog ? 0 : 1), (k) => (this.setup.fog = k === 0));
     choice('Starting village', START_SIZES.map((x) => x.name), START_SIZES.map((x) => `${x.kin} Kin, ${x.huts} Huts, ${x.wood} wood, for every tribe.`), () => this.setup.start, (k) => (this.setup.start = k));
     choice('Game speed', SPEEDS.map((x) => `${x}×`), ['', '', ''], () => Math.max(0, SPEEDS.indexOf(this.setup.speed as 1)), (k) => (this.setup.speed = SPEEDS[k]));

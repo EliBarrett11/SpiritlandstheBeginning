@@ -7,7 +7,7 @@
  *    it, at most one every 5 s per place (places within 25 m count as one).
  */
 import * as THREE from 'three/webgpu';
-import type { Unit } from '../sim/units';
+import { ROLE_WANDERER, type Unit } from '../sim/units';
 import type { Building } from '../sim/buildings';
 
 /** The tribes' bar colours (Bison red, Lion blue, Serpent green, Owl ochre: the style bible's dyes, brightened). */
@@ -91,7 +91,7 @@ export class CombatOverlay {
       if (u.hp >= max && !isSel && T - u.hurt > 30 && !this.allBars) continue;
       if (!this.src.headOf(u.id, head)) continue;
       const s = proj(head);
-      if (u.village === me && u.hurt >= 0 && T - u.hurt < 2 && !s.on) this.ping(head, now);
+      if (u.village === me && u.role !== ROLE_WANDERER && u.hurt >= 0 && T - u.hurt < 2 && !s.on) this.ping(head, now);
       if (!s.on || s.d > (this.allBars ? 260 : 160) || (u.hp >= max && !isSel && !this.allBars)) continue;
       const w = Math.max(18, Math.min(44, 1400 / s.d));
       this.bar(s.x, s.y - w * 0.5, w, Math.max(0, u.hp) / max, TRIBE_BAR[this.src.shownTribe(u) & 3]);

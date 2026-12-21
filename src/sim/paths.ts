@@ -283,6 +283,27 @@ export class PathFinder {
     return -1;
   }
 
+  /** Step 80: every point a walker can get to from `start` over the land (no deep water or too-steep steps; trees and
+   * buildings are walked round, so they don't cut the land); 1 = reachable. */
+  reachFrom(start: number): Uint8Array {
+    const g = this.g;
+    const seen = new Uint8Array(g.count);
+    const q = new Int32Array(g.count);
+    let head = 0, tail = 0;
+    q[tail++] = start;
+    seen[start] = 1;
+    while (head < tail) {
+      const p = q[head++];
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+        const n = g.nList[k];
+        if (seen[n] || this.wetAt(n) < -PATHING.deepCm || this.steep(p, n, k)) continue;
+        seen[n] = 1;
+        q[tail++] = n;
+      }
+    }
+    return seen;
+  }
+
   /** Whether a step (neighbour entry k, from a to b) is too steep. */
   private steep(a: number, b: number, k: number): boolean {
     const dh = this.heightAt(b) - this.heightAt(a);

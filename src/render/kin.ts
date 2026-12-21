@@ -1739,7 +1739,7 @@ export class KinView {
     // Step 16a: aboard a canoe or balloon they sit (the kneeling seat until a real sitting clip is made).
     // Step 53 (Elliott): an Emberthrower fighting from a vessel stands in it, faces its target and throws.
     const vFight = p.ust === ALIVE && !!u.vessel && u.role === ROLE_EMBER && !!(u.foeU || u.foeB) && u.acting && (u.face[0] !== 0 || u.face[1] !== 0 || u.face[2] !== 0);
-    const eveSt = p.ust !== ALIVE ? null : u.vessel ? (vFight ? null : 'kneel') : u.callT ? 'kneel' : u.walking ? null : u.listen ? 'kneel' : eve === EVE_SEAT ? 'kneel' : eve === EVE_WATCH ? 'tie' : null;
+    const eveSt = p.ust !== ALIVE ? null : u.vessel ? (vFight ? null : 'kneel') : u.callT ? 'kneel' : u.walking ? null : u.listen ? 'kneel' : u.wildSit ? 'kneel' : eve === EVE_SEAT ? 'kneel' : eve === EVE_WATCH ? 'tie' : null;
     if (u.converted !== p.converted) {
       if (p.converted !== -2 && u.converted >= 0 && p.ust === ALIVE) this.fx.burst('puff', p.feet.clone().addScaledVector(p.dir, 1.0), 16, null, 0.8);
       p.converted = u.converted;

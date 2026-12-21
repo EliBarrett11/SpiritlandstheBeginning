@@ -104,6 +104,7 @@ import { VesselView } from './render/vesselView';
 const vesselPreview: HutTarget[] = [];
 import { BUILD } from './sim/economy';
 import { ALIVE, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, type Unit } from './sim/units';
+import { WILD_NORMAL } from './sim/wild';
 import type { Building } from './sim/buildings';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, setHutClock, spawnHuts, toNextStage } from './render/hutGame';
 import { BuildingPanel, type HutViewState } from './ui/buildingPanel';
@@ -358,11 +359,16 @@ async function boot(): Promise<void> {
     : rivalParam === null ? [others[0]] : rivalParam === '0' && me === 0 ? [] : [Number(rivalParam) | 0].filter((v) => others.includes(v));
   // Step 43: each tribe's population limit (?pop=50|100|150|200; 100 by default).
   const popLimit = (POP_LIMITS as readonly number[]).includes(Number(params.get('pop'))) ? Number(params.get('pop')) : BUILD.popCap;
+  // Step 80: wild men (?wild=0|1|3: None, Few, Many; Normal by default).
+  const wildLevel = ['0', '1', '2', '3'].includes(params.get('wild') ?? '') ? Number(params.get('wild')) : WILD_NORMAL;
   const rivalVillage = rivalVillages.length ? rivalVillages[0] : -1;
   const aiLevel = ({ easy: EASY, normal: NORMAL, hard: HARD } as Record<string, number>)[params.get('ai') ?? 'normal'] ?? NORMAL;
   let rival: Rival | null = null;
   let rivals: Rival[] = [];
   budget.register('Rival', 0.3 * Math.max(1, rivalVillages.length));
+  // Step 80: the wild men's bands (their thinking runs inside the rules' tick, every 10th tick).
+  budget.register('Wild men', 0.1);
+  world.wild.measure = (fn) => budget.measure('Wild men', fn);
   // Step 15b: the match's screens. The title shows on a plain visit (no ?start=, no ?title=0); the rules wait behind it
   // until Begin, which picks the rival's difficulty. Tools and shots (?start=match) begin at once.
   const matchMode = startMode === 'match' && !viewMode && !unitView;
@@ -380,17 +386,17 @@ async function boot(): Promise<void> {
   const loaded: MatchSetup = {
     seed: world.terrain.seed, level: aiLevel, rival: Math.max(0, rivalVillage), fog: params.get('fog') !== '0',
     start: startSize === START_SIZES[1] ? 1 : 0, speed: [1, 2, 4].includes(Number(params.get('speed'))) ? Number(params.get('speed')) : 1,
-    tribe: me, ais: Math.max(1, Math.min(3, rivalVillages.length)), pop: popLimit, planet: world.terrain.planet,
+    tribe: me, ais: Math.max(1, Math.min(3, rivalVillages.length)), pop: popLimit, wild: wildLevel, planet: world.terrain.planet,
   };
   // Tools' ?rivals= list fixes the sides: the setup's rival choices are then not used.
   const fixedSides = params.get('rivals') !== null;
-  const beginMatch = (level: number, pop = popLimit): void => {
+  const beginMatch = (level: number, pop = popLimit, wild = wildLevel): void => {
     // Step 40: every rival first goes for the nearest other side (ties: the lower village); when that side is out it
     // turns on the next nearest (Rival.retarget).
     const sides = [me, ...rivalVillages];
     rivals = rivalVillages.map((v) => new Rival(world, v, level, nearestSide(world, v, sides)));
     rival = rivals[0] ?? null;
-    if (rivals.length) world.issue({ kind: 'startMatch', villages: sides, popCap: pop });
+    if (rivals.length) world.issue({ kind: 'startMatch', villages: sides, popCap: pop, wild: spellTestOn ? 0 : wild });
     screens?.showChip(true);
   };
   const setupUrl = (c: MatchSetup, start: boolean): string => {
@@ -403,6 +409,7 @@ async function boot(): Promise<void> {
       else { u.searchParams.delete('ais'); u.searchParams.set('rival', String(c.rival)); }
     }
     if (c.pop !== BUILD.popCap) u.searchParams.set('pop', String(c.pop)); else u.searchParams.delete('pop');
+    if (c.wild !== WILD_NORMAL) u.searchParams.set('wild', String(c.wild)); else u.searchParams.delete('wild');
     if (c.fog) u.searchParams.delete('fog'); else u.searchParams.set('fog', '0');
     if (c.start) u.searchParams.set('village', 'large'); else u.searchParams.delete('village');
     if (c.speed !== 1) u.searchParams.set('speed', String(c.speed)); else u.searchParams.delete('speed');
@@ -435,7 +442,7 @@ async function boot(): Promise<void> {
         return;
       }
       history.replaceState(null, '', setupUrl(c, false));
-      beginMatch(c.level, c.pop);
+      beginMatch(c.level, c.pop, c.wild);
     },
     mapOf,
     pause: () => {},

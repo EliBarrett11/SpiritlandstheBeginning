@@ -120,6 +120,11 @@ const STUCK_TICKS = 450;
 const STOP_TICKS = 750;
 /** A wave out longer than this (ticks, 8 min) comes home. */
 const WAVE_TICKS = 4800;
+/** Step 80: wild men it saw are remembered this long (ticks); it fetches those within WILD_TRIP_CM of home, walking
+ * her to within WILD_CLOSE_CM of them (her own eyes must see them to cast). */
+const WILD_MEMORY_TICKS = 1800;
+const WILD_TRIP_CM = 12000;
+const WILD_CLOSE_CM = 2000;
 
 type V = readonly [number, number, number] | readonly number[];
 const d2 = (a: V, b: V): number => (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]);
@@ -202,6 +207,8 @@ export class Rival {
   private headReachAt = -1e9;
   private skyReach = false;
   private skyReachAt = -1e9;
+  /** Step 80: wild men it has seen: id -> where and when. */
+  private readonly wildMem = new Map<number, { p: [number, number, number]; at: number }>();
 
   /** The village it is fighting now (step 40: in a match of more than two it turns on another side when this one is out). */
   foe: number;
@@ -237,6 +244,7 @@ export class Rival {
     if (!defending) this.attack(mine);
     const busy = this.guardCaller(mine);
     if (!busy) this.cast(mine);
+    if (!busy) this.fetchWild(mine);
   }
 
   /**
@@ -439,7 +447,7 @@ export class Rival {
     const minutes = Math.trunc(w.tick / 600);
     const army = m.warriors.length;
     const foeArmy = this.seenArmy;
-    const wanderers = this.wanderersSeen(null, 0).length;
+    const wanderers = this.wanderersSeen(null, 0).length + this.wildMem.size;
     const foeCaller = this.enemiesIn(null, 0).some((u) => u.type === CALLER);
     const deaths = w.units.callerDeaths[this.village] ?? 0;
     const worth = (s: number): number => {
@@ -1195,6 +1203,32 @@ export class Rival {
   }
 
   // ---------------------------------------------------------------- 7. spells
+  /**
+   * Step 80: with Call of Kin charged and no wave out, its Spiritcaller walks out to wild men it has seen near home
+   * (cast() then calls them once she sees them).
+   */
+  private fetchWild(m: { caller: Unit | null }): void {
+    const w = this.world, c = m.caller;
+    for (const u of this.wanderersSeen(null, 0)) this.wildMem.set(u.id, { p: [u.p[0], u.p[1], u.p[2]], at: w.tick });
+    for (const [id, x] of this.wildMem) {
+      const u = w.units.byId(id);
+      if (!u || u.state !== ALIVE || u.role !== ROLE_WANDERER || w.tick - x.at > WILD_MEMORY_TICKS) this.wildMem.delete(id);
+    }
+    if (!c || c.order === ORDER_CAST || c.vessel || c.board || this.onWave.size) return;
+    const T = w.units.spells.tribes[this.village];
+    if (!T || T.charges[SPELL_CALL] <= 0 || !(this.tune.spells as readonly number[]).includes(SPELL_CALL)) return;
+    const home = w.units.villagePos(this.village);
+    let best: [number, number, number] | null = null, bestD = 0;
+    for (const x of this.wildMem.values()) {
+      if (d2(x.p, home) > r2(WILD_TRIP_CM)) continue;
+      const d = d2(x.p, c.p);
+      if (!best || d < bestD) { best = x.p; bestD = d; }
+    }
+    if (!best || bestD <= r2(WILD_CLOSE_CM + 300)) return;
+    if (c.order === ORDER_MOVE && c.walking) return;
+    w.issue({ kind: 'moveUnits', ids: [c.id], target: this.waypointFrom(best, c.p, WILD_CLOSE_CM) });
+  }
+
   /** Wanderers it sees (within r cm of a point, or anywhere). */
   private wanderersSeen(at: V | null, rCm: number): Unit[] {
     const out: Unit[] = [];

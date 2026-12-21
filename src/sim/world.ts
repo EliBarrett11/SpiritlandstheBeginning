@@ -18,6 +18,7 @@ import { ALIVE, CALLER, ROLE_KIN, ROLE_WANDERER } from './units';
 import { pointIndex } from './cube';
 import { LAND } from './spells';
 import { Torches } from './torches';
+import { Wild } from './wild';
 
 /** Step 8: sets the day clock (game seconds since midnight, and game seconds per tick; 0 stands still). */
 export interface ClockCommand {
@@ -33,6 +34,8 @@ export interface MatchCommand {
   readonly villages: readonly number[];
   /** Step 43: each tribe's population limit for this match (BUILD.popCap when left out). */
   readonly popCap?: number;
+  /** Step 80: wild men in the world (WILD_NONE .. WILD_MANY; none when left out). */
+  readonly wild?: number;
 }
 
 export type Command = BuildingCommand | UnitCommand | ClockCommand | MatchCommand;
@@ -87,6 +90,7 @@ export class World {
   constructor(seed: number, planet: PlanetSettings = CLASSIC) {
     this.seed = seed | 0;
     this.rng = new Rng(seed);
+    this.wild = new Wild(this.seed);
     this.terrain = generateTerrain(this.seed, planet);
     // Spell book: spare places at the end for the trees Wildwood grows.
     // (Step 64e's driftwood was replaced by the blowhole rocks in step 64i.)
@@ -133,6 +137,8 @@ export class World {
 
   /** Step 15b: who is playing, who is out, who won. */
   readonly match = new Match();
+  /** Step 80: the wild men's bands (none unless the match asks for them). */
+  readonly wild: Wild;
   /** Step 21: torch posts by doors and braziers along the paths (lit, or put out by enemies). */
   readonly torches: Torches;
 
@@ -152,7 +158,11 @@ export class World {
     while (n < this.queue.length && this.queue[n].tick <= this.tick) {
       const cmd = this.queue[n++].cmd;
       if (cmd.kind === 'clock') this.clock.set(cmd.s, cmd.rate);
-      else if (cmd.kind === 'startMatch') { this.match.start(cmd.villages); if (cmd.popCap !== undefined) this.units.popCap = Math.max(1, cmd.popCap | 0); }
+      else if (cmd.kind === 'startMatch') {
+        this.match.start(cmd.villages);
+        if (cmd.popCap !== undefined) this.units.popCap = Math.max(1, cmd.popCap | 0);
+        if (cmd.wild) this.wild.start(cmd.wild, this.units, this.match, this.buildings);
+      }
       else if (UNIT_COMMAND_KINDS.has(cmd.kind)) this.units.apply(cmd as UnitCommand);
       else this.buildings.apply(cmd as BuildingCommand);
     }
@@ -161,6 +171,7 @@ export class World {
     this.buildings.step(this.tick);
     this.terrain.stepLakes();
     this.units.step();
+    if (this.wild.level) this.wild.measure(() => this.wild.step(this.tick, this.units, this.match, this.buildings));
     this.vision.step(this.tick, () => this.eyes());
     this.match.step(this.tick, this.units, this.buildings);
     this.torches.step(this.tick, this.buildings, this.units);
@@ -217,6 +228,7 @@ export class World {
     mix(this.units.checksum());
     this.match.checksum(mix);
     this.torches.checksum(mix);
+    this.wild.checksum(mix);
     mix(this.clock.s);
     mix(this.clock.rate);
     return h >>> 0;

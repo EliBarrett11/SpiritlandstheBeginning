@@ -7,7 +7,7 @@
  * flash on the minimap (the caller passes a ping function). Checked twice a second; reads the rules, writes nothing.
  */
 import type { World } from '../sim';
-import { ALIVE, CALLER, isWarrior, unitsFromCm, type Unit } from '../sim/units';
+import { ALIVE, CALLER, isWarrior, ROLE_WANDERER, unitsFromCm, type Unit } from '../sim/units';
 import { pointIndex } from '../sim/cube';
 import type { Building } from '../sim/buildings';
 import { BUILDING_TYPE_NAMES, DESTROYED, PROGRESS_FULL } from '../sim/buildings';
@@ -99,7 +99,7 @@ export class AlertFeed {
       if (this.primed) this.add(what, p, 'attack', now);
     };
     for (const u of units.list) {
-      if (u.village !== me || u.state !== ALIVE) continue;
+      if (u.village !== me || u.state !== ALIVE || u.role === ROLE_WANDERER) continue;
       if (u.hurt >= 0 && T - u.hurt <= 5) attacked(u.p, u.type === CALLER ? 'Your Spiritcaller is under attack' : isWarrior(u) ? 'Your warriors are under attack' : 'Your Kin are under attack');
     }
     for (const [id, hit] of units.buildingHurt) {

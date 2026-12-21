@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 80: wild men in matches (2026-12-21)
+
+Elliott approved the plan on 2026-12-21 ("Sounds great go ahead!"): neutral grey wild men (Wanderers) in every normal match, in small nomad bands from the start, called into a tribe only by Call of Kin, drifting towards whoever has fewest people.
+
+**Built.**
+- `src/sim/wild.ts` (new, pure): the bands. Match setup **Wild men** None / Few / Normal / Many (Normal by default; `?wild=0|1|3`). Bands of 3-5: 6 / 8 / 10 for 2 / 3 / 4 tribes on Normal (Few 3/4/5, Many 9/12/15).
+  - Fair start: every side gets one band 70-90 m from its Spirit Circle, on the side away from its rivals; the rest go where they are about as far from every side (within 10 %, else 20 %, 35 %), at least 100 m from every circle and spread apart. Only on dry land walkable from a village, clear of trees, rocks and buildings.
+  - Nomads: a band rests 60-120 s (most of it kneeling round the camp), then walks a 20-40 m hop together at a stroll. Camps keep at least 50 m from any building. A fight within 25 m or one of them hurt: the band runs 45 m away.
+  - Catch-up: every 2 min, if a side has 80 % or less of the biggest side's people, the hops lean towards it (they stop outside its land; they never walk in by themselves).
+  - Every 4 min a new band walks in when there are fewer than at the start, 100-130 m from the side that is behind (sides take turns when none is).
+- `src/sim/units.ts`: wild men count for nobody's population, never join village life, work, Spirit Step, Feather Walk or blessings; Call of Kin stops at the tribe's population limit (extras stay wild); helpers `wildSpawn`, `wildWalk`, `wildSpotOk`, `wildRest`; new unit field `wildSit` (kneels facing the camp; drawn in `src/render/kin.ts`). `src/sim/paths.ts`: `reachFrom` (land a walker can reach).
+- `src/ai/rival.ts`: Normal and Hard rivals remember wild men they have seen (3 min) and, with Call of Kin charged and no wave out, walk their Spiritcaller out to bands within 120 m of home; the cast follows when she sees them. Charging Call counts remembered wild men too.
+- `src/ui/matchScreens.ts` (setting), `src/main.ts` (passes it in `startMatch`; none in the Spell Test Range; budget line `Wild men` 0.1 ms), alerts and hurt pings ignore wild men. Duels/tools get none unless asked (`runDuel(..., wild)`), so old worlds and checksums are unchanged.
+
+**Tests.** `test/wild80.test.ts` 11/11 (counts, none by default, fair placement on 3 seeds, resting/hopping/never working, drift towards the side behind, new bands arriving, population limit on Call of Kin, determinism, a Normal rival calls wild men within 10 min). Full `npm test`: 632 passed, 9 skipped in the main run; the three measured tick tests (tick10a, tick10b, tick12a, "no tick over 4 ms") fail on the cloud CPU as they did before this step (their worlds have no wild men).
+
+**Perf.** Not measured here (no GPU). Bands think every 10th tick (a few thousand integer operations); placement at the start is one pass over the grid (well under 0.1 s). Please check F3 `Wild men`.
+
+**Notes for Elliott.** Selecting a wild man shows him, but he can't be ordered. They show as grey dots on the map once your people see them. Probe (15-min Normal vs Normal, seeds 1-2): AI first called wild men at about 6 and 12 min.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|---|
+| Step 80 | 15 | 30 | 10 | 0 | 10 | 65 |
+
+Wasted time: a placement bug (a 2^30 'far' value smaller than squared distances) cost about 5 min.
+
+---
+
 ## Step 79 (terrain types update, P3): Sunscar land and water (2026-12-21)
 
 Elliott said "Ready to continue" after P2 went live: the red desert's ground, shapes and water. (Its trees, plants, animals and rules twists are P4.)
