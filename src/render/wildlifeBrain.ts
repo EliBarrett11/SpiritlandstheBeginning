@@ -151,6 +151,8 @@ export class WildlifeBrain {
     for (const a of this.animals) if (this.dist(a.p, at) < m) this.scare(a, at, true);
   }
 
+  /** Lowest graphics: fewer deer (each is a full skinned body). */
+  lite = false;
   /** Tools: hold every animal still (for close-up shots). */
   frozen = false;
 
@@ -182,7 +184,7 @@ export class WildlifeBrain {
         if (fr.altitude > r.maxAltitude || (r.dayOnly && fr.night)) continue;
         // (The area round a high camera is bigger: more groups, up to the species' cap.)
         const area = Math.min(2.2, Math.max(0.6, (fr.radiusM / 80) ** 2));
-        const want = Math.min(r.max, Math.round(r.groups * area * ((r.size[0] + r.size[1]) / 2)));
+        const want = Math.min(this.lite && sp === 'deer' ? 6 : r.max, Math.round(r.groups * area * ((r.size[0] + r.size[1]) / 2)));
         if (jump) this.spawnWait[sp] = 0;
         let tries = jump ? 8 : 1;
         while (tries-- > 0 && this.count(sp) < want && this.animals.length < WILDLIFE_MAX) {

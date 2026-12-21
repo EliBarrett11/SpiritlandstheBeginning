@@ -78,10 +78,18 @@ async function json<T>(name: string): Promise<T> {
   if (!r.ok) throw new Error(`people: ${name} missing (run npm run people)`);
   return r.json() as Promise<T>;
 }
+/** Step 77: each image is downloaded once, however many textures are made from it (two at once were two downloads). */
+const blobCache = new Map<string, Promise<Blob>>();
 async function bitmap(name: string): Promise<ImageBitmap> {
-  const r = await fetch(base() + name);
-  if (!r.ok) throw new Error(`people: ${name} missing`);
-  return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  let b = blobCache.get(name);
+  if (!b) {
+    b = fetch(base() + name).then((r) => {
+      if (!r.ok) throw new Error(`people: ${name} missing`);
+      return r.blob();
+    });
+    blobCache.set(name, b);
+  }
+  return createImageBitmap(await b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
 }
 const texCache = new Map<string, Promise<THREE.Texture>>();
 function tex(name: string, srgb: boolean, size = 0): Promise<THREE.Texture> {
