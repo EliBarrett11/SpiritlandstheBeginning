@@ -135,6 +135,17 @@ export class WildlifeBrain {
 
   /** Puts a group down at a spot (tools and tests). Returns how many fitted. */
   place(sp: Species, at: readonly number[], n: number, state = -1): number {
+    // (Room is made by dropping the ones furthest away.)
+    const cap = Math.min(WILDLIFE_RULES[sp].max, WILDLIFE_MAX);
+    while (this.count(sp) + n > cap || this.animals.length + n > WILDLIFE_MAX) {
+      let far = -1, farD = -1;
+      this.animals.forEach((a, i) => {
+        const d = this.dist(a.p, at);
+        if ((a.sp === sp || this.count(sp) + n <= cap) && d > farD) [far, farD] = [i, d];
+      });
+      if (far < 0) break;
+      this.animals.splice(far, 1);
+    }
     const g = this.nextGroup++;
     let c = 0;
     for (let i = 0; i < n * 6 && c < n; i++) {
@@ -145,10 +156,10 @@ export class WildlifeBrain {
     return c;
   }
 
-  /** Startles every animal within m metres of q as if a person had come right up (tools). */
-  scareAt(q: readonly number[], m: number): void {
+  /** Startles every animal within m metres of q as if a person had come right up, or only makes it look up (tools). */
+  scareAt(q: readonly number[], m: number, run = true): void {
     const at: [number, number, number] = [q[0], q[1], q[2]];
-    for (const a of this.animals) if (this.dist(a.p, at) < m) this.scare(a, at, true);
+    for (const a of this.animals) if (this.dist(a.p, at) < m) this.scare(a, at, run);
   }
 
   /** Lowest graphics: fewer deer (each is a full skinned body). */

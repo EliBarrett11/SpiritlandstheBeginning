@@ -293,16 +293,14 @@ function crowGeometry(): Record<string, THREE.BufferGeometry> {
   const black = lin(0x141518), beak = lin(0x0c0c0d), sheen = lin(0x1c2130);
   const body = sdfGeometry(
     [
-      { kind: 'ell', bone: 0, c: [0, 0, 0], r: [0.058, 0.06, 0.14] },
-      { kind: 'ell', bone: 0, c: [0, 0.035, 0.14], r: [0.042, 0.042, 0.048] },
-      { kind: 'cone', bone: 0, a: [0, 0.03, 0.17], b: [0, 0.018, 0.25], ra: 0.017, rb: 0.003, k: 0.015 },
+      { kind: 'ell', bone: 0, c: [0, 0, -0.01], r: [0.052, 0.056, 0.15] },
+      { kind: 'ell', bone: 0, c: [0, 0.03, 0.14], r: [0.035, 0.037, 0.046] },
+      { kind: 'cone', bone: 0, a: [0, 0.027, 0.165], b: [0, 0.012, 0.255], ra: 0.02, rb: 0.004, k: 0.012 },
       // Folded wings along the sides (the flat wings only show in flight).
       { kind: 'ell', bone: 0, c: [0.045, 0.025, -0.05], r: [0.022, 0.045, 0.15], rot: [0.12, 0, 0], k: 0.02 },
       { kind: 'ell', bone: 0, c: [-0.045, 0.025, -0.05], r: [0.022, 0.045, 0.15], rot: [0.12, 0, 0], k: 0.02 },
-      // Tail, legs (seen on the ground).
-      { kind: 'ell', bone: 0, c: [0, 0.0, -0.19], r: [0.05, 0.008, 0.09], k: 0.03 },
-      { kind: 'cone', bone: 0, a: [0.02, -0.04, 0.0], b: [0.02, -0.12, 0.01], ra: 0.007, rb: 0.005, k: 0.01 },
-      { kind: 'cone', bone: 0, a: [-0.02, -0.04, 0.0], b: [-0.02, -0.12, 0.01], ra: 0.007, rb: 0.005, k: 0.01 },
+      // Tail.
+      { kind: 'ell', bone: 0, c: [0, 0.0, -0.2], r: [0.045, 0.008, 0.09], k: 0.03 },
     ],
     { cell: 0.006, k: 0.04, bones: 0, paint: (_x, y, z) => (z > 0.175 ? beak : y > 0.03 ? sheen : black) },
   );
@@ -323,7 +321,9 @@ function crowGeometry(): Record<string, THREE.BufferGeometry> {
     [0, -0.06],
   ];
   const col = (x: number): THREE.Color => (x > 0.33 ? lin(0x0e0f12) : lin(0x17181c));
-  return { body, wingL: wingShape(out, -1, col), wingR: wingShape(out, 1, col) };
+  // Legs: their own part, tucked away (hidden) in flight.
+  const legs = paint(merge([limb([0.02, -0.035, 0.0], [0.02, -0.12, 0.01], 0.007, 0.005, 5), limb([-0.02, -0.035, 0.0], [-0.02, -0.12, 0.01], 0.007, 0.005, 5)]), () => beak);
+  return { body, legs, wingL: wingShape(out, -1, col), wingR: wingShape(out, 1, col) };
 }
 
 function butterflyGeometry(): Record<string, THREE.BufferGeometry> {
@@ -408,13 +408,14 @@ export class WildlifeView {
     add('crow.body', c.body, glossy, WILDLIFE_RULES.crow.max, false);
     add('crow.wingL', c.wingL, glossy, WILDLIFE_RULES.crow.max, false);
     add('crow.wingR', c.wingR, glossy, WILDLIFE_RULES.crow.max, false);
+    add('crow.legs', c.legs, solid, WILDLIFE_RULES.crow.max, false);
     const b = butterflyGeometry();
     add('butterfly.wingL', b.wingL, wings, WILDLIFE_RULES.butterfly.max, false);
     add('butterfly.wingR', b.wingR, wings, WILDLIFE_RULES.butterfly.max, false);
 
     this.poses = {
       rabbit: { parts: ['rabbit.body', 'rabbit.head'], pose: poseRabbit },
-      crow: { parts: ['crow.body', 'crow.wingL', 'crow.wingR'], pose: poseCrow },
+      crow: { parts: ['crow.body', 'crow.wingL', 'crow.wingR', 'crow.legs'], pose: poseCrow },
       butterfly: { parts: ['butterfly.wingL', 'butterfly.wingR'], pose: poseButterfly },
     };
 
@@ -658,6 +659,8 @@ const poseCrow: Pose = (a, frame, out, time) => {
     out[1].multiply(Rm.makeScale(0, 0, 0));
     out[2].multiply(Rm.makeScale(0, 0, 0));
   }
+  out[3].copy(out[0]);
+  if (flying) out[3].multiply(Rm.makeScale(0, 0, 0));
 };
 
 const poseButterfly: Pose = (a, frame, out, time) => {

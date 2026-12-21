@@ -1505,9 +1505,9 @@ async function boot(): Promise<void> {
   w.__game = {
     /** Step 78, tools: the wildlife near the camera (counts by species) and putting a group down at a direction. */
     wildlife: {
-      info: () => wildView.brain.animals.map((a) => ({ sp: a.sp, state: a.state, p: [...a.p], h: [...a.h], alt: a.alt, ground: heightField.groundDir(a.p[0], a.p[1], a.p[2]), speed: a.speed })),
+      info: () => wildView.brain.animals.map((a) => ({ sp: a.sp, stag: a.stag, state: a.state, p: [...a.p], h: [...a.h], alt: a.alt, ground: heightField.groundDir(a.p[0], a.p[1], a.p[2]), speed: a.speed })),
       place: (sp: Species, dir: readonly number[], n: number) => wildView.brain.place(sp, dir, n),
-      scare: (dir: readonly number[], m = 30) => wildView.brain.scareAt(dir, m),
+      scare: (dir: readonly number[], m = 30, run = true) => wildView.brain.scareAt(dir, m, run),
       freeze: (on: boolean) => { wildView.brain.frozen = on; },
     },
     /** Step 12a: spells for the tools: fill a tribe, select its Spiritcaller, cast (target: a unit direction), state, costs. */
