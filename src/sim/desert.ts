@@ -102,12 +102,17 @@ export interface DesertShapes {
 
 /** Per face, per point: Sunscar weight 0..256 (the map softened over a few cells), or null when there is no desert. */
 export function desertWeights(map: TerrainMap): Uint16Array[] | null {
-  if (!map.kind.some((f) => f.includes(SUNSCAR))) return null;
+  return terrainWeights(map, SUNSCAR);
+}
+
+/** Per face, per point: one terrain's weight 0..256 (softened over a few cells), or null when the planet has none. */
+export function terrainWeights(map: TerrainMap, kind: number): Uint16Array[] | null {
+  if (!map.kind.some((f) => f.includes(kind))) return null;
   const out: Uint16Array[] = [];
   const R = 2;
   for (let f = 0; f < 6; f++) {
     let a = new Uint16Array(FACE_POINTS);
-    for (let k = 0; k < FACE_POINTS; k++) a[k] = map.kind[f][k] === SUNSCAR ? 256 : 0;
+    for (let k = 0; k < FACE_POINTS; k++) a[k] = map.kind[f][k] === kind ? 256 : 0;
     for (let pass = 0; pass < 2; pass++) {
       const b = new Uint16Array(FACE_POINTS);
       for (let j = 0; j < S; j++)

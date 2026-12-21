@@ -43,7 +43,7 @@ const setCache = new Map<string, Promise<TerrainTextures>>();
  * downloads nothing more): 'desert' = Sunscar's five layers (dune sand, gravel, claypan, salt, sandstone), layers
  * 14-18 after the ground's 14.
  */
-export type GroundExtra = 'desert';
+export type GroundExtra = 'desert' | 'jungle';
 export function loadTerrainTextures(renderer: THREE.WebGPURenderer, software = false, set: 'terrain' | 'kit' | 'unit' = 'terrain', extras: readonly GroundExtra[] = []): Promise<TerrainTextures> {
   const sets: string[] = [set, ...(set === 'terrain' ? extras : [])];
   const key = `${sets.join('+')}/${software}`;

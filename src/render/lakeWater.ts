@@ -235,6 +235,8 @@ function lakeMaterial(atmo: Atmosphere): THREE.MeshPhysicalNodeMaterial {
   // Step 79: oasis water in the desert is a clear jade.
   const kinds = terrainKinds();
   if (kinds?.hasDesert) bodyCol = mix(bodyCol, vec3(0.012, 0.075, 0.055), kinds.sample(up).desert);
+  // Step 82: jungle rivers and lagoons are tea-brown.
+  if (kinds?.hasJungle) bodyCol = mix(bodyCol, vec3(0.045, 0.03, 0.012), kinds.sample(up).jungle);
   mat.colorNode = mix(bodyCol.mul(body).mul(notF), vec3(0.8, 0.82, 0.8), foam);
   // The edge: the surface fades out over the last few centimetres where it meets the shore.
   const edge = smoothstep(-0.03, 0.05, depth);

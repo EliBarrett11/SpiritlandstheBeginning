@@ -1,0 +1,276 @@
+{
+ "size": 1024,
+ "layers": 5,
+ "materials": [
+  {
+   "name": "leaflitter",
+   "layer": 0,
+   "tileM": 3.5,
+   "avgLinear": [
+    0.10015,
+    0.05525,
+    0.03485
+   ],
+   "avgRoughness": 0.889
+  },
+  {
+   "name": "mossloam",
+   "layer": 1,
+   "tileM": 4,
+   "avgLinear": [
+    0.09791,
+    0.09653,
+    0.02426
+   ],
+   "avgRoughness": 0.901
+  },
+  {
+   "name": "redmud",
+   "layer": 2,
+   "tileM": 3.5,
+   "avgLinear": [
+    0.18606,
+    0.08869,
+    0.0748
+   ],
+   "avgRoughness": 0.745
+  },
+  {
+   "name": "swampmud",
+   "layer": 3,
+   "tileM": 3.5,
+   "avgLinear": [
+    0.08901,
+    0.08505,
+    0.06111
+   ],
+   "avgRoughness": 0.616
+  },
+  {
+   "name": "mossrock",
+   "layer": 4,
+   "tileM": 8,
+   "avgLinear": [
+    0.06971,
+    0.07623,
+    0.04579
+   ],
+   "avgRoughness": 0.843
+  }
+ ],
+ "files": {
+  "colour": {
+   "file": "jungle-colour.bc1",
+   "format": "bc1",
+   "bytes": 3495320,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 524288
+    },
+    {
+     "size": 512,
+     "offset": 2621440,
+     "bytesPerLayer": 131072
+    },
+    {
+     "size": 256,
+     "offset": 3276800,
+     "bytesPerLayer": 32768
+    },
+    {
+     "size": 128,
+     "offset": 3440640,
+     "bytesPerLayer": 8192
+    },
+    {
+     "size": 64,
+     "offset": 3481600,
+     "bytesPerLayer": 2048
+    },
+    {
+     "size": 32,
+     "offset": 3491840,
+     "bytesPerLayer": 512
+    },
+    {
+     "size": 16,
+     "offset": 3494400,
+     "bytesPerLayer": 128
+    },
+    {
+     "size": 8,
+     "offset": 3495040,
+     "bytesPerLayer": 32
+    },
+    {
+     "size": 4,
+     "offset": 3495200,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 2,
+     "offset": 3495240,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 1,
+     "offset": 3495280,
+     "bytesPerLayer": 8
+    }
+   ]
+  },
+  "normal": {
+   "file": "jungle-normal.bc5",
+   "format": "bc5",
+   "bytes": 6990640,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 5242880,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 6553600,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 6881280,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 6963200,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 6983680,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 6988800,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 6990080,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 6990400,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 6990480,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 6990560,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "surface": {
+   "file": "jungle-surface.bc5",
+   "format": "bc5",
+   "bytes": 6990640,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 5242880,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 6553600,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 6881280,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 6963200,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 6983680,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 6988800,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 6990080,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 6990400,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 6990480,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 6990560,
+     "bytesPerLayer": 16
+    }
+   ]
+  }
+ },
+ "heightShifts": {
+  "leaflitter": {
+   "dx": 0,
+   "dy": 1,
+   "ncc": 0.485
+  },
+  "mossloam": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.623
+  },
+  "redmud": {
+   "dx": 0,
+   "dy": 1,
+   "ncc": 0.417
+  },
+  "swampmud": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.537
+  },
+  "mossrock": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.507
+  }
+ }
+}

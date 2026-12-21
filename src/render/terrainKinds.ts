@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { cubeTexture } from 'three/tsl';
 import { GRID_N } from '../sim/planetConstants';
-import { SUNSCAR } from '../sim/planetSettings';
+import { GREENWILD, SUNSCAR } from '../sim/planetSettings';
 import type { TerrainMap } from '../sim/terrainMap';
 import { texelDir } from './sea';
 import { dirToFace, type FaceST } from './terrainMath';
@@ -17,21 +17,53 @@ const SOFT = 2;
 
 /**
  * Step 79 (terrain types): where each terrain is, for the ground shader and the ground cover, as a cube map baked once
- * from the rules' terrain map: red = Sunscar (0..1, soft at borders). Green, blue and alpha are kept for the next
- * terrains. Only made on a planet that has a terrain other than Greenwood, so a Classic planet's ground is unchanged.
+ * from the rules' terrain map: red = Sunscar, green = Greenwild (step 82) (0..1, soft at borders). Blue and alpha are
+ * kept for the next terrains. Only made on a planet that has a terrain other than Greenwood, so a Classic planet's ground is unchanged.
  */
 export class TerrainKindMap {
   readonly cube: THREE.CubeTexture;
   /** Per face, per grid point: Sunscar weight 0..1 (softened). */
   readonly desert: Float32Array[] = [];
   readonly hasDesert: boolean;
+  /** Step 82: the same for Greenwild. */
+  readonly jungle: Float32Array[] = [];
+  readonly hasJungle: boolean;
 
   constructor(map: TerrainMap) {
+    this.hasDesert = this.soften(map, SUNSCAR, this.desert);
+    this.hasJungle = this.soften(map, GREENWILD, this.jungle);
+    const images: THREE.DataTexture[] = [];
+    const st: FaceST = { face: 0, s: 0, t: 0 };
+    for (let f = 0; f < 6; f++) {
+      const d = new Uint8Array(CUBE * CUBE * 4);
+      for (let j = 0; j < CUBE; j++)
+        for (let i = 0; i < CUBE; i++) {
+          const dir = texelDir(f, i, j, CUBE);
+          const q = dirToFace(dir[0], dir[1], dir[2], st);
+          d[(j * CUBE + i) * 4] = Math.round(255 * this.desertAt(q.face, q.s, q.t));
+          d[(j * CUBE + i) * 4 + 1] = Math.round(255 * this.jungleAt(q.face, q.s, q.t));
+        }
+      images.push(new THREE.DataTexture(d, CUBE, CUBE, THREE.RGBAFormat, THREE.UnsignedByteType));
+    }
+    const cube = new THREE.CubeTexture(images as unknown as HTMLImageElement[]);
+    cube.format = THREE.RGBAFormat;
+    cube.type = THREE.UnsignedByteType;
+    cube.magFilter = THREE.LinearFilter;
+    cube.minFilter = THREE.LinearFilter;
+    cube.generateMipmaps = false;
+    cube.colorSpace = THREE.NoColorSpace;
+    for (const img of images) img.needsUpdate = true;
+    cube.needsUpdate = true;
+    this.cube = cube;
+  }
+
+  /** One terrain's weight per face and point (box-blurred), into out; true if the planet has any of it. */
+  private soften(map: TerrainMap, which: number, out: Float32Array[]): boolean {
     let any = false;
     for (let f = 0; f < 6; f++) {
       const kind = map.kind[f];
       const raw = new Float32Array(S * S);
-      for (let k = 0; k < S * S; k++) if (kind[k] === SUNSCAR) { raw[k] = 1; any = true; }
+      for (let k = 0; k < S * S; k++) if (kind[k] === which) { raw[k] = 1; any = true; }
       // Box blur over SOFT cells each way (twice: a smooth ramp about 4 cells wide).
       let a = raw;
       for (let pass = 0; pass < 2; pass++) {
@@ -49,46 +81,33 @@ export class TerrainKindMap {
           }
         a = b;
       }
-      this.desert.push(a);
+      out.push(a);
     }
-    this.hasDesert = any;
-    const images: THREE.DataTexture[] = [];
-    const st: FaceST = { face: 0, s: 0, t: 0 };
-    for (let f = 0; f < 6; f++) {
-      const d = new Uint8Array(CUBE * CUBE * 4);
-      for (let j = 0; j < CUBE; j++)
-        for (let i = 0; i < CUBE; i++) {
-          const dir = texelDir(f, i, j, CUBE);
-          const q = dirToFace(dir[0], dir[1], dir[2], st);
-          d[(j * CUBE + i) * 4] = Math.round(255 * this.desertAt(q.face, q.s, q.t));
-        }
-      images.push(new THREE.DataTexture(d, CUBE, CUBE, THREE.RGBAFormat, THREE.UnsignedByteType));
-    }
-    const cube = new THREE.CubeTexture(images as unknown as HTMLImageElement[]);
-    cube.format = THREE.RGBAFormat;
-    cube.type = THREE.UnsignedByteType;
-    cube.magFilter = THREE.LinearFilter;
-    cube.minFilter = THREE.LinearFilter;
-    cube.generateMipmaps = false;
-    cube.colorSpace = THREE.NoColorSpace;
-    for (const img of images) img.needsUpdate = true;
-    cube.needsUpdate = true;
-    this.cube = cube;
+    return any;
   }
 
   /** Sunscar weight (0..1) at grid position (face, s, t), bilinear. */
   desertAt(face: number, s: number, t: number): number {
-    const lv = this.desert[face];
+    return this.at(this.desert, face, s, t);
+  }
+
+  /** Step 82: Greenwild weight (0..1) at grid position (face, s, t), bilinear. */
+  jungleAt(face: number, s: number, t: number): number {
+    return this.at(this.jungle, face, s, t);
+  }
+
+  private at(w: Float32Array[], face: number, s: number, t: number): number {
+    const lv = w[face];
     const ss = Math.min(GRID_N - 1e-6, Math.max(0, s)), tt = Math.min(GRID_N - 1e-6, Math.max(0, t));
     const a = Math.floor(ss), b = Math.floor(tt), u = ss - a, v = tt - b;
     const k = b * S + a;
     return lv[k] * (1 - u) * (1 - v) + lv[k + 1] * u * (1 - v) + lv[k + S] * (1 - u) * v + lv[k + S + 1] * u * v;
   }
 
-  /** The weights at a world direction node: desert = Sunscar 0..1. */
-  sample(up: N): { desert: N } {
+  /** The weights at a world direction node: desert = Sunscar 0..1, jungle = Greenwild 0..1. */
+  sample(up: N): { desert: N; jungle: N } {
     const c = (cubeTexture as any)(this.cube, up).level(0);
-    return { desert: c.r };
+    return { desert: c.r, jungle: c.g };
   }
 }
 

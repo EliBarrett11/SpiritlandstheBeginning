@@ -98,6 +98,11 @@ export let desertAt: (face: number, s: number, t: number) => number = () => 0;
 export function setDesertAt(f: (face: number, s: number, t: number) => number): void {
   desertAt = f;
 }
+/** Step 82: the Greenwild weight (0..1) at grid position (face, s, t); main sets it on a planet with jungle. */
+export let jungleAt: (face: number, s: number, t: number) => number = () => 0;
+export function setJungleAt(f: (face: number, s: number, t: number) => number): void {
+  jungleAt = f;
+}
 
 /** What a cell's generator needs to know about the ground at its centre. */
 export interface CellInfo {
@@ -180,6 +185,9 @@ export class CellCache {
       const keep = Math.max(0, 1 - dry * 1.6);
       for (const m of [MAT.grass, MAT.forest, MAT.earth, MAT.rock, MAT.scree, MAT.cliff]) w[m] *= keep;
     }
+    // Step 82: the jungle floor is leaf litter and moss: meadow grass only in thin patches (its own plants come later).
+    const wild = jungleAt(face, s, t);
+    if (wild > 0) w[MAT.grass] *= 1 - 0.6 * Math.min(1, wild * 1.6);
     return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dry, dir: d };
   }
 

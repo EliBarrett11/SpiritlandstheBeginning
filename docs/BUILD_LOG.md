@@ -4,6 +4,33 @@ Newest entry at the top.
 
 ---
 
+## Step 82: Greenwild land (terrain types P5, 2026-12-21)
+
+Elliott (21:15): "Ready!" The jungle's land, before its life (step P6).
+
+**Built.**
+- Ground textures (`tools/textures.mjs jungle`, `npm run textures`): the five T11 tiles (leaf litter, moss loam, red clay mud, black swamp mud, mossy rock) as `public/textures/jungle-*` (BC1/BC5), sheet `docs/art/t11-jungle-sheet.png`. Red mud graded well down (sat 0.42, gain 0.62). Loaded and appended (after the desert's, if any) only on planets with Greenwild.
+- Rules (`src/sim/jungle.ts`, pure): **swamp flats** (`shapeJungle`, after the desert): low jungle land near the sea pulled into wadeable flats, -60 to +35 cm, never deeper than wading depth, kept out of village land. **Stone towers** (`raiseTowers`, the very last shaping so nothing carves them): 5 steep round rock pillars, 10-20 m tall and 12-18 m wide, lumpy outline, domed top, clear of villages, lakes, rivers and landmarks. `Terrain.jungle`. `terrainWeights(map, kind)` shared with the desert.
+- Ground look (`src/render/terrainMaterial.ts`, `terrainKinds.ts` green channel): on Greenwild, forest floor and meadow become leaf litter and moss loam (noise drifts), bare slopes red mud broken up by litter, the shore and swamps black swamp mud (under the water too), rock, cliffs and towers mossy rock. Meadow grass thinned on jungle (`groundcover.ts`).
+- Water (`sea.ts`, `lakeWater.ts`, ground shader): jungle seas, lakes and swamps are a dark tea-brown, murky even in the shallows, with almost no shore foam.
+- Match setup: Greenwild is now built; new preset **Wild Green** (all jungle, wetter planet).
+
+**Tests.** `test/jungle82.test.ts` (no jungle on Classic/Balanced; Wild Green seeds 1-3 have all 5 towers on Greenwild and over 9 m above their ring; swamp floor never below wading depth). `planetSettingsP1` unbuilt-terrain check moved to Goldgrass. Full `npm test`: 649 of 653 passed (115 files); the misses were the three measured tick-timing checks (10a/10b/12a, known to fail on this cloud CPU) and kinClips timing out while screenshots ran; kinClips passes alone (10/10).
+
+**Perf.** Not measured (no GPU here). Adds 5 texture layers only on jungle planets and a few shader terms. Please check F3 on Wild Green.
+
+**Shots** (cloud software renderer): `/mnt/project-files/shots/greenwild-p5/`.
+
+**Notes for Elliott.** Trees and animals on jungle are still the Greenwood ones until P6 (Crowntrees, tree ferns, reed-cane, paddle-leaf, mangroves, undergrowth, jungle wildlife, the jungle twists). Trees don't grow on the towers yet.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|---|
+| Step 82 | 15 | 75 | 20 | 55 | 30 | 195 |
+
+Wasted time: first tower shots were hidden by trees or taken over the sea; the full test run overlapped the screenshot runs and slowed both.
+
+---
+
 ## Step 81: Sunscar life (terrain types P4, 2026-12-21)
 
 Elliott (14:33): "add all the other planned new terrains one at a time". This is the desert's life, after its land (step 79).

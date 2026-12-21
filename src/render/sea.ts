@@ -172,16 +172,22 @@ export class Sea {
     const bubbles = n3.mul(0.6).add(0.4).mul(smoothstep(0.2, 0.45, n2).mul(0.35).add(0.65));
     const surf = max(clumps.mul(bubbles), lace.mul(n2.mul(0.5).add(0.5))).mul(rocky).mul(smoothstep(-0.05, 0.05, depth)).toVar('surf');
     const beachFoam = clamp(beach.mul(smoothstep(0.38, 0.72, breakup.mul(0.55).add(fine.mul(0.45)).add(beach.mul(0.3)))), 0, 1);
-    const foam = clamp(max(beachFoam, surf), 0, 1).mul(open)
+    // Step 82: jungle swamps and shores are still water, nearly without foam.
+    const kinds = terrainKinds();
+    const calm = kinds?.hasJungle ? float(1).sub(kinds.sample(up).jungle.mul(0.85)) : float(1);
+    const foam = clamp(max(beachFoam, surf), 0, 1).mul(open).mul(calm)
       .mul(float(1).sub(smoothstep(150, 600, dist)).mul(0.6).add(0.4))
       .toVar('seaFoam');
 
     // Opaque deep-water body (the seabed stops being drawn below SEABED_CULL_M); lakes a little greener/darker.
-    const body = smoothstep(OPAQUE_DEPTH[0], OPAQUE_DEPTH[1], depth);
+    let body: ReturnType<typeof float> = smoothstep(OPAQUE_DEPTH[0], OPAQUE_DEPTH[1], depth);
+    // Step 82: jungle water is tea-brown and murky, so even the shallows hide most of the mud below.
+    if (kinds?.hasJungle) body = max(body, kinds.sample(up).jungle.mul(smoothstep(0, 0.35, depth)).mul(0.8));
     let deep = mix(vec3(...WATER_DEEP), vec3(...LAKE_DEEP), lake);
     // Step 79: desert seas are a clearer, bluer teal.
-    const kinds = terrainKinds();
     if (kinds?.hasDesert) deep = mix(deep, vec3(0.018, 0.085, 0.1), kinds.sample(up).desert.mul(float(1).sub(lake)));
+    // Step 82: jungle seas and swamps are a dark tea-brown.
+    if (kinds?.hasJungle) deep = mix(deep, vec3(0.03, 0.022, 0.01), kinds.sample(up).jungle.mul(float(1).sub(lake)));
     const notF = float(1).sub(fres);
     // Diffuse: the water body (lit like the ground) and foam (bright white surf, softer beach foam).
     const foamCol = mix(vec3(0.82, 0.84, 0.82), vec3(0.95, 0.96, 0.95), surf);
