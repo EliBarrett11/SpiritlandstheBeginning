@@ -32,6 +32,8 @@ type N = any;
 export const morphEye = uniform(new THREE.Vector3());
 /** 1 = cliff walls drawn with level strata, ledge shading and wet streaks (step 5b); 0 = off (speed checks). */
 export const uCliffs = uniform(1);
+/** Step 77: the chunks' split distance factor (lodSplit.k in terrainLod.ts; the morph must end where chunks split). */
+export const uSplit = uniform(SPLIT);
 
 /** The placement rules as shader maths. */
 const tslOps: Ops<N> = {
@@ -150,7 +152,7 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
 
   // ---- vertex: morph towards the parent chunk's shape with distance (CDLOD). end = SPLIT x parent size.
   const aux = attribute('aux', 'vec4');
-  const end = float(SPLIT * FACE_SIZE_M * 2).mul(exp2(aux.x.negate()));
+  const end = uSplit.mul(FACE_SIZE_M * 2).mul(exp2(aux.x.negate()));
   const start = end.mul(MORPH_START);
   const vdist = length(positionGeometry.sub(morphEye));
   const k = vdist.sub(start).div(end.sub(start)).clamp(0, 1);

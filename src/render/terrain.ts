@@ -3,9 +3,9 @@ import * as THREE from 'three/webgpu';
 import type { Terrain as TerrainData } from '../sim';
 import { HeightField } from './terrainMath';
 import {
-  AUX, HeightBounds, P, buildIndices, makeChunk, selectChunks, type Chunk, type SelectOptions,
+  AUX, HeightBounds, P, SPLIT, buildIndices, lodSplit, makeChunk, selectChunks, type Chunk, type SelectOptions,
 } from './terrainLod';
-import { makeTerrainMaterial, morphEye, uCliffs } from './terrainMaterial';
+import { makeTerrainMaterial, morphEye, uCliffs, uSplit } from './terrainMaterial';
 import type { TerrainTextures } from './terrainTextures';
 import type { BuildRequest, BuiltChunk, InitRequest, RegionUpdate, TerrainUpdate } from './terrainWorker';
 import { setBuildingSites } from './groundRules';
@@ -163,6 +163,12 @@ export class TerrainView {
   setTextured(on: boolean): void {
     this.material = on ? this.materials.textured : this.materials.plain;
     for (const m of this.group.children) (m as THREE.Mesh).material = this.material;
+  }
+
+  /** Step 77: coarser chunks far off (the Lowest preset: 0.6 of the usual split distance), or the usual ones. */
+  setCoarse(on: boolean): void {
+    lodSplit.k = on ? SPLIT * 0.6 : SPLIT;
+    uSplit.value = lodSplit.k;
   }
 
   /** Step 37: the Lowest preset's simple ground (built the first time it is asked for), or the full one. */

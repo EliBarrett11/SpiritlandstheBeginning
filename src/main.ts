@@ -59,7 +59,8 @@ import { BuildInput, kinDoing, siteName } from './input/buildMode';
 import { SettingsMenu } from './ui/settingsMenu';
 import { GraphicsMenu, graphicsNote } from './ui/graphicsMenu';
 import { NEAR_MAX } from './render/people';
-import { MAX_CLOSE } from './render/kin';
+import { MAX_CLOSE, KIN_LOD_DIST } from './render/kin';
+import { MID_END } from './render/trees';
 import { Portrait } from './render/portrait';
 import { HerCam } from './render/herCam';
 import { DummyView } from './render/dummies';
@@ -88,7 +89,7 @@ import { HeightField, R, cubeToDir } from './render/terrainMath';
 import { MAT, forestMask, materialWeights, numOps, villageMask, buildingSites, earthMask } from './render/groundRules';
 import { GRID_N } from './sim/planetConstants';
 import { TerrainView } from './render/terrain';
-import { loadTerrainTextures } from './render/terrainTextures';
+import { loadTerrainTextures, setHalfTextures } from './render/terrainTextures';
 import { budget } from './ui/budget';
 import { PerfStats } from './ui/perfStats';
 import { Overlay } from './ui/overlay';
@@ -140,6 +141,9 @@ async function boot(): Promise<void> {
     if (first !== 'ultra') gfxNote = `Graphics set to ${PRESET_NAMES[first]} for this computer's graphics chip. Change it in Settings (Esc).`;
   }
   const gfxAuto = !(gfxParam && gfxParam in PRESETS) && !tooling && !settings.graphicsChosen;
+  // Step 77: Lowest downloads the texture arrays from half size down (about a quarter of the bytes; at the next start after
+  // picking it).
+  setHalfTextures(!!gfx.simple);
   const { renderer, gpuInfo } = await createRenderer(app, { antialias: gfx.antialias, pixelRatio: pixelRatioFor(gfx.renderScale, window.devicePixelRatio) });
   console.info('[gpu]', gpuInfo);
   showGpuBadge(gpuInfo);
@@ -1408,7 +1412,7 @@ async function boot(): Promise<void> {
   resize();
 
   // Step 18: applies graphics settings that work straight away (anti-aliasing and the shadow cascades need a reload).
-  const gfxAtStart = { antialias: gfx.antialias, shadows: gfx.shadows === 'low' ? 'low' : 'high' };
+  const gfxAtStart = { antialias: gfx.antialias, shadows: gfx.shadows === 'low' ? 'low' : 'high', simple: !!gfx.simple };
   const applyGraphics = (g: Graphics): void => {
     gfx = { ...g };
     renderer.setPixelRatio(pixelRatioFor(g.renderScale, window.devicePixelRatio));
@@ -1424,6 +1428,14 @@ async function boot(): Promise<void> {
     post.setPrepassScale(g.simple && !g.ambientShadows ? 0.5 : 1);
     kin.nearMax = g.simple ? 4 : NEAR_MAX;
     kin.closeMax = g.simple ? 30 : MAX_CLOSE;
+    // Step 77: far figures animate every 4th frame and people are far figures beyond 80 m on Lowest; no people's
+    // shadow copies when nothing casts shadows (sun and campfire both off).
+    kin.thinFar = !!g.simple;
+    kin.crowdFar = g.simple ? 80 : KIN_LOD_DIST[2];
+    kin.shadowsOn = g.shadows !== 'off' || g.fireShadows;
+    // Step 77: on Lowest, coarser ground far off and trees as impostors beyond 90 m.
+    terrain.setCoarse(!!g.simple);
+    trees.setMidEnd(g.simple ? 90 : MID_END);
     if (grassParam === null) {
       ground.grass.mesh.visible = ground.blades.mesh.visible = ground.plants.mesh.visible = g.grass > 0;
       if (g.grass > 0) ground.setDensity(g.grass);
@@ -1431,7 +1443,7 @@ async function boot(): Promise<void> {
     stats.graphics = `${presetOf(g) ? PRESET_NAMES[presetOf(g)!] : 'Custom'} · ${Math.round(renderer.getPixelRatio() * 100)}% pixels${g.antialias ? ' · MSAA' : ''} · shadows ${g.shadows}${g.simple ? ' · simple' : ''}`;
   };
   /** The reload-only settings differ from the ones this page started with. */
-  const gfxNeedsReload = (g: Graphics): boolean => g.antialias !== gfxAtStart.antialias || (g.shadows !== 'off' && (g.shadows === 'low' ? 'low' : 'high') !== gfxAtStart.shadows);
+  const gfxNeedsReload = (g: Graphics): boolean => g.antialias !== gfxAtStart.antialias || (g.shadows !== 'off' && (g.shadows === 'low' ? 'low' : 'high') !== gfxAtStart.shadows) || !!g.simple !== gfxAtStart.simple;
   applyGraphics(gfx);
   const slowCheck = new SlowCheck();
   if (!gfxAuto) slowCheck.done = true;

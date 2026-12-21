@@ -624,6 +624,9 @@ function kinMaterial(a: KinAssets, anim: THREE.Texture, pose: THREE.Texture, pos
 
 interface Person {
   id: number;
+  /** Step 77 (Lowest preset): drawn as a far figure last frame, and the time saved up while its animation waits. */
+  wasFar?: boolean;
+  farDt?: number;
   look: KinLook;
   tribe: number;
   /** Interpolation between the rules' ticks: positions and headings (unit vectors / tangents). */
@@ -1212,6 +1215,18 @@ export class KinView {
     let tFire = 0;
     this.ragdolls = 0;
     for (const p of list) {
+      // Step 77: on the Lowest preset someone drawn as a far figure last frame animates every 4th frame (with the
+      // time saved up), keeping only its place on the ground in between. Far figures show no pose, so nothing changes.
+      let pdt = dt;
+      if (this.thinFar && p.wasFar && p.id >= 0 && !p.lift && !p.sink) {
+        p.farDt = (p.farDt ?? 0) + dt;
+        if ((this.frameNo + p.id) % 4 !== 0) {
+          p.feet.copy(p.dir).multiplyScalar(R + p.groundM);
+          continue;
+        }
+        pdt = p.farDt;
+      }
+      p.farDt = 0;
       const perch = this.perched.get(p.id);
       if (perch) {
         p.dir.copy(perch.dir);
@@ -1224,29 +1239,29 @@ export class KinView {
           p.turnRate = 0;
         }
       } else p.groundM = this.ground(p.dir.x, p.dir.y, p.dir.z);
-      this.chopStance(p, dt);
+      this.chopStance(p, pdt);
       p.feet.copy(p.dir).multiplyScalar(R + p.groundM);
-      this.animate(p, dt);
+      this.animate(p, pdt);
       // Step 7c: thrown (no ragdoll) lifts on its arc; drowning sinks.
       if (p.lift || p.sink) p.feet.addScaledVector(p.dir, p.lift - p.sink);
       // Step 25b: a blow's jolt (about 8 cm, gone in 0.2 s).
       if (p.jolt > 0) {
         p.feet.addScaledVector(p.joltDir, 0.08 * p.jolt * p.jolt);
-        p.jolt = Math.max(0, p.jolt - dt / 0.2);
+        p.jolt = Math.max(0, p.jolt - pdt / 0.2);
       }
       // Feather Walk: float about 40 cm up, bobbing gently; over water, above the sea.
-      p.floatM += ((p.floating ? 0.4 + 0.06 * Math.sin(performance.now() / 400 + p.id) : 0) - p.floatM) * Math.min(1, dt * 4);
+      p.floatM += ((p.floating ? 0.4 + 0.06 * Math.sin(performance.now() / 400 + p.id) : 0) - p.floatM) * Math.min(1, pdt * 4);
       if (p.floatM > 0.005) {
         if (p.floating && p.groundM < 0) p.feet.addScaledVector(p.dir, -p.groundM);
         p.feet.addScaledVector(p.dir, p.floatM);
       }
       const tr = performance.now();
-      this.ragdoll(p, dt, cam);
-      this.effects(p, dt, cam);
+      this.ragdoll(p, pdt, cam);
+      this.effects(p, pdt, cam);
       tRag += performance.now() - tr;
       if (p.role) {
         const tf2 = performance.now();
-        this.roleFx(p, dt, cam);
+        this.roleFx(p, pdt, cam);
         tFire += performance.now() - tf2;
       }
     }
@@ -1280,7 +1295,7 @@ export class KinView {
     const crowdEdge = list.length > this.closeMax ? (dist.get(list[this.closeMax]) as number) / (1 + LOD_BAND) : Infinity;
     const want = Math.max(CLOSE_MIN_M, Math.min(KIN_LOD_DIST[0], crowdEdge));
     this.closeEdge = this.closeEdge < 0 ? want : this.closeEdge + (want - this.closeEdge) * Math.min(1, dt * 2);
-    const lodDist = [this.closeEdge, KIN_LOD_DIST[1], KIN_LOD_DIST[2]];
+    const lodDist = [this.closeEdge, KIN_LOD_DIST[1], this.crowdFar];
     // Step 13a: the near detail's edge: 25 m, or nearer when more than NEAR_MAX new people are inside it (eased).
     let newN = 0;
     if (this.newView) {
@@ -1372,8 +1387,9 @@ export class KinView {
           if (g.n < CAP) this.write(g, p, q, iA, fv);
         }
       }
-      // Shadows: everyone from the far mesh (stand-ins cast their own).
-      if ((lod < 3 || forced >= 0) && nLv > 0) {
+      p.wasFar = lod === 3 && forced < 0;
+      // Shadows: everyone from the far mesh (stand-ins cast their own). Step 77: none with the sun's shadows off.
+      if (this.shadowsOn && (lod < 3 || forced >= 0) && nLv > 0) {
         const sb = this.shadowBatches[p.look.body];
         const iS = this.iShadow;
         iS[0] = this.slot(p); iS[1] = p.rowB; iS[2] = p.blend; iS[3] = 0;
@@ -2619,6 +2635,12 @@ export class KinView {
   nearMax = NEAR_MAX;
   /** Step 37: most people at the close level (MAX_CLOSE; fewer on the Lowest graphics preset). */
   closeMax = MAX_CLOSE;
+  /** Step 77 (Lowest preset): far figures animate every 4th frame. */
+  thinFar = false;
+  /** Step 77: false when the sun casts no shadows (the people's shadow copies are then not written). */
+  shadowsOn = true;
+  /** Step 77: beyond this (m) people are far figures (KIN_LOD_DIST[2]; 80 m on the Lowest preset). */
+  crowdFar: number = KIN_LOD_DIST[2];
   private alpha = 0;
   private lastDt = 1 / 60;
   private palmLights = 0;

@@ -18,6 +18,8 @@ export const P = CHUNK_QUADS;
 export const MAX_LEVEL = LOD_MAX_LEVEL;
 /** A chunk splits when the camera is closer than SPLIT x its size (metres). */
 export const SPLIT = 2.5;
+/** Step 77: the split distance in use (SPLIT; shorter on the Lowest graphics preset: fewer, coarser chunks far off). */
+export const lodSplit = { k: SPLIT };
 /** Morph starts at MORPH_START x the end distance. */
 export const MORPH_START = 0.8;
 /** Size of a level-0 chunk (one face), metres along the surface. */
@@ -27,7 +29,7 @@ export const sizeM = (level: number): number => FACE_SIZE_M / 2 ** level;
 /** Morph range for a chunk at `level`: fully the parent's shape at distance >= end. */
 export function morphRange(level: number): [number, number] {
   if (level === 0) return [1e9, 2e9];
-  const end = SPLIT * sizeM(level - 1);
+  const end = lodSplit.k * sizeM(level - 1);
   return [end * MORPH_START, end];
 }
 
@@ -392,7 +394,7 @@ export function culled(c: Chunk, o: SelectOptions): boolean {
 export function selectChunks(roots: Chunk[], bounds: HeightBounds, o: SelectOptions): void {
   const visit = (c: Chunk): void => {
     if (culled(c, o)) return;
-    const split = c.level < MAX_LEVEL && chunkDistance(c, o.ex, o.ey, o.ez) < SPLIT * sizeM(c.level);
+    const split = c.level < MAX_LEVEL && chunkDistance(c, o.ex, o.ey, o.ez) < lodSplit.k * sizeM(c.level);
     if (split) {
       const kids = childrenOf(bounds, c);
       let allReady = true;

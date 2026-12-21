@@ -87,7 +87,7 @@ export class GraphicsMenu {
     rb.innerHTML = '<span class="hud-label">Reload now</span>';
     rb.addEventListener('click', () => location.reload());
     const rt = document.createElement('span');
-    rt.textContent = 'Smooth edges and shadow quality change after a reload.';
+    rt.textContent = 'Smooth edges, shadow quality and texture size change after a reload.';
     this.reload.append(rt, rb);
     this.el.append(this.reload);
     parent.append(this.el);

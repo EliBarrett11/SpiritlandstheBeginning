@@ -35,6 +35,9 @@ export const NEAR_END = 50;
 export const NEAR_FADE = 12;
 export const MID_END = 150;
 export const MID_FADE = 30;
+/** Step 77: where the mid level ends in use (MID_END; 90 m on the Lowest graphics preset, impostors beyond). */
+export const uMidEnd = uniform(MID_END);
+let midEndNow = MID_END;
 const REBUILD_M = 6;
 /** Rules cells per spatial bucket (about 39 m). */
 // Step 44: 8 x 8 buckets per face on every planet size (13 cells each on the 200 m planet).
@@ -173,7 +176,7 @@ const dither = (): N => interleavedGradientNoise(screenCoordinate.xy);
 
 /** How visible each level is at a distance: near, mid; the impostor gets the rest. */
 const nearAmount = (d: N): N => float(1).sub(smoothstep(NEAR_END - NEAR_FADE, NEAR_END, d));
-const midAmount = (d: N): N => float(1).sub(smoothstep(MID_END - MID_FADE, MID_END, d));
+const midAmount = (d: N): N => float(1).sub(smoothstep(uMidEnd.sub(MID_FADE), uMidEnd, d));
 
 /** Visible for this level at this pixel (complementary dither between levels: no gaps, no doubles). */
 const lodVisible = (lod: N, d: N): N => {
@@ -481,7 +484,7 @@ function impostorMaterial(atlas: Atlas, cols: number): THREE.MeshStandardNodeMat
     const dist = length(uEye.sub(P));
     vDist.assign(dist);
     const overHorizon = dot(P, uEye).lessThan(dot(P, P).sub(float(PLANET_RADIUS).mul(40)));
-    const hide = dist.lessThan(shadow ? NEAR_END - NEAR_FADE - 2 : MID_END - MID_FADE - 2).or(overHorizon);
+    const hide = dist.lessThan(shadow ? float(NEAR_END - NEAR_FADE - 2) : uMidEnd.sub(MID_FADE + 2)).or(overHorizon);
     return select(hide, vec3(0), world);
   })();
   mat.positionNode = billboard(false);
@@ -875,12 +878,20 @@ export class TreeView {
     this.specN = n;
   }
 
+  /** Step 77: where the mid level ends (MID_END, or 90 m on the Lowest preset: impostors beyond); redone next frame. */
+  setMidEnd(m: number): void {
+    if (m === midEndNow) return;
+    midEndNow = m;
+    uMidEnd.value = m;
+    this.last.set(1e9, 1e9, 1e9);
+  }
+
   private rebuild(eye: THREE.Vector3): void {
     this.last.copy(eye);
     this.rebuilds++;
     const p = this.placed;
     const margin = REBUILD_M + 2;
-    const reach = MID_END + margin;
+    const reach = midEndNow + margin;
     const nb = p.bucketStart.length - 1;
     // Gather (geometry, tree) pairs per level, grouped by geometry so instances of one shape are consecutive.
     const perGeom: number[][] = Array.from({ length: this.geomIds[0].length * 2 }, () => []);

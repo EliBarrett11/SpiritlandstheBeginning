@@ -4,6 +4,32 @@ Newest entry at the top.
 
 ---
 
+## Step 77: Lowest, round two (2026-12-21, cloud)
+
+**Why.** Elliott's brother's F3 on Lowest (AMD gcn-5 laptop chip): **30 fps**, GPU 32.4 ms at only 768 x 348, view 243 draws and 1.72 M triangles, Units 4.48 ms, Game rules 2.08 ms. At that resolution the chip is busy with shapes (triangles and draws), not pixels. Elliott: High and Ultra must not change at all; visual cuts only on Lowest; rules changes only with identical results.
+
+**Built (Lowest only; nothing changes on Low, Medium, High or Ultra unless noted).**
+- **Far figures animate every 4th frame** (`KinView.thinFar`): someone drawn as a far figure last frame keeps its place on the ground every frame but runs its animation, ragdoll and effects every 4th, with the time saved up (far figures show no pose).
+- **Full people models only within 80 m** (`KinView.crowdFar`, was 220 m): beyond that, the simple figures.
+- **No people's shadow copies when nothing casts shadows** (`KinView.shadowsOn` = sun shadows or campfire shadows on): Low and Lowest had both off, so the copies were written and never drawn. On every preset where either is on, nothing changes.
+- **Coarser ground far off** (`TerrainView.setCoarse`, `lodSplit.k` in terrainLod.ts and the shader's `uSplit`): chunks split at 0.6 of the usual distance, so fewer and coarser chunks; the morph still ends where they split.
+- **Trees as flat cut-outs (impostors) beyond 90 m** (`TreeView.setMidEnd`, the shader's `uMidEnd`; was 150 m).
+- **Half-size texture arrays** (`setHalfTextures`): the ground, building and people texture arrays skip their full-size level; an HTTP range request downloads only the levels from half size down (checked with the preview server: 206 replies, terrain normal 4.7 MB instead of ~16 MB). Takes effect at the next start after picking Lowest (the menu's Reload button says so).
+- **All presets, loading only (no visual change): each file downloaded once.** The building kit's texture arrays (~50 MB) were fetched twice at start (buildings and the Spiritcaller), and some clothes images twice (two textures from one image). Now one download each.
+- Game rules: tried a same-result speed-up (a table of talk rings instead of the group map each tick): checksums identical but no measurable gain (4.0 vs 4.1 ms a tick here, within noise), so it was dropped. The rules are about 2 ms of his 32 ms frame; the chip is the limit.
+
+**Tests.** No rule changes. Full `CI=1` main run on top of step 76: **619 passed** (the 3 rules-timing tests excluded as before).
+
+**Perf / shots.** Cloud, no GPU. A headless run on the software GPU loaded Lowest in 23 s and showed the range downloads working, but the software GPU dropped its device right after start (as in step 37), so nothing was seen on screen; two more runs timed out loading. Elliott's brother checks with F3.
+
+**Notes for Elliott.** Expect roughly 35-40 fps on his laptop, not 60. Faster loading on his second start after this update (half-size textures and no double downloads). If still short: fewer draws (243 against 200), the sea's shader, and the people's clips (16 MB of JSON) next.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots/perf | Fixing | Total |
+|---|---|---|---|---|---|---|
+| 77 | 15 | 35 | 15 | 30 | 5 | 100 |
+
+Wasted time: software-GPU runs that time out while loading (about 20 min).
+
 ## Step 76 (terrain types update, P1): the Planet panel and the terrain map (2026-12-20)
 
 Elliott approved the terrain types plan on 2026-12-20 ("Sounds perfect!"): nine terrain types (Greenwood today, then Sunscar desert, Greenwild jungle, Goldgrass savanna, Frostmoor tundra; later Mirefen, Ashlands, Emberleaf, Stonecrown), each with its own textures, water colour, wildlife and small and large landmarks, and a match setup where the planet is random, a preset or set by sliders. Design doc: https://claude.ai/artifact/2aG2aEZPSkY1ZgGmaKkuJZ. P1 is the system; no new terrain looks yet.

@@ -23,27 +23,59 @@ export interface TerrainTextures {
 }
 
 /**
+ * Step 77: on the Lowest graphics preset the texture arrays skip their top (full-size) level: only the levels from
+ * half size down are downloaded (an HTTP range request; about a quarter of the bytes) and sent to the GPU.
+ */
+let skipTopLevel = false;
+export function setHalfTextures(on: boolean): void {
+  skipTopLevel = on;
+}
+
+/**
  * Loads the ground texture arrays. On GPUs that sample BC textures (every desktop GPU on WebGPU) the
  * compressed data and its mipmaps go straight to the GPU. Otherwise it is decoded to RGBA8 once.
  * set: 'terrain' (the ground) or 'kit' (step 6b: the building kit, same layout).
  */
-export async function loadTerrainTextures(renderer: THREE.WebGPURenderer, software = false, set: 'terrain' | 'kit' | 'unit' = 'terrain'): Promise<TerrainTextures> {
+/** Step 77: each set is loaded once (the building kit was downloaded twice at start: the buildings and the Spiritcaller). */
+const setCache = new Map<string, Promise<TerrainTextures>>();
+export function loadTerrainTextures(renderer: THREE.WebGPURenderer, software = false, set: 'terrain' | 'kit' | 'unit' = 'terrain'): Promise<TerrainTextures> {
+  const key = `${set}/${software}`;
+  let p = setCache.get(key);
+  if (!p) {
+    p = loadSet(renderer, software, set);
+    setCache.set(key, p);
+  }
+  return p;
+}
+
+async function loadSet(renderer: THREE.WebGPURenderer, software: boolean, set: 'terrain' | 'kit' | 'unit'): Promise<TerrainTextures> {
   const base = `${import.meta.env.BASE_URL}textures/`;
   const manifest = (await (await fetch(`${base}${set}.json`)).json()) as TextureManifest;
   const bc = (renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend === true && renderer.hasFeature('texture-compression-bc');
   const load = async (key: 'colour' | 'normal' | 'surface'): Promise<THREE.Texture> => {
     const info = manifest.files[key];
-    const data = new Uint8Array(await (await fetch(`${base}${info.file}`)).arrayBuffer());
     const layers = manifest.layers;
+    const half = skipTopLevel && bc && info.levels.length > 1;
+    const from = half ? info.levels[1].offset : 0;
+    let data: Uint8Array;
+    let shift = 0;
+    if (half) {
+      const r = await fetch(`${base}${info.file}`, { headers: { Range: `bytes=${from}-` } });
+      data = new Uint8Array(await r.arrayBuffer());
+      // A server that ignores the range sends the whole file (status 200): then index it as a whole.
+      shift = r.status === 206 ? from : 0;
+    } else data = new Uint8Array(await (await fetch(`${base}${info.file}`)).arrayBuffer());
     let tex: THREE.Texture;
     if (bc) {
-      const mipmaps = info.levels.map((l) => ({
-        data: data.subarray(l.offset, l.offset + l.bytesPerLayer * layers),
+      const levels = half ? info.levels.slice(1) : info.levels;
+      const mipmaps = levels.map((l) => ({
+        data: data.subarray(l.offset - shift, l.offset - shift + l.bytesPerLayer * layers),
         width: l.size,
         height: l.size,
       }));
       const format = info.format === 'bc1' ? THREE.RGBA_S3TC_DXT1_Format : THREE.RED_GREEN_RGTC2_Format;
-      tex = new THREE.CompressedArrayTexture(mipmaps as unknown as ImageData[], manifest.size, manifest.size, layers, format);
+      const size = levels[0].size;
+      tex = new THREE.CompressedArrayTexture(mipmaps as unknown as ImageData[], size, size, layers, format);
     } else {
       // Fallback: decode the top level to RGBA8 and let the GPU make the mipmaps.
       const l = info.levels[0];
