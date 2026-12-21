@@ -38,7 +38,9 @@ import { cubePos, FACES, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type Cube
 import { FACE_POINTS, GRID_N, MATCH_SCALE, PLANET_RADIUS_M } from './planetConstants';
 import { Rng } from './rng';
 import { VILLAGE_DIAMETER_M, type Terrain } from './terrain';
-import { treeSpot, TREE_RULES, TREE_VARIANTS, type TreeList } from './trees';
+import { PALM, THORN, treeSpot, TREE_RULES, TREE_VARIANTS, type TreeList } from './trees';
+import { SUNSCAR } from './planetSettings';
+import { DESERT_RULES, desertPoints } from './desert';
 import { KIND_NEEDLE, type BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
@@ -1013,6 +1015,8 @@ const EMPTY: readonly number[] = [];
 export class Units {
   readonly list: Unit[] = [];
   readonly graph = new PointGraph();
+  /** Step 81: per point, 0 not desert, 1 Sunscar, 2 Sunscar near an oasis (desert.ts DESERT_RULES). */
+  readonly dry: Uint8Array;
   /** Step 25: the combat overhaul's proposed rules (COMBAT2: pairs, flanks, blocks, nerve ...); the Combat Arena only. */
   combat2 = false;
   private readonly rng: Rng;
@@ -1122,6 +1126,8 @@ export class Units {
       const g0 = this.graph, n0 = g0.nList[g0.nStart[0]];
       this.cell = Math.trunc((isqrt(dist2([g0.pos[0], g0.pos[1], g0.pos[2]], [g0.pos[n0 * 3], g0.pos[n0 * 3 + 1], g0.pos[n0 * 3 + 2]])) * 4) / 3);
     }
+    // Step 81: which points are desert (and near an oasis), for the desert's twists.
+    this.dry = desertPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.desert);
     this.fixed = new ObstacleMap(this.graph);
     this.huts = new ObstacleMap(this.graph);
     this.trunks = new ObstacleMap(this.graph);
@@ -2414,6 +2420,8 @@ export class Units {
         this.wildNext = t + 1;
         T.face[t] = f; T.i[t] = i; T.j[t] = j; T.u[t] = u; T.v[t] = v;
         T.species[t] = (h >>> 19) % 3 === 0 ? 1 : 0;
+        // Step 81: the desert grows its own (ironthorn, a palm now and then).
+        if (this.terrain.terrainAt(f, pointIndex(i, j)) === SUNSCAR) T.species[t] = (h >>> 19) % 4 === 0 ? PALM : THORN;
         T.variant[t] = (h >>> 21) % TREE_VARIANTS;
         T.size[t] = Wd.sizeMin + ((h >>> 5) % (Wd.sizeMax - Wd.sizeMin + 1));
         T.pos[t * 3] = spot.pos[0]; T.pos[t * 3 + 1] = spot.pos[1]; T.pos[t * 3 + 2] = spot.pos[2];
@@ -4118,6 +4126,8 @@ export class Units {
             u.path = null;
             continue;
           }
+          // Step 81: by an oasis Kin work a tenth faster (an extra tick of work every tenth tick).
+          if (this.dry[u.point] === 2 && this.tickNo % 10 === 0) u.work++;
           if (++u.work >= ECONOMY.cutTicks) {
             u.work = 0;
             const species = W.cut(t, u.p, this.tickNo);
@@ -4934,6 +4944,8 @@ export class Units {
         continue;
       }
       const crew = this.crewWork.get(b.id) ?? 0;
+      // (Step 81: by an oasis, one more builder's worth of work every tenth tick.)
+      if (crew && this.tickNo % 10 === 0 && this.dry[this.graph.idOf[b.face][pointIndex(b.i, b.j)]] === 2) this.buildings.workSite(b, crew);
       if (crew && !this.buildings.workSite(b, crew))
         for (const u of this.list) if (u.site === b.id && u.order === ORDER_BUILD && u.job === JOB_WORK) this.buildNext(u);
       if (b.progress >= PROGRESS_FULL)
@@ -7660,6 +7672,8 @@ export class Units {
       // Step 7c: wading (ground below sea level) is slower.
       u.wading = !(u.floatT > this.tickNo) && (this.below(u.p, u.point, 0) || this.spells.flooded(u.point));
       if (u.wading) want = Math.trunc((want * RU.wadePct) / 100);
+      // Step 81: dune sand is slower going.
+      else if (this.dry[u.point]) want = Math.trunc((want * DESERT_RULES.walkPct) / 100);
       // Speed changes smoothly.
       if (u.speed < want) u.speed = Math.min(want, u.speed + RU.accel);
       else u.speed = Math.max(want, u.speed - Math.trunc((RU.accel * 3) / 2));

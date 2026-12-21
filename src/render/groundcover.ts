@@ -114,6 +114,8 @@ export interface CellInfo {
   grassVar: number;
   lake: number;
   snow: number;
+  /** Step 81: Sunscar desert weight 0..1 at the centre. */
+  dry: number;
   /** Centre direction. */
   dir: number[];
 }
@@ -178,7 +180,7 @@ export class CellCache {
       const keep = Math.max(0, 1 - dry * 1.6);
       for (const m of [MAT.grass, MAT.forest, MAT.earth, MAT.rock, MAT.scree, MAT.cliff]) w[m] *= keep;
     }
-    return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dir: d };
+    return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dry, dir: d };
   }
 
   private build(key: number): Float32Array {
@@ -419,7 +421,9 @@ function cardMaterial(tex: PlantTextures, end: number, windScale: number, ground
   col = col.mul(ao);
   // Far: towards the ground's own grass colour (with the same darkening), as the field thins into the texture.
   const dv: N = varying(dist);
-  col = mix(col, vec3(groundAvg[0], groundAvg[1], groundAvg[2]).mul(ao.mul(0.4).add(0.6)), smoothstep(end * 0.45, end, dv));
+  // (Step 81: the desert's plants, layers 8+, keep their own colour: there is no grass texture for them to melt into.)
+  const farCol = select(layer.greaterThanEqual(int(8)), col, vec3(groundAvg[0], groundAvg[1], groundAvg[2]).mul(ao.mul(0.4).add(0.6)));
+  col = mix(col, farCol, smoothstep(end * 0.45, end, dv));
   mat.colorNode = vec4(col, c.a as N);
   mat.alphaTest = 0.5;
   mat.alphaToCoverage = true;
@@ -700,7 +704,7 @@ function bladeCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
   }
 }
 
-/** Plant card layers: 4 fern, 5 buttercup, 6 heather, 7 yarrow. In natural clusters, never an even scatter. */
+/** Plant card layers: 4 fern, 5 buttercup, 6 heather, 7 yarrow (8-11 desert). In natural clusters, never an even scatter. */
 function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, o: number[]) => void, aspect: number[]): void {
   const w = cell.w;
   if (cell.snow > 0.5) return;
@@ -719,6 +723,18 @@ function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
   const rocky = 1 - smooth(0.88, 0.97, cell.c);
   const heather = (veg + 0.6 * w[MAT.rock] + 0.4 * w[MAT.earth] + 0.5 * w[MAT.scree]) * Math.max(smooth(14, 26, cell.h), rocky * 0.8, dryLand * 0.5) * cl(2.9, 7, 0.0, 0.22) * (1 - cell.village);
   const kinds: [number, number, number][] = [[4, fern, 0.7], [5, butter, 0.36], [6, heather, 0.36], [7, yarrow, 0.52]];
+  // Step 81: the Sunscar's own plants (layers 8-11): dry tussocks in loose drifts, thorn shrubs scattered, the odd
+  // pillar succulent standing alone on firmer ground, and a few tumbleweeds caught in hollows. Nothing in water.
+  if (cell.dry > 0.2 && cell.h > 0.4 && cell.lake < 0.5) {
+    const dd = smooth(0.2, 0.7, cell.dry) * (1 - cell.village);
+    const flat = smooth(0.85, 0.95, cell.c);
+    kinds.push(
+      [8, dd * (0.03 + 0.3 * cl(5.3, 11, 0.15, 0.4)), 0.55],
+      [9, dd * 0.12 * cl(8.9, 14, 0.15, 0.4), 1.0],
+      [10, dd * flat * 0.05 * cl(3.7, 20, 0.25, 0.45), 2.3],
+      [11, dd * 0.04 * cl(6.1, 16, 0.2, 0.45), 0.55],
+    );
+  }
   for (const [layer, amount, size] of kinds) {
     const n = Math.round(22 * amount);
     for (let k = 0; k < n; k++) {
@@ -726,7 +742,7 @@ function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
       const t = cell.j + hashU(cell.j * 3 + layer, cell.i + k, cell.face + 43);
       place(s, t, _o);
       const hgt = size * (0.7 + 0.55 * hashU(k, cell.i + layer, cell.j + 3));
-      const sway = layer === 6 ? 0.35 : layer === 4 ? 0.7 : 1;
+      const sway = layer === 6 || layer === 9 ? 0.35 : layer === 10 ? 0.05 : layer === 11 ? 0.15 : layer === 4 ? 0.7 : 1;
       out.push(_o[0], _o[1], _o[2], hashU(k, cell.j + layer, cell.i) * Math.PI * 2, hgt, hgt * aspect[layer], layer, hashU(cell.face + layer, cell.i * 7 + k, cell.j), dryLand * 0.4, 0, sway);
     }
   }

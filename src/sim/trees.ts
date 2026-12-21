@@ -1,4 +1,4 @@
-import { landmarkCount } from './planetSettings';
+import { landmarkCount, SUNSCAR } from './planetSettings';
 import { onHotSprings } from './hotsprings';
 import { onHollow } from './hollow';
 import { FACE_POINTS, GRID_N, PLANET_RADIUS_M } from './planetConstants';
@@ -17,7 +17,14 @@ import type { Terrain } from './terrain';
  */
 export const PINE = 0;
 export const BIRCH = 1;
-export const SPECIES_NAMES = ['pine', 'birch'] as const;
+/** Step 81 (Sunscar): fan palms by water, low flat-topped ironthorns, and bleached dead snags. */
+export const PALM = 2;
+export const THORN = 3;
+export const SNAG = 4;
+export const SPECIES_NAMES = ['pine', 'birch', 'palm', 'ironthorn', 'snag'] as const;
+export const SPECIES_COUNT = SPECIES_NAMES.length;
+/** Step 81: trees per cell in the desert, out of 256 of the woods' (about a fifth: the desert is short of wood). */
+export const DESERT_TREES = 52;
 /** Shape variants per species (the renderer builds this many). */
 export const TREE_VARIANTS = 12;
 
@@ -51,8 +58,8 @@ export interface TreeList {
   readonly pos: Int32Array;
   /** Ground height at the trunk, cm. */
   readonly groundCm: Int32Array;
-  /** Trees per species. */
-  readonly perSpecies: [number, number];
+  /** Trees per species (index = species). */
+  readonly perSpecies: number[];
   /** Spell book (Wildwood): spare places at the end of the list (no tree yet; the rules give them a spot when a
    * spell grows a tree). The planted trees are 0 .. count - wild - 1. */
   readonly wild: number;
@@ -112,7 +119,14 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
 
   const face: number[] = [], ci: number[] = [], cj: number[] = [], cu: number[] = [], cv: number[] = [];
   const sp: number[] = [], va: number[] = [], sz: number[] = [], pos: number[] = [], gcm: number[] = [];
-  const per: [number, number] = [0, 0];
+  const per: number[] = new Array<number>(SPECIES_COUNT).fill(0);
+  // Step 81: desert cells (any corner Sunscar) get a fifth of the trees, and desert species.
+  const kinds = terrain.map.kind;
+  const desertCell = (f: number, i: number, j: number): boolean => {
+    const kd = kinds[f];
+    if (!kd || kd.length === 0) return false;
+    return kd[pointIndex(i, j)] === SUNSCAR || kd[pointIndex(i + 1, j)] === SUNSCAR || kd[pointIndex(i, j + 1)] === SUNSCAR || kd[pointIndex(i + 1, j + 1)] === SUNSCAR;
+  };
 
   for (let f = 0; f < 6; f++) {
     const hs = terrain.heights[f];
@@ -168,7 +182,9 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         const pForest = Math.floor((Math.floor((forest * 34078) / FX) * clearing) / FX); // 0.52 per cell inside forest
         const groups = noiseAt(s, 38, 1.9, 8.8, 3.3);
         const pOpen = Math.floor(((240 + Math.floor((smoothFx(Math.round(0.26 * FX), Math.round(0.4 * FX), groups) * 5243) / FX)) * (FX - forest)) / FX);
-        const p = Math.max(pForest, pOpen);
+        let p = Math.max(pForest, pOpen);
+        const desert = desertCell(f, i, j);
+        if (desert) p = Math.floor((p * DESERT_TREES) / 256);
         if ((hB & 0xffff) >= p) continue;
 
         // Spacing: no trunk closer than the minimum to one already planted.
@@ -198,7 +214,14 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         pine += Math.floor((Math.min(slope2 * 3, cellU * cellU) * Math.floor(FX / 4)) / Math.max(1, cellU * cellU));
         pine -= lake ? Math.floor((FX * 2) / 5) : 0;
         pine += Math.floor((noiseAt(s, 30, 4.4, 0.6, 2.2) * 7) / 10);
-        const species = (hash3(f, i, j, seed + 77) & 0xffff) < pine ? PINE : BIRCH;
+        let species = (hash3(f, i, j, seed + 77) & 0xffff) < pine ? PINE : BIRCH;
+        // Step 81: in the desert, fan palms by water (lake shores, oases, low coasts); elsewhere ironthorn, with a
+        // third of them long dead (bleached snags).
+        if (desert) {
+          const wet = lake || hCm < 420;
+          const roll = hash3(i, f, j, seed + 911) & 1023;
+          species = wet ? (roll < 820 ? PALM : THORN) : roll < 60 ? PALM : roll < 700 ? THORN : SNAG;
+        }
 
         const t = face.length;
         face.push(f); ci.push(i); cj.push(j); cu.push(u); cv.push(v);
@@ -478,8 +501,8 @@ export function addOldGiant(t: TreeList, terrain: Terrain, seed: number): TreeLi
   const size = take(t.size, 1, (l) => new Uint8Array(l));
   const old = keep.indexOf(pick);
   size[old] = 255;
-  let pines = 0;
-  for (let q = 0; q < keep.length - t.wild; q++) if (species[q] === PINE) pines++;
+  const per = new Array<number>(SPECIES_COUNT).fill(0);
+  for (let q = 0; q < keep.length - t.wild; q++) per[species[q]]++;
   return {
     count: keep.length,
     face: take(t.face, 1, (l) => new Uint8Array(l)),
@@ -492,7 +515,7 @@ export function addOldGiant(t: TreeList, terrain: Terrain, seed: number): TreeLi
     size,
     pos: take(t.pos, 3, (l) => new Int32Array(l)),
     groundCm: take(t.groundCm, 1, (l) => new Int32Array(l)),
-    perSpecies: [pines, keep.length - t.wild - pines],
+    perSpecies: per,
     wild: t.wild,
     giant: take(t.giant, 1, (l) => new Uint8Array(l)),
     old,

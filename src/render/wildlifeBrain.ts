@@ -8,8 +8,8 @@
  * has red deer, rabbits, crows and butterflies. They graze, wander, fly, and run or fly off when people come near.
  */
 
-export type Species = 'deer' | 'rabbit' | 'crow' | 'butterfly';
-export const SPECIES: readonly Species[] = ['deer', 'rabbit', 'crow', 'butterfly'];
+export type Species = 'deer' | 'rabbit' | 'crow' | 'butterfly' | 'antelope' | 'hare' | 'vulture' | 'lizard';
+export const SPECIES: readonly Species[] = ['deer', 'rabbit', 'crow', 'butterfly', 'antelope', 'hare', 'vulture', 'lizard'];
 
 /** Behaviour states. */
 export const GRAZE = 0, WALK = 1, ALERT = 2, FLEE = 3, FLY = 4, LAND = 5, FLUTTER = 6, PASS = 7;
@@ -39,10 +39,16 @@ export const WILDLIFE_RULES: Readonly<Record<Species, SpeciesRule>> = {
   rabbit: { groups: 4, size: [1, 2], max: 10, alertM: 17, fleeM: 11, safeM: 30, walk: 1.2, run: 6.5, maxAltitude: 90 },
   crow: { groups: 2, size: [3, 7], max: 18, alertM: 18, fleeM: 15, safeM: 30, walk: 0.35, run: 7.5, maxAltitude: 170 },
   butterfly: { groups: 4, size: [2, 4], max: 20, alertM: 3, fleeM: 2.5, safeM: 5, walk: 1.3, run: 2.5, maxAltitude: 50, nearM: 34, dayOnly: true },
+  // Step 81, the Sunscar: long-horned antelope in small herds (wary, fast), desert hares, vultures circling high on
+  // the heat (never startled, never landing) and lizards basking on the warm ground (by day, close to the camera).
+  antelope: { groups: 1.5, size: [3, 6], max: 12, alertM: 48, fleeM: 32, safeM: 80, walk: 1.0, run: 10, maxAltitude: 170 },
+  hare: { groups: 3, size: [1, 2], max: 8, alertM: 20, fleeM: 13, safeM: 34, walk: 1.3, run: 8, maxAltitude: 90 },
+  vulture: { groups: 1, size: [2, 4], max: 8, alertM: 0, fleeM: 0, safeM: 0, walk: 0, run: 6.5, maxAltitude: 260 },
+  lizard: { groups: 5, size: [1, 1], max: 10, alertM: 6, fleeM: 3.5, safeM: 9, walk: 2.2, run: 4.5, maxAltitude: 45, nearM: 30, dayOnly: true },
 };
 
 /** Species per terrain type (planetSettings.ts TERRAINS order). The other terrains add theirs in their own steps. */
-export const WILDLIFE_BY_TERRAIN: readonly (readonly Species[])[] = [['deer', 'rabbit', 'crow', 'butterfly']];
+export const WILDLIFE_BY_TERRAIN: readonly (readonly Species[])[] = [['deer', 'rabbit', 'crow', 'butterfly'], ['antelope', 'hare', 'vulture', 'lizard']];
 
 /** At most this many animals at once (all species). */
 export const WILDLIFE_MAX = 64;
@@ -114,7 +120,7 @@ export class WildlifeBrain {
   private nextGroup = 1;
   private readonly lastFocus: [number, number, number] = [0, 0, 0];
   private hadFocus = false;
-  private readonly spawnWait: Record<Species, number> = { deer: 0, rabbit: 0, crow: 0, butterfly: 0 };
+  private readonly spawnWait: Record<Species, number> = { deer: 0, rabbit: 0, crow: 0, butterfly: 0, antelope: 0, hare: 0, vulture: 0, lizard: 0 };
   private passWait = 8;
   private readonly tmp: [number, number, number] = [0, 0, 0];
   private readonly tmp2: [number, number, number] = [0, 0, 0];
@@ -149,8 +155,8 @@ export class WildlifeBrain {
     const g = this.nextGroup++;
     let c = 0;
     for (let i = 0; i < n * 6 && c < n; i++) {
-      const p = this.around(at, i === 0 ? 0 : 1.5 + this.rand() * (sp === 'deer' ? 7 : 4), this.tmp2);
-      if (sp !== 'butterfly' && !this.env.open(p[0], p[1], p[2])) continue;
+      const p = this.around(at, i === 0 ? 0 : 1.5 + this.rand() * (sp === 'deer' || sp === 'antelope' ? 7 : sp === 'vulture' ? 14 : 4), this.tmp2);
+      if (sp !== 'butterfly' && sp !== 'vulture' && !this.env.open(p[0], p[1], p[2])) continue;
       if (this.add(sp, g, p, state, at)) c++;
     }
     return c;
@@ -162,7 +168,7 @@ export class WildlifeBrain {
     for (const a of this.animals) if (this.dist(a.p, at) < m) this.scare(a, at, run);
   }
 
-  /** Lowest graphics: fewer deer (each is a full skinned body). */
+  /** Lowest graphics: fewer deer and antelope (each is a full skinned body). */
   lite = false;
   /** Tools: hold every animal still (for close-up shots). */
   frozen = false;
@@ -195,7 +201,7 @@ export class WildlifeBrain {
         if (fr.altitude > r.maxAltitude || (r.dayOnly && fr.night)) continue;
         // (The area round a high camera is bigger: more groups, up to the species' cap.)
         const area = Math.min(2.2, Math.max(0.6, (fr.radiusM / 80) ** 2));
-        const want = Math.min(this.lite && sp === 'deer' ? 6 : r.max, Math.round(r.groups * area * ((r.size[0] + r.size[1]) / 2)));
+        const want = Math.min(this.lite && (sp === 'deer' || sp === 'antelope') ? 6 : r.max, Math.round(r.groups * area * ((r.size[0] + r.size[1]) / 2)));
         if (jump) this.spawnWait[sp] = 0;
         let tries = jump ? 8 : 1;
         while (tries-- > 0 && this.count(sp) < want && this.animals.length < WILDLIFE_MAX) {
@@ -225,7 +231,7 @@ export class WildlifeBrain {
       const d = jump || r.nearM ? far * Math.sqrt(this.rand()) : far * (0.7 + 0.3 * this.rand());
       const p = this.around(fr.focus, d, this.tmp);
       if (!(WILDLIFE_BY_TERRAIN[this.env.kind(p[0], p[1], p[2])] ?? WILDLIFE_BY_TERRAIN[0]).includes(sp)) continue;
-      if (!this.env.open(p[0], p[1], p[2])) continue;
+      if (sp !== 'vulture' && !this.env.open(p[0], p[1], p[2])) continue;
       if (this.nearestPerson(p, fr) < r.alertM * 1.3) continue;
       if (!jump && !r.nearM && this.env.seen?.(p[0], p[1], p[2])) continue;
       const n = r.size[0] + Math.floor(this.rand() * (r.size[1] - r.size[0] + 1));
@@ -261,19 +267,19 @@ export class WildlifeBrain {
       group,
       p: [p[0], p[1], p[2]],
       h: [0, 0, 0],
-      state: state >= 0 ? state : sp === 'butterfly' ? FLUTTER : GRAZE,
+      state: state >= 0 ? state : sp === 'butterfly' ? FLUTTER : sp === 'vulture' ? FLY : GRAZE,
       t: 1 + this.rand() * 4,
       scan: this.rand() * 0.3,
       speed: 0,
       goal: 0,
       gait: this.rand() * 10,
-      head: sp === 'deer' || sp === 'rabbit' ? 0.6 + 0.4 * this.rand() : 0,
-      alt: sp === 'butterfly' ? 0.5 + this.rand() : 0,
+      head: sp === 'deer' || sp === 'rabbit' || sp === 'antelope' || sp === 'hare' ? 0.6 + 0.4 * this.rand() : 0,
+      alt: sp === 'butterfly' ? 0.5 + this.rand() : sp === 'vulture' ? 22 + this.rand() * 16 : 0,
       altGoal: 0,
       circle: 0,
       turn: 0,
       stag: sp === 'deer' && this.rand() < 0.3,
-      scale: sp === 'deer' ? 0.92 + 0.16 * this.rand() : sp === 'crow' ? 0.9 + 0.2 * this.rand() : 0.85 + 0.3 * this.rand(),
+      scale: sp === 'deer' || sp === 'antelope' || sp === 'vulture' ? 0.92 + 0.16 * this.rand() : sp === 'crow' ? 0.9 + 0.2 * this.rand() : 0.85 + 0.3 * this.rand(),
       tint: this.rand(),
       from: [p[0], p[1], p[2]],
       home: [home[0], home[1], home[2]],
@@ -281,6 +287,11 @@ export class WildlifeBrain {
       pitch: 0,
     };
     a.altGoal = a.alt;
+    if (sp === 'vulture') {
+      // Riding the heat: a wide slow circle, each bird its own size of ring.
+      a.circle = (group % 2 ? 1 : -1) * (0.16 + 0.1 * this.rand());
+      a.speed = a.goal = WILDLIFE_RULES.vulture.run * (0.85 + 0.3 * this.rand());
+    }
     // A random heading.
     this.tangent(a.p, a.h);
     this.rotate(a.h, a.p, this.rand() * Math.PI * 2);
@@ -295,7 +306,7 @@ export class WildlifeBrain {
     a.grow = Math.min(1, a.grow + dt * 2);
     a.t -= dt;
     // Looking round for people (staggered: about five times a second).
-    if ((a.scan -= dt) <= 0 && a.state !== PASS) {
+    if ((a.scan -= dt) <= 0 && a.state !== PASS && a.sp !== 'vulture') {
       a.scan = 0.2;
       const d = this.nearestPerson(a.p, fr, this.tmp2);
       if (d < r.fleeM && a.state !== FLEE && a.state !== FLY) this.scare(a, this.tmp2, true);
@@ -311,7 +322,15 @@ export class WildlifeBrain {
     switch (a.sp) {
       case 'deer':
       case 'rabbit':
+      case 'antelope':
+      case 'hare':
         this.walker(a, r, dt);
+        break;
+      case 'lizard':
+        this.lizard(a, r, dt);
+        break;
+      case 'vulture':
+        this.vulture(a, dt);
         break;
       case 'crow':
         this.crow(a, r, dt, fr);
@@ -322,9 +341,9 @@ export class WildlifeBrain {
     }
     // Ease speed and height; walk the gait on.
     a.speed += (a.goal - a.speed) * Math.min(1, dt * (a.goal > a.speed ? 3 : 2));
-    a.alt += (a.altGoal - a.alt) * Math.min(1, dt * (a.sp === 'crow' ? 1.2 : 2));
-    const stride = a.sp === 'deer' ? (a.speed > 3 ? 3.4 : 1.5) : a.sp === 'rabbit' ? (a.speed > 2 ? 1.1 : 0.45) : 1;
-    if (a.sp === 'deer' || a.sp === 'rabbit') a.gait += (a.speed / stride) * dt;
+    a.alt += (a.altGoal - a.alt) * Math.min(1, dt * (a.sp === 'crow' ? 1.2 : a.sp === 'vulture' ? 0.3 : 2));
+    const stride = a.sp === 'deer' ? (a.speed > 3 ? 3.4 : 1.5) : a.sp === 'antelope' ? (a.speed > 3 ? 3.8 : 1.6) : a.sp === 'rabbit' ? (a.speed > 2 ? 1.1 : 0.45) : a.sp === 'hare' ? (a.speed > 2 ? 1.5 : 0.55) : a.sp === 'lizard' ? 0.16 : 1;
+    if (a.sp !== 'crow' && a.sp !== 'butterfly' && a.sp !== 'vulture') a.gait += (a.speed / stride) * dt;
     if (a.speed > 0.01) this.step(a, a.speed * dt);
   }
 
@@ -332,7 +351,7 @@ export class WildlifeBrain {
   private scare(a: Animal, q: readonly number[], run: boolean): void {
     for (const b of this.animals) {
       if (b.group !== a.group) continue;
-      if (b.state === FLEE || b.state === FLY || b.state === PASS) continue;
+      if (b.state === FLEE || b.state === FLY || b.state === PASS || b.sp === 'vulture') continue;
       b.from[0] = q[0];
       b.from[1] = q[1];
       b.from[2] = q[2];
@@ -362,7 +381,7 @@ export class WildlifeBrain {
 
   /** Deer and rabbits: graze, take a few steps, look up, run. */
   private walker(a: Animal, r: SpeciesRule, dt: number): void {
-    const deer = a.sp === 'deer';
+    const deer = a.sp === 'deer' || a.sp === 'antelope';
     switch (a.state) {
       case GRAZE:
         a.head += (1 - a.head) * Math.min(1, dt * 1.5);
@@ -474,6 +493,64 @@ export class WildlifeBrain {
       a.altGoal = 2.2;
       if (a.t <= 0) a.state = FLUTTER;
     } else this.rotate(a.h, a.p, a.circle * dt);
+  }
+
+  /** Lizards: bask still (a push-up now and then), dart a short way, freeze when a person comes near, then bolt. */
+  private lizard(a: Animal, r: SpeciesRule, dt: number): void {
+    switch (a.state) {
+      case GRAZE:
+        a.goal = 0;
+        // Push-ups: the head bobs (head 0 .. 1).
+        a.head = a.t < 0.6 ? Math.abs(Math.sin(a.t * 10)) : 0;
+        if (a.t <= 0) {
+          a.state = WALK;
+          a.t = 0.25 + this.rand() * 0.45;
+          a.goal = r.walk * (0.7 + 0.6 * this.rand());
+          a.speed = a.goal;
+          this.rotate(a.h, a.p, (this.rand() - 0.5) * 3);
+        }
+        break;
+      case WALK:
+        this.avoid(a);
+        if (a.t <= 0) {
+          a.state = GRAZE;
+          a.t = 1.5 + this.rand() * 5;
+          a.goal = a.speed = 0;
+        }
+        break;
+      case ALERT:
+        a.goal = a.speed = 0;
+        a.head = 0;
+        if (a.t <= 0) {
+          a.state = GRAZE;
+          a.t = 1 + this.rand() * 3;
+        }
+        break;
+      case FLEE:
+        this.turnTo(a, a.from, dt * 6, true);
+        this.avoid(a);
+        a.speed = Math.max(a.speed, r.run * 0.8);
+        if (a.t <= 0) {
+          a.state = ALERT;
+          a.t = 1 + this.rand() * 2;
+        }
+        break;
+    }
+  }
+
+  /** Vultures: circle high and slow on the heat over their spot, drifting back if they wander off it. */
+  private vulture(a: Animal, dt: number): void {
+    a.state = FLY;
+    let turn = a.circle;
+    if (this.dist(a.p, a.home) > 45) {
+      turn = this.turnTo(a, a.home, dt * 0.5, false) / Math.max(dt, 1e-3);
+    } else this.rotate(a.h, a.p, a.circle * dt);
+    a.turn = turn;
+    // Slowly up and down a few metres as the air lifts them.
+    if (a.t <= 0) {
+      a.t = 6 + this.rand() * 8;
+      a.altGoal = 22 + this.rand() * 18;
+    }
   }
 
   // ------------------------------------------------------------------ helpers

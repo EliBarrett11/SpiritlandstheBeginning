@@ -15,6 +15,7 @@ import { DayClock } from './dayClock';
 import { Vision, VISION, type Eye } from './vision';
 import { CIRCLE, DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, TOWER } from './buildings';
 import { ALIVE, CALLER, ROLE_KIN, ROLE_WANDERER } from './units';
+import { DESERT_RULES } from './desert';
 import { pointIndex } from './cube';
 import { LAND } from './spells';
 import { Torches } from './torches';
@@ -192,7 +193,9 @@ export class World {
           continue;
         }
       }
-      const sight = u.type === CALLER ? VISION.callerM : u.role > ROLE_KIN ? VISION.warriorM : VISION.kinM;
+      let sight: number = u.type === CALLER ? VISION.callerM : u.role > ROLE_KIN ? VISION.warriorM : VISION.kinM;
+      // Step 81: open desert: people standing on it see further.
+      if (this.units.dry[u.point]) sight = Math.trunc((sight * DESERT_RULES.sightPct) / 100);
       // Spell book batch 6: under another tribe's Swallowed Sun it sees half as far.
       out.push({ point: u.point, p: u.p, tribe: u.tribe, sightM: this.units.spells.darkFor(u.village) ? Math.trunc((sight * LAND.sun.sightPct) / 100) : sight });
     }

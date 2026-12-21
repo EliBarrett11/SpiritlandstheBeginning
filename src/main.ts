@@ -29,7 +29,7 @@ import { CombatOverlay } from './ui/combatOverlay';
 import { MapMarkers } from './ui/mapMarkers';
 import { AlertFeed } from './ui/alerts';
 import { CampfireFx } from './render/campfireFx';
-import { fogU, outlineU, PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
+import { fogU, heatU, outlineU, PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { MOUNTAIN_LOOK, lookNum } from './render/spellLooks';
 import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
 import { dayPart, frameMoon, frameSun, localHour, matchHour, matchSkyFrame, moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type SkyFrame, type V3 } from './render/timeOfDay';
@@ -87,7 +87,7 @@ import type { Species } from './render/wildlifeBrain';
 import { InlandWaterMap, setInlandWater } from './render/lakeGround';
 import { spellGlyph } from './ui/spellBar';
 import { SPELLS as HEAD_SPELLS } from './sim/spells';
-import { HeightField, R, cubeToDir } from './render/terrainMath';
+import { HeightField, R, cubeToDir, dirToFace } from './render/terrainMath';
 import { MAT, forestMask, materialWeights, numOps, villageMask, buildingSites, earthMask } from './render/groundRules';
 import { GRID_N } from './sim/planetConstants';
 import { TerrainView } from './render/terrain';
@@ -242,6 +242,7 @@ async function boot(): Promise<void> {
   const starM = new THREE.Matrix4();
   let exposure = 1;
   const upV = new THREE.Vector3();
+  const heatFace = { face: 0, s: 0, t: 0 };
   // Software rendering (cloud tools only): cheaper texture filtering and faster chunk uploads, so screenshots finish.
   const software = /swiftshader|llvmpipe/i.test(`${gpuInfo.vendor} ${gpuInfo.architecture} ${gpuInfo.description}`);
   const textures = await loadTerrainTextures(renderer, software, 'terrain', kindMap?.hasDesert ? ['desert'] : []);
@@ -253,7 +254,7 @@ async function boot(): Promise<void> {
   // Trees (step 5a): the rules' tree list, drawn as meshes near the camera and impostors further out.
   budget.register('Trees', 0.4);
   const tTrees = performance.now();
-  const trees = await TreeView.create(renderer, world.trees, (x, y, z) => heightField.groundDir(x, y, z), software);
+  const trees = await TreeView.create(renderer, world.trees, (x, y, z) => heightField.groundDir(x, y, z), software, !!kindMap?.hasDesert);
   scene.add(trees.group);
   setCanopyHeight((x, y, z) => trees.canopyHeight(x, y, z));
   console.info('[trees]', world.trees.count, 'trees', trees.counts, `${(performance.now() - tTrees).toFixed(0)} ms (shapes, atlas)`);
@@ -2068,6 +2069,16 @@ async function boot(): Promise<void> {
     },
     /** Places for screenshots: highest peak and a cliff coast near village 0 (directions). */
     landmarks: () => findLandmarks(world, heightField),
+    /** Step 81: up to n planted trees of a species (unit directions), for close-up shots. */
+    treeDirs: (sp: number, n = 8) => {
+      const t = world.trees, out: number[][] = [];
+      for (let k = 0; k < t.count - t.wild && out.length < n; k++) {
+        if (t.species[k] !== sp) continue;
+        const x = t.pos[k * 3], y = t.pos[k * 3 + 1], z = t.pos[k * 3 + 2], l = Math.hypot(x, y, z);
+        out.push([x / l, y / l, z / l]);
+      }
+      return out;
+    },
     /** Step 79: where the desert's mesas, dry stream beds (their middle) and oases are (unit directions). */
     desertInfo: () => {
       const d = world.terrain.desert;
@@ -2515,6 +2526,14 @@ async function boot(): Promise<void> {
       wildView.enabled = wildOn && !unitViewer;
       wildView.brain.lite = !!gfx.simple;
       wildView.update(dts, cam.camera, cam.rig.focus, cam.rig.altitude, cam.rig.screenGroundSpan(), sunV);
+      // Step 81: heat haze over the far land when the camera looks at desert by day, fading out as it climbs.
+      if (kindMap?.hasDesert) {
+        const f = cam.rig.focus;
+        const q = dirToFace(f.x, f.y, f.z, heatFace);
+        const day = Math.min(1, Math.max(0, (sunV.dot(upV.copy(f).normalize()) - 0.15) / 0.3));
+        const low = Math.min(1, Math.max(0, (140 - cam.rig.altitude) / 80));
+        heatU.strength.value = kindMap.desertAt(q.face, q.s, q.t) * day * low;
+      }
     });
     budget.measure('Waterfalls', () => waterfallView.update(now / 1000, cam.camera));
     budget.measure('Orders', () => {

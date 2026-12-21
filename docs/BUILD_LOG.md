@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 81: Sunscar life (terrain types P4, 2026-12-21)
+
+Elliott (14:33): "add all the other planned new terrains one at a time". This is the desert's life, after its land (step 79).
+
+**Built.**
+- Trees (rules, `src/sim/trees.ts`): three desert species on Sunscar cells: **fan palm** (`PALM` 2: by oases, lakes and low wet ground), **ironthorn** (`THORN` 3: flat-topped thorn tree), **bleached snag** (`SNAG` 4: dead, still gives wood). Desert cells are thinner (about 1/5 of a Greenwood planet's wood on Dune World: 349 trees on seed 1 vs 1,447 on Classic). Wildwood planted in desert grows palms or ironthorns. Classic and Greenwood planets are unchanged (same trees, same checksums).
+- Desert twists (rules, `src/sim/desert.ts` `DESERT_RULES`, `src/sim/units.ts`, `src/sim/world.ts`): on Sunscar ground walking is 85 % speed, sight is 120 %; Kin within 9 cells of an oasis chop and build 10 % faster. `units.dry` (0 none / 1 desert / 2 oasis) per point.
+- Tree look (`src/render/treeShapes.ts`, `src/render/trees.ts`): code-built palm (leaning trunk, fan of 22-27 T10 fronds, dead skirt), ironthorn (short trunk, 2-4 crooked leaders, level branches, flat olive sprays), snag (shorter, gnarled, bare, silver-grey). Desert art set `trees-desert.json` (`npm run textures` runs `tools/treeTextures.mjs desert`): palm + thorn barks, fronds and thorn sprays (thorn leaves graded to a dusty olive). Loaded and appended only on planets with desert; impostor atlas grows to 5 species there.
+- Plants (`src/render/groundcover.ts`, `tools/plantTextures.mjs`): T10 desert plants sheet as plant layers 8-11: dry tussocks in loose drifts, thorn shrubs, the odd pillar succulent on flat ground, a few tumbleweeds (still, not rolling). Keep their own colour at distance (no fade to meadow green).
+- Wildlife (`src/render/wildlifeBrain.ts`, `src/render/wildlife.ts`, look only): Sunscar has **long-horned antelope** (on the deer's skinned bones: sand coat, white belly and legs, dark flank stripe, black-and-white face mask, long straight horns; wary, run at 40 m), **desert hares** (long ears with black tips), **vultures** (2.2 m wings, always circling high on the heat, never startled), **lizards** (bask with push-ups, dart, bolt from people; day only, near the camera). Antelope body built only when one first appears.
+- Heat haze (`src/render/post.ts` `heatU`, set in `src/main.ts`): by day, looking at desert from low down, the land beyond ~45 m wobbles slightly (one extra depth read in the post pass).
+
+**Tests.** `test/desert79.test.ts` step 81 blocks (desert tree counts and species, dry flags, desert wildlife only on desert, vultures stay up and unafraid, lizards bolt); `test/treeShapes.test.ts` desert shapes (5 species x 12 variants in order, fronds/crown/bare snag, cost within the pines'). Full `npm test`: 645 of 646 passed (111 files); the one miss was the measured vision14c check while screenshots loaded the CPU, and it passes run alone (5/5). The tick timing tests passed this time.
+
+**Perf.** Not measured (no GPU here). Desert tree near meshes stay within the pines' size (tested). Please check F3 on Dune World: `Trees`, `Grass`, `Wildlife`, post.
+
+**Shots** (cloud software renderer, colours and light are off; the sun blows out to near white here): `/mnt/project-files/shots/sunscar-p4/`.
+
+**Notes for Elliott.** Tumbleweeds stand still for now (rolling ones would be a small follow-up). Heat haze can't be seen in a still; look for it on a dune at midday.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|---|
+| Step 81 | 20 | 90 | 15 | 60 | 35 | 220 |
+
+Wasted time: two shot runs lost (a stale preview server on port 4173; the follow camera picked the wrong animal), and a long hunt for "pale bark" that turned out to be the cloud renderer's over-bright sun.
+
+---
+
 ## Step 80: wild men in matches (2026-12-21)
 
 Elliott approved the plan on 2026-12-21 ("Sounds great go ahead!"): neutral grey wild men (Wanderers) in every normal match, in small nomad bands from the start, called into a tribe only by Call of Kin, drifting towards whoever has fewest people.

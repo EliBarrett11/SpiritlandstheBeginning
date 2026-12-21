@@ -12,13 +12,22 @@ import sharp from 'sharp';
 import { blur, compress, flattenTone, makeImage, makeSeamless, mipChain, normalMap, normalise, toLinear, toSrgb } from './texlib.mjs';
 import { cardMips, cardNormal, coverage, encodeNormals, pack, resampleRect, toPngBuf } from './cardlib.mjs';
 
-const RAW = 'art/raw/t2';
+// `node tools/treeTextures.mjs desert` (step 81, Sunscar): the desert trees' extra layers (fan palm and ironthorn barks,
+// palm fronds and thorn sprays) from art/raw/t10, as desert-bark-*/desert-foliage-* and trees-desert.json. The game
+// appends them after the pine and birch layers only on a planet with desert.
+const DESERT = process.argv[2] === 'desert';
+const RAW = DESERT ? 'art/raw/t10' : 'art/raw/t2';
+const PFX = DESERT ? 't10' : 't2';
 const OUT = 'public/textures';
-const SHEET = process.env.SHEET_DIR || 'docs/shots/step-05a';
+const SHEET = DESERT ? 'docs/art' : process.env.SHEET_DIR || 'docs/shots/step-05a';
 const BARK = 1024;
 const CARD = 512;
 
-const BARKS = [
+const BARKS = DESERT ? [
+  // The T10 barks have no height maps: their height comes from the colour's brightness (lumHeight).
+  { name: 'palm', tile: 0.8, relief: 0.03, rough: (h) => 0.8 + 0.15 * (1 - h), lumHeight: true },
+  { name: 'thorn', tile: 0.7, relief: 0.03, rough: (h) => 0.82 + 0.14 * (1 - h), lumHeight: true },
+] : [
   // tile: metres of trunk circumference / length per texture repeat; relief: metres the height map spans.
   { name: 'pine', tile: 0.9, relief: 0.035, rough: (h) => 0.82 + 0.14 * (1 - h) },
   { name: 'birch', tile: 0.7, relief: 0.008, rough: (h) => 0.62 + 0.2 * (1 - h) },
@@ -50,12 +59,12 @@ const sheetRows = [];
 const barkColour = [], barkNormal = [], barkSurface = [];
 for (const [li, b] of BARKS.entries()) {
   const t0 = Date.now();
-  const colour = await loadRaw(`${RAW}/t2_${b.name}bark.png`, BARK);
-  const hRgb = await loadRaw(`${RAW}/t2_${b.name}bark_height.png`, BARK);
+  const colour = await loadRaw(`${RAW}/${PFX}_${b.name}bark.png`, BARK);
+  const hRgb = b.lumHeight ? colour : await loadRaw(`${RAW}/${PFX}_${b.name}bark_height.png`, BARK);
   const work = makeImage(BARK, BARK, 4);
   for (let i = 0; i < BARK * BARK; i++) {
     for (let k = 0; k < 3; k++) work.d[i * 4 + k] = colour.d[i * 3 + k];
-    work.d[i * 4 + 3] = hRgb.d[i * 3];
+    work.d[i * 4 + 3] = b.lumHeight ? 0.2126 * hRgb.d[i * 3] + 0.7152 * hRgb.d[i * 3 + 1] + 0.0722 * hRgb.d[i * 3 + 2] : hRgb.d[i * 3];
   }
   const hOnly = makeImage(BARK, BARK, 1);
   for (let i = 0; i < BARK * BARK; i++) hOnly.d[i] = work.d[i * 4 + 3];
@@ -174,11 +183,21 @@ function bounds(img, rx, ry, rw, rh, margin = 6) {
 
 const foliageColour = [], foliageNormal = [];
 const cardSheet = [];
-for (const [si, species] of ['pine', 'birch'].entries()) {
+const FOLIAGE = DESERT ? [['palm', 't10_palmfronds'], ['thorn', 't10_thornleaves']] : [['pine', 't2_pinefoliage'], ['birch', 't2_birchfoliage']];
+for (const [si, [species, file]] of FOLIAGE.entries()) {
   const t0 = Date.now();
-  const raw = await loadRaw(`${RAW}/t2_${species}foliage.png`);
+  const raw = await loadRaw(`${RAW}/${file}.png`);
   const keyed = keyMagenta(raw);
   if (species === 'pine') for (const spot of HATCH) soften(keyed, spot);
+  // Step 81: the ironthorn's leaflets read cream from a distance (grey-pink mixed); grade them toward a dusty olive.
+  if (species === 'thorn')
+    for (let i = 0; i < keyed.w * keyed.h; i++) {
+      const o = i * 4, r = keyed.d[o], g = keyed.d[o + 1], b = keyed.d[o + 2];
+      const l = 0.3 * r + 0.55 * g + 0.15 * b;
+      keyed.d[o] = Math.min(1, (l + (r - l) * 1.25) * 0.78);
+      keyed.d[o + 1] = Math.min(1, (l + (g - l) * 1.6) * 0.88);
+      keyed.d[o + 2] = Math.min(1, (l + (b - l) * 1.4) * 0.62);
+    }
   const hw = raw.w >> 1, hh = raw.h >> 1;
   for (let q = 0; q < 4; q++) {
     const qx = (q % 2) * hw, qy = (q >> 1) * hh;
@@ -220,12 +239,13 @@ for (const [si, species] of ['pine', 'birch'].entries()) {
 
 // ------------------------------------------------------------------ write
 mkdirSync(OUT, { recursive: true });
+const FP = DESERT ? 'desert-' : '';
 const files = {
-  barkColour: ['bark-colour.bc1', barkColour, BARK, 8, 'bc1'],
-  barkNormal: ['bark-normal.bc5', barkNormal, BARK, 16, 'bc5'],
-  barkSurface: ['bark-surface.bc5', barkSurface, BARK, 16, 'bc5'],
-  foliageColour: ['foliage-colour.bc3', foliageColour, CARD, 16, 'bc3'],
-  foliageNormal: ['foliage-normal.bc5', foliageNormal, CARD, 16, 'bc5'],
+  barkColour: [`${FP}bark-colour.bc1`, barkColour, BARK, 8, 'bc1'],
+  barkNormal: [`${FP}bark-normal.bc5`, barkNormal, BARK, 16, 'bc5'],
+  barkSurface: [`${FP}bark-surface.bc5`, barkSurface, BARK, 16, 'bc5'],
+  foliageColour: [`${FP}foliage-colour.bc3`, foliageColour, CARD, 16, 'bc3'],
+  foliageNormal: [`${FP}foliage-normal.bc5`, foliageNormal, CARD, 16, 'bc5'],
 };
 for (const [key, [file, mips, size, bb, format]] of Object.entries(files)) {
   const { data, levels } = pack(mips, size, bb);
@@ -233,8 +253,8 @@ for (const [key, [file, mips, size, bb, format]] of Object.entries(files)) {
   manifest.files[key] = { file, format, size, layers: mips.length, bytes: data.length, levels };
   console.log(`Saved ${OUT}/${file} (${(data.length / 1048576).toFixed(2)} MB)`);
 }
-writeFileSync(`${OUT}/trees.json`, JSON.stringify(manifest, null, 1));
-console.log(`Saved ${OUT}/trees.json`);
+writeFileSync(`${OUT}/${DESERT ? 'trees-desert' : 'trees'}.json`, JSON.stringify(manifest, null, 1));
+console.log(`Saved ${OUT}/${DESERT ? 'trees-desert' : 'trees'}.json`);
 
 // ------------------------------------------------------------------ sheet
 // Rows 1-2: bark [colour tiled 2x2][height][normal]. Rows 3-4: the 8 cards on grey (attach point marked red),
@@ -285,5 +305,5 @@ const H = top0 + 2 * (cw + 8);
 await sharp({ create: { width: Math.max(W, 8 + 4 * (cw + 8)), height: H, channels: 3, background: '#1d1611' } })
   .composite(composites)
   .png()
-  .toFile(`${SHEET}/textures-sheet.png`);
-console.log(`Saved ${SHEET}/textures-sheet.png (bark rows: colour 2x2, height, normal; cards with twig base in red and a 32 px mip)`);
+  .toFile(`${SHEET}/${DESERT ? 't10-trees-sheet' : 'textures-sheet'}.png`);
+console.log(`Saved ${SHEET}/${DESERT ? "t10-trees-sheet" : "textures-sheet"}.png (bark rows: colour 2x2, height, normal; cards with twig base in red and a 32 px mip)`);

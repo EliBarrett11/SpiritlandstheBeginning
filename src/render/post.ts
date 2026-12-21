@@ -63,6 +63,12 @@ export function gradeAt(mu: number): GradeRow {
  * Step 8: heat shimmer over the nearest campfire (close zoom only): screen position of the air above the flames
  * (uv), its radius (uv, vertical) and strength. A wobble of the picture there, nothing else.
  */
+/**
+ * Step 81: desert heat haze: on Sunscar ground by day the far land wobbles a little (beyond ~45 m, not the sky).
+ * main.ts sets the strength (0 elsewhere, at night and from high up).
+ */
+export const heatU = { strength: uniform(0) };
+
 export const shimmerU = {
   at: uniform(new THREE.Vector2(0.5, 0.5)),
   radius: uniform(0.05),
@@ -189,7 +195,12 @@ export class PostChain {
     const m = smoothstep(shimmerU.radius, shimmerU.radius.mul(0.3), length(d)).mul(shimmerU.strength);
     const t = time.mul(6.0);
     const off = vec2(sin(screenUV.y.mul(160).sub(t.mul(1.7))).mul(0.6).add(sin(screenUV.y.mul(95).add(screenUV.x.mul(60)).sub(t))), sin(screenUV.x.mul(120).sub(t.mul(1.3)))).mul(m).mul(0.0012);
-    let color: N = raw.sample(screenUV.add(off));
+    // Step 81: desert heat haze over the far land.
+    const hdz = this.depthNode.sample(screenUV).r;
+    const hd = length(getViewPosition(screenUV, hdz, fogU.projInv));
+    const hm = smoothstep(45, 120, hd).mul(float(1).sub(smoothstep(0.99995, 1.0, hdz))).mul(heatU.strength);
+    const hoff = vec2(sin(screenUV.y.mul(420).sub(t.mul(0.37))).add(sin(screenUV.y.mul(250).add(screenUV.x.mul(70)).sub(t.mul(0.23)))), sin(screenUV.x.mul(300).sub(t.mul(0.3))).mul(0.4)).mul(hm).mul(0.0007);
+    let color: N = raw.sample(screenUV.add(off).add(hoff));
     let bloomK: N = float(1);
     if (this.fogCube) {
       const dz = this.depthNode.sample(screenUV).r;
@@ -223,10 +234,9 @@ export class PostChain {
   render(): void {
     this.preCamera.copy(this.mainCamera, false);
     this.preCamera.layers.set(0);
-    if (this.fogCube) {
-      fogU.projInv.value.copy(this.mainCamera.projectionMatrixInverse);
-      fogU.camWorld.value.copy(this.mainCamera.matrixWorld);
-    }
+    // (The inverse projection is also the heat haze's, so it is kept up to date with or without fog.)
+    fogU.projInv.value.copy(this.mainCamera.projectionMatrixInverse);
+    if (this.fogCube) fogU.camWorld.value.copy(this.mainCamera.matrixWorld);
     this.pipeline.render();
   }
 }

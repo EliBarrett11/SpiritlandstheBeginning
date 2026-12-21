@@ -168,6 +168,90 @@
     0.37114,
     0.22482
    ]
+  },
+  {
+   "name": "desert-grass",
+   "layer": 8,
+   "aspect": 1.0147,
+   "base": [
+    0.4949,
+    0
+   ],
+   "sourcePx": [
+    16,
+    28,
+    552,
+    544
+   ],
+   "coverage": 0.2883,
+   "avgLinear": [
+    0.71071,
+    0.37866,
+    0.18873
+   ]
+  },
+  {
+   "name": "thorn-shrub",
+   "layer": 9,
+   "aspect": 1.1925,
+   "base": [
+    0.478,
+    0
+   ],
+   "sourcePx": [
+    587,
+    63,
+    607,
+    509
+   ],
+   "coverage": 0.4743,
+   "avgLinear": [
+    0.29134,
+    0.22721,
+    0.12606
+   ]
+  },
+  {
+   "name": "pillar",
+   "layer": 10,
+   "aspect": 0.2408,
+   "base": [
+    0.4997,
+    0
+   ],
+   "sourcePx": [
+    209,
+    599,
+    163,
+    677
+   ],
+   "coverage": 0.6766,
+   "avgLinear": [
+    0.25278,
+    0.23878,
+    0.13634
+   ]
+  },
+  {
+   "name": "tumbleweed",
+   "layer": 11,
+   "aspect": 1.1946,
+   "base": [
+    0.4753,
+    0
+   ],
+   "sourcePx": [
+    600,
+    797,
+    571,
+    478
+   ],
+   "coverage": 0.4387,
+   "avgLinear": [
+    0.59532,
+    0.30792,
+    0.18402
+   ]
   }
  ],
  "files": {
@@ -175,8 +259,8 @@
    "file": "plants-colour.bc3",
    "format": "bc3",
    "size": 512,
-   "layers": 8,
-   "bytes": 2796416,
+   "layers": 12,
+   "bytes": 4194624,
    "levels": [
     {
      "size": 512,
@@ -185,47 +269,47 @@
     },
     {
      "size": 256,
-     "offset": 2097152,
+     "offset": 3145728,
      "bytesPerLayer": 65536
     },
     {
      "size": 128,
-     "offset": 2621440,
+     "offset": 3932160,
      "bytesPerLayer": 16384
     },
     {
      "size": 64,
-     "offset": 2752512,
+     "offset": 4128768,
      "bytesPerLayer": 4096
     },
     {
      "size": 32,
-     "offset": 2785280,
+     "offset": 4177920,
      "bytesPerLayer": 1024
     },
     {
      "size": 16,
-     "offset": 2793472,
+     "offset": 4190208,
      "bytesPerLayer": 256
     },
     {
      "size": 8,
-     "offset": 2795520,
+     "offset": 4193280,
      "bytesPerLayer": 64
     },
     {
      "size": 4,
-     "offset": 2796032,
+     "offset": 4194048,
      "bytesPerLayer": 16
     },
     {
      "size": 2,
-     "offset": 2796160,
+     "offset": 4194240,
      "bytesPerLayer": 16
     },
     {
      "size": 1,
-     "offset": 2796288,
+     "offset": 4194432,
      "bytesPerLayer": 16
     }
    ]
@@ -234,8 +318,8 @@
    "file": "plants-normal.bc5",
    "format": "bc5",
    "size": 512,
-   "layers": 8,
-   "bytes": 2796416,
+   "layers": 12,
+   "bytes": 4194624,
    "levels": [
     {
      "size": 512,
@@ -244,47 +328,47 @@
     },
     {
      "size": 256,
-     "offset": 2097152,
+     "offset": 3145728,
      "bytesPerLayer": 65536
     },
     {
      "size": 128,
-     "offset": 2621440,
+     "offset": 3932160,
      "bytesPerLayer": 16384
     },
     {
      "size": 64,
-     "offset": 2752512,
+     "offset": 4128768,
      "bytesPerLayer": 4096
     },
     {
      "size": 32,
-     "offset": 2785280,
+     "offset": 4177920,
      "bytesPerLayer": 1024
     },
     {
      "size": 16,
-     "offset": 2793472,
+     "offset": 4190208,
      "bytesPerLayer": 256
     },
     {
      "size": 8,
-     "offset": 2795520,
+     "offset": 4193280,
      "bytesPerLayer": 64
     },
     {
      "size": 4,
-     "offset": 2796032,
+     "offset": 4194048,
      "bytesPerLayer": 16
     },
     {
      "size": 2,
-     "offset": 2796160,
+     "offset": 4194240,
      "bytesPerLayer": 16
     },
     {
      "size": 1,
-     "offset": 2796288,
+     "offset": 4194432,
      "bytesPerLayer": 16
     }
    ]

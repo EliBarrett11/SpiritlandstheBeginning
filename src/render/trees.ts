@@ -6,7 +6,7 @@ import {
   vec2, vec3, vec4, atan, asin, int, mod, min, output,
 } from 'three/tsl';
 import type { TreeList } from '../sim/trees';
-import { BIRCH, GIANT, OLD_GIANT, PINE, TREE_VARIANTS } from '../sim/trees';
+import { GIANT, OLD_GIANT, TREE_VARIANTS } from '../sim/trees';
 import { decodeBC1, decodeBC3, decodeBC5 } from './bcDecode';
 import { PLANET_RADIUS } from './planet';
 import { seaTime } from './sea';
@@ -104,29 +104,56 @@ interface TreeTextures {
   foliageNormal: THREE.Texture;
 }
 
-async function loadTreeTextures(renderer: THREE.WebGPURenderer, software: boolean): Promise<TreeTextures> {
+/**
+ * Loads the tree arrays. Step 81: on a planet with desert the desert trees' set (trees-desert.json: fan palm and
+ * ironthorn barks, palm fronds and thorn sprays) is appended after the pine and birch layers (barks 2-3, cards 8-15).
+ */
+async function loadTreeTextures(renderer: THREE.WebGPURenderer, software: boolean, desert = false): Promise<TreeTextures> {
   const base = `${import.meta.env.BASE_URL}textures/`;
-  const manifest = (await (await fetch(`${base}trees.json`)).json()) as TreeManifest;
+  const sets = desert ? ['trees', 'trees-desert'] : ['trees'];
+  const parts = await Promise.all(sets.map(async (n) => (await (await fetch(`${base}${n}.json`)).json()) as TreeManifest));
+  const manifest: TreeManifest = { ...parts[0], barks: [], cards: [] };
+  let nb = 0, nc = 0;
+  for (const m of parts) {
+    for (const b of m.barks) manifest.barks.push({ ...b, layer: b.layer + nb });
+    for (const c of m.cards) manifest.cards.push({ ...c, layer: c.layer + nc });
+    nb += m.files.barkColour.layers;
+    nc += m.files.foliageColour.layers;
+  }
   const bc = (renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend === true && renderer.hasFeature('texture-compression-bc');
   const load = async (key: keyof TreeManifest['files'], srgb: boolean, wrap: boolean): Promise<THREE.Texture> => {
-    const info = manifest.files[key];
-    const data = new Uint8Array(await (await fetch(`${base}${info.file}`)).arrayBuffer());
+    const datas = await Promise.all(parts.map(async (m) => new Uint8Array(await (await fetch(`${base}${m.files[key].file}`)).arrayBuffer())));
+    const info = parts[0].files[key];
+    const layers = parts.reduce((a, m) => a + m.files[key].layers, 0);
+    /** One level's blocks for every layer, the sets one after another. */
+    const levelData = (lvl: number): Uint8Array => {
+      const pieces = parts.map((m, q) => {
+        const l = m.files[key].levels[lvl];
+        return datas[q].subarray(l.offset, l.offset + l.bytesPerLayer * m.files[key].layers);
+      });
+      if (pieces.length === 1) return pieces[0];
+      const out = new Uint8Array(pieces.reduce((a, b) => a + b.length, 0));
+      let at = 0;
+      for (const piece of pieces) { out.set(piece, at); at += piece.length; }
+      return out;
+    };
     let tex: THREE.Texture;
     if (bc) {
-      const mipmaps = info.levels.map((l) => ({ data: data.subarray(l.offset, l.offset + l.bytesPerLayer * info.layers), width: l.size, height: l.size }));
+      const mipmaps = info.levels.map((l, q) => ({ data: levelData(q), width: l.size, height: l.size }));
       const format = info.format === 'bc1' ? THREE.RGBA_S3TC_DXT1_Format : info.format === 'bc3' ? THREE.RGBA_S3TC_DXT5_Format : THREE.RED_GREEN_RGTC2_Format;
-      tex = new THREE.CompressedArrayTexture(mipmaps as unknown as ImageData[], info.size, info.size, info.layers, format);
+      tex = new THREE.CompressedArrayTexture(mipmaps as unknown as ImageData[], info.size, info.size, layers, format);
     } else {
       const l = info.levels[0];
-      const out = new Uint8Array(l.size * l.size * 4 * info.layers);
-      for (let i = 0; i < info.layers; i++) {
-        const src = data.subarray(l.offset + i * l.bytesPerLayer, l.offset + (i + 1) * l.bytesPerLayer);
+      const data = levelData(0);
+      const out = new Uint8Array(l.size * l.size * 4 * layers);
+      for (let i = 0; i < layers; i++) {
+        const src = data.subarray(i * l.bytesPerLayer, (i + 1) * l.bytesPerLayer);
         const dst = out.subarray(i * l.size * l.size * 4, (i + 1) * l.size * l.size * 4);
         if (info.format === 'bc1') decodeBC1(src, l.size, l.size, dst);
         else if (info.format === 'bc3') decodeBC3(src, l.size, l.size, dst);
         else decodeBC5(src, l.size, l.size, dst);
       }
-      tex = new THREE.DataArrayTexture(out, l.size, l.size, info.layers);
+      tex = new THREE.DataArrayTexture(out, l.size, l.size, layers);
       tex.generateMipmaps = true;
     }
     tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -215,9 +242,12 @@ const windOffset = (p: N, w: N, species: N, leaves: boolean): N => {
   const phase = treePhase();
   const t = seaTime;
   const gust = gustAt(p);
-  const birch = species.greaterThan(0.5);
-  const amp = select(birch, float(1.9), float(1));
-  const height = select(birch, float(11), float(16));
+  const birch = species.greaterThan(0.5).and(species.lessThan(1.5));
+  // Step 81: palms sway like birches (tall and springy), ironthorns and snags barely.
+  const palm = species.greaterThan(1.5).and(species.lessThan(2.5));
+  const stiff = species.greaterThan(2.5);
+  const amp = select(birch, float(1.9), select(palm, float(1.6), select(stiff, float(0.55), float(1))));
+  const height = select(birch, float(11), select(palm, float(9), select(stiff, float(6), float(16))));
   // Whole tree: lean with the gust plus a slow sway (period ~5 s), a little sideways.
   const sway = gust.mul(0.6).add(sin(t.mul(1.25).add(phase.mul(6.283))).mul(0.4).mul(gust.add(0.3)));
   const swaySide = sin(t.mul(0.9).add(phase.mul(11.0))).mul(0.25).mul(gust);
@@ -251,8 +281,14 @@ const barkTint = (c: N, species: N, h: N): N => {
   const pineLower = mix(c, vec3(lum).mul(vec3(1.05, 0.92, 0.8)), 0.65).mul(0.9);
   const pine = mix(pineLower, pineUpper, smoothstep(0.32, 0.6, h));
   const birch = mix(c.mul(vec3(0.42, 0.4, 0.38)), c, smoothstep(0.03, 0.12, h));
-  return select(species.greaterThan(0.5), birch, pine);
+  // Step 81: the fan palm's fibre as photographed; the ironthorn a little darker; a snag sun-bleached silver-grey.
+  const palm = c.mul(0.95);
+  const thorn = c.mul(vec3(0.8, 0.66, 0.52));
+  const snag = mix(vec3(lum), c, 0.25).mul(1.35).add(0.025);
+  return select(species.lessThan(0.5), pine, select(species.lessThan(1.5), birch, select(species.lessThan(2.5), palm, select(species.lessThan(3.5), thorn, snag))));
 };
+/** Bark layer per species (the snag uses the ironthorn's bark). */
+const barkLayer = (species: N): N => int(min(species, float(3)).add(0.5));
 
 function barkMaterial(tx: TreeTextures): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial();
@@ -262,7 +298,7 @@ function barkMaterial(tx: TreeTextures): THREE.MeshStandardNodeMaterial {
   mat.positionNode = Fn(() => positionLocal.add(windOffset(positionLocal, wind, info.x, false).mul(specWind())))();
   mat.castShadowPositionNode = Fn(() => collapseMid(info.y, positionLocal.add(windOffset(positionLocal, wind, info.x, false).mul(specWind()))))();
   const lp = varying(positionGeometry);
-  const layer = int(info.x);
+  const layer = barkLayer(info.x);
   const c = texture(tx.barkColour, uv()).depth(layer);
   const ao = varying(extra.x);
   const h = varying(extra.y);
@@ -326,7 +362,7 @@ interface Atlas {
 }
 
 function bakeAtlas(renderer: THREE.WebGPURenderer, tx: TreeTextures, shapes: TreeShape[]): Atlas {
-  const layout = impostorLayout();
+  const layout = impostorLayout(shapes.length > 2 * TREE_VARIANTS);
   const mk = (srgb: boolean): THREE.RenderTarget => {
     const rt = new THREE.RenderTarget(layout.width, layout.height, {
       type: THREE.UnsignedByteType, format: THREE.RGBAFormat, generateMipmaps: true,
@@ -342,7 +378,9 @@ function bakeAtlas(renderer: THREE.WebGPURenderer, tx: TreeTextures, shapes: Tre
   const info = attribute('info', 'vec2');
   const extra = attribute('extra', 'vec2');
   const avg = tx.manifest.barks.map((b) => vec3(...(b.avgLinear as [number, number, number])));
-  const barkC = select(info.x.greaterThan(0.5), avg[1], avg[0]);
+  const barkC = avg.length > 2
+    ? select(info.x.lessThan(0.5), avg[0], select(info.x.lessThan(1.5), avg[1], select(info.x.lessThan(2.5), avg[2], avg[3])))
+    : select(info.x.greaterThan(0.5), avg[1], avg[0]);
   const barkCol = new THREE.MeshBasicNodeMaterial();
   barkCol.colorNode = vec4(barkTint(barkC, info.x, extra.y).mul(extra.x), 1);
   const leafCol = new THREE.MeshBasicNodeMaterial();
@@ -657,8 +695,9 @@ export class TreeView {
 
   private constructor(tx: TreeTextures, renderer: THREE.WebGPURenderer, list: TreeList, ground: (x: number, y: number, z: number) => number) {
     const cards: CardInfo[] = tx.manifest.cards.map((c) => ({ layer: c.layer, aspect: c.aspect, attach: c.attach }));
-    this.shapes = [buildAll(0, cards), buildAll(1, cards)];
-    this.counts = [list.perSpecies[PINE], list.perSpecies[BIRCH]];
+    const desert = tx.manifest.barks.length > 2;
+    this.shapes = [buildAll(0, cards, desert), buildAll(1, cards, desert)];
+    this.counts = [...list.perSpecies];
     this.groundFn = ground;
     this.shapeTop = Float32Array.from(this.shapes[0].map((s) => s.height));
     this.placed = placeTrees(list, ground, this.shapeTop);
@@ -798,8 +837,8 @@ export class TreeView {
     this.dirty = true;
   }
 
-  static async create(renderer: THREE.WebGPURenderer, list: TreeList, ground: (x: number, y: number, z: number) => number, software = false): Promise<TreeView> {
-    const tx = await loadTreeTextures(renderer, software);
+  static async create(renderer: THREE.WebGPURenderer, list: TreeList, ground: (x: number, y: number, z: number) => number, software = false, desert = false): Promise<TreeView> {
+    const tx = await loadTreeTextures(renderer, software, desert);
     return new TreeView(tx, renderer, list, ground);
   }
 

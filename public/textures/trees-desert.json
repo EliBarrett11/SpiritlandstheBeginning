@@ -1,0 +1,460 @@
+{
+ "barkSize": 1024,
+ "cardSize": 512,
+ "barks": [
+  {
+   "name": "palm",
+   "layer": 0,
+   "tileM": 0.8,
+   "avgLinear": [
+    0.24921,
+    0.18679,
+    0.15047
+   ]
+  },
+  {
+   "name": "thorn",
+   "layer": 1,
+   "tileM": 0.7,
+   "avgLinear": [
+    0.13553,
+    0.10335,
+    0.08108
+   ]
+  }
+ ],
+ "cards": [
+  {
+   "species": "palm",
+   "layer": 0,
+   "aspect": 1.0404,
+   "attach": [
+    0.4688,
+    0.0123
+   ],
+   "coverage": 0.3544,
+   "avgLinear": [
+    0.12699,
+    0.1715,
+    0.0301
+   ]
+  },
+  {
+   "species": "palm",
+   "layer": 1,
+   "aspect": 1.0455,
+   "attach": [
+    0.495,
+    0.0122
+   ],
+   "coverage": 0.3822,
+   "avgLinear": [
+    0.11142,
+    0.17697,
+    0.02724
+   ]
+  },
+  {
+   "species": "palm",
+   "layer": 2,
+   "aspect": 1.0478,
+   "attach": [
+    0.4949,
+    0.0124
+   ],
+   "coverage": 0.3811,
+   "avgLinear": [
+    0.16054,
+    0.22741,
+    0.04025
+   ]
+  },
+  {
+   "species": "palm",
+   "layer": 3,
+   "aspect": 1.0406,
+   "attach": [
+    0.4915,
+    0.0123
+   ],
+   "coverage": 0.3316,
+   "avgLinear": [
+    0.66152,
+    0.37008,
+    0.06603
+   ]
+  },
+  {
+   "species": "thorn",
+   "layer": 4,
+   "aspect": 1.122,
+   "attach": [
+    0.4404,
+    0.0138
+   ],
+   "coverage": 0.2331,
+   "avgLinear": [
+    0.19715,
+    0.19966,
+    0.05382
+   ]
+  },
+  {
+   "species": "thorn",
+   "layer": 5,
+   "aspect": 1.1101,
+   "attach": [
+    0.6769,
+    0.0133
+   ],
+   "coverage": 0.1923,
+   "avgLinear": [
+    0.21493,
+    0.21753,
+    0.05446
+   ]
+  },
+  {
+   "species": "thorn",
+   "layer": 6,
+   "aspect": 1.1151,
+   "attach": [
+    0.3519,
+    0.017
+   ],
+   "coverage": 0.208,
+   "avgLinear": [
+    0.20108,
+    0.21407,
+    0.0557
+   ]
+  },
+  {
+   "species": "thorn",
+   "layer": 7,
+   "aspect": 1.1257,
+   "attach": [
+    0.245,
+    0.0131
+   ],
+   "coverage": 0.177,
+   "avgLinear": [
+    0.21141,
+    0.21683,
+    0.05207
+   ]
+  }
+ ],
+ "files": {
+  "barkColour": {
+   "file": "desert-bark-colour.bc1",
+   "format": "bc1",
+   "size": 1024,
+   "layers": 2,
+   "bytes": 1398128,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 524288
+    },
+    {
+     "size": 512,
+     "offset": 1048576,
+     "bytesPerLayer": 131072
+    },
+    {
+     "size": 256,
+     "offset": 1310720,
+     "bytesPerLayer": 32768
+    },
+    {
+     "size": 128,
+     "offset": 1376256,
+     "bytesPerLayer": 8192
+    },
+    {
+     "size": 64,
+     "offset": 1392640,
+     "bytesPerLayer": 2048
+    },
+    {
+     "size": 32,
+     "offset": 1396736,
+     "bytesPerLayer": 512
+    },
+    {
+     "size": 16,
+     "offset": 1397760,
+     "bytesPerLayer": 128
+    },
+    {
+     "size": 8,
+     "offset": 1398016,
+     "bytesPerLayer": 32
+    },
+    {
+     "size": 4,
+     "offset": 1398080,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 2,
+     "offset": 1398096,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 1,
+     "offset": 1398112,
+     "bytesPerLayer": 8
+    }
+   ]
+  },
+  "barkNormal": {
+   "file": "desert-bark-normal.bc5",
+   "format": "bc5",
+   "size": 1024,
+   "layers": 2,
+   "bytes": 2796256,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 2097152,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 2621440,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 2752512,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 2785280,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 2793472,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 2795520,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 2796032,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 2796160,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 2796192,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 2796224,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "barkSurface": {
+   "file": "desert-bark-surface.bc5",
+   "format": "bc5",
+   "size": 1024,
+   "layers": 2,
+   "bytes": 2796256,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 2097152,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 2621440,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 2752512,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 2785280,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 2793472,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 2795520,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 2796032,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 2796160,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 2796192,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 2796224,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "foliageColour": {
+   "file": "desert-foliage-colour.bc3",
+   "format": "bc3",
+   "size": 512,
+   "layers": 8,
+   "bytes": 2796416,
+   "levels": [
+    {
+     "size": 512,
+     "offset": 0,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 2097152,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 2621440,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 2752512,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 2785280,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 2793472,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 2795520,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 2796032,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 2796160,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 2796288,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "foliageNormal": {
+   "file": "desert-foliage-normal.bc5",
+   "format": "bc5",
+   "size": 512,
+   "layers": 8,
+   "bytes": 2796416,
+   "levels": [
+    {
+     "size": 512,
+     "offset": 0,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 2097152,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 2621440,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 2752512,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 2785280,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 2793472,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 2795520,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 2796032,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 2796160,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 2796288,
+     "bytesPerLayer": 16
+    }
+   ]
+  }
+ }
+}

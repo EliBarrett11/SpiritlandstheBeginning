@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BIRCH, PINE, TREE_VARIANTS } from '../src/sim/trees';
+import { BIRCH, PALM, PINE, SNAG, THORN, TREE_VARIANTS } from '../src/sim/trees';
 import { buildAll, buildTree, IMPOSTOR_VIEWS, impostorLayout, TREE_HEIGHT, treeScale, type CardInfo } from '../src/render/treeShapes';
 
 const cards: CardInfo[] = JSON.parse(readFileSync('public/textures/trees.json', 'utf8')).cards;
@@ -61,5 +61,35 @@ describe('tree shapes', () => {
     expect(new Set(l.entries.map((e) => e.column)).size).toBe(2 * TREE_VARIANTS);
     expect(l.rows).toBe(IMPOSTOR_VIEWS);
     expect(l.width).toBeLessThanOrEqual(8192);
+  });
+});
+
+describe('step 81: desert tree shapes', () => {
+  // Desert cards come after the pine and birch ones (layers 8-15), as the game appends them.
+  const desertCards: CardInfo[] = JSON.parse(readFileSync('public/textures/trees-desert.json', 'utf8')).cards.map((c: CardInfo) => ({ ...c, layer: c.layer + 8 }));
+  const all = [...cards, ...desertCards];
+  const desert = [buildAll(0, all, true), buildAll(1, all, true)];
+
+  it('builds palm, ironthorn and snag variants after the pines and birches', () => {
+    for (const lod of desert) {
+      expect(lod.length).toBe(5 * TREE_VARIANTS);
+      for (const sp of [PALM, THORN, SNAG]) expect(lod.filter((s) => s.species === sp).length).toBe(TREE_VARIANTS);
+      lod.forEach((s, i) => expect(s.species * TREE_VARIANTS + s.variant).toBe(i));
+    }
+    expect(impostorLayout(true).entries.length).toBe(5 * TREE_VARIANTS);
+  });
+
+  it('palms carry fronds, ironthorns a wide flat crown, snags no leaves', () => {
+    for (const s of desert[0]) {
+      if (s.species === PALM) expect(s.cards).toBeGreaterThan(20);
+      if (s.species === THORN) {
+        expect(s.cards).toBeGreaterThan(40);
+        expect(s.crownR).toBeGreaterThan(3);
+      }
+      if (s.species === SNAG) expect(s.cards).toBe(1);
+      // A fair cost: no desert tree near shape is bigger than the pines' biggest.
+      const pineMax = Math.max(...desert[0].filter((p) => p.species === PINE).map((p) => p.bark.index.length + p.leaves.index.length));
+      expect(s.bark.index.length + s.leaves.index.length).toBeLessThanOrEqual(pineMax * 1.2);
+    }
   });
 });

@@ -48,6 +48,36 @@ export const OASES = {
   /** Clear of village sites, metres. */
   villageM: 60,
 };
+/**
+ * Step 81: the desert's rules twists. Walking on Sunscar is slower (dune sand), people standing on it see further, and
+ * Kin working near an oasis work faster. Starting terrain is the same for every tribe, so none of this favours one.
+ */
+export const DESERT_RULES = {
+  walkPct: 85,
+  sightPct: 120,
+  oasisWorkPct: 110,
+  /** "Near an oasis": within this many grid cells (about 3 m each) of its middle. */
+  oasisCells: 9,
+};
+
+/**
+ * Per graph point: 0 not desert, 1 Sunscar, 2 Sunscar near an oasis (for the twists). face/idx: each point's face and
+ * index on it; kind: the terrain map.
+ */
+export function desertPoints(count: number, face: Uint8Array, idx: Int32Array, kind: readonly Uint8Array[], shapes: DesertShapes | null): Uint8Array {
+  const out = new Uint8Array(count);
+  if (!kind.some((f) => f.includes(SUNSCAR))) return out;
+  const R = DESERT_RULES.oasisCells;
+  for (let p = 0; p < count; p++) {
+    const f = face[p], k = idx[p];
+    if (kind[f][k] !== SUNSCAR) continue;
+    out[p] = 1;
+    const i = k % S, j = (k / S) | 0;
+    if (shapes?.oases.some((o) => o.face === f && (o.ci - i) ** 2 + (o.cj - j) ** 2 <= R * R)) out[p] = 2;
+  }
+  return out;
+}
+
 /** Village floors: no desert shapes within this many metres of a village site, fading in over the next 25 m. */
 const VILLAGE_CLEAR_M = 72;
 
