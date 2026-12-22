@@ -1,5 +1,5 @@
 import { Rng } from '../sim/rng';
-import { BIRCH, PALM, PINE, SNAG, THORN, TREE_VARIANTS } from '../sim/trees';
+import { BIRCH, CANE, CROWN, FERN, MANGROVE, PADDLE, PALM, PINE, SNAG, THORN, TREE_VARIANTS } from '../sim/trees';
 
 /**
  * Tree shapes, generated in code at load (seeded: the same every time). Pure maths, no three.js: the result is
@@ -46,17 +46,21 @@ export interface CardInfo {
 }
 
 /** Final tree heights (m): Scots pine 12-20 m, silver birch 8-15 m (a little inside, so every tree is in range). */
-export const TREE_HEIGHT = { [PINE]: [12.5, 19.2], [BIRCH]: [8.5, 14.2], [PALM]: [6.5, 11.5], [THORN]: [4.2, 7.2], [SNAG]: [3.5, 6.5] } as const;
+export const TREE_HEIGHT = {
+  [PINE]: [12.5, 19.2], [BIRCH]: [8.5, 14.2], [PALM]: [6.5, 11.5], [THORN]: [4.2, 7.2], [SNAG]: [3.5, 6.5],
+  // Step 83: the Crowntree towers over the jungle; ferns, paddle-leaf and cane stay under it; mangroves low and wide.
+  [CROWN]: [19, 27], [FERN]: [3.2, 6], [CANE]: [6, 10], [PADDLE]: [3, 5.2], [MANGROVE]: [5, 8.5],
+} as const;
 /**
  * Per-tree scale: the rules' size value (0..255) picks a height in the species' range, and the shape is scaled to
  * reach it (so a variant's own height never pushes a tree out of range).
  */
 export function treeScale(species: number, size: number, shapeHeight: number): number {
-  const [lo, hi] = TREE_HEIGHT[species as 0 | 1 | 2 | 3 | 4];
+  const [lo, hi] = TREE_HEIGHT[species as keyof typeof TREE_HEIGHT];
   return (lo + (hi - lo) * (size / 255)) / shapeHeight;
 }
 /** Bark texture repeat (m), as in tools/treeTextures.mjs. */
-const BARK_TILE = { [PINE]: 0.9, [BIRCH]: 0.7, [PALM]: 0.8, [THORN]: 0.7, [SNAG]: 0.7 } as const;
+const BARK_TILE = { [PINE]: 0.9, [BIRCH]: 0.7, [PALM]: 0.8, [THORN]: 0.7, [SNAG]: 0.7, [CROWN]: 1.4, [FERN]: 0.6, [CANE]: 0.5, [PADDLE]: 0.7, [MANGROVE]: 0.8 } as const;
 
 type V3 = [number, number, number];
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -234,6 +238,11 @@ export function buildTree(species: number, variant: number, lod: number, cards: 
   if (species === PALM) return buildPalm(variant, lod, cards);
   if (species === THORN) return buildThorn(variant, lod, cards, false);
   if (species === SNAG) return buildThorn(variant, lod, cards, true);
+  if (species === CROWN) return buildCrown(variant, lod, cards);
+  if (species === FERN) return buildFern(variant, lod, cards);
+  if (species === CANE) return buildCane(variant, lod, cards);
+  if (species === PADDLE) return buildPaddle(variant, lod, cards);
+  if (species === MANGROVE) return buildMangrove(variant, lod, cards);
   return species === PINE ? buildPine(variant, lod, cards) : buildBirch(variant, lod, cards);
 }
 
@@ -669,11 +678,271 @@ function buildThorn(variant: number, lod: number, cards: CardInfo[], snag: boole
   return finish(sp, variant, lod, bark, leaves, crownY, crownR[0]);
 }
 
-/** Every variant of each species at one level of detail (step 81: the desert's three too when their art is loaded). */
-export function buildAll(lod: number, cards: CardInfo[], desert = false): TreeShape[] {
+// ---------------------------------------------------------------- step 83: the jungle's trees
+/** Jungle card layers (the jungle set follows the woods' 8 and the desert's 8). */
+const JC = { crown: 16, fern: 20, cane: 24, paddle: 28, mangrove: 32, vine: 36 } as const;
+const layerCards = (cards: CardInfo[], from: number, n = 4): CardInfo[] => {
+  const out = cards.filter((c) => c.layer >= from && c.layer < from + n);
+  return out.length ? out : [cards[0]];
+};
+const pickCard = (list: CardInfo[], r: Rng): CardInfo => list[Math.floor(rnd(r) * list.length)];
+
+/** Hangs a vine card (leafy, flowering, aerial roots or moss) from a point: it hangs straight down from there. */
+function hangVine(leaves: Builder, at: V3, r: Rng, vines: CardInfo[], len: number, crownC: V3, crownR: [number, number], H: number, kinds: number[]): void {
+  const c = vines.find((v) => v.layer === JC.vine + kinds[Math.floor(rnd(r) * kinds.length)]) ?? vines[0];
+  card(leaves, { at, up: [0, 1, 0], size: len, roll: range(r, 0, 6.3), card: { ...c, attach: [c.attach[0], 1] }, crownC, crownR, height: H, branchW: 0.9, phase: rnd(r) });
+}
+
+/**
+ * The Crowntree: a giant of the forest cores. A tall, clean, pale trunk on flat buttress roots; high up it splits into a
+ * few huge limbs spreading into a broad, flat-topped crown of glossy leaf clusters, hung with vines, roots and moss.
+ */
+function buildCrown(variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const r = new Rng(13000 + variant * 7451);
+  const rd = new Rng(14000 + variant * 7451 + lod * 31);
+  const full = lod === 0;
+  const leafC = layerCards(cards, JC.crown);
+  const vines = layerCards(cards, JC.vine);
+  const bark = new Builder();
+  const leaves = new Builder();
+  const H = range(r, 22, 25);
+  const baseR = range(r, 0.5, 0.62);
+  const splitY = H * range(r, 0.6, 0.68);
+  const lean = range(r, 0, 0.02), leanAz = range(r, 0, 6.3);
+  const axis = (y: number): V3 => [Math.cos(leanAz) * lean * y, y, Math.sin(leanAz) * lean * y];
+  const radiusAt = (y: number): number => baseR * (1 - 0.35 * (Math.max(0, y) / splitY)) * (1 + 0.6 * Math.exp(-Math.max(0, y) / 0.8));
+  const trunk: Node[] = [];
+  const NT = full ? 12 : 6;
+  for (let k = 0; k <= NT; k++) {
+    const y = -0.8 + ((splitY + 0.8) * k) / NT;
+    trunk.push({ p: axis(y), r: radiusAt(y) });
+  }
+  tube(bark, trunk, { segments: full ? 12 : 7, tile: BARK_TILE[CROWN], height: H, branch: () => 0, phase: rnd(r), ao: (k) => 0.62 + 0.3 * Math.min(1, trunk[k].p[1] / 8) });
+  // Buttress roots: thin fins running down and out from the trunk to the ground.
+  const nb = full ? 5 + Math.floor(rnd(r) * 3) : 4;
+  for (let k = 0; k < nb; k++) {
+    const a = (k / nb) * 6.283 + range(r, -0.3, 0.3);
+    const out = range(r, 1.8, 3.0);
+    const top = range(r, 1.8, 3.2);
+    const fin: Node[] = [];
+    for (let q = 0; q <= 4; q++) {
+      const t = q / 4;
+      const rr = baseR * 0.7 + out * t;
+      fin.push({ p: [Math.cos(a) * rr, top * (1 - t) ** 1.6 - 0.25, Math.sin(a) * rr], r: 0.22 * (1 - 0.75 * t) + 0.03 });
+    }
+    tube(bark, fin, { segments: full ? 6 : 4, tile: BARK_TILE[CROWN], height: H, branch: () => 0, phase: 0, ao: () => 0.55 });
+  }
+  const crownR: [number, number] = [range(r, 7, 9), 2.6];
+  const crownC: V3 = [0, H - 2.2, 0];
+  const split = trunk[trunk.length - 1].p;
+  const nl = 4 + Math.floor(rnd(r) * 3);
+  let az = range(r, 0, 6.3);
+  for (let l = 0; l < nl; l++) {
+    az += 6.283 / nl + range(r, -0.35, 0.35);
+    const d = dirAE(az, range(r, 0.5, 0.8));
+    const L = range(r, 5.5, 8.0);
+    const limb = crook(branchNodes(split, d, L, baseR * 0.45, 0.1, norm(cross(d, [0, 1, 0])), range(r, -0.45, -0.15), full ? 6 : 4), r, 0.12);
+    const phase = rnd(r);
+    tube(bark, limb, { segments: full ? 7 : 5, tile: BARK_TILE[CROWN], height: H, phase, branch: (i) => (i / (limb.length - 1)) * 0.3, ao: () => 0.6 });
+    const tip = limb[limb.length - 1].p;
+    // Side branches near the limb's end, then leaf clusters over them.
+    const ns = full ? 4 : 3;
+    for (let b = 0; b < ns; b++) {
+      const bd = dirAE(az + range(rd, -1.2, 1.2), range(rd, 0.0, 0.45));
+      const from = limb[Math.max(1, limb.length - 1 - (b % 3))].p;
+      const bn = branchNodes(from, bd, range(rd, 2.2, 3.6), 0.09, 0.02, norm(cross(bd, [0, 1, 0])), range(rd, -0.3, 0.1), 3);
+      if (full || b % 2 === 0) tube(bark, bn, { segments: 4, tile: BARK_TILE[CROWN], height: H, phase, branch: (i) => 0.3 + i * 0.3, ao: () => 0.7 });
+      const nc = full ? 4 : 2;
+      for (let q = 0; q < nc; q++) {
+        const at = add(bn[Math.min(bn.length - 1, 1 + (q % 2))].p, [range(rd, -0.6, 0.6), range(rd, -0.2, 0.4), range(rd, -0.6, 0.6)]);
+        card(leaves, { at, up: norm(add(dirAE(range(rd, 0, 6.3), range(rd, 0.3, 1.0)), [0, 0.2, 0])), size: full ? range(rd, 2.2, 3.0) : 3.6, roll: range(rd, -0.5, 0.5), card: pickCard(leafC, rd), crownC, crownR, height: H, branchW: 0.7, phase });
+      }
+    }
+    // A cap of clusters over the limb's end so the crown reads solid from above.
+    for (let q = 0; q < (full ? 3 : 2); q++)
+      card(leaves, { at: add(tip, [range(rd, -1, 1), 0.3, range(rd, -1, 1)]), up: dirAE(range(rd, 0, 6.3), range(rd, 0.9, 1.3)), size: full ? 3.0 : 3.8, roll: 0, card: pickCard(leafC, rd), crownC, crownR, height: H, branchW: 0.6, phase });
+    // Vines, roots and moss hanging from the limbs.
+    // (Aerial roots, moss and the narrow flowering vine: the broad leafy strand read as a flat panel up close.)
+    if (full || l % 2 === 0) hangVine(leaves, limb[Math.floor(limb.length / 2)].p, rd, vines, range(rd, 4, 7), crownC, crownR, H, [1, 2, 3]);
+  }
+  return finish(CROWN, variant, lod, bark, leaves, crownC[1], crownR[0]);
+}
+
+/** Tree fern: a slim, shaggy, slightly curving trunk under a shuttlecock of long arching fronds (cards 20-23). */
+function buildFern(variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const r = new Rng(15000 + variant * 6011);
+  const rd = new Rng(16000 + variant * 6011 + lod * 31);
+  const full = lod === 0;
+  const fronds = layerCards(cards, JC.fern);
+  const bark = new Builder();
+  const leaves = new Builder();
+  const H = range(r, 3.0, 4.6);
+  const baseR = range(r, 0.13, 0.18);
+  const leanAz = range(r, 0, 6.3), lean = range(r, 0.02, 0.12), bow = range(r, -0.3, 0.4);
+  const axis = (y: number): V3 => {
+    const t = Math.max(0, y) / H;
+    const off = lean * y + bow * t * t;
+    return [Math.cos(leanAz) * off, y, Math.sin(leanAz) * off];
+  };
+  const trunk: Node[] = [];
+  const NT = full ? 8 : 4;
+  for (let k = 0; k <= NT; k++) {
+    const y = -0.5 + ((H + 0.5) * k) / NT;
+    trunk.push({ p: axis(y), r: baseR * (1 + 0.5 * Math.exp(-Math.max(0, y) / 0.4)) * (1 + 0.15 * (Math.max(0, y) / H)) });
+  }
+  tube(bark, trunk, { segments: full ? 8 : 5, tile: BARK_TILE[FERN], height: H, branch: () => 0, phase: rnd(r), ao: () => 0.72 });
+  const top = axis(H);
+  const crownC: V3 = add(top, [0, 0.6, 0]);
+  const crownR: [number, number] = [2.6, 1.4];
+  const n = full ? 7 + Math.floor(rnd(r) * 3) : 5;
+  let az = range(r, 0, 6.3);
+  for (let k = 0; k < n; k++) {
+    az += 2.39996 + range(rd, -0.2, 0.2);
+    // Each card is a few fronds arching out to its sides: crossed around the crown, young ones more upright.
+    const d = dirAE(az, range(rd, 1.05, 1.4));
+    card(leaves, { at: add(top, [0, -0.05, 0]), up: d, size: full ? range(rd, 2.0, 2.8) : 2.8, roll: range(rd, 0, 6.3), card: pickCard(fronds, rd), crownC, crownR, height: H, branchW: 1.2, phase: rnd(rd) });
+  }
+  return finish(FERN, variant, lod, bark, leaves, crownC[1], crownR[0]);
+}
+
+/** Reed-cane: a clump of tall jointed green canes arching out from one root, leaf sprays along their upper parts. */
+function buildCane(variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const r = new Rng(17000 + variant * 5303);
+  const rd = new Rng(18000 + variant * 5303 + lod * 31);
+  const full = lod === 0;
+  const sprays = layerCards(cards, JC.cane);
+  const bark = new Builder();
+  const leaves = new Builder();
+  const H = range(r, 7, 9);
+  const crownC: V3 = [0, H * 0.65, 0];
+  const crownR: [number, number] = [2.4, H * 0.35];
+  const ns = full ? 9 + Math.floor(rnd(r) * 5) : 6;
+  for (let c = 0; c < ns; c++) {
+    const a = range(r, 0, 6.3);
+    const base: V3 = [Math.cos(a) * range(r, 0, 0.7), -0.3, Math.sin(a) * range(r, 0, 0.7)];
+    const L = H * range(r, 0.7, 1.05);
+    const d = norm([Math.cos(a) * range(r, 0.05, 0.25), 1, Math.sin(a) * range(r, 0.05, 0.25)]);
+    const axisB = norm(cross(d, [0, 1, 0]));
+    const stem = branchNodes(base, d, L, range(r, 0.035, 0.05), 0.012, Math.hypot(...axisB) > 0.01 ? axisB : [1, 0, 0], -range(r, 0.3, 0.9), full ? 7 : 4);
+    const phase = rnd(r);
+    tube(bark, stem, { segments: full ? 5 : 4, tile: BARK_TILE[CANE], height: H, phase, branch: (i) => (i / (stem.length - 1)) * 0.6, ao: () => 0.8 });
+    if (!full && c % 2 === 1) continue;
+    const nl = full ? 5 : 3;
+    for (let q = 0; q < nl; q++) {
+      const t = 0.35 + (0.65 * (q + 0.5)) / nl;
+      const f = t * (stem.length - 1);
+      const i0 = Math.min(stem.length - 2, Math.floor(f));
+      const at = add(stem[i0].p, mul(sub(stem[i0 + 1].p, stem[i0].p), f - i0));
+      card(leaves, { at, up: dirAE(range(rd, 0, 6.3), range(rd, -0.2, 0.5)), size: full ? range(rd, 1.2, 1.7) : 2.0, roll: range(rd, -0.6, 0.6), card: pickCard(sprays, rd), crownC, crownR, height: H, branchW: 1.0, phase });
+    }
+  }
+  return finish(CANE, variant, lod, bark, leaves, crownC[1], crownR[0]);
+}
+
+/** Paddle-leaf: a short soft stem of sheathing leaf bases under a spray of huge paddle leaves, one browning (31). */
+function buildPaddle(variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const r = new Rng(19000 + variant * 4931);
+  const rd = new Rng(20000 + variant * 4931 + lod * 31);
+  const full = lod === 0;
+  const live = cards.filter((c) => c.layer >= JC.paddle && c.layer < JC.paddle + 3);
+  const dying = cards.find((c) => c.layer === JC.paddle + 3) ?? live[0];
+  const bark = new Builder();
+  const leaves = new Builder();
+  const S = range(r, 1.8, 2.6);
+  const lean = range(r, 0, 0.1), leanAz = range(r, 0, 6.3);
+  const stem: Node[] = [];
+  const NT = full ? 5 : 3;
+  for (let k = 0; k <= NT; k++) {
+    const y = -0.4 + ((S + 0.4) * k) / NT;
+    stem.push({ p: [Math.cos(leanAz) * lean * y, y, Math.sin(leanAz) * lean * y], r: 0.16 * (1 - 0.35 * (Math.max(0, y) / S)) * (1 + 0.3 * Math.exp(-Math.max(0, y) / 0.3)) });
+  }
+  tube(bark, stem, { segments: full ? 8 : 5, tile: BARK_TILE[PADDLE], height: S + 2, branch: () => 0, phase: rnd(r), ao: () => 0.75 });
+  const top = stem[stem.length - 1].p;
+  const H = S + 2.2;
+  const crownC: V3 = add(top, [0, 1.0, 0]);
+  const crownR: [number, number] = [2.4, 1.6];
+  const n = full ? 7 + Math.floor(rnd(r) * 3) : 5;
+  let az = range(r, 0, 6.3);
+  for (let k = 0; k < n; k++) {
+    az += 2.39996 + range(rd, -0.25, 0.25);
+    const old = k / n;
+    card(leaves, { at: add(top, [0, -0.1 - old * 0.3, 0]), up: dirAE(az, 1.35 - old * 0.9 + range(rd, -0.1, 0.1)), size: full ? range(rd, 2.0, 2.7) : 2.6, roll: range(rd, -0.4, 0.4), card: pickCard(live, rd), crownC, crownR, height: H, branchW: 1.4, phase: rnd(rd) });
+  }
+  if (rnd(r) < 0.7) card(leaves, { at: add(top, [0, -0.5, 0]), up: dirAE(az + 1.3, range(rd, -0.4, 0.0)), size: 2.2, roll: 0.2, card: dying, crownC, crownR, height: H, branchW: 0.8, phase: rnd(rd) });
+  return finish(PADDLE, variant, lod, bark, leaves, crownC[1], crownR[0]);
+}
+
+/**
+ * Mangrove: a short trunk standing on a cage of arching stilt roots (down into the swamp water), splitting into a few
+ * low limbs under a dense rounded crown of leathery leaf clusters (cards 32-35).
+ */
+function buildMangrove(variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const r = new Rng(21000 + variant * 4409);
+  const rd = new Rng(22000 + variant * 4409 + lod * 31);
+  const full = lod === 0;
+  const leafC = layerCards(cards, JC.mangrove);
+  const bark = new Builder();
+  const leaves = new Builder();
+  const H = range(r, 6, 7.5);
+  const rootTop = range(r, 1.3, 1.9);
+  const splitY = rootTop + range(r, 0.8, 1.4);
+  const baseR = range(r, 0.15, 0.2);
+  const trunk: Node[] = [];
+  for (let k = 0; k <= 4; k++) {
+    const y = rootTop * 0.6 + ((splitY - rootTop * 0.6) * k) / 4;
+    trunk.push({ p: [0, y, 0], r: baseR * (1 - 0.15 * (k / 4)) });
+  }
+  tube(bark, trunk, { segments: full ? 7 : 5, tile: BARK_TILE[MANGROVE], height: H, branch: () => 0, phase: rnd(r), ao: () => 0.7 });
+  // Stilt roots: arches from the trunk down to the ground (or the swamp bed) all round.
+  const nr = full ? 9 + Math.floor(rnd(r) * 5) : 6;
+  for (let k = 0; k < nr; k++) {
+    const a = (k / nr) * 6.283 + range(r, -0.25, 0.25);
+    const out = range(r, 1.2, 2.4);
+    const y0 = rootTop * range(r, 0.7, 1.1);
+    const root: Node[] = [];
+    const NQ = full ? 6 : 4;
+    for (let q = 0; q <= NQ; q++) {
+      const t = q / NQ;
+      // Out, over a shallow arch, then steeply down into the ground.
+      root.push({ p: [Math.cos(a) * out * Math.sin((t * Math.PI) / 2), y0 + (0.35 * Math.sin(t * Math.PI) - (y0 + 0.5) * t ** 2.2), Math.sin(a) * out * Math.sin((t * Math.PI) / 2)], r: 0.065 - 0.025 * t });
+    }
+    tube(bark, root, { segments: 4, tile: BARK_TILE[MANGROVE], height: H, branch: () => 0, phase: 0, ao: () => 0.6 });
+  }
+  const crownC: V3 = [0, (splitY + H) / 2 + 0.3, 0];
+  const crownR: [number, number] = [range(r, 3.0, 3.8), (H - splitY) / 2 + 0.4];
+  const split = trunk[trunk.length - 1].p;
+  const nl = 3 + Math.floor(rnd(r) * 2);
+  let az = range(r, 0, 6.3);
+  for (let l = 0; l < nl; l++) {
+    az += 6.283 / nl + range(r, -0.4, 0.4);
+    const d = dirAE(az, range(r, 0.45, 0.85));
+    const limb = crook(branchNodes(split, d, range(r, 2.4, 3.4), baseR * 0.6, 0.03, norm(cross(d, [0, 1, 0])), range(r, -0.3, 0.1), full ? 5 : 3), r, 0.2);
+    const phase = rnd(r);
+    tube(bark, limb, { segments: full ? 5 : 4, tile: BARK_TILE[MANGROVE], height: H, phase, branch: (i) => (i / (limb.length - 1)) * 0.5, ao: () => 0.7 });
+    const nc = full ? 9 : 5;
+    for (let q = 0; q < nc; q++) {
+      const t = 0.4 + 0.6 * rnd(rd);
+      const f = t * (limb.length - 1);
+      const i0 = Math.min(limb.length - 2, Math.floor(f));
+      const at = add(add(limb[i0].p, mul(sub(limb[i0 + 1].p, limb[i0].p), f - i0)), [range(rd, -0.5, 0.5), range(rd, -0.2, 0.5), range(rd, -0.5, 0.5)]);
+      const out = norm(add(sub(at, crownC), [0, 0.6, 0]));
+      card(leaves, { at, up: norm(add(out, [range(rd, -0.3, 0.3), 0.2, range(rd, -0.3, 0.3)])), size: full ? range(rd, 1.4, 1.9) : 2.4, roll: range(rd, -0.6, 0.6), card: pickCard(leafC, rd), crownC, crownR, height: H, branchW: 0.7, phase });
+    }
+  }
+  return finish(MANGROVE, variant, lod, bark, leaves, crownC[1], crownR[0]);
+}
+
+/** The species drawn, from how many barks the loaded sets hold: 2 the woods only, 4 with the desert (step 81), 9 with
+ * the jungle too (step 83; a jungle planet loads the desert set as well, so the species stay in their order).
+ */
+export function speciesSet(barks: number): number[] {
+  return barks >= 9 ? [PINE, BIRCH, PALM, THORN, SNAG, CROWN, FERN, CANE, PADDLE, MANGROVE] : barks >= 4 ? [PINE, BIRCH, PALM, THORN, SNAG] : [PINE, BIRCH];
+}
+
+/** Every variant of each species in the set at one level of detail. */
+export function buildAll(lod: number, cards: CardInfo[], set: number[] = [PINE, BIRCH]): TreeShape[] {
   const out: TreeShape[] = [];
-  const list = desert ? [PINE, BIRCH, PALM, THORN, SNAG] : [PINE, BIRCH];
-  for (const sp of list) for (let v = 0; v < TREE_VARIANTS; v++) out.push(buildTree(sp, v, lod, cards));
+  for (const sp of set) for (let v = 0; v < TREE_VARIANTS; v++) out.push(buildTree(sp, v, lod, cards));
   return out;
 }
 
@@ -693,11 +962,19 @@ export interface ImpostorEntry {
   column: number;
 }
 
-/** Atlas layout: one column per variant (pines first), one row per view. */
-export function impostorLayout(desert = false): { entries: ImpostorEntry[]; columns: number; rows: number; width: number; height: number } {
+/** Most columns in one band of the atlas (60 x 128 px = 7680 px, inside every GPU's texture size). */
+export const IMPOSTOR_BAND_COLUMNS = 60;
+
+/**
+ * Atlas layout: one column per variant (pines first), one row per view. Step 83: past IMPOSTOR_BAND_COLUMNS columns
+ * the atlas wraps into bands stacked downwards (column c is in band floor(c / columns)).
+ */
+export function impostorLayout(set: number[] = [PINE, BIRCH]): { entries: ImpostorEntry[]; columns: number; bands: number; rows: number; width: number; height: number } {
   const entries: ImpostorEntry[] = [];
-  for (const sp of desert ? [PINE, BIRCH, PALM, THORN, SNAG] : [PINE, BIRCH]) for (let v = 0; v < TREE_VARIANTS; v++) entries.push({ species: sp, variant: v, column: entries.length });
-  return { entries, columns: entries.length, rows: IMPOSTOR_VIEWS, width: entries.length * IMPOSTOR_CELL, height: IMPOSTOR_VIEWS * IMPOSTOR_CELL };
+  for (const sp of set) for (let v = 0; v < TREE_VARIANTS; v++) entries.push({ species: sp, variant: v, column: entries.length });
+  const columns = Math.min(entries.length, IMPOSTOR_BAND_COLUMNS);
+  const bands = Math.ceil(entries.length / columns);
+  return { entries, columns, bands, rows: IMPOSTOR_VIEWS * bands, width: columns * IMPOSTOR_CELL, height: IMPOSTOR_VIEWS * bands * IMPOSTOR_CELL };
 }
 
 /** View direction (towards the camera, tree frame) of an atlas row. */

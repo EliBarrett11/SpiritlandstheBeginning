@@ -5,7 +5,7 @@ import { R, dirToFace, type FaceST } from './terrainMath';
 import { villageCount, villageDir } from './villages';
 import { GRID_N } from '../sim/planetConstants';
 import type { Terrain, TreeList } from '../sim';
-import { FLEE, FLY, GRAZE, LAND, ALERT, PASS, WILDLIFE_RULES, WildlifeBrain, type Animal, type WildEnv } from './wildlifeBrain';
+import { FLEE, FLY, GRAZE, LAND, ALERT, PASS, WILDLIFE_RULES, WildlifeBrain, isBird, type Animal, type WildEnv } from './wildlifeBrain';
 
 /**
  * Terrain types update, step P2 (game step 78): the wildlife, drawn. Look only (see wildlifeBrain.ts for what they do).
@@ -31,7 +31,7 @@ interface SkinnedBody {
   look: Skinned;
 }
 /** Animals that walk on the ground (they pitch with the slope). */
-const WALKERS = new Set(['deer', 'rabbit', 'antelope', 'hare', 'lizard']);
+const WALKERS = new Set(['deer', 'rabbit', 'antelope', 'hare', 'lizard', 'monkey', 'frog']);
 
 interface Part {
   readonly mesh: THREE.InstancedMesh;
@@ -597,6 +597,116 @@ function butterflyTexture(): THREE.Texture {
   return t;
 }
 
+
+// ---------------------------------------------------------------------------------------------- step 83: jungle
+
+/** A macaw-like parrot (about 80 cm with its long tail): scarlet, wings banded yellow and blue, pale hooked beak. */
+function parrotGeometry(): Record<string, THREE.BufferGeometry> {
+  const red = lin(0xc4211b), deep = lin(0x8e1712), beak = lin(0xe6ddc8), face = lin(0xf1ece2), blue = lin(0x1f4fb0), yellow = lin(0xe7b829);
+  const body = sdfGeometry(
+    [
+      { kind: 'ell', bone: 0, c: [0, 0, -0.01], r: [0.05, 0.058, 0.13] },
+      { kind: 'ell', bone: 0, c: [0, 0.035, 0.12], r: [0.038, 0.042, 0.045] },
+      { kind: 'cone', bone: 0, a: [0, 0.03, 0.15], b: [0, 0.0, 0.2], ra: 0.022, rb: 0.006, k: 0.012 },
+      { kind: 'ell', bone: 0, c: [0.044, 0.02, -0.04], r: [0.022, 0.045, 0.13], rot: [0.1, 0, 0], k: 0.02 },
+      { kind: 'ell', bone: 0, c: [-0.044, 0.02, -0.04], r: [0.022, 0.045, 0.13], rot: [0.1, 0, 0], k: 0.02 },
+      // The long pointed tail.
+      { kind: 'ell', bone: 0, c: [0, -0.01, -0.33], r: [0.03, 0.007, 0.22], k: 0.03 },
+    ],
+    {
+      cell: 0.006,
+      k: 0.04,
+      bones: 0,
+      paint: (x, y, z) => {
+        if (z > 0.155) return beak;
+        if (z > 0.11 && Math.abs(x) > 0.02 && y > 0.015) return face;
+        if (z < -0.2) return z < -0.4 ? blue : red;
+        if (Math.abs(x) > 0.035 && y > 0.0) return z < -0.08 ? blue : yellow;
+        return y > 0.03 ? red : deep;
+      },
+    },
+  );
+  const out: [number, number][] = [[0, 0.06], [0.12, 0.08], [0.24, 0.06], [0.34, 0.03], [0.42, -0.02], [0.38, -0.06], [0.3, -0.09], [0.18, -0.1], [0.08, -0.09], [0, -0.06]];
+  const col = (x: number): THREE.Color => (x > 0.26 ? blue : x > 0.13 ? yellow : red);
+  const legs = paint(merge([limb([0.02, -0.035, 0.0], [0.02, -0.1, 0.01], 0.008, 0.006, 5), limb([-0.02, -0.035, 0.0], [-0.02, -0.1, 0.01], 0.008, 0.006, 5)]), () => lin(0x3a3a3a));
+  return { body, legs, wingL: wingShape(out, -1, col), wingR: wingShape(out, 1, col) };
+}
+
+/** A small dark monkey (body about 45 cm, long tail held up in a curl): brown-black fur, pale face and chest. */
+function monkeyGeometry(): Record<string, THREE.BufferGeometry> {
+  const furC = lin(0x3a2c21), dark = lin(0x1d1611), pale = lin(0xc6ad8e);
+  const body = sdfGeometry(
+    [
+      { kind: 'ell', bone: 0, c: [0, 0.3, 0.0], r: [0.085, 0.09, 0.19], rot: [0.12, 0, 0] },
+      { kind: 'ell', bone: 0, c: [0, 0.33, 0.13], r: [0.08, 0.085, 0.08] },
+      // Arms (front, longer) and legs, down to the hands and feet on the ground.
+      { kind: 'cone', bone: 0, a: [0.06, 0.32, 0.14], b: [0.07, 0.015, 0.18], ra: 0.026, rb: 0.018, k: 0.02 },
+      { kind: 'cone', bone: 0, a: [-0.06, 0.32, 0.14], b: [-0.07, 0.015, 0.18], ra: 0.026, rb: 0.018, k: 0.02 },
+      { kind: 'cone', bone: 0, a: [0.06, 0.27, -0.13], b: [0.07, 0.015, -0.12], ra: 0.032, rb: 0.02, k: 0.02 },
+      { kind: 'cone', bone: 0, a: [-0.06, 0.27, -0.13], b: [-0.07, 0.015, -0.12], ra: 0.032, rb: 0.02, k: 0.02 },
+      // Tail: up from the rump and curling over.
+      { kind: 'cone', bone: 0, a: [0, 0.32, -0.17], b: [0, 0.5, -0.32], ra: 0.022, rb: 0.016, k: 0.02 },
+      { kind: 'cone', bone: 0, a: [0, 0.5, -0.32], b: [0, 0.62, -0.22], ra: 0.016, rb: 0.01, k: 0.02 },
+    ],
+    { cell: 0.006, k: 0.03, bones: 0, paint: (x, y, z) => furR(x, y, z, y < 0.27 && z > 0.06 && Math.abs(x) < 0.05 ? pale : y < 0.1 ? dark : furC) },
+  );
+  const head = sdfGeometry(
+    [
+      { kind: 'ell', bone: 0, c: [0, 0.03, 0.04], r: [0.06, 0.06, 0.058] },
+      { kind: 'ell', bone: 0, c: [0, 0.01, 0.09], r: [0.036, 0.03, 0.025] },
+      { kind: 'ell', bone: 0, c: [0.058, 0.04, 0.03], r: [0.016, 0.02, 0.01], k: 0.01 },
+      { kind: 'ell', bone: 0, c: [-0.058, 0.04, 0.03], r: [0.016, 0.02, 0.01], k: 0.01 },
+    ],
+    {
+      cell: 0.0035,
+      k: 0.02,
+      bones: 0,
+      paint: (x, y, z) => {
+        if (Math.hypot(Math.abs(x) - 0.022, y - 0.04, z - 0.092) < 0.009) return dark;
+        if (z > 0.07) return pale;
+        return furR(x, y, z, furC);
+      },
+    },
+  );
+  return { body, head };
+}
+
+/** A tree frog (about 7 cm): bright green back, yellow belly, red eyes, legs folded under. */
+function frogGeometry(): THREE.BufferGeometry {
+  const green = lin(0x3aa53a), belly = lin(0xe2d25a), eye = lin(0xc21e14), blue = lin(0x2d5aa6);
+  return sdfGeometry(
+    [
+      { kind: 'ell', bone: 0, c: [0, 0.022, 0], r: [0.024, 0.017, 0.034] },
+      { kind: 'ell', bone: 0, c: [0, 0.03, 0.028], r: [0.021, 0.014, 0.018] },
+      { kind: 'ell', bone: 0, c: [0.014, 0.04, 0.032], r: [0.007, 0.007, 0.007], k: 0.004 },
+      { kind: 'ell', bone: 0, c: [-0.014, 0.04, 0.032], r: [0.007, 0.007, 0.007], k: 0.004 },
+      { kind: 'ell', bone: 0, c: [0.024, 0.012, -0.018], r: [0.011, 0.01, 0.02], k: 0.008 },
+      { kind: 'ell', bone: 0, c: [-0.024, 0.012, -0.018], r: [0.011, 0.01, 0.02], k: 0.008 },
+      { kind: 'cone', bone: 0, a: [0.018, 0.014, 0.02], b: [0.024, 0.002, 0.036], ra: 0.004, rb: 0.003, k: 0.005 },
+      { kind: 'cone', bone: 0, a: [-0.018, 0.014, 0.02], b: [-0.024, 0.002, 0.036], ra: 0.004, rb: 0.003, k: 0.005 },
+    ],
+    {
+      cell: 0.0012,
+      k: 0.008,
+      bones: 0,
+      paint: (x, y, z) => {
+        if (Math.hypot(Math.abs(x) - 0.014, y - 0.042, z - 0.035) < 0.006) return eye;
+        if (y < 0.014) return belly;
+        if (Math.abs(x) > 0.02 && y < 0.024) return blue;
+        return green;
+      },
+    },
+  );
+}
+
+/** Step 83: the big blue morpho (wings about 15 cm): the butterfly's painted wings, tinted electric blue, scaled up. */
+const MORPHO_BLUE = new THREE.Color(0.05, 0.35, 1.3);
+const MORPHO_SCALE = 2.4;
+/** Fireflies: a tiny glowing bead (the bloom does the rest), blinking. */
+function fireflyGeometry(): THREE.BufferGeometry {
+  return new THREE.SphereGeometry(0.06, 6, 4);
+}
+
 // ---------------------------------------------------------------------------------------------- the view
 
 const BUTTERFLY_TINTS = [0xe8892a, 0xf0e09a, 0x6d93dc, 0xd8553a].map((h) => lin(h));
@@ -677,6 +787,22 @@ export class WildlifeView {
     add('vulture.wingL', vg.wingL, glossy, WILDLIFE_RULES.vulture.max, false);
     add('vulture.wingR', vg.wingR, glossy, WILDLIFE_RULES.vulture.max, false);
     add('lizard', lizardGeometry(), solid, WILDLIFE_RULES.lizard.max, false);
+    // Step 83: the Greenwild's.
+    const pg = parrotGeometry();
+    add('parrot.body', pg.body, glossy, WILDLIFE_RULES.parrot.max, false);
+    add('parrot.wingL', pg.wingL, glossy, WILDLIFE_RULES.parrot.max, false);
+    add('parrot.wingR', pg.wingR, glossy, WILDLIFE_RULES.parrot.max, false);
+    add('parrot.legs', pg.legs, solid, WILDLIFE_RULES.parrot.max, false);
+    const mg = monkeyGeometry();
+    add('monkey.body', mg.body, solid, WILDLIFE_RULES.monkey.max, false);
+    add('monkey.head', mg.head, solid, WILDLIFE_RULES.monkey.max, false);
+    add('frog', frogGeometry(), glossy, WILDLIFE_RULES.frog.max, false);
+    add('morpho.wingL', b.wingL, painted, WILDLIFE_RULES.morpho.max, false);
+    add('morpho.wingR', b.wingR, painted, WILDLIFE_RULES.morpho.max, false);
+    add('morpho.body', b.body, solid, WILDLIFE_RULES.morpho.max, false);
+    const glow = new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(4.5, 6, 1.3) });
+    glow.name = 'wildlife-firefly';
+    add('firefly', fireflyGeometry(), glow, WILDLIFE_RULES.firefly.max, false);
 
     this.poses = {
       rabbit: { parts: ['rabbit.body', 'rabbit.head'], pose: poseRabbit },
@@ -685,6 +811,11 @@ export class WildlifeView {
       hare: { parts: ['hare.body', 'hare.head'], pose: poseRabbit },
       vulture: { parts: ['vulture.body', 'vulture.wingL', 'vulture.wingR'], pose: poseVulture },
       lizard: { parts: ['lizard'], pose: poseLizard },
+      parrot: { parts: ['parrot.body', 'parrot.wingL', 'parrot.wingR', 'parrot.legs'], pose: poseCrow },
+      monkey: { parts: ['monkey.body', 'monkey.head'], pose: poseMonkey },
+      frog: { parts: ['frog'], pose: poseFrog },
+      morpho: { parts: ['morpho.wingL', 'morpho.wingR', 'morpho.body'], pose: poseButterfly },
+      firefly: { parts: ['firefly'], pose: poseFirefly },
     };
 
     const env: WildEnv = {
@@ -788,12 +919,12 @@ export class WildlifeView {
       const g = this.ground(up.x, up.y, up.z);
       // Walkers lean with the slope (nose up going uphill); fliers bank into their turns.
       if (WALKERS.has(a.sp)) {
-        const s = (a.sp === 'deer' || a.sp === 'antelope' ? 0.6 : a.sp === 'lizard' ? 0.06 : 0.12) / R;
+        const s = (a.sp === 'deer' || a.sp === 'antelope' ? 0.6 : a.sp === 'lizard' || a.sp === 'frog' ? 0.06 : 0.12) / R;
         const hf = this.ground(up.x + fwd.x * s, up.y + fwd.y * s, up.z + fwd.z * s);
         const hb = this.ground(up.x - fwd.x * s, up.y - fwd.y * s, up.z - fwd.z * s);
         const want = Math.atan2(hf - hb, 2 * s * R);
         a.pitch += (Math.max(-0.5, Math.min(0.5, want)) - a.pitch) * 0.2;
-      } else a.pitch = a.sp === 'crow' && a.state !== PASS ? Math.max(-0.4, Math.min(0.4, (a.altGoal - a.alt) * 0.08)) : 0;
+      } else a.pitch = isBird(a.sp) && a.state !== PASS ? Math.max(-0.4, Math.min(0.4, (a.altGoal - a.alt) * 0.08)) : 0;
       right.crossVectors(up, fwd).normalize();
       // Pitch about the right axis.
       const cp = Math.cos(a.pitch), sp = Math.sin(a.pitch);
@@ -801,16 +932,16 @@ export class WildlifeView {
       const u2 = up.clone().multiplyScalar(cp).addScaledVector(fwd, -sp);
       let r2 = right;
       let u3 = u2;
-      if ((a.sp === 'crow' || a.sp === 'vulture') && a.alt > 0.3) {
+      if ((isBird(a.sp) || a.sp === 'vulture') && a.alt > 0.3) {
         // Bank: roll about the forward axis.
         const roll = -a.turn * (a.sp === 'vulture' ? 1.2 : 0.5);
         const cr = Math.cos(roll), sr = Math.sin(roll);
         r2 = right.clone().multiplyScalar(cr).addScaledVector(u2, sr);
         u3 = u2.clone().multiplyScalar(cr).addScaledVector(right, -sr);
       }
-      const lift = a.sp === 'crow' && a.alt < 0.05 ? 0.12 : 0;
+      const lift = isBird(a.sp) && a.alt < 0.05 ? 0.12 : 0;
       pos.copy(up).multiplyScalar(R + g + a.alt + lift);
-      const s = a.scale * (0.3 + 0.7 * a.grow);
+      const s = a.scale * (0.3 + 0.7 * a.grow) * (a.sp === 'morpho' ? MORPHO_SCALE : 1);
       this.m.makeBasis(r2, u3, f2).scale(this.tmpV.set(s, s, s)).setPosition(pos);
       if (a.sp === 'deer' || a.sp === 'antelope') {
         const d = this.deer(a);
@@ -823,6 +954,8 @@ export class WildlifeView {
       const rig = this.poses[a.sp];
       rig.pose(a, this.m, this.mats, this.time);
       if (a.sp === 'butterfly') col.copy(BUTTERFLY_TINTS[(a.tint * BUTTERFLY_TINTS.length) | 0]);
+      else if (a.sp === 'morpho') col.copy(MORPHO_BLUE);
+      else if (a.sp === 'firefly') col.setScalar(1);
       else col.setScalar(0.9 + 0.2 * a.tint);
       for (let i = 0; i < rig.parts.length; i++) {
         const part = this.parts.get(rig.parts[i]);
@@ -906,6 +1039,31 @@ const poseRabbit: Pose = (a, frame, out, time) => {
   out[0].copy(frame).multiply(T.makeTranslation(0, lift, -0.08)).multiply(Rm.makeRotationAxis(X, pitch)).multiply(T.makeTranslation(0, 0, 0.08));
   const nibble = a.state === GRAZE ? 0.25 + 0.08 * Math.sin(time * 11 + a.id) : a.state === ALERT ? -0.35 : 0;
   joint(out[1], out[0], 0, 0.15, 0.1, nibble);
+};
+
+/** Step 83: monkeys lope on all fours (the body rocks), sit up when alert, and look about. */
+const poseMonkey: Pose = (a, frame, out, time) => {
+  const moving = Math.min(1, a.speed / 0.6);
+  const ph = a.gait % 1;
+  const lift = moving * Math.abs(Math.sin(Math.PI * ph)) * (a.speed > 2 ? 0.1 : 0.035);
+  const pitch = moving * 0.18 * Math.cos(Math.PI * 2 * ph) - (a.state === ALERT ? 0.5 : 0);
+  out[0].copy(frame).multiply(T.makeTranslation(0, lift, -0.12)).multiply(Rm.makeRotationAxis(X, pitch)).multiply(T.makeTranslation(0, 0, 0.12));
+  const look = a.state === GRAZE ? 0.35 * Math.sin(time * 1.3 + a.id) : 0;
+  joint(out[1], out[0], 0, 0.36, 0.2, a.state === GRAZE ? 0.3 * a.head : -0.1, 0, look);
+};
+
+/** Frogs sit still, and hop: the body arcs up off the ground. */
+const poseFrog: Pose = (a, frame, out) => {
+  const moving = Math.min(1, a.speed / 0.5);
+  const hop = moving * Math.abs(Math.sin(Math.PI * (a.gait % 1)));
+  out[0].copy(frame).multiply(T.makeTranslation(0, hop * 0.06, 0)).multiply(Rm.makeRotationAxis(X, -hop * 0.4));
+};
+
+/** Fireflies blink: bright for a moment every couple of seconds, a faint glow between. */
+const poseFirefly: Pose = (a, frame, out, time) => {
+  const ph = (time * 0.45 + a.id * 0.37) % 1;
+  const on = ph < 0.18 ? Math.sin((ph / 0.18) * Math.PI) : 0;
+  out[0].copy(frame).multiply(Rm.makeScale(0.45 + on, 0.45 + on, 0.45 + on));
 };
 
 const poseCrow: Pose = (a, frame, out, time) => {

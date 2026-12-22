@@ -29,7 +29,7 @@ import { CombatOverlay } from './ui/combatOverlay';
 import { MapMarkers } from './ui/mapMarkers';
 import { AlertFeed } from './ui/alerts';
 import { CampfireFx } from './render/campfireFx';
-import { fogU, heatU, outlineU, PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
+import { fogU, heatU, jungleMistU, outlineU, PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { MOUNTAIN_LOOK, lookNum } from './render/spellLooks';
 import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
 import { dayPart, frameMoon, frameSun, localHour, matchHour, matchSkyFrame, moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type SkyFrame, type V3 } from './render/timeOfDay';
@@ -255,7 +255,7 @@ async function boot(): Promise<void> {
   // Trees (step 5a): the rules' tree list, drawn as meshes near the camera and impostors further out.
   budget.register('Trees', 0.4);
   const tTrees = performance.now();
-  const trees = await TreeView.create(renderer, world.trees, (x, y, z) => heightField.groundDir(x, y, z), software, !!kindMap?.hasDesert);
+  const trees = await TreeView.create(renderer, world.trees, (x, y, z) => heightField.groundDir(x, y, z), software, !!kindMap?.hasDesert, !!kindMap?.hasJungle);
   scene.add(trees.group);
   setCanopyHeight((x, y, z) => trees.canopyHeight(x, y, z));
   console.info('[trees]', world.trees.count, 'trees', trees.counts, `${(performance.now() - tTrees).toFixed(0)} ms (shapes, atlas)`);
@@ -2547,6 +2547,16 @@ async function boot(): Promise<void> {
         const day = Math.min(1, Math.max(0, (sunV.dot(upV.copy(f).normalize()) - 0.15) / 0.3));
         const low = Math.min(1, Math.max(0, (140 - cam.rig.altitude) / 80));
         heatU.strength.value = kindMap.desertAt(q.face, q.s, q.t) * day * low;
+      }
+      // Step 83: jungle mist when the camera is low over jungle: thicker in the dawn, dusk and night air.
+      if (kindMap?.hasJungle) {
+        const f = cam.rig.focus;
+        const q = dirToFace(f.x, f.y, f.z, heatFace);
+        const sunUp = sunV.dot(upV.copy(f).normalize());
+        const day = Math.min(1, Math.max(0, (sunUp + 0.05) / 0.35));
+        const low = Math.min(1, Math.max(0, (180 - cam.rig.altitude) / 120));
+        jungleMistU.strength.value = kindMap.jungleAt(q.face, q.s, q.t) * low * (0.3 - 0.12 * Math.min(1, Math.max(0, (sunUp - 0.2) / 0.4)));
+        jungleMistU.colour.value.setRGB(0.05 + 0.5 * day, 0.07 + 0.55 * day, 0.09 + 0.5 * day);
       }
     });
     budget.measure('Waterfalls', () => waterfallView.update(now / 1000, cam.camera));

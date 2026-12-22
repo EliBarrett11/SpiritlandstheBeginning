@@ -16,6 +16,7 @@ import { Vision, VISION, type Eye } from './vision';
 import { CIRCLE, DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, TOWER } from './buildings';
 import { ALIVE, CALLER, ROLE_KIN, ROLE_WANDERER } from './units';
 import { DESERT_RULES } from './desert';
+import { JUNGLE_RULES } from './jungle';
 import { pointIndex } from './cube';
 import { LAND } from './spells';
 import { Torches } from './torches';
@@ -196,6 +197,8 @@ export class World {
       let sight: number = u.type === CALLER ? VISION.callerM : u.role > ROLE_KIN ? VISION.warriorM : VISION.kinM;
       // Step 81: open desert: people standing on it see further.
       if (this.units.dry[u.point]) sight = Math.trunc((sight * DESERT_RULES.sightPct) / 100);
+      // Step 83: in jungle undergrowth they see less far.
+      else if (this.units.undergrowth[u.point]) sight = Math.trunc((sight * JUNGLE_RULES.sightPct) / 100);
       // Spell book batch 6: under another tribe's Swallowed Sun it sees half as far.
       out.push({ point: u.point, p: u.p, tribe: u.tribe, sightM: this.units.spells.darkFor(u.village) ? Math.trunc((sight * LAND.sun.sightPct) / 100) : sight });
     }

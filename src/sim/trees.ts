@@ -1,4 +1,5 @@
-import { landmarkCount, SUNSCAR } from './planetSettings';
+import { GREENWILD, landmarkCount, SUNSCAR } from './planetSettings';
+import { JUNGLE_RULES } from './jungle';
 import { onHotSprings } from './hotsprings';
 import { onHollow } from './hollow';
 import { FACE_POINTS, GRID_N, PLANET_RADIUS_M } from './planetConstants';
@@ -21,7 +22,16 @@ export const BIRCH = 1;
 export const PALM = 2;
 export const THORN = 3;
 export const SNAG = 4;
-export const SPECIES_NAMES = ['pine', 'birch', 'palm', 'ironthorn', 'snag'] as const;
+/**
+ * Step 83 (Greenwild): the giant Crowntree of the forest cores, tree ferns, clumps of reed-cane by water, paddle-leaf
+ * plants in the gaps, and mangroves on stilt roots along the coast and in the swamp shallows.
+ */
+export const CROWN = 5;
+export const FERN = 6;
+export const CANE = 7;
+export const PADDLE = 8;
+export const MANGROVE = 9;
+export const SPECIES_NAMES = ['pine', 'birch', 'palm', 'ironthorn', 'snag', 'crowntree', 'tree fern', 'reed-cane', 'paddle-leaf', 'mangrove'] as const;
 export const SPECIES_COUNT = SPECIES_NAMES.length;
 /** Step 81: trees per cell in the desert, out of 256 of the woods' (about a fifth: the desert is short of wood). */
 export const DESERT_TREES = 52;
@@ -127,6 +137,13 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
     if (!kd || kd.length === 0) return false;
     return kd[pointIndex(i, j)] === SUNSCAR || kd[pointIndex(i + 1, j)] === SUNSCAR || kd[pointIndex(i, j + 1)] === SUNSCAR || kd[pointIndex(i + 1, j + 1)] === SUNSCAR;
   };
+  // Step 83: jungle cells (any corner Greenwild, no desert corner) get half as many trees again, jungle species, and
+  // mangroves down into the swamp shallows.
+  const jungleCell = (f: number, i: number, j: number): boolean => {
+    const kd = kinds[f];
+    if (!kd || kd.length === 0) return false;
+    return kd[pointIndex(i, j)] === GREENWILD || kd[pointIndex(i + 1, j)] === GREENWILD || kd[pointIndex(i, j + 1)] === GREENWILD || kd[pointIndex(i + 1, j + 1)] === GREENWILD;
+  };
 
   for (let f = 0; f < 6; f++) {
     const hs = terrain.heights[f];
@@ -139,7 +156,9 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         // Quick rejects on the cell's corners first (most of the planet is sea or out of range).
         const lo = Math.min(h00, h10, h01, h11);
         const hi = Math.max(h00, h10, h01, h11);
-        if (hi < TREE_RULES.minHeightCm || lo > TREE_RULES.maxHeightCm) continue;
+        const jungle = jungleCell(f, i, j) && !desertCell(f, i, j);
+        const minCm = jungle ? JUNGLE_RULES.mangroveMinCm : TREE_RULES.minHeightCm;
+        if (hi < minCm || lo > TREE_RULES.maxHeightCm) continue;
         // Step 65: nothing grows in a hill lake or on its wet shore.
         if (lakeLv[pointIndex(i, j)] || lakeLv[pointIndex(i + 1, j)] || lakeLv[pointIndex(i, j + 1)] || lakeLv[pointIndex(i + 1, j + 1)]) continue;
         // Natural landmarks: nor on the Steaming Springs' crust.
@@ -154,7 +173,9 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         const uu = 2 * u + 1; // sub-cell weight in 0..512 halves -> use (u + 0.5) / 256
         const vv = 2 * v + 1;
         const hCm = Math.floor(((h00 * (512 - uu) + h10 * uu) * (512 - vv) + (h01 * (512 - uu) + h11 * uu) * vv) / (512 * 512));
-        if (hCm < TREE_RULES.minHeightCm || hCm > TREE_RULES.maxHeightCm) continue;
+        if (hCm < minCm || hCm > TREE_RULES.maxHeightCm) continue;
+        // Below the usual tree line only mangroves grow (on swamp and coast ground).
+        const mangroveOnly = hCm < TREE_RULES.minHeightCm;
 
         const p00 = spherifyInt(cubePos(f, i, j));
         const p10 = spherifyInt(cubePos(f, i + 1, j));
@@ -185,6 +206,7 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         let p = Math.max(pForest, pOpen);
         const desert = desertCell(f, i, j);
         if (desert) p = Math.floor((p * DESERT_TREES) / 256);
+        else if (jungle) p = Math.min(56000, Math.floor((Math.max(p, mangroveOnly ? 15000 : 0) * JUNGLE_RULES.densityPct) / 100));
         if ((hB & 0xffff) >= p) continue;
 
         // Spacing: no trunk closer than the minimum to one already planted.
@@ -221,6 +243,14 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
           const wet = lake || hCm < 420;
           const roll = hash3(i, f, j, seed + 911) & 1023;
           species = wet ? (roll < 820 ? PALM : THORN) : roll < 60 ? PALM : roll < 700 ? THORN : SNAG;
+        } else if (jungle) {
+          // Step 83: mangroves on low coast and swamp ground; reed-cane and paddle-leaf by lakes and rivers; in the
+          // forest Crowntrees (most in the cores), tree ferns, paddle-leaf and cane.
+          const roll = hash3(j, i, f, seed + 1301) & 1023;
+          const core = forest > Math.floor((FX * 6) / 10);
+          if (mangroveOnly || hCm < 240) species = mangroveOnly || roll < 700 ? MANGROVE : roll < 870 ? CANE : PADDLE;
+          else if (lake) species = roll < 420 ? CANE : roll < 700 ? PADDLE : roll < 900 ? FERN : CROWN;
+          else species = roll < (core ? 230 : 110) ? CROWN : roll < 600 ? FERN : roll < 830 ? PADDLE : CANE;
         }
 
         const t = face.length;

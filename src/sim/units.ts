@@ -38,9 +38,10 @@ import { cubePos, FACES, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type Cube
 import { FACE_POINTS, GRID_N, MATCH_SCALE, PLANET_RADIUS_M } from './planetConstants';
 import { Rng } from './rng';
 import { VILLAGE_DIAMETER_M, type Terrain } from './terrain';
-import { PALM, THORN, treeSpot, TREE_RULES, TREE_VARIANTS, type TreeList } from './trees';
-import { SUNSCAR } from './planetSettings';
+import { CANE, CROWN, FERN, PADDLE, PALM, THORN, treeSpot, TREE_RULES, TREE_VARIANTS, type TreeList } from './trees';
+import { GREENWILD, SUNSCAR } from './planetSettings';
 import { DESERT_RULES, desertPoints } from './desert';
+import { JUNGLE_RULES, junglePoints } from './jungle';
 import { KIND_NEEDLE, type BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
@@ -66,6 +67,8 @@ const R = SPHERE_UNITS;
 const FGRID_CM = 1200, FGRID_PAD_CM = 600;
 const fKey = (x: number, y: number, z: number): number => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
 export const unitsFromCm = (cm: number): number => Math.floor((cm * R) / (PLANET_RADIUS_M * 100));
+/** Step 83: how close an enemy must be to see someone in jungle undergrowth (sphere units). */
+const HIDE_U = Math.floor((JUNGLE_RULES.hideM * 100 * R) / (PLANET_RADIUS_M * 100));
 /** Sphere units from millimetres (floor). */
 export const unitsFromMm = (mm: number): number => Math.floor((mm * R) / (PLANET_RADIUS_M * 1000));
 
@@ -1017,6 +1020,8 @@ export class Units {
   readonly graph = new PointGraph();
   /** Step 81: per point, 0 not desert, 1 Sunscar, 2 Sunscar near an oasis (desert.ts DESERT_RULES). */
   readonly dry: Uint8Array;
+  /** Step 83: per walking-graph point, 1 in jungle undergrowth (slower, sees less, hides). */
+  readonly undergrowth: Uint8Array;
   /** Step 25: the combat overhaul's proposed rules (COMBAT2: pairs, flanks, blocks, nerve ...); the Combat Arena only. */
   combat2 = false;
   private readonly rng: Rng;
@@ -1128,6 +1133,7 @@ export class Units {
     }
     // Step 81: which points are desert (and near an oasis), for the desert's twists.
     this.dry = desertPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.desert);
+    this.undergrowth = junglePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.fixed = new ObstacleMap(this.graph);
     this.huts = new ObstacleMap(this.graph);
     this.trunks = new ObstacleMap(this.graph);
@@ -2422,6 +2428,8 @@ export class Units {
         T.species[t] = (h >>> 19) % 3 === 0 ? 1 : 0;
         // Step 81: the desert grows its own (ironthorn, a palm now and then).
         if (this.terrain.terrainAt(f, pointIndex(i, j)) === SUNSCAR) T.species[t] = (h >>> 19) % 4 === 0 ? PALM : THORN;
+        // Step 83: the jungle grows its own.
+        else if (this.terrain.terrainAt(f, pointIndex(i, j)) === GREENWILD) T.species[t] = [CROWN, FERN, FERN, PADDLE, CANE][(h >>> 19) % 5];
         T.variant[t] = (h >>> 21) % TREE_VARIANTS;
         T.size[t] = Wd.sizeMin + ((h >>> 5) % (Wd.sizeMax - Wd.sizeMin + 1));
         T.pos[t * 3] = spot.pos[0]; T.pos[t * 3 + 1] = spot.pos[1]; T.pos[t * 3 + 2] = spot.pos[2];
@@ -7674,6 +7682,8 @@ export class Units {
       if (u.wading) want = Math.trunc((want * RU.wadePct) / 100);
       // Step 81: dune sand is slower going.
       else if (this.dry[u.point]) want = Math.trunc((want * DESERT_RULES.walkPct) / 100);
+      // Step 83: so is jungle undergrowth.
+      else if (this.undergrowth[u.point]) want = Math.trunc((want * JUNGLE_RULES.walkPct) / 100);
       // Speed changes smoothly.
       if (u.speed < want) u.speed = Math.min(want, u.speed + RU.accel);
       else u.speed = Math.max(want, u.speed - Math.trunc((RU.accel * 3) / 2));
@@ -8231,6 +8241,8 @@ export class Units {
     if (b.veilT > this.tickNo) return false;
     // Step 68: in a waterfall's spray or (step 69) wading in a reed bed, unseen until they attack.
     if (this.cover && this.cover[b.point] === 1 && this.tickNo - b.swing > RIVERS.mistRevealTicks) return false;
+    // Step 83: in jungle undergrowth, unseen from further than a few metres until they attack.
+    if (b.point >= 0 && this.undergrowth[b.point] === 1 && this.tickNo - b.swing > RIVERS.mistRevealTicks && dist2(a.p, b.p) > HIDE_U * HIDE_U) return false;
     return !(b.role === ROLE_SHADE && b.disguisedAs === a.tribe);
   }
 

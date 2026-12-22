@@ -30,6 +30,8 @@ const SHEETS = [
   { file: 't3_plants', names: ['fern', 'buttercup', 'heather', 'yarrow'], lenient: ['heather'] },
   // Step 81 (art/raw/t10, Sunscar): dry desert grass, a thorny grey-green shrub, the pillar succulent, a tumbleweed.
   { file: 't10_desertplants', raw: 'art/raw/t10', names: ['desert-grass', 'thorn-shrub', 'pillar', 'tumbleweed'], lenient: [] },
+  // Step 83 (art/raw/t11, Greenwild undergrowth): a nest fern, an elephant-ear, a red torch flower, a leafy shrub.
+  { file: 't11_undergrowth', raw: 'art/raw/t11', names: ['nest-fern', 'elephant-ear', 'torch-flower', 'leafy-shrub'], lenient: [], grow: 0 },
 ];
 
 const smooth = (a, b, x) => {
@@ -53,7 +55,7 @@ for (const sheet of SHEETS) {
   const strict = key(raw, false);
   const loose = sheet.lenient.length ? key(raw, true) : strict;
   const despilled = strict.despilled;
-  const found = parts(loose.img, 8);
+  const found = parts(loose.img, sheet.grow ?? 8);
   if (found.length !== 4) throw new Error(`${sheet.file}: found ${found.length} plants, expected 4`);
   for (const [q, { box, own: ownLoose, mask, stray }] of found.entries()) {
     const name = sheet.names[q];

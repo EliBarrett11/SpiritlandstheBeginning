@@ -15,15 +15,26 @@ import { cardMips, cardNormal, coverage, encodeNormals, pack, resampleRect, toPn
 // `node tools/treeTextures.mjs desert` (step 81, Sunscar): the desert trees' extra layers (fan palm and ironthorn barks,
 // palm fronds and thorn sprays) from art/raw/t10, as desert-bark-*/desert-foliage-* and trees-desert.json. The game
 // appends them after the pine and birch layers only on a planet with desert.
+// `node tools/treeTextures.mjs jungle` (step 83, Greenwild): Crowntree, tree fern, reed-cane, paddle-leaf and mangrove
+// barks and leaves, plus hanging vines, from art/raw/t11, as jungle-bark-*/jungle-foliage-* and trees-jungle.json.
 const DESERT = process.argv[2] === 'desert';
-const RAW = DESERT ? 'art/raw/t10' : 'art/raw/t2';
-const PFX = DESERT ? 't10' : 't2';
+const JUNGLE = process.argv[2] === 'jungle';
+const SET = DESERT ? 'desert' : JUNGLE ? 'jungle' : '';
+const RAW = DESERT ? 'art/raw/t10' : JUNGLE ? 'art/raw/t11' : 'art/raw/t2';
+const PFX = DESERT ? 't10' : JUNGLE ? 't11' : 't2';
 const OUT = 'public/textures';
-const SHEET = DESERT ? 'docs/art' : process.env.SHEET_DIR || 'docs/shots/step-05a';
+const SHEET = SET ? 'docs/art' : process.env.SHEET_DIR || 'docs/shots/step-05a';
 const BARK = 1024;
 const CARD = 512;
 
-const BARKS = DESERT ? [
+const BARKS = JUNGLE ? [
+  // The T11 barks have no height maps either (lumHeight). Files: t11_<file>.png.
+  { name: 'crown', file: 'crownbark', tile: 1.4, relief: 0.03, rough: (h) => 0.78 + 0.16 * (1 - h), lumHeight: true },
+  { name: 'fern', file: 'fernbark', tile: 0.6, relief: 0.035, rough: (h) => 0.85 + 0.12 * (1 - h), lumHeight: true },
+  { name: 'cane', file: 'canestem', tile: 0.5, relief: 0.006, rough: (h) => 0.45 + 0.2 * (1 - h), lumHeight: true },
+  { name: 'paddle', file: 'paddlestem', tile: 0.7, relief: 0.02, rough: (h) => 0.6 + 0.2 * (1 - h), lumHeight: true },
+  { name: 'mangrove', file: 'mangrovebark', tile: 0.8, relief: 0.02, rough: (h) => 0.8 + 0.15 * (1 - h), lumHeight: true },
+] : DESERT ? [
   // The T10 barks have no height maps: their height comes from the colour's brightness (lumHeight).
   { name: 'palm', tile: 0.8, relief: 0.03, rough: (h) => 0.8 + 0.15 * (1 - h), lumHeight: true },
   { name: 'thorn', tile: 0.7, relief: 0.03, rough: (h) => 0.82 + 0.14 * (1 - h), lumHeight: true },
@@ -59,7 +70,7 @@ const sheetRows = [];
 const barkColour = [], barkNormal = [], barkSurface = [];
 for (const [li, b] of BARKS.entries()) {
   const t0 = Date.now();
-  const colour = await loadRaw(`${RAW}/${PFX}_${b.name}bark.png`, BARK);
+  const colour = await loadRaw(`${RAW}/${PFX}_${b.file ?? b.name + 'bark'}.png`, BARK);
   const hRgb = b.lumHeight ? colour : await loadRaw(`${RAW}/${PFX}_${b.name}bark_height.png`, BARK);
   const work = makeImage(BARK, BARK, 4);
   for (let i = 0; i < BARK * BARK; i++) {
@@ -183,7 +194,44 @@ function bounds(img, rx, ry, rw, rh, margin = 6) {
 
 const foliageColour = [], foliageNormal = [];
 const cardSheet = [];
-const FOLIAGE = DESERT ? [['palm', 't10_palmfronds'], ['thorn', 't10_thornleaves']] : [['pine', 't2_pinefoliage'], ['birch', 't2_birchfoliage']];
+/** Step 83: the paddle-leaf sheet's four leaves overlap the quarters: cut by hand-set boxes, largest piece kept. */
+const PADDLE_BOXES = [
+  { x: 200, y: 10, w: 452, h: 748 }, { x: 640, y: 50, w: 600, h: 708 },
+  { x: 30, y: 566, w: 590, h: 626 }, { x: 600, y: 592, w: 700, h: 600 },
+];
+/** Keeps only the largest connected piece (alpha > 0.05) inside a box; the rest of the box goes clear. */
+function keepLargest(img, r) {
+  const lab = new Int32Array(r.w * r.h).fill(-1);
+  let best = -1, bestN = 0, next = 0;
+  const stack = [];
+  for (let s0 = 0; s0 < r.w * r.h; s0++) {
+    if (lab[s0] >= 0 || img.d[((r.y + Math.floor(s0 / r.w)) * img.w + r.x + (s0 % r.w)) * 4 + 3] <= 0.05) continue;
+    const id = next++;
+    let n = 0;
+    lab[s0] = id; stack.push(s0);
+    while (stack.length) {
+      const q = stack.pop(); n++;
+      const qx = q % r.w, qy = Math.floor(q / r.w);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const x = qx + dx, y = qy + dy;
+        if (x < 0 || y < 0 || x >= r.w || y >= r.h) continue;
+        const k = y * r.w + x;
+        if (lab[k] >= 0 || img.d[((r.y + y) * img.w + r.x + x) * 4 + 3] <= 0.05) continue;
+        lab[k] = id; stack.push(k);
+      }
+    }
+    if (n > bestN) { bestN = n; best = id; }
+  }
+  const out = makeImage(img.w, img.h, 4);
+  for (let y = 0; y < r.h; y++)
+    for (let x = 0; x < r.w; x++) {
+      if (lab[y * r.w + x] !== best) continue;
+      const o = ((r.y + y) * img.w + r.x + x) * 4;
+      for (let k = 0; k < 4; k++) out.d[o + k] = img.d[o + k];
+    }
+  return out;
+}
+const FOLIAGE = JUNGLE ? [['crown', 't11_crownleaves'], ['fern', 't11_fernfronds'], ['cane', 't11_caneleaves'], ['paddle', 't11_paddleleaves'], ['mangrove', 't11_mangroveleaves'], ['vine', 't11_vines']] : DESERT ? [['palm', 't10_palmfronds'], ['thorn', 't10_thornleaves']] : [['pine', 't2_pinefoliage'], ['birch', 't2_birchfoliage']];
 for (const [si, [species, file]] of FOLIAGE.entries()) {
   const t0 = Date.now();
   const raw = await loadRaw(`${RAW}/${file}.png`);
@@ -201,16 +249,33 @@ for (const [si, [species, file]] of FOLIAGE.entries()) {
   const hw = raw.w >> 1, hh = raw.h >> 1;
   for (let q = 0; q < 4; q++) {
     const qx = (q % 2) * hw, qy = (q >> 1) * hh;
-    const r = bounds(keyed, qx, qy, hw, hh);
+    let src = keyed;
+    let r;
+    if (species === 'paddle') {
+      const bx = PADDLE_BOXES[q];
+      src = keepLargest(keyed, bx);
+      r = bounds(src, bx.x, bx.y, bx.w, bx.h);
+    } else r = bounds(keyed, qx, qy, hw, hh);
+    // Step 83: the vine strands run on past their quarter of the sheet: fade each one out over its lowest fifth.
+    if (species === 'vine')
+      for (let y = r.y; y < r.y + r.h; y++)
+        for (let x = r.x; x < r.x + r.w; x++) {
+          // (A ragged line, not a straight one: cards are alpha-tested, so a plain fade would still cut straight.)
+          const u = (x - r.x) / r.w;
+          const jag = 0.06 + 0.1 * (0.5 + 0.5 * Math.sin(u * 23.0 + 1.3)) + 0.06 * (0.5 + 0.5 * Math.sin(u * 61.0 + 4.1));
+          const k = smooth(0, 1, ((r.y + r.h - 1 - y) / r.h - jag) / 0.04);
+          src.d[(y * src.w + x) * 4 + 3] *= k;
+        }
     // Attach point: the twig base, the opaque pixel furthest down (sprays hang their stems down-left or down).
     let best = -Infinity, ax = 0, ay = 0;
     for (let y = r.y; y < r.y + r.h; y++)
       for (let x = r.x; x < r.x + r.w; x++) {
-        if (keyed.d[(y * keyed.w + x) * 4 + 3] < 0.6) continue;
-        const score = y - (species === 'pine' ? 0.35 : 0.02) * x;
+        if (src.d[(y * src.w + x) * 4 + 3] < 0.6) continue;
+        // Step 83: reed-cane sprays start at their left end; vines hang from their top.
+        const score = species === 'cane' ? -x + 0.15 * y : species === 'vine' ? -y : y - (species === 'pine' ? 0.35 : 0.02) * x;
         if (score > best) { best = score; ax = x; ay = y; }
       }
-    const card = resampleRect(keyed, r, CARD);
+    const card = resampleRect(src, r, CARD);
     const chain = cardMips(card);
     // Colour + alpha (BC3); the colour in the chain is sRGB.
     foliageColour.push(chain.map((img) => compress(img, 'bc3')));
@@ -239,7 +304,7 @@ for (const [si, [species, file]] of FOLIAGE.entries()) {
 
 // ------------------------------------------------------------------ write
 mkdirSync(OUT, { recursive: true });
-const FP = DESERT ? 'desert-' : '';
+const FP = SET ? `${SET}-` : '';
 const files = {
   barkColour: [`${FP}bark-colour.bc1`, barkColour, BARK, 8, 'bc1'],
   barkNormal: [`${FP}bark-normal.bc5`, barkNormal, BARK, 16, 'bc5'],
@@ -253,8 +318,8 @@ for (const [key, [file, mips, size, bb, format]] of Object.entries(files)) {
   manifest.files[key] = { file, format, size, layers: mips.length, bytes: data.length, levels };
   console.log(`Saved ${OUT}/${file} (${(data.length / 1048576).toFixed(2)} MB)`);
 }
-writeFileSync(`${OUT}/${DESERT ? 'trees-desert' : 'trees'}.json`, JSON.stringify(manifest, null, 1));
-console.log(`Saved ${OUT}/${DESERT ? 'trees-desert' : 'trees'}.json`);
+writeFileSync(`${OUT}/${SET ? `trees-${SET}` : 'trees'}.json`, JSON.stringify(manifest, null, 1));
+console.log(`Saved ${OUT}/${SET ? `trees-${SET}` : 'trees'}.json`);
 
 // ------------------------------------------------------------------ sheet
 // Rows 1-2: bark [colour tiled 2x2][height][normal]. Rows 3-4: the 8 cards on grey (attach point marked red),
@@ -301,9 +366,9 @@ for (const [k, c] of cardSheet.entries()) {
   composites.push({ input: buf, raw: { width: cw, height: cw, channels: 3 }, left, top });
   composites.push({ input: mb, raw: { width: ms, height: ms, channels: 3 }, left: left + cw - ms, top: top + cw - ms });
 }
-const H = top0 + 2 * (cw + 8);
+const H = top0 + Math.ceil(cardSheet.length / 4) * (cw + 8);
 await sharp({ create: { width: Math.max(W, 8 + 4 * (cw + 8)), height: H, channels: 3, background: '#1d1611' } })
   .composite(composites)
   .png()
-  .toFile(`${SHEET}/${DESERT ? 't10-trees-sheet' : 'textures-sheet'}.png`);
-console.log(`Saved ${SHEET}/${DESERT ? "t10-trees-sheet" : "textures-sheet"}.png (bark rows: colour 2x2, height, normal; cards with twig base in red and a 32 px mip)`);
+  .toFile(`${SHEET}/${DESERT ? 't10-trees-sheet' : JUNGLE ? 't11-trees-sheet' : 'textures-sheet'}.png`);
+console.log(`Saved ${SHEET}/${DESERT ? "t10-trees-sheet" : JUNGLE ? "t11-trees-sheet" : "textures-sheet"}.png (bark rows: colour 2x2, height, normal; cards with twig base in red and a 32 px mip)`);

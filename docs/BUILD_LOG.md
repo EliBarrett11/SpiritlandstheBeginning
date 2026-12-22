@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 83: Greenwild life (terrain types P6, 2026-12-21)
+
+Elliott (22:26): "Go". The jungle's life, after its land (step 82).
+
+**Built.**
+- Trees (rules, `src/sim/trees.ts`): five jungle species on Greenwild cells: **Crowntree** (`CROWN` 5, giant of the forest cores, holds `JUNGLE_RULES.crownLogs` = 8 logs), **tree fern** (6), **reed-cane** (7, clumps, most by water), **paddle-leaf** (8), **mangrove** (9, on low coast and down into the swamp shallows to -50 cm; below the usual tree line only mangroves grow). Jungle cells grow more trees (`densityPct` 115): Wild Green seed 1 has about 1.6x the logs of Classic (9,416 vs 5,948). Wildwood planted in jungle grows jungle species. Classic and other planets unchanged.
+- Jungle twists (`src/sim/jungle.ts` `JUNGLE_RULES`, `junglePoints`, `units.ts`, `world.ts`): **undergrowth** on jungle ground (not within 48 m of a village site, not swamp/water below 30 cm): walking 85 %, sight 80 %, and someone in it is unseen by enemies further than 9 m until they attack (like reeds, but only past 9 m).
+- Tree look (`src/render/treeShapes.ts`, `src/render/trees.ts`): Crowntree (tall pale trunk on buttress-root fins, huge limbs, broad crown of glossy leaf clusters, hanging aerial roots, moss and flowering vines), tree fern (shaggy trunk, shuttlecock of fronds), reed-cane (clump of 9-13 arching jointed canes with leaf sprays), paddle-leaf (soft stem, big paddle leaves, one browning), mangrove (stilt-root cage, low dense crown). Art set `trees-jungle.json` (`tools/treeTextures.mjs jungle`, in `npm run textures`): 5 barks, 24 cards (paddle leaves cut by hand-set boxes, vines faded at their ends). A jungle planet also loads the desert set so layer numbers stay fixed. The impostor atlas wraps into bands of 60 columns (10 species x 12 = 120 columns would be 15,360 px wide).
+- Undergrowth look (`tools/plantTextures.mjs`, `src/render/groundcover.ts`): T11 undergrowth sheet as plant layers 12-15 (nest fern, elephant-ear, red torch flower, leafy shrub; the shrub kept rare, it reads boxy); the woods' plants give way to it on jungle.
+- Wildlife (`src/render/wildlifeBrain.ts`, `src/render/wildlife.ts`, look only): **monkeys** (small dark troops on the forest floor, curled tails), **tree frogs** (green, red eyes; day and night), **parrots** (scarlet with yellow and blue wings, long tail; forage, flush, fly over), **blue morphos** (big electric-blue butterflies), **fireflies** (night only, blinking). `WILDLIFE_MAX` 80.
+- Jungle mist (`src/render/post.ts` `jungleMistU`, set in `main.ts`): low over jungle the land beyond ~20 m fades into a soft wet mist, thicker at dawn, dusk and night.
+
+**Tests.** `test/jungle83.test.ts` (jungle species only on jungle, wood 1.3-1.9x, Crowntree 8 logs, only mangroves below the tree line; undergrowth only on jungle, clear of the villages; hidden past 9 m but seen close; jungle wildlife by day and fireflies only by night). `test/treeShapes.test.ts` jungle block (10 species in order, banded atlas within 8,192 px, each species only its own cards, cost within the pines' (Crowntree twice)). Full `npm test`: 656 of 659 passed (116 files); the 3 misses are the measured tick-timing checks (10a/10b/12a) that fail on this cloud CPU. The wood rules-cost timing check also runs slow here (7.5 ms) but just as slow on the step 82 code (8.8 ms): the machine, not this step.
+
+**Perf.** Not measured (no GPU here). More trees on jungle planets (2,057 vs 1,487 on Classic) and dense undergrowth: please check F3 on Wild Green (`Trees`, `Grass`, `Wildlife`).
+
+**Shots** (cloud software renderer): `/mnt/project-files/shots/greenwild-p6/`.
+
+**Notes for Elliott.** Monkeys forage on the ground (they don't climb into the canopy yet). The tree towers from step 82 still have no trees on top.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|---|
+| Step 83 | 20 | 110 | 15 | 70 | 20 | 235 |
+
+Wasted time: the first undergrowth was far too dense (a solid hedge); the leafy-shrub card fills its whole rectangle and reads as boxes.
+
+---
+
 ## Step 82: Greenwild land (terrain types P5, 2026-12-21)
 
 Elliott (21:15): "Ready!" The jungle's land, before its life (step P6).

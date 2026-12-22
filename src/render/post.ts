@@ -68,6 +68,11 @@ export function gradeAt(mu: number): GradeRow {
  * main.ts sets the strength (0 elsewhere, at night and from high up).
  */
 export const heatU = { strength: uniform(0) };
+/**
+ * Step 83: jungle mist: over Greenwild the air is thick and wet, so the land beyond ~12 m fades into a soft mist
+ * (thicker at dawn, dusk and night). main.ts sets the strength (0 elsewhere and from high up) and the mist's colour.
+ */
+export const jungleMistU = { strength: uniform(0), colour: uniform(new THREE.Color(0.6, 0.66, 0.62)) };
 
 export const shimmerU = {
   at: uniform(new THREE.Vector2(0.5, 0.5)),
@@ -201,6 +206,9 @@ export class PostChain {
     const hm = smoothstep(45, 120, hd).mul(float(1).sub(smoothstep(0.99995, 1.0, hdz))).mul(heatU.strength);
     const hoff = vec2(sin(screenUV.y.mul(420).sub(t.mul(0.37))).add(sin(screenUV.y.mul(250).add(screenUV.x.mul(70)).sub(t.mul(0.23)))), sin(screenUV.x.mul(300).sub(t.mul(0.3))).mul(0.4)).mul(hm).mul(0.0007);
     let color: N = raw.sample(screenUV.add(off).add(hoff));
+    // Step 83: jungle mist over the land (not the sky), deepening with distance.
+    const mm = smoothstep(20, 220, hd).mul(float(1).sub(smoothstep(0.99995, 1.0, hdz))).mul(jungleMistU.strength);
+    color = vec4(mix(color.rgb, jungleMistU.colour, mm), color.a);
     let bloomK: N = float(1);
     if (this.fogCube) {
       const dz = this.depthNode.sample(screenUV).r;

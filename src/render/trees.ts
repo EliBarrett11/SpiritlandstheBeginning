@@ -14,7 +14,7 @@ import { cardFog } from './fogTint';
 import { dirToFace, type FaceST } from './terrainMath';
 import { GRID_N } from '../sim/planetConstants';
 import {
-  buildAll, IMPOSTOR_AZIMUTHS, IMPOSTOR_CELL, IMPOSTOR_ELEVATIONS, IMPOSTOR_VIEWS, impostorLayout, impostorViewDir,
+  buildAll, speciesSet, IMPOSTOR_BAND_COLUMNS, IMPOSTOR_AZIMUTHS, IMPOSTOR_CELL, IMPOSTOR_ELEVATIONS, IMPOSTOR_VIEWS, impostorLayout, impostorViewDir,
   treeScale, type CardInfo, type TreePart, type TreeShape,
 } from './treeShapes';
 
@@ -108,9 +108,11 @@ interface TreeTextures {
  * Loads the tree arrays. Step 81: on a planet with desert the desert trees' set (trees-desert.json: fan palm and
  * ironthorn barks, palm fronds and thorn sprays) is appended after the pine and birch layers (barks 2-3, cards 8-15).
  */
-async function loadTreeTextures(renderer: THREE.WebGPURenderer, software: boolean, desert = false): Promise<TreeTextures> {
+async function loadTreeTextures(renderer: THREE.WebGPURenderer, software: boolean, desert = false, jungle = false): Promise<TreeTextures> {
   const base = `${import.meta.env.BASE_URL}textures/`;
-  const sets = desert ? ['trees', 'trees-desert'] : ['trees'];
+  // Step 83: the jungle's set (trees-jungle.json) comes after the desert's, which a jungle planet loads too (the layer
+  // numbers stay the same on every planet).
+  const sets = jungle ? ['trees', 'trees-desert', 'trees-jungle'] : desert ? ['trees', 'trees-desert'] : ['trees'];
   const parts = await Promise.all(sets.map(async (n) => (await (await fetch(`${base}${n}.json`)).json()) as TreeManifest));
   const manifest: TreeManifest = { ...parts[0], barks: [], cards: [] };
   let nb = 0, nc = 0;
@@ -231,6 +233,13 @@ export const gustAt = (p: N): N => {
   return float(0.25).add(big.mul(0.55)).add(small.mul(0.2));
 };
 
+/** A per-species constant (index = species, as src/sim/trees.ts numbers them). */
+const bySpecies = (species: N, v: number[]): N => {
+  let out: N = float(v[v.length - 1]);
+  for (let k = v.length - 2; k >= 0; k--) out = select(species.lessThan(k + 0.5), float(v[k]), out);
+  return out;
+};
+
 /**
  * Vertex wind (world space, after the batch transform): whole-tree sway (slow), branch sway (medium),
  * flutter (fast, tiny; cards only). Birches move about twice as much as pines.
@@ -242,12 +251,10 @@ const windOffset = (p: N, w: N, species: N, leaves: boolean): N => {
   const phase = treePhase();
   const t = seaTime;
   const gust = gustAt(p);
-  const birch = species.greaterThan(0.5).and(species.lessThan(1.5));
-  // Step 81: palms sway like birches (tall and springy), ironthorns and snags barely.
-  const palm = species.greaterThan(1.5).and(species.lessThan(2.5));
-  const stiff = species.greaterThan(2.5);
-  const amp = select(birch, float(1.9), select(palm, float(1.6), select(stiff, float(0.55), float(1))));
-  const height = select(birch, float(11), select(palm, float(9), select(stiff, float(6), float(16))));
+  // Per species (pine, birch, palm, ironthorn, snag; step 83: crowntree, tree fern, reed-cane, paddle-leaf, mangrove):
+  // birches, palms and reed-cane springy, ironthorns, snags, Crowntrees and mangroves barely move.
+  const amp = bySpecies(species, [1, 1.9, 1.6, 0.55, 0.55, 0.6, 1.1, 2.2, 1.7, 0.65]);
+  const height = bySpecies(species, [16, 11, 9, 6, 6, 24, 5, 8, 4, 7]);
   // Whole tree: lean with the gust plus a slow sway (period ~5 s), a little sideways.
   const sway = gust.mul(0.6).add(sin(t.mul(1.25).add(phase.mul(6.283))).mul(0.4).mul(gust.add(0.3)));
   const swaySide = sin(t.mul(0.9).add(phase.mul(11.0))).mul(0.25).mul(gust);
@@ -285,10 +292,12 @@ const barkTint = (c: N, species: N, h: N): N => {
   const palm = c.mul(0.95);
   const thorn = c.mul(vec3(0.8, 0.66, 0.52));
   const snag = mix(vec3(lum), c, 0.25).mul(1.35).add(0.025);
-  return select(species.lessThan(0.5), pine, select(species.lessThan(1.5), birch, select(species.lessThan(2.5), palm, select(species.lessThan(3.5), thorn, snag))));
+  // Step 83: the jungle's barks as photographed (a little darker under the canopy).
+  const jungle = c.mul(bySpecies(species, [1, 1, 1, 1, 1, 0.92, 0.9, 0.85, 0.9, 0.88]));
+  return select(species.lessThan(0.5), pine, select(species.lessThan(1.5), birch, select(species.lessThan(2.5), palm, select(species.lessThan(3.5), thorn, select(species.lessThan(4.5), snag, jungle)))));
 };
-/** Bark layer per species (the snag uses the ironthorn's bark). */
-const barkLayer = (species: N): N => int(min(species, float(3)).add(0.5));
+/** Bark layer per species (the snag uses the ironthorn's bark; step 83: the jungle's five follow, layers 4-8). */
+const barkLayer = (species: N): N => int(select(species.lessThan(4.5), min(species, float(3)), species.sub(1)).add(0.5));
 
 function barkMaterial(tx: TreeTextures): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial();
@@ -362,7 +371,7 @@ interface Atlas {
 }
 
 function bakeAtlas(renderer: THREE.WebGPURenderer, tx: TreeTextures, shapes: TreeShape[]): Atlas {
-  const layout = impostorLayout(shapes.length > 2 * TREE_VARIANTS);
+  const layout = impostorLayout(speciesSet(shapes.length / TREE_VARIANTS === 10 ? 9 : shapes.length / TREE_VARIANTS === 5 ? 4 : 2));
   const mk = (srgb: boolean): THREE.RenderTarget => {
     const rt = new THREE.RenderTarget(layout.width, layout.height, {
       type: THREE.UnsignedByteType, format: THREE.RGBAFormat, generateMipmaps: true,
@@ -405,7 +414,7 @@ function bakeAtlas(renderer: THREE.WebGPURenderer, tx: TreeTextures, shapes: Tre
     g.add(bark, leaves);
     g.scale.setScalar(k);
     scene.add(g);
-    return { g, bark, leaves, centreY: s.centreY * k, column: c };
+    return { g, bark, leaves, centreY: s.centreY * k, column: c % layout.columns, band: Math.floor(c / layout.columns) };
   });
   const cam = new THREE.OrthographicCamera(-layout.columns, layout.columns, 1, -1, 0.1, 200);
   const right = new THREE.Vector3();
@@ -425,7 +434,9 @@ function bakeAtlas(renderer: THREE.WebGPURenderer, tx: TreeTextures, shapes: Tre
     renderer.autoClear = false;
     rt.viewport.set(0, 0, layout.width, layout.height);
     renderer.clear();
+    for (let band = 0; band < layout.bands; band++)
     for (let row = 0; row < IMPOSTOR_VIEWS; row++) {
+      for (const it of items) it.g.visible = it.band === band;
       const d = impostorViewDir(row);
       const top = row === IMPOSTOR_VIEWS - 1;
       cam.up.set(0, top ? 0 : 1, top ? -1 : 0);
@@ -439,7 +450,7 @@ function bakeAtlas(renderer: THREE.WebGPURenderer, tx: TreeTextures, shapes: Tre
         it.g.position.copy(right).multiplyScalar(2 * it.column + 1 - layout.columns).addScaledVector(new THREE.Vector3(0, 1, 0), -it.centreY);
         it.g.updateMatrixWorld(true);
       }
-      rt.viewport.set(0, row * IMPOSTOR_CELL, layout.width, IMPOSTOR_CELL);
+      rt.viewport.set(0, (band * IMPOSTOR_VIEWS + row) * IMPOSTOR_CELL, layout.width, IMPOSTOR_CELL);
       renderer.render(scene, cam);
     }
   }
@@ -461,6 +472,8 @@ function rt0Reset(a: THREE.RenderTarget, b: THREE.RenderTarget, w: number, h: nu
 }
 
 function impostorMaterial(atlas: Atlas, cols: number): THREE.MeshStandardNodeMaterial {
+  const perBand = Math.min(cols, IMPOSTOR_BAND_COLUMNS);
+  const bands = Math.ceil(cols / perBand);
   const mat = new THREE.MeshStandardNodeMaterial();
   const iPos = attribute('iPos', 'vec3');
   const iData = attribute('iData', 'vec4'); // yaw, scale, column, tint
@@ -512,8 +525,12 @@ function impostorMaterial(atlas: Atlas, cols: number): THREE.MeshStandardNodeMat
     const world = centre.add(right.mul(q.x.mul(r))).add(qUp.mul(q.y.mul(r)));
     // Atlas uv (render-target rows run top-down: the top of the quad is the top of the cell).
     const cellUV = vec2(q.x.mul(0.5).add(0.5), q.y.mul(-0.5).add(0.5));
-    vAtlasA.assign(vec2(iData.z.add(cellUV.x).div(cols), rowA.add(cellUV.y).div(IMPOSTOR_VIEWS)));
-    vAtlasB.assign(vec2(iData.z.add(cellUV.x).div(cols), rowB.add(cellUV.y).div(IMPOSTOR_VIEWS)));
+    // Step 83: wide atlases wrap into bands of IMPOSTOR_BAND_COLUMNS columns.
+    const bandI = floor(iData.z.add(0.5).div(perBand));
+    const cIn = iData.z.sub(bandI.mul(perBand));
+    const rows0 = bandI.mul(IMPOSTOR_VIEWS);
+    vAtlasA.assign(vec2(cIn.add(cellUV.x).div(perBand), rows0.add(rowA).add(cellUV.y).div(IMPOSTOR_VIEWS * bands)));
+    vAtlasB.assign(vec2(cIn.add(cellUV.x).div(perBand), rows0.add(rowB).add(cellUV.y).div(IMPOSTOR_VIEWS * bands)));
     vX.assign(X);
     vY.assign(Y);
     vZ.assign(Z);
@@ -695,8 +712,8 @@ export class TreeView {
 
   private constructor(tx: TreeTextures, renderer: THREE.WebGPURenderer, list: TreeList, ground: (x: number, y: number, z: number) => number) {
     const cards: CardInfo[] = tx.manifest.cards.map((c) => ({ layer: c.layer, aspect: c.aspect, attach: c.attach }));
-    const desert = tx.manifest.barks.length > 2;
-    this.shapes = [buildAll(0, cards, desert), buildAll(1, cards, desert)];
+    const set = speciesSet(tx.manifest.barks.length);
+    this.shapes = [buildAll(0, cards, set), buildAll(1, cards, set)];
     this.counts = [...list.perSpecies];
     this.groundFn = ground;
     this.shapeTop = Float32Array.from(this.shapes[0].map((s) => s.height));
@@ -837,8 +854,8 @@ export class TreeView {
     this.dirty = true;
   }
 
-  static async create(renderer: THREE.WebGPURenderer, list: TreeList, ground: (x: number, y: number, z: number) => number, software = false, desert = false): Promise<TreeView> {
-    const tx = await loadTreeTextures(renderer, software, desert);
+  static async create(renderer: THREE.WebGPURenderer, list: TreeList, ground: (x: number, y: number, z: number) => number, software = false, desert = false, jungle = false): Promise<TreeView> {
+    const tx = await loadTreeTextures(renderer, software, desert, jungle);
     return new TreeView(tx, renderer, list, ground);
   }
 

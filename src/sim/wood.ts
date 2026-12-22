@@ -13,7 +13,8 @@ import { isqrt, pointIndex } from './cube';
 import { ECONOMY } from './economy';
 import { PLANET_RADIUS_M } from './planetConstants';
 import { SPHERE_UNITS } from './cube';
-import { GIANT, OLD_GIANT, type TreeList } from './trees';
+import { CROWN, GIANT, OLD_GIANT, type TreeList } from './trees';
+import { JUNGLE_RULES } from './jungle';
 import type { Graph } from './paths';
 
 export const T_FULL = 0;
@@ -113,6 +114,8 @@ export class Woods {
     const n = (this.count = trees.count);
     this.state = new Uint8Array(n);
     this.logs = new Uint8Array(n).fill(ECONOMY.logsPerTree);
+    // Step 83: Crowntrees hold more.
+    for (let t = 0; t < n; t++) if (trees.species[t] === CROWN) this.logs[t] = JUNGLE_RULES.crownLogs;
     this.since = new Int32Array(n);
     this.side = new Int32Array(n * 3);
     this.fall = new Int32Array(n * 3);
@@ -159,7 +162,7 @@ export class Woods {
 
   /** Logs in a whole tree: a fallen giant holds GIANT.logs (step 64b), any other ECONOMY.logsPerTree. */
   logMax(t: number): number {
-    return this.trees.giant[t] ? GIANT.logs : ECONOMY.logsPerTree;
+    return this.trees.giant[t] ? GIANT.logs : this.trees.species[t] === CROWN ? JUNGLE_RULES.crownLogs : ECONOMY.logsPerTree;
   }
 
   /** Length of one log along the trunk (cm): a giant's logs are cut along its whole length. */
@@ -353,7 +356,7 @@ export class Woods {
         this.version++;
       } else if (s === T_SAPLING && tick - this.since[t] >= ECONOMY.regrowTicks) {
         this.state[t] = T_FULL;
-        this.logs[t] = ECONOMY.logsPerTree;
+        this.logs[t] = this.logMax(t);
         this.side[t * 3] = this.side[t * 3 + 1] = this.side[t * 3 + 2] = 0;
         this.version++;
       }
@@ -497,7 +500,7 @@ export class Woods {
     this.nextT[t] = this.head[pt];
     this.head[pt] = t;
     this.state[t] = T_FULL;
-    this.logs[t] = ECONOMY.logsPerTree;
+    this.logs[t] = this.logMax(t);
     this.since[t] = tick;
     this.cleared[t] = 0;
     this.uprooted[t] = 0;

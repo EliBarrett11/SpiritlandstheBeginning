@@ -121,6 +121,8 @@ export interface CellInfo {
   snow: number;
   /** Step 81: Sunscar desert weight 0..1 at the centre. */
   dry: number;
+  /** Step 83: Greenwild weight (jungle undergrowth). */
+  wild: number;
   /** Centre direction. */
   dir: number[];
 }
@@ -188,7 +190,7 @@ export class CellCache {
     // Step 82: the jungle floor is leaf litter and moss: meadow grass only in thin patches (its own plants come later).
     const wild = jungleAt(face, s, t);
     if (wild > 0) w[MAT.grass] *= 1 - 0.6 * Math.min(1, wild * 1.6);
-    return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dry, dir: d };
+    return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dry, wild, dir: d };
   }
 
   private build(key: number): Float32Array {
@@ -712,7 +714,7 @@ function bladeCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
   }
 }
 
-/** Plant card layers: 4 fern, 5 buttercup, 6 heather, 7 yarrow (8-11 desert). In natural clusters, never an even scatter. */
+/** Plant card layers: 4 fern, 5 buttercup, 6 heather, 7 yarrow (8-11 desert, 12-15 jungle undergrowth). In natural clusters, never an even scatter. */
 function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, o: number[]) => void, aspect: number[]): void {
   const w = cell.w;
   if (cell.snow > 0.5) return;
@@ -730,7 +732,21 @@ function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
   // Heather on higher, rockier and drier ground.
   const rocky = 1 - smooth(0.88, 0.97, cell.c);
   const heather = (veg + 0.6 * w[MAT.rock] + 0.4 * w[MAT.earth] + 0.5 * w[MAT.scree]) * Math.max(smooth(14, 26, cell.h), rocky * 0.8, dryLand * 0.5) * cl(2.9, 7, 0.0, 0.22) * (1 - cell.village);
-  const kinds: [number, number, number][] = [[4, fern, 0.7], [5, butter, 0.36], [6, heather, 0.36], [7, yarrow, 0.52]];
+  // Step 83: the jungle's own undergrowth replaces the woodland plants there.
+  const wOut = 1 - Math.min(1, cell.wild * 1.6);
+  const kinds: [number, number, number][] = [[4, fern * wOut, 0.7], [5, butter * wOut, 0.36], [6, heather * wOut, 0.36], [7, yarrow * wOut, 0.52]];
+  // Layers 12-15: nest ferns everywhere, elephant-ears in drifts (lusher by water and low down), torch flowers here and
+  // there in patches, leafy shrubs filling in. Dense: the jungle floor is hidden under it. Not in water or villages.
+  if (cell.wild > 0.2 && cell.h > 0.3 && cell.lake < 0.5) {
+    const jj = smooth(0.2, 0.7, cell.wild) * (1 - cell.village) * (1 - 0.6 * (1 - smooth(0.8, 0.92, cell.c)));
+    const low = 1 - smooth(4, 14, cell.h);
+    kinds.push(
+      [12, jj * (0.05 + 0.16 * cl(2.3, 9, 0.2, 0.4)), 1.0],
+      [13, jj * (0.02 + 0.12 * low) * cl(5.9, 12, 0.15, 0.4) * 2, 1.5],
+      [14, jj * 0.05 * cl(9.1, 15, 0.25, 0.45), 0.95],
+      [15, jj * (0.01 + 0.04 * cl(4.4, 10, 0.25, 0.45)), 0.85],
+    );
+  }
   // Step 81: the Sunscar's own plants (layers 8-11): dry tussocks in loose drifts, thorn shrubs scattered, the odd
   // pillar succulent standing alone on firmer ground, and a few tumbleweeds caught in hollows. Nothing in water.
   if (cell.dry > 0.2 && cell.h > 0.4 && cell.lake < 0.5) {
@@ -750,7 +766,7 @@ function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
       const t = cell.j + hashU(cell.j * 3 + layer, cell.i + k, cell.face + 43);
       place(s, t, _o);
       const hgt = size * (0.7 + 0.55 * hashU(k, cell.i + layer, cell.j + 3));
-      const sway = layer === 6 || layer === 9 ? 0.35 : layer === 10 ? 0.05 : layer === 11 ? 0.15 : layer === 4 ? 0.7 : 1;
+      const sway = layer === 6 || layer === 9 ? 0.35 : layer === 10 ? 0.05 : layer === 11 ? 0.15 : layer === 4 || layer >= 12 ? 0.7 : 1;
       out.push(_o[0], _o[1], _o[2], hashU(k, cell.j + layer, cell.i) * Math.PI * 2, hgt, hgt * aspect[layer], layer, hashU(cell.face + layer, cell.i * 7 + k, cell.j), dryLand * 0.4, 0, sway);
     }
   }

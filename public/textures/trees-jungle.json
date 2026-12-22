@@ -1,0 +1,730 @@
+{
+ "barkSize": 1024,
+ "cardSize": 512,
+ "barks": [
+  {
+   "name": "crown",
+   "layer": 0,
+   "tileM": 1.4,
+   "avgLinear": [
+    0.34108,
+    0.31969,
+    0.25154
+   ]
+  },
+  {
+   "name": "fern",
+   "layer": 1,
+   "tileM": 0.6,
+   "avgLinear": [
+    0.16575,
+    0.08205,
+    0.0507
+   ]
+  },
+  {
+   "name": "cane",
+   "layer": 2,
+   "tileM": 0.5,
+   "avgLinear": [
+    0.29336,
+    0.31638,
+    0.01346
+   ]
+  },
+  {
+   "name": "paddle",
+   "layer": 3,
+   "tileM": 0.7,
+   "avgLinear": [
+    0.3806,
+    0.25782,
+    0.07272
+   ]
+  },
+  {
+   "name": "mangrove",
+   "layer": 4,
+   "tileM": 0.8,
+   "avgLinear": [
+    0.24617,
+    0.19602,
+    0.15083
+   ]
+  }
+ ],
+ "cards": [
+  {
+   "species": "crown",
+   "layer": 0,
+   "aspect": 1.2878,
+   "attach": [
+    0.683,
+    0.0143
+   ],
+   "coverage": 0.5781,
+   "avgLinear": [
+    0.08437,
+    0.14968,
+    0.04105
+   ]
+  },
+  {
+   "species": "crown",
+   "layer": 1,
+   "aspect": 1.4292,
+   "attach": [
+    0.1967,
+    0.0148
+   ],
+   "coverage": 0.5883,
+   "avgLinear": [
+    0.07893,
+    0.14596,
+    0.04474
+   ]
+  },
+  {
+   "species": "crown",
+   "layer": 2,
+   "aspect": 1.4389,
+   "attach": [
+    0.3581,
+    0.0153
+   ],
+   "coverage": 0.6015,
+   "avgLinear": [
+    0.07567,
+    0.14579,
+    0.03292
+   ]
+  },
+  {
+   "species": "crown",
+   "layer": 3,
+   "aspect": 1.4328,
+   "attach": [
+    0.2346,
+    0.0147
+   ],
+   "coverage": 0.5912,
+   "avgLinear": [
+    0.07601,
+    0.14951,
+    0.0414
+   ]
+  },
+  {
+   "species": "fern",
+   "layer": 4,
+   "aspect": 1.4179,
+   "attach": [
+    0.0324,
+    0.0328
+   ],
+   "coverage": 0.3872,
+   "avgLinear": [
+    0.3323,
+    0.38189,
+    0.06093
+   ]
+  },
+  {
+   "species": "fern",
+   "layer": 5,
+   "aspect": 1.5606,
+   "attach": [
+    0.9598,
+    0.0152
+   ],
+   "coverage": 0.3695,
+   "avgLinear": [
+    0.32251,
+    0.38668,
+    0.05882
+   ]
+  },
+  {
+   "species": "fern",
+   "layer": 6,
+   "aspect": 1.4487,
+   "attach": [
+    0.0324,
+    0.0406
+   ],
+   "coverage": 0.3799,
+   "avgLinear": [
+    0.34892,
+    0.40507,
+    0.06195
+   ]
+  },
+  {
+   "species": "fern",
+   "layer": 7,
+   "aspect": 1.5011,
+   "attach": [
+    0.9381,
+    0.0151
+   ],
+   "coverage": 0.4078,
+   "avgLinear": [
+    0.33425,
+    0.3971,
+    0.05973
+   ]
+  },
+  {
+   "species": "cane",
+   "layer": 8,
+   "aspect": 1.0435,
+   "attach": [
+    0.01,
+    0.5443
+   ],
+   "coverage": 0.2882,
+   "avgLinear": [
+    0.18401,
+    0.35987,
+    0.0495
+   ]
+  },
+  {
+   "species": "cane",
+   "layer": 9,
+   "aspect": 1.1644,
+   "attach": [
+    0.0099,
+    0.4264
+   ],
+   "coverage": 0.3247,
+   "avgLinear": [
+    0.19932,
+    0.36842,
+    0.06428
+   ]
+  },
+  {
+   "species": "cane",
+   "layer": 10,
+   "aspect": 1.0663,
+   "attach": [
+    0.0098,
+    0.4119
+   ],
+   "coverage": 0.3168,
+   "avgLinear": [
+    0.19253,
+    0.36273,
+    0.04957
+   ]
+  },
+  {
+   "species": "cane",
+   "layer": 11,
+   "aspect": 1.059,
+   "attach": [
+    0.0098,
+    0.4531
+   ],
+   "coverage": 0.288,
+   "avgLinear": [
+    0.20159,
+    0.3824,
+    0.05665
+   ]
+  },
+  {
+   "species": "paddle",
+   "layer": 12,
+   "aspect": 0.5965,
+   "attach": [
+    0.9236,
+    0.0094
+   ],
+   "coverage": 0.5175,
+   "avgLinear": [
+    0.16568,
+    0.33884,
+    0.01459
+   ]
+  },
+  {
+   "species": "paddle",
+   "layer": 13,
+   "aspect": 0.8289,
+   "attach": [
+    0,
+    0.0099
+   ],
+   "coverage": 0.4274,
+   "avgLinear": [
+    0.15893,
+    0.31764,
+    0.02474
+   ]
+  },
+  {
+   "species": "paddle",
+   "layer": 14,
+   "aspect": 0.9484,
+   "attach": [
+    0.9473,
+    0.0129
+   ],
+   "coverage": 0.4606,
+   "avgLinear": [
+    0.13686,
+    0.29683,
+    0.02288
+   ]
+  },
+  {
+   "species": "paddle",
+   "layer": 15,
+   "aspect": 1.1493,
+   "attach": [
+    0,
+    0.0134
+   ],
+   "coverage": 0.3774,
+   "avgLinear": [
+    0.31729,
+    0.2689,
+    0.07201
+   ]
+  },
+  {
+   "species": "mangrove",
+   "layer": 16,
+   "aspect": 1.1338,
+   "attach": [
+    0.6934,
+    0.0149
+   ],
+   "coverage": 0.5157,
+   "avgLinear": [
+    0.12981,
+    0.25362,
+    0.03886
+   ]
+  },
+  {
+   "species": "mangrove",
+   "layer": 17,
+   "aspect": 1.1134,
+   "attach": [
+    0.3255,
+    0.0149
+   ],
+   "coverage": 0.4949,
+   "avgLinear": [
+    0.14578,
+    0.27862,
+    0.05245
+   ]
+  },
+  {
+   "species": "mangrove",
+   "layer": 18,
+   "aspect": 1.1142,
+   "attach": [
+    0.4033,
+    0.0129
+   ],
+   "coverage": 0.4812,
+   "avgLinear": [
+    0.15319,
+    0.28513,
+    0.06247
+   ]
+  },
+  {
+   "species": "mangrove",
+   "layer": 19,
+   "aspect": 1.1721,
+   "attach": [
+    0.3181,
+    0.0134
+   ],
+   "coverage": 0.507,
+   "avgLinear": [
+    0.14421,
+    0.27282,
+    0.05795
+   ]
+  },
+  {
+   "species": "vine",
+   "layer": 20,
+   "aspect": 0.4848,
+   "attach": [
+    0.2541,
+    0.9888
+   ],
+   "coverage": 0.4108,
+   "avgLinear": [
+    0.20597,
+    0.27005,
+    0.0407
+   ]
+  },
+  {
+   "species": "vine",
+   "layer": 21,
+   "aspect": 0.573,
+   "attach": [
+    0.1261,
+    0.9904
+   ],
+   "coverage": 0.1721,
+   "avgLinear": [
+    0.38702,
+    0.19078,
+    0.09375
+   ]
+  },
+  {
+   "species": "vine",
+   "layer": 22,
+   "aspect": 0.5474,
+   "attach": [
+    0.8006,
+    0.9904
+   ],
+   "coverage": 0.3665,
+   "avgLinear": [
+    0.25576,
+    0.19328,
+    0.04778
+   ]
+  },
+  {
+   "species": "vine",
+   "layer": 23,
+   "aspect": 0.5811,
+   "attach": [
+    0.7818,
+    0.9904
+   ],
+   "coverage": 0.416,
+   "avgLinear": [
+    0.35102,
+    0.30078,
+    0.19375
+   ]
+  }
+ ],
+ "files": {
+  "barkColour": {
+   "file": "jungle-bark-colour.bc1",
+   "format": "bc1",
+   "size": 1024,
+   "layers": 5,
+   "bytes": 3495320,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 524288
+    },
+    {
+     "size": 512,
+     "offset": 2621440,
+     "bytesPerLayer": 131072
+    },
+    {
+     "size": 256,
+     "offset": 3276800,
+     "bytesPerLayer": 32768
+    },
+    {
+     "size": 128,
+     "offset": 3440640,
+     "bytesPerLayer": 8192
+    },
+    {
+     "size": 64,
+     "offset": 3481600,
+     "bytesPerLayer": 2048
+    },
+    {
+     "size": 32,
+     "offset": 3491840,
+     "bytesPerLayer": 512
+    },
+    {
+     "size": 16,
+     "offset": 3494400,
+     "bytesPerLayer": 128
+    },
+    {
+     "size": 8,
+     "offset": 3495040,
+     "bytesPerLayer": 32
+    },
+    {
+     "size": 4,
+     "offset": 3495200,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 2,
+     "offset": 3495240,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 1,
+     "offset": 3495280,
+     "bytesPerLayer": 8
+    }
+   ]
+  },
+  "barkNormal": {
+   "file": "jungle-bark-normal.bc5",
+   "format": "bc5",
+   "size": 1024,
+   "layers": 5,
+   "bytes": 6990640,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 5242880,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 6553600,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 6881280,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 6963200,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 6983680,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 6988800,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 6990080,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 6990400,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 6990480,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 6990560,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "barkSurface": {
+   "file": "jungle-bark-surface.bc5",
+   "format": "bc5",
+   "size": 1024,
+   "layers": 5,
+   "bytes": 6990640,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 5242880,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 6553600,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 6881280,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 6963200,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 6983680,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 6988800,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 6990080,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 6990400,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 6990480,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 6990560,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "foliageColour": {
+   "file": "jungle-foliage-colour.bc3",
+   "format": "bc3",
+   "size": 512,
+   "layers": 24,
+   "bytes": 8389248,
+   "levels": [
+    {
+     "size": 512,
+     "offset": 0,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 6291456,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 7864320,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 8257536,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 8355840,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 8380416,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 8386560,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 8388096,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 8388480,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 8388864,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "foliageNormal": {
+   "file": "jungle-foliage-normal.bc5",
+   "format": "bc5",
+   "size": 512,
+   "layers": 24,
+   "bytes": 8389248,
+   "levels": [
+    {
+     "size": 512,
+     "offset": 0,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 6291456,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 7864320,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 8257536,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 8355840,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 8380416,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 8386560,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 8388096,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 8388480,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 8388864,
+     "bytesPerLayer": 16
+    }
+   ]
+  }
+ }
+}

@@ -33,6 +33,41 @@ export const SWAMPS = {
   hummockCm: 35,
 };
 
+/**
+ * Step 83: the jungle's twists. Undergrowth covers jungle ground outside the village floors and the water: walking
+ * through it is slower, people in it see less far, and an enemy in it is unseen from further than hideM (until it
+ * attacks). Trees: about 1.5 times the woods' (densityPct) and Crowntrees hold crownLogs logs.
+ */
+export const JUNGLE_RULES = {
+  walkPct: 85,
+  sightPct: 80,
+  hideM: 9,
+  /** Undergrowth starts this far from a village site (the village floor is kept clear). */
+  villageM: 48,
+  /** Ground lower than this (cm) is swamp water or mud, not undergrowth. */
+  minCm: 30,
+  densityPct: 115,
+  crownLogs: 8,
+  /** Mangroves grow down into the swamp shallows to this depth, cm. */
+  mangroveMinCm: -50,
+};
+
+/** Per walking-graph point: 1 when it is jungle undergrowth (for the twists above). */
+export function junglePoints(count: number, face: Uint8Array, idx: Int32Array, kind: readonly Uint8Array[], heights: readonly Int32Array[], villages: readonly CubePoint[]): Uint8Array {
+  const out = new Uint8Array(count);
+  if (!kind.some((f) => f.includes(GREENWILD))) return out;
+  const vs = villages.map((v) => spherifyInt(cubePos(v.face, v.i, v.j)));
+  const clear = um(JUNGLE_RULES.villageM);
+  for (let p = 0; p < count; p++) {
+    const f = face[p], k = idx[p];
+    if (kind[f][k] !== GREENWILD || heights[f][k] < JUNGLE_RULES.minCm) continue;
+    const pos = spherifyInt(cubePos(f, k % (N + 1), Math.floor(k / (N + 1))));
+    if (vs.some((v) => d2(v, pos) < clear * clear)) continue;
+    out[p] = 1;
+  }
+  return out;
+}
+
 /** Village floors: no jungle shapes within this many metres of a village site, fading in over the next 25 m. */
 const VILLAGE_CLEAR_M = 72;
 
