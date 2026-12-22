@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BIRCH, PALM, PINE, SNAG, THORN, TREE_VARIANTS, CANE, CROWN, FERN, MANGROVE, PADDLE } from '../src/sim/trees';
+import { BIRCH, PALM, PINE, SNAG, THORN, TREE_VARIANTS, CANE, CROWN, FERN, MANGROVE, PADDLE, PARASOL, BOTTLE, YELLOWBARK } from '../src/sim/trees';
 import { buildAll, buildTree, IMPOSTOR_VIEWS, impostorLayout, speciesSet, TREE_HEIGHT, treeScale, type CardInfo } from '../src/render/treeShapes';
 
 const cards: CardInfo[] = JSON.parse(readFileSync('public/textures/trees.json', 'utf8')).cards;
@@ -129,5 +129,46 @@ describe('step 83: jungle tree shapes', () => {
     }
     // The Crowntree is the tallest thing in the jungle.
     expect(TREE_HEIGHT[CROWN][0]).toBeGreaterThan(TREE_HEIGHT[CANE][1]);
+  });
+});
+
+describe('step 85: savanna tree shapes', () => {
+  // Savanna cards come after the woods', the desert's and the jungle's (layers 40-51).
+  const desertCards: CardInfo[] = JSON.parse(readFileSync('public/textures/trees-desert.json', 'utf8')).cards.map((c: CardInfo) => ({ ...c, layer: c.layer + 8 }));
+  const jungleCards: CardInfo[] = JSON.parse(readFileSync('public/textures/trees-jungle.json', 'utf8')).cards.map((c: CardInfo) => ({ ...c, layer: c.layer + 16 }));
+  const savannaCards: CardInfo[] = JSON.parse(readFileSync('public/textures/trees-savanna.json', 'utf8')).cards.map((c: CardInfo) => ({ ...c, layer: c.layer + 40 }));
+  const all = [...cards, ...desertCards, ...jungleCards, ...savannaCards];
+  const set = speciesSet(12);
+  const lods = [buildAll(0, all, set), buildAll(1, all, set)];
+
+  it('builds the three savanna species after the others, in species order', () => {
+    expect(savannaCards.length).toBe(12);
+    for (const lod of lods) {
+      expect(lod.length).toBe(13 * TREE_VARIANTS);
+      lod.forEach((s, i) => expect(s.species * TREE_VARIANTS + s.variant).toBe(i));
+    }
+    const l = impostorLayout(set);
+    expect(l.width).toBeLessThanOrEqual(8192);
+    expect(l.height).toBeLessThanOrEqual(8192);
+    expect(l.bands).toBe(3);
+  });
+
+  it('every savanna tree has leaves, uses only its own cards, and costs no more than a pine', () => {
+    const pineMax = Math.max(...lods[0].filter((p) => p.species === PINE).map((p) => p.bark.index.length + p.leaves.index.length));
+    const own: Record<number, [number, number]> = { [PARASOL]: [40, 44], [BOTTLE]: [44, 48], [YELLOWBARK]: [48, 52] };
+    for (const s of lods[0]) {
+      if (s.species < PARASOL) continue;
+      expect(s.cards).toBeGreaterThan(4);
+      const [lo, hi] = own[s.species];
+      for (let k = 1; k < s.leaves.extra.length; k += 2) {
+        expect(s.leaves.extra[k]).toBeGreaterThanOrEqual(lo);
+        expect(s.leaves.extra[k]).toBeLessThan(hi);
+      }
+      expect(s.bark.index.length + s.leaves.index.length).toBeLessThanOrEqual(pineMax * 1.2);
+    }
+    // The Parasol tree is wider than it is tall; the Bottle tree's trunk is the fattest of all.
+    const par = lods[0].filter((s) => s.species === PARASOL);
+    for (const p of par) expect(p.crownR * 2).toBeGreaterThan(p.height);
+    expect(TREE_HEIGHT[BOTTLE][1]).toBeGreaterThan(TREE_HEIGHT[PARASOL][1]);
   });
 });

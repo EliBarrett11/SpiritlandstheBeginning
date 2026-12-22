@@ -108,11 +108,12 @@ interface TreeTextures {
  * Loads the tree arrays. Step 81: on a planet with desert the desert trees' set (trees-desert.json: fan palm and
  * ironthorn barks, palm fronds and thorn sprays) is appended after the pine and birch layers (barks 2-3, cards 8-15).
  */
-async function loadTreeTextures(renderer: THREE.WebGPURenderer, software: boolean, desert = false, jungle = false): Promise<TreeTextures> {
+async function loadTreeTextures(renderer: THREE.WebGPURenderer, software: boolean, desert = false, jungle = false, savanna = false): Promise<TreeTextures> {
   const base = `${import.meta.env.BASE_URL}textures/`;
   // Step 83: the jungle's set (trees-jungle.json) comes after the desert's, which a jungle planet loads too (the layer
   // numbers stay the same on every planet).
-  const sets = jungle ? ['trees', 'trees-desert', 'trees-jungle'] : desert ? ['trees', 'trees-desert'] : ['trees'];
+  // Step 85: the savanna's after the jungle's (a savanna planet loads both before it, for the same reason).
+  const sets = savanna ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna'] : jungle ? ['trees', 'trees-desert', 'trees-jungle'] : desert ? ['trees', 'trees-desert'] : ['trees'];
   const parts = await Promise.all(sets.map(async (n) => (await (await fetch(`${base}${n}.json`)).json()) as TreeManifest));
   const manifest: TreeManifest = { ...parts[0], barks: [], cards: [] };
   let nb = 0, nc = 0;
@@ -253,8 +254,9 @@ const windOffset = (p: N, w: N, species: N, leaves: boolean): N => {
   const gust = gustAt(p);
   // Per species (pine, birch, palm, ironthorn, snag; step 83: crowntree, tree fern, reed-cane, paddle-leaf, mangrove):
   // birches, palms and reed-cane springy, ironthorns, snags, Crowntrees and mangroves barely move.
-  const amp = bySpecies(species, [1, 1.9, 1.6, 0.55, 0.55, 0.6, 1.1, 2.2, 1.7, 0.65]);
-  const height = bySpecies(species, [16, 11, 9, 6, 6, 24, 5, 8, 4, 7]);
+  // (Step 85: parasol tree, bottle tree, yellowbark.)
+  const amp = bySpecies(species, [1, 1.9, 1.6, 0.55, 0.55, 0.6, 1.1, 2.2, 1.7, 0.65, 0.7, 0.3, 1.5]);
+  const height = bySpecies(species, [16, 11, 9, 6, 6, 24, 5, 8, 4, 7, 8, 12, 10]);
   // Whole tree: lean with the gust plus a slow sway (period ~5 s), a little sideways.
   const sway = gust.mul(0.6).add(sin(t.mul(1.25).add(phase.mul(6.283))).mul(0.4).mul(gust.add(0.3)));
   const swaySide = sin(t.mul(0.9).add(phase.mul(11.0))).mul(0.25).mul(gust);
@@ -293,10 +295,12 @@ const barkTint = (c: N, species: N, h: N): N => {
   const thorn = c.mul(vec3(0.8, 0.66, 0.52));
   const snag = mix(vec3(lum), c, 0.25).mul(1.35).add(0.025);
   // Step 83: the jungle's barks as photographed (a little darker under the canopy).
-  const jungle = c.mul(bySpecies(species, [1, 1, 1, 1, 1, 0.92, 0.9, 0.85, 0.9, 0.88]));
+  // Step 85: the savanna's too (the yellowbark's photo is a vivid lime: toned down).
+  const jungle = c.mul(bySpecies(species, [1, 1, 1, 1, 1, 0.92, 0.9, 0.85, 0.9, 0.88, 0.85, 0.95, 0.8]));
   return select(species.lessThan(0.5), pine, select(species.lessThan(1.5), birch, select(species.lessThan(2.5), palm, select(species.lessThan(3.5), thorn, select(species.lessThan(4.5), snag, jungle)))));
 };
-/** Bark layer per species (the snag uses the ironthorn's bark; step 83: the jungle's five follow, layers 4-8). */
+/** Bark layer per species (the snag uses the ironthorn's bark; step 83: the jungle's five follow, layers 4-8; step 85:
+ * the savanna's three, 9-11). */
 const barkLayer = (species: N): N => int(select(species.lessThan(4.5), min(species, float(3)), species.sub(1)).add(0.5));
 
 function barkMaterial(tx: TreeTextures): THREE.MeshStandardNodeMaterial {
@@ -371,7 +375,8 @@ interface Atlas {
 }
 
 function bakeAtlas(renderer: THREE.WebGPURenderer, tx: TreeTextures, shapes: TreeShape[]): Atlas {
-  const layout = impostorLayout(speciesSet(shapes.length / TREE_VARIANTS === 10 ? 9 : shapes.length / TREE_VARIANTS === 5 ? 4 : 2));
+  const nSp = shapes.length / TREE_VARIANTS;
+  const layout = impostorLayout(speciesSet(nSp === 13 ? 12 : nSp === 10 ? 9 : nSp === 5 ? 4 : 2));
   const mk = (srgb: boolean): THREE.RenderTarget => {
     const rt = new THREE.RenderTarget(layout.width, layout.height, {
       type: THREE.UnsignedByteType, format: THREE.RGBAFormat, generateMipmaps: true,
@@ -854,8 +859,8 @@ export class TreeView {
     this.dirty = true;
   }
 
-  static async create(renderer: THREE.WebGPURenderer, list: TreeList, ground: (x: number, y: number, z: number) => number, software = false, desert = false, jungle = false): Promise<TreeView> {
-    const tx = await loadTreeTextures(renderer, software, desert, jungle);
+  static async create(renderer: THREE.WebGPURenderer, list: TreeList, ground: (x: number, y: number, z: number) => number, software = false, desert = false, jungle = false, savanna = false): Promise<TreeView> {
+    const tx = await loadTreeTextures(renderer, software, desert, jungle, savanna);
     return new TreeView(tx, renderer, list, ground);
   }
 

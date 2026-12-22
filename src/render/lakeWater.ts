@@ -237,6 +237,8 @@ function lakeMaterial(atmo: Atmosphere): THREE.MeshPhysicalNodeMaterial {
   if (kinds?.hasDesert) bodyCol = mix(bodyCol, vec3(0.012, 0.075, 0.055), kinds.sample(up).desert);
   // Step 82: jungle rivers and lagoons are tea-brown.
   if (kinds?.hasJungle) bodyCol = mix(bodyCol, vec3(0.045, 0.03, 0.012), kinds.sample(up).jungle);
+  // Step 84: savanna waterholes and rivers are a muddy olive-brown.
+  if (kinds?.hasSavanna) bodyCol = mix(bodyCol, vec3(0.06, 0.05, 0.02), kinds.sample(up).savanna);
   mat.colorNode = mix(bodyCol.mul(body).mul(notF), vec3(0.8, 0.82, 0.8), foam);
   // The edge: the surface fades out over the last few centimetres where it meets the shore.
   const edge = smoothstep(-0.03, 0.05, depth);

@@ -13,6 +13,7 @@ import { bigLandmarks, CLASSIC, cleanSettings, mountainPercent, seaPercentile, t
 import { dealTerrain, type TerrainMap } from './terrainMap';
 import { carveOases, shapeDesert, type DesertShapes } from './desert';
 import { raiseTowers, shapeJungle, type JungleShapes } from './jungle';
+import { carveWaterholes, raiseOutcrops, shapeSavanna, type SavannaShapes } from './savanna';
 
 /**
  * The planet's height grid: 6 cube faces x (N+1)^2 corner points, int32 centimetres above sea level.
@@ -81,6 +82,8 @@ export class Terrain {
   desert: DesertShapes | null = null;
   /** Step 82: the jungle's stone towers and swamps (null on a planet without jungle). */
   jungle: JungleShapes | null = null;
+  /** Step 84: the savanna's granite outcrops and waterholes (null on a planet without savanna). */
+  savanna: SavannaShapes | null = null;
   /** Counts height changes (the lakes work out their levels again when it moves). */
   version = 0;
   private sum = 0;
@@ -508,6 +511,8 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   const desert = shapeDesert(heights, seed | 0, map, villages.map((v) => v.p));
   // Step 82: then the jungle's swamps (own stream; nothing changes on a planet without jungle).
   const jungle = shapeJungle(heights, seed | 0, map, villages.map((v) => v.p));
+  // Step 84: then the savanna's open plains (own stream; nothing changes on a planet without savanna).
+  const savanna = shapeSavanna(heights, seed | 0, map, villages.map((v) => v.p));
   fillTinyLakes(heights);
   // Step 65: the hill lakes, carved last (their own random stream: everything above stays as it was).
   // Natural landmarks: the Broken Crown, before the lakes (its crater lake is their first; own random stream).
@@ -544,16 +549,27 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
       lakes.paint(heights, lakes.list.length - 1);
     }
   }
+  // Step 84: the savanna's waterholes (fixed-level pools, clear of everything so far).
+  const avoidAll = [...marks, ...keepOut, ...(sunk ? [{ face: sunk.hollow.face, ci: sunk.hollow.ci, cj: sunk.hollow.cj, r: sunk.hollow.rCells + 4 }] : [])];
+  if (savanna) {
+    for (const lake of carveWaterholes(heights, seed | 0, map, villages.map((v) => v.p), savanna, lakes, avoidAll)) {
+      lakes.list.push(lake);
+      lakes.paint(heights, lakes.list.length - 1);
+    }
+  }
   // Step 82: the jungle's stone towers, very last (own stream), clear of every landmark, lake and river.
   if (jungle) {
     const avoid = [...marks, ...keepOut, ...(sunk ? [{ face: sunk.hollow.face, ci: sunk.hollow.ci, cj: sunk.hollow.cj, r: sunk.hollow.rCells + 4 }] : [])];
     raiseTowers(heights, seed | 0, map, villages.map((v) => v.p), jungle, lakes, avoid);
   }
+  // Step 84: the savanna's granite outcrops, last too (own stream).
+  if (savanna) raiseOutcrops(heights, seed | 0, map, villages.map((v) => v.p), savanna, lakes, avoidAll);
   const t = new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes, rivers, crowned?.crown ?? null, riven?.gorge ?? null, springs, sunk?.hollow ?? null);
   t.planet = planet;
   t.map = map;
   t.desert = desert;
   t.jungle = jungle;
+  t.savanna = savanna;
   return t;
 }
 

@@ -4,6 +4,35 @@ Newest entry at the top.
 
 ---
 
+## Step 85: Goldgrass land and life (terrain types P7, 2026-12-22)
+
+Elliott (08:05): "ready for the next one"; (08:23) sent all 18 T12 images. The savanna, land and life in one step.
+
+**Built.**
+- Ground textures (`tools/textures.mjs savanna`, in `npm run textures`): the five T12 tiles (sun-dried grass, red earth, cracked mud, lichen granite, burnt grass) as `public/textures/savanna-*` (BC1/BC5), sheet `docs/art/t12-savanna-sheet.png`. Loaded and appended after the desert's and jungle's only on planets with Goldgrass.
+- Land (`src/sim/savanna.ts`, run from `generateTerrain`): Goldgrass hills pressed down into long low swells; 6 **granite outcrops** (lumpy domes 4-9 m above their ring, kept dry and 75 m clear of villages); 4 **waterholes** (fixed shallow lakes with cracked-mud rims, 60 m clear of villages). Terrain map blue channel = Goldgrass (`src/render/terrainKinds.ts`). Preset **Golden Plains** (`?land=1220-0001`). Muddy, tea-brown waterhole water (`lakeWater.ts`); the ground shader mixes dry grass, red earth on bare patches, cracked mud round the water, granite on rock and patches of burnt grass.
+- Trees (`src/sim/trees.ts`): **Parasol tree** (`PARASOL` 10, wide flat top, 6 logs), **Bottle tree** (`BOTTLE` 11, huge swollen trunk narrowing to a neck, 8 logs, rare), **Yellowbark** (`YELLOWBARK` 12, by water and low ground). Savanna cells grow 22 % of the forest density: about half the wood of Classic (measured 0.50). Looks in `src/render/treeShapes.ts`; art set `trees-savanna.json` (`tools/treeTextures.mjs savanna`, 3 barks, 12 cards, sheet `docs/art/t12-trees-sheet.png`). A savanna planet loads every tree set so layer numbers stay fixed (about 40 MB more texture than Classic); the impostor atlas now wraps into 3 bands (13 species).
+- Rules twist (`src/sim/units.ts` `openGrass`, `SAVANNA_RULES`): walking 10 % faster on open Goldgrass (not on village floors).
+- Tall grass and bushes (`tools/plantTextures.mjs`, `src/render/groundcover.ts`): plant layers 16-19 (golden plume, red drooping grass, cream windblown grass, low tuft) in swathes, 20-23 (thorn bush, aloe in flower, yellow-flowered bush, sword-leaf) scattered. Short grass on Goldgrass is the dry kind. All keyed strictly (the lenient key left a pink cast in the dense grass).
+- **Fix for every planet:** grass and plant cards were drawn upside down (the card images are stored top row first; the quads put v = 0 at the base). `cardMaterial` now samples with v flipped. Dense cards (tall grass, the jungle's leafy shrub) read as blocks before; all grass and plants now stand the right way up. Please look at Greenwood grass close up too.
+- Wildlife (look only, `wildlifeBrain.ts`, `wildlife.ts`): **zebra** herds (deer bones, painted stripes, mane), **ostriches** (long neck and legs, quick runners), **glossy starlings** (small blue-green flocks), plus the desert's vultures and hares.
+
+**Tests.** `test/savanna84.test.ts` (no Goldgrass on Classic or jungle planets; planet code; outcrops and waterholes on seeds 1-3; flatter land). `test/savanna85.test.ts` (wood about half; all three species; Bottle tree 8 logs; open grass on >15 % of points and not under the start units; savanna wildlife). `test/treeShapes.test.ts` savanna block. `test/planetSettingsP1.test.ts` now uses Frostmoor as the unbuilt type. Changed tests: 28 of 28 passed. Full `npm test`: 665 of 669 passed (118 files); the 4 misses are the measured timing checks (tick 10a/10b/12a, vision 14c) that fail on this cloud CPU, run here while screenshots were rendering.
+
+**Perf.** Not measured (no GPU here). Golden Plains has many large tall-grass cards (`Grass`/`Plants` in F3) and loads all tree sets: please check F3 there.
+
+**Shots** (cloud software renderer): `/mnt/project-files/shots/goldgrass-p7/`.
+
+**Notes for Elliott.** Sunlit dry grass looks paler in the cloud renderer than on the sheet; check the colour on your PC. Granite outcrops are smooth domes; landmarks like Table Rock and the Great Waterhole come in P9/P10.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|---|
+| Step 85 | 20 | 130 | 15 | 90 | 50 | 305 |
+
+Wasted time: about 40 min hunting why the tall grass drew as blocks (it was the upside-down cards, an old bug that only showed with dense cards); the first trees were far too crowded.
+
+---
+
 ## Step 83: Greenwild life (terrain types P6, 2026-12-21)
 
 Elliott (22:26): "Go". The jungle's life, after its land (step 82).

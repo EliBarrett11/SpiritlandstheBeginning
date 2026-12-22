@@ -32,6 +32,10 @@ const SHEETS = [
   { file: 't10_desertplants', raw: 'art/raw/t10', names: ['desert-grass', 'thorn-shrub', 'pillar', 'tumbleweed'], lenient: [] },
   // Step 83 (art/raw/t11, Greenwild undergrowth): a nest fern, an elephant-ear, a red torch flower, a leafy shrub.
   { file: 't11_undergrowth', raw: 'art/raw/t11', names: ['nest-fern', 'elephant-ear', 'torch-flower', 'leafy-shrub'], lenient: [], grow: 0 },
+  // Step 85 (art/raw/t12, Goldgrass): four tall grasses (golden plume, red drooping, cream windblown, low mixed tuft)
+  // and four savanna plants (thorn bush, aloe in flower, yellow-flowered bush, sword-leaf clump).
+  { file: 't12_tallgrass', raw: 'art/raw/t12', names: ['gold-plume', 'red-grass', 'cream-grass', 'grass-tuft'], lenient: [], grow: 0 },
+  { file: 't12_bushes', raw: 'art/raw/t12', names: ['savanna-thorn', 'aloe', 'yellow-bush', 'sword-leaf'], lenient: [], grow: 0 },
 ];
 
 const smooth = (a, b, x) => {

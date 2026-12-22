@@ -23,9 +23,9 @@ import { blur, compress, flattenTone, makeImage, makeSeamless, mipChain, normalM
 const SIZE = 1024;
 const RAW = 'art/raw/t1';
 const OUT = 'public/textures';
-const SET = ['kit', 'unit', 'desert', 'jungle'].includes(process.argv[2]) ? process.argv[2] : 'ground';
+const SET = ['kit', 'unit', 'desert', 'jungle', 'savanna'].includes(process.argv[2]) ? process.argv[2] : 'ground';
 const PREFIX = SET === 'ground' ? 'terrain' : SET;
-const SHEET = SET === 'desert' || SET === 'jungle' ? 'docs/art' : SET === 'kit' ? 'docs/shots/step-06b' : SET === 'unit' ? 'docs/shots/step-07b2' : process.env.SHEET_DIR || 'docs/shots/step-02b';
+const SHEET = SET === 'desert' || SET === 'jungle' || SET === 'savanna' ? 'docs/art' : SET === 'kit' ? 'docs/shots/step-06b' : SET === 'unit' ? 'docs/shots/step-07b2' : process.env.SHEET_DIR || 'docs/shots/step-02b';
 const SHEET_T3 = 'docs/shots/step-05b';
 
 /**
@@ -138,7 +138,20 @@ const JUNGLE_MATERIALS = [
   { name: 'swampmud', raw: 'art/raw/t11/t11_swampmud', tile: 3.5, relief: 0.03, rough: (h) => 0.45 + 0.3 * h, align: true },
   { name: 'mossrock', raw: 'art/raw/t11/t11_mossrock', tile: 8, relief: 0.3, rough: (h) => 0.76 + 0.16 * (1 - h), align: true },
 ];
-const LIST = SET === 'jungle' ? JUNGLE_MATERIALS : SET === 'desert' ? DESERT_MATERIALS : SET === 'kit' ? KIT_MATERIALS : SET === 'unit' ? UNIT_MATERIALS : MATERIALS;
+/**
+ * Step 84 (art/raw/t12, Goldgrass): the savanna ground, appended after the desert's and jungle's layers when they are on
+ * the planet. Dry grass: the open grassland; red earth: bare slopes, tracks and village floors; cracked mud: the
+ * waterholes' dried rims and low shores; granite: rock, cliffs and the granite outcrops; burnt grass: old fire scars in
+ * patches across the grass.
+ */
+const SAVANNA_MATERIALS = [
+  { name: 'drygrass', raw: 'art/raw/t12/t12_drygrass', tile: 3.5, relief: 0.035, rough: (h) => 0.86 + 0.08 * (1 - h), align: true, grade: { sat: 1.35, gain: 0.56 } },
+  { name: 'redearth', raw: 'art/raw/t12/t12_redearth', tile: 3.5, relief: 0.03, rough: (h) => 0.84 + 0.1 * h, align: true, grade: { sat: 0.85, gain: 0.58 } },
+  { name: 'crackedmud', raw: 'art/raw/t12/t12_crackedmud', tile: 4, relief: 0.04, rough: (h) => 0.8 + 0.12 * h, align: true, grade: { sat: 1, gain: 0.85 } },
+  { name: 'granite', raw: 'art/raw/t12/t12_granite', tile: 7, relief: 0.25, rough: (h) => 0.74 + 0.16 * (1 - h), align: true, grade: { sat: 0.8, gain: 0.9 } },
+  { name: 'burntgrass', raw: 'art/raw/t12/t12_burntgrass', tile: 3.5, relief: 0.03, rough: (h) => 0.9 + 0.06 * (1 - h), align: true },
+];
+const LIST = SET === 'savanna' ? SAVANNA_MATERIALS : SET === 'jungle' ? JUNGLE_MATERIALS : SET === 'desert' ? DESERT_MATERIALS : SET === 'kit' ? KIT_MATERIALS : SET === 'unit' ? UNIT_MATERIALS : MATERIALS;
 
 /** Luminance of an RGB image (0..1 floats) with its slow variation removed (for matching edges). */
 function highPass(img) {
@@ -386,8 +399,8 @@ await sharp({ create: { width: 140 + 3 * (cell + 8), height: rows.length * (cell
   .toFile(file);
 console.log(`Saved ${file} (each row: colour tiled 2x2, height, normal)`);
 }
-if (SET === 'desert' || SET === 'jungle') {
-  await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/${SET === 'desert' ? 't10-desert' : 't11-jungle'}-sheet.png`);
+if (SET === 'desert' || SET === 'jungle' || SET === 'savanna') {
+  await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/${SET === 'desert' ? 't10-desert' : SET === 'jungle' ? 't11-jungle' : 't12-savanna'}-sheet.png`);
 } else if (SET === 'kit') {
   await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/textures-sheet.png`);
 } else if (SET === 'unit') {

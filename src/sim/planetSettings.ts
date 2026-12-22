@@ -17,7 +17,7 @@ export const TERRAINS = [
   { key: 'greenwood', name: 'Greenwood', built: true },
   { key: 'sunscar', name: 'Sunscar', built: true },
   { key: 'greenwild', name: 'Greenwild', built: true },
-  { key: 'goldgrass', name: 'Goldgrass', built: false },
+  { key: 'goldgrass', name: 'Goldgrass', built: true },
   { key: 'frostmoor', name: 'Frostmoor', built: false },
   { key: 'mirefen', name: 'Mirefen', built: false },
   { key: 'ashlands', name: 'Ashlands', built: false },
@@ -30,6 +30,8 @@ export const GREENWOOD = 0;
 export const SUNSCAR = 1;
 /** Step 82: the jungle. */
 export const GREENWILD = 2;
+/** Step 84: the savanna. */
+export const GOLDGRASS = 3;
 
 export const WATER_LEVELS = ['Dry', 'Less', 'Normal', 'More', 'Lots'] as const;
 export const MOUNTAIN_LEVELS = ['Flat', 'Low', 'Normal', 'High', 'Huge'] as const;
@@ -55,6 +57,8 @@ export const PLANET_PRESETS: readonly { name: string; tip: string; settings: Pla
   { name: 'Dune World', tip: 'Red desert everywhere: dunes, mesas and rare oases.', settings: { ...CLASSIC, mix: [0, 10, 0, 0, 0, 0, 0, 0, 0], water: 1 } },
   // Step 82: the jungle.
   { name: 'Wild Green', tip: 'Deep jungle: stone towers, swamps and tea-brown water.', settings: { ...CLASSIC, mix: [0, 0, 10, 0, 0, 0, 0, 0, 0], water: 3 } },
+  // Step 84: the savanna.
+  { name: 'Golden Plains', tip: 'Open savanna: rolling grass, granite outcrops and waterholes.', settings: { ...CLASSIC, mix: [0, 0, 0, 10, 0, 0, 0, 0, 0], water: 1 } },
   { name: 'Island Sea', tip: 'Small islands in a wide sea.', settings: { ...CLASSIC, water: 4 } },
   { name: 'Great Land', tip: 'One big landmass, little sea.', settings: { ...CLASSIC, water: 0 } },
   { name: 'High Peaks', tip: 'Huge mountain ranges.', settings: { ...CLASSIC, mountains: 4, landmarks: 3 } },

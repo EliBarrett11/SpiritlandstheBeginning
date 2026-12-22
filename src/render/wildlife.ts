@@ -24,14 +24,14 @@ const VILLAGE_CLEAR_M = 58;
 
 type Pose = (a: Animal, frame: THREE.Matrix4, out: THREE.Matrix4[], time: number) => void;
 /** The skinned looks on the deer's bones (step 81 adds the antelope). */
-type Skinned = 'hind' | 'stag' | 'antelope';
+type Skinned = 'hind' | 'stag' | 'antelope' | 'zebra';
 interface SkinnedBody {
   mesh: THREE.SkinnedMesh;
   bones: THREE.Bone[];
   look: Skinned;
 }
 /** Animals that walk on the ground (they pitch with the slope). */
-const WALKERS = new Set(['deer', 'rabbit', 'antelope', 'hare', 'lizard', 'monkey', 'frog']);
+const WALKERS = new Set(['deer', 'rabbit', 'antelope', 'hare', 'lizard', 'monkey', 'frog', 'zebra', 'ostrich']);
 
 interface Part {
   readonly mesh: THREE.InstancedMesh;
@@ -699,6 +699,127 @@ function frogGeometry(): THREE.BufferGeometry {
   );
 }
 
+// ---------------------------------------------------------------------------------------------- step 85: savanna
+
+/**
+ * The savanna's zebra, on the deer's bones (drawn 1.2-1.34 times the deer's size, so about 1.3 m at the shoulder): a
+ * stockier neck with a short upright mane, rounder ears, a tufted tail; bold black stripes on white (upright on the body,
+ * bending back over the haunches, ringed on the legs and round the neck), a white belly and a dark muzzle.
+ */
+export function zebraGeometry(): THREE.BufferGeometry {
+  const root = new THREE.Object3D();
+  const bones = deerBones();
+  root.add(bones[0]);
+  root.updateMatrixWorld(true);
+  const rest = bones.map((b) => b.matrixWorld.clone());
+  const inv = rest.map((m) => m.clone().invert());
+  const base = deerPrims().filter((_p, i) => i !== 5 && i !== 10 && i !== 11);
+  base.push(
+    // A thicker neck, an upright mane along its top, rounder ears and a long thin tail with a tuft.
+    { kind: 'cone', bone: 1, a: [0, -0.08, 0.0], b: [0, 0.48, 0.0], ra: 0.16, rb: 0.1 },
+    { kind: 'ell', bone: 1, c: [0, 0.22, -0.1], r: [0.025, 0.32, 0.06], k: 0.03 },
+    { kind: 'ell', bone: 2, c: [0.08, 0.15, -0.03], r: [0.035, 0.075, 0.02], rot: [0, 0, -0.5], k: 0.02 },
+    { kind: 'ell', bone: 2, c: [-0.08, 0.15, -0.03], r: [0.035, 0.075, 0.02], rot: [0, 0, 0.5], k: 0.02 },
+    { kind: 'cone', bone: 0, a: [0, 0.16, -0.62], b: [0, -0.2, -0.72], ra: 0.03, rb: 0.02, k: 0.03 },
+    { kind: 'ell', bone: 0, c: [0, -0.3, -0.73], r: [0.035, 0.09, 0.035], k: 0.02 },
+  );
+  const prims = base.map((p) => toModel(p, rest[p.bone]));
+  const white = lin(0xe9e4d8), black = lin(0x151311), muzzle = lin(0x1c1816), hoof = lin(0x141210);
+  const v = new THREE.Vector3();
+  const band = (t: number, w = 0.42): boolean => Math.sin(t) > w - 0.4;
+  const body = sdfGeometry(prims, {
+    cell: 0.019,
+    k: 0.09,
+    bones: DEER_BONES.length,
+    blend: 0.028,
+    paint: (x, y, z, bone) => {
+      v.set(x, y, z).applyMatrix4(inv[bone]);
+      let stripe: boolean;
+      if (bone === 2) {
+        if (v.z > 0.24) return muzzle;
+        stripe = band(v.z * 70 + Math.abs(v.x) * 20, 0.5);
+      } else if (bone === 1) stripe = v.z < -0.07 ? band(v.y * 40, 0.3) : band(v.y * 34 - v.z * 6);
+      else if (bone === 4 || bone === 6 || bone === 8 || bone === 10) {
+        if (v.y < -0.4) return hoof;
+        stripe = band(v.y * 46);
+      } else if (bone === 3 || bone === 5 || bone === 7 || bone === 9) stripe = band(v.y * 30 + v.z * 8);
+      else if (z < -0.68) return black;
+      else if (y < 0.92) return white;
+      // Body: upright stripes, swinging back to slant over the rump; wider apart toward the belly.
+      else stripe = band(z * 26 + Math.max(0, -z - 0.25) * (y - 1.0) * 40 + Math.sin(y * 9) * 0.8, 0.35 + (1.05 - y) * 0.9);
+      return fur(x, y, z, stripe ? black : white);
+    },
+  });
+  body.computeBoundingSphere();
+  return body;
+}
+
+/**
+ * The ostrich (about 2.3 m to the top of its head): a big round body of black plumes with white wing and tail plumes,
+ * a long bare grey-pink neck (its own part, bending down to feed) and long bare legs (one part each, swinging).
+ */
+function ostrichGeometry(): Record<string, THREE.BufferGeometry> {
+  const black = lin(0x1a1716), plume = lin(0xe8e2d6), skin = lin(0xb59a92), beak = lin(0xc9b48e), eye = lin(0x101010), thigh = lin(0xc49d93);
+  const body = sdfGeometry(
+    [
+      { kind: 'ell', bone: 0, c: [0, 1.2, 0], r: [0.3, 0.28, 0.45] },
+      { kind: 'ell', bone: 0, c: [0, 1.3, -0.38], r: [0.22, 0.2, 0.18], rot: [-0.6, 0, 0], k: 0.06 },
+      { kind: 'ell', bone: 0, c: [0.27, 1.23, -0.05], r: [0.07, 0.17, 0.33], rot: [0.2, 0, 0], k: 0.05 },
+      { kind: 'ell', bone: 0, c: [-0.27, 1.23, -0.05], r: [0.07, 0.17, 0.33], rot: [0.2, 0, 0], k: 0.05 },
+      { kind: 'ell', bone: 0, c: [0, 1.32, 0.33], r: [0.13, 0.13, 0.12], k: 0.06 },
+    ],
+    {
+      cell: 0.02,
+      k: 0.07,
+      bones: 0,
+      paint: (x, y, z) => furR(x, y, z, z < -0.42 && y > 1.22 ? plume : Math.abs(x) > 0.24 && z < 0.05 && y > 1.12 ? plume : black),
+    },
+  );
+  // Neck and head, from the base of the neck (the part's origin) up and a little forward.
+  const neck = sdfGeometry(
+    [
+      { kind: 'cone', bone: 0, a: [0, 0, 0], b: [0, 0.78, 0.12], ra: 0.075, rb: 0.035, k: 0.03 },
+      { kind: 'ell', bone: 0, c: [0, 0.82, 0.15], r: [0.055, 0.05, 0.07], k: 0.03 },
+      { kind: 'cone', bone: 0, a: [0, 0.81, 0.2], b: [0, 0.79, 0.29], ra: 0.028, rb: 0.01, k: 0.01 },
+    ],
+    {
+      cell: 0.007,
+      k: 0.025,
+      bones: 0,
+      paint: (x, y, z) => {
+        if (z > 0.205) return beak;
+        if (Math.hypot(Math.abs(x) - 0.04, y - 0.84, z - 0.17) < 0.014) return eye;
+        return furR(x, y, z, y < 0.1 ? black : skin);
+      },
+    },
+  );
+  // A leg from the hip (origin) down to the two-toed foot.
+  const leg = (): THREE.BufferGeometry =>
+    paint(merge([limb([0, 0, 0], [0, -0.42, 0.06], 0.075, 0.05, 8), limb([0, -0.42, 0.06], [0, -1.05, -0.02], 0.035, 0.028, 7), blob(0.045, 0.025, 0.09, [0, -1.075, 0.06], 8)]), (_x, y) => (y > -0.4 ? thigh : skin));
+  return { body, neck, legL: leg(), legR: leg() };
+}
+
+/** The glossy starling: the crow's shape, smaller (scaled in the drawing) and tinted iridescent blue-green. */
+const STARLING_TINT = new THREE.Color(0.12, 0.42, 0.55);
+const STARLING_SCALE = 0.55;
+
+/** Ostriches stride: legs swing from the hip (scissoring), the body bobs, the neck dips to feed and lifts alert. */
+const poseOstrich: Pose = (a, frame, out, time) => {
+  const moving = Math.min(1, a.speed / 1.0);
+  const ph = a.gait * Math.PI * 2;
+  const run = Math.min(1, Math.max(0, (a.speed - 2.5) / 4));
+  const bob = moving * (0.02 + 0.05 * run) * Math.abs(Math.sin(ph));
+  out[0].copy(frame).multiply(T.makeTranslation(0, bob, 0)).multiply(Rm.makeRotationAxis(X, run * 0.15));
+  const feed = a.state === GRAZE ? Math.max(0, a.head) : 0;
+  const alert = a.state === ALERT ? 1 : 0;
+  // Neck: forward and down to peck (pecking now and then), upright when alert, stretched forward running.
+  const peck = feed > 0.5 ? 0.08 * Math.max(0, Math.sin(time * 5 + a.id)) : 0;
+  joint(out[1], out[0], 0, 1.36, 0.36, feed * 1.9 + peck + run * 0.55 - alert * 0.12);
+  const amp = moving * (0.35 + 0.45 * run);
+  joint(out[2], out[0], 0.13, 1.08, 0.02, -amp * Math.sin(ph));
+  joint(out[3], out[0], -0.13, 1.08, 0.02, amp * Math.sin(ph));
+};
+
 /** Step 83: the big blue morpho (wings about 15 cm): the butterfly's painted wings, tinted electric blue, scaled up. */
 const MORPHO_BLUE = new THREE.Color(0.05, 0.35, 1.3);
 const MORPHO_SCALE = 2.4;
@@ -762,7 +883,7 @@ export class WildlifeView {
     };
     const dg = deerGeometry();
     // (Step 81: the antelope's body is built the first time one appears: most planets have no desert.)
-    this.deerGeo = { hind: dg.hind, stag: dg.stag, antelope: null };
+    this.deerGeo = { hind: dg.hind, stag: dg.stag, antelope: null, zebra: null };
     this.deerMat = solid;
     const r = rabbitGeometry();
     add('rabbit.body', r.body, solid, WILDLIFE_RULES.rabbit.max, false);
@@ -803,6 +924,16 @@ export class WildlifeView {
     const glow = new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(4.5, 6, 1.3) });
     glow.name = 'wildlife-firefly';
     add('firefly', fireflyGeometry(), glow, WILDLIFE_RULES.firefly.max, false);
+    // Step 85: the Goldgrass's (the zebra is skinned, on the deer's bones: built the first time one appears).
+    const og = ostrichGeometry();
+    add('ostrich.body', og.body, solid, WILDLIFE_RULES.ostrich.max, true);
+    add('ostrich.neck', og.neck, solid, WILDLIFE_RULES.ostrich.max, true);
+    add('ostrich.legL', og.legL, solid, WILDLIFE_RULES.ostrich.max, true);
+    add('ostrich.legR', og.legR, solid, WILDLIFE_RULES.ostrich.max, true);
+    add('starling.body', c.body, glossy, WILDLIFE_RULES.starling.max, false);
+    add('starling.wingL', c.wingL, glossy, WILDLIFE_RULES.starling.max, false);
+    add('starling.wingR', c.wingR, glossy, WILDLIFE_RULES.starling.max, false);
+    add('starling.legs', c.legs, solid, WILDLIFE_RULES.starling.max, false);
 
     this.poses = {
       rabbit: { parts: ['rabbit.body', 'rabbit.head'], pose: poseRabbit },
@@ -816,6 +947,8 @@ export class WildlifeView {
       frog: { parts: ['frog'], pose: poseFrog },
       morpho: { parts: ['morpho.wingL', 'morpho.wingR', 'morpho.body'], pose: poseButterfly },
       firefly: { parts: ['firefly'], pose: poseFirefly },
+      ostrich: { parts: ['ostrich.body', 'ostrich.neck', 'ostrich.legL', 'ostrich.legR'], pose: poseOstrich },
+      starling: { parts: ['starling.body', 'starling.wingL', 'starling.wingR', 'starling.legs'], pose: poseCrow },
     };
 
     const env: WildEnv = {
@@ -838,12 +971,12 @@ export class WildlifeView {
   private deer(a: Animal): SkinnedBody {
     let d = this.deerOf.get(a.id);
     if (d) return d;
-    const look: Skinned = a.sp === 'antelope' ? 'antelope' : a.stag ? 'stag' : 'hind';
+    const look: Skinned = a.sp === 'antelope' ? 'antelope' : a.sp === 'zebra' ? 'zebra' : a.stag ? 'stag' : 'hind';
     const i = this.deerFree.findIndex((f) => f.look === look);
     if (i >= 0) d = this.deerFree.splice(i, 1)[0];
     else {
       const bones = deerBones();
-      const geo = this.deerGeo[look] ?? (this.deerGeo[look] = antelopeGeometry());
+      const geo = this.deerGeo[look] ?? (this.deerGeo[look] = look === 'zebra' ? zebraGeometry() : antelopeGeometry());
       const mesh = new THREE.SkinnedMesh(geo, this.deerMat);
       mesh.name = `wild-${look}`;
       mesh.add(bones[0]);
@@ -919,7 +1052,7 @@ export class WildlifeView {
       const g = this.ground(up.x, up.y, up.z);
       // Walkers lean with the slope (nose up going uphill); fliers bank into their turns.
       if (WALKERS.has(a.sp)) {
-        const s = (a.sp === 'deer' || a.sp === 'antelope' ? 0.6 : a.sp === 'lizard' || a.sp === 'frog' ? 0.06 : 0.12) / R;
+        const s = (a.sp === 'deer' || a.sp === 'antelope' || a.sp === 'zebra' || a.sp === 'ostrich' ? 0.6 : a.sp === 'lizard' || a.sp === 'frog' ? 0.06 : 0.12) / R;
         const hf = this.ground(up.x + fwd.x * s, up.y + fwd.y * s, up.z + fwd.z * s);
         const hb = this.ground(up.x - fwd.x * s, up.y - fwd.y * s, up.z - fwd.z * s);
         const want = Math.atan2(hf - hb, 2 * s * R);
@@ -941,9 +1074,9 @@ export class WildlifeView {
       }
       const lift = isBird(a.sp) && a.alt < 0.05 ? 0.12 : 0;
       pos.copy(up).multiplyScalar(R + g + a.alt + lift);
-      const s = a.scale * (0.3 + 0.7 * a.grow) * (a.sp === 'morpho' ? MORPHO_SCALE : 1);
+      const s = a.scale * (0.3 + 0.7 * a.grow) * (a.sp === 'morpho' ? MORPHO_SCALE : a.sp === 'starling' ? STARLING_SCALE : 1);
       this.m.makeBasis(r2, u3, f2).scale(this.tmpV.set(s, s, s)).setPosition(pos);
-      if (a.sp === 'deer' || a.sp === 'antelope') {
+      if (a.sp === 'deer' || a.sp === 'antelope' || a.sp === 'zebra') {
         const d = this.deer(a);
         d.mesh.matrix.copy(this.m);
         d.mesh.matrixWorldNeedsUpdate = true;
@@ -955,6 +1088,7 @@ export class WildlifeView {
       rig.pose(a, this.m, this.mats, this.time);
       if (a.sp === 'butterfly') col.copy(BUTTERFLY_TINTS[(a.tint * BUTTERFLY_TINTS.length) | 0]);
       else if (a.sp === 'morpho') col.copy(MORPHO_BLUE);
+      else if (a.sp === 'starling') col.copy(STARLING_TINT).multiplyScalar(0.85 + 0.3 * a.tint);
       else if (a.sp === 'firefly') col.setScalar(1);
       else col.setScalar(0.9 + 0.2 * a.tint);
       for (let i = 0; i < rig.parts.length; i++) {

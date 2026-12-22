@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, attribute, cos, cross, dot, float, Fn, fract, int, length, max, mix, normalize, positionGeometry, pow, select, sin,
-  smoothstep, texture, transformNormalToView, uniform, uv, varying, vec3, vec4,
+  smoothstep, texture, transformNormalToView, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { GRID_N } from '../sim/planetConstants';
 import { decodeBC3, decodeBC5 } from './bcDecode';
@@ -99,6 +99,11 @@ export function setDesertAt(f: (face: number, s: number, t: number) => number): 
   desertAt = f;
 }
 /** Step 82: the Greenwild weight (0..1) at grid position (face, s, t); main sets it on a planet with jungle. */
+/** Step 84: the Goldgrass weight (0..1) at grid position (face, s, t); main sets it on a planet with savanna. */
+export let savannaAt: (face: number, s: number, t: number) => number = () => 0;
+export function setSavannaAt(f: (face: number, s: number, t: number) => number): void {
+  savannaAt = f;
+}
 export let jungleAt: (face: number, s: number, t: number) => number = () => 0;
 export function setJungleAt(f: (face: number, s: number, t: number) => number): void {
   jungleAt = f;
@@ -123,6 +128,8 @@ export interface CellInfo {
   dry: number;
   /** Step 83: Greenwild weight (jungle undergrowth). */
   wild: number;
+  /** Step 85: Goldgrass weight (tall grass). */
+  gold: number;
   /** Centre direction. */
   dir: number[];
 }
@@ -190,7 +197,13 @@ export class CellCache {
     // Step 82: the jungle floor is leaf litter and moss: meadow grass only in thin patches (its own plants come later).
     const wild = jungleAt(face, s, t);
     if (wild > 0) w[MAT.grass] *= 1 - 0.6 * Math.min(1, wild * 1.6);
-    return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dry, wild, dir: d };
+    // Step 84: the savanna's green meadow grass thins out (its own tall golden grass comes with its life); no woodland plants.
+    const gold = savannaAt(face, s, t);
+    if (gold > 0) {
+      w[MAT.grass] *= 1 - 0.75 * Math.min(1, gold * 1.6);
+      w[MAT.forest] *= 1 - Math.min(1, gold * 1.6);
+    }
+    return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dry, wild, gold, dir: d };
   }
 
   private build(key: number): Float32Array {
@@ -418,7 +431,10 @@ function cardMaterial(tex: PlantTextures, end: number, windScale: number, ground
   const ib = attribute('iB', 'vec4');
   const layerF: N = varying(ia.w);
   const layer = int(layerF.add(0.5));
-  const c = texture(tex.colour, uv()).depth(layer);
+  // The card images are stored top row first (row 0 = the plant's top) and a texture's first row is at v = 0, while
+  // the quads put v = 0 at the base: sample with v flipped so every plant card stands the right way up (step 85 fix;
+  // before it the cards were drawn upside down, which made dense ones like the tall grass read as blocks).
+  const c = texture(tex.colour, vec2(uv().x, float(1).sub(uv().y))).depth(layer);
   const v = uv().y;
   // Ground-matched tint per card (so grass meets the ground grass texture), dry / lush variation, base darkening.
   let match: N = vec3(layerMatch[layerMatch.length - 1].x, layerMatch[layerMatch.length - 1].y, layerMatch[layerMatch.length - 1].z);
@@ -673,8 +689,9 @@ function grassCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
   // Meadow patches: large-scale noise varies density, height and mix so meadows are never an even carpet.
   const patch = valueNoise(p[0] / 17 + 3.3, p[1] / 17, p[2] / 17) + 0.5 * valueNoise(p[0] / 6, p[1] / 6 + 1.7, p[2] / 6);
   const tall = smooth(-0.25, 0.45, patch);
-  const dryLand = Math.min(1, smooth(0.6, 1.0, cell.grassVar) + smooth(22, 34, cell.h) * 0.7);
-  const lush = Math.max(1 - smooth(0.0, 0.35, cell.grassVar), cell.lake * 0.8);
+  // (Step 85: on the savanna the short grass is all sun-dried.)
+  const dryLand = Math.max(Math.min(1, smooth(0.6, 1.0, cell.grassVar) + smooth(22, 34, cell.h) * 0.7), Math.min(1, cell.gold * 1.6));
+  const lush = Math.max(1 - smooth(0.0, 0.35, cell.grassVar), cell.lake * 0.8) * (1 - Math.min(1, cell.gold * 1.6));
   const seedPatch = smooth(0.1, 0.35, valueNoise(p[0] / 11 + 9.1, p[1] / 11, p[2] / 11));
   const forestShort = 1 - 0.5 * w[MAT.forest] / Math.max(0.05, w[MAT.grass] + w[MAT.forest]);
   const trampled = 1 - 0.55 * smooth(0.05, 0.4, cell.village);
@@ -687,7 +704,7 @@ function grassCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
     place(s, t, _o);
     // Card: dry clumps on dry/high ground, seed heads in patches, short dark tufts where lush, green elsewhere.
     let layer = 0;
-    if (r2 < dryLand * 0.3) layer = 2;
+    if (r2 < dryLand * (0.3 + 0.55 * Math.min(1, cell.gold * 1.6))) layer = 2;
     else if (r2 < dryLand * 0.3 + seedPatch * 0.25) layer = 1;
     else if (r1 < 0.35 + lush * 0.3) layer = 3;
     // Height: ankle to knee (0.15-0.55 m) against a 1.75 m person; seed heads to ~0.8 m.
@@ -733,7 +750,8 @@ function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
   const rocky = 1 - smooth(0.88, 0.97, cell.c);
   const heather = (veg + 0.6 * w[MAT.rock] + 0.4 * w[MAT.earth] + 0.5 * w[MAT.scree]) * Math.max(smooth(14, 26, cell.h), rocky * 0.8, dryLand * 0.5) * cl(2.9, 7, 0.0, 0.22) * (1 - cell.village);
   // Step 83: the jungle's own undergrowth replaces the woodland plants there.
-  const wOut = 1 - Math.min(1, cell.wild * 1.6);
+  // (Step 85: and the savanna's.)
+  const wOut = 1 - Math.min(1, Math.max(cell.wild, cell.gold) * 1.6);
   const kinds: [number, number, number][] = [[4, fern * wOut, 0.7], [5, butter * wOut, 0.36], [6, heather * wOut, 0.36], [7, yarrow * wOut, 0.52]];
   // Layers 12-15: nest ferns everywhere, elephant-ears in drifts (lusher by water and low down), torch flowers here and
   // there in patches, leafy shrubs filling in. Dense: the jungle floor is hidden under it. Not in water or villages.
@@ -745,6 +763,23 @@ function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
       [13, jj * (0.02 + 0.12 * low) * cl(5.9, 12, 0.15, 0.4) * 2, 1.5],
       [14, jj * 0.05 * cl(9.1, 15, 0.25, 0.45), 0.95],
       [15, jj * (0.01 + 0.04 * cl(4.4, 10, 0.25, 0.45)), 0.85],
+    );
+  }
+  // Step 85: the Goldgrass (layers 16-23): a sea of tall grass in swathes (golden plumes, cream windblown grass, red
+  // drooping grass in patches, low tufts filling in), and now and then a thorn bush, an aloe in flower, a yellow-flowered
+  // bush or a sword-leaf clump. Trampled short on village floors; none in water or on rock.
+  if (cell.gold > 0.2 && cell.h > 0.4 && cell.lake < 0.5) {
+    const gg = smooth(0.2, 0.7, cell.gold) * (1 - 0.85 * smooth(0.05, 0.4, cell.village)) * (1 - 0.8 * (1 - smooth(0.78, 0.9, cell.c)));
+    const plume = cl(3.1, 14, 0.15, 0.45), cream = cl(7.3, 17, 0.2, 0.5), red = cl(1.7, 11, 0.3, 0.5);
+    kinds.push(
+      [16, gg * (0.3 + 0.9 * plume), 1.3],
+      [17, gg * 0.6 * red, 0.95],
+      [18, gg * (0.15 + 0.6 * cream), 1.25],
+      [19, gg * (0.45 + 0.3 * (1 - plume)), 0.55],
+      [20, gg * 0.035 * cl(9.7, 13, 0.2, 0.45), 1.1],
+      [21, gg * 0.03 * cl(4.9, 18, 0.25, 0.45), 1.0],
+      [22, gg * 0.04 * cl(6.6, 12, 0.2, 0.45), 0.75],
+      [23, gg * 0.025 * cl(2.2, 15, 0.25, 0.45), 0.8],
     );
   }
   // Step 81: the Sunscar's own plants (layers 8-11): dry tussocks in loose drifts, thorn shrubs scattered, the odd
@@ -766,7 +801,7 @@ function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
       const t = cell.j + hashU(cell.j * 3 + layer, cell.i + k, cell.face + 43);
       place(s, t, _o);
       const hgt = size * (0.7 + 0.55 * hashU(k, cell.i + layer, cell.j + 3));
-      const sway = layer === 6 || layer === 9 ? 0.35 : layer === 10 ? 0.05 : layer === 11 ? 0.15 : layer === 4 || layer >= 12 ? 0.7 : 1;
+      const sway = layer === 6 || layer === 9 ? 0.35 : layer === 10 ? 0.05 : layer === 11 ? 0.15 : layer >= 16 && layer <= 19 ? 0.8 : layer === 21 ? 0.1 : layer >= 20 ? 0.35 : layer === 4 || layer >= 12 ? 0.7 : 1;
       out.push(_o[0], _o[1], _o[2], hashU(k, cell.j + layer, cell.i) * Math.PI * 2, hgt, hgt * aspect[layer], layer, hashU(cell.face + layer, cell.i * 7 + k, cell.j), dryLand * 0.4, 0, sway);
     }
   }

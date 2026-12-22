@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { cubeTexture } from 'three/tsl';
 import { GRID_N } from '../sim/planetConstants';
-import { GREENWILD, SUNSCAR } from '../sim/planetSettings';
+import { GOLDGRASS, GREENWILD, SUNSCAR } from '../sim/planetSettings';
 import type { TerrainMap } from '../sim/terrainMap';
 import { texelDir } from './sea';
 import { dirToFace, type FaceST } from './terrainMath';
@@ -28,10 +28,14 @@ export class TerrainKindMap {
   /** Step 82: the same for Greenwild. */
   readonly jungle: Float32Array[] = [];
   readonly hasJungle: boolean;
+  /** Step 84: the same for Goldgrass (blue channel). */
+  readonly savanna: Float32Array[] = [];
+  readonly hasSavanna: boolean;
 
   constructor(map: TerrainMap) {
     this.hasDesert = this.soften(map, SUNSCAR, this.desert);
     this.hasJungle = this.soften(map, GREENWILD, this.jungle);
+    this.hasSavanna = this.soften(map, GOLDGRASS, this.savanna);
     const images: THREE.DataTexture[] = [];
     const st: FaceST = { face: 0, s: 0, t: 0 };
     for (let f = 0; f < 6; f++) {
@@ -42,6 +46,7 @@ export class TerrainKindMap {
           const q = dirToFace(dir[0], dir[1], dir[2], st);
           d[(j * CUBE + i) * 4] = Math.round(255 * this.desertAt(q.face, q.s, q.t));
           d[(j * CUBE + i) * 4 + 1] = Math.round(255 * this.jungleAt(q.face, q.s, q.t));
+          d[(j * CUBE + i) * 4 + 2] = Math.round(255 * this.savannaAt(q.face, q.s, q.t));
         }
       images.push(new THREE.DataTexture(d, CUBE, CUBE, THREE.RGBAFormat, THREE.UnsignedByteType));
     }
@@ -96,6 +101,11 @@ export class TerrainKindMap {
     return this.at(this.jungle, face, s, t);
   }
 
+  /** Step 84: Goldgrass weight (0..1) at grid position (face, s, t), bilinear. */
+  savannaAt(face: number, s: number, t: number): number {
+    return this.at(this.savanna, face, s, t);
+  }
+
   private at(w: Float32Array[], face: number, s: number, t: number): number {
     const lv = w[face];
     const ss = Math.min(GRID_N - 1e-6, Math.max(0, s)), tt = Math.min(GRID_N - 1e-6, Math.max(0, t));
@@ -105,9 +115,9 @@ export class TerrainKindMap {
   }
 
   /** The weights at a world direction node: desert = Sunscar 0..1, jungle = Greenwild 0..1. */
-  sample(up: N): { desert: N; jungle: N } {
+  sample(up: N): { desert: N; jungle: N; savanna: N } {
     const c = (cubeTexture as any)(this.cube, up).level(0);
-    return { desert: c.r, jungle: c.g };
+    return { desert: c.r, jungle: c.g, savanna: c.b };
   }
 }
 

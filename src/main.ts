@@ -67,7 +67,7 @@ import { DummyView } from './render/dummies';
 import { T_FALLEN } from './sim/wood';
 import { DOCK, BALLOON_HUT, DESTROYED } from './sim/buildings';
 import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
-import { Groundcover, loadPlantTextures, setDesertAt, setJungleAt, setHillLakeShift } from './render/groundcover';
+import { Groundcover, loadPlantTextures, setDesertAt, setJungleAt, setSavannaAt, setHillLakeShift } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { WatcherHeadView } from './render/watcherHeads';
 import { HallView } from './render/hallView';
@@ -167,6 +167,7 @@ async function boot(): Promise<void> {
   setTerrainKinds(kindMap);
   if (kindMap) setDesertAt((f, s, t) => kindMap.desertAt(f, s, t));
   if (kindMap) setJungleAt((f, s, t) => kindMap.jungleAt(f, s, t));
+  if (kindMap) setSavannaAt((f, s, t) => kindMap.savannaAt(f, s, t));
 
   const { scene, sun, moon, sky } = buildScene();
   // Sky, haze and sun colour: one atmosphere model (step 3).
@@ -246,7 +247,7 @@ async function boot(): Promise<void> {
   const heatFace = { face: 0, s: 0, t: 0 };
   // Software rendering (cloud tools only): cheaper texture filtering and faster chunk uploads, so screenshots finish.
   const software = /swiftshader|llvmpipe/i.test(`${gpuInfo.vendor} ${gpuInfo.architecture} ${gpuInfo.description}`);
-  const textures = await loadTerrainTextures(renderer, software, 'terrain', [...(kindMap?.hasDesert ? ['desert' as const] : []), ...(kindMap?.hasJungle ? ['jungle' as const] : [])]);
+  const textures = await loadTerrainTextures(renderer, software, 'terrain', [...(kindMap?.hasDesert ? ['desert' as const] : []), ...(kindMap?.hasJungle ? ['jungle' as const] : []), ...(kindMap?.hasSavanna ? ['savanna' as const] : [])]);
   console.info('[textures]', textures.compressed ? 'BC compressed' : 'decoded RGBA8 (no BC support)');
   const villageDirs = Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()).flat();
   const terrain = new TerrainView(world.terrain, heightField, textures, villageDirs, groundCube);
@@ -255,7 +256,7 @@ async function boot(): Promise<void> {
   // Trees (step 5a): the rules' tree list, drawn as meshes near the camera and impostors further out.
   budget.register('Trees', 0.4);
   const tTrees = performance.now();
-  const trees = await TreeView.create(renderer, world.trees, (x, y, z) => heightField.groundDir(x, y, z), software, !!kindMap?.hasDesert, !!kindMap?.hasJungle);
+  const trees = await TreeView.create(renderer, world.trees, (x, y, z) => heightField.groundDir(x, y, z), software, !!kindMap?.hasDesert, !!kindMap?.hasJungle, !!kindMap?.hasSavanna);
   scene.add(trees.group);
   setCanopyHeight((x, y, z) => trees.canopyHeight(x, y, z));
   console.info('[trees]', world.trees.count, 'trees', trees.counts, `${(performance.now() - tTrees).toFixed(0)} ms (shapes, atlas)`);
@@ -2103,6 +2104,16 @@ async function boot(): Promise<void> {
           if (h < 0 && h >= -60 && world.terrain.map.kind[f][k] === 2) swamps.push(dir(f, k % (GRID_N + 1), Math.floor(k / (GRID_N + 1))));
         }
       return { towers: jg.towers.map((t) => ({ dir: dir(t.face, t.ci, t.cj), r: t.rCells, top: t.topCm })), swamps, swampPoints: jg.swampPoints };
+    },
+    /** Step 84, tools: the savanna's granite outcrops and waterholes. */
+    savannaInfo: () => {
+      const sv = world.terrain.savanna;
+      if (!sv) return null;
+      const dir = (f: number, i: number, j: number): number[] => { const v = [0, 0, 0]; cubeToDir(f, i, j, v); return v; };
+      return {
+        outcrops: sv.outcrops.map((o) => ({ dir: dir(o.face, o.ci, o.cj), r: o.rCells, top: o.topCm })),
+        waterholes: sv.waterholes.map((o) => ({ dir: dir(o.face, o.ci, o.cj), r: o.rCells, level: o.levelCm })),
+      };
     },
     groundSpots: () => findGroundSpots(heightField, villageDirs),
     /** Speed check: fly forward continuously (null stops), and zoom smoothly to an altitude. */

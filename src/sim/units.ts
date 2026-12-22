@@ -42,6 +42,7 @@ import { CANE, CROWN, FERN, PADDLE, PALM, THORN, treeSpot, TREE_RULES, TREE_VARI
 import { GREENWILD, SUNSCAR } from './planetSettings';
 import { DESERT_RULES, desertPoints } from './desert';
 import { JUNGLE_RULES, junglePoints } from './jungle';
+import { SAVANNA_RULES, savannaPoints } from './savanna';
 import { KIND_NEEDLE, type BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
@@ -1022,6 +1023,8 @@ export class Units {
   readonly dry: Uint8Array;
   /** Step 83: per walking-graph point, 1 in jungle undergrowth (slower, sees less, hides). */
   readonly undergrowth: Uint8Array;
+  /** Step 85: per walking-graph point, 1 on open Goldgrass (quicker going). */
+  readonly openGrass: Uint8Array;
   /** Step 25: the combat overhaul's proposed rules (COMBAT2: pairs, flanks, blocks, nerve ...); the Combat Arena only. */
   combat2 = false;
   private readonly rng: Rng;
@@ -1134,6 +1137,7 @@ export class Units {
     // Step 81: which points are desert (and near an oasis), for the desert's twists.
     this.dry = desertPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.desert);
     this.undergrowth = junglePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
+    this.openGrass = savannaPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.fixed = new ObstacleMap(this.graph);
     this.huts = new ObstacleMap(this.graph);
     this.trunks = new ObstacleMap(this.graph);
@@ -7684,6 +7688,8 @@ export class Units {
       else if (this.dry[u.point]) want = Math.trunc((want * DESERT_RULES.walkPct) / 100);
       // Step 83: so is jungle undergrowth.
       else if (this.undergrowth[u.point]) want = Math.trunc((want * JUNGLE_RULES.walkPct) / 100);
+      // Step 85: open savanna grass is quicker.
+      else if (this.openGrass[u.point]) want = Math.trunc((want * SAVANNA_RULES.walkPct) / 100);
       // Speed changes smoothly.
       if (u.speed < want) u.speed = Math.min(want, u.speed + RU.accel);
       else u.speed = Math.max(want, u.speed - Math.trunc((RU.accel * 3) / 2));

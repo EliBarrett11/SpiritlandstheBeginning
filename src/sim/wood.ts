@@ -13,8 +13,9 @@ import { isqrt, pointIndex } from './cube';
 import { ECONOMY } from './economy';
 import { PLANET_RADIUS_M } from './planetConstants';
 import { SPHERE_UNITS } from './cube';
-import { CROWN, GIANT, OLD_GIANT, type TreeList } from './trees';
+import { BOTTLE, CROWN, PARASOL, GIANT, OLD_GIANT, type TreeList } from './trees';
 import { JUNGLE_RULES } from './jungle';
+import { SAVANNA_RULES } from './savanna';
 import type { Graph } from './paths';
 
 export const T_FULL = 0;
@@ -116,6 +117,9 @@ export class Woods {
     this.logs = new Uint8Array(n).fill(ECONOMY.logsPerTree);
     // Step 83: Crowntrees hold more.
     for (let t = 0; t < n; t++) if (trees.species[t] === CROWN) this.logs[t] = JUNGLE_RULES.crownLogs;
+    // Step 85: a Bottle tree holds more.
+    for (let t = 0; t < n; t++) if (trees.species[t] === BOTTLE) this.logs[t] = SAVANNA_RULES.bottleLogs;
+    for (let t = 0; t < n; t++) if (trees.species[t] === PARASOL) this.logs[t] = SAVANNA_RULES.parasolLogs;
     this.since = new Int32Array(n);
     this.side = new Int32Array(n * 3);
     this.fall = new Int32Array(n * 3);
@@ -162,7 +166,7 @@ export class Woods {
 
   /** Logs in a whole tree: a fallen giant holds GIANT.logs (step 64b), any other ECONOMY.logsPerTree. */
   logMax(t: number): number {
-    return this.trees.giant[t] ? GIANT.logs : this.trees.species[t] === CROWN ? JUNGLE_RULES.crownLogs : ECONOMY.logsPerTree;
+    return this.trees.giant[t] ? GIANT.logs : this.trees.species[t] === CROWN ? JUNGLE_RULES.crownLogs : this.trees.species[t] === BOTTLE ? SAVANNA_RULES.bottleLogs : this.trees.species[t] === PARASOL ? SAVANNA_RULES.parasolLogs : ECONOMY.logsPerTree;
   }
 
   /** Length of one log along the trunk (cm): a giant's logs are cut along its whole length. */

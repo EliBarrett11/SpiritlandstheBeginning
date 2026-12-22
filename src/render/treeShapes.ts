@@ -1,5 +1,5 @@
 import { Rng } from '../sim/rng';
-import { BIRCH, CANE, CROWN, FERN, MANGROVE, PADDLE, PALM, PINE, SNAG, THORN, TREE_VARIANTS } from '../sim/trees';
+import { BIRCH, BOTTLE, CANE, CROWN, FERN, MANGROVE, PADDLE, PALM, PARASOL, PINE, SNAG, THORN, TREE_VARIANTS, YELLOWBARK } from '../sim/trees';
 
 /**
  * Tree shapes, generated in code at load (seeded: the same every time). Pure maths, no three.js: the result is
@@ -50,6 +50,8 @@ export const TREE_HEIGHT = {
   [PINE]: [12.5, 19.2], [BIRCH]: [8.5, 14.2], [PALM]: [6.5, 11.5], [THORN]: [4.2, 7.2], [SNAG]: [3.5, 6.5],
   // Step 83: the Crowntree towers over the jungle; ferns, paddle-leaf and cane stay under it; mangroves low and wide.
   [CROWN]: [19, 27], [FERN]: [3.2, 6], [CANE]: [6, 10], [PADDLE]: [3, 5.2], [MANGROVE]: [5, 8.5],
+  // Step 85: the Parasol tree low and very wide; the Bottle tree squat and enormous; Yellowbarks slim and taller.
+  [PARASOL]: [6, 9.5], [BOTTLE]: [10, 15], [YELLOWBARK]: [8, 13],
 } as const;
 /**
  * Per-tree scale: the rules' size value (0..255) picks a height in the species' range, and the shape is scaled to
@@ -60,7 +62,7 @@ export function treeScale(species: number, size: number, shapeHeight: number): n
   return (lo + (hi - lo) * (size / 255)) / shapeHeight;
 }
 /** Bark texture repeat (m), as in tools/treeTextures.mjs. */
-const BARK_TILE = { [PINE]: 0.9, [BIRCH]: 0.7, [PALM]: 0.8, [THORN]: 0.7, [SNAG]: 0.7, [CROWN]: 1.4, [FERN]: 0.6, [CANE]: 0.5, [PADDLE]: 0.7, [MANGROVE]: 0.8 } as const;
+const BARK_TILE = { [PINE]: 0.9, [BIRCH]: 0.7, [PALM]: 0.8, [THORN]: 0.7, [SNAG]: 0.7, [CROWN]: 1.4, [FERN]: 0.6, [CANE]: 0.5, [PADDLE]: 0.7, [MANGROVE]: 0.8, [PARASOL]: 0.8, [BOTTLE]: 2.2, [YELLOWBARK]: 0.7 } as const;
 
 type V3 = [number, number, number];
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -243,6 +245,9 @@ export function buildTree(species: number, variant: number, lod: number, cards: 
   if (species === CANE) return buildCane(variant, lod, cards);
   if (species === PADDLE) return buildPaddle(variant, lod, cards);
   if (species === MANGROVE) return buildMangrove(variant, lod, cards);
+  if (species === PARASOL) return buildParasol(variant, lod, cards);
+  if (species === BOTTLE) return buildBottle(variant, lod, cards);
+  if (species === YELLOWBARK) return buildYellowbark(variant, lod, cards);
   return species === PINE ? buildPine(variant, lod, cards) : buildBirch(variant, lod, cards);
 }
 
@@ -932,10 +937,189 @@ function buildMangrove(variant: number, lod: number, cards: CardInfo[]): TreeSha
   return finish(MANGROVE, variant, lod, bark, leaves, crownC[1], crownR[0]);
 }
 
+// ---------------------------------------------------------------- step 85: the savanna's trees
+/** Savanna card layers (after the woods' 8, the desert's 8 and the jungle's 24). */
+const SC = { parasol: 40, bottle: 44, yellow: 48 } as const;
+
+/** A spray card laid nearly level (face up) at a point, pointing out along azimuth az. */
+function flatSpray(leaves: Builder, at: V3, az: number, size: number, list: CardInfo[], rd: Rng, crownC: V3, crownR: [number, number], H: number, phase: number, tilt = 0.08): void {
+  card(leaves, { at, up: dirAE(az, range(rd, -tilt, tilt * 1.5)), size, roll: range(rd, -0.2, 0.2), card: pickCard(list, rd), crownC, crownR, height: H, branchW: 0.75, phase });
+}
+
+/**
+ * The Parasol tree: a short trunk forking low into a few long leaders that lean out and up, holding a very wide,
+ * flat-topped canopy of feathery sprays in two or three thin level layers (cards 40-43).
+ */
+function buildParasol(variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const r = new Rng(17000 + variant * 7103);
+  const rd = new Rng(18000 + variant * 7103 + lod * 31);
+  const full = lod === 0;
+  const sprays = layerCards(cards, SC.parasol);
+  const bark = new Builder();
+  const leaves = new Builder();
+  const H = range(r, 6.5, 8.5);
+  const baseR = range(r, 0.2, 0.28);
+  const splitY = range(r, 1.4, 2.6);
+  const lean = range(r, 0, 0.18), leanAz = range(r, 0, 6.3);
+  const trunk: Node[] = [];
+  const NT = full ? 6 : 3;
+  for (let k = 0; k <= NT; k++) {
+    const y = -0.8 + ((splitY + 0.8) * k) / NT;
+    const yy = Math.max(0, y);
+    trunk.push({ p: [Math.cos(leanAz) * lean * yy, y, Math.sin(leanAz) * lean * yy], r: baseR * (1 + 0.45 * Math.exp(-yy / 0.4)) * (1 - 0.15 * (yy / splitY)) });
+  }
+  tube(bark, trunk, { segments: full ? 9 : 5, tile: BARK_TILE[PARASOL], height: H, branch: () => 0, phase: rnd(r), ao: () => 0.75 });
+  const crownY = H - 0.6;
+  const crownR: [number, number] = [range(r, 5.2, 6.8), 0.9];
+  const crownC: V3 = [0, crownY, 0];
+  const split = trunk[trunk.length - 1].p;
+  const nl = 2 + Math.floor(rnd(r) * 3);
+  let az = range(r, 0, 6.3);
+  for (let l = 0; l < nl; l++) {
+    az += (Math.PI * 2) / nl + range(r, -0.4, 0.4);
+    const out = range(r, 0.7, 1.1);
+    const d = norm([Math.cos(az) * out, 1, Math.sin(az) * out]);
+    const L = ((crownY - 0.4 - split[1]) / d[1]) * range(r, 0.92, 1.05);
+    const leader = crook(branchNodes(split, d, L, baseR * 0.62, 0.05, norm(cross(d, [0, 1, 0])), range(r, -0.35, 0.35), full ? 6 : 3), r, 0.2);
+    const phase = rnd(r);
+    tube(bark, leader, { segments: full ? 6 : 4, tile: BARK_TILE[PARASOL], height: H, phase, branch: (i) => (i / (leader.length - 1)) * 0.4, ao: () => 0.72 });
+    const tip = leader[leader.length - 1].p;
+    // Long level limbs fanning out from the leader's top: the canopy's frame.
+    const nb = full ? 7 + Math.floor(rnd(rd) * 3) : 4;
+    for (let b = 0; b < nb; b++) {
+      const ba = az + range(rd, -1.5, 1.5);
+      const bd = dirAE(ba, range(rd, 0.0, 0.16));
+      const bl = range(rd, 1.8, 3.4);
+      const bn = crook(branchNodes(add(tip, [0, -0.1, 0]), bd, bl, 0.06, 0.014, norm(cross(bd, [0, 1, 0])), range(rd, -0.12, 0.06), full ? 4 : 3), rd, 0.3);
+      if (full || b % 2 === 0) tube(bark, bn, { segments: 3, tile: BARK_TILE[PARASOL], height: H, phase, branch: (i) => 0.5 + i * 0.3, ao: () => 0.8 });
+      // Sprays along it in two thin layers (a little above and below the limb), all nearly level.
+      const ns = full ? 5 : 3;
+      for (let q = 0; q < ns; q++) {
+        const t = (q + 0.5) / ns;
+        const fq = t * (bn.length - 1);
+        const i0 = Math.min(bn.length - 2, Math.floor(fq));
+        const at = add(add(bn[i0].p, mul(sub(bn[i0 + 1].p, bn[i0].p), fq - i0)), [0, q % 2 ? 0.22 : -0.08, 0]);
+        flatSpray(leaves, at, ba + range(rd, -0.9, 0.9), full ? range(rd, 1.7, 2.4) : 3.2, sprays, rd, crownC, crownR, H, phase);
+      }
+    }
+    // A few sprays over the leader's top so the canopy reads solid from above.
+    for (let q = 0; q < (full ? 5 : 3); q++) flatSpray(leaves, add(tip, [range(rd, -0.8, 0.8), 0.15, range(rd, -0.8, 0.8)]), range(rd, 0, 6.3), full ? 2.2 : 2.9, sprays, rd, crownC, crownR, H, phase);
+  }
+  return finish(PARASOL, variant, lod, bark, leaves, crownY, crownR[0]);
+}
+
+/**
+ * The Bottle tree: an enormous swollen trunk, widest a third of the way up and narrowing to a stubby top, from which
+ * thick crooked limbs spread like roots; sparse clusters of hand-shaped leaves and hanging pods at their ends (44-47).
+ */
+function buildBottle(variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const r = new Rng(19000 + variant * 6271);
+  const rd = new Rng(20000 + variant * 6271 + lod * 31);
+  const full = lod === 0;
+  const leafC = layerCards(cards, SC.bottle);
+  const bark = new Builder();
+  const leaves = new Builder();
+  const H = range(r, 11, 13.5);
+  const topY = H * range(r, 0.66, 0.74);
+  const maxR = range(r, 1.5, 2.0);
+  const lean = range(r, 0, 0.03), leanAz = range(r, 0, 6.3);
+  const trunk: Node[] = [];
+  const NT = full ? 14 : 7;
+  for (let k = 0; k <= NT; k++) {
+    const y = -0.8 + ((topY + 0.8) * k) / NT;
+    const t = Math.max(0, y) / topY;
+    // Bottle profile: a flared foot, a fat belly a third of the way up, a narrowing neck.
+    const belly = Math.sin(Math.min(1, t * 1.5 + 0.18) * Math.PI * 0.62 + 0.25);
+    const rr = maxR * (0.55 + 0.45 * belly) * (1 - 0.72 * Math.min(1, Math.max(0, t - 0.5) / 0.5) ** 1.3) * (1 + 0.12 * Math.exp(-Math.max(0, y) / 0.6));
+    trunk.push({ p: [Math.cos(leanAz) * lean * y, y, Math.sin(leanAz) * lean * y], r: rr });
+  }
+  tube(bark, trunk, { segments: full ? 16 : 9, tile: BARK_TILE[BOTTLE], height: H * 3, branch: () => 0, phase: rnd(r), ao: (k) => 0.6 + 0.3 * Math.min(1, trunk[k].p[1] / 4) });
+  const crownR: [number, number] = [range(r, 5, 6.5), 2.2];
+  const crownC: V3 = [0, H - 1.6, 0];
+  const top = trunk[trunk.length - 1];
+  const nl = 5 + Math.floor(rnd(r) * 3);
+  let az = range(r, 0, 6.3);
+  for (let l = 0; l < nl; l++) {
+    az += 6.283 / nl + range(r, -0.4, 0.4);
+    const d = dirAE(az, range(r, 0.35, 0.75));
+    const L = range(r, 3.5, 5.5);
+    const from = add(top.p, [Math.cos(az) * top.r * 0.5, -range(r, 0, 0.6), Math.sin(az) * top.r * 0.5]);
+    const limb = crook(branchNodes(from, d, L, top.r * 0.42, 0.09, norm(cross(d, [0, 1, 0])), range(r, -0.2, 0.25), full ? 5 : 3), r, 0.3);
+    const phase = rnd(r);
+    tube(bark, limb, { segments: full ? 7 : 5, tile: BARK_TILE[BOTTLE], height: H * 2, phase, branch: (i) => (i / (limb.length - 1)) * 0.15, ao: () => 0.66 });
+    const tip = limb[limb.length - 1].p;
+    // Stubby forks at the limb's end, each with a small cluster of leaves (and pods).
+    const nf = full ? 3 : 2;
+    for (let b = 0; b < nf; b++) {
+      const bd = dirAE(az + range(rd, -1, 1), range(rd, 0.2, 0.9));
+      const bn = crook(branchNodes(tip, bd, range(rd, 1.0, 2.0), 0.08, 0.035, norm(cross(bd, [0, 1, 0])), range(rd, -0.3, 0.3), 3), rd, 0.35);
+      tube(bark, bn, { segments: full ? 4 : 3, tile: BARK_TILE[BOTTLE], height: H * 2, phase, branch: (i) => 0.2 + i * 0.25, ao: () => 0.75 });
+      const end = bn[bn.length - 1].p;
+      for (let q = 0; q < (full ? 2 : 1); q++)
+        card(leaves, { at: add(end, [range(rd, -0.3, 0.3), range(rd, -0.1, 0.3), range(rd, -0.3, 0.3)]), up: dirAE(range(rd, 0, 6.3), range(rd, 0.5, 1.1)), size: full ? range(rd, 1.6, 2.2) : 2.6, roll: range(rd, -0.5, 0.5), card: pickCard(leafC, rd), crownC, crownR, height: H, branchW: 0.6, phase });
+    }
+  }
+  return finish(BOTTLE, variant, lod, bark, leaves, crownC[1], crownR[0]);
+}
+
+/**
+ * The Yellowbark: a slim, smooth, powdery yellow-green trunk splitting into two or three upright leaders, with an
+ * open, airy, flat-ish crown of fine grey-green sprays (cards 48-51). It grows by water.
+ */
+function buildYellowbark(variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const r = new Rng(21000 + variant * 5791);
+  const rd = new Rng(22000 + variant * 5791 + lod * 31);
+  const full = lod === 0;
+  const sprays = layerCards(cards, SC.yellow);
+  const bark = new Builder();
+  const leaves = new Builder();
+  const H = range(r, 9, 11.5);
+  const baseR = range(r, 0.17, 0.24);
+  const splitY = H * range(r, 0.32, 0.45);
+  const lean = range(r, 0.02, 0.1), leanAz = range(r, 0, 6.3);
+  const trunk: Node[] = [];
+  const NT = full ? 7 : 4;
+  for (let k = 0; k <= NT; k++) {
+    const y = -0.8 + ((splitY + 0.8) * k) / NT;
+    const yy = Math.max(0, y);
+    trunk.push({ p: [Math.cos(leanAz) * lean * yy, y, Math.sin(leanAz) * lean * yy], r: baseR * (1 + 0.3 * Math.exp(-yy / 0.4)) * (1 - 0.2 * (yy / splitY)) });
+  }
+  tube(bark, trunk, { segments: full ? 8 : 5, tile: BARK_TILE[YELLOWBARK], height: H, branch: () => 0, phase: rnd(r), ao: () => 0.8 });
+  const crownR: [number, number] = [range(r, 3.6, 4.8), 1.8];
+  const crownC: V3 = [0, H - 1.6, 0];
+  const split = trunk[trunk.length - 1].p;
+  const nl = 2 + Math.floor(rnd(r) * 2);
+  let az = range(r, 0, 6.3);
+  for (let l = 0; l < nl; l++) {
+    az += (Math.PI * 2) / nl + range(r, -0.5, 0.5);
+    const out = range(r, 0.25, 0.5);
+    const d = norm([Math.cos(az) * out, 1, Math.sin(az) * out]);
+    const L = ((H - 1.2 - split[1]) / d[1]) * range(r, 0.9, 1.0);
+    const leader = crook(branchNodes(split, d, L, baseR * 0.7, 0.04, norm(cross(d, [0, 1, 0])), range(r, -0.25, 0.25), full ? 6 : 3), r, 0.12);
+    const phase = rnd(r);
+    tube(bark, leader, { segments: full ? 6 : 4, tile: BARK_TILE[YELLOWBARK], height: H, phase, branch: (i) => (i / (leader.length - 1)) * 0.5, ao: () => 0.8 });
+    // Side branches up the leader's upper half, angled up and out, sprays along them.
+    const nb = full ? 6 : 3;
+    for (let b = 0; b < nb; b++) {
+      const t = 0.45 + (0.5 * b) / nb;
+      const from = leader[Math.min(leader.length - 1, Math.round(t * (leader.length - 1)))].p;
+      const ba = az + range(rd, -1.6, 1.6);
+      const bd = dirAE(ba, range(rd, 0.15, 0.55));
+      const bn = branchNodes(from, bd, range(rd, 1.5, 2.6), 0.045, 0.012, norm(cross(bd, [0, 1, 0])), range(rd, -0.25, 0.05), 3);
+      if (full || b % 2 === 0) tube(bark, bn, { segments: 3, tile: BARK_TILE[YELLOWBARK], height: H, phase, branch: (i) => 0.5 + i * 0.3, ao: () => 0.85 });
+      for (let q = 0; q < (full ? 3 : 2); q++) flatSpray(leaves, bn[Math.min(bn.length - 1, 1 + q)].p, ba + range(rd, -0.8, 0.8), full ? range(rd, 1.5, 2.1) : 2.8, sprays, rd, crownC, crownR, H, phase, 0.35);
+    }
+    for (let q = 0; q < (full ? 3 : 2); q++) flatSpray(leaves, add(leader[leader.length - 1].p, [range(rd, -0.5, 0.5), 0.1, range(rd, -0.5, 0.5)]), range(rd, 0, 6.3), full ? 1.9 : 2.6, sprays, rd, crownC, crownR, H, phase, 0.3);
+  }
+  return finish(YELLOWBARK, variant, lod, bark, leaves, crownC[1], crownR[0]);
+}
+
 /** The species drawn, from how many barks the loaded sets hold: 2 the woods only, 4 with the desert (step 81), 9 with
- * the jungle too (step 83; a jungle planet loads the desert set as well, so the species stay in their order).
+ * the jungle too (step 83; a jungle planet loads the desert set as well, so the species stay in their order), 12 with
+ * the savanna (step 85; a savanna planet loads the desert's and jungle's too).
  */
 export function speciesSet(barks: number): number[] {
+  if (barks >= 12) return [PINE, BIRCH, PALM, THORN, SNAG, CROWN, FERN, CANE, PADDLE, MANGROVE, PARASOL, BOTTLE, YELLOWBARK];
   return barks >= 9 ? [PINE, BIRCH, PALM, THORN, SNAG, CROWN, FERN, CANE, PADDLE, MANGROVE] : barks >= 4 ? [PINE, BIRCH, PALM, THORN, SNAG] : [PINE, BIRCH];
 }
 

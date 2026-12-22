@@ -1,4 +1,5 @@
-import { GREENWILD, landmarkCount, SUNSCAR } from './planetSettings';
+import { GOLDGRASS, GREENWILD, landmarkCount, SUNSCAR } from './planetSettings';
+import { SAVANNA_RULES } from './savanna';
 import { JUNGLE_RULES } from './jungle';
 import { onHotSprings } from './hotsprings';
 import { onHollow } from './hollow';
@@ -31,7 +32,14 @@ export const FERN = 6;
 export const CANE = 7;
 export const PADDLE = 8;
 export const MANGROVE = 9;
-export const SPECIES_NAMES = ['pine', 'birch', 'palm', 'ironthorn', 'snag', 'crowntree', 'tree fern', 'reed-cane', 'paddle-leaf', 'mangrove'] as const;
+/**
+ * Step 85 (Goldgrass): the wide flat-topped Parasol tree of the open grass, the rare huge Bottle tree, and slim
+ * Yellowbarks by water.
+ */
+export const PARASOL = 10;
+export const BOTTLE = 11;
+export const YELLOWBARK = 12;
+export const SPECIES_NAMES = ['pine', 'birch', 'palm', 'ironthorn', 'snag', 'crowntree', 'tree fern', 'reed-cane', 'paddle-leaf', 'mangrove', 'parasol tree', 'bottle tree', 'yellowbark'] as const;
 export const SPECIES_COUNT = SPECIES_NAMES.length;
 /** Step 81: trees per cell in the desert, out of 256 of the woods' (about a fifth: the desert is short of wood). */
 export const DESERT_TREES = 52;
@@ -145,6 +153,13 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
     return kd[pointIndex(i, j)] === GREENWILD || kd[pointIndex(i + 1, j)] === GREENWILD || kd[pointIndex(i, j + 1)] === GREENWILD || kd[pointIndex(i + 1, j + 1)] === GREENWILD;
   };
 
+  // Step 85: savanna cells (any corner Goldgrass, no desert or jungle corner): scattered trees, savanna species.
+  const savannaCell = (f: number, i: number, j: number): boolean => {
+    const kd = kinds[f];
+    if (!kd || kd.length === 0) return false;
+    return kd[pointIndex(i, j)] === GOLDGRASS || kd[pointIndex(i + 1, j)] === GOLDGRASS || kd[pointIndex(i, j + 1)] === GOLDGRASS || kd[pointIndex(i + 1, j + 1)] === GOLDGRASS;
+  };
+
   for (let f = 0; f < 6; f++) {
     const hs = terrain.heights[f];
     const near = lakeNear[f];
@@ -207,6 +222,8 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         const desert = desertCell(f, i, j);
         if (desert) p = Math.floor((p * DESERT_TREES) / 256);
         else if (jungle) p = Math.min(56000, Math.floor((Math.max(p, mangroveOnly ? 15000 : 0) * JUNGLE_RULES.densityPct) / 100));
+        const savanna = !desert && !jungle && savannaCell(f, i, j);
+        if (savanna) p = Math.floor((pForest * SAVANNA_RULES.treePct) / 100) + pOpen;
         if ((hB & 0xffff) >= p) continue;
 
         // Spacing: no trunk closer than the minimum to one already planted.
@@ -251,6 +268,10 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
           if (mangroveOnly || hCm < 240) species = mangroveOnly || roll < 700 ? MANGROVE : roll < 870 ? CANE : PADDLE;
           else if (lake) species = roll < 420 ? CANE : roll < 700 ? PADDLE : roll < 900 ? FERN : CROWN;
           else species = roll < (core ? 230 : 110) ? CROWN : roll < 600 ? FERN : roll < 830 ? PADDLE : CANE;
+        } else if (savanna) {
+          // Step 85: Yellowbarks by water; out on the grass Parasol trees, with now and then a huge Bottle tree.
+          const roll = hash3(i, j, f, seed + 1709) & 1023;
+          species = lake || hCm < 330 ? (roll < 720 ? YELLOWBARK : PARASOL) : roll < 85 ? BOTTLE : roll < 930 ? PARASOL : YELLOWBARK;
         }
 
         const t = face.length;

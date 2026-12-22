@@ -35,6 +35,17 @@ const DESERT_LAYERS = 19;
  */
 const J_ROCK = 4;
 const JUNGLE_COUNT = 5;
+/**
+ * Step 84 (Goldgrass, art/raw/t12): the savanna's five layers, after the jungle's (or the desert's, or the ground's 14):
+ * dry grass, red earth, cracked mud, granite, burnt grass (offsets from its base).
+ */
+const S_ROCK = 3;
+const SAVANNA_COUNT = 5;
+const SAVANNA_ROTATION = [1.15, 2.4, 0.7, 0, 1.9];
+const SAVANNA_NORMAL = [1.0, 0.9, 0.9, 0.7, 0.9];
+/** Muddy olive-brown of savanna shallows and waterholes (linear), and the waterholes' tint. */
+const SAVANNA_SHALLOW = vec3(0.16, 0.13, 0.06);
+const SAVANNA_TARN = vec3(0.7, 0.6, 0.4);
 /** Tea-brown of jungle shallows and lagoons (linear), and the jungle tarn's tint. */
 const JUNGLE_SHALLOW = vec3(0.13, 0.085, 0.03);
 const JUNGLE_TARN = vec3(0.62, 0.5, 0.3);
@@ -174,10 +185,13 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // Step 82: the jungle's layers follow the desert's (or the ground's 14).
   const jBase = desertOn ? DESERT_LAYERS : LAYERS;
   const jungleOn = !!kinds?.hasJungle && mats.length >= jBase + JUNGLE_COUNT;
-  const ids = Array.from({ length: Math.min(jungleOn ? jBase + JUNGLE_COUNT : desertOn ? DESERT_LAYERS : LAYERS, mats.length) }, (_, i) => i);
-  // (Rotation and normal strength by layer; the jungle's own after whatever comes before them.)
-  const rotOf = (i: number): number => (jungleOn && i >= jBase ? JUNGLE_ROTATION[i - jBase] : ROTATION[i]);
-  const nsOf = (i: number): number => (jungleOn && i >= jBase ? JUNGLE_NORMAL[i - jBase] : NORMAL_STRENGTH[i]);
+  // Step 84: the savanna's after the jungle's.
+  const sBase = jungleOn ? jBase + JUNGLE_COUNT : jBase;
+  const savannaOn = !!kinds?.hasSavanna && mats.length >= sBase + SAVANNA_COUNT;
+  const ids = Array.from({ length: Math.min(savannaOn ? sBase + SAVANNA_COUNT : jungleOn ? jBase + JUNGLE_COUNT : desertOn ? DESERT_LAYERS : LAYERS, mats.length) }, (_, i) => i);
+  // (Rotation and normal strength by layer; the jungle's and savanna's own after whatever comes before them.)
+  const rotOf = (i: number): number => (savannaOn && i >= sBase ? SAVANNA_ROTATION[i - sBase] : jungleOn && i >= jBase ? JUNGLE_ROTATION[i - jBase] : ROTATION[i]);
+  const nsOf = (i: number): number => (savannaOn && i >= sBase ? SAVANNA_NORMAL[i - sBase] : jungleOn && i >= jBase ? JUNGLE_NORMAL[i - jBase] : NORMAL_STRENGTH[i]);
   const strata = (i: number): boolean => i === MAT.cliff || (desertOn && i === LAYER_SANDSTONE) || (jungleOn && i === jBase + J_ROCK);
   const tabA = table(ids.map((i) => [1 / mats[i].tileM, Math.cos(rotOf(i)), Math.sin(rotOf(i)), nsOf(i)]), 'matA');
   const tabB = table(ids.map((i) => [mats[i].tileM * 40, mats[i].tileM * 130, mats[i].avgRoughness, strata(i) ? 1 : 0]), 'matB');
@@ -246,6 +260,13 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
     const wob = noise3(p.mul(1 / 9).add(vec3(6.1, 0.7, 3.3))).sub(0.5).add(noise3(p.mul(1 / 2.6).add(vec3(1.9, 2.8, 7.4))).sub(0.5).mul(0.4));
     jungle = smoothstep(0.3, 0.7, jRaw.add(wob.mul(jRaw.mul(float(1).sub(jRaw)).mul(3)))).toVar('jungle');
   }
+  // Step 84: Goldgrass (blue channel), wobbled the same way.
+  let savanna: N = float(0);
+  if (savannaOn && kinds) {
+    const sRaw = kinds.sample(up).savanna;
+    const wob = noise3(p.mul(1 / 9).add(vec3(3.7, 8.2, 5.4))).sub(0.5).add(noise3(p.mul(1 / 2.6).add(vec3(4.6, 0.9, 6.1))).sub(0.5).mul(0.4));
+    savanna = smoothstep(0.3, 0.7, sRaw.add(wob.mul(sRaw.mul(float(1).sub(sRaw)).mul(3)))).toVar('savanna');
+  }
   const bedW = hasRiver ? inland.river.mul(inland.area).mul(float(1).sub(smoothstep(0.15, 0.45, h.add(shoreJitter.mul(0.4))))).toVar('riverBedW') : float(0);
   const bankW = hasRiver
     ? inland.banks.mul(smoothstep(0.94, 0.82, c)).mul(float(1).sub(bedW)).toVar('wetRockW')
@@ -305,6 +326,33 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
       earth.mul(redN).mul(dry).mul(jIn),
       forest.add(meadow).add(earth).add(shore).mul(swampM).mul(jIn).mul(1.2),
       rocky.mul(jIn),
+    );
+  }
+  if (savannaOn) {
+    // Step 84: the savanna's ground in place of the green land's. Meadow and forest floor are dry grass, with drifts of
+    // bare red earth and old fire scars (burnt grass) in patches; bare earth (slopes, tracks, village floors) red earth;
+    // the shore and the waterholes' trampled hollows cracked mud; rock, cliffs, scree and the outcrops granite. Volcanic
+    // ground and river beds keep their own.
+    const sIn = savanna.mul(float(1).sub(volcAll));
+    const sOut = float(1).sub(savanna);
+    const flat = w[MAT.grass].add(w[MAT.forest]);
+    const bareN = smoothstep(0.62, 0.8, noise3(p.mul(1 / 19).add(vec3(8.3, 1.4, 6.6))).mul(0.7).add(noise3(p.mul(1 / 5).add(vec3(2.2, 7.1, 0.5))).mul(0.3)));
+    const burnN = smoothstep(0.6, 0.72, noise3(p.mul(1 / 41).add(vec3(1.3, 5.7, 9.9))).mul(0.8).add(noise3(p.mul(1 / 7).add(vec3(6.4, 3.3, 2.8))).mul(0.2))).toVar('burnN');
+    // Waterholes: in a lake's area, low ground (a metre or two above its water) is cracked trampled mud.
+    const holeM = inland.area.mul(float(1).sub(inland.river)).mul(smoothstep(2.2, 0.6, h)).toVar('holeM');
+    const earth = w[MAT.earth];
+    const rocky = w[MAT.rock].add(w[MAT.cliff]).add(w[MAT.scree]);
+    const shore = w[MAT.sand].add(w[MAT.wetsand]);
+    const notHole = float(1).sub(holeM);
+    for (const m of [MAT.grass, MAT.earth, MAT.rock, MAT.forest, MAT.cliff, MAT.scree]) w[m] = w[m].mul(sOut);
+    for (const m of [MAT.sand, MAT.wetsand]) w[m] = w[m].mul(float(1).sub(savanna.mul(0.85)));
+    while (w.length < sBase) w.push(float(0));
+    w.push(
+      flat.mul(float(1).sub(bareN)).mul(float(1).sub(burnN)).mul(notHole).mul(sIn),
+      earth.add(flat.mul(bareN).mul(float(1).sub(burnN))).mul(notHole).mul(sIn),
+      flat.add(earth).add(shore).mul(holeM).add(shore.mul(0.85)).mul(sIn).mul(1.2),
+      rocky.mul(sIn),
+      flat.mul(burnN).mul(notHole).mul(sIn),
     );
   }
 
@@ -485,7 +533,7 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // Cliff walls (step 5b): height-based shading from t3_cliff's height map, so ledges catch the light and the
   // recesses under them go dark; and a few dark wet streaks running down the wall. Lighter grey-brown overall.
   const cliffShare = select(i1.equal(int(MAT.cliff)), float(1).sub(tb), float(0)).add(select(i2.equal(int(MAT.cliff)), tb, float(0)))
-    .add(desertOn ? shareOf(LAYER_SANDSTONE).mul(0.6) : float(0)).add(jungleOn ? shareOf(jBase + J_ROCK).mul(0.6) : float(0)).mul(uCliffs).toVar('cliffShare');
+    .add(desertOn ? shareOf(LAYER_SANDSTONE).mul(0.6) : float(0)).add(jungleOn ? shareOf(jBase + J_ROCK).mul(0.6) : float(0)).add(savannaOn ? shareOf(sBase + S_ROCK).mul(0.5) : float(0)).mul(uCliffs).toVar('cliffShare');
   const hMix = mix(A.height, B.height, tb);
   col = col.mul(mix(float(1), hMix.mul(0.45).add(0.95), cliffShare));
   const side = normalize(cross(up, nGeom).add(vec3(1e-5, 0, 0)));
@@ -524,7 +572,7 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   col = col.mul(mix(vec3(1), vec3(1.14, 1.02, 0.78), dry)).mul(mix(vec3(1), vec3(0.88, 1.02, 0.9), lush));
 
   // Snow above the snow line: keeps its colour, with a gentle bump from the ground beneath.
-  const snowW = snowWeight(tslOps, h.add(grassVar.sub(0.5).mul(1.5)), c).mul(float(1).sub(desert)).mul(float(1).sub(jungle)).toVar('snow');
+  const snowW = snowWeight(tslOps, h.add(grassVar.sub(0.5).mul(1.5)), c).mul(float(1).sub(desert)).mul(float(1).sub(jungle)).mul(float(1).sub(savanna)).toVar('snow');
   col = mix(col, SNOW, snowW);
   pert = pert.mul(float(1).sub(snowW.mul(0.65)));
   rough = mix(rough, float(0.62), snowW);
@@ -558,7 +606,9 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // (Step 79: desert seas are turquoise in the shallows.)
   // (Step 82: jungle shallows and swamps are tea-brown.)
   const seaShallow0 = desertOn ? mix(vec3(...WATER_SHALLOW), DESERT_SHALLOW, desert) : vec3(...WATER_SHALLOW);
-  const seaShallow = jungleOn ? mix(seaShallow0, JUNGLE_SHALLOW, jungle) : seaShallow0;
+  const seaShallow1 = jungleOn ? mix(seaShallow0, JUNGLE_SHALLOW, jungle) : seaShallow0;
+  // (Step 84: savanna shallows a muddy olive.)
+  const seaShallow = savannaOn ? mix(seaShallow1, SAVANNA_SHALLOW, savanna.mul(0.6)) : seaShallow1;
   const tone = mix(mix(seaShallow, vec3(...WATER_DEEP), toneT), mix(vec3(...LAKE_SHALLOW), vec3(...LAKE_DEEP), toneT), lake);
   col = col.mul(trans).add(tone.mul(vec3(1).sub(trans)));
   // Fresh-water lakes: peaty, a little greener and darker than the sea over the same bed.
@@ -569,7 +619,8 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // (Step 79: in the desert, clear jade oasis water instead.)
   const tarnTint = mix(vec3(0.62, 0.66, 0.46), vec3(0.4, 0.46, 0.34), smoothstep(-0.6, -2.5, h));
   const tarnTint2 = desertOn ? mix(tarnTint, OASIS_TINT, desert) : tarnTint;
-  col = col.mul(mix(vec3(1), jungleOn ? mix(tarnTint2, JUNGLE_TARN, jungle) : tarnTint2, tarn));
+  const tarnTint3 = jungleOn ? mix(tarnTint2, JUNGLE_TARN, jungle) : tarnTint2;
+  col = col.mul(mix(vec3(1), savannaOn ? mix(tarnTint3, SAVANNA_TARN, savanna) : tarnTint3, tarn));
   // Wet ground under water has no shine of its own (the water surface does the reflecting).
   rough = mix(rough, float(1), float(1).sub(smoothstep(-0.15, 0.0, h)));
 
