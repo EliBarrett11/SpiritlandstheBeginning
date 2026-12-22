@@ -207,7 +207,7 @@ export class World {
       // Step 83: in jungle undergrowth they see less far.
       else if (this.units.undergrowth[u.point]) sight = Math.trunc((sight * JUNGLE_RULES.sightPct) / 100);
       // Step 90: so they do in the Mirefen's reeds and mist.
-      else if (this.units.mire[u.point]) sight = Math.trunc((sight * MIRE_RULES.sightPct) / 100);
+      else if (this.units.mire[u.point] === 1) sight = Math.trunc((sight * MIRE_RULES.sightPct) / 100);
       // Spell book batch 6: under another tribe's Swallowed Sun it sees half as far.
       out.push({ point: u.point, p: u.p, tribe: u.tribe, sightM: this.units.spells.darkFor(u.village) ? Math.trunc((sight * LAND.sun.sightPct) / 100) : sight });
     }

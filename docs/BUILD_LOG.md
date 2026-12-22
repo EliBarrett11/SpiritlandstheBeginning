@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 91: Mirefen landmarks (terrain types P13, 2026-12-22)
+
+Elliott (22:33): "Looks amazing push to live and on to next!" Step 90 went live (891ee34, v90, deploy passed); this is the swamp's landmarks, built with the T14 art already in (no new art asked).
+
+**Built.**
+- **Drowned Hollow moves into the fen** (`src/sim/mire.ts` `carveFenHollow`): on a planet with Mirefen the hollow is no longer carved on high ground (`carveHollow` is skipped) but sunk into the fen: a round pit 24-30 m across with sheer sides, 6.5 m deep in the fen's own black water (anyone who walks or is blasted in drowns), ringed by a low peat bank. Classic and other planets keep it as before. The water has no duckweed where it is deeper than about 2 m (`sea.ts`), so the pit lies black and clear in the green, and the first bog-oak stumps stand on its bank.
+- **Lily Lagoon** (`placeMireLandmarks`, big landmarks only): a round pool ~30 m across, a hand deep, ringed by a mud bank and covered in giant lily pads. Its twist: the pads bear a person, so on the lagoon nobody wades, walks at full speed (no mud or wading slowdown) and nothing hides (no reeds, normal sight): `units.mire` is 2 there. No trees or plants on it.
+- **Bog-oak stumps** (`src/sim/boulders.ts` `KIND_BOGOAK`): ancient black oak trunks snapped off ragged and hollow, 1.1-1.7 m thick and 0.9-2.6 m tall, roots clawing into the mud, moss on top; they block the way like boulders. 16 at Normal (8 Few, 24 Many).
+- **Bubbling mud** (look only): 8 glossy black mud pots on the mud flats where fat bubbles swell, burst and ring outwards.
+- **Ghost lights** (look only): pale green-blue glows drifting low over the pools and always over the Drowned Hollow, breathing and going out now and then, only where it is night.
+- Look in `src/render/mireLandmarks.ts` (new texture `public/textures/landmarks/bogoak.jpg`, from the T14 dead bark, blackened). Budget line "Mire landmarks" 0.1 ms. Shot hook `__game.mireInfo()` gains `lagoonAt`, `hollowAt`, `potAt`, `lightAt`, `stumpAt`.
+
+**Tests.** New `test/mire91.test.ts` (5): Classic unchanged (its hollow still has its lake, no stumps); on Mire Lands seeds 1-2 the hollow is in the fen and deep enough to drown; the lagoon is carved with 40+ pad points and no trees on it; stumps stand on Mirefen, with mud pots and light spots; the same seed gives the same planet. Full suite: 698 of 702 passed; the misses are the cloud CPU speed timings (tick10a, tick10b, tick12a, known) and vision14c, which passed when re-run alone.
+
+**Perf.** Not measured (no GPU here). Added on swamp planets only: one merged stump mesh, one instanced pad mesh (up to 160) and flowers, 8 mud discs, 112 bubbles and rings, 27 glow quads; their per-frame update is a few hundred matrix writes. Classic planets draw exactly as before.
+
+**Shots** (cloud software renderer, 1280 x 720): `/mnt/project-files/shots/mirefen-p13/`: Lily Lagoon close and from the bank, the Drowned Hollow (the clear deep water in front, stumps on its bank), bog-oak stumps with drowned trees, a mud pot (crop; taken before the pot was draped over sloping ground, so its far side is cut off there), ghost lights at night.
+
+**Notes for Elliott.** The lagoon's pads are walked on (people stay ankle-deep in the water under them). Next: Ashlands (T15 art prompts first).
+
+| Time (min) | Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|---|
+| Step 91 | 15 | 50 | 15 | 45 | 15 | 140 |
+
+Wasted time: about 15 min. The first site rule for the lagoon and hollow asked for too large a patch of flat fen, and found none.
+
+---
+
 ## Step 90: Mirefen swamp land and life (terrain types P12, 2026-12-22)
 
 Elliott (19:02) sent all 17 T14 Mirefen images ("Is this everything you need?"). First step of wave 2: the swamp's land, water, plants, trees, rules and animals, as one step. Its landmarks are next (P13).

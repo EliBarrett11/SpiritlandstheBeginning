@@ -86,6 +86,8 @@ import { HotSpringsView } from './render/hotSprings';
 import { DesertLandmarksView } from './render/desertLandmarks';
 import { JungleLandmarksView } from './render/jungleLandmarks';
 import { PlainsLandmarksView } from './render/plainsLandmarks';
+import { MireLandmarksView } from './render/mireLandmarks';
+import { KIND_BOGOAK } from './sim/boulders';
 import { WildlifeView } from './render/wildlife';
 import type { Species } from './render/wildlifeBrain';
 import { InlandWaterMap, setInlandWater } from './render/lakeGround';
@@ -173,6 +175,9 @@ async function boot(): Promise<void> {
   // Step 87: nothing grows on a salt pan.
   {
     const pans = (world.terrain.desert?.saltPans ?? []).map((p) => { const v = [0, 0, 0]; cubeToDir(p.face, p.ci, p.cj, v); return { v, c: Math.cos(((p.rCells + 0.6) * Math.PI) / 2 / GRID_N) }; });
+    // (Step 91: the Lily Lagoon and the Drowned Hollow in the fen: open water, no reeds.)
+    const lg = world.terrain.mire?.lagoon, ho = world.terrain.mire ? world.terrain.hollow : null;
+    for (const p of [lg, ho]) if (p) { const v = [0, 0, 0]; cubeToDir(p.face, p.ci, p.cj, v); pans.push({ v, c: Math.cos(((p.rCells + 0.3) * Math.PI) / 2 / GRID_N) }); }
     if (pans.length) setBareAt((d) => pans.some((p) => d[0] * p.v[0] + d[1] * p.v[1] + d[2] * p.v[2] > p.c));
   }
   if (kindMap) setJungleAt((f, s, t) => kindMap.jungleAt(f, s, t));
@@ -256,6 +261,10 @@ async function boot(): Promise<void> {
   const plainsMarks = new PlainsLandmarksView(world.boulders, world.terrain.tundra, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(plainsMarks.group);
   budget.register('Plains landmarks', 0.02);
+  // Step 91: the swamp's landmarks (bog-oak stumps, the Lily Lagoon's pads, bubbling mud, ghost lights at night).
+  const mireMarks = new MireLandmarksView(world.boulders, world.terrain.mire, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(mireMarks.group);
+  budget.register('Mire landmarks', 0.1);
   // Terrain types P2 (step 78): wildlife near the camera (look only; ?wildlife=0 leaves the land empty).
   const wildView = new WildlifeView(world.terrain, world.trees, standGround);
   const wildOn = params.get('wildlife') !== '0';
@@ -2238,7 +2247,16 @@ async function boot(): Promise<void> {
         if (key && trees[key].length < 8) trees[key].push(dir(tl.face[t], tl.i[t], tl.j[t]));
       }
       const tarns = world.terrain.lakes.list.filter((l) => l.level > 0 && world.terrain.map.kind[l.face][l.cj * S1 + l.ci] === MIREFEN).map((l) => ({ dir: dir(l.face, l.ci, l.cj), level: l.level }));
-      return { ...world.terrain.mire, tarns, pools: pools.filter((_p, i) => i % 9 === 4).slice(0, 12), mud: mud.filter((_m, i) => i % 9 === 4).slice(0, 12), trees };
+      const M = world.terrain.mire, H = world.terrain.hollow;
+      const marks = {
+        lagoonAt: M.lagoon ? [{ dir: dir(M.lagoon.face, M.lagoon.ci, M.lagoon.cj) }] : [],
+        hollowAt: H ? [{ dir: dir(H.face, H.ci, H.cj) }] : [],
+        potAt: M.pots.map((p) => ({ dir: dir(p.face, p.i, p.j) })),
+        lightAt: M.lights.map((p) => ({ dir: dir(p.face, p.i, p.j) })),
+        stumpAt: [] as { dir: number[] }[],
+      };
+      for (let k = 0; k < world.boulders.count; k++) if (world.boulders.kind[k] === KIND_BOGOAK) marks.stumpAt.push({ dir: dir(world.boulders.face[k], world.boulders.i[k], world.boulders.j[k]) });
+      return { ...world.terrain.mire, ...marks, tarns, pools: pools.filter((_p, i) => i % 9 === 4).slice(0, 12), mud: mud.filter((_m, i) => i % 9 === 4).slice(0, 12), trees };
     },
     groundSpots: () => findGroundSpots(heightField, villageDirs),
     /** Speed check: fly forward continuously (null stops), and zoom smoothly to an altitude. */
@@ -2661,6 +2679,7 @@ async function boot(): Promise<void> {
     budget.measure('Hot springs', () => hotView.update(world.tick, alpha, now / 1000, cam.camera));
     budget.measure('Desert landmarks', () => desertMarks.update(now / 1000, cam.camera));
     budget.measure('Jungle landmarks', () => jungleMarks.update(now / 1000, cam.camera));
+    budget.measure('Mire landmarks', () => mireMarks.update(now / 1000, cam.camera, sunV));
     budget.measure('Wildlife', () => {
       // People the player can't see now don't scare anything (no hints through the fog).
       wildView.setPeople(world.units.list.length, (out) => {

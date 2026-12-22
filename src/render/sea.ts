@@ -205,7 +205,8 @@ export class Sea {
       const raft = mx_noise_float(p.mul(0.21).add(wd)).mul(0.55).add(mx_noise_float(p.mul(0.8).add(wd.mul(1.5))).mul(0.45)).mul(0.5).add(0.5);
       const cover = smoothstep(0.56, 0.66, raft.add(float(1).sub(smoothstep(0.05, 0.3, depth)).mul(0.22)));
       const speck = smoothstep(0.1, 0.35, mx_noise_float(p.mul(9).add(wd)).mul(0.5).add(0.5).add(cover.mul(0.5)).sub(0.25));
-      weed = fen.mul(cover.mul(speck.mul(0.45).add(0.55))).mul(smoothstep(-0.02, 0.03, depth)).toVar('seaWeed');
+      // (Step 91: none on deep water, so the Drowned Hollow lies black and clear in the green.)
+      weed = fen.mul(cover.mul(speck.mul(0.45).add(0.55))).mul(smoothstep(-0.02, 0.03, depth)).mul(smoothstep(2.2, 1.2, depth)).toVar('seaWeed');
     }
     const notF = float(1).sub(fres);
     // Diffuse: the water body (lit like the ground) and foam (bright white surf, softer beach foam).

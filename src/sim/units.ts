@@ -1150,7 +1150,7 @@ export class Units {
     this.mark = savannaMarks(this.graph.count, this.graph.face, this.graph.idx, terrain.savanna);
     this.openGrass = savannaPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.snow = snowPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
-    this.mire = mirePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
+    this.mire = mirePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages, terrain.mire);
     this.fixed = new ObstacleMap(this.graph);
     this.huts = new ObstacleMap(this.graph);
     this.trunks = new ObstacleMap(this.graph);
@@ -7696,7 +7696,8 @@ export class Units {
         }
       }
       // Step 7c: wading (ground below sea level) is slower.
-      u.wading = !(u.floatT > this.tickNo) && (this.below(u.p, u.point, 0) || this.spells.flooded(u.point));
+      // (Step 91: not on the Lily Lagoon's giant pads, which bear a person: walked at full speed.)
+      u.wading = !(u.floatT > this.tickNo) && this.mire[u.point] !== 2 && (this.below(u.p, u.point, 0) || this.spells.flooded(u.point));
       if (u.wading) want = Math.trunc((want * RU.wadePct) / 100);
       // Step 81: dune sand is slower going.
       // (Step 87: not on a salt pan's hard crust.)
@@ -7708,7 +7709,7 @@ export class Units {
       // Step 86: Frostmoor snow is slower going.
       else if (this.snow[u.point]) want = Math.trunc((want * TUNDRA_RULES.walkPct) / 100);
       // Step 90: so is the Mirefen's mud (its pools are waded, above).
-      else if (this.mire[u.point]) want = Math.trunc((want * MIRE_RULES.walkPct) / 100);
+      else if (this.mire[u.point] === 1) want = Math.trunc((want * MIRE_RULES.walkPct) / 100);
       // Speed changes smoothly.
       if (u.speed < want) u.speed = Math.min(want, u.speed + RU.accel);
       else u.speed = Math.max(want, u.speed - Math.trunc((RU.accel * 3) / 2));

@@ -237,8 +237,8 @@ export class CellCache {
       w[MAT.grass] *= 1 - 0.7 * Math.min(1, fen * 1.6);
       w[MAT.forest] *= 1 - Math.min(1, fen * 1.6);
     }
-    // Step 87: a salt pan grows nothing at all.
-    if (dry > 0 && bareAt(d)) {
+    // Step 87: a salt pan grows nothing at all (step 91: nor the Lily Lagoon's water or the Drowned Hollow's).
+    if ((dry > 0 || fen > 0) && bareAt(d)) {
       for (let m = 0; m < w.length; m++) w[m] = 0;
       return { face, i, j, w, h, c, forest, village, grassVar: 0, lake: 0, snow: 0, dry: 0, wild: 0, gold: 0, cold: 0, fen: 0, dir: d };
     }

@@ -15,7 +15,7 @@ import { carveDesertLandmarks, carveOases, shapeDesert, type DesertShapes } from
 import { placeJungleLandmarks, raiseTowers, shapeJungle, type JungleShapes } from './jungle';
 import { carveGreatWaterhole, carveWaterholes, raiseOutcrops, raiseTableRock, shapeSavanna, type SavannaShapes } from './savanna';
 import { carveTundraLandmarks, FrozenWater, shapeTundra, type TundraShapes } from './tundra';
-import { shapeMire, type MireShapes } from './mire';
+import { carveFenHollow, placeMireLandmarks, shapeMire, type MireShapes } from './mire';
 
 /**
  * The planet's height grid: 6 cube faces x (N+1)^2 corner points, int32 centimetres above sea level.
@@ -555,8 +555,10 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   fillTinyLakes(heights, lakes);
   // Step 73: the Drowned Hollow last (own stream too), clear of every landmark, lake and river so far; its water is a
   // fixed lake like the gorge's stream, added to the lake set.
-  const sunk = big ? carveHollow(heights, seed | 0, villages.map((v) => v.p), [...marks, ...keepOut], lakes) : null;
-  if (sunk) {
+  // (Step 91: on a planet with swamp it moves into the fen: a deep pit in the fen's own water, no lake.)
+  const fenHollow = mire ? carveFenHollow(heights, seed | 0, map, villages.map((v) => v.p), lakes, [...marks, ...keepOut], planet) : null;
+  const sunk = big && !mire ? carveHollow(heights, seed | 0, villages.map((v) => v.p), [...marks, ...keepOut], lakes) : fenHollow ? { hollow: fenHollow, lake: null } : null;
+  if (sunk?.lake) {
     lakes.list.push(sunk.lake);
     lakes.paint(heights, lakes.list.length - 1);
   }
@@ -600,6 +602,8 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
     // Step 87: then the jungle's landmarks (Green Spires, Strangler Fig, mossy trunks, root arches, flowers).
     placeJungleLandmarks(heights, seed | 0, map, villages.map((v) => v.p), jungle, lakes, avoid, planet);
   }
+  // Step 91: the swamp's Lily Lagoon, mud pots and ghost-light spots (own stream), clear of everything so far.
+  if (mire) placeMireLandmarks(heights, seed | 0, map, villages.map((v) => v.p), mire, lakes, avoidAll, sunk?.hollow ?? null, planet);
   // Step 84: the savanna's granite outcrops, last too (own stream).
   if (savanna) raiseOutcrops(heights, seed | 0, map, villages.map((v) => v.p), savanna, lakes, avoidAll);
   // Step 88: then Table Rock (own stream).

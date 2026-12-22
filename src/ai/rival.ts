@@ -1156,7 +1156,7 @@ export class Rival {
       const f = g.face[p], k = g.idx[p];
       if (T.ice && T.lakes.level[f][k] > 0 && H[f][k] < T.lakes.level[f][k] && T.ice.frozen(f, k)) return C.frozen;
       if (U.dry[p] && U.dry[p] !== 4) return C.slow;
-      if (U.undergrowth[p] || U.snow[p] || U.mire[p]) return C.slow;
+      if (U.undergrowth[p] || U.snow[p] || U.mire[p] === 1) return C.slow;
       if (U.openGrass[p]) return C.fast;
       return C.base;
     };

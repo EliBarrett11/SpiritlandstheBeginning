@@ -1,4 +1,6 @@
-import { FROSTMOOR, GOLDGRASS, landmarkCount, SUNSCAR } from './planetSettings';
+import { FROSTMOOR, GOLDGRASS, landmarkCount, MIREFEN, SUNSCAR } from './planetSettings';
+import { MIRE_MARKS, mireMarkClear } from './mire';
+import { onHollow } from './hollow';
 import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type Vec3i } from './cube';
 import { hash3 } from './noise';
@@ -65,7 +67,7 @@ export interface BoulderList {
   readonly liftCm: Uint16Array;
 }
 
-export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch', 'old giant', 'needle', 'mossy trunk', 'root arch', 'strangler fig', 'termite tower', 'ice', 'ice spike'] as const;
+export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch', 'old giant', 'needle', 'mossy trunk', 'root arch', 'strangler fig', 'termite tower', 'ice', 'ice spike', 'bog oak'] as const;
 export const KIND_TOR = 5;
 export const KIND_ERRATIC = 6;
 export const KIND_HOODOO = 7;
@@ -85,6 +87,8 @@ export const KIND_FIG = 13;
 export const KIND_TERMITE = 14;
 export const KIND_ICE = 15;
 export const KIND_SPIKE = 16;
+/** Step 91: a bog-oak stump (Mirefen): an ancient black oak trunk, snapped off and half sunk in the peat. */
+export const KIND_BOGOAK = 17;
 
 /**
  * Step 64, natural landmarks (Elliott approved the plan 2026-12-19): rock tors and erratics, made from boulders.
@@ -693,6 +697,45 @@ function addLandmarkRocks(
           }
         }
       }
+    }
+  }
+
+  // Step 91: the swamp's bog-oak stumps, after everything else (on the fen's mud and in its shallows; off the Lily
+  // Lagoon and the Drowned Hollow).
+  if (terrain.mire) {
+    const M = MIRE_MARKS;
+    const mc: (typeof cand)[number][] = [];
+    const vC = units(PLAINS_MARKS.villageM);
+    for (let f = 0; f < 6; f++) {
+      const hs = terrain.heights[f];
+      for (let j = 3; j < N - 3; j++)
+        for (let i = 3; i < N - 3; i++) {
+          const k = pointIndex(i, j), h = hs[k];
+          if (h < -45 || h > 60 || terrain.terrainAt(f, k) !== MIREFEN) continue;
+          if (onHollow(terrain.hollow, f, k) || mireMarkClear(terrain.mire, f, i, j)) continue;
+          const sp = spherifyInt(cubePos(f, i, j));
+          if (villages.some((v) => (v[0] - sp[0]) ** 2 + (v[1] - sp[1]) ** 2 + (v[2] - sp[2]) ** 2 < vC * vC)) continue;
+          mc.push({ f, i, j, s: sp, h, score: hash3(i, j, f, seed ^ 0xb06a) });
+        }
+    }
+    mc.sort((a, b) => a.score - b.score || a.f - b.f || a.j - b.j || a.i - b.i);
+    // (The Drowned Hollow's bank first: a few stumps standing round it mark it out.)
+    const ho = terrain.hollow;
+    if (ho) {
+      const near = (c: (typeof mc)[number]): number => (c.f === ho.face ? (c.i - ho.ci) ** 2 + (c.j - ho.cj) ** 2 : 1e9);
+      const bank = (ho.rCells + 3) ** 2, out2 = (ho.rCells + 6) ** 2;
+      mc.sort((a, b) => Number(!(near(a) > bank && near(a) <= out2)) - Number(!(near(b) > bank && near(b) <= out2)));
+    }
+    const sp2 = units(M.spacingM);
+    const mine: Vec3i[] = [];
+    const want = landmarkCount(terrain.planet, M.stumps);
+    for (const c of mc) {
+      if (mine.length >= want) break;
+      if (mine.some((p) => (p[0] - c.s[0]) ** 2 + (p[1] - c.s[1]) ** 2 + (p[2] - c.s[2]) ** 2 < sp2 * sp2)) continue;
+      if (placed.some((p) => (p[0] - c.s[0]) ** 2 + (p[1] - c.s[1]) ** 2 + (p[2] - c.s[2]) ** 2 < units(4) ** 2) || trunkNear(c.s, units(3))) continue;
+      mine.push(c.s);
+      const hh = c.score;
+      push(c, 128, 128, size(M.stumpCm, hh >>> 3), KIND_BOGOAK, size(M.stumpTallCm, hh >>> 9), 180, (hh >>> 16) & 255);
     }
   }
 }
