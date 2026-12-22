@@ -495,3 +495,14 @@ export function carveDesertLandmarks(heights: Int32Array[], seed: number, map: T
     taken.push({ face: f, ci: i, cj: j, r: r + 3 });
   }
 }
+
+/** Step 89: whether grid point (or cell corner) (i, j) on face f lies on the Singing Dune (within its slopes of the crest). */
+export function duneAt(shapes: DesertShapes | null, f: number, i: number, j: number): boolean {
+  const d = shapes?.singing;
+  if (!d || d.face !== f) return false;
+  const S = GRID_N + 1;
+  const r = Math.max(SINGING_DUNE.windCells, SINGING_DUNE.leeCells) + 2;
+  if ((i - d.ci) ** 2 + (j - d.cj) ** 2 > (SINGING_DUNE.halfCells + SINGING_DUNE.hornCells + r + 2) ** 2) return false;
+  for (const k of d.crest) if ((k % S - i) ** 2 + (Math.floor(k / S) - j) ** 2 <= r * r) return true;
+  return false;
+}

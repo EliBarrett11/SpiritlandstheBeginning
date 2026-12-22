@@ -95,6 +95,12 @@ const ROUTE_CLIMB_CM = 210;
  * only if there is none does it wade as deep as the paths do.
  */
 const ROUTE_DEEP_CM = [-30, -65, -90];
+/**
+ * Terrain types P11: what each step of a land route costs on a planet with the new terrains: ordinary ground, ground
+ * that slows walkers (85 % speed: 100/85 of the cost), open savanna grass (110 %), and a frozen lake (kept off unless
+ * the way round is more than about four times as long).
+ */
+export const ROUTE_COST = { base: 100, slow: 118, fast: 91, frozen: 450 };
 /** Water a wave can really walk through: a strait deeper than this (but within the paths' -90 cm) stops a crowd. */
 const WALK_DEEP_CM = -65;
 /** A flight lands this far from the foe's village centre (cm), on the side nearest home. */
@@ -107,6 +113,8 @@ const HEAD_REACH_CM = 25000;
 const MEMORY_TICKS = 3000;
 /** The spells charged are looked at again this often (ticks, 30 s). */
 const CHARGE_EVERY = 300;
+/** Terrain types P11: when it sends Kin to a far grove for wood (fetchWood). */
+export const WOOD_RULES = { everyTicks: 600, pileLow: 3, nearCm: 4000, reachCm: 16000, groveCm: 1500, choppers: 4 };
 /** Her escort: she keeps this far behind her warriors' middle (cm), and is in danger with enemy warriors this near. */
 const BEHIND_CM = 900;
 const DANGER_CM = 1400;
@@ -150,6 +158,8 @@ export interface RivalLog {
   charged: number[];
   /** Balloons sent over the water with warriors aboard. */
   flights: number;
+  /** Terrain types P11: Kin sent to a far grove for wood. */
+  woodTrips?: number;
 }
 
 /** A cast it could make now and how much good it would do. */
@@ -245,6 +255,7 @@ export class Rival {
     const busy = this.guardCaller(mine);
     if (!busy) this.cast(mine);
     if (!busy) this.fetchWild(mine);
+    this.fetchWood(mine);
   }
 
   /**
@@ -1075,6 +1086,8 @@ export class Rival {
   }
 
   private routeThrough(fromPos: V | undefined, deepCm: number): [number, number, number][] {
+    const T = this.world.terrain;
+    if (T.desert || T.jungle || T.savanna || T.tundra) return this.routeByCost(fromPos, deepCm);
     const U = this.world.units;
     const g = U.graph;
     const H = this.world.terrain.heights;
@@ -1105,6 +1118,99 @@ export class Rival {
       }
     }
     this.routePoints = tail;
+    if (!found) return [];
+    const out: [number, number, number][] = [];
+    let n = 0;
+    for (let p = parent[to]; p !== from; p = parent[p]) if (++n % ROUTE_STEP === 0) out.push(this.posOf(p));
+    out.push(this.posOf(from));
+    return out;
+  }
+
+  /**
+   * Terrain types P11 (step 89): on a planet with the new terrains the land route weighs the ground: slow ground (dune
+   * sand, undergrowth, snow) costs more, open savanna grass less, and frozen lakes far more (a land spell cracks them
+   * under an army: it goes round when it can). A cheapest-path search (integer costs, ties by point) over the same
+   * points the breadth-first search walks; classic planets keep that search exactly.
+   */
+  private routeByCost(fromPos: V | undefined, deepCm: number): [number, number, number][] {
+    const U = this.world.units;
+    const T = this.world.terrain;
+    const g = U.graph;
+    const H = T.heights;
+    const h = (p: number): number => H[g.face[p]][g.idx[p]];
+    const start = fromPos ?? U.villagePos(this.village);
+    const from = g.nearest(U.villagePos(this.foe), g.locate(U.villagePos(this.foe)));
+    const to = g.nearest(start, g.locate(start));
+    const C = ROUTE_COST;
+    const cost = (p: number): number => {
+      const f = g.face[p], k = g.idx[p];
+      if (T.ice && T.lakes.level[f][k] > 0 && H[f][k] < T.lakes.level[f][k] && T.ice.frozen(f, k)) return C.frozen;
+      if (U.dry[p] && U.dry[p] !== 4) return C.slow;
+      if (U.undergrowth[p] || U.snow[p]) return C.slow;
+      if (U.openGrass[p]) return C.fast;
+      return C.base;
+    };
+    const dist = new Int32Array(g.count).fill(0x7fffffff);
+    const parent = new Int32Array(g.count).fill(-1);
+    // A binary heap of (cost, point), ordered by cost then point.
+    const hc: number[] = [], hp: number[] = [];
+    const push = (c: number, p: number): void => {
+      let i = hc.length;
+      hc.push(c);
+      hp.push(p);
+      while (i > 0) {
+        const up = (i - 1) >> 1;
+        if (hc[up] < c || (hc[up] === c && hp[up] < p)) break;
+        hc[i] = hc[up];
+        hp[i] = hp[up];
+        i = up;
+      }
+      hc[i] = c;
+      hp[i] = p;
+    };
+    const pop = (): void => {
+      const lc = hc.pop()!, lp = hp.pop()!;
+      if (!hc.length) return;
+      let i = 0;
+      for (;;) {
+        let m = 2 * i + 1;
+        if (m >= hc.length) break;
+        if (m + 1 < hc.length && (hc[m + 1] < hc[m] || (hc[m + 1] === hc[m] && hp[m + 1] < hp[m]))) m++;
+        if (lc < hc[m] || (lc === hc[m] && lp < hp[m])) break;
+        hc[i] = hc[m];
+        hp[i] = hp[m];
+        i = m;
+      }
+      hc[i] = lc;
+      hp[i] = lp;
+    };
+    dist[from] = 0;
+    parent[from] = from;
+    push(0, from);
+    let found = false, seen = 0;
+    while (hc.length) {
+      const c = hc[0], p = hp[0];
+      pop();
+      if (c > dist[p]) continue;
+      seen++;
+      if (p === to) {
+        found = true;
+        break;
+      }
+      const hgt = h(p);
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+        const n = g.nList[k];
+        const hn = h(n);
+        if ((hn < deepCm && !(T.ice && T.wet(g.face[n], g.idx[n]) >= 0)) || Math.abs(hn - hgt) > ROUTE_CLIMB_CM) continue;
+        const nc = c + cost(n);
+        if (nc < dist[n] || (nc === dist[n] && p < parent[n])) {
+          dist[n] = nc;
+          parent[n] = p;
+          push(nc, n);
+        }
+      }
+    }
+    this.routePoints = seen;
     if (!found) return [];
     const out: [number, number, number][] = [];
     let n = 0;
@@ -1207,6 +1313,58 @@ export class Rival {
    * Step 80: with Call of Kin charged and no wave out, its Spiritcaller walks out to wild men it has seen near home
    * (cast() then calls them once she sees them).
    */
+  /**
+   * Terrain types P11 (step 89): on a planet with the new terrains, wood can run short near home (the desert and the
+   * savanna grow few trees). When its woodpile is nearly empty, a site still wants wood and no tree stands near home, it
+   * sends a few idle Kin to chop in the richest grove within reach (the most trees with wood left near one spot), and
+   * they stock the woodpile from there. Every WOOD_RULES.everyTicks at most.
+   */
+  private fetchWood(m: { kin: Unit[] }): void {
+    const w = this.world;
+    const T = w.terrain;
+    if (!(T.desert || T.jungle || T.savanna || T.tundra)) return;
+    if (w.tick - this.woodAt < WOOD_RULES.everyTicks) return;
+    const U = w.units;
+    if (U.pileFree(this.village) >= WOOD_RULES.pileLow) return;
+    if (!this.ownBuildings().some((b) => b.progress < PROGRESS_FULL && b.type !== WOODPILE && b.type !== CIRCLE && U.needOf(b) > 0)) return;
+    const W = U.woods;
+    const home = U.villagePos(this.village);
+    const g = U.graph;
+    const hp = g.nearest(home, g.locate(home));
+    let near = false;
+    W.forNear(hp, home, unitsCm(WOOD_RULES.nearCm), (t) => {
+      if (W.hasWork(t)) near = true;
+    });
+    if (near) return;
+    this.woodAt = w.tick;
+    // Every tree with wood within reach, then the one with the most such trees round it (ties: nearer home, then id).
+    const trees: number[] = [];
+    W.forNear(hp, home, unitsCm(WOOD_RULES.reachCm), (t) => {
+      if (W.hasWork(t) && W.room(t)) trees.push(t);
+    });
+    if (!trees.length) return;
+    trees.sort((a, b) => a - b);
+    const gr = r2(WOOD_RULES.groveCm);
+    let best = -1, bn = -1, bd = 0;
+    for (const t of trees) {
+      const c = W.pos(t);
+      let n = 0;
+      for (const o of trees) if (d2(W.pos(o), c) <= gr) n++;
+      const d = d2(c, home);
+      if (n > bn || (n === bn && d < bd)) {
+        best = t;
+        bn = n;
+        bd = d;
+      }
+    }
+    const idle = m.kin.filter((u) => (u.order === ORDER_WANDER || u.order === ORDER_NONE) && !u.log).sort((a, b) => a.id - b.id);
+    const ids = idle.slice(0, Math.max(0, Math.min(WOOD_RULES.choppers, idle.length - KEEP_KIN))).map((u) => u.id);
+    if (!ids.length) return;
+    w.issue({ kind: 'chop', ids, tree: best });
+    this.log.woodTrips = (this.log.woodTrips ?? 0) + 1;
+  }
+  private woodAt = -1e9;
+
   private fetchWild(m: { caller: Unit | null }): void {
     const w = this.world, c = m.caller;
     for (const u of this.wanderersSeen(null, 0)) this.wildMem.set(u.id, { p: [u.p[0], u.p[1], u.p[2]], at: w.tick });

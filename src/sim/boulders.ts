@@ -8,6 +8,7 @@ import type { Terrain } from './terrain';
 import { OLD_GIANT, type TreeList } from './trees';
 import { JUNGLE_MARKS } from './jungle';
 import { savannaMarkClear } from './savanna';
+import { duneAt } from './desert';
 import { tundraMarkClear } from './tundra';
 
 /**
@@ -213,6 +214,8 @@ export function placeBoulders(terrain: Terrain, trees: TreeList, seed: number): 
         const h00 = hs[pointIndex(i, j)], h10 = hs[pointIndex(i + 1, j)], h01 = hs[pointIndex(i, j + 1)], h11 = hs[pointIndex(i + 1, j + 1)];
         if (Math.min(h00, h10, h01, h11) < BOULDER_RULES.minHeightCm) continue;
         if (kindMap[pointIndex(i, j)] !== LAND || kindMap[pointIndex(i + 1, j)] !== LAND || kindMap[pointIndex(i, j + 1)] !== LAND || kindMap[pointIndex(i + 1, j + 1)] !== LAND) continue;
+        // Step 89: none on the Singing Dune (sand all over).
+        if (duneAt(terrain.desert, f, i, j)) continue;
         const cu = cellU[f];
         const gx = toU(Math.floor((h10 - h00 + h11 - h01) / 2));
         const gy = toU(Math.floor((h01 - h00 + h11 - h10) / 2));

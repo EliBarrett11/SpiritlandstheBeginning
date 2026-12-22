@@ -3,7 +3,7 @@ import { attribute, float, fract, length, mix, sin, smoothstep, texture, uv, vec
 import { R, valueNoise } from './terrainMath';
 import { cubePos, spherifyInt } from '../sim/cube';
 import { GRID_N } from '../sim/planetConstants';
-import type { DesertShapes } from '../sim/desert';
+import { SINGING_DUNE, type DesertShapes } from '../sim/desert';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
 type N = any;
@@ -46,6 +46,7 @@ export class DesertLandmarksView {
     this.up.copy(centre);
     this.down.copy(dirOf(d.face, d.ci + d.di, d.cj + d.dj)).sub(centre).normalize();
     this.side.crossVectors(this.up, this.down).normalize();
+    this.duneSkin(d, dirOf, ground);
     const S = GRID_N + 1;
     for (const k of d.crest) {
       const p = dirOf(d.face, k % S, Math.floor(k / S));
@@ -67,6 +68,74 @@ export class DesertLandmarksView {
     mesh.name = 'dune-sand';
     this.wisps = mesh;
     this.fade = fade;
+    this.group.add(mesh);
+  }
+
+  /**
+   * Step 89: a skin of dune sand over the Singing Dune where it is steep (the ground look turns any slope that steep to
+   * rock), fading out on the gentle slopes into the ground's own sand and ragged at its edge.
+   */
+  private duneSkin(d: NonNullable<DesertShapes['singing']>, dirOf: (f: number, i: number, j: number) => THREE.Vector3, ground: (x: number, y: number, z: number) => number): void {
+    const S = GRID_N + 1;
+    const crest = d.crest.map((k) => [k % S, Math.floor(k / S)]);
+    const reach = Math.max(SINGING_DUNE.windCells, SINGING_DUNE.leeCells) + 2.5;
+    const o = dirOf(d.face, d.ci, d.cj);
+    const ei = dirOf(d.face, d.ci + 1, d.cj).sub(o), ej = dirOf(d.face, d.ci, d.cj + 1).sub(o);
+    const span = SINGING_DUNE.halfCells + SINGING_DUNE.hornCells + reach + 1;
+    const STEP = 0.34;
+    const n = Math.round((2 * span) / STEP);
+    const pos: number[] = [], uvs: number[] = [], edge: number[] = [], idx: number[] = [];
+    const q = new THREE.Vector3();
+    for (let b = 0; b <= n; b++)
+      for (let a = 0; a <= n; a++) {
+        const x = -span + a * STEP, y = -span + b * STEP;
+        let dm = Infinity;
+        for (const [ci, cj] of crest) dm = Math.min(dm, (ci - d.ci - x) ** 2 + (cj - d.cj - y) ** 2);
+        dm = Math.sqrt(dm);
+        q.copy(o).addScaledVector(ei, x).addScaledVector(ej, y).normalize();
+        const g = ground(q.x, q.y, q.z);
+        const m = q.clone();
+        q.multiplyScalar(R + g + 0.06);
+        pos.push(q.x, q.y, q.z);
+        uvs.push((x * CELL_M) / 5, (y * CELL_M) / 5);
+        const rag = 0.6 * valueNoise(m.x * 40, m.y * 40 + m.z * 40, 1.3);
+        edge.push(Math.max(0, Math.min(1, (dm - reach + 2 + rag) / 2)));
+      }
+    for (let b = 0; b < n; b++)
+      for (let a = 0; a < n; a++) {
+        const i0 = b * (n + 1) + a;
+        idx.push(i0, i0 + n + 1, i0 + 1, i0 + 1, i0 + n + 1, i0 + n + 2);
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    // How steep each vertex is (cos of its slope): the skin shows where the ground would draw rock.
+    const pa = g.getAttribute('position'), na = g.getAttribute('normal');
+    const steep = new Float32Array(pa.count);
+    const v = new THREE.Vector3(), nn = new THREE.Vector3();
+    for (let i = 0; i < pa.count; i++) {
+      v.set(pa.getX(i), pa.getY(i), pa.getZ(i)).normalize();
+      nn.set(na.getX(i), na.getY(i), na.getZ(i));
+      steep[i] = nn.dot(v);
+    }
+    g.setAttribute('cosUp', new THREE.BufferAttribute(steep, 1));
+    g.setAttribute('edge', new THREE.Float32BufferAttribute(edge, 1));
+    g.computeBoundingSphere();
+    const map = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/dunesand.jpg`);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 4;
+    const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    m.colorNode = texture(map, uv()).rgb;
+    const show: N = float(1).sub(smoothstep(0.88, 0.95, attribute('cosUp', 'float')));
+    m.opacityNode = show.mul(float(1).sub(smoothstep(0.0, 1.0, attribute('edge', 'float'))));
+    m.name = 'dune-skin';
+    const mesh = new THREE.Mesh(g, m);
+    mesh.receiveShadow = true;
+    mesh.renderOrder = 1;
+    mesh.name = 'dune-skin';
     this.group.add(mesh);
   }
 
