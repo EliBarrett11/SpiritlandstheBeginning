@@ -1,4 +1,4 @@
-import { terrainKinds } from './terrainKinds';
+import { fenMist, fenMistU, terrainKinds } from './terrainKinds';
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 
@@ -101,7 +101,10 @@ export class Sea {
     const wv = swell(base, dir, vdist, 4, 10);
     // Enclosed lakes have no swell.
     const lakeV = cubeTexture(this.heightCube, dir).level(0).b;
-    mat.positionNode = base.add(wv.offset.mul(float(1).sub(lakeV)));
+    // Step 90: nor has the fen's still black water, nearly.
+    const kinds = terrainKinds();
+    const fenV = kinds?.hasMire ? kinds.sample(dir).mire.mul(0.85) : float(0);
+    mat.positionNode = base.add(wv.offset.mul(float(1).sub(lakeV)).mul(float(1).sub(fenV)));
 
     // ---- fragment
     const p = positionWorld;
@@ -116,14 +119,17 @@ export class Sea {
     const depth = hc.r.negate().toVar('seaDepth');
 
     const lake = clamp(hc.b, 0, 1).toVar('seaLake');
-    const open = float(1).sub(lake);
+    // Step 90: the fen (Mirefen) is still water: no swell there.
+    const fen = kinds?.hasMire ? kinds.sample(up).mire.toVar('seaFen') : float(0);
+    const open = float(1).sub(lake).mul(float(1).sub(fen.mul(0.85)));
     // Ripples: two octaves of 3D noise drifting with the wind; their slopes perturb the normal.
     const t = seaTime;
     const drift = vec3(0.55, 0.12, 0.4).mul(t);
     const r1 = mx_noise_vec3(p.mul(0.9).add(drift)).mul(float(1).sub(smoothstep(25, 90, dist))).mul(0.16);
     const r2 = mx_noise_vec3(p.mul(2.6).sub(drift.mul(1.7))).mul(float(1).sub(smoothstep(10, 35, dist))).mul(0.09);
     // Lakes: no swell, gentler ripples.
-    const ripple = r1.mul(open.mul(0.5).add(0.5)).add(r2.mul(open.mul(0.3).add(0.7)));
+    // (Step 90: the fen's still water barely ripples.)
+    const ripple = r1.mul(open.mul(0.5).add(0.5)).add(r2.mul(open.mul(0.3).add(0.7))).mul(float(1).sub(fen.mul(0.7)));
     const slope = sw.slope.mul(open).add(ripple.sub(up.mul(dot(ripple, up))));
     const nrm = normalize(up.sub(slope)).toVar('seaN');
     mat.normalNode = transformNormalToView(nrm);
@@ -172,9 +178,8 @@ export class Sea {
     const bubbles = n3.mul(0.6).add(0.4).mul(smoothstep(0.2, 0.45, n2).mul(0.35).add(0.65));
     const surf = max(clumps.mul(bubbles), lace.mul(n2.mul(0.5).add(0.5))).mul(rocky).mul(smoothstep(-0.05, 0.05, depth)).toVar('surf');
     const beachFoam = clamp(beach.mul(smoothstep(0.38, 0.72, breakup.mul(0.55).add(fine.mul(0.45)).add(beach.mul(0.3)))), 0, 1);
-    // Step 82: jungle swamps and shores are still water, nearly without foam.
-    const kinds = terrainKinds();
-    const calm = kinds?.hasJungle ? float(1).sub(kinds.sample(up).jungle.mul(0.85)) : float(1);
+    // Step 82: jungle swamps and shores are still water, nearly without foam. (Step 90: the fen's too.)
+    const calm = (kinds?.hasJungle ? float(1).sub(kinds.sample(up).jungle.mul(0.85)) : float(1)).mul(float(1).sub(fen.mul(0.9)));
     const foam = clamp(max(beachFoam, surf), 0, 1).mul(open).mul(calm)
       .mul(float(1).sub(smoothstep(150, 600, dist)).mul(0.6).add(0.4))
       .toVar('seaFoam');
@@ -183,15 +188,34 @@ export class Sea {
     let body: ReturnType<typeof float> = smoothstep(OPAQUE_DEPTH[0], OPAQUE_DEPTH[1], depth);
     // Step 82: jungle water is tea-brown and murky, so even the shallows hide most of the mud below.
     if (kinds?.hasJungle) body = max(body, kinds.sample(up).jungle.mul(smoothstep(0, 0.35, depth)).mul(0.8));
+    // Step 90: the fen's peat water is black: a hand's depth already hides the bed.
+    if (kinds?.hasMire) body = max(body, fen.mul(smoothstep(0, 0.22, depth)).mul(0.9));
     let deep = mix(vec3(...WATER_DEEP), vec3(...LAKE_DEEP), lake);
     // Step 79: desert seas are a clearer, bluer teal.
     if (kinds?.hasDesert) deep = mix(deep, vec3(0.018, 0.085, 0.1), kinds.sample(up).desert.mul(float(1).sub(lake)));
     // Step 82: jungle seas and swamps are a dark tea-brown.
     if (kinds?.hasJungle) deep = mix(deep, vec3(0.03, 0.022, 0.01), kinds.sample(up).jungle.mul(float(1).sub(lake)));
+    // Step 90: black peat water in the fen.
+    if (kinds?.hasMire) deep = mix(deep, vec3(0.012, 0.011, 0.005), fen);
+    // Step 90: duckweed: drifting green rafts on the fen's still water, thick along its edges and in the shallows, thinning
+    // to scattered specks, with open black leads between. Two scales of speckle so a raft is made of tiny leaves.
+    let weed: ReturnType<typeof float> = float(0);
+    if (kinds?.hasMire) {
+      const wd = drift.mul(0.04);
+      const raft = mx_noise_float(p.mul(0.21).add(wd)).mul(0.55).add(mx_noise_float(p.mul(0.8).add(wd.mul(1.5))).mul(0.45)).mul(0.5).add(0.5);
+      const cover = smoothstep(0.56, 0.66, raft.add(float(1).sub(smoothstep(0.05, 0.3, depth)).mul(0.22)));
+      const speck = smoothstep(0.1, 0.35, mx_noise_float(p.mul(9).add(wd)).mul(0.5).add(0.5).add(cover.mul(0.5)).sub(0.25));
+      weed = fen.mul(cover.mul(speck.mul(0.45).add(0.55))).mul(smoothstep(-0.02, 0.03, depth)).toVar('seaWeed');
+    }
     const notF = float(1).sub(fres);
     // Diffuse: the water body (lit like the ground) and foam (bright white surf, softer beach foam).
     const foamCol = mix(vec3(0.82, 0.84, 0.82), vec3(0.95, 0.96, 0.95), surf);
-    mat.colorNode = mix(deep.mul(body).mul(notF), foamCol, foam);
+    // (Step 90: the fen's low mist lies over its water too.)
+    const fm = kinds?.hasMire ? fenMist(p, float(0), dist).mul(fen).toVar('seaFenMist') : float(0);
+    const water = mix(deep.mul(body).mul(notF), foamCol, foam);
+    // (Duckweed: a matt layer of green leaves on top, a little paler and yellower at the speck tips.)
+    const weedCol = mix(vec3(0.022, 0.05, 0.008), vec3(0.06, 0.1, 0.016), mx_noise_float(p.mul(4.3)).mul(0.5).add(0.5));
+    mat.colorNode = kinds?.hasMire ? mix(water, weedCol, weed).mul(float(1).sub(fm)) : water;
     // Reflection of the sky.
     const refl = atmo.skyEnv(reflect(view.negate(), nrm), up);
     // Sun glint (step 4b): a soft path from the rippled surface, kept well below white, plus glitter: tiny facets
@@ -226,8 +250,11 @@ export class Sea {
     const msp = mSpark.mul(fMoon).mul(60);
     const mGl = mPath.mul(fMoon).mul(4).add(msp.div(msp.mul(0.45).add(1))).mul(moonOn).mul(float(1).sub(foam));
     const moonGlint = vec3(0.62, 0.72, 0.9).mul(mGl).mul(1.6);
-    mat.emissiveNode = refl.mul(fres).mul(float(1).sub(foam)).add(glint).add(spray).add(moonGlint);
-    mat.opacityNode = clamp(fres.add(notF.mul(max(body, foam))).add(gl.mul(0.5)), 0, 1);
+    const shine = refl.mul(fres).mul(float(1).sub(foam)).add(glint).add(spray).add(moonGlint);
+    const alpha = clamp(fres.add(notF.mul(max(body, foam))).add(gl.mul(0.5)), 0, 1);
+    // Step 90: the fen's low mist lies over its water too (premultiplied: the mist's own light, at the mist's share).
+    mat.emissiveNode = kinds?.hasMire ? shine.mul(float(1).sub(weed.mul(0.85))).mul(float(1).sub(fm)).add(fenMistU.colour.mul(fm)) : shine;
+    mat.opacityNode = kinds?.hasMire ? max(max(alpha, weed), fm) : alpha;
 
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.name = 'sea';

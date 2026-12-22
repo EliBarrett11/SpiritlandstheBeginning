@@ -14,7 +14,7 @@ import { cardFog } from './fogTint';
 import { dirToFace, type FaceST } from './terrainMath';
 import { GRID_N } from '../sim/planetConstants';
 import {
-  buildAll, speciesSet, IMPOSTOR_BAND_COLUMNS, IMPOSTOR_AZIMUTHS, IMPOSTOR_CELL, IMPOSTOR_ELEVATIONS, IMPOSTOR_VIEWS, impostorLayout, impostorViewDir,
+  buildAll, speciesSet, IMPOSTOR_BAND_COLUMNS, IMPOSTOR_AZIMUTHS, IMPOSTOR_ELEVATIONS, IMPOSTOR_VIEWS, impostorLayout, impostorViewDir,
   treeScale, type CardInfo, type TreePart, type TreeShape,
 } from './treeShapes';
 
@@ -108,13 +108,14 @@ interface TreeTextures {
  * Loads the tree arrays. Step 81: on a planet with desert the desert trees' set (trees-desert.json: fan palm and
  * ironthorn barks, palm fronds and thorn sprays) is appended after the pine and birch layers (barks 2-3, cards 8-15).
  */
-async function loadTreeTextures(renderer: THREE.WebGPURenderer, software: boolean, desert = false, jungle = false, savanna = false, tundra = false): Promise<TreeTextures> {
+async function loadTreeTextures(renderer: THREE.WebGPURenderer, software: boolean, desert = false, jungle = false, savanna = false, tundra = false, mire = false): Promise<TreeTextures> {
   const base = `${import.meta.env.BASE_URL}textures/`;
   // Step 83: the jungle's set (trees-jungle.json) comes after the desert's, which a jungle planet loads too (the layer
   // numbers stay the same on every planet).
   // Step 85: the savanna's after the jungle's (a savanna planet loads both before it, for the same reason).
   // Step 86: the tundra's last (a tundra planet loads every set before it).
-  const sets = tundra ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna', 'trees-tundra'] : savanna ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna'] : jungle ? ['trees', 'trees-desert', 'trees-jungle'] : desert ? ['trees', 'trees-desert'] : ['trees'];
+  // Step 90: the swamp's after the tundra's (a swamp planet loads every set before it).
+  const sets = mire ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna', 'trees-tundra', 'trees-mire'] : tundra ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna', 'trees-tundra'] : savanna ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna'] : jungle ? ['trees', 'trees-desert', 'trees-jungle'] : desert ? ['trees', 'trees-desert'] : ['trees'];
   const parts = await Promise.all(sets.map(async (n) => (await (await fetch(`${base}${n}.json`)).json()) as TreeManifest));
   const manifest: TreeManifest = { ...parts[0], barks: [], cards: [] };
   let nb = 0, nc = 0;
@@ -256,8 +257,8 @@ const windOffset = (p: N, w: N, species: N, leaves: boolean): N => {
   // Per species (pine, birch, palm, ironthorn, snag; step 83: crowntree, tree fern, reed-cane, paddle-leaf, mangrove):
   // birches, palms and reed-cane springy, ironthorns, snags, Crowntrees and mangroves barely move.
   // (Step 85: parasol tree, bottle tree, yellowbark.)
-  const amp = bySpecies(species, [1, 1.9, 1.6, 0.55, 0.55, 0.6, 1.1, 2.2, 1.7, 0.65, 0.7, 0.3, 1.5, 0.8, 1.6, 1.1]);
-  const height = bySpecies(species, [16, 11, 9, 6, 6, 24, 5, 8, 4, 7, 8, 12, 10, 15, 4.5, 11]);
+  const amp = bySpecies(species, [1, 1.9, 1.6, 0.55, 0.55, 0.6, 1.1, 2.2, 1.7, 0.65, 0.7, 0.3, 1.5, 0.8, 1.6, 1.1, 1.5, 0.25, 0.6]);
+  const height = bySpecies(species, [16, 11, 9, 6, 6, 24, 5, 8, 4, 7, 8, 12, 10, 15, 4.5, 11, 10, 6, 15]);
   // Whole tree: lean with the gust plus a slow sway (period ~5 s), a little sideways.
   const sway = gust.mul(0.6).add(sin(t.mul(1.25).add(phase.mul(6.283))).mul(0.4).mul(gust.add(0.3)));
   const swaySide = sin(t.mul(0.9).add(phase.mul(11.0))).mul(0.25).mul(gust);
@@ -274,6 +275,9 @@ const windOffset = (p: N, w: N, species: N, leaves: boolean): N => {
   }
   return off;
 };
+
+/** Step 90: the swamp's cards are photographed pale: willow curtains deepened to a shaded green, the moss greyed down. */
+const swampTint = (layer: N): N => select(layer.greaterThanEqual(int(68)), vec3(0.62, 0.64, 0.58), select(layer.greaterThanEqual(int(64)), vec3(0.6, 0.74, 0.46), vec3(1)));
 
 /** Sun light through the leaves (seen against the sun): warm glow at the forest edge, mostly at low sun. */
 const translucency = (albedo: N, outer: N): N => {
@@ -297,7 +301,7 @@ const barkTint = (c: N, species: N, h: N): N => {
   const snag = mix(vec3(lum), c, 0.25).mul(1.35).add(0.025);
   // Step 83: the jungle's barks as photographed (a little darker under the canopy).
   // Step 85: the savanna's too (the yellowbark's photo is a vivid lime: toned down).
-  const jungle = c.mul(bySpecies(species, [1, 1, 1, 1, 1, 0.92, 0.9, 0.85, 0.9, 0.88, 0.85, 0.95, 0.8, 0.9, 0.9, 0.95]));
+  const jungle = c.mul(bySpecies(species, [1, 1, 1, 1, 1, 0.92, 0.9, 0.85, 0.9, 0.88, 0.85, 0.95, 0.8, 0.9, 0.9, 0.95, 0.85, 0.9, 0.85]));
   return select(species.lessThan(0.5), pine, select(species.lessThan(1.5), birch, select(species.lessThan(2.5), palm, select(species.lessThan(3.5), thorn, select(species.lessThan(4.5), snag, jungle)))));
 };
 /** Bark layer per species (the snag uses the ironthorn's bark; step 83: the jungle's five follow, layers 4-8; step 85:
@@ -346,7 +350,7 @@ function leafMaterial(tx: TreeTextures): THREE.MeshStandardNodeMaterial {
   const layer = int(varying(extra.y).add(0.5));
   const c = texture(tx.foliageColour, uv()).depth(layer);
   const ao = varying(extra.x);
-  const albedo = c.rgb.mul(ao.mul(0.85).add(0.15));
+  const albedo = c.rgb.mul(swampTint(layer)).mul(ao.mul(0.85).add(0.15));
   const dist = length(uEye.sub(positionWorld));
   // (The batch colour multiplies in; its alpha is the special row, divided back out here.)
   mat.colorNode = vec4(albedo, c.a.div(batchColor.a));
@@ -377,7 +381,7 @@ interface Atlas {
 
 function bakeAtlas(renderer: THREE.WebGPURenderer, tx: TreeTextures, shapes: TreeShape[]): Atlas {
   const nSp = shapes.length / TREE_VARIANTS;
-  const layout = impostorLayout(speciesSet(nSp === 16 ? 15 : nSp === 13 ? 12 : nSp === 10 ? 9 : nSp === 5 ? 4 : 2));
+  const layout = impostorLayout(speciesSet(nSp === 19 ? 18 : nSp === 16 ? 15 : nSp === 13 ? 12 : nSp === 10 ? 9 : nSp === 5 ? 4 : 2));
   const mk = (srgb: boolean): THREE.RenderTarget => {
     const rt = new THREE.RenderTarget(layout.width, layout.height, {
       type: THREE.UnsignedByteType, format: THREE.RGBAFormat, generateMipmaps: true,
@@ -400,7 +404,7 @@ function bakeAtlas(renderer: THREE.WebGPURenderer, tx: TreeTextures, shapes: Tre
   barkCol.colorNode = vec4(barkTint(barkC, info.x, extra.y).mul(extra.x), 1);
   const leafCol = new THREE.MeshBasicNodeMaterial();
   const fc = texture(tx.foliageColour, uv()).depth(int(extra.y.add(0.5)));
-  leafCol.colorNode = vec4(fc.rgb.mul(extra.x.mul(0.85).add(0.15)), fc.a);
+  leafCol.colorNode = vec4(fc.rgb.mul(swampTint(int(extra.y.add(0.5)))).mul(extra.x.mul(0.85).add(0.15)), fc.a);
   leafCol.alphaTest = 0.5;
   leafCol.side = THREE.DoubleSide;
   const nrm = vec4(normalize(attribute('normal', 'vec3')).mul(0.5).add(0.5), 1);
@@ -456,7 +460,7 @@ function bakeAtlas(renderer: THREE.WebGPURenderer, tx: TreeTextures, shapes: Tre
         it.g.position.copy(right).multiplyScalar(2 * it.column + 1 - layout.columns).addScaledVector(new THREE.Vector3(0, 1, 0), -it.centreY);
         it.g.updateMatrixWorld(true);
       }
-      rt.viewport.set(0, (band * IMPOSTOR_VIEWS + row) * IMPOSTOR_CELL, layout.width, IMPOSTOR_CELL);
+      rt.viewport.set(0, (band * IMPOSTOR_VIEWS + row) * layout.cell, layout.width, layout.cell);
       renderer.render(scene, cam);
     }
   }
@@ -860,8 +864,8 @@ export class TreeView {
     this.dirty = true;
   }
 
-  static async create(renderer: THREE.WebGPURenderer, list: TreeList, ground: (x: number, y: number, z: number) => number, software = false, desert = false, jungle = false, savanna = false, tundra = false): Promise<TreeView> {
-    const tx = await loadTreeTextures(renderer, software, desert, jungle, savanna, tundra);
+  static async create(renderer: THREE.WebGPURenderer, list: TreeList, ground: (x: number, y: number, z: number) => number, software = false, desert = false, jungle = false, savanna = false, tundra = false, mire = false): Promise<TreeView> {
+    const tx = await loadTreeTextures(renderer, software, desert, jungle, savanna, tundra, mire);
     return new TreeView(tx, renderer, list, ground);
   }
 

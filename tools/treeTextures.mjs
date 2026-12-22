@@ -25,15 +25,23 @@ const SAVANNA = process.argv[2] === 'savanna';
 // `node tools/treeTextures.mjs tundra` (step 86, Frostmoor): Frostfir, Crookwillow and Paletree barks and needles/leaves
 // from art/raw/t13, as tundra-bark-*/tundra-foliage-* and trees-tundra.json.
 const TUNDRA = process.argv[2] === 'tundra';
-const SET = DESERT ? 'desert' : JUNGLE ? 'jungle' : SAVANNA ? 'savanna' : TUNDRA ? 'tundra' : '';
-const RAW = DESERT ? 'art/raw/t10' : JUNGLE ? 'art/raw/t11' : SAVANNA ? 'art/raw/t12' : TUNDRA ? 'art/raw/t13' : 'art/raw/t2';
-const PFX = DESERT ? 't10' : JUNGLE ? 't11' : SAVANNA ? 't12' : TUNDRA ? 't13' : 't2';
+// `node tools/treeTextures.mjs mire` (step 90, Mirefen): Weepwillow, drowned tree and Bogcypress barks, willow leaves and
+// hanging moss from art/raw/t14, as mire-bark-*/mire-foliage-* and trees-mire.json.
+const MIRE = process.argv[2] === 'mire';
+const SET = DESERT ? 'desert' : JUNGLE ? 'jungle' : SAVANNA ? 'savanna' : TUNDRA ? 'tundra' : MIRE ? 'mire' : '';
+const RAW = DESERT ? 'art/raw/t10' : JUNGLE ? 'art/raw/t11' : SAVANNA ? 'art/raw/t12' : TUNDRA ? 'art/raw/t13' : MIRE ? 'art/raw/t14' : 'art/raw/t2';
+const PFX = DESERT ? 't10' : JUNGLE ? 't11' : SAVANNA ? 't12' : TUNDRA ? 't13' : MIRE ? 't14' : 't2';
 const OUT = 'public/textures';
 const SHEET = SET ? 'docs/art' : process.env.SHEET_DIR || 'docs/shots/step-05a';
 const BARK = 1024;
 const CARD = 512;
 
-const BARKS = TUNDRA ? [
+const BARKS = MIRE ? [
+  // The T14 barks have no height maps either (lumHeight).
+  { name: 'willow', tile: 0.9, relief: 0.035, rough: (h) => 0.82 + 0.14 * (1 - h), lumHeight: true },
+  { name: 'dead', tile: 0.9, relief: 0.03, rough: (h) => 0.78 + 0.16 * (1 - h), lumHeight: true },
+  { name: 'cypress', tile: 0.8, relief: 0.03, rough: (h) => 0.8 + 0.15 * (1 - h), lumHeight: true },
+] : TUNDRA ? [
   // The T13 barks have no height maps either (lumHeight).
   { name: 'fir', tile: 0.9, relief: 0.03, rough: (h) => 0.82 + 0.14 * (1 - h), lumHeight: true },
   { name: 'willow', tile: 0.6, relief: 0.02, rough: (h) => 0.78 + 0.16 * (1 - h), lumHeight: true },
@@ -247,7 +255,7 @@ function keepLargest(img, r) {
     }
   return out;
 }
-const FOLIAGE = TUNDRA ? [['fir', 't13_firneedles'], ['willow', 't13_willowleaves'], ['pale', 't13_paleneedles']] : SAVANNA ? [['parasol', 't12_parasolleaves'], ['bottle', 't12_bottleleaves'], ['yellow', 't12_yellowleaves']] : JUNGLE ? [['crown', 't11_crownleaves'], ['fern', 't11_fernfronds'], ['cane', 't11_caneleaves'], ['paddle', 't11_paddleleaves'], ['mangrove', 't11_mangroveleaves'], ['vine', 't11_vines']] : DESERT ? [['palm', 't10_palmfronds'], ['thorn', 't10_thornleaves']] : [['pine', 't2_pinefoliage'], ['birch', 't2_birchfoliage']];
+const FOLIAGE = MIRE ? [['willow', 't14_willowleaves'], ['moss', 't14_hangmoss']] : TUNDRA ? [['fir', 't13_firneedles'], ['willow', 't13_willowleaves'], ['pale', 't13_paleneedles']] : SAVANNA ? [['parasol', 't12_parasolleaves'], ['bottle', 't12_bottleleaves'], ['yellow', 't12_yellowleaves']] : JUNGLE ? [['crown', 't11_crownleaves'], ['fern', 't11_fernfronds'], ['cane', 't11_caneleaves'], ['paddle', 't11_paddleleaves'], ['mangrove', 't11_mangroveleaves'], ['vine', 't11_vines']] : DESERT ? [['palm', 't10_palmfronds'], ['thorn', 't10_thornleaves']] : [['pine', 't2_pinefoliage'], ['birch', 't2_birchfoliage']];
 for (const [si, [species, file]] of FOLIAGE.entries()) {
   const t0 = Date.now();
   const raw = await loadRaw(`${RAW}/${file}.png`);
@@ -261,6 +269,17 @@ for (const [si, [species, file]] of FOLIAGE.entries()) {
       keyed.d[o] = Math.min(1, (l + (r - l) * 1.25) * 0.78);
       keyed.d[o + 1] = Math.min(1, (l + (g - l) * 1.6) * 0.88);
       keyed.d[o + 2] = Math.min(1, (l + (b - l) * 1.4) * 0.62);
+    }
+  // Step 90: the swamp's willow leaves and hanging moss carry a pink cast from the magenta all through their fine parts:
+  // turn any pixel with red and blue both above green back towards the leaf's own colour.
+  if (MIRE)
+    for (let i = 0; i < keyed.w * keyed.h; i++) {
+      const o = i * 4, r = keyed.d[o], g = keyed.d[o + 1], b = keyed.d[o + 2];
+      if (r > g && b > g * 0.95) {
+        const m = Math.min(r - g, b - g * 0.95);
+        keyed.d[o] = r - m * 0.75;
+        keyed.d[o + 2] = Math.min(b, g * 0.8);
+      }
     }
   const hw = raw.w >> 1, hh = raw.h >> 1;
   for (let q = 0; q < 4; q++) {
@@ -289,7 +308,8 @@ for (const [si, [species, file]] of FOLIAGE.entries()) {
         if (src.d[(y * src.w + x) * 4 + 3] < 0.6) continue;
         // Step 83: reed-cane sprays start at their left end; vines hang from their top.
         // Step 86: the Frostfir sprays' stems come in from the top right.
-        const score = species === 'fir' ? x - y : species === 'cane' ? -x + 0.15 * y : species === 'vine' ? -y : y - (species === 'pine' ? 0.35 : 0.02) * x;
+        // Step 90: willow curtains and hanging moss hang from their top.
+        const score = MIRE ? -y : species === 'fir' ? x - y : species === 'cane' ? -x + 0.15 * y : species === 'vine' ? -y : y - (species === 'pine' ? 0.35 : 0.02) * x;
         if (score > best) { best = score; ax = x; ay = y; }
       }
     // Step 85: Bottle tree clusters (leaves round a stubby twig, pods hanging below) hang on by their middle: the
@@ -396,5 +416,5 @@ const H = top0 + Math.ceil(cardSheet.length / 4) * (cw + 8);
 await sharp({ create: { width: Math.max(W, 8 + 4 * (cw + 8)), height: H, channels: 3, background: '#1d1611' } })
   .composite(composites)
   .png()
-  .toFile(`${SHEET}/${DESERT ? 't10-trees-sheet' : JUNGLE ? 't11-trees-sheet' : SAVANNA ? 't12-trees-sheet' : TUNDRA ? 't13-trees-sheet' : 'textures-sheet'}.png`);
-console.log(`Saved ${SHEET}/${DESERT ? "t10-trees-sheet" : JUNGLE ? "t11-trees-sheet" : SAVANNA ? "t12-trees-sheet" : TUNDRA ? "t13-trees-sheet" : "textures-sheet"}.png (bark rows: colour 2x2, height, normal; cards with twig base in red and a 32 px mip)`);
+  .toFile(`${SHEET}/${DESERT ? 't10-trees-sheet' : JUNGLE ? 't11-trees-sheet' : SAVANNA ? 't12-trees-sheet' : TUNDRA ? 't13-trees-sheet' : MIRE ? 't14-trees-sheet' : 'textures-sheet'}.png`);
+console.log(`Saved ${SHEET}/${DESERT ? "t10-trees-sheet" : JUNGLE ? "t11-trees-sheet" : SAVANNA ? "t12-trees-sheet" : TUNDRA ? "t13-trees-sheet" : MIRE ? "t14-trees-sheet" : "textures-sheet"}.png (bark rows: colour 2x2, height, normal; cards with twig base in red and a 32 px mip)`);

@@ -31,7 +31,7 @@ interface SkinnedBody {
   look: Skinned;
 }
 /** Animals that walk on the ground (they pitch with the slope). */
-const WALKERS = new Set(['deer', 'rabbit', 'antelope', 'hare', 'lizard', 'monkey', 'frog', 'zebra', 'ostrich', 'caribou', 'snowhare']);
+const WALKERS = new Set(['deer', 'rabbit', 'antelope', 'hare', 'lizard', 'monkey', 'frog', 'zebra', 'ostrich', 'caribou', 'snowhare', 'marshfrog']);
 
 interface Part {
   readonly mesh: THREE.InstancedMesh;
@@ -673,8 +673,9 @@ function monkeyGeometry(): Record<string, THREE.BufferGeometry> {
 }
 
 /** A tree frog (about 7 cm): bright green back, yellow belly, red eyes, legs folded under. */
-function frogGeometry(): THREE.BufferGeometry {
-  const green = lin(0x3aa53a), belly = lin(0xe2d25a), eye = lin(0xc21e14), blue = lin(0x2d5aa6);
+function frogGeometry(marsh = false): THREE.BufferGeometry {
+  // (Step 90: the marsh frog: olive-brown back with dark blotches, a muddy pale belly, golden-brown eyes.)
+  const green = lin(marsh ? 0x5b5634 : 0x3aa53a), belly = lin(marsh ? 0xa89a70 : 0xe2d25a), eye = lin(marsh ? 0x8a6524 : 0xc21e14), blue = lin(marsh ? 0x3f3a24 : 0x2d5aa6);
   return sdfGeometry(
     [
       { kind: 'ell', bone: 0, c: [0, 0.022, 0], r: [0.024, 0.017, 0.034] },
@@ -694,6 +695,7 @@ function frogGeometry(): THREE.BufferGeometry {
         if (Math.hypot(Math.abs(x) - 0.014, y - 0.042, z - 0.035) < 0.006) return eye;
         if (y < 0.014) return belly;
         if (Math.abs(x) > 0.02 && y < 0.024) return blue;
+        if (marsh && Math.sin(x * 900) * Math.sin(z * 700 + 1.3) > 0.55) return blue;
         return green;
       },
     },
@@ -954,6 +956,116 @@ function fireflyGeometry(): THREE.BufferGeometry {
   return new THREE.SphereGeometry(0.06, 6, 4);
 }
 
+// ---------------------------------------------------------------------------------------------- step 90: the swamp
+
+/**
+ * The grey heron (about 0.95 m tall standing, wings 1.7 m across), feet at y = 0: a slim grey body on long yellow-brown
+ * legs, a long white S-necked neck with a black-streaked front, a white face with a black stripe running back into a
+ * thin crest, and a long dagger bill of dull yellow. Grey wings with black flight feathers.
+ */
+function heronGeometry(): Record<string, THREE.BufferGeometry> {
+  const grey = lin(0x80868c), pale = lin(0xb9bcbd), white = lin(0xe6e5df), black = lin(0x18191b), bill = lin(0xb99a3e), leg = lin(0x8a7744);
+  const body = sdfGeometry(
+    [
+      { kind: 'ell', bone: 0, c: [0, 0.64, -0.03], r: [0.085, 0.095, 0.2] },
+      // Folded wings over the back and sides, their black tips crossing over the short tail.
+      { kind: 'ell', bone: 0, c: [0.06, 0.67, -0.06], r: [0.035, 0.08, 0.21], rot: [0.12, 0, 0], k: 0.025 },
+      { kind: 'ell', bone: 0, c: [-0.06, 0.67, -0.06], r: [0.035, 0.08, 0.21], rot: [0.12, 0, 0], k: 0.025 },
+      { kind: 'ell', bone: 0, c: [0, 0.6, -0.25], r: [0.045, 0.02, 0.07], k: 0.03 },
+      // The neck in an S: up from the breast, back, then forward to the head.
+      { kind: 'cone', bone: 0, a: [0, 0.68, 0.13], b: [0, 0.82, 0.16], ra: 0.042, rb: 0.026, k: 0.03 },
+      { kind: 'cone', bone: 0, a: [0, 0.82, 0.16], b: [0, 0.93, 0.12], ra: 0.026, rb: 0.022, k: 0.02 },
+      { kind: 'cone', bone: 0, a: [0, 0.93, 0.12], b: [0, 0.99, 0.18], ra: 0.022, rb: 0.024, k: 0.015 },
+      { kind: 'ell', bone: 0, c: [0, 1.0, 0.205], r: [0.026, 0.03, 0.05] },
+      { kind: 'cone', bone: 0, a: [0, 0.996, 0.245], b: [0, 0.988, 0.37], ra: 0.013, rb: 0.002, k: 0.008 },
+      // The crest: a thin black plume trailing back from the crown.
+      { kind: 'cone', bone: 0, a: [0, 1.02, 0.19], b: [0, 1.005, 0.08], ra: 0.006, rb: 0.002, k: 0.006 },
+    ],
+    {
+      cell: 0.01,
+      k: 0.04,
+      bones: 0,
+      paint: (x, y, z) => {
+        if (z > 0.235 && y > 0.97) return bill;
+        if (y > 0.985 && z < 0.21 && Math.abs(x) < 0.012) return black;
+        if (y > 0.965 && z > 0.17 && Math.abs(Math.abs(x) - 0.02) < 0.008 && y < 1.015) return black;
+        if (y > 0.7 && z > 0.08) return Math.abs(x) < 0.01 && z > 0.14 && y < 0.95 ? black : white;
+        if (z < -0.2) return black;
+        if (y < 0.6) return pale;
+        return furR(x, y, z, grey);
+      },
+    },
+  );
+  const legs = paint(merge([
+    limb([0.03, 0.58, -0.02], [0.03, 0.31, 0.0], 0.012, 0.009, 5), limb([0.03, 0.31, 0.0], [0.03, 0.0, 0.02], 0.008, 0.006, 5),
+    limb([-0.03, 0.58, -0.02], [-0.03, 0.31, 0.0], 0.012, 0.009, 5), limb([-0.03, 0.31, 0.0], [-0.03, 0.0, 0.02], 0.008, 0.006, 5),
+    limb([0.03, 0.005, 0.02], [0.03, 0.005, 0.11], 0.004, 0.003, 4), limb([-0.03, 0.005, 0.02], [-0.03, 0.005, 0.11], 0.004, 0.003, 4),
+  ]), () => leg);
+  // Broad, rounded wings, the outer half's flight feathers black.
+  const out: [number, number][] = [[0, 0.1], [0.2, 0.13], [0.42, 0.12], [0.62, 0.09], [0.78, 0.04], [0.86, -0.04], [0.82, -0.12], [0.7, -0.17], [0.5, -0.2], [0.3, -0.19], [0.12, -0.16], [0, -0.12]];
+  const col = (x: number, z: number): THREE.Color => (x > 0.5 || z < -0.15 ? lin(0x26282b) : x > 0.3 ? lin(0x6c7176) : lin(0x8b9196));
+  return { body, legs, wingL: wingShape(out, -1, col), wingR: wingShape(out, 1, col) };
+}
+
+/** A heron flies with slow, deep beats, its legs trailing behind; standing, it is still, the neck now and then craned. */
+const poseHeron: Pose = (a, frame, out, time) => {
+  const flying = a.alt > 0.15 || a.state === FLY || a.state === PASS || (a.state === LAND && a.alt > 0.05);
+  const peck = a.state === GRAZE && !flying ? a.head * 0.12 : 0;
+  out[0].copy(frame).multiply(T.makeTranslation(0, 0.6, 0)).multiply(Rm.makeRotationAxis(X, peck)).multiply(T.makeTranslation(0, -0.6, 0));
+  const flap = flying ? 0.7 * Math.sin(time * 7.5 + a.id) + 0.1 : 0;
+  joint(out[1], out[0], -0.07, 0.7, 0.02, 0, -flap);
+  joint(out[2], out[0], 0.07, 0.7, 0.02, 0, flap);
+  if (!flying) {
+    out[1].multiply(Rm.makeScale(0, 0, 0));
+    out[2].multiply(Rm.makeScale(0, 0, 0));
+  }
+  // Legs: straight down standing; swung back level behind the body in flight.
+  out[3].copy(out[0]);
+  if (flying) out[3].multiply(T.makeTranslation(0, 0.58, -0.02)).multiply(Rm.makeRotationAxis(X, -1.45)).multiply(T.makeTranslation(0, -0.58, 0.02));
+};
+
+/** A dragonfly (body 7 cm): big blue-green eyes, a slim metallic blue abdomen; the wings are their own parts. */
+function dragonflyGeometry(): Record<string, THREE.BufferGeometry> {
+  const blue = lin(0x1d4f8f), thorax = lin(0x2f5a3a), eye = lin(0x2f8f86), dark = lin(0x0c1418);
+  const body = paint(
+    merge([
+      blob(0.0045, 0.0045, 0.0055, [0.0035, 0.001, 0.026], 6), blob(0.0045, 0.0045, 0.0055, [-0.0035, 0.001, 0.026], 6),
+      blob(0.0045, 0.005, 0.009, [0, 0, 0.014], 7),
+      limb([0, 0, 0.006], [0, -0.001, -0.046], 0.0022, 0.0014, 5),
+    ]),
+    (_x, _y, z) => (z > 0.021 ? eye : z > 0.005 ? thorax : (Math.round(z * 160) & 1) === 0 ? blue : dark),
+  );
+  const wing = (side: 1 | -1): THREE.BufferGeometry => {
+    const fore: [number, number][] = [[0, 0.004], [0.012, 0.007], [0.03, 0.006], [0.042, 0.002], [0.04, -0.003], [0.02, -0.004], [0, -0.002]];
+    const hind: [number, number][] = [[0, 0.003], [0.012, 0.005], [0.03, 0.004], [0.04, 0.0], [0.035, -0.007], [0.015, -0.008], [0, -0.004]];
+    const c = (): THREE.Color => lin(0xc9d2d4);
+    const f = wingShape(fore, side, c);
+    f.translate(0, 0.004, 0.016);
+    const h = wingShape(hind, side, c);
+    h.translate(0, 0.004, 0.006);
+    return mergeGeometries([f, h]);
+  };
+  return { body, wingL: wing(-1), wingR: wing(1) };
+}
+
+/** Dragonfly wings buzz: a fast, shallow blur, held out flat when hovering still. */
+const poseDragonfly: Pose = (a, frame, out, time) => {
+  out[0].copy(frame);
+  const beat = 0.22 * Math.sin(time * 70 + a.id * 1.3);
+  joint(out[1], frame, 0, 0, 0, 0, -beat);
+  joint(out[2], frame, 0, 0, 0, 0, beat);
+};
+
+/** A midge: a speck (a few millimetres; drawn a little larger so a swarm reads at all). */
+function midgeGeometry(): THREE.BufferGeometry {
+  const g = new THREE.SphereGeometry(0.009, 4, 3);
+  g.deleteAttribute('uv');
+  return paint(g, () => lin(0x15130f));
+}
+const poseMidge: Pose = (_a, frame, out) => {
+  out[0].copy(frame);
+};
+
 // ---------------------------------------------------------------------------------------------- the view
 
 const BUTTERFLY_TINTS = [0xe8892a, 0xf0e09a, 0x6d93dc, 0xd8553a].map((h) => lin(h));
@@ -1074,6 +1186,20 @@ export class WildlifeView {
     add('ptarmigan.wingL', tg.wingL, solid, WILDLIFE_RULES.ptarmigan.max, false);
     add('ptarmigan.wingR', tg.wingR, solid, WILDLIFE_RULES.ptarmigan.max, false);
     add('ptarmigan.legs', tg.legs, solid, WILDLIFE_RULES.ptarmigan.max, false);
+    // Step 90: the Mirefen's.
+    const hg = heronGeometry();
+    add('heron.body', hg.body, solid, WILDLIFE_RULES.heron.max, true);
+    add('heron.wingL', hg.wingL, glossy, WILDLIFE_RULES.heron.max, true);
+    add('heron.wingR', hg.wingR, glossy, WILDLIFE_RULES.heron.max, true);
+    add('heron.legs', hg.legs, solid, WILDLIFE_RULES.heron.max, true);
+    add('marshfrog', frogGeometry(true), glossy, WILDLIFE_RULES.marshfrog.max, false);
+    const df = dragonflyGeometry();
+    const gauze = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.3, metalness: 0, side: THREE.DoubleSide, transparent: true, opacity: 0.4, depthWrite: false });
+    gauze.name = 'wildlife-dragonfly-wings';
+    add('dragonfly.body', df.body, glossy, WILDLIFE_RULES.dragonfly.max, false);
+    add('dragonfly.wingL', df.wingL, gauze, WILDLIFE_RULES.dragonfly.max, false);
+    add('dragonfly.wingR', df.wingR, gauze, WILDLIFE_RULES.dragonfly.max, false);
+    add('midge', midgeGeometry(), solid, WILDLIFE_RULES.midge.max, false);
 
     this.poses = {
       rabbit: { parts: ['rabbit.body', 'rabbit.head'], pose: poseRabbit },
@@ -1092,6 +1218,10 @@ export class WildlifeView {
       snowhare: { parts: ['snowhare.body', 'snowhare.head'], pose: poseRabbit },
       raven: { parts: ['raven.body', 'raven.wingL', 'raven.wingR', 'raven.legs'], pose: poseCrow },
       ptarmigan: { parts: ['ptarmigan.body', 'ptarmigan.wingL', 'ptarmigan.wingR', 'ptarmigan.legs'], pose: poseCrow },
+      heron: { parts: ['heron.body', 'heron.wingL', 'heron.wingR', 'heron.legs'], pose: poseHeron },
+      marshfrog: { parts: ['marshfrog'], pose: poseFrog },
+      dragonfly: { parts: ['dragonfly.body', 'dragonfly.wingL', 'dragonfly.wingR'], pose: poseDragonfly },
+      midge: { parts: ['midge'], pose: poseMidge },
     };
 
     const env: WildEnv = {
@@ -1195,7 +1325,7 @@ export class WildlifeView {
       const g = this.ground(up.x, up.y, up.z);
       // Walkers lean with the slope (nose up going uphill); fliers bank into their turns.
       if (WALKERS.has(a.sp)) {
-        const s = (isDeerLike(a.sp) || a.sp === 'ostrich' ? 0.6 : a.sp === 'lizard' || a.sp === 'frog' ? 0.06 : 0.12) / R;
+        const s = (isDeerLike(a.sp) || a.sp === 'ostrich' ? 0.6 : a.sp === 'lizard' || a.sp === 'frog' || a.sp === 'marshfrog' ? 0.06 : 0.12) / R;
         const hf = this.ground(up.x + fwd.x * s, up.y + fwd.y * s, up.z + fwd.z * s);
         const hb = this.ground(up.x - fwd.x * s, up.y - fwd.y * s, up.z - fwd.z * s);
         const want = Math.atan2(hf - hb, 2 * s * R);
@@ -1215,7 +1345,7 @@ export class WildlifeView {
         r2 = right.clone().multiplyScalar(cr).addScaledVector(u2, sr);
         u3 = u2.clone().multiplyScalar(cr).addScaledVector(right, -sr);
       }
-      const lift = isBird(a.sp) && a.alt < 0.05 ? 0.12 : 0;
+      const lift = isBird(a.sp) && a.alt < 0.05 && a.sp !== 'heron' ? 0.12 : 0;
       pos.copy(up).multiplyScalar(R + g + a.alt + lift);
       const s = a.scale * (0.3 + 0.7 * a.grow) * (a.sp === 'morpho' ? MORPHO_SCALE : a.sp === 'starling' ? STARLING_SCALE : a.sp === 'raven' ? RAVEN_SCALE : a.sp === 'ptarmigan' ? PTARMIGAN_SCALE : 1);
       this.m.makeBasis(r2, u3, f2).scale(this.tmpV.set(s, s, s)).setPosition(pos);

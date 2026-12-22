@@ -40,6 +40,10 @@ const SHEETS = [
   // low tundra plants (crowberry, red bearberry, reindeer lichen, dwarf birch).
   { file: 't13_moorgrass', raw: 'art/raw/t13', names: ['tussock', 'cotton-sedge', 'rust-grass', 'frost-tuft'], lenient: [], grow: 0 },
   { file: 't13_moorplants', raw: 'art/raw/t13', names: ['crowberry', 'bearberry', 'reindeer-lichen', 'dwarf-birch'], lenient: [], grow: 0 },
+  // Step 90 (art/raw/t14, Mirefen): four reeds and rushes (plumed reed, bulrush, dead reed, sedge) and four bog plants
+  // (arrow-leaf, pitcher plants, marsh marigold, creeping bog plant).
+  { file: 't14_reeds', raw: 'art/raw/t14', names: ['plume-reed', 'bulrush', 'dead-reed', 'fen-sedge'], lenient: [], grow: 0, unpink: true },
+  { file: 't14_bogplants', raw: 'art/raw/t14', names: ['arrow-leaf', 'pitcher', 'marigold', 'bog-creeper'], lenient: [], grow: 0, unpink: 'cast' },
 ];
 
 const smooth = (a, b, x) => {
@@ -84,6 +88,29 @@ for (const sheet of SHEETS) {
         const o = i * 4;
         const l = 0.2126 * own.d[o] + 0.7152 * own.d[o + 1] + 0.0722 * own.d[o + 2];
         for (let k = 0; k < 3; k++) own.d[o + k] = Math.min(1, Math.max(0, (l + (own.d[o + k] - l) * sat) * gain));
+      }
+    }
+    // Step 90: feathery reed plumes were painted half-mixed with the magenta all through (not only at their edges): turn
+    // any pink cast (red and blue both above green) back to the plume's own purple-brown.
+    if (sheet.unpink) {
+      for (let i = 0; i < box.w * box.h; i++) {
+        const o = i * 4;
+        const r = own.d[o], g = own.d[o + 1], b = own.d[o + 2];
+        if (r > g && b > g * 0.95) {
+          const m = Math.min(r - g, b - g * 0.95);
+          own.d[o] = r - m * 0.75;
+          own.d[o + 2] = Math.min(b, g * 0.8);
+        }
+        // (And the plumes, heads and dead straw toned from salmon towards a greyed purple-brown and straw; only the
+        // pink cast is taken out of the bog plants' fine creeper stems, so their yellow and red flowers keep colour.)
+        if (sheet.unpink === 'cast') continue;
+        const r2 = own.d[o], g2 = own.d[o + 1], b2 = own.d[o + 2];
+        if (r2 > g2 * 1.05) {
+          const l = 0.3 * r2 + 0.55 * g2 + 0.15 * b2;
+          own.d[o] = (r2 + (l * 1.08 - r2) * 0.55) * 0.82;
+          own.d[o + 1] = (g2 + (l - g2) * 0.55) * 0.82;
+          own.d[o + 2] = (b2 + (l * 0.9 - b2) * 0.55) * 0.82;
+        }
       }
     }
     // Base point: the middle of the opaque pixels in the bottom 3% of the plant (bases sit on the sheet's

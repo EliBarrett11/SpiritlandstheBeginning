@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { cubeTexture } from 'three/tsl';
+import { cubeTexture, float, sin, smoothstep, uniform } from 'three/tsl';
 import { GRID_N } from '../sim/planetConstants';
-import { FROSTMOOR, GOLDGRASS, GREENWILD, SUNSCAR } from '../sim/planetSettings';
+import { FROSTMOOR, GOLDGRASS, GREENWILD, MIREFEN, SUNSCAR } from '../sim/planetSettings';
 import type { TerrainMap } from '../sim/terrainMap';
 import { texelDir } from './sea';
 import { dirToFace, type FaceST } from './terrainMath';
@@ -37,12 +37,26 @@ export class TerrainKindMap {
   /** Step 86: the same for Frostmoor (alpha channel). */
   readonly tundra: Float32Array[] = [];
   readonly hasTundra: boolean;
+  /**
+   * Step 90: the same for Mirefen. The first cube's four channels are all used, so the wave-2 terrains get a second cube
+   * (red = Mirefen; green/blue/alpha are kept for Ashlands, Emberleaf and Stonecrown), made only when the planet has one.
+   */
+  readonly mire: Float32Array[] = [];
+  readonly hasMire: boolean;
+  readonly cube2: THREE.CubeTexture | null;
 
   constructor(map: TerrainMap) {
     this.hasDesert = this.soften(map, SUNSCAR, this.desert);
     this.hasJungle = this.soften(map, GREENWILD, this.jungle);
     this.hasSavanna = this.soften(map, GOLDGRASS, this.savanna);
     this.hasTundra = this.soften(map, FROSTMOOR, this.tundra);
+    this.hasMire = this.soften(map, MIREFEN, this.mire);
+    this.cube = this.bake((f, s, t) => [this.desertAt(f, s, t), this.jungleAt(f, s, t), this.savannaAt(f, s, t), this.tundraAt(f, s, t)]);
+    this.cube2 = this.hasMire ? this.bake((f, s, t) => [this.mireAt(f, s, t), 0, 0, 0]) : null;
+  }
+
+  /** A cube map (RGBA8, linear, no mips) of four weights per direction. */
+  private bake(weights: (face: number, s: number, t: number) => number[]): THREE.CubeTexture {
     const images: THREE.DataTexture[] = [];
     const st: FaceST = { face: 0, s: 0, t: 0 };
     for (let f = 0; f < 6; f++) {
@@ -51,10 +65,8 @@ export class TerrainKindMap {
         for (let i = 0; i < CUBE; i++) {
           const dir = texelDir(f, i, j, CUBE);
           const q = dirToFace(dir[0], dir[1], dir[2], st);
-          d[(j * CUBE + i) * 4] = Math.round(255 * this.desertAt(q.face, q.s, q.t));
-          d[(j * CUBE + i) * 4 + 1] = Math.round(255 * this.jungleAt(q.face, q.s, q.t));
-          d[(j * CUBE + i) * 4 + 2] = Math.round(255 * this.savannaAt(q.face, q.s, q.t));
-          d[(j * CUBE + i) * 4 + 3] = Math.round(255 * this.tundraAt(q.face, q.s, q.t));
+          const w = weights(q.face, q.s, q.t);
+          for (let c = 0; c < 4; c++) d[(j * CUBE + i) * 4 + c] = Math.round(255 * w[c]);
         }
       images.push(new THREE.DataTexture(d, CUBE, CUBE, THREE.RGBAFormat, THREE.UnsignedByteType));
     }
@@ -67,7 +79,7 @@ export class TerrainKindMap {
     cube.colorSpace = THREE.NoColorSpace;
     for (const img of images) img.needsUpdate = true;
     cube.needsUpdate = true;
-    this.cube = cube;
+    return cube;
   }
 
   /** One terrain's weight per face and point (box-blurred), into out; true if the planet has any of it. */
@@ -125,6 +137,11 @@ export class TerrainKindMap {
     return this.at(this.tundra, face, s, t);
   }
 
+  /** Step 90: Mirefen weight (0..1) at grid position (face, s, t), bilinear. */
+  mireAt(face: number, s: number, t: number): number {
+    return this.at(this.mire, face, s, t);
+  }
+
   private at(w: Float32Array[], face: number, s: number, t: number): number {
     const lv = w[face];
     const ss = Math.min(GRID_N - 1e-6, Math.max(0, s)), tt = Math.min(GRID_N - 1e-6, Math.max(0, t));
@@ -134,10 +151,26 @@ export class TerrainKindMap {
   }
 
   /** The weights at a world direction node: desert = Sunscar 0..1, jungle = Greenwild 0..1. */
-  sample(up: N): { desert: N; jungle: N; savanna: N; tundra: N } {
+  sample(up: N): { desert: N; jungle: N; savanna: N; tundra: N; mire: N } {
     const c = (cubeTexture as any)(this.cube, up).level(0);
-    return { desert: c.r, jungle: c.g, savanna: c.b, tundra: c.a };
+    const mire = this.cube2 ? (cubeTexture as any)(this.cube2, up).level(0).r : float(0);
+    return { desert: c.r, jungle: c.g, savanna: c.b, tundra: c.a, mire };
   }
+}
+
+/**
+ * Step 90: the fen's low mist. Over the Mirefen a white mist lies on the water and the mud, a metre or two deep,
+ * drifting in banks: the ground and water shaders (terrainMaterial.ts, sea.ts) fade what lies under ~2.5 m above the
+ * water into it with distance, so trees and hills stand up out of it. (Not a screen effect: that needs the depth of
+ * every leaf card, which the depth pass does not have.) main.ts sets the strength (0 elsewhere and from high up) and
+ * the colour.
+ */
+export const fenMistU = { strength: uniform(0), colour: uniform(new THREE.Color(0.62, 0.66, 0.64)) };
+
+/** The mist's share (0..1) at a point h metres above the water, dist metres from the camera (p: world position). */
+export function fenMist(p: N, h: N, dist: N): N {
+  const bank = (sin as N)(p.x.mul(0.045)).mul((sin as N)(p.z.mul(0.037).add(p.y.mul(0.02)))).mul(0.35).add(0.75);
+  return (smoothstep as N)(2.6, 0.3, h).mul((smoothstep as N)(6, 110, dist)).mul(bank).mul(fenMistU.strength);
 }
 
 let current: TerrainKindMap | null = null;

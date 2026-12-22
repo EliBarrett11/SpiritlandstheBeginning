@@ -1,7 +1,8 @@
 import { warmPipelines } from './render/warmup';
 import './ui/style.css';
 import { World, TICK_MS, DEFAULT_SEED, generateTerrain, type Terrain } from './sim';
-import { CLASSIC, GREENWOOD, isClassic, parsePlanetCode, sameSettings, settingsCode, type PlanetSettings } from './sim/planetSettings';
+import { CLASSIC, GREENWOOD, isClassic, MIREFEN, parsePlanetCode, sameSettings, settingsCode, type PlanetSettings } from './sim/planetSettings';
+import { BOGCYPRESS, DROWNED, WEEPWILLOW } from './sim/trees';
 import { createRenderer, probeChip } from './render/gpu';
 import { PRESETS, PRESET_NAMES, SlowCheck, pixelRatioFor, presetOf, startPreset, stepDown, type Graphics, type Preset } from './ui/graphics';
 import * as THREE from 'three/webgpu';
@@ -67,7 +68,7 @@ import { DummyView } from './render/dummies';
 import { T_FALLEN } from './sim/wood';
 import { DOCK, BALLOON_HUT, DESTROYED } from './sim/buildings';
 import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
-import { Groundcover, loadPlantTextures, setBareAt, setDesertAt, setJungleAt, setSavannaAt, setTundraAt, setHillLakeShift } from './render/groundcover';
+import { Groundcover, loadPlantTextures, setBareAt, setDesertAt, setJungleAt, setSavannaAt, setTundraAt, setMireAt, setHillLakeShift } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { WatcherHeadView } from './render/watcherHeads';
 import { HallView } from './render/hallView';
@@ -95,7 +96,7 @@ import { MAT, forestMask, materialWeights, numOps, villageMask, buildingSites, e
 import { GRID_N } from './sim/planetConstants';
 import { TerrainView } from './render/terrain';
 import { loadTerrainTextures, setHalfTextures } from './render/terrainTextures';
-import { setTerrainKinds, TerrainKindMap } from './render/terrainKinds';
+import { fenMistU, setTerrainKinds, TerrainKindMap } from './render/terrainKinds';
 import { budget } from './ui/budget';
 import { PerfStats } from './ui/perfStats';
 import { Overlay } from './ui/overlay';
@@ -177,6 +178,7 @@ async function boot(): Promise<void> {
   if (kindMap) setJungleAt((f, s, t) => kindMap.jungleAt(f, s, t));
   if (kindMap) setSavannaAt((f, s, t) => kindMap.savannaAt(f, s, t));
   if (kindMap) setTundraAt((f, s, t) => kindMap.tundraAt(f, s, t));
+  if (kindMap?.hasMire) setMireAt((f, s, t) => kindMap.mireAt(f, s, t));
 
   const { scene, sun, moon, sky } = buildScene();
   // Sky, haze and sun colour: one atmosphere model (step 3).
@@ -294,7 +296,7 @@ async function boot(): Promise<void> {
   const heatFace = { face: 0, s: 0, t: 0 };
   // Software rendering (cloud tools only): cheaper texture filtering and faster chunk uploads, so screenshots finish.
   const software = /swiftshader|llvmpipe/i.test(`${gpuInfo.vendor} ${gpuInfo.architecture} ${gpuInfo.description}`);
-  const textures = await loadTerrainTextures(renderer, software, 'terrain', [...(kindMap?.hasDesert ? ['desert' as const] : []), ...(kindMap?.hasJungle ? ['jungle' as const] : []), ...(kindMap?.hasSavanna ? ['savanna' as const] : []), ...(kindMap?.hasTundra ? ['tundra' as const] : [])]);
+  const textures = await loadTerrainTextures(renderer, software, 'terrain', [...(kindMap?.hasDesert ? ['desert' as const] : []), ...(kindMap?.hasJungle ? ['jungle' as const] : []), ...(kindMap?.hasSavanna ? ['savanna' as const] : []), ...(kindMap?.hasTundra ? ['tundra' as const] : []), ...(kindMap?.hasMire ? ['mire' as const] : [])]);
   console.info('[textures]', textures.compressed ? 'BC compressed' : 'decoded RGBA8 (no BC support)');
   const villageDirs = Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()).flat();
   const terrain = new TerrainView(world.terrain, heightField, textures, villageDirs, groundCube);
@@ -303,7 +305,7 @@ async function boot(): Promise<void> {
   // Trees (step 5a): the rules' tree list, drawn as meshes near the camera and impostors further out.
   budget.register('Trees', 0.4);
   const tTrees = performance.now();
-  const trees = await TreeView.create(renderer, world.trees, (x, y, z) => heightField.groundDir(x, y, z), software, !!kindMap?.hasDesert, !!kindMap?.hasJungle, !!kindMap?.hasSavanna, !!kindMap?.hasTundra);
+  const trees = await TreeView.create(renderer, world.trees, (x, y, z) => heightField.groundDir(x, y, z), software, !!kindMap?.hasDesert, !!kindMap?.hasJungle, !!kindMap?.hasSavanna, !!kindMap?.hasTundra, !!kindMap?.hasMire);
   scene.add(trees.group);
   setCanopyHeight((x, y, z) => trees.canopyHeight(x, y, z));
   console.info('[trees]', world.trees.count, 'trees', trees.counts, `${(performance.now() - tTrees).toFixed(0)} ms (shapes, atlas)`);
@@ -2215,6 +2217,29 @@ async function boot(): Promise<void> {
         spikes: marksOf(16),
       };
     },
+    /** Step 90, tools: the fen's pools (black water), its mud and its edges (reed beds), and one tree of each swamp species. */
+    mireInfo: () => {
+      if (!world.terrain.mire) return null;
+      const dir = (f: number, i: number, j: number): number[] => { const v = [0, 0, 0]; cubeToDir(f, i, j, v); return v; };
+      const S1 = GRID_N + 1;
+      const pools: { dir: number[]; h: number }[] = [], mud: { dir: number[]; h: number }[] = [];
+      for (let f = 0; f < 6; f++)
+        for (let k = 0; k < S1 * S1; k += 29) {
+          if (world.terrain.map.kind[f][k] !== MIREFEN) continue;
+          const h = world.terrain.heights[f][k];
+          if (h < -20 && h > -60) pools.push({ dir: dir(f, k % S1, Math.floor(k / S1)), h });
+          else if (h > 15 && h < 80) mud.push({ dir: dir(f, k % S1, Math.floor(k / S1)), h });
+        }
+      const trees: Record<string, number[][]> = { willow: [], drowned: [], cypress: [] };
+      const tl = world.trees;
+      for (let t = 0; t < tl.count; t++) {
+        const sp = tl.species[t];
+        const key = sp === WEEPWILLOW ? 'willow' : sp === DROWNED ? 'drowned' : sp === BOGCYPRESS ? 'cypress' : '';
+        if (key && trees[key].length < 8) trees[key].push(dir(tl.face[t], tl.i[t], tl.j[t]));
+      }
+      const tarns = world.terrain.lakes.list.filter((l) => l.level > 0 && world.terrain.map.kind[l.face][l.cj * S1 + l.ci] === MIREFEN).map((l) => ({ dir: dir(l.face, l.ci, l.cj), level: l.level }));
+      return { ...world.terrain.mire, tarns, pools: pools.filter((_p, i) => i % 9 === 4).slice(0, 12), mud: mud.filter((_m, i) => i % 9 === 4).slice(0, 12), trees };
+    },
     groundSpots: () => findGroundSpots(heightField, villageDirs),
     /** Speed check: fly forward continuously (null stops), and zoom smoothly to an altitude. */
     autopilot: (a: { screensPerSecond: number; turnPerSecond: number } | null) => {
@@ -2670,6 +2695,17 @@ async function boot(): Promise<void> {
         const low = Math.min(1, Math.max(0, (180 - cam.rig.altitude) / 120));
         jungleMistU.strength.value = kindMap.jungleAt(q.face, q.s, q.t) * low * (0.3 - 0.12 * Math.min(1, Math.max(0, (sunUp - 0.2) / 0.4)));
         jungleMistU.colour.value.setRGB(0.05 + 0.5 * day, 0.07 + 0.55 * day, 0.09 + 0.5 * day);
+      }
+      // Step 90: the fen's low mist when the camera is low over swamp: thickest at dawn, dusk and night, thin at noon.
+      if (kindMap?.hasMire) {
+        const f = cam.rig.focus;
+        const q = dirToFace(f.x, f.y, f.z, heatFace);
+        const sunUp = sunV.dot(upV.copy(f).normalize());
+        const day = Math.min(1, Math.max(0, (sunUp + 0.05) / 0.35));
+        // (From above the fen the mist would whiten the whole swamp: it shows only with the camera down near the ground.)
+        const low = Math.min(1, Math.max(0, (45 - cam.rig.altitude) / 30));
+        fenMistU.strength.value = kindMap.mireAt(q.face, q.s, q.t) * low * (0.42 - 0.22 * Math.min(1, Math.max(0, (sunUp - 0.15) / 0.45)));
+        fenMistU.colour.value.setRGB(0.035 + 0.42 * day, 0.045 + 0.46 * day, 0.05 + 0.44 * day);
       }
     });
     budget.measure('Waterfalls', () => waterfallView.update(now / 1000, cam.camera));

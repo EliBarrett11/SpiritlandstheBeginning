@@ -256,6 +256,8 @@ function lakeMaterial(atmo: Atmosphere): THREE.MeshPhysicalNodeMaterial {
   if (kinds?.hasJungle) bodyCol = mix(bodyCol, vec3(0.045, 0.03, 0.012), kinds.sample(up).jungle);
   // Step 84: savanna waterholes and rivers are a muddy olive-brown.
   if (kinds?.hasSavanna) bodyCol = mix(bodyCol, vec3(0.06, 0.05, 0.02), kinds.sample(up).savanna);
+  // Step 90: fen pools and streams are black peat water.
+  if (kinds?.hasMire) bodyCol = mix(bodyCol, vec3(0.014, 0.012, 0.006), kinds.sample(up).mire);
   const waterCol = mix(bodyCol.mul(body).mul(notF), vec3(0.8, 0.82, 0.8), foam);
   // Ice: dark green-blue clear ice with white air bubbles and frost patches, long thin white cracks, greyer and
   // frostier towards the shore.

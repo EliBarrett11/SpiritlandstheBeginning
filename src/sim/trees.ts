@@ -1,4 +1,5 @@
-import { FROSTMOOR, GOLDGRASS, GREENWILD, landmarkCount, SUNSCAR } from './planetSettings';
+import { FROSTMOOR, GOLDGRASS, GREENWILD, landmarkCount, MIREFEN, SUNSCAR } from './planetSettings';
+import { MIRE_RULES } from './mire';
 import { tundraMarkClear, TUNDRA_RULES } from './tundra';
 import { savannaMarkClear, SAVANNA_RULES } from './savanna';
 import { jungleMarkClear, JUNGLE_RULES } from './jungle';
@@ -44,7 +45,11 @@ export const YELLOWBARK = 12;
 export const FROSTFIR = 13;
 export const CROOKWILLOW = 14;
 export const PALETREE = 15;
-export const SPECIES_NAMES = ['pine', 'birch', 'palm', 'ironthorn', 'snag', 'crowntree', 'tree fern', 'reed-cane', 'paddle-leaf', 'mangrove', 'parasol tree', 'bottle tree', 'yellowbark', 'frostfir', 'crookwillow', 'paletree'] as const;
+/** Step 90: the Mirefen's trees: the wide Weepwillow, the drowned dead tree standing in the pools, the Bogcypress. */
+export const WEEPWILLOW = 16;
+export const DROWNED = 17;
+export const BOGCYPRESS = 18;
+export const SPECIES_NAMES = ['pine', 'birch', 'palm', 'ironthorn', 'snag', 'crowntree', 'tree fern', 'reed-cane', 'paddle-leaf', 'mangrove', 'parasol tree', 'bottle tree', 'yellowbark', 'frostfir', 'crookwillow', 'paletree', 'weepwillow', 'drowned tree', 'bogcypress'] as const;
 export const SPECIES_COUNT = SPECIES_NAMES.length;
 /** Step 81: trees per cell in the desert, out of 256 of the woods' (about a fifth: the desert is short of wood). */
 export const DESERT_TREES = 52;
@@ -172,6 +177,13 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
     return kd[pointIndex(i, j)] === FROSTMOOR || kd[pointIndex(i + 1, j)] === FROSTMOOR || kd[pointIndex(i, j + 1)] === FROSTMOOR || kd[pointIndex(i + 1, j + 1)] === FROSTMOOR;
   };
 
+  // Step 90: swamp cells (any corner Mirefen): swamp species, standing in the fen's pools too.
+  const mireCell = (f: number, i: number, j: number): boolean => {
+    const kd = kinds[f];
+    if (!kd || kd.length === 0) return false;
+    return kd[pointIndex(i, j)] === MIREFEN || kd[pointIndex(i + 1, j)] === MIREFEN || kd[pointIndex(i, j + 1)] === MIREFEN || kd[pointIndex(i + 1, j + 1)] === MIREFEN;
+  };
+
   for (let f = 0; f < 6; f++) {
     const hs = terrain.heights[f];
     const near = lakeNear[f];
@@ -184,7 +196,8 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         const lo = Math.min(h00, h10, h01, h11);
         const hi = Math.max(h00, h10, h01, h11);
         const jungle = jungleCell(f, i, j) && !desertCell(f, i, j);
-        const minCm = jungle ? JUNGLE_RULES.mangroveMinCm : TREE_RULES.minHeightCm;
+        const mire = !jungle && !desertCell(f, i, j) && mireCell(f, i, j);
+        const minCm = jungle ? JUNGLE_RULES.mangroveMinCm : mire ? MIRE_RULES.treeMinCm : TREE_RULES.minHeightCm;
         if (hi < minCm || lo > TREE_RULES.maxHeightCm) continue;
         // Step 65: nothing grows in a hill lake or on its wet shore.
         if (lakeLv[pointIndex(i, j)] || lakeLv[pointIndex(i + 1, j)] || lakeLv[pointIndex(i, j + 1)] || lakeLv[pointIndex(i + 1, j + 1)]) continue;
@@ -244,6 +257,8 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         if (savanna) p = Math.floor((pForest * SAVANNA_RULES.treePct) / 100) + pOpen;
         const tundra = !desert && !jungle && !savanna && tundraCell(f, i, j);
         if (tundra) p = Math.floor((p * TUNDRA_RULES.treePct) / 100);
+        // Step 90: the fen: trees scattered through the pools and over the mud, besides the woods on higher ground.
+        if (mire && !tundra && !savanna) p = Math.floor((Math.max(p, mangroveOnly ? 3500 : 5000) * MIRE_RULES.treePct) / 100);
         if ((hB & 0xffff) >= p) continue;
 
         // Spacing: no trunk closer than the minimum to one already planted.
@@ -297,6 +312,13 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
           // moor Crookwillows; Paletrees mixed in at the edges.
           const roll = hash3(f, j, i, seed + 2203) & 1023;
           species = lake ? (roll < 650 ? CROOKWILLOW : roll < 850 ? PALETREE : FROSTFIR) : species === PINE ? (roll < 820 ? FROSTFIR : PALETREE) : roll < 420 ? PALETREE : roll < 760 ? CROOKWILLOW : FROSTFIR;
+        } else if (mire) {
+          // Step 90: out in the pools mostly drowned trees, with Bogcypresses; on the mud Weepwillows and Bogcypresses,
+          // a few drowned; on higher ground willows and cypresses with the woods' birches.
+          const roll = hash3(j, f, i, seed + 2909) & 1023;
+          if (hCm < 0) species = roll < 560 ? DROWNED : roll < 860 ? BOGCYPRESS : WEEPWILLOW;
+          else if (hCm < 160) species = roll < 450 ? WEEPWILLOW : roll < 820 ? BOGCYPRESS : DROWNED;
+          else species = roll < 400 ? WEEPWILLOW : roll < 780 ? BOGCYPRESS : BIRCH;
         }
 
         const t = face.length;

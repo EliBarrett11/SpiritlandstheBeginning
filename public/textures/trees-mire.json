@@ -1,0 +1,470 @@
+{
+ "barkSize": 1024,
+ "cardSize": 512,
+ "barks": [
+  {
+   "name": "willow",
+   "layer": 0,
+   "tileM": 0.9,
+   "avgLinear": [
+    0.10364,
+    0.09187,
+    0.05197
+   ]
+  },
+  {
+   "name": "dead",
+   "layer": 1,
+   "tileM": 0.9,
+   "avgLinear": [
+    0.35148,
+    0.33271,
+    0.32073
+   ]
+  },
+  {
+   "name": "cypress",
+   "layer": 2,
+   "tileM": 0.8,
+   "avgLinear": [
+    0.22641,
+    0.07917,
+    0.05224
+   ]
+  }
+ ],
+ "cards": [
+  {
+   "species": "willow",
+   "layer": 0,
+   "aspect": 0.4646,
+   "attach": [
+    0.5363,
+    0.9904
+   ],
+   "coverage": 0.334,
+   "avgLinear": [
+    0.3909,
+    0.33972,
+    0.14693
+   ]
+  },
+  {
+   "species": "willow",
+   "layer": 1,
+   "aspect": 0.5072,
+   "attach": [
+    0.5841,
+    0.9887
+   ],
+   "coverage": 0.3701,
+   "avgLinear": [
+    0.4024,
+    0.35027,
+    0.1547
+   ]
+  },
+  {
+   "species": "willow",
+   "layer": 2,
+   "aspect": 0.4715,
+   "attach": [
+    0.5483,
+    0.9886
+   ],
+   "coverage": 0.3341,
+   "avgLinear": [
+    0.42807,
+    0.37124,
+    0.16567
+   ]
+  },
+  {
+   "species": "willow",
+   "layer": 3,
+   "aspect": 0.466,
+   "attach": [
+    0.5382,
+    0.9903
+   ],
+   "coverage": 0.3012,
+   "avgLinear": [
+    0.43219,
+    0.37936,
+    0.16374
+   ]
+  },
+  {
+   "species": "moss",
+   "layer": 4,
+   "aspect": 0.7131,
+   "attach": [
+    0.1034,
+    0.9885
+   ],
+   "coverage": 0.2703,
+   "avgLinear": [
+    0.41547,
+    0.36389,
+    0.22624
+   ]
+  },
+  {
+   "species": "moss",
+   "layer": 5,
+   "aspect": 0.7865,
+   "attach": [
+    0.9144,
+    0.9901
+   ],
+   "coverage": 0.283,
+   "avgLinear": [
+    0.43394,
+    0.37766,
+    0.23756
+   ]
+  },
+  {
+   "species": "moss",
+   "layer": 6,
+   "aspect": 0.7454,
+   "attach": [
+    0.7478,
+    0.9884
+   ],
+   "coverage": 0.2822,
+   "avgLinear": [
+    0.45073,
+    0.39101,
+    0.24505
+   ]
+  },
+  {
+   "species": "moss",
+   "layer": 7,
+   "aspect": 0.7816,
+   "attach": [
+    0.8109,
+    0.9885
+   ],
+   "coverage": 0.2668,
+   "avgLinear": [
+    0.45139,
+    0.39617,
+    0.24393
+   ]
+  }
+ ],
+ "files": {
+  "barkColour": {
+   "file": "mire-bark-colour.bc1",
+   "format": "bc1",
+   "size": 1024,
+   "layers": 3,
+   "bytes": 2097192,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 524288
+    },
+    {
+     "size": 512,
+     "offset": 1572864,
+     "bytesPerLayer": 131072
+    },
+    {
+     "size": 256,
+     "offset": 1966080,
+     "bytesPerLayer": 32768
+    },
+    {
+     "size": 128,
+     "offset": 2064384,
+     "bytesPerLayer": 8192
+    },
+    {
+     "size": 64,
+     "offset": 2088960,
+     "bytesPerLayer": 2048
+    },
+    {
+     "size": 32,
+     "offset": 2095104,
+     "bytesPerLayer": 512
+    },
+    {
+     "size": 16,
+     "offset": 2096640,
+     "bytesPerLayer": 128
+    },
+    {
+     "size": 8,
+     "offset": 2097024,
+     "bytesPerLayer": 32
+    },
+    {
+     "size": 4,
+     "offset": 2097120,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 2,
+     "offset": 2097144,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 1,
+     "offset": 2097168,
+     "bytesPerLayer": 8
+    }
+   ]
+  },
+  "barkNormal": {
+   "file": "mire-bark-normal.bc5",
+   "format": "bc5",
+   "size": 1024,
+   "layers": 3,
+   "bytes": 4194384,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 3145728,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 3932160,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 4128768,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 4177920,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 4190208,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 4193280,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 4194048,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 4194240,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 4194288,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 4194336,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "barkSurface": {
+   "file": "mire-bark-surface.bc5",
+   "format": "bc5",
+   "size": 1024,
+   "layers": 3,
+   "bytes": 4194384,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 3145728,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 3932160,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 4128768,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 4177920,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 4190208,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 4193280,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 4194048,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 4194240,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 4194288,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 4194336,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "foliageColour": {
+   "file": "mire-foliage-colour.bc3",
+   "format": "bc3",
+   "size": 512,
+   "layers": 8,
+   "bytes": 2796416,
+   "levels": [
+    {
+     "size": 512,
+     "offset": 0,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 2097152,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 2621440,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 2752512,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 2785280,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 2793472,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 2795520,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 2796032,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 2796160,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 2796288,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "foliageNormal": {
+   "file": "mire-foliage-normal.bc5",
+   "format": "bc5",
+   "size": 512,
+   "layers": 8,
+   "bytes": 2796416,
+   "levels": [
+    {
+     "size": 512,
+     "offset": 0,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 2097152,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 2621440,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 2752512,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 2785280,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 2793472,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 2795520,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 2796032,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 2796160,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 2796288,
+     "bytesPerLayer": 16
+    }
+   ]
+  }
+ }
+}

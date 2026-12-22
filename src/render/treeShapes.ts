@@ -1,5 +1,5 @@
 import { Rng } from '../sim/rng';
-import { BIRCH, BOTTLE, CANE, CROOKWILLOW, CROWN, FERN, FROSTFIR, MANGROVE, PADDLE, PALETREE, PALM, PARASOL, PINE, SNAG, THORN, TREE_VARIANTS, YELLOWBARK } from '../sim/trees';
+import { BIRCH, BOGCYPRESS, BOTTLE, CANE, CROOKWILLOW, CROWN, DROWNED, FERN, FROSTFIR, MANGROVE, PADDLE, PALETREE, PALM, PARASOL, PINE, SNAG, THORN, TREE_VARIANTS, WEEPWILLOW, YELLOWBARK } from '../sim/trees';
 
 /**
  * Tree shapes, generated in code at load (seeded: the same every time). Pure maths, no three.js: the result is
@@ -54,6 +54,8 @@ export const TREE_HEIGHT = {
   [PARASOL]: [6, 9.5], [BOTTLE]: [10, 15], [YELLOWBARK]: [8, 13],
   // Step 86: the Frostfir a tall dark spire; the Crookwillow a low, wind-bent bush of a tree; the Paletree in between.
   [FROSTFIR]: [11, 17], [CROOKWILLOW]: [3, 5.5], [PALETREE]: [8, 13],
+  // Step 90: the Weepwillow a wide green dome; drowned trees broken grey stumps; the Bogcypress tall over the fen.
+  [WEEPWILLOW]: [8, 12], [DROWNED]: [3.5, 7.5], [BOGCYPRESS]: [12, 17],
 } as const;
 /**
  * Per-tree scale: the rules' size value (0..255) picks a height in the species' range, and the shape is scaled to
@@ -64,7 +66,7 @@ export function treeScale(species: number, size: number, shapeHeight: number): n
   return (lo + (hi - lo) * (size / 255)) / shapeHeight;
 }
 /** Bark texture repeat (m), as in tools/treeTextures.mjs. */
-const BARK_TILE = { [PINE]: 0.9, [BIRCH]: 0.7, [PALM]: 0.8, [THORN]: 0.7, [SNAG]: 0.7, [CROWN]: 1.4, [FERN]: 0.6, [CANE]: 0.5, [PADDLE]: 0.7, [MANGROVE]: 0.8, [PARASOL]: 0.8, [BOTTLE]: 2.2, [YELLOWBARK]: 0.7, [FROSTFIR]: 0.9, [CROOKWILLOW]: 0.6, [PALETREE]: 0.8 } as const;
+const BARK_TILE = { [PINE]: 0.9, [BIRCH]: 0.7, [PALM]: 0.8, [THORN]: 0.7, [SNAG]: 0.7, [CROWN]: 1.4, [FERN]: 0.6, [CANE]: 0.5, [PADDLE]: 0.7, [MANGROVE]: 0.8, [PARASOL]: 0.8, [BOTTLE]: 2.2, [YELLOWBARK]: 0.7, [FROSTFIR]: 0.9, [CROOKWILLOW]: 0.6, [PALETREE]: 0.8, [WEEPWILLOW]: 0.9, [DROWNED]: 0.9, [BOGCYPRESS]: 0.8 } as const;
 
 type V3 = [number, number, number];
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -253,6 +255,9 @@ export function buildTree(species: number, variant: number, lod: number, cards: 
   if (species === FROSTFIR) return buildFrostfir(variant, lod, cards);
   if (species === CROOKWILLOW) return buildCrookwillow(variant, lod, cards);
   if (species === PALETREE) return buildPaletree(variant, lod, cards);
+  if (species === WEEPWILLOW) return buildWeepwillow(variant, lod, cards);
+  if (species === DROWNED) return buildDrowned(variant, lod, cards);
+  if (species === BOGCYPRESS) return buildBogcypress(variant, lod, cards);
   return species === PINE ? buildPine(variant, lod, cards) : buildBirch(variant, lod, cards);
 }
 
@@ -1299,11 +1304,209 @@ function buildPaletree(variant: number, lod: number, cards: CardInfo[]): TreeSha
   return finish(PALETREE, variant, lod, bark, leaves, crownMid, Math.max(crownR[0], crownR[1]));
 }
 
+// ---------------------------------------------------------------- step 90: the swamp's trees
+/** Swamp card layers (after the tundra's 12): willow curtains and hanging moss, both hung from their top centre. */
+const MC = { willow: 64, moss: 68 } as const;
+
+/** Hangs a card straight down from a point (its top edge there), turned to face any way. */
+function hang(leaves: Builder, at: V3, r: Rng, list: CardInfo[], len: number, crownC: V3, crownR: [number, number], H: number, branchW: number, phase: number): void {
+  const c = pickCard(list, r);
+  card(leaves, { at, up: [0, 1, 0], size: len, roll: range(r, 0, 6.3), card: { ...c, attach: [c.attach[0], 1] }, crownC, crownR, height: H, branchW, phase });
+}
+
+/**
+ * The Weepwillow: a short, thick, fissured trunk that splits low into a few great limbs arching up and out; from the
+ * whole dome of the crown long curtains of narrow leaves hang straight down nearly to the ground (or the water), so the
+ * tree reads as a green fountain with dark hollows inside.
+ */
+function buildWeepwillow(variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const r = new Rng(29000 + variant * 5843);
+  const rd = new Rng(30000 + variant * 5843 + lod * 31);
+  const full = lod === 0;
+  const curtains = layerCards(cards, MC.willow);
+  const bark = new Builder();
+  const leaves = new Builder();
+  const H = range(r, 9.5, 11.5);
+  const baseR = range(r, 0.36, 0.48);
+  const splitY = range(r, 2.0, 3.0);
+  const lean = range(r, 0, 0.08), leanAz = range(r, 0, 6.3);
+  const trunk: Node[] = [];
+  const NT = full ? 6 : 3;
+  for (let k = 0; k <= NT; k++) {
+    const y = -0.8 + ((splitY + 0.8) * k) / NT;
+    const yy = Math.max(0, y);
+    trunk.push({ p: [Math.cos(leanAz) * lean * yy, y, Math.sin(leanAz) * lean * yy], r: baseR * (1 + 0.55 * Math.exp(-yy / 0.4)) * (1 - 0.12 * (yy / splitY)) });
+  }
+  tube(bark, trunk, { segments: full ? 10 : 6, tile: BARK_TILE[WEEPWILLOW], height: H, branch: () => 0, phase: rnd(r), ao: () => 0.6 });
+  const crownR: [number, number] = [range(r, 4.6, 5.6), H * 0.4];
+  const crownC: V3 = [0, H * 0.55, 0];
+  const split = trunk[trunk.length - 1].p;
+  const nl = 3 + Math.floor(rnd(r) * 3);
+  let az = range(r, 0, 6.3);
+  const tips: { p: V3; phase: number }[] = [];
+  for (let l = 0; l < nl; l++) {
+    az += (Math.PI * 2) / nl + range(r, -0.35, 0.35);
+    const d = dirAE(az, range(r, 0.75, 1.05));
+    const L = range(r, 5.5, 7.5);
+    // Up and out, then curving over: the dome's ribs.
+    const limb = crook(branchNodes(split, d, L, baseR * 0.55, 0.05, norm(cross(d, [0, 1, 0])), range(r, 0.7, 1.0), full ? 7 : 4), r, 0.12);
+    const phase = rnd(r);
+    tube(bark, limb, { segments: full ? 7 : 4, tile: BARK_TILE[WEEPWILLOW], height: H, phase, branch: (i) => (i / (limb.length - 1)) * 0.5, ao: () => 0.7 });
+    for (let i = 2; i < limb.length; i++) tips.push({ p: limb[i].p, phase });
+  }
+  // The curtains: strands hung from points on the crown's dome (a squashed half-ellipsoid over the limbs), each long
+  // enough to come down to 0.6-1.6 m above the ground, longest at the rim. A strand longer than one card is two.
+  const ns = full ? 95 : 36;
+  for (let k = 0; k < ns; k++) {
+    const a = range(rd, 0, 6.3);
+    const rr = Math.sqrt(rnd(rd)) * 0.95;
+    const top = H - 0.5 - (H - splitY - 1.5) * rr * rr;
+    const at: V3 = [Math.cos(a) * rr * crownR[0], top + range(rd, -0.3, 0.2), Math.sin(a) * rr * crownR[0]];
+    const near = tips.reduce((b, t) => (Math.hypot(t.p[0] - at[0], t.p[2] - at[2]) < Math.hypot(b.p[0] - at[0], b.p[2] - at[2]) ? t : b), tips[0]);
+    const reach = at[1] - range(rd, 0.6, 1.6);
+    const one = full ? range(rd, 2.6, 3.6) : range(rd, 3.8, 4.8);
+    // Inner strands (under the dome's top) stop higher: the hollow inside stays open.
+    const want = reach * (0.55 + 0.45 * rr);
+    // The strand's top arches out over the dome (its first card leans outward), then falls straight.
+    const out: V3 = [Math.cos(a), 0, Math.sin(a)];
+    const arch = full ? 1.4 : 2.0;
+    const c0 = pickCard(curtains, rd);
+    card(leaves, { at: [at[0], at[1] + 0.35, at[2]], up: norm([-out[0] * 0.9 * rr, 1, -out[2] * 0.9 * rr]), size: arch, roll: range(rd, -0.4, 0.4) + a, card: { ...c0, attach: [c0.attach[0], 1] }, crownC, crownR, height: H, branchW: 0.9, phase: near.phase });
+    for (let y = 0; y < want - 0.5; y += one * 0.82)
+      hang(leaves, [at[0] + out[0] * 0.55 * rr, at[1] - y, at[2] + out[2] * 0.55 * rr], rd, curtains, Math.min(one, want - y + 0.4), crownC, crownR, H, 0.9 + 0.1 * (y / want), near.phase);
+  }
+  return finish(WEEPWILLOW, variant, lod, bark, leaves, crownC[1], crownR[0]);
+}
+
+/**
+ * A drowned tree: a dead trunk standing in the water, bark long gone to bleached grey wood, the top snapped off in a
+ * jagged stub and a few crooked, broken limbs; a rag or two of hanging moss.
+ */
+function buildDrowned(variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const r = new Rng(31000 + variant * 4127);
+  const rd = new Rng(32000 + variant * 4127 + lod * 31);
+  const full = lod === 0;
+  const moss = layerCards(cards, MC.moss);
+  const bark = new Builder();
+  const leaves = new Builder();
+  const H = range(r, 4.5, 7);
+  const baseR = range(r, 0.2, 0.32);
+  const lean = range(r, 0.02, 0.18), leanAz = range(r, 0, 6.3);
+  const trunk: Node[] = [];
+  const NT = full ? 8 : 4;
+  for (let k = 0; k <= NT; k++) {
+    const y = -0.8 + ((H + 0.8) * k) / NT;
+    const yy = Math.max(0, y);
+    trunk.push({ p: [Math.cos(leanAz) * lean * yy, y, Math.sin(leanAz) * lean * yy], r: baseR * (1 + 0.7 * Math.exp(-yy / 0.4)) * (1 - 0.45 * (yy / H)) });
+  }
+  crook(trunk, r, 0.08);
+  // The snapped top: a short splinter off to one side of the stump.
+  const tipP = trunk[trunk.length - 1].p, tipR = trunk[trunk.length - 1].r;
+  tube(bark, trunk, { segments: full ? 8 : 5, tile: BARK_TILE[DROWNED], height: H, branch: () => 0, phase: rnd(r), ao: (k) => 0.62 + 0.3 * (k / NT) });
+  const sd = dirAE(range(r, 0, 6.3), 1.3);
+  tube(bark, [{ p: tipP, r: tipR * 0.9 }, { p: add(tipP, mul(sd, range(r, 0.4, 0.9))), r: 0.015 }], { segments: full ? 5 : 3, tile: BARK_TILE[DROWNED], height: H, branch: () => 0, phase: 0, ao: () => 0.9 });
+  const crownC: V3 = [0, H * 0.7, 0];
+  const crownR: [number, number] = [2.2, H * 0.35];
+  const nb = 2 + Math.floor(rnd(r) * 3);
+  let n = 0;
+  for (let b = 0; b < nb; b++) {
+    const t = range(r, 0.45, 0.9);
+    const i0 = Math.min(trunk.length - 2, Math.floor(t * (trunk.length - 1)));
+    const from = trunk[i0].p;
+    const d = dirAE(range(r, 0, 6.3), range(r, 0.15, 0.85));
+    const L = range(r, 0.8, 2.6);
+    const limb = crook(branchNodes(from, d, L, trunk[i0].r * 0.45, 0.03, norm(cross(d, [0, 1, 0])), range(r, -0.3, 0.4), full ? 5 : 3), r, 0.35);
+    tube(bark, limb, { segments: full ? 5 : 3, tile: BARK_TILE[DROWNED], height: H, phase: rnd(r), branch: (i) => (i / (limb.length - 1)) * 0.3, ao: () => 0.85 });
+    if (rnd(rd) < 0.55) {
+      hang(leaves, limb[Math.max(1, limb.length - 2)].p, rd, moss, full ? range(rd, 1.0, 1.6) : 1.8, crownC, crownR, H, 0.6, rnd(rd));
+      n++;
+    }
+  }
+  // Keeps the geometry lists in step with the other trees when no moss hangs.
+  if (!n) card(leaves, { at: [0, -2, 0], up: [0, 1, 0], size: 0.01, roll: 0, card: moss[0], crownC, crownR, height: H, branchW: 0, phase: 0 });
+  return finish(DROWNED, variant, lod, bark, leaves, crownC[1], crownR[0]);
+}
+
+/**
+ * The Bogcypress: a tall, straight, red-brown trunk standing on a great fluted, flared foot that spreads into the mud
+ * and water; an open, flat-topped crown of short level branches in its upper half, with soft feathery needle sprays,
+ * every branch hung with grey-green beards of moss.
+ */
+function buildBogcypress(variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const r = new Rng(33000 + variant * 3989);
+  const rd = new Rng(34000 + variant * 3989 + lod * 31);
+  const full = lod === 0;
+  // (Feathery needles: the woods' pine sprays, tinted softer in the shader; the moss is the swamp's own.)
+  const sprays = layerCards(cards, 0);
+  const moss = layerCards(cards, MC.moss);
+  const bark = new Builder();
+  const leaves = new Builder();
+  const H = range(r, 13, 16);
+  const baseR = range(r, 0.26, 0.34);
+  const lean = range(r, 0, 0.025), leanAz = range(r, 0, 6.3);
+  const axis = (y: number): V3 => [Math.cos(leanAz) * lean * y, y, Math.sin(leanAz) * lean * y];
+  const trunk: Node[] = [];
+  const NT = full ? 14 : 7;
+  for (let k = 0; k <= NT; k++) {
+    const y = -0.8 + ((H + 0.8) * k) / NT;
+    const yy = Math.max(0, y);
+    // The flared foot: nearly three times the trunk at the ground, swelling down over the first 1.5 m.
+    trunk.push({ p: axis(y), r: Math.max(0.03, baseR * (1 - 0.85 * (yy / H)) * (1 + 1.9 * Math.exp(-yy / 0.6))) });
+  }
+  tube(bark, trunk, { segments: full ? 12 : 6, tile: BARK_TILE[BOGCYPRESS], height: H, branch: () => 0, phase: rnd(r), ao: (k) => 0.55 + 0.3 * Math.min(1, trunk[k].p[1] / H + 0.15) });
+  // Knees: knobbly woody cones standing up out of the mud and water round the foot, as bog cypresses grow them.
+  const nk = full ? 7 + Math.floor(rnd(r) * 5) : 3;
+  for (let q = 0; q < nk; q++) {
+    const a = range(r, 0, 6.3), d = baseR * 3 + range(r, 0.3, 1.9);
+    const at: V3 = [Math.cos(a) * d, -0.3, Math.sin(a) * d];
+    const kh = range(r, 0.35, 0.8);
+    tube(bark, [{ p: at, r: range(r, 0.07, 0.11) }, { p: add(at, [range(r, -0.05, 0.05), 0.3 + kh * 0.6, range(r, -0.05, 0.05)]), r: 0.06 }, { p: add(at, [0, 0.3 + kh, 0]), r: 0.025 }], { segments: full ? 6 : 4, tile: BARK_TILE[BOGCYPRESS], height: H, branch: () => 0, phase: 0, ao: () => 0.55 });
+  }
+  const crownBase = H * range(r, 0.45, 0.55);
+  const crownMid = (crownBase + H) / 2;
+  const crownC: V3 = [0, crownMid, 0];
+  const crownR: [number, number] = [range(r, 3.2, 4.0), (H - crownBase) / 2 + 0.5];
+  let y = crownBase;
+  let az = range(r, 0, 6.3);
+  while (y < H - 0.4) {
+    const yRel = (y - crownBase) / (H - crownBase);
+    az += range(r, 1.9, 2.7);
+    const phase = rnd(r);
+    const keep = rnd(r);
+    // Level branches, about as long at the top as lower down (the flat top).
+    const L = range(r, 2.0, 3.4) * (1 - 0.3 * yRel);
+    if (!(keep > 0.92 || (!full && keep > 0.6))) {
+      const d = dirAE(az, range(r, -0.05, 0.25));
+      const nodes = crook(branchNodes(axis(y), d, L, 0.05 + 0.02 * L, 0.012, norm(cross(d, [0, 1, 0])), -0.2, full ? 5 : 3), r, 0.15);
+      const bw = L / 3;
+      tube(bark, nodes, { segments: full ? 5 : 3, tile: BARK_TILE[BOGCYPRESS], height: H, phase, branch: (i) => (i / (nodes.length - 1)) * bw, ao: () => 0.7 });
+      const outward = norm(sub(nodes[nodes.length - 1].p, nodes[0].p));
+      const step = full ? 0.28 : 0.55;
+      for (let t = 0.2; t <= 1.001; t += step / L) {
+        const f = Math.min(1, t) * (nodes.length - 1);
+        const i0 = Math.min(nodes.length - 2, Math.floor(f));
+        const at = add(nodes[i0].p, mul(sub(nodes[i0 + 1].p, nodes[i0].p), f - i0));
+        const up = norm(add(outward, [range(rd, -0.4, 0.4), range(rd, 0.25, 0.6), range(rd, -0.4, 0.4)]));
+        card(leaves, { at, up, size: full ? range(rd, 1.3, 1.8) : range(rd, 2.1, 2.6), roll: range(rd, -0.7, 0.7), card: pickCard(sprays, rd), crownC, crownR, height: H, branchW: bw, phase });
+        // Moss beards hang from the branch's inner half.
+        if (t < 0.75 && rnd(rd) < (full ? 0.3 : 0.2)) hang(leaves, add(at, [0, -0.05, 0]), rd, moss, full ? range(rd, 1.1, 2.0) : 2.2, crownC, crownR, H, bw, phase);
+      }
+    }
+    y += range(r, 0.32, 0.55);
+  }
+  const top = axis(H);
+  for (let k = 0; k < (full ? 4 : 2); k++)
+    card(leaves, { at: add(top, [0, -0.4, 0]), up: dirAE(range(rd, 0, 6.3), range(rd, 0.3, 0.8)), size: full ? 1.3 : 1.8, roll: range(rd, 0, 3.1), card: pickCard(sprays, rd), crownC, crownR, height: H, branchW: 0.3, phase: rnd(rd) });
+  return finish(BOGCYPRESS, variant, lod, bark, leaves, crownMid, Math.max(crownR[0], crownR[1]));
+}
+
 /** The species drawn, from how many barks the loaded sets hold: 2 the woods only, 4 with the desert (step 81), 9 with
  * the jungle too (step 83; a jungle planet loads the desert set as well, so the species stay in their order), 12 with
  * the savanna (step 85; a savanna planet loads the desert's and jungle's too).
  */
 export function speciesSet(barks: number): number[] {
+  // Step 90: 18 with the swamp (a swamp planet loads every set before it).
+  if (barks >= 18) return [PINE, BIRCH, PALM, THORN, SNAG, CROWN, FERN, CANE, PADDLE, MANGROVE, PARASOL, BOTTLE, YELLOWBARK, FROSTFIR, CROOKWILLOW, PALETREE, WEEPWILLOW, DROWNED, BOGCYPRESS];
   // Step 86: 15 with the tundra (a tundra planet loads every set before it).
   if (barks >= 15) return [PINE, BIRCH, PALM, THORN, SNAG, CROWN, FERN, CANE, PADDLE, MANGROVE, PARASOL, BOTTLE, YELLOWBARK, FROSTFIR, CROOKWILLOW, PALETREE];
   if (barks >= 12) return [PINE, BIRCH, PALM, THORN, SNAG, CROWN, FERN, CANE, PADDLE, MANGROVE, PARASOL, BOTTLE, YELLOWBARK];
@@ -1325,6 +1528,8 @@ export const IMPOSTOR_ELEVATIONS = [0.12, 0.85] as const; // radians above horiz
 export const IMPOSTOR_VIEWS = IMPOSTOR_AZIMUTHS * IMPOSTOR_ELEVATIONS.length + 1;
 /** Pixels per impostor cell. */
 export const IMPOSTOR_CELL = 128;
+/** Step 90: pixels per cell when the atlas needs four bands. */
+export const IMPOSTOR_CELL_SMALL = 120;
 
 export interface ImpostorEntry {
   species: number;
@@ -1341,12 +1546,14 @@ export const IMPOSTOR_BAND_COLUMNS = 64;
  * Atlas layout: one column per variant (pines first), one row per view. Step 83: past IMPOSTOR_BAND_COLUMNS columns
  * the atlas wraps into bands stacked downwards (column c is in band floor(c / columns)).
  */
-export function impostorLayout(set: number[] = [PINE, BIRCH]): { entries: ImpostorEntry[]; columns: number; bands: number; rows: number; width: number; height: number } {
+export function impostorLayout(set: number[] = [PINE, BIRCH]): { entries: ImpostorEntry[]; columns: number; bands: number; rows: number; cell: number; width: number; height: number } {
   const entries: ImpostorEntry[] = [];
   for (const sp of set) for (let v = 0; v < TREE_VARIANTS; v++) entries.push({ species: sp, variant: v, column: entries.length });
   const columns = Math.min(entries.length, IMPOSTOR_BAND_COLUMNS);
   const bands = Math.ceil(entries.length / columns);
-  return { entries, columns, bands, rows: IMPOSTOR_VIEWS * bands, width: columns * IMPOSTOR_CELL, height: IMPOSTOR_VIEWS * bands * IMPOSTOR_CELL };
+  // Step 90: four bands (a swamp planet's 19 species) would stack past 8192 px at 128 px a cell: 120 px then.
+  const cell = bands > 3 ? IMPOSTOR_CELL_SMALL : IMPOSTOR_CELL;
+  return { entries, columns, bands, rows: IMPOSTOR_VIEWS * bands, cell, width: columns * cell, height: IMPOSTOR_VIEWS * bands * cell };
 }
 
 /** View direction (towards the camera, tree frame) of an atlas row. */

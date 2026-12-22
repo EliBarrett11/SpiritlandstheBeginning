@@ -114,6 +114,11 @@ export let tundraAt: (face: number, s: number, t: number) => number = () => 0;
 export function setTundraAt(f: (face: number, s: number, t: number) => number): void {
   tundraAt = f;
 }
+/** Step 90: the Mirefen weight (0..1) at grid position (face, s, t); main sets it on a planet with swamp. */
+export let mireAt: (face: number, s: number, t: number) => number = () => 0;
+export function setMireAt(f: (face: number, s: number, t: number) => number): void {
+  mireAt = f;
+}
 /** Step 86: the tundra's snow line (m above sea), as the ground shader's TUNDRA_SNOW_M: snow above, moor below. */
 const TUNDRA_SNOW_M = 12.5;
 export let jungleAt: (face: number, s: number, t: number) => number = () => 0;
@@ -144,6 +149,8 @@ export interface CellInfo {
   gold: number;
   /** Step 86: Frostmoor weight 0..1. */
   cold: number;
+  /** Step 90: Mirefen weight 0..1. */
+  fen: number;
   /** Centre direction. */
   dir: number[];
 }
@@ -224,12 +231,18 @@ export class CellCache {
       w[MAT.grass] *= keep;
       w[MAT.forest] *= keep;
     }
+    // Step 90: the fen's green meadow grass thins to tufts, and no woodland plants (reeds and bog plants replace them).
+    const fen = mireAt(face, s, t);
+    if (fen > 0) {
+      w[MAT.grass] *= 1 - 0.7 * Math.min(1, fen * 1.6);
+      w[MAT.forest] *= 1 - Math.min(1, fen * 1.6);
+    }
     // Step 87: a salt pan grows nothing at all.
     if (dry > 0 && bareAt(d)) {
       for (let m = 0; m < w.length; m++) w[m] = 0;
-      return { face, i, j, w, h, c, forest, village, grassVar: 0, lake: 0, snow: 0, dry: 0, wild: 0, gold: 0, cold: 0, dir: d };
+      return { face, i, j, w, h, c, forest, village, grassVar: 0, lake: 0, snow: 0, dry: 0, wild: 0, gold: 0, cold: 0, fen: 0, dir: d };
     }
-    return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dry, wild, gold, cold, dir: d };
+    return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dry, wild, gold, cold, fen, dir: d };
   }
 
   private build(key: number): Float32Array {
@@ -828,6 +841,27 @@ function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
       [31, moor * 0.05 * cl(4.2, 12, 0.25, 0.5), 0.6],
     );
   }
+  // Step 90: the Mirefen (layers 32-39). Reed beds stand thick in the shallows and along every wet edge, from half a metre
+  // of water to a metre above it (where the rules hide units in them): tall plumed reeds and bulrushes, dead winter reed
+  // in drifts, sedge round the margins. Above them, on the drier fen, sedge, arrow-leaf at the water's edge, pitcher
+  // plants and marsh marigolds in low patches, and creeping bog plants on the moss. Thin on village floors; none on
+  // steep ground or in the deeper pools.
+  if (cell.fen > 0.2 && cell.h > -0.45) {
+    const ff = smooth(0.2, 0.7, cell.fen) * (1 - 0.85 * smooth(0.05, 0.4, cell.village)) * (1 - 0.85 * (1 - smooth(0.8, 0.92, cell.c)));
+    const reedBed = ff * (1 - smooth(0.6, 1.1, cell.h)) * smooth(-0.45, -0.25, cell.h) * (0.25 + 0.75 * cl(2.9, 11, 0.2, 0.45));
+    const bank = ff * smooth(0.2, 0.6, cell.h) * (1 - smooth(2.5, 4.5, cell.h));
+    const fen = ff * smooth(0.3, 0.9, cell.h);
+    kinds.push(
+      [32, reedBed * (0.45 + 0.4 * cl(6.2, 9, 0.2, 0.5)), 2.3],
+      [33, reedBed * 0.4 * cl(1.4, 7, 0.25, 0.5), 1.8],
+      [34, reedBed * 0.3 * cl(8.6, 12, 0.3, 0.5) + fen * 0.04, 1.6],
+      [35, reedBed * 0.15 + fen * (0.1 + 0.25 * cl(4.4, 10, 0.2, 0.45)), 0.75],
+      [36, bank * 0.12 * cl(7.7, 8, 0.25, 0.5), 0.6],
+      [37, fen * 0.05 * cl(3.1, 13, 0.3, 0.5), 0.45],
+      [38, fen * 0.06 * cl(5.8, 9, 0.25, 0.5), 0.4],
+      [39, fen * 0.08 * cl(0.9, 11, 0.2, 0.45), 0.28],
+    );
+  }
   // Step 81: the Sunscar's own plants (layers 8-11): dry tussocks in loose drifts, thorn shrubs scattered, the odd
   // pillar succulent standing alone on firmer ground, and a few tumbleweeds caught in hollows. Nothing in water.
   if (cell.dry > 0.2 && cell.h > 0.4 && cell.lake < 0.5) {
@@ -847,7 +881,7 @@ function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
       const t = cell.j + hashU(cell.j * 3 + layer, cell.i + k, cell.face + 43);
       place(s, t, _o);
       const hgt = size * (0.7 + 0.55 * hashU(k, cell.i + layer, cell.j + 3));
-      const sway = layer >= 28 ? 0.15 : layer >= 24 ? 0.7 : layer === 6 || layer === 9 ? 0.35 : layer === 10 ? 0.05 : layer === 11 ? 0.15 : layer >= 16 && layer <= 19 ? 0.8 : layer === 21 ? 0.1 : layer >= 20 ? 0.35 : layer === 4 || layer >= 12 ? 0.7 : 1;
+      const sway = layer >= 36 ? 0.3 : layer >= 32 ? 0.85 : layer >= 28 ? 0.15 : layer >= 24 ? 0.7 : layer === 6 || layer === 9 ? 0.35 : layer === 10 ? 0.05 : layer === 11 ? 0.15 : layer >= 16 && layer <= 19 ? 0.8 : layer === 21 ? 0.1 : layer >= 20 ? 0.35 : layer === 4 || layer >= 12 ? 0.7 : 1;
       out.push(_o[0], _o[1], _o[2], hashU(k, cell.j + layer, cell.i) * Math.PI * 2, hgt, hgt * aspect[layer], layer, hashU(cell.face + layer, cell.i * 7 + k, cell.j), dryLand * 0.4, 0, sway);
     }
   }

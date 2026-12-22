@@ -4,6 +4,40 @@ Newest entry at the top.
 
 ---
 
+## Step 90: Mirefen swamp land and life (terrain types P12, 2026-12-22)
+
+Elliott (19:02) sent all 17 T14 Mirefen images ("Is this everything you need?"). First step of wave 2: the swamp's land, water, plants, trees, rules and animals, as one step. Its landmarks are next (P13).
+
+**Built.**
+- **Land** (`src/sim/mire.ts` `shapeMire`, `FEN`): Mirefen ground lower than 9 m sinks into a wide fen just under the water's level: black-water pools no deeper than 55 cm (wadeable everywhere), broken by low mud islands and hummocks up to 70 cm. Hills keep their shape; the sea stays the sea; village floors are kept clear.
+- **Rules** (`MIRE_RULES`): the fen's reeds and mist (Mirefen ground from -70 to +90 cm, 48 m clear of villages, `units.mire`) hide people from anyone further than 9 m (until they strike), see 85 % as far, and walk 85 % speed on the mud (wading in the pools is slower still, as anywhere). The rival AI counts fen ground as slow on its routes and runs its wood trips here too.
+- **Trees** (`src/sim/trees.ts`): Weepwillow (16), drowned tree (17) and Bogcypress (18), standing into the pools down to -55 cm: drowned trees further in, willows and cypresses at the edges, birches only on the drier hills. A drowned tree's rotten trunk gives 2 logs. Shapes in `src/render/treeShapes.ts`: the willow a wide dome hung with leaf curtains down nearly to the water; the drowned tree a bleached, snapped-off trunk with a few broken limbs and a rag of moss; the Bogcypress a tall red-brown trunk on a flared foot with knees standing out of the mud, a flat-topped crown of soft sprays hung with moss. A swamp planet loads every tree set (19 species), so the far-tree picture sheet needs a fourth band; its cells drop to 120 px only then (other planets unchanged).
+- **Ground** (`tools/textures.mjs mire`, `public/textures/mire-*`): peat, mud, duckweed, bog moss and root mud, after the other terrains' layers (`terrainMaterial.ts`): black peat on the low wet flats with slick mud in drifts, duckweed on the pool floors, bog moss with peat on higher meadow, root mud under the woods. A second terrain map texture (`terrainKinds.ts` `cube2`, red = Mirefen) because the first one's four channels were full; its other three channels are kept for Ashlands, Emberleaf and Stonecrown.
+- **Water** (`sea.ts`, `lakeWater.ts`): the fen's water is still (no swell, almost no foam) and black with peat, a hand's depth hiding the bed, with drifting rafts of dark duckweed on the surface, thick along the edges; loose scree on the fen's banks draws as mud.
+- **Plants** (`groundcover.ts`, layers 32-39 from `t14_reeds` and `t14_bogplants`): plumed reeds, bulrushes, dead reed and sedge thick in the shallows and along every wet edge (where the rules hide people); arrow-leaf, pitcher plants, marsh marigolds and creeping bog plants on the drier fen.
+- **Mist** (`terrainKinds.ts` `fenMist`, used by the ground and water shaders): a low white mist lying on the water and mud (ground under ~2.5 m above the water fades into it with distance, in slow drifting banks), thickest at dawn, dusk and night, and only with the camera down near the ground (from higher up it whitened the whole swamp). A first version as a screen effect drew pale rectangles behind leaf cards, so it moved into the shaders.
+- **Wildlife** (look only, `wildlife.ts`, `wildlifeBrain.ts`): grey herons (stand still, stalk slowly, flap off heavily with legs trailing), olive-brown blotched marsh frogs, dragonflies (hover, then dart) and midge swarms dancing in one spot.
+- **Preset** "Mire Lands" (`?land=2220-000001`). Tool hook `__game.mireInfo()`.
+- Art fixes in the tools: the reeds' plumes and the willow leaves and moss came out pink (the magenta background mixed all through their fine parts); `tools/plantTextures.mjs` (`unpink`) and `tools/treeTextures.mjs` now turn that back to straw and purple-brown, and the shader deepens the willow green.
+
+**Tests.** New `test/mire90.test.ts` (8): no fen, cover or swamp trees without swamp; Mire Lands seeds 1-2 sink 1000+ points into shallow pools and 1000+ into mud; cover only on Mirefen inside its heights and off village floors; hiding works past 9 m and not close by; the three species grow (100+ each), drowned trees give 2 logs, wood is 0.9-1.6x Classic; the tree shapes build in order and the picture sheet fits 8192 px; willow curtains reach near the ground; herons, frogs, dragonflies and midges appear on swamp ground and midges stay in a tight cloud.
+
+Full suite: 691 of 697 passed. The 6 misses are speed timings on this shared cloud CPU while screenshots ran: the known tick10a, tick10b and tick12a, plus kinClips, wood and vision14c, which all passed when re-run alone (vision14c failed once more and passed on the next run: its known flake).
+
+**Perf.** Not measured (no GPU here). Added on swamp planets: 3 tree species (a willow is about 1.2x a pine's triangles), 8 plant layers, one more small cube texture look-up per ground and water pixel, the fen mist (a few ALU per ground and water pixel, only on swamp planets), 4 animal kinds (instanced, 8 small draws). No new budget line: they fall under the existing Trees, Grass, Wildlife and post lines. Classic planets draw exactly as before.
+
+**Shots** (cloud software renderer, 1280 x 720): `/mnt/project-files/shots/mirefen-p12/`: 1 fen overview, 2 fen water with cypress knees and duckweed, 3 reeds, 4 willows over the pools, 5 heron (crop), 6 marsh frog (crop), 7 dragonfly, 8 midges (the tiny dark specks under the willows).
+
+**Notes for Elliott.** Please look closely at the willows and the reeds: the willow is built from your hanging leaf art and may want tuning once you see it at game zoom on your PC. Next: P13, the Mirefen landmarks.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|---|
+| Step 90 | 15 | 95 | 20 | 115 | 35 | 280 |
+
+Wasted time: about 70 min. Shot rounds were spoiled by the camera landing inside reed beds and willow curtains, and once inside a mud bank (it saw through the ground, so boulders looked as if they floated: a shot-tool fault, not the game's); the first round also showed the pink art cast and a screen-space mist that had to move into the shaders.
+
+---
+
 ## Step 89: terrain AI and polish (terrain types P11, 2026-12-22)
 
 Elliott (16:16): "Perfect! Push to live and onto the next please." then (16:34) "please continue". P11 of the terrain types plan: the rival learns the new terrains, plus polish. This finishes wave 1 (Greenwood, Sunscar, Greenwild, Goldgrass, Frostmoor).

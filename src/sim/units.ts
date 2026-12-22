@@ -44,6 +44,7 @@ import { DESERT_RULES, desertPoints } from './desert';
 import { JUNGLE_RULES, junglePoints } from './jungle';
 import { SAVANNA_RULES, savannaMarks, savannaPoints } from './savanna';
 import { snowPoints, TUNDRA_RULES } from './tundra';
+import { MIRE_RULES, mirePoints } from './mire';
 import { KIND_NEEDLE, type BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
@@ -71,6 +72,8 @@ const fKey = (x: number, y: number, z: number): number => ((x + 512) * 1024 + (y
 export const unitsFromCm = (cm: number): number => Math.floor((cm * R) / (PLANET_RADIUS_M * 100));
 /** Step 83: how close an enemy must be to see someone in jungle undergrowth (sphere units). */
 const HIDE_U = Math.floor((JUNGLE_RULES.hideM * 100 * R) / (PLANET_RADIUS_M * 100));
+/** Step 90: the same for the Mirefen's reeds and mist. */
+const MIRE_HIDE_U = Math.floor((MIRE_RULES.hideM * 100 * R) / (PLANET_RADIUS_M * 100));
 /** Sphere units from millimetres (floor). */
 export const unitsFromMm = (mm: number): number => Math.floor((mm * R) / (PLANET_RADIUS_M * 1000));
 
@@ -1030,6 +1033,8 @@ export class Units {
   readonly openGrass: Uint8Array;
   /** Step 86: per walking-graph point, 1 on Frostmoor snow (slower going). */
   readonly snow: Uint8Array;
+  /** Step 90: per walking-graph point, 1 in the Mirefen's reeds and mist (slower on the mud, sees less, hides). */
+  readonly mire: Uint8Array;
   /** Step 25: the combat overhaul's proposed rules (COMBAT2: pairs, flanks, blocks, nerve ...); the Combat Arena only. */
   combat2 = false;
   private readonly rng: Rng;
@@ -1145,6 +1150,7 @@ export class Units {
     this.mark = savannaMarks(this.graph.count, this.graph.face, this.graph.idx, terrain.savanna);
     this.openGrass = savannaPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.snow = snowPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
+    this.mire = mirePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.fixed = new ObstacleMap(this.graph);
     this.huts = new ObstacleMap(this.graph);
     this.trunks = new ObstacleMap(this.graph);
@@ -7701,6 +7707,8 @@ export class Units {
       else if (this.openGrass[u.point]) want = Math.trunc((want * SAVANNA_RULES.walkPct) / 100);
       // Step 86: Frostmoor snow is slower going.
       else if (this.snow[u.point]) want = Math.trunc((want * TUNDRA_RULES.walkPct) / 100);
+      // Step 90: so is the Mirefen's mud (its pools are waded, above).
+      else if (this.mire[u.point]) want = Math.trunc((want * MIRE_RULES.walkPct) / 100);
       // Speed changes smoothly.
       if (u.speed < want) u.speed = Math.min(want, u.speed + RU.accel);
       else u.speed = Math.max(want, u.speed - Math.trunc((RU.accel * 3) / 2));
@@ -8260,6 +8268,8 @@ export class Units {
     if (this.cover && this.cover[b.point] === 1 && this.tickNo - b.swing > RIVERS.mistRevealTicks) return false;
     // Step 83: in jungle undergrowth, unseen from further than a few metres until they attack.
     if (b.point >= 0 && this.undergrowth[b.point] === 1 && this.tickNo - b.swing > RIVERS.mistRevealTicks && dist2(a.p, b.p) > HIDE_U * HIDE_U) return false;
+    // Step 90: the same in the Mirefen's reeds and mist.
+    if (b.point >= 0 && this.mire[b.point] === 1 && this.tickNo - b.swing > RIVERS.mistRevealTicks && dist2(a.p, b.p) > MIRE_HIDE_U * MIRE_HIDE_U) return false;
     return !(b.role === ROLE_SHADE && b.disguisedAs === a.tribe);
   }
 

@@ -23,9 +23,9 @@ import { blur, compress, flattenTone, makeImage, makeSeamless, mipChain, normalM
 const SIZE = 1024;
 const RAW = 'art/raw/t1';
 const OUT = 'public/textures';
-const SET = ['kit', 'unit', 'desert', 'jungle', 'savanna', 'tundra'].includes(process.argv[2]) ? process.argv[2] : 'ground';
+const SET = ['kit', 'unit', 'desert', 'jungle', 'savanna', 'tundra', 'mire'].includes(process.argv[2]) ? process.argv[2] : 'ground';
 const PREFIX = SET === 'ground' ? 'terrain' : SET;
-const SHEET = SET === 'desert' || SET === 'jungle' || SET === 'savanna' || SET === 'tundra' ? 'docs/art' : SET === 'kit' ? 'docs/shots/step-06b' : SET === 'unit' ? 'docs/shots/step-07b2' : process.env.SHEET_DIR || 'docs/shots/step-02b';
+const SHEET = SET === 'desert' || SET === 'jungle' || SET === 'savanna' || SET === 'tundra' || SET === 'mire' ? 'docs/art' : SET === 'kit' ? 'docs/shots/step-06b' : SET === 'unit' ? 'docs/shots/step-07b2' : process.env.SHEET_DIR || 'docs/shots/step-02b';
 const SHEET_T3 = 'docs/shots/step-05b';
 
 /**
@@ -163,7 +163,20 @@ const TUNDRA_MATERIALS = [
   { name: 'moss', raw: 'art/raw/t13/t13_moss', tile: 3, relief: 0.035, rough: (h) => 0.88 + 0.08 * (1 - h), align: true, grade: { sat: 1.25, gain: 0.75 } },
   { name: 'frostrock', raw: 'art/raw/t13/t13_frostrock', tile: 6, relief: 0.2, rough: (h) => 0.72 + 0.16 * (1 - h), align: true, grade: { sat: 0.9, gain: 0.95 } },
 ];
-const LIST = SET === 'tundra' ? TUNDRA_MATERIALS : SET === 'savanna' ? SAVANNA_MATERIALS : SET === 'jungle' ? JUNGLE_MATERIALS : SET === 'desert' ? DESERT_MATERIALS : SET === 'kit' ? KIT_MATERIALS : SET === 'unit' ? UNIT_MATERIALS : MATERIALS;
+/**
+ * Step 90 (art/raw/t14, Mirefen): the swamp ground, appended after the other terrains' layers when it is on the planet.
+ * Peat: the bog's open ground; mud: the fen's mud islands and shores; duckweed: the shallow pools' floor seen through
+ * the water (and the water's own surface uses it too); bog moss: the hummocks and drier fen; root mud: under the trees
+ * and the woods' floor.
+ */
+const MIRE_MATERIALS = [
+  { name: 'peat', raw: 'art/raw/t14/t14_peat', tile: 3.5, relief: 0.04, rough: (h) => 0.55 + 0.35 * h, align: true, grade: { sat: 1.0, gain: 0.95 } },
+  { name: 'mud', raw: 'art/raw/t14/t14_mud', tile: 4, relief: 0.05, rough: (h) => 0.25 + 0.45 * h, align: true, grade: { sat: 0.95, gain: 0.85 } },
+  { name: 'duckweed', raw: 'art/raw/t14/t14_duckweed', tile: 3, relief: 0.015, rough: (h) => 0.5 + 0.3 * h, align: true, grade: { sat: 0.85, gain: 0.72 } },
+  { name: 'bogmoss', raw: 'art/raw/t14/t14_bogmoss', tile: 3, relief: 0.035, rough: (h) => 0.7 + 0.2 * (1 - h), align: true, grade: { sat: 0.78, gain: 0.55 } },
+  { name: 'rootmud', raw: 'art/raw/t14/t14_rootmud', tile: 3.5, relief: 0.05, rough: (h) => 0.6 + 0.3 * (1 - h), align: true },
+];
+const LIST = SET === 'mire' ? MIRE_MATERIALS : SET === 'tundra' ? TUNDRA_MATERIALS : SET === 'savanna' ? SAVANNA_MATERIALS : SET === 'jungle' ? JUNGLE_MATERIALS : SET === 'desert' ? DESERT_MATERIALS : SET === 'kit' ? KIT_MATERIALS : SET === 'unit' ? UNIT_MATERIALS : MATERIALS;
 
 /** Luminance of an RGB image (0..1 floats) with its slow variation removed (for matching edges). */
 function highPass(img) {
@@ -411,8 +424,8 @@ await sharp({ create: { width: 140 + 3 * (cell + 8), height: rows.length * (cell
   .toFile(file);
 console.log(`Saved ${file} (each row: colour tiled 2x2, height, normal)`);
 }
-if (SET === 'desert' || SET === 'jungle' || SET === 'savanna' || SET === 'tundra') {
-  await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/${SET === 'desert' ? 't10-desert' : SET === 'jungle' ? 't11-jungle' : SET === 'savanna' ? 't12-savanna' : 't13-tundra'}-sheet.png`);
+if (SET === 'desert' || SET === 'jungle' || SET === 'savanna' || SET === 'tundra' || SET === 'mire') {
+  await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/${SET === 'desert' ? 't10-desert' : SET === 'jungle' ? 't11-jungle' : SET === 'savanna' ? 't12-savanna' : SET === 'tundra' ? 't13-tundra' : 't14-mire'}-sheet.png`);
 } else if (SET === 'kit') {
   await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/textures-sheet.png`);
 } else if (SET === 'unit') {
