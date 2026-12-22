@@ -2,7 +2,7 @@ import { FACE_POINTS, GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type CubePoint, type Vec3i } from './cube';
 import { gradNoise } from './noise';
 import { Rng } from './rng';
-import { SUNSCAR } from './planetSettings';
+import { bigLandmarks, CLASSIC, landmarkCount, SUNSCAR, type PlanetSettings } from './planetSettings';
 import type { TerrainMap } from './terrainMap';
 import type { Lake, LakeSet } from './lakes';
 
@@ -49,6 +49,33 @@ export const OASES = {
   villageM: 60,
 };
 /**
+ * Step 87, the desert's landmarks. The Singing Dune: one huge crescent dune deep in the desert, a long gentle windward
+ * side up to a sharp crest and a steep slip face, its horns swept downwind; people on its crest see much further.
+ * Salt pans: dead-flat white crusts of salt in shallow desert hollows; hard going underfoot is easy going (no sand).
+ */
+export const SINGING_DUNE = {
+  heightCm: 750,
+  /** Half its length, the windward slope's width and the slip face's width, cells (about 3 m). */
+  halfCells: 8,
+  windCells: 7,
+  /** (A slip face this wide stays sand-steep, about 23 degrees, not rock: the ground look turns steeper slopes to rock.) */
+  leeCells: 6,
+  /** How far the horns sweep downwind, cells. */
+  hornCells: 3,
+  villageM: 90,
+  /** Sight from the crest, percent of normal (instead of the open desert's sightPct). */
+  sightPct: 170,
+};
+export const SALT_PANS = {
+  count: 3,
+  radiusCells: [4, 6] as const,
+  /** Only on fairly flat low desert: the ground under it within this many cm. */
+  flatCm: 600,
+  heightCm: [120, 1600] as const,
+  villageM: 50,
+};
+
+/**
  * Step 81: the desert's rules twists. Walking on Sunscar is slower (dune sand), people standing on it see further, and
  * Kin working near an oasis work faster. Starting terrain is the same for every tribe, so none of this favours one.
  */
@@ -61,8 +88,8 @@ export const DESERT_RULES = {
 };
 
 /**
- * Per graph point: 0 not desert, 1 Sunscar, 2 Sunscar near an oasis (for the twists). face/idx: each point's face and
- * index on it; kind: the terrain map.
+ * Per graph point: 0 not desert, 1 Sunscar, 2 Sunscar near an oasis (for the twists); step 87: 3 the Singing Dune's
+ * crest, 4 a salt pan. face/idx: each point's face and index on it; kind: the terrain map.
  */
 export function desertPoints(count: number, face: Uint8Array, idx: Int32Array, kind: readonly Uint8Array[], shapes: DesertShapes | null): Uint8Array {
   const out = new Uint8Array(count);
@@ -74,6 +101,8 @@ export function desertPoints(count: number, face: Uint8Array, idx: Int32Array, k
     out[p] = 1;
     const i = k % S, j = (k / S) | 0;
     if (shapes?.oases.some((o) => o.face === f && (o.ci - i) ** 2 + (o.cj - j) ** 2 <= R * R)) out[p] = 2;
+    if (shapes?.singing && shapes.singing.face === f && shapes.singing.crest.includes(k)) out[p] = 3;
+    if (shapes?.saltPans.some((o) => o.face === f && (o.ci - i) ** 2 + (o.cj - j) ** 2 <= o.rCells * o.rCells)) out[p] = 4;
   }
   return out;
 }
@@ -98,6 +127,10 @@ export interface DesertShapes {
   mesas: { face: number; ci: number; cj: number; rCells: number; topCm: number }[];
   wadis: { face: number; points: number[] }[];
   oases: { face: number; ci: number; cj: number; rCells: number; levelCm: number }[];
+  /** Step 87: the Singing Dune (its middle, the downwind direction as a grid step, and its crest points), or null. */
+  singing: { face: number; ci: number; cj: number; di: number; dj: number; crest: number[] } | null;
+  /** Step 87: the salt pans (flat at levelCm). */
+  saltPans: { face: number; ci: number; cj: number; rCells: number; levelCm: number }[];
 }
 
 /** Per face, per point: Sunscar weight 0..256 (the map softened over a few cells), or null when there is no desert. */
@@ -155,7 +188,7 @@ export function shapeDesert(heights: Int32Array[], seed: number, map: TerrainMap
     for (const v of vpos) best = Math.min(best, d2(s, v));
     return best >= clearOut * clearOut ? 1024 : smoothI(clearIn, clearOut, isqrt(best));
   };
-  const shapes: DesertShapes = { mesas: [], wadis: [], oases: [] };
+  const shapes: DesertShapes = { mesas: [], wadis: [], oases: [], singing: null, saltPans: [] };
 
   // 1. Dunes: ridged noise (crests where the noise crosses zero), in fields, stretched across the wind.
   const ridge = um(DUNES.ridgeM), field = um(DUNES.fieldM);
@@ -339,4 +372,126 @@ export function carveOases(heights: Int32Array[], seed: number, map: TerrainMap,
     shapes.oases.push({ face: c.f, ci: c.i, cj: c.j, rCells: r, levelCm: level });
   }
   return lakes;
+}
+
+/**
+ * Step 87: the desert's landmarks, after the oases (clear of every lake, river, landmark and of each other): the
+ * Singing Dune, then the salt pans. Records them in shapes. Own random stream.
+ */
+export function carveDesertLandmarks(heights: Int32Array[], seed: number, map: TerrainMap, villages: readonly CubePoint[], shapes: DesertShapes, water: LakeSet, avoid: readonly { face: number; ci: number; cj: number; r: number }[], planet: PlanetSettings = CLASSIC): void {
+  const dw = desertWeights(map);
+  if (!dw) return;
+  const rng = new Rng((seed ^ 0x73696e67) | 0);
+  const vpos = villages.map((v) => spherifyInt(cubePos(v.face, v.i, v.j)));
+  const taken: { face: number; ci: number; cj: number; r: number }[] = [
+    ...avoid,
+    ...shapes.mesas.map((m) => ({ face: m.face, ci: m.ci, cj: m.cj, r: m.rCells + 3 })),
+    ...shapes.oases.map((o) => ({ face: o.face, ci: o.ci, cj: o.cj, r: o.rCells + 4 })),
+  ];
+  /** Whether a disc of radius r round (f, i, j) is desert dry land above minCm, clear of water and taken. */
+  const clear = (f: number, i: number, j: number, r: number, minCm: number, desertR = r): boolean => {
+    if (i - r < 2 || j - r < 2 || i + r > N - 2 || j + r > N - 2) return false;
+    if (taken.some((a) => a.face === f && (i - a.ci) ** 2 + (j - a.cj) ** 2 < (a.r + r) ** 2)) return false;
+    const lv = water.level[f];
+    for (let dj = -r; dj <= r; dj++)
+      for (let di = -r; di <= r; di++) {
+        if (di * di + dj * dj > r * r) continue;
+        const k = pointIndex(i + di, j + dj);
+        if ((di * di + dj * dj <= desertR * desertR && dw[f][k] < 160) || heights[f][k] < minCm || lv[k] > 0) return false;
+      }
+    return true;
+  };
+  // Candidates: deep desert points (every second one), in a fixed order.
+  const cands: { f: number; i: number; j: number }[] = [];
+  for (let f = 0; f < 6; f++)
+    for (let j = 4; j <= N - 4; j += 2)
+      for (let i = 4; i <= N - 4; i += 2) if (dw[f][pointIndex(i, j)] === 256 && water.level[f][pointIndex(i, j)] <= 0) cands.push({ f, i, j });
+  if (!cands.length) return;
+  // Tried in a seeded order, every one if need be (so any desert big enough gets its landmarks).
+  const salt = rng.nextU32() | 0;
+  const order = (k: number) => cands.map((c, n) => ({ c, h: hash(c.i * 7 + k, c.j * 13 + c.f, salt), n })).sort((a, b) => a.h - b.h || a.n - b.n).map((x) => x.c);
+  const farFrom = (f: number, i: number, j: number, m: number): boolean => {
+    const s = spherifyInt(cubePos(f, i, j));
+    const far = um(m);
+    return !vpos.some((v) => d2(s, v) < far * far);
+  };
+
+  // The Singing Dune (three-quarter size where no desert is big enough for the full one).
+  const D = SINGING_DUNE;
+  const DIRS: [number, number][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  // (The Landmarks setting: the dune at Normal and Many; Off, Few, Normal, Many salt pans 0, half, all, one and a half times.)
+  // (On level ground first, so its slopes are the dune's own and stay sand: a dune heaped on a steep hill reads as rock.)
+  const span = (f: number, i: number, j: number, r: number): number => {
+    let lo = Infinity, hi = -Infinity;
+    for (let b = -r; b <= r; b += 2)
+      for (let a = -r; a <= r; a += 2) {
+        if (a * a + b * b > r * r) continue;
+        const h = heights[f][pointIndex(i + a, j + b)];
+        lo = Math.min(lo, h);
+        hi = Math.max(hi, h);
+      }
+    return hi - lo;
+  };
+  const tries: [number, number][] = bigLandmarks(planet) ? [[4, 300], [3, 300], [4, 600], [3, 600], [4, 1 << 30], [3, 1 << 30]] : [];
+  for (const [q, flat] of tries) {
+    const half = Math.floor((D.halfCells * q) / 4), wind = Math.floor((D.windCells * q) / 4), lee = D.leeCells, tall = Math.floor((D.heightCm * q) / 4);
+    const reach = half + wind + 2;
+    for (const { f, i, j } of order(1)) {
+      if (shapes.singing) break;
+      const [di, dj] = DIRS[hash(i, j, salt ^ 77) & 3];
+      if (!farFrom(f, i, j, D.villageM) || !clear(f, i, j, reach, 80, Math.floor((10 * q) / 4)) || span(f, i, j, reach) > flat) continue;
+      const hs = heights[f];
+      const crest: number[] = [];
+      const L = half * 64, W = wind * 64, E = lee * 64;
+      for (let b = -reach; b <= reach; b++)
+        for (let a = -reach; a <= reach; a++) {
+          // along: across the wind (cells x 64); x: downwind of the crest line, which bends downwind toward the horns.
+          const along = (a * -dj + b * di) * 64;
+          if (Math.abs(along) >= L) continue;
+          const t = Math.min(1024, Math.floor((Math.abs(along) * 1024) / L));
+          const x = (a * di + b * dj) * 64 - Math.floor((D.hornCells * 64 * t * t) / (1024 * 1024));
+          const ka = 1024 - smoothI(0, L, Math.abs(along));
+          const kx = x <= 0 ? 1024 - smoothI(0, W, -x) : 1024 - smoothI(0, E, x);
+          const dh = Math.floor((Math.floor((tall * ka) / 1024) * kx) / 1024);
+          if (dh <= 0) continue;
+          const k = pointIndex(i + a, j + b);
+          hs[k] += dh;
+          if (ka > 600 && Math.abs(x) <= 64) crest.push(k);
+        }
+      shapes.singing = { face: f, ci: i, cj: j, di, dj, crest };
+      taken.push({ face: f, ci: i, cj: j, r: reach + 2 });
+    }
+  }
+
+  // Salt pans.
+  const P = SALT_PANS;
+  for (const { f, i, j } of order(2)) {
+    if (shapes.saltPans.length >= landmarkCount(planet, P.count)) break;
+    const r = P.radiusCells[0] + (hash(j, i, salt ^ 91) % (P.radiusCells[1] - P.radiusCells[0] + 1));
+    if (!farFrom(f, i, j, P.villageM) || !clear(f, i, j, r + 2, P.heightCm[0])) continue;
+    if (shapes.saltPans.some((o) => o.face === f && (o.ci - i) ** 2 + (o.cj - j) ** 2 < 24 * 24)) continue;
+    const hs = heights[f];
+    let lo = Infinity, hi = -Infinity;
+    for (let b = -r - 2; b <= r + 2; b++)
+      for (let a = -r - 2; a <= r + 2; a++) {
+        if (a * a + b * b > (r + 2) * (r + 2)) continue;
+        const h = hs[pointIndex(i + a, j + b)];
+        lo = Math.min(lo, h);
+        hi = Math.max(hi, h);
+      }
+    if (hi - lo > P.flatCm || lo > P.heightCm[1]) continue;
+    // Dead flat at the lowest point of its rim (no hollow for water to stand in), blending out over two cells.
+    for (let b = -r - 2; b <= r + 2; b++)
+      for (let a = -r - 2; a <= r + 2; a++) {
+        const q = a * a + b * b;
+        const k = pointIndex(i + a, j + b);
+        if (q <= r * r) hs[k] = lo;
+        else if (q <= (r + 2) * (r + 2)) {
+          const t = isqrt(q * 65536) - (r << 8); // 0..512
+          hs[k] = lo + Math.floor(((hs[k] - lo) * Math.min(512, Math.max(0, t))) / 512);
+        }
+      }
+    shapes.saltPans.push({ face: f, ci: i, cj: j, rCells: r, levelCm: lo });
+    taken.push({ face: f, ci: i, cj: j, r: r + 3 });
+  }
 }

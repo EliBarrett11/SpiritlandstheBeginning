@@ -67,7 +67,7 @@ import { DummyView } from './render/dummies';
 import { T_FALLEN } from './sim/wood';
 import { DOCK, BALLOON_HUT, DESTROYED } from './sim/buildings';
 import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
-import { Groundcover, loadPlantTextures, setDesertAt, setJungleAt, setSavannaAt, setTundraAt, setHillLakeShift } from './render/groundcover';
+import { Groundcover, loadPlantTextures, setBareAt, setDesertAt, setJungleAt, setSavannaAt, setTundraAt, setHillLakeShift } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { WatcherHeadView } from './render/watcherHeads';
 import { HallView } from './render/hallView';
@@ -82,6 +82,8 @@ import { WaterfallView } from './render/waterfalls';
 import { ReedBedView } from './render/reedBeds';
 import { SpringView } from './render/springs';
 import { HotSpringsView } from './render/hotSprings';
+import { DesertLandmarksView } from './render/desertLandmarks';
+import { JungleLandmarksView } from './render/jungleLandmarks';
 import { WildlifeView } from './render/wildlife';
 import type { Species } from './render/wildlifeBrain';
 import { InlandWaterMap, setInlandWater } from './render/lakeGround';
@@ -166,6 +168,11 @@ async function boot(): Promise<void> {
   const kindMap = world.terrain.map.kind.some((f) => f.some((k) => k !== GREENWOOD)) ? new TerrainKindMap(world.terrain.map) : null;
   setTerrainKinds(kindMap);
   if (kindMap) setDesertAt((f, s, t) => kindMap.desertAt(f, s, t));
+  // Step 87: nothing grows on a salt pan.
+  {
+    const pans = (world.terrain.desert?.saltPans ?? []).map((p) => { const v = [0, 0, 0]; cubeToDir(p.face, p.ci, p.cj, v); return { v, c: Math.cos(((p.rCells + 0.6) * Math.PI) / 2 / GRID_N) }; });
+    if (pans.length) setBareAt((d) => pans.some((p) => d[0] * p.v[0] + d[1] * p.v[1] + d[2] * p.v[2] > p.c));
+  }
   if (kindMap) setJungleAt((f, s, t) => kindMap.jungleAt(f, s, t));
   if (kindMap) setSavannaAt((f, s, t) => kindMap.savannaAt(f, s, t));
   if (kindMap) setTundraAt((f, s, t) => kindMap.tundraAt(f, s, t));
@@ -220,6 +227,14 @@ async function boot(): Promise<void> {
   const hotView = new HotSpringsView(world.terrain.hotSprings, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(hotView.group);
   budget.register('Hot springs', 0.2);
+  // Step 87: the desert's landmarks (salt pans, sand off the Singing Dune's crest).
+  const desertMarks = new DesertLandmarksView(world.terrain.desert, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(desertMarks.group);
+  budget.register('Desert landmarks', 0.1);
+  // Step 87: the jungle's landmarks (Strangler Fig, the Green Spires' falls, mossy trunks, root arches, stinking flowers).
+  const jungleMarks = new JungleLandmarksView(world.terrain.jungle, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(jungleMarks.group);
+  budget.register('Jungle landmarks', 0.1);
   // Terrain types P2 (step 78): wildlife near the camera (look only; ?wildlife=0 leaves the land empty).
   const wildView = new WildlifeView(world.terrain, world.trees, standGround);
   const wildOn = params.get('wildlife') !== '0';
@@ -2103,6 +2118,9 @@ async function boot(): Promise<void> {
         mesas: d.mesas.map((m) => ({ dir: dir(m.face, m.ci, m.cj), r: m.rCells, top: m.topCm })),
         wadis: d.wadis.map((w) => { const k = w.points[w.points.length >> 1]; return { dir: dir(w.face, k % (GRID_N + 1), Math.floor(k / (GRID_N + 1))), n: w.points.length }; }),
         oases: d.oases.map((o) => ({ dir: dir(o.face, o.ci, o.cj), r: o.rCells, level: o.levelCm })),
+        // Step 87: the Singing Dune (centre, downwind step) and the salt pans.
+        dune: d.singing ? { dir: dir(d.singing.face, d.singing.ci, d.singing.cj), down: dir(d.singing.face, d.singing.ci + d.singing.di, d.singing.cj + d.singing.dj), crest: d.singing.crest.length } : null,
+        pans: d.saltPans.map((p) => ({ dir: dir(p.face, p.ci, p.cj), r: p.rCells, level: p.levelCm })),
       };
     },
     /** Step 82, tools: the jungle's stone towers, and a few swamp spots (shallow jungle water). */
@@ -2116,7 +2134,15 @@ async function boot(): Promise<void> {
           const h = world.terrain.heights[f][k];
           if (h < 0 && h >= -60 && world.terrain.map.kind[f][k] === 2) swamps.push(dir(f, k % (GRID_N + 1), Math.floor(k / (GRID_N + 1))));
         }
-      return { towers: jg.towers.map((t) => ({ dir: dir(t.face, t.ci, t.cj), r: t.rCells, top: t.topCm })), swamps, swampPoints: jg.swampPoints };
+      return {
+        towers: jg.towers.map((t) => ({ dir: dir(t.face, t.ci, t.cj), r: t.rCells, top: t.topCm })), swamps, swampPoints: jg.swampPoints,
+        // Step 87: the jungle's landmarks.
+        spires: jg.spires ? [{ dir: dir(jg.spires.face, jg.spires.ci, jg.spires.cj) }] : [],
+        fig: jg.fig ? [{ dir: dir(jg.fig.face, jg.fig.ci, jg.fig.cj), door: jg.fig.door }] : [],
+        logs: jg.logs.map((l) => ({ dir: dir(l.face, l.ci + ((l.di * l.cells) >> 1), l.cj + ((l.dj * l.cells) >> 1)) })),
+        roots: jg.roots.map((r) => ({ dir: dir(r.face, r.ci, r.cj) })),
+        flowers: jg.flowers.map((f) => ({ dir: dir(f.face, f.ci, f.cj) })),
+      };
     },
     /** Step 84, tools: the savanna's granite outcrops and waterholes. */
     savannaInfo: () => {
@@ -2573,6 +2599,8 @@ async function boot(): Promise<void> {
     budget.measure('Felling', () => fell.update(world, alpha, cam.camera, dts));
     budget.measure('Blowholes', () => blowholeView.update(world.tick, alpha, cam.camera));
     budget.measure('Hot springs', () => hotView.update(world.tick, alpha, now / 1000, cam.camera));
+    budget.measure('Desert landmarks', () => desertMarks.update(now / 1000, cam.camera));
+    budget.measure('Jungle landmarks', () => jungleMarks.update(now / 1000, cam.camera));
     budget.measure('Wildlife', () => {
       // People the player can't see now don't scare anything (no hints through the fog).
       wildView.setPeople(world.units.list.length, (out) => {

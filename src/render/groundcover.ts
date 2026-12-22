@@ -94,6 +94,11 @@ export function setHillLakeShift(f: (face: number, i: number, j: number) => numb
 }
 
 /** Step 79: the Sunscar weight (0..1) at grid position (face, s, t); main sets it on a planet with desert. */
+/** Step 87: ground where nothing grows at all (the salt pans), by direction. */
+let bareAt: (d: readonly number[]) => boolean = () => false;
+export function setBareAt(f: (d: readonly number[]) => boolean): void {
+  bareAt = f;
+}
 export let desertAt: (face: number, s: number, t: number) => number = () => 0;
 export function setDesertAt(f: (face: number, s: number, t: number) => number): void {
   desertAt = f;
@@ -218,6 +223,11 @@ export class CellCache {
       const keep = Math.max(0, 1 - cold * 1.6);
       w[MAT.grass] *= keep;
       w[MAT.forest] *= keep;
+    }
+    // Step 87: a salt pan grows nothing at all.
+    if (dry > 0 && bareAt(d)) {
+      for (let m = 0; m < w.length; m++) w[m] = 0;
+      return { face, i, j, w, h, c, forest, village, grassVar: 0, lake: 0, snow: 0, dry: 0, wild: 0, gold: 0, cold: 0, dir: d };
     }
     return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dry, wild, gold, cold, dir: d };
   }

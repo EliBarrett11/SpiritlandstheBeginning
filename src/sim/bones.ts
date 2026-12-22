@@ -1,11 +1,11 @@
-import { landmarkCount } from './planetSettings';
+import { landmarkCount, SUNSCAR } from './planetSettings';
 import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, pointIndex, spherifyInt, SPHERE_UNITS, type Vec3i } from './cube';
 import { hash3 } from './noise';
 import { LAND } from './water';
 import type { Terrain } from './terrain';
 import type { TreeList } from './trees';
-import type { BoulderList } from './boulders';
+import { hasSunscar, type BoulderList } from './boulders';
 
 /**
  * Step 64f, natural landmarks: giant beast bones. The skeleton of some huge old beast half buried in an open meadow:
@@ -51,6 +51,8 @@ export function placeBones(terrain: Terrain, trees: TreeList, boulders: BoulderL
     const dx = p[0] - q[o], dy = p[1] - q[o + 1], dz = p[2] - q[o + 2];
     return dx * dx + dy * dy + dz * dz < r * r;
   };
+  // (Step 87: on a planet with Sunscar the bones lie only on Sunscar.)
+  const desertOnly = hasSunscar(terrain);
   const cand: { s: Vec3i; score: number; f: number; i: number; j: number }[] = [];
   for (let f = 0; f < 6; f++) {
     const hs = terrain.heights[f];
@@ -58,6 +60,7 @@ export function placeBones(terrain: Terrain, trees: TreeList, boulders: BoulderL
       for (let i = 3; i < N - 3; i += 2) {
         const h = hs[pointIndex(i, j)];
         if (h < B.heightCm[0] || h > B.heightCm[1] || water[f][pointIndex(i, j)] !== LAND) continue;
+        if (desertOnly && terrain.terrainAt(f, pointIndex(i, j)) !== SUNSCAR) continue;
         let lo = h, hi = h;
         for (let b = j - 2; b <= j + 2; b++) for (let a = i - 2; a <= i + 2; a++) { const q = hs[pointIndex(a, b)]; lo = Math.min(lo, q); hi = Math.max(hi, q); }
         if (hi - lo > B.slopeCm) continue;

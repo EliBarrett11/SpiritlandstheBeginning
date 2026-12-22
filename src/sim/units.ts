@@ -7689,7 +7689,8 @@ export class Units {
       u.wading = !(u.floatT > this.tickNo) && (this.below(u.p, u.point, 0) || this.spells.flooded(u.point));
       if (u.wading) want = Math.trunc((want * RU.wadePct) / 100);
       // Step 81: dune sand is slower going.
-      else if (this.dry[u.point]) want = Math.trunc((want * DESERT_RULES.walkPct) / 100);
+      // (Step 87: not on a salt pan's hard crust.)
+      else if (this.dry[u.point] && this.dry[u.point] !== 4) want = Math.trunc((want * DESERT_RULES.walkPct) / 100);
       // Step 83: so is jungle undergrowth.
       else if (this.undergrowth[u.point]) want = Math.trunc((want * JUNGLE_RULES.walkPct) / 100);
       // Step 85: open savanna grass is quicker.

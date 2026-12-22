@@ -11,8 +11,8 @@ import { carveHotSprings, onHotSprings, type HotSprings } from './hotsprings';
 import { carveHollow, type Hollow } from './hollow';
 import { bigLandmarks, CLASSIC, cleanSettings, mountainPercent, seaPercentile, type PlanetSettings } from './planetSettings';
 import { dealTerrain, type TerrainMap } from './terrainMap';
-import { carveOases, shapeDesert, type DesertShapes } from './desert';
-import { raiseTowers, shapeJungle, type JungleShapes } from './jungle';
+import { carveDesertLandmarks, carveOases, shapeDesert, type DesertShapes } from './desert';
+import { placeJungleLandmarks, raiseTowers, shapeJungle, type JungleShapes } from './jungle';
 import { carveWaterholes, raiseOutcrops, shapeSavanna, type SavannaShapes } from './savanna';
 import { FrozenWater, shapeTundra, type TundraShapes } from './tundra';
 
@@ -562,6 +562,8 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
       lakes.list.push(lake);
       lakes.paint(heights, lakes.list.length - 1);
     }
+    // Step 87: then the Singing Dune and the salt pans (clear of all that).
+    carveDesertLandmarks(heights, seed | 0, map, villages.map((v) => v.p), desert, lakes, avoid, planet);
   }
   // Step 84: the savanna's waterholes (fixed-level pools, clear of everything so far).
   const avoidAll = [...marks, ...keepOut, ...(sunk ? [{ face: sunk.hollow.face, ci: sunk.hollow.ci, cj: sunk.hollow.cj, r: sunk.hollow.rCells + 4 }] : [])];
@@ -575,6 +577,8 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   if (jungle) {
     const avoid = [...marks, ...keepOut, ...(sunk ? [{ face: sunk.hollow.face, ci: sunk.hollow.ci, cj: sunk.hollow.cj, r: sunk.hollow.rCells + 4 }] : [])];
     raiseTowers(heights, seed | 0, map, villages.map((v) => v.p), jungle, lakes, avoid);
+    // Step 87: then the jungle's landmarks (Green Spires, Strangler Fig, mossy trunks, root arches, flowers).
+    placeJungleLandmarks(heights, seed | 0, map, villages.map((v) => v.p), jungle, lakes, avoid, planet);
   }
   // Step 84: the savanna's granite outcrops, last too (own stream).
   if (savanna) raiseOutcrops(heights, seed | 0, map, villages.map((v) => v.p), savanna, lakes, avoidAll);

@@ -1,4 +1,4 @@
-import { landmarkCount } from './planetSettings';
+import { landmarkCount, SUNSCAR } from './planetSettings';
 import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type Vec3i } from './cube';
 import { hash3 } from './noise';
@@ -6,6 +6,7 @@ import { FX, forestMaskFx, noiseAt, smoothFx, VILLAGE_CLEAR_M } from './forest';
 import { LAND, OCEAN } from './water';
 import type { Terrain } from './terrain';
 import { OLD_GIANT, type TreeList } from './trees';
+import { JUNGLE_MARKS } from './jungle';
 
 /**
  * Big boulders: they will block walking, so where each one lies is part of the game rules. Made here,
@@ -61,7 +62,7 @@ export interface BoulderList {
   readonly liftCm: Uint16Array;
 }
 
-export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch', 'old giant', 'needle'] as const;
+export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch', 'old giant', 'needle', 'mossy trunk', 'root arch', 'strangler fig'] as const;
 export const KIND_TOR = 5;
 export const KIND_ERRATIC = 6;
 export const KIND_HOODOO = 7;
@@ -71,6 +72,11 @@ export const KIND_ARCH = 8;
 export const KIND_OLD_GIANT = 9;
 /** Step 64j: a Needle Stack pillar standing in the sea (liftCm = its height above the sea; drawn by needleStacks.ts). */
 export const KIND_NEEDLE = 10;
+/** Step 87, the jungle's landmarks (src/sim/jungle.ts places them; drawn by render/jungleLandmarks.ts, not as rocks):
+ * the pieces that make a mossy fallen trunk a wall, a root arch's two feet and the Strangler Fig's wall of roots. */
+export const KIND_LOG = 11;
+export const KIND_ROOT = 12;
+export const KIND_FIG = 13;
 
 /**
  * Step 64, natural landmarks (Elliott approved the plan 2026-12-19): rock tors and erratics, made from boulders.
@@ -138,6 +144,11 @@ function bilerp3(a: Vec3i, b: Vec3i, c: Vec3i, d: Vec3i, u: number, v: number): 
 }
 
 /** Places the planet's boulders from the seed (after the trees). */
+/** Step 87: whether any of the planet's ground is Sunscar (its own landmarks then stay on it). */
+export function hasSunscar(terrain: Terrain): boolean {
+  return terrain.map.kind.some((f) => f.some((k) => k === SUNSCAR));
+}
+
 export function placeBoulders(terrain: Terrain, trees: TreeList, seed: number): BoulderList {
   const villages = terrain.villages.map((p) => spherifyInt(cubePos(p.face, p.i, p.j)));
   const water = terrain.waterMap();
@@ -448,7 +459,11 @@ function addLandmarkRocks(
   }
   // Step 64d: hoodoo groups, in a pass of their own after the tors and erratics (which stay exactly as before).
   const SALT3 = 0x4d0d;
-  const hcand = cand.filter((c) => c.h >= L.hoodooCm[0] && c.h <= L.hoodooCm[1]).map((c) => ({ c, score: hash3(c.i, c.j, c.f, seed ^ SALT3) }));
+  // (Step 87: on a planet with Sunscar the hoodoos and the Sky Arch stand only on Sunscar; any other planet keeps them
+  // where they always were.)
+  const desertOnly = hasSunscar(terrain);
+  const onDesert = (c: { f: number; i: number; j: number }): boolean => !desertOnly || terrain.terrainAt(c.f, pointIndex(c.i, c.j)) === SUNSCAR;
+  const hcand = cand.filter((c) => c.h >= L.hoodooCm[0] && c.h <= L.hoodooCm[1] && onDesert(c)).map((c) => ({ c, score: hash3(c.i, c.j, c.f, seed ^ SALT3) }));
   hcand.sort((a, b) => a.score - b.score || a.c.f - b.c.f || a.c.j - b.c.j || a.c.i - b.c.i);
   const wantH = landmarkCount(terrain.planet, Math.floor((L.hoodooGroups * scale) / 4));
   let groups = 0;
@@ -473,7 +488,7 @@ function addLandmarkRocks(
   // Step 64h: the Sky Arch, in a pass of its own after the others. Its two feet stand on gentle dry land about 30 m
   // apart along a grid line, at about the same height, with dry land all the way between; the span is walked under.
   const SALT4 = 0x5a1c;
-  const acand = cand.map((c) => ({ c, score: hash3(c.i, c.j, c.f, seed ^ SALT4) }));
+  const acand = cand.filter(onDesert).map((c) => ({ c, score: hash3(c.i, c.j, c.f, seed ^ SALT4) }));
   acand.sort((a, b) => a.score - b.score || a.c.f - b.c.f || a.c.j - b.c.j || a.c.i - b.c.i);
   const wantA = terrain.planet.landmarks === 0 ? 0 : Math.floor((L.arches * scale) / 4);
   const H = L.archHalfCells;
@@ -575,6 +590,32 @@ function addLandmarkRocks(
       }
       made++;
       break;
+    }
+  }
+
+  // Step 87: the jungle's landmarks' obstacles, after everything else (every other rock stays as it was).
+  const jg = terrain.jungle;
+  if (jg) {
+    const at = (f: number, i: number, j: number): (typeof cand)[number] => ({ f, i, j, s: [0, 0, 0], h: 0, score: 0 });
+    // A mossy trunk: a piece every half cell along it (about 1.4 m thick, no gap to squeeze through).
+    for (const l of jg.logs)
+      for (let t = 0; t <= l.cells * 2; t++) push(at(l.face, l.ci, l.cj), 128 * l.di * t, 128 * l.dj * t, 170, KIND_LOG, 0, 90 + t);
+    // A root arch: its two feet, a cell either side of the middle (walked under between them).
+    for (const r of jg.roots) {
+      push(at(r.face, r.ci, r.cj), -256 * r.di, -256 * r.dj, 200, KIND_ROOT, 0, 120);
+      push(at(r.face, r.ci, r.cj), 256 * r.di, 256 * r.dj, 200, KIND_ROOT, 0, 121);
+    }
+    // The Strangler Fig: its roots in a ring round the hollow, one slot open (the way in).
+    const fg = jg.fig;
+    if (fg) {
+      const J = JUNGLE_MARKS;
+      const ringU = Math.floor((J.figWallCm * 256) / 302);
+      const DIR8: [number, number][] = [[256, 0], [181, 181], [0, 256], [-181, 181], [-256, 0], [-181, -181], [0, -256], [181, -181]];
+      for (let n = 0; n < J.figPieces; n++) {
+        if (n === fg.door) continue;
+        const [a, b] = DIR8[n];
+        push(at(fg.face, fg.ci, fg.cj), Math.trunc((a * ringU) / 256), Math.trunc((b * ringU) / 256), J.figPieceCm, KIND_FIG, 0, 130 + n, n * 32);
+      }
     }
   }
 }

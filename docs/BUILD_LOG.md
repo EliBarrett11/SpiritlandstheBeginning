@@ -4,6 +4,46 @@ Newest entry at the top.
 
 ---
 
+## Step 87: desert and jungle landmarks (terrain types P9, 2026-12-22)
+
+Elliott (13:16): "Push to live and onto the next! Great stuff". P9 of the terrain types plan: each new terrain gets its own small and large landmarks. Built from existing art (T9-T11); no new images asked for.
+
+**Built.**
+- Desert (Sunscar):
+  - On any planet with Sunscar, the **hoodoos**, **beast bones** and the **Sky Arch** now stand only on Sunscar (`src/sim/boulders.ts` `hasSunscar`, `src/sim/bones.ts`). Planets without desert (Classic included) keep them exactly where they were.
+  - **Salt pans** (`src/sim/desert.ts` `SALT_PANS`, `carveDesertLandmarks`): up to 3 flat white pans (4-6 cells across) flattened to their rim's lowest height. Walking on them is not slowed by sand and nothing grows there. Look (`src/render/desertLandmarks.ts`): a skin of cracked salt crust (T10 salt) fading out ragged at the rim, with clusters of white salt crystals.
+  - **The Singing Dune** (`SINGING_DUNE`): one huge crescent dune, 7.5 m tall (three-quarter size where no desert is big enough), a long gentle windward slope, a 23-degree slip face and horns sweeping downwind. Its crest gives 170 % sight. Look: sand blowing off the crest all the time. (No hum: the game has no sound yet.)
+- Jungle (Greenwild) (`src/sim/jungle.ts` `JUNGLE_MARKS`, `placeJungleLandmarks`, run after the stone towers):
+  - **The Green Spires**: three 17-23 m rock spires close together, with falls pouring down their inner faces into the gap. The spray hides people like a waterfall's (`jungleCover`).
+  - **The Strangler Fig**: a giant hollow fig on a small clearing. A cage of twisted roots round a hollow about 5 m across, with one gap as the way in (7 wall pieces, `KIND_FIG`). People inside are hidden (cover). Limbs spread into a broad crown about 30 m up.
+  - **Mossy fallen trunks** (4): too rotten for wood, a wall across the forest floor (`KIND_LOG` pieces every half cell), with their torn-up roots at one end.
+  - **Root arches** (3): a knot of roots arching over open ground, walked under between two feet (`KIND_ROOT`).
+  - **Giant stinking flowers** (8): five fleshy, warty, liver-red petals round a dark bowl, wider than a person is tall (look only).
+  - No trees on their ground (`jungleMarkClear`). Look in `src/render/jungleLandmarks.ts`. New textures `public/textures/landmarks/figbark.jpg`, `mossbark.jpg`, `figleaf.png` (T11 mangrove bark, crown bark and mangrove leaves) and `salt.jpg` (T10 salt).
+- The new landmarks follow the planet's Landmarks setting: the large ones at Normal and Many, the small ones scaled like the others. Tool hooks: `__game.desertInfo()` now lists `dune` and `pans`, and `__game.jungleInfo()` lists `spires`, `fig`, `logs`, `roots` and `flowers`.
+
+**Tests.** New `test/landmarks87.test.ts`:
+- Dune World seeds 1-4 get the dune (at least 3 of 4) and the salt pans, with flat pan floors.
+- Hoodoos and the arch stand on Sunscar on a Balanced planet, and no tree grows on a pan.
+- Classic has no desert or jungle landmarks, and its hoodoos are unchanged.
+- Wild Green gets the spires (over 15 m above the gap), the fig with 7 wall pieces and its hollow as cover, 4 trunks, 3 arches, 8 flowers on Greenwild and a clear fig clearing. The same planet comes out every time.
+
+Full `npx vitest run`: 678 of 681 passed (121 files); the 3 misses are the measured timing checks (tick 10a/10b/12a) that fail on this cloud CPU.
+
+**Perf.** Not measured (no GPU here). Added draws: 1-2 salt meshes plus one crystal batch, one sand-puff batch; on jungle planets one trunk/arch mesh, the fig's roots (about 12k triangles) and 760 leaf cards, the flowers, the falls and their spray. Budget lines "Desert landmarks" and "Jungle landmarks" (0.1 ms each). Please check F3 near the fig.
+
+**Shots** (cloud software renderer): `/mnt/project-files/shots/landmarks-p9/`: salt pan close and wide, the Singing Dune, the Strangler Fig, the Green Spires, a stinking flower, a mossy trunk and a root arch.
+
+**Notes for Elliott.** The Singing Dune's steep slip face is still drawn with the sandstone rock texture (the ground look turns any steep slope to rock), and ordinary boulders can sit on it. I tried four times to get a cleaner dune shot and stopped there: fixing it properly means telling the ground shader where the dune is and keeping boulders off it. On a Wild Green planet the hoodoos and Sky Arch still appear (only desert planets move them onto Sunscar, as planned). The dune's hum needs a sound system, which the game doesn't have yet.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|---|
+| Step 87 | 20 | 110 | 20 | 120 | 35 | 305 |
+
+Wasted time: about 35 min. One shot run hit a busy preview port, the first dune and spire cameras looked down on the wrong side, and three dune reshoots didn't fix how the dune looks.
+
+---
+
 ## Step 86: Frostmoor land and life (terrain types P8, 2026-12-22)
 
 Elliott (10:26): "Push to live and onto the next update"; (10:48) sent all 18 T13 images. The tundra, land and life in one step.

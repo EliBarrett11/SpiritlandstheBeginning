@@ -15,8 +15,8 @@ import { DayClock } from './dayClock';
 import { Vision, VISION, type Eye } from './vision';
 import { CIRCLE, DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, TOWER } from './buildings';
 import { ALIVE, CALLER, ROLE_KIN, ROLE_WANDERER } from './units';
-import { DESERT_RULES } from './desert';
-import { JUNGLE_RULES } from './jungle';
+import { DESERT_RULES, SINGING_DUNE } from './desert';
+import { jungleCover, JUNGLE_RULES } from './jungle';
 import { pointIndex } from './cube';
 import { LAND } from './spells';
 import { Torches } from './torches';
@@ -111,7 +111,8 @@ export class World {
     this.units.blowholes = this.blowholes;
     // Steps 68-69: cover: the spray at the waterfalls' feet and the reed beds.
     this.reeds = placeReeds(this.terrain, this.seed);
-    const cover = [...mistPoints(this.terrain.rivers), ...this.reeds.points.map((p) => ({ face: Math.trunc(p / FACE_POINTS), k: p % FACE_POINTS }))];
+    // (Step 87: and the Green Spires' spray and the Strangler Fig's hollow.)
+    const cover = [...mistPoints(this.terrain.rivers), ...this.reeds.points.map((p) => ({ face: Math.trunc(p / FACE_POINTS), k: p % FACE_POINTS })), ...jungleCover(this.terrain.jungle)];
     if (cover.length) {
       const g = this.units.graph;
       const m = new Uint8Array(g.count);
@@ -196,7 +197,9 @@ export class World {
       }
       let sight: number = u.type === CALLER ? VISION.callerM : u.role > ROLE_KIN ? VISION.warriorM : VISION.kinM;
       // Step 81: open desert: people standing on it see further.
-      if (this.units.dry[u.point]) sight = Math.trunc((sight * DESERT_RULES.sightPct) / 100);
+      // (Step 87: much further from the Singing Dune's crest.)
+      if (this.units.dry[u.point] === 3) sight = Math.trunc((sight * SINGING_DUNE.sightPct) / 100);
+      else if (this.units.dry[u.point]) sight = Math.trunc((sight * DESERT_RULES.sightPct) / 100);
       // Step 83: in jungle undergrowth they see less far.
       else if (this.units.undergrowth[u.point]) sight = Math.trunc((sight * JUNGLE_RULES.sightPct) / 100);
       // Spell book batch 6: under another tribe's Swallowed Sun it sees half as far.

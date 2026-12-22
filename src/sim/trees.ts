@@ -1,7 +1,7 @@
 import { FROSTMOOR, GOLDGRASS, GREENWILD, landmarkCount, SUNSCAR } from './planetSettings';
 import { TUNDRA_RULES } from './tundra';
 import { SAVANNA_RULES } from './savanna';
-import { JUNGLE_RULES } from './jungle';
+import { jungleMarkClear, JUNGLE_RULES } from './jungle';
 import { onHotSprings } from './hotsprings';
 import { onHollow } from './hollow';
 import { FACE_POINTS, GRID_N, PLANET_RADIUS_M } from './planetConstants';
@@ -232,6 +232,10 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         const pOpen = Math.floor(((240 + Math.floor((smoothFx(Math.round(0.26 * FX), Math.round(0.4 * FX), groups) * 5243) / FX)) * (FX - forest)) / FX);
         let p = Math.max(pForest, pOpen);
         const desert = desertCell(f, i, j);
+        // Step 87: nothing grows on a salt pan.
+        if (desert && terrain.desert?.saltPans.some((o) => o.face === f && (o.ci - i) ** 2 + (o.cj - j) ** 2 <= (o.rCells + 1) ** 2)) continue;
+        // Step 87: nor on the jungle landmarks' ground.
+        if (jungle && jungleMarkClear(terrain.jungle, f, i, j)) continue;
         if (desert) p = Math.floor((p * DESERT_TREES) / 256);
         else if (jungle) p = Math.min(56000, Math.floor((Math.max(p, mangroveOnly ? 15000 : 0) * JUNGLE_RULES.densityPct) / 100));
         const savanna = !desert && !jungle && savannaCell(f, i, j);
