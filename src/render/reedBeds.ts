@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, float, normalize, positionLocal, positionWorld, sin, texture, transformNormalToView, uv, vec2, vec3 } from 'three/tsl';
+import { attribute, float, mix, normalize, positionLocal, positionWorld, sin, texture, transformNormalToView, uv, vec2, vec3 } from 'three/tsl';
 import { R } from './terrainMath';
 import { seaTime } from './sea';
 import { cubePos, spherifyInt } from '../sim/cube';
@@ -22,7 +22,8 @@ const PER_POINT = 7;
 export class ReedBedView {
   readonly group = new THREE.Group();
 
-  constructor(reeds: ReedBeds, lakes: LakeSet, ground: (x: number, y: number, z: number) => number) {
+  /** Step 86: `cold` (the Frostmoor weight at a grid point, 0..1) turns the reeds there to dead winter straw. */
+  constructor(reeds: ReedBeds, lakes: LakeSet, ground: (x: number, y: number, z: number) => number, cold: (face: number, s: number, t: number) => number = () => 0) {
     this.group.name = 'reeds';
     const n = reeds.points.length * PER_POINT;
     if (!n) return;
@@ -42,8 +43,9 @@ export class ReedBedView {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.setIndex(idx);
-    const variant = new Float32Array(n), phase = new Float32Array(n);
+    const variant = new Float32Array(n), phase = new Float32Array(n), straw = new Float32Array(n);
     geo.setAttribute('iVar', new THREE.InstancedBufferAttribute(variant, 1));
+    geo.setAttribute('iStraw', new THREE.InstancedBufferAttribute(straw, 1));
     geo.setAttribute('iPhase', new THREE.InstancedBufferAttribute(phase, 1));
 
     const map = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/reeds.png`);
@@ -57,7 +59,9 @@ export class ReedBedView {
     const cx: N = v.mod(2), cy: N = v.div(2).floor();
     const auv: N = vec2(cx.add(st.x).mul(0.5), float(1).sub(cy.mul(0.5)).sub(float(1).sub(st.y).mul(0.5)));
     const col: N = texture(map, auv);
-    mat.colorNode = col.rgb.mul(0.9);
+    // (Winter straw: the colour's brightness in a pale tan, a touch of the green left.)
+    const lum: N = col.r.mul(0.3).add(col.g.mul(0.55)).add(col.b.mul(0.15));
+    mat.colorNode = mix(col.rgb.mul(0.9), vec3(0.78, 0.66, 0.48).mul(lum.mul(1.25)).add(col.rgb.mul(0.08)), attribute('iStraw', 'float'));
     mat.opacityNode = col.a;
     // Sway: the tops lean with the wind, the roots stay.
     const sway: N = sin(seaTime.mul(1.7).add(ph)).mul(0.07).add(sin(seaTime.mul(3.1).add(ph.mul(1.7))).mul(0.025)).mul(st.y.mul(st.y));
@@ -82,6 +86,7 @@ export class ReedBedView {
       t1.normalize();
       t2.crossVectors(up, t1);
       const water = Math.max(0, lakes.level[f][k] / 100);
+      const dead = Math.min(1, cold(f, k % S, (k / S) | 0) * 1.6);
       for (let i = 0; i < PER_POINT; i++, c++) {
         const h1 = hash(pt * 7.1 + i * 13.7), h2 = hash(pt * 3.3 + i * 5.9), h3 = hash(pt * 11.9 + i * 2.3);
         // (Jittered up to 1.8 m round the point: offsets in metres over the radius, on the unit sphere.)
@@ -101,6 +106,7 @@ export class ReedBedView {
         // Mostly tall reeds and bulrushes; rushes and sedge here and there.
         variant[c] = h3 < 0.4 ? 0 : h3 < 0.7 ? 1 : h3 < 0.85 ? 2 : 3;
         phase[c] = h1 * 6.283;
+        straw[c] = dead;
       }
     }
     mesh.instanceMatrix.needsUpdate = true;

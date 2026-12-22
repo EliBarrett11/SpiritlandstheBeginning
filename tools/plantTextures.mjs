@@ -36,6 +36,10 @@ const SHEETS = [
   // and four savanna plants (thorn bush, aloe in flower, yellow-flowered bush, sword-leaf clump).
   { file: 't12_tallgrass', raw: 'art/raw/t12', names: ['gold-plume', 'red-grass', 'cream-grass', 'grass-tuft'], lenient: [], grow: 0, grade: { sat: 1.3, gain: 0.78 } },
   { file: 't12_bushes', raw: 'art/raw/t12', names: ['savanna-thorn', 'aloe', 'yellow-bush', 'sword-leaf'], lenient: [], grow: 0 },
+  // Step 86 (art/raw/t13, Frostmoor): four moor grasses (pale tussock, cotton-sedge, rust grass, frosted tuft) and four
+  // low tundra plants (crowberry, red bearberry, reindeer lichen, dwarf birch).
+  { file: 't13_moorgrass', raw: 'art/raw/t13', names: ['tussock', 'cotton-sedge', 'rust-grass', 'frost-tuft'], lenient: [], grow: 0 },
+  { file: 't13_moorplants', raw: 'art/raw/t13', names: ['crowberry', 'bearberry', 'reindeer-lichen', 'dwarf-birch'], lenient: [], grow: 0 },
 ];
 
 const smooth = (a, b, x) => {

@@ -1,0 +1,530 @@
+{
+ "barkSize": 1024,
+ "cardSize": 512,
+ "barks": [
+  {
+   "name": "fir",
+   "layer": 0,
+   "tileM": 0.9,
+   "avgLinear": [
+    0.16811,
+    0.13563,
+    0.11219
+   ]
+  },
+  {
+   "name": "willow",
+   "layer": 1,
+   "tileM": 0.6,
+   "avgLinear": [
+    0.28092,
+    0.2276,
+    0.17521
+   ]
+  },
+  {
+   "name": "pale",
+   "layer": 2,
+   "tileM": 0.8,
+   "avgLinear": [
+    0.45997,
+    0.43272,
+    0.41191
+   ]
+  }
+ ],
+ "cards": [
+  {
+   "species": "fir",
+   "layer": 0,
+   "aspect": 1.2764,
+   "attach": [
+    0.9507,
+    0.9371
+   ],
+   "coverage": 0.3965,
+   "avgLinear": [
+    0.17126,
+    0.18162,
+    0.19499
+   ]
+  },
+  {
+   "species": "fir",
+   "layer": 1,
+   "aspect": 1.3525,
+   "attach": [
+    0.9199,
+    0.977
+   ],
+   "coverage": 0.4361,
+   "avgLinear": [
+    0.06346,
+    0.05852,
+    0.04054
+   ]
+  },
+  {
+   "species": "fir",
+   "layer": 2,
+   "aspect": 1.2798,
+   "attach": [
+    0.9186,
+    0.9848
+   ],
+   "coverage": 0.3851,
+   "avgLinear": [
+    0.21943,
+    0.22477,
+    0.2558
+   ]
+  },
+  {
+   "species": "fir",
+   "layer": 3,
+   "aspect": 1.3033,
+   "attach": [
+    0.9292,
+    0.9868
+   ],
+   "coverage": 0.3999,
+   "avgLinear": [
+    0.07067,
+    0.07336,
+    0.04963
+   ]
+  },
+  {
+   "species": "willow",
+   "layer": 4,
+   "aspect": 0.9536,
+   "attach": [
+    0.1629,
+    0.0125
+   ],
+   "coverage": 0.1647,
+   "avgLinear": [
+    0.42478,
+    0.30819,
+    0.20367
+   ]
+  },
+  {
+   "species": "willow",
+   "layer": 5,
+   "aspect": 0.9335,
+   "attach": [
+    0.2178,
+    0.0129
+   ],
+   "coverage": 0.1441,
+   "avgLinear": [
+    0.53976,
+    0.32927,
+    0.21297
+   ]
+  },
+  {
+   "species": "willow",
+   "layer": 6,
+   "aspect": 0.8288,
+   "attach": [
+    0.1099,
+    0.0146
+   ],
+   "coverage": 0.1463,
+   "avgLinear": [
+    0.50742,
+    0.30721,
+    0.18593
+   ]
+  },
+  {
+   "species": "willow",
+   "layer": 7,
+   "aspect": 0.9854,
+   "attach": [
+    0.2152,
+    0.0128
+   ],
+   "coverage": 0.1435,
+   "avgLinear": [
+    0.46514,
+    0.31446,
+    0.21413
+   ]
+  },
+  {
+   "species": "pale",
+   "layer": 8,
+   "aspect": 1.1544,
+   "attach": [
+    0.0819,
+    0.0154
+   ],
+   "coverage": 0.2459,
+   "avgLinear": [
+    0.80305,
+    0.44612,
+    0.13054
+   ]
+  },
+  {
+   "species": "pale",
+   "layer": 9,
+   "aspect": 1.1377,
+   "attach": [
+    0.267,
+    0.0132
+   ],
+   "coverage": 0.27,
+   "avgLinear": [
+    0.80329,
+    0.44165,
+    0.12559
+   ]
+  },
+  {
+   "species": "pale",
+   "layer": 10,
+   "aspect": 1.0257,
+   "attach": [
+    0.6619,
+    0.0147
+   ],
+   "coverage": 0.2511,
+   "avgLinear": [
+    0.80478,
+    0.45442,
+    0.14257
+   ]
+  },
+  {
+   "species": "pale",
+   "layer": 11,
+   "aspect": 1.1067,
+   "attach": [
+    0.5144,
+    0.015
+   ],
+   "coverage": 0.2294,
+   "avgLinear": [
+    0.80428,
+    0.46273,
+    0.14411
+   ]
+  }
+ ],
+ "files": {
+  "barkColour": {
+   "file": "tundra-bark-colour.bc1",
+   "format": "bc1",
+   "size": 1024,
+   "layers": 3,
+   "bytes": 2097192,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 524288
+    },
+    {
+     "size": 512,
+     "offset": 1572864,
+     "bytesPerLayer": 131072
+    },
+    {
+     "size": 256,
+     "offset": 1966080,
+     "bytesPerLayer": 32768
+    },
+    {
+     "size": 128,
+     "offset": 2064384,
+     "bytesPerLayer": 8192
+    },
+    {
+     "size": 64,
+     "offset": 2088960,
+     "bytesPerLayer": 2048
+    },
+    {
+     "size": 32,
+     "offset": 2095104,
+     "bytesPerLayer": 512
+    },
+    {
+     "size": 16,
+     "offset": 2096640,
+     "bytesPerLayer": 128
+    },
+    {
+     "size": 8,
+     "offset": 2097024,
+     "bytesPerLayer": 32
+    },
+    {
+     "size": 4,
+     "offset": 2097120,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 2,
+     "offset": 2097144,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 1,
+     "offset": 2097168,
+     "bytesPerLayer": 8
+    }
+   ]
+  },
+  "barkNormal": {
+   "file": "tundra-bark-normal.bc5",
+   "format": "bc5",
+   "size": 1024,
+   "layers": 3,
+   "bytes": 4194384,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 3145728,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 3932160,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 4128768,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 4177920,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 4190208,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 4193280,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 4194048,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 4194240,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 4194288,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 4194336,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "barkSurface": {
+   "file": "tundra-bark-surface.bc5",
+   "format": "bc5",
+   "size": 1024,
+   "layers": 3,
+   "bytes": 4194384,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 3145728,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 3932160,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 4128768,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 4177920,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 4190208,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 4193280,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 4194048,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 4194240,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 4194288,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 4194336,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "foliageColour": {
+   "file": "tundra-foliage-colour.bc3",
+   "format": "bc3",
+   "size": 512,
+   "layers": 12,
+   "bytes": 4194624,
+   "levels": [
+    {
+     "size": 512,
+     "offset": 0,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 3145728,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 3932160,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 4128768,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 4177920,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 4190208,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 4193280,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 4194048,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 4194240,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 4194432,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "foliageNormal": {
+   "file": "tundra-foliage-normal.bc5",
+   "format": "bc5",
+   "size": 512,
+   "layers": 12,
+   "bytes": 4194624,
+   "levels": [
+    {
+     "size": 512,
+     "offset": 0,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 3145728,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 3932160,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 4128768,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 4177920,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 4190208,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 4193280,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 4194048,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 4194240,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 4194432,
+     "bytesPerLayer": 16
+    }
+   ]
+  }
+ }
+}

@@ -10,6 +10,7 @@ import { cubePos, pointIndex, spherifyInt } from '../sim/cube';
 import { GRID_N } from '../sim/planetConstants';
 import type { LakeSet } from '../sim/lakes';
 import { RIVER_OWNER, type River } from '../sim/rivers';
+import type { FrozenWater } from '../sim/tundra';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose; the graph is checked when built. */
 type N = any;
@@ -33,6 +34,7 @@ export class LakeWaterView {
   private readonly meshes: (THREE.Mesh | null)[] = [];
   private readonly seen: number[] = [];
   private readonly mat: THREE.MeshPhysicalNodeMaterial;
+  private iceSeen = -1;
 
   constructor(
     private readonly lakes: LakeSet,
@@ -40,6 +42,8 @@ export class LakeWaterView {
     atmo: Atmosphere,
     private readonly ground: (x: number, y: number, z: number) => number,
     private readonly rivers: readonly River[] = [],
+    /** Step 86: the Frostmoor's frozen water (null on a planet without tundra): drawn as ice, open where cracked. */
+    private readonly ice: FrozenWater | null = null,
   ) {
     this.group.name = 'lakes';
     this.mat = lakeMaterial(atmo);
@@ -53,6 +57,11 @@ export class LakeWaterView {
   /** Rebuilds any lake (or river) whose water changed (cheap check every frame). */
   update(): void {
     const nl = this.lakes.list.length;
+    // Step 86: a crack or a refreeze redraws every piece of water (rare).
+    if (this.ice && this.ice.version !== this.iceSeen) {
+      this.iceSeen = this.ice.version;
+      this.seen.fill(-1);
+    }
     for (let n = 0; n < nl + this.rivers.length; n++) {
       const lake = n < nl ? this.lakes.list[n] : null;
       const river = lake ? null : this.rivers[n - nl];
@@ -105,6 +114,9 @@ export class LakeWaterView {
     const vmap = new Map<number, number>();
     const d = new THREE.Vector3(), eu = new THREE.Vector3(), ev = new THREE.Vector3(), fl = new THREE.Vector3();
     const flow: number[] = [];
+    const frozen: number[] = [];
+    const ice = this.ice;
+    const iceAt = (k: number): number => (ice && ice.frozen(face, k) ? 1 : 0);
     const linePts = river ? river.path.map((k) => { const c = spherifyInt(cubePos(face, k % S, (k / S) | 0)); return new THREE.Vector3(c[0], c[1], c[2]).normalize(); }) : [];
     const vert = (i: number, j: number, a: number, b: number): number => {
       // Shared sub-grid vertex key (cells share their edges).
@@ -129,6 +141,7 @@ export class LakeWaterView {
       const rad = R + levelM;
       pos.push(d.x * rad, d.y * rad, d.z * rad);
       depth.push(levelM - g);
+      frozen.push(ice ? iceAt(k) * (1 - u) * (1 - v) + iceAt(k + 1) * u * (1 - v) + iceAt(k + S) * (1 - u) * v + iceAt(k + S + 1) * u * v : 0);
       // Flow: down the water's slope, faster where it falls faster (still water: none).
       const du = (L10 - L00) * (1 - v) + (L11 - L01) * v, dv = (L01 - L00) * (1 - u) + (L11 - L10) * u;
       eu.subVectors(p10, p00).normalize();
@@ -168,6 +181,7 @@ export class LakeWaterView {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('lakeDepth', new THREE.Float32BufferAttribute(depth, 1));
     geo.setAttribute('waterFlow', new THREE.Float32BufferAttribute(flow, 3));
+    geo.setAttribute('iceFrozen', new THREE.Float32BufferAttribute(frozen, 1));
     geo.setIndex(idx);
     // Outward-facing winding check: flip if the first triangle faces into the planet.
     if (idx.length >= 3) {
@@ -219,9 +233,12 @@ function lakeMaterial(atmo: Atmosphere): THREE.MeshPhysicalNodeMaterial {
   const ripple = mix(r1.add(r2).mul(paw.mul(0.8).add(0.2)), fr1.add(r2.mul(0.6)), run);
   const streakN = mix(mx_noise_float(pa.mul(vec3(0.9, 0.9, 0.9))), mx_noise_float(pb.mul(0.9)), blend);
   const foam = smoothstep(0.35, 0.75, streakN).mul(smoothstep(1.0, 2.6, speed)).mul(0.55).toVar('riverFoam');
-  const nrm = normalize(up.sub(ripple.sub(up.mul(dot(ripple, up))))).toVar('lakeN');
+  // Step 86: frozen water (Frostmoor): ice instead (no ripples, no flow, no foam; see below).
+  const iceW = smoothstep(0.3, 0.8, attribute('iceFrozen', 'float')).toVar('iceW');
+  const notIce = float(1).sub(iceW);
+  const nrm = normalize(up.sub(ripple.mul(notIce).sub(up.mul(dot(ripple.mul(notIce), up))))).toVar('lakeN');
   mat.normalNode = transformNormalToView(nrm);
-  mat.roughnessNode = float(0.06).add(smoothstep(30, 200, dist).mul(0.08));
+  mat.roughnessNode = mix(float(0.06).add(smoothstep(30, 200, dist).mul(0.08)), float(0.32), iceW);
   mat.metalnessNode = float(0);
 
   const nv = clamp(dot(nrm, view), 0, 1);
@@ -239,7 +256,17 @@ function lakeMaterial(atmo: Atmosphere): THREE.MeshPhysicalNodeMaterial {
   if (kinds?.hasJungle) bodyCol = mix(bodyCol, vec3(0.045, 0.03, 0.012), kinds.sample(up).jungle);
   // Step 84: savanna waterholes and rivers are a muddy olive-brown.
   if (kinds?.hasSavanna) bodyCol = mix(bodyCol, vec3(0.06, 0.05, 0.02), kinds.sample(up).savanna);
-  mat.colorNode = mix(bodyCol.mul(body).mul(notF), vec3(0.8, 0.82, 0.8), foam);
+  const waterCol = mix(bodyCol.mul(body).mul(notF), vec3(0.8, 0.82, 0.8), foam);
+  // Ice: dark green-blue clear ice with white air bubbles and frost patches, long thin white cracks, greyer and
+  // frostier towards the shore.
+  const crackN = abs(mx_noise_float(p.mul(0.16).add(vec3(2.1, 7.3, 4.4)))).toVar('iceCrack');
+  const crack2 = abs(mx_noise_float(p.mul(0.45).add(vec3(5.2, 1.4, 8.8))));
+  const cracks = max(smoothstep(0.035, 0.0, crackN), smoothstep(0.03, 0.0, crack2).mul(0.6)).mul(float(1).sub(smoothstep(25, 90, dist)));
+  const frost = smoothstep(0.15, 0.6, mx_noise_float(p.mul(0.09).add(vec3(9.1, 3.3, 0.6))).add(smoothstep(1.2, 0.1, depth).mul(0.8)));
+  const bubbles = smoothstep(0.72, 0.8, mx_noise_float(p.mul(2.2))).mul(0.5).mul(float(1).sub(smoothstep(8, 30, dist)));
+  const iceCol = mix(vec3(0.035, 0.085, 0.095), vec3(0.62, 0.68, 0.72), clamp(frost.mul(0.55).add(cracks).add(bubbles), 0, 1)).toVar('iceCol');
+  mat.colorNode = mix(waterCol, iceCol, iceW);
+  const foamW = foam.mul(notIce);
   // The edge: the surface fades out over the last few centimetres where it meets the shore.
   const edge = smoothstep(-0.03, 0.05, depth);
 
@@ -258,7 +285,7 @@ function lakeMaterial(atmo: Atmosphere): THREE.MeshPhysicalNodeMaterial {
   const mPath = exp(clamp(dot(nrm, hm), 0, 1).sub(1).mul(wide.mul(0.8)));
   const moonOn = smoothstep(-0.02, 0.08, dot(up, moonDir)).mul(smoothstep(0.05, -0.12, dot(up, sunDir)));
   const moonGlint = vec3(0.62, 0.72, 0.9).mul(mPath.mul(moonOn).mul(0.25));
-  mat.emissiveNode = refl.mul(fres).add(glint).add(moonGlint).mul(edge);
-  mat.opacityNode = clamp(fres.add(notF.mul(body)).add(foam), 0, 1).mul(edge);
+  mat.emissiveNode = refl.mul(fres).mul(mix(float(1), float(0.45), iceW)).add(glint.add(moonGlint).mul(mix(float(1), float(0.25), iceW))).mul(edge);
+  mat.opacityNode = mix(clamp(fres.add(notF.mul(body)).add(foamW), 0, 1), float(0.97), iceW).mul(edge);
   return mat;
 }

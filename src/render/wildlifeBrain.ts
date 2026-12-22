@@ -8,10 +8,12 @@
  * has red deer, rabbits, crows and butterflies. They graze, wander, fly, and run or fly off when people come near.
  */
 
-export type Species = 'deer' | 'rabbit' | 'crow' | 'butterfly' | 'antelope' | 'hare' | 'vulture' | 'lizard' | 'monkey' | 'frog' | 'parrot' | 'morpho' | 'firefly' | 'zebra' | 'ostrich' | 'starling';
-export const SPECIES: readonly Species[] = ['deer', 'rabbit', 'crow', 'butterfly', 'antelope', 'hare', 'vulture', 'lizard', 'monkey', 'frog', 'parrot', 'morpho', 'firefly', 'zebra', 'ostrich', 'starling'];
+export type Species = 'deer' | 'rabbit' | 'crow' | 'butterfly' | 'antelope' | 'hare' | 'vulture' | 'lizard' | 'monkey' | 'frog' | 'parrot' | 'morpho' | 'firefly' | 'zebra' | 'ostrich' | 'starling' | 'caribou' | 'snowhare' | 'raven' | 'ptarmigan';
+export const SPECIES: readonly Species[] = ['deer', 'rabbit', 'crow', 'butterfly', 'antelope', 'hare', 'vulture', 'lizard', 'monkey', 'frog', 'parrot', 'morpho', 'firefly', 'zebra', 'ostrich', 'starling', 'caribou', 'snowhare', 'raven', 'ptarmigan'];
 /** Step 83: birds that forage on the ground and take off together (crows; the jungle's parrots). */
-export const isBird = (sp: Species): boolean => sp === 'crow' || sp === 'parrot' || sp === 'starling';
+export const isBird = (sp: Species): boolean => sp === 'crow' || sp === 'parrot' || sp === 'starling' || sp === 'raven' || sp === 'ptarmigan';
+/** Step 86: the deer and the animals on its bones (antelope, zebra, caribou). */
+export const isDeerLike = (sp: Species): boolean => sp === 'deer' || sp === 'antelope' || sp === 'zebra' || sp === 'caribou';
 /** Fluttering flyers: butterflies, the jungle's big blue morphos, and fireflies by night. */
 export const isFlutter = (sp: Species): boolean => sp === 'butterfly' || sp === 'morpho' || sp === 'firefly';
 
@@ -61,11 +63,17 @@ export const WILDLIFE_RULES: Readonly<Record<Species, SpeciesRule>> = {
   zebra: { groups: 1.5, size: [4, 8], max: 14, alertM: 42, fleeM: 28, safeM: 75, walk: 1.1, run: 10, maxAltitude: 170 },
   ostrich: { groups: 1, size: [1, 3], max: 6, alertM: 45, fleeM: 30, safeM: 80, walk: 1.2, run: 12, maxAltitude: 170 },
   starling: { groups: 2, size: [4, 9], max: 18, alertM: 16, fleeM: 12, safeM: 26, walk: 0.4, run: 8, maxAltitude: 140 },
+  // Step 86, the Frostmoor: caribou herds (grey-brown, pale-maned, both sexes antlered), white snow hares, ravens in
+  // pairs and small parties, and flocks of white ptarmigan that sit tight on the ground till the last moment.
+  caribou: { groups: 1.5, size: [4, 9], max: 16, alertM: 38, fleeM: 25, safeM: 70, walk: 1.0, run: 9, maxAltitude: 170 },
+  snowhare: { groups: 3, size: [1, 2], max: 8, alertM: 15, fleeM: 9, safeM: 30, walk: 1.2, run: 8, maxAltitude: 90 },
+  raven: { groups: 1.5, size: [2, 4], max: 10, alertM: 20, fleeM: 16, safeM: 32, walk: 0.35, run: 8, maxAltitude: 170 },
+  ptarmigan: { groups: 2, size: [4, 8], max: 16, alertM: 7, fleeM: 5, safeM: 24, walk: 0.3, run: 7.5, maxAltitude: 110 },
   firefly: { groups: 5, size: [4, 7], max: 30, alertM: 0, fleeM: 0, safeM: 0, walk: 0.6, run: 0.6, maxAltitude: 60, nearM: 36, nightOnly: true },
 };
 
 /** Species per terrain type (planetSettings.ts TERRAINS order). The other terrains add theirs in their own steps. */
-export const WILDLIFE_BY_TERRAIN: readonly (readonly Species[])[] = [['deer', 'rabbit', 'crow', 'butterfly'], ['antelope', 'hare', 'vulture', 'lizard'], ['monkey', 'frog', 'parrot', 'morpho', 'firefly'], ['zebra', 'ostrich', 'starling', 'vulture', 'hare']];
+export const WILDLIFE_BY_TERRAIN: readonly (readonly Species[])[] = [['deer', 'rabbit', 'crow', 'butterfly'], ['antelope', 'hare', 'vulture', 'lizard'], ['monkey', 'frog', 'parrot', 'morpho', 'firefly'], ['zebra', 'ostrich', 'starling', 'vulture', 'hare'], ['caribou', 'snowhare', 'raven', 'ptarmigan']];
 
 /** At most this many animals at once (all species). */
 export const WILDLIFE_MAX = 80;
@@ -137,7 +145,7 @@ export class WildlifeBrain {
   private nextGroup = 1;
   private readonly lastFocus: [number, number, number] = [0, 0, 0];
   private hadFocus = false;
-  private readonly spawnWait: Record<Species, number> = { deer: 0, rabbit: 0, crow: 0, butterfly: 0, antelope: 0, hare: 0, vulture: 0, lizard: 0, monkey: 0, frog: 0, parrot: 0, morpho: 0, firefly: 0, zebra: 0, ostrich: 0, starling: 0 };
+  private readonly spawnWait: Record<Species, number> = { deer: 0, rabbit: 0, crow: 0, butterfly: 0, antelope: 0, hare: 0, vulture: 0, lizard: 0, monkey: 0, frog: 0, parrot: 0, morpho: 0, firefly: 0, zebra: 0, ostrich: 0, starling: 0, caribou: 0, snowhare: 0, raven: 0, ptarmigan: 0 };
   private passWait = 8;
   private readonly tmp: [number, number, number] = [0, 0, 0];
   private readonly tmp2: [number, number, number] = [0, 0, 0];
@@ -172,7 +180,7 @@ export class WildlifeBrain {
     const g = this.nextGroup++;
     let c = 0;
     for (let i = 0; i < n * 6 && c < n; i++) {
-      const p = this.around(at, i === 0 ? 0 : 1.5 + this.rand() * (sp === 'deer' || sp === 'antelope' || sp === 'zebra' ? 7 : sp === 'vulture' ? 14 : 4), this.tmp2);
+      const p = this.around(at, i === 0 ? 0 : 1.5 + this.rand() * (isDeerLike(sp) ? 7 : sp === 'vulture' ? 14 : 4), this.tmp2);
       if (!isFlutter(sp) && sp !== 'vulture' && !this.env.open(p[0], p[1], p[2])) continue;
       if (this.add(sp, g, p, state, at)) c++;
     }
@@ -218,7 +226,7 @@ export class WildlifeBrain {
         if (fr.altitude > r.maxAltitude || (r.dayOnly && fr.night) || (r.nightOnly && !fr.night)) continue;
         // (The area round a high camera is bigger: more groups, up to the species' cap.)
         const area = Math.min(2.2, Math.max(0.6, (fr.radiusM / 80) ** 2));
-        const want = Math.min(this.lite && (sp === 'deer' || sp === 'antelope' || sp === 'zebra') ? 6 : r.max, Math.round(r.groups * area * ((r.size[0] + r.size[1]) / 2)));
+        const want = Math.min(this.lite && isDeerLike(sp) ? 6 : r.max, Math.round(r.groups * area * ((r.size[0] + r.size[1]) / 2)));
         if (jump) this.spawnWait[sp] = 0;
         let tries = jump ? 8 : 1;
         while (tries-- > 0 && this.count(sp) < want && this.animals.length < WILDLIFE_MAX) {
@@ -228,10 +236,10 @@ export class WildlifeBrain {
         }
       }
       // Now and then a few crows cross high over the camera.
-      const passer = list.includes('crow') ? 'crow' : list.includes('parrot') ? 'parrot' : null;
+      const passer = list.includes('crow') ? 'crow' : list.includes('parrot') ? 'parrot' : list.includes('raven') ? 'raven' : null;
       if (passer && fr.altitude <= WILDLIFE_RULES[passer].maxAltitude && (this.passWait -= dt) <= 0) {
         this.passWait = 14 + this.rand() * 20;
-        if (!fr.night || passer === 'crow') this.spawnPass(fr, passer);
+        if (!fr.night || passer !== 'parrot') this.spawnPass(fr, passer);
       }
     }
 
@@ -259,7 +267,7 @@ export class WildlifeBrain {
   }
 
   /** Crows crossing high over the camera, out of sight on one side to out of sight on the other. */
-  private spawnPass(fr: WildFrame, sp: 'crow' | 'parrot' = 'crow'): void {
+  private spawnPass(fr: WildFrame, sp: 'crow' | 'parrot' | 'raven' = 'crow'): void {
     const r = WILDLIFE_RULES[sp];
     const n = 2 + Math.floor(this.rand() * 3);
     if (this.count(sp) + n > r.max) return;
@@ -291,13 +299,13 @@ export class WildlifeBrain {
       speed: 0,
       goal: 0,
       gait: this.rand() * 10,
-      head: sp === 'deer' || sp === 'rabbit' || sp === 'antelope' || sp === 'zebra' || sp === 'ostrich' || sp === 'hare' || sp === 'monkey' ? 0.6 + 0.4 * this.rand() : 0,
+      head: isDeerLike(sp) || sp === 'rabbit' || sp === 'ostrich' || sp === 'hare' || sp === 'snowhare' || sp === 'monkey' ? 0.6 + 0.4 * this.rand() : 0,
       alt: isFlutter(sp) ? 0.5 + this.rand() : sp === 'vulture' ? 22 + this.rand() * 16 : 0,
       altGoal: 0,
       circle: 0,
       turn: 0,
       stag: sp === 'deer' && this.rand() < 0.3,
-      scale: sp === 'zebra' ? 1.2 + 0.14 * this.rand() : sp === 'deer' || sp === 'antelope' || sp === 'vulture' || sp === 'ostrich' ? 0.92 + 0.16 * this.rand() : isBird(sp) ? 0.9 + 0.2 * this.rand() : 0.85 + 0.3 * this.rand(),
+      scale: sp === 'zebra' ? 1.2 + 0.14 * this.rand() : sp === 'caribou' ? 1.08 + 0.14 * this.rand() : sp === 'deer' || sp === 'antelope' || sp === 'vulture' || sp === 'ostrich' ? 0.92 + 0.16 * this.rand() : isBird(sp) ? 0.9 + 0.2 * this.rand() : 0.85 + 0.3 * this.rand(),
       tint: this.rand(),
       from: [p[0], p[1], p[2]],
       home: [home[0], home[1], home[2]],
@@ -345,6 +353,8 @@ export class WildlifeBrain {
       case 'monkey':
       case 'zebra':
       case 'ostrich':
+      case 'caribou':
+      case 'snowhare':
         this.walker(a, r, dt);
         break;
       case 'lizard':
@@ -357,6 +367,8 @@ export class WildlifeBrain {
       case 'crow':
       case 'parrot':
       case 'starling':
+      case 'raven':
+      case 'ptarmigan':
         this.crow(a, r, dt, fr);
         break;
       case 'butterfly':
@@ -368,7 +380,7 @@ export class WildlifeBrain {
     // Ease speed and height; walk the gait on.
     a.speed += (a.goal - a.speed) * Math.min(1, dt * (a.goal > a.speed ? 3 : 2));
     a.alt += (a.altGoal - a.alt) * Math.min(1, dt * (isBird(a.sp) ? 1.2 : a.sp === 'vulture' ? 0.3 : 2));
-    const stride = a.sp === 'deer' ? (a.speed > 3 ? 3.4 : 1.5) : a.sp === 'antelope' ? (a.speed > 3 ? 3.8 : 1.6) : a.sp === 'zebra' ? (a.speed > 3 ? 4.2 : 1.8) : a.sp === 'ostrich' ? (a.speed > 3 ? 4.5 : 1.4) : a.sp === 'rabbit' ? (a.speed > 2 ? 1.1 : 0.45) : a.sp === 'hare' ? (a.speed > 2 ? 1.5 : 0.55) : a.sp === 'lizard' ? 0.16 : a.sp === 'monkey' ? (a.speed > 2 ? 1.2 : 0.6) : a.sp === 'frog' ? 0.3 : 1;
+    const stride = a.sp === 'deer' ? (a.speed > 3 ? 3.4 : 1.5) : a.sp === 'antelope' ? (a.speed > 3 ? 3.8 : 1.6) : a.sp === 'zebra' ? (a.speed > 3 ? 4.2 : 1.8) : a.sp === 'caribou' ? (a.speed > 3 ? 3.9 : 1.6) : a.sp === 'snowhare' ? (a.speed > 2 ? 1.5 : 0.55) : a.sp === 'ostrich' ? (a.speed > 3 ? 4.5 : 1.4) : a.sp === 'rabbit' ? (a.speed > 2 ? 1.1 : 0.45) : a.sp === 'hare' ? (a.speed > 2 ? 1.5 : 0.55) : a.sp === 'lizard' ? 0.16 : a.sp === 'monkey' ? (a.speed > 2 ? 1.2 : 0.6) : a.sp === 'frog' ? 0.3 : 1;
     if (!isBird(a.sp) && !isFlutter(a.sp) && a.sp !== 'vulture') a.gait += (a.speed / stride) * dt;
     if (a.speed > 0.01) this.step(a, a.speed * dt);
   }
@@ -407,7 +419,7 @@ export class WildlifeBrain {
 
   /** Deer and rabbits: graze, take a few steps, look up, run. */
   private walker(a: Animal, r: SpeciesRule, dt: number): void {
-    const deer = a.sp === 'deer' || a.sp === 'antelope' || a.sp === 'zebra';
+    const deer = isDeerLike(a.sp);
     switch (a.state) {
       case GRAZE:
         a.head += (1 - a.head) * Math.min(1, dt * 1.5);

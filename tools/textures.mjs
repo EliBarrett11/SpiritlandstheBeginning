@@ -23,9 +23,9 @@ import { blur, compress, flattenTone, makeImage, makeSeamless, mipChain, normalM
 const SIZE = 1024;
 const RAW = 'art/raw/t1';
 const OUT = 'public/textures';
-const SET = ['kit', 'unit', 'desert', 'jungle', 'savanna'].includes(process.argv[2]) ? process.argv[2] : 'ground';
+const SET = ['kit', 'unit', 'desert', 'jungle', 'savanna', 'tundra'].includes(process.argv[2]) ? process.argv[2] : 'ground';
 const PREFIX = SET === 'ground' ? 'terrain' : SET;
-const SHEET = SET === 'desert' || SET === 'jungle' || SET === 'savanna' ? 'docs/art' : SET === 'kit' ? 'docs/shots/step-06b' : SET === 'unit' ? 'docs/shots/step-07b2' : process.env.SHEET_DIR || 'docs/shots/step-02b';
+const SHEET = SET === 'desert' || SET === 'jungle' || SET === 'savanna' || SET === 'tundra' ? 'docs/art' : SET === 'kit' ? 'docs/shots/step-06b' : SET === 'unit' ? 'docs/shots/step-07b2' : process.env.SHEET_DIR || 'docs/shots/step-02b';
 const SHEET_T3 = 'docs/shots/step-05b';
 
 /**
@@ -151,7 +151,19 @@ const SAVANNA_MATERIALS = [
   { name: 'granite', raw: 'art/raw/t12/t12_granite', tile: 7, relief: 0.25, rough: (h) => 0.74 + 0.16 * (1 - h), align: true, grade: { sat: 0.8, gain: 0.9 } },
   { name: 'burntgrass', raw: 'art/raw/t12/t12_burntgrass', tile: 3.5, relief: 0.03, rough: (h) => 0.9 + 0.06 * (1 - h), align: true },
 ];
-const LIST = SET === 'savanna' ? SAVANNA_MATERIALS : SET === 'jungle' ? JUNGLE_MATERIALS : SET === 'desert' ? DESERT_MATERIALS : SET === 'kit' ? KIT_MATERIALS : SET === 'unit' ? UNIT_MATERIALS : MATERIALS;
+/**
+ * Step 86 (art/raw/t13, Frostmoor): the tundra ground, appended after the other terrains' layers when it is on the
+ * planet. Snow: the drifts on high and sheltered ground; ice crust: wind-scoured slopes and village floors; lake ice: the
+ * frozen lakes and the frozen shallows; moss: the open moor of rust, olive and grey; frost rock: rock, cliffs and ridges.
+ */
+const TUNDRA_MATERIALS = [
+  { name: 'snow', raw: 'art/raw/t13/t13_snow', tile: 4, relief: 0.03, rough: (h) => 0.7 + 0.15 * h, align: true, grade: { sat: 0.8, gain: 0.82 } },
+  { name: 'icecrust', raw: 'art/raw/t13/t13_icecrust', tile: 4, relief: 0.03, rough: (h) => 0.45 + 0.3 * h, align: true, grade: { sat: 0.9, gain: 0.8 } },
+  { name: 'lakeice', raw: 'art/raw/t13/t13_lakeice', tile: 6, relief: 0.01, rough: (h) => 0.18 + 0.2 * h, align: true, grade: { sat: 0.9, gain: 0.9 } },
+  { name: 'moss', raw: 'art/raw/t13/t13_moss', tile: 3, relief: 0.035, rough: (h) => 0.88 + 0.08 * (1 - h), align: true, grade: { sat: 1.25, gain: 0.75 } },
+  { name: 'frostrock', raw: 'art/raw/t13/t13_frostrock', tile: 6, relief: 0.2, rough: (h) => 0.72 + 0.16 * (1 - h), align: true, grade: { sat: 0.9, gain: 0.95 } },
+];
+const LIST = SET === 'tundra' ? TUNDRA_MATERIALS : SET === 'savanna' ? SAVANNA_MATERIALS : SET === 'jungle' ? JUNGLE_MATERIALS : SET === 'desert' ? DESERT_MATERIALS : SET === 'kit' ? KIT_MATERIALS : SET === 'unit' ? UNIT_MATERIALS : MATERIALS;
 
 /** Luminance of an RGB image (0..1 floats) with its slow variation removed (for matching edges). */
 function highPass(img) {
@@ -399,8 +411,8 @@ await sharp({ create: { width: 140 + 3 * (cell + 8), height: rows.length * (cell
   .toFile(file);
 console.log(`Saved ${file} (each row: colour tiled 2x2, height, normal)`);
 }
-if (SET === 'desert' || SET === 'jungle' || SET === 'savanna') {
-  await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/${SET === 'desert' ? 't10-desert' : SET === 'jungle' ? 't11-jungle' : 't12-savanna'}-sheet.png`);
+if (SET === 'desert' || SET === 'jungle' || SET === 'savanna' || SET === 'tundra') {
+  await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/${SET === 'desert' ? 't10-desert' : SET === 'jungle' ? 't11-jungle' : SET === 'savanna' ? 't12-savanna' : 't13-tundra'}-sheet.png`);
 } else if (SET === 'kit') {
   await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/textures-sheet.png`);
 } else if (SET === 'unit') {

@@ -14,6 +14,7 @@ import { dealTerrain, type TerrainMap } from './terrainMap';
 import { carveOases, shapeDesert, type DesertShapes } from './desert';
 import { raiseTowers, shapeJungle, type JungleShapes } from './jungle';
 import { carveWaterholes, raiseOutcrops, shapeSavanna, type SavannaShapes } from './savanna';
+import { FrozenWater, shapeTundra, type TundraShapes } from './tundra';
 
 /**
  * The planet's height grid: 6 cube faces x (N+1)^2 corner points, int32 centimetres above sea level.
@@ -84,6 +85,9 @@ export class Terrain {
   jungle: JungleShapes | null = null;
   /** Step 84: the savanna's granite outcrops and waterholes (null on a planet without savanna). */
   savanna: SavannaShapes | null = null;
+  /** Step 86: the tundra's frost ridges (null on a planet without tundra), and its frozen lakes and rivers. */
+  tundra: TundraShapes | null = null;
+  ice: FrozenWater | null = null;
   /** Counts height changes (the lakes work out their levels again when it moves). */
   version = 0;
   private sum = 0;
@@ -107,7 +111,10 @@ export class Terrain {
    */
   wet(face: number, k: number): number {
     const l = this.lakes.level[face][k];
-    return l > 0 ? this.heights[face][k] - l : this.heights[face][k];
+    if (l <= 0) return this.heights[face][k];
+    const w = this.heights[face][k] - l;
+    // Step 86: frozen water on the Frostmoor is walked on like the ground at its surface.
+    return w < 0 && this.ice && this.ice.frozen(face, k) ? 0 : w;
   }
 
   /**
@@ -128,6 +135,7 @@ export class Terrain {
   /** One tick of the hill lakes: they rise or drain towards the level the ground now holds. */
   stepLakes(): void {
     this.lakes.step(this.heights, this.version);
+    if (this.ice) this.ice.step(this.lakes);
   }
 
   /** Terrain types update: the terrain type (planetSettings.ts TERRAINS id) at a grid point. */
@@ -142,7 +150,11 @@ export class Terrain {
   /** The only way to change a height: writes every copy of a shared edge/corner point. */
   setHeight(point: CubePoint, h: number): void {
     const v = clamp(h | 0, MIN_HEIGHT_CM, MAX_HEIGHT_CM);
-    for (const c of copiesOf(cubePos(point.face, point.i, point.j))) this.heights[c.face][pointIndex(c.i, c.j)] = v;
+    for (const c of copiesOf(cubePos(point.face, point.i, point.j))) {
+      this.heights[c.face][pointIndex(c.i, c.j)] = v;
+      // Step 86: the ground moving cracks the Frostmoor's ice nearby.
+      if (this.ice) this.ice.crack(c.face, c.i, c.j, this.lakes);
+    }
     this.sumValid = false;
     this.version++;
   }
@@ -513,6 +525,8 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   const jungle = shapeJungle(heights, seed | 0, map, villages.map((v) => v.p));
   // Step 84: then the savanna's open plains (own stream; nothing changes on a planet without savanna).
   const savanna = shapeSavanna(heights, seed | 0, map, villages.map((v) => v.p));
+  // Step 86: then the tundra's frost ridges and hummocks (own stream; nothing changes on a planet without tundra).
+  const tundra = shapeTundra(heights, seed | 0, map, villages.map((v) => v.p));
   fillTinyLakes(heights);
   // Step 65: the hill lakes, carved last (their own random stream: everything above stays as it was).
   // Natural landmarks: the Broken Crown, before the lakes (its crater lake is their first; own random stream).
@@ -570,6 +584,8 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   t.desert = desert;
   t.jungle = jungle;
   t.savanna = savanna;
+  t.tundra = tundra;
+  if (tundra) t.ice = new FrozenWater(map);
   return t;
 }
 

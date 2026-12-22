@@ -67,7 +67,7 @@ import { DummyView } from './render/dummies';
 import { T_FALLEN } from './sim/wood';
 import { DOCK, BALLOON_HUT, DESTROYED } from './sim/buildings';
 import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
-import { Groundcover, loadPlantTextures, setDesertAt, setJungleAt, setSavannaAt, setHillLakeShift } from './render/groundcover';
+import { Groundcover, loadPlantTextures, setDesertAt, setJungleAt, setSavannaAt, setTundraAt, setHillLakeShift } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { WatcherHeadView } from './render/watcherHeads';
 import { HallView } from './render/hallView';
@@ -168,6 +168,7 @@ async function boot(): Promise<void> {
   if (kindMap) setDesertAt((f, s, t) => kindMap.desertAt(f, s, t));
   if (kindMap) setJungleAt((f, s, t) => kindMap.jungleAt(f, s, t));
   if (kindMap) setSavannaAt((f, s, t) => kindMap.savannaAt(f, s, t));
+  if (kindMap) setTundraAt((f, s, t) => kindMap.tundraAt(f, s, t));
 
   const { scene, sun, moon, sky } = buildScene();
   // Sky, haze and sun colour: one atmosphere model (step 3).
@@ -182,8 +183,20 @@ async function boot(): Promise<void> {
   const sea = new Sea(groundCube, atmosphere);
   scene.add(sea.mesh);
   // Step 65: the hill lakes' water (each at its own level; rebuilt when one rises or drains).
-  const lakeView = new LakeWaterView(world.terrain.lakes, world.terrain.heights, atmosphere, (x, y, z) => heightField.groundDir(x, y, z), world.terrain.rivers);
+  const lakeView = new LakeWaterView(world.terrain.lakes, world.terrain.heights, atmosphere, (x, y, z) => heightField.groundDir(x, y, z), world.terrain.rivers, world.terrain.ice);
   scene.add(lakeView.group);
+  // Step 86: people and animals stand on the Frostmoor's frozen water (at its level) wherever it is still frozen.
+  const iceSt = { face: 0, s: 0, t: 0 };
+  const iceRules = world.terrain.ice;
+  const standGround = iceRules
+    ? (x: number, y: number, z: number): number => {
+        const g = heightField.groundDir(x, y, z);
+        const q = dirToFace(x, y, z, iceSt);
+        const k = Math.round(q.t) * (GRID_N + 1) + Math.round(q.s);
+        const l = world.terrain.lakes.level[q.face][k] ?? 0;
+        return l > 0 && iceRules.frozen(q.face, k) ? Math.max(g, l / 100) : g;
+      }
+    : (x: number, y: number, z: number): number => heightField.groundDir(x, y, z);
   // Steps 65-66: the inland water's level for the ground shader (lake and river beds drawn like the sea bed).
   const inlandMap = new InlandWaterMap(world.terrain.lakes, world.terrain.heights, world.terrain.rivers);
   setInlandWater(inlandMap);
@@ -197,7 +210,7 @@ async function boot(): Promise<void> {
   scene.add(waterfallView.group);
   budget.register('Waterfalls', 0.3);
   // Step 69: the reed beds (static instanced cards; their sway is in the shader).
-  const reedView = new ReedBedView(world.reeds, world.terrain.lakes, (x, y, z) => heightField.groundDir(x, y, z));
+  const reedView = new ReedBedView(world.reeds, world.terrain.lakes, (x, y, z) => heightField.groundDir(x, y, z), (f, s, t) => kindMap?.tundraAt(f, s, t) ?? 0);
   scene.add(reedView.group);
   // Springs: stones and welling rings where each river rises (look only).
   const springView = new SpringView(world.terrain.rivers, (x, y, z) => heightField.groundDir(x, y, z));
@@ -208,7 +221,7 @@ async function boot(): Promise<void> {
   scene.add(hotView.group);
   budget.register('Hot springs', 0.2);
   // Terrain types P2 (step 78): wildlife near the camera (look only; ?wildlife=0 leaves the land empty).
-  const wildView = new WildlifeView(world.terrain, world.trees, (x, y, z) => heightField.groundDir(x, y, z));
+  const wildView = new WildlifeView(world.terrain, world.trees, standGround);
   const wildOn = params.get('wildlife') !== '0';
   scene.add(wildView.group);
   budget.register('Wildlife', 0.3);
@@ -247,7 +260,7 @@ async function boot(): Promise<void> {
   const heatFace = { face: 0, s: 0, t: 0 };
   // Software rendering (cloud tools only): cheaper texture filtering and faster chunk uploads, so screenshots finish.
   const software = /swiftshader|llvmpipe/i.test(`${gpuInfo.vendor} ${gpuInfo.architecture} ${gpuInfo.description}`);
-  const textures = await loadTerrainTextures(renderer, software, 'terrain', [...(kindMap?.hasDesert ? ['desert' as const] : []), ...(kindMap?.hasJungle ? ['jungle' as const] : []), ...(kindMap?.hasSavanna ? ['savanna' as const] : [])]);
+  const textures = await loadTerrainTextures(renderer, software, 'terrain', [...(kindMap?.hasDesert ? ['desert' as const] : []), ...(kindMap?.hasJungle ? ['jungle' as const] : []), ...(kindMap?.hasSavanna ? ['savanna' as const] : []), ...(kindMap?.hasTundra ? ['tundra' as const] : [])]);
   console.info('[textures]', textures.compressed ? 'BC compressed' : 'decoded RGBA8 (no BC support)');
   const villageDirs = Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()).flat();
   const terrain = new TerrainView(world.terrain, heightField, textures, villageDirs, groundCube);
@@ -256,7 +269,7 @@ async function boot(): Promise<void> {
   // Trees (step 5a): the rules' tree list, drawn as meshes near the camera and impostors further out.
   budget.register('Trees', 0.4);
   const tTrees = performance.now();
-  const trees = await TreeView.create(renderer, world.trees, (x, y, z) => heightField.groundDir(x, y, z), software, !!kindMap?.hasDesert, !!kindMap?.hasJungle, !!kindMap?.hasSavanna);
+  const trees = await TreeView.create(renderer, world.trees, (x, y, z) => heightField.groundDir(x, y, z), software, !!kindMap?.hasDesert, !!kindMap?.hasJungle, !!kindMap?.hasSavanna, !!kindMap?.hasTundra);
   scene.add(trees.group);
   setCanopyHeight((x, y, z) => trees.canopyHeight(x, y, z));
   console.info('[trees]', world.trees.count, 'trees', trees.counts, `${(performance.now() - tTrees).toFixed(0)} ms (shapes, atlas)`);
@@ -328,7 +341,7 @@ async function boot(): Promise<void> {
   // Step 7b: the Kin. The rules move them (src/sim/units.ts); here they are drawn and animated.
   budget.register('Units', 2.0);
   const kinAssets = await loadKin(renderer, software);
-  const kin = new KinView(kinAssets, (x, y, z) => heightField.groundDir(x, y, z));
+  const kin = new KinView(kinAssets, standGround);
   scene.add(kin.group);
   // Step 13a: the new people (MetaHuman Kin and the first three warriors), from the private people data.
   budget.register('people-crowd', 0.8);
@@ -554,7 +567,7 @@ async function boot(): Promise<void> {
   }
   /** Step 13b, tools: the new Spiritcallers' draws on or off (to measure them). */
   const spiritShow: { people: boolean; staffs: THREE.Object3D | null } = { people: true, staffs: null };
-  const callers = new CallerView(await loadCaller(renderer, kinAssets, software), (x, y, z) => heightField.groundDir(x, y, z), params.get('spiritlights') === '0' ? 0 : undefined);
+  const callers = new CallerView(await loadCaller(renderer, kinAssets, software), standGround, params.get('spiritlights') === '0' ? 0 : undefined);
   // Step 64: the Hall of the First Ones (its auras follow the blessed Spiritcallers).
   const hallView = new HallView(world.units.hall, textures, (a, b, c) => heightField.groundDir(a, b, c), () => world.units.list, (id) => callers.feetOf(id));
   hallView.addTo(scene);
@@ -2114,6 +2127,32 @@ async function boot(): Promise<void> {
         outcrops: sv.outcrops.map((o) => ({ dir: dir(o.face, o.ci, o.cj), r: o.rCells, top: o.topCm })),
         waterholes: sv.waterholes.map((o) => ({ dir: dir(o.face, o.ci, o.cj), r: o.rCells, level: o.levelCm })),
       };
+    },
+    /** Step 86, tools: the tundra's frozen lakes (lake centres on Frostmoor), its highest ridge points, and a crack. */
+    tundraInfo: () => {
+      const ice = world.terrain.ice;
+      if (!ice) return null;
+      const dir = (f: number, i: number, j: number): number[] => { const v = [0, 0, 0]; cubeToDir(f, i, j, v); return v; };
+      const S1 = GRID_N + 1;
+      const lakes: { dir: number[]; n: number }[] = [];
+      for (const lake of world.terrain.lakes.list) {
+        let si = 0, sj = 0, n = 0;
+        for (const k of lake.points) if (ice.frozen(lake.face, k)) { si += k % S1; sj += Math.floor(k / S1); n++; }
+        if (n > 6) lakes.push({ dir: dir(lake.face, Math.round(si / n), Math.round(sj / n)), n });
+      }
+      lakes.sort((a, b) => b.n - a.n);
+      const ridges: { dir: number[]; h: number }[] = [];
+      for (let f = 0; f < 6; f++)
+        for (let k = 0; k < S1 * S1; k += 37) if (world.terrain.map.kind[f][k] === 4 && world.terrain.heights[f][k] > 900) ridges.push({ dir: dir(f, k % S1, Math.floor(k / S1)), h: world.terrain.heights[f][k] });
+      ridges.sort((a, b) => b.h - a.h);
+      // Low moor below the snow line, away from the villages' floors.
+      const moor: { dir: number[]; h: number }[] = [];
+      for (let f = 0; f < 6; f++)
+        for (let k = 0; k < S1 * S1; k += 53) {
+          const h = world.terrain.heights[f][k];
+          if (world.terrain.map.kind[f][k] === 4 && h > 350 && h < 800 && world.terrain.wet(f, k) > 0) moor.push({ dir: dir(f, k % S1, Math.floor(k / S1)), h });
+        }
+      return { lakes, ridges: ridges.slice(0, 12), moor: moor.filter((_m, i) => i % 7 === 3).slice(0, 12) };
     },
     groundSpots: () => findGroundSpots(heightField, villageDirs),
     /** Speed check: fly forward continuously (null stops), and zoom smoothly to an altitude. */

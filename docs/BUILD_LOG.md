@@ -4,6 +4,39 @@ Newest entry at the top.
 
 ---
 
+## Step 86: Frostmoor land and life (terrain types P8, 2026-12-22)
+
+Elliott (10:26): "Push to live and onto the next update"; (10:48) sent all 18 T13 images. The tundra, land and life in one step.
+
+**Built.**
+- Ground textures (`tools/textures.mjs tundra`, in `npm run textures`): the five T13 tiles (snow, wind-scoured ice crust, lake ice, moss and lichen moor, frost-shattered rock) as `public/textures/tundra-*` (BC1/BC5), sheet `docs/art/t13-tundra-sheet.png`. Loaded and appended after the other terrains' only on planets with Frostmoor.
+- Land (`src/sim/tundra.ts`, run from `generateTerrain`): long frost **ridges** (ridged noise, up to about 4 m, crests of frost rock) and small **hummocks**, faded out round villages and shores. Terrain map alpha channel = Frostmoor (`src/render/terrainKinds.ts`). Preset **Ice Age** (`?land=3220-00001`). The ground shader puts moss moor on the low ground, **snow above a ragged snow line at about 12.5 m**, ice crust on bare slopes and shores, lake ice round the frozen lakes' edges and frost rock on rock and cliffs.
+- Rules twists (`src/sim/tundra.ts` `TUNDRA_RULES`, `FrozenWater`, `src/sim/terrain.ts`, `src/sim/units.ts`):
+  - **Frozen lakes and rivers**: on Frostmoor they are ice, walked across like land (`Terrain.wet` reads 0 there).
+  - **Land spells crack the ice**: any ground change within 4 cells of frozen water opens it (deep water drowns again) for 1,800 ticks (3 minutes), then it refreezes. Paths update when it cracks and refreezes.
+  - **Snow is slow going**: walking 85 % on Frostmoor ground above the snow line.
+  - Lake ice look (`src/render/lakeWater.ts`): frozen water drawn as grey-white, cracked, bubbly ice with dark clear patches; it turns back to water where it cracks.
+- Trees (`src/sim/trees.ts`): **Frostfir** (`FROSTFIR` 13, a tall narrow dark spire, branches to the ground, some sprays carrying snow), **Crookwillow** (`CROOKWILLOW` 14, a low wind-bent bush of a tree with grey-green leaves and catkins, by water and on the open moor), **Paletree** (`PALETREE` 15, a white-barked golden conifer with an open cone of level branches). Tundra cells grow 45 % of the woods' density: about half the wood of Classic (measured 0.455). Looks in `src/render/treeShapes.ts`; art set `trees-tundra.json` (`tools/treeTextures.mjs tundra`, 3 barks, 12 cards, sheet `docs/art/t13-trees-sheet.png`). The impostor atlas bands are now 64 columns (8,192 px), so 16 species still fit in 3 bands.
+- Moor grass and plants (`tools/plantTextures.mjs`, `src/render/groundcover.ts`): plant layers 24-27 (pale tussock, cotton-sedge by water, rust grass, frosted tuft) and 28-31 (crowberry, red bearberry, reindeer lichen, dwarf birch) below the snow line; only frosted tufts above it. No green meadow grass or woodland plants on Frostmoor.
+- Wildlife (look only, `wildlifeBrain.ts`, `wildlife.ts`): **caribou** herds (deer bones, grey-brown with a cream neck and mane, big antlers with a shovel brow tine, both sexes), **snow hares** (white, black ear tips), **ravens** (the crow drawn a third bigger; they also cross over the camera), **ptarmigan** (plump white ground birds that sit tight then burst up in a flock).
+- Reeds on Frostmoor lakes are drawn as dead winter straw, not summer green (`src/render/reedBeds.ts`, look only).
+
+**Tests.** `test/tundra86.test.ts` (no tundra or ice on Classic; ridges and frozen lakes on Ice Age seeds 1-3; frozen water walkable, cracked by a ground change, refrozen after 1,800 ticks; snow on 3-80 % of points, not under the start units). `test/tundra86b.test.ts` (wood 0.455 of Classic; all three species, none on Classic; tundra wildlife). `test/treeShapes.test.ts` tundra block (species order, own cards only, no costlier than a pine, Frostfir narrow). Full `npx vitest run`: 675 of 678 passed (120 files); the 3 misses are the measured timing checks (tick 10a/10b/12a) that fail on this cloud CPU.
+
+**Perf.** Not measured (no GPU here). An Ice Age planet loads all five tree sets (about 50 MB more texture than Classic) and draws many moor-grass cards: please check F3 there. Impostor bands widened from 60 to 64 columns on every planet (same cells, the atlas is just laid out wider).
+
+**Shots** (cloud software renderer, `?land=3220-00001`): `/mnt/project-files/shots/frostmoor-p8/` (frozen lake, low moor, each tree, caribou with ptarmigan, snow hare, ptarmigan).
+
+**Notes for Elliott.** The snow line sits at 12.5 m (about the upper 40 % of the land on Ice Age); the low ground is russet moss moor. The frozen lakes' ice is turquoise with white frost and crack lines; cast a land spell next to one to see it crack. Landmarks like the Frozen Falls and the Glacier Tongue come in P9/P10.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|---|
+| Step 86 | 15 | 120 | 15 | 100 | 35 | 285 |
+
+Wasted time: about 25 min on a first round of shots built before the trees went in (cameras blocked by pines) and two shots aimed at a lake list entry that did not exist; the first snow line (2.6 m) buried nearly all the land.
+
+---
+
 ## Step 85: Goldgrass land and life (terrain types P7, 2026-12-22)
 
 Elliott (08:05): "ready for the next one"; (08:23) sent all 18 T12 images. The savanna, land and life in one step.

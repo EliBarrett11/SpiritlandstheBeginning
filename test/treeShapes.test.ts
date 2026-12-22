@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BIRCH, PALM, PINE, SNAG, THORN, TREE_VARIANTS, CANE, CROWN, FERN, MANGROVE, PADDLE, PARASOL, BOTTLE, YELLOWBARK } from '../src/sim/trees';
+import { BIRCH, PALM, PINE, SNAG, THORN, TREE_VARIANTS, CANE, CROWN, FERN, MANGROVE, PADDLE, PARASOL, BOTTLE, YELLOWBARK, FROSTFIR, CROOKWILLOW, PALETREE } from '../src/sim/trees';
 import { buildAll, buildTree, IMPOSTOR_VIEWS, impostorLayout, speciesSet, TREE_HEIGHT, treeScale, type CardInfo } from '../src/render/treeShapes';
 
 const cards: CardInfo[] = JSON.parse(readFileSync('public/textures/trees.json', 'utf8')).cards;
@@ -170,5 +170,46 @@ describe('step 85: savanna tree shapes', () => {
     const par = lods[0].filter((s) => s.species === PARASOL);
     for (const p of par) expect(p.crownR * 2).toBeGreaterThan(p.height);
     expect(TREE_HEIGHT[BOTTLE][1]).toBeGreaterThan(TREE_HEIGHT[PARASOL][1]);
+  });
+});
+
+describe('step 86: tundra tree shapes', () => {
+  const load = (n: string, at: number): CardInfo[] => JSON.parse(readFileSync(`public/textures/${n}.json`, 'utf8')).cards.map((c: CardInfo) => ({ ...c, layer: c.layer + at }));
+  const tundraCards = load('trees-tundra', 52);
+  const all = [...cards, ...load('trees-desert', 8), ...load('trees-jungle', 16), ...load('trees-savanna', 40), ...tundraCards];
+  const set = speciesSet(15);
+  const lods = [buildAll(0, all, set), buildAll(1, all, set)];
+
+  it('builds the three tundra species after the others, in species order', () => {
+    expect(tundraCards.length).toBe(12);
+    for (const lod of lods) {
+      expect(lod.length).toBe(16 * TREE_VARIANTS);
+      lod.forEach((s, i) => expect(s.species * TREE_VARIANTS + s.variant).toBe(i));
+    }
+    const l = impostorLayout(set);
+    expect(l.width).toBeLessThanOrEqual(8192);
+    expect(l.height).toBeLessThanOrEqual(8192);
+  });
+
+  it('every tundra tree has leaves, uses only its own cards, and costs no more than a pine', () => {
+    const pineMax = Math.max(...lods[0].filter((p) => p.species === PINE).map((p) => p.bark.index.length + p.leaves.index.length));
+    const own: Record<number, [number, number]> = { [FROSTFIR]: [52, 56], [CROOKWILLOW]: [56, 60], [PALETREE]: [60, 64] };
+    for (const s of lods[0]) {
+      if (s.species < FROSTFIR) continue;
+      expect(s.cards).toBeGreaterThan(4);
+      const [lo, hi] = own[s.species];
+      for (let k = 1; k < s.leaves.extra.length; k += 2) {
+        expect(s.leaves.extra[k]).toBeGreaterThanOrEqual(lo);
+        expect(s.leaves.extra[k]).toBeLessThan(hi);
+      }
+      expect(s.bark.index.length + s.leaves.index.length).toBeLessThanOrEqual(pineMax * 1.2);
+    }
+    // The Frostfir is a narrow spire: much taller than it is wide.
+    for (const f of lods[0].filter((s) => s.species === FROSTFIR)) {
+      let w = 0;
+      for (let k = 0; k < f.leaves.positions.length; k += 3) w = Math.max(w, Math.hypot(f.leaves.positions[k], f.leaves.positions[k + 2]));
+      expect(f.height).toBeGreaterThan(w * 3.5);
+    }
+    expect(TREE_HEIGHT[CROOKWILLOW][1]).toBeLessThan(TREE_HEIGHT[PALETREE][0]);
   });
 });

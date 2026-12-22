@@ -1,4 +1,5 @@
-import { GOLDGRASS, GREENWILD, landmarkCount, SUNSCAR } from './planetSettings';
+import { FROSTMOOR, GOLDGRASS, GREENWILD, landmarkCount, SUNSCAR } from './planetSettings';
+import { TUNDRA_RULES } from './tundra';
 import { SAVANNA_RULES } from './savanna';
 import { JUNGLE_RULES } from './jungle';
 import { onHotSprings } from './hotsprings';
@@ -39,7 +40,11 @@ export const MANGROVE = 9;
 export const PARASOL = 10;
 export const BOTTLE = 11;
 export const YELLOWBARK = 12;
-export const SPECIES_NAMES = ['pine', 'birch', 'palm', 'ironthorn', 'snag', 'crowntree', 'tree fern', 'reed-cane', 'paddle-leaf', 'mangrove', 'parasol tree', 'bottle tree', 'yellowbark'] as const;
+/** Step 87: the Frostmoor's trees: the narrow dark Frostfir, the low wind-bent Crookwillow, the golden Paletree. */
+export const FROSTFIR = 13;
+export const CROOKWILLOW = 14;
+export const PALETREE = 15;
+export const SPECIES_NAMES = ['pine', 'birch', 'palm', 'ironthorn', 'snag', 'crowntree', 'tree fern', 'reed-cane', 'paddle-leaf', 'mangrove', 'parasol tree', 'bottle tree', 'yellowbark', 'frostfir', 'crookwillow', 'paletree'] as const;
 export const SPECIES_COUNT = SPECIES_NAMES.length;
 /** Step 81: trees per cell in the desert, out of 256 of the woods' (about a fifth: the desert is short of wood). */
 export const DESERT_TREES = 52;
@@ -160,6 +165,13 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
     return kd[pointIndex(i, j)] === GOLDGRASS || kd[pointIndex(i + 1, j)] === GOLDGRASS || kd[pointIndex(i, j + 1)] === GOLDGRASS || kd[pointIndex(i + 1, j + 1)] === GOLDGRASS;
   };
 
+  // Step 87: tundra cells (any corner Frostmoor): thinner woods, tundra species.
+  const tundraCell = (f: number, i: number, j: number): boolean => {
+    const kd = kinds[f];
+    if (!kd || kd.length === 0) return false;
+    return kd[pointIndex(i, j)] === FROSTMOOR || kd[pointIndex(i + 1, j)] === FROSTMOOR || kd[pointIndex(i, j + 1)] === FROSTMOOR || kd[pointIndex(i + 1, j + 1)] === FROSTMOOR;
+  };
+
   for (let f = 0; f < 6; f++) {
     const hs = terrain.heights[f];
     const near = lakeNear[f];
@@ -224,6 +236,8 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         else if (jungle) p = Math.min(56000, Math.floor((Math.max(p, mangroveOnly ? 15000 : 0) * JUNGLE_RULES.densityPct) / 100));
         const savanna = !desert && !jungle && savannaCell(f, i, j);
         if (savanna) p = Math.floor((pForest * SAVANNA_RULES.treePct) / 100) + pOpen;
+        const tundra = !desert && !jungle && !savanna && tundraCell(f, i, j);
+        if (tundra) p = Math.floor((p * TUNDRA_RULES.treePct) / 100);
         if ((hB & 0xffff) >= p) continue;
 
         // Spacing: no trunk closer than the minimum to one already planted.
@@ -272,6 +286,11 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
           // Step 85: Yellowbarks by water; out on the grass Parasol trees, with now and then a huge Bottle tree.
           const roll = hash3(i, j, f, seed + 1709) & 1023;
           species = lake || hCm < 330 ? (roll < 720 ? YELLOWBARK : PARASOL) : roll < 85 ? BOTTLE : roll < 930 ? PARASOL : YELLOWBARK;
+        } else if (tundra) {
+          // Step 87: Frostfirs where the pines would be (higher ground, the woods' cores); by water and on the low open
+          // moor Crookwillows; Paletrees mixed in at the edges.
+          const roll = hash3(f, j, i, seed + 2203) & 1023;
+          species = lake ? (roll < 650 ? CROOKWILLOW : roll < 850 ? PALETREE : FROSTFIR) : species === PINE ? (roll < 820 ? FROSTFIR : PALETREE) : roll < 420 ? PALETREE : roll < 760 ? CROOKWILLOW : FROSTFIR;
         }
 
         const t = face.length;

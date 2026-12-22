@@ -5,7 +5,7 @@ import { R, dirToFace, type FaceST } from './terrainMath';
 import { villageCount, villageDir } from './villages';
 import { GRID_N } from '../sim/planetConstants';
 import type { Terrain, TreeList } from '../sim';
-import { FLEE, FLY, GRAZE, LAND, ALERT, PASS, WILDLIFE_RULES, WildlifeBrain, isBird, type Animal, type WildEnv } from './wildlifeBrain';
+import { FLEE, FLY, GRAZE, LAND, ALERT, PASS, WILDLIFE_RULES, WildlifeBrain, isBird, isDeerLike, type Animal, type WildEnv } from './wildlifeBrain';
 
 /**
  * Terrain types update, step P2 (game step 78): the wildlife, drawn. Look only (see wildlifeBrain.ts for what they do).
@@ -24,14 +24,14 @@ const VILLAGE_CLEAR_M = 58;
 
 type Pose = (a: Animal, frame: THREE.Matrix4, out: THREE.Matrix4[], time: number) => void;
 /** The skinned looks on the deer's bones (step 81 adds the antelope). */
-type Skinned = 'hind' | 'stag' | 'antelope' | 'zebra';
+type Skinned = 'hind' | 'stag' | 'antelope' | 'zebra' | 'caribou';
 interface SkinnedBody {
   mesh: THREE.SkinnedMesh;
   bones: THREE.Bone[];
   look: Skinned;
 }
 /** Animals that walk on the ground (they pitch with the slope). */
-const WALKERS = new Set(['deer', 'rabbit', 'antelope', 'hare', 'lizard', 'monkey', 'frog', 'zebra', 'ostrich']);
+const WALKERS = new Set(['deer', 'rabbit', 'antelope', 'hare', 'lizard', 'monkey', 'frog', 'zebra', 'ostrich', 'caribou', 'snowhare']);
 
 interface Part {
   readonly mesh: THREE.InstancedMesh;
@@ -325,9 +325,10 @@ export function antelopeGeometry(): THREE.BufferGeometry {
   return all;
 }
 
-/** Step 81: the desert hare: longer in the leg and ear than the rabbit, sandy, black-tipped ears, a dark tail top. */
-export function hareGeometry(): Record<string, THREE.BufferGeometry> {
-  const fur = lin(0xa48863), pale = lin(0xd8c9ad), dark = lin(0x1e1712), earTip = lin(0x17120e), earIn = lin(0xc9a48c), tailTop = lin(0x2a221b);
+/** Step 81: the desert hare: longer in the leg and ear than the rabbit, sandy, black-tipped ears, a dark tail top.
+ * Step 86: `snow` gives the tundra's snow hare: white all over but for the black ear tips (a white tail top too). */
+export function hareGeometry(snow = false): Record<string, THREE.BufferGeometry> {
+  const fur = lin(snow ? 0xe6e8ea : 0xa48863), pale = lin(snow ? 0xf2f2f0 : 0xd8c9ad), dark = lin(0x1e1712), earTip = lin(0x17120e), earIn = lin(snow ? 0xd8c4c0 : 0xc9a48c), tailTop = lin(snow ? 0xeeeeec : 0x2a221b);
   const body = sdfGeometry(
     [
       { kind: 'ell', bone: 0, c: [0, 0.13, -0.03], r: [0.07, 0.085, 0.14] },
@@ -820,6 +821,131 @@ const poseOstrich: Pose = (a, frame, out, time) => {
   joint(out[3], out[0], -0.13, 1.08, 0.02, amp * Math.sin(ph));
 };
 
+// ---------------------------------------------------------------------------------------------- step 86: tundra
+
+/** Ravens: the crow's shape, a third bigger (a heavier bill and wedge tail read the same at game distance). */
+const RAVEN_SCALE = 1.35;
+/** Ptarmigan are drawn a little smaller than their shape's crow-sized wings. */
+const PTARMIGAN_SCALE = 0.8;
+
+/**
+ * The caribou, on the deer's bones (drawn 1.08-1.22 times the deer's size): heavier in the body and neck, short ears and
+ * tail, a shaggy pale mane hanging under the throat, broad hooves; a grey-brown coat with a cream neck and mane, a
+ * white rump and belly line and dark legs; and big swept-back antlers with a flattened brow tine over the face (both
+ * sexes carry them).
+ */
+export function caribouGeometry(): THREE.BufferGeometry {
+  const root = new THREE.Object3D();
+  const bones = deerBones();
+  root.add(bones[0]);
+  root.updateMatrixWorld(true);
+  const rest = bones.map((b) => b.matrixWorld.clone());
+  const inv = rest.map((m) => m.clone().invert());
+  const base = deerPrims().filter((_p, i) => i !== 5 && i !== 10 && i !== 11);
+  base.push(
+    // A heavier barrel and neck, the throat mane, short ears, a stub tail.
+    { kind: 'ell', bone: 0, c: [0, -0.04, -0.05], r: [0.22, 0.24, 0.38] },
+    { kind: 'cone', bone: 1, a: [0, -0.08, 0.0], b: [0, 0.46, 0.02], ra: 0.17, rb: 0.1 },
+    { kind: 'ell', bone: 1, c: [0, 0.08, 0.12], r: [0.08, 0.24, 0.1], k: 0.04 },
+    { kind: 'ell', bone: 2, c: [0.085, 0.12, -0.04], r: [0.028, 0.06, 0.015], rot: [0, 0, -0.9], k: 0.02 },
+    { kind: 'ell', bone: 2, c: [-0.085, 0.12, -0.04], r: [0.028, 0.06, 0.015], rot: [0, 0, 0.9], k: 0.02 },
+    { kind: 'ell', bone: 0, c: [0, 0.12, -0.66], r: [0.05, 0.05, 0.05], k: 0.04 },
+  );
+  const prims = base.map((p) => toModel(p, rest[p.bone]));
+  const coat = lin(0x6e6052), back = lin(0x574a3e), cream = lin(0xd9d0c0), white = lin(0xe6e1d8), leg = lin(0x3a3029), hoof = lin(0x1a1613);
+  const face = lin(0x4e4238), nose = lin(0x2a2420), muzzle = lin(0x8f8576);
+  const v = new THREE.Vector3();
+  const mixC = (a: THREE.Color, b: THREE.Color, t: number): THREE.Color => a.clone().lerp(b, Math.max(0, Math.min(1, t)));
+  const body = sdfGeometry(prims, {
+    cell: 0.019,
+    k: 0.09,
+    bones: DEER_BONES.length,
+    blend: 0.028,
+    paint: (x, y, z, bone) => {
+      v.set(x, y, z).applyMatrix4(inv[bone]);
+      let c: THREE.Color;
+      if (bone === 2) c = v.z > 0.31 ? nose : v.z > 0.2 && v.y < -0.02 ? muzzle : face;
+      else if (bone === 4 || bone === 6 || bone === 8 || bone === 10) c = v.y < -0.39 ? hoof : v.y < -0.33 ? white : leg;
+      else if (bone === 3 || bone === 5 || bone === 7 || bone === 9) c = mixC(coat, leg, (0.8 - y) * 4);
+      else if (bone === 1) c = mixC(coat, cream, (v.z + 0.02) * 9 + 0.5);
+      else if (z < -0.6) c = white;
+      else if (y < 0.93) c = mixC(coat, white, (0.93 - y) * 14);
+      else c = mixC(coat, back, (y - 1.18) * 6);
+      return fur(x, y, z, c);
+    },
+  });
+  // Antlers: long beams sweeping back and up then forward at the tips, a few tines, and one flattened brow tine
+  // reaching forward over the face (head bone only).
+  const bone = lin(0x6f5d48), tip = lin(0xd6cbb4);
+  const tubes: THREE.BufferGeometry[] = [];
+  for (const s of [1, -1]) {
+    const pts = [
+      [0.04 * s, 0.1, -0.01],
+      [0.12 * s, 0.3, -0.16],
+      [0.2 * s, 0.55, -0.22],
+      [0.25 * s, 0.78, -0.12],
+      [0.22 * s, 0.9, 0.04],
+    ];
+    for (let i = 0; i + 1 < pts.length; i++) tubes.push(limb(pts[i], pts[i + 1], 0.032 - i * 0.004, 0.028 - i * 0.004, 6));
+    tubes.push(limb(pts[1], [0.2 * s, 0.42, -0.05], 0.017, 0.007, 5));
+    tubes.push(limb(pts[3], [0.34 * s, 0.86, -0.2], 0.015, 0.006, 5));
+    tubes.push(limb(pts[3], [0.3 * s, 0.94, -0.02], 0.014, 0.006, 5));
+    tubes.push(limb(pts[4], [0.16 * s, 0.98, 0.1], 0.014, 0.006, 5));
+  }
+  // The shovel: one broad flat brow tine forward over the nose (on one side, as caribou carry it).
+  tubes.push(blob(0.05, 0.012, 0.07, [0.03, 0.2, 0.16], 8));
+  tubes.push(limb([0.04, 0.12, 0.0], [0.03, 0.2, 0.12], 0.014, 0.012, 5));
+  const ant = merge(tubes);
+  ant.applyMatrix4(rest[2]);
+  paint(ant, (_x, y) => mixC(bone, tip, (y - 1.95) * 3));
+  const n = ant.attributes.position.count;
+  ant.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(n * 4).map((_, i) => (i % 4 === 0 ? 2 : 0)), 4));
+  ant.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(n * 4).map((_, i) => (i % 4 === 0 ? 1 : 0)), 4));
+  const out = mergeGeometries([body.toNonIndexed(), ant]);
+  out.computeBoundingSphere();
+  return out;
+}
+
+/**
+ * The ptarmigan: a plump ground bird in white winter plumage, a short black bill, a black tail band and a red comb
+ * over the eye; feathered feet. White wings with dark shafts (seen when the flock bursts up).
+ */
+function ptarmiganGeometry(): Record<string, THREE.BufferGeometry> {
+  const white = lin(0xeeeeec), shade = lin(0xd4d4d2), black = lin(0x101010), comb = lin(0xb3261c);
+  const body = sdfGeometry(
+    [
+      { kind: 'ell', bone: 0, c: [0, 0.0, -0.01], r: [0.075, 0.07, 0.13] },
+      { kind: 'ell', bone: 0, c: [0, 0.05, 0.1], r: [0.042, 0.042, 0.048] },
+      { kind: 'cone', bone: 0, a: [0, 0.045, 0.14], b: [0, 0.036, 0.168], ra: 0.012, rb: 0.004, k: 0.008 },
+      { kind: 'ell', bone: 0, c: [0, 0.015, -0.15], r: [0.05, 0.012, 0.06], k: 0.03 },
+    ],
+    {
+      cell: 0.005,
+      k: 0.035,
+      bones: 0,
+      paint: (x, y, z) => {
+        if (z > 0.138) return black;
+        if (Math.abs(y - 0.07) < 0.008 && Math.abs(Math.abs(x) - 0.03) < 0.012 && z > 0.09 && z < 0.12) return comb;
+        if (z < -0.16) return black;
+        return furR(x, y, z, y < -0.03 ? shade : white);
+      },
+    },
+  );
+  const out: [number, number][] = [
+    [0, 0.06],
+    [0.12, 0.07],
+    [0.24, 0.05],
+    [0.3, 0.0],
+    [0.27, -0.05],
+    [0.16, -0.08],
+    [0.05, -0.08],
+    [0, -0.05],
+  ];
+  const col = (x: number): THREE.Color => (x > 0.22 ? lin(0xbcbcba) : lin(0xf0f0ee));
+  const legs = paint(merge([limb([0.02, -0.04, 0.0], [0.02, -0.085, 0.01], 0.011, 0.009, 5), limb([-0.02, -0.04, 0.0], [-0.02, -0.085, 0.01], 0.011, 0.009, 5)]), () => white);
+  return { body, legs, wingL: wingShape(out, -1, col), wingR: wingShape(out, 1, col) };
+}
+
 /** Step 83: the big blue morpho (wings about 15 cm): the butterfly's painted wings, tinted electric blue, scaled up. */
 const MORPHO_BLUE = new THREE.Color(0.05, 0.35, 1.3);
 const MORPHO_SCALE = 2.4;
@@ -883,7 +1009,7 @@ export class WildlifeView {
     };
     const dg = deerGeometry();
     // (Step 81: the antelope's body is built the first time one appears: most planets have no desert.)
-    this.deerGeo = { hind: dg.hind, stag: dg.stag, antelope: null, zebra: null };
+    this.deerGeo = { hind: dg.hind, stag: dg.stag, antelope: null, zebra: null, caribou: null };
     this.deerMat = solid;
     const r = rabbitGeometry();
     add('rabbit.body', r.body, solid, WILDLIFE_RULES.rabbit.max, false);
@@ -934,6 +1060,20 @@ export class WildlifeView {
     add('starling.wingL', c.wingL, glossy, WILDLIFE_RULES.starling.max, false);
     add('starling.wingR', c.wingR, glossy, WILDLIFE_RULES.starling.max, false);
     add('starling.legs', c.legs, solid, WILDLIFE_RULES.starling.max, false);
+    // Step 86: the Frostmoor's (the caribou is skinned, on the deer's bones: built the first time one appears). Ravens
+    // are the crow's shape drawn larger.
+    const sh = hareGeometry(true);
+    add('snowhare.body', sh.body, solid, WILDLIFE_RULES.snowhare.max, false);
+    add('snowhare.head', sh.head, solid, WILDLIFE_RULES.snowhare.max, false);
+    add('raven.body', c.body, glossy, WILDLIFE_RULES.raven.max, false);
+    add('raven.wingL', c.wingL, glossy, WILDLIFE_RULES.raven.max, false);
+    add('raven.wingR', c.wingR, glossy, WILDLIFE_RULES.raven.max, false);
+    add('raven.legs', c.legs, solid, WILDLIFE_RULES.raven.max, false);
+    const tg = ptarmiganGeometry();
+    add('ptarmigan.body', tg.body, solid, WILDLIFE_RULES.ptarmigan.max, false);
+    add('ptarmigan.wingL', tg.wingL, solid, WILDLIFE_RULES.ptarmigan.max, false);
+    add('ptarmigan.wingR', tg.wingR, solid, WILDLIFE_RULES.ptarmigan.max, false);
+    add('ptarmigan.legs', tg.legs, solid, WILDLIFE_RULES.ptarmigan.max, false);
 
     this.poses = {
       rabbit: { parts: ['rabbit.body', 'rabbit.head'], pose: poseRabbit },
@@ -949,6 +1089,9 @@ export class WildlifeView {
       firefly: { parts: ['firefly'], pose: poseFirefly },
       ostrich: { parts: ['ostrich.body', 'ostrich.neck', 'ostrich.legL', 'ostrich.legR'], pose: poseOstrich },
       starling: { parts: ['starling.body', 'starling.wingL', 'starling.wingR', 'starling.legs'], pose: poseCrow },
+      snowhare: { parts: ['snowhare.body', 'snowhare.head'], pose: poseRabbit },
+      raven: { parts: ['raven.body', 'raven.wingL', 'raven.wingR', 'raven.legs'], pose: poseCrow },
+      ptarmigan: { parts: ['ptarmigan.body', 'ptarmigan.wingL', 'ptarmigan.wingR', 'ptarmigan.legs'], pose: poseCrow },
     };
 
     const env: WildEnv = {
@@ -971,12 +1114,12 @@ export class WildlifeView {
   private deer(a: Animal): SkinnedBody {
     let d = this.deerOf.get(a.id);
     if (d) return d;
-    const look: Skinned = a.sp === 'antelope' ? 'antelope' : a.sp === 'zebra' ? 'zebra' : a.stag ? 'stag' : 'hind';
+    const look: Skinned = a.sp === 'antelope' ? 'antelope' : a.sp === 'zebra' ? 'zebra' : a.sp === 'caribou' ? 'caribou' : a.stag ? 'stag' : 'hind';
     const i = this.deerFree.findIndex((f) => f.look === look);
     if (i >= 0) d = this.deerFree.splice(i, 1)[0];
     else {
       const bones = deerBones();
-      const geo = this.deerGeo[look] ?? (this.deerGeo[look] = look === 'zebra' ? zebraGeometry() : antelopeGeometry());
+      const geo = this.deerGeo[look] ?? (this.deerGeo[look] = look === 'zebra' ? zebraGeometry() : look === 'caribou' ? caribouGeometry() : antelopeGeometry());
       const mesh = new THREE.SkinnedMesh(geo, this.deerMat);
       mesh.name = `wild-${look}`;
       mesh.add(bones[0]);
@@ -1052,7 +1195,7 @@ export class WildlifeView {
       const g = this.ground(up.x, up.y, up.z);
       // Walkers lean with the slope (nose up going uphill); fliers bank into their turns.
       if (WALKERS.has(a.sp)) {
-        const s = (a.sp === 'deer' || a.sp === 'antelope' || a.sp === 'zebra' || a.sp === 'ostrich' ? 0.6 : a.sp === 'lizard' || a.sp === 'frog' ? 0.06 : 0.12) / R;
+        const s = (isDeerLike(a.sp) || a.sp === 'ostrich' ? 0.6 : a.sp === 'lizard' || a.sp === 'frog' ? 0.06 : 0.12) / R;
         const hf = this.ground(up.x + fwd.x * s, up.y + fwd.y * s, up.z + fwd.z * s);
         const hb = this.ground(up.x - fwd.x * s, up.y - fwd.y * s, up.z - fwd.z * s);
         const want = Math.atan2(hf - hb, 2 * s * R);
@@ -1074,9 +1217,9 @@ export class WildlifeView {
       }
       const lift = isBird(a.sp) && a.alt < 0.05 ? 0.12 : 0;
       pos.copy(up).multiplyScalar(R + g + a.alt + lift);
-      const s = a.scale * (0.3 + 0.7 * a.grow) * (a.sp === 'morpho' ? MORPHO_SCALE : a.sp === 'starling' ? STARLING_SCALE : 1);
+      const s = a.scale * (0.3 + 0.7 * a.grow) * (a.sp === 'morpho' ? MORPHO_SCALE : a.sp === 'starling' ? STARLING_SCALE : a.sp === 'raven' ? RAVEN_SCALE : a.sp === 'ptarmigan' ? PTARMIGAN_SCALE : 1);
       this.m.makeBasis(r2, u3, f2).scale(this.tmpV.set(s, s, s)).setPosition(pos);
-      if (a.sp === 'deer' || a.sp === 'antelope' || a.sp === 'zebra') {
+      if (isDeerLike(a.sp)) {
         const d = this.deer(a);
         d.mesh.matrix.copy(this.m);
         d.mesh.matrixWorldNeedsUpdate = true;
@@ -1090,6 +1233,7 @@ export class WildlifeView {
       else if (a.sp === 'morpho') col.copy(MORPHO_BLUE);
       else if (a.sp === 'starling') col.copy(STARLING_TINT).multiplyScalar(0.85 + 0.3 * a.tint);
       else if (a.sp === 'firefly') col.setScalar(1);
+      else if (a.sp === 'raven') col.setScalar(0.5 + 0.1 * a.tint);
       else col.setScalar(0.9 + 0.2 * a.tint);
       for (let i = 0; i < rig.parts.length; i++) {
         const part = this.parts.get(rig.parts[i]);

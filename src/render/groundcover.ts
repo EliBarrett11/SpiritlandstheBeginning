@@ -104,6 +104,13 @@ export let savannaAt: (face: number, s: number, t: number) => number = () => 0;
 export function setSavannaAt(f: (face: number, s: number, t: number) => number): void {
   savannaAt = f;
 }
+/** Step 86: the Frostmoor weight (0..1) at grid position (face, s, t); main sets it on a planet with tundra. */
+export let tundraAt: (face: number, s: number, t: number) => number = () => 0;
+export function setTundraAt(f: (face: number, s: number, t: number) => number): void {
+  tundraAt = f;
+}
+/** Step 86: the tundra's snow line (m above sea), as the ground shader's TUNDRA_SNOW_M: snow above, moor below. */
+const TUNDRA_SNOW_M = 12.5;
 export let jungleAt: (face: number, s: number, t: number) => number = () => 0;
 export function setJungleAt(f: (face: number, s: number, t: number) => number): void {
   jungleAt = f;
@@ -130,6 +137,8 @@ export interface CellInfo {
   wild: number;
   /** Step 85: Goldgrass weight (tall grass). */
   gold: number;
+  /** Step 86: Frostmoor weight 0..1. */
+  cold: number;
   /** Centre direction. */
   dir: number[];
 }
@@ -203,7 +212,14 @@ export class CellCache {
       w[MAT.grass] *= 1 - 0.75 * Math.min(1, gold * 1.6);
       w[MAT.forest] *= 1 - Math.min(1, gold * 1.6);
     }
-    return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dry, wild, gold, dir: d };
+    // Step 86: no green meadow grass or woodland plants on the tundra (its moor grass and plants replace them).
+    const cold = tundraAt(face, s, t);
+    if (cold > 0) {
+      const keep = Math.max(0, 1 - cold * 1.6);
+      w[MAT.grass] *= keep;
+      w[MAT.forest] *= keep;
+    }
+    return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dry, wild, gold, cold, dir: d };
   }
 
   private build(key: number): Float32Array {
@@ -751,7 +767,8 @@ function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
   const heather = (veg + 0.6 * w[MAT.rock] + 0.4 * w[MAT.earth] + 0.5 * w[MAT.scree]) * Math.max(smooth(14, 26, cell.h), rocky * 0.8, dryLand * 0.5) * cl(2.9, 7, 0.0, 0.22) * (1 - cell.village);
   // Step 83: the jungle's own undergrowth replaces the woodland plants there.
   // (Step 85: and the savanna's.)
-  const wOut = 1 - Math.min(1, Math.max(cell.wild, cell.gold) * 1.6);
+  // (Step 86: and the tundra's.)
+  const wOut = 1 - Math.min(1, Math.max(cell.wild, cell.gold, cell.cold) * 1.6);
   const kinds: [number, number, number][] = [[4, fern * wOut, 0.7], [5, butter * wOut, 0.36], [6, heather * wOut, 0.36], [7, yarrow * wOut, 0.52]];
   // Layers 12-15: nest ferns everywhere, elephant-ears in drifts (lusher by water and low down), torch flowers here and
   // there in patches, leafy shrubs filling in. Dense: the jungle floor is hidden under it. Not in water or villages.
@@ -782,6 +799,25 @@ function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
       [23, gg * 0.025 * cl(2.2, 15, 0.25, 0.45), 0.8],
     );
   }
+  // Step 86: the Frostmoor (layers 24-31). Below the snow line a moor: pale tussocks and rust grass in drifts, cotton-sedge
+  // in wet hollows and by water, crowberry, red bearberry, reindeer lichen and dwarf birch in low patches between. Above
+  // it only frosted tufts poke through the snow. Trampled short on village floors; none in water or on steep rock.
+  if (cell.cold > 0.2 && cell.h > 0.3 && cell.lake < 0.6) {
+    const cc = smooth(0.2, 0.7, cell.cold) * (1 - 0.85 * smooth(0.05, 0.4, cell.village)) * (1 - 0.8 * (1 - smooth(0.78, 0.9, cell.c)));
+    const moor = cc * (1 - smooth(TUNDRA_SNOW_M - 1.5, TUNDRA_SNOW_M + 0.5, cell.h));
+    const snowy = cc - moor;
+    const wet = Math.max(cell.lake * 1.5, 1 - smooth(0.6, 1.6, cell.h));
+    kinds.push(
+      [24, moor * (0.12 + 0.45 * cl(3.3, 13, 0.15, 0.45)), 0.75],
+      [25, moor * (0.02 + 0.35 * wet) * cl(8.1, 9, 0.2, 0.45), 0.8],
+      [26, moor * 0.3 * cl(5.5, 11, 0.25, 0.5), 0.55],
+      [27, moor * 0.12 + snowy * 0.2 * cl(1.9, 7, 0.2, 0.45), 0.5],
+      [28, moor * 0.1 * cl(6.3, 8, 0.2, 0.45), 0.35],
+      [29, moor * 0.08 * cl(2.7, 9, 0.25, 0.5), 0.35],
+      [30, moor * 0.07 * cl(9.4, 7, 0.25, 0.5), 0.3],
+      [31, moor * 0.05 * cl(4.2, 12, 0.25, 0.5), 0.6],
+    );
+  }
   // Step 81: the Sunscar's own plants (layers 8-11): dry tussocks in loose drifts, thorn shrubs scattered, the odd
   // pillar succulent standing alone on firmer ground, and a few tumbleweeds caught in hollows. Nothing in water.
   if (cell.dry > 0.2 && cell.h > 0.4 && cell.lake < 0.5) {
@@ -801,7 +837,7 @@ function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
       const t = cell.j + hashU(cell.j * 3 + layer, cell.i + k, cell.face + 43);
       place(s, t, _o);
       const hgt = size * (0.7 + 0.55 * hashU(k, cell.i + layer, cell.j + 3));
-      const sway = layer === 6 || layer === 9 ? 0.35 : layer === 10 ? 0.05 : layer === 11 ? 0.15 : layer >= 16 && layer <= 19 ? 0.8 : layer === 21 ? 0.1 : layer >= 20 ? 0.35 : layer === 4 || layer >= 12 ? 0.7 : 1;
+      const sway = layer >= 28 ? 0.15 : layer >= 24 ? 0.7 : layer === 6 || layer === 9 ? 0.35 : layer === 10 ? 0.05 : layer === 11 ? 0.15 : layer >= 16 && layer <= 19 ? 0.8 : layer === 21 ? 0.1 : layer >= 20 ? 0.35 : layer === 4 || layer >= 12 ? 0.7 : 1;
       out.push(_o[0], _o[1], _o[2], hashU(k, cell.j + layer, cell.i) * Math.PI * 2, hgt, hgt * aspect[layer], layer, hashU(cell.face + layer, cell.i * 7 + k, cell.j), dryLand * 0.4, 0, sway);
     }
   }

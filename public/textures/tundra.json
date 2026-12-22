@@ -1,0 +1,276 @@
+{
+ "size": 1024,
+ "layers": 5,
+ "materials": [
+  {
+   "name": "snow",
+   "layer": 0,
+   "tileM": 4,
+   "avgLinear": [
+    0.52416,
+    0.56514,
+    0.62101
+   ],
+   "avgRoughness": 0.768
+  },
+  {
+   "name": "icecrust",
+   "layer": 1,
+   "tileM": 4,
+   "avgLinear": [
+    0.31055,
+    0.32555,
+    0.34664
+   ],
+   "avgRoughness": 0.592
+  },
+  {
+   "name": "lakeice",
+   "layer": 2,
+   "tileM": 6,
+   "avgLinear": [
+    0.06195,
+    0.10964,
+    0.12944
+   ],
+   "avgRoughness": 0.223
+  },
+  {
+   "name": "moss",
+   "layer": 3,
+   "tileM": 3,
+   "avgLinear": [
+    0.16237,
+    0.10231,
+    0.06329
+   ],
+   "avgRoughness": 0.922
+  },
+  {
+   "name": "frostrock",
+   "layer": 4,
+   "tileM": 6,
+   "avgLinear": [
+    0.14518,
+    0.15568,
+    0.17294
+   ],
+   "avgRoughness": 0.777
+  }
+ ],
+ "files": {
+  "colour": {
+   "file": "tundra-colour.bc1",
+   "format": "bc1",
+   "bytes": 3495320,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 524288
+    },
+    {
+     "size": 512,
+     "offset": 2621440,
+     "bytesPerLayer": 131072
+    },
+    {
+     "size": 256,
+     "offset": 3276800,
+     "bytesPerLayer": 32768
+    },
+    {
+     "size": 128,
+     "offset": 3440640,
+     "bytesPerLayer": 8192
+    },
+    {
+     "size": 64,
+     "offset": 3481600,
+     "bytesPerLayer": 2048
+    },
+    {
+     "size": 32,
+     "offset": 3491840,
+     "bytesPerLayer": 512
+    },
+    {
+     "size": 16,
+     "offset": 3494400,
+     "bytesPerLayer": 128
+    },
+    {
+     "size": 8,
+     "offset": 3495040,
+     "bytesPerLayer": 32
+    },
+    {
+     "size": 4,
+     "offset": 3495200,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 2,
+     "offset": 3495240,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 1,
+     "offset": 3495280,
+     "bytesPerLayer": 8
+    }
+   ]
+  },
+  "normal": {
+   "file": "tundra-normal.bc5",
+   "format": "bc5",
+   "bytes": 6990640,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 5242880,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 6553600,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 6881280,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 6963200,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 6983680,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 6988800,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 6990080,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 6990400,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 6990480,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 6990560,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "surface": {
+   "file": "tundra-surface.bc5",
+   "format": "bc5",
+   "bytes": 6990640,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 5242880,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 6553600,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 6881280,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 6963200,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 6983680,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 6988800,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 6990080,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 6990400,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 6990480,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 6990560,
+     "bytesPerLayer": 16
+    }
+   ]
+  }
+ },
+ "heightShifts": {
+  "snow": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.556
+  },
+  "icecrust": {
+   "dx": 0,
+   "dy": 1,
+   "ncc": 0.616
+  },
+  "lakeice": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.738
+  },
+  "moss": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.699
+  },
+  "frostrock": {
+   "dx": 0,
+   "dy": 1,
+   "ncc": 0.245
+  }
+ }
+}

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { cubeTexture } from 'three/tsl';
 import { GRID_N } from '../sim/planetConstants';
-import { GOLDGRASS, GREENWILD, SUNSCAR } from '../sim/planetSettings';
+import { FROSTMOOR, GOLDGRASS, GREENWILD, SUNSCAR } from '../sim/planetSettings';
 import type { TerrainMap } from '../sim/terrainMap';
 import { texelDir } from './sea';
 import { dirToFace, type FaceST } from './terrainMath';
@@ -17,8 +17,8 @@ const SOFT = 2;
 
 /**
  * Step 79 (terrain types): where each terrain is, for the ground shader and the ground cover, as a cube map baked once
- * from the rules' terrain map: red = Sunscar, green = Greenwild (step 82) (0..1, soft at borders). Blue and alpha are
- * kept for the next terrains. Only made on a planet that has a terrain other than Greenwood, so a Classic planet's ground is unchanged.
+ * from the rules' terrain map: red = Sunscar, green = Greenwild (step 82), blue = Goldgrass (step 84), alpha = Frostmoor
+ * (step 86) (0..1, soft at borders). Only made on a planet that has a terrain other than Greenwood, so a Classic planet's ground is unchanged.
  */
 export class TerrainKindMap {
   readonly cube: THREE.CubeTexture;
@@ -31,11 +31,15 @@ export class TerrainKindMap {
   /** Step 84: the same for Goldgrass (blue channel). */
   readonly savanna: Float32Array[] = [];
   readonly hasSavanna: boolean;
+  /** Step 86: the same for Frostmoor (alpha channel). */
+  readonly tundra: Float32Array[] = [];
+  readonly hasTundra: boolean;
 
   constructor(map: TerrainMap) {
     this.hasDesert = this.soften(map, SUNSCAR, this.desert);
     this.hasJungle = this.soften(map, GREENWILD, this.jungle);
     this.hasSavanna = this.soften(map, GOLDGRASS, this.savanna);
+    this.hasTundra = this.soften(map, FROSTMOOR, this.tundra);
     const images: THREE.DataTexture[] = [];
     const st: FaceST = { face: 0, s: 0, t: 0 };
     for (let f = 0; f < 6; f++) {
@@ -47,6 +51,7 @@ export class TerrainKindMap {
           d[(j * CUBE + i) * 4] = Math.round(255 * this.desertAt(q.face, q.s, q.t));
           d[(j * CUBE + i) * 4 + 1] = Math.round(255 * this.jungleAt(q.face, q.s, q.t));
           d[(j * CUBE + i) * 4 + 2] = Math.round(255 * this.savannaAt(q.face, q.s, q.t));
+          d[(j * CUBE + i) * 4 + 3] = Math.round(255 * this.tundraAt(q.face, q.s, q.t));
         }
       images.push(new THREE.DataTexture(d, CUBE, CUBE, THREE.RGBAFormat, THREE.UnsignedByteType));
     }
@@ -106,6 +111,11 @@ export class TerrainKindMap {
     return this.at(this.savanna, face, s, t);
   }
 
+  /** Step 86: Frostmoor weight (0..1) at grid position (face, s, t), bilinear. */
+  tundraAt(face: number, s: number, t: number): number {
+    return this.at(this.tundra, face, s, t);
+  }
+
   private at(w: Float32Array[], face: number, s: number, t: number): number {
     const lv = w[face];
     const ss = Math.min(GRID_N - 1e-6, Math.max(0, s)), tt = Math.min(GRID_N - 1e-6, Math.max(0, t));
@@ -115,9 +125,9 @@ export class TerrainKindMap {
   }
 
   /** The weights at a world direction node: desert = Sunscar 0..1, jungle = Greenwild 0..1. */
-  sample(up: N): { desert: N; jungle: N; savanna: N } {
+  sample(up: N): { desert: N; jungle: N; savanna: N; tundra: N } {
     const c = (cubeTexture as any)(this.cube, up).level(0);
-    return { desert: c.r, jungle: c.g, savanna: c.b };
+    return { desert: c.r, jungle: c.g, savanna: c.b, tundra: c.a };
   }
 }
 
