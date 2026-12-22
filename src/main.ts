@@ -84,6 +84,7 @@ import { SpringView } from './render/springs';
 import { HotSpringsView } from './render/hotSprings';
 import { DesertLandmarksView } from './render/desertLandmarks';
 import { JungleLandmarksView } from './render/jungleLandmarks';
+import { PlainsLandmarksView } from './render/plainsLandmarks';
 import { WildlifeView } from './render/wildlife';
 import type { Species } from './render/wildlifeBrain';
 import { InlandWaterMap, setInlandWater } from './render/lakeGround';
@@ -231,10 +232,28 @@ async function boot(): Promise<void> {
   const desertMarks = new DesertLandmarksView(world.terrain.desert, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(desertMarks.group);
   budget.register('Desert landmarks', 0.1);
+  // Step 88, tools: one direction per group of boulders of a kind (termite towers, ice boulders, ice spike clusters).
+  const marksOf = (kind: number): { dir: number[] }[] => {
+    const out: { dir: number[] }[] = [];
+    const b = world.boulders;
+    for (let k = 0; k < b.count; k++) {
+      if (b.kind[k] !== kind) continue;
+      const d = [b.pos[k * 3], b.pos[k * 3 + 1], b.pos[k * 3 + 2]];
+      const l = Math.hypot(d[0], d[1], d[2]);
+      const u = d.map((x) => x / l);
+      if (out.some((o) => (o.dir[0] - u[0]) ** 2 + (o.dir[1] - u[1]) ** 2 + (o.dir[2] - u[2]) ** 2 < 0.003)) continue;
+      out.push({ dir: u });
+    }
+    return out;
+  };
   // Step 87: the jungle's landmarks (Strangler Fig, the Green Spires' falls, mossy trunks, root arches, stinking flowers).
   const jungleMarks = new JungleLandmarksView(world.terrain.jungle, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(jungleMarks.group);
   budget.register('Jungle landmarks', 0.1);
+  // Step 88: the savanna's and tundra's landmarks (termite towers, ice, the Frozen Falls, the glacier's ice, tusks).
+  const plainsMarks = new PlainsLandmarksView(world.boulders, world.terrain.tundra, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(plainsMarks.group);
+  budget.register('Plains landmarks', 0.02);
   // Terrain types P2 (step 78): wildlife near the camera (look only; ?wildlife=0 leaves the land empty).
   const wildView = new WildlifeView(world.terrain, world.trees, standGround);
   const wildOn = params.get('wildlife') !== '0';
@@ -2145,6 +2164,8 @@ async function boot(): Promise<void> {
       };
     },
     /** Step 84, tools: the savanna's granite outcrops and waterholes. */
+    /** Step 88, tools: where the boulders of one kind lie (one per group). */
+    marksOf: (kind: number) => marksOf(kind),
     savannaInfo: () => {
       const sv = world.terrain.savanna;
       if (!sv) return null;
@@ -2152,6 +2173,10 @@ async function boot(): Promise<void> {
       return {
         outcrops: sv.outcrops.map((o) => ({ dir: dir(o.face, o.ci, o.cj), r: o.rCells, top: o.topCm })),
         waterholes: sv.waterholes.map((o) => ({ dir: dir(o.face, o.ci, o.cj), r: o.rCells, level: o.levelCm })),
+        // Step 88: Table Rock (and the foot of its ramp), the Great Waterhole, termite towers and rock piles.
+        table: sv.tableRock ? [{ dir: dir(sv.tableRock.face, sv.tableRock.ci, sv.tableRock.cj), ramp: dir(sv.tableRock.face, sv.tableRock.ci + sv.tableRock.di * 26 - sv.tableRock.dj * 12, sv.tableRock.cj + sv.tableRock.dj * 26 + sv.tableRock.di * 12) }] : [],
+        great: sv.great ? [{ dir: dir(sv.great.face, sv.great.ci, sv.great.cj) }] : [],
+        termites: marksOf(14),
       };
     },
     /** Step 86, tools: the tundra's frozen lakes (lake centres on Frostmoor), its highest ridge points, and a crack. */
@@ -2178,7 +2203,17 @@ async function boot(): Promise<void> {
           const h = world.terrain.heights[f][k];
           if (world.terrain.map.kind[f][k] === 4 && h > 350 && h < 800 && world.terrain.wet(f, k) > 0) moor.push({ dir: dir(f, k % S1, Math.floor(k / S1)), h });
         }
-      return { lakes, ridges: ridges.slice(0, 12), moor: moor.filter((_m, i) => i % 7 === 3).slice(0, 12) };
+      // Step 88: the tundra's landmarks.
+      const td = world.terrain.tundra;
+      const ff = td?.frozenFalls, gl = td?.glacier;
+      return {
+        lakes, ridges: ridges.slice(0, 12), moor: moor.filter((_m, i) => i % 7 === 3).slice(0, 12),
+        falls: ff ? [{ dir: dir(ff.face, ff.ci + ff.di * 4, ff.cj + ff.dj * 4), front: dir(ff.face, ff.ci + ff.di * 18 + ff.dj * 5, ff.cj + ff.dj * 18 - ff.di * 5) }] : [],
+        glacier: gl ? [{ dir: dir(gl.face, gl.ci + gl.di * 4, gl.cj + gl.dj * 4), front: dir(gl.face, gl.ci, gl.cj), sea: dir(gl.face, gl.ci - gl.di * 14 + gl.dj * 7, gl.cj - gl.dj * 14 - gl.di * 7) }] : [],
+        tusks: (td?.tusks ?? []).map((t) => ({ dir: dir(t.face, t.ci, t.cj) })),
+        ice: marksOf(15),
+        spikes: marksOf(16),
+      };
     },
     groundSpots: () => findGroundSpots(heightField, villageDirs),
     /** Speed check: fly forward continuously (null stops), and zoom smoothly to an altitude. */

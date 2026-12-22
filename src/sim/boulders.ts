@@ -1,4 +1,4 @@
-import { landmarkCount, SUNSCAR } from './planetSettings';
+import { FROSTMOOR, GOLDGRASS, landmarkCount, SUNSCAR } from './planetSettings';
 import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type Vec3i } from './cube';
 import { hash3 } from './noise';
@@ -7,6 +7,8 @@ import { LAND, OCEAN } from './water';
 import type { Terrain } from './terrain';
 import { OLD_GIANT, type TreeList } from './trees';
 import { JUNGLE_MARKS } from './jungle';
+import { savannaMarkClear } from './savanna';
+import { tundraMarkClear } from './tundra';
 
 /**
  * Big boulders: they will block walking, so where each one lies is part of the game rules. Made here,
@@ -62,7 +64,7 @@ export interface BoulderList {
   readonly liftCm: Uint16Array;
 }
 
-export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch', 'old giant', 'needle', 'mossy trunk', 'root arch', 'strangler fig'] as const;
+export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch', 'old giant', 'needle', 'mossy trunk', 'root arch', 'strangler fig', 'termite tower', 'ice', 'ice spike'] as const;
 export const KIND_TOR = 5;
 export const KIND_ERRATIC = 6;
 export const KIND_HOODOO = 7;
@@ -77,6 +79,11 @@ export const KIND_NEEDLE = 10;
 export const KIND_LOG = 11;
 export const KIND_ROOT = 12;
 export const KIND_FIG = 13;
+/** Step 88, the savanna's and tundra's small landmarks (drawn by render/plainsLandmarks.ts, not as rocks): a clay
+ * termite tower (liftCm = its height), a lump of old blue ice, an ice spike (liftCm = its height). */
+export const KIND_TERMITE = 14;
+export const KIND_ICE = 15;
+export const KIND_SPIKE = 16;
 
 /**
  * Step 64, natural landmarks (Elliott approved the plan 2026-12-19): rock tors and erratics, made from boulders.
@@ -618,7 +625,90 @@ function addLandmarkRocks(
       }
     }
   }
+
+  // Step 88: the savanna's termite towers and rock piles, the tundra's ice boulders and ice spikes, after everything else.
+  const P = PLAINS_MARKS;
+  for (const [kindOf, what] of [[GOLDGRASS, 'savanna'], [FROSTMOOR, 'tundra']] as const) {
+    if (!(what === 'savanna' ? terrain.savanna : terrain.tundra)) continue;
+    const SALT6 = what === 'savanna' ? 0x7e3a : 0x1ce5;
+    const pc: (typeof cand)[number][] = [];
+    const vC = units(P.villageM);
+    for (let f = 0; f < 6; f++) {
+      const hs = terrain.heights[f];
+      for (let j = 3; j < N - 3; j++)
+        for (let i = 3; i < N - 3; i++) {
+          const k = pointIndex(i, j), h = hs[k];
+          if (h < 60 || water[f][k] !== LAND || terrain.terrainAt(f, k) !== kindOf) continue;
+          let lo = h, hi = h;
+          for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) { const q = hs[pointIndex(a, b)]; lo = Math.min(lo, q); hi = Math.max(hi, q); }
+          if (hi - lo > 150) continue;
+          const sp = spherifyInt(cubePos(f, i, j));
+          if (villages.some((v) => (v[0] - sp[0]) ** 2 + (v[1] - sp[1]) ** 2 + (v[2] - sp[2]) ** 2 < vC * vC)) continue;
+          // Clear of the big landmarks (their ground, the tusks, Table Rock).
+          if (tundraMarkClear(terrain.tundra, f, i, j) || terrain.tundra?.tusks.some((t) => t.face === f && (t.ci - i) ** 2 + (t.cj - j) ** 2 < 25)) continue;
+          const tr = terrain.savanna?.tableRock;
+          if (tr && tr.face === f && (tr.ci - i) ** 2 + (tr.cj - j) ** 2 < (tr.rCells + 3) ** 2) continue;
+          if (savannaMarkClear(terrain.savanna, f, i, j)) continue;
+          pc.push({ f, i, j, s: sp, h, score: hash3(i, j, f, seed ^ SALT6) });
+        }
+    }
+    pc.sort((a, b) => a.score - b.score || a.f - b.f || a.j - b.j || a.i - b.i);
+    const mine: Vec3i[] = [];
+    const sp2 = units(P.spacingM);
+    const room = (c: (typeof cand)[number]): boolean =>
+      !mine.some((p) => (p[0] - c.s[0]) ** 2 + (p[1] - c.s[1]) ** 2 + (p[2] - c.s[2]) ** 2 < sp2 * sp2) &&
+      !placed.some((p) => (p[0] - c.s[0]) ** 2 + (p[1] - c.s[1]) ** 2 + (p[2] - c.s[2]) ** 2 < sp2 * sp2) && !trunkNear(c.s, units(3));
+    const groups = what === 'savanna' ? [[P.termites, 0], [P.rockPiles, 1]] : [[P.iceRocks, 2], [P.spikes, 3]];
+    for (const [count, type] of groups) {
+      const want = landmarkCount(terrain.planet, count);
+      let made = 0;
+      for (const c of pc) {
+        if (made >= want) break;
+        if (!room(c)) continue;
+        mine.push(c.s);
+        made++;
+        const hh = c.score;
+        if (type === 0) {
+          // A termite tower: a tall clay spire with one or two smaller ones leaning on it.
+          push(c, 128, 128, size(P.termiteCm, hh >>> 3), KIND_TERMITE, size(P.termiteTallCm, hh >>> 9), 140, (hh >>> 16) & 255);
+          if ((hh >>> 21) & 1) push(c, 128 + 70, 128 - 40, Math.floor(size(P.termiteCm, hh >>> 4) * 0.6), KIND_TERMITE, Math.floor(size(P.termiteTallCm, hh >>> 11) * 0.5), 141, (hh >>> 13) & 255);
+        } else if (type === 1) {
+          // A rock pile: three to five ordinary boulders heaped together (drawn and walked like any boulder).
+          const n = 3 + ((hh >>> 5) % 3);
+          for (let k = 0; k < n; k++) {
+            const hk = hash3(k, c.i, c.j, seed ^ SALT6);
+            push(c, 128 + ((hk >>> 3) & 255) - 128, 128 + ((hk >>> 11) & 255) - 128, size(P.pileCm, hk >>> 17), 0, 0, 150 + k);
+          }
+        } else if (type === 2) {
+          push(c, 128, 128, size(P.iceCm, hh >>> 3), KIND_ICE, 0, 160, (hh >>> 16) & 255);
+        } else {
+          // A cluster of ice spikes, leaning a little the same way (the wind's).
+          const n = 4 + ((hh >>> 5) % 4);
+          for (let k = 0; k < n; k++) {
+            const hk = hash3(k, c.i, c.j, seed ^ SALT6);
+            push(c, 128 + ((hk >>> 3) & 255) - 128, 128 + ((hk >>> 11) & 255) - 128, size(P.spikeCm, hk >>> 17), KIND_SPIKE, size(P.spikeTallCm, hk >>> 21), 170 + k, (hh >>> 16) & 255);
+          }
+        }
+      }
+    }
+  }
 }
+
+/** Step 88: the savanna's and tundra's small landmarks: how many (on the 1v1 planet, at the Normal setting) and sizes. */
+export const PLAINS_MARKS = {
+  termites: 10,
+  rockPiles: 6,
+  iceRocks: 7,
+  spikes: 5,
+  villageM: 55,
+  spacingM: 22,
+  termiteCm: [140, 220] as readonly [number, number],
+  termiteTallCm: [250, 480] as readonly [number, number],
+  pileCm: [90, 260] as readonly [number, number],
+  iceCm: [200, 420] as readonly [number, number],
+  spikeCm: [60, 110] as readonly [number, number],
+  spikeTallCm: [140, 320] as readonly [number, number],
+} as const;
 
 /** FNV-1a over the boulder list (for the world checksum). */
 export function boulderChecksum(b: BoulderList): number {

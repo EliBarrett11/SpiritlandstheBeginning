@@ -16,6 +16,7 @@ import { Vision, VISION, type Eye } from './vision';
 import { CIRCLE, DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, TOWER } from './buildings';
 import { ALIVE, CALLER, ROLE_KIN, ROLE_WANDERER } from './units';
 import { DESERT_RULES, SINGING_DUNE } from './desert';
+import { TABLE_ROCK } from './savanna';
 import { jungleCover, JUNGLE_RULES } from './jungle';
 import { pointIndex } from './cube';
 import { LAND } from './spells';
@@ -199,6 +200,8 @@ export class World {
       // Step 81: open desert: people standing on it see further.
       // (Step 87: much further from the Singing Dune's crest.)
       if (this.units.dry[u.point] === 3) sight = Math.trunc((sight * SINGING_DUNE.sightPct) / 100);
+      // (Step 88: and from the top of Table Rock.)
+      else if (this.units.mark[u.point] === 1) sight = Math.trunc((sight * TABLE_ROCK.sightPct) / 100);
       else if (this.units.dry[u.point]) sight = Math.trunc((sight * DESERT_RULES.sightPct) / 100);
       // Step 83: in jungle undergrowth they see less far.
       else if (this.units.undergrowth[u.point]) sight = Math.trunc((sight * JUNGLE_RULES.sightPct) / 100);

@@ -4,6 +4,42 @@ Newest entry at the top.
 
 ---
 
+## Step 88: savanna and tundra landmarks (terrain types P10, 2026-12-22)
+
+Elliott (15:04): "These are amazing! Push to live and onto the next one!" P10 of the terrain types plan: the savanna's and tundra's own landmarks. Built from existing art (T12, T13, bone); no new images asked for.
+
+**Built.**
+- Savanna (Goldgrass) (`src/sim/savanna.ts`):
+  - **Table Rock** (`TABLE_ROCK`, `raiseTableRock`): a flat-topped granite island 11-14 m above the plain, about 30 m across, with sheer lumpy sides and one tumbled-rock ramp up (no step steeper than a walker can climb; it runs down to the ground at its real foot). Its top is a lookout: 170 % sight (`units.mark` 1). No trees on the ramp.
+  - **The Great Waterhole** (`GREAT_WATERHOLE`, `carveGreatWaterhole`): one big waterhole in a wide hollow, carved before the ordinary ones. Kin working within 10 cells work a tenth faster, like an oasis (`units.mark` 2). The zebras already come to drink there.
+  - **Termite towers** (10): knobbly red-clay spires 1.4-4.8 m tall with chimneys on their flanks (`KIND_TERMITE`, walked round). **Rock piles** (6): heaps of 3-5 granite boulders.
+- Tundra (Frostmoor) (`src/sim/tundra.ts` `TUNDRA_MARKS`, `carveTundraLandmarks`):
+  - **The Frozen Falls**: a 9 m crag with a 14-20 m drop to a frozen (walkable) pool. Look: a fluted curtain of blue ice down the face, bulging out over the pool, icicles along the lip.
+  - **The Glacier Tongue**: a domed tongue of ice 18 cells long coming down to the sea, ending in an 8 m ice cliff, cut across by crevasses (open at alternating ends, so it can still be crossed). Look: white glacier ice over it, deep blue in the crevasses and on the cliff.
+  - **Ice boulders** (7) and **ice spike clusters** (5, 4-7 spikes each) (`KIND_ICE`, `KIND_SPIKE`, walked round), and **frozen tusks** (5): a huge pair of curved ivory tusks over a half-buried skull.
+- Small ones keep clear of the big ones. All follow the planet's Landmarks setting. Look in `src/render/plainsLandmarks.ts` (budget line "Plains landmarks"). New textures `public/textures/landmarks/termite.jpg` (T12 red earth), `glacier.jpg` (T13 ice crust), `clearice.jpg` (T13 lake ice). Tool hooks: `__game.savannaInfo()` lists `table`, `great`, `termites`; `__game.tundraInfo()` lists `falls`, `glacier`, `tusks`, `ice`, `spikes`; `__game.marksOf(kind)`.
+
+**Tests.** New `test/landmarks88.test.ts`:
+- Golden Plains seeds 1-4 get Table Rock (over 10 m high, ramp no steeper than 35 degrees) and the Great Waterhole; lookout and work marks are set; 10+ termite towers.
+- Ice Age seeds 1-4 get the Frozen Falls over a frozen, walkable pool (drop over 8 m), the glacier with 3+ crevasses, 5 tusks; 5+ ice boulders and 15+ spikes.
+- Classic gets none of it.
+
+Full `npx vitest run`: 681 of 684 passed (122 files); the 3 misses are the measured timing checks (tick 10a/10b/12a) that fail on this cloud CPU.
+
+**Perf.** Not measured (no GPU here). Added draws on savanna planets: 1 (termite towers). On tundra planets: ice rocks, the falls, the glacier skin, the tusks (4). Budget line "Plains landmarks" (0.02 ms; nothing updates per frame).
+
+**Shots** (cloud software renderer): `/mnt/project-files/shots/landmarks-p10/`: Table Rock, the Great Waterhole, a termite tower, the Frozen Falls, the Glacier Tongue, an ice boulder, ice spikes and frozen tusks. Fixed from the first shots: an ice boulder sat on the tusks (small landmarks now keep clear of the big ones), the frozen falls were too faint (bolder blue ice, rime on the flutes) and rock showed through the glacier's ice cliff (the ice is now held off the ground along its slope).
+
+**Notes for Elliott.** On mixed planets the Frozen Falls only appears if there is a big enough patch of Frostmoor; on Ice Age it always does. The Singing Dune question from step 87 is still open.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|---|
+| Step 88 | 15 | 95 | 30 | 85 | 30 | 255 |
+
+Wasted time: about 20 min. Three first cameras (Table Rock, the falls, the glacier) framed the wrong thing and had to be shot again, and the first ramp test also checked the natural hillside past the ramp.
+
+---
+
 ## Step 87: desert and jungle landmarks (terrain types P9, 2026-12-22)
 
 Elliott (13:16): "Push to live and onto the next! Great stuff". P9 of the terrain types plan: each new terrain gets its own small and large landmarks. Built from existing art (T9-T11); no new images asked for.

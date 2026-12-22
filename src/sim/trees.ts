@@ -1,6 +1,6 @@
 import { FROSTMOOR, GOLDGRASS, GREENWILD, landmarkCount, SUNSCAR } from './planetSettings';
-import { TUNDRA_RULES } from './tundra';
-import { SAVANNA_RULES } from './savanna';
+import { tundraMarkClear, TUNDRA_RULES } from './tundra';
+import { savannaMarkClear, SAVANNA_RULES } from './savanna';
 import { jungleMarkClear, JUNGLE_RULES } from './jungle';
 import { onHotSprings } from './hotsprings';
 import { onHollow } from './hollow';
@@ -236,6 +236,8 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         if (desert && terrain.desert?.saltPans.some((o) => o.face === f && (o.ci - i) ** 2 + (o.cj - j) ** 2 <= (o.rCells + 1) ** 2)) continue;
         // Step 87: nor on the jungle landmarks' ground.
         if (jungle && jungleMarkClear(terrain.jungle, f, i, j)) continue;
+        // Step 88: nor on Table Rock's ramp, the glacier, the Frozen Falls or at a tusk.
+        if (savannaMarkClear(terrain.savanna, f, i, j) || tundraMarkClear(terrain.tundra, f, i, j)) continue;
         if (desert) p = Math.floor((p * DESERT_TREES) / 256);
         else if (jungle) p = Math.min(56000, Math.floor((Math.max(p, mangroveOnly ? 15000 : 0) * JUNGLE_RULES.densityPct) / 100));
         const savanna = !desert && !jungle && savannaCell(f, i, j);

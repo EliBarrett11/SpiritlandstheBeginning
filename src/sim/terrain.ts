@@ -13,8 +13,8 @@ import { bigLandmarks, CLASSIC, cleanSettings, mountainPercent, seaPercentile, t
 import { dealTerrain, type TerrainMap } from './terrainMap';
 import { carveDesertLandmarks, carveOases, shapeDesert, type DesertShapes } from './desert';
 import { placeJungleLandmarks, raiseTowers, shapeJungle, type JungleShapes } from './jungle';
-import { carveWaterholes, raiseOutcrops, shapeSavanna, type SavannaShapes } from './savanna';
-import { FrozenWater, shapeTundra, type TundraShapes } from './tundra';
+import { carveGreatWaterhole, carveWaterholes, raiseOutcrops, raiseTableRock, shapeSavanna, type SavannaShapes } from './savanna';
+import { carveTundraLandmarks, FrozenWater, shapeTundra, type TundraShapes } from './tundra';
 
 /**
  * The planet's height grid: 6 cube faces x (N+1)^2 corner points, int32 centimetres above sea level.
@@ -568,8 +568,23 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   // Step 84: the savanna's waterholes (fixed-level pools, clear of everything so far).
   const avoidAll = [...marks, ...keepOut, ...(sunk ? [{ face: sunk.hollow.face, ci: sunk.hollow.ci, cj: sunk.hollow.cj, r: sunk.hollow.rCells + 4 }] : [])];
   if (savanna) {
+    // Step 88: the Great Waterhole first (own stream); the others keep clear of it.
+    const great = carveGreatWaterhole(heights, seed | 0, map, villages.map((v) => v.p), savanna, lakes, avoidAll, planet);
+    if (great) {
+      lakes.list.push(great);
+      lakes.paint(heights, lakes.list.length - 1);
+      avoidAll.push({ face: great.face, ci: great.ci, cj: great.cj, r: great.rCells + 6 });
+    }
     for (const lake of carveWaterholes(heights, seed | 0, map, villages.map((v) => v.p), savanna, lakes, avoidAll)) {
       lakes.list.push(lake);
+      lakes.paint(heights, lakes.list.length - 1);
+    }
+  }
+  // Step 88: the tundra's landmarks (Frozen Falls with its pool, Glacier Tongue, tusks), clear of everything so far.
+  if (tundra) {
+    const pool = carveTundraLandmarks(heights, seed | 0, map, villages.map((v) => v.p), tundra, lakes, avoidAll, planet);
+    if (pool) {
+      lakes.list.push(pool);
       lakes.paint(heights, lakes.list.length - 1);
     }
   }
@@ -582,6 +597,8 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   }
   // Step 84: the savanna's granite outcrops, last too (own stream).
   if (savanna) raiseOutcrops(heights, seed | 0, map, villages.map((v) => v.p), savanna, lakes, avoidAll);
+  // Step 88: then Table Rock (own stream).
+  if (savanna) raiseTableRock(heights, seed | 0, map, villages.map((v) => v.p), savanna, lakes, avoidAll, planet);
   const t = new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes, rivers, crowned?.crown ?? null, riven?.gorge ?? null, springs, sunk?.hollow ?? null);
   t.planet = planet;
   t.map = map;

@@ -42,7 +42,7 @@ import { CANE, CROWN, FERN, PADDLE, PALM, THORN, treeSpot, TREE_RULES, TREE_VARI
 import { GREENWILD, SUNSCAR } from './planetSettings';
 import { DESERT_RULES, desertPoints } from './desert';
 import { JUNGLE_RULES, junglePoints } from './jungle';
-import { SAVANNA_RULES, savannaPoints } from './savanna';
+import { SAVANNA_RULES, savannaMarks, savannaPoints } from './savanna';
 import { snowPoints, TUNDRA_RULES } from './tundra';
 import { KIND_NEEDLE, type BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
@@ -1022,6 +1022,8 @@ export class Units {
   readonly graph = new PointGraph();
   /** Step 81: per point, 0 not desert, 1 Sunscar, 2 Sunscar near an oasis (desert.ts DESERT_RULES). */
   readonly dry: Uint8Array;
+  /** Step 88: per point, 1 on a lookout (Table Rock's top), 2 by the Great Waterhole (Kin work faster). */
+  readonly mark: Uint8Array;
   /** Step 83: per walking-graph point, 1 in jungle undergrowth (slower, sees less, hides). */
   readonly undergrowth: Uint8Array;
   /** Step 85: per walking-graph point, 1 on open Goldgrass (quicker going). */
@@ -1140,6 +1142,7 @@ export class Units {
     // Step 81: which points are desert (and near an oasis), for the desert's twists.
     this.dry = desertPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.desert);
     this.undergrowth = junglePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
+    this.mark = savannaMarks(this.graph.count, this.graph.face, this.graph.idx, terrain.savanna);
     this.openGrass = savannaPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.snow = snowPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.fixed = new ObstacleMap(this.graph);
@@ -4143,7 +4146,8 @@ export class Units {
             continue;
           }
           // Step 81: by an oasis Kin work a tenth faster (an extra tick of work every tenth tick).
-          if (this.dry[u.point] === 2 && this.tickNo % 10 === 0) u.work++;
+          // (Step 88: and by the Great Waterhole.)
+          if ((this.dry[u.point] === 2 || this.mark[u.point] === 2) && this.tickNo % 10 === 0) u.work++;
           if (++u.work >= ECONOMY.cutTicks) {
             u.work = 0;
             const species = W.cut(t, u.p, this.tickNo);
@@ -4961,7 +4965,7 @@ export class Units {
       }
       const crew = this.crewWork.get(b.id) ?? 0;
       // (Step 81: by an oasis, one more builder's worth of work every tenth tick.)
-      if (crew && this.tickNo % 10 === 0 && this.dry[this.graph.idOf[b.face][pointIndex(b.i, b.j)]] === 2) this.buildings.workSite(b, crew);
+      if (crew && this.tickNo % 10 === 0 && (this.dry[this.graph.idOf[b.face][pointIndex(b.i, b.j)]] === 2 || this.mark[this.graph.idOf[b.face][pointIndex(b.i, b.j)]] === 2)) this.buildings.workSite(b, crew);
       if (crew && !this.buildings.workSite(b, crew))
         for (const u of this.list) if (u.site === b.id && u.order === ORDER_BUILD && u.job === JOB_WORK) this.buildNext(u);
       if (b.progress >= PROGRESS_FULL)

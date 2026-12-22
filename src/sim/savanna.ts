@@ -2,7 +2,7 @@ import { FACE_POINTS, GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type CubePoint, type Vec3i } from './cube';
 import { gradNoise } from './noise';
 import { Rng } from './rng';
-import { GOLDGRASS } from './planetSettings';
+import { bigLandmarks, CLASSIC, GOLDGRASS, type PlanetSettings } from './planetSettings';
 import type { TerrainMap } from './terrainMap';
 import { terrainWeights } from './desert';
 import type { Lake, LakeSet } from './lakes';
@@ -102,6 +102,10 @@ export interface SavannaShapes {
   waterholes: { face: number; ci: number; cj: number; rCells: number; levelCm: number }[];
   /** Grid points lowered toward the plains. */
   plainsPoints: number;
+  /** Step 88: Table Rock (a flat-topped rock island with one ramp up, steps (di, dj) out from its rim; null if none fit). */
+  tableRock: { face: number; ci: number; cj: number; rCells: number; topCm: number; di: number; dj: number } | null;
+  /** Step 88: the Great Waterhole (null if none fit). */
+  great: { face: number; ci: number; cj: number; rCells: number; levelCm: number } | null;
 }
 
 /** Per face, per point: Goldgrass weight 0..256 (softened), or null when the planet has no savanna. */
@@ -117,7 +121,7 @@ export function shapeSavanna(heights: Int32Array[], seed: number, map: TerrainMa
   const salt = rng.nextU32() | 0;
   const vpos = villages.map((v) => spherifyInt(cubePos(v.face, v.i, v.j)));
   const clearIn = um(VILLAGE_CLEAR_M), clearOut = um(VILLAGE_CLEAR_M + 25);
-  const shapes: SavannaShapes = { outcrops: [], waterholes: [], plainsPoints: 0 };
+  const shapes: SavannaShapes = { outcrops: [], waterholes: [], plainsPoints: 0, tableRock: null, great: null };
   const field = um(PLAINS.swellM);
   for (let f = 0; f < 6; f++) {
     const hs = heights[f], w = sw[f];
@@ -185,25 +189,199 @@ export function carveWaterholes(heights: Int32Array[], seed: number, map: Terrai
       }
     if (wet || hi - lo > 200) continue;
     const level = lo - W.dropCm;
-    // A wide, gentle trampled hollow down to the water; the bed dips to the full depth in the middle.
-    for (let dj = -r - rim; dj <= r + rim; dj++)
-      for (let di = -r - rim; di <= r + rim; di++) {
-        const q = di * di + dj * dj;
-        const d = isqrt(q * 65536); // cells x 256
-        const k = pointIndex(c.i + di, c.j + dj);
-        if (d <= r << 8) {
-          const fr = 1024 - Math.floor((d * 1024) / (r << 8));
-          hs[k] = Math.min(hs[k], level - 25 - Math.floor(((W.depthCm - 25) * fr) / 1024));
-        } else if (d <= (r + rim) << 8) {
-          const t = Math.floor(((d - (r << 8)) * 1024) / (rim << 8)); // 0 at the water's edge, 1024 at the hollow's rim
-          const e = Math.floor((t * t * (3072 - 2 * t)) / (1024 * 1024));
-          hs[k] = Math.min(hs[k], level + 8 + Math.floor(((Math.max(lo, hs[k]) - level - 8) * e) / 1024));
-        }
-      }
+    digHole(hs, c.i, c.j, r, rim, level, lo, W.depthCm);
     lakes.push({ face: c.f, ci: c.i, cj: c.j, rCells: r, regionCells: r + 1, level, target: level, points: [], clearCells: 4, fixed: true });
     shapes.waterholes.push({ face: c.f, ci: c.i, cj: c.j, rCells: r, levelCm: level });
   }
   return lakes;
+}
+
+/** A wide, gentle trampled hollow down to a pool at level (cm); the bed dips to depth below it in the middle. */
+function digHole(hs: Int32Array, ci: number, cj: number, r: number, rim: number, level: number, lo: number, depth: number): void {
+  for (let dj = -r - rim; dj <= r + rim; dj++)
+    for (let di = -r - rim; di <= r + rim; di++) {
+      const q = di * di + dj * dj;
+      const d = isqrt(q * 65536); // cells x 256
+      const k = pointIndex(ci + di, cj + dj);
+      if (d <= r << 8) {
+        const fr = 1024 - Math.floor((d * 1024) / (r << 8));
+        hs[k] = Math.min(hs[k], level - 25 - Math.floor(((depth - 25) * fr) / 1024));
+      } else if (d <= (r + rim) << 8) {
+        const t = Math.floor(((d - (r << 8)) * 1024) / (rim << 8)); // 0 at the water's edge, 1024 at the hollow's rim
+        const e = Math.floor((t * t * (3072 - 2 * t)) / (1024 * 1024));
+        hs[k] = Math.min(hs[k], level + 8 + Math.floor(((Math.max(lo, hs[k]) - level - 8) * e) / 1024));
+      }
+    }
+}
+
+/**
+ * Step 88 (terrain types P10): the savanna's large landmarks. The Great Waterhole: one big pool in a wide trampled
+ * hollow where the herds gather; Kin working near it work a tenth faster (like an oasis). Table Rock: a flat-topped
+ * rock island standing sheer out of the plain with one ramp of tumbled rock up to its top, a lookout (people on the top
+ * see much further).
+ */
+export const GREAT_WATERHOLE = {
+  radiusCells: 6,
+  rimCells: 6,
+  dropCm: 40,
+  depthCm: 160,
+  villageM: 70,
+  /** Work bonus within this many cells of the middle. */
+  workCells: 10,
+};
+export const TABLE_ROCK = {
+  radiusCells: 5,
+  riseCm: [1100, 1400] as const,
+  /** The ramp: this many cells out from the rim, two cells wide. */
+  rampCells: 10,
+  /** The most the ramp drops per grid step (cm; walkers climb up to 35 degrees, 211 cm a step). */
+  maxStepCm: 190,
+  villageM: 90,
+  /** Sight on the top, percent of normal. */
+  sightPct: 170,
+};
+
+/** The Great Waterhole (before the ordinary ones; own stream). Returns its lake, or null. */
+export function carveGreatWaterhole(heights: Int32Array[], seed: number, map: TerrainMap, villages: readonly CubePoint[], shapes: SavannaShapes, water: LakeSet, avoid: readonly { face: number; ci: number; cj: number; r: number }[], planet: PlanetSettings = CLASSIC): Lake | null {
+  const sw = savannaWeights(map);
+  if (!sw || !bigLandmarks(planet)) return null;
+  const G = GREAT_WATERHOLE;
+  const salt = new Rng((seed ^ 0x67726561) | 0).nextU32() | 0;
+  const vpos = villages.map((v) => spherifyInt(cubePos(v.face, v.i, v.j)));
+  const far = um(G.villageM);
+  const r = G.radiusCells, rim = G.rimCells, pad = r + rim + 3;
+  const cands: { f: number; i: number; j: number; h: number }[] = [];
+  for (let f = 0; f < 6; f++)
+    for (let j = pad; j <= N - pad; j += 2)
+      for (let i = pad; i <= N - pad; i += 2) {
+        const k = pointIndex(i, j);
+        if (sw[f][k] < 256 || heights[f][k] < G.depthCm + 120) continue;
+        const s = spherifyInt(cubePos(f, i, j));
+        if (vpos.some((v) => d2(s, v) < far * far)) continue;
+        if (avoid.some((a) => a.face === f && (i - a.ci) ** 2 + (j - a.cj) ** 2 < (a.r + pad) ** 2)) continue;
+        cands.push({ f, i, j, h: hash(i, j, f ^ salt) });
+      }
+  cands.sort((a, b) => a.h - b.h || a.f - b.f || a.j - b.j || a.i - b.i);
+  for (const rough of [200, 400]) {
+    for (const c of cands) {
+      const hs = heights[c.f], lv = water.level[c.f];
+      let wet = false, lo = Infinity, hi = -Infinity;
+      for (let dj = -r - rim; dj <= r + rim && !wet; dj++)
+        for (let di = -r - rim; di <= r + rim; di++) {
+          const k = pointIndex(c.i + di, c.j + dj);
+          if (lv[k] > 0) { wet = true; break; }
+          const q = di * di + dj * dj;
+          if (q > r * r && q <= (r + 2) * (r + 2)) { lo = Math.min(lo, hs[k]); hi = Math.max(hi, hs[k]); }
+        }
+      if (wet || hi - lo > rough) continue;
+      const level = lo - G.dropCm;
+      digHole(hs, c.i, c.j, r, rim, level, lo, G.depthCm);
+      shapes.great = { face: c.f, ci: c.i, cj: c.j, rCells: r, levelCm: level };
+      return { face: c.f, ci: c.i, cj: c.j, rCells: r, regionCells: r + 1, level, target: level, points: [], clearCells: 4, fixed: true };
+    }
+  }
+  return null;
+}
+
+/** Table Rock (after the outcrops, last of all; own stream), clear of everything else. */
+export function raiseTableRock(heights: Int32Array[], seed: number, map: TerrainMap, villages: readonly CubePoint[], shapes: SavannaShapes, water: LakeSet, avoid: readonly { face: number; ci: number; cj: number; r: number }[], planet: PlanetSettings = CLASSIC): void {
+  const sw = savannaWeights(map);
+  if (!sw || !bigLandmarks(planet)) return;
+  const T = TABLE_ROCK;
+  const rng = new Rng((seed ^ 0x7461626c) | 0);
+  const salt = rng.nextU32() | 0, ms = rng.nextInt(1 << 20);
+  const vpos = villages.map((v) => spherifyInt(cubePos(v.face, v.i, v.j)));
+  const far = um(T.villageM);
+  const r = T.radiusCells, L = T.rampCells, pad = r + L + 3;
+  const taken = [
+    ...avoid,
+    ...shapes.outcrops.map((o) => ({ face: o.face, ci: o.ci, cj: o.cj, r: o.rCells + 3 })),
+    ...shapes.waterholes.map((o) => ({ face: o.face, ci: o.ci, cj: o.cj, r: o.rCells + WATERHOLES.rimCells + 2 })),
+    ...(shapes.great ? [{ face: shapes.great.face, ci: shapes.great.ci, cj: shapes.great.cj, r: shapes.great.rCells + GREAT_WATERHOLE.rimCells + 2 }] : []),
+  ];
+  const cands: { f: number; i: number; j: number; h: number }[] = [];
+  for (let f = 0; f < 6; f++)
+    for (let j = pad; j <= N - pad; j += 2)
+      for (let i = pad; i <= N - pad; i += 2) {
+        const k = pointIndex(i, j);
+        if (sw[f][k] < 256 || heights[f][k] < 120) continue;
+        const s = spherifyInt(cubePos(f, i, j));
+        if (vpos.some((v) => d2(s, v) < far * far)) continue;
+        if (taken.some((a) => a.face === f && (i - a.ci) ** 2 + (j - a.cj) ** 2 < (a.r + r + 3) ** 2)) continue;
+        cands.push({ f, i, j, h: hash(i, j, f ^ salt) });
+      }
+  cands.sort((a, b) => a.h - b.h || a.f - b.f || a.j - b.j || a.i - b.i);
+  const DIRS: [number, number][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  for (const rough of [300, 600, 1000]) {
+    for (const c of cands) {
+      const hs = heights[c.f];
+      let lo = Infinity, hi = -Infinity, wet = false;
+      for (let dj = -r - 3; dj <= r + 3 && !wet; dj++)
+        for (let di = -r - 3; di <= r + 3; di++) {
+          const k = pointIndex(c.i + di, c.j + dj);
+          if (water.level[c.f][k] > 0) { wet = true; break; }
+          lo = Math.min(lo, hs[k]);
+          hi = Math.max(hi, hs[k]);
+        }
+      if (wet || lo < 100 || hi - lo > rough) continue;
+      const [di, dj] = DIRS[c.h & 3];
+      // The ramp's ground must be dry too.
+      let rampOk = true;
+      for (let t = 0; t <= L + 1 && rampOk; t++)
+        for (let w = -1; w <= 1; w++) {
+          const k = pointIndex(c.i + di * (r + t) - dj * w, c.j + dj * (r + t) + di * w);
+          if (water.level[c.f][k] > 0) { rampOk = false; break; }
+        }
+      if (!rampOk) continue;
+      const top = hi + T.riseCm[0] + ((hash(c.i, c.j, ms) * (T.riseCm[1] - T.riseCm[0])) >> 10);
+      // The ramp runs down to the ground at its foot (on a slope that can lie below the rock's footing); never steeper
+      // than a walker can climb.
+      const foot = Math.min(lo, hs[pointIndex(c.i + di * (r + L + 1), c.j + dj * (r + L + 1))]);
+      if (top - foot > T.maxStepCm * (L + 1)) continue;
+      // A flat top with a lumpy, sheer edge (one grid step down to the plain: no walking up the sides).
+      for (let b = -r - 1; b <= r + 1; b++)
+        for (let a = -r - 1; a <= r + 1; a++) {
+          const q = a * a + b * b;
+          const d = isqrt(q * 65536);
+          const ux = q ? Math.round((a * 3 * 256) / d) : 0, uy = q ? Math.round((b * 3 * 256) / d) : 0;
+          const edge = (r << 8) - 64 + Math.trunc(((hash(ux, uy, ms) - 512) * 120) / 1024);
+          if (d > edge) continue;
+          const k = pointIndex(c.i + a, c.j + b);
+          hs[k] = Math.max(hs[k], top - Math.trunc((hash(c.i + a, c.j + b, ms ^ 7) * 40) / 1024));
+        }
+      // The ramp: a tongue of tumbled rock, two cells wide, from the rim down to the plain.
+      for (let t = 0; t <= L; t++)
+        for (let w = -1; w <= 1; w++) {
+          const k = pointIndex(c.i + di * (r + t) - dj * w, c.j + dj * (r + t) + di * w);
+          const h = top - Math.floor(((t + 1) * (top - foot)) / (L + 1)) - (w ? 20 : 0);
+          hs[k] = Math.max(hs[k], h);
+        }
+      shapes.tableRock = { face: c.f, ci: c.i, cj: c.j, rCells: r, topCm: top, di, dj };
+      return;
+    }
+  }
+}
+
+/** Step 88: whether no tree may grow here: on Table Rock's ramp. */
+export function savannaMarkClear(shapes: SavannaShapes | null, f: number, i: number, j: number): boolean {
+  const t = shapes?.tableRock;
+  if (!t || t.face !== f) return false;
+  const x = (i - t.ci) * t.di + (j - t.cj) * t.dj, w = Math.abs((i - t.ci) * -t.dj + (j - t.cj) * t.di);
+  return x >= t.rCells - 1 && x <= t.rCells + TABLE_ROCK.rampCells + 1 && w <= 2;
+}
+
+/** Per walking-graph point: 1 on Table Rock's top (a lookout), 2 by the Great Waterhole (Kin work faster). */
+export function savannaMarks(count: number, face: Uint8Array, idx: Int32Array, shapes: SavannaShapes | null): Uint8Array {
+  const out = new Uint8Array(count);
+  if (!shapes) return out;
+  const t = shapes.tableRock, g = shapes.great;
+  for (let p = 0; p < count; p++) {
+    const f = face[p], k = idx[p];
+    const i = k % (N + 1), j = Math.floor(k / (N + 1));
+    if (t && t.face === f && (i - t.ci) ** 2 + (j - t.cj) ** 2 <= (t.rCells - 1) ** 2) out[p] = 1;
+    else if (g && g.face === f && (i - g.ci) ** 2 + (j - g.cj) ** 2 <= GREAT_WATERHOLE.workCells ** 2) out[p] = 2;
+  }
+  return out;
 }
 
 /**

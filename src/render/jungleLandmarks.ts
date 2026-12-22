@@ -14,7 +14,7 @@ const MIST = 40;
 const MIST_LIFE = 5;
 
 /** Vertex lists for one merged mesh, with a moss weight per vertex (how much it faces up). */
-class Parts {
+export class Parts {
   pos: number[] = [];
   nor: number[] = [];
   uv: number[] = [];
