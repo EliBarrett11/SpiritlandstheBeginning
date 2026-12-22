@@ -262,31 +262,33 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // mossy rock. Volcanic ground still wins over both.
   const hasRiver = ids.length >= LAYERS;
   // Step 79: Sunscar (the terrain map's red channel), its border wobbled by noise so it never follows the grid.
+  // (Step 89: over a ramp ~48 m wide, with a 22 m octave too, so the border breaks into patches over 30-50 m; the
+  // Lowest preset skips that octave to keep its ground as cheap as before.)
   let desert: N = float(0);
   if (desertOn && kinds) {
     const dRaw = kinds.sample(up).desert;
-    const wob = noise3(p.mul(1 / 9).add(vec3(2.3, 5.1, 8.7))).sub(0.5).add(noise3(p.mul(1 / 2.6)).sub(0.5).mul(0.4));
+    const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(2.3, 5.1, 8.7).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(2.3, 5.1, 8.7))).sub(0.5)).add(noise3(p.mul(1 / 2.6)).sub(0.5).mul(0.4));
     desert = smoothstep(0.3, 0.7, dRaw.add(wob.mul(dRaw.mul(float(1).sub(dRaw)).mul(3)))).toVar('desert');
   }
   // Step 82: Greenwild (green channel), wobbled the same way.
   let jungle: N = float(0);
   if (jungleOn && kinds) {
     const jRaw = kinds.sample(up).jungle;
-    const wob = noise3(p.mul(1 / 9).add(vec3(6.1, 0.7, 3.3))).sub(0.5).add(noise3(p.mul(1 / 2.6).add(vec3(1.9, 2.8, 7.4))).sub(0.5).mul(0.4));
+    const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(6.1, 0.7, 3.3).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(6.1, 0.7, 3.3))).sub(0.5)).add(noise3(p.mul(1 / 2.6).add(vec3(1.9, 2.8, 7.4))).sub(0.5).mul(0.4));
     jungle = smoothstep(0.3, 0.7, jRaw.add(wob.mul(jRaw.mul(float(1).sub(jRaw)).mul(3)))).toVar('jungle');
   }
   // Step 84: Goldgrass (blue channel), wobbled the same way.
   let savanna: N = float(0);
   if (savannaOn && kinds) {
     const sRaw = kinds.sample(up).savanna;
-    const wob = noise3(p.mul(1 / 9).add(vec3(3.7, 8.2, 5.4))).sub(0.5).add(noise3(p.mul(1 / 2.6).add(vec3(4.6, 0.9, 6.1))).sub(0.5).mul(0.4));
+    const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(3.7, 8.2, 5.4).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(3.7, 8.2, 5.4))).sub(0.5)).add(noise3(p.mul(1 / 2.6).add(vec3(4.6, 0.9, 6.1))).sub(0.5).mul(0.4));
     savanna = smoothstep(0.3, 0.7, sRaw.add(wob.mul(sRaw.mul(float(1).sub(sRaw)).mul(3)))).toVar('savanna');
   }
   // Step 86: Frostmoor (alpha channel), wobbled the same way.
   let tundra: N = float(0);
   if (tundraOn && kinds) {
     const tRaw = kinds.sample(up).tundra;
-    const wob = noise3(p.mul(1 / 9).add(vec3(7.2, 4.4, 1.1))).sub(0.5).add(noise3(p.mul(1 / 2.6).add(vec3(3.8, 6.3, 9.2))).sub(0.5).mul(0.4));
+    const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(7.2, 4.4, 1.1).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(7.2, 4.4, 1.1))).sub(0.5)).add(noise3(p.mul(1 / 2.6).add(vec3(3.8, 6.3, 9.2))).sub(0.5).mul(0.4));
     tundra = smoothstep(0.3, 0.7, tRaw.add(wob.mul(tRaw.mul(float(1).sub(tRaw)).mul(3)))).toVar('tundra');
   }
   const bedW = hasRiver ? inland.river.mul(inland.area).mul(float(1).sub(smoothstep(0.15, 0.45, h.add(shoreJitter.mul(0.4))))).toVar('riverBedW') : float(0);

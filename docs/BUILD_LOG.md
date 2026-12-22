@@ -4,6 +4,36 @@ Newest entry at the top.
 
 ---
 
+## Step 89: terrain AI and polish (terrain types P11, 2026-12-22)
+
+Elliott (16:16): "Perfect! Push to live and onto the next please." then (16:34) "please continue". P11 of the terrain types plan: the rival learns the new terrains, plus polish. This finishes wave 1 (Greenwood, Sunscar, Greenwild, Goldgrass, Frostmoor).
+
+**Built.**
+- Rival AI (`src/ai/rival.ts`), only on planets with the new terrains (Classic keeps the old rival exactly):
+  - **March routes weigh the ground** (`routeByCost`, `ROUTE_COST`): a cheapest-path search instead of the plain one. Slow ground (dune sand, undergrowth, snow) costs 118, open savanna grass 91, ordinary ground 100, and a frozen lake 450, so waves go round lakes that a land spell could crack under them, unless the way round is about four times longer.
+  - **Wood from rich ground** (`fetchWood`, `WOOD_RULES`): when its woodpile is nearly empty, a site still wants wood and fewer than 12 trees stand within 80 m of home, it sends up to 4 Kin (idle ones first, then ones walking out to a lone tree) to chop in the richest grove within 160 m, about once a minute. `log.woodTrips` counts it.
+- **The Singing Dune** (step 87's open issue): a skin of dune sand now covers its steep slopes, where the ground look drew rock, fading into the ground's own sand on the gentle slopes (`src/render/desertLandmarks.ts` `duneSkin`, new `public/textures/landmarks/dunesand.jpg` from T10). No boulders lie on the dune any more (`duneAt` in `src/sim/desert.ts`, used by `placeBoulders`).
+- **Terrain borders** blend over 30-50 m instead of 6-12 m (`src/render/terrainKinds.ts` wider soft ramp, now a fast separable blur; the shader's border noise gains a 22 m octave so the border breaks into patches of each terrain). The Lowest preset skips the extra noise, so its ground costs what it did.
+- **Presets**: Balanced now mixes all five terrains in even shares (`?land=2220-22222`); the old woods-and-desert half-and-half is kept as "Sun and Sand".
+
+**Tests.** New `test/ai89.test.ts`: on Ice Age the rival's route never crosses a frozen lake (seeds 1-2; seed 3's villages are on two islands); on a desert planet it sends Kin to a far grove; on Classic it never does; Balanced holds all five terrains; no boulder on the Singing Dune.
+
+Full `npx vitest run`: 685 of 688 passed (123 files); the 3 misses are the measured timing checks (tick 10a/10b/12a) that fail on this cloud CPU.
+
+**Perf.** Not measured (no GPU here). Added: one dune-skin mesh on desert planets (about 7k triangles). Border blending costs nothing extra on Lowest and 4 noise lookups per ground pixel on the other presets (only on planets with the new terrains). The cost-based route search runs once per wave (under 1.5 s in the test, on the slow cloud CPU, like the old one). There is no speed pass beyond this: a real one needs F3 on your PC.
+
+**Shots** (cloud software renderer): `/mnt/project-files/shots/terrain-p11/`: the Singing Dune (now sand on its steep side; a few boulders just past its foot remain), and savanna-to-woods borders on a Balanced planet seen from above.
+
+**Notes for Elliott.** Wave 1 is done. Next in the plan is wave 2 (Mirefen swamp, Ashlands volcanic, Emberleaf autumn woods, Stonecrown highlands), two steps each, each needing its art batch first.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|---|
+| Step 89 | 15 | 50 | 25 | 25 | 15 | 130 |
+
+Wasted time: about 15 min. The wood rule first only used idle Kin, but the auto-work keeps every Kin busy, so it never fired; and my test first counted the open sea as frozen lake.
+
+---
+
 ## Step 88: savanna and tundra landmarks (terrain types P10, 2026-12-22)
 
 Elliott (15:04): "These are amazing! Push to live and onto the next one!" P10 of the terrain types plan: the savanna's and tundra's own landmarks. Built from existing art (T12, T13, bone); no new images asked for.

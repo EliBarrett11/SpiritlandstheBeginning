@@ -27,7 +27,7 @@ import { BALLOON_HUT, CIRCLE, DESTROYED, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SH
 import { COMBAT } from '../sim/economy';
 import { GRID_N } from '../sim/planetConstants';
 import { SKY_RULES } from '../sim/skystone';
-import { ALIVE, CALLER, DO_CHOP, DO_PRAY, isWarrior, KIN, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_CAST, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
+import { ALIVE, CALLER, DO_CHOP, DO_PRAY, isWarrior, KIN, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CAST, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
 import {
   LAND, MAGIC, SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_HAVEN, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE,
   SPELL_RAPTOR, SPELL_HUNGER, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
@@ -114,7 +114,17 @@ const MEMORY_TICKS = 3000;
 /** The spells charged are looked at again this often (ticks, 30 s). */
 const CHARGE_EVERY = 300;
 /** Terrain types P11: when it sends Kin to a far grove for wood (fetchWood). */
-export const WOOD_RULES = { everyTicks: 600, pileLow: 3, nearCm: 4000, reachCm: 16000, groveCm: 1500, choppers: 4 };
+export const WOOD_RULES = {
+  everyTicks: 600,
+  /** Free logs on its woodpile below which it looks further afield. */
+  pileLow: 3,
+  /** Fewer than nearTrees trees with wood within nearCm of home (the village floor is bare to 55 m) is "short". */
+  nearCm: 8000,
+  nearTrees: 12,
+  reachCm: 16000,
+  groveCm: 1500,
+  choppers: 4,
+};
 /** Her escort: she keeps this far behind her warriors' middle (cm), and is in danger with enemy warriors this near. */
 const BEHIND_CM = 900;
 const DANGER_CM = 1400;
@@ -1315,7 +1325,7 @@ export class Rival {
    */
   /**
    * Terrain types P11 (step 89): on a planet with the new terrains, wood can run short near home (the desert and the
-   * savanna grow few trees). When its woodpile is nearly empty, a site still wants wood and no tree stands near home, it
+   * savanna grow few trees). When its woodpile is nearly empty, a site still wants wood and few trees stand near home, it
    * sends a few idle Kin to chop in the richest grove within reach (the most trees with wood left near one spot), and
    * they stock the woodpile from there. Every WOOD_RULES.everyTicks at most.
    */
@@ -1331,11 +1341,11 @@ export class Rival {
     const home = U.villagePos(this.village);
     const g = U.graph;
     const hp = g.nearest(home, g.locate(home));
-    let near = false;
+    let near = 0;
     W.forNear(hp, home, unitsCm(WOOD_RULES.nearCm), (t) => {
-      if (W.hasWork(t)) near = true;
+      if (W.hasWork(t)) near++;
     });
-    if (near) return;
+    if (near >= WOOD_RULES.nearTrees) return;
     this.woodAt = w.tick;
     // Every tree with wood within reach, then the one with the most such trees round it (ties: nearer home, then id).
     const trees: number[] = [];
@@ -1357,8 +1367,10 @@ export class Rival {
         bd = d;
       }
     }
+    // Idle Kin first, then Kin on their way to a lone tree for a site (empty-handed): they stock the pile from the grove.
     const idle = m.kin.filter((u) => (u.order === ORDER_WANDER || u.order === ORDER_NONE) && !u.log).sort((a, b) => a.id - b.id);
-    const ids = idle.slice(0, Math.max(0, Math.min(WOOD_RULES.choppers, idle.length - KEEP_KIN))).map((u) => u.id);
+    const fetching = m.kin.filter((u) => u.order === ORDER_BUILD && u.tree >= 0 && !u.log).sort((a, b) => a.id - b.id);
+    const ids = [...idle.slice(0, Math.max(0, idle.length - KEEP_KIN)), ...fetching].slice(0, WOOD_RULES.choppers).map((u) => u.id);
     if (!ids.length) return;
     w.issue({ kind: 'chop', ids, tree: best });
     this.log.woodTrips = (this.log.woodTrips ?? 0) + 1;

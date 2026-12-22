@@ -55,7 +55,9 @@ export const CLASSIC: PlanetSettings = { mix: [MIX_MAX, 0, 0, 0, 0, 0, 0, 0, 0],
 export const PLANET_PRESETS: readonly { name: string; tip: string; settings: PlanetSettings }[] = [
   { name: 'Classic', tip: 'The planet as it has always been.', settings: CLASSIC },
   // Step 79: the first planets with desert.
-  { name: 'Balanced', tip: 'Green woods and red desert, half and half.', settings: { ...CLASSIC, mix: [5, 5, 0, 0, 0, 0, 0, 0, 0] } },
+  // (Step 89: all five terrains in even shares; it was woods and desert half and half when only those were built.)
+  { name: 'Balanced', tip: 'All five terrains in even shares: woods, desert, jungle, savanna and tundra.', settings: { ...CLASSIC, mix: [2, 2, 2, 2, 2, 0, 0, 0, 0] } },
+  { name: 'Sun and Sand', tip: 'Green woods and red desert, half and half.', settings: { ...CLASSIC, mix: [5, 5, 0, 0, 0, 0, 0, 0, 0] } },
   { name: 'Dune World', tip: 'Red desert everywhere: dunes, mesas and rare oases.', settings: { ...CLASSIC, mix: [0, 10, 0, 0, 0, 0, 0, 0, 0], water: 1 } },
   // Step 82: the jungle.
   { name: 'Wild Green', tip: 'Deep jungle: stone towers, swamps and tea-brown water.', settings: { ...CLASSIC, mix: [0, 0, 10, 0, 0, 0, 0, 0, 0], water: 3 } },

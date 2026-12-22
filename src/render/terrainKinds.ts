@@ -12,8 +12,11 @@ type N = any;
 /** Texels per cube face edge (about 2.4 m at a face centre: borders are soft and wobbled in the shader anyway). */
 const CUBE = 128;
 const S = GRID_N + 1;
-/** Grid cells (about 3 m each) the border between terrains is softened over. */
-const SOFT = 2;
+/**
+ * Grid cells (about 3 m each) the border between terrains is softened over. Step 89: 4 (two passes: a ramp about 16
+ * cells, ~48 m, wide), and the shader breaks that ramp into wobbling patches, so terrains blend over 30-50 m.
+ */
+const SOFT = 4;
 
 /**
  * Step 79 (terrain types): where each terrain is, for the ground shader and the ground cover, as a cube map baked once
@@ -74,22 +77,28 @@ export class TerrainKindMap {
       const kind = map.kind[f];
       const raw = new Float32Array(S * S);
       for (let k = 0; k < S * S; k++) if (kind[k] === which) { raw[k] = 1; any = true; }
-      // Box blur over SOFT cells each way (twice: a smooth ramp about 4 cells wide).
+      // Box blur over SOFT cells each way (twice: a smooth ramp about 4 * SOFT cells wide), one axis at a time.
       let a = raw;
+      if (!any) {
+        out.push(a);
+        continue;
+      }
+      const n = 2 * SOFT + 1;
       for (let pass = 0; pass < 2; pass++) {
-        const b = new Float32Array(S * S);
+        const b = new Float32Array(S * S), c = new Float32Array(S * S);
         for (let j = 0; j < S; j++)
           for (let i = 0; i < S; i++) {
-            let sum = 0, n = 0;
-            for (let dj = -SOFT; dj <= SOFT; dj++)
-              for (let di = -SOFT; di <= SOFT; di++) {
-                const x = Math.min(S - 1, Math.max(0, i + di)), y = Math.min(S - 1, Math.max(0, j + dj));
-                sum += a[y * S + x];
-                n++;
-              }
+            let sum = 0;
+            for (let d = -SOFT; d <= SOFT; d++) sum += a[j * S + Math.min(S - 1, Math.max(0, i + d))];
             b[j * S + i] = sum / n;
           }
-        a = b;
+        for (let j = 0; j < S; j++)
+          for (let i = 0; i < S; i++) {
+            let sum = 0;
+            for (let d = -SOFT; d <= SOFT; d++) sum += b[Math.min(S - 1, Math.max(0, j + d)) * S + i];
+            c[j * S + i] = sum / n;
+          }
+        a = c;
       }
       out.push(a);
     }
