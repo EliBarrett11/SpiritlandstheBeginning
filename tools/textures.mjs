@@ -145,7 +145,7 @@ const JUNGLE_MATERIALS = [
  * patches across the grass.
  */
 const SAVANNA_MATERIALS = [
-  { name: 'drygrass', raw: 'art/raw/t12/t12_drygrass', tile: 3.5, relief: 0.035, rough: (h) => 0.86 + 0.08 * (1 - h), align: true, grade: { sat: 1.35, gain: 0.56 } },
+  { name: 'drygrass', raw: 'art/raw/t12/t12_drygrass', tile: 3.5, relief: 0.035, rough: (h) => 0.86 + 0.08 * (1 - h), align: true, grade: { sat: 1.6, gain: 0.5 } },
   { name: 'redearth', raw: 'art/raw/t12/t12_redearth', tile: 3.5, relief: 0.03, rough: (h) => 0.84 + 0.1 * h, align: true, grade: { sat: 0.85, gain: 0.58 } },
   { name: 'crackedmud', raw: 'art/raw/t12/t12_crackedmud', tile: 4, relief: 0.04, rough: (h) => 0.8 + 0.12 * h, align: true, grade: { sat: 1, gain: 0.85 } },
   { name: 'granite', raw: 'art/raw/t12/t12_granite', tile: 7, relief: 0.25, rough: (h) => 0.74 + 0.16 * (1 - h), align: true, grade: { sat: 0.8, gain: 0.9 } },

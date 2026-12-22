@@ -34,7 +34,7 @@ const SHEETS = [
   { file: 't11_undergrowth', raw: 'art/raw/t11', names: ['nest-fern', 'elephant-ear', 'torch-flower', 'leafy-shrub'], lenient: [], grow: 0 },
   // Step 85 (art/raw/t12, Goldgrass): four tall grasses (golden plume, red drooping, cream windblown, low mixed tuft)
   // and four savanna plants (thorn bush, aloe in flower, yellow-flowered bush, sword-leaf clump).
-  { file: 't12_tallgrass', raw: 'art/raw/t12', names: ['gold-plume', 'red-grass', 'cream-grass', 'grass-tuft'], lenient: [], grow: 0 },
+  { file: 't12_tallgrass', raw: 'art/raw/t12', names: ['gold-plume', 'red-grass', 'cream-grass', 'grass-tuft'], lenient: [], grow: 0, grade: { sat: 1.3, gain: 0.78 } },
   { file: 't12_bushes', raw: 'art/raw/t12', names: ['savanna-thorn', 'aloe', 'yellow-bush', 'sword-leaf'], lenient: [], grow: 0 },
 ];
 
@@ -73,6 +73,15 @@ for (const sheet of SHEETS) {
         if (!mask[y * box.w + x]) own.d[o + 3] = 0;
       }
     void ownLoose;
+    // Optional grade (sRGB, around the pixel's own grey): the savanna's pale tall grass reads white in full sun.
+    if (sheet.grade) {
+      const { sat, gain } = sheet.grade;
+      for (let i = 0; i < box.w * box.h; i++) {
+        const o = i * 4;
+        const l = 0.2126 * own.d[o] + 0.7152 * own.d[o + 1] + 0.0722 * own.d[o + 2];
+        for (let k = 0; k < 3; k++) own.d[o + k] = Math.min(1, Math.max(0, (l + (own.d[o + k] - l) * sat) * gain));
+      }
+    }
     // Base point: the middle of the opaque pixels in the bottom 3% of the plant (bases sit on the sheet's
     // quarter edges).
     let sx = 0, sn = 0;
