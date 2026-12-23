@@ -2,7 +2,7 @@ import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type CubePoint, type Vec3i } from './cube';
 import { gradNoise } from './noise';
 import { Rng } from './rng';
-import { STONECROWN } from './planetSettings';
+import { bigLandmarks, STONECROWN, type PlanetSettings } from './planetSettings';
 import type { TerrainMap } from './terrainMap';
 import { terrainWeights } from './desert';
 import type { Lake, LakeSet } from './lakes';
@@ -53,6 +53,41 @@ export const STONE_RULES = {
   villageM: 48,
 };
 
+/**
+ * Step 97: Stonecrown's landmarks. Eagle's Perch: a tall pinnacle of granite, sheer on every side, with one narrow
+ * ledge winding once round it from the ground to its flat top; from up there people see sightPct as far. A fang of
+ * rock stands on the top (an obstacle, src/sim/boulders.ts KIND_PERCH). Small ones: balanced rock stacks and
+ * wind-carved boulders (boulders that block the way). The Riven Gorge is cut here too (terrain.ts).
+ */
+export const STONE_MARKS = {
+  /** The pinnacle: radius of its flat top, and of the ledge's outer edge at the foot and at the top (1/256 cell; a cell
+   *  is about 3 m), its height over the highest ground at its foot (cm), clear of villages (m). */
+  coreR256: 540,
+  outerR256: 1340,
+  outerTopR256: 860,
+  tallCm: 1900,
+  /** The most its ledge climbs, per mille of a cell's width there. */
+  climbPm: 8300,
+  villageM: 75,
+  /** Most rise and fall of the ground under it, cm (it stands on one of the levellest places). */
+  levelCm: 1500,
+  /** Sight from the top, percent of normal. */
+  sightPct: 200,
+  /** The fang on its top: size and height, cm. */
+  fangCm: 260,
+  fangTallCm: 620,
+  /** Small landmarks (on the 1v1 planet at Normal; the Landmarks setting scales them), their sizes (cm), how far apart
+   *  and how far from villages (m). */
+  stacks: 10,
+  stackCm: [170, 250] as const,
+  stackTallCm: [280, 560] as const,
+  carved: 7,
+  carvedCm: [340, 500] as const,
+  carvedTallCm: [300, 460] as const,
+  spacingM: 18,
+  villageM2: 45,
+};
+
 /** Village floors: no lift or terraces within this many metres of a village site, fading in over the next 30 m. */
 const VILLAGE_CLEAR_M = 66;
 
@@ -73,6 +108,9 @@ export interface HighlandShapes {
   stepCm: number;
   terracePoints: number;
   tarns: { face: number; ci: number; cj: number; rCells: number; levelCm: number }[];
+  /** Step 97: Eagle's Perch (null where none fits or the Landmarks setting is low): its middle, radius (cells), the
+   *  height of its top (cm) and the way out from the foot of its ledge (a grid direction). */
+  perch: { face: number; ci: number; cj: number; rCells: number; topCm: number; di: number; dj: number } | null;
 }
 
 /** Per face, per point: Stonecrown weight 0..256 (softened), or null when the planet has none. */
@@ -135,7 +173,7 @@ export function shapeHighlands(heights: Int32Array[], seed: number, map: Terrain
         hs[k] = nat + Math.floor(((st - nat) * tw) / 65536);
       }
   }
-  return { shapes: { stepCm, terracePoints: points, tarns: [] }, terracing };
+  return { shapes: { stepCm, terracePoints: points, tarns: [], perch: null }, terracing };
 }
 
 /** Tarns (after the lakes and rivers, clear of them): deep little lakes on the terraces. Returns the lakes to add. */
@@ -189,8 +227,90 @@ export function carveTarns(heights: Int32Array[], seed: number, map: TerrainMap,
   return lakes;
 }
 
-/** Per walking-graph point on Stonecrown: 1 loose stone (slower), 2 open high ground (sees further), else 0. */
-export function stonePoints(count: number, face: Uint8Array, idx: Int32Array, kind: readonly Uint8Array[], heights: readonly Int32Array[], villages: readonly CubePoint[]): Uint8Array {
+/**
+ * How far round a point lies, from the direction (di, dj) turning towards (-dj, di): 0..4096 for the whole turn
+ * (integer; even enough for a ledge's slope, not a true angle).
+ */
+function round4096(a: number, b: number, di: number, dj: number): number {
+  const x = a * di + b * dj, y = b * di - a * dj;
+  const n = Math.abs(x) + Math.abs(y);
+  if (n === 0) return 0;
+  const t = Math.floor((Math.abs(y) * 1024) / n);
+  return x >= 0 && y >= 0 ? t : x < 0 && y >= 0 ? 2048 - t : x < 0 ? 2048 + t : 4096 - t;
+}
+
+/** Step 97: Eagle's Perch, after the tarns (own random stream), clear of water, villages and every other landmark. */
+export function raisePerch(heights: Int32Array[], seed: number, map: TerrainMap, villages: readonly CubePoint[], shapes: HighlandShapes, water: LakeSet, avoid: readonly { face: number; ci: number; cj: number; r: number }[], planet: PlanetSettings): void {
+  const sw = stoneWeights(map);
+  if (!sw || !bigLandmarks(planet)) return;
+  const M = STONE_MARKS;
+  const rng = new Rng((seed ^ 0x65616765) | 0);
+  const vpos = villages.map((v) => spherifyInt(cubePos(v.face, v.i, v.j)));
+  const far = um(M.villageM);
+  const r = (M.outerR256 >> 8) + 1, pad = r + 3;
+  const taken = [...avoid, ...shapes.tarns.map((t) => ({ face: t.face, ci: t.ci, cj: t.cj, r: t.rCells + 3 }))];
+  const cands: { f: number; i: number; j: number; lo: number; hi: number }[] = [];
+  for (let f = 0; f < 6; f++)
+    for (let j = pad; j <= N - pad; j++)
+      for (let i = pad; i <= N - pad; i++) {
+        const k = pointIndex(i, j);
+        if (sw[f][k] < 256 || heights[f][k] < 200) continue;
+        const s = spherifyInt(cubePos(f, i, j));
+        if (vpos.some((v) => d2(s, v) < far * far)) continue;
+        if (taken.some((a) => a.face === f && (i - a.ci) ** 2 + (j - a.cj) ** 2 < (a.r + r + 1) ** 2)) continue;
+        let lo = Infinity, hi = -Infinity, wet = false;
+        for (let b = -r - 1; b <= r + 1 && !wet; b++)
+          for (let a = -r - 1; a <= r + 1; a++) {
+            const q = pointIndex(i + a, j + b);
+            if (water.level[f][q] > 0) { wet = true; break; }
+            lo = Math.min(lo, heights[f][q]);
+            hi = Math.max(hi, heights[f][q]);
+          }
+        if (!wet && lo >= 120) cands.push({ f, i, j, lo, hi });
+      }
+  const DIRS: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  // (One of the levellest places.)
+  cands.sort((a, b) => a.hi - a.lo - (b.hi - b.lo) || a.f - b.f || a.j - b.j || a.i - b.i);
+  const fit = cands.slice(0, 40).filter((c) => c.hi - c.lo <= M.levelCm);
+  if (fit.length) {
+    const c = fit[rng.nextInt(fit.length)];
+    const hs = heights[c.f];
+    // The ledge starts on the side where the ground is lowest (the climb is longest, and nothing walls off its foot).
+    let di = 1, dj = 0, foot = Infinity;
+    for (const [a, b] of DIRS) {
+      const h = hs[pointIndex(c.i + a * r, c.j + b * r)];
+      if (h < foot) { foot = h; di = a; dj = b; }
+    }
+    // (Never a steeper climb than people can walk: on rougher ground it is a little less tall.)
+    const at = spherifyInt(cubePos(c.f, c.i, c.j));
+    const cell2 = Math.min(d2(at, spherifyInt(cubePos(c.f, c.i + 1, c.j))), d2(at, spherifyInt(cubePos(c.f, c.i, c.j + 1))));
+    const cellCm = Math.floor((isqrt(cell2) * PLANET_RADIUS_M * 100) / SPHERE_UNITS);
+    const top = Math.min(c.hi + M.tallCm, foot + Math.floor((cellCm * M.climbPm) / 1000));
+    for (let b = -r; b <= r; b++)
+      for (let a = -r; a <= r; a++) {
+        const d = isqrt((a * a + b * b) * 65536);
+        if (d > M.outerR256) continue;
+        // The ledge climbs evenly round to the top's height, and runs level for its last eighth.
+        const t = Math.min(3584, round4096(a, b, di, dj));
+        // (It narrows as it climbs, so the rock tapers.)
+        if (d > M.outerR256 - Math.floor(((M.outerR256 - M.outerTopR256) * t) / 3584)) continue;
+        const h = d <= M.coreR256 ? top : foot + 30 + Math.floor(((top - foot - 30) * t) / 3584);
+        const k = pointIndex(c.i + a, c.j + b);
+        hs[k] = Math.max(hs[k], h);
+      }
+    shapes.perch = { face: c.f, ci: c.i, cj: c.j, rCells: r, topCm: top, di, dj };
+  }
+}
+
+/** Step 97: whether no tree or loose rock may stand here (Eagle's Perch and the foot of its ledge). */
+export function stoneMarkClear(shapes: HighlandShapes | null, f: number, i: number, j: number): boolean {
+  const p = shapes?.perch;
+  return !!p && p.face === f && (i - p.ci) ** 2 + (j - p.cj) ** 2 <= (p.rCells + 2) ** 2;
+}
+
+/** Per walking-graph point on Stonecrown: 1 loose stone (slower), 2 open high ground (sees further), 3 the top of
+ * Eagle's Perch (sees furthest), else 0. */
+export function stonePoints(count: number, face: Uint8Array, idx: Int32Array, kind: readonly Uint8Array[], heights: readonly Int32Array[], villages: readonly CubePoint[], shapes: HighlandShapes | null = null): Uint8Array {
   const out = new Uint8Array(count);
   if (!kind.some((f) => f.includes(STONECROWN))) return out;
   const R = STONE_RULES;
@@ -201,6 +321,13 @@ export function stonePoints(count: number, face: Uint8Array, idx: Int32Array, ki
     const hs = heights[f], h = hs[k];
     if (kind[f][k] !== STONECROWN || h <= 0) continue;
     const i = k % S, j = Math.floor(k / S);
+    const pc = shapes?.perch;
+    if (pc && pc.face === f) {
+      const q = ((i - pc.ci) ** 2 + (j - pc.cj) ** 2) * 65536;
+      if (q <= STONE_MARKS.coreR256 ** 2) { out[p] = 3; continue; }
+      // (Its ledge is firm rock, however steep.)
+      if (q <= STONE_MARKS.outerR256 ** 2) { out[p] = h >= R.lookoutCm ? 2 : 0; continue; }
+    }
     const pos = spherifyInt(cubePos(f, i, j));
     if (vs.some((v) => d2(v, pos) < clear * clear)) continue;
     // The slope over the two cells either side, per mille.

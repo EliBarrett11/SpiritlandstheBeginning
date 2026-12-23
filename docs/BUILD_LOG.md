@@ -4,6 +4,41 @@ Newest entry at the top.
 
 ---
 
+## Step 97: Stonecrown landmarks (terrain types P19, 2026-12-23)
+
+Elliott (21:15): "Push to live and proceed!" Step 96 went live (fade44e, v96; deploy passed). This is Stonecrown's landmarks, built with the T17 art already in (no new art asked). With it the nine terrains of the approved design all have their land, life and landmarks.
+
+**Built.**
+- **Eagle's Perch** (large, one per planet; rules `src/sim/highlands.ts` `raisePerch`, look `src/render/stoneLandmarks.ts`): a tapering granite pinnacle, up to 19 m above the ground at its foot, with sheer sides. One ledge winds up round it to a flat top, so people can walk up. Whoever stands on the top sees twice as far. A cracked granite tooth 6 m tall stands in the middle of the top with an eagles' nest on it, and the golden eagles circle there when the camera is near.
+- **The Riven Gorge** moves to Stonecrown when the planet has some that fits it; every other planet keeps it where it was, Classic too. On Stonecrown it looks for a level site first, and its rock bridge is evened into one slope from rim to rim, because the terraces' steps would have cut it.
+- **Rock stacks** (10 at Normal): granite boulders balanced on each other, 2.8-5.6 m tall, some with a flat slab in the pile.
+- **Wind-carved boulders** (7 at Normal): some worn into a heavy cap on a thin foot, some right through so there is a window in them.
+- Stacks and carved boulders block the way like other boulders. All keep clear of villages, water, trees and each other, and follow the Landmarks setting.
+- New texture `public/textures/landmarks/granite.jpg`, made from his T17 grey granite. Tools: `__game.stoneInfo()` also gives `perchAt`, `gorgeAt`, `stackAt`, `carvedAt`. Budget line "Stone landmarks" 0.05 ms.
+
+**Tests.** New `test/stone97.test.ts` (7): Classic has none; the Perch stands well above the land, its top is reached on foot, sees twice as far; the gorge is on Stonecrown and its bridge can be walked over; stacks and carved boulders are there and keep clear; same seed, same landmarks. The Perch's top was also checked to be reachable on 16 seeds in a throwaway run. Full suite: 742 of 746 passed. 3 failures only measure speed on this machine (tick10a, tick10b, tick12a) and fail the same way on the live version here. The 4th was real, in stone96: the Sky Stone's crater is dug after the lookout ground was marked, so its bottom still counted as high ground. Fixed in `src/sim/units.ts` (marked after the crater); stone96, stone97 and the Sky Stone, landmark, unit and rules-purity tests were run again: all passed.
+
+**Perf.** Not measured (no GPU here). Added on Stonecrown planets only: a few instanced rock meshes, one tooth and one nest. Please check F3 on "Stone Heights".
+
+**Shots** (cloud software renderer, 1280 x 720, Medium graphics): `/mnt/project-files/shots/stonecrown-p19/`.
+
+**Notes for Elliott.** To try it: match setup, Planet, preset "Stone Heights". Not done: the design says the "Ice Age" preset should gain some highlands; that would change existing Ice Age planets, so it waits for his word.
+
+**Time** (rough):
+
+| Phase | Minutes |
+|---|---|
+| Reading and planning | 5 |
+| Coding | 30 |
+| Tests (in the background) | 20 |
+| Shots | 45 |
+| Fixing | 15 |
+| Total (overlapping) | about 85 |
+
+Wasted time: the first Perch looked like a block and was only seen as one in the game, so it was reshaped and shot again; the gorge's rock bridge was found cut by the terraces only in the pictures, which meant a second full test run; shots take 2-4 minutes each on the software renderer.
+
+---
+
 ## Step 96: Stonecrown land and life (terrain types P18, 2026-12-23)
 
 Elliott: "Let's prepare the next terrain as the one in progress is almost done." The T17 prompts went out and he sent all 18 images the same evening. This step is the rocky highlands' ground, water, trees, plants and animals; their landmarks are next (P19). With it all nine terrains of the approved design are built.

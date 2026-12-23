@@ -271,6 +271,9 @@ export class WildlifeBrain {
 
   // ------------------------------------------------------------------ spawning
 
+  /** Step 97: the middle of Eagle's Perch (unit direction), where the planet has one. */
+  perch: readonly number[] | null = null;
+
   private spawnGroup(sp: Species, list: readonly Species[], fr: WildFrame, jump: boolean): void {
     const r = WILDLIFE_RULES[sp];
     if (!list.includes(sp)) return;
@@ -279,6 +282,12 @@ export class WildlifeBrain {
       // Anywhere in the area after a jump; at its edge otherwise (they walk or fly in).
       const d = jump || r.nearM ? far * Math.sqrt(this.rand()) : far * (0.7 + 0.3 * this.rand());
       const p = this.around(fr.focus, d, this.tmp);
+      // Step 97: eagles circle over Eagle's Perch whenever it is in the area.
+      if (sp === 'eagle' && this.perch && this.dist(this.perch, fr.focus) < far) {
+        p[0] = this.perch[0];
+        p[1] = this.perch[1];
+        p[2] = this.perch[2];
+      }
       if (!(WILDLIFE_BY_TERRAIN[this.env.kind(p[0], p[1], p[2])] ?? WILDLIFE_BY_TERRAIN[0]).includes(sp)) continue;
       if (!isSoarer(sp) && !this.env.open(p[0], p[1], p[2])) continue;
       if (this.nearestPerson(p, fr) < r.alertM * 1.3) continue;
