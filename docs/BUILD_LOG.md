@@ -4,6 +4,42 @@ Newest entry at the top.
 
 ---
 
+## Step 94: Emberleaf land and life (terrain types P16, 2026-12-23)
+
+Elliott (13:39): "Push to live and on to the next update! Great stuff." Step 93 went live (2fb5b74, v93). At 14:02 he sent all 19 T16 images. This step is the autumn woods' ground, water, trees, plants, loose leaves and animals; their landmarks are next (P17).
+
+**Built.**
+- **Rules** (`src/sim/planetSettings.ts`, `src/sim/trees.ts`): Emberleaf is a built terrain (sliders, and the preset "Autumn Woods", `?land=2220-0000000a`). As designed it plays like the Greenwood: the same hills, streams, tree density and wood (4 logs a tree), no twist. Its trees stand in groves (about 30 m across, mostly one kind with the others mixed in), Emberwoods by the water and Copperbeeches on higher ground.
+- **Trees** (`src/render/treeShapes.ts` `buildAutumn`): **Emberwood** (low scarlet dome, grey trunk forking low), **Goldenoak** (short massive trunk, heavy crooked limbs, broad gold and russet crown), **Copperbeech** (tall straight smooth trunk, copper oval crown). Leaf clusters are placed over an uneven dome first and each hangs on a twig from the nearest limb, so no leaves float free.
+- **Ground** (5 new layers from T16, after the Ashlands'): the woods' floor is a carpet of red leaves in some stretches and gold leaves in others; the open ground is faded autumn grass with leaves blown across it in drifts; tracks, bare slopes and village floors are trodden leaf mud; rock and cliffs mossy grey stone.
+- **Water**: streams and pools are clear amber; the sea a touch warmer off its shores.
+- **Plants** (layers 48-55 from the two T16 sheets): straw grass and tan seed grass, russet bracken at the woods' edges, golden ferns under the trees, red huckleberry, berry shrubs, brown and red mushrooms.
+- **Loose leaves** (`src/render/leafFall.ts`, sprites from `tools/leafSprites.mjs`): leaves let go of the trees one at a time, rock and turn on the way down and lie a moment on the ground; others ride the streams and drift on the pools. Felled trees drop none. Budget line "Falling leaves" 0.1 ms.
+- **Animals** (look only): the red deer, **red squirrels** (tufted ears, big brush tail, sit up to nibble), and **grey geese** that graze the meadows in small flocks and cross high overhead in a V.
+- Trees: an Emberleaf planet loads all eight tree sets (25 species), so its far-tree atlas takes 75 columns a band at 108 px a cell to stay inside 8192 px. Other planets' atlases are laid out as before.
+- Shot hooks: `__game.emberInfo()`, `__game.wildlife.skein(from, over)`.
+
+**Fixed on the way (both were in the live game).**
+- Tree shapes were numbered in 8 bits (`placeTrees` in `src/render/trees.ts`): numbers past 255 wrapped round, so most Ashfigs in the Ashlands (variants 5-12) were drawn as pines, and every Emberleaf tree as a pine, birch or palm. Now 16 bits.
+- Birches picked their leaves from every loaded set (layer 4 and up), so on planets with other terrains they wore palm fronds, vines and ferns. Now only their own four (tested).
+- Birds' left wings faced down (mirrored corners), so the two wings were lit differently.
+
+**Tests.** New `test/ember94.test.ts` (7): Classic has none of the new trees; Autumn Woods seeds 1-2 grow all three, in groves, with 85-115% of Classic's wood; tree shapes, their leaves and cost, the atlas size (and the Ashlands' and swamp's atlases unchanged); a birch wears only its own leaves; deer, squirrels and geese; the V holds together in flight. `planetSettingsP1` now uses Stonecrown as its not-yet-built terrain. Full suite: 718 of 721 passed; the three misses are the cloud CPU speed timings (tick10a, tick10b, tick12a), known on this machine and run here beside the software renderer.
+
+**Perf.** Not measured (no GPU here). Added on Emberleaf planets only: 5 ground layers, 3 tree species (each near tree about a pine's triangles), at most 2100 loose-leaf cards near the camera in one draw. Classic planets draw as before.
+
+**Shots** (cloud software renderer, 1280 x 720, Medium graphics): `/mnt/project-files/shots/emberleaf-p16/`.
+
+**Notes for Elliott.** To try it: match setup, Planet, preset "Autumn Woods". Please check F3 there (it is the planet with the most tree textures loaded). Balanced and other mixed planets will look a little different too: their birches now have proper birch leaves.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|---|
+| Step 94 | 15 | 20 | 10 | 80 | 15 | 140 |
+
+Wasted time: about 40 min. The cloud machine's software renderer took 3 minutes to load any planet and 10-15 s a frame today (Classic too), and the first shot script waited on frames it did not need.
+
+---
+
 ## Step 93: Ashlands landmarks (terrain types P15, 2026-12-23)
 
 Elliott (12:28): "Push to live and continue the next update." Step 92 went live (d4029e4, v92). This is the Ashlands' landmarks, built with the T15 art already in (no new art asked).

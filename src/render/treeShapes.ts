@@ -1,5 +1,5 @@
 import { Rng } from '../sim/rng';
-import { ASHFIG, BIRCH, BOGCYPRESS, CHARRED, CINDERPINE, BOTTLE, CANE, CROOKWILLOW, CROWN, DROWNED, FERN, FROSTFIR, MANGROVE, PADDLE, PALETREE, PALM, PARASOL, PINE, SNAG, THORN, TREE_VARIANTS, WEEPWILLOW, YELLOWBARK } from '../sim/trees';
+import { ASHFIG, BIRCH, BOGCYPRESS, CHARRED, CINDERPINE, COPPERBEECH, EMBERWOOD, GOLDENOAK, BOTTLE, CANE, CROOKWILLOW, CROWN, DROWNED, FERN, FROSTFIR, MANGROVE, PADDLE, PALETREE, PALM, PARASOL, PINE, SNAG, THORN, TREE_VARIANTS, WEEPWILLOW, YELLOWBARK } from '../sim/trees';
 
 /**
  * Tree shapes, generated in code at load (seeded: the same every time). Pure maths, no three.js: the result is
@@ -58,6 +58,8 @@ export const TREE_HEIGHT = {
   [WEEPWILLOW]: [8, 12], [DROWNED]: [3.5, 7.5], [BOGCYPRESS]: [12, 17],
   // Step 92: charred snags black and broken; the Cinderpine thin and tall; the Ashfig low and wide.
   [CHARRED]: [4, 9], [CINDERPINE]: [9, 14], [ASHFIG]: [5, 8.5],
+  // Step 94: the Emberwood a low scarlet dome; the Goldenoak broad and heavy; the Copperbeech tall.
+  [EMBERWOOD]: [8, 12], [GOLDENOAK]: [11, 16], [COPPERBEECH]: [14, 19],
 } as const;
 /**
  * Per-tree scale: the rules' size value (0..255) picks a height in the species' range, and the shape is scaled to
@@ -68,7 +70,7 @@ export function treeScale(species: number, size: number, shapeHeight: number): n
   return (lo + (hi - lo) * (size / 255)) / shapeHeight;
 }
 /** Bark texture repeat (m), as in tools/treeTextures.mjs. */
-const BARK_TILE = { [PINE]: 0.9, [BIRCH]: 0.7, [PALM]: 0.8, [THORN]: 0.7, [SNAG]: 0.7, [CROWN]: 1.4, [FERN]: 0.6, [CANE]: 0.5, [PADDLE]: 0.7, [MANGROVE]: 0.8, [PARASOL]: 0.8, [BOTTLE]: 2.2, [YELLOWBARK]: 0.7, [FROSTFIR]: 0.9, [CROOKWILLOW]: 0.6, [PALETREE]: 0.8, [WEEPWILLOW]: 0.9, [DROWNED]: 0.9, [BOGCYPRESS]: 0.8, [CHARRED]: 0.9, [CINDERPINE]: 0.9, [ASHFIG]: 0.8 } as const;
+const BARK_TILE = { [PINE]: 0.9, [BIRCH]: 0.7, [PALM]: 0.8, [THORN]: 0.7, [SNAG]: 0.7, [CROWN]: 1.4, [FERN]: 0.6, [CANE]: 0.5, [PADDLE]: 0.7, [MANGROVE]: 0.8, [PARASOL]: 0.8, [BOTTLE]: 2.2, [YELLOWBARK]: 0.7, [FROSTFIR]: 0.9, [CROOKWILLOW]: 0.6, [PALETREE]: 0.8, [WEEPWILLOW]: 0.9, [DROWNED]: 0.9, [BOGCYPRESS]: 0.8, [CHARRED]: 0.9, [CINDERPINE]: 0.9, [ASHFIG]: 0.8, [EMBERWOOD]: 0.9, [GOLDENOAK]: 1.1, [COPPERBEECH]: 1.2 } as const;
 
 type V3 = [number, number, number];
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -263,6 +265,7 @@ export function buildTree(species: number, variant: number, lod: number, cards: 
   if (species === CHARRED) return buildCharred(variant, lod, cards);
   if (species === CINDERPINE) return buildCinderpine(variant, lod, cards);
   if (species === ASHFIG) return buildAshfig(variant, lod, cards);
+  if (species === EMBERWOOD || species === GOLDENOAK || species === COPPERBEECH) return buildAutumn(species, variant, lod, cards);
   return species === PINE ? buildPine(variant, lod, cards) : buildBirch(variant, lod, cards);
 }
 
@@ -423,7 +426,7 @@ function buildBirch(variant: number, lod: number, cards: CardInfo[]): TreeShape 
   const r = new Rng(5000 + variant * 104729);
   const rd = new Rng(6000 + variant * 104729 + lod * 31);
   const full = lod === 0;
-  const birch = cards.filter((c) => c.layer >= 4);
+  const birch = cards.filter((c) => c.layer >= 4 && c.layer < 8); // (step 94: the birch's own four, not every later set's)
   const bark = new Builder();
   const leaves = new Builder();
   const H = range(r, 10.0, 12.0);
@@ -1668,11 +1671,148 @@ function buildAshfig(variant: number, lod: number, cards: CardInfo[]): TreeShape
   return finish(ASHFIG, variant, lod, bark, leaves, crownC[1], crownR[0]);
 }
 
+// ---------------------------------------------------------------- step 94: Emberleaf's trees
+/** How each autumn tree is built (metres; angles in radians). */
+interface AutumnForm {
+  /** First card layer (after the Ashlands' 8) and the seed. */
+  cards: number;
+  seed: number;
+  height: [number, number];
+  trunkR: [number, number];
+  /** Share of the height where the trunk divides into limbs; with a leader the trunk runs on through the crown. */
+  split: [number, number];
+  leader: boolean;
+  limbs: [number, number];
+  /** Limb angle above level, low limbs to high ones, how crooked they are, and how strong next to the trunk. */
+  rise: [number, number];
+  crook: number;
+  limbR: number;
+  /** Crown: its half width, its foot as a share of the height, and how many leaf clusters fill it. */
+  crownR: [number, number];
+  foot: number;
+  clusters: number;
+  /** Cards per cluster (near, mid) and their size (near). */
+  perCluster: [number, number];
+  size: [number, number];
+}
+const AUTUMN: Record<number, AutumnForm> = {
+  // A low round dome of scarlet on a slim grey trunk that divides low.
+  [EMBERWOOD]: { cards: 80, seed: 41000, height: [9, 11.5], trunkR: [0.17, 0.24], split: [0.16, 0.24], leader: false, limbs: [4, 6], rise: [0.6, 1.25], crook: 0.14, limbR: 0.55, crownR: [3.4, 4.3], foot: 0.24, clusters: 56, perCluster: [8, 2], size: [1.05, 1.5] },
+  // A short, massive trunk; a few heavy, crooked limbs reaching wide; a broad, broken crown.
+  [GOLDENOAK]: { cards: 84, seed: 43000, height: [12, 15], trunkR: [0.42, 0.58], split: [0.2, 0.28], leader: false, limbs: [5, 7], rise: [0.3, 1.2], crook: 0.3, limbR: 0.5, crownR: [5.4, 6.8], foot: 0.26, clusters: 58, perCluster: [9, 2], size: [1.3, 1.85] },
+  // A straight smooth trunk running to the top; many slim, rising branches; a tall oval crown.
+  [COPPERBEECH]: { cards: 88, seed: 45000, height: [15, 18], trunkR: [0.28, 0.38], split: [0.2, 0.26], leader: true, limbs: [12, 15], rise: [0.45, 1.0], crook: 0.1, limbR: 0.3, crownR: [3.7, 4.6], foot: 0.2, clusters: 58, perCluster: [8, 2], size: [1.25, 1.75] },
+};
+
+/**
+ * Emberleaf's broad-leaved trees. The crown is filled first: leaf clusters spread over the shell of an uneven dome;
+ * the limbs grow out into it, and every cluster hangs on a twig from the nearest limb, so no leaves float free.
+ */
+function buildAutumn(species: number, variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const F = AUTUMN[species];
+  const r = new Rng(F.seed + variant * 4603);
+  const rd = new Rng(F.seed + 1000 + variant * 4603 + lod * 31);
+  const full = lod === 0;
+  const tile = BARK_TILE[species as keyof typeof BARK_TILE];
+  const sprays = layerCards(cards, F.cards);
+  const bark = new Builder();
+  const leaves = new Builder();
+  const H = range(r, ...F.height);
+  const baseR = range(r, ...F.trunkR);
+  const splitY = H * range(r, ...F.split);
+  const leanAz = range(r, 0, 6.3), lean = range(r, 0, 0.06), wob = range(r, 0, 6.3);
+  const axis = (y: number): V3 => [Math.cos(leanAz) * lean * y + Math.sin(y * 0.5 + wob) * 0.012 * y, y, Math.sin(leanAz) * lean * y + Math.cos(y * 0.43 + wob) * 0.012 * y];
+  const topY = F.leader ? H * 0.93 : splitY;
+  const trunk: Node[] = [];
+  const NT = F.leader ? (full ? 12 : 6) : full ? 6 : 3;
+  for (let k = 0; k <= NT; k++) {
+    const y = -0.8 + ((topY + 0.8) * k) / NT;
+    const yy = Math.max(0, y);
+    trunk.push({ p: axis(y), r: Math.max(0.03, baseR * (1 + 0.75 * Math.exp(-yy / (baseR * 1.3))) * (F.leader ? 1 - 0.9 * (yy / H) : 1 - 0.1 * (yy / topY))) });
+  }
+  tube(bark, trunk, { segments: full ? 11 : 6, tile, height: H, branch: () => 0, phase: rnd(r), ao: (k) => 0.6 + 0.25 * Math.max(0, 1 - Math.max(0, trunk[k].p[1]) / (splitY * 1.4)) });
+
+  const rx = range(r, ...F.crownR);
+  const y0 = H * F.foot, ry = (H - y0) / 2;
+  const mid = axis(y0 + ry);
+  const crownC: V3 = [mid[0], y0 + ry, mid[2]];
+  const crownR: [number, number] = [rx, ry];
+  /** How far the uneven dome reaches in a direction (1 = the plain ellipsoid). */
+  const b1 = range(r, 0, 6.3), b2 = range(r, 0, 6.3);
+  const bulge = (az: number, el: number): number => 0.9 + 0.12 * Math.sin(az * 3 + b1 + el * 2) + 0.09 * Math.sin(az * 5 + b2 - el * 3.3);
+
+  // Limbs: from the fork (or up the leader), each out to about three quarters of the crown.
+  const joints: { p: V3; d: number; phase: number }[] = [];
+  const nl = Math.round(range(r, ...F.limbs));
+  let az = range(r, 0, 6.3);
+  for (let l = 0; l < nl; l++) {
+    az += F.leader ? 2.4 + range(r, -0.3, 0.3) : (Math.PI * 2) / Math.max(3, nl - 1) + range(r, -0.3, 0.3);
+    const f = l / (nl - 1);
+    const el = F.rise[0] + (F.rise[1] - F.rise[0]) * f + range(r, -0.1, 0.1);
+    const y = F.leader ? splitY + (H * 0.84 - splitY) * f : splitY * range(r, 0.86, 0.99);
+    const start = axis(y);
+    const d = dirAE(az, el);
+    // To where it would leave the crown (the limb bends upwards on the way).
+    let L = 0.5;
+    while (L < 14) {
+      const q = sub(add(start, mul(d, L)), crownC);
+      if (Math.hypot(q[0] / rx, q[1] / ry, q[2] / rx) > 0.8 && L > 1) break;
+      L += 0.2;
+    }
+    if (L >= 14) L = rx * 0.7;
+    const phase = rnd(r);
+    const r0 = F.leader ? Math.max(0.03, baseR * F.limbR * (1 - 0.6 * f)) : baseR * F.limbR * range(r, 0.85, 1.1);
+    const n = full ? 6 : 4;
+    const limb = crook(branchNodes(start, d, L, r0, 0.022, norm(cross(d, [0, 1, 0])), 0.25, n), r, F.crook);
+    const bw = L / 6;
+    tube(bark, limb, { segments: full ? 7 : 4, tile, height: H, phase, branch: (i) => (i / (n - 1)) * bw, ao: (i) => 0.55 + 0.2 * (i / (n - 1)) });
+    for (let i = 1; i < n; i++) joints.push({ p: limb[i].p, d: (i / (n - 1)) * bw, phase });
+    if (full) for (let i = 1; i < n - 1; i++) joints.push({ p: mul(add(limb[i].p, limb[i + 1].p), 0.5), d: ((i + 0.5) / (n - 1)) * bw, phase });
+  }
+  if (F.leader) for (let y = H * 0.5; y <= topY; y += H * 0.07) joints.push({ p: axis(y), d: 0.05, phase: 0 });
+
+  // Leaf clusters over the dome (a spiral, jittered), thin underneath; each on a twig from the nearest limb.
+  for (let c = 0; c < F.clusters; c++) {
+    const s = 1 - (2 * (c + 0.5)) / F.clusters;
+    const el = Math.asin(s) + range(r, -0.1, 0.1);
+    const a = c * 2.39996 + range(r, -0.3, 0.3);
+    const deep = rnd(r) < 0.22 ? range(r, 0.45, 0.65) : range(r, 0.78, 0.98);
+    const keep = rnd(r);
+    if (el < -0.95 || (el < -0.5 && keep < 0.4)) continue;
+    const reach = deep * bulge(a, el);
+    const u = dirAE(a, el);
+    const at: V3 = [crownC[0] + u[0] * rx * reach, crownC[1] + u[1] * ry * reach * 0.94, crownC[2] + u[2] * rx * reach];
+    let best = joints[0], bd = Infinity;
+    for (const j of joints) {
+      const q = len(sub(j.p, at));
+      // Twigs grow outwards and up: a joint above its cluster counts as further off.
+      const cost = q + Math.max(0, j.p[1] - at[1]) * 0.6;
+      if (cost < bd) { bd = cost; best = j; }
+    }
+    const out = norm(sub(at, best.p));
+    const twig: Node[] = [{ p: best.p, r: 0.03 + 0.008 * len(sub(at, best.p)) }, { p: add(mul(add(best.p, at), 0.5), [range(r, -0.15, 0.15), range(r, 0, 0.25), range(r, -0.15, 0.15)]), r: 0.022 }, { p: at, r: 0.008 }];
+    const bw = best.d + 0.25;
+    tube(bark, twig, { segments: full ? 4 : 3, tile, height: H, phase: best.phase, branch: (i) => best.d + 0.125 * i, ao: () => 0.72 });
+    const nc = F.perCluster[full ? 0 : 1];
+    for (let k = 0; k < nc; k++) {
+      const spread = full ? 0.55 : 0.35;
+      const p = add(at, [range(rd, -spread, spread), range(rd, -spread * 0.7, spread * 0.6), range(rd, -spread, spread)]);
+      const up = norm(add(add(mul(u, 0.7), mul(out, 0.4)), [range(rd, -0.7, 0.7), range(rd, -0.35, 0.6), range(rd, -0.7, 0.7)]));
+      // (Set back along its own direction, so the spray straddles the cluster instead of standing off it.)
+      const size = range(rd, ...F.size) * (full ? 1 : 1.7);
+      card(leaves, { at: add(p, mul(up, -size * 0.3)), up, size, roll: range(rd, 0, Math.PI), card: pickCard(sprays, rd), crownC, crownR, height: H, branchW: bw, phase: best.phase });
+    }
+  }
+  return finish(species, variant, lod, bark, leaves, crownC[1], Math.max(rx, ry));
+}
+
 /** The species drawn, from how many barks the loaded sets hold: 2 the woods only, 4 with the desert (step 81), 9 with
  * the jungle too (step 83; a jungle planet loads the desert set as well, so the species stay in their order), 12 with
  * the savanna (step 85; a savanna planet loads the desert's and jungle's too).
  */
 export function speciesSet(barks: number): number[] {
+  // Step 94: 24 with Emberleaf (an Emberleaf planet loads every set before it).
+  if (barks >= 24) return [...speciesSet(21), EMBERWOOD, GOLDENOAK, COPPERBEECH];
   // Step 92: 21 with the Ashlands (an Ashlands planet loads every set before it).
   if (barks >= 21) return [PINE, BIRCH, PALM, THORN, SNAG, CROWN, FERN, CANE, PADDLE, MANGROVE, PARASOL, BOTTLE, YELLOWBARK, FROSTFIR, CROOKWILLOW, PALETREE, WEEPWILLOW, DROWNED, BOGCYPRESS, CHARRED, CINDERPINE, ASHFIG];
   // Step 90: 18 with the swamp (a swamp planet loads every set before it).
@@ -1700,6 +1840,8 @@ export const IMPOSTOR_VIEWS = IMPOSTOR_AZIMUTHS * IMPOSTOR_ELEVATIONS.length + 1
 export const IMPOSTOR_CELL = 128;
 /** Step 90: pixels per cell when the atlas needs four bands. */
 export const IMPOSTOR_CELL_SMALL = 120;
+/** Step 94: and with an Emberleaf planet's 25 species, 75 columns a band. */
+export const IMPOSTOR_CELL_LEAST = 108;
 
 export interface ImpostorEntry {
   species: number;
@@ -1714,6 +1856,8 @@ export const IMPOSTOR_BAND_COLUMNS = 64;
 /** Step 92: columns per band for an atlas of this many variants: an Ashlands planet's 22 species (264 columns) take 68 a
  * band, so four bands of 120 px cells still fit in 8192 px both ways. */
 export function impostorBandColumns(total: number): number {
+  // Step 94: an Emberleaf planet's 25 species (300 columns) take 75 a band, at 108 px a cell.
+  if (total > 4 * 68) return Math.ceil(total / 4);
   return total > 4 * IMPOSTOR_BAND_COLUMNS ? 68 : IMPOSTOR_BAND_COLUMNS;
 }
 
@@ -1727,7 +1871,7 @@ export function impostorLayout(set: number[] = [PINE, BIRCH]): { entries: Impost
   const columns = Math.min(entries.length, impostorBandColumns(entries.length));
   const bands = Math.ceil(entries.length / columns);
   // Step 90: four bands (a swamp planet's 19 species) would stack past 8192 px at 128 px a cell: 120 px then.
-  const cell = bands > 3 ? IMPOSTOR_CELL_SMALL : IMPOSTOR_CELL;
+  const cell = columns > 68 ? IMPOSTOR_CELL_LEAST : bands > 3 ? IMPOSTOR_CELL_SMALL : IMPOSTOR_CELL;
   return { entries, columns, bands, rows: IMPOSTOR_VIEWS * bands, cell, width: columns * cell, height: IMPOSTOR_VIEWS * bands * cell };
 }
 

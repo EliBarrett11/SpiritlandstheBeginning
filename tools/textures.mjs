@@ -23,9 +23,9 @@ import { blur, compress, flattenTone, makeImage, makeSeamless, mipChain, normalM
 const SIZE = 1024;
 const RAW = 'art/raw/t1';
 const OUT = 'public/textures';
-const SET = ['kit', 'unit', 'desert', 'jungle', 'savanna', 'tundra', 'mire', 'ash'].includes(process.argv[2]) ? process.argv[2] : 'ground';
+const SET = ['kit', 'unit', 'desert', 'jungle', 'savanna', 'tundra', 'mire', 'ash', 'ember'].includes(process.argv[2]) ? process.argv[2] : 'ground';
 const PREFIX = SET === 'ground' ? 'terrain' : SET;
-const SHEET = SET === 'desert' || SET === 'jungle' || SET === 'savanna' || SET === 'tundra' || SET === 'mire' || SET === 'ash' ? 'docs/art' : SET === 'kit' ? 'docs/shots/step-06b' : SET === 'unit' ? 'docs/shots/step-07b2' : process.env.SHEET_DIR || 'docs/shots/step-02b';
+const SHEET = SET === 'desert' || SET === 'jungle' || SET === 'savanna' || SET === 'tundra' || SET === 'mire' || SET === 'ash' || SET === 'ember' ? 'docs/art' : SET === 'kit' ? 'docs/shots/step-06b' : SET === 'unit' ? 'docs/shots/step-07b2' : process.env.SHEET_DIR || 'docs/shots/step-02b';
 const SHEET_T3 = 'docs/shots/step-05b';
 
 /**
@@ -184,7 +184,15 @@ const ASH_MATERIALS = [
   { name: 'lavacrust', raw: 'art/raw/t15/t15_lavacrust', tile: 3.5, relief: 0.06, rough: (h) => 0.6 + 0.3 * h, align: true, grade: { sat: 1.0, gain: 0.8 } },
   { name: 'sulphur', raw: 'art/raw/t15/t15_sulphur', tile: 3, relief: 0.03, rough: (h) => 0.75 + 0.2 * (1 - h), align: true, grade: { sat: 0.75, gain: 0.5 } },
 ];
-const LIST = SET === 'ash' ? ASH_MATERIALS : SET === 'mire' ? MIRE_MATERIALS : SET === 'tundra' ? TUNDRA_MATERIALS : SET === 'savanna' ? SAVANNA_MATERIALS : SET === 'jungle' ? JUNGLE_MATERIALS : SET === 'desert' ? DESERT_MATERIALS : SET === 'kit' ? KIT_MATERIALS : SET === 'unit' ? UNIT_MATERIALS : MATERIALS;
+// Step 94: Emberleaf (T16): the red leaf carpet, gold leaves over dark earth, autumn grass, trodden leaf mud, mossy rock.
+const EMBER_MATERIALS = [
+  { name: 'redleaves', raw: 'art/raw/t16/t16_redleaves', tile: 1.7, relief: 0.03, rough: (h) => 0.72 + 0.2 * (1 - h), align: true, grade: { sat: 0.85, gain: 0.44, warm: 1.1, tint: [1, 0.95, 0.75] } },
+  { name: 'goldleaves', raw: 'art/raw/t16/t16_goldleaves', tile: 1.6, relief: 0.025, rough: (h) => 0.74 + 0.2 * (1 - h), align: true, grade: { sat: 1.1, gain: 0.62, tint: [1, 1, 0.8] } },
+  { name: 'autumngrass', raw: 'art/raw/t16/t16_autumngrass', tile: 4, relief: 0.03, rough: (h) => 0.82 + 0.12 * (1 - h), align: true, heightAware: 0, seam: { sharp: true }, grade: { sat: 0.88, gain: 0.64, tint: [1.2, 0.93, 0.78] } },
+  { name: 'leafmud', raw: 'art/raw/t16/t16_leafmud', tile: 3, relief: 0.035, rough: (h) => 0.7 + 0.22 * (1 - h), align: true, grade: { sat: 0.95, gain: 0.7, warm: 1 } },
+  { name: 'mossrock', raw: 'art/raw/t16/t16_mossrock', tile: 3.5, relief: 0.06, rough: (h) => 0.75 + 0.2 * (1 - h), align: true, grade: { sat: 0.8, gain: 0.75 } },
+];
+const LIST = SET === 'ember' ? EMBER_MATERIALS : SET === 'ash' ? ASH_MATERIALS : SET === 'mire' ? MIRE_MATERIALS : SET === 'tundra' ? TUNDRA_MATERIALS : SET === 'savanna' ? SAVANNA_MATERIALS : SET === 'jungle' ? JUNGLE_MATERIALS : SET === 'desert' ? DESERT_MATERIALS : SET === 'kit' ? KIT_MATERIALS : SET === 'unit' ? UNIT_MATERIALS : MATERIALS;
 
 /** Luminance of an RGB image (0..1 floats) with its slow variation removed (for matching edges). */
 function highPass(img) {
@@ -297,7 +305,13 @@ for (const [li, m] of LIST.entries()) {
     for (let i = 0; i < SIZE * SIZE; i++) {
       const c = [0, 1, 2].map((k) => toLinear(colour.d[i * 3 + k]));
       const l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-      for (let k = 0; k < 3; k++) colour.d[i * 3 + k] = toSrgb((l + (c[k] - l) * m.grade.sat) * m.grade.gain);
+      for (let k = 0; k < 3; k++) colour.d[i * 3 + k] = toSrgb(Math.max(0, (l + (c[k] - l) * m.grade.sat) * m.grade.gain * (m.grade.tint?.[k] ?? 1)));
+      // Step 94: crimson leaves turned towards scarlet (the blue in a red pixel mostly taken out, a little green put in).
+      if (m.grade.warm) {
+        const o = i * 3, red = Math.max(0, colour.d[o] - Math.max(colour.d[o + 1], colour.d[o + 2]));
+        colour.d[o + 2] = Math.max(0, colour.d[o + 2] - red * 0.35 * m.grade.warm);
+        colour.d[o + 1] = Math.min(1, colour.d[o + 1] + red * 0.12 * m.grade.warm);
+      }
     }
   }
   // Working image: r, g, b, height.
@@ -432,8 +446,8 @@ await sharp({ create: { width: 140 + 3 * (cell + 8), height: rows.length * (cell
   .toFile(file);
 console.log(`Saved ${file} (each row: colour tiled 2x2, height, normal)`);
 }
-if (SET === 'desert' || SET === 'jungle' || SET === 'savanna' || SET === 'tundra' || SET === 'mire' || SET === 'ash') {
-  await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/${SET === 'desert' ? 't10-desert' : SET === 'jungle' ? 't11-jungle' : SET === 'savanna' ? 't12-savanna' : SET === 'tundra' ? 't13-tundra' : SET === 'mire' ? 't14-mire' : 't15-ash'}-sheet.png`);
+if (SET === 'desert' || SET === 'jungle' || SET === 'savanna' || SET === 'tundra' || SET === 'mire' || SET === 'ash' || SET === 'ember') {
+  await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/${SET === 'desert' ? 't10-desert' : SET === 'jungle' ? 't11-jungle' : SET === 'savanna' ? 't12-savanna' : SET === 'tundra' ? 't13-tundra' : SET === 'mire' ? 't14-mire' : SET === 'ash' ? 't15-ash' : 't16-ember'}-sheet.png`);
 } else if (SET === 'kit') {
   await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/textures-sheet.png`);
 } else if (SET === 'unit') {

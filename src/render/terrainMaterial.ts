@@ -62,6 +62,13 @@ const ASH_COUNT = 5;
 const ASH_ROTATION = [1.2, 0.45, 2.4, 1.75, 0.95];
 const ASH_NORMAL = [1.0, 0.8, 1.0, 1.0, 0.8];
 const A_LAVACRUST = 3;
+/** Step 94: Emberleaf's layers (red leaves, gold leaves, autumn grass, leaf mud, mossy rock), after the Ashlands'. */
+const EMBER_COUNT = 5;
+const EMBER_ROTATION = [0.8, 2.05, 1.4, 0.25, 2.6];
+const EMBER_NORMAL = [1.0, 1.0, 0.7, 0.9, 1.0];
+/** Step 94: Emberleaf water: amber shallows; its streams and pools stained like weak tea, but clear. */
+const EMBER_SHALLOW = vec3(0.1, 0.085, 0.045);
+const EMBER_TARN = vec3(0.95, 0.66, 0.32);
 /** Step 92: Ashlands water: dark slate sea shallows; the warm pools milky blue-green. */
 const ASH_SHALLOW = vec3(0.022, 0.03, 0.034);
 const ASH_POOL = vec3(0.16, 0.36, 0.34);
@@ -230,10 +237,13 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // Step 92: the Ashlands' after the swamp's.
   const aBase = mireOn ? mBase + MIRE_COUNT : mBase;
   const ashOn = !!kinds?.hasAsh && mats.length >= aBase + ASH_COUNT;
-  const ids = Array.from({ length: Math.min(ashOn ? aBase + ASH_COUNT : mireOn ? mBase + MIRE_COUNT : tundraOn ? tBase + TUNDRA_COUNT : savannaOn ? sBase + SAVANNA_COUNT : jungleOn ? jBase + JUNGLE_COUNT : desertOn ? DESERT_LAYERS : LAYERS, mats.length) }, (_, i) => i);
+  // Step 94: Emberleaf's after the Ashlands'.
+  const eBase = ashOn ? aBase + ASH_COUNT : aBase;
+  const emberOn = !!kinds?.hasEmber && mats.length >= eBase + EMBER_COUNT;
+  const ids = Array.from({ length: Math.min(emberOn ? eBase + EMBER_COUNT : ashOn ? aBase + ASH_COUNT : mireOn ? mBase + MIRE_COUNT : tundraOn ? tBase + TUNDRA_COUNT : savannaOn ? sBase + SAVANNA_COUNT : jungleOn ? jBase + JUNGLE_COUNT : desertOn ? DESERT_LAYERS : LAYERS, mats.length) }, (_, i) => i);
   // (Rotation and normal strength by layer; the jungle's and savanna's own after whatever comes before them.)
-  const rotOf = (i: number): number => (ashOn && i >= aBase ? ASH_ROTATION[i - aBase] : mireOn && i >= mBase ? MIRE_ROTATION[i - mBase] : tundraOn && i >= tBase ? TUNDRA_ROTATION[i - tBase] : savannaOn && i >= sBase ? SAVANNA_ROTATION[i - sBase] : jungleOn && i >= jBase ? JUNGLE_ROTATION[i - jBase] : ROTATION[i]);
-  const nsOf = (i: number): number => (ashOn && i >= aBase ? ASH_NORMAL[i - aBase] : mireOn && i >= mBase ? MIRE_NORMAL[i - mBase] : tundraOn && i >= tBase ? TUNDRA_NORMAL[i - tBase] : savannaOn && i >= sBase ? SAVANNA_NORMAL[i - sBase] : jungleOn && i >= jBase ? JUNGLE_NORMAL[i - jBase] : NORMAL_STRENGTH[i]);
+  const rotOf = (i: number): number => (emberOn && i >= eBase ? EMBER_ROTATION[i - eBase] : ashOn && i >= aBase ? ASH_ROTATION[i - aBase] : mireOn && i >= mBase ? MIRE_ROTATION[i - mBase] : tundraOn && i >= tBase ? TUNDRA_ROTATION[i - tBase] : savannaOn && i >= sBase ? SAVANNA_ROTATION[i - sBase] : jungleOn && i >= jBase ? JUNGLE_ROTATION[i - jBase] : ROTATION[i]);
+  const nsOf = (i: number): number => (emberOn && i >= eBase ? EMBER_NORMAL[i - eBase] : ashOn && i >= aBase ? ASH_NORMAL[i - aBase] : mireOn && i >= mBase ? MIRE_NORMAL[i - mBase] : tundraOn && i >= tBase ? TUNDRA_NORMAL[i - tBase] : savannaOn && i >= sBase ? SAVANNA_NORMAL[i - sBase] : jungleOn && i >= jBase ? JUNGLE_NORMAL[i - jBase] : NORMAL_STRENGTH[i]);
   const strata = (i: number): boolean => i === MAT.cliff || (desertOn && i === LAYER_SANDSTONE) || (jungleOn && i === jBase + J_ROCK);
   const tabA = table(ids.map((i) => [1 / mats[i].tileM, Math.cos(rotOf(i)), Math.sin(rotOf(i)), nsOf(i)]), 'matA');
   const tabB = table(ids.map((i) => [mats[i].tileM * 40, mats[i].tileM * 130, mats[i].avgRoughness, strata(i) ? 1 : 0]), 'matB');
@@ -331,6 +341,13 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
     const aRaw = kinds.sample(up).ash;
     const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(1.4, 6.8, 3.9).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(1.4, 6.8, 3.9))).sub(0.5)).add(noise3(p.mul(1 / 2.6).add(vec3(5.2, 3.1, 8.8))).sub(0.5).mul(0.4));
     ashW = smoothstep(0.3, 0.7, aRaw.add(wob.mul(aRaw.mul(float(1).sub(aRaw)).mul(3)))).toVar('ashW');
+  }
+  // Step 94: Emberleaf (the second cube's blue channel), wobbled the same way.
+  let emberW: N = float(0);
+  if (emberOn && kinds) {
+    const eRaw = kinds.sample(up).ember;
+    const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(3.7, 8.2, 1.6).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(3.7, 8.2, 1.6))).sub(0.5)).add(noise3(p.mul(1 / 2.6).add(vec3(0.9, 6.3, 2.4))).sub(0.5).mul(0.4));
+    emberW = smoothstep(0.3, 0.7, eRaw.add(wob.mul(eRaw.mul(float(1).sub(eRaw)).mul(3)))).toVar('emberW');
   }
   const bedW = hasRiver ? inland.river.mul(inland.area).mul(float(1).sub(smoothstep(0.15, 0.45, h.add(shoreJitter.mul(0.4))))).toVar('riverBedW') : float(0);
   const bankW = hasRiver
@@ -509,6 +526,35 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
       earth.add(shore.mul(0.9)).add(loose).mul(open).mul(aIn),
       flat.mul(crustM).mul(open).mul(aIn).mul(1.2),
       flat.add(earth).add(shore).mul(sulM).mul(aIn),
+    );
+  }
+
+  if (emberOn) {
+    // Step 94: Emberleaf's ground in place of the green land's. The woods' floor is a deep carpet of fallen leaves, red
+    // in some stretches and gold over dark earth in others; the open ground faded autumn grass, with leaves blown into
+    // drifts across it; tracks, slopes and village floors trodden leaf mud; rock, cliffs and scree mossy grey stone.
+    // Beaches keep their sand, with mud and leaves worked into it.
+    const eIn = emberW.mul(float(1).sub(volcAll));
+    const eOut = float(1).sub(emberW);
+    const grass = w[MAT.grass], woods = w[MAT.forest];
+    const shore = w[MAT.sand].add(w[MAT.wetsand]);
+    const redN = noise3(p.mul(1 / 19).add(vec3(2.8, 5.1, 9.4))).mul(0.7).add(noise3(p.mul(1 / 5).add(vec3(7.7, 0.8, 3.3))).mul(0.3)).toVar('emberRedN');
+    const fine = noise3(p.mul(1 / 0.9).add(vec3(5.2, 1.4, 8.8))).sub(0.5).toVar('emberFine');
+    const redM = smoothstep(0.36, 0.62, redN.add(fine.mul(0.16))).toVar('emberRedM');
+    // (Wide, ragged edges: the leaves thin out through the grass blade by blade.)
+    const driftM = smoothstep(0.42, 0.74, noise3(p.mul(1 / 8).add(vec3(4.4, 9.6, 1.2))).mul(0.65).add(noise3(p.mul(1 / 2.2).add(vec3(1.9, 3.8, 6.5))).mul(0.35)).add(fine.mul(0.22)).add(woods.mul(0.3))).mul(0.95).toVar('emberDriftM');
+    const leaves = woods.add(grass.mul(driftM));
+    const stone = w[MAT.rock].add(w[MAT.cliff]).add(w[MAT.scree]);
+    const earth = w[MAT.earth];
+    for (const m of [MAT.grass, MAT.earth, MAT.rock, MAT.forest, MAT.cliff, MAT.scree]) w[m] = w[m].mul(eOut);
+    for (const m of [MAT.sand, MAT.wetsand]) w[m] = w[m].mul(float(1).sub(emberW.mul(0.5)));
+    while (w.length < eBase) w.push(float(0));
+    w.push(
+      leaves.mul(redM).mul(eIn),
+      leaves.mul(float(1).sub(redM)).mul(eIn),
+      grass.mul(float(1).sub(driftM)).mul(eIn),
+      earth.add(shore.mul(0.5)).mul(eIn),
+      stone.mul(eIn),
     );
   }
 
@@ -761,11 +807,15 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   const cRefr = sqrt(float(1).sub(float(1).sub(cv.mul(cv)).div(1.77)));
   // (River water is clear and runs over a shallow-looking pebble bed: half the absorbing path.)
   const path = wd.mul(float(1).add(float(1).div(cRefr))).mul(float(1).sub(inland.river.mul(0.5)));
-  const trans = vec3(
+  let trans: N = vec3(
     exp2(path.mul(-ABSORB[0] / Math.LN2)),
     exp2(path.mul(-ABSORB[1] / Math.LN2)),
     exp2(path.mul(-ABSORB[2] / Math.LN2)),
   );
+  // Step 94: Emberleaf's streams and pools are stained by leaves: they swallow blue first and red last, so depth turns
+  // them amber instead of teal.
+  const emberFresh = emberOn ? emberW.mul(inland.area) : float(0);
+  if (emberOn) trans = mix(trans, trans.zyx, emberFresh);
   const toneT = smoothstep(WATER_TONE_DEPTH[0], WATER_TONE_DEPTH[1], wd);
   // (Step 79: desert seas are turquoise in the shallows.)
   // (Step 82: jungle shallows and swamps are tea-brown.)
@@ -778,8 +828,11 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // (Step 90: the fen's water black peat.)
   const seaShallow4 = mireOn ? mix(seaShallow3, MIRE_SHALLOW, fen) : seaShallow3;
   // (Step 92: the Ashlands' sea dark slate.)
-  const seaShallow = ashOn ? mix(seaShallow4, ASH_SHALLOW, ashW) : seaShallow4;
-  const tone = mix(mix(seaShallow, vec3(...WATER_DEEP), toneT), mix(vec3(...LAKE_SHALLOW), vec3(...LAKE_DEEP), toneT), lake);
+  const seaShallow5 = ashOn ? mix(seaShallow4, ASH_SHALLOW, ashW) : seaShallow4;
+  // (Step 94: Emberleaf's shallows a little amber.)
+  const seaShallow = emberOn ? mix(seaShallow5, EMBER_SHALLOW, emberW.mul(0.6)) : seaShallow5;
+  const tone0 = mix(mix(seaShallow, vec3(...WATER_DEEP), toneT), mix(vec3(...LAKE_SHALLOW), vec3(...LAKE_DEEP), toneT), lake);
+  const tone = emberOn ? mix(tone0, mix(vec3(0.13, 0.066, 0.016), vec3(0.05, 0.022, 0.005), toneT), emberFresh) : tone0;
   col = col.mul(trans).add(tone.mul(vec3(1).sub(trans)));
   // Fresh-water lakes: peaty, a little greener and darker than the sea over the same bed.
   col = col.mul(mix(vec3(1), vec3(0.74, 0.88, 0.7), lake.mul(float(1).sub(smoothstep(-0.3, 0.0, h)))));
@@ -791,7 +844,9 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   const tarnTint2 = desertOn ? mix(tarnTint, OASIS_TINT, desert) : tarnTint;
   const tarnTint3 = jungleOn ? mix(tarnTint2, JUNGLE_TARN, jungle) : tarnTint2;
   const tarnTint4 = savannaOn ? mix(tarnTint3, SAVANNA_TARN, savanna) : tarnTint3;
-  col = col.mul(mix(vec3(1), mireOn ? mix(tarnTint4, MIRE_TARN, fen) : tarnTint4, tarn));
+  const tarnTint5 = mireOn ? mix(tarnTint4, MIRE_TARN, fen) : tarnTint4;
+  // (Step 94: Emberleaf's streams and pools clear amber.)
+  col = col.mul(mix(vec3(1), emberOn ? mix(tarnTint5, EMBER_TARN, emberW) : tarnTint5, tarn));
   // (Step 92: the Ashlands' warm pools are milky blue-green: the bed fades into a pale mineral cloud.)
   if (ashOn) col = mix(col, ASH_POOL, tarn.mul(ashW).mul(smoothstep(-0.05, -0.6, h).mul(0.75).add(0.15)));
   // Wet ground under water has no shine of its own (the water surface does the reflecting).

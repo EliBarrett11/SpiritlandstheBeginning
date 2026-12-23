@@ -1,4 +1,4 @@
-import { ASHLANDS, FROSTMOOR, GOLDGRASS, GREENWILD, landmarkCount, MIREFEN, SUNSCAR } from './planetSettings';
+import { ASHLANDS, EMBERLEAF, FROSTMOOR, GOLDGRASS, GREENWILD, landmarkCount, MIREFEN, SUNSCAR } from './planetSettings';
 import { ASH_RULES, ashMarkClear } from './ash';
 import { MIRE_RULES, mireMarkClear } from './mire';
 import { tundraMarkClear, TUNDRA_RULES } from './tundra';
@@ -54,7 +54,11 @@ export const BOGCYPRESS = 18;
 export const CHARRED = 19;
 export const CINDERPINE = 20;
 export const ASHFIG = 21;
-export const SPECIES_NAMES = ['pine', 'birch', 'palm', 'ironthorn', 'snag', 'crowntree', 'tree fern', 'reed-cane', 'paddle-leaf', 'mangrove', 'parasol tree', 'bottle tree', 'yellowbark', 'frostfir', 'crookwillow', 'paletree', 'weepwillow', 'drowned tree', 'bogcypress', 'charred snag', 'cinderpine', 'ashfig'] as const;
+/** Step 94: Emberleaf's trees: the scarlet Emberwood, the heavy Goldenoak, the tall Copperbeech. Ordinary wood (4 logs). */
+export const EMBERWOOD = 22;
+export const GOLDENOAK = 23;
+export const COPPERBEECH = 24;
+export const SPECIES_NAMES = ['pine', 'birch', 'palm', 'ironthorn', 'snag', 'crowntree', 'tree fern', 'reed-cane', 'paddle-leaf', 'mangrove', 'parasol tree', 'bottle tree', 'yellowbark', 'frostfir', 'crookwillow', 'paletree', 'weepwillow', 'drowned tree', 'bogcypress', 'charred snag', 'cinderpine', 'ashfig', 'emberwood', 'goldenoak', 'copperbeech'] as const;
 export const SPECIES_COUNT = SPECIES_NAMES.length;
 /** Step 81: trees per cell in the desert, out of 256 of the woods' (about a fifth: the desert is short of wood). */
 export const DESERT_TREES = 52;
@@ -194,6 +198,12 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
     const kd = kinds[f];
     if (!kd || kd.length === 0) return false;
     return kd[pointIndex(i, j)] === ASHLANDS || kd[pointIndex(i + 1, j)] === ASHLANDS || kd[pointIndex(i, j + 1)] === ASHLANDS || kd[pointIndex(i + 1, j + 1)] === ASHLANDS;
+  };
+  // Step 94: Emberleaf cells (any corner): as many trees as the woods, in groves of red, gold and copper.
+  const emberCell = (f: number, i: number, j: number): boolean => {
+    const kd = kinds[f];
+    if (!kd || kd.length === 0) return false;
+    return kd[pointIndex(i, j)] === EMBERLEAF || kd[pointIndex(i + 1, j)] === EMBERLEAF || kd[pointIndex(i, j + 1)] === EMBERLEAF || kd[pointIndex(i + 1, j + 1)] === EMBERLEAF;
   };
   const vents = new Set((terrain.ash?.vents ?? []).map((v) => v.face * 1_000_000 + pointIndex(v.i, v.j)));
 
@@ -342,6 +352,13 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
           // Step 92: mostly burnt snags; living Cinderpines and Ashfigs here and there, more of them by water.
           const roll = hash3(i, j, f, seed + 9203) & 1023;
           species = lake ? (roll < 380 ? CHARRED : roll < 700 ? ASHFIG : CINDERPINE) : roll < 600 ? CHARRED : roll < 850 ? CINDERPINE : ASHFIG;
+        } else if (!desert && !jungle && !savanna && !tundra && !mire && emberCell(f, i, j)) {
+          // Step 94: groves: each stretch of wood (about 30 m) is mostly one tree, the others mixed through it.
+          // Emberwoods also line the water; Copperbeeches take the higher ground.
+          const roll = hash3(i, f, j, seed + 9403) & 1023;
+          const grove = noiseAt(s, 34, 7.3, 1.1, 5.9) + (hCm > 1600 ? Math.floor(FX / 8) : 0);
+          const main = lake || grove < -Math.floor(FX / 14) ? EMBERWOOD : grove < Math.floor(FX / 7) ? GOLDENOAK : COPPERBEECH;
+          species = roll < 700 ? main : roll < 820 ? EMBERWOOD : roll < 930 ? GOLDENOAK : COPPERBEECH;
         }
 
         const t = face.length;

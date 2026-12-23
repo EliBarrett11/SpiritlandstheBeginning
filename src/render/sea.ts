@@ -201,6 +201,8 @@ export class Sea {
     if (kinds?.hasMire) deep = mix(deep, vec3(0.012, 0.011, 0.005), fen);
     // Step 92: the Ashlands' sea is a dark slate grey.
     if (kinds?.hasAsh) deep = mix(deep, vec3(0.016, 0.022, 0.026), kinds.sample(up).ash.mul(float(1).sub(lake)));
+    // Step 94: Emberleaf's sea keeps the woods' green-blue, a touch warmer and darker off its leafy shores.
+    if (kinds?.hasEmber) deep = mix(deep, vec3(0.022, 0.036, 0.03), kinds.sample(up).ember.mul(float(1).sub(lake)).mul(0.7));
     // Step 90: duckweed: drifting green rafts on the fen's still water, thick along its edges and in the shallows, thinning
     // to scattered specks, with open black leads between. Two scales of speckle so a raft is made of tiny leaves.
     let weed: ReturnType<typeof float> = float(0);

@@ -1,0 +1,276 @@
+{
+ "size": 1024,
+ "layers": 5,
+ "materials": [
+  {
+   "name": "redleaves",
+   "layer": 0,
+   "tileM": 1.7,
+   "avgLinear": [
+    0.19102,
+    0.0392,
+    0.00371
+   ],
+   "avgRoughness": 0.796
+  },
+  {
+   "name": "goldleaves",
+   "layer": 1,
+   "tileM": 1.6,
+   "avgLinear": [
+    0.20447,
+    0.07231,
+    0.01559
+   ],
+   "avgRoughness": 0.844
+  },
+  {
+   "name": "autumngrass",
+   "layer": 2,
+   "tileM": 4,
+   "avgLinear": [
+    0.18134,
+    0.11012,
+    0.03059
+   ],
+   "avgRoughness": 0.889
+  },
+  {
+   "name": "leafmud",
+   "layer": 3,
+   "tileM": 3,
+   "avgLinear": [
+    0.10375,
+    0.06606,
+    0.03469
+   ],
+   "avgRoughness": 0.828
+  },
+  {
+   "name": "mossrock",
+   "layer": 4,
+   "tileM": 3.5,
+   "avgLinear": [
+    0.13174,
+    0.10756,
+    0.0642
+   ],
+   "avgRoughness": 0.832
+  }
+ ],
+ "files": {
+  "colour": {
+   "file": "ember-colour.bc1",
+   "format": "bc1",
+   "bytes": 3495320,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 524288
+    },
+    {
+     "size": 512,
+     "offset": 2621440,
+     "bytesPerLayer": 131072
+    },
+    {
+     "size": 256,
+     "offset": 3276800,
+     "bytesPerLayer": 32768
+    },
+    {
+     "size": 128,
+     "offset": 3440640,
+     "bytesPerLayer": 8192
+    },
+    {
+     "size": 64,
+     "offset": 3481600,
+     "bytesPerLayer": 2048
+    },
+    {
+     "size": 32,
+     "offset": 3491840,
+     "bytesPerLayer": 512
+    },
+    {
+     "size": 16,
+     "offset": 3494400,
+     "bytesPerLayer": 128
+    },
+    {
+     "size": 8,
+     "offset": 3495040,
+     "bytesPerLayer": 32
+    },
+    {
+     "size": 4,
+     "offset": 3495200,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 2,
+     "offset": 3495240,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 1,
+     "offset": 3495280,
+     "bytesPerLayer": 8
+    }
+   ]
+  },
+  "normal": {
+   "file": "ember-normal.bc5",
+   "format": "bc5",
+   "bytes": 6990640,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 5242880,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 6553600,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 6881280,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 6963200,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 6983680,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 6988800,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 6990080,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 6990400,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 6990480,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 6990560,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "surface": {
+   "file": "ember-surface.bc5",
+   "format": "bc5",
+   "bytes": 6990640,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 5242880,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 6553600,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 6881280,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 6963200,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 6983680,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 6988800,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 6990080,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 6990400,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 6990480,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 6990560,
+     "bytesPerLayer": 16
+    }
+   ]
+  }
+ },
+ "heightShifts": {
+  "redleaves": {
+   "dx": 0,
+   "dy": 1,
+   "ncc": 0.502
+  },
+  "goldleaves": {
+   "dx": 0,
+   "dy": 1,
+   "ncc": 0.532
+  },
+  "autumngrass": {
+   "dx": 0,
+   "dy": 1,
+   "ncc": 0.672
+  },
+  "leafmud": {
+   "dx": 0,
+   "dy": 1,
+   "ncc": 0.602
+  },
+  "mossrock": {
+   "dx": 0,
+   "dy": 1,
+   "ncc": 0.552
+  }
+ }
+}

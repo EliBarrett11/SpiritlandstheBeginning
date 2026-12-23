@@ -31,7 +31,7 @@ interface SkinnedBody {
   look: Skinned;
 }
 /** Animals that walk on the ground (they pitch with the slope). */
-const WALKERS = new Set(['deer', 'rabbit', 'antelope', 'hare', 'lizard', 'monkey', 'frog', 'zebra', 'ostrich', 'caribou', 'snowhare', 'marshfrog', 'blacklizard']);
+const WALKERS = new Set(['deer', 'rabbit', 'antelope', 'hare', 'lizard', 'monkey', 'frog', 'zebra', 'ostrich', 'caribou', 'snowhare', 'marshfrog', 'blacklizard', 'squirrel']);
 
 interface Part {
   readonly mesh: THREE.InstancedMesh;
@@ -100,7 +100,8 @@ function wingShape(outline: readonly (readonly [number, number])[], side: 1 | -1
   const pos: number[] = [], col: number[] = [];
   const root = [0, 0];
   for (let i = 0; i + 1 < outline.length; i++) {
-    for (const q of [root, outline[i], outline[i + 1]]) {
+    // (Step 94: the left wing is mirrored, so its corners go round the other way: both wings face up, lit alike.)
+    for (const q of side > 0 ? [root, outline[i], outline[i + 1]] : [root, outline[i + 1], outline[i]]) {
       pos.push(q[0] * side, 0, q[1]);
       const c = colour(q[0], q[1]);
       col.push(c.r, c.g, c.b);
@@ -1119,6 +1120,168 @@ const poseHeron: Pose = (a, frame, out, time) => {
   if (flying) out[3].multiply(T.makeTranslation(0, 0.58, -0.02)).multiply(Rm.makeRotationAxis(X, -1.45)).multiply(T.makeTranslation(0, -0.58, 0.02));
 };
 
+// ---------------------------------------------------------------------------------------------- step 94: Emberleaf
+
+/**
+ * The red squirrel (about 22 cm, its tail as long again), facing +z, feet at y = 0: a slim, arched, russet body with a
+ * cream belly, big haunches, tufted ears, and a great brush of a tail that rises behind it and curls back at the top.
+ */
+function squirrelGeometry(): Record<string, THREE.BufferGeometry> {
+  const red = lin(0x9a4a20), backC = lin(0x7a3717), cream = lin(0xcdbb9c), tail = lin(0x9a4c22), tailTip = lin(0xc98a55), dark = lin(0x120d0a), paw = lin(0x6b3216), tuft = lin(0x4a2210);
+  const body = sdfGeometry(
+    [
+      { kind: 'ell', bone: 0, c: [0, 0.075, -0.03], r: [0.042, 0.055, 0.062] },
+      { kind: 'ell', bone: 0, c: [0, 0.1, 0.03], r: [0.033, 0.045, 0.05] },
+      // Haunches and long hind feet; forepaws reaching down.
+      { kind: 'ell', bone: 0, c: [0.036, 0.045, -0.035], r: [0.02, 0.038, 0.042] },
+      { kind: 'ell', bone: 0, c: [-0.036, 0.045, -0.035], r: [0.02, 0.038, 0.042] },
+      { kind: 'cone', bone: 0, a: [0.036, 0.009, -0.06], b: [0.038, 0.007, 0.015], ra: 0.01, rb: 0.007, k: 0.012 },
+      { kind: 'cone', bone: 0, a: [-0.036, 0.009, -0.06], b: [-0.038, 0.007, 0.015], ra: 0.01, rb: 0.007, k: 0.012 },
+      { kind: 'cone', bone: 0, a: [0.022, 0.085, 0.05], b: [0.022, 0.007, 0.075], ra: 0.011, rb: 0.006, k: 0.012 },
+      { kind: 'cone', bone: 0, a: [-0.022, 0.085, 0.05], b: [-0.022, 0.007, 0.075], ra: 0.011, rb: 0.006, k: 0.012 },
+      // The tail: out from the rump, up behind the back, curling away at the top.
+      { kind: 'cone', bone: 0, a: [0, 0.055, -0.08], b: [0, 0.075, -0.125], ra: 0.014, rb: 0.026, k: 0.016 },
+      { kind: 'cone', bone: 0, a: [0, 0.075, -0.125], b: [0, 0.16, -0.115], ra: 0.028, rb: 0.036, k: 0.02 },
+      { kind: 'cone', bone: 0, a: [0, 0.16, -0.115], b: [0, 0.225, -0.115], ra: 0.036, rb: 0.034, k: 0.02 },
+      { kind: 'cone', bone: 0, a: [0, 0.225, -0.115], b: [0, 0.25, -0.165], ra: 0.032, rb: 0.016, k: 0.02 },
+    ],
+    {
+      cell: 0.0035,
+      k: 0.018,
+      bones: 0,
+      paint: (x, y, z) => {
+        if (z < -0.088) {
+          // The brush: streaked along its hairs, paler at its edges and tip.
+          const edge = Math.min(1, Math.abs(x) / 0.034);
+          const n = Math.sin(x * 420 + y * 60) * Math.sin(y * 330 + z * 150);
+          return tail.clone().lerp(tailTip, Math.min(1, edge * edge * 0.7 + Math.max(0, y - 0.22) * 8)).multiplyScalar(1 + 0.28 * n);
+        }
+        if (y < 0.02) return paw;
+        // (Cream chest and belly: the front and underside of the trunk.)
+        if (Math.abs(x) < 0.022 && (z > 0.05 && y < 0.115 || y < 0.045)) return cream;
+        return fur(x * 6, y * 6, z * 6, y > 0.11 ? backC : red);
+      },
+    },
+  );
+  const head = sdfGeometry(
+    [
+      { kind: 'ell', bone: 0, c: [0, 0.012, 0.02], r: [0.026, 0.026, 0.032] },
+      { kind: 'ell', bone: 0, c: [0, 0.003, 0.048], r: [0.014, 0.014, 0.018] },
+      // Upright ears, each ending in a long tuft.
+      { kind: 'ell', bone: 0, c: [0.017, 0.042, 0.006], r: [0.009, 0.017, 0.005], rot: [-0.1, 0, -0.25], k: 0.006 },
+      { kind: 'ell', bone: 0, c: [-0.017, 0.042, 0.006], r: [0.009, 0.017, 0.005], rot: [-0.1, 0, 0.25], k: 0.006 },
+      { kind: 'cone', bone: 0, a: [0.02, 0.054, 0.004], b: [0.026, 0.082, -0.002], ra: 0.005, rb: 0.0015, k: 0.004 },
+      { kind: 'cone', bone: 0, a: [-0.02, 0.054, 0.004], b: [-0.026, 0.082, -0.002], ra: 0.005, rb: 0.0015, k: 0.004 },
+    ],
+    {
+      cell: 0.0022,
+      k: 0.014,
+      bones: 0,
+      paint: (x, y, z) => {
+        if (Math.hypot(Math.abs(x) - 0.021, y - 0.019, z - 0.034) < 0.0068) return dark;
+        if (z > 0.063 && y > -0.001) return dark;
+        if (y > 0.056) return tuft;
+        if (y < 0.0) return cream;
+        return furR(x, y, z, red);
+      },
+    },
+  );
+  return { body, head };
+}
+/** Drawn a little over life size, so they can be picked out among the leaves. */
+const SQUIRREL_SCALE = 1.2;
+
+/** A squirrel bounds in low arcs with its tail streaming; it sits up to nibble, and freezes upright when alarmed. */
+const poseSquirrel: Pose = (a, frame, out, time) => {
+  const moving = Math.min(1, a.speed / 0.8);
+  const ph = a.gait % 1;
+  const lift = moving * Math.sin(Math.PI * ph) * (a.speed > 2 ? 0.13 : 0.05);
+  const sit = a.state === ALERT ? 0.6 : a.state === GRAZE && Math.sin(time * 0.35 + a.id * 2.1) > 0.1 ? 0.45 : 0;
+  const pitch = moving * 0.35 * Math.cos(Math.PI * ph) - sit;
+  out[0].copy(frame).multiply(T.makeTranslation(0, lift, -0.05)).multiply(Rm.makeRotationAxis(X, pitch)).multiply(T.makeTranslation(0, 0, 0.05));
+  const nibble = a.state === GRAZE ? 0.2 + 0.1 * Math.sin(time * 13 + a.id) : 0;
+  joint(out[1], out[0], 0, 0.128, 0.062, sit * 0.75 + nibble - moving * 0.2);
+};
+
+/**
+ * The grey goose (about 0.75 m tall, wings 1.6 m across), feet at y = 0: a heavy grey-brown body barred with pale
+ * feather edges, a white rump and belly behind, a thick neck and wedge head with an orange-pink bill, pink legs.
+ */
+function gooseGeometry(): Record<string, THREE.BufferGeometry> {
+  const brown = lin(0x6e6255), bar = lin(0x81766a), breast = lin(0x968b7d), white = lin(0xe9e6de), darkB = lin(0x3a332c), bill = lin(0xc97a4a), leg = lin(0xb8776a), neckC = lin(0x655a4d), eye = lin(0x0e0c0a);
+  const body = sdfGeometry(
+    [
+      { kind: 'ell', bone: 0, c: [0, 0.34, -0.02], r: [0.115, 0.115, 0.23] },
+      { kind: 'ell', bone: 0, c: [0, 0.35, 0.12], r: [0.095, 0.1, 0.11] },
+      // Folded wings, their tips over the tail.
+      { kind: 'ell', bone: 0, c: [0.085, 0.375, -0.07], r: [0.04, 0.085, 0.22], rot: [0.08, 0, 0], k: 0.03 },
+      { kind: 'ell', bone: 0, c: [-0.085, 0.375, -0.07], r: [0.04, 0.085, 0.22], rot: [0.08, 0, 0], k: 0.03 },
+      { kind: 'ell', bone: 0, c: [0, 0.355, -0.29], r: [0.06, 0.02, 0.09], k: 0.04 },
+    ],
+    {
+      cell: 0.01,
+      k: 0.05,
+      bones: 0,
+      paint: (x, y, z) => {
+        if (z < -0.31) return y > 0.36 ? darkB : white;
+        if (y < 0.3 && z < 0.0) return white;
+        if (y < 0.33 && z > 0.02) return furR(x, y, z, breast);
+        if (Math.abs(x) < 0.05 && z < -0.2 && y < 0.42) return white;
+        // Rows of pale-edged feathers over the back and the folded wings.
+        const row = Math.sin(z * 95 + Math.sin(x * 60) * 0.8);
+        return furR(x, y, z, row > 0.72 ? bar : brown);
+      },
+    },
+  );
+  // Neck and head, from the breast (its own part: up on the ground, stretched forward in flight). Along +y, face +z.
+  const neck = sdfGeometry(
+    [
+      { kind: 'cone', bone: 0, a: [0, -0.04, -0.01], b: [0, 0.12, 0.0], ra: 0.062, rb: 0.036, k: 0.03 },
+      { kind: 'cone', bone: 0, a: [0, 0.12, 0.0], b: [0, 0.28, 0.0], ra: 0.036, rb: 0.031, k: 0.02 },
+      { kind: 'ell', bone: 0, c: [0, 0.31, 0.025], r: [0.032, 0.036, 0.05] },
+      { kind: 'cone', bone: 0, a: [0, 0.303, 0.055], b: [0, 0.29, 0.125], ra: 0.024, rb: 0.011, k: 0.01 },
+    ],
+    {
+      cell: 0.006,
+      k: 0.025,
+      bones: 0,
+      paint: (x, y, z) => {
+        if (z > 0.068) return bill;
+        if (Math.hypot(Math.abs(x) - 0.029, y - 0.318, z - 0.04) < 0.008) return eye;
+        const groove = Math.sin(Math.atan2(x, z) * 9 + y * 14) > 0.75 && y > 0.05 && y < 0.27;
+        return furR(x, y, z, groove ? darkB : y < 0.06 ? breast : neckC);
+      },
+    },
+  );
+  const legs = paint(merge([
+    limb([0.045, 0.27, -0.02], [0.05, 0.02, 0.0], 0.013, 0.009, 6), limb([-0.045, 0.27, -0.02], [-0.05, 0.02, 0.0], 0.013, 0.009, 6),
+    blob(0.028, 0.007, 0.045, [0.05, 0.008, 0.035], 7), blob(0.028, 0.007, 0.045, [-0.05, 0.008, 0.035], 7),
+  ]), () => leg);
+  // Long wings, broad at the arm and drawn out to a point: pale fore edge, dark flight feathers.
+  const out: [number, number][] = [[0, 0.11], [0.18, 0.15], [0.36, 0.14], [0.54, 0.08], [0.7, 0.0], [0.8, -0.08], [0.72, -0.1], [0.62, -0.13], [0.5, -0.17], [0.34, -0.19], [0.16, -0.18], [0, -0.14]];
+  const col = (x: number, z: number): THREE.Color => (z < -0.09 || x > 0.6 ? lin(0x2f2a26) : z > 0.07 ? lin(0xa9a49b) : lin(0x766b5e));
+  return { body, neck, legs, wingL: wingShape(out, -1, col), wingR: wingShape(out, 1, col) };
+}
+
+/** Geese graze with the neck reaching down, stand tall to watch, and fly with steady deep beats, the neck stretched out. */
+const poseGoose: Pose = (a, frame, out, time) => {
+  const flying = a.alt > 0.15 || a.state === FLY || a.state === PASS || (a.state === LAND && a.alt > 0.05);
+  const graze = a.state === GRAZE && !flying && Math.sin(time * 0.5 + a.id * 1.7) > -0.3;
+  const flap = flying ? 0.55 * Math.sin(time * 9 + a.id * 1.3) + 0.12 : 0;
+  // (The body rides up a little on each downbeat.)
+  out[0].copy(frame).multiply(T.makeTranslation(0, flying ? -0.35 - 0.03 * Math.sin(time * 9 + a.id * 1.3 + 1.2) : 0, 0));
+  joint(out[1], out[0], 0, 0.4, 0.17, flying ? 1.42 : graze ? 2.05 + 0.12 * a.head : a.state === ALERT ? 0.05 : 0.22);
+  // (In flight the face looks ahead: the head's own bend is small, so the whole neck lies level.)
+  joint(out[2], out[0], -0.07, 0.41, 0.03, 0, -flap);
+  joint(out[3], out[0], 0.07, 0.41, 0.03, 0, flap);
+  if (!flying) {
+    out[2].multiply(Rm.makeScale(0, 0, 0));
+    out[3].multiply(Rm.makeScale(0, 0, 0));
+  }
+  out[4].copy(out[0]);
+  if (flying) out[4].multiply(T.makeTranslation(0, 0.28, -0.05)).multiply(Rm.makeRotationAxis(X, -1.5)).multiply(T.makeTranslation(0, -0.28, 0.05));
+};
+
 /** A dragonfly (body 7 cm): big blue-green eyes, a slim metallic blue abdomen; the wings are their own parts. */
 function dragonflyGeometry(): Record<string, THREE.BufferGeometry> {
   const blue = lin(0x1d4f8f), thorax = lin(0x2f5a3a), eye = lin(0x2f8f86), dark = lin(0x0c1418);
@@ -1303,6 +1466,17 @@ export class WildlifeView {
     add('ashmoth.wingR', b.wingR, mothWings, WILDLIFE_RULES.ashmoth.max, false);
     add('ashmoth.body', b.body, solid, WILDLIFE_RULES.ashmoth.max, false);
 
+    // Step 94: Emberleaf's (its deer are the Greenwood's).
+    const qg = squirrelGeometry();
+    add('squirrel.body', qg.body, solid, WILDLIFE_RULES.squirrel.max, false);
+    add('squirrel.head', qg.head, solid, WILDLIFE_RULES.squirrel.max, false);
+    const gg = gooseGeometry();
+    add('goose.body', gg.body, solid, WILDLIFE_RULES.goose.max, true);
+    add('goose.neck', gg.neck, solid, WILDLIFE_RULES.goose.max, true);
+    add('goose.wingL', gg.wingL, glossy, WILDLIFE_RULES.goose.max, true);
+    add('goose.wingR', gg.wingR, glossy, WILDLIFE_RULES.goose.max, true);
+    add('goose.legs', gg.legs, solid, WILDLIFE_RULES.goose.max, false);
+
     this.poses = {
       rabbit: { parts: ['rabbit.body', 'rabbit.head'], pose: poseRabbit },
       crow: { parts: ['crow.body', 'crow.wingL', 'crow.wingR', 'crow.legs'], pose: poseCrow },
@@ -1326,6 +1500,8 @@ export class WildlifeView {
       midge: { parts: ['midge'], pose: poseMidge },
       ashmoth: { parts: ['ashmoth.wingL', 'ashmoth.wingR', 'ashmoth.body'], pose: poseButterfly },
       blacklizard: { parts: ['blacklizard'], pose: poseLizard },
+      squirrel: { parts: ['squirrel.body', 'squirrel.head'], pose: poseSquirrel },
+      goose: { parts: ['goose.body', 'goose.neck', 'goose.wingL', 'goose.wingR', 'goose.legs'], pose: poseGoose },
     };
 
     const env: WildEnv = {
@@ -1449,9 +1625,9 @@ export class WildlifeView {
         r2 = right.clone().multiplyScalar(cr).addScaledVector(u2, sr);
         u3 = u2.clone().multiplyScalar(cr).addScaledVector(right, -sr);
       }
-      const lift = isBird(a.sp) && a.alt < 0.05 && a.sp !== 'heron' ? 0.12 : 0;
+      const lift = isBird(a.sp) && a.alt < 0.05 && a.sp !== 'heron' && a.sp !== 'goose' ? 0.12 : 0;
       pos.copy(up).multiplyScalar(R + g + a.alt + lift);
-      const s = a.scale * (0.3 + 0.7 * a.grow) * (a.sp === 'morpho' ? MORPHO_SCALE : a.sp === 'starling' ? STARLING_SCALE : a.sp === 'raven' ? RAVEN_SCALE : a.sp === 'ptarmigan' ? PTARMIGAN_SCALE : a.sp === 'ashmoth' ? ASHMOTH_SCALE : 1);
+      const s = a.scale * (0.3 + 0.7 * a.grow) * (a.sp === 'morpho' ? MORPHO_SCALE : a.sp === 'starling' ? STARLING_SCALE : a.sp === 'raven' ? RAVEN_SCALE : a.sp === 'ptarmigan' ? PTARMIGAN_SCALE : a.sp === 'ashmoth' ? ASHMOTH_SCALE : a.sp === 'squirrel' ? SQUIRREL_SCALE : 1);
       this.m.makeBasis(r2, u3, f2).scale(this.tmpV.set(s, s, s)).setPosition(pos);
       if (isDeerLike(a.sp)) {
         const d = this.deer(a);

@@ -48,6 +48,10 @@ const SHEETS = [
   // hardy volcanic plants (silver cushion, young fern, ash rosette, flowering ash shrub).
   { file: 't15_ashgrass', raw: 'art/raw/t15', names: ['wire-grass', 'scorched-grass', 'blue-seedgrass', 'rust-tuft'], lenient: [], grow: 0, unpink: true },
   { file: 't15_ashplants', raw: 'art/raw/t15', names: ['ash-cushion', 'ash-fern', 'ash-rosette', 'ash-shrub'], lenient: [], grow: 0 },
+  // Step 94 (art/raw/t16, Emberleaf): straw grass, seed grass, russet bracken and golden fern; a red huckleberry bush, a
+  // berry shrub, brown mushrooms and red spotted ones.
+  { file: 't16_ferngrass', raw: 'art/raw/t16', names: ['straw-grass', 'tan-seedgrass', 'russet-bracken', 'golden-fern'], lenient: [], grow: 0, unpink: 'cast' },
+  { file: 't16_autumnplants', raw: 'art/raw/t16', names: ['red-huckleberry', 'berry-shrub', 'brown-caps', 'red-caps'], lenient: [], grow: 0 },
 ];
 
 const smooth = (a, b, x) => {

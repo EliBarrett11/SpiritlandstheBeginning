@@ -1,8 +1,8 @@
 import { warmPipelines } from './render/warmup';
 import './ui/style.css';
 import { World, TICK_MS, DEFAULT_SEED, generateTerrain, type Terrain } from './sim';
-import { ASHLANDS, CLASSIC, GREENWOOD, isClassic, MIREFEN, parsePlanetCode, sameSettings, settingsCode, type PlanetSettings } from './sim/planetSettings';
-import { ASHFIG, BOGCYPRESS, CHARRED, CINDERPINE, DROWNED, WEEPWILLOW } from './sim/trees';
+import { ASHLANDS, EMBERLEAF, CLASSIC, GREENWOOD, isClassic, MIREFEN, parsePlanetCode, sameSettings, settingsCode, type PlanetSettings } from './sim/planetSettings';
+import { ASHFIG, BOGCYPRESS, CHARRED, CINDERPINE, COPPERBEECH, DROWNED, EMBERWOOD, GOLDENOAK, WEEPWILLOW } from './sim/trees';
 import { createRenderer, probeChip } from './render/gpu';
 import { PRESETS, PRESET_NAMES, SlowCheck, pixelRatioFor, presetOf, startPreset, stepDown, type Graphics, type Preset } from './ui/graphics';
 import * as THREE from 'three/webgpu';
@@ -65,10 +65,10 @@ import { MID_END } from './render/trees';
 import { Portrait } from './render/portrait';
 import { HerCam } from './render/herCam';
 import { DummyView } from './render/dummies';
-import { T_FALLEN } from './sim/wood';
+import { T_FALLEN, T_FULL } from './sim/wood';
 import { DOCK, BALLOON_HUT, DESTROYED } from './sim/buildings';
 import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
-import { Groundcover, loadPlantTextures, setBareAt, setDesertAt, setJungleAt, setSavannaAt, setTundraAt, setMireAt, setAshAt, setHillLakeShift } from './render/groundcover';
+import { Groundcover, loadPlantTextures, setBareAt, setDesertAt, setJungleAt, setSavannaAt, setTundraAt, setMireAt, setAshAt, setEmberAt, setHillLakeShift } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { WatcherHeadView } from './render/watcherHeads';
 import { HallView } from './render/hallView';
@@ -88,6 +88,7 @@ import { JungleLandmarksView } from './render/jungleLandmarks';
 import { PlainsLandmarksView } from './render/plainsLandmarks';
 import { AshVentsView } from './render/ashVents';
 import { AshLandmarksView } from './render/ashLandmarks';
+import { LeafFallView } from './render/leafFall';
 import { MireLandmarksView } from './render/mireLandmarks';
 import { KIND_BOGOAK, KIND_OBSIDIAN, KIND_TUBE } from './sim/boulders';
 import { WildlifeView } from './render/wildlife';
@@ -192,6 +193,7 @@ async function boot(): Promise<void> {
   if (kindMap) setTundraAt((f, s, t) => kindMap.tundraAt(f, s, t));
   if (kindMap?.hasMire) setMireAt((f, s, t) => kindMap.mireAt(f, s, t));
   if (kindMap?.hasAsh) setAshAt((f, s, t) => kindMap.ashAt(f, s, t));
+  if (kindMap?.hasEmber) setEmberAt((f, s, t) => kindMap.emberAt(f, s, t));
 
   const { scene, sun, moon, sky } = buildScene();
   // Sky, haze and sun colour: one atmosphere model (step 3).
@@ -281,6 +283,10 @@ async function boot(): Promise<void> {
   const ashMarks = new AshLandmarksView(world.boulders, world.terrain.ash, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(ashMarks.group);
   budget.register('Ash landmarks', 0.1);
+  // Step 94: Emberleaf's loose leaves: falling from its trees, floating down its streams and on its pools.
+  const leafFall = new LeafFallView(world.trees, world.terrain, (x, y, z) => heightField.groundDir(x, y, z), (t) => world.units.woods.state[t] === T_FULL, !!kindMap?.hasEmber, (f, i, j) => world.terrain.terrainAt(f, Math.round(j) * (GRID_N + 1) + Math.round(i)) === EMBERLEAF);
+  scene.add(leafFall.group);
+  budget.register('Falling leaves', 0.1);
   // Terrain types P2 (step 78): wildlife near the camera (look only; ?wildlife=0 leaves the land empty).
   const wildView = new WildlifeView(world.terrain, world.trees, standGround);
   const wildOn = params.get('wildlife') !== '0';
@@ -321,7 +327,7 @@ async function boot(): Promise<void> {
   const heatFace = { face: 0, s: 0, t: 0 };
   // Software rendering (cloud tools only): cheaper texture filtering and faster chunk uploads, so screenshots finish.
   const software = /swiftshader|llvmpipe/i.test(`${gpuInfo.vendor} ${gpuInfo.architecture} ${gpuInfo.description}`);
-  const textures = await loadTerrainTextures(renderer, software, 'terrain', [...(kindMap?.hasDesert ? ['desert' as const] : []), ...(kindMap?.hasJungle ? ['jungle' as const] : []), ...(kindMap?.hasSavanna ? ['savanna' as const] : []), ...(kindMap?.hasTundra ? ['tundra' as const] : []), ...(kindMap?.hasMire ? ['mire' as const] : []), ...(kindMap?.hasAsh ? ['ash' as const] : [])]);
+  const textures = await loadTerrainTextures(renderer, software, 'terrain', [...(kindMap?.hasDesert ? ['desert' as const] : []), ...(kindMap?.hasJungle ? ['jungle' as const] : []), ...(kindMap?.hasSavanna ? ['savanna' as const] : []), ...(kindMap?.hasTundra ? ['tundra' as const] : []), ...(kindMap?.hasMire ? ['mire' as const] : []), ...(kindMap?.hasAsh ? ['ash' as const] : []), ...(kindMap?.hasEmber ? ['ember' as const] : [])]);
   console.info('[textures]', textures.compressed ? 'BC compressed' : 'decoded RGBA8 (no BC support)');
   const villageDirs = Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()).flat();
   const terrain = new TerrainView(world.terrain, heightField, textures, villageDirs, groundCube);
@@ -330,7 +336,7 @@ async function boot(): Promise<void> {
   // Trees (step 5a): the rules' tree list, drawn as meshes near the camera and impostors further out.
   budget.register('Trees', 0.4);
   const tTrees = performance.now();
-  const trees = await TreeView.create(renderer, world.trees, (x, y, z) => heightField.groundDir(x, y, z), software, !!kindMap?.hasDesert, !!kindMap?.hasJungle, !!kindMap?.hasSavanna, !!kindMap?.hasTundra, !!kindMap?.hasMire, !!kindMap?.hasAsh);
+  const trees = await TreeView.create(renderer, world.trees, (x, y, z) => heightField.groundDir(x, y, z), software, !!kindMap?.hasDesert, !!kindMap?.hasJungle, !!kindMap?.hasSavanna, !!kindMap?.hasTundra, !!kindMap?.hasMire, !!kindMap?.hasAsh, !!kindMap?.hasEmber);
   scene.add(trees.group);
   setCanopyHeight((x, y, z) => trees.canopyHeight(x, y, z));
   console.info('[trees]', world.trees.count, 'trees', trees.counts, `${(performance.now() - tTrees).toFixed(0)} ms (shapes, atlas)`);
@@ -1598,7 +1604,13 @@ async function boot(): Promise<void> {
       info: () => wildView.brain.animals.map((a) => ({ sp: a.sp, stag: a.stag, state: a.state, p: [...a.p], h: [...a.h], alt: a.alt, ground: heightField.groundDir(a.p[0], a.p[1], a.p[2]), speed: a.speed })),
       place: (sp: Species, dir: readonly number[], n: number) => wildView.brain.place(sp, dir, n),
       scare: (dir: readonly number[], m = 30, run = true) => wildView.brain.scareAt(dir, m, run),
-      freeze: (on: boolean) => { wildView.brain.frozen = on; },
+      freeze: (on: boolean) => { wildView.brain.frozen = on; if (on) for (const a of wildView.brain.animals) a.grow = 1; },
+      skein: (from: readonly number[], over: readonly number[], n = 9, alt = 22) => {
+        // (The geese on the ground make room.)
+        const all = wildView.brain.animals;
+        for (let i = all.length - 1; i >= 0; i--) if (all[i].sp === 'goose') all.splice(i, 1);
+        return wildView.brain.skein(from, over, n, alt);
+      },
     },
     /** Step 12a: spells for the tools: fill a tribe, select its Spiritcaller, cast (target: a unit direction), state, costs. */
     /** Step 15b, tools: the match (sides, out, winner, tallies), the screens, and ending it now for a shot. */
@@ -2242,6 +2254,30 @@ async function boot(): Promise<void> {
         spikes: marksOf(16),
       };
     },
+    /** Step 94, tools: Emberleaf's streams and pools, meadows and woods, one tree of each of its species, the leaves drawn. */
+    emberInfo: () => {
+      if (!kindMap?.hasEmber) return null;
+      const dir = (f: number, i: number, j: number): number[] => { const v = [0, 0, 0]; cubeToDir(f, i, j, v); return v; };
+      const S1 = GRID_N + 1;
+      const on = (f: number, k: number): boolean => world.terrain.map.kind[f][k] === EMBERLEAF;
+      const flats: { dir: number[]; h: number }[] = [];
+      for (let f = 0; f < 6; f++)
+        for (let k = 0; k < S1 * S1; k += 37) {
+          const h = world.terrain.heights[f][k];
+          if (on(f, k) && h > 200 && h < 1200) flats.push({ dir: dir(f, k % S1, Math.floor(k / S1)), h });
+        }
+      const trees: Record<string, number[][]> = { emberwood: [], goldenoak: [], copperbeech: [] };
+      const tl = world.trees;
+      for (let t = 0; t < tl.count; t++) {
+        const key = tl.species[t] === EMBERWOOD ? 'emberwood' : tl.species[t] === GOLDENOAK ? 'goldenoak' : tl.species[t] === COPPERBEECH ? 'copperbeech' : '';
+        if (key && trees[key].length < 400) trees[key].push(dir(tl.face[t], tl.i[t], tl.j[t]));
+      }
+      return {
+        streams: (world.terrain.rivers).map((r) => ({ line: r.path.map((k) => dir(r.face, k % S1, Math.floor(k / S1))), surface: r.surface })),
+        pools: world.terrain.lakes.list.filter((l) => l.level > 0).map((l) => ({ dir: dir(l.face, l.ci, l.cj), level: l.level })),
+        flats: flats.filter((_f, i) => i % 9 === 4).slice(0, 30), trees, leaves: leafFall.counts,
+      };
+    },
     /** Step 92, tools: the Ashlands' cones, vents, warm pools, ash flats and one tree of each Ashlands species. */
     /** Step 93, tools: hold the Ashlands' steam jets mid-blast. */
     ashJetHold: (on: boolean) => { ashMarks.hold = on; },
@@ -2747,6 +2783,7 @@ async function boot(): Promise<void> {
     budget.measure('Mire landmarks', () => mireMarks.update(now / 1000, cam.camera, sunV));
     budget.measure('Ash vents', () => ashVents.update(now / 1000, cam.camera));
     budget.measure('Ash landmarks', () => ashMarks.update(now / 1000, cam.camera));
+    budget.measure('Falling leaves', () => leafFall.update(dts, cam.camera));
     budget.measure('Wildlife', () => {
       // People the player can't see now don't scare anything (no hints through the fog).
       wildView.setPeople(world.units.list.length, (out) => {

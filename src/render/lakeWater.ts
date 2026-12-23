@@ -265,6 +265,8 @@ function lakeMaterial(atmo: Atmosphere): THREE.MeshPhysicalNodeMaterial {
     bodyCol = mix(bodyCol, vec3(0.13, 0.3, 0.28), aw);
     body = max(body, aw.mul(smoothstep(0.02, 0.6, depth)).mul(0.82));
   }
+  // Step 94: Emberleaf's streams and pools are clear amber, stained by the leaves.
+  if (kinds?.hasEmber) bodyCol = mix(bodyCol, vec3(0.085, 0.042, 0.009), kinds.sample(up).ember);
   const waterCol = mix(bodyCol.mul(body).mul(notF), vec3(0.8, 0.82, 0.8), foam);
   // Ice: dark green-blue clear ice with white air bubbles and frost patches, long thin white cracks, greyer and
   // frostier towards the shore.

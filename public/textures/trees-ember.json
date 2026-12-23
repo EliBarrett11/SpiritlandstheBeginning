@@ -1,0 +1,530 @@
+{
+ "barkSize": 1024,
+ "cardSize": 512,
+ "barks": [
+  {
+   "name": "ember",
+   "layer": 0,
+   "tileM": 0.9,
+   "avgLinear": [
+    0.22306,
+    0.16103,
+    0.11108
+   ]
+  },
+  {
+   "name": "oak",
+   "layer": 1,
+   "tileM": 1.1,
+   "avgLinear": [
+    0.20065,
+    0.15465,
+    0.1022
+   ]
+  },
+  {
+   "name": "copper",
+   "layer": 2,
+   "tileM": 1.2,
+   "avgLinear": [
+    0.36739,
+    0.34004,
+    0.27089
+   ]
+  }
+ ],
+ "cards": [
+  {
+   "species": "ember",
+   "layer": 0,
+   "aspect": 0.9788,
+   "attach": [
+    0.528,
+    0.3752
+   ],
+   "coverage": 0.4191,
+   "avgLinear": [
+    0.6816,
+    0.05982,
+    0.02113
+   ]
+  },
+  {
+   "species": "ember",
+   "layer": 1,
+   "aspect": 1.0018,
+   "attach": [
+    0.448,
+    0.5477
+   ],
+   "coverage": 0.4045,
+   "avgLinear": [
+    0.66087,
+    0.06331,
+    0.02423
+   ]
+  },
+  {
+   "species": "ember",
+   "layer": 2,
+   "aspect": 0.9261,
+   "attach": [
+    0.525,
+    0.5584
+   ],
+   "coverage": 0.4405,
+   "avgLinear": [
+    0.6784,
+    0.06923,
+    0.02295
+   ]
+  },
+  {
+   "species": "ember",
+   "layer": 3,
+   "aspect": 1.0017,
+   "attach": [
+    0.1753,
+    0.2031
+   ],
+   "coverage": 0.3661,
+   "avgLinear": [
+    0.72697,
+    0.0713,
+    0.02106
+   ]
+  },
+  {
+   "species": "oak",
+   "layer": 4,
+   "aspect": 1.0107,
+   "attach": [
+    0.1146,
+    0.0588
+   ],
+   "coverage": 0.4687,
+   "avgLinear": [
+    0.57028,
+    0.16592,
+    0.01171
+   ]
+  },
+  {
+   "species": "oak",
+   "layer": 5,
+   "aspect": 0.9894,
+   "attach": [
+    0.2643,
+    0.3286
+   ],
+   "coverage": 0.4771,
+   "avgLinear": [
+    0.5806,
+    0.17793,
+    0.01863
+   ]
+  },
+  {
+   "species": "oak",
+   "layer": 6,
+   "aspect": 0.941,
+   "attach": [
+    0.3284,
+    0.026
+   ],
+   "coverage": 0.4779,
+   "avgLinear": [
+    0.61159,
+    0.18915,
+    0.01902
+   ]
+  },
+  {
+   "species": "oak",
+   "layer": 7,
+   "aspect": 0.9568,
+   "attach": [
+    0.1498,
+    0.0432
+   ],
+   "coverage": 0.4883,
+   "avgLinear": [
+    0.61812,
+    0.1874,
+    0.01872
+   ]
+  },
+  {
+   "species": "copper",
+   "layer": 8,
+   "aspect": 1.0745,
+   "attach": [
+    0.0981,
+    0.0727
+   ],
+   "coverage": 0.3863,
+   "avgLinear": [
+    0.63049,
+    0.09485,
+    0.01848
+   ]
+  },
+  {
+   "species": "copper",
+   "layer": 9,
+   "aspect": 0.9534,
+   "attach": [
+    0.302,
+    0.0379
+   ],
+   "coverage": 0.4088,
+   "avgLinear": [
+    0.63782,
+    0.10025,
+    0.01923
+   ]
+  },
+  {
+   "species": "copper",
+   "layer": 10,
+   "aspect": 1.0017,
+   "attach": [
+    0.0842,
+    0.1222
+   ],
+   "coverage": 0.3967,
+   "avgLinear": [
+    0.6294,
+    0.09048,
+    0.01627
+   ]
+  },
+  {
+   "species": "copper",
+   "layer": 11,
+   "aspect": 0.9896,
+   "attach": [
+    0.1547,
+    0.0278
+   ],
+   "coverage": 0.4125,
+   "avgLinear": [
+    0.64704,
+    0.09557,
+    0.01587
+   ]
+  }
+ ],
+ "files": {
+  "barkColour": {
+   "file": "ember-bark-colour.bc1",
+   "format": "bc1",
+   "size": 1024,
+   "layers": 3,
+   "bytes": 2097192,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 524288
+    },
+    {
+     "size": 512,
+     "offset": 1572864,
+     "bytesPerLayer": 131072
+    },
+    {
+     "size": 256,
+     "offset": 1966080,
+     "bytesPerLayer": 32768
+    },
+    {
+     "size": 128,
+     "offset": 2064384,
+     "bytesPerLayer": 8192
+    },
+    {
+     "size": 64,
+     "offset": 2088960,
+     "bytesPerLayer": 2048
+    },
+    {
+     "size": 32,
+     "offset": 2095104,
+     "bytesPerLayer": 512
+    },
+    {
+     "size": 16,
+     "offset": 2096640,
+     "bytesPerLayer": 128
+    },
+    {
+     "size": 8,
+     "offset": 2097024,
+     "bytesPerLayer": 32
+    },
+    {
+     "size": 4,
+     "offset": 2097120,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 2,
+     "offset": 2097144,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 1,
+     "offset": 2097168,
+     "bytesPerLayer": 8
+    }
+   ]
+  },
+  "barkNormal": {
+   "file": "ember-bark-normal.bc5",
+   "format": "bc5",
+   "size": 1024,
+   "layers": 3,
+   "bytes": 4194384,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 3145728,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 3932160,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 4128768,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 4177920,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 4190208,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 4193280,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 4194048,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 4194240,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 4194288,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 4194336,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "barkSurface": {
+   "file": "ember-bark-surface.bc5",
+   "format": "bc5",
+   "size": 1024,
+   "layers": 3,
+   "bytes": 4194384,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 3145728,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 3932160,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 4128768,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 4177920,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 4190208,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 4193280,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 4194048,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 4194240,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 4194288,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 4194336,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "foliageColour": {
+   "file": "ember-foliage-colour.bc3",
+   "format": "bc3",
+   "size": 512,
+   "layers": 12,
+   "bytes": 4194624,
+   "levels": [
+    {
+     "size": 512,
+     "offset": 0,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 3145728,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 3932160,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 4128768,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 4177920,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 4190208,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 4193280,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 4194048,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 4194240,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 4194432,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "foliageNormal": {
+   "file": "ember-foliage-normal.bc5",
+   "format": "bc5",
+   "size": 512,
+   "layers": 12,
+   "bytes": 4194624,
+   "levels": [
+    {
+     "size": 512,
+     "offset": 0,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 3145728,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 3932160,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 4128768,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 4177920,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 4190208,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 4193280,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 4194048,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 4194240,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 4194432,
+     "bytesPerLayer": 16
+    }
+   ]
+  }
+ }
+}
