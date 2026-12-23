@@ -1,0 +1,530 @@
+{
+ "barkSize": 1024,
+ "cardSize": 512,
+ "barks": [
+  {
+   "name": "saltpalm",
+   "layer": 0,
+   "tileM": 0.8,
+   "avgLinear": [
+    0.44991,
+    0.42383,
+    0.40256
+   ]
+  },
+  {
+   "name": "sigh",
+   "layer": 1,
+   "tileM": 0.9,
+   "avgLinear": [
+    0.26004,
+    0.17586,
+    0.13628
+   ]
+  },
+  {
+   "name": "drum",
+   "layer": 2,
+   "tileM": 0.9,
+   "avgLinear": [
+    0.48936,
+    0.44356,
+    0.38237
+   ]
+  }
+ ],
+ "cards": [
+  {
+   "species": "saltpalm",
+   "layer": 0,
+   "aspect": 0.5528,
+   "attach": [
+    0.5,
+    0.005
+   ],
+   "coverage": 0.4101,
+   "avgLinear": [
+    0.10403,
+    0.1744,
+    0.01376
+   ]
+  },
+  {
+   "species": "saltpalm",
+   "layer": 1,
+   "aspect": 0.5463,
+   "attach": [
+    0.5,
+    0.0049
+   ],
+   "coverage": 0.3892,
+   "avgLinear": [
+    0.23609,
+    0.29186,
+    0.02315
+   ]
+  },
+  {
+   "species": "saltpalm",
+   "layer": 2,
+   "aspect": 0.4975,
+   "attach": [
+    0.5,
+    0.005
+   ],
+   "coverage": 0.4049,
+   "avgLinear": [
+    0.52697,
+    0.33012,
+    0.01742
+   ]
+  },
+  {
+   "species": "saltpalm",
+   "layer": 3,
+   "aspect": 0.5384,
+   "attach": [
+    0.5,
+    0.0049
+   ],
+   "coverage": 0.3526,
+   "avgLinear": [
+    0.58911,
+    0.28831,
+    0.11882
+   ]
+  },
+  {
+   "species": "sigh",
+   "layer": 4,
+   "aspect": 0.8778,
+   "attach": [
+    0.2608,
+    0.9845
+   ],
+   "coverage": 0.171,
+   "avgLinear": [
+    0.18664,
+    0.24162,
+    0.09182
+   ]
+  },
+  {
+   "species": "sigh",
+   "layer": 5,
+   "aspect": 0.9005,
+   "attach": [
+    0.0895,
+    0.9828
+   ],
+   "coverage": 0.1459,
+   "avgLinear": [
+    0.1955,
+    0.25111,
+    0.09601
+   ]
+  },
+  {
+   "species": "sigh",
+   "layer": 6,
+   "aspect": 0.921,
+   "attach": [
+    0.2201,
+    0.9811
+   ],
+   "coverage": 0.1732,
+   "avgLinear": [
+    0.21154,
+    0.27229,
+    0.10434
+   ]
+  },
+  {
+   "species": "sigh",
+   "layer": 7,
+   "aspect": 0.926,
+   "attach": [
+    0.1859,
+    0.9845
+   ],
+   "coverage": 0.1757,
+   "avgLinear": [
+    0.20155,
+    0.25897,
+    0.09938
+   ]
+  },
+  {
+   "species": "drum",
+   "layer": 8,
+   "aspect": 1.125,
+   "attach": [
+    0.5033,
+    0.6195
+   ],
+   "coverage": 0.599,
+   "avgLinear": [
+    0.15687,
+    0.15012,
+    0.02274
+   ]
+  },
+  {
+   "species": "drum",
+   "layer": 9,
+   "aspect": 1.1184,
+   "attach": [
+    0.5092,
+    0.6184
+   ],
+   "coverage": 0.5796,
+   "avgLinear": [
+    0.20138,
+    0.16026,
+    0.02872
+   ]
+  },
+  {
+   "species": "drum",
+   "layer": 10,
+   "aspect": 1.0998,
+   "attach": [
+    0.5017,
+    0.6271
+   ],
+   "coverage": 0.6418,
+   "avgLinear": [
+    0.19942,
+    0.15772,
+    0.02273
+   ]
+  },
+  {
+   "species": "drum",
+   "layer": 11,
+   "aspect": 1.067,
+   "attach": [
+    0.5365,
+    0.6431
+   ],
+   "coverage": 0.5909,
+   "avgLinear": [
+    0.16062,
+    0.17467,
+    0.02368
+   ]
+  }
+ ],
+ "files": {
+  "barkColour": {
+   "file": "salt-bark-colour.bc1",
+   "format": "bc1",
+   "size": 1024,
+   "layers": 3,
+   "bytes": 2097192,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 524288
+    },
+    {
+     "size": 512,
+     "offset": 1572864,
+     "bytesPerLayer": 131072
+    },
+    {
+     "size": 256,
+     "offset": 1966080,
+     "bytesPerLayer": 32768
+    },
+    {
+     "size": 128,
+     "offset": 2064384,
+     "bytesPerLayer": 8192
+    },
+    {
+     "size": 64,
+     "offset": 2088960,
+     "bytesPerLayer": 2048
+    },
+    {
+     "size": 32,
+     "offset": 2095104,
+     "bytesPerLayer": 512
+    },
+    {
+     "size": 16,
+     "offset": 2096640,
+     "bytesPerLayer": 128
+    },
+    {
+     "size": 8,
+     "offset": 2097024,
+     "bytesPerLayer": 32
+    },
+    {
+     "size": 4,
+     "offset": 2097120,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 2,
+     "offset": 2097144,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 1,
+     "offset": 2097168,
+     "bytesPerLayer": 8
+    }
+   ]
+  },
+  "barkNormal": {
+   "file": "salt-bark-normal.bc5",
+   "format": "bc5",
+   "size": 1024,
+   "layers": 3,
+   "bytes": 4194384,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 3145728,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 3932160,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 4128768,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 4177920,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 4190208,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 4193280,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 4194048,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 4194240,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 4194288,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 4194336,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "barkSurface": {
+   "file": "salt-bark-surface.bc5",
+   "format": "bc5",
+   "size": 1024,
+   "layers": 3,
+   "bytes": 4194384,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 3145728,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 3932160,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 4128768,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 4177920,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 4190208,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 4193280,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 4194048,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 4194240,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 4194288,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 4194336,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "foliageColour": {
+   "file": "salt-foliage-colour.bc3",
+   "format": "bc3",
+   "size": 512,
+   "layers": 12,
+   "bytes": 4194624,
+   "levels": [
+    {
+     "size": 512,
+     "offset": 0,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 3145728,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 3932160,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 4128768,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 4177920,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 4190208,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 4193280,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 4194048,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 4194240,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 4194432,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "foliageNormal": {
+   "file": "salt-foliage-normal.bc5",
+   "format": "bc5",
+   "size": 512,
+   "layers": 12,
+   "bytes": 4194624,
+   "levels": [
+    {
+     "size": 512,
+     "offset": 0,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 3145728,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 3932160,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 4128768,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 4177920,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 4190208,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 4193280,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 4194048,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 4194240,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 4194432,
+     "bytesPerLayer": 16
+    }
+   ]
+  }
+ }
+}

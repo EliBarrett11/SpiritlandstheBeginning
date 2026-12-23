@@ -1,0 +1,276 @@
+{
+ "size": 1024,
+ "layers": 5,
+ "materials": [
+  {
+   "name": "palesand",
+   "layer": 0,
+   "tileM": 3.2,
+   "avgLinear": [
+    0.43128,
+    0.34461,
+    0.25089
+   ],
+   "avgRoughness": 0.895
+  },
+  {
+   "name": "firmsand",
+   "layer": 1,
+   "tileM": 3,
+   "avgLinear": [
+    0.28917,
+    0.17912,
+    0.08462
+   ],
+   "avgRoughness": 0.537
+  },
+  {
+   "name": "shelltide",
+   "layer": 2,
+   "tileM": 2.2,
+   "avgLinear": [
+    0.3527,
+    0.29553,
+    0.24791
+   ],
+   "avgRoughness": 0.804
+  },
+  {
+   "name": "shorerock",
+   "layer": 3,
+   "tileM": 4,
+   "avgLinear": [
+    0.26409,
+    0.22255,
+    0.17894
+   ],
+   "avgRoughness": 0.807
+  },
+  {
+   "name": "dunemat",
+   "layer": 4,
+   "tileM": 3,
+   "avgLinear": [
+    0.24858,
+    0.21473,
+    0.11808
+   ],
+   "avgRoughness": 0.895
+  }
+ ],
+ "files": {
+  "colour": {
+   "file": "salt-colour.bc1",
+   "format": "bc1",
+   "bytes": 3495320,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 524288
+    },
+    {
+     "size": 512,
+     "offset": 2621440,
+     "bytesPerLayer": 131072
+    },
+    {
+     "size": 256,
+     "offset": 3276800,
+     "bytesPerLayer": 32768
+    },
+    {
+     "size": 128,
+     "offset": 3440640,
+     "bytesPerLayer": 8192
+    },
+    {
+     "size": 64,
+     "offset": 3481600,
+     "bytesPerLayer": 2048
+    },
+    {
+     "size": 32,
+     "offset": 3491840,
+     "bytesPerLayer": 512
+    },
+    {
+     "size": 16,
+     "offset": 3494400,
+     "bytesPerLayer": 128
+    },
+    {
+     "size": 8,
+     "offset": 3495040,
+     "bytesPerLayer": 32
+    },
+    {
+     "size": 4,
+     "offset": 3495200,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 2,
+     "offset": 3495240,
+     "bytesPerLayer": 8
+    },
+    {
+     "size": 1,
+     "offset": 3495280,
+     "bytesPerLayer": 8
+    }
+   ]
+  },
+  "normal": {
+   "file": "salt-normal.bc5",
+   "format": "bc5",
+   "bytes": 6990640,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 5242880,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 6553600,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 6881280,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 6963200,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 6983680,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 6988800,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 6990080,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 6990400,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 6990480,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 6990560,
+     "bytesPerLayer": 16
+    }
+   ]
+  },
+  "surface": {
+   "file": "salt-surface.bc5",
+   "format": "bc5",
+   "bytes": 6990640,
+   "levels": [
+    {
+     "size": 1024,
+     "offset": 0,
+     "bytesPerLayer": 1048576
+    },
+    {
+     "size": 512,
+     "offset": 5242880,
+     "bytesPerLayer": 262144
+    },
+    {
+     "size": 256,
+     "offset": 6553600,
+     "bytesPerLayer": 65536
+    },
+    {
+     "size": 128,
+     "offset": 6881280,
+     "bytesPerLayer": 16384
+    },
+    {
+     "size": 64,
+     "offset": 6963200,
+     "bytesPerLayer": 4096
+    },
+    {
+     "size": 32,
+     "offset": 6983680,
+     "bytesPerLayer": 1024
+    },
+    {
+     "size": 16,
+     "offset": 6988800,
+     "bytesPerLayer": 256
+    },
+    {
+     "size": 8,
+     "offset": 6990080,
+     "bytesPerLayer": 64
+    },
+    {
+     "size": 4,
+     "offset": 6990400,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 2,
+     "offset": 6990480,
+     "bytesPerLayer": 16
+    },
+    {
+     "size": 1,
+     "offset": 6990560,
+     "bytesPerLayer": 16
+    }
+   ]
+  }
+ },
+ "heightShifts": {
+  "palesand": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.323
+  },
+  "firmsand": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.426
+  },
+  "shelltide": {
+   "dx": 0,
+   "dy": 0,
+   "ncc": 0.471
+  },
+  "shorerock": {
+   "dx": 0,
+   "dy": 2,
+   "ncc": 0.558
+  },
+  "dunemat": {
+   "dx": 0,
+   "dy": 2,
+   "ncc": 0.466
+  }
+ }
+}

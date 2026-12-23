@@ -58,6 +58,10 @@ const SHEETS = [
   // purple flowers sit too near magenta); a white cushion flower, golden flowers, a bilberry bush, a rock fern.
   { file: 't17_heather', raw: 'art/raw/t17', names: ['purple-heather', 'mauve-heather', 'old-heather', 'wind-grass'], lenient: [], grow: 0, cyan: true, grade: { sat: 0.8, gain: 0.85 } },
   { file: 't17_alpineplants', raw: 'art/raw/t17', names: ['white-cushion', 'gold-flowers', 'bilberry', 'rock-fern'], lenient: [], grow: 0, grade: { sat: 0.85, gain: 0.8 } },
+  // Step 98 (art/raw/t18, Saltshore): four dune grasses; on CYAN: pink beach creeper, a yellow-flowered cushion of fat
+  // leaves, a young palm, a silvery shrub.
+  { file: 't18_dunegrass', raw: 'art/raw/t18', names: ['dune-grass', 'dune-seedgrass', 'dune-tuft', 'dune-windgrass'], lenient: [], grow: 0, unpink: 'cast', grade: { sat: 1.0, gain: 0.72, tint: [1.0, 1.0, 0.8] } },
+  { file: 't18_beachplants', raw: 'art/raw/t18', names: ['beach-creeper', 'yellow-cushion', 'young-palm', 'silver-shrub'], lenient: [], grow: 0, cyan: true, grade: { sat: 0.95, gain: 0.78 } },
 ];
 
 const smooth = (a, b, x) => {

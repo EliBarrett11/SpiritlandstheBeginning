@@ -37,15 +37,23 @@ const EMBER = process.argv[2] === 'ember';
 // `node tools/treeTextures.mjs stone` (step 96, Stonecrown): Windpine, Cragberry and Knotwood barks and foliage from
 // art/raw/t17, as stone-bark-*/stone-foliage-* and trees-stone.json.
 const STONE = process.argv[2] === 'stone';
-const SET = DESERT ? 'desert' : JUNGLE ? 'jungle' : SAVANNA ? 'savanna' : TUNDRA ? 'tundra' : MIRE ? 'mire' : ASH ? 'ash' : EMBER ? 'ember' : STONE ? 'stone' : '';
-const RAW = DESERT ? 'art/raw/t10' : JUNGLE ? 'art/raw/t11' : SAVANNA ? 'art/raw/t12' : TUNDRA ? 'art/raw/t13' : MIRE ? 'art/raw/t14' : ASH ? 'art/raw/t15' : EMBER ? 'art/raw/t16' : STONE ? 'art/raw/t17' : 'art/raw/t2';
-const PFX = DESERT ? 't10' : JUNGLE ? 't11' : SAVANNA ? 't12' : TUNDRA ? 't13' : MIRE ? 't14' : ASH ? 't15' : EMBER ? 't16' : STONE ? 't17' : 't2';
+// `node tools/treeTextures.mjs salt` (step 98, Saltshore): Saltpalm, Sighwood and Drumleaf barks and foliage from
+// art/raw/t18, as salt-bark-*/salt-foliage-* and trees-salt.json.
+const SALT = process.argv[2] === 'salt';
+const SET = DESERT ? 'desert' : JUNGLE ? 'jungle' : SAVANNA ? 'savanna' : TUNDRA ? 'tundra' : MIRE ? 'mire' : ASH ? 'ash' : EMBER ? 'ember' : STONE ? 'stone' : SALT ? 'salt' : '';
+const RAW = DESERT ? 'art/raw/t10' : JUNGLE ? 'art/raw/t11' : SAVANNA ? 'art/raw/t12' : TUNDRA ? 'art/raw/t13' : MIRE ? 'art/raw/t14' : ASH ? 'art/raw/t15' : EMBER ? 'art/raw/t16' : STONE ? 'art/raw/t17' : SALT ? 'art/raw/t18' : 'art/raw/t2';
+const PFX = DESERT ? 't10' : JUNGLE ? 't11' : SAVANNA ? 't12' : TUNDRA ? 't13' : MIRE ? 't14' : ASH ? 't15' : EMBER ? 't16' : STONE ? 't17' : SALT ? 't18' : 't2';
 const OUT = 'public/textures';
 const SHEET = SET ? 'docs/art' : process.env.SHEET_DIR || 'docs/shots/step-05a';
 const BARK = 1024;
 const CARD = 512;
 
-const BARKS = STONE ? [
+const BARKS = SALT ? [
+  // The T18 barks have no height maps either (lumHeight).
+  { name: 'saltpalm', tile: 0.8, relief: 0.03, rough: (h) => 0.74 + 0.18 * (1 - h), lumHeight: true },
+  { name: 'sigh', tile: 0.9, relief: 0.035, rough: (h) => 0.8 + 0.15 * (1 - h), lumHeight: true },
+  { name: 'drum', tile: 0.9, relief: 0.012, rough: (h) => 0.66 + 0.2 * (1 - h), lumHeight: true },
+] : STONE ? [
   // The T17 barks have no height maps either (lumHeight).
   { name: 'wind', tile: 0.9, relief: 0.04, rough: (h) => 0.8 + 0.15 * (1 - h), lumHeight: true },
   { name: 'crag', tile: 0.8, relief: 0.012, rough: (h) => 0.62 + 0.22 * (1 - h), lumHeight: true },
@@ -279,13 +287,51 @@ function keepLargest(img, r) {
     }
   return out;
 }
-const FOLIAGE = STONE ? [['wind', 't17_windneedles'], ['crag', 't17_cragleaves'], ['knot', 't17_knotleaves']] : EMBER ? [['ember', 't16_emberleaves'], ['oak', 't16_oakleaves'], ['copper', 't16_copperleaves']] : ASH ? [['cinder', 't15_cinderneedles'], ['fig', 't15_figleaves']] : MIRE ? [['willow', 't14_willowleaves'], ['moss', 't14_hangmoss']] : TUNDRA ? [['fir', 't13_firneedles'], ['willow', 't13_willowleaves'], ['pale', 't13_paleneedles']] : SAVANNA ? [['parasol', 't12_parasolleaves'], ['bottle', 't12_bottleleaves'], ['yellow', 't12_yellowleaves']] : JUNGLE ? [['crown', 't11_crownleaves'], ['fern', 't11_fernfronds'], ['cane', 't11_caneleaves'], ['paddle', 't11_paddleleaves'], ['mangrove', 't11_mangroveleaves'], ['vine', 't11_vines']] : DESERT ? [['palm', 't10_palmfronds'], ['thorn', 't10_thornleaves']] : [['pine', 't2_pinefoliage'], ['birch', 't2_birchfoliage']];
+const FOLIAGE = SALT ? [['saltpalm', 't18_saltpalmfronds'], ['sigh', 't18_sighleaves'], ['drum', 't18_drumleaves']] : STONE ? [['wind', 't17_windneedles'], ['crag', 't17_cragleaves'], ['knot', 't17_knotleaves']] : EMBER ? [['ember', 't16_emberleaves'], ['oak', 't16_oakleaves'], ['copper', 't16_copperleaves']] : ASH ? [['cinder', 't15_cinderneedles'], ['fig', 't15_figleaves']] : MIRE ? [['willow', 't14_willowleaves'], ['moss', 't14_hangmoss']] : TUNDRA ? [['fir', 't13_firneedles'], ['willow', 't13_willowleaves'], ['pale', 't13_paleneedles']] : SAVANNA ? [['parasol', 't12_parasolleaves'], ['bottle', 't12_bottleleaves'], ['yellow', 't12_yellowleaves']] : JUNGLE ? [['crown', 't11_crownleaves'], ['fern', 't11_fernfronds'], ['cane', 't11_caneleaves'], ['paddle', 't11_paddleleaves'], ['mangrove', 't11_mangroveleaves'], ['vine', 't11_vines']] : DESERT ? [['palm', 't10_palmfronds'], ['thorn', 't10_thornleaves']] : [['pine', 't2_pinefoliage'], ['birch', 't2_birchfoliage']];
 /** Step 96: where Stonecrown's twigs are cut (sheet pixels); the Cragberry's sprays hang on by their middle. */
 const STONE_STEMS = {
   wind: [[104, 522], [828, 551], [186, 1146], [1184, 1112]],
   crag: [[320, 270], [970, 290], [325, 840], [975, 830]],
   knot: [[257, 545], [806, 543], [184, 1130], [877, 1128]],
 };
+/** Step 98: where Saltshore's twigs are cut; the Drumleaf's sprays hang on by their middle. */
+const SALT_STEMS = {
+  saltpalm: [[20, 25], [1293, 25], [20, 625], [1293, 625]],
+  sigh: [[197, 25], [748, 25], [180, 615], [800, 615]],
+  drum: [[328, 225], [974, 225], [328, 810], [998, 800]],
+};
+/** Step 98: a frond lying across its quarter of the sheet, turned upright: its cut end at the bottom, its rib up the middle. */
+function upright(img, qx, qy, qw, qh, base, tip) {
+  const L = Math.hypot(tip[0] - base[0], tip[1] - base[1]);
+  const vx = (tip[0] - base[0]) / L, vy = (tip[1] - base[1]) / L;
+  // (Across the rib, to the right of it when it points up.)
+  const ux = -vy, uy = vx;
+  let half = 0, long = 0;
+  for (let y = qy; y < qy + qh; y++)
+    for (let x = qx; x < qx + qw; x++) {
+      if (img.d[(y * img.w + x) * 4 + 3] < 0.5) continue;
+      const a = (x - base[0]) * vx + (y - base[1]) * vy, c = (x - base[0]) * ux + (y - base[1]) * uy;
+      half = Math.max(half, Math.abs(c));
+      long = Math.max(long, a);
+    }
+  half = Math.ceil(half) + 6;
+  const w = half * 2, h = Math.ceil(long) + 8;
+  const out = { w, h, n: 4, d: new Float32Array(w * h * 4) };
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const a = h - 4 - y, c = x - half;
+      const sx = base[0] + vx * a + ux * c, sy = base[1] + vy * a + uy * c;
+      const x0 = Math.floor(sx), y0 = Math.floor(sy), fx = sx - x0, fy = sy - y0;
+      if (x0 < qx || y0 < qy || x0 + 1 >= qx + qw || y0 + 1 >= qy + qh) continue;
+      for (let k = 0; k < 4; k++) {
+        const at = (px, py) => img.d[(py * img.w + px) * 4 + k];
+        out.d[(y * w + x) * 4 + k] = (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
+      }
+    }
+  return { img: out, attach: [half, h - 4] };
+}
+/** Where each Saltpalm frond's tip lies on the sheet. */
+const PALM_TIPS = [[575, 560], [715, 560], [560, 1165], [720, 1165]];
 const EMBER_STEMS = {
   ember: [[318, 370], [905, 280], [330, 900], [748, 1106]],
   oak: [[97, 548], [810, 390], [218, 1192], [743, 1181]],
@@ -315,6 +361,17 @@ for (const [si, [species, file]] of FOLIAGE.entries()) {
         keyed.d[o] = r - m * 0.75;
         keyed.d[o + 2] = Math.min(b, g * 0.8);
       }
+    }
+  // Step 98: the Sighwood's hair-thin needles were painted half-mixed with the magenta: turned to a soft grey-green by
+  // their brightness (the little cones keep some of their brown); the dry palm frond's faint pink to straw.
+  if (SALT && species !== 'drum')
+    for (let i = 0; i < keyed.w * keyed.h; i++) {
+      const o = i * 4, r = keyed.d[o], g = keyed.d[o + 1], b = keyed.d[o + 2];
+      if (species === 'sigh') {
+        const l = 0.3 * r + 0.5 * g + 0.2 * b;
+        const tint = [0.8, 1.0, 0.56], k = r > b * 1.25 && r > g ? 0.35 : 0.9;
+        for (let q = 0; q < 3; q++) keyed.d[o + q] = Math.min(1, keyed.d[o + q] * (1 - k) + l * tint[q] * k);
+      } else if (b > g * 0.72 && r > g) keyed.d[o + 2] = g * 0.72;
     }
   const hw = raw.w >> 1, hh = raw.h >> 1;
   for (let q = 0; q < 4; q++) {
@@ -359,6 +416,14 @@ for (const [si, [species, file]] of FOLIAGE.entries()) {
     // Step 94: Emberleaf sprays: where each twig is cut (sheet pixels); the Emberwood's sprays hang on by their middle.
     if (EMBER) [ax, ay] = EMBER_STEMS[species][q];
     if (STONE) [ax, ay] = STONE_STEMS[species][q];
+    if (SALT) [ax, ay] = SALT_STEMS[species][q];
+    // Step 98: the palm fronds stand upright on their cards, so the tree shapes can bend them along their length.
+    if (species === 'saltpalm') {
+      const up = upright(keyed, qx, qy, hw, hh, [ax, ay], PALM_TIPS[q]);
+      src = up.img;
+      r = { x: 0, y: 0, w: src.w, h: src.h };
+      [ax, ay] = up.attach;
+    }
     const card = resampleRect(src, r, CARD);
     const chain = cardMips(card);
     // Colour + alpha (BC3); the colour in the chain is sRGB.
@@ -454,5 +519,5 @@ const H = top0 + Math.ceil(cardSheet.length / 4) * (cw + 8);
 await sharp({ create: { width: Math.max(W, 8 + 4 * (cw + 8)), height: H, channels: 3, background: '#1d1611' } })
   .composite(composites)
   .png()
-  .toFile(`${SHEET}/${DESERT ? 't10-trees-sheet' : JUNGLE ? 't11-trees-sheet' : SAVANNA ? 't12-trees-sheet' : TUNDRA ? 't13-trees-sheet' : MIRE ? 't14-trees-sheet' : ASH ? 't15-trees-sheet' : EMBER ? 't16-trees-sheet' : STONE ? 't17-trees-sheet' : 'textures-sheet'}.png`);
-console.log(`Saved ${SHEET}/${DESERT ? "t10-trees-sheet" : JUNGLE ? "t11-trees-sheet" : SAVANNA ? "t12-trees-sheet" : TUNDRA ? "t13-trees-sheet" : MIRE ? "t14-trees-sheet" : ASH ? "t15-trees-sheet" : EMBER ? "t16-trees-sheet" : STONE ? "t17-trees-sheet" : "textures-sheet"}.png (bark rows: colour 2x2, height, normal; cards with twig base in red and a 32 px mip)`);
+  .toFile(`${SHEET}/${DESERT ? 't10-trees-sheet' : JUNGLE ? 't11-trees-sheet' : SAVANNA ? 't12-trees-sheet' : TUNDRA ? 't13-trees-sheet' : MIRE ? 't14-trees-sheet' : ASH ? 't15-trees-sheet' : EMBER ? 't16-trees-sheet' : STONE ? 't17-trees-sheet' : SALT ? 't18-trees-sheet' : 'textures-sheet'}.png`);
+console.log(`Saved ${SHEET}/${DESERT ? "t10-trees-sheet" : JUNGLE ? "t11-trees-sheet" : SAVANNA ? "t12-trees-sheet" : TUNDRA ? "t13-trees-sheet" : MIRE ? "t14-trees-sheet" : ASH ? "t15-trees-sheet" : EMBER ? "t16-trees-sheet" : STONE ? "t17-trees-sheet" : SALT ? "t18-trees-sheet" : "textures-sheet"}.png (bark rows: colour 2x2, height, normal; cards with twig base in red and a 32 px mip)`);
