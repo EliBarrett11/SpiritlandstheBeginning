@@ -4,6 +4,8 @@ Newest entry at the top.
 
 ---
 
+**Final shots (after polish):** /mnt/project-files/shots/ashlands-p14/ (01 overview, 02 cinder cone, 03 hot vent, 04 warm pool, 06-08 trees, 09-11 animals, 12 lava crust and vent at night; sheets sheet-trees/sheet-animals/sheet-vent-and-pool). Polish after the first shots: darker charred bark, softer cinder red, steam lit by sun/moon (no white glow at night), fewer lizard speckles (the lizard shot predates that tweak).
+
 ## Step 92: Ashlands land and life (terrain types P14, 2026-12-23)
 
 Elliott (07:56): "Amazing push to live and continue to the next." Step 91 went live (27e80d5, v91, deploy passed). At 08:23 he sent all 17 T15 Ashlands images. This step is the volcanic land, water, plants, trees, rules and animals, as one step; its landmarks are next (P15).
