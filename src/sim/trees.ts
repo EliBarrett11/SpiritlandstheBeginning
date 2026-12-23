@@ -1,5 +1,6 @@
 import { ASHLANDS, EMBERLEAF, FROSTMOOR, GOLDGRASS, GREENWILD, landmarkCount, MIREFEN, SUNSCAR } from './planetSettings';
 import { ASH_RULES, ashMarkClear } from './ash';
+import { emberMarkClear } from './ember';
 import { MIRE_RULES, mireMarkClear } from './mire';
 import { tundraMarkClear, TUNDRA_RULES } from './tundra';
 import { savannaMarkClear, SAVANNA_RULES } from './savanna';
@@ -273,7 +274,7 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         // Step 87: nor on the jungle landmarks' ground.
         if (jungle && jungleMarkClear(terrain.jungle, f, i, j)) continue;
         // Step 88: nor on Table Rock's ramp, the glacier, the Frozen Falls or at a tusk.
-        if (savannaMarkClear(terrain.savanna, f, i, j) || tundraMarkClear(terrain.tundra, f, i, j) || mireMarkClear(terrain.mire, f, i, j) || ashMarkClear(terrain.ash, f, i, j)) continue;
+        if (savannaMarkClear(terrain.savanna, f, i, j) || tundraMarkClear(terrain.tundra, f, i, j) || mireMarkClear(terrain.mire, f, i, j) || ashMarkClear(terrain.ash, f, i, j) || emberMarkClear(terrain.ember, f, i, j)) continue;
         if (desert) p = Math.floor((p * DESERT_TREES) / 256);
         else if (jungle) p = Math.min(56000, Math.floor((Math.max(p, mangroveOnly ? 15000 : 0) * JUNGLE_RULES.densityPct) / 100));
         const savanna = !desert && !jungle && savannaCell(f, i, j);
@@ -560,6 +561,8 @@ export function markGiants(t: TreeList, terrain: Terrain, seed: number): void {
  * from the villages. It can't be felled (no axe, no land spell, no lava brings it down) and blocks a wide circle
  * round its roots (a boulder-kind obstacle, src/sim/boulders.ts KIND_OLD_GIANT); every dropTicks it drops a log by
  * its roots (up to maxLoose lying there at once) for Kin to collect (a Chop order on it gathers them).
+ * Step 95: on a planet with Emberleaf it is the Crimson Elder instead: an enormous ancient Emberwood, 28 m tall and as
+ * broad, standing in the Emberleaf woods, with the same rules (a pine as before where no place fits one).
  */
 export const OLD_GIANT = {
   /** How many on the 1v1 planet (more on bigger planets, by area). */
@@ -573,6 +576,8 @@ export const OLD_GIANT = {
   /** Its clearing: no other tree within this (m); no fallen giant within farM (m). */
   clearM: 16,
   farM: 40,
+  /** Step 95: the Crimson Elder's clearing is wider (m): its crown reaches about 15 m out. */
+  elderClearM: 19,
   /** Ground: this high (cm), and within this of its height over the points two cells round it (cm). */
   groundCm: [300, 3500] as readonly [number, number],
   roughCm: 260,
@@ -584,10 +589,19 @@ export const OLD_GIANT = {
   blockDiamCm: 450,
 } as const;
 
+/** Step 95: whether the list's Old Giant is the Crimson Elder. */
+export const isElder = (t: TreeList): boolean => t.old >= 0 && t.species[t.old] === EMBERWOOD;
+
 /** Returns the list with the Old Giant chosen among the planted pines and its clearing cut (call after markGiants). */
 export function addOldGiant(t: TreeList, terrain: Terrain, seed: number): TreeList {
-  const O = OLD_GIANT;
   if (terrain.planet.landmarks === 0) return t;
+  // Step 95: the Crimson Elder first, on a planet with Emberleaf.
+  return (terrain.ember && chooseGiant(t, terrain, seed, EMBERWOOD)) || chooseGiant(t, terrain, seed, PINE) || t;
+}
+
+/** The planted tree of the species that becomes the giant, its clearing cut; null where no place fits. */
+function chooseGiant(t: TreeList, terrain: Terrain, seed: number, sp: number): TreeList | null {
+  const O = OLD_GIANT;
   const villages = terrain.villages.map((p) => spherifyInt(cubePos(p.face, p.i, p.j)));
   const n = t.count - t.wild;
   const at = (k: number): [number, number, number] => [t.pos[k * 3], t.pos[k * 3 + 1], t.pos[k * 3 + 2]];
@@ -596,7 +610,7 @@ export function addOldGiant(t: TreeList, terrain: Terrain, seed: number): TreeLi
   for (let k = 0; k < n; k++) if (t.giant[k]) marked.push(k);
   const cand: { k: number; score: number }[] = [];
   for (let k = 0; k < n; k++) {
-    if (t.species[k] !== PINE || t.size[k] < 150 || t.giant[k]) continue;
+    if (t.species[k] !== sp || t.size[k] < 150 || t.giant[k]) continue;
     const h = t.groundCm[k];
     if (h < O.groundCm[0] || h > O.groundCm[1]) continue;
     cand.push({ k, score: hash3(k, t.size[k], 11, seed ^ 0x01d6) });
@@ -613,6 +627,8 @@ export function addOldGiant(t: TreeList, terrain: Terrain, seed: number): TreeLi
       const hs = terrain.heights[t.face[k]];
       const i = t.i[k], j = t.j[k];
       if (i < 2 || j < 2 || i > GRID_N - 3 || j > GRID_N - 3) continue;
+      // (Step 95: its clearing clear of Emberleaf's hollows and rings.)
+      if (terrain.ember && [...terrain.ember.hollows, ...terrain.ember.rings].some((m) => m.face === t.face[k] && (m.ci - i) ** 2 + (m.cj - j) ** 2 < 100)) continue;
       let ok = true;
       for (let b = j - 2; b <= j + 3 && ok; b++)
         for (let a = i - 2; a <= i + 3; a++) if (Math.abs(hs[pointIndex(a, b)] - t.groundCm[k]) > O.roughCm || hs[pointIndex(a, b)] <= 0) { ok = false; break; }
@@ -622,9 +638,9 @@ export function addOldGiant(t: TreeList, terrain: Terrain, seed: number): TreeLi
     }
     if (pick >= 0) break;
   }
-  if (pick < 0) return t;
+  if (pick < 0) return null;
   // The clearing: every other tree within clearM goes (the list keeps its order otherwise).
-  const clear = units(O.clearM);
+  const clear = units(sp === EMBERWOOD ? O.elderClearM : O.clearM);
   const pp = at(pick);
   const keep: number[] = [];
   for (let k = 0; k < t.count; k++) if (k === pick || k >= n || dd(at(k), pp) >= clear * clear) keep.push(k);

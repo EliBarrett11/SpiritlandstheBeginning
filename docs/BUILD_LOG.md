@@ -4,6 +4,41 @@ Newest entry at the top.
 
 ---
 
+## Step 95: Emberleaf landmarks (terrain types P17, 2026-12-23)
+
+Elliott (16:38): "Fantastic! Push to live and proceed please!" Step 94 went live (d539bee, v94). This is Emberleaf's landmarks, built with the T16 art already in (no new art asked).
+
+**Built.**
+- **The Crimson Elder** (large; rules `src/sim/trees.ts` `addOldGiant`, look `src/render/treeShapes.ts` `buildElder`): an enormous ancient Emberwood, 28 m tall and as broad, alone in a clearing 38 m across. On a planet with Emberleaf it takes the Old Giant's place, with the same rules: it can't be felled, its roots block the way, and it drops a log every two minutes (up to three lying) for Kin to gather. Planets without Emberleaf keep the Old Giant pine. Drawn whole at every distance (no flat far version): a fluted trunk, great roots that follow the ground, limbs that fork three times over, about 5000 leaf cards, and 90 falling leaves at a time.
+- **Leaf-filled hollows** (7 at Normal; `src/sim/ember.ts`, `src/render/emberLandmarks.ts`): round dips in the woods about 18 m across and 1.7 m deep, drifted waist-deep with leaves. People inside are hidden until they strike (the cover rule of reed beds and waterfall spray).
+- **Mushroom rings** (10 at Normal; look only): a circle about 6 m across of 13 big scarlet toadstools with pale warts, small brown ones among them, in a small clearing.
+- All keep clear of villages, water, every other landmark and each other; no trees, rocks or grass in them. The Landmarks setting scales them.
+- **Old bug fixed on every planet:** tree bark was wound the wrong way round, so each trunk and branch showed the inside of its far wall. Hard to see on a thin birch, plain on the Elder. All trunks are now solid and catch the sun on the right side.
+- Tools: `__game.emberInfo()` gives `elder`, `hollows`, `rings`. Budget line "Ember landmarks" 0.05 ms.
+
+**Tests.** New `test/ember95.test.ts` (4): Classic has none and keeps its pine; Autumn Woods seeds 1-2 have the Elder in its clearing, all the hollows (deep enough, hiding, walkable) and rings, clear of trees and water; same seed, same landmarks; none at Landmarks "None". `test/treeShapes.test.ts` also checks that bark faces outward. Full suite: 723 of 726 passed; the 3 failures are the measured tick timings (tick10a, tick10b, tick12a), which also failed on this cloud machine before this step. After the last look changes (tree shapes, ground plants, mushroom colours) only the 7 affected test files were run again: 93 of 93 passed.
+
+**Perf.** Not measured (no GPU here). Added on Emberleaf planets only: one big tree always drawn, two static leaf meshes and two instanced mushroom meshes.
+
+**Shots** (cloud software renderer, 1280 x 720, Medium graphics): `/mnt/project-files/shots/emberleaf-p17/`.
+
+**Notes for Elliott.** To try it: match setup, Planet, preset "Autumn Woods". On a mixed planet with Emberleaf (such as one with Greenwood too) the Old Giant pine is replaced by the Crimson Elder; say if you would rather have both.
+
+**Time** (rough): 
+
+| Phase | Minutes |
+|---|---|
+| Reading and planning | 5 |
+| Coding | 20 |
+| Tests (in the background) | 12 |
+| Shots | 25 |
+| Fixing | 10 |
+| Total (overlapping) | about 50 |
+
+Wasted time: shots take 1-2 minutes each on the software renderer, and the inside-out bark was first mistaken for badly placed limbs.
+
+---
+
 ## Step 94: Emberleaf land and life (terrain types P16, 2026-12-23)
 
 Elliott (13:39): "Push to live and on to the next update! Great stuff." Step 93 went live (2fb5b74, v93). At 14:02 he sent all 19 T16 images. This step is the autumn woods' ground, water, trees, plants, loose leaves and animals; their landmarks are next (P17).

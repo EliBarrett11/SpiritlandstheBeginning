@@ -13,6 +13,7 @@ type N = any;
 
 /** Falling leaves per tree, and the most drawn at once (falling, floating). */
 const PER_TREE = 5;
+const ELDER_LEAVES = 90;
 const MAX_FALL = 1400;
 const MAX_FLOAT = 700;
 /** Trees further than this from the camera drop none; leaves shrink away over the last stretch (m). */
@@ -199,14 +200,16 @@ export class LeafFallView {
       if (!this.standing(t)) continue;
       const sp = this.list.species[t];
       const size = this.list.size[t] / 255;
-      const h = sp === EMBERWOOD ? 8 + 4 * size : sp === GOLDENOAK ? 11 + 5 * size : 14 + 5 * size;
-      const rad = sp === EMBERWOOD ? 3.6 : sp === GOLDENOAK ? 5.4 : 3.8;
+      // (Step 95: the Crimson Elder sheds far more, from far higher.)
+      const elder = t === this.list.old;
+      const h = elder ? 27 : sp === EMBERWOOD ? 8 + 4 * size : sp === GOLDENOAK ? 11 + 5 * size : 14 + 5 * size;
+      const rad = elder ? 13 : sp === EMBERWOOD ? 3.6 : sp === GOLDENOAK ? 5.4 : 3.8;
       // Two directions along the ground.
       const l1 = Math.hypot(z, x) || 1;
       const e1x = z / l1, e1z = -x / l1;
       const e2x = y * e1z, e2y = z * e1x - x * e1z, e2z = -y * e1x;
       const g0 = this.ground(x, y, z);
-      for (let i = 0; i < PER_TREE && n < MAX_FALL; i++, n++) {
+      for (let i = 0; i < (elder ? ELDER_LEAVES : PER_TREE) && n < MAX_FALL; i++, n++) {
         const s = t * 13.7 + i * 3.9;
         const az = hash(s) * 6.283, rr = rad * Math.sqrt(hash(s + 1.1));
         const px = Math.cos(az) * rr, py = Math.sin(az) * rr;

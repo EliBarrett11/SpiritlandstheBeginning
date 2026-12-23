@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { atan, dot, mix, positionWorld, sin, smoothstep, vec3 } from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { R, valueNoise } from './terrainMath';
-import type { TreeList } from '../sim/trees';
+import { isElder, type TreeList } from '../sim/trees';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -22,7 +22,7 @@ export class OldGiantView {
   constructor(list: TreeList, ground: (x: number, y: number, z: number) => number) {
     this.group.name = 'old-giant';
     const k = list.old;
-    if (k < 0) return;
+    if (k < 0 || isElder(list)) return; // (step 95: the Crimson Elder is drawn whole by the trees)
     const up = new THREE.Vector3(list.pos[k * 3], list.pos[k * 3 + 1], list.pos[k * 3 + 2]).normalize();
     const ref = Math.abs(up.y) < 0.99 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
     const ex = new THREE.Vector3().crossVectors(ref, up).normalize();

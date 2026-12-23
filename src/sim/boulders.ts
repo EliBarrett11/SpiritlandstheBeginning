@@ -1,4 +1,5 @@
 import { ASHLANDS, FROSTMOOR, GOLDGRASS, landmarkCount, MIREFEN, SUNSCAR } from './planetSettings';
+import { emberMarkClear } from './ember';
 import { ASH_MARKS, ashMarkClear, ashMarkCounts } from './ash';
 import { MIRE_MARKS, mireMarkClear } from './mire';
 import { onHollow } from './hollow';
@@ -225,6 +226,8 @@ export function placeBoulders(terrain: Terrain, trees: TreeList, seed: number): 
         if (kindMap[pointIndex(i, j)] !== LAND || kindMap[pointIndex(i + 1, j)] !== LAND || kindMap[pointIndex(i, j + 1)] !== LAND || kindMap[pointIndex(i + 1, j + 1)] !== LAND) continue;
         // Step 89: none on the Singing Dune (sand all over).
         if (duneAt(terrain.desert, f, i, j)) continue;
+        // Step 95: nor in Emberleaf's leaf-filled hollows and mushroom rings.
+        if (emberMarkClear(terrain.ember, f, i, j)) continue;
         const cu = cellU[f];
         const gx = toU(Math.floor((h10 - h00 + h11 - h01) / 2));
         const gy = toU(Math.floor((h01 - h00 + h11 - h10) / 2));
@@ -386,6 +389,7 @@ function addLandmarkRocks(
       for (let i = 2; i < N - 2; i++) {
         const h = hs[pointIndex(i, j)];
         if (h < L.erraticCm[0] || water[f][pointIndex(i, j)] !== LAND) continue;
+        if (terrain.ember && [-3, 0, 3].some((a) => [-3, 0, 3].some((b) => emberMarkClear(terrain.ember, f, i + a, j + b)))) continue;
         let steep = false;
         for (let b = j - 2; b <= j + 1 && !steep; b++) for (let a = i - 2; a <= i + 1; a++) if (cliff[f][b * N + a]) { steep = true; break; }
         if (steep) continue;

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BIRCH, PALM, PINE, SNAG, THORN, TREE_VARIANTS, CANE, CROWN, FERN, MANGROVE, PADDLE, PARASOL, BOTTLE, YELLOWBARK, FROSTFIR, CROOKWILLOW, PALETREE } from '../src/sim/trees';
-import { buildAll, buildTree, IMPOSTOR_VIEWS, impostorLayout, speciesSet, TREE_HEIGHT, treeScale, type CardInfo } from '../src/render/treeShapes';
+import { buildAll, buildElder, buildTree, IMPOSTOR_VIEWS, impostorLayout, speciesSet, TREE_HEIGHT, treeScale, type CardInfo } from '../src/render/treeShapes';
 
 const cards: CardInfo[] = JSON.parse(readFileSync('public/textures/trees.json', 'utf8')).cards;
 const shapes = [buildAll(0, cards), buildAll(1, cards)];
@@ -12,6 +12,23 @@ describe('tree shapes', () => {
       expect(lod.length).toBe(2 * TREE_VARIANTS);
       expect(lod.filter((s) => s.species === PINE).length).toBe(TREE_VARIANTS);
       expect(lod.filter((s) => s.species === BIRCH).length).toBe(TREE_VARIANTS);
+    }
+  });
+
+  it('bark faces outward (step 95: it faced in, and every trunk showed the inside of its far wall)', () => {
+    const elder = buildElder(cards.map((c) => ({ ...c, layer: 80 })), () => 0);
+    for (const s of [shapes[0][0], shapes[0][TREE_VARIANTS], elder]) {
+      const p = s.bark.positions, n = s.bark.normals, ix = s.bark.index;
+      let out = 0, all = 0;
+      for (let t = 0; t < ix.length; t += 3) {
+        const [a, b, c] = [ix[t] * 3, ix[t + 1] * 3, ix[t + 2] * 3];
+        const e = [0, 1, 2].map((k) => p[b + k] - p[a + k]), f = [0, 1, 2].map((k) => p[c + k] - p[a + k]);
+        const d = (e[1] * f[2] - e[2] * f[1]) * n[a] + (e[2] * f[0] - e[0] * f[2]) * n[a + 1] + (e[0] * f[1] - e[1] * f[0]) * n[a + 2];
+        if (Math.abs(d) < 1e-9) continue;
+        all++;
+        if (d > 0) out++;
+      }
+      expect(out / all).toBeGreaterThan(0.97);
     }
   });
 

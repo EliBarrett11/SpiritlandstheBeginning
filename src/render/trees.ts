@@ -6,7 +6,7 @@ import {
   vec2, vec3, vec4, atan, asin, int, mod, min, output,
 } from 'three/tsl';
 import type { TreeList } from '../sim/trees';
-import { GIANT, OLD_GIANT, TREE_VARIANTS } from '../sim/trees';
+import { GIANT, isElder, OLD_GIANT, TREE_VARIANTS } from '../sim/trees';
 import { decodeBC1, decodeBC3, decodeBC5 } from './bcDecode';
 import { PLANET_RADIUS } from './planet';
 import { seaTime } from './sea';
@@ -15,7 +15,7 @@ import { dirToFace, type FaceST } from './terrainMath';
 import { GRID_N } from '../sim/planetConstants';
 import {
   buildAll, speciesSet, impostorBandColumns, IMPOSTOR_AZIMUTHS, IMPOSTOR_ELEVATIONS, IMPOSTOR_VIEWS, impostorLayout, impostorViewDir,
-  treeScale, type CardInfo, type TreePart, type TreeShape,
+  treeScale, buildElder, ELDER, type CardInfo, type TreePart, type TreeShape,
 } from './treeShapes';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -217,15 +217,16 @@ const lodVisible = (lod: N, d: N): N => {
   const t = dither();
   const a = nearAmount(d);
   const b = midAmount(d);
-  return select(lod.lessThan(0.5), t.lessThan(a), t.greaterThanEqual(a).and(t.lessThan(b)));
+  // (Step 95: level 2, the Crimson Elder: drawn whole at any distance.)
+  return lod.greaterThan(1.5).or(select(lod.lessThan(0.5), t.lessThan(a), t.greaterThanEqual(a).and(t.lessThan(b))));
 };
 
 /**
  * In the shadow maps only near meshes and impostors cast (a mid tree's impostor shadow is as good as its mesh's at
  * that range, and far cheaper): near meshes fade out over the near band, impostors fade in.
  */
-const nearShadowVisible = (d: N): N => dither().lessThan(nearAmount(d));
-const collapseMid = (lod: N, p: N): N => select(lod.greaterThan(0.5), vec3(0), p);
+const nearShadowVisible = (lod: N, d: N): N => lod.greaterThan(1.5).or(dither().lessThan(nearAmount(d)));
+const collapseMid = (lod: N, p: N): N => select(lod.greaterThan(0.5).and(lod.lessThan(1.5)), vec3(0), p);
 
 /** Per-tree phase from its tint (each tree's tint is random). */
 const treePhase = (): N => fract(dot(batchColor.rgb, vec3(97.31, 13.7, 51.1)));
@@ -335,7 +336,7 @@ function barkMaterial(tx: TreeTextures): THREE.MeshStandardNodeMaterial {
   // Level-of-detail cross-fade.
   const dist = length(uEye.sub(positionWorld));
   mat.maskNode = lodVisible(varying(info.y), dist).and(specKeep(lp));
-  mat.maskShadowNode = nearShadowVisible(dist).and(specKeep(lp));
+  mat.maskShadowNode = nearShadowVisible(varying(info.y), dist).and(specKeep(lp));
   mat.name = 'tree-bark';
   return mat;
 }
@@ -361,7 +362,7 @@ function leafMaterial(tx: TreeTextures): THREE.MeshStandardNodeMaterial {
   // Step 14c: leaves against the sky darken under the fog of war themselves (they are not in the depth prepass).
   mat.outputNode = vec4(cardFog(output.rgb, positionWorld), output.a);
   mat.maskNode = lodVisible(varying(info.y), dist).and(specKeep(lp));
-  mat.maskShadowNode = nearShadowVisible(dist).and(specKeep(lp));
+  mat.maskShadowNode = nearShadowVisible(varying(info.y), dist).and(specKeep(lp));
   mat.alphaTest = 0.5;
   mat.alphaToCoverage = true;
   mat.side = THREE.DoubleSide;
@@ -723,6 +724,9 @@ export class TreeView {
   private readonly hiddenT: Uint8Array;
   private dirty = false;
   private specN = 0;
+  /** Step 95: the Crimson Elder (its index in the list, or -1) and its geometry, drawn at every distance. */
+  private elder = -1;
+  private elderGeom = 0;
   private readonly _v4 = new THREE.Vector4();
 
   private constructor(tx: TreeTextures, renderer: THREE.WebGPURenderer, list: TreeList, ground: (x: number, y: number, z: number) => number) {
@@ -734,6 +738,7 @@ export class TreeView {
     this.shapeTop = Float32Array.from(this.shapes[0].map((s) => s.height));
     this.placed = placeTrees(list, ground, this.shapeTop);
     this.hiddenT = new Uint8Array(list.count);
+    const elder = isElder(list) ? this.elderShape(list.old, cards) : null;
     this.shapeCrownR = Float32Array.from(this.shapes[0].map((s) => s.crownR * 0.8));
 
     // Near and mid: one BatchedMesh for bark, one for leaves, with every shape at both levels as geometries.
@@ -746,6 +751,12 @@ export class TreeView {
         lv += s.leaves.positions.length / 3;
         li += s.leaves.index.length;
       }
+    if (elder) {
+      bv += elder.bark.positions.length / 3;
+      bi += elder.bark.index.length;
+      lv += elder.leaves.positions.length / 3;
+      li += elder.leaves.index.length;
+    }
     this.bark = new THREE.BatchedMesh(this.capacity + SPECIALS * 2, bv, bi, barkMaterial(tx));
     this.leaves = new THREE.BatchedMesh(this.capacity + SPECIALS * 2, lv, li, leafMaterial(tx));
     for (let lod = 0; lod < 2; lod++)
@@ -755,6 +766,10 @@ export class TreeView {
         if (a !== b) throw new Error('tree geometry ids differ');
         this.geomIds[lod].push(a);
       }
+    if (elder) {
+      this.elderGeom = this.bark.addGeometry(partGeometry(elder.bark, elder.species, 2));
+      this.leaves.addGeometry(partGeometry(elder.leaves, elder.species, 2));
+    }
     for (const m of [this.bark, this.leaves]) {
       m.perObjectFrustumCulled = false;
       m.sortObjects = false;
@@ -782,7 +797,7 @@ export class TreeView {
     const iData = new Float32Array(p.count * 4);
     for (let k = 0; k < p.count; k++) {
       iData[k * 4] = hashU(k * 7 + 3) * Math.PI * 2;
-      iData[k * 4 + 1] = p.scale[k];
+      iData[k * 4 + 1] = k === this.elder ? 0 : p.scale[k]; // (step 95: the Crimson Elder has no impostor)
       iData[k * 4 + 2] = p.shape[k];
       iData[k * 4 + 3] = (p.tint[k * 3] + p.tint[k * 3 + 1] + p.tint[k * 3 + 2]) / 3;
     }
@@ -974,7 +989,7 @@ export class TreeView {
       if (dx * dx + dy * dy + dz * dz > (reach + 45) ** 2) continue;
       for (let q = s0; q < s1; q++) {
         const k = p.order[q];
-        if (this.hiddenT[k] || k >= this.wildFrom) continue;
+        if (this.hiddenT[k] || k >= this.wildFrom || k === this.elder) continue;
         const ex = p.pos[k * 3] - eye.x, ey = p.pos[k * 3 + 1] - eye.y, ez = p.pos[k * 3 + 2] - eye.z;
         const d = Math.sqrt(ex * ex + ey * ey + ez * ez);
         if (d < NEAR_END + margin) {
@@ -1018,6 +1033,18 @@ export class TreeView {
         slot++;
       }
     }
+    // Step 95: the Crimson Elder, at any distance.
+    if (this.elder >= 0 && slot < this.capacity) {
+      _m.fromArray(p.matrix, this.elder * 16);
+      _c.setRGB(0.86, 0.72, 0.9);
+      for (const m of [this.bark, this.leaves]) {
+        m.setGeometryIdAt(slot, this.elderGeom);
+        m.setMatrixAt(slot, _m);
+        m.setColorAt(slot, _c);
+        m.setVisibleAt(slot, true);
+      }
+      slot++;
+    }
     for (let i = slot; i < this.used; i++) {
       this.bark.setVisibleAt(i, false);
       this.leaves.setVisibleAt(i, false);
@@ -1025,6 +1052,26 @@ export class TreeView {
     this.used = slot;
     this.nearCount = near;
     this.midCount = mid;
+  }
+
+  /** Step 95: the Crimson Elder's own shape, in metres (its place in the list keeps the scale that gives its height). */
+  private elderShape(k: number, cards: CardInfo[]): TreeShape {
+    const p = this.placed;
+    this.elder = k;
+    p.scale[k] = ELDER.height / this.shapeTop[p.shape[k]];
+    const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
+    _m.fromArray(p.matrix, k * 16).extractBasis(X, Y, Z);
+    X.normalize(); Y.normalize(); Z.normalize();
+    const at = new THREE.Vector3(p.pos[k * 3], p.pos[k * 3 + 1], p.pos[k * 3 + 2]);
+    _m.makeBasis(X, Y, Z).setPosition(at);
+    _m.toArray(p.matrix, k * 16);
+    const q = new THREE.Vector3(), base = at.length();
+    return buildElder(cards, (x, z) => {
+      q.copy(at).addScaledVector(X, x).addScaledVector(Z, z).normalize();
+      const r = PLANET_RADIUS + this.groundFn(q.x, q.y, q.z);
+      // (The height along the trunk's own up: the planet curves away under the roots.)
+      return r * q.dot(Y) - base;
+    });
   }
 
   /**

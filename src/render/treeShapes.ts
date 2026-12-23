@@ -169,7 +169,8 @@ function tube(b: Builder, nodes: Node[], o: TubeOpts): void {
     for (let s = 0; s < S; s++) {
       const a = base + k * (S + 1) + s;
       const c = a + S + 1;
-      b.idx.push(a, c, a + 1, a + 1, c, c + 1);
+      // Facing out (step 95: they faced in, so every trunk showed the inside of its far wall).
+      b.idx.push(a, a + 1, c, a + 1, c + 1, c);
     }
 }
 
@@ -1804,6 +1805,132 @@ function buildAutumn(species: number, variant: number, lod: number, cards: CardI
     }
   }
   return finish(species, variant, lod, bark, leaves, crownC[1], Math.max(rx, ry));
+}
+
+/** Step 95: the Crimson Elder's size (m): its height and how far its crown reaches. */
+export const ELDER = { height: 28, reach: 14.5 };
+
+/**
+ * Step 95: the Crimson Elder: Emberleaf's one enormous ancient Emberwood (src/sim/trees.ts addOldGiant). A short, massive,
+ * fluted trunk on great roots that follow the ground (groundAt: its height against the trunk's foot, m, at x, z); a few
+ * huge crooked limbs that fork and fork again; a broad scarlet dome, every leaf cluster on a twig from the nearest limb.
+ * Drawn at this one level of detail at any distance.
+ */
+export function buildElder(cards: CardInfo[], groundAt: (x: number, z: number) => number): TreeShape {
+  const r = new Rng(47001);
+  const H = ELDER.height, tile = 2.3;
+  const sprays = layerCards(cards, 80);
+  const bark = new Builder();
+  const leaves = new Builder();
+  const crownC: V3 = [0.6, 17, -0.4];
+  const crownR: [number, number] = [ELDER.reach, H - crownC[1]];
+  // The trunk: leaning a little, waisted, its foot spreading into the roots; then fluted (deep vertical folds).
+  const splitY = 6.4;
+  const axis = (y: number): V3 => [0.05 * y + 0.18 * Math.sin(y * 0.55), y, -0.04 * y + 0.15 * Math.sin(y * 0.7 + 1)];
+  const trunk: Node[] = [];
+  for (let k = 0; k <= 18; k++) {
+    const y = -1.6 + ((splitY + 1.6) * k) / 18, yy = Math.max(0, y);
+    trunk.push({ p: axis(y), r: 1.35 + 1.0 * Math.exp(-yy / 0.9) + 0.3 * Math.max(0, (yy - 3.6) / 2.8) ** 2 });
+  }
+  // Its top closed over in the fork, a low gnarled boss between the limbs.
+  const rim = trunk[18].r;
+  for (const [dy, f] of [[0.35, 0.93], [0.65, 0.74], [0.85, 0.45], [0.92, 0.02]]) trunk.push({ p: axis(splitY + dy), r: rim * f });
+  tube(bark, trunk, { segments: 40, tile, height: H, branch: () => 0, phase: 0.2, ao: (k) => 0.46 + 0.2 * Math.min(1, Math.max(0, trunk[k].p[1]) / 5) });
+  for (let v = 0; v < bark.p.length; v += 3) {
+    const c = axis(bark.p[v + 1]);
+    const x = bark.p[v] - c[0], z = bark.p[v + 2] - c[2];
+    const a = Math.atan2(z, x) + bark.p[v + 1] * 0.07;
+    const f = 1 + 0.07 * Math.sin(a * 2 + bark.p[v + 1] * 1.3) + 0.1 * Math.sin(a * 7 + 0.6 * Math.sin(bark.p[v + 1] * 0.8)) + 0.05 * Math.sin(a * 13 + 1.7) + 0.05 * Math.sin(a * 3 + bark.p[v + 1] * 0.9);
+    bark.p[v] = c[0] + x * f;
+    bark.p[v + 2] = c[2] + z * f;
+  }
+  // Roots: from the flare out over the ground, twisting, some forking, their ends going under.
+  const root = (a0: number, from: number, reach: number, thick: number, s0: number): void => {
+    const nodes: Node[] = [];
+    const n = 12, w = range(r, 0, 6.3), bend = range(r, -0.5, 0.5);
+    for (let k = 0; k <= n; k++) {
+      const t = k / n;
+      const a = a0 + bend * t * t + 0.1 * Math.sin(t * 8 + w);
+      const d = from + reach * t;
+      const x = Math.cos(a) * d, z = Math.sin(a) * d;
+      // (Slim where it leaves the trunk, so its start is lost in the bark.)
+      const rad = thick * (1 - t) ** 0.75 * (0.45 + 0.55 * Math.min(1, t * 5)) + 0.05;
+      const y = groundAt(x, z) + s0 * (1 - t) ** 3.2 + rad * (0.35 - 1.5 * t * t);
+      nodes.push({ p: [x, y, z], r: rad });
+    }
+    tube(bark, nodes, { segments: 9, tile, height: H, branch: () => 0, phase: 0, ao: (k) => 0.52 + 0.14 * (k / n) });
+  };
+  const nr = 11;
+  for (let k = 0; k < nr; k++) {
+    const a = (k / nr) * Math.PI * 2 + range(r, -0.18, 0.18);
+    const reach = range(r, 5, 9);
+    root(a, 0.5, reach, range(r, 0.45, 0.7), range(r, 1.9, 2.9));
+    if (k % 2 === 0) root(a + range(r, 0.15, 0.3), 1.2, reach * 0.62, 0.3, 0.7);
+  }
+  // Limbs: seven from the fork, each forking three times over, steered to stay inside the dome.
+  const joints: { p: V3; d: number; phase: number; used: number }[] = [];
+  const inside = (p: V3): number => {
+    const q = sub(p, crownC);
+    return Math.hypot(q[0] / crownR[0], q[1] / crownR[1], q[2] / crownR[0]);
+  };
+  const limb = (start: V3, dir: V3, L: number, r0: number, depth: number, phase: number, bw: number): void => {
+    const n = depth === 0 ? 8 : 6;
+    let length = L;
+    while (length > 1 && inside(add(start, mul(norm(dir), length))) > 0.88) length -= 0.4;
+    const nodes = crook(branchNodes(start, dir, length, r0, r0 * 0.5, norm(cross(dir, [0, 1, 0])), depth === 0 ? 0.35 : 0.2, n), r, 0.2);
+    const at = (i: number): number => bw + (i / (n - 1)) * (length / 9);
+    tube(bark, nodes, { segments: [14, 9, 6, 5][depth], tile, height: H, phase, branch: at, ao: (i) => 0.5 + 0.12 * (i / (n - 1)) });
+    for (let i = depth === 0 ? 4 : 1; i < n; i++) {
+      joints.push({ p: nodes[i].p, d: at(i), phase, used: 0 });
+      if (depth > 1) joints.push({ p: mul(add(nodes[i - 1].p, nodes[i].p), 0.5), d: at(i - 0.5), phase, used: 0 });
+    }
+    if (depth === 3) return;
+    const kids = depth === 0 ? 4 : 3;
+    for (let c = 0; c < kids; c++) {
+      const i = Math.min(n - 1, Math.round((n - 1) * (0.5 + (0.5 * (c + 1)) / kids)));
+      const d0 = norm(sub(nodes[i].p, nodes[i - 1].p));
+      const side = (c % 2 ? 1 : -1) * range(r, 0.45, 0.85);
+      const d = norm(add(rotate(d0, [0, 1, 0], c === kids - 1 ? side * 0.4 : side), [0, range(r, -0.25, 0.6), 0]));
+      limb(nodes[i].p, d, length * range(r, 0.6, 0.8), nodes[i].r * range(r, 0.62, 0.8), depth + 1, rnd(r), at(i));
+    }
+  };
+  let az = 0.4;
+  for (let l = 0; l < 7; l++) {
+    az += (Math.PI * 2) / 6 + range(r, -0.2, 0.2);
+    const up = l === 6;
+    const d = dirAE(az, up ? 1.35 : range(r, 0.4, 0.9));
+    // (From the heart of the trunk: only the limb shows, never its cut end.)
+    limb(add(axis(splitY * range(r, 0.8, 0.9)), mul(d, -0.25)), d, up ? 9.5 : range(r, 10, 13), up ? 0.7 : range(r, 0.52, 0.72), 0, rnd(r), 0);
+  }
+  // The dome: billows of leaf clusters over an uneven shell, some deeper in, thin underneath.
+  const CLUSTERS = 420;
+  for (let c = 0; c < CLUSTERS; c++) {
+    const el = Math.asin(1 - (2 * (c + 0.5)) / CLUSTERS) + range(r, -0.06, 0.06);
+    const a = c * 2.39996 + range(r, -0.15, 0.15);
+    const keep = rnd(r);
+    if (el < -0.75 || (el < -0.3 && keep < 0.4)) continue;
+    const bulge = 0.88 + 0.1 * Math.sin(a * 5 + 1.3 + el * 3) * Math.cos(el * 4 + 0.4) + 0.07 * Math.sin(a * 9 - el * 6);
+    const deep = rnd(r) < 0.25 ? range(r, 0.55, 0.78) : range(r, 0.86, 1);
+    const u = dirAE(a, el);
+    const at: V3 = [crownC[0] + u[0] * crownR[0] * bulge * deep, crownC[1] + u[1] * crownR[1] * bulge * deep, crownC[2] + u[2] * crownR[0] * bulge * deep];
+    let best = joints[0], bd = Infinity;
+    for (const j of joints) {
+      const cost = len(sub(j.p, at)) + Math.max(0, j.p[1] - at[1]) * 0.6 + j.used * 0.5; // (shared out: no sheaves of twigs from one spot)
+      if (cost < bd) { bd = cost; best = j; }
+    }
+    best.used++;
+    const L = len(sub(at, best.p));
+    const twig: Node[] = [{ p: best.p, r: 0.05 + 0.018 * L }, { p: add(mul(add(best.p, at), 0.5), [L * range(r, -0.12, 0.12), L * range(r, -0.2, 0.04), L * range(r, -0.12, 0.12)]), r: 0.035 + 0.008 * L }, { p: at, r: 0.012 }];
+    tube(bark, twig, { segments: 5, tile, height: H, phase: best.phase, branch: (i) => best.d + 0.15 * i, ao: () => 0.42 });
+    const out = norm(sub(at, best.p));
+    for (let k = 0; k < 13; k++) {
+      const p = add(at, [range(r, -1.05, 1.05), range(r, -0.75, 0.65), range(r, -1.05, 1.05)]);
+      const up = norm(add(add(mul(u, 0.7), mul(out, 0.4)), [range(r, -0.7, 0.7), range(r, -0.35, 0.6), range(r, -0.7, 0.7)]));
+      const size = range(r, 1.25, 1.8);
+      card(leaves, { at: add(p, mul(up, -size * 0.3)), up, size, roll: range(r, 0, Math.PI), card: pickCard(sprays, r), crownC, crownR, height: H, branchW: best.d + 0.3, phase: best.phase });
+    }
+  }
+  return finish(EMBERWOOD, 0, 0, bark, leaves, crownC[1], crownR[0]);
 }
 
 /** The species drawn, from how many barks the loaded sets hold: 2 the woods only, 4 with the desert (step 81), 9 with

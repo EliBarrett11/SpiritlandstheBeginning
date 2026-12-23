@@ -16,6 +16,7 @@ import { placeJungleLandmarks, raiseTowers, shapeJungle, type JungleShapes } fro
 import { carveGreatWaterhole, carveWaterholes, raiseOutcrops, raiseTableRock, shapeSavanna, type SavannaShapes } from './savanna';
 import { carveTundraLandmarks, FrozenWater, shapeTundra, type TundraShapes } from './tundra';
 import { carveFenHollow, placeMireLandmarks, shapeMire, type MireShapes } from './mire';
+import { placeEmberLandmarks, type EmberShapes } from './ember';
 import { ashWeights, placeVents, raiseCaldera, raiseCones, shapeAsh, type AshShapes } from './ash';
 
 /**
@@ -94,6 +95,8 @@ export class Terrain {
   mire: MireShapes | null = null;
   /** Step 92: the Ashlands' lava fields, cinder cones and hot vents (null on a planet without Ashlands). */
   ash: AshShapes | null = null;
+  /** Step 95: Emberleaf's leaf-filled hollows and mushroom rings (null on a planet without Emberleaf). */
+  ember: EmberShapes | null = null;
   /** Counts height changes (the lakes work out their levels again when it moves). */
   version = 0;
   private sum = 0;
@@ -624,6 +627,8 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
     raiseCones(heights, seed | 0, map, villages.map((v) => v.p), ash, lakes, avoidAsh);
     placeVents(heights, seed | 0, map, villages.map((v) => v.p), ash, lakes, avoidAsh);
   }
+  // Step 95: Emberleaf's leaf-filled hollows and mushroom rings, last (own stream), clear of every landmark and water.
+  const ember = placeEmberLandmarks(heights, seed | 0, map, villages.map((v) => v.p), lakes, avoidAll, planet);
   const t = new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes, rivers, crowned?.crown ?? null, riven?.gorge ?? null, springs, sunk?.hollow ?? null);
   t.planet = planet;
   t.map = map;
@@ -633,6 +638,7 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   t.tundra = tundra;
   t.mire = mire;
   t.ash = ash;
+  t.ember = ember;
   if (tundra) t.ice = new FrozenWater(map);
   return t;
 }

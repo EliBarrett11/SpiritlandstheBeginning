@@ -2,7 +2,7 @@ import { warmPipelines } from './render/warmup';
 import './ui/style.css';
 import { World, TICK_MS, DEFAULT_SEED, generateTerrain, type Terrain } from './sim';
 import { ASHLANDS, EMBERLEAF, CLASSIC, GREENWOOD, isClassic, MIREFEN, parsePlanetCode, sameSettings, settingsCode, type PlanetSettings } from './sim/planetSettings';
-import { ASHFIG, BOGCYPRESS, CHARRED, CINDERPINE, COPPERBEECH, DROWNED, EMBERWOOD, GOLDENOAK, WEEPWILLOW } from './sim/trees';
+import { isElder, ASHFIG, BOGCYPRESS, CHARRED, CINDERPINE, COPPERBEECH, DROWNED, EMBERWOOD, GOLDENOAK, WEEPWILLOW } from './sim/trees';
 import { createRenderer, probeChip } from './render/gpu';
 import { PRESETS, PRESET_NAMES, SlowCheck, pixelRatioFor, presetOf, startPreset, stepDown, type Graphics, type Preset } from './ui/graphics';
 import * as THREE from 'three/webgpu';
@@ -89,6 +89,7 @@ import { PlainsLandmarksView } from './render/plainsLandmarks';
 import { AshVentsView } from './render/ashVents';
 import { AshLandmarksView } from './render/ashLandmarks';
 import { LeafFallView } from './render/leafFall';
+import { EmberLandmarksView } from './render/emberLandmarks';
 import { MireLandmarksView } from './render/mireLandmarks';
 import { KIND_BOGOAK, KIND_OBSIDIAN, KIND_TUBE } from './sim/boulders';
 import { WildlifeView } from './render/wildlife';
@@ -186,6 +187,8 @@ async function boot(): Promise<void> {
     // (Step 93: nor in the Ember Caldera's crater.)
     const cal = world.terrain.ash?.caldera;
     if (cal) { const v = [0, 0, 0]; cubeToDir(cal.face, cal.ci, cal.cj, v); pans.push({ v, c: Math.cos(((cal.craterCells + 1.5) * Math.PI) / 2 / GRID_N) }); }
+    // (Step 95: nor in Emberleaf's leaf-filled hollows, nor where a mushroom ring stands.)
+    for (const p of [...(world.terrain.ember?.hollows ?? []), ...(world.terrain.ember?.rings ?? [])]) { const v = [0, 0, 0]; cubeToDir(p.face, p.ci, p.cj, v); pans.push({ v, c: Math.cos(((p.rCells - 0.5) * Math.PI) / 2 / GRID_N) }); }
     if (pans.length) setBareAt((d) => pans.some((p) => d[0] * p.v[0] + d[1] * p.v[1] + d[2] * p.v[2] > p.c));
   }
   if (kindMap) setJungleAt((f, s, t) => kindMap.jungleAt(f, s, t));
@@ -286,6 +289,10 @@ async function boot(): Promise<void> {
   // Step 94: Emberleaf's loose leaves: falling from its trees, floating down its streams and on its pools.
   const leafFall = new LeafFallView(world.trees, world.terrain, (x, y, z) => heightField.groundDir(x, y, z), (t) => world.units.woods.state[t] === T_FULL, !!kindMap?.hasEmber, (f, i, j) => world.terrain.terrainAt(f, Math.round(j) * (GRID_N + 1) + Math.round(i)) === EMBERLEAF);
   scene.add(leafFall.group);
+  // Step 95: Emberleaf's leaf-filled hollows and mushroom rings (static meshes, built once; the Crimson Elder is in the trees).
+  const emberMarks = new EmberLandmarksView(world.terrain.ember, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(emberMarks.group);
+  budget.register('Ember landmarks', 0.05);
   budget.register('Falling leaves', 0.1);
   // Terrain types P2 (step 78): wildlife near the camera (look only; ?wildlife=0 leaves the land empty).
   const wildView = new WildlifeView(world.terrain, world.trees, standGround);
@@ -2276,6 +2283,9 @@ async function boot(): Promise<void> {
         streams: (world.terrain.rivers).map((r) => ({ line: r.path.map((k) => dir(r.face, k % S1, Math.floor(k / S1))), surface: r.surface })),
         pools: world.terrain.lakes.list.filter((l) => l.level > 0).map((l) => ({ dir: dir(l.face, l.ci, l.cj), level: l.level })),
         flats: flats.filter((_f, i) => i % 9 === 4).slice(0, 30), trees, leaves: leafFall.counts,
+        // Step 95: the landmarks.
+        elder: isElder(tl) ? dir(tl.face[tl.old], tl.i[tl.old], tl.j[tl.old]) : null,
+        hollows: (world.terrain.ember?.hollows ?? []).map((m) => dir(m.face, m.ci, m.cj)), rings: (world.terrain.ember?.rings ?? []).map((m) => dir(m.face, m.ci, m.cj)),
       };
     },
     /** Step 92, tools: the Ashlands' cones, vents, warm pools, ash flats and one tree of each Ashlands species. */
