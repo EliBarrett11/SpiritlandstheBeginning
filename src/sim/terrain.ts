@@ -7,7 +7,7 @@ import { carveLakes, LakeSet } from './lakes';
 import { carveRivers, type River } from './rivers';
 import { carveCrown, type Crown } from './crown';
 import { carveGorge, type Gorge } from './gorge';
-import { carveTarns, shapeHighlands, type HighlandShapes } from './highlands';
+import { carveTarns, raisePerch, shapeHighlands, stoneWeights, type HighlandShapes } from './highlands';
 import { carveHotSprings, onHotSprings, type HotSprings } from './hotsprings';
 import { carveHollow, type Hollow } from './hollow';
 import { bigLandmarks, CLASSIC, cleanSettings, mountainPercent, seaPercentile, type PlanetSettings } from './planetSettings';
@@ -555,7 +555,10 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   const big = bigLandmarks(planet);
   const crowned = big ? carveCrown(heights, seed | 0, villages.map((v) => v.p)) : null;
   // The Riven Gorge next (own stream too); its stream lakes follow the crater lake.
-  const riven = big ? carveGorge(heights, seed | 0, villages.map((v) => v.p), crowned?.crown ?? null) : null;
+  // (Step 97: on a planet with Stonecrown it is cut in the highlands, where a site fits; elsewhere if none does.)
+  const stoneW = highland ? stoneWeights(map) : null;
+  const onStone = stoneW ? (f: number, k: number): boolean => stoneW[f][k] >= 256 : undefined;
+  const riven = big ? (onStone ? carveGorge(heights, seed | 0, villages.map((v) => v.p), crowned?.crown ?? null, onStone) : null) ?? carveGorge(heights, seed | 0, villages.map((v) => v.p), crowned?.crown ?? null) : null;
   // The Steaming Springs next (own stream too), clear of both.
   const marks: { face: number; ci: number; cj: number; r: number }[] = [];
   if (crowned) marks.push({ face: crowned.crown.face, ci: crowned.crown.ci, cj: crowned.crown.cj, r: crowned.crown.crestCells + 6 });
@@ -642,6 +645,8 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
     placeVents(heights, seed | 0, map, villages.map((v) => v.p), ash, lakes, avoidAsh);
   }
   // Step 95: Emberleaf's leaf-filled hollows and mushroom rings, last (own stream), clear of every landmark and water.
+  // Step 97: Stonecrown's Eagle's Perch (own stream), clear of everything so far.
+  if (highland) raisePerch(heights, seed | 0, map, villages.map((v) => v.p), highland, lakes, avoidAll, planet);
   const ember = placeEmberLandmarks(heights, seed | 0, map, villages.map((v) => v.p), lakes, avoidAll, planet);
   const t = new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes, rivers, crowned?.crown ?? null, riven?.gorge ?? null, springs, sunk?.hollow ?? null);
   t.planet = planet;

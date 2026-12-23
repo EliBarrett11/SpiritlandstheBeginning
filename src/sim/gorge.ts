@@ -69,9 +69,9 @@ export const gorgeStats = { tried: 0, cands: 0, low: 0, rough: 0, floor: 0, long
 
 /**
  * Carves the Riven Gorge into the height grid and returns it with its two stream lakes (unpainted: carveLakes takes
- * them first), or null when no site fits.
+ * them first), or null when no site fits. Step 97: `only` keeps its middle on some of the land (Stonecrown).
  */
-export function carveGorge(heights: Int32Array[], seed: number, villages: readonly CubePoint[], crown: Crown | null): { gorge: Gorge; lakes: Lake[] } | null {
+export function carveGorge(heights: Int32Array[], seed: number, villages: readonly CubePoint[], crown: Crown | null, only?: (f: number, k: number) => boolean): { gorge: Gorge; lakes: Lake[] } | null {
   const G = GORGE;
   const rng = new Rng((seed ^ 0x676f7267) | 0);
   const vpos = villages.map((v) => spherifyInt(cubePos(v.face, v.i, v.j)));
@@ -83,7 +83,7 @@ export function carveGorge(heights: Int32Array[], seed: number, villages: readon
   for (let f = 0; f < 6; f++)
     for (let j = pad; j <= N - pad; j += 3)
       for (let i = pad; i <= N - pad; i += 3) {
-        if (heights[f][pointIndex(i, j)] < G.minGroundCm) continue;
+        if (heights[f][pointIndex(i, j)] < G.minGroundCm || (only && !only(f, pointIndex(i, j)))) continue;
         const s = spherifyInt(cubePos(f, i, j));
         if (vpos.some((v) => (v[0] - s[0]) ** 2 + (v[1] - s[1]) ** 2 + (v[2] - s[2]) ** 2 < far * far)) continue;
         cands.push({ f, i, j });

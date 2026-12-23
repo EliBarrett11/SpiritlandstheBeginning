@@ -90,8 +90,9 @@ import { AshVentsView } from './render/ashVents';
 import { AshLandmarksView } from './render/ashLandmarks';
 import { LeafFallView } from './render/leafFall';
 import { EmberLandmarksView } from './render/emberLandmarks';
+import { StoneLandmarksView } from './render/stoneLandmarks';
 import { MireLandmarksView } from './render/mireLandmarks';
-import { KIND_BOGOAK, KIND_OBSIDIAN, KIND_TUBE } from './sim/boulders';
+import { KIND_BOGOAK, KIND_CARVED, KIND_OBSIDIAN, KIND_STACK, KIND_TUBE } from './sim/boulders';
 import { WildlifeView } from './render/wildlife';
 import type { Species } from './render/wildlifeBrain';
 import { InlandWaterMap, setInlandWater } from './render/lakeGround';
@@ -294,6 +295,10 @@ async function boot(): Promise<void> {
   const emberMarks = new EmberLandmarksView(world.terrain.ember, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(emberMarks.group);
   budget.register('Ember landmarks', 0.05);
+  // Step 97: Stonecrown's rock stacks, wind-carved boulders and the fang and nest on Eagle's Perch (static meshes, built once).
+  const stoneMarks = new StoneLandmarksView(world.boulders, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(stoneMarks.group);
+  budget.register('Stone landmarks', 0.05);
   budget.register('Falling leaves', 0.1);
   // Terrain types P2 (step 78): wildlife near the camera (look only; ?wildlife=0 leaves the land empty).
   const wildView = new WildlifeView(world.terrain, world.trees, standGround);
@@ -2309,6 +2314,12 @@ async function boot(): Promise<void> {
           }
       }
       walls.sort((a, b) => b.drop - a.drop);
+      const PC = world.terrain.highland?.perch, GO = world.terrain.gorge, BL = world.boulders;
+      const rocks = (kind: number): { dir: number[]; tall: number; wide: number }[] => {
+        const out: { dir: number[]; tall: number; wide: number }[] = [];
+        for (let b = 0; b < BL.count; b++) if (BL.kind[b] === kind) out.push({ dir: dir(BL.face[b], BL.i[b], BL.j[b]), tall: BL.liftCm[b], wide: BL.diamCm[b] });
+        return out;
+      };
       const trees: Record<string, number[][]> = { windpine: [], cragberry: [], knotwood: [] };
       const tl = world.trees;
       for (let t = 0; t < tl.count; t++) {
@@ -2318,6 +2329,10 @@ async function boot(): Promise<void> {
       return {
         tarns: (world.terrain.highland?.tarns ?? []).map((l) => ({ dir: dir(l.face, l.ci, l.cj), r: l.rCells, level: l.levelCm })),
         flats: flats.filter((_f, i) => i % 7 === 3).slice(0, 40), walls: walls.slice(0, 60), trees,
+        // Step 97: the landmarks.
+        perchAt: PC ? [{ dir: dir(PC.face, PC.ci, PC.cj), top: PC.topCm, out: dir(PC.face, PC.ci + PC.di * 9, PC.cj + PC.dj * 9) }] : [],
+        gorgeAt: GO ? [{ dir: dir(GO.face, GO.ci, GO.cj), along: dir(GO.face, GO.ci + Math.round((GO.dx * 8) / 1024), GO.cj + Math.round((GO.dy * 8) / 1024)), floor: GO.floorCm }] : [],
+        stackAt: rocks(KIND_STACK), carvedAt: rocks(KIND_CARVED),
       };
     },
     /** Step 92, tools: the Ashlands' cones, vents, warm pools, ash flats and one tree of each Ashlands species. */

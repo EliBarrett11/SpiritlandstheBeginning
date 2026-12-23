@@ -1157,7 +1157,7 @@ export class Units {
     this.openGrass = savannaPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.snow = snowPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.mire = mirePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages, terrain.mire);
-    this.stone = stonePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
+    this.stone = stonePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages, terrain.highland);
     this.vent = ventPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.ash);
     this.fixed = new ObstacleMap(this.graph);
     this.huts = new ObstacleMap(this.graph);

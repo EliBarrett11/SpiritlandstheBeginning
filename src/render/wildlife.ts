@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sdfGeometry, toModel, type Prim } from './sdfModel';
 import { R, dirToFace, type FaceST } from './terrainMath';
 import { villageCount, villageDir } from './villages';
+import { cubePos, spherifyInt } from '../sim/cube';
 import { GRID_N } from '../sim/planetConstants';
 import type { Terrain, TreeList } from '../sim';
 import { FLEE, FLY, GRAZE, LAND, ALERT, PASS, WILDLIFE_RULES, WildlifeBrain, isBird, isDeerLike, isSoarer, type Animal, type WildEnv } from './wildlifeBrain';
@@ -1805,6 +1806,11 @@ export class WildlifeView {
       },
     };
     this.brain = new WildlifeBrain(env, R);
+    const perch = terrain.highland?.perch;
+    if (perch) {
+      const q = spherifyInt(cubePos(perch.face, perch.ci, perch.cj)), l = Math.hypot(q[0], q[1], q[2]);
+      this.brain.perch = [q[0] / l, q[1] / l, q[2] / l];
+    }
   }
 
   /** The skinned deer drawing an animal (from the pool, or new). */

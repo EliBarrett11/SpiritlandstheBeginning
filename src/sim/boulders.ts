@@ -1,6 +1,7 @@
-import { ASHLANDS, FROSTMOOR, GOLDGRASS, landmarkCount, MIREFEN, SUNSCAR } from './planetSettings';
+import { ASHLANDS, FROSTMOOR, GOLDGRASS, landmarkCount, MIREFEN, STONECROWN, SUNSCAR } from './planetSettings';
 import { emberMarkClear } from './ember';
 import { ASH_MARKS, ashMarkClear, ashMarkCounts } from './ash';
+import { STONE_MARKS, stoneMarkClear } from './highlands';
 import { MIRE_MARKS, mireMarkClear } from './mire';
 import { onHollow } from './hollow';
 import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
@@ -69,7 +70,7 @@ export interface BoulderList {
   readonly liftCm: Uint16Array;
 }
 
-export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch', 'old giant', 'needle', 'mossy trunk', 'root arch', 'strangler fig', 'termite tower', 'ice', 'ice spike', 'bog oak', 'obsidian spire', 'lava tube'] as const;
+export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch', 'old giant', 'needle', 'mossy trunk', 'root arch', 'strangler fig', 'termite tower', 'ice', 'ice spike', 'bog oak', 'obsidian spire', 'lava tube', 'rock stack', 'wind-carved boulder', 'perch fang'] as const;
 export const KIND_TOR = 5;
 export const KIND_ERRATIC = 6;
 export const KIND_HOODOO = 7;
@@ -95,6 +96,11 @@ export const KIND_BOGOAK = 17;
 export const KIND_OBSIDIAN = 18;
 /** Step 93: a lava tube (Ashlands): a long, low, broken tunnel of rock (diameter = its width, lift = its length, cm). */
 export const KIND_TUBE = 19;
+/** Step 97, Stonecrown's (drawn by render/stoneLandmarks.ts): a balanced stack of rocks, a boulder carved by the wind
+ * (lift = its height, cm), and the fang of rock on top of Eagle's Perch. */
+export const KIND_STACK = 20;
+export const KIND_CARVED = 21;
+export const KIND_PERCH = 22;
 
 /**
  * Step 64, natural landmarks (Elliott approved the plan 2026-12-19): rock tors and erratics, made from boulders.
@@ -228,6 +234,8 @@ export function placeBoulders(terrain: Terrain, trees: TreeList, seed: number): 
         if (duneAt(terrain.desert, f, i, j)) continue;
         // Step 95: nor in Emberleaf's leaf-filled hollows and mushroom rings.
         if (emberMarkClear(terrain.ember, f, i, j)) continue;
+        // Step 97: nor on Eagle's Perch.
+        if (stoneMarkClear(terrain.highland, f, i, j)) continue;
         const cu = cellU[f];
         const gx = toU(Math.floor((h10 - h00 + h11 - h01) / 2));
         const gy = toU(Math.floor((h01 - h00 + h11 - h10) / 2));
@@ -390,6 +398,7 @@ function addLandmarkRocks(
         const h = hs[pointIndex(i, j)];
         if (h < L.erraticCm[0] || water[f][pointIndex(i, j)] !== LAND) continue;
         if (terrain.ember && [-3, 0, 3].some((a) => [-3, 0, 3].some((b) => emberMarkClear(terrain.ember, f, i + a, j + b)))) continue;
+        if (stoneMarkClear(terrain.highland, f, i, j)) continue;
         let steep = false;
         for (let b = j - 2; b <= j + 1 && !steep; b++) for (let a = i - 2; a <= i + 1; a++) if (cliff[f][b * N + a]) { steep = true; break; }
         if (steep) continue;
@@ -799,6 +808,56 @@ function addLandmarkRocks(
         }
         spires++;
       }
+    }
+  }
+
+  // Step 97: Stonecrown's rock stacks and wind-carved boulders, last (on dry, level highland, off the big landmarks),
+  // and the fang on top of Eagle's Perch.
+  if (terrain.highland) {
+    const M = STONE_MARKS, G = terrain.gorge, P = terrain.highland.perch;
+    const sc: (typeof cand)[number][] = [];
+    const vC = units(M.villageM2);
+    for (let f = 0; f < 6; f++) {
+      const hs = terrain.heights[f];
+      for (let j = 3; j < N - 3; j++)
+        for (let i = 3; i < N - 3; i++) {
+          const k = pointIndex(i, j), h = hs[k];
+          if (h < 200 || water[f][k] !== LAND || terrain.terrainAt(f, k) !== STONECROWN) continue;
+          let lo = h, hi = h;
+          for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) { const q = hs[pointIndex(a, b)]; lo = Math.min(lo, q); hi = Math.max(hi, q); }
+          if (hi - lo > 130) continue;
+          if (stoneMarkClear(terrain.highland, f, i, j)) continue;
+          if (G && G.face === f && (G.ci - i) ** 2 + (G.cj - j) ** 2 < (G.halfLen + 3) ** 2) continue;
+          const sp = spherifyInt(cubePos(f, i, j));
+          if (villages.some((v) => (v[0] - sp[0]) ** 2 + (v[1] - sp[1]) ** 2 + (v[2] - sp[2]) ** 2 < vC * vC)) continue;
+          sc.push({ f, i, j, s: sp, h, score: hash3(i, j, f, seed ^ 0x57ac) });
+        }
+    }
+    sc.sort((a, b) => a.score - b.score || a.f - b.f || a.j - b.j || a.i - b.i);
+    const sp2 = units(M.spacingM);
+    const mine: Vec3i[] = [];
+    const wantS = landmarkCount(terrain.planet, M.stacks), wantC = landmarkCount(terrain.planet, M.carved);
+    let stacks = 0, carved = 0;
+    for (const c of sc) {
+      if (stacks >= wantS && carved >= wantC) break;
+      if (mine.some((p) => (p[0] - c.s[0]) ** 2 + (p[1] - c.s[1]) ** 2 + (p[2] - c.s[2]) ** 2 < sp2 * sp2)) continue;
+      if (placed.some((p) => (p[0] - c.s[0]) ** 2 + (p[1] - c.s[1]) ** 2 + (p[2] - c.s[2]) ** 2 < units(5) ** 2) || trunkNear(c.s, units(4))) continue;
+      const hh = c.score;
+      mine.push(c.s);
+      // (Three stacks to two carved boulders, so both kinds spread over the land.)
+      const carve = carved < wantC && (stacks >= wantS || (stacks + carved) % 5 >= 3);
+      if (carve) {
+        push(c, 0, 0, size(M.carvedCm, hh >>> 3), KIND_CARVED, size(M.carvedTallCm, hh >>> 9), 210, (hh >>> 16) & 255);
+        carved++;
+      } else {
+        push(c, 0, 0, size(M.stackCm, hh >>> 3), KIND_STACK, size(M.stackTallCm, hh >>> 9), 211, (hh >>> 16) & 255);
+        stacks++;
+      }
+    }
+    if (P) {
+      // (In the middle of the top: people stand and walk all round it.)
+      const i = P.ci, j = P.cj;
+      push({ f: P.face, i, j, s: spherifyInt(cubePos(P.face, i, j)), h: P.topCm, score: 0 }, 0, 0, M.fangCm, KIND_PERCH, M.fangTallCm, 212);
     }
   }
 }
