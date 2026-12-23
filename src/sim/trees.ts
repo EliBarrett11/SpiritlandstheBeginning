@@ -1,7 +1,8 @@
-import { ASHLANDS, EMBERLEAF, FROSTMOOR, GOLDGRASS, GREENWILD, landmarkCount, MIREFEN, STONECROWN, SUNSCAR } from './planetSettings';
+import { ASHLANDS, EMBERLEAF, FROSTMOOR, GOLDGRASS, GREENWILD, landmarkCount, MIREFEN, SALTSHORE, STONECROWN, SUNSCAR } from './planetSettings';
 import { ASH_RULES, ashMarkClear } from './ash';
 import { emberMarkClear } from './ember';
 import { STONE_RULES, stoneMarkClear } from './highlands';
+import { beachClear, SHORE_RULES } from './shore';
 import { MIRE_RULES, mireMarkClear } from './mire';
 import { tundraMarkClear, TUNDRA_RULES } from './tundra';
 import { savannaMarkClear, SAVANNA_RULES } from './savanna';
@@ -64,7 +65,11 @@ export const COPPERBEECH = 24;
 export const WINDPINE = 25;
 export const CRAGBERRY = 26;
 export const KNOTWOOD = 27;
-export const SPECIES_NAMES = ['pine', 'birch', 'palm', 'ironthorn', 'snag', 'crowntree', 'tree fern', 'reed-cane', 'paddle-leaf', 'mangrove', 'parasol tree', 'bottle tree', 'yellowbark', 'frostfir', 'crookwillow', 'paletree', 'weepwillow', 'drowned tree', 'bogcypress', 'charred snag', 'cinderpine', 'ashfig', 'emberwood', 'goldenoak', 'copperbeech', 'windpine', 'cragberry', 'knotwood'] as const;
+/** Step 98: Saltshore's trees: the leaning Saltpalm, the tall wispy Sighwood, the low crooked Drumleaf. */
+export const SALTPALM = 28;
+export const SIGHWOOD = 29;
+export const DRUMLEAF = 30;
+export const SPECIES_NAMES = ['pine', 'birch', 'palm', 'ironthorn', 'snag', 'crowntree', 'tree fern', 'reed-cane', 'paddle-leaf', 'mangrove', 'parasol tree', 'bottle tree', 'yellowbark', 'frostfir', 'crookwillow', 'paletree', 'weepwillow', 'drowned tree', 'bogcypress', 'charred snag', 'cinderpine', 'ashfig', 'emberwood', 'goldenoak', 'copperbeech', 'windpine', 'cragberry', 'knotwood', 'saltpalm', 'sighwood', 'drumleaf'] as const;
 export const SPECIES_COUNT = SPECIES_NAMES.length;
 /** Step 81: trees per cell in the desert, out of 256 of the woods' (about a fifth: the desert is short of wood). */
 export const DESERT_TREES = 52;
@@ -217,6 +222,12 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
     if (!kd || kd.length === 0) return false;
     return kd[pointIndex(i, j)] === STONECROWN || kd[pointIndex(i + 1, j)] === STONECROWN || kd[pointIndex(i, j + 1)] === STONECROWN || kd[pointIndex(i + 1, j + 1)] === STONECROWN;
   };
+  // Step 98: Saltshore cells (every corner: the strip's edge keeps the trees of the land behind).
+  const shoreCell = (f: number, i: number, j: number): boolean => {
+    const kd = kinds[f];
+    if (!kd || kd.length === 0) return false;
+    return kd[pointIndex(i, j)] === SALTSHORE && kd[pointIndex(i + 1, j)] === SALTSHORE && kd[pointIndex(i, j + 1)] === SALTSHORE && kd[pointIndex(i + 1, j + 1)] === SALTSHORE;
+  };
   const vents = new Set((terrain.ash?.vents ?? []).map((v) => v.face * 1_000_000 + pointIndex(v.i, v.j)));
 
   for (let f = 0; f < 6; f++) {
@@ -232,8 +243,11 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         const hi = Math.max(h00, h10, h01, h11);
         const jungle = jungleCell(f, i, j) && !desertCell(f, i, j);
         const mire = !jungle && !desertCell(f, i, j) && mireCell(f, i, j);
-        const minCm = jungle ? JUNGLE_RULES.mangroveMinCm : mire ? MIRE_RULES.treeMinCm : TREE_RULES.minHeightCm;
+        const sandy = shoreCell(f, i, j);
+        const minCm = sandy ? SHORE_RULES.treeMinCm : jungle ? JUNGLE_RULES.mangroveMinCm : mire ? MIRE_RULES.treeMinCm : TREE_RULES.minHeightCm;
         if (hi < minCm || lo > TREE_RULES.maxHeightCm) continue;
+        // Step 98: nor where a village's boats go out.
+        if (beachClear(terrain.shore, f, i, j)) continue;
         // Step 65: nothing grows in a hill lake or on its wet shore.
         if (lakeLv[pointIndex(i, j)] || lakeLv[pointIndex(i + 1, j)] || lakeLv[pointIndex(i, j + 1)] || lakeLv[pointIndex(i + 1, j + 1)]) continue;
         // Natural landmarks: nor on the Steaming Springs' crust.
@@ -303,6 +317,8 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         // Step 96: Stonecrown: thinner woods, and trees standing alone out on the open tops.
         const stone = !desert && !jungle && !savanna && !tundra && !mire && !ash && stoneCell(f, i, j);
         if (stone) p = Math.floor((p * STONE_RULES.treePct) / 100) + 260;
+        // Step 98: Saltshore: groves and lone trees on the dunes and behind them.
+        if (sandy) p = Math.floor((Math.max(pForest, pOpen, 2600) * SHORE_RULES.treePct) / 100);
         if ((hB & 0xffff) >= p) continue;
 
         // Spacing: no trunk closer than the minimum to one already planted.
@@ -335,7 +351,12 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         let species = (hash3(f, i, j, seed + 77) & 0xffff) < pine ? PINE : BIRCH;
         // Step 81: in the desert, fan palms by water (lake shores, oases, low coasts); elsewhere ironthorn, with a
         // third of them long dead (bleached snags).
-        if (desert) {
+        if (sandy) {
+          // Step 98: Saltpalms nearest the water, Drumleaves among the dunes, Sighwoods behind them.
+          const roll = hash3(f, i, j, seed + 9801) & 1023;
+          const back = (terrain.shore?.coastCm[f * FACE_POINTS + pointIndex(i, j)] ?? 0) > 2600;
+          species = lake || hCm < 260 ? (roll < 700 ? SALTPALM : roll < 900 ? DRUMLEAF : SIGHWOOD) : back ? (roll < 560 ? SIGHWOOD : roll < 800 ? SALTPALM : DRUMLEAF) : roll < 420 ? SALTPALM : roll < 740 ? DRUMLEAF : SIGHWOOD;
+        } else if (desert) {
           const wet = lake || hCm < 420;
           const roll = hash3(i, f, j, seed + 911) & 1023;
           species = wet ? (roll < 820 ? PALM : THORN) : roll < 60 ? PALM : roll < 700 ? THORN : SNAG;

@@ -10,7 +10,7 @@ import { WILD_LEVEL_NAMES, WILD_NORMAL } from '../sim/wild';
 import { TRIBE_NAMES } from '../render/buildings';
 import { PLANET_RADIUS_M, planetFor } from '../sim/planetConstants';
 import {
-  CLASSIC, cleanSettings, LANDMARK_LEVELS, MIX_MAX, MOUNTAIN_LEVELS, parsePlanetCode, PLANET_PRESETS, planetCode, sameSettings, TERRAINS,
+  CLASSIC, cleanSettings, LANDMARK_LEVELS, MIX_MAX, MOUNTAIN_LEVELS, parsePlanetCode, PLANET_PRESETS, planetCode, SALTSHORE, sameSettings, TERRAINS,
   WATER_LEVELS, type PlanetSettings,
 } from '../sim/planetSettings';
 
@@ -471,7 +471,8 @@ export class MatchScreens {
       custom.style.display = this.planetMode === 2 ? '' : 'none';
       presetBtns.forEach((b, k) => b.classList.toggle('on', sameSettings(PLANET_PRESETS[k].settings, p)));
       for (const f of syncs) f();
-      const several = p.mix.filter((x) => x > 0).length > 1;
+      // (Step 98: Saltshore is only the coast: nobody starts in it.)
+      const several = p.mix.filter((x, k) => x > 0 && k !== SALTSHORE).length > 1;
       startsLabel.style.display = starts.style.display = several ? '' : 'none';
       startBtns.forEach((b, k) => b.classList.toggle('on', (k === 1) === p.mixedStarts));
       if (document.activeElement !== code) code.value = planetCode(this.setup.seed, p);

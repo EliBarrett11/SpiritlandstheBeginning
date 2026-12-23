@@ -44,7 +44,7 @@ describe('planet settings and codes', () => {
     expect(parsePlanetCode('42')).toEqual({ seed: 42, settings: CLASSIC });
     const s: PlanetSettings = { ...CLASSIC, water: 4, mountains: 0, landmarks: 3 };
     const code = planetCode(7, s);
-    expect(code).toBe('7-4030-a00000000');
+    expect(code).toBe('7-4030-a000000000');
     const back = parsePlanetCode(code)!;
     expect(back.seed).toBe(7);
     expect(isClassic(back.settings)).toBe(false);

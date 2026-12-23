@@ -1,5 +1,6 @@
 import { ASHLANDS, FROSTMOOR, GOLDGRASS, landmarkCount, MIREFEN, STONECROWN, SUNSCAR } from './planetSettings';
 import { emberMarkClear } from './ember';
+import { beachClear } from './shore';
 import { ASH_MARKS, ashMarkClear, ashMarkCounts } from './ash';
 import { STONE_MARKS, stoneMarkClear } from './highlands';
 import { MIRE_MARKS, mireMarkClear } from './mire';
@@ -234,6 +235,8 @@ export function placeBoulders(terrain: Terrain, trees: TreeList, seed: number): 
         if (duneAt(terrain.desert, f, i, j)) continue;
         // Step 95: nor in Emberleaf's leaf-filled hollows and mushroom rings.
         if (emberMarkClear(terrain.ember, f, i, j)) continue;
+        // Step 98: nor in the way of a village beach's Docks.
+        if (beachClear(terrain.shore, f, i, j)) continue;
         // Step 97: nor on Eagle's Perch.
         if (stoneMarkClear(terrain.highland, f, i, j)) continue;
         const cu = cellU[f];
@@ -398,6 +401,7 @@ function addLandmarkRocks(
         const h = hs[pointIndex(i, j)];
         if (h < L.erraticCm[0] || water[f][pointIndex(i, j)] !== LAND) continue;
         if (terrain.ember && [-3, 0, 3].some((a) => [-3, 0, 3].some((b) => emberMarkClear(terrain.ember, f, i + a, j + b)))) continue;
+        if (beachClear(terrain.shore, f, i, j)) continue;
         if (stoneMarkClear(terrain.highland, f, i, j)) continue;
         let steep = false;
         for (let b = j - 2; b <= j + 1 && !steep; b++) for (let a = i - 2; a <= i + 1; a++) if (cliff[f][b * N + a]) { steep = true; break; }

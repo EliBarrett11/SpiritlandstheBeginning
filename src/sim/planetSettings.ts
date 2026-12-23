@@ -23,6 +23,7 @@ export const TERRAINS = [
   { key: 'ashlands', name: 'Ashlands', built: true },
   { key: 'emberleaf', name: 'Emberleaf', built: true },
   { key: 'stonecrown', name: 'Stonecrown', built: true },
+  { key: 'saltshore', name: 'Saltshore', built: true },
 ] as const;
 export const TERRAIN_COUNT = TERRAINS.length;
 export const GREENWOOD = 0;
@@ -42,6 +43,8 @@ export const ASHLANDS = 6;
 export const EMBERLEAF = 7;
 /** Step 96: rocky highlands. */
 export const STONECROWN = 8;
+/** Step 98: sandy beaches: a strip along the coast (src/sim/shore.ts), never a patch of its own. */
+export const SALTSHORE = 9;
 
 export const WATER_LEVELS = ['Dry', 'Less', 'Normal', 'More', 'Lots'] as const;
 export const MOUNTAIN_LEVELS = ['Flat', 'Low', 'Normal', 'High', 'Huge'] as const;
@@ -57,30 +60,32 @@ export interface PlanetSettings {
   readonly mixedStarts: boolean;
 }
 
-export const CLASSIC: PlanetSettings = { mix: [MIX_MAX, 0, 0, 0, 0, 0, 0, 0, 0], water: 2, mountains: 2, landmarks: 2, mixedStarts: false };
+export const CLASSIC: PlanetSettings = { mix: [MIX_MAX, 0, 0, 0, 0, 0, 0, 0, 0, 0], water: 2, mountains: 2, landmarks: 2, mixedStarts: false };
 
 /** Ready-made planets (only those whose terrains are built are offered). */
 export const PLANET_PRESETS: readonly { name: string; tip: string; settings: PlanetSettings }[] = [
   { name: 'Classic', tip: 'The planet as it has always been.', settings: CLASSIC },
   // Step 79: the first planets with desert.
   // (Step 89: all five terrains in even shares; it was woods and desert half and half when only those were built.)
-  { name: 'Balanced', tip: 'All five terrains in even shares: woods, desert, jungle, savanna and tundra.', settings: { ...CLASSIC, mix: [2, 2, 2, 2, 2, 0, 0, 0, 0] } },
-  { name: 'Sun and Sand', tip: 'Green woods and red desert, half and half.', settings: { ...CLASSIC, mix: [5, 5, 0, 0, 0, 0, 0, 0, 0] } },
-  { name: 'Dune World', tip: 'Red desert everywhere: dunes, mesas and rare oases.', settings: { ...CLASSIC, mix: [0, 10, 0, 0, 0, 0, 0, 0, 0], water: 1 } },
+  { name: 'Balanced', tip: 'All five terrains in even shares: woods, desert, jungle, savanna and tundra.', settings: { ...CLASSIC, mix: [2, 2, 2, 2, 2, 0, 0, 0, 0, 0] } },
+  { name: 'Sun and Sand', tip: 'Green woods and red desert, half and half.', settings: { ...CLASSIC, mix: [5, 5, 0, 0, 0, 0, 0, 0, 0, 0] } },
+  { name: 'Dune World', tip: 'Red desert everywhere: dunes, mesas and rare oases.', settings: { ...CLASSIC, mix: [0, 10, 0, 0, 0, 0, 0, 0, 0, 0], water: 1 } },
   // Step 82: the jungle.
-  { name: 'Wild Green', tip: 'Deep jungle: stone towers, swamps and tea-brown water.', settings: { ...CLASSIC, mix: [0, 0, 10, 0, 0, 0, 0, 0, 0], water: 3 } },
+  { name: 'Wild Green', tip: 'Deep jungle: stone towers, swamps and tea-brown water.', settings: { ...CLASSIC, mix: [0, 0, 10, 0, 0, 0, 0, 0, 0, 0], water: 3 } },
   // Step 84: the savanna.
-  { name: 'Golden Plains', tip: 'Open savanna: rolling grass, granite outcrops and waterholes.', settings: { ...CLASSIC, mix: [0, 0, 0, 10, 0, 0, 0, 0, 0], water: 1 } },
+  { name: 'Golden Plains', tip: 'Open savanna: rolling grass, granite outcrops and waterholes.', settings: { ...CLASSIC, mix: [0, 0, 0, 10, 0, 0, 0, 0, 0, 0], water: 1 } },
   // Step 86: the tundra.
-  { name: 'Ice Age', tip: 'Cold moorland: snowfields, frost-split ridges and frozen lakes.', settings: { ...CLASSIC, mix: [0, 0, 0, 0, 10, 0, 0, 0, 0], water: 3 } },
+  { name: 'Ice Age', tip: 'Cold moorland: snowfields, frost-split ridges and frozen lakes.', settings: { ...CLASSIC, mix: [0, 0, 0, 0, 10, 0, 0, 0, 0, 0], water: 3 } },
   // Step 90: the swamp.
-  { name: 'Mire Lands', tip: 'Misty swamp: wide black-water shallows, mud islands, willows and reeds.', settings: { ...CLASSIC, mix: [0, 0, 0, 0, 0, 10, 0, 0, 0], water: 2 } },
+  { name: 'Mire Lands', tip: 'Misty swamp: wide black-water shallows, mud islands, willows and reeds.', settings: { ...CLASSIC, mix: [0, 0, 0, 0, 0, 10, 0, 0, 0, 0], water: 2 } },
   // Step 92: volcanic land.
-  { name: 'Fire World', tip: 'Volcanic land: black lava fields, cinder cones and steaming vents.', settings: { ...CLASSIC, mix: [0, 0, 0, 0, 0, 0, 10, 0, 0], water: 2 } },
+  { name: 'Fire World', tip: 'Volcanic land: black lava fields, cinder cones and steaming vents.', settings: { ...CLASSIC, mix: [0, 0, 0, 0, 0, 0, 10, 0, 0, 0], water: 2 } },
   // Step 94: autumn woods.
-  { name: 'Autumn Woods', tip: 'Old woodland in full autumn: red and gold trees, deep leaf drifts and amber streams.', settings: { ...CLASSIC, mix: [0, 0, 0, 0, 0, 0, 0, 10, 0], water: 2 } },
+  { name: 'Autumn Woods', tip: 'Old woodland in full autumn: red and gold trees, deep leaf drifts and amber streams.', settings: { ...CLASSIC, mix: [0, 0, 0, 0, 0, 0, 0, 10, 0, 0], water: 2 } },
   // Step 96: rocky highlands.
-  { name: 'Stone Heights', tip: 'Windswept highlands: granite cliffs, terraces of heather and ice-blue tarns.', settings: { ...CLASSIC, mix: [0, 0, 0, 0, 0, 0, 0, 0, 10], water: 2 } },
+  { name: 'Stone Heights', tip: 'Windswept highlands: granite cliffs, terraces of heather and ice-blue tarns.', settings: { ...CLASSIC, mix: [0, 0, 0, 0, 0, 0, 0, 0, 10, 0], water: 2 } },
+  // Step 98: sandy beaches round green woods.
+  { name: 'Golden Coast', tip: 'Green woods ringed with sandy beaches: dunes, palms and clear turquoise shallows.', settings: { ...CLASSIC, mix: [10, 0, 0, 0, 0, 0, 0, 0, 0, 10], water: 3 } },
   { name: 'Island Sea', tip: 'Small islands in a wide sea.', settings: { ...CLASSIC, water: 4 } },
   { name: 'Great Land', tip: 'One big landmass, little sea.', settings: { ...CLASSIC, water: 0 } },
   { name: 'High Peaks', tip: 'Huge mountain ranges.', settings: { ...CLASSIC, mountains: 4, landmarks: 3 } },
@@ -92,7 +97,8 @@ const clampI = (x: number, lo: number, hi: number): number => (Number.isFinite(x
 /** The settings made safe: every value in range, unbuilt terrains at 0 (unless allowed), at least one terrain. */
 export function cleanSettings(s: Partial<PlanetSettings>, allowUnbuilt = false): PlanetSettings {
   const mix = TERRAINS.map((t, k) => (t.built || allowUnbuilt ? clampI(s.mix?.[k] ?? 0, 0, MIX_MAX) : 0));
-  if (!mix.some((x) => x > 0)) mix[GREENWOOD] = MIX_MAX;
+  // (Saltshore is only the coast: the land behind it needs a terrain of its own.)
+  if (!mix.some((x, k) => x > 0 && k !== SALTSHORE)) mix[GREENWOOD] = MIX_MAX;
   return {
     mix,
     water: clampI(s.water ?? CLASSIC.water, 0, WATER_LEVELS.length - 1),
@@ -131,7 +137,7 @@ export function parsePlanetCode(code: string): { seed: number | null; settings: 
     seed = Number(parts.shift());
   }
   if (parts.length === 0) return { seed, settings: CLASSIC };
-  if (parts.length !== 2 || !/^[0-9]{4}$/.test(parts[0]) || !/^[0-9a-z]{1,9}$/.test(parts[1])) return null;
+  if (parts.length !== 2 || !/^[0-9]{4}$/.test(parts[0]) || !/^[0-9a-z]{1,10}$/.test(parts[1])) return null;
   const d = parts[0].split('').map(Number);
   const mix = parts[1].split('').map((c) => parseInt(c, 36));
   return { seed, settings: cleanSettings({ water: d[0], mountains: d[1], landmarks: d[2], mixedStarts: d[3] === 1, mix }) };

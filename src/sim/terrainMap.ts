@@ -2,7 +2,7 @@ import { FACE_POINTS, GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type CubePoint, type Vec3i } from './cube';
 import { gradNoise } from './noise';
 import { Rng } from './rng';
-import { GREENWOOD, STONECROWN, TERRAIN_COUNT, type PlanetSettings } from './planetSettings';
+import { GREENWILD, GREENWOOD, MIREFEN, SALTSHORE, STONECROWN, TERRAIN_COUNT, type PlanetSettings } from './planetSettings';
 
 /**
  * The terrain map (terrain types update, step P1): which terrain type every grid point of the planet is.
@@ -59,7 +59,7 @@ export function patchCounts(mix: readonly number[], total: number): number[] {
 
 /** The terrain each village starts in: the same for all (Greenwood if in the mix, else the largest share), or mixed. */
 export function startTerrains(s: PlanetSettings, villages: number): number[] {
-  const inMix = s.mix.map((x, k) => ({ x, k })).filter((e) => e.x > 0).sort((a, b) => b.x - a.x || a.k - b.k).map((e) => e.k);
+  const inMix = s.mix.map((x, k) => ({ x, k })).filter((e) => e.x > 0 && e.k !== SALTSHORE).sort((a, b) => b.x - a.x || a.k - b.k).map((e) => e.k);
   const first = s.mix[GREENWOOD] > 0 ? GREENWOOD : inMix[0];
   if (!s.mixedStarts) return Array.from({ length: villages }, () => first);
   return Array.from({ length: villages }, (_, v) => inMix[v % inMix.length]);
@@ -85,8 +85,10 @@ function diamond(x: number, y: number): number {
 
 /** Deals the planet's terrain (see above). With a single terrain in the mix every point is that terrain. */
 export function dealTerrain(seed: number, villages: readonly CubePoint[], s: PlanetSettings, heights?: readonly Int32Array[]): TerrainMap {
+  // Step 98: Saltshore is a strip along the coast, painted afterwards (src/sim/shore.ts): it takes no patch or sector.
+  const mix = s.mix.map((x, k) => (k === SALTSHORE ? 0 : x));
   const kind: Uint8Array[] = [];
-  const inMix = s.mix.map((x, k) => (x > 0 ? k : -1)).filter((k) => k >= 0);
+  const inMix = mix.map((x, k) => (x > 0 ? k : -1)).filter((k) => k >= 0);
   const V = villages.length;
   const starts = startTerrains(s, V);
   if (inMix.length <= 1) {
@@ -100,7 +102,7 @@ export function dealTerrain(seed: number, villages: readonly CubePoint[], s: Pla
   const scaleM = PLANET_RADIUS_M / 200;
 
   // 1. The near ring: the RING_KINDS largest shares (ties: lower id), SECTORS sectors between them by share, spread round.
-  const top = s.mix.map((x, k) => ({ x, k })).filter((e) => e.x > 0).sort((a, b) => b.x - a.x || a.k - b.k).slice(0, RING_KINDS);
+  const top = mix.map((x, k) => ({ x, k })).filter((e) => e.x > 0).sort((a, b) => b.x - a.x || a.k - b.k).slice(0, RING_KINDS);
   const ringMix = new Array<number>(TERRAIN_COUNT).fill(0);
   for (const e of top) ringMix[e.k] = e.x;
   const ring = spread(patchCounts(ringMix, SECTORS));
@@ -116,7 +118,7 @@ export function dealTerrain(seed: number, villages: readonly CubePoint[], s: Pla
     if (centres.some((c) => d2(p, c) < ringU * ringU)) continue;
     if (patches.every((q) => d2(p, q) >= gap * gap)) patches.push(p);
   }
-  const deck = patchCounts(s.mix, patches.length);
+  const deck = patchCounts(mix, patches.length);
   const patchKind: number[] = [];
   for (let k = 0; k < TERRAIN_COUNT; k++) for (let c = 0; c < deck[k]; c++) patchKind.push(k);
   for (let a = patchKind.length - 1; a > 0; a--) {
@@ -125,7 +127,9 @@ export function dealTerrain(seed: number, villages: readonly CubePoint[], s: Pla
   }
 
   // Step 96: Stonecrown stays inland: its patches trade places with the ones that have the most land around them.
-  if (heights && s.mix[STONECROWN] > 0) {
+  // Step 98: the jungle and the swamp lean to the coast: theirs trade places with the ones that have the most shore.
+  const coastal = mix[GREENWILD] > 0 || mix[MIREFEN] > 0;
+  if (heights && (mix[STONECROWN] > 0 || coastal)) {
     const reach = um(INLAND_M);
     const land = new Array<number>(patches.length).fill(0), all = new Array<number>(patches.length).fill(0);
     for (let f = 0; f < 6; f++)
@@ -138,13 +142,21 @@ export function dealTerrain(seed: number, villages: readonly CubePoint[], s: Pla
               if (heights[f][pointIndex(i, j)] > 0) land[q]++;
             }
         }
-    const inland = patches.map((_p, q) => ({ q, v: Math.floor((land[q] * 1000) / Math.max(1, all[q])) })).sort((a, b) => b.v - a.v || a.q - b.q).slice(0, deck[STONECROWN]).map((e) => e.q);
-    const from = patchKind.map((k, q) => (k === STONECROWN && !inland.includes(q) ? q : -1)).filter((q) => q >= 0);
-    for (const q of inland) {
-      if (patchKind[q] === STONECROWN) continue;
-      const o = from.shift() as number;
-      [patchKind[q], patchKind[o]] = [patchKind[o], patchKind[q]];
-    }
+    const landPm = patches.map((_p, q) => Math.floor((land[q] * 1000) / Math.max(1, all[q])));
+    /** The patches whose terrain is `is` trade places so they hold the best places by `score` (among those `free`). */
+    const settle = (is: (k: number) => boolean, score: (q: number) => number, free: (k: number) => boolean): void => {
+      const n = patchKind.filter(is).length;
+      const best = patches.map((_p, q) => ({ q, v: score(q) })).filter((e) => free(patchKind[e.q])).sort((a, b) => b.v - a.v || a.q - b.q).slice(0, n).map((e) => e.q);
+      const from = patchKind.map((k, q) => (is(k) && !best.includes(q) ? q : -1)).filter((q) => q >= 0);
+      for (const q of best) {
+        if (is(patchKind[q])) continue;
+        const o = from.shift() as number;
+        [patchKind[q], patchKind[o]] = [patchKind[o], patchKind[q]];
+      }
+    };
+    if (mix[STONECROWN] > 0) settle((k) => k === STONECROWN, (q) => landPm[q], () => true);
+    // (Most shore: nearest to half land, half sea.)
+    if (coastal) settle((k) => k === GREENWILD || k === MIREFEN, (q) => -Math.abs(landPm[q] - 550), (k) => k !== STONECROWN);
   }
 
   // 3. Each village's frame on its tangent plane (integer), for the sector angle.

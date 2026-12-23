@@ -46,6 +46,7 @@ import { SAVANNA_RULES, savannaMarks, savannaPoints } from './savanna';
 import { snowPoints, TUNDRA_RULES } from './tundra';
 import { MIRE_RULES, mirePoints } from './mire';
 import { STONE_RULES, stonePoints } from './highlands';
+import { SHORE_RULES, shorePoints } from './shore';
 import { ASH_RULES, ventPoints } from './ash';
 import { KIND_NEEDLE, type BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
@@ -1033,6 +1034,8 @@ export class Units {
   readonly undergrowth: Uint8Array;
   /** Step 96: per walking-graph point on Stonecrown, 1 loose stone (slower), 2 open high ground (sees further). */
   readonly stone: Uint8Array;
+  /** Step 98: per walking-graph point on Saltshore, 1 firm damp sand (quicker), 2 loose dune sand (slower), 3 dry beach. */
+  readonly shore: Uint8Array;
   /** Step 85: per walking-graph point, 1 on open Goldgrass (quicker going). */
   readonly openGrass: Uint8Array;
   /** Step 86: per walking-graph point, 1 on Frostmoor snow (slower going). */
@@ -1211,6 +1214,8 @@ export class Units {
     }
     // Step 96: Stonecrown's loose stone and high ground (after the crater, which lowers some of it).
     this.stone = stonePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages, terrain.highland);
+    // Step 98: Saltshore's firm and loose sand.
+    this.shore = shorePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.safe = new Int8Array(g.count).fill(-1);
     this.buildFriendlyAreas(treePoints);
     this.zone = new Uint8Array(g.count);
@@ -7721,6 +7726,9 @@ export class Units {
       else if (this.mire[u.point] === 1) want = Math.trunc((want * MIRE_RULES.walkPct) / 100);
       // Step 96: and Stonecrown's loose stone.
       else if (this.stone[u.point] === 1) want = Math.trunc((want * STONE_RULES.screePct) / 100);
+      // Step 98: Saltshore's loose dune sand is slow going, its firm damp sand quick.
+      else if (this.shore[u.point] === 2) want = Math.trunc((want * SHORE_RULES.loosePct) / 100);
+      else if (this.shore[u.point] === 1) want = Math.trunc((want * SHORE_RULES.firmPct) / 100);
       // Speed changes smoothly.
       if (u.speed < want) u.speed = Math.min(want, u.speed + RU.accel);
       else u.speed = Math.max(want, u.speed - Math.trunc((RU.accel * 3) / 2));

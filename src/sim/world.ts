@@ -17,6 +17,7 @@ import { CIRCLE, DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, TOWER
 import { ALIVE, CALLER, ROLE_KIN, ROLE_WANDERER } from './units';
 import { DESERT_RULES, SINGING_DUNE } from './desert';
 import { MIRE_RULES } from './mire';
+import { SHORE_RULES } from './shore';
 import { STONE_MARKS, STONE_RULES } from './highlands';
 import { TABLE_ROCK } from './savanna';
 import { emberCover } from './ember';
@@ -214,6 +215,8 @@ export class World {
       // Step 97: from Eagle's Perch, twice as far.
       else if (this.units.stone[u.point] === 3) sight = Math.trunc((sight * STONE_MARKS.sightPct) / 100);
       else if (this.units.stone[u.point] === 2) sight = Math.trunc((sight * STONE_RULES.sightPct) / 100);
+      // Step 98: out on Saltshore's open sand they see further.
+      else if (this.units.shore[u.point] & 1) sight = Math.trunc((sight * SHORE_RULES.sightPct) / 100);
       // Spell book batch 6: under another tribe's Swallowed Sun it sees half as far.
       out.push({ point: u.point, p: u.p, tribe: u.tribe, sightM: this.units.spells.darkFor(u.village) ? Math.trunc((sight * LAND.sun.sightPct) / 100) : sight });
     }

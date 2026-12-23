@@ -9,8 +9,9 @@ import { carveCrown, type Crown } from './crown';
 import { carveGorge, type Gorge } from './gorge';
 import { carveTarns, raisePerch, shapeHighlands, stoneWeights, type HighlandShapes } from './highlands';
 import { carveHotSprings, onHotSprings, type HotSprings } from './hotsprings';
+import { beachMarks, paintShore, shapeShore, siteBeaches, type ShoreShapes } from './shore';
 import { carveHollow, type Hollow } from './hollow';
-import { bigLandmarks, CLASSIC, cleanSettings, mountainPercent, seaPercentile, type PlanetSettings } from './planetSettings';
+import { bigLandmarks, CLASSIC, cleanSettings, isClassic, mountainPercent, seaPercentile, type PlanetSettings } from './planetSettings';
 import { dealTerrain, type TerrainMap } from './terrainMap';
 import { carveDesertLandmarks, carveOases, shapeDesert, type DesertShapes } from './desert';
 import { placeJungleLandmarks, raiseTowers, shapeJungle, type JungleShapes } from './jungle';
@@ -100,6 +101,8 @@ export class Terrain {
   ember: EmberShapes | null = null;
   /** Step 96: Stonecrown's terraces and tarns (null on a planet without Stonecrown). */
   highland: HighlandShapes | null = null;
+  /** Step 98: the village beaches and Saltshore's strip (null on the Classic planet). */
+  shore: ShoreShapes | null = null;
   /** Counts height changes (the lakes work out their levels again when it moves). */
   version = 0;
   private sum = 0;
@@ -532,6 +535,9 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   // the seed, the village sites and the settings). Step 79: then the desert's dunes, mesas and dry stream beds (own
   // random stream; nothing changes on a planet without desert).
   const map = dealTerrain(seed | 0, villages.map((v) => v.p), planet, heights);
+  // Step 98: every planet but the Classic one gets a beach by each village; Saltshore's strip is painted along the coast.
+  const vPoints = villages.map((v) => v.p);
+  const shore = isClassic(planet) ? null : paintShore(map, heights, seed | 0, vPoints, siteBeaches(heights, vPoints), planet);
   const desert = shapeDesert(heights, seed | 0, map, villages.map((v) => v.p));
   // Step 82: then the jungle's swamps (own stream; nothing changes on a planet without jungle).
   const jungle = shapeJungle(heights, seed | 0, map, villages.map((v) => v.p));
@@ -548,6 +554,9 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   const high = shapeHighlands(heights, seed | 0, map, villages.map((v) => v.p));
   const highland = high?.shapes ?? null;
   if (high) openRamps(heights, high.terracing.natural, high.terracing.stepped, high.terracing.weight, villages.map((v) => v.p));
+  // Step 98: the beaches over all that.
+  if (shore) shapeShore(heights, seed | 0, shore, vPoints);
+  const sands = beachMarks(shore);
   fillTinyLakes(heights);
   // Step 65: the hill lakes, carved last (their own random stream: everything above stays as it was).
   // Natural landmarks: the Broken Crown, before the lakes (its crater lake is their first; own random stream).
@@ -560,14 +569,14 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   const onStone = stoneW ? (f: number, k: number): boolean => stoneW[f][k] >= 256 : undefined;
   const riven = big ? (onStone ? carveGorge(heights, seed | 0, villages.map((v) => v.p), crowned?.crown ?? null, onStone) : null) ?? carveGorge(heights, seed | 0, villages.map((v) => v.p), crowned?.crown ?? null) : null;
   // The Steaming Springs next (own stream too), clear of both.
-  const marks: { face: number; ci: number; cj: number; r: number }[] = [];
+  const marks: { face: number; ci: number; cj: number; r: number }[] = [...sands];
   if (crowned) marks.push({ face: crowned.crown.face, ci: crowned.crown.ci, cj: crowned.crown.cj, r: crowned.crown.crestCells + 6 });
   if (riven) marks.push({ face: riven.gorge.face, ci: riven.gorge.ci, cj: riven.gorge.cj, r: riven.gorge.halfLen + 4 });
   // (Step 93: on a planet with Ashlands they rise in the Ashlands, where a site fits; elsewhere if none does.)
   const ashW = ash ? ashWeights(map) : null;
   const onAsh = ashW ? (f: number, k: number): boolean => ashW[f][k] >= 256 : undefined;
   const springs = big ? (onAsh ? carveHotSprings(heights, seed | 0, villages.map((v) => v.p), marks, onAsh) : null) ?? carveHotSprings(heights, seed | 0, villages.map((v) => v.p), marks) : null;
-  const keepOut = springs ? [{ face: springs.face, ci: springs.ci, cj: springs.cj, r: springs.rCells + 6 }] : [];
+  const keepOut = [...sands, ...(springs ? [{ face: springs.face, ci: springs.ci, cj: springs.cj, r: springs.rCells + 6 }] : [])];
   const extraLakes = riven ? [{ lakes: riven.lakes, m: Math.max(10, riven.gorge.halfLen * 3 - 30) }] : [];
   const lakes = carveLakes(heights, seed | 0, villages.map((v) => v.p), crowned?.lake ?? null, crowned ? (crowned.crown.crestCells + 6) * 3 : 0, extraLakes, keepOut);
   // Step 66: the rivers, after the lakes (and clear of them), on their own random stream too.
@@ -659,6 +668,7 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   t.ash = ash;
   t.ember = ember;
   t.highland = highland;
+  t.shore = shore;
   if (tundra) t.ice = new FrozenWater(map);
   return t;
 }
