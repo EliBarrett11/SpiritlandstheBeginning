@@ -50,8 +50,8 @@ const SHEETS = [
   { file: 't15_ashplants', raw: 'art/raw/t15', names: ['ash-cushion', 'ash-fern', 'ash-rosette', 'ash-shrub'], lenient: [], grow: 0 },
   // Step 94 (art/raw/t16, Emberleaf): straw grass, seed grass, russet bracken and golden fern; a red huckleberry bush, a
   // berry shrub, brown mushrooms and red spotted ones.
-  { file: 't16_ferngrass', raw: 'art/raw/t16', names: ['straw-grass', 'tan-seedgrass', 'russet-bracken', 'golden-fern'], lenient: [], grow: 0, unpink: 'cast' },
-  { file: 't16_autumnplants', raw: 'art/raw/t16', names: ['red-huckleberry', 'berry-shrub', 'brown-caps', 'red-caps'], lenient: [], grow: 0 },
+  { file: 't16_ferngrass', raw: 'art/raw/t16', names: ['straw-grass', 'tan-seedgrass', 'russet-bracken', 'golden-fern'], lenient: [], grow: 0, unpink: 'cast', grade: { sat: 1.12, gain: 0.56, tint: [1.0, 0.94, 0.7] } },
+  { file: 't16_autumnplants', raw: 'art/raw/t16', names: ['red-huckleberry', 'berry-shrub', 'brown-caps', 'red-caps'], lenient: [], grow: 0, grade: { sat: 1.0, gain: 0.66 } },
 ];
 
 const smooth = (a, b, x) => {
@@ -91,11 +91,11 @@ for (const sheet of SHEETS) {
     void ownLoose;
     // Optional grade (sRGB, around the pixel's own grey): the savanna's pale tall grass reads white in full sun.
     if (sheet.grade) {
-      const { sat, gain } = sheet.grade;
+      const { sat, gain, tint = [1, 1, 1] } = sheet.grade;
       for (let i = 0; i < box.w * box.h; i++) {
         const o = i * 4;
         const l = 0.2126 * own.d[o] + 0.7152 * own.d[o + 1] + 0.0722 * own.d[o + 2];
-        for (let k = 0; k < 3; k++) own.d[o + k] = Math.min(1, Math.max(0, (l + (own.d[o + k] - l) * sat) * gain));
+        for (let k = 0; k < 3; k++) own.d[o + k] = Math.min(1, Math.max(0, (l + (own.d[o + k] - l) * sat) * gain * tint[k]));
       }
     }
     // Step 90: feathery reed plumes were painted half-mixed with the magenta all through (not only at their edges): turn

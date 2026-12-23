@@ -188,7 +188,7 @@ const ASH_MATERIALS = [
 const EMBER_MATERIALS = [
   { name: 'redleaves', raw: 'art/raw/t16/t16_redleaves', tile: 1.7, relief: 0.03, rough: (h) => 0.72 + 0.2 * (1 - h), align: true, grade: { sat: 0.85, gain: 0.44, warm: 1.1, tint: [1, 0.95, 0.75] } },
   { name: 'goldleaves', raw: 'art/raw/t16/t16_goldleaves', tile: 1.6, relief: 0.025, rough: (h) => 0.74 + 0.2 * (1 - h), align: true, grade: { sat: 1.1, gain: 0.62, tint: [1, 1, 0.8] } },
-  { name: 'autumngrass', raw: 'art/raw/t16/t16_autumngrass', tile: 4, relief: 0.03, rough: (h) => 0.82 + 0.12 * (1 - h), align: true, heightAware: 0, seam: { sharp: true }, grade: { sat: 0.88, gain: 0.64, tint: [1.2, 0.93, 0.78] } },
+  { name: 'autumngrass', raw: 'art/raw/t16/t16_autumngrass', tile: 4, relief: 0.03, rough: (h) => 0.82 + 0.12 * (1 - h), align: true, heightAware: 0, seam: { sharp: true }, grade: { sat: 1.0, gain: 0.58, tint: [1.12, 0.97, 0.7] } },
   { name: 'leafmud', raw: 'art/raw/t16/t16_leafmud', tile: 3, relief: 0.035, rough: (h) => 0.7 + 0.22 * (1 - h), align: true, grade: { sat: 0.95, gain: 0.7, warm: 1 } },
   { name: 'mossrock', raw: 'art/raw/t16/t16_mossrock', tile: 3.5, relief: 0.06, rough: (h) => 0.75 + 0.2 * (1 - h), align: true, grade: { sat: 0.8, gain: 0.75 } },
 ];

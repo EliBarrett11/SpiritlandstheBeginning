@@ -22,9 +22,10 @@ Elliott (13:39): "Push to live and on to the next update! Great stuff." Step 93 
 **Fixed on the way (both were in the live game).**
 - Tree shapes were numbered in 8 bits (`placeTrees` in `src/render/trees.ts`): numbers past 255 wrapped round, so most Ashfigs in the Ashlands (variants 5-12) were drawn as pines, and every Emberleaf tree as a pine, birch or palm. Now 16 bits.
 - Birches picked their leaves from every loaded set (layer 4 and up), so on planets with other terrains they wore palm fronds, vines and ferns. Now only their own four (tested).
+- (Emberleaf only) Straw plants toned down from near white, and all grass clumps there are dry ones, no green tufts.
 - Birds' left wings faced down (mirrored corners), so the two wings were lit differently.
 
-**Tests.** New `test/ember94.test.ts` (7): Classic has none of the new trees; Autumn Woods seeds 1-2 grow all three, in groves, with 85-115% of Classic's wood; tree shapes, their leaves and cost, the atlas size (and the Ashlands' and swamp's atlases unchanged); a birch wears only its own leaves; deer, squirrels and geese; the V holds together in flight. `planetSettingsP1` now uses Stonecrown as its not-yet-built terrain. Full suite: 718 of 721 passed; the three misses are the cloud CPU speed timings (tick10a, tick10b, tick12a), known on this machine and run here beside the software renderer.
+**Tests.** New `test/ember94.test.ts` (7): Classic has none of the new trees; Autumn Woods seeds 1-2 grow all three, in groves, with 85-115% of Classic's wood; tree shapes, their leaves and cost, the atlas size (and the Ashlands' and swamp's atlases unchanged); a birch wears only its own leaves; deer, squirrels and geese; the V holds together in flight. `planetSettingsP1` now uses Stonecrown as its not-yet-built terrain. Full suite: 718 of 721 passed; the three misses are the cloud CPU speed timings (tick10a, tick10b, tick12a), known on this machine and run here beside the software renderer. After that run only plant and grass tones and the grass clump mix changed (type check and `ember94` re-run, passed).
 
 **Perf.** Not measured (no GPU here). Added on Emberleaf planets only: 5 ground layers, 3 tree species (each near tree about a pine's triangles), at most 2100 loose-leaf cards near the camera in one draw. Classic planets draw as before.
 
@@ -34,7 +35,7 @@ Elliott (13:39): "Push to live and on to the next update! Great stuff." Step 93 
 
 | Time (min) | Reading/planning | Coding | Tests | Shots | Fixing | Total |
 |---|---|---|---|---|---|---|
-| Step 94 | 15 | 20 | 10 | 80 | 15 | 140 |
+| Step 94 | 15 | 20 | 10 | 115 | 20 | 180 |
 
 Wasted time: about 40 min. The cloud machine's software renderer took 3 minutes to load any planet and 10-15 s a frame today (Classic too), and the first shot script waited on frames it did not need.
 

@@ -770,7 +770,8 @@ function grassCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
     place(s, t, _o);
     // Card: dry clumps on dry/high ground, seed heads in patches, short dark tufts where lush, green elsewhere.
     let layer = 0;
-    if (r2 < dryLand * (0.3 + 0.55 * Math.min(1, Math.max(cell.gold, cell.ember) * 1.6))) layer = 2;
+    // (Step 94: in the autumn woods every clump has turned: no green ones.)
+    if (r2 < Math.max(dryLand * (0.3 + 0.55 * Math.min(1, Math.max(cell.gold, cell.ember) * 1.6)), Math.min(1, cell.ember * 1.6))) layer = 2;
     else if (r2 < dryLand * 0.3 + seedPatch * 0.25) layer = 1;
     else if (r1 < 0.35 + lush * 0.3) layer = 3;
     // Height: ankle to knee (0.15-0.55 m) against a 1.75 m person; seed heads to ~0.8 m.
