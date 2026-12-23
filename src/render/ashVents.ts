@@ -98,7 +98,8 @@ export class AshVentsView {
     const quad = new THREE.PlaneGeometry(1, 1);
     const fade = new THREE.InstancedBufferAttribute(new Float32Array(n), 1);
     quad.setAttribute('iFade', fade);
-    const pm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+    // (Lit by the sun and moon like the ground, so the steam goes dark at night instead of glowing white.)
+    const pm = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 1, metalness: 0 });
     const dd: N = length(uv().sub(vec2(0.5)));
     const soft: N = smoothstep(0.5, 0.04, dd);
     const wisp: N = fract(sin(uv().x.mul(12.9).add(uv().y.mul(78.2))).mul(43758.5)).mul(0.25).add(0.75);

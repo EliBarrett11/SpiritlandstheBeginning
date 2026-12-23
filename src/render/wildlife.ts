@@ -606,7 +606,7 @@ function butterflyTexture(): THREE.Texture {
  * and belly, short splayed legs, a stubbier tail than the desert lizard's.
  */
 function blackLizardGeometry(): THREE.BufferGeometry {
-  const black = lin(0x141312), coal = lin(0x2a2826), speck = lin(0x55524c), throat = lin(0x8a4a22), eye = lin(0x050505);
+  const black = lin(0x141312), coal = lin(0x2a2826), speck = lin(0x3c3a36), throat = lin(0x8a4a22), eye = lin(0x050505);
   return sdfGeometry(
     [
       { kind: 'ell', bone: 0, c: [0, 0.018, 0], r: [0.022, 0.014, 0.052] },
@@ -625,7 +625,7 @@ function blackLizardGeometry(): THREE.BufferGeometry {
         if (Math.hypot(Math.abs(x) - 0.012, y - 0.026, z - 0.077) < 0.0035) return eye;
         if (y < 0.011 && z > -0.04) return throat;
         const n = Math.sin(x * 900 + z * 610) * Math.sin(z * 470 - y * 830);
-        return furR(x, y, z, n > 0.82 ? speck : Math.sin(z * 55) > 0.4 ? coal : black);
+        return furR(x, y, z, n > 0.9 ? speck : Math.sin(z * 55) > 0.4 ? coal : black);
       },
     },
   );

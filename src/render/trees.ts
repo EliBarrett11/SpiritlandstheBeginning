@@ -302,7 +302,7 @@ const barkTint = (c: N, species: N, h: N): N => {
   const snag = mix(vec3(lum), c, 0.25).mul(1.35).add(0.025);
   // Step 83: the jungle's barks as photographed (a little darker under the canopy).
   // Step 85: the savanna's too (the yellowbark's photo is a vivid lime: toned down).
-  const jungle = c.mul(bySpecies(species, [1, 1, 1, 1, 1, 0.92, 0.9, 0.85, 0.9, 0.88, 0.85, 0.95, 0.8, 0.9, 0.9, 0.95, 0.85, 0.9, 0.85, 0.5, 0.85, 0.95]));
+  const jungle = c.mul(bySpecies(species, [1, 1, 1, 1, 1, 0.92, 0.9, 0.85, 0.9, 0.88, 0.85, 0.95, 0.8, 0.9, 0.9, 0.95, 0.85, 0.9, 0.85, 0.35, 0.85, 0.95]));
   return select(species.lessThan(0.5), pine, select(species.lessThan(1.5), birch, select(species.lessThan(2.5), palm, select(species.lessThan(3.5), thorn, select(species.lessThan(4.5), snag, jungle)))));
 };
 /** Bark layer per species (the snag uses the ironthorn's bark; step 83: the jungle's five follow, layers 4-8; step 85:

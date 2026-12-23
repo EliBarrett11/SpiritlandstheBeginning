@@ -180,7 +180,7 @@ const MIRE_MATERIALS = [
 const ASH_MATERIALS = [
   { name: 'basalt', raw: 'art/raw/t15/t15_basalt', tile: 4, relief: 0.06, rough: (h) => 0.7 + 0.25 * (1 - h), align: true, grade: { sat: 0.8, gain: 0.58 } },
   { name: 'ash', raw: 'art/raw/t15/t15_ash', tile: 3.5, relief: 0.02, rough: (h) => 0.85 + 0.1 * (1 - h), align: true, grade: { sat: 0.75, gain: 0.42 } },
-  { name: 'cinder', raw: 'art/raw/t15/t15_cinder', tile: 2.5, relief: 0.05, rough: (h) => 0.8 + 0.15 * (1 - h), align: true, grade: { sat: 0.75, gain: 0.72 } },
+  { name: 'cinder', raw: 'art/raw/t15/t15_cinder', tile: 2.5, relief: 0.05, rough: (h) => 0.8 + 0.15 * (1 - h), align: true, grade: { sat: 0.5, gain: 0.66 } },
   { name: 'lavacrust', raw: 'art/raw/t15/t15_lavacrust', tile: 3.5, relief: 0.06, rough: (h) => 0.6 + 0.3 * h, align: true, grade: { sat: 1.0, gain: 0.8 } },
   { name: 'sulphur', raw: 'art/raw/t15/t15_sulphur', tile: 3, relief: 0.03, rough: (h) => 0.75 + 0.2 * (1 - h), align: true, grade: { sat: 0.75, gain: 0.5 } },
 ];
