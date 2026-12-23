@@ -13,8 +13,9 @@ import { isqrt, pointIndex } from './cube';
 import { ECONOMY } from './economy';
 import { PLANET_RADIUS_M } from './planetConstants';
 import { SPHERE_UNITS } from './cube';
-import { BOTTLE, CROWN, DROWNED, PARASOL, GIANT, OLD_GIANT, type TreeList } from './trees';
+import { BOTTLE, CHARRED, CROWN, DROWNED, PARASOL, GIANT, OLD_GIANT, type TreeList } from './trees';
 import { MIRE_RULES } from './mire';
+import { ASH_RULES } from './ash';
 import { JUNGLE_RULES } from './jungle';
 import { SAVANNA_RULES } from './savanna';
 import type { Graph } from './paths';
@@ -122,6 +123,8 @@ export class Woods {
     for (let t = 0; t < n; t++) if (trees.species[t] === BOTTLE) this.logs[t] = SAVANNA_RULES.bottleLogs;
     for (let t = 0; t < n; t++) if (trees.species[t] === PARASOL) this.logs[t] = SAVANNA_RULES.parasolLogs;
     for (let t = 0; t < n; t++) if (trees.species[t] === DROWNED) this.logs[t] = MIRE_RULES.drownedLogs;
+    // Step 92: a charred snag is mostly ash.
+    for (let t = 0; t < n; t++) if (trees.species[t] === CHARRED) this.logs[t] = ASH_RULES.charredLogs;
     this.since = new Int32Array(n);
     this.side = new Int32Array(n * 3);
     this.fall = new Int32Array(n * 3);
@@ -168,7 +171,7 @@ export class Woods {
 
   /** Logs in a whole tree: a fallen giant holds GIANT.logs (step 64b), any other ECONOMY.logsPerTree. */
   logMax(t: number): number {
-    return this.trees.giant[t] ? GIANT.logs : this.trees.species[t] === CROWN ? JUNGLE_RULES.crownLogs : this.trees.species[t] === BOTTLE ? SAVANNA_RULES.bottleLogs : this.trees.species[t] === PARASOL ? SAVANNA_RULES.parasolLogs : this.trees.species[t] === DROWNED ? MIRE_RULES.drownedLogs : ECONOMY.logsPerTree;
+    return this.trees.giant[t] ? GIANT.logs : this.trees.species[t] === CROWN ? JUNGLE_RULES.crownLogs : this.trees.species[t] === BOTTLE ? SAVANNA_RULES.bottleLogs : this.trees.species[t] === PARASOL ? SAVANNA_RULES.parasolLogs : this.trees.species[t] === DROWNED ? MIRE_RULES.drownedLogs : this.trees.species[t] === CHARRED ? ASH_RULES.charredLogs : ECONOMY.logsPerTree;
   }
 
   /** Length of one log along the trunk (cm): a giant's logs are cut along its whole length. */

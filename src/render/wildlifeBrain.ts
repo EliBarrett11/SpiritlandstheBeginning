@@ -8,14 +8,14 @@
  * has red deer, rabbits, crows and butterflies. They graze, wander, fly, and run or fly off when people come near.
  */
 
-export type Species = 'deer' | 'rabbit' | 'crow' | 'butterfly' | 'antelope' | 'hare' | 'vulture' | 'lizard' | 'monkey' | 'frog' | 'parrot' | 'morpho' | 'firefly' | 'zebra' | 'ostrich' | 'starling' | 'caribou' | 'snowhare' | 'raven' | 'ptarmigan' | 'heron' | 'marshfrog' | 'dragonfly' | 'midge';
-export const SPECIES: readonly Species[] = ['deer', 'rabbit', 'crow', 'butterfly', 'antelope', 'hare', 'vulture', 'lizard', 'monkey', 'frog', 'parrot', 'morpho', 'firefly', 'zebra', 'ostrich', 'starling', 'caribou', 'snowhare', 'raven', 'ptarmigan', 'heron', 'marshfrog', 'dragonfly', 'midge'];
+export type Species = 'deer' | 'rabbit' | 'crow' | 'butterfly' | 'antelope' | 'hare' | 'vulture' | 'lizard' | 'monkey' | 'frog' | 'parrot' | 'morpho' | 'firefly' | 'zebra' | 'ostrich' | 'starling' | 'caribou' | 'snowhare' | 'raven' | 'ptarmigan' | 'heron' | 'marshfrog' | 'dragonfly' | 'midge' | 'ashmoth' | 'blacklizard';
+export const SPECIES: readonly Species[] = ['deer', 'rabbit', 'crow', 'butterfly', 'antelope', 'hare', 'vulture', 'lizard', 'monkey', 'frog', 'parrot', 'morpho', 'firefly', 'zebra', 'ostrich', 'starling', 'caribou', 'snowhare', 'raven', 'ptarmigan', 'heron', 'marshfrog', 'dragonfly', 'midge', 'ashmoth', 'blacklizard'];
 /** Step 83: birds that forage on the ground and take off together (crows; the jungle's parrots). */
 export const isBird = (sp: Species): boolean => sp === 'crow' || sp === 'parrot' || sp === 'starling' || sp === 'raven' || sp === 'ptarmigan' || sp === 'heron';
 /** Step 86: the deer and the animals on its bones (antelope, zebra, caribou). */
 export const isDeerLike = (sp: Species): boolean => sp === 'deer' || sp === 'antelope' || sp === 'zebra' || sp === 'caribou';
 /** Fluttering flyers: butterflies, the jungle's big blue morphos, and fireflies by night. */
-export const isFlutter = (sp: Species): boolean => sp === 'butterfly' || sp === 'morpho' || sp === 'firefly' || sp === 'dragonfly' || sp === 'midge';
+export const isFlutter = (sp: Species): boolean => sp === 'butterfly' || sp === 'morpho' || sp === 'firefly' || sp === 'dragonfly' || sp === 'midge' || sp === 'ashmoth';
 
 /** Behaviour states. */
 export const GRAZE = 0, WALK = 1, ALERT = 2, FLEE = 3, FLY = 4, LAND = 5, FLUTTER = 6, PASS = 7;
@@ -75,11 +75,15 @@ export const WILDLIFE_RULES: Readonly<Record<Species, SpeciesRule>> = {
   marshfrog: { groups: 4, size: [1, 2], max: 10, alertM: 4, fleeM: 2.5, safeM: 7, walk: 1.5, run: 3.5, maxAltitude: 40, nearM: 26 },
   dragonfly: { groups: 4, size: [1, 3], max: 14, alertM: 3, fleeM: 2.5, safeM: 6, walk: 3, run: 6, maxAltitude: 50, nearM: 32, dayOnly: true },
   midge: { groups: 2, size: [10, 16], max: 36, alertM: 0, fleeM: 0, safeM: 0, walk: 0.7, run: 0.7, maxAltitude: 35, nearM: 24 },
+  // Step 92, the Ashlands: ravens (shared with the tundra), grey ash moths fluttering low over the ash and round the
+  // vents at any hour, and small black lizards basking on the warm rock (quick to dart off).
+  ashmoth: { groups: 4, size: [2, 5], max: 20, alertM: 2.5, fleeM: 2, safeM: 5, walk: 1.0, run: 2.2, maxAltitude: 50, nearM: 32 },
+  blacklizard: { groups: 5, size: [1, 2], max: 12, alertM: 5, fleeM: 3, safeM: 8, walk: 2.4, run: 5, maxAltitude: 45, nearM: 28 },
   firefly: { groups: 5, size: [4, 7], max: 30, alertM: 0, fleeM: 0, safeM: 0, walk: 0.6, run: 0.6, maxAltitude: 60, nearM: 36, nightOnly: true },
 };
 
 /** Species per terrain type (planetSettings.ts TERRAINS order). The other terrains add theirs in their own steps. */
-export const WILDLIFE_BY_TERRAIN: readonly (readonly Species[])[] = [['deer', 'rabbit', 'crow', 'butterfly'], ['antelope', 'hare', 'vulture', 'lizard'], ['monkey', 'frog', 'parrot', 'morpho', 'firefly'], ['zebra', 'ostrich', 'starling', 'vulture', 'hare'], ['caribou', 'snowhare', 'raven', 'ptarmigan'], ['heron', 'marshfrog', 'dragonfly', 'midge']];
+export const WILDLIFE_BY_TERRAIN: readonly (readonly Species[])[] = [['deer', 'rabbit', 'crow', 'butterfly'], ['antelope', 'hare', 'vulture', 'lizard'], ['monkey', 'frog', 'parrot', 'morpho', 'firefly'], ['zebra', 'ostrich', 'starling', 'vulture', 'hare'], ['caribou', 'snowhare', 'raven', 'ptarmigan'], ['heron', 'marshfrog', 'dragonfly', 'midge'], ['raven', 'ashmoth', 'blacklizard']];
 
 /** At most this many animals at once (all species). */
 export const WILDLIFE_MAX = 80;
@@ -151,7 +155,7 @@ export class WildlifeBrain {
   private nextGroup = 1;
   private readonly lastFocus: [number, number, number] = [0, 0, 0];
   private hadFocus = false;
-  private readonly spawnWait: Record<Species, number> = { deer: 0, rabbit: 0, crow: 0, butterfly: 0, antelope: 0, hare: 0, vulture: 0, lizard: 0, monkey: 0, frog: 0, parrot: 0, morpho: 0, firefly: 0, zebra: 0, ostrich: 0, starling: 0, caribou: 0, snowhare: 0, raven: 0, ptarmigan: 0, heron: 0, marshfrog: 0, dragonfly: 0, midge: 0 };
+  private readonly spawnWait: Record<Species, number> = { deer: 0, rabbit: 0, crow: 0, butterfly: 0, antelope: 0, hare: 0, vulture: 0, lizard: 0, monkey: 0, frog: 0, parrot: 0, morpho: 0, firefly: 0, zebra: 0, ostrich: 0, starling: 0, caribou: 0, snowhare: 0, raven: 0, ptarmigan: 0, heron: 0, marshfrog: 0, dragonfly: 0, midge: 0, ashmoth: 0, blacklizard: 0 };
   private passWait = 8;
   private readonly tmp: [number, number, number] = [0, 0, 0];
   private readonly tmp2: [number, number, number] = [0, 0, 0];
@@ -364,6 +368,7 @@ export class WildlifeBrain {
         this.walker(a, r, dt);
         break;
       case 'lizard':
+      case 'blacklizard':
       case 'frog':
       case 'marshfrog':
         this.lizard(a, r, dt);
@@ -384,13 +389,14 @@ export class WildlifeBrain {
       case 'firefly':
       case 'dragonfly':
       case 'midge':
+      case 'ashmoth':
         this.butterfly(a, r, dt);
         break;
     }
     // Ease speed and height; walk the gait on.
     a.speed += (a.goal - a.speed) * Math.min(1, dt * (a.goal > a.speed ? 3 : 2));
     a.alt += (a.altGoal - a.alt) * Math.min(1, dt * (isBird(a.sp) ? 1.2 : a.sp === 'vulture' ? 0.3 : 2));
-    const stride = a.sp === 'deer' ? (a.speed > 3 ? 3.4 : 1.5) : a.sp === 'antelope' ? (a.speed > 3 ? 3.8 : 1.6) : a.sp === 'zebra' ? (a.speed > 3 ? 4.2 : 1.8) : a.sp === 'caribou' ? (a.speed > 3 ? 3.9 : 1.6) : a.sp === 'snowhare' ? (a.speed > 2 ? 1.5 : 0.55) : a.sp === 'ostrich' ? (a.speed > 3 ? 4.5 : 1.4) : a.sp === 'rabbit' ? (a.speed > 2 ? 1.1 : 0.45) : a.sp === 'hare' ? (a.speed > 2 ? 1.5 : 0.55) : a.sp === 'lizard' ? 0.16 : a.sp === 'monkey' ? (a.speed > 2 ? 1.2 : 0.6) : a.sp === 'frog' || a.sp === 'marshfrog' ? 0.3 : 1;
+    const stride = a.sp === 'deer' ? (a.speed > 3 ? 3.4 : 1.5) : a.sp === 'antelope' ? (a.speed > 3 ? 3.8 : 1.6) : a.sp === 'zebra' ? (a.speed > 3 ? 4.2 : 1.8) : a.sp === 'caribou' ? (a.speed > 3 ? 3.9 : 1.6) : a.sp === 'snowhare' ? (a.speed > 2 ? 1.5 : 0.55) : a.sp === 'ostrich' ? (a.speed > 3 ? 4.5 : 1.4) : a.sp === 'rabbit' ? (a.speed > 2 ? 1.1 : 0.45) : a.sp === 'hare' ? (a.speed > 2 ? 1.5 : 0.55) : a.sp === 'lizard' || a.sp === 'blacklizard' ? 0.16 : a.sp === 'monkey' ? (a.speed > 2 ? 1.2 : 0.6) : a.sp === 'frog' || a.sp === 'marshfrog' ? 0.3 : 1;
     if (!isBird(a.sp) && !isFlutter(a.sp) && a.sp !== 'vulture') a.gait += (a.speed / stride) * dt;
     if (a.speed > 0.01) this.step(a, a.speed * dt);
   }

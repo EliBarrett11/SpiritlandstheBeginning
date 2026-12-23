@@ -44,6 +44,10 @@ const SHEETS = [
   // (arrow-leaf, pitcher plants, marsh marigold, creeping bog plant).
   { file: 't14_reeds', raw: 'art/raw/t14', names: ['plume-reed', 'bulrush', 'dead-reed', 'fen-sedge'], lenient: [], grow: 0, unpink: true },
   { file: 't14_bogplants', raw: 'art/raw/t14', names: ['arrow-leaf', 'pitcher', 'marigold', 'bog-creeper'], lenient: [], grow: 0, unpink: 'cast' },
+  // Step 92 (art/raw/t15, Ashlands): four ash grasses (wiry grey-green, scorched, blue-grey seed grass, rust tuft) and four
+  // hardy volcanic plants (silver cushion, young fern, ash rosette, flowering ash shrub).
+  { file: 't15_ashgrass', raw: 'art/raw/t15', names: ['wire-grass', 'scorched-grass', 'blue-seedgrass', 'rust-tuft'], lenient: [], grow: 0, unpink: true },
+  { file: 't15_ashplants', raw: 'art/raw/t15', names: ['ash-cushion', 'ash-fern', 'ash-rosette', 'ash-shrub'], lenient: [], grow: 0 },
 ];
 
 const smooth = (a, b, x) => {

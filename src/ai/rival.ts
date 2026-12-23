@@ -100,7 +100,7 @@ const ROUTE_DEEP_CM = [-30, -65, -90];
  * that slows walkers (85 % speed: 100/85 of the cost), open savanna grass (110 %), and a frozen lake (kept off unless
  * the way round is more than about four times as long).
  */
-export const ROUTE_COST = { base: 100, slow: 118, fast: 91, frozen: 450 };
+export const ROUTE_COST = { base: 100, slow: 118, fast: 91, frozen: 450, vent: 900 };
 /** Water a wave can really walk through: a strait deeper than this (but within the paths' -90 cm) stops a crowd. */
 const WALK_DEEP_CM = -65;
 /** A flight lands this far from the foe's village centre (cm), on the side nearest home. */
@@ -1097,7 +1097,7 @@ export class Rival {
 
   private routeThrough(fromPos: V | undefined, deepCm: number): [number, number, number][] {
     const T = this.world.terrain;
-    if (T.desert || T.jungle || T.savanna || T.tundra || T.mire) return this.routeByCost(fromPos, deepCm);
+    if (T.desert || T.jungle || T.savanna || T.tundra || T.mire || T.ash) return this.routeByCost(fromPos, deepCm);
     const U = this.world.units;
     const g = U.graph;
     const H = this.world.terrain.heights;
@@ -1155,6 +1155,8 @@ export class Rival {
     const cost = (p: number): number => {
       const f = g.face[p], k = g.idx[p];
       if (T.ice && T.lakes.level[f][k] > 0 && H[f][k] < T.lakes.level[f][k] && T.ice.frozen(f, k)) return C.frozen;
+      // Step 92: round the Ashlands' hot vents.
+      if (U.vent[p]) return C.vent;
       if (U.dry[p] && U.dry[p] !== 4) return C.slow;
       if (U.undergrowth[p] || U.snow[p] || U.mire[p] === 1) return C.slow;
       if (U.openGrass[p]) return C.fast;
@@ -1332,7 +1334,7 @@ export class Rival {
   private fetchWood(m: { kin: Unit[] }): void {
     const w = this.world;
     const T = w.terrain;
-    if (!(T.desert || T.jungle || T.savanna || T.tundra || T.mire)) return;
+    if (!(T.desert || T.jungle || T.savanna || T.tundra || T.mire || T.ash)) return;
     if (w.tick - this.woodAt < WOOD_RULES.everyTicks) return;
     const U = w.units;
     if (U.pileFree(this.village) >= WOOD_RULES.pileLow) return;

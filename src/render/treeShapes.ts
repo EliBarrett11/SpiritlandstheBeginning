@@ -1,5 +1,5 @@
 import { Rng } from '../sim/rng';
-import { BIRCH, BOGCYPRESS, BOTTLE, CANE, CROOKWILLOW, CROWN, DROWNED, FERN, FROSTFIR, MANGROVE, PADDLE, PALETREE, PALM, PARASOL, PINE, SNAG, THORN, TREE_VARIANTS, WEEPWILLOW, YELLOWBARK } from '../sim/trees';
+import { ASHFIG, BIRCH, BOGCYPRESS, CHARRED, CINDERPINE, BOTTLE, CANE, CROOKWILLOW, CROWN, DROWNED, FERN, FROSTFIR, MANGROVE, PADDLE, PALETREE, PALM, PARASOL, PINE, SNAG, THORN, TREE_VARIANTS, WEEPWILLOW, YELLOWBARK } from '../sim/trees';
 
 /**
  * Tree shapes, generated in code at load (seeded: the same every time). Pure maths, no three.js: the result is
@@ -56,6 +56,8 @@ export const TREE_HEIGHT = {
   [FROSTFIR]: [11, 17], [CROOKWILLOW]: [3, 5.5], [PALETREE]: [8, 13],
   // Step 90: the Weepwillow a wide green dome; drowned trees broken grey stumps; the Bogcypress tall over the fen.
   [WEEPWILLOW]: [8, 12], [DROWNED]: [3.5, 7.5], [BOGCYPRESS]: [12, 17],
+  // Step 92: charred snags black and broken; the Cinderpine thin and tall; the Ashfig low and wide.
+  [CHARRED]: [4, 9], [CINDERPINE]: [9, 14], [ASHFIG]: [5, 8.5],
 } as const;
 /**
  * Per-tree scale: the rules' size value (0..255) picks a height in the species' range, and the shape is scaled to
@@ -66,7 +68,7 @@ export function treeScale(species: number, size: number, shapeHeight: number): n
   return (lo + (hi - lo) * (size / 255)) / shapeHeight;
 }
 /** Bark texture repeat (m), as in tools/treeTextures.mjs. */
-const BARK_TILE = { [PINE]: 0.9, [BIRCH]: 0.7, [PALM]: 0.8, [THORN]: 0.7, [SNAG]: 0.7, [CROWN]: 1.4, [FERN]: 0.6, [CANE]: 0.5, [PADDLE]: 0.7, [MANGROVE]: 0.8, [PARASOL]: 0.8, [BOTTLE]: 2.2, [YELLOWBARK]: 0.7, [FROSTFIR]: 0.9, [CROOKWILLOW]: 0.6, [PALETREE]: 0.8, [WEEPWILLOW]: 0.9, [DROWNED]: 0.9, [BOGCYPRESS]: 0.8 } as const;
+const BARK_TILE = { [PINE]: 0.9, [BIRCH]: 0.7, [PALM]: 0.8, [THORN]: 0.7, [SNAG]: 0.7, [CROWN]: 1.4, [FERN]: 0.6, [CANE]: 0.5, [PADDLE]: 0.7, [MANGROVE]: 0.8, [PARASOL]: 0.8, [BOTTLE]: 2.2, [YELLOWBARK]: 0.7, [FROSTFIR]: 0.9, [CROOKWILLOW]: 0.6, [PALETREE]: 0.8, [WEEPWILLOW]: 0.9, [DROWNED]: 0.9, [BOGCYPRESS]: 0.8, [CHARRED]: 0.9, [CINDERPINE]: 0.9, [ASHFIG]: 0.8 } as const;
 
 type V3 = [number, number, number];
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -258,6 +260,9 @@ export function buildTree(species: number, variant: number, lod: number, cards: 
   if (species === WEEPWILLOW) return buildWeepwillow(variant, lod, cards);
   if (species === DROWNED) return buildDrowned(variant, lod, cards);
   if (species === BOGCYPRESS) return buildBogcypress(variant, lod, cards);
+  if (species === CHARRED) return buildCharred(variant, lod, cards);
+  if (species === CINDERPINE) return buildCinderpine(variant, lod, cards);
+  if (species === ASHFIG) return buildAshfig(variant, lod, cards);
   return species === PINE ? buildPine(variant, lod, cards) : buildBirch(variant, lod, cards);
 }
 
@@ -1500,11 +1505,176 @@ function buildBogcypress(variant: number, lod: number, cards: CardInfo[]): TreeS
   return finish(BOGCYPRESS, variant, lod, bark, leaves, crownMid, Math.max(crownR[0], crownR[1]));
 }
 
+// ---------------------------------------------------------------- step 92: the Ashlands' trees
+/** Ashlands card layers (after the swamp's 8): Cinderpine needle sprays, Ashfig leaf twigs. */
+const AC = { cinder: 72, fig: 76 } as const;
+
+/**
+ * A charred snag: a tree killed by fire, still standing: a black, deeply checked trunk tapering to a broken, burnt
+ * top, a few stubby limbs burnt off short, often a split or a hollow lean. No leaves.
+ */
+function buildCharred(variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const r = new Rng(35000 + variant * 4441);
+  const full = lod === 0;
+  const bark = new Builder();
+  const leaves = new Builder();
+  const H = range(r, 5, 8.5);
+  const baseR = range(r, 0.3, 0.42);
+  const lean = range(r, 0, 0.12), leanAz = range(r, 0, 6.3);
+  const trunk: Node[] = [];
+  const NT = full ? 9 : 4;
+  for (let k = 0; k <= NT; k++) {
+    const y = -0.8 + ((H + 0.8) * k) / NT;
+    const yy = Math.max(0, y);
+    trunk.push({ p: [Math.cos(leanAz) * lean * yy, y, Math.sin(leanAz) * lean * yy], r: Math.max(0.05, baseR * (1 + 0.6 * Math.exp(-yy / 0.35)) * (1 - 0.55 * (yy / H))) });
+  }
+  crook(trunk, r, 0.05);
+  tube(bark, trunk, { segments: full ? 9 : 5, tile: BARK_TILE[CHARRED], height: H, branch: () => 0, phase: rnd(r), ao: (k) => 0.6 + 0.3 * (k / NT) });
+  // The burnt-off top: one or two jagged splinters.
+  const tipP = trunk[trunk.length - 1].p, tipR = trunk[trunk.length - 1].r;
+  for (let q = 0; q < (full ? 2 : 1); q++)
+    tube(bark, [{ p: tipP, r: tipR * 0.8 }, { p: add(tipP, mul(dirAE(range(r, 0, 6.3), range(r, 1.0, 1.45)), range(r, 0.3, 0.8))), r: 0.01 }], { segments: full ? 4 : 3, tile: BARK_TILE[CHARRED], height: H, branch: () => 0, phase: 0, ao: () => 0.9 });
+  const crownC: V3 = [0, H * 0.6, 0];
+  const crownR: [number, number] = [1.6, H * 0.4];
+  const nb = 4 + Math.floor(rnd(r) * 4);
+  for (let b = 0; b < nb; b++) {
+    const t = range(r, 0.35, 0.95);
+    const i0 = Math.min(trunk.length - 2, Math.floor(t * (trunk.length - 1)));
+    const d = dirAE(range(r, 0, 6.3), range(r, 0.1, 0.7));
+    const L = range(r, 0.8, 2.6) * (1.1 - t * 0.4);
+    const limb = crook(branchNodes(trunk[i0].p, d, L, trunk[i0].r * 0.5, 0.025, norm(cross(d, [0, 1, 0])), range(r, -0.2, 0.3), full ? 4 : 3), r, 0.3);
+    tube(bark, limb, { segments: full ? 5 : 3, tile: BARK_TILE[CHARRED], height: H, phase: rnd(r), branch: (i) => (i / (limb.length - 1)) * 0.15, ao: () => 0.8 });
+  }
+  // Keeps the geometry lists in step with the other trees (a charred snag has no leaves).
+  card(leaves, { at: [0, -2, 0], up: [0, 1, 0], size: 0.01, roll: 0, card: cards[0], crownC, crownR, height: H, branchW: 0, phase: 0 });
+  return finish(CHARRED, variant, lod, bark, leaves, crownC[1], crownR[0]);
+}
+
+/**
+ * The Cinderpine: a hardy pine that grows on the cinders: a straight dark trunk, bare and scorched low down, carrying
+ * a thin, open crown of short upturned branches in tiers over its top half, each ending in tufts of long dark needles.
+ */
+function buildCinderpine(variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const r = new Rng(36000 + variant * 3863);
+  const rd = new Rng(37000 + variant * 3863 + lod * 31);
+  const full = lod === 0;
+  const sprays = layerCards(cards, AC.cinder);
+  const bark = new Builder();
+  const leaves = new Builder();
+  const H = range(r, 10, 13);
+  const baseR = range(r, 0.18, 0.26);
+  const lean = range(r, 0, 0.05), leanAz = range(r, 0, 6.3);
+  const axis = (y: number): V3 => [Math.cos(leanAz) * lean * y + Math.sin(y * 0.7 + variant) * 0.08, y, Math.sin(leanAz) * lean * y];
+  const trunk: Node[] = [];
+  const NT = full ? 12 : 6;
+  for (let k = 0; k <= NT; k++) {
+    const y = -0.8 + ((H + 0.8) * k) / NT;
+    const yy = Math.max(0, y);
+    trunk.push({ p: axis(y), r: Math.max(0.025, baseR * (1 - 0.85 * (yy / H)) * (1 + 0.5 * Math.exp(-yy / 0.4))) });
+  }
+  tube(bark, trunk, { segments: full ? 10 : 6, tile: BARK_TILE[CINDERPINE], height: H, branch: () => 0, phase: rnd(r), ao: (k) => 0.55 + 0.35 * Math.min(1, trunk[k].p[1] / H + 0.1) });
+  const crownBase = H * range(r, 0.42, 0.55);
+  const crownMid = (crownBase + H) / 2;
+  const crownC: V3 = [0, crownMid, 0];
+  const crownR: [number, number] = [range(r, 2.0, 2.8), (H - crownBase) / 2 + 0.6];
+  let y = crownBase;
+  let az = range(r, 0, 6.3);
+  while (y < H - 0.6) {
+    const yRel = (y - crownBase) / (H - crownBase);
+    // A tier of 2-4 branches, longer below, upturned.
+    const nt = 2 + Math.floor(rnd(r) * 3);
+    for (let q = 0; q < nt; q++) {
+      az += (Math.PI * 2) / nt + range(r, -0.5, 0.5);
+      if (rnd(r) < (full ? 0.06 : 0.4)) continue;
+      const L = range(r, 1.2, 2.4) * (1 - 0.55 * yRel);
+      const d = dirAE(az, range(r, 0.15, 0.45));
+      const phase = rnd(r);
+      const nodes = crook(branchNodes(axis(y), d, L, 0.045 + 0.015 * L, 0.01, norm(cross(d, [0, 1, 0])), 0.35, full ? 4 : 3), r, 0.18);
+      const bw = L / 3;
+      tube(bark, nodes, { segments: full ? 5 : 3, tile: BARK_TILE[CINDERPINE], height: H, phase, branch: (i) => (i / (nodes.length - 1)) * bw, ao: () => 0.7 });
+      const end = nodes[nodes.length - 1].p;
+      const outward = norm(sub(end, nodes[0].p));
+      // Tufts at the end and one or two along the branch.
+      const nTuft = full ? 4 : 2;
+      for (let k = 0; k < nTuft; k++) {
+        const f = k === 0 ? nodes.length - 1 : Math.max(1, nodes.length - 1 - k);
+        const at = nodes[f].p;
+        const up = norm(add(outward, [range(rd, -0.35, 0.35), range(rd, 0.3, 0.8), range(rd, -0.35, 0.35)]));
+        card(leaves, { at, up, size: full ? range(rd, 1.2, 1.6) : range(rd, 1.9, 2.4), roll: range(rd, -0.8, 0.8), card: pickCard(sprays, rd), crownC, crownR, height: H, branchW: bw, phase });
+      }
+    }
+    y += range(r, 0.42, 0.7);
+  }
+  const top = axis(H);
+  for (let k = 0; k < (full ? 3 : 2); k++)
+    card(leaves, { at: add(top, [0, -0.5, 0]), up: dirAE(range(rd, 0, 6.3), range(rd, 0.9, 1.3)), size: full ? 1.2 : 1.7, roll: range(rd, 0, 3.1), card: pickCard(sprays, rd), crownC, crownR, height: H, branchW: 0.3, phase: rnd(rd) });
+  return finish(CINDERPINE, variant, lod, bark, leaves, crownMid, Math.max(crownR[0], crownR[1]));
+}
+
+/**
+ * The Ashfig: a low, wide tree with a pale, twisted, sinewy trunk that splits early into several writhing limbs
+ * spreading up and out, and a broad, lumpy crown of leathery grey-green leaves in clusters at the limb ends.
+ */
+function buildAshfig(variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const r = new Rng(38000 + variant * 4733);
+  const rd = new Rng(39000 + variant * 4733 + lod * 31);
+  const full = lod === 0;
+  const twigs = layerCards(cards, AC.fig);
+  const bark = new Builder();
+  const leaves = new Builder();
+  const H = range(r, 6, 8);
+  const baseR = range(r, 0.26, 0.36);
+  const splitY = range(r, 1.2, 2.0);
+  const trunk: Node[] = [];
+  const NT = full ? 5 : 3;
+  const tw = range(r, 0, 6.3);
+  for (let k = 0; k <= NT; k++) {
+    const y = -0.8 + ((splitY + 0.8) * k) / NT;
+    const yy = Math.max(0, y);
+    trunk.push({ p: [Math.cos(tw + yy) * 0.08 * yy, y, Math.sin(tw + yy) * 0.08 * yy], r: baseR * (1 + 0.7 * Math.exp(-yy / 0.3)) });
+  }
+  tube(bark, trunk, { segments: full ? 10 : 6, tile: BARK_TILE[ASHFIG], height: H, branch: () => 0, phase: rnd(r), ao: () => 0.62 });
+  const crownC: V3 = [0, H * 0.68, 0];
+  const crownR: [number, number] = [range(r, 3.4, 4.4), H * 0.3];
+  const split = trunk[trunk.length - 1].p;
+  const nl = 3 + Math.floor(rnd(r) * 3);
+  let az = range(r, 0, 6.3);
+  for (let l = 0; l < nl; l++) {
+    az += (Math.PI * 2) / nl + range(r, -0.4, 0.4);
+    const d = dirAE(az, range(r, 0.55, 0.95));
+    const L = range(r, 3.6, 5.2);
+    const phase = rnd(r);
+    const limb = crook(branchNodes(split, d, L, baseR * 0.55, 0.04, norm(cross(d, [0, 1, 0])), range(r, 0.2, 0.5), full ? 6 : 4), r, 0.22);
+    tube(bark, limb, { segments: full ? 7 : 4, tile: BARK_TILE[ASHFIG], height: H, phase, branch: (i) => (i / (limb.length - 1)) * 0.5, ao: () => 0.72 });
+    // Side twigs off the limb's outer half, each ending in a leaf cluster; one at the tip.
+    const ends: V3[] = [limb[limb.length - 1].p];
+    const ns = full ? 4 : 2;
+    for (let q = 0; q < ns; q++) {
+      const i0 = Math.min(limb.length - 2, Math.floor(range(r, 0.45, 0.95) * (limb.length - 1)));
+      const dd = norm(add(d, [range(r, -0.8, 0.8), range(r, -0.1, 0.5), range(r, -0.8, 0.8)]));
+      const tw2 = branchNodes(limb[i0].p, dd, range(r, 0.8, 1.6), 0.04, 0.012, norm(cross(dd, [0, 1, 0])), 0.2, 3);
+      tube(bark, tw2, { segments: full ? 4 : 3, tile: BARK_TILE[ASHFIG], height: H, phase, branch: () => 0.55, ao: () => 0.8 });
+      ends.push(tw2[tw2.length - 1].p);
+    }
+    for (const e of ends) {
+      const nc = full ? 6 : 3;
+      for (let k = 0; k < nc; k++) {
+        const at = add(e, [range(rd, -0.4, 0.4), range(rd, -0.25, 0.3), range(rd, -0.4, 0.4)]);
+        const up = norm(add(norm(sub(at, split)), [range(rd, -0.5, 0.5), range(rd, 0.2, 0.7), range(rd, -0.5, 0.5)]));
+        card(leaves, { at, up, size: full ? range(rd, 1.0, 1.4) : range(rd, 1.6, 2.0), roll: range(rd, -1.2, 1.2), card: pickCard(twigs, rd), crownC, crownR, height: H, branchW: 0.6, phase });
+      }
+    }
+  }
+  return finish(ASHFIG, variant, lod, bark, leaves, crownC[1], crownR[0]);
+}
+
 /** The species drawn, from how many barks the loaded sets hold: 2 the woods only, 4 with the desert (step 81), 9 with
  * the jungle too (step 83; a jungle planet loads the desert set as well, so the species stay in their order), 12 with
  * the savanna (step 85; a savanna planet loads the desert's and jungle's too).
  */
 export function speciesSet(barks: number): number[] {
+  // Step 92: 21 with the Ashlands (an Ashlands planet loads every set before it).
+  if (barks >= 21) return [PINE, BIRCH, PALM, THORN, SNAG, CROWN, FERN, CANE, PADDLE, MANGROVE, PARASOL, BOTTLE, YELLOWBARK, FROSTFIR, CROOKWILLOW, PALETREE, WEEPWILLOW, DROWNED, BOGCYPRESS, CHARRED, CINDERPINE, ASHFIG];
   // Step 90: 18 with the swamp (a swamp planet loads every set before it).
   if (barks >= 18) return [PINE, BIRCH, PALM, THORN, SNAG, CROWN, FERN, CANE, PADDLE, MANGROVE, PARASOL, BOTTLE, YELLOWBARK, FROSTFIR, CROOKWILLOW, PALETREE, WEEPWILLOW, DROWNED, BOGCYPRESS];
   // Step 86: 15 with the tundra (a tundra planet loads every set before it).
@@ -1541,6 +1711,11 @@ export interface ImpostorEntry {
 /** Most columns in one band of the atlas (64 x 128 px = 8192 px, WebGPU's guaranteed texture size; step 86: was 60,
  * which stacked 4 bands past 8192 px on a tundra planet's 16 species). */
 export const IMPOSTOR_BAND_COLUMNS = 64;
+/** Step 92: columns per band for an atlas of this many variants: an Ashlands planet's 22 species (264 columns) take 68 a
+ * band, so four bands of 120 px cells still fit in 8192 px both ways. */
+export function impostorBandColumns(total: number): number {
+  return total > 4 * IMPOSTOR_BAND_COLUMNS ? 68 : IMPOSTOR_BAND_COLUMNS;
+}
 
 /**
  * Atlas layout: one column per variant (pines first), one row per view. Step 83: past IMPOSTOR_BAND_COLUMNS columns
@@ -1549,7 +1724,7 @@ export const IMPOSTOR_BAND_COLUMNS = 64;
 export function impostorLayout(set: number[] = [PINE, BIRCH]): { entries: ImpostorEntry[]; columns: number; bands: number; rows: number; cell: number; width: number; height: number } {
   const entries: ImpostorEntry[] = [];
   for (const sp of set) for (let v = 0; v < TREE_VARIANTS; v++) entries.push({ species: sp, variant: v, column: entries.length });
-  const columns = Math.min(entries.length, IMPOSTOR_BAND_COLUMNS);
+  const columns = Math.min(entries.length, impostorBandColumns(entries.length));
   const bands = Math.ceil(entries.length / columns);
   // Step 90: four bands (a swamp planet's 19 species) would stack past 8192 px at 128 px a cell: 120 px then.
   const cell = bands > 3 ? IMPOSTOR_CELL_SMALL : IMPOSTOR_CELL;

@@ -1,4 +1,5 @@
-import { FROSTMOOR, GOLDGRASS, GREENWILD, landmarkCount, MIREFEN, SUNSCAR } from './planetSettings';
+import { ASHLANDS, FROSTMOOR, GOLDGRASS, GREENWILD, landmarkCount, MIREFEN, SUNSCAR } from './planetSettings';
+import { ASH_RULES } from './ash';
 import { MIRE_RULES, mireMarkClear } from './mire';
 import { tundraMarkClear, TUNDRA_RULES } from './tundra';
 import { savannaMarkClear, SAVANNA_RULES } from './savanna';
@@ -49,7 +50,11 @@ export const PALETREE = 15;
 export const WEEPWILLOW = 16;
 export const DROWNED = 17;
 export const BOGCYPRESS = 18;
-export const SPECIES_NAMES = ['pine', 'birch', 'palm', 'ironthorn', 'snag', 'crowntree', 'tree fern', 'reed-cane', 'paddle-leaf', 'mangrove', 'parasol tree', 'bottle tree', 'yellowbark', 'frostfir', 'crookwillow', 'paletree', 'weepwillow', 'drowned tree', 'bogcypress'] as const;
+/** Step 92: the Ashlands' trees: the burnt Charred snag, the living Cinderpine, the twisted Ashfig. */
+export const CHARRED = 19;
+export const CINDERPINE = 20;
+export const ASHFIG = 21;
+export const SPECIES_NAMES = ['pine', 'birch', 'palm', 'ironthorn', 'snag', 'crowntree', 'tree fern', 'reed-cane', 'paddle-leaf', 'mangrove', 'parasol tree', 'bottle tree', 'yellowbark', 'frostfir', 'crookwillow', 'paletree', 'weepwillow', 'drowned tree', 'bogcypress', 'charred snag', 'cinderpine', 'ashfig'] as const;
 export const SPECIES_COUNT = SPECIES_NAMES.length;
 /** Step 81: trees per cell in the desert, out of 256 of the woods' (about a fifth: the desert is short of wood). */
 export const DESERT_TREES = 52;
@@ -184,6 +189,14 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
     return kd[pointIndex(i, j)] === MIREFEN || kd[pointIndex(i + 1, j)] === MIREFEN || kd[pointIndex(i, j + 1)] === MIREFEN || kd[pointIndex(i + 1, j + 1)] === MIREFEN;
   };
 
+  // Step 92: Ashlands cells (any corner Ashlands): burnt snags and a few living trees.
+  const ashCell = (f: number, i: number, j: number): boolean => {
+    const kd = kinds[f];
+    if (!kd || kd.length === 0) return false;
+    return kd[pointIndex(i, j)] === ASHLANDS || kd[pointIndex(i + 1, j)] === ASHLANDS || kd[pointIndex(i, j + 1)] === ASHLANDS || kd[pointIndex(i + 1, j + 1)] === ASHLANDS;
+  };
+  const vents = new Set((terrain.ash?.vents ?? []).map((v) => v.face * 1_000_000 + pointIndex(v.i, v.j)));
+
   for (let f = 0; f < 6; f++) {
     const hs = terrain.heights[f];
     const near = lakeNear[f];
@@ -259,6 +272,12 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         if (tundra) p = Math.floor((p * TUNDRA_RULES.treePct) / 100);
         // Step 90: the fen: trees scattered through the pools and over the mud, besides the woods on higher ground.
         if (mire && !tundra && !savanna) p = Math.floor((Math.max(p, mangroveOnly ? 3500 : 5000) * MIRE_RULES.treePct) / 100);
+        // Step 92: the Ashlands: very little wood, and nothing on a hot vent.
+        const ash = !desert && !jungle && !savanna && !tundra && !mire && ashCell(f, i, j);
+        if (ash) {
+          if (vents.has(f * 1_000_000 + pointIndex(i, j)) || vents.has(f * 1_000_000 + pointIndex(i + 1, j + 1))) continue;
+          p = Math.floor((p * ASH_RULES.treePct) / 100);
+        }
         if ((hB & 0xffff) >= p) continue;
 
         // Spacing: no trunk closer than the minimum to one already planted.
@@ -319,6 +338,10 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
           if (hCm < 0) species = roll < 560 ? DROWNED : roll < 860 ? BOGCYPRESS : WEEPWILLOW;
           else if (hCm < 160) species = roll < 450 ? WEEPWILLOW : roll < 820 ? BOGCYPRESS : DROWNED;
           else species = roll < 400 ? WEEPWILLOW : roll < 780 ? BOGCYPRESS : BIRCH;
+        } else if (ash) {
+          // Step 92: mostly burnt snags; living Cinderpines and Ashfigs here and there, more of them by water.
+          const roll = hash3(i, j, f, seed + 9203) & 1023;
+          species = lake ? (roll < 380 ? CHARRED : roll < 700 ? ASHFIG : CINDERPINE) : roll < 600 ? CHARRED : roll < 850 ? CINDERPINE : ASHFIG;
         }
 
         const t = face.length;

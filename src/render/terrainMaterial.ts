@@ -57,6 +57,16 @@ const TUNDRA_NORMAL = [0.8, 0.9, 0.5, 1.0, 1.0];
  * land's.
  */
 const MIRE_COUNT = 5;
+/** Step 92: the Ashlands' layers (basalt, ash, cinder, lava crust, sulphur), after the swamp's. */
+const ASH_COUNT = 5;
+const ASH_ROTATION = [1.2, 0.45, 2.4, 1.75, 0.95];
+const ASH_NORMAL = [1.0, 0.8, 1.0, 1.0, 0.8];
+const A_LAVACRUST = 3;
+/** Step 92: Ashlands water: dark slate sea shallows; the warm pools milky blue-green. */
+const ASH_SHALLOW = vec3(0.022, 0.03, 0.034);
+const ASH_POOL = vec3(0.16, 0.36, 0.34);
+/** Step 92: the lava crust's cracks: their own orange, burning. */
+const ASH_GLOW = vec3(2.2, 0.75, 0.18);
 const MIRE_ROTATION = [0.35, 2.15, 1.05, 2.7, 1.5];
 const MIRE_NORMAL = [1.0, 1.0, 0.6, 0.9, 1.0];
 /** Black peat water of the fen's shallows (linear), and its tint on hill lakes. */
@@ -217,10 +227,13 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // Step 90: the swamp's after the tundra's.
   const mBase = tundraOn ? tBase + TUNDRA_COUNT : tBase;
   const mireOn = !!kinds?.hasMire && mats.length >= mBase + MIRE_COUNT;
-  const ids = Array.from({ length: Math.min(mireOn ? mBase + MIRE_COUNT : tundraOn ? tBase + TUNDRA_COUNT : savannaOn ? sBase + SAVANNA_COUNT : jungleOn ? jBase + JUNGLE_COUNT : desertOn ? DESERT_LAYERS : LAYERS, mats.length) }, (_, i) => i);
+  // Step 92: the Ashlands' after the swamp's.
+  const aBase = mireOn ? mBase + MIRE_COUNT : mBase;
+  const ashOn = !!kinds?.hasAsh && mats.length >= aBase + ASH_COUNT;
+  const ids = Array.from({ length: Math.min(ashOn ? aBase + ASH_COUNT : mireOn ? mBase + MIRE_COUNT : tundraOn ? tBase + TUNDRA_COUNT : savannaOn ? sBase + SAVANNA_COUNT : jungleOn ? jBase + JUNGLE_COUNT : desertOn ? DESERT_LAYERS : LAYERS, mats.length) }, (_, i) => i);
   // (Rotation and normal strength by layer; the jungle's and savanna's own after whatever comes before them.)
-  const rotOf = (i: number): number => (mireOn && i >= mBase ? MIRE_ROTATION[i - mBase] : tundraOn && i >= tBase ? TUNDRA_ROTATION[i - tBase] : savannaOn && i >= sBase ? SAVANNA_ROTATION[i - sBase] : jungleOn && i >= jBase ? JUNGLE_ROTATION[i - jBase] : ROTATION[i]);
-  const nsOf = (i: number): number => (mireOn && i >= mBase ? MIRE_NORMAL[i - mBase] : tundraOn && i >= tBase ? TUNDRA_NORMAL[i - tBase] : savannaOn && i >= sBase ? SAVANNA_NORMAL[i - sBase] : jungleOn && i >= jBase ? JUNGLE_NORMAL[i - jBase] : NORMAL_STRENGTH[i]);
+  const rotOf = (i: number): number => (ashOn && i >= aBase ? ASH_ROTATION[i - aBase] : mireOn && i >= mBase ? MIRE_ROTATION[i - mBase] : tundraOn && i >= tBase ? TUNDRA_ROTATION[i - tBase] : savannaOn && i >= sBase ? SAVANNA_ROTATION[i - sBase] : jungleOn && i >= jBase ? JUNGLE_ROTATION[i - jBase] : ROTATION[i]);
+  const nsOf = (i: number): number => (ashOn && i >= aBase ? ASH_NORMAL[i - aBase] : mireOn && i >= mBase ? MIRE_NORMAL[i - mBase] : tundraOn && i >= tBase ? TUNDRA_NORMAL[i - tBase] : savannaOn && i >= sBase ? SAVANNA_NORMAL[i - sBase] : jungleOn && i >= jBase ? JUNGLE_NORMAL[i - jBase] : NORMAL_STRENGTH[i]);
   const strata = (i: number): boolean => i === MAT.cliff || (desertOn && i === LAYER_SANDSTONE) || (jungleOn && i === jBase + J_ROCK);
   const tabA = table(ids.map((i) => [1 / mats[i].tileM, Math.cos(rotOf(i)), Math.sin(rotOf(i)), nsOf(i)]), 'matA');
   const tabB = table(ids.map((i) => [mats[i].tileM * 40, mats[i].tileM * 130, mats[i].avgRoughness, strata(i) ? 1 : 0]), 'matB');
@@ -311,6 +324,13 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
     const mRaw = kinds.sample(up).mire;
     const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(5.9, 2.6, 7.7).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(5.9, 2.6, 7.7))).sub(0.5)).add(noise3(p.mul(1 / 2.6).add(vec3(8.1, 1.5, 4.2))).sub(0.5).mul(0.4));
     fen = smoothstep(0.3, 0.7, mRaw.add(wob.mul(mRaw.mul(float(1).sub(mRaw)).mul(3)))).toVar('fen');
+  }
+  // Step 92: the Ashlands (the second cube's green channel), wobbled the same way.
+  let ashW: N = float(0);
+  if (ashOn && kinds) {
+    const aRaw = kinds.sample(up).ash;
+    const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(1.4, 6.8, 3.9).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(1.4, 6.8, 3.9))).sub(0.5)).add(noise3(p.mul(1 / 2.6).add(vec3(5.2, 3.1, 8.8))).sub(0.5).mul(0.4));
+    ashW = smoothstep(0.3, 0.7, aRaw.add(wob.mul(aRaw.mul(float(1).sub(aRaw)).mul(3)))).toVar('ashW');
   }
   const bedW = hasRiver ? inland.river.mul(inland.area).mul(float(1).sub(smoothstep(0.15, 0.45, h.add(shoreJitter.mul(0.4))))).toVar('riverBedW') : float(0);
   const bankW = hasRiver
@@ -456,6 +476,39 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
       flat.add(forest).add(earth).add(shore).mul(poolM).mul(mIn).mul(1.3),
       flat.mul(dryM).mul(float(1).sub(peatN)).mul(mIn),
       forest.mul(dryM).mul(mIn),
+    );
+  }
+
+  if (ashOn) {
+    // Step 92: the Ashlands' ground in place of the green land's. Open ground is grey ash with old black basalt flows
+    // breaking through in broad tongues, and in their middles patches of cracked lava crust still glowing; the woods'
+    // floor ash; bare earth (slopes, tracks, village floors), the shore, scree and the rocky slopes of the cinder cones loose
+    // cinders (a black-and-rust beach); cliffs black basalt; yellow sulphur crusts round the warm pools. Volcanic ground and river beds keep
+    // their own.
+    const aIn = ashW.mul(float(1).sub(volcAll));
+    const aOut = float(1).sub(ashW);
+    const flat = w[MAT.grass].add(w[MAT.forest]);
+    const earth = w[MAT.earth];
+    const shore = w[MAT.sand].add(w[MAT.wetsand]);
+    const flowN = noise3(p.mul(1 / 27).add(vec3(6.6, 2.9, 4.8))).mul(0.75).add(noise3(p.mul(1 / 7).add(vec3(3.1, 8.4, 0.2))).mul(0.25)).toVar('ashFlowN');
+    const basaltM = smoothstep(0.5, 0.64, flowN).toVar('ashBasaltM');
+    const crustM = smoothstep(0.66, 0.74, flowN).toVar('ashCrustM');
+    // (Cliffs are black basalt; rocky slopes, scree and the cinder cones' flanks mostly loose red-black cinders.)
+    const cliff = w[MAT.cliff].add(w[MAT.rock].mul(basaltM));
+    const loose = w[MAT.rock].mul(float(1).sub(basaltM)).add(w[MAT.scree]);
+    // Sulphur: a ring of crust round the warm pools (a hill lake's low shore) and a few scattered patches.
+    const sulN = noise3(p.mul(1 / 3.2).add(vec3(9.2, 0.6, 5.5)));
+    const sulM = max(inland.area.mul(float(1).sub(inland.river)).mul(smoothstep(0.7, 0.1, h)).mul(smoothstep(0.35, 0.55, sulN)), smoothstep(0.9, 0.95, noise3(p.mul(1 / 4).add(vec3(2.2, 7.6, 1.5)))).mul(smoothstep(0.4, 0.6, sulN)).mul(0.45)).toVar('ashSulM');
+    const open = float(1).sub(sulM);
+    for (const m of [MAT.grass, MAT.earth, MAT.rock, MAT.forest, MAT.cliff, MAT.scree]) w[m] = w[m].mul(aOut);
+    for (const m of [MAT.sand, MAT.wetsand]) w[m] = w[m].mul(float(1).sub(ashW.mul(0.9)));
+    while (w.length < aBase) w.push(float(0));
+    w.push(
+      flat.mul(basaltM).mul(float(1).sub(crustM)).add(cliff).mul(open).mul(aIn),
+      flat.mul(float(1).sub(basaltM)).mul(open).mul(aIn),
+      earth.add(shore.mul(0.9)).add(loose).mul(open).mul(aIn),
+      flat.mul(crustM).mul(open).mul(aIn).mul(1.2),
+      flat.add(earth).add(shore).mul(sulM).mul(aIn),
     );
   }
 
@@ -630,6 +683,11 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   const glow = col.mul(glowCol).mul(lavaShare.mul(smoothstep(0.3, 0.85, hLow).mul(2.6).add(0.25)).mul(pulse)
     .add(crustShare.mul(smoothstep(0.55, 0.9, hLow)).mul(heat.mul(4)))).toVar('lavaGlow');
   mat.emissiveNode = glow;
+  // Step 92: the Ashlands' lava crust burns in its cracks (where the texture is orange), slowly breathing.
+  const ashGlow: N = ashOn
+    ? col.mul(ASH_GLOW).mul(shareOf(aBase + A_LAVACRUST)).mul(smoothstep(0.06, 0.3, col.r.sub(col.b.mul(1.6)))).mul(noise3(p.mul(0.22).add(vec3(seaTime.mul(0.07), 0, seaTime.mul(0.05)))).mul(0.6).add(0.6)).toVar('ashGlow')
+    : float(0);
+  if (ashOn) mat.emissiveNode = glow.add(ashGlow);
   let pert: N = mix(A.nrm, B.nrm, tb);
   let rough: N = mix(A.rough, B.rough, tb);
 
@@ -692,7 +750,9 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // (Not in rivers: their beds keep their own river pebbles.)
   // (Step 90: not in the fen either: its pools keep their duckweed and peat.)
   const bed = float(1).sub(smoothstep(-1.4, -0.4, h)).mul(float(1).sub(inland.river)).mul(float(1).sub(fen));
-  col = mix(col, mix(SEA_FLOOR, SEABED_SAND, bedFlat), bed);
+  // (Step 92: the Ashlands' seabed is black volcanic sand and grit.)
+  const bedSand = ashOn ? mix(SEABED_SAND, vec3(0.045, 0.043, 0.04), ashW) : SEABED_SAND;
+  col = mix(col, mix(ashOn ? mix(SEA_FLOOR, vec3(0.03, 0.03, 0.03), ashW) : SEA_FLOOR, bedSand, bedFlat), bed);
   // Under water: light crosses the water down to the ground and back up to the eye (bent towards straight
   // down at the surface), losing red first; the water's own colour fills in what was absorbed (seaLook.ts).
   const wd = max(h.negate(), 0);
@@ -716,7 +776,9 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // (Step 86: tundra shallows a cold dark green-blue.)
   const seaShallow3 = tundraOn ? mix(seaShallow2, TUNDRA_SHALLOW, tundra.mul(0.6)) : seaShallow2;
   // (Step 90: the fen's water black peat.)
-  const seaShallow = mireOn ? mix(seaShallow3, MIRE_SHALLOW, fen) : seaShallow3;
+  const seaShallow4 = mireOn ? mix(seaShallow3, MIRE_SHALLOW, fen) : seaShallow3;
+  // (Step 92: the Ashlands' sea dark slate.)
+  const seaShallow = ashOn ? mix(seaShallow4, ASH_SHALLOW, ashW) : seaShallow4;
   const tone = mix(mix(seaShallow, vec3(...WATER_DEEP), toneT), mix(vec3(...LAKE_SHALLOW), vec3(...LAKE_DEEP), toneT), lake);
   col = col.mul(trans).add(tone.mul(vec3(1).sub(trans)));
   // Fresh-water lakes: peaty, a little greener and darker than the sea over the same bed.
@@ -730,6 +792,8 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   const tarnTint3 = jungleOn ? mix(tarnTint2, JUNGLE_TARN, jungle) : tarnTint2;
   const tarnTint4 = savannaOn ? mix(tarnTint3, SAVANNA_TARN, savanna) : tarnTint3;
   col = col.mul(mix(vec3(1), mireOn ? mix(tarnTint4, MIRE_TARN, fen) : tarnTint4, tarn));
+  // (Step 92: the Ashlands' warm pools are milky blue-green: the bed fades into a pale mineral cloud.)
+  if (ashOn) col = mix(col, ASH_POOL, tarn.mul(ashW).mul(smoothstep(-0.05, -0.6, h).mul(0.75).add(0.15)));
   // Wet ground under water has no shine of its own (the water surface does the reflecting).
   rough = mix(rough, float(1), float(1).sub(smoothstep(-0.15, 0.0, h)));
 
@@ -742,7 +806,7 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   if (mireOn) {
     const fm = fenMist(p, h, dist).mul(fen).toVar('fenMist');
     col = col.mul(float(1).sub(fm));
-    mat.emissiveNode = glow.add(fenMistU.colour.mul(fm));
+    mat.emissiveNode = glow.add(ashGlow).add(fenMistU.colour.mul(fm));
   }
   mat.colorNode = col;
   mat.roughnessNode = rough.clamp(0.08, 1);

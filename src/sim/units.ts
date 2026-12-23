@@ -45,6 +45,7 @@ import { JUNGLE_RULES, junglePoints } from './jungle';
 import { SAVANNA_RULES, savannaMarks, savannaPoints } from './savanna';
 import { snowPoints, TUNDRA_RULES } from './tundra';
 import { MIRE_RULES, mirePoints } from './mire';
+import { ASH_RULES, ventPoints } from './ash';
 import { KIND_NEEDLE, type BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
@@ -1035,6 +1036,8 @@ export class Units {
   readonly snow: Uint8Array;
   /** Step 90: per walking-graph point, 1 in the Mirefen's reeds and mist (slower on the mud, sees less, hides). */
   readonly mire: Uint8Array;
+  /** Step 92: per walking-graph point, 1 on an Ashlands hot vent (it hurts to stand there). */
+  readonly vent: Uint8Array;
   /** Step 25: the combat overhaul's proposed rules (COMBAT2: pairs, flanks, blocks, nerve ...); the Combat Arena only. */
   combat2 = false;
   private readonly rng: Rng;
@@ -1151,6 +1154,7 @@ export class Units {
     this.openGrass = savannaPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.snow = snowPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.mire = mirePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages, terrain.mire);
+    this.vent = ventPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.ash);
     this.fixed = new ObstacleMap(this.graph);
     this.huts = new ObstacleMap(this.graph);
     this.trunks = new ObstacleMap(this.graph);
@@ -7846,6 +7850,10 @@ export class Units {
           this.spells.spendMire(u.point);
           this.drown(u);
         }
+    // Step 92: an Ashlands hot vent scalds whoever stands on it (not a balloon's crew, not someone afloat).
+    if (this.tickNo % ASH_RULES.ventEveryTicks === 0 && this.vent.includes(1))
+      for (const u of list)
+        if (u.state === ALIVE && u.point >= 0 && this.vent[u.point] && !u.vessel && !(u.floatT > this.tickNo)) this.hurtUnit(u, ASH_RULES.ventHurt, null, u.p);
     if (this.ringsToFix.size) this.fixRings();
     this.tickNo++;
     this.version++;

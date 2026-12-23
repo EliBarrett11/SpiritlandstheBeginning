@@ -28,15 +28,23 @@ const TUNDRA = process.argv[2] === 'tundra';
 // `node tools/treeTextures.mjs mire` (step 90, Mirefen): Weepwillow, drowned tree and Bogcypress barks, willow leaves and
 // hanging moss from art/raw/t14, as mire-bark-*/mire-foliage-* and trees-mire.json.
 const MIRE = process.argv[2] === 'mire';
-const SET = DESERT ? 'desert' : JUNGLE ? 'jungle' : SAVANNA ? 'savanna' : TUNDRA ? 'tundra' : MIRE ? 'mire' : '';
-const RAW = DESERT ? 'art/raw/t10' : JUNGLE ? 'art/raw/t11' : SAVANNA ? 'art/raw/t12' : TUNDRA ? 'art/raw/t13' : MIRE ? 'art/raw/t14' : 'art/raw/t2';
-const PFX = DESERT ? 't10' : JUNGLE ? 't11' : SAVANNA ? 't12' : TUNDRA ? 't13' : MIRE ? 't14' : 't2';
+// `node tools/treeTextures.mjs ash` (step 92, Ashlands): charred snag, Cinderpine and Ashfig barks, Cinderpine needles and
+// Ashfig leaves from art/raw/t15, as ash-bark-*/ash-foliage-* and trees-ash.json.
+const ASH = process.argv[2] === 'ash';
+const SET = DESERT ? 'desert' : JUNGLE ? 'jungle' : SAVANNA ? 'savanna' : TUNDRA ? 'tundra' : MIRE ? 'mire' : ASH ? 'ash' : '';
+const RAW = DESERT ? 'art/raw/t10' : JUNGLE ? 'art/raw/t11' : SAVANNA ? 'art/raw/t12' : TUNDRA ? 'art/raw/t13' : MIRE ? 'art/raw/t14' : ASH ? 'art/raw/t15' : 'art/raw/t2';
+const PFX = DESERT ? 't10' : JUNGLE ? 't11' : SAVANNA ? 't12' : TUNDRA ? 't13' : MIRE ? 't14' : ASH ? 't15' : 't2';
 const OUT = 'public/textures';
 const SHEET = SET ? 'docs/art' : process.env.SHEET_DIR || 'docs/shots/step-05a';
 const BARK = 1024;
 const CARD = 512;
 
-const BARKS = MIRE ? [
+const BARKS = ASH ? [
+  // The T15 barks have no height maps either (lumHeight).
+  { name: 'char', tile: 0.9, relief: 0.04, rough: (h) => 0.7 + 0.25 * (1 - h), lumHeight: true },
+  { name: 'cinder', tile: 0.9, relief: 0.03, rough: (h) => 0.82 + 0.14 * (1 - h), lumHeight: true },
+  { name: 'fig', tile: 0.8, relief: 0.025, rough: (h) => 0.7 + 0.2 * (1 - h), lumHeight: true },
+] : MIRE ? [
   // The T14 barks have no height maps either (lumHeight).
   { name: 'willow', tile: 0.9, relief: 0.035, rough: (h) => 0.82 + 0.14 * (1 - h), lumHeight: true },
   { name: 'dead', tile: 0.9, relief: 0.03, rough: (h) => 0.78 + 0.16 * (1 - h), lumHeight: true },
@@ -255,7 +263,7 @@ function keepLargest(img, r) {
     }
   return out;
 }
-const FOLIAGE = MIRE ? [['willow', 't14_willowleaves'], ['moss', 't14_hangmoss']] : TUNDRA ? [['fir', 't13_firneedles'], ['willow', 't13_willowleaves'], ['pale', 't13_paleneedles']] : SAVANNA ? [['parasol', 't12_parasolleaves'], ['bottle', 't12_bottleleaves'], ['yellow', 't12_yellowleaves']] : JUNGLE ? [['crown', 't11_crownleaves'], ['fern', 't11_fernfronds'], ['cane', 't11_caneleaves'], ['paddle', 't11_paddleleaves'], ['mangrove', 't11_mangroveleaves'], ['vine', 't11_vines']] : DESERT ? [['palm', 't10_palmfronds'], ['thorn', 't10_thornleaves']] : [['pine', 't2_pinefoliage'], ['birch', 't2_birchfoliage']];
+const FOLIAGE = ASH ? [['cinder', 't15_cinderneedles'], ['fig', 't15_figleaves']] : MIRE ? [['willow', 't14_willowleaves'], ['moss', 't14_hangmoss']] : TUNDRA ? [['fir', 't13_firneedles'], ['willow', 't13_willowleaves'], ['pale', 't13_paleneedles']] : SAVANNA ? [['parasol', 't12_parasolleaves'], ['bottle', 't12_bottleleaves'], ['yellow', 't12_yellowleaves']] : JUNGLE ? [['crown', 't11_crownleaves'], ['fern', 't11_fernfronds'], ['cane', 't11_caneleaves'], ['paddle', 't11_paddleleaves'], ['mangrove', 't11_mangroveleaves'], ['vine', 't11_vines']] : DESERT ? [['palm', 't10_palmfronds'], ['thorn', 't10_thornleaves']] : [['pine', 't2_pinefoliage'], ['birch', 't2_birchfoliage']];
 for (const [si, [species, file]] of FOLIAGE.entries()) {
   const t0 = Date.now();
   const raw = await loadRaw(`${RAW}/${file}.png`);
@@ -416,5 +424,5 @@ const H = top0 + Math.ceil(cardSheet.length / 4) * (cw + 8);
 await sharp({ create: { width: Math.max(W, 8 + 4 * (cw + 8)), height: H, channels: 3, background: '#1d1611' } })
   .composite(composites)
   .png()
-  .toFile(`${SHEET}/${DESERT ? 't10-trees-sheet' : JUNGLE ? 't11-trees-sheet' : SAVANNA ? 't12-trees-sheet' : TUNDRA ? 't13-trees-sheet' : MIRE ? 't14-trees-sheet' : 'textures-sheet'}.png`);
-console.log(`Saved ${SHEET}/${DESERT ? "t10-trees-sheet" : JUNGLE ? "t11-trees-sheet" : SAVANNA ? "t12-trees-sheet" : TUNDRA ? "t13-trees-sheet" : MIRE ? "t14-trees-sheet" : "textures-sheet"}.png (bark rows: colour 2x2, height, normal; cards with twig base in red and a 32 px mip)`);
+  .toFile(`${SHEET}/${DESERT ? 't10-trees-sheet' : JUNGLE ? 't11-trees-sheet' : SAVANNA ? 't12-trees-sheet' : TUNDRA ? 't13-trees-sheet' : MIRE ? 't14-trees-sheet' : ASH ? 't15-trees-sheet' : 'textures-sheet'}.png`);
+console.log(`Saved ${SHEET}/${DESERT ? "t10-trees-sheet" : JUNGLE ? "t11-trees-sheet" : SAVANNA ? "t12-trees-sheet" : TUNDRA ? "t13-trees-sheet" : MIRE ? "t14-trees-sheet" : ASH ? "t15-trees-sheet" : "textures-sheet"}.png (bark rows: colour 2x2, height, normal; cards with twig base in red and a 32 px mip)`);

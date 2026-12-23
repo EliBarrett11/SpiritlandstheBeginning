@@ -247,7 +247,7 @@ function lakeMaterial(atmo: Atmosphere): THREE.MeshPhysicalNodeMaterial {
   // The ground under the water is already darkened and tinted through it (the ground shader measures its height
   // from the lake's level, like the sea bed); the surface adds only a little body in the deepest middle.
   // (A river is shallow: it gets a little more body of its own, so the running water reads against its bed.)
-  const body = max(smoothstep(2.0, 7.0, depth).mul(0.55), run.mul(smoothstep(0.05, 1.0, depth)).mul(0.42)).toVar('lakeBody');
+  let body: N = max(smoothstep(2.0, 7.0, depth).mul(0.55), run.mul(smoothstep(0.05, 1.0, depth)).mul(0.42)).toVar('lakeBody');
   let bodyCol: N = mix(vec3(0.012, 0.03, 0.022), vec3(0.03, 0.075, 0.07), run);
   // Step 79: oasis water in the desert is a clear jade.
   const kinds = terrainKinds();
@@ -258,6 +258,12 @@ function lakeMaterial(atmo: Atmosphere): THREE.MeshPhysicalNodeMaterial {
   if (kinds?.hasSavanna) bodyCol = mix(bodyCol, vec3(0.06, 0.05, 0.02), kinds.sample(up).savanna);
   // Step 90: fen pools and streams are black peat water.
   if (kinds?.hasMire) bodyCol = mix(bodyCol, vec3(0.014, 0.012, 0.006), kinds.sample(up).mire);
+  // Step 92: the Ashlands' warm pools are milky blue-green with minerals: cloudy a little way down.
+  if (kinds?.hasAsh) {
+    const aw = kinds.sample(up).ash;
+    bodyCol = mix(bodyCol, vec3(0.13, 0.3, 0.28), aw);
+    body = max(body, aw.mul(smoothstep(0.02, 0.6, depth)).mul(0.82));
+  }
   const waterCol = mix(bodyCol.mul(body).mul(notF), vec3(0.8, 0.82, 0.8), foam);
   // Ice: dark green-blue clear ice with white air bubbles and frost patches, long thin white cracks, greyer and
   // frostier towards the shore.

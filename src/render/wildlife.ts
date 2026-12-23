@@ -31,7 +31,7 @@ interface SkinnedBody {
   look: Skinned;
 }
 /** Animals that walk on the ground (they pitch with the slope). */
-const WALKERS = new Set(['deer', 'rabbit', 'antelope', 'hare', 'lizard', 'monkey', 'frog', 'zebra', 'ostrich', 'caribou', 'snowhare', 'marshfrog']);
+const WALKERS = new Set(['deer', 'rabbit', 'antelope', 'hare', 'lizard', 'monkey', 'frog', 'zebra', 'ostrich', 'caribou', 'snowhare', 'marshfrog', 'blacklizard']);
 
 interface Part {
   readonly mesh: THREE.InstancedMesh;
@@ -598,6 +598,101 @@ function butterflyTexture(): THREE.Texture {
   return t;
 }
 
+
+// ---------------------------------------------------------------------------------------------- step 92: the Ashlands
+
+/**
+ * A black lizard (about 22 cm nose to tail): sooty black and charcoal with a faint pale speckle, a dull orange throat
+ * and belly, short splayed legs, a stubbier tail than the desert lizard's.
+ */
+function blackLizardGeometry(): THREE.BufferGeometry {
+  const black = lin(0x141312), coal = lin(0x2a2826), speck = lin(0x55524c), throat = lin(0x8a4a22), eye = lin(0x050505);
+  return sdfGeometry(
+    [
+      { kind: 'ell', bone: 0, c: [0, 0.018, 0], r: [0.022, 0.014, 0.052] },
+      { kind: 'ell', bone: 0, c: [0, 0.022, 0.068], r: [0.016, 0.012, 0.026] },
+      { kind: 'cone', bone: 0, a: [0, 0.017, -0.04], b: [0, 0.007, -0.15], ra: 0.014, rb: 0.002, k: 0.013 },
+      { kind: 'cone', bone: 0, a: [0.016, 0.014, 0.032], b: [0.04, 0.002, 0.05], ra: 0.006, rb: 0.004, k: 0.008 },
+      { kind: 'cone', bone: 0, a: [-0.016, 0.014, 0.032], b: [-0.04, 0.002, 0.05], ra: 0.006, rb: 0.004, k: 0.008 },
+      { kind: 'cone', bone: 0, a: [0.018, 0.013, -0.028], b: [0.045, 0.002, -0.05], ra: 0.007, rb: 0.004, k: 0.008 },
+      { kind: 'cone', bone: 0, a: [-0.018, 0.013, -0.028], b: [-0.045, 0.002, -0.05], ra: 0.007, rb: 0.004, k: 0.008 },
+    ],
+    {
+      cell: 0.0022,
+      k: 0.011,
+      bones: 0,
+      paint: (x, y, z) => {
+        if (Math.hypot(Math.abs(x) - 0.012, y - 0.026, z - 0.077) < 0.0035) return eye;
+        if (y < 0.011 && z > -0.04) return throat;
+        const n = Math.sin(x * 900 + z * 610) * Math.sin(z * 470 - y * 830);
+        return furR(x, y, z, n > 0.82 ? speck : Math.sin(z * 55) > 0.4 ? coal : black);
+      },
+    },
+  );
+}
+
+/**
+ * The ash moth's wings, painted once at start: a broad, blunt forewing and a small rounded hindwing, ash grey mottled
+ * with darker bars and a soft sooty edge; dusty pale towards the root. Same layout as the butterfly's canvas.
+ */
+function mothTexture(): THREE.Texture {
+  const S2 = 256;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S2;
+  const g = cv.getContext('2d')!;
+  const shape = (): void => {
+    g.beginPath();
+    g.moveTo(6, 132);
+    g.bezierCurveTo(70, 176, 150, 222, 228, 214);
+    g.bezierCurveTo(244, 190, 232, 156, 196, 140);
+    g.bezierCurveTo(140, 130, 60, 128, 8, 128);
+    g.bezierCurveTo(60, 120, 130, 112, 150, 86);
+    g.bezierCurveTo(160, 56, 120, 30, 80, 38);
+    g.bezierCurveTo(40, 48, 14, 90, 6, 124);
+    g.closePath();
+  };
+  g.clearRect(0, 0, S2, S2);
+  shape();
+  g.fillStyle = '#9a958c';
+  g.fill();
+  g.save();
+  shape();
+  g.clip();
+  // Mottling: many soft dark and pale dabs.
+  let seed = 7;
+  const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 260; i++) {
+    const x = rnd() * S2, y = rnd() * S2, r = 2 + rnd() * 7;
+    g.fillStyle = rnd() < 0.55 ? `rgba(48,44,40,${0.25 + rnd() * 0.35})` : `rgba(205,200,190,${0.2 + rnd() * 0.3})`;
+    g.beginPath();
+    g.ellipse(x, y, r * 1.6, r, 0.5, 0, Math.PI * 2);
+    g.fill();
+  }
+  // Two dark zigzag bars across the forewing.
+  g.strokeStyle = 'rgba(30,27,24,0.75)';
+  g.lineWidth = 5;
+  for (const k of [0.45, 0.75]) {
+    g.beginPath();
+    for (let t = 0; t <= 1.001; t += 0.125) {
+      const x = 30 + k * 190 + Math.sin(t * 25) * 6, y = 132 + t * 90;
+      if (t === 0) g.moveTo(x, y);
+      else g.lineTo(x, y);
+    }
+    g.stroke();
+  }
+  // Sooty edge.
+  g.lineWidth = 16;
+  g.strokeStyle = 'rgba(40,36,33,0.7)';
+  shape();
+  g.stroke();
+  g.restore();
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+/** The ash moth: about 6 cm across, dusty grey. */
+const ASHMOTH_SCALE = 1.25;
 
 // ---------------------------------------------------------------------------------------------- step 83: jungle
 
@@ -1200,6 +1295,13 @@ export class WildlifeView {
     add('dragonfly.wingL', df.wingL, gauze, WILDLIFE_RULES.dragonfly.max, false);
     add('dragonfly.wingR', df.wingR, gauze, WILDLIFE_RULES.dragonfly.max, false);
     add('midge', midgeGeometry(), solid, WILDLIFE_RULES.midge.max, false);
+    // Step 92: the Ashlands' (ravens are the tundra's).
+    add('blacklizard', blackLizardGeometry(), glossy, WILDLIFE_RULES.blacklizard.max, false);
+    const mothWings = new THREE.MeshStandardNodeMaterial({ map: mothTexture(), alphaTest: 0.5, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
+    mothWings.name = 'wildlife-ashmoth';
+    add('ashmoth.wingL', b.wingL, mothWings, WILDLIFE_RULES.ashmoth.max, false);
+    add('ashmoth.wingR', b.wingR, mothWings, WILDLIFE_RULES.ashmoth.max, false);
+    add('ashmoth.body', b.body, solid, WILDLIFE_RULES.ashmoth.max, false);
 
     this.poses = {
       rabbit: { parts: ['rabbit.body', 'rabbit.head'], pose: poseRabbit },
@@ -1222,6 +1324,8 @@ export class WildlifeView {
       marshfrog: { parts: ['marshfrog'], pose: poseFrog },
       dragonfly: { parts: ['dragonfly.body', 'dragonfly.wingL', 'dragonfly.wingR'], pose: poseDragonfly },
       midge: { parts: ['midge'], pose: poseMidge },
+      ashmoth: { parts: ['ashmoth.wingL', 'ashmoth.wingR', 'ashmoth.body'], pose: poseButterfly },
+      blacklizard: { parts: ['blacklizard'], pose: poseLizard },
     };
 
     const env: WildEnv = {
@@ -1325,7 +1429,7 @@ export class WildlifeView {
       const g = this.ground(up.x, up.y, up.z);
       // Walkers lean with the slope (nose up going uphill); fliers bank into their turns.
       if (WALKERS.has(a.sp)) {
-        const s = (isDeerLike(a.sp) || a.sp === 'ostrich' ? 0.6 : a.sp === 'lizard' || a.sp === 'frog' || a.sp === 'marshfrog' ? 0.06 : 0.12) / R;
+        const s = (isDeerLike(a.sp) || a.sp === 'ostrich' ? 0.6 : a.sp === 'lizard' || a.sp === 'blacklizard' || a.sp === 'frog' || a.sp === 'marshfrog' ? 0.06 : 0.12) / R;
         const hf = this.ground(up.x + fwd.x * s, up.y + fwd.y * s, up.z + fwd.z * s);
         const hb = this.ground(up.x - fwd.x * s, up.y - fwd.y * s, up.z - fwd.z * s);
         const want = Math.atan2(hf - hb, 2 * s * R);
@@ -1347,7 +1451,7 @@ export class WildlifeView {
       }
       const lift = isBird(a.sp) && a.alt < 0.05 && a.sp !== 'heron' ? 0.12 : 0;
       pos.copy(up).multiplyScalar(R + g + a.alt + lift);
-      const s = a.scale * (0.3 + 0.7 * a.grow) * (a.sp === 'morpho' ? MORPHO_SCALE : a.sp === 'starling' ? STARLING_SCALE : a.sp === 'raven' ? RAVEN_SCALE : a.sp === 'ptarmigan' ? PTARMIGAN_SCALE : 1);
+      const s = a.scale * (0.3 + 0.7 * a.grow) * (a.sp === 'morpho' ? MORPHO_SCALE : a.sp === 'starling' ? STARLING_SCALE : a.sp === 'raven' ? RAVEN_SCALE : a.sp === 'ptarmigan' ? PTARMIGAN_SCALE : a.sp === 'ashmoth' ? ASHMOTH_SCALE : 1);
       this.m.makeBasis(r2, u3, f2).scale(this.tmpV.set(s, s, s)).setPosition(pos);
       if (isDeerLike(a.sp)) {
         const d = this.deer(a);

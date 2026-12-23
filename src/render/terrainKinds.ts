@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { cubeTexture, float, sin, smoothstep, uniform } from 'three/tsl';
 import { GRID_N } from '../sim/planetConstants';
-import { FROSTMOOR, GOLDGRASS, GREENWILD, MIREFEN, SUNSCAR } from '../sim/planetSettings';
+import { ASHLANDS, FROSTMOOR, GOLDGRASS, GREENWILD, MIREFEN, SUNSCAR } from '../sim/planetSettings';
 import type { TerrainMap } from '../sim/terrainMap';
 import { texelDir } from './sea';
 import { dirToFace, type FaceST } from './terrainMath';
@@ -43,6 +43,9 @@ export class TerrainKindMap {
    */
   readonly mire: Float32Array[] = [];
   readonly hasMire: boolean;
+  /** Step 92: the same for the Ashlands (second cube, green). */
+  readonly ash: Float32Array[] = [];
+  readonly hasAsh: boolean;
   readonly cube2: THREE.CubeTexture | null;
 
   constructor(map: TerrainMap) {
@@ -51,8 +54,9 @@ export class TerrainKindMap {
     this.hasSavanna = this.soften(map, GOLDGRASS, this.savanna);
     this.hasTundra = this.soften(map, FROSTMOOR, this.tundra);
     this.hasMire = this.soften(map, MIREFEN, this.mire);
+    this.hasAsh = this.soften(map, ASHLANDS, this.ash);
     this.cube = this.bake((f, s, t) => [this.desertAt(f, s, t), this.jungleAt(f, s, t), this.savannaAt(f, s, t), this.tundraAt(f, s, t)]);
-    this.cube2 = this.hasMire ? this.bake((f, s, t) => [this.mireAt(f, s, t), 0, 0, 0]) : null;
+    this.cube2 = this.hasMire || this.hasAsh ? this.bake((f, s, t) => [this.hasMire ? this.mireAt(f, s, t) : 0, this.hasAsh ? this.ashAt(f, s, t) : 0, 0, 0]) : null;
   }
 
   /** A cube map (RGBA8, linear, no mips) of four weights per direction. */
@@ -142,6 +146,11 @@ export class TerrainKindMap {
     return this.at(this.mire, face, s, t);
   }
 
+  /** Step 92: Ashlands weight (0..1) at grid position (face, s, t), bilinear. */
+  ashAt(face: number, s: number, t: number): number {
+    return this.at(this.ash, face, s, t);
+  }
+
   private at(w: Float32Array[], face: number, s: number, t: number): number {
     const lv = w[face];
     const ss = Math.min(GRID_N - 1e-6, Math.max(0, s)), tt = Math.min(GRID_N - 1e-6, Math.max(0, t));
@@ -151,10 +160,10 @@ export class TerrainKindMap {
   }
 
   /** The weights at a world direction node: desert = Sunscar 0..1, jungle = Greenwild 0..1. */
-  sample(up: N): { desert: N; jungle: N; savanna: N; tundra: N; mire: N } {
+  sample(up: N): { desert: N; jungle: N; savanna: N; tundra: N; mire: N; ash: N } {
     const c = (cubeTexture as any)(this.cube, up).level(0);
-    const mire = this.cube2 ? (cubeTexture as any)(this.cube2, up).level(0).r : float(0);
-    return { desert: c.r, jungle: c.g, savanna: c.b, tundra: c.a, mire };
+    const c2 = this.cube2 ? (cubeTexture as any)(this.cube2, up).level(0) : null;
+    return { desert: c.r, jungle: c.g, savanna: c.b, tundra: c.a, mire: c2 && this.hasMire ? c2.r : float(0), ash: c2 && this.hasAsh ? c2.g : float(0) };
   }
 }
 

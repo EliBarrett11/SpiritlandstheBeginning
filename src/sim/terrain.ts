@@ -16,6 +16,7 @@ import { placeJungleLandmarks, raiseTowers, shapeJungle, type JungleShapes } fro
 import { carveGreatWaterhole, carveWaterholes, raiseOutcrops, raiseTableRock, shapeSavanna, type SavannaShapes } from './savanna';
 import { carveTundraLandmarks, FrozenWater, shapeTundra, type TundraShapes } from './tundra';
 import { carveFenHollow, placeMireLandmarks, shapeMire, type MireShapes } from './mire';
+import { placeVents, raiseCones, shapeAsh, type AshShapes } from './ash';
 
 /**
  * The planet's height grid: 6 cube faces x (N+1)^2 corner points, int32 centimetres above sea level.
@@ -91,6 +92,8 @@ export class Terrain {
   ice: FrozenWater | null = null;
   /** Step 90: the swamp's fen (null on a planet without swamp). */
   mire: MireShapes | null = null;
+  /** Step 92: the Ashlands' lava fields, cinder cones and hot vents (null on a planet without Ashlands). */
+  ash: AshShapes | null = null;
   /** Counts height changes (the lakes work out their levels again when it moves). */
   version = 0;
   private sum = 0;
@@ -532,6 +535,8 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   const tundra = shapeTundra(heights, seed | 0, map, villages.map((v) => v.p));
   // Step 90: then the swamp's fen (own stream; nothing changes on a planet without swamp).
   const mire = shapeMire(heights, seed | 0, map, villages.map((v) => v.p));
+  // Step 92: then the Ashlands' lava fields and cinder cones (own stream; nothing changes on a planet without Ashlands).
+  const ash = shapeAsh(heights, seed | 0, map, villages.map((v) => v.p));
   fillTinyLakes(heights);
   // Step 65: the hill lakes, carved last (their own random stream: everything above stays as it was).
   // Natural landmarks: the Broken Crown, before the lakes (its crater lake is their first; own random stream).
@@ -608,6 +613,9 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   if (savanna) raiseOutcrops(heights, seed | 0, map, villages.map((v) => v.p), savanna, lakes, avoidAll);
   // Step 88: then Table Rock (own stream).
   if (savanna) raiseTableRock(heights, seed | 0, map, villages.map((v) => v.p), savanna, lakes, avoidAll, planet);
+  // Step 92: the Ashlands' hot vents, after all the carving (own stream).
+  if (ash) raiseCones(heights, seed | 0, map, villages.map((v) => v.p), ash, lakes);
+  if (ash) placeVents(heights, seed | 0, map, villages.map((v) => v.p), ash, lakes);
   const t = new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes, rivers, crowned?.crown ?? null, riven?.gorge ?? null, springs, sunk?.hollow ?? null);
   t.planet = planet;
   t.map = map;
@@ -616,6 +624,7 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   t.savanna = savanna;
   t.tundra = tundra;
   t.mire = mire;
+  t.ash = ash;
   if (tundra) t.ice = new FrozenWater(map);
   return t;
 }

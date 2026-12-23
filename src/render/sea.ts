@@ -190,6 +190,8 @@ export class Sea {
     if (kinds?.hasJungle) body = max(body, kinds.sample(up).jungle.mul(smoothstep(0, 0.35, depth)).mul(0.8));
     // Step 90: the fen's peat water is black: a hand's depth already hides the bed.
     if (kinds?.hasMire) body = max(body, fen.mul(smoothstep(0, 0.22, depth)).mul(0.9));
+    // Step 92: the Ashlands' sea is dark slate, cloudy with ash: the black sand below fades out within a metre.
+    if (kinds?.hasAsh) body = max(body, kinds.sample(up).ash.mul(float(1).sub(lake)).mul(smoothstep(0, 1.0, depth)).mul(0.8));
     let deep = mix(vec3(...WATER_DEEP), vec3(...LAKE_DEEP), lake);
     // Step 79: desert seas are a clearer, bluer teal.
     if (kinds?.hasDesert) deep = mix(deep, vec3(0.018, 0.085, 0.1), kinds.sample(up).desert.mul(float(1).sub(lake)));
@@ -197,6 +199,8 @@ export class Sea {
     if (kinds?.hasJungle) deep = mix(deep, vec3(0.03, 0.022, 0.01), kinds.sample(up).jungle.mul(float(1).sub(lake)));
     // Step 90: black peat water in the fen.
     if (kinds?.hasMire) deep = mix(deep, vec3(0.012, 0.011, 0.005), fen);
+    // Step 92: the Ashlands' sea is a dark slate grey.
+    if (kinds?.hasAsh) deep = mix(deep, vec3(0.016, 0.022, 0.026), kinds.sample(up).ash.mul(float(1).sub(lake)));
     // Step 90: duckweed: drifting green rafts on the fen's still water, thick along its edges and in the shallows, thinning
     // to scattered specks, with open black leads between. Two scales of speckle so a raft is made of tiny leaves.
     let weed: ReturnType<typeof float> = float(0);

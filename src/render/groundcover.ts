@@ -119,6 +119,11 @@ export let mireAt: (face: number, s: number, t: number) => number = () => 0;
 export function setMireAt(f: (face: number, s: number, t: number) => number): void {
   mireAt = f;
 }
+/** Step 92: the Ashlands weight (0..1) at grid position (face, s, t); main sets it on a planet with Ashlands. */
+export let ashAt: (face: number, s: number, t: number) => number = () => 0;
+export function setAshAt(f: (face: number, s: number, t: number) => number): void {
+  ashAt = f;
+}
 /** Step 86: the tundra's snow line (m above sea), as the ground shader's TUNDRA_SNOW_M: snow above, moor below. */
 const TUNDRA_SNOW_M = 12.5;
 export let jungleAt: (face: number, s: number, t: number) => number = () => 0;
@@ -151,6 +156,8 @@ export interface CellInfo {
   cold: number;
   /** Step 90: Mirefen weight 0..1. */
   fen: number;
+  /** Step 92: Ashlands weight 0..1. */
+  ash: number;
   /** Centre direction. */
   dir: number[];
 }
@@ -237,12 +244,19 @@ export class CellCache {
       w[MAT.grass] *= 1 - 0.7 * Math.min(1, fen * 1.6);
       w[MAT.forest] *= 1 - Math.min(1, fen * 1.6);
     }
-    // Step 87: a salt pan grows nothing at all (step 91: nor the Lily Lagoon's water or the Drowned Hollow's).
-    if ((dry > 0 || fen > 0) && bareAt(d)) {
-      for (let m = 0; m < w.length; m++) w[m] = 0;
-      return { face, i, j, w, h, c, forest, village, grassVar: 0, lake: 0, snow: 0, dry: 0, wild: 0, gold: 0, cold: 0, fen: 0, dir: d };
+    // Step 92: no green grass or woodland plants on the Ashlands (its own ash grasses and hardy plants replace them).
+    const ash = ashAt(face, s, t);
+    if (ash > 0) {
+      const keep = Math.max(0, 1 - ash * 1.6);
+      w[MAT.grass] *= keep;
+      w[MAT.forest] *= keep;
     }
-    return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dry, wild, gold, cold, fen, dir: d };
+    // Step 87: a salt pan grows nothing at all (step 91: nor the Lily Lagoon's water or the Drowned Hollow's).
+    if ((dry > 0 || fen > 0 || ash > 0) && bareAt(d)) {
+      for (let m = 0; m < w.length; m++) w[m] = 0;
+      return { face, i, j, w, h, c, forest, village, grassVar: 0, lake: 0, snow: 0, dry: 0, wild: 0, gold: 0, cold: 0, fen: 0, ash: 0, dir: d };
+    }
+    return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dry, wild, gold, cold, fen, ash, dir: d };
   }
 
   private build(key: number): Float32Array {
@@ -862,6 +876,23 @@ function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
       [39, fen * 0.08 * cl(0.9, 11, 0.2, 0.45), 0.28],
     );
   }
+  // Step 92: the Ashlands (layers 40-47). Sparse: wiry grey-green grass and blue-grey seed grass in thin drifts over the
+  // ash, scorched tufts and rust tufts here and there, silver cushions and ash rosettes tucked in on the cinders, the odd
+  // young fern and flowering ash shrub greener by water. Thin on village floors; none in water or on steep rock.
+  if (cell.ash > 0.2 && cell.h > 0.3 && cell.lake < 0.6) {
+    const aa = smooth(0.2, 0.7, cell.ash) * (1 - 0.85 * smooth(0.05, 0.4, cell.village)) * (1 - 0.85 * (1 - smooth(0.8, 0.92, cell.c)));
+    const wet = Math.max(cell.lake * 1.5, 1 - smooth(0.5, 2.0, cell.h));
+    kinds.push(
+      [40, aa * (0.04 + 0.3 * cl(3.9, 12, 0.2, 0.45)), 0.6],
+      [41, aa * 0.08 * cl(7.4, 10, 0.25, 0.5), 0.5],
+      [42, aa * (0.02 + 0.2 * cl(1.6, 14, 0.25, 0.5)), 0.7],
+      [43, aa * 0.06 * cl(5.2, 9, 0.3, 0.5), 0.45],
+      [44, aa * 0.04 * cl(8.8, 11, 0.25, 0.5), 0.3],
+      [45, aa * (0.005 + 0.06 * wet) * cl(2.6, 8, 0.2, 0.45), 0.6],
+      [46, aa * 0.03 * cl(6.9, 10, 0.25, 0.5), 0.25],
+      [47, aa * (0.01 + 0.05 * wet) * cl(4.1, 13, 0.25, 0.5), 0.7],
+    );
+  }
   // Step 81: the Sunscar's own plants (layers 8-11): dry tussocks in loose drifts, thorn shrubs scattered, the odd
   // pillar succulent standing alone on firmer ground, and a few tumbleweeds caught in hollows. Nothing in water.
   if (cell.dry > 0.2 && cell.h > 0.4 && cell.lake < 0.5) {
@@ -881,7 +912,7 @@ function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
       const t = cell.j + hashU(cell.j * 3 + layer, cell.i + k, cell.face + 43);
       place(s, t, _o);
       const hgt = size * (0.7 + 0.55 * hashU(k, cell.i + layer, cell.j + 3));
-      const sway = layer >= 36 ? 0.3 : layer >= 32 ? 0.85 : layer >= 28 ? 0.15 : layer >= 24 ? 0.7 : layer === 6 || layer === 9 ? 0.35 : layer === 10 ? 0.05 : layer === 11 ? 0.15 : layer >= 16 && layer <= 19 ? 0.8 : layer === 21 ? 0.1 : layer >= 20 ? 0.35 : layer === 4 || layer >= 12 ? 0.7 : 1;
+      const sway = layer >= 44 ? 0.2 : layer >= 40 ? 0.6 : layer >= 36 ? 0.3 : layer >= 32 ? 0.85 : layer >= 28 ? 0.15 : layer >= 24 ? 0.7 : layer === 6 || layer === 9 ? 0.35 : layer === 10 ? 0.05 : layer === 11 ? 0.15 : layer >= 16 && layer <= 19 ? 0.8 : layer === 21 ? 0.1 : layer >= 20 ? 0.35 : layer === 4 || layer >= 12 ? 0.7 : 1;
       out.push(_o[0], _o[1], _o[2], hashU(k, cell.j + layer, cell.i) * Math.PI * 2, hgt, hgt * aspect[layer], layer, hashU(cell.face + layer, cell.i * 7 + k, cell.j), dryLand * 0.4, 0, sway);
     }
   }

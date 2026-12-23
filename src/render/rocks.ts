@@ -6,6 +6,7 @@ import {
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOULDER_VARIANTS, KIND_ARCH, KIND_LOG, KIND_NEEDLE, KIND_OLD_GIANT, KIND_ERRATIC, KIND_HOODOO, KIND_TOR, type BoulderList } from '../sim/boulders';
 import { BOULDER_LAYER, forestMask, MAT } from './groundRules';
+import { terrainKinds } from './terrainKinds';
 import { CellCache, hashU, type CellInfo } from './groundcover';
 import { R, valueNoise, type HeightField } from './terrainMath';
 import type { TerrainTextures } from './terrainTextures';
@@ -174,6 +175,12 @@ function rockMaterial(shapes: ShapeSet, tex: TerrainTextures, name: string): THR
   const above = length(positionWorld).sub(length(ip)).toVar();
   const rad: N = varying(ia.y);
   colour = colour.mul(mix(float(0.6), float(1), smoothstep(0.0, rad.mul(0.35).max(0.01), above)));
+  // Step 92: on the Ashlands the rocks are black basalt, dusted grey on top.
+  const kinds = terrainKinds();
+  if (kinds?.hasAsh) {
+    const aw: N = kinds.sample(normalize(positionWorld)).ash;
+    colour = mix(colour, mix(colour.mul(vec3(0.26, 0.25, 0.25)), vec3(0.09, 0.088, 0.085), smoothstep(0.55, 0.9, facing).mul(0.6)), aw);
+  }
   mat.colorNode = colour;
   mat.roughnessNode = mix(surf.x, float(0.95), moss);
   mat.normalNode = transformNormalToView(nMap);

@@ -4,6 +4,39 @@ Newest entry at the top.
 
 ---
 
+## Step 92: Ashlands land and life (terrain types P14, 2026-12-23)
+
+Elliott (07:56): "Amazing push to live and continue to the next." Step 91 went live (27e80d5, v91, deploy passed). At 08:23 he sent all 17 T15 Ashlands images. This step is the volcanic land, water, plants, trees, rules and animals, as one step; its landmarks are next (P15).
+
+**Built.**
+- **Land** (`src/sim/ash.ts`): `shapeAsh` raises old lava flows over Ashlands ground: rough ropey ridges up to about a metre where the flows' noise crosses zero, and small blocky folds everywhere (village floors kept clear). `raiseCones` then stands 3-7 cinder cones (radius 18-27 m, 10-16 m tall, a crater in each top) on fairly level dry land, after every lake and river is carved, so no river runs through one.
+- **Hot vents** (`placeVents`): up to 28 steaming cracks on level Ashlands ground, clear of villages, water and each other. The twist: a vent scalds whoever stands on it, 4 health every second (a Kin lasts about 15 s on one); balloons and anyone afloat are safe. The rival AI routes its armies round vents (`ROUTE_COST.vent`).
+- **Very little wood**: trees at 30% of the woods' density, mostly **charred snags** (dead, burnt black, 2 logs each), with living **Cinderpines** (thin dark pines) and **Ashfigs** (low, wide, pale twisted trunks, grey-green leaves), more of them by water. Nothing grows on a vent. Wood on Fire World is about a fifth of Classic's.
+- **Ground** (5 new layers from T15, after the swamp's): grey ash on the open ground, black basalt flows breaking through in broad tongues and on every slope and rock, cracked lava crust in the middle of the flows with its cracks glowing orange (slowly breathing; it shows at night), loose red-black cinders on bare slopes, tracks, village floors and the shore, and yellow sulphur crust round the warm pools and in a few small patches.
+- **Water**: the sea is dark slate over black sand and grit; hill lakes are milky blue-green warm pools.
+- **Plants** (layers 40-47 from the two T15 sheets): sparse wiry grey-green grass, blue-grey seed grass, scorched and rust tufts, silver cushions, ash rosettes, and a few young ferns and flowering shrubs near water.
+- **Vents look** (`src/render/ashVents.ts`): a thin black crack with a dull orange glow deep inside, scorched rock and sulphur blotches round it, and a thin column of steam leaning off with the wind (steam only within 160 m of the camera). Budget line "Ash vents" 0.1 ms.
+- **Animals** (look only): ravens (from the tundra), grey **ash moths** fluttering low at any hour, and small **black lizards** (sooty black, orange throat) darting over the rock.
+- **Preset** "Fire World" (`?land=2220-000000a00`). Ashlands is now a built terrain in the Planet panel sliders.
+- Trees: an Ashlands planet loads all seven tree sets (22 species). The far-tree atlas takes 68 columns a band then (`impostorBandColumns`) so it still fits 8192 px at 120 px cells; other planets' atlases are laid out as before.
+- Shot hook `__game.ashInfo()` (cones, vents, pools, flats, one tree of each species).
+
+**Tests.** New `test/ash92.test.ts` (7): Classic unchanged (no flows, vents or Ashlands trees); Fire World seeds 1-2 have lava ridges, 3+ cones with craters standing over their foot, 10+ vents on Ashlands land; a vent hurts 4 health on its tick and nothing once off it; few trees, mostly charred, 2 logs each, none on a vent, wood under 30% of Classic's; the tree shapes and atlas size; the animals. `planetSettingsP1` now uses Emberleaf as its not-yet-built terrain. Full suite: 706 of 710 passed; the misses are the cloud CPU speed timings (tick10a, tick10b, tick12a, wood's per-tick cost), known on this machine.
+
+**Perf.** Not measured (no GPU here). Added on Ashlands planets only: 5 ground layers, one vent disc mesh (28 patches) and up to 392 steam puffs near the camera, 3 tree species. Classic planets draw exactly as before.
+
+**Shots** (cloud software renderer, 1280 x 720): `/mnt/project-files/shots/ashlands-p14/`.
+
+**Notes for Elliott.** The Steaming Springs and the Classic landmarks still stand where they always did on this planet; moving the springs into the Ashlands, with steam vents, obsidian spires, lava tubes and the Ember Caldera, is the next step (P15).
+
+| Time (min) | Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|---|
+| Step 92 | 20 | 75 | 15 | 60 | 30 | 200 |
+
+Wasted time: about 20 min. The first cinder cones were raised before the rivers were carved, so rivers cut through some of them; they are now raised last. The first screenshots showed the ash far too pale (it read as sand or snow); the ground tiles were graded darker.
+
+---
+
 ## Step 91: Mirefen landmarks (terrain types P13, 2026-12-22)
 
 Elliott (22:33): "Looks amazing push to live and on to next!" Step 90 went live (891ee34, v90, deploy passed); this is the swamp's landmarks, built with the T14 art already in (no new art asked).

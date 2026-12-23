@@ -20,7 +20,7 @@ export const TERRAINS = [
   { key: 'goldgrass', name: 'Goldgrass', built: true },
   { key: 'frostmoor', name: 'Frostmoor', built: true },
   { key: 'mirefen', name: 'Mirefen', built: true },
-  { key: 'ashlands', name: 'Ashlands', built: false },
+  { key: 'ashlands', name: 'Ashlands', built: true },
   { key: 'emberleaf', name: 'Emberleaf', built: false },
   { key: 'stonecrown', name: 'Stonecrown', built: false },
 ] as const;
@@ -36,6 +36,8 @@ export const GOLDGRASS = 3;
 export const FROSTMOOR = 4;
 /** Step 90 (wave 2): the swamp. */
 export const MIREFEN = 5;
+/** Step 92: volcanic land. */
+export const ASHLANDS = 6;
 
 export const WATER_LEVELS = ['Dry', 'Less', 'Normal', 'More', 'Lots'] as const;
 export const MOUNTAIN_LEVELS = ['Flat', 'Low', 'Normal', 'High', 'Huge'] as const;
@@ -69,6 +71,8 @@ export const PLANET_PRESETS: readonly { name: string; tip: string; settings: Pla
   { name: 'Ice Age', tip: 'Cold moorland: snowfields, frost-split ridges and frozen lakes.', settings: { ...CLASSIC, mix: [0, 0, 0, 0, 10, 0, 0, 0, 0], water: 3 } },
   // Step 90: the swamp.
   { name: 'Mire Lands', tip: 'Misty swamp: wide black-water shallows, mud islands, willows and reeds.', settings: { ...CLASSIC, mix: [0, 0, 0, 0, 0, 10, 0, 0, 0], water: 2 } },
+  // Step 92: volcanic land.
+  { name: 'Fire World', tip: 'Volcanic land: black lava fields, cinder cones and steaming vents.', settings: { ...CLASSIC, mix: [0, 0, 0, 0, 0, 0, 10, 0, 0], water: 2 } },
   { name: 'Island Sea', tip: 'Small islands in a wide sea.', settings: { ...CLASSIC, water: 4 } },
   { name: 'Great Land', tip: 'One big landmass, little sea.', settings: { ...CLASSIC, water: 0 } },
   { name: 'High Peaks', tip: 'Huge mountain ranges.', settings: { ...CLASSIC, mountains: 4, landmarks: 3 } },
