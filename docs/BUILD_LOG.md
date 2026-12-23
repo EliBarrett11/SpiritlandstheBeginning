@@ -31,11 +31,11 @@ Elliott (16:38): "Fantastic! Push to live and proceed please!" Step 94 went live
 | Reading and planning | 5 |
 | Coding | 20 |
 | Tests (in the background) | 12 |
-| Shots | 25 |
+| Shots | 50 |
 | Fixing | 10 |
-| Total (overlapping) | about 50 |
+| Total (overlapping) | about 85 |
 
-Wasted time: shots take 1-2 minutes each on the software renderer, and the inside-out bark was first mistaken for badly placed limbs.
+Wasted time: shots take 1-2 minutes each on the software renderer and trees kept blocking the hollows, and the inside-out bark was first mistaken for badly placed limbs.
 
 ---
 
