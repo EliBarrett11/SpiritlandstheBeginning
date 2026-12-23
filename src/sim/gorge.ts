@@ -34,6 +34,10 @@ export const GORGE = {
   /** A gorge on lower land is shallower, but never less than this, cm. */
   minDepthCm: 800,
   spreadCm: 2600,
+  /** On Stonecrown (step 97) level sites are tried first, cm, and the rock bridge is evened out into one slope from rim
+   *  to rim, this many cells to each side: the terraces' steps would cut it otherwise. */
+  stoneSpreadCm: [900, 1500, 2600] as const,
+  deckCells: 7,
   /** Clear of village sites, metres past its ends. */
   villageM: 50,
   /** Cells past the gorge's sides that are looked at and kept clear (and that rivers keep clear of). */
@@ -91,7 +95,9 @@ export function carveGorge(heights: Int32Array[], seed: number, villages: readon
   gorgeStats.tried = 0;
   gorgeStats.cands = cands.length;
   gorgeStats.low = gorgeStats.rough = gorgeStats.floor = gorgeStats.long = gorgeStats.edge = gorgeStats.near = 0;
-  for (let tries = 0; tries < 300 && cands.length; tries++) {
+  const spreads: readonly number[] = only ? G.stoneSpreadCm : [G.spreadCm];
+  for (let tries = 0; tries < 300 * spreads.length && cands.length; tries++) {
+    const spread = spreads[Math.floor(tries / 300)];
     const c = cands[rng.nextInt(cands.length)];
     const [dx, dy] = DIRS[rng.nextInt(DIRS.length)];
     const floorLen = G.floorCells[0] + rng.nextInt(G.floorCells[1] - G.floorCells[0] + 1);
@@ -110,7 +116,7 @@ export function carveGorge(heights: Int32Array[], seed: number, villages: readon
         if (h > hi) hi = h;
       }
     if (lo < G.minGroundCm) { gorgeStats.low++; continue; }
-    if (hi - lo > G.spreadCm) { gorgeStats.rough++; continue; }
+    if (hi - lo > spread) { gorgeStats.rough++; continue; }
     // (Lower land gets a shallower gorge, down to minDepthCm.)
     const floor = lo - Math.min(depth, lo - 250);
     if (lo - floor < G.minDepthCm) { gorgeStats.floor++; continue; }
@@ -148,6 +154,17 @@ export function carveGorge(heights: Int32Array[], seed: number, villages: readon
         }
         if (t < hs[k]) hs[k] = t;
       }
+    if (only) {
+      const D = G.deckCells;
+      const rim = (p: number): number => hs[pointIndex(c.i + Math.round((-p * dy) / 1024), c.j + Math.round((p * dx) / 1024))];
+      const h0 = rim(-D), h1 = rim(D);
+      for (let dj = -D - 2; dj <= D + 2; dj++)
+        for (let di = -D - 2; di <= D + 2; di++) {
+          const a = Math.trunc(((di * dx + dj * dy) * 256) / 1024), p = Math.trunc(((dj * dx - di * dy) * 256) / 1024);
+          if (Math.abs(a) > G.bridgeHalf256 || Math.abs(p) > D * 256) continue;
+          hs[pointIndex(c.i + di, c.j + dj)] = h0 + Math.trunc(((h1 - h0) * (p + D * 256)) / (2 * D * 256));
+        }
+    }
     // The stream: one narrow lake each side of the bridge, held at a fixed level just under the floor.
     const level = floor - 20;
     const lakes: Lake[] = [];

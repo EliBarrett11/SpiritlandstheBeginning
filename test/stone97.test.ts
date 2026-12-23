@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { CLASSIC, PLANET_PRESETS, STONECROWN } from '../src/sim/planetSettings';
 import { FACE_POINTS } from '../src/sim/planetConstants';
 import { pointIndex } from '../src/sim/cube';
+import { GORGE } from '../src/sim/gorge';
 import { STONE_MARKS } from '../src/sim/highlands';
 import { KIND_CARVED, KIND_PERCH, KIND_STACK } from '../src/sim/boulders';
 import { generateTerrain, walkReach } from '../src/sim/terrain';
@@ -65,6 +66,18 @@ describe('step 97: Stonecrown landmarks (rules)', () => {
     const none = new World(1, { ...HEIGHTS, landmarks: 0 });
     expect(none.terrain.highland!.perch).toBeNull();
     for (const k of [KIND_STACK, KIND_CARVED, KIND_PERCH]) expect(count(none, k)).toBe(0);
+  });
+
+  it("the Riven Gorge's rock bridge can be walked over from rim to rim", () => {
+    for (const w of worlds) {
+      const t = w.terrain, g = t.gorge!;
+      expect(g, `seed ${w.seed}`).toBeTruthy();
+      const at = (p: number): number => pointIndex(g.ci + Math.round((-p * g.dy) / 1024), g.cj + Math.round((p * g.dx) / 1024));
+      for (let p = -GORGE.deckCells; p < GORGE.deckCells; p++) expect(Math.abs(t.heights[g.face][at(p)] - t.heights[g.face][at(p + 1)]), `seed ${w.seed} ${p}`).toBeLessThan(200);
+      expect(t.heights[g.face][at(0)] - g.floorCm).toBeGreaterThan(GORGE.minDepthCm);
+      const reach = walkReach(t.heights, t.villages);
+      for (const p of [-GORGE.deckCells, 0, GORGE.deckCells]) expect(reach[g.face * FACE_POINTS + at(p)]).toBe(1);
+    }
   });
 
   it('on a mixed planet the Riven Gorge is cut in Stonecrown', () => {

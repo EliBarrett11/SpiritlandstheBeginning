@@ -1157,7 +1157,6 @@ export class Units {
     this.openGrass = savannaPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.snow = snowPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.mire = mirePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages, terrain.mire);
-    this.stone = stonePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages, terrain.highland);
     this.vent = ventPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.ash);
     this.fixed = new ObstacleMap(this.graph);
     this.huts = new ObstacleMap(this.graph);
@@ -1210,6 +1209,8 @@ export class Units {
       const N1 = N + 1, ix = g.idx[S.point];
       this.buildings.blockStone(g.face[S.point], ix % N1, Math.trunc(ix / N1), 3);
     }
+    // Step 96: Stonecrown's loose stone and high ground (after the crater, which lowers some of it).
+    this.stone = stonePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages, terrain.highland);
     this.safe = new Int8Array(g.count).fill(-1);
     this.buildFriendlyAreas(treePoints);
     this.zone = new Uint8Array(g.count);
