@@ -87,8 +87,9 @@ import { DesertLandmarksView } from './render/desertLandmarks';
 import { JungleLandmarksView } from './render/jungleLandmarks';
 import { PlainsLandmarksView } from './render/plainsLandmarks';
 import { AshVentsView } from './render/ashVents';
+import { AshLandmarksView } from './render/ashLandmarks';
 import { MireLandmarksView } from './render/mireLandmarks';
-import { KIND_BOGOAK } from './sim/boulders';
+import { KIND_BOGOAK, KIND_OBSIDIAN, KIND_TUBE } from './sim/boulders';
 import { WildlifeView } from './render/wildlife';
 import type { Species } from './render/wildlifeBrain';
 import { InlandWaterMap, setInlandWater } from './render/lakeGround';
@@ -181,6 +182,9 @@ async function boot(): Promise<void> {
     for (const p of [lg, ho]) if (p) { const v = [0, 0, 0]; cubeToDir(p.face, p.ci, p.cj, v); pans.push({ v, c: Math.cos(((p.rCells + 0.3) * Math.PI) / 2 / GRID_N) }); }
     // (Step 92: nor on the Ashlands' hot vents.)
     for (const p of world.terrain.ash?.vents ?? []) { const v = [0, 0, 0]; cubeToDir(p.face, p.i, p.j, v); pans.push({ v, c: Math.cos((0.8 * Math.PI) / 2 / GRID_N) }); }
+    // (Step 93: nor in the Ember Caldera's crater.)
+    const cal = world.terrain.ash?.caldera;
+    if (cal) { const v = [0, 0, 0]; cubeToDir(cal.face, cal.ci, cal.cj, v); pans.push({ v, c: Math.cos(((cal.craterCells + 1.5) * Math.PI) / 2 / GRID_N) }); }
     if (pans.length) setBareAt((d) => pans.some((p) => d[0] * p.v[0] + d[1] * p.v[1] + d[2] * p.v[2] > p.c));
   }
   if (kindMap) setJungleAt((f, s, t) => kindMap.jungleAt(f, s, t));
@@ -273,6 +277,10 @@ async function boot(): Promise<void> {
   const ashVents = new AshVentsView(world.terrain.ash, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(ashVents.group);
   budget.register('Ash vents', 0.1);
+  // Step 93: the Ashlands' landmarks (the Ember Caldera's lava and smoke, steam jets, obsidian spires, lava tubes).
+  const ashMarks = new AshLandmarksView(world.boulders, world.terrain.ash, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(ashMarks.group);
+  budget.register('Ash landmarks', 0.1);
   // Terrain types P2 (step 78): wildlife near the camera (look only; ?wildlife=0 leaves the land empty).
   const wildView = new WildlifeView(world.terrain, world.trees, standGround);
   const wildOn = params.get('wildlife') !== '0';
@@ -2235,6 +2243,8 @@ async function boot(): Promise<void> {
       };
     },
     /** Step 92, tools: the Ashlands' cones, vents, warm pools, ash flats and one tree of each Ashlands species. */
+    /** Step 93, tools: hold the Ashlands' steam jets mid-blast. */
+    ashJetHold: (on: boolean) => { ashMarks.hold = on; },
     ashInfo: () => {
       const A = world.terrain.ash;
       if (!A) return null;
@@ -2254,12 +2264,31 @@ async function boot(): Promise<void> {
         const key = sp === CHARRED ? 'charred' : sp === CINDERPINE ? 'cinderpine' : sp === ASHFIG ? 'ashfig' : '';
         if (key && trees[key].length < 8) trees[key].push(dir(tl.face[t], tl.i[t], tl.j[t]));
       }
-      const pools = world.terrain.lakes.list.filter((l) => l.level > 0 && world.terrain.map.kind[l.face][l.cj * S1 + l.ci] === ASHLANDS).map((l) => ({ dir: dir(l.face, l.ci, l.cj), level: l.level }));
+      const marks = (kind: number): { dir: number[] }[] => {
+        const out: { dir: number[] }[] = [];
+        // (One per cluster: skip boulders of the same kind within 4 cells of the last one listed.)
+        let last = [-1, 0, 0];
+        for (let k = 0; k < world.boulders.count; k++) {
+          if (world.boulders.kind[k] !== kind) continue;
+          const f = world.boulders.face[k], i = world.boulders.i[k], j = world.boulders.j[k];
+          if (last[0] === f && Math.abs(last[1] - i) + Math.abs(last[2] - j) < 5) continue;
+          last = [f, i, j];
+          out.push({ dir: dir(f, i, j) });
+        }
+        return out;
+      };
+      const pools = world.terrain.lakes.list.filter((l) => l.level > 0 && !l.lava && world.terrain.map.kind[l.face][l.cj * S1 + l.ci] === ASHLANDS).map((l) => ({ dir: dir(l.face, l.ci, l.cj), level: l.level }));
       return {
         flowPoints: A.flowPoints,
         cones: A.cones.map((c) => ({ dir: dir(c.face, c.ci, c.cj), rCells: c.rCells, topCm: c.topCm })),
         vents: A.vents.map((v) => ({ dir: dir(v.face, v.i, v.j) })),
         pools, flats: flats.filter((_f, i) => i % 9 === 4).slice(0, 12), trees,
+        // Step 93: the landmarks.
+        calderaAt: A.caldera ? [{ dir: dir(A.caldera.face, A.caldera.ci, A.caldera.cj), lavaCm: A.caldera.lavaCm, rCells: A.caldera.rCells }] : [],
+        springsAt: world.terrain.hotSprings ? [{ dir: dir(world.terrain.hotSprings.face, world.terrain.hotSprings.ci, world.terrain.hotSprings.cj) }] : [],
+        jetAt: A.jets.map((n) => ({ dir: dir(A.vents[n].face, A.vents[n].i, A.vents[n].j) })),
+        spireAt: marks(KIND_OBSIDIAN),
+        tubeAt: marks(KIND_TUBE),
       };
     },
     /** Step 90, tools: the fen's pools (black water), its mud and its edges (reed beds), and one tree of each swamp species. */
@@ -2717,6 +2746,7 @@ async function boot(): Promise<void> {
     budget.measure('Jungle landmarks', () => jungleMarks.update(now / 1000, cam.camera));
     budget.measure('Mire landmarks', () => mireMarks.update(now / 1000, cam.camera, sunV));
     budget.measure('Ash vents', () => ashVents.update(now / 1000, cam.camera));
+    budget.measure('Ash landmarks', () => ashMarks.update(now / 1000, cam.camera));
     budget.measure('Wildlife', () => {
       // People the player can't see now don't scare anything (no hints through the fog).
       wildView.setPeople(world.units.list.length, (out) => {

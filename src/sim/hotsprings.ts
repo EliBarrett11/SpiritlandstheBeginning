@@ -84,8 +84,9 @@ export function onHotSprings(h: HotSprings | null, face: number, k: number): boo
   return di * di + dj * dj <= r * r;
 }
 
-/** Places and shapes the Steaming Springs, or null where no site fits. `avoid`: other landmarks (face, cells). */
-export function carveHotSprings(heights: Int32Array[], seed: number, villages: readonly CubePoint[], avoid: readonly { face: number; ci: number; cj: number; r: number }[]): HotSprings | null {
+/** Places and shapes the Steaming Springs, or null where no site fits. `avoid`: other landmarks (face, cells).
+ *  Step 93: `only`, where given, says which points the field may cover (the Ashlands). */
+export function carveHotSprings(heights: Int32Array[], seed: number, villages: readonly CubePoint[], avoid: readonly { face: number; ci: number; cj: number; r: number }[], only?: (face: number, k: number) => boolean): HotSprings | null {
   const H = HOTSPRINGS;
   const rng = new Rng((seed ^ 0x686f7473) | 0);
   const vpos = villages.map((v) => spherifyInt(cubePos(v.face, v.i, v.j)));
@@ -98,6 +99,7 @@ export function carveHotSprings(heights: Int32Array[], seed: number, villages: r
       for (let i = pad; i <= N - pad; i += 3) {
         const h = heights[f][pointIndex(i, j)];
         if (h < H.groundCm[0] || h > H.groundCm[1]) continue;
+        if (only && !only(f, pointIndex(i, j))) continue;
         const s = spherifyInt(cubePos(f, i, j));
         if (vpos.some((v) => (v[0] - s[0]) ** 2 + (v[1] - s[1]) ** 2 + (v[2] - s[2]) ** 2 < far * far)) continue;
         if (avoid.some((a) => a.face === f && (i - a.ci) ** 2 + (j - a.cj) ** 2 < (a.r + E + 4) ** 2)) continue;
@@ -111,6 +113,8 @@ export function carveHotSprings(heights: Int32Array[], seed: number, villages: r
       for (let di = -R; di <= R; di++) {
         if (di * di + dj * dj > R * R) continue;
         const h = hs[pointIndex(c.i + di, c.j + dj)];
+        // (Step 93: every point of the field in the allowed land, or the site is refused below.)
+        if (only && !only(c.f, pointIndex(c.i + di, c.j + dj))) lo = -Infinity;
         lo = Math.min(lo, h);
         hi = Math.max(hi, h);
         sum += h;

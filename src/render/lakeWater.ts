@@ -74,7 +74,8 @@ export class LakeWaterView {
         old.geometry.dispose();
         this.meshes[n] = null;
       }
-      if (lake && lake.level <= 0) continue;
+      // (Step 93: the Ember Caldera's lava is drawn by the Ashlands landmarks, not as water.)
+      if (lake && (lake.level <= 0 || lake.lava)) continue;
       const geo = lake ? this.build(lake.face, n + 1) : this.build((river as River).face, RIVER_OWNER + n - nl, river);
       if (!geo) continue;
       const mesh = new THREE.Mesh(geo, this.mat);

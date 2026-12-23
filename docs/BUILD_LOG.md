@@ -4,7 +4,34 @@ Newest entry at the top.
 
 ---
 
-**Final shots (after polish):** /mnt/project-files/shots/ashlands-p14/ (01 overview, 02 cinder cone, 03 hot vent, 04 warm pool, 06-08 trees, 09-11 animals, 12 lava crust and vent at night; sheets sheet-trees/sheet-animals/sheet-vent-and-pool). Polish after the first shots: darker charred bark, softer cinder red, steam lit by sun/moon (no white glow at night), fewer lizard speckles (the lizard shot predates that tweak).
+## Step 93: Ashlands landmarks (terrain types P15, 2026-12-23)
+
+Elliott (12:28): "Push to live and continue the next update." Step 92 went live (d4029e4, v92). This is the Ashlands' landmarks, built with the T15 art already in (no new art asked).
+
+**Built.**
+- **The Ember Caldera** (`src/sim/ash.ts` `raiseCaldera`; large, at Landmarks Normal and Many): the biggest volcano on the planet (33 m across, its rim about 16 m over its foot), raised on level, dry Ashlands land after every lake and river, before the cinder cones (which keep their distance). Its crater is walled steeply down to a lake of lava 4.5 m under the rim. The lava is a fixed lake (`Lake.lava`), 3 m deep, so to the rules it is deep water: walking orders never go in, and anyone pushed, blasted or thrown in is lost. Drawn (`src/render/ashLandmarks.ts`) as churning dark crust plates with orange seams that glow yellow at their hottest, slowly drifting and breathing, with a slow plume of smoke over the crater. Water is not drawn over it, and no reeds, plants or trees grow in it.
+- **The Steaming Springs move into the Ashlands** on a planet that has them (`carveHotSprings` `only`): the whole field must lie on Ashlands land; if no site fits, they go where they would have gone before. Classic and other planets are unchanged.
+- **Steam jets**: every fourth hot vent now and then (every 16-24 s) roars out a column of steam about 13 m tall for a few seconds (look only; it scalds like any vent).
+- **Obsidian spires** (boulder kind 18): clusters of three to five tall, sharp shards of black volcanic glass (2.5-6.5 m), glossy, with splinters at their feet.
+- **Lava tubes** (boulder kind 19): long, low, broken arches of dark ropey basalt (7-11 m long), half sunk in the ash, their roofs fallen in midway.
+- Spires and tubes block the way like any rock, keep off the caldera, the springs, the vents and village land; their number follows the Landmarks setting (9 clusters, 6 tubes at Normal on the 1v1 planet). The cinder cones and vents now also keep clear of the springs and the other big landmarks.
+- Budget line "Ash landmarks" 0.1 ms. Shot hooks: `__game.ashInfo()` adds calderaAt, springsAt, jetAt, spireAt, tubeAt; `__game.ashJetHold(true)` holds the jets mid-blast.
+
+**Tests.** New `test/ash93.test.ts` (4): Classic has no caldera, lava, spires or tubes; Fire World seeds 1-2 have the caldera (fixed lava lake at its level, 3 m deep in the middle, rim well over the lava and over its foot, on Ashlands, no tree or vent on it); the rules treat the lava as deep water; the springs stand on Ashlands, 3+ jets, the spires and tubes are placed and none on the springs. `ash92` now skips the caldera in its cone checks and asks for 2+ cones (the caldera and springs take room). Full suite: 709 of 711 passed; the two misses (kinClips, wood's per-tick cost) are cloud CPU timing and both pass when run alone.
+
+**Perf.** Not measured (no GPU here). Added on Ashlands planets only: one lava disc (16 x 48), a spire mesh and a tube mesh (merged), 28 smoke puffs and up to 280 jet puffs near the camera. Classic planets draw exactly as before.
+
+**Shots** (cloud software renderer, 1280 x 720): `/mnt/project-files/shots/ashlands-p15/`.
+
+**Notes for Elliott.** The caldera's lava is deadly like deep water: a good place to blast enemies with Whirlwind or Earthshake. Its crater wall is sheer, so there's no shallow lava to wade in.
+
+| Time (min) | Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|---|
+| Step 93 | 20 | 60 | 15 | 55 | 25 | 175 |
+
+Wasted time: about 15 min. The first caldera needed a site 80 m across on near-level dry land and found none (rivers everywhere); it is now a little smaller and allowed more slope under its foot. Two wide camera views of the caldera framed the next lake instead; the close views are the ones that show it.
+
+---
 
 ## Step 92: Ashlands land and life (terrain types P14, 2026-12-23)
 
@@ -28,6 +55,8 @@ Elliott (07:56): "Amazing push to live and continue to the next." Step 91 went l
 **Perf.** Not measured (no GPU here). Added on Ashlands planets only: 5 ground layers, one vent disc mesh (28 patches) and up to 392 steam puffs near the camera, 3 tree species. Classic planets draw exactly as before.
 
 **Shots** (cloud software renderer, 1280 x 720): `/mnt/project-files/shots/ashlands-p14/`.
+
+**Final shots (after polish):** /mnt/project-files/shots/ashlands-p14/ (01 overview, 02 cinder cone, 03 hot vent, 04 warm pool, 06-08 trees, 09-11 animals, 12 lava crust and vent at night; sheets sheet-trees/sheet-animals/sheet-vent-and-pool). Polish after the first shots: darker charred bark, softer cinder red, steam lit by sun/moon (no white glow at night), fewer lizard speckles (the lizard shot predates that tweak).
 
 **Notes for Elliott.** The Steaming Springs and the Classic landmarks still stand where they always did on this planet; moving the springs into the Ashlands, with steam vents, obsidian spires, lava tubes and the Ember Caldera, is the next step (P15).
 

@@ -49,6 +49,8 @@ export function placeReeds(terrain: Terrain, seed: number): ReedBeds {
   }
   const shallow = (f: number, k: number): boolean => {
     if (lakes.level[f][k] <= 0 || keepOut.has(f * FACE_POINTS + k)) return false;
+    // (Step 93: nothing grows round the Ember Caldera's lava.)
+    if (lakes.list[lakes.owner[f][k] - 1]?.lava) return false;
     const w = terrain.wet(f, k);
     return w >= R.wetCm[0] && w <= R.wetCm[1];
   };

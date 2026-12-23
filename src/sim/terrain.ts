@@ -16,7 +16,7 @@ import { placeJungleLandmarks, raiseTowers, shapeJungle, type JungleShapes } fro
 import { carveGreatWaterhole, carveWaterholes, raiseOutcrops, raiseTableRock, shapeSavanna, type SavannaShapes } from './savanna';
 import { carveTundraLandmarks, FrozenWater, shapeTundra, type TundraShapes } from './tundra';
 import { carveFenHollow, placeMireLandmarks, shapeMire, type MireShapes } from './mire';
-import { placeVents, raiseCones, shapeAsh, type AshShapes } from './ash';
+import { ashWeights, placeVents, raiseCaldera, raiseCones, shapeAsh, type AshShapes } from './ash';
 
 /**
  * The planet's height grid: 6 cube faces x (N+1)^2 corner points, int32 centimetres above sea level.
@@ -549,7 +549,10 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   const marks: { face: number; ci: number; cj: number; r: number }[] = [];
   if (crowned) marks.push({ face: crowned.crown.face, ci: crowned.crown.ci, cj: crowned.crown.cj, r: crowned.crown.crestCells + 6 });
   if (riven) marks.push({ face: riven.gorge.face, ci: riven.gorge.ci, cj: riven.gorge.cj, r: riven.gorge.halfLen + 4 });
-  const springs = big ? carveHotSprings(heights, seed | 0, villages.map((v) => v.p), marks) : null;
+  // (Step 93: on a planet with Ashlands they rise in the Ashlands, where a site fits; elsewhere if none does.)
+  const ashW = ash ? ashWeights(map) : null;
+  const onAsh = ashW ? (f: number, k: number): boolean => ashW[f][k] >= 256 : undefined;
+  const springs = big ? (onAsh ? carveHotSprings(heights, seed | 0, villages.map((v) => v.p), marks, onAsh) : null) ?? carveHotSprings(heights, seed | 0, villages.map((v) => v.p), marks) : null;
   const keepOut = springs ? [{ face: springs.face, ci: springs.ci, cj: springs.cj, r: springs.rCells + 6 }] : [];
   const extraLakes = riven ? [{ lakes: riven.lakes, m: Math.max(10, riven.gorge.halfLen * 3 - 30) }] : [];
   const lakes = carveLakes(heights, seed | 0, villages.map((v) => v.p), crowned?.lake ?? null, crowned ? (crowned.crown.crestCells + 6) * 3 : 0, extraLakes, keepOut);
@@ -614,8 +617,13 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   // Step 88: then Table Rock (own stream).
   if (savanna) raiseTableRock(heights, seed | 0, map, villages.map((v) => v.p), savanna, lakes, avoidAll, planet);
   // Step 92: the Ashlands' hot vents, after all the carving (own stream).
-  if (ash) raiseCones(heights, seed | 0, map, villages.map((v) => v.p), ash, lakes);
-  if (ash) placeVents(heights, seed | 0, map, villages.map((v) => v.p), ash, lakes);
+  // (Step 93: the Ember Caldera first, then the cones and vents clear of it and of every landmark so far.)
+  if (ash) {
+    const avoidAsh = [...avoidAll];
+    raiseCaldera(heights, seed | 0, map, villages.map((v) => v.p), ash, lakes, avoidAsh, planet);
+    raiseCones(heights, seed | 0, map, villages.map((v) => v.p), ash, lakes, avoidAsh);
+    placeVents(heights, seed | 0, map, villages.map((v) => v.p), ash, lakes, avoidAsh);
+  }
   const t = new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes, rivers, crowned?.crown ?? null, riven?.gorge ?? null, springs, sunk?.hollow ?? null);
   t.planet = planet;
   t.map = map;

@@ -2,10 +2,10 @@ import { FACE_POINTS, GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type CubePoint, type Vec3i } from './cube';
 import { gradNoise } from './noise';
 import { Rng } from './rng';
-import { ASHLANDS } from './planetSettings';
+import { ASHLANDS, bigLandmarks, landmarkCount, type PlanetSettings } from './planetSettings';
 import type { TerrainMap } from './terrainMap';
 import { terrainWeights } from './desert';
-import type { LakeSet } from './lakes';
+import type { Lake, LakeSet } from './lakes';
 
 /**
  * Terrain types, step 92 (wave 2, P14): the shape of the Ashlands (volcanic land), carved into the heights where the
@@ -51,6 +51,41 @@ export const ASH_RULES = {
   ventSpacingM: 12,
 };
 
+/**
+ * Step 93 (P15): the Ashlands' landmarks.
+ *  - The Ember Caldera (large; Landmarks Normal and Many): the biggest volcano on the planet, its wide crater holding a
+ *    lake of glowing lava. The lava is a fixed lake (deep: anyone walked, pushed or blasted into it is lost, like deep
+ *    water) drawn as lava, not water.
+ *  - The Steaming Springs move into the Ashlands on a planet that has them (src/sim/hotsprings.ts, `only`).
+ *  - Steam jets: some hot vents now and then blast a tall column of steam (look only; they hurt like any vent).
+ *  - Obsidian spires (clusters of black volcanic-glass shards) and lava tubes (collapsed rock tunnels): boulders
+ *    (src/sim/boulders.ts KIND_OBSIDIAN / KIND_TUBE) that block the way like any rock.
+ */
+export const ASH_MARKS = {
+  /** The caldera: radius (cells), height of its rim over the highest point of its foot (cm), crater radius (cells),
+   *  how far below the rim the lava lies (cm) and how deep it is (cm), clear of villages (m), most rise and fall under
+   *  its foot (cm). */
+  calderaCells: 11,
+  calderaTallCm: 2000,
+  craterCells: 5,
+  lavaDropCm: 450,
+  lavaDeepCm: 300,
+  villageM: 85,
+  levelCm: 1600,
+  /** Every jetEvery-th vent is a steam jet. */
+  jetEvery: 4,
+  /** Small landmarks (on the 1v1 planet at Normal; the Landmarks setting scales them): spire clusters and lava tubes,
+   *  their sizes (cm), and their spacing (m). */
+  spires: 9,
+  spireCm: [70, 150] as const,
+  spireTallCm: [250, 650] as const,
+  tubes: 6,
+  tubeCm: [320, 420] as const,
+  tubeLongCm: [700, 1100] as const,
+  spacingM: 14,
+  villageM2: 45,
+};
+
 const N = GRID_N;
 const UNITS_PER_M = SPHERE_UNITS / PLANET_RADIUS_M;
 const um = (metres: number): number => Math.round(metres * UNITS_PER_M);
@@ -81,6 +116,11 @@ export interface AshShapes {
   cones: { face: number; ci: number; cj: number; rCells: number; topCm: number }[];
   /** The hot vents (grid points). */
   vents: { face: number; i: number; j: number }[];
+  /** Step 93: the Ember Caldera (null where none fits or the Landmarks setting is low): centre, radius and crater
+   *  radius (cells), and the lava's level (cm; its lake is in the lake set, `lava`). */
+  caldera: { face: number; ci: number; cj: number; rCells: number; craterCells: number; lavaCm: number } | null;
+  /** Step 93: which vents (indices into vents) are steam jets. */
+  jets: number[];
 }
 
 /** Per face, per point: Ashlands weight 0..256 (softened), or null when the planet has no Ashlands. */
@@ -97,7 +137,7 @@ export function shapeAsh(heights: Int32Array[], seed: number, map: TerrainMap, v
   const vpos = villages.map((v) => spherifyInt(cubePos(v.face, v.i, v.j)));
   const clearIn = um(VILLAGE_CLEAR_M), clearOut = um(VILLAGE_CLEAR_M + 25);
   const flowField = um(LAVA_FIELDS.flowM), foldField = um(LAVA_FIELDS.foldM);
-  const shapes: AshShapes = { flowPoints: 0, cones: [], vents: [] };
+  const shapes: AshShapes = { flowPoints: 0, cones: [], vents: [], caldera: null, jets: [] };
   for (let f = 0; f < 6; f++) {
     const hs = heights[f], w = aw[f];
     for (let j = 0; j <= N; j++)
@@ -130,7 +170,7 @@ export function shapeAsh(heights: Int32Array[], seed: number, map: TerrainMap, v
  * Cinder cones, after every carving (so no river or lake runs through one): on fairly level Ashlands land clear of
  * villages, water and each other. Into the shapes.
  */
-export function raiseCones(heights: Int32Array[], seed: number, map: TerrainMap, villages: readonly CubePoint[], shapes: AshShapes, water: LakeSet): void {
+export function raiseCones(heights: Int32Array[], seed: number, map: TerrainMap, villages: readonly CubePoint[], shapes: AshShapes, water: LakeSet, avoid: Avoid = []): void {
   const aw = ashWeights(map);
   if (!aw) return;
   const saltC = new Rng((seed ^ 0x636f6e65) | 0).nextInt(1 << 20);
@@ -150,12 +190,14 @@ export function raiseCones(heights: Int32Array[], seed: number, map: TerrainMap,
         if (aw[f][k] < 256 || heights[f][k] < 150) continue;
         const s = spherifyInt(cubePos(f, i, j));
         if (vpos.some((v) => d2(s, v) < far * far)) continue;
+        // (Step 93: clear of the other landmarks: the Steaming Springs, the Ember Caldera.)
+        if (avoid.some((a) => a.face === f && (i - a.ci) ** 2 + (j - a.cj) ** 2 < (a.r + pad + 2) ** 2)) continue;
         cands.push({ f, i, j, s, h: hash(i, j, f ^ saltC) });
       }
   cands.sort((a, b) => a.h - b.h || a.f - b.f || a.j - b.j || a.i - b.i);
   const gap = um(70);
   for (const c of cands) {
-    if (shapes.cones.length >= want) break;
+    if (shapes.cones.length - (shapes.caldera ? 1 : 0) >= want) break;
     if (shapes.cones.some((o) => d2(spherifyInt(cubePos(o.face, o.ci, o.cj)), c.s) < gap * gap)) continue;
     const r = C.radiusCells[0] + (c.h % (C.radiusCells[1] - C.radiusCells[0] + 1));
     // Every point of its foot on dry Ashlands land, out of any lake or river, and the ground under it fairly level.
@@ -195,7 +237,7 @@ export function raiseCones(heights: Int32Array[], seed: number, map: TerrainMap,
 }
 
 /** Hot vents (after every carving, so none lands in a lake or on a landmark): into the shapes. */
-export function placeVents(heights: readonly Int32Array[], seed: number, map: TerrainMap, villages: readonly CubePoint[], shapes: AshShapes, water: LakeSet): void {
+export function placeVents(heights: readonly Int32Array[], seed: number, map: TerrainMap, villages: readonly CubePoint[], shapes: AshShapes, water: LakeSet, avoid: Avoid = []): void {
   const aw = ashWeights(map);
   if (!aw) return;
   const A = ASH_RULES;
@@ -216,6 +258,7 @@ export function placeVents(heights: readonly Int32Array[], seed: number, map: Te
         if (hi - lo > 160) continue;
         const s = spherifyInt(cubePos(f, i, j));
         if (vpos.some((v) => d2(s, v) < far * far)) continue;
+        if (avoid.some((a) => a.face === f && (i - a.ci) ** 2 + (j - a.cj) ** 2 < (a.r + 2) ** 2) || ashMarkClear(shapes, f, i, j)) continue;
         cands.push({ f, i, j, s, h: hash(i * 7 + 3, j, f ^ salt) });
       }
   cands.sort((a, b) => a.h - b.h || a.f - b.f || a.j - b.j || a.i - b.i);
@@ -228,7 +271,91 @@ export function placeVents(heights: readonly Int32Array[], seed: number, map: Te
     took.push(c.s);
     shapes.vents.push({ face: c.f, i: c.i, j: c.j });
   }
+  // Step 93: every jetEvery-th vent blasts steam now and then (look only).
+  for (let v = 1; v < shapes.vents.length; v += ASH_MARKS.jetEvery) shapes.jets.push(v);
 }
+
+type Avoid = readonly { face: number; ci: number; cj: number; r: number }[];
+
+/**
+ * Step 93: the Ember Caldera (before the cinder cones, after every other carving): a great cone on level, dry
+ * Ashlands land, its wide crater walled steeply down to a lake of lava. Pushed into the lake set (fixed, `lava`) and
+ * into the cones (so the cinder cones keep their distance). Nothing at the Landmarks settings None and Few.
+ */
+export function raiseCaldera(heights: Int32Array[], seed: number, map: TerrainMap, villages: readonly CubePoint[], shapes: AshShapes, water: LakeSet, avoid: Avoid, planet: PlanetSettings): void {
+  const aw = ashWeights(map);
+  if (!aw || !bigLandmarks(planet)) return;
+  const M = ASH_MARKS;
+  const salt = new Rng((seed ^ 0x63616c64) | 0).nextInt(1 << 20);
+  const vpos = villages.map((v) => spherifyInt(cubePos(v.face, v.i, v.j)));
+  const r = M.calderaCells, pad = r + 3;
+  const far = um(M.villageM);
+  const cands: { f: number; i: number; j: number; h: number }[] = [];
+  for (let f = 0; f < 6; f++)
+    for (let j = pad; j <= N - pad; j += 2)
+      for (let i = pad; i <= N - pad; i += 2) {
+        const k = pointIndex(i, j);
+        if (aw[f][k] < 256 || heights[f][k] < 150) continue;
+        const s = spherifyInt(cubePos(f, i, j));
+        if (vpos.some((v) => d2(s, v) < far * far)) continue;
+        if (avoid.some((a) => a.face === f && (i - a.ci) ** 2 + (j - a.cj) ** 2 < (a.r + r + 3) ** 2)) continue;
+        cands.push({ f, i, j, h: hash(i * 5 + 1, j, f ^ salt) });
+      }
+  cands.sort((a, b) => a.h - b.h || a.f - b.f || a.j - b.j || a.i - b.i);
+  for (const c of cands) {
+    let ok = true, lo = Infinity, hi = -Infinity;
+    for (let dj = -r - 1; dj <= r + 1 && ok; dj++)
+      for (let di = -r - 1; di <= r + 1; di++) {
+        if (di * di + dj * dj > (r + 1) * (r + 1)) continue;
+        const k = pointIndex(c.i + di, c.j + dj), h = heights[c.f][k];
+        if (h < 60 || water.level[c.f][k] > 0 || aw[c.f][k] < 200) { ok = false; break; }
+        lo = Math.min(lo, h);
+        hi = Math.max(hi, h);
+      }
+    if (!ok || hi - lo > M.levelCm) continue;
+    const hs = heights[c.f];
+    const base = hi;
+    const cr = M.craterCells << 8, wall = 1 << 8;
+    // The rim: where the outer slope (reaching full height two thirds of the way in) meets the crater.
+    const tRim = Math.min(1024, Math.floor(((1024 - Math.floor((cr * 1024) / (r << 8))) * 3) / 2));
+    const rim = base + Math.floor((M.calderaTallCm * tRim) / 1024);
+    const lava = rim - M.lavaDropCm;
+    const floor = lava - M.lavaDeepCm;
+    for (let dj = -r; dj <= r; dj++)
+      for (let di = -r; di <= r; di++) {
+        const q = di * di + dj * dj;
+        if (q > r * r) continue;
+        const d = isqrt(q * 65536);
+        const k = pointIndex(c.i + di, c.j + dj);
+        if (d < cr) {
+          // The crater: a sheer wall from the rim straight down to the lava's floor within `wall` of the rim (no
+          // shallow lava to wade: a point is either on the rim or deep under the lava).
+          const t = smoothI(cr - wall, cr, d);
+          hs[k] = floor + Math.floor(((rim - floor) * t) / 1024);
+          continue;
+        }
+        const t = Math.min(1024, Math.floor(((1024 - Math.floor((d * 1024) / (r << 8))) * 3) / 2));
+        const foot = smoothI(0, 300, t);
+        const top = base + Math.floor((M.calderaTallCm * Math.min(t, tRim)) / 1024);
+        hs[k] = Math.max(hs[k], hs[k] + Math.floor(((top - hs[k]) * foot) / 1024));
+      }
+    const lake: Lake = { face: c.f, ci: c.i, cj: c.j, rCells: M.craterCells, regionCells: M.craterCells + 1, level: lava, target: lava, points: [], clearCells: 4, fixed: true, lava: true };
+    water.list.push(lake);
+    water.paint(heights, water.list.length - 1);
+    shapes.caldera = { face: c.f, ci: c.i, cj: c.j, rCells: r, craterCells: M.craterCells, lavaCm: lava };
+    shapes.cones.push({ face: c.f, ci: c.i, cj: c.j, rCells: r, topCm: rim });
+    return;
+  }
+}
+
+/** Step 93: whether no tree, rock or vent may stand here (the Ember Caldera's cone). */
+export function ashMarkClear(shapes: AshShapes | null, f: number, i: number, j: number): boolean {
+  const c = shapes?.caldera;
+  return !!c && c.face === f && (i - c.ci) ** 2 + (j - c.cj) ** 2 <= (c.rCells + 1) ** 2;
+}
+
+/** Step 93: how many spire clusters and lava tubes the planet gets. */
+export const ashMarkCounts = (planet: PlanetSettings): { spires: number; tubes: number } => ({ spires: landmarkCount(planet, ASH_MARKS.spires), tubes: landmarkCount(planet, ASH_MARKS.tubes) });
 
 /** Per walking-graph point: 1 on a hot vent (it hurts to stand there). */
 export function ventPoints(count: number, face: Uint8Array, idx: Int32Array, shapes: AshShapes | null): Uint8Array {

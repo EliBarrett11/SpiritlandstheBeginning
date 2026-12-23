@@ -1,4 +1,5 @@
-import { FROSTMOOR, GOLDGRASS, landmarkCount, MIREFEN, SUNSCAR } from './planetSettings';
+import { ASHLANDS, FROSTMOOR, GOLDGRASS, landmarkCount, MIREFEN, SUNSCAR } from './planetSettings';
+import { ASH_MARKS, ashMarkClear, ashMarkCounts } from './ash';
 import { MIRE_MARKS, mireMarkClear } from './mire';
 import { onHollow } from './hollow';
 import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
@@ -67,7 +68,7 @@ export interface BoulderList {
   readonly liftCm: Uint16Array;
 }
 
-export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch', 'old giant', 'needle', 'mossy trunk', 'root arch', 'strangler fig', 'termite tower', 'ice', 'ice spike', 'bog oak'] as const;
+export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch', 'old giant', 'needle', 'mossy trunk', 'root arch', 'strangler fig', 'termite tower', 'ice', 'ice spike', 'bog oak', 'obsidian spire', 'lava tube'] as const;
 export const KIND_TOR = 5;
 export const KIND_ERRATIC = 6;
 export const KIND_HOODOO = 7;
@@ -89,6 +90,10 @@ export const KIND_ICE = 15;
 export const KIND_SPIKE = 16;
 /** Step 91: a bog-oak stump (Mirefen): an ancient black oak trunk, snapped off and half sunk in the peat. */
 export const KIND_BOGOAK = 17;
+/** Step 93: an obsidian spire (Ashlands): a tall shard of black volcanic glass (lift = its height, cm). */
+export const KIND_OBSIDIAN = 18;
+/** Step 93: a lava tube (Ashlands): a long, low, broken tunnel of rock (diameter = its width, lift = its length, cm). */
+export const KIND_TUBE = 19;
 
 /**
  * Step 64, natural landmarks (Elliott approved the plan 2026-12-19): rock tors and erratics, made from boulders.
@@ -736,6 +741,60 @@ function addLandmarkRocks(
       mine.push(c.s);
       const hh = c.score;
       push(c, 128, 128, size(M.stumpCm, hh >>> 3), KIND_BOGOAK, size(M.stumpTallCm, hh >>> 9), 180, (hh >>> 16) & 255);
+    }
+  }
+
+  // Step 93: the Ashlands' obsidian spires and lava tubes, last (on dry, fairly level Ashlands land; off the Ember
+  // Caldera and the hot vents; the Steaming Springs count as water here).
+  if (terrain.ash) {
+    const A = ASH_MARKS;
+    const ac: (typeof cand)[number][] = [];
+    const vC = units(A.villageM2);
+    const vents = terrain.ash.vents;
+    for (let f = 0; f < 6; f++) {
+      const hs = terrain.heights[f];
+      for (let j = 3; j < N - 3; j++)
+        for (let i = 3; i < N - 3; i++) {
+          const k = pointIndex(i, j), h = hs[k];
+          if (h < 60 || water[f][k] !== LAND || terrain.terrainAt(f, k) !== ASHLANDS) continue;
+          let lo = h, hi = h;
+          for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) { const q = hs[pointIndex(a, b)]; lo = Math.min(lo, q); hi = Math.max(hi, q); }
+          if (hi - lo > 150) continue;
+          if (ashMarkClear(terrain.ash, f, i, j)) continue;
+          if (vents.some((v) => v.face === f && (v.i - i) ** 2 + (v.j - j) ** 2 < 16)) continue;
+          const sp = spherifyInt(cubePos(f, i, j));
+          if (villages.some((v) => (v[0] - sp[0]) ** 2 + (v[1] - sp[1]) ** 2 + (v[2] - sp[2]) ** 2 < vC * vC)) continue;
+          ac.push({ f, i, j, s: sp, h, score: hash3(i, j, f, seed ^ 0x0b51) });
+        }
+    }
+    ac.sort((a, b) => a.score - b.score || a.f - b.f || a.j - b.j || a.i - b.i);
+    const sp2 = units(A.spacingM);
+    const mine: Vec3i[] = [];
+    const want = ashMarkCounts(terrain.planet);
+    let spires = 0, tubes = 0;
+    for (const c of ac) {
+      if (spires >= want.spires && tubes >= want.tubes) break;
+      if (mine.some((p) => (p[0] - c.s[0]) ** 2 + (p[1] - c.s[1]) ** 2 + (p[2] - c.s[2]) ** 2 < sp2 * sp2)) continue;
+      if (placed.some((p) => (p[0] - c.s[0]) ** 2 + (p[1] - c.s[1]) ** 2 + (p[2] - c.s[2]) ** 2 < units(5) ** 2) || trunkNear(c.s, units(4))) continue;
+      const hh = c.score;
+      // Alternate, so both kinds spread over the land.
+      const tube = tubes < want.tubes && (spires >= want.spires || (spires + tubes) % 3 === 2);
+      mine.push(c.s);
+      if (tube) {
+        // A lava tube: one long, low, broken rock tunnel (width as its size, length as its lift).
+        push(c, 128, 128, size(A.tubeCm, hh >>> 3), KIND_TUBE, size(A.tubeLongCm, hh >>> 9), 190, (hh >>> 16) & 255);
+        tubes++;
+      } else {
+        // An obsidian spire cluster: one tall shard and two to four shorter ones round it.
+        const n = 3 + ((hh >>> 5) % 3);
+        for (let k = 0; k < n; k++) {
+          const hk = hash3(k, c.i, c.j, seed ^ 0x0b51);
+          const off = k === 0 ? [128, 128] : [128 + ((hk >>> 3) & 255) - 128, 128 + ((hk >>> 11) & 255) - 128];
+          const tall = size(A.spireTallCm, k === 0 ? (hh >>> 9) | 768 : hk >>> 21);
+          push(c, off[0], off[1], size(A.spireCm, hk >>> 17), KIND_OBSIDIAN, k === 0 ? tall : Math.floor((tall * 6) / 10), 200 + k, (hh >>> 16) & 255);
+        }
+        spires++;
+      }
     }
   }
 }

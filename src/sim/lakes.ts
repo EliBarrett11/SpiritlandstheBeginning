@@ -68,6 +68,8 @@ export interface Lake {
   readonly clearCells?: number;
   /** Held at its level whatever the ground does (the Riven Gorge's stream). */
   readonly fixed?: boolean;
+  /** Step 93: lava (the Ember Caldera's), not water: deep like water in the rules, drawn as lava. */
+  readonly lava?: boolean;
 }
 
 /** A tiny binary min-heap of (height, point) pairs, ties broken by point index: deterministic order. */

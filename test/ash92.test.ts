@@ -24,8 +24,10 @@ describe('step 92: Ashlands land (rules)', () => {
       const w = new World(seed, FIRE_WORLD);
       const a = w.terrain.ash!;
       expect(a.flowPoints).toBeGreaterThan(1000);
-      expect(a.cones.length).toBeGreaterThanOrEqual(3);
-      for (const c of a.cones) {
+      // (Step 93: the Ember Caldera and the Steaming Springs now take some of the room; the caldera counts as a cone.)
+      expect(a.cones.length).toBeGreaterThanOrEqual(2);
+      // (Step 93: the Ember Caldera is listed with the cones; its own test is in ash93.)
+      for (const c of a.cones.filter((o) => !(a.caldera && o.face === a.caldera.face && o.ci === a.caldera.ci && o.cj === a.caldera.cj))) {
         expect(c.rCells).toBeGreaterThanOrEqual(CINDER_CONES.radiusCells[0]);
         // The cone stands well above its foot, with a crater sunk into its top.
         const top = w.terrain.heights[c.face][pointIndex(c.ci, c.cj)];
