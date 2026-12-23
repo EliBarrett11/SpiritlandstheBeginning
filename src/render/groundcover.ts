@@ -980,10 +980,10 @@ function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
     const dune = ss * smooth(1.7, 2.8, cell.h), low = ss * smooth(1.25, 1.7, cell.h) * (1 - smooth(1.9, 2.8, cell.h)), back = ss * cell.saltBack;
     const drift = cl(4.4, 9, -0.12, 0.28);
     kinds.push(
-      [64, dune * (0.05 + 0.4 * drift), 0.75],
-      [65, dune * (0.02 + 0.22 * drift) * cl(2.2, 6, 0.0, 0.3), 1.0],
-      [66, dune * 0.06 + low * (0.02 + 0.2 * cl(7.6, 7, 0.05, 0.35)), 0.5],
-      [67, dune * (1 - 0.7 * cell.saltBack) * (0.05 + 0.25 * drift), 0.72],
+      [64, dune * (0.12 + 0.34 * drift), 0.8],
+      [65, dune * (0.05 + 0.16 * drift) * cl(2.2, 6, -0.2, 0.3), 1.05],
+      [66, dune * 0.12 + low * (0.05 + 0.25 * cl(7.6, 7, 0.05, 0.35)), 0.5],
+      [67, dune * (1 - 0.7 * cell.saltBack) * (0.1 + 0.2 * drift), 0.75],
       [68, (back * 0.28 + low * 0.1) * cl(6.3, 7, 0.05, 0.35), 0.24],
       [69, (back * 0.14 + low * 0.08) * cl(9.8, 6, 0.12, 0.4), 0.24],
       [70, back * 0.05 * cl(3.1, 9, 0.1, 0.35), 1.35],

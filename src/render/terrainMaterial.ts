@@ -84,7 +84,7 @@ const SALT_ROTATION = [0, 0.8, 2.1, 0.45, 1.6];
 const SALT_NORMAL = [0.8, 0.7, 0.9, 1.0, 0.8];
 /** Step 98: Saltshore water: bright clear turquoise over pale sand. */
 const SALT_BED = vec3(0.5, 0.42, 0.3);
-const SALT_SHALLOW = vec3(0.03, 0.225, 0.235);
+const SALT_SHALLOW = vec3(0.035, 0.255, 0.26);
 /** Step 92: Ashlands water: dark slate sea shallows; the warm pools milky blue-green. */
 const ASH_SHALLOW = vec3(0.022, 0.03, 0.034);
 const ASH_POOL = vec3(0.16, 0.36, 0.34);
@@ -383,8 +383,8 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   const salty = saltOn && kinds ? kinds.sampleSalt(up) : null;
   if (salty) {
     const bRaw = salty.salt;
-    const wob = noise3(p.mul(1 / 8).add(vec3(2.9, 5.3, 9.4))).sub(0.5).add(noise3(p.mul(1 / 2.4).add(vec3(6.6, 1.8, 3.5))).sub(0.5).mul(0.45));
-    saltW = smoothstep(0.3, 0.66, bRaw.add(wob.mul(bRaw.mul(float(1).sub(bRaw)).mul(3)))).toVar('saltW');
+    const wob = noise3(p.mul(1 / 8).add(vec3(2.9, 5.3, 9.4))).sub(0.5).add(noise3(p.mul(1 / 2.4).add(vec3(6.6, 1.8, 3.5))).sub(0.5).mul(0.6)).add(noise3(p.mul(1 / 0.8).add(vec3(1.7, 4.4, 2.8))).sub(0.5).mul(0.25));
+    saltW = smoothstep(0.3, 0.7, bRaw.add(wob.mul(bRaw.mul(float(1).sub(bRaw)).mul(4.2)))).toVar('saltW');
   }
   const bedW = hasRiver ? inland.river.mul(inland.area).mul(float(1).sub(smoothstep(0.15, 0.45, h.add(shoreJitter.mul(0.4))))).toVar('riverBedW') : float(0);
   const bankW = hasRiver
@@ -916,6 +916,8 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // (Step 92: the Ashlands' seabed is black volcanic sand and grit.)
   const bedSand = ashOn ? mix(SEABED_SAND, vec3(0.045, 0.043, 0.04), ashW) : SEABED_SAND;
   col = mix(col, mix(ashOn ? mix(SEA_FLOOR, vec3(0.03, 0.03, 0.03), ashW) : SEA_FLOOR, bedSand, bedFlat), bed);
+  // (Step 98: the beach's sand, warmed towards gold.)
+  if (salty) col = mix(col, col.mul(vec3(1.16, 1.02, 0.8)), saltSand);
   // (Step 98: Saltshore's is clean pale sand all the way down.)
   if (salty) col = mix(col, SALT_BED, saltW.mul(float(1).sub(inland.river)).mul(smoothstep(-0.12, -0.5, h)).mul(0.85));
   // Under water: light crosses the water down to the ground and back up to the eye (bent towards straight

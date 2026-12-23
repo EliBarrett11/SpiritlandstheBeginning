@@ -181,6 +181,11 @@ function rockMaterial(shapes: ShapeSet, tex: TerrainTextures, name: string): THR
     const aw: N = kinds.sample(normalize(positionWorld)).ash;
     colour = mix(colour, mix(colour.mul(vec3(0.26, 0.25, 0.25)), vec3(0.09, 0.088, 0.085), smoothstep(0.55, 0.9, facing).mul(0.6)), aw);
   }
+  // Step 98: on Saltshore they are the same cream rock as its shelves, with little moss.
+  if (kinds?.hasSalt) {
+    const sw: N = smoothstep(0.35, 0.65, kinds.sampleSalt(normalize(positionWorld)).salt);
+    colour = mix(colour, mix(vec3(dot(colour, vec3(0.3, 0.6, 0.1))), colour, 0.35).mul(vec3(2.5, 2.2, 1.75)), sw);
+  }
   mat.colorNode = colour;
   mat.roughnessNode = mix(surf.x, float(0.95), moss);
   mat.normalNode = transformNormalToView(nMap);

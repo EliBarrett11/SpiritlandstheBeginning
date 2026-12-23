@@ -216,7 +216,7 @@ export class Sea {
     // Step 96: Stonecrown's sea is a cold steel blue.
     if (kinds?.hasStone) deep = mix(deep, vec3(0.012, 0.036, 0.052), kinds.sample(up).stone.mul(float(1).sub(lake)).mul(0.8));
     // Step 98: Saltshore's is a clear bright blue.
-    if (kinds?.hasSalt) deep = mix(deep, vec3(0.012, 0.08, 0.115), saltS.mul(float(1).sub(lake)).mul(0.85));
+    if (kinds?.hasSalt) deep = mix(deep, vec3(0.014, 0.11, 0.145), saltS.mul(float(1).sub(lake)).mul(0.85));
     // Step 90: duckweed: drifting green rafts on the fen's still water, thick along its edges and in the shallows, thinning
     // to scattered specks, with open black leads between. Two scales of speckle so a raft is made of tiny leaves.
     let weed: ReturnType<typeof float> = float(0);

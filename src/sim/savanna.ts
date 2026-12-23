@@ -338,6 +338,14 @@ export function raiseTableRock(heights: Int32Array[], seed: number, map: Terrain
       // than a walker can climb.
       const foot = Math.min(lo, hs[pointIndex(c.i + di * (r + L + 1), c.j + dj * (r + L + 1))]);
       if (top - foot > T.maxStepCm * (L + 1)) continue;
+      // (Step 98: nor may the natural ground stand up through it too steeply to climb: 211 cm a step is 35 degrees.)
+      let was = top - 40, smooth = true;
+      for (let t = 0; t <= L; t++) {
+        const at = Math.max(hs[pointIndex(c.i + di * (r + t), c.j + dj * (r + t))], top - Math.floor(((t + 1) * (top - foot)) / (L + 1)));
+        if (Math.abs(was - at) > 211 && t) smooth = false;
+        was = at;
+      }
+      if (!smooth) continue;
       // A flat top with a lumpy, sheer edge (one grid step down to the plain: no walking up the sides).
       for (let b = -r - 1; b <= r + 1; b++)
         for (let a = -r - 1; a <= r + 1; a++) {

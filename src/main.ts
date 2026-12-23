@@ -1619,6 +1619,9 @@ async function boot(): Promise<void> {
       place: (sp: Species, dir: readonly number[], n: number) => wildView.brain.place(sp, dir, n),
       scare: (dir: readonly number[], m = 30, run = true) => wildView.brain.scareAt(dir, m, run),
       freeze: (on: boolean) => { wildView.brain.frozen = on; if (on) for (const a of wildView.brain.animals) a.grow = 1; },
+      groundAt: (d: readonly number[]) => heightField.groundDir(d[0], d[1], d[2]),
+      /** Step 98: hold the dolphins mid-leap, one after another (u: 0 .. 1). */
+      leap: (u: number) => { wildView.brain.animals.filter((a) => a.sp === 'dolphin').forEach((a, i) => { a.leap = Math.max(0.01, Math.min(0.97, u - i * 0.21)); }); },
       skein: (from: readonly number[], over: readonly number[], n = 9, alt = 22) => {
         // (The geese on the ground make room.)
         const all = wildView.brain.animals;
