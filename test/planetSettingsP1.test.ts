@@ -19,12 +19,21 @@ const highest = (t: ReturnType<typeof generateTerrain>): number => Math.max(...t
 
 describe('planet settings and codes', () => {
   it('cleans values into range and keeps unbuilt terrains out', () => {
-    const s = cleanSettings({ mix: [0, 0, 0, 0, 0, 0, 0, 0, 3], water: 9, mountains: -2, landmarks: 1.7 });
+    // (Step 96: all nine terrains are built now, so Stonecrown is marked unbuilt just for this check of the guard.)
+    const stone = TERRAINS[8] as { built: boolean };
+    expect(TERRAINS.every((t) => t.built)).toBe(true);
+    expect(cleanSettings({ mix: [0, 0, 0, 0, 0, 0, 0, 0, 3] }).mix[8]).toBe(3);
+    stone.built = false;
+    let s: PlanetSettings;
+    try {
+      s = cleanSettings({ mix: [0, 0, 0, 0, 0, 0, 0, 0, 3], water: 9, mountains: -2, landmarks: 1.7 });
+    } finally {
+      stone.built = true;
+    }
     expect(s.water).toBe(4);
     expect(s.mountains).toBe(0);
     expect(s.landmarks).toBe(1);
-    // Stonecrown is not built yet: its share is dropped and Greenwood fills in (Sunscar 79, Greenwild 82, Goldgrass 84,
-    // Frostmoor 86, Mirefen 90, Ashlands 92, Emberleaf 94 are built).
+    // An unbuilt terrain's share is dropped and Greenwood fills in.
     expect(s.mix[0]).toBe(10);
     expect(s.mix.slice(1).every((x) => x === 0)).toBe(true);
     expect(cleanSettings({ mix: [0, 7, 3] }, true).mix.slice(0, 3)).toEqual([0, 7, 3]);

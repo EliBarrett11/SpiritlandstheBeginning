@@ -1,5 +1,5 @@
 import { Rng } from '../sim/rng';
-import { ASHFIG, BIRCH, BOGCYPRESS, CHARRED, CINDERPINE, COPPERBEECH, EMBERWOOD, GOLDENOAK, BOTTLE, CANE, CROOKWILLOW, CROWN, DROWNED, FERN, FROSTFIR, MANGROVE, PADDLE, PALETREE, PALM, PARASOL, PINE, SNAG, THORN, TREE_VARIANTS, WEEPWILLOW, YELLOWBARK } from '../sim/trees';
+import { ASHFIG, BIRCH, BOGCYPRESS, CHARRED, CINDERPINE, COPPERBEECH, EMBERWOOD, GOLDENOAK, BOTTLE, CANE, CRAGBERRY, CROOKWILLOW, CROWN, DROWNED, FERN, FROSTFIR, KNOTWOOD, MANGROVE, PADDLE, PALETREE, PALM, PARASOL, PINE, SNAG, THORN, TREE_VARIANTS, WEEPWILLOW, WINDPINE, YELLOWBARK } from '../sim/trees';
 
 /**
  * Tree shapes, generated in code at load (seeded: the same every time). Pure maths, no three.js: the result is
@@ -60,6 +60,8 @@ export const TREE_HEIGHT = {
   [CHARRED]: [4, 9], [CINDERPINE]: [9, 14], [ASHFIG]: [5, 8.5],
   // Step 94: the Emberwood a low scarlet dome; the Goldenoak broad and heavy; the Copperbeech tall.
   [EMBERWOOD]: [8, 12], [GOLDENOAK]: [11, 16], [COPPERBEECH]: [14, 19],
+  // Step 96: the Windpine squat and swept; the Cragberry a small slender tree; the Knotwood hardly more than a bush.
+  [WINDPINE]: [6, 10], [CRAGBERRY]: [5, 8], [KNOTWOOD]: [2.2, 4],
 } as const;
 /**
  * Per-tree scale: the rules' size value (0..255) picks a height in the species' range, and the shape is scaled to
@@ -70,7 +72,7 @@ export function treeScale(species: number, size: number, shapeHeight: number): n
   return (lo + (hi - lo) * (size / 255)) / shapeHeight;
 }
 /** Bark texture repeat (m), as in tools/treeTextures.mjs. */
-const BARK_TILE = { [PINE]: 0.9, [BIRCH]: 0.7, [PALM]: 0.8, [THORN]: 0.7, [SNAG]: 0.7, [CROWN]: 1.4, [FERN]: 0.6, [CANE]: 0.5, [PADDLE]: 0.7, [MANGROVE]: 0.8, [PARASOL]: 0.8, [BOTTLE]: 2.2, [YELLOWBARK]: 0.7, [FROSTFIR]: 0.9, [CROOKWILLOW]: 0.6, [PALETREE]: 0.8, [WEEPWILLOW]: 0.9, [DROWNED]: 0.9, [BOGCYPRESS]: 0.8, [CHARRED]: 0.9, [CINDERPINE]: 0.9, [ASHFIG]: 0.8, [EMBERWOOD]: 0.9, [GOLDENOAK]: 1.1, [COPPERBEECH]: 1.2 } as const;
+const BARK_TILE = { [PINE]: 0.9, [BIRCH]: 0.7, [PALM]: 0.8, [THORN]: 0.7, [SNAG]: 0.7, [CROWN]: 1.4, [FERN]: 0.6, [CANE]: 0.5, [PADDLE]: 0.7, [MANGROVE]: 0.8, [PARASOL]: 0.8, [BOTTLE]: 2.2, [YELLOWBARK]: 0.7, [FROSTFIR]: 0.9, [CROOKWILLOW]: 0.6, [PALETREE]: 0.8, [WEEPWILLOW]: 0.9, [DROWNED]: 0.9, [BOGCYPRESS]: 0.8, [CHARRED]: 0.9, [CINDERPINE]: 0.9, [ASHFIG]: 0.8, [EMBERWOOD]: 0.9, [GOLDENOAK]: 1.1, [COPPERBEECH]: 1.2, [WINDPINE]: 0.9, [CRAGBERRY]: 0.6, [KNOTWOOD]: 0.7 } as const;
 
 type V3 = [number, number, number];
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -266,7 +268,9 @@ export function buildTree(species: number, variant: number, lod: number, cards: 
   if (species === CHARRED) return buildCharred(variant, lod, cards);
   if (species === CINDERPINE) return buildCinderpine(variant, lod, cards);
   if (species === ASHFIG) return buildAshfig(variant, lod, cards);
-  if (species === EMBERWOOD || species === GOLDENOAK || species === COPPERBEECH) return buildAutumn(species, variant, lod, cards);
+  if (species === EMBERWOOD || species === GOLDENOAK || species === COPPERBEECH || species === CRAGBERRY) return buildAutumn(species, variant, lod, cards);
+  if (species === WINDPINE) return buildWindpine(variant, lod, cards);
+  if (species === KNOTWOOD) return buildKnotwood(variant, lod, cards);
   return species === PINE ? buildPine(variant, lod, cards) : buildBirch(variant, lod, cards);
 }
 
@@ -1703,6 +1707,8 @@ const AUTUMN: Record<number, AutumnForm> = {
   [GOLDENOAK]: { cards: 84, seed: 43000, height: [12, 15], trunkR: [0.42, 0.58], split: [0.2, 0.28], leader: false, limbs: [5, 7], rise: [0.3, 1.2], crook: 0.3, limbR: 0.5, crownR: [5.4, 6.8], foot: 0.26, clusters: 58, perCluster: [9, 2], size: [1.3, 1.85] },
   // A straight smooth trunk running to the top; many slim, rising branches; a tall oval crown.
   [COPPERBEECH]: { cards: 88, seed: 45000, height: [15, 18], trunkR: [0.28, 0.38], split: [0.2, 0.26], leader: true, limbs: [12, 15], rise: [0.45, 1.0], crook: 0.1, limbR: 0.3, crownR: [3.7, 4.6], foot: 0.2, clusters: 58, perCluster: [8, 2], size: [1.25, 1.75] },
+  // Step 96: Stonecrown's Cragberry: a few slim grey stems rising from low down, an airy upright crown hung with berries.
+  [CRAGBERRY]: { cards: 96, seed: 47000, height: [5.8, 7.4], trunkR: [0.1, 0.14], split: [0.12, 0.2], leader: false, limbs: [4, 6], rise: [0.85, 1.35], crook: 0.16, limbR: 0.6, crownR: [1.7, 2.3], foot: 0.28, clusters: 34, perCluster: [6, 2], size: [0.75, 1.05] },
 };
 
 /**
@@ -1805,6 +1811,143 @@ function buildAutumn(species: number, variant: number, lod: number, cards: CardI
     }
   }
   return finish(species, variant, lod, bark, leaves, crownC[1], Math.max(rx, ry));
+}
+
+// ---------------------------------------------------------------- step 96: Stonecrown's trees
+/** Stonecrown's card layers, after Emberleaf's 12. */
+const STC = { wind: 92, knot: 100 };
+
+/**
+ * The Windpine: an old mountain pine shaped by one wind. The short, stout trunk leans and curves downwind (+x: trees.ts
+ * turns every Windpine so that this is the way the wind blows); its upwind side is bare but for a few dead stubs, and
+ * the branches all stream out downwind in flat, layered shelves of dark needles.
+ */
+function buildWindpine(variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const r = new Rng(49000 + variant * 4231);
+  const rd = new Rng(50000 + variant * 4231 + lod * 31);
+  const full = lod === 0;
+  const tile = BARK_TILE[WINDPINE];
+  const sprays = layerCards(cards, STC.wind);
+  const bark = new Builder();
+  const leaves = new Builder();
+  const H = range(r, 7, 8.6);
+  const baseR = range(r, 0.24, 0.34);
+  const lean = range(r, 0.2, 0.38), side = range(r, -0.12, 0.12), wob = range(r, 0, 6.3);
+  // Leaning further the higher it goes, with a kink or two.
+  const axis = (y: number): V3 => [lean * y * (0.5 + 0.5 * (y / H)) + Math.sin(y * 0.9 + wob) * 0.1 * Math.min(1, y), y, side * y + Math.cos(y * 0.8 + wob) * 0.1 * Math.min(1, y)];
+  const trunk: Node[] = [];
+  const NT = full ? 12 : 6;
+  for (let k = 0; k <= NT; k++) {
+    const y = -0.8 + ((H * 0.95 + 0.8) * k) / NT;
+    const yy = Math.max(0, y);
+    trunk.push({ p: axis(y), r: Math.max(0.03, baseR * (1 - 0.82 * (yy / H)) * (1 + 0.7 * Math.exp(-yy / 0.4))) });
+  }
+  tube(bark, trunk, { segments: full ? 10 : 6, tile, height: H, branch: () => 0, phase: rnd(r), ao: (k) => 0.62 + 0.2 * Math.min(1, trunk[k].p[1] / H) });
+  const mid = axis(H * 0.72);
+  const crownC: V3 = [mid[0] + 1.3, H * 0.72, mid[2]];
+  const crownR: [number, number] = [3.4, H * 0.36];
+  // The shelves: each a fan of branches streaming downwind, longest in the middle of the tree.
+  const shelves = 6;
+  for (let q = 0; q < shelves; q++) {
+    const f = q / (shelves - 1);
+    const y = H * (0.42 + 0.5 * f) + range(r, -0.15, 0.15);
+    const nb = 3 + (rnd(r) < 0.5 ? 1 : 0);
+    for (let b = 0; b < nb; b++) {
+      const az = (b / (nb - 1) - 0.5) * 2.3 + range(r, -0.2, 0.2);
+      const L = range(r, 2.5, 3.5) * (1 - 0.5 * Math.abs(f - 0.3)) * (1 - 0.28 * Math.abs(az));
+      // Out level or a little up, then bending round downwind.
+      const d = dirAE(az * 1.25, range(r, 0.08, 0.3) + 0.25 * f);
+      const phase = rnd(r);
+      const n = full ? 5 : 3;
+      const nodes = crook(branchNodes(axis(y), d, L, 0.05 + 0.018 * L, 0.012, [0, 1, 0], az * 0.5, n), r, 0.14);
+      const bw = L / 4;
+      tube(bark, nodes, { segments: full ? 5 : 3, tile, height: H, phase, branch: (i) => (i / (n - 1)) * bw, ao: () => 0.62 });
+      // Flat pads of needles along the outer two thirds.
+      const nPad = full ? 9 : 3;
+      for (let k = 0; k < nPad; k++) {
+        const t = 0.35 + (0.65 * (k + 0.5)) / nPad;
+        const x = t * (n - 1), i0 = Math.min(n - 2, Math.floor(x)), u = x - i0;
+        const at = add(mul(nodes[i0].p, 1 - u), mul(nodes[i0 + 1].p, u));
+        const spread = 0.5 * (0.5 + t);
+        const p = add(at, [range(rd, -0.2, 0.2), range(rd, -0.02, 0.2), range(rd, -spread, spread)]);
+        const up = norm([range(rd, 0.55, 1.1), range(rd, 0.15, 0.6), range(rd, -0.7, 0.7)]);
+        const size = full ? range(rd, 0.95, 1.35) : range(rd, 1.7, 2.1);
+        card(leaves, { at: add(p, mul(up, -size * 0.3)), up, size, roll: range(rd, -0.7, 0.7), card: pickCard(sprays, rd), crownC, crownR, height: H, branchW: bw, phase });
+      }
+    }
+    // Upwind: a dead stub, wind-stripped.
+    if (rnd(r) < 0.75) {
+      const d = dirAE(Math.PI + range(r, -0.7, 0.7), range(r, 0.05, 0.5));
+      const stub = crook(branchNodes(axis(y * 0.8), d, range(r, 0.4, 1.0), 0.04, 0.008, [0, 0, 1], 0.4, 3), r, 0.2);
+      tube(bark, stub, { segments: 3, tile, height: H, phase: 0, branch: (i) => i * 0.05, ao: () => 0.8 });
+    }
+  }
+  const top = axis(H * 0.95);
+  for (let k = 0; k < (full ? 7 : 3); k++) {
+    const up = norm([range(rd, 0.5, 1), range(rd, 0.3, 0.9), range(rd, -0.6, 0.6)]);
+    card(leaves, { at: add(top, [range(rd, -0.3, 0.3), range(rd, -0.4, 0.05), range(rd, -0.3, 0.3)]), up, size: full ? range(rd, 0.9, 1.2) : 1.7, roll: range(rd, -0.7, 0.7), card: pickCard(sprays, rd), crownC, crownR, height: H, branchW: 0.3, phase: rnd(rd) });
+  }
+  return finish(WINDPINE, variant, lod, bark, leaves, crownC[1], Math.max(crownR[0], crownR[1]));
+}
+
+/**
+ * The Knotwood: a low, ancient, twisted little tree gripping the rock: one or two thick, corkscrewing trunks half bare
+ * and bleached, sprawling out as much as up, with dense dark blue-green tufts at the ends.
+ */
+function buildKnotwood(variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const r = new Rng(51000 + variant * 4969);
+  const rd = new Rng(52000 + variant * 4969 + lod * 31);
+  const full = lod === 0;
+  const tile = BARK_TILE[KNOTWOOD];
+  const sprays = layerCards(cards, STC.knot);
+  const bark = new Builder();
+  const leaves = new Builder();
+  const H = range(r, 2.7, 3.4);
+  const crownC: V3 = [0, H * 0.6, 0];
+  const crownR: [number, number] = [2.1, H * 0.45];
+  const stems = 2 + (rnd(r) < 0.5 ? 1 : 0);
+  const az0 = range(r, 0, 6.3);
+  for (let s = 0; s < stems; s++) {
+    const az = az0 + (s * Math.PI * 2) / stems + range(r, -0.4, 0.4);
+    const r0 = range(r, 0.17, 0.25) * (s ? 0.8 : 1);
+    const reach = range(r, 0.9, 1.5), top = H * range(r, 0.55, 0.78);
+    const phase = rnd(r), tw = range(r, 0, 6.3), turns = range(r, 3.2, 4.6);
+    const n = full ? 9 : 5;
+    const stem: Node[] = [];
+    // A corkscrew that climbs and sprawls outwards.
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1);
+      const w = 0.2 * Math.sin(Math.PI * Math.min(1, t * 1.15));
+      const out = reach * t ** 1.3;
+      stem.push({
+        p: [Math.cos(az) * out + Math.cos(tw + turns * t) * w, -0.4 + (top + 0.4) * t, Math.sin(az) * out + Math.sin(tw + turns * t) * w],
+        r: Math.max(0.03, r0 * (1 - 0.72 * t) * (1 + 0.5 * Math.exp(-t * 9)) * (1 + 0.14 * Math.sin(t * 17 + tw))),
+      });
+    }
+    tube(bark, stem, { segments: full ? 9 : 5, tile, height: H, phase, branch: (i) => (i / (n - 1)) * 0.3, ao: () => 0.72 });
+    const nb = full ? 8 : 5;
+    for (let b = 0; b < nb; b++) {
+      const t = 0.4 + (0.6 * b) / (nb - 1);
+      const from = stem[Math.round(t * (n - 1))].p;
+      const d = dirAE(az + (b % 2 ? 1 : -1) * range(r, 0.3, 1.9), range(r, 0.1, 0.9));
+      const tip = crook(branchNodes(from, d, range(r, 0.5, 1.0), 0.05, 0.012, norm(cross(d, [0, 1, 0])), 0.4, 3), r, 0.25);
+      tube(bark, tip, { segments: full ? 4 : 3, tile, height: H, phase, branch: (i) => 0.3 + i * 0.15, ao: () => 0.7 });
+      const end = tip[2].p;
+      const nc = full ? 10 : 3;
+      for (let k = 0; k < nc; k++) {
+        const p = add(end, [range(rd, -0.42, 0.42), range(rd, -0.2, 0.3), range(rd, -0.42, 0.42)]);
+        const up = norm(add(mul(d, 0.5), [range(rd, -0.6, 0.6), range(rd, 0.2, 1.0), range(rd, -0.6, 0.6)]));
+        const size = full ? range(rd, 0.6, 0.85) : range(rd, 1.05, 1.3);
+        card(leaves, { at: add(p, mul(up, -size * 0.35)), up, size, roll: range(rd, 0, Math.PI), card: pickCard(sprays, rd), crownC, crownR, height: H, branchW: 0.35, phase });
+      }
+    }
+    // One bleached dead spike.
+    if (s === 0) {
+      const spike = crook(branchNodes(stem[Math.round(0.6 * (n - 1))].p, dirAE(az + 2.6, 1.0), range(r, 0.8, 1.2), 0.06, 0.008, [1, 0, 0], 0.3, 4), r, 0.3);
+      tube(bark, spike, { segments: full ? 5 : 3, tile, height: H, phase, branch: (i) => i * 0.05, ao: () => 0.95 });
+    }
+  }
+  return finish(KNOTWOOD, variant, lod, bark, leaves, crownC[1], crownR[0]);
 }
 
 /** Step 95: the Crimson Elder's size (m): its height and how far its crown reaches. */
@@ -1938,6 +2081,8 @@ export function buildElder(cards: CardInfo[], groundAt: (x: number, z: number) =
  * the savanna (step 85; a savanna planet loads the desert's and jungle's too).
  */
 export function speciesSet(barks: number): number[] {
+  // Step 96: 27 with Stonecrown (a Stonecrown planet loads every set before it).
+  if (barks >= 27) return [...speciesSet(24), WINDPINE, CRAGBERRY, KNOTWOOD];
   // Step 94: 24 with Emberleaf (an Emberleaf planet loads every set before it).
   if (barks >= 24) return [...speciesSet(21), EMBERWOOD, GOLDENOAK, COPPERBEECH];
   // Step 92: 21 with the Ashlands (an Ashlands planet loads every set before it).
@@ -1969,6 +2114,8 @@ export const IMPOSTOR_CELL = 128;
 export const IMPOSTOR_CELL_SMALL = 120;
 /** Step 94: and with an Emberleaf planet's 25 species, 75 columns a band. */
 export const IMPOSTOR_CELL_LEAST = 108;
+/** Step 96: and with a Stonecrown planet's 28 species, 84 columns a band. */
+export const IMPOSTOR_CELL_TINY = 96;
 
 export interface ImpostorEntry {
   species: number;
@@ -1998,7 +2145,7 @@ export function impostorLayout(set: number[] = [PINE, BIRCH]): { entries: Impost
   const columns = Math.min(entries.length, impostorBandColumns(entries.length));
   const bands = Math.ceil(entries.length / columns);
   // Step 90: four bands (a swamp planet's 19 species) would stack past 8192 px at 128 px a cell: 120 px then.
-  const cell = columns > 68 ? IMPOSTOR_CELL_LEAST : bands > 3 ? IMPOSTOR_CELL_SMALL : IMPOSTOR_CELL;
+  const cell = columns > 75 ? IMPOSTOR_CELL_TINY : columns > 68 ? IMPOSTOR_CELL_LEAST : bands > 3 ? IMPOSTOR_CELL_SMALL : IMPOSTOR_CELL;
   return { entries, columns, bands, rows: IMPOSTOR_VIEWS * bands, cell, width: columns * cell, height: IMPOSTOR_VIEWS * bands * cell };
 }
 

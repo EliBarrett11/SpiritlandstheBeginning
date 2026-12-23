@@ -2,7 +2,7 @@ import { FACE_POINTS, GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type CubePoint, type Vec3i } from './cube';
 import { gradNoise } from './noise';
 import { Rng } from './rng';
-import { GREENWOOD, TERRAIN_COUNT, type PlanetSettings } from './planetSettings';
+import { GREENWOOD, STONECROWN, TERRAIN_COUNT, type PlanetSettings } from './planetSettings';
 
 /**
  * The terrain map (terrain types update, step P1): which terrain type every grid point of the planet is.
@@ -31,6 +31,8 @@ const SPACING_M = 48;
 const WOBBLE_M = 16;
 const WOBBLE_CELL_M = 55;
 const SALT = 0x7e2a;
+/** Step 96: how far round a patch (m) counts when Stonecrown looks for the land furthest from the sea. */
+const INLAND_M = 42;
 
 export interface TerrainMap {
   /** Per face: (N+1)^2 terrain ids, index j * (N+1) + i. */
@@ -82,7 +84,7 @@ function diamond(x: number, y: number): number {
 }
 
 /** Deals the planet's terrain (see above). With a single terrain in the mix every point is that terrain. */
-export function dealTerrain(seed: number, villages: readonly CubePoint[], s: PlanetSettings): TerrainMap {
+export function dealTerrain(seed: number, villages: readonly CubePoint[], s: PlanetSettings, heights?: readonly Int32Array[]): TerrainMap {
   const kind: Uint8Array[] = [];
   const inMix = s.mix.map((x, k) => (x > 0 ? k : -1)).filter((k) => k >= 0);
   const V = villages.length;
@@ -120,6 +122,29 @@ export function dealTerrain(seed: number, villages: readonly CubePoint[], s: Pla
   for (let a = patchKind.length - 1; a > 0; a--) {
     const b = rng.nextInt(a + 1);
     [patchKind[a], patchKind[b]] = [patchKind[b], patchKind[a]];
+  }
+
+  // Step 96: Stonecrown stays inland: its patches trade places with the ones that have the most land around them.
+  if (heights && s.mix[STONECROWN] > 0) {
+    const reach = um(INLAND_M);
+    const land = new Array<number>(patches.length).fill(0), all = new Array<number>(patches.length).fill(0);
+    for (let f = 0; f < 6; f++)
+      for (let j = 0; j <= GRID_N; j += 3)
+        for (let i = 0; i <= GRID_N; i += 3) {
+          const p = spherifyInt(cubePos(f, i, j));
+          for (let q = 0; q < patches.length; q++)
+            if (d2(p, patches[q]) < reach * reach) {
+              all[q]++;
+              if (heights[f][pointIndex(i, j)] > 0) land[q]++;
+            }
+        }
+    const inland = patches.map((_p, q) => ({ q, v: Math.floor((land[q] * 1000) / Math.max(1, all[q])) })).sort((a, b) => b.v - a.v || a.q - b.q).slice(0, deck[STONECROWN]).map((e) => e.q);
+    const from = patchKind.map((k, q) => (k === STONECROWN && !inland.includes(q) ? q : -1)).filter((q) => q >= 0);
+    for (const q of inland) {
+      if (patchKind[q] === STONECROWN) continue;
+      const o = from.shift() as number;
+      [patchKind[q], patchKind[o]] = [patchKind[o], patchKind[q]];
+    }
   }
 
   // 3. Each village's frame on its tangent plane (integer), for the sector angle.

@@ -22,7 +22,7 @@ export const TERRAINS = [
   { key: 'mirefen', name: 'Mirefen', built: true },
   { key: 'ashlands', name: 'Ashlands', built: true },
   { key: 'emberleaf', name: 'Emberleaf', built: true },
-  { key: 'stonecrown', name: 'Stonecrown', built: false },
+  { key: 'stonecrown', name: 'Stonecrown', built: true },
 ] as const;
 export const TERRAIN_COUNT = TERRAINS.length;
 export const GREENWOOD = 0;
@@ -40,6 +40,8 @@ export const MIREFEN = 5;
 export const ASHLANDS = 6;
 /** Step 94: autumn woods. */
 export const EMBERLEAF = 7;
+/** Step 96: rocky highlands. */
+export const STONECROWN = 8;
 
 export const WATER_LEVELS = ['Dry', 'Less', 'Normal', 'More', 'Lots'] as const;
 export const MOUNTAIN_LEVELS = ['Flat', 'Low', 'Normal', 'High', 'Huge'] as const;
@@ -77,6 +79,8 @@ export const PLANET_PRESETS: readonly { name: string; tip: string; settings: Pla
   { name: 'Fire World', tip: 'Volcanic land: black lava fields, cinder cones and steaming vents.', settings: { ...CLASSIC, mix: [0, 0, 0, 0, 0, 0, 10, 0, 0], water: 2 } },
   // Step 94: autumn woods.
   { name: 'Autumn Woods', tip: 'Old woodland in full autumn: red and gold trees, deep leaf drifts and amber streams.', settings: { ...CLASSIC, mix: [0, 0, 0, 0, 0, 0, 0, 10, 0], water: 2 } },
+  // Step 96: rocky highlands.
+  { name: 'Stone Heights', tip: 'Windswept highlands: granite cliffs, terraces of heather and ice-blue tarns.', settings: { ...CLASSIC, mix: [0, 0, 0, 0, 0, 0, 0, 0, 10], water: 2 } },
   { name: 'Island Sea', tip: 'Small islands in a wide sea.', settings: { ...CLASSIC, water: 4 } },
   { name: 'Great Land', tip: 'One big landmass, little sea.', settings: { ...CLASSIC, water: 0 } },
   { name: 'High Peaks', tip: 'Huge mountain ranges.', settings: { ...CLASSIC, mountains: 4, landmarks: 3 } },

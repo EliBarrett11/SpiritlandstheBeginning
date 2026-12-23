@@ -1,6 +1,7 @@
-import { ASHLANDS, EMBERLEAF, FROSTMOOR, GOLDGRASS, GREENWILD, landmarkCount, MIREFEN, SUNSCAR } from './planetSettings';
+import { ASHLANDS, EMBERLEAF, FROSTMOOR, GOLDGRASS, GREENWILD, landmarkCount, MIREFEN, STONECROWN, SUNSCAR } from './planetSettings';
 import { ASH_RULES, ashMarkClear } from './ash';
 import { emberMarkClear } from './ember';
+import { STONE_RULES } from './highlands';
 import { MIRE_RULES, mireMarkClear } from './mire';
 import { tundraMarkClear, TUNDRA_RULES } from './tundra';
 import { savannaMarkClear, SAVANNA_RULES } from './savanna';
@@ -59,7 +60,11 @@ export const ASHFIG = 21;
 export const EMBERWOOD = 22;
 export const GOLDENOAK = 23;
 export const COPPERBEECH = 24;
-export const SPECIES_NAMES = ['pine', 'birch', 'palm', 'ironthorn', 'snag', 'crowntree', 'tree fern', 'reed-cane', 'paddle-leaf', 'mangrove', 'parasol tree', 'bottle tree', 'yellowbark', 'frostfir', 'crookwillow', 'paletree', 'weepwillow', 'drowned tree', 'bogcypress', 'charred snag', 'cinderpine', 'ashfig', 'emberwood', 'goldenoak', 'copperbeech'] as const;
+/** Step 96: Stonecrown's trees: the wind-bent Windpine, the red-berried Cragberry, the low twisted Knotwood (4 logs). */
+export const WINDPINE = 25;
+export const CRAGBERRY = 26;
+export const KNOTWOOD = 27;
+export const SPECIES_NAMES = ['pine', 'birch', 'palm', 'ironthorn', 'snag', 'crowntree', 'tree fern', 'reed-cane', 'paddle-leaf', 'mangrove', 'parasol tree', 'bottle tree', 'yellowbark', 'frostfir', 'crookwillow', 'paletree', 'weepwillow', 'drowned tree', 'bogcypress', 'charred snag', 'cinderpine', 'ashfig', 'emberwood', 'goldenoak', 'copperbeech', 'windpine', 'cragberry', 'knotwood'] as const;
 export const SPECIES_COUNT = SPECIES_NAMES.length;
 /** Step 81: trees per cell in the desert, out of 256 of the woods' (about a fifth: the desert is short of wood). */
 export const DESERT_TREES = 52;
@@ -206,6 +211,12 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
     if (!kd || kd.length === 0) return false;
     return kd[pointIndex(i, j)] === EMBERLEAF || kd[pointIndex(i + 1, j)] === EMBERLEAF || kd[pointIndex(i, j + 1)] === EMBERLEAF || kd[pointIndex(i + 1, j + 1)] === EMBERLEAF;
   };
+  // Step 96: Stonecrown cells (any corner): lone trees and small stands.
+  const stoneCell = (f: number, i: number, j: number): boolean => {
+    const kd = kinds[f];
+    if (!kd || kd.length === 0) return false;
+    return kd[pointIndex(i, j)] === STONECROWN || kd[pointIndex(i + 1, j)] === STONECROWN || kd[pointIndex(i, j + 1)] === STONECROWN || kd[pointIndex(i + 1, j + 1)] === STONECROWN;
+  };
   const vents = new Set((terrain.ash?.vents ?? []).map((v) => v.face * 1_000_000 + pointIndex(v.i, v.j)));
 
   for (let f = 0; f < 6; f++) {
@@ -289,6 +300,9 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
           if (vents.has(f * 1_000_000 + pointIndex(i, j)) || vents.has(f * 1_000_000 + pointIndex(i + 1, j + 1))) continue;
           p = Math.floor((p * ASH_RULES.treePct) / 100);
         }
+        // Step 96: Stonecrown: thinner woods, and trees standing alone out on the open tops.
+        const stone = !desert && !jungle && !savanna && !tundra && !mire && !ash && stoneCell(f, i, j);
+        if (stone) p = Math.floor((p * STONE_RULES.treePct) / 100) + 260;
         if ((hB & 0xffff) >= p) continue;
 
         // Spacing: no trunk closer than the minimum to one already planted.
@@ -353,6 +367,12 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
           // Step 92: mostly burnt snags; living Cinderpines and Ashfigs here and there, more of them by water.
           const roll = hash3(i, j, f, seed + 9203) & 1023;
           species = lake ? (roll < 380 ? CHARRED : roll < 700 ? ASHFIG : CINDERPINE) : roll < 600 ? CHARRED : roll < 850 ? CINDERPINE : ASHFIG;
+        } else if (stone) {
+          // Step 96: Cragberries by water and in the sheltered low woods; Windpines over most of the land; Knotwoods
+          // more and more on the high open tops.
+          const roll = hash3(j, i, f, seed + 9601) & 1023;
+          const open = forest < Math.floor(FX / 3);
+          species = lake ? (roll < 640 ? CRAGBERRY : WINDPINE) : hCm > 2200 || open ? (roll < 430 ? KNOTWOOD : roll < 900 ? WINDPINE : CRAGBERRY) : roll < 560 ? WINDPINE : roll < 840 ? CRAGBERRY : KNOTWOOD;
         } else if (!desert && !jungle && !savanna && !tundra && !mire && emberCell(f, i, j)) {
           // Step 94: groves: each stretch of wood (about 30 m) is mostly one tree, the others mixed through it.
           // Emberwoods also line the water; Copperbeeches take the higher ground.

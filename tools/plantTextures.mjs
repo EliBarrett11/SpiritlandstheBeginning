@@ -23,6 +23,8 @@ import { key, parts } from './keylib.mjs';
 const RAW = 'art/raw/t3';
 const OUT = 'public/textures';
 const SHEET = 'docs/shots/step-05b';
+/** Step 96: the wind-combed grass's tint (over its brightness). */
+const STRAW = [1.16, 1.0, 0.6];
 const CARD = 512;
 
 const SHEETS = [
@@ -52,6 +54,10 @@ const SHEETS = [
   // berry shrub, brown mushrooms and red spotted ones.
   { file: 't16_ferngrass', raw: 'art/raw/t16', names: ['straw-grass', 'tan-seedgrass', 'russet-bracken', 'golden-fern'], lenient: [], grow: 0, unpink: 'cast', grade: { sat: 1.12, gain: 0.56, tint: [1.0, 0.94, 0.7] } },
   { file: 't16_autumnplants', raw: 'art/raw/t16', names: ['red-huckleberry', 'berry-shrub', 'brown-caps', 'red-caps'], lenient: [], grow: 0, grade: { sat: 1.0, gain: 0.66 } },
+  // Step 96 (art/raw/t17, Stonecrown): heather in bloom, pale heather, faded heather and wind-bent grass (on CYAN, as the
+  // purple flowers sit too near magenta); a white cushion flower, golden flowers, a bilberry bush, a rock fern.
+  { file: 't17_heather', raw: 'art/raw/t17', names: ['purple-heather', 'mauve-heather', 'old-heather', 'wind-grass'], lenient: [], grow: 0, cyan: true, grade: { sat: 0.8, gain: 0.85 } },
+  { file: 't17_alpineplants', raw: 'art/raw/t17', names: ['white-cushion', 'gold-flowers', 'bilberry', 'rock-fern'], lenient: [], grow: 0, grade: { sat: 0.85, gain: 0.8 } },
 ];
 
 const smooth = (a, b, x) => {
@@ -72,7 +78,12 @@ const sheetCards = [];
 for (const sheet of SHEETS) {
   const t0 = Date.now();
   const raw = await loadRaw(`${sheet.raw ?? RAW}/${sheet.file}.png`);
-  const strict = key(raw, false);
+  // Step 96: on a cyan sheet red and green change places for the key (cyan becomes magenta) and back after it. The lenient
+  // key, so no despill turns the purple flowers to straw; its cyan cast at the edges is still taken out.
+  const swapRG = (d, n) => { for (let o = 0; o < d.length; o += n) [d[o], d[o + 1]] = [d[o + 1], d[o]]; };
+  if (sheet.cyan) swapRG(raw.d, 3);
+  const strict = key(raw, !!sheet.cyan);
+  if (sheet.cyan) { swapRG(raw.d, 3); swapRG(strict.img.d, 4); }
   const loose = sheet.lenient.length ? key(raw, true) : strict;
   const despilled = strict.despilled;
   const found = parts(loose.img, sheet.grow ?? 8);
@@ -89,6 +100,23 @@ for (const sheet of SHEETS) {
         if (!mask[y * box.w + x]) own.d[o + 3] = 0;
       }
     void ownLoose;
+    // Step 96: fine stalks were painted half-mixed with the cyan all through (not only at their edges): turn what is still
+    // cyan (green and blue both above red) back to straw. The wind-combed grass, most mixed of all, is
+    // re-tinted to a warm straw and toned down (pale straw reads white in full sun).
+    if (sheet.cyan)
+      for (let i = 0; i < box.w * box.h; i++) {
+        const o = i * 4;
+        const m = Math.min(own.d[o + 1], own.d[o + 2]) - own.d[o];
+        if (m > 0) {
+          own.d[o] += m * 0.45;
+          own.d[o + 1] -= m * 0.45;
+          own.d[o + 2] -= m * 0.95;
+        }
+        if (name === 'wind-grass') {
+          const lum = own.d[o] * 0.3 + own.d[o + 1] * 0.55 + own.d[o + 2] * 0.15;
+          for (let k = 0; k < 3; k++) own.d[o + k] = own.d[o + k] * 0.2 + lum * STRAW[k] * 0.72;
+        }
+      }
     // Optional grade (sRGB, around the pixel's own grey): the savanna's pale tall grass reads white in full sun.
     if (sheet.grade) {
       const { sat, gain, tint = [1, 1, 1] } = sheet.grade;

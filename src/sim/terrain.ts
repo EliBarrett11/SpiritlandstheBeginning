@@ -7,6 +7,7 @@ import { carveLakes, LakeSet } from './lakes';
 import { carveRivers, type River } from './rivers';
 import { carveCrown, type Crown } from './crown';
 import { carveGorge, type Gorge } from './gorge';
+import { carveTarns, shapeHighlands, type HighlandShapes } from './highlands';
 import { carveHotSprings, onHotSprings, type HotSprings } from './hotsprings';
 import { carveHollow, type Hollow } from './hollow';
 import { bigLandmarks, CLASSIC, cleanSettings, mountainPercent, seaPercentile, type PlanetSettings } from './planetSettings';
@@ -97,6 +98,8 @@ export class Terrain {
   ash: AshShapes | null = null;
   /** Step 95: Emberleaf's leaf-filled hollows and mushroom rings (null on a planet without Emberleaf). */
   ember: EmberShapes | null = null;
+  /** Step 96: Stonecrown's terraces and tarns (null on a planet without Stonecrown). */
+  highland: HighlandShapes | null = null;
   /** Counts height changes (the lakes work out their levels again when it moves). */
   version = 0;
   private sum = 0;
@@ -528,7 +531,7 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   // Terrain types update: which terrain every point is (all Greenwood on a planet of one terrain; it depends only on
   // the seed, the village sites and the settings). Step 79: then the desert's dunes, mesas and dry stream beds (own
   // random stream; nothing changes on a planet without desert).
-  const map = dealTerrain(seed | 0, villages.map((v) => v.p), planet);
+  const map = dealTerrain(seed | 0, villages.map((v) => v.p), planet, heights);
   const desert = shapeDesert(heights, seed | 0, map, villages.map((v) => v.p));
   // Step 82: then the jungle's swamps (own stream; nothing changes on a planet without jungle).
   const jungle = shapeJungle(heights, seed | 0, map, villages.map((v) => v.p));
@@ -540,6 +543,11 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   const mire = shapeMire(heights, seed | 0, map, villages.map((v) => v.p));
   // Step 92: then the Ashlands' lava fields and cinder cones (own stream; nothing changes on a planet without Ashlands).
   const ash = shapeAsh(heights, seed | 0, map, villages.map((v) => v.p));
+  // Step 96: then Stonecrown's high terraces (own stream; nothing changes on a planet without it), with a way up
+  // opened to every one that would be cut off.
+  const high = shapeHighlands(heights, seed | 0, map, villages.map((v) => v.p));
+  const highland = high?.shapes ?? null;
+  if (high) openRamps(heights, high.terracing.natural, high.terracing.stepped, high.terracing.weight, villages.map((v) => v.p));
   fillTinyLakes(heights);
   // Step 65: the hill lakes, carved last (their own random stream: everything above stays as it was).
   // Natural landmarks: the Broken Crown, before the lakes (its crater lake is their first; own random stream).
@@ -598,6 +606,12 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
       lakes.paint(heights, lakes.list.length - 1);
     }
   }
+  // Step 96: Stonecrown's tarns (fixed-level pools, clear of everything so far).
+  if (highland)
+    for (const lake of carveTarns(heights, seed | 0, map, villages.map((v) => v.p), highland, lakes, avoidAll)) {
+      lakes.list.push(lake);
+      lakes.paint(heights, lakes.list.length - 1);
+    }
   // Step 88: the tundra's landmarks (Frozen Falls with its pool, Glacier Tongue, tusks), clear of everything so far.
   if (tundra) {
     const pool = carveTundraLandmarks(heights, seed | 0, map, villages.map((v) => v.p), tundra, lakes, avoidAll, planet);
@@ -639,6 +653,7 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   t.mire = mire;
   t.ash = ash;
   t.ember = ember;
+  t.highland = highland;
   if (tundra) t.ice = new FrozenWater(map);
   return t;
 }

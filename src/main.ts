@@ -1,8 +1,8 @@
 import { warmPipelines } from './render/warmup';
 import './ui/style.css';
 import { World, TICK_MS, DEFAULT_SEED, generateTerrain, type Terrain } from './sim';
-import { ASHLANDS, EMBERLEAF, CLASSIC, GREENWOOD, isClassic, MIREFEN, parsePlanetCode, sameSettings, settingsCode, type PlanetSettings } from './sim/planetSettings';
-import { isElder, ASHFIG, BOGCYPRESS, CHARRED, CINDERPINE, COPPERBEECH, DROWNED, EMBERWOOD, GOLDENOAK, WEEPWILLOW } from './sim/trees';
+import { ASHLANDS, EMBERLEAF, CLASSIC, GREENWOOD, isClassic, MIREFEN, parsePlanetCode, sameSettings, settingsCode, STONECROWN, type PlanetSettings } from './sim/planetSettings';
+import { isElder, ASHFIG, BOGCYPRESS, CHARRED, CINDERPINE, COPPERBEECH, CRAGBERRY, DROWNED, EMBERWOOD, GOLDENOAK, KNOTWOOD, WEEPWILLOW, WINDPINE } from './sim/trees';
 import { createRenderer, probeChip } from './render/gpu';
 import { PRESETS, PRESET_NAMES, SlowCheck, pixelRatioFor, presetOf, startPreset, stepDown, type Graphics, type Preset } from './ui/graphics';
 import * as THREE from 'three/webgpu';
@@ -68,7 +68,7 @@ import { DummyView } from './render/dummies';
 import { T_FALLEN, T_FULL } from './sim/wood';
 import { DOCK, BALLOON_HUT, DESTROYED } from './sim/buildings';
 import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
-import { Groundcover, loadPlantTextures, setBareAt, setDesertAt, setJungleAt, setSavannaAt, setTundraAt, setMireAt, setAshAt, setEmberAt, setHillLakeShift } from './render/groundcover';
+import { Groundcover, loadPlantTextures, setBareAt, setDesertAt, setJungleAt, setSavannaAt, setTundraAt, setMireAt, setAshAt, setEmberAt, setStoneAt, setHillLakeShift } from './render/groundcover';
 import { RockView } from './render/rocks';
 import { WatcherHeadView } from './render/watcherHeads';
 import { HallView } from './render/hallView';
@@ -197,6 +197,7 @@ async function boot(): Promise<void> {
   if (kindMap?.hasMire) setMireAt((f, s, t) => kindMap.mireAt(f, s, t));
   if (kindMap?.hasAsh) setAshAt((f, s, t) => kindMap.ashAt(f, s, t));
   if (kindMap?.hasEmber) setEmberAt((f, s, t) => kindMap.emberAt(f, s, t));
+  if (kindMap?.hasStone) setStoneAt((f, s, t) => kindMap.stoneAt(f, s, t));
 
   const { scene, sun, moon, sky } = buildScene();
   // Sky, haze and sun colour: one atmosphere model (step 3).
@@ -334,7 +335,7 @@ async function boot(): Promise<void> {
   const heatFace = { face: 0, s: 0, t: 0 };
   // Software rendering (cloud tools only): cheaper texture filtering and faster chunk uploads, so screenshots finish.
   const software = /swiftshader|llvmpipe/i.test(`${gpuInfo.vendor} ${gpuInfo.architecture} ${gpuInfo.description}`);
-  const textures = await loadTerrainTextures(renderer, software, 'terrain', [...(kindMap?.hasDesert ? ['desert' as const] : []), ...(kindMap?.hasJungle ? ['jungle' as const] : []), ...(kindMap?.hasSavanna ? ['savanna' as const] : []), ...(kindMap?.hasTundra ? ['tundra' as const] : []), ...(kindMap?.hasMire ? ['mire' as const] : []), ...(kindMap?.hasAsh ? ['ash' as const] : []), ...(kindMap?.hasEmber ? ['ember' as const] : [])]);
+  const textures = await loadTerrainTextures(renderer, software, 'terrain', [...(kindMap?.hasDesert ? ['desert' as const] : []), ...(kindMap?.hasJungle ? ['jungle' as const] : []), ...(kindMap?.hasSavanna ? ['savanna' as const] : []), ...(kindMap?.hasTundra ? ['tundra' as const] : []), ...(kindMap?.hasMire ? ['mire' as const] : []), ...(kindMap?.hasAsh ? ['ash' as const] : []), ...(kindMap?.hasEmber ? ['ember' as const] : []), ...(kindMap?.hasStone ? ['stone' as const] : [])]);
   console.info('[textures]', textures.compressed ? 'BC compressed' : 'decoded RGBA8 (no BC support)');
   const villageDirs = Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()).flat();
   const terrain = new TerrainView(world.terrain, heightField, textures, villageDirs, groundCube);
@@ -343,7 +344,7 @@ async function boot(): Promise<void> {
   // Trees (step 5a): the rules' tree list, drawn as meshes near the camera and impostors further out.
   budget.register('Trees', 0.4);
   const tTrees = performance.now();
-  const trees = await TreeView.create(renderer, world.trees, (x, y, z) => heightField.groundDir(x, y, z), software, !!kindMap?.hasDesert, !!kindMap?.hasJungle, !!kindMap?.hasSavanna, !!kindMap?.hasTundra, !!kindMap?.hasMire, !!kindMap?.hasAsh, !!kindMap?.hasEmber);
+  const trees = await TreeView.create(renderer, world.trees, (x, y, z) => heightField.groundDir(x, y, z), software, !!kindMap?.hasDesert, !!kindMap?.hasJungle, !!kindMap?.hasSavanna, !!kindMap?.hasTundra, !!kindMap?.hasMire, !!kindMap?.hasAsh, !!kindMap?.hasEmber, !!kindMap?.hasStone);
   scene.add(trees.group);
   setCanopyHeight((x, y, z) => trees.canopyHeight(x, y, z));
   console.info('[trees]', world.trees.count, 'trees', trees.counts, `${(performance.now() - tTrees).toFixed(0)} ms (shapes, atlas)`);
@@ -2286,6 +2287,37 @@ async function boot(): Promise<void> {
         // Step 95: the landmarks.
         elder: isElder(tl) ? dir(tl.face[tl.old], tl.i[tl.old], tl.j[tl.old]) : null,
         hollows: (world.terrain.ember?.hollows ?? []).map((m) => dir(m.face, m.ci, m.cj)), rings: (world.terrain.ember?.rings ?? []).map((m) => dir(m.face, m.ci, m.cj)),
+      };
+    },
+    /** Step 96, tools: Stonecrown's tarns, high open ground, terrace walls, and trees of each of its species. */
+    stoneInfo: () => {
+      if (!kindMap?.hasStone) return null;
+      const dir = (f: number, i: number, j: number): number[] => { const v = [0, 0, 0]; cubeToDir(f, i, j, v); return v; };
+      const S1 = GRID_N + 1;
+      const flats: { dir: number[]; h: number }[] = [], walls: { dir: number[]; h: number; drop: number; down: number[] }[] = [];
+      for (let f = 0; f < 6; f++) {
+        const H = world.terrain.heights[f];
+        for (let j = 4; j < S1 - 4; j++)
+          for (let i = 4; i < S1 - 4; i++) {
+            const k = j * S1 + i;
+            if (world.terrain.map.kind[f][k] !== STONECROWN) continue;
+            if (k % 37 === 0 && H[k] > 600) flats.push({ dir: dir(f, i, j), h: H[k] });
+            for (const [a, b] of [[2, 0], [0, 2], [-2, 0], [0, -2]]) {
+              const drop = H[k] - H[k + a + b * S1];
+              if (drop > 650 && drop < 900) { walls.push({ dir: dir(f, i, j), h: H[k], drop, down: dir(f, i + a, j + b) }); break; }
+            }
+          }
+      }
+      walls.sort((a, b) => b.drop - a.drop);
+      const trees: Record<string, number[][]> = { windpine: [], cragberry: [], knotwood: [] };
+      const tl = world.trees;
+      for (let t = 0; t < tl.count; t++) {
+        const key = tl.species[t] === WINDPINE ? 'windpine' : tl.species[t] === CRAGBERRY ? 'cragberry' : tl.species[t] === KNOTWOOD ? 'knotwood' : '';
+        if (key && trees[key].length < 400) trees[key].push(dir(tl.face[t], tl.i[t], tl.j[t]));
+      }
+      return {
+        tarns: (world.terrain.highland?.tarns ?? []).map((l) => ({ dir: dir(l.face, l.ci, l.cj), r: l.rCells, level: l.levelCm })),
+        flats: flats.filter((_f, i) => i % 7 === 3).slice(0, 40), walls: walls.slice(0, 60), trees,
       };
     },
     /** Step 92, tools: the Ashlands' cones, vents, warm pools, ash flats and one tree of each Ashlands species. */

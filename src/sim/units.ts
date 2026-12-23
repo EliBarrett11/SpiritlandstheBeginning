@@ -45,6 +45,7 @@ import { JUNGLE_RULES, junglePoints } from './jungle';
 import { SAVANNA_RULES, savannaMarks, savannaPoints } from './savanna';
 import { snowPoints, TUNDRA_RULES } from './tundra';
 import { MIRE_RULES, mirePoints } from './mire';
+import { STONE_RULES, stonePoints } from './highlands';
 import { ASH_RULES, ventPoints } from './ash';
 import { KIND_NEEDLE, type BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
@@ -1030,6 +1031,8 @@ export class Units {
   readonly mark: Uint8Array;
   /** Step 83: per walking-graph point, 1 in jungle undergrowth (slower, sees less, hides). */
   readonly undergrowth: Uint8Array;
+  /** Step 96: per walking-graph point on Stonecrown, 1 loose stone (slower), 2 open high ground (sees further). */
+  readonly stone: Uint8Array;
   /** Step 85: per walking-graph point, 1 on open Goldgrass (quicker going). */
   readonly openGrass: Uint8Array;
   /** Step 86: per walking-graph point, 1 on Frostmoor snow (slower going). */
@@ -1154,6 +1157,7 @@ export class Units {
     this.openGrass = savannaPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.snow = snowPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.mire = mirePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages, terrain.mire);
+    this.stone = stonePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.vent = ventPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.ash);
     this.fixed = new ObstacleMap(this.graph);
     this.huts = new ObstacleMap(this.graph);
@@ -7714,6 +7718,8 @@ export class Units {
       else if (this.snow[u.point]) want = Math.trunc((want * TUNDRA_RULES.walkPct) / 100);
       // Step 90: so is the Mirefen's mud (its pools are waded, above).
       else if (this.mire[u.point] === 1) want = Math.trunc((want * MIRE_RULES.walkPct) / 100);
+      // Step 96: and Stonecrown's loose stone.
+      else if (this.stone[u.point] === 1) want = Math.trunc((want * STONE_RULES.screePct) / 100);
       // Speed changes smoothly.
       if (u.speed < want) u.speed = Math.min(want, u.speed + RU.accel);
       else u.speed = Math.max(want, u.speed - Math.trunc((RU.accel * 3) / 2));

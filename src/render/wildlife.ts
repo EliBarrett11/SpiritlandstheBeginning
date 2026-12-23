@@ -5,7 +5,7 @@ import { R, dirToFace, type FaceST } from './terrainMath';
 import { villageCount, villageDir } from './villages';
 import { GRID_N } from '../sim/planetConstants';
 import type { Terrain, TreeList } from '../sim';
-import { FLEE, FLY, GRAZE, LAND, ALERT, PASS, WILDLIFE_RULES, WildlifeBrain, isBird, isDeerLike, type Animal, type WildEnv } from './wildlifeBrain';
+import { FLEE, FLY, GRAZE, LAND, ALERT, PASS, WILDLIFE_RULES, WildlifeBrain, isBird, isDeerLike, isSoarer, type Animal, type WildEnv } from './wildlifeBrain';
 
 /**
  * Terrain types update, step P2 (game step 78): the wildlife, drawn. Look only (see wildlifeBrain.ts for what they do).
@@ -24,14 +24,14 @@ const VILLAGE_CLEAR_M = 58;
 
 type Pose = (a: Animal, frame: THREE.Matrix4, out: THREE.Matrix4[], time: number) => void;
 /** The skinned looks on the deer's bones (step 81 adds the antelope). */
-type Skinned = 'hind' | 'stag' | 'antelope' | 'zebra' | 'caribou';
+type Skinned = 'hind' | 'stag' | 'antelope' | 'zebra' | 'caribou' | 'goat';
 interface SkinnedBody {
   mesh: THREE.SkinnedMesh;
   bones: THREE.Bone[];
   look: Skinned;
 }
 /** Animals that walk on the ground (they pitch with the slope). */
-const WALKERS = new Set(['deer', 'rabbit', 'antelope', 'hare', 'lizard', 'monkey', 'frog', 'zebra', 'ostrich', 'caribou', 'snowhare', 'marshfrog', 'blacklizard', 'squirrel']);
+const WALKERS = new Set(['deer', 'rabbit', 'antelope', 'hare', 'lizard', 'monkey', 'frog', 'zebra', 'ostrich', 'caribou', 'snowhare', 'marshfrog', 'blacklizard', 'squirrel', 'goat', 'marmot']);
 
 interface Part {
   readonly mesh: THREE.InstancedMesh;
@@ -1314,6 +1314,283 @@ const poseDragonfly: Pose = (a, frame, out, time) => {
   joint(out[2], frame, 0, 0, 0, 0, beat);
 };
 
+// ---------------------------------------------------------------------------------------------- step 96: Stonecrown
+
+interface FurLock {
+  /** Metres. */
+  len: number;
+  width: number;
+  /** The way it lies (before it is laid along the surface): down for hanging wool, back for short fur. */
+  lie: readonly [number, number, number];
+  /** Brightness at the tip (the root is a little dark). */
+  tip: number;
+}
+
+/**
+ * Step 96: locks of fur over a coat (the goat's wool, the marmot's fur): thin tapered tufts rooted on points of the
+ * body's surface and lying along it. `pick` says which points grow one (null = none). On a skinned body each lock moves
+ * with the bones of the point it grows from.
+ */
+function furLocks(body: THREE.BufferGeometry, pick: (x: number, y: number, z: number, bone: number, roll: number) => FurLock | null): THREE.BufferGeometry {
+  const P = body.attributes.position, N = body.attributes.normal, C = body.attributes.color;
+  const SI = body.attributes.skinIndex, SW = body.attributes.skinWeight;
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], si: number[] = [], sw: number[] = [];
+  const at = new THREE.Vector3(), n = new THREE.Vector3(), dir = new THREE.Vector3(), side = new THREE.Vector3(), tip = new THREE.Vector3(), q = new THREE.Vector3();
+  const hash = (i: number, k: number): number => { const h = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return h - Math.floor(h); };
+  for (let v = 0; v < P.count; v++) {
+    const k = pick(P.getX(v), P.getY(v), P.getZ(v), SI ? SI.getX(v) : 0, hash(v, 1));
+    if (!k) continue;
+    at.fromBufferAttribute(P, v);
+    n.fromBufferAttribute(N, v);
+    const len = k.len * (0.7 + 0.6 * hash(v, 2));
+    // Laid along the surface, lifting just clear of it.
+    dir.set(...k.lie);
+    dir.addScaledVector(n, -dir.dot(n)).normalize().addScaledVector(n, 0.14 + 0.1 * hash(v, 3)).normalize();
+    side.crossVectors(dir, n).normalize().multiplyScalar(k.width * (0.75 + 0.5 * hash(v, 4)));
+    at.addScaledVector(n, -len * 0.02);
+    tip.copy(at).addScaledVector(dir, len);
+    const tone = 0.8 + 0.35 * hash(v, 5);
+    const quad = [
+      [q.copy(at).sub(side).toArray(), 0.78], [q.copy(at).lerp(tip, 0.45).addScaledVector(n, len * 0.1).toArray(), 0.95], [q.copy(at).add(side).toArray(), 0.78],
+      [q.copy(at).sub(side).toArray(), 0.78], [tip.toArray(), k.tip], [q.copy(at).lerp(tip, 0.45).addScaledVector(n, len * 0.1).toArray(), 0.95],
+      [q.copy(at).lerp(tip, 0.45).addScaledVector(n, len * 0.1).toArray(), 0.95], [tip.toArray(), k.tip], [q.copy(at).add(side).toArray(), 0.78],
+    ] as [number[], number][];
+    // Each triangle is wound to face out from the coat (the material draws front faces only).
+    for (let t = 0; t < quad.length; t += 3) {
+      const [a, b, c] = [quad[t][0], quad[t + 1][0], quad[t + 2][0]];
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2];
+      if ((uy * wz - uz * wy) * n.x + (uz * wx - ux * wz) * n.y + (ux * wy - uy * wx) * n.z < 0) [quad[t + 1], quad[t + 2]] = [quad[t + 2], quad[t + 1]];
+    }
+    for (const [w, t] of quad) {
+      pos.push(...w);
+      nor.push(n.x, n.y, n.z);
+      col.push(C.getX(v) * t * tone, C.getY(v) * t * tone, C.getZ(v) * t * tone);
+      if (SI) {
+        si.push(SI.getX(v), SI.getY(v), SI.getZ(v), SI.getW(v));
+        sw.push(SW.getX(v), SW.getY(v), SW.getZ(v), SW.getW(v));
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  if (SI) {
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  }
+  return g;
+}
+
+/**
+ * The mountain goat, on the deer's bones (drawn about three quarters of the deer's size): a deep, blocky body with a
+ * high shoulder hump, a shaggy cream-white coat hanging in a skirt and baggy leggings, a long face with a beard, black
+ * nose and hooves, and two short black horns curving back.
+ */
+export function goatGeometry(): THREE.BufferGeometry {
+  const root = new THREE.Object3D();
+  const bones = deerBones();
+  root.add(bones[0]);
+  root.updateMatrixWorld(true);
+  const rest = bones.map((b) => b.matrixWorld.clone());
+  const inv = rest.map((m) => m.clone().invert());
+  const base = deerPrims().filter((_p, i) => i !== 5 && i !== 10 && i !== 11);
+  base.push(
+    // Shoulder hump, a deep shaggy barrel, the skirt along the belly, a stub of a tail.
+    { kind: 'ell', bone: 0, c: [0, 0.17, 0.26], r: [0.14, 0.18, 0.24] },
+    { kind: 'ell', bone: 0, c: [0, 0.1, -0.08], r: [0.16, 0.16, 0.5] },
+    { kind: 'ell', bone: 0, c: [0, -0.08, -0.04], r: [0.25, 0.3, 0.5] },
+    { kind: 'ell', bone: 0, c: [0, -0.26, 0.04], r: [0.17, 0.2, 0.42] },
+    { kind: 'ell', bone: 0, c: [0, -0.08, -0.46], r: [0.2, 0.27, 0.2] },
+    { kind: 'ell', bone: 0, c: [0, 0.1, -0.68], r: [0.05, 0.08, 0.05], k: 0.04 },
+    // A thick neck and ruff.
+    { kind: 'cone', bone: 1, a: [0, -0.08, 0.02], b: [0, 0.44, 0.0], ra: 0.25, rb: 0.15 },
+    { kind: 'ell', bone: 1, c: [0, 0.02, 0.13], r: [0.13, 0.26, 0.13], k: 0.05 },
+    // A bigger, deeper head than the deer's: broad brow, long blunt muzzle.
+    { kind: 'ell', bone: 2, c: [0, 0.045, 0.05], r: [0.088, 0.095, 0.12], k: 0.04 },
+    { kind: 'cone', bone: 2, a: [0, 0.02, 0.1], b: [0, -0.025, 0.29], ra: 0.074, rb: 0.052, k: 0.04 },
+    // Ears out to the sides, and the beard.
+    { kind: 'ell', bone: 2, c: [0.1, 0.09, -0.02], r: [0.06, 0.022, 0.016], rot: [0, 0, -0.25], k: 0.02 },
+    { kind: 'ell', bone: 2, c: [-0.1, 0.09, -0.02], r: [0.06, 0.022, 0.016], rot: [0, 0, 0.25], k: 0.02 },
+    { kind: 'cone', bone: 2, a: [0, -0.06, 0.2], b: [0, -0.2, 0.17], ra: 0.045, rb: 0.02, k: 0.03 },
+  );
+  // Baggy leggings down to the knee and hock.
+  for (const s of [1, -1]) {
+    const fu = s > 0 ? 3 : 5, hu = s > 0 ? 7 : 9;
+    base.push(
+      { kind: 'cone', bone: fu, a: [0, -0.02, 0], b: [0, -0.42, 0], ra: 0.125, rb: 0.1, k: 0.05 },
+      { kind: 'cone', bone: fu + 1, a: [0, 0, 0], b: [0, -0.4, 0.01], ra: 0.07, rb: 0.044, k: 0.03 },
+      { kind: 'cone', bone: hu, a: [0, -0.04, 0.02], b: [0, -0.46, 0], ra: 0.15, rb: 0.105, k: 0.05 },
+      { kind: 'cone', bone: hu + 1, a: [0, 0.02, -0.02], b: [0, -0.37, 0], ra: 0.07, rb: 0.044, k: 0.03 },
+    );
+  }
+  const prims = base.map((p) => toModel(p, rest[p.bone]));
+  const coat = lin(0xcfc6b3), shade = lin(0x8f826b), under = lin(0xb3a68e), dark = lin(0x1a1613), face = lin(0xc2b8a4), eye = lin(0x0d0a08);
+  const v = new THREE.Vector3();
+  const mixC = (a: THREE.Color, b: THREE.Color, t: number): THREE.Color => a.clone().lerp(b, Math.max(0, Math.min(1, t)));
+  const body = sdfGeometry(prims, {
+    cell: 0.022,
+    k: 0.08,
+    bones: DEER_BONES.length,
+    blend: 0.028,
+    paint: (x, y, z, bone) => {
+      v.set(x, y, z).applyMatrix4(inv[bone]);
+      // Hanging locks: dark partings running down the coat.
+      const lock = Math.sin(z * 46 + Math.sin(y * 13) * 1.6) * Math.sin(x * 38 + y * 5);
+      let c: THREE.Color;
+      if (bone === 2) {
+        if (v.z > 0.325) return dark;
+        if (Math.hypot(Math.abs(v.x) - 0.084, v.y - 0.055, v.z - 0.12) < 0.026) return eye;
+        c = face;
+      } else if (bone >= 3 && bone % 2 === 0) c = v.y < -0.39 ? dark : mixC(under, shade, -v.y * 1.4);
+      else c = mixC(coat, under, (1.0 - y) * 2.2);
+      return fur(x, y, z, mixC(c, shade, Math.max(0, lock) * 0.3));
+    },
+  });
+  // The horns: short, slim, black, curving back.
+  const horn = lin(0x191512);
+  const tubes: THREE.BufferGeometry[] = [];
+  for (const s of [1, -1]) {
+    const pts = [
+      [0.038 * s, 0.1, 0.03],
+      [0.05 * s, 0.2, 0.015],
+      [0.062 * s, 0.29, -0.035],
+      [0.07 * s, 0.35, -0.115],
+    ];
+    for (let i = 0; i + 1 < pts.length; i++) tubes.push(limb(pts[i], pts[i + 1], 0.024 - i * 0.007, 0.017 - i * 0.007, 7));
+  }
+  const horns = merge(tubes);
+  horns.applyMatrix4(rest[2]);
+  paint(horns, () => horn);
+  const n = horns.attributes.position.count;
+  horns.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(n * 4).map((_, i) => (i % 4 === 0 ? 2 : 0)), 4));
+  horns.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(n * 4).map((_, i) => (i % 4 === 0 ? 1 : 0)), 4));
+  // The hanging coat: not on the face or the shins; longest along the belly, chest and thighs, smoother on the back.
+  const wool = furLocks(body, (_x, y, _z, bone, roll) => {
+    if (bone === 2 || (bone >= 4 && bone % 2 === 0)) return null;
+    const low = Math.max(0, Math.min(1, (1.12 - y) / 0.35));
+    if (roll > 0.07 + 0.13 * low) return null;
+    return { len: (0.07 + 0.09 * low) * (bone >= 3 ? 0.8 : 1), width: 0.023, lie: [0, -1, -0.25], tip: 1.08 };
+  });
+  const out = mergeGeometries([body.toNonIndexed(), horns, wool]);
+  out.computeBoundingSphere();
+  return out;
+}
+
+/**
+ * The golden eagle: dark brown, its nape and crown washed with gold, a hooked beak with a yellow base, a long fan of a
+ * tail with a pale band, and long wings held flat with six open fingers at the tips.
+ */
+export function eagleGeometry(): Record<string, THREE.BufferGeometry> {
+  const brown = lin(0x3f2a1b), darkB = lin(0x21160f), gold = lin(0xa8763a), beak = lin(0x1f1c1a), cere = lin(0xd9a92e), band = lin(0x8d7a62), eye = lin(0x0c0907);
+  const body = sdfGeometry(
+    [
+      { kind: 'ell', bone: 0, c: [0, 0, 0], r: [0.1, 0.095, 0.27] },
+      { kind: 'ell', bone: 0, c: [0, 0.02, 0.22], r: [0.07, 0.065, 0.1] },
+      { kind: 'ell', bone: 0, c: [0, 0.035, 0.32], r: [0.045, 0.045, 0.06] },
+      { kind: 'cone', bone: 0, a: [0, 0.032, 0.37], b: [0, 0.022, 0.405], ra: 0.02, rb: 0.012, k: 0.01 },
+      { kind: 'cone', bone: 0, a: [0, 0.022, 0.405], b: [0, 0.0, 0.412], ra: 0.011, rb: 0.004, k: 0.006 },
+      // The tail: a flat fan.
+      { kind: 'ell', bone: 0, c: [0, -0.005, -0.34], r: [0.075, 0.013, 0.16], k: 0.04 },
+      { kind: 'ell', bone: 0, c: [0, -0.005, -0.42], r: [0.115, 0.01, 0.11], k: 0.03 },
+    ],
+    {
+      cell: 0.0095,
+      k: 0.045,
+      bones: 0,
+      paint: (x, y, z) => {
+        if (z > 0.385) return beak;
+        if (z > 0.367) return cere;
+        if (Math.hypot(Math.abs(x) - 0.038, y - 0.05, z - 0.345) < 0.011) return eye;
+        if (z > 0.17 && y > 0.005) return fur(x * 3, y * 3, z * 3, brown.clone().lerp(gold, Math.min(1, (z - 0.17) * 9)));
+        if (z < -0.47) return darkB;
+        if (z < -0.33) return fur(x, y, z, band);
+        return fur(x * 2, y * 2, z * 2, brown);
+      },
+    },
+  );
+  const out: [number, number][] = [
+    [0, 0.13], [0.25, 0.18], [0.5, 0.19], [0.74, 0.15],
+    [0.94, 0.12], [1.02, 0.07], [1.08, 0.03], [1.01, 0.01], [1.08, -0.04], [0.99, -0.05], [1.03, -0.11], [0.93, -0.1], [0.94, -0.17], [0.85, -0.14], [0.82, -0.2], [0.72, -0.17],
+    [0.5, -0.21], [0.25, -0.2], [0, -0.13],
+  ];
+  // Pale-washed coverts over dark flight feathers.
+  const col = (x: number, z: number): THREE.Color => (x > 0.78 ? lin(0x120d0a) : z < -0.1 ? lin(0x2a1c13) : z > 0.1 ? lin(0x6b4a2a) : lin(0x4a3320));
+  return { body, wingL: wingShape(out, -1, col), wingR: wingShape(out, 1, col) };
+}
+/** Eagles are drawn a little over life size, so one reads from the game's height. */
+const EAGLE_SCALE = 1.25;
+
+/**
+ * The marmot (about 50 cm), facing +z, feet at y = 0: a fat, low, grizzled body wider behind, short dark legs, a bushy
+ * dark tail, and a blunt head with small round ears, a dark cap and a pale muzzle.
+ */
+export function marmotGeometry(): Record<string, THREE.BufferGeometry> {
+  const back = lin(0x6b563d), belly = lin(0x8f6a42), dark = lin(0x1d1611), paw = lin(0x33261b), pale = lin(0xa39478), tail = lin(0x3b2b1e);
+  const body = sdfGeometry(
+    [
+      { kind: 'ell', bone: 0, c: [0, 0.115, -0.07], r: [0.105, 0.1, 0.15] },
+      { kind: 'ell', bone: 0, c: [0, 0.12, 0.08], r: [0.08, 0.085, 0.11] },
+      { kind: 'ell', bone: 0, c: [0.07, 0.06, -0.09], r: [0.045, 0.06, 0.07] },
+      { kind: 'ell', bone: 0, c: [-0.07, 0.06, -0.09], r: [0.045, 0.06, 0.07] },
+      { kind: 'cone', bone: 0, a: [0.075, 0.015, -0.13], b: [0.08, 0.012, -0.03], ra: 0.02, rb: 0.015, k: 0.02 },
+      { kind: 'cone', bone: 0, a: [-0.075, 0.015, -0.13], b: [-0.08, 0.012, -0.03], ra: 0.02, rb: 0.015, k: 0.02 },
+      { kind: 'cone', bone: 0, a: [0.05, 0.09, 0.12], b: [0.055, 0.014, 0.16], ra: 0.03, rb: 0.016, k: 0.02 },
+      { kind: 'cone', bone: 0, a: [-0.05, 0.09, 0.12], b: [-0.055, 0.014, 0.16], ra: 0.03, rb: 0.016, k: 0.02 },
+      { kind: 'cone', bone: 0, a: [0, 0.09, -0.2], b: [0, 0.05, -0.36], ra: 0.035, rb: 0.028, k: 0.03 },
+    ],
+    {
+      cell: 0.0105,
+      k: 0.035,
+      bones: 0,
+      paint: (x, y, z) => {
+        if (z < -0.22) return furR(x, y, z, z < -0.32 ? dark : tail);
+        if (y < 0.035) return paw;
+        if (y < 0.08 || (z > 0.12 && y < 0.13)) return furR(x, y, z, belly);
+        return furR(x, y, z, back.clone().lerp(belly, Math.max(0, (0.11 - y) * 20)));
+      },
+    },
+  );
+  const head = sdfGeometry(
+    [
+      { kind: 'ell', bone: 0, c: [0, 0.015, 0.04], r: [0.055, 0.052, 0.07] },
+      { kind: 'ell', bone: 0, c: [0, 0.0, 0.095], r: [0.034, 0.032, 0.035] },
+      { kind: 'ell', bone: 0, c: [0.044, 0.058, 0.012], r: [0.015, 0.017, 0.008], k: 0.01 },
+      { kind: 'ell', bone: 0, c: [-0.044, 0.058, 0.012], r: [0.015, 0.017, 0.008], k: 0.01 },
+    ],
+    {
+      cell: 0.0064,
+      k: 0.025,
+      bones: 0,
+      paint: (x, y, z) => {
+        if (Math.hypot(Math.abs(x) - 0.044, y - 0.03, z - 0.072) < 0.0095) return dark;
+        if (z > 0.12 && y > -0.004) return dark;
+        if (y > 0.036) return furR(x, y, z, tail);
+        return furR(x, y, z, (y < 0.0 ? belly : back).clone().lerp(pale, Math.max(0, Math.min(1, (z - 0.075) * 30))));
+      },
+    },
+  );
+  // Thick grizzled fur, lying back: pale tips over brown, a brush of a tail.
+  const furB = furLocks(body, (_x, y, z, _b, roll) => (y < 0.04 || roll > 0.62 ? null : z < -0.2 ? { len: 0.05, width: 0.0065, lie: [0, -0.5, -1], tip: 1.3 } : { len: 0.034, width: 0.006, lie: [0, -0.45, -1], tip: 1.75 }));
+  const furH = furLocks(head, (x, y, z, _b, roll) => (z > 0.055 || roll > 0.5 || (Math.abs(x) > 0.03 && y > 0.05) ? null : { len: 0.02, width: 0.0035, lie: [0, -0.4, -1], tip: 1.5 }));
+  return { body: mergeGeometries([body.index ? body.toNonIndexed() : body, furB]), head: mergeGeometries([head.index ? head.toNonIndexed() : head, furH]) };
+}
+/** Drawn a little over life size, so a colony can be picked out among the heather. */
+const MARMOT_SCALE = 1.25;
+
+/** A marmot waddles close to the ground, gallops low when it bolts, and sits bolt upright to look round. */
+const poseMarmot: Pose = (a, frame, out, time) => {
+  const moving = Math.min(1, a.speed / 0.5);
+  const run = Math.min(1, Math.max(0, (a.speed - 1.5) / 1.5));
+  const ph = a.gait * Math.PI * 2;
+  const lookout = a.state === GRAZE && Math.sin(time * 0.23 + a.id * 2.7) > 0.45;
+  const sit = moving > 0.3 ? 0 : a.state === ALERT ? 1.15 : lookout ? 0.95 : 0;
+  const lift = moving * (0.012 + 0.03 * run) * Math.abs(Math.sin(ph));
+  out[0].copy(frame).multiply(T.makeTranslation(0, lift + sit * 0.035, -0.12)).multiply(Rm.makeRotationAxis(X, -sit + run * 0.14 * Math.sin(ph))).multiply(Rm.makeRotationAxis(Z, moving * (1 - run) * 0.07 * Math.sin(ph))).multiply(T.makeTranslation(0, 0, 0.12));
+  const nibble = a.state === GRAZE && !sit ? 0.3 + 0.08 * Math.sin(time * 9 + a.id) : 0;
+  joint(out[1], out[0], 0, 0.155, 0.155, sit * 0.95 + nibble, 0, sit ? 0.5 * Math.sin(time * 0.7 + a.id) : 0);
+};
+
 /** A midge: a speck (a few millimetres; drawn a little larger so a swarm reads at all). */
 function midgeGeometry(): THREE.BufferGeometry {
   const g = new THREE.SphereGeometry(0.009, 4, 3);
@@ -1379,7 +1656,7 @@ export class WildlifeView {
     };
     const dg = deerGeometry();
     // (Step 81: the antelope's body is built the first time one appears: most planets have no desert.)
-    this.deerGeo = { hind: dg.hind, stag: dg.stag, antelope: null, zebra: null, caribou: null };
+    this.deerGeo = { hind: dg.hind, stag: dg.stag, antelope: null, zebra: null, caribou: null, goat: null };
     this.deerMat = solid;
     const r = rabbitGeometry();
     add('rabbit.body', r.body, solid, WILDLIFE_RULES.rabbit.max, false);
@@ -1477,6 +1754,14 @@ export class WildlifeView {
     add('goose.wingR', gg.wingR, glossy, WILDLIFE_RULES.goose.max, true);
     add('goose.legs', gg.legs, solid, WILDLIFE_RULES.goose.max, false);
 
+    // Step 96: Stonecrown's (the goat is skinned, on the deer's bones: built the first time one appears).
+    const eg = eagleGeometry();
+    add('eagle.body', eg.body, glossy, WILDLIFE_RULES.eagle.max, false);
+    add('eagle.wingL', eg.wingL, glossy, WILDLIFE_RULES.eagle.max, false);
+    add('eagle.wingR', eg.wingR, glossy, WILDLIFE_RULES.eagle.max, false);
+    const mm = marmotGeometry();
+    add('marmot.body', mm.body, solid, WILDLIFE_RULES.marmot.max, false);
+    add('marmot.head', mm.head, solid, WILDLIFE_RULES.marmot.max, false);
     this.poses = {
       rabbit: { parts: ['rabbit.body', 'rabbit.head'], pose: poseRabbit },
       crow: { parts: ['crow.body', 'crow.wingL', 'crow.wingR', 'crow.legs'], pose: poseCrow },
@@ -1502,6 +1787,8 @@ export class WildlifeView {
       blacklizard: { parts: ['blacklizard'], pose: poseLizard },
       squirrel: { parts: ['squirrel.body', 'squirrel.head'], pose: poseSquirrel },
       goose: { parts: ['goose.body', 'goose.neck', 'goose.wingL', 'goose.wingR', 'goose.legs'], pose: poseGoose },
+      eagle: { parts: ['eagle.body', 'eagle.wingL', 'eagle.wingR'], pose: poseVulture },
+      marmot: { parts: ['marmot.body', 'marmot.head'], pose: poseMarmot },
     };
 
     const env: WildEnv = {
@@ -1524,12 +1811,12 @@ export class WildlifeView {
   private deer(a: Animal): SkinnedBody {
     let d = this.deerOf.get(a.id);
     if (d) return d;
-    const look: Skinned = a.sp === 'antelope' ? 'antelope' : a.sp === 'zebra' ? 'zebra' : a.sp === 'caribou' ? 'caribou' : a.stag ? 'stag' : 'hind';
+    const look: Skinned = a.sp === 'antelope' ? 'antelope' : a.sp === 'zebra' ? 'zebra' : a.sp === 'caribou' ? 'caribou' : a.sp === 'goat' ? 'goat' : a.stag ? 'stag' : 'hind';
     const i = this.deerFree.findIndex((f) => f.look === look);
     if (i >= 0) d = this.deerFree.splice(i, 1)[0];
     else {
       const bones = deerBones();
-      const geo = this.deerGeo[look] ?? (this.deerGeo[look] = look === 'zebra' ? zebraGeometry() : look === 'caribou' ? caribouGeometry() : antelopeGeometry());
+      const geo = this.deerGeo[look] ?? (this.deerGeo[look] = look === 'zebra' ? zebraGeometry() : look === 'caribou' ? caribouGeometry() : look === 'goat' ? goatGeometry() : antelopeGeometry());
       const mesh = new THREE.SkinnedMesh(geo, this.deerMat);
       mesh.name = `wild-${look}`;
       mesh.add(bones[0]);
@@ -1602,7 +1889,8 @@ export class WildlifeView {
     for (const a of this.brain.animals) {
       up.set(a.p[0], a.p[1], a.p[2]);
       fwd.set(a.h[0], a.h[1], a.h[2]);
-      const g = this.ground(up.x, up.y, up.z);
+      let g = this.ground(up.x, up.y, up.z);
+      if (a.sp === 'eagle') g = a.under = a.under === undefined ? g : a.under + (g - a.under) * 0.01;
       // Walkers lean with the slope (nose up going uphill); fliers bank into their turns.
       if (WALKERS.has(a.sp)) {
         const s = (isDeerLike(a.sp) || a.sp === 'ostrich' ? 0.6 : a.sp === 'lizard' || a.sp === 'blacklizard' || a.sp === 'frog' || a.sp === 'marshfrog' ? 0.06 : 0.12) / R;
@@ -1618,16 +1906,16 @@ export class WildlifeView {
       const u2 = up.clone().multiplyScalar(cp).addScaledVector(fwd, -sp);
       let r2 = right;
       let u3 = u2;
-      if ((isBird(a.sp) || a.sp === 'vulture') && a.alt > 0.3) {
+      if ((isBird(a.sp) || isSoarer(a.sp)) && a.alt > 0.3) {
         // Bank: roll about the forward axis.
-        const roll = -a.turn * (a.sp === 'vulture' ? 1.2 : 0.5);
+        const roll = -a.turn * (isSoarer(a.sp) ? 1.2 : 0.5);
         const cr = Math.cos(roll), sr = Math.sin(roll);
         r2 = right.clone().multiplyScalar(cr).addScaledVector(u2, sr);
         u3 = u2.clone().multiplyScalar(cr).addScaledVector(right, -sr);
       }
       const lift = isBird(a.sp) && a.alt < 0.05 && a.sp !== 'heron' && a.sp !== 'goose' ? 0.12 : 0;
       pos.copy(up).multiplyScalar(R + g + a.alt + lift);
-      const s = a.scale * (0.3 + 0.7 * a.grow) * (a.sp === 'morpho' ? MORPHO_SCALE : a.sp === 'starling' ? STARLING_SCALE : a.sp === 'raven' ? RAVEN_SCALE : a.sp === 'ptarmigan' ? PTARMIGAN_SCALE : a.sp === 'ashmoth' ? ASHMOTH_SCALE : a.sp === 'squirrel' ? SQUIRREL_SCALE : 1);
+      const s = a.scale * (0.3 + 0.7 * a.grow) * (a.sp === 'morpho' ? MORPHO_SCALE : a.sp === 'starling' ? STARLING_SCALE : a.sp === 'raven' ? RAVEN_SCALE : a.sp === 'ptarmigan' ? PTARMIGAN_SCALE : a.sp === 'ashmoth' ? ASHMOTH_SCALE : a.sp === 'squirrel' ? SQUIRREL_SCALE : a.sp === 'marmot' ? MARMOT_SCALE : a.sp === 'eagle' ? EAGLE_SCALE : 1);
       this.m.makeBasis(r2, u3, f2).scale(this.tmpV.set(s, s, s)).setPosition(pos);
       if (isDeerLike(a.sp)) {
         const d = this.deer(a);

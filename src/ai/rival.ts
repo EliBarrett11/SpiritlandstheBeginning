@@ -1158,7 +1158,7 @@ export class Rival {
       // Step 92: round the Ashlands' hot vents.
       if (U.vent[p]) return C.vent;
       if (U.dry[p] && U.dry[p] !== 4) return C.slow;
-      if (U.undergrowth[p] || U.snow[p] || U.mire[p] === 1) return C.slow;
+      if (U.undergrowth[p] || U.snow[p] || U.mire[p] === 1 || U.stone[p] === 1) return C.slow;
       if (U.openGrass[p]) return C.fast;
       return C.base;
     };

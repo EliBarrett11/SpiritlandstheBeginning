@@ -267,6 +267,12 @@ function lakeMaterial(atmo: Atmosphere): THREE.MeshPhysicalNodeMaterial {
   }
   // Step 94: Emberleaf's streams and pools are clear amber, stained by the leaves.
   if (kinds?.hasEmber) bodyCol = mix(bodyCol, vec3(0.085, 0.042, 0.009), kinds.sample(up).ember);
+  // Step 96: Stonecrown's tarns are milky glacier blue: cloudy a hand's depth down. (Its streams run clearer.)
+  if (kinds?.hasStone) {
+    const cw = kinds.sample(up).stone;
+    bodyCol = mix(bodyCol, vec3(0.12, 0.31, 0.36), cw);
+    body = max(body, cw.mul(smoothstep(0.02, 0.6, depth)).mul(0.82));
+  }
   const waterCol = mix(bodyCol.mul(body).mul(notF), vec3(0.8, 0.82, 0.8), foam);
   // Ice: dark green-blue clear ice with white air bubbles and frost patches, long thin white cracks, greyer and
   // frostier towards the shore.

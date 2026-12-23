@@ -6,7 +6,7 @@ import {
   vec2, vec3, vec4, atan, asin, int, mod, min, output,
 } from 'three/tsl';
 import type { TreeList } from '../sim/trees';
-import { GIANT, isElder, OLD_GIANT, TREE_VARIANTS } from '../sim/trees';
+import { GIANT, isElder, OLD_GIANT, TREE_VARIANTS, WINDPINE } from '../sim/trees';
 import { decodeBC1, decodeBC3, decodeBC5 } from './bcDecode';
 import { PLANET_RADIUS } from './planet';
 import { seaTime } from './sea';
@@ -108,7 +108,7 @@ interface TreeTextures {
  * Loads the tree arrays. Step 81: on a planet with desert the desert trees' set (trees-desert.json: fan palm and
  * ironthorn barks, palm fronds and thorn sprays) is appended after the pine and birch layers (barks 2-3, cards 8-15).
  */
-async function loadTreeTextures(renderer: THREE.WebGPURenderer, software: boolean, desert = false, jungle = false, savanna = false, tundra = false, mire = false, ash = false, ember = false): Promise<TreeTextures> {
+async function loadTreeTextures(renderer: THREE.WebGPURenderer, software: boolean, desert = false, jungle = false, savanna = false, tundra = false, mire = false, ash = false, ember = false, stone = false): Promise<TreeTextures> {
   const base = `${import.meta.env.BASE_URL}textures/`;
   // Step 83: the jungle's set (trees-jungle.json) comes after the desert's, which a jungle planet loads too (the layer
   // numbers stay the same on every planet).
@@ -117,7 +117,8 @@ async function loadTreeTextures(renderer: THREE.WebGPURenderer, software: boolea
   // Step 90: the swamp's after the tundra's (a swamp planet loads every set before it).
   // Step 92: the Ashlands' after the swamp's (an Ashlands planet loads every set before it).
   // Step 94: Emberleaf's after the Ashlands' (an Emberleaf planet loads every set before it).
-  const sets = ember ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna', 'trees-tundra', 'trees-mire', 'trees-ash', 'trees-ember'] : ash ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna', 'trees-tundra', 'trees-mire', 'trees-ash'] : mire ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna', 'trees-tundra', 'trees-mire'] : tundra ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna', 'trees-tundra'] : savanna ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna'] : jungle ? ['trees', 'trees-desert', 'trees-jungle'] : desert ? ['trees', 'trees-desert'] : ['trees'];
+  // Step 96: Stonecrown's after Emberleaf's (a Stonecrown planet loads every set before it).
+  const sets = stone ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna', 'trees-tundra', 'trees-mire', 'trees-ash', 'trees-ember', 'trees-stone'] : ember ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna', 'trees-tundra', 'trees-mire', 'trees-ash', 'trees-ember'] : ash ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna', 'trees-tundra', 'trees-mire', 'trees-ash'] : mire ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna', 'trees-tundra', 'trees-mire'] : tundra ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna', 'trees-tundra'] : savanna ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna'] : jungle ? ['trees', 'trees-desert', 'trees-jungle'] : desert ? ['trees', 'trees-desert'] : ['trees'];
   const parts = await Promise.all(sets.map(async (n) => (await (await fetch(`${base}${n}.json`)).json()) as TreeManifest));
   const manifest: TreeManifest = { ...parts[0], barks: [], cards: [] };
   let nb = 0, nc = 0;
@@ -260,8 +261,8 @@ const windOffset = (p: N, w: N, species: N, leaves: boolean): N => {
   // Per species (pine, birch, palm, ironthorn, snag; step 83: crowntree, tree fern, reed-cane, paddle-leaf, mangrove):
   // birches, palms and reed-cane springy, ironthorns, snags, Crowntrees and mangroves barely move.
   // (Step 85: parasol tree, bottle tree, yellowbark.)
-  const amp = bySpecies(species, [1, 1.9, 1.6, 0.55, 0.55, 0.6, 1.1, 2.2, 1.7, 0.65, 0.7, 0.3, 1.5, 0.8, 1.6, 1.1, 1.5, 0.25, 0.6, 0.15, 0.9, 0.7, 1.3, 0.7, 0.9]);
-  const height = bySpecies(species, [16, 11, 9, 6, 6, 24, 5, 8, 4, 7, 8, 12, 10, 15, 4.5, 11, 10, 6, 15, 6, 11, 7, 10, 13, 16]);
+  const amp = bySpecies(species, [1, 1.9, 1.6, 0.55, 0.55, 0.6, 1.1, 2.2, 1.7, 0.65, 0.7, 0.3, 1.5, 0.8, 1.6, 1.1, 1.5, 0.25, 0.6, 0.15, 0.9, 0.7, 1.3, 0.7, 0.9, 0.8, 1.4, 0.4]);
+  const height = bySpecies(species, [16, 11, 9, 6, 6, 24, 5, 8, 4, 7, 8, 12, 10, 15, 4.5, 11, 10, 6, 15, 6, 11, 7, 10, 13, 16, 8, 6.5, 3]);
   // Whole tree: lean with the gust plus a slow sway (period ~5 s), a little sideways.
   const sway = gust.mul(0.6).add(sin(t.mul(1.25).add(phase.mul(6.283))).mul(0.4).mul(gust.add(0.3)));
   const swaySide = sin(t.mul(0.9).add(phase.mul(11.0))).mul(0.25).mul(gust);
@@ -281,7 +282,9 @@ const windOffset = (p: N, w: N, species: N, leaves: boolean): N => {
 
 /** Step 90: the swamp's cards are photographed pale: willow curtains deepened to a shaded green, the moss greyed down. */
 /** Step 94: Emberleaf's leaves (layers 80 on) a little deeper than photographed; the scarlet ones toned down the most. */
-const swampTint = (layer: N): N => select(layer.greaterThanEqual(int(84)), vec3(0.72, 0.63, 0.45), select(layer.greaterThanEqual(int(80)), vec3(0.52, 0.5, 0.2), swampTint0(layer)));
+/** Step 96: Stonecrown's (layers 92 on): needles deep and cool, the Cragberry's leaves a plainer green. */
+const swampTint = (layer: N): N => select(layer.greaterThanEqual(int(100)), vec3(0.72, 0.82, 0.8), select(layer.greaterThanEqual(int(96)), vec3(0.72, 0.68, 0.6), select(layer.greaterThanEqual(int(92)), vec3(0.62, 0.7, 0.58), swampTint1(layer))));
+const swampTint1 = (layer: N): N => select(layer.greaterThanEqual(int(84)), vec3(0.72, 0.63, 0.45), select(layer.greaterThanEqual(int(80)), vec3(0.52, 0.5, 0.2), swampTint0(layer)));
 const swampTint0 = (layer: N): N => select(layer.greaterThanEqual(int(68)), vec3(0.62, 0.64, 0.58), select(layer.greaterThanEqual(int(64)), vec3(0.6, 0.74, 0.46), vec3(1)));
 
 /** Sun light through the leaves (seen against the sun): warm glow at the forest edge, mostly at low sun. */
@@ -306,7 +309,7 @@ const barkTint = (c: N, species: N, h: N): N => {
   const snag = mix(vec3(lum), c, 0.25).mul(1.35).add(0.025);
   // Step 83: the jungle's barks as photographed (a little darker under the canopy).
   // Step 85: the savanna's too (the yellowbark's photo is a vivid lime: toned down).
-  const jungle = c.mul(bySpecies(species, [1, 1, 1, 1, 1, 0.92, 0.9, 0.85, 0.9, 0.88, 0.85, 0.95, 0.8, 0.9, 0.9, 0.95, 0.85, 0.9, 0.85, 0.35, 0.85, 0.95, 0.85, 0.85, 0.8]));
+  const jungle = c.mul(bySpecies(species, [1, 1, 1, 1, 1, 0.92, 0.9, 0.85, 0.9, 0.88, 0.85, 0.95, 0.8, 0.9, 0.9, 0.95, 0.85, 0.9, 0.85, 0.35, 0.85, 0.95, 0.85, 0.85, 0.8, 0.85, 0.9, 0.95]));
   return select(species.lessThan(0.5), pine, select(species.lessThan(1.5), birch, select(species.lessThan(2.5), palm, select(species.lessThan(3.5), thorn, select(species.lessThan(4.5), snag, jungle)))));
 };
 /** Bark layer per species (the snag uses the ironthorn's bark; step 83: the jungle's five follow, layers 4-8; step 85:
@@ -386,7 +389,7 @@ interface Atlas {
 
 function bakeAtlas(renderer: THREE.WebGPURenderer, tx: TreeTextures, shapes: TreeShape[]): Atlas {
   const nSp = shapes.length / TREE_VARIANTS;
-  const layout = impostorLayout(speciesSet(nSp === 25 ? 24 : nSp === 22 ? 21 : nSp === 19 ? 18 : nSp === 16 ? 15 : nSp === 13 ? 12 : nSp === 10 ? 9 : nSp === 5 ? 4 : 2));
+  const layout = impostorLayout(speciesSet(nSp === 28 ? 27 : nSp === 25 ? 24 : nSp === 22 ? 21 : nSp === 19 ? 18 : nSp === 16 ? 15 : nSp === 13 ? 12 : nSp === 10 ? 9 : nSp === 5 ? 4 : 2));
   const mk = (srgb: boolean): THREE.RenderTarget => {
     const rt = new THREE.RenderTarget(layout.width, layout.height, {
       type: THREE.UnsignedByteType, format: THREE.RGBAFormat, generateMipmaps: true,
@@ -629,6 +632,18 @@ function bucketOf(face: number, i: number, j: number): number {
   return (face * BUCKETS + bj) * BUCKETS + bi;
 }
 
+/**
+ * A tree's turn about its up axis: from its index, so every client draws the same. Step 96: a Windpine's crown streams
+ * the way the wind blows (its shape's +x), give or take a little.
+ */
+function treeYaw(k: number, sp: number, y: THREE.Vector3): number {
+  const h = hashU(k * 7 + 3);
+  if (sp !== WINDPINE) return h * Math.PI * 2;
+  const tx = new THREE.Vector3(Math.abs(y.y) < 0.99 ? 0 : 1, Math.abs(y.y) < 0.99 ? 1 : 0, 0).cross(y).normalize();
+  const tz = new THREE.Vector3().crossVectors(tx, y);
+  return Math.atan2(WIND.dot(tz), WIND.dot(tx)) + (h - 0.5) * 0.7;
+}
+
 function placeTrees(list: TreeList, ground: (x: number, y: number, z: number) => number, shapeHeight: Float32Array): Placed {
   const n = list.count;
   const pos = new Float32Array(n * 3);
@@ -656,7 +671,7 @@ function placeTrees(list: TreeList, ground: (x: number, y: number, z: number) =>
     // Step 64b: a fallen giant was twice the size of any other tree; step 64h: the Old Giant about 40 m tall.
     const s = treeScale(sp, list.size[k], shapeHeight[shape[k]]) * (list.giant?.[k] ? GIANT.scalePm / 1000 : k === list.old ? OLD_GIANT.scalePm / 1000 : 1);
     scale[k] = s;
-    const yaw = hashU(k * 7 + 3) * Math.PI * 2;
+    const yaw = treeYaw(k, sp, _y);
     // Frame: Y up, X and Z in the tangent plane, turned by yaw (the impostor shader builds the same frame).
     const ref = Math.abs(_y.y) < 0.99 ? _x.set(0, 1, 0) : _x.set(1, 0, 0);
     const tx = _z.crossVectors(ref, _y).normalize();
@@ -796,7 +811,7 @@ export class TreeView {
     const p = this.placed;
     const iData = new Float32Array(p.count * 4);
     for (let k = 0; k < p.count; k++) {
-      iData[k * 4] = hashU(k * 7 + 3) * Math.PI * 2;
+      iData[k * 4] = treeYaw(k, Math.floor(p.shape[k] / TREE_VARIANTS), _y.set(p.pos[k * 3], p.pos[k * 3 + 1], p.pos[k * 3 + 2]).normalize());
       iData[k * 4 + 1] = k === this.elder ? 0 : p.scale[k]; // (step 95: the Crimson Elder has no impostor)
       iData[k * 4 + 2] = p.shape[k];
       iData[k * 4 + 3] = (p.tint[k * 3] + p.tint[k * 3 + 1] + p.tint[k * 3 + 2]) / 3;
@@ -857,7 +872,7 @@ export class TreeView {
     const p = this.placed;
     const s = p.scale[k] * f;
     _y.set(p.pos[k * 3], p.pos[k * 3 + 1], p.pos[k * 3 + 2]).normalize();
-    const yaw = hashU(k * 7 + 3) * Math.PI * 2;
+    const yaw = treeYaw(k, Math.floor(p.shape[k] / TREE_VARIANTS), _y);
     const ref = Math.abs(_y.y) < 0.99 ? _x.set(0, 1, 0) : _x.set(1, 0, 0);
     const tx = _z.crossVectors(ref, _y).normalize();
     const tz = new THREE.Vector3().crossVectors(tx, _y);
@@ -868,6 +883,7 @@ export class TreeView {
     _m.toArray(p.matrix, k * 16);
     const d = this.impostors.geometry.getAttribute('iData') as THREE.InstancedBufferAttribute;
     if (!this.hiddenT[k]) (d.array as Float32Array)[k * 4 + 1] = s;
+    (d.array as Float32Array)[k * 4] = yaw;
     d.needsUpdate = true;
   }
 
@@ -884,8 +900,8 @@ export class TreeView {
     this.dirty = true;
   }
 
-  static async create(renderer: THREE.WebGPURenderer, list: TreeList, ground: (x: number, y: number, z: number) => number, software = false, desert = false, jungle = false, savanna = false, tundra = false, mire = false, ash = false, ember = false): Promise<TreeView> {
-    const tx = await loadTreeTextures(renderer, software, desert, jungle, savanna, tundra, mire, ash, ember);
+  static async create(renderer: THREE.WebGPURenderer, list: TreeList, ground: (x: number, y: number, z: number) => number, software = false, desert = false, jungle = false, savanna = false, tundra = false, mire = false, ash = false, ember = false, stone = false): Promise<TreeView> {
+    const tx = await loadTreeTextures(renderer, software, desert, jungle, savanna, tundra, mire, ash, ember, stone);
     return new TreeView(tx, renderer, list, ground);
   }
 

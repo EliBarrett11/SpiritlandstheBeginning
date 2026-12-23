@@ -23,9 +23,9 @@ import { blur, compress, flattenTone, makeImage, makeSeamless, mipChain, normalM
 const SIZE = 1024;
 const RAW = 'art/raw/t1';
 const OUT = 'public/textures';
-const SET = ['kit', 'unit', 'desert', 'jungle', 'savanna', 'tundra', 'mire', 'ash', 'ember'].includes(process.argv[2]) ? process.argv[2] : 'ground';
+const SET = ['kit', 'unit', 'desert', 'jungle', 'savanna', 'tundra', 'mire', 'ash', 'ember', 'stone'].includes(process.argv[2]) ? process.argv[2] : 'ground';
 const PREFIX = SET === 'ground' ? 'terrain' : SET;
-const SHEET = SET === 'desert' || SET === 'jungle' || SET === 'savanna' || SET === 'tundra' || SET === 'mire' || SET === 'ash' || SET === 'ember' ? 'docs/art' : SET === 'kit' ? 'docs/shots/step-06b' : SET === 'unit' ? 'docs/shots/step-07b2' : process.env.SHEET_DIR || 'docs/shots/step-02b';
+const SHEET = SET === 'desert' || SET === 'jungle' || SET === 'savanna' || SET === 'tundra' || SET === 'mire' || SET === 'ash' || SET === 'ember' || SET === 'stone' ? 'docs/art' : SET === 'kit' ? 'docs/shots/step-06b' : SET === 'unit' ? 'docs/shots/step-07b2' : process.env.SHEET_DIR || 'docs/shots/step-02b';
 const SHEET_T3 = 'docs/shots/step-05b';
 
 /**
@@ -192,7 +192,15 @@ const EMBER_MATERIALS = [
   { name: 'leafmud', raw: 'art/raw/t16/t16_leafmud', tile: 3, relief: 0.035, rough: (h) => 0.7 + 0.22 * (1 - h), align: true, grade: { sat: 0.95, gain: 0.7, warm: 1 } },
   { name: 'mossrock', raw: 'art/raw/t16/t16_mossrock', tile: 3.5, relief: 0.06, rough: (h) => 0.75 + 0.2 * (1 - h), align: true, grade: { sat: 0.8, gain: 0.75 } },
 ];
-const LIST = SET === 'ember' ? EMBER_MATERIALS : SET === 'ash' ? ASH_MATERIALS : SET === 'mire' ? MIRE_MATERIALS : SET === 'tundra' ? TUNDRA_MATERIALS : SET === 'savanna' ? SAVANNA_MATERIALS : SET === 'jungle' ? JUNGLE_MATERIALS : SET === 'desert' ? DESERT_MATERIALS : SET === 'kit' ? KIT_MATERIALS : SET === 'unit' ? UNIT_MATERIALS : MATERIALS;
+// Step 96: Stonecrown (T17): grey granite, scree, heather mat, mountain grass, the trodden gravel path.
+const STONE_MATERIALS = [
+  { name: 'greygranite', raw: 'art/raw/t17/t17_greygranite', tile: 4, relief: 0.07, rough: (h) => 0.72 + 0.2 * (1 - h), align: true, grade: { sat: 0.85, gain: 0.5 } },
+  { name: 'scree', raw: 'art/raw/t17/t17_scree', tile: 2.6, relief: 0.1, rough: (h) => 0.78 + 0.18 * (1 - h), align: true, grade: { sat: 0.8, gain: 0.68 } },
+  { name: 'heath', raw: 'art/raw/t17/t17_heath', tile: 2.6, relief: 0.05, rough: (h) => 0.84 + 0.12 * (1 - h), align: true, heightAware: 0, seam: { sharp: true }, grade: { sat: 0.75, gain: 0.9 } },
+  { name: 'alpinegrass', raw: 'art/raw/t17/t17_alpinegrass', tile: 3, relief: 0.03, rough: (h) => 0.82 + 0.12 * (1 - h), align: true, heightAware: 0, seam: { sharp: true }, grade: { sat: 0.72, gain: 0.72 } },
+  { name: 'gravelpath', raw: 'art/raw/t17/t17_gravelpath', tile: 3, relief: 0.03, rough: (h) => 0.8 + 0.16 * (1 - h), align: true, grade: { sat: 0.95, gain: 0.55 } },
+];
+const LIST = SET === 'stone' ? STONE_MATERIALS : SET === 'ember' ? EMBER_MATERIALS : SET === 'ash' ? ASH_MATERIALS : SET === 'mire' ? MIRE_MATERIALS : SET === 'tundra' ? TUNDRA_MATERIALS : SET === 'savanna' ? SAVANNA_MATERIALS : SET === 'jungle' ? JUNGLE_MATERIALS : SET === 'desert' ? DESERT_MATERIALS : SET === 'kit' ? KIT_MATERIALS : SET === 'unit' ? UNIT_MATERIALS : MATERIALS;
 
 /** Luminance of an RGB image (0..1 floats) with its slow variation removed (for matching edges). */
 function highPass(img) {
@@ -446,8 +454,8 @@ await sharp({ create: { width: 140 + 3 * (cell + 8), height: rows.length * (cell
   .toFile(file);
 console.log(`Saved ${file} (each row: colour tiled 2x2, height, normal)`);
 }
-if (SET === 'desert' || SET === 'jungle' || SET === 'savanna' || SET === 'tundra' || SET === 'mire' || SET === 'ash' || SET === 'ember') {
-  await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/${SET === 'desert' ? 't10-desert' : SET === 'jungle' ? 't11-jungle' : SET === 'savanna' ? 't12-savanna' : SET === 'tundra' ? 't13-tundra' : SET === 'mire' ? 't14-mire' : SET === 'ash' ? 't15-ash' : 't16-ember'}-sheet.png`);
+if (SET === 'desert' || SET === 'jungle' || SET === 'savanna' || SET === 'tundra' || SET === 'mire' || SET === 'ash' || SET === 'ember' || SET === 'stone') {
+  await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/${SET === 'desert' ? 't10-desert' : SET === 'jungle' ? 't11-jungle' : SET === 'savanna' ? 't12-savanna' : SET === 'tundra' ? 't13-tundra' : SET === 'mire' ? 't14-mire' : SET === 'ash' ? 't15-ash' : SET === 'ember' ? 't16-ember' : 't17-stone'}-sheet.png`);
 } else if (SET === 'kit') {
   await writeSheet(sheetTiles, LIST.map((m) => m.name), `${SHEET}/textures-sheet.png`);
 } else if (SET === 'unit') {

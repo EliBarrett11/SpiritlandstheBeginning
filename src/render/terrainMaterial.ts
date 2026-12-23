@@ -69,6 +69,15 @@ const EMBER_NORMAL = [1.0, 1.0, 0.7, 0.9, 1.0];
 /** Step 94: Emberleaf water: amber shallows; its streams and pools stained like weak tea, but clear. */
 const EMBER_SHALLOW = vec3(0.1, 0.085, 0.045);
 const EMBER_TARN = vec3(0.95, 0.66, 0.32);
+/** Step 96: Stonecrown's layers (grey granite, scree, heather mat, mountain grass, gravel path), after Emberleaf's. */
+const C_GRANITE = 0;
+const C_SCREE = 1;
+const STONE_COUNT = 5;
+const STONE_ROTATION = [0, 1.3, 2.2, 0.55, 1.85];
+const STONE_NORMAL = [1.0, 1.0, 0.8, 0.7, 0.8];
+/** Step 96: Stonecrown water: cold steel-blue shallows; its lakes milky glacier blue (rock flour hanging in the water). */
+const STONE_SHALLOW = vec3(0.045, 0.085, 0.1);
+const STONE_TARN = vec3(0.13, 0.33, 0.38);
 /** Step 92: Ashlands water: dark slate sea shallows; the warm pools milky blue-green. */
 const ASH_SHALLOW = vec3(0.022, 0.03, 0.034);
 const ASH_POOL = vec3(0.16, 0.36, 0.34);
@@ -240,10 +249,13 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // Step 94: Emberleaf's after the Ashlands'.
   const eBase = ashOn ? aBase + ASH_COUNT : aBase;
   const emberOn = !!kinds?.hasEmber && mats.length >= eBase + EMBER_COUNT;
-  const ids = Array.from({ length: Math.min(emberOn ? eBase + EMBER_COUNT : ashOn ? aBase + ASH_COUNT : mireOn ? mBase + MIRE_COUNT : tundraOn ? tBase + TUNDRA_COUNT : savannaOn ? sBase + SAVANNA_COUNT : jungleOn ? jBase + JUNGLE_COUNT : desertOn ? DESERT_LAYERS : LAYERS, mats.length) }, (_, i) => i);
+  // Step 96: Stonecrown's after Emberleaf's.
+  const cBase = emberOn ? eBase + EMBER_COUNT : eBase;
+  const stoneOn = !!kinds?.hasStone && mats.length >= cBase + STONE_COUNT;
+  const ids = Array.from({ length: Math.min(stoneOn ? cBase + STONE_COUNT : emberOn ? eBase + EMBER_COUNT : ashOn ? aBase + ASH_COUNT : mireOn ? mBase + MIRE_COUNT : tundraOn ? tBase + TUNDRA_COUNT : savannaOn ? sBase + SAVANNA_COUNT : jungleOn ? jBase + JUNGLE_COUNT : desertOn ? DESERT_LAYERS : LAYERS, mats.length) }, (_, i) => i);
   // (Rotation and normal strength by layer; the jungle's and savanna's own after whatever comes before them.)
-  const rotOf = (i: number): number => (emberOn && i >= eBase ? EMBER_ROTATION[i - eBase] : ashOn && i >= aBase ? ASH_ROTATION[i - aBase] : mireOn && i >= mBase ? MIRE_ROTATION[i - mBase] : tundraOn && i >= tBase ? TUNDRA_ROTATION[i - tBase] : savannaOn && i >= sBase ? SAVANNA_ROTATION[i - sBase] : jungleOn && i >= jBase ? JUNGLE_ROTATION[i - jBase] : ROTATION[i]);
-  const nsOf = (i: number): number => (emberOn && i >= eBase ? EMBER_NORMAL[i - eBase] : ashOn && i >= aBase ? ASH_NORMAL[i - aBase] : mireOn && i >= mBase ? MIRE_NORMAL[i - mBase] : tundraOn && i >= tBase ? TUNDRA_NORMAL[i - tBase] : savannaOn && i >= sBase ? SAVANNA_NORMAL[i - sBase] : jungleOn && i >= jBase ? JUNGLE_NORMAL[i - jBase] : NORMAL_STRENGTH[i]);
+  const rotOf = (i: number): number => (stoneOn && i >= cBase ? STONE_ROTATION[i - cBase] : emberOn && i >= eBase ? EMBER_ROTATION[i - eBase] : ashOn && i >= aBase ? ASH_ROTATION[i - aBase] : mireOn && i >= mBase ? MIRE_ROTATION[i - mBase] : tundraOn && i >= tBase ? TUNDRA_ROTATION[i - tBase] : savannaOn && i >= sBase ? SAVANNA_ROTATION[i - sBase] : jungleOn && i >= jBase ? JUNGLE_ROTATION[i - jBase] : ROTATION[i]);
+  const nsOf = (i: number): number => (stoneOn && i >= cBase ? STONE_NORMAL[i - cBase] : emberOn && i >= eBase ? EMBER_NORMAL[i - eBase] : ashOn && i >= aBase ? ASH_NORMAL[i - aBase] : mireOn && i >= mBase ? MIRE_NORMAL[i - mBase] : tundraOn && i >= tBase ? TUNDRA_NORMAL[i - tBase] : savannaOn && i >= sBase ? SAVANNA_NORMAL[i - sBase] : jungleOn && i >= jBase ? JUNGLE_NORMAL[i - jBase] : NORMAL_STRENGTH[i]);
   const strata = (i: number): boolean => i === MAT.cliff || (desertOn && i === LAYER_SANDSTONE) || (jungleOn && i === jBase + J_ROCK);
   const tabA = table(ids.map((i) => [1 / mats[i].tileM, Math.cos(rotOf(i)), Math.sin(rotOf(i)), nsOf(i)]), 'matA');
   const tabB = table(ids.map((i) => [mats[i].tileM * 40, mats[i].tileM * 130, mats[i].avgRoughness, strata(i) ? 1 : 0]), 'matB');
@@ -348,6 +360,13 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
     const eRaw = kinds.sample(up).ember;
     const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(3.7, 8.2, 1.6).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(3.7, 8.2, 1.6))).sub(0.5)).add(noise3(p.mul(1 / 2.6).add(vec3(0.9, 6.3, 2.4))).sub(0.5).mul(0.4));
     emberW = smoothstep(0.3, 0.7, eRaw.add(wob.mul(eRaw.mul(float(1).sub(eRaw)).mul(3)))).toVar('emberW');
+  }
+  // Step 96: Stonecrown (the second cube's alpha channel), wobbled the same way.
+  let stoneW: N = float(0);
+  if (stoneOn && kinds) {
+    const cRaw = kinds.sample(up).stone;
+    const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(8.4, 1.9, 6.2).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(8.4, 1.9, 6.2))).sub(0.5)).add(noise3(p.mul(1 / 2.6).add(vec3(2.5, 7.1, 4.8))).sub(0.5).mul(0.4));
+    stoneW = smoothstep(0.3, 0.7, cRaw.add(wob.mul(cRaw.mul(float(1).sub(cRaw)).mul(3)))).toVar('stoneW');
   }
   const bedW = hasRiver ? inland.river.mul(inland.area).mul(float(1).sub(smoothstep(0.15, 0.45, h.add(shoreJitter.mul(0.4))))).toVar('riverBedW') : float(0);
   const bankW = hasRiver
@@ -558,6 +577,39 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
     );
   }
 
+  if (stoneOn) {
+    // Step 96: Stonecrown's ground in place of the green land's. The terraces' tops are pale wind-combed mountain grass
+    // with wide drifts of heather, and bald granite slabs breaking through; moderate slopes run with loose scree (the
+    // rules' slow ground), gathered under the walls; steep ground and cliffs bare grey granite; tracks and village floors
+    // trodden gravel; the shore shingle.
+    const cIn = stoneW.mul(float(1).sub(volcAll));
+    const cOut = float(1).sub(stoneW);
+    const flat = w[MAT.grass].add(w[MAT.forest]);
+    const earth = w[MAT.earth];
+    const shore = w[MAT.sand].add(w[MAT.wetsand]);
+    const wall = w[MAT.rock].add(w[MAT.cliff]);
+    const fine = noise3(p.mul(1 / 0.9).add(vec3(1.2, 6.4, 3.8))).sub(0.5).toVar('stoneFine');
+    const heathN = noise3(p.mul(1 / 24).add(vec3(5.8, 3.1, 0.4))).mul(0.65).add(noise3(p.mul(1 / 6).add(vec3(2.9, 8.8, 4.1))).mul(0.35)).toVar('stoneHeathN');
+    const heathM = smoothstep(0.42, 0.6, heathN.add(fine.mul(0.16)).add(w[MAT.forest].mul(0.1))).toVar('stoneHeathM');
+    const slabM = smoothstep(0.7, 0.86, noise3(p.mul(1 / 7).add(vec3(7.3, 0.9, 5.6))).mul(0.7).add(noise3(p.mul(1 / 2.1).add(vec3(0.6, 4.7, 9.9))).mul(0.3)).add(fine.mul(0.24))).toVar('stoneSlabM');
+    // Loose stone by slope (a ragged edge), thinning into the grass below it.
+    const slope = smoothstep(0.965, 0.925, c.add(fine.mul(0.03)).add(noise3(p.mul(1 / 5).add(vec3(3.4, 2.2, 7.7))).sub(0.5).mul(0.05))).toVar('stoneSlope');
+    const soft = flat.mul(float(1).sub(slope));
+    const green = soft.mul(float(1).sub(slabM));
+    for (const m of [MAT.grass, MAT.earth, MAT.rock, MAT.forest, MAT.cliff, MAT.scree]) w[m] = w[m].mul(cOut);
+    for (const m of [MAT.sand, MAT.wetsand]) w[m] = w[m].mul(float(1).sub(stoneW.mul(0.85)));
+    while (w.length < cBase) w.push(float(0));
+    // (Where the slope is steeper still the scree gives way to the wall: wBase's rock and cliff.)
+    const scree = wBase[MAT.scree].mul(keep).add(flat.mul(slope)).add(earth.mul(slope));
+    w.push(
+      wall.add(soft.mul(slabM)).mul(cIn),
+      scree.add(shore.mul(0.35)).mul(cIn),
+      green.mul(heathM).mul(cIn),
+      green.mul(float(1).sub(heathM)).mul(cIn),
+      earth.mul(float(1).sub(slope)).add(shore.mul(0.5)).mul(cIn),
+    );
+  }
+
   // Two strongest materials.
   let w1: N = w[0];
   let i1: N = int(0);
@@ -740,7 +792,7 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // Cliff walls (step 5b): height-based shading from t3_cliff's height map, so ledges catch the light and the
   // recesses under them go dark; and a few dark wet streaks running down the wall. Lighter grey-brown overall.
   const cliffShare = select(i1.equal(int(MAT.cliff)), float(1).sub(tb), float(0)).add(select(i2.equal(int(MAT.cliff)), tb, float(0)))
-    .add(desertOn ? shareOf(LAYER_SANDSTONE).mul(0.6) : float(0)).add(jungleOn ? shareOf(jBase + J_ROCK).mul(0.6) : float(0)).add(savannaOn ? shareOf(sBase + S_ROCK).mul(0.5) : float(0)).add(tundraOn ? shareOf(tBase + T_ROCK).mul(0.6) : float(0)).mul(uCliffs).toVar('cliffShare');
+    .add(desertOn ? shareOf(LAYER_SANDSTONE).mul(0.6) : float(0)).add(jungleOn ? shareOf(jBase + J_ROCK).mul(0.6) : float(0)).add(savannaOn ? shareOf(sBase + S_ROCK).mul(0.5) : float(0)).add(tundraOn ? shareOf(tBase + T_ROCK).mul(0.6) : float(0)).add(stoneOn ? shareOf(cBase + C_GRANITE).mul(0.5) : float(0)).mul(uCliffs).toVar('cliffShare');
   const hMix = mix(A.height, B.height, tb);
   col = col.mul(mix(float(1), hMix.mul(0.45).add(0.95), cliffShare));
   const side = normalize(cross(up, nGeom).add(vec3(1e-5, 0, 0)));
@@ -750,6 +802,17 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   const screeShare = select(i1.equal(int(MAT.scree)), float(1).sub(tb), float(0)).add(select(i2.equal(int(MAT.scree)), tb, float(0)));
   col = col.mul(mix(float(1), float(0.72), screeShare));
   rough = mix(rough, rough.mul(0.75), streak.mul(cliffShare));
+
+  // Step 96: the granite is weathered: darker grey in uneven blotches, nearly black where water runs down the walls, a
+  // faint rust and lichen tint. The loose stone is a tone darker too (pale stone reads as snow in full sun).
+  if (stoneOn) {
+    const gShare = shareOf(cBase + C_GRANITE).toVar('graniteShare');
+    const blot = noise3(p.mul(1 / 3.7).add(vec3(4.2, 1.9, 7.1))).mul(0.6).add(noise3(p.mul(1 / 1.1).add(vec3(8.8, 3.3, 0.7))).mul(0.4));
+    const tone = smoothstep(0.3, 0.7, blot).mul(0.34).add(0.42);
+    const tint = mix(vec3(0.96, 1.0, 0.9), vec3(1.06, 0.98, 0.9), smoothstep(0.4, 0.62, noise3(p.mul(1 / 5.3).add(vec3(1.1, 9.2, 3.6)))));
+    col = col.mul(mix(vec3(1), tint.mul(tone).mul(mix(float(1), float(0.6), streak)), gShare));
+    col = col.mul(mix(float(1), float(0.66), shareOf(cBase + C_SCREE)));
+  }
 
   // Step 12a: basalt reads near black; the crust darkens as it cools.
   col = col.mul(mix(float(1), float(0.55), shareOf(LAYER_BASALT))).mul(mix(float(1), float(0.6), crustShare.mul(float(1).sub(heat))));
@@ -830,7 +893,9 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // (Step 92: the Ashlands' sea dark slate.)
   const seaShallow5 = ashOn ? mix(seaShallow4, ASH_SHALLOW, ashW) : seaShallow4;
   // (Step 94: Emberleaf's shallows a little amber.)
-  const seaShallow = emberOn ? mix(seaShallow5, EMBER_SHALLOW, emberW.mul(0.6)) : seaShallow5;
+  const seaShallow6 = emberOn ? mix(seaShallow5, EMBER_SHALLOW, emberW.mul(0.6)) : seaShallow5;
+  // (Step 96: Stonecrown's cold steel blue.)
+  const seaShallow = stoneOn ? mix(seaShallow6, STONE_SHALLOW, stoneW.mul(0.8)) : seaShallow6;
   const tone0 = mix(mix(seaShallow, vec3(...WATER_DEEP), toneT), mix(vec3(...LAKE_SHALLOW), vec3(...LAKE_DEEP), toneT), lake);
   const tone = emberOn ? mix(tone0, mix(vec3(0.13, 0.066, 0.016), vec3(0.05, 0.022, 0.005), toneT), emberFresh) : tone0;
   col = col.mul(trans).add(tone.mul(vec3(1).sub(trans)));
@@ -849,6 +914,8 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   col = col.mul(mix(vec3(1), emberOn ? mix(tarnTint5, EMBER_TARN, emberW) : tarnTint5, tarn));
   // (Step 92: the Ashlands' warm pools are milky blue-green: the bed fades into a pale mineral cloud.)
   if (ashOn) col = mix(col, ASH_POOL, tarn.mul(ashW).mul(smoothstep(-0.05, -0.6, h).mul(0.75).add(0.15)));
+  // (Step 96: Stonecrown's lakes are milky glacier blue: the bed is lost within half a metre. Its streams stay clear.)
+  if (stoneOn) col = mix(col, STONE_TARN, tarn.mul(stoneW).mul(float(1).sub(inland.river.mul(0.75))).mul(smoothstep(-0.03, -0.5, h).mul(0.8).add(0.12)));
   // Wet ground under water has no shine of its own (the water surface does the reflecting).
   rough = mix(rough, float(1), float(1).sub(smoothstep(-0.15, 0.0, h)));
 

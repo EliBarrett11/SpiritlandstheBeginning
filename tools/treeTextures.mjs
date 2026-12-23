@@ -34,15 +34,23 @@ const ASH = process.argv[2] === 'ash';
 // `node tools/treeTextures.mjs ember` (step 94, Emberleaf): Emberwood, Goldenoak and Copperbeech barks and leaves from
 // art/raw/t16, as ember-bark-*/ember-foliage-* and trees-ember.json.
 const EMBER = process.argv[2] === 'ember';
-const SET = DESERT ? 'desert' : JUNGLE ? 'jungle' : SAVANNA ? 'savanna' : TUNDRA ? 'tundra' : MIRE ? 'mire' : ASH ? 'ash' : EMBER ? 'ember' : '';
-const RAW = DESERT ? 'art/raw/t10' : JUNGLE ? 'art/raw/t11' : SAVANNA ? 'art/raw/t12' : TUNDRA ? 'art/raw/t13' : MIRE ? 'art/raw/t14' : ASH ? 'art/raw/t15' : EMBER ? 'art/raw/t16' : 'art/raw/t2';
-const PFX = DESERT ? 't10' : JUNGLE ? 't11' : SAVANNA ? 't12' : TUNDRA ? 't13' : MIRE ? 't14' : ASH ? 't15' : EMBER ? 't16' : 't2';
+// `node tools/treeTextures.mjs stone` (step 96, Stonecrown): Windpine, Cragberry and Knotwood barks and foliage from
+// art/raw/t17, as stone-bark-*/stone-foliage-* and trees-stone.json.
+const STONE = process.argv[2] === 'stone';
+const SET = DESERT ? 'desert' : JUNGLE ? 'jungle' : SAVANNA ? 'savanna' : TUNDRA ? 'tundra' : MIRE ? 'mire' : ASH ? 'ash' : EMBER ? 'ember' : STONE ? 'stone' : '';
+const RAW = DESERT ? 'art/raw/t10' : JUNGLE ? 'art/raw/t11' : SAVANNA ? 'art/raw/t12' : TUNDRA ? 'art/raw/t13' : MIRE ? 'art/raw/t14' : ASH ? 'art/raw/t15' : EMBER ? 'art/raw/t16' : STONE ? 'art/raw/t17' : 'art/raw/t2';
+const PFX = DESERT ? 't10' : JUNGLE ? 't11' : SAVANNA ? 't12' : TUNDRA ? 't13' : MIRE ? 't14' : ASH ? 't15' : EMBER ? 't16' : STONE ? 't17' : 't2';
 const OUT = 'public/textures';
 const SHEET = SET ? 'docs/art' : process.env.SHEET_DIR || 'docs/shots/step-05a';
 const BARK = 1024;
 const CARD = 512;
 
-const BARKS = EMBER ? [
+const BARKS = STONE ? [
+  // The T17 barks have no height maps either (lumHeight).
+  { name: 'wind', tile: 0.9, relief: 0.04, rough: (h) => 0.8 + 0.15 * (1 - h), lumHeight: true },
+  { name: 'crag', tile: 0.8, relief: 0.012, rough: (h) => 0.62 + 0.22 * (1 - h), lumHeight: true },
+  { name: 'knot', tile: 0.9, relief: 0.035, rough: (h) => 0.78 + 0.16 * (1 - h), lumHeight: true },
+] : EMBER ? [
   // The T16 barks have no height maps either (lumHeight).
   { name: 'ember', tile: 0.9, relief: 0.035, rough: (h) => 0.8 + 0.15 * (1 - h), lumHeight: true },
   { name: 'oak', tile: 1.1, relief: 0.04, rough: (h) => 0.82 + 0.14 * (1 - h), lumHeight: true },
@@ -271,7 +279,13 @@ function keepLargest(img, r) {
     }
   return out;
 }
-const FOLIAGE = EMBER ? [['ember', 't16_emberleaves'], ['oak', 't16_oakleaves'], ['copper', 't16_copperleaves']] : ASH ? [['cinder', 't15_cinderneedles'], ['fig', 't15_figleaves']] : MIRE ? [['willow', 't14_willowleaves'], ['moss', 't14_hangmoss']] : TUNDRA ? [['fir', 't13_firneedles'], ['willow', 't13_willowleaves'], ['pale', 't13_paleneedles']] : SAVANNA ? [['parasol', 't12_parasolleaves'], ['bottle', 't12_bottleleaves'], ['yellow', 't12_yellowleaves']] : JUNGLE ? [['crown', 't11_crownleaves'], ['fern', 't11_fernfronds'], ['cane', 't11_caneleaves'], ['paddle', 't11_paddleleaves'], ['mangrove', 't11_mangroveleaves'], ['vine', 't11_vines']] : DESERT ? [['palm', 't10_palmfronds'], ['thorn', 't10_thornleaves']] : [['pine', 't2_pinefoliage'], ['birch', 't2_birchfoliage']];
+const FOLIAGE = STONE ? [['wind', 't17_windneedles'], ['crag', 't17_cragleaves'], ['knot', 't17_knotleaves']] : EMBER ? [['ember', 't16_emberleaves'], ['oak', 't16_oakleaves'], ['copper', 't16_copperleaves']] : ASH ? [['cinder', 't15_cinderneedles'], ['fig', 't15_figleaves']] : MIRE ? [['willow', 't14_willowleaves'], ['moss', 't14_hangmoss']] : TUNDRA ? [['fir', 't13_firneedles'], ['willow', 't13_willowleaves'], ['pale', 't13_paleneedles']] : SAVANNA ? [['parasol', 't12_parasolleaves'], ['bottle', 't12_bottleleaves'], ['yellow', 't12_yellowleaves']] : JUNGLE ? [['crown', 't11_crownleaves'], ['fern', 't11_fernfronds'], ['cane', 't11_caneleaves'], ['paddle', 't11_paddleleaves'], ['mangrove', 't11_mangroveleaves'], ['vine', 't11_vines']] : DESERT ? [['palm', 't10_palmfronds'], ['thorn', 't10_thornleaves']] : [['pine', 't2_pinefoliage'], ['birch', 't2_birchfoliage']];
+/** Step 96: where Stonecrown's twigs are cut (sheet pixels); the Cragberry's sprays hang on by their middle. */
+const STONE_STEMS = {
+  wind: [[104, 522], [828, 551], [186, 1146], [1184, 1112]],
+  crag: [[320, 270], [970, 290], [325, 840], [975, 830]],
+  knot: [[257, 545], [806, 543], [184, 1130], [877, 1128]],
+};
 const EMBER_STEMS = {
   ember: [[318, 370], [905, 280], [330, 900], [748, 1106]],
   oak: [[97, 548], [810, 390], [218, 1192], [743, 1181]],
@@ -344,6 +358,7 @@ for (const [si, [species, file]] of FOLIAGE.entries()) {
     }
     // Step 94: Emberleaf sprays: where each twig is cut (sheet pixels); the Emberwood's sprays hang on by their middle.
     if (EMBER) [ax, ay] = EMBER_STEMS[species][q];
+    if (STONE) [ax, ay] = STONE_STEMS[species][q];
     const card = resampleRect(src, r, CARD);
     const chain = cardMips(card);
     // Colour + alpha (BC3); the colour in the chain is sRGB.
@@ -439,5 +454,5 @@ const H = top0 + Math.ceil(cardSheet.length / 4) * (cw + 8);
 await sharp({ create: { width: Math.max(W, 8 + 4 * (cw + 8)), height: H, channels: 3, background: '#1d1611' } })
   .composite(composites)
   .png()
-  .toFile(`${SHEET}/${DESERT ? 't10-trees-sheet' : JUNGLE ? 't11-trees-sheet' : SAVANNA ? 't12-trees-sheet' : TUNDRA ? 't13-trees-sheet' : MIRE ? 't14-trees-sheet' : ASH ? 't15-trees-sheet' : EMBER ? 't16-trees-sheet' : 'textures-sheet'}.png`);
-console.log(`Saved ${SHEET}/${DESERT ? "t10-trees-sheet" : JUNGLE ? "t11-trees-sheet" : SAVANNA ? "t12-trees-sheet" : TUNDRA ? "t13-trees-sheet" : MIRE ? "t14-trees-sheet" : ASH ? "t15-trees-sheet" : EMBER ? "t16-trees-sheet" : "textures-sheet"}.png (bark rows: colour 2x2, height, normal; cards with twig base in red and a 32 px mip)`);
+  .toFile(`${SHEET}/${DESERT ? 't10-trees-sheet' : JUNGLE ? 't11-trees-sheet' : SAVANNA ? 't12-trees-sheet' : TUNDRA ? 't13-trees-sheet' : MIRE ? 't14-trees-sheet' : ASH ? 't15-trees-sheet' : EMBER ? 't16-trees-sheet' : STONE ? 't17-trees-sheet' : 'textures-sheet'}.png`);
+console.log(`Saved ${SHEET}/${DESERT ? "t10-trees-sheet" : JUNGLE ? "t11-trees-sheet" : SAVANNA ? "t12-trees-sheet" : TUNDRA ? "t13-trees-sheet" : MIRE ? "t14-trees-sheet" : ASH ? "t15-trees-sheet" : EMBER ? "t16-trees-sheet" : STONE ? "t17-trees-sheet" : "textures-sheet"}.png (bark rows: colour 2x2, height, normal; cards with twig base in red and a 32 px mip)`);

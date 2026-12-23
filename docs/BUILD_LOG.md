@@ -4,6 +4,44 @@ Newest entry at the top.
 
 ---
 
+## Step 96: Stonecrown land and life (terrain types P18, 2026-12-23)
+
+Elliott: "Let's prepare the next terrain as the one in progress is almost done." The T17 prompts went out and he sent all 18 images the same evening. This step is the rocky highlands' ground, water, trees, plants and animals; their landmarks are next (P19). With it all nine terrains of the approved design are built.
+
+**Built.**
+- **The land** (rules, `src/sim/highlands.ts`): broad shoulders lifted 3.5-16 m, stepped into terraces 5-8 m high with granite walls nobody can climb. Winding gullies run through them as natural ways up, and a ramp is opened wherever a terrace would be cut off. Up to five deep little tarns per planet. Village sites stay low and level. The most inland patches of the planet are dealt to Stonecrown.
+- **Twists:** loose stone on slopes slows walkers to 85%; people on open ground above 13 m see 30% farther; about half the Greenwood's wood. The rival's route finding counts loose stone as slow ground.
+- **Ground and water:** grey granite walls and slabs, scree on the slopes, heather and mountain grass on the terraces, gravel paths and village floors. Milky glacier-blue tarns and lakes, a cold steel-blue sea.
+- **Trees:** the Windpine (every one swept the way the wind blows), the Cragberry (slender, hung with red berries) and the Knotwood (low, twisted, half bleached).
+- **Plants:** three heathers in wide drifts, wind-combed grass, white cushions, gold flowers, bilberry, and ferns at the foot of the walls.
+- **Animals** (look only): shaggy white mountain goats with kids, golden eagles circling, marmots that sit up to look round and bolt. Goats and marmots wear real locks of fur (`furLocks` in `src/render/wildlife.ts`).
+- Preset "Stone Heights" (`?land=2220-00000000a`). Tools: `__game.stoneInfo()`.
+- A Stonecrown planet loads all nine tree sets, so its far-tree atlas drops to 96 px a cell (108 on Emberleaf's).
+
+
+**Tests.** New `test/stone96.test.ts` (11): Classic has none of it; same seed, same planet; terraces, tarns and trees are there; more than 85% of the land can be walked to; loose stone slows and high ground sees farther; the trees, plants and animals exist and behave. `test/planetSettingsP1.test.ts` now flips a terrain to "not built" itself, as all nine are built. Full suite: 735 of 739 passed. The 4 failures only measure speed on this machine (tick10a, tick10b, tick12a, and the sight pass of vision14c). The sight pass passes when run alone; the other three fail the same way on the live version here (tick10a: 3.6 ms average on both). After the last look changes (granite tone, fur on the goats and marmots) stone96, vision14c and the wildlife tests were run again: all passed.
+
+**Perf.** Not measured (no GPU here). No new budget line: the ground, water, trees, plants and animals draw through the existing passes and their lines ("Trees", ground cover, "Wildlife"). A Stonecrown planet loads five more ground layers, three bark and twelve leaf layers; other planets load none of them. Please check F3 on "Stone Heights".
+
+**Shots** (cloud software renderer, 1280 x 720, Medium graphics): `/mnt/project-files/shots/stonecrown-p18/`.
+
+**Notes for Elliott.** To try it: match setup, Planet, preset "Stone Heights". Numbers easy to change: loose stone 85% walking speed, 30% farther sight above 13 m, wood about half the Greenwood's. Landmarks (stacks, carved boulders, Eagle's Perch, the Riven Gorge) are the next step.
+
+**Time** (rough, over two sittings):
+
+| Phase | Minutes |
+|---|---|
+| Reading and planning | 10 |
+| Coding | 45 |
+| Tests (in the background) | 15 |
+| Shots | 75 |
+| Fixing | 25 |
+| Total (overlapping) | about 140 |
+
+Wasted time: shots take 2-5 minutes each on the software renderer; two browsers at once ran out of memory. A small offline drawing of an animal's mesh (seconds instead of minutes) found the goat's and marmot's problems much faster.
+
+---
+
 ## Step 95: Emberleaf landmarks (terrain types P17, 2026-12-23)
 
 Elliott (16:38): "Fantastic! Push to live and proceed please!" Step 94 went live (d539bee, v94). This is Emberleaf's landmarks, built with the T16 art already in (no new art asked).

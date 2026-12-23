@@ -1176,6 +1176,174 @@
     0.1174,
     0.0782
    ]
+  },
+  {
+   "name": "purple-heather",
+   "layer": 56,
+   "aspect": 1.8118,
+   "base": [
+    0.4788,
+    0
+   ],
+   "sourcePx": [
+    29,
+    47,
+    799,
+    441
+   ],
+   "coverage": 0.5646,
+   "avgLinear": [
+    0.14444,
+    0.07052,
+    0.09628
+   ]
+  },
+  {
+   "name": "mauve-heather",
+   "layer": 57,
+   "aspect": 0.9296,
+   "base": [
+    0.451,
+    0
+   ],
+   "sourcePx": [
+    927,
+    9,
+    449,
+    483
+   ],
+   "coverage": 0.4913,
+   "avgLinear": [
+    0.14245,
+    0.12742,
+    0.10816
+   ]
+  },
+  {
+   "name": "old-heather",
+   "layer": 58,
+   "aspect": 1.3085,
+   "base": [
+    0.4481,
+    0
+   ],
+   "sourcePx": [
+    91,
+    532,
+    632,
+    483
+   ],
+   "coverage": 0.521,
+   "avgLinear": [
+    0.13561,
+    0.10118,
+    0.06589
+   ]
+  },
+  {
+   "name": "wind-grass",
+   "layer": 59,
+   "aspect": 1.2915,
+   "base": [
+    0.2741,
+    0
+   ],
+   "sourcePx": [
+    807,
+    500,
+    669,
+    518
+   ],
+   "coverage": 0.2803,
+   "avgLinear": [
+    0.28449,
+    0.23032,
+    0.10749
+   ]
+  },
+  {
+   "name": "white-cushion",
+   "layer": 60,
+   "aspect": 1.7562,
+   "base": [
+    0.4792,
+    0
+   ],
+   "sourcePx": [
+    68,
+    133,
+    634,
+    361
+   ],
+   "coverage": 0.6078,
+   "avgLinear": [
+    0.14847,
+    0.15053,
+    0.07534
+   ]
+  },
+  {
+   "name": "gold-flowers",
+   "layer": 61,
+   "aspect": 1.1355,
+   "base": [
+    0.4567,
+    0
+   ],
+   "sourcePx": [
+    884,
+    30,
+    528,
+    465
+   ],
+   "coverage": 0.3607,
+   "avgLinear": [
+    0.20105,
+    0.17096,
+    0.03601
+   ]
+  },
+  {
+   "name": "bilberry",
+   "layer": 62,
+   "aspect": 1.6009,
+   "base": [
+    0.4759,
+    0
+   ],
+   "sourcePx": [
+    40,
+    554,
+    714,
+    446
+   ],
+   "coverage": 0.5356,
+   "avgLinear": [
+    0.13456,
+    0.11133,
+    0.04332
+   ]
+  },
+  {
+   "name": "rock-fern",
+   "layer": 63,
+   "aspect": 1.4017,
+   "base": [
+    0.5309,
+    0
+   ],
+   "sourcePx": [
+    818,
+    532,
+    656,
+    468
+   ],
+   "coverage": 0.3598,
+   "avgLinear": [
+    0.14768,
+    0.14085,
+    0.03989
+   ]
   }
  ],
  "files": {
@@ -1183,8 +1351,8 @@
    "file": "plants-colour.bc3",
    "format": "bc3",
    "size": 512,
-   "layers": 56,
-   "bytes": 19574912,
+   "layers": 64,
+   "bytes": 22371328,
    "levels": [
     {
      "size": 512,
@@ -1193,47 +1361,47 @@
     },
     {
      "size": 256,
-     "offset": 14680064,
+     "offset": 16777216,
      "bytesPerLayer": 65536
     },
     {
      "size": 128,
-     "offset": 18350080,
+     "offset": 20971520,
      "bytesPerLayer": 16384
     },
     {
      "size": 64,
-     "offset": 19267584,
+     "offset": 22020096,
      "bytesPerLayer": 4096
     },
     {
      "size": 32,
-     "offset": 19496960,
+     "offset": 22282240,
      "bytesPerLayer": 1024
     },
     {
      "size": 16,
-     "offset": 19554304,
+     "offset": 22347776,
      "bytesPerLayer": 256
     },
     {
      "size": 8,
-     "offset": 19568640,
+     "offset": 22364160,
      "bytesPerLayer": 64
     },
     {
      "size": 4,
-     "offset": 19572224,
+     "offset": 22368256,
      "bytesPerLayer": 16
     },
     {
      "size": 2,
-     "offset": 19573120,
+     "offset": 22369280,
      "bytesPerLayer": 16
     },
     {
      "size": 1,
-     "offset": 19574016,
+     "offset": 22370304,
      "bytesPerLayer": 16
     }
    ]
@@ -1242,8 +1410,8 @@
    "file": "plants-normal.bc5",
    "format": "bc5",
    "size": 512,
-   "layers": 56,
-   "bytes": 19574912,
+   "layers": 64,
+   "bytes": 22371328,
    "levels": [
     {
      "size": 512,
@@ -1252,47 +1420,47 @@
     },
     {
      "size": 256,
-     "offset": 14680064,
+     "offset": 16777216,
      "bytesPerLayer": 65536
     },
     {
      "size": 128,
-     "offset": 18350080,
+     "offset": 20971520,
      "bytesPerLayer": 16384
     },
     {
      "size": 64,
-     "offset": 19267584,
+     "offset": 22020096,
      "bytesPerLayer": 4096
     },
     {
      "size": 32,
-     "offset": 19496960,
+     "offset": 22282240,
      "bytesPerLayer": 1024
     },
     {
      "size": 16,
-     "offset": 19554304,
+     "offset": 22347776,
      "bytesPerLayer": 256
     },
     {
      "size": 8,
-     "offset": 19568640,
+     "offset": 22364160,
      "bytesPerLayer": 64
     },
     {
      "size": 4,
-     "offset": 19572224,
+     "offset": 22368256,
      "bytesPerLayer": 16
     },
     {
      "size": 2,
-     "offset": 19573120,
+     "offset": 22369280,
      "bytesPerLayer": 16
     },
     {
      "size": 1,
-     "offset": 19574016,
+     "offset": 22370304,
      "bytesPerLayer": 16
     }
    ]
