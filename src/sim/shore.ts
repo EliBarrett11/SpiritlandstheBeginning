@@ -407,6 +407,8 @@ export function shapeShore(heights: Int32Array[], seed: number, shapes: ShoreSha
         h = mixI(h, Math.min(h, nat), smoothI(1800, 2800, q.t));
       }
       hs[k] = mixI(nat, h, q.w);
+      // (The coast runs along the new water's edge now.)
+      coastCm[q.g] = mixI(Math.max(-6000, Math.min(6000, coastCm[q.g])), -q.t, q.w);
     }
   }
 }

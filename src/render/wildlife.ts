@@ -6,7 +6,8 @@ import { villageCount, villageDir } from './villages';
 import { cubePos, spherifyInt } from '../sim/cube';
 import { GRID_N } from '../sim/planetConstants';
 import type { Terrain, TreeList } from '../sim';
-import { FLEE, FLY, GRAZE, LAND, ALERT, PASS, WILDLIFE_RULES, WildlifeBrain, isBird, isDeerLike, isSoarer, type Animal, type WildEnv } from './wildlifeBrain';
+import { SALTSHORE } from '../sim/planetSettings';
+import { FLEE, FLY, GRAZE, LAND, ALERT, PASS, HIDE, LEAP_M, WILDLIFE_RULES, WildlifeBrain, isBird, isDeerLike, isSoarer, type Animal, type WildEnv } from './wildlifeBrain';
 
 /**
  * Terrain types update, step P2 (game step 78): the wildlife, drawn. Look only (see wildlifeBrain.ts for what they do).
@@ -32,7 +33,7 @@ interface SkinnedBody {
   look: Skinned;
 }
 /** Animals that walk on the ground (they pitch with the slope). */
-const WALKERS = new Set(['deer', 'rabbit', 'antelope', 'hare', 'lizard', 'monkey', 'frog', 'zebra', 'ostrich', 'caribou', 'snowhare', 'marshfrog', 'blacklizard', 'squirrel', 'goat', 'marmot']);
+const WALKERS = new Set(['deer', 'rabbit', 'antelope', 'hare', 'lizard', 'monkey', 'frog', 'zebra', 'ostrich', 'caribou', 'snowhare', 'marshfrog', 'blacklizard', 'squirrel', 'goat', 'marmot', 'crab', 'turtle']);
 
 interface Part {
   readonly mesh: THREE.InstancedMesh;
@@ -1592,6 +1593,312 @@ const poseMarmot: Pose = (a, frame, out, time) => {
   joint(out[1], out[0], 0, 0.155, 0.155, sit * 0.95 + nibble, 0, sit ? 0.5 * Math.sin(time * 0.7 + a.id) : 0);
 };
 
+// ---------------------------------------------------------------------------------------------- step 98: Saltshore
+
+/**
+ * The shore crab, facing +z (it runs sideways, along its x): a broad coral-red shell with a paler rim, eyes on stalks,
+ * a big claw and a small one held up in front, and eight arched legs in two sets that step in turn.
+ */
+export function crabGeometry(): Record<string, THREE.BufferGeometry> {
+  const shell = lin(0xb5431f), rim = lin(0xd98a52), under = lin(0xe3bd90), claw = lin(0xcf5a2a), tip = lin(0xf0d9b8), eye = lin(0x0c0a09), leg = lin(0xc06a3c);
+  const arm = (s: 1 | -1, big: number): Prim[] => [
+    { kind: 'cone', bone: 1, a: [0.055 * s, 0.045, 0.035], b: [0.092 * s, 0.05, 0.075], ra: 0.011, rb: 0.012, k: 0.008 },
+    { kind: 'ell', bone: 1, c: [0.082 * s, 0.056, 0.104], r: [0.018 * big, 0.016 * big, 0.027 * big], rot: [0, -0.5 * s, 0], k: 0.008 },
+    { kind: 'cone', bone: 1, a: [(0.082 - 0.008 * big) * s, 0.062, 0.12], b: [0.056 * s, 0.066, 0.12 + 0.03 * big], ra: 0.0085 * big, rb: 0.0025, k: 0.004 },
+    { kind: 'cone', bone: 1, a: [(0.08 - 0.014 * big) * s, 0.048, 0.116], b: [0.052 * s, 0.05, 0.115 + 0.024 * big], ra: 0.006 * big, rb: 0.0022, k: 0.003 },
+  ];
+  const body = sdfGeometry(
+    [
+      { kind: 'ell', bone: 0, c: [0, 0.052, 0], r: [0.075, 0.027, 0.05] },
+      { kind: 'ell', bone: 0, c: [0, 0.045, 0.02], r: [0.07, 0.02, 0.04] },
+      ...arm(1, 1.35), ...arm(-1, 0.95),
+      { kind: 'cone', bone: 2, a: [0.02, 0.062, 0.045], b: [0.023, 0.088, 0.052], ra: 0.0042, rb: 0.0036, k: 0.004 },
+      { kind: 'cone', bone: 2, a: [-0.02, 0.062, 0.045], b: [-0.023, 0.088, 0.052], ra: 0.0042, rb: 0.0036, k: 0.004 },
+      { kind: 'ell', bone: 3, c: [0.0235, 0.093, 0.053], r: [0.0065, 0.0085, 0.0065], k: 0.002 },
+      { kind: 'ell', bone: 3, c: [-0.0235, 0.093, 0.053], r: [0.0065, 0.0085, 0.0065], k: 0.002 },
+    ],
+    {
+      cell: 0.0038,
+      k: 0.012,
+      bones: 0,
+      paint: (x, y, z, bone) => {
+        if (bone === 3) return eye;
+        if (bone === 2) return rim;
+        if (bone === 1) return z > 0.128 ? tip : y < 0.045 ? under : furR(x * 6, y * 6, z * 6, claw);
+        if (y < 0.042) return under;
+        const e = Math.hypot(x / 0.078, z / 0.056);
+        // Pale freckles and two dimples over the back.
+        const fleck = Math.sin(x * 260 + z * 90) * Math.sin(z * 310 - x * 70) > 0.62;
+        const dimple = Math.hypot(Math.abs(x) - 0.018, z + 0.004) < 0.007;
+        return furR(x * 6, y * 6, z * 6, dimple ? shell.clone().multiplyScalar(0.5) : fleck ? rim : shell.clone().lerp(rim, Math.max(0, (e - 0.78) * 4)));
+      },
+    },
+  );
+  const legs = (odd: number): THREE.BufferGeometry => {
+    const g: THREE.BufferGeometry[] = [];
+    for (const s of [1, -1])
+      for (let k = 0; k < 4; k++) {
+        if ((k + (s > 0 ? 0 : 1)) % 2 !== odd) continue;
+        const z = 0.024 - k * 0.019, sp = 0.03 - k * 0.028;
+        const a = [0.058 * s, 0.044, z], b = [0.112 * s, 0.083, z + sp * 0.8], c = [0.15 * s, 0.04, z + sp * 1.4], d = [0.168 * s, 0.0, z + sp * 1.7];
+        g.push(limb(a, b, 0.0085, 0.0068, 6), limb(b, c, 0.0068, 0.0048, 6), limb(c, d, 0.0048, 0.0012, 5));
+      }
+    return paint(merge(g), (x) => (Math.abs(x) > 0.152 ? tip : Math.abs(x) > 0.105 && Math.abs(x) < 0.118 ? rim : leg));
+  };
+  return { body, legsA: legs(0), legsB: legs(1) };
+}
+/** Drawn about half as large again as life, so crabs read on the sand. */
+const CRAB_SCALE = 1.6;
+
+/** A crab's hole in the sand: a dark mouth with a ring of rolled sand pellets on one side. */
+export function crabHoleGeometry(): THREE.BufferGeometry {
+  const dark = lin(0x120d08), sand = lin(0xb89f74), wet = lin(0x8f7650);
+  const mouth = paint(blob(0.062, 0.008, 0.05, [0, 0.002, 0], 14), () => dark);
+  const parts = [mouth];
+  for (let i = 0; i < 26; i++) {
+    const h = (k: number): number => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+    const a = h(1) * 4.2 - 0.6, d = 0.066 + 0.09 * h(2) ** 1.5, r = 0.009 + 0.009 * h(3);
+    parts.push(paint(blob(r * 1.1, r * 0.8, r, [Math.cos(a) * d, r * 0.4, Math.sin(a) * d], 6), () => (h(4) > 0.6 ? wet : sand)));
+  }
+  return merge(parts);
+}
+
+/** Crabs: a quick low scuttle with the leg sets stepping in turn; still, the claws lift and dip as they pick at the sand. */
+const poseCrab: Pose = (a, frame, out, time) => {
+  const moving = Math.min(1, a.speed / 0.4);
+  const ph = a.gait * Math.PI * 2;
+  // (It runs along its own x: the body is turned side on to the way it goes. Hiding, it sinks into its hole.)
+  const gone = a.state === HIDE ? a.head : 0;
+  out[0].copy(frame).multiply(Rm.makeRotationAxis(Yv, a.id % 2 ? Math.PI / 2 : -Math.PI / 2)).multiply(T.makeTranslation(0, moving * 0.006 * Math.abs(Math.sin(ph)) - 0.13 * gone, 0)).multiply(Rm.makeRotationAxis(X, a.state === ALERT ? -0.22 : 0.05 * Math.sin(time * 3.1 + a.id)));
+  if (gone > 0) out[0].multiply(Rm.makeScale(1 - 0.55 * gone, 1, 1 - 0.55 * gone));
+  joint(out[1], out[0], 0, 0.004 * moving * Math.max(0, Math.sin(ph)), 0, 0, moving * 0.09 * Math.sin(ph), moving * 0.2 * Math.cos(ph));
+  joint(out[2], out[0], 0, 0.004 * moving * Math.max(0, -Math.sin(ph)), 0, 0, -moving * 0.09 * Math.sin(ph), -moving * 0.2 * Math.cos(ph));
+};
+
+/**
+ * The gull, facing +z, feet at y = 0: white, with a pearl-grey back and wings, black wing tips with white spots, a
+ * yellow bill with a red mark, and pink legs.
+ */
+export function gullGeometry(): Record<string, THREE.BufferGeometry> {
+  const white = lin(0xeeece6), grey = lin(0x9aa3aa), black = lin(0x17181a), bill = lin(0xe0a326), red = lin(0xb5301c), eye = lin(0x0d0c0b), leg = lin(0xc98b7d);
+  const body = sdfGeometry(
+    [
+      { kind: 'ell', bone: 0, c: [0, 0.2, 0], r: [0.068, 0.07, 0.15] },
+      { kind: 'ell', bone: 0, c: [0, 0.215, 0.09], r: [0.055, 0.062, 0.075] },
+      { kind: 'cone', bone: 0, a: [0, 0.235, 0.11], b: [0, 0.3, 0.145], ra: 0.043, rb: 0.034 },
+      { kind: 'ell', bone: 0, c: [0, 0.315, 0.155], r: [0.036, 0.036, 0.045] },
+      { kind: 'cone', bone: 0, a: [0, 0.31, 0.19], b: [0, 0.306, 0.238], ra: 0.012, rb: 0.009, k: 0.006 },
+      { kind: 'cone', bone: 0, a: [0, 0.306, 0.238], b: [0, 0.294, 0.248], ra: 0.009, rb: 0.004, k: 0.004 },
+      // Folded wings, the dark tips crossing over the tail.
+      { kind: 'ell', bone: 1, c: [0.052, 0.22, -0.03], r: [0.024, 0.052, 0.145], rot: [0.12, 0, 0], k: 0.02 },
+      { kind: 'ell', bone: 1, c: [-0.052, 0.22, -0.03], r: [0.024, 0.052, 0.145], rot: [0.12, 0, 0], k: 0.02 },
+      { kind: 'cone', bone: 1, a: [0.045, 0.232, -0.13], b: [0.012, 0.232, -0.265], ra: 0.02, rb: 0.007, k: 0.015 },
+      { kind: 'cone', bone: 1, a: [-0.045, 0.232, -0.13], b: [-0.012, 0.236, -0.265], ra: 0.02, rb: 0.007, k: 0.015 },
+      { kind: 'ell', bone: 0, c: [0, 0.205, -0.17], r: [0.045, 0.012, 0.07], k: 0.02 },
+    ],
+    {
+      cell: 0.0072,
+      k: 0.03,
+      bones: 0,
+      paint: (x, y, z, bone) => {
+        if (z > 0.194) return z > 0.222 && z < 0.24 && y < 0.303 ? red : bill;
+        if (Math.hypot(Math.abs(x) - 0.031, y - 0.325, z - 0.168) < 0.0085) return eye;
+        if (bone === 1) return z < -0.17 ? (Math.sin(z * 150) > 0.75 ? white : black) : furR(x * 2, y * 2, z * 2, grey);
+        if (y > 0.245 && z < 0.055 && z > -0.14) return furR(x * 2, y * 2, z * 2, grey);
+        return furR(x * 2, y * 2, z * 2, white);
+      },
+    },
+  );
+  const legs = paint(merge([
+    limb([0.026, 0.15, 0.0], [0.03, 0.008, 0.008], 0.0065, 0.005, 6), limb([-0.026, 0.15, 0.0], [-0.03, 0.008, 0.008], 0.0065, 0.005, 6),
+    blob(0.018, 0.004, 0.028, [0.03, 0.005, 0.026], 7), blob(0.018, 0.004, 0.028, [-0.03, 0.005, 0.026], 7),
+  ]), () => leg);
+  // Long narrow wings, bent at the wrist and drawn out to a point.
+  const out: [number, number][] = [[0, 0.065], [0.12, 0.085], [0.26, 0.105], [0.4, 0.075], [0.55, 0.01], [0.7, -0.075], [0.66, -0.085], [0.54, -0.075], [0.42, -0.06], [0.28, -0.075], [0.14, -0.09], [0, -0.08]];
+  const col = (x: number, z: number): THREE.Color => (x > 0.68 ? white : x > 0.5 ? black : z < -0.055 && x < 0.4 ? white : grey);
+  return { body, legs, wingL: wingShape(out, -1, col), wingR: wingShape(out, 1, col) };
+}
+const GULL_SCALE = 1.35;
+
+/** Gulls ride the wind on stiff bent wings with a few easy beats between, legs tucked; on the sand they walk and peck. */
+const poseGull: Pose = (a, frame, out, time) => {
+  const flying = a.alt > 0.15 || a.state === FLY || a.state === PASS || (a.state === LAND && a.alt > 0.05);
+  const beat = Math.max(0, Math.min(1, 0.5 + 1.4 * Math.sin(time * 0.55 + a.id * 1.9)));
+  const flap = flying ? 0.14 + (a.state === LAND ? 0.4 : 0.4 * beat) * Math.sin(time * 8.5 + a.id * 1.3) : 0;
+  const peck = !flying && a.state === GRAZE ? Math.max(0, a.head - 0.55) * 1.6 : 0;
+  out[0].copy(frame).multiply(T.makeTranslation(0, flying ? -0.2 : 0.15, 0)).multiply(Rm.makeRotationAxis(X, peck)).multiply(T.makeTranslation(0, flying ? 0 : -0.15, 0));
+  joint(out[1], out[0], -0.045, 0.235, 0.035, 0, -flap);
+  joint(out[2], out[0], 0.045, 0.235, 0.035, 0, flap);
+  out[3].copy(flying ? out[0] : frame);
+  if (flying) out[3].multiply(Rm.makeScale(0, 0, 0));
+  else {
+    out[1].multiply(Rm.makeScale(0, 0, 0));
+    out[2].multiply(Rm.makeScale(0, 0, 0));
+  }
+};
+
+/**
+ * The sea turtle, facing +z, belly at y = 0 (about 1.1 m): a low heart-shaped shell of amber and brown plates with
+ * pale seams, a blunt beaked head and scaled skin; the long front flippers are their own parts.
+ */
+export function turtleGeometry(): Record<string, THREE.BufferGeometry> {
+  const plate = lin(0x5b3f22), amber = lin(0xa9793a), seam = lin(0xcbb27a), skin = lin(0x3d4636), scale = lin(0x9c9668), belly = lin(0xd9c890), eye = lin(0x0b0a09);
+  // The shell's plates: a row down the middle and one each side, small ones round the rim.
+  const plates: [number, number][] = [[0, 0.33], [0, 0.17], [0, -0.01], [0, -0.19], [0, -0.35]];
+  for (const s of [1, -1]) plates.push([0.2 * s, 0.24], [0.225 * s, 0.07], [0.21 * s, -0.11], [0.15 * s, -0.28]);
+  const seamOf = (x: number, z: number): { edge: number; r: number; a: number } => {
+    let d1 = 9, d2 = 9, c = plates[0];
+    for (const p of plates) {
+      const d = Math.hypot((x - p[0]) * 0.95, z - p[1]);
+      if (d < d1) { d2 = d1; d1 = d; c = p; } else if (d < d2) d2 = d;
+    }
+    return { edge: d2 - d1, r: d1, a: Math.atan2(x - c[0], z - c[1]) };
+  };
+  const skinPaint = (x: number, y: number, z: number): THREE.Color => {
+    // Scales: dark cells with pale joins.
+    const u = Math.sin(x * 105 + Math.sin(z * 40)) * Math.sin(z * 95 + Math.sin(x * 50) * 1.2);
+    return furR(x, y, z, Math.abs(u) < 0.16 ? scale : skin);
+  };
+  const body = sdfGeometry(
+    [
+      { kind: 'ell', bone: 0, c: [0, 0.12, 0.05], r: [0.36, 0.17, 0.43], k: 0.02 },
+      { kind: 'ell', bone: 0, c: [0, 0.11, -0.24], r: [0.23, 0.125, 0.3], k: 0.1 },
+      { kind: 'ell', bone: 0, c: [0, 0.09, 0.02], r: [0.385, 0.045, 0.46], k: 0.03 },
+      // Neck, head, beak.
+      { kind: 'cone', bone: 1, a: [0, 0.1, 0.4], b: [0, 0.135, 0.56], ra: 0.085, rb: 0.07, k: 0.03 },
+      { kind: 'ell', bone: 1, c: [0, 0.15, 0.62], r: [0.076, 0.07, 0.095], k: 0.03 },
+      { kind: 'cone', bone: 1, a: [0, 0.142, 0.68], b: [0, 0.125, 0.725], ra: 0.042, rb: 0.016, k: 0.02 },
+      // Hind flippers and a stub of a tail.
+      { kind: 'ell', bone: 1, c: [0.22, 0.045, -0.44], r: [0.07, 0.022, 0.15], rot: [0, -0.55, 0], k: 0.03 },
+      { kind: 'ell', bone: 1, c: [-0.22, 0.045, -0.44], r: [0.07, 0.022, 0.15], rot: [0, 0.55, 0], k: 0.03 },
+      { kind: 'cone', bone: 1, a: [0, 0.07, -0.5], b: [0, 0.03, -0.6], ra: 0.03, rb: 0.01, k: 0.02 },
+      { kind: 'ell', bone: 2, c: [0, 0.055, 0.0], r: [0.31, 0.055, 0.42], k: 0.03 },
+    ],
+    {
+      cell: 0.0155,
+      k: 0.03,
+      bones: 0,
+      paint: (x, y, z, bone) => {
+        if (bone === 1) {
+          if (Math.hypot(Math.abs(x) - 0.068, y - 0.168, z - 0.648) < 0.0185) return eye;
+          if (z > 0.7) return scale;
+          return y < 0.08 && z > 0.3 ? belly : skinPaint(x, y, z);
+        }
+        if (bone === 2 || y < 0.055) return belly;
+        const rim = Math.hypot(x / 0.385, (z - 0.0) / 0.5);
+        if (y < 0.125 && rim > 0.86) return Math.abs(Math.sin(Math.atan2(x, z) * 11)) < 0.16 ? seam : furR(x, y, z, plate.clone().lerp(amber, 0.35));
+        const s = seamOf(x, z);
+        if (s.edge < 0.017) return seam;
+        // Streaks fanning out from the back of each plate.
+        const fan = 0.5 + 0.5 * Math.sin(s.a * 9 + Math.sin(s.r * 60));
+        return furR(x, y, z, plate.clone().lerp(amber, 0.15 + 0.75 * fan * Math.min(1, s.r * 9)));
+      },
+    },
+  );
+  const flipper = (s: 1 | -1): THREE.BufferGeometry =>
+    sdfGeometry(
+      [
+        { kind: 'cone', bone: 0, a: [0, 0, 0], b: [0.17 * s, -0.01, 0.045], ra: 0.052, rb: 0.045, k: 0.04 },
+        { kind: 'ell', bone: 0, c: [0.27 * s, -0.018, 0.0], r: [0.19, 0.02, 0.075], rot: [0, 0.42 * s, 0], k: 0.04 },
+        { kind: 'ell', bone: 0, c: [0.4 * s, -0.022, -0.085], r: [0.13, 0.013, 0.045], rot: [0, 0.75 * s, 0], k: 0.04 },
+      ],
+      { cell: 0.0115, k: 0.04, bones: 0, paint: (x, y, z) => (y < -0.028 ? belly : skinPaint(x, y, z)) },
+    );
+  return { body, flipL: flipper(-1), flipR: flipper(1) };
+}
+const TURTLE_SCALE = 1.2;
+
+/** Turtles heave: both front flippers reach forward together, dig in and drag the body on; the shell rocks with it. */
+const poseTurtle: Pose = (a, frame, out, time) => {
+  const ph = (a.gait % 1) * Math.PI * 2;
+  const on = a.state === GRAZE ? 0 : 1;
+  const heave = on * Math.max(0, Math.sin(ph));
+  const breath = a.state === GRAZE ? 0.012 * Math.sin(time * 1.1 + a.id) : 0;
+  out[0].copy(frame).multiply(T.makeTranslation(0, -0.02 + 0.05 * heave, 0)).multiply(Rm.makeRotationAxis(X, -0.07 * heave + breath));
+  // (Reach: swept forward and lifted as it recovers; pull: swept back, pressed down.)
+  const sweep = on * 0.62 * Math.cos(ph) + (on ? 0 : -0.35);
+  const raise = on * 0.3 * Math.max(0, -Math.sin(ph)) - 0.1;
+  joint(out[1], out[0], -0.27, 0.085, 0.27, 0, -raise, sweep);
+  joint(out[2], out[0], 0.27, 0.085, 0.27, 0, raise, -sweep);
+};
+
+/** The dolphin, nose along +z, about 2.4 m: steel-grey back, pale flank and belly, a curved fin; the tail beats as its own part. */
+export function dolphinGeometry(): Record<string, THREE.BufferGeometry> {
+  const back = lin(0x3f4c59), flank = lin(0x7f8d99), belly = lin(0xd6dad8), dark = lin(0x222a32), eye = lin(0x08090a);
+  const tone = (_x: number, y: number, z: number): THREE.Color => {
+    // The dark cape dips below the fin; a pale flank under it, then the belly.
+    const cape = 0.045 + 0.07 * Math.sin(z * 2.6 + 0.5) - 0.02 * Math.sin(z * 7);
+    const t = (y - cape) * 14, u = (y + 0.055) * 13;
+    return u < 0 ? belly.clone().lerp(flank, Math.max(0, 1 + u)) : t > 1 ? back : flank.clone().lerp(back, Math.max(0, t));
+  };
+  const body = sdfGeometry(
+    [
+      { kind: 'ell', bone: 0, c: [0, 0, 0.12], r: [0.215, 0.235, 0.62] },
+      { kind: 'cone', bone: 0, a: [0, 0, 0.1], b: [0, 0.03, -0.62], ra: 0.215, rb: 0.085, k: 0.08 },
+      // The brow and the beak.
+      { kind: 'ell', bone: 0, c: [0, 0.035, 0.68], r: [0.135, 0.13, 0.17], k: 0.07 },
+      { kind: 'cone', bone: 0, a: [0, -0.03, 0.8], b: [0, -0.045, 1.0], ra: 0.05, rb: 0.031, k: 0.035 },
+      // The back fin, swept back to a hooked tip.
+      { kind: 'ell', bone: 1, c: [0, 0.26, 0.0], r: [0.022, 0.13, 0.15], rot: [-0.5, 0, 0], k: 0.05 },
+      { kind: 'ell', bone: 1, c: [0, 0.36, -0.1], r: [0.014, 0.1, 0.055], rot: [-0.85, 0, 0], k: 0.03 },
+      // Side fins.
+      { kind: 'ell', bone: 1, c: [0.24, -0.16, 0.33], r: [0.17, 0.016, 0.065], rot: [0.1, 0.6, -0.55], k: 0.03 },
+      { kind: 'ell', bone: 1, c: [-0.24, -0.16, 0.33], r: [0.17, 0.016, 0.065], rot: [0.1, -0.6, 0.55], k: 0.03 },
+    ],
+    {
+      cell: 0.019,
+      k: 0.05,
+      bones: 0,
+      paint: (x, y, z, bone) => {
+        if (bone === 1) return y > 0.2 ? back : dark;
+        if (Math.hypot(Math.abs(x) - 0.125, y - 0.0, z - 0.7) < 0.021) return eye;
+        // The line of the mouth.
+        if (z > 0.72 && Math.abs(y + 0.045 - (0.9 - z) * 0.05) < 0.0085) return dark;
+        if (z > 0.84) return y > -0.04 ? back : belly;
+        return tone(x, y, z);
+      },
+    },
+  );
+  const tail = sdfGeometry(
+    [
+      { kind: 'cone', bone: 0, a: [0, 0, 0.06], b: [0, 0.01, -0.42], ra: 0.09, rb: 0.036, k: 0.03 },
+      { kind: 'ell', bone: 0, c: [0.13, 0.01, -0.5], r: [0.17, 0.014, 0.06], rot: [0, -0.5, 0], k: 0.03 },
+      { kind: 'ell', bone: 0, c: [-0.13, 0.01, -0.5], r: [0.17, 0.014, 0.06], rot: [0, 0.5, 0], k: 0.03 },
+    ],
+    { cell: 0.0145, k: 0.03, bones: 0, paint: (x, y, z) => (z < -0.36 ? back : tone(x, y, z - 0.62)) },
+  );
+  return { body, tail };
+}
+
+/** The water a dolphin throws up: a ring of flung drops and foam round where it breaks the surface. */
+export function splashGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const foam = lin(0xf2f8f8);
+  for (let i = 0; i < 70; i++) {
+    const h = (k: number): number => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+    const a = h(1) * 6.283, up = h(2), d = 0.18 + 0.42 * h(3) + 0.25 * up, r = 0.016 + 0.04 * h(4) ** 2 * (1.2 - up);
+    parts.push(blob(r, r * (1 + 1.2 * up), r, [Math.cos(a) * d * 0.8, up * up * 0.75, Math.sin(a) * d * 1.3], 5));
+  }
+  return paint(merge(parts), () => foam);
+}
+
+/** Dolphins roll along at the surface and leap clear in an arc, nose up, over, and down again. */
+const poseDolphin: Pose = (a, frame, out, time) => {
+  const u = a.leap ?? 0;
+  // Height of the body's middle over the water, and the way the nose points.
+  const swim = Math.sin(a.gait * Math.PI * 2 * 0.5 + a.id);
+  const y = u ? -0.5 + (LEAP_M + 0.5) * 4 * u * (1 - u) : -0.36 + 0.24 * swim;
+  const pitch = u ? 0.95 * (1 - 2 * u) : 0.2 * Math.cos(a.gait * Math.PI + a.id);
+  out[0].copy(frame).multiply(T.makeTranslation(0, y, 0)).multiply(Rm.makeRotationAxis(X, -pitch));
+  const beat = u ? 0.35 * Math.sin(u * 9) + 0.2 * (2 * u - 1) : 0.4 * Math.sin(a.gait * Math.PI * 4 + a.id);
+  joint(out[1], out[0], 0, 0.03, -0.6, beat);
+  // Spray as it leaves the water and as it goes back in, a body's length on.
+  const s = u <= 0 ? 0 : u < 0.4 ? Math.sin((u / 0.4) * Math.PI) : u > 0.72 ? Math.sin(((u - 0.72) / 0.28) * Math.PI * 0.75) : 0;
+  const along = (u < 0.5 ? -u : 1 - u) * 5.2;
+  out[2].copy(frame).multiply(T.makeTranslation(0, -0.06 - 0.25 * (1 - s), along)).multiply(Rm.makeRotationAxis(Yv, a.id + Math.floor(time * 0.2))).multiply(Rm.makeScale(0.5 + 0.9 * s, 0.2 + 1.1 * s, 0.5 + 0.9 * s));
+  if (s <= 0) out[2].multiply(Rm.makeScale(0, 0, 0));
+};
+
 /** A midge: a speck (a few millimetres; drawn a little larger so a swarm reads at all). */
 function midgeGeometry(): THREE.BufferGeometry {
   const g = new THREE.SphereGeometry(0.009, 4, 3);
@@ -1763,6 +2070,32 @@ export class WildlifeView {
     const mm = marmotGeometry();
     add('marmot.body', mm.body, solid, WILDLIFE_RULES.marmot.max, false);
     add('marmot.head', mm.head, solid, WILDLIFE_RULES.marmot.max, false);
+
+    // Step 98: Saltshore's (built only where the planet has it: they are the finest meshes here).
+    if (terrain.map.kind.some((f) => f.includes(SALTSHORE))) {
+      const cg = crabGeometry();
+      add('crab.body', cg.body, glossy, WILDLIFE_RULES.crab.max, false);
+      add('crab.legsA', cg.legsA, solid, WILDLIFE_RULES.crab.max, false);
+      add('crab.legsB', cg.legsB, solid, WILDLIFE_RULES.crab.max, false);
+      add('crab.hole', crabHoleGeometry(), solid, WILDLIFE_RULES.crab.max, false);
+      const ug = gullGeometry();
+      add('gull.body', ug.body, solid, WILDLIFE_RULES.gull.max, false);
+      add('gull.wingL', ug.wingL, glossy, WILDLIFE_RULES.gull.max, false);
+      add('gull.wingR', ug.wingR, glossy, WILDLIFE_RULES.gull.max, false);
+      add('gull.legs', ug.legs, solid, WILDLIFE_RULES.gull.max, false);
+      const tu = turtleGeometry();
+      const wetSkin = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.45, metalness: 0 });
+      wetSkin.name = 'wildlife-wet';
+      add('turtle.body', tu.body, wetSkin, WILDLIFE_RULES.turtle.max, true);
+      add('turtle.flipL', tu.flipL, wetSkin, WILDLIFE_RULES.turtle.max, true);
+      add('turtle.flipR', tu.flipR, wetSkin, WILDLIFE_RULES.turtle.max, true);
+      const dl = dolphinGeometry();
+      const slick = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.22, metalness: 0 });
+      slick.name = 'wildlife-dolphin';
+      add('dolphin.body', dl.body, slick, WILDLIFE_RULES.dolphin.max, true);
+      add('dolphin.tail', dl.tail, slick, WILDLIFE_RULES.dolphin.max, true);
+      add('dolphin.splash', splashGeometry(), solid, WILDLIFE_RULES.dolphin.max, false);
+    }
     this.poses = {
       rabbit: { parts: ['rabbit.body', 'rabbit.head'], pose: poseRabbit },
       crow: { parts: ['crow.body', 'crow.wingL', 'crow.wingR', 'crow.legs'], pose: poseCrow },
@@ -1790,11 +2123,19 @@ export class WildlifeView {
       goose: { parts: ['goose.body', 'goose.neck', 'goose.wingL', 'goose.wingR', 'goose.legs'], pose: poseGoose },
       eagle: { parts: ['eagle.body', 'eagle.wingL', 'eagle.wingR'], pose: poseVulture },
       marmot: { parts: ['marmot.body', 'marmot.head'], pose: poseMarmot },
+      crab: { parts: ['crab.body', 'crab.legsA', 'crab.legsB', 'crab.hole'], pose: poseCrab },
+      gull: { parts: ['gull.body', 'gull.wingL', 'gull.wingR', 'gull.legs'], pose: poseGull },
+      turtle: { parts: ['turtle.body', 'turtle.flipL', 'turtle.flipR'], pose: poseTurtle },
+      dolphin: { parts: ['dolphin.body', 'dolphin.tail', 'dolphin.splash'], pose: poseDolphin },
     };
 
     const env: WildEnv = {
       ground: (x, y, z) => this.ground(x, y, z),
       open: (x, y, z) => this.open(x, y, z),
+      deep: (x, y, z) => {
+        const f = dirToFace(x, y, z, this.fst);
+        return this.terrain.heights[f.face][Math.round(f.t) * S + Math.round(f.s)] < -220;
+      },
       kind: (x, y, z) => {
         const f = dirToFace(x, y, z, this.fst);
         return this.terrain.terrainAt(f.face, Math.round(f.t) * S + Math.round(f.s));
@@ -1897,9 +2238,12 @@ export class WildlifeView {
       fwd.set(a.h[0], a.h[1], a.h[2]);
       let g = this.ground(up.x, up.y, up.z);
       if (a.sp === 'eagle') g = a.under = a.under === undefined ? g : a.under + (g - a.under) * 0.01;
+      // Step 98: dolphins ride the sea's surface; a turtle that has reached the water floats.
+      if (a.sp === 'dolphin') g = 0;
+      else if (a.sp === 'turtle') g = Math.max(g, -0.2);
       // Walkers lean with the slope (nose up going uphill); fliers bank into their turns.
       if (WALKERS.has(a.sp)) {
-        const s = (isDeerLike(a.sp) || a.sp === 'ostrich' ? 0.6 : a.sp === 'lizard' || a.sp === 'blacklizard' || a.sp === 'frog' || a.sp === 'marshfrog' ? 0.06 : 0.12) / R;
+        const s = (isDeerLike(a.sp) || a.sp === 'ostrich' ? 0.6 : a.sp === 'lizard' || a.sp === 'blacklizard' || a.sp === 'frog' || a.sp === 'marshfrog' ? 0.06 : a.sp === 'turtle' ? 0.45 : 0.12) / R;
         const hf = this.ground(up.x + fwd.x * s, up.y + fwd.y * s, up.z + fwd.z * s);
         const hb = this.ground(up.x - fwd.x * s, up.y - fwd.y * s, up.z - fwd.z * s);
         const want = Math.atan2(hf - hb, 2 * s * R);
@@ -1919,9 +2263,9 @@ export class WildlifeView {
         r2 = right.clone().multiplyScalar(cr).addScaledVector(u2, sr);
         u3 = u2.clone().multiplyScalar(cr).addScaledVector(right, -sr);
       }
-      const lift = isBird(a.sp) && a.alt < 0.05 && a.sp !== 'heron' && a.sp !== 'goose' ? 0.12 : 0;
+      const lift = isBird(a.sp) && a.alt < 0.05 && a.sp !== 'heron' && a.sp !== 'goose' && a.sp !== 'gull' ? 0.12 : 0;
       pos.copy(up).multiplyScalar(R + g + a.alt + lift);
-      const s = a.scale * (0.3 + 0.7 * a.grow) * (a.sp === 'morpho' ? MORPHO_SCALE : a.sp === 'starling' ? STARLING_SCALE : a.sp === 'raven' ? RAVEN_SCALE : a.sp === 'ptarmigan' ? PTARMIGAN_SCALE : a.sp === 'ashmoth' ? ASHMOTH_SCALE : a.sp === 'squirrel' ? SQUIRREL_SCALE : a.sp === 'marmot' ? MARMOT_SCALE : a.sp === 'eagle' ? EAGLE_SCALE : 1);
+      const s = a.scale * (0.3 + 0.7 * a.grow) * (a.sp === 'morpho' ? MORPHO_SCALE : a.sp === 'starling' ? STARLING_SCALE : a.sp === 'raven' ? RAVEN_SCALE : a.sp === 'ptarmigan' ? PTARMIGAN_SCALE : a.sp === 'ashmoth' ? ASHMOTH_SCALE : a.sp === 'squirrel' ? SQUIRREL_SCALE : a.sp === 'marmot' ? MARMOT_SCALE : a.sp === 'eagle' ? EAGLE_SCALE : a.sp === 'crab' ? CRAB_SCALE : a.sp === 'gull' ? GULL_SCALE : a.sp === 'turtle' ? TURTLE_SCALE : 1);
       this.m.makeBasis(r2, u3, f2).scale(this.tmpV.set(s, s, s)).setPosition(pos);
       if (isDeerLike(a.sp)) {
         const d = this.deer(a);
@@ -1933,6 +2277,13 @@ export class WildlifeView {
       }
       const rig = this.poses[a.sp];
       rig.pose(a, this.m, this.mats, this.time);
+      if (a.sp === 'crab') {
+        // Its hole stays where it is while it wanders.
+        up.set(a.home[0], a.home[1], a.home[2]);
+        right.crossVectors(up, fwd.set(0.37, 0.61, 0.7)).normalize();
+        fwd.crossVectors(right, up);
+        this.mats[3].makeBasis(right, up, fwd).scale(this.tmpV.setScalar(CRAB_SCALE * a.scale * a.grow)).setPosition(pos.copy(up).multiplyScalar(R + this.ground(up.x, up.y, up.z)));
+      }
       if (a.sp === 'butterfly') col.copy(BUTTERFLY_TINTS[(a.tint * BUTTERFLY_TINTS.length) | 0]);
       else if (a.sp === 'morpho') col.copy(MORPHO_BLUE);
       else if (a.sp === 'starling') col.copy(STARLING_TINT).multiplyScalar(0.85 + 0.3 * a.tint);

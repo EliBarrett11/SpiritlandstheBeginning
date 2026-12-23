@@ -8,10 +8,10 @@
  * has red deer, rabbits, crows and butterflies. They graze, wander, fly, and run or fly off when people come near.
  */
 
-export type Species = 'deer' | 'rabbit' | 'crow' | 'butterfly' | 'antelope' | 'hare' | 'vulture' | 'lizard' | 'monkey' | 'frog' | 'parrot' | 'morpho' | 'firefly' | 'zebra' | 'ostrich' | 'starling' | 'caribou' | 'snowhare' | 'raven' | 'ptarmigan' | 'heron' | 'marshfrog' | 'dragonfly' | 'midge' | 'ashmoth' | 'blacklizard' | 'squirrel' | 'goose' | 'goat' | 'eagle' | 'marmot';
-export const SPECIES: readonly Species[] = ['deer', 'rabbit', 'crow', 'butterfly', 'antelope', 'hare', 'vulture', 'lizard', 'monkey', 'frog', 'parrot', 'morpho', 'firefly', 'zebra', 'ostrich', 'starling', 'caribou', 'snowhare', 'raven', 'ptarmigan', 'heron', 'marshfrog', 'dragonfly', 'midge', 'ashmoth', 'blacklizard', 'squirrel', 'goose', 'goat', 'eagle', 'marmot'];
+export type Species = 'deer' | 'rabbit' | 'crow' | 'butterfly' | 'antelope' | 'hare' | 'vulture' | 'lizard' | 'monkey' | 'frog' | 'parrot' | 'morpho' | 'firefly' | 'zebra' | 'ostrich' | 'starling' | 'caribou' | 'snowhare' | 'raven' | 'ptarmigan' | 'heron' | 'marshfrog' | 'dragonfly' | 'midge' | 'ashmoth' | 'blacklizard' | 'squirrel' | 'goose' | 'goat' | 'eagle' | 'marmot' | 'crab' | 'gull' | 'turtle' | 'dolphin';
+export const SPECIES: readonly Species[] = ['deer', 'rabbit', 'crow', 'butterfly', 'antelope', 'hare', 'vulture', 'lizard', 'monkey', 'frog', 'parrot', 'morpho', 'firefly', 'zebra', 'ostrich', 'starling', 'caribou', 'snowhare', 'raven', 'ptarmigan', 'heron', 'marshfrog', 'dragonfly', 'midge', 'ashmoth', 'blacklizard', 'squirrel', 'goose', 'goat', 'eagle', 'marmot', 'crab', 'gull', 'turtle', 'dolphin'];
 /** Step 83: birds that forage on the ground and take off together (crows; the jungle's parrots). */
-export const isBird = (sp: Species): boolean => sp === 'crow' || sp === 'parrot' || sp === 'starling' || sp === 'raven' || sp === 'ptarmigan' || sp === 'heron' || sp === 'goose';
+export const isBird = (sp: Species): boolean => sp === 'crow' || sp === 'parrot' || sp === 'starling' || sp === 'raven' || sp === 'ptarmigan' || sp === 'heron' || sp === 'goose' || sp === 'gull';
 /** Step 86: the deer and the animals on its bones (antelope, zebra, caribou). */
 export const isDeerLike = (sp: Species): boolean => sp === 'deer' || sp === 'antelope' || sp === 'zebra' || sp === 'caribou' || sp === 'goat';
 /** Step 96: birds that only circle high on the wind (vultures, eagles). */
@@ -20,7 +20,7 @@ export const isSoarer = (sp: Species): boolean => sp === 'vulture' || sp === 'ea
 export const isFlutter = (sp: Species): boolean => sp === 'butterfly' || sp === 'morpho' || sp === 'firefly' || sp === 'dragonfly' || sp === 'midge' || sp === 'ashmoth';
 
 /** Behaviour states. */
-export const GRAZE = 0, WALK = 1, ALERT = 2, FLEE = 3, FLY = 4, LAND = 5, FLUTTER = 6, PASS = 7;
+export const GRAZE = 0, WALK = 1, ALERT = 2, FLEE = 3, FLY = 4, LAND = 5, FLUTTER = 6, PASS = 7, HIDE = 8;
 
 export interface SpeciesRule {
   /** Groups wanted round the camera (scaled by the size of the area), members per group. */
@@ -90,11 +90,23 @@ export const WILDLIFE_RULES: Readonly<Record<Species, SpeciesRule>> = {
   goat: { groups: 2, size: [3, 6], max: 14, alertM: 26, fleeM: 16, safeM: 50, walk: 0.9, run: 7.5, maxAltitude: 170 },
   eagle: { groups: 1, size: [1, 2], max: 4, alertM: 0, fleeM: 0, safeM: 0, walk: 0, run: 8, maxAltitude: 260 },
   marmot: { groups: 4, size: [2, 4], max: 14, alertM: 22, fleeM: 12, safeM: 30, walk: 0.7, run: 4, maxAltitude: 90 },
+  // Step 98, Saltshore: crabs that scuttle sideways and drop into their holes when anyone comes near, flocks of gulls
+  // wheeling over the surf and landing on the sand, turtles hauling themselves up the beach and back (they mind nobody),
+  // and dolphins leaping offshore.
+  crab: { groups: 5, size: [2, 4], max: 18, alertM: 7, fleeM: 4.5, safeM: 9, walk: 0.7, run: 2.4, maxAltitude: 45, nearM: 28 },
+  gull: { groups: 2, size: [4, 8], max: 20, alertM: 15, fleeM: 10, safeM: 26, walk: 0.35, run: 7.5, maxAltitude: 200 },
+  turtle: { groups: 1.2, size: [1, 3], max: 5, alertM: 0, fleeM: 0, safeM: 0, walk: 0.32, run: 0.32, maxAltitude: 130 },
+  dolphin: { groups: 1, size: [3, 5], max: 6, alertM: 0, fleeM: 0, safeM: 0, walk: 4.2, run: 4.2, maxAltitude: 260 },
   firefly: { groups: 5, size: [4, 7], max: 30, alertM: 0, fleeM: 0, safeM: 0, walk: 0.6, run: 0.6, maxAltitude: 60, nearM: 36, nightOnly: true },
 };
 
 /** Species per terrain type (planetSettings.ts TERRAINS order). The other terrains add theirs in their own steps. */
-export const WILDLIFE_BY_TERRAIN: readonly (readonly Species[])[] = [['deer', 'rabbit', 'crow', 'butterfly'], ['antelope', 'hare', 'vulture', 'lizard'], ['monkey', 'frog', 'parrot', 'morpho', 'firefly'], ['zebra', 'ostrich', 'starling', 'vulture', 'hare'], ['caribou', 'snowhare', 'raven', 'ptarmigan'], ['heron', 'marshfrog', 'dragonfly', 'midge'], ['raven', 'ashmoth', 'blacklizard'], ['deer', 'squirrel', 'goose'], ['goat', 'eagle', 'marmot']];
+export const WILDLIFE_BY_TERRAIN: readonly (readonly Species[])[] = [['deer', 'rabbit', 'crow', 'butterfly'], ['antelope', 'hare', 'vulture', 'lizard'], ['monkey', 'frog', 'parrot', 'morpho', 'firefly'], ['zebra', 'ostrich', 'starling', 'vulture', 'hare'], ['caribou', 'snowhare', 'raven', 'ptarmigan'], ['heron', 'marshfrog', 'dragonfly', 'midge'], ['raven', 'ashmoth', 'blacklizard'], ['deer', 'squirrel', 'goose'], ['goat', 'eagle', 'marmot'], ['crab', 'gull', 'turtle', 'dolphin']];
+/** Saltshore's place in that list. */
+const SHORE_KIND = 9;
+
+/** Step 98: a dolphin's leap: how long (s) and how high (m). */
+export const LEAP_S = 1.25, LEAP_M = 1.9;
 
 /** At most this many animals at once (all species). */
 export const WILDLIFE_MAX = 80;
@@ -137,6 +149,8 @@ export interface Animal {
   pitch: number;
   /** Step 96: the ground height an eagle rides over, eased (m), so it never jumps where a cliff falls away below. */
   under?: number;
+  /** Step 98: a dolphin's leap, 0 .. 1 (0: swimming); a turtle: 1 going up the beach, -1 going back to the sea. */
+  leap?: number;
 }
 
 export interface WildEnv {
@@ -144,6 +158,8 @@ export interface WildEnv {
   ground(x: number, y: number, z: number): number;
   /** Open land an animal may stand or walk on: dry, not too steep, no tree trunk, away from the villages. */
   open(x: number, y: number, z: number): boolean;
+  /** Step 98: open sea deep enough for a dolphin. */
+  deep?(x: number, y: number, z: number): boolean;
   /** Terrain type id at a direction. */
   kind(x: number, y: number, z: number): number;
   /** True if the camera would see this spot now (new animals appear out of sight when they can). */
@@ -168,7 +184,7 @@ export class WildlifeBrain {
   private nextGroup = 1;
   private readonly lastFocus: [number, number, number] = [0, 0, 0];
   private hadFocus = false;
-  private readonly spawnWait: Record<Species, number> = { deer: 0, rabbit: 0, crow: 0, butterfly: 0, antelope: 0, hare: 0, vulture: 0, lizard: 0, monkey: 0, frog: 0, parrot: 0, morpho: 0, firefly: 0, zebra: 0, ostrich: 0, starling: 0, caribou: 0, snowhare: 0, raven: 0, ptarmigan: 0, heron: 0, marshfrog: 0, dragonfly: 0, midge: 0, ashmoth: 0, blacklizard: 0, squirrel: 0, goose: 0, goat: 0, eagle: 0, marmot: 0 };
+  private readonly spawnWait: Record<Species, number> = { deer: 0, rabbit: 0, crow: 0, butterfly: 0, antelope: 0, hare: 0, vulture: 0, lizard: 0, monkey: 0, frog: 0, parrot: 0, morpho: 0, firefly: 0, zebra: 0, ostrich: 0, starling: 0, caribou: 0, snowhare: 0, raven: 0, ptarmigan: 0, heron: 0, marshfrog: 0, dragonfly: 0, midge: 0, ashmoth: 0, blacklizard: 0, squirrel: 0, goose: 0, goat: 0, eagle: 0, marmot: 0, crab: 0, gull: 0, turtle: 0, dolphin: 0 };
   private passWait = 8;
   private readonly tmp: [number, number, number] = [0, 0, 0];
   private readonly tmp2: [number, number, number] = [0, 0, 0];
@@ -204,7 +220,7 @@ export class WildlifeBrain {
     let c = 0;
     for (let i = 0; i < n * 6 && c < n; i++) {
       const p = this.around(at, i === 0 ? 0 : sp === 'midge' ? 0.2 + this.rand() * 1.2 : 1.5 + this.rand() * (isDeerLike(sp) ? 7 : isSoarer(sp) ? 14 : 4), this.tmp2);
-      if (!isFlutter(sp) && !isSoarer(sp) && !this.env.open(p[0], p[1], p[2])) continue;
+      if (sp === 'dolphin' ? !this.env.deep?.(p[0], p[1], p[2]) : !isFlutter(sp) && !isSoarer(sp) && !this.env.open(p[0], p[1], p[2])) continue;
       if (this.add(sp, g, p, state, at)) c++;
     }
     return c;
@@ -243,7 +259,7 @@ export class WildlifeBrain {
     }
     if (fr.radiusM > 0) {
       const here = this.env.kind(f[0], f[1], f[2]);
-      const list = WILDLIFE_BY_TERRAIN[here] ?? WILDLIFE_BY_TERRAIN[0];
+      const list = this.beside(here, f);
       for (const sp of SPECIES) {
         const r = WILDLIFE_RULES[sp];
         if (fr.altitude > r.maxAltitude || (r.dayOnly && fr.night) || (r.nightOnly && !fr.night)) continue;
@@ -274,6 +290,27 @@ export class WildlifeBrain {
   /** Step 97: the middle of Eagle's Perch (unit direction), where the planet has one. */
   perch: readonly number[] | null = null;
 
+  private readonly near: number[] = [];
+  /**
+   * The species that may appear round the focus: its terrain's own. Step 98: Saltshore is only a strip, so within 30 m of
+   * one its animals and the ones of the land behind it are both about (each still keeps to its own ground).
+   */
+  private beside(here: number, f: readonly number[]): readonly Species[] {
+    const own = WILDLIFE_BY_TERRAIN[here] ?? WILDLIFE_BY_TERRAIN[0];
+    const e = this.te, near = this.near;
+    this.tangent(f, e);
+    const s = 30 / this.R;
+    const g = [f[1] * e[2] - f[2] * e[1], f[2] * e[0] - f[0] * e[2], f[0] * e[1] - f[1] * e[0]];
+    near.length = 0;
+    near.push(here);
+    for (const [a, b] of [[s, 0], [-s, 0], [0, s], [0, -s]]) {
+      const k = this.env.kind(f[0] + e[0] * a + g[0] * b, f[1] + e[1] * a + g[1] * b, f[2] + e[2] * a + g[2] * b);
+      if (!near.includes(k)) near.push(k);
+    }
+    if (near.length < 2 || !near.includes(SHORE_KIND)) return own;
+    return near.flatMap((k) => WILDLIFE_BY_TERRAIN[k] ?? WILDLIFE_BY_TERRAIN[0]);
+  }
+
   private spawnGroup(sp: Species, list: readonly Species[], fr: WildFrame, jump: boolean): void {
     const r = WILDLIFE_RULES[sp];
     if (!list.includes(sp)) return;
@@ -288,12 +325,16 @@ export class WildlifeBrain {
         p[1] = this.perch[1];
         p[2] = this.perch[2];
       }
-      if (!(WILDLIFE_BY_TERRAIN[this.env.kind(p[0], p[1], p[2])] ?? WILDLIFE_BY_TERRAIN[0]).includes(sp)) continue;
-      if (!isSoarer(sp) && !this.env.open(p[0], p[1], p[2])) continue;
+      if (sp === 'dolphin') {
+        if (!this.env.deep?.(p[0], p[1], p[2])) continue;
+      } else if (!(WILDLIFE_BY_TERRAIN[this.env.kind(p[0], p[1], p[2])] ?? WILDLIFE_BY_TERRAIN[0]).includes(sp)) continue;
+      // (Crabs and turtles keep to the open beach, below the dunes.)
+      if ((sp === 'crab' || sp === 'turtle') && this.env.ground(p[0], p[1], p[2]) > 1.5) continue;
+      if (sp !== 'dolphin' && !isSoarer(sp) && !this.env.open(p[0], p[1], p[2])) continue;
       if (this.nearestPerson(p, fr) < r.alertM * 1.3) continue;
       if (!jump && !r.nearM && this.env.seen?.(p[0], p[1], p[2])) continue;
       const n = r.size[0] + Math.floor(this.rand() * (r.size[1] - r.size[0] + 1));
-      this.place(sp, [p[0], p[1], p[2]], Math.min(n, r.max - this.count(sp)));
+      this.place(sp, [p[0], p[1], p[2]], Math.min(n, r.max - this.count(sp)), sp === 'gull' && this.rand() < 0.5 ? FLY : -1);
       return;
     }
   }
@@ -374,10 +415,11 @@ export class WildlifeBrain {
       turn: 0,
       stag: sp === 'deer' && this.rand() < 0.3,
       // (Step 96: about one goat in four is a kid.)
-      scale: sp === 'goat' ? (this.rand() < 0.25 ? 0.42 + 0.1 * this.rand() : 0.74 + 0.12 * this.rand()) : sp === 'eagle' ? 0.95 + 0.15 * this.rand() : sp === 'zebra' ? 1.2 + 0.14 * this.rand() : sp === 'caribou' ? 1.08 + 0.14 * this.rand() : sp === 'deer' || sp === 'antelope' || isSoarer(sp) || sp === 'ostrich' ? 0.92 + 0.16 * this.rand() : isBird(sp) ? 0.9 + 0.2 * this.rand() : 0.85 + 0.3 * this.rand(),
+      scale: sp === 'dolphin' || sp === 'turtle' ? 0.88 + 0.24 * this.rand() : sp === 'goat' ? (this.rand() < 0.25 ? 0.42 + 0.1 * this.rand() : 0.74 + 0.12 * this.rand()) : sp === 'eagle' ? 0.95 + 0.15 * this.rand() : sp === 'zebra' ? 1.2 + 0.14 * this.rand() : sp === 'caribou' ? 1.08 + 0.14 * this.rand() : sp === 'deer' || sp === 'antelope' || isSoarer(sp) || sp === 'ostrich' ? 0.92 + 0.16 * this.rand() : isBird(sp) ? 0.9 + 0.2 * this.rand() : 0.85 + 0.3 * this.rand(),
       tint: this.rand(),
       from: [p[0], p[1], p[2]],
-      home: [home[0], home[1], home[2]],
+      // (Step 98: each crab has its own hole, where it starts.)
+      home: sp === 'crab' ? [p[0], p[1], p[2]] : [home[0], home[1], home[2]],
       grow: 0,
       pitch: 0,
     };
@@ -387,9 +429,24 @@ export class WildlifeBrain {
       a.circle = (group % 2 ? 1 : -1) * (0.16 + 0.1 * this.rand());
       a.speed = a.goal = WILDLIFE_RULES[sp].run * (0.85 + 0.3 * this.rand());
     }
+    if (sp === 'gull' && state === FLY) {
+      a.alt = a.altGoal = 7 + this.rand() * 7;
+      a.speed = a.goal = WILDLIFE_RULES.gull.run;
+      a.circle = (group % 2 ? 1 : -1) * (0.3 + 0.2 * this.rand());
+      a.t = 6 + this.rand() * 14;
+    }
+    if (sp === 'turtle') a.leap = this.rand() < 0.65 ? 1 : -1;
     // A random heading.
     this.tangent(a.p, a.h);
     this.rotate(a.h, a.p, this.rand() * Math.PI * 2);
+    if (sp === 'dolphin') {
+      // A school swims together, and its leaps follow one another.
+      const lead = this.animals.find((b) => b.sp === sp && b.group === group);
+      if (lead) for (let k = 0; k < 3; k++) a.h[k] = lead.h[k];
+      a.leap = 0;
+      a.speed = a.goal = WILDLIFE_RULES.dolphin.walk;
+      a.t = 0.5 + this.rand() * 3;
+    }
     this.animals.push(a);
     return a;
   }
@@ -435,6 +492,15 @@ export class WildlifeBrain {
       case 'marshfrog':
         this.lizard(a, r, dt);
         break;
+      case 'crab':
+        this.crab(a, r, dt);
+        break;
+      case 'turtle':
+        this.turtle(a, r, dt);
+        break;
+      case 'dolphin':
+        this.dolphin(a, r, dt);
+        break;
       case 'vulture':
       case 'eagle':
         this.vulture(a, dt);
@@ -446,6 +512,7 @@ export class WildlifeBrain {
       case 'ptarmigan':
       case 'heron':
       case 'goose':
+      case 'gull':
         this.crow(a, r, dt, fr);
         break;
       case 'butterfly':
@@ -460,7 +527,7 @@ export class WildlifeBrain {
     // Ease speed and height; walk the gait on.
     a.speed += (a.goal - a.speed) * Math.min(1, dt * (a.goal > a.speed ? 3 : 2));
     a.alt += (a.altGoal - a.alt) * Math.min(1, dt * (isBird(a.sp) ? 1.2 : isSoarer(a.sp) ? 0.3 : 2));
-    const stride = a.sp === 'deer' ? (a.speed > 3 ? 3.4 : 1.5) : a.sp === 'antelope' ? (a.speed > 3 ? 3.8 : 1.6) : a.sp === 'zebra' ? (a.speed > 3 ? 4.2 : 1.8) : a.sp === 'caribou' ? (a.speed > 3 ? 3.9 : 1.6) : a.sp === 'goat' ? (a.speed > 3 ? 2.6 : 1.1) * (a.scale / 0.8) : a.sp === 'marmot' ? (a.speed > 2 ? 0.6 : 0.35) : a.sp === 'snowhare' ? (a.speed > 2 ? 1.5 : 0.55) : a.sp === 'squirrel' ? (a.speed > 2 ? 0.9 : 0.4) : a.sp === 'ostrich' ? (a.speed > 3 ? 4.5 : 1.4) : a.sp === 'rabbit' ? (a.speed > 2 ? 1.1 : 0.45) : a.sp === 'hare' ? (a.speed > 2 ? 1.5 : 0.55) : a.sp === 'lizard' || a.sp === 'blacklizard' ? 0.16 : a.sp === 'monkey' ? (a.speed > 2 ? 1.2 : 0.6) : a.sp === 'frog' || a.sp === 'marshfrog' ? 0.3 : 1;
+    const stride = a.sp === 'deer' ? (a.speed > 3 ? 3.4 : 1.5) : a.sp === 'antelope' ? (a.speed > 3 ? 3.8 : 1.6) : a.sp === 'zebra' ? (a.speed > 3 ? 4.2 : 1.8) : a.sp === 'caribou' ? (a.speed > 3 ? 3.9 : 1.6) : a.sp === 'goat' ? (a.speed > 3 ? 2.6 : 1.1) * (a.scale / 0.8) : a.sp === 'marmot' ? (a.speed > 2 ? 0.6 : 0.35) : a.sp === 'snowhare' ? (a.speed > 2 ? 1.5 : 0.55) : a.sp === 'squirrel' ? (a.speed > 2 ? 0.9 : 0.4) : a.sp === 'ostrich' ? (a.speed > 3 ? 4.5 : 1.4) : a.sp === 'rabbit' ? (a.speed > 2 ? 1.1 : 0.45) : a.sp === 'hare' ? (a.speed > 2 ? 1.5 : 0.55) : a.sp === 'lizard' || a.sp === 'blacklizard' ? 0.16 : a.sp === 'monkey' ? (a.speed > 2 ? 1.2 : 0.6) : a.sp === 'frog' || a.sp === 'marshfrog' ? 0.3 : a.sp === 'crab' ? 0.14 : a.sp === 'turtle' ? 0.42 : a.sp === 'dolphin' ? 3.2 : 1;
     if (!isBird(a.sp) && !isFlutter(a.sp) && !isSoarer(a.sp)) a.gait += (a.speed / stride) * dt;
     if (a.speed > 0.01) this.step(a, a.speed * dt);
   }
@@ -469,7 +536,7 @@ export class WildlifeBrain {
   private scare(a: Animal, q: readonly number[], run: boolean): void {
     for (const b of this.animals) {
       if (b.group !== a.group) continue;
-      if (b.state === FLEE || b.state === FLY || b.state === PASS || isSoarer(b.sp)) continue;
+      if (b.state === FLEE || b.state === FLY || b.state === PASS || b.state === HIDE || isSoarer(b.sp)) continue;
       b.from[0] = q[0];
       b.from[1] = q[1];
       b.from[2] = q[2];
@@ -678,6 +745,108 @@ export class WildlifeBrain {
           a.t = 1 + this.rand() * 2;
         }
         break;
+    }
+  }
+
+  /** Step 98: crabs: pick about near their holes in short sideways runs; startled, they race home and drop in. */
+  private crab(a: Animal, r: SpeciesRule, dt: number): void {
+    const home = this.dist(a.p, a.home);
+    switch (a.state) {
+      case HIDE:
+        // Down the hole (head: 1 = gone), out again once it has been quiet for a while.
+        a.goal = a.speed = 0;
+        a.head += ((a.t > 0 ? 1 : 0) - a.head) * Math.min(1, dt * (a.t > 0 ? 7 : 1.6));
+        if (a.t <= 0 && a.head < 0.05) {
+          a.head = 0;
+          a.state = GRAZE;
+          a.t = 1 + this.rand() * 2;
+        }
+        return;
+      case FLEE:
+        a.goal = r.run;
+        a.speed = Math.max(a.speed, r.run * 0.8);
+        if (home < Math.max(0.12, a.speed * dt)) {
+          for (let k = 0; k < 3; k++) a.p[k] = a.home[k];
+          a.goal = a.speed = 0;
+          a.state = HIDE;
+          a.t = 4 + this.rand() * 6;
+          return;
+        }
+        this.headTo(a, a.home);
+        return;
+      default:
+        this.lizard(a, r, dt);
+        // (Never far from its hole.)
+        if (a.state === WALK && home > 1.8) this.turnTo(a, a.home, dt * 8, false);
+    }
+  }
+
+  /** Step 98: turtles: heave themselves up the sand to the foot of the dunes, rest there, and go back to the sea. */
+  private turtle(a: Animal, r: SpeciesRule, dt: number): void {
+    const h = this.env.ground(a.p[0], a.p[1], a.p[2]);
+    if (a.state === GRAZE) {
+      a.goal = 0;
+      if (a.t <= 0) {
+        a.state = WALK;
+        a.t = 5 + this.rand() * 8;
+      }
+      return;
+    }
+    a.state = WALK;
+    // The way up the beach (or down it), from the ground's slope.
+    const e = this.tmp, up = this.tmp2, s = 2.5 / this.R;
+    this.tangent(a.p, e);
+    const f = [a.p[1] * e[2] - a.p[2] * e[1], a.p[2] * e[0] - a.p[0] * e[2], a.p[0] * e[1] - a.p[1] * e[0]];
+    const at = (u: number, v: number): number => this.env.ground(a.p[0] + e[0] * u + f[0] * v, a.p[1] + e[1] * u + f[1] * v, a.p[2] + e[2] * u + f[2] * v);
+    const gu = at(s, 0) - at(-s, 0), gv = at(0, s) - at(0, -s), dir = a.leap ?? 1;
+    if (Math.hypot(gu, gv) > 0.02) {
+      for (let k = 0; k < 3; k++) up[k] = a.p[k] + (e[k] * gu + f[k] * gv) * dir * 0.1;
+      this.turnTo(a, up, dt * 0.35, false);
+    }
+    // It moves in heaves: forward on each stroke of the flippers, still between them.
+    const stroke = a.gait % 1;
+    a.goal = r.walk * (0.35 + 1.1 * Math.max(0, Math.sin(stroke * Math.PI * 2)));
+    if (dir > 0 && (h > 1.35 || !this.clearAhead(a, 1.2))) {
+      a.leap = -1;
+      a.state = GRAZE;
+      a.t = 8 + this.rand() * 14;
+    } else if (dir < 0 && h < -0.35) {
+      a.leap = 1;
+      a.state = GRAZE;
+      a.t = 3 + this.rand() * 5;
+    } else if (a.t <= 0) {
+      a.state = GRAZE;
+      a.t = 1.5 + this.rand() * 3;
+    }
+  }
+
+  /** Step 98: dolphins: swim along in deep water just under the surface and leap clear of it every few seconds. */
+  private dolphin(a: Animal, r: SpeciesRule, dt: number): void {
+    a.goal = r.walk;
+    if (a.leap) {
+      a.leap += dt / LEAP_S;
+      if (a.leap >= 1) {
+        a.leap = 0;
+        a.t = 1.6 + this.rand() * 4;
+      }
+      return;
+    }
+    const deep = (turn: number, m: number): boolean => {
+      const h = this.tmp;
+      for (let k = 0; k < 3; k++) h[k] = a.h[k];
+      if (turn) this.rotate(h, a.p, turn);
+      const s = m / this.R;
+      return !!this.env.deep?.(a.p[0] + h[0] * s, a.p[1] + h[1] * s, a.p[2] + h[2] * s);
+    };
+    if (deep(0, 9)) {
+      // Keeping together, wandering a little.
+      const c = this.groupCentre(a, this.tmp2);
+      if (c && this.dist(c, a.p) > 5) this.turnTo(a, c, dt * 0.5, false);
+      else this.rotate(a.h, a.p, 0.12 * Math.sin(a.gait * 0.3 + a.group) * dt);
+      if (a.t <= 0 && deep(0, 6)) a.leap = 0.001;
+    } else {
+      const side = [0.5, -0.5, 1, -1, 1.7, -1.7, 2.6].find((t) => deep(t, 9)) ?? 3;
+      this.rotate(a.h, a.p, Math.sign(side) * dt * 1.6);
     }
   }
 

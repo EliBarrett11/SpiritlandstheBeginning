@@ -134,6 +134,13 @@ export let stoneAt: (face: number, s: number, t: number) => number = () => 0;
 export function setStoneAt(f: (face: number, s: number, t: number) => number): void {
   stoneAt = f;
 }
+/** Step 98: the Saltshore weight (0..1) and how far behind the dunes (0..1) at grid position (face, s, t). */
+let saltAt: (face: number, s: number, t: number) => number = () => 0;
+let saltBackAt: (face: number, s: number, t: number) => number = () => 0;
+export function setSaltAt(f: (face: number, s: number, t: number) => number, back: (face: number, s: number, t: number) => number): void {
+  saltAt = f;
+  saltBackAt = back;
+}
 /** Step 86: the tundra's snow line (m above sea), as the ground shader's TUNDRA_SNOW_M: snow above, moor below. */
 const TUNDRA_SNOW_M = 12.5;
 export let jungleAt: (face: number, s: number, t: number) => number = () => 0;
@@ -172,6 +179,9 @@ export interface CellInfo {
   ember: number;
   /** Step 96: Stonecrown weight 0..1. */
   stone: number;
+  /** Step 98: Saltshore weight 0..1, and 0 on the open beach .. 1 behind the dunes. */
+  salt: number;
+  saltBack: number;
   /** Centre direction. */
   dir: number[];
 }
@@ -277,12 +287,19 @@ export class CellCache {
       w[MAT.grass] *= 1 - 0.55 * Math.min(1, stone * 1.6);
       w[MAT.forest] *= 1 - Math.min(1, stone * 1.6);
     }
+    // Step 98: no meadow grass or woodland plants on Saltshore's sand (its dune grass and beach plants replace them).
+    const salt = saltAt(face, s, t);
+    if (salt > 0) {
+      const keep = Math.max(0, 1 - salt * 1.6);
+      for (const m of [MAT.grass, MAT.forest, MAT.earth, MAT.scree]) w[m] *= keep;
+    }
+    const saltBack = salt > 0 ? saltBackAt(face, s, t) : 0;
     // Step 87: a salt pan grows nothing at all (step 91: nor the Lily Lagoon's water or the Drowned Hollow's; step 95: nor Emberleaf's leaf hollows and mushroom rings).
     if ((dry > 0 || fen > 0 || ash > 0 || ember > 0) && bareAt(d)) {
       for (let m = 0; m < w.length; m++) w[m] = 0;
-      return { face, i, j, w, h, c, forest, village, grassVar: 0, lake: 0, snow: 0, dry: 0, wild: 0, gold: 0, cold: 0, fen: 0, ash: 0, ember: 0, stone: 0, dir: d };
+      return { face, i, j, w, h, c, forest, village, grassVar: 0, lake: 0, snow: 0, dry: 0, wild: 0, gold: 0, cold: 0, fen: 0, ash: 0, ember: 0, stone: 0, salt: 0, saltBack: 0, dir: d };
     }
-    return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dry, wild, gold, cold, fen, ash, ember, stone, dir: d };
+    return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dry, wild, gold, cold, fen, ash, ember, stone, salt, saltBack, dir: d };
   }
 
   private build(key: number): Float32Array {
@@ -832,7 +849,7 @@ function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
   // Step 83: the jungle's own undergrowth replaces the woodland plants there.
   // (Step 85: and the savanna's.)
   // (Step 86: and the tundra's.)
-  const wOut = 1 - Math.min(1, Math.max(cell.wild, cell.gold, cell.cold, cell.ember, cell.stone) * 1.6);
+  const wOut = 1 - Math.min(1, Math.max(cell.wild, cell.gold, cell.cold, cell.ember, cell.stone, cell.salt) * 1.6);
   const kinds: [number, number, number][] = [[4, fern * wOut, 0.7], [5, butter * wOut, 0.36], [6, heather * wOut, 0.36], [7, yarrow * wOut, 0.52]];
   // Layers 12-15: nest ferns everywhere, elephant-ears in drifts (lusher by water and low down), torch flowers here and
   // there in patches, leafy shrubs filling in. Dense: the jungle floor is hidden under it. Not in water or villages.
@@ -955,6 +972,24 @@ function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
       [63, broken * 0.16 * cl(4.5, 7, 0.1, 0.4), 0.45],
     );
   }
+  // Step 98: Saltshore (layers 64-71): dune grasses thick on the dunes and thinning down the beach face, in drifts; pink
+  // creeper and yellow cushions knitting the sand behind them; young palms and silvery shrubs further back. The open
+  // beach is left bare.
+  if (cell.salt > 0.25 && cell.h > 1.25 && cell.lake < 0.5) {
+    const ss = smooth(0.25, 0.65, cell.salt) * (1 - 0.9 * smooth(0.05, 0.4, cell.village)) * smooth(0.7, 0.85, cell.c);
+    const dune = ss * smooth(1.7, 2.8, cell.h), low = ss * smooth(1.25, 1.7, cell.h) * (1 - smooth(1.9, 2.8, cell.h)), back = ss * cell.saltBack;
+    const drift = cl(4.4, 9, -0.12, 0.28);
+    kinds.push(
+      [64, dune * (0.05 + 0.4 * drift), 0.75],
+      [65, dune * (0.02 + 0.22 * drift) * cl(2.2, 6, 0.0, 0.3), 1.0],
+      [66, dune * 0.06 + low * (0.02 + 0.2 * cl(7.6, 7, 0.05, 0.35)), 0.5],
+      [67, dune * (1 - 0.7 * cell.saltBack) * (0.05 + 0.25 * drift), 0.72],
+      [68, (back * 0.28 + low * 0.1) * cl(6.3, 7, 0.05, 0.35), 0.24],
+      [69, (back * 0.14 + low * 0.08) * cl(9.8, 6, 0.12, 0.4), 0.24],
+      [70, back * 0.05 * cl(3.1, 9, 0.1, 0.35), 1.35],
+      [71, back * 0.08 * cl(5.7, 10, 0.05, 0.35), 1.05],
+    );
+  }
   // Step 81: the Sunscar's own plants (layers 8-11): dry tussocks in loose drifts, thorn shrubs scattered, the odd
   // pillar succulent standing alone on firmer ground, and a few tumbleweeds caught in hollows. Nothing in water.
   if (cell.dry > 0.2 && cell.h > 0.4 && cell.lake < 0.5) {
@@ -974,7 +1009,7 @@ function plantCell(cell: CellInfo, out: number[], place: (s: number, t: number, 
       const t = cell.j + hashU(cell.j * 3 + layer, cell.i + k, cell.face + 43);
       place(s, t, _o);
       const hgt = size * (0.7 + 0.55 * hashU(k, cell.i + layer, cell.j + 3));
-      const sway = layer >= 60 ? (layer === 60 ? 0 : 0.25) : layer === 59 ? 0.9 : layer >= 56 ? 0.3 : layer >= 54 ? 0 : layer >= 52 ? 0.2 : layer >= 50 ? 0.4 : layer >= 48 ? 0.85 : layer >= 44 ? 0.2 : layer >= 40 ? 0.6 : layer >= 36 ? 0.3 : layer >= 32 ? 0.85 : layer >= 28 ? 0.15 : layer >= 24 ? 0.7 : layer === 6 || layer === 9 ? 0.35 : layer === 10 ? 0.05 : layer === 11 ? 0.15 : layer >= 16 && layer <= 19 ? 0.8 : layer === 21 ? 0.1 : layer >= 20 ? 0.35 : layer === 4 || layer >= 12 ? 0.7 : 1;
+      const sway = layer >= 71 ? 0.3 : layer === 70 ? 0.55 : layer >= 68 ? 0.1 : layer >= 64 ? 1.15 : layer >= 60 ? (layer === 60 ? 0 : 0.25) : layer === 59 ? 0.9 : layer >= 56 ? 0.3 : layer >= 54 ? 0 : layer >= 52 ? 0.2 : layer >= 50 ? 0.4 : layer >= 48 ? 0.85 : layer >= 44 ? 0.2 : layer >= 40 ? 0.6 : layer >= 36 ? 0.3 : layer >= 32 ? 0.85 : layer >= 28 ? 0.15 : layer >= 24 ? 0.7 : layer === 6 || layer === 9 ? 0.35 : layer === 10 ? 0.05 : layer === 11 ? 0.15 : layer >= 16 && layer <= 19 ? 0.8 : layer === 21 ? 0.1 : layer >= 20 ? 0.35 : layer === 4 || layer >= 12 ? 0.7 : 1;
       out.push(_o[0], _o[1], _o[2], hashU(k, cell.j + layer, cell.i) * Math.PI * 2, hgt, hgt * aspect[layer], layer, hashU(cell.face + layer, cell.i * 7 + k, cell.j), dryLand * 0.4, 0, sway);
     }
   }

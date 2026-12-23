@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
-import { cubeTexture, float, sin, smoothstep, uniform } from 'three/tsl';
+import { cubeTexture, float, fract, sin, smoothstep, uniform } from 'three/tsl';
 import { GRID_N } from '../sim/planetConstants';
-import { ASHLANDS, EMBERLEAF, FROSTMOOR, GOLDGRASS, GREENWILD, MIREFEN, STONECROWN, SUNSCAR } from '../sim/planetSettings';
+import { ASHLANDS, EMBERLEAF, FROSTMOOR, GOLDGRASS, GREENWILD, MIREFEN, SALTSHORE, STONECROWN, SUNSCAR } from '../sim/planetSettings';
+import type { ShoreShapes } from '../sim/shore';
 import type { TerrainMap } from '../sim/terrainMap';
-import { texelDir } from './sea';
+import { seaTime, texelDir } from './sea';
 import { dirToFace, type FaceST } from './terrainMath';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -53,8 +54,17 @@ export class TerrainKindMap {
   readonly stone: Float32Array[] = [];
   readonly hasStone: boolean;
   readonly cube2: THREE.CubeTexture | null;
+  /**
+   * Step 98: Saltshore, in a third cube (made only when the planet has it): red = its weight, green = how far behind the
+   * dunes (0 on the open beach, 1 where the land behind takes over), blue = the rock shelves at the ends of the beaches.
+   */
+  readonly salt: Float32Array[] = [];
+  readonly saltBack: Float32Array[] = [];
+  readonly saltRock: Float32Array[] = [];
+  readonly hasSalt: boolean;
+  readonly cube3: THREE.CubeTexture | null;
 
-  constructor(map: TerrainMap) {
+  constructor(map: TerrainMap, shore: ShoreShapes | null = null) {
     this.hasDesert = this.soften(map, SUNSCAR, this.desert);
     this.hasJungle = this.soften(map, GREENWILD, this.jungle);
     this.hasSavanna = this.soften(map, GOLDGRASS, this.savanna);
@@ -63,6 +73,23 @@ export class TerrainKindMap {
     this.hasAsh = this.soften(map, ASHLANDS, this.ash);
     this.hasEmber = this.soften(map, EMBERLEAF, this.ember);
     this.hasStone = this.soften(map, STONECROWN, this.stone);
+    // (Its border is sharper than the others': the strip is only some 25 cells wide.)
+    this.hasSalt = this.soften(map, SALTSHORE, this.salt, 2);
+    if (this.hasSalt) {
+      const P = S * S;
+      for (let f = 0; f < 6; f++) {
+        const back = new Float32Array(P), rock = new Float32Array(P);
+        for (let k = 0; k < P; k++) {
+          const c = (shore?.coastCm[f * P + k] ?? 0) / 100, st = shore?.strip?.[f * P + k] ?? 1024;
+          const b = Math.min(1, Math.max(0, (c - 21) / 13));
+          back[k] = b * b * (3 - 2 * b);
+          rock[k] = c > 14 || c < -24 ? 0 : Math.max(0, 1 - Math.abs(st - 330) / 300);
+        }
+        this.saltBack.push(back);
+        this.saltRock.push(rock);
+      }
+    }
+    this.cube3 = this.hasSalt ? this.bake((f, s, t) => [this.saltAt(f, s, t), this.saltBackAt(f, s, t), this.at(this.saltRock, f, s, t), 0]) : null;
     this.cube = this.bake((f, s, t) => [this.desertAt(f, s, t), this.jungleAt(f, s, t), this.savannaAt(f, s, t), this.tundraAt(f, s, t)]);
     this.cube2 = this.hasMire || this.hasAsh || this.hasEmber || this.hasStone ? this.bake((f, s, t) => [this.hasMire ? this.mireAt(f, s, t) : 0, this.hasAsh ? this.ashAt(f, s, t) : 0, this.hasEmber ? this.emberAt(f, s, t) : 0, this.hasStone ? this.stoneAt(f, s, t) : 0]) : null;
   }
@@ -95,7 +122,7 @@ export class TerrainKindMap {
   }
 
   /** One terrain's weight per face and point (box-blurred), into out; true if the planet has any of it. */
-  private soften(map: TerrainMap, which: number, out: Float32Array[]): boolean {
+  private soften(map: TerrainMap, which: number, out: Float32Array[], soft = SOFT): boolean {
     let any = false;
     for (let f = 0; f < 6; f++) {
       const kind = map.kind[f];
@@ -107,19 +134,19 @@ export class TerrainKindMap {
         out.push(a);
         continue;
       }
-      const n = 2 * SOFT + 1;
+      const n = 2 * soft + 1;
       for (let pass = 0; pass < 2; pass++) {
         const b = new Float32Array(S * S), c = new Float32Array(S * S);
         for (let j = 0; j < S; j++)
           for (let i = 0; i < S; i++) {
             let sum = 0;
-            for (let d = -SOFT; d <= SOFT; d++) sum += a[j * S + Math.min(S - 1, Math.max(0, i + d))];
+            for (let d = -soft; d <= soft; d++) sum += a[j * S + Math.min(S - 1, Math.max(0, i + d))];
             b[j * S + i] = sum / n;
           }
         for (let j = 0; j < S; j++)
           for (let i = 0; i < S; i++) {
             let sum = 0;
-            for (let d = -SOFT; d <= SOFT; d++) sum += b[Math.min(S - 1, Math.max(0, j + d)) * S + i];
+            for (let d = -soft; d <= soft; d++) sum += b[Math.min(S - 1, Math.max(0, j + d)) * S + i];
             c[j * S + i] = sum / n;
           }
         a = c;
@@ -169,12 +196,27 @@ export class TerrainKindMap {
     return this.at(this.stone, face, s, t);
   }
 
+  /** Step 98: Saltshore weight (0..1) at grid position (face, s, t), bilinear; and how far behind the dunes (0..1). */
+  saltAt(face: number, s: number, t: number): number {
+    return this.at(this.salt, face, s, t);
+  }
+  saltBackAt(face: number, s: number, t: number): number {
+    return this.at(this.saltBack, face, s, t);
+  }
+
   private at(w: Float32Array[], face: number, s: number, t: number): number {
     const lv = w[face];
     const ss = Math.min(GRID_N - 1e-6, Math.max(0, s)), tt = Math.min(GRID_N - 1e-6, Math.max(0, t));
     const a = Math.floor(ss), b = Math.floor(tt), u = ss - a, v = tt - b;
     const k = b * S + a;
     return lv[k] * (1 - u) * (1 - v) + lv[k + 1] * u * (1 - v) + lv[k + S] * (1 - u) * v + lv[k + S + 1] * u * v;
+  }
+
+  /** Step 98: Saltshore's weight, back share and rock share at a world direction node (only on a planet with Saltshore). */
+  sampleSalt(up: N): { salt: N; back: N; rock: N } {
+    if (!this.cube3) return { salt: float(0), back: float(0), rock: float(0) };
+    const c = (cubeTexture as any)(this.cube3, up).level(0);
+    return { salt: c.r, back: c.g, rock: c.b };
   }
 
   /** The weights at a world direction node: desert = Sunscar 0..1, jungle = Greenwild 0..1. */
@@ -199,6 +241,25 @@ export function fenMist(p: N, h: N, dist: N): N {
   const bank = (sin as N)(p.x.mul(0.045)).mul((sin as N)(p.z.mul(0.037).add(p.y.mul(0.02)))).mul(0.35).add(0.75);
   return (smoothstep as N)(2.6, 0.3, h).mul((smoothstep as N)(6, 110, dist)).mul(bank).mul(fenMistU.strength);
 }
+
+/**
+ * Step 98: the wash on Saltshore's beaches: every 7.5 s or so a wave runs up the sand and slides back, the rhythm
+ * drifting along the coast. The sea's surface rises and falls by this many metres in the shallows (sea.ts) and the sand
+ * it reached stays dark behind it (terrainMaterial.ts). p: world position.
+ */
+export function washPhase(p: N): N {
+  return (fract as N)(seaTime.mul(1 / 7.5).add((sin as N)(p.x.mul(0.09).add(p.y.mul(0.05))).mul(0.55)).add((sin as N)(p.z.mul(0.083).sub(p.y.mul(0.06)).add(1.7)).mul(0.5)));
+}
+export function washRise(p: N): N {
+  const ph = washPhase(p);
+  return (smoothstep as N)(0, 0.24, ph).mul(float(1).sub((smoothstep as N)(0.27, 0.9, ph))).mul(WASH_M).sub(0.05);
+}
+/** How high up the sand is still wet from the last wave (m): it follows the wave up, and dries back more slowly. */
+export function washWet(p: N): N {
+  const ph = washPhase(p);
+  return (smoothstep as N)(0, 0.24, ph).mul(float(1).sub((smoothstep as N)(0.4, 1, ph).mul(0.8))).mul(WASH_M);
+}
+export const WASH_M = 0.34;
 
 let current: TerrainKindMap | null = null;
 /** main sets the map (only on a planet with a terrain other than Greenwood) before the ground material is made. */

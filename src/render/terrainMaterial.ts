@@ -12,7 +12,7 @@ import { R } from './terrainMath';
 import type { TerrainTextures } from './terrainTextures';
 import { volcanic } from './volcanic';
 import { inlandWater } from './lakeGround';
-import { fenMist, fenMistU, terrainKinds } from './terrainKinds';
+import { fenMist, fenMistU, terrainKinds, washWet } from './terrainKinds';
 
 /** Step 12a: texture layers of the volcanic ground (after the boulder stone, layer 8). */
 export const LAYER_LAVA = 9;
@@ -78,6 +78,13 @@ const STONE_NORMAL = [1.0, 1.0, 0.8, 0.7, 0.8];
 /** Step 96: Stonecrown water: cold steel-blue shallows; its lakes milky glacier blue (rock flour hanging in the water). */
 const STONE_SHALLOW = vec3(0.045, 0.085, 0.1);
 const STONE_TARN = vec3(0.13, 0.33, 0.38);
+/** Step 98: Saltshore's layers (pale rippled sand, firm damp sand, tideline, shore rock, planted sand), after Stonecrown's. */
+const SALT_COUNT = 5;
+const SALT_ROTATION = [0, 0.8, 2.1, 0.45, 1.6];
+const SALT_NORMAL = [0.8, 0.7, 0.9, 1.0, 0.8];
+/** Step 98: Saltshore water: bright clear turquoise over pale sand. */
+const SALT_BED = vec3(0.5, 0.42, 0.3);
+const SALT_SHALLOW = vec3(0.03, 0.225, 0.235);
 /** Step 92: Ashlands water: dark slate sea shallows; the warm pools milky blue-green. */
 const ASH_SHALLOW = vec3(0.022, 0.03, 0.034);
 const ASH_POOL = vec3(0.16, 0.36, 0.34);
@@ -252,10 +259,13 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // Step 96: Stonecrown's after Emberleaf's.
   const cBase = emberOn ? eBase + EMBER_COUNT : eBase;
   const stoneOn = !!kinds?.hasStone && mats.length >= cBase + STONE_COUNT;
-  const ids = Array.from({ length: Math.min(stoneOn ? cBase + STONE_COUNT : emberOn ? eBase + EMBER_COUNT : ashOn ? aBase + ASH_COUNT : mireOn ? mBase + MIRE_COUNT : tundraOn ? tBase + TUNDRA_COUNT : savannaOn ? sBase + SAVANNA_COUNT : jungleOn ? jBase + JUNGLE_COUNT : desertOn ? DESERT_LAYERS : LAYERS, mats.length) }, (_, i) => i);
+  // Step 98: Saltshore's after Stonecrown's.
+  const bBase = stoneOn ? cBase + STONE_COUNT : cBase;
+  const saltOn = !!kinds?.hasSalt && mats.length >= bBase + SALT_COUNT;
+  const ids = Array.from({ length: Math.min(saltOn ? bBase + SALT_COUNT : stoneOn ? cBase + STONE_COUNT : emberOn ? eBase + EMBER_COUNT : ashOn ? aBase + ASH_COUNT : mireOn ? mBase + MIRE_COUNT : tundraOn ? tBase + TUNDRA_COUNT : savannaOn ? sBase + SAVANNA_COUNT : jungleOn ? jBase + JUNGLE_COUNT : desertOn ? DESERT_LAYERS : LAYERS, mats.length) }, (_, i) => i);
   // (Rotation and normal strength by layer; the jungle's and savanna's own after whatever comes before them.)
-  const rotOf = (i: number): number => (stoneOn && i >= cBase ? STONE_ROTATION[i - cBase] : emberOn && i >= eBase ? EMBER_ROTATION[i - eBase] : ashOn && i >= aBase ? ASH_ROTATION[i - aBase] : mireOn && i >= mBase ? MIRE_ROTATION[i - mBase] : tundraOn && i >= tBase ? TUNDRA_ROTATION[i - tBase] : savannaOn && i >= sBase ? SAVANNA_ROTATION[i - sBase] : jungleOn && i >= jBase ? JUNGLE_ROTATION[i - jBase] : ROTATION[i]);
-  const nsOf = (i: number): number => (stoneOn && i >= cBase ? STONE_NORMAL[i - cBase] : emberOn && i >= eBase ? EMBER_NORMAL[i - eBase] : ashOn && i >= aBase ? ASH_NORMAL[i - aBase] : mireOn && i >= mBase ? MIRE_NORMAL[i - mBase] : tundraOn && i >= tBase ? TUNDRA_NORMAL[i - tBase] : savannaOn && i >= sBase ? SAVANNA_NORMAL[i - sBase] : jungleOn && i >= jBase ? JUNGLE_NORMAL[i - jBase] : NORMAL_STRENGTH[i]);
+  const rotOf = (i: number): number => (saltOn && i >= bBase ? SALT_ROTATION[i - bBase] : stoneOn && i >= cBase ? STONE_ROTATION[i - cBase] : emberOn && i >= eBase ? EMBER_ROTATION[i - eBase] : ashOn && i >= aBase ? ASH_ROTATION[i - aBase] : mireOn && i >= mBase ? MIRE_ROTATION[i - mBase] : tundraOn && i >= tBase ? TUNDRA_ROTATION[i - tBase] : savannaOn && i >= sBase ? SAVANNA_ROTATION[i - sBase] : jungleOn && i >= jBase ? JUNGLE_ROTATION[i - jBase] : ROTATION[i]);
+  const nsOf = (i: number): number => (saltOn && i >= bBase ? SALT_NORMAL[i - bBase] : stoneOn && i >= cBase ? STONE_NORMAL[i - cBase] : emberOn && i >= eBase ? EMBER_NORMAL[i - eBase] : ashOn && i >= aBase ? ASH_NORMAL[i - aBase] : mireOn && i >= mBase ? MIRE_NORMAL[i - mBase] : tundraOn && i >= tBase ? TUNDRA_NORMAL[i - tBase] : savannaOn && i >= sBase ? SAVANNA_NORMAL[i - sBase] : jungleOn && i >= jBase ? JUNGLE_NORMAL[i - jBase] : NORMAL_STRENGTH[i]);
   const strata = (i: number): boolean => i === MAT.cliff || (desertOn && i === LAYER_SANDSTONE) || (jungleOn && i === jBase + J_ROCK);
   const tabA = table(ids.map((i) => [1 / mats[i].tileM, Math.cos(rotOf(i)), Math.sin(rotOf(i)), nsOf(i)]), 'matA');
   const tabB = table(ids.map((i) => [mats[i].tileM * 40, mats[i].tileM * 130, mats[i].avgRoughness, strata(i) ? 1 : 0]), 'matB');
@@ -367,6 +377,14 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
     const cRaw = kinds.sample(up).stone;
     const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(8.4, 1.9, 6.2).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(8.4, 1.9, 6.2))).sub(0.5)).add(noise3(p.mul(1 / 2.6).add(vec3(2.5, 7.1, 4.8))).sub(0.5).mul(0.4));
     stoneW = smoothstep(0.3, 0.7, cRaw.add(wob.mul(cRaw.mul(float(1).sub(cRaw)).mul(3)))).toVar('stoneW');
+  }
+  // Step 98: Saltshore (the third cube's red channel), wobbled at a finer scale: the strip is narrow.
+  let saltW: N = float(0);
+  const salty = saltOn && kinds ? kinds.sampleSalt(up) : null;
+  if (salty) {
+    const bRaw = salty.salt;
+    const wob = noise3(p.mul(1 / 8).add(vec3(2.9, 5.3, 9.4))).sub(0.5).add(noise3(p.mul(1 / 2.4).add(vec3(6.6, 1.8, 3.5))).sub(0.5).mul(0.45));
+    saltW = smoothstep(0.3, 0.66, bRaw.add(wob.mul(bRaw.mul(float(1).sub(bRaw)).mul(3)))).toVar('saltW');
   }
   const bedW = hasRiver ? inland.river.mul(inland.area).mul(float(1).sub(smoothstep(0.15, 0.45, h.add(shoreJitter.mul(0.4))))).toVar('riverBedW') : float(0);
   const bankW = hasRiver
@@ -610,6 +628,39 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
     );
   }
 
+  // Step 98: Saltshore's ground in place of everything but lava and rivers. From the water up: firm damp sand (the rules'
+  // quick ground), a broken line of shells and seaweed where the last tide stood, then pale rippled sand over the open
+  // beach and the dunes; behind the dunes creeping plants knit the sand together. Rock shelves at the ends of the
+  // beaches, and wherever it is steep. Under the sea it is all pale sand.
+  let saltSand: N = float(0);
+  if (salty) {
+    const bIn = saltW.mul(float(1).sub(volcAll)).mul(float(1).sub(riverAll));
+    const fine = noise3(p.mul(1 / 0.7).add(vec3(3.9, 0.8, 7.2))).sub(0.5).toVar('saltFine');
+    const patch = noise3(p.mul(1 / 4.6).add(vec3(8.2, 3.7, 1.1))).toVar('saltPatch');
+    const hj = h.add(shoreJitter.mul(0.55)).toVar('saltH');
+    const steepR = smoothstep(0.87, 0.76, c.add(fine.mul(0.05)));
+    const rockM = clamp(max(smoothstep(0.42, 0.62, salty.rock.add(patch.sub(0.5).mul(0.7)).add(fine.mul(0.2))).mul(smoothstep(-1.2, -0.3, h)), steepR), 0, 1).toVar('saltRockM');
+    const wetM = smoothstep(-0.12, 0.0, h);
+    const firm = float(1).sub(smoothstep(0.42, 0.62, hj)).mul(wetM);
+    const tide = smoothstep(0.5, 0.62, hj).mul(float(1).sub(smoothstep(0.74, 0.95, hj))).mul(smoothstep(0.36, 0.56, patch.add(fine.mul(0.3))));
+    const mat5 = clamp(salty.back.mul(1.5).add(patch.sub(0.5).mul(1.1)).add(fine.mul(0.25)).sub(0.12), 0, 1).mul(smoothstep(1.3, 1.9, h));
+    const matM = smoothstep(0.3, 0.6, mat5).toVar('saltMatM');
+    const sandM = float(1).sub(rockM);
+    const bOut = float(1).sub(saltW);
+    const keepL = [LAYER_LAVA, LAYER_CRUST, LAYER_BASALT, LAYER_BASALT + 1, LAYER_BASALT + 2];
+    for (let q = 0; q < w.length; q++) if (!keepL.includes(q)) w[q] = w[q].mul(bOut);
+    while (w.length < bBase) w.push(float(0));
+    const dryS = float(1).sub(firm).mul(float(1).sub(tide));
+    w.push(
+      sandM.mul(dryS).mul(float(1).sub(matM)).mul(bIn),
+      sandM.mul(firm).mul(bIn),
+      sandM.mul(tide).mul(bIn),
+      rockM.mul(bIn),
+      sandM.mul(dryS).mul(matM).mul(bIn),
+    );
+    saltSand = sandM.mul(bIn).toVar('saltSand');
+  }
+
   // Two strongest materials.
   let w1: N = w[0];
   let i1: N = int(0);
@@ -833,7 +884,10 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   const runTop = float(0.1).add(float(0.38).mul(smoothstep(0, 0.18, runPh)).mul(float(1).sub(smoothstep(0.18, 1, runPh).mul(0.85))));
   const runWet = lite ? float(0) : float(1).sub(smoothstep(runTop.sub(0.06), runTop.add(0.04), h.add(shoreJitter.mul(0.3)))).mul(smoothstep(-0.1, 0.05, h))
     .mul(w[MAT.sand].add(w[MAT.wetsand])).mul(smoothstep(0.9, 0.97, c)).mul(float(1).sub(lake));
-  const damp = max(wetW.mul(float(1).sub(pebbles)).mul(w[MAT.sand]), runWet.mul(0.75)).toVar('damp');
+  // (Step 98: Saltshore's sand darkens under its own wash and glistens for a while after it.)
+  const saltWet = salty && !lite ? saltSand.mul(float(1).sub(smoothstep(-0.02, 0.07, h.sub(washWet(p)).add(shoreJitter.mul(0.12))))).mul(smoothstep(-0.25, -0.02, h)).mul(float(1).sub(lake)).toVar('saltWet') : float(0);
+  const damp0 = max(wetW.mul(float(1).sub(pebbles)).mul(w[MAT.sand]), runWet.mul(0.75));
+  const damp = max(damp0, saltWet.mul(0.8)).toVar('damp');
   col = col.mul(mix(float(1), float(0.68), damp));
   rough = mix(rough, float(0.35), damp);
   const veg = w[0].add(w[5]); // grass + forest floor
@@ -862,6 +916,8 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // (Step 92: the Ashlands' seabed is black volcanic sand and grit.)
   const bedSand = ashOn ? mix(SEABED_SAND, vec3(0.045, 0.043, 0.04), ashW) : SEABED_SAND;
   col = mix(col, mix(ashOn ? mix(SEA_FLOOR, vec3(0.03, 0.03, 0.03), ashW) : SEA_FLOOR, bedSand, bedFlat), bed);
+  // (Step 98: Saltshore's is clean pale sand all the way down.)
+  if (salty) col = mix(col, SALT_BED, saltW.mul(float(1).sub(inland.river)).mul(smoothstep(-0.12, -0.5, h)).mul(0.85));
   // Under water: light crosses the water down to the ground and back up to the eye (bent towards straight
   // down at the surface), losing red first; the water's own colour fills in what was absorbed (seaLook.ts).
   const wd = max(h.negate(), 0);
@@ -895,7 +951,9 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // (Step 94: Emberleaf's shallows a little amber.)
   const seaShallow6 = emberOn ? mix(seaShallow5, EMBER_SHALLOW, emberW.mul(0.6)) : seaShallow5;
   // (Step 96: Stonecrown's cold steel blue.)
-  const seaShallow = stoneOn ? mix(seaShallow6, STONE_SHALLOW, stoneW.mul(0.8)) : seaShallow6;
+  const seaShallow7 = stoneOn ? mix(seaShallow6, STONE_SHALLOW, stoneW.mul(0.8)) : seaShallow6;
+  // (Step 98: Saltshore's bright turquoise.)
+  const seaShallow = salty ? mix(seaShallow7, SALT_SHALLOW, saltW) : seaShallow7;
   const tone0 = mix(mix(seaShallow, vec3(...WATER_DEEP), toneT), mix(vec3(...LAKE_SHALLOW), vec3(...LAKE_DEEP), toneT), lake);
   const tone = emberOn ? mix(tone0, mix(vec3(0.13, 0.066, 0.016), vec3(0.05, 0.022, 0.005), toneT), emberFresh) : tone0;
   col = col.mul(trans).add(tone.mul(vec3(1).sub(trans)));

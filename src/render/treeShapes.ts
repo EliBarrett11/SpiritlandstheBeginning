@@ -1,5 +1,5 @@
 import { Rng } from '../sim/rng';
-import { ASHFIG, BIRCH, BOGCYPRESS, CHARRED, CINDERPINE, COPPERBEECH, EMBERWOOD, GOLDENOAK, BOTTLE, CANE, CRAGBERRY, CROOKWILLOW, CROWN, DROWNED, FERN, FROSTFIR, KNOTWOOD, MANGROVE, PADDLE, PALETREE, PALM, PARASOL, PINE, SNAG, THORN, TREE_VARIANTS, WEEPWILLOW, WINDPINE, YELLOWBARK } from '../sim/trees';
+import { ASHFIG, BIRCH, BOGCYPRESS, CHARRED, CINDERPINE, COPPERBEECH, DRUMLEAF, EMBERWOOD, GOLDENOAK, BOTTLE, CANE, CRAGBERRY, CROOKWILLOW, CROWN, DROWNED, FERN, FROSTFIR, KNOTWOOD, MANGROVE, PADDLE, PALETREE, PALM, PARASOL, PINE, SALTPALM, SIGHWOOD, SNAG, THORN, TREE_VARIANTS, WEEPWILLOW, WINDPINE, YELLOWBARK } from '../sim/trees';
 
 /**
  * Tree shapes, generated in code at load (seeded: the same every time). Pure maths, no three.js: the result is
@@ -62,6 +62,9 @@ export const TREE_HEIGHT = {
   [EMBERWOOD]: [8, 12], [GOLDENOAK]: [11, 16], [COPPERBEECH]: [14, 19],
   // Step 96: the Windpine squat and swept; the Cragberry a small slender tree; the Knotwood hardly more than a bush.
   [WINDPINE]: [6, 10], [CRAGBERRY]: [5, 8], [KNOTWOOD]: [2.2, 4],
+  // Step 98: the Saltpalm's height is where its crown hangs (its leaning trunk is longer); the Sighwood tall and thin; the
+  // Drumleaf a low crooked dome.
+  [SALTPALM]: [6.5, 10.5], [SIGHWOOD]: [11, 16], [DRUMLEAF]: [3.6, 6],
 } as const;
 /**
  * Per-tree scale: the rules' size value (0..255) picks a height in the species' range, and the shape is scaled to
@@ -72,7 +75,7 @@ export function treeScale(species: number, size: number, shapeHeight: number): n
   return (lo + (hi - lo) * (size / 255)) / shapeHeight;
 }
 /** Bark texture repeat (m), as in tools/treeTextures.mjs. */
-const BARK_TILE = { [PINE]: 0.9, [BIRCH]: 0.7, [PALM]: 0.8, [THORN]: 0.7, [SNAG]: 0.7, [CROWN]: 1.4, [FERN]: 0.6, [CANE]: 0.5, [PADDLE]: 0.7, [MANGROVE]: 0.8, [PARASOL]: 0.8, [BOTTLE]: 2.2, [YELLOWBARK]: 0.7, [FROSTFIR]: 0.9, [CROOKWILLOW]: 0.6, [PALETREE]: 0.8, [WEEPWILLOW]: 0.9, [DROWNED]: 0.9, [BOGCYPRESS]: 0.8, [CHARRED]: 0.9, [CINDERPINE]: 0.9, [ASHFIG]: 0.8, [EMBERWOOD]: 0.9, [GOLDENOAK]: 1.1, [COPPERBEECH]: 1.2, [WINDPINE]: 0.9, [CRAGBERRY]: 0.6, [KNOTWOOD]: 0.7 } as const;
+const BARK_TILE = { [PINE]: 0.9, [BIRCH]: 0.7, [PALM]: 0.8, [THORN]: 0.7, [SNAG]: 0.7, [CROWN]: 1.4, [FERN]: 0.6, [CANE]: 0.5, [PADDLE]: 0.7, [MANGROVE]: 0.8, [PARASOL]: 0.8, [BOTTLE]: 2.2, [YELLOWBARK]: 0.7, [FROSTFIR]: 0.9, [CROOKWILLOW]: 0.6, [PALETREE]: 0.8, [WEEPWILLOW]: 0.9, [DROWNED]: 0.9, [BOGCYPRESS]: 0.8, [CHARRED]: 0.9, [CINDERPINE]: 0.9, [ASHFIG]: 0.8, [EMBERWOOD]: 0.9, [GOLDENOAK]: 1.1, [COPPERBEECH]: 1.2, [WINDPINE]: 0.9, [CRAGBERRY]: 0.6, [KNOTWOOD]: 0.7, [SALTPALM]: 0.8, [SIGHWOOD]: 0.9, [DRUMLEAF]: 0.9 } as const;
 
 type V3 = [number, number, number];
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -268,8 +271,10 @@ export function buildTree(species: number, variant: number, lod: number, cards: 
   if (species === CHARRED) return buildCharred(variant, lod, cards);
   if (species === CINDERPINE) return buildCinderpine(variant, lod, cards);
   if (species === ASHFIG) return buildAshfig(variant, lod, cards);
-  if (species === EMBERWOOD || species === GOLDENOAK || species === COPPERBEECH || species === CRAGBERRY) return buildAutumn(species, variant, lod, cards);
+  if (species === EMBERWOOD || species === GOLDENOAK || species === COPPERBEECH || species === CRAGBERRY || species === DRUMLEAF) return buildAutumn(species, variant, lod, cards);
   if (species === WINDPINE) return buildWindpine(variant, lod, cards);
+  if (species === SALTPALM) return buildSaltpalm(variant, lod, cards);
+  if (species === SIGHWOOD) return buildSighwood(variant, lod, cards);
   if (species === KNOTWOOD) return buildKnotwood(variant, lod, cards);
   return species === PINE ? buildPine(variant, lod, cards) : buildBirch(variant, lod, cards);
 }
@@ -1709,6 +1714,8 @@ const AUTUMN: Record<number, AutumnForm> = {
   [COPPERBEECH]: { cards: 88, seed: 45000, height: [15, 18], trunkR: [0.28, 0.38], split: [0.2, 0.26], leader: true, limbs: [12, 15], rise: [0.45, 1.0], crook: 0.1, limbR: 0.3, crownR: [3.7, 4.6], foot: 0.2, clusters: 58, perCluster: [8, 2], size: [1.25, 1.75] },
   // Step 96: Stonecrown's Cragberry: a few slim grey stems rising from low down, an airy upright crown hung with berries.
   [CRAGBERRY]: { cards: 96, seed: 47000, height: [5.8, 7.4], trunkR: [0.1, 0.14], split: [0.12, 0.2], leader: false, limbs: [4, 6], rise: [0.85, 1.35], crook: 0.16, limbR: 0.6, crownR: [1.7, 2.3], foot: 0.28, clusters: 34, perCluster: [6, 2], size: [0.75, 1.05] },
+  // Step 98: Saltshore's Drumleaf: a short crooked trunk forking low into sprawling limbs under a wide dome of big round leaves.
+  [DRUMLEAF]: { cards: 112, seed: 53000, height: [4.0, 5.0], trunkR: [0.15, 0.22], split: [0.16, 0.26], leader: false, limbs: [5, 7], rise: [0.15, 1.0], crook: 0.42, limbR: 0.62, crownR: [2.7, 3.5], foot: 0.2, clusters: 40, perCluster: [5, 2], size: [0.95, 1.3] },
 };
 
 /**
@@ -1950,6 +1957,155 @@ function buildKnotwood(variant: number, lod: number, cards: CardInfo[]): TreeSha
   return finish(KNOTWOOD, variant, lod, bark, leaves, crownC[1], crownR[0]);
 }
 
+// ---------------------------------------------------------------- step 98: Saltshore's trees
+/** Saltshore's card layers, after Stonecrown's 12. */
+const SHC = { palm: 104, sigh: 108 };
+
+/**
+ * A palm frond: a strip along a drooping rib, folded a little along it like a shallow roof, its card upright (the rib up
+ * the card's middle). `out` is the way it grows, `el` its climb at the start (radians), `droop` how far it bends over.
+ */
+function frond(b: Builder, at: V3, az: number, el: number, droop: number, length: number, fold: number, info: CardInfo, segs: number, height: number, phase: number, crownC: V3): void {
+  const side: V3 = [-Math.sin(az), 0, Math.cos(az)];
+  const w = (length * info.aspect) / 2;
+  const base = b.count;
+  let p = at;
+  for (let k = 0; k <= segs; k++) {
+    const t = k / segs;
+    const a = el - droop * t ** 1.25;
+    const d = dirAE(az, a), n = norm(cross(side, d));
+    const up: V3 = n[1] < 0 ? mul(n, -1) : n;
+    // The leaflets hang more towards the tip.
+    const drop = fold * (0.35 + 0.65 * t);
+    const ao = 0.62 + 0.38 * Math.min(1, t * 1.6);
+    const trunkW = Math.max(0, p[1] / height) ** 2;
+    const rel = norm(sub(p, crownC));
+    for (const u of [-1, 0, 1] as const) {
+      const q = add(add(p, mul(side, u * w * Math.cos(drop))), mul(up, -Math.abs(u) * w * Math.sin(drop)));
+      const nn = norm(add(add(mul(up, 0.75), mul(side, u * 0.4)), mul(rel, 0.35)));
+      b.vert(q, nn, 0.5 + u * 0.5, t, [trunkW, 0.25 + 1.5 * t, 1, phase], ao, info.layer);
+    }
+    p = add(p, mul(d, length / segs));
+  }
+  for (let k = 0; k < segs; k++)
+    for (const s of [0, 1]) {
+      const a = base + k * 3 + s;
+      b.idx.push(a, a + 1, a + 3, a + 3, a + 1, a + 4);
+    }
+}
+
+/**
+ * The Saltpalm: a ringed trunk that leaves the sand at a slant (towards +x: trees.ts turns every one of them out to sea)
+ * and curves up to a full head of long arching fronds, a few of them yellowed, dead ones hanging, green nuts below.
+ */
+function buildSaltpalm(variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const r = new Rng(55000 + variant * 4421);
+  const rd = new Rng(56000 + variant * 4421 + lod * 31);
+  const full = lod === 0;
+  const tile = BARK_TILE[SALTPALM];
+  const live = [cards.find((c) => c.layer === SHC.palm)!, cards.find((c) => c.layer === SHC.palm + 1)!];
+  const yellow = cards.find((c) => c.layer === SHC.palm + 2)!, dead = cards.find((c) => c.layer === SHC.palm + 3)!;
+  const bark = new Builder();
+  const leaves = new Builder();
+  const H = range(r, 7.2, 9.2);
+  // The trunk's lean from the upright, from its foot to its head.
+  const a0 = range(r, 0.35, 0.95), a1 = range(r, 0.02, 0.22), side = range(r, -0.12, 0.12);
+  const NT = full ? 18 : 8;
+  const pts: V3[] = [[0, 0, 0]];
+  const lean = (t: number): number => a0 + (a1 - a0) * Math.min(1, t * 1.15) ** 0.8;
+  // (Stepped until it reaches its height.)
+  let x = 0, z = 0;
+  const steps = 60;
+  for (let k = 1; k <= steps; k++) {
+    const t = k / steps, dy = H / steps, s = Math.tan(lean(t));
+    x += s * dy;
+    z += (side + 0.08 * Math.sin(t * 5 + variant)) * dy;
+    pts.push([x, t * H, z]);
+  }
+  const baseR = range(r, 0.17, 0.22);
+  const trunk: Node[] = [{ p: [-Math.tan(a0) * 0.6, -0.6, 0], r: baseR * 1.75 }];
+  for (let k = 0; k <= NT; k++) {
+    const t = k / NT, p = pts[Math.round(t * steps)];
+    trunk.push({ p, r: baseR * (1 - 0.3 * t) * (1 + 0.7 * Math.exp((-t * H) / 0.5)) * (1 + (full ? 0.035 * Math.sin(k * 2.6) : 0)) });
+  }
+  const height = H + 1.5;
+  tube(bark, trunk, { segments: full ? 9 : 6, tile, height, branch: () => 0, phase: rnd(r), ao: (k) => 0.72 + 0.2 * Math.min(1, Math.max(0, trunk[k].p[1]) / 3) });
+  const top = pts[steps];
+  // The knob of leaf bases, and a ring of nuts under it.
+  tube(bark, [{ p: add(top, [0, -0.35, 0]), r: baseR * 0.72 }, { p: add(top, [0, 0.05, 0]), r: baseR * 1.15 }, { p: add(top, [0, 0.45, 0]), r: 0.05 }], { segments: full ? 8 : 5, tile, height, branch: () => 0, phase: 0, ao: () => 0.55 });
+  if (full) {
+    const nuts = 4 + Math.floor(rnd(r) * 4);
+    for (let k = 0; k < nuts; k++) {
+      const a = (k / nuts) * 6.283 + range(r, -0.3, 0.3), c = add(top, [Math.cos(a) * 0.27, -0.2 - 0.12 * (k % 2), Math.sin(a) * 0.27]);
+      tube(bark, [[-0.15, 0.03], [-0.08, 0.1], [0.02, 0.115], [0.1, 0.07], [0.14, 0.015]].map(([y, q]) => ({ p: add(c, [0, y, 0]), r: q })), { segments: 6, tile, height, branch: () => 0, phase: 0, ao: () => 0.5 });
+    }
+  }
+  const crownC: V3 = add(top, [0, 0.2, 0]);
+  const at = add(top, [0, 0.12, 0]);
+  const n = full ? 19 + Math.floor(rnd(r) * 5) : 13;
+  let az = range(r, 0, 6.3);
+  for (let k = 0; k < n; k++) {
+    az += 2.39996 + range(rd, -0.2, 0.2);
+    const age = k / n;
+    const el = 1.3 - 1.5 * age + range(rd, -0.1, 0.1);
+    const info = age > 0.86 && rnd(rd) < 0.6 ? yellow : live[rnd(rd) < 0.6 ? 0 : 1];
+    frond(leaves, at, az, el, range(rd, 1.0, 1.5) - 0.25 * age, range(rd, 3.1, 3.9) * (1 - 0.18 * (1 - age)), range(rd, 0.3, 0.6), info, full ? 6 : 3, height, rnd(rd), crownC);
+  }
+  // Dead fronds hanging down the trunk.
+  const nd = full ? 2 + Math.floor(rnd(r) * 3) : 2;
+  for (let k = 0; k < nd; k++) frond(leaves, add(top, [0, -0.1, 0]), az + k * 2.1, -0.65 + range(rd, -0.1, 0.1), 0.75, range(rd, 2.3, 2.9), 0.9, dead, full ? 4 : 2, height, rnd(rd), crownC);
+  return finish(SALTPALM, variant, lod, bark, leaves, crownC[1], 3.4);
+}
+
+/** The Sighwood: a tall thin shaggy-barked tree whose hair-fine grey-green needles hang from upswept branches. */
+function buildSighwood(variant: number, lod: number, cards: CardInfo[]): TreeShape {
+  const r = new Rng(57000 + variant * 4733);
+  const rd = new Rng(58000 + variant * 4733 + lod * 31);
+  const full = lod === 0;
+  const tile = BARK_TILE[SIGHWOOD];
+  const sprays = layerCards(cards, SHC.sigh);
+  const bark = new Builder();
+  const leaves = new Builder();
+  const H = range(r, 11.5, 14.5);
+  const baseR = range(r, 0.2, 0.28);
+  const leanAz = range(r, 0, 6.3), lean = range(r, 0.01, 0.07), wob = range(r, 0, 6.3);
+  const axis = (y: number): V3 => [Math.cos(leanAz) * lean * y + Math.sin(y * 0.55 + wob) * 0.018 * y, y, Math.sin(leanAz) * lean * y + Math.cos(y * 0.47 + wob) * 0.018 * y];
+  const trunk: Node[] = [];
+  const NT = full ? 14 : 7;
+  for (let k = 0; k <= NT; k++) {
+    const y = -0.8 + ((H * 0.97 + 0.8) * k) / NT, yy = Math.max(0, y);
+    trunk.push({ p: axis(y), r: Math.max(0.025, baseR * (1 - 0.9 * (yy / H)) * (1 + 0.7 * Math.exp(-yy / 0.4))) });
+  }
+  tube(bark, trunk, { segments: full ? 9 : 6, tile, height: H, branch: () => 0, phase: rnd(r), ao: (k) => 0.66 + 0.2 * Math.min(1, trunk[k].p[1] / H) });
+  const mid = axis(H * 0.6);
+  const crownC: V3 = [mid[0], H * 0.6, mid[2]];
+  const crownR: [number, number] = [2.5, H * 0.42];
+  const nb = full ? 26 : 13;
+  let az = range(r, 0, 6.3);
+  for (let b = 0; b < nb; b++) {
+    az += 2.39996 + range(r, -0.3, 0.3);
+    const f = b / (nb - 1);
+    const y = H * (0.24 + 0.71 * f);
+    const L = (0.9 + 2.3 * Math.sin(Math.PI * (0.18 + 0.78 * f)) ** 0.8) * range(r, 0.8, 1.15);
+    const d = dirAE(az, range(r, 0.5, 0.95));
+    const phase = rnd(r), bw = L / 3, n = full ? 5 : 3;
+    // Upswept, then the tip weighs over.
+    const nodes = crook(branchNodes(axis(y), d, L, 0.02 + 0.016 * L, 0.007, norm(cross(d, [0, 1, 0])), -0.75, n), r, 0.16);
+    tube(bark, nodes, { segments: full ? 4 : 3, tile, height: H, phase, branch: (i) => (i / (n - 1)) * bw, ao: () => 0.66 });
+    const nc = full ? 9 : 4;
+    for (let k = 0; k < nc; k++) {
+      const t = 0.25 + (0.75 * (k + 0.5)) / nc, x = t * (n - 1), i0 = Math.min(n - 2, Math.floor(x));
+      const at = add(mul(nodes[i0].p, 1 - (x - i0)), mul(nodes[i0 + 1].p, x - i0));
+      // (The spray hangs from its top corner: its "up" is nearly the world's.)
+      const up = norm([d[0] * -0.35 + range(rd, -0.35, 0.35), 1, d[2] * -0.35 + range(rd, -0.35, 0.35)]);
+      card(leaves, { at: add(at, [range(rd, -0.12, 0.12), 0.08, range(rd, -0.12, 0.12)]), up, size: (full ? range(rd, 1.25, 1.8) : range(rd, 2.1, 2.6)), roll: range(rd, 0, 6.3), card: pickCard(sprays, rd), crownC, crownR, height: H, branchW: 0.4 + bw * t, phase });
+    }
+  }
+  const top = axis(H * 0.97);
+  for (let k = 0; k < (full ? 6 : 3); k++) card(leaves, { at: add(top, [range(rd, -0.1, 0.1), range(rd, -0.3, 0.35), range(rd, -0.1, 0.1)]), up: norm([range(rd, -0.3, 0.3), 1, range(rd, -0.3, 0.3)]), size: full ? 1.3 : 2, roll: range(rd, 0, 6.3), card: pickCard(sprays, rd), crownC, crownR, height: H, branchW: 0.5, phase: rnd(rd) });
+  return finish(SIGHWOOD, variant, lod, bark, leaves, crownC[1], crownR[1]);
+}
+
 /** Step 95: the Crimson Elder's size (m): its height and how far its crown reaches. */
 export const ELDER = { height: 28, reach: 14.5 };
 
@@ -2081,6 +2237,8 @@ export function buildElder(cards: CardInfo[], groundAt: (x: number, z: number) =
  * the savanna (step 85; a savanna planet loads the desert's and jungle's too).
  */
 export function speciesSet(barks: number): number[] {
+  // Step 98: 30 with Saltshore (a Saltshore planet loads every set before it).
+  if (barks >= 30) return [...speciesSet(27), SALTPALM, SIGHWOOD, DRUMLEAF];
   // Step 96: 27 with Stonecrown (a Stonecrown planet loads every set before it).
   if (barks >= 27) return [...speciesSet(24), WINDPINE, CRAGBERRY, KNOTWOOD];
   // Step 94: 24 with Emberleaf (an Emberleaf planet loads every set before it).
@@ -2130,6 +2288,8 @@ export const IMPOSTOR_BAND_COLUMNS = 64;
 /** Step 92: columns per band for an atlas of this many variants: an Ashlands planet's 22 species (264 columns) take 68 a
  * band, so four bands of 120 px cells still fit in 8192 px both ways. */
 export function impostorBandColumns(total: number): number {
+  // Step 98: a Saltshore planet's 31 species (372 columns) take 75 a band in five bands, at 96 px a cell.
+  if (total > 4 * 84) return Math.ceil(total / 5);
   // Step 94: an Emberleaf planet's 25 species (300 columns) take 75 a band, at 108 px a cell.
   if (total > 4 * 68) return Math.ceil(total / 4);
   return total > 4 * IMPOSTOR_BAND_COLUMNS ? 68 : IMPOSTOR_BAND_COLUMNS;
@@ -2145,7 +2305,7 @@ export function impostorLayout(set: number[] = [PINE, BIRCH]): { entries: Impost
   const columns = Math.min(entries.length, impostorBandColumns(entries.length));
   const bands = Math.ceil(entries.length / columns);
   // Step 90: four bands (a swamp planet's 19 species) would stack past 8192 px at 128 px a cell: 120 px then.
-  const cell = columns > 75 ? IMPOSTOR_CELL_TINY : columns > 68 ? IMPOSTOR_CELL_LEAST : bands > 3 ? IMPOSTOR_CELL_SMALL : IMPOSTOR_CELL;
+  const cell = columns > 75 || bands > 4 ? IMPOSTOR_CELL_TINY : columns > 68 ? IMPOSTOR_CELL_LEAST : bands > 3 ? IMPOSTOR_CELL_SMALL : IMPOSTOR_CELL;
   return { entries, columns, bands, rows: IMPOSTOR_VIEWS * bands, cell, width: columns * cell, height: IMPOSTOR_VIEWS * bands * cell };
 }
 

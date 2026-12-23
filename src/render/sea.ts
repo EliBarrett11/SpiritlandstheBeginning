@@ -1,4 +1,4 @@
-import { fenMist, fenMistU, terrainKinds } from './terrainKinds';
+import { fenMist, fenMistU, terrainKinds, washRise } from './terrainKinds';
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 
@@ -104,7 +104,10 @@ export class Sea {
     // Step 90: nor has the fen's still black water, nearly.
     const kinds = terrainKinds();
     const fenV = kinds?.hasMire ? kinds.sample(dir).mire.mul(0.85) : float(0);
-    mat.positionNode = base.add(wv.offset.mul(float(1).sub(lakeV)).mul(float(1).sub(fenV)));
+    // Step 98: on Saltshore's beaches the waves wash up the sand and slide back.
+    const wash = (q: N, d: N): N => (kinds?.hasSalt ? washRise(q).mul(kinds.sampleSalt(normalize(q)).salt).mul(float(1).sub(smoothstep(0.7, 1.9, d))).mul(smoothstep(-1.0, -0.6, d)) : float(0));
+    const washV = wash(base, cubeTexture(this.heightCube, dir).level(0).r.negate()).mul(float(1).sub(lakeV));
+    mat.positionNode = base.add(wv.offset.mul(float(1).sub(lakeV)).mul(float(1).sub(fenV))).add(dir.mul(washV));
 
     // ---- fragment
     const p = positionWorld;
@@ -116,7 +119,9 @@ export class Sea {
     const sw = swell(p, up, dist, 25, 70);
     // Depth of water here (m), the steepness of the ground below and the lake mask, from the height cube.
     const hc = cubeTexture(this.heightCube, up).toVar('seaCube');
-    const depth = hc.r.negate().toVar('seaDepth');
+    const depth0 = hc.r.negate();
+    const saltS = kinds?.hasSalt ? kinds.sampleSalt(up).salt.toVar('seaSalt') : float(0);
+    const depth = (kinds?.hasSalt ? depth0.add(wash(p, depth0).mul(float(1).sub(clamp(hc.b, 0, 1)))) : depth0).toVar('seaDepth');
 
     const lake = clamp(hc.b, 0, 1).toVar('seaLake');
     // Step 90: the fen (Mirefen) is still water: no swell there.
@@ -177,7 +182,12 @@ export class Sea {
     // Bubbles: fine speckle inside the foam (darker pits) and scattered just outside it.
     const bubbles = n3.mul(0.6).add(0.4).mul(smoothstep(0.2, 0.45, n2).mul(0.35).add(0.65));
     const surf = max(clumps.mul(bubbles), lace.mul(n2.mul(0.5).add(0.5))).mul(rocky).mul(smoothstep(-0.05, 0.05, depth)).toVar('surf');
-    const beachFoam = clamp(beach.mul(smoothstep(0.38, 0.72, breakup.mul(0.55).add(fine.mul(0.45)).add(beach.mul(0.3)))), 0, 1);
+    // Step 98: the front of each wave on Saltshore's sand: a lacy white edge a hand's depth wide, thinning as it slides back.
+    const swash = kinds?.hasSalt
+      ? saltS.mul(float(1).sub(smoothstep(0.03, 0.17, depth))).mul(smoothstep(0.0, 0.012, depth)).mul(smoothstep(0.42, 0.62, fine.mul(0.6).add(n3.mul(0.4)).add(float(1).sub(smoothstep(0.0, 0.05, depth)).mul(0.3)))).toVar('swash')
+      : float(0);
+    const beachFoam0 = clamp(beach.mul(smoothstep(0.38, 0.72, breakup.mul(0.55).add(fine.mul(0.45)).add(beach.mul(0.3)))), 0, 1);
+    const beachFoam = max(beachFoam0, swash.mul(0.9));
     // Step 82: jungle swamps and shores are still water, nearly without foam. (Step 90: the fen's too.)
     const calm = (kinds?.hasJungle ? float(1).sub(kinds.sample(up).jungle.mul(0.85)) : float(1)).mul(float(1).sub(fen.mul(0.9)));
     const foam = clamp(max(beachFoam, surf), 0, 1).mul(open).mul(calm)
@@ -205,6 +215,8 @@ export class Sea {
     if (kinds?.hasEmber) deep = mix(deep, vec3(0.022, 0.036, 0.03), kinds.sample(up).ember.mul(float(1).sub(lake)).mul(0.7));
     // Step 96: Stonecrown's sea is a cold steel blue.
     if (kinds?.hasStone) deep = mix(deep, vec3(0.012, 0.036, 0.052), kinds.sample(up).stone.mul(float(1).sub(lake)).mul(0.8));
+    // Step 98: Saltshore's is a clear bright blue.
+    if (kinds?.hasSalt) deep = mix(deep, vec3(0.012, 0.08, 0.115), saltS.mul(float(1).sub(lake)).mul(0.85));
     // Step 90: duckweed: drifting green rafts on the fen's still water, thick along its edges and in the shallows, thinning
     // to scattered specks, with open black leads between. Two scales of speckle so a raft is made of tiny leaves.
     let weed: ReturnType<typeof float> = float(0);
