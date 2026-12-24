@@ -8,7 +8,8 @@ import { classifyWater, LAKE } from '../sim/water';
 import { dirToFace, type FaceST } from './terrainMath';
 import { PLANET_RADIUS } from './planet';
 import { ATMO } from './atmosphere';
-import { moonShade, rainAt, rainRings, roughSea, skyShade, sunShade, uWindDir } from './weather';
+import { shareNode } from './weatherKinds';
+import { fallAt, moonShade, rainRings, roughSea, skyShade, sunShade, uWindDir } from './weather';
 import {
   LAKE_DEEP, FOAM_DEPTH_M, FOAM_EDGE_M, FOAM_LINE_DEPTH, FOAM_SPEED, MAX_WAVE_HEIGHT, OPAQUE_DEPTH, WATER_DEEP, WAVE_GROUPS, waveK, waveOmega,
 } from './seaLook';
@@ -141,7 +142,7 @@ export class Sea {
     const ripple = r1.mul(open.mul(0.5).add(0.5)).add(r2.mul(open.mul(0.3).add(0.7))).mul(float(1).sub(fen.mul(0.7)));
     // Step 101: the front's rough water (see the waves above), and rings where rain falls.
     const storm = roughSea(p).mul(open).toVar('seaStorm');
-    const rings = rainRings(p, t).mul(rainAt(p)).mul(smoothstep(50, 18, dist)).mul(0.22);
+    const rings = rainRings(p, t).mul(fallAt(p)).mul(shareNode(kindAt ?? null, depth.negate()).rain).mul(smoothstep(50, 18, dist)).mul(0.22);
     const slope = sw.slope.mul(storm.mul(smoothstep(1, 5, depth)).mul(0.8).add(1)).mul(open).add(ripple.sub(up.mul(dot(ripple, up))).mul(storm.mul(0.9).add(1)));
     const nrm = normalize(up.sub(slope).add(rings.sub(up.mul(dot(rings, up))))).toVar('seaN');
     mat.normalNode = transformNormalToView(nrm);

@@ -7,7 +7,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOULDER_VARIANTS, KIND_ARCH, KIND_LOG, KIND_NEEDLE, KIND_OLD_GIANT, KIND_ERRATIC, KIND_HOODOO, KIND_TOR, type BoulderList } from '../sim/boulders';
 import { BOULDER_LAYER, forestMask, MAT } from './groundRules';
 import { terrainKinds } from './terrainKinds';
-import { wetColour, wetRough } from './weather';
+import { dusted, wetColour, wetRough } from './weather';
 import { CellCache, hashU, type CellInfo } from './groundcover';
 import { R, valueNoise, type HeightField } from './terrainMath';
 import type { TerrainTextures } from './terrainTextures';
@@ -187,7 +187,7 @@ function rockMaterial(shapes: ShapeSet, tex: TerrainTextures, name: string): THR
     const sw: N = smoothstep(0.35, 0.65, kinds.sampleSalt(normalize(positionWorld)).salt);
     colour = mix(colour, mix(vec3(dot(colour, vec3(0.3, 0.6, 0.1))), colour, 0.35).mul(vec3(2.5, 2.2, 1.75)), sw);
   }
-  mat.colorNode = wetColour(colour, 0.35);
+  mat.colorNode = dusted(wetColour(colour, 0.35), facing);
   mat.roughnessNode = wetRough(mix(surf.x, float(0.95), moss));
   mat.normalNode = transformNormalToView(nMap);
   mat.name = name;

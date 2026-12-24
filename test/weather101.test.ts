@@ -11,7 +11,7 @@ import { PLANET_RADIUS_M } from '../src/sim/planetConstants';
 
 const R = PLANET_RADIUS_M;
 /** A front at the top of the world travelling along +x. */
-const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 1, gaps: 0, ...o });
+const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 1, gaps: 0, cloud: 1, snow: 0, ...o });
 /** The direction x metres along its way and y across. */
 const at = (x: number, y = 0): number[] => [Math.sin(x / R), Math.cos(x / R) * Math.cos(y / R), Math.sin(y / R)];
 

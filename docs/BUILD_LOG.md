@@ -4,6 +4,37 @@ Newest entry at the top.
 
 ---
 
+## Step 109: Weather step 3, desert, jungle, savanna and tundra (2026-12-24)
+
+Elliott (12:09): "Go ahead!" The third look step of the approved design: Sunscar, Greenwild, Goldgrass and Frostmoor each make their own weather of a front.
+
+**Built.**
+- **Who gets what** (`src/render/weatherKinds.ts`): rain on Greenwood, Greenwild and the sea; snow on Frostmoor (and its sea) and on peaks above about 42 m in the lands that get rain; blowing sand over Sunscar; wind only on Goldgrass. It blends as the ground does.
+- **Sunscar:** sand streams low over the ground and flies off the dune crests downwind, under a thinner cloud. Between fronts, small dust devils (3.4 m; a Whirlwind is 26) by day, away from villages.
+- **Greenwild:** a heavier downpour, then steam off the canopy while the jungle dries.
+- **Goldgrass:** the strongest gusts, and gaps in the cloud racing over the plain; slow waves through the tall grass at all times.
+- **Frostmoor:** light snow that settles as a patchy dusting on ground, rocks and roofs and melts over about 3 minutes; between fronts a few flakes and a little drifting snow.
+- **Wildlife** (`wildlifeBrain.ts`): birds land, soaring birds climb away, and small animals and insects hide until the front has passed.
+- **The badge** says Rain, Snow, Blowing sand or Strong wind. **Test page:** a High peak place where the planet has one.
+- **Fixed on the way:** see-through particles (hot spring steam, rain) were drawn into the depth picture, so the distance haze showed their square cards. They are out of it now. The infinite splash count (step 107b) was found here too.
+- **Presets:** the same shares as rain: Medium half, Low a third, Lowest a little rain, snow or sand and nothing on the ground. Weather Off has none of it.
+- Technical: `airFx.ts` holds the moving box of air that rain, snow and sand share. Snow and sand read the height map and the terrain map in the vertex shader; the ground stays at 16 textures.
+
+**Left for later steps:** trees are not dusted with snow; Mirefen, Ashlands, Emberleaf and Stonecrown still get cloud, shade and wind only (weather step 4).
+
+**Tests.** New `test/weather109.test.ts` (6: weather by terrain, sea and peaks, settling and melting, dust devil height, wildlife hiding); `test/rain107b.test.ts` now covers snow, sand, steam and dust devils too. Full suite: 839 of 839 passed (tick10a, tick10b and tick12a always fail on this cloud CPU and were not run; no rules changed). `npm run check:shaders` on Ultra: all accepted, ground 16 textures; also run with rain, snow, sand and steam falling close up on WebGPU, without an error.
+
+**Perf.** Not measured (no GPU here). Snow and sand share rain's limit of 0.5 ms and never fall in one place together. Please check F3 on `?weathertest=1&land=2230-222200&seed=3`: front None against Heavy, Close view, in Sunscar and Greenwild; and `?weathertest=1&land=3220-00001&seed=3` for snow.
+
+**Shots** (cloud software renderer on WebGL2, Medium graphics, 1280 x 720): `/mnt/project-files/shots/weather-w3/`.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|
+| 5 | 15 | 30 | 45 | 15 | about 110 |
+
+Wasted time: about 20 minutes on views that finished after their time limit, and one shader check blocked by a leftover preview.
 ## Step 108: tribe colours clear at a glance (2026-12-24)
 
 Section 3 of the tribe identities plan Elliott approved at 12:48. New outfits and building shapes come later, with their pictures. The rules did not change, so saved matches still open.

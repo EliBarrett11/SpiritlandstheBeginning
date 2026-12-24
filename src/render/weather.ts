@@ -2,11 +2,11 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import { WEATHER } from '../sim/weather';
-import { CLOUD_RIM, DRY_M, RAIN_CORE, RAIN_DEPTH, type FrontNow } from './weatherLook';
+import { CLOUD_RIM, DRY_M, MELT_M, RAIN_CORE, RAIN_DEPTH, SNOW_LEAD_M, type FrontNow } from './weatherLook';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
 type N = any;
-const { abs, clamp, dot, float, floor, fract, length, max, mix, normalize, positionWorld, sin, smoothstep, sqrt, step, uniform, vec3 } = TSL as any;
+const { abs, clamp, dot, float, floor, fract, length, max, mix, normalize, positionWorld, sin, smoothstep, sqrt, step, uniform, vec2, vec3 } = TSL as any;
 
 /**
  * Step 100 (weather step 1): what a front does to the light and the wind, for every shader.
@@ -20,7 +20,7 @@ const { abs, clamp, dot, float, floor, fract, length, max, mix, normalize, posit
  */
 const fronts = Array.from({ length: WEATHER.most }, () => ({
   disc: uniform(new THREE.Vector4(0, 0, 0, -10)),
-  /** Step 101: x strength, y gaps in the cloud, z rain falling, w how wet the land gets. */
+  /** Step 101: x strength, y gaps in the cloud, z the cloud's thickness (step 109: thin over desert), w what it leaves on the land (1; fades at its end). */
   what: uniform(new THREE.Vector4()),
   /** The way it travels and the direction across it (times the planet's radius: metres); w: its rain's radius, 1 if it rains. */
   way: uniform(new THREE.Vector4()),
@@ -28,6 +28,13 @@ const fronts = Array.from({ length: WEATHER.most }, () => ({
 }));
 /** Step 101: the grey sky a puddle mirrors under a front (radiance). */
 export const uGreySky = uniform(new THREE.Color(0.4, 0.43, 0.47));
+/**
+ * Step 109: what the terrain looked at makes of a front: x rain, y snow (the shares its things get wet or white: things
+ * that cannot read the terrain map themselves), z how much harder than usual its fronts blow.
+ */
+export const uHere = uniform(new THREE.Vector3(1, 0, 1));
+/** Step 109: 1 while the match has weather: the terrains' moods between fronts (drifting snow, waves in the grass). */
+export const uMood = uniform(0);
 /** The wind (unit). */
 export const uWindDir = uniform(new THREE.Vector3(1, 0, 0));
 /** How far the ragged cloud edges have drifted (m, world). */
@@ -51,7 +58,7 @@ export function cloudCover(p: N): N {
   // Step 101: showers: holes in the cloud where the sun breaks through.
   const hole = smoothstep(0.12, 0.42, rag);
   let c: N = float(0);
-  for (const f of fronts) c = max(c, smoothstep(CLOUD_RIM[0], CLOUD_RIM[1], dot(up, f.disc.xyz).add(f.disc.w).add(edge)).mul(f.what.x).mul(float(1).sub(hole.mul(f.what.y))));
+  for (const f of fronts) c = max(c, smoothstep(CLOUD_RIM[0], CLOUD_RIM[1], dot(up, f.disc.xyz).add(f.disc.w).add(edge)).mul(f.what.z).mul(float(1).sub(hole.mul(f.what.y))));
   return c;
 }
 
@@ -73,14 +80,14 @@ export function windBoost(p: N): N {
   const up = normalize(p);
   let w: N = float(0);
   for (const f of fronts) w = max(w, smoothstep(-0.7, 0.4, dot(up, f.disc.xyz).add(f.disc.w)).mul(f.what.x));
-  return w.mul(1.4).add(1);
+  return w.mul(uHere.z.mul(1.4)).add(1);
 }
 
-/** Step 101: rain falling at a world position, 0..1. */
-export function rainAt(p: N): N {
+/** Step 101: how much falls (rain, snow or blowing sand, by the terrain: weatherKinds.ts) at a world position, 0..1. */
+export function fallAt(p: N): N {
   const up = normalize(p);
   let r: N = float(0);
-  for (const f of fronts) r = max(r, smoothstep(RAIN_DEPTH[0], RAIN_DEPTH[1], dot(up, f.disc.xyz).add(f.disc.w)).mul(f.what.z));
+  for (const f of fronts) r = max(r, smoothstep(RAIN_DEPTH[0], RAIN_DEPTH[1], dot(up, f.disc.xyz).add(f.disc.w)).mul(smoothstep(0.3, 0.7, f.what.x)));
   return r;
 }
 
@@ -92,22 +99,32 @@ export function roughSea(p: N): N {
   return r;
 }
 
-/** Step 101: how wet the rain has left things at a world position (weatherLook.ts wetAt), 0..1. */
-export function wetTrail(p: N): N {
+/**
+ * Step 101: how wet rain would have left things at a world position (weatherLook.ts wetAt), 0..1 (x), and step 109: how
+ * much snow would lie there (snowAt; y): it takes longer to settle, and to melt.
+ */
+export function trail(p: N): N {
   const up = normalize(p);
-  let w: N = float(0);
+  let w: N = vec2(0);
   for (const f of fronts) {
-    const r = f.way.w, x = dot(up, f.way.xyz), y = dot(up, f.side.xyz);
+    // (x: metres over the ground, near enough: weatherLook.ts arc.)
+    const r = f.way.w, x0 = dot(up, f.way.xyz), y = dot(up, f.side.xyz), q = x0.mul(x0).div(PLANET_RADIUS_M ** 2);
+    const x = x0.mul(q.mul(q.mul(0.075).add(1 / 6)).add(1));
     const half = sqrt(max(r.mul(r).sub(y.mul(y)), 0));
     const come = smoothstep(half.sub(12), half, x).oneMinus();
-    const dry = clamp(x.add(half).add(DRY_M).div(DRY_M), 0, 1);
+    const settle = smoothstep(half.sub(SNOW_LEAD_M), half, x).oneMinus();
+    const dry = clamp(x.add(half).add(vec2(DRY_M, MELT_M)).div(vec2(DRY_M, MELT_M)), 0, 1);
     const across = smoothstep(r.mul(0.85), r.add(0.01), abs(y)).oneMinus();
     // (disc: the near side of the planet only.)
-    w = max(w, come.mul(dry).mul(across).mul(f.what.w).mul(step(0, dot(up, f.disc.xyz))));
+    w = max(w, vec2(come, settle).mul(dry).mul(across).mul(f.what.w).mul(step(0, dot(up, f.disc.xyz))));
   }
   return w;
 }
-const wetHere: N = wetTrail(positionWorld);
+const leftHere: N = trail(positionWorld);
+const wetHere: N = leftHere.x.mul(uHere.x);
+/** Step 109: a dusting of snow on what faces up (`facing`: how much, 0..1). */
+export const dusted = (c: N, facing: N): N => mix(c, vec3(...DUST), leftHere.y.mul(uHere.y).mul(smoothstep(0.55, 0.9, facing)).mul(0.62));
+export const DUST = [0.72, 0.74, 0.77] as const;
 /** Wet things: darker and shinier (`k`: how much of it this material takes). */
 export const wetColour = (c: N, k = 0.3): N => c.mul(float(1).sub(wetHere.mul(k)));
 export const wetRough = (r: N, to = 0.38): N => mix(r, float(to), wetHere.mul(0.75));
@@ -134,8 +151,38 @@ export function rainRings(p: N, time: N): N {
   return ring(0.55, 0).add(ring(0.8, 3.7));
 }
 
-/** Per frame: the fronts now, the wind (unit) and the time (s). */
-export function setFronts(now: readonly FrontNow[], wind: THREE.Vector3, timeS: number): void {
+/** Step 109: smooth noise, 0..1. */
+export function softNoise(p: N): N {
+  const i = floor(p).toVar(), f = fract(p);
+  const u = f.mul(f).mul(f.mul(-2).add(3)).toVar();
+  const h = (x: number, y: number, z: number): N => fract(sin(dot(i.add(vec3(x, y, z)), vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
+  const z0 = mix(mix(h(0, 0, 0), h(1, 0, 0), u.x), mix(h(0, 1, 0), h(1, 1, 0), u.x), u.y);
+  const z1 = mix(mix(h(0, 0, 1), h(1, 0, 1), u.x), mix(h(0, 1, 1), h(1, 1, 1), u.x), u.y);
+  return mix(z0, z1, u.z);
+}
+
+/** Step 109: thin snakes of sand or snow running over the ground with the wind, 0..1 (`speed` m/s, `time` s). */
+export function streams(p: N, time: N, speed: number): N {
+  const up = normalize(p);
+  const w = normalize(uWindDir.sub(up.mul(dot(up, uWindDir))));
+  const long = dot(p, w).sub(time.mul(speed)), rest = p.sub(w.mul(dot(p, w)));
+  // (Noise pulled out along the wind; it bends a little as it goes.)
+  const bend = sin(long.mul(0.21)).mul(0.5);
+  const a = softNoise(rest.mul(1.3).add(w.mul(long.mul(0.05))).add(bend));
+  const b = softNoise(rest.mul(0.17).add(w.mul(long.mul(0.045))).add(7.3));
+  return smoothstep(0.42, 0.85, a).mul(smoothstep(0.35, 0.65, b));
+}
+
+/** Step 109: slow waves through Goldgrass's tall grass, 0..1 (0 in a trough). */
+export function grassWave(p: N, time: N): N {
+  const x = dot(p, uWindDir);
+  const wob = sin(p.y.mul(0.06).add(p.z.mul(0.045))).mul(1.6).add(sin(p.x.mul(0.05).sub(p.y.mul(0.03))).mul(1.2));
+  const s = sin(x.mul(0.2).add(wob).sub(time.mul(0.95))).mul(0.5).add(0.5);
+  return s.mul(s).mul(uMood);
+}
+
+/** Per frame: the fronts now, the wind (unit), and how far (m) the cloud's edges and gaps drift with it. */
+export function setFronts(now: readonly FrontNow[], wind: THREE.Vector3, driftM: number): void {
   for (let k = 0; k < fronts.length; k++) {
     const f = now[k], u = fronts[k];
     if (!f || (f.strength <= 0 && f.wet <= 0)) {
@@ -147,16 +194,11 @@ export function setFronts(now: readonly FrontNow[], wind: THREE.Vector3, timeS: 
     }
     const c = Math.cos(f.radiusM / PLANET_RADIUS_M), i = 1 / (1 - c);
     u.disc.value.set(f.dir[0] * i, f.dir[1] * i, f.dir[2] * i, -c * i);
-    u.what.value.set(f.strength, f.gaps, f.rain * smooth01((f.strength - 0.3) / 0.4), f.wet * f.rain);
+    u.what.value.set(f.strength, f.gaps, f.strength * f.cloud, f.wet);
     const R = PLANET_RADIUS_M, [a, b] = [f.way, f.dir];
     u.way.value.set(a[0] * R, a[1] * R, a[2] * R, f.radiusM * RAIN_CORE);
     u.side.value.set((a[1] * b[2] - a[2] * b[1]) * R, (a[2] * b[0] - a[0] * b[2]) * R, (a[0] * b[1] - a[1] * b[0]) * R, 0);
   }
   uWindDir.value.copy(wind);
-  uDrift.value.copy(wind).multiplyScalar(timeS * 1.6);
+  uDrift.value.addScaledVector(wind, driftM);
 }
-
-const smooth01 = (x: number): number => {
-  const t = Math.min(1, Math.max(0, x));
-  return t * t * (3 - 2 * t);
-};
