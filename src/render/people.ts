@@ -268,7 +268,7 @@ export interface SexData {
   /** Textures: skin (Kin and the Emberthrower's soot), small crowd textures, eye, hide masks, hair. */
   tex: Record<string, THREE.Texture>;
   eyes: { y: number };
-  /** Columns of the leg joints: left thigh, calf, foot, then right (cloth is kept off them). */
+  /** Columns of the joints cloth hangs from or rests on: left thigh, calf, foot, the right's, pelvis, chest. */
   legs: number[];
   /** Column of each prop bone. */
   boneCols: Record<string, number>;
@@ -612,7 +612,7 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
       who, file, start, cols, propBones, units, chop, punchStrike: punchStrikeFrame(file),
       putDownRest: logRestFrame(file.clips['put-down'] as any, true), pickUpLeave: logRestFrame(file.clips['pick-up'] as any, false),
       crowd, near, shadow, tex: {}, eyes: { y: eyeY },
-      legs: ['thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'].map(colOfName),
+      legs: ['thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r', 'pelvis', 'spine_05'].map(colOfName),
       boneCols: Object.fromEntries(PROP_BONES.map((b) => [b, colOfName(b)])),
     },
     rows, rest, frames,
@@ -1196,37 +1196,43 @@ const dyed = (c: N, tribe: N): N => dyes.element(int(tribe.add(0.5))).mul(dot(c,
  *  redder than any skin). */
 const warPaint = (c: N, tribe: N): N => mix(c, dyed(c, tribe).mul(1.25), smoothstep(4.5, 8, c.x.div(max(c.y.max(c.z), float(0.004)))));
 
+/** The smaller of two, rounded where they meet (over k metres): nothing leaning on it ever jumps. */
+function softMin(a: N, b: N, k: number): N {
+  const q = max(float(k).sub(a.sub(b).abs()), 0).div(k);
+  return min(a, b).sub(q.mul(q).mul(k * 0.25));
+}
 /**
- * Hanging cloth in the person's frame (Y up, facing +Z): p leans by `lean` (sway.ts) for the h metres it hangs free, its
- * tip more than its top, ripples a little, and is kept outside both legs (behind them at the back, before them in front).
+ * Hanging cloth in the person's frame (Y up, facing +Z). It hangs from where it is fixed instead of turning with the
+ * hips and spine at every step, leans by `lean` (sway.ts) for the h metres it hangs free, breathes a little, and rests
+ * softly against the legs. Every term is smooth in time: no hard limits, and the ripple's clock runs evenly.
  */
-function swung(p0: N, sw: N, lean: N, phase: N, joint: (k: number) => N, shield: { c: N; n: N; r: number } | null): N {
+function swung(p0: N, rest: N, sw: N, lean: N, phase: N, t: N, C: { legs: N[]; chest: N; hips: N; up: N }, shield: { c: N; n: N; r: number } | null): N {
   const p = p0.toVar(), h = sw.abs().toVar();
   If(h.greaterThan(0.002), () => {
-    // The cloak (marked below zero) is always at their back; the rest goes by where it hangs.
-    const back = max(step(sw, -0.0005), step(p.z, 0)).toVar();
-    const reach = h.mul(h.add(0.15)).div(h.add(0.4)).mul(1.35);
-    const t = time, ph = phase;
-    const go = lean.length();
-    const rip = sin(t.mul(go.mul(5).add(2.1)).add(ph).sub(h.mul(5)).add(p.x.mul(9))).mul(reach).mul(go.mul(0.1).add(0.022));
-    const side = sin(t.mul(1.7).add(ph.mul(1.3)).sub(h.mul(3.5))).mul(reach).mul(0.02);
-    // The body is in the way: the cloak cannot swing forward through it, nor the sash back.
-    const lz = select(back.greaterThan(0.5), min(lean.y, 0.06), max(lean.y, -0.05)).add(select(back.greaterThan(0.5), min(lean.y, 0).mul(0.25), float(0)));
-    const dx = lean.x.mul(reach).mul(0.7).add(side), dz = lz.mul(reach).add(rip);
-    p.assign(p.add(vec3(dx, dx.mul(dx).add(dz.mul(dz)).div(h.mul(2).add(0.1)).min(h.mul(0.5)), dz)));
-    for (const s of [0, 3]) {
-      const a = joint(s), k = joint(s + 1), f = joint(s + 2);
-      // The leg's middle at this height: along the thigh, then the shin.
-      const upT = clamp(a.y.sub(p.y).div(max(a.y.sub(k.y), 0.05)), 0, 1), loT = clamp(k.y.sub(p.y).div(max(k.y.sub(f.y), 0.05)), 0, 1);
-      const c = mix(mix(a, k, upT), f, loT);
-      const r = mix(mix(float(0.12), float(0.095), upT), float(0.085), loT);
-      // A soft tent over the leg, wider than it is.
-      const q = p.x.sub(c.x).div(r.mul(2.1)).abs().min(1);
-      const out = r.mul(float(1).sub(q.mul(q))).mul(smoothstep(0.0, 0.18, h));
-      const tent = smoothstep(1.0, 0.45, q);
-      const z = select(back.greaterThan(0.5), min(p.z, c.z.sub(out)), max(p.z, c.z.add(out)));
-      p.z.assign(mix(p.z, z, tent.mul(smoothstep(0.0, 0.18, h))));
+    // The cloak (marked below zero) hangs from the shoulders at their back; the sash and kilt from the hips.
+    const cloak = step(sw, -0.0005).toVar();
+    const away = select(cloak.greaterThan(0.5), float(-1), float(1)).toVar();
+    // Where it would hang with its fixing only carried along, not turned (as long as they are upright).
+    const hang = rest.add(mix(C.hips, mix(C.chest, C.hips, smoothstep(0.1, 0.9, h).mul(0.4)), cloak));
+    const loose = smoothstep(0.02, 0.5, h).mul(smoothstep(0.55, 0.9, C.up)).toVar();
+    p.assign(mix(p, hang, loose.mul(mix(float(0.5), float(0.9), cloak))));
+    const reach = h.mul(h.add(0.1)).div(h.add(0.35)).mul(1.2);
+    // Two slow waves running down the cloth.
+    const wave = sin(t.mul(1.5).add(phase).sub(h.mul(2.6)).add(rest.x.mul(3))).mul(0.018).add(sin(t.mul(0.9).add(phase.mul(1.7)).sub(h.mul(1.8))).mul(0.014));
+    const dx = lean.x.mul(reach).mul(0.6).add(wave.mul(reach).mul(0.6)), dz = lean.y.mul(mix(float(0.7), float(1), cloak)).mul(reach).add(wave.mul(reach));
+    p.assign(p.add(vec3(dx, dx.mul(dx).add(dz.mul(dz)).div(h.mul(2).add(0.2)).min(h.mul(0.4)), dz)));
+    // Rounded rests against the hips, knees, shins and feet: the cloth lies over them, wide and soft.
+    let z: N = p.z.mul(away);
+    const ease = smoothstep(0.02, 0.35, h);
+    // A leg only pushes the cloth about as far as it already trails: a first stride lifts it, it does not kick it out.
+    const most = lean.y.mul(away).max(0).mul(0.8).add(0.36);
+    for (const [k, c] of C.legs.entries()) {
+      const r = k % 4 < 2 ? 0.1 : 0.075;
+      const x = p.x.sub(c.x), y = p.y.sub(c.y);
+      const limit = softMin(c.z.mul(away), most, 0.14).add(r).sub(x.mul(x).mul(1.8)).sub(y.mul(y).mul(mix(float(0.5), float(1.3), smoothstep(-0.15, 0.15, y))));
+      z = softMin(z.negate(), limit.negate(), 0.14).negate();
     }
+    p.z.assign(mix(p.z, z.mul(away), ease));
   });
   // Loose cloth stays behind the shield: whatever comes through its hide is laid back against it.
   if (shield) If(h.greaterThan(0.0005), () => {
@@ -1237,9 +1243,9 @@ function swung(p0: N, sw: N, lean: N, phase: N, joint: (k: number) => N, shield:
   return p;
 }
 
-/** What swinging cloth keeps clear of: the leg joints (column, rest place), and the shield (its arm's column; its middle,
+/** What swinging cloth hangs from and keeps clear of: the leg joints, pelvis and chest (column, rest place), and the shield (its arm's column; its middle,
  *  the way it faces and its radius, at rest). */
-interface Cloth { legs: { col: number; rest: THREE.Vector3 }[]; shield: { col: number; at: THREE.Vector3; out: THREE.Vector3; r: number } | null }
+interface Cloth { legs: { col: number; rest: THREE.Vector3 }[]; clock: N; shield: { col: number; at: THREE.Vector3; out: THREE.Vector3; r: number } | null }
 
 interface Skinned { pos: N; nrm: N; fade: N; tribe: N; tint: N; hair: N; hl: N }
 /** The shared vertex part: skin from the bone pass, scale, turn onto the planet, stand on the feet. */
@@ -1262,7 +1268,11 @@ function skinned(read: N, cols: number, cloth: Cloth | null = null): Skinned {
       const at = (col: number, r: THREE.Vector3): N => { const o = base.add(col * 2); return rotQ(read.element(o), vec3(r.x, r.y, r.z)).add(read.element(o.add(1)).xyz); };
       const S = cloth.shield;
       const c = S && at(S.col, S.at);
-      p = swung(p, attribute('sw', 'float'), iL.zw, iL.x.mul(37), (k) => at(cloth.legs[k].col, cloth.legs[k].rest), S && { c, n: at(S.col, S.at.clone().add(S.out)).sub(c), r: S.r });
+      const J = cloth.legs.map((l) => at(l.col, l.rest).toVar());
+      const moved = (k: number): N => J[k].sub(vec3(cloth.legs[k].rest.x, cloth.legs[k].rest.y, cloth.legs[k].rest.z));
+      const legs = [0, 3].flatMap((l) => [mix(J[l], J[l + 1], 0.5), J[l + 1], mix(J[l + 1], J[l + 2], 0.55), J[l + 2]]);
+      const up = rotQ(read.element(base.add(cloth.legs[7].col * 2)), vec3(0, 1, 0)).y;
+      p = swung(p, positionGeometry, attribute('sw', 'float'), iL.zw, iL.x.mul(37), cloth.clock, { legs, chest: moved(7), hips: moved(6), up }, S && { c, n: at(S.col, S.at.clone().add(S.out)).sub(c), r: S.r });
     }
     const wn = rotQ(iQ, n).normalize();
     vN.assign(wn);
@@ -1431,7 +1441,7 @@ export class PeopleView {
       const at = back(new THREE.Vector3().setFromMatrixPosition(m));
       shield = { col, at, out: back(new THREE.Vector3(0, 0, 1).applyMatrix4(m)).sub(at).normalize(), r: BISON_SHIELD_R };
     }
-    return { legs, shield };
+    return { legs, clock: this.flameT, shield };
   }
 
   private crowdMaterial(w: Sex, o: Outfit): THREE.MeshStandardNodeMaterial {
@@ -1750,7 +1760,7 @@ export class PeopleView {
     if (it.id !== undefined && SWAYS.has(it.outfit)) {
       let s = this.sways.get(it.id);
       if (!s) this.sways.set(it.id, (s = newSway()));
-      const w = uWindDir.value, g = 0.05 + 0.035 * Math.sin(this.flameT.value * 1.3 + it.feet.x * 0.2 + it.feet.z * 0.17);
+      const w = uWindDir.value, g = 0.04 + 0.02 * Math.sin(this.flameT.value * 0.7 + it.feet.x * 0.2 + it.feet.z * 0.17);
       stepSway(s, this.frameNo, this.dtS, it.feet.x, it.feet.y, it.feet.z, it.q, w.x * g, w.y * g, w.z * g);
       this.lean.set(s.lx, s.lz);
     }

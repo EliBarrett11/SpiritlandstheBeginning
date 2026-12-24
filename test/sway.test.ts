@@ -21,16 +21,31 @@ describe('swinging clothes', () => {
     expect(s.lz).toBe(0);
   });
 
-  it('stream back in a run, swing on past when they stop, and settle', () => {
+  it('ease back in a run without jerks, and settle gently when they stop', () => {
     const a = run(newSway(), 0, 30);
     const b = run(a.s, 3.3, 180, 1 / 60, a);
     expect(b.s.lz).toBeLessThan(-0.25);
     expect(b.s.lz).toBeGreaterThan(-0.45);
     expect(Math.abs(b.s.lx)).toBeLessThan(1e-9);
     const c = run(b.s, 0, 60, 1 / 60, b);
-    expect(c.peak).toBeGreaterThan(0.05);
+    expect(c.peak).toBeLessThan(0.05); // hardly past straight down
     const d = run(c.s, 0, 300, 1 / 60, c);
     expect(Math.abs(d.s.lz)).toBeLessThan(0.01);
+  });
+
+  it('never jump: from standing to a run and back, no frame changes the lean\'s speed by much', () => {
+    const s = newSway();
+    let z = 0, last = 0, speed = 0, worst = 0;
+    for (let i = 0; i < 360; i++) {
+      // The rules move people ten times a second; a little unevenness between frames must not show.
+      z += (i > 60 && i < 240 ? 3.3 : 0) * (1 / 60) * (i % 6 === 0 ? 1.3 : 0.94);
+      stepSway(s, i, 1 / 60, 0, 0, z, UP, 0, 0, 0);
+      const v = (s.lz - last) * 60;
+      if (i > 0) worst = Math.max(worst, Math.abs(v - speed));
+      speed = v;
+      last = s.lz;
+    }
+    expect(worst).toBeLessThan(0.2);
   });
 
   it('lean in the person\'s own frame: running sideways to where they face swings the cloth to the side', () => {
