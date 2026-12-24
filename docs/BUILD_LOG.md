@@ -29,7 +29,7 @@ Elliott (07:37): "Looks incredible push to live and proceed to next." Step 98 we
 
 | Reading/planning | Coding | Tests | Shots | Fixing looks | Total |
 |---|---|---|---|---|---|
-| 6 | 18 | 14 | 30 | 14 | about 65 |
+| 6 | 20 | 14 | 45 | 20 | about 85 |
 
 Wasted time: the software renderer needs 4 minutes to load a planet and 2-5 minutes for a view, so every change of look cost a wait. Drawing the meshes offline first (a few seconds) saved several rounds.
 
