@@ -105,7 +105,7 @@ export const WILDLIFE_BY_TERRAIN: readonly (readonly Species[])[] = [['deer', 'r
 /** Saltshore's place in that list. */
 const SHORE_KIND = 9;
 
-/** Step 102: who hides from a front. (Frogs like rain, and snow hares and ptarmigan are used to snow.) */
+/** Step 108: who hides from a front. (Frogs like rain, and snow hares and ptarmigan are used to snow.) */
 export const SHELTERS: ReadonlySet<Species> = new Set<Species>(['rabbit', 'hare', 'squirrel', 'marmot', 'lizard', 'blacklizard', 'butterfly', 'morpho', 'firefly', 'dragonfly', 'midge', 'ashmoth']);
 
 /** Step 98: a dolphin's leap: how long (s) and how high (m). */
@@ -236,7 +236,7 @@ export class WildlifeBrain {
   }
 
   /**
-   * Step 102: how bad the weather is at a place (0..1; null: no weather). Birds land, soaring birds climb away, and
+   * Step 108: how bad the weather is at a place (0..1; null: no weather). Birds land, soaring birds climb away, and
    * small animals and insects hide and stay hidden until it has passed.
    */
   storm: ((p: readonly number[]) => number) | null = null;
@@ -468,7 +468,7 @@ export class WildlifeBrain {
 
   private think(a: Animal, dt: number, fr: WildFrame): void {
     const r = WILDLIFE_RULES[a.sp];
-    // (Step 102: hiding from the weather: it slips away; a soaring bird more slowly, climbing.)
+    // (Step 108: hiding from the weather: it slips away; a soaring bird more slowly, climbing.)
     if (this.hiding(a.sp, a.p)) {
       a.grow -= dt * (isSoarer(a.sp) ? 0.15 : 1.2);
       if (isSoarer(a.sp)) a.altGoal = 70;

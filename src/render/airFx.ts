@@ -31,7 +31,7 @@ export function airMaterial(name: string): THREE.MeshBasicNodeMaterial {
 }
 
 /**
- * Step 102 (from step 101's rain): the box of air round the point looked at that rain, snow and sand fill. It moves with
+ * Step 108 (from step 101's rain): the box of air round the point looked at that rain, snow and sand fill. It moves with
  * the camera while what is in it stays where it is, and what leaves on one side comes in on the other.
  */
 export class AirBox {
@@ -89,7 +89,7 @@ const lit = (c: THREE.Color, day: readonly number[], light: number): void => {
 
 const FLAKES = 6000, GRAINS = 4500;
 
-/** Step 102: snow near the camera: soft flakes that wander down with the wind (Frostmoor, and high peaks elsewhere). */
+/** Step 108: snow near the camera: soft flakes that wander down with the wind (Frostmoor, and high peaks elsewhere). */
 export class SnowView {
   readonly mesh: THREE.Mesh;
   amount = 1;
@@ -144,7 +144,7 @@ export class SnowView {
 /** Sand blows this fast (m/s). */
 export const SAND_MS = 9;
 
-/** Step 102: Sunscar's front: sand streaming low over the ground and flying off the dune crests, downwind. */
+/** Step 108: Sunscar's front: sand streaming low over the ground and flying off the dune crests, downwind. */
 export class SandView {
   readonly mesh: THREE.Mesh;
   amount = 1;
@@ -212,7 +212,7 @@ const DEVIL_MS = 1.7;
 interface Devil { at: THREE.Vector3; age: number; life: number; size: number }
 
 /**
- * Step 102: steam rising off Greenwild's canopy after a downpour, and Sunscar's little dust devils between fronts.
+ * Step 108: steam rising off Greenwild's canopy after a downpour, and Sunscar's little dust devils between fronts.
  * `jungle` and `desert`: how much of each terrain a direction is (0..1; 0 where none may appear).
  */
 export class PuffView {
@@ -277,7 +277,7 @@ export class PuffView {
       const size = y.mul(0.7).add(0.4);
       m2.positionNode = p0.add(right.mul(positionGeometry.x.mul(size))).add(over.mul(positionGeometry.y.sub(0.5).mul(size)));
       const c: N = varying(vec2(positionGeometry.x, positionGeometry.y.sub(0.5)));
-      const a = varying(q.w.mul(smoothstep(0, 0.06, y)).mul(smoothstep(1, 0.5, y)).mul(0.26));
+      const a = varying(q.w.mul(smoothstep(0, 0.06, y)).mul(smoothstep(1, 0.5, y)).mul(0.4));
       m2.colorNode = vec4(this.uDustLight, smoothstep(0.5, 0.08, length(c)).mul(a));
     }
     this.dust = new THREE.Mesh(g2, m2);
@@ -295,7 +295,7 @@ export class PuffView {
     this.t1.copy(wind).addScaledVector(focus, -wind.dot(focus)).normalize();
     this.uWind.value.copy(this.t1);
     lit(this.uSteamLight.value, [0.62, 0.68, 0.68], light);
-    lit(this.uDustLight.value, [0.8, 0.5, 0.28], light);
+    lit(this.uDustLight.value, [0.7, 0.42, 0.23], light);
     this.steam.visible = steam > 0.02 && altitude < 150 && this.amount >= 0.5;
     this.uSteam.value = steam;
     if (this.steam.visible) this.placeSteam(focus, altitude);

@@ -1006,7 +1006,7 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // level, and both dry behind the front. (Worked out, not looked up: this shader has no texture to spare.)
   let nWet: N = nGeom.add(pert);
   if (!lite) {
-    // Step 102: by the terrain: rain, settling snow or blowing sand.
+    // Step 108: by the terrain: rain, settling snow or blowing sand.
     const share = shareNode(kindAt, h);
     const left = trail(p).toVar('weatherLeft'), falls = fallAt(p).toVar('weatherFalls');
     const shore = smoothstep(0.0, 0.3, h);

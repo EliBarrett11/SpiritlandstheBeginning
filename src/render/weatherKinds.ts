@@ -1,5 +1,5 @@
 /**
- * Step 102 (weather step 3): which weather each terrain gets from a front: rain (Greenwood, Greenwild, the sea), snow
+ * Step 108 (weather step 3): which weather each terrain gets from a front: rain (Greenwood, Greenwild, the sea), snow
  * (Frostmoor, and the high peaks of the lands that get rain), blowing sand (Sunscar). Goldgrass gets the wind and the
  * racing cloud shadows only. (Mirefen, Ashlands, Emberleaf and Stonecrown get theirs in weather step 4.)
  *

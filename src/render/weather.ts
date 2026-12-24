@@ -20,7 +20,7 @@ const { abs, clamp, dot, float, floor, fract, length, max, mix, normalize, posit
  */
 const fronts = Array.from({ length: WEATHER.most }, () => ({
   disc: uniform(new THREE.Vector4(0, 0, 0, -10)),
-  /** Step 101: x strength, y gaps in the cloud, z the cloud's thickness (step 102: thin over desert), w what it leaves on the land (1; fades at its end). */
+  /** Step 101: x strength, y gaps in the cloud, z the cloud's thickness (step 108: thin over desert), w what it leaves on the land (1; fades at its end). */
   what: uniform(new THREE.Vector4()),
   /** The way it travels and the direction across it (times the planet's radius: metres); w: its rain's radius, 1 if it rains. */
   way: uniform(new THREE.Vector4()),
@@ -29,11 +29,11 @@ const fronts = Array.from({ length: WEATHER.most }, () => ({
 /** Step 101: the grey sky a puddle mirrors under a front (radiance). */
 export const uGreySky = uniform(new THREE.Color(0.4, 0.43, 0.47));
 /**
- * Step 102: what the terrain looked at makes of a front: x rain, y snow (the shares its things get wet or white: things
+ * Step 108: what the terrain looked at makes of a front: x rain, y snow (the shares its things get wet or white: things
  * that cannot read the terrain map themselves), z how much harder than usual its fronts blow.
  */
 export const uHere = uniform(new THREE.Vector3(1, 0, 1));
-/** Step 102: 1 while the match has weather: the terrains' moods between fronts (drifting snow, waves in the grass). */
+/** Step 108: 1 while the match has weather: the terrains' moods between fronts (drifting snow, waves in the grass). */
 export const uMood = uniform(0);
 /** The wind (unit). */
 export const uWindDir = uniform(new THREE.Vector3(1, 0, 0));
@@ -100,7 +100,7 @@ export function roughSea(p: N): N {
 }
 
 /**
- * Step 101: how wet rain would have left things at a world position (weatherLook.ts wetAt), 0..1 (x), and step 102: how
+ * Step 101: how wet rain would have left things at a world position (weatherLook.ts wetAt), 0..1 (x), and step 108: how
  * much snow would lie there (snowAt; y): it takes longer to settle, and to melt.
  */
 export function trail(p: N): N {
@@ -122,7 +122,7 @@ export function trail(p: N): N {
 }
 const leftHere: N = trail(positionWorld);
 const wetHere: N = leftHere.x.mul(uHere.x);
-/** Step 102: a dusting of snow on what faces up (`facing`: how much, 0..1). */
+/** Step 108: a dusting of snow on what faces up (`facing`: how much, 0..1). */
 export const dusted = (c: N, facing: N): N => mix(c, vec3(...DUST), leftHere.y.mul(uHere.y).mul(smoothstep(0.55, 0.9, facing)).mul(0.62));
 export const DUST = [0.72, 0.74, 0.77] as const;
 /** Wet things: darker and shinier (`k`: how much of it this material takes). */
@@ -151,7 +151,7 @@ export function rainRings(p: N, time: N): N {
   return ring(0.55, 0).add(ring(0.8, 3.7));
 }
 
-/** Step 102: smooth noise, 0..1. */
+/** Step 108: smooth noise, 0..1. */
 export function softNoise(p: N): N {
   const i = floor(p).toVar(), f = fract(p);
   const u = f.mul(f).mul(f.mul(-2).add(3)).toVar();
@@ -161,7 +161,7 @@ export function softNoise(p: N): N {
   return mix(z0, z1, u.z);
 }
 
-/** Step 102: thin snakes of sand or snow running over the ground with the wind, 0..1 (`speed` m/s, `time` s). */
+/** Step 108: thin snakes of sand or snow running over the ground with the wind, 0..1 (`speed` m/s, `time` s). */
 export function streams(p: N, time: N, speed: number): N {
   const up = normalize(p);
   const w = normalize(uWindDir.sub(up.mul(dot(up, uWindDir))));
@@ -173,7 +173,7 @@ export function streams(p: N, time: N, speed: number): N {
   return smoothstep(0.42, 0.85, a).mul(smoothstep(0.35, 0.65, b));
 }
 
-/** Step 102: slow waves through Goldgrass's tall grass, 0..1 (0 in a trough). */
+/** Step 108: slow waves through Goldgrass's tall grass, 0..1 (0 in a trough). */
 export function grassWave(p: N, time: N): N {
   const x = dot(p, uWindDir);
   const wob = sin(p.y.mul(0.06).add(p.z.mul(0.045))).mul(1.6).add(sin(p.x.mul(0.05).sub(p.y.mul(0.03))).mul(1.2));

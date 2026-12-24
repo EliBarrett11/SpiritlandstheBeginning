@@ -103,7 +103,7 @@ export class RainView {
     const up = this.box.up.value;
     this.uWay.value.copy(wind).addScaledVector(up, -wind.dot(up)).multiplyScalar(0.16 * windK);
     this.uLight.value.setRGB(0.05 + 0.62 * light, 0.065 + 0.66 * light, 0.09 + 0.7 * light);
-    // (Step 102: Greenwild's downpour is heavier.)
+    // (Step 108: Greenwild's downpour is heavier.)
     this.uAlpha.value = 0.3 * near * heavy;
     (this.drops.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(DROPS * this.amount);
     if (this.splashes.visible) this.place(focus, altitude, this.box.e1.value, this.box.e2.value);
