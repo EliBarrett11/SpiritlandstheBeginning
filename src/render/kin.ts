@@ -1783,7 +1783,8 @@ export class KinView {
     // Sparring: a swing starts at its tick; a reaction waits for its own (the blow landing).
     if (u.swing !== p.swingTick) {
       p.swingTick = u.swing;
-      if (u.swing >= 0 && p.ust === ALIVE) {
+      // Step 119: warriors standing about don't strike at the air (Elliott: it looked strange); at a training post they do.
+      if (u.swing >= 0 && p.ust === ALIVE && !this.idlePractice(u)) {
         // Step 10b: an Emberthrower at a dummy throws a fireball at it; practising, it swipes a flare.
         const t0 = Math.max(0, (tick - u.swing + alpha) * 0.1);
         // Step 11a: real fights: the Emberthrower's twin-fireball push, the Shieldbearer's sword, a shove (Kin and
@@ -1969,6 +1970,13 @@ export class KinView {
     p.turnRate *= Math.max(0, 1 - dt * 6);
   }
 
+  /** Whether a Shieldbearer stands at its lodge's training posts (main knows the lodges). */
+  atPost: (u: Unit) => boolean = () => false;
+  /** The rules have an idle warrior practise, with nothing in front of it to strike: drawn at rest. */
+  private idlePractice(u: Unit): boolean {
+    return u.drill === DRILL_PRACTICE && u.order !== ORDER_ATTACK && (u.role === ROLE_EMBER || (u.role === ROLE_SHIELD && !this.atPost(u)));
+  }
+
   private takeWar(p: Person, u: Unit): void {
     p.inside = u.inside;
     p.inFight = u.order === ORDER_ATTACK && (!!u.foeU || !!u.foeB) && u.state === ALIVE;
@@ -1980,7 +1988,7 @@ export class KinView {
     if (isWarrior(u) && u.state === ALIVE && !u.walking && !u.inside) {
       if (u.drill === DRILL_SIT) st = 'kneel';
       else if (u.chant) st = 'talk-a';
-      else if (u.role === ROLE_SHIELD && (u.acting || u.drill === DRILL_PRACTICE)) st = 'club-ready';
+      else if (u.role === ROLE_SHIELD && (u.acting || (u.drill === DRILL_PRACTICE && !this.idlePractice(u)))) st = 'club-ready';
       else if (u.role === ROLE_SHADE && u.drill === DRILL_PRACTICE) st = 'kneel';
       // Step 11a: a Shade lighting a building kneels at it.
       if (u.role === ROLE_SHADE && u.fireB && u.acting) st = 'kneel';
@@ -2057,7 +2065,9 @@ export class KinView {
 
   /** Fire and the timed parts of the roles' actions. */
   private roleFx(p: Person, dt: number, cam: THREE.Vector3): void {
-    p.fire += (p.fireWant - p.fire) * Math.min(1, dt * 1.4);
+    // Step 119: off duty the flames burn low.
+    const low = this.isNew(p) && p.ust === ALIVE && !p.ov && !p.inFight && p.guardTo <= this.lookClock && p.speed < 0.3 ? 0.6 : 1;
+    p.fire += (p.fireWant * low - p.fire) * Math.min(1, dt * 1.4);
     const near = p.feet.distanceTo(cam) < 90 && p.ust === ALIVE;
     const ev = p.roleEv;
     if (ev) ev.t += dt;

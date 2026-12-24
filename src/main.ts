@@ -594,6 +594,12 @@ async function boot(): Promise<void> {
   // Step 9a: order markers (an ordered tree's ring, the queued orders while Shift is held).
   const orderMarkers = new OrderMarkers(trees, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(orderMarkers.group);
+  kin.atPost = (u) => {
+    const b = u.lodge ? world.buildings.list.find((x) => x.id === u.lodge) : undefined;
+    if (!b || !isLodge(b.type)) return false;
+    const at = world.units.lodgePlaces(b).posts[u.id & 1];
+    return Math.hypot(at[0] - u.p[0], at[1] - u.p[1], at[2] - u.p[2]) < (1.5 / PLANET_RADIUS) * SPHERE_UNITS;
+  };
   kin.treeFallen = (t) => world.woods.state[t] === T_FALLEN;
   // Step 7d: the Spiritcallers, one per tribe (?callers=N, 0 hides; by default four with any Kin).
   budget.register('Spiritcaller', 0.5);
