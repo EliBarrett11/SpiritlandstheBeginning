@@ -13,6 +13,7 @@ import { seaTime } from './sea';
 import { R } from './terrainMath';
 import { outlineMask } from './post';
 import { LODGE_DOOR_TOP, stretchY } from './hutFrame';
+import { SIGN_ATLAS } from './tribeSigns';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -23,8 +24,14 @@ const {
   varying, vec2, vec3, vec4,
 } = tsl as any;
 
-/** The four tribe dyes from the style bible: Bison madder red, Lion indigo, Serpent malachite, Owl saffron. */
-export const TRIBE_DYES = ['#9e2f24', '#2f4a7a', '#2e7a4f', '#d9a21b'] as const;
+/**
+ * The four tribe dyes from the style bible: Bison madder red, Lion indigo, Serpent malachite, Owl saffron. Step 108:
+ * brighter and purer (they were '#9e2f24', '#2f4a7a', '#2e7a4f', '#d9a21b'), near the map markers' colours, so a tribe
+ * shows at a glance.
+ */
+export const TRIBE_DYES = ['#bf3020', '#2d5dba', '#218c47', '#ecaa10'] as const;
+/** Step 108: lantern and torch light tinted with the tribe's colour (linear; still firelight, so the night stays warm). */
+export const TRIBE_LIGHT: readonly (readonly [number, number, number])[] = [[1.0, 0.27, 0.1], [0.3, 0.44, 1.0], [0.34, 0.85, 0.24], [1.0, 0.68, 0.12]];
 export { TRIBE_NAMES } from '../sim/matchOptions';
 
 /** Camera distances (m) where each detail level hands over to the next; cross-faded over +-8 %. */
@@ -159,7 +166,8 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const px = lp0.x.mul(sx), pz = lp0.z.mul(sz);
   const lp: N = vec3(px, yT.sub(sinkAway).sub(px.mul(px).add(pz.mul(pz)).div(2 * R)), pz);
   // Cloth and hides move in the shared wind (more at the free bottom edge).
-  const cloth = isKind(kind, KIND.cloth), hide = isKind(kind, KIND.hide);
+  // Step 108: a banner (sign) hangs like cloth.
+  const cloth = max(isKind(kind, KIND.cloth), isKind(kind, KIND.sign)), hide = isKind(kind, KIND.hide);
   const windy = max(max(cloth, hide), isKind(kind, KIND.art));
   const wp = iO.xyz;
   const wdir: N = normalize(uWind.sub(Y.mul(dot(Y, uWind))));
@@ -256,8 +264,20 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   // Cloth (door hanging, banner): dyed, with painted chevrons; tears with damage; burns away.
   const chev = abs(fract(vUv.x.mul(2.2)).sub(0.5));
   const stripe = smoothstep(0.07, 0.04, abs(fract(vUv.y.mul(1.3).add(chev.mul(0.7))).sub(0.5)));
-  const clothCol = dye.mul(lum.mul(2.4).add(0.12)).mul(mix(float(1), float(0.45), stripe));
+  const signK = isKind(fragKind, KIND.sign);
+  // (cloth is worked out per corner; a part is one kind throughout.)
+  // Step 108: sun-faded and grubby in patches, so the brighter dyes still look like worn cloth.
+  const clothWear = valueNoise3(vLocal.mul(1.9).add(vSeed.mul(5))).mul(0.6).add(valueNoise3(vLocal.mul(6.7).add(vSeed)).mul(0.4));
+  const clothDye = mix(dye.mul(0.62), mix(dye, vec3(dot(dye, vec3(0.2126, 0.7152, 0.0722))), 0.16).mul(1.12), smoothstep(0.25, 0.7, clothWear));
+  const clothCol = clothDye.mul(lum.mul(3.1).sub(0.06).max(0.05)).mul(mix(float(1), float(0.45), stripe.mul(float(1).sub(signK))));
   col = mix(col, clothCol, cloth);
+  // Step 108: a dyed cloth with the tribe's sign and a border painted in bone white (uv 0..1 over the piece; b.w = its
+  // height against its width). The signs lie in the decal atlas (tribeSigns.ts).
+  const sgY = vUv.y.sub(0.5).mul(vB).add(0.5);
+  const sgQ = vec2(vUv.x, sgY).sub(0.5).div(0.82).add(0.5);
+  const sgIn = step(abs(sgQ.x.sub(0.5)), 0.5).mul(step(abs(sgQ.y.sub(0.5)), 0.5));
+  const sgC = clamp(sgQ, 0, 1);
+  const sgUv = vec2(floor(vTribe.add(0.5)).mul(SIGN_ATLAS.step).add(sgC.x.mul(SIGN_ATLAS.cell)).add(SIGN_ATLAS.x).div(2048), float(1).sub(float(SIGN_ATLAS.y).add(float(1).sub(sgC.y).mul(SIGN_ATLAS.cell)).div(1024)));
   const tear = step(valueNoise3(vLocal.mul(4.0).add(vSeed)), fdmg.mul(0.13).add(0.02));
   alpha = alpha.mul(mix(float(1), float(1).sub(tear), windy)).mul(mix(float(1), float(1).sub(max(fRuined, step(0.5, ffire))), windy));
   // Step 16a: T8 art pieces (canoe paint, the balloon's sun sign, pennants, the heron prow, charms) from the decal
@@ -265,11 +285,17 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const artK = isKind(fragKind, KIND.art);
   const aRect = art.rects.element(int(vA.x.add(0.5)));
   const aUv = vec2(aRect.x.add(clamp(vUv.x, 0.002, 0.998).mul(aRect.z)), float(1).sub(aRect.y).sub(float(1).sub(clamp(vUv.y, 0.002, 0.998)).mul(aRect.w)));
-  const aTex = texture(art.map, aUv);
+  // (One read serves both: a part is a sign or an art piece.)
+  const aTex = texture(art.map, mix(aUv, sgUv, signK));
   const aRed = smoothstep(0.16, 0.36, aTex.r.sub(max(aTex.g, aTex.b))).mul(step(vA.x, 2.5));
   const aLum = dot(aTex.rgb, vec3(0.2126, 0.7152, 0.0722));
   col = mix(col, mix(aTex.rgb, dye.mul(aLum.mul(2.6).add(0.08)), aRed), artK);
   alpha = mix(alpha, aTex.a, artK);
+  const sgEdge = max(abs(vUv.x.sub(0.5)).sub(0.5).negate(), float(0)).min(max(float(0.5).sub(abs(vUv.y.sub(0.5))).mul(vB), float(0)));
+  const sgBorder = smoothstep(0.035, 0.05, sgEdge).mul(smoothstep(0.095, 0.08, sgEdge));
+  const sgWorn = smoothstep(0.12, 0.4, valueNoise3(vLocal.mul(5.0).add(vSeed))).mul(0.25).add(0.75);
+  // Bone white; on the Owl's bright yellow, soot black.
+  col = mix(col, mix(vec3(0.74, 0.66, 0.51), vec3(0.05, 0.036, 0.024), step(2.5, vTribe)).mul(lum.mul(0.8).add(0.65)), max(smoothstep(0.35, 0.65, aTex.a).mul(sgIn), sgBorder).mul(sgWorn).mul(signK));
   // Step 10a: painted hides (the Truthsinger's drum-house and drum): spirals in a loose grid and a wave band, in the
   // tribe dye with ochre dots between; worn where the paint has rubbed off. uv is in metres on the hide.
   const paintedK = isKind(fragKind, KIND.painted);

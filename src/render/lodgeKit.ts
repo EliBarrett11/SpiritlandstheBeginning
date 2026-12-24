@@ -20,7 +20,7 @@
 import {
   add, Builder, cross, DOOR_H, DOOR_W, doorGap, groundDecals, KIND, KL, lashing, lathe, len, lerp3, logPile, mul, noise2,
   norm, panel, pole, pot, rng, skull, smooth, stone, sub, surface, thatchRoof, tube, wall, wallPoint, wallTop, roofPoint,
-  addRoomBasics, flamesOn, smokeHoleCollar,
+  addRoomBasics, flamesOn, ridgeRunner, roofSkirt, roundRoofColours, signCloth, smokeHoleCollar, tribeBanner,
   type HutModel, type LodOpts, type PartInfo, type RoofSpec, type V3, type WallSpec,
 } from './hutKit';
 
@@ -388,6 +388,9 @@ export function buildShieldLodge(L: LodOpts, seed: number): HutModel {
   gableFill(O, L, [SB.hx - SB.rx * 0.985, SB.hx + SB.rx * 0.985], backZ + 0.004, 1, (x) => wallTop(W, angAt(x, false)), (x) => roofY(x) - 0.1, 0.62);
   // Roof (75 - 97 %).
   const flames = gableThatch(O, C, G, L, { t0: 0.75, t1: 0.96, igniteZ: G.z0 });
+  // Step 108: a dyed runner along the ridge with the tribe's sign down both slopes, and a tall banner by the yard.
+  ridgeRunner(O, L, 1.0, G.z0 + 0.25, G.z1 - 0.25, (G.z0 + G.z1) / 2, 1.7, (side, d, z) => (d === 0 ? [G.cx, G.top + 0.24, z] : gablePoint(G, side, 1 - d * 0.2, z, 0.16)));
+  tribeBanner(O, C, L, seed + 970, [3.9, 0, 3.7], [0, 0, 1], { h: 5.7, w: 1.0, drop: 2.5 });
   // The door (in the front wall, under the porch), the bison skull over it.
   const doorP: V3 = [SB.hx, 0, frontZ];
   doorway(O, C, L, seed, doorP, [0, 0, 1], { postTop: DOOR_H + 0.25, lintelHalf: 0.8 });
@@ -504,6 +507,8 @@ export function buildEmberLodge(L: LodOpts, seed: number): HutModel {
   thatchRoof(O, C, R, { courses: [9, 6, 4, 0][L.lod], segs: L.seg(64), shellRows: [9, 7, 5, 4][L.lod], t0: 0.75, t1: 0.97, seed, rim: L.lod <= 2, ignite });
   const top = roofPoint(R, 1, 0);
   smokeHoleCollar(O, C, [cx, top[1], cz], 0.18, L, 0.98, seed);
+  roundRoofColours(O, L, R, 1.0, { s0: 0.72, s1: 0.95, out: 0.14, sign: 1.4, signS: 0.46 });
+  tribeBanner(O, C, L, seed + 970, [-3.7, 0, 3.6], [0, 0, 1], { h: 5.7, w: 1.0, drop: 2.5 });
   // A small crown of crossed poles bound over the apex (the Emberthrower's; the Truthsinger's dome has none).
   if (L.lod <= 2) {
     const ap: V3 = [cx, top[1] - 0.25, cz];
@@ -718,6 +723,14 @@ export function buildTruthLodge(L: LodOpts, seed: number): HutModel {
         return { p: [p[0], y, p[2]], u: c * 0.6, v: y };
       }, (p) => [TS.cx, p[1], TS.cz], (_ri, c) => lerp3(a, b, c));
     }
+  // Step 108: a dyed skirt over the dome's top, the tribe's sign at the front and back, a tall banner.
+  roofSkirt(O, L, 1.0, 7, 0.6, 0.86, 12, [TS.cx, 1.5, TS.cz], (s, a) => domeM(a, s, 0.13));
+  for (const at of [doorA, doorA + Math.PI]) {
+    const h = TS.h * 0.3;
+    signCloth(O, 'roof sign', 1.005, 1, L.lod >= 2 ? 2 : 6, L.lod >= 2 ? 2 : 6, 0, (p) => [TS.cx, p[1] - 0.5, TS.cz],
+      (x, y) => { const yy = TS.h * 0.6 + y * h; return domePoint(at - ((x - 0.5) * 1.6) / Math.max(0.4, domeR(yy)), yy, 0.16); });
+  }
+  tribeBanner(O, C, L, seed + 970, [-3.6, 0, 3.9], [0, 0, 1], { h: 5.0, w: 1.0, drop: 2.2 });
   // The ring of carved poles round the house (open at the door), feathers and dyed bands on each, strings of bone
   // beads swagged between them.
   const nPoles = 8;
@@ -871,6 +884,8 @@ export function buildShadeLodge(L: LodOpts, seed: number): HutModel {
   const R: RoofSpec = { cx: 0, cz: SH.cz, ax: 3.55, az: 3.2, n: 2.4, ye: -0.62, top: 1.9, topX: 0.25, topZ: 0.45, doorLift: 1.6, doorA, doorW: 0.34, kp: 1, yp: 1, round: 0.95, lumps: 0.16, seed };
   const ignite = -Math.PI / 2;
   thatchRoof(O, C, R, { courses: [7, 5, 3, 0][L.lod], segs: L.seg(56), shellRows: [8, 6, 4, 3][L.lod], t0: 0.75, t1: 0.97, seed, rim: false, ignite, layer: KL.turf });
+  // Step 108: the sly one shows the least: a dyed cloth over the mound's top and a sign on either side.
+  roundRoofColours(O, L, R, 1.0, { s0: 0.76, s1: 0.97, out: 0.14, sign: 1.3, signS: 0.52, signAt: [0, Math.PI] });
   // The doorway at the bottom of the ramp: posts, a log lintel, the dark inside, a tattered hanging.
   const doorP: V3 = [0, 0, SH.doorZ];
   doorway(O, C, L, seed, doorP, [0, 0, 1], { postTop: fy + DOOR_H + 0.2, lintelHalf: 0.95, floorY: fy, postR: 0.1, noThreshold: true, hanging: 'tattered' });
@@ -1027,10 +1042,14 @@ export function buildTower(L: LodOpts, seed: number): HutModel {
   }
   // Finished: the banner pole at the back corner with a dyed banner, a few feather charms hanging from the rails.
   const bp = legAt(-1, -1, deck + rail + 0.1);
-  O.begin('banner pole', { layer: KL.wood, kind: KIND.solid, tIn: 1.0 });
-  pole(O, add(bp, [0.1, -1.2, 0.1]), add(bp, [0.1, 2.1, 0.1]), 0.04, 0.03, seed + 150, Math.max(3, L.sides - 2), 3, 0.02);
-  C.begin('banner', { layer: KL.hide, kind: KIND.cloth, tIn: 1.01 });
-  panel(C, add(bp, [0.14, 2.0, 0.1]), add(bp, [0.95, 2.0, 0.55]), 1.3, 3, L.lod >= 2 ? 2 : 4, 0.05, 0.15, seed + 151, norm([0.5, 0, -0.85]));
+  tribeBanner(O, C, L, seed + 150, [bp[0] + 0.1, 0, bp[2] + 0.1], [0, 0, 1], { h: bp[1] + 3.0, w: 1.0, drop: 2.0, tIn: 1.0, foot: bp[1] - 0.9 });
+  // Step 108: the tribe's sign hung over the parapet hides on the three closed sides.
+  for (const [sx, sz] of [[0, -1], [1, 0], [-1, 0]] as const) {
+    const out: V3 = [sx, 0, sz], side = norm(cross([0, 1, 0], out));
+    const at = Math.abs(legAt(1, 1, deck + rail)[0]) + 0.16;
+    signCloth(C, 'parapet sign', 1.01, 1.1, L.lod >= 2 ? 1 : 3, L.lod >= 2 ? 1 : 3, 0.25, (p) => sub(p, out),
+      (x, y) => add(add(mul(out, at), mul(side, (x - 0.5) * 1.05)), [0, deck + rail - 1.15 + y * 1.15, 0]));
+  }
   if (L.lod <= 1) {
     for (let k = 0; k < 3; k++) {
       const p = legAt([-1, 1, 1][k], [1, -1, 1][k], deck + 0.48);

@@ -17,7 +17,7 @@
  *    basket's bottom (it stands on the ground when landed).
  */
 import {
-  add, Builder, cross, DECAL, KIND, KL, lashing, lathe, len, lerp3, mul, norm, panel, pole, rng, skull, stone, sub, surface, tube,
+  add, Builder, cross, DECAL, KIND, KL, lashing, lathe, len, lerp3, mul, norm, panel, pole, ridgeRunner, rng, skull, stone, sub, surface, tribeBanner, tube,
   type HutModel, type LodOpts, type PartInfo, type V3,
 } from './hutKit';
 import { clothBand, feathers, plotStakes, trample } from './lodgeKit';
@@ -428,6 +428,12 @@ export function buildDock(L: LodOpts, seed: number): HutModel {
       return { p: [x, y, z], u: z, v: t * 3.2 };
     }, (p) => [0, p[1] - 2, p[2]], (_ri, _ci, p) => [0, ridgeY, p[2]]);
   }
+  // Step 108: a dyed runner over the ridge with the tribe's sign on both slopes.
+  ridgeRunner(O, L, 1.0, -5.9, -0.4, -3.1, 1.5, (side, d, z) => {
+    if (d === 0) return [0, ridgeY + 0.56, z];
+    const t = 1 - d * 0.22;
+    return [side * (3.0 - 3.0 * t), eaveY - 0.12 + (ridgeY + 0.2 - (eaveY - 0.12)) * t + 0.12 * Math.sin(t * Math.PI) + 0.05 * Math.sin(z * 1.7 + side) + 0.12 + 0.24 * Math.max(0, 1 - d * 1.4), z];
+  });
   O.begin('ridge turf', { layer: KL.turf, kind: KIND.solid, tIn: 0.95 });
   tube(O, [[0, ridgeY + 0.22, -6.2], [0, ridgeY + 0.28, -3.1], [0, ridgeY + 0.22, -0.1]], [0.2, 0.22, 0.2], 5, [0, ridgeY, -3]);
   // The canoe being hewn in the shed, on trestles.
@@ -561,7 +567,7 @@ export function buildBalloonHut(L: LodOpts, seed: number): HutModel {
     lathe(O, [sx + dx, -0.03, sz + 0.4], [[0.12, 0], [0.28, 0.02], [0.29, 0.12], [0.26, 0.18], [0.12, 0.17]], 10, [sx + dx, 0, sz + 0.4]);
   }
   // ---- Roof stage (75 - 100 %): the balloon itself, held by ropes from the crossbeam, its gondola on the deck.
-  envelope(O, C, L, seed + 7, 0, 5.85, 0, 0.82, 0.78, 0.25);
+  envelope(O, C, L, seed + 7, 0, 5.85, 0, 0.82, 0.78, 0.25, true); // step 108: dyed gores here too
   basket(O, C, L, seed + 7, [0, deckY, 0], 5.85 / 0.82 * 0.82 + 0.3, 0.86);
   for (const x of [-1.6, 1.6]) {
     O.begin('holding rope', { layer: KL.rope, kind: KIND.solid, tIn: 0.8 });
@@ -578,6 +584,7 @@ export function buildBalloonHut(L: LodOpts, seed: number): HutModel {
     artCard(C, 'gantry pennant', DECAL.pennant, [-4.0, 6.3, 1.4], [0, 0, 1], [0, 1, 0], 1.1, 0.64, 1.02, { wind: 1, cols: 4, rows: 2 });
     feathers(C, [3.9, 7.2, 0.9], 3, 0.25, seed + 110, L, 1.02);
   }
+  tribeBanner(O, C, L, seed + 120, [3.6, 0, 3.7], [0, 0, 1], { h: 5.6, w: 1.0, drop: 2.4 });
   trample(D, L, seed, 0, 0.6, 4.2, 4.4, 0.9);
   const flames: { p: V3; spread: number }[] = [];
   for (let k = 0; k < 24; k++) {

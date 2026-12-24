@@ -58,6 +58,8 @@ export const KIND = {
   /** Step 16a: a T8 art piece from the decal atlas (its layer is the DECAL id; uv 0..1 over the piece; alpha-cut;
    *  red paint takes the tribe dye; c.w = wind weight, for the pennant). */
   art: 16,
+  /** Step 108: dyed cloth painted with the tribe's sign and a border (uv 0..1 over the piece, b.w = height / width). */
+  sign: 17,
 } as const;
 
 export const DOOR_H = 1.8;
@@ -265,9 +267,12 @@ export function surface(
       const dv = sub(P[rp][c].p, P[rm][c].p);
       let n = norm(cross(du, dv));
       const out = sub(P[r][c].p, inside(P[r][c].p));
+      // (The middle of a disc, where a whole row is one point, faces out: it had no normal and drew black.)
+      const flat = len(du) < 1e-9;
+      if (flat) n = norm(out);
       if (dot(n, out) < 0) n = mul(n, -1);
       const q = P[r][c];
-      row.push(B.v(q.p, n, norm(du), q.u, q.v, pivot(r, c, q.p), q.eb, q.ec, q.tint));
+      row.push(B.v(q.p, n, flat ? perp(n)[0] : norm(du), q.u, q.v, pivot(r, c, q.p), q.eb, q.ec, q.tint));
     }
     ids.push(row);
   }
@@ -434,6 +439,89 @@ export function panel(B: Builder, tl: V3, tr: V3, drop: number, cols: number, ro
     (p) => sub(p, normalOut),
     (_r, c) => lerp3(tl, tr, c / cols),
   );
+}
+
+// ---------------------------------------------------------------- step 108: the tribe's colours, where the camera looks
+
+/** A cloth painted with the tribe's sign: pt(x, y) for x, y 0..1 across (left to right as seen) and up it. */
+export function signCloth(B: Builder, name: string, tIn: number, aspect: number, cols: number, rows: number, wind: number, inside: (p: V3) => V3, pt: (x: number, y: number) => V3): void {
+  B.begin(name, { layer: KL.hide, kind: KIND.sign, tIn, extraB: aspect });
+  const pivot = pt(0.5, 1);
+  surface(B, rows + 1, cols + 1, false, (ri, ci) => {
+    const x = ci / cols, y = 1 - ri / rows;
+    return { p: pt(x, y), u: x, v: y, eb: aspect, ec: wind * (1 - y) * (1 - y) };
+  }, inside, () => pivot);
+}
+
+/** A tall banner: a pole with a crossbar and a long dyed cloth with the tribe's sign, facing `out`. at: its foot. */
+export function tribeBanner(O: Builder, C: Builder, L: LodOpts, seed: number, at: V3, out: V3, o: { h: number; w: number; drop: number; tIn?: number; foot?: number }): void {
+  const tIn = o.tIn ?? 1.01;
+  const n = norm(out), side = norm(cross([0, 1, 0], n));
+  const foot = o.foot ?? 0;
+  O.begin('banner pole', { layer: KL.wood, kind: KIND.solid, tIn, grounded: foot === 0, sink: foot === 0 ? 0.28 : 0, tint: [0.92, 0.86, 0.78] });
+  pole(O, add(at, [0, foot - 0.28, 0]), add(at, [0, o.h, 0]), 0.065, 0.045, seed, Math.max(3, L.sides), L.lod >= 2 ? 1 : 4, 0.01, true);
+  const barY = o.h - 0.22;
+  O.begin('banner bar', { layer: KL.wood, kind: KIND.solid, tIn });
+  const bar = add(at, add(mul(n, 0.07), [0, barY, 0]));
+  pole(O, add(bar, mul(side, -o.w * 0.58)), add(bar, mul(side, o.w * 0.58)), 0.035, 0.035, seed + 1, Math.max(3, L.sides - 2), 1, 0);
+  if (L.lod <= 1) {
+    O.begin('banner lashing', { layer: KL.rope, kind: KIND.solid, tIn });
+    lashing(O, add(at, [0, barY, 0]), [0, 1, 0], 0.065, 0.12, L.sides);
+  }
+  const top = add(at, add(mul(n, 0.12), [0, barY - 0.02, 0]));
+  signCloth(C, 'banner', tIn + 0.005, o.drop / o.w, L.lod >= 2 ? 2 : 5, L.lod >= 2 ? 3 : 8, 0.8, (p) => sub(p, n),
+    (x, y) => add(add(top, mul(side, (x - 0.5) * o.w)), add([0, -(1 - y) * o.drop, 0], mul(n, 0.05 * Math.sin(x * 5 + seed) * (1 - y)))));
+}
+
+/** A dyed skirt round a roof's top, its lower edge cut in points: pt(s, a) on the roof, s from the edge s0 to the top s1. */
+export function roofSkirt(B: Builder, L: LodOpts, tIn: number, circ: number, s0: number, s1: number, points: number, inside: V3, pt: (s: number, a: number) => V3): void {
+  B.begin('dyed roof skirt', { layer: KL.hide, kind: KIND.cloth, tIn });
+  const per = L.lod >= 2 ? 2 : 4;
+  const n = points * per;
+  const rows = L.lod >= 2 ? 2 : 3;
+  surface(B, rows + 1, n + 1, false, (ri, ci) => {
+    const a = (ci / n) * Math.PI * 2;
+    const saw = 1 - Math.abs(((ci % per) / per) * 2 - 1);
+    const t = ri / rows;
+    const s = s1 + (s0 + (s1 - s0) * 0.34 * saw - s1) * t;
+    return { p: pt(s, a), u: (ci / n) * circ, v: t * 0.7 };
+  }, (p) => [inside[0], Math.min(p[1] - 1, inside[1]), inside[2]], () => inside);
+}
+
+/** A dyed runner laid over a ridge along z from z0 to z1, both long edges cut in points: pt(side, d, z), d = 0 on the
+ *  ridge .. 1 at the runner's edge. With the tribe's sign on a longer cloth down each slope at zSign. */
+export function ridgeRunner(B: Builder, L: LodOpts, tIn: number, z0: number, z1: number, zSign: number, signW: number, pt: (side: number, d: number, z: number) => V3): void {
+  B.begin('dyed ridge runner', { layer: KL.hide, kind: KIND.cloth, tIn });
+  const per = L.lod >= 2 ? 2 : 4;
+  const n = Math.max(2, Math.round((z1 - z0) / 0.8)) * per;
+  const half = L.lod >= 2 ? 1 : 3;
+  surface(B, half * 2 + 1, n + 1, false, (ri, ci) => {
+    const q = ri / half - 1;
+    const saw = Math.abs(((ci % per) / per) * 2 - 1);
+    const z = z0 + ((z1 - z0) * ci) / n;
+    return { p: pt(Math.sign(q) || 1, Math.abs(q) * (0.68 + 0.32 * saw), z), u: z, v: 0.35 + Math.abs(q) * 0.6 };
+  }, (p) => [0, p[1] - 3, p[2]], (_ri, ci) => pt(1, 0, z0 + ((z1 - z0) * ci) / n));
+  for (const side of [-1, 1]) {
+    signCloth(B, 'roof sign', tIn + 0.005, 1, L.lod >= 2 ? 2 : 6, L.lod >= 2 ? 2 : 6, 0, (p) => [0, p[1] - 3, p[2]],
+      // (Seen from outside, the slope's top up: to the right is -z on the +x side.)
+      (x, y) => { const p = pt(side, 0.35 + (1 - y) * 1.9, zSign - side * (x - 0.5) * signW); return [p[0] + side * 0.02, p[1] + 0.03, p[2]]; });
+  }
+}
+
+/** The skirt and two signs (over the door and at the back) for a round thatched roof. */
+export function roundRoofColours(B: Builder, L: LodOpts, R: RoofSpec, tIn: number, o: { s0: number; s1: number; out: number; sign: number; signS: number; signAt?: readonly number[] }): void {
+  const inside: V3 = [R.cx, R.ye, R.cz];
+  roofSkirt(B, L, tIn, 6, o.s0, o.s1, 12, inside, (s, a) => roofPoint(R, s, a, o.out));
+  for (const at of o.signAt ?? [R.doorA, R.doorA + Math.PI]) {
+    // Its height along the slope and its width round the roof, both o.sign metres.
+    const mid = roofPoint(R, o.signS, at), up = roofPoint(R, o.signS + 0.05, at);
+    const ds = (o.sign / Math.max(0.1, len(sub(up, mid)))) * 0.05;
+    signCloth(B, 'roof sign', tIn + 0.005, 1, L.lod >= 2 ? 2 : 6, L.lod >= 2 ? 2 : 6, 0, (p) => [inside[0], p[1] - 2, inside[2]], (x, y) => {
+      const s = o.signS + (y - 0.5) * ds;
+      const c = roofPoint(R, s, at), rr = Math.max(0.3, Math.hypot(c[0] - R.cx, c[2] - R.cz));
+      return roofPoint(R, s, at - ((x - 0.5) * o.sign) / rr, o.out + 0.03);
+    });
+  }
 }
 
 // ---------------------------------------------------------------- thatch roofs
@@ -1078,6 +1166,7 @@ function buildSmall(L: LodOpts, seed: number): HutModel {
   const top = roofPoint(R, 1, 0);
   const hole: V3 = [cx, top[1], cz];
   smokeHoleCollar(O, C, hole, 0.32, L, 0.98, seed);
+  roundRoofColours(O, L, R, 1.0, { s0: 0.7, s1: 0.96, out: 0.13, sign: 1.15, signS: 0.5 });
   // Finished: a log pile by the door.
   if (L.lod <= 2) logPile(O, [cx + 1.75, 0, cz + 1.45], [Math.cos(-0.5), 0, Math.sin(-0.5)], L.lod >= 1 ? [3, 2] : [4, 3, 2], 0.8, 0.09, seed + 600, { tIn: 1.01, sides: L.sides, name: 'log pile' });
   if (L.lod <= 2) groundDecals(D, W, 0.62, L, seed);
@@ -1153,6 +1242,7 @@ function buildAnnex(L: LodOpts, seed: number): HutModel {
   thatchRoof(O, C, R, { courses: [8, 5, 3, 0][L.lod], segs: L.seg(48), shellRows: [8, 6, 4, 3][L.lod], t0: 0.75, t1: 0.97, seed: seed + 2, rim: L.lod <= 2, ignite });
   const top = roofPoint(R, 1, 0);
   smokeHoleCollar(O, C, [cx, top[1], cz], 0.2, L, 0.98, seed);
+  roofSkirt(O, L, 1.0, 4, 0.68, 0.95, 10, [cx, R.ye, cz], (s, a) => roofPoint(R, s, a, 0.13));
 
   // Finished: drying rack with hides beside the annex; pots by the main door.
   if (L.lod <= 2) {
@@ -1329,6 +1419,21 @@ function buildLarge(L: LodOpts, seed: number): HutModel {
     smokeHoleCollar(O, C, at, 0.28, L, 0.985, seed);
     smoke.push([0, R.top + 0.2, z]);
   }
+  // Step 108: a runner in the tribe's dye along the ridge, its sign on both slopes.
+  ridgeRunner(O, L, 1.0, -3.3, 5.5, 0, 1.6, (side, d, z) => {
+    // The point of the roof's contour at this height that lies at z (its angle from the side, by halving).
+    const s = 1 - d * 0.2;
+    let lo = z < 0 ? -Math.PI / 2 : 0, hi = z < 0 ? 0 : Math.PI / 2;
+    const at = (a: number): number => (side > 0 ? a : Math.PI - a);
+    const free = { ...R, gableZ: R.gableZ };
+    for (let k = 0; k < 24; k++) {
+      const m = (lo + hi) / 2;
+      if (roofPoint(free, s, at(m))[2] < z) lo = m;
+      else hi = m;
+    }
+    const p = roofPoint(free, s, at((lo + hi) / 2), 0.14);
+    return [d === 0 ? 0 : p[0], d === 0 ? R.top + 0.2 : p[1], z];
+  });
   // Carved door posts at the gable end, painted in tribe dye, with a bison skull above the door.
   if (L.lod <= 2) {
     const doorP = wallPoint(W, doorA, 0);
@@ -1339,21 +1444,16 @@ function buildLarge(L: LodOpts, seed: number): HutModel {
       O.begin(`carved post cap ${sgn}`, { layer: KL.carved, kind: KIND.carved, tIn: 1.01 });
       lathe(O, add(base, [0, 2.5, 0]), [[0.13, 0], [0.17, 0.1], [0.12, 0.22], [0.02, 0.3]], L.seg(12), base);
     }
-    // Banner pole beside the door: a dyed cloth strip and feathers.
+    // A tall banner beside the door (step 108: taller, with the tribe's sign), horns on its top.
     const bp: V3 = [2.62, 0, 5.15];
-    O.begin('banner pole', { layer: KL.wood, kind: KIND.solid, tIn: 1.015, grounded: true, sink: 0.3, tint: [0.9, 0.85, 0.78] });
-    pole(O, add(bp, [0, -0.3, 0]), add(bp, [0, 4.6, 0]), 0.06, 0.045, seed + 990, L.sides, 4, 0.01);
-    O.begin('banner bar', { layer: KL.wood, kind: KIND.solid, tIn: 1.02 });
-    pole(O, add(bp, [-0.05, 4.35, -0.38]), add(bp, [-0.05, 4.35, 0.42]), 0.03, 0.03, seed + 991, 4, 1, 0);
-    C.begin('banner', { layer: KL.hide, kind: KIND.cloth, tIn: 1.025 });
-    panel(C, add(bp, [-0.08, 4.33, -0.32]), add(bp, [-0.08, 4.33, 0.36]), 1.65, L.lod >= 2 ? 2 : 3, L.lod >= 2 ? 3 : 8, 0.02, 0.02, seed + 992, [1, 0, 0]);
+    tribeBanner(O, C, L, seed + 990, bp, [0, 0, 1], { h: 5.6, w: 0.95, drop: 2.3, tIn: 1.015 });
     if (L.lod <= 1) {
       O.begin('banner horns', { layer: KL.wood, kind: KIND.solid, tIn: 1.03, tint: [1.3, 1.25, 1.1] });
       for (const sgn of [-1, 1]) {
         const pts: V3[] = [];
         for (let k = 0; k <= 4; k++) {
           const t = k / 4;
-          pts.push(add(bp, [0, 4.6 + 0.25 * t * t, sgn * (0.05 + 0.25 * t)]));
+          pts.push(add(bp, [sgn * (0.05 + 0.25 * t), 5.55 + 0.25 * t * t, 0]));
         }
         tube(O, pts, pts.map((_, k) => 0.035 - 0.025 * (k / 4)), 4, bp);
       }
@@ -1490,14 +1590,7 @@ function buildCampfire(L: LodOpts, seed: number): HutModel {
   }
   // The banner pole at the back: a crossbar, the tribe's banner and feathers.
   const bp: V3 = [Math.sin(CL.bannerA * step) * (CL.bannerR / 100), 0, Math.cos(CL.bannerA * step) * (CL.bannerR / 100)];
-  O.begin('banner pole', { layer: KL.wood, kind: KIND.solid, grounded: true, sink: 0.28, tint: [0.95, 0.9, 0.82] });
-  pole(O, add(bp, [0, -0.28, 0]), add(bp, [0, 3.4, 0]), 0.07, 0.05, seed + 9, L.sides, 4, 0.02, true);
-  O.begin('banner bar', { layer: KL.wood, kind: KIND.solid });
-  tube(O, [add(bp, [-0.55, 3.05, 0]), add(bp, [0.55, 3.05, 0])], [0.035, 0.035], L.sides, add(bp, [0, 3.05, 0]), true);
-  O.begin('banner lashing', { layer: KL.rope, kind: KIND.solid });
-  lashing(O, add(bp, [0, 3.05, 0]), [0, 1, 0], 0.06, 0.09, L.sides);
-  C.begin('banner', { layer: KL.hide, kind: KIND.cloth });
-  panel(C, add(bp, [-0.45, 3.0, 0.05]), add(bp, [0.45, 3.0, 0.05]), 1.45, L.lod >= 2 ? 3 : 6, L.lod >= 2 ? 4 : 8, 0.03, 0.04, seed + 12, [0, 0, 1]);
+  tribeBanner(O, C, L, seed + 9, bp, [0, 0, 1], { h: 4.6, w: 1.0, drop: 2.3, tIn: -1 });
   // Decals: the burnt ash bed under the fire, packed earth with worn footprints round the fire and on the dance ground.
   if (L.lod <= 2) {
     D.begin('ash bed', { layer: KL.stone, kind: KIND.ashBed });
