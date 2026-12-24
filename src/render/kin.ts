@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { getFile } from './getFile';
 import * as tsl from 'three/tsl';
 import { loadTerrainTextures, type TerrainTextures } from './terrainTextures';
 import { decodeBC3 } from './bcDecode';
@@ -105,16 +106,16 @@ function bc3Array(data: Uint8Array, info: FaceManifest['files']['colour'], size:
 export async function loadKin(renderer: THREE.WebGPURenderer, software: boolean): Promise<KinAssets> {
   const base = import.meta.env.BASE_URL;
   const [manifest, bin, tiles, cardManifest, faceManifest] = await Promise.all([
-    fetch(`${base}units/kin.json`).then((r) => r.json() as Promise<KinManifest>),
-    fetch(`${base}units/kin.bin`).then((r) => r.arrayBuffer()),
+    getFile(`${base}units/kin.json`).then((r) => r.json() as Promise<KinManifest>),
+    getFile(`${base}units/kin.bin`).then((r) => r.arrayBuffer()),
     loadTerrainTextures(renderer, software, 'unit'),
-    fetch(`${base}textures/unitcards.json`).then((r) => r.json() as Promise<CardManifest>),
-    fetch(`${base}textures/faces.json`).then((r) => r.json() as Promise<FaceManifest>),
+    getFile(`${base}textures/unitcards.json`).then((r) => r.json() as Promise<CardManifest>),
+    getFile(`${base}textures/faces.json`).then((r) => r.json() as Promise<FaceManifest>),
   ]);
-  const faceData = await Promise.all((['colour', 'shape'] as const).map(async (k) => new Uint8Array(await (await fetch(`${base}textures/${faceManifest.files[k].file}`)).arrayBuffer())));
+  const faceData = await Promise.all((['colour', 'shape'] as const).map(async (k) => new Uint8Array(await (await getFile(`${base}textures/${faceManifest.files[k].file}`)).arrayBuffer())));
   const L = manifest.layout;
   const info = cardManifest.files.colour;
-  const data = new Uint8Array(await (await fetch(`${base}textures/${info.file}`)).arrayBuffer());
+  const data = new Uint8Array(await (await getFile(`${base}textures/${info.file}`)).arrayBuffer());
   const bc = (renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend === true && renderer.hasFeature('texture-compression-bc');
   let cards: THREE.Texture;
   if (bc) {

@@ -1,5 +1,5 @@
 /** The latest finished step: bump it at the end of every step, so the live site says which one it is. */
-export const GAME_STEP = '102';
+export const GAME_STEP = '104';
 
 declare const __BUILD_COMMIT__: string;
 declare const __BUILD_TIME__: string;
@@ -16,7 +16,7 @@ export function versionText(): string {
 
 /** A small, faint label in the bottom-right corner. Left out for the screenshot and perf tools (Playwright). */
 export function showVersion(): void {
-  if (navigator.webdriver) return;
+  if (navigator.webdriver || document.querySelector('.version-label')) return;
   const el = document.createElement('div');
   el.className = 'version-label';
   el.textContent = versionText();

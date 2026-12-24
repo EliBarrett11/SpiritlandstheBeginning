@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { getFile } from './getFile';
 import { decodeBC1, decodeBC5 } from './bcDecode';
 
 /** Layout written by tools/textures.mjs (public/textures/terrain.json). */
@@ -59,7 +60,7 @@ type FileKey = 'colour' | 'normal' | 'surface';
 
 async function loadSet(renderer: THREE.WebGPURenderer, software: boolean, sets: string[], name: string): Promise<TerrainTextures> {
   const base = `${import.meta.env.BASE_URL}textures/`;
-  const parts = await Promise.all(sets.map(async (s) => (await (await fetch(`${base}${s}.json`)).json()) as TextureManifest));
+  const parts = await Promise.all(sets.map(async (s) => (await (await getFile(`${base}${s}.json`)).json()) as TextureManifest));
   // One manifest for the whole array: the extra sets' materials follow, their layer numbers shifted.
   const manifest: TextureManifest = { ...parts[0], layers: 0, materials: [] };
   for (const m of parts) {
@@ -73,11 +74,11 @@ async function loadSet(renderer: THREE.WebGPURenderer, software: boolean, sets: 
     const half = skipTopLevel && bc && info.levels.length > 1;
     const from = half ? info.levels[1].offset : 0;
     if (half) {
-      const r = await fetch(`${base}${info.file}`, { headers: { Range: `bytes=${from}-` } });
+      const r = await getFile(`${base}${info.file}`, { headers: { Range: `bytes=${from}-` } });
       // A server that ignores the range sends the whole file (status 200): then index it as a whole.
       return { data: new Uint8Array(await r.arrayBuffer()), shift: r.status === 206 ? from : 0, half };
     }
-    return { data: new Uint8Array(await (await fetch(`${base}${info.file}`)).arrayBuffer()), shift: 0, half };
+    return { data: new Uint8Array(await (await getFile(`${base}${info.file}`)).arrayBuffer()), shift: 0, half };
   };
   const load = async (key: FileKey): Promise<THREE.Texture> => {
     const files = await Promise.all(parts.map((m) => fetchFile(m, key)));

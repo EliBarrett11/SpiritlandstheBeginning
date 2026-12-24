@@ -17,15 +17,12 @@
 import { isqrt, pointIndex } from './cube';
 import { DESTROYED, type Buildings } from './buildings';
 import type { Match } from './match';
+import { WILD_NONE } from './matchOptions';
 import { Rng } from './rng';
 import { ALIVE, DEAD, DROWNED, onSphere, ROLE_WANDERER, unitsFromCm, type Units, type V } from './units';
 
 /** Wild men amounts in the match setup. */
-export const WILD_NONE = 0;
-export const WILD_FEW = 1;
-export const WILD_NORMAL = 2;
-export const WILD_MANY = 3;
-export const WILD_LEVEL_NAMES = ['None', 'Few', 'Normal', 'Many'] as const;
+export { WILD_FEW, WILD_LEVEL_NAMES, WILD_MANY, WILD_NONE, WILD_NORMAL } from './matchOptions';
 
 export const WILD = {
   /** Bands at the start by level (rows) and tribes in the match 2, 3, 4 (columns). */

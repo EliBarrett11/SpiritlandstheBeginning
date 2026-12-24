@@ -16,6 +16,7 @@
  * The assets are never in this repo (licence): `npm run people` copies them from the private repo into public/people/.
  * Geometry here is in "person space": Y up, metres, facing +Z, feet at the origin (the test page's holder frame).
  */
+import { getFile } from './getFile';
 import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -68,14 +69,12 @@ async function glb(name: string): Promise<THREE.Group> {
     await MeshoptDecoder.ready;
     loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   }
-  const r = await fetch(base() + name + '.b64.txt');
-  if (!r.ok) throw new Error(`people: ${name} missing (run npm run people)`);
+  const r = await getFile(base() + name + '.b64.txt');
   const g = await loader.parseAsync(fromB64(await r.text()), '');
   return g.scene;
 }
 async function json<T>(name: string): Promise<T> {
-  const r = await fetch(base() + name);
-  if (!r.ok) throw new Error(`people: ${name} missing (run npm run people)`);
+  const r = await getFile(base() + name);
   return r.json() as Promise<T>;
 }
 /** Step 77: each image is downloaded once, however many textures are made from it (two at once were two downloads). */
@@ -83,10 +82,7 @@ const blobCache = new Map<string, Promise<Blob>>();
 async function bitmap(name: string): Promise<ImageBitmap> {
   let b = blobCache.get(name);
   if (!b) {
-    b = fetch(base() + name).then((r) => {
-      if (!r.ok) throw new Error(`people: ${name} missing`);
-      return r.blob();
-    });
+    b = getFile(base() + name).then((r) => r.blob());
     blobCache.set(name, b);
   }
   return createImageBitmap(await b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });

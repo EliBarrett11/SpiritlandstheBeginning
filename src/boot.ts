@@ -5,17 +5,33 @@
  *  - ?planet=2|3|4 picks the planet for that many tribes (tools);
  *  - else ?rivals=a,b,c (tools' free-for-all) or ?ais=2|3 (the match setup) give the tribes: you plus the rivals;
  *  - else the 1v1 planet (200 m).
+ * Step 103: a plain visit first gets the title and the match setup (src/ui/front.ts), which write the choices into the address.
  */
+import './ui/style.css';
+import { loading } from './ui/loading';
 import { planetFor, setPlanetSize } from './sim/planetConstants';
 
-const q = new URLSearchParams(location.search);
-const tribes = (): number => {
+/** A plain visit: not straight into a match (?start=, Restart), a viewer, a test range, nor ?title=0. */
+function wantsTitle(q: URLSearchParams): boolean {
+  if (q.has('start') || q.get('title') === '0' || ['building', 'unit'].includes(q.get('view') ?? '')) return false;
+  return !['spelltest', 'spellshop', 'arena', 'weathertest'].some((k) => q.get(k) === '1');
+}
+
+const tribes = (q: URLSearchParams): number => {
   const planet = Number(q.get('planet')) | 0;
   if (planet >= 2) return planet;
   if (q.get('rivals') !== null) return 1 + new Set(q.get('rivals')!.split(',').filter((x) => x.trim() !== '')).size;
   const ais = Number(q.get('ais')) | 0;
   return ais >= 2 ? 1 + ais : 2;
 };
-const p = planetFor(tribes());
-setPlanetSize(p.radiusM, p.grid);
-await import('./main');
+
+try {
+  if (wantsTitle(new URLSearchParams(location.search))) await (await import('./ui/front')).runFront();
+  loading.show();
+  const p = planetFor(tribes(new URLSearchParams(location.search)));
+  setPlanetSize(p.radiusM, p.grid);
+  await import('./main');
+} catch (err) {
+  console.error(err);
+  loading.fail(err);
+}

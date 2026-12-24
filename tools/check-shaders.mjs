@@ -32,7 +32,7 @@ try {
         return make.call(this, d);
       };
     });
-    await page.goto(`${BASE_URL}?gfx=ultra&standins=0&perf=0&${q}`);
+    await page.goto(`${BASE_URL}?gfx=ultra&start=match&standins=0&perf=0&${q}`);
     // The pipelines are all asked for before the first frame; the ground's is among the last.
     await page.waitForFunction(() => window.__shaders.fragment_terrain, null, { timeout: 300000 });
     await Promise.race([page.waitForFunction(() => window.__game?.ready === true, null, { timeout: 0 }).catch(() => {}), sleep(30000)]);
