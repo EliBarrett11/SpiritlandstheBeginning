@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 113: Bison Emberthrower (2026-12-24)
+
+The third Bison unit in its own look, from Elliott's four U13 pictures. Only drawn with `?proof=1`; the rules did not change.
+
+**Built** (outfit `ember4`, man and woman, near and far).
+- **Flame body paint on the skin itself:** the tall flame up the chest, suns on the shoulders, flames on the arms and shins, a dark mask over the eyes (`ember4_skin.py` in the private people repository). It bends with the body and takes no extra shape or draw. The singlet painted on the body is gone from this skin, bumps included. The woman wears a band of wound hide.
+- **Horn crown** (`crown()` in `src/render/tribeCloth.ts`): a cord band fitted round each head and its hair, with 13 real horn spikes, the tallest in front.
+- **Burnt kilt** whose torn orange edges glow and breathe slowly; rope belt, bone toggles, hide bundle, bound ankles, bare feet (`garments.mjs`, `UNIT=ember4`; pieces cut by `key_u13.py`).
+- **Movement:** the kilt goes with the thighs and swings gently; the sash lies on it and moves with it.
+
+**Weight.** The far Emberthrower is 9,100 triangles, lighter than the plain one (14,400). Not measured on a real graphics card.
+
+**Tests.** New `test/tribeCrown.test.ts`. Full suite in two parts at once, without tick10a, tick10b and tick12a (this cloud CPU always fails them): 147 files, 859 tests, all passed but one timing check (wood, 400 Kin), which passed when run again on its own. `check:shaders` on Ultra with `?proof=1`: every shader accepted.
+
+**Pictures** (project files): `art/reboot/tribes/proof/` (`bison_ember_group.jpg`, `bison_ember_close.jpg`, clip `bison_ember.mp4`).
+
+**Notes for Elliott.** Open the game with `?proof=1&tribe=0`, train a few Emberthrowers and watch them throw, by day and by night (the kilts glow), then check F3.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Pictures | Fixing | Total |
+|---|---|---|---|---|---|
+| 5 | 20 | 15 | 12 | 10 | about 60 |
+
+Slowest: the full test run and filming on the software GPU.
+
+---
+
 ## Step 112: Bison Huts in all three sizes, and the Bison Kin (2026-12-24)
 
 Elliott approved the Bison proof and the plan to finish the Bison before the other tribes. As before, all of it is only drawn with `?proof=1`; a normal match looks the same and the rules did not change.

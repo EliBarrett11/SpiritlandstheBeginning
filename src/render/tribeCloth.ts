@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three/webgpu';
 
-interface Vert { p: THREE.Vector3; n: THREE.Vector3; w: Map<number, number> }
+interface Vert { p: THREE.Vector3; n: THREE.Vector3; w: Map<number, number>; uv?: [number, number] }
 
 function read(g: THREE.BufferGeometry, i: number): Vert {
   const w = new Map<number, number>();
@@ -39,7 +39,7 @@ function build(tris: Vert[][], uv: (p: THREE.Vector3) => [number, number]): THRE
   for (const t of tris) for (const v of t) {
     P.push(v.p.x, v.p.y, v.p.z);
     N.push(v.n.x, v.n.y, v.n.z);
-    U.push(...uv(v.p));
+    U.push(...(v.uv ?? uv(v.p)));
     // The four strongest bones, adding up to 1.
     const top = [...v.w].sort((a, b) => b[1] - a[1]).slice(0, 4);
     const sum = top.reduce((s, x) => s + x[1], 0) || 1;
@@ -110,12 +110,13 @@ export function shawl(body: THREE.BufferGeometry): THREE.BufferGeometry {
 /** The headband: heights above the brow relative to the top of the head (m), and two short tails at the back. */
 const BAND = { below: 0.082, high: 0.042, out: 0.003, sides: 28, tail: 0.2 };
 
-/** A headband round the head and hair (rest pose), rigid on the head's column. painted: its picture runs once round it. */
-export function headband(around: THREE.BufferGeometry[], headCol: number, painted = false): THREE.BufferGeometry {
+/** How a band `high` tall sits round the head and hair, its lower edge `below` the top of the head: its height there, its
+ *  middle, and how far out it runs at each of its sides (from the front, round by the left). */
+function fitBand(around: THREE.BufferGeometry[], below: number, high: number, out: number): { y0: number; cx: number; cz: number; r: number[] } {
   let top = -Infinity;
   const head = around[0].attributes.position;
   for (let i = 0; i < head.count; i++) top = Math.max(top, head.getY(i));
-  const y0 = top - BAND.below, y1 = y0 + BAND.high;
+  const y0 = top - below, y1 = y0 + high;
   let cx = 0, cz = 0, n = 0;
   for (let i = 0; i < head.count; i++) if (head.getY(i) > y0 && head.getY(i) < y1) { cx += head.getX(i); cz += head.getZ(i); n++; }
   cx /= Math.max(1, n); cz /= Math.max(1, n);
@@ -131,7 +132,13 @@ export function headband(around: THREE.BufferGeometry[], headCol: number, painte
   }
   // Pulled tight: each side no further in than its neighbours' line, then smoothed.
   let r = rad.map((v, k) => Math.max(v, (rad[(k + 1) % S] + rad[(k + S - 1) % S]) / 2));
-  r = r.map((v, k) => (v * 2 + r[(k + 1) % S] + r[(k + S - 1) % S]) / 4 + BAND.out);
+  r = r.map((v, k) => (v * 2 + r[(k + 1) % S] + r[(k + S - 1) % S]) / 4 + out);
+  return { y0, cx, cz, r };
+}
+
+/** A headband round the head and hair (rest pose), rigid on the head's column. painted: its picture runs once round it. */
+export function headband(around: THREE.BufferGeometry[], headCol: number, painted = false): THREE.BufferGeometry {
+  const S = BAND.sides, { y0, cx, cz, r } = fitBand(around, BAND.below, BAND.high, BAND.out), y1 = y0 + BAND.high;
   const w = new Map([[headCol, 1]]);
   const at = (k: number, y: number, o = 0): Vert => {
     const a = (k / S) * Math.PI * 2, d = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), q = r[((k % S) + S) % S] + o;
@@ -155,4 +162,44 @@ export function headband(around: THREE.BufferGeometry[], headCol: number, painte
     return [0.5 - Math.atan2(p.x - cx, p.z - cz) / (Math.PI * 2), 0.03 + 0.94 * Math.min(1, Math.max(0, y / BAND.high))];
   });
   return build(tris, (p) => [(Math.atan2(p.x - cx, p.z - cz) / (Math.PI * 2)) * 4, p.y / 0.15]);
+}
+
+/** The Bison Emberthrower's crown: a cord band, and horn spikes [turn from the front (degrees), length, lean outward]. */
+const CROWN = {
+  below: 0.092, high: 0.046, out: 0.007,
+  spikes: [[0, 0.175, 0.1], [23, 0.145, 0.3], [47, 0.125, 0.5], [72, 0.1, 0.75], [99, 0.085, 0.95], [130, 0.075, 0.9], [162, 0.07, 0.8]],
+};
+
+/** The horn crown round the head and hair: the band (its picture once round it) and the spikes, rigid on the head's column. */
+export function crown(around: THREE.BufferGeometry[], headCol: number, fine: boolean): { band: THREE.BufferGeometry; spikes: THREE.BufferGeometry } {
+  const S = BAND.sides, { y0, cx, cz, r } = fitBand(around, CROWN.below, CROWN.high, CROWN.out);
+  const w = new Map([[headCol, 1]]);
+  const radius = (a: number): number => { const k = (((a / (Math.PI * 2)) * S) % S + S) % S, i = Math.floor(k); return r[i] + (r[(i + 1) % S] - r[i]) * (k - i); };
+  const quad = (t: Vert[][], a: Vert, b: Vert, c: Vert, d: Vert): void => { t.push([a, b, c], [a, c, d]); };
+  // The band is a flattened roll: thicker in the middle than at its edges.
+  const rows = fine ? 4 : 2, bt: Vert[][] = [], st: Vert[][] = [];
+  const at = (k: number, i: number): Vert => {
+    const a = (k / S) * Math.PI * 2, v = i / rows, round = Math.sin(v * Math.PI), d = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), q = r[k % S] + 0.008 * round;
+    return { p: new THREE.Vector3(cx + d.x * q, y0 + v * CROWN.high + d.z * 0.012, cz + d.z * q), n: d.clone().setY((v - 0.5) * 1.2).normalize(), w, uv: [((k / S) * 2) % 2 > 1 || k === S ? 2 - (k / S) * 2 : (k / S) * 2, 1 - v] };
+  };
+  for (let k = 0; k < S; k++) for (let i = 0; i < rows; i++) quad(bt, at(k, i), at(k + 1, i), at(k + 1, i + 1), at(k, i + 1));
+  const sides = fine ? 8 : 4, rings = fine ? 6 : 2;
+  for (const [deg, len, lean] of CROWN.spikes) for (const s of deg ? [-1, 1] : [1]) {
+    const a = (s * deg * Math.PI) / 180, out = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), side = new THREE.Vector3(out.z, 0, -out.x);
+    // Every spike leans outward and curls back up; those beside the middle one also fan out sideways.
+    const fan = new THREE.Vector3(Math.sign(a) * Math.min(1, Math.abs(a)), 0, 0).multiplyScalar(lean * 0.35).addScaledVector(out, lean * 0.55);
+    const foot = out.clone().multiplyScalar(radius(a) + 0.002).add(new THREE.Vector3(cx, y0 + CROWN.high * 0.45 + out.z * 0.012, cz));
+    const mid = (t: number): THREE.Vector3 => foot.clone().addScaledVector(fan, len * (t - 0.32 * t * t)).add(new THREE.Vector3(0, len * (0.82 * t + 0.18 * t * t), 0));
+    const ring = (i: number): Vert[] => {
+      const t = i / rings, c = mid(t), along = mid(t + 0.02).sub(mid(t - 0.02)).normalize(), e1 = side.clone().addScaledVector(along, -side.dot(along)).normalize(), e2 = along.clone().cross(e1);
+      const wide = (0.0075 + 0.045 * len) * (1 - t ** 1.6) + 0.0006;
+      return Array.from({ length: sides + 1 }, (_, j) => {
+        const b = (j / sides) * Math.PI * 2, n = e1.clone().multiplyScalar(Math.cos(b)).addScaledVector(e2, Math.sin(b));
+        return { p: c.clone().addScaledVector(n, wide), n, w, uv: [0.02 + 0.96 * Math.abs(((j / sides) * 2 + 0.5) % 2 - 1), 0.99 - 0.98 * t] as [number, number] };
+      });
+    };
+    for (let i = 0; i < rings; i++) { const p = ring(i), q = ring(i + 1); for (let j = 0; j < sides; j++) quad(st, p[j], p[j + 1], q[j + 1], q[j]); }
+  }
+  const none = (): [number, number] => [0, 0];
+  return { band: build(bt, none), spikes: build(st, none) };
 }
