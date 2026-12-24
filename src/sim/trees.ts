@@ -1,6 +1,7 @@
 import { ASHLANDS, EMBERLEAF, FROSTMOOR, GOLDGRASS, GREENWILD, landmarkCount, MIREFEN, SALTSHORE, STONECROWN, SUNSCAR } from './planetSettings';
 import { ASH_RULES, ashMarkClear } from './ash';
 import { emberMarkClear } from './ember';
+import { isletGrove, shoreMarkClear } from './shoreMarks';
 import { STONE_RULES, stoneMarkClear } from './highlands';
 import { beachClear, SHORE_RULES } from './shore';
 import { MIRE_RULES, mireMarkClear } from './mire';
@@ -299,7 +300,7 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         // Step 87: nor on the jungle landmarks' ground.
         if (jungle && jungleMarkClear(terrain.jungle, f, i, j)) continue;
         // Step 88: nor on Table Rock's ramp, the glacier, the Frozen Falls or at a tusk.
-        if (savannaMarkClear(terrain.savanna, f, i, j) || tundraMarkClear(terrain.tundra, f, i, j) || mireMarkClear(terrain.mire, f, i, j) || ashMarkClear(terrain.ash, f, i, j) || emberMarkClear(terrain.ember, f, i, j) || stoneMarkClear(terrain.highland, f, i, j)) continue;
+        if (savannaMarkClear(terrain.savanna, f, i, j) || tundraMarkClear(terrain.tundra, f, i, j) || mireMarkClear(terrain.mire, f, i, j) || ashMarkClear(terrain.ash, f, i, j) || emberMarkClear(terrain.ember, f, i, j) || stoneMarkClear(terrain.highland, f, i, j) || shoreMarkClear(terrain.shoreMarks, f, i, j)) continue;
         if (desert) p = Math.floor((p * DESERT_TREES) / 256);
         else if (jungle) p = Math.min(56000, Math.floor((Math.max(p, mangroveOnly ? 15000 : 0) * JUNGLE_RULES.densityPct) / 100));
         const savanna = !desert && !jungle && savannaCell(f, i, j);
@@ -319,6 +320,9 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
         if (stone) p = Math.floor((p * STONE_RULES.treePct) / 100) + 260;
         // Step 98: Saltshore: groves and lone trees on the dunes and behind them.
         if (sandy) p = Math.floor((Math.max(pForest, pOpen, 2600) * SHORE_RULES.treePct) / 100);
+        // Step 99: palms stand close on the Long Bar's islet.
+        const islet = sandy && isletGrove(terrain.shoreMarks, f, i, j);
+        if (islet) p = 30000;
         if ((hB & 0xffff) >= p) continue;
 
         // Spacing: no trunk closer than the minimum to one already planted.
@@ -355,7 +359,7 @@ export function plantTrees(terrain: Terrain, seed: number): TreeList {
           // Step 98: Saltpalms nearest the water, Drumleaves among the dunes, Sighwoods behind them.
           const roll = hash3(f, i, j, seed + 9801) & 1023;
           const back = (terrain.shore?.coastCm[f * FACE_POINTS + pointIndex(i, j)] ?? 0) > 2600;
-          species = lake || hCm < 260 ? (roll < 700 ? SALTPALM : roll < 900 ? DRUMLEAF : SIGHWOOD) : back ? (roll < 560 ? SIGHWOOD : roll < 800 ? SALTPALM : DRUMLEAF) : roll < 420 ? SALTPALM : roll < 740 ? DRUMLEAF : SIGHWOOD;
+          species = islet ? SALTPALM : lake || hCm < 260 ? (roll < 700 ? SALTPALM : roll < 900 ? DRUMLEAF : SIGHWOOD) : back ? (roll < 560 ? SIGHWOOD : roll < 800 ? SALTPALM : DRUMLEAF) : roll < 420 ? SALTPALM : roll < 740 ? DRUMLEAF : SIGHWOOD;
         } else if (desert) {
           const wet = lake || hCm < 420;
           const roll = hash3(i, f, j, seed + 911) & 1023;

@@ -10,6 +10,7 @@ import { carveGorge, type Gorge } from './gorge';
 import { carveTarns, raisePerch, shapeHighlands, stoneWeights, type HighlandShapes } from './highlands';
 import { carveHotSprings, onHotSprings, type HotSprings } from './hotsprings';
 import { beachMarks, paintShore, shapeShore, siteBeaches, type ShoreShapes } from './shore';
+import { placeShoreLandmarks, type ShoreMarks } from './shoreMarks';
 import { carveHollow, type Hollow } from './hollow';
 import { bigLandmarks, CLASSIC, cleanSettings, isClassic, mountainPercent, seaPercentile, type PlanetSettings } from './planetSettings';
 import { dealTerrain, type TerrainMap } from './terrainMap';
@@ -103,6 +104,8 @@ export class Terrain {
   highland: HighlandShapes | null = null;
   /** Step 98: the village beaches and Saltshore's strip (null on the Classic planet). */
   shore: ShoreShapes | null = null;
+  /** Step 99: Saltshore's landmarks (null on a planet without its strip). */
+  shoreMarks: ShoreMarks | null = null;
   /** Counts height changes (the lakes work out their levels again when it moves). */
   version = 0;
   private sum = 0;
@@ -657,6 +660,8 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   // Step 97: Stonecrown's Eagle's Perch (own stream), clear of everything so far.
   if (highland) raisePerch(heights, seed | 0, map, villages.map((v) => v.p), highland, lakes, avoidAll, planet);
   const ember = placeEmberLandmarks(heights, seed | 0, map, villages.map((v) => v.p), lakes, avoidAll, planet);
+  // Step 99: Saltshore's Long Bar, Leviathan's Rest, Great Shells, tide pools and coral gardens, last (own stream).
+  const shoreMarks = placeShoreLandmarks(heights, seed | 0, map, vPoints, shore, lakes, rivers, [...avoidAll, ...(ember ? [...ember.hollows, ...ember.rings].map((h) => ({ face: h.face, ci: h.ci, cj: h.cj, r: h.rCells + 1 })) : [])], planet);
   const t = new Terrain(seed | 0, heights, villages.map((v) => v.p), lakes, rivers, crowned?.crown ?? null, riven?.gorge ?? null, springs, sunk?.hollow ?? null);
   t.planet = planet;
   t.map = map;
@@ -669,6 +674,7 @@ export function generateTerrain(seed: number, settings: PlanetSettings = CLASSIC
   t.ember = ember;
   t.highland = highland;
   t.shore = shore;
+  t.shoreMarks = shoreMarks;
   if (tundra) t.ice = new FrozenWater(map);
   return t;
 }

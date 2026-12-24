@@ -1,6 +1,7 @@
 import { ASHLANDS, FROSTMOOR, GOLDGRASS, landmarkCount, MIREFEN, STONECROWN, SUNSCAR } from './planetSettings';
 import { emberMarkClear } from './ember';
 import { beachClear } from './shore';
+import { LEVIATHAN, shoreMarkClear } from './shoreMarks';
 import { ASH_MARKS, ashMarkClear, ashMarkCounts } from './ash';
 import { STONE_MARKS, stoneMarkClear } from './highlands';
 import { MIRE_MARKS, mireMarkClear } from './mire';
@@ -71,7 +72,7 @@ export interface BoulderList {
   readonly liftCm: Uint16Array;
 }
 
-export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch', 'old giant', 'needle', 'mossy trunk', 'root arch', 'strangler fig', 'termite tower', 'ice', 'ice spike', 'bog oak', 'obsidian spire', 'lava tube', 'rock stack', 'wind-carved boulder', 'perch fang'] as const;
+export const BOULDER_KIND_NAMES = ['meadow', 'high ground', 'cliff top', 'cliff foot', 'forest', 'tor', 'erratic', 'hoodoo', 'arch', 'old giant', 'needle', 'mossy trunk', 'root arch', 'strangler fig', 'termite tower', 'ice', 'ice spike', 'bog oak', 'obsidian spire', 'lava tube', 'rock stack', 'wind-carved boulder', 'perch fang', 'leviathan rib', 'leviathan skull', 'great shell', 'tide pool'] as const;
 export const KIND_TOR = 5;
 export const KIND_ERRATIC = 6;
 export const KIND_HOODOO = 7;
@@ -102,6 +103,15 @@ export const KIND_TUBE = 19;
 export const KIND_STACK = 20;
 export const KIND_CARVED = 21;
 export const KIND_PERCH = 22;
+/** Step 99, Saltshore's (drawn by render/shoreLandmarks.ts): the foot of one of the Leviathan's ribs (lift = how high it
+ * arches, cm; pairs in order from the tail, left then right), its skull, and the walls of a Great Shell. */
+export const KIND_RIB = 23;
+export const KIND_SKULL = 24;
+export const KIND_SHELL = 25;
+/** Step 99: the low rock a cluster of tide pools lies in. */
+export const KIND_POOL = 26;
+/** A Great Shell's walls: 1/256 cells in from the mouth's point and across it (the coil lies to one side), and size (cm). */
+export const SHELL_WALLS = [[40, -350, 400], [330, -60, 230], [90, 225, 110]] as const;
 
 /**
  * Step 64, natural landmarks (Elliott approved the plan 2026-12-19): rock tors and erratics, made from boulders.
@@ -237,6 +247,8 @@ export function placeBoulders(terrain: Terrain, trees: TreeList, seed: number): 
         if (emberMarkClear(terrain.ember, f, i, j)) continue;
         // Step 98: nor in the way of a village beach's Docks.
         if (beachClear(terrain.shore, f, i, j)) continue;
+        // Step 99: nor on Saltshore's landmarks.
+        if (shoreMarkClear(terrain.shoreMarks, f, i, j)) continue;
         // Step 97: nor on Eagle's Perch.
         if (stoneMarkClear(terrain.highland, f, i, j)) continue;
         const cu = cellU[f];
@@ -402,6 +414,7 @@ function addLandmarkRocks(
         if (h < L.erraticCm[0] || water[f][pointIndex(i, j)] !== LAND) continue;
         if (terrain.ember && [-3, 0, 3].some((a) => [-3, 0, 3].some((b) => emberMarkClear(terrain.ember, f, i + a, j + b)))) continue;
         if (beachClear(terrain.shore, f, i, j)) continue;
+        if (terrain.shoreMarks && [-3, 0, 3].some((a) => [-3, 0, 3].some((b) => shoreMarkClear(terrain.shoreMarks, f, i + a, j + b)))) continue;
         if (stoneMarkClear(terrain.highland, f, i, j)) continue;
         let steep = false;
         for (let b = j - 2; b <= j + 1 && !steep; b++) for (let a = i - 2; a <= i + 1; a++) if (cliff[f][b * N + a]) { steep = true; break; }
@@ -546,6 +559,8 @@ function addLandmarkRocks(
       for (let t = -n; t <= n && ok; t++) {
         const i = c.i + ax[0] * t, j = c.j + ax[1] * t;
         if (water[c.f][pointIndex(i, j)] !== LAND || hs[pointIndex(i, j)] < 150) ok = false;
+        // (Step 99: nor a foot on Saltshore's landmarks.)
+        if (terrain.shoreMarks && [-2, 0, 1].some((a) => [-2, 0, 1].some((b) => shoreMarkClear(terrain.shoreMarks, c.f, i + a, j + b)))) ok = false;
       }
       if (!ok) continue;
       const foot = (t: number): { i: number; j: number; h: number; gentle: boolean } => {
@@ -863,6 +878,19 @@ function addLandmarkRocks(
       const i = P.ci, j = P.cj;
       push({ f: P.face, i, j, s: spherifyInt(cubePos(P.face, i, j)), h: P.topCm, score: 0 }, 0, 0, M.fangCm, KIND_PERCH, M.fangTallCm, 212);
     }
+  }
+
+  // Step 99: the Leviathan's rib feet and skull, and the Great Shells' walls: exactly where their landmark is.
+  const S9 = terrain.shoreMarks;
+  if (S9) {
+    const put = (m: { face: number; ci: number; cj: number; di: number; dj: number }, along: number, across: number, diam: number, kind: number, lift: number, turn: number): void =>
+      push({ f: m.face, i: m.ci, j: m.cj, s: spherifyInt(cubePos(m.face, m.ci, m.cj)), h: 0, score: 0 }, m.di * along - m.dj * across, m.dj * along + m.di * across, diam, kind, lift, 220, turn);
+    if (S9.rest) {
+      LEVIATHAN.ribs.forEach((a, k) => { for (const side of [-1, 1]) put(S9.rest!, a, side * LEVIATHAN.feet[k], LEVIATHAN.ribCm, KIND_RIB, LEVIATHAN.tallCm[k], k); });
+      put(S9.rest, LEVIATHAN.skullAt[0], LEVIATHAN.skullAt[1], LEVIATHAN.skullCm, KIND_SKULL, 0, 0);
+    }
+    for (const m of S9.shells) SHELL_WALLS.forEach(([a, b, d], k) => put(m, a, b, d, KIND_SHELL, 0, k));
+    for (const m of S9.pools) put(m, 0, 0, 440, KIND_POOL, 0, 0);
   }
 }
 

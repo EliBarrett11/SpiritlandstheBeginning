@@ -2,6 +2,7 @@ import { landmarkCount } from './planetSettings';
 import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import { cubePos, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type Vec3i } from './cube';
 import { hash3 } from './noise';
+import { shoreMarkNear } from './shoreMarks';
 import { OCEAN } from './water';
 import type { Terrain } from './terrain';
 import type { TreeList } from './trees';
@@ -74,6 +75,8 @@ export function placeBlowholes(terrain: Terrain, trees: TreeList, boulders: Boul
       for (let i = 2; i < N - 1; i++) {
         const h = hs[pointIndex(i, j)];
         if (h < B.shoreCm[0] || h > B.shoreCm[1]) continue;
+        // (Step 99: not at Saltshore's landmarks.)
+        if (shoreMarkNear(terrain.shoreMarks, f, i, j)) continue;
         let sea = 0;
         for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) if (wk[pointIndex(a, b)] === OCEAN) sea++;
         // On the very edge: open sea beside it, but mostly land round it (a point, not a spit in the water).

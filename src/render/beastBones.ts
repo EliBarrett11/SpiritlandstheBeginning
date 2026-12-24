@@ -21,7 +21,7 @@ const hashU = (a: number, b: number): number => {
 };
 
 /** A tube along points (local metres), radius tapering from r0 to r1. */
-function tube(pts: THREE.Vector3[], r0: number, r1: number, seg = 18, radial = 7): THREE.BufferGeometry {
+export function tube(pts: THREE.Vector3[], r0: number, r1: number, seg = 18, radial = 7): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(pts);
   const g = new THREE.TubeGeometry(curve, seg, 1, radial, false);
   const p = g.attributes.position as THREE.BufferAttribute;
@@ -43,7 +43,7 @@ function tube(pts: THREE.Vector3[], r0: number, r1: number, seg = 18, radial = 7
 }
 
 /** A worn lump (vertebra, pelvis, skull parts): a noisy ellipsoid. */
-function lump(c: THREE.Vector3, rx: number, ry: number, rz: number, seed: number, rough = 0.18, rotY = 0, rotZ = 0): THREE.BufferGeometry {
+export function lump(c: THREE.Vector3, rx: number, ry: number, rz: number, seed: number, rough = 0.18, rotY = 0, rotZ = 0): THREE.BufferGeometry {
   const g = new THREE.IcosahedronGeometry(1, 2);
   const p = g.attributes.position as THREE.BufferAttribute;
   const e = new THREE.Euler(0, rotY, rotZ);
@@ -166,7 +166,7 @@ export class BeastBonesView {
   }
 }
 
-function boneMaterial(): THREE.MeshStandardNodeMaterial {
+export function boneMaterial(): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.78, metalness: 0 });
   const map = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/bone.jpg`);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;

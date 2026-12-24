@@ -4,6 +4,31 @@ Newest entry at the top.
 
 ---
 
+## Step 99: Saltshore landmarks (2026-12-24)
+
+Elliott (07:37): "Looks incredible push to live and proceed to next." Step 98 went live (5c06450, v98; deploy passed). These are Saltshore's five landmarks from the approved design, built with the T18 art already in and the T9 bone texture. With them all ten terrains have their land, life and landmarks.
+
+**Built** (rules `src/sim/shoreMarks.ts`, look `src/render/shoreLandmarks.ts`).
+- **The Long Bar** (large, one per planet): an ankle-deep sandbar curving 45-60 m out to sea to a small palm islet. It can be walked all the way. The islet's far side drops straight into deep water, so a Dock fits there.
+- **Leviathan's Rest** (large, one per planet): the skeleton of a giant sea beast, about 40 m long, lying along a beach. The spine is carried up to 5.7 m high on nine pairs of ribs, two of them snapped; people walk through the rib cage from end to end or in and out between the ribs. Kin within about 30 m work 10% faster, as at an oasis.
+- **Great Shells** (5 at Normal): hut-sized spiral shells half buried in the sand, shaped as a real shell grows (one tube winding in on itself), so the mouth is a real room. People inside are hidden until they strike.
+- **Tide pools** (up to 9): a low rock on the rocky ends of the beaches with clear pools in it, starfish, anemones and urchins. Look only, but people walk round the rock.
+- **Coral gardens** (9): staghorn, brain coral, tube sponges and sea fans under the clear shallows, with three little schools of fish circling. Look only.
+- All follow the Landmarks setting (the two large ones at Normal and Many), keep clear of villages, rivers, lakes and each other, and use their own random stream. Classic planets and planets with the Saltshore slider at 0 are unchanged.
+- New textures in `public/textures/landmarks/`: greatshell.jpg, shorerock.jpg, braincoral.jpg, seafan.png. Tools: `__game.saltInfo().marks`. Budget line "Shore landmarks" 0.15 ms.
+
+@@TESTS@@
+
+**Perf.** Not measured (no GPU here). Added on Saltshore planets only: static meshes that cost nothing out of view (each coral garden is its own set), and the fish, which move in the shader. Please check F3 on "Golden Coast", near a coral garden and at Leviathan's Rest.
+
+**Shots** (cloud software renderer, 1280 x 720, Medium graphics): `/mnt/project-files/shots/saltshore-p21/`.
+
+**Notes for Elliott.** To try it: match setup, Planet, preset "Golden Coast".
+
+@@TIME@@
+
+---
+
 ## Step 98: Saltshore land and life (sandy beaches, 2026-12-23)
 
 Elliott (22:36): "Everything looks great, just pushing stonecrown landmarks to live now and then proceed yes!" This is the tenth terrain, the beaches, from the approved design and his 21 T18 images. Its landmarks are next (step 99).

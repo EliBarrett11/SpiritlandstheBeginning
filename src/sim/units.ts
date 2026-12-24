@@ -48,6 +48,7 @@ import { MIRE_RULES, mirePoints } from './mire';
 import { STONE_RULES, stonePoints } from './highlands';
 import { SHORE_RULES, shorePoints } from './shore';
 import { ASH_RULES, ventPoints } from './ash';
+import { markLeviathan } from './shoreMarks';
 import { KIND_NEEDLE, type BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
@@ -1157,6 +1158,8 @@ export class Units {
     this.dry = desertPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.desert);
     this.undergrowth = junglePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.mark = savannaMarks(this.graph.count, this.graph.face, this.graph.idx, terrain.savanna);
+    // (Step 99: and by Leviathan's Rest.)
+    markLeviathan(this.mark, this.graph.face, this.graph.idx, terrain.shoreMarks);
     this.openGrass = savannaPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.snow = snowPoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages);
     this.mire = mirePoints(this.graph.count, this.graph.face, this.graph.idx, terrain.map.kind, terrain.heights, terrain.villages, terrain.mire);
@@ -4166,7 +4169,7 @@ export class Units {
             continue;
           }
           // Step 81: by an oasis Kin work a tenth faster (an extra tick of work every tenth tick).
-          // (Step 88: and by the Great Waterhole.)
+          // (Step 88: and by the Great Waterhole; step 99: and by Leviathan's Rest.)
           if ((this.dry[u.point] === 2 || this.mark[u.point] === 2) && this.tickNo % 10 === 0) u.work++;
           if (++u.work >= ECONOMY.cutTicks) {
             u.work = 0;

@@ -21,6 +21,7 @@ import { SHORE_RULES } from './shore';
 import { STONE_MARKS, STONE_RULES } from './highlands';
 import { TABLE_ROCK } from './savanna';
 import { emberCover } from './ember';
+import { shoreCover } from './shoreMarks';
 import { jungleCover, JUNGLE_RULES } from './jungle';
 import { pointIndex } from './cube';
 import { LAND } from './spells';
@@ -116,8 +117,8 @@ export class World {
     this.units.blowholes = this.blowholes;
     // Steps 68-69: cover: the spray at the waterfalls' feet and the reed beds.
     this.reeds = placeReeds(this.terrain, this.seed);
-    // (Step 87: and the Green Spires' spray and the Strangler Fig's hollow; step 95: and Emberleaf's leaf-filled hollows.)
-    const cover = [...mistPoints(this.terrain.rivers), ...this.reeds.points.map((p) => ({ face: Math.trunc(p / FACE_POINTS), k: p % FACE_POINTS })), ...jungleCover(this.terrain.jungle), ...emberCover(this.terrain.ember)];
+    // (Step 87: and the Green Spires' spray and the Strangler Fig's hollow; step 95: and Emberleaf's leaf-filled hollows; step 99: and Saltshore's Great Shells.)
+    const cover = [...mistPoints(this.terrain.rivers), ...this.reeds.points.map((p) => ({ face: Math.trunc(p / FACE_POINTS), k: p % FACE_POINTS })), ...jungleCover(this.terrain.jungle), ...emberCover(this.terrain.ember), ...shoreCover(this.terrain.shoreMarks)];
     if (cover.length) {
       const g = this.units.graph;
       const m = new Uint8Array(g.count);

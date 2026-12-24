@@ -91,6 +91,7 @@ import { AshLandmarksView } from './render/ashLandmarks';
 import { LeafFallView } from './render/leafFall';
 import { EmberLandmarksView } from './render/emberLandmarks';
 import { StoneLandmarksView } from './render/stoneLandmarks';
+import { ShoreLandmarksView } from './render/shoreLandmarks';
 import { MireLandmarksView } from './render/mireLandmarks';
 import { KIND_BOGOAK, KIND_CARVED, KIND_OBSIDIAN, KIND_STACK, KIND_TUBE } from './sim/boulders';
 import { WildlifeView } from './render/wildlife';
@@ -300,6 +301,10 @@ async function boot(): Promise<void> {
   const stoneMarks = new StoneLandmarksView(world.boulders, (x, y, z) => heightField.groundDir(x, y, z));
   scene.add(stoneMarks.group);
   budget.register('Stone landmarks', 0.05);
+  // Step 99: Saltshore's landmarks (Leviathan's Rest, Great Shells, tide pools, coral gardens; static but for the fish, in the shader).
+  const shoreMarks = new ShoreLandmarksView(world.terrain.shoreMarks, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(shoreMarks.group);
+  budget.register('Shore landmarks', 0.15);
   budget.register('Falling leaves', 0.1);
   // Terrain types P2 (step 78): wildlife near the camera (look only; ?wildlife=0 leaves the land empty).
   const wildView = new WildlifeView(world.terrain, world.trees, standGround);
@@ -2326,9 +2331,17 @@ async function boot(): Promise<void> {
         const key = tl.species[t] === SALTPALM ? 'saltpalm' : tl.species[t] === SIGHWOOD ? 'sighwood' : tl.species[t] === DRUMLEAF ? 'drumleaf' : '';
         if (key && trees[key].length < 400) trees[key].push(dir(tl.face[t], tl.i[t], tl.j[t]));
       }
+      /** Step 99: its landmarks, each with the direction a few cells along its axis. */
+      const markSpots = (): Record<string, { dir: number[]; ahead: number[] }[]> | null => {
+        const M = world.terrain.shoreMarks;
+        if (!M) return null;
+        const at = (m: { face: number; ci: number; cj: number; di: number; dj: number } | null): { dir: number[]; ahead: number[] }[] => (m ? [{ dir: dir(m.face, m.ci, m.cj), ahead: dir(m.face, m.ci + m.di * 5, m.cj + m.dj * 5) }] : []);
+        return { bar: at(M.bar), rest: at(M.rest), shells: M.shells.flatMap(at), pools: M.pools.flatMap(at), corals: M.corals.flatMap(at) };
+      };
       const some = (a: Spot[], n: number): Spot[] => a.filter((_s, i) => i % Math.max(1, Math.floor(a.length / n)) === 0).slice(0, n);
       return {
         beaches: shore.beaches.map((b) => ({ dir: dir(b.face, b.ci, b.cj), village: b.village, out: b.out })),
+        marks: markSpots(),
         open: some(open, 60), dunes: some(dunes, 60), shelves: some(shelves, 40), trees,
       };
     },
