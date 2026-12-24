@@ -2953,9 +2953,9 @@ export class KinView {
     return out;
   }
 
-  /** Step 102: every person drawn standing or moving: where the feet are, and the tribe shown. */
+  /** Step 102: every person drawn standing or moving (not those indoors): where the feet are, and the tribe shown. */
   forShown(each: (id: number, feet: THREE.Vector3, tribe: number) => void): void {
-    for (const p of this.people.values()) if (p.id >= 0 && p.ust === ALIVE && !this.hidden.has(p.id)) each(p.id, p.feet, p.drawTribe);
+    for (const p of this.people.values()) if (p.id >= 0 && p.ust === ALIVE && p.eveFade > 0.5 && !this.hidden.has(p.id)) each(p.id, p.feet, p.drawTribe);
   }
 
   /** Step 11a: where a person's health bar goes (world, over the head), or null when not drawn. */
