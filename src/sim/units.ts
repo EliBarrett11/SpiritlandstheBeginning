@@ -122,7 +122,9 @@ export const ORDER_AMOVE = 10;
 export const ORDER_GUARD = 11;
 /** Step 12a: a Spiritcaller casting a spell (walking into range, then casting). */
 export const ORDER_CAST = 12;
-export const ORDER_NAMES = ['none', 'move', 'village life', 'task', 'act', 'chop', 'build', 'haul', 'train', 'attack', 'attack-move', 'guard', 'cast'] as const;
+/** Step 130: sent inside a Hut (u.stay): walking to its door, then in there until told to come out. */
+export const ORDER_STAY = 13;
+export const ORDER_NAMES = ['none', 'move', 'village life', 'task', 'act', 'chop', 'build', 'haul', 'train', 'attack', 'attack-move', 'guard', 'cast', 'inside'] as const;
 /** Step 10b: a trained warrior (Shieldbearer, Emberthrower, Truthsinger or Shade; not the debug Wanderer). */
 export const isWarrior = (u: { role: number }): boolean => u.role >= ROLE_SHIELD && u.role <= ROLE_SHADE;
 /** Step 10b: an idle warrior's drill: standing, practising, sitting (at night). */
@@ -408,6 +410,12 @@ type UnitOrder =
   | { readonly kind: 'build'; readonly ids: readonly number[]; readonly site: number }
   /** Step 9b: cancel a plot or unfinished Hut; its wood is carried back to the woodpile. */
   | { readonly kind: 'cancelSite'; readonly id: number }
+  /** Step 130: people (Kin or warriors) go inside a finished Hut and stay there (at most BUILD.beds; they speed its births and growth). */
+  | { readonly kind: 'enterHut'; readonly ids: readonly number[]; readonly hut: number }
+  /** Step 130: everyone sent inside a Hut comes out. */
+  | { readonly kind: 'leaveHut'; readonly hut: number }
+  /** Step 130: a Hut grows now instead of when its growth bar is full, for a few logs more (growCost). */
+  | { readonly kind: 'growHut'; readonly hut: number }
   /** Step 9b: the Busy village option (idle Kin help build, fetch wood, and chop when there is no wood). */
   | { readonly kind: 'setBusy'; readonly village: number; readonly on: boolean }
   /** Step 9b: the match start for a village: finished small Huts, Kin living in them, logs on the woodpile. */
@@ -483,7 +491,7 @@ type UnitOrder =
   /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
   | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'workPlan', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'growHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'workPlan', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
 
 /** Step 9b: where a Hut site's builders work, where its wood is put down and its door (sphere points), and its village. */
 export interface SiteInfo {
@@ -634,8 +642,10 @@ export interface Unit {
   // ---- step 10b
   /** A Kin in a lodge's line: that lodge (building id); a warrior: the lodge it trained at. 0 none. */
   lodge: number;
-  /** Training inside its lodge (hidden at the door; it neither pushes nor is pushed). */
+  /** Training inside its lodge, or (step 130) inside a Hut (hidden at the door; it neither pushes nor is pushed). */
   inside: boolean;
+  /** Step 130: the Hut it was sent inside (building id, 0 none; order ORDER_STAY). */
+  stay: number;
   /** A warrior's place when idle (its rally point, yard spot or where it was last sent), and its guard spot. */
   readonly post: [number, number, number];
   readonly guard: [number, number, number];
@@ -1152,6 +1162,8 @@ export class Units {
   readonly births: { id: number; hut: number; tick: number }[] = [];
   /** Per Hut (building id): its residents, capacity, and the tribe's numbers per village (counted every housing pass). */
   readonly residents = new Map<number, number>();
+  /** Step 130: per Hut, who speeds its births and growth now (at most its beds), and how many of them were sent inside. */
+  readonly occupants = new Map<number, number>();
   readonly housing: number[] = [];
   readonly population: number[] = [];
   /** Step 43: each tribe's population limit (the match setup's choice; births stop there). */
@@ -3500,7 +3512,7 @@ export class Units {
       eve: EVE_NONE, seat: -1, hutId: 0,
       path: null, pathI: 0, pend: null, pendRev: -1, job: JOB_NONE, tree: -1, slot: -1, work: 0, groundId: 0, log: 0,
       site: 0, homeId: 0, dest: 0, moveIn: 0, born: -1, anchor: [0, 0, 0], queue: [], patrol: null,
-      lodge: 0, inside: false, post: [p[0], p[1], p[2]], guard: [0, 0, 0], hold: false, tower: 0, onTower: false, towerSoak: 0, dummy: 0, drill: DRILL_NONE, chant: false, sneak: false,
+      lodge: 0, inside: false, stay: 0, post: [p[0], p[1], p[2]], guard: [0, 0, 0], hold: false, tower: 0, onTower: false, towerSoak: 0, dummy: 0, drill: DRILL_NONE, chant: false, sneak: false,
       spell: -1, castAt: [0, 0, 0], castTick: -1, self: 0, carrier: 0, forSite: 0, stall: 0, stallP: [0, 0, 0],
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
       chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, douse: 0,
@@ -3709,6 +3721,17 @@ export class Units {
       case 'cancelSite':
         this.cancelSite(cmd.id);
         break;
+      case 'enterHut':
+        this.enterHut(cmd.ids, cmd.hut);
+        break;
+      case 'leaveHut':
+        for (const u of this.list) if (u.stay === cmd.hut && u.order === ORDER_STAY) this.comeOut(u);
+        break;
+      case 'growHut': {
+        const b = this.building(cmd.hut);
+        if (b) this.growEarly(b);
+        break;
+      }
       case 'setBusy':
         if (cmd.village >= 0 && cmd.village < this.busy.length) this.busy[cmd.village] = cmd.on ? 1 : 0;
         break;
@@ -4582,6 +4605,132 @@ export class Units {
     return b.progress >= PROGRESS_FULL ? BUILD.houses[b.size] : 0;
   }
 
+  /** Step 130: the size a Hut lives at (a growing Hut: the size it grows from). */
+  private static livedSize(b: Building): number {
+    return b.fromSize >= 0 ? b.fromSize : b.size;
+  }
+
+  /** Step 130: how many occupants count in a Hut (0 until it is first finished). */
+  bedsOf(b: Building): number {
+    return this.capOf(b) ? BUILD.beds[Units.livedSize(b)] : 0;
+  }
+
+  /** Step 130: how many were sent inside a Hut (or are on their way in). */
+  staying(hut: number): number {
+    let n = 0;
+    for (const u of this.list) if (u.stay === hut && u.order === ORDER_STAY && u.state === ALIVE) n++;
+    return n;
+  }
+
+  /** Step 130: how slow births are for a tribe of this size (per cent of the time in BUILD.birthTicks). */
+  birthBand(v: number): number {
+    const k = Math.trunc((this.population[v] * 100) / this.popCap / 5);
+    return BUILD.birthBands[Math.max(0, Math.min(BUILD.birthBands.length - 1, k))];
+  }
+
+  /** Step 130: what a Hut's birth bar gains a second (of BUILD.birthFull) with this many occupants in village v. */
+  birthGain(b: Building, v: number, occupants: number): number {
+    return Math.trunc((BUILD.birthFull * 10 * 50 * (occupants + 1)) / (BUILD.birthTicks[Units.livedSize(b)] * this.birthBand(v)));
+  }
+
+  /** Step 130: whether village v has room for one more Kin. */
+  birthRoom(v: number): boolean {
+    return this.population[v] > 0 && this.population[v] < this.popCap && this.kinPop[v] < this.housing[v] + BUILD.birthSlack;
+  }
+
+  /** Step 130: whether a Hut's growth can start (finished, not yet large, not burning). */
+  canGrow(b: Building): boolean {
+    return b.type === HUT && b.state !== DESTROYED && b.progress >= PROGRESS_FULL && b.fromSize < 0 && b.size < SIZE_LARGE && b.fire === 0;
+  }
+
+  /** Step 130: the logs it takes to grow a Hut now: its wood, and more the emptier its growth bar is. */
+  growCost(b: Building): number {
+    const full = BUILD.growTicks[b.size] * 100;
+    return BUILD.hutWood[b.size + 1] + Math.trunc((BUILD.growEarlyWood * (full - b.growT) + full - 1) / full);
+  }
+
+  /** Step 130: logs on a village's woodpile not yet promised to its growing Huts. */
+  spareWood(v: number): number {
+    let promised = 0;
+    for (const b of this.buildings.list) if (b.fromSize >= 0 && this.siteOpen(b) && this.villageOfSite(b) === v) promised += Math.max(0, this.siteShort(b));
+    return this.woods.wood[v & 3] - promised;
+  }
+
+  private startGrowing(b: Building): void {
+    this.woods.builtIn += b.woodUsed;
+    b.woodUsed = 0;
+    this.buildings.startGrowth(b);
+    b.growT = 0;
+  }
+
+  /** Step 130: grows a Hut before its bar is full; the logs beyond its own wood are used up at once. */
+  private growEarly(b: Building): void {
+    const v = this.villageOfSite(b);
+    const pile = this.piles[v];
+    if (!this.canGrow(b) || !pile || this.spareWood(v) < this.growCost(b)) return;
+    for (let n = this.growCost(b) - BUILD.hutWood[b.size + 1]; n > 0; n--) if (this.woods.take(pile.id, v & 3)) this.woods.builtIn++;
+    this.startGrowing(b);
+  }
+
+  /** Step 130: people go inside a finished Hut of their village, the nearest first, while it has beds. */
+  private enterHut(ids: readonly number[], hut: number): void {
+    const b = this.building(hut);
+    if (!b || b.fire > 0) return;
+    let room = this.bedsOf(b) - this.staying(hut);
+    const v = this.villageOfSite(b), door = this.info(b).door;
+    const us = ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && u.role !== ROLE_WANDERER && u.village === v && !u.vessel && !u.inside && !(u.order === ORDER_STAY && u.stay === hut));
+    us.sort((a, z) => dist2(a.p, door) - dist2(z.p, door) || a.id - z.id);
+    for (const u of us) {
+      if (room-- <= 0) break;
+      this.warOrder(u, ORDER_STAY);
+      u.tower = 0;
+      u.moveIn = 0;
+      u.stay = b.id;
+      this.setPost(u, door);
+    }
+  }
+
+  /** Step 130: out of a Hut's door: a Kin back to village life, a warrior a few steps away, ready. */
+  private comeOut(u: Unit): void {
+    const door: V = [u.post[0], u.post[1], u.post[2]];
+    u.stay = 0;
+    u.inside = false;
+    if (isWarrior(u)) return this.startMove(u, this.spotNear(door, 1 + (u.id % 6), 130));
+    u.order = ORDER_NONE;
+    this.goLife(u);
+  }
+
+  /** Step 130, each tick: those sent into Huts walk to the door and go in; a Hut that burns or falls lets them out. */
+  private stayTick(): void {
+    for (const u of this.list) {
+      if (!u.stay) continue;
+      if (u.state !== ALIVE || u.order !== ORDER_STAY) {
+        u.stay = 0;
+        if (u.order !== ORDER_TRAIN) u.inside = false;
+        continue;
+      }
+      const b = this.building(u.stay);
+      if (!b || !this.capOf(b) || b.fire > 0 || this.villageOfSite(b) !== u.village) {
+        this.comeOut(u);
+        continue;
+      }
+      if (u.inside) continue;
+      const door = this.info(b).door;
+      if (u.sickT <= this.tickNo && dist2(u.p, door) <= unitsFromCm(80) * unitsFromCm(80)) {
+        u.inside = true;
+        u.speed = 0;
+        u.walking = false;
+        this.unwait(u);
+        u.path = null;
+      } else if (!u.walking && !u.pend) {
+        this.setTarget(u, door);
+        u.walking = true;
+        u.running = true;
+        this.seek(u, door);
+      }
+    }
+  }
+
   /** A building by id (the map follows the layout). */
   building(id: number): Building | undefined {
     if (this.byBuildingLayout !== this.buildings.layoutVersion) {
@@ -5164,6 +5313,7 @@ export class Units {
       this.warPop[v].fill(0);
     }
     this.residents.clear();
+    this.occupants.clear();
     for (const u of this.list) {
       // Step 80: wild men (Wanderers) belong to no tribe: they count for nobody until they are called.
       if (u.type !== KIN || u.state === DEAD || u.state === DROWNED || u.role === ROLE_WANDERER) continue;
@@ -5171,6 +5321,7 @@ export class Units {
       this.population[u.village % nv]++;
       if (isWarrior(u)) this.warPop[u.village % nv][u.role]++;
       else this.kinPop[u.village % nv]++;
+      if (u.stay && u.inside) this.occupants.set(u.stay, (this.occupants.get(u.stay) ?? 0) + 1);
       if (!u.homeId) continue;
       const b = this.building(u.homeId);
       if (!b || this.capOf(b) === 0) {
@@ -5178,6 +5329,8 @@ export class Units {
         continue;
       }
       this.residents.set(b.id, (this.residents.get(b.id) ?? 0) + 1);
+      // Step 130: at home (village life, the evening routine too), not out on a job or an order.
+      if (!isWarrior(u) && u.state === ALIVE && u.order === ORDER_WANDER) this.occupants.set(b.id, (this.occupants.get(b.id) ?? 0) + 1);
     }
     for (const b of this.buildings.list) {
       const cap = this.capOf(b);
@@ -5205,38 +5358,35 @@ export class Units {
     const promised = this.promised;
     for (let v = 0; v < nv; v++) promised[v] = 0;
     for (const b of this.buildings.list) if (this.siteOpen(b) && b.fromSize >= 0) promised[this.villageOfSite(b) % nv] += Math.max(0, this.siteShort(b));
-    // Lived-in Huts: births (the newborn stays if there is room, else it finds a Hut with room); full Huts grow.
+    // Step 130: every Hut's own birth bar and growth bar, side by side. The birth bar fills by the Hut's size, its
+    // occupants and the tribe's size (an empty Hut slowly), and stands still, kept, while the tribe has no room. (The
+    // newborn stays if there is room, else it finds a Hut with room.)
     for (const b of this.buildings.list) {
       const cap = this.capOf(b);
       if (!cap) continue;
       const v = this.villageOfSite(b) % nv;
       const res = this.residents.get(b.id) ?? 0;
-      const full = res >= cap;
-      if (res > 0) {
-        b.birthT += 10;
-        const size = b.fromSize >= 0 ? b.fromSize : b.size;
-        if (b.birthT >= BUILD.birthTicks[size]) {
-          b.birthT = 0;
-          if (this.kinPop[v] < this.housing[v] + BUILD.birthSlack && this.population[v] < this.popCap) {
-            const u = this.birth(b, v);
-            this.population[v]++;
-            this.kinPop[v]++;
-            if (!full) {
-              u.homeId = b.id;
-              this.residents.set(b.id, res + 1);
-            }
+      const occ = Math.min(this.bedsOf(b), this.occupants.get(b.id) ?? 0);
+      this.occupants.set(b.id, occ);
+      if (this.birthRoom(v)) {
+        b.birthT += this.birthGain(b, v, occ);
+        if (b.birthT >= BUILD.birthFull) {
+          b.birthT -= BUILD.birthFull;
+          const u = this.birth(b, v);
+          this.population[v]++;
+          this.kinPop[v]++;
+          if (res < cap) {
+            u.homeId = b.id;
+            this.residents.set(b.id, res + 1);
           }
         }
-      } else b.birthT = 0;
-      if (b.progress >= PROGRESS_FULL && b.fromSize < 0 && b.size < SIZE_LARGE) {
-        if (!full) b.fullSince = -1;
-        else if (b.fullSince < 0) b.fullSince = this.tickNo;
-        else if (this.tickNo - b.fullSince >= BUILD.growFullTicks[b.size] && this.woods.wood[v & 3] - promised[v] >= BUILD.hutWood[b.size + 1]) {
+      }
+      if (this.canGrow(b)) {
+        const full = BUILD.growTicks[b.size] * 100;
+        if (occ > 0) b.growT = Math.min(full, b.growT + 10 * 50 * (occ + 1));
+        if (b.growT >= full && this.woods.wood[v & 3] - promised[v] >= BUILD.hutWood[b.size + 1]) {
           promised[v] += BUILD.hutWood[b.size + 1];
-          this.woods.builtIn += b.woodUsed;
-          b.woodUsed = 0;
-          this.buildings.startGrowth(b);
-          b.fullSince = -1;
+          this.startGrowing(b);
         }
       }
       // A growing Hut: its residents come out to build it (by day, when living village life).
@@ -5672,7 +5822,7 @@ export class Units {
         const door = this.lodgePlaces(b).door;
         // The nearest idle Kin; with none idle, the nearest working one (13a-fix: its job ends, a carried log is
         // dropped where it stands). Never one already in a lodge's line.
-        const free = this.list.filter((u) => u.village === v && this.trainable(u) && u.order !== ORDER_TRAIN);
+        const free = this.list.filter((u) => u.village === v && this.trainable(u) && u.order !== ORDER_TRAIN && u.order !== ORDER_STAY);
         const idle = free.filter((u) => !u.log && (u.order === ORDER_WANDER || u.order === ORDER_NONE) && !u.moveIn);
         const near = (a: Unit, z: Unit): number => dist2(a.p, door) - dist2(z.p, door) || a.id - z.id;
         idle.sort(near);
@@ -5927,7 +6077,7 @@ export class Units {
   private recruit(q: LodgeQueue, b: Building): void {
     if (q.ids.length >= WAR.repeatLine) return;
     const v = this.villageOfSite(b);
-    const kin = this.list.filter((u) => u.village === v && this.trainable(u) && u.order !== ORDER_TRAIN && !u.vessel);
+    const kin = this.list.filter((u) => u.village === v && this.trainable(u) && u.order !== ORDER_TRAIN && u.order !== ORDER_STAY && !u.vessel);
     if (kin.length <= Math.max(WAR.repeatLeave, this.keepFree[v] ?? 0)) return;
     const idle = kin.filter((u) => !u.log && !u.moveIn && u.sickT <= this.tickNo && (u.order === ORDER_WANDER || u.order === ORDER_NONE));
     const from = idle.length > (this.keepFree[v] ?? 0) ? idle : kin.filter((u) => u.self === 1 && !u.log && (u.order === ORDER_BUILD || u.order === ORDER_CHOP));
@@ -7686,6 +7836,7 @@ export class Units {
     this.jobTick();
     // Step 10b: the lodges' lines and training, then the warriors.
     if (this.lodgeQ.size) this.trainTick();
+    this.stayTick();
     this.warTick();
     // Step 11a: blows, fireballs, fights, chants, Shades' fires, burning buildings, healing.
     this.fightTick();
@@ -7756,10 +7907,10 @@ export class Units {
         // A talker goes right to its place in the ring (others stop within RU.arrive of where they were sent).
         // Talkers and actions go right to their place (others stop within RU.arrive of where they were sent).
         const precise = (life && (u.activity === ACT_TALK || u.activity === ACT_EVENING)) || u.order === ORDER_ACT || ((u.order === ORDER_CHOP || u.order === ORDER_BUILD) && u.job === JOB_TREE) ||
-          (u.order === ORDER_BUILD && (u.job === JOB_LEVEL || u.job === JOB_WORK)) || u.order === ORDER_TRAIN;
+          (u.order === ORDER_BUILD && (u.job === JOB_LEVEL || u.job === JOB_WORK)) || u.order === ORDER_TRAIN || u.order === ORDER_STAY;
         const arriveR = precise ? RU.talkArrive : RU.arrive;
         // 13a-fix: the line's places ring the lodge's walls: like a builder's, the last stretch there is pushed only on contact.
-        if ((u.order === ORDER_ACT || u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_TRAIN) && d < RU.arriveNear / 2) obstacleSpace = 0;
+        if ((u.order === ORDER_ACT || u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_TRAIN || u.order === ORDER_STAY) && d < RU.arriveNear / 2) obstacleSpace = 0;
         if (d <= arriveR || (d <= RU.arriveNear && u.stuck > RU.stuckTicks) || u.stuck > RU.stuckTicks * 6) {
           // Arrived (or as close as the crowd lets it).
           if (u.order === ORDER_MOVE) {
@@ -9660,7 +9811,7 @@ export class Units {
         }
       } else if (u.type === KIN && u.role === ROLE_KIN) {
         // Kin not ordered to fight run from enemy warriors close by (not those on your orders: moving, working).
-        if (u.order === ORDER_ACT || u.order === ORDER_TRAIN || u.order === ORDER_MOVE || (this.ordered(u) && u.self === 0)) continue;
+        if (u.order === ORDER_ACT || u.order === ORDER_TRAIN || u.order === ORDER_STAY || u.order === ORDER_MOVE || (this.ordered(u) && u.self === 0)) continue;
         // (Not from Truthsingers: Kin stop to hear them.)
         if (this.combat2) {
           // Step 25b (COMBAT2): Kin stand and fight the enemies that come near (Truthsingers are listened to).
@@ -9728,7 +9879,7 @@ export class Units {
       if (u.patrol) { mix(u.patrol[0]); mix(u.patrol[1]); mix(u.patrol[2]); }
       mix(u.site); mix(u.homeId); mix(u.dest); mix(u.moveIn); mix(u.born);
       mix(u.path ? u.pathI : -1); mix(u.path ? u.path.length : -1); mix(u.pend ? u.pend.id : 0);
-      mix(u.lodge); mix(u.inside ? 1 : 0); mix(u.hold ? 1 : 0); mix(u.tower); mix(u.onTower ? 1 : 0); mix(u.towerSoak); mix(u.dummy); mix(u.drill); mix(u.chant ? 1 : 0); mix(u.sneak ? 1 : 0); mix(u.walking ? 1 : 0);
+      mix(u.lodge); mix(u.inside ? 1 : 0); mix(u.stay); mix(u.hold ? 1 : 0); mix(u.tower); mix(u.onTower ? 1 : 0); mix(u.towerSoak); mix(u.dummy); mix(u.drill); mix(u.chant ? 1 : 0); mix(u.sneak ? 1 : 0); mix(u.walking ? 1 : 0);
       mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]); mix(u.guard[0]); mix(u.nextSwing);
       mix(u.spell); mix(u.castTick);
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);

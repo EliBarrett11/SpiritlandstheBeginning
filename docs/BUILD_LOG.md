@@ -4,6 +4,51 @@ Newest entry at the top.
 
 ---
 
+## Step 130: how a tribe grows: people inside a Hut, growing by filling it, slower births as the tribe fills up (2026-12-24)
+
+Elliott wanted the population process perfected and sent a long explanation of how the classic of the genre does it. The figures were checked against the community wiki (Hut page) and its modding guide, and the relationships rebuilt under our own names and pace. Steps 120 to 123 belong to the Lion and Serpent outfits on another branch, so this one is 130.
+
+**The rules now.**
+- **Every finished Hut brings new Kin on its own**, even an empty one. Time for one = the Hut's own time (small, medium, large: 5000, 3750, 2500 ticks) x the tribe's band / speed.
+- **Speed = people inside**: none x0.5, one x1.0, two x1.5, three x2.0, four x2.5, five x3.0. A small Hut has 3 beds, a medium 4, a large 5. Who counts: a Kin at home in its own Hut, and any Kin or warrior sent inside. Not the Spiritcaller.
+- **The band**: 20 bands by how full the tribe is, as a **percentage of its limit** (not a head count, as the explanation had it), from x0.3 when nearly empty to x3.0 at the limit. So limits of 50, 100, 150 and 200 all feel the same.
+- **At the limit** births stop, and each Hut keeps the progress it had.
+- **Growing** is a second bar of its own, filled by the people inside. **Grow now** pays wood for the rest: the fuller the bar, the cheaper.
+- **Room is still separate**: a Hut gives the tribe room for 4, 7 or 10, whoever is inside.
+- **Going inside**: select people and right-click your Hut, or use Send one in / All out on its panel. They stay until called out; Kin inside are not taken for training. A burning or destroyed Hut lets them out.
+- A tribe with nobody left gets no births, so a match can end.
+
+**Rivals** (`src/ai/rival.ts`) send Kin inside, balance that against chopping and pay to grow. Easy hardly does it and builds at most 5 Huts (was 8); Normal and Hard do more.
+
+**Panel**: people inside, seconds to the next Kin with its speed, both bars, the three buttons. F9 has a Huts section. Old saved matches end with this update (the game says so).
+
+**Pace** (target: about 200 people in all near minute 50)
+
+| Who | Result |
+|---|---|
+| Scripted careful player, undisturbed | 100 people at 37 to 41 min (was about 42) |
+| Hard v Hard, no waves, seed 1 | 25/24 at 10 min, 40/39 at 20, 55/54 at 30, 74/72 at 40, 73/71 at 50 |
+| Normal v Normal, no waves, seed 3 | 90/79 at 50 min |
+| Hard v Easy, 40 min | final values on 4 maps: Hard ahead on all 4; with an earlier Easy (6 Huts) on 7 of 8 |
+
+Rivals grow slower than a careful player: Hard v Hard stays near 145 in all, not 200. Tools: `tools/pop-probe.mjs` (rival duels), `tools/pop-player.mjs` (the scripted player).
+
+**Tests.** New `test/population130.test.ts` (9); `huts9b`, `match16b` (another map) and `qol102` updated to the new rules. Full suite without the three timing files: 149 files, 871 passed, 16 skipped. `tick10a`, `tick10b` and `tick12a` (4 ms per rules tick) fail on this cloud CPU on main as well, with the same times (average 2.7 v 2.7, 2.6 v 3.0 and 2.7 v 2.7 ms).
+
+**Not checked**: the panel was looked at on a page of its own with the real rules, not in the running game, which was too slow to load on the software GPU. No frame rate measured, no screenshots kept.
+
+**Notes for Elliott.** Put three Kin in a small Hut and watch both bars, then All out. Compare a few full Huts with many empty ones. Say if the start feels slow or the middle too fast: `birthTicks` and `birthBands` in `src/sim/economy.ts` are the knobs. Check F3 with a full army.
+
+**Time report** (minutes, a rough guess; not timed by phase)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing and tuning | Total |
+|---|---|---|---|---|---|
+| 8 | 13 | 10 | 4 | 20 | about 55 |
+
+Slowest: tuning the rivals, since each round is several 40 to 50 minute duels on four cores.
+
+---
+
 ## Step 119 (steps 116 to 119): people move like people, fights hit like fights (2026-12-24)
 
 Elliott asked for idle and everyday movement that is more natural, relaxed and alive (warriors as well as Kin), and combat that is clearer, more exaggerated, more aggressive and more natural. Four steps, all in how people are drawn: the rules (`src/sim`) are untouched, so old saves still play. Steps 112 to 115 belong to the Bison outfits on another branch. Needs the people repo's branch on its main first.

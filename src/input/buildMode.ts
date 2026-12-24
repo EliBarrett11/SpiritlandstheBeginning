@@ -14,7 +14,7 @@ import { pickBuilding, type PickItem } from './buildingPick';
 import {
   EVE_FIRE, EVE_HOME, EVE_INSIDE, EVE_NONE, EVE_SEAT, EVE_DANCE, JOB_BRING, JOB_FETCH, JOB_GROUND, JOB_PILE, JOB_LEVEL, JOB_TREE, JOB_CUT, JOB_WAIT, JOB_WORK,
   ORDER_BUILD, ORDER_CHOP, ORDER_HAUL, ORDER_MOVE, ORDER_NONE, ORDER_TASK, ORDER_WANDER, type Unit,
-  ORDER_ATTACK, ORDER_AMOVE, ORDER_GUARD, ORDER_TRAIN, KIN, ALIVE, DRILL_PRACTICE, DRILL_SIT, isWarrior, ROLE_SHADE,
+  ORDER_ATTACK, ORDER_AMOVE, ORDER_GUARD, ORDER_STAY, ORDER_TRAIN, KIN, ALIVE, DRILL_PRACTICE, DRILL_SIT, isWarrior, ROLE_SHADE,
 } from '../sim/units';
 import { kinLook, SKIN_TONES, HAIR_TONES } from '../render/kinLook';
 import { pointIndex, SPHERE_UNITS } from '../sim/cube';
@@ -68,6 +68,7 @@ export function siteName(type: number): string {
 export function kinDoing(u: Unit, site = 'a Hut', repair = false): string {
   // Step 10b: training and warriors.
   if (u.order === ORDER_TRAIN) return u.inside ? `Training in ${site}` : `Waiting to train at ${site}`;
+  if (u.order === ORDER_STAY) return u.inside ? 'Inside a Hut' : 'Going inside a Hut';
   // Step 11a: fights.
   if (u.listen) return 'Listening to a Truthsinger';
   if (u.fireB) return 'Setting a fire';
@@ -146,7 +147,7 @@ export class BuildInput {
   private itemList: PickItem[] = [];
   /** 13a-fix: the building under the cursor (this frame), the right-click order it takes, and its label. */
   hover: Building | null = null;
-  hoverOrder: '' | 'Train' | 'Help build' | 'Pray' | 'Make a canoe' | 'Make a balloon' = '';
+  hoverOrder: '' | 'Train' | 'Help build' | 'Pray' | 'Make a canoe' | 'Make a balloon' | 'Go inside' = '';
   private readonly tag = document.createElement('div');
   /** Step 102: a few words about the tree or the building of yours the mouse rests on. */
   private readonly note = document.createElement('div');
@@ -178,7 +179,7 @@ export class BuildInput {
     this.note.style.display = 'none';
     document.body.appendChild(this.note);
     budget.register('building-pick', 0.1);
-    this.panel = new HutPanel(() => this.cancel(), (n) => this.train(n), (id) => this.cancelQueued(id), () => this.repeat());
+    this.panel = new HutPanel(() => this.cancel(), (n) => this.train(n), (id) => this.cancelQueued(id), () => this.repeat(), (w) => this.hutOrder(w));
     cam.wheelTaken = (e) => {
       if (!this.placing) return false;
       const now = performance.now();
@@ -409,6 +410,30 @@ export class BuildInput {
     return b && isLodge(b.type) && this.world.units.lodgeReady(b) ? b : null;
   }
 
+  /** Step 130: your finished Hut right under a screen point (selected people right-click it to go inside), or null. */
+  homeAt(x: number, y: number): Building | null {
+    const b = this.buildingAt(x, y);
+    return b && this.world.units.villageOfSite(b) === PLAYER_VILLAGE && this.world.units.bedsOf(b) > 0 && b.fire === 0 && !this.world.units.siteOpen(b) ? b : null;
+  }
+
+  /** Step 130: the selected Hut's buttons: grow it now, everyone sent inside comes out, the nearest idle Kin goes in. */
+  private hutOrder(what: 'grow' | 'out' | 'in'): void {
+    const U = this.world.units;
+    const b = this.hutId >= 0 ? U.building(this.hutId) : undefined;
+    if (!b || b.type !== HUT) return;
+    if (what === 'grow') this.world.issue({ kind: 'growHut', hut: b.id });
+    else if (what === 'out') this.world.issue({ kind: 'leaveHut', hut: b.id });
+    else {
+      const door = U.info(b).door, v = U.villageOfSite(b);
+      const d = (u: Unit): number => (u.p[0] - door[0]) ** 2 + (u.p[1] - door[1]) ** 2 + (u.p[2] - door[2]) ** 2;
+      const idle = U.list.filter((u) => u.village === v && u.type === KIN && u.role === 0 && u.state === ALIVE && !u.log && !u.vessel && (u.order === ORDER_WANDER || u.order === ORDER_NONE));
+      // Someone who lives elsewhere first (those who live here help already).
+      idle.sort((a, z) => (a.homeId === b.id ? 1 : 0) - (z.homeId === b.id ? 1 : 0) || d(a) - d(z) || a.id - z.id);
+      if (idle.length) this.world.issue({ kind: 'enterHut', ids: [idle[0].id], hut: b.id });
+      else this.orders.say('No idle Kin to send inside');
+    }
+  }
+
   private cancel(): void {
     const b = this.hutId >= 0 ? this.world.units.building(this.hutId) : undefined;
     if (b && isLodge(b.type) && this.world.units.lodgeReady(b)) {
@@ -535,6 +560,8 @@ export class BuildInput {
       else if (b.type === CIRCLE) order = 'Pray';
       else if (isYard(b.type) && b.progress >= PROGRESS_FULL) order = b.type === DOCK ? 'Make a canoe' : 'Make a balloon';
     }
+    // Step 130: Kin and warriors go inside a finished Hut (while it has beds).
+    if (!order && b && mine && this.orders.own().length && this.homeAt(pointer.x, pointer.y) && U.staying(b.id) < U.bedsOf(b)) order = 'Go inside';
     this.hover = b;
     this.hoverOrder = order;
     // Step 22: the building itself is outlined now (main.ts, hover outline); the ground rectangle is no longer shown.
@@ -581,7 +608,7 @@ export class BuildInput {
   private buildingNote(b: Building): string {
     const i = this.info(b);
     if (this.world.units.siteOpen(b)) return [i.title, i.state, i.wood].filter(Boolean).join(' · ');
-    if (b.type === HUT) return [i.title, `${i.residents} of ${i.cap} live here`, i.birth, i.wood].filter(Boolean).join(' · ');
+    if (b.type === HUT) return [i.title, `${i.hut?.occupants ?? 0} of ${i.hut?.beds ?? 0} inside`, i.birth, i.wood].filter(Boolean).join(' · ');
     const t = i.lodge?.train;
     if (t) return [i.title, t.left, t.line.length > 1 ? `${t.line.length} in line` : '', t.repeat ? 'keeps training' : '', i.wood].filter(Boolean).join(' · ');
     return [i.title, i.lodge?.trains ?? i.state, i.wood].filter(Boolean).join(' · ');
@@ -639,31 +666,39 @@ export class BuildInput {
     const size = growing ? b.fromSize : b.size;
     const nv = this.world.terrain.villages.length;
     const v = U.villageOfSite(b) % nv;
-    let birth = 'Not lived in yet';
+    // Step 130: the birth bar and the growth bar, each with how fast it goes and why.
+    const secs = (t: number): string => (t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`);
+    const beds = U.bedsOf(b), occ = Math.min(beds, U.occupants.get(b.id) ?? 0), staying = U.staying(b.id);
+    const speed = `x${((occ + 1) / 2).toFixed(1)}`;
+    let birth = 'Once built';
     if (cap) {
-      if (res === 0) birth = 'Not lived in yet';
-      else if (U.population[v] >= U.popCap) birth = 'The tribe is at its most';
-      else if (U.kinPop[v] >= U.housing[v] + BUILD.birthSlack) birth = 'Waiting for room in the village';
-      else birth = `Next Kin in ${Math.max(0, Math.ceil((BUILD.birthTicks[size] - b.birthT) / TICKS_PER_SECOND))} s`;
+      if (U.population[v] >= U.popCap) birth = 'The tribe is at its most';
+      else if (!U.birthRoom(v)) birth = 'Waiting for room: build or grow Huts';
+      else birth = `Next Kin in ${secs(Math.max(0, Math.ceil((BUILD.birthFull - b.birthT) / Math.max(1, U.birthGain(b, v, occ)))))} (${speed})`;
     }
+    const growReady = U.canGrow(b) && b.growT >= BUILD.growTicks[b.size] * 100;
     let growth = '';
     if (b.size >= 2 && !growing) growth = 'Fully grown';
     else if (growing) growth = `Growing (${b.woodUsed + b.siteWood} of ${b.woodNeed} wood here)`;
-    else if (!built) growth = 'Once built and full';
-    else if (res < cap) growth = `Grows once full (${res} of ${cap})`;
-    else if (b.fullSince < 0) growth = 'Full';
-    else {
-      const left = Math.ceil((BUILD.growFullTicks[b.size] - (this.world.tick - b.fullSince)) / TICKS_PER_SECOND);
-      growth = left > 0 ? `Grows to ${SIZES[b.size + 1].toLowerCase()} in ${left} s` : `Grows when ${BUILD.hutWood[b.size + 1]} wood are on the woodpile`;
-    }
+    else if (!built) growth = 'Once built';
+    else if (growReady) growth = `Grows when ${BUILD.hutWood[b.size + 1]} wood are on the woodpile`;
+    else if (!occ) growth = 'Grows only with people inside';
+    else growth = `Grows to ${SIZES[b.size + 1].toLowerCase()} in ${secs(Math.ceil((BUILD.growTicks[b.size] * 100 - b.growT) / (500 * (occ + 1))))}`;
     const work = this.workLine(b);
     const wood = work.text;
     const needsWood = open || work.text
       ? work.noWood
-      : built && b.fullSince >= 0 && b.size < 2 && this.world.tick - b.fullSince >= BUILD.growFullTicks[b.size] && this.world.woods.wood[v & 3] < BUILD.hutWood[b.size + 1];
+      : growReady && this.world.woods.wood[v & 3] < BUILD.hutWood[b.size + 1];
     return {
       title: `${SIZES[growing ? b.size : b.size]} Hut${growing ? ` (from ${SIZES[b.fromSize].toLowerCase()})` : ''}`,
       state, residents: res, cap: cap || BUILD.houses[size], birth, growth, wood, needsWood,
+      hut: cap ? {
+        occupants: occ, beds, staying,
+        birthPart: Math.round((b.birthT / BUILD.birthFull) * 100),
+        growPart: U.canGrow(b) ? Math.round(b.growT / BUILD.growTicks[b.size]) : 0,
+        growCost: U.canGrow(b) ? U.growCost(b) : 0,
+        canAfford: U.canGrow(b) && U.spareWood(v) >= U.growCost(b),
+      } : undefined,
       builders: open ? U.crewOf(b.id) : 0, canCancel: open,
     };
   }

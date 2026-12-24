@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { World } from '../src/sim/world';
 import { LODGE_SHIELD, PROGRESS_FULL } from '../src/sim/buildings';
-import { ALIVE, isWarrior, KIN, ORDER_AMOVE, ORDER_BUILD, ORDER_CHOP, ORDER_GUARD, ORDER_MOVE, ORDER_NONE, ORDER_WANDER, ROLE_SHIELD, unitsFromCm, type Unit } from '../src/sim/units';
+import { ALIVE, isWarrior, KIN, ORDER_AMOVE, ORDER_BUILD, ORDER_CHOP, ORDER_GUARD, ORDER_MOVE, ORDER_NONE, ROLE_SHIELD, unitsFromCm, type Unit } from '../src/sim/units';
 import { pointIndex } from '../src/sim/cube';
 import { finishedLodge, lodgeSpot, matchWorld, mine } from './train10b.helpers';
 
@@ -225,7 +225,8 @@ describe('step 102: lodges and village work', () => {
       if (woodPct) {
         expect(w.units.logsCut[0]).toBeGreaterThan(8);
         expect(most).toBe(5);
-        expect(w.units.list.some((u) => u.order === ORDER_WANDER)).toBe(true);
+        // The rest are free for other work (step 130: here some build a Hut that grows) or at home.
+        expect(w.units.list.filter((u) => u.order === ORDER_CHOP).length).toBeLessThanOrEqual(5);
       } else expect(most).toBe(0);
     }
   });

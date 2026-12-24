@@ -873,6 +873,10 @@ async function boot(): Promise<void> {
     },
     lodgeAt: (x: number, y: number) => build.lodgeAt(x, y),
     towerAt: (x: number, y: number) => build.towerAt(x, y),
+    homeAt: (x: number, y: number) => {
+      const b = build.homeAt(x, y);
+      return b && { id: b.id, beds: world.units.bedsOf(b) };
+    },
     lodgeName: (type: number) => siteName(type).replace(/^the/, 'The'),
     circleAt: (x: number, y: number) => build.circleAt(x, y),
     hoverOrder: () => build.hoverOrder,
@@ -2188,7 +2192,7 @@ async function boot(): Promise<void> {
         huts: world.buildings.list.filter((b) => b.type === HUT).map((b) => ({
           id: b.id, village: world.units.villageOfSite(b), size: b.size, fromSize: b.fromSize, progress: b.progress, kin: b.kin,
           siteWood: b.siteWood, woodUsed: b.woodUsed, woodNeed: b.woodNeed, levelStep: b.levelStep, crew: world.units.crewOf(b.id),
-          residents: world.units.residents.get(b.id) ?? 0, cap: world.units.capOf(b), fullSince: b.fullSince, birthT: b.birthT, dir: hutFrame(b).dir,
+          residents: world.units.residents.get(b.id) ?? 0, cap: world.units.capOf(b), growT: b.growT, occupants: world.units.occupants.get(b.id) ?? 0, birthT: b.birthT, dir: hutFrame(b).dir,
           trees: b.trees.length, face: b.face, cells: [...b.cells], facing: b.facing,
         })),
       }),

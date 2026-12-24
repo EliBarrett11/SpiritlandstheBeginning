@@ -26,6 +26,9 @@ export interface HutInfo {
   builders: number;
   /** Delete cancels it (a plot or unfinished Hut; step 10b: the last in a lodge's line). */
   canCancel: boolean;
+  /** Step 130: a finished Hut's occupants (those who count, its beds, those sent inside), its two bars (0..100), and
+   *  the logs growing it now would take (0: it can't grow) and whether the woodpile has them. */
+  hut?: { occupants: number; beds: number; staying: number; birthPart: number; growPart: number; growCost: number; canAfford: boolean };
   /** Step 10a: set for a warrior lodge: what it trains, and whether it is finished. Step 10b: its training. */
   lodge?: {
     trains: string;
@@ -90,9 +93,15 @@ export class HutPanel {
   private readonly lineEl = document.createElement('div');
   private readonly moreEl = document.createElement('span');
   private readonly slots: { box: HTMLElement; face: HTMLCanvasElement; ring: SVGCircleElement; id: number; key: string }[] = [];
+  /** Step 130: the birth and growth bars, and a Hut's own buttons. */
+  private readonly bars = new Map<string, HTMLElement>();
+  private readonly hutRow = document.createElement('div');
+  private readonly growEl = document.createElement('button');
+  private readonly inEl = document.createElement('button');
+  private readonly outEl = document.createElement('button');
   private last = '';
 
-  constructor(onCancel: () => void, onTrain: (count: number) => void = () => {}, onLeave: (id: number) => void = () => {}, onRepeat: () => void = () => {}) {
+  constructor(onCancel: () => void, onTrain: (count: number) => void = () => {}, onLeave: (id: number) => void = () => {}, onRepeat: () => void = () => {}, onHut: (what: 'grow' | 'out' | 'in') => void = () => {}) {
     this.el.className = 'hud hud-panel hud-wood hut-sel';
     this.el.style.display = 'none';
     this.titleEl.className = 'hud-count';
@@ -111,9 +120,36 @@ export class HutPanel {
       this.el.append(r);
     };
     row('state', ICON_HUT, 'What the Hut is doing');
-    row('res', ICON_KIN, 'Residents / room');
-    row('birth', ICON_BIRTH, 'A full Hut brings a new Kin now and then (while the tribe has room)');
-    row('growth', ICON_BUILD, 'A Hut full for long enough grows (with wood from the woodpile)');
+    const bar = (key: string): void => {
+      const o = document.createElement('div');
+      o.className = `hut-bar hut-bar-${key}`;
+      const i = document.createElement('i');
+      o.append(i);
+      this.bars.set(key, i);
+      this.el.append(o);
+    };
+    row('res', ICON_KIN, 'More people at home or sent inside: faster births and growth');
+    row('birth', ICON_BIRTH, 'Faster in a larger, fuller Hut; slower as the tribe grows');
+    bar('birth');
+    row('growth', ICON_BUILD, 'A larger Hut: more room, more people inside, faster births');
+    bar('growth');
+    // Step 130: grow now, send one in, let them out.
+    this.hutRow.className = 'hud-buttons';
+    for (const [el, what, label, tip] of [
+      [this.inEl, 'in', 'Send one in', 'The nearest idle Kin goes inside and stays. Or select people and right-click the Hut'],
+      [this.outEl, 'out', 'All out', 'Everyone sent inside comes out'],
+      [this.growEl, 'grow', 'Grow now', 'Grow without waiting: the emptier the bar, the more wood it takes'],
+    ] as const) {
+      el.className = 'hud-btn hut-train';
+      el.dataset.tip = tip;
+      el.innerHTML = `<span class="hud-label">${label}</span>`;
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onHut(what);
+      });
+      this.hutRow.append(el);
+    }
+    this.el.append(this.hutRow);
     row('wood', ICON_WOOD, 'The work: wood here and on the way, who is building');
     row('trains', ICON_KIN, 'What this lodge trains');
     // Step 10b: the line (one inside training, the rest waiting outside): click a portrait to send that Kin back.
@@ -186,7 +222,23 @@ export class HutPanel {
     this.titleEl.textContent = i.title;
     this.needEl.style.display = i.needsWood ? '' : 'none';
     this.rows.get('state')!.textContent = i.builders ? `${i.state} · ${i.builders} building` : i.state;
-    this.rows.get('res')!.textContent = `${i.residents} of ${i.cap}`;
+    const h = i.hut;
+    this.rows.get('res')!.textContent = h ? `${h.occupants} of ${h.beds} inside${h.staying ? ` (${h.staying} sent)` : ''} · home to ${i.residents} of ${i.cap}` : `Room for ${i.cap}`;
+    for (const [key, part] of [['birth', h?.birthPart ?? 0], ['growth', h?.growPart ?? 0]] as const) {
+      const el = this.bars.get(key)!;
+      el.style.width = `${part}%`;
+      el.parentElement!.style.display = h && (key === 'birth' || h.growCost) ? '' : 'none';
+    }
+    this.hutRow.style.display = h ? '' : 'none';
+    if (h) {
+      this.inEl.disabled = h.staying >= h.beds;
+      this.inEl.classList.toggle('hud-later', this.inEl.disabled);
+      this.outEl.style.display = h.staying ? '' : 'none';
+      this.growEl.style.display = h.growCost ? '' : 'none';
+      this.growEl.disabled = !h.canAfford;
+      this.growEl.classList.toggle('hud-later', !h.canAfford);
+      this.growEl.firstElementChild!.textContent = `Grow now: ${h.growCost} wood`;
+    }
     this.rows.get('birth')!.textContent = i.birth;
     this.rows.get('growth')!.textContent = i.growth;
     this.rows.get('trains')!.textContent = i.lodge?.trains ?? '';
