@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { KeptTextureLoader } from './keptTexture';
 import { attribute, mix, smoothstep, texture, uv, vec3, positionWorld, fract, sin, float } from 'three/tsl';
 import { R } from './terrainMath';
 import { cubePos, spherifyInt } from '../sim/cube';
@@ -70,7 +71,7 @@ export class PlainsLandmarksView {
 
   constructor(list: BoulderList, tundra: TundraShapes | null, ground: (x: number, y: number, z: number) => number) {
     this.group.name = 'plains-landmarks';
-    const loader = new THREE.TextureLoader();
+    const loader = new KeptTextureLoader();
     const tex = (name: string): THREE.Texture => {
       const t = loader.load(`${import.meta.env.BASE_URL}textures/landmarks/${name}`);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;

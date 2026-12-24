@@ -1,8 +1,12 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
-import { BALLOON_HUT, CAMPFIRE, CIRCLE, DOCK, HEALTH_FULL, HUT, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STAGE_STARTS, TOWER, maxBuildersOf, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
+import { BALLOON_HUT, CAMPFIRE, CIRCLE, DESTROYED, DOCK, HEALTH_FULL, HUT, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STAGE_STARTS, TOWER, maxBuildersOf, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
 import { VESSEL } from '../sim/vessels';
-import { BUILD, WAR } from '../sim/economy';
+import { BUILD, COMBAT, WAR } from '../sim/economy';
+import { LAND } from '../sim/spells';
+import { VISION } from '../sim/vision';
+import { T_FALLEN } from '../sim/wood';
+import type { SpellGhost } from '../render/spellGhost';
 import { queueMaxOf } from '../sim/lodgeLine';
 import { groundHeight } from '../render/planet';
 import { budget } from '../ui/budget';
@@ -13,7 +17,7 @@ import {
   ORDER_ATTACK, ORDER_AMOVE, ORDER_GUARD, ORDER_TRAIN, KIN, ALIVE, DRILL_PRACTICE, DRILL_SIT, isWarrior, ROLE_SHADE,
 } from '../sim/units';
 import { kinLook, SKIN_TONES, HAIR_TONES } from '../render/kinLook';
-import { SPHERE_UNITS } from '../sim/cube';
+import { pointIndex, SPHERE_UNITS } from '../sim/cube';
 import { TICKS_PER_SECOND } from '../sim/world';
 import type { GameCamera } from '../render/camera';
 import { hutFrame, type PlacementGhost } from '../render/hutGame';
@@ -21,6 +25,9 @@ import type { KinView } from '../render/kin';
 import { R } from '../render/terrainMath';
 import { HutPanel, type HutInfo } from '../ui/hutPanel';
 import { PLAYER_VILLAGE, type OrderInput } from './orders';
+
+const REACH_FIRE = new THREE.Color(1.0, 0.55, 0.2);
+const REACH_SIGHT = new THREE.Color(0.95, 0.92, 0.8);
 
 /** What a plot that can't go somewhere says (the ghost's tooltip). */
 const REASONS: Record<Exclude<PlaceResult, 'ok'>, string> = {
@@ -73,6 +80,7 @@ export function kinDoing(u: Unit, site = 'a Hut', repair = false): string {
     const disg = u.role === ROLE_SHADE && u.disguisedAs >= 0 ? ' · disguised' : '';
     const sneak = u.sneak ? ' · sneaking' : '';
     if (u.order === ORDER_ATTACK) return `Attacking a dummy${disg}`;
+    if (u.order === ORDER_AMOVE && u.patrol) return `On patrol${disg}`;
     if (u.order === ORDER_AMOVE) return `Attack-moving${disg}`;
     if (u.order === ORDER_GUARD) return `Guarding${disg}`;
     if (u.order === ORDER_MOVE) return `Marching${sneak}${disg}`;
@@ -140,6 +148,14 @@ export class BuildInput {
   hover: Building | null = null;
   hoverOrder: '' | 'Train' | 'Help build' | 'Pray' | 'Make a canoe' | 'Make a balloon' = '';
   private readonly tag = document.createElement('div');
+  /** Step 102: a few words about the tree or the building of yours the mouse rests on. */
+  private readonly note = document.createElement('div');
+  private noteOn = '';
+  private noteSince = 0;
+  private hoverTree = -1;
+  /** Step 102: a Watch Tower's reach, drawn while one is placed, selected or under the mouse (set by main). */
+  reach: SpellGhost | null = null;
+  private reachKey = '';
 
   constructor(
     private readonly world: World,
@@ -158,8 +174,11 @@ export class BuildInput {
     this.tag.className = 'order-tag';
     this.tag.style.display = 'none';
     document.body.appendChild(this.tag);
+    this.note.className = 'order-tag hover-note';
+    this.note.style.display = 'none';
+    document.body.appendChild(this.note);
     budget.register('building-pick', 0.1);
-    this.panel = new HutPanel(() => this.cancel(), () => this.train(), (id) => this.cancelQueued(id));
+    this.panel = new HutPanel(() => this.cancel(), (n) => this.train(n), (id) => this.cancelQueued(id), () => this.repeat());
     cam.wheelTaken = (e) => {
       if (!this.placing) return false;
       const now = performance.now();
@@ -214,9 +233,10 @@ export class BuildInput {
   private place(shift: boolean): void {
     const g = this.ghost.last;
     if (!g || g.result !== 'ok') return;
-    // The selected Kin build the first plot; later Shift-placed plots get the nearest idle Kin.
-    const ids = this.multi === 0 ? this.orders.own() : [];
-    this.world.issue({ kind: 'placeHut', village: PLAYER_VILLAGE, face: g.face, i: g.i, j: g.j, facing: g.facing, ids, type: this.placeType });
+    // Step 102: the selected Kin build every plot placed with Shift, one after another (none selected: the nearest idle Kin).
+    const ids = this.orders.own();
+    const queue = shift || this.multi > 0;
+    this.world.issue({ kind: 'placeHut', village: PLAYER_VILLAGE, face: g.face, i: g.i, j: g.j, facing: g.facing, ids, type: this.placeType, queue });
     this.multi++;
     if (!shift) this.stop();
   }
@@ -310,7 +330,7 @@ export class BuildInput {
    * with none idle, the nearest working Kin (its job ends); "No Kin to train" only when the village has none left
    * (every Kin already in a line, or none at all).
    */
-  train(): void {
+  train(count = 1): void {
     const b = this.lodge();
     if (!b) return;
     const n = this.world.units.queueOf(b.id)?.ids.length ?? 0;
@@ -325,7 +345,13 @@ export class BuildInput {
       this.orders.say('No Kin to train');
       return;
     }
-    this.world.issue({ kind: 'trainCall', lodge: b.id });
+    this.world.issue({ kind: 'trainCall', lodge: b.id, count });
+  }
+
+  /** Step 102: the selected lodge goes on training by itself, or stops doing so (Y). */
+  repeat(): void {
+    const b = this.lodge();
+    if (b) this.world.issue({ kind: 'repeatTrain', lodge: b.id, on: !this.world.units.queueOf(b.id)?.repeat });
   }
 
   /** Step 10b: a queued Kin's portrait clicked (or the Kin right-clicked): it leaves the line. */
@@ -447,7 +473,11 @@ export class BuildInput {
     // Step 10b: T with a finished lodge selected: train (the nearest idle Kin goes).
     if (e.code === 'KeyT' && this.lodge()) {
       take();
-      this.train();
+      this.train(e.shiftKey ? 5 : 1);
+    }
+    if (e.code === 'KeyY' && this.lodge()) {
+      take();
+      this.repeat();
     }
   }
 
@@ -459,7 +489,7 @@ export class BuildInput {
       const g = this.ghost.last;
       if (g) {
         const ok = g.result === 'ok';
-        const own = this.multi === 0 ? this.orders.own().length : 0;
+        const own = this.orders.own().length;
         const t = this.placeType;
         const name = isLodge(t) ? LODGES[t - LODGE_SHIELD].name : t === TOWER ? 'Watch Tower' : t === DOCK ? 'Dock' : t === BALLOON_HUT ? 'Balloon Hut' : t === CAMPFIRE ? 'Campfire' : t === CIRCLE ? 'Spirit Circle' : 'Hut';
         const most = maxBuildersOf(t, 0);
@@ -479,6 +509,8 @@ export class BuildInput {
       this.ring.hide();
     } else this.ring.showBuilding(b, [1, 0.82, 0.45]); // step 50: square to the building (diagonal Huts too)
     this.hoverUpdate(pointer);
+    this.hoverNote(pointer);
+    this.towerReach(b ?? null);
     this.orders.hud.hidden = !!b;
     if (this.frame++ % 6 === 0) this.panel.update(b ? this.info(b) : null);
   }
@@ -513,6 +545,73 @@ export class BuildInput {
       this.tag.style.top = `${pointer.y}px`;
       this.tag.style.display = '';
     } else this.tag.style.display = 'none';
+  }
+
+  /** Step 102: after resting on it a moment: the logs left in a tree; how a building of yours is doing. */
+  private hoverNote(pointer: { x: number; y: number }): void {
+    const quiet = pointer.x < 0 || this.placing || this.settings.open || this.orders.debug || !!this.orders.mode;
+    const b = quiet ? null : this.hover;
+    if (quiet || b) this.hoverTree = -1;
+    else if (this.frame % 6 === 1) this.hoverTree = this.orders.treeAt(pointer.x, pointer.y);
+    const mine = !!b && isKinMade(b) && b.state !== DESTROYED && this.world.units.villageOfSite(b) === PLAYER_VILLAGE;
+    const on = mine ? `b${b.id}` : this.hoverTree >= 0 ? `t${this.hoverTree}` : '';
+    const now = performance.now();
+    if (on !== this.noteOn) {
+      this.noteOn = on;
+      this.noteSince = now;
+    }
+    const show = on !== '' && now - this.noteSince > 300 && !(b && b.id === this.hutId);
+    this.note.style.display = show ? '' : 'none';
+    if (!show) return;
+    this.note.style.left = `${pointer.x}px`;
+    this.note.style.top = `${pointer.y}px`;
+    if (this.frame % 6 !== 2 && this.note.dataset.on === on) return;
+    this.note.dataset.on = on;
+    const text = mine ? this.buildingNote(b) : this.treeNote(this.hoverTree);
+    if (this.note.textContent !== text) this.note.textContent = text;
+  }
+
+  private treeNote(t: number): string {
+    const W = this.world.woods;
+    if (t === this.world.trees.old) return 'The Old Giant: it cannot be felled, but it drops logs';
+    const n = W.logs[t];
+    return `${W.state[t] === T_FALLEN ? 'Fallen tree' : 'Tree'}: ${n} ${n === 1 ? 'log' : 'logs'} left`;
+  }
+
+  private buildingNote(b: Building): string {
+    const i = this.info(b);
+    if (this.world.units.siteOpen(b)) return [i.title, i.state, i.wood].filter(Boolean).join(' · ');
+    if (b.type === HUT) return [i.title, `${i.residents} of ${i.cap} live here`, i.birth, i.wood].filter(Boolean).join(' · ');
+    const t = i.lodge?.train;
+    if (t) return [i.title, t.left, t.line.length > 1 ? `${t.line.length} in line` : '', t.repeat ? 'keeps training' : '', i.wood].filter(Boolean).join(' · ');
+    return [i.title, i.lodge?.trains ?? i.state, i.wood].filter(Boolean).join(' · ');
+  }
+
+  /** Step 102: rings on the ground for a Watch Tower: how far an Emberthrower on it throws (amber) and how far it sees (pale). */
+  private towerReach(selected: Building | null): void {
+    const g = this.reach;
+    if (!g) return;
+    let at: { face: number; i: number; j: number } | null = null;
+    if (this.placing) at = this.placeType === TOWER && this.ghost.last ? this.ghost.last : null;
+    else {
+      const b = selected ?? this.hover;
+      if (b && b.type === TOWER && b.state !== DESTROYED && this.world.units.villageOfSite(b) === PLAYER_VILLAGE) at = b;
+    }
+    const key = at ? `${at.face}:${at.i}:${at.j}:${this.world.terrain.version}` : '';
+    if (key === this.reachKey) return;
+    this.reachKey = key;
+    if (!at) {
+      g.hide();
+      return;
+    }
+    const G = this.world.units.graph, p = G.idOf[at.face][pointIndex(at.i, at.j)];
+    const c = this._g.set(G.pos[p * 3], G.pos[p * 3 + 1], G.pos[p * 3 + 2]).normalize().multiplyScalar(R).clone();
+    const fire = (COMBAT.fireRangeCm * LAND.perchRangePct) / 10000;
+    g.begin();
+    g.ring(c, fire - 0.22, fire + 0.22, REACH_FIRE, 0.75, 0.75, 120);
+    g.ring(c, fire - 3, fire - 0.22, REACH_FIRE, 0, 0.14, 120);
+    g.ring(c, VISION.towerM - 0.18, VISION.towerM + 0.18, REACH_SIGHT, 0.5, 0.5, 160);
+    g.end();
   }
 
   /** The selected Hut's panel, from the rules. */
@@ -686,7 +785,7 @@ export class BuildInput {
       line, max: queueMaxOf(b.type - LODGE_SHIELD), progress: head ? 1 - head / full : 0,
       left: line.length && line[0].inside ? `${L.one} ready in ${Math.ceil(head / TICKS_PER_SECOND)} s` : line.length ? 'The first in line is going in' : `No one in line · ${Math.round(full / TICKS_PER_SECOND)} s each`,
       rally: q?.rally ? 'Rally point set · right-click the ground to move it' : 'No rally point: they stand in the lodge yard · right-click the ground to set one',
-      made: q?.made ?? 0,
+      made: q?.made ?? 0, repeat: !!q?.repeat,
     } : undefined;
     return {
       title: L.name, state, residents: 0, cap: 0, birth: '', growth: '',

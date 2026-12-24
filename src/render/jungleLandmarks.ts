@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { KeptTextureLoader } from './keptTexture';
 import { attribute, float, floor, fract, length, mix, sin, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
 import { R } from './terrainMath';
 import { seaTime } from './sea';
@@ -87,7 +88,7 @@ export class JungleLandmarksView {
       return new THREE.Vector3(s[0], s[1], s[2]).normalize();
     };
     const at = (d: THREE.Vector3, lift: number): THREE.Vector3 => d.clone().normalize().multiplyScalar(R + ground(d.x, d.y, d.z) + lift);
-    const loader = new THREE.TextureLoader();
+    const loader = new KeptTextureLoader();
     const tex = (name: string, srgb = true): THREE.Texture => {
       const t = loader.load(`${import.meta.env.BASE_URL}textures/landmarks/${name}`);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;

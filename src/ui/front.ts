@@ -7,7 +7,9 @@ import './style.css';
 import { probeChip } from '../render/gpuProbe';
 import { startPreset, PRESETS } from './graphics';
 import { GraphicsMenu } from './graphicsMenu';
+import { openControls } from './controlsPage';
 import { readSetup, setupUrl } from './matchSetup';
+import { resumeUrl, savedInfo } from './saveSlot';
 import { backgroundOk } from '../render/preload';
 import { preloadMatch } from './preloadMatch';
 import { saveSettings, settings } from './settings';
@@ -59,14 +61,16 @@ export function runFront(): Promise<void> {
     document.body.append(root);
     showVersion();
 
+    /** On to the game, with this address. */
+    const go = (url: string): void => {
+      history.replaceState(null, '', url);
+      window.removeEventListener('keydown', keys);
+      setup.dispose();
+      root.remove();
+      begun();
+    };
     const setup = new SetupScreen(readSetup(new URLSearchParams(location.search)), {
-      begin: (c) => {
-        history.replaceState(null, '', setupUrl(location.href, c, true));
-        window.removeEventListener('keydown', keys);
-        setup.dispose();
-        root.remove();
-        begun();
-      },
+      begin: (c) => go(setupUrl(location.href, c, true)),
       back: () => show('title'),
     });
     root.append(setup.el);
@@ -85,6 +89,18 @@ export function runFront(): Promise<void> {
     buttons.append(play, button('Settings', '', () => {
       void settingsBox(() => show('title')).then((box) => { settingsEl.replaceChildren(box); show('settings'); });
     }));
+    // Step 102: the match left unfinished, and every key and mouse control.
+    const saved = savedInfo();
+    if (saved) {
+      const min = Math.floor(saved.ticks / 600), sec = Math.floor(saved.ticks / 10) % 60;
+      const what = document.createElement('small');
+      what.className = 'title-saved';
+      what.textContent = `${['Bison', 'Lion', 'Serpent', 'Owl'][saved.tribe]}, map ${saved.seed}, ${saved.rivals} ${['Easy', 'Normal', 'Hard'][saved.level]} ${saved.rivals === 1 ? 'rival' : 'rivals'}, ${min}:${String(sec).padStart(2, '0')} played`;
+      const cont = button('Continue', '', () => { const u = resumeUrl(); if (u) go(u); });
+      cont.append(what);
+      buttons.prepend(cont);
+    }
+    buttons.append(button('Controls', '', openControls));
     const keys = (e: KeyboardEvent): void => {
       if (e.code === 'Escape' && at !== 'title') show('title');
       // (On a focused button Enter presses that button, as everywhere.)

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { KeptTextureLoader } from './keptTexture';
 import { abs, attribute, cameraPosition, clamp, cross, float, mix, mx_noise_float, mx_worley_noise_float, normalize, normalWorld, positionGeometry, positionWorld, sin, cos, smoothstep, texture, transformNormalToView, triplanarTexture, uv, varying, vec3 } from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cubeToDir, R, valueNoise } from './terrainMath';
@@ -746,7 +747,7 @@ function fishGeometry(): THREE.BufferGeometry {
 }
 
 function load(name: string): THREE.Texture {
-  const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/${name}`);
+  const t = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/${name}`);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;

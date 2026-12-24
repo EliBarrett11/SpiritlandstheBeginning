@@ -1,4 +1,7 @@
 import { execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 /** The commit being built (short hash), shown in the site's version label; 'dev' outside git. */
@@ -10,7 +13,33 @@ function commit(): string {
   }
 }
 
+/** Step 106: `virtual:file-marks`: the match's files with their content's mark (src/render/keep.ts keeps files by it).
+ *  Empty on the dev server and in tests, where files are not kept. */
+function fileMarks(): Plugin {
+  const id = 'virtual:file-marks';
+  let build = false;
+  return {
+    name: 'file-marks',
+    configResolved(c) { build = c.command === 'build'; },
+    resolveId(s) { return s === id ? `\0${id}` : null; },
+    load(s) {
+      if (s !== `\0${id}`) return null;
+      const marks: Record<string, string> = {};
+      for (const dir of build ? ['people', 'textures', 'units'] : []) {
+        if (!existsSync(`public/${dir}`)) continue;
+        for (const f of readdirSync(`public/${dir}`, { recursive: true, withFileTypes: true })) {
+          if (!f.isFile()) continue;
+          const path = `${f.parentPath}/${f.name}`.replaceAll('\\', '/');
+          marks[path.replace(/^public\//, '')] = createHash('sha256').update(readFileSync(path)).digest('hex').slice(0, 12);
+        }
+      }
+      return `export default ${JSON.stringify(marks)}`;
+    },
+  };
+}
+
 export default defineConfig({
+  plugins: [fileMarks()],
   base: '/SpiritlandstheBeginning/',
   build: { target: 'es2022', chunkSizeWarningLimit: 2000 },
   // Step 44: the terrain workers load their chunk builder after setting the planet's size (a dynamic import): ES workers.

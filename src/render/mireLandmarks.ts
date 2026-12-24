@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { KeptTextureLoader } from './keptTexture';
 import { abs, atan, attribute, float, length, mix, sin, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
 import { R } from './terrainMath';
 import { Parts } from './jungleLandmarks';
@@ -348,7 +349,7 @@ function padGeometry(): THREE.BufferGeometry {
 }
 
 function loadTex(name: string): THREE.Texture {
-  const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/${name}`);
+  const t = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/${name}`);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;

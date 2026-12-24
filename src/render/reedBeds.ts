@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { KeptTextureLoader } from './keptTexture';
 import { attribute, float, mix, normalize, positionLocal, positionWorld, sin, texture, transformNormalToView, uv, vec2, vec3 } from 'three/tsl';
 import { R } from './terrainMath';
 import { seaTime } from './sea';
@@ -48,7 +49,7 @@ export class ReedBedView {
     geo.setAttribute('iStraw', new THREE.InstancedBufferAttribute(straw, 1));
     geo.setAttribute('iPhase', new THREE.InstancedBufferAttribute(phase, 1));
 
-    const map = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/reeds.png`);
+    const map = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/reeds.png`);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 4;
     const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.85, metalness: 0, alphaTest: 0.3 });

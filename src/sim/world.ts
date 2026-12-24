@@ -163,8 +163,19 @@ export class World {
    */
   issue(cmd: Command): QueuedCommand {
     const q = { tick: this.tick + 1, cmd };
+    if (this.locked) return q;
     this.queue.push(q);
+    this.onIssue?.(q);
     return q;
+  }
+
+  /** Step 102: told of every command as it is given (the match record). */
+  onIssue: ((q: QueuedCommand) => void) | null = null;
+  /** Step 102: while a saved match is replayed, commands from anywhere else are dropped. */
+  locked = false;
+  /** Step 102: forgets the commands still waiting (a replay gives its own). */
+  dropCommands(): void {
+    this.queue.length = 0;
   }
 
   step(): void {

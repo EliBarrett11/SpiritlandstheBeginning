@@ -128,6 +128,8 @@ export class PostChain {
   private fogCube: THREE.CubeTexture | null = null;
   /** Step 101: the weather's clouds, drawn small. */
   private clouds: N | null = null;
+  /** Step 102: the people's outlines laid over the clouds. */
+  private overClouds: N | null = null;
   /** Step 8: the bloom (strength and threshold set per time of day). */
   bloom: N;
   readonly effects: Effects = { ao: true, bloom: true, grade: true };
@@ -183,10 +185,12 @@ export class PostChain {
   }
 
   /** Step 101: draws the weather's clouds from now on (matches with weather; clouds.ts cloudU switches them per frame). */
-  addClouds(atmo: Atmosphere): void {
+  addClouds(atmo: Atmosphere, people: THREE.Scene): void {
     if (this.clouds) return;
     this.clouds = convertToTexture(cloudNode(this.depthNode, atmo));
     this.clouds.setResolutionScale(0.4);
+    this.overClouds = pass(people, this.mainCamera, { samples: 0 });
+    this.overClouds.setResolutionScale(0.6);
     this.apply();
   }
 
@@ -246,6 +250,9 @@ export class PostChain {
       const c = this.clouds.sample(screenUV);
       color = vec4(color.rgb.mul(float(1).sub(c.a)).add(c.rgb), color.a);
       bloomK = bloomK.mul(float(1).sub(c.a));
+      // Step 102: the people under a cloud, as far as the cloud hides them (seeThrough.ts; already times its alpha).
+      const p = this.overClouds.getTextureNode('output').sample(screenUV);
+      color = vec4(color.rgb.mul(float(1).sub(p.a.mul(c.a))).add(p.rgb.mul(c.a)), color.a);
     }
     const withBloom: N = effects.bloom ? color.add(this.bloomNode.mul(bloomK)) : color;
     const graded: N = effects.grade ? grade(withBloom) : withBloom;

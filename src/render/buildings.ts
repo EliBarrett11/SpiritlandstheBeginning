@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { KeptTextureLoader } from './keptTexture';
 import * as tsl from 'three/tsl';
 import { FAR_FX } from './farFx';
 import type { TerrainTextures } from './terrainTextures';
@@ -398,7 +399,7 @@ const DECAL_RECTS: [number, number, number, number][] = [
   [0.112793, 0, 0.773926, 0.3125], [0, 0.321289, 0.25, 0.482422], [0.25, 0.416016, 0.25, 0.291992], [0.5, 0.356445, 0.25, 0.411133], [0.779785, 0.3125, 0.189941, 0.5],
 ];
 function loadKitArt(): KitArt {
-  const map = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/kit-decals.png`);
+  const map = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/kit-decals.png`);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   return { map, rects: uniformArray(DECAL_RECTS.map((r) => new THREE.Vector4(...r)), 'vec4') };

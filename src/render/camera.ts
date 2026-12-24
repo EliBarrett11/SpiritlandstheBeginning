@@ -50,6 +50,9 @@ export class GameCamera {
   rightDragTaken: (x: number, y: number) => boolean = () => false;
   /** Step 9b: the wheel is used for something else just now (turning a Hut plot being placed): no zoom. */
   wheelTaken: (e: WheelEvent) => boolean = () => false;
+  /** Step 102: what the camera stays with (its ground direction now; null when it is gone), or null. Moving it yourself ends it. */
+  follow: (() => Vector3 | null) | null = null;
+  private followFlights = 0;
   readonly rig: CameraRig;
   edgeScroll: boolean;
 
@@ -128,6 +131,15 @@ export class GameCamera {
     this.rig.setView(dir, v.altitude ?? this.rig.targetAltitude, heading);
   }
 
+  /** Step 102: fly to something and stay with it. */
+  startFollow(at: () => Vector3 | null): void {
+    const p = at();
+    if (!p) return;
+    this.rig.flyTo(p);
+    this.follow = at;
+    this.followFlights = this.rig.flights;
+  }
+
   home(): void {
     this.rig.flyTo(villageDir(this.homeVillage), HOME_ALTITUDE);
   }
@@ -155,6 +167,14 @@ export class GameCamera {
         if (this.pointerY <= EDGE_PX) my += 1;
         else if (this.pointerY >= h - 1 - EDGE_PX) my -= 1;
       }
+    }
+    if (this.follow) {
+      // Step 102: moving, grabbing the land or flying elsewhere lets go; turning, tilting and zooming don't.
+      const p = mx !== 0 || my !== 0 || this.grabbing || rig.flights !== this.followFlights ? null : this.follow();
+      if (p) {
+        this.dropZoomAnchor();
+        rig.track(p);
+      } else this.follow = null;
     }
     if (mx !== 0 || my !== 0) {
       const len = Math.hypot(mx, my);

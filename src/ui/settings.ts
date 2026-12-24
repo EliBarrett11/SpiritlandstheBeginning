@@ -7,12 +7,14 @@ export interface Settings {
   /** Step 18: the player has picked graphics settings themselves (the slow-start check then leaves them alone). */
   graphicsChosen: boolean;
   edgeScroll: boolean;
+  /** Step 102: people behind trees and other cover get a line round them. */
+  seeThrough: boolean;
   /** Grass density quality knob, 0.25..1 (step 5b). URL ?grass=N overrides it. */
   grassDensity: number;
 }
 
 const KEY = 'spiritlands.settings.v1';
-const DEFAULTS: Settings = { graphics: null, graphicsChosen: false, edgeScroll: true, grassDensity: 1 };
+const DEFAULTS: Settings = { graphics: null, graphicsChosen: false, edgeScroll: true, seeThrough: true, grassDensity: 1 };
 
 function load(): Settings {
   try {

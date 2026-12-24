@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { KeptTextureLoader } from './keptTexture';
 import { attribute, float, mix, mx_noise_float, normalWorld, positionWorld, smoothstep, texture, triplanarTexture, vec3 } from 'three/tsl';
 import { R } from './terrainMath';
 import { KIND_CARVED, KIND_PERCH, KIND_STACK, type BoulderList } from '../sim/boulders';
@@ -48,7 +49,7 @@ export class StoneLandmarksView {
       }
     }
     if (rock.pos.length) {
-      const map = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/granite.jpg`);
+      const map = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/granite.jpg`);
       map.colorSpace = THREE.SRGBColorSpace;
       map.wrapS = map.wrapT = THREE.RepeatWrapping;
       map.anisotropy = 4;

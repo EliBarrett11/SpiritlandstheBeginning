@@ -4,6 +4,7 @@
  * hands them over. The list (matchFiles.json, made by `npm run match-files`) is only a head start: a file missing from it
  * is fetched when it is needed, as before. No three.js here (the title uses this).
  */
+import { fetchKept } from './keep';
 import list from './matchFiles.json';
 
 /** The terrain sets in the order the tree textures are stacked (trees.ts), by their place in a planet's terrain mix. */
@@ -91,7 +92,7 @@ export class Preloader {
 }
 
 export const preload = new Preloader(import.meta.env.BASE_URL, async (url) => {
-  const r = await fetch(url);
+  const r = await fetchKept(url);
   if (!r.ok) throw new Error(String(r.status));
   return r.blob();
 });

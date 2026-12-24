@@ -2,6 +2,7 @@
 // Source: PEOPLE_SRC, else ./people-src (CI checkout), else ../SpiritlandsPeople (local clone).
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import sharp from 'sharp';
 
 const candidates = [process.env.PEOPLE_SRC, 'people-src', '../SpiritlandsPeople'].filter(Boolean);
 const root = candidates.map((c) => resolve(c)).find((c) => existsSync(resolve(c, 'data', 'man_clips.json')));
@@ -30,3 +31,20 @@ for (const who of ['man', 'woman']) {
   writeFileSync(main, JSON.stringify(file));
   if (added.length) console.log(`people: ${who}_clips.json + ${added.join(', ')}`);
 }
+// Step 106: the PNG pictures are kept as lossless WebP (about a third smaller to download, the same pixels: checked here,
+// colour under see-through parts included). The code still names them .png (people.ts bitmap()).
+const pngs = readdirSync(out).filter((n) => n.endsWith('.png'));
+const pixels = (data) => sharp(data).toColourspace('srgb').ensureAlpha().raw().toBuffer();
+let before = 0, after = 0;
+const convert = async (n) => {
+  const png = readFileSync(resolve(out, n));
+  if ((await sharp(png).metadata()).depth !== 'uchar') throw new Error(`npm run people: ${n} has more than 8 bits a channel (WebP would lose some)`);
+  const webp = await sharp(png).webp({ lossless: true, exact: true, effort: 4 }).toBuffer();
+  if (!(await pixels(png)).equals(await pixels(webp))) throw new Error(`npm run people: ${n} changed as WebP`);
+  writeFileSync(resolve(out, n.replace(/\.png$/, '.webp')), webp);
+  rmSync(resolve(out, n));
+  before += png.length;
+  after += webp.length;
+};
+await Promise.all([0, 1, 2, 3].map(async () => { while (pngs.length) await convert(pngs.pop()); }));
+console.log(`people: PNG ${(before / 1e6).toFixed(1)} MB -> lossless WebP ${(after / 1e6).toFixed(1)} MB`);

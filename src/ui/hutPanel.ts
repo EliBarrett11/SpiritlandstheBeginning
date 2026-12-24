@@ -32,7 +32,7 @@ export interface HutInfo {
     ready: boolean;
     /** Step 14d: the Watch Tower (no training: its line says who stands on it). */
     tower?: boolean;
-    train?: { line: LineKin[]; max: number; progress: number; left: string; rally: string; made: number };
+    train?: { line: LineKin[]; max: number; progress: number; left: string; rally: string; made: number; repeat: boolean };
   };
 }
 
@@ -83,13 +83,16 @@ export class HutPanel {
   private readonly needEl = document.createElement('div');
   private readonly cancelEl = document.createElement('button');
   private readonly trainEl = document.createElement('button');
+  /** Step 102: five at once, and training that goes on by itself. */
+  private readonly fiveEl = document.createElement('button');
+  private readonly repeatEl = document.createElement('button');
   /** Step 10b: the training line: small portraits (the one inside with a progress ring). */
   private readonly lineEl = document.createElement('div');
   private readonly moreEl = document.createElement('span');
   private readonly slots: { box: HTMLElement; face: HTMLCanvasElement; ring: SVGCircleElement; id: number; key: string }[] = [];
   private last = '';
 
-  constructor(onCancel: () => void, onTrain: () => void = () => {}, onLeave: (id: number) => void = () => {}) {
+  constructor(onCancel: () => void, onTrain: (count: number) => void = () => {}, onLeave: (id: number) => void = () => {}, onRepeat: () => void = () => {}) {
     this.el.className = 'hud hud-panel hud-wood hut-sel';
     this.el.style.display = 'none';
     this.titleEl.className = 'hud-count';
@@ -139,13 +142,29 @@ export class HutPanel {
     row('rally', ICON_RALLY, 'Where new warriors go: right-click the ground with the lodge selected');
     // Step 10a: a lodge's Train button. Step 10b: it trains (the nearest idle Kin goes to the line).
     this.trainEl.className = 'hud-btn hut-train';
-    this.trainEl.dataset.tip = 'Train (T): the nearest idle Kin goes to the line. Or select Kin and right-click the lodge. Time and Kin only, no wood. Up to 5 in line.';
-    this.trainEl.innerHTML = `${ICON_TRAIN}<span class="hud-label">Train</span><kbd>T</kbd>`;
+    this.trainEl.dataset.tip = 'Train one (T): the nearest idle Kin goes to the line. Or select Kin and right-click the lodge. Time and Kin only, no wood.';
+    this.trainEl.innerHTML = `${ICON_TRAIN}<span class="hud-label">Train +1</span><kbd>T</kbd>`;
     this.trainEl.addEventListener('click', (e) => {
       e.stopPropagation();
-      onTrain();
+      onTrain(1);
     });
-    this.el.append(this.trainEl);
+    this.fiveEl.className = this.repeatEl.className = 'hud-btn hut-train';
+    this.fiveEl.dataset.tip = 'Train five (Shift+T): the five nearest idle Kin go to the line (working ones make up the number).';
+    this.fiveEl.innerHTML = '<span class="hud-label">+5</span>';
+    this.fiveEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onTrain(5);
+    });
+    this.repeatEl.dataset.tip = 'Keep training (Y): the lodge calls the next idle Kin itself, one after another, until you switch it off. It leaves your last 4 Kin, and those you keep free.';
+    this.repeatEl.innerHTML = '<span class="hud-label">Keep training</span><kbd>Y</kbd>';
+    this.repeatEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onRepeat();
+    });
+    const trainRow = document.createElement('div');
+    trainRow.className = 'hud-buttons';
+    trainRow.append(this.trainEl, this.fiveEl, this.repeatEl);
+    this.el.append(trainRow);
     this.cancelEl.className = 'hud-btn hut-cancel';
     this.cancelEl.innerHTML = '<span class="hud-label">Cancel</span><kbd>Del</kbd>';
     this.cancelEl.dataset.tip = 'Cancel: the wood goes back to the woodpile, the Kin to village life';
@@ -178,6 +197,8 @@ export class HutPanel {
     this.trainEl.style.display = i.lodge && !i.lodge.tower ? '' : 'none';
     this.trainEl.disabled = !t;
     this.trainEl.classList.toggle('hud-later', !t);
+    this.fiveEl.style.display = this.repeatEl.style.display = t ? '' : 'none';
+    this.repeatEl.classList.toggle('hud-on', !!t?.repeat);
     this.trainEl.dataset.tip = t ? this.trainEl.dataset.tip : 'Train: once the lodge is finished';
     this.lineEl.style.display = t ? '' : 'none';
     this.rows.get('left')!.parentElement!.style.display = t ? '' : 'none';

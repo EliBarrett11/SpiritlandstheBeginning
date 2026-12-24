@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { KeptTextureLoader } from './keptTexture';
 import { abs, attribute, float, fract, length, normalize, normalWorldGeometry, positionWorld, pow, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { R, valueNoise } from './terrainMath';
@@ -129,7 +130,7 @@ function stone(q: THREE.Vector3, groundM: number, size: number, seed: number): T
 
 function rockMaterial(): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, metalness: 0 });
-  const map = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/wetrock.jpg`);
+  const map = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/wetrock.jpg`);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;

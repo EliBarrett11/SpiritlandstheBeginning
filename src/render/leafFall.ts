@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { KeptTextureLoader } from './keptTexture';
 import { Fn, attribute, cameraPosition, cameraViewMatrix, cos, cross, float, floor, fract, length, mix, mod, normalize, output, positionGeometry, positionWorld, select, sin, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { CUTOUT_LAYER } from './trees';
 import { cardFog } from './fogTint';
@@ -132,7 +133,7 @@ export class LeafFallView {
   }
 
   private material(): THREE.MeshStandardNodeMaterial {
-    const map = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/loose-leaves.png`);
+    const map = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/loose-leaves.png`);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 4;
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.4 });

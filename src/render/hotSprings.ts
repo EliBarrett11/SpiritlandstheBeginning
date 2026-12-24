@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { KeptTextureLoader } from './keptTexture';
 import { attribute, float, fract, length, mix, positionWorld, smoothstep, texture, uv, vec2, vec3, sin } from 'three/tsl';
 import { R, valueNoise } from './terrainMath';
 import { seaTime } from './sea';
@@ -80,7 +81,7 @@ export class HotSpringsView {
     cg.setIndex(idx);
     cg.computeVertexNormals();
     cg.computeBoundingSphere();
-    const map = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/hotspring.jpg`);
+    const map = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/hotspring.jpg`);
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 4;

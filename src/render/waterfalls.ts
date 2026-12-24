@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { KeptTextureLoader } from './keptTexture';
 import { attribute, float, length, mix, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
 import { R } from './terrainMath';
 import { seaTime } from './sea';
@@ -118,7 +119,7 @@ export class WaterfallView {
         this.falls.push({ foot: centre, fwd, side, up, drop, width });
       }
     if (!this.falls.length) return;
-    const map = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/falls.jpg`);
+    const map = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/falls.jpg`);
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     map.anisotropy = 4;
     // ---- the sheets

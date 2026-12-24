@@ -83,7 +83,7 @@ const blobCache = new Map<string, Promise<Blob>>();
 async function bitmap(name: string): Promise<ImageBitmap> {
   let b = blobCache.get(name);
   if (!b) {
-    b = getFile(base() + name).then((r) => r.blob());
+    b = getFile(base() + name.replace(/\.png$/, '.webp')).then((r) => r.blob()); // step 106: kept as lossless WebP (tools/people.mjs)
     blobCache.set(name, b);
   }
   return createImageBitmap(await b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
@@ -1182,9 +1182,6 @@ export class PeopleView {
   private readonly near = new Map<string, Batch[]>();
   private readonly nearAll: Batch[] = [];
   private readonly nearHair = new Map<Sex, Batch>();
-  /** The selection portrait's person (portrait scene): the near draws again, one instance, same materials. */
-  readonly portraitGroup = new THREE.Group();
-  private readonly portraitB = new Map<string, Batch[]>();
   private readonly nearSkin = new Map<string, Batch>();
   private spiritGarm!: Batch;
   private readonly props = new Map<string, PropBatch>();
@@ -1225,7 +1222,6 @@ export class PeopleView {
       const garm = this.batch(S.near[o]!.find((x) => x.mat === 'garments')!.geo, this.nearMaterial(w, o, 'garments'), `people-near-${w}-${o}-garments`, false);
       this.nearAll.push(garm);
       this.near.set(w + o, [this.nearSkin.get(sk)!, this.nearHair.get(w)!, garm]);
-      this.portraitB.set(w + o, this.near.get(w + o)!.map((b) => this.portraitBatch(b)));
     }
     // Step 13b: the Spiritcaller: the woman's skin and hair draws, her own garments draw (every tribe's in one; each
     // instance shows only its tribe's mask and headdress). Few and always near: her garments cast their own shadow.
@@ -1263,47 +1259,6 @@ export class PeopleView {
     mesh.visible = false;
     this.group.add(mesh);
     return { mesh, geom, inst, n: 0, tris: (g.index ? g.index.count : g.attributes.position.count) / 3 };
-  }
-
-  /** A one-instance copy of a near draw for the portrait scene (shares the geometry's buffers and the material). */
-  private portraitBatch(src: Batch): Batch {
-    const g = src.geom;
-    const geom = new THREE.InstancedBufferGeometry();
-    for (const k of Object.keys(g.attributes)) if (!(INST as readonly string[]).includes(k)) geom.setAttribute(k, g.attributes[k]);
-    if (g.index) geom.setIndex(g.index);
-    const inst = new THREE.InstancedInterleavedBuffer(new Float32Array(INST_STRIDE), INST_STRIDE, 1);
-    INST.forEach((nm, k) => geom.setAttribute(nm, new THREE.InterleavedBufferAttribute(inst, 4, k * 4)));
-    geom.instanceCount = 1;
-    // Step 22: its own copy of the material without the hover outline's mask output (the portrait draws into a plain
-    // target, where that output would replace the colour).
-    const mat = (src.mesh.material as THREE.MeshStandardNodeMaterial).clone();
-    mat.mrtNode = null;
-    const mesh = new THREE.Mesh(geom, mat);
-    mesh.frustumCulled = false;
-    mesh.visible = false;
-    mesh.name = src.mesh.name + '-portrait';
-    this.portraitGroup.add(mesh);
-    return { mesh, geom, inst, n: 0, tris: src.tris };
-  }
-
-  /** The portrait shows this person (fully, no fade), or no one of the new people. */
-  portrait(it: PeopleItem | null): void {
-    for (const list of this.portraitB.values()) for (const b of list) b.mesh.visible = false;
-    if (!it) return;
-    for (const b of this.portraitB.get(it.sex + it.outfit)!) {
-      b.n = 0;
-      this.write(b, it, 1);
-      b.inst.needsUpdate = true;
-      b.mesh.visible = true;
-    }
-  }
-
-  /** Shows every portrait draw with an invisible instance (fade 0), so the portrait's pipelines build while loading. */
-  portraitWarm(on: boolean): void {
-    for (const list of this.portraitB.values()) for (const b of list) {
-      if (on) { (b.inst.array as Float32Array).fill(0); (b.inst.array as Float32Array)[7] = 1; b.inst.needsUpdate = true; }
-      b.mesh.visible = on;
-    }
   }
 
   private crowdMaterial(w: Sex, o: Outfit): THREE.MeshStandardNodeMaterial {
