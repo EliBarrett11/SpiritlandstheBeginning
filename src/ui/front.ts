@@ -11,6 +11,7 @@ import { openControls } from './controlsPage';
 import { readSetup, setupUrl } from './matchSetup';
 import { resumeUrl, savedInfo } from './saveSlot';
 import { backgroundOk } from '../render/preload';
+import { startShapes } from '../render/shapesAhead';
 import { preloadMatch } from './preloadMatch';
 import { saveSettings, settings } from './settings';
 import { SetupScreen } from './setupScreen';
@@ -109,6 +110,6 @@ export function runFront(): Promise<void> {
     window.addEventListener('keydown', keys);
     show('title');
     // Step 104: the files every match needs come in while the player looks round (once the title itself is there).
-    if (backgroundOk()) window.setTimeout(() => { void preloadMatch('every match'); }, 300);
+    if (backgroundOk()) window.setTimeout(() => { void preloadMatch('every match'); startShapes(); }, 300);
   });
 }
