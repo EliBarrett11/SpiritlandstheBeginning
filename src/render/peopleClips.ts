@@ -30,6 +30,8 @@ export const PEOPLE_CLIPS = [
   // Step 113 (tools/gaits.mjs): more walks and runs for the Kin, and each warrior's own (see stride.ts).
   'run-b', 'run-c', 'walk-b', 'walk-c', 'brisk-b', 'brisk-c', 'shield-run', 'shield-walk', 'ember-run', 'ember-walk', 'truth-run', 'truth-walk',
   'shade-run', 'shade-walk',
+  // Step 114: work with more weight in it (tools/work.mjs), more ways to talk and listen, a laugh, catching breath, a wipe of the brow.
+  'chop-b', 'hammer-b', 'lift-b', 'tie-b', 'talk-b', 'talk-c', 'listen-b', 'listen-c', 'laugh', 'rest-breath', 'work-wipe',
 ] as const;
 export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
 /** Clips only the woman's file has (the Spiritcaller is always a woman). */
@@ -37,7 +39,7 @@ export const WOMAN_ONLY_CLIPS: ReadonlySet<string> = new Set(['spirit-boss', 'sp
 
 /** Step 59: the clips a sick person plays 'cough' in place of (standing idle, a warrior's stand, talking, listening). */
 export function coughsFor(clip: string): boolean {
-  return clip === 'idle' || clip === 'talk' || clip === 'listen' || clip === 'shield-stand' || clip === 'ember-stand' || clip === 'truth-stand' || clip === 'shade-stand';
+  return clip === 'idle' || clip.startsWith('talk') || clip.startsWith('listen') || clip === 'shield-stand' || clip === 'ember-stand' || clip === 'truth-stand' || clip === 'shade-stand';
 }
 
 /** Roles drawn by the new people (the Wanderer keeps its old model; the Spiritcaller is drawn by caller.ts). */
@@ -325,6 +327,16 @@ export function contactFrame(file: ClipsFile, clip: string): number {
   }
   // The contact is the end of that fastest frame step.
   return Math.min(c.frames - 1, best + 1);
+}
+
+/**
+ * Step 114: the livelier clip drawn for an approved one: the same strokes and timing with more weight in them, and one of
+ * three ways to talk or listen (old: the action's own name, 'talk-a'..'listen-c').
+ */
+export function livelier(clip: string, old: string): string {
+  if (clip === 'chop' || clip === 'hammer' || clip === 'lift' || clip === 'tie') return clip + '-b';
+  if ((clip === 'talk' || clip === 'listen') && (old.endsWith('-b') || old.endsWith('-c')) && old.startsWith(clip)) return old;
+  return clip;
 }
 
 /** The time (s) to start the punch at so its strike lands `landTicks` rules ticks (0.1 s) after the swing starts. */

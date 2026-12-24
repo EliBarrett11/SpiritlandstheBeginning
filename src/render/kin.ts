@@ -10,10 +10,10 @@ import { HAIR_TONES, kinLook, SKIN_TONES, type KinLook } from './kinLook';
 import { R } from './terrainMath';
 import { applyLayers, applyLook, blendPose, legacyBlendPose, halfToFloat, linkRatios, qmul, qrot, skeleton, type KinAnim, type Layers, type Q4, type Skeleton, type V3 } from './kinPose';
 import type { FireSource } from './fireLight';
-import { ROLE_EMBER, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
+import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
 import { footShift, gaitOf, hipDrop, newLean, onFeet, SLOPE_MAX, stepLean, type Lean } from './stride';
 import { poseCut } from './deadBlend';
-import { GUARD_HOLD_S, GUARD_M, lookTurn, looksAbout, newRest, restBlend, stepRest, type RestState } from './rest';
+import { BREATHLESS_S, GUARD_HOLD_S, GUARD_M, lookTurn, looksAbout, newRest, restBlend, stepRest, type RestState } from './rest';
 import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT, EVE_WATCH } from '../sim/units';
 import { DRILL_PRACTICE, DRILL_SIT, DUMMY_KIN, HIT_FIRE, isWarrior, ORDER_ATTACK, type Dummy } from '../sim/units';
 import { SKY_RULES } from '../sim/skystone';
@@ -26,7 +26,7 @@ import { SPHERE_UNITS } from '../sim/cube';
 import { COMBAT, ECONOMY, WAR } from '../sim/economy';
 import { seedU } from './kinLook';
 import { NEAR_M, NEAR_MAX, FADE_M, type PeopleView, type Posed, type Sex } from './people';
-import { BRISK_FROM, GAITS, PEOPLE_ROLES, TWO_ROLLS_FROM_M, chopTime, clipSeconds, coughsFor, contactFrame, frameAt, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, STAND_OF, type ClipContext } from './peopleClips';
+import { BRISK_FROM, GAITS, PEOPLE_ROLES, TWO_ROLLS_FROM_M, chopTime, clipSeconds, coughsFor, contactFrame, frameAt, livelier, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, STAND_OF, type ClipContext } from './peopleClips';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -672,6 +672,8 @@ interface Person {
   /** Step 113: the lean into turns, starts and stops; the speed a frame ago; the ground's slope under them (left, ahead), eased. */
   body: Lean;
   speedWas: number;
+  /** Seconds they have been running. */
+  ranS: number;
   slope: { x: number; z: number; drop: number };
   /** Nod and laugh clocks (s since started; negative = waiting). */
   nodT: number;
@@ -1475,7 +1477,7 @@ export class KinView {
     return {
       id, look, tribe, p0: d.clone(), p1: d.clone(), h0: h.clone(), h1: h.clone(), dir: d.clone(), head: h.clone(), feet: new THREE.Vector3(),
       groundM: 0, speed: 0, turnRate: 0, carrying: false, running: false, runW: 0, group: 0, speaking: false, listenTo: 0,
-      standName: ['idle-a', 'idle-b', 'idle-c'][look.idle], prevName: '', swapT: 9, turns: look.manner, lookAt: 0, lookT: 0, rest: newRest(), restSeen: -9, guardTo: 0, eyeOn: -1, eyeT: Math.random() * 3, look3: { x: 0, y: 0, z: 0 }, body: newLean(), speedWas: 0, slope: { x: 0, z: 0, drop: 0 },
+      standName: ['idle-a', 'idle-b', 'idle-c'][look.idle], prevName: '', swapT: 9, turns: look.manner, lookAt: 0, lookT: 0, rest: newRest(), restSeen: -9, guardTo: 0, eyeOn: -1, eyeT: Math.random() * 3, look3: { x: 0, y: 0, z: 0 }, body: newLean(), speedWas: 0, ranS: 0, slope: { x: 0, z: 0, drop: 0 },
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
       prop: 0, logKind: 0, buck: false, carryVis: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
@@ -1550,6 +1552,11 @@ export class KinView {
       p.nodT += dt;
       if (p.nodT > 0.6) p.nodT = -((p.speaking ? 2.2 : 1.4) + Math.random() * (p.speaking ? 3 : 2.5) * (0.6 + p.look.nod));
       p.laughT += dt;
+      // Step 114: the new people laugh out loud, and it catches.
+      if (p.laughT >= 0 && p.laughT < dt * 1.5 && !p.speaking && !p.ov && this.isNew(p)) {
+        p.ov = { name: 'wave', t: 0, as: 'laugh', dur: 3.1 };
+        for (const o of this.around) if (o !== p && o.group === p.group && !o.speaking && !o.ov && o.laughT < -1 && Math.random() < 0.55) o.laughT = -0.15 - Math.random() * 0.6;
+      }
       if (p.laughT > 1.4 || (p.speaking && p.laughT > 0)) p.laughT = -(10 + Math.random() * 25);
       p.lookT -= dt;
     } else {
@@ -1852,6 +1859,7 @@ export class KinView {
     switch (p.act) {
       case DO_CHOP:
         p.prop = 1;
+        if (p.buck && Math.random() < dt / 14) this.wipe(p);
         return p.buck ? 'hammer' : 'chop';
       case DO_LEVEL:
         p.prop = 3;
@@ -1866,6 +1874,7 @@ export class KinView {
       case DO_BUILD: {
         const T = 26, t = (p.actT + p.loopOff) % T, prev = (p.actT - dt + p.loopOff) % T;
         const at = (x: number): boolean => prev < x && t >= x;
+        if (at(3.6) && Math.random() < 0.6) this.wipe(p);
         if (at(8)) p.ov = { name: 'lift', t: 0 };
         if (at(20)) p.ov = { name: 'pick-up', t: 0, next: 'put-down' };
         const hammering = t < 14;
@@ -1877,6 +1886,11 @@ export class KinView {
   }
 
   // ---------------------------------------------------------------- step 7e: warriors and the Wanderer
+
+  /** Step 114: a short pause in the hammering: the brow wiped, a look at the work. */
+  private wipe(p: Person): void {
+    if (!p.ov && this.isNew(p)) p.ov = { name: 'wave', t: 0, as: 'work-wipe', dur: 3.95 };
+  }
 
   /** The rules' role and disguise into the person; a Shade's disguise dropping (revealed) staggers it. */
   private takeRole(p: Person, u: Unit): void {
@@ -2727,14 +2741,16 @@ export class KinView {
         hold = true;
       } else hold = false;
     }
-    return { clip, t, hold, rest: o.name.startsWith('idle-') && !p.carrying && !p.sick && clip !== 'carry-idle' };
+    const drawn = livelier(clip, o.name);
+    return { clip: file.clips[drawn] ? drawn : clip, t, hold, rest: o.name.startsWith('idle-') && !p.carrying && !p.sick && clip !== 'carry-idle' };
   }
 
   /** Step 112: this frame's way of standing (off duty, or on guard with an enemy near). */
   private standing(p: Person, clips: Record<string, any>): RestState {
     const s = p.rest;
     const guard = STAND_OF[p.drawRole] !== undefined && (p.inFight || p.guardTo > this.lookClock);
-    stepRest(s, p.id, p.drawRole, guard, p.restSeen < this.frameNo - 1, this.lastDt * p.rate, (c) => clipSeconds(clips[c]), Math.random);
+    stepRest(s, p.id, p.drawRole, guard, p.restSeen < this.frameNo - 1, this.lastDt * p.rate, (c) => clipSeconds(clips[c]), Math.random, p.drawRole === ROLE_KIN && p.ranS > BREATHLESS_S && Math.random() < 0.45 ? 'rest-breath' : undefined);
+    p.ranS = 0;
     p.restSeen = this.frameNo;
     return s;
   }
@@ -2832,7 +2848,7 @@ export class KinView {
       const x = k < 0.45 ? 1 - k / 0.45 : 0;
       dust = 0.9 * x * x;
     }
-    if (lead.clip === 'chop' && d < 45 && p.evName === 'chop' && leadF < p.evF) {
+    if (lead.clip.startsWith('chop') && d < 45 && p.evName === lead.clip && leadF < p.evF) {
       const pl = S.chop;
       this.fx.burst('chip', p.feet.clone().addScaledVector(p.head, Math.max(0.2, pl.dist - 0.17)).addScaledVector(p.dir, pl.height), 8, null, 1);
     }
@@ -2873,6 +2889,7 @@ export class KinView {
       const dt = this.lastDt;
       const acc = dt > 0 ? (p.speed - p.speedWas) / dt : 0;
       p.speedWas = p.speed;
+      if (p.speed > 2.5) p.ranS += dt;
       if (p.ust === ALIVE) stepLean(l, dt, p.speed, acc, p.speed > 0.8 ? p.turnRate : 0);
       else {
         // Eased onto the lie of the land.

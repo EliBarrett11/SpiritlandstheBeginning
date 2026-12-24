@@ -70,6 +70,17 @@ describe('Step 112: ways of standing', () => {
   });
 });
 
+describe('Step 114: out of breath', () => {
+  it('after a long run they catch their breath first, once', () => {
+    const rnd = rng(5), s = newRest();
+    stepRest(s, 5, ROLE_KIN, false, true, 0.05, len, rnd, 'rest-breath');
+    expect(s.clip).toBe('rest-breath');
+    expect(s.t).toBe(0);
+    for (let k = 0; k < 20 * 9.2; k++) stepRest(s, 5, ROLE_KIN, false, false, 0.05, len, rnd);
+    expect(s.clip).not.toBe('rest-breath');
+  });
+});
+
 describe('Step 112: looking about', () => {
   it('to the left is +, up is -, and the clip’s own turn is taken off', () => {
     expect(lookTurn(1, 0, 2, 0, 0)![0]).toBeCloseTo(Math.atan2(1, 2));

@@ -69,9 +69,9 @@ function change(s: RestState, clip: string, t: number, left: number, dur: number
 
 /**
  * One frame of standing about. `fresh`: they were doing something else until now (start in the calm one, no fade).
- * `len(clip)`: its length (s). rnd: a random source (looks only).
+ * `first`: what they start with then (out of breath after a long run). `len(clip)`: its length (s). rnd: a random source (looks only).
  */
-export function stepRest(s: RestState, id: number, role: number, guard: boolean, fresh: boolean, dt: number, len: (clip: string) => number, rnd: () => number): void {
+export function stepRest(s: RestState, id: number, role: number, guard: boolean, fresh: boolean, dt: number, len: (clip: string) => number, rnd: () => number, first?: string): void {
   const set = RESTS[role] ?? RESTS[ROLE_KIN];
   if (fresh || s.role !== role || !s.clip) {
     s.role = role;
@@ -79,6 +79,11 @@ export function stepRest(s: RestState, id: number, role: number, guard: boolean,
     s.clip = guard ? STAND_OF[role] : set[0][0];
     s.t = rnd() * len(s.clip);
     s.left = guard ? 1e9 : 3 + rnd() * 7;
+    if (first && !guard) {
+      s.clip = first;
+      s.t = 0;
+      s.left = len(first) - REST_FADE;
+    }
     s.prev = '';
     s.fade = 1;
     return;
@@ -106,6 +111,8 @@ export const restBlend = (s: RestState): number => s.fade * s.fade * (3 - 2 * s.
 
 /** The head's largest turn to the side, up and down (rad). */
 export const LOOK_YAW = 1.05, LOOK_UP = 0.35, LOOK_DOWN = 0.45;
+/** A run this long (s) can leave a Kin out of breath. */
+export const BREATHLESS_S = 9;
 /** Past this (rad, to the side or behind) nobody cranes their neck: they don't look. */
 export const LOOK_GIVE_UP = 1.75;
 
@@ -123,4 +130,4 @@ export function lookTurn(x: number, y: number, z: number, clipYaw: number, clipP
 /** Clips under which the head is free to look about (work, worship, falls and blows keep their own). */
 export const looksAbout = (clip: string): boolean =>
   clip === 'idle' || clip.startsWith('rest-') || clip.endsWith('-rest') || clip.endsWith('-stand') || clip === 'shield-check' || clip === 'shade-watch' || clip === 'truth-tap' ||
-  clip === 'talk' || clip === 'listen' || /^(walk|brisk|run|carry)/.test(clip) || clip.endsWith('-walk') || clip.endsWith('-run') || clip === 'kneel-hold';
+  clip.startsWith('talk') || clip.startsWith('listen') || /^(walk|brisk|run|carry)/.test(clip) || clip.endsWith('-walk') || clip.endsWith('-run') || clip === 'kneel-hold';

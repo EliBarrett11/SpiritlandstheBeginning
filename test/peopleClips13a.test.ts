@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { ECONOMY, WAR } from '../src/sim/economy';
 import { ROLE_EMBER, ROLE_KIN, ROLE_SHIELD, ROLE_SINGER } from '../src/sim/units';
 import {
-  CHOP_STROKES, LOG_LEAD_S, NO_CLIP, OLD_ACTIONS, PEOPLE_CLIPS, WOMAN_ONLY_CLIPS, STAND_INS, chopTime, frameAt, logClipStart, logRestFrame, mapClip,
+  CHOP_STROKES, LOG_LEAD_S, NO_CLIP, OLD_ACTIONS, PEOPLE_CLIPS, WOMAN_ONLY_CLIPS, STAND_INS, chopTime, frameAt, livelier, logClipStart, logRestFrame, mapClip,
   punchStart, punchStrikeFrame, type ClipsFile,
 } from '../src/render/peopleClips';
 
@@ -54,6 +54,26 @@ describe('Step 13a: every game action has a clip', () => {
   });
   it.skipIf(!have)('every approved clip is in both clip files', () => {
     for (const who of ['man', 'woman'] as const) for (const c of PEOPLE_CLIPS) if (who === 'woman' || !WOMAN_ONLY_CLIPS.has(c)) expect(files[who]!.clips[c], `${who} ${c}`).toBeDefined();
+  });
+});
+
+describe('Step 114: livelier work and talk', () => {
+  it('the same strokes, heavier; three ways to talk and to listen; the rest as it was', () => {
+    expect(livelier('chop', 'chop')).toBe('chop-b');
+    expect(livelier('talk', 'talk-a')).toBe('talk');
+    expect(livelier('talk', 'talk-c')).toBe('talk-c');
+    expect(livelier('listen', 'listen-b')).toBe('listen-b');
+    expect(livelier('truth-chant', 'talk-b')).toBe('truth-chant');
+    expect(livelier('dance', 'dance-b')).toBe('dance');
+  });
+  it.skipIf(!have)('the heavier strokes keep the length, the blow and the tool of the approved ones', () => {
+    for (const who of ['man', 'woman'] as const)
+      for (const c of ['chop', 'hammer', 'lift', 'tie']) {
+        const a = files[who]!.clips[c], b = files[who]!.clips[c + '-b'];
+        expect(b.frames).toBe(a.frames);
+        expect(b.prop?.hit).toBe(a.prop?.hit);
+        expect(b.prop?.kind).toBe(a.prop?.kind);
+      }
   });
 });
 

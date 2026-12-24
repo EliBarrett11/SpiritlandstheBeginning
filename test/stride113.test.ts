@@ -55,7 +55,7 @@ describe.skipIf(!files[0] || !files[1])('Step 113: the clips', () => {
         return Math.atan2(best[1], best[0]) / (2 * Math.PI);
       };
       const w = at('walk');
-      for (const c of ['brisk', 'run', 'run-b', 'shield-run', 'shade-walk']) {
+      for (const c of ['brisk', 'run', 'run-b', 'shield-run', 'shield-walk']) {
         const d = Math.abs(((at(c) - w + 1.5) % 1) - 0.5);
         expect(d, c).toBeLessThan(0.2);
       }
