@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { KeptTextureLoader } from './keptTexture';
 import { attribute, float, fract, length, mix, sin, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
 import { R, valueNoise } from './terrainMath';
 import { cubePos, spherifyInt } from '../sim/cube';
@@ -123,7 +124,7 @@ export class DesertLandmarksView {
     g.setAttribute('cosUp', new THREE.BufferAttribute(steep, 1));
     g.setAttribute('edge', new THREE.Float32BufferAttribute(edge, 1));
     g.computeBoundingSphere();
-    const map = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/dunesand.jpg`);
+    const map = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/dunesand.jpg`);
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 4;
@@ -140,7 +141,7 @@ export class DesertLandmarksView {
   }
 
   private salt(desert: DesertShapes, dirOf: (f: number, i: number, j: number) => THREE.Vector3, ground: (x: number, y: number, z: number) => number): void {
-    const map = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/salt.jpg`);
+    const map = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/salt.jpg`);
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 4;

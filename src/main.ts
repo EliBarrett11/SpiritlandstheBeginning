@@ -70,7 +70,6 @@ import { GraphicsMenu, graphicsNote } from './ui/graphicsMenu';
 import { NEAR_MAX } from './render/people';
 import { MAX_CLOSE, KIN_LOD_DIST } from './render/kin';
 import { MID_END } from './render/trees';
-import { Portrait } from './render/portrait';
 import { HerCam } from './render/herCam';
 import { DummyView } from './render/dummies';
 import { T_FALLEN, T_FULL } from './sim/wood';
@@ -1149,8 +1148,6 @@ async function boot(): Promise<void> {
   scene.add(spellView.bolts.group);
   budget.register('Spells', 0.6);
   budget.register('Spirit console', 0.15);
-  budget.register('Portrait', 0.3);
-  const portrait = new Portrait(renderer, kin, orders.hud.portrait);
   // Step 14b: the minimap (bottom left); click or drag on it to fly there at the same height.
   budget.register('Minimap', 0.5);
   const minimap = new Minimap((x, y, z) => heightField.groundDir(x, y, z), TRIBE_DYES, (d) => cam.rig.flyTo(new THREE.Vector3(...d), cam.rig.targetAltitude));
@@ -1201,7 +1198,6 @@ async function boot(): Promise<void> {
     }
     return pts;
   };
-  void portrait.warm().catch(() => {});
   function debugKeys(): boolean {
     return orders.debug;
   }
@@ -3307,8 +3303,6 @@ async function boot(): Promise<void> {
     if (shakeOff) cam.camera.position.add(shakeOff);
     post.render();
     if (shakeOff) cam.camera.position.sub(shakeOff);
-    // Step 9b: the selection panel's portrait (a few times a second, after the main view: the same poses).
-    budget.measure('Portrait', () => portrait.update(orders.firstId, orders.hud.portraitShown, dts));
     budget.measure('Her medallion', () => {
       const me = viewMode || unitView ? undefined : world.units.list.find((u) => u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE);
       herCam.update(me ? callers.poseOf(me.id) : null, dts);

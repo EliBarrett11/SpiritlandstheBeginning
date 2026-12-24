@@ -17,8 +17,8 @@ const TRIBE_CAP = 100;
  * Step 9a, the player's interface: a small top bar (wood, Kin, idle Kin) and, while Kin are selected, a bottom panel
  * (how many, what they are doing, and the order buttons). Quiet edges in dark carved wood and smoked hide, warm text.
  * The bottom-left corner stays free for the minimap. The DOM is only touched when a shown value changes.
- * Step 9b: Kin "23 / 28" (housing), the build bar (the Hut; later buildings greyed), a live portrait of the first
- * selected Kin with what they are doing, and a settings button.
+ * Step 9b: Kin "23 / 28" (housing), the build bar (the Hut; later buildings greyed), what the first selected
+ * Kin is doing, and a settings button.
  */
 export interface HudInfo {
   wood: number;
@@ -35,7 +35,7 @@ export interface HudInfo {
   /** Step 10b: the selection by kind (role 0 Kin .. 4 Shade), null when nothing is selected; how many Shades. */
   kinds: number[] | null;
   shades: number;
-  /** Step 9b: what the first selected Kin is doing (under the portrait). */
+  /** Step 9b: what the first selected Kin is doing. */
   doing: string;
   /** An order button waiting for a click on the ground or a tree (step 10b: or a dummy). */
   mode: 'move' | 'chop' | 'attack' | 'amove' | 'guard' | 'repair' | 'fire' | null;
@@ -152,9 +152,6 @@ export class Hud {
   private readonly oneEl: HTMLElement;
   private readonly head: HTMLElement;
   private readonly orderRow: HTMLElement;
-  private readonly portraitBox: HTMLElement;
-  /** Step 9b: the portrait's 2D canvas (the renderer draws the first selected Kin into it a few times a second). */
-  readonly portrait: HTMLCanvasElement;
   private readonly btn = new Map<string, HTMLButtonElement>();
   private readonly hutBtn: HTMLButtonElement;
   private readonly lodgeBtns: [number, HTMLButtonElement][] = [];
@@ -224,12 +221,6 @@ export class Hud {
     this.panel = document.createElement('div');
     this.panel.className = 'hud-panel hud-wood';
     this.panel.style.display = 'none';
-    this.portraitBox = document.createElement('div');
-    this.portraitBox.className = 'hud-portrait';
-    this.portrait = document.createElement('canvas');
-    this.portrait.width = 112;
-    this.portrait.height = 112;
-    this.portraitBox.append(this.portrait);
     const body = document.createElement('div');
     body.className = 'hud-body';
     this.head = document.createElement('div');
@@ -321,7 +312,7 @@ export class Hud {
     this.moreCards.className = 'hud-more';
     this.cardsEl.append(this.moreCards);
     body.append(this.head, this.kindsEl, this.oneEl, this.cardsEl);
-    this.panel.append(this.portraitBox, body);
+    this.panel.append(body);
     // Step 17c: the bottom console: a carved band with the minimap's socket (left), the selection (middle) and the
     // command grid (right: the orders of what is selected, and the build tiles).
     // Step 35 (Elliott): no bottom console at all: the minimap sits on the screen at the top right and the column
@@ -400,7 +391,7 @@ export class Hud {
     this.manaBox.dataset.tip = `Mana in reserve (up to 200). Income ${(incomeMilli / 1000).toFixed(1)} a second: ${parts.join(' + ')}. ${charging ? `Shared by ${charging} spell${charging > 1 ? 's' : ''} charging.` : 'Nothing charging: it goes to the reserve.'}`;
   }
 
-  /** Step 17c: the selection cards (only when more than one is selected; one shows the portrait alone). */
+  /** Step 17c: the selection cards (only when more than one is selected; one shows only what they are doing). */
   private cards(list: { id: number; role: number; hp: number }[]): void {
     const key = list.length > 1 ? list.map((c) => `${c.id}:${c.role}:${Math.round(c.hp * 20)}`).join(',') : '';
     if (key === this.lastCards) return;
@@ -473,11 +464,6 @@ export class Hud {
     for (const [k, p] of this.pages) p.style.display = k === this.tab ? '' : 'none';
   }
 
-  /** Step 9b: whether the portrait is on screen (the renderer skips it otherwise). */
-  get portraitShown(): boolean {
-    return this.panel.style.display !== 'none' && this.portraitBox.style.display !== 'none';
-  }
-
   update(i: HudInfo): void {
     const key = `${i.wood}|${i.kin}|${i.housing}|${i.cap ?? TRIBE_CAP}|${i.idle}|${i.mode}|${i.placing}|${i.placeType}|${i.war.join(',')}|${i.idleWar ?? 0}`;
     if (key !== this.last) {
@@ -516,7 +502,6 @@ export class Hud {
     this.orderRow.style.display = show ? '' : 'none';
     this.cmdSlot.style.display = show ? '' : 'none';
     if (!show) return;
-    this.portraitBox.style.display = s ? '' : 'none';
     this.head.style.display = s ? '' : 'none';
     this.oneEl.style.display = s ? '' : 'none';
     this.kindsEl.style.display = 'none';

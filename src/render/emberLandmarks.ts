@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { KeptTextureLoader } from './keptTexture';
 import { abs, attribute, float, floor, mix, mod, mx_noise_float, mx_worley_noise_float, normalize, positionGeometry, positionWorld, sin, smoothstep, texture, transformNormalToView, uv, varying, vec2, vec3 } from 'three/tsl';
 import { R, valueNoise } from './terrainMath';
 import { cubePos, spherifyInt } from '../sim/cube';
@@ -183,7 +184,7 @@ const smooth = (a: number, b: number, x: number): number => {
 };
 
 function load(name: string): THREE.Texture {
-  const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/${name}`);
+  const t = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/${name}`);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;

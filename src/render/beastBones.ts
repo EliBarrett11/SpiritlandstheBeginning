@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { KeptTextureLoader } from './keptTexture';
 import { abs, mix, normalize, normalWorldGeometry, positionWorld, pow, smoothstep, texture, vec3, dot } from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { R, valueNoise } from './terrainMath';
@@ -168,7 +169,7 @@ export class BeastBonesView {
 
 export function boneMaterial(): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.78, metalness: 0 });
-  const map = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/bone.jpg`);
+  const map = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/landmarks/bone.jpg`);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;

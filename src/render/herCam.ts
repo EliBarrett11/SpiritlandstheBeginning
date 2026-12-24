@@ -9,7 +9,7 @@ const PER_SECOND = 8;
 /**
  * Step 33: the Spirit console's medallion shows your Spiritcaller live: a second camera beside her, in profile, her
  * whole body and the land behind her, from the real scene. A few times a second it renders the scene to a small
- * target and reads it back into the medallion's 2D canvas (tone mapped there, like the selection portrait).
+ * target and reads it back into the medallion's 2D canvas (tone mapped there).
  * The sun's shadow maps are not redrawn for it (it reuses the main view's).
  */
 export class HerCam {

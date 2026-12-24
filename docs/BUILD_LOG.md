@@ -4,6 +4,39 @@ Newest entry at the top.
 
 ---
 
+## Step 106: updates download only what changed, smaller people pictures, no unit camera (2026-12-24)
+
+Step 3 of 4 of the start-up plan, and Elliott's request of 11:56 to remove the live camera of selected units.
+
+**Built.**
+- **Files stay on the player's computer** (`src/render/keep.ts`, the browser's Cache Storage), each under a hash of its content that the build works out (`virtual:file-marks`, `vite.config.ts`). A second visit downloads none of the match's big files, and an update downloads only the ones that changed. Before, every update to the site meant downloading everything again. Changed and removed files are deleted from the computer at the next visit. If the disk is full or the browser has no such storage, the game loads as before. A download is checked against its hash before it is kept.
+- **The people's pictures** are lossless WebP instead of PNG: 135.6 MB to 94.0 MB for all, about 23 MB less in a match. `npm run people` makes them and stops if a single pixel differs. On a local copy, run `npm run people` once after pulling.
+- **The live camera of the selected unit is gone** (`portrait.ts` and its extra copies of the people's draws and shaders). The Shaman's medallion (`herCam.ts`) stays.
+
+**Looked at, not done.** Rearranging the ground textures to pack better saves only about 5 %. The old figures (`kin.bin`, the `unit` textures, about 36 MB to download) are still drawn when more than 512 people are in range, so they stay.
+
+**Tests.** New `test/keep106.test.ts`. Full suite in three parts at once (without tick10a, tick10b and tick12a, which this cloud CPU always fails): 815 tests, 814 passed; the last (kinClips) ran past its 60 s limit on the busy machine and passes alone. After merging step 105 the tests of the touched parts were run again.
+
+**Downloads** (counted by a local server; real browser storage; Classic, Ultra, sizes unpacked)
+
+| Visit | Files | MB |
+|---|---|---|
+| First | 334 | 353 |
+| Second | 0 | 0 |
+| After an update that changed 2 files | 2 | 6 |
+
+All 207 pictures were also compared as the browser unpacks them for the graphics card: identical. Unpacking them took 3.1 s instead of 2.1 s in total on the cloud processor, one after another.
+
+**For Elliott.** The first visit after this update downloads everything one last time. The game then uses about 350 MB of disk, up to about 700 MB after playing every terrain.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Browser checks | Total |
+|---|---|---|---|---|
+| 5 | 8 | 12 | 8 | about 35 |
+
+---
+
 ## Step 104: downloads behind the title (2026-12-24)
 
 Step 2 of 4 of the start-up plan Elliott approved at 11:08.

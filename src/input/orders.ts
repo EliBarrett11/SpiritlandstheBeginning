@@ -103,8 +103,6 @@ export class OrderInput {
   private readonly selKinds = [0, 0, 0, 0, 0];
   private warNow = [0, 0, 0, 0, 0];
   private hoverSite = -1;
-  /** Step 9b: the first selected Kin of yours (the portrait shows it), -1 none. */
-  firstId = -1;
 
   constructor(
     private readonly world: World,
@@ -877,7 +875,6 @@ export class OrderInput {
         first = units.list.find((u) => u.id === id) ?? null;
         break;
       }
-    this.firstId = first ? first.id : -1;
     // Step 17c: the selection cards (in the order picked) and the idle warriors.
     const cards: { id: number; role: number; hp: number }[] = [];
     let idleWar = 0;
