@@ -12,7 +12,8 @@ import { R } from './terrainMath';
 import type { TerrainTextures } from './terrainTextures';
 import { volcanic } from './volcanic';
 import { inlandWater } from './lakeGround';
-import { rainAt, rainRings, uGreySky, wetTrail } from './weather';
+import { DUST, fallAt, grassWave, rainRings, roughSea, streams, trail, uGreySky, uMood } from './weather';
+import { shareNode } from './weatherKinds';
 import { fenMist, fenMistU, terrainKinds, washWet } from './terrainKinds';
 
 /** Step 12a: texture layers of the volcanic ground (after the boulder stone, layer 8). */
@@ -1005,16 +1006,32 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // level, and both dry behind the front. (Worked out, not looked up: this shader has no texture to spare.)
   let nWet: N = nGeom.add(pert);
   if (!lite) {
-    const land = kindAt ? clamp(float(1).sub(kindAt.desert.add(kindAt.jungle).add(kindAt.savanna).add(kindAt.tundra).add(kindAt.mire).add(kindAt.ash).add(kindAt.ember).add(kindAt.stone)), 0, 1) : float(1);
-    const wet = wetTrail(p).mul(land).mul(smoothstep(0.0, 0.3, h)).toVar('wet');
+    // Step 102: by the terrain: rain, settling snow or blowing sand.
+    const share = shareNode(kindAt, h);
+    const left = trail(p).toVar('weatherLeft'), falls = fallAt(p).toVar('weatherFalls');
+    const shore = smoothstep(0.0, 0.3, h);
+    const wet = left.x.mul(share.rain).mul(shore).toVar('wet');
     const level = smoothstep(0.985, 0.998, dot(nGeom, up));
     const pool = smoothstep(0.7, 0.76, noise3(p.mul(0.8)).mul(0.65).add(noise3(p.mul(2.3)).mul(0.35)).add(wet.mul(0.06))).mul(level).mul(smoothstep(0.45, 0.8, wet)).toVar('puddle');
-    mat.colorNode = col.mul(mix(float(1), float(0.6), wet)).mul(mix(float(1), float(0.62), pool));
-    rough = mix(mix(rough, float(0.42), wet.mul(0.8)), float(0.09), pool);
+    let seen: N = col.mul(mix(float(1), float(0.6), wet)).mul(mix(float(1), float(0.62), pool));
+    // Snow settles as a thin dusting, patchy and thinner on slopes: the ground still shows through (deep snow is whole).
+    const snowy = left.y.mul(share.snow).mul(smoothstep(0.02, 0.15, h));
+    const patch = noise3(p.mul(0.55)).mul(0.6).add(noise3(p.mul(2.1)).mul(0.4));
+    const dust = smoothstep(0.38, 0.74, snowy.mul(0.4).add(patch.mul(0.62)).sub(0.1)).mul(smoothstep(0, 0.25, snowy)).mul(smoothstep(0.6, 0.88, c)).mul(0.6).toVar('dusting');
+    seen = mix(seen, vec3(...DUST), dust);
+    // Goldgrass: slow waves of light through the grass.
+    if (savannaOn) seen = seen.mul(float(1).add(grassWave(p, seaTime).sub(uMood.mul(0.37)).mul(0.17).mul(savanna).mul(w[sBase]).mul(shore)));
+    // Sand streams over Sunscar under a front; a little snow drifts over Frostmoor's always, and more under one.
+    const near = smoothstep(190, 90, dist);
+    const running = (k: N, speed: number): N => Fn(() => { const v = float(0).toVar(); If(k.greaterThan(0.01), () => { v.assign(streams(p, seaTime, speed).mul(k)); }); return v; })();
+    if (desertOn) seen = mix(seen, seen.mul(0.5).add(vec3(0.34, 0.215, 0.115)), running(roughSea(p).mul(share.sand).mul(shore).mul(near), 8).mul(0.42));
+    if (tundraOn) seen = mix(seen, vec3(0.86, 0.88, 0.92), running(max(falls, uMood.mul(0.15)).mul(tundra).mul(shore).mul(near), 3.2).mul(0.6));
+    mat.colorNode = seen;
+    rough = mix(mix(mix(rough, float(0.42), wet.mul(0.8)), float(0.09), pool), float(0.7), dust);
     // (It mirrors the grey sky, most at a low angle.)
     const low = float(1).sub(clamp(dot(normalize(cameraPosition.sub(p)), up), 0, 1));
     mat.emissiveNode = uGreySky.mul(pool).mul(pow(low, float(3)).mul(0.5).add(0.04)).add(mat.emissiveNode ?? vec3(0));
-    nWet = mix(nWet, nGeom.add(rainRings(p, seaTime).mul(rainAt(p)).mul(smoothstep(45, 15, dist)).mul(0.25)), pool);
+    nWet = mix(nWet, nGeom.add(rainRings(p, seaTime).mul(falls).mul(smoothstep(45, 15, dist)).mul(0.25)), pool);
   } else mat.colorNode = col;
   mat.roughnessNode = rough.clamp(0.08, 1);
   const nFinal = normalize(nWet);

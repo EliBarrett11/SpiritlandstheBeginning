@@ -8,7 +8,7 @@ import type { SkyState } from '../render/weatherLook';
 const ICON: Record<DayPart, string> = { day: '☀', dusk: '◐', night: '☾', dawn: '◑' };
 const NAME: Record<DayPart, string> = { day: 'Day', dusk: 'Dusk', night: 'Night', dawn: 'Dawn' };
 /** Step 100: the weather there. */
-const SKY: Record<SkyState, string> = { clear: 'Clear', gathering: 'Clouding over', overcast: 'Overcast', clearing: 'Clearing' };
+const SKY: Record<SkyState, string> = { clear: 'Clear', gathering: 'Clouding over', overcast: 'Overcast', clearing: 'Clearing', rain: 'Rain', snow: 'Snow', sand: 'Blowing sand', wind: 'Strong wind' };
 
 export class DayNightBadge {
   readonly el: HTMLDivElement;

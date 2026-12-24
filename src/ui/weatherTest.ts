@@ -6,7 +6,7 @@
  * Interface only: it makes up the fronts that are drawn; the match's own weather is off here.
  */
 import { GRID_N, PLANET_RADIUS_M } from '../sim/planetConstants';
-import { TERRAINS } from '../sim/planetSettings';
+import { FROSTMOOR, GREENWILD, GREENWOOD, TERRAINS } from '../sim/planetSettings';
 import type { Terrain } from '../sim/terrain';
 import { dirToFace, type FaceST } from '../render/terrainMath';
 import { tangent, type FrontNow } from '../render/weatherLook';
@@ -120,7 +120,7 @@ export class WeatherTest {
     const at = this.spots[this.spot].dir;
     const m = this.where === PLACES_M.length ? this.past + ahead * SPEEDS[this.speed][1] : PLACES_M[this.where][1];
     const dir = along(at, this.windAt(at), m);
-    return [{ dir, radiusM: RADIUS_M, strength, way: tangent(this.h.wind, dir), wet: 1, rain: 1, gaps: 0 }];
+    return [{ dir, radiusM: RADIUS_M, strength, way: tangent(this.h.wind, dir), wet: 1, rain: 1, gaps: 0, cloud: 1, snow: 0 }];
   }
 
   private draw(): void {
@@ -174,11 +174,17 @@ function findSpots(T: Terrain): { name: string; dir: V3 }[] {
     return cm < -300 ? SEA : cm < 60 ? -2 : T.terrainAt(c.face, j * (GRID_N + 1) + i);
   };
   const best = new Map<number, { score: number; dir: V3 }>();
+  // Step 102: the highest land that gets snow for rain.
+  let peak: V3 | null = null, top = 4400;
   for (let k = 0; k < N; k++) {
     const y = 1 - (2 * (k + 0.5)) / N, r = Math.sqrt(1 - y * y), a = golden * k;
     const d: V3 = [Math.cos(a) * r, y, Math.sin(a) * r];
     const kind = kindAt(d);
     if (kind < SEA) continue;
+    if (kind === GREENWOOD || kind === GREENWILD || kind === FROSTMOOR) {
+      const c = dirToFace(d[0], d[1], d[2], at), cm = T.heightAt(c.face, Math.round(c.s), Math.round(c.t));
+      if (cm > top) [top, peak] = [cm, d];
+    }
     const t1 = unit(cross(Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], d)), t2 = cross(d, t1);
     let score = 0;
     for (const m of [12, 25, 40]) for (let q = 0; q < 8; q++) {
@@ -188,5 +194,6 @@ function findSpots(T: Terrain): { name: string; dir: V3 }[] {
     const b = best.get(kind);
     if (!b || score > b.score) best.set(kind, { score, dir: d });
   }
-  return [...best].sort((a, b) => (a[0] === SEA ? 99 : a[0]) - (b[0] === SEA ? 99 : b[0])).map(([kind, b]) => ({ name: kind === SEA ? 'Open sea' : TERRAINS[kind].name, dir: b.dir }));
+  const list = [...best].sort((a, b) => (a[0] === SEA ? 99 : a[0]) - (b[0] === SEA ? 99 : b[0])).map(([kind, b]) => ({ name: kind === SEA ? 'Open sea' : TERRAINS[kind].name, dir: b.dir }));
+  return peak ? [...list, { name: 'High peak', dir: peak }] : list;
 }

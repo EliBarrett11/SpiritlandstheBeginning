@@ -18,10 +18,12 @@ import { SpellTestRange } from './ui/spellTest';
 import { SpellShop } from './ui/spellShop';
 import { Arena } from './ui/arena';
 import { WeatherTest } from './ui/weatherTest';
-import { setFronts, uGreySky, uOvercast } from './render/weather';
-import { coverAt, frontAt, rainAt, skyState, type FrontNow } from './render/weatherLook';
+import { setFronts, uGreySky, uHere, uMood, uOvercast } from './render/weather';
+import { coverAt, fallAt, frontAt, skyState, wetAt, type FrontNow, type SkyState } from './render/weatherLook';
 import { cloudFade, cloudU } from './render/clouds';
 import { RainView } from './render/rainFx';
+import { PuffView, SandView, SnowView } from './render/airFx';
+import { shareOf, weightsAt, type Share } from './render/weatherKinds';
 import { WEATHER_CALM, WEATHER_OFF } from './sim/weather';
 import { TideWater } from './render/tideWater';
 import { BlessView } from './render/blessView';
@@ -1035,29 +1037,42 @@ async function boot(): Promise<void> {
   let windSet = false;
   // Step 101: clouds and rain. (With the weather Off none of it is made or drawn; Lowest has no clouds.)
   if (weatherTest && !gfx.simple) post.addClouds(atmosphere);
-  const rainView = new RainView((x, y, z) => heightField.groundDir(x, y, z));
-  scene.add(rainView.group);
+  const heightAt = (x: number, y: number, z: number): number => heightField.groundDir(x, y, z);
+  const rainView = new RainView(heightAt, groundCube), snowView = new SnowView(heightAt, groundCube), sandView = new SandView(heightAt, groundCube);
   const kindAtDir = { face: 0, s: 0, t: 0 }, spotDir = [0, 0, 0];
-  /** Where rain falls (0..1): the sea and Greenwood; the other terrains get weather of their own later. */
-  const rainyAt = (d: readonly number[]): { rain: number; land: number } => {
-    const land = Math.min(1, Math.max(0, (heightField.groundDir(d[0], d[1], d[2]) + 1) / 2));
-    if (!kindMap) return { rain: 1, land };
-    const q = dirToFace(d[0], d[1], d[2], kindAtDir);
-    return { rain: 1 - land * (1 - kindMap.plainAt(q.face, q.s, q.t)), land };
+  const awayFromHomes = (d: THREE.Vector3): boolean => siteDirs.every((v) => (d.x * v[0] + d.y * v[1] + d.z * v[2]) / Math.hypot(v[0], v[1], v[2]) < Math.cos(48 / R));
+  const puffView = new PuffView({
+    ground: heightAt,
+    jungle: (d) => { const q = dirToFace(d.x, d.y, d.z, kindAtDir); return kindMap ? kindMap.jungleAt(q.face, q.s, q.t) : 0; },
+    desert: (d) => { const q = dirToFace(d.x, d.y, d.z, kindAtDir); return kindMap && awayFromHomes(d) ? kindMap.desertAt(q.face, q.s, q.t) : 0; },
+  });
+  scene.add(rainView.group, snowView.mesh, sandView.mesh, puffView.group);
+  /** What weather a place gets (weatherKinds.ts): rain, snow or sand by its terrain and height. */
+  const weatherShare = (d: readonly number[]): Share => {
+    const q = dirToFace(d[0], d[1], d[2], kindAtDir), l = Math.hypot(d[0], d[1], d[2]);
+    return shareOf(weightsAt(kindMap, q.face, q.s, q.t), heightField.groundDir(d[0] / l, d[1] / l, d[2] / l));
   };
-  /** What a front does to the land it is over now: how much of it gets rain, and how much is woods (broken cloud). */
-  const overLand = (f: FrontNow): void => {
+  /** What the land a front is over now does to its cloud: broken over woods and savanna, thin over desert. */
+  const overLand = (f: FrontNow, here: Share): void => {
     const side = [f.way[1] * f.dir[2] - f.way[2] * f.dir[1], f.way[2] * f.dir[0] - f.way[0] * f.dir[2], f.way[0] * f.dir[1] - f.way[1] * f.dir[0]];
-    let rain = 0, woods = 0, n = 0;
+    let gaps = 0, sand = 0, n = 0;
     for (const [r, m] of [[0, 1], [0.35, 6], [0.65, 8]]) for (let k = 0; k < m; k++, n++) {
       const a = (k / m) * Math.PI * 2, x = (Math.cos(a) * r * f.radiusM) / R, y = (Math.sin(a) * r * f.radiusM) / R;
       for (let c = 0; c < 3; c++) spotDir[c] = f.dir[c] + f.way[c] * x + side[c] * y;
-      const w = rainyAt(spotDir);
-      rain += w.rain;
-      woods += w.rain * w.land;
+      const w = weatherShare(spotDir);
+      gaps += Math.max(0, w.rain * w.land - w.jungle) + w.savanna;
+      sand += w.sand;
     }
-    f.rain = rain / n;
-    f.gaps = Math.min(1, (woods / n) * 1.2) * 0.8;
+    f.gaps = Math.min(1, (gaps / n) * 1.2) * 0.8;
+    f.cloud = 1 - (0.6 * sand) / n;
+    f.rain = here.rain;
+    f.snow = here.snow;
+  };
+  /** The weather at a place for its animals (0..1). */
+  const stormAt = (d: readonly number[]): number => {
+    if (!frontsNow.length) return 0;
+    const w = weatherShare(d);
+    return fallAt(frontsNow, d) * Math.max(w.rain, w.snow, w.sand);
   };
   const updateWeather = (dt: number, alpha: number): void => {
     const W = world.weather;
@@ -1075,8 +1090,14 @@ async function boot(): Promise<void> {
         frontsSoon.push(frontAt(f, world.tick + alpha + 150));
       }
     }
-    for (const f of frontsNow) overLand(f);
-    setFronts(frontsNow, uWind.value, (world.tick + alpha) / 10);
+    const focus = cam.rig.focus.toArray(focusAt), on = !!weatherTest || W.level !== WEATHER_OFF;
+    const here = weatherShare(focus);
+    for (const f of frontsNow) overLand(f, here);
+    uMood.value = on ? 1 : 0;
+    // Goldgrass gets the strongest gusts, Sunscar a hot wind; over the savanna the cloud's gaps race by.
+    uHere.value.set(here.rain, here.snow, 1 + 0.9 * here.savanna + 0.5 * here.sand);
+    setFronts(frontsNow, uWind.value, Math.min(dt, 0.1) * (1.6 + 6.5 * here.savanna * Math.min(1, Math.max(0, (260 - cam.rig.altitude) / 80))));
+    wildView.brain.storm = on ? stormAt : null;
     minimap.fronts = frontsNow;
     // The sky turns grey only for a camera down below the cloud.
     const c = cam.camera.position, below = Math.min(1, Math.max(0, (110 - cam.rig.altitude) / 60));
@@ -1087,17 +1108,38 @@ async function boot(): Promise<void> {
     cloudU.far.value = cloudFade(alt);
     cloudU.steps.value = quality === 'low' ? 8 : quality === 'medium' ? 16 : 24;
     cloudU.drift.value.copy(uWind.value).multiplyScalar(((world.tick + alpha) / 10) * 1.3);
-    // Rain where the camera looks.
-    const focus = cam.rig.focus.toArray(weatherAt);
-    const rain = frontsNow.length ? rainAt(frontsNow, focus) * rainyAt(focus).rain : 0;
+    // What falls where the camera looks, and (so that nothing pops at a border) a little way round it.
+    const falls = frontsNow.length ? fallAt(frontsNow, focus) : 0;
+    const rain = falls * here.rain, snow = falls * here.snow, sand = falls * here.sand;
+    const about = { rain, snow, sand, calm: here.snow };
+    if (kindMap) for (let k = 0; k < 4; k++) {
+      for (let c = 0; c < 3; c++) spotDir[c] = focus[c] + ((k % 2 ? 1 : -1) * (k < 2 ? uWind.value.getComponent(c) : uWind.value.getComponent((c + 1) % 3)) * 35) / R;
+      const w = weatherShare(spotDir), f = frontsNow.length ? fallAt(frontsNow, spotDir) : 0;
+      about.rain = Math.max(about.rain, f * w.rain);
+      about.snow = Math.max(about.snow, f * w.snow);
+      about.sand = Math.max(about.sand, f * w.sand);
+      about.calm = Math.max(about.calm, w.snow);
+    }
     const sunUp = Math.min(1, Math.max(0, (sunV.dot(upV.copy(cam.rig.focus).normalize()) + 0.06) / 0.4));
-    rainView.amount = gfx.simple ? 0.2 : quality === 'low' ? 0.35 : quality === 'medium' ? 0.5 : 1;
-    rainView.update(upV, alt, rain, uWind.value, 1 + 1.4 * rain, sunUp);
+    const amount = gfx.simple ? 0.2 : quality === 'low' ? 0.35 : quality === 'medium' ? 0.5 : 1;
+    rainView.amount = snowView.amount = sandView.amount = puffView.amount = amount;
+    rainView.update(upV, alt, about.rain, uWind.value, 1 + 1.4 * rain, sunUp, 1 + 0.7 * here.jungle);
+    snowView.update(upV, alt, about.snow, on && !gfx.simple ? about.calm : 0, uWind.value, sunUp, dt);
+    sandView.update(upV, alt, about.sand, uWind.value, sunUp, dt);
+    // Steam rises off the jungle once its rain has passed; dust devils spin over clear, warm desert.
+    const steam = here.jungle * Math.max(0, (frontsNow.length ? wetAt(frontsNow, focus) : 0) - rain);
+    puffView.update(upV, alt, steam, on && here.sand > 0.5 && sunUp > 0.5 && coverAt(frontsNow, focus) < 0.1, uWind.value, sunUp, dt);
     uGreySky.value.setRGB(0.02 + 0.42 * sunUp, 0.027 + 0.46 * sunUp, 0.045 + 0.52 * sunUp);
     rainMistU.from.value = 25 + alt * 1.5;
-    rainMistU.strength.value = 0.6 * rain * Math.min(1, Math.max(0, (150 - alt) / 80));
-    rainMistU.colour.value.setRGB(0.02 + 0.25 * sunUp, 0.027 + 0.28 * sunUp, 0.04 + 0.31 * sunUp);
+    const haze = rain * (0.6 + 0.15 * here.jungle) + snow * 0.6 + sand * 0.6 + steam * 0.3, day = sunUp, sum = rain + snow + sand + steam || 1;
+    rainMistU.strength.value = haze * Math.min(1, Math.max(0, (150 - alt) / 80));
+    const tone = (g: number, w: number, d: number, m: number): number => ((rain * g + snow * w + sand * d + steam * m) / sum) * day;
+    rainMistU.colour.value.setRGB(0.02 + tone(0.25, 0.5, 0.52, 0.42), 0.027 + tone(0.28, 0.53, 0.34, 0.47), 0.04 + tone(0.31, 0.58, 0.19, 0.46));
+    skyHere = falls > 0.4 ? (here.sand > 0.5 ? 'sand' : here.savanna > 0.5 ? 'wind' : snow > rain && snow > 0.2 ? 'snow' : rain > 0.2 ? 'rain' : null) : null;
   };
+  const focusAt = [0, 0, 0];
+  /** Step 102: what falls where the camera looks, in a word for the badge (null: nothing). */
+  let skyHere: SkyState | null = null;
   const weatherAt = [0, 0, 0];
   spellInput.vesselAt = (x, y) => vesselView.vesselAt(x, y, cam.camera);
   spellInput.towerAt = (x, y) => build.towerAt(x, y);
@@ -1677,7 +1719,9 @@ async function boot(): Promise<void> {
   w.__game = {
     /** Step 100, tools: the fronts now (as drawn), the wind, and the weather test page's choices. */
     weather: {
-      info: () => ({ level: world.weather.level, fronts: frontsNow.map((f) => ({ ...f, dir: [...f.dir] })), rain: rainMistU.strength.value, wind: uWind.value.toArray(), overcast: uOvercast.value }),
+      info: () => ({ level: world.weather.level, fronts: frontsNow.map((f) => ({ ...f, dir: [...f.dir] })), haze: rainMistU.strength.value, sky: skyHere, devils: puffView.devils.map((d) => d.at.toArray()), wind: uWind.value.toArray(), overcast: uOvercast.value }),
+      /** Tools: a dust devil at a direction, for a close look. */
+      devil: (dir: readonly number[]) => { puffView.devils.push({ at: new THREE.Vector3(dir[0], dir[1], dir[2]).normalize(), age: 2, life: 600, size: 1 }); },
       test: weatherTest,
     },
     /** Step 78, tools: the wildlife near the camera (counts by species) and putting a group down at a direction. */
@@ -2811,6 +2855,13 @@ async function boot(): Promise<void> {
   const matchRate = (): number => (!screens ? 1 : loading.shown || screens.paused ? 0 : screens.speedX);
   let endShown = false;
 
+  // Step 102: see-through particles (rain, snow, sand, steam, spray) stay out of the depth picture: the haze, the clouds
+  // and the soft shading read it, and showed each one's square card.
+  scene.traverse((o) => {
+    const m = o as THREE.Mesh, mat = m.material as THREE.Material | undefined;
+    if (!m.isMesh || Array.isArray(mat) || !mat?.transparent || mat.depthWrite || m.layers.mask !== 1) return;
+    if ((m.geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry || (m as THREE.InstancedMesh).isInstancedMesh) m.layers.set(CUTOUT_LAYER);
+  });
   renderer.setAnimationLoop((time: number) => {
     framesDrawn++;
     // Step 103: the first frames build what the warm-up left; then the loading screen goes.
@@ -3134,7 +3185,7 @@ async function boot(): Promise<void> {
         sunV.toArray(sunArr);
         cam.rig.focus.toArray(focusArr);
         const h = localHour(skyRun.frame, sunArr, focusArr);
-        dayBadge.update(dayPart(sunArr, focusArr, h), h, weatherTest || world.weather.level !== WEATHER_OFF ? skyState(coverAt(frontsNow, focusArr), coverAt(frontsSoon, focusArr)) : null);
+        dayBadge.update(dayPart(sunArr, focusArr, h), h, weatherTest || world.weather.level !== WEATHER_OFF ? skyHere ?? skyState(coverAt(frontsNow, focusArr), coverAt(frontsSoon, focusArr)) : null);
       }
       // Exposure for the time of day where the camera looks: bright day, a lift at dusk, dark but readable night.
       // Step 8: the grade table by the sun's height (golden hour, sunset, blue hour, night); the eye adapts slowly.

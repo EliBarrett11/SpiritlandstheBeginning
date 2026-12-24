@@ -17,11 +17,16 @@ export interface FrontNow {
   /** How much of the land under it gets rain (0..1), and how broken its cloud is (sun through the gaps, 0..1). */
   rain: number;
   gaps: number;
+  /** Step 102: how thick its cloud is (0..1; thin over desert), and how much of what falls where the camera looks is snow (0..1). */
+  cloud: number;
+  snow: number;
 }
 
 /** The part of a front's radius that rains, and how far behind it the land has dried (m: about 2 minutes at 1 m/s). */
 export const RAIN_CORE = 0.8;
 export const DRY_M = 110;
+/** Step 102: snow lies longer (about 3 minutes), and takes this long to settle as the front comes over (m). */
+export const MELT_M = 170, SNOW_LEAD_M = 50;
 
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -39,7 +44,7 @@ export function frontAt(f: Front, tick: number): FrontNow {
   const strength = (f.strength / 100) * smooth(0, WEATHER.buildTicks, age) * smooth(WEATHER.lifeTicks, WEATHER.lifeTicks - WEATHER.buildTicks, age);
   const dir: [number, number, number] = [p[0] / l, p[1] / l, p[2] / l];
   const wet = smooth(0, WEATHER.buildTicks, age) * smooth(WEATHER.lifeTicks, WEATHER.lifeTicks - 900, age);
-  return { dir, radiusM: f.radiusM, strength, way: tangent([b[0] - a[0], b[1] - a[1], b[2] - a[2]], dir), wet, rain: 1, gaps: 0 };
+  return { dir, radiusM: f.radiusM, strength, way: tangent([b[0] - a[0], b[1] - a[1], b[2] - a[2]], dir), wet, rain: 1, gaps: 0, cloud: 1, snow: 0 };
 }
 
 /** v as a unit direction along the ground at `up`. */
@@ -56,25 +61,42 @@ export function tangent(v: readonly number[], up: readonly number[]): [number, n
  * remembered. The shader's version is weather.ts wetTrail.
  */
 export function wetAt(fronts: readonly FrontNow[], dir: readonly number[]): number {
+  return left(fronts, dir, 12, DRY_M, (f) => f.rain);
+}
+
+/** Step 102: how much snow lies at a direction (0..1), the same way. */
+export function snowAt(fronts: readonly FrontNow[], dir: readonly number[]): number {
+  return left(fronts, dir, SNOW_LEAD_M, MELT_M, (f) => f.snow);
+}
+
+/** Metres through the planet (its flat distance) to metres over the ground, near enough up to a quarter of the way round. */
+const arc = (x: number): number => { const q = (x / PLANET_RADIUS_M) ** 2; return x * (1 + q * (1 / 6 + q * 0.075)); };
+
+function left(fronts: readonly FrontNow[], dir: readonly number[], lead: number, gone: number, share: (f: FrontNow) => number): number {
   let w = 0;
   const l = Math.hypot(dir[0], dir[1], dir[2]) || 1;
   for (const f of fronts) {
     const side = cross(f.way, f.dir);
     const along = (a: readonly number[]): number => ((dir[0] * a[0] + dir[1] * a[1] + dir[2] * a[2]) / l) * PLANET_RADIUS_M;
     if (along(f.dir) < 0) continue;
-    const r = f.radiusM * RAIN_CORE, x = along(f.way), y = along(side);
+    const r = f.radiusM * RAIN_CORE, x = arc(along(f.way)), y = along(side);
     const half = Math.sqrt(Math.max(0, r * r - y * y));
-    w = Math.max(w, smooth(half, half - 12, x) * Math.min(1, Math.max(0, (x + half + DRY_M) / DRY_M)) * smooth(r, r * 0.85, Math.abs(y)) * f.wet * f.rain);
+    w = Math.max(w, smooth(half, half - lead, x) * Math.min(1, Math.max(0, (x + half + gone) / gone)) * smooth(r, r * 0.85, Math.abs(y)) * f.wet * share(f));
   }
   return w;
 }
 
 const cross = (a: readonly number[], b: readonly number[]): number[] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-/** Rain falling at a direction, 0..1 (the shader's: weather.ts rainAt). */
+/** Rain falling at a direction, 0..1. */
 export function rainAt(fronts: readonly FrontNow[], dir: readonly number[]): number {
+  return fallAt(fronts, dir) * (fronts[0]?.rain ?? 0);
+}
+
+/** Step 102: how much falls there, whatever it is (the shader's: weather.ts fallAt). */
+export function fallAt(fronts: readonly FrontNow[], dir: readonly number[]): number {
   let r = 0;
-  for (const f of fronts) r = Math.max(r, smooth(RAIN_DEPTH[0], RAIN_DEPTH[1], depthIn(f, dir)) * smooth(0.3, 0.7, f.strength) * f.rain);
+  for (const f of fronts) r = Math.max(r, smooth(RAIN_DEPTH[0], RAIN_DEPTH[1], depthIn(f, dir)) * smooth(0.3, 0.7, f.strength));
   return r;
 }
 export const RAIN_DEPTH = [0.2, 0.55] as const;
@@ -92,11 +114,11 @@ export const CLOUD_RIM = [0, 0.5] as const;
 /** Cloud cover at a direction, 0..1 (the heaviest front there; without the ragged edge the shader draws). */
 export function coverAt(fronts: readonly FrontNow[], dir: readonly number[]): number {
   let c = 0;
-  for (const f of fronts) c = Math.max(c, smooth(CLOUD_RIM[0], CLOUD_RIM[1], depthIn(f, dir)) * f.strength);
+  for (const f of fronts) c = Math.max(c, smooth(CLOUD_RIM[0], CLOUD_RIM[1], depthIn(f, dir)) * f.strength * f.cloud);
   return c;
 }
 
-export type SkyState = 'clear' | 'gathering' | 'overcast' | 'clearing';
+export type SkyState = 'clear' | 'gathering' | 'overcast' | 'clearing' | 'rain' | 'snow' | 'sand' | 'wind';
 
 /** The sky in a word, from the cover now and a little later. */
 export function skyState(now: number, soon: number): SkyState {

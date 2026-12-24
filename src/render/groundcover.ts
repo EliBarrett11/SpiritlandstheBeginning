@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { getFile } from './getFile';
 import {
   abs, attribute, cos, cross, dot, float, Fn, fract, int, length, max, mix, normalize, positionGeometry, pow, select, sin,
-  smoothstep, texture, transformNormalToView, uniform, uniformArray, uv, varying, vec2, vec3, vec4,
+  smoothstep, step, texture, transformNormalToView, uniform, uniformArray, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { GRID_N } from '../sim/planetConstants';
 import { decodeBC3, decodeBC5 } from './bcDecode';
@@ -11,7 +11,7 @@ import { seaTime } from './sea';
 import { grassVariation } from './terrainLod';
 import { cubeToDir, dirToFace, R, valueNoise, type FaceST, type HeightField } from './terrainMath';
 import { gustAt, uWind } from './trees';
-import { sunShade } from './weather';
+import { grassWave, sunShade, uHere } from './weather';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -504,8 +504,10 @@ function instancePosition(end: number, windScale: number): { pos: N; up: N; dist
   const t = seaTime;
   const sway = gust.mul(0.75).add(sin(t.mul(1.9).add(phase.mul(6.283))).mul(0.35).mul(gust.add(0.25)));
   const flutter = sin(t.mul(7.3).add(phase.mul(40)).add(g.y.mul(3))).mul(0.06).mul(gust.add(0.2));
+  // Step 102: slow waves roll through Goldgrass's tall grass (its layers: 16 to 19), deeper in a front's gusts.
+  const wave = grassWave(ip, t).mul(step(15.5, ia.w)).mul(step(ia.w, float(19.5))).mul(uHere.z.mul(0.55));
   const bend = g.y.mul(g.y).mul(height).mul(ib.w).mul(windScale);
-  p = p.add(wdir.mul(bend.mul(sway))).add(side.mul(bend.mul(flutter))).sub(up.mul(bend.mul(bend).mul(0.25).mul(sway.mul(sway))));
+  p = p.add(wdir.mul(bend.mul(sway.add(wave)))).add(side.mul(bend.mul(flutter))).sub(up.mul(bend.mul(bend).mul(0.25).mul(sway.mul(sway))));
   const pos = select(keep, ip.add(p), vec3(0));
   return { pos, up, dist, az };
 }

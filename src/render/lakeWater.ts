@@ -4,7 +4,8 @@ import * as TSL from 'three/tsl';
 
 import type { Atmosphere } from './atmosphereGpu';
 import { ATMO } from './atmosphere';
-import { moonShade, rainAt, rainRings, skyShade, sunShade } from './weather';
+import { shareAt } from './weatherKinds';
+import { fallAt, moonShade, rainRings, skyShade, sunShade } from './weather';
 import { R } from './terrainMath';
 import { seaTime } from './sea';
 import { cubePos, pointIndex, spherifyInt } from '../sim/cube';
@@ -239,7 +240,7 @@ function lakeMaterial(atmo: Atmosphere): THREE.MeshPhysicalNodeMaterial {
   const iceW = smoothstep(0.3, 0.8, attribute('iceFrozen', 'float')).toVar('iceW');
   const notIce = float(1).sub(iceW);
   // Step 101: rings where rain falls.
-  const rings = rainRings(p, t).mul(rainAt(p)).mul(smoothstep(50, 18, dist)).mul(0.22).mul(notIce);
+  const rings = rainRings(p, t).mul(fallAt(p)).mul(shareAt(up, length(p).sub(R)).rain).mul(smoothstep(50, 18, dist)).mul(0.22).mul(notIce);
   const nrm = normalize(up.add(rings.sub(up.mul(dot(rings, up)))).sub(ripple.mul(notIce).sub(up.mul(dot(ripple.mul(notIce), up))))).toVar('lakeN');
   mat.normalNode = transformNormalToView(nrm);
   mat.roughnessNode = mix(float(0.06).add(smoothstep(30, 200, dist).mul(0.08)), float(0.32), iceW);

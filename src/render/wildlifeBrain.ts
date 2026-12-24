@@ -105,6 +105,9 @@ export const WILDLIFE_BY_TERRAIN: readonly (readonly Species[])[] = [['deer', 'r
 /** Saltshore's place in that list. */
 const SHORE_KIND = 9;
 
+/** Step 102: who hides from a front. (Frogs like rain, and snow hares and ptarmigan are used to snow.) */
+export const SHELTERS: ReadonlySet<Species> = new Set<Species>(['rabbit', 'hare', 'squirrel', 'marmot', 'lizard', 'blacklizard', 'butterfly', 'morpho', 'firefly', 'dragonfly', 'midge', 'ashmoth']);
+
 /** Step 98: a dolphin's leap: how long (s) and how high (m). */
 export const LEAP_S = 1.25, LEAP_M = 1.9;
 
@@ -232,6 +235,15 @@ export class WildlifeBrain {
     for (const a of this.animals) if (this.dist(a.p, at) < m) this.scare(a, at, run);
   }
 
+  /**
+   * Step 102: how bad the weather is at a place (0..1; null: no weather). Birds land, soaring birds climb away, and
+   * small animals and insects hide and stay hidden until it has passed.
+   */
+  storm: ((p: readonly number[]) => number) | null = null;
+  private hiding(sp: Species, p: readonly number[]): boolean {
+    return !!this.storm && (SHELTERS.has(sp) || isSoarer(sp)) && this.storm(p) > 0.4;
+  }
+
   /** Lowest graphics: fewer deer and antelope (each is a full skinned body). */
   lite = false;
   /** Tools: hold every animal still (for close-up shots). */
@@ -255,7 +267,7 @@ export class WildlifeBrain {
       const a = this.animals[i];
       const r = WILDLIFE_RULES[a.sp];
       const limit = Math.min(fr.radiusM, r.nearM ?? Infinity) * 1.6 + (a.state === PASS ? 40 : 0);
-      if (fr.radiusM <= 0 || fr.altitude > r.maxAltitude * 1.15 || (r.dayOnly && fr.night) || (r.nightOnly && !fr.night) || this.dist(a.p, f) > limit) this.animals.splice(i, 1);
+      if (fr.radiusM <= 0 || fr.altitude > r.maxAltitude * 1.15 || (r.dayOnly && fr.night) || (r.nightOnly && !fr.night) || this.dist(a.p, f) > limit || a.grow < 0) this.animals.splice(i, 1);
     }
     if (fr.radiusM > 0) {
       const here = this.env.kind(f[0], f[1], f[2]);
@@ -278,7 +290,7 @@ export class WildlifeBrain {
       const passer = list.includes('crow') ? 'crow' : list.includes('parrot') ? 'parrot' : list.includes('raven') ? 'raven' : list.includes('goose') ? 'goose' : null;
       if (passer && fr.altitude <= WILDLIFE_RULES[passer].maxAltitude && (this.passWait -= dt) <= 0) {
         this.passWait = 14 + this.rand() * 20;
-        if (!fr.night || passer !== 'parrot') this.spawnPass(fr, passer);
+        if ((!fr.night || passer !== 'parrot') && !(this.storm && this.storm(f) > 0.4)) this.spawnPass(fr, passer);
       }
     }
 
@@ -331,6 +343,7 @@ export class WildlifeBrain {
       // (Crabs and turtles keep to the open beach, below the dunes.)
       if ((sp === 'crab' || sp === 'turtle') && this.env.ground(p[0], p[1], p[2]) > 1.5) continue;
       if (sp !== 'dolphin' && !isSoarer(sp) && !this.env.open(p[0], p[1], p[2])) continue;
+      if (this.hiding(sp, p)) continue;
       if (this.nearestPerson(p, fr) < r.alertM * 1.3) continue;
       if (!jump && !r.nearM && this.env.seen?.(p[0], p[1], p[2])) continue;
       const n = r.size[0] + Math.floor(this.rand() * (r.size[1] - r.size[0] + 1));
@@ -455,7 +468,12 @@ export class WildlifeBrain {
 
   private think(a: Animal, dt: number, fr: WildFrame): void {
     const r = WILDLIFE_RULES[a.sp];
-    a.grow = Math.min(1, a.grow + dt * 2);
+    // (Step 102: hiding from the weather: it slips away; a soaring bird more slowly, climbing.)
+    if (this.hiding(a.sp, a.p)) {
+      a.grow -= dt * (isSoarer(a.sp) ? 0.15 : 1.2);
+      if (isSoarer(a.sp)) a.altGoal = 70;
+    } else a.grow = Math.min(1, a.grow + dt * 2);
+    if (this.storm && a.state === FLY && isBird(a.sp) && a.t > 1.5 && this.storm(a.p) > 0.4) a.t = 1.5;
     a.t -= dt;
     // Looking round for people (staggered: about five times a second).
     if ((a.scan -= dt) <= 0 && a.state !== PASS && !isSoarer(a.sp)) {

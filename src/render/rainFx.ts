@@ -2,11 +2,13 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import { seaTime } from './sea';
-import { rainAt } from './weather';
+import { AirBox, airMaterial as material, cards } from './airFx';
+import { fallAt } from './weather';
+import { shareAt } from './weatherKinds';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
 type N = any;
-const { abs, attribute, cameraPosition, cross, float, fract, length, max, mix, normalize, positionGeometry, smoothstep, uniform, varying, vec4 } = TSL as any;
+const { abs, attribute, cameraPosition, cross, cubeTexture, float, fract, length, max, mix, normalize, positionGeometry, smoothstep, uniform, varying, vec4 } = TSL as any;
 
 const DROPS = 9000, SPLASHES = 500;
 /** Splash places looked for each frame (a height lookup each). */
@@ -25,54 +27,28 @@ export class RainView {
   private readonly drops: THREE.Mesh;
   private readonly splashes: THREE.Mesh;
   private readonly spots: THREE.InstancedBufferAttribute;
-  private readonly uAt = uniform(new THREE.Vector3());
-  private readonly uE1 = uniform(new THREE.Vector3(1, 0, 0));
-  private readonly uE2 = uniform(new THREE.Vector3(0, 1, 0));
-  private readonly uUp = uniform(new THREE.Vector3(0, 0, 1));
-  /** How far the box has moved over the ground, in box widths (the drops stay where they are). */
-  private readonly uSlide = uniform(new THREE.Vector2());
-  private readonly uSize = uniform(60);
-  private readonly uTall = uniform(40);
+  private readonly box = new AirBox();
   private readonly uWay = uniform(new THREE.Vector3(0, 0, -1));
   private readonly uLight = uniform(new THREE.Color(0.5, 0.5, 0.5));
   private readonly uAlpha = uniform(0);
-  private readonly last = new THREE.Vector3();
   private readonly tmp = new THREE.Vector3();
   private next = 0;
   private started = false;
 
-  constructor(private readonly ground: (x: number, y: number, z: number) => number) {
+  constructor(private readonly ground: (x: number, y: number, z: number) => number, heights: THREE.CubeTexture) {
     this.group.name = 'rain';
-    const card = (): THREE.InstancedBufferGeometry => {
-      const g = new THREE.InstancedBufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, -0.5, 1, 0, 0.5, 1, 0], 3));
-      g.setIndex([0, 1, 2, 2, 1, 3]);
-      return g;
-    };
-    const material = (name: string): THREE.MeshBasicNodeMaterial => {
-      const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false });
-      m.fog = false;
-      m.name = name;
-      return m;
-    };
-    const seeds = (n: number): THREE.InstancedBufferAttribute => {
-      const a = new Float32Array(n * 4);
-      for (let k = 0; k < a.length; k++) { const s = Math.sin(k * 78.233 + 3.1) * 43758.5453; a[k] = s - Math.floor(s); }
-      return new THREE.InstancedBufferAttribute(a, 4);
-    };
-
-    const g = card();
-    g.setAttribute('seed', seeds(DROPS));
+    const g = cards(DROPS);
+    /** What falls there as rain. */
+    const rainAt = (p: N): N => { const up = normalize(p); return fallAt(p).mul(shareAt(up, cubeTexture(heights, up).level(0).r).rain); };
     const m = material('rain');
     const s: N = attribute('seed', 'vec4');
     {
       const speed = s.w.mul(0.3).add(0.85);
-      const e = fract(s.xy.sub(this.uSlide)).sub(0.5);
-      const h = fract(s.z.sub(seaTime.mul(speed).mul(FALL).div(this.uTall)));
-      const foot = this.uAt.add(this.uE1.mul(e.x.mul(this.uSize))).add(this.uE2.mul(e.y.mul(this.uSize)));
+      const { e, foot } = this.box.spot(s.xy);
+      const h = fract(s.z.sub(seaTime.mul(speed).mul(FALL).div(this.box.tall)));
       // (uWay: metres moved per metre fallen, the wind's push.)
-      const p0 = foot.add(this.uUp.mul(h.mul(this.uTall))).sub(this.uWay.mul(h.sub(0.5).mul(this.uTall)));
-      const dir = normalize(this.uWay.sub(this.uUp));
+      const p0 = foot.add(this.box.up.mul(h.mul(this.box.tall))).sub(this.uWay.mul(h.sub(0.5).mul(this.box.tall)));
+      const dir = normalize(this.uWay.sub(this.box.up));
       const dist = length(p0.sub(cameraPosition));
       // At least about a pixel wide, however far.
       const wide = max(float(0.009), dist.mul(0.0007));
@@ -86,7 +62,7 @@ export class RainView {
     }
     this.drops = new THREE.Mesh(g, m);
 
-    const g2 = card();
+    const g2 = cards(SPLASHES);
     this.spots = new THREE.InstancedBufferAttribute(new Float32Array(SPLASHES * 4), 4);
     this.spots.setUsage(THREE.DynamicDrawUsage);
     g2.setAttribute('spot', this.spots);
@@ -114,39 +90,23 @@ export class RainView {
 
   /**
    * Per frame: the point looked at (unit), the camera's height over it (m), the rain there (0..1), the wind (unit) and
-   * its strength (1 calm), and the light (0 darkest night .. 1 full day).
+   * its strength (1 calm), the light (0 darkest night .. 1 full day), and how heavy the rain is (1 Greenwood's).
    */
-  update(focus: THREE.Vector3, altitude: number, rain: number, wind: THREE.Vector3, windK: number, light: number): void {
+  update(focus: THREE.Vector3, altitude: number, rain: number, wind: THREE.Vector3, windK: number, light: number, heavy = 1): void {
     // Rain is something you see from low down: from high up the cloud shows instead.
     const near = 1 - Math.min(1, Math.max(0, (altitude - 90) / 60));
     const on = rain > 0.01 && near > 0 && this.amount > 0;
     this.drops.visible = on;
     this.splashes.visible = on && altitude < 45 && this.amount >= 0.5;
-    if (!on) { this.started = false; return; }
-    const up = this.uUp.value, e1 = this.uE1.value, e2 = this.uE2.value;
-    const size = Math.min(150, Math.max(34, altitude * 1.7));
-    const g = this.ground(focus.x, focus.y, focus.z);
-    if (!this.started) {
-      e1.set(0, 1, 0);
-      if (Math.abs(focus.y) > 0.9) e1.set(1, 0, 0);
-      this.last.copy(focus);
-    }
-    // Carry the frame along the ground, and count how far the box slid over it.
-    this.tmp.copy(focus).sub(this.last).multiplyScalar(PLANET_RADIUS_M / size);
-    this.uSlide.value.x = (this.uSlide.value.x + this.tmp.dot(e1)) % 1;
-    this.uSlide.value.y = (this.uSlide.value.y + this.tmp.dot(e2)) % 1;
-    this.last.copy(focus);
-    up.copy(focus);
-    e1.addScaledVector(up, -e1.dot(up)).normalize();
-    e2.crossVectors(up, e1);
-    this.uSize.value = size;
-    this.uTall.value = Math.min(110, altitude * 1.05 + 12);
-    this.uAt.value.copy(focus).multiplyScalar(PLANET_RADIUS_M + Math.max(0, g) - 3);
+    if (!on) { this.started = false; this.box.stop(); return; }
+    this.box.move(focus, this.ground(focus.x, focus.y, focus.z), Math.min(150, Math.max(34, altitude * 1.7)), Math.min(110, altitude * 1.05 + 12));
+    const up = this.box.up.value;
     this.uWay.value.copy(wind).addScaledVector(up, -wind.dot(up)).multiplyScalar(0.16 * windK);
     this.uLight.value.setRGB(0.05 + 0.62 * light, 0.065 + 0.66 * light, 0.09 + 0.7 * light);
-    this.uAlpha.value = 0.3 * near;
+    // (Step 102: Greenwild's downpour is heavier.)
+    this.uAlpha.value = 0.3 * near * heavy;
     (this.drops.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(DROPS * this.amount);
-    if (this.splashes.visible) this.place(focus, altitude, e1, e2);
+    if (this.splashes.visible) this.place(focus, altitude, this.box.e1.value, this.box.e2.value);
     this.started = true;
   }
 

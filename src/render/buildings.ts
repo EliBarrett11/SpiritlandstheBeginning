@@ -4,7 +4,7 @@ import { FAR_FX } from './farFx';
 import type { TerrainTextures } from './terrainTextures';
 import { buildHutModels, FINISHED_P, hutDraws, KIND, KL, LODS, MODEL, type HutModel, type KitGeometry } from './hutKit';
 import { CUTOUT_LAYER, gustAt, uWind } from './trees';
-import { wetColour, wetRough } from './weather';
+import { dusted, wetColour, wetRough } from './weather';
 import { FIRE_SHADOW_LAYER, type FireSource } from './fireLight';
 import type { CampfireSpot } from './campfireFx';
 import { seaTime } from './sea';
@@ -345,7 +345,7 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const strength = mix(mix(float(1), float(0.5), max(cloth, isKind(fragKind, KIND.dark))), float(0), artK);
   const nW: N = normalize(Tn.mul(nt.x.mul(strength)).add(Bn.mul(nt.y.mul(strength))).add(Nn));
   // Step 101: roofs and walls darken and shine in the rain.
-  mat.colorNode = Fn(() => wetColour(col))();
+  mat.colorNode = Fn(() => dusted(wetColour(col), dot(nW, normalize(tsl.positionWorld))))();
   mat.emissiveNode = emissive;
   mat.roughnessNode = wetRough(mix(mix(surf.x, float(0.95), max(isKind(fragKind, KIND.dark), burnt)), float(0.8), artK), 0.45);
   mat.normalNode = transformNormalToView(nW);
