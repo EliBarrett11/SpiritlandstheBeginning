@@ -17,7 +17,7 @@ export interface FrontNow {
   /** How much of the land under it gets rain (0..1), and how broken its cloud is (sun through the gaps, 0..1). */
   rain: number;
   gaps: number;
-  /** Step 108: how thick its cloud is (0..1; thin over desert), and how much of what falls where the camera looks is snow (0..1). */
+  /** Step 109: how thick its cloud is (0..1; thin over desert), and how much of what falls where the camera looks is snow (0..1). */
   cloud: number;
   snow: number;
 }
@@ -25,7 +25,7 @@ export interface FrontNow {
 /** The part of a front's radius that rains, and how far behind it the land has dried (m: about 2 minutes at 1 m/s). */
 export const RAIN_CORE = 0.8;
 export const DRY_M = 110;
-/** Step 108: snow lies longer (about 3 minutes), and takes this long to settle as the front comes over (m). */
+/** Step 109: snow lies longer (about 3 minutes), and takes this long to settle as the front comes over (m). */
 export const MELT_M = 170, SNOW_LEAD_M = 50;
 
 const smooth = (a: number, b: number, x: number): number => {
@@ -64,7 +64,7 @@ export function wetAt(fronts: readonly FrontNow[], dir: readonly number[]): numb
   return left(fronts, dir, 12, DRY_M, (f) => f.rain);
 }
 
-/** Step 108: how much snow lies at a direction (0..1), the same way. */
+/** Step 109: how much snow lies at a direction (0..1), the same way. */
 export function snowAt(fronts: readonly FrontNow[], dir: readonly number[]): number {
   return left(fronts, dir, SNOW_LEAD_M, MELT_M, (f) => f.snow);
 }
@@ -93,7 +93,7 @@ export function rainAt(fronts: readonly FrontNow[], dir: readonly number[]): num
   return fallAt(fronts, dir) * (fronts[0]?.rain ?? 0);
 }
 
-/** Step 108: how much falls there, whatever it is (the shader's: weather.ts fallAt). */
+/** Step 109: how much falls there, whatever it is (the shader's: weather.ts fallAt). */
 export function fallAt(fronts: readonly FrontNow[], dir: readonly number[]): number {
   let r = 0;
   for (const f of fronts) r = Math.max(r, smooth(RAIN_DEPTH[0], RAIN_DEPTH[1], depthIn(f, dir)) * smooth(0.3, 0.7, f.strength));

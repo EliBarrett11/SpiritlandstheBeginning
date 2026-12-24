@@ -174,7 +174,7 @@ function findSpots(T: Terrain): { name: string; dir: V3 }[] {
     return cm < -300 ? SEA : cm < 60 ? -2 : T.terrainAt(c.face, j * (GRID_N + 1) + i);
   };
   const best = new Map<number, { score: number; dir: V3 }>();
-  // Step 108: the highest land that gets snow for rain.
+  // Step 109: the highest land that gets snow for rain.
   let peak: V3 | null = null, top = 4400;
   for (let k = 0; k < N; k++) {
     const y = 1 - (2 * (k + 0.5)) / N, r = Math.sqrt(1 - y * y), a = golden * k;

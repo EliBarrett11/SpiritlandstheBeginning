@@ -504,7 +504,7 @@ function instancePosition(end: number, windScale: number): { pos: N; up: N; dist
   const t = seaTime;
   const sway = gust.mul(0.75).add(sin(t.mul(1.9).add(phase.mul(6.283))).mul(0.35).mul(gust.add(0.25)));
   const flutter = sin(t.mul(7.3).add(phase.mul(40)).add(g.y.mul(3))).mul(0.06).mul(gust.add(0.2));
-  // Step 108: slow waves roll through Goldgrass's tall grass (its layers: 16 to 19), deeper in a front's gusts.
+  // Step 109: slow waves roll through Goldgrass's tall grass (its layers: 16 to 19), deeper in a front's gusts.
   const wave = grassWave(ip, t).mul(step(15.5, ia.w)).mul(step(ia.w, float(19.5))).mul(uHere.z.mul(0.55));
   const bend = g.y.mul(g.y).mul(height).mul(ib.w).mul(windScale);
   p = p.add(wdir.mul(bend.mul(sway.add(wave)))).add(side.mul(bend.mul(flutter))).sub(up.mul(bend.mul(bend).mul(0.25).mul(sway.mul(sway))));

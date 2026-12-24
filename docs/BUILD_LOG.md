@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 108: Weather step 3, desert, jungle, savanna and tundra (2026-12-24)
+## Step 109: Weather step 3, desert, jungle, savanna and tundra (2026-12-24)
 
 Elliott (12:09): "Go ahead!" The third look step of the approved design: Sunscar, Greenwild, Goldgrass and Frostmoor each make their own weather of a front.
 
@@ -22,7 +22,7 @@ Elliott (12:09): "Go ahead!" The third look step of the approved design: Sunscar
 
 **Left for later steps:** trees are not dusted with snow; Mirefen, Ashlands, Emberleaf and Stonecrown still get cloud, shade and wind only (weather step 4).
 
-**Tests.** New `test/weather108.test.ts` (6: weather by terrain, sea and peaks, settling and melting, dust devil height, wildlife hiding); `test/rain107b.test.ts` now covers snow, sand, steam and dust devils too. Full suite: 839 of 839 passed (tick10a, tick10b and tick12a always fail on this cloud CPU and were not run; no rules changed). `npm run check:shaders` on Ultra: all accepted, ground 16 textures; also run with rain, snow, sand and steam falling close up on WebGPU, without an error.
+**Tests.** New `test/weather109.test.ts` (6: weather by terrain, sea and peaks, settling and melting, dust devil height, wildlife hiding); `test/rain107b.test.ts` now covers snow, sand, steam and dust devils too. Full suite: 839 of 839 passed (tick10a, tick10b and tick12a always fail on this cloud CPU and were not run; no rules changed). `npm run check:shaders` on Ultra: all accepted, ground 16 textures; also run with rain, snow, sand and steam falling close up on WebGPU, without an error.
 
 **Perf.** Not measured (no GPU here). Snow and sand share rain's limit of 0.5 ms and never fall in one place together. Please check F3 on `?weathertest=1&land=2230-222200&seed=3`: front None against Heavy, Close view, in Sunscar and Greenwild; and `?weathertest=1&land=3220-00001&seed=3` for snow.
 

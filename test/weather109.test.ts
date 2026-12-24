@@ -1,5 +1,5 @@
 /**
- * Step 108 (weather step 3): each terrain gets its own weather from a front (rain, snow, blowing sand), snow settles
+ * Step 109 (weather step 3): each terrain gets its own weather from a front (rain, snow, blowing sand), snow settles
  * slowly and melts over about three minutes, high peaks get snow, and small animals hide until it has passed.
  */
 import { describe, expect, it } from 'vitest';
@@ -13,7 +13,7 @@ const w = (o: Partial<Weights>): Weights => ({ desert: 0, jungle: 0, savanna: 0,
 const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 1, gaps: 0, cloud: 1, snow: 1, ...o });
 const at = (x: number): number[] => [Math.sin(x / R), Math.cos(x / R), 0];
 
-describe('weather by terrain (step 108)', () => {
+describe('weather by terrain (step 109)', () => {
   it('rain on woods and jungle, snow on tundra, sand over desert, neither on savanna', () => {
     expect(shareOf(w({ plain: 1 }), 5)).toMatchObject({ rain: 1, snow: 0, sand: 0 });
     expect(shareOf(w({ jungle: 1 }), 5)).toMatchObject({ rain: 1, snow: 0, sand: 0, jungle: 1 });
@@ -48,7 +48,7 @@ describe('weather by terrain (step 108)', () => {
   });
 });
 
-describe('wildlife in a front (step 108)', () => {
+describe('wildlife in a front (step 109)', () => {
   const seeded = (n: number): (() => number) => { let a = n; return () => ((a = (a * 16807) % 2147483647) / 2147483647); };
   const env: WildEnv = { ground: () => 5, open: () => true, kind: () => 0 };
   const fr: WildFrame = { focus: [0, 1, 0], radiusM: 60, altitude: 25, people: new Float32Array(0), peopleN: 0, night: false };

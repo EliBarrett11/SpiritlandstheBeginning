@@ -31,7 +31,7 @@ export function airMaterial(name: string): THREE.MeshBasicNodeMaterial {
 }
 
 /**
- * Step 108 (from step 101's rain): the box of air round the point looked at that rain, snow and sand fill. It moves with
+ * Step 109 (from step 101's rain): the box of air round the point looked at that rain, snow and sand fill. It moves with
  * the camera while what is in it stays where it is, and what leaves on one side comes in on the other.
  */
 export class AirBox {
@@ -89,7 +89,7 @@ const lit = (c: THREE.Color, day: readonly number[], light: number): void => {
 
 const FLAKES = 6000, GRAINS = 4500;
 
-/** Step 108: snow near the camera: soft flakes that wander down with the wind (Frostmoor, and high peaks elsewhere). */
+/** Step 109: snow near the camera: soft flakes that wander down with the wind (Frostmoor, and high peaks elsewhere). */
 export class SnowView {
   readonly mesh: THREE.Mesh;
   amount = 1;
@@ -144,7 +144,7 @@ export class SnowView {
 /** Sand blows this fast (m/s). */
 export const SAND_MS = 9;
 
-/** Step 108: Sunscar's front: sand streaming low over the ground and flying off the dune crests, downwind. */
+/** Step 109: Sunscar's front: sand streaming low over the ground and flying off the dune crests, downwind. */
 export class SandView {
   readonly mesh: THREE.Mesh;
   amount = 1;
@@ -212,7 +212,7 @@ const DEVIL_MS = 1.7;
 interface Devil { at: THREE.Vector3; age: number; life: number; size: number }
 
 /**
- * Step 108: steam rising off Greenwild's canopy after a downpour, and Sunscar's little dust devils between fronts.
+ * Step 109: steam rising off Greenwild's canopy after a downpour, and Sunscar's little dust devils between fronts.
  * `jungle` and `desert`: how much of each terrain a direction is (0..1; 0 where none may appear).
  */
 export class PuffView {

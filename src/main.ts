@@ -1186,7 +1186,7 @@ async function boot(): Promise<void> {
     skyHere = falls > 0.4 ? (here.sand > 0.5 ? 'sand' : here.savanna > 0.5 ? 'wind' : snow > rain && snow > 0.2 ? 'snow' : rain > 0.2 ? 'rain' : null) : null;
   };
   const focusAt = [0, 0, 0];
-  /** Step 108: what falls where the camera looks, in a word for the badge (null: nothing). */
+  /** Step 109: what falls where the camera looks, in a word for the badge (null: nothing). */
   let skyHere: SkyState | null = null;
   const weatherAt = [0, 0, 0];
   spellInput.vesselAt = (x, y) => vesselView.vesselAt(x, y, cam.camera);
@@ -2925,7 +2925,7 @@ async function boot(): Promise<void> {
   let savedAt = performance.now();
   addEventListener('pagehide', () => keepMatch(true));
 
-  // Step 108: see-through particles (rain, snow, sand, steam, spray) stay out of the depth picture: the haze, the clouds
+  // Step 109: see-through particles (rain, snow, sand, steam, spray) stay out of the depth picture: the haze, the clouds
   // and the soft shading read it, and showed each one's square card.
   scene.traverse((o) => {
     const m = o as THREE.Mesh, mat = m.material as THREE.Material | undefined;
