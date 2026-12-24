@@ -24,6 +24,9 @@ export const PEOPLE_CLIPS = [
   // Step 60: her Sea's Hunger cast (woman only).
   'spirit-hunger',
   'spirit-swarm',
+  // Step 112 (tools/idles.mjs): standing about: the Kin's ways, and the warriors' off duty (see rest.ts).
+  'rest-hip', 'rest-look', 'rest-fold', 'rest-hips', 'rest-stretch', 'rest-dust', 'shield-rest', 'shield-check', 'ember-rest', 'ember-play',
+  'truth-rest', 'truth-tap', 'shade-rest', 'shade-watch',
 ] as const;
 export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
 /** Clips only the woman's file has (the Spiritcaller is always a woman). */

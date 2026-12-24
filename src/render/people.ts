@@ -253,6 +253,8 @@ export interface SexData {
   cols: number;
   /** CPU: prop bones' world matrices (person space) per row (relative to this body's first row). */
   propBones: Record<string, Float32Array>;
+  /** Per clip row: the head's turn to the left and down (rad): what a look has to add to. */
+  headLook: Float32Array;
   /** Unit props held: matrices relative to their bones. */
   units: Record<string, { bone: string; m: THREE.Matrix4 }>;
   /** Chop: where to stand to meet the trunk. Punch: strike frame. Logs: rest frames. */
@@ -394,6 +396,7 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
   const propNames = PROP_BONES.filter((n) => nodes.has(n));
   const propBones: Record<string, Float32Array> = {};
   for (const n of propNames) propBones[n] = new Float32Array(frames * 16);
+  const headLook = new Float32Array(frames * 2), ahead = new THREE.Vector3();
   const W = new Map<THREE.Object3D, THREE.Matrix4>();
   for (const o of order) W.set(o, new THREE.Matrix4());
   const local = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), S = new THREE.Matrix4(), tmp = new THREE.Matrix4();
@@ -433,6 +436,11 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
         const col = colOf.get(o)!;
         const at = (row * cols + col) * 8;
         rows[at] = sq.x; rows[at + 1] = sq.y; rows[at + 2] = sq.z; rows[at + 3] = sq.w;
+        if (o.name === 'head') {
+          ahead.set(0, 0, 1).applyQuaternion(sq);
+          headLook[row * 2] = Math.atan2(ahead.x, ahead.z);
+          headLook[row * 2 + 1] = -Math.asin(Math.max(-1, Math.min(1, ahead.y)));
+        }
         rows[at + 4] = w.elements[12]; rows[at + 5] = w.elements[13]; rows[at + 6] = w.elements[14]; rows[at + 7] = 0;
       }
       for (const pn of propNames) {
@@ -609,11 +617,11 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
   const eyeY = restW.get(nodes.get('head')!)!.elements[13] + 0.08;
   return {
     data: {
-      who, file, start, cols, propBones, units, chop, punchStrike: punchStrikeFrame(file),
+      who, file, start, cols, propBones, headLook, units, chop, punchStrike: punchStrikeFrame(file),
       putDownRest: logRestFrame(file.clips['put-down'] as any, true), pickUpLeave: logRestFrame(file.clips['pick-up'] as any, false),
       crowd, near, shadow, tex: {}, eyes: { y: eyeY },
       legs: ['thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r', 'pelvis', 'spine_05'].map(colOfName),
-      boneCols: Object.fromEntries(PROP_BONES.map((b) => [b, colOfName(b)])),
+      boneCols: Object.fromEntries([...PROP_BONES, 'neck_01', 'neck_02', 'head'].map((b) => [b, colOfName(b)])),
     },
     rows, rest, frames,
   };
@@ -1060,6 +1068,8 @@ const rotQ = (q: N, v: N): N => {
   const t = cross(q.xyz, v).mul(2);
   return v.add(t.mul(q.w)).add(cross(q.xyz, t));
 };
+/** a after b (quaternions). */
+const qMul = (a: N, b: N): N => vec4(a.w.mul(b.xyz).add(b.w.mul(a.xyz)).add(cross(a.xyz, b.xyz)), a.w.mul(b.w).sub(dot(a.xyz, b.xyz)));
 const nlerp = (a: N, b: N, t: N): N => {
   const s = step(float(0), dot(a, b)).mul(2).sub(1); // the shorter way round
   const q = mix(a, b.mul(s), t);
@@ -1072,7 +1082,7 @@ const INST = ['iP', 'iQ', 'iS', 'iL'] as const;
 
 /** Step 58: people with a pose history (for dead blending), and what a job holds (floats). */
 export const HIST_CAP = 1024;
-const JOB_FLOATS = 12;
+const JOB_FLOATS = 16;
 /** Step 58 (dead blending): how fast the old motion's speed dies away after a switch (1/s), and its largest turn (rad). */
 export const DEAD_DECAY = 9;
 const DEAD_MAX_TURN = 0.6;
@@ -1080,7 +1090,7 @@ const DEAD_MAX_TURN = 0.6;
 /**
  * The bone pass: per person (slot), each column's turn and shift, blended from two clips (each between two frames).
  * Jobs: (rowA0, rowA1, fracA, restRow), (rowB0, rowB1, fracB, weight B), (history, seconds since a switch, the
- * switch's length, 1 on the frame of a switch).
+ * switch's length, 1 on the frame of a switch), (the head's turn to the left, down, and to its left side; -).
  *
  * Step 58 (Elliott: switching between animations super smooth): dead blending. Each person keeps their last two
  * output poses (by a history index that stays theirs). When their clips switch in a way a cross-fade can't hide (a
@@ -1088,7 +1098,7 @@ const DEAD_MAX_TURN = 0.6;
  * motion, carries that motion on while it dies away, and fades from it to the new clips over the switch's length. Any
  * move can cut into any other without a pop.
  */
-function boneCompute(a: PeopleAssets): { jobs: THREE.StorageBufferAttribute; count: N; node: N; read: N; dt: N } {
+function boneCompute(a: PeopleAssets, neck: number, head: number, above: ReadonlySet<number>): { jobs: THREE.StorageBufferAttribute; count: N; node: N; read: N; dt: N } {
   const COLS = a.cols;
   const jobs = new THREE.StorageBufferAttribute(new Float32Array(PEOPLE_CAP * JOB_FLOATS), 4);
   const hist = (): THREE.StorageBufferAttribute => new THREE.StorageBufferAttribute(new Float32Array(HIST_CAP * COLS * 2 * 4), 4);
@@ -1096,7 +1106,7 @@ function boneCompute(a: PeopleAssets): { jobs: THREE.StorageBufferAttribute; cou
   const Hfrom = storage(hist(), 'vec4', HIST_CAP * COLS * 2), Hvel = storage(hist(), 'vec4', HIST_CAP * COLS * 2);
   const dtU = uniform(1 / 60);
   const out = new THREE.StorageBufferAttribute(new Float32Array(PEOPLE_CAP * COLS * 2 * 4), 4);
-  const J = storage(jobs, 'vec4', PEOPLE_CAP * 3).toReadOnly();
+  const J = storage(jobs, 'vec4', PEOPLE_CAP * 4).toReadOnly();
   const O = storage(out, 'vec4', PEOPLE_CAP * COLS * 2);
   const read = storage(out, 'vec4', PEOPLE_CAP * COLS * 2).toReadOnly();
   const count = uniform(0);
@@ -1104,7 +1114,7 @@ function boneCompute(a: PeopleAssets): { jobs: THREE.StorageBufferAttribute; cou
   const node = Fn(() => {
     const i = int(instanceIndex);
     If(float(i).lessThan(count), () => {
-      const ja = J.element(i.mul(3)), jb = J.element(i.mul(3).add(1)), jh = J.element(i.mul(3).add(2));
+      const ja = J.element(i.mul(4)), jb = J.element(i.mul(4).add(1)), jh = J.element(i.mul(4).add(2)), jl = J.element(i.mul(4).add(3));
       const a0 = int(ja.x), a1 = int(ja.y), fa = ja.z, rr = int(ja.w), b0 = int(jb.x), b1 = int(jb.y), fb = jb.z, w = jb.w;
       const h = int(jh.x), since = jh.y, dur = jh.z, trig = jh.w;
       const hasH = h.greaterThanEqual(0);
@@ -1114,6 +1124,14 @@ function boneCompute(a: PeopleAssets): { jobs: THREE.StorageBufferAttribute; cou
       const fadeW = select(hasH.and(since.lessThan(dur)), k.mul(k).mul(k).mul(k.mul(k.mul(6).sub(15)).add(10)), float(1));
       // How far the old motion carries on by now: v (1 - e^(-decay t)) / decay.
       const carry = float(1).sub(tsl.exp(since.mul(-DEAD_DECAY))).div(DEAD_DECAY);
+      // Step 112: the look: about the up axis, then nodding, then to the side; a third from the neck, the rest from the head.
+      const looking = jl.xyz.abs().dot(vec3(1)).greaterThan(0.001);
+      const turn = (s: number): N => {
+        const h = jl.xyz.mul(s / 2), y = vec4(0, sin(h.x), 0, tsl.cos(h.x)), n = vec4(sin(h.y), 0, 0, tsl.cos(h.y)), l = vec4(0, 0, sin(h.z), tsl.cos(h.z));
+        return qMul(qMul(y, n), l).toVar();
+      };
+      const rNeck = turn(0.35), rHead = turn(0.65);
+      const pNeck = vec3(0).toVar();
       for (let c = 0; c < COLS; c++) {
         const ld = (r: N, k: number): N => textureLoad(T, ivec2(r.mod(BONE_FOLD).mul(COLS * 2).add(c * 2 + k), r.div(BONE_FOLD)));
         const qa = nlerp(ld(a0, 0), ld(a1, 0), fa), qb = nlerp(ld(b0, 0), ld(b1, 0), fb);
@@ -1161,6 +1179,15 @@ function boneCompute(a: PeopleAssets): { jobs: THREE.StorageBufferAttribute; cou
           Hlast.element(iq).assign(q);
           Hlast.element(ip).assign(vec4(p, 0));
         });
+        if (above.has(c)) {
+          // (After the history: what a switch fades from is the clips' own pose.)
+          if (c === neck) pNeck.assign(p);
+          If(looking, () => {
+            q.assign(qMul(rNeck, q));
+            p.assign(pNeck.add(rotQ(rNeck, p.sub(pNeck))));
+            if (c === head) q.assign(qMul(rHead, q));
+          });
+        }
         const rest = ld(rr, 1).xyz;
         const o = i.mul(COLS * 2).add(c * 2);
         O.element(o).assign(q);
@@ -1301,6 +1328,15 @@ interface Batch {
 interface PropBatch { mesh: THREE.InstancedMesh; n: number; tribe?: THREE.InstancedBufferAttribute }
 
 /** One person this frame, as KinView hands it over. */
+/** The part of a person that says what pose they are drawn in. */
+export type Posed = Pick<PeopleItem, 'sex' | 'clip' | 'frame' | 'frame1' | 'frac' | 'frameB1' | 'fracB'> & Partial<Pick<PeopleItem, 'clipB' | 'frameB' | 'blend'>>;
+
+/** a towards b by w, the short way (as the bone pass blends turns). */
+function nlerpQ(a: THREE.Quaternion, b: THREE.Quaternion, w: number): THREE.Quaternion {
+  const s = a.dot(b) < 0 ? -w : w, k = 1 - w;
+  return a.set(a.x * k + b.x * s, a.y * k + b.y * s, a.z * k + b.z * s, a.w * k + b.w * s).normalize();
+}
+
 export interface PeopleItem {
   slot: number;
   /** Who it is (for what carries on from frame to frame: the swing of their clothes). */
@@ -1324,6 +1360,11 @@ export interface PeopleItem {
   clipB: string;
   frameB: number;
   blend: number;
+  /** Step 112: the next frame of each clip and how far towards it (what is held goes as smoothly as the hands). */
+  frame1?: number;
+  frac?: number;
+  frameB1?: number;
+  fracB?: number;
   carry: boolean;
   /** Prop overrides: show the clip's own prop (work), the cord's far end (world). */
   workProp: boolean;
@@ -1358,7 +1399,8 @@ export class PeopleView {
 
   constructor(readonly a: PeopleAssets) {
     this.group.name = 'people';
-    this.gpu = boneCompute(a);
+    const bc = a.sexes.man.boneCols;
+    this.gpu = boneCompute(a, bc.neck_01, bc.head, new Set([bc.neck_01, bc.neck_02, bc.head]));
     for (const w of SEXES) for (const o of OUTFITS) {
       const S = a.sexes[w];
       const crowdMat = this.crowdMaterial(w, o);
@@ -1666,7 +1708,7 @@ export class PeopleView {
    * Reserves a bone slot for a person this frame: their two clips (absolute rows), each between two frames. Step 58:
    * `blend` (person id, seconds since their last switch, its length, a switch this frame) for dead blending.
    */
-  slot(sex: Sex, a0: number, a1: number, fa: number, b0: number, b1: number, fb: number, w: number, blend?: { id: number; since: number; dur: number; switched: boolean }): number {
+  slot(sex: Sex, a0: number, a1: number, fa: number, b0: number, b1: number, fb: number, w: number, blend?: { id: number; since: number; dur: number; switched: boolean }, look?: { x: number; y: number; z: number }): number {
     const k = this.jobN++;
     const J = this.gpu.jobs.array as Float32Array;
     const o = k * JOB_FLOATS;
@@ -1692,6 +1734,7 @@ export class PeopleView {
       since = e?.fromOk ? blend.since : 1e3;
       if (e) e.seen = this.frameNo;
     }
+    J[o + 12] = look?.x ?? 0; J[o + 13] = look?.y ?? 0; J[o + 14] = look?.z ?? 0;
     J[o + 8] = h; J[o + 9] = since; J[o + 10] = blend?.dur ?? 0; J[o + 11] = switched ? 1 : 0;
     return k;
   }
@@ -1794,6 +1837,39 @@ export class PeopleView {
     return out.fromArray(arr, (S.start[clip] + frame) * 16);
   }
 
+  /** Step 112: a prop bone in the pose drawn (person space): both clips, each between its two frames, as the bone pass blends them. */
+  private posed(it: Posed, name: string, out: THREE.Matrix4): THREE.Matrix4 | null {
+    const S = this.a.sexes[it.sex];
+    const arr = S.propBones[name];
+    if (!arr) return null;
+    const w = it.clipB === undefined ? 0 : it.blend ?? 0;
+    const side = (clip: string, f0: number, f1: number, f: number, q: THREE.Quaternion, p: THREE.Vector3): void => {
+      const o = S.start[clip];
+      this.bm.fromArray(arr, (o + f0) * 16).decompose(p, q, this.bs);
+      if (f > 0.01 && f1 !== f0) {
+        this.bm.fromArray(arr, (o + f1) * 16).decompose(this.bp2, this.bq2, this.bs);
+        nlerpQ(q, this.bq2, f);
+        p.lerp(this.bp2, f);
+      }
+    };
+    if (w < 0.999) side(it.clip, it.frame, it.frame1 ?? it.frame, it.frac ?? 0, this.bqA, this.bpA);
+    if (w > 0.001) side(it.clipB!, it.frameB!, it.frameB1 ?? it.frameB!, it.fracB ?? 0, this.bqB, this.bpB);
+    if (w >= 0.999) return out.compose(this.bpB, this.bqB, this.bs);
+    if (w > 0.001) {
+      nlerpQ(this.bqA, this.bqB, w);
+      this.bpA.lerp(this.bpB, w);
+    }
+    return out.compose(this.bpA, this.bqA, this.bs);
+  }
+  private readonly bm = new THREE.Matrix4();
+  private readonly bqA = new THREE.Quaternion();
+  private readonly bqB = new THREE.Quaternion();
+  private readonly bq2 = new THREE.Quaternion();
+  private readonly bpA = new THREE.Vector3();
+  private readonly bpB = new THREE.Vector3();
+  private readonly bp2 = new THREE.Vector3();
+  private readonly bs = new THREE.Vector3();
+
   private put(name: string, it: PeopleItem, local: THREE.Matrix4): void {
     const p = this.props.get(name);
     if (!p || p.n >= p.mesh.instanceMatrix.count) return;
@@ -1827,7 +1903,7 @@ export class PeopleView {
         const B = this.bone(it.sex, pr.bone ?? 'root', lead, frame, this.m4);
         if (B) this.put(name, it, B.multiply(this.m4b.fromArray(pr.track, 16 * frame)));
       } else if (pr.m && name) {
-        const B = this.bone(it.sex, pr.bone, lead, frame, this.m4);
+        const B = this.posed(it, pr.bone, this.m4);
         if (B) this.put(name, it, B.multiply(this.m4b.fromArray(pr.m)));
       } else if (kind === 'cord' && pr.fixture) {
         // Lashing: a cord from the right fist to the joint.
@@ -1852,7 +1928,7 @@ export class PeopleView {
     if (it.carry && !(pr?.kind === 'log')) {
       // Carrying (any clip): the log rides the right shoulder, as in carry-idle.
       const cc = S.file.clips['carry-idle'].prop;
-      const B = this.bone(it.sex, cc.bone, lead, frame, this.m4);
+      const B = this.posed(it, cc.bone, this.m4);
       if (B) this.put('log', it, B.multiply(this.m4b.fromArray(cc.m)));
     }
     // Warriors' gear.
@@ -1860,14 +1936,14 @@ export class PeopleView {
     const hold = (name: string, key: string, out?: THREE.Matrix4): void => {
       const u = U[key];
       if (!u) return;
-      const B = this.bone(it.sex, u.bone, lead, frame, this.m4);
+      const B = this.posed(it, u.bone, this.m4);
       if (B) this.put(name, it, out ? B.multiply(u.m).multiply(out) : B.multiply(u.m));
     };
     // Step 21b: a lantern strapped to the left hip at night, hanging straight down from the belt and swinging a little
     // with the stride; a small flame inside.
     if (it.torch && it.torch > 0.03) {
-      const P = this.bone(it.sex, 'pelvis', lead, frame, this.m4);
-      const T = P && this.bone(it.sex, 'thigh_l', lead, frame, this.m4b);
+      const P = this.posed(it, 'pelvis', this.m4);
+      const T = P && this.posed(it, 'thigh_l', this.m4b);
       if (P && T) {
         const s = it.torch;
         const pv = this.tv.setFromMatrixPosition(P);
@@ -1896,7 +1972,7 @@ export class PeopleView {
     else if (it.outfit === 'ember' && it.flame > 0.03) {
       for (const k of ['flame_l', 'flame_r']) {
         const u = U[k];
-        const B = u && this.bone(it.sex, u.bone, lead, frame, this.m4);
+        const B = u && this.posed(it, u.bone, this.m4);
         if (!B) continue;
         const at = new THREE.Vector3().setFromMatrixPosition(B.multiply(u.m));
         this.put('flame', it, new THREE.Matrix4().compose(at, new THREE.Quaternion(), new THREE.Vector3(it.flame, it.flame, it.flame)));
@@ -1928,9 +2004,9 @@ export class PeopleView {
   private readonly staffGrip = new Map<string, THREE.Matrix4>();
 
   /** A hand's palm in the world (the fire's source), or null. */
-  palm(it: { sex: Sex; feet: THREE.Vector3; q: THREE.Quaternion; scale: number; clip: string; frame: number }, side: 'l' | 'r', out: THREE.Vector3): THREE.Vector3 | null {
+  palm(it: Posed & { feet: THREE.Vector3; q: THREE.Quaternion; scale: number }, side: 'l' | 'r', out: THREE.Vector3): THREE.Vector3 | null {
     const u = this.a.sexes[it.sex].units['flame_' + side];
-    const B = u && this.bone(it.sex, u.bone, it.clip, it.frame, this.m4);
+    const B = u && this.posed(it, u.bone, this.m4);
     if (!B) return null;
     out.setFromMatrixPosition(B.multiply(u.m));
     return out.multiplyScalar(it.scale).applyQuaternion(it.q).add(it.feet);
