@@ -156,6 +156,8 @@ export interface LodgeQueue {
   rally: V | null;
   /** Warriors it has trained (each takes the next place in the yard or at the rally point). */
   made: number;
+  /** Step 102: it calls the next idle Kin itself until this is switched off. */
+  repeat: boolean;
 }
 /** Step 9a: a Chop order's job: to a tree's place, cutting, carrying a log to the woodpile, to a log on the ground. */
 export const JOB_NONE = 0;
@@ -170,8 +172,13 @@ export const JOB_FETCH = 7;
 export const JOB_BRING = 8;
 export const JOB_WAIT = 9;
 export const JOB_NAMES = ['none', 'to tree', 'cutting', 'to woodpile', 'to log', 'levelling', 'building', 'fetching wood', 'bringing wood', 'waiting'] as const;
-/** Step 9a: an order waiting in a Kin's queue (Shift). */
-export type QueuedOrder = { readonly kind: 'move'; readonly target: readonly [number, number, number] } | { readonly kind: 'chop'; readonly tree: number };
+/** Step 9a: an order waiting in a unit's queue (Shift). Step 102: any other order too (the command, for this one unit). */
+export type QueuedOrder =
+  | { readonly kind: 'move'; readonly target: readonly [number, number, number] }
+  | { readonly kind: 'chop'; readonly tree: number }
+  | { readonly kind: 'order'; readonly cmd: UnitCommand };
+/** Step 102: the orders that wait their turn when given with Shift (moves and chops did already). */
+const LINE_UP: ReadonlySet<string> = new Set(['build', 'attack', 'attackMove', 'guard', 'patrol', 'postTower', 'trainAt', 'pray', 'worship', 'crack', 'repair', 'craft', 'board']);
 
 /** Step 7c: what a unit is doing to its body. */
 export const ALIVE = 0;
@@ -352,7 +359,9 @@ export const UNIT_RULES = {
   ringSpace: unitsFromCm(45),
 } as const;
 
-export type UnitCommand =
+/** Step 102: `queue` (Shift) lines an order up behind the one a unit has. */
+export type UnitCommand = UnitOrder & { readonly queue?: boolean };
+type UnitOrder =
   /** Spawns `count` Kin round a village (debug; later they are born in Huts). wander: start village life. */
   | { readonly kind: 'spawnKin'; readonly village: number; readonly count: number; readonly wander?: boolean }
   /** Step 7d: the village's Spiritcaller, 8 m from its centre. */
@@ -407,6 +416,10 @@ export type UnitCommand =
   | { readonly kind: 'trainAt'; readonly ids: readonly number[]; readonly lodge: number }
   /** Step 10b: the lodge's Train button: the nearest idle Kin of its village goes (count of them, default 1). */
   | { readonly kind: 'trainCall'; readonly lodge: number; readonly count?: number }
+  /** Step 102: the lodge goes on training idle Kin by itself (on / off). */
+  | { readonly kind: 'repeatTrain'; readonly lodge: number; readonly on: boolean }
+  /** Step 102: how the village's Kin work on their own: the share (per cent) that stock the woodpile, and how many stay idle. */
+  | { readonly kind: 'workPlan'; readonly village: number; readonly woodPct: number; readonly keepFree: number }
   /** Step 10b: cancel training: a Kin (id) in the line, or (id 0) the last one waiting, else the one inside. */
   | { readonly kind: 'cancelTrain'; readonly lodge: number; readonly id?: number }
   /** Step 10b: a lodge's rally point (null clears it: new warriors stand in its yard). */
@@ -414,6 +427,8 @@ export type UnitCommand =
   /** Step 10b, warriors: attack a dummy; attack-move to a point; guard a spot; stand ground (on / off). */
   | { readonly kind: 'attack'; readonly ids: readonly number[]; readonly dummy?: number; readonly unit?: number; readonly building?: number }
   | { readonly kind: 'attackMove'; readonly ids: readonly number[]; readonly target: readonly [number, number, number] }
+  /** Step 102: warriors walk between where they stand and a point, over and over, and fight what they meet. */
+  | { readonly kind: 'patrol'; readonly ids: readonly number[]; readonly target: readonly [number, number, number] }
   | { readonly kind: 'guard'; readonly ids: readonly number[]; readonly target: readonly [number, number, number] }
   /** Step 14d: warriors sent to man a finished Watch Tower: the nearest climbs to its platform, the rest guard its foot. */
   | { readonly kind: 'postTower'; readonly ids: readonly number[]; readonly tower: number }
@@ -468,7 +483,7 @@ export type UnitCommand =
   /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
   | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'rally', 'attack', 'attackMove', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'workPlan', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
 
 /** Step 9b: where a Hut site's builders work, where its wood is put down and its door (sphere points), and its village. */
 export interface SiteInfo {
@@ -614,6 +629,8 @@ export interface Unit {
   readonly anchor: [number, number, number];
   /** Orders queued with Shift (up to ECONOMY.queueMax). */
   readonly queue: QueuedOrder[];
+  /** Step 102: on patrol: the other end of its beat (its post is the end it walks to); null: not on patrol. */
+  patrol: V | null;
   // ---- step 10b
   /** A Kin in a lodge's line: that lodge (building id); a warrior: the lodge it trained at. 0 none. */
   lodge: number;
@@ -1112,6 +1129,14 @@ export class Units {
   // ---- step 9b
   /** Per village: the Busy village option (1 on). */
   readonly busy: number[] = [];
+  /** Step 102, per village: the share (per cent) of its working Kin that stock the woodpile, and the Kin that stay idle. */
+  readonly woodPct: number[] = [];
+  readonly keepFree: number[] = [];
+  /** Step 102, per village: enemies its people killed (for the end screen). */
+  readonly kills: number[] = [];
+  /** Step 102, per village: logs its Kin cut, and spells its Spiritcaller cast. */
+  readonly logsCut: number[] = [];
+  readonly casts: number[] = [];
   /** Per point: bit v set where village v may place buildings (step 50: territories overlap and are shared). */
   readonly zone: Uint8Array;
   /** Step 50: scratch for spread(). */
@@ -1264,6 +1289,11 @@ export class Units {
     }, this.terrain.villages.length);
     for (let v = 0; v < this.terrain.villages.length; v++) {
       this.busy.push(1); // step 12b: Kin work on their own, on by default
+      this.woodPct.push(0);
+      this.keepFree.push(0);
+      this.kills.push(0);
+      this.logsCut.push(0);
+      this.casts.push(0);
       this.housing.push(0);
       this.population.push(0);
       this.kinPop.push(0);
@@ -1925,6 +1955,7 @@ export class Units {
             this.endCast(u);
             continue;
           }
+          if (u.village < this.casts.length) this.casts[u.village]++;
           u.castTick = this.tickNo;
           u.face[0] = u.castAt[0]; u.face[1] = u.castAt[1]; u.face[2] = u.castAt[2];
         } else if (!u.walking && !u.pend) this.endCast(u); // could not get there
@@ -3468,7 +3499,7 @@ export class Units {
       act: DO_NONE, acting: false, actId: -1, foe: 0, swing: -1, swingKind: 0, react: -1, reactKind: 0, nextSwing: 0, wading: false, nerve: 100, routed: false, hitT: -1, hitKind: 0, hitBy: 0, atSide: -1,
       eve: EVE_NONE, seat: -1, hutId: 0,
       path: null, pathI: 0, pend: null, pendRev: -1, job: JOB_NONE, tree: -1, slot: -1, work: 0, groundId: 0, log: 0,
-      site: 0, homeId: 0, dest: 0, moveIn: 0, born: -1, anchor: [0, 0, 0], queue: [],
+      site: 0, homeId: 0, dest: 0, moveIn: 0, born: -1, anchor: [0, 0, 0], queue: [], patrol: null,
       lodge: 0, inside: false, post: [p[0], p[1], p[2]], guard: [0, 0, 0], hold: false, tower: 0, onTower: false, towerSoak: 0, dummy: 0, drill: DRILL_NONE, chant: false, sneak: false,
       spell: -1, castAt: [0, 0, 0], castTick: -1, self: 0, carrier: 0, forSite: 0, stall: 0, stallP: [0, 0, 0],
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
@@ -3494,10 +3525,17 @@ export class Units {
     }
     // Step 12b: an order of yours: those Kin are no longer on a job they took on their own.
     const ids = (cmd as { ids?: readonly number[] }).ids;
+    this.freed.clear();
     if (ids) for (const id of ids) {
       const u = this.byId(id);
-      if (u) u.self = 0;
+      if (!u) continue;
+      // Step 102: a job it took on its own makes no queue: your Shift order starts now.
+      if (u.self) this.freed.add(id);
+      u.self = 0;
     }
+    const now = this.lineUp(cmd);
+    if (!now) return;
+    cmd = now;
     switch (cmd.kind) {
       case 'spawnCaller': {
         // Step 57: by a Spirit Circle the Kin built (the first one stands by the village centre).
@@ -3582,7 +3620,7 @@ export class Units {
             }
           }
           // Step 9a: Shift queues it after a running order (up to queueMax); otherwise it starts now.
-          if (cmd.queue && this.ordered(u)) {
+          if (cmd.queue && this.waits(u)) {
             if (u.queue.length < ECONOMY.queueMax) u.queue.push({ kind: 'move', target: p });
             continue;
           }
@@ -3677,12 +3715,20 @@ export class Units {
       case 'setupVillage':
         this.setupVillage(cmd);
         break;
+      case 'workPlan':
+        if (cmd.village >= 0 && cmd.village < this.busy.length) {
+          this.woodPct[cmd.village] = Math.max(0, Math.min(100, cmd.woodPct | 0));
+          this.keepFree[cmd.village] = Math.max(0, cmd.keepFree | 0);
+        }
+        break;
       case 'trainAt':
       case 'trainCall':
       case 'cancelTrain':
+      case 'repeatTrain':
       case 'rally':
       case 'attack':
       case 'attackMove':
+      case 'patrol':
       case 'guard':
       case 'postTower':
       case 'holdGround':
@@ -3806,6 +3852,46 @@ export class Units {
   /** Has an order running (a Shift order waits for it). */
   private ordered(u: Unit): boolean {
     return u.order === ORDER_MOVE || u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_HAUL || (u.order === ORDER_TASK && u.queue.length > 0);
+  }
+
+  /** Step 102: ids whose own job (not your order) the command being applied ends. */
+  private readonly freed = new Set<number>();
+
+  /** Step 102: whether a Shift order waits behind what this unit is doing (an order of yours that comes to an end). */
+  private waits(u: Unit): boolean {
+    if (this.freed.has(u.id) || u.patrol || u.craft || u.board) return false;
+    return this.ordered(u) || u.order === ORDER_AMOVE || u.order === ORDER_TRAIN || (u.order === ORDER_ATTACK && !(u.auto && u.resume === ORDER_GUARD));
+  }
+
+  /**
+   * Step 102: Shift with any other order: the units still busy with yours queue it (each its own place near a target);
+   * the rest take it now. Returns the command for those, or null when nobody is left.
+   */
+  private lineUp(cmd: UnitCommand): UnitCommand | null {
+    if (!cmd.queue || !LINE_UP.has(cmd.kind)) return cmd;
+    const now: number[] = [];
+    let k = 0;
+    for (const id of (cmd as { ids: readonly number[] }).ids) {
+      const u = this.byId(id);
+      if (!u || u.state !== ALIVE) continue;
+      if (!this.waits(u)) {
+        now.push(id);
+        continue;
+      }
+      if (u.queue.length >= ECONOMY.queueMax) continue;
+      const one = { ...cmd, ids: [id], queue: false } as UnitCommand;
+      const at = (cmd as { target?: readonly [number, number, number] }).target;
+      u.queue.push({ kind: 'order', cmd: at ? ({ ...one, target: this.spotNear(onSphere(at), k++, 130) } as UnitCommand) : one });
+    }
+    return now.length ? ({ ...cmd, ids: now, queue: false } as UnitCommand) : null;
+  }
+
+  /** Step 102: starts the next order in the queue; false if there is none. */
+  private nextOrder(u: Unit): boolean {
+    const next = u.queue.shift();
+    if (!next) return false;
+    this.startOrder(u, next);
+    return true;
   }
 
   /** Ends any work: out of its tree's place, no path, the queue cleared (unless kept); a carried log dropped if asked. */
@@ -4020,6 +4106,21 @@ export class Units {
 
   /** Starts a queued order. */
   private startOrder(u: Unit, o: QueuedOrder): void {
+    if (o.kind === 'order') {
+      // Step 102: any other order: given to this unit alone, with the rest of its queue kept behind it.
+      const rest = u.queue.slice();
+      this.clearWork(u, false);
+      this.stopAct(u);
+      this.leaveLife(u);
+      u.order = ORDER_NONE;
+      this.apply(o.cmd);
+      if (u.state !== ALIVE) return;
+      for (const q of rest) u.queue.push(q);
+      // It could not be done (the site is finished, the enemy is dead): on to the next.
+      if (u.order !== ORDER_NONE && u.order !== ORDER_WANDER && !u.self) return;
+      if (!this.nextOrder(u) && u.order === ORDER_NONE && !isWarrior(u)) this.orderDone(u);
+      return;
+    }
     if (o.kind === 'move') {
       this.startMove(u, o.target, true);
       this.seek(u, o.target);
@@ -4027,7 +4128,7 @@ export class Units {
     }
     const W = this.woods;
     const t = W.room(o.tree) ? o.tree : o.tree >= 0 && o.tree < W.count ? W.nearestWithRoom(o.tree, unitsFromCm(ECONOMY.groupSpreadCm), u.id) : -1;
-    if (t < 0 || u.type !== KIN) {
+    if (t < 0 || u.type !== KIN || isWarrior(u)) {
       this.orderDone(u);
       return;
     }
@@ -4051,7 +4152,7 @@ export class Units {
     us.sort((a, b) => dist2(a.p, c0) - dist2(b.p, c0) || a.id - b.id);
     const now: Unit[] = [];
     for (const u of us) {
-      if (cmd.queue && this.ordered(u)) {
+      if (cmd.queue && this.waits(u)) {
         if (u.queue.length < ECONOMY.queueMax) u.queue.push({ kind: 'chop', tree: t0 });
         continue;
       }
@@ -4133,7 +4234,8 @@ export class Units {
         }
         if (k < 0) {
           // Its tree is used up (or taken): the nearest with room near it, else the order is done.
-          const n = t >= 0 ? W.nearestWithRoom(t, unitsFromCm(ECONOMY.nextTreeCm), u.id) : -1;
+          // Step 102: with more orders queued (or stocking wood on its own), one tree is enough.
+          const n = t >= 0 && !(this.oneTree(u) && !W.hasWork(t)) ? W.nearestWithRoom(t, unitsFromCm(ECONOMY.nextTreeCm), u.id) : -1;
           if (n < 0 || !this.goTree(u, n, dist2(u.p, W.pos(n)) > unitsFromCm(900) * unitsFromCm(900))) this.orderDone(u);
           continue;
         }
@@ -4174,6 +4276,7 @@ export class Units {
           if (++u.work >= ECONOMY.cutTicks) {
             u.work = 0;
             const species = W.cut(t, u.p, this.tickNo);
+            if (u.village < this.logsCut.length) this.logsCut[u.village]++;
             u.log = species + 1;
             u.carrying = true;
             W.release(t, u.id);
@@ -4228,10 +4331,17 @@ export class Units {
     const W = this.woods;
     const t = u.tree;
     if (t < 0) return this.orderDone(u);
+    // Step 102: a Kin stocking the woodpile on its own looks at the village's work again after every log.
+    if (u.self || (this.oneTree(u) && !W.hasWork(t))) return this.orderDone(u);
     const near = unitsFromCm(ECONOMY.nextTreeCm);
     if (this.groundNear(u, W.pos(t))) return;
     const n = W.room(t, u.id) ? t : W.nearestWithRoom(t, near, u.id);
     if (n < 0 || !this.goTree(u, n)) this.orderDone(u);
+  }
+
+  /** Step 102: a Chop order that ends with its tree (something waits behind it, or it was the Kin's own idea). */
+  private oneTree(u: Unit): boolean {
+    return u.order === ORDER_CHOP && (u.queue.length > 0 || u.self === 1);
   }
 
   /** A dropped log near c (within nextTreeCm, unclaimed, lowest id): the Kin sets out to pick it up. False if none. */
@@ -4582,6 +4692,12 @@ export class Units {
       for (const t of b.trees) this.woods.mark(t, true);
     }
     let us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && !isWarrior(u) && u.village === v);
+    if (cmd.queue && us.length) {
+      // Step 102: Shift: builders still busy with your last order come to this plot after it.
+      for (const u of us) if (this.waits(u) && u.queue.length < ECONOMY.queueMax) u.queue.push({ kind: 'order', cmd: { kind: 'build', ids: [u.id], site: b.id } });
+      us = us.filter((u) => !this.waits(u));
+      if (!us.length) return;
+    }
     if (!us.length) {
       // None of your Kin selected: the nearest idle ones go.
       const c = this.info(b).c;
@@ -4628,7 +4744,7 @@ export class Units {
       if (u.log) {
         // The site is done or gone: the log goes back on the woodpile.
         const at = b ? this.info(b).drop : u.p;
-        this.clearWork(u, false);
+        this.clearWork(u, false, true);
         u.order = ORDER_HAUL;
         u.anchor[0] = at[0]; u.anchor[1] = at[1]; u.anchor[2] = at[2];
         this.pileTrip(u);
@@ -5125,7 +5241,9 @@ export class Units {
       }
       // A growing Hut: its residents come out to build it (by day, when living village life).
       if (this.siteOpen(b) && b.fromSize >= 0 && this.crewOf(b.id) < BUILD.growBuilders) {
-        const want = BUILD.growBuilders - this.crewOf(b.id);
+        let want = BUILD.growBuilders - this.crewOf(b.id);
+        // Step 102: not those kept free.
+        if (this.keepFree[v]) want = Math.min(want, this.idleKin(v) - this.keepFree[v]);
         const us: Unit[] = [];
         for (const u of this.list)
           if (us.length < want && u.homeId === b.id && u.state === ALIVE && u.order === ORDER_WANDER && u.eve === EVE_NONE && this.eveWant(u) === 0) us.push(u);
@@ -5194,6 +5312,9 @@ export class Units {
     if (u.sickT > this.tickNo) return false;
     const v = u.village % this.terrain.villages.length;
     if (!this.busy[v]) return false;
+    // Step 102: enough Kin stay free; then the share that stocks the woodpile.
+    if (this.keepFree[v] && this.idleKin(v, u) < this.keepFree[v]) return false;
+    if (this.woodPct[v] && this.stockWood(u, v)) return true;
     const sites = this.workSites(v);
     if (!sites.length) return false;
     for (let pass = 0; pass < 2; pass++) {
@@ -5230,6 +5351,36 @@ export class Units {
       }
     }
     return false;
+  }
+
+  /** Step 102: village v's Kin with no job and no order (not counting `but`). */
+  idleKin(v: number, but?: Unit): number {
+    let n = 0;
+    for (const u of this.list) if (u !== but && u.village === v && this.trainable(u) && !u.log && !u.vessel && (u.order === ORDER_WANDER || u.order === ORDER_NONE)) n++;
+    return n;
+  }
+
+  /** Step 102: a Kin chops for the woodpile when fewer than the village's share of its free workers do (not in the evening). */
+  private stockWood(u: Unit, v: number): boolean {
+    const pile = this.piles[v];
+    if (!pile || u.log || this.eveWant(u) !== 0) return false;
+    let hands = 1, chopping = 0;
+    for (const w of this.list) {
+      if (w === u || w.village !== v || !this.trainable(w)) continue;
+      const own = w.self === 1 && (w.order === ORDER_BUILD || w.order === ORDER_CHOP || w.order === ORDER_HAUL);
+      if (own || w.order === ORDER_WANDER) hands++;
+      if (own && w.order === ORDER_CHOP) chopping++;
+    }
+    if ((chopping + 1) * 100 > this.woodPct[v] * hands) return false;
+    const t = this.treeFor(pile.drop, unitsFromCm(BUILD.chopForSiteCm));
+    if (t < 0) return false;
+    this.clearWork(u, false);
+    this.stopAct(u);
+    this.leaveLife(u);
+    u.order = ORDER_CHOP;
+    u.self = 1;
+    if (!this.goTree(u, t)) this.goLife(u);
+    return true;
   }
 
   /** Step 12b: whether a log can be got for site b: a free one on village v's woodpile, a loose one, or a tree near it. */
@@ -5331,7 +5482,7 @@ export class Units {
   private makeQueue(lodge: number): LodgeQueue {
     let q = this.lodgeQ.get(lodge);
     if (!q) {
-      q = { lodge, ids: [], left: 0, rally: null, made: 0 };
+      q = { lodge, ids: [], left: 0, rally: null, made: 0, repeat: false };
       this.lodgeQ.set(lodge, q);
     }
     return q;
@@ -5431,6 +5582,7 @@ export class Units {
   /** Out of any warrior order or stance (and, for a Kin, out of a lodge's line). */
   private leaveWar(u: Unit): void {
     u.dummy = 0;
+    u.patrol = null;
     // Step 11a: moving a chanting Truthsinger interrupts the chant (its cooldown starts); out of any fight.
     if (u.chant && u.role === ROLE_SINGER) u.chantCool = this.tickNo + COMBAT.chantCool;
     u.chantOn = false;
@@ -5522,9 +5674,17 @@ export class Units {
         // dropped where it stands). Never one already in a lodge's line.
         const free = this.list.filter((u) => u.village === v && this.trainable(u) && u.order !== ORDER_TRAIN);
         const idle = free.filter((u) => !u.log && (u.order === ORDER_WANDER || u.order === ORDER_NONE) && !u.moveIn);
-        const pick = idle.length ? idle : free;
-        pick.sort((a, z) => dist2(a.p, door) - dist2(z.p, door) || a.id - z.id);
-        this.enqueue(b, pick.slice(0, Math.max(1, cmd.count ?? 1)));
+        const near = (a: Unit, z: Unit): number => dist2(a.p, door) - dist2(z.p, door) || a.id - z.id;
+        idle.sort(near);
+        // Step 102 (+5): more asked for than are idle: working ones make up the number.
+        const count = Math.max(1, cmd.count ?? 1);
+        const pick = idle.length >= count ? idle : [...idle, ...free.filter((u) => !idle.includes(u)).sort(near)];
+        this.enqueue(b, pick.slice(0, count));
+        break;
+      }
+      case 'repeatTrain': {
+        const b = this.building(cmd.lodge);
+        if (b && this.lodgeReady(b)) this.makeQueue(cmd.lodge).repeat = cmd.on;
         break;
       }
       case 'cancelTrain': {
@@ -5569,6 +5729,14 @@ export class Units {
       case 'attackMove': {
         const us = cmd.ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE);
         if (us.length) this.formationMove(us, onSphere(cmd.target), false, ORDER_AMOVE);
+        break;
+      }
+      case 'patrol': {
+        const us = this.warriorsOf(cmd.ids).filter((u) => !u.vessel);
+        if (!us.length) return;
+        const from = us.map((u): V => [u.p[0], u.p[1], u.p[2]]);
+        this.formationMove(us, onSphere(cmd.target), false, ORDER_AMOVE);
+        us.forEach((u, k) => (u.patrol = from[k]));
         break;
       }
       case 'guard': {
@@ -5744,11 +5912,35 @@ export class Units {
         head.path = null;
         q.left = WAR.trainTicks[Units.lodgeRole(b.type) - ROLE_SHIELD];
       }
+      if (q.repeat && (this.tickNo + q.lodge) % 10 === 0) this.recruit(q, b);
       for (let k = 0; k < q.ids.length; k++) {
         const u = this.byId(q.ids[k]) as Unit;
         if (!u.inside) this.lineTarget(u, b, k);
       }
     }
+  }
+
+  /**
+   * Step 102: a lodge on repeat keeps one Kin waiting behind the one inside: the nearest idle one (never those kept
+   * free), else the nearest on a job of its own; the last few Kin of a village are left alone.
+   */
+  private recruit(q: LodgeQueue, b: Building): void {
+    if (q.ids.length >= WAR.repeatLine) return;
+    const v = this.villageOfSite(b);
+    const kin = this.list.filter((u) => u.village === v && this.trainable(u) && u.order !== ORDER_TRAIN && !u.vessel);
+    if (kin.length <= Math.max(WAR.repeatLeave, this.keepFree[v] ?? 0)) return;
+    const idle = kin.filter((u) => !u.log && !u.moveIn && u.sickT <= this.tickNo && (u.order === ORDER_WANDER || u.order === ORDER_NONE));
+    const from = idle.length > (this.keepFree[v] ?? 0) ? idle : kin.filter((u) => u.self === 1 && !u.log && (u.order === ORDER_BUILD || u.order === ORDER_CHOP));
+    const door = this.lodgePlaces(b).door;
+    let best: Unit | null = null, bd = Infinity;
+    for (const u of from) {
+      const d = dist2(u.p, door);
+      if (d < bd) {
+        bd = d;
+        best = u;
+      }
+    }
+    if (best) this.enqueue(b, [best]);
   }
 
   /** Training done: the Kin comes out of the door as the lodge's warrior (the same person and id), to the rally point or the yard. */
@@ -5767,10 +5959,21 @@ export class Units {
     u.wait = Math.trunc(this.between(WAR.restTicks) / 10);
     const n = q.made++;
     const to = q.rally ? this.spotNear(q.rally, n % 24, 130) : this.spotNear(P.yard, n % 24, 130);
-    this.startMove(u, to);
+    this.startMove(u, to, true); // step 102: orders queued behind its training come after this walk
     this.seek(u, to);
     const f = this.offset(to, [P.side, P.out], 0, unitsFromCm(1000));
     u.face[0] = f[0]; u.face[1] = f[1]; u.face[2] = f[2];
+  }
+
+  /** Step 102: at one end of its beat: back to the other. */
+  private turnBack(u: Unit): void {
+    const to = u.patrol as V;
+    u.patrol = [u.post[0], u.post[1], u.post[2]];
+    this.setPost(u, to);
+    this.setTarget(u, to);
+    u.walking = true;
+    u.running = true;
+    this.seek(u, to);
   }
 
   /** A warrior takes an order of its own (attack, attack-move, guard, stand). */
@@ -5891,7 +6094,7 @@ export class Units {
             }
           }
         }
-        if (queue && this.ordered(u)) {
+        if (queue && this.waits(u)) {
           if (u.queue.length < ECONOMY.queueMax) u.queue.push({ kind: 'move', target: q });
           continue;
         }
@@ -7572,7 +7775,13 @@ export class Units {
             u.running = false;
             this.unwait(u);
             u.path = null;
-            if (u.order === ORDER_AMOVE) u.order = ORDER_NONE;
+            if (u.order === ORDER_AMOVE) {
+              if (u.patrol) this.turnBack(u);
+              else {
+                u.order = ORDER_NONE;
+                this.nextOrder(u); // step 102
+              }
+            }
           }
           else if (u.order === ORDER_TASK) {
             const next = u.queue.shift();
@@ -8479,6 +8688,7 @@ export class Units {
     u.path = null;
     if (u.type === KIN && !isWarrior(u)) {
       u.order = ORDER_NONE;
+      if (u.state === ALIVE && this.nextOrder(u)) return; // step 102
       this.goLife(u);
       return;
     }
@@ -8494,6 +8704,7 @@ export class Units {
       if (u.order !== ORDER_NONE) u.order = ORDER_NONE;
       this.setTarget(u, u.p);
       if (!auto) this.setPost(u, u.p);
+      if (u.state === ALIVE) this.nextOrder(u); // step 102
     }
   }
 
@@ -8512,6 +8723,7 @@ export class Units {
     t.hp -= dmg;
     t.hurt = this.tickNo;
     if (t.chant && t.role === ROLE_SINGER) this.stopChant(t);
+    if (t.hp <= 0 && !t.killed && from && this.hostile(t, from) && from.village < this.kills.length) this.kills[from.village]++;
     if (t.hp <= 0 && t.state === FLYING) {
       t.killed = true;
       t.deathBack = true;
@@ -9513,6 +9725,7 @@ export class Units {
       mix(u.state); mix(u.stateT); mix(u.act); mix(u.acting ? 1 : 0); mix(u.swing); mix(u.react);
       mix(u.role); mix(u.disguisedAs);
       mix(u.job); mix(u.tree); mix(u.slot); mix(u.work); mix(u.log); mix(u.groundId); mix(u.queue.length);
+      if (u.patrol) { mix(u.patrol[0]); mix(u.patrol[1]); mix(u.patrol[2]); }
       mix(u.site); mix(u.homeId); mix(u.dest); mix(u.moveIn); mix(u.born);
       mix(u.path ? u.pathI : -1); mix(u.path ? u.path.length : -1); mix(u.pend ? u.pend.id : 0);
       mix(u.lodge); mix(u.inside ? 1 : 0); mix(u.hold ? 1 : 0); mix(u.tower); mix(u.onTower ? 1 : 0); mix(u.towerSoak); mix(u.dummy); mix(u.drill); mix(u.chant ? 1 : 0); mix(u.sneak ? 1 : 0); mix(u.walking ? 1 : 0);
@@ -9551,6 +9764,7 @@ export class Units {
     mix(this.uprooting.length);
     mix(this.wrecks.length);
     for (const q of this.lodgeQ.values()) {
+      if (q.repeat) mix(-7);
       mix(q.lodge); mix(q.left); mix(q.made); mix(q.ids.length);
       for (const id of q.ids) mix(id);
       mix(q.rally ? q.rally[0] : 0); mix(q.rally ? q.rally[1] : 0);
@@ -9562,6 +9776,9 @@ export class Units {
     mix(this.woods.checksum());
     mix(this.groups.size);
     for (const b of this.busy) mix(b);
+    for (const n of this.woodPct) if (n) mix(n);
+    for (const n of this.keepFree) if (n) mix(-n);
+    for (const n of this.kills) mix(n);
     mix(this.births.length);
     mix(this.rng.getState());
     return h >>> 0;

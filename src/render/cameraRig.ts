@@ -185,8 +185,19 @@ export class CameraRig {
     return 2 * d * Math.tan(MathUtils.degToRad(FOV_DEG / 2));
   }
 
+  /** Step 102: how many flights were asked for (a flight ends the camera's following). */
+  flights = 0;
+
+  /** Step 102: keeps the focus on something that moves: like a flight, but the tilt and the zoom stay yours. */
+  track(dir: Vector3): void {
+    const up = _v1.copy(Y).applyQuaternion(this.target.q);
+    _q1.setFromUnitVectors(up, _v2.copy(dir).normalize());
+    this.target.q.premultiply(_q1).normalize();
+  }
+
   /** Fly smoothly so the focus ends at dir (heading carried along, no spin). */
   flyTo(dir: Vector3, altitude?: number): void {
+    this.flights++;
     const up = _v1.copy(Y).applyQuaternion(this.target.q);
     _q1.setFromUnitVectors(up, _v2.copy(dir).normalize());
     this.target.q.premultiply(_q1).normalize();

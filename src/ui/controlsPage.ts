@@ -1,0 +1,146 @@
+/**
+ * Step 102 (Elliott): the controls page: every key and mouse control on one screen. Opened from the title, the pause
+ * menu, Settings or F9; closed with F9, Esc, the button or a click beside it. It needs no world, so it works before a
+ * match has loaded. A control added to the game belongs in CONTROLS too.
+ */
+type Group = readonly [title: string, rows: readonly (readonly [keys: string, what: string])[]];
+
+export const CONTROLS: readonly Group[] = [
+  ['Camera', [
+    ['W A S D, arrows', 'Move the view'],
+    ['Screen edge', 'Move the view (off in Settings if you like)'],
+    ['Middle drag', 'Take hold of the land and pull it'],
+    ['Wheel', 'Zoom in and out'],
+    ['Q, E', 'Turn the view'],
+    ['Alt + right drag', 'Turn the view with the mouse'],
+    ['Home', 'Back to your village'],
+    ['F5 to F8', 'Fly to a saved view'],
+    ['Shift + F5 to F8', 'Save this view'],
+    ['Space', 'Fly to the newest alert'],
+    ['Minimap click', 'Fly there'],
+  ]],
+  ['Selecting', [
+    ['Click', 'Select one'],
+    ['Drag a box', 'Select a group: the warriors if there are any, else the Kin'],
+    ['Ctrl + drag', 'Select everyone in the box'],
+    ['Shift + click', 'Add or take out one'],
+    ['Double-click, Ctrl + click', 'All of that kind in view'],
+    ['F1 or .', 'Add the nearest idle Kin (press again for one more)'],
+    ['Shift + F1 or .', 'Every idle Kin in view'],
+    ['F2', 'All your warriors'],
+    [',', 'Your idle warriors'],
+    ['F4', 'Your Spiritcaller; again flies to her; twice quickly follows her'],
+    ['Ctrl or Alt + Shift + 1 to 9', 'Make this selection a group'],
+    ['Ctrl or Alt + 1 to 9', 'Select that group; twice quickly flies to it'],
+    ['Esc', 'Cancel, then clear the selection'],
+  ]],
+  ['Orders', [
+    ['Right-click', 'Go, chop, build, train, attack, climb in: whatever fits what is there'],
+    ['Right drag', 'Spread them along a line'],
+    ['Shift + any order', 'Add it to the end of their orders'],
+    ['M', 'Move'],
+    ['H', 'Stop'],
+    ['P', 'Pray at the Spirit Circle'],
+    ['L', 'Back to village life; in a canoe or balloon: land and get out'],
+  ]],
+  ['Kin', [
+    ['C', 'Chop a tree'],
+    ['R', 'Repair a building'],
+    ['B', 'Build'],
+  ]],
+  ['Warriors', [
+    ['F', 'Attack'],
+    ['G', 'Move and attack on the way'],
+    ['X', 'Patrol to a place and back'],
+    ['T', 'Guard'],
+    ['Z', 'Stand ground'],
+    ['K', 'Chant (Truthsingers)'],
+    ['V', 'Disguise (Shades; Shift + V takes it off)'],
+    ['N', 'Sneak (Shades)'],
+    ['B', 'Set fire (only Shades selected)'],
+    ['Alt held', 'Show everyone\'s health'],
+  ]],
+  ['Building', [
+    ['B', 'The build bar, then a Hut'],
+    ['R or wheel', 'Turn the plot (Shift + R the other way)'],
+    ['Click', 'Place it'],
+    ['Shift + click', 'Place it and keep placing; the selected Kin build them in turn'],
+    ['Delete', 'Cancel the selected plot or building work'],
+  ]],
+  ['Lodges', [
+    ['T', 'Train one more'],
+    ['Shift + T', 'Train five more'],
+    ['Y', 'Keep training on or off'],
+    ['Right-click the ground', 'Where new warriors gather'],
+  ]],
+  ['Spells', [
+    ['1 to 0, I, O, J', 'Aim the spell in that place (Spiritcaller selected)'],
+    ['Click', 'Cast it there'],
+    ['Right-click, Esc', 'Put it away'],
+    ['Tab', 'The next page of spells'],
+  ]],
+  ['The match', [
+    ['F10 or Pause', 'Pause: speed, controls, save and leave, restart'],
+    ['- and =', 'Slower, faster'],
+    ['Esc', 'Settings (with nothing selected)'],
+    ['F9', 'This page'],
+    ['F11', 'Full screen'],
+    ['F3', 'Performance figures'],
+  ]],
+];
+
+let page: HTMLElement | null = null;
+
+export function controlsOpen(): boolean {
+  return page !== null;
+}
+
+export function closeControls(): void {
+  page?.remove();
+  page = null;
+}
+
+export function openControls(): void {
+  if (page) return;
+  const el = (tag: string, cls: string, text = ''): HTMLElement => {
+    const e = document.createElement(tag);
+    e.className = cls;
+    e.textContent = text;
+    return e;
+  };
+  page = el('div', 'match-screen keys-page');
+  const box = el('div', 'match-box hud-wood keys-box');
+  box.append(el('div', 'match-head', 'Controls'));
+  const cols = el('div', 'keys-cols');
+  for (const [title, rows] of CONTROLS) {
+    const g = el('div', 'keys-group');
+    g.append(el('h3', '', title));
+    for (const [keys, what] of rows) {
+      const r = el('div', 'keys-row');
+      r.append(el('b', '', keys), el('span', '', what));
+      g.append(r);
+    }
+    cols.append(g);
+  }
+  const close = el('button', 'match-btn match-go', 'Close');
+  close.addEventListener('click', closeControls);
+  box.append(cols, close);
+  page.append(box);
+  page.addEventListener('click', (e) => { if (e.target === page) closeControls(); });
+  for (const t of ['pointerdown', 'pointerup', 'wheel', 'contextmenu'] as const) page.addEventListener(t, (e) => e.stopPropagation());
+  document.body.append(page);
+}
+
+/** F9 opens and closes it anywhere; while it is open the other keys do nothing (Esc closes it). */
+if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => {
+  if (e.code === 'F9' && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (page) closeControls();
+    else openControls();
+  } else if (page) {
+    e.stopImmediatePropagation();
+    if (e.code === 'Escape') closeControls();
+    else if (!/^F\d+$/.test(e.code)) e.preventDefault();
+  }
+}, { capture: true });

@@ -115,3 +115,5 @@ export const ICON_FIRE = svg(`<path d="M3.5 20.5L12 13l8.5 7.5"/><path d="M12 11
 export const ICON_CANOE = svg(`<path d="M2.5 12.5c3 3.2 6 4.5 9.5 4.5s6.5-1.3 9.5-4.5"/><path d="M5 13.8h14"/><path d="M3 19c2 1 4 1 6 0s4-1 6 0 4 1 6 0"/><path d="M15 6l-4 9"/>`);
 export const ICON_BALLOON = svg(`<path d="M12 2.8c3.9 0 6.5 2.9 6.5 6.4 0 3.2-2.7 5.4-4.3 7.3h-4.4C8.2 14.6 5.5 12.4 5.5 9.2c0-3.5 2.6-6.4 6.5-6.4z"/><path d="M9.8 16.5l.6 2.2M14.2 16.5l-.6 2.2"/><rect x="9.5" y="18.7" width="5" height="2.6" rx=".6"/>`);
 export const ICON_LAND = svg(`<path d="M12 3.5v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M3.5 19.5h17"/>`);
+/** Step 102: patrol: two posts and the beat between them. */
+export const ICON_PATROL = svg(`<circle cx="5" cy="16.5" r="2.2"/><circle cx="19" cy="16.5" r="2.2"/><path d="M6.5 12c2.5-4.5 8.5-4.5 11 0M15.2 11.4l2.6.8.7-2.7"/><path d="M9.5 16.5h5" stroke-dasharray="1.6 1.6"/>`);

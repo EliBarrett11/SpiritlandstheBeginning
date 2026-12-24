@@ -37,6 +37,42 @@ All 207 pictures were also compared as the browser unpacks them for the graphics
 
 ---
 
+## Step 105: quality of life: orders, seeing units through cover, controls page, save and resume (2026-12-24)
+
+Elliott (2026-12-24): "These are really great additions let's get them all done today." (the Idle Kin button, units through cover, twelve small ideas, a controls page, save and resume, fuller end stats). Written as step 102 in the code's comments; steps 101 and 103 went live first.
+
+**Built.**
+- **Idle Kin** (button, F1 or `.`): each press adds the nearest idle Kin to the selection. With Shift: every idle Kin in view.
+- **Units through cover** (`src/render/seeThrough.ts`): a line in the tribe's colour round whatever part of a person is behind trees, buildings, rocks or a hill, and round people under a cloud. Only people you can see already: the fog of war and hidden Shades still work. One draw (two with clouds), no textures. Can be switched off in Settings.
+- **Order queue:** Shift with any order adds it to the end. The queued places are drawn while Shift is held.
+- **Box select** takes the warriors when there are any in the box; Ctrl+drag takes everyone.
+- **Patrol** (X): warriors walk between here and there, and fight what they meet.
+- **Lodges:** Train +1 (T), +5 (Shift+T) and Keep training (Y), which goes on as long as there are Kin to spare.
+- **Work settings:** a slider for how many Kin stock the woodpile, and a number of Kin that never take work on their own.
+- **Hover info:** logs left in a tree; time to a Hut's next birth; what a lodge is training.
+- **Range rings:** a Watch Tower's throw (27 m, amber) and sight (45 m, pale) while placing, hovering or selected; a spell's reach round the Spiritcaller while aiming.
+- **Follow camera:** F4 twice quickly; moving the view lets go.
+- **Minimap** flashes where you are attacked or a building is finished, with an arrow at the rim when it is off the map.
+- **Controls page** (`src/ui/controlsPage.ts`): every key and mouse control, on F9, the title, the pause menu and Settings. A match waits while it is open.
+- **Save and resume** (`src/sim/record.ts`, `src/ui/saveSlot.ts`): one save, in the browser: every minute, on pause, and when the page is left. Continue on the title brings it back, paused, with the groups and the view. A save is your commands; the match is played forward from the start behind the loading bar and checked against the save. An update that changes the rules ends an old save, and the game says so.
+- **End screen:** enemies beaten in fights, logs cut, spells cast, and a graph of people or warriors over time.
+
+**Tests.** New `test/qol102.test.ts` (12) and `test/save102.test.ts` (2: a replayed match has the same checksum and goes on the same for 400 ticks; changed rules are noticed). In the browser (software GPU): a match was saved, left and continued with the same tick and checksum; units showed behind a Hut and under a heavy front. Full `npm test`: 822 of 825 passed; the three that failed under load (vision14c, wood, a kinClips time-out) passed when run on their own. tick10a, tick10b and tick12a miss their 4 ms on this cloud CPU, by the same amount as the live version run beside it. `npm run check:shaders` on Ultra accepts every shader.
+
+**Perf.** Not measured (no GPU here). New budget line "Units through cover", 0.1 ms.
+
+**Notes for Elliott.** Continue takes longer for a longer match: about 1 ms a tick on this cloud CPU, so about 40 s for an hour, less on your PC. Patrol is on X because O is a spell key.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Browser checks | Fixing | Total |
+|---|---|---|---|---|---|
+| 8 | 20 | 35 | 25 | 5 | about 90 |
+
+Wasted time: the first browser check ran without the people data and waited 7 minutes for nothing; two merges with steps 101 and 103.
+
+---
+
 ## Step 104: downloads behind the title (2026-12-24)
 
 Step 2 of 4 of the start-up plan Elliott approved at 11:08.

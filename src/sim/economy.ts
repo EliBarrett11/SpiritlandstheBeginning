@@ -193,6 +193,9 @@ export const WAR = {
    * on the smallest plot. test/lodgeLine13aFix.test.ts checks one ring holds them.
    */
   queueMax: [34, 34, 34, 34] as readonly number[],
+  /** Step 102, a lodge on repeat: it keeps this many in its line, and leaves a village its last few Kin. */
+  repeatLine: 2,
+  repeatLeave: 4,
   /**
    * 13a-fix: the line rings the lodge (lodgeLine.ts): round its plot, ringOutCm outside the plot's edge (the plot is
    * solid to walking: as close to the walls as a Kin can stand, like a builder). Places every ringGapCm, the first

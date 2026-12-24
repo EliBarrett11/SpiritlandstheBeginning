@@ -22,7 +22,18 @@ export interface SideTally {
   razed: number;
   /** Warriors trained (warriors seen for the first time). */
   trained: number;
+  /** Step 102: enemies its people killed in fights, logs cut, spells cast. */
+  kills: number;
+  logs: number;
+  casts: number;
+  /** Step 102: its people (Kin and warriors) every HISTORY_EVERY ticks, for the end screen's graph. */
+  readonly history: number[];
+  /** Its warriors at the same times. */
+  readonly army: number[];
 }
+
+/** Step 102: how often the people are written down for the graph (ticks: 30 s). */
+export const HISTORY_EVERY = 300;
 
 export class Match {
   /** The villages playing (in seat order). */
@@ -47,7 +58,7 @@ export class Match {
     for (const v of villages) {
       this.sides.push(v);
       this.outAt.push(-1);
-      this.tally.push({ peak: 0, lost: 0, built: 0, razed: 0, trained: 0 });
+      this.tally.push({ peak: 0, lost: 0, built: 0, razed: 0, trained: 0, kills: 0, logs: 0, casts: 0, history: [], army: [] });
     }
     for (const set of [this.seenDead, this.seenWarrior, this.seenBuilt, this.razedIds]) set.clear();
     this.ownerOf.clear();
@@ -63,12 +74,14 @@ export class Match {
   step(tick: number, units: Units, buildings: Buildings): void {
     if (!this.on || tick % MATCH_EVERY !== 0) return;
     const people = this.sides.map(() => 0);
+    const army = this.sides.map(() => 0);
     const seat = (v: number): number => this.sides.indexOf(v);
     for (const u of units.list) {
       const k = seat(u.village);
       if (k < 0 || u.type !== KIN || u.role > 4) continue;
       if (u.state === ALIVE) {
         people[k]++;
+        if (isWarrior(u)) army[k]++;
         if (isWarrior(u) && !this.seenWarrior.has(u.id)) {
           this.seenWarrior.add(u.id);
           this.tally[k].trained++;
@@ -101,7 +114,15 @@ export class Match {
     }
     let left = 0, last = -1;
     for (let k = 0; k < this.sides.length; k++) {
-      this.tally[k].peak = Math.max(this.tally[k].peak, people[k]);
+      const t = this.tally[k], v = this.sides[k];
+      t.peak = Math.max(t.peak, people[k]);
+      t.kills = units.kills[v] ?? 0;
+      t.logs = units.logsCut[v] ?? 0;
+      t.casts = units.casts[v] ?? 0;
+      if (tick % HISTORY_EVERY === 0) {
+        t.history.push(people[k]);
+        t.army.push(army[k]);
+      }
       if (this.outAt[k] < 0 && people[k] === 0) this.outAt[k] = tick;
       if (this.outAt[k] < 0) {
         left++;
@@ -119,7 +140,7 @@ export class Match {
     for (let k = 0; k < this.sides.length; k++) {
       mix(this.sides[k]); mix(this.outAt[k]);
       const t = this.tally[k];
-      mix(t.peak); mix(t.lost); mix(t.built); mix(t.razed); mix(t.trained);
+      mix(t.peak); mix(t.lost); mix(t.built); mix(t.razed); mix(t.trained); mix(t.kills); mix(t.logs); mix(t.casts);
     }
     mix(this.winner); mix(this.endedAt);
   }

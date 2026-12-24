@@ -21,6 +21,9 @@ const ROWS_PER_FRAME = 16;
  * The ground picture is redrawn a few rows a frame whenever the view has moved (or the land changed), into a hidden
  * canvas that is shown once complete. The dots are redrawn 10 times a second.
  */
+/** Step 102: how long an alert flash shows (s). */
+const PING_S = 6;
+
 export class Minimap {
   readonly el: HTMLDivElement;
   private readonly canvas: HTMLCanvasElement;
@@ -81,7 +84,7 @@ export class Minimap {
     this.canvas.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
   }
 
-  /** Step 17d: alert flashes (a place, a colour, when), drawn as rings for 3 s. */
+  /** Step 17d: alert flashes (a place, a colour, when), drawn as rings (step 102: for 6 s). */
   private readonly pings: { p: number[]; colour: string; t: number }[] = [];
   private nowMs = 0;
   ping(dir: readonly number[], colour: string): void {
@@ -233,22 +236,40 @@ export class Minimap {
           g.fillRect(q.x - r, q.y - r, r * 2, r * 2);
         }
       }
-    // Step 17d: alert flashes: two rings closing in on the place, then fading (3 s).
+    // Step 17d: alert flashes: two rings closing in on the place, then fading. Step 102: longer, with a bright spot in
+    // the middle that blinks, and one beyond the map's rim (the far side) as an arrow on the rim pointing the way.
     for (let k = this.pings.length - 1; k >= 0; k--) {
       const pg = this.pings[k], age = (this.nowMs - pg.t) / 1000;
-      if (age > 3) {
+      if (age > PING_S) {
         this.pings.splice(k, 1);
         continue;
       }
       const q = P(pg.p);
-      if (!q.inside) continue;
-      g.strokeStyle = pg.colour;
-      g.globalAlpha = Math.max(0, 1 - age / 3);
+      const fade = Math.min(1, (PING_S - age) / 1.5);
+      g.strokeStyle = g.fillStyle = pg.colour;
+      if (!q.inside) {
+        const dx = q.x - h, dy = q.y - h, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
+        const r = h - 5 - 3 * Math.abs(Math.sin(age * 5));
+        g.globalAlpha = fade;
+        g.beginPath();
+        g.moveTo(h + ux * r, h + uy * r);
+        g.lineTo(h + ux * (r - 10) - uy * 7, h + uy * (r - 10) + ux * 7);
+        g.lineTo(h + ux * (r - 10) + uy * 7, h + uy * (r - 10) - ux * 7);
+        g.closePath();
+        g.fill();
+        g.globalAlpha = 1;
+        continue;
+      }
+      g.globalAlpha = fade * (0.55 + 0.45 * Math.sin(age * 9));
+      g.beginPath();
+      g.arc(q.x, q.y, 3, 0, Math.PI * 2);
+      g.fill();
+      g.globalAlpha = fade;
       g.lineWidth = 2;
       for (const ph of [0, 0.5]) {
         const f = ((age + ph) % 1);
         g.beginPath();
-        g.arc(q.x, q.y, 4 + (1 - f) * 16, 0, Math.PI * 2);
+        g.arc(q.x, q.y, 4 + (1 - f) * 18, 0, Math.PI * 2);
         g.stroke();
       }
       g.globalAlpha = 1;

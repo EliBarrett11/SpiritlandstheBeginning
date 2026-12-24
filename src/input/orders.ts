@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
-import { ALIVE, CALLER, DOWN, isWarrior, KIN, ORDER_CHOP, ORDER_MOVE, ORDER_TASK, ORDER_TRAIN, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, type Unit } from '../sim/units';
+import { ALIVE, CALLER, DEAD, DOWN, DROWNED, isWarrior, KIN, ORDER_NONE, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, type Unit } from '../sim/units';
 import { queueMaxOf } from '../sim/lodgeLine';
 import { DESTROYED, LODGE_SHIELD, isKinBuilt, type Building } from '../sim/buildings';
 import { SPHERE_UNITS } from '../sim/cube';
@@ -13,7 +13,7 @@ import { Hud } from '../ui/hud';
 import { CURSOR_ATTACK, CURSOR_BUILD, CURSOR_CHOP, CURSOR_MOVE, CURSOR_TRAIN } from '../ui/icons';
 
 /** Step 10b: an order button waiting for a click (Move, Chop; the warriors' Attack, Attack-move, Guard). */
-export type OrderMode = 'move' | 'chop' | 'attack' | 'amove' | 'guard' | 'repair' | 'fire';
+export type OrderMode = 'move' | 'chop' | 'attack' | 'amove' | 'guard' | 'patrol' | 'repair' | 'fire';
 
 /** The player's village (and tribe). Step 11a: the debug "control the rival" switch changes it (a live binding). */
 export let PLAYER_VILLAGE = 0;
@@ -39,12 +39,11 @@ export class OrderInput {
   debug: boolean;
   mode: OrderMode | null = null;
   shift = false;
-  private readonly groups: number[][] = [];
+  readonly groups: number[][] = [];
   private lastGroup = { n: -1, t: 0 };
   /** Step 9b, tools: the last group made (which keys reached the page). */
   groupSet = { n: -1, how: '', t: 0 };
   private lastClick = { t: 0, x: 0, y: 0 };
-  private idleNext = 0;
   private frame = 0;
   private hoverTree = -1;
   private cursor = '';
@@ -116,7 +115,7 @@ export class OrderInput {
   ) {
     this.debug = debug;
     this.hud = new Hud({
-      idle: () => this.nextIdle(),
+      idle: (all) => this.nextIdle(all),
       move: () => this.setMode('move'),
       chop: () => this.setMode('chop'),
       stop: () => this.stop(),
@@ -127,6 +126,7 @@ export class OrderInput {
       attack: () => this.setMode('attack'),
       amove: () => this.setMode('amove'),
       guard: () => this.setMode('guard'),
+      patrol: () => this.setMode('patrol'),
       hold: () => this.hold(),
       disguise: () => this.disguise(false),
       sneak: () => this.sneak(),
@@ -260,7 +260,7 @@ export class OrderInput {
   }
 
   setMode(m: OrderMode | null): void {
-    const war = m === 'amove' || m === 'guard';
+    const war = m === 'amove' || m === 'guard' || m === 'patrol';
     const need = war ? this.warriors() : m === 'fire' ? this.ofRole(ROLE_SHADE) : m === 'repair' ? this.ofRole(ROLE_KIN) : this.own();
     this.mode = m && need.length ? m : null;
   }
@@ -359,7 +359,15 @@ export class OrderInput {
         if (add && this.kin.selected.has(best)) this.kin.selected.delete(best);
         else this.kin.selected.add(best);
       } else if (near && !add) this.kin.selected.add(near.id);
-    } else for (const p of pts) if (ok(p.id) && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) this.kin.selected.add(p.id);
+    } else {
+      const inBox = pts.filter((p) => ok(p.id) && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1).map((p) => p.id);
+      // Step 102: warriors in the box: the Kin among them stay at their work (Ctrl held: everyone).
+      const war = !same && !this.debug && inBox.some((id) => isWarrior(units.byId(id) as Unit));
+      for (const id of inBox) {
+        const u = units.byId(id);
+        if (!war || !u || u.type === CALLER || isWarrior(u)) this.kin.selected.add(id);
+      }
+    }
     this.mode = null;
   }
 
@@ -453,14 +461,14 @@ export class OrderInput {
       const vAt = this.hooks.vesselAt(x, y);
       const out = ids.filter((id) => !aboard.includes(id));
       if (vAt > 0 && out.length) {
-        this.world.issue({ kind: 'board', ids: out, vessel: vAt });
+        this.world.issue({ kind: 'board', ids: out, vessel: vAt, queue });
         return true;
       }
       // Step 16a: your finished Dock or Balloon Hut: each Kin makes a vessel there.
       const kinOnly = out.filter((id) => { const u = this.world.units.byId(id); return !!u && u.type === KIN && !isWarrior(u); });
       const yard = kinOnly.length ? this.hooks.yardAt(x, y) : null;
       if (yard) {
-        this.world.issue({ kind: 'craft', ids: kinOnly, building: yard.id });
+        this.world.issue({ kind: 'craft', ids: kinOnly, building: yard.id, queue });
         return true;
       }
     }
@@ -473,7 +481,7 @@ export class OrderInput {
       const foe = this.enemyAt(x, y);
       if (foe) {
         const fighters = ids.filter((id) => { const u = this.world.units.byId(id); return !!u && !(u.role === ROLE_SHADE && u.disguisedAs >= 0); });
-        if (fighters.length) this.world.issue({ kind: 'attack', ids: fighters, unit: foe.id });
+        if (fighters.length) this.world.issue({ kind: 'attack', ids: fighters, unit: foe.id, queue });
         this.kin.markTarget(new THREE.Vector3(...(this.kin.personAt(foe.id)?.feet ?? [0, 0, 0])));
         return true;
       }
@@ -486,12 +494,12 @@ export class OrderInput {
     }
     if (bAt && theirs && (want === 'attack' || (want === null && war.length))) {
       const fighters = (want === 'attack' ? ids : war).filter((id) => { const u = this.world.units.byId(id); return !!u && !(u.role === ROLE_SHADE && u.disguisedAs >= 0); });
-      if (fighters.length) this.world.issue({ kind: 'attack', ids: fighters, building: bAt.id });
+      if (fighters.length) this.world.issue({ kind: 'attack', ids: fighters, building: bAt.id, queue });
       return true;
     }
     // Repair (or right-click your burning building): Kin put the fire out, then mend it with wood.
     if (bAt && !theirs && kinIds.length && (want === 'repair' || (want === null && bAt.fire > 0))) {
-      this.world.issue({ kind: 'repair', ids: kinIds.filter((id) => this.world.units.byId(id)?.type === KIN), building: bAt.id });
+      this.world.issue({ kind: 'repair', ids: kinIds.filter((id) => this.world.units.byId(id)?.type === KIN), building: bAt.id, queue });
       return true;
     }
     if (want === 'repair') return false;
@@ -499,9 +507,9 @@ export class OrderInput {
     if (war.length && (want === null || want === 'attack' || want === 'amove')) {
       const dm = this.dummyAt(x, y);
       if (dm >= 0) {
-        this.world.issue({ kind: 'attack', ids: war, dummy: dm });
+        this.world.issue({ kind: 'attack', ids: war, dummy: dm, queue });
         const at = this.kin.dummyAt.get(dm);
-        if (kinIds.length && at) this.world.issue({ kind: 'moveUnits', ids: kinIds, target: this.toSphere(at) });
+        if (kinIds.length && at) this.world.issue({ kind: 'moveUnits', ids: kinIds, target: this.toSphere(at), queue });
         return true;
       }
     }
@@ -511,7 +519,7 @@ export class OrderInput {
     if (!want && (war.length || her.length)) {
       const tower = this.hooks.towerAt(x, y);
       if (tower) {
-        this.world.issue({ kind: 'postTower', ids: [...her, ...war], tower: tower.id });
+        this.world.issue({ kind: 'postTower', ids: [...her, ...war], tower: tower.id, queue });
         if (!kinIds.some((id) => !her.includes(id))) return true;
       }
     }
@@ -527,7 +535,7 @@ export class OrderInput {
     }
     // Step 65: the Sky Stone: the Kin go and hammer at it (it breaks open in the end).
     if (!want && kinIds.length && this.hooks.skyAt(x, y)) {
-      this.world.issue({ kind: 'crack', ids: kinIds });
+      this.world.issue({ kind: 'crack', ids: kinIds, queue });
       if (!war.length) return true;
     }
     // Step 62: a Watcher Head: the Kin kneel and pray there (it gives a spell charge); not while it sleeps.
@@ -536,13 +544,13 @@ export class OrderInput {
       if (head >= 0) {
         const H = this.world.units.heads, h = H.list[head];
         if (h && !H.awake(h)) this.say(`The Watcher Head sleeps (it wakes in ${Math.max(1, Math.ceil((h.sleepUntil - this.world.tick) / 600))} min)`);
-        else this.world.issue({ kind: 'worship', ids: kinIds, head });
+        else this.world.issue({ kind: 'worship', ids: kinIds, head, queue });
         if (!war.length) return true;
       }
     }
     // Step 12a: your Spirit Circle: the Kin pray there.
     if (!want && kinIds.length && this.onCircle(x, y)) {
-      this.world.issue({ kind: 'pray', ids: kinIds });
+      this.world.issue({ kind: 'pray', ids: kinIds, queue });
       if (!war.length) return true;
     }
     // A finished lodge of yours: the Kin go and train there (the warriors walk to it).
@@ -555,14 +563,14 @@ export class OrderInput {
         const fresh = kinIds.filter((id) => !(q?.ids.includes(id)) && this.world.units.byId(id)?.role === 0);
         if (room <= 0) this.say(`${this.hooks.lodgeName(lodge.type)}'s line is full (${most})`);
         else if (fresh.length > room) this.say(`Only ${room} more can join the line at ${this.hooks.lodgeName(lodge.type)}`);
-        if (fresh.length && room > 0) this.world.issue({ kind: 'trainAt', ids: fresh, lodge: lodge.id });
+        if (fresh.length && room > 0) this.world.issue({ kind: 'trainAt', ids: fresh, lodge: lodge.id, queue });
         if (!war.length) return true;
       }
     }
     // Step 9b: a Hut plot or unfinished Hut: help build it (Kin only).
     const site = want || !kinIds.length ? -1 : this.hooks.siteAt(x, y);
     if (site >= 0) {
-      this.world.issue({ kind: 'build', ids: kinIds, site });
+      this.world.issue({ kind: 'build', ids: kinIds, site, queue });
       if (!war.length) return true;
     }
     const tree = (want !== null && want !== 'chop') || !kinIds.length || site >= 0 ? -1 : this.treeAt(x, y);
@@ -576,8 +584,8 @@ export class OrderInput {
     if (!g) return false;
     const target = this.toSphere(g);
     const rest = site >= 0 || tree >= 0 ? war : ids;
-    if (want === 'attack' || want === 'amove' || want === 'guard') {
-      this.world.issue(want === 'guard' ? { kind: 'guard', ids: war, target } : { kind: 'attackMove', ids: war, target });
+    if (want === 'attack' || want === 'amove' || want === 'guard' || want === 'patrol') {
+      this.world.issue({ kind: want === 'guard' ? 'guard' : want === 'patrol' ? 'patrol' : 'attackMove', ids: war, target, queue });
       if (kinIds.length && site < 0 && tree < 0) this.world.issue({ kind: 'moveUnits', ids: kinIds, target, queue });
     } else this.world.issue({ kind: 'moveUnits', ids: rest, target, queue });
     this.kin.markTarget(g);
@@ -619,7 +627,7 @@ export class OrderInput {
   /** Step 12a: Pray: the selected Kin (not warriors) kneel at the Spirit Circle. */
   pray(): void {
     const ids = this.own().filter((id) => !isWarrior(this.world.units.byId(id) as Unit));
-    if (ids.length) this.world.issue({ kind: 'pray', ids });
+    if (ids.length) this.world.issue({ kind: 'pray', ids, queue: this.shift });
     this.mode = null;
   }
 
@@ -656,8 +664,12 @@ export class OrderInput {
   /** Step 17d: saved camera views (F5-F8). */
   private readonly views: { dir: THREE.Vector3; alt: number }[] = [];
 
-  /** Step 17d: F4: your Spiritcaller selected (pressed again: the camera centres on her). */
+  private callerAt = -1e9;
+
+  /** Step 17d: F4: your Spiritcaller selected (pressed again: the camera centres on her; step 102: twice quickly: it stays with her). */
   selectCaller(): void {
+    const quick = performance.now() - this.callerAt < 450;
+    this.callerAt = performance.now();
     const c = this.world.units.list.find((u) => u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE);
     if (!c) {
       this.say('Your Spiritcaller is not here now');
@@ -666,9 +678,19 @@ export class OrderInput {
     const again = this.kin.selected.size === 1 && this.kin.selected.has(c.id);
     this.kin.selected.clear();
     this.kin.selected.add(c.id);
-    if (again) this.centreOn([c.id]);
+    if (quick) {
+      const id = c.id;
+      this.cam.startFollow(() => {
+        const u = this.world.units.byId(id);
+        // Down or thrown: the camera waits where she lies.
+        return u && u.state !== DEAD && u.state !== DROWNED ? this.follower.set(u.p[0], u.p[1], u.p[2]).normalize() : null;
+      });
+      this.say('The camera stays with your Spiritcaller: move it to let go');
+    } else if (again) this.centreOn([c.id]);
     this.mode = null;
   }
+
+  private readonly follower = new THREE.Vector3();
 
   /** Step 17c: a selection card: keep only that person (Shift: drop it from the selection). */
   pick(id: number, shift: boolean): void {
@@ -696,14 +718,45 @@ export class OrderInput {
     this.mode = null;
   }
 
-  /** `.`: selects the next idle Kin of yours and centres on it. */
-  nextIdle(): void {
-    const idle = this.world.units.list.filter((u) => this.isOwn(u) && !isWarrior(u) && !u.log && u.order !== ORDER_CHOP && u.order !== ORDER_MOVE && u.order !== ORDER_TASK && u.order !== ORDER_TRAIN);
-    if (!idle.length) return;
-    const u = idle[this.idleNext++ % idle.length];
-    this.kin.selected.clear();
-    this.kin.selected.add(u.id);
-    this.centreOn([u.id]);
+  /** A Kin of yours with nothing to do (as the top bar counts them). */
+  private idleKin(u: Unit): boolean {
+    return this.isOwn(u) && u.role === ROLE_KIN && !u.log && !u.vessel && (u.order === ORDER_WANDER || u.order === ORDER_NONE);
+  }
+
+  /**
+   * F1, `.` or the top bar's idle Kin. Step 102 (Elliott): each press adds one more idle Kin to the selection, the
+   * nearest to the middle of the view first (three presses: three Kin, ready to send to a lodge). A selection of
+   * anything else starts afresh. `all` (Shift): every idle Kin near the middle of the view at once.
+   */
+  nextIdle(all = false): void {
+    const units = this.world.units, sel = this.kin.selected;
+    for (const id of [...sel]) {
+      const u = units.byId(id);
+      if (!u || !this.idleKin(u)) {
+        sel.clear();
+        break;
+      }
+    }
+    this.mode = null;
+    const mid = this.cam.rig.focus.clone().normalize();
+    const far = (u: Unit): number => this._v.set(u.p[0], u.p[1], u.p[2]).normalize().distanceTo(mid) * R;
+    const left = units.list.filter((u) => this.idleKin(u) && !sel.has(u.id)).map((u) => ({ id: u.id, d: far(u) })).sort((a, b) => a.d - b.d || a.id - b.id);
+    if (!left.length) {
+      this.say(sel.size ? `All ${sel.size} idle Kin are selected` : 'No idle Kin');
+      return;
+    }
+    const view = Math.max(35, this.cam.rig.screenGroundSpan() * 0.75);
+    if (all) {
+      const near = left.filter((k) => k.d <= view);
+      if (near.length) {
+        for (const k of near) sel.add(k.id);
+        this.say(`${sel.size} idle Kin selected`);
+        return;
+      }
+    }
+    // The first one: the camera goes there only when it is out of view.
+    if (!sel.size && left[0].d > view) this.centreOn([left[0].id]);
+    sel.add(left[0].id);
   }
 
   private onKey(e: KeyboardEvent): void {
@@ -721,7 +774,7 @@ export class OrderInput {
       return;
     }
     if (e.code === 'Period' && !e.repeat) {
-      this.nextIdle();
+      this.nextIdle(e.shiftKey);
       return;
     }
     // Step 17d: F1 the next idle Kin, F2 the whole army, Comma the idle warriors, F4 your Spiritcaller (twice:
@@ -729,7 +782,7 @@ export class OrderInput {
     if (!this.debug && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
       if (e.code === 'F1') {
         e.preventDefault();
-        this.nextIdle();
+        this.nextIdle(e.shiftKey);
         return;
       }
       if (e.code === 'F2' || e.code === 'Comma') {
@@ -807,6 +860,7 @@ export class OrderInput {
       if (e.code === 'KeyF') this.setMode('attack');
       else if (e.code === 'KeyG') this.setMode('amove');
       else if (e.code === 'KeyT') this.setMode('guard');
+      else if (e.code === 'KeyX') this.setMode('patrol'); // step 102
       else if (e.code === 'KeyZ') this.hold();
       else if (e.code === 'KeyV') this.disguise(e.shiftKey);
       else if (e.code === 'KeyN') this.sneak();
@@ -846,8 +900,8 @@ export class OrderInput {
     const warSel = this.selKinds[1] + this.selKinds[2] + this.selKinds[3] + this.selKinds[4];
     let want = '';
     // Step 10b: a spear point over a dummy (warriors selected), or with Attack / Attack-move waiting.
-    const overDummy = warSel > 0 && this.pointer.x >= 0 && this.mode !== 'chop' && this.mode !== 'move' && this.mode !== 'guard' && this.dummyAt(this.pointer.x, this.pointer.y) >= 0;
-    if (this.ownSel.size && this.pointer.x >= 0 && !this.hooks.placing() && (overDummy || this.mode === 'attack' || this.mode === 'amove' || this.mode === 'fire' || (!this.mode && this.enemyAt(this.pointer.x, this.pointer.y)))) want = CURSOR_ATTACK;
+    const overDummy = warSel > 0 && this.pointer.x >= 0 && this.mode !== 'chop' && this.mode !== 'move' && this.mode !== 'guard' && this.mode !== 'patrol' && this.dummyAt(this.pointer.x, this.pointer.y) >= 0;
+    if (this.ownSel.size && this.pointer.x >= 0 && !this.hooks.placing() && (overDummy || this.mode === 'attack' || this.mode === 'amove' || this.mode === 'patrol' || this.mode === 'fire' || (!this.mode && this.enemyAt(this.pointer.x, this.pointer.y)))) want = CURSOR_ATTACK;
     else if (this.ownSel.size && this.mode === 'repair') want = CURSOR_BUILD;
     else if (this.ownSel.size && this.pointer.x >= 0 && !this.hooks.placing()) {
       this.hoverSite = this.mode ? -1 : this.hooks.siteAt(this.pointer.x, this.pointer.y);

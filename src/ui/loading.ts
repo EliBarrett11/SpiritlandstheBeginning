@@ -102,18 +102,28 @@ class Loading {
     setTimeout(() => el.remove(), 700);
   }
 
-  /** Loading failed: say so, with a way to try again. */
-  fail(err: unknown): void {
+  /** Step 102: a saved match is played forward to where it was left: the bar starts again and shows how far it is. */
+  replay(share: number, clock: string): void {
+    if (!this.el) return;
+    preload.onFile = null;
+    this.bar.style.transition = 'none';
+    this.bar.style.transform = `scaleX(${share})`;
+    this.text.textContent = `Returning to your match (${clock})`;
+    this.pct.textContent = `${Math.floor(share * 100)}%`;
+  }
+
+  /** Loading failed: say so, with a way to try again (or another button). */
+  fail(err: unknown, text = 'The game could not finish loading. Check your connection and try again.', button = 'Try again', act = (): void => location.reload()): void {
     this.show();
     preload.onFile = null;
     const el = this.el!;
     el.classList.add('loading-failed');
-    this.text.textContent = 'The game could not finish loading. Check your connection and try again.';
+    this.text.textContent = text;
     this.pct.textContent = '';
     const again = document.createElement('button');
     again.className = 'match-btn';
-    again.textContent = 'Try again';
-    again.addEventListener('click', () => location.reload());
+    again.textContent = button;
+    again.addEventListener('click', act);
     const why = document.createElement('div');
     why.className = 'loading-why';
     why.textContent = err instanceof Error ? err.message : String(err);
