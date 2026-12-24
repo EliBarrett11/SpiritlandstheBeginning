@@ -17,7 +17,7 @@ The Lion Clan's first own look, from Elliott's seven U16 pictures. Only drawn wi
 - The kilt and sash go with the legs, so the deep lunges of step 119 stay inside them.
 - `TRIBE_OUTFITS` in `people.ts` says who wears what in each tribe. The Bison Shade now draws its dagger too (step 119). The Bison outfits come out byte for byte the same.
 
-**Weight.** The far Lion Shieldbearer is about 12,000 triangles with sword and shield. Not measured on a real graphics card.
+**Weight.** The far Lion Shieldbearer is about 13,000 triangles with sword and shield. Not measured on a real graphics card.
 
 **Tests.** Full suite in two parts at once, without tick10a, tick10b and tick12a (this cloud CPU always fails them): 150 files, 883 tests, all passed but two timing checks (vision and wood, 400 people), which passed when run again on their own. `check:shaders` on Ultra with `?proof=1&tribe=1`: all 72 shaders accepted (ground 15 textures).
 
