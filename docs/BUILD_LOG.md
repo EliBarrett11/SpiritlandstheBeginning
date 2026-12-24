@@ -4,6 +4,37 @@ Newest entry at the top.
 
 ---
 
+## Step 120: Lion Shieldbearer, the first Lion unit (2026-12-24)
+
+The Lion Clan's first own look, from Elliott's seven U16 pictures. Only drawn with `?proof=1`; the rules did not change. (Steps 112 to 115, the rest of the Bison, are in this version too, and steps 116 to 119 were merged in from main.)
+
+**Built** (outfit `shield5`, man and woman, near and far; `garments.mjs` `UNIT=shield5`, pieces cut by `key_u16.py`, both in the private people repository).
+- **The lion's own face** lies over the brow of the cap: real shape for the muzzle, brows and ears, not a flat picture. **Two great fangs** stand up at the temples, straight like teeth and bent back at the tips, so they do not read as the Bison's horns. Beads and a claw hang beside the face.
+- **Tawny mane cloak and ruff**, made like the Bison's fur cloak but from the Lion's own twelve locks.
+- **Blue shoulder cloth** with paws and zigzag, cut longer than the Bison's so the paws show under the ruff; **sash** with claw marks and a hem of claws, between two strips of mane; claw necklace, a cluster of claws at the belt, pouch.
+- **Paw shield.**
+- The cloth is painted blue in the pictures: the tool turns it into the red the game dyes, so it takes the tribe's exact colour.
+- The kilt and sash go with the legs, so the deep lunges of step 119 stay inside them.
+- `TRIBE_OUTFITS` in `people.ts` says who wears what in each tribe. The Bison Shade now draws its dagger too (step 119). The Bison outfits come out byte for byte the same.
+
+**Weight.** The far Lion Shieldbearer is about 12,000 triangles with sword and shield. Not measured on a real graphics card.
+
+**Tests.** Full suite in two parts at once, without tick10a, tick10b and tick12a (this cloud CPU always fails them): 150 files, 883 tests, all passed but two timing checks (vision and wood, 400 people), which passed when run again on their own. `check:shaders` on Ultra with `?proof=1&tribe=1`: all 72 shaders accepted (ground 15 textures).
+
+**Pictures** (project files): `art/reboot/tribes/proof/` (`lion_shield_group.jpg`, `lion_shield_close.jpg`, `lion_and_bison_far.jpg`, clip `lion_shield.mp4`).
+
+**Notes for Elliott.** Open the game with `?proof=1&tribe=1` and train a few Shieldbearers. The other Lion units still wear the shared clothes until their pictures are in.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Pictures | Fixing | Total |
+|---|---|---|---|---|---|
+| 5 | 12 | 10 | 15 | 8 | about 50 |
+
+Slowest: filming on the software GPU and the full test run.
+
+---
+
 ## Step 119 (steps 116 to 119): people move like people, fights hit like fights (2026-12-24)
 
 Elliott asked for idle and everyday movement that is more natural, relaxed and alive (warriors as well as Kin), and combat that is clearer, more exaggerated, more aggressive and more natural. Four steps, all in how people are drawn: the rules (`src/sim`) are untouched, so old saves still play. Steps 112 to 115 belong to the Bison outfits on another branch. Needs the people repo's branch on its main first.
