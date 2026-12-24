@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 110: Bison proof, small Hut and Shieldbearer in their own look (2026-12-24)
+## Step 111: Bison proof, small Hut and Shieldbearer in their own look (2026-12-24)
 
 Elliott approved a proof before every tribe is rebuilt: one unit and one building of the Bison, as close to the approved pictures as the game can draw them, with clothes that move. It is only drawn with `?proof=1`; a normal match looks as before. The rules did not change.
 
@@ -15,7 +15,7 @@ Elliott approved a proof before every tribe is rebuilt: one unit and one buildin
 
 **Checked** in a separate scene on the software GPU. Not measured on a real graphics card.
 
-**Tests.** New `test/sway.test.ts`. Full suite in two parts at once, without tick10a, tick10b and tick12a (this cloud CPU always fails them): 144 files, 849 tests, all passed. After that only which side of the legs the cloak keeps to changed (shader, no rules); the type check and the sway, people and tribe tests were run again and passed. `check:shaders` on Ultra, with and without `?proof=1`: every shader accepted.
+**Tests.** New `test/sway.test.ts`. Full suite in two parts at once, without tick10a, tick10b and tick12a (this cloud CPU always fails them): after joining weather step 4, 145 files, 854 tests: all passed but one timing check (vision14c, 400 people), which passed when run again on its own. `check:shaders` on Ultra, with and without `?proof=1`: every shader accepted.
 
 **Pictures** (project files): `art/reboot/tribes/proof/` (Hut with two Shieldbearers, one close up, a 5 second clip of the cloak).
 
@@ -28,6 +28,39 @@ Elliott approved a proof before every tribe is rebuilt: one unit and one buildin
 | 8 | 17 | 14 | 12 | 5 | about 55 |
 
 Slowest: converting the two bodies from FBX (4 min) and the software GPU (about 20 s before the first picture).
+
+---
+
+## Step 110: Weather step 4, swamp, volcanic, autumn and highland (2026-12-24)
+
+Elliott (14:14): "Go ahead!" The fourth look step of the approved design: Mirefen, Ashlands, Emberleaf and Stonecrown each make their own weather of a front. With this every terrain has its everyday front.
+
+**Built.**
+- **Mirefen:** a drizzle of short, fine drops, rings on the black water, and the low fog a little thicker while it lasts.
+- **Ashlands:** soft dark ash that falls slowly and settles as a thin grey dusting on ground, rocks and roofs, gone again after about 3 minutes. Between fronts small embers float up off the dark ground; most of all you see them at night.
+- **Emberleaf:** hard wind and light rain, with red and gold leaves blowing past, some skipping over the ground.
+- **Stonecrown:** a cold hard wind and no rain; cloud sits on the ridges and peaks (ground above about 14 to 26 m) and creeps over them. Between fronts the shadows of fast, high cloud race over the land.
+- **High peaks** (above about 42 m) get snow in Mirefen, Emberleaf and Stonecrown too. In the Ashlands ash falls there.
+- **Readable:** the peak cloud thins out round the spot looked at and where it meets the rock.
+- **Wildlife** shelters from all of it. **The badge** says Drizzle, Falling ash, Wind and rain or Cold wind. **Test page:** the four terrains, and High peak now finds these lands too.
+- **Presets:** as for rain: Medium half, Low a third. Lowest gets a little ash, leaves and rain, but no embers or peak cloud. Weather Off has none of it.
+- Technical: `airFx.ts` (SnowView also makes ash; SparkView, LeafView, PeakCloudView, each made only on a planet with that terrain), `weatherKinds.ts` (their shares), `weather.ts` (`uDust`, `uHighCloud`; the high cloud's shadows reuse the clouds' own pattern). The leaves use Emberleaf's leaf sheet, loaded once. The ground stays at 16 textures.
+
+**Left for later steps:** trees are not dusted; fires do not flatten in the wind yet; the rare events (weather steps 5 and 6) wait for the speed check on Elliott's PC.
+
+**Tests.** New `test/weather110.test.ts` (4). Full suite: 848 of 848 passed (tick10a, tick10b and tick12a always fail on this cloud CPU and were not run; no rules changed). `npm run check:shaders` on Ultra: all accepted, ground 16 textures; also run on WebGPU with the drizzle, ash, embers, leaves, peak cloud and high cloud playing close up, without an error.
+
+**Perf.** Not measured (no GPU here). Please check F3 on `?weathertest=1&land=2220-0000022220&seed=3`: front None against Heavy, Close and Village view, in each of the four terrains.
+
+**Shots** (cloud software renderer on WebGL2, Medium graphics, 1280 x 720): `/mnt/project-files/shots/weather-w4/`.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|
+| 3 | 5 | 20 | 30 | 5 | about 65 |
+
+Wasted time: about 5 minutes on a picture taken of the wrong place because the software renderer was still drawing the one before.
 
 ---
 

@@ -35,6 +35,10 @@ export const uGreySky = uniform(new THREE.Color(0.4, 0.43, 0.47));
 export const uHere = uniform(new THREE.Vector3(1, 0, 1));
 /** Step 109: 1 while the match has weather: the terrains' moods between fronts (drifting snow, waves in the grass). */
 export const uMood = uniform(0);
+/** Step 110: the colour of what settles on things where the camera looks: snow, or the Ashlands' ash. */
+export const uDust = uniform(new THREE.Color(0.72, 0.74, 0.77));
+/** Step 110: shadows of the fast, high cloud over Stonecrown between fronts (0..1). */
+export const uHighCloud = uniform(0);
 /** The wind (unit). */
 export const uWindDir = uniform(new THREE.Vector3(1, 0, 0));
 /** How far the ragged cloud edges have drifted (m, world). */
@@ -51,9 +55,8 @@ function ragged(p: N): N {
 }
 
 /** Cloud cover (0..1) over a world position. */
-export function cloudCover(p: N): N {
+export function cloudCover(p: N, rag: N = ragged(p)): N {
   const up = normalize(p);
-  const rag = ragged(p);
   const edge = rag.mul(0.28);
   // Step 101: showers: holes in the cloud where the sun breaks through.
   const hole = smoothstep(0.12, 0.42, rag);
@@ -63,7 +66,10 @@ export function cloudCover(p: N): N {
 }
 
 /** The cover over the point being lit (one shared node, so a material works it out once for all its lights). */
-const coverHere: N = cloudCover(positionWorld);
+const ragHere: N = ragged(positionWorld);
+const coverHere: N = cloudCover(positionWorld, ragHere);
+/** (The high cloud's shadows are the same broken pattern, so they cost next to nothing.) */
+const highHere: N = smoothstep(0.02, 0.4, ragHere).mul(uHighCloud).mul(0.45);
 
 /** Sunlight left under full cloud (dim and cool), moonlight, and the light of the sky itself. */
 const SUN_LEFT = [0.16, 0.19, 0.24] as const;
@@ -71,7 +77,7 @@ const MOON_LEFT = 0.6;
 const SKY_LEFT = [0.6, 0.65, 0.74] as const;
 
 /** What the cloud leaves of the sunlight, the moonlight and the skylight at the point being lit (factors). */
-export const sunShade = (): N => mix(vec3(1), vec3(...SUN_LEFT), coverHere);
+export const sunShade = (): N => mix(vec3(1), vec3(...SUN_LEFT), coverHere).mul(float(1).sub(highHere));
 export const moonShade = (): N => mix(vec3(1), vec3(MOON_LEFT), coverHere);
 export const skyShade = (): N => mix(vec3(1), vec3(...SKY_LEFT), coverHere);
 
@@ -122,9 +128,10 @@ export function trail(p: N): N {
 }
 const leftHere: N = trail(positionWorld);
 const wetHere: N = leftHere.x.mul(uHere.x);
-/** Step 109: a dusting of snow on what faces up (`facing`: how much, 0..1). */
-export const dusted = (c: N, facing: N): N => mix(c, vec3(...DUST), leftHere.y.mul(uHere.y).mul(smoothstep(0.55, 0.9, facing)).mul(0.62));
+/** Step 109: a dusting of snow (step 110: or ash) on what faces up (`facing`: how much, 0..1). */
+export const dusted = (c: N, facing: N): N => mix(c, uDust, leftHere.y.mul(uHere.y).mul(smoothstep(0.55, 0.9, facing)).mul(0.62));
 export const DUST = [0.72, 0.74, 0.77] as const;
+export const ASH_DUST = [0.165, 0.155, 0.143] as const;
 /** Wet things: darker and shinier (`k`: how much of it this material takes). */
 export const wetColour = (c: N, k = 0.3): N => c.mul(float(1).sub(wetHere.mul(k)));
 export const wetRough = (r: N, to = 0.38): N => mix(r, float(to), wetHere.mul(0.75));

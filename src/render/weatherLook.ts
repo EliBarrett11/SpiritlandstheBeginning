@@ -118,7 +118,7 @@ export function coverAt(fronts: readonly FrontNow[], dir: readonly number[]): nu
   return c;
 }
 
-export type SkyState = 'clear' | 'gathering' | 'overcast' | 'clearing' | 'rain' | 'snow' | 'sand' | 'wind';
+export type SkyState = 'clear' | 'gathering' | 'overcast' | 'clearing' | 'rain' | 'snow' | 'sand' | 'wind' | 'drizzle' | 'ash' | 'leaves' | 'peaks';
 
 /** The sky in a word, from the cover now and a little later. */
 export function skyState(now: number, soon: number): SkyState {
