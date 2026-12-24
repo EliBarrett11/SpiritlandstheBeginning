@@ -20,6 +20,7 @@ import {
   add, Builder, cross, DECAL, KIND, KL, lashing, lathe, len, lerp3, mul, norm, panel, pole, ridgeRunner, rng, skull, stone, sub, surface, tribeBanner, tube,
   type HutModel, type LodOpts, type PartInfo, type V3,
 } from './hutKit';
+import type { Dress } from './tribeDress';
 import { clothBand, feathers, plotStakes, trample } from './lodgeKit';
 
 /** Seat heights (m above the vessel's origin) and spacing (m), shared with the renderer's seated people. */
@@ -341,7 +342,7 @@ export function buildBalloon(L: LodOpts, seed: number): HutModel {
 // ---------------------------------------------------------------- the buildings
 
 /** Step 16a: the Dock (R3-7): a boat shed on the shore and a pier on piles over the water. */
-export function buildDock(L: LodOpts, seed: number): HutModel {
+export function buildDock(L: LodOpts, seed: number, T?: Dress): HutModel {
   const parts: PartInfo[] = [];
   const O = new Builder(parts), C = new Builder(parts), D = new Builder(parts);
   const r = rng(seed);
@@ -351,6 +352,7 @@ export function buildDock(L: LodOpts, seed: number): HutModel {
   const postAt: V3[] = [];
   for (const z of shedZ) for (const x of [-2.45, 2.45]) postAt.push([x, 0, z]);
   postAt.forEach((p, k) => {
+    if (T) return T.foot(O, L, p, 0.62, 0.42, 0.02 + 0.025 * k, seed + 10 + k * 7);
     O.begin(`footing ${k}`, { layer: KL.stone, kind: KIND.solid, tIn: 0.02 + 0.025 * k, grounded: true, sink: 0.12 });
     stone(O, [p[0], 0.02, p[2]], 0.26 + r() * 0.06, 0.18, 0.26 + r() * 0.05, seed + 10 + k, L.lod >= 2 ? 0 : 1, r() * 3);
   });
@@ -405,7 +407,7 @@ export function buildDock(L: LodOpts, seed: number): HutModel {
     return { p: [x, 0.06, z], u: z, v: x };
   }, (p) => [p[0], p[1] - 1, p[2]], (_ri, _ci, p) => [p[0], 0, -5.6]);
   if (L.lod <= 2) {
-    C.begin('back wall hides', { layer: KL.hide, kind: KIND.hide, tIn: 0.62, tint: [0.95, 0.86, 0.72] });
+    C.begin('back wall hides', { layer: KL.hide, kind: KIND.hide, tIn: 0.62, tint: T ? T.hide : [0.95, 0.86, 0.72] });
     panel(C, [-2.45, eaveY - 0.1, -5.62], [2.45, eaveY - 0.1, -5.62], eaveY - 0.15, L.lod >= 1 ? 3 : 6, L.lod >= 1 ? 2 : 4, 0.04, 0.02, seed + 60, [0, 0, -1]);
     C.begin('gable hide', { layer: KL.hide, kind: KIND.hide, tIn: 0.64 });
     panel(C, [-1.2, ridgeY - 0.5, -5.62], [1.2, ridgeY - 0.5, -5.62], 0.9, 2, 1, 0.02, 0.0, seed + 61, [0, 0, -1]);
@@ -419,8 +421,9 @@ export function buildDock(L: LodOpts, seed: number): HutModel {
       pole(O, [s * 2.85, eaveY - 0.2, z], [0, ridgeY + 0.12, z], 0.06, 0.055, seed + 70 + k * 2 + s, Math.max(3, L.sides - 1), 2, 0.02);
     }
   }
+  const o0 = O.count;
   for (const s of [-1, 1]) {
-    O.begin('turf roof', { layer: KL.turf, kind: KIND.solid, tIn: 0.84 + (s > 0 ? 0.04 : 0) });
+    O.begin('turf roof', { layer: T ? KL.thatch : KL.turf, kind: KIND.solid, tIn: 0.84 + (s > 0 ? 0.04 : 0) });
     const rows = L.lod >= 2 ? 3 : 6, cols = L.lod >= 2 ? 6 : 14;
     surface(O, rows + 1, cols + 1, false, (ri, ci) => {
       const t = ri / rows, z = -6.15 + (6.0 * ci) / cols;
@@ -429,13 +432,24 @@ export function buildDock(L: LodOpts, seed: number): HutModel {
     }, (p) => [0, p[1] - 2, p[2]], (_ri, _ci, p) => [0, ridgeY, p[2]]);
   }
   // Step 108: a dyed runner over the ridge with the tribe's sign on both slopes.
-  ridgeRunner(O, L, 1.0, -5.9, -0.4, -3.1, 1.5, (side, d, z) => {
+  if (T) {
+    const at = (side: number, s: number, z: number, out: number): V3 => {
+      const n = norm([side * (ridgeY - eaveY), 3.0, 0]);
+      return add([side * 3.0 * (1 - s), eaveY - 0.12 + (ridgeY + 0.32 - eaveY) * s + 0.12 * Math.sin(Math.max(0, s) * Math.PI) + 0.05 * Math.sin(z * 1.7 + side), z], mul(n, out));
+    };
+    T.thatch(O, C, o0, C.count, seed);
+    T.gable(C, L, at, -6.15, -0.15, 3.4, seed, 0.12);
+    O.begin('gable bar', { layer: KL.wood, kind: KIND.solid, tIn: 0.99 });
+    pole(O, [-1.5, 2.42, 0.02], [1.5, 2.42, 0.02], 0.08, 0.075, seed + 38, L.sides, 3, 0.02, true);
+    T.emblem(O, C, L, [0, 2.8, 0.16], 1.25, 0.3, 1.02, seed);
+    T.banner(O, C, L, [2.95, 0, -0.35], 5.2, seed + 90);
+  } else ridgeRunner(O, L, 1.0, -5.9, -0.4, -3.1, 1.5, (side, d, z) => {
     if (d === 0) return [0, ridgeY + 0.56, z];
     const t = 1 - d * 0.22;
     return [side * (3.0 - 3.0 * t), eaveY - 0.12 + (ridgeY + 0.2 - (eaveY - 0.12)) * t + 0.12 * Math.sin(t * Math.PI) + 0.05 * Math.sin(z * 1.7 + side) + 0.12 + 0.24 * Math.max(0, 1 - d * 1.4), z];
   });
-  O.begin('ridge turf', { layer: KL.turf, kind: KIND.solid, tIn: 0.95 });
-  tube(O, [[0, ridgeY + 0.22, -6.2], [0, ridgeY + 0.28, -3.1], [0, ridgeY + 0.22, -0.1]], [0.2, 0.22, 0.2], 5, [0, ridgeY, -3]);
+  O.begin('ridge turf', { layer: T ? KL.thatch : KL.turf, kind: KIND.solid, tIn: 0.95 });
+  tube(O, [[0, ridgeY + 0.22, -6.2], [0, ridgeY + 0.28, -3.1], [0, ridgeY + 0.22, -0.1]], T ? [0.1, 0.1, 0.1] : [0.2, 0.22, 0.2], 5, [0, ridgeY, -3]);
   // The canoe being hewn in the shed, on trestles.
   for (const z of [-4.4, -1.8]) {
     O.begin('trestle', { layer: KL.wood, kind: KIND.solid, tIn: 0.66, grounded: true, sink: 0.05 });
@@ -443,12 +457,14 @@ export function buildDock(L: LodOpts, seed: number): HutModel {
   }
   canoeParts(O, C, { ...L, lod: Math.max(L.lod, 1) }, seed + 5, [0, 0.65, -3.1], false, 0.68);
   // ---- Finishing touches (1.0 - 1.04): the heron prow on the gable, the pennant pole, charms, paddles, rope coils.
-  artCard(C, 'gable heron', DECAL.prow, [0, ridgeY + 0.15, -0.2], [0, 0, 1], [0, 1, 0], 0.9, 0.9 / 1.216, 1.01);
-  O.begin('pennant pole', { layer: KL.wood, kind: KIND.solid, tIn: 1.0, grounded: true, sink: 0.3 });
-  pole(O, [2.75, -0.3, -0.5], [2.8, 5.4, -0.5], 0.05, 0.035, seed + 90, Math.max(3, L.sides - 2), 3, 0.01);
-  artCard(C, 'pennant', DECAL.pennant, [2.84, 4.95, 0.12], [0, 0, 1], [0, 1, 0], 1.3, 0.76, 1.01, { wind: 1, cols: L.lod >= 2 ? 2 : 6, rows: 2 });
+  if (!T) artCard(C, 'gable heron', DECAL.prow, [0, ridgeY + 0.15, -0.2], [0, 0, 1], [0, 1, 0], 0.9, 0.9 / 1.216, 1.01);
+  if (!T) {
+    O.begin('pennant pole', { layer: KL.wood, kind: KIND.solid, tIn: 1.0, grounded: true, sink: 0.3 });
+    pole(O, [2.75, -0.3, -0.5], [2.8, 5.4, -0.5], 0.05, 0.035, seed + 90, Math.max(3, L.sides - 2), 3, 0.01);
+    artCard(C, 'pennant', DECAL.pennant, [2.84, 4.95, 0.12], [0, 0, 1], [0, 1, 0], 1.3, 0.76, 1.01, { wind: 1, cols: L.lod >= 2 ? 2 : 6, rows: 2 });
+  }
   if (L.lod <= 1) {
-    clothBand(C, [2.8, 4.4, -0.5], [0, 1, 0], 0.05, 0.12, L.sides + 1, 1.01);
+    if (!T) clothBand(C, [2.8, 4.4, -0.5], [0, 1, 0], 0.05, 0.12, L.sides + 1, 1.01);
     const charms: [number, number, number, number][] = [[0, 0.5, 0.5, 1], [0.5, 0.5, 1, 1], [0, 0, 0.5, 0.5], [0.5, 0, 1, 0.5]];
     charms.forEach((sb, k) => {
       artCard(C, 'eave charm', DECAL.charms, [-2.2 + k * 1.45, eaveY - 0.32, -0.5], [1, 0, 0], [0, 1, 0], 0.22, 0.34, 1.02, { sub: sb, wind: 0.5 });
@@ -476,7 +492,7 @@ export function buildDock(L: LodOpts, seed: number): HutModel {
 }
 
 /** Step 16a: the Balloon Hut (R3-8): a round launch deck under a gantry holding a balloon ready to fly; a lean-to store. */
-export function buildBalloonHut(L: LodOpts, seed: number): HutModel {
+export function buildBalloonHut(L: LodOpts, seed: number, T?: Dress): HutModel {
   const parts: PartInfo[] = [];
   const O = new Builder(parts), C = new Builder(parts), D = new Builder(parts);
   const r = rng(seed);
@@ -484,13 +500,15 @@ export function buildBalloonHut(L: LodOpts, seed: number): HutModel {
   const deckY = 0.62, deckR = 3.3;
   // ---- Footings (0 - 20 %): stones under the deck's ring of posts and the gantry's legs.
   const nPost = L.lod >= 2 ? 8 : 12;
-  for (let k = 0; k < nPost; k++) {
+  if (T) T.footings(O, L, { cx: 0, cz: 0, rx: deckR - 0.1, rz: deckR - 0.1, n: 2, h: deckY, hDoor: deckY, doorA: Math.PI / 2, doorHalf: 0.7 }, 17, seed, 1.1);
+  else for (let k = 0; k < nPost; k++) {
     const a = (k / nPost) * Math.PI * 2;
     O.begin(`deck footing ${k}`, { layer: KL.stone, kind: KIND.solid, tIn: 0.02 + (0.12 * k) / nPost, grounded: true, sink: 0.1 });
     stone(O, [Math.cos(a) * (deckR - 0.2), 0.02, Math.sin(a) * (deckR - 0.2)], 0.22 + r() * 0.06, 0.15, 0.22, seed + 10 + k, L.lod >= 2 ? 0 : 1, a);
   }
   const legs: V3[] = [[-3.95, 0, -1.3], [-3.95, 0, 1.3], [3.95, 0, -1.3], [3.95, 0, 1.3]];
   legs.forEach((p, k) => {
+    if (T) return T.foot(O, L, p, 0.8, 0.5, 0.15 + 0.01 * k, seed + 30 + k * 7);
     O.begin(`gantry footing ${k}`, { layer: KL.stone, kind: KIND.solid, tIn: 0.15 + 0.01 * k, grounded: true, sink: 0.12 });
     stone(O, [p[0], 0.03, p[2]], 0.32, 0.2, 0.32, seed + 30 + k, L.lod >= 2 ? 0 : 1, r() * 3);
   });
@@ -556,7 +574,7 @@ export function buildBalloonHut(L: LodOpts, seed: number): HutModel {
     O.begin('store post', { layer: KL.pinebark, kind: KIND.solid, tIn: 0.64, grounded: true, sink: 0.2 });
     pole(O, [sx + dx, -0.2, sz + dz], [sx + dx, h, sz + dz], 0.06, 0.05, seed + 90 + dx + dz, Math.max(3, L.sides - 1), 2, 0.02);
   }
-  C.begin('store roof', { layer: KL.hide, kind: KIND.hide, tIn: 0.7, tint: [0.9, 0.8, 0.66] });
+  C.begin('store roof', { layer: KL.hide, kind: KIND.hide, tIn: 0.7, tint: T ? T.hide : [0.9, 0.8, 0.66] });
   panel(C, [sx - 1.1, 1.95, sz - 0.7], [sx + 1.1, 1.95, sz - 0.7], 1.5, 3, 2, 0.04, 0.0, seed + 95, norm([0, 1, 0.9]));
   for (let k = 0; k < 3; k++) {
     O.begin('rolled hide', { layer: KL.envelope, kind: KIND.solid, tIn: 0.72, grounded: k === 0, tint: [1, 0.95, 0.88] });
@@ -574,17 +592,25 @@ export function buildBalloonHut(L: LodOpts, seed: number): HutModel {
     tube(O, [[x * 1.6, beamY - 0.1, 0], [x, 8.6, 0], [x * 0.5, 8.95, 0]], [0.022, 0.022, 0.022], 3, [x, beamY, 0]);
   }
   // ---- Finishing touches: the skull on the crossbeam, dyed streamers, charms.
-  skull(O, [0, beamY + 0.12, 0.18], [0, 0, 1], 1.3, 1.01, L.lod >= 2 ? 0 : 1);
+  if (T) {
+    T.emblem(O, C, L, [0, beamY + 0.5, 0.26], 1.5, 0.25, 1.01, seed);
+    // Its cloths over the crossbeam either side, and locks along it.
+    for (const s of [-1, 1]) {
+      for (const x of [1.75, 2.85]) T.hang(C, L, 'skirt', [s * x, beamY + 0.17, 0.2], [0, 0, 1], 1.1, 1.15, 0.6);
+      T.fringe(C, L, (u) => [(u - 0.5) * 6.8, beamY + 0.16, s * 0.18], 6.8, [0, 0, s], 0.5, seed + s);
+    }
+  } else skull(O, [0, beamY + 0.12, 0.18], [0, 0, 1], 1.3, 1.01, L.lod >= 2 ? 0 : 1);
   if (L.lod <= 1) {
     for (const s of [-1, 1]) {
       C.begin('streamer', { layer: KL.hide, kind: KIND.cloth, tIn: 1.01 });
       panel(C, [s * 3.95, beamY - 0.2, 0.18], [s * 3.95 + 0.22, beamY - 0.25, 0.18], 2.6, 1, 4, 0.05, 0.25, seed + 100 + s, [0, 0, 1]);
       clothBand(C, [s * 3.62, 4.5, 0.75], norm([0, 1, -0.12]), 0.17, 0.22, L.sides + 1, 1.01);
     }
-    artCard(C, 'gantry pennant', DECAL.pennant, [-4.0, 6.3, 1.4], [0, 0, 1], [0, 1, 0], 1.1, 0.64, 1.02, { wind: 1, cols: 4, rows: 2 });
+    if (!T) artCard(C, 'gantry pennant', DECAL.pennant, [-4.0, 6.3, 1.4], [0, 0, 1], [0, 1, 0], 1.1, 0.64, 1.02, { wind: 1, cols: 4, rows: 2 });
     feathers(C, [3.9, 7.2, 0.9], 3, 0.25, seed + 110, L, 1.02);
   }
-  tribeBanner(O, C, L, seed + 120, [3.6, 0, 3.7], [0, 0, 1], { h: 5.6, w: 1.0, drop: 2.4 });
+  if (T) T.banner(O, C, L, [3.3, 0, 3.75], 5.6, seed + 120);
+  else tribeBanner(O, C, L, seed + 120, [3.6, 0, 3.7], [0, 0, 1], { h: 5.6, w: 1.0, drop: 2.4 });
   trample(D, L, seed, 0, 0.6, 4.2, 4.4, 0.9);
   const flames: { p: V3; spread: number }[] = [];
   for (let k = 0; k < 24; k++) {

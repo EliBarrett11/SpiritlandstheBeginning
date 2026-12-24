@@ -11,6 +11,7 @@
  */
 
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, circleStones } from '../sim/gathering';
+import type { Dress } from './tribeDress';
 import { buildEmberLodge, buildShadeLodge, buildShieldLodge, buildTower, buildTruthLodge } from './lodgeKit';
 import { buildBalloon, buildBalloonHut, buildCanoe, buildDock } from './vesselKit';
 
@@ -1546,7 +1547,7 @@ function logSeat(O: Builder, C: Builder, r: number, a: number, seed: number, L: 
 }
 
 /** The Campfire (2 x 2 cells): fire ring, coals and a burning lean-to of logs, log seats, dance ground, offerings, banner. */
-function buildCampfire(L: LodOpts, seed: number): HutModel {
+export function buildCampfire(L: LodOpts, seed: number, T?: Dress): HutModel {
   const parts: PartInfo[] = [];
   const O = new Builder(parts), C = new Builder(parts), D = new Builder(parts);
   const r = rng(seed);
@@ -1618,7 +1619,11 @@ function buildCampfire(L: LodOpts, seed: number): HutModel {
   }
   // The banner pole at the back: a crossbar, the tribe's banner and feathers.
   const bp: V3 = [Math.sin(CL.bannerA * step) * (CL.bannerR / 100), 0, Math.cos(CL.bannerA * step) * (CL.bannerR / 100)];
-  tribeBanner(O, C, L, seed + 9, bp, [0, 0, 1], { h: 4.6, w: 1.0, drop: 2.3, tIn: -1 });
+  if (T) {
+    T.banner(O, C, L, bp, 4.6, seed + 9);
+    T.foot(O, L, bp, 0.62, 0.45, -1, seed + 12);
+    T.emblem(O, C, L, add(bp, [0, 1.45, 0.16]), 0.85, 0.12, -1, seed);
+  } else tribeBanner(O, C, L, seed + 9, bp, [0, 0, 1], { h: 4.6, w: 1.0, drop: 2.3, tIn: -1 });
   // Decals: the burnt ash bed under the fire, packed earth with worn footprints round the fire and on the dance ground.
   if (L.lod <= 2) {
     D.begin('ash bed', { layer: KL.stone, kind: KIND.ashBed });
@@ -1643,23 +1648,30 @@ function buildCampfire(L: LodOpts, seed: number): HutModel {
   return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke: [], flames: [], hearth: [0, 0.4, 0] };
 }
 
+/** How wide a standing stone h high still is at y (1 at its foot, rounded off at the top). */
+function stoneWidth(h: number, y: number): number {
+  const k = y / h;
+  const top = k > 0.8 ? Math.sqrt(Math.max(0, 1 - ((k - 0.8) / 0.2) ** 2)) : 1;
+  return (1 - 0.22 * k) * (0.15 + 0.85 * top);
+}
+
+/** A standing stone's outline: the point round it at angle c, y up. */
+function stonePoint(at: V3, inward: V3, h: number, w: number, t: number, seed: number): (c: number, y: number) => V3 {
+  const side = norm(cross([0, 1, 0], inward));
+  const lean = (rng(seed)() - 0.5) * 0.08;
+  const noiseAt = (c: number, y: number): number => 1 + 0.1 * noise2(c * 2.1 + seed, y * 1.4, seed) + 0.04 * noise2(c * 6.3, y * 5.1, seed + 3);
+  return (c, y) => {
+    const k = stoneWidth(h, y) * noiseAt(c, y);
+    return add(add(at, [0, y, 0]), add(mul(side, Math.cos(c) * w * k + lean * y), mul(inward, Math.sin(c) * t * k)));
+  };
+}
+
 /** A rough standing stone: rows up its height, an oval section with noise, a rounded top. Returns its inner face. */
 function standingStone(O: Builder, at: V3, inward: V3, h: number, w: number, t: number, seed: number, L: LodOpts): (s: number, y: number) => { p: V3; n: V3 } {
-  const side = norm(cross([0, 1, 0], inward));
   const sink = 0.28;
   const rows = [12, 8, 6, 4][L.lod];
   const cols = [20, 14, 10, 6][L.lod];
-  const lean = (rng(seed)() - 0.5) * 0.08;
-  const sec = (y: number): number => {
-    const k = y / h;
-    const top = k > 0.8 ? Math.sqrt(Math.max(0, 1 - ((k - 0.8) / 0.2) ** 2)) : 1;
-    return (1 - 0.22 * k) * (0.15 + 0.85 * top);
-  };
-  const noiseAt = (c: number, y: number): number => 1 + 0.1 * noise2(c * 2.1 + seed, y * 1.4, seed) + 0.04 * noise2(c * 6.3, y * 5.1, seed + 3);
-  const point = (c: number, y: number): V3 => {
-    const k = sec(y) * noiseAt(c, y);
-    return add(add(at, [0, y, 0]), add(mul(side, Math.cos(c) * w * k + lean * y), mul(inward, Math.sin(c) * t * k)));
-  };
+  const point = stonePoint(at, inward, h, w, t, seed);
   O.begin('standing stone', { layer: KL.stone, kind: KIND.solid, grounded: true, sink, tint: [1.02, 1.02, 0.98] });
   const from = O.count;
   surface(O, rows + 1, cols, true, (ri, ci) => {
@@ -1675,7 +1687,7 @@ function standingStone(O: Builder, at: V3, inward: V3, h: number, w: number, t: 
   });
   // The inner face at lateral offset s (m) and height y: the surface point and its outward direction.
   return (s: number, y: number) => {
-    const cc = Math.acos(Math.max(-1, Math.min(1, s / (w * sec(y)))));
+    const cc = Math.acos(Math.max(-1, Math.min(1, s / (w * stoneWidth(h, y)))));
     return { p: point(cc, y), n: inward };
   };
 }
@@ -1696,7 +1708,7 @@ function spiralGroove(O: Builder, face: (s: number, y: number) => { p: V3; n: V3
 }
 
 /** The Spirit Circle (3 x 3 cells): a horseshoe of standing stones with carved spirals, the totem at the back. */
-function buildCircle(L: LodOpts, seed: number): HutModel {
+export function buildCircle(L: LodOpts, seed: number, T?: Dress): HutModel {
   const parts: PartInfo[] = [];
   const O = new Builder(parts), C = new Builder(parts), D = new Builder(parts);
   const SL = CIRCLE_LAYOUT;
@@ -1710,6 +1722,8 @@ function buildCircle(L: LodOpts, seed: number): HutModel {
     const r = rng(seed + k * 17);
     const h = s.h / 100, w = 0.42 + r() * 0.12, t = 0.24 + r() * 0.06;
     const face = standingStone(O, at, inward, h, w, t, seed + 300 + k, L);
+    // (A tribe ties its cloth round every stone, and sets its horns or mane on the taller ones.)
+    if (T) T.stone(O, C, L, stonePoint(at, inward, h, w, t, seed + 300 + k), at, h, seed + k);
     tops.push([at[0], h - 0.15, at[2]]);
     if (L.lod <= 1) spiralGroove(O, face, (r() - 0.5) * 0.1, h * (0.5 + r() * 0.1), 2.3, 0.2 + r() * 0.04, k * 1.3, 0.22, L.lod === 0 ? 4 : 3);
   });
@@ -1747,23 +1761,31 @@ function buildCircle(L: LodOpts, seed: number): HutModel {
   }
   // The bison head: skull and muzzle carved from the pole's top, long horns, glowing eyes and grooves.
   const headC = add(tp, [0, 3.78, 0.08]);
-  O.begin('totem bison', { layer: KL.carved, kind: KIND.carved, tint: [0.92, 0.84, 0.72] });
-  stone(O, headC, 0.34, 0.33, 0.3, seed + 410, L.lod <= 1 ? 1 : 0, 0);
-  stone(O, add(headC, [0, -0.2, 0.24]), 0.2, 0.2, 0.2, seed + 411, L.lod <= 1 ? 1 : 0, 0);
-  for (const sx of [-1, 1]) {
-    O.begin('totem horn', { layer: KL.daub, kind: KIND.solid, tint: [1.15, 1.06, 0.9] });
-    const hp: V3[] = [];
-    for (let k = 0; k <= 6; k++) {
-      const t = k / 6;
-      hp.push(add(headC, [sx * (0.28 + 0.42 * t), 0.1 + 0.36 * t * t, 0.05 - 0.1 * t]));
+  if (T) {
+    // The tribe's own skull or head, its cloth wrapped round the pole below, its stones at the foot, and its banner.
+    T.emblem(O, C, L, add(headC, [0, 0.12, 0.2]), 1.25, 0.2, -1, seed);
+    for (const a of [0, 1, 2]) T.wrap(C, L, 'skirt', [tp[0], 2.2, tp[2]], [Math.sin(a * 2.0944), 0, Math.cos(a * 2.0944)], (y) => rad(y) + 0.03, 2.1, 0.62);
+    T.foot(O, L, tp, 1.0, 0.45, -1, seed + 14);
+    T.banner(O, C, L, add(tp, [1.35, 0, -0.35]), 4.7, seed + 9);
+  } else {
+    O.begin('totem bison', { layer: KL.carved, kind: KIND.carved, tint: [0.92, 0.84, 0.72] });
+    stone(O, headC, 0.34, 0.33, 0.3, seed + 410, L.lod <= 1 ? 1 : 0, 0);
+    stone(O, add(headC, [0, -0.2, 0.24]), 0.2, 0.2, 0.2, seed + 411, L.lod <= 1 ? 1 : 0, 0);
+    for (const sx of [-1, 1]) {
+      O.begin('totem horn', { layer: KL.daub, kind: KIND.solid, tint: [1.15, 1.06, 0.9] });
+      const hp: V3[] = [];
+      for (let k = 0; k <= 6; k++) {
+        const t = k / 6;
+        hp.push(add(headC, [sx * (0.28 + 0.42 * t), 0.1 + 0.36 * t * t, 0.05 - 0.1 * t]));
+      }
+      tube(O, hp, hp.map((_, k) => 0.085 - 0.07 * (k / 6)), L.sides + 1, headC);
+      O.begin('totem bison eye', { layer: KL.stone, kind: KIND.spirit, tint: [0.05, 0.08, 0.08], extraB: 1 });
+      stone(O, add(headC, [sx * 0.17, 0.02, 0.27]), 0.035, 0.03, 0.025, seed + 420 + sx, 0, 0);
     }
-    tube(O, hp, hp.map((_, k) => 0.085 - 0.07 * (k / 6)), L.sides + 1, headC);
-    O.begin('totem bison eye', { layer: KL.stone, kind: KIND.spirit, tint: [0.05, 0.08, 0.08], extraB: 1 });
-    stone(O, add(headC, [sx * 0.17, 0.02, 0.27]), 0.035, 0.03, 0.025, seed + 420 + sx, 0, 0);
   }
   if (L.lod <= 2) {
     // Glowing grooves: down from the bison's eyes, a spiral under the mask, a zigzag lower down.
-    for (const sx of [-1, 1]) {
+    if (!T) for (const sx of [-1, 1]) {
       O.begin('spirit groove', { layer: KL.stone, kind: KIND.spirit, tint: [0.06, 0.1, 0.1], extraB: 1 });
       const g: V3[] = [];
       for (let k = 0; k <= 6; k++) g.push(add(headC, [sx * (0.17 + 0.03 * Math.sin(k)), -0.06 - 0.08 * k, 0.27 - 0.02 * k]));
@@ -1780,7 +1802,7 @@ function buildCircle(L: LodOpts, seed: number): HutModel {
   }
   if (L.lod <= 1) {
     // Streamers from the horns, rope swags to the two nearest stones with tassels; an offering bowl and a skull.
-    for (const sx of [-1, 1]) {
+    if (!T) for (const sx of [-1, 1]) {
       C.begin('totem streamer', { layer: KL.hide, kind: KIND.cloth });
       const at = add(headC, [sx * 0.55, 0.2, 0.02]);
       panel(C, add(at, [-0.04, 0, 0]), add(at, [0.04, 0, 0]), 0.75, 1, 5, 0.0, 0.02, seed + 430 + sx, front);

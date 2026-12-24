@@ -9,7 +9,7 @@ import {
   type Builder, type HutModel, type LodOpts, type V3, type WallSpec,
 } from './hutKit';
 import { LION_ART } from './tribeArt';
-import { art, BONE, buildTribeHuts, doorway, type TribeLook } from './tribeHut';
+import { art, BONE, buildTribeHuts, doorway, type LodgeLook } from './tribeHut';
 
 /** Smooth grey-brown carving stone: the clay's fine grain, its colour taken out. */
 const GREY: V3 = [0.8, 1.17, 2.15];
@@ -115,33 +115,12 @@ function lionHead(O: Builder, L: LodOpts, at: V3, out: V3, k: number, tIn: numbe
   }
 }
 
-/** The front (facing +z): two standing stones scored by claws, a block on each, a lintel, and the lion's head on it. */
-function porch(O: Builder, C: Builder, L: LodOpts, front: V3, large: boolean, seed: number): void {
-  const out: V3 = [0, 0, 1], side: V3 = [1, 0, 0];
-  const w = large ? 0.48 : 0.42, px = DOOR_W / 2 + w / 2 - 0.03, stoneY = DOOR_H - 0.12, barY = DOOR_H + 0.3, k = large ? 1.75 : 1.32;
-  for (const sgn of [-1, 1]) {
-    const foot = add(front, mul(side, sgn * px)), g = 0.96 + 0.05 * sgn;
-    O.begin(`door stone ${sgn}`, { layer: KL.daub, kind: KIND.solid, tIn: sgn > 0 ? 0.16 : 0.12, grounded: true, sink: 0.25, tint: stoneTint(g * 0.95, 0.03) });
-    block(O, L, foot, -0.25, stoneY, w, 0.42, seed + sgn);
-    O.begin('door stone cap', { layer: KL.daub, kind: KIND.solid, tIn: 0.18, tint: stoneTint(0.98, 0.02) });
-    block(O, L, add(foot, [sgn * 0.02, 0, 0.01]), stoneY + 0.012, barY, w * 1.1, 0.48, seed + 3 * sgn + 8);
-    if (L.lod <= 2) art(C, 'claw marks', LION_ART.post, 1.0, [4, 2, 1][L.lod], [6, 3, 1][L.lod], 0, (p) => sub(p, out), (x, y) =>
-      add(foot, [(x - 0.5) * w * 0.8, 0.42 + y * 1.1, 0.227]));
-    O.begin('porch cheek', { layer: KL.daub, kind: KIND.solid, tIn: 0.7, grounded: true, sink: 0.16, tint: stoneTint(0.8) });
-    surface(O, 2, 3, false, (ri, ci) => ({ p: [foot[0] + sgn * 0.05 * ci, ri === 0 ? -0.16 : barY, foot[2] - ci * 0.32], u: ci * 0.32, v: ri * barY }), (p) => add(p, [-sgn, 0, 0]), () => foot);
-  }
-  O.begin('lintel', { layer: KL.daub, kind: KIND.solid, tIn: 0.19, tint: stoneTint(0.85) });
-  surface(O, 5, 2, true, (ri, ci) => {
-    const [y, z] = [[0, 0.17], [0.3, 0.17], [0.3, -0.17], [0, -0.17], [0, 0.17]][ri];
-    return { p: add(front, [(ci - 0.5) * (DOOR_W + 0.3), DOOR_H + 0.02 + y, z]), u: ci, v: y + z };
-  }, () => add(front, [0, DOOR_H + 0.17, 0]), () => front);
-  const head = add(front, [0, DOOR_H + 0.12 + 0.52 * k, 0.2]);
-  lionHead(O, L, head, out, k, 1.02);
+/** The head's mane. deep: how far back the hood of thatch reaches (to the roof); big: how long the locks are. */
+function mane(O: Builder, C: Builder, L: LodOpts, head: V3, k: number, deep: number, big: number, tIn: number, seed: number): void {
   // A hood of thatch from the roof to the back of the head, and locks combed back over it like the lion's mane.
-  const deep = large ? 0.55 : 1.25;
   if (L.lod <= 2) {
     const n = [16, 10, 6][L.lod], rows = [4, 3, 2][L.lod];
-    O.begin('mane hood', { layer: KL.thatch, kind: KIND.solid, tIn: 1.0 });
+    O.begin('mane hood', { layer: KL.thatch, kind: KIND.solid, tIn: tIn - 0.02 });
     surface(O, rows, n + 1, false, (ri, ci) => {
       const v = ri / (rows - 1), t = -0.45 + (ci / n) * (Math.PI + 0.9), wide = 0.53 + 0.12 * v, y = head[1] + Math.sin(t) * wide * k * (1 - 0.12 * v);
       const p: V3 = [head[0] + Math.cos(t) * wide * k * 1.08, y, head[2] - 0.05 - deep * v];
@@ -153,9 +132,9 @@ function porch(O: Builder, C: Builder, L: LodOpts, front: V3, large: boolean, se
     rows.forEach(([d, half, long], q) => {
       for (let i = 0; i < n; i++) {
         const t = -0.28 + ((i + half) / (n - 1 + half)) * (Math.PI + 0.56), c = Math.cos(t), s = Math.sin(t), j = noise2(i * 3.1, q * 7 + 1, seed);
-        const id = LION_ART[`lock${((i * 3 + q) % 4) as 0 | 1 | 2 | 3}`], h = long * k * (large ? 1.2 : 1) * (0.72 + 0.3 * j) * 0.6, wd = [0.3, 0.42, 0.62][L.lod] * k * 0.62;
+        const id = LION_ART[`lock${((i * 3 + q) % 4) as 0 | 1 | 2 | 3}`], h = long * k * big * (0.72 + 0.3 * j) * 0.6, wd = [0.3, 0.42, 0.62][L.lod] * k * 0.62;
         const root = add(head, [c * d * k * 1.12, s * d * k * 0.92, 0.1 * k - (q * deep) / 4.2]), across: V3 = [-s, c, 0];
-        C.begin('mane lock', { layer: id.id, kind: KIND.art, tIn: 1.02 });
+        C.begin('mane lock', { layer: id.id, kind: KIND.art, tIn });
         surface(C, 4, 3, false, (ri, ci) => {
           const v = ri / 3, x = ci / 2 - 0.5;
           // Out from the head, forward a little, then hanging down.
@@ -165,10 +144,51 @@ function porch(O: Builder, C: Builder, L: LodOpts, front: V3, large: boolean, se
       }
     });
   }
+}
+
+/** The front (facing +z): two standing stones scored by claws, a block on each, a lintel, and the lion's head on it. */
+function porch(O: Builder, C: Builder, L: LodOpts, front: V3, o: { k: number; wide: number; deep: number; long: number }, seed: number): void {
+  const out: V3 = [0, 0, 1], side: V3 = [1, 0, 0];
+  const w = o.wide, px = DOOR_W / 2 + w / 2 - 0.03, stoneY = DOOR_H - 0.12, barY = DOOR_H + 0.3, k = o.k;
+  for (const sgn of [-1, 1]) {
+    const foot = add(front, mul(side, sgn * px)), g = 0.96 + 0.05 * sgn;
+    O.begin(`door stone ${sgn}`, { layer: KL.daub, kind: KIND.solid, tIn: sgn > 0 ? 0.16 : 0.12, grounded: true, sink: 0.25, tint: stoneTint(g * 0.95, 0.03) });
+    block(O, L, foot, front[1] - 0.25, front[1] + stoneY, w, 0.42, seed + sgn);
+    O.begin('door stone cap', { layer: KL.daub, kind: KIND.solid, tIn: 0.18, tint: stoneTint(0.98, 0.02) });
+    block(O, L, add(foot, [sgn * 0.02, 0, 0.01]), front[1] + stoneY + 0.012, front[1] + barY, w * 1.1, 0.48, seed + 3 * sgn + 8);
+    if (L.lod <= 2) art(C, 'claw marks', LION_ART.post, 1.0, [4, 2, 1][L.lod], [6, 3, 1][L.lod], 0, (p) => sub(p, out), (x, y) =>
+      add(foot, [(x - 0.5) * w * 0.8, 0.42 + y * 1.1, 0.227]));
+    O.begin('porch cheek', { layer: KL.daub, kind: KIND.solid, tIn: 0.7, grounded: true, sink: 0.16, tint: stoneTint(0.8) });
+    surface(O, 2, 3, false, (ri, ci) => ({ p: [foot[0] + sgn * 0.05 * ci, front[1] + (ri === 0 ? -0.16 : barY), foot[2] - ci * 0.32], u: ci * 0.32, v: ri * barY }), (p) => add(p, [-sgn, 0, 0]), () => foot);
+  }
+  O.begin('lintel', { layer: KL.daub, kind: KIND.solid, tIn: 0.19, tint: stoneTint(0.85) });
+  surface(O, 5, 2, true, (ri, ci) => {
+    const [y, z] = [[0, 0.17], [0.3, 0.17], [0.3, -0.17], [0, -0.17], [0, 0.17]][ri];
+    return { p: add(front, [(ci - 0.5) * (DOOR_W + 0.3), DOOR_H + 0.02 + y, z]), u: ci, v: y + z };
+  }, () => add(front, [0, DOOR_H + 0.17, 0]), () => front);
+  const head = add(front, [0, DOOR_H + 0.12 + 0.52 * k, 0.2]);
+  if (k) {
+    lionHead(O, L, head, out, k, 1.02);
+    mane(O, C, L, head, k, o.deep, o.long, 1.02, seed);
+  }
   doorway(O, C, L, LION, front, barY, seed);
 }
 
-const LION: TribeLook = {
+/** A tuft of mane round a carved pole's top. */
+function poleMane(C: Builder, L: LodOpts, at: V3, r: number, tIn: number, seed: number): void {
+  if (L.lod > 2) return;
+  const n = [9, 6, 4][L.lod];
+  for (const q of [0, 1]) for (let k = 0; k < n; k++) {
+    const a = ((k + q / 2) / n) * Math.PI * 2, out: V3 = [Math.cos(a), 0, Math.sin(a)], across: V3 = [-out[2], 0, out[0]], h = r * (2.6 + noise2(k * 3, q, seed));
+    C.begin('pole mane', { layer: LION_ART[`lock${((k + q) % 4) as 0 | 1 | 2 | 3}`].id, kind: KIND.art, tIn });
+    surface(C, 3, 2, false, (ri, ci) => {
+      const v = ri / 2;
+      return { p: add(at, add(mul(out, r * (0.3 + 1.3 * Math.sin(v * 2.2))), add(mul(across, (ci - 0.5) * r * (9 / n) * 1.5), [0, r * (0.5 + 0.35 * q) - v * v * h, 0]))), u: ci, v: 1 - v, ec: 0.2 * v * v };
+    }, (p) => sub(p, out), () => at);
+  }
+}
+
+export const LION: LodgeLook = {
   art: LION_ART,
   thatch: straw,
   footings: masonry,
@@ -176,7 +196,18 @@ const LION: TribeLook = {
   lockSize: 1.4,
   reach: 0.7,
   clothUp: 0.12,
-  porch,
+  porch: (O, C, L, front, large, seed) => porch(O, C, L, front, large ? { k: 1.75, wide: 0.48, deep: 0.55, long: 1.2 } : { k: 1.32, wide: 0.42, deep: 1.25, long: 1 }, seed),
+  front: (O, C, L, front, o, seed) => porch(O, C, L, front, { k: o.emblem, wide: 0.42, deep: o.deep, long: 1 }, seed),
+  emblem: (O, C, L, at, k, deep, tIn, seed) => { lionHead(O, L, at, [0, 0, 1], k * 0.88, tIn); mane(O, C, L, at, k * 0.88, deep, 1, tIn, seed); },
+  foot: (O, L, at, w, h, tIn, seed) => {
+    O.begin('footing block', { layer: KL.daub, kind: KIND.solid, tIn, grounded: true, sink: 0.2, tint: stoneTint(0.82, 0.03) });
+    block(O, L, at, -0.2, h * 0.62, w * 1.15, w * 1.15, seed);
+    O.begin('footing block', { layer: KL.daub, kind: KIND.solid, tIn, tint: stoneTint(0.95, 0.04) });
+    block(O, L, at, h * 0.62, h * 1.15, w * 0.88, w * 0.88, seed + 5);
+  },
+  cap: (_O, C, L, at, r, tIn, seed) => poleMane(C, L, at, r, tIn, seed),
+  rock: [1.0, 0.92, 0.78],
+  hide: [0.86, 0.95, 0.98],
   band: [[6, 0.7, 0.4], [4, 0.62, 0.36], [15, 0.8, 0.44]],
 };
 

@@ -5,10 +5,11 @@
  */
 import {
   add, cross, DOOR_H, DOOR_W, KIND, KL, lashing, lerp3, mul, noise2, norm, pole, roofNormal, roofPoint, smooth, stone, sub, surface, tube, wallPoint,
+  rng,
   type Builder, type HutModel, type LodOpts, type RoofSpec, type V3, type WallSpec,
 } from './hutKit';
 import { BISON_ART } from './tribeArt';
-import { art, BONE, buildTribeHuts, CORD, doorway, overRidge, type Path, type TribeLook } from './tribeHut';
+import { art, BONE, buildTribeHuts, CORD, doorway, overRidge, type LodgeLook, type Path } from './tribeHut';
 
 /** Two bone toggles and red beads hanging on cords from p. */
 function toggles(O: Builder, p: V3, side: V3, drop: number, tIn: number, k: number): void {
@@ -102,7 +103,7 @@ function porch(O: Builder, C: Builder, L: LodOpts, front: V3, o: { skull: number
       return add(foot, [Math.sin(a) * rr, 0.62 + y * 0.95, Math.cos(a) * rr]);
     });
     O.begin('porch cheek', { layer: KL.daub, kind: KIND.solid, tIn: 0.7, grounded: true, sink: 0.16, tint: [0.72, 0.64, 0.56] });
-    surface(O, 2, 3, false, (ri, ci) => ({ p: [foot[0] + sgn * 0.05 * ci, ri === 0 ? -0.16 : barY, foot[2] - ci * 0.32], u: ci * 0.32, v: ri * barY }), (p) => add(p, [-sgn, 0, 0]), () => foot);
+    surface(O, 2, 3, false, (ri, ci) => ({ p: [foot[0] + sgn * 0.05 * ci, front[1] + (ri === 0 ? -0.16 : barY), foot[2] - ci * 0.32], u: ci * 0.32, v: ri * barY }), (p) => add(p, [-sgn, 0, 0]), () => foot);
     if (L.lod <= 1) for (const [y, h, rr] of [[0.33, 0.06, 0.182], [0.42, 0.05, 0.18], [barY - 0.02, 0.2, 0.172]]) {
       O.begin('post binding', { layer: KL.rope, kind: KIND.solid, tIn: 0.46, tint: CORD });
       lashing(O, add(foot, [0, y, 0]), [0, 1, 0], rr, h, 12);
@@ -120,7 +121,7 @@ function porch(O: Builder, C: Builder, L: LodOpts, front: V3, o: { skull: number
     }
     toggles(O, add(bar, [sgn * 0.3, -0.06, 0.09]), side, 0.11, 1.02, 1.15);
   }
-  greatSkull(O, L, add(bar, [0, 0.4 * (o.skull / 1.45), 0.07]), out, o.skull, 1.02);
+  if (o.skull) greatSkull(O, L, add(bar, [0, 0.4 * (o.skull / 1.45), 0.07]), out, o.skull, 1.02);
   doorway(O, C, L, BISON, front, barY, seed);
 }
 
@@ -158,13 +159,39 @@ function roofHides(O: Builder, L: LodOpts, R: RoofSpec, eave: Path, seed: number
   }
 }
 
-const BISON: TribeLook = {
+/** A short pair of horns on a carved pole's top. */
+function poleHorns(O: Builder, L: LodOpts, at: V3, r: number, tIn: number): void {
+  for (const sgn of [-1, 1]) {
+    O.begin('pole horn', { layer: KL.wood, kind: KIND.solid, tIn });
+    const from = O.count;
+    tube(O, ([[0.1, 0, 0], [0.9, 0.05, 0], [1.9, 0.35, 0], [2.4, 1.2, 0], [2.2, 2.3, 0]] as V3[]).map(([x, y, z]) => add(at, [sgn * x * r, y * r, z])), [0.55, 0.52, 0.42, 0.26, 0.04].map((k) => k * r), [8, 6, 4, 3][L.lod], at);
+    O.retint(from, (p) => { const t = smooth(0.3 * r, 2 * r, p[1] - at[1]); return [1.15 - 0.9 * t, 1.0 - 0.8 * t, 0.82 - 0.66 * t]; });
+  }
+}
+
+/** A heap of boulders round a heavy post's foot. */
+function boulderHeap(O: Builder, L: LodOpts, at: V3, w: number, h: number, tIn: number, seed: number): void {
+  const n = [6, 5, 4, 3][L.lod], r = rng(seed);
+  for (let k = 0; k < n; k++) {
+    const a = ((k + r() * 0.4) / n) * Math.PI * 2, size = h * (0.75 + r() * 0.4);
+    O.begin('footing boulder', { layer: KL.stone, kind: KIND.solid, tIn, grounded: true, sink: 0.14, tint: mul([0.62, 0.62, 0.62], 1 + r() * 0.3) });
+    stone(O, add(at, [Math.cos(a) * w * 0.5, size * 0.55 - 0.14, Math.sin(a) * w * 0.5]), size, size * 0.8, size * 0.85, seed + k, L.lod >= 2 ? 0 : 1, a);
+  }
+}
+
+export const BISON: LodgeLook = {
   art: { ...BISON_ART, ridge: BISON_ART.skirt },
   thatch: (p, t, seed) => { const f = furTint(p, seed); return [t[0] * f[0] * 0.5, t[1] * f[1] * 0.46, t[2] * f[2] * 0.46]; },
   footings: boulders,
   footGap: 0.52,
   porch: (O, C, L, front, large, seed) => porch(O, C, L, front, large ? { skull: 2.0, bar: 1.25 } : { skull: 1.45, bar: 1.0 }, seed),
   band: [[7, 0.3, 0.95], [4, 0.2, 0.88], [16, 0.3, 0.95]],
+  front: (O, C, L, front, o, seed) => porch(O, C, L, front, { skull: o.emblem * 1.15, bar: 1.0 }, seed),
+  emblem: (O, _C, L, at, k, _deep, tIn) => greatSkull(O, L, at, [0, 0, 1], k * 1.15, tIn),
+  foot: boulderHeap,
+  cap: (O, _C, L, at, r, tIn) => poleHorns(O, L, at, r, tIn),
+  rock: [0.62, 0.6, 0.6],
+  hide: [0.36, 0.41, 0.5],
   roofRope,
   onRoof: roofHides,
 };

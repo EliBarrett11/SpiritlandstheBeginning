@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 132: the red and blue lodges, Watch Tower, Dock, Balloon Hut, Spirit Circle and campfire (2026-12-24)
+
+Elliott asked for the other red and blue buildings to match their new Huts before green and yellow. Drawn only with `?proof=1` (red; `&tribe=1` blue).
+
+- **What each building wears:** the Huts' shaggy fur (Bison) or straw (Lion) roof, the dyed cloth with the tribe's pattern, the painted door, the tall banner, and the great bison skull or the stone lion's head. Bison posts stand in boulders, Lion posts on cut stone.
+- **Roles stay readable:** the Shieldbearer hall keeps its crossed spears, shield racks and yard; the Emberthrower lodge its chimney and fire pit; the Truthsinger lodge its dome, ring of poles (now topped with horns or a mane) and drum; the Shade lodge stays a low mound with a sunken door.
+- **Watch Tower:** a crossbar with the skull or head over the ladder, cloth over the parapet, fur or straw round the deck. **Dock:** thatch in place of turf. **Balloon Hut:** the crossbeam is dressed; the Lion deck has a stone base. **Spirit Circle:** the totem carries the tribe's own head and every stone a tied cloth. **Campfire:** a banner with the skull or head.
+- **How:** `src/render/tribeDress.ts` (`Dress`) is an optional last argument of the builders in `lodgeKit.ts`, `vesselKit.ts` and `hutKit.ts`. Without it they build exactly what they did (checked by a hash of every shape). `LodgeLook` in `tribeHut.ts` is what a tribe must add for this; Serpent and Owl need only that. Models: after the tribes' Huts, `tribeModel()` in `buildings.ts`.
+- Sizes, doors, plots and build stages are unchanged. No new art, textures or shaders.
+
+**Tests:** full suite in two parts at once (without tick10a, tick10b, tick12a, which this cloud CPU always fails): 903 tests, all passed but two timing checks (vision and wood, 400 people), which passed when run again on their own. New: `test/tribeBuildings.test.ts`.
+
+**Perf:** not measured (no real graphics card here). Close up these buildings have about twice the plain ones' triangles; at the far level about the same. Building their shapes adds about 1 second to loading, only with `?proof=1`.
+
+**Pictures:** `/mnt/project-files/art/reboot/tribes/proof/bison_buildings_nine.jpg`, `lion_buildings_nine.jpg`.
+
+| Time | min |
+| --- | --- |
+| Reading and planning | 6 |
+| Coding | 14 |
+| Pictures and fixing | 14 |
+| Tests | 6 |
+| Total | 40 |
+
+Wasted time: one round of pictures lost to a missing function while splitting the standing stone's outline.
+
+---
+
 ## Step 131: the red and blue tribe looks go live, behind ?proof=1 (2026-12-24)
 
 Elliott: "Push red and blue to live for now. Green and Yellow we'll do later." Steps 112 to 115 (Bison) and 120 to 122 (Lion) joined with main's step 130 (population rules). They touch different files; only the version label and this log needed joining by hand. The green Huts (step 123) stay on their branch. A normal match looks as before: open the game with `?proof=1` for the Bison and `?proof=1&tribe=1` for the Lion.

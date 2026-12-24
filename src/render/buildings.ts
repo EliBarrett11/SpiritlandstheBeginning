@@ -19,6 +19,7 @@ import { buildBisonHuts } from './bisonHut';
 import { buildLionHuts } from './lionHut';
 import { buildSerpentHuts } from './serpentHut';
 import { TRIBE_HUTS } from './tribeHut';
+import { buildTribeBuildings, DRESSED_MODELS, DRESSED_TRIBES } from './tribeDress';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -401,24 +402,30 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   return mat;
 }
 
+/** The model a tribe has for this building: its own with ?proof=1 (after the tribes' Huts), else the plain one. */
+function tribeModel(m: number, tribe: number): number {
+  const k = DRESSED_MODELS.indexOf(m as (typeof DRESSED_MODELS)[number]);
+  return TRIBE_PROOF && k >= 0 && tribe < DRESSED_TRIBES ? TRIBE_HUTS + 3 * TRIBE_ARTS.length + DRESSED_MODELS.length * tribe + k : m;
+}
+
 /** Step 8: the models a building draws: a Hut by its size and progress, the Campfire and Spirit Circle whole. */
 function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; shownP: number; tribe: number }): { model: number; p: number; down: boolean }[] {
   // Step 57: one the Kin are still building shows its plot's marking stakes and cord (a Hut's, or a 3 x 3 building's)
   // until it is finished.
   if ((s.type === 1 || s.type === 2) && s.shownP < FINISHED_P - 1e-3) return [{ model: s.type === 1 ? MODEL.small : MODEL.balloonHut, p: Math.min(s.shownP, 0.2), down: false }];
-  if (s.type === 1) return [{ model: MODEL.campfire, p: FINISHED_P, down: false }];
-  if (s.type === 2) return [{ model: MODEL.circle, p: FINISHED_P, down: false }];
+  if (s.type === 1) return [{ model: tribeModel(MODEL.campfire, s.tribe), p: FINISHED_P, down: false }];
+  if (s.type === 2) return [{ model: tribeModel(MODEL.circle, s.tribe), p: FINISHED_P, down: false }];
   // Step 9a: the woodpile shows as many logs as its progress says (the rules' count).
   if (s.type === 3) return [{ model: MODEL.woodpile, p: s.shownP, down: false }];
   // Step 9b: a Hut site's log heap (render-only type 9).
   if (s.type === SITEPILE_T) return [{ model: MODEL.sitepile, p: s.shownP, down: false }];
   // Step 10a: the four lodges (rules types 4-7) in one size, built by stages like a Hut.
-  if (isLodgeT(s.type)) return [{ model: MODEL.shield + (s.type! - 4), p: s.shownP, down: false }];
+  if (isLodgeT(s.type)) return [{ model: tribeModel(MODEL.shield + (s.type! - 4), s.tribe), p: s.shownP, down: false }];
   // Step 14d: the Watch Tower (rules type 8), one size.
-  if (s.type === 8) return [{ model: MODEL.tower, p: s.shownP, down: false }];
+  if (s.type === 8) return [{ model: tribeModel(MODEL.tower, s.tribe), p: s.shownP, down: false }];
   // Step 16a: the Dock and Balloon Hut (rules types 9, 10) and the vessels (render-only types).
-  if (s.type === 9) return [{ model: MODEL.dock, p: s.shownP, down: false }];
-  if (s.type === 10) return [{ model: MODEL.balloonHut, p: s.shownP, down: false }];
+  if (s.type === 9) return [{ model: tribeModel(MODEL.dock, s.tribe), p: s.shownP, down: false }];
+  if (s.type === 10) return [{ model: tribeModel(MODEL.balloonHut, s.tribe), p: s.shownP, down: false }];
   if (s.type === CANOE_T) return [{ model: MODEL.canoe, p: FINISHED_P, down: false }];
   if (s.type === BALLOON_T) return [{ model: MODEL.balloon, p: FINISHED_P, down: false }];
   const draws = hutDraws(s.shownSize, s.fromSize, s.shownP);
@@ -520,7 +527,7 @@ export class BuildingView {
   constructor(tex: TerrainTextures) {
     this.group.name = 'buildings';
     this.models = (takeShape('huts') as HutModel[][] | undefined) ?? buildHutModels(); // step 107: built ahead
-    if (TRIBE_PROOF) this.models.push(...buildBisonHuts(), ...buildLionHuts(), ...buildSerpentHuts());
+    if (TRIBE_PROOF) this.models.push(...buildBisonHuts(), ...buildLionHuts(), ...buildSerpentHuts(), ...buildTribeBuildings());
     const art = loadKitArt();
     const mats = [kitMaterial(tex, 'opaque', art), kitMaterial(tex, 'cutout', art), kitMaterial(tex, 'decal', art)];
     for (let m = 0; m < this.models.length; m++) {
@@ -738,7 +745,7 @@ export class BuildingView {
         // Step 10a: a lodge's small fires (the Emberthrower's chimney mouth and fire pit) light it day and night;
         // its door glows at night.
         if (s.ruinS >= 0 || !s.finished) continue;
-        const hm = this.models[MODEL.shield + (s.type! - 4)][0];
+        const hm = this.models[tribeModel(MODEL.shield + (s.type! - 4), s.tribe)][0];
         if (hm.fires)
           for (let k = 0; k < hm.fires.length; k++) {
             const f = hm.fires[k];
@@ -779,7 +786,7 @@ export class BuildingView {
         totems.push({ x: p.x, y: p.y, z: p.z, seed: s.seed });
       } else if (isLodgeT(s.type) && s.finished && s.ruinS < 0 && s.fire < 0.3) {
         // Step 10a: the lodge's small fires get the Campfire's flames and sparks (weak: embers at the chimney mouth).
-        const hm = this.models[MODEL.shield + (s.type! - 4)][0];
+        const hm = this.models[tribeModel(MODEL.shield + (s.type! - 4), s.tribe)][0];
         if (hm.fires)
           for (let k = 0; k < hm.fires.length; k++) {
             const f = hm.fires[k];
