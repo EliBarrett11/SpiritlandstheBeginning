@@ -132,19 +132,34 @@ export const BUILD = {
   /** Levelling work (builder-ticks): about 8 s each for three builders. The ground moves in levelSteps steps. */
   levelWork: 240,
   levelSteps: 4,
-  /** Kin a Hut houses, by size. */
+  /** Room a Hut gives the tribe, by size: the people it is home to (they may be out working, fighting or in training). */
   houses: [4, 7, 10] as const,
   /**
-   * A lived-in Hut adds a Kin every this many ticks, by size (2 min 40 s, 2 min 15 s, 1 min 55 s)... Step 39: four to
-   * six times slower than 9b's 40/30/20 s (Elliott: a 1v1 between two good players should boom gradually towards
-   * about 200 people near minute 50; AI duels capped at 10-15 min before, about 35-45 min unhindered now).
+   * Step 130 (Elliott): every Hut brings new Kin on its own, and how fast depends on three things: its size, who is in
+   * it, and how big the tribe already is. The time for one Kin is birthTicks[size] x birthBands[tribe] / 100 / speed,
+   * where speed is x0.5 for an empty Hut and x0.5 more for each occupant (1: x1, 2: x1.5 ... 5: x3).
+   *
+   * beds: how many occupants count, by size. An occupant is anyone sent inside (enterHut: Kin or warriors), or a Kin
+   * who lives there and is at home (village life, not out working).
    */
-  birthTicks: [1600, 1350, 1150] as const,
-  /** ...while the tribe is below its housing total + this, and below popCap. */
+  beds: [3, 4, 5] as const,
+  /** One occupant's time for a birth (ticks), by size, in a tribe at 40-44 % of its limit (birthBands 100). A large
+   *  Hut is twice as fast as a small one. Tuned for about 200 people in a 1v1 near minute 50 (tools/pop-probe.mjs). */
+  birthTicks: [5000, 3750, 2500] as readonly number[],
+  /** The tribe's size as a share of its limit (popCap), in steps of 5 %: births take this many per cent as long. */
+  birthBands: [30, 35, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 195, 200] as const,
+  /** A Hut's birth bar when full (Building.birthT). It stands still, and is kept, while the tribe has no room. */
+  birthFull: 1000000,
+  /** Births go on while the tribe is below its housing total + this, and below popCap. */
   birthSlack: 2,
   popCap: 100,
-  /** A Hut full for this long (ticks) grows to the next size when the woodpile has the wood (60 s, 90 s). */
-  growFullTicks: [600, 900] as const,
+  /**
+   * Step 130: a Hut's growth bar runs beside its birth bar: this many ticks for one occupant (small to medium, medium
+   * to large), faster with more by the same speeds, still when nobody is in. Full, it grows when the woodpile has the wood.
+   */
+  growTicks: [1800, 3400] as readonly number[],
+  /** Step 130: growing a Hut early (growHut): on top of its wood, this many logs for an empty growth bar, fewer the fuller it is. */
+  growEarlyWood: 4,
   /** Residents who come out to build a growing Hut. */
   growBuilders: 3,
   /** Village area for placing (step 16b): this many grid steps (about 20 m) round its Spirit Circle and each of its

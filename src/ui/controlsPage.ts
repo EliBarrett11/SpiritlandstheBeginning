@@ -67,6 +67,10 @@ export const CONTROLS: readonly Group[] = [
     ['Shift + click', 'Place it and keep placing; the selected Kin build them in turn'],
     ['Delete', 'Cancel the selected plot or building work'],
   ]],
+  ['Huts', [
+    ['Right-click a Hut', 'The selected Kin or warriors go inside: births and growth go faster'],
+    ['Click a Hut', 'Its births and growth; send one in, let them out, grow it now for wood'],
+  ]],
   ['Lodges', [
     ['T', 'Train one more'],
     ['Shift + T', 'Train five more'],

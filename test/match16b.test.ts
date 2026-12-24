@@ -131,9 +131,10 @@ describe('step 16b: the rival plays a whole match', () => {
     // Step 70: map 6 (the Broken Crown and the riverbed fix; Easy is down to 1 Kin at 40 minutes).
     // Step 71 (the Riven Gorge): map 5. Step 72 (the Steaming Springs): map 7.
     // Steps 74-75 (the Hall's rock, the Sky Stone and its Starwyrm): map 4 (Easy out at 38 minutes; maps 6, 9, 10 pass too).
-    const r = runDuel(4, 24000, [HARD, EASY]);
+    // Step 130 (births by Hut size, occupants and tribe size): map 1 (on map 4 Hard wins at 19 minutes, before any outpost).
+    const r = runDuel(1, 24000, [HARD, EASY]);
     const hard = r.sides[0];
-    console.log(`seed 4: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
+    console.log(`seed 1: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
     expect(hard.outposts).toBeGreaterThanOrEqual(1);
     expect(hard.spellKinds).toBeGreaterThanOrEqual(3);
     // Easy loses buildings and has no warriors and only a handful of Kin left (or is out); Hard loses nothing.

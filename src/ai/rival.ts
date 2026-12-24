@@ -24,10 +24,10 @@
 import type { World } from '../sim/world';
 import { isqrt, pointIndex } from '../sim/cube';
 import { BALLOON_HUT, CIRCLE, DESTROYED, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, nearestFacing, PROGRESS_FULL, TOWER, WOODPILE, type Building } from '../sim/buildings';
-import { COMBAT } from '../sim/economy';
+import { BUILD, COMBAT } from '../sim/economy';
 import { GRID_N } from '../sim/planetConstants';
 import { SKY_RULES } from '../sim/skystone';
-import { ALIVE, CALLER, DO_CHOP, DO_PRAY, isWarrior, KIN, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CAST, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
+import { ALIVE, CALLER, DO_CHOP, DO_PRAY, isWarrior, KIN, ORDER_STAY, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CAST, ORDER_CHOP, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
 import {
   LAND, MAGIC, SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_HAVEN, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE,
   SPELL_RAPTOR, SPELL_HUNGER, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
@@ -43,6 +43,8 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
 
 /**
  * The tuning per difficulty. Times in ticks (10 a second).
+ * homePct: the share of its Kin (per cent) it sends inside its Huts, for faster births and growth;
+ * woodPct: the share of its free workers that stock wood, so the Huts can grow (step 130).
  * towers: Watch Towers it builds (each opens land for an outpost); forward: it builds a forward base toward its foe;
  * charging: how many spells it charges at once; spells: the spells it knows how to use (its book); careful: per cent
  * of her health below which the Spiritcaller is pulled back; outnumbered: a wave falls back when the enemies round it
@@ -52,17 +54,17 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
  */
 export const RIVAL = [
   {
-    thinkTicks: 30, firstWave: 12000, waveEvery: 5400, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 8, armyPct: 25, armyMax: 20, prayers: 2, heads: 4, sky: 0,
+    thinkTicks: 30, firstWave: 12000, waveEvery: 5400, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 5, armyPct: 25, armyMax: 20, homePct: 0, woodPct: 10, prayers: 2, heads: 4, sky: 0,
     lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, ferry: 0, charging: 2, careful: 25, outnumbered: 250, train: 1,
     spells: [SPELL_BOLT, SPELL_MIRE, SPELL_SWARM, SPELL_MEND],
   },
   {
-    thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, prayers: 3, heads: 5, sky: 8,
+    thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, homePct: 30, woodPct: 45, prayers: 3, heads: 5, sky: 8,
     lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, charging: 3, careful: 40, outnumbered: 170, train: 2,
     spells: [SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP],
   },
   {
-    thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 20, armyPct: 45, armyMax: 60, prayers: 4, heads: 6, sky: 10,
+    thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 20, armyPct: 45, armyMax: 60, homePct: 50, woodPct: 80, prayers: 4, heads: 6, sky: 10,
     lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, charging: 4, careful: 50, outnumbered: 140, train: 3,
     spells: [
       SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,
@@ -105,6 +107,12 @@ export const ROUTE_COST = { base: 100, slow: 118, fast: 91, frozen: 450, vent: 9
 const WALK_DEEP_CM = -65;
 /** A flight lands this far from the foe's village centre (cm), on the side nearest home. */
 const LAND_CM = 4000;
+/** Step 130: people for each lodge after the first, and before its Watch Towers. */
+const LODGE_PEOPLE = 24;
+const TOWER_PEOPLE = 30;
+/** Step 130: at most this share of its Kin (per cent) at the Watcher Heads and the Sky Stone together: the rest work, and live at home. */
+const AWAY_PCT = 12;
+const AWAY_LEAST = 3;
 /** Kin always kept working (not sent to train). */
 const KEEP_KIN = 6;
 /** Step 62: Watcher Heads further than this from home (cm) are left alone. */
@@ -252,6 +260,7 @@ export class Rival {
     this.retarget();
     const mine = this.people();
     this.remember();
+    this.stayHome(mine);
     this.pray(mine);
     this.worship(mine);
     this.crackStone(mine);
@@ -301,6 +310,41 @@ export class Rival {
       else if (u.type === KIN && u.role === ROLE_KIN) kin.push(u);
     }
     return { kin, warriors, caller };
+  }
+
+  /**
+   * Step 130: some of its Kin go inside its Huts, and Huts grow early when there is wood to
+   * spare. With hardly anyone left to work, they all come out again.
+   */
+  private stayHome(m: { kin: Unit[] }): void {
+    const w = this.world, U = w.units;
+    // Its choppers rest while the woodpile is well stocked.
+    const wood = U.spareWood(this.village), now = U.woodPct[this.village];
+    const chop = wood > 40 ? 0 : wood < 20 ? this.tune.woodPct : now;
+    if (now !== chop) w.issue({ kind: 'workPlan', village: this.village, woodPct: chop, keepFree: 0 });
+    const inside = m.kin.filter((u) => u.order === ORDER_STAY);
+    if (m.kin.length - inside.length < 4) {
+      for (const hut of new Set(inside.map((u) => u.stay))) w.issue({ kind: 'leaveHut', hut });
+      return;
+    }
+    const huts = this.ownBuildings().filter((b) => U.bedsOf(b) > 0 && b.fire === 0);
+    // First the Hut nearest to growing (so one after another grows), then the largest.
+    const next = (b: Building): number => (U.canGrow(b) ? 1 + Math.trunc((b.growT * 10) / BUILD.growTicks[b.size]) : 0);
+    huts.sort((a, b) => next(b) - next(a) || U.bedsOf(b) - U.bedsOf(a) || a.id - b.id);
+    // Wood to spare: the Hut nearest to growing grows now.
+    const ripe = huts.find((b) => U.canGrow(b));
+    if (ripe && wood >= U.growCost(ripe) + 12) w.issue({ kind: 'growHut', hut: ripe.id });
+    let want = Math.min(Math.trunc((m.kin.length * this.tune.homePct) / 100) - inside.length, m.kin.length - inside.length - 4);
+    if (want <= 0) return;
+    const free = m.kin
+      .filter((u) => !u.log && !u.vessel && (u.order === ORDER_WANDER || u.order === ORDER_NONE || (u.self === 1 && u.order === ORDER_BUILD && u.tree < 0)))
+      .sort((a, b) => (a.order === ORDER_BUILD ? 1 : 0) - (b.order === ORDER_BUILD ? 1 : 0) || a.id - b.id);
+    for (const b of huts) {
+      const n = Math.min(want, free.length, U.bedsOf(b) - U.staying(b.id));
+      if (n <= 0) continue;
+      w.issue({ kind: 'enterHut', ids: free.splice(0, n).map((u) => u.id), hut: b.id });
+      want -= n;
+    }
   }
 
   private ownBuildings(): Building[] {
@@ -374,6 +418,12 @@ export class Rival {
   }
 
   // ---------------------------------------------------------------- 1b. Watcher Heads (step 62)
+  /** Step 130: how many more Kin may go to the Watcher Heads and the Sky Stone (AWAY_PCT). */
+  private spareHands(m: { kin: Unit[] }): number {
+    const away = m.kin.filter((u) => u.order === ORDER_ACT && ((u.act === DO_PRAY && u.actId >= HEAD_RULES.idBase) || (u.act === DO_CHOP && u.actId === SKY_RULES.actId))).length;
+    return Math.max(0, Math.max(AWAY_LEAST, Math.trunc((m.kin.length * AWAY_PCT) / 100)) - away);
+  }
+
   /**
    * With Kin to spare, it sends tune.heads of them to pray at the nearest awake Watcher Head it can walk to, within
    * HEAD_REACH_CM of home, where no other tribe is praying (it leaves a contested head alone). One head at a time.
@@ -394,7 +444,7 @@ export class Rival {
       .sort((a, b) => d2(a.p, home) - d2(b.p, home) || a.id - b.id)[0];
     if (!head) return;
     const idle = m.kin.filter((u) => (u.order === ORDER_WANDER || u.order === ORDER_NONE) && !u.log).sort((a, b) => a.id - b.id);
-    const ids = idle.slice(0, this.tune.heads - at.length).map((u) => u.id);
+    const ids = idle.slice(0, Math.min(this.tune.heads - at.length, this.spareHands(m))).map((u) => u.id);
     if (ids.length) this.world.issue({ kind: 'worship', ids, head: head.id });
   }
 
@@ -415,7 +465,7 @@ export class Rival {
     const at = m.kin.filter((u) => u.order === ORDER_ACT && u.act === DO_CHOP && u.actId === SKY_RULES.actId);
     if (at.length >= this.tune.sky) return;
     const idle = m.kin.filter((u) => (u.order === ORDER_WANDER || u.order === ORDER_NONE) && !u.log).sort((a, b) => a.id - b.id);
-    const ids = idle.slice(0, this.tune.sky - at.length).map((u) => u.id);
+    const ids = idle.slice(0, Math.min(this.tune.sky - at.length, this.spareHands(m))).map((u) => u.id);
     if (ids.length) this.world.issue({ kind: 'crack', ids });
   }
 
@@ -524,15 +574,18 @@ export class Rival {
     const huts = count(HUT);
     const v = this.village;
     const full = U.population[v] >= U.housing[v] - 1;
+    // Step 130: Huts ready to grow want the wood before another small one (a grown Hut brings more people).
+    const ripe = own.filter((b) => U.canGrow(b) && b.growT >= BUILD.growTicks[b.size] * 100).length >= 2;
     let type = -1;
     let anchor: Building | null = null;
-    if (full && huts < this.tune.maxHuts) type = HUT;
+    if (full && !ripe && huts < this.tune.maxHuts) type = HUT;
     else {
-      for (const t of this.tune.lodges) if (count(t) === 0) { type = t; break; }
+      // Step 130: the first lodge at once, each other one as the tribe grows (early wood goes into growing the Huts).
+      for (const [k, t] of this.tune.lodges.entries()) if (count(t) === 0 && U.population[v] >= LODGE_PEOPLE * k && !(k && ripe)) { type = t; break; }
       // No way over land to the foe that a wave can walk: a Balloon Hut, to fly it over (16b).
       if (type < 0 && count(BALLOON_HUT) === 0 && this.needFerry()) type = BALLOON_HUT;
       // Watch Towers: each opens land for an outpost. The first faces its foe (the forward base), the next turn aside.
-      if (type < 0 && count(TOWER) < this.tune.towers && huts >= 4 && !own.some((b) => b.type === TOWER && b.progress < PROGRESS_FULL)) type = TOWER;
+      if (type < 0 && count(TOWER) < this.tune.towers && huts >= 4 && !ripe && U.population[v] >= TOWER_PEOPLE && !own.some((b) => b.type === TOWER && b.progress < PROGRESS_FULL)) type = TOWER;
       // The forward base gets a lodge of its own (the role its army lacks most), then a Hut.
       const fwd = this.forwardBase();
       if (type < 0 && fwd) {
@@ -545,7 +598,7 @@ export class Rival {
           anchor = fwd;
         }
       }
-      if (type < 0 && huts < this.tune.maxHuts && U.population[v] >= U.housing[v] - 3) type = HUT;
+      if (type < 0 && !ripe && huts < this.tune.maxHuts && U.population[v] >= U.housing[v] - 3) type = HUT;
     }
     if (type < 0) return;
     // Huts spread over the bases (an outpost with no Hut first).
@@ -742,7 +795,9 @@ export class Rival {
     const making = m.kin.filter((u) => u.craft === hut.id).length;
     const want = Math.min(this.tune.ferry, VESSEL.perTribe);
     if (making >= 4 || this.balloons().length + making >= want || m.kin.length <= KEEP_KIN + 2) return;
-    const u = m.kin.filter((k) => (k.order === ORDER_WANDER || k.order === ORDER_NONE) && !k.log && !k.inside).sort((a, b) => a.id - b.id)[0];
+    // (Step 130: with nobody idle, one on a job it took by itself.)
+    const idle = (k: Unit): number => (k.order === ORDER_WANDER || k.order === ORDER_NONE ? 0 : 1);
+    const u = m.kin.filter((k) => (!idle(k) || k.self === 1) && !k.log && !k.inside && !k.vessel && !k.craft && k.order !== ORDER_STAY).sort((a, b) => idle(a) - idle(b) || a.id - b.id)[0];
     if (u) this.world.issue({ kind: 'craft', ids: [u.id], building: hut.id });
   }
 
@@ -1371,7 +1426,7 @@ export class Rival {
     }
     // Idle Kin first, then Kin on their way to a lone tree for a site (empty-handed): they stock the pile from the grove.
     const idle = m.kin.filter((u) => (u.order === ORDER_WANDER || u.order === ORDER_NONE) && !u.log).sort((a, b) => a.id - b.id);
-    const fetching = m.kin.filter((u) => u.order === ORDER_BUILD && u.tree >= 0 && !u.log).sort((a, b) => a.id - b.id);
+    const fetching = m.kin.filter((u) => (u.order === ORDER_BUILD || (u.order === ORDER_CHOP && u.self === 1)) && u.tree >= 0 && !u.log).sort((a, b) => a.id - b.id);
     const ids = [...idle.slice(0, Math.max(0, idle.length - KEEP_KIN)), ...fetching].slice(0, WOOD_RULES.choppers).map((u) => u.id);
     if (!ids.length) return;
     w.issue({ kind: 'chop', ids, tree: best });

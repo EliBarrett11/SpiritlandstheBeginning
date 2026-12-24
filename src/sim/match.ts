@@ -3,7 +3,7 @@
  * the end screen. Pure and deterministic like the rest of src/sim (it only reads the world once a second).
  *
  * A side is out when it has nobody left: no Kin and no warriors (Kin training inside a lodge count). Empty Huts
- * cannot bring new people into the world, and a Spiritcaller alone does not keep a side in.
+ * bring nobody into the world once the whole tribe is gone (birthRoom), and a Spiritcaller alone does not keep a side in.
  * The match is over when one side is left (it wins), or none (a draw).
  */
 import { DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, TOWER, type Buildings } from './buildings';

@@ -210,9 +210,11 @@ describe('Step 9b: housing, births and growth', () => {
     expect(mine(w).length).toBe(w.units.housing[0] + BUILD.birthSlack);
   });
 
-  it('a birth: the new Kin steps out of a full Hut\'s door, every 2 min 40 s for a small Hut (step 39)', () => {
+  it('a birth: the new Kin steps out of a full Hut\'s door, as fast as its size, its occupants and the tribe allow (step 130)', () => {
     const w = matchWorld(1, 12, 0);
-    for (let t = 0; t < BUILD.birthTicks[0] + 100 && !w.units.births.length; t++) w.step();
+    // 12 Kin of 100: the 10-14 % band (40 %); 3 occupants: x2.
+    const due = (BUILD.birthTicks[0] * 0.4) / 2;
+    for (let t = 0; t < due * 2 && !w.units.births.length; t++) w.step();
     expect(w.units.births.length).toBeGreaterThan(0);
     const birth = w.units.births[0];
     const u = w.units.byId(birth.id)!;
@@ -220,9 +222,8 @@ describe('Step 9b: housing, births and growth', () => {
     const b = w.buildings.byId(birth.hut)!;
     const door = w.units.info(b).door;
     expect(Math.hypot(u.p[0] - door[0], u.p[1] - door[1], u.p[2] - door[2])).toBeLessThan(1722 * 3);
-    // The first births come one small Hut's birth time after the start (the Huts are full from the start).
-    expect(birth.tick).toBeGreaterThanOrEqual(BUILD.birthTicks[0] - 10);
-    expect(birth.tick).toBeLessThanOrEqual(BUILD.birthTicks[0] + 20);
+    expect(birth.tick).toBeGreaterThanOrEqual(due - 10);
+    expect(birth.tick).toBeLessThanOrEqual(due + 60);
   });
 
   it('growth needs the full time and the wood: small to medium only with 4 logs on the woodpile', () => {
@@ -243,7 +244,7 @@ describe('Step 9b: housing, births and growth', () => {
     expect(g.state).toBe(FINISHED);
     expect(w.units.capOf(g)).toBe(BUILD.houses[1]);
     // A Hut just finished is not full long enough to grow again at once.
-    expect(g.fullSince === -1 || w.tick - g.fullSince < BUILD.growFullTicks[1]).toBe(true);
+    expect(g.growT).toBeLessThan(BUILD.growTicks[1] * 100);
   });
 
   it('Kin work on their own off: idle Kin never work on their own; on: they build the plot and chop for it when there is no wood', () => {
