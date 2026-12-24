@@ -87,6 +87,7 @@ export class RainView {
     this.drops = new THREE.Mesh(g, m);
 
     const g2 = card();
+    g2.instanceCount = SPLASHES; // (Infinite when left out, and WebGPU then refuses to draw at all.)
     this.spots = new THREE.InstancedBufferAttribute(new Float32Array(SPLASHES * 4), 4);
     this.spots.setUsage(THREE.DynamicDrawUsage);
     g2.setAttribute('spot', this.spots);
