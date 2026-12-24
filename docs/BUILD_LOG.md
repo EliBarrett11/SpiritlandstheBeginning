@@ -4,6 +4,16 @@ Newest entry at the top.
 
 ---
 
+## Step 106b: Fix: the picture stopped in close-up rain (2026-12-24)
+
+Found while building weather step 3. The rain's splashes (step 101) never said how many copies to draw. Three.js then asks for infinitely many; the software renderer used for the cloud pictures (WebGL2) ignored that, but WebGPU refuses it ("Value is infinite") and that frame is not drawn. So on Medium, High and Ultra the picture could stop whenever rain fell under a camera lower than 45 m.
+
+**Fix.** One line in `src/render/rainFx.ts`, and `test/rain106b.test.ts` checks that every rain mesh has a finite count (it failed before the fix).
+
+**Tests.** Full suite: 822 of 822 passed (9 skipped); the wood speed test failed once at 6.8 ms while the type check ran beside it and passed alone. tick10a, tick10b and tick12a always fail on this cloud CPU and were not run.
+
+---
+
 ## Step 106: updates download only what changed, smaller people pictures, no unit camera (2026-12-24)
 
 Step 3 of 4 of the start-up plan, and Elliott's request of 11:56 to remove the live camera of selected units.
