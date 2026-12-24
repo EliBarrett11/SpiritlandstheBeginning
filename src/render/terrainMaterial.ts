@@ -12,7 +12,7 @@ import { R } from './terrainMath';
 import type { TerrainTextures } from './terrainTextures';
 import { volcanic } from './volcanic';
 import { inlandWater } from './lakeGround';
-import { DUST, fallAt, grassWave, rainRings, roughSea, streams, trail, uGreySky, uMood } from './weather';
+import { ASH_DUST, DUST, fallAt, grassWave, rainRings, roughSea, streams, trail, uGreySky, uMood } from './weather';
 import { shareNode } from './weatherKinds';
 import { fenMist, fenMistU, terrainKinds, washWet } from './terrainKinds';
 
@@ -1015,10 +1015,11 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
     const pool = smoothstep(0.7, 0.76, noise3(p.mul(0.8)).mul(0.65).add(noise3(p.mul(2.3)).mul(0.35)).add(wet.mul(0.06))).mul(level).mul(smoothstep(0.45, 0.8, wet)).toVar('puddle');
     let seen: N = col.mul(mix(float(1), float(0.6), wet)).mul(mix(float(1), float(0.62), pool));
     // Snow settles as a thin dusting, patchy and thinner on slopes: the ground still shows through (deep snow is whole).
-    const snowy = left.y.mul(share.snow).mul(smoothstep(0.02, 0.15, h));
+    const snowy = left.y.mul(ashOn ? share.snow.add(share.ash) : share.snow).mul(smoothstep(0.02, 0.15, h));
     const patch = noise3(p.mul(0.55)).mul(0.6).add(noise3(p.mul(2.1)).mul(0.4));
     const dust = smoothstep(0.38, 0.74, snowy.mul(0.4).add(patch.mul(0.62)).sub(0.1)).mul(smoothstep(0, 0.25, snowy)).mul(smoothstep(0.6, 0.88, c)).mul(0.6).toVar('dusting');
-    seen = mix(seen, vec3(...DUST), dust);
+    // (Step 110: on the Ashlands it is ash.)
+    seen = mix(seen, ashOn ? mix(vec3(...DUST), vec3(...ASH_DUST), share.ash.div(share.ash.add(share.snow).add(1e-3))) : vec3(...DUST), dust);
     // Goldgrass: slow waves of light through the grass.
     if (savannaOn) seen = seen.mul(float(1).add(grassWave(p, seaTime).sub(uMood.mul(0.37)).mul(0.17).mul(savanna).mul(w[sBase]).mul(shore)));
     // Sand streams over Sunscar under a front; a little snow drifts over Frostmoor's always, and more under one.

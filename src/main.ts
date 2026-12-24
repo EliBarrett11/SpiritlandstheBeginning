@@ -23,11 +23,11 @@ import { SpellTestRange } from './ui/spellTest';
 import { SpellShop } from './ui/spellShop';
 import { Arena } from './ui/arena';
 import { WeatherTest } from './ui/weatherTest';
-import { setFronts, uGreySky, uHere, uMood, uOvercast } from './render/weather';
+import { ASH_DUST, DUST, setFronts, uDust, uGreySky, uHere, uHighCloud, uMood, uOvercast } from './render/weather';
 import { coverAt, fallAt, frontAt, skyState, wetAt, type FrontNow, type SkyState } from './render/weatherLook';
 import { cloudFade, cloudU } from './render/clouds';
 import { RainView } from './render/rainFx';
-import { PuffView, SandView, SnowView } from './render/airFx';
+import { LeafView, PeakCloudView, PuffView, SandView, SnowView, SparkView } from './render/airFx';
 import { shareOf, weightsAt, type Share } from './render/weatherKinds';
 import { WEATHER_CALM, WEATHER_OFF } from './sim/weather';
 import { TideWater } from './render/tideWater';
@@ -1102,6 +1102,11 @@ async function boot(): Promise<void> {
     desert: (d) => { const q = dirToFace(d.x, d.y, d.z, kindAtDir); return kindMap && awayFromHomes(d) ? kindMap.desertAt(q.face, q.s, q.t) : 0; },
   });
   scene.add(rainView.group, snowView.mesh, sandView.mesh, puffView.group);
+  // Step 110: the wave-2 terrains' own, each made only on a planet that has the terrain.
+  const ashView = kindMap?.hasAsh ? new SnowView(heightAt, groundCube, 'ash') : null, sparkView = kindMap?.hasAsh ? new SparkView(heightAt, groundCube) : null;
+  const leafView = kindMap?.hasEmber ? new LeafView(heightAt, groundCube) : null;
+  const peakView = kindMap?.hasStone ? new PeakCloudView({ ground: heightAt, stone: (d) => { const q = dirToFace(d.x, d.y, d.z, kindAtDir); return kindMap.stoneAt(q.face, q.s, q.t); } }, groundCube) : null;
+  for (const v of [ashView, sparkView, leafView, peakView]) if (v) scene.add(v.mesh);
   /** What weather a place gets (weatherKinds.ts): rain, snow or sand by its terrain and height. */
   const weatherShare = (d: readonly number[]): Share => {
     const q = dirToFace(d[0], d[1], d[2], kindAtDir), l = Math.hypot(d[0], d[1], d[2]);
@@ -1115,7 +1120,8 @@ async function boot(): Promise<void> {
       const a = (k / m) * Math.PI * 2, x = (Math.cos(a) * r * f.radiusM) / R, y = (Math.sin(a) * r * f.radiusM) / R;
       for (let c = 0; c < 3; c++) spotDir[c] = f.dir[c] + f.way[c] * x + side[c] * y;
       const w = weatherShare(spotDir);
-      gaps += Math.max(0, w.rain * w.land - w.jungle) + w.savanna;
+      // (Step 110: broken over autumn woods and highlands, whole over swamp and under the ash.)
+      gaps += Math.max(0, w.rain * w.land - w.jungle - w.mire) + w.savanna + 0.3 * w.ember + 0.5 * w.stone;
       sand += w.sand;
     }
     f.gaps = Math.min(1, (gaps / n) * 1.2) * 0.8;
@@ -1127,7 +1133,7 @@ async function boot(): Promise<void> {
   const stormAt = (d: readonly number[]): number => {
     if (!frontsNow.length) return 0;
     const w = weatherShare(d);
-    return fallAt(frontsNow, d) * Math.max(w.rain, w.snow, w.sand);
+    return fallAt(frontsNow, d) * Math.max(w.rain, w.snow, w.sand, w.ash, w.stone, w.ember);
   };
   const updateWeather = (dt: number, alpha: number): void => {
     const W = world.weather;
@@ -1149,9 +1155,13 @@ async function boot(): Promise<void> {
     const here = weatherShare(focus);
     for (const f of frontsNow) overLand(f, here);
     uMood.value = on ? 1 : 0;
-    // Goldgrass gets the strongest gusts, Sunscar a hot wind; over the savanna the cloud's gaps race by.
-    uHere.value.set(here.rain, here.snow, 1 + 0.9 * here.savanna + 0.5 * here.sand);
-    setFronts(frontsNow, uWind.value, Math.min(dt, 0.1) * (1.6 + 6.5 * here.savanna * Math.min(1, Math.max(0, (260 - cam.rig.altitude) / 80))));
+    // Goldgrass gets the strongest gusts, Sunscar a hot wind; over the savanna the cloud's gaps race by. (Step 110:
+    // Emberleaf and Stonecrown get hard wind too, and Stonecrown's high cloud is fast.)
+    uHere.value.set(here.rain, here.snow + here.ash, 1 + 0.9 * here.savanna + 0.5 * here.sand + 0.6 * here.ember + 0.7 * here.stone);
+    const ashy = here.ash / (here.ash + here.snow + 1e-3);
+    uDust.value.setRGB(DUST[0] + (ASH_DUST[0] - DUST[0]) * ashy, DUST[1] + (ASH_DUST[1] - DUST[1]) * ashy, DUST[2] + (ASH_DUST[2] - DUST[2]) * ashy);
+    uHighCloud.value = on && !gfx.simple ? here.stone * Math.min(1, Math.max(0, (220 - cam.rig.altitude) / 80)) : 0;
+    setFronts(frontsNow, uWind.value, Math.min(dt, 0.1) * (1.6 + (6.5 * here.savanna + 5 * here.stone) * Math.min(1, Math.max(0, (260 - cam.rig.altitude) / 80))));
     wildView.brain.storm = on ? stormAt : null;
     minimap.fronts = frontsNow;
     // The sky turns grey only for a camera down below the cloud.
@@ -1165,15 +1175,19 @@ async function boot(): Promise<void> {
     cloudU.drift.value.copy(uWind.value).multiplyScalar(((world.tick + alpha) / 10) * 1.3);
     // What falls where the camera looks, and (so that nothing pops at a border) a little way round it.
     const falls = frontsNow.length ? fallAt(frontsNow, focus) : 0;
-    const rain = falls * here.rain, snow = falls * here.snow, sand = falls * here.sand;
-    const about = { rain, snow, sand, calm: here.snow };
+    const rain = falls * here.rain, snow = falls * here.snow, sand = falls * here.sand, ash = falls * here.ash, cap = falls * here.stone;
+    const about = { rain, snow, sand, calm: here.snow - (here.stone > 0.5 ? here.snow : 0), ash, embers: here.ash, leaves: falls * here.ember, cap };
     if (kindMap) for (let k = 0; k < 4; k++) {
       for (let c = 0; c < 3; c++) spotDir[c] = focus[c] + ((k % 2 ? 1 : -1) * (k < 2 ? uWind.value.getComponent(c) : uWind.value.getComponent((c + 1) % 3)) * 35) / R;
       const w = weatherShare(spotDir), f = frontsNow.length ? fallAt(frontsNow, spotDir) : 0;
       about.rain = Math.max(about.rain, f * w.rain);
       about.snow = Math.max(about.snow, f * w.snow);
       about.sand = Math.max(about.sand, f * w.sand);
-      about.calm = Math.max(about.calm, w.snow);
+      if (w.stone < 0.5) about.calm = Math.max(about.calm, w.snow);
+      about.ash = Math.max(about.ash, f * w.ash);
+      about.embers = Math.max(about.embers, w.ash);
+      about.leaves = Math.max(about.leaves, f * w.ember);
+      about.cap = Math.max(about.cap, f * w.stone);
     }
     const sunUp = Math.min(1, Math.max(0, (sunV.dot(upV.copy(cam.rig.focus).normalize()) + 0.06) / 0.4));
     const amount = gfx.simple ? 0.2 : quality === 'low' ? 0.35 : quality === 'medium' ? 0.5 : 1;
@@ -1181,20 +1195,28 @@ async function boot(): Promise<void> {
     rainView.update(upV, alt, about.rain, uWind.value, 1 + 1.4 * rain, sunUp, 1 + 0.7 * here.jungle);
     snowView.update(upV, alt, about.snow, on && !gfx.simple ? about.calm : 0, uWind.value, sunUp, dt);
     sandView.update(upV, alt, about.sand, uWind.value, sunUp, dt);
+    for (const v of [ashView, sparkView, leafView, peakView]) if (v) v.amount = amount;
+    ashView?.update(upV, alt, about.ash, 0, uWind.value, sunUp, dt);
+    sparkView?.update(upV, alt, on && !gfx.simple ? about.embers : 0, uWind.value, sunUp, dt);
+    leafView?.update(upV, alt, about.leaves, uWind.value, sunUp, dt);
+    peakView?.update(upV, alt, about.cap, uWind.value, sunUp, dt);
+    mireRain = falls * here.mire;
     // Steam rises off the jungle once its rain has passed; dust devils spin over clear, warm desert.
     const steam = here.jungle * Math.max(0, (frontsNow.length ? wetAt(frontsNow, focus) : 0) - rain);
     puffView.update(upV, alt, steam, on && here.sand > 0.5 && sunUp > 0.5 && coverAt(frontsNow, focus) < 0.1, uWind.value, sunUp, dt);
     uGreySky.value.setRGB(0.02 + 0.42 * sunUp, 0.027 + 0.46 * sunUp, 0.045 + 0.52 * sunUp);
     rainMistU.from.value = 25 + alt * 1.5;
-    const haze = rain * (0.6 + 0.15 * here.jungle) + snow * 0.6 + sand * 0.6 + steam * 0.3, day = sunUp, sum = rain + snow + sand + steam || 1;
+    const haze = rain * (0.6 + 0.15 * here.jungle) + snow * 0.6 + sand * 0.6 + steam * 0.3 + ash * 0.6 + cap * 0.35 + mireRain * 0.25, day = sunUp, sum = rain + snow + sand + steam + ash + cap || 1;
     rainMistU.strength.value = haze * Math.min(1, Math.max(0, (150 - alt) / 80));
-    const tone = (g: number, w: number, d: number, m: number): number => ((rain * g + snow * w + sand * d + steam * m) / sum) * day;
-    rainMistU.colour.value.setRGB(0.02 + tone(0.25, 0.5, 0.52, 0.42), 0.027 + tone(0.28, 0.53, 0.34, 0.47), 0.04 + tone(0.31, 0.58, 0.19, 0.46));
-    skyHere = falls > 0.4 ? (here.sand > 0.5 ? 'sand' : here.savanna > 0.5 ? 'wind' : snow > rain && snow > 0.2 ? 'snow' : rain > 0.2 ? 'rain' : null) : null;
+    const tone = (g: number, w: number, d: number, m: number, a: number): number => (((rain + cap) * g + snow * w + sand * d + steam * m + ash * a) / sum) * day;
+    rainMistU.colour.value.setRGB(0.02 + tone(0.25, 0.5, 0.52, 0.42, 0.2), 0.027 + tone(0.28, 0.53, 0.34, 0.47, 0.19), 0.04 + tone(0.31, 0.58, 0.19, 0.46, 0.18));
+    skyHere = falls > 0.4 ? (here.sand > 0.5 ? 'sand' : here.savanna > 0.5 ? 'wind' : here.ash > 0.5 ? 'ash' : here.stone > 0.5 && here.snow < 0.5 ? 'peaks' : here.mire > 0.5 && here.snow < 0.5 ? 'drizzle' : here.ember > 0.5 && here.snow < 0.5 ? 'leaves' : snow > rain && snow > 0.2 ? 'snow' : rain > 0.2 ? 'rain' : null) : null;
   };
   const focusAt = [0, 0, 0];
   /** Step 109: what falls where the camera looks, in a word for the badge (null: nothing). */
   let skyHere: SkyState | null = null;
+  /** Step 110: how much of a Mirefen front is over the spot looked at (its low fog thickens, 0..1). */
+  let mireRain = 0;
   const weatherAt = [0, 0, 0];
   spellInput.vesselAt = (x, y) => vesselView.vesselAt(x, y, cam.camera);
   spellInput.towerAt = (x, y) => build.towerAt(x, y);
@@ -3156,7 +3178,7 @@ async function boot(): Promise<void> {
         const day = Math.min(1, Math.max(0, (sunUp + 0.05) / 0.35));
         // (From above the fen the mist would whiten the whole swamp: it shows only with the camera down near the ground.)
         const low = Math.min(1, Math.max(0, (45 - cam.rig.altitude) / 30));
-        fenMistU.strength.value = kindMap.mireAt(q.face, q.s, q.t) * low * (0.42 - 0.22 * Math.min(1, Math.max(0, (sunUp - 0.15) / 0.45)));
+        fenMistU.strength.value = kindMap.mireAt(q.face, q.s, q.t) * low * (1 + 0.6 * mireRain) * (0.42 - 0.22 * Math.min(1, Math.max(0, (sunUp - 0.15) / 0.45)));
         fenMistU.colour.value.setRGB(0.035 + 0.42 * day, 0.045 + 0.46 * day, 0.05 + 0.44 * day);
       }
     });

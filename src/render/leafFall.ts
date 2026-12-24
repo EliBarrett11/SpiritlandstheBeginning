@@ -27,6 +27,16 @@ const hash = (n: number): number => {
   return s - Math.floor(s);
 };
 
+let sheet: THREE.Texture | null = null;
+/** The sheet of loose leaves (4 by 4), loaded once. */
+export function leafSheet(): THREE.Texture {
+  if (sheet) return sheet;
+  sheet = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/loose-leaves.png`);
+  sheet.colorSpace = THREE.SRGBColorSpace;
+  sheet.anisotropy = 4;
+  return sheet;
+}
+
 /**
  * Step 94: Emberleaf's loose leaves (look only). Leaves let go of the autumn trees one by one, rock and turn on their
  * way down, lie a moment on the ground and are gone; others ride the amber streams downstream and drift on the pools.
@@ -133,9 +143,7 @@ export class LeafFallView {
   }
 
   private material(): THREE.MeshStandardNodeMaterial {
-    const map = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/loose-leaves.png`);
-    map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 4;
+    const map = leafSheet();
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.4 });
     const A: N = attribute('lA', 'vec3'), M: N = attribute('lM', 'vec3'), B: N = attribute('lB', 'vec3'), C: N = attribute('lC', 'vec4');
     const floating: N = C.x.greaterThan(15.5);
