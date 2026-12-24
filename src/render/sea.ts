@@ -8,7 +8,7 @@ import { classifyWater, LAKE } from '../sim/water';
 import { dirToFace, type FaceST } from './terrainMath';
 import { PLANET_RADIUS } from './planet';
 import { ATMO } from './atmosphere';
-import { moonShade, skyShade, sunShade } from './weather';
+import { moonShade, rainAt, rainRings, roughSea, skyShade, sunShade, uWindDir } from './weather';
 import {
   LAKE_DEEP, FOAM_DEPTH_M, FOAM_EDGE_M, FOAM_LINE_DEPTH, FOAM_SPEED, MAX_WAVE_HEIGHT, OPAQUE_DEPTH, WATER_DEEP, WAVE_GROUPS, waveK, waveOmega,
 } from './seaLook';
@@ -108,7 +108,9 @@ export class Sea {
     // Step 98: on Saltshore's beaches the waves wash up the sand and slide back.
     const wash = (q: N, d: N): N => (kinds?.hasSalt ? washRise(q).mul(kinds.sampleSalt(normalize(q)).salt).mul(float(1).sub(smoothstep(0.7, 1.9, d))).mul(smoothstep(-1.0, -0.6, d)) : float(0));
     const washV = wash(base, cubeTexture(this.heightCube, dir).level(0).r.negate()).mul(float(1).sub(lakeV));
-    mat.positionNode = base.add(wv.offset.mul(float(1).sub(lakeV)).mul(float(1).sub(fenV))).add(dir.mul(washV));
+    // Step 101: bigger waves under a front, but not in the shallows (the water never comes farther up the land).
+    const deepV = smoothstep(1, 5, cubeTexture(this.heightCube, dir).level(0).r.negate());
+    mat.positionNode = base.add(wv.offset.mul(roughSea(base).mul(deepV).mul(0.8).add(1)).mul(float(1).sub(lakeV)).mul(float(1).sub(fenV))).add(dir.mul(washV));
 
     // ---- fragment
     const p = positionWorld;
@@ -137,8 +139,11 @@ export class Sea {
     // Lakes: no swell, gentler ripples.
     // (Step 90: the fen's still water barely ripples.)
     const ripple = r1.mul(open.mul(0.5).add(0.5)).add(r2.mul(open.mul(0.3).add(0.7))).mul(float(1).sub(fen.mul(0.7)));
-    const slope = sw.slope.mul(open).add(ripple.sub(up.mul(dot(ripple, up))));
-    const nrm = normalize(up.sub(slope)).toVar('seaN');
+    // Step 101: the front's rough water (see the waves above), and rings where rain falls.
+    const storm = roughSea(p).mul(open).toVar('seaStorm');
+    const rings = rainRings(p, t).mul(rainAt(p)).mul(smoothstep(50, 18, dist)).mul(0.22);
+    const slope = sw.slope.mul(storm.mul(smoothstep(1, 5, depth)).mul(0.8).add(1)).mul(open).add(ripple.sub(up.mul(dot(ripple, up))).mul(storm.mul(0.9).add(1)));
+    const nrm = normalize(up.sub(slope).add(rings.sub(up.mul(dot(rings, up))))).toVar('seaN');
     mat.normalNode = transformNormalToView(nrm);
     // Roughness: glassy close up; wider glitter where the ripples fade (keeps the sun path, no shimmer), widest
     // from space for a soft glint.
@@ -192,7 +197,13 @@ export class Sea {
     const beachFoam = max(beachFoam0, swash.mul(0.9));
     // Step 82: jungle swamps and shores are still water, nearly without foam. (Step 90: the fen's too.)
     const calm = (kinds?.hasJungle ? float(1).sub(kindAt!.jungle.mul(0.85)) : float(1)).mul(float(1).sub(fen.mul(0.9)));
-    const foam = clamp(max(beachFoam, surf), 0, 1).mul(open).mul(calm)
+    // Step 101: whitecaps: the highest crests of the swell break into streaks that run with the wind, on rough open water.
+    const run = p.sub(uWindDir.mul(t.mul(2.2)));
+    const high = dot(sw.offset, up);
+    // Thin streaks along each crest: short with the wind, long across it.
+    const streak = smoothstep(0.27, 0.46, mx_noise_float(run.add(uWindDir.mul(dot(run, uWindDir)).mul(2.6)).mul(0.24)).add(mx_noise_float(run.mul(0.06).add(5.3)).mul(0.35)));
+    const caps = smoothstep(0.0, 0.13, high).mul(streak).mul(smoothstep(0.36, 0.6, fine.mul(0.45).add(n3.mul(0.55)))).mul(smoothstep(0.35, 0.9, storm)).mul(smoothstep(1.5, 5, depth)).mul(0.9).toVar('caps');
+    const foam = clamp(max(max(beachFoam, surf), caps), 0, 1).mul(open).mul(calm)
       .mul(float(1).sub(smoothstep(150, 600, dist)).mul(0.6).add(0.4))
       .toVar('seaFoam');
 
@@ -230,6 +241,8 @@ export class Sea {
       // (Step 91: none on deep water, so the Drowned Hollow lies black and clear in the green.)
       weed = fen.mul(cover.mul(speck.mul(0.45).add(0.55))).mul(smoothstep(-0.02, 0.03, depth)).mul(smoothstep(2.2, 1.2, depth)).toVar('seaWeed');
     }
+    // Step 101: a front's sea is darker and greyer.
+    deep = mix(deep, vec3(dot(deep, vec3(0.3, 0.6, 0.1))).mul(vec3(0.6, 0.75, 0.8)), storm.mul(0.75));
     const notF = float(1).sub(fres);
     // Diffuse: the water body (lit like the ground) and foam (bright white surf, softer beach foam).
     const foamCol = mix(vec3(0.82, 0.84, 0.82), vec3(0.95, 0.96, 0.95), surf);

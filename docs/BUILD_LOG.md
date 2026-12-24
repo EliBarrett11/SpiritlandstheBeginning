@@ -33,6 +33,37 @@ Wasted time: the full test run took 12 minutes on this machine.
 
 ---
 
+## Step 101: Weather step 2, clouds and rain (2026-12-24)
+
+Elliott (10:29): "Go ahead!" The second look step of the approved design: clouds from the planet view, rain, wet ground and rough sea. Greenwood's and the open sea's fronts are complete.
+
+**Built.**
+- **Clouds** (`src/render/clouds.ts`): each front is a bank of billowing cloud 40-74 m up, lit by the sun or moon, with darker hollows. Whole from 280 m camera height up, gone below 130 m; far fronts still show on the horizon. Over woods the cloud has holes where the sun breaks through (showers); over the sea it is closed. Drawn at 0.4 of the picture's size in one pass that stops at the land, so peaks stand through. Icons and markers are drawn over them.
+- **Rain** (`src/render/rainFx.ts`): up to 9,000 thin streaks that lean with the wind, small crowns where drops land, and the far land fading to grey while the land looked at stays clear. It falls on Greenwood, Classic planets and the sea; the other terrains get cloud, shade and wind now and weather of their own in steps 3 and 4.
+- **Wet world**: ground goes dark with small puddles that mirror the grey sky, and dries over about 2 minutes behind the front; roofs, rocks and clothes darken and shine.
+- **Sea**: waves up to 1.8 times as high away from the shallows, darker water, streaks of whitecaps on the crests, rain rings (on lakes and rivers too). The water never comes farther up the land.
+- **Presets:** Medium has half the rain and fewer cloud steps, Low a third and simple clouds, Lowest a little rain and no clouds or wet ground.
+- **Test page:** a Planet view button. Weather Off makes and draws none of this.
+- Technical: the design planned a small wetness map, but the ground shader has no texture left (16 of 16), so wetness is worked out from where the front is and the way it came. The clouds are laid over the picture after the fog of war and before the glow (`post.ts` `apply`).
+
+**Left for later steps:** snow on high peaks comes with Frostmoor's snow (step 3), and so does wildlife taking shelter.
+
+**Tests.** New `test/weather101.test.ts` (5: rain only inside a front, wet then dry in about 2 minutes, nothing jumps as a front lives and dies, clouds by camera height, the cloud noise). Full suite: 805 of 805 passed. The three speed tests (tick10a, tick10b, tick12a) always fail on this cloud CPU and were not run; no rules changed. `npm run check:shaders` on Ultra, also with the test page on an all-terrain planet: every shader accepted, the ground still at 16 textures.
+
+**Perf.** Not measured (no GPU here). The limits are 0.6 ms for clouds, 0.5 for rain, 0.3 for wet ground and 0.3 for the grey distance. Please check F3 with `?weathertest=1`: front None against Heavy, at Planet and at Close.
+
+**Shots** (cloud software renderer on WebGL2, Medium graphics, 1280 x 720): `/mnt/project-files/shots/weather-w2/`.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Shots | Fixing looks | Total |
+|---|---|---|---|---|---|
+| 5 | 15 | 15 | 40 | 10 | about 85 |
+
+Wasted time: a preview left over from the shader check blocked the next one for about 8 minutes, and each view takes 1-3 minutes here.
+
+---
+
 ## Step 100: Weather step 1, fronts and light (2026-12-24)
 
 Elliott (2026-12-22): "I approve the weather design absolutely". This is the first of the six look steps in the design (https://claude.ai/artifact/UugmXUNjJ7Lmao2Dm4DVxb). The clouds themselves and the rain are step 2: for now you see what a front does to the light and the wind, not the cloud.

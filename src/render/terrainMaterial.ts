@@ -12,6 +12,7 @@ import { R } from './terrainMath';
 import type { TerrainTextures } from './terrainTextures';
 import { volcanic } from './volcanic';
 import { inlandWater } from './lakeGround';
+import { rainAt, rainRings, uGreySky, wetTrail } from './weather';
 import { fenMist, fenMistU, terrainKinds, washWet } from './terrainKinds';
 
 /** Step 12a: texture layers of the volcanic ground (after the boulder stone, layer 8). */
@@ -1000,9 +1001,23 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
     col = col.mul(float(1).sub(fm));
     mat.emissiveNode = glow.add(ashGlow).add(fenMistU.colour.mul(fm));
   }
-  mat.colorNode = col;
+  // Step 101: rain (Greenwood's weather): the ground turns dark and shiny, water stands in small puddles where it is
+  // level, and both dry behind the front. (Worked out, not looked up: this shader has no texture to spare.)
+  let nWet: N = nGeom.add(pert);
+  if (!lite) {
+    const land = kindAt ? clamp(float(1).sub(kindAt.desert.add(kindAt.jungle).add(kindAt.savanna).add(kindAt.tundra).add(kindAt.mire).add(kindAt.ash).add(kindAt.ember).add(kindAt.stone)), 0, 1) : float(1);
+    const wet = wetTrail(p).mul(land).mul(smoothstep(0.0, 0.3, h)).toVar('wet');
+    const level = smoothstep(0.985, 0.998, dot(nGeom, up));
+    const pool = smoothstep(0.7, 0.76, noise3(p.mul(0.8)).mul(0.65).add(noise3(p.mul(2.3)).mul(0.35)).add(wet.mul(0.06))).mul(level).mul(smoothstep(0.45, 0.8, wet)).toVar('puddle');
+    mat.colorNode = col.mul(mix(float(1), float(0.6), wet)).mul(mix(float(1), float(0.62), pool));
+    rough = mix(mix(rough, float(0.42), wet.mul(0.8)), float(0.09), pool);
+    // (It mirrors the grey sky, most at a low angle.)
+    const low = float(1).sub(clamp(dot(normalize(cameraPosition.sub(p)), up), 0, 1));
+    mat.emissiveNode = uGreySky.mul(pool).mul(pow(low, float(3)).mul(0.5).add(0.04)).add(mat.emissiveNode ?? vec3(0));
+    nWet = mix(nWet, nGeom.add(rainRings(p, seaTime).mul(rainAt(p)).mul(smoothstep(45, 15, dist)).mul(0.25)), pool);
+  } else mat.colorNode = col;
   mat.roughnessNode = rough.clamp(0.08, 1);
-  const nFinal = normalize(nGeom.add(pert));
+  const nFinal = normalize(nWet);
   mat.normalNode = transformNormalToView(nFinal).normalize();
   return mat;
 }

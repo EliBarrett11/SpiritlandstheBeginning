@@ -9,7 +9,7 @@ import { GRID_N, PLANET_RADIUS_M } from '../sim/planetConstants';
 import { TERRAINS } from '../sim/planetSettings';
 import type { Terrain } from '../sim/terrain';
 import { dirToFace, type FaceST } from '../render/terrainMath';
-import type { FrontNow } from '../render/weatherLook';
+import { tangent, type FrontNow } from '../render/weatherLook';
 
 type V3 = [number, number, number];
 
@@ -29,7 +29,7 @@ const FRONTS = [['None', 0], ['Light', 0.6], ['Heavy', 1]] as const;
 /** Where the front's centre stands, metres along the wind from the place looked at. */
 const PLACES_M = [['Coming in', -70], ['Overhead', 0], ['Going', 70]] as const;
 const HOURS = [['Morning', 8], ['Midday', 13], ['Sunset', 17.6], ['Night', 0]] as const;
-const VIEWS = [['Close', 22], ['Village', 60], ['High', 190]] as const;
+const VIEWS = [['Close', 22], ['Village', 60], ['High', 190], ['Planet', 520]] as const;
 const SPEEDS = [['Real', 1], ['5×', 5], ['20×', 20]] as const;
 /** A drifting front starts and ends this far from the place (m). */
 const PAST_M = 170;
@@ -119,7 +119,8 @@ export class WeatherTest {
     if (!strength) return [];
     const at = this.spots[this.spot].dir;
     const m = this.where === PLACES_M.length ? this.past + ahead * SPEEDS[this.speed][1] : PLACES_M[this.where][1];
-    return [{ dir: along(at, this.windAt(at), m), radiusM: RADIUS_M, strength }];
+    const dir = along(at, this.windAt(at), m);
+    return [{ dir, radiusM: RADIUS_M, strength, way: tangent(this.h.wind, dir), wet: 1, rain: 1, gaps: 0 }];
   }
 
   private draw(): void {
