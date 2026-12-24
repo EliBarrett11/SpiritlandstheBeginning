@@ -4,7 +4,6 @@ Newest entry at the top.
 
 ---
 
-<<<<<<< HEAD
 ## Step 100: Weather step 1, fronts and light (2026-12-24)
 
 Elliott (2026-12-22): "I approve the weather design absolutely". This is the first of the six look steps in the design (https://claude.ai/artifact/UugmXUNjJ7Lmao2Dm4DVxb). The clouds themselves and the rain are step 2: for now you see what a front does to the light and the wind, not the cloud.
@@ -34,7 +33,9 @@ Elliott (2026-12-22): "I approve the weather design absolutely". This is the fir
 | 10 | 10 | 12 | 35 | 5 | about 70 |
 
 Wasted time: the software renderer needs 1-3 minutes for each view.
-=======
+
+---
+
 ## Step 99b: the missing ground on random planets (2026-12-24)
 
 Elliott (09:01): a friend started a match on a random planet and "there was no visible floor"; buildings, units, trees and landmarks were all there, and the Classic planet was fine.
@@ -60,7 +61,6 @@ Elliott (09:01): a friend started a match on a random planet and "there was no v
 Wasted time: two software-rendered planets at once ran the machine out of memory, so one had to be loaded again.
 
 **Perf.** Not measured (no GPU here).
->>>>>>> origin/main
 
 ---
 
