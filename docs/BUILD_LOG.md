@@ -4,6 +4,71 @@ Newest entry at the top.
 
 ---
 
+## Step 105: quality of life: orders, seeing units through cover, controls page, save and resume (2026-12-24)
+
+Elliott (2026-12-24): "These are really great additions let's get them all done today." (the Idle Kin button, units through cover, twelve small ideas, a controls page, save and resume, fuller end stats). Written as step 102 in the code's comments; steps 101 and 103 went live first.
+
+**Built.**
+- **Idle Kin** (button, F1 or `.`): each press adds the nearest idle Kin to the selection. With Shift: every idle Kin in view.
+- **Units through cover** (`src/render/seeThrough.ts`): a line in the tribe's colour round whatever part of a person is behind trees, buildings, rocks or a hill, and round people under a cloud. Only people you can see already: the fog of war and hidden Shades still work. One draw (two with clouds), no textures. Can be switched off in Settings.
+- **Order queue:** Shift with any order adds it to the end. The queued places are drawn while Shift is held.
+- **Box select** takes the warriors when there are any in the box; Ctrl+drag takes everyone.
+- **Patrol** (X): warriors walk between here and there, and fight what they meet.
+- **Lodges:** Train +1 (T), +5 (Shift+T) and Keep training (Y), which goes on as long as there are Kin to spare.
+- **Work settings:** a slider for how many Kin stock the woodpile, and a number of Kin that never take work on their own.
+- **Hover info:** logs left in a tree; time to a Hut's next birth; what a lodge is training.
+- **Range rings:** a Watch Tower's throw (27 m, amber) and sight (45 m, pale) while placing, hovering or selected; a spell's reach round the Spiritcaller while aiming.
+- **Follow camera:** F4 twice quickly; moving the view lets go.
+- **Minimap** flashes where you are attacked or a building is finished, with an arrow at the rim when it is off the map.
+- **Controls page** (`src/ui/controlsPage.ts`): every key and mouse control, on F9, the title, the pause menu and Settings. A match waits while it is open.
+- **Save and resume** (`src/sim/record.ts`, `src/ui/saveSlot.ts`): one save, in the browser: every minute, on pause, and when the page is left. Continue on the title brings it back, paused, with the groups and the view. A save is your commands; the match is played forward from the start behind the loading bar and checked against the save. An update that changes the rules ends an old save, and the game says so.
+- **End screen:** enemies beaten in fights, logs cut, spells cast, and a graph of people or warriors over time.
+
+**Tests.** New `test/qol102.test.ts` (12) and `test/save102.test.ts` (2: a replayed match has the same checksum and goes on the same for 400 ticks; changed rules are noticed). In the browser (software GPU): a match was saved, left and continued with the same tick and checksum; units showed behind a Hut and under a heavy front. @@TESTS@@
+
+**Perf.** Not measured (no GPU here). New budget line "Units through cover", 0.1 ms.
+
+**Notes for Elliott.** Continue takes longer for a longer match: about 1 ms a tick on this cloud CPU, so about 40 s for an hour, less on your PC. Patrol is on X because O is a spell key.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Browser checks | Fixing | Total |
+|---|---|---|---|---|---|
+| 8 | 20 | @@T@@ | 25 | 5 | @@TOT@@ |
+
+Wasted time: the first browser check ran without the people data and waited 7 minutes for nothing; two merges with steps 101 and 103.
+
+---
+
+## Step 103: title screen, instant match setup, loading screen (2026-12-24)
+
+Elliott (2026-12-24): "the game takes a long time to load ... adding a title screen, only loading things in when required, loading bars where necessary". Plan approved 11:08 ("Sounds perfect!"; the painting replaces the live village behind the setup). This is step 1 of 4; background downloads, smaller files and faster preparation follow.
+
+**Built.**
+- **Title** (`src/ui/front.ts`): the village painting (r1-1, `public/ui/title.jpg`, 0.4 MB) with a slow drift, Play and Settings (edge scrolling, graphics). It is a small page of its own: no three.js, rules, textures or people are loaded for it (about 15 KB of code; 9 requests in all, before: 349).
+- **Match setup** (`src/ui/setupScreen.ts`, split from `matchScreens.ts`): the same choices, over the painting. The planets for the preview are shaped in a worker (`setupWorker.ts`), so the page never freezes while flicking through maps. Back or Esc returns to the title. Begin stays in view on a short screen.
+- **Nothing loads twice:** Begin writes the choices into the address (`src/ui/matchSetup.ts`) and only then loads the game, once, for that planet. Before, changing the map, rivals or fog threw away a full load and began another.
+- **Loading screen** (`src/ui/loading.ts`): plain words for each stage and a bar that follows the files that have arrived. It stays until the first frames are drawn, and the match clock waits for it. The console prints what each stage took (`[loading] ...`).
+- **A file that fails** is asked for once more, then loading stops with a message and Try again (`src/render/getFile.ts`). Before, the match went on with missing textures.
+- Restart, Leave, shared links, test ranges and tools work as before; `?start=match` still goes straight in.
+- The match itself is unchanged: no rule, shader or texture was touched.
+
+**Tests.** New `test/front103.test.ts` (the title loads no three.js and nothing that depends on the planet's size; every choice survives the trip through the address; the bar only goes forward; the preview's geometry). Full suite without the three speed tests this cloud CPU always fails (tick10a, tick10b, tick12a): 805 tests, 803 passed at once; the other two are timing checks (vision14c, wood) that failed while other work ran on the machine and passed when run again alone. Tried in a software-rendered browser: title, settings, setup, random planet, Back, a 1v1 and a three-tribe match from Begin to the first frame, and a file that fails to download. `check-shaders` now starts its match with `?start=match` (a plain visit waits at the title); not run, no shader changed.
+
+**Perf.** Not measured (no GPU here). The match draws as before.
+
+**Notes for Elliott.** The total wait for a match is not much shorter yet: step 2 fetches the files behind the title. Found on the way, not changed: the stone texture on the spell tablets has a wrong address in the live build, so it does not show.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Browser checks | Total |
+|---|---|---|---|---|
+| 3 | 4 | 14 | 4 | about 25 |
+
+Wasted time: the full test run took 12 minutes on this machine.
+
+---
+
 ## Step 101: Weather step 2, clouds and rain (2026-12-24)
 
 Elliott (10:29): "Go ahead!" The second look step of the approved design: clouds from the planet view, rain, wet ground and rough sea. Greenwood's and the open sea's fronts are complete.

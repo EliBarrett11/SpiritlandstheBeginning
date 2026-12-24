@@ -2969,7 +2969,7 @@ async function boot(): Promise<void> {
           seeThrough.gain.value = 0.9 / Math.max(0.5, renderer.toneMappingExposure);
           seeThrough.pixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / Math.max(1, innerHeight);
           // Only people the player can see now (those in the fog are left out by the views' own lists).
-          kin.forShown((id, feet, tribe) => seeThrough.add(feet, 1, tribe, kin.selected.has(id) ? 1 : 0.7));
+          kin.forShown((id, feet, tribe) => seeThrough.add(feet, 1, tribe, kin.selected.has(id) ? 1 : 0.85));
           for (const u of callerUnits) {
             if (u.state !== ALIVE || callers.hidden.has(u.id)) continue;
             const f = callers.feetOf(u.id);

@@ -96,7 +96,7 @@ export function runFront(): Promise<void> {
       what.textContent = `${['Bison', 'Lion', 'Serpent', 'Owl'][saved.tribe]}, map ${saved.seed}, ${saved.rivals} ${['Easy', 'Normal', 'Hard'][saved.level]} ${saved.rivals === 1 ? 'rival' : 'rivals'}, ${min}:${String(sec).padStart(2, '0')} played`;
       const cont = button('Continue', '', () => { const u = resumeUrl(); if (u) go(u); });
       cont.append(what);
-      buttons.append(cont);
+      buttons.prepend(cont);
     }
     buttons.append(button('Controls', '', openControls));
     const keys = (e: KeyboardEvent): void => {

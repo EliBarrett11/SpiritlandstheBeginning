@@ -34,7 +34,7 @@ export class SeeThrough {
     // The dyes' hue at an even brightness: dark blue and dark red read as well as yellow.
     const c = new THREE.Color(h);
     const m = Math.max(c.r, c.g, c.b, 1e-3);
-    return new THREE.Color(c.r / m, c.g / m, c.b / m).lerp(new THREE.Color(1, 1, 1), 0.12);
+    return new THREE.Color(c.r / m, c.g / m, c.b / m).lerp(new THREE.Color(1, 1, 1), 0.04);
   });
   private readonly plain = new THREE.Color(0.8, 0.76, 0.66);
   private n = 0;
