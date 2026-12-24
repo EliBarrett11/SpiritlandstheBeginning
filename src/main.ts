@@ -1,7 +1,7 @@
 import { warmPipelines } from './render/warmup';
 import './ui/style.css';
-import { World, TICK_MS, DEFAULT_SEED, generateTerrain, type Terrain } from './sim';
-import { ASHLANDS, EMBERLEAF, CLASSIC, GREENWOOD, isClassic, MIREFEN, parsePlanetCode, sameSettings, SALTSHORE, settingsCode, STONECROWN, type PlanetSettings } from './sim/planetSettings';
+import { World, TICK_MS, DEFAULT_SEED } from './sim';
+import { ASHLANDS, EMBERLEAF, CLASSIC, GREENWOOD, MIREFEN, parsePlanetCode, SALTSHORE, STONECROWN } from './sim/planetSettings';
 import { isElder, ASHFIG, BOGCYPRESS, CHARRED, CINDERPINE, COPPERBEECH, CRAGBERRY, DROWNED, DRUMLEAF, EMBERWOOD, GOLDENOAK, KNOTWOOD, SALTPALM, SIGHWOOD, WEEPWILLOW, WINDPINE } from './sim/trees';
 import { createRenderer, probeChip } from './render/gpu';
 import { PRESETS, PRESET_NAMES, SlowCheck, pixelRatioFor, presetOf, startPreset, stepDown, type Graphics, type Preset } from './ui/graphics';
@@ -51,7 +51,9 @@ import { Minimap, type MapDot } from './ui/minimap';
 import { FogMap } from './render/fogMap';
 import { EASY, HARD, NORMAL, nearestSide, Rival } from './ai/rival';
 import { DayNightBadge } from './ui/dayNight';
-import { MatchScreens, POP_LIMITS, START_SIZES, rivalsOf, type MatchSetup, type SetupMap } from './ui/matchScreens';
+import { loading } from './ui/loading';
+import { MatchScreens } from './ui/matchScreens';
+import { POP_LIMITS, readSetup, rivalsOf, START_SIZES } from './ui/matchSetup';
 import { TW } from './render/lodgeKit';
 import { TRIBE_DYES, TRIBE_NAMES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
@@ -126,6 +128,8 @@ import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hut
 import { BuildingPanel, type HutViewState } from './ui/buildingPanel';
 import { STAGE_STARTS } from './sim/buildings';
 
+/** Frames drawn behind the loading screen before it goes. */
+const LOADED_FRAMES = 4;
 const MAX_TICKS_PER_FRAME = 5; // avoid a spiral of death after a long stall
 
 async function boot(): Promise<void> {
@@ -173,6 +177,7 @@ async function boot(): Promise<void> {
   const seedParam = params.get('seed');
   // Terrain types update (P1): ?land= holds the Planet panel's settings (a planet code; Classic when left out).
   const planetSettings = parsePlanetCode(params.get('land') ?? '')?.settings ?? CLASSIC;
+  await loading.stage('world');
   const world = new World(seedParam === null ? DEFAULT_SEED : Number(seedParam) | 0, planetSettings);
   const heightField = new HeightField(world.terrain);
   setGroundHeight((x, y, z) => heightField.groundDir(x, y, z));
@@ -350,6 +355,7 @@ async function boot(): Promise<void> {
   const heatFace = { face: 0, s: 0, t: 0 };
   // Software rendering (cloud tools only): cheaper texture filtering and faster chunk uploads, so screenshots finish.
   const software = /swiftshader|llvmpipe/i.test(`${gpuInfo.vendor} ${gpuInfo.architecture} ${gpuInfo.description}`);
+  await loading.stage('land');
   const textures = await loadTerrainTextures(renderer, software, 'terrain', [...(kindMap?.hasDesert ? ['desert' as const] : []), ...(kindMap?.hasJungle ? ['jungle' as const] : []), ...(kindMap?.hasSavanna ? ['savanna' as const] : []), ...(kindMap?.hasTundra ? ['tundra' as const] : []), ...(kindMap?.hasMire ? ['mire' as const] : []), ...(kindMap?.hasAsh ? ['ash' as const] : []), ...(kindMap?.hasEmber ? ['ember' as const] : []), ...(kindMap?.hasStone ? ['stone' as const] : []), ...(kindMap?.hasSalt ? ['salt' as const] : [])]);
   console.info('[textures]', textures.compressed ? 'BC compressed' : 'decoded RGBA8 (no BC support)');
   const villageDirs = Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()).flat();
@@ -358,6 +364,7 @@ async function boot(): Promise<void> {
   scene.add(terrain.group);
   // Trees (step 5a): the rules' tree list, drawn as meshes near the camera and impostors further out.
   budget.register('Trees', 0.4);
+  await loading.stage('forest');
   const tTrees = performance.now();
   const trees = await TreeView.create(renderer, world.trees, (x, y, z) => heightField.groundDir(x, y, z), software, !!kindMap?.hasDesert, !!kindMap?.hasJungle, !!kindMap?.hasSavanna, !!kindMap?.hasTundra, !!kindMap?.hasMire, !!kindMap?.hasAsh, !!kindMap?.hasEmber, !!kindMap?.hasStone, !!kindMap?.hasSalt, world.terrain.shore?.coastCm ?? null);
   scene.add(trees.group);
@@ -408,6 +415,7 @@ async function boot(): Promise<void> {
   // Step 10a: 1.5 ms for about 80 buildings (the lodges with them).
   budget.register('Buildings', 1.5);
   budget.register('Ground redo', 1.0);
+  await loading.stage('village');
   const kitTextures = await loadTerrainTextures(renderer, software, 'kit');
   const huts = new BuildingView(kitTextures);
   const vesselView = new VesselView();
@@ -430,6 +438,7 @@ async function boot(): Promise<void> {
 
   // Step 7b: the Kin. The rules move them (src/sim/units.ts); here they are drawn and animated.
   budget.register('Units', 2.0);
+  await loading.stage('people');
   const kinAssets = await loadKin(renderer, software);
   const kin = new KinView(kinAssets, standGround);
   scene.add(kin.group);
@@ -471,7 +480,6 @@ async function boot(): Promise<void> {
   const wildLevel = ['0', '1', '2', '3'].includes(params.get('wild') ?? '') ? Number(params.get('wild')) : WILD_NORMAL;
   // Step 100: the weather (?weather=0|2: Off, Wild; Calm by default).
   const weatherLevel = ['0', '1', '2'].includes(params.get('weather') ?? '') ? Number(params.get('weather')) : WEATHER_CALM;
-  const rivalVillage = rivalVillages.length ? rivalVillages[0] : -1;
   const aiLevel = ({ easy: EASY, normal: NORMAL, hard: HARD } as Record<string, number>)[params.get('ai') ?? 'normal'] ?? NORMAL;
   let rival: Rival | null = null;
   let rivals: Rival[] = [];
@@ -479,8 +487,7 @@ async function boot(): Promise<void> {
   // Step 80: the wild men's bands (their thinking runs inside the rules' tick, every 10th tick).
   budget.register('Wild men', 0.1);
   world.wild.measure = (fn) => budget.measure('Wild men', fn);
-  // Step 15b: the match's screens. The title shows on a plain visit (no ?start=, no ?title=0); the rules wait behind it
-  // until Begin, which picks the rival's difficulty. Tools and shots (?start=match) begin at once.
+  // Step 15b: the match's screens (pause, end, the chip).
   const matchMode = startMode === 'match' && !viewMode && !unitView;
   if (matchMode && timeParam === null) {
     skyRun.frame = matchSkyFrame(world.terrain.villages.map((v) => { const d = [0, 0, 0]; cubeToDir(v.face, v.i, v.j, d); return d; }));
@@ -489,17 +496,10 @@ async function boot(): Promise<void> {
     const sunNow = [0, 0, 0];
     setHutClock((dir) => localHour(F, sunV.toArray(sunNow), dir) * 3600);
   }
-  const showTitle = matchMode && !spellTestOn && !params.has('start') && params.get('title') !== '0'; // the Spell Test Range opens straight in
-  // Step 18: the match setup. Its choices live in the address (?seed, ?ai, ?rival, ?fog, ?village, ?speed), so Restart
-  // and Leave keep them. A different map, rival village, fog or start reloads the page with ?start=match (straight in).
-  const startSize = START_SIZES[params.get('village') === 'large' ? 1 : 0];
-  const loaded: MatchSetup = {
-    seed: world.terrain.seed, level: aiLevel, rival: Math.max(0, rivalVillage), fog: params.get('fog') !== '0',
-    start: startSize === START_SIZES[1] ? 1 : 0, speed: [1, 2, 4].includes(Number(params.get('speed'))) ? Number(params.get('speed')) : 1,
-    tribe: me, ais: Math.max(1, Math.min(3, rivalVillages.length)), pop: popLimit, wild: wildLevel, weather: weatherLevel, planet: world.terrain.planet,
-  };
-  // Tools' ?rivals= list fixes the sides: the setup's rival choices are then not used.
-  const fixedSides = params.get('rivals') !== null;
+  // Step 103: the title and the match setup come before this file is loaded (src/ui/front.ts); the choices are in the
+  // address (?seed, ?ai, ?rival, ?fog, ?village, ?speed ...), so Restart and Leave keep them.
+  const setup = readSetup(params);
+  const startSize = START_SIZES[setup.start];
   const beginMatch = (level: number, pop = popLimit, wild = wildLevel, weather = weatherLevel): void => {
     // Step 40: every rival first goes for the nearest other side (ties: the lower village); when that side is out it
     // turns on the next nearest (Rival.retarget).
@@ -509,34 +509,6 @@ async function boot(): Promise<void> {
     if (rivals.length) world.issue({ kind: 'startMatch', villages: sides, popCap: pop, wild: spellTestOn ? 0 : wild, weather: spellTestOn ? WEATHER_OFF : weather });
     screens?.showChip(true);
   };
-  const setupUrl = (c: MatchSetup, start: boolean): string => {
-    const u = new URL(location.href);
-    u.searchParams.set('seed', String(c.seed));
-    u.searchParams.set('ai', ['easy', 'normal', 'hard'][c.level]);
-    if (!fixedSides) {
-      if (c.tribe) u.searchParams.set('tribe', String(c.tribe)); else u.searchParams.delete('tribe');
-      if (c.ais > 1) { u.searchParams.set('ais', String(c.ais)); u.searchParams.delete('rival'); }
-      else { u.searchParams.delete('ais'); u.searchParams.set('rival', String(c.rival)); }
-    }
-    if (c.pop !== BUILD.popCap) u.searchParams.set('pop', String(c.pop)); else u.searchParams.delete('pop');
-    if (c.wild !== WILD_NORMAL) u.searchParams.set('wild', String(c.wild)); else u.searchParams.delete('wild');
-    if (c.weather !== WEATHER_CALM) u.searchParams.set('weather', String(c.weather)); else u.searchParams.delete('weather');
-    if (c.fog) u.searchParams.delete('fog'); else u.searchParams.set('fog', '0');
-    if (c.start) u.searchParams.set('village', 'large'); else u.searchParams.delete('village');
-    if (c.speed !== 1) u.searchParams.set('speed', String(c.speed)); else u.searchParams.delete('speed');
-    if (isClassic(c.planet)) u.searchParams.delete('land'); else u.searchParams.set('land', settingsCode(c.planet));
-    u.searchParams.delete('title');
-    if (start) u.searchParams.set('start', 'match'); else u.searchParams.delete('start');
-    return u.toString();
-  };
-  /** The setup's map previews: the loaded map is already shaped; others are shaped on demand (~0.3 s each). */
-  const mapOf = (seed: number, planet: PlanetSettings): SetupMap => {
-    const same = seed === world.terrain.seed && sameSettings(planet, world.terrain.planet);
-    const t: Terrain = same ? world.terrain : generateTerrain(seed, planet);
-    const hf = same ? heightField : new HeightField(t);
-    const villages = t.villages.map((v) => { const d = [0, 0, 0]; cubeToDir(v.face, v.i, v.j, d); return d; });
-    return { ground: (x, y, z) => hf.groundDir(x, y, z), villages, land: t.info().landPer10k / 10000 };
-  };
   const leaveUrl = (): string => {
     const u = new URL(location.href);
     u.searchParams.delete('start');
@@ -544,18 +516,6 @@ async function boot(): Promise<void> {
     return u.toString();
   };
   const screens = matchMode ? new MatchScreens({
-    begin: (c) => {
-      // The match setup changes things made at load: start again with them (straight into the match).
-      // (Step 40: with ?tribe or ?rivals the rivals come from the address; the Rival village choice is not used.)
-      const sidesChanged = !fixedSides && (c.tribe !== loaded.tribe || c.ais !== loaded.ais || (c.ais === 1 && c.rival !== loaded.rival));
-      if (c.seed !== loaded.seed || !sameSettings(c.planet, loaded.planet) || sidesChanged || c.fog !== loaded.fog || c.start !== loaded.start) {
-        location.href = setupUrl(c, true);
-        return;
-      }
-      history.replaceState(null, '', setupUrl(c, false));
-      beginMatch(c.level, c.pop, c.wild, c.weather);
-    },
-    mapOf,
     pause: () => {},
     speed: () => {},
     restart: () => location.reload(),
@@ -662,6 +622,7 @@ async function boot(): Promise<void> {
   }
   /** Step 13b, tools: the new Spiritcallers' draws on or off (to measure them). */
   const spiritShow: { people: boolean; staffs: THREE.Object3D | null } = { people: true, staffs: null };
+  await loading.stage('callers');
   const callers = new CallerView(await loadCaller(renderer, kinAssets, software), standGround, params.get('spiritlights') === '0' ? 0 : undefined);
   // Step 64: the Hall of the First Ones (its auras follow the blessed Spiritcallers).
   const hallView = new HallView(world.units.hall, textures, (a, b, c) => heightField.groundDir(a, b, c), () => world.units.list, (id) => callers.feetOf(id));
@@ -1692,10 +1653,10 @@ async function boot(): Promise<void> {
     /** Step 12a: spells for the tools: fill a tribe, select its Spiritcaller, cast (target: a unit direction), state, costs. */
     /** Step 15b, tools: the match (sides, out, winner, tallies), the screens, and ending it now for a shot. */
     match: {
-      info: () => ({ sides: [...world.match.sides], outAt: [...world.match.outAt], winner: world.match.winner, endedAt: world.match.endedAt, tally: world.match.tally.map((t) => ({ ...t })), title: screens?.titleShown ?? false, paused: screens?.paused ?? false, speed: screens?.speedX ?? 1 }),
+      info: () => ({ sides: [...world.match.sides], outAt: [...world.match.outAt], winner: world.match.winner, endedAt: world.match.endedAt, tally: world.match.tally.map((t) => ({ ...t })), paused: screens?.paused ?? false, speed: screens?.speedX ?? 1 }),
       /** Step 40: the village you play and each computer rival's village and its foe now. */
       sides: () => ({ player: PLAYER_VILLAGE, rivals: rivals.map((r) => ({ village: r.village, foe: r.foe, waves: r.log.waves, placed: r.log.placed.length })) }),
-      begin: (level = 1) => { if (screens?.titleShown) (document.querySelector('.match-title .match-go') as HTMLButtonElement | null)?.click(); else beginMatch(level); },
+      begin: (level = 1) => beginMatch(level),
       pause: (on: boolean) => screens?.setPaused(on),
       speed: (x: number) => screens?.setSpeed(x),
       /** Step 16b (shots): the rival's Watch Towers and balloons (directions; a balloon's height in m and who is aboard). */
@@ -2788,28 +2749,26 @@ async function boot(): Promise<void> {
     uv.pending = true;
   };
 
+  await loading.stage('light');
   // Step 14a: pipelines built during load, not on the first flight (not on the software GPU: minutes there).
   if (!software && params.get('warmup') !== '0') {
     const ms = await warmPipelines(renderer, scene, cam.camera);
     (window as unknown as { __warmupMs?: number }).__warmupMs = Math.round(ms);
   }
 
-  // Step 15b: the title waits in front of the village (two ticks run so the village stands behind it), or the match
-  // begins at once.
-  if (showTitle && screens) {
-    stepWorld();
-    stepWorld();
-    screens.showTitle(loaded);
-  } else if (matchMode) {
-    if (screens && loaded.speed !== 1) screens.setSpeed(loaded.speed);
+  // Step 15b: the match begins at once; its clock starts when the loading screen has gone (matchRate).
+  if (matchMode) {
+    if (screens && setup.speed !== 1) screens.setSpeed(setup.speed);
     beginMatch(aiLevel);
   }
-  /** The rules' pace: 0 behind the title, while paused or at the end; else the chosen game speed. */
-  const matchRate = (): number => (!screens ? 1 : screens.titleShown || screens.paused ? 0 : screens.speedX);
+  /** The rules' pace: 0 behind the loading screen and while paused; else the chosen game speed. */
+  const matchRate = (): number => (!screens ? 1 : loading.shown || screens.paused ? 0 : screens.speedX);
   let endShown = false;
 
   renderer.setAnimationLoop((time: number) => {
     framesDrawn++;
+    // Step 103: the first frames build what the warm-up left; then the loading screen goes.
+    if (framesDrawn === LOADED_FRAMES) loading.done();
     const now = time;
     const dt = last < 0 ? 16.67 : now - last;
     last = now;
@@ -3498,10 +3457,7 @@ function scanSpot(hf: HeightField, near: number[], score: (h: number, slope: num
 
 boot().catch((err) => {
   console.error(err);
-  const el = document.createElement('pre');
-  el.style.cssText = 'color:#fff;background:#600;padding:12px;position:fixed;top:0;left:0;right:0;margin:0;white-space:pre-wrap';
-  el.textContent = `Spiritlands failed to start:\n${err instanceof Error ? err.stack ?? err.message : String(err)}`;
-  document.body.appendChild(el);
+  loading.fail(err);
 });
 
 /** Step 7c: a sparring dummy (a post with a crossbar and a bound bundle of straw for a head). */

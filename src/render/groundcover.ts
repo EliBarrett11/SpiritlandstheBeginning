@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { getFile } from './getFile';
 import {
   abs, attribute, cos, cross, dot, float, Fn, fract, int, length, max, mix, normalize, positionGeometry, pow, select, sin,
   smoothstep, texture, transformNormalToView, uniform, uniformArray, uv, varying, vec2, vec3, vec4,
@@ -44,10 +45,10 @@ export interface PlantTextures {
 
 export async function loadPlantTextures(renderer: THREE.WebGPURenderer, software: boolean): Promise<PlantTextures> {
   const base = `${import.meta.env.BASE_URL}textures/`;
-  const manifest = (await (await fetch(`${base}plants.json`)).json()) as PlantManifest;
+  const manifest = (await (await getFile(`${base}plants.json`)).json()) as PlantManifest;
   const bc = (renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend === true && renderer.hasFeature('texture-compression-bc');
   const info = manifest.files.colour;
-  const data = new Uint8Array(await (await fetch(`${base}${info.file}`)).arrayBuffer());
+  const data = new Uint8Array(await (await getFile(`${base}${info.file}`)).arrayBuffer());
   let tex: THREE.Texture;
   if (bc) {
     const mipmaps = info.levels.map((l) => ({ data: data.subarray(l.offset, l.offset + l.bytesPerLayer * info.layers), width: l.size, height: l.size }));

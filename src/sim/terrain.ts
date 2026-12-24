@@ -45,8 +45,7 @@ const VS = VILLAGE_DIAMETER_M / 120;
  */
 export const VILLAGE_SPACING_M: readonly [number, number] = [340, 420];
 export const VILLAGE_COUNT = 4;
-/** Default planet seed (chosen for a good-looking headland at village 0). */
-export const DEFAULT_SEED = 1;
+export { DEFAULT_SEED } from './matchOptions';
 
 const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
 /** Fixed-point smoothstep: 0 at e0, ONE at e1. */

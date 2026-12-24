@@ -13,13 +13,11 @@
  * every player's game shows the same sky. It draws nothing from the world's stream, so matches play out as before.
  */
 import { cubePos, isqrt, SPHERE_UNITS, spherifyInt, type CubePoint, type Vec3i } from './cube';
+import { WEATHER_OFF, WEATHER_WILD } from './matchOptions';
 import { PLANET_RADIUS_M } from './planetConstants';
 import { Rng } from './rng';
 
-export const WEATHER_OFF = 0;
-export const WEATHER_CALM = 1;
-export const WEATHER_WILD = 2;
-export const WEATHER_LEVEL_NAMES = ['Off', 'Calm', 'Wild'] as const;
+export { WEATHER_CALM, WEATHER_LEVEL_NAMES, WEATHER_OFF, WEATHER_WILD } from './matchOptions';
 
 export const WEATHER = {
   /** A front's life (ticks) and its speed: 6 minutes at 1 m a second. */

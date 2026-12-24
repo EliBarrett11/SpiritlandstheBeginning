@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { cubeToDir } from '../src/render/terrainMath';
-import { byDistanceFrom, POP_LIMITS, rivalsOf } from '../src/ui/matchScreens';
+import { byDistanceFrom, POP_LIMITS, rivalsOf } from '../src/ui/matchSetup';
 
 const dirs = (w: World): number[][] => w.terrain.villages.map((v) => { const d = [0, 0, 0]; cubeToDir(v.face, v.i, v.j, d); return d; });
 

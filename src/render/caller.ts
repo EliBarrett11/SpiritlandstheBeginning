@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { getFile } from './getFile';
 import { lookColour, lookNum, SPELL_LOOKS } from './spellLooks';
 import { farBoost } from './farFx';
 import * as tsl from 'three/tsl';
@@ -66,8 +67,8 @@ export interface CallerAssets {
 export async function loadCaller(renderer: THREE.WebGPURenderer, kin: KinAssets, software: boolean): Promise<CallerAssets> {
   const base = import.meta.env.BASE_URL;
   const [manifest, bin, kit] = await Promise.all([
-    fetch(`${base}units/caller.json`).then((r) => r.json() as Promise<CallerManifest>),
-    fetch(`${base}units/caller.bin`).then((r) => r.arrayBuffer()),
+    getFile(`${base}units/caller.json`).then((r) => r.json() as Promise<CallerManifest>),
+    getFile(`${base}units/caller.bin`).then((r) => r.arrayBuffer()),
     loadTerrainTextures(renderer, software, 'kit'),
   ]);
   const L = manifest.layout;

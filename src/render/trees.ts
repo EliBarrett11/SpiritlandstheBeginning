@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { getFile } from './getFile';
 import {
   abs, attribute, batchColor, cameraPosition, cameraViewMatrix, clamp, cross, dot, float, floor, Fn, fract, fwidth,
   interleavedGradientNoise, length, log2, max, mix, normalize, positionGeometry, positionLocal, positionWorld, pow,
@@ -121,7 +122,7 @@ async function loadTreeTextures(renderer: THREE.WebGPURenderer, software: boolea
   // Step 96: Stonecrown's after Emberleaf's (a Stonecrown planet loads every set before it).
   // Step 98: Saltshore's after Stonecrown's (a Saltshore planet loads every set before it).
   const sets = salt ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna', 'trees-tundra', 'trees-mire', 'trees-ash', 'trees-ember', 'trees-stone', 'trees-salt'] : stone ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna', 'trees-tundra', 'trees-mire', 'trees-ash', 'trees-ember', 'trees-stone'] : ember ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna', 'trees-tundra', 'trees-mire', 'trees-ash', 'trees-ember'] : ash ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna', 'trees-tundra', 'trees-mire', 'trees-ash'] : mire ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna', 'trees-tundra', 'trees-mire'] : tundra ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna', 'trees-tundra'] : savanna ? ['trees', 'trees-desert', 'trees-jungle', 'trees-savanna'] : jungle ? ['trees', 'trees-desert', 'trees-jungle'] : desert ? ['trees', 'trees-desert'] : ['trees'];
-  const parts = await Promise.all(sets.map(async (n) => (await (await fetch(`${base}${n}.json`)).json()) as TreeManifest));
+  const parts = await Promise.all(sets.map(async (n) => (await (await getFile(`${base}${n}.json`)).json()) as TreeManifest));
   const manifest: TreeManifest = { ...parts[0], barks: [], cards: [] };
   let nb = 0, nc = 0;
   for (const m of parts) {
@@ -132,7 +133,7 @@ async function loadTreeTextures(renderer: THREE.WebGPURenderer, software: boolea
   }
   const bc = (renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend === true && renderer.hasFeature('texture-compression-bc');
   const load = async (key: keyof TreeManifest['files'], srgb: boolean, wrap: boolean): Promise<THREE.Texture> => {
-    const datas = await Promise.all(parts.map(async (m) => new Uint8Array(await (await fetch(`${base}${m.files[key].file}`)).arrayBuffer())));
+    const datas = await Promise.all(parts.map(async (m) => new Uint8Array(await (await getFile(`${base}${m.files[key].file}`)).arrayBuffer())));
     const info = parts[0].files[key];
     const layers = parts.reduce((a, m) => a + m.files[key].layers, 0);
     /** One level's blocks for every layer, the sets one after another. */
