@@ -9,6 +9,7 @@
  */
 import './ui/style.css';
 import { loading } from './ui/loading';
+import { startShapes } from './render/shapesAhead';
 import { preloadMatch } from './ui/preloadMatch';
 import { planetFor, setPlanetSize } from './sim/planetConstants';
 
@@ -28,6 +29,7 @@ const tribes = (q: URLSearchParams): number => {
 
 try {
   if (wantsTitle(new URLSearchParams(location.search))) await (await import('./ui/front')).runFront();
+  startShapes();
   await preloadMatch('this match');
   loading.show();
   const p = planetFor(tribes(new URLSearchParams(location.search)));

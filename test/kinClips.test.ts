@@ -362,6 +362,13 @@ describe('Kin bone lengths (step 7c)', () => {
 
   it('every cross-fade pair at 25 / 50 / 75 %: bones within 1 %, shoulder to wrist never longer than the arm', () => {
     let worst = 1, worstName = '', reach = 0;
+    // Each body's arms: the bones and the length from shoulder to wrist (the same for every pose).
+    const arms = m.bodies.map(({ head: H }) => ['L', 'R'].map((s) => {
+      const ids = ARM.map((a) => bone(`${a}.${s}`));
+      let len = 0;
+      for (let i = 1; i < ids.length; i++) len += Math.hypot(...([0, 1, 2].map((j) => H[ids[i]][j] - H[ids[i - 1]][j])) as V3);
+      return { from: ids[0], to: ids[4], len };
+    }));
     for (const x of clips)
       for (const y of clips) {
         if (x === y) continue;
@@ -372,12 +379,8 @@ describe('Kin bone lengths (step 7c)', () => {
               const { pos } = blendPose(anim, body, x.start + k, y.start + ((k * 7) % y.frames), w);
               const r = worstOf(body, pos);
               if (Math.abs(r - 1) > Math.abs(worst - 1)) { worst = r; worstName = `${x.name}<->${y.name} ${w}`; }
-              const H = m.bodies[body].head;
-              for (const s of ['L', 'R']) {
-                const ids = ARM.map((a) => bone(`${a}.${s}`));
-                let len = 0;
-                for (let i = 1; i < ids.length; i++) len += Math.hypot(...([0, 1, 2].map((j) => H[ids[i]][j] - H[ids[i - 1]][j])) as V3);
-                const d = Math.hypot(...([0, 1, 2].map((j) => pos[ids[4]][j] - pos[ids[0]][j])) as V3);
+              for (const { from, to, len } of arms[body]) {
+                const d = Math.hypot(...([0, 1, 2].map((j) => pos[to][j] - pos[from][j])) as V3);
                 reach = Math.max(reach, d / len);
               }
             }
@@ -385,7 +388,7 @@ describe('Kin bone lengths (step 7c)', () => {
     console.log(`cross-fades: worst bone ${(worst * 100).toFixed(3)} % (${worstName}); shoulder to wrist at most ${(reach * 100).toFixed(1)} % of the arm`);
     expect(Math.abs(worst - 1)).toBeLessThan(0.01);
     expect(reach).toBeLessThanOrEqual(1);
-  });
+  }, 180000); // (about a minute on the site's build machine)
 
   it('with every close-range layer, alone and all together: bones within 1 %', () => {
     const slope = (v: V3): number => 0.35 * v[2] + 0.2 * v[0] + 0.05 * Math.sin(v[0] * 9);

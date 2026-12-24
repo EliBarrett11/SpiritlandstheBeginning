@@ -286,7 +286,9 @@ function plain(g: THREE.BufferGeometry, keep: string[]): THREE.BufferGeometry {
     if (!a) continue;
     const arr = new Float32Array(a.count * a.itemSize);
     const get = [a.getX, a.getY, a.getZ, a.getW];
-    for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) arr[i * a.itemSize + c] = get[c].call(a, i);
+    // Step 107: plain numbers are copied in one go; the rest (packed or interleaved) one by one.
+    if (a.isBufferAttribute && !a.normalized && a.array.length === arr.length) arr.set(a.array);
+    else for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) arr[i * a.itemSize + c] = get[c].call(a, i);
     out.setAttribute(k, new THREE.BufferAttribute(arr, a.itemSize));
   }
   return out;
@@ -602,10 +604,12 @@ async function garmentAtlas(mats: string[], cell: number, withNormals: boolean):
     cx.drawImage(bc, x, y, cell, cell);
     const img = cx.getImageData(x, y, cell, cell);
     const d = img.data;
+    // Step 107: the 256 possible answers per colour once, instead of every pixel (2-4 million a cell) on its own.
+    const [r, g, b] = L.tint.map((t) => Uint8ClampedArray.from(lut, (v) => Math.round(255 * toS(Math.min(1, v * t)))));
     for (let k = 0; k < d.length; k += 4) {
-      d[k] = Math.round(255 * toS(Math.min(1, lut[d[k]] * L.tint[0])));
-      d[k + 1] = Math.round(255 * toS(Math.min(1, lut[d[k + 1]] * L.tint[1])));
-      d[k + 2] = Math.round(255 * toS(Math.min(1, lut[d[k + 2]] * L.tint[2])));
+      d[k] = r[d[k]];
+      d[k + 1] = g[d[k + 1]];
+      d[k + 2] = b[d[k + 2]];
     }
     cx.putImageData(img, x, y);
     if (nx && bn) nx.drawImage(bn, x, y, cell, cell);

@@ -488,7 +488,7 @@ export function roofPoint(R: RoofSpec, s: number, a: number, out = 0): V3 {
   const kz = R.gableZ !== undefined && sa > 0 ? 1 : R.topZ / R.az + (1 - R.topZ / R.az) * kc;
   const e = 2 / R.n;
   const sx = Math.sign(ca) * Math.pow(Math.abs(ca), e), sz = Math.sign(sa) * Math.pow(Math.abs(sa), e);
-  const lift = R.doorLift * Math.exp(-((angDiff(a, R.doorA) / R.doorW) ** 2)) * (1 - Math.max(0, s)) ** 2;
+  const lift = R.doorLift === 0 ? 0 : R.doorLift * Math.exp(-((angDiff(a, R.doorA) / R.doorW) ** 2)) * (1 - Math.max(0, s)) ** 2;
   const rise = Math.sign(sn) * Math.pow(Math.abs(sn), R.yp);
   let p: V3 = [R.cx + R.ax * kx * sx, R.ye + lift + (R.top - R.ye) * rise, R.cz + R.az * kz * sz];
   if (s < 0) {
@@ -496,7 +496,7 @@ export function roofPoint(R: RoofSpec, s: number, a: number, out = 0): V3 {
     const p0 = roofPoint(R, 0, a), p1 = roofPoint(R, 0.02, a);
     p = add(p0, mul(sub(p0, p1), -s / 0.02));
   }
-  const lump = R.lumps * (noise2(p[0] * 0.9 + R.seed, p[2] * 0.9 + p[1] * 0.6, R.seed) - 0.5) * 2 * (1 - 0.6 * Math.max(0, sc));
+  const lump = R.lumps === 0 ? 0 : R.lumps * (noise2(p[0] * 0.9 + R.seed, p[2] * 0.9 + p[1] * 0.6, R.seed) - 0.5) * 2 * (1 - 0.6 * Math.max(0, sc));
   const o = out + lump;
   if (o !== 0 && s >= -0.2) p = add(p, mul(roofNormalFlat(R, s, a), o));
   if (R.gableZ !== undefined && p[2] > R.gableZ) p[2] = R.gableZ;
@@ -513,8 +513,21 @@ function ringA(R: RoofSpec, s: number, c: number, segs: number): number {
   return R.doorA + tau + ((Math.PI * 2 - 2 * tau) * c) / segs;
 }
 
+/** Step 107: answers per roof, by height: whole rings of the thatch ask for the same height again and again. (A roof
+ *  whose numbers have changed since starts afresh.) */
+function perHeight(f: (R: RoofSpec, s: number) => number): (R: RoofSpec, s: number) => number {
+  const known = new WeakMap<RoofSpec, { of: RoofSpec; at: Map<number, number> }>();
+  return (R, s) => {
+    let k = known.get(R);
+    if (!k || (Object.keys(R) as (keyof RoofSpec)[]).some((n) => k!.of[n] !== R[n])) known.set(R, (k = { of: { ...R }, at: new Map() }));
+    let v = k.at.get(s);
+    if (v === undefined) k.at.set(s, (v = f(R, s)));
+    return v;
+  };
+}
+
 /** Half-angle (round the contour from the door direction) cut away by the gable at height s. */
-function gableTau(R: RoofSpec, s: number): number {
+const gableTau = perHeight((R, s) => {
   // Bisection on the angle from the side (a = 0) to the door (pi/2): where the uncut contour meets the gable plane.
   const z = (a: number): number => {
     const g = R.gableZ;
@@ -533,7 +546,7 @@ function gableTau(R: RoofSpec, s: number): number {
     else hi = m;
   }
   return R.doorA - lo;
-}
+});
 
 /** The gable's outline: points (x, y) of the roof's cut at the gable plane from the eave (s = 0) to the ridge. */
 function gableOutline(R: RoofSpec, n: number, out = 0): V3[] {
@@ -559,15 +572,20 @@ export function roofNormal(R: RoofSpec, s: number, a: number): V3 {
   const ps = sub(roofPoint(R, Math.min(1, s + ds), a), roofPoint(R, Math.max(-0.2, s - ds), a));
   const pa = sub(roofPoint(R, s, a + da), roofPoint(R, s, a - da));
   let n = norm(cross(pa, ps));
-  if (n[1] < -0.2 || dot(n, [roofPoint(R, s, a)[0] - R.cx, 0, roofPoint(R, s, a)[2] - R.cz]) < 0) n = mul(n, -1);
+  let turn = n[1] < -0.2;
+  if (!turn) {
+    const p = roofPoint(R, s, a);
+    turn = dot(n, [p[0] - R.cx, 0, p[2] - R.cz]) < 0;
+  }
+  if (turn) n = mul(n, -1);
   return n;
 }
 
 /** Arc length round a contour (metres per radian, roughly): for texture u. */
-function contourScale(R: RoofSpec, s: number): number {
+const contourScale = perHeight((R, s) => {
   const p0 = roofPoint(R, s, 0), p1 = roofPoint(R, s, Math.PI / 2);
   return (Math.hypot(p0[0] - R.cx, p0[2] - R.cz) + Math.hypot(p1[0] - R.cx, p1[2] - R.cz)) / 2;
-}
+});
 
 /** Soot near the top (smoke hole) and over the door, and greyer weathering low on the roof: baked into the tint. */
 export function thatchTint(R: RoofSpec, s: number, a: number, seed: number): V3 {
