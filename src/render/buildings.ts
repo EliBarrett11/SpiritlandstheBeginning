@@ -14,8 +14,10 @@ import { R } from './terrainMath';
 import { outlineMask } from './post';
 import { LODGE_DOOR_TOP, stretchY } from './hutFrame';
 import { SIGN_ATLAS } from './tribeSigns';
-import { BISON_ART, BISON_ATLAS } from './bisonArt';
-import { BISON_HUTS, buildBisonHuts } from './bisonHut';
+import { BISON_ART, LION_ART, TRIBE_ATLAS } from './tribeArt';
+import { buildBisonHuts } from './bisonHut';
+import { buildLionHuts } from './lionHut';
+import { TRIBE_HUTS } from './tribeHut';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -289,7 +291,9 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const aUv = vec2(aRect.x.add(clamp(vUv.x, 0.002, 0.998).mul(aRect.z)), float(1).sub(aRect.y).sub(float(1).sub(clamp(vUv.y, 0.002, 0.998)).mul(aRect.w)));
   // (One read serves both: a part is a sign or an art piece.)
   const aTex = texture(art.map, mix(aUv, sgUv, signK));
-  const aRed = smoothstep(0.16, 0.36, aTex.r.sub(max(aTex.g, aTex.b))).mul(max(step(vA.x, 2.5), step(4.5, vA.x)));
+  const aOver = aTex.r.sub(max(aTex.g, aTex.b)), aRedKit = smoothstep(0.16, 0.36, aOver).mul(max(step(vA.x, 2.5), step(4.5, vA.x)));
+  // (The tribes' own cloths, id 5 on: by how pure the red is, so its dark threads take the dye and tawny fur does not.)
+  const aRed = TRIBE_PROOF ? mix(aRedKit, smoothstep(0.68, 0.8, aOver.div(aTex.r.add(0.004))), step(4.5, vA.x)) : aRedKit;
   const aLum = dot(aTex.rgb, vec3(0.2126, 0.7152, 0.0722));
   col = mix(col, mix(aTex.rgb, dye.mul(aLum.mul(2.6).add(0.08)), aRed), artK);
   alpha = mix(alpha, aTex.a, artK);
@@ -417,10 +421,10 @@ function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; 
   if (s.type === CANOE_T) return [{ model: MODEL.canoe, p: FINISHED_P, down: false }];
   if (s.type === BALLOON_T) return [{ model: MODEL.balloon, p: FINISHED_P, down: false }];
   const draws = hutDraws(s.shownSize, s.fromSize, s.shownP);
-  return TRIBE_PROOF && s.tribe === 0 ? draws.map((d) => ({ ...d, model: BISON_HUTS + d.model })) : draws;
+  return TRIBE_PROOF && s.tribe < 2 ? draws.map((d) => ({ ...d, model: TRIBE_HUTS + 3 * s.tribe + d.model })) : draws;
 }
 
-/** Tribe identities proof (?proof=1): Bison Huts in the look of the approved pictures. Off in a normal match. */
+/** Tribe identities proof (?proof=1): Bison and Lion Huts in the look of the approved pictures. Off in a normal match. */
 export const TRIBE_PROOF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('proof') === '1';
 
 /** Step 16a: the T8 art atlas (public/textures/kit-decals.png) and each piece's rectangle (x, y, w, h in 0..1, from the top left). */
@@ -435,12 +439,12 @@ const DECAL_RECTS: [number, number, number, number][] = [
   [0.112793, 0, 0.773926, 0.3125], [0, 0.321289, 0.25, 0.482422], [0.25, 0.416016, 0.25, 0.291992], [0.5, 0.356445, 0.25, 0.411133], [0.779785, 0.3125, 0.189941, 0.5],
 ];
 function loadKitArt(): KitArt {
-  const map = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/kit-decals${TRIBE_PROOF ? '-bison' : ''}.png`);
+  const map = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/kit-decals${TRIBE_PROOF ? '-tribes' : ''}.png`);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
-  const [w, h] = BISON_ATLAS;
+  const [w, h] = TRIBE_ATLAS;
   const rects = TRIBE_PROOF
-    ? [...DECAL_RECTS.map(([x, y, rw, rh]) => [x, (y * 1024) / h, rw, (rh * 1024) / h]), ...Object.values(BISON_ART).map(({ rect: r }) => [r[0] / w, r[1] / h, r[2] / w, r[3] / h])]
+    ? [...DECAL_RECTS.map(([x, y, rw, rh]) => [x, (y * 1024) / h, rw, (rh * 1024) / h]), ...[...Object.values(BISON_ART), ...Object.values(LION_ART)].map(({ rect: r }) => [r[0] / w, r[1] / h, r[2] / w, r[3] / h])]
     : DECAL_RECTS;
   return { map, rects: uniformArray(rects.map((r) => new THREE.Vector4(...r)), 'vec4'), height: TRIBE_PROOF ? h : 1024 };
 }
@@ -515,7 +519,7 @@ export class BuildingView {
   constructor(tex: TerrainTextures) {
     this.group.name = 'buildings';
     this.models = (takeShape('huts') as HutModel[][] | undefined) ?? buildHutModels(); // step 107: built ahead
-    if (TRIBE_PROOF) this.models.push(...buildBisonHuts());
+    if (TRIBE_PROOF) this.models.push(...buildBisonHuts(), ...buildLionHuts());
     const art = loadKitArt();
     const mats = [kitMaterial(tex, 'opaque', art), kitMaterial(tex, 'cutout', art), kitMaterial(tex, 'decal', art)];
     for (let m = 0; m < this.models.length; m++) {

@@ -1180,7 +1180,7 @@ function buildSmall(L: LodOpts, seed: number): HutModel {
   return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke: [[cx, top[1] + 0.1, cz]], flames: flamesOn(R, 60, seed, ignite), hearth: [cx, 0.4, cz] };
 }
 
-/** A tribe's own look for the annex (bisonHut.ts): its measures, what it does to the thatch, and what it adds. */
+/** A tribe's own look for the annex (tribeHut.ts): its measures, what it does to the thatch, and what it adds. */
 export interface AnnexLook {
   wallH: number;
   roof: Partial<RoofSpec>;

@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 121: Lion Kin and the three Lion Huts (2026-12-24)
+
+Elliott's four U17 pictures for the Kin, and "how about the blue huts like we made for the red tribe?". Only drawn with `?proof=1`; the rules did not change.
+
+**Built.**
+- **Lion Kin** (outfit `kin5`, man and woman, near and far; pieces cut by `key_u17.py` in the private people repository): two tunics and three painted headbands (diamonds, paws, zigzag) shared out by person, a collar of mane over a blue shoulder cloth, a sash with claws and a paw, fur leg wraps, claw necklace, pouch. The far version keeps the paw sash in sight.
+- **Lion Huts** (`src/render/lionHut.ts`), small, medium with its annex, and large longhouse, after the approved picture (`docs/reference/tribes/lion_huts.jpg`): tawny shaggy thatch, a base of fitted stone blocks, a painted band of paws on the clay, two standing door stones scored by claws, and over the door a **roaring lion's head of carved stone** (real shape: brows, muzzle, fangs, ears, carved mane) under a hood of thatch combed back like a mane. Blue roof cloth with a sharp zigzag, with paws on the longhouse; paw and claw marks on the door hanging and the tall banner. Same rooms, plots, build stages and door height as the plain Huts.
+- What every tribe's Huts share moved to `src/render/tribeHut.ts`; a `TribeLook` says what differs, so Serpent and Owl need only their own front, footings and art. The Bison Huts' shapes come out byte for byte the same.
+- One picture for both tribes' painted pieces: `kit-decals-tribes.png` (`tools/tribeArt.mjs`, `tribeArt.ts`), so no more textures than before. The dye now goes by how pure the red is on these pieces, so dark threads take it and tawny fur does not.
+
+**Weight.** Triangles, near to far: small 25,752 / 11,608 / 4,418 / 1,300; annex 11,394 / 5,444 / 2,400 / 658; large 43,296 / 19,944 / 7,966 / 1,902. About the same as the Bison Huts (23,002, 13,466 and 45,574 up close) and lighter from the second level on. Not measured on a real graphics card.
+
+**Tests.** Full suite in two parts at once, without tick10a, tick10b and tick12a (this cloud CPU always fails them): 150 files, 887 tests, all passed but two timing checks (vision and wood, 400 people), which passed when run again on their own. `check:shaders` is run with step 122, which goes up with this one.
+
+**Pictures** (project files): `art/reboot/tribes/proof/` (`lion_kin.jpg`, `lion_huts_three.jpg`, `lion_hut_close.jpg`).
+
+**Notes for Elliott.** Open the game with `?proof=1&tribe=1`. The woodpile beside the large Hut is the plain Hut's.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Pictures | Fixing | Total |
+|---|---|---|---|---|---|
+| 5 | 15 | 12 | 10 | 5 | about 47 |
+
+Slowest: the full test run.
+
+---
+
 ## Step 120: Lion Shieldbearer, the first Lion unit (2026-12-24)
 
 The Lion Clan's first own look, from Elliott's seven U16 pictures. Only drawn with `?proof=1`; the rules did not change. (Steps 112 to 115, the rest of the Bison, are in this version too, and steps 116 to 119 were merged in from main.)

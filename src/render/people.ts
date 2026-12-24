@@ -46,10 +46,10 @@ export type Sex = 'man' | 'woman';
 export const SEXES: readonly Sex[] = ['man', 'woman'];
 
 /** The outfits loaded: every tribe's, and in the tribe proof the Bison's and Lion's own. */
-const OUTFITS: readonly Outfit[] = TRIBE_PROOF ? [...ALL_TRIBES, 'shield4', 'kin4', 'ember4', 'truth4', 'shade4', 'shield5'] : ALL_TRIBES;
+const OUTFITS: readonly Outfit[] = TRIBE_PROOF ? [...ALL_TRIBES, 'shield4', 'kin4', 'ember4', 'truth4', 'shade4', 'shield5', 'kin5'] : ALL_TRIBES;
 /** Each tribe's own clothes in place of the shared ones (Bison, Lion). */
 const TRIBE_OUTFITS: readonly Partial<Record<DrawOutfit, Outfit>>[] = TRIBE_PROOF
-  ? [{ shield3: 'shield4', kin: 'kin4', ember: 'ember4', truth: 'truth4', shade: 'shade4' }, { shield3: 'shield5' }]
+  ? [{ shield3: 'shield4', kin: 'kin4', ember: 'ember4', truth: 'truth4', shade: 'shade4' }, { shield3: 'shield5', kin: 'kin5' }]
   : [];
 
 /** Most people drawn at once (bones blended per person per frame). */
@@ -149,9 +149,9 @@ const HAIR: Record<Sex, { cards: string[]; brows: string | null; beard: string |
   man: { cards: ['Hair_S_LowPonytail_Group0_LOD2'], brows: 'Eyebrows_M_Natural_Group0_LOD0', beard: 'Beard_S_Full_Group0_LOD0', helmet: 'Hair_S_LowPonytail_Helmet_LOD5', atlas: 'Hair_S_LowPonytail' },
   woman: { cards: ['Hair_M_TwistedBraids_Group0_LOD2', 'Hair_M_TwistedBraids_Group1_LOD2'], brows: null, beard: null, helmet: 'Hair_M_TwistedBraids_Helmet_LOD3', atlas: 'Hair_M_TwistedBraids' },
 };
-const OUTFIT_FILE: Record<Outfit, string> = { kin: 'outfit', kin4: 'kin4', shield3: 'shield3', shield4: 'shield4', shield5: 'shield5', ember: 'ember', ember4: 'ember4', truth: 'truth', truth4: 'truth4', shade: 'shade', shade4: 'shade4' };
+const OUTFIT_FILE: Record<Outfit, string> = { kin: 'outfit', kin4: 'kin4', kin5: 'kin5', shield3: 'shield3', shield4: 'shield4', shield5: 'shield5', ember: 'ember', ember4: 'ember4', truth: 'truth', truth4: 'truth4', shade: 'shade', shade4: 'shade4' };
 /** Outfits whose crowd copy keeps the body shells (no painted small body texture for them). */
-const KEEPS_SHELL = new Set<Outfit>(['kin', 'kin4', 'shade', 'shade4']);
+const KEEPS_SHELL = new Set<Outfit>(['kin', 'kin4', 'kin5', 'shade', 'shade4']);
 /** The skins: Kin, the Emberthrower's soot (and the Bison Emberthrower's flames), the Shade's ash stripes (textures `<who>_head_c_<x>.jpg`, `_body_c_<x>`). */
 export type SkinKind = 'kin' | 'ember' | 'ember4' | 'shade';
 export const skinOf = (o: DrawOutfit): SkinKind => (o === 'ember' || o === 'ember4' ? o : o === 'shade' || o === 'shade4' ? 'shade' : 'kin');
@@ -234,10 +234,10 @@ const DYED_PARTS: Record<string, string> = { furRuff: 'tuftDyed', furRuff2: 'tuf
 for (const [k, wrapU, rough] of [['cloak', false, 0.96], ['locks', false, 0.96], ['shoulder', true, 0.92], ['sash', false, 0.92], ['neck', false, 0.55], ['toggle', false, 0.5], ['pouch', false, 0.75], ['belt', false, 0.85]] as const)
   GARMENTS['p_v' + k] = { c: `u11_${k}.png`, n: `u11_${k}_n.jpg`, tint: k === 'cloak' || k === 'locks' ? [1.35, 1.32, 1.28] : [1, 1, 1], rough, wrapU, wrapV: false };
 GARMENTS.hornPale = { c: 'u_horn_c.jpg', n: 'u_horn_n.jpg', tint: [1.35, 1.3, 1.2], rough: 0.5, wrapU: true, wrapV: false };
-// The Bison Kin's own pieces (U12): two hide tunics (front and back halves), three headbands, the dyed waist wrap, necklace,
+// The Bison Kin's own pieces (U12) and the Lion Kin's (U17): two hide tunics (front and back halves), three headbands, the dyed waist wrap, necklace,
 // pouch, wrist cord.
 for (const [k, wrapU, rough] of [['front1', false, 0.92], ['back1', false, 0.92], ['front2', false, 0.92], ['back2', false, 0.92], ['band1', true, 0.92], ['band2', true, 0.92], ['band3', true, 0.92], ['wrap', false, 0.92], ['neck', false, 0.55], ['pouch', false, 0.75], ['wrist', false, 0.85]] as const)
-  GARMENTS['p_w' + k] = { c: `u12_${k}.png`, n: `u12_${k}_n.jpg`, tint: [1, 1, 1], rough, wrapU, wrapV: false };
+  for (const [mat, art] of [['p_w', 'u12'], ['p_lkin', 'u17']]) GARMENTS[mat + k] = { c: `${art}_${k}.png`, n: `${art}_${k}_n.jpg`, tint: [1, 1, 1], rough, wrapU, wrapV: false };
 // The Bison Emberthrower's own pieces (U13): the burnt kilt (front and back halves), rope belt, bundle, bone toggles, ankle
 // wrap, and the horn crown's band and spikes.
 for (const [k, rough] of [['kiltF', 0.95], ['kiltB', 0.95], ['belt', 0.9], ['pouch', 0.85], ['toggle', 0.5], ['ankle', 0.9], ['crown', 0.85], ['spike', 0.4]] as const)
@@ -261,11 +261,12 @@ const GLOWS = new Set(['p_xkiltF', 'p_xkiltB']);
 export const LOOKS = 6;
 const SWAPS: Partial<Record<DrawOutfit, Record<string, (look: number) => string>>> = {
   kin4: { p_wfront1: (l) => `p_wfront${1 + (l % 2)}`, p_wback1: (l) => `p_wback${1 + (l % 2)}`, p_wband1: (l) => `p_wband${1 + (l % 3)}` },
+  kin5: { p_lkinfront1: (l) => `p_lkinfront${1 + (l % 2)}`, p_lkinback1: (l) => `p_lkinback${1 + (l % 2)}`, p_lkinband1: (l) => `p_lkinband${1 + (l % 3)}` },
 };
 /** Pieces left as painted: bison fur, bone and rawhide are warm enough to be taken for the red dye. */
-const UNDYED = new Set(['p_vcloak', 'p_vlocks', 'p_vneck', 'p_vtoggle', 'p_vpouch', 'p_vbelt', 'hornPale', 'p_wfront1', 'p_wback1', 'p_wfront2', 'p_wback2', 'p_wneck', 'p_wpouch', 'p_wwrist', 'p_xkiltF', 'p_xkiltB', 'p_xpouch', 'p_xtoggle', 'p_xankle', 'p_xspike', 'p_yneck1', 'p_yneck2', 'p_ystrand', 'p_ysleeve', 'p_ztunicF', 'p_ztunicB', 'p_zlegwrap', 'p_zdagger', 'p_zneck', 'p_zpouch', 'p_zcloak', 'p_zlocks', 'p_lioncloak', 'p_lionlocks', 'p_lionface', 'p_lionfang', 'p_lionneck', 'p_lionclaws', 'p_lionstrand', 'p_lionpouch', 'p_lionbelt']);
+const UNDYED = new Set(['p_vcloak', 'p_vlocks', 'p_vneck', 'p_vtoggle', 'p_vpouch', 'p_vbelt', 'hornPale', 'p_wfront1', 'p_wback1', 'p_wfront2', 'p_wback2', 'p_wneck', 'p_wpouch', 'p_wwrist', 'p_xkiltF', 'p_xkiltB', 'p_xpouch', 'p_xtoggle', 'p_xankle', 'p_xspike', 'p_yneck1', 'p_yneck2', 'p_ystrand', 'p_ysleeve', 'p_ztunicF', 'p_ztunicB', 'p_zlegwrap', 'p_zdagger', 'p_zneck', 'p_zpouch', 'p_zcloak', 'p_zlocks', 'p_lioncloak', 'p_lionlocks', 'p_lionface', 'p_lionfang', 'p_lionneck', 'p_lionclaws', 'p_lionstrand', 'p_lionpouch', 'p_lionbelt', 'p_lkinfront1', 'p_lkinback1', 'p_lkinfront2', 'p_lkinback2', 'p_lkinneck', 'p_lkinpouch', 'p_lkinwrist']);
 /** Outfits whose cloth swings (their files say how far below its fixing each point hangs). */
-const SWAYS = new Set<DrawOutfit>(['shield4', 'kin4', 'ember4', 'truth4', 'shade4', 'shield5']);
+const SWAYS = new Set<DrawOutfit>(['shield4', 'kin4', 'ember4', 'truth4', 'shade4', 'shield5', 'kin5']);
 /** Outfits with a dyed shoulder cloth, and with a dyed headband (the others wear a helmet or hood). */
 const SHAWL = new Set<Outfit>(['kin']);
 const HEADBAND = new Set<Outfit>(['kin', 'truth']);
@@ -578,13 +579,13 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
     json<OutfitJson>(`${who}_${OUTFIT_FILE[o]}_lo.json`).then((j) => { outfits[o + '_lo'] = j; }),
   ]));
   // Step 108: a dyed shoulder cloth cut from the body's own surface (it moves with it) and a dyed headband.
-  const band = headband([lod2.Head, helmet, cards], headCol), bandBison = TRIBE_PROOF ? headband([lod2.Head, helmet, cards], headCol, true) : null;
+  const band = headband([lod2.Head, helmet, cards], headCol), bandPainted = TRIBE_PROOF ? headband([lod2.Head, helmet, cards], headCol, true) : null;
   const tribeCloths = (o: Outfit, bodyGeo: THREE.BufferGeometry, fine: boolean): THREE.BufferGeometry[] => {
     const out: THREE.BufferGeometry[] = [];
     if (SHAWL.has(o)) out.push(shawl(bodyGeo));
     if (HEADBAND.has(o)) out.push(band.clone());
     for (const g of out) g.userData.mat = 'cloth';
-    if (o === 'kin4' && bandBison) out.push(Object.assign(still(bandBison.clone()), { userData: { mat: 'p_wband1' } }));
+    if ((o === 'kin4' || o === 'kin5') && bandPainted) out.push(Object.assign(still(bandPainted.clone()), { userData: { mat: o === 'kin5' ? 'p_lkinband1' : 'p_wband1' } }));
     if (o === 'ember4') {
       const c = crown([lod2.Head, helmet, cards], headCol, fine);
       out.push(Object.assign(still(c.band), { userData: { mat: 'p_xcrown' } }), Object.assign(still(c.spikes), { userData: { mat: 'p_xspike' } }));
