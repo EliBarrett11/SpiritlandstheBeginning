@@ -15,6 +15,12 @@ interface Ready {
   bone: number;
   k: number;
   d: (x: number, y: number, z: number) => number;
+  /** Where it is and how far it reaches (reach()). */
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly slope: number;
+  readonly size: number;
 }
 
 /** Signed distance to a round cone from a (radius ra) to b (radius rb). */
@@ -69,6 +75,19 @@ export function toModel(p: Prim, m: THREE.Matrix4): Prim {
   return { ...p, c: t(p.c), rot: [e.x, e.y, e.z] };
 }
 
+/**
+ * A shape's middle and size, such that a point more than slope * t + size from the middle is more than t (0 or more) from the shape
+ * (as roundCone() and ellipsoid() measure it; the ellipsoid's measure falls short along its thin axes, hence the slope).
+ */
+function reach(p: Prim): { x: number; y: number; z: number; slope: number; size: number } {
+  if (p.kind === 'cone') {
+    const [x, y, z] = [0, 1, 2].map((i) => (p.a[i] + p.b[i]) / 2);
+    return { x, y, z, slope: 1, size: Math.hypot(p.a[0] - x, p.a[1] - y, p.a[2] - z) + Math.max(p.ra, p.rb) };
+  }
+  const most = Math.max(...p.r);
+  return { x: p.c[0], y: p.c[1], z: p.c[2], slope: most / Math.min(...p.r), size: most };
+}
+
 export interface SdfOptions {
   /** Cell size, metres. */
   readonly cell: number;
@@ -88,10 +107,17 @@ export function sdfGeometry(prims: readonly Prim[], o: SdfOptions): THREE.Buffer
     bone: p.bone,
     k: p.k ?? o.k,
     d: p.kind === 'cone' ? roundCone(p.a, p.b, p.ra, p.rb) : ellipsoid(p.c, p.r, p.rot),
+    ...reach(p),
   }));
   const field = (x: number, y: number, z: number): number => {
     let d = Infinity;
     for (const r of ready) {
+      if (d !== Infinity) {
+        // Step 107: too far off to change anything (see reach()): the same answer without working it out.
+        const far = r.slope * Math.max(0, d + r.k) + r.size + 1e-6;
+        const dx = x - r.x, dy = y - r.y, dz = z - r.z;
+        if (dx * dx + dy * dy + dz * dz > far * far) continue;
+      }
       const e = r.d(x, y, z);
       if (d === Infinity) d = e;
       else {
@@ -143,15 +169,18 @@ export function sdfGeometry(prims: readonly Prim[], o: SdfOptions): THREE.Buffer
   const EDGES = [
     [0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7],
   ];
-  const corner = (n: number): number[] => [n & 1, (n >> 1) & 1, (n >> 2) & 1];
+  const CORNERS = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => [n & 1, (n >> 1) & 1, (n >> 2) & 1]);
+  const corner = (n: number): number[] => CORNERS[n];
+  // (Each corner's place in the grid, from the cell's own.)
+  const STEP = CORNERS.map((q) => at(q[0], q[1], q[2]));
   const cv = new Float32Array(8);
   for (let k = 0; k < nz - 1; k++)
     for (let j = 0; j < ny - 1; j++)
       for (let i = 0; i < nx - 1; i++) {
         let inside = 0;
+        const here = at(i, j, k);
         for (let n = 0; n < 8; n++) {
-          const q = corner(n);
-          cv[n] = val[at(i + q[0], j + q[1], k + q[2])];
+          cv[n] = val[here + STEP[n]];
           if (cv[n] < 0) inside++;
         }
         if (inside === 0 || inside === 8) continue;

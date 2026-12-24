@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sdfGeometry, toModel, type Prim } from './sdfModel';
+import { takeShape } from './shapesAhead';
 import { R, dirToFace, type FaceST } from './terrainMath';
 import { villageCount, villageDir } from './villages';
 import { cubePos, spherifyInt } from '../sim/cube';
@@ -1913,6 +1914,73 @@ const poseMidge: Pose = (_a, frame, out) => {
 
 const BUTTERFLY_TINTS = [0xe8892a, 0xf0e09a, 0x6d93dc, 0xd8553a].map((h) => lin(h));
 
+type Shape = THREE.BufferGeometry | Record<string, THREE.BufferGeometry>;
+
+/** Step 107: the shapes every planet's wildlife starts with, and Saltshore's, by name (shapesWorker.ts builds them ahead). */
+export const ANIMAL_SHAPES = {
+  deer: () => deerGeometry(),
+  rabbit: () => rabbitGeometry(),
+  crow: () => crowGeometry(),
+  butterfly: () => butterflyGeometry(),
+  hare: () => hareGeometry(),
+  vulture: () => vultureGeometry(),
+  lizard: () => lizardGeometry(),
+  parrot: () => parrotGeometry(),
+  monkey: () => monkeyGeometry(),
+  frog: () => frogGeometry(),
+  firefly: () => fireflyGeometry(),
+  ostrich: () => ostrichGeometry(),
+  snowHare: () => hareGeometry(true),
+  ptarmigan: () => ptarmiganGeometry(),
+  heron: () => heronGeometry(),
+  marshFrog: () => frogGeometry(true),
+  dragonfly: () => dragonflyGeometry(),
+  midge: () => midgeGeometry(),
+  blackLizard: () => blackLizardGeometry(),
+  squirrel: () => squirrelGeometry(),
+  goose: () => gooseGeometry(),
+  eagle: () => eagleGeometry(),
+  marmot: () => marmotGeometry(),
+};
+export const SHORE_SHAPES = {
+  crab: () => crabGeometry(),
+  crabHole: () => crabHoleGeometry(),
+  gull: () => gullGeometry(),
+  turtle: () => turtleGeometry(),
+  dolphin: () => dolphinGeometry(),
+  splash: () => splashGeometry(),
+};
+type Shapes = typeof ANIMAL_SHAPES & typeof SHORE_SHAPES;
+
+interface PackedGeometry { packed: true; attrs: [string, THREE.TypedArray, number, boolean][]; index: THREE.TypedArray | null; sphere: [number, number, number, number] | null }
+
+/** A shape as plain numbers, to send between threads, and back. */
+export function packShape(s: Shape): unknown {
+  if (!(s instanceof THREE.BufferGeometry)) return Object.fromEntries(Object.entries(s).map(([k, g]) => [k, packShape(g)]));
+  const b = s.boundingSphere;
+  return {
+    packed: true,
+    attrs: Object.entries(s.attributes).map(([k, a]) => [k, a.array, a.itemSize, a.normalized]),
+    index: s.index ? s.index.array : null,
+    sphere: b ? [b.center.x, b.center.y, b.center.z, b.radius] : null,
+  } as PackedGeometry;
+}
+export function unpackShape(p: unknown): Shape {
+  if (!(p as PackedGeometry).packed) return Object.fromEntries(Object.entries(p as object).map(([k, g]) => [k, unpackShape(g) as THREE.BufferGeometry]));
+  const { attrs, index, sphere } = p as PackedGeometry;
+  const g = new THREE.BufferGeometry();
+  for (const [k, a, n, norm] of attrs) g.setAttribute(k, new THREE.BufferAttribute(a, n, norm));
+  if (index) g.setIndex(new THREE.BufferAttribute(index, 1));
+  if (sphere) g.boundingSphere = new THREE.Sphere(new THREE.Vector3(sphere[0], sphere[1], sphere[2]), sphere[3]);
+  return g;
+}
+
+/** The shape of this name: built ahead, else built now. */
+function shape<K extends keyof Shapes>(name: K): ReturnType<Shapes[K]> {
+  const p = takeShape(name);
+  return (p ? unpackShape(p) : { ...ANIMAL_SHAPES, ...SHORE_SHAPES }[name]()) as ReturnType<Shapes[K]>;
+}
+
 export class WildlifeView {
   readonly group = new THREE.Group();
   readonly brain: WildlifeBrain;
@@ -1962,51 +2030,51 @@ export class WildlifeView {
       this.group.add(mesh);
       this.parts.set(name, { mesh, n: 0 });
     };
-    const dg = deerGeometry();
+    const dg = shape('deer');
     // (Step 81: the antelope's body is built the first time one appears: most planets have no desert.)
     this.deerGeo = { hind: dg.hind, stag: dg.stag, antelope: null, zebra: null, caribou: null, goat: null };
     this.deerMat = solid;
-    const r = rabbitGeometry();
+    const r = shape('rabbit');
     add('rabbit.body', r.body, solid, WILDLIFE_RULES.rabbit.max, false);
     add('rabbit.head', r.head, solid, WILDLIFE_RULES.rabbit.max, false);
-    const c = crowGeometry();
+    const c = shape('crow');
     add('crow.body', c.body, glossy, WILDLIFE_RULES.crow.max, false);
     add('crow.wingL', c.wingL, glossy, WILDLIFE_RULES.crow.max, false);
     add('crow.wingR', c.wingR, glossy, WILDLIFE_RULES.crow.max, false);
     add('crow.legs', c.legs, solid, WILDLIFE_RULES.crow.max, false);
-    const b = butterflyGeometry();
+    const b = shape('butterfly');
     const painted = new THREE.MeshStandardNodeMaterial({ map: butterflyTexture(), alphaTest: 0.5, roughness: 0.75, metalness: 0, side: THREE.DoubleSide });
     painted.name = 'wildlife-butterfly';
     add('butterfly.wingL', b.wingL, painted, WILDLIFE_RULES.butterfly.max, false);
     add('butterfly.wingR', b.wingR, painted, WILDLIFE_RULES.butterfly.max, false);
     add('butterfly.body', b.body, solid, WILDLIFE_RULES.butterfly.max, false);
     // Step 81: the Sunscar's animals (small: built for every planet, drawn only where there is desert).
-    const h = hareGeometry();
+    const h = shape('hare');
     add('hare.body', h.body, solid, WILDLIFE_RULES.hare.max, false);
     add('hare.head', h.head, solid, WILDLIFE_RULES.hare.max, false);
-    const vg = vultureGeometry();
+    const vg = shape('vulture');
     add('vulture.body', vg.body, glossy, WILDLIFE_RULES.vulture.max, false);
     add('vulture.wingL', vg.wingL, glossy, WILDLIFE_RULES.vulture.max, false);
     add('vulture.wingR', vg.wingR, glossy, WILDLIFE_RULES.vulture.max, false);
-    add('lizard', lizardGeometry(), solid, WILDLIFE_RULES.lizard.max, false);
+    add('lizard', shape('lizard'), solid, WILDLIFE_RULES.lizard.max, false);
     // Step 83: the Greenwild's.
-    const pg = parrotGeometry();
+    const pg = shape('parrot');
     add('parrot.body', pg.body, glossy, WILDLIFE_RULES.parrot.max, false);
     add('parrot.wingL', pg.wingL, glossy, WILDLIFE_RULES.parrot.max, false);
     add('parrot.wingR', pg.wingR, glossy, WILDLIFE_RULES.parrot.max, false);
     add('parrot.legs', pg.legs, solid, WILDLIFE_RULES.parrot.max, false);
-    const mg = monkeyGeometry();
+    const mg = shape('monkey');
     add('monkey.body', mg.body, solid, WILDLIFE_RULES.monkey.max, false);
     add('monkey.head', mg.head, solid, WILDLIFE_RULES.monkey.max, false);
-    add('frog', frogGeometry(), glossy, WILDLIFE_RULES.frog.max, false);
+    add('frog', shape('frog'), glossy, WILDLIFE_RULES.frog.max, false);
     add('morpho.wingL', b.wingL, painted, WILDLIFE_RULES.morpho.max, false);
     add('morpho.wingR', b.wingR, painted, WILDLIFE_RULES.morpho.max, false);
     add('morpho.body', b.body, solid, WILDLIFE_RULES.morpho.max, false);
     const glow = new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(4.5, 6, 1.3) });
     glow.name = 'wildlife-firefly';
-    add('firefly', fireflyGeometry(), glow, WILDLIFE_RULES.firefly.max, false);
+    add('firefly', shape('firefly'), glow, WILDLIFE_RULES.firefly.max, false);
     // Step 85: the Goldgrass's (the zebra is skinned, on the deer's bones: built the first time one appears).
-    const og = ostrichGeometry();
+    const og = shape('ostrich');
     add('ostrich.body', og.body, solid, WILDLIFE_RULES.ostrich.max, true);
     add('ostrich.neck', og.neck, solid, WILDLIFE_RULES.ostrich.max, true);
     add('ostrich.legL', og.legL, solid, WILDLIFE_RULES.ostrich.max, true);
@@ -2017,34 +2085,34 @@ export class WildlifeView {
     add('starling.legs', c.legs, solid, WILDLIFE_RULES.starling.max, false);
     // Step 86: the Frostmoor's (the caribou is skinned, on the deer's bones: built the first time one appears). Ravens
     // are the crow's shape drawn larger.
-    const sh = hareGeometry(true);
+    const sh = shape('snowHare');
     add('snowhare.body', sh.body, solid, WILDLIFE_RULES.snowhare.max, false);
     add('snowhare.head', sh.head, solid, WILDLIFE_RULES.snowhare.max, false);
     add('raven.body', c.body, glossy, WILDLIFE_RULES.raven.max, false);
     add('raven.wingL', c.wingL, glossy, WILDLIFE_RULES.raven.max, false);
     add('raven.wingR', c.wingR, glossy, WILDLIFE_RULES.raven.max, false);
     add('raven.legs', c.legs, solid, WILDLIFE_RULES.raven.max, false);
-    const tg = ptarmiganGeometry();
+    const tg = shape('ptarmigan');
     add('ptarmigan.body', tg.body, solid, WILDLIFE_RULES.ptarmigan.max, false);
     add('ptarmigan.wingL', tg.wingL, solid, WILDLIFE_RULES.ptarmigan.max, false);
     add('ptarmigan.wingR', tg.wingR, solid, WILDLIFE_RULES.ptarmigan.max, false);
     add('ptarmigan.legs', tg.legs, solid, WILDLIFE_RULES.ptarmigan.max, false);
     // Step 90: the Mirefen's.
-    const hg = heronGeometry();
+    const hg = shape('heron');
     add('heron.body', hg.body, solid, WILDLIFE_RULES.heron.max, true);
     add('heron.wingL', hg.wingL, glossy, WILDLIFE_RULES.heron.max, true);
     add('heron.wingR', hg.wingR, glossy, WILDLIFE_RULES.heron.max, true);
     add('heron.legs', hg.legs, solid, WILDLIFE_RULES.heron.max, true);
-    add('marshfrog', frogGeometry(true), glossy, WILDLIFE_RULES.marshfrog.max, false);
-    const df = dragonflyGeometry();
+    add('marshfrog', shape('marshFrog'), glossy, WILDLIFE_RULES.marshfrog.max, false);
+    const df = shape('dragonfly');
     const gauze = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.3, metalness: 0, side: THREE.DoubleSide, transparent: true, opacity: 0.4, depthWrite: false });
     gauze.name = 'wildlife-dragonfly-wings';
     add('dragonfly.body', df.body, glossy, WILDLIFE_RULES.dragonfly.max, false);
     add('dragonfly.wingL', df.wingL, gauze, WILDLIFE_RULES.dragonfly.max, false);
     add('dragonfly.wingR', df.wingR, gauze, WILDLIFE_RULES.dragonfly.max, false);
-    add('midge', midgeGeometry(), solid, WILDLIFE_RULES.midge.max, false);
+    add('midge', shape('midge'), solid, WILDLIFE_RULES.midge.max, false);
     // Step 92: the Ashlands' (ravens are the tundra's).
-    add('blacklizard', blackLizardGeometry(), glossy, WILDLIFE_RULES.blacklizard.max, false);
+    add('blacklizard', shape('blackLizard'), glossy, WILDLIFE_RULES.blacklizard.max, false);
     const mothWings = new THREE.MeshStandardNodeMaterial({ map: mothTexture(), alphaTest: 0.5, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
     mothWings.name = 'wildlife-ashmoth';
     add('ashmoth.wingL', b.wingL, mothWings, WILDLIFE_RULES.ashmoth.max, false);
@@ -2052,10 +2120,10 @@ export class WildlifeView {
     add('ashmoth.body', b.body, solid, WILDLIFE_RULES.ashmoth.max, false);
 
     // Step 94: Emberleaf's (its deer are the Greenwood's).
-    const qg = squirrelGeometry();
+    const qg = shape('squirrel');
     add('squirrel.body', qg.body, solid, WILDLIFE_RULES.squirrel.max, false);
     add('squirrel.head', qg.head, solid, WILDLIFE_RULES.squirrel.max, false);
-    const gg = gooseGeometry();
+    const gg = shape('goose');
     add('goose.body', gg.body, solid, WILDLIFE_RULES.goose.max, true);
     add('goose.neck', gg.neck, solid, WILDLIFE_RULES.goose.max, true);
     add('goose.wingL', gg.wingL, glossy, WILDLIFE_RULES.goose.max, true);
@@ -2063,38 +2131,38 @@ export class WildlifeView {
     add('goose.legs', gg.legs, solid, WILDLIFE_RULES.goose.max, false);
 
     // Step 96: Stonecrown's (the goat is skinned, on the deer's bones: built the first time one appears).
-    const eg = eagleGeometry();
+    const eg = shape('eagle');
     add('eagle.body', eg.body, glossy, WILDLIFE_RULES.eagle.max, false);
     add('eagle.wingL', eg.wingL, glossy, WILDLIFE_RULES.eagle.max, false);
     add('eagle.wingR', eg.wingR, glossy, WILDLIFE_RULES.eagle.max, false);
-    const mm = marmotGeometry();
+    const mm = shape('marmot');
     add('marmot.body', mm.body, solid, WILDLIFE_RULES.marmot.max, false);
     add('marmot.head', mm.head, solid, WILDLIFE_RULES.marmot.max, false);
 
     // Step 98: Saltshore's (built only where the planet has it: they are the finest meshes here).
     if (terrain.map.kind.some((f) => f.includes(SALTSHORE))) {
-      const cg = crabGeometry();
+      const cg = shape('crab');
       add('crab.body', cg.body, glossy, WILDLIFE_RULES.crab.max, false);
       add('crab.legsA', cg.legsA, solid, WILDLIFE_RULES.crab.max, false);
       add('crab.legsB', cg.legsB, solid, WILDLIFE_RULES.crab.max, false);
-      add('crab.hole', crabHoleGeometry(), solid, WILDLIFE_RULES.crab.max, false);
-      const ug = gullGeometry();
+      add('crab.hole', shape('crabHole'), solid, WILDLIFE_RULES.crab.max, false);
+      const ug = shape('gull');
       add('gull.body', ug.body, solid, WILDLIFE_RULES.gull.max, false);
       add('gull.wingL', ug.wingL, glossy, WILDLIFE_RULES.gull.max, false);
       add('gull.wingR', ug.wingR, glossy, WILDLIFE_RULES.gull.max, false);
       add('gull.legs', ug.legs, solid, WILDLIFE_RULES.gull.max, false);
-      const tu = turtleGeometry();
+      const tu = shape('turtle');
       const wetSkin = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.45, metalness: 0 });
       wetSkin.name = 'wildlife-wet';
       add('turtle.body', tu.body, wetSkin, WILDLIFE_RULES.turtle.max, true);
       add('turtle.flipL', tu.flipL, wetSkin, WILDLIFE_RULES.turtle.max, true);
       add('turtle.flipR', tu.flipR, wetSkin, WILDLIFE_RULES.turtle.max, true);
-      const dl = dolphinGeometry();
+      const dl = shape('dolphin');
       const slick = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.34, metalness: 0 });
       slick.name = 'wildlife-dolphin';
       add('dolphin.body', dl.body, slick, WILDLIFE_RULES.dolphin.max, true);
       add('dolphin.tail', dl.tail, slick, WILDLIFE_RULES.dolphin.max, true);
-      add('dolphin.splash', splashGeometry(), solid, WILDLIFE_RULES.dolphin.max, false);
+      add('dolphin.splash', shape('splash'), solid, WILDLIFE_RULES.dolphin.max, false);
     }
     this.poses = {
       rabbit: { parts: ['rabbit.body', 'rabbit.head'], pose: poseRabbit },

@@ -1,6 +1,6 @@
 /**
- * Step 106b: every weather mesh says how many copies it draws. Three.js leaves an instanced shape's count at infinity;
- * WebGL shrugs, but WebGPU refuses the draw and the picture stops (rain seen from close up, steps 101 to 106).
+ * Step 107b: every weather mesh says how many copies it draws. Three.js leaves an instanced shape's count at infinity;
+ * WebGL shrugs, but WebGPU refuses the draw and the picture stops (rain seen from close up, steps 101 to 107).
  */
 import { expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';

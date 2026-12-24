@@ -47,6 +47,7 @@ import { dayPart, frameMoon, frameSun, localHour, matchHour, matchSkyFrame, moon
 import { GameCamera, type ViewSpec } from './render/camera';
 import { settings, saveSettings } from './ui/settings';
 import { KinView, loadKin } from './render/kin';
+import { shapesReady } from './render/shapesAhead';
 import { loadPeople, PeopleView, staffTextures } from './render/people';
 import { SpiritStaffs } from './render/staff';
 import { CallerView, loadCaller } from './render/caller';
@@ -323,6 +324,8 @@ async function boot(): Promise<void> {
   budget.register('Shore landmarks', 0.15);
   budget.register('Falling leaves', 0.1);
   // Terrain types P2 (step 78): wildlife near the camera (look only; ?wildlife=0 leaves the land empty).
+  await shapesReady('animals');
+  if (world.terrain.map.kind.some((f) => f.includes(SALTSHORE))) await shapesReady('shore');
   const wildView = new WildlifeView(world.terrain, world.trees, standGround);
   const wildOn = params.get('wildlife') !== '0';
   scene.add(wildView.group);
@@ -424,6 +427,7 @@ async function boot(): Promise<void> {
   budget.register('Ground redo', 1.0);
   await loading.stage('village');
   const kitTextures = await loadTerrainTextures(renderer, software, 'kit');
+  await shapesReady('huts');
   const huts = new BuildingView(kitTextures);
   const vesselView = new VesselView();
   scene.add(huts.group);

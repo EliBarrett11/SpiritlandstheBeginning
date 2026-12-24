@@ -4,6 +4,7 @@ import * as tsl from 'three/tsl';
 import { FAR_FX } from './farFx';
 import type { TerrainTextures } from './terrainTextures';
 import { buildHutModels, FINISHED_P, hutDraws, KIND, KL, LODS, MODEL, type HutModel, type KitGeometry } from './hutKit';
+import { takeShape } from './shapesAhead';
 import { CUTOUT_LAYER, gustAt, uWind } from './trees';
 import { wetColour, wetRough } from './weather';
 import { FIRE_SHADOW_LAYER, type FireSource } from './fireLight';
@@ -474,7 +475,7 @@ export class BuildingView {
 
   constructor(tex: TerrainTextures) {
     this.group.name = 'buildings';
-    this.models = buildHutModels();
+    this.models = (takeShape('huts') as HutModel[][] | undefined) ?? buildHutModels(); // step 107: built ahead
     const art = loadKitArt();
     const mats = [kitMaterial(tex, 'opaque', art), kitMaterial(tex, 'cutout', art), kitMaterial(tex, 'decal', art)];
     for (let m = 0; m < this.models.length; m++) {
