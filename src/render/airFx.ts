@@ -19,6 +19,7 @@ export function cards(count: number, name = 'seed'): THREE.InstancedBufferGeomet
   const a = new Float32Array(count * 4);
   for (let k = 0; k < a.length; k++) { const s = Math.sin(k * 78.233 + 3.1) * 43758.5453; a[k] = s - Math.floor(s); }
   g.setAttribute(name, new THREE.InstancedBufferAttribute(a, 4));
+  g.instanceCount = count;
   return g;
 }
 
