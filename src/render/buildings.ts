@@ -15,7 +15,7 @@ import { outlineMask } from './post';
 import { LODGE_DOOR_TOP, stretchY } from './hutFrame';
 import { SIGN_ATLAS } from './tribeSigns';
 import { BISON_ART, BISON_ATLAS } from './bisonArt';
-import { BISON_SMALL, buildBisonSmall } from './bisonHut';
+import { BISON_HUTS, buildBisonHuts } from './bisonHut';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -366,7 +366,6 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const dith = interleavedGradientNoise(screenCoordinate.xy);
   const fade = vTa.w, other = vNo.w;
   const keep = mix(step(dith, fade), step(fade, dith), step(0.5, other));
-  alpha = alpha.mul(keep);
 
   // Normals: tangent-space map onto the part's frame.
   const Nn: N = normalize(vN);
@@ -380,6 +379,8 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   mat.roughnessNode = wetRough(mix(mix(surf.x, float(0.95), max(isKind(fragKind, KIND.dark), burnt)), float(0.8), artK), 0.45);
   mat.normalNode = transformNormalToView(nW);
   mat.opacityNode = alpha;
+  // (Thrown away here, not through alpha: alpha to coverage would make the kept pixels of a cut-out half clear.)
+  mat.maskNode = keep.greaterThan(0.5);
   if (draw === 'decal') {
     mat.transparent = true;
     mat.depthWrite = false;
@@ -415,11 +416,11 @@ function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; 
   if (s.type === 10) return [{ model: MODEL.balloonHut, p: s.shownP, down: false }];
   if (s.type === CANOE_T) return [{ model: MODEL.canoe, p: FINISHED_P, down: false }];
   if (s.type === BALLOON_T) return [{ model: MODEL.balloon, p: FINISHED_P, down: false }];
-  if (TRIBE_PROOF && s.tribe === 0 && s.shownSize === 0) return [{ model: BISON_SMALL, p: s.shownP, down: false }];
-  return hutDraws(s.shownSize, s.fromSize, s.shownP);
+  const draws = hutDraws(s.shownSize, s.fromSize, s.shownP);
+  return TRIBE_PROOF && s.tribe === 0 ? draws.map((d) => ({ ...d, model: BISON_HUTS + d.model })) : draws;
 }
 
-/** Tribe identities proof (?proof=1): small Bison Huts in the look of the approved pictures. Off in a normal match. */
+/** Tribe identities proof (?proof=1): Bison Huts in the look of the approved pictures. Off in a normal match. */
 export const TRIBE_PROOF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('proof') === '1';
 
 /** Step 16a: the T8 art atlas (public/textures/kit-decals.png) and each piece's rectangle (x, y, w, h in 0..1, from the top left). */
@@ -514,7 +515,7 @@ export class BuildingView {
   constructor(tex: TerrainTextures) {
     this.group.name = 'buildings';
     this.models = (takeShape('huts') as HutModel[][] | undefined) ?? buildHutModels(); // step 107: built ahead
-    if (TRIBE_PROOF) this.models[BISON_SMALL] = buildBisonSmall();
+    if (TRIBE_PROOF) this.models.push(...buildBisonHuts());
     const art = loadKitArt();
     const mats = [kitMaterial(tex, 'opaque', art), kitMaterial(tex, 'cutout', art), kitMaterial(tex, 'decal', art)];
     for (let m = 0; m < this.models.length; m++) {

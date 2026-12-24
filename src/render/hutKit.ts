@@ -637,7 +637,7 @@ const gableTau = perHeight((R, s) => {
 });
 
 /** The gable's outline: points (x, y) of the roof's cut at the gable plane from the eave (s = 0) to the ridge. */
-function gableOutline(R: RoofSpec, n: number, out = 0): V3[] {
+export function gableOutline(R: RoofSpec, n: number, out = 0): V3[] {
   const pts: V3[] = [];
   for (let k = 0; k <= n; k++) {
     const s = -0.06 + (1.06 * k) / n;
@@ -1088,6 +1088,8 @@ export function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R
     const a = (k / rafN) * Math.PI * 2 + 0.2;
     const pts: V3[] = [];
     for (let q = 0; q <= 5; q++) pts.push(roofPoint(R, -0.02 + (1.0 * q) / 5, a, -0.17));
+    // (None outside its own gable wall, where an open front would show them hanging.)
+    if (o.ownFront && R.gableZ !== undefined && pts[2][2] > W.cz + W.rz - 0.1) continue;
     O.begin(`rafter ${k}`, { layer: KL.wood, kind: KIND.solid, tIn: 0.33 + (0.12 * k) / rafN, tint: [0.95, 0.9, 0.85] });
     tube(O, pts, pts.map((_, q) => 0.045 - 0.012 * (q / 5)), Math.max(3, L.sides - 2), pts[0]);
     if (L.lod <= 1) {
@@ -1178,15 +1180,29 @@ function buildSmall(L: LodOpts, seed: number): HutModel {
   return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke: [[cx, top[1] + 0.1, cz]], flames: flamesOn(R, 60, seed, ignite), hearth: [cx, 0.4, cz] };
 }
 
+/** A tribe's own look for the annex (bisonHut.ts): its measures, what it does to the thatch, and what it adds. */
+export interface AnnexLook {
+  wallH: number;
+  roof: Partial<RoofSpec>;
+  /** The passage roof's ridge height. */
+  passageTop: number;
+  /** How much further out the pots stand (m). */
+  potsOut: number;
+  /** After each thatched roof: the first vertices it added to O and C. */
+  thatched: (O: Builder, C: Builder, o0: number, c0: number) => void;
+  /** Its own footings, paint and roof cloth, in place of the plain ones. */
+  dress: (O: Builder, C: Builder, W: WallSpec, R: RoofSpec) => void;
+}
+
 /** The annex the medium Hut adds: a smaller round room behind, joined by a short covered passage; rack and pots. */
-function buildAnnex(L: LodOpts, seed: number): HutModel {
+export function buildAnnex(L: LodOpts, seed: number, own?: AnnexLook): HutModel {
   const parts: PartInfo[] = [];
   const O = new Builder(parts), C = new Builder(parts), D = new Builder(parts);
   const { cx, cz, r } = ANNEX;
   // The annex's own door faces the main room (the passage).
   const toMain = Math.atan2(SMALL.cz - cz, SMALL.cx - cx);
-  const W: WallSpec = { cx, cz, rx: r, rz: r, n: 2, h: 0.85, hDoor: 1.5, doorA: toMain, doorHalf: 0.45 };
-  const R: RoofSpec = { cx, cz, ax: r + 0.5, az: r + 0.5, n: 2, ye: 0.92, top: 2.35, topX: 0.2, topZ: 0.2, doorLift: 0.55, doorA: toMain, doorW: 0.4, kp: 1, yp: 1, round: 0.45, lumps: 0.05, seed };
+  const W: WallSpec = { cx, cz, rx: r, rz: r, n: 2, h: own?.wallH ?? 0.85, hDoor: 1.5, doorA: toMain, doorHalf: 0.45 };
+  const R: RoofSpec = { cx, cz, ax: r + 0.5, az: r + 0.5, n: 2, ye: 0.92, top: 2.35, topX: 0.2, topZ: 0.2, doorLift: 0.55, doorA: toMain, doorW: 0.4, kp: 1, yp: 1, round: 0.45, lumps: 0.05, seed, ...own?.roof };
   // Stakes and build pile for the annex.
   const r0 = rng(seed);
   for (let k = 0; k < 5; k++) {
@@ -1197,7 +1213,7 @@ function buildAnnex(L: LodOpts, seed: number): HutModel {
   }
 
   const gap = doorGap(W);
-  const footN = Math.round((r * 2 * Math.PI) / (L.lod >= 2 ? 0.75 : 0.42));
+  const footN = own ? 0 : Math.round((r * 2 * Math.PI) / (L.lod >= 2 ? 0.75 : 0.42));
   for (let k = 0; k < footN; k++) {
     const a = toMain + gap * 1.15 + ((Math.PI * 2 - gap * 2.3) * k) / Math.max(1, footN - 1);
     const p = wallPoint(W, a, 0, -0.08);
@@ -1236,18 +1252,24 @@ function buildAnnex(L: LodOpts, seed: number): HutModel {
     }, (p) => sub(p, mul(sd, sgn)), (_ri, c) => lerp3(a, b, c / 2));
   }
   const mid = lerp3(pa, pb, 0.5);
-  const PR: RoofSpec = { cx: mid[0], cz: mid[2], ax: 1.0, az: len(sub(pb, pa)) / 2 + 0.7, n: 3, ye: 1.05, top: 1.95, topX: 0.03, topZ: len(sub(pb, pa)) / 2 + 0.35, doorLift: 0, doorA: 0, doorW: 1, kp: 1, yp: 1, round: 0.3, lumps: 0.03, seed };
+  const PR: RoofSpec = { cx: mid[0], cz: mid[2], ax: 1.0, az: len(sub(pb, pa)) / 2 + 0.7, n: 3, ye: 1.05, top: own?.passageTop ?? 1.95, topX: 0.03, topZ: len(sub(pb, pa)) / 2 + 0.35, doorLift: 0, doorA: 0, doorW: 1, kp: 1, yp: 1, round: 0.3, lumps: 0.03, seed };
   // Rotate the passage roof onto the passage axis: build it in its own frame by mapping x/z after the fact.
   const passage = new Builder(parts);
   thatchRoof(passage, passage, PR, { courses: [4, 3, 2, 0][L.lod], segs: L.seg(28), shellRows: [4, 3, 2, 2][L.lod], t0: 0.8, t1: 0.95, seed: seed + 3, rim: false, ignite: 0 });
   const yaw = Math.atan2(dir[0], dir[2]);
+  let o0 = O.count, c0 = C.count;
   mergeRotated(O, C, passage, mid, yaw);
+  own?.thatched(O, C, o0, c0);
 
   const ignite = Math.PI / 2 + 0.6;
+  o0 = O.count;
+  c0 = C.count;
   thatchRoof(O, C, R, { courses: [8, 5, 3, 0][L.lod], segs: L.seg(48), shellRows: [8, 6, 4, 3][L.lod], t0: 0.75, t1: 0.97, seed: seed + 2, rim: L.lod <= 2, ignite });
+  own?.thatched(O, C, o0, c0);
   const top = roofPoint(R, 1, 0);
   smokeHoleCollar(O, C, [cx, top[1], cz], 0.2, L, 0.98, seed);
-  roofSkirt(O, L, 1.0, 4, 0.68, 0.95, 10, [cx, R.ye, cz], (s, a) => roofPoint(R, s, a, 0.13));
+  if (own) own.dress(O, C, W, R);
+  else roofSkirt(O, L, 1.0, 4, 0.68, 0.95, 10, [cx, R.ye, cz], (s, a) => roofPoint(R, s, a, 0.13));
 
   // Finished: drying rack with hides beside the annex; pots by the main door.
   if (L.lod <= 2) {
@@ -1275,7 +1297,7 @@ function buildAnnex(L: LodOpts, seed: number): HutModel {
       panel(C, t0, add(t0, mul(ax, 0.7)), 1.0 - k * 0.15, L.lod >= 1 ? 2 : 4, L.lod >= 1 ? 2 : 5, 0.04, 0.0, seed + 720 + k, sdr);
     }
     const potAt: V3[] = [[-1.2, 0, SMALL.cz + SMALL.rz + 0.35], [-0.95, 0, SMALL.cz + SMALL.rz + 0.62], [-1.48, 0, SMALL.cz + SMALL.rz + 0.12]];
-    potAt.forEach((p, k) => pot(O, [p[0], -0.03, p[2]], [0.42, 0.3, 0.26][k], [0.17, 0.14, 0.13][k], seed + 800 + k, 1.02 + k * 0.004, L.seg(14)));
+    potAt.forEach((p, k) => pot(O, [p[0], -0.03, p[2] + (own?.potsOut ?? 0)], [0.42, 0.3, 0.26][k], [0.17, 0.14, 0.13][k], seed + 800 + k, 1.02 + k * 0.004, L.seg(14)));
   }
   if (L.lod <= 2) groundDecals(D, W, 0.5, L, seed);
   return { opaque: O.build(), cutout: C.build(), decal: D.build(), parts, smoke: [[cx, top[1] + 0.08, cz]], flames: flamesOn(R, 32, seed + 1, ignite), hearth: [cx, 0.4, cz] };
@@ -1318,14 +1340,15 @@ export function mergeRotated(O: Builder, C: Builder, src: Builder, at: V3, yaw: 
  * The longhouse's gable end: the daub wall filling the arch under the roof above the front wall, thick rope-bound
  * rolls of thatch along both verges (they hide the courses' cut ends), and crossed barge poles at the apex.
  */
-function gableEnd(O: Builder, W: WallSpec, R: RoofSpec, L: LodOpts, seed: number): void {
+export function gableEnd(O: Builder, W: WallSpec, R: RoofSpec, L: LodOpts, seed: number, barge = true): void {
   const zWall = (x: number): number => W.rz * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(x) / W.rx), W.n)), 1 / W.n);
   // Wall top over a front point x: the wall's parameter angle there (front half) gives its height.
   const topAt = (x: number): number => wallTop(W, Math.acos(Math.sign(x) * Math.pow(Math.min(1, Math.abs(x) / W.rx), W.n / 2)));
   // The roof's underside where it crosses the front wall.
   const Rw: RoofSpec = { ...R, gableZ: W.rz };
   const out = gableOutline(Rw, L.lod >= 2 ? 6 : 14, -0.1);
-  const half = out.filter((p) => p[0] > 0.02);
+  // (Only as wide as the wall: a wider roof overhangs it.)
+  const half = out.filter((p) => p[0] > 0.02 && p[0] < W.rx * 0.98);
   const xs = [...half.map((p) => -p[0]), 0, ...half.map((p) => p[0]).reverse()];
   const ys = [...half.map((p) => p[1]), R.top - 0.12, ...half.map((p) => p[1]).reverse()];
   O.begin('gable wall', { layer: KL.daub, kind: KIND.wall, tIn: 0.56, extraB: 0.7, extraC: 0.6 });
@@ -1355,7 +1378,7 @@ function gableEnd(O: Builder, W: WallSpec, R: RoofSpec, L: LodOpts, seed: number
     }
   }
   // Crossed barge poles at the apex.
-  if (L.lod <= 2) {
+  if (barge && L.lod <= 2) {
     const apex = verge[verge.length - 1];
     const low = verge[Math.floor(verge.length * 0.45)];
     for (const sgn of [-1, 1]) {

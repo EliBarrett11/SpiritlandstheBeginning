@@ -44,8 +44,8 @@ const {
 export type Sex = 'man' | 'woman';
 export const SEXES: readonly Sex[] = ['man', 'woman'];
 
-/** The outfits loaded: every tribe's, and in the tribe proof the Bison Shieldbearer's own. */
-const OUTFITS: readonly Outfit[] = TRIBE_PROOF ? [...ALL_TRIBES, 'shield4'] : ALL_TRIBES;
+/** The outfits loaded: every tribe's, and in the tribe proof the Bison Shieldbearer's and Kin's own. */
+const OUTFITS: readonly Outfit[] = TRIBE_PROOF ? [...ALL_TRIBES, 'shield4', 'kin4'] : ALL_TRIBES;
 
 /** Most people drawn at once (bones blended per person per frame). */
 export const PEOPLE_CAP = 512;
@@ -144,9 +144,9 @@ const HAIR: Record<Sex, { cards: string[]; brows: string | null; beard: string |
   man: { cards: ['Hair_S_LowPonytail_Group0_LOD2'], brows: 'Eyebrows_M_Natural_Group0_LOD0', beard: 'Beard_S_Full_Group0_LOD0', helmet: 'Hair_S_LowPonytail_Helmet_LOD5', atlas: 'Hair_S_LowPonytail' },
   woman: { cards: ['Hair_M_TwistedBraids_Group0_LOD2', 'Hair_M_TwistedBraids_Group1_LOD2'], brows: null, beard: null, helmet: 'Hair_M_TwistedBraids_Helmet_LOD3', atlas: 'Hair_M_TwistedBraids' },
 };
-const OUTFIT_FILE: Record<Outfit, string> = { kin: 'outfit', shield3: 'shield3', shield4: 'shield4', ember: 'ember', truth: 'truth', shade: 'shade' };
+const OUTFIT_FILE: Record<Outfit, string> = { kin: 'outfit', kin4: 'kin4', shield3: 'shield3', shield4: 'shield4', ember: 'ember', truth: 'truth', shade: 'shade' };
 /** Outfits whose crowd copy keeps the body shells (no painted small body texture for them). */
-const KEEPS_SHELL = new Set<Outfit>(['kin', 'shade']);
+const KEEPS_SHELL = new Set<Outfit>(['kin', 'kin4', 'shade']);
 /** The skins: Kin, the Emberthrower's soot, the Shade's ash stripes (textures `<who>_head_c_<x>.jpg`, `_body_c_<x>`). */
 export type SkinKind = 'kin' | 'ember' | 'shade';
 export const skinOf = (o: DrawOutfit): SkinKind => (o === 'ember' ? 'ember' : o === 'shade' ? 'shade' : 'kin');
@@ -229,10 +229,19 @@ const DYED_PARTS: Record<string, string> = { furRuff: 'tuftDyed', furRuff2: 'tuf
 for (const [k, wrapU, rough] of [['cloak', false, 0.96], ['locks', false, 0.96], ['shoulder', true, 0.92], ['sash', false, 0.92], ['neck', false, 0.55], ['toggle', false, 0.5], ['pouch', false, 0.75], ['belt', false, 0.85]] as const)
   GARMENTS['p_v' + k] = { c: `u11_${k}.png`, n: `u11_${k}_n.jpg`, tint: k === 'cloak' || k === 'locks' ? [1.35, 1.32, 1.28] : [1, 1, 1], rough, wrapU, wrapV: false };
 GARMENTS.hornPale = { c: 'u_horn_c.jpg', n: 'u_horn_n.jpg', tint: [1.35, 1.3, 1.2], rough: 0.5, wrapU: true, wrapV: false };
+// The Bison Kin's own pieces (U12): two hide tunics (front and back halves), three headbands, the dyed waist wrap, necklace,
+// pouch, wrist cord.
+for (const [k, wrapU, rough] of [['front1', false, 0.92], ['back1', false, 0.92], ['front2', false, 0.92], ['back2', false, 0.92], ['band1', true, 0.92], ['band2', true, 0.92], ['band3', true, 0.92], ['wrap', false, 0.92], ['neck', false, 0.55], ['pouch', false, 0.75], ['wrist', false, 0.85]] as const)
+  GARMENTS['p_w' + k] = { c: `u12_${k}.png`, n: `u12_${k}_n.jpg`, tint: [1, 1, 1], rough, wrapU, wrapV: false };
+/** What each of an outfit's looks wears in place of a piece (a person's own numbers pick the look): two tunics, three headbands. */
+export const LOOKS = 6;
+const SWAPS: Partial<Record<DrawOutfit, Record<string, (look: number) => string>>> = {
+  kin4: { p_wfront1: (l) => `p_wfront${1 + (l % 2)}`, p_wback1: (l) => `p_wback${1 + (l % 2)}`, p_wband1: (l) => `p_wband${1 + (l % 3)}` },
+};
 /** Pieces left as painted: bison fur, bone and rawhide are warm enough to be taken for the red dye. */
-const UNDYED = new Set(['p_vcloak', 'p_vlocks', 'p_vneck', 'p_vtoggle', 'p_vpouch', 'p_vbelt', 'hornPale']);
+const UNDYED = new Set(['p_vcloak', 'p_vlocks', 'p_vneck', 'p_vtoggle', 'p_vpouch', 'p_vbelt', 'hornPale', 'p_wfront1', 'p_wback1', 'p_wfront2', 'p_wback2', 'p_wneck', 'p_wpouch', 'p_wwrist']);
 /** Outfits whose cloth swings (their files say how far below its fixing each point hangs). */
-const SWAYS = new Set<DrawOutfit>(['shield4']);
+const SWAYS = new Set<DrawOutfit>(['shield4', 'kin4']);
 /** Outfits with a dyed shoulder cloth, and with a dyed headband (the others wear a helmet or hood). */
 const SHAWL = new Set<Outfit>(['kin']);
 const HEADBAND = new Set<Outfit>(['kin', 'truth']);
@@ -283,7 +292,7 @@ export interface PeopleAssets {
   restRow: Record<Sex, number>;
   cols: number;
   /** Garment atlases per outfit (near: colour + normal; crowd: small colour) and each material's cell. */
-  atlas: Record<DrawOutfit, { near: THREE.Texture; nearN: THREE.Texture; crowd: THREE.Texture; cells: Record<string, number>; grid: number; rough: number[]; wrap: number[]; dye: number[] }>;
+  atlas: Record<DrawOutfit, { near: THREE.Texture; nearN: THREE.Texture; crowd: THREE.Texture; cells: Record<string, number>; grid: number; rough: number[]; wrap: number[]; dye: number[]; looks: number[] | null }>;
   props: Record<string, THREE.BufferGeometry>;
   propTex: Record<string, THREE.Texture>;
 }
@@ -537,12 +546,13 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
     json<OutfitJson>(`${who}_${OUTFIT_FILE[o]}_lo.json`).then((j) => { outfits[o + '_lo'] = j; }),
   ]));
   // Step 108: a dyed shoulder cloth cut from the body's own surface (it moves with it) and a dyed headband.
-  const band = headband([lod2.Head, helmet, cards], headCol);
+  const band = headband([lod2.Head, helmet, cards], headCol), bandBison = TRIBE_PROOF ? headband([lod2.Head, helmet, cards], headCol, true) : null;
   const tribeCloths = (o: Outfit, bodyGeo: THREE.BufferGeometry): THREE.BufferGeometry[] => {
     const out: THREE.BufferGeometry[] = [];
     if (SHAWL.has(o)) out.push(shawl(bodyGeo));
     if (HEADBAND.has(o)) out.push(band.clone());
     for (const g of out) g.userData.mat = 'cloth';
+    if (o === 'kin4' && bandBison) out.push(Object.assign(still(bandBison.clone()), { userData: { mat: 'p_wband1' } }));
     return out;
   };
   const crowd = {} as Record<Outfit, THREE.BufferGeometry>;
@@ -798,6 +808,8 @@ export async function loadPeople(): Promise<PeopleAssets> {
       for (const g of sexes[w].near[o]!.find((x) => x.mat === 'garments')!.geo as unknown as THREE.BufferGeometry[]) mats.add(g.userData.mat);
       if (!spirit) for (const g of (sexes[w].crowd[o as Outfit] as any).garments as THREE.BufferGeometry[]) mats.add(g.userData.mat);
     }
+    const swaps = SWAPS[o] ?? null;
+    if (swaps) for (const m of [...mats]) for (let l = 0; swaps[m] && l < LOOKS; l++) mats.add(swaps[m](l));
     const list = [...mats];
     const [nearA, crowdA] = await Promise.all([garmentAtlas(list, 512, true), spirit ? null : garmentAtlas(list, 128, false)]);
     const cells = Object.fromEntries(list.map((m, i) => [m, i]));
@@ -806,6 +818,7 @@ export async function loadPeople(): Promise<PeopleAssets> {
       rough: list.map((m) => (GARMENTS[m] ?? GARMENTS.hide).rough),
       wrap: list.map((m) => { const L = GARMENTS[m] ?? GARMENTS.hide; return (L.wrapU ? 1 : 0) + (L.wrapV ? 2 : 0); }),
       dye: list.map((m) => (spiritKeepsColour(m) || UNDYED.has(m) ? 0 : 1)),
+      looks: swaps && list.flatMap((m) => Array.from({ length: LOOKS }, (_, l) => cells[swaps[m]?.(l) ?? m])),
     };
     if (spirit) {
       const ng = sexes.woman.near.spirit![0];
@@ -1431,7 +1444,7 @@ export class PeopleView {
     const S = this.a.sexes[w], D = this.a.boneTex.image.data as Float32Array, stride = this.a.cols * 8, row = this.a.restRow[w] * stride;
     const legs = S.legs.map((col) => ({ col, rest: new THREE.Vector3().fromArray(D, row + (col * 2 + 1) * 4) }));
     let shield: Cloth['shield'] = null;
-    const u = S.units.shield, col = u ? S.boneCols[u.bone] : undefined;
+    const u = o === 'shield4' ? S.units.shield : undefined, col = u ? S.boneCols[u.bone] : undefined;
     if (u && col !== undefined) {
       // The shield's place at rest: from any clip frame, its arm's turn and move undone.
       const f = S.start['shield-stand'], k = (this.a.rowBase[w] + f) * stride + col * 8;
@@ -1442,6 +1455,14 @@ export class PeopleView {
       shield = { col, at, out: back(new THREE.Vector3(0, 0, 1).applyMatrix4(m)).sub(at).normalize(), r: BISON_SHIELD_R };
     }
     return { legs, clock: this.flameT, shield };
+  }
+
+  /** The atlas cell of a garment's piece, by the look this person wears (their skin's tint, 0.92 to 1.06, picks it). */
+  private cellOf(A: PeopleAssets['atlas'][DrawOutfit], pid: N, tint: N): N {
+    const cell = floor(pid.sub(4).max(0).add(0.5));
+    if (!A.looks) return cell;
+    const look = floor(tint.sub(0.92).div(0.14).mul(LOOKS)).clamp(0, LOOKS - 1);
+    return uniformArray(A.looks, 'float').element(int(cell.mul(LOOKS).add(look).add(0.5)));
   }
 
   private crowdMaterial(w: Sex, o: Outfit): THREE.MeshStandardNodeMaterial {
@@ -1458,7 +1479,7 @@ export class PeopleView {
     const cHead = texture(kind === 'ember' ? S.tex.headSE : kind === 'shade' ? S.tex.headSSh : S.tex.headS, u).rgb;
     const cBody = texture(kind === 'ember' ? S.tex.bodySE : kind === 'shade' ? S.tex.bodySSh : S.tex.bodyS, u).rgb, cEye = texture(S.tex.eye, u).rgb;
     const paint = (c: N): N => (kind === 'ember' ? warPaint(c, sk.tribe) : c);
-    const cell = floor(pid.sub(4).max(0).add(0.5));
+    const cell = this.cellOf(A, pid, sk.tint);
     const g = A.grid;
     const at = vec2(cell.mod(g), floor(cell.div(g)));
     const wrap = uniformArray(A.wrap.map((x) => x), 'float').element(int(cell));
@@ -1499,7 +1520,7 @@ export class PeopleView {
     {
       // Garments: one atlas per outfit (cell per material); derivatives from the unwrapped UV (no seams at the wrap).
       const pid = varying(attribute('part', 'float'), 'vPartN');
-      const cell = floor(pid.sub(4).max(0).add(0.5));
+      const cell = this.cellOf(A, pid, sk.tint);
       const g = A.grid;
       const at = vec2(cell.mod(g), floor(cell.div(g)));
       const wrap = uniformArray(A.wrap.map((x) => x), 'float').element(int(cell));
@@ -1754,8 +1775,8 @@ export class PeopleView {
 
   /** Draws a person: crowd, near or both (cross-fading), its shadow, and its props. */
   add(it: PeopleItem): void {
-    // The tribe proof: a Bison Shieldbearer (or whoever looks like one) in the tribe's own clothes.
-    if (TRIBE_PROOF && it.outfit === 'shield3' && it.tribe === 0) it.outfit = 'shield4';
+    // The tribe proof: a Bison Shieldbearer or Kin (or whoever looks like one) in the tribe's own clothes.
+    if (TRIBE_PROOF && it.tribe === 0) it.outfit = it.outfit === 'shield3' ? 'shield4' : it.outfit === 'kin' ? 'kin4' : it.outfit;
     this.lean.set(0, 0);
     if (it.id !== undefined && SWAYS.has(it.outfit)) {
       let s = this.sways.get(it.id);

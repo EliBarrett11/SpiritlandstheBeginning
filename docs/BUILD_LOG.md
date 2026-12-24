@@ -4,6 +4,35 @@ Newest entry at the top.
 
 ---
 
+## Step 112: Bison Huts in all three sizes, and the Bison Kin (2026-12-24)
+
+Elliott approved the Bison proof and the plan to finish the Bison before the other tribes. As before, all of it is only drawn with `?proof=1`; a normal match looks the same and the rules did not change.
+
+**Built.**
+- **Medium and large Bison Huts** (`src/render/bisonHut.ts`, `hutKit.ts`): the medium Hut's added room and the large long Hut wear the small one's shaggy fur, dyed roof cloth, ropes, skull and painted walls. Same rooms, plots and doors as the plain Huts. Elliott: "Those look great!"
+- **Bison Kin** (outfit `kin4`, man and woman, near and far): Elliott's four U12 pictures, cut out by `key_u12.py` and fitted by `garments.mjs` (`UNIT=kin4`), both in the private people repository. A short ragged hide tunic, a dyed shoulder cloth cut from the body's own surface (it goes along with raised arms), a collar of bison fur, a bone necklace, waist wrap and fringed sash, pouch, wrist cords, bound legs with fur, and a painted headband.
+- **Not all alike:** each person wears one of two tunics and one of three headbands. They are cells of the same picture sheet, picked in the shader by a number each person already has, so it costs no extra draws or textures.
+- **Moving clothes:** the sash, tunic hem, necklace and pouch use the same slow, gentle swing as the cloak. The tunic follows the thighs when they kneel or run.
+- **Fix for every Hut:** while a Hut changed detail level, its cut-out parts (fur, fringes) could look half clear. They now dissolve cleanly.
+
+**Weight.** The far Kin is 11,700 triangles, 25% more than the plain Kin (9,400). Not measured on a real graphics card.
+
+**Tests.** New `test/bisonHuts.test.ts`. Full suite in two parts at once, without tick10a, tick10b and tick12a (this cloud CPU always fails them): 146 files, 857 tests, all passed but one timing check (wood, 400 Kin), which passed when run again on its own. `check:shaders` on Ultra with `?proof=1`: all 66 shaders accepted (ground 15 textures).
+
+**Pictures** (project files): `art/reboot/tribes/proof/` (`bison_huts_three_sizes.jpg`, `bison_large_hut_front.jpg`, `bison_kin_group.jpg`, `bison_kin_close.jpg`, clip `bison_kin_run.mp4`).
+
+**Notes for Elliott.** Open the game with `?proof=1&tribe=0` and look at the Kin working and praying, near and from the usual height, then check F3.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Pictures | Fixing | Total |
+|---|---|---|---|---|---|
+| 5 | 20 | 20 | 15 | 10 | about 70 |
+
+Slowest: the full test run (about 9 min) and the software GPU.
+
+---
+
 ## Step 111: Bison proof, small Hut and Shieldbearer in their own look (2026-12-24)
 
 Elliott approved a proof before every tribe is rebuilt: one unit and one building of the Bison, as close to the approved pictures as the game can draw them, with clothes that move. It is only drawn with `?proof=1`; a normal match looks as before. The rules did not change.

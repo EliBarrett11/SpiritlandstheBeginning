@@ -110,8 +110,8 @@ export function shawl(body: THREE.BufferGeometry): THREE.BufferGeometry {
 /** The headband: heights above the brow relative to the top of the head (m), and two short tails at the back. */
 const BAND = { below: 0.082, high: 0.042, out: 0.003, sides: 28, tail: 0.2 };
 
-/** A headband round the head and hair (rest pose), rigid on the head's column. */
-export function headband(around: THREE.BufferGeometry[], headCol: number): THREE.BufferGeometry {
+/** A headband round the head and hair (rest pose), rigid on the head's column. painted: its picture runs once round it. */
+export function headband(around: THREE.BufferGeometry[], headCol: number, painted = false): THREE.BufferGeometry {
   let top = -Infinity;
   const head = around[0].attributes.position;
   for (let i = 0; i < head.count; i++) top = Math.max(top, head.getY(i));
@@ -148,5 +148,11 @@ export function headband(around: THREE.BufferGeometry[], headCol: number): THREE
     quad(v(s * 0.004, y1 - 0.01, 0.006), v(s * 0.034, y1 - 0.01, 0.006), v(s * 0.05, y0 - len * 0.5, 0.03), v(s * 0.018, y0 - len * 0.5, 0.03));
     quad(v(s * 0.018, y0 - len * 0.5, 0.03), v(s * 0.05, y0 - len * 0.5, 0.03), v(s * 0.062, y0 - len, 0.026), v(s * 0.03, y0 - len, 0.026));
   }
+  if (painted) return build(tris, (p) => {
+    // (The tails hang from the knot: a strip that is plain in every band.)
+    const y = y1 + 0.012 * Math.cos(Math.atan2(p.x - cx, p.z - cz)) - p.y;
+    if (y > BAND.high + 0.004) return [0.088 + 0.02 * Math.min(1, y / BAND.tail), 0.62 + 3 * Math.min(0.08, Math.abs(p.x - cx))];
+    return [0.5 - Math.atan2(p.x - cx, p.z - cz) / (Math.PI * 2), 0.03 + 0.94 * Math.min(1, Math.max(0, y / BAND.high))];
+  });
   return build(tris, (p) => [(Math.atan2(p.x - cx, p.z - cz) / (Math.PI * 2)) * 4, p.y / 0.15]);
 }
