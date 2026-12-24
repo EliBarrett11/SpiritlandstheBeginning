@@ -10,6 +10,7 @@ import { seaTime } from './sea';
 import { grassVariation } from './terrainLod';
 import { cubeToDir, dirToFace, R, valueNoise, type FaceST, type HeightField } from './terrainMath';
 import { gustAt, uWind } from './trees';
+import { sunShade } from './weather';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -515,7 +516,7 @@ function translucency(albedo: N, tip: N): N {
   const back = max(dot(v, uSunDir.negate()), 0);
   const up = normalize(pw);
   const sunUp = smoothstep(-0.05, 0.12, dot(up, uSunDir));
-  return albedo.mul(uSunCol).mul(pow(back, float(4)).mul(0.28).add(0.02)).mul(tip).mul(sunUp);
+  return albedo.mul(uSunCol).mul(sunShade()).mul(pow(back, float(4)).mul(0.28).add(0.02)).mul(tip).mul(sunUp);
 }
 
 /** Card material (grass clumps and plants): photographed cards, alpha-tested with alpha to coverage. */

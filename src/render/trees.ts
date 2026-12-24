@@ -10,6 +10,7 @@ import { GIANT, isElder, OLD_GIANT, SALTPALM, TREE_VARIANTS, WINDPINE } from '..
 import { decodeBC1, decodeBC3, decodeBC5 } from './bcDecode';
 import { PLANET_RADIUS } from './planet';
 import { seaTime } from './sea';
+import { sunShade, windBoost } from './weather';
 import { cardFog } from './fogTint';
 import { cubeToDir, dirToFace, type FaceST } from './terrainMath';
 import { GRID_N } from '../sim/planetConstants';
@@ -238,7 +239,8 @@ export const gustAt = (p: N): N => {
   const x = dot(p, uWind);
   const big = sin(x.mul(0.021).sub(seaTime.mul(0.55))).mul(0.5).add(0.5);
   const small = sin(x.mul(0.083).sub(seaTime.mul(1.7)).add(p.y.mul(0.05))).mul(0.5).add(0.5);
-  return float(0.25).add(big.mul(0.55)).add(small.mul(0.2));
+  // Step 100: stronger under a weather front, and just ahead of it.
+  return float(0.25).add(big.mul(0.55)).add(small.mul(0.2)).mul(windBoost(p));
 };
 
 /** A per-species constant (index = species, as src/sim/trees.ts numbers them). */
@@ -296,7 +298,7 @@ const translucency = (albedo: N, outer: N): N => {
   const back = max(dot(v, uSunDir.negate()), 0);
   const up = normalize(positionWorld);
   const sunUp = smoothstep(-0.05, 0.1, dot(up, uSunDir));
-  return albedo.mul(uSunCol).mul(pow(back, float(3)).mul(0.45).add(0.04)).mul(outer.mul(outer)).mul(sunUp);
+  return albedo.mul(uSunCol).mul(sunShade()).mul(pow(back, float(3)).mul(0.45).add(0.04)).mul(outer.mul(outer)).mul(sunUp);
 };
 
 /** Pine bark is reddish-orange up the tree and grey-brown low down; birch gets darker and rougher at the foot. */

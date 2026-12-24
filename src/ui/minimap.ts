@@ -1,3 +1,5 @@
+import type { FrontNow } from '../render/weatherLook';
+import { PLANET_RADIUS_M } from '../sim/planetConstants';
 import { CAP_RAD, dirToMap, groundColour, mapFrame, mapToDir, type MapFrame, type V3 } from './minimapMath';
 
 /** A dot on the minimap: a direction (any length), its tribe (-1 none), and its kind. */
@@ -42,6 +44,8 @@ export class Minimap {
   ms = 0;
   /** Step 14c: the fog of war at a direction (1 seen, ~0.43 explored, 0 never seen); null: no fog. */
   fogAt: ((x: number, y: number, z: number) => number) | null = null;
+  /** Step 100: the weather fronts now, drawn as soft grey patches. */
+  fronts: readonly FrontNow[] = [];
 
   constructor(
     private readonly ground: (x: number, y: number, z: number) => number,
@@ -182,6 +186,17 @@ export class Minimap {
       g.imageSmoothingEnabled = true;
       g.drawImage(this.shown, -h, -h, S, S);
       g.restore();
+    }
+    // Step 100: the weather fronts, soft at the rim like their shadows.
+    for (const f of this.fronts) {
+      const m = dirToMap(this.frame, f.dir), r = (f.radiusM / PLANET_RADIUS_M / CAP_RAD) * h;
+      const x = h + m.x * h, y = h - m.y * h;
+      if (f.strength <= 0 || Math.hypot(x - h, y - h) > h + r) continue;
+      const soft = g.createRadialGradient(x, y, r * 0.35, x, y, r);
+      soft.addColorStop(0, `rgba(196,204,214,${(0.7 * f.strength).toFixed(3)})`);
+      soft.addColorStop(1, 'rgba(196,204,214,0)');
+      g.fillStyle = soft;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
     }
     const P = (p: readonly number[]): { x: number; y: number; inside: boolean } => {
       const m = dirToMap(this.frame, p);

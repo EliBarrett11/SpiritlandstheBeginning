@@ -17,6 +17,10 @@ import { SPELL_NAMES, SPELLS } from './sim/spells';
 import { SpellTestRange } from './ui/spellTest';
 import { SpellShop } from './ui/spellShop';
 import { Arena } from './ui/arena';
+import { WeatherTest } from './ui/weatherTest';
+import { setFronts, uOvercast } from './render/weather';
+import { coverAt, frontAt, skyState, type FrontNow } from './render/weatherLook';
+import { WEATHER_CALM, WEATHER_OFF } from './sim/weather';
 import { TideWater } from './render/tideWater';
 import { BlessView } from './render/blessView';
 import { GreatBanner } from './ui/greatBanner';
@@ -52,7 +56,7 @@ import { TW } from './render/lodgeKit';
 import { TRIBE_DYES, TRIBE_NAMES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
 import { PLANET_RADIUS, setCanopyHeight, setGroundHeight } from './render/planet';
-import { CUTOUT_LAYER, TreeView } from './render/trees';
+import { CUTOUT_LAYER, TreeView, uWind, WIND } from './render/trees';
 import { FellView } from './render/felling';
 import { OrderMarkers } from './render/orderMarkers';
 import { OrderInput, PLAYER_VILLAGE, onBody, setPlayerVillage, type OrderMode } from './input/orders';
@@ -444,7 +448,9 @@ async function boot(): Promise<void> {
   const spellShopOn = startMode === 'match' && params.get('spellshop') === '1';
   // Step 25: the Combat Arena (?arena=1), built on the Spell Test Range too (no fog, no rival AI, no title screen).
   const arenaOn = startMode === 'match' && params.get('arena') === '1' && !spellShopOn;
-  const spellTestOn = startMode === 'match' && (params.get('spelltest') === '1' || spellShopOn || arenaOn);
+  // Step 100: the weather test page (?weathertest=1), built on the Spell Test Range too: plays any weather on demand.
+  const weatherTestOn = startMode === 'match' && params.get('weathertest') === '1' && !spellShopOn && !arenaOn;
+  const spellTestOn = startMode === 'match' && (params.get('spelltest') === '1' || spellShopOn || arenaOn || weatherTestOn);
   // Step 15a: a computer rival in matches (the Spell Test Range: none unless ?rival= is given; ?rival=off: none; ?rival=2: in village 2; ?ai=easy|normal|hard).
   const rivalParam = params.get('rival');
   const me = PLAYER_VILLAGE;
@@ -463,6 +469,8 @@ async function boot(): Promise<void> {
   const popLimit = (POP_LIMITS as readonly number[]).includes(Number(params.get('pop'))) ? Number(params.get('pop')) : BUILD.popCap;
   // Step 80: wild men (?wild=0|1|3: None, Few, Many; Normal by default).
   const wildLevel = ['0', '1', '2', '3'].includes(params.get('wild') ?? '') ? Number(params.get('wild')) : WILD_NORMAL;
+  // Step 100: the weather (?weather=0|2: Off, Wild; Calm by default).
+  const weatherLevel = ['0', '1', '2'].includes(params.get('weather') ?? '') ? Number(params.get('weather')) : WEATHER_CALM;
   const rivalVillage = rivalVillages.length ? rivalVillages[0] : -1;
   const aiLevel = ({ easy: EASY, normal: NORMAL, hard: HARD } as Record<string, number>)[params.get('ai') ?? 'normal'] ?? NORMAL;
   let rival: Rival | null = null;
@@ -488,17 +496,17 @@ async function boot(): Promise<void> {
   const loaded: MatchSetup = {
     seed: world.terrain.seed, level: aiLevel, rival: Math.max(0, rivalVillage), fog: params.get('fog') !== '0',
     start: startSize === START_SIZES[1] ? 1 : 0, speed: [1, 2, 4].includes(Number(params.get('speed'))) ? Number(params.get('speed')) : 1,
-    tribe: me, ais: Math.max(1, Math.min(3, rivalVillages.length)), pop: popLimit, wild: wildLevel, planet: world.terrain.planet,
+    tribe: me, ais: Math.max(1, Math.min(3, rivalVillages.length)), pop: popLimit, wild: wildLevel, weather: weatherLevel, planet: world.terrain.planet,
   };
   // Tools' ?rivals= list fixes the sides: the setup's rival choices are then not used.
   const fixedSides = params.get('rivals') !== null;
-  const beginMatch = (level: number, pop = popLimit, wild = wildLevel): void => {
+  const beginMatch = (level: number, pop = popLimit, wild = wildLevel, weather = weatherLevel): void => {
     // Step 40: every rival first goes for the nearest other side (ties: the lower village); when that side is out it
     // turns on the next nearest (Rival.retarget).
     const sides = [me, ...rivalVillages];
     rivals = rivalVillages.map((v) => new Rival(world, v, level, nearestSide(world, v, sides)));
     rival = rivals[0] ?? null;
-    if (rivals.length) world.issue({ kind: 'startMatch', villages: sides, popCap: pop, wild: spellTestOn ? 0 : wild });
+    if (rivals.length) world.issue({ kind: 'startMatch', villages: sides, popCap: pop, wild: spellTestOn ? 0 : wild, weather: spellTestOn ? WEATHER_OFF : weather });
     screens?.showChip(true);
   };
   const setupUrl = (c: MatchSetup, start: boolean): string => {
@@ -512,6 +520,7 @@ async function boot(): Promise<void> {
     }
     if (c.pop !== BUILD.popCap) u.searchParams.set('pop', String(c.pop)); else u.searchParams.delete('pop');
     if (c.wild !== WILD_NORMAL) u.searchParams.set('wild', String(c.wild)); else u.searchParams.delete('wild');
+    if (c.weather !== WEATHER_CALM) u.searchParams.set('weather', String(c.weather)); else u.searchParams.delete('weather');
     if (c.fog) u.searchParams.delete('fog'); else u.searchParams.set('fog', '0');
     if (c.start) u.searchParams.set('village', 'large'); else u.searchParams.delete('village');
     if (c.speed !== 1) u.searchParams.set('speed', String(c.speed)); else u.searchParams.delete('speed');
@@ -544,7 +553,7 @@ async function boot(): Promise<void> {
         return;
       }
       history.replaceState(null, '', setupUrl(c, false));
-      beginMatch(c.level, c.pop, c.wild);
+      beginMatch(c.level, c.pop, c.wild, c.weather);
     },
     mapOf,
     pause: () => {},
@@ -1009,7 +1018,7 @@ async function boot(): Promise<void> {
         },
         aim: (s) => spellInput.aim(s),
         openPageOf: (s) => spellInput.bar.open(SPELLS[s].page),
-        bare: spellShopOn || arenaOn,
+        bare: spellShopOn || arenaOn || weatherTestOn,
       }, PLANET_RADIUS)
     : null;
   const spellShop = spellShopOn && spellTest
@@ -1042,6 +1051,47 @@ async function boot(): Promise<void> {
       }, PLANET_RADIUS)
     : null;
   if (arena && spellTest) spellTest.el.style.display = 'none';
+  const weatherTest = weatherTestOn && spellTest
+    ? new WeatherTest({
+        terrain: world.terrain,
+        home,
+        wind: WIND.toArray() as V3,
+        setView: (dir, toward, altitude) => cam.setView({ dir, toward, altitude }),
+        // The hour asked for at a place: the whole sky is turned until it is that late there, then held (or let run).
+        setHour: (dir, hour, run) => {
+          const F = skyRun.frame;
+          setClock(F ? day.hour + hour - localHour(F, frameSun(F, day.hour), dir) : hour, run ? 1 : 0);
+        },
+      })
+    : null;
+  if (weatherTest && spellTest) spellTest.el.style.display = 'none';
+  // Step 100: the weather: the fronts over the planet now, for the lights, the wind, the minimap and the badge.
+  budget.register('Weather', 0.3);
+  const frontsNow: FrontNow[] = [], frontsSoon: FrontNow[] = [];
+  let windSet = false;
+  const updateWeather = (dt: number, alpha: number): void => {
+    const W = world.weather;
+    frontsNow.length = frontsSoon.length = 0;
+    if (weatherTest) {
+      weatherTest.update(dt);
+      frontsNow.push(...weatherTest.fronts(0));
+      frontsSoon.push(...weatherTest.fronts(15));
+    } else if (W.level !== WEATHER_OFF) {
+      // The trees, flags and smoke lean the way the fronts travel.
+      if (!windSet) uWind.value.fromArray(W.axis).normalize();
+      windSet = true;
+      for (const f of W.fronts) {
+        frontsNow.push(frontAt(f, world.tick + alpha));
+        frontsSoon.push(frontAt(f, world.tick + alpha + 150));
+      }
+    }
+    setFronts(frontsNow, uWind.value, (world.tick + alpha) / 10);
+    minimap.fronts = frontsNow;
+    // The sky turns grey only for a camera down below the cloud.
+    const c = cam.camera.position, below = Math.min(1, Math.max(0, (110 - cam.rig.altitude) / 60));
+    uOvercast.value = below > 0 && frontsNow.length ? coverAt(frontsNow, c.toArray(weatherAt)) * below : 0;
+  };
+  const weatherAt = [0, 0, 0];
   spellInput.vesselAt = (x, y) => vesselView.vesselAt(x, y, cam.camera);
   spellInput.towerAt = (x, y) => build.towerAt(x, y);
   // Step 33: the Spirit console's medallion: her, live, from a camera at her side.
@@ -1618,6 +1668,11 @@ async function boot(): Promise<void> {
   const w = window as unknown as Record<string, unknown>;
   Object.defineProperty(w, '__perf', { get: () => ({ ...stats.snapshot(), gpuInfo, tick: world.tick, checksum: world.checksum() }) });
   w.__game = {
+    /** Step 100, tools: the fronts now (as drawn), the wind, and the weather test page's choices. */
+    weather: {
+      info: () => ({ level: world.weather.level, fronts: frontsNow.map((f) => ({ ...f, dir: [...f.dir] })), wind: uWind.value.toArray(), overcast: uOvercast.value }),
+      test: weatherTest,
+    },
     /** Step 78, tools: the wildlife near the camera (counts by species) and putting a group down at a direction. */
     wildlife: {
       info: () => wildView.brain.animals.map((a) => ({ sp: a.sp, stag: a.stag, state: a.state, p: [...a.p], h: [...a.h], alt: a.alt, ground: heightField.groundDir(a.p[0], a.p[1], a.p[2]), speed: a.speed })),
@@ -3052,6 +3107,7 @@ async function boot(): Promise<void> {
     // Time of day: sun, moon, stars; then the atmosphere tables and the shadow cascades for this view.
     if (skyRun.frame) { if (skyRun.on) day.hour = matchHour(world.tick, alpha, skyRun.shift); }
     else if (world.tick >= day.pending) day.hour = ((world.clock.s + world.clock.rate * alpha) / 3600) % 24;
+    budget.measure('Weather', () => updateWeather(dts, alpha));
     if (day.evening && world.clock.rate && world.clock.s >= 23 * 3600 && world.clock.s < 23.5 * 3600) {
       day.evening = false;
       setClock(23, 0);
@@ -3073,7 +3129,7 @@ async function boot(): Promise<void> {
         sunV.toArray(sunArr);
         cam.rig.focus.toArray(focusArr);
         const h = localHour(skyRun.frame, sunArr, focusArr);
-        dayBadge.update(dayPart(sunArr, focusArr, h), h);
+        dayBadge.update(dayPart(sunArr, focusArr, h), h, weatherTest || world.weather.level !== WEATHER_OFF ? skyState(coverAt(frontsNow, focusArr), coverAt(frontsSoon, focusArr)) : null);
       }
       // Exposure for the time of day where the camera looks: bright day, a lift at dusk, dark but readable night.
       // Step 8: the grade table by the sun's height (golden hour, sunset, blue hour, night); the eye adapts slowly.

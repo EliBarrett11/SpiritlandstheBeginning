@@ -4,6 +4,38 @@ Newest entry at the top.
 
 ---
 
+## Step 100: Weather step 1, fronts and light (2026-12-24)
+
+Elliott (2026-12-22): "I approve the weather design absolutely". This is the first of the six look steps in the design (https://claude.ai/artifact/UugmXUNjJ7Lmao2Dm4DVxb). The clouds themselves and the rain are step 2: for now you see what a front does to the light and the wind, not the cloud.
+
+**Built.**
+- **Fronts** (`src/sim/weather.ts`): round patches 120-180 m across that drift at 1 m/s and live 6 minutes, building for the first and fading over the last. They come in rounds: in each, every village gets one front straight overhead, all the same size and strength and equally spaced, with wanderers over the wilds in between. A round is 9 minutes on Calm, 4.5 on Wild. Never more than 6 at once. The schedule is seeded from the map, has its own random stream, and no rule reads it.
+- **Wind:** each match with weather has a wind axis, picked so no village lies near where the wind starts or ends. Fronts travel along it, and trees, grass, flags and smoke lean the same way.
+- **Light** (`src/render/weather.ts`, `src/render/weatherLook.ts`): a cloud shadow with ragged, drifting edges. Under it sunlight falls to about a fifth and turns cooler, skylight dims, sun glitter on the water goes, and the sky greys for a low camera. Moonlight dims less, and the night's floor of light is untouched, so a front never makes a night darker than a moonless one.
+- **Wind strength:** up to 2.4 times as strong under a front, rising just ahead of it.
+- **Match setup:** Weather Off / Calm / Wild (Calm by default; `?weather=0|2`). Duels, tests and the test ranges stay Off.
+- **Minimap:** fronts as soft grey patches; the day badge also says Clear, Clouding over, Overcast or Clearing.
+- **Test page:** `?weathertest=1`: pick a place (village, each terrain on that planet, open sea), a front, where it stands, the time there and the view.
+- Technical: fronts are plain uniforms, no texture and no new buffer, because the people's skin shader is at the 16-texture limit. `terrainMaterial.ts` is unchanged, but the ground's shader does get the extra maths through its lights. Budget line "Weather" 0.3 ms. Tools: `__game.weather`.
+
+**Tests.** New `test/weather100.test.ts`: 19 checks of the schedule on 3 maps with 2, 3 and 4 tribes (the same share for every village, never more than six, wanderers clear of villages, wind along the travel), plus: a front takes 2-3 minutes over a village, the same seed gives the same weather, Off leaves the checksum as it was, and weather leaves the units of a match exactly alone. Full `npm test`: 797 of 797 passed; the three speed tests (tick10a, tick10b, tick12a) fail on this cloud CPU, as they do for the live version.
+
+**Perf.** Not measured (no GPU here). Please check F3 with `?weathertest=1`, front None against Heavy.
+
+**Shots** (cloud software renderer on WebGL2, 1280 x 720): `/mnt/project-files/shots/weather-w1/`. Also checked in a real Wild match: the first front arrives on schedule and the wind follows it.
+
+**Notes for Elliott.** The first front reaches a village about 3.5 minutes into a match. Rare weather waits for steps 5 and 6, so Wild now only means twice as many fronts.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Shots | Fixing | Total |
+|---|---|---|---|---|---|
+| 10 | 10 | 12 | 35 | 5 | about 70 |
+
+Wasted time: the software renderer needs 1-3 minutes for each view.
+
+---
+
 ## Step 99: Saltshore landmarks (2026-12-24)
 
 Elliott (07:37): "Looks incredible push to live and proceed to next." Step 98 went live (5c06450, v98; deploy passed). These are Saltshore's five landmarks from the approved design, built with the T18 art already in and the T9 bone texture. With them all ten terrains have their land, life and landmarks.

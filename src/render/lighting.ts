@@ -3,6 +3,7 @@ import { cameraPosition, cameraViewMatrix, clamp, dot, float, normalWorld, posit
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import type { Atmosphere } from './atmosphereGpu';
 import { PLANET_RADIUS } from './planet';
+import { moonShade, skyShade, sunShade } from './weather';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
 type N = any;
@@ -21,6 +22,8 @@ export class SkyBodyLight extends THREE.DirectionalLight {
   readonly worldDir = new THREE.Vector3(0, 1, 0);
   /** Extra tint on top of the air's filtering (cool blue for the moon). */
   readonly tint = new THREE.Color(1, 1, 1);
+  /** Step 100: the moon (the clouds of a weather front dim it less than the sun). */
+  isMoon = false;
 }
 
 class SkyBodyLightNode extends THREE.DirectionalLightNode {
@@ -32,7 +35,7 @@ class SkyBodyLightNode extends THREE.DirectionalLightNode {
     const dir = uniform(light.worldDir);
     const tint = uniform(light.tint);
     const trans = atmo ? atmo.transmittanceAt(positionWorld, dir) : vec3(1);
-    const lightColor = (this as unknown as { colorNode: N }).colorNode.mul(trans).mul(tint);
+    const lightColor = (this as unknown as { colorNode: N }).colorNode.mul(trans).mul(tint).mul(light.isMoon ? moonShade() : sunShade());
     // The lighting model wants the direction in view space.
     const lightDirection = cameraViewMatrix.transformDirection(dir);
     return { lightDirection, lightColor };
@@ -82,6 +85,7 @@ class SkyLightNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
       .skyIrradiance(p, n, sun)
       .add(atmo.skyIrradiance(p, n, moon).mul(moonScale).mul(vec3(0.7, 0.82, 1.15)))
       .mul(fill)
+      .mul(skyShade()) // step 100: under a weather front (never below the night's floor)
       .add(floor);
     builder.context.irradiance.addAssign(irr);
     if (builder.material?.userData?.nightRim) {
@@ -96,7 +100,7 @@ class SkyLightNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
     if (builder.material?.userData?.ownSkyReflection) return null;
     // Specular: the sky's average radiance in the reflected direction (irradiance / pi), a cheap stand-in.
     const r = reflectVector; // world space
-    const rad = atmo.skyIrradiance(p, r, sun).add(atmo.skyIrradiance(p, r, moon).mul(moonScale)).mul(fill).add(floor).mul(1 / Math.PI);
+    const rad = atmo.skyIrradiance(p, r, sun).add(atmo.skyIrradiance(p, r, moon).mul(moonScale)).mul(fill).mul(skyShade()).add(floor).mul(1 / Math.PI);
     builder.context.radiance.addAssign(rad);
     return null;
   }

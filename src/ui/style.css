@@ -344,10 +344,16 @@ canvas { display: block; touch-action: none; }
 
 /* Step 19: the day/night badge on the minimap's rim. */
 .daynight { position: absolute; left: 50%; top: -0.9em; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: .35em; padding: .1em .7em .15em; border-radius: 9px; white-space: nowrap; font: 600 12.5px/1.3 'Palatino Linotype', 'Book Antiqua', Georgia, serif; color: #ead6ae; letter-spacing: .03em; font-variant-numeric: tabular-nums; pointer-events: auto; }
+/* Step 100: with the weather in it, it is wider than the minimap at the screen's edge: it grows to the left. */
+.daynight.with-sky { left: auto; right: 0; transform: none; }
 .daynight-icon { font-size: 14px; line-height: 1; }
 .daynight[data-part='day'] .daynight-icon { color: #f6d27a; text-shadow: 0 0 6px rgba(246, 200, 110, .55); }
 .daynight[data-part='dusk'] .daynight-icon, .daynight[data-part='dawn'] .daynight-icon { color: #f0a070; text-shadow: 0 0 6px rgba(240, 140, 90, .5); }
 .daynight[data-part='night'] .daynight-icon { color: #bcd0f4; text-shadow: 0 0 6px rgba(160, 190, 255, .5); }
+
+/* Step 100: the weather test page (?weathertest=1). */
+.weather-list { width: 17em; max-height: calc(100vh - 9em); overflow-y: auto; }
+.weather-list .shop-row { flex-wrap: wrap; }
 
 /* Step 25: the Combat Arena (?arena=1). */
 .arena-list { width: 17em; max-height: calc(100vh - 9em); overflow-y: auto; }

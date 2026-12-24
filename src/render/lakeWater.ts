@@ -4,6 +4,7 @@ import * as TSL from 'three/tsl';
 
 import type { Atmosphere } from './atmosphereGpu';
 import { ATMO } from './atmosphere';
+import { moonShade, skyShade, sunShade } from './weather';
 import { R } from './terrainMath';
 import { seaTime } from './sea';
 import { cubePos, pointIndex, spherifyInt } from '../sim/cube';
@@ -287,7 +288,7 @@ function lakeMaterial(atmo: Atmosphere): THREE.MeshPhysicalNodeMaterial {
   // The edge: the surface fades out over the last few centimetres where it meets the shore.
   const edge = smoothstep(-0.03, 0.05, depth);
 
-  const refl = atmo.skyEnv(reflect(view.negate(), nrm), up);
+  const refl = atmo.skyEnv(reflect(view.negate(), nrm), up).mul(skyShade()); // step 100: greyer under a weather front
   const sunDir = atmo.uSunDir;
   const hv = normalize(view.add(sunDir));
   const ndh = clamp(dot(nrm, hv), 0, 1);
@@ -295,13 +296,13 @@ function lakeMaterial(atmo: Atmosphere): THREE.MeshPhysicalNodeMaterial {
   const path = exp(ndh.sub(1).mul(wide));
   const fSun = float(0.02).add(float(0.98).mul(pow(float(1).sub(clamp(dot(view, hv), 0, 1)), 5)));
   const sunUp = smoothstep(-0.05, 0.05, dot(up, sunDir));
-  const sunCol = atmo.transmittanceAt(p, sunDir).mul(ATMO.sunIntensity).mul(vec3(1, 0.97, 0.9));
+  const sunCol = atmo.transmittanceAt(p, sunDir).mul(ATMO.sunIntensity).mul(vec3(1, 0.97, 0.9)).mul(sunShade());
   const glint = sunCol.mul(path.mul(fSun).mul(3).mul(sunUp)).mul(0.5);
   const moonDir = atmo.uMoonDir;
   const hm = normalize(view.add(moonDir));
   const mPath = exp(clamp(dot(nrm, hm), 0, 1).sub(1).mul(wide.mul(0.8)));
   const moonOn = smoothstep(-0.02, 0.08, dot(up, moonDir)).mul(smoothstep(0.05, -0.12, dot(up, sunDir)));
-  const moonGlint = vec3(0.62, 0.72, 0.9).mul(mPath.mul(moonOn).mul(0.25));
+  const moonGlint = vec3(0.62, 0.72, 0.9).mul(mPath.mul(moonOn).mul(0.25)).mul(moonShade());
   mat.emissiveNode = refl.mul(fres).mul(mix(float(1), float(0.45), iceW)).add(glint.add(moonGlint).mul(mix(float(1), float(0.25), iceW))).mul(edge);
   mat.opacityNode = mix(clamp(fres.add(notF.mul(body)).add(foamW), 0, 1), float(0.97), iceW).mul(edge);
   return mat;

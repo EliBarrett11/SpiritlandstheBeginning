@@ -4,6 +4,7 @@ import {
   ATMO, SKY_N, T_H, T_W, buildSkyLightTable, buildTransmittanceTable,
 } from './atmosphere';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
+import { uOvercast } from './weather';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose; the graph is checked when built. */
 type N = any;
@@ -314,7 +315,11 @@ export class Atmosphere {
       const rd = this.viewDir(screenUV);
       const sky = texture(this.skyTarget.texture, screenUV).rgb.toVar();
       const ro = this.uCamPos;
-      const view = this.transmittanceAt(ro, rd);
+      // Step 100: under a weather front the sky is a flat grey, and the sun, moon and stars are hidden behind it.
+      const grey = dot(sky, vec3(0.2126, 0.7152, 0.0722)).mul(vec3(0.62, 0.68, 0.76));
+      sky.assign(mix(sky, grey, uOvercast.mul(0.85)));
+      const open = float(1).sub(uOvercast).pow(2);
+      const view = this.transmittanceAt(ro, rd).mul(open);
       const hitsPlanet = sphereNear(ro, rd, ATMO.bottom).greaterThan(0);
       // Sun disc: a soft limb, bright enough to bloom, coloured by the air in front of it.
       const cs = dot(rd, this.uSunDir);
@@ -342,7 +347,7 @@ export class Atmosphere {
       // Stars show in a dark sky, and through a moonlit one once the sun is well down where the camera is. (The star
       // work below runs only on pixels where they can show: not on the planet, not in a bright sky.)
       const skyLum = dot(sky, vec3(0.2126, 0.7152, 0.0722));
-      const starVis = max(smoothstep(0.16, 0.01, skyLum), smoothstep(-0.02, -0.2, dot(normalize(ro), this.uSunDir)).mul(0.8)).mul(select(hitsPlanet, float(0), float(1)));
+      const starVis = max(smoothstep(0.16, 0.01, skyLum), smoothstep(-0.02, -0.2, dot(normalize(ro), this.uSunDir)).mul(0.8)).mul(select(hitsPlanet, float(0), float(1))).mul(open);
       If(starVis.greaterThan(0.001), () => {
         const sd = this.uStarRot.mul(rd);
         const twinkle = (h: N, h2: N): N => sin(this.uTime.mul(h2.mul(3).add(1.5)).add(h.mul(40))).mul(0.15).add(0.9);

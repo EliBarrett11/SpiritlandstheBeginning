@@ -27,6 +27,7 @@ import { pointIndex } from './cube';
 import { LAND } from './spells';
 import { Torches } from './torches';
 import { Wild } from './wild';
+import { Weather } from './weather';
 
 /** Step 8: sets the day clock (game seconds since midnight, and game seconds per tick; 0 stands still). */
 export interface ClockCommand {
@@ -44,6 +45,8 @@ export interface MatchCommand {
   readonly popCap?: number;
   /** Step 80: wild men in the world (WILD_NONE .. WILD_MANY; none when left out). */
   readonly wild?: number;
+  /** Step 100: the weather (WEATHER_OFF .. WEATHER_WILD; off when left out). Look only. */
+  readonly weather?: number;
 }
 
 export type Command = BuildingCommand | UnitCommand | ClockCommand | MatchCommand;
@@ -99,6 +102,7 @@ export class World {
     this.seed = seed | 0;
     this.rng = new Rng(seed);
     this.wild = new Wild(this.seed);
+    this.weather = new Weather(this.seed);
     this.terrain = generateTerrain(this.seed, planet);
     // Spell book: spare places at the end for the trees Wildwood grows.
     // (Step 64e's driftwood was replaced by the blowhole rocks in step 64i.)
@@ -148,6 +152,8 @@ export class World {
   readonly match = new Match();
   /** Step 80: the wild men's bands (none unless the match asks for them). */
   readonly wild: Wild;
+  /** Step 100: the weather fronts (none unless the match asks for them; no rule reads them). */
+  readonly weather: Weather;
   /** Step 21: torch posts by doors and braziers along the paths (lit, or put out by enemies). */
   readonly torches: Torches;
 
@@ -171,6 +177,7 @@ export class World {
         this.match.start(cmd.villages);
         if (cmd.popCap !== undefined) this.units.popCap = Math.max(1, cmd.popCap | 0);
         if (cmd.wild) this.wild.start(cmd.wild, this.units, this.match, this.buildings);
+        if (cmd.weather) this.weather.start(cmd.weather, cmd.villages.map((v) => ({ village: v, site: this.terrain.villages[v] })), this.tick);
       }
       else if (UNIT_COMMAND_KINDS.has(cmd.kind)) this.units.apply(cmd as UnitCommand);
       else this.buildings.apply(cmd as BuildingCommand);
@@ -184,6 +191,7 @@ export class World {
     this.vision.step(this.tick, () => this.eyes());
     this.match.step(this.tick, this.units, this.buildings);
     this.torches.step(this.tick, this.buildings, this.units);
+    this.weather.step(this.tick);
     this.accum = (this.accum + this.rng.nextInt(1000)) | 0;
   }
 
@@ -254,6 +262,7 @@ export class World {
     this.match.checksum(mix);
     this.torches.checksum(mix);
     this.wild.checksum(mix);
+    this.weather.checksum(mix);
     mix(this.clock.s);
     mix(this.clock.rate);
     return h >>> 0;

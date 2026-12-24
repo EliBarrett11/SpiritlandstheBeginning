@@ -8,6 +8,7 @@ import { classifyWater, LAKE } from '../sim/water';
 import { dirToFace, type FaceST } from './terrainMath';
 import { PLANET_RADIUS } from './planet';
 import { ATMO } from './atmosphere';
+import { moonShade, skyShade, sunShade } from './weather';
 import {
   LAKE_DEEP, FOAM_DEPTH_M, FOAM_EDGE_M, FOAM_LINE_DEPTH, FOAM_SPEED, MAX_WAVE_HEIGHT, OPAQUE_DEPTH, WATER_DEEP, WAVE_GROUPS, waveK, waveOmega,
 } from './seaLook';
@@ -238,7 +239,7 @@ export class Sea {
     const weedCol = mix(vec3(0.022, 0.05, 0.008), vec3(0.06, 0.1, 0.016), mx_noise_float(p.mul(4.3)).mul(0.5).add(0.5));
     mat.colorNode = kinds?.hasMire ? mix(water, weedCol, weed).mul(float(1).sub(fm)) : water;
     // Reflection of the sky.
-    const refl = atmo.skyEnv(reflect(view.negate(), nrm), up);
+    const refl = atmo.skyEnv(reflect(view.negate(), nrm), up).mul(skyShade()); // step 100: greyer under a weather front
     // Sun glint (step 4b): a soft path from the rippled surface, kept well below white, plus glitter: tiny facets
     // (a noise normal field whose cells grow with distance, so they stay a few pixels wide) that each catch the
     // sun in a needle-sharp highlight inside the path. Each sparkle is compressed, so none burns into a blob.
@@ -253,7 +254,7 @@ export class Sea {
     const sparkle = exp(clamp(dot(nS, hv), 0, 1).sub(1).mul(2200)).mul(exp(ndh.sub(1).mul(wide.mul(0.25))));
     const fSun = float(0.02).add(float(0.98).mul(pow(float(1).sub(clamp(dot(view, hv), 0, 1)), 5)));
     const sunUp = smoothstep(-0.05, 0.05, dot(up, sunDir));
-    const sunCol = atmo.transmittanceAt(p, sunDir).mul(ATMO.sunIntensity).mul(vec3(1, 0.97, 0.9));
+    const sunCol = atmo.transmittanceAt(p, sunDir).mul(ATMO.sunIntensity).mul(vec3(1, 0.97, 0.9)).mul(sunShade());
     const sp = sparkle.mul(fSun).mul(60);
     const gl = path.mul(fSun).mul(4).add(sp.div(sp.mul(0.45).add(1))).mul(sunUp).mul(float(1).sub(foam));
     const glint = sunCol.mul(gl).mul(0.5);
@@ -270,7 +271,7 @@ export class Sea {
     const moonOn = smoothstep(-0.02, 0.08, dot(up, moonDir)).mul(smoothstep(0.05, -0.12, dot(up, sunDir)));
     const msp = mSpark.mul(fMoon).mul(60);
     const mGl = mPath.mul(fMoon).mul(4).add(msp.div(msp.mul(0.45).add(1))).mul(moonOn).mul(float(1).sub(foam));
-    const moonGlint = vec3(0.62, 0.72, 0.9).mul(mGl).mul(1.6);
+    const moonGlint = vec3(0.62, 0.72, 0.9).mul(mGl).mul(1.6).mul(moonShade());
     const shine = refl.mul(fres).mul(float(1).sub(foam)).add(glint).add(spray).add(moonGlint);
     const alpha = clamp(fres.add(notF.mul(max(body, foam))).add(gl.mul(0.5)), 0, 1);
     // Step 90: the fen's low mist lies over its water too (premultiplied: the mist's own light, at the mist's share).
