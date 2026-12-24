@@ -20,7 +20,7 @@ export class SettingsMenu {
   /** Step 18: the Graphics section goes here (graphicsMenu.ts). */
   readonly graphicsSlot = document.createElement('div');
 
-  constructor(h: { busy(on: boolean): void; plan(woodPct: number, keepFree: number): void; edge(on: boolean): void; seeThrough(on: boolean): void; controls(): void; fullscreen(): void }, edgeOn: boolean) {
+  constructor(h: { busy(on: boolean): void; plan(woodPct: number, keepFree: number): void; edge(on: boolean): void; seeThrough(on: boolean): void; tribeRings(on: boolean): void; controls(): void; fullscreen(): void }, edgeOn: boolean) {
     this.el.className = 'hud hud-wood settings-menu';
     this.el.style.display = 'none';
     const title = document.createElement('div');
@@ -68,6 +68,11 @@ export class SettingsMenu {
       settings.seeThrough = v;
       saveSettings();
       h.seeThrough(v);
+    });
+    check('Tribe rings under people', 'A thin ring in the tribe\'s colour on the ground under everyone you can see. Off unless you want it.', settings.tribeRings, (v) => {
+      settings.tribeRings = v;
+      saveSettings();
+      h.tribeRings(v);
     });
     this.edge = check('Edge scrolling', 'The view moves when the mouse is at the screen edge.', edgeOn, (v) => {
       settings.edgeScroll = v;

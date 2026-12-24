@@ -4,7 +4,7 @@ import * as tsl from 'three/tsl';
 import { loadTerrainTextures, type TerrainTextures } from './terrainTextures';
 import { decodeBC3 } from './bcDecode';
 import { CUTOUT_LAYER } from './trees';
-import { SHADOW_LAYER, TRIBE_DYES } from './buildings';
+import { SHADOW_LAYER, TRIBE_DYES, TRIBE_LIGHT } from './buildings';
 import { FIRE_SHADOW_LAYER } from './fireLight';
 import { HAIR_TONES, kinLook, SKIN_TONES, type KinLook } from './kinLook';
 import { R } from './terrainMath';
@@ -1325,8 +1325,8 @@ export class KinView {
           if (nStand >= CAP) continue;
           const m = this.standM.compose(p.feet, q, this.standS.set(1, p.look.man ? 1 : 0.94, 1));
           m.toArray(sm, nStand * 16);
-          // Mostly the hide's brown (a person's main colour from afar), with a touch of the tribe's dye.
-          this.standIns.setColorAt(nStand, col.set(TRIBE_DYES[p.tribe]).lerp(STANDIN_HIDE, 0.65));
+          // The hide's brown and the tribe's dye, about half each (step 108: more dye, as the shoulders and heads show it).
+          this.standIns.setColorAt(nStand, col.set(TRIBE_DYES[p.drawTribe]).lerp(STANDIN_HIDE, 0.45));
           nStand++;
           counts.standIns++;
           continue;
@@ -2841,9 +2841,9 @@ export class KinView {
     if (!V) return;
     const A = V.torchAt;
     for (let k = 0; k < V.torchN; k++) {
-      const s = A[k * 4 + 3];
+      const s = A[k * 5 + 3], c = TRIBE_LIGHT[A[k * 5 + 4] & 3]; // step 108: tinted with the tribe's colour
       const kk = 3.0 * s;
-      out.push({ x: A[k * 4], y: A[k * 4 + 1], z: A[k * 4 + 2], r: kk, g: kk * 0.45, b: kk * 0.14, range: 6, flicker: 0.32, seed: k * 1.31 + 0.5 });
+      out.push({ x: A[k * 5], y: A[k * 5 + 1], z: A[k * 5 + 2], r: kk * c[0], g: kk * c[1], b: kk * c[2], range: 6, flicker: 0.32, seed: k * 1.31 + 0.5 });
     }
   }
   private readonly frus = new THREE.Frustum();

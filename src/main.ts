@@ -12,6 +12,7 @@ import { Sea, bakeHeightCube, lakeField, rebakeHeightCube } from './render/sea';
 import { SpellView } from './render/spellView';
 import { SpellGhost } from './render/spellGhost';
 import { SeeThrough } from './render/seeThrough';
+import { TribeRings } from './render/tribeRings';
 import { MatchRecorder, MatchReplay } from './sim/record';
 import { controlsOpen, openControls } from './ui/controlsPage';
 import { dropMatch, loadMatch, saveMatch } from './ui/saveSlot';
@@ -817,6 +818,7 @@ async function boot(): Promise<void> {
     plan: (woodPct, keepFree) => world.issue({ kind: 'workPlan', village: PLAYER_VILLAGE, woodPct, keepFree }),
     edge: (on) => (cam.edgeScroll = on),
     seeThrough: (on) => (seeThrough.enabled = on),
+    tribeRings: (on) => (tribeRings.enabled = on),
     controls: () => openControls(),
     fullscreen: () => {
       // Full screen with the keyboard held: Chrome then passes Ctrl+1-9 to the page (in a window it keeps them).
@@ -831,6 +833,11 @@ async function boot(): Promise<void> {
   seeThrough.enabled = settings.seeThrough;
   scene.add(seeThrough.mesh);
   budget.register('Units through cover', 0.1);
+  // Step 108: a thin ring in the tribe's colour under everyone (settings, off by default).
+  const tribeRings = new TribeRings();
+  tribeRings.enabled = settings.tribeRings;
+  scene.add(tribeRings.mesh);
+  budget.register('Tribe rings', 0.1);
   const towerRings = new SpellGhost((x, y, z) => heightField.groundDir(x, y, z));
   scene.add(towerRings.mesh);
   const build = new BuildInput(world, kin, cam, orders, ghost, hutRing, hoverRing, renderer.domElement, settingsMenu);
@@ -3028,6 +3035,18 @@ async function boot(): Promise<void> {
           }
         }
         seeThrough.end();
+      });
+      budget.measure('Tribe rings', () => {
+        tribeRings.begin();
+        if (tribeRings.enabled && !viewMode && !unitView) {
+          kin.forShown((id, feet, tribe) => { if (!kin.selected.has(id)) tribeRings.add(feet, tribe); });
+          for (const u of callerUnits) {
+            if (u.state !== ALIVE || callers.hidden.has(u.id) || kin.selected.has(u.id)) continue;
+            const f = callers.feetOf(u.id);
+            if (f) tribeRings.add(f, u.tribe, 1.25);
+          }
+        }
+        tribeRings.end();
       });
       combatFx.update(world.units.balls, world.units.impacts, world.tick, alpha, cam.camera, unitDt);
       budget.report('Fight fire', combatFx.ms);

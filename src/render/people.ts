@@ -23,12 +23,14 @@ import * as tsl from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TRIBE_DYES, SHADOW_LAYER } from './buildings';
+import { TRIBE_DYES, TRIBE_LIGHT, SHADOW_LAYER } from './buildings';
 import { FIRE_SHADOW_LAYER } from './fireLight';
 import { OUTFITS, punchStrikeFrame, logRestFrame, spiritShowMask, spiritKeepsColour, spiritV2, type ClipsFile, type DrawOutfit, type Outfit } from './peopleClips';
 import type { Placement } from './kinProps';
 import { outlineMask } from './post';
 import { STAFF_FEATHERS } from './staff';
+import { headband, shawl } from './tribeCloth';
+import { TRIBE_SIGNS } from './tribeSigns';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -210,6 +212,17 @@ for (const k of [...U10B, 'f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 
 GARMENTS.p_qmask_owl = u10Look('u10_mask_owl', 'mask_owl');
 GARMENTS.tuftDark = { c: 'u_tuft.png', n: 'u_tuft_n.jpg', tint: [0.42, 0.36, 0.32], rough: 0.95, wrapU: true, wrapV: false };
 GARMENTS.tuftLion = { c: 'u_tuft.png', n: 'u_tuft_n.jpg', tint: [1.35, 1.0, 0.62], rough: 0.95, wrapU: true, wrapV: false };
+
+/**
+ * Step 108: tribe colour on the shoulders, where the camera looks: the fur round the Shieldbearer's and Truthsinger's
+ * necks and the Shade's cape collar are dyed (painted madder here, so recolour() gives each tribe its own).
+ */
+GARMENTS.tuftDyed = { c: 'u_tuft.png', n: 'u_tuft_n.jpg', tint: [1.9, 0.24, 0.24], rough: 0.95, wrapU: true, wrapV: false };
+GARMENTS.p_scapeDyed = { c: 'u6_cape.png', n: 'u6_cape_n.jpg', tint: [1.0, 0.12, 0.09], rough: 0.9, wrapU: true, wrapV: false };
+const DYED_PARTS: Record<string, string> = { furRuff: 'tuftDyed', furRuff2: 'tuftDyed', tCollar: 'tuftDyed', sRuff: 'p_scapeDyed' };
+/** Outfits with a dyed shoulder cloth, and with a dyed headband (the others wear a helmet or hood). */
+const SHAWL = new Set<Outfit>(['kin']);
+const HEADBAND = new Set<Outfit>(['kin', 'truth']);
 
 /** Logical bone rows per texel row of the bone texture (the clips outgrew WebGPU's 8192 rows). */
 const BONE_FOLD = 2;
@@ -499,6 +512,15 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
     json<OutfitJson>(`${who}_${OUTFIT_FILE[o]}.json`).then((j) => { outfits[o] = j; }),
     json<OutfitJson>(`${who}_${OUTFIT_FILE[o]}_lo.json`).then((j) => { outfits[o + '_lo'] = j; }),
   ]));
+  // Step 108: a dyed shoulder cloth cut from the body's own surface (it moves with it) and a dyed headband.
+  const band = headband([lod2.Head, helmet, cards], headCol);
+  const tribeCloths = (o: Outfit, bodyGeo: THREE.BufferGeometry): THREE.BufferGeometry[] => {
+    const out: THREE.BufferGeometry[] = [];
+    if (SHAWL.has(o)) out.push(shawl(bodyGeo));
+    if (HEADBAND.has(o)) out.push(band.clone());
+    for (const g of out) g.userData.mat = 'cloth';
+    return out;
+  };
   const crowd = {} as Record<Outfit, THREE.BufferGeometry>;
   const near = {} as SexData['near'];
   for (const o of OUTFITS) {
@@ -506,9 +528,10 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
     const lo = outfits[o + '_lo'];
     const garments = lo.parts.filter((p) => KEEPS_SHELL.has(o) || !SHELL.test(p.name)).map((p) => {
       const g = garmentGeometry(p, lo.joints, colOfName, toPerson);
-      g.userData.mat = p.mat;
+      g.userData.mat = DYED_PARTS[p.name] ?? p.mat;
       return g;
     });
+    garments.push(...tribeCloths(o, lod2.Body));
     const tagged = garments.map((g) => withPart(g, -1));
     tagged.forEach((g, i) => { g.userData.mat = garments[i].userData.mat; });
     crowd[o] = Object.assign(
@@ -518,9 +541,10 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
     const hi = outfits[o];
     const g2 = hi.parts.map((p) => {
       const g = garmentGeometry(p, hi.joints, colOfName, toPerson);
-      g.userData.mat = p.mat;
+      g.userData.mat = DYED_PARTS[p.name] ?? p.mat;
       return withPart(g, -1);
     });
+    g2.push(...tribeCloths(o, lod1.Body).map((g) => { const x = withPart(g, -1); x.userData.mat = g.userData.mat; return x; }));
     near[o] = [
       { geo: withPart(lod1.Head.clone(), 0), mat: 'head' },
       { geo: withPart(lod1.Body.clone(), 1), mat: 'body' },
@@ -850,7 +874,7 @@ function makeSword(): THREE.Group {
 }
 function makeShieldFrame(): THREE.Group {
   const g = new THREE.Group(), R = 0.33;
-  const wood = C(0.28, 0.17, 0.08), cordM = C(0.32, 0.22, 0.13), fm = C(0.2, 0.05, 0.03);
+  const wood = C(0.28, 0.17, 0.08), cordM = C(0.32, 0.22, 0.13), fm = C(0.5, 0.43, 0.33);
   const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.022, 8, 40), wood); rim.position.z = 0.015; g.add(rim);
   for (const y of [-0.07, 0.07]) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.035, 0.012), cordM); st.position.set(0, y, -0.035); g.add(st); }
   for (const [x, l] of [[-0.1, 0.16], [0.03, 0.19], [0.14, 0.14]]) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.024, l, 0.004), fm); f.position.set(x, -R - l / 2 + 0.02, 0.02); g.add(f); }
@@ -959,9 +983,31 @@ async function buildProps(): Promise<{ props: Record<string, THREE.BufferGeometr
     shield: bake(sf), shieldFace: shieldFace(), drum: bake(drum.frame), drumFace: drum.face, rattle: makeRattle(), flame: makeFlameCards(), lantern: makeLantern(), lanternGlow: makeLanternGlow(),
     cord: colourOf(cord, new THREE.Color(0.32, 0.22, 0.13)), dust: colourOf(dust, new THREE.Color(1, 1, 1)),
   };
-  const [shieldT, drumT, rattleT] = await Promise.all([tex('u_shield_face.jpg', true), tex('u5_drum.png', true), tex('u5_rattle.png', true)]);
-  for (const t of [shieldT, drumT, rattleT]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  return { props, propTex: { shieldFace: shieldT, drumFace: drumT, rattle: rattleT } };
+  const [shieldT, drumT, rattleT] = await Promise.all([tex('t5_suede_c.jpg', true, 512), tex('u5_drum.png', true), tex('u5_rattle.png', true)]);
+  for (const t of [drumT, rattleT]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return { props, propTex: { shieldFace: shieldT, drumFace: drumT, rattle: rattleT, signs: signTexture() } };
+}
+
+/** Step 108: the four tribes' signs side by side (white, the shape in red), drawn once. */
+function signTexture(): THREE.Texture {
+  const S = 256, c = new OffscreenCanvas(S * 4, S), g = c.getContext('2d')!;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, S * 4, S);
+  g.fillStyle = g.strokeStyle = '#fff';
+  g.lineCap = g.lineJoin = 'round';
+  TRIBE_SIGNS.forEach((shapes, t) => {
+    g.setTransform(S / 124, 0, 0, S / 124, t * S + (12 * S) / 124, (12 * S) / 124);
+    for (const s of shapes) {
+      if (s.w) { g.lineWidth = s.w; g.stroke(new Path2D(s.d)); } else g.fill(new Path2D(s.d), 'evenodd');
+    }
+  });
+  const t = new THREE.Texture(c as any);
+  t.colorSpace = THREE.NoColorSpace;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
 }
 
 // ---------------------------------------------------------------- shader pieces
@@ -1082,23 +1128,29 @@ function boneCompute(a: PeopleAssets): { jobs: THREE.StorageBufferAttribute; cou
 }
 
 const LUM = vec3(0.2126, 0.7152, 0.0722);
-const MADDER = new THREE.Color(TRIBE_DYES[0]);
+/** The madder red the clothes are painted in (the Bison's dye before step 108 made the dyes brighter). */
+const MADDER = new THREE.Color('#9e2f24');
 const MADDER_LUM = 0.2126 * MADDER.r + 0.7152 * MADDER.g + 0.0722 * MADDER.b;
+const tribeLights = uniformArray(TRIBE_LIGHT.map((c) => new THREE.Color(...c)), 'color');
 const dyes = uniformArray(TRIBE_DYES.map((h) => new THREE.Color(h)), 'color');
 /**
- * Tribe colours: the madder red in the clothes is the Bison dye. Other tribes: only pixels in the red hue band (red the
- * largest by far, green close to blue) take the tribe's dye at the same brightness. Brown hide, turquoise, bone: untouched.
+ * Tribe colours: the clothes are painted in madder red. Only pixels in the red hue band (red the largest by far, green
+ * close to blue) take the tribe's dye at the same brightness (step 108: the Bison's too, its dye is brighter than the
+ * paint). Brown hide, turquoise, bone: untouched. on = 0: left as painted (the Spiritcallers' own art).
  */
-function recolour(c: N, tribe: N): N {
+function recolour(c: N, tribe: N, on: N = float(1)): N {
   const mx = max(c.x, max(c.y, c.z)), mn = min(c.x, min(c.y, c.z));
   const sat = mx.sub(mn).div(max(mx, float(1e-4)));
   const hue = c.y.sub(c.z).abs().div(max(c.x.sub(mn), float(1e-4)));
   const red = step(c.y.max(c.z), c.x);
-  const w = smoothstep(0.42, 0.6, sat).mul(smoothstep(0.3, 0.14, hue)).mul(red).mul(step(0.5, tribe));
-  const l = dot(c, LUM);
-  const target = dyes.element(int(tribe.add(0.5))).mul(l.div(MADDER_LUM)).min(vec3(4));
-  return mix(c, target, w);
+  const w = smoothstep(0.42, 0.6, sat).mul(smoothstep(0.3, 0.14, hue)).mul(red).mul(on);
+  return mix(c, dyed(c, tribe), w);
 }
+/** The tribe's dye at this paint's brightness. */
+const dyed = (c: N, tribe: N): N => dyes.element(int(tribe.add(0.5))).mul(dot(c, LUM).div(MADDER_LUM)).min(vec3(4));
+/** Step 108: the red war paint on the Emberthrower's skin takes the tribe's dye (skin is reddish too: only pixels far
+ *  redder than any skin). */
+const warPaint = (c: N, tribe: N): N => mix(c, dyed(c, tribe).mul(1.25), smoothstep(4.5, 8, c.x.div(max(c.y.max(c.z), float(0.004)))));
 
 interface Skinned { pos: N; nrm: N; fade: N; tribe: N; tint: N; hair: N; hl: N }
 /** The shared vertex part: skin from the bone pass, scale, turn onto the planet, stand on the feet. */
@@ -1140,7 +1192,8 @@ interface Batch {
   n: number;
   tris: number;
 }
-interface PropBatch { mesh: THREE.InstancedMesh; n: number }
+/** tribe: whose each one is (only on the props that show it). */
+interface PropBatch { mesh: THREE.InstancedMesh; n: number; tribe?: THREE.InstancedBufferAttribute }
 
 /** One person this frame, as KinView hands it over. */
 export interface PeopleItem {
@@ -1278,6 +1331,7 @@ export class PeopleView {
     const kind = skinOf(o);
     const cHead = texture(kind === 'ember' ? S.tex.headSE : kind === 'shade' ? S.tex.headSSh : S.tex.headS, u).rgb;
     const cBody = texture(kind === 'ember' ? S.tex.bodySE : kind === 'shade' ? S.tex.bodySSh : S.tex.bodyS, u).rgb, cEye = texture(S.tex.eye, u).rgb;
+    const paint = (c: N): N => (kind === 'ember' ? warPaint(c, sk.tribe) : c);
     const cell = floor(pid.sub(4).max(0).add(0.5));
     const g = A.grid;
     const at = vec2(cell.mod(g), floor(cell.div(g)));
@@ -1286,8 +1340,8 @@ export class PeopleView {
     const fu = vec2(mix(clamp(u.x, 0.001, 0.999), fract(u.x), wu), mix(clamp(u.y, 0.001, 0.999), fract(u.y), wv));
     const gar = texture(A.crowd, at.add(fu).div(g));
     const skin = sk.tint;
-    let col: N = cHead.mul(skin);
-    col = mix(col, cBody.mul(skin), step(0.5, pid));
+    let col: N = paint(cHead).mul(skin);
+    col = mix(col, paint(cBody).mul(skin), step(0.5, pid));
     col = mix(col, cEye, step(1.5, pid));
     col = mix(col, vec3(0.028, 0.018, 0.012).mul(sk.hair), step(2.5, pid));
     col = mix(col, recolour(gar.rgb, sk.tribe), step(3.5, pid));
@@ -1330,7 +1384,7 @@ export class PeopleView {
       const nm = texture(A.nearN, auv).grad(dx, dy);
       // Masks and headdresses (dye 0) keep their colours: as the Bison's (tribe 0), which is the art's own.
       const dyeOn = uniformArray(A.dye.map((x) => x), 'float').element(int(cell));
-      m.colorNode = wetColour(recolour(c.rgb, sk.tribe.mul(dyeOn)), 0.28); // step 101: wet clothes
+      m.colorNode = wetColour(recolour(c.rgb, sk.tribe, dyeOn), 0.28); // step 101: wet clothes
       m.normalNode = (tsl as any).normalMap(nm.rgb, vec2(0.8, 0.8));
       m.roughnessNode = wetRough(uniformArray(A.rough, 'float').element(int(cell)), 0.45);
       m.maskNode = keepF.and(c.a.greaterThan(0.45));
@@ -1356,7 +1410,7 @@ export class PeopleView {
     const head = texture(ember ? T.headE : shade ? T.headSh : T.head, u).rgb;
     // U10 Spiritcaller (spiritTribe 0 Bison, 1 Lion, 2 Serpent): her tattooed skin.
     const body = texture(spiritTribe >= 0 ? T['bodySp' + spiritTribe] : ember ? T.bodyE : shade ? T.bodySh : T.body, u).rgb;
-    m.colorNode = mix(mix(head, body, isBody).mul(sk.tint), texture(T.eye, u).rgb, isEye);
+    m.colorNode = mix((ember ? warPaint(mix(head, body, isBody), sk.tribe) : mix(head, body, isBody)).mul(sk.tint), texture(T.eye, u).rgb, isEye);
     // Unreal normal maps are DirectX style (green down); the eyes keep their own normal.
     const n = mix(mix(texture(T.headN, u).rgb, texture(T.bodyN, u).rgb, isBody), vec3(0.5, 0.5, 1), isEye);
     m.normalNode = (tsl as any).normalMap(n, vec2(1, -1));
@@ -1406,7 +1460,9 @@ export class PeopleView {
       if (alpha) { m.alphaTest = 0.45; m.alphaToCoverage = true; }
       return m;
     };
-    const add = (name: string, mat: THREE.Material, cap = 256, shadow = true): void => {
+    const add = (name: string, mat: THREE.Material, cap = 256, shadow = true, ofTribe = false): void => {
+      const tribe = ofTribe ? new THREE.InstancedBufferAttribute(new Float32Array(cap), 1) : undefined;
+      if (tribe) P[name].setAttribute('iTribe', tribe);
       const mesh = new THREE.InstancedMesh(P[name], mat, cap);
       mesh.frustumCulled = false;
       mesh.count = 0;
@@ -1415,16 +1471,35 @@ export class PeopleView {
       mesh.visible = false;
       mesh.name = `people-prop-${name}`;
       this.group.add(mesh);
-      this.props.set(name, { mesh, n: 0 });
+      this.props.set(name, { mesh, n: 0, tribe });
     };
+    const propTribe = (): N => varying(attribute('iTribe', 'float'), 'vPropTribe');
     for (const k of ['axe', 'maul', 'log', 'pole', 'sword', 'shield', 'drum', 'cord']) add(k, lit());
     add('lantern', lit(), 512);
     // Step 21b: the lantern's horn panes, glowing amber from the flame inside.
     const lg = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-    lg.colorNode = vec3(1.0, 0.5, 0.16).mul(float(0.85).add(sin(this.flameT.mul(9).add(varying(float(instanceIndex), 'vLanI').mul(2.1))).mul(0.15)));
-    add('lanternGlow', lg, 512, false);
-    add('shieldFace', lit(T.shieldFace));
-    add('drumFace', lit(T.drumFace));
+    // Step 108: its light is tinted with the tribe's colour.
+    lg.colorNode = tribeLights.element(int(propTribe().add(0.5))).mul(float(0.85).add(sin(this.flameT.mul(9).add(varying(float(instanceIndex), 'vLanI').mul(2.1))).mul(0.15)));
+    add('lanternGlow', lg, 512, false, true);
+    // Step 108: the shield's face: hide painted in the tribe's dye with its sign in bone white (it was a red bison for
+    // every tribe); the drum's painted spiral in the dye.
+    const sf = lit();
+    {
+      const p = uv(), tr = propTribe(), r = p.sub(0.5).length().mul(2);
+      const hide = texture(T.shieldFace, p.mul(1.3)).rgb;
+      const l = dot(hide, LUM).mul(2.6).add(0.12);
+      const sq = clamp(p.sub(0.5).div(0.82).add(0.5), 0.004, 0.996);
+      const sign = texture(T.signs, vec2(floor(tr.add(0.5)).add(sq.x).div(4), sq.y)).r;
+      const worn = smoothstep(0.1, 0.3, dot(texture(T.shieldFace, p.mul(0.45).add(0.3)).rgb, LUM)).mul(0.3).add(0.7);
+      const bone = mix(vec3(0.78, 0.7, 0.55), vec3(0.05, 0.036, 0.024), step(2.5, tr));
+      let c: N = mix(hide.mul(vec3(0.9, 0.8, 0.68)), dyes.element(int(tr.add(0.5))).mul(l), smoothstep(0.92, 0.89, r).mul(worn));
+      c = mix(c, bone.mul(l.mul(0.5).add(0.5)), smoothstep(0.35, 0.65, sign).max(smoothstep(0.03, 0.02, abs(r.sub(0.84)))).mul(worn));
+      sf.colorNode = c;
+    }
+    add('shieldFace', sf, 256, true, true);
+    const df = lit();
+    df.colorNode = recolour(texture(T.drumFace, uv()).rgb, propTribe());
+    add('drumFace', df, 256, true, true);
     add('rattle', lit(T.rattle, true));
     // Palm fire: three crossed additive cards, flickering (the test page's flame).
     const fm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
@@ -1572,6 +1647,7 @@ export class PeopleView {
     const p = this.props.get(name);
     if (!p || p.n >= p.mesh.instanceMatrix.count) return;
     this.pm.compose(it.feet, it.q, this.sc.setScalar(it.scale)).multiply(local);
+    if (p.tribe) p.tribe.array[p.n] = it.tribe;
     p.mesh.setMatrixAt(p.n++, this.pm);
   }
   private readonly sc = new THREE.Vector3();
@@ -1583,8 +1659,8 @@ export class PeopleView {
   private readonly tv5 = new THREE.Vector3();
   private readonly lq = new THREE.Quaternion();
   private readonly dustC = new THREE.Color();
-  /** Step 21: this frame's lantern flames in the world (x, y, z, size), for the light list. */
-  readonly torchAt = new Float32Array(TORCH_CAP * 4);
+  /** Step 21: this frame's lantern flames in the world (x, y, z, size, tribe), for the light list. */
+  readonly torchAt = new Float32Array(TORCH_CAP * 5);
   torchN = 0;
 
   private addProps(it: PeopleItem): void {
@@ -1658,8 +1734,8 @@ export class PeopleView {
         this.put('flame', it, this.m4b.compose(fl, IDENT_Q, this.sc2.setScalar(0.38 * s)));
         if (this.torchN < TORCH_CAP && it.seen) {
           const w = fl.addScaledVector(this.tv4.set(0, 1, 0), 0.08 * s).multiplyScalar(it.scale).applyQuaternion(it.q).add(it.feet);
-          const o = this.torchN++ * 4;
-          this.torchAt[o] = w.x; this.torchAt[o + 1] = w.y; this.torchAt[o + 2] = w.z; this.torchAt[o + 3] = s;
+          const o = this.torchN++ * 5;
+          this.torchAt[o] = w.x; this.torchAt[o + 1] = w.y; this.torchAt[o + 2] = w.z; this.torchAt[o + 3] = s; this.torchAt[o + 4] = it.tribe;
         }
       }
     }
@@ -1729,6 +1805,7 @@ export class PeopleView {
       p.mesh.visible = p.n > 0;
       if (p.n) {
         p.mesh.instanceMatrix.needsUpdate = true;
+        if (p.tribe) p.tribe.needsUpdate = true;
         if (p.mesh.instanceColor) p.mesh.instanceColor.needsUpdate = true;
         draws++;
         props += p.n;

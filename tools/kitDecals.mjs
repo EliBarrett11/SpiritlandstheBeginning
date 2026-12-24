@@ -7,6 +7,7 @@
 // mipmaps never pull pink into the edges.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';
+import { SIGN_ATLAS, signSvg } from '../src/render/tribeSigns.ts';
 
 const RAW = 'art/raw/t8';
 const OUT = 'public/textures';
@@ -85,6 +86,17 @@ for (let pass = 0; pass < 24; pass++) {
         atlas[i] = Math.max(1, Math.round(r / n)); atlas[i + 1] = Math.round(g / n); atlas[i + 2] = Math.round(b / n);
       }
     }
+}
+// Step 108: the four tribes' signs in the free strip at the bottom: white, the shape in alpha (white all round, so mipmaps
+// keep a clean edge).
+{
+  const { x, y, cell, step } = SIGN_ATLAS;
+  for (let py = y - 4; py < H; py++) for (let px = x; px < x + 4 * step; px++) for (let k = 0; k < 4; k++) atlas[(py * W + px) * 4 + k] = k < 3 ? 255 : 0;
+  for (let t = 0; t < 4; t++) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${cell}" height="${cell}" viewBox="-4 -4 108 108">${signSvg(t)}</svg>`;
+    const a = await sharp(Buffer.from(svg)).ensureAlpha().raw().toBuffer();
+    for (let py = 0; py < cell; py++) for (let px = 0; px < cell; px++) atlas[((y + py) * W + x + t * step + px) * 4 + 3] = a[(py * cell + px) * 4 + 3];
+  }
 }
 mkdirSync(OUT, { recursive: true });
 await sharp(Buffer.from(atlas), { raw: { width: W, height: H, channels: 4 } }).png({ compressionLevel: 9 }).toFile(`${OUT}/kit-decals.png`);
