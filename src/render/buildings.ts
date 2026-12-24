@@ -14,6 +14,8 @@ import { R } from './terrainMath';
 import { outlineMask } from './post';
 import { LODGE_DOOR_TOP, stretchY } from './hutFrame';
 import { SIGN_ATLAS } from './tribeSigns';
+import { BISON_ART, BISON_ATLAS } from './bisonArt';
+import { BISON_SMALL, buildBisonSmall } from './bisonHut';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -277,7 +279,7 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const sgQ = vec2(vUv.x, sgY).sub(0.5).div(0.82).add(0.5);
   const sgIn = step(abs(sgQ.x.sub(0.5)), 0.5).mul(step(abs(sgQ.y.sub(0.5)), 0.5));
   const sgC = clamp(sgQ, 0, 1);
-  const sgUv = vec2(floor(vTribe.add(0.5)).mul(SIGN_ATLAS.step).add(sgC.x.mul(SIGN_ATLAS.cell)).add(SIGN_ATLAS.x).div(2048), float(1).sub(float(SIGN_ATLAS.y).add(float(1).sub(sgC.y).mul(SIGN_ATLAS.cell)).div(1024)));
+  const sgUv = vec2(floor(vTribe.add(0.5)).mul(SIGN_ATLAS.step).add(sgC.x.mul(SIGN_ATLAS.cell)).add(SIGN_ATLAS.x).div(2048), float(1).sub(float(SIGN_ATLAS.y).add(float(1).sub(sgC.y).mul(SIGN_ATLAS.cell)).div(art.height)));
   const tear = step(valueNoise3(vLocal.mul(4.0).add(vSeed)), fdmg.mul(0.13).add(0.02));
   alpha = alpha.mul(mix(float(1), float(1).sub(tear), windy)).mul(mix(float(1), float(1).sub(max(fRuined, step(0.5, ffire))), windy));
   // Step 16a: T8 art pieces (canoe paint, the balloon's sun sign, pennants, the heron prow, charms) from the decal
@@ -287,7 +289,7 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const aUv = vec2(aRect.x.add(clamp(vUv.x, 0.002, 0.998).mul(aRect.z)), float(1).sub(aRect.y).sub(float(1).sub(clamp(vUv.y, 0.002, 0.998)).mul(aRect.w)));
   // (One read serves both: a part is a sign or an art piece.)
   const aTex = texture(art.map, mix(aUv, sgUv, signK));
-  const aRed = smoothstep(0.16, 0.36, aTex.r.sub(max(aTex.g, aTex.b))).mul(step(vA.x, 2.5));
+  const aRed = smoothstep(0.16, 0.36, aTex.r.sub(max(aTex.g, aTex.b))).mul(max(step(vA.x, 2.5), step(4.5, vA.x)));
   const aLum = dot(aTex.rgb, vec3(0.2126, 0.7152, 0.0722));
   col = mix(col, mix(aTex.rgb, dye.mul(aLum.mul(2.6).add(0.08)), aRed), artK);
   alpha = mix(alpha, aTex.a, artK);
@@ -394,7 +396,7 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
 }
 
 /** Step 8: the models a building draws: a Hut by its size and progress, the Campfire and Spirit Circle whole. */
-function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; shownP: number }): { model: number; p: number; down: boolean }[] {
+function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; shownP: number; tribe: number }): { model: number; p: number; down: boolean }[] {
   // Step 57: one the Kin are still building shows its plot's marking stakes and cord (a Hut's, or a 3 x 3 building's)
   // until it is finished.
   if ((s.type === 1 || s.type === 2) && s.shownP < FINISHED_P - 1e-3) return [{ model: s.type === 1 ? MODEL.small : MODEL.balloonHut, p: Math.min(s.shownP, 0.2), down: false }];
@@ -413,23 +415,33 @@ function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; 
   if (s.type === 10) return [{ model: MODEL.balloonHut, p: s.shownP, down: false }];
   if (s.type === CANOE_T) return [{ model: MODEL.canoe, p: FINISHED_P, down: false }];
   if (s.type === BALLOON_T) return [{ model: MODEL.balloon, p: FINISHED_P, down: false }];
+  if (TRIBE_PROOF && s.tribe === 0 && s.shownSize === 0) return [{ model: BISON_SMALL, p: s.shownP, down: false }];
   return hutDraws(s.shownSize, s.fromSize, s.shownP);
 }
+
+/** Tribe identities proof (?proof=1): small Bison Huts in the look of the approved pictures. Off in a normal match. */
+const TRIBE_PROOF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('proof') === '1';
 
 /** Step 16a: the T8 art atlas (public/textures/kit-decals.png) and each piece's rectangle (x, y, w, h in 0..1, from the top left). */
 export interface KitArt {
   map: THREE.Texture;
   rects: N;
+  /** Its height, px. */
+  height: number;
 }
 /** Rectangles as written by tools/kitDecals.mjs (kit-decals.json), in DECAL order. */
 const DECAL_RECTS: [number, number, number, number][] = [
   [0.112793, 0, 0.773926, 0.3125], [0, 0.321289, 0.25, 0.482422], [0.25, 0.416016, 0.25, 0.291992], [0.5, 0.356445, 0.25, 0.411133], [0.779785, 0.3125, 0.189941, 0.5],
 ];
 function loadKitArt(): KitArt {
-  const map = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/kit-decals.png`);
+  const map = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/kit-decals${TRIBE_PROOF ? '-bison' : ''}.png`);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
-  return { map, rects: uniformArray(DECAL_RECTS.map((r) => new THREE.Vector4(...r)), 'vec4') };
+  const [w, h] = BISON_ATLAS;
+  const rects = TRIBE_PROOF
+    ? [...DECAL_RECTS.map(([x, y, rw, rh]) => [x, (y * 1024) / h, rw, (rh * 1024) / h]), ...Object.values(BISON_ART).map(({ rect: r }) => [r[0] / w, r[1] / h, r[2] / w, r[3] / h])]
+    : DECAL_RECTS;
+  return { map, rects: uniformArray(rects.map((r) => new THREE.Vector4(...r)), 'vec4'), height: TRIBE_PROOF ? h : 1024 };
 }
 
 /** 1 on thatch (shell or card) fragments. */
@@ -502,6 +514,7 @@ export class BuildingView {
   constructor(tex: TerrainTextures) {
     this.group.name = 'buildings';
     this.models = (takeShape('huts') as HutModel[][] | undefined) ?? buildHutModels(); // step 107: built ahead
+    if (TRIBE_PROOF) this.models[BISON_SMALL] = buildBisonSmall();
     const art = loadKitArt();
     const mats = [kitMaterial(tex, 'opaque', art), kitMaterial(tex, 'cutout', art), kitMaterial(tex, 'decal', art)];
     for (let m = 0; m < this.models.length; m++) {

@@ -985,7 +985,7 @@ export const lodOpts = (lod: number): LodOpts => ({
 export const SMALL = { cx: 0, cz: 1.55, rx: 2.25, rz: 1.75 };
 export const ANNEX = { cx: -0.55, cz: -2.75, r: 1.35 };
 
-export function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R: RoofSpec, seed: number, o: { stakes: V3[]; pileAt: V3[]; pileAxis: V3; tribePaint: number; skull?: boolean; doorPosts: 'plain' | 'carved'; wallStakes?: boolean }): void {
+export function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R: RoofSpec, seed: number, o: { stakes: V3[]; pileAt: V3[]; pileAxis: V3; tribePaint: number; skull?: boolean; doorPosts: 'plain' | 'carved'; wallStakes?: boolean; ownFront?: boolean; ownFootings?: boolean }): void {
   const r = rng(seed);
   const doorP = wallPoint(W, W.doorA, 0);
   const out: V3 = norm([doorP[0] - W.cx, 0, doorP[2] - W.cz]);
@@ -1009,7 +1009,8 @@ export function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R
 
   // Footings (0 - 12 %): stones round the wall foot, half buried.
   const gap = doorGap(W);
-  const footN = Math.round(((W.rx + W.rz) * Math.PI) / (L.lod >= 2 ? 0.75 : 0.42));
+  // (ownFootings, ownFront: the tribe's own Hut brings its boulders, door posts and door cloth itself.)
+  const footN = o.ownFootings ? 0 : Math.round(((W.rx + W.rz) * Math.PI) / (L.lod >= 2 ? 0.75 : 0.42));
   for (let k = 0; k < footN; k++) {
     const a = W.doorA + gap * 1.15 + ((Math.PI * 2 - gap * 2.3) * k) / Math.max(1, footN - 1);
     const p = wallPoint(W, a, 0, -0.08);
@@ -1020,7 +1021,7 @@ export function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R
   }
   // Door posts and lintel (the first posts, 12 - 20 %).
   const postH = W.hDoor + 0.1;
-  for (const sgn of [-1, 1]) {
+  if (!o.ownFront) for (const sgn of [-1, 1]) {
     const base = add(add(doorP, mul(side, sgn * (DOOR_W / 2 + 0.07))), mul(out, 0.04));
     if (o.doorPosts === 'carved') {
       O.begin(`door post ${sgn}`, { layer: KL.wood, kind: KIND.solid, tIn: 0.12 + (sgn > 0 ? 0.04 : 0), grounded: true, sink: 0.25, tint: [1.08, 1.02, 0.95] });
@@ -1035,10 +1036,12 @@ export function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R
       return [t[0] * (1 + 0.32 * hand) * (1 - scuff), t[1] * (1 + 0.28 * hand) * (1 - scuff), t[2] * (1 + 0.2 * hand) * (1 - scuff)];
     });
   }
-  O.begin('lintel', { layer: KL.wood, kind: KIND.solid, tIn: 0.19 });
   const lt = add(add(doorP, mul(out, 0.05)), [0, DOOR_H + 0.08, 0]);
-  pole(O, add(lt, mul(side, -0.78)), add(lt, mul(side, 0.78)), 0.07, 0.065, seed + 210, L.sides, 2, 0.03);
-  if (L.lod <= 1) {
+  if (!o.ownFront) {
+    O.begin('lintel', { layer: KL.wood, kind: KIND.solid, tIn: 0.19 });
+    pole(O, add(lt, mul(side, -0.78)), add(lt, mul(side, 0.78)), 0.07, 0.065, seed + 210, L.sides, 2, 0.03);
+  }
+  if (L.lod <= 1 && !o.ownFront) {
     for (const sgn of [-1, 1]) {
       O.begin('lintel lashing', { layer: KL.rope, kind: KIND.solid, tIn: 0.46 });
       lashing(O, add(lt, mul(side, sgn * (DOOR_W / 2 + 0.07))), side, 0.075, 0.12, L.sides + 1);
@@ -1108,9 +1111,11 @@ export function addRoomBasics(O: Builder, C: Builder, L: LodOpts, W: WallSpec, R
   O.begin('doorway glow', { layer: KL.hide, kind: KIND.glow, tIn: 1.0 });
   const gIn = add(doorP, mul(out, -0.06));
   surface(O, 2, 2, false, (ri, c) => ({ p: add(add(gIn, mul(side, 0.2 + c * 0.25)), [0, 0.05 + ri * 1.5, 0]), u: c, v: ri }), (p) => add(p, mul(out, 1)), () => gIn);
-  C.begin('door hanging', { layer: KL.hide, kind: KIND.cloth, tIn: 1.0, tint: [1, 1, 1] });
-  const top = add(add(doorP, mul(out, 0.13)), [0, DOOR_H + 0.02, 0]);
-  panel(C, add(top, mul(side, -0.5)), add(top, mul(side, 0.36)), DOOR_H - 0.12, L.lod >= 2 ? 2 : 5, L.lod >= 2 ? 2 : 6, 0.02, 0.04, seed + 500, out);
+  if (!o.ownFront) {
+    C.begin('door hanging', { layer: KL.hide, kind: KIND.cloth, tIn: 1.0, tint: [1, 1, 1] });
+    const top = add(add(doorP, mul(out, 0.13)), [0, DOOR_H + 0.02, 0]);
+    panel(C, add(top, mul(side, -0.5)), add(top, mul(side, 0.36)), DOOR_H - 0.12, L.lod >= 2 ? 2 : 5, L.lod >= 2 ? 2 : 6, 0.02, 0.04, seed + 500, out);
+  }
 
   if (o.skull && L.lod <= 2) skull(O, add(add(doorP, mul(out, 0.2)), [0, DOOR_H + 0.42, 0]), out, 1, 1.02, L.lod >= 1 ? 0 : 1);
   void o.tribePaint;
