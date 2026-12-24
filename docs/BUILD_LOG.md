@@ -4,6 +4,40 @@ Newest entry at the top.
 
 ---
 
+## Step 108: tribe colours clear at a glance (2026-12-24)
+
+Section 3 of the tribe identities plan Elliott approved at 12:48. New outfits and building shapes come later, with their pictures. The rules did not change, so saved matches still open.
+
+**Built.**
+- **Brighter dyes** for all four tribes on people and buildings, near the map markers' colours, with sun-faded, grubby patches so they still look like cloth.
+- **People:** Kin wear a dyed headband and a shoulder cloth cut from the body's own surface (`src/render/tribeCloth.ts`), so it moves with them. The Shieldbearer's fur collar, the Truthsinger's collar and headband and the Shade's cape collar are dyed.
+- **Shields** show the tribe's own colour and sign. Every tribe's shield used to carry the same red bison. The Emberthrower's skin paint and the drum's painting also take the tribe's colour (they were always red).
+- **A sign per tribe** (`src/render/tribeSigns.ts`): horned skull, clawed paw, coiled snake, owl eyes. Bone white, but black on the Owl's yellow. Painted on shields, banners and roofs.
+- **Buildings:** dyed cloth along roof ridges and round smoke holes, tall banners with the sign, dyed panels on the balloon. The Shade's lodge has no tall banner, as it hides.
+- **Night:** hip lanterns, torch posts, braziers and the light they throw are tinted with the tribe's colour. The posts and braziers have a dyed wrap.
+- **Tribe rings under people:** a new checkbox in Settings, off by default (`src/render/tribeRings.ts`).
+- A disguised Shade wears and shows the colours it borrowed in all of these.
+- Far away, the simple figures carry more of the tribe's dye.
+- **Fixed on the way:** round discs (lodge shields, the drum) had a black middle.
+
+No texture was added to the ground's, people's or buildings' shaders.
+
+**Tests.** New `test/tribe108.test.ts`. Full suite in three parts at once (without tick10a, tick10b and tick12a, which this cloud CPU always fails): 5 files ran out of time on the busy machine (vision14c, wood, stone96, salt98, match16b) and all passed when run again on their own; everything else passed. `check:shaders` on Ultra: every shader accepted, the ground at 16 textures of 16 as before.
+
+**Pictures.** Checked on the software GPU in a separate scene: a line-up of every unit and building in all four colours, with day and night light. Not measured on a real graphics card.
+
+**Notes for Elliott.** Look at a Kin group from the usual height, a fight between two tribes, and a village at night. Then try Settings, "Tribe rings under people". Check F3 with a big army.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Pictures | Fixing | Total |
+|---|---|---|---|---|---|
+| 8 | 15 | 20 | 12 | 5 | about 60 |
+
+Most of the waiting was the software GPU: about 40 s per close-up picture of the units.
+
+---
+
 ## Step 107b: Fix: the picture stopped in close-up rain (2026-12-24)
 
 Found while building weather step 3. The rain's splashes (step 101) never said how many copies to draw. Three.js then asks for infinitely many; the software renderer used for the cloud pictures (WebGL2) ignored that, but WebGPU refuses it ("Value is infinite") and that frame is not drawn. So on Medium, High and Ultra the picture could stop whenever rain fell under a camera lower than 45 m.

@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { TRIBE_DYES, TRIBE_LIGHT } from '../src/render/buildings';
 import { buildEmberLodge, buildShadeLodge, buildShieldLodge, buildTower, buildTruthLodge } from '../src/render/lodgeKit';
-import { KIND, LODS } from '../src/render/hutKit';
+import { KIND, lodOpts, LODS } from '../src/render/hutKit';
 import { headband, shawl } from '../src/render/tribeCloth';
 import { TribeRings } from '../src/render/tribeRings';
 import { TRIBE_SIGNS } from '../src/render/tribeSigns';
@@ -22,8 +22,8 @@ describe('tribe colours and signs', () => {
   });
 
   it('puts the sign on every lodge and the tower, at every detail level', () => {
-    for (const L of LODS) for (const make of [buildShieldLodge, buildEmberLodge, buildTruthLodge, buildShadeLodge, buildTower]) {
-      const m = make(L, 3), kinds = new Set<number>();
+    for (let l = 0; l < LODS; l++) for (const make of [buildShieldLodge, buildEmberLodge, buildTruthLodge, buildShadeLodge, buildTower]) {
+      const m = make(lodOpts(l), 3), kinds = new Set<number>();
       for (const g of [m.opaque, m.cutout]) for (let i = 1; i < g.a.length; i += 4) kinds.add(g.a[i]);
       expect(kinds.has(KIND.sign), make.name).toBe(true);
     }
