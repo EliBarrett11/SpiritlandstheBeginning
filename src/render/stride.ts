@@ -1,5 +1,5 @@
 /**
- * Step 113 (Elliott: movement more natural, relaxed and alive): how each person moves. Which walk and run is theirs,
+ * Step 117 (Elliott: movement more natural, relaxed and alive): how each person moves. Which walk and run is theirs,
  * how the body leans into a turn, a start and a stop, and how the feet meet sloping ground. Pure maths, shared by the
  * renderer and the tests; the clips come from the people repo (tools/gaits.mjs).
  */

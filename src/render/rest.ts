@@ -1,11 +1,11 @@
 /**
- * Step 112 (Elliott: standing about more natural, relaxed and alive): how people stand when nothing is asked of them.
+ * Step 116 (Elliott: standing about more natural, relaxed and alive): how people stand when nothing is asked of them.
  * Everyone goes from one way of standing to another (their own favourites more often); a warrior off duty lets the
  * weapons hang and takes up its guard when an enemy is near. Also where people look. Pure maths (no three.js), shared
  * by the renderer and the tests; the clips come from the people repo (tools/idles.mjs).
  */
 import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER } from '../sim/units';
-import { STAND_OF, type PeopleClip } from './peopleClips';
+import type { PeopleClip } from './peopleClips';
 
 /** Each role's ways of standing: the clip and how often it comes up. The first is what they come to a halt in. */
 export const RESTS: Readonly<Record<number, readonly (readonly [PeopleClip, number])[]>> = {
@@ -33,10 +33,11 @@ export interface RestState {
   /** 0..1 how far the change has come, and its length (s). */
   fade: number;
   dur: number;
-  guard: boolean;
+  /** The guard it stands on ('' off duty). */
+  guard: string;
   role: number;
 }
-export const newRest = (): RestState => ({ clip: '', t: 0, left: 0, prev: '', prevT: 0, fade: 1, dur: REST_FADE, guard: false, role: -1 });
+export const newRest = (): RestState => ({ clip: '', t: 0, left: 0, prev: '', prevT: 0, fade: 1, dur: REST_FADE, guard: '', role: -1 });
 
 /** This person's own liking for a way of standing (0.35..2.2), steady for life. */
 export function liking(id: number, k: number): number {
@@ -69,14 +70,14 @@ function change(s: RestState, clip: string, t: number, left: number, dur: number
 
 /**
  * One frame of standing about. `fresh`: they were doing something else until now (start in the calm one, no fade).
- * `first`: what they start with then (out of breath after a long run). `len(clip)`: its length (s). rnd: a random source (looks only).
+ * `first`: what they start with then (out of breath after a long run). `guard`: the clip of the guard they take up ('' off duty). `len(clip)`: its length (s). rnd: a random source (looks only).
  */
-export function stepRest(s: RestState, id: number, role: number, guard: boolean, fresh: boolean, dt: number, len: (clip: string) => number, rnd: () => number, first?: string): void {
+export function stepRest(s: RestState, id: number, role: number, guard: string, fresh: boolean, dt: number, len: (clip: string) => number, rnd: () => number, first?: string): void {
   const set = RESTS[role] ?? RESTS[ROLE_KIN];
   if (fresh || s.role !== role || !s.clip) {
     s.role = role;
     s.guard = guard;
-    s.clip = guard ? STAND_OF[role] : set[0][0];
+    s.clip = guard || set[0][0];
     s.t = rnd() * len(s.clip);
     s.left = guard ? 1e9 : 3 + rnd() * 7;
     if (first && !guard) {
@@ -95,7 +96,7 @@ export function stepRest(s: RestState, id: number, role: number, guard: boolean,
   s.left -= dt;
   if (guard !== s.guard && s.fade >= 1) {
     s.guard = guard;
-    if (guard) change(s, STAND_OF[role], rnd() * len(STAND_OF[role]), 1e9, GUARD_FADE);
+    if (guard) change(s, guard, rnd() * len(guard), 1e9, GUARD_FADE);
     else change(s, set[0][0], 0, len(set[0][0]), REST_FADE);
   } else if (!s.guard && s.left <= 0 && s.fade >= 1) {
     const c = nextRest(role, id, s.clip, rnd());
@@ -129,5 +130,5 @@ export function lookTurn(x: number, y: number, z: number, clipYaw: number, clipP
 
 /** Clips under which the head is free to look about (work, worship, falls and blows keep their own). */
 export const looksAbout = (clip: string): boolean =>
-  clip === 'idle' || clip.startsWith('rest-') || clip.endsWith('-rest') || clip.endsWith('-stand') || clip === 'shield-check' || clip === 'shade-watch' || clip === 'truth-tap' ||
+  clip === 'idle' || clip.startsWith('rest-') || clip.endsWith('-rest') || clip.endsWith('-stand') || clip.endsWith('-guard') || clip.endsWith('-step') || clip === 'shield-check' || clip === 'shade-watch' || clip === 'truth-tap' ||
   clip.startsWith('talk') || clip.startsWith('listen') || /^(walk|brisk|run|carry)/.test(clip) || clip.endsWith('-walk') || clip.endsWith('-run') || clip === 'kneel-hold';

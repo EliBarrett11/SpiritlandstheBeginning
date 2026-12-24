@@ -1,4 +1,4 @@
-// Step 112: standing about: everyone moves between their own ways of standing, warriors off duty take up their guard
+// Step 116: standing about: everyone moves between their own ways of standing, warriors off duty take up their guard
 // when an enemy is near, heads turn to what is worth looking at (never past a comfortable turn), and blows land when
 // the rules' damage does.
 import { existsSync, readFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ const rng = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 21474
 const ROLES = [ROLE_KIN, ROLE_SHIELD, ROLE_EMBER, ROLE_SINGER, ROLE_SHADE];
 const len = (): number => 9;
 
-describe('Step 112: ways of standing', () => {
+describe('Step 116: ways of standing', () => {
   it('every role has some, all real clips', () => {
     for (const r of ROLES) {
       expect(RESTS[r].length).toBeGreaterThan(1);
@@ -38,10 +38,10 @@ describe('Step 112: ways of standing', () => {
   });
   it('fades are smooth: the weight never leaps and clips never jump in time', () => {
     const rnd = rng(3), s = newRest();
-    stepRest(s, 5, ROLE_KIN, false, true, 1 / 60, len, rnd);
+    stepRest(s, 5, ROLE_KIN, '', true, 1 / 60, len, rnd);
     let seen = new Set<string>(), w = 1, clip = s.clip, t = s.t;
     for (let k = 0; k < 60 * 240; k++) {
-      stepRest(s, 5, ROLE_KIN, false, false, 1 / 60, len, rnd);
+      stepRest(s, 5, ROLE_KIN, '', false, 1 / 60, len, rnd);
       seen.add(s.clip);
       const b = restBlend(s);
       if (s.clip === clip) {
@@ -56,32 +56,32 @@ describe('Step 112: ways of standing', () => {
     const rnd = rng(9);
     for (const r of ROLES.slice(1)) {
       const s = newRest();
-      stepRest(s, 5, r, false, true, 0.05, len, rnd);
-      for (let k = 0; k < 20; k++) stepRest(s, 5, r, false, false, 0.05, len, rnd);
-      while (s.fade < 1) stepRest(s, 5, r, false, false, 0.05, len, rnd);
-      for (let k = 0; k < 11; k++) stepRest(s, 5, r, true, false, 0.05, len, rnd);
+      stepRest(s, 5, r, '', true, 0.05, len, rnd);
+      for (let k = 0; k < 20; k++) stepRest(s, 5, r, '', false, 0.05, len, rnd);
+      while (s.fade < 1) stepRest(s, 5, r, '', false, 0.05, len, rnd);
+      for (let k = 0; k < 11; k++) stepRest(s, 5, r, STAND_OF[r], false, 0.05, len, rnd);
       expect(s.clip).toBe(STAND_OF[r]);
       expect(s.fade).toBe(1);
-      for (let k = 0; k < 400; k++) stepRest(s, 5, r, true, false, 0.05, len, rnd);
+      for (let k = 0; k < 400; k++) stepRest(s, 5, r, STAND_OF[r], false, 0.05, len, rnd);
       expect(s.clip).toBe(STAND_OF[r]);
-      stepRest(s, 5, r, false, false, 0.05, len, rnd);
+      stepRest(s, 5, r, '', false, 0.05, len, rnd);
       expect(s.clip).toBe(RESTS[r][0][0]);
     }
   });
 });
 
-describe('Step 114: out of breath', () => {
+describe('Step 118: out of breath', () => {
   it('after a long run they catch their breath first, once', () => {
     const rnd = rng(5), s = newRest();
-    stepRest(s, 5, ROLE_KIN, false, true, 0.05, len, rnd, 'rest-breath');
+    stepRest(s, 5, ROLE_KIN, '', true, 0.05, len, rnd, 'rest-breath');
     expect(s.clip).toBe('rest-breath');
     expect(s.t).toBe(0);
-    for (let k = 0; k < 20 * 9.2; k++) stepRest(s, 5, ROLE_KIN, false, false, 0.05, len, rnd);
+    for (let k = 0; k < 20 * 9.2; k++) stepRest(s, 5, ROLE_KIN, '', false, 0.05, len, rnd);
     expect(s.clip).not.toBe('rest-breath');
   });
 });
 
-describe('Step 112: looking about', () => {
+describe('Step 116: looking about', () => {
   it('to the left is +, up is -, and the clip’s own turn is taken off', () => {
     expect(lookTurn(1, 0, 2, 0, 0)![0]).toBeCloseTo(Math.atan2(1, 2));
     expect(lookTurn(1, 0, 2, 0.2, 0)![0]).toBeCloseTo(Math.atan2(1, 2) - 0.2);
@@ -95,7 +95,7 @@ describe('Step 112: looking about', () => {
 
 const load = (who: string): ClipsFile | null => (existsSync(`public/people/${who}_clips.json`) ? JSON.parse(readFileSync(`public/people/${who}_clips.json`, 'utf8')) : null);
 const files = [load('man'), load('woman')];
-describe.skipIf(!files[0] || !files[1])('Step 112: the clips themselves', () => {
+describe.skipIf(!files[0] || !files[1])('Step 116: the clips themselves', () => {
   it('every way of standing loops without a jump and lasts 8 to 12 s', () => {
     for (const F of files)
       for (const r of ROLES)

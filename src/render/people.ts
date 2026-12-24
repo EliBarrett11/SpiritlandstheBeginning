@@ -16,6 +16,7 @@
  * The assets are never in this repo (licence): `npm run people` copies them from the private repo into public/people/.
  * Geometry here is in "person space": Y up, metres, facing +Z, feet at the origin (the test page's holder frame).
  */
+import { daggerOut } from './brawl';
 import { getFile } from './getFile';
 import * as THREE from 'three/webgpu';
 import { newSway, stepSway, type Sway } from './sway';
@@ -238,7 +239,7 @@ const SHAWL = new Set<Outfit>(['kin']);
 const HEADBAND = new Set<Outfit>(['kin', 'truth']);
 
 /** Logical bone rows per texel row of the bone texture (the clips outgrew WebGPU's 8192 rows). */
-const BONE_FOLD = 2;
+const BONE_FOLD = 4;
 
 /** Bones whose world matrices the props need (per clip frame, CPU). */
 const PROP_BONES = ['hand_l', 'hand_r', 'lowerarm_l', 'spine_05', 'root', 'middle_01_r', 'pelvis', 'thigh_l', 'foot_l', 'foot_r'] as const;
@@ -760,8 +761,8 @@ export async function loadPeople(): Promise<PeopleAssets> {
   if (loaded[1].data.cols !== cols) throw new Error('people: the two bodies have different bone counts');
   const total = loaded[0].frames + loaded[1].frames + 2;
   const W = cols * 2;
-  // Two rows side by side per texel row (the same bytes), so the clips stay under the 8192-texel limit.
-  const data = new Float32Array(W * (total + (total % 2)) * 4);
+  // BONE_FOLD rows side by side per texel row (the same bytes), so the clips stay under the 8192-texel limit.
+  const data = new Float32Array(W * Math.ceil(total / BONE_FOLD) * BONE_FOLD * 4);
   let r = 0;
   const rowBase = {} as Record<Sex, number>, restRow = {} as Record<Sex, number>;
   loaded.forEach((l, i) => { rowBase[SEXES[i]] = r; data.set(l.rows, r * W * 4); r += l.frames; });
@@ -888,6 +889,13 @@ function makeAxe(): THREE.Group {
   }
   const head = new THREE.Mesh(hg, stone); head.position.set(0.045, 0.5, 0); g.add(head);
   const lash = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.1, 10), hide); lash.position.y = 0.5; g.add(lash);
+  return g;
+}
+/** The Shade's dagger: the sword's knapped flint, short and slim. */
+function makeDagger(): THREE.Group {
+  const g = makeSword();
+  g.children[0].scale.set(0.72, 0.5, 0.9);
+  g.children[0].position.y = 0.035;
   return g;
 }
 function makeSword(): THREE.Group {
@@ -1027,7 +1035,7 @@ async function buildProps(): Promise<{ props: Record<string, THREE.BufferGeometr
   const dust = new THREE.PlaneGeometry(1, 1);
   dust.rotateX(-Math.PI / 2);
   const props: Record<string, THREE.BufferGeometry> = {
-    axe: bake(makeAxe()), maul: bake(makeHammer()), log: bake(makeLog(0.085, 1.5)), pole: bake(makeLog(0.045, 2.2)), sword: bake(makeSword()),
+    axe: bake(makeAxe()), maul: bake(makeHammer()), log: bake(makeLog(0.085, 1.5)), pole: bake(makeLog(0.045, 2.2)), sword: bake(makeSword()), dagger: bake(makeDagger()),
     shield: bake(sf), shieldFace: shieldFace(), drum: bake(drum.frame), drumFace: drum.face, rattle: makeRattle(), flame: makeFlameCards(), lantern: makeLantern(), lanternGlow: makeLanternGlow(),
     cord: colourOf(cord, new THREE.Color(0.32, 0.22, 0.13)), dust: colourOf(dust, new THREE.Color(1, 1, 1)),
   };
@@ -1124,7 +1132,7 @@ function boneCompute(a: PeopleAssets, neck: number, head: number, above: Readonl
       const fadeW = select(hasH.and(since.lessThan(dur)), k.mul(k).mul(k).mul(k.mul(k.mul(6).sub(15)).add(10)), float(1));
       // How far the old motion carries on by now: v (1 - e^(-decay t)) / decay.
       const carry = float(1).sub(tsl.exp(since.mul(-DEAD_DECAY))).div(DEAD_DECAY);
-      // Step 112: the look: about the up axis, then nodding, then to the side; a third from the neck, the rest from the head.
+      // Step 116: the look: about the up axis, then nodding, then to the side; a third from the neck, the rest from the head.
       const looking = jl.xyz.abs().dot(vec3(1)).greaterThan(0.001);
       const turn = (s: number): N => {
         const h = jl.xyz.mul(s / 2), y = vec4(0, sin(h.x), 0, tsl.cos(h.x)), n = vec4(sin(h.y), 0, 0, tsl.cos(h.y)), l = vec4(0, 0, sin(h.z), tsl.cos(h.z));
@@ -1132,7 +1140,7 @@ function boneCompute(a: PeopleAssets, neck: number, head: number, above: Readonl
       };
       const rNeck = turn(0.35), rHead = turn(0.65);
       const pNeck = vec3(0).toVar();
-      // Step 113: the feet on a slope: every other column comes down with the hips; the legs are bent after the loop.
+      // Step 117: the feet on a slope: every other column comes down with the hips; the legs are bent after the loop.
       const slope = js.xyz.abs().dot(vec3(1)).greaterThan(0.001);
       const legQ = new Map<number, N>(), legP = new Map<number, N>(), legCols = new Set(legs.flat());
       const write = (c: number, q: N, p: N): void => {
@@ -1403,12 +1411,12 @@ export interface PeopleItem {
   clipB: string;
   frameB: number;
   blend: number;
-  /** Step 112: the next frame of each clip and how far towards it (what is held goes as smoothly as the hands). */
+  /** Step 116: the next frame of each clip and how far towards it (what is held goes as smoothly as the hands). */
   frame1?: number;
   frac?: number;
   frameB1?: number;
   fracB?: number;
-  /** Step 113: how far the hips are down on a slope (m, <= 0): what is held goes with them. */
+  /** Step 117: how far the hips are down on a slope (m, <= 0): what is held goes with them. */
   drop?: number;
   carry: boolean;
   /** Prop overrides: show the clip's own prop (work), the cord's far end (world). */
@@ -1688,7 +1696,7 @@ export class PeopleView {
       this.props.set(name, { mesh, n: 0, tribe });
     };
     const propTribe = (): N => varying(attribute('iTribe', 'float'), 'vPropTribe');
-    for (const k of ['axe', 'maul', 'log', 'pole', 'sword', 'shield', 'drum', 'cord']) add(k, lit());
+    for (const k of ['axe', 'maul', 'log', 'pole', 'sword', 'dagger', 'shield', 'drum', 'cord']) add(k, lit());
     add('lantern', lit(), 512);
     // Step 21b: the lantern's horn panes, glowing amber from the flame inside.
     const lg = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
@@ -1883,7 +1891,7 @@ export class PeopleView {
     return out.fromArray(arr, (S.start[clip] + frame) * 16);
   }
 
-  /** Step 112: a prop bone in the pose drawn (person space): both clips, each between its two frames, as the bone pass blends them. */
+  /** Step 116: a prop bone in the pose drawn (person space): both clips, each between its two frames, as the bone pass blends them. */
   private posed(it: Posed, name: string, out: THREE.Matrix4): THREE.Matrix4 | null {
     const S = this.a.sexes[it.sex];
     const arr = S.propBones[name];
@@ -2020,6 +2028,8 @@ export class PeopleView {
     if (it.outfit === 'shield4') { hold('sword', 'sword'); hold('shieldBison', 'shield', BISON_SHIELD_OUT); hold('shieldFaceBison', 'shield', BISON_SHIELD_OUT); }
     else if (it.outfit === 'shield3') { hold('sword', 'sword'); hold('shield', 'shield'); hold('shieldFace', 'shield'); }
     else if (it.outfit === 'truth') { hold('rattle', 'sword'); hold('drum', 'shield'); hold('drumFace', 'shield'); }
+    // Step 119: a Shade fights with its dagger drawn.
+    else if (it.outfit === 'shade') { if (daggerOut(it.blend >= 0.5 ? it.clipB : it.clip)) hold('dagger', 'sword'); }
     else if (it.outfit === 'ember' && it.flame > 0.03) {
       for (const k of ['flame_l', 'flame_r']) {
         const u = U[k];

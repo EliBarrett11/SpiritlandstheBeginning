@@ -26,6 +26,7 @@ import { SPHERE_UNITS } from '../sim/cube';
 import { COMBAT, ECONOMY, WAR } from '../sim/economy';
 import { seedU } from './kinLook';
 import { NEAR_M, NEAR_MAX, FADE_M, type PeopleView, type Posed, type Sex } from './people';
+import { BLOW_S, CAST_S, FIGHT_STAND, blowOf, fightGait } from './brawl';
 import { BRISK_FROM, GAITS, PEOPLE_ROLES, TWO_ROLLS_FROM_M, chopTime, clipSeconds, coughsFor, contactFrame, frameAt, livelier, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, STAND_OF, type ClipContext } from './peopleClips';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -660,7 +661,7 @@ interface Person {
   turns: number;
   lookAt: number;
   lookT: number;
-  /** Step 112: the new people's way of standing now, and the frame it was last drawn in. */
+  /** Step 116: the new people's way of standing now, and the frame it was last drawn in. */
   rest: RestState;
   restSeen: number;
   /** Until when (s of this view's clock) a warrior keeps its guard up. */
@@ -669,7 +670,7 @@ interface Person {
   eyeOn: number;
   eyeT: number;
   look3: { x: number; y: number; z: number };
-  /** Step 113: the lean into turns, starts and stops; the speed a frame ago; the ground's slope under them (left, ahead), eased. */
+  /** Step 117: the lean into turns, starts and stops; the speed a frame ago; the ground's slope under them (left, ahead), eased. */
   body: Lean;
   speedWas: number;
   /** Seconds they have been running. */
@@ -732,6 +733,8 @@ interface Person {
   ov: { name: string; t: number; next?: string; as?: string; dur?: number; rate?: number; amp?: number; fight?: boolean } | null;
   /** Step 25c: fighting (an attack order with an enemy): steps start and stop sooner (no sliding feet), turns show sooner. */
   inFight: boolean;
+  /** Step 119: the last blow struck (never the same twice running). */
+  blow: string;
   /** Wading (eased 0..1). */
   wading: boolean;
   /** Step 59: sick with Wasting Fever: coughs instead of standing idle. */
@@ -1481,7 +1484,7 @@ export class KinView {
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
       prop: 0, logKind: 0, buck: false, carryVis: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
-      act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, joltDir: new THREE.Vector3(), inFight: false, ov: null,
+      act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, joltDir: new THREE.Vector3(), inFight: false, blow: '', ov: null,
       wading: false, sick: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), ragAcc: 0, wantRag: false, windFly: 0, gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null, vesselFace: null, lastPose: null, deadT: 1e3, deadDur: 0.3,
@@ -1552,7 +1555,7 @@ export class KinView {
       p.nodT += dt;
       if (p.nodT > 0.6) p.nodT = -((p.speaking ? 2.2 : 1.4) + Math.random() * (p.speaking ? 3 : 2.5) * (0.6 + p.look.nod));
       p.laughT += dt;
-      // Step 114: the new people laugh out loud, and it catches.
+      // Step 118: the new people laugh out loud, and it catches.
       if (p.laughT >= 0 && p.laughT < dt * 1.5 && !p.speaking && !p.ov && this.isNew(p)) {
         p.ov = { name: 'wave', t: 0, as: 'laugh', dur: 3.1 };
         for (const o of this.around) if (o !== p && o.group === p.group && !o.speaking && !o.ov && o.laughT < -1 && Math.random() < 0.55) o.laughT = -0.15 - Math.random() * 0.6;
@@ -1789,15 +1792,13 @@ export class KinView {
           // Step 25c: every swing its own pace (round the same contact moment) and fullness, so a crowd never moves
           // in step.
           const rate = 0.88 + 0.24 * seedU((u.swing * 7919 + p.id * 104729) >>> 0, 41);
-          const amp = 0.82 + 0.18 * seedU((u.swing * 7919 + p.id * 104729) >>> 0, 42);
+          const amp = 0.92 + 0.08 * seedU((u.swing * 7919 + p.id * 104729) >>> 0, 42);
           if (u.role === ROLE_EMBER) {
-            p.ov = { name: 'club-swing-b', t: t0, as: 'ember-attack', dur: 1.4 };
+            p.ov = { name: 'club-swing-b', t: t0, as: this.blow(p, u.swing, false), dur: CAST_S };
             p.fireWant = 1;
-          } else if (u.swingKind === 2) p.ov = { name: 'club-swing-a', t: t0, as: 'push', dur: 1.3, rate, fight: true };
-          else if (u.role === ROLE_SHIELD) p.ov = { name: 'club-swing-a', t: t0, as: 'shield-attack', dur: 1.2, rate, amp, fight: true };
-          else p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: t0, rate, amp, fight: true };
+          } else p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: t0, as: this.blow(p, u.swing, u.swingKind === 2), dur: BLOW_S, rate, amp, fight: true };
         } else if (u.role === ROLE_EMBER && isWarrior(u)) this.emberSwing(p, u);
-        else p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: t0 };
+        else p.ov = { name: u.swingKind ? 'club-swing-b' : 'club-swing-a', t: t0, as: this.blow(p, u.swing, false), dur: BLOW_S };
       }
     }
     // Step 25b: hit feedback (the Combat Arena's proposed rules): a jolt through the body away from the blow, dust and a
@@ -1887,7 +1888,7 @@ export class KinView {
 
   // ---------------------------------------------------------------- step 7e: warriors and the Wanderer
 
-  /** Step 114: a short pause in the hammering: the brow wiped, a look at the work. */
+  /** Step 118: a short pause in the hammering: the brow wiped, a look at the work. */
   private wipe(p: Person): void {
     if (!p.ov && this.isNew(p)) p.ov = { name: 'wave', t: 0, as: 'work-wipe', dur: 3.95 };
   }
@@ -1994,16 +1995,22 @@ export class KinView {
     }
   }
 
+  /** Step 119: the blow drawn for a swing (as the player sees them: a disguised Shade fights like a Kin). */
+  private blow(p: Person, swing: number, shove: boolean): string | undefined {
+    if (!this.isNew(p)) return shove ? 'push' : undefined;
+    return (p.blow = blowOf(p.drawRole, p.id, swing, shove, p.blow));
+  }
+
   /** An Emberthrower's strike: a fireball at the dummy it attacks; in practice, a swipe of flame. */
   private emberSwing(p: Person, u: Unit): void {
     const at = u.order === ORDER_ATTACK ? this.dummyAt.get(u.dummy) : undefined;
     if (at && p.feet.distanceTo(at) < 40) {
       p.head.copy(at.clone().sub(p.feet).addScaledVector(p.dir, -at.clone().sub(p.feet).dot(p.dir)).normalize());
-      p.ov = { name: 'club-swing-b', t: 0 };
+      p.ov = { name: 'club-swing-b', t: 0, as: this.blow(p, u.swing, false), dur: CAST_S };
       p.fireWant = 1;
       p.roleEv = { name: 'throw', t: 0, done: false, target: at.clone() };
     } else {
-      p.ov = { name: 'club-swing-a', t: 0 };
+      p.ov = { name: 'club-swing-a', t: 0, as: this.isNew(p) ? 'ember-sweep' : undefined, dur: CAST_S };
       p.roleEv = { name: 'swipe', t: 0, done: false, target: null };
     }
   }
@@ -2708,13 +2715,13 @@ export class KinView {
     const ovSide = !!p.ov && o.name === p.ov.name && !!p.ov.as;
     let clip = ovSide ? (p.ov!.as as string) : mapClip(o.name, ctx);
     if (!clip) return null;
-    // Step 113: everyone has their own walk and run, each kind of warrior its own.
-    if (!ovSide) clip = gaitOf(p.drawRole, p.id, clip);
+    // Step 117: everyone has their own walk and run, each kind of warrior its own.
+    if (!ovSide) clip = gaitOf(p.drawRole, p.id, p.inFight ? fightGait(p.drawRole, clip) : clip);
     // Step 59: the sick cough where they would stand idle (the clip from the people repo, tools/cough.mjs).
     if (p.sick && coughsFor(clip) && file.clips.cough) clip = 'cough';
     if (ovSide && file.clips[clip]) {
       // Step 25c: the sword and the shove meet the body on the rules' blow (landS after the swing).
-      if (clip === 'shield-attack' || clip === 'push') {
+      if (clip === 'push' || file.clips[clip].prop?.kind === 'blow') {
         const hitS = this.contactS(file as any, clip);
         return { clip, t: hitS + (p.ov!.t - this.landS(p)) * (p.ov!.rate ?? 1), hold: true };
       }
@@ -2742,13 +2749,13 @@ export class KinView {
       } else hold = false;
     }
     const drawn = livelier(clip, o.name);
-    return { clip: file.clips[drawn] ? drawn : clip, t, hold, rest: o.name.startsWith('idle-') && !p.carrying && !p.sick && clip !== 'carry-idle' };
+    return { clip: file.clips[drawn] ? drawn : clip, t, hold, rest: (o.name.startsWith('idle-') || (p.inFight && o.name === 'club-ready')) && !p.carrying && !p.sick && clip !== 'carry-idle' };
   }
 
-  /** Step 112: this frame's way of standing (off duty, or on guard with an enemy near). */
+  /** Step 116: this frame's way of standing (off duty, or on guard with an enemy near). */
   private standing(p: Person, clips: Record<string, any>): RestState {
     const s = p.rest;
-    const guard = STAND_OF[p.drawRole] !== undefined && (p.inFight || p.guardTo > this.lookClock);
+    const guard = p.inFight ? FIGHT_STAND[p.drawRole] ?? '' : p.guardTo > this.lookClock ? STAND_OF[p.drawRole] ?? '' : '';
     stepRest(s, p.id, p.drawRole, guard, p.restSeen < this.frameNo - 1, this.lastDt * p.rate, (c) => clipSeconds(clips[c]), Math.random, p.drawRole === ROLE_KIN && p.ranS > BREATHLESS_S && Math.random() < 0.45 ? 'rest-breath' : undefined);
     p.ranS = 0;
     p.restSeen = this.frameNo;
@@ -2880,7 +2887,7 @@ export class KinView {
   private readonly newQ = new THREE.Quaternion();
 
   /**
-   * Step 113: the person's frame leaning into a turn, a start or a stop (about the feet); a body on the ground lies along
+   * Step 117: the person's frame leaning into a turn, a start or a stop (about the feet); a body on the ground lies along
    * the slope.
    */
   private leaning(p: Person, q: THREE.Quaternion, step = true): THREE.Quaternion {
@@ -2905,7 +2912,7 @@ export class KinView {
   private readonly leanQ = new THREE.Quaternion();
 
   /**
-   * Step 113: near the camera, the slope under a person (eased) and how far their hips come down so that both feet reach
+   * Step 117: near the camera, the slope under a person (eased) and how far their hips come down so that both feet reach
    * the ground; the bone pass then bends each leg to it. Undefined: flat, far off, or not on their feet.
    */
   private footing(p: Person, d: number, clip: string, S: { propBones: Record<string, Float32Array>; start: Record<string, number> }, pose: { a: { clip: string }; b: { clip: string }; w: number }, fa: number, fb: number): { x: number; z: number; drop: number } | undefined {
@@ -2935,14 +2942,14 @@ export class KinView {
   }
   private readonly sideV = new THREE.Vector3();
 
-  /** Step 112: this view's clock (s) for guards; the people drawn this frame. */
+  /** Step 116: this view's clock (s) for guards; the people drawn this frame. */
   private lookClock = 0;
   private around: readonly Person[] = [];
   private readonly lookV = new THREE.Vector3();
   private readonly lookQ = new THREE.Quaternion();
 
   /**
-   * Step 112: where a person looks (near the camera): at the one speaking or listening, a fight, whoever walks by,
+   * Step 116: where a person looks (near the camera): at the one speaking or listening, a fight, whoever walks by,
    * an enemy, now and then a neighbour; else wherever their own clip looks. The turn is added to the clip's in the bone
    * pass, eased. A warrior with an enemy near also takes up its guard. Only from what the player sees: nobody hidden
    * by the fog, and a disguised Shade counts as the Kin it looks like.

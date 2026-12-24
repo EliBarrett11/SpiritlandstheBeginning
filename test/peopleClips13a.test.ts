@@ -57,7 +57,7 @@ describe('Step 13a: every game action has a clip', () => {
   });
 });
 
-describe('Step 114: livelier work and talk', () => {
+describe('Step 118: livelier work and talk', () => {
   it('the same strokes, heavier; three ways to talk and to listen; the rest as it was', () => {
     expect(livelier('chop', 'chop')).toBe('chop-b');
     expect(livelier('talk', 'talk-a')).toBe('talk');

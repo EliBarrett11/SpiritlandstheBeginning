@@ -1,4 +1,4 @@
-// Step 113: movement: everyone keeps their own walk and run at the approved speeds, a walk turns into a run on the
+// Step 117: movement: everyone keeps their own walk and run at the approved speeds, a walk turns into a run on the
 // same foot, bodies lean into bends and rock back as they stop, and hips come down so both feet reach a slope.
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -9,7 +9,7 @@ import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER } from '../s
 const ROLES = [ROLE_KIN, ROLE_SHIELD, ROLE_EMBER, ROLE_SINGER, ROLE_SHADE];
 const ways = (role: number, clip: string): Set<string> => new Set(Array.from({ length: 200 }, (_, id) => gaitOf(role, id, clip)));
 
-describe('Step 113: whose walk is whose', () => {
+describe('Step 117: whose walk is whose', () => {
   it('three walks and runs among the Kin, steady for life; every warrior its own', () => {
     for (const c of ['walk', 'brisk', 'run']) {
       expect(ways(ROLE_KIN, c).size).toBe(3);
@@ -27,7 +27,7 @@ describe('Step 113: whose walk is whose', () => {
 
 const load = (who: string): ClipsFile | null => (existsSync(`public/people/${who}_clips.json`) ? JSON.parse(readFileSync(`public/people/${who}_clips.json`, 'utf8')) : null);
 const files = [load('man'), load('woman')];
-describe.skipIf(!files[0] || !files[1])('Step 113: the clips', () => {
+describe.skipIf(!files[0] || !files[1])('Step 117: the clips', () => {
   it('keep the length and speed of the gait they stand in for (so no foot slides)', () => {
     for (const F of files) for (const c of ['walk', 'brisk', 'run']) for (const w of ways(ROLE_KIN, c)) {
       expect(F!.clips[w].speed).toBe(F!.clips[c].speed);
@@ -63,7 +63,7 @@ describe.skipIf(!files[0] || !files[1])('Step 113: the clips', () => {
   });
 });
 
-describe('Step 113: the lean', () => {
+describe('Step 117: the lean', () => {
   const run = (speed: (t: number) => number, turn: number, s: number) => {
     const l = newLean(), out: { x: number; y: number }[] = [];
     let v = speed(0);
@@ -90,7 +90,7 @@ describe('Step 113: the lean', () => {
   });
 });
 
-describe('Step 113: feet on a slope', () => {
+describe('Step 117: feet on a slope', () => {
   it('the hips come down for the lower foot, never up', () => {
     expect(hipDrop(0.1, 0.3, -0.1, -0.3, 0, 0)).toBe(0);
     expect(hipDrop(0.1, 0.3, -0.1, -0.3, 0, 0.5)).toBeCloseTo(-0.15 * 0.92);
