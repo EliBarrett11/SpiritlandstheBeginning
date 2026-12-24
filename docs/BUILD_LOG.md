@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 123: the three Serpent Huts (2026-12-24)
+
+After the approved picture (`docs/reference/tribes/serpent_huts.jpg`); no new art was needed. Only drawn with `?proof=1`; the rules did not change.
+
+**Built** (`src/render/serpentHut.ts`): small, medium with its annex, and large longhouse.
+- **Two carved snakes** climb the door posts and meet over the door: scaled skin with a chain of dark diamonds, broad heads with amber eyes.
+- **Roof** of thatch bundles cut like scales. On the round Huts the green diamond cloth winds down from the smoke hole like a coiled snake, with a bent beam along it that ends in a curl. The longhouse has the diamond cloth along its ridge, great bent beams round its open end and a curl at each end of the ridge.
+- **Walls** of tied reeds under bent hoops, a painted diamond in each, on dark boulders. Snake banner, diamond door hanging.
+- Same rooms, plots, build stages and door height as the plain Huts. The tribes' picture (`kit-decals-tribes.png`) grew by a part for the Serpent (2048 x 4096), so no more textures than before. The Bison and Lion Huts' shapes come out byte for byte the same.
+
+**Weight.** Triangles, near to far: small 30,240 / 16,710 / 5,896 / 2,164; annex 16,180 / 9,568 / 3,610 / 1,180; large 52,682 / 30,762 / 10,718 / 3,490. Heavier than the Lion's (25,752, 11,394 and 43,296 up close). Not measured on a real graphics card.
+
+**Tests.** Full suite in two parts at once, without tick10a, tick10b and tick12a (this cloud CPU always fails them): 150 files, 890 tests, all passed but three that depend on the machine's speed (vision and wood with 400 people; one whole rival match ran past its 120 s limit), which passed when run again on their own. `check:shaders` with `proof=1&tribe=2`: all 76 shaders accepted, ground at 15 textures.
+
+**Pictures** (project files): `art/reboot/tribes/proof/` (`serpent_huts_three.jpg`, `serpent_hut_close.jpg`, `serpent_hut_large.jpg`).
+
+**Notes for Elliott.** Open the game with `?proof=1&tribe=2`. The Serpent's people still wear the plain clothes until their pictures are in.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Pictures | Fixing | Total |
+|---|---|---|---|---|---|
+| 3 | 8 | 13 | 6 | 3 | about 33 |
+
+Slowest: the full test run. A git worktree for comparing the old shapes stalled on the art files; `git archive HEAD src` does the same at once.
+
+---
+
 ## Step 122: Lion Emberthrower, Truthsinger and Shade: the Lion Clan complete (2026-12-24)
 
 From Elliott's U18, U19 and U20 pictures. Only drawn with `?proof=1`; the rules did not change. All five Lion units and the three Huts now have their own look.

@@ -77,7 +77,7 @@ function furTint(p: V3, seed: number): V3 {
 }
 
 /** Boulders at even steps along the wall's foot, half buried. */
-function boulders(O: Builder, W: WallSpec, L: LodOpts, n: number, at: (u: number) => number, seed: number, r: () => number, big = 1): void {
+export function boulders(O: Builder, W: WallSpec, L: LodOpts, n: number, at: (u: number) => number, seed: number, r: () => number, big = 1): void {
   for (let k = 0; k < n; k++) {
     const a = at(k / (n - 1));
     const p = wallPoint(W, a, 0, -0.16 - r() * 0.08);

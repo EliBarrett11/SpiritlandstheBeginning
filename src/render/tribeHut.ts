@@ -1,5 +1,5 @@
 /**
- * Tribe identities proof: what the tribes' own Huts share (bisonHut.ts, lionHut.ts): a shaggy roof with a dyed cloth round
+ * Tribe identities proof: what the tribes' own Huts share (bisonHut.ts, lionHut.ts, serpentHut.ts): a shaggy roof with a dyed cloth round
  * the smoke hole or along the ridge, a painted band on the clay walls, a painted door hanging, a tall banner. A TribeLook
  * says what differs. The rooms, their plots, their build stages and the door's height are the plain Huts' (hutKit.ts): the
  * medium Hut is the small one with an annex, the large one a longhouse. Pure geometry (no GPU).
@@ -31,6 +31,15 @@ export interface TribeLook {
   band: readonly [Band, Band, Band];
   /** A rope down the roof at angle at(k), k 0..9, from height `top` (0..1). */
   roofRope?: (O: Builder, L: LodOpts, R: RoofSpec, at: (k: number) => number, top: number, seed: number) => void;
+  /** Over the clay walls, before the painted band. at: the wall's angle (u 0..1); gabled: the longhouse's roof. */
+  onWall?: (O: Builder, L: LodOpts, W: WallSpec, at: (u: number) => number, seed: number, gabled?: RoofSpec) => void;
+  /** How far the painted band stands off the clay (m; 0.014). */
+  bandOut?: number;
+  /** Its own cloth on a dome, in place of the points round the smoke hole; and how far up a dome the locks then go (0..1). */
+  dome?: (O: Builder, C: Builder, L: LodOpts, R: RoofSpec, seed: number) => void;
+  domeReach?: number;
+  /** How unevenly the locks lie (1). */
+  loose?: number;
   /** How big a lock is for its place (1): bigger ones hide more of the thatch. */
   lockSize?: number;
   /** How much higher the longhouse's roof cloth lies, clear of a loose thatch (m; 0). */
@@ -94,16 +103,17 @@ function evenPath(rx: number, rz: number, n: number, from: number, to: number): 
  *  roof's eave from verge to verge (without: all round a dome). reach: how far up the roof; slope: its length, m. */
 function locks(C: Builder, K: TribeLook, R: RoofSpec, rows: number, spacing: number, seed: number, t0: number, t1: number, o: { path?: Path; reach?: number; slope?: number } = {}): void {
   const slope = o.slope ?? 2.6;
-  const r = rng(seed);
+  const r = rng(seed), reach = o.reach ?? K.domeReach ?? 0.66, loose = K.loose ?? 1;
+  if (!o.path && K.domeReach) rows = Math.round(rows * 1.25);
   for (let q = 0; q < rows; q++) {
-    const s = 0.015 + ((o.reach ?? 0.66) * q) / Math.max(1, rows - 1);
+    const s = 0.015 + (reach * q) / Math.max(1, rows - 1);
     const mid = roofPoint(R, s, 0.8), n = Math.round((o.path?.length ?? Math.PI * 2 * Math.hypot(mid[0] - R.cx, mid[2] - R.cz)) / spacing);
     for (let k = 0; k < n; k++) {
-      const u = (k + (q % 2) / 2 + (r() - 0.5) * 0.7) / n;
+      const u = (k + (q % 2) / 2 + (r() - 0.5) * 0.7 * loose) / n;
       const a = o.path ? o.path.a(u) : u * Math.PI * 2;
-      const big = K.lockSize ?? 1, w = big * spacing * (1.35 + r() * 0.6), h = (q === 0 ? 0.4 : 0.62 * big) * (0.85 + r() * 0.4) * (spacing / 0.3), lean = (r() - 0.5) * 0.25, lift = 0.05 + r() * 0.07;
+      const big = K.lockSize ?? 1, w = big * spacing * (1.35 + r() * 0.6), h = (q === 0 ? 0.4 : 0.62 * big) * (0.85 + r() * 0.4) * (spacing / 0.3), lean = (r() - 0.5) * 0.25 * loose, lift = 0.05 + r() * 0.07;
       const id = `lock${Math.floor(r() * (q % 3 === 2 ? 8 : 4))}` as LockName;
-      const at = s + (r() - 0.5) * 0.05;
+      const at = s + (r() - 0.5) * 0.05 * loose;
       const root = roofPoint(R, at, a, 0.1), nrm = roofNormal(R, Math.max(0, at), a);
       const down = norm(sub(root, roofPoint(R, at + 0.04, a, 0.1)));
       const drop = norm(add(down, [0, s < 0.1 ? -0.5 : 0, 0]));
@@ -135,7 +145,7 @@ export function doorway(O: Builder, C: Builder, L: LodOpts, K: TribeLook, front:
 function paintedBand(C: Builder, W: WallSpec, L: LodOpts, K: TribeLook, [n, y0, h]: Band, at: (u: number) => number): void {
   if (L.lod > 2) return;
   for (let k = 0; k < n; k++) {
-    art(C, 'wall paint', K.art.wall, 1.0, [10, 5, 3, 1][L.lod], [4, 2, 1, 1][L.lod], 0, (p) => [W.cx, p[1], W.cz], (x, y) => wallPoint(W, at((k + 1 - x) / n), y0 + y * h, -0.014));
+    art(C, 'wall paint', K.art.wall, 1.0, [10, 5, 3, 1][L.lod], [4, 2, 1, 1][L.lod], 0, (p) => [W.cx, p[1], W.cz], (x, y) => wallPoint(W, at((k + 1 - x) / n), y0 + y * h, -(K.bandOut ?? 0.014)));
   }
 }
 
@@ -154,6 +164,7 @@ export function overRidge(R: RoofSpec, p: V3, s: number, out: number): V3 {
 
 /** The dyed cloth round a dome's smoke hole in `pts` points from s0 up to s1, and ropes over it at these angles. */
 function domeCloth(O: Builder, C: Builder, L: LodOpts, K: TribeLook, R: RoofSpec, pts: number, [s0, s1]: [number, number], ropes: number[], seed: number): void {
+  if (K.dome) return K.dome(O, C, L, R, seed);
   for (let k = 0; k < pts; k++) {
     art(C, 'dyed roof cloth', K.art.skirt, 1.0, [9, 5, 3, 1][L.lod], [7, 4, 2, 1][L.lod], 0, (p) => [R.cx, Math.min(p[1] - 1, 1), R.cz], (x, y) => {
       const a = ((k + 1 - x) / pts) * Math.PI * 2 + 0.2;
@@ -197,7 +208,9 @@ function buildSmall(L: LodOpts, K: TribeLook, seed: number): HutModel {
   const front = add(wallPoint(W, doorA, 0), [0, 0, 0.5]);
   K.porch(O, C, L, front, false, seed);
 
-  paintedBand(C, W, L, K, K.band[0], (u) => doorA + 0.36 + (Math.PI * 2 - 0.72) * u);
+  const round = (u: number): number => doorA + 0.36 + (Math.PI * 2 - 0.72) * u;
+  K.onWall?.(O, L, W, round, seed);
+  paintedBand(C, W, L, K, K.band[0], round);
 
   // The roof: shaggy thatch, with loose locks all over.
   const ignite = -Math.PI / 2;
@@ -227,6 +240,7 @@ function buildTribeAnnex(L: LodOpts, K: TribeLook, seed: number): HutModel {
     dress: (O, C, W, R) => {
       const gap = 0.62, round = (u: number): number => W.doorA + gap + (Math.PI * 2 - 2 * gap) * u;
       K.footings(O, W, L, L.lod >= 3 ? 6 : 10, round, seed, rng(seed + 40));
+      K.onWall?.(O, L, W, round, seed);
       paintedBand(C, W, L, K, K.band[1], round);
       if (L.lod < 3) locks(C, K, R, [7, 5, 3][L.lod], [0.3, 0.42, 0.62][L.lod], seed + 60, 0.76, 0.97, { slope: 2.1 });
       domeCloth(O, C, L, K, R, 7, [0.46, 0.97], [1.5, -1.5, 2.5, -2.5].map((d) => W.doorA + d), seed);
@@ -255,6 +269,7 @@ function buildLarge(L: LodOpts, K: TribeLook, seed: number): HutModel {
   K.footings(O, W, L, L.lod >= 3 ? 18 : 34, walls.a, seed, r, 1.25);
   wall(O, W, { sections: L.lod >= 2 ? 6 : 12, colsPer: L.lod >= 2 ? 3 : 6, t0: 0.5, t1: 0.62, d0: 0.6, d1: 0.74, seed, paint: 0 });
   K.porch(O, C, L, [0, 0, W.rz + 0.38], true, seed);
+  K.onWall?.(O, L, W, walls.a, seed, R);
   paintedBand(C, W, L, K, K.band[2], walls.a);
 
   // The roof, open at the door's end: thatch, loose locks, the gable's clay wall and bound verges.

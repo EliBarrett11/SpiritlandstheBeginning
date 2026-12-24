@@ -14,9 +14,10 @@ import { R } from './terrainMath';
 import { outlineMask } from './post';
 import { LODGE_DOOR_TOP, stretchY } from './hutFrame';
 import { SIGN_ATLAS } from './tribeSigns';
-import { BISON_ART, LION_ART, TRIBE_ATLAS } from './tribeArt';
+import { TRIBE_ARTS, TRIBE_ATLAS } from './tribeArt';
 import { buildBisonHuts } from './bisonHut';
 import { buildLionHuts } from './lionHut';
+import { buildSerpentHuts } from './serpentHut';
 import { TRIBE_HUTS } from './tribeHut';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -421,10 +422,10 @@ function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; 
   if (s.type === CANOE_T) return [{ model: MODEL.canoe, p: FINISHED_P, down: false }];
   if (s.type === BALLOON_T) return [{ model: MODEL.balloon, p: FINISHED_P, down: false }];
   const draws = hutDraws(s.shownSize, s.fromSize, s.shownP);
-  return TRIBE_PROOF && s.tribe < 2 ? draws.map((d) => ({ ...d, model: TRIBE_HUTS + 3 * s.tribe + d.model })) : draws;
+  return TRIBE_PROOF && s.tribe < TRIBE_ARTS.length ? draws.map((d) => ({ ...d, model: TRIBE_HUTS + 3 * s.tribe + d.model })) : draws;
 }
 
-/** Tribe identities proof (?proof=1): Bison and Lion Huts in the look of the approved pictures. Off in a normal match. */
+/** Tribe identities proof (?proof=1): the tribes' own Huts in the look of the approved pictures. Off in a normal match. */
 export const TRIBE_PROOF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('proof') === '1';
 
 /** Step 16a: the T8 art atlas (public/textures/kit-decals.png) and each piece's rectangle (x, y, w, h in 0..1, from the top left). */
@@ -444,7 +445,7 @@ function loadKitArt(): KitArt {
   map.anisotropy = 4;
   const [w, h] = TRIBE_ATLAS;
   const rects = TRIBE_PROOF
-    ? [...DECAL_RECTS.map(([x, y, rw, rh]) => [x, (y * 1024) / h, rw, (rh * 1024) / h]), ...[...Object.values(BISON_ART), ...Object.values(LION_ART)].map(({ rect: r }) => [r[0] / w, r[1] / h, r[2] / w, r[3] / h])]
+    ? [...DECAL_RECTS.map(([x, y, rw, rh]) => [x, (y * 1024) / h, rw, (rh * 1024) / h]), ...TRIBE_ARTS.flatMap((a) => Object.values(a)).map(({ rect: r }) => [r[0] / w, r[1] / h, r[2] / w, r[3] / h])]
     : DECAL_RECTS;
   return { map, rects: uniformArray(rects.map((r) => new THREE.Vector4(...r)), 'vec4'), height: TRIBE_PROOF ? h : 1024 };
 }
@@ -519,7 +520,7 @@ export class BuildingView {
   constructor(tex: TerrainTextures) {
     this.group.name = 'buildings';
     this.models = (takeShape('huts') as HutModel[][] | undefined) ?? buildHutModels(); // step 107: built ahead
-    if (TRIBE_PROOF) this.models.push(...buildBisonHuts(), ...buildLionHuts());
+    if (TRIBE_PROOF) this.models.push(...buildBisonHuts(), ...buildLionHuts(), ...buildSerpentHuts());
     const art = loadKitArt();
     const mats = [kitMaterial(tex, 'opaque', art), kitMaterial(tex, 'cutout', art), kitMaterial(tex, 'decal', art)];
     for (let m = 0; m < this.models.length; m++) {

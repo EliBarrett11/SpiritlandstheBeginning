@@ -1,8 +1,8 @@
-// Tribe identities proof: `node tools/tribeArt.mjs` paints the Bison's and Lion's cloths and marks (from the approved
+// Tribe identities proof: `node tools/tribeArt.mjs` paints the tribes' cloths and marks (from the approved
 // pictures, docs/reference/tribes/<tribe>_huts.jpg) into a part each under the building kit's decal atlas:
 // public/textures/kit-decals-tribes.png. Red paint takes the tribe dye in the shader. Offline only.
 import sharp from 'sharp';
-import { BISON_ART, LION_ART, TRIBE_ATLAS } from '../src/render/tribeArt.ts';
+import { BISON_ART, LION_ART, SERPENT_ART, TRIBE_ATLAS } from '../src/render/tribeArt.ts';
 
 const [W, H] = TRIBE_ATLAS;
 const CREAM = '#dcc9a0';
@@ -71,6 +71,73 @@ const lion = {
   post: (w, h) => slashes(w / 2, h / 2, 1.5, '#2c1a10', 14).replaceAll('scale(0.85)', 'scale(1 1.3)').replaceAll('scale(1)', 'scale(1.1 1.55)'),
 };
 
+// ---- Serpent: woven diamonds joined point to point, and a winding snake
+/** A diamond of cream weave, its edge in steps, a hole of the dye in it. */
+const diamond = (cx, cy, rx, ry, hole = 0.42, fill = CREAM) => {
+  const n = 5, ring = (k) => {
+    const p = [];
+    for (const [sx, sy] of [[1, -1], [1, 1], [-1, 1], [-1, -1]]) for (let i = 0; i < n; i++) {
+      const j = sx * sy < 0 ? i : n - 1 - i, x = (j + 1) / n, y = (n - j) / n;
+      p.push(sx * sy < 0 ? [[x - 1 / n, y], [x, y]] : [[x, y], [x - 1 / n, y]]);
+      p[p.length - 1] = p[p.length - 1].map(([a, b]) => `${cx + sx * a * rx * k} ${cy + sy * b * ry * k}`).join('L');
+    }
+    return `M${p.join('L')}Z`;
+  };
+  return `<path fill-rule="evenodd" d="${ring(1)}${hole ? ring(hole) : ''}" fill="${fill}"/>`;
+};
+/** The snake of the banner, drawn w wide from its tail up to its head. */
+const snake = (cx, cy, s) => {
+  const body = 'M66 236C20 262 -70 250 -72 196C-74 138 70 150 72 84C74 26 -58 40 -60 -34C-62 -96 0 -118 40 -128';
+  let scales = '';
+  for (const [x, y, a] of [[20, 247, 0], [-30, 238, 20], [-66, 205, 70], [-52, 165, -40], [0, 143, -15], [48, 118, -40], [71, 82, 90], [44, 44, 35], [-8, 24, 20], [-50, -8, 60], [-58, -52, 100], [-34, -94, -40]]) scales += `<path transform="translate(${x} ${y}) rotate(${a})" d="M-13 0L0 -11L13 0L0 11Z" fill="${RED}"/>`;
+  return `<g transform="translate(${cx} ${cy}) scale(${s})"><path d="${body}" fill="none" stroke="${CREAM}" stroke-width="44" stroke-linecap="round"/><path d="M60 236L112 214L74 258Z" fill="${CREAM}"/>${scales}<path d="M14 -158C44 -176 86 -160 122 -128C108 -112 78 -98 40 -100C14 -104 2 -140 14 -158Z" fill="${CREAM}"/><circle cx="62" cy="-138" r="8" fill="${RED}"/><path d="M116 -128L148 -122L166 -134M148 -122L164 -110" fill="none" stroke="${CREAM}" stroke-width="7"/></g>`;
+};
+/** A straight cloth with a cream fringe of knotted cords at its foot. */
+const fringed = (w, h, foot) => {
+  let f = '';
+  for (let x = 9; x < w; x += 18) f += `<path d="M${x} ${foot - 8}V${h - 6 - ((x * 7) % 31)}" stroke="${CREAM}" stroke-width="11"/><circle cx="${x}" cy="${foot + 22}" r="9" fill="${CREAM}"/>`;
+  return `<path d="M0 0H${w}V${foot}H0Z" fill="${RED}"/>${f}<path d="M0 ${foot - 8}H${w}" stroke="${CREAM}" stroke-width="14"/>`;
+};
+const chain = (w, y, n, ry) => Array.from({ length: n }, (_, k) => diamond((w * (k + 0.5)) / n, y, w / n / 2, ry)).join('');
+const serpent = {
+  door: (w, h) => `<path d="M0 0H${w}V${h - 14}L${w * 0.8} ${h}L${w * 0.55} ${h - 16}L${w * 0.3} ${h - 2}L0 ${h - 18}Z" fill="${RED}"/>${Array.from({ length: 6 }, (_, k) => diamond(w / 2, h * (0.1 + 0.155 * k), w * 0.2, h * 0.0775)).join('')}`,
+  banner: (w, h) => `${fringed(w, h, h * 0.86)}${snake(w / 2 - 22, h * 0.4, w / 325)}`,
+  skirt: (w, h) => `<path d="M-20 ${h * 0.04}H${w + 20}V${h * 0.96}H-20Z" fill="${RED}"/>${chain(w, h / 2, 1, h * 0.3)}<path d="M-20 ${h * 0.1}H${w + 20}M-20 ${h * 0.9}H${w + 20}" stroke="${CREAM}" stroke-width="16" stroke-dasharray="26 12"/>`,
+  ridge: (w, h) => `<path d="M-20 0H${w + 20}V${h * 0.93}H-20Z" fill="${RED}"/>${chain(w, h * 0.62, 2, h * 0.19)}<path d="M-20 ${h * 0.37}H${w + 20}M-20 ${h * 0.89}H${w + 20}" stroke="${CREAM}" stroke-width="15" stroke-dasharray="26 12"/>`,
+  // One diamond in the dye, painted on the reeds.
+  wall: (w, h) => `${diamond(w / 2, h / 2, w * 0.17, h * 0.48, 0.5, RED)}${diamond(w / 2, h / 2, w * 0.05, h * 0.14, 0, RED)}`,
+};
+/** A bundle of thatch trimmed to a point like a scale: pale ribs of straw, dark at the root and along its edge. */
+function scaleLock(k, [x0, y0, w, h]) {
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const v = y / h, half = 0.47 * Math.min(1, 0.86 + 0.5 * v) * Math.sqrt(Math.max(0, 1 - Math.max(0, (v - 0.42) / 0.57) ** 1.7));
+    const u = x / w - 0.5 + 0.03 * Math.sin(v * 5 + k * 2), ragged = 0.035 * noise(x / 3 + k * 31, 3) * smoothstep(0.3, 1, v);
+    const edge = half - ragged - Math.abs(u), al = Math.min(1, Math.max(0, edge * w * 0.6));
+    const fan = u / Math.max(0.12, half), fibre = noise(fan * 26 + k * 17, v * 3) * 0.6 + noise(fan * 60 + k * 5, v * 7 + 4) * 0.4;
+    let l = (0.5 + 0.62 * fibre) * (0.5 + 0.5 * smoothstep(0, 0.4, v)) * (0.55 + 0.45 * smoothstep(0, 0.09, edge)) * (0.9 + 0.2 * noise(k * 7.3, 1));
+    if (Math.abs(fan) < 0.05) l *= 0.72;
+    const o = ((y0 + y) * W + x0 + x) * 4;
+    atlas[o] = Math.min(255, 190 * l); atlas[o + 1] = Math.min(255, 160 * l); atlas[o + 2] = Math.min(255, 118 * l); atlas[o + 3] = al * 255;
+  }
+}
+/** Scales cut into brown wood, a chain of dark diamonds down the back; round (x) and along (y) it, repeating. */
+function snakeskin([x0, y0, w, h]) {
+  const cols = 9, rows = 18;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    // The nearest scale: rows set between each other, each scale's tip over the next row.
+    let best = 9, bx = 0, by = 0;
+    for (let q = Math.floor((y / h) * rows) - 1; q <= Math.floor((y / h) * rows) + 2; q++) for (let c = -1; c <= cols; c++) {
+      const cx = (c + (((q % 2) + 2) % 2) / 2 + 0.25) / cols, dx = (x / w - cx) * cols, dy = (y / h) * rows - q, d = Math.hypot(dx * 1.75, dy * 0.95);
+      if (d < best) { best = d; bx = c; by = q; }
+    }
+    const u = x / w, back = Math.abs(u - 0.5) * 2, chainAt = Math.abs((((y / h) * 2) % 1) - 0.5) * 2, dark = smoothstep(0.62, 0.5, back + chainAt * 0.62), rim = smoothstep(0.07, 0, Math.abs(back + chainAt * 0.62 - 0.6));
+    const cut = smoothstep(1.02, 0.74, best), l = (0.3 + 0.7 * cut) * (0.82 + 0.3 * hash(((bx % cols) + cols) % cols, ((by % rows) + rows) % rows)) * (0.88 + 0.24 * noise(x / 3, y / 40)) * (1 - 0.5 * dark + 0.28 * rim);
+    const o = ((y0 + y) * W + x0 + x) * 4;
+    atlas[o] = Math.min(255, 172 * l); atlas[o + 1] = Math.min(255, 136 * l); atlas[o + 2] = Math.min(255, 92 * l); atlas[o + 3] = 255;
+  }
+}
+const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
 // Smooth value noise, for worn paint and sun-faded cloth.
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 const noise = (x, y) => {
@@ -109,7 +176,9 @@ async function lock(tribe, k, [x0, y0, w, h]) {
   void info;
 }
 
-for (const [tribe, table, draw] of [['bison', BISON_ART, bison], ['lion', LION_ART, lion]]) for (const [name, a] of Object.entries(table)) {
+for (const [tribe, table, draw] of [['bison', BISON_ART, bison], ['lion', LION_ART, lion], ['serpent', SERPENT_ART, serpent]]) for (const [name, a] of Object.entries(table)) {
+  if (name.startsWith('lock') && tribe === 'serpent') { scaleLock(+name[4], a.rect); continue; }
+  if (name === 'post' && tribe === 'serpent') { snakeskin(a.rect); continue; }
   if (name.startsWith('lock')) { await lock(tribe, +name[4], a.rect); continue; }
   const [x0, y0, w, h] = a.rect;
   const raw = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${draw[name](w, h)}</svg>`)).ensureAlpha().raw().toBuffer();
@@ -121,7 +190,7 @@ for (const [tribe, table, draw] of [['bison', BISON_ART, bison], ['lion', LION_A
     const fade = 0.62 + 0.3 * noise(x / 90, y / 130) + 0.18 * noise(x / 21 + 9, y / 37) + 0.08 * hash(x, y);
     const k = Math.min(1.08, thread * fade);
     // Paint on clay and wood has rubbed off in flecks; cloth stays whole.
-    const worn = cloth ? 1 : Math.min(1, Math.max(0, (noise(x / 15, y / 15) * 0.55 + noise(x / 5 + 3, y / 5) * 0.45 - (tribe === 'lion' ? 0.1 : 0.2)) * 9));
+    const worn = cloth ? 1 : Math.min(1, Math.max(0, (noise(x / 15, y / 15) * 0.55 + noise(x / 5 + 3, y / 5) * 0.45 - (tribe === 'bison' ? 0.2 : 0.1)) * 9));
     const alpha = raw[i + 3] * worn;
     const base = raw[i + 3] === 0 ? (cloth ? [255, 90, 60] : [220, 201, 160]) : [raw[i], raw[i + 1], raw[i + 2]];
     for (let c = 0; c < 3; c++) atlas[o + c] = Math.min(255, base[c] * (red ? k * 0.82 : 0.68 + 0.25 * k));
