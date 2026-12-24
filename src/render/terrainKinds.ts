@@ -168,6 +168,13 @@ export class TerrainKindMap {
     return any;
   }
 
+  /** Step 101: the share (0..1) that is none of the terrains with weather of their own to come: Greenwood, where it rains. */
+  plainAt(face: number, s: number, t: number): number {
+    const own = this.desertAt(face, s, t) + this.jungleAt(face, s, t) + this.savannaAt(face, s, t) + this.tundraAt(face, s, t)
+      + this.mireAt(face, s, t) + this.ashAt(face, s, t) + this.emberAt(face, s, t) + this.stoneAt(face, s, t);
+    return Math.min(1, Math.max(0, 1 - own));
+  }
+
   /** Sunscar weight (0..1) at grid position (face, s, t), bilinear. */
   desertAt(face: number, s: number, t: number): number {
     return this.at(this.desert, face, s, t);

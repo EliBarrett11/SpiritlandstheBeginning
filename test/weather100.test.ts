@@ -103,7 +103,7 @@ describe('weather fronts (step 100)', () => {
   }, 60000);
 
   it('cover and the word for it', () => {
-    const f = { dir: [0, 0, 1] as [number, number, number], radiusM: 80, strength: 1 };
+    const f = { dir: [0, 0, 1] as [number, number, number], radiusM: 80, strength: 1, way: [1, 0, 0] as [number, number, number], wet: 1, rain: 1, gaps: 0 };
     const at = (m: number) => coverAt([f], [Math.sin(m / PLANET_RADIUS_M), 0, Math.cos(m / PLANET_RADIUS_M)]);
     expect(at(0)).toBe(1);
     expect(at(70)).toBeGreaterThan(0);

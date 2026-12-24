@@ -3,6 +3,8 @@ import * as TSL from 'three/tsl';
 import { ao as aoRaw } from 'three/addons/tsl/display/GTAONode.js';
 import { denoise as denoiseRaw } from 'three/addons/tsl/display/DenoiseNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import type { Atmosphere } from './atmosphereGpu';
+import { cloudNode } from './clouds';
 import { fogged as fogLook, fogU, setCardFog } from './fogTint';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
@@ -74,6 +76,9 @@ export const heatU = { strength: uniform(0) };
  */
 export const jungleMistU = { strength: uniform(0), colour: uniform(new THREE.Color(0.6, 0.66, 0.62)) };
 
+/** Step 101: in the rain the far land fades into grey (beyond `from` metres; the land looked at stays clear). main.ts sets both. */
+export const rainMistU = { strength: uniform(0), from: uniform(40), colour: uniform(new THREE.Color(0.5, 0.53, 0.56)) };
+
 export const shimmerU = {
   at: uniform(new THREE.Vector2(0.5, 0.5)),
   radius: uniform(0.05),
@@ -121,6 +126,8 @@ export class PostChain {
   private readonly bloomNode: N;
   private readonly depthNode: N;
   private fogCube: THREE.CubeTexture | null = null;
+  /** Step 101: the weather's clouds, drawn small. */
+  private clouds: N | null = null;
   /** Step 8: the bloom (strength and threshold set per time of day). */
   bloom: N;
   readonly effects: Effects = { ao: true, bloom: true, grade: true };
@@ -175,6 +182,14 @@ export class PostChain {
     this.apply();
   }
 
+  /** Step 101: draws the weather's clouds from now on (matches with weather; clouds.ts cloudU switches them per frame). */
+  addClouds(atmo: Atmosphere): void {
+    if (this.clouds) return;
+    this.clouds = convertToTexture(cloudNode(this.depthNode, atmo));
+    this.clouds.setResolutionScale(0.4);
+    this.apply();
+  }
+
   /** Step 37: the depth prepass's resolution (0.5 on the Lowest preset, where only the fog of war reads it). */
   setPrepassScale(k: number): void {
     if (this.prePass.getResolutionScale() !== k) this.prePass.setResolutionScale(k);
@@ -209,6 +224,9 @@ export class PostChain {
     // Step 83: jungle mist over the land (not the sky), deepening with distance.
     const mm = smoothstep(20, 220, hd).mul(float(1).sub(smoothstep(0.99995, 1.0, hdz))).mul(jungleMistU.strength);
     color = vec4(mix(color.rgb, jungleMistU.colour, mm), color.a);
+    // Step 101: rain in the distance.
+    const rm = smoothstep(rainMistU.from, rainMistU.from.add(200), hd).mul(float(1).sub(smoothstep(0.99995, 1.0, hdz))).mul(rainMistU.strength);
+    color = vec4(mix(color.rgb, rainMistU.colour, rm), color.a);
     let bloomK: N = float(1);
     if (this.fogCube) {
       const dz = this.depthNode.sample(screenUV).r;
@@ -222,6 +240,12 @@ export class PostChain {
       color = vec4(mix(rgb, fl.rgb, k), color.a);
       // Bloom from fires in the fog is dimmed the same way (no glow gives away what you cannot see).
       bloomK = mix(float(1), fl.k, k);
+    }
+    // Step 101: the clouds, over everything (the fog of war too: a front can be seen coming).
+    if (this.clouds) {
+      const c = this.clouds.sample(screenUV);
+      color = vec4(color.rgb.mul(float(1).sub(c.a)).add(c.rgb), color.a);
+      bloomK = bloomK.mul(float(1).sub(c.a));
     }
     const withBloom: N = effects.bloom ? color.add(this.bloomNode.mul(bloomK)) : color;
     const graded: N = effects.grade ? grade(withBloom) : withBloom;
@@ -242,9 +266,9 @@ export class PostChain {
   render(): void {
     this.preCamera.copy(this.mainCamera, false);
     this.preCamera.layers.set(0);
-    // (The inverse projection is also the heat haze's, so it is kept up to date with or without fog.)
+    // (The inverse projection is also the heat haze's, so both are kept up to date with or without fog.)
     fogU.projInv.value.copy(this.mainCamera.projectionMatrixInverse);
-    if (this.fogCube) fogU.camWorld.value.copy(this.mainCamera.matrixWorld);
+    fogU.camWorld.value.copy(this.mainCamera.matrixWorld);
     this.pipeline.render();
   }
 }

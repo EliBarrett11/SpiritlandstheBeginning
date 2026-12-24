@@ -18,8 +18,10 @@ import { SpellTestRange } from './ui/spellTest';
 import { SpellShop } from './ui/spellShop';
 import { Arena } from './ui/arena';
 import { WeatherTest } from './ui/weatherTest';
-import { setFronts, uOvercast } from './render/weather';
-import { coverAt, frontAt, skyState, type FrontNow } from './render/weatherLook';
+import { setFronts, uGreySky, uOvercast } from './render/weather';
+import { coverAt, frontAt, rainAt, skyState, type FrontNow } from './render/weatherLook';
+import { cloudFade, cloudU } from './render/clouds';
+import { RainView } from './render/rainFx';
 import { WEATHER_CALM, WEATHER_OFF } from './sim/weather';
 import { TideWater } from './render/tideWater';
 import { BlessView } from './render/blessView';
@@ -34,7 +36,7 @@ import { CombatOverlay } from './ui/combatOverlay';
 import { MapMarkers } from './ui/mapMarkers';
 import { AlertFeed } from './ui/alerts';
 import { CampfireFx } from './render/campfireFx';
-import { fogU, heatU, jungleMistU, outlineU, PostChain, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
+import { fogU, heatU, jungleMistU, outlineU, PostChain, rainMistU, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { MOUNTAIN_LOOK, lookNum } from './render/spellLooks';
 import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
 import { dayPart, frameMoon, frameSun, localHour, matchHour, matchSkyFrame, moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type SkyFrame, type V3 } from './render/timeOfDay';
@@ -507,6 +509,7 @@ async function boot(): Promise<void> {
     rivals = rivalVillages.map((v) => new Rival(world, v, level, nearestSide(world, v, sides)));
     rival = rivals[0] ?? null;
     if (rivals.length) world.issue({ kind: 'startMatch', villages: sides, popCap: pop, wild: spellTestOn ? 0 : wild, weather: spellTestOn ? WEATHER_OFF : weather });
+    if (rivals.length && !spellTestOn && weather !== WEATHER_OFF && !gfx.simple) post.addClouds(atmosphere);
     screens?.showChip(true);
   };
   const leaveUrl = (): string => {
@@ -1030,6 +1033,32 @@ async function boot(): Promise<void> {
   budget.register('Weather', 0.3);
   const frontsNow: FrontNow[] = [], frontsSoon: FrontNow[] = [];
   let windSet = false;
+  // Step 101: clouds and rain. (With the weather Off none of it is made or drawn; Lowest has no clouds.)
+  if (weatherTest && !gfx.simple) post.addClouds(atmosphere);
+  const rainView = new RainView((x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(rainView.group);
+  const kindAtDir = { face: 0, s: 0, t: 0 }, spotDir = [0, 0, 0];
+  /** Where rain falls (0..1): the sea and Greenwood; the other terrains get weather of their own later. */
+  const rainyAt = (d: readonly number[]): { rain: number; land: number } => {
+    const land = Math.min(1, Math.max(0, (heightField.groundDir(d[0], d[1], d[2]) + 1) / 2));
+    if (!kindMap) return { rain: 1, land };
+    const q = dirToFace(d[0], d[1], d[2], kindAtDir);
+    return { rain: 1 - land * (1 - kindMap.plainAt(q.face, q.s, q.t)), land };
+  };
+  /** What a front does to the land it is over now: how much of it gets rain, and how much is woods (broken cloud). */
+  const overLand = (f: FrontNow): void => {
+    const side = [f.way[1] * f.dir[2] - f.way[2] * f.dir[1], f.way[2] * f.dir[0] - f.way[0] * f.dir[2], f.way[0] * f.dir[1] - f.way[1] * f.dir[0]];
+    let rain = 0, woods = 0, n = 0;
+    for (const [r, m] of [[0, 1], [0.35, 6], [0.65, 8]]) for (let k = 0; k < m; k++, n++) {
+      const a = (k / m) * Math.PI * 2, x = (Math.cos(a) * r * f.radiusM) / R, y = (Math.sin(a) * r * f.radiusM) / R;
+      for (let c = 0; c < 3; c++) spotDir[c] = f.dir[c] + f.way[c] * x + side[c] * y;
+      const w = rainyAt(spotDir);
+      rain += w.rain;
+      woods += w.rain * w.land;
+    }
+    f.rain = rain / n;
+    f.gaps = Math.min(1, (woods / n) * 1.2) * 0.8;
+  };
   const updateWeather = (dt: number, alpha: number): void => {
     const W = world.weather;
     frontsNow.length = frontsSoon.length = 0;
@@ -1046,11 +1075,28 @@ async function boot(): Promise<void> {
         frontsSoon.push(frontAt(f, world.tick + alpha + 150));
       }
     }
+    for (const f of frontsNow) overLand(f);
     setFronts(frontsNow, uWind.value, (world.tick + alpha) / 10);
     minimap.fronts = frontsNow;
     // The sky turns grey only for a camera down below the cloud.
     const c = cam.camera.position, below = Math.min(1, Math.max(0, (110 - cam.rig.altitude) / 60));
     uOvercast.value = below > 0 && frontsNow.length ? coverAt(frontsNow, c.toArray(weatherAt)) * below : 0;
+    // Clouds: whole from the planet view, gone when zoomed in (only far ones are left).
+    const alt = cam.rig.altitude, quality = presetOf(gfx);
+    cloudU.on.value = frontsNow.length && !gfx.simple ? 1 : 0;
+    cloudU.far.value = cloudFade(alt);
+    cloudU.steps.value = quality === 'low' ? 8 : quality === 'medium' ? 16 : 24;
+    cloudU.drift.value.copy(uWind.value).multiplyScalar(((world.tick + alpha) / 10) * 1.3);
+    // Rain where the camera looks.
+    const focus = cam.rig.focus.toArray(weatherAt);
+    const rain = frontsNow.length ? rainAt(frontsNow, focus) * rainyAt(focus).rain : 0;
+    const sunUp = Math.min(1, Math.max(0, (sunV.dot(upV.copy(cam.rig.focus).normalize()) + 0.06) / 0.4));
+    rainView.amount = gfx.simple ? 0.2 : quality === 'low' ? 0.35 : quality === 'medium' ? 0.5 : 1;
+    rainView.update(upV, alt, rain, uWind.value, 1 + 1.4 * rain, sunUp);
+    uGreySky.value.setRGB(0.02 + 0.42 * sunUp, 0.027 + 0.46 * sunUp, 0.045 + 0.52 * sunUp);
+    rainMistU.from.value = 25 + alt * 1.5;
+    rainMistU.strength.value = 0.6 * rain * Math.min(1, Math.max(0, (150 - alt) / 80));
+    rainMistU.colour.value.setRGB(0.02 + 0.25 * sunUp, 0.027 + 0.28 * sunUp, 0.04 + 0.31 * sunUp);
   };
   const weatherAt = [0, 0, 0];
   spellInput.vesselAt = (x, y) => vesselView.vesselAt(x, y, cam.camera);
@@ -1631,7 +1677,7 @@ async function boot(): Promise<void> {
   w.__game = {
     /** Step 100, tools: the fronts now (as drawn), the wind, and the weather test page's choices. */
     weather: {
-      info: () => ({ level: world.weather.level, fronts: frontsNow.map((f) => ({ ...f, dir: [...f.dir] })), wind: uWind.value.toArray(), overcast: uOvercast.value }),
+      info: () => ({ level: world.weather.level, fronts: frontsNow.map((f) => ({ ...f, dir: [...f.dir] })), rain: rainMistU.strength.value, wind: uWind.value.toArray(), overcast: uOvercast.value }),
       test: weatherTest,
     },
     /** Step 78, tools: the wildlife near the camera (counts by species) and putting a group down at a direction. */
