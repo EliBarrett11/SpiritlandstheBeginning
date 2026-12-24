@@ -12,6 +12,9 @@ import { LAND, SPELLS, SPELL_GATHER, SPELL_SUN, SPELL_FEATHER, SPELL_GATE, SPELL
 import type { GameCamera } from '../render/camera';
 import { GHOST_LAVA, GHOST_OK, SpellGhost } from '../render/spellGhost';
 
+/** Step 102: her reach: pale, and amber when the aim is past it (she will walk closer first). */
+const REACH = new THREE.Color(0.95, 0.92, 0.8);
+const REACH_FAR = new THREE.Color(1.0, 0.62, 0.2);
 const GHOST_WATER = new THREE.Color(0.35, 0.65, 1.0);
 const GHOST_LEAF = new THREE.Color(0.45, 0.9, 0.3);
 /** Batch 2: each blessing's ring colour (shared with the view's zone rings). */
@@ -187,7 +190,7 @@ export class SpellInput {
   }
 
   /** A right-click: stops aiming, or moves her. Returns true if it was taken. */
-  rightClick(x: number, y: number): boolean {
+  rightClick(x: number, y: number, queue = false): boolean {
     if (this.aiming >= 0) {
       this.aiming = -1;
       return true;
@@ -212,7 +215,7 @@ export class SpellInput {
     const d = g.clone().normalize().multiplyScalar(SPHERE_UNITS);
     const target: [number, number, number] = [Math.round(d.x), Math.round(d.y), Math.round(d.z)];
     if (me?.vessel) this.world.issue({ kind: 'sail', village: PLAYER_VILLAGE, vessel: me.vessel, target });
-    else this.world.issue({ kind: 'moveUnits', ids: [id], target });
+    else this.world.issue({ kind: 'moveUnits', ids: [id], target, queue });
     return true;
   }
 
@@ -278,6 +281,11 @@ export class SpellInput {
     const at = g.clone();
     this.ghost.begin();
     const s = this.aiming;
+    // Step 102: how far she reaches from where she stands (past it she walks closer first).
+    const reach = this.world.units.spellRangeCm(me, s) / 100;
+    const near = from.clone().normalize().angleTo(at.clone().normalize()) * R <= reach;
+    this.ghost.ring(from, reach - 0.22, reach + 0.22, near ? REACH : REACH_FAR, 0.6, 0.6, 128);
+    this.ghost.ring(from, reach - 3, reach - 0.22, near ? REACH : REACH_FAR, 0, 0.13, 128);
     // Step 47: the land as the spell will leave it (a ghostly surface), worked out again when the aim moves.
     if (s === SPELL_LEVEL || s === SPELL_BRIDGE || s === SPELL_HUNGER) this.landPreview(s, me.p, at, now);
     else this.ghost.land.hide();

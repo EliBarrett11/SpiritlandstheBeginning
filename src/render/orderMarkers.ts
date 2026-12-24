@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { length, smoothstep, uniform, uv } from 'three/tsl';
 import type { World } from '../sim';
-import { ORDER_CHOP, ORDER_MOVE, type Unit } from '../sim/units';
+import { ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CHOP, ORDER_GUARD, ORDER_MOVE, ORDER_TRAIN, type QueuedOrder, type Unit } from '../sim/units';
 import { CUTOUT_LAYER, type TreeView } from './trees';
 import { R } from './terrainMath';
 
@@ -126,22 +126,31 @@ export class OrderMarkers {
       const a = this._a, b = this._p;
       for (const u of world.units.list) {
         if (!selected.has(u.id)) continue;
-        if (u.order !== ORDER_MOVE && u.order !== ORDER_CHOP && !u.queue.length) continue;
+        if (u.order !== ORDER_MOVE && u.order !== ORDER_CHOP && u.order !== ORDER_AMOVE && !u.queue.length) continue;
         this.at(u.p[0], u.p[1], u.p[2], a);
-        if (this.current(u, b)) {
+        if (this.current(world, u, b)) {
           this.seg(a, b);
           this.dot(b);
           a.copy(b);
         }
         for (const o of u.queue) {
-          if (o.kind === 'move') this.at(o.target[0], o.target[1], o.target[2], b);
-          else this.treeAt(o.tree, b);
+          if (!this.place(world, u, o, b)) continue;
           this.seg(a, b);
           this.dot(b);
           a.copy(b);
         }
       }
     }
+    // Step 102: the beat of each selected patrol, always shown.
+    if (selected.size)
+      for (const u of world.units.list) {
+        if (!u.patrol || !selected.has(u.id)) continue;
+        this.at(u.patrol[0], u.patrol[1], u.patrol[2], this._a);
+        this.at(u.post[0], u.post[1], u.post[2], this._p);
+        this.seg(this._a, this._p);
+        this.dot(this._a);
+        this.dot(this._p);
+      }
     this.dots.count = this.nDots;
     if (this.nDots) this.dots.instanceMatrix.needsUpdate = true;
     const g = this.lines.geometry;
@@ -156,15 +165,37 @@ export class OrderMarkers {
     this.dots.visible = this.nDots > 0;
   }
 
-  private current(u: Unit, out: THREE.Vector3): boolean {
-    if (u.order === ORDER_MOVE) {
-      this.at(u.target[0], u.target[1], u.target[2], out);
-      return true;
+  private building(world: World, id: number, out: THREE.Vector3): boolean {
+    const b = world.units.building(id);
+    if (!b) return false;
+    const c = world.units.info(b).c;
+    this.at(c[0], c[1], c[2], out);
+    return true;
+  }
+
+  /** Step 102: where a queued order takes a unit; false when it has no place on the ground. */
+  private place(world: World, u: Unit, o: QueuedOrder, out: THREE.Vector3): boolean {
+    if (o.kind === 'move') return !!this.at(o.target[0], o.target[1], o.target[2], out);
+    if (o.kind === 'chop') return !!this.treeAt(o.tree, out);
+    const c = o.cmd as { target?: readonly number[]; site?: number; lodge?: number; tower?: number; building?: number; unit?: number; kind: string };
+    if (c.target) return !!this.at(c.target[0], c.target[1], c.target[2], out);
+    const id = c.site ?? c.lodge ?? c.tower ?? c.building;
+    if (id) return this.building(world, id, out);
+    if (c.unit) {
+      const foe = world.units.byId(c.unit);
+      return !!foe && !!this.at(foe.p[0], foe.p[1], foe.p[2], out);
     }
-    if (u.order === ORDER_CHOP && u.tree >= 0) {
-      this.treeAt(u.tree, out);
-      return true;
-    }
+    const circle = c.kind === 'pray' ? world.units.circleCentreOf(u.village) : null;
+    return !!circle && !!this.at(circle[0], circle[1], circle[2], out);
+  }
+
+  private current(world: World, u: Unit, out: THREE.Vector3): boolean {
+    if (u.order === ORDER_MOVE) return !!this.at(u.target[0], u.target[1], u.target[2], out);
+    if (u.order === ORDER_CHOP && u.tree >= 0) return !!this.treeAt(u.tree, out);
+    if (u.order === ORDER_AMOVE || u.order === ORDER_GUARD) return !!this.at(u.post[0], u.post[1], u.post[2], out);
+    if (u.order === ORDER_BUILD) return this.building(world, u.site, out);
+    if (u.order === ORDER_TRAIN) return this.building(world, u.lodge, out);
+    if (u.order === ORDER_ATTACK && u.foeB) return this.building(world, u.foeB, out);
     return false;
   }
 }

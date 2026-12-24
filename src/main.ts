@@ -11,6 +11,11 @@ import { Atmosphere, mistU } from './render/atmosphereGpu';
 import { Sea, bakeHeightCube, lakeField, rebakeHeightCube } from './render/sea';
 import { SpellView } from './render/spellView';
 import { SpellGhost } from './render/spellGhost';
+import { SeeThrough } from './render/seeThrough';
+import { MatchRecorder, MatchReplay } from './sim/record';
+import { controlsOpen, openControls } from './ui/controlsPage';
+import { ResumeBar } from './ui/resumeBar';
+import { dropMatch, loadMatch, saveMatch } from './ui/saveSlot';
 import { SpellInput } from './input/spells';
 import { spellSpots } from './render/spellSpots';
 import { SPELL_NAMES, SPELLS } from './sim/spells';
@@ -174,6 +179,8 @@ async function boot(): Promise<void> {
   // Terrain types update (P1): ?land= holds the Planet panel's settings (a planet code; Classic when left out).
   const planetSettings = parsePlanetCode(params.get('land') ?? '')?.settings ?? CLASSIC;
   const world = new World(seedParam === null ? DEFAULT_SEED : Number(seedParam) | 0, planetSettings);
+  // Step 102: the match is written down from the first command, for Save and Continue.
+  const recorder = new MatchRecorder(world);
   const heightField = new HeightField(world.terrain);
   setGroundHeight((x, y, z) => heightField.groundDir(x, y, z));
   setVillages(world.terrain);
@@ -489,6 +496,13 @@ async function boot(): Promise<void> {
     const sunNow = [0, 0, 0];
     setHutClock((dir) => localHour(F, sunV.toArray(sunNow), dir) * 3600);
   }
+  // Step 102: Continue on the title loads the page with ?resume=1.
+  const savedGame = matchMode && params.get('resume') === '1' ? loadMatch() : null;
+  if (params.has('resume')) {
+    const u = new URL(location.href);
+    u.searchParams.delete('resume');
+    history.replaceState(null, '', u.toString());
+  }
   const showTitle = matchMode && !spellTestOn && !params.has('start') && params.get('title') !== '0'; // the Spell Test Range opens straight in
   // Step 18: the match setup. Its choices live in the address (?seed, ?ai, ?rival, ?fog, ?village, ?speed), so Restart
   // and Leave keep them. A different map, rival village, fog or start reloads the page with ?start=match (straight in).
@@ -500,13 +514,34 @@ async function boot(): Promise<void> {
   };
   // Tools' ?rivals= list fixes the sides: the setup's rival choices are then not used.
   const fixedSides = params.get('rivals') !== null;
+  /** Step 102: the difficulty being played; true while a saved match is played forward. */
+  let levelNow = aiLevel, resuming = false;
+  /**
+   * Step 102: keeps the match for Continue on the title: every minute, on pause and when the page is left. Not the test
+   * ranges, nor a match over or under half a minute old (it would take the place of a longer one).
+   */
+  const keepMatch = (mark: boolean): boolean => {
+    if (!screens || spellTestOn || resuming || recorder.begin < 0 || !world.match.on || endShown || world.tick - recorder.begin < 300) return false;
+    if (mark) recorder.mark();
+    const ok = saveMatch(
+      { seed: world.terrain.seed, ticks: world.tick, tribe: me, rivals: rivalVillages.length, level: levelNow, at: Date.now() },
+      { search: location.search, level: levelNow, speed: screens.speedX, groups: orders.groups.map((g) => g ?? []), view: { dir: cam.rig.focus.clone().normalize().toArray(), altitude: cam.rig.targetAltitude } },
+      recorder.json(),
+    );
+    screens.setSaveNote(ok ? 'Your match is saved. Continue on the title picks it up.' : 'This browser has no room to save the match.');
+    return ok;
+  };
+  let endShown = false;
   const beginMatch = (level: number, pop = popLimit, wild = wildLevel, weather = weatherLevel): void => {
     // Step 40: every rival first goes for the nearest other side (ties: the lower village); when that side is out it
     // turns on the next nearest (Rival.retarget).
     const sides = [me, ...rivalVillages];
-    rivals = rivalVillages.map((v) => new Rival(world, v, level, nearestSide(world, v, sides)));
+    recorder.begin = world.tick;
+    levelNow = level;
+    recorder.rivals(() => (rivals = rivalVillages.map((v) => new Rival(world, v, level, nearestSide(world, v, sides)))));
     rival = rivals[0] ?? null;
-    if (rivals.length) world.issue({ kind: 'startMatch', villages: sides, popCap: pop, wild: spellTestOn ? 0 : wild, weather: spellTestOn ? WEATHER_OFF : weather });
+    // (Step 102: a saved match brings its own start command.)
+    if (rivals.length && !world.locked && !resuming) world.issue({ kind: 'startMatch', villages: sides, popCap: pop, wild: spellTestOn ? 0 : wild, weather: spellTestOn ? WEATHER_OFF : weather });
     screens?.showChip(true);
   };
   const setupUrl = (c: MatchSetup, start: boolean): string => {
@@ -556,14 +591,14 @@ async function boot(): Promise<void> {
       beginMatch(c.level, c.pop, c.wild, c.weather);
     },
     mapOf,
-    pause: () => {},
+    pause: (on) => { if (on) keepMatch(true); },
     speed: () => {},
     restart: () => location.reload(),
-    leave: () => { location.href = leaveUrl(); },
+    leave: () => { keepMatch(true); location.href = leaveUrl(); },
   }) : null;
   /** One rules tick, the rival thinking first (its commands go in like a player's). */
   const stepWorld = (): void => {
-    if (rivals.length) budget.measure('Rival', () => { for (const r of rivals) r.step(); });
+    if (rivals.length) budget.measure('Rival', () => recorder.rivals(() => { for (const r of rivals) r.step(); }));
     world.step();
   };
   if (startMode === 'match') {
@@ -811,7 +846,10 @@ async function boot(): Promise<void> {
   scene.add(hoverRing.mesh);
   const settingsMenu = new SettingsMenu({
     busy: (on) => world.issue({ kind: 'setBusy', village: PLAYER_VILLAGE, on }),
+    plan: (woodPct, keepFree) => world.issue({ kind: 'workPlan', village: PLAYER_VILLAGE, woodPct, keepFree }),
     edge: (on) => (cam.edgeScroll = on),
+    seeThrough: (on) => (seeThrough.enabled = on),
+    controls: () => openControls(),
     fullscreen: () => {
       // Full screen with the keyboard held: Chrome then passes Ctrl+1-9 to the page (in a window it keeps them).
       const kb = (navigator as unknown as { keyboard?: { lock?: (codes?: string[]) => Promise<void> } }).keyboard;
@@ -820,7 +858,15 @@ async function boot(): Promise<void> {
       else void document.documentElement.requestFullscreen().then(() => kb?.lock?.(codes)).catch(() => {});
     },
   }, cam.edgeScroll);
+  // Step 102: a line round people behind trees and other cover; a Watch Tower's reach.
+  const seeThrough = new SeeThrough();
+  seeThrough.enabled = settings.seeThrough;
+  scene.add(seeThrough.mesh);
+  budget.register('Units through cover', 0.1);
+  const towerRings = new SpellGhost((x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(towerRings.mesh);
   const build = new BuildInput(world, kin, cam, orders, ghost, hutRing, hoverRing, renderer.domElement, settingsMenu);
+  build.reach = towerRings;
   orders.hooks = {
     hut: () => (build.placing && build.placeType === HUT ? build.stop() : build.startHut()),
     lodge: (t: number) => (build.placing && build.placeType === t ? build.stop() : build.startHut(t)),
@@ -1250,7 +1296,7 @@ async function boot(): Promise<void> {
       }
     }
     if (e.button === 2 && Math.hypot(e.clientX - sel.rightX, e.clientY - sel.rightY) < 5 && (spellInput.aiming >= 0 || (spellInput.caster() !== null && !orders.own().length))) {
-      spellInput.rightClick(e.clientX, e.clientY);
+      spellInput.rightClick(e.clientX, e.clientY, e.shiftKey);
       return;
     }
     if (e.button === 0 && sel.on) {
@@ -2796,7 +2842,33 @@ async function boot(): Promise<void> {
 
   // Step 15b: the title waits in front of the village (two ticks run so the village stands behind it), or the match
   // begins at once.
-  if (showTitle && screens) {
+  // Step 102: a saved match is played forward to where it was left, behind a progress bar.
+  if (savedGame && screens) {
+    resuming = true;
+    const replay = new MatchReplay(world, savedGame.record, () => beginMatch(savedGame.level), stepWorld);
+    recorder.restart();
+    const bar = new ResumeBar();
+    while (!replay.done) {
+      const until = performance.now() + 40;
+      replay.run(() => performance.now() > until);
+      bar.set(replay.progress, world.tick);
+      await new Promise((r) => setTimeout(r));
+    }
+    resuming = false;
+    if (replay.differs) {
+      // An update changed the rules since: the same orders no longer give the same match.
+      dropMatch();
+      bar.failed(() => { location.href = leaveUrl(); });
+      return;
+    }
+    bar.close();
+    savedGame.groups.forEach((g, k) => (orders.groups[k] = g));
+    if (savedGame.view) cam.setView({ dir: savedGame.view.dir as [number, number, number], altitude: savedGame.view.altitude });
+    settingsMenu.setPlan(world.units.woodPct[me], world.units.keepFree[me]);
+    settingsMenu.setBusy(!!world.units.busy[me]);
+    screens.setSpeed(savedGame.speed);
+    screens.setPaused(true);
+  } else if (showTitle && screens) {
     stepWorld();
     stepWorld();
     screens.showTitle(loaded);
@@ -2805,8 +2877,9 @@ async function boot(): Promise<void> {
     beginMatch(aiLevel);
   }
   /** The rules' pace: 0 behind the title, while paused or at the end; else the chosen game speed. */
-  const matchRate = (): number => (!screens ? 1 : screens.titleShown || screens.paused ? 0 : screens.speedX);
-  let endShown = false;
+  const matchRate = (): number => (!screens ? 1 : screens.titleShown || screens.paused || controlsOpen() ? 0 : screens.speedX);
+  let savedAt = performance.now();
+  addEventListener('pagehide', () => keepMatch(true));
 
   renderer.setAnimationLoop((time: number) => {
     framesDrawn++;
@@ -2829,6 +2902,11 @@ async function boot(): Promise<void> {
       ticks++;
     }
     if (ticks === MAX_TICKS_PER_FRAME) accumulator = 0;
+    // Step 102: the match is kept every minute (without a checksum, which would cost the frame a few ms).
+    if (ticks && now - savedAt > 60000) {
+      savedAt = now;
+      keepMatch(false);
+    }
     const alpha = accumulator / TICK_MS; // interpolation factor for rendering between ticks
     void alpha;
     budget.report('Game rules and interface', performance.now() - t0);
@@ -2882,6 +2960,22 @@ async function boot(): Promise<void> {
       kin.extraRings = callers.rings(kin.selected);
       kin.sunDir.copy(sunV);
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
+      budget.measure('Units through cover', () => {
+        seeThrough.begin();
+        if (seeThrough.enabled && !viewMode && !unitView) {
+          const c = cam.camera;
+          seeThrough.gain.value = 0.9 / Math.max(0.5, renderer.toneMappingExposure);
+          seeThrough.pixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / Math.max(1, innerHeight);
+          // Only people the player can see now (those in the fog are left out by the views' own lists).
+          kin.forShown((id, feet, tribe) => seeThrough.add(feet, 1, tribe, kin.selected.has(id) ? 1 : 0.7));
+          for (const u of callerUnits) {
+            if (u.state !== ALIVE || callers.hidden.has(u.id)) continue;
+            const f = callers.feetOf(u.id);
+            if (f) seeThrough.add(f, 1.1, u.tribe, 1);
+          }
+        }
+        seeThrough.end();
+      });
       combatFx.update(world.units.balls, world.units.impacts, world.tick, alpha, cam.camera, unitDt);
       budget.report('Fight fire', combatFx.ms);
       dizzyFx.update(world.units.list, (u) => world.units.hpMax(u), (id, out) => kin.headOf(id, out) ?? callers.headOf(id, out), cam.camera, now / 1000);
@@ -3319,6 +3413,7 @@ async function boot(): Promise<void> {
       const outAt = mine >= 0 && M.sides.length > 2 ? M.outAt[mine] : -1;
       if ((M.endedAt >= 0 || outAt >= 0) && !endShown) {
         endShown = true;
+        dropMatch(); // step 102: nothing left to continue
         const order = [mine, ...M.sides.map((_, k) => k).filter((k) => k !== mine)];
         screens.showEnd({
           result: M.winner === PLAYER_VILLAGE ? 'win' : M.winner === -2 && outAt < 0 ? 'draw' : 'lose',
@@ -3326,6 +3421,7 @@ async function boot(): Promise<void> {
           rivals: M.sides.length - 1,
           names: order.map((k) => (k === mine ? 'Your tribe' : M.sides.length > 2 ? TRIBE_NAMES[M.sides[k] % 4] : 'Rival')),
           tallies: order.map((k) => M.tally[k]),
+          tribes: order.map((k) => M.sides[k] % 4),
         });
       }
     }

@@ -1,6 +1,6 @@
 import { ICON_BUILD, ICON_CHOP, ICON_HUT, ICON_IDLE, ICON_KIN, ICON_LIFE, ICON_LODGE, ICON_LOOKOUT, ICON_MOVE, ICON_SETTINGS, ICON_SHRINE, ICON_STOP, ICON_WOOD } from './icons';
 import { ICON_FIRE, ICON_MANA, ICON_PRAY, ICON_CANOE, ICON_BALLOON, ICON_LAND } from './icons';
-import { ICON_AMOVE, ICON_ATTACK, ICON_DISGUISE, ICON_EMBER, ICON_GUARD, ICON_HOLD, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_SNEAK, ICON_WARRIOR } from './icons';
+import { ICON_AMOVE, ICON_ATTACK, ICON_DISGUISE, ICON_EMBER, ICON_GUARD, ICON_HOLD, ICON_PATROL, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_SNEAK, ICON_WARRIOR } from './icons';
 
 /** Step 10b: the kinds in a selection (role 0 Kin .. 4 Shade): icon, one, many. */
 const KINDS: [string, string, string][] = [
@@ -38,7 +38,7 @@ export interface HudInfo {
   /** Step 9b: what the first selected Kin is doing (under the portrait). */
   doing: string;
   /** An order button waiting for a click on the ground or a tree (step 10b: or a dummy). */
-  mode: 'move' | 'chop' | 'attack' | 'amove' | 'guard' | 'repair' | 'fire' | null;
+  mode: 'move' | 'chop' | 'attack' | 'amove' | 'guard' | 'patrol' | 'repair' | 'fire' | null;
   /** Step 9b: the build bar shown without a selection (B), and a Hut plot being placed. */
   build: boolean;
   placing: boolean;
@@ -53,7 +53,8 @@ export interface HudInfo {
 }
 
 export interface HudHandlers {
-  idle(): void;
+  /** Step 102: `all` (Shift): every idle Kin near the middle of the view. */
+  idle(all: boolean): void;
   move(): void;
   chop(): void;
   stop(): void;
@@ -67,6 +68,8 @@ export interface HudHandlers {
   attack(): void;
   amove(): void;
   guard(): void;
+  /** Step 102: warriors walk between here and a point. */
+  patrol(): void;
   hold(): void;
   disguise(): void;
   sneak(): void;
@@ -104,13 +107,14 @@ const LODGE_BTNS: [number, string, number, string][] = [
   [2, 'Spirit Circle', 10, 'Spirit Circle: one at a time (build a new one if yours is lost). Kin pray there, your Spiritcaller comes back there, and it brings a large area of land round where it stands. 10 wood, 3 x 3 plot.'],
 ];
 
-const BUTTONS: [Exclude<keyof HudHandlers, 'lodge' | 'narrow' | 'pick' | 'army'>, string, string, string, string][] = [
+const BUTTONS: [Exclude<keyof HudHandlers, 'lodge' | 'narrow' | 'pick' | 'army' | 'idle'>, string, string, string, string][] = [
   ['move', 'Move', 'M', ICON_MOVE, 'Move: then click the ground (or right-click it). Shift queues the order. Warriors end in a block, shields in front.'],
   ['chop', 'Chop', 'C', ICON_CHOP, 'Chop: then click a tree (or right-click it). They carry the logs to the woodpile.'],
   ['attack', 'Attack', 'F', ICON_ATTACK, 'Attack: then click an enemy, an enemy building or a dummy (or right-click it). Each strikes in its own way, at its own reach; Kin fight with their fists.'],
   ['amove', 'Attack-move', 'G', ICON_AMOVE, 'Attack-move: then click the ground. They march there and strike whatever they meet on the way.'],
   ['stop', 'Stop', 'H', ICON_STOP, 'Stop: they stand where they are and forget their orders.'],
   ['guard', 'Guard', 'T', ICON_GUARD, 'Guard: then click a spot. They stay within 8 m of it, strike what comes near, and return.'],
+  ['patrol', 'Patrol', 'X', ICON_PATROL, 'Patrol: then click a spot. They walk there and back, over and over, and fight what they meet.'],
   ['hold', 'Stand ground', 'Z', ICON_HOLD, 'Stand ground: they never take a step by themselves, and strike only what is in reach.'],
   ['disguise', 'Disguise', 'V', ICON_DISGUISE, "Disguise: Shades put on another tribe's look (each press the next tribe, then their own again). Shift+V takes it off."],
   ['sneak', 'Sneak', 'N', ICON_SNEAK, 'Sneak: Shades go slowly, bent low (1.8 m/s). Press again to walk.'],
@@ -122,7 +126,7 @@ const BUTTONS: [Exclude<keyof HudHandlers, 'lodge' | 'narrow' | 'pick' | 'army'>
   ['life', 'Village life', 'L', ICON_LIFE, 'Village life: they go home to the village (a carried log is put down).'],
 ];
 /** Step 10b: which buttons need Kin, warriors or Shades in the selection. */
-const NEEDS: Record<string, 'kin' | 'war' | 'shade' | 'singer' | 'aboard'> = { land: 'aboard', chop: 'kin', life: 'kin', pray: 'kin', repair: 'kin', amove: 'war', guard: 'war', hold: 'war', disguise: 'shade', sneak: 'shade', setFire: 'shade', chant: 'singer' };
+const NEEDS: Record<string, 'kin' | 'war' | 'shade' | 'singer' | 'aboard'> = { land: 'aboard', chop: 'kin', life: 'kin', pray: 'kin', repair: 'kin', amove: 'war', guard: 'war', patrol: 'war', hold: 'war', disguise: 'shade', sneak: 'shade', setFire: 'shade', chant: 'singer' };
 
 /** Step 9b: the build bar: the Hut, and the buildings still to come (greyed). Step 10a: the lodges are in. */
 const LATER: [string, string][] = [
@@ -204,9 +208,9 @@ export class Hud {
     [this.warBox, this.warEl] = stat(ICON_WARRIOR, 'Warriors');
     let tr: HTMLElement;
     [tr, this.tribeEl] = stat(ICON_HUT, `Your tribe: Kin and warriors, out of the most a tribe can be (${TRIBE_CAP})`);
-    [this.idleBox, this.idleEl] = stat(ICON_IDLE, 'Idle Kin: click (or . / F1) to find the next one');
+    [this.idleBox, this.idleEl] = stat(ICON_IDLE, 'Idle Kin: each click (or F1 or .) adds one more to your selection. Shift+click selects every idle Kin near where you are looking.');
     this.idleBox.classList.add('hud-click');
-    this.idleBox.addEventListener('click', () => h.idle());
+    this.idleBox.addEventListener('click', (e) => h.idle(e.shiftKey));
     // Step 17c: warriors click to select the whole army (F2); idle warriors (F3) beside the idle Kin.
     this.warBox.classList.add('hud-click');
     this.warBox.addEventListener('click', () => h.army(false));
@@ -279,7 +283,7 @@ export class Hud {
     tag.dataset.tip = 'Build (B)';
     this.hutBtn = document.createElement('button');
     this.hutBtn.className = 'hud-btn hud-tile';
-    this.hutBtn.dataset.tip = 'Hut (B), 5 wood: houses 4 Kin, grows to 7 and 10. Click a plot, R / wheel turns it, Shift places more.';
+    this.hutBtn.dataset.tip = 'Hut (B), 5 wood: houses 4 Kin, grows to 7 and 10. Click a plot, R / wheel turns it, Shift places more (the same Kin build them one after another).';
     this.hutBtn.innerHTML = `${ICON_HUT}<span class="hud-label">Hut</span><span class="hud-cost">${ICON_WOOD}5</span><kbd>B</kbd>`;
     this.hutBtn.addEventListener('click', (e) => {
       e.stopPropagation();

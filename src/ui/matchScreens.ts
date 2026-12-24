@@ -4,7 +4,9 @@
  * tally), and a small chip at the top right (pause, speed, the Spiritcaller's return). Carved dark wood and smoked
  * hide like the rest of the interface; the DOM is touched only when something shown changes.
  */
-import type { SideTally } from '../sim/match';
+import { HISTORY_EVERY, type SideTally } from '../sim/match';
+import { openControls } from './controlsPage';
+import { resumeUrl, savedInfo } from './saveSlot';
 import { groundColour } from './minimapMath';
 import { WILD_LEVEL_NAMES, WILD_NORMAL } from '../sim/wild';
 import { WEATHER_CALM, WEATHER_LEVEL_NAMES } from '../sim/weather';
@@ -71,6 +73,8 @@ export const START_SIZES = [
   { name: 'Standard', kin: 12, huts: 3, wood: 5 },
   { name: 'Large', kin: 20, huts: 5, wood: 20 },
 ] as const;
+/** Step 102: the tribes' colours, light enough to read on dark wood (Bison, Lion, Serpent, Owl). */
+const TRIBE_LINE = ['#e8664f', '#8aa0ff', '#62c47a', '#f2bd45'] as const;
 const MAP_MAX = 9999;
 /** Step 43: the population limits on offer (people per tribe). */
 export const POP_LIMITS = [50, 100, 150, 200] as const;
@@ -105,6 +109,7 @@ export interface MatchScreenHandlers {
   pause(on: boolean): void;
   speed(x: number): void;
   restart(): void;
+  /** Keeps the match first where it can be kept (step 102: Continue on the title picks it up). */
   leave(): void;
 }
 
@@ -117,6 +122,8 @@ export interface EndInfo {
   /** Step 40: how many rivals there were (1 when left out). */
   rivals?: number;
   tallies: SideTally[];
+  /** Step 102: each side's tribe (0 Bison .. 3 Owl), for the graph's colours. */
+  tribes: number[];
 }
 
 const el = (tag: string, cls: string, text?: string): HTMLElement => {
@@ -154,6 +161,7 @@ export class MatchScreens {
   private seedLabel!: HTMLElement;
   private drawTimer = 0;
   private lastChip = '';
+  private readonly saveNote: HTMLElement;
   paused = false;
   speedX = 1;
 
@@ -181,11 +189,16 @@ export class MatchScreens {
     pb.append(sr);
     const again = el('button', 'match-btn', 'Restart') as HTMLButtonElement;
     again.addEventListener('click', () => this.h.restart());
-    const leave = el('button', 'match-btn', 'Leave to the title') as HTMLButtonElement;
+    // Step 102: leaving keeps the match for Continue on the title.
+    const leave = el('button', 'match-btn', 'Save and leave') as HTMLButtonElement;
     leave.addEventListener('click', () => this.h.leave());
+    const keys = el('button', 'match-btn', 'Controls') as HTMLButtonElement;
+    keys.addEventListener('click', () => openControls());
     const r2 = el('div', 'match-row');
-    r2.append(again, leave);
+    r2.append(leave, keys, again);
     pb.append(r2);
+    this.saveNote = el('div', 'match-hint', '');
+    pb.append(this.saveNote);
     this.pauseEl.append(pb);
     this.pauseEl.style.display = 'none';
 
@@ -346,6 +359,20 @@ export class MatchScreens {
       if (e.code === 'Enter' && this.titleShown) { e.preventDefault(); begin(); }
     });
     box.append(go);
+    // Step 102: the match left unfinished, and the controls page.
+    const more = el('div', 'match-row');
+    const saved = savedInfo();
+    if (saved) {
+      const cont = el('button', 'match-btn', `Continue your match (${clockOf(saved.ticks)})`) as HTMLButtonElement;
+      cont.dataset.tip = `${TRIBE_NAMES[saved.tribe]} on map ${saved.seed}, ${saved.rivals} ${saved.rivals === 1 ? 'rival' : 'rivals'}, ${LEVELS[saved.level]}. Saved ${new Date(saved.at).toLocaleString()}.`;
+      cont.addEventListener('click', () => { const u = resumeUrl(); if (u) location.href = u; });
+      more.append(cont);
+    }
+    const keys = el('button', 'match-btn', 'Controls') as HTMLButtonElement;
+    keys.dataset.tip = 'Every key and mouse control (F9)';
+    keys.addEventListener('click', () => openControls());
+    more.append(keys);
+    box.append(more);
     box.append(el('div', 'match-hint', 'Grow your village, train warriors, and drive the rival tribes from the land. F10 pauses; − and = change the game speed.'));
     return box;
   }
@@ -566,6 +593,11 @@ export class MatchScreens {
     this.chip.style.display = on ? '' : 'none';
   }
 
+  /** Step 102: a line in the pause menu about the save. */
+  setSaveNote(text: string): void {
+    this.saveNote.textContent = text;
+  }
+
   setPaused(on: boolean): void {
     this.paused = on;
     this.pauseEl.style.display = on ? '' : 'none';
@@ -610,8 +642,11 @@ export class MatchScreens {
       ['Most people at once', (t) => t.peak],
       ['Warriors trained', (t) => t.trained],
       ['People lost', (t) => t.lost],
+      ['Enemies beaten in fights', (t) => t.kills],
       ['Buildings raised', (t) => t.built],
       ['Buildings lost', (t) => t.razed],
+      ['Logs cut', (t) => t.logs],
+      ['Spells cast', (t) => t.casts],
     ];
     for (const [label, f] of rows) {
       const tr = document.createElement('tr');
@@ -620,6 +655,7 @@ export class MatchScreens {
       table.append(tr);
     }
     box.append(table);
+    if (info.tallies[0]?.history.length > 1) box.append(this.graph(info));
     const r = el('div', 'match-row');
     const again = el('button', 'match-btn match-go', 'Play again') as HTMLButtonElement;
     again.addEventListener('click', () => this.h.restart());
@@ -631,6 +667,45 @@ export class MatchScreens {
     box.append(r);
     e.append(box);
     e.style.display = '';
+  }
+
+  /** Step 102: how many people (or warriors) each side had over the match, a line per side in its tribe's colour. */
+  private graph(info: EndInfo): HTMLElement {
+    const W = 460, H = 130, L = 30, B = 18, T = 8;
+    const out = el('div', '');
+    const pick = el('div', 'match-row');
+    const plot = el('div', '');
+    const draw = (of: (t: SideTally) => number[]): void => {
+      const series = info.tallies.map(of);
+      const n = Math.max(...series.map((s) => s.length));
+      const top = Math.max(10, Math.ceil(Math.max(...series.flat()) / 10) * 10);
+      const x = (k: number): number => L + (k / Math.max(1, n - 1)) * (W - L - 6);
+      const y = (v: number): number => T + (1 - v / top) * (H - T - B);
+      const grid = [0, top / 2, top].map((v) => `<line x1="${L}" x2="${W - 6}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(234,214,174,.16)"/><text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('');
+      // (The first note is taken 30 s in.)
+      const ends = `<text x="${L}" y="${H - 3}">${clockOf(HISTORY_EVERY)}</text><text x="${W - 6}" y="${H - 3}" text-anchor="end">${clockOf(n * HISTORY_EVERY)}</text>`;
+      const lines = series.map((s, k) => `<polyline fill="none" stroke="${TRIBE_LINE[info.tribes[k] % 4]}" stroke-width="${k ? 2 : 3}" stroke-linejoin="round" points="${s.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}"/>`).reverse().join('');
+      plot.innerHTML = `<svg class="match-graph" viewBox="0 0 ${W} ${H}" font-size="11" fill="#ead6ae">${grid}${ends}${lines}</svg>`;
+    };
+    const kinds: [string, (t: SideTally) => number[]][] = [['People over time', (t) => t.history], ['Warriors over time', (t) => t.army]];
+    const btns = kinds.map(([name, of], k) => {
+      const b = el('button', 'match-btn', name) as HTMLButtonElement;
+      b.addEventListener('click', () => { btns.forEach((o, j) => o.classList.toggle('on', j === k)); draw(of); });
+      pick.append(b);
+      return b;
+    });
+    btns[0].classList.add('on');
+    draw(kinds[0][1]);
+    const legend = el('div', 'match-legend');
+    info.names.forEach((name, k) => {
+      const s = el('span', '');
+      const i = document.createElement('i');
+      i.style.background = TRIBE_LINE[info.tribes[k] % 4];
+      s.append(i, name);
+      legend.append(s);
+    });
+    out.append(pick, plot, legend);
+    return out;
   }
 
   /** The end screen was shown once (closed with Keep looking or still open). */
