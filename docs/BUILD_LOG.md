@@ -4,6 +4,33 @@ Newest entry at the top.
 
 ---
 
+## Step 122: Lion Emberthrower, Truthsinger and Shade: the Lion Clan complete (2026-12-24)
+
+From Elliott's U18, U19 and U20 pictures. Only drawn with `?proof=1`; the rules did not change. All five Lion units and the three Huts now have their own look.
+
+**Built** (man and woman, near and far; pieces cut by `key_u18.py`, `key_u19.py`, `key_u20.py` in the private people repository; `garments.mjs` builds the Bison's and the Lion's from the same code).
+- **Emberthrower** (`ember5`): crown of tall lion claws, blue and white flame paint in the skin, claw necklace, corded belt, a kilt whose burnt hem glows, paw sash.
+- **Truthsinger** (`truth5`): long hide robe with a blue hem band, paw panel down the front, paw cape under a short mane collar, the great bead necklace with its stone, claws at the belt, bead strands beside the face, a drum with a blue spiral.
+- **Shade** (`shade5`): the hood is a lioness's own head, lifted so the wearer's face shows under the muzzle; mane cloak and ruff, dark hide in torn layers, little blue (belt and cords), as for every Shade.
+
+**Found and fixed.** The two tribes' drums shared one shape, so the Lion's drum came out red: each has its own now. The magenta glow on fringe tips was being dyed blue: cleaned when the pieces are cut.
+
+**Tests.** Full suite in two parts at once, without tick10a, tick10b and tick12a (this cloud CPU always fails them): 150 files, 887 tests, all passed but two timing checks (vision and wood, 400 people), which passed when run again on their own. `check:shaders` with `proof=1&tribe=1`: all 76 shaders accepted, ground at 15 textures (this covers step 121 too). The Bison's and the earlier Lion outfits build byte for byte the same.
+
+**Pictures** (project files): `art/reboot/tribes/proof/` (`lion_all_five.jpg`, `lion_ember.jpg`, `lion_truth.jpg`, `lion_shade.jpg`).
+
+**Notes for Elliott.** Open the game with `?proof=1&tribe=1`. Not measured on a real graphics card.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Pictures | Fixing | Total |
+|---|---|---|---|---|---|
+| 5 | 25 | 15 | 15 | 15 | about 75 |
+
+Slowest: the full test run and `check:shaders` on the software graphics card.
+
+---
+
 ## Step 121: Lion Kin and the three Lion Huts (2026-12-24)
 
 Elliott's four U17 pictures for the Kin, and "how about the blue huts like we made for the red tribe?". Only drawn with `?proof=1`; the rules did not change.
@@ -16,7 +43,7 @@ Elliott's four U17 pictures for the Kin, and "how about the blue huts like we ma
 
 **Weight.** Triangles, near to far: small 25,752 / 11,608 / 4,418 / 1,300; annex 11,394 / 5,444 / 2,400 / 658; large 43,296 / 19,944 / 7,966 / 1,902. About the same as the Bison Huts (23,002, 13,466 and 45,574 up close) and lighter from the second level on. Not measured on a real graphics card.
 
-**Tests.** Full suite in two parts at once, without tick10a, tick10b and tick12a (this cloud CPU always fails them): 150 files, 887 tests, all passed but two timing checks (vision and wood, 400 people), which passed when run again on their own. `check:shaders` is run with step 122, which goes up with this one.
+**Tests.** Full suite in two parts at once, without tick10a, tick10b and tick12a (this cloud CPU always fails them): 150 files, 887 tests, all passed but two timing checks (vision and wood, 400 people), which passed when run again on their own. `check:shaders` was run with step 122, which goes up with this one.
 
 **Pictures** (project files): `art/reboot/tribes/proof/` (`lion_kin.jpg`, `lion_huts_three.jpg`, `lion_hut_close.jpg`).
 
