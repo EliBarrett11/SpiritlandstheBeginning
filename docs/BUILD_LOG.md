@@ -4,6 +4,35 @@ Newest entry at the top.
 
 ---
 
+## Step 115: Bison Shade, the last Bison unit (2026-12-24)
+
+The Bison are complete: all five units and all three Huts now have their own look. This one is from Elliott's three U15 pictures. Only drawn with `?proof=1`; the rules did not change.
+
+**Built** (outfit `shade4`, man and woman, near and far; `garments.mjs` `UNIT=shade4`, pieces cut by `key_u15.py`, both in the private people repository).
+- **Deep hood of bison fur** that shadows the face but leaves the eyes clear, and a **ragged fur cloak** behind the arms. Both are made of the same painted fur locks as the Shieldbearer's cloak, in a darker shade for the night.
+- **Torn dark tunic** in three layers that goes with both legs, trousers and shoes of the same dark hide, legs bound in ragged hide and cord.
+- **Belt of red cords** with hanging ends, bone dagger, pouches, fang necklace, red wrist cords. Little dye, as planned: a Shade should be harder to spot.
+- The cloak and the leg-following cloth became shared helpers (`furCloak`, `withLegs`). The Shieldbearer and Truthsinger come out byte for byte the same.
+- A disguised Shade still wears its victim's Kin clothes, as before.
+
+**Weight.** The far Shade is about 15,000 triangles, the heaviest Bison unit. Not measured on a real graphics card.
+
+**Tests.** Full suite in two parts at once, without tick10a, tick10b and tick12a (this cloud CPU always fails them): 147 files, 859 tests, all passed but two timing checks (vision and wood, 400 people), which passed when run again on their own. `check:shaders` on Ultra with `?proof=1`: all 70 shaders accepted (ground 15 textures).
+
+**Pictures** (project files): `art/reboot/tribes/proof/` (`bison_shade_group.jpg`, `bison_shade_close.jpg`, clip `bison_shade.mp4`).
+
+**Notes for Elliott.** Open the game with `?proof=1&tribe=0`, train a few Shades and watch them sneak, by day and by night, then check F3 with a crowd of all five units.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Pictures | Fixing | Total |
+|---|---|---|---|---|---|
+| 3 | 8 | 12 | 10 | 8 | about 40 |
+
+Slowest: filming on the software GPU and the full test run.
+
+---
+
 ## Step 114: Bison Truthsinger (2026-12-24)
 
 The fourth Bison unit in its own look, from Elliott's four U14 pictures. Only drawn with `?proof=1`; the rules did not change.
