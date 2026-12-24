@@ -4,6 +4,7 @@ Newest entry at the top.
 
 ---
 
+<<<<<<< HEAD
 ## Step 100: Weather step 1, fronts and light (2026-12-24)
 
 Elliott (2026-12-22): "I approve the weather design absolutely". This is the first of the six look steps in the design (https://claude.ai/artifact/UugmXUNjJ7Lmao2Dm4DVxb). The clouds themselves and the rain are step 2: for now you see what a front does to the light and the wind, not the cloud.
@@ -18,7 +19,7 @@ Elliott (2026-12-22): "I approve the weather design absolutely". This is the fir
 - **Test page:** `?weathertest=1`: pick a place (village, each terrain on that planet, open sea), a front, where it stands, the time there and the view.
 - Technical: fronts are plain uniforms, no texture and no new buffer, because the people's skin shader is at the 16-texture limit. `terrainMaterial.ts` is unchanged, but the ground's shader does get the extra maths through its lights. Budget line "Weather" 0.3 ms. Tools: `__game.weather`.
 
-**Tests.** New `test/weather100.test.ts`: 19 checks of the schedule on 3 maps with 2, 3 and 4 tribes (the same share for every village, never more than six, wanderers clear of villages, wind along the travel), plus: a front takes 2-3 minutes over a village, the same seed gives the same weather, Off leaves the checksum as it was, and weather leaves the units of a match exactly alone. Full `npm test`: 797 of 797 passed; the three speed tests (tick10a, tick10b, tick12a) fail on this cloud CPU, as they do for the live version.
+**Tests.** New `test/weather100.test.ts`: 18 checks of the schedule on 3 maps with 2, 3 and 4 tribes (the same share for every village, never more than six, wanderers clear of villages, wind along the travel), plus: a front takes 2-3 minutes over a village, the same seed gives the same weather, Off leaves the checksum as it was, and weather leaves the units of a match exactly alone. Full `npm test`: 797 of 797 passed; the three speed tests (tick10a, tick10b, tick12a) fail on this cloud CPU, as they do for the live version. Step 99b was merged in afterwards: `npm run check:shaders` on Ultra accepts every shader (ground still 16 textures on an all-terrain planet, 15 on Classic), and the test files that touch its code passed again.
 
 **Perf.** Not measured (no GPU here). Please check F3 with `?weathertest=1`, front None against Heavy.
 
@@ -33,6 +34,33 @@ Elliott (2026-12-22): "I approve the weather design absolutely". This is the fir
 | 10 | 10 | 12 | 35 | 5 | about 70 |
 
 Wasted time: the software renderer needs 1-3 minutes for each view.
+=======
+## Step 99b: the missing ground on random planets (2026-12-24)
+
+Elliott (09:01): a friend started a match on a random planet and "there was no visible floor"; buildings, units, trees and landmarks were all there, and the Classic planet was fine.
+
+**Cause.** WebGPU lets a shader read 16 textures. On High and Ultra the sun's three shadow maps, the campfire's shadow and the ambient shadows take their share, and the ground shader reads the rest. Each group of terrain types had a cube map of its own: Classic reads 15 textures in all, the first five terrains 16, any wave-2 terrain (step 90 on) 17, and with Saltshore too (step 98 on) 18. Over 16, Chrome refuses the shader and the ground is not drawn. A random planet has every terrain. Our checks missed it because the cloud pictures are taken on Medium, which has fewer shadow maps.
+
+**Fixed.**
+- All terrain maps are one texture now (`src/render/terrainKinds.ts`): the ground reads 16 on any planet at Ultra. That is exactly the limit, so nothing more can be added to the ground shader without joining textures.
+- Second fault, on every planet: grass clumps and small plants were not drawn at all. Their shader picked a tint by a chain of 72 nested choices, and WebGPU allows 127 levels of nesting. It is a table now. (`src/render/groundcover.ts`)
+- The ground shader of a planet with all ten terrains was 3.1 MB of code; it is 0.5 MB, about the size of Classic's before (0.4 MB). Same picture, less to compile at the start.
+- New check: `npm run check:shaders` (`tools/check-shaders.mjs`) loads an all-terrain planet and a Classic one on Ultra and fails if Chrome refuses a shader or one reads more than 16 textures. It works without a graphics card. Run it after changing a ground, water, plant or unit shader or the shadows.
+
+**Tests.** New `test/groundLimit99b.test.ts` (3: one texture, every terrain where the rules put it, no seam at the cube's edges). Full suite: all 777 passed; after a last small simplification of the ground shader the four files that touch it were run again (29 passed). The three speed tests (tick10a, tick10b, tick12a) always fail on this cloud CPU and were not run; no rules changed. In a software-rendered browser on Ultra, before: ground, grass and plants refused. After: all accepted, and the ground is drawn on an all-terrain planet (`?land=2220-2222211111&seed=3`) and on Classic.
+
+**Notes for Elliott.** Grass clumps and small plants are back, so F3 may show slightly more work than on v98 and v99.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Shots | Total |
+|---|---|---|---|---|
+| 8 | 12 | 12 | 20 | about 52 |
+
+Wasted time: two software-rendered planets at once ran the machine out of memory, so one had to be loaded again.
+
+**Perf.** Not measured (no GPU here).
+>>>>>>> origin/main
 
 ---
 

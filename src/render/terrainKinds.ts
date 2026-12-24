@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cubeTexture, float, fract, sin, smoothstep, uniform } from 'three/tsl';
+import { abs, float, fract, int, select, sin, smoothstep, texture, uniform, vec2 } from 'three/tsl';
 import { GRID_N } from '../sim/planetConstants';
 import { ASHLANDS, EMBERLEAF, FROSTMOOR, GOLDGRASS, GREENWILD, MIREFEN, SALTSHORE, STONECROWN, SUNSCAR } from '../sim/planetSettings';
 import type { ShoreShapes } from '../sim/shore';
@@ -20,12 +20,16 @@ const S = GRID_N + 1;
 const SOFT = 4;
 
 /**
- * Step 79 (terrain types): where each terrain is, for the ground shader and the ground cover, as a cube map baked once
+ * Step 79 (terrain types): where each terrain is, for the ground shader and the ground cover, as cube faces baked once
  * from the rules' terrain map: red = Sunscar, green = Greenwild (step 82), blue = Goldgrass (step 84), alpha = Frostmoor
  * (step 86) (0..1, soft at borders). Only made on a planet that has a terrain other than Greenwood, so a Classic planet's ground is unchanged.
  */
 export class TerrainKindMap {
-  readonly cube: THREE.CubeTexture;
+  /**
+   * One texture for all the terrains. (Until step 99b each group was a cube map of its own; with all three the ground
+   * shader read 18 textures at High and Ultra, and WebGPU allows 16: Chrome refused it and the ground was not drawn.)
+   */
+  readonly map: THREE.DataArrayTexture;
   /** Per face, per grid point: Sunscar weight 0..1 (softened). */
   readonly desert: Float32Array[] = [];
   readonly hasDesert: boolean;
@@ -39,30 +43,31 @@ export class TerrainKindMap {
   readonly tundra: Float32Array[] = [];
   readonly hasTundra: boolean;
   /**
-   * Step 90: the same for Mirefen. The first cube's four channels are all used, so the wave-2 terrains get a second cube
+   * Step 90: the same for Mirefen. The first group's four channels are all used, so the wave-2 terrains get a second group
    * (red = Mirefen; green Ashlands, blue Emberleaf, alpha Stonecrown), made only when the planet has one.
    */
   readonly mire: Float32Array[] = [];
   readonly hasMire: boolean;
-  /** Step 92: the same for the Ashlands (second cube, green). */
+  /** Step 92: the same for the Ashlands (second group, green). */
   readonly ash: Float32Array[] = [];
   readonly hasAsh: boolean;
-  /** Step 94: the same for Emberleaf (second cube, blue). */
+  /** Step 94: the same for Emberleaf (second group, blue). */
   readonly ember: Float32Array[] = [];
   readonly hasEmber: boolean;
-  /** Step 96: the same for Stonecrown (second cube, alpha). */
+  /** Step 96: the same for Stonecrown (second group, alpha). */
   readonly stone: Float32Array[] = [];
   readonly hasStone: boolean;
-  readonly cube2: THREE.CubeTexture | null;
   /**
-   * Step 98: Saltshore, in a third cube (made only when the planet has it): red = its weight, green = how far behind the
+   * Step 98: Saltshore, in a third group (made only when the planet has it): red = its weight, green = how far behind the
    * dunes (0 on the open beach, 1 where the land behind takes over), blue = the rock shelves at the ends of the beaches.
    */
   readonly salt: Float32Array[] = [];
   readonly saltBack: Float32Array[] = [];
   readonly saltRock: Float32Array[] = [];
   readonly hasSalt: boolean;
-  readonly cube3: THREE.CubeTexture | null;
+  /** The group (six layers each) of the wave-2 terrains and of Saltshore; -1 when the planet has none. */
+  private readonly group2: number;
+  private readonly group3: number;
 
   constructor(map: TerrainMap, shore: ShoreShapes | null = null) {
     this.hasDesert = this.soften(map, SUNSCAR, this.desert);
@@ -89,36 +94,43 @@ export class TerrainKindMap {
         this.saltRock.push(rock);
       }
     }
-    this.cube3 = this.hasSalt ? this.bake((f, s, t) => [this.saltAt(f, s, t), this.saltBackAt(f, s, t), this.at(this.saltRock, f, s, t), 0]) : null;
-    this.cube = this.bake((f, s, t) => [this.desertAt(f, s, t), this.jungleAt(f, s, t), this.savannaAt(f, s, t), this.tundraAt(f, s, t)]);
-    this.cube2 = this.hasMire || this.hasAsh || this.hasEmber || this.hasStone ? this.bake((f, s, t) => [this.hasMire ? this.mireAt(f, s, t) : 0, this.hasAsh ? this.ashAt(f, s, t) : 0, this.hasEmber ? this.emberAt(f, s, t) : 0, this.hasStone ? this.stoneAt(f, s, t) : 0]) : null;
+    const groups = [(f: number, s: number, t: number) => [this.desertAt(f, s, t), this.jungleAt(f, s, t), this.savannaAt(f, s, t), this.tundraAt(f, s, t)]];
+    const wave2 = this.hasMire || this.hasAsh || this.hasEmber || this.hasStone;
+    this.group2 = wave2 ? groups.push((f, s, t) => [this.hasMire ? this.mireAt(f, s, t) : 0, this.hasAsh ? this.ashAt(f, s, t) : 0, this.hasEmber ? this.emberAt(f, s, t) : 0, this.hasStone ? this.stoneAt(f, s, t) : 0]) - 1 : -1;
+    this.group3 = this.hasSalt ? groups.push((f, s, t) => [this.saltAt(f, s, t), this.saltBackAt(f, s, t), this.at(this.saltRock, f, s, t), 0]) - 1 : -1;
+    this.map = this.bake(groups);
   }
 
-  /** A cube map (RGBA8, linear, no mips) of four weights per direction. */
-  private bake(weights: (face: number, s: number, t: number) => number[]): THREE.CubeTexture {
-    const images: THREE.DataTexture[] = [];
+  /**
+   * The map: a texture array (RGBA8, linear, no mips), six cube faces for each group of four weights. Every face has a
+   * one-texel rim that holds its neighbours' weights, so filtering runs smoothly across the cube's edges.
+   */
+  private bake(groups: ((face: number, s: number, t: number) => number[])[]): THREE.DataArrayTexture {
+    const n = CUBE + 2;
+    const d = new Uint8Array(n * n * 4 * 6 * groups.length);
     const st: FaceST = { face: 0, s: 0, t: 0 };
-    for (let f = 0; f < 6; f++) {
-      const d = new Uint8Array(CUBE * CUBE * 4);
-      for (let j = 0; j < CUBE; j++)
-        for (let i = 0; i < CUBE; i++) {
-          const dir = texelDir(f, i, j, CUBE);
+    for (let f = 0; f < 6; f++)
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          const dir = texelDir(f, i - 1, j - 1, CUBE);
           const q = dirToFace(dir[0], dir[1], dir[2], st);
-          const w = weights(q.face, q.s, q.t);
-          for (let c = 0; c < 4; c++) d[(j * CUBE + i) * 4 + c] = Math.round(255 * w[c]);
+          for (let g = 0; g < groups.length; g++) {
+            const w = groups[g](q.face, q.s, q.t);
+            const at = (((g * 6 + f) * n + j) * n + i) * 4;
+            for (let c = 0; c < 4; c++) d[at + c] = Math.round(255 * w[c]);
+          }
         }
-      images.push(new THREE.DataTexture(d, CUBE, CUBE, THREE.RGBAFormat, THREE.UnsignedByteType));
-    }
-    const cube = new THREE.CubeTexture(images as unknown as HTMLImageElement[]);
-    cube.format = THREE.RGBAFormat;
-    cube.type = THREE.UnsignedByteType;
-    cube.magFilter = THREE.LinearFilter;
-    cube.minFilter = THREE.LinearFilter;
-    cube.generateMipmaps = false;
-    cube.colorSpace = THREE.NoColorSpace;
-    for (const img of images) img.needsUpdate = true;
-    cube.needsUpdate = true;
-    return cube;
+    const tex = new THREE.DataArrayTexture(d, n, n, 6 * groups.length);
+    tex.format = THREE.RGBAFormat;
+    tex.type = THREE.UnsignedByteType;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearFilter;
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.generateMipmaps = false;
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.name = 'terrain-kinds';
+    tex.needsUpdate = true;
+    return tex;
   }
 
   /** One terrain's weight per face and point (box-blurred), into out; true if the planet has any of it. */
@@ -212,17 +224,36 @@ export class TerrainKindMap {
     return lv[k] * (1 - u) * (1 - v) + lv[k + 1] * u * (1 - v) + lv[k + S] * (1 - u) * v + lv[k + S + 1] * u * v;
   }
 
+  /** Where a world direction node falls in the map: the cube face and the place on it (the inverse of texelDir). */
+  private spot(up: N): { face: N; uv: N } {
+    const x = up.x.negate(), y = up.y, z = up.z;
+    const ax = abs(x), ay = abs(y), az = abs(z);
+    const onX = ax.greaterThanEqual(ay).and(ax.greaterThanEqual(az)), onY = ay.greaterThanEqual(az);
+    const pick = (a: N, b: N, c: N): N => (select as N)(onX, a, (select as N)(onY, b, c));
+    const side = (v: N, plus: number): N => (select as N)(v.greaterThanEqual(0), float(plus), float(plus + 1));
+    const sg = (v: N): N => (select as N)(v.greaterThanEqual(0), float(1), float(-1));
+    const sc = pick(z.mul(sg(x)).negate(), x, x.mul(sg(z)));
+    const tc = pick(y.negate(), z.mul(sg(y)), y.negate());
+    const uv = (vec2 as N)(sc, tc).div(pick(ax, ay, az)).mul(0.5).add(0.5).mul(CUBE).add(1).div(CUBE + 2);
+    return { face: pick(side(x, 0), side(y, 2), side(z, 4)).toVar(), uv: uv.toVar() };
+  }
+
+  private read(q: { face: N; uv: N }, group: number): N {
+    return (texture as any)(this.map, q.uv).depth((int as N)(q.face.add(group * 6 + 0.5))).level(0);
+  }
+
   /** Step 98: Saltshore's weight, back share and rock share at a world direction node (only on a planet with Saltshore). */
   sampleSalt(up: N): { salt: N; back: N; rock: N } {
-    if (!this.cube3) return { salt: float(0), back: float(0), rock: float(0) };
-    const c = (cubeTexture as any)(this.cube3, up).level(0);
+    if (this.group3 < 0) return { salt: float(0), back: float(0), rock: float(0) };
+    const c = this.read(this.spot(up), this.group3);
     return { salt: c.r, back: c.g, rock: c.b };
   }
 
-  /** The weights at a world direction node: desert = Sunscar 0..1, jungle = Greenwild 0..1. */
+  /** The weights at a world direction node: desert = Sunscar 0..1, jungle = Greenwild 0..1. (Call it once per shader: each call reads the map again.) */
   sample(up: N): { desert: N; jungle: N; savanna: N; tundra: N; mire: N; ash: N; ember: N; stone: N } {
-    const c = (cubeTexture as any)(this.cube, up).level(0);
-    const c2 = this.cube2 ? (cubeTexture as any)(this.cube2, up).level(0) : null;
+    const q = this.spot(up);
+    const c = this.read(q, 0);
+    const c2 = this.group2 >= 0 ? this.read(q, this.group2) : null;
     return { desert: c.r, jungle: c.g, savanna: c.b, tundra: c.a, mire: c2 && this.hasMire ? c2.r : float(0), ash: c2 && this.hasAsh ? c2.g : float(0), ember: c2 && this.hasEmber ? c2.b : float(0), stone: c2 && this.hasStone ? c2.a : float(0) };
   }
 }
