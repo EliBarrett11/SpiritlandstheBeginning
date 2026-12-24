@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 99b: the missing ground on random planets (2026-12-24)
+
+Elliott (09:01): a friend started a match on a random planet and "there was no visible floor"; buildings, units, trees and landmarks were all there, and the Classic planet was fine.
+
+**Cause.** WebGPU lets a shader read 16 textures. On High and Ultra the sun's three shadow maps, the campfire's shadow and the ambient shadows take their share, and the ground shader reads the rest. Each group of terrain types had a cube map of its own: Classic reads 15 textures in all, the first five terrains 16, any wave-2 terrain (step 90 on) 17, and with Saltshore too (step 98 on) 18. Over 16, Chrome refuses the shader and the ground is not drawn. A random planet has every terrain. Our checks missed it because the cloud pictures are taken on Medium, which has fewer shadow maps.
+
+**Fixed.**
+- All terrain maps are one texture now (`src/render/terrainKinds.ts`): the ground reads 16 on any planet at Ultra. That is exactly the limit, so nothing more can be added to the ground shader without joining textures.
+- Second fault, on every planet: grass clumps and small plants were not drawn at all. Their shader picked a tint by a chain of 72 nested choices, and WebGPU allows 127 levels of nesting. It is a table now. (`src/render/groundcover.ts`)
+- The ground shader of a planet with all ten terrains was 3.1 MB of code; it is 0.5 MB, about the size of Classic's before (0.4 MB). Same picture, less to compile at the start.
+- New check: `npm run check:shaders` (`tools/check-shaders.mjs`) loads an all-terrain planet and a Classic one on Ultra and fails if Chrome refuses a shader or one reads more than 16 textures. It works without a graphics card. Run it after changing a ground, water, plant or unit shader or the shadows.
+
+**Tests.** New `test/groundLimit99b.test.ts` (3: one texture, every terrain where the rules put it, no seam at the cube's edges). Full suite: all 777 passed; after a last small simplification of the ground shader the four files that touch it were run again (29 passed). The three speed tests (tick10a, tick10b, tick12a) always fail on this cloud CPU and were not run; no rules changed. In a software-rendered browser on Ultra, before: ground, grass and plants refused. After: all accepted, and the ground is drawn on an all-terrain planet (`?land=2220-2222211111&seed=3`) and on Classic.
+
+**Notes for Elliott.** Grass clumps and small plants are back, so F3 may show slightly more work than on v98 and v99.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Shots | Total |
+|---|---|---|---|---|
+| 8 | 12 | 12 | 20 | about 52 |
+
+Wasted time: two software-rendered planets at once ran the machine out of memory, so one had to be loaded again.
+
+**Perf.** Not measured (no GPU here).
+
+---
+
 ## Step 99: Saltshore landmarks (2026-12-24)
 
 Elliott (07:37): "Looks incredible push to live and proceed to next." Step 98 went live (5c06450, v98; deploy passed). These are Saltshore's five landmarks from the approved design, built with the T18 art already in and the T9 bone texture. With them all ten terrains have their land, life and landmarks.

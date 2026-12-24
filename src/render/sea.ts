@@ -125,7 +125,8 @@ export class Sea {
 
     const lake = clamp(hc.b, 0, 1).toVar('seaLake');
     // Step 90: the fen (Mirefen) is still water: no swell there.
-    const fen = kinds?.hasMire ? kinds.sample(up).mire.toVar('seaFen') : float(0);
+    const kindAt = kinds?.sample(up);
+    const fen = kinds?.hasMire ? kindAt!.mire.toVar('seaFen') : float(0);
     const open = float(1).sub(lake).mul(float(1).sub(fen.mul(0.85)));
     // Ripples: two octaves of 3D noise drifting with the wind; their slopes perturb the normal.
     const t = seaTime;
@@ -189,7 +190,7 @@ export class Sea {
     const beachFoam0 = clamp(beach.mul(smoothstep(0.38, 0.72, breakup.mul(0.55).add(fine.mul(0.45)).add(beach.mul(0.3)))), 0, 1);
     const beachFoam = max(beachFoam0, swash.mul(0.9));
     // Step 82: jungle swamps and shores are still water, nearly without foam. (Step 90: the fen's too.)
-    const calm = (kinds?.hasJungle ? float(1).sub(kinds.sample(up).jungle.mul(0.85)) : float(1)).mul(float(1).sub(fen.mul(0.9)));
+    const calm = (kinds?.hasJungle ? float(1).sub(kindAt!.jungle.mul(0.85)) : float(1)).mul(float(1).sub(fen.mul(0.9)));
     const foam = clamp(max(beachFoam, surf), 0, 1).mul(open).mul(calm)
       .mul(float(1).sub(smoothstep(150, 600, dist)).mul(0.6).add(0.4))
       .toVar('seaFoam');
@@ -197,24 +198,24 @@ export class Sea {
     // Opaque deep-water body (the seabed stops being drawn below SEABED_CULL_M); lakes a little greener/darker.
     let body: ReturnType<typeof float> = smoothstep(OPAQUE_DEPTH[0], OPAQUE_DEPTH[1], depth);
     // Step 82: jungle water is tea-brown and murky, so even the shallows hide most of the mud below.
-    if (kinds?.hasJungle) body = max(body, kinds.sample(up).jungle.mul(smoothstep(0, 0.35, depth)).mul(0.8));
+    if (kinds?.hasJungle) body = max(body, kindAt!.jungle.mul(smoothstep(0, 0.35, depth)).mul(0.8));
     // Step 90: the fen's peat water is black: a hand's depth already hides the bed.
     if (kinds?.hasMire) body = max(body, fen.mul(smoothstep(0, 0.22, depth)).mul(0.9));
     // Step 92: the Ashlands' sea is dark slate, cloudy with ash: the black sand below fades out within a metre.
-    if (kinds?.hasAsh) body = max(body, kinds.sample(up).ash.mul(float(1).sub(lake)).mul(smoothstep(0, 1.0, depth)).mul(0.8));
+    if (kinds?.hasAsh) body = max(body, kindAt!.ash.mul(float(1).sub(lake)).mul(smoothstep(0, 1.0, depth)).mul(0.8));
     let deep = mix(vec3(...WATER_DEEP), vec3(...LAKE_DEEP), lake);
     // Step 79: desert seas are a clearer, bluer teal.
-    if (kinds?.hasDesert) deep = mix(deep, vec3(0.018, 0.085, 0.1), kinds.sample(up).desert.mul(float(1).sub(lake)));
+    if (kinds?.hasDesert) deep = mix(deep, vec3(0.018, 0.085, 0.1), kindAt!.desert.mul(float(1).sub(lake)));
     // Step 82: jungle seas and swamps are a dark tea-brown.
-    if (kinds?.hasJungle) deep = mix(deep, vec3(0.03, 0.022, 0.01), kinds.sample(up).jungle.mul(float(1).sub(lake)));
+    if (kinds?.hasJungle) deep = mix(deep, vec3(0.03, 0.022, 0.01), kindAt!.jungle.mul(float(1).sub(lake)));
     // Step 90: black peat water in the fen.
     if (kinds?.hasMire) deep = mix(deep, vec3(0.012, 0.011, 0.005), fen);
     // Step 92: the Ashlands' sea is a dark slate grey.
-    if (kinds?.hasAsh) deep = mix(deep, vec3(0.016, 0.022, 0.026), kinds.sample(up).ash.mul(float(1).sub(lake)));
+    if (kinds?.hasAsh) deep = mix(deep, vec3(0.016, 0.022, 0.026), kindAt!.ash.mul(float(1).sub(lake)));
     // Step 94: Emberleaf's sea keeps the woods' green-blue, a touch warmer and darker off its leafy shores.
-    if (kinds?.hasEmber) deep = mix(deep, vec3(0.022, 0.036, 0.03), kinds.sample(up).ember.mul(float(1).sub(lake)).mul(0.7));
+    if (kinds?.hasEmber) deep = mix(deep, vec3(0.022, 0.036, 0.03), kindAt!.ember.mul(float(1).sub(lake)).mul(0.7));
     // Step 96: Stonecrown's sea is a cold steel blue.
-    if (kinds?.hasStone) deep = mix(deep, vec3(0.012, 0.036, 0.052), kinds.sample(up).stone.mul(float(1).sub(lake)).mul(0.8));
+    if (kinds?.hasStone) deep = mix(deep, vec3(0.012, 0.036, 0.052), kindAt!.stone.mul(float(1).sub(lake)).mul(0.8));
     // Step 98: Saltshore's is a clear bright blue.
     if (kinds?.hasSalt) deep = mix(deep, vec3(0.014, 0.11, 0.145), saltS.mul(float(1).sub(lake)).mul(0.85));
     // Step 90: duckweed: drifting green rafts on the fen's still water, thick along its edges and in the shallows, thinning

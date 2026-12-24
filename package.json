@@ -19,6 +19,7 @@
     "units:caller": "node tools/caller.mjs",
     "units:check": "node tools/retargetCheck.mjs",
     "textures": "node tools/textures.mjs && node tools/textures.mjs kit && node tools/textures.mjs desert && node tools/textures.mjs jungle && node tools/textures.mjs savanna && node tools/textures.mjs tundra && node tools/textures.mjs mire && node tools/textures.mjs ash && node tools/textures.mjs ember && node tools/textures.mjs stone && node tools/textures.mjs salt && node tools/treeTextures.mjs && node tools/treeTextures.mjs desert && node tools/treeTextures.mjs jungle && node tools/treeTextures.mjs savanna && node tools/treeTextures.mjs tundra && node tools/treeTextures.mjs mire && node tools/treeTextures.mjs ash && node tools/treeTextures.mjs ember && node tools/treeTextures.mjs stone && node tools/treeTextures.mjs salt && node tools/leafSprites.mjs && node tools/plantTextures.mjs && node tools/textures.mjs unit && node tools/unitTextures.mjs && node tools/faceTextures.mjs",
+    "check:shaders": "npm run build && node tools/check-shaders.mjs",
     "shots:viewer": "npm run build && node tools/shots-viewer.mjs",
     "perf:night": "npm run build && node tools/perf-night.mjs",
     "perf:wood": "npm run build && node tools/perf-wood.mjs",

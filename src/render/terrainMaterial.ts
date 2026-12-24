@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import {
   abs, attribute, bitXor, cross, cubeTexture, uniformArray, shiftRight, uint, cameraPosition, clamp, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, max, mix,
   normalGeometry, normalize, positionGeometry, positionWorld, pow, select, sin, smoothstep, sqrt, texture,
-  transformNormalToView, uniform, vec2, vec3,
+  transformNormalToView, uniform, vec2, vec3, vec4, Fn, If,
 } from 'three/tsl';
 import { seaTime } from './sea';
 import { ABSORB, LAKE_DEEP, LAKE_SHALLOW, WATER_DEEP, WATER_SHALLOW, WATER_TONE_DEPTH } from './seaLook';
@@ -323,62 +323,63 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   // Step 79: Sunscar (the terrain map's red channel), its border wobbled by noise so it never follows the grid.
   // (Step 89: over a ramp ~48 m wide, with a 22 m octave too, so the border breaks into patches over 30-50 m; the
   // Lowest preset skips that octave to keep its ground as cheap as before.)
+  const kindAt = kinds?.sample(up) ?? null;
   let desert: N = float(0);
-  if (desertOn && kinds) {
-    const dRaw = kinds.sample(up).desert;
+  if (desertOn && kindAt) {
+    const dRaw = kindAt.desert;
     const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(2.3, 5.1, 8.7).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(2.3, 5.1, 8.7))).sub(0.5)).add(noise3(p.mul(1 / 2.6)).sub(0.5).mul(0.4));
     desert = smoothstep(0.3, 0.7, dRaw.add(wob.mul(dRaw.mul(float(1).sub(dRaw)).mul(3)))).toVar('desert');
   }
   // Step 82: Greenwild (green channel), wobbled the same way.
   let jungle: N = float(0);
-  if (jungleOn && kinds) {
-    const jRaw = kinds.sample(up).jungle;
+  if (jungleOn && kindAt) {
+    const jRaw = kindAt.jungle;
     const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(6.1, 0.7, 3.3).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(6.1, 0.7, 3.3))).sub(0.5)).add(noise3(p.mul(1 / 2.6).add(vec3(1.9, 2.8, 7.4))).sub(0.5).mul(0.4));
     jungle = smoothstep(0.3, 0.7, jRaw.add(wob.mul(jRaw.mul(float(1).sub(jRaw)).mul(3)))).toVar('jungle');
   }
   // Step 84: Goldgrass (blue channel), wobbled the same way.
   let savanna: N = float(0);
-  if (savannaOn && kinds) {
-    const sRaw = kinds.sample(up).savanna;
+  if (savannaOn && kindAt) {
+    const sRaw = kindAt.savanna;
     const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(3.7, 8.2, 5.4).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(3.7, 8.2, 5.4))).sub(0.5)).add(noise3(p.mul(1 / 2.6).add(vec3(4.6, 0.9, 6.1))).sub(0.5).mul(0.4));
     savanna = smoothstep(0.3, 0.7, sRaw.add(wob.mul(sRaw.mul(float(1).sub(sRaw)).mul(3)))).toVar('savanna');
   }
   // Step 86: Frostmoor (alpha channel), wobbled the same way.
   let tundra: N = float(0);
-  if (tundraOn && kinds) {
-    const tRaw = kinds.sample(up).tundra;
+  if (tundraOn && kindAt) {
+    const tRaw = kindAt.tundra;
     const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(7.2, 4.4, 1.1).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(7.2, 4.4, 1.1))).sub(0.5)).add(noise3(p.mul(1 / 2.6).add(vec3(3.8, 6.3, 9.2))).sub(0.5).mul(0.4));
     tundra = smoothstep(0.3, 0.7, tRaw.add(wob.mul(tRaw.mul(float(1).sub(tRaw)).mul(3)))).toVar('tundra');
   }
-  // Step 90: Mirefen (the second cube's red channel), wobbled the same way.
+  // Step 90: Mirefen (the second group's red channel), wobbled the same way.
   let fen: N = float(0);
-  if (mireOn && kinds) {
-    const mRaw = kinds.sample(up).mire;
+  if (mireOn && kindAt) {
+    const mRaw = kindAt.mire;
     const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(5.9, 2.6, 7.7).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(5.9, 2.6, 7.7))).sub(0.5)).add(noise3(p.mul(1 / 2.6).add(vec3(8.1, 1.5, 4.2))).sub(0.5).mul(0.4));
     fen = smoothstep(0.3, 0.7, mRaw.add(wob.mul(mRaw.mul(float(1).sub(mRaw)).mul(3)))).toVar('fen');
   }
-  // Step 92: the Ashlands (the second cube's green channel), wobbled the same way.
+  // Step 92: the Ashlands (the second group's green channel), wobbled the same way.
   let ashW: N = float(0);
-  if (ashOn && kinds) {
-    const aRaw = kinds.sample(up).ash;
+  if (ashOn && kindAt) {
+    const aRaw = kindAt.ash;
     const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(1.4, 6.8, 3.9).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(1.4, 6.8, 3.9))).sub(0.5)).add(noise3(p.mul(1 / 2.6).add(vec3(5.2, 3.1, 8.8))).sub(0.5).mul(0.4));
     ashW = smoothstep(0.3, 0.7, aRaw.add(wob.mul(aRaw.mul(float(1).sub(aRaw)).mul(3)))).toVar('ashW');
   }
-  // Step 94: Emberleaf (the second cube's blue channel), wobbled the same way.
+  // Step 94: Emberleaf (the second group's blue channel), wobbled the same way.
   let emberW: N = float(0);
-  if (emberOn && kinds) {
-    const eRaw = kinds.sample(up).ember;
+  if (emberOn && kindAt) {
+    const eRaw = kindAt.ember;
     const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(3.7, 8.2, 1.6).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(3.7, 8.2, 1.6))).sub(0.5)).add(noise3(p.mul(1 / 2.6).add(vec3(0.9, 6.3, 2.4))).sub(0.5).mul(0.4));
     emberW = smoothstep(0.3, 0.7, eRaw.add(wob.mul(eRaw.mul(float(1).sub(eRaw)).mul(3)))).toVar('emberW');
   }
-  // Step 96: Stonecrown (the second cube's alpha channel), wobbled the same way.
+  // Step 96: Stonecrown (the second group's alpha channel), wobbled the same way.
   let stoneW: N = float(0);
-  if (stoneOn && kinds) {
-    const cRaw = kinds.sample(up).stone;
+  if (stoneOn && kindAt) {
+    const cRaw = kindAt.stone;
     const wob = (lite ? float(0) : noise3(p.mul(1 / 22).add(vec3(8.4, 1.9, 6.2).mul(1.7))).sub(0.5).mul(1.3)).add(noise3(p.mul(1 / 9).add(vec3(8.4, 1.9, 6.2))).sub(0.5)).add(noise3(p.mul(1 / 2.6).add(vec3(2.5, 7.1, 4.8))).sub(0.5).mul(0.4));
     stoneW = smoothstep(0.3, 0.7, cRaw.add(wob.mul(cRaw.mul(float(1).sub(cRaw)).mul(3)))).toVar('stoneW');
   }
-  // Step 98: Saltshore (the third cube's red channel), wobbled at a finer scale: the strip is narrow.
+  // Step 98: Saltshore (the third group's red channel), wobbled at a finer scale: the strip is narrow.
   let saltW: N = float(0);
   const salty = saltOn && kinds ? kinds.sampleSalt(up) : null;
   if (salty) {
@@ -661,21 +662,30 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
     saltSand = sandM.mul(bIn).toVar('saltSand');
   }
 
-  // Two strongest materials.
-  let w1: N = w[0];
-  let i1: N = int(0);
-  let w2: N = float(-1);
-  let i2: N = int(0);
-  for (let i = 1; i < w.length; i++) {
-    const gt1 = w[i].greaterThan(w1);
-    const gt2 = w[i].greaterThan(w2);
-    const nw2 = select(gt1, w1, select(gt2, w[i], w2));
-    const ni2 = select(gt1, i1, select(gt2, int(i), i2));
-    w1 = select(gt1, w[i], w1).toVar();
-    i1 = select(gt1, int(i), i1).toVar();
-    w2 = nw2.toVar();
-    i2 = ni2.toVar();
-  }
+  // Two strongest materials, one step per material in order. (As a chain of selects each step was written out again
+  // inside the next one's branches, so the shader's size grew with the square of the number of materials: 3 MB of code
+  // on a planet with all ten terrains.)
+  const top: N = (Fn as N)(() => {
+    const a = w[0].toVar(), b = float(-1).toVar();
+    const ia = float(0).toVar(), ib = float(0).toVar();
+    for (let i = 1; i < w.length; i++) {
+      const wi = w[i].toVar();
+      (If as N)(wi.greaterThan(a), () => {
+        b.assign(a);
+        ib.assign(ia);
+        a.assign(wi);
+        ia.assign(i);
+      }).ElseIf(wi.greaterThan(b), () => {
+        b.assign(wi);
+        ib.assign(i);
+      });
+    }
+    return vec4(a, ia, b, ib);
+  })().toVar('topMats');
+  const w1: N = top.x;
+  const i1: N = int(top.y.add(0.5)).toVar();
+  const w2: N = top.z;
+  const i2: N = int(top.w.add(0.5)).toVar();
 
   // Biplanar axes from the geometric normal: major and median components.
   const an = abs(nGeom);
