@@ -13,11 +13,11 @@ Elliott (07:37): "Looks incredible push to live and proceed to next." Step 98 we
 - **Leviathan's Rest** (large, one per planet): the skeleton of a giant sea beast, about 40 m long, lying along a beach. The spine is carried up to 5.7 m high on nine pairs of ribs, two of them snapped; people walk through the rib cage from end to end or in and out between the ribs. Kin within about 30 m work 10% faster, as at an oasis.
 - **Great Shells** (5 at Normal): hut-sized spiral shells half buried in the sand, shaped as a real shell grows (one tube winding in on itself), so the mouth is a real room. People inside are hidden until they strike.
 - **Tide pools** (up to 9): a low rock on the rocky ends of the beaches with clear pools in it, starfish, anemones and urchins. Look only, but people walk round the rock.
-- **Coral gardens** (9): staghorn, brain coral, tube sponges and sea fans under the clear shallows, with three little schools of fish circling. Look only.
+- **Coral gardens** (9): low knolls of old reef crowded with staghorn, brain coral, tube sponges and sea fans under the clear shallows, with three little schools of fish circling. Look only.
 - All follow the Landmarks setting (the two large ones at Normal and Many), keep clear of villages, rivers, lakes and each other, and use their own random stream. Classic planets and planets with the Saltshore slider at 0 are unchanged.
 - New textures in `public/textures/landmarks/`: greatshell.jpg, shorerock.jpg, braincoral.jpg, seafan.png. Tools: `__game.saltInfo().marks`. Budget line "Shore landmarks" 0.15 ms.
 
-@@TESTS@@
+**Tests.** New `test/salt99.test.ts` (11 tests: the bar can be walked to its islet and takes a Dock at the end, people walk through the ribs, shells hide people, the work bonus, the Landmarks setting, Classic unchanged). Full `npm test` without the three speed tests that always fail on this cloud CPU (tick10a, tick10b, tick12a): 772 of 774 passed; the other two (`wood`, `vision14c`) measure time only, ran while the machine was busy, and passed when run alone. After that run the bar's underwater slopes were made gentler, so the 27 test files that build such planets were run again: 174 of 174 passed.
 
 **Perf.** Not measured (no GPU here). Added on Saltshore planets only: static meshes that cost nothing out of view (each coral garden is its own set), and the fish, which move in the shader. Please check F3 on "Golden Coast", near a coral garden and at Leviathan's Rest.
 
@@ -25,7 +25,13 @@ Elliott (07:37): "Looks incredible push to live and proceed to next." Step 98 we
 
 **Notes for Elliott.** To try it: match setup, Planet, preset "Golden Coast".
 
-@@TIME@@
+**Time report** (minutes, about; some of it ran side by side)
+
+| Reading/planning | Coding | Tests | Shots | Fixing looks | Total |
+|---|---|---|---|---|---|
+| 6 | 18 | 14 | 30 | 14 | about 65 |
+
+Wasted time: the software renderer needs 4 minutes to load a planet and 2-5 minutes for a view, so every change of look cost a wait. Drawing the meshes offline first (a few seconds) saved several rounds.
 
 ---
 

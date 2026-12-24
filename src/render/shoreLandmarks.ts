@@ -250,7 +250,12 @@ export class ShoreLandmarksView {
         water.push(sheet(3, 26, (u, w) => { const an = w * Math.PI * 2, d = u * b.r * 1.04; return f.flat(b.x + Math.cos(an) * d, b.z + Math.sin(an) * d).multiplyScalar(R + g0 + WATER); }));
         // What lives in it.
         const set = (out: Thing[], tints: number[], size: number, lean: number, reach: number): void => {
-          const an = rnd() * 6.283, d = Math.sqrt(rnd()) * b.r * reach, x = b.x + Math.cos(an) * d, z = b.z + Math.sin(an) * d;
+          let x = b.x, z = b.z;
+          // (Under the water, not up on the rim.)
+          for (let t = 0; t < 8; t++) {
+            const an = rnd() * 6.283, d = Math.sqrt(rnd()) * b.r * reach, x1 = b.x + Math.cos(an) * d, z1 = b.z + Math.sin(an) * d;
+            if (basin(x1, z1) > 0.6) { x = x1; z = z1; break; }
+          }
           const p = put(x, z), q = put(x + 0.07, z).sub(p), w = put(x, z + 0.07).sub(p);
           const nn = q.cross(w).normalize();
           if (nn.dot(f.up) < 0) nn.negate();
@@ -267,7 +272,8 @@ export class ShoreLandmarksView {
         if (basin(x, z) > 0.05) continue;
         const p = put(x, z), nn = put(x + 0.1, z).sub(p).cross(put(x, z + 0.1).sub(p)).normalize();
         if (nn.dot(f.up) < 0) nn.negate();
-        stars.push({ x: stand(p, nn, 0.2 + rnd() * 0.1, rnd() * 6), tint: new THREE.Color(starTints[Math.floor(rnd() * 5)]) });
+        // (Pressed into the rock, whose mesh is a little smoother than the rule it follows.)
+        stars.push({ x: stand(p.addScaledVector(f.up, -0.035), nn.lerp(f.up, 0.4).normalize(), 0.2 + rnd() * 0.1, rnd() * 6), tint: new THREE.Color(starTints[Math.floor(rnd() * 5)]) });
       }
     }
     const rg = mergeGeometries(rock);
@@ -316,7 +322,7 @@ export class ShoreLandmarksView {
         const an = rnd() * 6.283, d = knolls.length ? 1.6 + rnd() * (GARDEN_M - 2.2) : rnd() * 0.8, r = knolls.length ? 0.55 + rnd() * 0.85 : 1.5 + rnd() * 0.5;
         const x = Math.cos(an) * d, z = Math.sin(an) * d, deep = -f.groundAt(f.flat(x, z));
         if (deep < 0.5 || knolls.some((k) => Math.hypot(k.x - x, k.z - z) < (k.r + r) * 0.85)) continue;
-        knolls.push({ x, z, r, h: Math.min(deep * 0.42, r * 0.55) });
+        knolls.push({ x, z, r, h: Math.min(deep * 0.3, r * 0.5) });
       }
       const seed = rnd() * 90;
       /** The bed: the sand, or the reef standing on it. */
@@ -333,21 +339,21 @@ export class ShoreLandmarksView {
           const an = w * Math.PI * 2, d = u * k.r * 1.34, x = k.x + Math.cos(an) * d, z = k.z + Math.sin(an) * d, p = f.flat(x, z);
           return p.multiplyScalar(R + f.groundAt(p) + bed(x, z));
         }));
-      for (let t = 0; t < 2200 && taken.length < 170; t++) {
+      for (let t = 0; t < 3000 && taken.length < 200; t++) {
         // Most stand crowded on and round the knolls, a few out on the sand.
         const an = rnd() * 6.283, k = rnd() < 0.9 && knolls.length ? knolls[Math.floor(rnd() ** 1.5 * knolls.length)] : null;
-        const d = k ? k.r * 1.25 * Math.sqrt(rnd()) : GARDEN_M * Math.sqrt(rnd()), x = (k?.x ?? 0) + Math.cos(an) * d, z = (k?.z ?? 0) + Math.sin(an) * d;
+        const d = k ? k.r * 1.2 * rnd() ** 0.6 : GARDEN_M * Math.sqrt(rnd()), x = (k?.x ?? 0) + Math.cos(an) * d, z = (k?.z ?? 0) + Math.sin(an) * d;
         const p = f.flat(x, z), g = f.groundAt(p) + Math.max(0, bed(x, z));
         // It must stay under the lowest wave.
-        const room = -g - 0.2;
-        if (room < 0.22) continue;
+        const room = -g - 0.13;
+        if (room < 0.16) continue;
         const kind = rnd(), size = Math.min(room, (kind < 0.36 ? 0.85 : kind < 0.58 ? 0.62 : kind < 0.8 ? 0.8 : 1.0) * (0.35 + 0.75 * rnd()));
         const r = size * (kind < 0.36 ? 0.55 : kind < 0.58 ? 0.75 : 0.4);
-        if (taken.some((o) => Math.hypot(o.x - x, o.z - z) < (o.r + r) * 0.6)) continue;
+        if (taken.some((o) => Math.hypot(o.x - x, o.z - z) < (o.r + r) * 0.52)) continue;
         taken.push({ x, z, r });
         const up = f.up.clone().addScaledVector(f.x, (rnd() - 0.5) * 0.24).addScaledVector(f.z, (rnd() - 0.5) * 0.24).normalize();
         const at = p.clone().multiplyScalar(R + g - 0.05 * size);
-        const add = (out: Thing[], tints: number[]): void => { out.push({ x: stand(at, up, size, rnd() * 6.283), tint: new THREE.Color(tints[Math.floor(rnd() * tints.length)]).multiplyScalar(0.5 + rnd() * 0.3) }); };
+        const add = (out: Thing[], tints: number[]): void => { out.push({ x: stand(at, up, size, rnd() * 6.283), tint: new THREE.Color(tints[Math.floor(rnd() * tints.length)]).multiplyScalar(0.36 + rnd() * 0.26) }); };
         if (kind < 0.36) add(stag, [0xc87820, 0xb8507e, 0x5c6cb8, 0xc89a30, 0x8a9a3a]);
         else if (kind < 0.58) add(brain, [0xffffff, 0xffd8b0, 0xd8ffe0]);
         else if (kind < 0.8) add(sponge, [0xf08020, 0xf0b850, 0xc85a90]);
@@ -378,6 +384,8 @@ export class ShoreLandmarksView {
     bt.wrapS = bt.wrapT = THREE.MirroredRepeatWrapping;
     const ft: N = texture(load('seafan.png'), uv());
     const fm = make('sea-fan', ft.rgb.mul(own));
+    // (Lit from above on both sides, or a fan seen from behind turns black.)
+    fm.normalNode = transformNormalToView(normalize(positionWorld));
     fm.opacityNode = ft.a;
     fm.alphaTest = 0.42;
     if (reef.length) {
@@ -527,7 +535,9 @@ function shellGeometry(f: Frame, seed: number): THREE.BufferGeometry {
   const TURNS = 4.2, ROWS = 250, SIDES = 60, K = Math.log(2.05) / (Math.PI * 2);
   const r0 = 2.35, p0 = 2.45, H = 4.9, y0 = 0.62;
   const pos: number[] = [], uvs: number[] = [], inner: number[] = [], deep: number[] = [], shade: number[] = [], lift: number[] = [], idx: number[] = [];
-  const base = f.groundAt(f.up);
+  // It lies with the slope of the beach: the lowest of the sand on each side of its coil decides how the bed under it falls.
+  const g0 = f.groundAt(f.up), far = Math.min(...[-2.5, 0, 2].map((a) => f.groundAt(f.flat(a, -5.4)))), seaward = f.groundAt(f.flat(-3.4, -2.4)), landward = f.groundAt(f.flat(2.4, -2.4));
+  const across = clamp1((g0 - far) / 5.4), along = clamp1((landward - seaward) / 5.8), base = g0 - 0.3;
   const tilt = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.08, 0, 0.33));
   const v = new THREE.Vector3();
   /** The surface at angle th back from the lip, ph round the tube; `wall` 1 outside .. 0.93 the inside skin. */
@@ -545,7 +555,7 @@ function shellGeometry(f: Frame, seed: number): THREE.BufferGeometry {
     v.set(Math.cos(th) * r - r0, y, Math.sin(th) * r).applyMatrix4(tilt);
     // Along = the way in, across = away from the coil.
     const d = f.flat(v.z - 0.9, v.x);
-    return d.multiplyScalar(R + base + v.y);
+    return d.multiplyScalar(R + base + v.y + across * v.x + along * (v.z - 0.9));
   };
   const face = (rows: number, thEnd: number, wall: number): number[][] => {
     const grid: number[][] = [];
@@ -558,7 +568,7 @@ function shellGeometry(f: Frame, seed: number): THREE.BufferGeometry {
         const p = at(th, ph, wall === 1 ? 1 : 0.955 - 0.03 * Math.min(1, th * 4));
         row.push(pos.length / 3);
         pos.push(p.x, p.y, p.z);
-        lift.push(p.length() - R - base);
+        lift.push(p.length() - R - f.groundAt(p.clone().normalize()));
         const e = Math.exp(-K * th);
         uvs.push(((1 - e) / K) * r0 * 0.24, (s / SIDES) * 1.35 + seed * 0.17);
         inner.push(wall === 1 ? 0 : 1);
@@ -746,6 +756,7 @@ const smooth = (a: number, b: number, x: number): number => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+const clamp1 = (x: number): number => Math.max(-0.35, Math.min(0.35, x));
 const hashU = (a: number, b: number): number => {
   const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
   return s - Math.floor(s);
