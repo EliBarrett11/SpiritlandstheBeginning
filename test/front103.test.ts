@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PLANET_PRESETS } from '../src/sim/planetSettings';
-import { progressAt, stagesFor } from '../src/ui/loading';
+import { progressAt, STAGES } from '../src/ui/loading';
 import { type MatchSetup, readSetup, setupUrl } from '../src/ui/matchSetup';
 import { onDisc, PREVIEW_RES, previewFrame, previewPixels } from '../src/ui/setupPreview';
 
@@ -59,17 +59,15 @@ describe('step 103: the title before the game', () => {
   });
 
   it('the bar only goes forward and ends full', () => {
-    for (const n of [0, 9]) {
-      const st = stagesFor(n);
+    for (const all of [0, 380, 720]) {
       let last = -1;
-      st.forEach((s, k) => {
-        for (const mb of [0, s.mb / 2, s.mb, s.mb * 3]) {
-          const p = progressAt(st, k, mb);
-          expect(p).toBeGreaterThanOrEqual(last);
-          expect(p).toBeLessThan(1);
-          last = p;
-        }
-      });
+      for (let k = 0; k <= STAGES.length; k++) {
+        const p = progressAt(k, (all * k) / STAGES.length, all);
+        expect(p).toBeGreaterThan(last);
+        last = p;
+      }
+      expect(last).toBeCloseTo(1);
+      expect(progressAt(0, 0, all)).toBe(0);
     }
   });
 

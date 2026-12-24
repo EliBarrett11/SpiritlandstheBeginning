@@ -1,6 +1,6 @@
 /**
  * Step 103: what a player meets first: the title (Play, Settings) over the village painting, then the match setup. It is
- * a small page of its own: nothing of the match (three.js, the rules, textures, people) is loaded until Begin. It may not
+ * a small page of its own: nothing of the match (three.js, the rules) runs until Begin; its files are only fetched in the background (step 104). It may not
  * import anything that derives from the planet's size, which Begin decides (test/front103.test.ts checks this).
  */
 import './style.css';
@@ -8,6 +8,8 @@ import { probeChip } from '../render/gpuProbe';
 import { startPreset, PRESETS } from './graphics';
 import { GraphicsMenu } from './graphicsMenu';
 import { readSetup, setupUrl } from './matchSetup';
+import { backgroundOk } from '../render/preload';
+import { preloadMatch } from './preloadMatch';
 import { saveSettings, settings } from './settings';
 import { SetupScreen } from './setupScreen';
 import { showVersion } from './version';
@@ -90,5 +92,7 @@ export function runFront(): Promise<void> {
     };
     window.addEventListener('keydown', keys);
     show('title');
+    // Step 104: the files every match needs come in while the player looks round (once the title itself is there).
+    if (backgroundOk()) window.setTimeout(() => { void preloadMatch('every match'); }, 300);
   });
 }
