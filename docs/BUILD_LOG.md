@@ -4,6 +4,35 @@ Newest entry at the top.
 
 ---
 
+## Step 114: Bison Truthsinger (2026-12-24)
+
+The fourth Bison unit in its own look, from Elliott's four U14 pictures. Only drawn with `?proof=1`; the rules did not change.
+
+**Built** (outfit `truth4`, man and woman, near and far; `garments.mjs` `UNIT=truth4`, pieces cut by `key_u14.py`, both in the private people repository).
+- **Long buckskin robe** with the dyed band and hoofprints. Below the hips it goes with both legs, so it stretches and swings in a run or a dance and the legs stay inside it.
+- **Dyed shoulder cape** with the stepped pattern and a **collar of bison fur** over it, both open in front; fringed sleeves.
+- **Red front panel** and the **great necklace** of bone, turquoise and beads hanging over it, bead strands at the hips, two feathers in the hair.
+- **New drum skin** with the red spiral.
+- The Kin's shoulder cloth and fur collar became shared helpers (`neckCloth`, `furCollar`). The other Bison outfits come out byte for byte the same.
+
+**Weight.** The far Truthsinger, with drum and rattle, is about 13,800 triangles. Not measured on a real graphics card.
+
+**Tests.** Full suite in two parts at once, without tick10a, tick10b and tick12a (this cloud CPU always fails them): 147 files, 859 tests, all passed but two timing checks (vision and wood, 400 people), which passed when run again on their own. `check:shaders` on Ultra with `?proof=1`: all 70 shaders accepted (ground 15 textures).
+
+**Pictures** (project files): `art/reboot/tribes/proof/` (`bison_truth_group.jpg`, `bison_truth_close.jpg`, clip `bison_truth.mp4`).
+
+**Notes for Elliott.** Open the game with `?proof=1&tribe=0`, train a few Truthsingers and watch them walk and chant, then check F3.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Pictures | Fixing | Total |
+|---|---|---|---|---|---|
+| 5 | 12 | 12 | 10 | 12 | about 50 |
+
+Slowest: filming on the software GPU (about 6 min) and the full test run.
+
+---
+
 ## Step 113: Bison Emberthrower (2026-12-24)
 
 The third Bison unit in its own look, from Elliott's four U13 pictures. Only drawn with `?proof=1`; the rules did not change.

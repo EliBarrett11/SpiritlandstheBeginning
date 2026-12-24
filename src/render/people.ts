@@ -45,7 +45,7 @@ export type Sex = 'man' | 'woman';
 export const SEXES: readonly Sex[] = ['man', 'woman'];
 
 /** The outfits loaded: every tribe's, and in the tribe proof the Bison's own Shieldbearer, Kin and Emberthrower. */
-const OUTFITS: readonly Outfit[] = TRIBE_PROOF ? [...ALL_TRIBES, 'shield4', 'kin4', 'ember4'] : ALL_TRIBES;
+const OUTFITS: readonly Outfit[] = TRIBE_PROOF ? [...ALL_TRIBES, 'shield4', 'kin4', 'ember4', 'truth4'] : ALL_TRIBES;
 
 /** Most people drawn at once (bones blended per person per frame). */
 export const PEOPLE_CAP = 512;
@@ -144,7 +144,7 @@ const HAIR: Record<Sex, { cards: string[]; brows: string | null; beard: string |
   man: { cards: ['Hair_S_LowPonytail_Group0_LOD2'], brows: 'Eyebrows_M_Natural_Group0_LOD0', beard: 'Beard_S_Full_Group0_LOD0', helmet: 'Hair_S_LowPonytail_Helmet_LOD5', atlas: 'Hair_S_LowPonytail' },
   woman: { cards: ['Hair_M_TwistedBraids_Group0_LOD2', 'Hair_M_TwistedBraids_Group1_LOD2'], brows: null, beard: null, helmet: 'Hair_M_TwistedBraids_Helmet_LOD3', atlas: 'Hair_M_TwistedBraids' },
 };
-const OUTFIT_FILE: Record<Outfit, string> = { kin: 'outfit', kin4: 'kin4', shield3: 'shield3', shield4: 'shield4', ember: 'ember', ember4: 'ember4', truth: 'truth', shade: 'shade' };
+const OUTFIT_FILE: Record<Outfit, string> = { kin: 'outfit', kin4: 'kin4', shield3: 'shield3', shield4: 'shield4', ember: 'ember', ember4: 'ember4', truth: 'truth', truth4: 'truth4', shade: 'shade' };
 /** Outfits whose crowd copy keeps the body shells (no painted small body texture for them). */
 const KEEPS_SHELL = new Set<Outfit>(['kin', 'kin4', 'shade']);
 /** The skins: Kin, the Emberthrower's soot (and the Bison Emberthrower's flames), the Shade's ash stripes (textures `<who>_head_c_<x>.jpg`, `_body_c_<x>`). */
@@ -237,6 +237,10 @@ for (const [k, wrapU, rough] of [['front1', false, 0.92], ['back1', false, 0.92]
 // wrap, and the horn crown's band and spikes.
 for (const [k, rough] of [['kiltF', 0.95], ['kiltB', 0.95], ['belt', 0.9], ['pouch', 0.85], ['toggle', 0.5], ['ankle', 0.9], ['crown', 0.85], ['spike', 0.4]] as const)
   GARMENTS['p_x' + k] = { c: `u13_${k}.png`, n: `u13_${k}_n.jpg`, tint: [1, 1, 1], rough, wrapU: false, wrapV: false };
+// The Bison Truthsinger's own pieces (U14): the long robe's halves, the front panel, the shoulder cape, the great necklace (upper
+// and lower half), bead strand, fringed sleeve, and the two feathers in the hair.
+for (const [k, wrapU, rough] of [['robeF', false, 0.92], ['robeB', false, 0.92], ['panel', false, 0.92], ['cape', true, 0.92], ['neck1', false, 0.5], ['neck2', false, 0.5], ['strand', false, 0.5], ['sleeve', false, 0.92], ['feather', false, 0.8]] as const)
+  GARMENTS['p_y' + k] = { c: `u14_${k}.png`, n: `u14_${k}_n.jpg`, tint: k === 'robeF' || k === 'robeB' || k === 'sleeve' ? [0.86, 0.76, 0.63] : [1, 1, 1], rough, wrapU, wrapV: false };
 /** Pieces whose bright orange edges glow (they smoulder). */
 const GLOWS = new Set(['p_xkiltF', 'p_xkiltB']);
 /** What each of an outfit's looks wears in place of a piece (a person's own numbers pick the look): two tunics, three headbands. */
@@ -245,9 +249,9 @@ const SWAPS: Partial<Record<DrawOutfit, Record<string, (look: number) => string>
   kin4: { p_wfront1: (l) => `p_wfront${1 + (l % 2)}`, p_wback1: (l) => `p_wback${1 + (l % 2)}`, p_wband1: (l) => `p_wband${1 + (l % 3)}` },
 };
 /** Pieces left as painted: bison fur, bone and rawhide are warm enough to be taken for the red dye. */
-const UNDYED = new Set(['p_vcloak', 'p_vlocks', 'p_vneck', 'p_vtoggle', 'p_vpouch', 'p_vbelt', 'hornPale', 'p_wfront1', 'p_wback1', 'p_wfront2', 'p_wback2', 'p_wneck', 'p_wpouch', 'p_wwrist', 'p_xkiltF', 'p_xkiltB', 'p_xpouch', 'p_xtoggle', 'p_xankle', 'p_xspike']);
+const UNDYED = new Set(['p_vcloak', 'p_vlocks', 'p_vneck', 'p_vtoggle', 'p_vpouch', 'p_vbelt', 'hornPale', 'p_wfront1', 'p_wback1', 'p_wfront2', 'p_wback2', 'p_wneck', 'p_wpouch', 'p_wwrist', 'p_xkiltF', 'p_xkiltB', 'p_xpouch', 'p_xtoggle', 'p_xankle', 'p_xspike', 'p_yneck1', 'p_yneck2', 'p_ystrand', 'p_ysleeve']);
 /** Outfits whose cloth swings (their files say how far below its fixing each point hangs). */
-const SWAYS = new Set<DrawOutfit>(['shield4', 'kin4', 'ember4']);
+const SWAYS = new Set<DrawOutfit>(['shield4', 'kin4', 'ember4', 'truth4']);
 /** Outfits with a dyed shoulder cloth, and with a dyed headband (the others wear a helmet or hood). */
 const SHAWL = new Set<Outfit>(['kin']);
 const HEADBAND = new Set<Outfit>(['kin', 'truth']);
@@ -1053,8 +1057,9 @@ async function buildProps(): Promise<{ props: Record<string, THREE.BufferGeometr
   if (TRIBE_PROOF) {
     props.shieldBison = bake(makeBisonShield());
     props.shieldFaceBison = shieldFace(BISON_SHIELD_R);
+    props.drumFaceBison = drum.face;
   }
-  return { props, propTex: { ...(TRIBE_PROOF ? { shieldFaceBison: await tex('u11_shieldface.jpg', true) } : {}), shieldFace: shieldT, drumFace: drumT, rattle: rattleT, signs: signTexture() } };
+  return { props, propTex: { ...(TRIBE_PROOF ? { shieldFaceBison: await tex('u11_shieldface.jpg', true), drumFaceBison: await tex('u14_drum.jpg', true) } : {}), shieldFace: shieldT, drumFace: drumT, rattle: rattleT, signs: signTexture() } };
 }
 
 /** Step 108: the four tribes' signs side by side (white, the shape in red), drawn once. */
@@ -1671,6 +1676,9 @@ export class PeopleView {
       const p = uv();
       bf.colorNode = recolour(texture(T.shieldFaceBison, vec2(p.x.sub(0.5).mul(0.985).add(0.5), p.y.sub(0.5).mul(0.985).add(0.5))).rgb, propTribe()).mul(0.8);
       add('shieldFaceBison', bf, 256, true, true);
+      const db = lit();
+      db.colorNode = recolour(texture(T.drumFaceBison, uv().sub(0.5).mul(0.97).add(0.5)).rgb, propTribe());
+      add('drumFaceBison', db, 256, true, true);
     }
     const df = lit();
     df.colorNode = recolour(texture(T.drumFace, uv()).rgb, propTribe());
@@ -1796,7 +1804,7 @@ export class PeopleView {
   /** Draws a person: crowd, near or both (cross-fading), its shadow, and its props. */
   add(it: PeopleItem): void {
     // The tribe proof: a Bison Shieldbearer, Kin or Emberthrower (or whoever looks like one) in the tribe's own clothes.
-    if (TRIBE_PROOF && it.tribe === 0) it.outfit = it.outfit === 'shield3' ? 'shield4' : it.outfit === 'kin' ? 'kin4' : it.outfit === 'ember' ? 'ember4' : it.outfit;
+    if (TRIBE_PROOF && it.tribe === 0) it.outfit = it.outfit === 'shield3' ? 'shield4' : it.outfit === 'kin' ? 'kin4' : it.outfit === 'ember' ? 'ember4' : it.outfit === 'truth' ? 'truth4' : it.outfit;
     this.lean.set(0, 0);
     if (it.id !== undefined && SWAYS.has(it.outfit)) {
       let s = this.sways.get(it.id);
@@ -1933,7 +1941,7 @@ export class PeopleView {
     }
     if (it.outfit === 'shield4') { hold('sword', 'sword'); hold('shieldBison', 'shield', BISON_SHIELD_OUT); hold('shieldFaceBison', 'shield', BISON_SHIELD_OUT); }
     else if (it.outfit === 'shield3') { hold('sword', 'sword'); hold('shield', 'shield'); hold('shieldFace', 'shield'); }
-    else if (it.outfit === 'truth') { hold('rattle', 'sword'); hold('drum', 'shield'); hold('drumFace', 'shield'); }
+    else if (it.outfit === 'truth' || it.outfit === 'truth4') { hold('rattle', 'sword'); hold('drum', 'shield'); hold(it.outfit === 'truth4' ? 'drumFaceBison' : 'drumFace', 'shield'); }
     else if ((it.outfit === 'ember' || it.outfit === 'ember4') && it.flame > 0.03) {
       for (const k of ['flame_l', 'flame_r']) {
         const u = U[k];
