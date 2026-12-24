@@ -1,0 +1,145 @@
+import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import { ATMO } from './atmosphere';
+import type { Atmosphere } from './atmosphereGpu';
+import { fogU } from './fogTint';
+import { cloudCover } from './weather';
+import { PLANET_RADIUS_M } from '../sim/planetConstants';
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
+type N = any;
+const { Break, Fn, If, Loop, clamp, dot, exp, float, getViewPosition, interleavedGradientNoise, length, max, min, normalize, screenCoordinate, smoothstep, sqrt, texture3D, uniform, uv, vec3, vec4 } = TSL as any;
+
+/** The cloud lies between these heights above the sea (m). */
+const BASE_M = 40, TOP_M = 74;
+/** How thick it is (per metre at its densest). */
+const SIGMA = 0.16;
+
+/**
+ * Step 101: live values. `far`: how much of the cloud near the point looked at shows (1 from the planet view, 0 once
+ * zoomed in: only its shadow and rain are left); cloud a long way off always shows, so a front can be seen coming.
+ * `on` 0: nothing drawn (no fronts, or the Lowest preset).
+ */
+export const cloudU = {
+  on: uniform(0),
+  far: uniform(1),
+  /** Steps along the view ray (fewer on Low). */
+  steps: uniform(24, 'int'),
+  /** Its billows drift with the wind (m, world). */
+  drift: uniform(new THREE.Vector3()),
+};
+
+/** How much cloud shows from this camera height (m): whole from 280 m up, gone by 130 m. */
+export function cloudFade(altitude: number): number {
+  const t = Math.min(1, Math.max(0, (altitude - 130) / 150));
+  return t * t * (3 - 2 * t);
+}
+
+/** Tiling billowy noise (rounded lumps in two sizes), built once: N^3 bytes. */
+export function billows(n = 40): Uint8Array {
+  const out = new Uint8Array(n * n * n);
+  const layer = (cells: number, seed: number): Float32Array => {
+    // One point in each cell; the value is how near the nearest one is.
+    const pts = new Float32Array(cells ** 3 * 3);
+    for (let k = 0; k < pts.length; k++) { const s = Math.sin(k * 12.9898 + seed) * 43758.5453; pts[k] = s - Math.floor(s); }
+    const v = new Float32Array(n * n * n);
+    for (let z = 0, o = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++, o++) {
+      const px = (x / n) * cells, py = (y / n) * cells, pz = (z / n) * cells;
+      const cx = Math.floor(px), cy = Math.floor(py), cz = Math.floor(pz);
+      let best = 9;
+      for (let c = cz - 1; c <= cz + 1; c++) for (let b = cy - 1; b <= cy + 1; b++) for (let a = cx - 1; a <= cx + 1; a++) {
+        const q = (((c + cells) % cells) * cells * cells + ((b + cells) % cells) * cells + ((a + cells) % cells)) * 3;
+        const dx = a + pts[q] - px, dy = b + pts[q + 1] - py, dz = c + pts[q + 2] - pz;
+        best = Math.min(best, dx * dx + dy * dy + dz * dz);
+      }
+      v[o] = Math.max(0, 1 - Math.sqrt(best));
+    }
+    return v;
+  };
+  const a = layer(3, 1.3), b = layer(7, 5.1);
+  for (let k = 0; k < out.length; k++) out[k] = Math.round(255 * Math.min(1, a[k] * 0.72 + b[k] * 0.4));
+  return out;
+}
+
+/**
+ * The fronts' clouds: a march through the shell of air they lie in, drawn small (the post chain scales it up) and
+ * stopped at the picture's depth, so peaks stand through them. Returns light (rgb) and how much is hidden behind (a).
+ */
+export function cloudNode(depth: N, atmo: Atmosphere): N {
+  const n = 40;
+  const tex = new THREE.Data3DTexture(billows(n) as unknown as BufferSource as never, n, n, n);
+  tex.format = THREE.RedFormat;
+  tex.type = THREE.UnsignedByteType;
+  tex.wrapS = tex.wrapT = tex.wrapR = THREE.RepeatWrapping;
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.unpackAlignment = 1;
+  tex.needsUpdate = true;
+  const noise = (q: N): N => texture3D(tex, q, 0).r;
+  const Rb = PLANET_RADIUS_M + BASE_M, Rt = PLANET_RADIUS_M + TOP_M;
+
+  /** Thickness (0..1) at a point whose cover is known; `fine`: with the small billows. */
+  const thick = (p: N, cover: N, fine: boolean): N => {
+    const h = length(p).sub(Rb).div(TOP_M - BASE_M);
+    // Flat below, domed on top, lower towards the edge of the front.
+    const shape = smoothstep(0, 0.12, h).mul(smoothstep(cover.mul(0.75).add(0.25), cover.mul(0.35), h));
+    const q = p.sub(cloudU.drift);
+    let d: N = noise(q.div(70)).mul(1.15).add(cover.mul(shape).mul(0.85)).sub(1.0);
+    if (fine) d = d.sub(noise(q.div(31).add(0.37)).oneMinus().mul(0.24));
+    return clamp(d.mul(3.2), 0, 1).mul(shape);
+  };
+
+  return Fn(() => {
+    const out = vec4(0).toVar();
+    If(cloudU.on.greaterThan(0.5), () => {
+      const at = uv();
+      const dz = depth.sample(at).r;
+      const vp = getViewPosition(at, dz, fogU.projInv);
+      const land = length(vp).add(smoothstep(0.99995, 1, dz).mul(1e5));
+      const o = fogU.camWorld.mul(vec4(0, 0, 0, 1)).xyz.toVar();
+      const rd = normalize(fogU.camWorld.mul(vec4(vp, 0)).xyz).toVar();
+      const b = dot(o, rd), oo = dot(o, o);
+      const top = b.mul(b).sub(oo.sub(Rt * Rt)).toVar();
+      If(top.greaterThan(0), () => {
+        const st = sqrt(top), under = b.mul(b).sub(oo.sub(Rb * Rb));
+        const sb = sqrt(max(under, 0));
+        const inside = oo.lessThan(Rb * Rb);
+        const from = max(inside.select(b.negate().add(sb), b.negate().sub(st)), 0).toVar();
+        // Looking down from above: only the near side of the shell (the land is below it).
+        const down = under.greaterThan(0).and(inside.not()).and(b.lessThan(0));
+        const to = min(down.select(b.negate().sub(sb), b.negate().add(st)), land).toVar();
+        If(to.greaterThan(from), () => {
+          const len = to.sub(from).div(float(cloudU.steps)).toVar();
+          const t = from.add(len.mul(interleavedGradientNoise(screenCoordinate.xy))).toVar();
+          const left = float(1).toVar();
+          const lit = vec3(0).toVar();
+          Loop({ start: 0, end: cloudU.steps, type: 'int', condition: '<' }, () => {
+            const p = o.add(rd.mul(t)).toVar();
+            const up = normalize(p).toVar();
+            const cover = cloudCover(up.mul(PLANET_RADIUS_M)).toVar();
+            If(cover.greaterThan(0.02), () => {
+              const d = thick(p, cover, true).mul(max(cloudU.far, smoothstep(110, 210, t))).toVar();
+              If(d.greaterThan(0.004), () => {
+                const sun = atmo.uSunDir;
+                // Light that reaches here through the cloud above it, and what the sky and the moon give.
+                const shade = thick(p.add(sun.mul(4)), cover, true).mul(5).add(thick(p.add(sun.mul(12)), cover, false).mul(12)).mul(SIGMA);
+                const direct = exp(shade.mul(-1.3)).mul(0.8).add(exp(shade.mul(-0.25)).mul(0.2));
+                // The hollows between the billows are darker than their tops.
+                const h = clamp(length(p).sub(Rb).div(TOP_M - BASE_M), 0, 1);
+                const sunLit = atmo.transmittanceAt(p, sun).mul(ATMO.sunIntensity * 0.17).mul(direct).mul(h.mul(0.85).add(0.2));
+                const moonLit = atmo.transmittanceAt(p, atmo.uMoonDir).mul(vec3(0.55, 0.7, 1)).mul(ATMO.sunIntensity * 0.05 * 0.3).mul(h.mul(0.6).add(0.4));
+                const sky = atmo.skyIrradiance(p, up, sun).mul(0.13).mul(h.mul(0.65).add(0.35)).add(vec3(0.004, 0.006, 0.012));
+                const pass = exp(d.mul(len).mul(-SIGMA));
+                lit.addAssign(sunLit.add(moonLit).add(sky).mul(left).mul(pass.oneMinus()));
+                left.mulAssign(pass);
+              });
+            });
+            If(left.lessThan(0.02), () => { Break(); });
+            t.addAssign(len);
+          });
+          out.assign(vec4(lit, left.oneMinus()));
+        });
+      });
+    });
+    return out;
+  })();
+}

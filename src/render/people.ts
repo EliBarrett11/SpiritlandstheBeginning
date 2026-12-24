@@ -18,6 +18,7 @@
  */
 import { getFile } from './getFile';
 import * as THREE from 'three/webgpu';
+import { wetColour, wetRough } from './weather';
 import * as tsl from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -1331,8 +1332,8 @@ export class PeopleView {
     col = mix(col, cEye, step(1.5, pid));
     col = mix(col, vec3(0.028, 0.018, 0.012).mul(sk.hair), step(2.5, pid));
     col = mix(col, recolour(gar.rgb, sk.tribe), step(3.5, pid));
-    m.colorNode = col;
-    m.roughnessNode = mix(float(0.62), float(0.88), step(2.5, pid));
+    m.colorNode = wetColour(col, 0.22);
+    m.roughnessNode = wetRough(mix(float(0.62), float(0.88), step(2.5, pid)), 0.42);
     m.maskNode = keep(sk.fade).and(gar.a.greaterThan(0.45).or(pid.lessThan(3.5)));
     m.name = `people-crowd-${w}-${o}`;
     return m;
@@ -1370,9 +1371,9 @@ export class PeopleView {
       const nm = texture(A.nearN, auv).grad(dx, dy);
       // Masks and headdresses (dye 0) keep their colours: as the Bison's (tribe 0), which is the art's own.
       const dyeOn = uniformArray(A.dye.map((x) => x), 'float').element(int(cell));
-      m.colorNode = recolour(c.rgb, sk.tribe.mul(dyeOn));
+      m.colorNode = wetColour(recolour(c.rgb, sk.tribe.mul(dyeOn)), 0.28); // step 101: wet clothes
       m.normalNode = (tsl as any).normalMap(nm.rgb, vec2(0.8, 0.8));
-      m.roughnessNode = uniformArray(A.rough, 'float').element(int(cell));
+      m.roughnessNode = wetRough(uniformArray(A.rough, 'float').element(int(cell)), 0.45);
       m.maskNode = keepF.and(c.a.greaterThan(0.45));
       m.alphaToCoverage = true;
     }
@@ -1401,7 +1402,7 @@ export class PeopleView {
     const n = mix(mix(texture(T.headN, u).rgb, texture(T.bodyN, u).rgb, isBody), vec3(0.5, 0.5, 1), isEye);
     m.normalNode = (tsl as any).normalMap(n, vec2(1, -1));
     const orm = mix(texture(T.headOrm, u), texture(spiritTribe >= 0 ? T.bodyOrmHSp : ember ? T.bodyOrmHE : T.bodyOrmH, u), isBody);
-    m.roughnessNode = mix(orm.g.max(0.45), float(0.25), isEye);
+    m.roughnessNode = wetRough(mix(orm.g.max(0.45), float(0.25), isEye), 0.3);
     m.aoNode = mix(orm.r, float(1), isEye);
     m.metalnessNode = float(0);
     // Skin that lies well under the close-up clothes is not drawn (it can never poke through them).

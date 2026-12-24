@@ -38,6 +38,12 @@ export class SeeThrough {
   });
   private readonly plain = new THREE.Color(0.8, 0.76, 0.66);
   private n = 0;
+  private readonly eye = new THREE.Vector3();
+  /**
+   * The same figures with nothing in front of them: the post chain draws these to a small picture of their own and lays
+   * them over the weather's clouds (which are added to the finished picture, so no depth test there can find them).
+   */
+  readonly over = new THREE.Scene();
 
   constructor() {
     const g = this.geom;
@@ -48,6 +54,22 @@ export class SeeThrough {
     g.setAttribute('xA', this.a);
     g.setAttribute('xB', this.b);
     g.instanceCount = 0;
+    const mat = this.material(false);
+    this.mesh = new THREE.Mesh(g, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 7;
+    // Not in the depth prepass (layer 0): that would hide the ground behind it from the fog and the shading.
+    this.mesh.layers.set(CUTOUT_LAYER);
+    this.mesh.name = 'see-through';
+    this.mesh.visible = false;
+    const top = new THREE.Mesh(g, this.material(true));
+    top.frustumCulled = false;
+    top.name = 'see-through-clouds';
+    this.over.add(top);
+  }
+
+  /** over: for the clouds (no depth test; lines a little wider, as that picture is smaller than the screen). */
+  private material(over: boolean): THREE.MeshBasicNodeMaterial {
     const A: N = attribute('xA', 'vec4'), B: N = attribute('xB', 'vec4');
     const corner: N = attribute('position', 'vec3');
     const feet: N = A.xyz, size: N = A.w;
@@ -65,7 +87,7 @@ export class SeeThrough {
       .add(see.mul(NEAR_M));
     // The figure: a head, a body and legs, as distances (m) in the card.
     const at: N = varying(vec2(corner.x.mul(HALF_W), corner.y.mul(TALL).sub(0.05)), 'vXAt');
-    const line: N = varying(max(length((cameraPosition as N).sub(feet)).mul(this.pixel).mul(1.3), 0.022), 'vXLine');
+    const line: N = varying(max(length((cameraPosition as N).sub(feet)).mul(this.pixel).mul(over ? 1.7 : 1.3), 0.022), 'vXLine');
     const capsule = (y0: number, y1: number, r: number): N => length(vec2(at.x, at.y.sub(clamp(at.y, y0, y1)))).sub(r);
     const d: N = min(min(length(at.sub(vec2(0, 1.58))).sub(0.15), capsule(0.82, 1.18, 0.25)), capsule(0.2, 0.8, 0.18));
     const edge: N = float(1).sub(smoothstep(line, line.mul(2.4), abs(d)));
@@ -74,36 +96,36 @@ export class SeeThrough {
     mat.opacityNode = max(edge.mul(0.85), fill).mul(varying(B.w, 'vXOn') as N);
     mat.transparent = true;
     mat.depthWrite = false;
-    mat.depthFunc = THREE.GreaterDepth;
+    if (over) mat.depthTest = false;
+    else mat.depthFunc = THREE.GreaterDepth;
     mat.fog = false;
     mat.side = THREE.DoubleSide;
-    mat.name = 'see-through';
-    this.mesh = new THREE.Mesh(g, mat);
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 7;
-    // Not in the depth prepass (layer 0): that would hide the ground behind it from the fog and the shading.
-    this.mesh.layers.set(CUTOUT_LAYER);
-    this.mesh.name = 'see-through';
-    this.mesh.visible = false;
+    mat.name = over ? 'see-through-clouds' : 'see-through';
+    return mat;
   }
 
-  begin(): void {
+  begin(eye: THREE.Vector3): void {
     this.n = 0;
+    this.eye.copy(eye);
   }
 
   /** A person: where the feet are drawn, how tall against a Kin, the tribe shown (-1 none), how strong (0..1). */
   add(feet: THREE.Vector3, size: number, tribe: number, on: number): void {
     if (this.n >= CAP) return;
+    // Not through the planet: a person whose ground faces away from the camera is over the horizon.
+    const x = this.eye.x - feet.x, y = this.eye.y - feet.y, z = this.eye.z - feet.z;
+    const facing = (x * feet.x + y * feet.y + z * feet.z) / ((Math.hypot(x, y, z) || 1) * (feet.length() || 1));
+    if (facing <= 0.02) return;
     const c = tribe < 0 ? this.plain : this.dyes[tribe % this.dyes.length];
     const o = this.n++ * 4;
     const a = this.a.array as Float32Array, b = this.b.array as Float32Array;
     a[o] = feet.x; a[o + 1] = feet.y; a[o + 2] = feet.z; a[o + 3] = size;
-    b[o] = c.r; b[o + 1] = c.g; b[o + 2] = c.b; b[o + 3] = on;
+    b[o] = c.r; b[o + 1] = c.g; b[o + 2] = c.b; b[o + 3] = on * Math.min(1, (facing - 0.02) / 0.08);
   }
 
   end(): void {
     this.geom.instanceCount = this.n;
-    this.mesh.visible = this.enabled && this.n > 0;
+    this.over.visible = this.mesh.visible = this.enabled && this.n > 0;
     if (!this.mesh.visible) return;
     for (const x of [this.a, this.b]) {
       x.clearUpdateRanges();
