@@ -47,7 +47,8 @@ describe('Step 13b: the Shade is one of the new people', () => {
 
   it('lists the stand-ins', () => {
     const names = STAND_INS.map(([what]) => what).join(' | ');
-    expect(names).toMatch(/Shade fight/);
+    // Step 119: the Shade has its own attacks now, dagger in hand (test/brawl119.test.ts).
+    expect(names).not.toMatch(/Shade fight/);
     expect(names).toMatch(/Shade sabotage/);
     expect(names).toMatch(/Spiritcaller cast/);
   });

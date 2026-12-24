@@ -4,6 +4,34 @@ Newest entry at the top.
 
 ---
 
+## Step 119 (steps 116 to 119): people move like people, fights hit like fights (2026-12-24)
+
+Elliott asked for idle and everyday movement that is more natural, relaxed and alive (warriors as well as Kin), and combat that is clearer, more exaggerated, more aggressive and more natural. Four steps, all in how people are drawn: the rules (`src/sim`) are untouched, so old saves still play. Steps 112 to 115 belong to the Bison outfits on another branch. Needs the people repo's branch on its main first.
+
+**Built.**
+- **116, at rest** (`src/render/rest.ts`): 7 ways of standing for a Kin, 2 or 3 for each warrior, changing over in 0.9 s, everyone with their own favourites. Warriors let their weapons hang and take up their guard when an enemy is within 22 m. Heads turn to whoever speaks, walks by or fights.
+- **117, moving** (`src/render/stride.ts`): three walks and runs among the Kin, one of its own for each warrior, all at the approved speeds. Bodies lean into bends, rock back as they stop, and feet follow the slope near the camera.
+- **118, work and village life**: chop, hammer, lift and tie with more weight in them (the approved motions as the base), three ways to talk and listen, laughs that spread, a wipe of the brow, catching breath after a long run.
+- **119, fights** (`src/render/brawl.ts`): 14 attacks (Kin, Shieldbearer, Shade and Emberthrower three each, Truthsinger two: rattle and drum) plus the shield bash; each kind of fighter has its own stance and its own steps on guard. Never the same blow twice running. The Shade fights with its dagger drawn. Still no flinch, no finishing moves.
+- **After Elliott's first look** (the Emberthrower and Shieldbearer at rest looked strange): idle warriors no longer strike at the air when the rules have them practise (Shieldbearers still do at their lodge's training posts); the Emberthrower keeps one low flame at the belt with the other arm hanging, flames burn low off duty; the Shieldbearer stands less wide, the blade hangs straight down, and it looks the blade over upright.
+- **Fixed**: blows were drawn landing 0.1 s after the rules did the damage; they now land on the same tick.
+- The clips come from the people repo: `tools/idles.mjs`, `gaits.mjs`, `work.mjs`, `brawl.mjs`. The bone texture now holds four rows side by side (`BONE_FOLD`), as there are 17,900 frames.
+
+**Checked** on the software GPU in a separate scene (real rules, real people): standing, running and stopping on a slope, duels of every kind of fighter, and the Bison Shieldbearer's cloak and shield through the new attacks and gaits. `check:shaders`: all accepted. Not measured on a real graphics card.
+
+**Tests.** New `test/rest116.test.ts`, `stride117.test.ts`, `brawl119.test.ts`; additions to `peopleClips13a` and `13b` (the Shade's fight is no longer a stand-in). Full suite: 148 files, 878 tests; all pass after updating that one 13b check. `tick10a`, `tick10b` and `tick12a` (4 ms per rules tick, measured) fail on this cloud CPU as they always do; `src/sim` has not changed since main.
+
+**Download.** The new clips add about 1.5 MB (compressed) to each body's clip file, about 3.2 MB in all, fetched once and then kept on the player's computer.
+
+**Notes for Elliott.** Look at a few idle Kin and warriors from close by for half a minute, then send an enemy past them; run a mixed group round a hill; start a fight in the arena (`?arena=1`). Then check F3 with a full army: heads, leaning and feet on slopes cost a little for each person near the camera, and I could not measure that here.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding (clips and game) | Tests | Pictures and clips | Fixing | Total |
+|---|---|---|---|---|---|
+| 10 | 45 | 15 | 35 | 10 | about 115 |
+
+Slowest: the software GPU (1 to 3 s a frame) and the full test suite on four cores (10 min).
 ## Step 115: Bison Shade, the last Bison unit (2026-12-24)
 
 The Bison are complete: all five units and all three Huts now have their own look. This one is from Elliott's three U15 pictures. Only drawn with `?proof=1`; the rules did not change.

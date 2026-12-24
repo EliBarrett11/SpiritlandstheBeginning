@@ -24,6 +24,18 @@ export const PEOPLE_CLIPS = [
   // Step 60: her Sea's Hunger cast (woman only).
   'spirit-hunger',
   'spirit-swarm',
+  // Step 116 (tools/idles.mjs): standing about: the Kin's ways, and the warriors' off duty (see rest.ts).
+  'rest-hip', 'rest-look', 'rest-fold', 'rest-hips', 'rest-stretch', 'rest-dust', 'shield-rest', 'shield-check', 'ember-rest', 'ember-play',
+  'truth-rest', 'truth-tap', 'shade-rest', 'shade-watch',
+  // Step 117 (tools/gaits.mjs): more walks and runs for the Kin, and each warrior's own (see stride.ts).
+  'run-b', 'run-c', 'walk-b', 'walk-c', 'brisk-b', 'brisk-c', 'shield-run', 'shield-walk', 'ember-run', 'ember-walk', 'truth-run', 'truth-walk',
+  'shade-run', 'shade-walk',
+  // Step 118: work with more weight in it (tools/work.mjs), more ways to talk and listen, a laugh, catching breath, a wipe of the brow.
+  'chop-b', 'hammer-b', 'lift-b', 'tie-b', 'talk-b', 'talk-c', 'listen-b', 'listen-c', 'laugh', 'rest-breath', 'work-wipe',
+  // Step 119 (tools/brawl.mjs): each fighter's stance, attacks and steps on guard (see brawl.ts).
+  'kin-guard', 'kin-hook', 'kin-smash', 'kin-kick', 'kin-step', 'shield-guard', 'shield-cut', 'shield-sweep', 'shield-stab', 'shield-bash', 'shield-step',
+  'shade-guard', 'shade-leap', 'shade-slash', 'shade-gut', 'shade-step', 'ember-guard', 'ember-hurl', 'ember-over', 'ember-sweep', 'ember-step',
+  'truth-guard', 'truth-rap', 'truth-drum', 'truth-step',
 ] as const;
 export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
 /** Clips only the woman's file has (the Spiritcaller is always a woman). */
@@ -31,7 +43,7 @@ export const WOMAN_ONLY_CLIPS: ReadonlySet<string> = new Set(['spirit-boss', 'sp
 
 /** Step 59: the clips a sick person plays 'cough' in place of (standing idle, a warrior's stand, talking, listening). */
 export function coughsFor(clip: string): boolean {
-  return clip === 'idle' || clip === 'talk' || clip === 'listen' || clip === 'shield-stand' || clip === 'ember-stand' || clip === 'truth-stand' || clip === 'shade-stand';
+  return clip === 'idle' || clip.startsWith('talk') || clip.startsWith('listen') || clip === 'shield-stand' || clip === 'ember-stand' || clip === 'truth-stand' || clip === 'shade-stand';
 }
 
 /** Roles drawn by the new people (the Wanderer keeps its old model; the Spiritcaller is drawn by caller.ts). */
@@ -136,11 +148,9 @@ export const STAND_INS: readonly [string, string][] = [
   ['night watch warming hands at the fire', 'idle'],
   ['walk uphill / Shade-style sneak', 'walk'],
   ['bucking a fallen trunk', 'hammer (stone maul)'],
-  ['Emberthrower set-fire / practice swipe', 'punch'],
   ['block, flinch, hurt, startle', 'none (Elliott: fights are quick)'],
   ['get-up after a knock-down', 'none: knocked-down ends standing'],
   // Step 13b.
-  ['Shade fight (club swing)', 'punch, dagger in its sheath'],
   ['Shade sabotage / setting a fire', 'kneel, then kneel-hold'],
   ['Shade sneak (moving)', 'walk'],
   ['Spiritcaller cast (small, big, channel, appear, strike)', 'point at the target, the stone glowing brighter'],
@@ -269,7 +279,9 @@ export function frameAt(c: ClipData, t: number, hold: boolean): [number, number,
 }
 
 /** Gait clips: played by the step phase (0..1) at ground speed over the clip's own speed, so the feet don't slide. */
-export const GAITS = new Set<string>(['walk', 'brisk', 'run', 'flee', 'carry-brisk', 'carry-run', 'wade', 'dance', 'spirit-strut']);
+export const GAITS = new Set<string>(['walk', 'brisk', 'run', 'flee', 'carry-brisk', 'carry-run', 'wade', 'dance', 'spirit-strut',
+  'run-b', 'run-c', 'walk-b', 'walk-c', 'brisk-b', 'brisk-c', 'shield-run', 'shield-walk', 'ember-run', 'ember-walk', 'truth-run', 'truth-walk', 'shade-run', 'shade-walk',
+  'kin-step', 'shield-step', 'shade-step', 'ember-step', 'truth-step']);
 
 /** Strokes per log: the chop plays exactly this many swings over the rules' cut, the last landing on the cut tick. */
 export const CHOP_STROKES = 4;
@@ -301,6 +313,8 @@ export function punchStrikeFrame(file: ClipsFile): number {
  */
 export function contactFrame(file: ClipsFile, clip: string): number {
   const c = file.clips[clip];
+  // Step 119: the new blows know the frame they land on.
+  if (c.prop?.kind === 'blow' && c.prop.hit !== undefined) return c.prop.hit;
   const ang = (q: readonly number[], i: number, j: number): number => {
     let d = 0;
     for (let k = 0; k < 4; k++) d += q[4 * i + k] * q[4 * j + k];
@@ -318,6 +332,16 @@ export function contactFrame(file: ClipsFile, clip: string): number {
   }
   // The contact is the end of that fastest frame step.
   return Math.min(c.frames - 1, best + 1);
+}
+
+/**
+ * Step 118: the livelier clip drawn for an approved one: the same strokes and timing with more weight in them, and one of
+ * three ways to talk or listen (old: the action's own name, 'talk-a'..'listen-c').
+ */
+export function livelier(clip: string, old: string): string {
+  if (clip === 'chop' || clip === 'hammer' || clip === 'lift' || clip === 'tie') return clip + '-b';
+  if ((clip === 'talk' || clip === 'listen') && (old.endsWith('-b') || old.endsWith('-c')) && old.startsWith(clip)) return old;
+  return clip;
 }
 
 /** The time (s) to start the punch at so its strike lands `landTicks` rules ticks (0.1 s) after the swing starts. */
