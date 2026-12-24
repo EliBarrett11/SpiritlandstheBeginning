@@ -100,10 +100,10 @@ function line(pts: readonly (readonly [number, number])[], x: number): number {
 }
 
 /** By distance from the bar's middle line, and from the islet's middle (1/256 cells): height, cm. */
-const BAR_SIDE: readonly (readonly [number, number])[] = [[0, 0], [200, 0], [360, -26], [620, -120], [1000, -420]];
-const ISLET: readonly (readonly [number, number])[] = [[0, 160], [300, 150], [560, 112], [800, 58], [1024, 8], [1200, -16], [1500, -40], [1900, -150], [2300, -420]];
+const BAR_SIDE: readonly (readonly [number, number])[] = [[0, 0], [200, 0], [360, -26], [620, -110], [1000, -330], [1500, -700], [2048, -1200]];
+const ISLET: readonly (readonly [number, number])[] = [[0, 160], [300, 150], [560, 112], [800, 58], [1024, 8], [1200, -16], [1500, -40], [1900, -150], [2300, -340], [3328, -1100]];
 /** The islet's sea side falls away at once: Dock water. */
-const ISLET_SEA: readonly (readonly [number, number])[] = [[0, 160], [300, 150], [560, 112], [800, 58], [1024, 4], [1280, -95], [1536, -210], [2048, -420], [2560, -640]];
+const ISLET_SEA: readonly (readonly [number, number])[] = [[0, 160], [300, 150], [560, 112], [800, 58], [1024, 4], [1280, -95], [1536, -210], [2048, -420], [2560, -640], [3328, -1150]];
 
 /** Shapes the bar and the skeleton's bed and picks every landmark's place, after every other carving. Null without a strip. */
 export function placeShoreLandmarks(
@@ -193,11 +193,11 @@ export function placeShoreLandmarks(
 
   function raiseBar(f: number, path: readonly number[], ci: number, cj: number, di: number, dj: number): void {
     const hs = heights[f];
-    const reach = 10;
+    const reach = 13;
     let i0 = ci - reach, i1 = ci + reach, j0 = cj - reach, j1 = cj + reach;
     for (let p = 0; p < path.length; p += 2) {
-      i0 = Math.min(i0, (path[p] >> 8) - 4); i1 = Math.max(i1, (path[p] >> 8) + 5);
-      j0 = Math.min(j0, (path[p + 1] >> 8) - 4); j1 = Math.max(j1, (path[p + 1] >> 8) + 5);
+      i0 = Math.min(i0, (path[p] >> 8) - 8); i1 = Math.max(i1, (path[p] >> 8) + 9);
+      j0 = Math.min(j0, (path[p + 1] >> 8) - 8); j1 = Math.max(j1, (path[p + 1] >> 8) + 9);
     }
     for (let j = Math.max(0, j0); j <= Math.min(N, j1); j++)
       for (let i = Math.max(0, i0); i <= Math.min(N, i1); i++) {
@@ -205,9 +205,9 @@ export function placeShoreLandmarks(
         let best = Infinity;
         for (let p = 0; p < path.length; p += 2) best = Math.min(best, (path[p] - i * 256) ** 2 + (path[p + 1] - j * 256) ** 2);
         const near = isqrt(best);
-        let h = Math.max(was, near >= 1000 ? -100000 : M.barCm + line(BAR_SIDE, near) + (hash(i, j, 77 ^ salt) % 7) - 3);
+        let h = Math.max(was, near >= 2048 ? -100000 : M.barCm + line(BAR_SIDE, near) + (hash(i, j, 77 ^ salt) % 7) - 3);
         const x = (i - ci) * di + (j - cj) * dj, d = isqrt(((i - ci) ** 2 + (j - cj) ** 2) * 65536);
-        if (d < 2560) {
+        if (d < 3328) {
           // How far round to its sea side: 0 .. 1024.
           const sea = Math.max(0, Math.min(1024, Math.floor((((x * 256 * 1024) / Math.max(1, d)) - 420) * 2)));
           const back = Math.max(h, line(ISLET, d)), out = d < 1600 ? line(ISLET_SEA, d) : Math.min(Math.max(was, line(ISLET_SEA, d)), -200);
@@ -215,7 +215,7 @@ export function placeShoreLandmarks(
         }
         if (h === was) continue;
         hs[k] = h;
-        if (near < 1000 || d < 2000) {
+        if (near < 1300 || d < 2300) {
           map.kind[f][k] = SALTSHORE;
           strip![g] = 1024;
           // (The coast runs round the islet now, and the bar counts as its shallows; a cell is about 3 m.)

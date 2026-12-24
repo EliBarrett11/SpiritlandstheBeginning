@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, cameraPosition, clamp, float, mix, mx_noise_float, mx_worley_noise_float, normalWorld, positionLocal, positionWorld, sin, cos, smoothstep, texture, triplanarTexture, uv, varying, vec3 } from 'three/tsl';
+import { abs, attribute, cameraPosition, clamp, cross, float, mix, mx_noise_float, mx_worley_noise_float, normalize, normalWorld, positionGeometry, positionWorld, sin, cos, smoothstep, texture, transformNormalToView, triplanarTexture, uv, varying, vec3 } from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cubeToDir, R, valueNoise } from './terrainMath';
 import { boneMaterial, lump, tube } from './beastBones';
@@ -22,7 +22,8 @@ const GARDEN_M = 6.5;
  *    toothed skull at one end, the tail sinking into the sand at the other, the bones of its flippers lying beside it.
  *  - Great Shells: a real shell's coil (a tube winding up and in on itself), big enough to walk into, sunk in the sand.
  *  - Tide pools: a low rock with clear pools in it, starfish, anemones and urchins inside.
- *  - Coral gardens: staghorn, brain coral, tube sponges and sea fans on the bed of the shallows, small fish among them.
+ *  - Coral gardens: knolls of old reef on the bed of the shallows, crowded with staghorn, brain coral, tube sponges and sea
+ *    fans, small fish among them.
  * Static meshes built once; only the fish move (in the vertex shader).
  */
 export class ShoreLandmarksView {
@@ -213,10 +214,10 @@ export class ShoreLandmarksView {
       let g0 = -1e9;
       for (let a = 0; a < 24; a++) for (const d of [0.5, 1.1, 1.7]) { const p = f.flat(Math.cos(a) * d, Math.sin(a) * d); g0 = Math.max(g0, f.groundAt(p)); }
       // The basins: one large, two or three small, clear of each other.
-      const basins: { x: number; z: number; r: number }[] = [{ x: (rnd() - 0.5) * 0.7, z: (rnd() - 0.5) * 0.7, r: 0.95 + rnd() * 0.25 }];
+      const basins: { x: number; z: number; r: number }[] = [{ x: (rnd() - 0.5) * 0.7, z: (rnd() - 0.5) * 0.7, r: 0.8 + rnd() * 0.25 }];
       for (let t = 0; t < 60 && basins.length < 7; t++) {
         const an = rnd() * 6.283, d = 0.9 + rnd() * 1.3, r = 0.32 + rnd() * 0.3, x = Math.cos(an) * d, z = Math.sin(an) * d;
-        if (d + r < 2.0 && basins.every((b) => Math.hypot(b.x - x, b.z - z) > b.r + r + 0.14)) basins.push({ x, z, r });
+        if (d + r < 2.35 && basins.every((b) => Math.hypot(b.x - x, b.z - z) > b.r + r + 0.14)) basins.push({ x, z, r });
       }
       const RIM = 0.36, WATER = 0.29;
       const basin = (x: number, z: number): number => {
@@ -232,7 +233,7 @@ export class ShoreLandmarksView {
       };
       const put = (x: number, z: number): V => {
         const p = f.flat(x, z), gr = f.groundAt(p);
-        const d = Math.hypot(x, z) / (3.1 + 0.6 * valueNoise(x * 0.55, z * 0.55 + seed, 0.5) + 0.25 * valueNoise(x * 2.1 + seed, z * 2.1, 3));
+        const d = Math.hypot(x, z) / (3.45 + 0.5 * valueNoise(x * 0.55, z * 0.55 + seed, 0.5) + 0.25 * valueNoise(x * 2.1 + seed, z * 2.1, 3));
         // (Down to the sand in worn ledges, not a wall.)
         const fall = 1 - smooth(0.64, 1.02, d + 0.05 * valueNoise(x * 3.7, z * 3.7, seed)), stepped = (Math.floor(fall * 3) + smooth(0.35, 0.9, fall * 3 - Math.floor(fall * 3))) / 3;
         const e = 0.35 * fall + 0.65 * stepped;
@@ -240,9 +241,9 @@ export class ShoreLandmarksView {
       };
       const wetAt: number[] = [];
       const g = sheet(64, 120, (u, w) => {
-        const d = 3.7 * u ** 0.85, an = w * Math.PI * 2, x = Math.cos(an) * d, z = Math.sin(an) * d;
+        const d = 4.1 * u ** 0.85, an = w * Math.PI * 2, x = Math.cos(an) * d, z = Math.sin(an) * d;
         return put(x, z);
-      }, false, (u, w) => { const d = 3.7 * u ** 0.85, an = w * Math.PI * 2; wetAt.push(basin(Math.cos(an) * d, Math.sin(an) * d)); });
+      }, false, (u, w) => { const d = 4.1 * u ** 0.85, an = w * Math.PI * 2; wetAt.push(basin(Math.cos(an) * d, Math.sin(an) * d)); });
       g.setAttribute('wet', new THREE.Float32BufferAttribute(wetAt, 1));
       rock.push(g);
       for (const b of basins) {
@@ -300,7 +301,8 @@ export class ShoreLandmarksView {
     type Thing = { x: THREE.Matrix4; tint: THREE.Color };
     // (Each garden its own meshes, so one out of view costs nothing.)
     const gardens: Record<'stag' | 'brain' | 'sponge' | 'fan', Thing[]>[] = [];
-    const fishAt: number[] = [], fishTint: number[] = [], fishX: THREE.Matrix4[] = [];
+    const fishAt: number[] = [], fishTint: number[] = [], fishO: number[] = [], fishX: number[] = [], fishU: number[] = [];
+    const reef: THREE.BufferGeometry[] = [];
     const rnd = mulberry(0xc02a1);
     for (const m of list) {
       const f = new Frame(m, this.ground);
@@ -308,20 +310,45 @@ export class ShoreLandmarksView {
       const stag: Thing[] = [], brain: Thing[] = [], sponge: Thing[] = [], fan: Thing[] = [];
       gardens.push({ stag, brain, sponge, fan });
       const c0 = f.flat(0, 0), floor0 = f.groundAt(c0);
-      for (let t = 0; t < 1100 && taken.length < 150; t++) {
-        const an = rnd() * 6.283, d = GARDEN_M * rnd() ** 0.62, x = Math.cos(an) * d, z = Math.sin(an) * d;
-        const p = f.flat(x, z), g = f.groundAt(p);
+      // Knolls of old reef: a big one near the middle, lesser ones round it.
+      const knolls: { x: number; z: number; r: number; h: number }[] = [];
+      for (let t = 0; t < 80 && knolls.length < 8; t++) {
+        const an = rnd() * 6.283, d = knolls.length ? 1.6 + rnd() * (GARDEN_M - 2.2) : rnd() * 0.8, r = knolls.length ? 0.55 + rnd() * 0.85 : 1.5 + rnd() * 0.5;
+        const x = Math.cos(an) * d, z = Math.sin(an) * d, deep = -f.groundAt(f.flat(x, z));
+        if (deep < 0.5 || knolls.some((k) => Math.hypot(k.x - x, k.z - z) < (k.r + r) * 0.85)) continue;
+        knolls.push({ x, z, r, h: Math.min(deep * 0.42, r * 0.55) });
+      }
+      const seed = rnd() * 90;
+      /** The bed: the sand, or the reef standing on it. */
+      const bed = (x: number, z: number): number => {
+        let h = -0.12;
+        for (const k of knolls) {
+          const d = Math.hypot(x - k.x, z - k.z) / (k.r * (1 + 0.3 * valueNoise(x * 1.7 + seed, z * 1.7, k.r)));
+          if (d < 1) h = Math.max(h, k.h * (1 - d ** 3) + 0.14 * valueNoise(x * 3.2, z * 3.2, seed) + 0.07 * valueNoise(x * 8, z * 8, seed) - 0.02);
+        }
+        return h;
+      };
+      for (const k of knolls)
+        reef.push(sheet(16, 40, (u, w) => {
+          const an = w * Math.PI * 2, d = u * k.r * 1.34, x = k.x + Math.cos(an) * d, z = k.z + Math.sin(an) * d, p = f.flat(x, z);
+          return p.multiplyScalar(R + f.groundAt(p) + bed(x, z));
+        }));
+      for (let t = 0; t < 2200 && taken.length < 170; t++) {
+        // Most stand crowded on and round the knolls, a few out on the sand.
+        const an = rnd() * 6.283, k = rnd() < 0.9 && knolls.length ? knolls[Math.floor(rnd() ** 1.5 * knolls.length)] : null;
+        const d = k ? k.r * 1.25 * Math.sqrt(rnd()) : GARDEN_M * Math.sqrt(rnd()), x = (k?.x ?? 0) + Math.cos(an) * d, z = (k?.z ?? 0) + Math.sin(an) * d;
+        const p = f.flat(x, z), g = f.groundAt(p) + Math.max(0, bed(x, z));
         // It must stay under the lowest wave.
         const room = -g - 0.2;
         if (room < 0.22) continue;
-        const kind = rnd(), size = Math.min(room, (kind < 0.36 ? 0.85 : kind < 0.58 ? 0.62 : kind < 0.8 ? 0.8 : 1.0) * (0.45 + 0.75 * rnd()));
+        const kind = rnd(), size = Math.min(room, (kind < 0.36 ? 0.85 : kind < 0.58 ? 0.62 : kind < 0.8 ? 0.8 : 1.0) * (0.35 + 0.75 * rnd()));
         const r = size * (kind < 0.36 ? 0.55 : kind < 0.58 ? 0.75 : 0.4);
-        if (taken.some((o) => Math.hypot(o.x - x, o.z - z) < (o.r + r) * 0.62)) continue;
+        if (taken.some((o) => Math.hypot(o.x - x, o.z - z) < (o.r + r) * 0.6)) continue;
         taken.push({ x, z, r });
         const up = f.up.clone().addScaledVector(f.x, (rnd() - 0.5) * 0.24).addScaledVector(f.z, (rnd() - 0.5) * 0.24).normalize();
         const at = p.clone().multiplyScalar(R + g - 0.05 * size);
-        const add = (out: Thing[], tints: number[]): void => { out.push({ x: stand(at, up, size, rnd() * 6.283), tint: new THREE.Color(tints[Math.floor(rnd() * tints.length)]).multiplyScalar(0.85 + rnd() * 0.3) }); };
-        if (kind < 0.36) add(stag, [0xd08a30, 0xc06a9a, 0x7a86c8, 0xd0a040]);
+        const add = (out: Thing[], tints: number[]): void => { out.push({ x: stand(at, up, size, rnd() * 6.283), tint: new THREE.Color(tints[Math.floor(rnd() * tints.length)]).multiplyScalar(0.5 + rnd() * 0.3) }); };
+        if (kind < 0.36) add(stag, [0xc87820, 0xb8507e, 0x5c6cb8, 0xc89a30, 0x8a9a3a]);
         else if (kind < 0.58) add(brain, [0xffffff, 0xffd8b0, 0xd8ffe0]);
         else if (kind < 0.8) add(sponge, [0xf08020, 0xf0b850, 0xc85a90]);
         else add(fan, [0xffffff, 0xffd0a0, 0xe8a0ff]);
@@ -329,7 +356,9 @@ export class ShoreLandmarksView {
       for (let q = 0; q < FISH; q++) {
         // Each fish: its garden's middle (its instance matrix), its own ring, height and pace (iSwim).
         const y = Math.min(-0.22, floor0 + 0.35 + rnd() * Math.max(0.05, -floor0 - 0.55));
-        fishX.push(new THREE.Matrix4().makeBasis(f.x, f.up, f.z).setPosition(c0.clone().multiplyScalar(R + y)));
+        fishO.push(...c0.clone().multiplyScalar(R + y).toArray());
+        fishX.push(...f.x.toArray());
+        fishU.push(...f.up.toArray());
         const school = q % 3;
         fishAt.push(1.2 + school * 1.3 + rnd() * 1.1, school * 2.1 + rnd() * 1.0, (school === 1 ? -1 : 1) * (0.16 + rnd() * 0.03), 0.8 + rnd() * 0.5);
         const c = new THREE.Color([0xf2b01c, 0x2f7fd0, 0xe8eef0][school]);
@@ -351,6 +380,14 @@ export class ShoreLandmarksView {
     const fm = make('sea-fan', ft.rgb.mul(own));
     fm.opacityNode = ft.a;
     fm.alphaTest = 0.42;
+    if (reef.length) {
+      const rt = load('shorerock.jpg');
+      rt.wrapS = rt.wrapT = THREE.RepeatWrapping;
+      const old: N = triplanarTexture(texture(rt), null, null, float(1 / 1.5), positionWorld, normalWorld).rgb;
+      // Old reef, crusted over in purple, olive and rust.
+      const coat: N = mix(mix(vec3(0.3, 0.13, 0.2), vec3(0.26, 0.25, 0.08), smoothstep(-0.1, 0.15, mx_noise_float(p.mul(2.7)))), vec3(0.42, 0.18, 0.06), smoothstep(0.2, 0.35, mx_noise_float(p.mul(4.1).add(9))));
+      this.add(mergeGeometries(reef), make('reef-rock', mix(old.mul(vec3(0.4, 0.36, 0.3)), coat.mul(old.g.add(0.4)), smoothstep(-0.25, 0.2, mx_noise_float(p.mul(1.9).add(3))).mul(0.8)), 0.95), 'reef-rock', false);
+    }
     const kinds = [
       ['stag', 'staghorn', staghornGeometry(), make('staghorn', mix(own.mul(polyps), vec3(0.86, 0.82, 0.72), smoothstep(0.72, 1.0, shade).mul(0.85)))],
       ['brain', 'brain-coral', brainGeometry(), make('brain-coral', texture(bt, uv()).rgb.mul(own).mul(shade.mul(0.7).add(0.45)))],
@@ -362,21 +399,25 @@ export class ShoreLandmarksView {
     // The fish: each circles its garden on its own ring, tail beating.
     const fg = fishGeometry();
     fg.setAttribute('iSwim', new THREE.InstancedBufferAttribute(Float32Array.from(fishAt), 4));
-    fg.setAttribute('iTint', new THREE.InstancedBufferAttribute(Float32Array.from(fishTint), 3));
+    for (const [name, list3] of [['iTint', fishTint], ['iO', fishO], ['iX', fishX], ['iU', fishU]] as const) fg.setAttribute(name, new THREE.InstancedBufferAttribute(Float32Array.from(list3), 3));
     const fish = new THREE.MeshStandardNodeMaterial({ roughness: 0.35, metalness: 0, side: THREE.DoubleSide });
     const sw: N = attribute('iSwim', 'vec4');
     const a: N = sw.y.add(seaTime.mul(sw.z)).add(sin(seaTime.mul(0.31).add(sw.y.mul(3))).mul(0.25));
     const rad: N = sw.x.add(sin(a.mul(2).add(sw.y)).mul(0.6));
     const way: N = sw.z.sign();
-    const q: N = positionLocal;
+    const q: N = positionGeometry;
     const beat: N = sin(seaTime.mul(9).add(sw.y.mul(20)).add(q.x.mul(14))).mul(smoothstep(0.03, -0.16, q.x)).mul(0.03);
     // Forward is along the ring: (-sin, cos) times the way round it goes; sideways is out from the middle.
     const fx: N = q.x.mul(sw.w).mul(way), fz: N = q.z.add(beat).mul(sw.w);
-    fish.positionNode = (vec3 as any)(cos(a).mul(rad.add(fz)).sub(sin(a).mul(fx)), q.y.mul(sw.w).add(sin(a.mul(3)).mul(0.06)), sin(a).mul(rad.add(fz)).add(cos(a).mul(fx)));
+    // (Straight to the world: the instance matrices stay unused.)
+    const eX: N = attribute('iX', 'vec3'), eU: N = attribute('iU', 'vec3'), eZ: N = cross(eX, eU);
+    const px: N = cos(a).mul(rad.add(fz)).sub(sin(a).mul(fx)), pz: N = sin(a).mul(rad.add(fz)).add(cos(a).mul(fx));
+    fish.positionNode = (attribute('iO', 'vec3') as N).add(eX.mul(px)).add(eU.mul(q.y.mul(sw.w).add(sin(a.mul(3)).mul(0.06)))).add(eZ.mul(pz));
+    fish.normalNode = transformNormalToView(normalize(positionWorld));
     fish.colorNode = sunk((varying(attribute('iTint', 'vec3')) as N).mul(varying(attribute('shade', 'float'))));
     fish.name = 'reef-fish';
-    const fmesh = new THREE.InstancedMesh(fg, fish, fishX.length);
-    fishX.forEach((x, n) => fmesh.setMatrixAt(n, x));
+    const fmesh = new THREE.InstancedMesh(fg, fish, fishO.length / 3), none = new THREE.Matrix4();
+    for (let n = 0; n < fmesh.count; n++) fmesh.setMatrixAt(n, none);
     fmesh.name = 'reef-fish';
     fmesh.frustumCulled = false;
     this.group.add(fmesh);
@@ -386,7 +427,7 @@ export class ShoreLandmarksView {
 /** Colour seen through the water above it: reds go first, a little blue-green comes in. */
 function sunk(c: N): N {
   const depth: N = clamp((float(R) as N).sub(positionWorld.length()), 0, 3);
-  return c.mul(mix(vec3(1), vec3(0.5, 0.86, 0.88), smoothstep(0, 1.3, depth))).add(vec3(0.0, 0.03, 0.033).mul(smoothstep(0, 1.3, depth)));
+  return c.mul(mix(vec3(1), vec3(0.45, 0.82, 0.84), smoothstep(0, 1.3, depth))).add(vec3(0.0, 0.03, 0.033).mul(smoothstep(0, 1.3, depth)));
 }
 
 /** A landmark's own axes: x along its grid axis, z across it (as the rules count), and its middle; metres. */
