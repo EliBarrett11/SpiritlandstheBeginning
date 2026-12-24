@@ -4,6 +4,35 @@ Newest entry at the top.
 
 ---
 
+## Step 103: title screen, instant match setup, loading screen (2026-12-24)
+
+Elliott (2026-12-24): "the game takes a long time to load ... adding a title screen, only loading things in when required, loading bars where necessary". Plan approved 11:08 ("Sounds perfect!"; the painting replaces the live village behind the setup). This is step 1 of 4; background downloads, smaller files and faster preparation follow.
+
+**Built.**
+- **Title** (`src/ui/front.ts`): the village painting (r1-1, `public/ui/title.jpg`, 0.4 MB) with a slow drift, Play and Settings (edge scrolling, graphics). It is a small page of its own: no three.js, rules, textures or people are loaded for it (about 15 KB of code; 9 requests in all, before: 349).
+- **Match setup** (`src/ui/setupScreen.ts`, split from `matchScreens.ts`): the same choices, over the painting. The planets for the preview are shaped in a worker (`setupWorker.ts`), so the page never freezes while flicking through maps. Back or Esc returns to the title. Begin stays in view on a short screen.
+- **Nothing loads twice:** Begin writes the choices into the address (`src/ui/matchSetup.ts`) and only then loads the game, once, for that planet. Before, changing the map, rivals or fog threw away a full load and began another.
+- **Loading screen** (`src/ui/loading.ts`): plain words for each stage and a bar that follows the files that have arrived. It stays until the first frames are drawn, and the match clock waits for it. The console prints what each stage took (`[loading] ...`).
+- **A file that fails** is asked for once more, then loading stops with a message and Try again (`src/render/getFile.ts`). Before, the match went on with missing textures.
+- Restart, Leave, shared links, test ranges and tools work as before; `?start=match` still goes straight in.
+- The match itself is unchanged: no rule, shader or texture was touched.
+
+**Tests.** New `test/front103.test.ts` (the title loads no three.js and nothing that depends on the planet's size; every choice survives the trip through the address; the bar only goes forward; the preview's geometry). Full suite without the three speed tests this cloud CPU always fails (tick10a, tick10b, tick12a): 805 tests, 803 passed at once; the other two are timing checks (vision14c, wood) that failed while other work ran on the machine and passed when run again alone. Tried in a software-rendered browser: title, settings, setup, random planet, Back, a 1v1 and a three-tribe match from Begin to the first frame, and a file that fails to download. `check-shaders` now starts its match with `?start=match` (a plain visit waits at the title); not run, no shader changed.
+
+**Perf.** Not measured (no GPU here). The match draws as before.
+
+**Notes for Elliott.** The total wait for a match is not much shorter yet: step 2 fetches the files behind the title. Found on the way, not changed: the stone texture on the spell tablets has a wrong address in the live build, so it does not show.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Browser checks | Total |
+|---|---|---|---|---|
+| 3 | 4 | 14 | 4 | about 25 |
+
+Wasted time: the full test run took 12 minutes on this machine.
+
+---
+
 ## Step 100: Weather step 1, fronts and light (2026-12-24)
 
 Elliott (2026-12-22): "I approve the weather design absolutely". This is the first of the six look steps in the design (https://claude.ai/artifact/UugmXUNjJ7Lmao2Dm4DVxb). The clouds themselves and the rain are step 2: for now you see what a front does to the light and the wind, not the cloud.
