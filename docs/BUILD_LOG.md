@@ -4,6 +4,37 @@ Newest entry at the top.
 
 ---
 
+## Step 104: downloads behind the title (2026-12-24)
+
+Step 2 of 4 of the start-up plan Elliott approved at 11:08.
+
+**Built.**
+- **Everything at once** (`src/render/preload.ts`): the match's files come 16 at a time instead of in about 8 groups that waited for each other. The code that uses them is unchanged; it finds them already there (`getFile.ts`).
+- **Behind the title:** the files every match needs (325, 253 MB to download) start as soon as the title is up. The chosen planet's own terrains start at Begin. Not on a phone, on mobile data or data saver, or in a browser without WebGPU: there everything waits for Begin.
+- **The bar** now counts exactly the files still to come, plus the work stages.
+- **The list** (`src/render/matchFiles.json`) is made by `npm run match-files`. Run it after adding or removing textures, people files or units. A file missing from the list still loads, only later. `?preload=0` turns the head start off.
+- Restart and links straight into a match fetch everything at once too.
+
+**Tests.** New `test/preload104.test.ts` (order, 16 at once, a needed file jumps the queue, a failed one is tried again by its user, a planet lists only its own terrains, every listed file exists). Full suite (without tick10a, tick10b and tick12a, which this cloud CPU always fails): 812 tests, 810 passed at once; the other two ran out of time or over their time limit on the busy machine and passed when run again alone. In a software-rendered browser: 326 files in before Begin, then a 1v1 loaded with no further file asked for.
+
+**Speed** (cloud machine, no GPU, slow processor, a 100 Mbps connection imitated; Classic 1v1, from Begin until every file is in use):
+
+| Way | Seconds |
+|---|---|
+| As before, one group after another | 38.9 |
+| All at once | 30.3 |
+| After 20 s at the title | 25.1 |
+
+What is left is work, not waiting: shaping the planet, huts, animals and people. That is step 4, and it goes faster on a real PC.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Browser checks | Total |
+|---|---|---|---|---|
+| 1 | 3 | 13 | 6 | about 25 |
+
+---
+
 ## Step 103: title screen, instant match setup, loading screen (2026-12-24)
 
 Elliott (2026-12-24): "the game takes a long time to load ... adding a title screen, only loading things in when required, loading bars where necessary". Plan approved 11:08 ("Sounds perfect!"; the painting replaces the live village behind the setup). This is step 1 of 4; background downloads, smaller files and faster preparation follow.
