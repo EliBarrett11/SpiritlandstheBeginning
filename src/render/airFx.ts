@@ -94,7 +94,7 @@ const FLAKES = 6000, GRAINS = 4500;
 /** Step 110: ash falls slower than snow, in bigger, darker, ragged flakes that wander more. */
 const FLAKE = {
   snow: { day: [0.95, 0.97, 1], fall: 0.9, wander: 0.35, size: 1, blow: 1, alpha: 0.85 },
-  ash: { day: [0.3, 0.295, 0.29], fall: 0.5, wander: 0.6, size: 1.5, blow: 0.6, alpha: 0.9 },
+  ash: { day: [0.085, 0.078, 0.07], fall: 0.5, wander: 0.6, size: 1.9, blow: 0.6, alpha: 0.95 },
 } as const;
 
 /** Step 109: snow near the camera: soft flakes that wander down with the wind (Frostmoor, and high peaks elsewhere); step 110: or the Ashlands' ash. */
@@ -127,7 +127,9 @@ export class SnowView {
     const edge = smoothstep(0.5, 0.36, max(abs(e.x), abs(e.y)));
     const a = varying(max(fallAt(p0), always).mul(share).mul(edge).mul(smoothstep(1.2, 4, dist)).mul(this.uAlpha));
     const q: N = varying(vec2(positionGeometry.x, positionGeometry.y.sub(0.5)));
-    m.colorNode = vec4(this.uLight, a.mul(smoothstep(0.5, 0.15, length(q))));
+    // (Ash: dark flakes, some paler.)
+    const tint: N = what === 'ash' ? varying(s.w.mul(s.w).mul(0.65).add(0.2)) : float(1);
+    m.colorNode = vec4(this.uLight.mul(tint), a.mul(smoothstep(0.5, 0.15, length(q))));
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.name = what;
     this.mesh.frustumCulled = false;
@@ -361,7 +363,7 @@ export class PuffView {
   }
 }
 
-const SPARKS = 420, LEAVES = 900, BANKS = 46;
+const SPARKS = 420, LEAVES = 1500, BANKS = 90;
 
 /** Step 110: the Ashlands between fronts: small embers floating up off the dark ground and winking out. */
 export class SparkView {
@@ -383,7 +385,7 @@ export class SparkView {
     const p0 = up.mul(max(h, 0).add(R).add(life.mul(s.w.mul(3.5).add(2))))
       .add(this.box.e1.mul(sin(t).mul(0.5))).add(this.box.e2.mul(sin(t.mul(0.73).add(s.y.mul(40))).mul(0.5)));
     const dist = length(p0.sub(cameraPosition));
-    const size = max(s.w.mul(0.035).add(0.05), dist.mul(0.0022));
+    const size = max(s.w.mul(0.05).add(0.075), dist.mul(0.0032));
     const view = normalize(cameraPosition.sub(p0));
     const right = normalize(cross(up, view)), over = cross(view, right);
     m.positionNode = p0.add(right.mul(positionGeometry.x.mul(size))).add(over.mul(positionGeometry.y.sub(0.5).mul(size)));
@@ -395,7 +397,7 @@ export class SparkView {
       .mul(float(1).sub(fallAt(p0).mul(0.6))).mul(smoothstep(1.5, 4, dist)).mul(this.uAlpha));
     const q: N = varying(vec2(positionGeometry.x, positionGeometry.y.sub(0.5)));
     const near = smoothstep(0.5, 0.05, length(q));
-    m.colorNode = vec4(mix(vec3(1.5, 0.3, 0.04), vec3(3, 1.5, 0.5), near.mul(near)), near.mul(a));
+    m.colorNode = vec4(mix(vec3(1.5, 0.3, 0.04), vec3(2.4, 0.85, 0.16), near.mul(near)), near.mul(a));
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.name = 'floating embers';
     this.mesh.frustumCulled = false;
@@ -454,7 +456,7 @@ export class LeafView {
     // How many are up at a place: by how hard the front blows there (each leaf has its own limit, so they come one by one).
     const blows = shareAt(up, h).ember.mul(fallAt(p0));
     const there = smoothstep(s.w.mul(0.75), s.w.mul(0.75).add(0.2), blows);
-    const size = max(s.y.mul(0.1).add(0.17), dist.mul(0.004)).mul(edge).mul(there).mul(smoothstep(2, 5, dist));
+    const size = max(s.y.mul(0.14).add(0.24), dist.mul(0.0062)).mul(edge).mul(there).mul(smoothstep(2, 5, dist));
     m.positionNode = p0.add(x.mul(positionGeometry.x.mul(size))).add(y.mul(positionGeometry.y.sub(0.5).mul(size)));
     const cell: N = varying(floor(s.w.mul(7919).fract().mul(15.99)));
     const c = floor(cell.add(0.5));
@@ -483,7 +485,7 @@ export class LeafView {
 }
 
 /** Step 110: ground this high (m) starts to wear the cloud, and wears it whole. */
-export const CLOUD_CAP_M = [17, 30] as const;
+export const CLOUD_CAP_M = [14, 26] as const;
 const BANK_S = 16;
 
 /**
@@ -501,6 +503,8 @@ export class PeakCloudView {
   private readonly uLight = uniform(new THREE.Color());
   private readonly uWind = uniform(new THREE.Vector3(1, 0, 0));
   private readonly tmp = new THREE.Vector3();
+  private readonly uFocus = uniform(new THREE.Vector3());
+  private readonly tmp2 = new THREE.Vector3();
   private now = 0;
 
   constructor(private readonly env: { ground(x: number, y: number, z: number): number; stone(d: THREE.Vector3): number }, heights: THREE.CubeTexture) {
@@ -517,7 +521,9 @@ export class PeakCloudView {
     const size = s.x.mul(9).add(15);
     m.positionNode = p0.add(right.mul(positionGeometry.x.mul(size))).add(over.mul(positionGeometry.y.sub(0.5).mul(size).mul(0.62)));
     const c: N = varying(vec2(positionGeometry.x, positionGeometry.y.sub(0.5)));
-    const a = varying(smoothstep(0, 0.3, age).mul(smoothstep(1, 0.7, age)).mul(fallAt(p0)).mul(this.uAlpha).mul(smoothstep(8, 22, length(cameraPosition.sub(p0)))));
+    const a = varying(smoothstep(0, 0.3, age).mul(smoothstep(1, 0.7, age)).mul(fallAt(p0)).mul(this.uAlpha).mul(smoothstep(8, 22, length(cameraPosition.sub(p0))))
+      // (The ground looked at stays clear.)
+      .mul(smoothstep(8, 34, length(p0.sub(this.uFocus))).mul(0.75).add(0.25)));
     const sd: N = varying(s.y.mul(30));
     const torn = sin(c.x.mul(8).add(sd)).mul(sin(c.y.mul(9).sub(sd.mul(1.7)))).mul(0.1).add(sin(c.x.mul(19).sub(sd)).mul(sin(c.y.mul(17).add(sd))).mul(0.04));
     const clear = length(positionWorld).sub(R).sub(cubeTexture(heights, normalize(positionWorld)).level(0).r);
@@ -538,17 +544,22 @@ export class PeakCloudView {
     this.mesh.visible = cloud > 0.02 && near > 0 && this.amount >= 0.3;
     if (!this.mesh.visible) return;
     this.uWind.value.copy(wind).addScaledVector(focus, -wind.dot(focus)).normalize();
-    this.uAlpha.value = 0.34 * near;
-    lit(this.uLight.value, [0.6, 0.63, 0.66], light);
+    this.uAlpha.value = 0.3 * near;
+    this.uFocus.value.copy(focus).multiplyScalar(R + Math.max(0, this.env.ground(focus.x, focus.y, focus.z)));
+    lit(this.uLight.value, [0.4, 0.43, 0.47], light);
     const n = Math.round(BANKS * this.amount), a = this.spots.array as Float32Array, p = this.tmp;
     (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = n;
     const reach = Math.min(130, 35 + altitude) / R;
-    for (let k = 0, tries = 0; k < n && tries < 6; k++) {
+    for (let k = 0, tries = 0; k < n && tries < 16; k++) {
       if (this.now - this.born[k] < BANK_S) continue;
       tries++;
-      const x = (Math.random() * 2 - 1) * reach, y = (Math.random() * 2 - 1) * reach, z = (Math.random() * 2 - 1) * reach;
-      p.set(focus.x + x, focus.y + y, focus.z + z).normalize();
-      const h = this.env.ground(p.x, p.y, p.z);
+      // The higher of two spots: it gathers on the ridges and peaks.
+      let h = -1;
+      for (let i = 0; i < 2; i++) {
+        const q = this.tmp2.set(focus.x + (Math.random() * 2 - 1) * reach, focus.y + (Math.random() * 2 - 1) * reach, focus.z + (Math.random() * 2 - 1) * reach).normalize();
+        const g = this.env.ground(q.x, q.y, q.z);
+        if (g > h) { h = g; p.copy(q); }
+      }
       const cap = Math.min(1, Math.max(0, (h - CLOUD_CAP_M[0]) / (CLOUD_CAP_M[1] - CLOUD_CAP_M[0])));
       if (Math.random() > cap || this.env.stone(p) < 0.5) continue;
       p.multiplyScalar(R + h + 1 + Math.random() * 5);

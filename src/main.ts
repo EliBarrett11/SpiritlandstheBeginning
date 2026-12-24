@@ -1192,7 +1192,7 @@ async function boot(): Promise<void> {
     const sunUp = Math.min(1, Math.max(0, (sunV.dot(upV.copy(cam.rig.focus).normalize()) + 0.06) / 0.4));
     const amount = gfx.simple ? 0.2 : quality === 'low' ? 0.35 : quality === 'medium' ? 0.5 : 1;
     rainView.amount = snowView.amount = sandView.amount = puffView.amount = amount;
-    rainView.update(upV, alt, about.rain, uWind.value, 1 + 1.4 * rain, sunUp, 1 + 0.7 * here.jungle);
+    rainView.update(upV, alt, about.rain, uWind.value, 1 + 1.4 * rain, sunUp, 1 + 0.7 * here.jungle, here.mire + 0.45 * here.ember);
     snowView.update(upV, alt, about.snow, on && !gfx.simple ? about.calm : 0, uWind.value, sunUp, dt);
     sandView.update(upV, alt, about.sand, uWind.value, sunUp, dt);
     for (const v of [ashView, sparkView, leafView, peakView]) if (v) v.amount = amount;
@@ -1206,10 +1206,10 @@ async function boot(): Promise<void> {
     puffView.update(upV, alt, steam, on && here.sand > 0.5 && sunUp > 0.5 && coverAt(frontsNow, focus) < 0.1, uWind.value, sunUp, dt);
     uGreySky.value.setRGB(0.02 + 0.42 * sunUp, 0.027 + 0.46 * sunUp, 0.045 + 0.52 * sunUp);
     rainMistU.from.value = 25 + alt * 1.5;
-    const haze = rain * (0.6 + 0.15 * here.jungle) + snow * 0.6 + sand * 0.6 + steam * 0.3 + ash * 0.6 + cap * 0.35 + mireRain * 0.25, day = sunUp, sum = rain + snow + sand + steam + ash + cap || 1;
+    const haze = rain * (0.6 + 0.15 * here.jungle) + snow * 0.6 + sand * 0.6 + steam * 0.3 + ash * 0.6 + cap * 0.35 + mireRain * 0.35, day = sunUp, sum = rain + snow + sand + steam + ash + cap || 1;
     rainMistU.strength.value = haze * Math.min(1, Math.max(0, (150 - alt) / 80));
     const tone = (g: number, w: number, d: number, m: number, a: number): number => (((rain + cap) * g + snow * w + sand * d + steam * m + ash * a) / sum) * day;
-    rainMistU.colour.value.setRGB(0.02 + tone(0.25, 0.5, 0.52, 0.42, 0.2), 0.027 + tone(0.28, 0.53, 0.34, 0.47, 0.19), 0.04 + tone(0.31, 0.58, 0.19, 0.46, 0.18));
+    rainMistU.colour.value.setRGB(0.02 + tone(0.25, 0.5, 0.52, 0.42, 0.13), 0.027 + tone(0.28, 0.53, 0.34, 0.47, 0.115), 0.04 + tone(0.31, 0.58, 0.19, 0.46, 0.1));
     skyHere = falls > 0.4 ? (here.sand > 0.5 ? 'sand' : here.savanna > 0.5 ? 'wind' : here.ash > 0.5 ? 'ash' : here.stone > 0.5 && here.snow < 0.5 ? 'peaks' : here.mire > 0.5 && here.snow < 0.5 ? 'drizzle' : here.ember > 0.5 && here.snow < 0.5 ? 'leaves' : snow > rain && snow > 0.2 ? 'snow' : rain > 0.2 ? 'rain' : null) : null;
   };
   const focusAt = [0, 0, 0];

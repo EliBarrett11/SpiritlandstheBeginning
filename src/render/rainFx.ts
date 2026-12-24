@@ -31,6 +31,8 @@ export class RainView {
   private readonly uWay = uniform(new THREE.Vector3(0, 0, -1));
   private readonly uLight = uniform(new THREE.Color(0.5, 0.5, 0.5));
   private readonly uAlpha = uniform(0);
+  /** Step 110: 0 rain .. 1 drizzle: short, fine drops. */
+  private readonly uFine = uniform(0);
   private readonly tmp = new THREE.Vector3();
   private next = 0;
   private started = false;
@@ -53,7 +55,7 @@ export class RainView {
       // At least about a pixel wide, however far.
       const wide = max(float(0.009), dist.mul(0.0007));
       const across = normalize(cross(dir, cameraPosition.sub(p0)));
-      const long = float(0.75).add(s.w.mul(0.5)).add(dist.mul(0.006));
+      const long = float(0.75).add(s.w.mul(0.5)).add(dist.mul(0.006)).mul(this.uFine.mul(-0.68).add(1));
       m.positionNode = p0.add(across.mul(positionGeometry.x.mul(wide))).sub(dir.mul(positionGeometry.y.mul(long)));
       const edge = smoothstep(0.5, 0.36, max(abs(e.x), abs(e.y)));
       const a = varying(rainAt(p0).mul(edge).mul(smoothstep(1.5, 5, dist)).mul(this.uAlpha).mul(s.w.mul(0.5).add(0.6)));
@@ -90,9 +92,10 @@ export class RainView {
 
   /**
    * Per frame: the point looked at (unit), the camera's height over it (m), the rain there (0..1), the wind (unit) and
-   * its strength (1 calm), the light (0 darkest night .. 1 full day), and how heavy the rain is (1 Greenwood's).
+   * its strength (1 calm), the light (0 darkest night .. 1 full day), how heavy the rain is (1 Greenwood's),
+   * and how fine (0 rain .. 1 drizzle).
    */
-  update(focus: THREE.Vector3, altitude: number, rain: number, wind: THREE.Vector3, windK: number, light: number, heavy = 1): void {
+  update(focus: THREE.Vector3, altitude: number, rain: number, wind: THREE.Vector3, windK: number, light: number, heavy = 1, fine = 0): void {
     // Rain is something you see from low down: from high up the cloud shows instead.
     const near = 1 - Math.min(1, Math.max(0, (altitude - 90) / 60));
     const on = rain > 0.01 && near > 0 && this.amount > 0;
@@ -105,6 +108,7 @@ export class RainView {
     this.uLight.value.setRGB(0.05 + 0.62 * light, 0.065 + 0.66 * light, 0.09 + 0.7 * light);
     // (Step 109: Greenwild's downpour is heavier.)
     this.uAlpha.value = 0.3 * near * heavy;
+    this.uFine.value = fine;
     (this.drops.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(DROPS * this.amount);
     if (this.splashes.visible) this.place(focus, altitude, this.box.e1.value, this.box.e2.value);
     this.started = true;

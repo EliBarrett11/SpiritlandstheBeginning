@@ -6,7 +6,7 @@
  * Interface only: it makes up the fronts that are drawn; the match's own weather is off here.
  */
 import { GRID_N, PLANET_RADIUS_M } from '../sim/planetConstants';
-import { FROSTMOOR, GREENWILD, GREENWOOD, TERRAINS } from '../sim/planetSettings';
+import { EMBERLEAF, FROSTMOOR, GREENWILD, GREENWOOD, MIREFEN, STONECROWN, TERRAINS } from '../sim/planetSettings';
 import type { Terrain } from '../sim/terrain';
 import { dirToFace, type FaceST } from '../render/terrainMath';
 import { tangent, type FrontNow } from '../render/weatherLook';
@@ -181,7 +181,7 @@ function findSpots(T: Terrain): { name: string; dir: V3 }[] {
     const d: V3 = [Math.cos(a) * r, y, Math.sin(a) * r];
     const kind = kindAt(d);
     if (kind < SEA) continue;
-    if (kind === GREENWOOD || kind === GREENWILD || kind === FROSTMOOR) {
+    if (kind === GREENWOOD || kind === GREENWILD || kind === FROSTMOOR || kind === MIREFEN || kind === EMBERLEAF || kind === STONECROWN) {
       const c = dirToFace(d[0], d[1], d[2], at), cm = T.heightAt(c.face, Math.round(c.s), Math.round(c.t));
       if (cm > top) [top, peak] = [cm, d];
     }

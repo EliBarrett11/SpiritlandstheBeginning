@@ -131,7 +131,7 @@ const wetHere: N = leftHere.x.mul(uHere.x);
 /** Step 109: a dusting of snow (step 110: or ash) on what faces up (`facing`: how much, 0..1). */
 export const dusted = (c: N, facing: N): N => mix(c, uDust, leftHere.y.mul(uHere.y).mul(smoothstep(0.55, 0.9, facing)).mul(0.62));
 export const DUST = [0.72, 0.74, 0.77] as const;
-export const ASH_DUST = [0.33, 0.325, 0.32] as const;
+export const ASH_DUST = [0.165, 0.155, 0.143] as const;
 /** Wet things: darker and shinier (`k`: how much of it this material takes). */
 export const wetColour = (c: N, k = 0.3): N => c.mul(float(1).sub(wetHere.mul(k)));
 export const wetRough = (r: N, to = 0.38): N => mix(r, float(to), wetHere.mul(0.75));
