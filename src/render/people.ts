@@ -1200,10 +1200,11 @@ const warPaint = (c: N, tribe: N): N => mix(c, dyed(c, tribe).mul(1.25), smooths
  * Hanging cloth in the person's frame (Y up, facing +Z): p leans by `lean` (sway.ts) for the h metres it hangs free, its
  * tip more than its top, ripples a little, and is kept outside both legs (behind them at the back, before them in front).
  */
-function swung(p0: N, h: N, lean: N, phase: N, joint: (k: number) => N, shield: { c: N; n: N; r: number } | null): N {
-  const p = p0.toVar();
+function swung(p0: N, sw: N, lean: N, phase: N, joint: (k: number) => N, shield: { c: N; n: N; r: number } | null): N {
+  const p = p0.toVar(), h = sw.abs().toVar();
   If(h.greaterThan(0.002), () => {
-    const back = step(p.z, 0).toVar();
+    // The cloak (marked below zero) is always at their back; the rest goes by where it hangs.
+    const back = max(step(sw, -0.0005), step(p.z, 0)).toVar();
     const reach = h.mul(h.add(0.15)).div(h.add(0.4)).mul(1.35);
     const t = time, ph = phase;
     const go = lean.length();
@@ -1221,7 +1222,7 @@ function swung(p0: N, h: N, lean: N, phase: N, joint: (k: number) => N, shield: 
       const r = mix(mix(float(0.12), float(0.095), upT), float(0.085), loT);
       // A soft tent over the leg, wider than it is.
       const q = p.x.sub(c.x).div(r.mul(2.1)).abs().min(1);
-      const out = r.mul(float(1).sub(q.mul(q))).mul(smoothstep(0.0, 0.18, h)).add(c.z.sub(p.z).mul(0));
+      const out = r.mul(float(1).sub(q.mul(q))).mul(smoothstep(0.0, 0.18, h));
       const tent = smoothstep(1.0, 0.45, q);
       const z = select(back.greaterThan(0.5), min(p.z, c.z.sub(out)), max(p.z, c.z.add(out)));
       p.z.assign(mix(p.z, z, tent.mul(smoothstep(0.0, 0.18, h))));

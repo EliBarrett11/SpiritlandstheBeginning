@@ -4,6 +4,33 @@ Newest entry at the top.
 
 ---
 
+## Step 110: Bison proof, small Hut and Shieldbearer in their own look (2026-12-24)
+
+Elliott approved a proof before every tribe is rebuilt: one unit and one building of the Bison, as close to the approved pictures as the game can draw them, with clothes that move. It is only drawn with `?proof=1`; a normal match looks as before. The rules did not change.
+
+**Built.**
+- **Small Bison Hut** (`src/render/bisonHut.ts`): shaggy roof of fur locks, dyed stepped cloth round the smoke hole, roof ropes with knots and bone toggles, a great horned skull over the door, painted posts, painted clay walls, boulders, a tall banner. Same room, plot and door height as the plain Hut. Its art is painted by `tools/tribeArt.mjs` into `kit-decals-bison.png`.
+- **Bison Shieldbearer** (outfit `shield4`, man and woman): Elliott's six U11 pictures, cut from their magenta (`key_u11.py`) and fitted to the bodies (`garments.mjs`, `UNIT=shield4`), both in the private people repository. Long fur cloak, fur ruff, dyed shoulder cloth, horned cap, sash with a bone fringe, toggles, pouch, a larger round shield. The far version has 4,200 clothes triangles (the present Shieldbearer's has 15,900).
+- **Swinging clothes** (`src/render/sway.ts`, `swung()` in `people.ts`): one damped spring per person makes the cloak and sash lag, stream back in a run, swing past on a stop and stir in the wind. The shader keeps the cloth outside both legs and behind the shield. It works for near and far people.
+
+**Checked** in a separate scene on the software GPU. Not measured on a real graphics card.
+
+**Tests.** New `test/sway.test.ts`. Full suite in two parts at once, without tick10a, tick10b and tick12a (this cloud CPU always fails them): 144 files, 849 tests, all passed. After that only which side of the legs the cloak keeps to changed (shader, no rules); the type check and the sway, people and tribe tests were run again and passed. `check:shaders` on Ultra, with and without `?proof=1`: every shader accepted.
+
+**Pictures** (project files): `art/reboot/tribes/proof/` (Hut with two Shieldbearers, one close up, a 5 second clip of the cloak).
+
+**Notes for Elliott.** Open the game with `?proof=1&tribe=0`. Look at a small Hut and a group of Shieldbearers running and stopping, near and from the usual height, then check F3.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Pictures | Fixing | Total |
+|---|---|---|---|---|---|
+| 8 | 17 | 14 | 12 | 5 | about 55 |
+
+Slowest: converting the two bodies from FBX (4 min) and the software GPU (about 20 s before the first picture).
+
+---
+
 ## Step 109: Weather step 3, desert, jungle, savanna and tundra (2026-12-24)
 
 Elliott (12:09): "Go ahead!" The third look step of the approved design: Sunscar, Greenwild, Goldgrass and Frostmoor each make their own weather of a front.
