@@ -2802,7 +2802,7 @@ export class KinView {
     }
     const t1 = performance.now();
     const item = {
-      slot, sex, outfit: outfitOf(p.drawRole), feet: p.feet, q, scale, tribe: p.drawTribe,
+      slot, id: p.id, sex, outfit: outfitOf(p.drawRole), feet: p.feet, q, scale, tribe: p.drawTribe,
       tint: 0.92 + 0.14 * seedU(p.id * 2654435761, 32), hair: 0.75 + 0.5 * seedU(p.id * 2654435761, 33),
       seen: this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(p.feet).addScaledVector(p.dir, 0.9 * scale), 1.4 * scale)),
       near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1,

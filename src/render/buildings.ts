@@ -420,7 +420,7 @@ function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; 
 }
 
 /** Tribe identities proof (?proof=1): small Bison Huts in the look of the approved pictures. Off in a normal match. */
-const TRIBE_PROOF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('proof') === '1';
+export const TRIBE_PROOF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('proof') === '1';
 
 /** Step 16a: the T8 art atlas (public/textures/kit-decals.png) and each piece's rectangle (x, y, w, h in 0..1, from the top left). */
 export interface KitArt {

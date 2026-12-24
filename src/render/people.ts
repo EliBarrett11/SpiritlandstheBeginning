@@ -18,14 +18,15 @@
  */
 import { getFile } from './getFile';
 import * as THREE from 'three/webgpu';
-import { wetColour, wetRough } from './weather';
+import { newSway, stepSway, type Sway } from './sway';
+import { uWindDir, wetColour, wetRough } from './weather';
 import * as tsl from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TRIBE_DYES, TRIBE_LIGHT, SHADOW_LAYER } from './buildings';
+import { TRIBE_PROOF, TRIBE_DYES, TRIBE_LIGHT, SHADOW_LAYER } from './buildings';
 import { FIRE_SHADOW_LAYER } from './fireLight';
-import { OUTFITS, punchStrikeFrame, logRestFrame, spiritShowMask, spiritKeepsColour, spiritV2, type ClipsFile, type DrawOutfit, type Outfit } from './peopleClips';
+import { OUTFITS as ALL_TRIBES, punchStrikeFrame, logRestFrame, spiritShowMask, spiritKeepsColour, spiritV2, type ClipsFile, type DrawOutfit, type Outfit } from './peopleClips';
 import type { Placement } from './kinProps';
 import { outlineMask } from './post';
 import { STAFF_FEATHERS } from './staff';
@@ -42,6 +43,9 @@ const {
 
 export type Sex = 'man' | 'woman';
 export const SEXES: readonly Sex[] = ['man', 'woman'];
+
+/** The outfits loaded: every tribe's, and in the tribe proof the Bison Shieldbearer's own. */
+const OUTFITS: readonly Outfit[] = TRIBE_PROOF ? [...ALL_TRIBES, 'shield4'] : ALL_TRIBES;
 
 /** Most people drawn at once (bones blended per person per frame). */
 export const PEOPLE_CAP = 512;
@@ -128,8 +132,8 @@ export async function staffTextures(): Promise<{ wood: THREE.Texture; cord: THRE
 
 interface ClipMeta { fps: number; frames: number; speed: number; hold?: boolean; q: number[][]; pelvis: number[]; prop?: any }
 interface ClipsJson extends ClipsFile { clips: Record<string, ClipMeta>; units: Record<string, { bone: string; m: number[] }> }
-interface OutfitPart { name: string; mat: string; nrm?: number[]; pos: number[]; uv: number[]; j: number[]; w: number[]; idx: number[] }
-interface OutfitJson { joints: string[]; parts: OutfitPart[] }
+interface OutfitPart { name: string; mat: string; nrm?: number[]; hem?: number[]; pos: number[]; uv: number[]; j: number[]; w: number[]; idx: number[] }
+interface OutfitJson { joints: string[]; sway?: boolean; parts: OutfitPart[] }
 
 // The exported hair is bound to Unreal's template head: fitted to ours (translation + scale; the test page's numbers).
 const HAIRFIT: Record<Sex, { c0: number[]; t: number[]; s: number }> = {
@@ -140,7 +144,7 @@ const HAIR: Record<Sex, { cards: string[]; brows: string | null; beard: string |
   man: { cards: ['Hair_S_LowPonytail_Group0_LOD2'], brows: 'Eyebrows_M_Natural_Group0_LOD0', beard: 'Beard_S_Full_Group0_LOD0', helmet: 'Hair_S_LowPonytail_Helmet_LOD5', atlas: 'Hair_S_LowPonytail' },
   woman: { cards: ['Hair_M_TwistedBraids_Group0_LOD2', 'Hair_M_TwistedBraids_Group1_LOD2'], brows: null, beard: null, helmet: 'Hair_M_TwistedBraids_Helmet_LOD3', atlas: 'Hair_M_TwistedBraids' },
 };
-const OUTFIT_FILE: Record<Outfit, string> = { kin: 'outfit', shield3: 'shield3', ember: 'ember', truth: 'truth', shade: 'shade' };
+const OUTFIT_FILE: Record<Outfit, string> = { kin: 'outfit', shield3: 'shield3', shield4: 'shield4', ember: 'ember', truth: 'truth', shade: 'shade' };
 /** Outfits whose crowd copy keeps the body shells (no painted small body texture for them). */
 const KEEPS_SHELL = new Set<Outfit>(['kin', 'shade']);
 /** The skins: Kin, the Emberthrower's soot, the Shade's ash stripes (textures `<who>_head_c_<x>.jpg`, `_body_c_<x>`). */
@@ -220,6 +224,15 @@ GARMENTS.tuftLion = { c: 'u_tuft.png', n: 'u_tuft_n.jpg', tint: [1.35, 1.0, 0.62
 GARMENTS.tuftDyed = { c: 'u_tuft.png', n: 'u_tuft_n.jpg', tint: [1.9, 0.24, 0.24], rough: 0.95, wrapU: true, wrapV: false };
 GARMENTS.p_scapeDyed = { c: 'u6_cape.png', n: 'u6_cape_n.jpg', tint: [1.0, 0.12, 0.09], rough: 0.9, wrapU: true, wrapV: false };
 const DYED_PARTS: Record<string, string> = { furRuff: 'tuftDyed', furRuff2: 'tuftDyed', tCollar: 'tuftDyed', sRuff: 'p_scapeDyed' };
+// The Bison Shieldbearer's own pieces (U11): the long fur cloak, the sheet of fur locks, the shoulder cloth, sash, necklace,
+// bone toggles, pouch, belt of hide strips; paler horns.
+for (const [k, wrapU, rough] of [['cloak', false, 0.96], ['locks', false, 0.96], ['shoulder', true, 0.92], ['sash', false, 0.92], ['neck', false, 0.55], ['toggle', false, 0.5], ['pouch', false, 0.75], ['belt', false, 0.85]] as const)
+  GARMENTS['p_v' + k] = { c: `u11_${k}.png`, n: `u11_${k}_n.jpg`, tint: k === 'cloak' || k === 'locks' ? [1.35, 1.32, 1.28] : [1, 1, 1], rough, wrapU, wrapV: false };
+GARMENTS.hornPale = { c: 'u_horn_c.jpg', n: 'u_horn_n.jpg', tint: [1.35, 1.3, 1.2], rough: 0.5, wrapU: true, wrapV: false };
+/** Pieces left as painted: bison fur, bone and rawhide are warm enough to be taken for the red dye. */
+const UNDYED = new Set(['p_vcloak', 'p_vlocks', 'p_vneck', 'p_vtoggle', 'p_vpouch', 'p_vbelt', 'hornPale']);
+/** Outfits whose cloth swings (their files say how far below its fixing each point hangs). */
+const SWAYS = new Set<DrawOutfit>(['shield4']);
 /** Outfits with a dyed shoulder cloth, and with a dyed headband (the others wear a helmet or hood). */
 const SHAWL = new Set<Outfit>(['kin']);
 const HEADBAND = new Set<Outfit>(['kin', 'truth']);
@@ -255,6 +268,10 @@ export interface SexData {
   /** Textures: skin (Kin and the Emberthrower's soot), small crowd textures, eye, hide masks, hair. */
   tex: Record<string, THREE.Texture>;
   eyes: { y: number };
+  /** Columns of the leg joints: left thigh, calf, foot, then right (cloth is kept off them). */
+  legs: number[];
+  /** Column of each prop bone. */
+  boneCols: Record<string, number>;
 }
 
 export interface PeopleAssets {
@@ -272,7 +289,7 @@ export interface PeopleAssets {
 }
 
 /** Garment geometry to person space; skin indices are columns (each joint's nearest animated bone). */
-function garmentGeometry(part: OutfitPart, joints: string[], colOfName: (n: string) => number, toPerson: THREE.Matrix4): THREE.BufferGeometry {
+function garmentGeometry(part: OutfitPart, joints: string[], colOfName: (n: string) => number, toPerson: THREE.Matrix4, sway = false): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   const p = new THREE.Float32BufferAttribute(part.pos, 3);
   p.applyMatrix4(toPerson);
@@ -281,6 +298,7 @@ function garmentGeometry(part: OutfitPart, joints: string[], colOfName: (n: stri
   const cmap = joints.map((n) => colOfName(n));
   g.setAttribute('pI', new THREE.Float32BufferAttribute(part.j.map((j) => cmap[j]), 4));
   g.setAttribute('pW', new THREE.Float32BufferAttribute(part.w, 4));
+  if (sway) g.setAttribute('sw', new THREE.Float32BufferAttribute(part.hem ?? new Array(part.pos.length / 3).fill(0), 1));
   g.setIndex(part.idx);
   if (part.nrm) {
     const n = new THREE.Float32BufferAttribute(part.nrm, 3);
@@ -311,6 +329,12 @@ function withPart(g: THREE.BufferGeometry, part: number): THREE.BufferGeometry {
   const n = g.attributes.position.count;
   g.setAttribute('part', new THREE.Float32BufferAttribute(new Float32Array(n).fill(part), 1));
   if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
+  return g;
+}
+
+/** The body under swinging clothes: none of it hangs free. */
+function still(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (!g.attributes.sw) g.setAttribute('sw', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count), 1));
   return g;
 }
 
@@ -527,7 +551,7 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
     // Crowd: head 0, body 1, eye 2, hair 3, garments 4 + their material (cells set per outfit in the atlas).
     const lo = outfits[o + '_lo'];
     const garments = lo.parts.filter((p) => KEEPS_SHELL.has(o) || !SHELL.test(p.name)).map((p) => {
-      const g = garmentGeometry(p, lo.joints, colOfName, toPerson);
+      const g = garmentGeometry(p, lo.joints, colOfName, toPerson, lo.sway);
       g.userData.mat = DYED_PARTS[p.name] ?? p.mat;
       return g;
     });
@@ -540,7 +564,7 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
     ) as any;
     const hi = outfits[o];
     const g2 = hi.parts.map((p) => {
-      const g = garmentGeometry(p, hi.joints, colOfName, toPerson);
+      const g = garmentGeometry(p, hi.joints, colOfName, toPerson, hi.sway);
       g.userData.mat = DYED_PARTS[p.name] ?? p.mat;
       return withPart(g, -1);
     });
@@ -588,6 +612,8 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
       who, file, start, cols, propBones, units, chop, punchStrike: punchStrikeFrame(file),
       putDownRest: logRestFrame(file.clips['put-down'] as any, true), pickUpLeave: logRestFrame(file.clips['pick-up'] as any, false),
       crowd, near, shadow, tex: {}, eyes: { y: eyeY },
+      legs: ['thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'].map(colOfName),
+      boneCols: Object.fromEntries(PROP_BONES.map((b) => [b, colOfName(b)])),
     },
     rows, rest, frames,
   };
@@ -779,7 +805,7 @@ export async function loadPeople(): Promise<PeopleAssets> {
       near: nearA.c, nearN: nearA.n!, crowd: crowdA?.c ?? nearA.c, cells, grid: nearA.grid,
       rough: list.map((m) => (GARMENTS[m] ?? GARMENTS.hide).rough),
       wrap: list.map((m) => { const L = GARMENTS[m] ?? GARMENTS.hide; return (L.wrapU ? 1 : 0) + (L.wrapV ? 2 : 0); }),
-      dye: list.map((m) => (spiritKeepsColour(m) ? 0 : 1)),
+      dye: list.map((m) => (spiritKeepsColour(m) || UNDYED.has(m) ? 0 : 1)),
     };
     if (spirit) {
       const ng = sexes.woman.near.spirit![0];
@@ -793,11 +819,11 @@ export async function loadPeople(): Promise<PeopleAssets> {
       const oc = o as Outfit;
       const cg = S.crowd[oc] as any;
       const garm = (cg.garments as THREE.BufferGeometry[]).map((g) => withPart(g, 4 + cells[g.userData.mat]));
-      S.crowd[oc] = merge([...(cg as THREE.BufferGeometry[]), ...garm]);
+      S.crowd[oc] = SWAYS.has(oc) ? merge([...(cg as THREE.BufferGeometry[]).map(still), ...garm], ['sw']) : merge([...(cg as THREE.BufferGeometry[]), ...garm]);
       const tri = (g: THREE.BufferGeometry): number => (g.index ? g.index.count : g.attributes.position.count) / 3;
       console.info(`[people] ${w} ${o}: crowd ${tri(S.crowd[oc])} triangles (${(cg as THREE.BufferGeometry[]).map(tri).join("+")} body, ${garm.map(tri).reduce((x, y) => x + y, 0)} clothes)`);
       const ng = S.near[o]!.find((x) => x.mat === 'garments')!;
-      ng.geo = merge((ng.geo as unknown as THREE.BufferGeometry[]).map((g) => withPart(g, 4 + cells[g.userData.mat])));
+      ng.geo = merge((ng.geo as unknown as THREE.BufferGeometry[]).map((g) => withPart(g, 4 + cells[g.userData.mat])), SWAYS.has(oc) ? ['sw'] : []);
     }
   }
   const { props, propTex } = await buildProps();
@@ -880,8 +906,22 @@ function makeShieldFrame(): THREE.Group {
   for (const [x, l] of [[-0.1, 0.16], [0.03, 0.19], [0.14, 0.14]]) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.024, l, 0.004), fm); f.position.set(x, -R - l / 2 + 0.02, 0.02); g.add(f); }
   return g;
 }
-function shieldFace(): THREE.BufferGeometry {
-  const R = 0.33;
+/** The Bison's great round shield: a thick rim of bent, weathered wood lashed to the hide with rawhide. */
+const BISON_SHIELD_R = 0.4;
+/** Held a little further out than the small shield, clear of the cloak. */
+const BISON_SHIELD_OUT = new THREE.Matrix4().makeTranslation(0, 0, 0.05);
+function makeBisonShield(): THREE.Group {
+  const g = new THREE.Group(), R = BISON_SHIELD_R;
+  const wood = C(0.2, 0.135, 0.085), cordM = C(0.62, 0.47, 0.3), back = C(0.22, 0.15, 0.1);
+  const rg = new THREE.TorusGeometry(R, 0.026, 9, 48), a = rg.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < a.count; i++) { const t = Math.atan2(a.getY(i), a.getX(i)), k = 1 + 0.012 * Math.sin(t * 5 + 1) + 0.008 * Math.sin(t * 13); a.setXY(i, a.getX(i) * k, a.getY(i) * k); }
+  const rim = new THREE.Mesh(rg, wood); rim.position.z = 0.015; g.add(rim);
+  for (let k = 0; k < 12; k++) { const t = (k + 0.5) * Math.PI / 6; for (const d of [-0.014, 0.014]) { const c = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.0055, 5, 10), cordM); c.position.set(Math.cos(t + d / R) * R, Math.sin(t + d / R) * R, 0.015); c.rotation.set(Math.PI / 2, t, 0, 'ZXY'); c.rotation.set(0, 0, 0); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(-Math.sin(t), Math.cos(t), 0)); g.add(c); } }
+  const bk = new THREE.Mesh(new THREE.CircleGeometry(R, 32), back); bk.position.z = 0.004; bk.rotation.y = Math.PI; g.add(bk);
+  for (const y of [-0.07, 0.07]) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.035, 0.012), cordM); st.position.set(0, y, -0.035); g.add(st); }
+  return g;
+}
+function shieldFace(R = 0.33): THREE.BufferGeometry {
   const dg = new THREE.CircleGeometry(R, 40);
   const pa = dg.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pa.count; i++) { const r = Math.hypot(pa.getX(i), pa.getY(i)) / R; pa.setZ(i, 0.05 * (1 - r * r) + 0.015); }
@@ -985,7 +1025,11 @@ async function buildProps(): Promise<{ props: Record<string, THREE.BufferGeometr
   };
   const [shieldT, drumT, rattleT] = await Promise.all([tex('t5_suede_c.jpg', true, 512), tex('u5_drum.png', true), tex('u5_rattle.png', true)]);
   for (const t of [drumT, rattleT]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  return { props, propTex: { shieldFace: shieldT, drumFace: drumT, rattle: rattleT, signs: signTexture() } };
+  if (TRIBE_PROOF) {
+    props.shieldBison = bake(makeBisonShield());
+    props.shieldFaceBison = shieldFace(BISON_SHIELD_R);
+  }
+  return { props, propTex: { ...(TRIBE_PROOF ? { shieldFaceBison: await tex('u11_shieldface.jpg', true) } : {}), shieldFace: shieldT, drumFace: drumT, rattle: rattleT, signs: signTexture() } };
 }
 
 /** Step 108: the four tribes' signs side by side (white, the shape in red), drawn once. */
@@ -1152,9 +1196,53 @@ const dyed = (c: N, tribe: N): N => dyes.element(int(tribe.add(0.5))).mul(dot(c,
  *  redder than any skin). */
 const warPaint = (c: N, tribe: N): N => mix(c, dyed(c, tribe).mul(1.25), smoothstep(4.5, 8, c.x.div(max(c.y.max(c.z), float(0.004)))));
 
+/**
+ * Hanging cloth in the person's frame (Y up, facing +Z): p leans by `lean` (sway.ts) for the h metres it hangs free, its
+ * tip more than its top, ripples a little, and is kept outside both legs (behind them at the back, before them in front).
+ */
+function swung(p0: N, h: N, lean: N, phase: N, joint: (k: number) => N, shield: { c: N; n: N; r: number } | null): N {
+  const p = p0.toVar();
+  If(h.greaterThan(0.002), () => {
+    const back = step(p.z, 0).toVar();
+    const reach = h.mul(h.add(0.15)).div(h.add(0.4)).mul(1.35);
+    const t = time, ph = phase;
+    const go = lean.length();
+    const rip = sin(t.mul(go.mul(5).add(2.1)).add(ph).sub(h.mul(5)).add(p.x.mul(9))).mul(reach).mul(go.mul(0.1).add(0.022));
+    const side = sin(t.mul(1.7).add(ph.mul(1.3)).sub(h.mul(3.5))).mul(reach).mul(0.02);
+    // The body is in the way: the cloak cannot swing forward through it, nor the sash back.
+    const lz = select(back.greaterThan(0.5), min(lean.y, 0.06), max(lean.y, -0.05)).add(select(back.greaterThan(0.5), min(lean.y, 0).mul(0.25), float(0)));
+    const dx = lean.x.mul(reach).mul(0.7).add(side), dz = lz.mul(reach).add(rip);
+    p.assign(p.add(vec3(dx, dx.mul(dx).add(dz.mul(dz)).div(h.mul(2).add(0.1)).min(h.mul(0.5)), dz)));
+    for (const s of [0, 3]) {
+      const a = joint(s), k = joint(s + 1), f = joint(s + 2);
+      // The leg's middle at this height: along the thigh, then the shin.
+      const upT = clamp(a.y.sub(p.y).div(max(a.y.sub(k.y), 0.05)), 0, 1), loT = clamp(k.y.sub(p.y).div(max(k.y.sub(f.y), 0.05)), 0, 1);
+      const c = mix(mix(a, k, upT), f, loT);
+      const r = mix(mix(float(0.12), float(0.095), upT), float(0.085), loT);
+      // A soft tent over the leg, wider than it is.
+      const q = p.x.sub(c.x).div(r.mul(2.1)).abs().min(1);
+      const out = r.mul(float(1).sub(q.mul(q))).mul(smoothstep(0.0, 0.18, h)).add(c.z.sub(p.z).mul(0));
+      const tent = smoothstep(1.0, 0.45, q);
+      const z = select(back.greaterThan(0.5), min(p.z, c.z.sub(out)), max(p.z, c.z.add(out)));
+      p.z.assign(mix(p.z, z, tent.mul(smoothstep(0.0, 0.18, h))));
+    }
+  });
+  // Loose cloth stays behind the shield: whatever comes through its hide is laid back against it.
+  if (shield) If(h.greaterThan(0.0005), () => {
+    const v = p.sub(shield.c), d = dot(v, shield.n), off = v.sub(shield.n.mul(d)).length();
+    const through = max(d.add(0.03), 0).mul(step(d, 0.4)).mul(smoothstep(shield.r * 1.25, shield.r * 0.98, off));
+    p.assign(p.sub(shield.n.mul(through)));
+  });
+  return p;
+}
+
+/** What swinging cloth keeps clear of: the leg joints (column, rest place), and the shield (its arm's column; its middle,
+ *  the way it faces and its radius, at rest). */
+interface Cloth { legs: { col: number; rest: THREE.Vector3 }[]; shield: { col: number; at: THREE.Vector3; out: THREE.Vector3; r: number } | null }
+
 interface Skinned { pos: N; nrm: N; fade: N; tribe: N; tint: N; hair: N; hl: N }
 /** The shared vertex part: skin from the bone pass, scale, turn onto the planet, stand on the feet. */
-function skinned(read: N, cols: number): Skinned {
+function skinned(read: N, cols: number, cloth: Cloth | null = null): Skinned {
   const iP = attribute('iP', 'vec4'), iQ = attribute('iQ', 'vec4'), iS = attribute('iS', 'vec4'), iL = attribute('iL', 'vec4');
   const pI = attribute('pI', 'vec4'), pW = attribute('pW', 'vec4');
   const vN = varying(vec3(0, 1, 0), 'vPeopleN');
@@ -1168,6 +1256,12 @@ function skinned(read: N, cols: number): Skinned {
       const q = read.element(o), t = read.element(o.add(1)).xyz;
       p = p.add(rotQ(q, positionGeometry).add(t).mul(pW[k]));
       n = n.add(rotQ(q, normalGeometry).mul(pW[k]));
+    }
+    if (cloth) {
+      const at = (col: number, r: THREE.Vector3): N => { const o = base.add(col * 2); return rotQ(read.element(o), vec3(r.x, r.y, r.z)).add(read.element(o.add(1)).xyz); };
+      const S = cloth.shield;
+      const c = S && at(S.col, S.at);
+      p = swung(p, attribute('sw', 'float'), iL.zw, iL.x.mul(37), (k) => at(cloth.legs[k].col, cloth.legs[k].rest), S && { c, n: at(S.col, S.at.clone().add(S.out)).sub(c), r: S.r });
     }
     const wn = rotQ(iQ, n).normalize();
     vN.assign(wn);
@@ -1198,6 +1292,8 @@ interface PropBatch { mesh: THREE.InstancedMesh; n: number; tribe?: THREE.Instan
 /** One person this frame, as KinView hands it over. */
 export interface PeopleItem {
   slot: number;
+  /** Who it is (for what carries on from frame to frame: the swing of their clothes). */
+  id?: number;
   /** In the view's frustum (false: only the shadow copy is drawn). */
   seen: boolean;
   sex: Sex;
@@ -1256,7 +1352,7 @@ export class PeopleView {
       const S = a.sexes[w];
       const crowdMat = this.crowdMaterial(w, o);
       this.crowd.set(w + o, this.batch(S.crowd[o], crowdMat, `people-crowd-${w}-${o}`, false));
-      const sb = this.batch(S.shadow, crowdMat, `people-shadow-${w}-${o}`, true);
+      const sb = this.batch(SWAYS.has(o) ? still(S.shadow.clone()) : S.shadow, crowdMat, `people-shadow-${w}-${o}`, true);
       sb.mesh.layers.set(SHADOW_LAYER);
       sb.mesh.layers.enable(FIRE_SHADOW_LAYER);
       sb.mesh.receiveShadow = false;
@@ -1318,9 +1414,28 @@ export class PeopleView {
     return { mesh, geom, inst, n: 0, tris: (g.index ? g.index.count : g.attributes.position.count) / 3 };
   }
 
+  /** What an outfit's swinging cloth keeps clear of (null: nothing swings). */
+  private clothOf(w: Sex, o: DrawOutfit): Cloth | null {
+    if (!SWAYS.has(o)) return null;
+    const S = this.a.sexes[w], D = this.a.boneTex.image.data as Float32Array, stride = this.a.cols * 8, row = this.a.restRow[w] * stride;
+    const legs = S.legs.map((col) => ({ col, rest: new THREE.Vector3().fromArray(D, row + (col * 2 + 1) * 4) }));
+    let shield: Cloth['shield'] = null;
+    const u = S.units.shield, col = u ? S.boneCols[u.bone] : undefined;
+    if (u && col !== undefined) {
+      // The shield's place at rest: from any clip frame, its arm's turn and move undone.
+      const f = S.start['shield-stand'], k = (this.a.rowBase[w] + f) * stride + col * 8;
+      const q = new THREE.Quaternion().fromArray(D, k), joint = new THREE.Vector3().fromArray(D, k + 4), rest = new THREE.Vector3().fromArray(D, row + col * 8 + 4);
+      const m = new THREE.Matrix4().fromArray(S.propBones[u.bone], f * 16).multiply(u.m).multiply(BISON_SHIELD_OUT);
+      const back = (v: THREE.Vector3): THREE.Vector3 => v.sub(joint).applyQuaternion(q.clone().invert()).add(rest);
+      const at = back(new THREE.Vector3().setFromMatrixPosition(m));
+      shield = { col, at, out: back(new THREE.Vector3(0, 0, 1).applyMatrix4(m)).sub(at).normalize(), r: BISON_SHIELD_R };
+    }
+    return { legs, shield };
+  }
+
   private crowdMaterial(w: Sex, o: Outfit): THREE.MeshStandardNodeMaterial {
     const S = this.a.sexes[w], A = this.a.atlas[o];
-    const sk = skinned(this.gpu.read, this.a.cols);
+    const sk = skinned(this.gpu.read, this.a.cols, this.clothOf(w, o));
     const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
     m.userData.nightRim = 1; // step 21: moonlit rim at night
     m.positionNode = sk.pos;
@@ -1344,7 +1459,8 @@ export class PeopleView {
     col = mix(col, paint(cBody).mul(skin), step(0.5, pid));
     col = mix(col, cEye, step(1.5, pid));
     col = mix(col, vec3(0.028, 0.018, 0.012).mul(sk.hair), step(2.5, pid));
-    col = mix(col, recolour(gar.rgb, sk.tribe), step(3.5, pid));
+    const dyeOn = SWAYS.has(o) ? uniformArray(A.dye.map((x) => x), 'float').element(int(cell)) : float(1);
+    col = mix(col, recolour(gar.rgb, sk.tribe, dyeOn), step(3.5, pid));
     m.colorNode = wetColour(col, 0.22);
     m.roughnessNode = wetRough(mix(float(0.62), float(0.88), step(2.5, pid)), 0.42);
     m.maskNode = keep(sk.fade).and(gar.a.greaterThan(0.45).or(pid.lessThan(3.5)));
@@ -1355,7 +1471,7 @@ export class PeopleView {
   /** Near garments: one atlas per outfit (cell per material). */
   private nearMaterial(w: Sex, o: DrawOutfit, which: string): THREE.MeshStandardNodeMaterial {
     const A = this.a.atlas[o];
-    const sk = skinned(this.gpu.read, this.a.cols);
+    const sk = skinned(this.gpu.read, this.a.cols, this.clothOf(w, o));
     const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
     m.userData.nightRim = 1; // step 21: moonlit rim at night
     m.positionNode = sk.pos;
@@ -1497,6 +1613,13 @@ export class PeopleView {
       sf.colorNode = c;
     }
     add('shieldFace', sf, 256, true, true);
+    if (TRIBE_PROOF) {
+      add('shieldBison', lit());
+      const bf = lit();
+      const p = uv();
+      bf.colorNode = recolour(texture(T.shieldFaceBison, vec2(p.x.sub(0.5).mul(0.985).add(0.5), p.y.sub(0.5).mul(0.985).add(0.5))).rgb, propTribe()).mul(0.8);
+      add('shieldFaceBison', bf, 256, true, true);
+    }
     const df = lit();
     df.colorNode = recolour(texture(T.drumFace, uv()).rgb, propTribe());
     add('drumFace', df, 256, true, true);
@@ -1587,7 +1710,14 @@ export class PeopleView {
   /** CPU in add() for the near detail this frame (ms). */
   nearMs = 0;
 
+  /** Swinging clothes: a spring per drawn person, and the lean of the one being written. */
+  private readonly sways = new Map<number, Sway>();
+  private readonly lean = new THREE.Vector2();
+  private dtS = 0;
+
   begin(dt: number): void {
+    this.dtS = dt;
+    if (this.frameNo % 256 === 0) for (const [id, s] of this.sways) if (this.frameNo - s.seen > 60) this.sways.delete(id);
     this.jobN = 0;
     this.frameNo++;
     this.gpu.dt.value = Math.max(1 / 240, Math.min(0.1, dt));
@@ -1607,12 +1737,22 @@ export class PeopleView {
     A[o] = it.feet.x; A[o + 1] = it.feet.y; A[o + 2] = it.feet.z; A[o + 3] = it.scale;
     A[o + 4] = it.q.x; A[o + 5] = it.q.y; A[o + 6] = it.q.z; A[o + 7] = it.q.w;
     A[o + 8] = it.slot; A[o + 9] = it.tribe; A[o + 10] = it.tint; A[o + 11] = fade;
-    A[o + 12] = it.hair; A[o + 13] = it.hl ?? 0; A[o + 14] = 0; A[o + 15] = 0;
+    A[o + 12] = it.hair; A[o + 13] = it.hl ?? 0; A[o + 14] = this.lean.x; A[o + 15] = this.lean.y;
     b.n++;
   }
 
   /** Draws a person: crowd, near or both (cross-fading), its shadow, and its props. */
   add(it: PeopleItem): void {
+    // The tribe proof: a Bison Shieldbearer (or whoever looks like one) in the tribe's own clothes.
+    if (TRIBE_PROOF && it.outfit === 'shield3' && it.tribe === 0) it.outfit = 'shield4';
+    this.lean.set(0, 0);
+    if (it.id !== undefined && SWAYS.has(it.outfit)) {
+      let s = this.sways.get(it.id);
+      if (!s) this.sways.set(it.id, (s = newSway()));
+      const w = uWindDir.value, g = 0.05 + 0.035 * Math.sin(this.flameT.value * 1.3 + it.feet.x * 0.2 + it.feet.z * 0.17);
+      stepSway(s, this.frameNo, this.dtS, it.feet.x, it.feet.y, it.feet.z, it.q, w.x * g, w.y * g, w.z * g);
+      this.lean.set(s.lx, s.lz);
+    }
     const key = it.sex + it.outfit;
     const nearKey = it.outfit === 'spirit' && spiritV2(it.tribe) ? key + it.tribe : key;
     const f = it.fade;
@@ -1706,11 +1846,11 @@ export class PeopleView {
     }
     // Warriors' gear.
     const U = S.units;
-    const hold = (name: string, key: string): void => {
+    const hold = (name: string, key: string, out?: THREE.Matrix4): void => {
       const u = U[key];
       if (!u) return;
       const B = this.bone(it.sex, u.bone, lead, frame, this.m4);
-      if (B) this.put(name, it, B.multiply(u.m));
+      if (B) this.put(name, it, out ? B.multiply(u.m).multiply(out) : B.multiply(u.m));
     };
     // Step 21b: a lantern strapped to the left hip at night, hanging straight down from the belt and swinging a little
     // with the stride; a small flame inside.
@@ -1739,7 +1879,8 @@ export class PeopleView {
         }
       }
     }
-    if (it.outfit === 'shield3') { hold('sword', 'sword'); hold('shield', 'shield'); hold('shieldFace', 'shield'); }
+    if (it.outfit === 'shield4') { hold('sword', 'sword'); hold('shieldBison', 'shield', BISON_SHIELD_OUT); hold('shieldFaceBison', 'shield', BISON_SHIELD_OUT); }
+    else if (it.outfit === 'shield3') { hold('sword', 'sword'); hold('shield', 'shield'); hold('shieldFace', 'shield'); }
     else if (it.outfit === 'truth') { hold('rattle', 'sword'); hold('drum', 'shield'); hold('drumFace', 'shield'); }
     else if (it.outfit === 'ember' && it.flame > 0.03) {
       for (const k of ['flame_l', 'flame_r']) {
