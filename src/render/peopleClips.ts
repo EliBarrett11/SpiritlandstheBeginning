@@ -27,6 +27,9 @@ export const PEOPLE_CLIPS = [
   // Step 112 (tools/idles.mjs): standing about: the Kin's ways, and the warriors' off duty (see rest.ts).
   'rest-hip', 'rest-look', 'rest-fold', 'rest-hips', 'rest-stretch', 'rest-dust', 'shield-rest', 'shield-check', 'ember-rest', 'ember-play',
   'truth-rest', 'truth-tap', 'shade-rest', 'shade-watch',
+  // Step 113 (tools/gaits.mjs): more walks and runs for the Kin, and each warrior's own (see stride.ts).
+  'run-b', 'run-c', 'walk-b', 'walk-c', 'brisk-b', 'brisk-c', 'shield-run', 'shield-walk', 'ember-run', 'ember-walk', 'truth-run', 'truth-walk',
+  'shade-run', 'shade-walk',
 ] as const;
 export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
 /** Clips only the woman's file has (the Spiritcaller is always a woman). */
@@ -272,7 +275,8 @@ export function frameAt(c: ClipData, t: number, hold: boolean): [number, number,
 }
 
 /** Gait clips: played by the step phase (0..1) at ground speed over the clip's own speed, so the feet don't slide. */
-export const GAITS = new Set<string>(['walk', 'brisk', 'run', 'flee', 'carry-brisk', 'carry-run', 'wade', 'dance', 'spirit-strut']);
+export const GAITS = new Set<string>(['walk', 'brisk', 'run', 'flee', 'carry-brisk', 'carry-run', 'wade', 'dance', 'spirit-strut',
+  'run-b', 'run-c', 'walk-b', 'walk-c', 'brisk-b', 'brisk-c', 'shield-run', 'shield-walk', 'ember-run', 'ember-walk', 'truth-run', 'truth-walk', 'shade-run', 'shade-walk']);
 
 /** Strokes per log: the chop plays exactly this many swings over the rules' cut, the last landing on the cut tick. */
 export const CHOP_STROKES = 4;

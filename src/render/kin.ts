@@ -11,6 +11,7 @@ import { R } from './terrainMath';
 import { applyLayers, applyLook, blendPose, legacyBlendPose, halfToFloat, linkRatios, qmul, qrot, skeleton, type KinAnim, type Layers, type Q4, type Skeleton, type V3 } from './kinPose';
 import type { FireSource } from './fireLight';
 import { ROLE_EMBER, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
+import { footShift, gaitOf, hipDrop, newLean, onFeet, SLOPE_MAX, stepLean, type Lean } from './stride';
 import { poseCut } from './deadBlend';
 import { GUARD_HOLD_S, GUARD_M, lookTurn, looksAbout, newRest, restBlend, stepRest, type RestState } from './rest';
 import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT, EVE_WATCH } from '../sim/units';
@@ -668,6 +669,10 @@ interface Person {
   eyeOn: number;
   eyeT: number;
   look3: { x: number; y: number; z: number };
+  /** Step 113: the lean into turns, starts and stops; the speed a frame ago; the ground's slope under them (left, ahead), eased. */
+  body: Lean;
+  speedWas: number;
+  slope: { x: number; z: number; drop: number };
   /** Nod and laugh clocks (s since started; negative = waiting). */
   nodT: number;
   laughT: number;
@@ -1470,7 +1475,7 @@ export class KinView {
     return {
       id, look, tribe, p0: d.clone(), p1: d.clone(), h0: h.clone(), h1: h.clone(), dir: d.clone(), head: h.clone(), feet: new THREE.Vector3(),
       groundM: 0, speed: 0, turnRate: 0, carrying: false, running: false, runW: 0, group: 0, speaking: false, listenTo: 0,
-      standName: ['idle-a', 'idle-b', 'idle-c'][look.idle], prevName: '', swapT: 9, turns: look.manner, lookAt: 0, lookT: 0, rest: newRest(), restSeen: -9, guardTo: 0, eyeOn: -1, eyeT: Math.random() * 3, look3: { x: 0, y: 0, z: 0 },
+      standName: ['idle-a', 'idle-b', 'idle-c'][look.idle], prevName: '', swapT: 9, turns: look.manner, lookAt: 0, lookT: 0, rest: newRest(), restSeen: -9, guardTo: 0, eyeOn: -1, eyeT: Math.random() * 3, look3: { x: 0, y: 0, z: 0 }, body: newLean(), speedWas: 0, slope: { x: 0, z: 0, drop: 0 },
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
       prop: 0, logKind: 0, buck: false, carryVis: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
@@ -1533,7 +1538,7 @@ export class KinView {
     // Step 13a: the new people's gaits run at their own clips' measured speeds (walk 0.87, brisk 1.39, run 3.32 m/s).
     const NP = this.isNew(p) ? this.newView!.a.sexes[p.look.man ? 'man' : 'woman'].file.clips : null;
     if (NP) {
-      const wk = NP[p.carrying ? 'carry-brisk' : v < BRISK_FROM ? 'walk' : 'brisk'], rn = NP[p.carrying ? 'carry-run' : 'run'];
+      const wk = NP[p.carrying ? 'carry-brisk' : gaitOf(p.drawRole, p.id, v < BRISK_FROM ? 'walk' : 'brisk')], rn = NP[p.carrying ? 'carry-run' : 'run'];
       cycle = clipSeconds(wk) * (1 - wRun) + clipSeconds(rn) * wRun;
       natural = (wk.speed * (1 - wRun) + rn.speed * wRun) * this.scaleOf(p);
     }
@@ -1909,7 +1914,7 @@ export class KinView {
     const c = this.palmCache.get(p);
     if (c && c.frame === this.frameNo) return c.at;
     if (this.isNew(p) && p.item && this.newView) {
-      const it = { ...p.item, feet: p.feet, q: this.frameQuat(p) };
+      const it = { ...p.item, feet: p.feet, q: this.leaning(p, this.frameQuat(p), false), drop: p.slope.drop };
       const r = this.newView.palm(it, 'r', new THREE.Vector3()) ?? p.feet.clone().addScaledVector(p.dir, 1.2);
       const l = this.newView.palm(it, 'l', new THREE.Vector3()) ?? r.clone();
       const at: [THREE.Vector3, THREE.Vector3] = [r, l];
@@ -2689,6 +2694,8 @@ export class KinView {
     const ovSide = !!p.ov && o.name === p.ov.name && !!p.ov.as;
     let clip = ovSide ? (p.ov!.as as string) : mapClip(o.name, ctx);
     if (!clip) return null;
+    // Step 113: everyone has their own walk and run, each kind of warrior its own.
+    if (!ovSide) clip = gaitOf(p.drawRole, p.id, clip);
     // Step 59: the sick cough where they would stand idle (the clip from the people repo, tools/cough.mjs).
     if (p.sick && coughsFor(clip) && file.clips.cough) clip = 'cough';
     if (ovSide && file.clips[clip]) {
@@ -2703,7 +2710,7 @@ export class KinView {
     const loopT = p.idleT * p.rate + p.loopOff;
     let t = o.t, hold = !o.loop;
     if (GAITS.has(clip) && clip !== 'dance') {
-      t = p.phase * clipSeconds(C);
+      t = (p.phase + footShift(clip)) * clipSeconds(C);
       hold = false;
     } else if (o.loop) t = loopT;
     if (clip === 'chop' && p.act === DO_CHOP && !p.buck) t = chopTime(C, p.work + this.alpha, ECONOMY.cutTicks);
@@ -2803,7 +2810,7 @@ export class KinView {
     const leadF = pose.w >= 0.5 ? b0 : a0;
     const L = S.headLook, ra = (S.start[pose.a.clip] + a0) * 2, rb = (S.start[pose.b.clip] + b0) * 2;
     this.lookAbout(p, d, lead.clip, L[ra] + (L[rb] - L[ra]) * pose.w, L[ra + 1] + (L[rb + 1] - L[ra + 1]) * pose.w);
-    const slot = V.slot(sex, S.start[pose.a.clip] + a0, S.start[pose.a.clip] + a1, fa, S.start[pose.b.clip] + b0, S.start[pose.b.clip] + b1, fb, pose.w, { id: p.id, since: p.deadT, dur: p.deadDur, switched }, p.look3);
+    const slot = V.slot(sex, S.start[pose.a.clip] + a0, S.start[pose.a.clip] + a1, fa, S.start[pose.b.clip] + b0, S.start[pose.b.clip] + b1, fb, pose.w, { id: p.id, since: p.deadT, dur: p.deadDur, switched }, p.look3, this.footing(p, d, lead.clip, S, pose, a0, b0));
     // The dance travels forward (1.08 m/s): drawn, the dancers turn round the fire's centre at that speed.
     if (p.act === DO_DANCE && p.acting && p.ust === ALIVE && p.speed < 0.3 && (pose.a.clip === 'dance' || pose.b.clip === 'dance')) {
       const c = p.face;
@@ -2815,7 +2822,7 @@ export class KinView {
       p.groundM = this.ground(p.dir.x, p.dir.y, p.dir.z);
       p.feet.copy(p.dir).multiplyScalar(R + p.groundM);
     } else p.danceA = 0;
-    const q = this.frameQuat(p, this.newQ);
+    const q = this.leaning(p, this.frameQuat(p, this.newQ));
     const scale = this.scaleOf(p);
     // Work effects: chips as the axe bites (near), the levelling jump's dust.
     const C = F.clips[lead.clip];
@@ -2843,7 +2850,7 @@ export class KinView {
       tint: 0.92 + 0.14 * seedU(p.id * 2654435761, 32), hair: 0.75 + 0.5 * seedU(p.id * 2654435761, 33),
       seen: this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(p.feet).addScaledVector(p.dir, 0.9 * scale), 1.4 * scale)),
       near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1,
-      clip: pose.a.clip, frame: a0, clipB: pose.b.clip, frameB: b0, blend: pose.w, frame1: a1, frac: fa, frameB1: b1, fracB: fb,
+      clip: pose.a.clip, frame: a0, clipB: pose.b.clip, frameB: b0, blend: pose.w, frame1: a1, frac: fa, frameB1: b1, fracB: fb, drop: p.slope.drop,
       carry: p.carryVis, workProp: true, dust, flame: p.drawRole === ROLE_EMBER ? p.fire : 0, distance: d,
       torch: this.torchOf(p),
       hl: p.id === this.hoverId && p.id >= 0 ? 1 : 0,
@@ -2855,6 +2862,61 @@ export class KinView {
     return true;
   }
   private readonly newQ = new THREE.Quaternion();
+
+  /**
+   * Step 113: the person's frame leaning into a turn, a start or a stop (about the feet); a body on the ground lies along
+   * the slope.
+   */
+  private leaning(p: Person, q: THREE.Quaternion, step = true): THREE.Quaternion {
+    const l = p.body;
+    if (step) {
+      const dt = this.lastDt;
+      const acc = dt > 0 ? (p.speed - p.speedWas) / dt : 0;
+      p.speedWas = p.speed;
+      if (p.ust === ALIVE) stepLean(l, dt, p.speed, acc, p.speed > 0.8 ? p.turnRate : 0);
+      else {
+        // Eased onto the lie of the land.
+        const flat = p.rag || p.ust === FLYING || p.ust === DROWNED, k = 1 - Math.exp(-dt * 5);
+        l.x += ((flat ? 0 : -Math.atan(p.slope.z)) - l.x) * k;
+        l.y += ((flat ? 0 : -Math.atan(p.slope.x)) - l.y) * k;
+        l.vx = l.vy = 0;
+      }
+    }
+    if (Math.abs(l.x) + Math.abs(l.y) < 1e-3) return q;
+    return q.multiply(this.leanQ.set(l.x / 2, 0, -l.y / 2, 1).normalize());
+  }
+  private readonly leanQ = new THREE.Quaternion();
+
+  /**
+   * Step 113: near the camera, the slope under a person (eased) and how far their hips come down so that both feet reach
+   * the ground; the bone pass then bends each leg to it. Undefined: flat, far off, or not on their feet.
+   */
+  private footing(p: Person, d: number, clip: string, S: { propBones: Record<string, Float32Array>; start: Record<string, number> }, pose: { a: { clip: string }; b: { clip: string }; w: number }, fa: number, fb: number): { x: number; z: number; drop: number } | undefined {
+    const s = p.slope;
+    const lying = p.ust === DEAD || p.ust === DOWN;
+    const stands = p.ust === ALIVE && !p.gu && !p.lift && !p.sink && !p.floating && !this.perched.has(p.id) && onFeet(clip);
+    let x = 0, z = 0;
+    if (d < 45 && (stands || lying)) {
+      const h = 0.35 / R, u = p.dir, f = p.head, l = this.sideV.crossVectors(u, f);
+      const g = (v: THREE.Vector3, k: number): number => this.ground(u.x + v.x * k, u.y + v.y * k, u.z + v.z * k);
+      const lim = (a: number): number => Math.max(-SLOPE_MAX, Math.min(SLOPE_MAX, a));
+      x = lim((g(l, h) - g(l, -h)) / 0.7);
+      z = lim((g(f, h) - g(f, -h)) / 0.7);
+    }
+    const k = 1 - Math.exp(-this.lastDt * (lying || stands ? 12 : 6));
+    s.x += (x - s.x) * k;
+    s.z += (z - s.z) * k;
+    s.drop = 0;
+    if (lying || Math.abs(s.x) + Math.abs(s.z) < 0.01) return undefined;
+    const at = (bone: string, e: number): number => {
+      const B = S.propBones[bone];
+      const a = B[(S.start[pose.a.clip] + fa) * 16 + e];
+      return a + (B[(S.start[pose.b.clip] + fb) * 16 + e] - a) * pose.w;
+    };
+    s.drop = hipDrop(at('foot_l', 12), at('foot_l', 14), at('foot_r', 12), at('foot_r', 14), s.x, s.z);
+    return s;
+  }
+  private readonly sideV = new THREE.Vector3();
 
   /** Step 112: this view's clock (s) for guards; the people drawn this frame. */
   private lookClock = 0;

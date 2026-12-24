@@ -123,4 +123,4 @@ export function lookTurn(x: number, y: number, z: number, clipYaw: number, clipP
 /** Clips under which the head is free to look about (work, worship, falls and blows keep their own). */
 export const looksAbout = (clip: string): boolean =>
   clip === 'idle' || clip.startsWith('rest-') || clip.endsWith('-rest') || clip.endsWith('-stand') || clip === 'shield-check' || clip === 'shade-watch' || clip === 'truth-tap' ||
-  clip === 'talk' || clip === 'listen' || clip === 'walk' || clip === 'brisk' || clip === 'run' || clip === 'carry-idle' || clip === 'carry-brisk' || clip === 'carry-run' || clip === 'kneel-hold';
+  clip === 'talk' || clip === 'listen' || /^(walk|brisk|run|carry)/.test(clip) || clip.endsWith('-walk') || clip.endsWith('-run') || clip === 'kneel-hold';
