@@ -177,7 +177,7 @@ try {
     if (want('vbirth')) {
       // A birth: close to the door of a full Hut whose next Kin is due.
       const full = (await state()).huts.find((h) => h.village === 0 && h.cap > 0 && h.residents >= h.cap) ?? first;
-      await skipUntil(full.id, (h) => h.birthT >= 330, 800, 10);
+      await skipUntil(full.id, (h) => h.birthT >= 900000, 800, 10);
       await viewHut(full, 2, 8, 2.5);
       await settle(800);
       await rec('video-birth', () => sleep(14000));

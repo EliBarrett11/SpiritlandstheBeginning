@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { length, smoothstep, uniform, uv } from 'three/tsl';
 import type { World } from '../sim';
-import { ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CHOP, ORDER_GUARD, ORDER_MOVE, ORDER_TRAIN, type QueuedOrder, type Unit } from '../sim/units';
+import { ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CHOP, ORDER_GUARD, ORDER_MOVE, ORDER_STAY, ORDER_TRAIN, type QueuedOrder, type Unit } from '../sim/units';
 import { CUTOUT_LAYER, type TreeView } from './trees';
 import { R } from './terrainMath';
 
@@ -194,6 +194,7 @@ export class OrderMarkers {
     if (u.order === ORDER_CHOP && u.tree >= 0) return !!this.treeAt(u.tree, out);
     if (u.order === ORDER_AMOVE || u.order === ORDER_GUARD) return !!this.at(u.post[0], u.post[1], u.post[2], out);
     if (u.order === ORDER_BUILD) return this.building(world, u.site, out);
+    if (u.order === ORDER_STAY) return this.building(world, u.stay, out);
     if (u.order === ORDER_TRAIN) return this.building(world, u.lodge, out);
     if (u.order === ORDER_ATTACK && u.foeB) return this.building(world, u.foeB, out);
     return false;

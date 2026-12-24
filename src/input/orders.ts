@@ -73,6 +73,8 @@ export class OrderInput {
     lodgeAt: (_x: number, _y: number): { id: number; type: number } | null => null,
     /** Step 14d: the player's finished Watch Tower under a screen point (warriors right-click it to man it), or null. */
     towerAt: (_x: number, _y: number): { id: number } | null => null,
+    /** Step 130: your finished Hut under a screen point (people go inside), with how many beds it has, or null. */
+    homeAt: (_x: number, _y: number): { id: number; beds: number } | null => null,
     /** Step 10b: a lodge's name in a sentence. */
     lodgeName: (_type: number): string => 'the lodge',
     /** 13a-fix: the building picker: your Spirit Circle under a screen point (null: no building there at all). */
@@ -565,6 +567,26 @@ export class OrderInput {
         else if (fresh.length > room) this.say(`Only ${room} more can join the line at ${this.hooks.lodgeName(lodge.type)}`);
         if (fresh.length && room > 0) this.world.issue({ kind: 'trainAt', ids: fresh, lodge: lodge.id, queue });
         if (!war.length) return true;
+      }
+    }
+    // Step 130: a finished Hut of yours: as many as it has beds for go inside (births and growth go faster); the rest
+    // walk up to it.
+    if (!want) {
+      const hut = this.hooks.homeAt(x, y);
+      const room = hut ? hut.beds - this.world.units.staying(hut.id) : 0;
+      const at = room > 0 ? this.cam.screenToGround(x, y, this._g) : null;
+      const goers = ids.filter((id) => this.world.units.byId(id)?.type === KIN && !aboard.includes(id));
+      if (hut && at && goers.length) {
+        const c = this.toSphere(at);
+        const far = (id: number): number => {
+          const p = this.world.units.byId(id)!.p;
+          return (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2;
+        };
+        goers.sort((a, b) => far(a) - far(b) || a - b);
+        const go = goers.slice(0, room), others = ids.filter((id) => !go.includes(id) && !aboard.includes(id));
+        this.world.issue({ kind: 'enterHut', ids: go, hut: hut.id });
+        if (others.length) this.world.issue({ kind: 'moveUnits', ids: others, target: c, queue });
+        return true;
       }
     }
     // Step 9b: a Hut plot or unfinished Hut: help build it (Kin only).
