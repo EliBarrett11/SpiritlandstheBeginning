@@ -1824,7 +1824,7 @@ const poseTurtle: Pose = (a, frame, out, time) => {
 
 /** The dolphin, nose along +z, about 2.4 m: steel-grey back, pale flank and belly, a curved fin; the tail beats as its own part. */
 export function dolphinGeometry(): Record<string, THREE.BufferGeometry> {
-  const back = lin(0x3f4c59), flank = lin(0x7f8d99), belly = lin(0xd6dad8), dark = lin(0x222a32), eye = lin(0x08090a);
+  const back = lin(0x232d37), flank = lin(0x4d5a66), belly = lin(0xaab2b3), dark = lin(0x161c22), eye = lin(0x08090a);
   const tone = (_x: number, y: number, z: number): THREE.Color => {
     // The dark cape dips below the fin; a pale flank under it, then the belly.
     const cape = 0.045 + 0.07 * Math.sin(z * 2.6 + 0.5) - 0.02 * Math.sin(z * 7);
@@ -1837,16 +1837,16 @@ export function dolphinGeometry(): Record<string, THREE.BufferGeometry> {
       { kind: 'cone', bone: 0, a: [0, 0, 0.1], b: [0, 0.03, -0.62], ra: 0.215, rb: 0.085, k: 0.08 },
       // The brow and the beak.
       { kind: 'ell', bone: 0, c: [0, 0.035, 0.68], r: [0.135, 0.13, 0.17], k: 0.07 },
-      { kind: 'cone', bone: 0, a: [0, -0.03, 0.8], b: [0, -0.045, 1.0], ra: 0.05, rb: 0.031, k: 0.035 },
+      { kind: 'cone', bone: 0, a: [0, -0.03, 0.8], b: [0, -0.045, 0.98], ra: 0.066, rb: 0.04, k: 0.05 },
       // The back fin, swept back to a hooked tip.
-      { kind: 'ell', bone: 1, c: [0, 0.26, 0.0], r: [0.022, 0.13, 0.15], rot: [-0.5, 0, 0], k: 0.05 },
-      { kind: 'ell', bone: 1, c: [0, 0.36, -0.1], r: [0.014, 0.1, 0.055], rot: [-0.85, 0, 0], k: 0.03 },
+      { kind: 'ell', bone: 1, c: [0, 0.26, 0.0], r: [0.032, 0.14, 0.15], rot: [-0.5, 0, 0], k: 0.05 },
+      { kind: 'ell', bone: 1, c: [0, 0.36, -0.1], r: [0.022, 0.11, 0.06], rot: [-0.85, 0, 0], k: 0.035 },
       // Side fins.
-      { kind: 'ell', bone: 1, c: [0.24, -0.16, 0.33], r: [0.17, 0.016, 0.065], rot: [0.1, 0.6, -0.55], k: 0.03 },
-      { kind: 'ell', bone: 1, c: [-0.24, -0.16, 0.33], r: [0.17, 0.016, 0.065], rot: [0.1, -0.6, 0.55], k: 0.03 },
+      { kind: 'ell', bone: 1, c: [0.23, -0.15, 0.33], r: [0.18, 0.026, 0.075], rot: [0.1, 0.6, -0.55], k: 0.03 },
+      { kind: 'ell', bone: 1, c: [-0.23, -0.15, 0.33], r: [0.18, 0.026, 0.075], rot: [0.1, -0.6, 0.55], k: 0.03 },
     ],
     {
-      cell: 0.019,
+      cell: 0.016,
       k: 0.05,
       bones: 0,
       paint: (x, y, z, bone) => {
@@ -1861,11 +1861,11 @@ export function dolphinGeometry(): Record<string, THREE.BufferGeometry> {
   );
   const tail = sdfGeometry(
     [
-      { kind: 'cone', bone: 0, a: [0, 0, 0.06], b: [0, 0.01, -0.42], ra: 0.09, rb: 0.036, k: 0.03 },
-      { kind: 'ell', bone: 0, c: [0.13, 0.01, -0.5], r: [0.17, 0.014, 0.06], rot: [0, -0.5, 0], k: 0.03 },
-      { kind: 'ell', bone: 0, c: [-0.13, 0.01, -0.5], r: [0.17, 0.014, 0.06], rot: [0, 0.5, 0], k: 0.03 },
+      { kind: 'cone', bone: 0, a: [0, 0, 0.09], b: [0, 0.01, -0.42], ra: 0.078, rb: 0.042, k: 0.03 },
+      { kind: 'ell', bone: 0, c: [0.13, 0.01, -0.5], r: [0.19, 0.022, 0.075], rot: [0, -0.5, 0], k: 0.03 },
+      { kind: 'ell', bone: 0, c: [-0.13, 0.01, -0.5], r: [0.19, 0.022, 0.075], rot: [0, 0.5, 0], k: 0.03 },
     ],
-    { cell: 0.0145, k: 0.03, bones: 0, paint: (x, y, z) => (z < -0.36 ? back : tone(x, y, z - 0.62)) },
+    { cell: 0.0125, k: 0.03, bones: 0, paint: (x, y, z) => (z < -0.36 ? back : tone(x, y + 0.03, z - 0.6)) },
   );
   return { body, tail };
 }
@@ -1874,10 +1874,10 @@ export function dolphinGeometry(): Record<string, THREE.BufferGeometry> {
 export function splashGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const foam = lin(0xf2f8f8);
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 240; i++) {
     const h = (k: number): number => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
-    const a = h(1) * 6.283, up = h(2), d = 0.18 + 0.42 * h(3) + 0.25 * up, r = 0.016 + 0.04 * h(4) ** 2 * (1.2 - up);
-    parts.push(blob(r, r * (1 + 1.2 * up), r, [Math.cos(a) * d * 0.8, up * up * 0.75, Math.sin(a) * d * 1.3], 5));
+    const a = h(1) * 6.283, up = h(2), d = 0.18 + 0.42 * h(3) + 0.25 * up, r = 0.004 + 0.016 * h(4) ** 2 * (1.3 - up);
+    parts.push(blob(r, r * (1 + 2.2 * up), r, [Math.cos(a) * d * 0.8, up * up * 0.8, Math.sin(a) * d * 1.3], 4));
   }
   return paint(merge(parts), () => foam);
 }
@@ -2090,7 +2090,7 @@ export class WildlifeView {
       add('turtle.flipL', tu.flipL, wetSkin, WILDLIFE_RULES.turtle.max, true);
       add('turtle.flipR', tu.flipR, wetSkin, WILDLIFE_RULES.turtle.max, true);
       const dl = dolphinGeometry();
-      const slick = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.22, metalness: 0 });
+      const slick = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.34, metalness: 0 });
       slick.name = 'wildlife-dolphin';
       add('dolphin.body', dl.body, slick, WILDLIFE_RULES.dolphin.max, true);
       add('dolphin.tail', dl.tail, slick, WILDLIFE_RULES.dolphin.max, true);
@@ -2198,6 +2198,9 @@ export class WildlifeView {
     const ux = x / l, uy = y / l, uz = z / l;
     const h1 = this.ground(ux + (tx / tl) * e, uy + (ty / tl) * e, uz + (tz / tl) * e);
     if (Math.abs(h1 - h) > 1.1) return false;
+    // (Step 98: and along the other axis, or deer graze on the sea cliffs' faces.)
+    const bx = (uy * tz - uz * ty) / tl, by = (uz * tx - ux * tz) / tl, bz = (ux * ty - uy * tx) / tl;
+    if (Math.abs(this.ground(ux + bx * e, uy + by * e, uz + bz * e) - h) > 1.1) return false;
     for (const v of this.villages) {
       const dx = v.x - ux, dy = v.y - uy, dz = v.z - uz;
       if ((dx * dx + dy * dy + dz * dz) * R * R < VILLAGE_CLEAR_M * VILLAGE_CLEAR_M) return false;

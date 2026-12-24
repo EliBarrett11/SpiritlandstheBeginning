@@ -81,7 +81,7 @@ export class TerrainKindMap {
         const back = new Float32Array(P), rock = new Float32Array(P);
         for (let k = 0; k < P; k++) {
           const c = (shore?.coastCm[f * P + k] ?? 0) / 100, st = shore?.strip?.[f * P + k] ?? 1024;
-          const b = Math.min(1, Math.max(0, (c - 21) / 13));
+          const b = Math.min(1, Math.max(0, (c - 16) / 11));
           back[k] = b * b * (3 - 2 * b);
           rock[k] = c > 14 || c < -24 ? 0 : Math.max(0, 1 - Math.abs(st - 330) / 300);
         }

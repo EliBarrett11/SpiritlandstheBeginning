@@ -4,6 +4,52 @@ Newest entry at the top.
 
 ---
 
+## Step 98: Saltshore land and life (sandy beaches, 2026-12-23)
+
+Elliott (22:36): "Everything looks great, just pushing stonecrown landmarks to live now and then proceed yes!" This is the tenth terrain, the beaches, from the approved design and his 21 T18 images. Its landmarks are next (step 99).
+
+**Built.**
+- **The land** (rules, `src/sim/shore.ts`): Saltshore is a strip along the coast, not patches: from the shallows to about 40 m inland. Its slider sets how much of the coast is beach; at full, about a fifth stays rocky. Gentle beaches, a line of 2-4 m dunes with gaps, low rock shelves at the ends of the bays, and steep-bedded coves where boats can lie.
+- **A beach by every village** on every planet but Classic, also with the slider at 0 (then with today's sand look). Measured on 30 planets: the walk from each village to its nearest Dock spot is 69-83 m (it was 66-229 m) and every village has at least 23 spots.
+- **Twists:** about half the wood; firm damp sand is 10% faster; loose dune sand 15% slower; people on open beach see 20% farther; wide shallows can be waded to 90 cm, coves drown. The rival's route finding knows firm and loose sand. The jungle and the swamp are dealt nearer the coast, Stonecrown inland.
+- **Ground:** pale rippled sand, firm damp sand, a broken line of shells and seaweed, pitted cream shore rock, planted sand behind the dunes. Boulders there are cream too.
+- **Water:** clear turquoise over pale sand, darkening to blue in the coves. Waves wash up the sand and slide back with a lacy edge, and the sand stays dark and wet behind them (`washRise` / `washWet` in `src/render/terrainKinds.ts`; the sea's vertices rise with it).
+- **Trees:** the Saltpalm (every one leans out to sea), the Sighwood (tall and wispy) and the Drumleaf (low, big round leaves).
+- **Plants** (look only): four dune grasses, pink beach creeper, yellow-flowered cushions, young palms, silvery shrubs. No driftwood.
+- **Animals** (look only): crabs that scuttle sideways and drop into their own holes, gulls that wheel and land, turtles that heave themselves up the sand and back, dolphins that leap offshore. Within 30 m of the strip its animals and the inland ones are both about.
+- Shared fix: animals no longer stand on cliff faces (the slope was only checked along one axis).
+- Preset "Golden Coast" (`?land=3220-a00000000a`). Tools: `__game.saltInfo()`, `__game.wildlife.leap(u)`, `__game.wildlife.groundAt(dir)`.
+- Technical: a third terrain cube (red = Saltshore, green = behind the dunes, blue = rock shelves), only made when the planet has the terrain. A Saltshore planet loads every tree set (31 species); its far-tree atlas has five bands at 96 px a cell and still fits 8192 px. No new budget line: it all runs inside the existing ground, sea, trees, plants and wildlife parts.
+
+**Tests.** New `test/salt98.test.ts` (10: the strip, village beaches, Dock walks, sand speeds, wading, wood, Classic unchanged by checksum) and `test/salt98look.test.ts` (8: tree shapes and atlas size, each animal on its own ground, crabs hide, turtles climb and return, dolphins leap). Full suite: all 762 passed. After the last look changes only the ten files that touch drawing were run again (134 passed). The three speed tests (tick10a, tick10b, tick12a) fail on this cloud machine, as they do for the live version.
+
+The village beaches change every planet but Classic, which moved older checks:
+- Golden Plains: Table Rock landed where the natural ground stood up through its ramp, too steep to climb. A real fault that any planet could have had: such sites are now passed over (`src/sim/savanna.ts`).
+- Autumn Woods seed 1: one leaf hollow now lies on a gentle rise (88 cm deep from its rim's average; the check asked for 100, now 80).
+- Ice Age: the rival's march may clip a frozen lake's edge at a corner (check now allows 2 points, was 0).
+- The planet code has ten digits now.
+
+**Perf.** Not measured (no GPU here). New each frame on planets with Saltshore: one more small cube lookup in the ground, sea and rock shaders, five more ground layers to pick from, denser plants on the dunes, and the shore animals. The village beaches with the slider at 0 cost nothing. Please check F3 on "Golden Coast".
+
+**Shots** (cloud software renderer, 1280 x 720 window, Medium graphics): `/mnt/project-files/shots/saltshore-p20/`.
+
+**Notes for Elliott.** To try it: match setup, Planet, preset "Golden Coast". Existing planet codes still work, but every planet except Classic now has a beach by each village, so those planets look a little different from before.
+
+**Time** (rough):
+
+| Phase | Minutes |
+|---|---|
+| Reading and planning | 15 |
+| Coding (rules, textures, look, animals) | 40 |
+| Tests | 20 (mostly in the background) |
+| Shots | 90 |
+| Fixing | 20 |
+| Total (overlapping) | about 130 |
+
+Wasted time: the first views were dark because the match's fog was on (`&fog=0` turns it off for shots), and the tool that waits for the land to finish building waited for a count that never reaches 0; each view takes 1-2 minutes on the software renderer and loading 2.5.
+
+---
+
 ## Step 97: Stonecrown landmarks (terrain types P19, 2026-12-23)
 
 Elliott (21:15): "Push to live and proceed!" Step 96 went live (fade44e, v96; deploy passed). This is Stonecrown's landmarks, built with the T17 art already in (no new art asked). With it the nine terrains of the approved design all have their land, life and landmarks.

@@ -2092,7 +2092,7 @@ function buildSighwood(variant: number, lod: number, cards: CardInfo[]): TreeSha
     // Upswept, then the tip weighs over.
     const nodes = crook(branchNodes(axis(y), d, L, 0.02 + 0.016 * L, 0.007, norm(cross(d, [0, 1, 0])), -0.75, n), r, 0.16);
     tube(bark, nodes, { segments: full ? 4 : 3, tile, height: H, phase, branch: (i) => (i / (n - 1)) * bw, ao: () => 0.66 });
-    const nc = full ? 9 : 4;
+    const nc = full ? 11 : 4;
     for (let k = 0; k < nc; k++) {
       const t = 0.25 + (0.75 * (k + 0.5)) / nc, x = t * (n - 1), i0 = Math.min(n - 2, Math.floor(x));
       const at = add(mul(nodes[i0].p, 1 - (x - i0)), mul(nodes[i0 + 1].p, x - i0));

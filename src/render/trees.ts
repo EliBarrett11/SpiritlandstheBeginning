@@ -350,6 +350,13 @@ function barkMaterial(tx: TreeTextures): THREE.MeshStandardNodeMaterial {
 /** three/tsl normalMap, imported lazily to keep the import list readable. */
 import { normalMap as normalMapNode } from 'three/tsl';
 
+/**
+ * Step 98: the Sighwood's needles are finer than a pixel a little way off. Where they blur together the cut varies from
+ * pixel to pixel, so the sprays thin out to a soft haze there instead of clumping into solid blots.
+ */
+const fineAlpha = (layer: N, a: N): N =>
+  select(layer.greaterThanEqual(int(108)).and(layer.lessThan(int(112))), clamp(a.mul(0.5).div(mix(float(0.16), float(0.8), interleavedGradientNoise(screenCoordinate.xy))), 0, 1), a);
+
 function leafMaterial(tx: TreeTextures): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial();
   const info = attribute('info', 'vec2');
@@ -364,7 +371,7 @@ function leafMaterial(tx: TreeTextures): THREE.MeshStandardNodeMaterial {
   const albedo = c.rgb.mul(swampTint(layer)).mul(ao.mul(0.85).add(0.15));
   const dist = length(uEye.sub(positionWorld));
   // (The batch colour multiplies in; its alpha is the special row, divided back out here.)
-  mat.colorNode = vec4(albedo, c.a.div(batchColor.a));
+  mat.colorNode = vec4(albedo, fineAlpha(layer, c.a).div(batchColor.a));
   // Step 14c: leaves against the sky darken under the fog of war themselves (they are not in the depth prepass).
   mat.outputNode = vec4(cardFog(output.rgb, positionWorld), output.a);
   mat.maskNode = lodVisible(varying(info.y), dist).and(specKeep(lp));
@@ -415,14 +422,14 @@ function bakeAtlas(renderer: THREE.WebGPURenderer, tx: TreeTextures, shapes: Tre
   barkCol.colorNode = vec4(barkTint(barkC, info.x, extra.y).mul(extra.x), 1);
   const leafCol = new THREE.MeshBasicNodeMaterial();
   const fc = texture(tx.foliageColour, uv()).depth(int(extra.y.add(0.5)));
-  leafCol.colorNode = vec4(fc.rgb.mul(swampTint(int(extra.y.add(0.5)))).mul(extra.x.mul(0.85).add(0.15)), fc.a);
+  leafCol.colorNode = vec4(fc.rgb.mul(swampTint(int(extra.y.add(0.5)))).mul(extra.x.mul(0.85).add(0.15)), fineAlpha(int(extra.y.add(0.5)), fc.a));
   leafCol.alphaTest = 0.5;
   leafCol.side = THREE.DoubleSide;
   const nrm = vec4(normalize(attribute('normal', 'vec3')).mul(0.5).add(0.5), 1);
   const barkNrm = new THREE.MeshBasicNodeMaterial();
   barkNrm.colorNode = nrm;
   const leafNrm = new THREE.MeshBasicNodeMaterial();
-  leafNrm.colorNode = vec4(nrm.xyz, fc.a);
+  leafNrm.colorNode = vec4(nrm.xyz, fineAlpha(int(extra.y.add(0.5)), fc.a));
   leafNrm.alphaTest = 0.5;
   leafNrm.side = THREE.DoubleSide;
 
