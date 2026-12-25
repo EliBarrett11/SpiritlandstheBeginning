@@ -1129,7 +1129,7 @@ export function smokeHoleCollar(O: Builder, C: Builder, at: V3, rad: number, L: 
   // Rope-bound collar of thatch round the hole, the dark hole, and firelight deep inside it.
   O.begin('smoke hole collar', { layer: KL.rope, kind: KIND.solid, tIn: t, tint: [0.75, 0.7, 0.62] });
   lathe(O, at, [[rad + 0.06, -0.08], [rad + 0.09, 0.0], [rad + 0.07, 0.07], [rad + 0.01, 0.08]], L.seg(16), at);
-  O.begin('smoke hole dark', { layer: KL.thatch, kind: KIND.dark, tIn: t - 0.2 });
+  O.begin('smoke hole dark', { layer: KL.thatch, kind: KIND.dark, tIn: t });
   surface(O, 2, L.seg(12), true, (ri, c) => {
     const a = (c / L.seg(12)) * Math.PI * 2;
     return { p: [at[0] + Math.cos(a) * (rad + 0.02) * ri, at[1] - 0.25 + ri * 0.2, at[2] + Math.sin(a) * (rad + 0.02) * ri], u: a, v: ri };

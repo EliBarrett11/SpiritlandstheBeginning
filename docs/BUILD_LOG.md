@@ -4,6 +4,127 @@ Newest entry at the top.
 
 ---
 
+## Step 143: Serpent and Owl live in normal matches (2026-12-25)
+
+Elliott: "Push Green and Yellow." All four tribes now wear their own clothes and build their own buildings in every match (steps 123 and 137 to 142 go live with this).
+
+- `LOOKS` and `buildTribeModels` (`tribeDress.ts`) hold all four tribes in the tribes' order; `SERPENT_PROOF`, `OWL_PROOF` and `?proof=1` are gone. `?proof=0` still brings the shared looks back, to compare speed.
+- `matchFiles.json` rewritten: a match's basic files are 652 MB unpacked (851 files), were 511 MB (587). A first visit downloads more; after that the files are kept on the player's computer.
+
+**Tests:** full suite in three parts, 926 of 929 passed; the three that failed are the rules' speed limits (`tick10a`, `tick10b`, `tick12a`), which fail on this cloud machine for older versions too, and `src/sim` is unchanged. Shader check (`tribe=2&seed=3`, a normal match): 80 shaders, all accepted. The full ten-terrain shader check was not run (it runs out of memory here).
+
+**Perf:** not measured (cloud machine): please press F3 in a match with four tribes.
+
+**Time:** switching on 4 min, file list 4, shaders and tests 15. Wasted: nothing much.
+
+---
+
+## Step 142: the Owl Shade; the Owl is complete (2026-12-25)
+
+Built from Elliott's five pictures (`art/raw/u30`). With it all five Owl units, the Huts and the other nine buildings are done. Still seen only with `?proof=1&tribe=3`; not live.
+
+- **Shade** (`shade7`): a hood that is an owl's head with a hooked beak standing out over the brow, a mantle of barred feathers, a long cape of dark ones, a torn dark tunic, bound legs, a belt of yellow cords with hanging ends, wrist cords, stone dagger and talon necklace.
+- `OWL_PROOF` now covers all of the Owl's clothes, shield, drum and skins as well as its buildings, apart from `SERPENT_PROOF`, so green can go live without yellow.
+- Older outfits rebuilt with the changed tool come out the same (Serpent and Lion Shades, Owl and Lion Shieldbearers checked).
+
+**Tests:** full suite in three parts, 926 of 929 passed; the three that failed are the rules' speed limits (`tick10a`, `tick10b`, `tick12a`), which fail on this cloud machine for older versions too, and `src/sim` is unchanged. Shader check (`proof=1&tribe=3&seed=3`): 79 shaders, all accepted. The full ten-terrain shader check was not run (it runs out of memory here).
+
+**Perf:** not measured (cloud machine). **Pictures:** `/mnt/project-files/art/reboot/tribes/proof/owl_all_five.jpg`, `owl_shade.jpg`.
+
+**Time:** reading 2 min, cutting the pictures 1, outfit and game code 3, checks and fixes 5, tests and shaders 13. Wasted: nothing much.
+
+---
+
+## Step 141: the Owl's Huts and other buildings (2026-12-25)
+
+No new art was needed: feathers come from the Owl Shieldbearer's and Truthsinger's pictures (`u26`, `u29`), the rest is painted by `tools/tribeArt.mjs`. Seen only with `?proof=1&tribe=3`. Look: `docs/reference/tribes/owl_huts.jpg`.
+
+- **Huts** (`src/render/owlHut.ts`, small, annex, large): upright birch logs, roofs in bands of dark and bleached feathers under a torn yellow cloth with a brown zigzag, and an owl's face round the door: a painted eye on each side, a beak under the beam, two great barred feathers standing over it.
+- **The other nine** (four lodges, Watch Tower, Dock, Balloon Hut, Spirit Circle, campfire) through `tribeDress.ts`, like the Serpent's.
+- **Atlas:** `kit-decals-tribes.png` is now 2048 x 5120 (10.7 MB, was 8.6): normal matches load it too, so they download 2.1 MB more once this goes live.
+- **Fixed on the way:** while a big Hut was being built, the dark of its smoke holes hung in the air as two small cones before the roof was there. It now comes with the collar (`smokeHoleCollar`), for every tribe.
+- The Bison, Lion and Serpent buildings are otherwise byte for byte the same (all 36 models compared).
+- `OWL_PROOF` (buildings.ts) is separate from `SERPENT_PROOF` for buildings; the Owl's clothes still hang on `SERPENT_PROOF` in `people.ts` and must be split before green goes live alone.
+
+**Tests:** full suite in three parts, 926 of 929 passed; the three that failed are the rules' speed limits (`tick10a`, `tick10b`, `tick12a`), which fail on this cloud machine for older versions too, and this step changes nothing in `src/sim`. Shader check (`proof=1&tribe=3&seed=3`): 79 shaders, all accepted. The full ten-terrain shader check was not run (it runs out of memory here).
+
+**Perf:** not measured (cloud machine). **Pictures:** `/mnt/project-files/art/reboot/tribes/proof/owl_huts_three.jpg`, `owl_hut_large.jpg`, `owl_buildings_nine.jpg`.
+
+**Time:** reading 3 min, code 6, checks and fixes 14, tests and shaders 14. Wasted: nothing much.
+
+---
+
+## Step 140: the Owl Shieldbearer, Kin, Emberthrower and Truthsinger (2026-12-25)
+
+Built from Elliott's pictures (`art/raw/u26` to `u29`). Only the Owl Shade is still to come (its art too), then the Owl's buildings. Seen only with `?proof=1&tribe=3`; normal matches are unchanged and download nothing more.
+
+- **Shieldbearer** (`shield7`): a long cloak of barred feathers, a torn yellow cape under a ruff of feathers, a hide headband with an eye at the brow and an owl's ear tufts at the temples (`owlHeaddress` in `tribeCloth.ts`), talons beside the face and at the belt, a sash with an eye, and a great eye on the shield.
+- **Kin** (`kin7`): a pale hide tunic or a woven one hemmed with feathers, three headbands, a yellow shawl under a feather collar, a bone eye on the chest.
+- **Emberthrower** (`ember7`): torn burnt kilt, yellow flames and eyes painted on the skin, a crown of dark thorns, bead anklets, a sash with an owl's face.
+- **Truthsinger** (`truth7`): pale hide robe with two eyes at the hem, a yellow cape of eyes fringed with feathers, a chain of six bone eyes, fringed sleeves, three feathers in the hair, a yellow spiral on the drum.
+- The outfit tool now stops if a point lies far off the body (the crowd's bone chain first did, and vanished). Older outfits rebuilt with the changed tool come out byte for byte the same (one or two of each kind checked).
+
+**Tests:** full suite in three parts, 923 of 926 passed. The three that failed are the speed limits of the rules (`tick10a`, `tick10b`, `tick12a`: 5.6 to 13 ms against 4 ms, also when run alone); they fail on this cloud machine for older versions too, and this step changes nothing in `src/sim`. Shader check (`proof=1&tribe=3&seed=3`): 79 shaders, all accepted, ground 15 textures. The full ten-terrain shader check was not run (it runs out of memory on this machine).
+
+**Perf:** not measured (cloud machine). **Pictures:** `/mnt/project-files/art/reboot/tribes/proof/owl_first_four.jpg`, `owl_close.jpg`.
+
+**Time:** reading 2 min, cutting the pictures 4, outfits and game code 6, checks and fixes 14, tests and shaders 20. Wasted: three rounds on the Truthsinger's cape and bone chain.
+
+---
+
+## Step 139: the Serpent lodges and other buildings (2026-12-25)
+
+The Serpent's four lodges, Watch Tower, Dock, Balloon Hut, Spirit Circle and campfire now match its Huts, as the red and blue tribes' did in step 132. No new art. Seen only with `?proof=1&tribe=2`; normal matches are unchanged.
+
+- Thatch cut like scales, the dyed cloth wound down the round roofs like a snake with a bent beam under it, curled beams at the ends of the straight ridges, dark boulders at the feet of walls and posts.
+- Two carved snakes climb the posts of every lodge's door. A coiled snake with its head rearing out of the middle stands on the Shieldbearer lodge's and the Dock's gable, the Tower, the Balloon Hut, the Spirit Circle's post and the campfire's.
+- `serpentHut.ts` holds the look (`SERPENT`); `LodgeLook` got two optional parts, `roundCloth` and `ridgeEnd`. The models come after the finished tribes' (`buildSerpentModels`). To make green live: add it to `LOOKS` in `tribeDress.ts` and to the Huts in `buildTribeModels`.
+- The plain, Bison and Lion buildings and the Serpent Huts are byte for byte the same as before.
+
+**Tests:** full suite. 922 of 923 passed at once; the building-pick timing check passed alone. The 3 rules-tick speed tests (limit 4 ms) are still over on this cloud machine, and so is step 134's version run beside them (average 3.5 to 4.3 ms, now 3.4 to 4.6), so it is the machine. `check:shaders` with `?proof=1&tribe=2&seed=3`: 76 shaders, all accepted. With all ten terrains as well, the browser compiled all 89 shaders and then ran out of memory (nearly 15 GB on the software GPU); the version before this step does the same, and this step changes no shader.
+
+**Perf:** not measured (cloud machine). **Pictures:** `/mnt/project-files/art/reboot/tribes/proof/serpent_buildings_nine.jpg`, `serpent_lodge_close.jpg`.
+
+**Time:** reading 1 min, coding 2, checks and fixes 4, tests and shaders 25. Wasted: 12 minutes on the shader check's memory.
+
+---
+
+## Step 138: the Serpent Truthsinger and Shade (2026-12-25)
+
+Built from Elliott's pictures (`art/raw/u24`, `u25`). All five Serpent units are done. Seen only with `?proof=1&tribe=2`; normal matches are unchanged and download nothing more.
+
+- **Truthsinger** (`truth6`): a long robe of straw-coloured woven reed with a green diamond band and a fringe, the front panel of two twisted snakes, a shoulder cape of loose green leaves, the great necklace of beads and fangs, fringed sleeves, bead strands, fangs at the hip, two green feathers in the hair, and a coiled snake on the drum.
+- **Shade** (`shade6`): a hood that is a snake's head with yellow eyes, a cloak of dark diamond snakeskin, dark scales over the shoulders, a torn tunic, bound legs, a belt of twisted cords with dagger and pouches, a fang necklace. Little green on it: it is the one that hides.
+- The Bison's and Lion's Truthsinger and Shade, and the Serpent's Shieldbearer, come out of the changed tool byte for byte the same.
+
+**Tests:** full suite, 923 + 3 speed tests. 921 passed; the vision and wood timing checks failed beside the others and passed alone. The 3 rules-tick speed tests (`tick10a`, `tick10b`, `tick12a`, limit 4 ms) failed on this cloud machine, alone too. This step changes nothing in `src/sim`, and `tick10b` reads the same on the version before it (day average 3.7 to 4.3 ms before, 3.8 to 4.8 now), so it is this machine being slow today; the same tests passed in step 137. `check:shaders` with `?proof=1&tribe=2`: 89 shaders, ground 16 textures, all accepted.
+
+**Perf:** not measured (cloud machine). **Pictures:** `/mnt/project-files/art/reboot/tribes/proof/serpent_all_five.jpg`, `serpent_truth_shade.jpg`.
+
+**Time:** reading 1 min, cutting the pictures 3, outfits and game code 4, checks and fixes 9, tests and shaders 18. Wasted: the Shade's cloak first stood up off the shoulders and its hood showed through the scales; two rounds to fix. Checking the slow speed tests took 7 minutes.
+
+---
+
+## Step 137: the Serpent Shieldbearer, Kin and Emberthrower (2026-12-25)
+
+Built from Elliott's pictures (`art/raw/u21`, `u22`, `u23`), like the Bison's and Lion's. Seen only with `?proof=1&tribe=2`; normal matches are unchanged and download nothing more.
+
+- **Shieldbearer** (`shield6`): a long cloak of overlapping leaf scales, a snake's face over the brow of a scaled helmet between two slim fangs, a flared collar like a cobra's hood, the dyed shoulder cloth under the scales, sash, belt, fang necklace, a painted snake on the shield.
+- **Kin** (`kin6`): two tunics (hide scales, woven), three headbands, the dyed shoulder cloth, bead cuffs.
+- **Emberthrower** (`ember6`): a burnt kilt of scales with glowing edges, a crown of fangs, fire pot at the belt, tall green flames painted up the chest, arms and shins.
+- The clothes are cut by `tools/garments.mjs` in the people repo (names ending in 6). The scales' moss green is left as painted; only the strong green cloth takes the tribe's dye.
+- The Bison's and Lion's files come out of the changed tool byte for byte the same.
+
+**Triangles** (Shieldbearer): 25,800 near, 4,400 in the crowd (Lion: 4,400 in the crowd).
+
+**Tests:** full suite of 923, all passed but two timing checks (vision and wood, 400 people) that ran beside the shader check and passed alone. `check:shaders` with `?proof=1&tribe=2`: all accepted (ground 16 textures).
+
+**Perf:** not measured (cloud machine). **Pictures:** `/mnt/project-files/art/reboot/tribes/proof/serpent_first_three.jpg`, `serpent_shield_close.jpg`.
+
+**Time:** reading 4 min, cutting the pictures 6, outfits and game code 12, checks and fixes 14, tests and shaders 8. Wasted: a missing setting in the people tool stopped the preview once.
+
+---
+
 ## Step 136: play-test feedback on the spells and Emberthrowers (2026-12-25)
 
 Feedback from Elliott's brother, points 4, 5, 7 and 8 (the rest is another step). Tuning of today's rules, not the start of the combat redesign.

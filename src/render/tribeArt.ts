@@ -3,7 +3,7 @@
  * building kit's decal atlas with a part below it for each tribe), written by tools/tribeArt.mjs. id: the KIND.art piece (after hutKit's
  * DECAL ids). rect: x, y, w, h in px from the top left. No three.js here (the tool reads it too).
  */
-export const TRIBE_ATLAS = [2048, 4096] as const;
+export const TRIBE_ATLAS = [2048, 5120] as const;
 export const BISON_ART = {
   door: { id: 5, rect: [0, 1028, 480, 960] },
   banner: { id: 6, rect: [500, 1028, 376, 1000] },
@@ -59,5 +59,28 @@ export const SERPENT_ART = {
   lock6: { id: 44, rect: [1700, 3698, 164, 128] },
   lock7: { id: 45, rect: [1874, 3698, 164, 128] },
 } as const;
+export const OWL_ART = {
+  door: { id: 46, rect: [0, 4100, 480, 960] },
+  banner: { id: 47, rect: [500, 4100, 376, 1000] },
+  skirt: { id: 48, rect: [900, 4100, 512, 512] },
+  /** The longhouse's roof cloth. */
+  ridge: { id: 49, rect: [900, 4624, 512, 470] },
+  /** A strip of cloth with eyes on it (the Huts' log walls go without). */
+  wall: { id: 50, rect: [1430, 4870, 600, 230] },
+  post: { id: 51, rect: [1430, 4100, 128, 512] },
+  /** The round eye of painted hide that hangs beside the door. */
+  eye: { id: 52, rect: [1430, 4622, 240, 240] },
+  /** One long barred feather, its tip up (art/raw/u29/u29_pieces.png). */
+  feather: { id: 53, rect: [1568, 4100, 120, 512] },
+  // Eight bunches of owl feathers (art/raw/u26/u26_locks.png): four dark ones, then the same four bleached.
+  lock0: { id: 54, rect: [1700, 4100, 164, 182] },
+  lock1: { id: 55, rect: [1874, 4100, 164, 182] },
+  lock2: { id: 56, rect: [1700, 4290, 164, 182] },
+  lock3: { id: 57, rect: [1874, 4290, 164, 182] },
+  lock4: { id: 58, rect: [1700, 4480, 164, 182] },
+  lock5: { id: 59, rect: [1874, 4480, 164, 182] },
+  lock6: { id: 60, rect: [1700, 4670, 164, 182] },
+  lock7: { id: 61, rect: [1874, 4670, 164, 182] },
+} as const;
 /** Every tribe's pieces, in the tribes' order (the ids run on). */
-export const TRIBE_ARTS = [BISON_ART, LION_ART, SERPENT_ART] as const;
+export const TRIBE_ARTS = [BISON_ART, LION_ART, SERPENT_ART, OWL_ART] as const;

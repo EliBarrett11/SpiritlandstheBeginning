@@ -12,6 +12,8 @@ import { buildBalloonHut, buildDock } from './vesselKit';
 import { buildStorehouse } from './storeKit';
 import { BISON, buildBisonHuts } from './bisonHut';
 import { buildLionHuts, LION } from './lionHut';
+import { buildOwlHuts, OWL } from './owlHut';
+import { buildSerpentHuts, SERPENT } from './serpentHut';
 import { art, banner, CORD, dye, evenPath, locks, paintedBand, TRIBE_HUTS, type Cover, type LodgeLook, type Path } from './tribeHut';
 
 /** A slope of a straight gabled roof: the point at height s (0 eave .. 1 ridge) and z on this side (-1, 1). */
@@ -23,9 +25,9 @@ export interface Dress extends Pick<LodgeLook, 'front' | 'emblem' | 'foot' | 'ca
   /** Shaggy locks over a round roof, rows of them from height `from` over `reach` of it. */
   shag: (C: Builder, L: LodOpts, S: Cover, seed: number, o?: { rows?: number; from?: number; reach?: number; slope?: number; path?: Path }) => void;
   /** The dyed cloth round a round roof's top in n points, from height s0 to s1. */
-  cloth: (C: Builder, L: LodOpts, S: Cover, n: number, s0: number, s1: number) => void;
+  cloth: (O: Builder, C: Builder, L: LodOpts, S: Cover, n: number, s0: number, s1: number, seed: number) => void;
   /** A gabled roof from z0 to z1, slope m long: locks, the dyed cloth over its ridge, and locks over its ends. up: how far the cloth lies off the roof (m; 0.24). */
-  gable: (C: Builder, L: LodOpts, at: GableAt, z0: number, z1: number, slope: number, seed: number, up?: number) => void;
+  gable: (O: Builder, C: Builder, L: LodOpts, at: GableAt, z0: number, z1: number, slope: number, seed: number, up?: number) => void;
   /** Its stones along a round or square wall's foot. */
   footings: (O: Builder, L: LodOpts, W: WallSpec, n: number, seed: number, big?: number) => void;
   /** Its painted band round a wall as high as the longhouse's, in n pieces. */
@@ -54,18 +56,22 @@ function dress(K: LodgeLook): Dress {
     thatch: (O, C, o0, c0, seed) => dye(O, C, K, o0, c0, seed),
     shag: (C, L, S, seed, o = {}) => {
       if (L.lod > 2) return;
+      // (Under a cloth that only winds round the roof, they go on up to its top.)
+      if (K.roundCloth && !o.path) { const reach = (K.domeReach ?? 0.92) - (o.from ?? 0); o = { ...o, rows: Math.round(((o.rows ?? 9) * reach) / (o.reach ?? reach)), reach }; }
       const rows = o.rows ?? 9;
       locks(C, K, S, Math.max(2, Math.round(rows * [1, 0.67, 0.45][L.lod])), SPACING[L.lod], seed + 60, 0.76, 0.97, o);
     },
-    cloth: (C, L, S, n, s0, s1) => {
+    cloth: (O, C, L, S, n, s0, s1, seed) => {
+      if (K.roundCloth) return K.roundCloth(O, C, L, S, s0, s1, seed);
       for (let k = 0; k < n; k++)
         art(C, 'dyed roof cloth', K.art.skirt, 1.0, [9, 5, 3, 1][L.lod], [7, 4, 2, 1][L.lod], 0, (p) => [S.cx, p[1] - 2, S.cz], (x, y) => {
           const a = ((k + 1 - x) / n) * Math.PI * 2 + 0.2;
           return S.pt(s0 + (s1 - s0) * y, a, 0.235 + 0.02 * Math.sin(a * 23) * (1 - y));
         });
     },
-    gable: (C, L, at, z0, z1, slope, seed, lie = 0.24) => {
+    gable: (O, C, L, at, z0, z1, slope, seed, lie = 0.24) => {
       const len = z1 - z0;
+      if (K.ridgeEnd) for (const [z, d] of [[z0, -1], [z1, 1]] as const) { const p = at(1, 1, z, lie); K.ridgeEnd(O, L, [(p[0] + at(-1, 1, z, lie)[0]) / 2, p[1] + 0.06, z], [0, 0, d], seed + d); }
       for (const side of [-1, 1]) {
         const S: Cover = {
           cx: at(side, 1, 0, 0)[0], cz: (z0 + z1) / 2, pt: (s, a, out = 0) => at(side, s, a, out),
@@ -135,22 +141,21 @@ function dress(K: LodgeLook): Dress {
 const BUILDERS = [buildCampfire, buildCircle, buildShieldLodge, buildEmberLodge, buildTruthLodge, buildShadeLodge, buildTower, buildDock, buildBalloonHut, buildStorehouse] as const;
 /** hutKit's MODEL number of each of BUILDERS. */
 export const DRESSED_MODELS = [3, 4, 7, 8, 9, 10, 11, 12, 13, 16] as const;
-/** The tribes that have them so far, in the tribes' order. */
-const LOOKS = [BISON, LION] as const;
+/** The tribes, in the tribes' order. */
+const LOOKS = [BISON, LION, SERPENT, OWL] as const;
 export const DRESSED_TRIBES = LOOKS.length;
 
 /** Every dressed building at every detail level: the first tribe's in BUILDERS' order, then the next one's. */
-export function buildTribeBuildings(seed = 6): HutModel[][] {
-  return LOOKS.flatMap((K) => {
+export function buildTribeBuildings(seed = 6, looks: readonly LodgeLook[] = LOOKS): HutModel[][] {
+  return looks.flatMap((K) => {
     const T = dress(K);
     return BUILDERS.map((build, k) => Array.from({ length: LODS }, (_, lod) => build(lodOpts(lod), seed + DRESSED_MODELS[k], T)));
   });
 }
 
-/** Every finished tribe's own Huts, then their other buildings, as BuildingView keeps them after hutKit's models. */
+/** Every tribe's own Huts, then their other buildings, as BuildingView keeps them after hutKit's models. */
 export function buildTribeModels(): HutModel[][] {
-  return [...buildBisonHuts(), ...buildLionHuts(), ...buildTribeBuildings()];
+  return [...buildBisonHuts(), ...buildLionHuts(), ...buildSerpentHuts(), ...buildOwlHuts(), ...buildTribeBuildings()];
 }
-/** Where the other buildings start, and what comes after them all. */
+/** Where the other buildings start. */
 export const TRIBE_BUILDINGS = TRIBE_HUTS + 3 * DRESSED_TRIBES;
-export const TRIBE_MODELS_END = TRIBE_BUILDINGS + DRESSED_MODELS.length * DRESSED_TRIBES;

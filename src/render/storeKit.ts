@@ -88,7 +88,7 @@ export function buildStorehouse(L: LodOpts, seed: number, T?: Dress): HutModel {
   const doorP: V3 = [0, 0, front];
   if (T) {
     T.thatch(O, C, o0, c0, seed);
-    T.gable(C, L, (side, s, z, out) => gablePoint(G, side, s, z, out), G.z0, G.z1, 3.2, seed);
+    T.gable(O, C, L, (side, s, z, out) => gablePoint(G, side, s, z, out), G.z0, G.z1, 3.2, seed);
     T.front(O, C, L, [0, 0, front + 0.32], { emblem: 0, deep: 0 }, seed);
     O.begin('gable bar', { layer: KL.wood, kind: KIND.solid, tIn: 0.99 });
     pole(O, [-1.2, 2.75, G.z1 + 0.16], [1.2, 2.75, G.z1 + 0.16], 0.08, 0.075, seed + 53, L.sides, 3, 0.02, true);

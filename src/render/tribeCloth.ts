@@ -206,3 +206,35 @@ export function crown(around: THREE.BufferGeometry[], headCol: number, fine: boo
   const none = (): [number, number] => [0, 0];
   return { band: build(bt, none), spikes: build(st, none) };
 }
+
+/** The Owl Shieldbearer's headdress: a wide band of hide with an eye at the brow (its picture `aspect` times as long as the
+ *  band is high, there, then mirrored on round the back), and at each temple an ear tuft: a fan of feathers cupped like an owl's. */
+const OWL = { below: 0.092, high: 0.054, out: 0.005, aspect: 5.95, tuft: 0.215, wide: 0.145, turn: 62 };
+export function owlHeaddress(around: THREE.BufferGeometry[], headCol: number, fine: boolean): { band: THREE.BufferGeometry; tufts: THREE.BufferGeometry } {
+  const S = BAND.sides, { y0, cx, cz, r } = fitBand(around, OWL.below, OWL.high, OWL.out), w = new Map([[headCol, 1]]);
+  const bt: Vert[][] = [], tt: Vert[][] = [];
+  const quad = (t: Vert[][], a: Vert, b: Vert, c: Vert, d: Vert): void => { t.push([a, b, c], [a, c, d]); };
+  const mean = r.reduce((a, b) => a + b, 0) / S, turns = (mean * Math.PI * 2) / (OWL.high * OWL.aspect);
+  const at = (k: number, v: number): Vert => {
+    const a = (k / S) * Math.PI * 2, d = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), q = r[((k % S) + S) % S];
+    // (From the brow's middle; past the picture's end it runs back and forth over its plain part: one eye only.)
+    const far = Math.abs(k / S) * turns, x = 0.5 + Math.sign(k) * (far < 0.5 ? far : 0.5 - Math.abs(((far - 0.5) % 0.7) - (far - 0.5 > 0.35 ? 0.7 : 0)));
+    return { p: new THREE.Vector3(cx + d.x * q, y0 + v * OWL.high + d.z * 0.012, cz + d.z * q), n: d, w, uv: [x, 0.99 - 0.98 * v] };
+  };
+  for (let k = -S / 2; k < S / 2; k++) quad(bt, at(k, 0), at(k + 1, 0), at(k + 1, 1), at(k, 1));
+  const rows = fine ? 6 : 1, cols = fine ? 6 : 2;
+  for (const s of [-1, 1]) {
+    const a = (s * OWL.turn * Math.PI) / 180, out = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), i = Math.round((a / (Math.PI * 2)) * S + S) % S;
+    const root = new THREE.Vector3(cx, y0 + OWL.high * 0.35, cz).addScaledVector(out, r[i] + 0.004);
+    // Standing up and a little outward and back; `face` is where its hollow looks: forward and out.
+    const up = new THREE.Vector3(s * 0.3, 1, -0.22).normalize(), face = new THREE.Vector3(s * 0.42, 0, 1).normalize();
+    const side = up.clone().cross(face).normalize(), n0 = side.clone().cross(up).normalize();
+    const p = (u: number, v: number): Vert => {
+      const x = (u - 0.5) * OWL.wide, cup = 9 * x * x, back = -0.03 * v * v;
+      return { p: root.clone().addScaledVector(up, v * OWL.tuft).addScaledVector(side, x * (1 - 0.8 * Math.min(1, Math.abs(x) * 3))).addScaledVector(n0, cup + back), n: n0.clone().addScaledVector(side, -x * 9).normalize(), w, uv: [0.01 + 0.98 * u, 0.99 - 0.98 * v] };
+    };
+    for (let j = 0; j < rows; j++) for (let k = 0; k < cols; k++) quad(tt, p(k / cols, j / rows), p((k + 1) / cols, j / rows), p((k + 1) / cols, (j + 1) / rows), p(k / cols, (j + 1) / rows));
+  }
+  const none = (): [number, number] => [0, 0];
+  return { band: build(bt, none), tufts: build(tt, none) };
+}

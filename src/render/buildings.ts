@@ -16,9 +16,8 @@ import { outlineMask } from './post';
 import { LODGE_DOOR_TOP, stretchY } from './hutFrame';
 import { SIGN_ATLAS } from './tribeSigns';
 import { TRIBE_ARTS, TRIBE_ATLAS } from './tribeArt';
-import { buildSerpentHuts } from './serpentHut';
 import { TRIBE_HUTS } from './tribeHut';
-import { buildTribeModels, DRESSED_MODELS, DRESSED_TRIBES, TRIBE_BUILDINGS, TRIBE_MODELS_END } from './tribeDress';
+import { buildTribeModels, DRESSED_MODELS, DRESSED_TRIBES, TRIBE_BUILDINGS } from './tribeDress';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -409,7 +408,8 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
 /** The model a tribe has for this building: its own (after the tribes' Huts), else the plain one. */
 function tribeModel(m: number, tribe: number): number {
   const k = DRESSED_MODELS.indexOf(m as (typeof DRESSED_MODELS)[number]);
-  return TRIBE_LOOKS && k >= 0 && tribe < DRESSED_TRIBES ? TRIBE_BUILDINGS + DRESSED_MODELS.length * tribe + k : m;
+  if (k < 0) return m;
+  return TRIBE_LOOKS && tribe < DRESSED_TRIBES ? TRIBE_BUILDINGS + DRESSED_MODELS.length * tribe + k : m;
 }
 
 /** Step 8: the models a building draws: a Hut by its size and progress, the Campfire and Spirit Circle whole. */
@@ -439,16 +439,14 @@ function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; 
   if (s.type === CANOE_T) return [{ model: MODEL.canoe, p: FINISHED_P, down: false }];
   if (s.type === BALLOON_T) return [{ model: MODEL.balloon, p: FINISHED_P, down: false }];
   const draws = hutDraws(s.shownSize, s.fromSize, s.shownP);
-  const own = TRIBE_LOOKS && s.tribe < DRESSED_TRIBES ? TRIBE_HUTS + 3 * s.tribe : SERPENT_PROOF && s.tribe === 2 ? TRIBE_MODELS_END : -1;
+  const own = TRIBE_LOOKS && s.tribe < DRESSED_TRIBES ? TRIBE_HUTS + 3 * s.tribe : -1;
   return own < 0 ? draws : draws.map((d) => ({ ...d, model: own + d.model }));
 }
 
 const PROOF = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('proof') : '0';
-/** Step 133: the finished tribes (Bison, Lion) wear their own clothes and build their own buildings; ?proof=0 brings the
- *  shared ones back (to compare speed). */
+/** Every tribe wears its own clothes and builds its own buildings (steps 134, 143); ?proof=0 brings the shared ones
+ *  back (to compare speed). */
 export const TRIBE_LOOKS = PROOF !== '0';
-/** ?proof=1 also shows what is not finished yet: the Serpent Huts. */
-const SERPENT_PROOF = PROOF === '1';
 
 /** Step 16a: the T8 art atlas (public/textures/kit-decals.png) and each piece's rectangle (x, y, w, h in 0..1, from the top left). */
 export interface KitArt {
@@ -543,7 +541,6 @@ export class BuildingView {
     this.group.name = 'buildings';
     this.models = (takeShape('huts') as HutModel[][] | undefined) ?? buildHutModels(); // step 107: built ahead
     if (TRIBE_LOOKS) this.models.push(...((takeShape('tribes') as HutModel[][] | undefined) ?? buildTribeModels()));
-    if (SERPENT_PROOF) this.models.push(...buildSerpentHuts());
     const art = loadKitArt();
     const mats = [kitMaterial(tex, 'opaque', art), kitMaterial(tex, 'cutout', art), kitMaterial(tex, 'decal', art)];
     for (let m = 0; m < this.models.length; m++) {
