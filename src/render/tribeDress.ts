@@ -9,9 +9,9 @@ import {
 } from './hutKit';
 import { buildEmberLodge, buildShadeLodge, buildShieldLodge, buildTower, buildTruthLodge } from './lodgeKit';
 import { buildBalloonHut, buildDock } from './vesselKit';
-import { BISON } from './bisonHut';
-import { LION } from './lionHut';
-import { art, banner, CORD, dye, evenPath, locks, paintedBand, type Cover, type LodgeLook, type Path } from './tribeHut';
+import { BISON, buildBisonHuts } from './bisonHut';
+import { buildLionHuts, LION } from './lionHut';
+import { art, banner, CORD, dye, evenPath, locks, paintedBand, TRIBE_HUTS, type Cover, type LodgeLook, type Path } from './tribeHut';
 
 /** A slope of a straight gabled roof: the point at height s (0 eave .. 1 ridge) and z on this side (-1, 1). */
 export type GableAt = (side: number, s: number, z: number, out: number) => V3;
@@ -145,3 +145,11 @@ export function buildTribeBuildings(seed = 6): HutModel[][] {
     return BUILDERS.map((build, k) => Array.from({ length: LODS }, (_, lod) => build(lodOpts(lod), seed + DRESSED_MODELS[k], T)));
   });
 }
+
+/** Every finished tribe's own Huts, then their other buildings, as BuildingView keeps them after hutKit's models. */
+export function buildTribeModels(): HutModel[][] {
+  return [...buildBisonHuts(), ...buildLionHuts(), ...buildTribeBuildings()];
+}
+/** Where the other buildings start, and what comes after them all. */
+export const TRIBE_BUILDINGS = TRIBE_HUTS + 3 * DRESSED_TRIBES;
+export const TRIBE_MODELS_END = TRIBE_BUILDINGS + DRESSED_MODELS.length * DRESSED_TRIBES;

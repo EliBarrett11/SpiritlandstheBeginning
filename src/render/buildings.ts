@@ -15,11 +15,9 @@ import { outlineMask } from './post';
 import { LODGE_DOOR_TOP, stretchY } from './hutFrame';
 import { SIGN_ATLAS } from './tribeSigns';
 import { TRIBE_ARTS, TRIBE_ATLAS } from './tribeArt';
-import { buildBisonHuts } from './bisonHut';
-import { buildLionHuts } from './lionHut';
 import { buildSerpentHuts } from './serpentHut';
 import { TRIBE_HUTS } from './tribeHut';
-import { buildTribeBuildings, DRESSED_MODELS, DRESSED_TRIBES } from './tribeDress';
+import { buildTribeModels, DRESSED_MODELS, DRESSED_TRIBES, TRIBE_BUILDINGS, TRIBE_MODELS_END } from './tribeDress';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -295,7 +293,7 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   const aTex = texture(art.map, mix(aUv, sgUv, signK));
   const aOver = aTex.r.sub(max(aTex.g, aTex.b)), aRedKit = smoothstep(0.16, 0.36, aOver).mul(max(step(vA.x, 2.5), step(4.5, vA.x)));
   // (The tribes' own cloths, id 5 on: by how pure the red is, so its dark threads take the dye and tawny fur does not.)
-  const aRed = TRIBE_PROOF ? mix(aRedKit, smoothstep(0.68, 0.8, aOver.div(aTex.r.add(0.004))), step(4.5, vA.x)) : aRedKit;
+  const aRed = TRIBE_LOOKS ? mix(aRedKit, smoothstep(0.68, 0.8, aOver.div(aTex.r.add(0.004))), step(4.5, vA.x)) : aRedKit;
   const aLum = dot(aTex.rgb, vec3(0.2126, 0.7152, 0.0722));
   col = mix(col, mix(aTex.rgb, dye.mul(aLum.mul(2.6).add(0.08)), aRed), artK);
   alpha = mix(alpha, aTex.a, artK);
@@ -402,10 +400,10 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
   return mat;
 }
 
-/** The model a tribe has for this building: its own with ?proof=1 (after the tribes' Huts), else the plain one. */
+/** The model a tribe has for this building: its own (after the tribes' Huts), else the plain one. */
 function tribeModel(m: number, tribe: number): number {
   const k = DRESSED_MODELS.indexOf(m as (typeof DRESSED_MODELS)[number]);
-  return TRIBE_PROOF && k >= 0 && tribe < DRESSED_TRIBES ? TRIBE_HUTS + 3 * TRIBE_ARTS.length + DRESSED_MODELS.length * tribe + k : m;
+  return TRIBE_LOOKS && k >= 0 && tribe < DRESSED_TRIBES ? TRIBE_BUILDINGS + DRESSED_MODELS.length * tribe + k : m;
 }
 
 /** Step 8: the models a building draws: a Hut by its size and progress, the Campfire and Spirit Circle whole. */
@@ -429,11 +427,16 @@ function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; 
   if (s.type === CANOE_T) return [{ model: MODEL.canoe, p: FINISHED_P, down: false }];
   if (s.type === BALLOON_T) return [{ model: MODEL.balloon, p: FINISHED_P, down: false }];
   const draws = hutDraws(s.shownSize, s.fromSize, s.shownP);
-  return TRIBE_PROOF && s.tribe < TRIBE_ARTS.length ? draws.map((d) => ({ ...d, model: TRIBE_HUTS + 3 * s.tribe + d.model })) : draws;
+  const own = TRIBE_LOOKS && s.tribe < DRESSED_TRIBES ? TRIBE_HUTS + 3 * s.tribe : SERPENT_PROOF && s.tribe === 2 ? TRIBE_MODELS_END : -1;
+  return own < 0 ? draws : draws.map((d) => ({ ...d, model: own + d.model }));
 }
 
-/** Tribe identities proof (?proof=1): the tribes' own Huts in the look of the approved pictures. Off in a normal match. */
-export const TRIBE_PROOF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('proof') === '1';
+const PROOF = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('proof') : '0';
+/** Step 133: the finished tribes (Bison, Lion) wear their own clothes and build their own buildings; ?proof=0 brings the
+ *  shared ones back (to compare speed). */
+export const TRIBE_LOOKS = PROOF !== '0';
+/** ?proof=1 also shows what is not finished yet: the Serpent Huts. */
+const SERPENT_PROOF = PROOF === '1';
 
 /** Step 16a: the T8 art atlas (public/textures/kit-decals.png) and each piece's rectangle (x, y, w, h in 0..1, from the top left). */
 export interface KitArt {
@@ -447,14 +450,14 @@ const DECAL_RECTS: [number, number, number, number][] = [
   [0.112793, 0, 0.773926, 0.3125], [0, 0.321289, 0.25, 0.482422], [0.25, 0.416016, 0.25, 0.291992], [0.5, 0.356445, 0.25, 0.411133], [0.779785, 0.3125, 0.189941, 0.5],
 ];
 function loadKitArt(): KitArt {
-  const map = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/kit-decals${TRIBE_PROOF ? '-tribes' : ''}.png`);
+  const map = new KeptTextureLoader().load(`${import.meta.env.BASE_URL}textures/kit-decals${TRIBE_LOOKS ? '-tribes' : ''}.png`);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   const [w, h] = TRIBE_ATLAS;
-  const rects = TRIBE_PROOF
+  const rects = TRIBE_LOOKS
     ? [...DECAL_RECTS.map(([x, y, rw, rh]) => [x, (y * 1024) / h, rw, (rh * 1024) / h]), ...TRIBE_ARTS.flatMap((a) => Object.values(a)).map(({ rect: r }) => [r[0] / w, r[1] / h, r[2] / w, r[3] / h])]
     : DECAL_RECTS;
-  return { map, rects: uniformArray(rects.map((r) => new THREE.Vector4(...r)), 'vec4'), height: TRIBE_PROOF ? h : 1024 };
+  return { map, rects: uniformArray(rects.map((r) => new THREE.Vector4(...r)), 'vec4'), height: TRIBE_LOOKS ? h : 1024 };
 }
 
 /** 1 on thatch (shell or card) fragments. */
@@ -527,7 +530,8 @@ export class BuildingView {
   constructor(tex: TerrainTextures) {
     this.group.name = 'buildings';
     this.models = (takeShape('huts') as HutModel[][] | undefined) ?? buildHutModels(); // step 107: built ahead
-    if (TRIBE_PROOF) this.models.push(...buildBisonHuts(), ...buildLionHuts(), ...buildSerpentHuts(), ...buildTribeBuildings());
+    if (TRIBE_LOOKS) this.models.push(...((takeShape('tribes') as HutModel[][] | undefined) ?? buildTribeModels()));
+    if (SERPENT_PROOF) this.models.push(...buildSerpentHuts());
     const art = loadKitArt();
     const mats = [kitMaterial(tex, 'opaque', art), kitMaterial(tex, 'cutout', art), kitMaterial(tex, 'decal', art)];
     for (let m = 0; m < this.models.length; m++) {

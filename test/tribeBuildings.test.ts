@@ -7,7 +7,7 @@ const NAMES = ['campfire', 'circle', 'shield', 'ember', 'truth', 'shade', 'tower
 const all = buildTribeBuildings();
 const row = (tribe: number, name: (typeof NAMES)[number]) => all[tribe * NAMES.length + NAMES.indexOf(name)];
 
-describe('the Bison and Lion lodges and other buildings (?proof=1)', () => {
+describe('the Bison and Lion lodges and other buildings', () => {
   it('stand in the order buildings.ts looks them up in', () => {
     expect(all.length).toBe(DRESSED_TRIBES * DRESSED_MODELS.length);
     expect(NAMES.map((n) => MODEL[n])).toEqual([...DRESSED_MODELS]);

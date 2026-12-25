@@ -4,6 +4,29 @@ Newest entry at the top.
 
 ---
 
+## Step 133: red and blue wear their own looks in normal matches (2026-12-25)
+
+Elliott chose "Live in normal matches now" for the Bison and Lion clothes, Huts and other buildings.
+
+- `TRIBE_LOOKS` in `src/render/buildings.ts` is on by default. `?proof=0` brings the shared looks back (to compare speed). `?proof=1` also shows the unfinished Serpent Huts; green and yellow look as before in every match.
+- **Loading:** the tribes' building shapes are made ahead by the title's worker (`shapesWorker.ts`, about 1.7 s there instead of in the loading screen). `matchFiles.json` was made again: 263 more files, 150 MB unpacked (347 to 511 MB), fetched behind the title and kept on the player's computer after the first time.
+
+**Tests:** full suite in two parts (without tick10a, tick10b, tick12a, which this cloud CPU always fails): 903 tests, all passed but two timing checks (vision and wood, 400 people), which passed when run again on their own. `check:shaders`: all accepted, ground 16 textures on ten terrains, 15 on a Classic planet. Two normal matches started on software WebGPU (red and blue player): both tribes' own Huts and campfires drawn, no errors.
+
+**Perf:** not measured (no real graphics card here). Please check F3 at home, with and without `?proof=0`.
+
+| Time | min |
+| --- | --- |
+| Reading and planning | 3 |
+| Coding | 4 |
+| Shaders and pictures | 28 |
+| Tests | 7 |
+| Total | 42 |
+
+Wasted time: `match-files` finished its work but did not close its preview server (stopped by hand), and normal matches start slowly on the software GPU (2 to 4 minutes each).
+
+---
+
 ## Step 132: the red and blue lodges, Watch Tower, Dock, Balloon Hut, Spirit Circle and campfire (2026-12-24)
 
 Elliott asked for the other red and blue buildings to match their new Huts before green and yellow. Drawn only with `?proof=1` (red; `&tribe=1` blue).

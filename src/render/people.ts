@@ -25,7 +25,7 @@ import * as tsl from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TRIBE_PROOF, TRIBE_DYES, TRIBE_LIGHT, SHADOW_LAYER } from './buildings';
+import { TRIBE_LOOKS, TRIBE_DYES, TRIBE_LIGHT, SHADOW_LAYER } from './buildings';
 import { FIRE_SHADOW_LAYER } from './fireLight';
 import { OUTFITS as ALL_TRIBES, punchStrikeFrame, logRestFrame, spiritShowMask, spiritKeepsColour, spiritV2, type ClipsFile, type DrawOutfit, type Outfit } from './peopleClips';
 import type { Placement } from './kinProps';
@@ -45,10 +45,10 @@ const {
 export type Sex = 'man' | 'woman';
 export const SEXES: readonly Sex[] = ['man', 'woman'];
 
-/** The outfits loaded: every tribe's, and in the tribe proof the Bison's and Lion's own. */
-const OUTFITS: readonly Outfit[] = TRIBE_PROOF ? [...ALL_TRIBES, 'shield4', 'kin4', 'ember4', 'truth4', 'shade4', 'shield5', 'kin5', 'ember5', 'truth5', 'shade5'] : ALL_TRIBES;
+/** The outfits loaded: every tribe's, and the Bison's and Lion's own. */
+const OUTFITS: readonly Outfit[] = TRIBE_LOOKS ? [...ALL_TRIBES, 'shield4', 'kin4', 'ember4', 'truth4', 'shade4', 'shield5', 'kin5', 'ember5', 'truth5', 'shade5'] : ALL_TRIBES;
 /** Each tribe's own clothes in place of the shared ones (Bison, Lion). */
-const TRIBE_OUTFITS: readonly Partial<Record<DrawOutfit, Outfit>>[] = TRIBE_PROOF
+const TRIBE_OUTFITS: readonly Partial<Record<DrawOutfit, Outfit>>[] = TRIBE_LOOKS
   ? [{ shield3: 'shield4', kin: 'kin4', ember: 'ember4', truth: 'truth4', shade: 'shade4' }, { shield3: 'shield5', kin: 'kin5', ember: 'ember5', truth: 'truth5', shade: 'shade5' }]
   : [];
 
@@ -588,7 +588,7 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
     json<OutfitJson>(`${who}_${OUTFIT_FILE[o]}_lo.json`).then((j) => { outfits[o + '_lo'] = j; }),
   ]));
   // Step 108: a dyed shoulder cloth cut from the body's own surface (it moves with it) and a dyed headband.
-  const band = headband([lod2.Head, helmet, cards], headCol), bandPainted = TRIBE_PROOF ? headband([lod2.Head, helmet, cards], headCol, true) : null;
+  const band = headband([lod2.Head, helmet, cards], headCol), bandPainted = TRIBE_LOOKS ? headband([lod2.Head, helmet, cards], headCol, true) : null;
   const tribeCloths = (o: Outfit, bodyGeo: THREE.BufferGeometry, fine: boolean): THREE.BufferGeometry[] => {
     const out: THREE.BufferGeometry[] = [];
     if (SHAWL.has(o)) out.push(shawl(bodyGeo));
@@ -834,7 +834,7 @@ export async function loadPeople(): Promise<PeopleAssets> {
       L('headSh', `${w}_head_c_shade.jpg`, true), L('bodySh', `${w}_body_c_shade.jpg`, true),
       L('headSSh', `${w}_head_c_shade.jpg`, true, 512), L('bodySSh', `${w}_body_c_shade.jpg`, true, 512),
       L('eye', `${w}_eye.jpg`, true), L('hairAtlas', `${HAIR[w].atlas}_hair.png`, false),
-      ...(TRIBE_PROOF ? [L('headE4', `${w}_head_c_ember4.jpg`, true), L('bodyE4', `${w}_body_c_ember4.jpg`, true), L('headNE4', `${w}_head_n_ember4.jpg`, false), L('bodyNE4', `${w}_body_n_ember4.jpg`, false), L('headSE4', `${w}_head_c_ember4.jpg`, true, 512), L('bodySE4', `${w}_body_c_ember4.jpg`, true, 512),
+      ...(TRIBE_LOOKS ? [L('headE4', `${w}_head_c_ember4.jpg`, true), L('bodyE4', `${w}_body_c_ember4.jpg`, true), L('headNE4', `${w}_head_n_ember4.jpg`, false), L('bodyNE4', `${w}_body_n_ember4.jpg`, false), L('headSE4', `${w}_head_c_ember4.jpg`, true, 512), L('bodySE4', `${w}_body_c_ember4.jpg`, true, 512),
         L('headE5', `${w}_head_c_ember5.jpg`, true), L('bodyE5', `${w}_body_c_ember5.jpg`, true), L('headSE5', `${w}_head_c_ember5.jpg`, true, 512), L('bodySE5', `${w}_body_c_ember5.jpg`, true, 512)] : []),
       ...(HAIR[w].brows ? [L('brows', 'Eyebrows_M_Natural_hair.png', false)] : []),
       ...(HAIR[w].beard ? [L('beard', 'Beard_S_Full_hair.png', false)] : []),
@@ -1094,7 +1094,7 @@ async function buildProps(): Promise<{ props: Record<string, THREE.BufferGeometr
   };
   const [shieldT, drumT, rattleT] = await Promise.all([tex('t5_suede_c.jpg', true, 512), tex('u5_drum.png', true), tex('u5_rattle.png', true)]);
   for (const t of [drumT, rattleT]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  if (TRIBE_PROOF) {
+  if (TRIBE_LOOKS) {
     props.shieldBison = bake(makeBisonShield());
     props.shieldFaceBison = shieldFace(BISON_SHIELD_R);
     props.shieldFaceLion = shieldFace(BISON_SHIELD_R);
@@ -1102,7 +1102,7 @@ async function buildProps(): Promise<{ props: Record<string, THREE.BufferGeometr
     props.drumFaceBison = drum.face.clone();
     props.drumFaceLion = drum.face.clone();
   }
-  return { props, propTex: { ...(TRIBE_PROOF ? { shieldFaceBison: await tex('u11_shieldface.jpg', true), shieldFaceLion: await tex('u16_shieldface.jpg', true), drumFaceBison: await tex('u14_drum.jpg', true), drumFaceLion: await tex('u19_drum.jpg', true) } : {}), shieldFace: shieldT, drumFace: drumT, rattle: rattleT, signs: signTexture() } };
+  return { props, propTex: { ...(TRIBE_LOOKS ? { shieldFaceBison: await tex('u11_shieldface.jpg', true), shieldFaceLion: await tex('u16_shieldface.jpg', true), drumFaceBison: await tex('u14_drum.jpg', true), drumFaceLion: await tex('u19_drum.jpg', true) } : {}), shieldFace: shieldT, drumFace: drumT, rattle: rattleT, signs: signTexture() } };
 }
 
 /** Step 108: the four tribes' signs side by side (white, the shape in red), drawn once. */
@@ -1792,7 +1792,7 @@ export class PeopleView {
       sf.colorNode = c;
     }
     add('shieldFace', sf, 256, true, true);
-    if (TRIBE_PROOF) {
+    if (TRIBE_LOOKS) {
       add('shieldBison', lit());
       for (const face of ['shieldFaceBison', 'shieldFaceLion'] as const) {
         const bf = lit();

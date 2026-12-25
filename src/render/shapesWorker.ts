@@ -6,6 +6,8 @@ ctx.onmessage = async (e) => {
   if (e.data === 'huts') {
     const { buildHutModels } = await import('./hutKit');
     ctx.postMessage({ name: 'huts', shape: buildHutModels() });
+    const { buildTribeModels } = await import('./tribeDress');
+    ctx.postMessage({ name: 'tribes', shape: buildTribeModels() });
     ctx.postMessage({ done: 'huts' });
     return;
   }

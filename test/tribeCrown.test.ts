@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { crown } from '../src/render/tribeCloth';
 
-describe('the Bison Emberthrower\'s horn crown (?proof=1)', () => {
+describe('the Bison Emberthrower\'s horn crown', () => {
   const head = new THREE.SphereGeometry(0.1, 24, 16).translate(0, 1.65, 0);
   const near = crown([head], 3, true), far = crown([head], 3, false);
 

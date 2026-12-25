@@ -10,7 +10,7 @@ import {
   type HutModel, type LodOpts, type PartInfo, type RoofSpec, type V3, type WallSpec,
 } from './hutKit';
 
-/** Their place in BuildingView's models: after hutKit's, each tribe's small, annex, large in MODEL's order (only with ?proof=1). */
+/** Their place in BuildingView's models: after hutKit's, each tribe's small, annex, large in MODEL's order. */
 export const TRIBE_HUTS = 16;
 
 type Piece = { readonly id: number };
