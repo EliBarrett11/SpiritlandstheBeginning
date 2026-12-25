@@ -1,4 +1,6 @@
 import { ICON_BUILD, ICON_CHOP, ICON_HUT, ICON_IDLE, ICON_KIN, ICON_LIFE, ICON_LODGE, ICON_LOOKOUT, ICON_MOVE, ICON_SETTINGS, ICON_SHRINE, ICON_STOP, ICON_WOOD } from './icons';
+import { MANA, type TribeMagic } from '../sim/spells';
+import { manaLost, manaUse } from './spellBar';
 import { ICON_FIRE, ICON_MANA, ICON_PRAY, ICON_CANOE, ICON_BALLOON, ICON_LAND } from './icons';
 import { ICON_AMOVE, ICON_ATTACK, ICON_DISGUISE, ICON_EMBER, ICON_GUARD, ICON_HOLD, ICON_PATROL, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_SNEAK, ICON_WARRIOR } from './icons';
 
@@ -121,7 +123,7 @@ const BUTTONS: [Exclude<keyof HudHandlers, 'lodge' | 'narrow' | 'pick' | 'army' 
   ['repair', 'Repair', 'R', ICON_BUILD, 'Repair: then click one of your buildings. A burning one: they beat the fire out (two put it out), then mend it with wood (1 log a 100 health).'],
   ['setFire', 'Set fire', 'B', ICON_FIRE, 'Set fire: then click an enemy building. The Shade kneels for 6 s and lights it; the disguise is gone after.'],
   ['chant', 'Chant', 'K', ICON_SINGER, 'Chant: Truthsingers sing where they stand. Enemies within 7 m sit and listen, and join you after 8 s (Kin) or 14 s (warriors). Hurting or moving the singer breaks it.'],
-  ['pray', 'Pray', 'P', ICON_PRAY, 'Pray: they kneel at the Spirit Circle until given another order. Each praying Kin adds 0.3 mana a second.'],
+  ['pray', 'Pray', 'P', ICON_PRAY, 'Pray: they kneel at the Spirit Circle until given another order. Praying counts as work: nearly four times the mana of an idle Kin.'],
   ['land', 'Land / get out', 'L', ICON_LAND, 'Land / get out: a balloon comes down and everyone in it steps out; a canoe at the shore lets everyone out. (Right-click land with a canoe selected: it goes ashore and they walk there.)'],
   ['life', 'Village life', 'L', ICON_LIFE, 'Village life: they go home to the village (a carried log is put down).'],
 ];
@@ -141,7 +143,7 @@ export class Hud {
   private readonly kinEl: HTMLElement;
   private readonly idleEl: HTMLElement;
   private readonly idleBox: HTMLElement;
-  /** Step 12a: mana (the reserve), income per second on hover. */
+  /** Step 12a: mana made a minute, where it comes from on hover. */
   private readonly manaBox: HTMLElement;
   private readonly manaEl: HTMLElement;
   private lastMana = '';
@@ -380,19 +382,25 @@ export class Hud {
     document.body.appendChild(this.root);
   }
 
-  /**
-   * Step 12a: mana in the top bar: the reserve (mana), and on hover the income a second and where it comes from.
-   * Values in milli-mana.
-   */
-  setMana(reserveMilli: number, incomeMilli: number, kin: number, praying: number, dancing: number, charging: number): void {
-    const key = `${Math.floor(reserveMilli / 1000)}|${incomeMilli}|${kin}|${praying}|${dancing}|${charging}`;
+  /** Step 135: mana in the top bar: what the tribe makes a minute; on hover, who makes it and where it goes. */
+  setMana(T: TribeMagic): void {
+    const f = T.from;
+    const key = `${T.income}|${T.charging}|${T.training}|${T.start}|${Object.values(f).join(',')}`;
     if (key === this.lastMana) return;
     this.lastMana = key;
-    this.manaEl.innerHTML = `${Math.floor(reserveMilli / 1000)}<em> +${(incomeMilli / 1000).toFixed(1)}/s</em>`;
-    const parts = [`0.5 base`, `${(kin * 0.1).toFixed(1)} from ${kin} Kin`];
-    if (praying) parts.push(`${(praying * 0.3).toFixed(1)} from ${praying} praying`);
-    if (dancing) parts.push(`${(dancing * 0.3).toFixed(1)} from ${dancing} dancing`);
-    this.manaBox.dataset.tip = `Mana in reserve (up to 200). Income ${(incomeMilli / 1000).toFixed(1)} a second: ${parts.join(' + ')}. ${charging ? `Shared by ${charging} spell${charging > 1 ? 's' : ''} charging.` : 'Nothing charging: it goes to the reserve.'}`;
+    this.manaEl.innerHTML = `${Math.round(T.income / 1000)}<em> /min</em>`;
+    this.manaBox.classList.toggle('mana-lost', manaLost(T));
+    const parts: string[] = [];
+    const part = (n: number, each: number, what: string): void => {
+      if (n) parts.push(`${Math.round((n * each) / 1000)} from ${what}`);
+    };
+    part(f.caller, MANA.callerMilli, 'your Spiritcaller');
+    part(f.working, MANA.busyMilli, `${f.working} Kin working`);
+    part(f.resting, MANA.busyMilli, `${f.resting} resting in Huts`);
+    part(f.idle, MANA.idleMilli, `${f.idle} idle Kin`);
+    part(f.warMoving, MANA.warMoveMilli, `${f.warMoving} warriors moving`);
+    part(f.warIdle, MANA.idleMilli, `${f.warIdle} warriors standing`);
+    this.manaBox.dataset.tip = `Mana a minute: ${parts.join(', ') || 'none'}. A Kin working or resting makes nearly four times as much as an idle one. ${manaUse(T)}.`;
   }
 
   /** Step 17c: the selection cards (only when more than one is selected; one shows only what they are doing). */

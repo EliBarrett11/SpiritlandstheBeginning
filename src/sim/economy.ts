@@ -200,8 +200,12 @@ export const BUILD = {
 export const WAR = {
   /** Step 54: a Watch Tower's platform height (cm; the view's TW.deck), the drop for someone knocked off it. */
   towerDeckCm: 460,
-  /** Training time inside the lodge: 12 s, 16 s, 16 s, 14 s. */
-  trainTicks: [120, 160, 160, 140] as const,
+  /**
+   * Step 135 (Elliott): training runs on mana, not time: what one warrior takes, by lodge. However much there is,
+   * a Kin is inside at least trainMinTicks.
+   */
+  trainMana: [70, 80, 70, 80] as const,
+  trainMinTicks: 40,
   /**
    * Kin at a lodge at most, by lodge: one inside and one full ring waiting round it (13a-fix; was 5 a lodge). All four
    * stand on the same 3 x 3-cell plot, whose ring holds 33-38 (the grid's cells vary across a cube face): one ring

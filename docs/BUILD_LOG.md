@@ -31,9 +31,9 @@ After: ordered away as Fire Mountain is cast on them, 23 of 72 live (was 64). Em
 
 Unchanged: a Shieldbearer above 20% health still stands firm under fireballs (step 49, Elliott's rule). Flames on burning people are bigger (`emberFx.ts`). Old saved matches end with this update.
 
-**Tests.** New `test/feedback136.test.ts` (5). Full suite: 889 of 891 passed; the two failures were the pinned Hard v Easy duels, which pass on map 7 (see Rivals). `tick10a`, `tick10b` and `tick12a` (4 ms per rules tick) fail on this cloud CPU as before, with the same times as main.
+**Tests.** New `test/feedback136.test.ts` (5). Full suite after joining steps 132 to 135: 907 tests, all passed. `tick10a`, `tick10b` and `tick12a` (4 ms per rules tick) fail on this cloud CPU as before, with the same times as main.
 
-**Rivals.** Someone flying from a Spirit Bolt can't be hit until they land, so the flight is kept to about a second (with 1.6 s Hard finished Easy by 40 minutes on 0 of 10 maps). Now, on maps 1 to 10, Hard finishes Easy by 40 minutes on 2 (3 before this step) and leads on 9 (10 before); at 30 minutes it leads in both seats on 9. So matches between rivals run a little longer. `match16b` and `rival15a` moved to map 7 for that reason. Weaker fireballs on buildings made hardly any difference.
+**Rivals** (joined with step 135's mana). Hard v Easy, 40 minutes, maps 1 to 18: Hard ahead on 16, winning outright on 2 of those (step 135 alone, maps 1 to 16: outright on 4, ahead on 10 more). At 30 minutes it is ahead in both seats on all of maps 1 to 10. So rivals finish each other off a little less often. Part of the reason: someone flying from a Spirit Bolt can't be hit until they land, so the flight is kept to about a second. Weaker fireballs on buildings made hardly any difference. `match16b` now plays map 15 and `rival15a` map 4.
 
 **Not checked:** the look of it in the game (Elliott tests live), the frame rate, and how hard sieges now feel to a player.
 
@@ -43,9 +43,81 @@ Unchanged: a Shieldbearer above 20% health still stands firm under fireballs (st
 
 | Reading/planning | Coding | Tests | Shots/perf | Fixing and tuning | Total |
 |---|---|---|---|---|---|
-| 3 | 2 | 30 | 0 | 22 | about 57 |
+| 3 | 2 | 40 | 0 | 30 | about 75 |
 
-Slowest: full test runs (8 minutes each, three times) and rival duels.
+Slowest: full test runs (8 minutes each, four times: main moved on twice) and rival duels.
+
+---
+
+## Step 135: mana made by each person, and training that runs on mana (2026-12-25)
+
+Elliott sent a long explanation of how the genre's classic makes and spends mana. Its generation figures and allocation rules match the community wiki's Mana page; costs were compared with the community modding guide. Rebuilt under our own names.
+
+**The rules now.**
+
+| Who | Mana a minute |
+|---|---|
+| Spiritcaller, while she lives | 66.6 |
+| Kin working (chopping, building, hauling, crafting, praying, dancing) | 34.6 |
+| Kin resting in a Hut | 34.6 |
+| Warrior on the move | 11.3 |
+| Idle Kin, standing warrior | 9.1 |
+
+- **Resting** = the people step 130 counts inside a Hut (at home in it, or sent in), up to its beds (3, 4, 5). A warrior inside makes a warrior's mana.
+- **Spending**: half to spells charging, half to lodges with a Kin training inside; all to one side when the other wants none. Equal shares on each side; what a full spell can't take goes to the others.
+- **Nothing charging or training: the mana is wasted.** The old store of 200 is gone. The 300 a tribe starts with waits for the first spell or lodge.
+- **Training costs mana, not time**: Shieldbearer 70, Emberthrower 80, Truthsinger 70, Shade 80, and at least 4 s inside. (Was 12, 16, 16, 14 s.)
+- **Pause (N)** on a lodge: it takes no mana; the one inside waits and keeps what it has.
+- **Spell costs are x3** (Spirit Bolt 180, Fire Mountain 3000), since tribes make far more mana than before. The order and the ratios between spells are the same. Watcher Head prayer times are unchanged; the heads still give a spell charge, not mana.
+- Matches saved before this update can't be continued (the game says so).
+
+**Display**: mana a minute with who makes it, where it goes, and an amber "Wasted" when it goes nowhere; each spell's share; the lodge's mana so far.
+
+**Rivals** play by the same rules. Hard v Easy, 40 minutes, maps 1 to 16, before and after:
+
+| | Hard wins outright | Hard ahead | Even | Behind |
+|---|---|---|---|---|
+| Before | 5 | 16 | 0 | 0 |
+| After | 4 | 14 | 1 (map 5) | 1 (map 10) |
+
+Tried and dropped: training that costs more the bigger the army (Hard won 1 of 8 maps), and rivals that don't pray (1 of 8).
+
+**Tests.** New `test/mana135.test.ts` (11), with the wiki's worked example (354 a minute). Full suite before joining steps 132 to 134: 905 tests, all passed but one timing check (vision, 400 people), which passed when run again on its own. Those steps changed no rules, so after joining only the 17 test files that touch their code were run: all passed. `match15b`, `match16b` and `wild80` play other maps now. `tick10a`, `tick10b` and `tick12a` (4 ms per rules tick) fail on this cloud CPU; `tick10a` and `tick10b` run at the same speed as main (3.3 to 4 ms v 3.5 to 4.1 ms on average).
+
+**Not checked**: the display was looked at on a page of its own with the real rules, not in the running game. No frame rate measured (no GPU here).
+
+**Notes for Elliott.** Leave every spell off and watch the amber "Wasted". Then charge one spell while a lodge trains, and pause the lodge. Knobs: `MANA` and `SPELLS` costs in `src/sim/spells.ts`, `WAR.trainMana` in `src/sim/economy.ts`.
+
+**Time report** (minutes, a rough guess; not timed by phase)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing and tuning | Total |
+|---|---|---|---|---|---|
+| 5 | 6 | 22 | 3 | 24 | about 60 |
+
+Slowest: the 40-minute rival matches, and the full suite (10 minutes) run twice.
+
+---
+
+## Step 134: red and blue wear their own looks in normal matches (2026-12-25)
+
+Elliott chose "Live in normal matches now" for the Bison and Lion clothes, Huts and other buildings.
+
+- `TRIBE_LOOKS` in `src/render/buildings.ts` is on by default. `?proof=0` brings the shared looks back (to compare speed). `?proof=1` also shows the unfinished Serpent Huts; green and yellow look as before in every match.
+- **Loading:** the tribes' building shapes are made ahead by the title's worker (`shapesWorker.ts`, about 1.7 s there instead of in the loading screen). `matchFiles.json` was made again: 263 more files, 150 MB unpacked (347 to 511 MB), fetched behind the title and kept on the player's computer after the first time.
+
+**Tests:** (run again after joining step 133) full suite in two parts (without tick10a, tick10b, tick12a, which this cloud CPU always fails): 909 tests, all passed but the vision and wood timing checks and the Stonecrown setup (too slow with the machine busy), which passed when run again on their own. `check:shaders`: all accepted, ground 16 textures on ten terrains, 15 on a Classic planet. Two normal matches started on software WebGPU (red and blue player): both tribes' own Huts and campfires drawn, no errors.
+
+**Perf:** not measured (no real graphics card here). Please check F3 at home, with and without `?proof=0`.
+
+| Time | min |
+| --- | --- |
+| Reading and planning | 3 |
+| Coding | 4 |
+| Shaders and pictures | 28 |
+| Tests | 7 |
+| Total | 42 |
+
+Wasted time: `match-files` finished its work but did not close its preview server (stopped by hand), and normal matches start slowly on the software GPU (2 to 4 minutes each).
 
 ---
 
@@ -76,6 +148,34 @@ The rules (`src/sim`) are untouched, so saved matches still load.
 | 4 | 3 | 4 | 4 | 1 | about 16 |
 
 Slowest: loading the game on the software GPU, twice because the first try had no villages in it.
+
+---
+
+## Step 132: the red and blue lodges, Watch Tower, Dock, Balloon Hut, Spirit Circle and campfire (2026-12-24)
+
+Elliott asked for the other red and blue buildings to match their new Huts before green and yellow. Drawn only with `?proof=1` (red; `&tribe=1` blue).
+
+- **What each building wears:** the Huts' shaggy fur (Bison) or straw (Lion) roof, the dyed cloth with the tribe's pattern, the painted door, the tall banner, and the great bison skull or the stone lion's head. Bison posts stand in boulders, Lion posts on cut stone.
+- **Roles stay readable:** the Shieldbearer hall keeps its crossed spears, shield racks and yard; the Emberthrower lodge its chimney and fire pit; the Truthsinger lodge its dome, ring of poles (now topped with horns or a mane) and drum; the Shade lodge stays a low mound with a sunken door.
+- **Watch Tower:** a crossbar with the skull or head over the ladder, cloth over the parapet, fur or straw round the deck. **Dock:** thatch in place of turf. **Balloon Hut:** the crossbeam is dressed; the Lion deck has a stone base. **Spirit Circle:** the totem carries the tribe's own head and every stone a tied cloth. **Campfire:** a banner with the skull or head.
+- **How:** `src/render/tribeDress.ts` (`Dress`) is an optional last argument of the builders in `lodgeKit.ts`, `vesselKit.ts` and `hutKit.ts`. Without it they build exactly what they did (checked by a hash of every shape). `LodgeLook` in `tribeHut.ts` is what a tribe must add for this; Serpent and Owl need only that. Models: after the tribes' Huts, `tribeModel()` in `buildings.ts`.
+- Sizes, doors, plots and build stages are unchanged. No new art, textures or shaders.
+
+**Tests:** full suite in two parts at once (without tick10a, tick10b, tick12a, which this cloud CPU always fails): 903 tests, all passed but two timing checks (vision and wood, 400 people), which passed when run again on their own. New: `test/tribeBuildings.test.ts`.
+
+**Perf:** not measured (no real graphics card here). Close up these buildings have about twice the plain ones' triangles; at the far level about the same. Building their shapes adds about 1 second to loading, only with `?proof=1`.
+
+**Pictures:** `/mnt/project-files/art/reboot/tribes/proof/bison_buildings_nine.jpg`, `lion_buildings_nine.jpg`.
+
+| Time | min |
+| --- | --- |
+| Reading and planning | 6 |
+| Coding | 14 |
+| Pictures and fixing | 14 |
+| Tests | 6 |
+| Total | 40 |
+
+Wasted time: one round of pictures lost to a missing function while splitting the standing stone's outline.
 
 ---
 
@@ -129,6 +229,34 @@ Rivals grow slower than a careful player: Hard v Hard stays near 145 in all, not
 | 8 | 13 | 10 | 4 | 20 | about 55 |
 
 Slowest: tuning the rivals, since each round is several 40 to 50 minute duels on four cores.
+
+---
+
+## Step 123: the three Serpent Huts (2026-12-24)
+
+After the approved picture (`docs/reference/tribes/serpent_huts.jpg`); no new art was needed. Only drawn with `?proof=1`; the rules did not change.
+
+**Built** (`src/render/serpentHut.ts`): small, medium with its annex, and large longhouse.
+- **Two carved snakes** climb the door posts and meet over the door: scaled skin with a chain of dark diamonds, broad heads with amber eyes.
+- **Roof** of thatch bundles cut like scales. On the round Huts the green diamond cloth winds down from the smoke hole like a coiled snake, with a bent beam along it that ends in a curl. The longhouse has the diamond cloth along its ridge, great bent beams round its open end and a curl at each end of the ridge.
+- **Walls** of tied reeds under bent hoops, a painted diamond in each, on dark boulders. Snake banner, diamond door hanging.
+- Same rooms, plots, build stages and door height as the plain Huts. The tribes' picture (`kit-decals-tribes.png`) grew by a part for the Serpent (2048 x 4096), so no more textures than before. The Bison and Lion Huts' shapes come out byte for byte the same.
+
+**Weight.** Triangles, near to far: small 30,240 / 16,710 / 5,896 / 2,164; annex 16,180 / 9,568 / 3,610 / 1,180; large 52,682 / 30,762 / 10,718 / 3,490. Heavier than the Lion's (25,752, 11,394 and 43,296 up close). Not measured on a real graphics card.
+
+**Tests.** Full suite in two parts at once, without tick10a, tick10b and tick12a (this cloud CPU always fails them): 150 files, 890 tests, all passed but three that depend on the machine's speed (vision and wood with 400 people; one whole rival match ran past its 120 s limit), which passed when run again on their own. `check:shaders` with `proof=1&tribe=2`: all 76 shaders accepted, ground at 15 textures.
+
+**Pictures** (project files): `art/reboot/tribes/proof/` (`serpent_huts_three.jpg`, `serpent_hut_close.jpg`, `serpent_hut_large.jpg`).
+
+**Notes for Elliott.** Open the game with `?proof=1&tribe=2`. The Serpent's people still wear the plain clothes until their pictures are in.
+
+**Time report** (minutes, about)
+
+| Reading/planning | Coding | Tests | Pictures | Fixing | Total |
+|---|---|---|---|---|---|
+| 3 | 8 | 13 | 6 | 3 | about 33 |
+
+Slowest: the full test run. A git worktree for comparing the old shapes stalled on the art files; `git archive HEAD src` does the same at once.
 
 ---
 

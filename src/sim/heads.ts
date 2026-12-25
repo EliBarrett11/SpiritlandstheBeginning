@@ -20,10 +20,10 @@ export const HEAD_RULES = {
   idBase: 1_000_000,
   /** More Kin than this at one head add nothing. */
   capKin: 10,
-  /** Prayer needed for a spell, in Kin-ticks: refKin x 10 x (baseS + cost x perCostMilli / 1000) (5 Kin: 15 s + 0.075 s a mana). */
+  /** Prayer needed for a spell, in Kin-ticks: refKin x 10 x (baseS + cost x perCost100k / 100000) (5 Kin: 15 s + 0.025 s a mana). */
   refKin: 5,
   baseS: 15,
-  perCostMilli: 75,
+  perCost100k: 2500,
   /** Spells a head gives each time it is awake. */
   perWake: 3,
   /** Ticks it sleeps after its last spell (8 minutes). */
@@ -73,7 +73,7 @@ export interface HeadGift {
 /** Prayer a spell needs (Kin-ticks). */
 export function prayerNeed(spell: number): number {
   const R = HEAD_RULES;
-  return R.refKin * (R.baseS * 10 + Math.trunc((SPELLS[spell].cost * R.perCostMilli) / 100));
+  return R.refKin * (R.baseS * 10 + Math.trunc((SPELLS[spell].cost * R.perCost100k) / 10_000));
 }
 
 export class Heads {

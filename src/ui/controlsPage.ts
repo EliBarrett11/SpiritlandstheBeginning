@@ -75,6 +75,7 @@ export const CONTROLS: readonly Group[] = [
     ['T', 'Train one more'],
     ['Shift + T', 'Train five more'],
     ['Y', 'Keep training on or off'],
+    ['N', 'Pause its training: it takes no mana'],
     ['Right-click the ground', 'Where new warriors gather'],
   ]],
   ['Spells', [

@@ -2354,7 +2354,7 @@ async function boot(): Promise<void> {
       war: {
         lodges: () => world.buildings.list.filter((b) => isLodge(b.type)).map((b) => {
           const q = world.units.queueOf(b.id);
-          return { id: b.id, type: b.type, ready: world.units.lodgeReady(b), dir: hutFrame(b).dir, fwd: hutFrame(b).fwd, line: q ? [...q.ids] : [], left: q?.left ?? 0, made: q?.made ?? 0, rally: q?.rally ? [...q.rally] : null };
+          return { id: b.id, type: b.type, ready: world.units.lodgeReady(b), dir: hutFrame(b).dir, fwd: hutFrame(b).fwd, line: q ? [...q.ids] : [], need: q?.need ?? 0, got: q?.got ?? 0, off: !!q?.off, made: q?.made ?? 0, rally: q?.rally ? [...q.rally] : null };
         }),
         units: () => world.units.list.filter((u) => u.village === PLAYER_VILLAGE && u.type !== CALLER).map((u) => ({ id: u.id, role: u.role, order: u.order, inside: u.inside, walking: u.walking, drill: u.drill, hold: u.hold, sneak: u.sneak, disguisedAs: u.disguisedAs, lodge: u.lodge, p: [...u.p] })),
         counts: () => ({ war: world.units.warCounts(PLAYER_VILLAGE), kin: world.units.kinPop[PLAYER_VILLAGE], housing: world.units.housing[PLAYER_VILLAGE] }),

@@ -1,9 +1,9 @@
 /**
- * Tribe identities proof: the Bison's and Lion's painted cloths and marks in public/textures/kit-decals-tribes.png (the
+ * Tribe identities proof: the tribes' painted cloths and marks in public/textures/kit-decals-tribes.png (the
  * building kit's decal atlas with a part below it for each tribe), written by tools/tribeArt.mjs. id: the KIND.art piece (after hutKit's
  * DECAL ids). rect: x, y, w, h in px from the top left. No three.js here (the tool reads it too).
  */
-export const TRIBE_ATLAS = [2048, 3072] as const;
+export const TRIBE_ATLAS = [2048, 4096] as const;
 export const BISON_ART = {
   door: { id: 5, rect: [0, 1028, 480, 960] },
   banner: { id: 6, rect: [500, 1028, 376, 1000] },
@@ -39,3 +39,25 @@ export const LION_ART = {
   lock6: { id: 30, rect: [1700, 2674, 164, 128] },
   lock7: { id: 31, rect: [1874, 2674, 164, 128] },
 } as const;
+export const SERPENT_ART = {
+  door: { id: 32, rect: [0, 3076, 480, 960] },
+  banner: { id: 33, rect: [500, 3076, 376, 1000] },
+  /** A length of the cloth that winds round the domes (it repeats). */
+  skirt: { id: 34, rect: [900, 3076, 512, 512] },
+  /** The longhouse's roof cloth. */
+  ridge: { id: 35, rect: [900, 3600, 512, 470] },
+  wall: { id: 36, rect: [1430, 3844, 600, 230] },
+  /** A length of the carved snakes' scaled bodies: round it and along it (it repeats both ways). */
+  post: { id: 37, rect: [1430, 3076, 256, 512] },
+  // Eight thatch bundles cut like a snake's scales: the long ones, then the short ones.
+  lock0: { id: 38, rect: [1700, 3076, 164, 232] },
+  lock1: { id: 39, rect: [1874, 3076, 164, 232] },
+  lock2: { id: 40, rect: [1700, 3318, 164, 232] },
+  lock3: { id: 41, rect: [1874, 3318, 164, 232] },
+  lock4: { id: 42, rect: [1700, 3560, 164, 128] },
+  lock5: { id: 43, rect: [1874, 3560, 164, 128] },
+  lock6: { id: 44, rect: [1700, 3698, 164, 128] },
+  lock7: { id: 45, rect: [1874, 3698, 164, 128] },
+} as const;
+/** Every tribe's pieces, in the tribes' order (the ids run on). */
+export const TRIBE_ARTS = [BISON_ART, LION_ART, SERPENT_ART] as const;

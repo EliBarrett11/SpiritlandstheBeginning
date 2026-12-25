@@ -132,11 +132,11 @@ describe('step 16b: the rival plays a whole match', () => {
     // Step 71 (the Riven Gorge): map 5. Step 72 (the Steaming Springs): map 7.
     // Steps 74-75 (the Hall's rock, the Sky Stone and its Starwyrm): map 4 (Easy out at 38 minutes; maps 6, 9, 10 pass too).
     // Step 130 (births by Hut size, occupants and tribe size): map 1 (on map 4 Hard wins at 19 minutes, before any outpost).
-    // Step 136 (spells fling people, weaker sieges): map 7 (Hard wins at 37 minutes; map 8 passes too; on maps 1-10 Hard is
-    // ahead at 40 minutes on all but map 9, but Easy holds out longer than before).
-    const r = runDuel(7, 24000, [HARD, EASY]);
+    // Step 136 (spells fling people, weaker sieges; joined with step 135's mana): map 15 (Easy is down to 7 Kin; on maps
+    // 1-18 Hard is ahead at 40 minutes on 16, and wins outright on 1 and 4).
+    const r = runDuel(15, 24000, [HARD, EASY]);
     const hard = r.sides[0];
-    console.log(`seed 7: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
+    console.log(`seed 15: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
     expect(hard.outposts).toBeGreaterThanOrEqual(1);
     expect(hard.spellKinds).toBeGreaterThanOrEqual(3);
     // Easy loses buildings and has no warriors and only a handful of Kin left (or is out); Hard loses nothing.

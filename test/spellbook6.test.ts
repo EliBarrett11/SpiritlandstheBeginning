@@ -56,7 +56,7 @@ describe('spell book batch 6: Swallowed Sun', () => {
     S.land(SPELL_SUN, 0, c.p, c.p);
     run(w, 11);
     expect(S.tribes[0].income).toBe(inc0);
-    expect(S.tribes[1].income).toBe(Math.trunc((Spells.income(S.tribes[1].kin, S.tribes[1].praying, S.tribes[1].dancing) * LAND.sun.incomePct) / 100));
+    expect(S.tribes[1].income).toBe(Math.trunc((Spells.income(S.tribes[1].from) * LAND.sun.incomePct) / 100));
     const eyes = w.eyes();
     const theirs = eyes.find((e) => e.tribe === 1)!;
     const mine = eyes.find((e) => e.tribe === 0)!;

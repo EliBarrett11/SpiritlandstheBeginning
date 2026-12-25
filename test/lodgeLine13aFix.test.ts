@@ -76,6 +76,7 @@ describe('13a-fix: the line rings the lodge', () => {
       w.step();
       const b = w.buildings.list[nb];
       b.village = 0;
+      w.units.spells.tribes[0].start = 0; // step 135: training at the pace of the tribe's own mana
       expect(b.facing & 1).toBe(seed === 2 ? 1 : 0);
       const ids = mine(w).slice(0, 6).map((u) => u.id);
       w.issue({ kind: 'trainAt', ids, lodge: b.id });

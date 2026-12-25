@@ -3,7 +3,7 @@
  *
  * - The spirit slot, always shown: her medallion (her mask on a disc in the tribe's colour, a health ring round it;
  *   grey with a countdown while she is gone). Click selects her, a second click or a double-click flies the camera to
- *   her (F4 does the same). Beside it the mana well: a carved gourd whose spirit liquid is the reserve (up to 200),
+ *   her (F4 does the same). Beside it the mana well: a carved gourd whose spirit liquid is the mana made,
  *   an inflow stream as thick as the income, "+X/s" and where it comes from. A spout leads into the tray's channel.
  * - The spell tray (the console's Spells tab): the live spells as carved stone tablets. A channel runs from the
  *   well's spout along the top, and a lit stream drops into every spell that is charging, as thick as its share.
@@ -15,7 +15,7 @@
  * Only the live spells (LIVE_SPELLS) are shown. The DOM is touched only when a shown value changes.
  *
  * Step 33 (Elliott's notes on v32): the medallion shows her live (src/render/herCam.ts draws into herCanvas); the
- * mana is a living orb of spirit light over a stone pool, growing with the reserve; the channel is gone: flowing
+ * mana is a living orb of spirit light over a stone pool, growing with the mana made; the channel is gone: flowing
  * trails of magic (a 2D canvas over the console, `trails`) arc from the orb into each charging spell; the tablets
  * are stone keys that press in when switched on and breathe while charging.
  *
@@ -25,13 +25,25 @@
  * slab sits in a socket: switched off it stands proud of the stone; switched on it is pushed deep into it, light
  * leaking round its seams.
  */
-import { LIVE_SPELLS, SPELLS, type TribeMagic } from '../sim/spells';
+import { LIVE_SPELLS, SPELLS, Spells, type TribeMagic } from '../sim/spells';
 
 /** Step 50 (Elliott): the spells sit on the number row 1-0, a hotbar beside WASD (they were Q to P). */
 // (Step 59: the 11th spell, Wasting Fever, on I; step 60: the 12th, Sea's Hunger, on O; step 61: the 13th, Stinging Swarm, on J.)
 export const SPELL_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'KeyI', 'KeyO', 'KeyJ'] as const;
 const KEY_LABEL = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'I', 'O', 'J'];
 const NS = 'http://www.w3.org/2000/svg';
+
+/** Step 135: whether the mana made now is lost (nothing charging or training). */
+export const manaLost = (T: TribeMagic): boolean => !T.unlimited && T.income > 0 && !T.charging && !T.training;
+/** Step 135: where the mana goes now, in a few words. */
+export function manaUse(T: TribeMagic): string {
+  const n = (k: number, one: string): string => `${k} ${one}${k > 1 ? 's' : ''}`;
+  const spells = n(T.charging, 'spell'), lodges = n(T.training, 'lodge');
+  if (T.charging && T.training) return `Half to ${spells}, half to ${lodges}`;
+  if (T.charging || T.training) return `All to ${T.charging ? spells : lodges}`;
+  const start = T.start >= 1000 ? `. ${Math.floor(T.start / 1000)} waiting` : '';
+  return T.unlimited ? 'Unlimited' : `Wasted: charge a spell or train${start}`;
+}
 
 /** Each live spell's glyph (40 x 40, stroked) and its paint. */
 const GLYPHS: Readonly<Record<string, { d: string; hue: 'spirit' | 'ember' | 'gold' }>> = {
@@ -210,7 +222,7 @@ export class SpellBar {
     });
 
     const well = el('div', 'spirit-well', this.spirit);
-    well.dataset.tip = 'Mana: the orb grows as mana gathers (up to 200 kept when nothing is charging); switched-on spells share the income';
+    well.dataset.tip = 'Mana your people make a minute: most from Kin working or resting in Huts. Half goes to the spells charging and half to the lodges training; with neither it goes to waste';
     this.incomeEl = el('div', 'spirit-income', well);
     this.orb = el('canvas', 'spirit-orb', well);
     this.orbCtx = this.orb.getContext('2d') as CanvasRenderingContext2D;
@@ -328,20 +340,22 @@ export class SpellBar {
       this.backEl.textContent = her.alive ? '' : her.backIn >= 0 ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : '';
       this.herName.textContent = her.alive ? 'Spiritcaller' : her.backIn >= 0 ? 'Returning' : 'Gone';
     }
-    // Who is charging, and each one's share.
-    let charging = 0;
-    for (const s of LIVE_SPELLS) if (T.on[s] && T.charges[s] < SPELLS[s].max) charging++;
-    const share = charging ? T.income / charging : 0;
+    // Each charging spell's share (milli-mana a minute; step 135: half the mana goes to lodges training).
+    const share = Spells.shares(T).spell;
     // The orb's words.
-    const wk = `${Math.floor(T.reserve / 1000)}|${T.income}|${T.kin}|${T.praying}|${T.dancing}|${charging}`;
+    const f = T.from;
+    const wk = `${T.income}|${f.working}|${f.resting}|${f.idle}|${f.warMoving + f.warIdle}|${T.charging}|${T.training}|${T.start}`;
     if (wk !== this.lastWell) {
       this.lastWell = wk;
-      this.incomeEl.innerHTML = `+${(T.income / 1000).toFixed(1)}<em>/s</em>`;
-      const from = [`${T.kin} Kin`];
-      if (T.praying) from.push(`${T.praying} praying`);
-      if (T.dancing) from.push(`${T.dancing} dancing`);
+      this.incomeEl.innerHTML = `+${Math.round(T.income / 1000)}<em>/min</em>`;
+      const from: string[] = [];
+      if (f.working) from.push(`${f.working} working`);
+      if (f.resting) from.push(`${f.resting} resting`);
+      if (f.idle) from.push(`${f.idle} idle`);
+      if (f.warMoving + f.warIdle) from.push(`${f.warMoving + f.warIdle} warriors`);
       this.fromEl.textContent = from.join(' · ');
-      this.storeEl.textContent = charging ? `feeding ${charging} spell${charging > 1 ? 's' : ''}` : `${Math.floor(T.reserve / 1000)} / 200 gathered`;
+      this.storeEl.textContent = manaUse(T);
+      this.storeEl.classList.toggle('lost', manaLost(T));
     }
     // The tablets.
     let ready = 0;
@@ -353,8 +367,8 @@ export class SpellBar {
       const on = T.on[t.s] || T.unlimited;
       const active = T.on[t.s] && !full;
       const pct = full ? 100 : Math.min(100, Math.floor((T.stored[t.s] / (S.cost * 1000)) * 100));
-      const secs = active && share > 0 ? Math.ceil((S.cost * 1000 - T.stored[t.s]) / share) : 0;
-      const key = `${c}|${pct}|${on}|${active}|${aiming === t.s}|${secs}|${charging}`;
+      const secs = active && share > 0 ? Math.ceil(((S.cost * 1000 - T.stored[t.s]) * 60) / share) : 0;
+      const key = `${c}|${pct}|${on}|${active}|${aiming === t.s}|${secs}|${Math.round(share / 1000)}`;
       const tr = this.trailFor(t, active, share);
       if (key === t.last) continue;
       t.last = key;
@@ -375,7 +389,7 @@ export class SpellBar {
       t.el.classList.toggle('full', full);
       t.el.classList.toggle('lit', c > 0);
       t.el.classList.toggle('aim', aiming === t.s);
-      t.share.textContent = full ? 'Ready' : active ? `+${(share / 1000).toFixed(1)}/s · ${secs}s` : c > 0 ? `${c} ready` : 'Resting';
+      t.share.textContent = full ? 'Ready' : active ? `+${Math.round(share / 1000)}/min · ${secs < 100 ? `${secs}s` : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`}` : c > 0 ? `${c} ready` : 'Resting';
       t.strip.textContent = T.unlimited ? 'Unlimited' : T.on[t.s] ? (full ? 'Full' : 'Charging') : 'Switch on';
       t.strip.dataset.state = T.on[t.s] ? 'on' : 'off';
     }
@@ -385,9 +399,9 @@ export class SpellBar {
     const dt = this.lastNow ? Math.min(0.1, (now - this.lastNow) / 1000) : 0.016;
     this.lastNow = now;
     this.t += this.still ? 0 : dt;
-    const target = Math.min(1, T.reserve / 200_000);
+    const target = Math.min(1, T.income / 1_500_000);
     this.level += (target - this.level) * Math.min(1, dt * 2);
-    this.income += (T.income / 1000 - this.income) * Math.min(1, dt * 2);
+    this.income += (T.income / 240_000 - this.income) * Math.min(1, dt * 2);
     this.drawOrb(dt);
     this.drawTrails(dt);
   }
@@ -401,7 +415,7 @@ export class SpellBar {
       this.trailList.push(tr);
       this.geomAt = 0;
     }
-    tr.width = active ? 1 + Math.min(3, share / 1000) : tr.width;
+    tr.width = active ? 1 + Math.min(3, share / 240_000) : tr.width;
     tr.on = active ? 1 : 0;
     return tr;
   }

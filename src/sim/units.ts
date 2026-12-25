@@ -57,7 +57,7 @@ import { BUILD, COMBAT, COMBAT2, ECONOMY, FORMATION, PATHING, WAR } from './econ
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
-import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, Spells } from './spells';
+import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, Spells, type ManaCounts, type ManaTaker } from './spells';
 import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT } from './buildings';
 import { HEAD_RULES, Heads, type HeadGift } from './heads';
 import { HALL_RULES, hallChecksum, isBlessed, newHall, type Hall } from './hall';
@@ -150,11 +150,14 @@ export interface Dummy {
   /** Seated by a chant until this tick (Kin-dummies). */
   sitUntil: number;
 }
-/** Step 10b: a lodge's line: the Kin (ids, the first one is inside or going in), ticks of training left, the rally point. */
+/** Step 10b: a lodge's line: the Kin (ids, the first one is inside or going in), its training, the rally point. */
 export interface LodgeQueue {
   readonly lodge: number;
   readonly ids: number[];
-  left: number;
+  /** Step 135: the milli-mana the one inside needs and has had so far, and whether the lodge is switched off (it takes no mana). */
+  need: number;
+  got: number;
+  off: boolean;
   rally: V | null;
   /** Warriors it has trained (each takes the next place in the yard or at the rally point). */
   made: number;
@@ -426,6 +429,8 @@ type UnitOrder =
   | { readonly kind: 'trainCall'; readonly lodge: number; readonly count?: number }
   /** Step 102: the lodge goes on training idle Kin by itself (on / off). */
   | { readonly kind: 'repeatTrain'; readonly lodge: number; readonly on: boolean }
+  /** Step 135: the lodge takes mana for its training (on), or none: the one inside waits. */
+  | { readonly kind: 'lodgeMana'; readonly lodge: number; readonly on: boolean }
   /** Step 102: how the village's Kin work on their own: the share (per cent) that stock the woodpile, and how many stay idle. */
   | { readonly kind: 'workPlan'; readonly village: number; readonly woodPct: number; readonly keepFree: number }
   /** Step 10b: cancel training: a Kin (id) in the line, or (id 0) the last one waiting, else the one inside. */
@@ -491,7 +496,7 @@ type UnitOrder =
   /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
   | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'growHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'workPlan', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'growHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'lodgeMana', 'workPlan', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
 
 /** Step 9b: where a Hut site's builders work, where its wood is put down and its door (sphere points), and its village. */
 export interface SiteInfo {
@@ -1280,6 +1285,7 @@ export class Units {
       lavaReached: (pt, v) => this.lavaReached(pt, v),
       lavaCooled: (pts) => { for (const pt of pts) this.paths.setHot(pt, false); },
       manaCounts: (v) => this.manaCounts(v),
+      manaTakers: (v) => this.manaTakers(v),
       quake: (at, r, village, wave) => this.quake(at, r, village, wave),
       rift: (at, pts, village) => this.rift(at, pts, village),
       shoveOff: (a, b, r, d) => this.shoveOff(a, b, r, d),
@@ -1315,17 +1321,49 @@ export class Units {
   }
 
   // ---------------------------------------------------------------- step 12a: praying, casting, the ground changing
-  /** Per village: Kin (not warriors), Kin praying at its Spirit Circle, Kin dancing at its Campfire. */
-  manaCounts(v: number): [number, number, number] {
-    let kin = 0, praying = 0, dancing = 0;
-    const circle = this.circleOf(v);
+  /** Step 135: who makes a village's mana, by what they are doing (never a phantom or a Wanderer). */
+  manaCounts(v: number): ManaCounts {
+    const c: ManaCounts = { caller: 0, working: 0, resting: 0, idle: 0, warMoving: 0, warIdle: 0 };
+    const beds = new Map<number, number>();
     for (const u of this.list) {
-      if (u.village !== v || u.type !== KIN || u.state !== ALIVE || u.role !== ROLE_KIN) continue;
-      kin++;
-      if (u.order === ORDER_ACT && u.act === DO_PRAY && u.acting && circle && u.actId === circle.id) praying++;
-      else if (u.order === ORDER_WANDER && u.eve === EVE_DANCE && u.acting) dancing++;
+      if (u.village !== v || u.state !== ALIVE || u.phantomT || u.role === ROLE_WANDERER) continue;
+      if (u.type === CALLER) c.caller++;
+      else if (u.type !== KIN) continue;
+      else if (isWarrior(u)) {
+        if (u.walking) c.warMoving++;
+        else c.warIdle++;
+      } else if (this.atWork(u)) c.working++;
+      else {
+        // Resting: sent inside a Hut, or at home in its own (village life), as births count them (step 130), up to its beds.
+        const hut = u.stay && u.inside ? u.stay : u.order === ORDER_WANDER ? u.homeId : 0;
+        const b = hut ? this.building(hut) : undefined;
+        const n = beds.get(hut) ?? 0;
+        if (b && n < this.bedsOf(b)) {
+          beds.set(hut, n + 1);
+          c.resting++;
+        } else c.idle++;
+      }
     }
-    return [kin, praying, dancing];
+    return c;
+  }
+
+  /** Step 135: a Kin on a job: chopping, building, hauling, crafting a vessel, praying, cracking the Sky Stone, dancing. */
+  private atWork(u: Unit): boolean {
+    if (u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_HAUL || u.craft) return true;
+    if (u.order === ORDER_ACT) return u.act !== DO_FIGHT && u.act !== DO_FLEE;
+    return u.order === ORDER_WANDER && u.eve === EVE_DANCE && u.acting;
+  }
+
+  /** Step 135: a village's lodges with a Kin training inside that are switched on. */
+  manaTakers(v: number): ManaTaker[] {
+    const out: ManaTaker[] = [];
+    for (const q of this.lodgeQ.values()) {
+      if (q.off || q.got >= q.need || !this.byId(q.ids[0] ?? 0)?.inside) continue;
+      const b = this.building(q.lodge);
+      if (!b || !this.lodgeReady(b) || this.villageOfSite(b) !== v) continue;
+      out.push({ need: q.need - q.got, most: Math.ceil(q.need / WAR.trainMinTicks), give: (m) => (q.got += m) });
+    }
+    return out;
   }
 
   /** Step 12a: where a village's Spirit Circle totem stands (sphere position), or null (the renderer's prayer motes). */
@@ -3766,6 +3804,7 @@ export class Units {
       case 'trainCall':
       case 'cancelTrain':
       case 'repeatTrain':
+      case 'lodgeMana':
       case 'rally':
       case 'attack':
       case 'attackMove':
@@ -5650,7 +5689,7 @@ export class Units {
   private makeQueue(lodge: number): LodgeQueue {
     let q = this.lodgeQ.get(lodge);
     if (!q) {
-      q = { lodge, ids: [], left: 0, rally: null, made: 0, repeat: false };
+      q = { lodge, ids: [], need: 0, got: 0, off: false, rally: null, made: 0, repeat: false };
       this.lodgeQ.set(lodge, q);
     }
     return q;
@@ -5881,6 +5920,11 @@ export class Units {
         if (b && this.lodgeReady(b)) this.makeQueue(cmd.lodge).repeat = cmd.on;
         break;
       }
+      case 'lodgeMana': {
+        const b = this.building(cmd.lodge);
+        if (b && this.lodgeReady(b)) this.makeQueue(cmd.lodge).off = !cmd.on;
+        break;
+      }
       case 'cancelTrain': {
         const q = this.lodgeQ.get(cmd.lodge);
         if (!q || !q.ids.length) return;
@@ -5890,7 +5934,7 @@ export class Units {
         if (k < 0) return;
         const u = this.byId(id);
         q.ids.splice(k, 1);
-        if (k === 0) q.left = 0;
+        if (k === 0) q.got = q.need = 0;
         if (u && u.order === ORDER_TRAIN) {
           // Back to village life (the one inside steps out of the door as a Kin again).
           u.inside = false;
@@ -6075,7 +6119,7 @@ export class Units {
         if (ok && u && u.state === ALIVE && u.order === ORDER_TRAIN && u.lodge === q.lodge) continue;
         // Out of the line (another order, gone, or the lodge is gone).
         q.ids.splice(k, 1);
-        if (k === 0) q.left = 0;
+        if (k === 0) q.got = q.need = 0;
         // 13a-fix: one sent on to another lodge's line stays in that one.
         if (u && !(u.order === ORDER_TRAIN && u.lodge !== q.lodge)) {
           u.inside = false;
@@ -6092,7 +6136,7 @@ export class Units {
       }
       const head = q.ids.length ? this.byId(q.ids[0]) : undefined;
       if (head && head.inside) {
-        if (--q.left <= 0) {
+        if (q.got >= q.need) {
           q.ids.shift();
           this.graduate(head, q, b);
         }
@@ -6104,7 +6148,8 @@ export class Units {
         head.walking = false;
         this.unwait(head);
         head.path = null;
-        q.left = WAR.trainTicks[Units.lodgeRole(b.type) - ROLE_SHIELD];
+        q.need = WAR.trainMana[b.type - LODGE_SHIELD] * 1000;
+        q.got = 0;
       }
       if (q.repeat && (this.tickNo + q.lodge) % 10 === 0) this.recruit(q, b);
       for (let k = 0; k < q.ids.length; k++) {
@@ -9962,7 +10007,8 @@ export class Units {
     mix(this.wrecks.length);
     for (const q of this.lodgeQ.values()) {
       if (q.repeat) mix(-7);
-      mix(q.lodge); mix(q.left); mix(q.made); mix(q.ids.length);
+      if (q.off) mix(-8);
+      mix(q.lodge); mix(q.need); mix(q.got); mix(q.made); mix(q.ids.length);
       for (const id of q.ids) mix(id);
       mix(q.rally ? q.rally[0] : 0); mix(q.rally ? q.rally[1] : 0);
     }
