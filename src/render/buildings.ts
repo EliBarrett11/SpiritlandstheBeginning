@@ -8,6 +8,7 @@ import { takeShape } from './shapesAhead';
 import { CUTOUT_LAYER, gustAt, uWind } from './trees';
 import { dusted, wetColour, wetRough } from './weather';
 import { FIRE_SHADOW_LAYER, type FireSource } from './fireLight';
+import { STOREHOUSE } from '../sim/buildings';
 import type { CampfireSpot } from './campfireFx';
 import { seaTime } from './sea';
 import { R } from './terrainMath';
@@ -80,12 +81,17 @@ export interface HutTarget {
   pulse?: number;
   /** Step 16a: a vessel that moves and turns: its frame is worked out again every sync. */
   moving?: boolean;
+  /** Step 144: a Storehouse's logs and baskets, as the pile models' progress (woodpileProgress, foodpileProgress). */
+  logs?: number;
+  food?: number;
 }
 
 interface Shown extends HutTarget {
   /** Progress shown (eases towards the target), and the size it belongs to. */
   shownP: number;
   shownSize: number;
+  shownLogs?: number;
+  shownFood?: number;
   origin: THREE.Vector3;
   x: THREE.Vector3;
   up: THREE.Vector3;
@@ -407,7 +413,7 @@ function tribeModel(m: number, tribe: number): number {
 }
 
 /** Step 8: the models a building draws: a Hut by its size and progress, the Campfire and Spirit Circle whole. */
-function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; shownP: number; tribe: number }): { model: number; p: number; down: boolean }[] {
+function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; shownP: number; tribe: number; ruinS?: number; shownLogs?: number; shownFood?: number }): { model: number; p: number; down: boolean }[] {
   // Step 57: one the Kin are still building shows its plot's marking stakes and cord (a Hut's, or a 3 x 3 building's)
   // until it is finished.
   if ((s.type === 1 || s.type === 2) && s.shownP < FINISHED_P - 1e-3) return [{ model: s.type === 1 ? MODEL.small : MODEL.balloonHut, p: Math.min(s.shownP, 0.2), down: false }];
@@ -424,6 +430,12 @@ function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; 
   // Step 16a: the Dock and Balloon Hut (rules types 9, 10) and the vessels (render-only types).
   if (s.type === 9) return [{ model: tribeModel(MODEL.dock, s.tribe), p: s.shownP, down: false }];
   if (s.type === 10) return [{ model: tribeModel(MODEL.balloonHut, s.tribe), p: s.shownP, down: false }];
+  // Step 144: the Storehouse (rules type 11), and what it holds once it is finished.
+  if (s.type === STOREHOUSE) {
+    const out = [{ model: tribeModel(MODEL.storehouse, s.tribe), p: s.shownP, down: false }];
+    if (s.shownP >= 1 && (s.ruinS ?? -1) < 0) out.push({ model: MODEL.storelogs, p: s.shownLogs ?? 0, down: false }, { model: MODEL.foodpile, p: s.shownFood ?? 0, down: false });
+    return out;
+  }
   if (s.type === CANOE_T) return [{ model: MODEL.canoe, p: FINISHED_P, down: false }];
   if (s.type === BALLOON_T) return [{ model: MODEL.balloon, p: FINISHED_P, down: false }];
   const draws = hutDraws(s.shownSize, s.fromSize, s.shownP);
@@ -638,6 +650,11 @@ export class BuildingView {
       }
       const target = s.finished ? FINISHED_P : s.progress;
       s.shownP = s.shownP < target ? Math.min(target, s.shownP + (s.type === 3 || s.type === SITEPILE_T ? WOODPILE_RATE : SHOW_RATE) * dt) : target;
+      if (s.type === STOREHOUSE) {
+        const ease = (shown: number | undefined, to: number): number => (shown === undefined || shown > to ? to : Math.min(to, shown + WOODPILE_RATE * dt));
+        s.shownLogs = ease(s.shownLogs, s.logs ?? 0);
+        s.shownFood = ease(s.shownFood, s.food ?? 0);
+      }
       const d = this.v.copy(s.origin).sub(cam).length();
       // Detail level and cross-fade (one or two levels, in reused slots).
       const lods = this.lodSlots;

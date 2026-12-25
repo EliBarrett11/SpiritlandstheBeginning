@@ -45,7 +45,7 @@ export const DOCK = 9;
 /** Step 16a: the Balloon Hut (3 x 3 cells, any of 8 facings): Kin make balloons at it. */
 export const BALLOON_HUT = 10;
 export const BALLOON_CELLS = 3;
-/** Step 137: the Storehouse (3 x 3 cells, any of 8 facings): keeps wood and food; as many as you like, away from home too. */
+/** Step 144: the Storehouse (3 x 3 cells, any of 8 facings): keeps wood and food; as many as you like, away from home too. */
 export const STOREHOUSE = 11;
 export const STOREHOUSE_CELLS = 3;
 export const BUILDING_TYPE_NAMES = ['Hut', 'Campfire', 'Spirit Circle', 'Woodpile', 'Shieldbearer lodge', 'Emberthrower lodge', 'Truthsinger lodge', 'Shade lodge', 'Watch Tower', 'Dock', 'Balloon Hut', 'Storehouse'] as const;

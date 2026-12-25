@@ -1,5 +1,5 @@
 /**
- * Step 137 (Elliott): food. Pure, integer-only and deterministic, like the rest of src/sim.
+ * Step 144 (Elliott): food. Pure, integer-only and deterministic, like the rest of src/sim.
  *
  * Food comes from groves: fruiting plants of the terrain they stand in, found in the land the way the wild men's bands
  * are placed. Every tribe has one of its own at the same distance from its Spirit Circle; the richer ones lie about as

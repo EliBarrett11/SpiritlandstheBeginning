@@ -47,7 +47,7 @@ export interface MatchCommand {
   readonly wild?: number;
   /** Step 100: the weather (WEATHER_OFF .. WEATHER_WILD; off when left out). Look only. */
   readonly weather?: number;
-  /** Step 137: food: groves in the land (1; none when left out). */
+  /** Step 144: food: groves in the land (1; none when left out). */
   readonly food?: number;
 }
 

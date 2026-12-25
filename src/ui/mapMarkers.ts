@@ -13,7 +13,7 @@
  * the far side of the planet are skipped. The sprites are drawn once into small canvases; a frame is drawImage calls.
  */
 import * as THREE from 'three/webgpu';
-import { ICON_BALLOON, ICON_CANOE, ICON_EMBER, ICON_HUT, ICON_LOOKOUT, ICON_SHADE, ICON_SHIELD, ICON_SHRINE, ICON_SINGER } from './icons';
+import { ICON_BALLOON, ICON_CANOE, ICON_EMBER, ICON_FOOD, ICON_HUT, ICON_LOOKOUT, ICON_SHADE, ICON_SHIELD, ICON_SHRINE, ICON_SINGER, ICON_STORE } from './icons';
 
 /** The tribes' marker dyes (Bison red, Lion blue, Serpent green, Owl ochre), brightened for small sizes; Wanderers grey. */
 export const TRIBE_MARK = ['#d2492f', '#4a7fd6', '#47a75b', '#ddb03a'];
@@ -43,8 +43,8 @@ export interface MarkerSources {
   buildings: (each: (top: THREE.Vector3, tribe: number, type: number, done: boolean, mine: boolean) => void) => void;
 }
 
-/** Badge mark by building type (rules types 0 Hut .. 10 Balloon Hut; Campfire and Woodpile get none). */
-const BUILDING_MARK: (string | null)[] = [ICON_HUT, null, ICON_SHRINE, null, ICON_SHIELD, ICON_EMBER, ICON_SINGER, ICON_SHADE, ICON_LOOKOUT, ICON_CANOE, ICON_BALLOON];
+/** Badge mark by building type (rules types 0 Hut .. 11 Storehouse, then a food grove; Campfire and Woodpile get none). */
+const BUILDING_MARK: (string | null)[] = [ICON_HUT, null, ICON_SHRINE, null, ICON_SHIELD, ICON_EMBER, ICON_SINGER, ICON_SHADE, ICON_LOOKOUT, ICON_CANOE, ICON_BALLOON, ICON_STORE, ICON_FOOD];
 const ROLE_MARK: (string | null)[] = [null, ICON_SHIELD, ICON_EMBER, ICON_SINGER, ICON_SHADE];
 
 const SPRITE = 64;

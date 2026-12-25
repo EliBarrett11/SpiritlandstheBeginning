@@ -90,7 +90,7 @@ export class Woods {
   /** Step 9b: logs a village started with (the match start), and logs built into Huts of a finished size. */
   startWood = 0;
   builtIn = 0;
-  /** Step 137: logs lost with destroyed Storehouses. */
+  /** Step 144: logs lost with destroyed Storehouses. */
   lostWood = 0;
   /** Step 9b: trees marked by a Hut plot (1): they never grow back, and their stump is dug out when it is levelled. */
   readonly cleared: Uint8Array;
@@ -555,7 +555,7 @@ export class Woods {
     this.version++;
   }
 
-  /** Step 137: a store is gone (a Storehouse destroyed): its logs leave the tribe's count. Returns how many there were. */
+  /** Step 144: a store is gone (a Storehouse destroyed): its logs leave the tribe's count. Returns how many there were. */
   lose(pileId: number, tribe: number): number {
     const n = this.pile.get(pileId) ?? 0;
     this.pile.delete(pileId);

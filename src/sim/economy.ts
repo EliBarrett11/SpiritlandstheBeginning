@@ -122,7 +122,7 @@ export const BUILD = {
   dockStageWood: [1, 2, 2, 1] as const,
   balloonWood: 8,
   balloonStageWood: [2, 2, 2, 2] as const,
-  /** Step 137: the Storehouse (type 11, 3 x 3 cells): wood, its split over the four stages, one Kin's work (about 50 s), levelling, builders. */
+  /** Step 144: the Storehouse (type 11, 3 x 3 cells): wood, its split over the four stages, one Kin's work (about 50 s), levelling, builders. */
   storeWood: 8,
   storeStageWood: [2, 2, 2, 2] as const,
   storeWorkTicks: 500,
@@ -200,7 +200,7 @@ export const BUILD = {
 } as const;
 
 /**
- * Step 137 (Elliott): food. The plan: https://claude.ai/artifact/Lf4XbFoSCQB42iUPUNAi52. Integers only; times in 10 Hz
+ * Step 144 (Elliott): food. The plan: https://claude.ai/artifact/Lf4XbFoSCQB42iUPUNAi52. Integers only; times in 10 Hz
  * ticks, lengths in cm.
  */
 export const FOOD = {

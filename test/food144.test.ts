@@ -6,7 +6,7 @@ import { GATHER_NONE, GATHER_PLENTY, type Grove } from '../src/sim/food';
 import { ALIVE, KIN, ORDER_GATHER, ORDER_WANDER, unitsFromCm, type Unit } from '../src/sim/units';
 import { pointIndex } from '../src/sim/cube';
 
-/** Step 137: Storehouses, groves and gathering. */
+/** Step 144: Storehouses, groves and gathering. */
 function match(seed: number, villages = [0, 1], kin = 12, food = 1): World {
   const w = new World(seed);
   for (const v of villages) w.issue({ kind: 'setupVillage', village: v, huts: 3, kin, wood: 40 });
@@ -46,7 +46,7 @@ function storeBy(w: World, g: { p: readonly number[] }, v = 0): Building {
 }
 const own = (w: World, v = 0): Grove => w.units.food.groves.find((g) => g.owner === v)!;
 
-describe('step 137: groves', () => {
+describe('step 144: groves', () => {
   it('on 12 maps every side has a grove of its own at a like distance, and the shared ones are fair', () => {
     for (let seed = 1; seed <= 12; seed++) {
       const w = match(seed);
@@ -93,7 +93,7 @@ describe('step 137: groves', () => {
   }, 60000);
 });
 
-describe('step 137: the Storehouse', () => {
+describe('step 144: the Storehouse', () => {
   it('may stand away from home, not on another tribe’s land, and opens no land to build on', () => {
     const w = match(1);
     const g = own(w);
@@ -156,7 +156,7 @@ describe('step 137: the Storehouse', () => {
   }, 120000);
 });
 
-describe('step 137: gathering', () => {
+describe('step 144: gathering', () => {
   it('Kin sent to a grove pick and carry about three baskets a minute each', () => {
     const w = match(2);
     const U = w.units, g = own(w);

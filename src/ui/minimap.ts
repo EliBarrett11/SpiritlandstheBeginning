@@ -6,7 +6,7 @@ import { CAP_RAD, dirToMap, groundColour, mapFrame, mapToDir, type MapFrame, typ
 export interface MapDot {
   p: readonly number[];
   tribe: number;
-  kind: 'unit' | 'warrior' | 'caller' | 'building' | 'village';
+  kind: 'unit' | 'warrior' | 'caller' | 'building' | 'village' | 'food';
 }
 
 const SIZE = 196;
@@ -208,7 +208,7 @@ export class Minimap {
     // Buildings, then people, then the Spiritcallers on top.
     for (const pass of ['building', 'unit', 'caller'] as const)
       for (const dt of dots) {
-        const k = dt.kind === 'warrior' ? 'unit' : dt.kind === 'village' ? 'building' : dt.kind;
+        const k = dt.kind === 'warrior' ? 'unit' : dt.kind === 'village' || dt.kind === 'food' ? 'building' : dt.kind;
         if (k !== pass) continue;
         const q = P(dt.p);
         if (!q.inside) continue;
@@ -218,6 +218,15 @@ export class Minimap {
           g.strokeStyle = 'rgba(0,0,0,0.6)';
           g.fillRect(q.x - 2.5, q.y - 2.5, 5, 5);
           g.strokeRect(q.x - 2.5, q.y - 2.5, 5, 5);
+        } else if (dt.kind === 'food') {
+          // Step 144: a grove found: a ripe fruit.
+          g.fillStyle = '#e2622b';
+          g.strokeStyle = 'rgba(0,0,0,0.7)';
+          g.lineWidth = 1;
+          g.beginPath();
+          g.arc(q.x, q.y, 2.8, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
         } else if (dt.kind === 'village') {
           g.strokeStyle = col;
           g.lineWidth = 1.5;

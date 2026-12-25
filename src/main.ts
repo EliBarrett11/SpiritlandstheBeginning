@@ -1,3 +1,4 @@
+import { GroveView } from './render/groveView';
 import { warmPipelines } from './render/warmup';
 import './ui/style.css';
 import { World, TICK_MS, DEFAULT_SEED } from './sim';
@@ -81,7 +82,7 @@ import { MID_END } from './render/trees';
 import { HerCam } from './render/herCam';
 import { DummyView } from './render/dummies';
 import { T_FALLEN, T_FULL } from './sim/wood';
-import { DOCK, BALLOON_HUT, DESTROYED } from './sim/buildings';
+import { DOCK, BALLOON_HUT, DESTROYED, STOREHOUSE } from './sim/buildings';
 import { HUT, WOODPILE, LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH, LODGE_SHADE, PROGRESS_FULL, TOWER, isKinBuilt, isKinMade, isLodge } from './sim/buildings';
 import { Groundcover, loadPlantTextures, setBareAt, setDesertAt, setJungleAt, setSavannaAt, setTundraAt, setMireAt, setAshAt, setEmberAt, setStoneAt, setSaltAt, setHillLakeShift } from './render/groundcover';
 import { RockView } from './render/rocks';
@@ -394,13 +395,18 @@ async function boot(): Promise<void> {
   budget.register('Cliffs', 0.3);
   const lake = lakeField(world.terrain.heights);
   const grassAvg = textures.manifest.materials[0].avgLinear;
-  const ground = new Groundcover(await loadPlantTextures(renderer, software), grassAvg, heightField, villageDirs, lake);
+  const plantTextures = await loadPlantTextures(renderer, software);
+  const ground = new Groundcover(plantTextures, grassAvg, heightField, villageDirs, lake);
   const grassParam = params.get('grass');
   ground.setDensity(grassParam === null ? Math.max(0.25, gfx.grass) : Number(grassParam));
   scene.add(ground.group);
   const rocks = new RockView(world.boulders, textures, heightField, villageDirs, lake);
   scene.add(rocks.group);
   console.info('[rocks]', world.boulders.count, 'boulders from the rules');
+  // Step 144: the food groves (the rules place them as the match starts).
+  const groveView = new GroveView(world.units.food, plantTextures, (x, y, z) => heightField.groundDir(x, y, z));
+  scene.add(groveView.group);
+  budget.register('Food groves', 0.1);
   // Step 62: the Watcher Heads (ancient sites from the rules).
   budget.register('Watcher Heads', 0.1);
   budget.register('Sky Stone', 0.15);
@@ -551,7 +557,7 @@ async function boot(): Promise<void> {
     recorder.rivals(() => (rivals = rivalVillages.map((v) => new Rival(world, v, level, nearestSide(world, v, sides)))));
     rival = rivals[0] ?? null;
     // (Step 102: a saved match brings its own start command.)
-    if (rivals.length && !world.locked && !resuming) world.issue({ kind: 'startMatch', villages: sides, popCap: pop, wild: spellTestOn ? 0 : wild, weather: spellTestOn ? WEATHER_OFF : weather });
+    if (rivals.length && !world.locked && !resuming) world.issue({ kind: 'startMatch', villages: sides, popCap: pop, wild: spellTestOn ? 0 : wild, weather: spellTestOn ? WEATHER_OFF : weather, food: spellTestOn || params.get('food') === '0' ? 0 : 1 });
     if (rivals.length && !spellTestOn && weather !== WEATHER_OFF && !gfx.simple) post.addClouds(atmosphere, seeThrough.over);
     screens?.showChip(true);
   };
@@ -824,7 +830,7 @@ async function boot(): Promise<void> {
   scene.add(hoverRing.mesh);
   const settingsMenu = new SettingsMenu({
     busy: (on) => world.issue({ kind: 'setBusy', village: PLAYER_VILLAGE, on }),
-    plan: (woodPct, keepFree) => world.issue({ kind: 'workPlan', village: PLAYER_VILLAGE, woodPct, keepFree }),
+    plan: (woodPct, keepFree, food) => world.issue({ kind: 'workPlan', village: PLAYER_VILLAGE, woodPct, keepFree, food }),
     edge: (on) => (cam.edgeScroll = on),
     seeThrough: (on) => (seeThrough.enabled = on),
     tribeRings: (on) => (tribeRings.enabled = on),
@@ -908,6 +914,7 @@ async function boot(): Promise<void> {
     lodgeName: (type: number) => siteName(type).replace(/^the/, 'The'),
     circleAt: (x: number, y: number) => build.circleAt(x, y),
     hoverOrder: () => build.hoverOrder,
+    explored: (point: number) => !fogMap || world.vision.knows(PLAYER_VILLAGE % 4, point),
     hoverOwn: () => !!build.hover && world.units.villageOfSite(build.hover) === PLAYER_VILLAGE && isKinMade(build.hover),
     // Step 11a.
     anyBuildingAt: (x: number, y: number) => build.buildingAt(x, y),
@@ -1020,6 +1027,13 @@ async function boot(): Promise<void> {
         markerTop.set(d[0], d[1], d[2]).normalize();
         markerTop.multiplyScalar(R + heightField.groundDir(markerTop.x, markerTop.y, markerTop.z) + (b.type === HUT ? 4.6 : b.type === TOWER ? 9 : 6));
         each(markerTop, v < 0 ? -1 : v % 4, b.type, b.progress >= PROGRESS_FULL, v === PLAYER_VILLAGE);
+      }
+      // Step 144: the groves found (the mark after the buildings').
+      for (const o of world.units.food.groves) {
+        if (fogMap && !world.vision.knows(tribe, o.point)) continue;
+        markerTop.set(o.p[0], o.p[1], o.p[2]).normalize();
+        markerTop.multiplyScalar(R + heightField.groundDir(markerTop.x, markerTop.y, markerTop.z) + 4);
+        each(markerTop, -1, STOREHOUSE + 1, true, true);
       }
     },
   });
@@ -1345,6 +1359,7 @@ async function boot(): Promise<void> {
       if (t !== playerTribe && !known(b.face, b.i, b.j)) continue;
       out.push({ p: cubePos(b.face, b.i, b.j), tribe: t, kind: 'building' });
     }
+    for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(playerTribe, o.point)) out.push({ p: o.p, tribe: -1, kind: 'food' });
     for (const u of world.units.list) {
       if (u.state !== ALIVE || kin.hidden.has(u.id) || callers.hidden.has(u.id)) continue;
       // A disguised enemy Shade shows as a Kin of the tribe it imitates; Wanderers are grey.
@@ -2217,6 +2232,31 @@ async function boot(): Promise<void> {
       orders,
     },
     /** Step 9b: Huts, sites, housing and births (tools). */
+    /** Step 144, tools: the food groves, a finished Storehouse beside one, every grove drawn as one terrain's. */
+    food: {
+      groves: () => world.units.food.groves.map((g) => ({ id: g.id, owner: g.owner, terrain: g.terrain, food: g.food, dir: [...g.p], point: g.point })),
+      store: (id: number, v = PLAYER_VILLAGE, food = 60, wood = 40) => {
+        const g = world.units.food.grove(id)!, G = world.units.graph;
+        const d = (p: number): number => Math.hypot(G.pos[p * 3] - g.p[0], G.pos[p * 3 + 1] - g.p[1], G.pos[p * 3 + 2] - g.p[2]) * (R / SPHERE_UNITS);
+        const near = Array.from({ length: G.count }, (_, p) => p).filter((p) => d(p) < 36).sort((p, q) => d(p) - d(q));
+        for (const p of near)
+          for (const f of [0, 2, 4, 6]) {
+            const face = G.face[p], i = G.idx[p] % (GRID_N + 1), j = Math.trunc(G.idx[p] / (GRID_N + 1));
+            if (world.units.canPlaceHut(v, face, i, j, f, STOREHOUSE) !== 'ok') continue;
+            world.issue({ kind: 'placeHut', village: v, face, i, j, facing: f, ids: [], type: STOREHOUSE });
+            world.step();
+            const b = world.buildings.list[world.buildings.list.length - 1];
+            world.issue({ kind: 'advance', id: b.id, amount: PROGRESS_FULL });
+            world.step();
+            world.units.food.stock.set(b.id, food);
+            for (let n = 0; n < wood; n++) world.woods.deliver(b.id, v);
+            return { id: b.id, ...hutFrame(b) };
+          }
+        return null;
+      },
+      showAs: (terrain: number) => groveView.showAs(terrain),
+      stored: (v = PLAYER_VILLAGE) => world.units.foodOf(v),
+    },
     village: {
       state: () => ({
         tick: world.tick,
@@ -2987,7 +3027,7 @@ async function boot(): Promise<void> {
     }
     savedGame.groups.forEach((g, k) => (orders.groups[k] = g));
     if (savedGame.view) cam.setView({ dir: savedGame.view.dir as [number, number, number], altitude: savedGame.view.altitude });
-    settingsMenu.setPlan(world.units.woodPct[me], world.units.keepFree[me]);
+    settingsMenu.setPlan(world.units.woodPct[me], world.units.keepFree[me], world.units.foodPlan[me]);
     settingsMenu.setBusy(!!world.units.busy[me]);
     screens.setSpeed(savedGame.speed);
     screens.setPaused(true);
@@ -3241,6 +3281,7 @@ async function boot(): Promise<void> {
     budget.measure('Grass', () => ground.updateGrass(cam.camera, sunV, sunColour));
     budget.measure('Plants', () => ground.updatePlants(cam.camera));
     budget.measure('Rocks', () => rocks.update(cam.camera));
+    budget.measure('Food groves', () => groveView.update(cam.camera.position));
     budget.measure('Watcher Heads', () => {
       headView.update(now / 1000, dts);
       hallView?.update(now / 1000, dts);

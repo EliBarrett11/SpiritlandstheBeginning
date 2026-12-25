@@ -11,7 +11,7 @@ import {
 } from './hutKit';
 
 /** Their place in BuildingView's models: after hutKit's, each tribe's small, annex, large in MODEL's order. */
-export const TRIBE_HUTS = 16;
+export const TRIBE_HUTS = 19;
 
 type Piece = { readonly id: number };
 type LockName = `lock${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7}`;

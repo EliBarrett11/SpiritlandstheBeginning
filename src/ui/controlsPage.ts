@@ -67,6 +67,10 @@ export const CONTROLS: readonly Group[] = [
     ['Shift + click', 'Place it and keep placing; the selected Kin build them in turn'],
     ['Delete', 'Cancel the selected plot or building work'],
   ]],
+  ['Food', [
+    ['Right-click a grove', 'The selected Kin gather there and carry baskets to the nearest Storehouse'],
+    ['Settings: Food', 'How much idle Kin gather on their own (within 40 m of a Storehouse)'],
+  ]],
   ['Huts', [
     ['Right-click a Hut', 'The selected Kin or warriors go inside: births and growth go faster'],
     ['Click a Hut', 'Its births and growth; send one in, let them out, grow it now for wood'],
