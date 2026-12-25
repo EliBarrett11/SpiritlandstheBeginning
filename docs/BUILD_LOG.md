@@ -4,6 +4,21 @@ Newest entry at the top.
 
 ---
 
+## Step 143: Serpent and Owl live in normal matches (2026-12-25)
+
+Elliott: "Push Green and Yellow." All four tribes now wear their own clothes and build their own buildings in every match (steps 123 and 137 to 142 go live with this).
+
+- `LOOKS` and `buildTribeModels` (`tribeDress.ts`) hold all four tribes in the tribes' order; `SERPENT_PROOF`, `OWL_PROOF` and `?proof=1` are gone. `?proof=0` still brings the shared looks back, to compare speed.
+- `matchFiles.json` rewritten: a match's basic files are 652 MB unpacked (851 files), were 511 MB (587). A first visit downloads more; after that the files are kept on the player's computer.
+
+**Tests:** full suite in three parts, 926 of 929 passed; the three that failed are the rules' speed limits (`tick10a`, `tick10b`, `tick12a`), which fail on this cloud machine for older versions too, and `src/sim` is unchanged. Shader check (`tribe=2&seed=3`, a normal match): 80 shaders, all accepted. The full ten-terrain shader check was not run (it runs out of memory here).
+
+**Perf:** not measured (cloud machine): please press F3 in a match with four tribes.
+
+**Time:** switching on 4 min, file list 4, shaders and tests 15. Wasted: nothing much.
+
+---
+
 ## Step 142: the Owl Shade; the Owl is complete (2026-12-25)
 
 Built from Elliott's five pictures (`art/raw/u30`). With it all five Owl units, the Huts and the other nine buildings are done. Still seen only with `?proof=1&tribe=3`; not live.

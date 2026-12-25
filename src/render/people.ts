@@ -25,7 +25,7 @@ import * as tsl from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TRIBE_LOOKS, SERPENT_PROOF, OWL_PROOF, TRIBE_DYES, TRIBE_LIGHT, SHADOW_LAYER } from './buildings';
+import { TRIBE_LOOKS, TRIBE_DYES, TRIBE_LIGHT, SHADOW_LAYER } from './buildings';
 import { FIRE_SHADOW_LAYER } from './fireLight';
 import { OUTFITS as ALL_TRIBES, punchStrikeFrame, logRestFrame, spiritShowMask, spiritKeepsColour, spiritV2, type ClipsFile, type DrawOutfit, type Outfit } from './peopleClips';
 import type { Placement } from './kinProps';
@@ -45,13 +45,13 @@ const {
 export type Sex = 'man' | 'woman';
 export const SEXES: readonly Sex[] = ['man', 'woman'];
 
-/** The outfits loaded: every tribe's, and the Bison's and Lion's own (`?proof=1`: the Serpent's and the Owl's too, while they are being made). */
-const OUTFITS: readonly Outfit[] = TRIBE_LOOKS ? [...ALL_TRIBES, 'shield4', 'kin4', 'ember4', 'truth4', 'shade4', 'shield5', 'kin5', 'ember5', 'truth5', 'shade5', ...(SERPENT_PROOF ? ['shield6', 'kin6', 'ember6', 'truth6', 'shade6'] as const : []), ...(OWL_PROOF ? ['shield7', 'kin7', 'ember7', 'truth7', 'shade7'] as const : [])] : ALL_TRIBES;
+/** The outfits loaded: the shared ones, and each tribe's own (Bison 4, Lion 5, Serpent 6, Owl 7). */
+const OUTFITS: readonly Outfit[] = TRIBE_LOOKS ? [...ALL_TRIBES, 'shield4', 'kin4', 'ember4', 'truth4', 'shade4', 'shield5', 'kin5', 'ember5', 'truth5', 'shade5', 'shield6', 'kin6', 'ember6', 'truth6', 'shade6', 'shield7', 'kin7', 'ember7', 'truth7', 'shade7'] : ALL_TRIBES;
 /** Each tribe's own clothes in place of the shared ones (Bison, Lion, Serpent, Owl). */
 const TRIBE_OUTFITS: readonly Partial<Record<DrawOutfit, Outfit>>[] = TRIBE_LOOKS
   ? [{ shield3: 'shield4', kin: 'kin4', ember: 'ember4', truth: 'truth4', shade: 'shade4' }, { shield3: 'shield5', kin: 'kin5', ember: 'ember5', truth: 'truth5', shade: 'shade5' },
-    ...(SERPENT_PROOF ? [{ shield3: 'shield6', kin: 'kin6', ember: 'ember6', truth: 'truth6', shade: 'shade6' }] as const : []),
-    ...(OWL_PROOF ? [{ shield3: 'shield7', kin: 'kin7', ember: 'ember7', truth: 'truth7', shade: 'shade7' }] as const : [])]
+    { shield3: 'shield6', kin: 'kin6', ember: 'ember6', truth: 'truth6', shade: 'shade6' },
+    { shield3: 'shield7', kin: 'kin7', ember: 'ember7', truth: 'truth7', shade: 'shade7' }]
   : [];
 
 /** Most people drawn at once (bones blended per person per frame). */
@@ -879,8 +879,8 @@ export async function loadPeople(): Promise<PeopleAssets> {
       L('eye', `${w}_eye.jpg`, true), L('hairAtlas', `${HAIR[w].atlas}_hair.png`, false),
       ...(TRIBE_LOOKS ? [L('headE4', `${w}_head_c_ember4.jpg`, true), L('bodyE4', `${w}_body_c_ember4.jpg`, true), L('headNE4', `${w}_head_n_ember4.jpg`, false), L('bodyNE4', `${w}_body_n_ember4.jpg`, false), L('headSE4', `${w}_head_c_ember4.jpg`, true, 512), L('bodySE4', `${w}_body_c_ember4.jpg`, true, 512),
         L('headE5', `${w}_head_c_ember5.jpg`, true), L('bodyE5', `${w}_body_c_ember5.jpg`, true), L('headSE5', `${w}_head_c_ember5.jpg`, true, 512), L('bodySE5', `${w}_body_c_ember5.jpg`, true, 512)] : []),
-      ...(SERPENT_PROOF ? [L('headE6', `${w}_head_c_ember6.jpg`, true), L('bodyE6', `${w}_body_c_ember6.jpg`, true), L('headSE6', `${w}_head_c_ember6.jpg`, true, 512), L('bodySE6', `${w}_body_c_ember6.jpg`, true, 512)] : []),
-      ...(OWL_PROOF ? [L('headE7', `${w}_head_c_ember7.jpg`, true), L('bodyE7', `${w}_body_c_ember7.jpg`, true), L('headSE7', `${w}_head_c_ember7.jpg`, true, 512), L('bodySE7', `${w}_body_c_ember7.jpg`, true, 512)] : []),
+      L('headE6', `${w}_head_c_ember6.jpg`, true), L('bodyE6', `${w}_body_c_ember6.jpg`, true), L('headSE6', `${w}_head_c_ember6.jpg`, true, 512), L('bodySE6', `${w}_body_c_ember6.jpg`, true, 512),
+      L('headE7', `${w}_head_c_ember7.jpg`, true), L('bodyE7', `${w}_body_c_ember7.jpg`, true), L('headSE7', `${w}_head_c_ember7.jpg`, true, 512), L('bodySE7', `${w}_body_c_ember7.jpg`, true, 512),
       ...(HAIR[w].brows ? [L('brows', 'Eyebrows_M_Natural_hair.png', false)] : []),
       ...(HAIR[w].beard ? [L('beard', 'Beard_S_Full_hair.png', false)] : []),
     ]);
@@ -1143,13 +1143,13 @@ async function buildProps(): Promise<{ props: Record<string, THREE.BufferGeometr
     props.shieldBison = bake(makeBisonShield());
     props.shieldFaceBison = shieldFace(BISON_SHIELD_R);
     props.shieldFaceLion = shieldFace(BISON_SHIELD_R);
-    for (const k of [...(SERPENT_PROOF ? ['shieldFaceSerpent'] : []), ...(OWL_PROOF ? ['shieldFaceOwl'] : [])]) props[k] = shieldFace(BISON_SHIELD_R);
+    for (const k of ['shieldFaceSerpent', 'shieldFaceOwl']) props[k] = shieldFace(BISON_SHIELD_R);
     // (Each its own copy: a prop's shape carries the tribes of the people holding it.)
     props.drumFaceBison = drum.face.clone();
     props.drumFaceLion = drum.face.clone();
-    for (const k of [...(SERPENT_PROOF ? ['drumFaceSerpent'] : []), ...(OWL_PROOF ? ['drumFaceOwl'] : [])]) props[k] = drum.face.clone();
+    for (const k of ['drumFaceSerpent', 'drumFaceOwl']) props[k] = drum.face.clone();
   }
-  return { props, propTex: { ...(SERPENT_PROOF ? { shieldFaceSerpent: await tex('u21_shieldface.jpg', true), drumFaceSerpent: await tex('u24_drum.jpg', true) } : {}), ...(OWL_PROOF ? { shieldFaceOwl: await tex('u26_shieldface.jpg', true), drumFaceOwl: await tex('u29_drum.jpg', true) } : {}), ...(TRIBE_LOOKS ? { shieldFaceBison: await tex('u11_shieldface.jpg', true), shieldFaceLion: await tex('u16_shieldface.jpg', true), drumFaceBison: await tex('u14_drum.jpg', true), drumFaceLion: await tex('u19_drum.jpg', true) } : {}), shieldFace: shieldT, drumFace: drumT, rattle: rattleT, signs: signTexture() } };
+  return { props, propTex: { shieldFaceSerpent: await tex('u21_shieldface.jpg', true), drumFaceSerpent: await tex('u24_drum.jpg', true), shieldFaceOwl: await tex('u26_shieldface.jpg', true), drumFaceOwl: await tex('u29_drum.jpg', true), ...(TRIBE_LOOKS ? { shieldFaceBison: await tex('u11_shieldface.jpg', true), shieldFaceLion: await tex('u16_shieldface.jpg', true), drumFaceBison: await tex('u14_drum.jpg', true), drumFaceLion: await tex('u19_drum.jpg', true) } : {}), shieldFace: shieldT, drumFace: drumT, rattle: rattleT, signs: signTexture() } };
 }
 
 /** Step 108: the four tribes' signs side by side (white, the shape in red), drawn once. */
@@ -1841,12 +1841,12 @@ export class PeopleView {
     add('shieldFace', sf, 256, true, true);
     if (TRIBE_LOOKS) {
       add('shieldBison', lit());
-      for (const face of ['shieldFaceBison', 'shieldFaceLion', ...(SERPENT_PROOF ? ['shieldFaceSerpent'] : []), ...(OWL_PROOF ? ['shieldFaceOwl'] : [])]) {
+      for (const face of ['shieldFaceBison', 'shieldFaceLion', 'shieldFaceSerpent', 'shieldFaceOwl']) {
         const bf = lit();
         bf.colorNode = recolour(texture(T[face], uv().sub(0.5).mul(0.985).add(0.5)).rgb, propTribe()).mul(0.8);
         add(face, bf, 256, true, true);
       }
-      for (const face of ['drumFaceBison', 'drumFaceLion', ...(SERPENT_PROOF ? ['drumFaceSerpent'] : []), ...(OWL_PROOF ? ['drumFaceOwl'] : [])]) {
+      for (const face of ['drumFaceBison', 'drumFaceLion', 'drumFaceSerpent', 'drumFaceOwl']) {
         const db = lit();
         db.colorNode = recolour(texture(T[face], uv().sub(0.5).mul(0.97).add(0.5)).rgb, propTribe());
         add(face, db, 256, true, true);

@@ -140,8 +140,8 @@ function dress(K: LodgeLook): Dress {
 const BUILDERS = [buildCampfire, buildCircle, buildShieldLodge, buildEmberLodge, buildTruthLodge, buildShadeLodge, buildTower, buildDock, buildBalloonHut] as const;
 /** hutKit's MODEL number of each of BUILDERS. */
 export const DRESSED_MODELS = [3, 4, 7, 8, 9, 10, 11, 12, 13] as const;
-/** The tribes that have them so far, in the tribes' order. */
-const LOOKS = [BISON, LION] as const;
+/** The tribes, in the tribes' order. */
+const LOOKS = [BISON, LION, SERPENT, OWL] as const;
 export const DRESSED_TRIBES = LOOKS.length;
 
 /** Every dressed building at every detail level: the first tribe's in BUILDERS' order, then the next one's. */
@@ -152,19 +152,9 @@ export function buildTribeBuildings(seed = 6, looks: readonly LodgeLook[] = LOOK
   });
 }
 
-/** Every finished tribe's own Huts, then their other buildings, as BuildingView keeps them after hutKit's models. */
+/** Every tribe's own Huts, then their other buildings, as BuildingView keeps them after hutKit's models. */
 export function buildTribeModels(): HutModel[][] {
-  return [...buildBisonHuts(), ...buildLionHuts(), ...buildTribeBuildings()];
+  return [...buildBisonHuts(), ...buildLionHuts(), ...buildSerpentHuts(), ...buildOwlHuts(), ...buildTribeBuildings()];
 }
-/** The Serpent's Huts and other buildings, not finished yet: after all of those (buildings.ts: SERPENT_PROOF). */
-export function buildSerpentModels(): HutModel[][] {
-  return [...buildSerpentHuts(), ...buildTribeBuildings(6, [SERPENT])];
-}
-/** The Owl's Huts and other buildings, after the Serpent's. */
-export function buildOwlModels(): HutModel[][] {
-  return [...buildOwlHuts(), ...buildTribeBuildings(6, [OWL])];
-}
-/** Where the other buildings start, and what comes after them all. */
+/** Where the other buildings start. */
 export const TRIBE_BUILDINGS = TRIBE_HUTS + 3 * DRESSED_TRIBES;
-export const TRIBE_MODELS_END = TRIBE_BUILDINGS + DRESSED_MODELS.length * DRESSED_TRIBES;
-export const OWL_MODELS = TRIBE_MODELS_END + 3 + DRESSED_MODELS.length;

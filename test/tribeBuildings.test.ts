@@ -1,17 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { DOOR_H, LODS } from '../src/render/hutKit';
-import { buildSerpentModels, buildTribeBuildings, DRESSED_MODELS, DRESSED_TRIBES } from '../src/render/tribeDress';
+import { buildTribeBuildings, DRESSED_MODELS, DRESSED_TRIBES } from '../src/render/tribeDress';
 import { MODEL } from '../src/render/hutKit';
 
 const NAMES = ['campfire', 'circle', 'shield', 'ember', 'truth', 'shade', 'tower', 'dock', 'balloonHut'] as const;
-// (The Serpent's come after its three Huts, apart from the finished tribes'.)
-const finished = buildTribeBuildings(), all = [...finished, ...buildSerpentModels().slice(3)];
+const all = buildTribeBuildings();
 const row = (tribe: number, name: (typeof NAMES)[number]) => all[tribe * NAMES.length + NAMES.indexOf(name)];
 
-describe('the Bison, Lion and Serpent lodges and other buildings', () => {
+describe("the four tribes' lodges and other buildings", () => {
   it('stand in the order buildings.ts looks them up in', () => {
-    expect(finished.length).toBe(DRESSED_TRIBES * DRESSED_MODELS.length);
-    expect(all.length).toBe((DRESSED_TRIBES + 1) * DRESSED_MODELS.length);
+    expect(DRESSED_TRIBES).toBe(4);
+    expect(all.length).toBe(DRESSED_TRIBES * DRESSED_MODELS.length);
     expect(NAMES.map((n) => MODEL[n])).toEqual([...DRESSED_MODELS]);
   });
 
@@ -36,9 +35,9 @@ describe('the Bison, Lion and Serpent lodges and other buildings', () => {
   });
 
   it('the lodges keep a door one person high, and each wears its tribe\'s skull or head and banner', () => {
-    for (let t = 0; t <= DRESSED_TRIBES; t++) {
-      for (const n of ['shield', 'ember', 'truth'] as const) expect(row(t, n)[0].parts.find((p) => p.name === ['crossbar', 'lintel', 'lintel'][t])!.minY, n).toBeGreaterThan(DOOR_H);
-      for (const n of NAMES) for (const want of [['great skull', 'lion head', 'carved snake head'][t], 'banner']) expect(row(t, n)[0].parts.some((p) => p.name === want), `${n} ${want}`).toBe(true);
+    for (let t = 0; t < DRESSED_TRIBES; t++) {
+      for (const n of ['shield', 'ember', 'truth'] as const) expect(row(t, n)[0].parts.find((p) => p.name === ['crossbar', 'lintel', 'lintel', 'lintel'][t])!.minY, n).toBeGreaterThan(DOOR_H);
+      for (const n of NAMES) for (const want of [['great skull', 'lion head', 'carved snake head', 'owl beak'][t], 'banner']) expect(row(t, n)[0].parts.some((p) => p.name === want), `${n} ${want}`).toBe(true);
     }
   });
 });
