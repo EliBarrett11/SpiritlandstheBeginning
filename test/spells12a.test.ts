@@ -8,8 +8,8 @@ import { FACES, copiesOf, cubePos, isqrt, SPHERE_UNITS } from '../src/sim/cube';
 import { GRID_N } from '../src/sim/planetConstants';
 import { HUT, DESTROYED } from '../src/sim/buildings';
 import { hm } from '../src/sim/dayClock';
-import { ALIVE, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, unitsFromCm, type Unit } from '../src/sim/units';
-import { LAND, MANA, SPELLS, SPELL_BRIDGE, SPELL_HUNGER, SPELL_LEVEL, SPELL_MOUNTAIN, Spells, unitsCm } from '../src/sim/spells';
+import { ALIVE, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, ORDER_WANDER, EVE_DANCE, unitsFromCm, type Unit } from '../src/sim/units';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_HUNGER, SPELL_LEVEL, SPELL_MOUNTAIN, Spells, unitsCm } from '../src/sim/spells';
 import { T_GONE } from '../src/sim/wood';
 
 type V = [number, number, number];
@@ -89,22 +89,7 @@ function waterCrossing(w: World): { a: number; b: number; mid: number } {
 }
 
 describe('step 12a: mana', () => {
-  it('income: 0.5 a second, +0.1 a Kin, +0.3 more a Kin praying or dancing (milli-mana, integers)', () => {
-    expect(Spells.income(0, 0, 0)).toBe(500);
-    expect(Spells.income(12, 0, 0)).toBe(1700);
-    expect(Spells.income(12, 3, 1)).toBe(1700 + 4 * 300);
-    const w = matchWorld(1, 12);
-    run(w, 10);
-    const T = w.units.spells.tribes[0];
-    expect(T.kin).toBe(12);
-    expect(T.income).toBe(MANA.baseMilli + 12 * MANA.perKinMilli);
-    // 10 s with nothing charging: all of it into the reserve (the income is per second, paid each tick).
-    const r0 = T.reserve;
-    run(w, 100);
-    expect(T.reserve - r0).toBe(T.income * 10);
-  });
-
-  it('Kin told to pray kneel at their Spirit Circle; each adds 0.3 a second', () => {
+  it('Kin told to pray kneel at their Spirit Circle; each counts as working', () => {
     const w = matchWorld(1, 12);
     const kin = w.units.list.filter((u) => u.type === KIN && u.village === 0 && u.state === ALIVE).slice(0, 5);
     w.issue({ kind: 'pray', ids: kin.map((u) => u.id) });
@@ -117,15 +102,16 @@ describe('step 12a: mana', () => {
       expect(u.actId).toBe(circle.id);
     }
     const T = w.units.spells.tribes[0];
-    expect(T.praying).toBe(5);
-    expect(T.income).toBe(Spells.income(T.kin, 5, 0));
+    expect(T.from.working).toBeGreaterThanOrEqual(5);
+    expect(T.income).toBe(Spells.income(T.from));
     // Another order ends the prayer.
+    const before = kin.filter((u) => u.act === DO_PRAY && u.order === ORDER_ACT).length;
     w.issue({ kind: 'stop', ids: [kin[0].id] });
     run(w, 10);
-    expect(w.units.spells.tribes[0].praying).toBe(4);
+    expect(before - kin.filter((u) => u.act === DO_PRAY && u.order === ORDER_ACT).length).toBe(1);
   });
 
-  it('the evening dance counts as dancing', () => {
+  it('the evening dance counts as working', () => {
     const w = matchWorld(1, 40);
     w.issue({ kind: 'clock', s: hm(20, 30), rate: 1 });
     run(w, 2);
@@ -134,9 +120,10 @@ describe('step 12a: mana', () => {
     let seen = 0;
     run(w, 3000, () => {
       const T = w.units.spells.tribes[0];
-      if (w.tick % 10 === 0 && T.dancing > 0) {
+      const dancers = w.units.list.filter((u) => u.village === 0 && u.type === KIN && u.order === ORDER_WANDER && u.eve === EVE_DANCE && u.acting).length;
+      if (dancers > 0 && w.units.manaCounts(0).working >= dancers) {
         seen++;
-        expect(T.income).toBe(Spells.income(T.kin, T.praying, T.dancing));
+        expect(T.income).toBe(Spells.income(T.from));
       }
     });
     expect(seen).toBeGreaterThan(0);
@@ -144,44 +131,6 @@ describe('step 12a: mana', () => {
 });
 
 describe('step 12a: charging', () => {
-  it('income is shared between the spells switched on; a full spell stops taking; the reserve holds the rest', () => {
-    const w = matchWorld();
-    const S = w.units.spells;
-    const T = S.tribes[0];
-    T.reserve = 0;
-    S.toggle(0, SPELL_BRIDGE, true);
-    S.toggle(0, SPELL_LEVEL, true);
-    S.give(T, 10_000);
-    expect(T.stored[SPELL_BRIDGE]).toBe(5000);
-    expect(T.stored[SPELL_LEVEL]).toBe(5000);
-    // 3 ways, the remainder to the first.
-    S.toggle(0, SPELL_HUNGER, true);
-    S.give(T, 1000);
-    expect(T.stored[SPELL_BRIDGE]).toBe(5334);
-    expect(T.stored[SPELL_LEVEL]).toBe(5333);
-    expect(T.stored[SPELL_HUNGER]).toBe(333);
-    // Level Ground fills (4 charges of 80) and stops taking; the overflow goes to the reserve.
-    S.toggle(0, SPELL_BRIDGE, false);
-    S.toggle(0, SPELL_HUNGER, false);
-    S.give(T, 400_000);
-    expect(T.charges[SPELL_LEVEL]).toBe(SPELLS[SPELL_LEVEL].max);
-    expect(T.stored[SPELL_LEVEL]).toBe(0);
-    expect(T.reserve).toBe(400_000 + 5333 - 4 * 80_000); // the overflow
-    S.give(T, 400_000);
-    expect(T.reserve).toBe(MANA.reserveMaxMilli); // capped at 200
-    const before = T.stored[SPELL_HUNGER];
-    S.give(T, 5000);
-    expect(T.stored[SPELL_HUNGER]).toBe(before); // switched off: nothing
-    // Switching a spell on, the reserve feeds it first.
-    S.toggle(0, SPELL_MOUNTAIN, true);
-    expect(T.reserve).toBe(0);
-    expect(T.stored[SPELL_MOUNTAIN]).toBe(MANA.reserveMaxMilli);
-    // Charges: spending one casts once.
-    expect(S.spend(0, SPELL_LEVEL)).toBe(true);
-    expect(T.charges[SPELL_LEVEL]).toBe(3);
-    expect(S.spend(0, SPELL_MOUNTAIN)).toBe(false);
-  });
-
   it('through the commands, in the checksum', () => {
     const a = matchWorld(), b = matchWorld();
     a.issue({ kind: 'spellCharge', village: 0, spell: SPELL_BRIDGE, on: true });

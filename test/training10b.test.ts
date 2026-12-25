@@ -87,7 +87,7 @@ describe('Step 10b: training at the lodges', () => {
     expect(inside.inside).toBe(false);
     expect(inside.role).toBe(ROLE_KIN);
     expect(BACK_HOME).toContain(inside.order);
-    expect(q.left).toBeGreaterThanOrEqual(0);
+    expect(q.got).toBeLessThanOrEqual(q.need);
   });
 
   it('a trained warrior keeps its body, face, hair, sex (the look seed), tribe and id; the training times', () => {
@@ -108,10 +108,9 @@ describe('Step 10b: training at the lodges', () => {
       expect(u.role).toBe(ROLE_SHIELD + k);
       expect({ id: u.id, look: u.appearance, tribe: u.tribe }).toEqual(before[k]);
       expect(u.lodge).toBe(lodges[k].id);
-      // Training time inside: 12 / 16 / 16 / 14 s (within a tick).
-      expect(Math.abs(outAt.get(u.id)! - inAt.get(u.id)! - WAR.trainTicks[k])).toBeLessThanOrEqual(1);
+      // Step 135: mana, not time: however much there is, at least trainMinTicks inside.
+      expect(outAt.get(u.id)! - inAt.get(u.id)!).toBeGreaterThanOrEqual(WAR.trainMinTicks);
     });
-    expect([...WAR.trainTicks]).toEqual([120, 160, 160, 140]);
   });
 
   it('a trained warrior leaves its Hut and births resume; warriors count toward the cap of 100', () => {
@@ -128,7 +127,7 @@ describe('Step 10b: training at the lodges', () => {
       expect(isWarrior(u)).toBe(true);
       expect(u.homeId).toBe(0);
     }
-    run(w, 900);
+    run(w, 1800);
     // Two Kin trained away; births brought the Kin back to 14; the population counts the warriors too.
     expect(w.units.kinPop[0]).toBe(14);
     expect(w.units.population[0]).toBe(16);

@@ -94,7 +94,7 @@ export function playMatch(seed: number): { rows: number[][]; reached: number; w:
 describe('Step 10b: the AI-free match check', () => {
   it('reaches 20 warriors and 40 Kin within 35 minutes of game time', () => {
     const { rows, reached, w } = playMatch(1);
-    console.log(`minute | Kin | warriors | wood\n${rows.map((r) => r.join(' | ')).join('\n')}\nreached at minute ${reached}; by type ${w.units.warCounts(0).slice(1).join(' / ')}; training ${WAR.trainTicks.join('/')}`);
+    console.log(`minute | Kin | warriors | wood\n${rows.map((r) => r.join(' | ')).join('\n')}\nreached at minute ${reached}; by type ${w.units.warCounts(0).slice(1).join(' / ')}; training mana ${WAR.trainMana.join('/')}`);
     expect(reached, 'minute both were reached').toBeGreaterThan(0);
     expect(reached).toBeLessThanOrEqual(MINUTES);
     expect(w.units.warCounts(0).slice(1)).toEqual([5, 5, 5, 5]);

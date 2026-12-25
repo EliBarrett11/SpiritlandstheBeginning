@@ -4,6 +4,55 @@ Newest entry at the top.
 
 ---
 
+## Step 135: mana made by each person, and training that runs on mana (2026-12-25)
+
+Elliott sent a long explanation of how the genre's classic makes and spends mana. Its generation figures and allocation rules match the community wiki's Mana page; costs were compared with the community modding guide. Rebuilt under our own names.
+
+**The rules now.**
+
+| Who | Mana a minute |
+|---|---|
+| Spiritcaller, while she lives | 66.6 |
+| Kin working (chopping, building, hauling, crafting, praying, dancing) | 34.6 |
+| Kin resting in a Hut | 34.6 |
+| Warrior on the move | 11.3 |
+| Idle Kin, standing warrior | 9.1 |
+
+- **Resting** = the people step 130 counts inside a Hut (at home in it, or sent in), up to its beds (3, 4, 5). A warrior inside makes a warrior's mana.
+- **Spending**: half to spells charging, half to lodges with a Kin training inside; all to one side when the other wants none. Equal shares on each side; what a full spell can't take goes to the others.
+- **Nothing charging or training: the mana is wasted.** The old store of 200 is gone. The 300 a tribe starts with waits for the first spell or lodge.
+- **Training costs mana, not time**: Shieldbearer 70, Emberthrower 80, Truthsinger 70, Shade 80, and at least 4 s inside. (Was 12, 16, 16, 14 s.)
+- **Pause (N)** on a lodge: it takes no mana; the one inside waits and keeps what it has.
+- **Spell costs are x3** (Spirit Bolt 180, Fire Mountain 3000), since tribes make far more mana than before. The order and the ratios between spells are the same. Watcher Head prayer times are unchanged; the heads still give a spell charge, not mana.
+- A finished saved match from before this update can't be continued (the game says so).
+
+**Display**: mana a minute with who makes it, where it goes, and an amber "Wasted" when it goes nowhere; each spell's share; the lodge's mana so far.
+
+**Rivals** play by the same rules. Hard v Easy, 40 minutes, maps 1 to 16, before and after:
+
+| | Hard wins outright | Hard ahead | Even | Behind |
+|---|---|---|---|---|
+| Before | 5 | 16 | 0 | 0 |
+| After | 4 | 14 | 1 (map 5) | 1 (map 10) |
+
+Tried and dropped: training that costs more the bigger the army (Hard won 1 of 8 maps), and rivals that don't pray (1 of 8).
+
+**Tests.** @@TESTS@@
+
+**Not checked**: the display was looked at on a page of its own with the real rules, not in the running game. No frame rate measured (no GPU here).
+
+**Notes for Elliott.** Leave every spell off and watch the amber "Wasted". Then charge one spell while a lodge trains, and pause the lodge. Knobs: `MANA` and `SPELLS` costs in `src/sim/spells.ts`, `WAR.trainMana` in `src/sim/economy.ts`.
+
+**Time report** (minutes, a rough guess; not timed by phase)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing and tuning | Total |
+|---|---|---|---|---|---|
+| 5 | 6 | 22 | 3 | 24 | about 60 |
+
+Slowest: the 40-minute rival matches, and the full suite (10 minutes) run twice.
+
+---
+
 ## Step 131: the red and blue tribe looks go live, behind ?proof=1 (2026-12-24)
 
 Elliott: "Push red and blue to live for now. Green and Yellow we'll do later." Steps 112 to 115 (Bison) and 120 to 122 (Lion) joined with main's step 130 (population rules). They touch different files; only the version label and this log needed joining by hand. The green Huts (step 123) stay on their branch. A normal match looks as before: open the game with `?proof=1` for the Bison and `?proof=1&tribe=1` for the Lion.

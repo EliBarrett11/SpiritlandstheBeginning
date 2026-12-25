@@ -3,7 +3,7 @@ import type { World } from '../sim';
 import { BALLOON_HUT, CAMPFIRE, CIRCLE, DESTROYED, DOCK, HEALTH_FULL, HUT, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STAGE_STARTS, TOWER, maxBuildersOf, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
 import { VESSEL } from '../sim/vessels';
 import { BUILD, COMBAT, WAR } from '../sim/economy';
-import { LAND } from '../sim/spells';
+import { LAND, Spells } from '../sim/spells';
 import { VISION } from '../sim/vision';
 import { T_FALLEN } from '../sim/wood';
 import type { SpellGhost } from '../render/spellGhost';
@@ -179,7 +179,7 @@ export class BuildInput {
     this.note.style.display = 'none';
     document.body.appendChild(this.note);
     budget.register('building-pick', 0.1);
-    this.panel = new HutPanel(() => this.cancel(), (n) => this.train(n), (id) => this.cancelQueued(id), () => this.repeat(), (w) => this.hutOrder(w));
+    this.panel = new HutPanel(() => this.cancel(), (n) => this.train(n), (id) => this.cancelQueued(id), () => this.repeat(), (w) => this.hutOrder(w), () => this.lodgeMana());
     cam.wheelTaken = (e) => {
       if (!this.placing) return false;
       const now = performance.now();
@@ -355,6 +355,12 @@ export class BuildInput {
     if (b) this.world.issue({ kind: 'repeatTrain', lodge: b.id, on: !this.world.units.queueOf(b.id)?.repeat });
   }
 
+  /** Step 135: the selected lodge takes mana for its training, or stops doing so (N). */
+  lodgeMana(): void {
+    const b = this.lodge();
+    if (b) this.world.issue({ kind: 'lodgeMana', lodge: b.id, on: !!this.world.units.queueOf(b.id)?.off });
+  }
+
   /** Step 10b: a queued Kin's portrait clicked (or the Kin right-clicked): it leaves the line. */
   cancelQueued(id: number): void {
     const b = this.lodge();
@@ -503,6 +509,10 @@ export class BuildInput {
     if (e.code === 'KeyY' && this.lodge()) {
       take();
       this.repeat();
+    }
+    if (e.code === 'KeyN' && this.lodge()) {
+      take();
+      this.lodgeMana();
     }
   }
 
@@ -814,13 +824,18 @@ export class BuildInput {
       const look = kinLook(u ? u.appearance : 0);
       return { id, inside: !!u?.inside, skin: SKIN_TONES[Math.max(0, Math.min(4, Math.round(look.skin)))], hair: HAIR_TONES[Math.max(0, Math.min(3, Math.round(look.hairTone)))], man: look.man };
     });
-    const full = WAR.trainTicks[b.type - LODGE_SHIELD];
-    const head = line.length && line[0].inside ? q!.left : 0;
+    // Step 135: training runs on mana: what it has of what it needs, and how long at the rate it gets now.
+    const inside = !!line.length && line[0].inside;
+    const cost = WAR.trainMana[b.type - LODGE_SHIELD] * 1000;
+    const got = inside ? Math.min(cost, q!.got) : 0;
+    const T = U.spells.tribes[U.villageOfSite(b)];
+    const rate = T ? Spells.shares(T).lodge / 60 : 0;
+    const mana = `${Math.floor(got / 1000)} of ${Math.round(cost / 1000)} mana`;
     const train = built ? {
-      line, max: queueMaxOf(b.type - LODGE_SHIELD), progress: head ? 1 - head / full : 0,
-      left: line.length && line[0].inside ? `${L.one} ready in ${Math.ceil(head / TICKS_PER_SECOND)} s` : line.length ? 'The first in line is going in' : `No one in line · ${Math.round(full / TICKS_PER_SECOND)} s each`,
+      line, max: queueMaxOf(b.type - LODGE_SHIELD), progress: got / cost,
+      left: q?.off ? `Paused: takes no mana${inside ? ` · ${mana}` : ''}` : inside ? `${L.one}: ${mana}${rate > 0 ? ` · ${Math.max(1, Math.ceil((cost - got) / rate))} s` : ''}` : line.length ? 'The first in line is going in' : `No one in line · ${Math.round(cost / 1000)} mana each`,
       rally: q?.rally ? 'Rally point set · right-click the ground to move it' : 'No rally point: they stand in the lodge yard · right-click the ground to set one',
-      made: q?.made ?? 0, repeat: !!q?.repeat,
+      made: q?.made ?? 0, repeat: !!q?.repeat, off: !!q?.off,
     } : undefined;
     return {
       title: L.name, state, residents: 0, cap: 0, birth: '', growth: '',

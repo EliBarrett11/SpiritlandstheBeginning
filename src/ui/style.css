@@ -388,6 +388,8 @@ canvas { display: block; touch-action: none; }
 .spirit-income em { font-style: normal; font-size: 0.7em; opacity: 0.8; }
 .spirit-from, .spirit-store { font-size: 0.68em; white-space: nowrap; opacity: 0.85; }
 .spirit-store { opacity: 0.6; }
+.spirit-store.lost { opacity: 1; color: #f0b45a; }
+.hud-mana.mana-lost { color: #f0b45a; }
 .hud-console .hud-tray { flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 0.4em 0.7em 0.35em 0; position: relative; }
 .tray-hidden > * { visibility: hidden; }
 .tray-tabs { display: flex; gap: 0.3em; height: 1.75em; align-items: flex-end; padding-left: 0.4em; flex: none; }

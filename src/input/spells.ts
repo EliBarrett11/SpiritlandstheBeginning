@@ -264,9 +264,7 @@ export class SpellInput {
       });
       this.hud.setSpells(this.bar.ready, id !== null);
     });
-    let charging = 0;
-    for (let s = 0; s < SPELL_COUNT; s++) if (T.on[s] && T.charges[s] < SPELLS[s].max) charging++;
-    this.hud.setMana(T.reserve, T.income, T.kin, T.praying, T.dancing, charging);
+    this.hud.setMana(T);
     if (this.aiming < 0 || id === null || this.pointer.x < 0) {
       this.ghost.hide();
       return;
