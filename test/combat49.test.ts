@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
-import { DEAD, DROWNED, FLYING, ROLE_EMBER, ROLE_KIN, ROLE_SHIELD, type Unit } from '../src/sim/units';
+import { DEAD, DROWNED, FLYING, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, CALLER, type Unit } from '../src/sim/units';
 import { SPHERE_UNITS } from '../src/sim/cube';
 import { COMBAT } from '../src/sim/economy';
 import { PLANET_RADIUS_M } from '../src/sim/planetConstants';
@@ -26,10 +26,16 @@ const live = (w: World, tribe: number, role?: number): Unit[] =>
 /** One enemy of `role` under an Emberthrower's fire: was it ever knocked flying while above the reel line, and below? */
 function underFire(role: number, startPct: number): { highKnocks: number; lowKnocks: number; hits: number } {
   const w = new World(5);
-  w.issue({ kind: 'spawnArmy', village: 1, role, count: 1, at: at(w, 0, 40, 0) });
+  // Role -1: a Spiritcaller, put down on the same spot.
+  if (role < 0) w.issue({ kind: 'spawnCaller', village: 1 });
+  else w.issue({ kind: 'spawnArmy', village: 1, role, count: 1, at: at(w, 0, 40, 0) });
   w.issue({ kind: 'spawnArmy', village: 0, role: ROLE_EMBER, count: 1, at: at(w, 0, 40, -14) });
   w.step();
-  const t = live(w, 1, role)[0];
+  const t = role < 0 ? w.units.list.find((u) => u.type === CALLER && u.tribe === 1)! : live(w, 1, role)[0];
+  if (role < 0) {
+    w.issue({ kind: 'warp', ids: [t.id], target: at(w, 0, 40, 0) });
+    w.step();
+  }
   const max = w.units.hpMax(t);
   t.hp = Math.trunc((max * startPct) / 100);
   w.issue({ kind: 'wander', ids: [t.id], on: false });
@@ -56,6 +62,13 @@ describe('step 49: Shieldbearers stand firm under fireballs', () => {
     expect(r.highKnocks).toBe(0);
     const low = underFire(ROLE_SHIELD, 19);
     expect(low.lowKnocks).toBeGreaterThan(0);
+  }, 60000);
+
+  it('everyone else is knocked back at any health, the Spiritcaller too (Elliott 2026-12-25)', () => {
+    for (const role of [ROLE_EMBER, ROLE_SINGER, ROLE_SHADE, -1]) {
+      const r = underFire(role, 100);
+      expect(r.highKnocks, `role ${role}`).toBeGreaterThan(0);
+    }
   }, 60000);
 
   it('Kin are still knocked back by fireballs', () => {
