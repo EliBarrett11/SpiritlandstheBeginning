@@ -15,7 +15,7 @@ No new art was needed: feathers come from the Owl Shieldbearer's and Truthsinger
 - The Bison, Lion and Serpent buildings are otherwise byte for byte the same (all 36 models compared).
 - `OWL_PROOF` (buildings.ts) is separate from `SERPENT_PROOF` for buildings; the Owl's clothes still hang on `SERPENT_PROOF` in `people.ts` and must be split before green goes live alone.
 
-**Tests:** TESTS
+**Tests:** full suite in three parts, 926 of 929 passed; the three that failed are the rules' speed limits (`tick10a`, `tick10b`, `tick12a`), which fail on this cloud machine for older versions too, and this step changes nothing in `src/sim`. Shader check (`proof=1&tribe=3&seed=3`): 79 shaders, all accepted. The full ten-terrain shader check was not run (it runs out of memory here).
 
 **Perf:** not measured (cloud machine). **Pictures:** `/mnt/project-files/art/reboot/tribes/proof/owl_huts_three.jpg`, `owl_hut_large.jpg`, `owl_buildings_nine.jpg`.
 
