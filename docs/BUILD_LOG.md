@@ -4,6 +4,22 @@ Newest entry at the top.
 
 ---
 
+## Step 138: the Serpent Truthsinger and Shade (2026-12-25)
+
+Built from Elliott's pictures (`art/raw/u24`, `u25`). All five Serpent units are done. Seen only with `?proof=1&tribe=2`; normal matches are unchanged and download nothing more.
+
+- **Truthsinger** (`truth6`): a long robe of straw-coloured woven reed with a green diamond band and a fringe, the front panel of two twisted snakes, a shoulder cape of loose green leaves, the great necklace of beads and fangs, fringed sleeves, bead strands, fangs at the hip, two green feathers in the hair, and a coiled snake on the drum.
+- **Shade** (`shade6`): a hood that is a snake's head with yellow eyes, a cloak of dark diamond snakeskin, dark scales over the shoulders, a torn tunic, bound legs, a belt of twisted cords with dagger and pouches, a fang necklace. Little green on it: it is the one that hides.
+- The Bison's and Lion's Truthsinger and Shade, and the Serpent's Shieldbearer, come out of the changed tool byte for byte the same.
+
+**Tests:** full suite, 923 + 3 speed tests. 921 passed; the vision and wood timing checks failed beside the others and passed alone. The 3 rules-tick speed tests (`tick10a`, `tick10b`, `tick12a`, limit 4 ms) failed on this cloud machine, alone too. This step changes nothing in `src/sim`, and `tick10b` reads the same on the version before it (day average 3.7 to 4.3 ms before, 3.8 to 4.8 now), so it is this machine being slow today; the same tests passed in step 137. `check:shaders` with `?proof=1&tribe=2`: 89 shaders, ground 16 textures, all accepted.
+
+**Perf:** not measured (cloud machine). **Pictures:** `/mnt/project-files/art/reboot/tribes/proof/serpent_all_five.jpg`, `serpent_truth_shade.jpg`.
+
+**Time:** reading 1 min, cutting the pictures 3, outfits and game code 4, checks and fixes 9, tests and shaders 18. Wasted: the Shade's cloak first stood up off the shoulders and its hood showed through the scales; two rounds to fix. Checking the slow speed tests took 7 minutes.
+
+---
+
 ## Step 137: the Serpent Shieldbearer, Kin and Emberthrower (2026-12-25)
 
 Built from Elliott's pictures (`art/raw/u21`, `u22`, `u23`), like the Bison's and Lion's. Seen only with `?proof=1&tribe=2`; normal matches are unchanged and download nothing more.

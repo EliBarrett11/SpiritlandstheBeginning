@@ -50,8 +50,8 @@ export function coughsFor(clip: string): boolean {
 export const PEOPLE_ROLES: readonly number[] = [ROLE_KIN, ROLE_SHIELD, ROLE_EMBER, ROLE_SINGER, ROLE_SHADE];
 /** The crowd outfits (instanced for both bodies). Step 13b: the Shade. */
 export const OUTFITS = ['kin', 'shield3', 'ember', 'truth', 'shade'] as const;
-/** 'shield4', 'kin4', 'ember4', 'truth4', 'shade4': the Bison Shieldbearer's, Kin's, Emberthrower's, Truthsinger's and Shade's own clothes; 'shield5', 'kin5', 'ember5', 'truth5', 'shade5': the Lion's; 'shield6', 'kin6', 'ember6': the Serpent's (tribe identities; `?proof=0` leaves them out). */
-export type Outfit = (typeof OUTFITS)[number] | 'shield4' | 'kin4' | 'ember4' | 'truth4' | 'shade4' | 'shield5' | 'kin5' | 'ember5' | 'truth5' | 'shade5' | 'shield6' | 'kin6' | 'ember6';
+/** 'shield4', 'kin4', 'ember4', 'truth4', 'shade4': the Bison Shieldbearer's, Kin's, Emberthrower's, Truthsinger's and Shade's own clothes; 'shield5', 'kin5', 'ember5', 'truth5', 'shade5': the Lion's; 'shield6', 'kin6', 'ember6', 'truth6', 'shade6': the Serpent's (tribe identities; `?proof=0` leaves them out). */
+export type Outfit = (typeof OUTFITS)[number] | 'shield4' | 'kin4' | 'ember4' | 'truth4' | 'shade4' | 'shield5' | 'kin5' | 'ember5' | 'truth5' | 'shade5' | 'shield6' | 'kin6' | 'ember6' | 'truth6' | 'shade6';
 /** Every drawn outfit: the crowd's, and the Spiritcaller's (a woman, always near, never in the crowd). */
 export type DrawOutfit = Outfit | 'spirit';
 export const outfitOf = (role: number): Outfit =>
