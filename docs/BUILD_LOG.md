@@ -4,6 +4,26 @@ Newest entry at the top.
 
 ---
 
+## Step 137: the Serpent Shieldbearer, Kin and Emberthrower (2026-12-25)
+
+Built from Elliott's pictures (`art/raw/u21`, `u22`, `u23`), like the Bison's and Lion's. Seen only with `?proof=1&tribe=2`; normal matches are unchanged and download nothing more.
+
+- **Shieldbearer** (`shield6`): a long cloak of overlapping leaf scales, a snake's face over the brow of a scaled helmet between two slim fangs, a flared collar like a cobra's hood, the dyed shoulder cloth under the scales, sash, belt, fang necklace, a painted snake on the shield.
+- **Kin** (`kin6`): two tunics (hide scales, woven), three headbands, the dyed shoulder cloth, bead cuffs.
+- **Emberthrower** (`ember6`): a burnt kilt of scales with glowing edges, a crown of fangs, fire pot at the belt, tall green flames painted up the chest, arms and shins.
+- The clothes are cut by `tools/garments.mjs` in the people repo (names ending in 6). The scales' moss green is left as painted; only the strong green cloth takes the tribe's dye.
+- The Bison's and Lion's files come out of the changed tool byte for byte the same.
+
+**Triangles** (Shieldbearer): 25,800 near, 4,400 in the crowd (Lion: 4,400 in the crowd).
+
+**Tests:** full suite of 923, all passed but two timing checks (vision and wood, 400 people) that ran beside the shader check and passed alone. `check:shaders` with `?proof=1&tribe=2`: all accepted (ground 16 textures).
+
+**Perf:** not measured (cloud machine). **Pictures:** `/mnt/project-files/art/reboot/tribes/proof/serpent_first_three.jpg`, `serpent_shield_close.jpg`.
+
+**Time:** reading 4 min, cutting the pictures 6, outfits and game code 12, checks and fixes 14, tests and shaders 8. Wasted: a missing setting in the people tool stopped the preview once.
+
+---
+
 ## Step 136: play-test feedback on the spells and Emberthrowers (2026-12-25)
 
 Feedback from Elliott's brother, points 4, 5, 7 and 8 (the rest is another step). Tuning of today's rules, not the start of the combat redesign.

@@ -435,8 +435,8 @@ const PROOF = typeof location !== 'undefined' ? new URLSearchParams(location.sea
 /** Step 133: the finished tribes (Bison, Lion) wear their own clothes and build their own buildings; ?proof=0 brings the
  *  shared ones back (to compare speed). */
 export const TRIBE_LOOKS = PROOF !== '0';
-/** ?proof=1 also shows what is not finished yet: the Serpent Huts. */
-const SERPENT_PROOF = PROOF === '1';
+/** ?proof=1 also shows what is not finished yet: the Serpent Huts and clothes. */
+export const SERPENT_PROOF = PROOF === '1';
 
 /** Step 16a: the T8 art atlas (public/textures/kit-decals.png) and each piece's rectangle (x, y, w, h in 0..1, from the top left). */
 export interface KitArt {
