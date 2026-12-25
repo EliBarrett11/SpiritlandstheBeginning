@@ -1,3 +1,4 @@
+import { CARRY_FOOD, CARRY_WOOD } from '../sim/food';
 import { ICON_BIRTH, ICON_BUILD, ICON_HUT, ICON_KIN, ICON_RALLY, ICON_TRAIN, ICON_WOOD } from './icons';
 
 /** Step 10b: one Kin in a lodge's training line (its small portrait). */
@@ -29,6 +30,8 @@ export interface HutInfo {
   /** Step 130: a finished Hut's occupants (those who count, its beds, those sent inside), its two bars (0..100), and
    *  the logs growing it now would take (0: it can't grow) and whether the woodpile has them. */
   hut?: { occupants: number; beds: number; staying: number; birthPart: number; growPart: number; growCost: number; canAfford: boolean };
+  /** Step 148: a Storehouse's carriers: in words, what they take (CARRY_* bits, 0: no route) and whether only wood can go there. */
+  route?: { line: string; what: number; wood: boolean };
   /** Step 10a: set for a warrior lodge: what it trains, and whether it is finished. Step 10b: its training. */
   lodge?: {
     trains: string;
@@ -101,9 +104,12 @@ export class HutPanel {
   private readonly growEl = document.createElement('button');
   private readonly inEl = document.createElement('button');
   private readonly outEl = document.createElement('button');
+  /** Step 148: a Storehouse's route: what goes, or stop. */
+  private readonly routeRow = document.createElement('div');
+  private readonly routeEls: HTMLButtonElement[] = [];
   private last = '';
 
-  constructor(onCancel: () => void, onTrain: (count: number) => void = () => {}, onLeave: (id: number) => void = () => {}, onRepeat: () => void = () => {}, onHut: (what: 'grow' | 'out' | 'in') => void = () => {}, onMana: () => void = () => {}) {
+  constructor(onCancel: () => void, onTrain: (count: number) => void = () => {}, onLeave: (id: number) => void = () => {}, onRepeat: () => void = () => {}, onHut: (what: 'grow' | 'out' | 'in') => void = () => {}, onMana: () => void = () => {}, onRoute: (what: number) => void = () => {}) {
     this.el.className = 'hud hud-panel hud-wood hut-sel';
     this.el.style.display = 'none';
     this.titleEl.className = 'hud-count';
@@ -154,6 +160,26 @@ export class HutPanel {
     this.el.append(this.hutRow);
     row('wood', ICON_WOOD, 'The work: wood here and on the way, who is building');
     row('trains', ICON_KIN, 'What this lodge trains');
+    row('route', ICON_KIN, 'Carriers: idle Kin take goods from this Storehouse to another. Enemies can rob them on the way');
+    this.routeRow.className = 'hud-buttons';
+    for (const [what, label, tip] of [
+      [CARRY_FOOD, 'Food', 'Only food goes there'],
+      [CARRY_WOOD, 'Wood', 'Only wood goes there'],
+      [CARRY_FOOD | CARRY_WOOD, 'Both', 'Food and wood go there'],
+      [0, 'Stop', 'No more carrying on this route'],
+    ] as const) {
+      const el = document.createElement('button');
+      el.className = 'hud-btn hut-train';
+      el.dataset.tip = tip;
+      el.innerHTML = `<span class="hud-label">${label}</span>`;
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onRoute(what);
+      });
+      this.routeEls[what] = el;
+      this.routeRow.append(el);
+    }
+    this.el.append(this.routeRow);
     // Step 10b: the line (one inside training, the rest waiting outside): click a portrait to send that Kin back.
     // 13a-fix: a line holds a ring round the lodge (20-26): the first PORTRAITS show, then "+N waiting".
     this.lineEl.className = 'lodge-line';
@@ -253,6 +279,15 @@ export class HutPanel {
     // A lodge has no residents, births or growth; a Hut trains nobody.
     for (const k of ['res', 'birth', 'growth']) this.rows.get(k)!.parentElement!.style.display = i.lodge ? 'none' : '';
     this.rows.get('trains')!.parentElement!.style.display = i.lodge ? '' : 'none';
+    const r = i.route;
+    this.rows.get('route')!.textContent = r?.line ?? '';
+    this.rows.get('route')!.parentElement!.style.display = r ? '' : 'none';
+    this.routeRow.style.display = r?.what ? '' : 'none';
+    this.routeEls.forEach((el, what) => {
+      el.classList.toggle('hud-on', !!what && what === r?.what);
+      el.disabled = !!r?.wood && !!(what & CARRY_FOOD);
+      el.classList.toggle('hud-later', el.disabled);
+    });
     const t = i.lodge?.train;
     this.trainEl.style.display = i.lodge && !i.lodge.tower ? '' : 'none';
     this.trainEl.disabled = !t;

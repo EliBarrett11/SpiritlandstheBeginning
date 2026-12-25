@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { length, smoothstep, uniform, uv } from 'three/tsl';
 import type { World } from '../sim';
-import { HERD_ID } from '../sim/food';
+import { HEAP_ID, HERD_ID, type Route } from '../sim/food';
 import { ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, ORDER_GUARD, ORDER_MOVE, ORDER_STAY, ORDER_TRAIN, type QueuedOrder, type Unit } from '../sim/units';
 import { CUTOUT_LAYER, type TreeView } from './trees';
 import { R } from './terrainMath';
@@ -114,7 +114,7 @@ export class OrderMarkers {
   }
 
   /** Per frame: the tree ring's fade; the queued orders of the selected Kin while Shift is held. */
-  update(world: World, selected: ReadonlySet<number>, shift: boolean, dt: number): void {
+  update(world: World, selected: ReadonlySet<number>, shift: boolean, dt: number, store = 0): void {
     this.treeT += dt;
     this.treeRing.visible = this.treeT < TREE_RING_S;
     if (this.treeRing.visible) {
@@ -152,6 +152,9 @@ export class OrderMarkers {
         this.dot(this._a);
         this.dot(this._p);
       }
+    // Step 148: the carriers' routes from and to the selected Storehouse, laid along the ground.
+    if (store)
+      for (const r of world.units.food.routes.values()) if (r.from === store || r.to === store) this.route(world, r);
     this.dots.count = this.nDots;
     if (this.nDots) this.dots.instanceMatrix.needsUpdate = true;
     const g = this.lines.geometry;
@@ -164,6 +167,25 @@ export class OrderMarkers {
     }
     this.lines.visible = this.nSeg > 0;
     this.dots.visible = this.nDots > 0;
+  }
+
+  private route(world: World, r: Route): void {
+    const stores = world.units.stores[r.village] ?? [];
+    const from = stores.find((s) => s.id === r.from)?.drop, to = stores.find((s) => s.id === r.to)?.drop;
+    if (!from || !to) return;
+    const a = this._a, b = this._p, l0 = Math.hypot(from[0], from[1], from[2]), l1 = Math.hypot(to[0], to[1], to[2]);
+    const n = Math.max(2, Math.min(96, Math.ceil((Math.hypot(from[0] / l0 - to[0] / l1, from[1] / l0 - to[1] / l1, from[2] / l0 - to[2] / l1) * R) / 2)));
+    // Dots walk along it, the way the goods go.
+    const walk = Math.floor(performance.now() / 160) % 6;
+    this.at(from[0], from[1], from[2], a);
+    this.dot(a);
+    for (let k = 1; k <= n; k++) {
+      const t = k / n;
+      this.at((from[0] / l0) * (1 - t) + (to[0] / l1) * t, (from[1] / l0) * (1 - t) + (to[1] / l1) * t, (from[2] / l0) * (1 - t) + (to[2] / l1) * t, b);
+      this.seg(a, b);
+      if (k === n || k % 6 === walk) this.dot(b);
+      a.copy(b);
+    }
   }
 
   private building(world: World, id: number, out: THREE.Vector3): boolean {
@@ -182,7 +204,7 @@ export class OrderMarkers {
     if (c.target) return !!this.at(c.target[0], c.target[1], c.target[2], out);
     const id = c.site ?? c.lodge ?? c.tower ?? c.building;
     if (id) return this.building(world, id, out);
-    const grove = c.grove ? world.units.food.grove(c.grove) ?? world.units.food.herds.herd(c.grove - HERD_ID) : undefined;
+    const grove = c.grove ? world.units.food.grove(c.grove) ?? world.units.food.herds.herd(c.grove - HERD_ID) ?? world.units.food.heap(c.grove - HEAP_ID) : undefined;
     if (grove) return !!this.at(grove.p[0], grove.p[1], grove.p[2], out);
     if (c.unit) {
       const foe = world.units.byId(c.unit);
@@ -195,7 +217,7 @@ export class OrderMarkers {
   private current(world: World, u: Unit, out: THREE.Vector3): boolean {
     if (u.order === ORDER_MOVE) return !!this.at(u.target[0], u.target[1], u.target[2], out);
     if (u.order === ORDER_CHOP && u.tree >= 0) return !!this.treeAt(u.tree, out);
-    const grove = u.order === ORDER_GATHER ? world.units.food.grove(u.grove) ?? world.units.huntOf(u) : undefined;
+    const grove = u.order === ORDER_GATHER ? world.units.food.grove(u.grove) ?? world.units.huntOf(u) ?? world.units.heapOf(u) : undefined;
     if (grove) return !!this.at(grove.p[0], grove.p[1], grove.p[2], out);
     if (u.order === ORDER_AMOVE || u.order === ORDER_GUARD) return !!this.at(u.post[0], u.post[1], u.post[2], out);
     if (u.order === ORDER_BUILD) return this.building(world, u.site, out);

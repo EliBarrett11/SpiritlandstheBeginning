@@ -18,7 +18,7 @@ import { FED_HUNGRY } from '../sim/food';
 import { FOOD } from '../sim/economy';
 import { about, crackSeconds } from './skyText';
 import { bigCast, spellWarning } from './spellWarn';
-import { BUILDING_TYPE_NAMES, DESTROYED, PROGRESS_FULL } from '../sim/buildings';
+import { BUILDING_TYPE_NAMES, DESTROYED, PROGRESS_FULL, STOREHOUSE } from '../sim/buildings';
 
 type V3 = [number, number, number];
 
@@ -198,13 +198,19 @@ export class AlertFeed {
     };
     for (const u of units.list) {
       if (u.village !== me || u.state !== ALIVE || u.role === ROLE_WANDERER) continue;
-      if (u.hurt >= 0 && T - u.hurt <= 5) attacked(u.p, u.type === CALLER ? 'Your Spiritcaller is under attack' : isWarrior(u) ? 'Your warriors are under attack' : 'Your Kin are under attack');
+      if (u.hurt >= 0 && T - u.hurt <= 5) attacked(u.p, u.type === CALLER ? 'Your Spiritcaller is under attack' : isWarrior(u) ? 'Your warriors are under attack' : u.basket || units.routeOf(u) ? 'Your carriers are under attack' : 'Your Kin are under attack');
     }
     for (const [id, hit] of units.buildingHurt) {
       if (T - hit > 5) continue;
       const b = w.buildings.byId(id);
       if (!b || b.state === DESTROYED || units.villageOfSite(b) !== me) continue;
       attacked(this.pos(b), `Your ${BUILDING_TYPE_NAMES[b.type] ?? 'building'} is under attack`);
+    }
+    // Step 148: a Storehouse of yours that fell.
+    for (const b of w.buildings.list) {
+      if (b.type !== STOREHOUSE || b.state !== DESTROYED || !this.finished.delete(b.id)) continue;
+      const left = units.food.heaps.length ? ': half its goods lie on the ground, fetch them before the enemy does' : '';
+      if (this.primed) this.add(`Your Storehouse has fallen${left}`, this.pos(b), 'attack', now);
     }
     this.watchSky(me, now);
     this.watchFood(me, now);

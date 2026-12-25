@@ -4,6 +4,26 @@ Newest entry at the top.
 
 ---
 
+## Step 148: raids and carriers (2026-12-25)
+
+Fourth food step, on Elliott's go-ahead after he had played the first three. Feasts, rations, weather and fish wait.
+
+- **Goods on the ground** (`Heap` in `src/sim/food.ts`, `fetchHeap` / `loadTick` in `units.ts`): a destroyed Storehouse leaves half its food and half its wood (24 logs at most) before its door; the rest is lost. Kin killed, blasted or called away while carrying drop their basket. Any tribe's Kin can take what lies there, three baskets at a time: right-click it, or idle Kin fetch it within 40 m of a store of theirs. What is left after 5 minutes is gone.
+- **Carriers** (`Route`, `carryGoods`, command `link`): select a Storehouse and right-click another one (or the woodpile, for wood): up to four idle Kin carry food and wood there until it is full of food. The panel's Food, Wood, Both and Stop buttons change it; the route shows on the ground while either end is selected. Linking the other way round turns the route.
+- **Interface:** notices for a Storehouse that fell and for carriers under attack ("Your Storehouse is under attack" was there already); baskets on the ground (`src/render/heapView.ts`) and on the minimap while in sight; a hover note; the controls page.
+- **Rivals:** on Normal and Hard every other attack goes for one of the foe's Storehouses first, the nearest to them, then on to the village. They know of one when they see it or once it has stood for 4 minutes. They fetch goods they see within 90 m of their own Storehouse when no enemy fighters are near. They do not use carriers: their stores seldom fill enough to need it.
+- Saves from before this version can't be continued.
+
+**Measured:** rival duels, 40 min, 12 maps: Hard ahead of Easy on 11 of 12, 6 won outright (step 146: 12 and 5). Hard against Hard: raids set out on 9 of 12 maps, from about minute 18, and a Storehouse fell on 8 of 12.
+
+**Tests:** full suite in three parts. The rules' speed limits (`tick10a`, `tick10b`, `tick12a`) fail on this cloud machine, as for older versions; `wood`, `stone96` and `vision14c` ran out of time beside the other parts and pass when run alone; everything else passes. New: `raids148.test.ts` (8). Shader check (`seed=3`): 72 shaders, all accepted. In the software browser a right-click from one Storehouse to another started a route with Kin carrying on it; the baskets and the route line were looked at on their own, not in a match.
+
+**Perf:** not measured (cloud machine): please press F3 near goods on the ground (part "Goods on the ground", target 0.05 ms).
+
+**Time:** coding 20 min, measuring 8, tests and browser check 30. Slowest: rivals never found the Storehouses at first, so nobody was raided.
+
+---
+
 ## Step 147: only the tribes in the match, and a smaller site (2026-12-25)
 
 - **Only the tribes that play load their warriors** (`outfitsFor` in `people.ts`, `tribeFiles` and `tribesIn` in `preload.ts`; `main.ts` works out the sides before it loads the people). Every tribe's Kin and Spiritcaller still load: they live in the villages that do not play too, and a Shade can pose as any tribe's Kin. The test ranges, viewers and showcase load all four tribes. The shared warriors' clothes no longer load at all (only with `?proof=0`).

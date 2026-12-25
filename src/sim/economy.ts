@@ -279,6 +279,16 @@ export const FOOD = {
   /** A destroyed Storehouse: per cent of its wood that lies about as logs (at most spillMax), the rest is lost. */
   spillPct: 50,
   spillMax: 24,
+  /** Step 148: goods lying on the ground (the same share of a destroyed Storehouse's food, or what a carrier dropped): how
+   *  long they lie, goods dropped this near each other make one heap, the most heaps, and ticks to take a load off one. */
+  heapTicks: 3000,
+  heapCm: 250,
+  heaps: 60,
+  heapPick: 15,
+  /** Baskets one Kin takes at a time from a heap or a Storehouse (from a plant or an animal: one). */
+  load: 3,
+  /** Step 148: carriers on a route at most. */
+  carriers: 4,
 } as const;
 
 /** Step 146: herds to hunt (src/sim/herds.ts). Lengths in cm, times in ticks. */

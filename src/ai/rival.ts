@@ -25,7 +25,7 @@ import type { World } from '../sim/world';
 import { isqrt, pointIndex } from '../sim/cube';
 import { BALLOON_HUT, CIRCLE, DESTROYED, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, nearestFacing, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
 import { BUILD, COMBAT, FOOD } from '../sim/economy';
-import { GATHER_ENOUGH, GATHER_PLENTY, type Grove } from '../sim/food';
+import { GATHER_ENOUGH, GATHER_PLENTY, HEAP_ID, type Grove } from '../sim/food';
 import { GRID_N } from '../sim/planetConstants';
 import { SKY_RULES } from '../sim/skystone';
 import { ALIVE, CALLER, DO_CHOP, DO_PRAY, isWarrior, KIN, ORDER_STAY, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CAST, ORDER_CHOP, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
@@ -52,23 +52,24 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
  * are more than this per cent of it.
  * Step 145: storeAt: how many people it has when it builds its first Storehouse; stores: the most it builds; food: how
  * its Kin gather (Easy starts late and so goes hungry for a while).
+ * Step 148: raids: every other wave goes for a Storehouse first.
  * Step 39: the first wave twice as late and waves 1.5 times further apart (Easy 20 / 9, Normal 15 / 7.5, Hard 12 / 6
  * minutes), to fit the slower births.
  */
 export const RIVAL = [
   {
     thinkTicks: 30, firstWave: 12000, waveEvery: 5400, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 5, armyPct: 25, armyMax: 20, homePct: 0, woodPct: 10, prayers: 2, heads: 4, sky: 0,
-    lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, ferry: 0, charging: 2, careful: 25, outnumbered: 250, train: 1, storeAt: 34, stores: 1, food: GATHER_ENOUGH,
+    lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, ferry: 0, raids: false, charging: 2, careful: 25, outnumbered: 250, train: 1, storeAt: 34, stores: 1, food: GATHER_ENOUGH,
     spells: [SPELL_BOLT, SPELL_MIRE, SPELL_SWARM, SPELL_MEND],
   },
   {
     thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, homePct: 30, woodPct: 45, prayers: 3, heads: 5, sky: 8,
-    lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, charging: 3, careful: 40, outnumbered: 170, train: 2, storeAt: 22, stores: 3, food: GATHER_ENOUGH,
+    lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, raids: true, charging: 3, careful: 40, outnumbered: 170, train: 2, storeAt: 22, stores: 3, food: GATHER_ENOUGH,
     spells: [SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP],
   },
   {
     thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 20, armyPct: 45, armyMax: 60, homePct: 50, woodPct: 80, prayers: 4, heads: 6, sky: 10,
-    lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, charging: 4, careful: 50, outnumbered: 140, train: 3, storeAt: 14, stores: 4, food: GATHER_PLENTY,
+    lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, raids: true, charging: 4, careful: 50, outnumbered: 140, train: 3, storeAt: 14, stores: 4, food: GATHER_PLENTY,
     spells: [
       SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,
       SPELL_EMBERS, SPELL_STAR, SPELL_WARD, SPELL_HAVEN, SPELL_SICK, SPELL_TRANCE, SPELL_RAPTOR, SPELL_HUSH, SPELL_SWIFT, SPELL_MOUNTAIN,
@@ -143,6 +144,12 @@ const STORE_EVERY = 300;
 const STORE_PLOT_CM = 650;
 /** So many people before that it sends a Kin to look at the place. */
 const SCOUT_AHEAD = 5;
+/** Step 148: how often it looks for goods lying about (ticks), how far from its Storehouses, and how many Kin it sends. */
+const GOODS_EVERY = 100;
+const GOODS_CM = 9000;
+const GOODS_CREW = 4;
+/** Step 148: ticks a foe's Storehouse stands before it knows of it unseen. */
+const FOUND_TICKS = 2400;
 const STORE_CREW = 3;
 /** Her escort: she keeps this far behind her warriors' middle (cm), and is in danger with enemy warriors this near. */
 const BEHIND_CM = 900;
@@ -248,6 +255,10 @@ export class Rival {
   private skyReachAt = -1e9;
   /** Step 145: when it last looked for a place for a Storehouse. */
   private storeAt = -STORE_EVERY;
+  /** Step 148: its foe's Storehouses (building ids) and the tick it knows of each: it sees it, or it has stood for FOUND_TICKS
+   *  (as it knows its foe's village without scouting); and the one the wave out goes for first (0 none). */
+  private readonly spotted = new Map<number, number>();
+  private raid = 0;
   /** The Kin it sent to look at a grove. */
   private scout = 0;
   /** Step 80: wild men it has seen: id -> where and when. */
@@ -283,6 +294,7 @@ export class Rival {
     this.crackStone(mine);
     this.charge(mine);
     this.build(mine);
+    this.goods(mine);
     this.craft(mine);
     this.train(mine);
     this.ferryTick();
@@ -871,7 +883,7 @@ export class Rival {
     if (!this.tune.ferry) return false;
     const w = this.world;
     if (this.ferryNeed === null || w.tick - this.ferryAt > 3000) {
-      this.ferryNeed = this.routeThrough(undefined, WALK_DEEP_CM).length === 0;
+      this.ferryNeed = this.routeThrough(undefined, WALK_DEEP_CM, w.units.villagePos(this.foe)).length === 0;
       this.ferryAt = w.tick;
     }
     return this.ferryNeed;
@@ -1006,7 +1018,21 @@ export class Rival {
     const homeV = U.villagePos(this.village);
     const fwd = this.forwardBase();
     const home: [number, number, number] = fwd ? this.bPos(fwd) : [homeV[0], homeV[1], homeV[2]];
-    const target = U.villagePos(this.foe);
+    // Step 148: a raid goes for a Storehouse first, and from there on to the village.
+    for (const b of w.buildings.list) {
+      if (b.type !== STOREHOUSE || b.state === DESTROYED || b.progress < PROGRESS_FULL || U.villageOfSite(b) !== this.foe) continue;
+      if (!this.spotted.has(b.id)) this.spotted.set(b.id, w.tick + FOUND_TICKS);
+      if (w.vision.sees(this.tribe, this.pointOf(b))) this.spotted.set(b.id, Math.min(w.tick, this.spotted.get(b.id)!));
+    }
+    if (this.raid && !this.raidable(this.raid)) {
+      this.raid = 0;
+      const out = [...this.onWave].map((id) => U.byId(id)!).filter((u) => u.type === KIN);
+      if (out.length) this.route = this.findRoute(this.middle(out));
+      this.stop = 0;
+      this.goal = -1;
+      this.stopAt = w.tick;
+    }
+    const target = this.raid ? this.bPos(this.world.buildings.byId(this.raid)!) : U.villagePos(this.foe);
     // A wave out there. Searches give up beyond about 150 m (units then walk straight and stop at a steep hill or walk
     // into deep water), so a wave marches along its land route (see route()) stop by stop, about 60 m at a time.
     const fighters = [...this.onWave].map((id) => U.byId(id)!).filter((u) => u.type === KIN);
@@ -1074,7 +1100,8 @@ export class Rival {
       if (free.length < wave.length) return;
       const there = d2(mid, target) <= r2(2500);
       // Then buildings (towers and lodges before Huts).
-      const b = this.bestSeenBuilding(mid, there ? 9000 : 4000);
+      const prize = this.raid && there ? this.world.buildings.byId(this.raid)! : null;
+      const b = prize && w.vision.sees(this.tribe, this.pointOf(prize)) ? prize : this.bestSeenBuilding(mid, there ? 9000 : 4000);
       if (b) {
         w.issue({ kind: 'attack', ids, building: b.id });
         if (this.goal !== -2 - b.id) this.log.raids++;
@@ -1143,7 +1170,17 @@ export class Rival {
       sent = this.boardFlight(ready.slice(keep), home, m.caller);
       if (!sent.length) return;
       this.route = this.findRoute(this.landAt);
-    } else this.route = this.findRoute(home);
+    } else {
+      // Every other wave, a Storehouse it has seen: the one nearest its base.
+      const stores = this.tune.raids && this.log.waves % 2 ? [...this.spotted].filter(([id, at]) => at <= w.tick && this.raidable(id)).map(([id]) => id) : [];
+      const at = (id: number): number => d2(this.bPos(w.buildings.byId(id)!), home);
+      this.raid = stores.sort((a, b) => at(a) - at(b) || a - b)[0] ?? 0;
+      this.route = this.findRoute(home, this.raid ? this.bPos(w.buildings.byId(this.raid)!) : undefined);
+      if (this.raid && !this.route.length) {
+        this.raid = 0;
+        this.route = this.findRoute(home);
+      }
+    }
     this.stopAt = w.tick;
     this.lastPos.clear();
     this.movedAt.clear();
@@ -1154,6 +1191,32 @@ export class Rival {
     this.waveAt = w.tick;
     this.nextWave = w.tick + this.tune.waveEvery;
     this.waveSize = Math.min(this.tune.waveMax, this.waveSize + this.tune.waveGrow);
+  }
+
+  /** Step 148: a Storehouse of its foe that still stands. */
+  private raidable(id: number): boolean {
+    const b = this.world.buildings.byId(id);
+    return !!b && b.state !== DESTROYED && this.world.units.villageOfSite(b) === this.foe;
+  }
+
+  /** Step 148: goods it sees lying about are fetched (not where enemy fighters are). */
+  private goods(m: { kin: Unit[] }): void {
+    const w = this.world, F = w.units.food;
+    const stores = this.ownBuildings().filter((b) => b.type === STOREHOUSE && b.progress >= PROGRESS_FULL);
+    if (!F.on || !stores.length || w.tick % GOODS_EVERY >= this.tune.thinkTicks) return;
+    const reach = r2(GOODS_CM);
+    for (const h of F.heaps) {
+      if (h.food + h.logs.length < 4 || !w.vision.sees(this.tribe, h.point)) continue;
+      if (!stores.some((b) => F.stored(b.id) < FOOD.storeMax && d2(this.bPos(b), h.p) < reach) || this.enemiesNear(h.p, 3000).some((u) => isWarrior(u))) continue;
+      if (m.kin.some((u) => u.grove === HEAP_ID + h.id)) continue;
+      const ids = m.kin
+        .filter((u) => (u.order === ORDER_WANDER || u.order === ORDER_NONE || u.self === 1) && !u.log && !u.basket && !u.vessel && !u.inside)
+        .sort((a, b) => d2(a.p, h.p) - d2(b.p, h.p) || a.id - b.id)
+        .slice(0, GOODS_CREW)
+        .map((u) => u.id);
+      if (ids.length) w.issue({ kind: 'gather', ids, grove: HEAP_ID + h.id });
+      break;
+    }
   }
 
   /**
@@ -1237,23 +1300,23 @@ export class Rival {
    * reaches the start; then every ROUTE_STEP-th point back. Empty if there is none (an island apart): then the wave
    * goes straight.
    */
-  findRoute(fromPos?: V): [number, number, number][] {
+  findRoute(fromPos?: V, goal: V = this.world.units.villagePos(this.foe)): [number, number, number][] {
     for (const deep of ROUTE_DEEP_CM) {
-      const r = this.routeThrough(fromPos, deep);
+      const r = this.routeThrough(fromPos, deep, goal);
       if (r.length) return r;
     }
     return [];
   }
 
-  private routeThrough(fromPos: V | undefined, deepCm: number): [number, number, number][] {
+  private routeThrough(fromPos: V | undefined, deepCm: number, goal: V): [number, number, number][] {
     const T = this.world.terrain;
-    if (T.desert || T.jungle || T.savanna || T.tundra || T.mire || T.ash) return this.routeByCost(fromPos, deepCm);
+    if (T.desert || T.jungle || T.savanna || T.tundra || T.mire || T.ash) return this.routeByCost(fromPos, deepCm, goal);
     const U = this.world.units;
     const g = U.graph;
     const H = this.world.terrain.heights;
     const h = (p: number): number => H[g.face[p]][g.idx[p]];
     const start = fromPos ?? U.villagePos(this.village);
-    const from = g.nearest(U.villagePos(this.foe), g.locate(U.villagePos(this.foe)));
+    const from = g.nearest(goal, g.locate(goal));
     const to = g.nearest(start, g.locate(start));
     const parent = new Int32Array(g.count).fill(-1);
     const q = new Int32Array(g.count);
@@ -1292,14 +1355,14 @@ export class Rival {
    * under an army: it goes round when it can). A cheapest-path search (integer costs, ties by point) over the same
    * points the breadth-first search walks; classic planets keep that search exactly.
    */
-  private routeByCost(fromPos: V | undefined, deepCm: number): [number, number, number][] {
+  private routeByCost(fromPos: V | undefined, deepCm: number, goal: V): [number, number, number][] {
     const U = this.world.units;
     const T = this.world.terrain;
     const g = U.graph;
     const H = T.heights;
     const h = (p: number): number => H[g.face[p]][g.idx[p]];
     const start = fromPos ?? U.villagePos(this.village);
-    const from = g.nearest(U.villagePos(this.foe), g.locate(U.villagePos(this.foe)));
+    const from = g.nearest(goal, g.locate(goal));
     const to = g.nearest(start, g.locate(start));
     const C = ROUTE_COST;
     const cost = (p: number): number => {

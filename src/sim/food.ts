@@ -81,11 +81,41 @@ export interface GroveGround {
 
 /** Step 146: a herd's number where a grove's is asked for: this and its id. */
 export const HERD_ID = 100;
+/** Step 148: and a heap's of goods on the ground, and a carriers' route's (by the building id it starts from). */
+export const HEAP_ID = 1000;
+export const ROUTE_ID = 1000000;
+
+/** What a route carries (bits). */
+export const CARRY_FOOD = 1;
+export const CARRY_WOOD = 2;
+
+/** Step 148: goods lying on the ground, anyone's to take: baskets, and logs of the woods (their ids). */
+export interface Heap {
+  readonly id: number;
+  readonly p: V;
+  readonly point: number;
+  food: number;
+  readonly logs: number[];
+  /** The tick what is left of it is gone. */
+  until: number;
+}
+
+/** Step 148: idle Kin of `village` carry goods from one of its stores to another (building ids). */
+export interface Route {
+  readonly village: number;
+  readonly from: number;
+  readonly to: number;
+  readonly what: number;
+}
 
 export class Food {
   /** Step 146: the herds. */
   readonly herds = new Herds();
   readonly groves: Grove[] = [];
+  readonly heaps: Heap[] = [];
+  private nextHeap = 1;
+  /** Carriers' routes, by the store they start from. */
+  readonly routes = new Map<number, Route>();
   /** Baskets by Storehouse (building id). */
   readonly stock = new Map<number, number>();
   /** Baskets ever picked, per village (the interface, the tools). */
@@ -274,6 +304,32 @@ export class Food {
     return true;
   }
 
+  heap(id: number): Heap | undefined {
+    return this.heaps.find((h) => h.id === id);
+  }
+
+  /** Goods put on the ground at p (its grid point given), on a heap lying there already if there is one. */
+  spill(p: readonly number[], point: number, food: number, logs: readonly number[], tick: number): void {
+    if (food <= 0 && !logs.length) return;
+    let h = this.heaps.find((x) => d2(x.p, p) <= sq(FOOD.heapCm));
+    if (!h) {
+      h = { id: this.nextHeap++, p: [p[0], p[1], p[2]], point, food: 0, logs: [], until: 0 };
+      this.heaps.push(h);
+    }
+    h.food += food;
+    h.logs.push(...logs);
+    h.until = tick + FOOD.heapTicks;
+    this.version++;
+  }
+
+  /** Up to n baskets off a heap: how many. */
+  takeHeap(h: Heap, n: number): number {
+    const k = Math.min(n, h.food);
+    h.food -= k;
+    if (k) this.version++;
+    return k;
+  }
+
   stored(store: number): number {
     return this.stock.get(store) ?? 0;
   }
@@ -330,6 +386,8 @@ export class Food {
       for (const id of g.pickers) mix(id);
     }
     for (const [k, n] of this.stock) { mix(k); mix(n); }
+    for (const h of this.heaps) { mix(h.id); mix(h.point); mix(h.food); mix(h.until); mix(h.logs.length); }
+    for (const r of this.routes.values()) { mix(r.from); mix(r.to); mix(r.what); }
     this.herds.checksum(mix);
   }
 }

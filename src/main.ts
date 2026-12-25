@@ -1,5 +1,6 @@
 import { GroveView } from './render/groveView';
 import { HerdView } from './render/herdView';
+import { HeapView } from './render/heapView';
 import { warmPipelines } from './render/warmup';
 import './ui/style.css';
 import { World, TICK_MS, DEFAULT_SEED } from './sim';
@@ -412,8 +413,12 @@ async function boot(): Promise<void> {
   // Step 146: the herds, drawn where the player sees them now.
   const herdView = new HerdView(world.units.food.herds, (x, y, z) => heightField.groundDir(x, y, z), (point) => !fogMap || world.vision.sees(playerTribe, point));
   scene.add(herdView.group);
+  // Step 148: goods lying on the ground, where the player sees them now.
+  const heapView = new HeapView(world.units.food, (x, y, z) => heightField.groundDir(x, y, z), (point) => !fogMap || world.vision.sees(playerTribe, point));
+  scene.add(heapView.group);
   budget.register('Food groves', 0.1);
   budget.register('Herds', 0.1);
+  budget.register('Goods on the ground', 0.05);
   // Step 62: the Watcher Heads (ancient sites from the rules).
   budget.register('Watcher Heads', 0.1);
   budget.register('Sky Stone', 0.15);
@@ -925,6 +930,7 @@ async function boot(): Promise<void> {
     lodgeName: (type: number) => siteName(type).replace(/^the/, 'The'),
     circleAt: (x: number, y: number) => build.circleAt(x, y),
     hoverOrder: () => build.hoverOrder,
+    store: () => build.store(),
     explored: (point: number) => !fogMap || world.vision.knows(PLAYER_VILLAGE % 4, point),
     seen: (point: number) => !fogMap || world.vision.sees(PLAYER_VILLAGE % 4, point),
     hoverOwn: () => !!build.hover && world.units.villageOfSite(build.hover) === PLAYER_VILLAGE && isKinMade(build.hover),
@@ -1372,6 +1378,7 @@ async function boot(): Promise<void> {
       out.push({ p: cubePos(b.face, b.i, b.j), tribe: t, kind: 'building' });
     }
     for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(playerTribe, o.point)) out.push({ p: o.p, tribe: -1, kind: 'food' });
+    for (const h of world.units.food.heaps) if (!fogMap || world.vision.sees(playerTribe, h.point)) out.push({ p: h.p, tribe: -1, kind: 'food' });
     for (const h of world.units.food.herds.list) if (h.beasts.length && (!fogMap || world.vision.sees(playerTribe, h.beasts[0].point))) out.push({ p: h.beasts[0].p, tribe: -1, kind: 'herd' });
     for (const u of world.units.list) {
       if (u.state !== ALIVE || kin.hidden.has(u.id) || callers.hidden.has(u.id)) continue;
@@ -3298,6 +3305,7 @@ async function boot(): Promise<void> {
     budget.measure('Rocks', () => rocks.update(cam.camera));
     budget.measure('Food groves', () => groveView.update(cam.camera.position));
     budget.measure('Herds', () => herdView.update(dts, cam.camera.position));
+    budget.measure('Goods on the ground', () => heapView.update());
     budget.measure('Watcher Heads', () => {
       headView.update(now / 1000, dts);
       hallView?.update(now / 1000, dts);

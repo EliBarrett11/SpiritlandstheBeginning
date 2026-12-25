@@ -4,7 +4,7 @@ import { STOREHOUSE, BALLOON_HUT, CAMPFIRE, CIRCLE, DESTROYED, DOCK, HEALTH_FULL
 import { VESSEL } from '../sim/vessels';
 import { BUILD, COMBAT, FOOD, HERD, WAR } from '../sim/economy';
 import { Herds, type Herd } from '../sim/herds';
-import { FED_HUNGRY, FED_WELL, HERD_ID, type Grove } from '../sim/food';
+import { CARRY_FOOD, CARRY_WOOD, FED_HUNGRY, FED_WELL, HEAP_ID, HERD_ID, ROUTE_ID, type Grove, type Heap } from '../sim/food';
 import { GROVE_LOOKS } from '../render/groveView';
 import { LAND, Spells } from '../sim/spells';
 import { VISION } from '../sim/vision';
@@ -16,7 +16,7 @@ import { budget } from '../ui/budget';
 import { pickBuilding, type PickItem } from './buildingPick';
 import {
   EVE_FIRE, EVE_HOME, EVE_INSIDE, EVE_NONE, EVE_SEAT, EVE_DANCE, JOB_BRING, JOB_FETCH, JOB_GROUND, JOB_HUNT, JOB_PILE, JOB_LEVEL, JOB_TREE, JOB_CUT, JOB_WAIT, JOB_WORK,
-  ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, ORDER_HAUL, ORDER_MOVE, ORDER_NONE, ORDER_TASK, ORDER_WANDER, type Unit,
+  ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, ORDER_HAUL, ORDER_MOVE, ORDER_NONE, ORDER_TASK, ORDER_WANDER, unitsFromCm, type Unit,
   ORDER_ATTACK, ORDER_AMOVE, ORDER_GUARD, ORDER_STAY, ORDER_TRAIN, KIN, ALIVE, DRILL_PRACTICE, DRILL_SIT, isWarrior, ROLE_SHADE,
 } from '../sim/units';
 import { kinLook, SKIN_TONES, HAIR_TONES } from '../render/kinLook';
@@ -107,6 +107,8 @@ export function kinDoing(u: Unit, site = 'a Hut', repair = false): string {
     if (u.job === JOB_TREE || u.job === JOB_CUT) return 'Clearing a tree off a plot';
     return 'Going to build';
   }
+  if (u.order === ORDER_GATHER && u.grove >= ROUTE_ID) return u.basket || u.log ? `Carrying ${u.basket ? 'food' : 'wood'} to another store` : 'Fetching goods to carry';
+  if (u.order === ORDER_GATHER && u.grove >= HEAP_ID) return u.basket || u.log ? 'Taking goods to a Storehouse' : 'Fetching goods off the ground';
   if (u.order === ORDER_GATHER && u.grove > HERD_ID && !u.basket) return u.job === JOB_WAIT ? 'Waiting to hunt' : u.job === JOB_HUNT ? 'Hunting' : 'Fetching meat';
   if (u.order === ORDER_GATHER) return u.basket ? 'Carrying food to a Storehouse' : u.job === JOB_WAIT ? 'Waiting for fruit to ripen' : u.acting ? 'Gathering food' : 'Going to gather food';
   if (u.order === ORDER_HAUL) return 'Taking wood back to the woodpile';
@@ -157,7 +159,7 @@ export class BuildInput {
   private itemList: PickItem[] = [];
   /** 13a-fix: the building under the cursor (this frame), the right-click order it takes, and its label. */
   hover: Building | null = null;
-  hoverOrder: '' | 'Train' | 'Help build' | 'Pray' | 'Make a canoe' | 'Make a balloon' | 'Go inside' | 'Gather food' | 'Hunt' = '';
+  hoverOrder: '' | 'Train' | 'Help build' | 'Pray' | 'Make a canoe' | 'Make a balloon' | 'Go inside' | 'Gather food' | 'Hunt' | 'Fetch' | 'Send goods here' = '';
   private readonly tag = document.createElement('div');
   /** Step 102: a few words about the tree or the building of yours the mouse rests on. */
   private readonly note = document.createElement('div');
@@ -165,6 +167,7 @@ export class BuildInput {
   private noteSince = 0;
   private hoverTree = -1;
   private hoverGrove: Grove | null = null;
+  private hoverHeap: Heap | null = null;
   private hoverHerd: Herd | null = null;
   private hoverSite = '';
   /** Step 102: a Watch Tower's reach, drawn while one is placed, selected or under the mouse (set by main). */
@@ -192,7 +195,7 @@ export class BuildInput {
     this.note.style.display = 'none';
     document.body.appendChild(this.note);
     budget.register('building-pick', 0.1);
-    this.panel = new HutPanel(() => this.cancel(), (n) => this.train(n), (id) => this.cancelQueued(id), () => this.repeat(), (w) => this.hutOrder(w), () => this.lodgeMana());
+    this.panel = new HutPanel(() => this.cancel(), (n) => this.train(n), (id) => this.cancelQueued(id), () => this.repeat(), (w) => this.hutOrder(w), () => this.lodgeMana(), (what) => this.routeOrder(what));
     cam.wheelTaken = (e) => {
       if (!this.placing) return false;
       const now = performance.now();
@@ -387,11 +390,51 @@ export class BuildInput {
     if (b) this.world.issue({ kind: 'cancelTrain', lodge: b.id, id });
   }
 
+  /** Step 148: the selected Storehouse of the player's, finished, or 0. */
+  store(): number {
+    const b = this.world.buildings.byId(this.hutId);
+    return b && b.type === STOREHOUSE && b.state !== DESTROYED && b.progress >= PROGRESS_FULL && this.world.units.villageOfSite(b) === PLAYER_VILLAGE ? b.id : 0;
+  }
+
+  /** Step 148: right-click with a Storehouse selected: carriers take its goods to the store there (false: none selected). */
+  private storeRight(x: number, y: number): boolean {
+    const from = this.store();
+    if (!from) return false;
+    const hit = this.hutAt(x, y), g = this.cam.screenToGround(x, y, this._g);
+    const at = g ? g.clone().normalize().multiplyScalar(SPHERE_UNITS) : null, near = unitsFromCm(500) ** 2;
+    const to = this.world.units.stores[PLAYER_VILLAGE].find((s) => s.id !== from && (hit?.id === s.id || (at && (s.centre[0] - at.x) ** 2 + (s.centre[1] - at.y) ** 2 + (s.centre[2] - at.z) ** 2 < near)));
+    if (!to) {
+      this.orders.say('Right-click another of your Storehouses to send goods there');
+      return true;
+    }
+    this.world.issue({ kind: 'link', village: PLAYER_VILLAGE, from, to: to.id, what: CARRY_FOOD | CARRY_WOOD });
+    this.orders.say(to.food ? 'Idle Kin will carry food and wood there' : 'Idle Kin will carry wood there');
+    return true;
+  }
+
+  /** Step 148: what the selected Storehouse's carriers take (0: they stop). */
+  private routeOrder(what: number): void {
+    const r = this.world.units.food.routes.get(this.store());
+    if (r) this.world.issue({ kind: 'link', village: PLAYER_VILLAGE, from: r.from, to: r.to, what });
+  }
+
+  /** Step 148: the selected Storehouse's carriers, in words, and what its buttons show. */
+  private routeInfo(b: Building): { line: string; what: number; wood: boolean } | undefined {
+    const U = this.world.units, r = U.food.routes.get(b.id);
+    const stores = U.stores[PLAYER_VILLAGE] ?? [];
+    if (!r) return stores.length > 1 ? { line: 'Right-click another Storehouse: idle Kin carry goods there.', what: 0, wood: false } : undefined;
+    const to = stores.find((s) => s.id === r.to), n = U.carriersOn(r);
+    const what = r.what === (CARRY_FOOD | CARRY_WOOD) ? 'food and wood' : r.what === CARRY_FOOD ? 'food' : 'wood';
+    const full = !!to?.food && r.what === CARRY_FOOD && U.food.stored(r.to) >= FOOD.storeMax;
+    return { line: `Sends ${what} to ${to?.food ? 'another Storehouse' : 'the woodpile'} · ${n ? `${n} carrying` : full ? 'it is full there' : 'waiting for goods or idle Kin'}`, what: r.what, wood: !to?.food };
+  }
+
   /**
    * Step 10b: a right-click with a finished lodge selected: on one of its queued Kin, that Kin leaves the line; on the
    * ground, the lodge's rally point. Returns false when there is no lodge selected.
    */
   lodgeRight(x: number, y: number, pts: readonly { id: number; x: number; y: number }[]): boolean {
+    if (this.storeRight(x, y)) return true;
     const b = this.lodge();
     if (!b) return false;
     const q = this.world.units.queueOf(b.id);
@@ -602,8 +645,11 @@ export class BuildInput {
     }
     // Step 130: Kin and warriors go inside a finished Hut (while it has beds).
     if (!order && b && mine && this.orders.own().length && this.homeAt(pointer.x, pointer.y) && U.staying(b.id) < U.bedsOf(b)) order = 'Go inside';
+    if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.heapAt(pointer.x, pointer.y)) order = 'Fetch';
     if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.groveAt(pointer.x, pointer.y)) order = 'Gather food';
     if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.herdAt(pointer.x, pointer.y)) order = 'Hunt';
+    // Step 148: a Storehouse selected, the pointer on another store.
+    if (!order && b && mine && b.id !== this.hutId && !this.orders.own().length && this.store() && U.stores[PLAYER_VILLAGE].some((s) => s.id === b.id)) order = 'Send goods here';
     this.hover = b;
     this.hoverOrder = order;
     // Step 22: the building itself is outlined now (main.ts, hover outline); the ground rectangle is no longer shown.
@@ -620,14 +666,15 @@ export class BuildInput {
   private hoverNote(pointer: { x: number; y: number }): void {
     const quiet = pointer.x < 0 || this.placing || this.settings.open || this.orders.debug || !!this.orders.mode;
     const b = quiet ? null : this.hover;
-    if (this.frame % 6 === 1) this.hoverGrove = quiet || b ? null : this.orders.groveAt(pointer.x, pointer.y);
-    if (this.frame % 6 === 1) this.hoverHerd = quiet || b || this.hoverGrove ? null : this.orders.herdAt(pointer.x, pointer.y);
-    if (quiet || b || this.hoverGrove || this.hoverHerd) this.hoverTree = -1;
+    if (this.frame % 6 === 1) this.hoverHeap = quiet || b ? null : this.orders.heapAt(pointer.x, pointer.y);
+    if (this.frame % 6 === 1) this.hoverGrove = quiet || b || this.hoverHeap ? null : this.orders.groveAt(pointer.x, pointer.y);
+    if (this.frame % 6 === 1) this.hoverHerd = quiet || b || this.hoverHeap || this.hoverGrove ? null : this.orders.herdAt(pointer.x, pointer.y);
+    if (quiet || b || this.hoverHeap || this.hoverGrove || this.hoverHerd) this.hoverTree = -1;
     else if (this.frame % 6 === 1) this.hoverTree = this.orders.treeAt(pointer.x, pointer.y);
     if (this.frame % 6 === 1) this.hoverSite = quiet || b ? '' : this.siteNote(pointer.x, pointer.y);
     else if (quiet || b) this.hoverSite = '';
     const mine = !!b && isKinMade(b) && b.state !== DESTROYED && this.world.units.villageOfSite(b) === PLAYER_VILLAGE;
-    const on = mine ? `b${b.id}` : this.hoverSite ? 'site' : this.hoverGrove && !quiet ? `g${this.hoverGrove.id}` : this.hoverHerd && !quiet ? `h${this.hoverHerd.id}` : this.hoverTree >= 0 ? `t${this.hoverTree}` : '';
+    const on = mine ? `b${b.id}` : this.hoverSite ? 'site' : this.hoverHeap && !quiet ? `k${this.hoverHeap.id}` : this.hoverGrove && !quiet ? `g${this.hoverGrove.id}` : this.hoverHerd && !quiet ? `h${this.hoverHerd.id}` : this.hoverTree >= 0 ? `t${this.hoverTree}` : '';
     const now = performance.now();
     if (on !== this.noteOn) {
       this.noteOn = on;
@@ -640,7 +687,7 @@ export class BuildInput {
     this.note.style.top = `${pointer.y}px`;
     if (this.frame % 6 !== 2 && this.note.dataset.on === on) return;
     this.note.dataset.on = on;
-    const text = mine ? this.buildingNote(b) : this.hoverSite ? this.hoverSite : this.hoverGrove ? this.groveNote(this.hoverGrove) : this.hoverHerd ? this.herdNote(this.hoverHerd) : this.treeNote(this.hoverTree);
+    const text = mine ? this.buildingNote(b) : this.hoverSite ? this.hoverSite : this.hoverHeap ? this.heapNote(this.hoverHeap) : this.hoverGrove ? this.groveNote(this.hoverGrove) : this.hoverHerd ? this.herdNote(this.hoverHerd) : this.treeNote(this.hoverTree);
     if (this.note.textContent !== text) this.note.textContent = text;
   }
 
@@ -649,6 +696,11 @@ export class BuildInput {
     if (t === this.world.trees.old) return 'The Old Giant: it cannot be felled, but it drops logs';
     const n = W.logs[t];
     return `${W.state[t] === T_FALLEN ? 'Fallen tree' : 'Tree'}: ${n} ${n === 1 ? 'log' : 'logs'} left`;
+  }
+
+  private heapNote(h: Heap): string {
+    const n = h.logs.length, left = Math.max(1, Math.ceil((h.until - this.world.tick) / 600));
+    return `Goods on the ground: ${[h.food ? `${h.food} ${h.food === 1 ? 'basket' : 'baskets'}` : '', n ? `${n} ${n === 1 ? 'log' : 'logs'}` : ''].filter(Boolean).join(', ')} · anyone can take them · gone in ${left} min`;
   }
 
   private herdNote(h: Herd): string {
@@ -867,6 +919,7 @@ export class BuildInput {
       wood: work.text, needsWood: work.noWood,
       builders: open ? U.crewOf(b.id) : 0, canCancel: open,
       lodge: { trains: built ? line : 'Once built, Kin bring wood and food to the nearest one.', ready: built, tower: true },
+      route: built ? this.routeInfo(b) : undefined,
     };
   }
 
