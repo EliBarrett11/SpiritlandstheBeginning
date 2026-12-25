@@ -11,6 +11,7 @@ import { buildEmberLodge, buildShadeLodge, buildShieldLodge, buildTower, buildTr
 import { buildBalloonHut, buildDock } from './vesselKit';
 import { BISON, buildBisonHuts } from './bisonHut';
 import { buildLionHuts, LION } from './lionHut';
+import { buildOwlHuts, OWL } from './owlHut';
 import { buildSerpentHuts, SERPENT } from './serpentHut';
 import { art, banner, CORD, dye, evenPath, locks, paintedBand, TRIBE_HUTS, type Cover, type LodgeLook, type Path } from './tribeHut';
 
@@ -159,6 +160,11 @@ export function buildTribeModels(): HutModel[][] {
 export function buildSerpentModels(): HutModel[][] {
   return [...buildSerpentHuts(), ...buildTribeBuildings(6, [SERPENT])];
 }
+/** The Owl's Huts and other buildings, after the Serpent's. */
+export function buildOwlModels(): HutModel[][] {
+  return [...buildOwlHuts(), ...buildTribeBuildings(6, [OWL])];
+}
 /** Where the other buildings start, and what comes after them all. */
 export const TRIBE_BUILDINGS = TRIBE_HUTS + 3 * DRESSED_TRIBES;
 export const TRIBE_MODELS_END = TRIBE_BUILDINGS + DRESSED_MODELS.length * DRESSED_TRIBES;
+export const OWL_MODELS = TRIBE_MODELS_END + 3 + DRESSED_MODELS.length;

@@ -2,7 +2,7 @@
 // pictures, docs/reference/tribes/<tribe>_huts.jpg) into a part each under the building kit's decal atlas:
 // public/textures/kit-decals-tribes.png. Red paint takes the tribe dye in the shader. Offline only.
 import sharp from 'sharp';
-import { BISON_ART, LION_ART, SERPENT_ART, TRIBE_ATLAS } from '../src/render/tribeArt.ts';
+import { BISON_ART, LION_ART, OWL_ART, SERPENT_ART, TRIBE_ATLAS } from '../src/render/tribeArt.ts';
 
 const [W, H] = TRIBE_ATLAS;
 const CREAM = '#dcc9a0';
@@ -107,6 +107,62 @@ const serpent = {
   // One diamond in the dye, painted on the reeds.
   wall: (w, h) => `${diamond(w / 2, h / 2, w * 0.17, h * 0.48, 0.5, RED)}${diamond(w / 2, h / 2, w * 0.05, h * 0.14, 0, RED)}`,
 };
+// ---- Owl: round eyes, chevrons and sharp zigzags, dark brown on the dye
+const BROWN = '#3a2618';
+const inBrown = (svg) => svg.replaceAll(CREAM, BROWN);
+/** A round eye: a dark ring, the dye in it, a dark pupil. */
+const roundEye = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r * 0.86}" fill="${RED}" stroke="${BROWN}" stroke-width="${r * 0.28}"/><circle cx="${cx}" cy="${cy}" r="${r * 0.36}" fill="${BROWN}"/>`;
+/** Cloth from the top down to a torn foot between y = low and h. */
+const torn = (w, h, low, n) => {
+  const pts = [];
+  for (let k = 0; k <= n; k++) pts.push(`${w * (1 - k / n)} ${k % 2 ? h - (h - low) * 0.75 * hash(k, 5) : low + (h - low) * 0.3 * hash(k, 9)}`);
+  return `<path d="M0 0H${w}L${pts.join('L')}L0 0Z" fill="${RED}"/>`;
+};
+const owl = {
+  door: (w, h) => `${torn(w, h, h * 0.95, 22)}${[0.12, 0.27, 0.42].map((y) => inBrown(chevron(w, h * y, h * 0.13, 62))).join('')}${roundEye(w / 2, h * 0.79, w * 0.27)}`,
+  banner: (w, h) => `${torn(w, h, h * 0.86, 17)}${roundEye(w / 2, h * 0.19, w * 0.36)}${[0.42, 0.53, 0.64].map((y) => inBrown(chevron(w, h * y, h * 0.1, 46))).join('')}`,
+  skirt: (w, h) => `${torn(w, h, h * 0.8, 14)}${inBrown(line(zigzag(w, h * 0.3, h * 0.3), 46))}${inBrown(line(zigzag(w, h * 0.1, h * 0.3), 16))}`,
+  ridge: (w, h) => `${torn(w, h, h * 0.86, 14)}${inBrown(line(zigzag(w, h * 0.36, h * 0.32), 46))}${inBrown(line(zigzag(w, h * 0.17, h * 0.32), 15))}`,
+  wall: (w, h) => `${torn(w, h, h * 0.9, 26)}<path d="M-20 ${h * 0.07}H${w + 20}M-20 ${h * 0.83}H${w + 20}" stroke="${BROWN}" stroke-width="13"/>${[1, 3, 5].map((k) => roundEye((w * k) / 6, h * 0.45, h * 0.27)).join('')}`,
+  post: (w, h) => `${torn(w, h, h * 0.93, 9)}${[0.04, 0.17, 0.3, 0.43].map((y) => inBrown(chevron(w, h * y, h * 0.09, 20))).join('')}${roundEye(w / 2, h * 0.76, w * 0.34)}`,
+  eye: (w, h) => {
+    let stitches = '';
+    for (let k = 0; k < 22; k++) stitches += `<path transform="rotate(${(k * 360) / 22} ${w / 2} ${h / 2})" d="M${w / 2} 3V20" stroke="#6b4a2c" stroke-width="5"/>`;
+    return `<circle cx="${w / 2}" cy="${h / 2}" r="${w * 0.49}" fill="#cdbb98"/>${stitches}${roundEye(w / 2, h / 2, w * 0.39)}`;
+  },
+};
+/** A piece of a picture without its magenta, its light changed: mirror: left for right. */
+async function plucked(file, from, [x0, y0, w, h], { light, warm = 1, even = null, mirror = false, upend = false, inside = () => 1 }) {
+  let img = sharp(await sharp(file).removeAlpha().extract(from).png().toBuffer());
+  if (mirror) img = img.flop();
+  if (upend) img = img.flip();
+  const { data } = await img.resize(w, h, { fit: 'fill' }).raw().toBuffer({ resolveWithObject: true });
+  for (let i = 0; i < w * h; i++) {
+    let [r, g, b] = [data[i * 3], data[i * 3 + 1], data[i * 3 + 2]];
+    const pink = Math.max(0, Math.min(r, b) - g) / 255, x = (i % w) / w, y = ((i / w) | 0) / h;
+    const al = Math.min(1, Math.max(0, 1.2 - pink * 3.2)) * inside(x, upend ? 1 - y : y);
+    // (Feathers are brown or bone: whatever pink is left goes.)
+    if (pink > 0.02) { const l = Math.min(g + 6, 120); r = l * 1.18; g = l; b = l * 0.84; }
+    // Greyer than the cloak's: they have hung in the weather.
+    { const l = 0.3 * r + 0.59 * g + 0.11 * b; r = l * 1.13 + (r - l) * 0.15; g = l + (g - l) * 0.15; b = l * 0.8 + (b - l) * 0.15; }
+    // (Drawn towards one tone, so that a row of them reads as one band.)
+    if (even) { const l = 0.3 * r + 0.59 * g + 0.11 * b, k = (even[0] + (l - even[0]) * even[1]) / Math.max(1, l); r *= k; g *= k; b *= k; }
+    if (al < 0.1) [r, g, b] = [92, 74, 60];
+    const o = ((y0 + ((i / w) | 0)) * W + x0 + (i % w)) * 4;
+    atlas[o] = Math.min(255, r * light * warm); atlas[o + 1] = Math.min(255, g * light); atlas[o + 2] = Math.min(255, b * light); atlas[o + 3] = al * 255;
+  }
+}
+/** Where the four middle bunches lie in the picture (their cords cut off). */
+const BUNCH = [[60, 196], [386, 194], [690, 194], [1016, 192]];
+async function owlPiece(name, rect) {
+  if (name === 'feather') return plucked('art/raw/u29/u29_pieces.png', { left: 897, top: 192, width: 98, height: 420 }, rect, {
+    light: 0.72, upend: true,
+    // The feathers beside it cut away: a leaf's outline.
+    inside: (x, y) => Math.min(1, Math.max(0, (0.5 * Math.min(1, 0.45 + 2.2 * y) - Math.abs(x - 0.5) + 0.02) * 40)),
+  });
+  const k = +name[4], [left, width] = BUNCH[k % 4], dark = k < 4;
+  return plucked('art/raw/u26/u26_locks.png', { left, width, top: 672, height: 318 }, rect, { light: dark ? 0.72 : 1.12, even: dark ? [84, 0.5] : [168, 0.62], mirror: !dark });
+}
 /** A bundle of thatch trimmed to a point like a scale: pale ribs of straw, dark at the root and along its edge. */
 function scaleLock(k, [x0, y0, w, h]) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -176,13 +232,14 @@ async function lock(tribe, k, [x0, y0, w, h]) {
   void info;
 }
 
-for (const [tribe, table, draw] of [['bison', BISON_ART, bison], ['lion', LION_ART, lion], ['serpent', SERPENT_ART, serpent]]) for (const [name, a] of Object.entries(table)) {
+for (const [tribe, table, draw] of [['bison', BISON_ART, bison], ['lion', LION_ART, lion], ['serpent', SERPENT_ART, serpent], ['owl', OWL_ART, owl]]) for (const [name, a] of Object.entries(table)) {
   if (name.startsWith('lock') && tribe === 'serpent') { scaleLock(+name[4], a.rect); continue; }
+  if (tribe === 'owl' && (name.startsWith('lock') || name === 'feather')) { await owlPiece(name, a.rect); continue; }
   if (name === 'post' && tribe === 'serpent') { snakeskin(a.rect); continue; }
   if (name.startsWith('lock')) { await lock(tribe, +name[4], a.rect); continue; }
   const [x0, y0, w, h] = a.rect;
   const raw = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${draw[name](w, h)}</svg>`)).ensureAlpha().raw().toBuffer();
-  const cloth = name !== 'wall' && name !== 'post';
+  const cloth = tribe === 'owl' || (name !== 'wall' && name !== 'post');
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = (y * w + x) * 4, o = ((y0 + y) * W + x0 + x) * 4;
     const red = raw[i] - raw[i + 1] > 100;

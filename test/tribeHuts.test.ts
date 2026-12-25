@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { buildBisonHuts } from '../src/render/bisonHut';
 import { buildLionHuts } from '../src/render/lionHut';
+import { buildOwlHuts } from '../src/render/owlHut';
 import { buildSerpentHuts } from '../src/render/serpentHut';
 import { DOOR_H, LODS } from '../src/render/hutKit';
 import { TRIBE_ARTS, TRIBE_ATLAS } from '../src/render/tribeArt';
 
-describe.each([['Bison', buildBisonHuts], ['Lion', buildLionHuts], ['Serpent', buildSerpentHuts]] as const)('the %s Huts: small, annex, large', (tribe, build) => {
+describe.each([['Bison', buildBisonHuts], ['Lion', buildLionHuts], ['Serpent', buildSerpentHuts], ['Owl', buildOwlHuts]] as const)('the %s Huts: small, annex, large', (tribe, build) => {
   const models = build();
 
   it('every detail level is lighter than the one before, and none has a broken corner', () => {

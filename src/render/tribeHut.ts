@@ -1,5 +1,5 @@
 /**
- * Tribe identities proof: what the tribes' own Huts share (bisonHut.ts, lionHut.ts, serpentHut.ts): a shaggy roof with a dyed cloth round
+ * Tribe identities proof: what the tribes' own Huts share (bisonHut.ts, lionHut.ts, serpentHut.ts, owlHut.ts): a shaggy roof with a dyed cloth round
  * the smoke hole or along the ridge, a painted band on the clay walls, a painted door hanging, a tall banner. A TribeLook
  * says what differs. The rooms, their plots, their build stages and the door's height are the plain Huts' (hutKit.ts): the
  * medium Hut is the small one with an annex, the large one a longhouse. Pure geometry (no GPU).
@@ -42,12 +42,16 @@ export interface TribeLook {
   loose?: number;
   /** How big a lock is for its place (1): bigger ones hide more of the thatch. */
   lockSize?: number;
+  /** Which lock (0..7) hangs in row q (from the eave up); pick: 0..1 by chance. */
+  lockOf?: (q: number, pick: number) => number;
+  /** How long a lock rooted at p is on the Huts and lodges, for its place (1): shorter ones keep the front clear. */
+  trim?: (p: V3) => number;
   /** How much higher the longhouse's roof cloth lies, clear of a loose thatch (m; 0). */
   clothUp?: number;
   /** How far up the longhouse's roof the locks go (0..1; 0.6). */
   reach?: number;
   /** Anything more on the longhouse's roof (eave: round its edge). */
-  onRoof?: (O: Builder, L: LodOpts, R: RoofSpec, eave: Path, seed: number, r: () => number) => void;
+  onRoof?: (O: Builder, L: LodOpts, R: RoofSpec, eave: Path, seed: number, r: () => number, C: Builder) => void;
 }
 type Band = readonly [n: number, foot: number, height: number];
 
@@ -140,10 +144,10 @@ export function locks(C: Builder, K: TribeLook, R: Cover, rows: number, spacing:
     for (let k = 0; k < n; k++) {
       const u = (k + (q % 2) / 2 + (r() - 0.5) * 0.7 * loose) / n;
       const a = o.path ? o.path.a(u) : u * Math.PI * 2;
-      const big = K.lockSize ?? 1, w = big * spacing * (1.35 + r() * 0.6), h = (q === 0 ? 0.4 : 0.62 * big) * (0.85 + r() * 0.4) * (spacing / 0.3), lean = (r() - 0.5) * 0.25 * loose, lift = 0.05 + r() * 0.07;
-      const id = `lock${Math.floor(r() * (q % 3 === 2 ? 8 : 4))}` as LockName;
+      const big = K.lockSize ?? 1, w = big * spacing * (1.35 + r() * 0.6), h0 = (q === 0 ? 0.4 : 0.62 * big) * (0.85 + r() * 0.4) * (spacing / 0.3), lean = (r() - 0.5) * 0.25 * loose, lift = 0.05 + r() * 0.07;
+      const pick = r(), id = `lock${K.lockOf ? K.lockOf(q, pick) : Math.floor(pick * (q % 3 === 2 ? 8 : 4))}` as LockName;
       const at = s + (r() - 0.5) * 0.05 * loose;
-      const root = R.pt(at, a, 0.1), nrm = R.n(Math.max(0, at), a);
+      const root = R.pt(at, a, 0.1), h = h0 * (K.trim?.(root) ?? 1), nrm = R.n(Math.max(0, at), a);
       const down = norm(sub(root, R.pt(at + 0.04, a, 0.1)));
       const drop = norm(add(down, [0, s < 0.1 ? -0.5 : 0, 0]));
       const side = norm(cross(nrm, drop));
@@ -324,7 +328,7 @@ function buildLarge(L: LodOpts, K: TribeLook, seed: number): HutModel {
       }, (p) => add(p, [0, 0, -1]), () => root);
     }
   }
-  if (L.lod <= 2) K.onRoof?.(O, L, R, eave, seed, r);
+  if (L.lod <= 2) K.onRoof?.(O, L, R, eave, seed, r, C);
   // The dyed cloth along the whole ridge and round its far end.
   const N = 13, up = K.clothUp ?? 0;
   for (let k = 0; k < N; k++)

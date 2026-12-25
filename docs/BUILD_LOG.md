@@ -4,6 +4,25 @@ Newest entry at the top.
 
 ---
 
+## Step 141: the Owl's Huts and other buildings (2026-12-25)
+
+No new art was needed: feathers come from the Owl Shieldbearer's and Truthsinger's pictures (`u26`, `u29`), the rest is painted by `tools/tribeArt.mjs`. Seen only with `?proof=1&tribe=3`. Look: `docs/reference/tribes/owl_huts.jpg`.
+
+- **Huts** (`src/render/owlHut.ts`, small, annex, large): upright birch logs, roofs in bands of dark and bleached feathers under a torn yellow cloth with a brown zigzag, and an owl's face round the door: a painted eye on each side, a beak under the beam, two great barred feathers standing over it.
+- **The other nine** (four lodges, Watch Tower, Dock, Balloon Hut, Spirit Circle, campfire) through `tribeDress.ts`, like the Serpent's.
+- **Atlas:** `kit-decals-tribes.png` is now 2048 x 5120 (10.7 MB, was 8.6): normal matches load it too, so they download 2.1 MB more once this goes live.
+- **Fixed on the way:** while a big Hut was being built, the dark of its smoke holes hung in the air as two small cones before the roof was there. It now comes with the collar (`smokeHoleCollar`), for every tribe.
+- The Bison, Lion and Serpent buildings are otherwise byte for byte the same (all 36 models compared).
+- `OWL_PROOF` (buildings.ts) is separate from `SERPENT_PROOF` for buildings; the Owl's clothes still hang on `SERPENT_PROOF` in `people.ts` and must be split before green goes live alone.
+
+**Tests:** TESTS
+
+**Perf:** not measured (cloud machine). **Pictures:** `/mnt/project-files/art/reboot/tribes/proof/owl_huts_three.jpg`, `owl_hut_large.jpg`, `owl_buildings_nine.jpg`.
+
+**Time:** reading 3 min, code 6, checks and fixes 14, tests and shaders 14. Wasted: nothing much.
+
+---
+
 ## Step 140: the Owl Shieldbearer, Kin, Emberthrower and Truthsinger (2026-12-25)
 
 Built from Elliott's pictures (`art/raw/u26` to `u29`). Only the Owl Shade is still to come (its art too), then the Owl's buildings. Seen only with `?proof=1&tribe=3`; normal matches are unchanged and download nothing more.
