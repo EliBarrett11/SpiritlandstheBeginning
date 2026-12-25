@@ -15,9 +15,8 @@ import { outlineMask } from './post';
 import { LODGE_DOOR_TOP, stretchY } from './hutFrame';
 import { SIGN_ATLAS } from './tribeSigns';
 import { TRIBE_ARTS, TRIBE_ATLAS } from './tribeArt';
-import { buildSerpentHuts } from './serpentHut';
 import { TRIBE_HUTS } from './tribeHut';
-import { buildTribeModels, DRESSED_MODELS, DRESSED_TRIBES, TRIBE_BUILDINGS, TRIBE_MODELS_END } from './tribeDress';
+import { buildSerpentModels, buildTribeModels, DRESSED_MODELS, DRESSED_TRIBES, TRIBE_BUILDINGS, TRIBE_MODELS_END } from './tribeDress';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -403,7 +402,9 @@ function kitMaterial(tex: TerrainTextures, draw: 'opaque' | 'cutout' | 'decal', 
 /** The model a tribe has for this building: its own (after the tribes' Huts), else the plain one. */
 function tribeModel(m: number, tribe: number): number {
   const k = DRESSED_MODELS.indexOf(m as (typeof DRESSED_MODELS)[number]);
-  return TRIBE_LOOKS && k >= 0 && tribe < DRESSED_TRIBES ? TRIBE_BUILDINGS + DRESSED_MODELS.length * tribe + k : m;
+  if (k < 0) return m;
+  if (SERPENT_PROOF && tribe === 2) return TRIBE_MODELS_END + 3 + k;
+  return TRIBE_LOOKS && tribe < DRESSED_TRIBES ? TRIBE_BUILDINGS + DRESSED_MODELS.length * tribe + k : m;
 }
 
 /** Step 8: the models a building draws: a Hut by its size and progress, the Campfire and Spirit Circle whole. */
@@ -435,7 +436,7 @@ const PROOF = typeof location !== 'undefined' ? new URLSearchParams(location.sea
 /** Step 133: the finished tribes (Bison, Lion) wear their own clothes and build their own buildings; ?proof=0 brings the
  *  shared ones back (to compare speed). */
 export const TRIBE_LOOKS = PROOF !== '0';
-/** ?proof=1 also shows what is not finished yet: the Serpent Huts and clothes. */
+/** ?proof=1 also shows what is not finished yet: the Serpent's buildings and clothes. */
 export const SERPENT_PROOF = PROOF === '1';
 
 /** Step 16a: the T8 art atlas (public/textures/kit-decals.png) and each piece's rectangle (x, y, w, h in 0..1, from the top left). */
@@ -531,7 +532,7 @@ export class BuildingView {
     this.group.name = 'buildings';
     this.models = (takeShape('huts') as HutModel[][] | undefined) ?? buildHutModels(); // step 107: built ahead
     if (TRIBE_LOOKS) this.models.push(...((takeShape('tribes') as HutModel[][] | undefined) ?? buildTribeModels()));
-    if (SERPENT_PROOF) this.models.push(...buildSerpentHuts());
+    if (SERPENT_PROOF) this.models.push(...buildSerpentModels());
     const art = loadKitArt();
     const mats = [kitMaterial(tex, 'opaque', art), kitMaterial(tex, 'cutout', art), kitMaterial(tex, 'decal', art)];
     for (let m = 0; m < this.models.length; m++) {

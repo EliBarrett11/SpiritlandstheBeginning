@@ -401,7 +401,7 @@ export function buildShieldLodge(L: LodOpts, seed: number, T?: Dress): HutModel 
   // Step 108: a dyed runner along the ridge with the tribe's sign down both slopes, and a tall banner by the yard.
   if (T) {
     T.thatch(O, C, o0, c0, seed);
-    T.gable(C, L, (side, s, z, out) => gablePoint(G, side, s, z, out), G.z0, G.z1, 4.0, seed);
+    T.gable(O, C, L, (side, s, z, out) => gablePoint(G, side, s, z, out), G.z0, G.z1, 4.0, seed);
     T.banner(O, C, L, [3.3, 0, 3.8], 5.6, seed + 970);
     // Its skull or head on a bar across the front gable.
     O.begin('gable bar', { layer: KL.wood, kind: KIND.solid, tIn: 0.99 });
@@ -536,7 +536,7 @@ export function buildEmberLodge(L: LodOpts, seed: number, T?: Dress): HutModel {
   if (T) {
     T.thatch(O, C, o0, c0, seed);
     T.shag(C, L, roofCoverOf(R), seed, { reach: 0.6, slope: 3.8 });
-    T.cloth(C, L, roofCoverOf(R), 9, 0.5, 0.97);
+    T.cloth(O, C, L, roofCoverOf(R), 9, 0.5, 0.97, seed);
     T.front(O, C, L, add(wallPoint(W, doorA, 0), [0, 0, 0.5]), { emblem: 1.25, deep: 1.1 }, seed);
     T.banner(O, C, L, [-3.7, 0, 3.4], 5.4, seed + 970);
   } else roundRoofColours(O, L, R, 1.0, { s0: 0.72, s1: 0.95, out: 0.14, sign: 1.4, signS: 0.46 });
@@ -747,7 +747,7 @@ export function buildTruthLodge(L: LodOpts, seed: number, T?: Dress): HutModel {
       n: (s, a) => norm(sub(domeM(a, s, 1), [TS.cx, domeM(a, s)[1] * 0.75, TS.cz])),
     };
     T.shag(C, L, S, seed, { rows: 9, from: 0.33, reach: 0.34, slope: 5.4 });
-    T.cloth(C, L, S, 11, 0.56, 0.9);
+    T.cloth(O, C, L, S, 11, 0.56, 0.9, seed);
   }
   // Lashing ties where the hides meet the hoops.
   if (L.lod <= 1)
@@ -939,7 +939,7 @@ export function buildShadeLodge(L: LodOpts, seed: number, T?: Dress): HutModel {
   if (T) {
     const S = roofCoverOf(R);
     T.shag(C, L, S, seed, { rows: 10, from: 0.2, reach: 0.54, slope: 3.6 });
-    T.cloth(C, L, S, 9, 0.62, 1);
+    T.cloth(O, C, L, S, 9, 0.62, 1, seed);
     T.banner(O, C, L, [-3.6, 0, 3.6], 3.4, seed + 970);
   } else roundRoofColours(O, L, R, 1.0, { s0: 0.76, s1: 0.97, out: 0.14, sign: 1.3, signS: 0.52, signAt: [0, Math.PI] });
   // The doorway at the bottom of the ramp: posts, a log lintel, the dark inside, a tattered hanging.

@@ -438,7 +438,7 @@ export function buildDock(L: LodOpts, seed: number, T?: Dress): HutModel {
       return add([side * 3.0 * (1 - s), eaveY - 0.12 + (ridgeY + 0.32 - eaveY) * s + 0.12 * Math.sin(Math.max(0, s) * Math.PI) + 0.05 * Math.sin(z * 1.7 + side), z], mul(n, out));
     };
     T.thatch(O, C, o0, C.count, seed);
-    T.gable(C, L, at, -6.15, -0.15, 3.4, seed, 0.12);
+    T.gable(O, C, L, at, -6.15, -0.15, 3.4, seed, 0.12);
     O.begin('gable bar', { layer: KL.wood, kind: KIND.solid, tIn: 0.99 });
     pole(O, [-1.5, 2.42, 0.02], [1.5, 2.42, 0.02], 0.08, 0.075, seed + 38, L.sides, 3, 0.02, true);
     T.emblem(O, C, L, [0, 2.8, 0.16], 1.25, 0.3, 1.02, seed);

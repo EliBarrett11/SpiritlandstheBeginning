@@ -4,6 +4,23 @@ Newest entry at the top.
 
 ---
 
+## Step 139: the Serpent lodges and other buildings (2026-12-25)
+
+The Serpent's four lodges, Watch Tower, Dock, Balloon Hut, Spirit Circle and campfire now match its Huts, as the red and blue tribes' did in step 132. No new art. Seen only with `?proof=1&tribe=2`; normal matches are unchanged.
+
+- Thatch cut like scales, the dyed cloth wound down the round roofs like a snake with a bent beam under it, curled beams at the ends of the straight ridges, dark boulders at the feet of walls and posts.
+- Two carved snakes climb the posts of every lodge's door. A coiled snake with its head rearing out of the middle stands on the Shieldbearer lodge's and the Dock's gable, the Tower, the Balloon Hut, the Spirit Circle's post and the campfire's.
+- `serpentHut.ts` holds the look (`SERPENT`); `LodgeLook` got two optional parts, `roundCloth` and `ridgeEnd`. The models come after the finished tribes' (`buildSerpentModels`). To make green live: add it to `LOOKS` in `tribeDress.ts` and to the Huts in `buildTribeModels`.
+- The plain, Bison and Lion buildings and the Serpent Huts are byte for byte the same as before.
+
+**Tests:** full suite. 922 of 923 passed at once; the building-pick timing check passed alone. The 3 rules-tick speed tests (limit 4 ms) are still over on this cloud machine, and so is step 134's version run beside them (average 3.5 to 4.3 ms, now 3.4 to 4.6), so it is the machine. `check:shaders` with `?proof=1&tribe=2&seed=3`: 76 shaders, all accepted. With all ten terrains as well, the browser compiled all 89 shaders and then ran out of memory (nearly 15 GB on the software GPU); the version before this step does the same, and this step changes no shader.
+
+**Perf:** not measured (cloud machine). **Pictures:** `/mnt/project-files/art/reboot/tribes/proof/serpent_buildings_nine.jpg`, `serpent_lodge_close.jpg`.
+
+**Time:** reading 1 min, coding 2, checks and fixes 4, tests and shaders 25. Wasted: 12 minutes on the shader check's memory.
+
+---
+
 ## Step 138: the Serpent Truthsinger and Shade (2026-12-25)
 
 Built from Elliott's pictures (`art/raw/u24`, `u25`). All five Serpent units are done. Seen only with `?proof=1&tribe=2`; normal matches are unchanged and download nothing more.

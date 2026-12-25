@@ -170,7 +170,7 @@ function poleHorns(O: Builder, L: LodOpts, at: V3, r: number, tIn: number): void
 }
 
 /** A heap of boulders round a heavy post's foot. */
-function boulderHeap(O: Builder, L: LodOpts, at: V3, w: number, h: number, tIn: number, seed: number): void {
+export function boulderHeap(O: Builder, L: LodOpts, at: V3, w: number, h: number, tIn: number, seed: number): void {
   const n = [6, 5, 4, 3][L.lod], r = rng(seed);
   for (let k = 0; k < n; k++) {
     const a = ((k + r() * 0.4) / n) * Math.PI * 2, size = h * (0.75 + r() * 0.4);

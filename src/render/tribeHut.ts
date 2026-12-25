@@ -65,6 +65,10 @@ export interface LodgeLook extends TribeLook {
   /** How it tints field stone and bare hides. */
   rock: V3;
   hide: V3;
+  /** Its own dyed cloth on a round lodge's roof (from about height s0 to s1), in place of the points round the top. */
+  roundCloth?: (O: Builder, C: Builder, L: LodOpts, S: Cover, s0: number, s1: number, seed: number) => void;
+  /** What stands at each end of a gabled roof's ridge, pointing along dir. */
+  ridgeEnd?: (O: Builder, L: LodOpts, at: V3, dir: V3, seed: number) => void;
 }
 
 /** A roof as the locks and the dyed cloth see it: a point at height s (0 eave .. 1 top) and a (an angle, or metres along a ridge). */
