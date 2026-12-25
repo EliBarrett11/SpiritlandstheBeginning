@@ -34,7 +34,7 @@ export const GROVE_LOOKS: readonly GroveLook[] = [
   { name: 'Berry thickets', cards: ['leafy-shrub', 'berry-shrub'], leaf: 1.9, lift: 0, fruit: 'bush', r: 0.062, n: 34, colours: [0xa3121c, 0x8a0f2a, 0xb8231a] },
   { name: 'Date palms', cards: ['young-palm'], leaf: 2.6, lift: 2.3, fruit: 'bunch', r: 0.065, n: 42, colours: [0x8f4a14, 0xa8621c, 0x6e3510], long: 1.5 },
   { name: 'Jungle fruit', cards: ['leafy-shrub', 'elephant-ear'], leaf: 2.2, lift: 0.7, fruit: 'bush', r: 0.11, n: 20, colours: [0xe07a12, 0xd8520f, 0xe39a1c] },
-  { name: 'Wild melons', cards: ['bog-creeper', 'beach-creeper'], leaf: 0.75, lift: 0, fruit: 'ground', r: 0.19, n: 7, colours: [0x7f9a2e, 0x9aa63a, 0xb8a23c], long: 1.25 },
+  { name: 'Wild melons', cards: ['bog-creeper', 'beach-creeper'], leaf: 1.15, lift: 0, fruit: 'ground', r: 0.21, n: 9, colours: [0x7f9a2e, 0x9aa63a, 0xb8a23c], long: 1.25 },
   { name: 'Cloudberries', cards: ['bearberry', 'dwarf-birch'], leaf: 0.95, lift: 0, fruit: 'bush', r: 0.055, n: 40, colours: [0xe58a1c, 0xeba33a, 0xd9661a] },
   { name: 'Marsh roots', cards: ['arrow-leaf'], leaf: 1.5, lift: 0, fruit: 'ground', r: 0.13, n: 9, colours: [0xc9b48e, 0xb58ea0, 0xd6c6a4], long: 1.5 },
   { name: 'Ashfigs', cards: ['ash-shrub', 'leafy-shrub'], leaf: 1.9, lift: 0.4, fruit: 'bush', r: 0.075, n: 28, colours: [0x3a1736, 0x54203f, 0x2a1230], long: 1.2, tint: [0.72, 0.68, 0.62] },

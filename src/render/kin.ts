@@ -13,7 +13,7 @@ import type { FireSource } from './fireLight';
 import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
 import { footShift, gaitOf, hipDrop, newLean, onFeet, SLOPE_MAX, stepLean, type Lean } from './stride';
 import { poseCut } from './deadBlend';
-import { BREATHLESS_S, GUARD_HOLD_S, GUARD_M, lookTurn, looksAbout, newRest, restBlend, stepRest, type RestState } from './rest';
+import { BREATHLESS_S, GUARD_HOLD_S, GUARD_M, lookTurn, looksAbout, HUNGRY_KIN, newRest, restBlend, stepRest, type RestState } from './rest';
 import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT, EVE_WATCH } from '../sim/units';
 import { DRILL_PRACTICE, DRILL_SIT, DUMMY_KIN, HIT_FIRE, isWarrior, ORDER_ATTACK, type Dummy } from '../sim/units';
 import { SKY_RULES } from '../sim/skystone';
@@ -706,6 +706,8 @@ interface Person {
   carryVis: boolean;
   /** Step 144: the load is a basket of food (kept through putting it down). */
   basket: boolean;
+  /** Step 145: its tribe is hungry. */
+  hungry: boolean;
   /** The rules' body state (ALIVE..DROWNED), seconds left in it, seconds since the fall began; how it fell. */
   ust: number;
   secLeft: number;
@@ -1485,7 +1487,7 @@ export class KinView {
       standName: ['idle-a', 'idle-b', 'idle-c'][look.idle], prevName: '', swapT: 9, turns: look.manner, lookAt: 0, lookT: 0, rest: newRest(), restSeen: -9, guardTo: 0, eyeOn: -1, eyeT: Math.random() * 3, look3: { x: 0, y: 0, z: 0 }, body: newLean(), speedWas: 0, ranS: 0, slope: { x: 0, z: 0, drop: 0 },
       nodT: -1 - look.nod * 3, laughT: -8 - look.idlePhase * 20, phase: 0, idleT: look.idlePhase * 10, mode: 'idle', modeT: 0, turnSign: 1,
       rowA: 0, rowB: 0, blend: 0, spring: new THREE.Vector3(), springV: new THREE.Vector3(), gaze: new THREE.Vector2(), lean: 0, lastTick: -1, seen: 0,
-      prop: 0, logKind: 0, buck: false, carryVis: false, basket: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
+      prop: 0, logKind: 0, buck: false, carryVis: false, basket: false, hungry: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
       act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, joltDir: new THREE.Vector3(), inFight: false, blow: '', ov: null,
       wading: false, sick: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
       rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), ragAcc: 0, wantRag: false, windFly: 0, gu: null, holdRow: 0,
@@ -1773,6 +1775,7 @@ export class KinView {
       (u.order === ORDER_ACT && u.act === DO_CHOP && u.actId === SKY_RULES.actId);
     p.logKind = u.log;
     if (u.carrying) p.basket = u.basket > 0;
+    p.hungry = !!this.hungry[u.village];
     p.work = u.work;
     if (act !== p.act) {
       // Leaving prayer: rise (unless walking off at once); starting it: kneel first.
@@ -2675,6 +2678,8 @@ export class KinView {
   private alpha = 0;
   private lastDt = 1 / 60;
   private palmLights = 0;
+  /** Step 145: villages that are hungry (their idle Kin stand bent, arms over the belly). */
+  readonly hungry: boolean[] = [];
   /** Step 13b: the player's village (whose Shades are seen through their disguise). */
   viewerVillage = 0;
   /** Step 13b: lights already taken this frame (the Spiritcallers' stones get theirs first); the limit is 6. */
@@ -2772,7 +2777,7 @@ export class KinView {
   private standing(p: Person, clips: Record<string, any>): RestState {
     const s = p.rest;
     const guard = p.inFight ? FIGHT_STAND[p.drawRole] ?? '' : p.guardTo > this.lookClock ? STAND_OF[p.drawRole] ?? '' : '';
-    stepRest(s, p.id, p.drawRole, guard, p.restSeen < this.frameNo - 1, this.lastDt * p.rate, (c) => clipSeconds(clips[c]), Math.random, p.drawRole === ROLE_KIN && p.ranS > BREATHLESS_S && Math.random() < 0.45 ? 'rest-breath' : undefined);
+    stepRest(s, p.id, p.drawRole === ROLE_KIN && p.hungry ? HUNGRY_KIN : p.drawRole, guard, p.restSeen < this.frameNo - 1, this.lastDt * p.rate, (c) => clipSeconds(clips[c]), Math.random, p.drawRole === ROLE_KIN && p.ranS > BREATHLESS_S && Math.random() < 0.45 ? 'rest-breath' : undefined);
     p.ranS = 0;
     p.restSeen = this.frameNo;
     return s;

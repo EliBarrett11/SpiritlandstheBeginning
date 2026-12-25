@@ -1,4 +1,5 @@
 import { FOOD } from '../sim/economy';
+import { FED_HUNGRY, FED_WELL } from '../sim/food';
 import { ICON_BUILD, ICON_CHOP, ICON_HUT, ICON_IDLE, ICON_KIN, ICON_LIFE, ICON_LODGE, ICON_LOOKOUT, ICON_MOVE, ICON_SETTINGS, ICON_SHRINE, ICON_STOP, ICON_FOOD, ICON_STORE, ICON_WOOD } from './icons';
 import { MANA, type TribeMagic } from '../sim/spells';
 import { manaLost, manaUse } from './spellBar';
@@ -25,8 +26,9 @@ const TRIBE_CAP = 100;
  */
 export interface HudInfo {
   wood: number;
-  /** Step 144: baskets of food in the tribe's Storehouses (undefined: a match without food). */
-  food?: { stored: number; stores: number };
+  /** Step 144: baskets of food in the tribe's Storehouses (undefined: a match without food). Step 145: how it is fed
+   *  (FED_*), how many eat, how many feed themselves, and the whole minutes the food lasts. */
+  food?: { stored: number; stores: number; fed: number; mouths: number; free: number; lasts: number };
   kin: number;
   /** Step 9b: room in the village's Huts. */
   housing: number;
@@ -138,6 +140,26 @@ const NEEDS: Record<string, 'kin' | 'war' | 'shade' | 'singer' | 'aboard'> = { l
 const LATER: [string, string][] = [
   ['Shrine', ICON_SHRINE],
 ];
+
+type HudFood = NonNullable<HudInfo['food']>;
+/** Step 145: the food runs out within FOOD_LOW_MIN minutes. */
+export const FOOD_LOW_MIN = 2;
+export const foodLow = (f: HudFood): boolean => f.fed !== FED_HUNGRY && f.mouths > 0 && f.lasts < FOOD_LOW_MIN;
+/** Step 145: the food in the top bar: baskets, then how the tribe is fed or how long it lasts. */
+export function foodText(f: HudFood): string {
+  const more = f.fed === FED_HUNGRY ? 'hungry' : foodLow(f) ? (f.stored ? `${f.lasts || '&lt; 1'} min left` : 'none left') : f.fed === FED_WELL ? 'well fed' : '';
+  return `${f.stored}${more ? `<em> ${more}</em>` : ''}`;
+}
+/** Step 145: what food does, how things stand, and what to do about it. */
+export function foodTip(f: HudFood): string {
+  const how = f.fed === FED_HUNGRY ? `Your tribe is hungry: births ${100 - FOOD.birthPct[0]}% slower, mana ${100 - FOOD.manaPct[0]}% lower, until there is food again.`
+    : f.fed === FED_WELL ? `Well fed: births ${FOOD.birthPct[2] - 100}% faster, and everyone eats.`
+    : f.mouths ? 'Content.' : `Content: your first ${f.free} people feed themselves.`;
+  const eat = f.mouths ? ` ${f.mouths} eat ${Math.max(1, Math.round((f.mouths * 600) / FOOD.basketTicks))} baskets a minute${f.stored ? `; it lasts ${f.lasts || 'less than 1'} min` : ''}.` : '';
+  const next = !f.stores ? ' Build a Storehouse by fruit you have found (the baskets on the map), and Kin fill it.'
+    : f.fed === FED_WELL ? '' : ` Store 1 basket for every 2 people to be well fed (births ${FOOD.birthPct[2] - 100}% faster).`;
+  return `Food: ${f.stored}${f.stores ? ` of ${f.stores * FOOD.storeMax}` : ''} baskets. ${how}${eat}${next}`;
+}
 
 export class Hud {
   readonly root: HTMLElement;
@@ -484,17 +506,18 @@ export class Hud {
   }
 
   update(i: HudInfo): void {
-    const key = `${i.wood}|${i.food?.stored}|${i.food?.stores}|${i.kin}|${i.housing}|${i.cap ?? TRIBE_CAP}|${i.idle}|${i.mode}|${i.placing}|${i.placeType}|${i.war.join(',')}|${i.idleWar ?? 0}`;
+    const key = `${i.wood}|${i.food?.stored}|${i.food?.stores}|${i.food?.fed}|${i.food?.mouths}|${i.food?.lasts}|${i.kin}|${i.housing}|${i.cap ?? TRIBE_CAP}|${i.idle}|${i.mode}|${i.placing}|${i.placeType}|${i.war.join(',')}|${i.idleWar ?? 0}`;
     if (key !== this.last) {
       this.last = key;
       this.woodEl.textContent = String(i.wood);
       this.foodBox.style.display = i.food ? '' : 'none';
       if (i.food) {
-        this.foodEl.textContent = String(i.food.stored);
-        this.foodBox.classList.toggle('hud-none', i.food.stores === 0);
-        this.foodBox.dataset.tip = i.food.stores
-          ? `Food: ${i.food.stored} of ${i.food.stores * FOOD.storeMax} baskets in your ${i.food.stores === 1 ? 'Storehouse' : `${i.food.stores} Storehouses`}. Idle Kin gather from fruit near them; or select Kin and right-click a grove.`
-          : 'Food: build a Storehouse near fruit you have found (the baskets on the map), and Kin fill it.';
+        this.foodEl.innerHTML = foodText(i.food);
+        this.foodBox.classList.toggle('food-low', foodLow(i.food));
+        this.foodBox.classList.toggle('food-out', i.food.fed === FED_HUNGRY);
+        this.foodBox.classList.toggle('food-well', i.food.fed === FED_WELL);
+        this.foodBox.classList.toggle('hud-none', i.food.stores === 0 && i.food.mouths === 0);
+        this.foodBox.dataset.tip = foodTip(i.food);
       }
       this.kinEl.innerHTML = `${i.kin}<em> / ${i.housing}</em>`;
       this.idleEl.textContent = `${i.idle} idle`;

@@ -134,6 +134,7 @@ import { VesselView } from './render/vesselView';
 /** Step 16a: vessels drawn for the preview only (their rules come later). */
 const vesselPreview: HutTarget[] = [];
 import { BUILD } from './sim/economy';
+import { FED_HUNGRY } from './sim/food';
 import { ALIVE, DEAD, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, type Unit } from './sim/units';
 import { WILD_NORMAL } from './sim/wild';
 import type { Building } from './sim/buildings';
@@ -3128,6 +3129,7 @@ async function boot(): Promise<void> {
         }
       kin.extraRings = callers.rings(kin.selected);
       kin.sunDir.copy(sunV);
+      for (const v of world.units.food.eaters) kin.hungry[v] = world.units.food.fed[v] === FED_HUNGRY;
       kin.update(kinUnits, world.tick, alpha, cam.camera, unitDt);
       budget.measure('Units through cover', () => {
         seeThrough.begin(cam.camera.position);

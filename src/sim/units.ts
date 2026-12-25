@@ -54,7 +54,7 @@ import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FUL
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
 import { BUILD, COMBAT, COMBAT2, ECONOMY, FOOD, FORMATION, PATHING, WAR } from './economy';
-import { Food, GATHER_ENOUGH, GATHER_NONE, GATHER_PLENTY, type Grove, type GroveGround } from './food';
+import { FED_WELL, Food, GATHER_ENOUGH, GATHER_NONE, GATHER_PLENTY, type Grove, type GroveGround } from './food';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
@@ -1323,6 +1323,7 @@ export class Units {
       lavaReached: (pt, v) => this.lavaReached(pt, v),
       lavaCooled: (pts) => { for (const pt of pts) this.paths.setHot(pt, false); },
       manaCounts: (v) => this.manaCounts(v),
+      manaPct: (v) => FOOD.manaPct[this.food.fed[v] ?? 1],
       manaTakers: (v) => this.manaTakers(v),
       quake: (at, r, village, wave) => this.quake(at, r, village, wave),
       rift: (at, pts, village) => this.rift(at, pts, village),
@@ -4774,7 +4775,7 @@ export class Units {
 
   /** Step 130: what a Hut's birth bar gains a second (of BUILD.birthFull) with this many occupants in village v. */
   birthGain(b: Building, v: number, occupants: number): number {
-    return Math.trunc((BUILD.birthFull * 10 * 50 * (occupants + 1)) / (BUILD.birthTicks[Units.livedSize(b)] * this.birthBand(v)));
+    return Math.trunc((BUILD.birthFull * 5 * FOOD.birthPct[this.food.fed[v]] * (occupants + 1)) / (BUILD.birthTicks[Units.livedSize(b)] * this.birthBand(v)));
   }
 
   /** Step 130: whether village v has room for one more Kin. */
@@ -5065,6 +5066,7 @@ export class Units {
       }
       u.dest = 0;
       u.forSite = 0;
+      if (b.type === STOREHOUSE) return this.layLog(u, b);
       // (A carrier: the log goes on the woodpile, then it goes back to the work.)
       return this.pileTrip(u);
     }
@@ -5202,6 +5204,15 @@ export class Units {
     this.seek(u, t);
   }
 
+  /** Step 144: a Storehouse is often far from any store: a log its site has no use for (its plot's trees) is laid beside it, and goes in when it is finished. */
+  private layLog(u: Unit, b: Building): void {
+    const s = this.info(b);
+    this.woods.drop(s.spots[this.woods.ground.length % s.spots.length], u.log - 1);
+    u.log = 0;
+    u.carrying = false;
+    this.buildNext(u);
+  }
+
   /** A cut log: to the nearest site that needs wood (its own site for a builder), else the woodpile. */
   private deliverTrip(u: Unit): void {
     let site: Building | null = null;
@@ -5210,6 +5221,7 @@ export class Units {
       // A builder's (or a carrier's) log: to its own site while that still needs it.
       const own = this.building(u.site);
       if (own && (this.siteOpen(own) || this.repairable(own)) && this.needOf(own) + (counted === own.id ? 1 : 0) > 0) site = own;
+      else if (own?.type === STOREHOUSE && this.siteOpen(own) && !counted) return this.layLog(u, own);
     }
     if (!site && (u.order === ORDER_CHOP || u.order === ORDER_BUILD)) {
       // Step 12b: an ordered chopper's log goes to the needy site of its village nearest its tree, however far
@@ -5758,14 +5770,44 @@ export class Units {
   foodAim(v: number): number {
     const plan = this.foodPlan[v] ?? GATHER_NONE;
     if (plan === GATHER_NONE) return 0;
-    const n = plan === GATHER_PLENTY ? Math.trunc((this.population[v] * FOOD.plentyPct + 99) / 100) : 0;
+    const n = plan === GATHER_PLENTY ? Math.trunc((this.population[v] * FOOD.plentyPct + 99) / 100) : Math.trunc((this.mouths(v) * FOOD.enoughPct + 99) / 100);
     return Math.min(this.foodRoom(v), Math.max(FOOD.keepMin, n));
   }
 
   /** How many Kin a village wants gathering on their own now. */
   foodHands(v: number): number {
     if (this.foodOf(v) >= this.foodAim(v)) return 0;
-    return 1 + Math.trunc(this.population[v] / FOOD.handsPer);
+    const eat = this.mouths(v) * 600, one = FOOD.basketTicks * FOOD.perHand;
+    return 1 + Math.trunc(this.population[v] / FOOD.handsPer) + Math.trunc((eat + one - 1) / one);
+  }
+
+  /** Step 145: how many of a village's people eat from its Storehouses: all of them when well fed, else those beyond the first few, who feed themselves. */
+  mouths(v: number): number {
+    if (!this.food.on) return 0;
+    const n = this.population[v] ?? 0;
+    return this.food.fed[v] === FED_WELL ? n : Math.max(0, n - this.selfFed());
+  }
+  /** Step 145: how many people of each tribe feed themselves in this match. */
+  selfFed(): number {
+    return Math.trunc((this.popCap * FOOD.freePct) / 100);
+  }
+  /** Step 145: how long a village's stored food lasts (ticks), Infinity when nobody eats. */
+  foodLasts(v: number): number {
+    const m = this.mouths(v);
+    return m ? Math.max(0, Math.trunc((this.foodOf(v) * FOOD.basketTicks + this.food.meal[v]) / m)) : Infinity;
+  }
+
+  /** Step 145, each tick: every tribe in the match eats, from its fullest Storehouse. */
+  private eatTick(): void {
+    for (const v of this.food.eaters) {
+      let sum = 0, most = 0, next = 0;
+      for (const st of this.stores[v] ?? []) {
+        const n = st.food ? this.food.stored(st.id) : 0;
+        sum += n;
+        if (n > most) { most = n; next = st.id; }
+      }
+      this.food.eat(v, this.population[v], this.mouths(v), sum, next);
+    }
   }
 
   /** Grove places a Kin could not get to, and the tick until which that grove is left alone (by village and grove). */
@@ -8129,7 +8171,13 @@ export class Units {
           const st: Store = { id: b.id, village: v, centre: f.c, front: f.z, drop: this.info(b).door, food: true };
           this.stores[v].push(st);
           this.storeById.set(b.id, st);
-          if (!this.woods.pile.has(b.id)) this.woods.pile.set(b.id, 0);
+          if (!this.woods.pile.has(b.id)) {
+            // Just finished: the logs laid round it go in.
+            this.woods.pile.set(b.id, 0);
+            const r = unitsFromCm(FOOD.logsRoundCm);
+            for (const g of [...this.woods.ground])
+              if (!g.claim && dist2(g.p, f.c) <= r * r && this.woods.pickUp(g.id) >= 0) this.woods.deliver(b.id, v);
+          }
           this.storeOf.set(b.id, st);
         }
       }
@@ -8308,7 +8356,10 @@ export class Units {
     if (this.sky && this.tickNo % SKY_RULES.every === 0) this.skyTick();
     if (this.wyrms.length) this.wyrmTick();
     this.workTick();
-    if (this.food.on) this.pickTick();
+    if (this.food.on) {
+      this.pickTick();
+      this.eatTick();
+    }
     // Step 9b: Hut sites, then (once a second) housing, births and growth, and the Busy village option.
     this.buildTick();
     if (this.tickNo % 10 === 5) this.houseTick();

@@ -1038,7 +1038,7 @@ export class OrderInput {
       }
     this.hud.update({
       cards, idleWar,
-      wood: this.world.woods.wood[PLAYER_VILLAGE], food: units.food.on ? { stored: units.foodOf(PLAYER_VILLAGE), stores: units.storehouses(PLAYER_VILLAGE) } : undefined, kin: this.counts.total, housing: units.housing[PLAYER_VILLAGE] ?? 0, cap: units.popCap, idle: this.counts.idle, sel,
+      wood: this.world.woods.wood[PLAYER_VILLAGE], food: units.food.on ? { stored: units.foodOf(PLAYER_VILLAGE), stores: units.storehouses(PLAYER_VILLAGE), fed: units.food.fed[PLAYER_VILLAGE], mouths: units.mouths(PLAYER_VILLAGE), free: units.selfFed(), lasts: Math.trunc(units.foodLasts(PLAYER_VILLAGE) / 600) } : undefined, kin: this.counts.total, housing: units.housing[PLAYER_VILLAGE] ?? 0, cap: units.popCap, idle: this.counts.idle, sel,
       war: this.warNow, kinds: this.ownSel.size ? [...this.selKinds] : null, shades: this.selKinds[4],
       aboard: this.aboard().length,
       doing: first ? this.hooks.doing(first) : '', mode: this.mode, build: this.hooks.barOpen() || this.hooks.placing(), placing: this.hooks.placing(), placeType: this.hooks.placeType(),

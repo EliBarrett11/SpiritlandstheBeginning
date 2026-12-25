@@ -204,13 +204,13 @@ export const BUILD = {
  * ticks, lengths in cm.
  */
 export const FOOD = {
-  /** A side's own grove: baskets it holds, ticks to grow one (6 a minute), and its plants (one picker each). */
+  /** A side's own grove: baskets it holds, ticks to grow one (8 a minute), and its plants (one picker each). */
   groveMax: 40,
-  growTicks: 100,
+  growTicks: 75,
   plants: 6,
-  /** A shared grove is richer: 60 baskets, 9 a minute, 8 plants. */
+  /** A shared grove is richer: 60 baskets, 12 a minute, 8 plants. */
   sharedMax: 60,
-  sharedGrowTicks: 67,
+  sharedGrowTicks: 50,
   sharedPlants: 8,
   /** Picked bare, a grove grows at half speed until this full again (per cent). */
   bareUntilPct: 25,
@@ -238,21 +238,37 @@ export const FOOD = {
   /** Nothing is built within this many cells of a grove's middle. */
   blockCells: 3,
   /** Ticks to pick a basket. */
-  pickTicks: 60,
+  pickTicks: 40,
   /** Baskets a Storehouse holds. */
   storeMax: 100,
+  /** Logs lying this near a Storehouse as it is finished go into it (cm). */
+  logsRoundCm: 900,
   /** Kin gather on their own from groves within this of one of their Storehouses. */
   autoCm: 4000,
   /** One gatherer's baskets a minute (what the number of hands is worked out from). */
   perHand: 3,
-  /** What the Kin keep in store on their own while nobody needs more (baskets): at least this many, and in 'plenty' this
-   *  many per 100 people. */
+  /** What the Kin keep in store on their own while nobody needs more (baskets): at least this many, in 'enough' this many per 100
+   *  who eat, in 'plenty' this many per 100 people. */
   keepMin: 10,
+  enoughPct: 40,
   plentyPct: 60,
   /** One more Kin gathers for every so many people while the store is below that. */
   handsPer: 30,
   /** With nothing to pick, a Kin you sent waits this long (ticks) before it goes back to the village. */
   waitTicks: 600,
+  /** Step 145: eating. The first freePct of the match's population limit feed themselves; a basket feeds everyone beyond
+   *  that for basketTicks. A tribe that eats and has had no food for hungryTicks is hungry. */
+  freePct: 30,
+  basketTicks: 3000,
+  hungryTicks: 600,
+  /** Well fed from this many baskets per 100 people, until there are fewer than the second number. */
+  wellPct: 50,
+  wellEndPct: 25,
+  /** How fast children come (per cent), and the mana made, hungry, content and well fed. */
+  birthPct: [75, 100, 130] as const,
+  manaPct: [90, 100, 100] as const,
+  /** Before anyone eats: the interface tells a tribe this many short of its first mouth that it will need food. */
+  soonPeople: 5,
   /** A destroyed Storehouse: per cent of its wood that lies about as logs (at most spillMax), the rest is lost. */
   spillPct: 50,
   spillMax: 24,

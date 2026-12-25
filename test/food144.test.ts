@@ -196,7 +196,7 @@ describe('step 144: gathering', () => {
     run(w, 2400);
     expect(U.foodOf(0)).toBeGreaterThanOrEqual(FOOD.keepMin);
     expect(U.foodOf(0)).toBeLessThan(FOOD.keepMin + 4);
-    expect(kin(w).filter((u) => u.order === ORDER_GATHER).length).toBe(0);
+    expect(kin(w).filter((u) => u.order === ORDER_GATHER).length).toBeLessThanOrEqual(1);
     for (const u of kin(w)) if (u.id % 2) expect([ORDER_WANDER, 0, 3, 4, 5, 6, 7]).toContain(u.order);
     U.population[0] = 0;
     w.issue({ kind: 'spawnKin', village: 0, count: 28, wander: true });

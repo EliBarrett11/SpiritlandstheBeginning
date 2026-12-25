@@ -7,6 +7,8 @@
 import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER } from '../sim/units';
 import type { PeopleClip } from './peopleClips';
 
+/** Step 145: stands as a role of its own: a Kin of a hungry tribe. */
+export const HUNGRY_KIN = 90;
 /** Each role's ways of standing: the clip and how often it comes up. The first is what they come to a halt in. */
 export const RESTS: Readonly<Record<number, readonly (readonly [PeopleClip, number])[]>> = {
   [ROLE_KIN]: [['rest-hip', 4], ['idle', 2], ['rest-look', 1.2], ['rest-fold', 2], ['rest-hips', 2], ['rest-stretch', 0.7], ['rest-dust', 0.8]],
@@ -14,6 +16,8 @@ export const RESTS: Readonly<Record<number, readonly (readonly [PeopleClip, numb
   [ROLE_EMBER]: [['ember-rest', 3], ['ember-play', 1.4]],
   [ROLE_SINGER]: [['truth-rest', 2], ['truth-tap', 1.4]],
   [ROLE_SHADE]: [['shade-rest', 3], ['shade-watch', 1.4], ['rest-fold', 0.8]],
+  // Step 145: a hungry Kin: arms held over the belly, bent and tired.
+  [HUNGRY_KIN]: [['rest-fold', 3], ['rest-breath', 2.4], ['idle', 0.8]],
 };
 /** Moves, not postures: played once, never twice running. */
 const ONCE: ReadonlySet<string> = new Set(['rest-stretch', 'rest-dust', 'rest-look', 'shield-check', 'ember-play', 'shade-watch']);

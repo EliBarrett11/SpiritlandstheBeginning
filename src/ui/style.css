@@ -389,7 +389,9 @@ canvas { display: block; touch-action: none; }
 .spirit-from, .spirit-store { font-size: 0.68em; white-space: nowrap; opacity: 0.85; }
 .spirit-store { opacity: 0.6; }
 .spirit-store.lost { opacity: 1; color: #f0b45a; }
-.hud-mana.mana-lost { color: #f0b45a; }
+.hud-mana.mana-lost, .food-low { color: #f0b45a; }
+.food-out { color: #ff7a5c; }
+.food-well { color: #b9e59a; }
 .hud-console .hud-tray { flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 0.4em 0.7em 0.35em 0; position: relative; }
 .tray-hidden > * { visibility: hidden; }
 .tray-tabs { display: flex; gap: 0.3em; height: 1.75em; align-items: flex-end; padding-left: 0.4em; flex: none; }

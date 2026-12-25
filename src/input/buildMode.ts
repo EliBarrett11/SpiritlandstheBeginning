@@ -3,7 +3,7 @@ import type { World } from '../sim';
 import { STOREHOUSE, BALLOON_HUT, CAMPFIRE, CIRCLE, DESTROYED, DOCK, HEALTH_FULL, HUT, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STAGE_STARTS, TOWER, maxBuildersOf, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
 import { VESSEL } from '../sim/vessels';
 import { BUILD, COMBAT, FOOD, WAR } from '../sim/economy';
-import type { Grove } from '../sim/food';
+import { FED_HUNGRY, FED_WELL, type Grove } from '../sim/food';
 import { GROVE_LOOKS } from '../render/groveView';
 import { LAND, Spells } from '../sim/spells';
 import { VISION } from '../sim/vision';
@@ -721,7 +721,7 @@ export class BuildInput {
     if (cap) {
       if (U.population[v] >= U.popCap) birth = 'The tribe is at its most';
       else if (!U.birthRoom(v)) birth = 'Waiting for room: build or grow Huts';
-      else birth = `Next Kin in ${secs(Math.max(0, Math.ceil((BUILD.birthFull - b.birthT) / Math.max(1, U.birthGain(b, v, occ)))))} (${speed})`;
+      else birth = `Next Kin in ${secs(Math.max(0, Math.ceil((BUILD.birthFull - b.birthT) / Math.max(1, U.birthGain(b, v, occ)))))} (${speed}${U.food.fed[v] === FED_WELL ? ', well fed' : U.food.fed[v] === FED_HUNGRY ? ', hungry' : ''})`;
     }
     const growReady = U.canGrow(b) && b.growT >= BUILD.growTicks[b.size] * 100;
     let growth = '';

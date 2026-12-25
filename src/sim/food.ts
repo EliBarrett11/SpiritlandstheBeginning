@@ -26,6 +26,12 @@ export const GATHER_ENOUGH = 1;
 export const GATHER_PLENTY = 2;
 export const GATHER_NAMES = ['None', 'Enough', 'Plenty'] as const;
 
+/** Step 145: how a tribe is fed. */
+export const FED_HUNGRY = 0;
+export const FED_CONTENT = 1;
+export const FED_WELL = 2;
+export const FED_NAMES = ['Hungry', 'Content', 'Well fed'] as const;
+
 /** One plant of a grove: where it stands and where its picker stands (sphere positions). */
 export interface Plant {
   readonly p: V;
@@ -76,6 +82,13 @@ export class Food {
   readonly stock = new Map<number, number>();
   /** Baskets ever picked, per village (the interface, the tools). */
   readonly picked = [0, 0, 0, 0, 0, 0, 0, 0];
+  /** Step 145, per village: how it is fed (FED_*), what is left of the last basket (ticks for one person; below 0: what
+   *  those who eat have gone without), and baskets eaten. */
+  readonly fed = [1, 1, 1, 1, 1, 1, 1, 1];
+  readonly meal = [0, 0, 0, 0, 0, 0, 0, 0];
+  readonly eaten = [0, 0, 0, 0, 0, 0, 0, 0];
+  /** The villages that eat: the match's sides. */
+  eaters: number[] = [];
   /** Bumped on every change the renderer shows. */
   version = 0;
   /** Whether this match has food at all (matches started without it play as before). */
@@ -90,6 +103,7 @@ export class Food {
     this.on = true;
     this.groves.length = 0;
     this.stock.clear();
+    this.eaters = [...sides];
     const g = w.graph;
     const at = (p: number): V => [g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]];
     const centres = sides.map((v) => w.villagePos(v));
@@ -260,8 +274,43 @@ export class Food {
     return true;
   }
 
+  /** Step 145: a basket out of a Storehouse: false if it has none. */
+  take1(store: number): boolean {
+    const n = this.stored(store);
+    if (n <= 0) return false;
+    this.stock.set(store, n - 1);
+    this.version++;
+    return true;
+  }
+
+  /**
+   * Step 145, each tick: a village's meal. `mouths` of its `people` eat; `next` is the Storehouse to eat from (0: no food
+   * anywhere) and `stored` what they hold together.
+   */
+  eat(v: number, people: number, mouths: number, stored: number, next: number): void {
+    const was = this.fed[v];
+    let left = this.meal[v] - mouths, have = stored;
+    if (mouths > 0 && left <= 0 && this.take1(next)) {
+      left += FOOD.basketTicks;
+      this.eaten[v]++;
+      have--;
+    }
+    // What they went without counts up to the point where they are hungry, so a tribe that finds food soon recovers.
+    const least = -mouths * FOOD.hungryTicks;
+    this.meal[v] = Math.max(least, left);
+    let now = was;
+    if (was === FED_HUNGRY) {
+      if (!mouths || left > 0) now = FED_CONTENT;
+    } else if (mouths > 0 && left <= least) now = FED_HUNGRY;
+    else if (was === FED_WELL) {
+      if (have * 100 < people * FOOD.wellEndPct) now = FED_CONTENT;
+    } else if (people > 0 && have * 100 >= people * FOOD.wellPct) now = FED_WELL;
+    this.fed[v] = now;
+  }
+
   checksum(mix: (v: number) => void): void {
     if (!this.on) return;
+    for (const v of this.eaters) { mix(this.fed[v]); mix(this.meal[v]); }
     mix(this.groves.length);
     for (const g of this.groves) {
       mix(g.point); mix(g.food); mix(g.grow); mix(g.bare ? 1 : 0);
