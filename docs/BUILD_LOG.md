@@ -4,6 +4,36 @@ Newest entry at the top.
 
 ---
 
+## Step 133: play-test feedback: groups, turning, enemies, warnings, shakes, the Sky Stone (2026-12-25)
+
+Six of the ten points Elliott's brother raised (the other four, spells and Emberthrowers, are a step of their own).
+
+**What was wrong and what changed.**
+- **The Spiritcaller stayed behind when others were selected with her.** Orders only ever went to Kin and warriors. Now one order takes everyone (`OrderInput.movers`). On an attack she follows and stops 12 m short of the target. Stop, saved groups and formation lines include her too. The same fault meant a right-click on the Hall of the First Ones never sent her to pray; now it does. In a mixed group, warriors no longer pull the Kin off the work they were just given.
+- **The view could not be turned with units selected.** Right-drag drew a formation line instead. Now right-drag always turns the view, and **Alt + right-drag** draws the line (they were the other way round).
+- **The egg in the crater (the Sky Stone).** It works, but nothing said so: only Kin can crack it, one alone needs 16 minutes, and once a rival has hatched it the shell does nothing. Now the mouse over it says what it is, how far it is cracked and whether it is spent; the order says how long it will take; alerts tell each quarter, whose Starwyrm hatched, and how many yours killed. The rules are as before.
+- **Enemies could not be looked at.** A click on another tribe's unit or found building shows a card: name, tribe, health, what it does (`src/ui/inspect.ts`). A disguised Shade reads as a Kin until the click reveals it. A building out of sight shows no health. A selected enemy's orders are no longer drawn while Shift is held.
+- **Big spells came without warning.** An enemy's Ember Rain, Whirlwind, Fire Mountain, Earthshake or Sea's Hunger (every spell marked `big`) on or near something of yours gives a large warning as the cast begins, a minimap flash and an arrow at the screen's edge; Space looks there. One you can only see gets a line in the alerts. One hidden in the fog gives nothing away (`src/ui/spellWarn.ts`).
+- **The screen shook for no clear reason.** Spirit Bolt, Sky Spear, Earthshake and Fire Mountain shook it up to 60 to 200 m away, even off screen or in the fog. Now it shakes only for a place on screen and in sight (`src/render/shakeGate.ts`).
+
+The rules (`src/sim`) are untouched, so saved matches still load.
+
+**Tests.** New `test/feedback133.test.ts` (6). Full suite in two halves: 152 files, 901 of 902 passed; the one failure (vision, 400 people, a timing check) passed when run on its own. `tick10a`, `tick10b` and `tick12a` (4 ms per rules tick) fail on this cloud CPU, as they did before; the rules were not changed.
+
+**Checked in the running game** (software GPU, real mouse input): right-drag turned the view with 5 selected and kept the selection; one right-click moved 4 Kin and the Spiritcaller; the card, the Fire Mountain warning and the Sky Stone's note appeared. Not checked there: the shakes and the Alt line. No perf run (no real GPU), no screenshots kept.
+
+**Notes for Elliott.** Try Alt + right-drag for the line, and say if you would rather have it another way.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Game check | Fixing | Total |
+|---|---|---|---|---|---|
+| 4 | 3 | 4 | 4 | 1 | about 16 |
+
+Slowest: loading the game on the software GPU, twice because the first try had no villages in it.
+
+---
+
 ## Step 131: the red and blue tribe looks go live, behind ?proof=1 (2026-12-24)
 
 Elliott: "Push red and blue to live for now. Green and Yellow we'll do later." Steps 112 to 115 (Bison) and 120 to 122 (Lion) joined with main's step 130 (population rules). They touch different files; only the version label and this log needed joining by hand. The green Huts (step 123) stay on their branch. A normal match looks as before: open the game with `?proof=1` for the Bison and `?proof=1&tribe=1` for the Lion.

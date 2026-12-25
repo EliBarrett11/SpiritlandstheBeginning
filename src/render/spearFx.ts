@@ -12,6 +12,7 @@
  */
 import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
+import { shakeGate } from './shakeGate';
 import { SPEAR_LOOK, lookColour, lookNum } from './spellLooks';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -258,7 +259,7 @@ export class SpearFx {
     s.scar = slot;
     // Shake: sharp, full within 20 m of the camera, none past 80 m.
     const d = this.camPos.distanceTo(at);
-    this.shake = Math.max(this.shake, this.n('shake') * Math.max(0, Math.min(1, (80 - d) / 60)));
+    this.shake = Math.max(this.shake, this.n('shake') * Math.max(0, Math.min(1, (80 - d) / 60)) * shakeGate.felt(at));
   }
 
   /** How bright the bolt is at t s after the strike (its strokes), and which shape shows. */

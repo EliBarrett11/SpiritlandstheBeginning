@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
+import { shakeGate } from './shakeGate';
 import { BOLT_LOOK, lookColour, lookNum } from './spellLooks';
 import type { FireFx } from './fire';
 import type { FireSource } from './fireLight';
@@ -278,7 +279,7 @@ export class BoltFx {
     this.hits.push({ at: at.clone(), up, r, t: 0, shock: slot.shock, scorch: slot.scorch });
     // The thump: full within 15 m of the camera, gone by 60 m.
     const d = this.camPos.distanceTo(at);
-    this.shake = Math.max(this.shake, this.n('shake') * Math.max(0, Math.min(1, (60 - d) / 45)));
+    this.shake = Math.max(this.shake, this.n('shake') * Math.max(0, Math.min(1, (60 - d) / 45)) * shakeGate.felt(at));
   }
 
   private updateHits(dt: number, fireSrc: FireSource[], core: THREE.Color, tint: THREE.Color): void {
