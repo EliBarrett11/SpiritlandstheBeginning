@@ -4,6 +4,24 @@ Newest entry at the top.
 
 ---
 
+## Step 140: the Owl Shieldbearer, Kin, Emberthrower and Truthsinger (2026-12-25)
+
+Built from Elliott's pictures (`art/raw/u26` to `u29`). Only the Owl Shade is still to come (its art too), then the Owl's buildings. Seen only with `?proof=1&tribe=3`; normal matches are unchanged and download nothing more.
+
+- **Shieldbearer** (`shield7`): a long cloak of barred feathers, a torn yellow cape under a ruff of feathers, a hide headband with an eye at the brow and an owl's ear tufts at the temples (`owlHeaddress` in `tribeCloth.ts`), talons beside the face and at the belt, a sash with an eye, and a great eye on the shield.
+- **Kin** (`kin7`): a pale hide tunic or a woven one hemmed with feathers, three headbands, a yellow shawl under a feather collar, a bone eye on the chest.
+- **Emberthrower** (`ember7`): torn burnt kilt, yellow flames and eyes painted on the skin, a crown of dark thorns, bead anklets, a sash with an owl's face.
+- **Truthsinger** (`truth7`): pale hide robe with two eyes at the hem, a yellow cape of eyes fringed with feathers, a chain of six bone eyes, fringed sleeves, three feathers in the hair, a yellow spiral on the drum.
+- The outfit tool now stops if a point lies far off the body (the crowd's bone chain first did, and vanished). Older outfits rebuilt with the changed tool come out byte for byte the same (one or two of each kind checked).
+
+**Tests:** full suite in three parts, 923 of 926 passed. The three that failed are the speed limits of the rules (`tick10a`, `tick10b`, `tick12a`: 5.6 to 13 ms against 4 ms, also when run alone); they fail on this cloud machine for older versions too, and this step changes nothing in `src/sim`. Shader check (`proof=1&tribe=3&seed=3`): 79 shaders, all accepted, ground 15 textures. The full ten-terrain shader check was not run (it runs out of memory on this machine).
+
+**Perf:** not measured (cloud machine). **Pictures:** `/mnt/project-files/art/reboot/tribes/proof/owl_first_four.jpg`, `owl_close.jpg`.
+
+**Time:** reading 2 min, cutting the pictures 4, outfits and game code 6, checks and fixes 14, tests and shaders 20. Wasted: three rounds on the Truthsinger's cape and bone chain.
+
+---
+
 ## Step 139: the Serpent lodges and other buildings (2026-12-25)
 
 The Serpent's four lodges, Watch Tower, Dock, Balloon Hut, Spirit Circle and campfire now match its Huts, as the red and blue tribes' did in step 132. No new art. Seen only with `?proof=1&tribe=2`; normal matches are unchanged.
