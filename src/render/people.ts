@@ -45,14 +45,21 @@ const {
 export type Sex = 'man' | 'woman';
 export const SEXES: readonly Sex[] = ['man', 'woman'];
 
-/** The outfits loaded: the shared ones, and each tribe's own (Bison 4, Lion 5, Serpent 6, Owl 7). */
-const OUTFITS: readonly Outfit[] = TRIBE_LOOKS ? [...ALL_TRIBES, 'shield4', 'kin4', 'ember4', 'truth4', 'shade4', 'shield5', 'kin5', 'ember5', 'truth5', 'shade5', 'shield6', 'kin6', 'ember6', 'truth6', 'shade6', 'shield7', 'kin7', 'ember7', 'truth7', 'shade7'] : ALL_TRIBES;
 /** Each tribe's own clothes in place of the shared ones (Bison, Lion, Serpent, Owl). */
-const TRIBE_OUTFITS: readonly Partial<Record<DrawOutfit, Outfit>>[] = TRIBE_LOOKS
-  ? [{ shield3: 'shield4', kin: 'kin4', ember: 'ember4', truth: 'truth4', shade: 'shade4' }, { shield3: 'shield5', kin: 'kin5', ember: 'ember5', truth: 'truth5', shade: 'shade5' },
-    { shield3: 'shield6', kin: 'kin6', ember: 'ember6', truth: 'truth6', shade: 'shade6' },
-    { shield3: 'shield7', kin: 'kin7', ember: 'ember7', truth: 'truth7', shade: 'shade7' }]
-  : [];
+const TRIBE_OUTFITS: readonly Record<(typeof ALL_TRIBES)[number], Outfit>[] = [
+  { shield3: 'shield4', kin: 'kin4', ember: 'ember4', truth: 'truth4', shade: 'shade4' },
+  { shield3: 'shield5', kin: 'kin5', ember: 'ember5', truth: 'truth5', shade: 'shade5' },
+  { shield3: 'shield6', kin: 'kin6', ember: 'ember6', truth: 'truth6', shade: 'shade6' },
+  { shield3: 'shield7', kin: 'kin7', ember: 'ember7', truth: 'truth7', shade: 'shade7' },
+];
+/**
+ * Step 144: the outfits a match loads: the plain Kin (the bodies are cut from it), every tribe's Kin (they live in the
+ * villages that do not play too, and a Shade can pose as any of them), and the warriors of the tribes that play only.
+ */
+export function outfitsFor(tribes: readonly number[]): readonly Outfit[] {
+  if (!TRIBE_LOOKS) return ALL_TRIBES;
+  return ['kin', ...TRIBE_OUTFITS.flatMap((o, t) => (tribes.includes(t) ? Object.values(o) : [o.kin]))];
+}
 
 /** Most people drawn at once (bones blended per person per frame). */
 export const PEOPLE_CAP = 512;
@@ -359,6 +366,8 @@ export interface SexData {
 }
 
 export interface PeopleAssets {
+  /** The outfits loaded (outfitsFor). */
+  outfits: readonly Outfit[];
   sexes: Record<Sex, SexData>;
   /** Bone texture: both bodies' rows, then one rest row per body. 2 texels per bone: turn, joint position. Folded:
    *  logical row r is at texel row r / BONE_FOLD, shifted right by (r % BONE_FOLD) rows' width. */
@@ -439,7 +448,7 @@ const merge = (list: THREE.BufferGeometry[], extra: string[] = []): THREE.Buffer
   return g;
 };
 
-async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; rest: Float32Array; frames: number }> {
+async function loadSex(who: Sex, wear: readonly Outfit[]): Promise<{ data: SexData; rows: Float32Array; rest: Float32Array; frames: number }> {
   const [body, file] = await Promise.all([glb(`${who}_body`), json<ClipsJson>(`${who}_clips.json`)]);
   const holder = new THREE.Group();
   holder.rotation.x = -Math.PI / 2;
@@ -622,7 +631,7 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
   // ---- outfits
   const toPerson = holder.matrixWorld.clone();
   const outfits: Record<string, OutfitJson> = {};
-  await Promise.all(OUTFITS.flatMap((o) => [
+  await Promise.all(wear.flatMap((o) => [
     json<OutfitJson>(`${who}_${OUTFIT_FILE[o]}.json`).then((j) => { outfits[o] = j; }),
     json<OutfitJson>(`${who}_${OUTFIT_FILE[o]}_lo.json`).then((j) => { outfits[o + '_lo'] = j; }),
   ]));
@@ -646,7 +655,7 @@ async function loadSex(who: Sex): Promise<{ data: SexData; rows: Float32Array; r
   };
   const crowd = {} as Record<Outfit, THREE.BufferGeometry>;
   const near = {} as SexData['near'];
-  for (const o of OUTFITS) {
+  for (const o of wear) {
     // Crowd: head 0, body 1, eye 2, hair 3, garments 4 + their material (cells set per outfit in the atlas).
     const lo = outfits[o + '_lo'];
     const garments = lo.parts.filter((p) => KEEPS_SHELL.has(o) || !SHELL.test(p.name)).map((p) => {
@@ -845,8 +854,9 @@ async function emberSmallBody(who: Sex): Promise<THREE.Texture> {
   return t;
 }
 
-export async function loadPeople(): Promise<PeopleAssets> {
-  const loaded = await Promise.all(SEXES.map((w) => loadSex(w)));
+export async function loadPeople(tribes: readonly number[] = [0, 1, 2, 3]): Promise<PeopleAssets> {
+  const outfits = outfitsFor(tribes);
+  const loaded = await Promise.all(SEXES.map((w) => loadSex(w, outfits)));
   const cols = loaded[0].data.cols;
   if (loaded[1].data.cols !== cols) throw new Error('people: the two bodies have different bone counts');
   const total = loaded[0].frames + loaded[1].frames + 2;
@@ -871,20 +881,22 @@ export async function loadPeople(): Promise<PeopleAssets> {
     await Promise.all([
       L('head', `${w}_head_c.jpg`, true), L('headN', `${w}_head_n.jpg`, false), L('headOrm', `${w}_head_orm.jpg`, false),
       L('body', `${w}_body_c.jpg`, true), L('bodyN', `${w}_body_n.jpg`, false), L('bodyOrm', `${w}_body_orm.jpg`, false),
-      L('headE', `${w}_head_c_ember.jpg`, true), L('bodyE', `${w}_body_c_ember.jpg`, true),
-      L('headS', `${w}_head_c_s.jpg`, true), L('bodyS', `${w}_body_c_s.jpg`, true), L('headSE', `${w}_head_c_ember.jpg`, true, 512),
+      L('headS', `${w}_head_c_s.jpg`, true), L('bodyS', `${w}_body_c_s.jpg`, true),
       // Step 13b: the Shade's ash-striped skin (near), and small for the crowd.
       L('headSh', `${w}_head_c_shade.jpg`, true), L('bodySh', `${w}_body_c_shade.jpg`, true),
       L('headSSh', `${w}_head_c_shade.jpg`, true, 512), L('bodySSh', `${w}_body_c_shade.jpg`, true, 512),
       L('eye', `${w}_eye.jpg`, true), L('hairAtlas', `${HAIR[w].atlas}_hair.png`, false),
-      ...(TRIBE_LOOKS ? [L('headE4', `${w}_head_c_ember4.jpg`, true), L('bodyE4', `${w}_body_c_ember4.jpg`, true), L('headNE4', `${w}_head_n_ember4.jpg`, false), L('bodyNE4', `${w}_body_n_ember4.jpg`, false), L('headSE4', `${w}_head_c_ember4.jpg`, true, 512), L('bodySE4', `${w}_body_c_ember4.jpg`, true, 512),
-        L('headE5', `${w}_head_c_ember5.jpg`, true), L('bodyE5', `${w}_body_c_ember5.jpg`, true), L('headSE5', `${w}_head_c_ember5.jpg`, true, 512), L('bodySE5', `${w}_body_c_ember5.jpg`, true, 512)] : []),
-      L('headE6', `${w}_head_c_ember6.jpg`, true), L('bodyE6', `${w}_body_c_ember6.jpg`, true), L('headSE6', `${w}_head_c_ember6.jpg`, true, 512), L('bodySE6', `${w}_body_c_ember6.jpg`, true, 512),
-      L('headE7', `${w}_head_c_ember7.jpg`, true), L('bodyE7', `${w}_body_c_ember7.jpg`, true), L('headSE7', `${w}_head_c_ember7.jpg`, true, 512), L('bodySE7', `${w}_body_c_ember7.jpg`, true, 512),
+      ...(outfits.includes('ember') ? [L('headE', `${w}_head_c_ember.jpg`, true), L('bodyE', `${w}_body_c_ember.jpg`, true), L('headSE', `${w}_head_c_ember.jpg`, true, 512)] : []),
+      // Each tribe's own painted Emberthrowers (one pair of bump maps for all).
+      ...(TRIBE_LOOKS ? [L('headNE4', `${w}_head_n_ember4.jpg`, false), L('bodyNE4', `${w}_body_n_ember4.jpg`, false)] : []),
+      ...outfits.filter((o) => /^ember\d/.test(o)).flatMap((o) => {
+        const n = o.slice(5), head = `${w}_head_c_${o}.jpg`, body = `${w}_body_c_${o}.jpg`;
+        return [L(`headE${n}`, head, true), L(`bodyE${n}`, body, true), L(`headSE${n}`, head, true, 512), L(`bodySE${n}`, body, true, 512)];
+      }),
       ...(HAIR[w].brows ? [L('brows', 'Eyebrows_M_Natural_hair.png', false)] : []),
       ...(HAIR[w].beard ? [L('beard', 'Beard_S_Full_hair.png', false)] : []),
     ]);
-    T.bodySE = await emberSmallBody(w);
+    if (outfits.includes('ember')) T.bodySE = await emberSmallBody(w);
     // The body's ORM with the hide mask in its unused blue channel (one texture fewer in the near skin's shader).
     [T.bodyOrmH, T.bodyOrmHE] = await Promise.all([ormWithHide(`${w}_body_orm.jpg`, `${w}_body_hide.png`), ormWithHide(`${w}_body_orm.jpg`, `${w}_body_hide_ember.png`)]);
     for (const k of ['hairAtlas', 'brows', 'beard']) if (T[k]) T[k].wrapS = T[k].wrapT = THREE.ClampToEdgeWrapping;
@@ -894,7 +906,7 @@ export async function loadPeople(): Promise<PeopleAssets> {
   }));
   // Garment atlases per outfit (both bodies wear the same materials).
   const atlas = {} as PeopleAssets['atlas'];
-  for (const o of [...OUTFITS, 'spirit'] as DrawOutfit[]) {
+  for (const o of [...outfits, 'spirit'] as DrawOutfit[]) {
     const mats = new Set<string>();
     const spirit = o === 'spirit';
     for (const w of spirit ? (['woman'] as Sex[]) : SEXES) {
@@ -933,8 +945,8 @@ export async function loadPeople(): Promise<PeopleAssets> {
       ng.geo = merge((ng.geo as unknown as THREE.BufferGeometry[]).map((g) => withPart(g, 4 + cells[g.userData.mat])), SWAYS.has(oc) ? ['sw'] : []);
     }
   }
-  const { props, propTex } = await buildProps();
-  return { sexes, boneTex, rowBase, restRow, cols, atlas, props, propTex };
+  const { props, propTex } = await buildProps(outfits);
+  return { outfits, sexes, boneTex, rowBase, restRow, cols, atlas, props, propTex };
 }
 
 // ---------------------------------------------------------------- props (the test page's, modelled in code), merged
@@ -1126,7 +1138,19 @@ function makeFlameCards(): THREE.BufferGeometry {
   return mergeGeometries(list)!;
 }
 
-async function buildProps(): Promise<{ props: Record<string, THREE.BufferGeometry>; propTex: Record<string, THREE.Texture> }> {
+/** Each tribe's own painted shield and drum, loaded with the warrior who carries it. */
+const TRIBE_FACES: readonly { name: string; outfit: Outfit; file: string; shield: boolean }[] = [
+  { name: 'shieldFaceBison', outfit: 'shield4', file: 'u11_shieldface.jpg', shield: true },
+  { name: 'shieldFaceLion', outfit: 'shield5', file: 'u16_shieldface.jpg', shield: true },
+  { name: 'shieldFaceSerpent', outfit: 'shield6', file: 'u21_shieldface.jpg', shield: true },
+  { name: 'shieldFaceOwl', outfit: 'shield7', file: 'u26_shieldface.jpg', shield: true },
+  { name: 'drumFaceBison', outfit: 'truth4', file: 'u14_drum.jpg', shield: false },
+  { name: 'drumFaceLion', outfit: 'truth5', file: 'u19_drum.jpg', shield: false },
+  { name: 'drumFaceSerpent', outfit: 'truth6', file: 'u24_drum.jpg', shield: false },
+  { name: 'drumFaceOwl', outfit: 'truth7', file: 'u29_drum.jpg', shield: false },
+];
+
+async function buildProps(outfits: readonly Outfit[]): Promise<{ props: Record<string, THREE.BufferGeometry>; propTex: Record<string, THREE.Texture> }> {
   const sf = makeShieldFrame(), drum = makeDrum();
   const cord = new THREE.CylinderGeometry(0.004, 0.004, 1, 5);
   cord.translate(0, 0.5, 0);
@@ -1139,17 +1163,14 @@ async function buildProps(): Promise<{ props: Record<string, THREE.BufferGeometr
   };
   const [shieldT, drumT, rattleT] = await Promise.all([tex('t5_suede_c.jpg', true, 512), tex('u5_drum.png', true), tex('u5_rattle.png', true)]);
   for (const t of [drumT, rattleT]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  if (TRIBE_LOOKS) {
-    props.shieldBison = bake(makeBisonShield());
-    props.shieldFaceBison = shieldFace(BISON_SHIELD_R);
-    props.shieldFaceLion = shieldFace(BISON_SHIELD_R);
-    for (const k of ['shieldFaceSerpent', 'shieldFaceOwl']) props[k] = shieldFace(BISON_SHIELD_R);
-    // (Each its own copy: a prop's shape carries the tribes of the people holding it.)
-    props.drumFaceBison = drum.face.clone();
-    props.drumFaceLion = drum.face.clone();
-    for (const k of ['drumFaceSerpent', 'drumFaceOwl']) props[k] = drum.face.clone();
-  }
-  return { props, propTex: { shieldFaceSerpent: await tex('u21_shieldface.jpg', true), drumFaceSerpent: await tex('u24_drum.jpg', true), shieldFaceOwl: await tex('u26_shieldface.jpg', true), drumFaceOwl: await tex('u29_drum.jpg', true), ...(TRIBE_LOOKS ? { shieldFaceBison: await tex('u11_shieldface.jpg', true), shieldFaceLion: await tex('u16_shieldface.jpg', true), drumFaceBison: await tex('u14_drum.jpg', true), drumFaceLion: await tex('u19_drum.jpg', true) } : {}), shieldFace: shieldT, drumFace: drumT, rattle: rattleT, signs: signTexture() } };
+  const faceTex: Record<string, THREE.Texture> = {};
+  if (TRIBE_LOOKS) props.shieldBison = bake(makeBisonShield());
+  // (Each its own copy: a prop's shape carries the tribes of the people holding it.)
+  await Promise.all(TRIBE_FACES.filter((f) => outfits.includes(f.outfit)).map(async (f) => {
+    props[f.name] = f.shield ? shieldFace(BISON_SHIELD_R) : drum.face.clone();
+    faceTex[f.name] = await tex(f.file, true);
+  }));
+  return { props, propTex: { ...faceTex, shieldFace: shieldT, drumFace: drumT, rattle: rattleT, signs: signTexture() } };
 }
 
 /** Step 108: the four tribes' signs side by side (white, the shape in red), drawn once. */
@@ -1554,11 +1575,17 @@ export class PeopleView {
   private readonly pm = new THREE.Matrix4();
   private readonly flameT = uniform(0);
 
+  /** Each tribe's clothes for each role. (A warrior of a tribe that does not play, which only the tools can make, wears a
+   *  playing tribe's.) */
+  private readonly wears: readonly Partial<Record<DrawOutfit, Outfit>>[];
+
   constructor(readonly a: PeopleAssets) {
     this.group.name = 'people';
+    const loaded = (o?: Outfit): boolean => !!o && a.outfits.includes(o);
+    this.wears = TRIBE_OUTFITS.map((own) => Object.fromEntries(ALL_TRIBES.map((o) => [o, loaded(own[o]) ? own[o] : TRIBE_OUTFITS.find((t) => loaded(t[o]))?.[o] ?? 'kin'])));
     const bc = a.sexes.man.boneCols;
     this.gpu = boneCompute(a, bc.neck_01, bc.head, new Set([bc.neck_01, bc.neck_02, bc.head]), (['l', 'r'] as const).map((x) => [bc['thigh_' + x], bc['calf_' + x], bc['foot_' + x], bc['ball_' + x]]));
-    for (const w of SEXES) for (const o of OUTFITS) {
+    for (const w of SEXES) for (const o of a.outfits) {
       const S = a.sexes[w];
       const crowdMat = this.crowdMaterial(w, o);
       this.crowd.set(w + o, this.batch(S.crowd[o], crowdMat, `people-crowd-${w}-${o}`, false));
@@ -1839,18 +1866,12 @@ export class PeopleView {
       sf.colorNode = c;
     }
     add('shieldFace', sf, 256, true, true);
-    if (TRIBE_LOOKS) {
-      add('shieldBison', lit());
-      for (const face of ['shieldFaceBison', 'shieldFaceLion', 'shieldFaceSerpent', 'shieldFaceOwl']) {
-        const bf = lit();
-        bf.colorNode = recolour(texture(T[face], uv().sub(0.5).mul(0.985).add(0.5)).rgb, propTribe()).mul(0.8);
-        add(face, bf, 256, true, true);
-      }
-      for (const face of ['drumFaceBison', 'drumFaceLion', 'drumFaceSerpent', 'drumFaceOwl']) {
-        const db = lit();
-        db.colorNode = recolour(texture(T[face], uv().sub(0.5).mul(0.97).add(0.5)).rgb, propTribe());
-        add(face, db, 256, true, true);
-      }
+    if (TRIBE_LOOKS) add('shieldBison', lit());
+    for (const f of TRIBE_FACES) {
+      if (!P[f.name]) continue;
+      const m = lit(), face = recolour(texture(T[f.name], uv().sub(0.5).mul(f.shield ? 0.985 : 0.97).add(0.5)).rgb, propTribe());
+      m.colorNode = f.shield ? face.mul(0.8) : face;
+      add(f.name, m, 256, true, true);
     }
     const df = lit();
     df.colorNode = recolour(texture(T.drumFace, uv()).rgb, propTribe());
@@ -1978,7 +1999,7 @@ export class PeopleView {
   /** Draws a person: crowd, near or both (cross-fading), its shadow, and its props. */
   add(it: PeopleItem): void {
     // The tribe proof: a Bison Shieldbearer, Kin or Emberthrower (or whoever looks like one) in the tribe's own clothes.
-    it.outfit = TRIBE_OUTFITS[it.tribe]?.[it.outfit] ?? it.outfit;
+    if (TRIBE_LOOKS) it.outfit = this.wears[it.tribe]?.[it.outfit] ?? it.outfit;
     this.lean.set(0, 0);
     if (it.id !== undefined && SWAYS.has(it.outfit)) {
       let s = this.sways.get(it.id);

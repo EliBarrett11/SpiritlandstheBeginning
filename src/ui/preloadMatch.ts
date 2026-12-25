@@ -1,6 +1,6 @@
 /** Step 104: starts fetching a match's files ahead of time (src/render/preload.ts), for the graphics it will start with. */
 import { probeChip } from '../render/gpuProbe';
-import { matchFiles, preload } from '../render/preload';
+import { matchFiles, preload, tribeFiles, tribesIn } from '../render/preload';
 import { parsePlanetCode } from '../sim/planetSettings';
 import { PRESETS, startPreset, type Preset } from './graphics';
 import { settings } from './settings';
@@ -20,4 +20,5 @@ export async function preloadMatch(what: 'every match' | 'this match'): Promise<
   if (q.get('preload') === '0') return; // tools: each file when it is needed
   const mix = what === 'this match' ? parsePlanetCode(q.get('land') ?? '')?.settings.mix ?? [] : [];
   preload.add(matchFiles(mix, await startsSimple(q)));
+  if (what === 'this match') preload.add(tribeFiles(tribesIn(q)));
 }

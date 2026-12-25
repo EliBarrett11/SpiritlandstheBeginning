@@ -1,8 +1,9 @@
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { leftOut } from './tools/leftOut.mjs';
 
 /** The commit being built (short hash), shown in the site's version label; 'dev' outside git. */
 function commit(): string {
@@ -38,8 +39,30 @@ function fileMarks(): Plugin {
   };
 }
 
+/** Step 144: takes the art nothing uses (tools/leftOut.mjs) out of the built site and says how big the site is. */
+function leaveOut(): Plugin {
+  return {
+    name: 'leave-out',
+    apply: 'build',
+    closeBundle() {
+      if (!existsSync('dist')) return;
+      const listed = readFileSync('src/render/matchFiles.json', 'utf8');
+      let gone = 0, left = 0;
+      for (const f of readdirSync('dist', { recursive: true, withFileTypes: true })) {
+        if (!f.isFile()) continue;
+        const full = `${f.parentPath}/${f.name}`.replaceAll('\\', '/'), path = full.replace(/^dist\//, ''), size = statSync(full).size;
+        if (!leftOut(path)) { left += size; continue; }
+        if (listed.includes(`"${path}"`)) throw new Error(`tools/leftOut.mjs leaves out ${path}, but a match loads it`);
+        rmSync(full);
+        gone += size;
+      }
+      console.log(`site: ${(left / 1e6).toFixed(0)} MB (GitHub Pages takes 1000), left out ${(gone / 1e6).toFixed(0)} MB nothing uses`);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [fileMarks()],
+  plugins: [fileMarks(), leaveOut()],
   base: '/SpiritlandstheBeginning/',
   build: { target: 'es2022', chunkSizeWarningLimit: 2000 },
   // Step 44: the terrain workers load their chunk builder after setting the planet's size (a dynamic import): ES workers.

@@ -10,7 +10,7 @@ import list from './matchFiles.json';
 /** The terrain sets in the order the tree textures are stacked (trees.ts), by their place in a planet's terrain mix. */
 const SETS = ['desert', 'jungle', 'savanna', 'tundra', 'mire', 'ash', 'ember', 'stone', 'salt'] as const;
 type Sizes = Record<string, number>;
-const LIST = list as { base: Sizes; ground: Record<string, Sizes>; trees: Record<string, Sizes> };
+const LIST = list as unknown as { base: Sizes; tribes: Sizes[]; ground: Record<string, Sizes>; trees: Record<string, Sizes> };
 
 /** The files (path: bytes unpacked) a match on this planet loads. `half`: the Lowest preset reads parts of the big
  *  texture files instead (terrainTextures.ts), so those are left to it. */
@@ -25,6 +25,23 @@ export function matchFiles(mix: readonly number[], half: boolean): Sizes {
   });
   if (half) for (const f of Object.keys(out)) if (/^textures\/(terrain|kit|unit|desert|jungle|savanna|tundra|mire|ash|ember|stone|salt)-(colour|normal|surface)\.bc/.test(f)) delete out[f];
   return out;
+}
+
+/** Step 144: the files of these tribes' warriors (0 Bison, 1 Lion, 2 Serpent, 3 Owl): only the tribes that play load them. */
+export function tribeFiles(tribes: readonly number[]): Sizes {
+  return Object.assign({}, ...tribes.map((t) => LIST.tribes[t]));
+}
+
+/** The tribes that play as far as the address says (with two rivals the planet's sites decide: main.ts adds the rest). */
+export function tribesIn(q: URLSearchParams): number[] {
+  if (q.get('start') === 'showcase' || q.has('view') || ['spelltest', 'spellshop', 'arena', 'weathertest'].some((k) => q.get(k) === '1')) return [0, 1, 2, 3];
+  const is = (v: string | null): boolean => v !== null && /^[0-3]$/.test(v);
+  const me = is(q.get('tribe')) ? Number(q.get('tribe')) : 0;
+  if (q.has('rivals')) return [...new Set([me, ...q.get('rivals')!.split(',').filter(is).map(Number)])];
+  if (q.get('ais') === '3') return [0, 1, 2, 3];
+  if (q.get('ais') === '2') return [me];
+  const rival = q.get('rival');
+  return [me, is(rival) && Number(rival) !== me ? Number(rival) : me === 0 ? 1 : 0];
 }
 
 /** Files on their way at the same time. */

@@ -1,7 +1,9 @@
 /** Step 104: the match's files are fetched together, ahead of the code that uses them. */
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { matchFiles, Preloader } from '../src/render/preload';
+import { leftOut } from '../tools/leftOut.mjs';
+import list from '../src/render/matchFiles.json';
+import { matchFiles, Preloader, tribeFiles, tribesIn } from '../src/render/preload';
 
 const tick = (): Promise<void> => new Promise((ok) => setTimeout(ok, 0));
 
@@ -47,5 +49,35 @@ describe('step 104: the preloader', () => {
     const half = Object.keys(matchFiles([3], true));
     expect(half).not.toContain('textures/terrain-colour.bc1');
     expect(half).toContain('textures/bark-colour.bc1');
+  });
+
+  it('step 144: a match fetches the warriors of its own tribes only, and every tribe\'s Kin', () => {
+    const has = (tribes: number[]): string[] => Object.keys({ ...matchFiles([3], false), ...tribeFiles(tribes) });
+    for (let t = 0; t < 4; t++) for (const w of ['man', 'woman']) {
+      expect(has([])).toContain(`people/${w}_kin${4 + t}.json`);
+      for (const o of ['shield', 'ember', 'truth', 'shade']) for (const lo of ['', '_lo']) {
+        const f = `people/${w}_${o}${4 + t}${lo}.json`;
+        expect(has([t]), f).toContain(f);
+        expect(has([0, 1, 2, 3].filter((x) => x !== t)), f).not.toContain(f);
+      }
+    }
+  });
+
+  it('step 144: reads who plays from the address', () => {
+    const of = (q: string): number[] => tribesIn(new URLSearchParams(q));
+    expect(of('start=match')).toEqual([0, 1]);
+    expect(of('start=match&tribe=2')).toEqual([2, 0]);
+    expect(of('start=match&tribe=2&rival=3')).toEqual([2, 3]);
+    expect(of('start=match&tribe=2&ais=2')).toEqual([2]); // the sites decide the two rivals
+    expect(of('start=match&ais=3')).toEqual([0, 1, 2, 3]);
+    expect(of('tribe=1&rivals=0,3')).toEqual([1, 0, 3]);
+    expect(of('arena=1')).toEqual([0, 1, 2, 3]);
+  });
+
+  it('step 144: nothing a match loads is left out of the published site', () => {
+    const all = [list.base, ...list.tribes, ...Object.values(list.ground), ...Object.values(list.trees)].flatMap((x) => Object.keys(x));
+    expect(all.length).toBeGreaterThan(700);
+    expect(all.filter(leftOut)).toEqual([]);
+    expect(leftOut('people/u7_cloak.webp')).toBe(true);
   });
 });

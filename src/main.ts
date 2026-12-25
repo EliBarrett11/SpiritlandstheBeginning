@@ -52,6 +52,7 @@ import { settings, saveSettings } from './ui/settings';
 import { KinView, loadKin } from './render/kin';
 import { shapesReady } from './render/shapesAhead';
 import { loadPeople, PeopleView, staffTextures } from './render/people';
+import { preload, tribeFiles } from './render/preload';
 import { SpiritStaffs } from './render/staff';
 import { CallerView, loadCaller } from './render/caller';
 import { kinLook } from './render/kinLook';
@@ -453,19 +454,6 @@ async function boot(): Promise<void> {
   // Leaf cards and impostors are on their own layer (kept out of the ambient-occlusion depth); the view sees both.
   cam.camera.layers.enable(CUTOUT_LAYER);
 
-  // Step 7b: the Kin. The rules move them (src/sim/units.ts); here they are drawn and animated.
-  budget.register('Units', 2.0);
-  await loading.stage('people');
-  const kinAssets = await loadKin(renderer, software);
-  const kin = new KinView(kinAssets, standGround);
-  scene.add(kin.group);
-  // Step 13a: the new people (MetaHuman Kin and the first three warriors), from the private people data.
-  budget.register('people-crowd', 0.8);
-  budget.register('people-near', 0.2);
-  budget.register('people-props', 0.5);
-  const people = new PeopleView(await loadPeople());
-  kin.group.add(people.group);
-  kin.setPeople(people);
   // Step 9b: the match start (default): village 0 has its Spirit Circle, Campfire, woodpile, 3 small Huts, 12 Kin and
   // 5 wood; the other stand-ins live in the other villages. ?start=showcase keeps the old full village 0.
   const startMode = viewMode || unitView ? 'showcase' : params.get('start') === 'showcase' ? 'showcase' : 'match';
@@ -491,6 +479,23 @@ async function boot(): Promise<void> {
     ? [...new Set(params.get('rivals')!.split(',').map((x) => Number(x) | 0))].filter((v) => others.includes(v))
     : aisParam > 1 ? rivalsOf(siteDirs, { tribe: me, ais: aisParam, rival: -1 })
     : rivalParam === null ? [others[0]] : rivalParam === '0' && me === 0 ? [] : [Number(rivalParam) | 0].filter((v) => others.includes(v));
+  /** Step 144: the tribes whose warriors are loaded: the ones in this match (every tribe outside a match and in the test ranges). */
+  const dressed = startMode === 'match' && !spellTestOn && rivalVillages.length ? [me, ...rivalVillages].map((v) => v % 4) : [0, 1, 2, 3];
+  if (params.get('preload') !== '0') preload.add(tribeFiles(dressed));
+
+  // Step 7b: the Kin. The rules move them (src/sim/units.ts); here they are drawn and animated.
+  budget.register('Units', 2.0);
+  await loading.stage('people');
+  const kinAssets = await loadKin(renderer, software);
+  const kin = new KinView(kinAssets, standGround);
+  scene.add(kin.group);
+  // Step 13a: the new people (MetaHuman Kin and the first three warriors), from the private people data.
+  budget.register('people-crowd', 0.8);
+  budget.register('people-near', 0.2);
+  budget.register('people-props', 0.5);
+  const people = new PeopleView(await loadPeople(dressed));
+  kin.group.add(people.group);
+  kin.setPeople(people);
   // Step 43: each tribe's population limit (?pop=50|100|150|200; 100 by default).
   const popLimit = (POP_LIMITS as readonly number[]).includes(Number(params.get('pop'))) ? Number(params.get('pop')) : BUILD.popCap;
   // Step 80: wild men (?wild=0|1|3: None, Few, Many; Normal by default).

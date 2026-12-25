@@ -4,6 +4,20 @@ Newest entry at the top.
 
 ---
 
+## Step 144: only the tribes in the match, and a smaller site (2026-12-25)
+
+- **Only the tribes that play load their warriors** (`outfitsFor` in `people.ts`, `tribeFiles` and `tribesIn` in `preload.ts`; `main.ts` works out the sides before it loads the people). Every tribe's Kin and Spiritcaller still load: they live in the villages that do not play too, and a Shade can pose as any tribe's Kin. The test ranges, viewers and showcase load all four tribes. The shared warriors' clothes no longer load at all (only with `?proof=0`).
+- **A match's basic files, unpacked:** 404 MB for every match plus 44 to 52 MB for each tribe that plays: about 496 MB in a 1v1 (was 652; 511 before step 143), about 596 MB with all four. Behind the title only the first part is fetched; the tribes' from Begin on. `npm run match-files` now loads four pairs of tribes to tell whose files are whose.
+- **The published site** is 992 MB, was 1,093 (GitHub Pages' limit is 1 GB): `tools/leftOut.mjs` lists art that nothing asks for any more; `vite.config.ts` leaves it out of `dist`, prints the size, and stops the build if a match needs one of them. All of it stays in the repositories.
+
+**Tests:** full suite in three parts, 928 of 932 passed. Three of the four that failed are the rules' speed limits (`tick10a`, `tick10b`, `tick12a`), which fail on this cloud machine for older versions too; `src/sim` is unchanged. The fourth, `wood.test.ts`'s speed limit (6.2 ms of 6), ran while the machine was busy and passed on its own. Shader check with only two tribes loaded (`tribe=2&rival=3&seed=3`): 72 shaders, all accepted; `proof=0&seed=3`: 59, all accepted. The full ten-terrain shader check was not run (it runs out of memory here).
+
+**Perf:** not measured (cloud machine).
+
+**Time:** reading 6 min, coding 8, measuring files 8, tests and shaders 15. Wasted: 5 min waiting on a file list run that had stopped at a type error.
+
+---
+
 ## Step 143: Serpent and Owl live in normal matches (2026-12-25)
 
 Elliott: "Push Green and Yellow." All four tribes now wear their own clothes and build their own buildings in every match (steps 123 and 137 to 142 go live with this).
