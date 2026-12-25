@@ -37,8 +37,8 @@ export interface ViewSpec {
 
 /**
  * The game camera: CameraRig (maths) + mouse/keyboard/edge input.
- * Wheel = zoom to cursor, right-drag = turn (and small tilt; step 17a: with your units selected it draws a formation
- * line instead, and Alt+right-drag turns), middle/left-drag = grab the land,
+ * Wheel = zoom to cursor, right-drag = turn (and small tilt), whatever is selected (step 133: Alt+right-drag draws
+ * your selected units' formation line), middle/left-drag = grab the land,
  * WASD/arrows = move, Q/E = turn, Home = fly to village 0, screen-edge scrolling.
  */
 export class GameCamera {
@@ -46,7 +46,7 @@ export class GameCamera {
   leftGrabs = true;
   /** Step 9a: a key the orders use just now (S = Stop while your Kin are selected): the camera leaves it alone. */
   keyTaken: (code: string) => boolean = () => false;
-  /** Step 17a: a right-drag that starts here is the game's (a formation line), not a turn; Alt+right-drag always turns. */
+  /** Step 17a: an Alt+right-drag that starts here is the game's (a formation line), not a turn. A plain right-drag always turns. */
   rightDragTaken: (x: number, y: number) => boolean = () => false;
   /** Step 9b: the wheel is used for something else just now (turning a Hut plot being placed): no zoom. */
   wheelTaken: (e: WheelEvent) => boolean = () => false;
@@ -225,7 +225,7 @@ export class GameCamera {
     this.lastX = x;
     this.lastY = y;
     if (e.button === 2) {
-      if (!e.altKey && this.rightDragTaken(e.clientX, e.clientY)) return;
+      if (e.altKey && this.rightDragTaken(e.clientX, e.clientY)) return;
       this.turning = true;
       this.dropZoomAnchor();
       this.el.setPointerCapture(e.pointerId);

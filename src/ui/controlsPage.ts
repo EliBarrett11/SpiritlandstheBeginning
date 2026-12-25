@@ -12,7 +12,7 @@ export const CONTROLS: readonly Group[] = [
     ['Middle drag', 'Take hold of the land and pull it'],
     ['Wheel', 'Zoom in and out'],
     ['Q, E', 'Turn the view'],
-    ['Alt + right drag', 'Turn the view with the mouse'],
+    ['Right drag', 'Turn the view with the mouse'],
     ['Home', 'Back to your village'],
     ['F5 to F8', 'Fly to a saved view'],
     ['Shift + F5 to F8', 'Save this view'],
@@ -20,7 +20,7 @@ export const CONTROLS: readonly Group[] = [
     ['Minimap click', 'Fly there'],
   ]],
   ['Selecting', [
-    ['Click', 'Select one'],
+    ['Click', 'Select one; an enemy or its building: see what it is'],
     ['Drag a box', 'Select a group: the warriors if there are any, else the Kin'],
     ['Ctrl + drag', 'Select everyone in the box'],
     ['Shift + click', 'Add or take out one'],
@@ -36,7 +36,7 @@ export const CONTROLS: readonly Group[] = [
   ]],
   ['Orders', [
     ['Right-click', 'Go, chop, build, train, attack, climb in: whatever fits what is there'],
-    ['Right drag', 'Spread them along a line'],
+    ['Alt + right drag', 'Spread them along a line'],
     ['Shift + any order', 'Add it to the end of their orders'],
     ['M', 'Move'],
     ['H', 'Stop'],
