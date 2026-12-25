@@ -15,9 +15,9 @@ Third of the three food steps Elliott approved. The next ones (raids and carrier
 - **Fairer food spots:** shared groves and herds no longer land on the far side of the planet, and every one has room for a Storehouse near by. Where the sides can't walk to each other, each gets two more groves and a herd of its own.
 - Saves from before this version can't be continued.
 
-**Measured:** MEASURED
+**Measured:** scripted careful player, maps 1 and 2, minutes to 100 people: 32.2 with food kept at Plenty, 35 at Enough (about as before). Rival duels, 40 min, 12 maps: Hard ahead of Easy on all 12, 5 won outright (the same as step 145). Every grove and herd on 24 maps has room for a Storehouse near by.
 
-**Tests:** TESTS
+**Tests:** full suite in three parts. The rules' speed limits (`tick10a`, `tick10b`, `tick12a`) fail on this cloud machine, as for older versions; `wood`, `stone96` and `vision14c` ran out of time beside the other parts and pass when run alone; everything else passes. New: `herds146.test.ts` (7). Shader check (`seed=3`): 79 shaders, all accepted, and the herds' shader by itself.
 
 **Perf:** not measured (cloud machine): please press F3 near a herd (part "Herds", target 0.1 ms).
 
