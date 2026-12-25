@@ -2062,11 +2062,11 @@ export class Units {
         const dmg = own ? 0 : Math.trunc((M.dmg * f) / 1000);
         // The weak fly far, the strong less: the throw shrinks with their health (a Kin throwCm at the middle).
         const thrownCm = Math.trunc((M.throwCm * f * (COMBAT.hp[0] + M.throwEven)) / (1000 * (this.hpMax(u) + M.throwEven)));
-        // Step 134: one it kills is flung too, and dies where it lands (so the throw comes first).
+        // Step 136: one it kills is flung too, and dies where it lands (so the throw comes first).
         const dies = dmg >= u.hp;
-        if (dies) this.fling(u, b.to, thrownCm, COMBAT.knockDown, own ? 0 : M.landDmgPerM);
+        if (dies) this.fling(u, b.to, thrownCm);
         this.hurtUnit(u, dmg, caster && caster.state === ALIVE ? caster : null, b.to);
-        if (!dies) this.fling(u, b.to, thrownCm, COMBAT.knockDown, own ? 0 : M.landDmgPerM);
+        if (!dies) this.fling(u, b.to, thrownCm);
         this.markOwn(u, own);
       }
       for (const bd of this.buildingsNear(b.to, R + unitsFromCm(200))) this.hurtBuilding(bd, M.buildingDmg);
@@ -2342,16 +2342,15 @@ export class Units {
     return u.type === CALLER && u.village === village;
   }
 
-  /** Step 134: thrown high through the air by a spell, tumbling (the Whirlwind's kind of throw): the further, the longer
+  /** Step 136: thrown high through the air by a spell, tumbling (the Whirlwind's kind of throw): the further, the longer
    * and higher it flies. */
-  private fling(u: Unit, src: readonly number[], cm: number, downTicks: number = COMBAT.knockDown, dmgPerM = 0): void {
+  private fling(u: Unit, src: readonly number[], cm: number, downTicks: number = COMBAT.knockDown): void {
     if (u.state !== ALIVE && u.state !== DOWN) return;
     this.knock(u, src, unitsFromCm(cm));
     if ((u.state as number) !== FLYING) return; // a Spirit Ward or a canoe held it
     u.knock = 3;
     u.flyN = u.stateT = COMBAT.flingTicks + Math.trunc(cm / COMBAT.flingCmPerTick);
     u.downN = downTicks;
-    u.throwDmg = Math.trunc((cm * dmgPerM) / 100);
   }
 
   /** Step 50 (Elliott): a Spiritcaller thrown by her own spell: her landing and fall can hurt but never kill her. */
@@ -2697,7 +2696,7 @@ export class Units {
     for (const u of this.list) {
       if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || this.isCasterOf(u, v) || dist2(u.p, at) > r * r) continue;
       u.burnT = T + E.burnTicks;
-      // Step 134: it runs from the middle for as long as it burns, and panicTicks more (no order holds it).
+      // Step 136: it runs from the middle for as long as it burns, and panicTicks more (no order holds it).
       if (u.type !== CALLER && this.fightable(u)) {
         this.frighten(u, at, Math.max(u.fearT, u.burnT + E.panicTicks));
         u.fearPass = 0;
@@ -2818,7 +2817,7 @@ export class Units {
   private curseTick(u: Unit): boolean {
     const T = this.tickNo;
     if (u.fearT <= T) return false;
-    // Step 134: a warrior on fire doesn't walk back into it afterwards: its place is where it ran to.
+    // Step 136: a warrior on fire doesn't walk back into it afterwards: its place is where it ran to.
     if (u.burnT > T && isWarrior(u)) this.setPost(u, u.p);
     if (u.fearPass && (T + u.id) % 5 === 0) {
       const pr = unitsFromCm(LAND.howl.passCm);
@@ -5778,7 +5777,7 @@ export class Units {
     return u.sickT > this.tickNo ? Math.trunc((f * LAND.sick.slowPct) / 100) : f;
   }
 
-  /** Step 134: the ground bucking under a Fire Mountain, from the start of its cast until it stops erupting: where, how
+  /** Step 136: the ground bucking under a Fire Mountain, from the start of its cast until it stops erupting: where, how
    * far, whose. Worked out afresh each tick from the casters and the mountains. */
   private readonly tremors: { at: readonly number[]; r2: number; village: number }[] = [];
   private tremorTick(): void {
@@ -5793,7 +5792,7 @@ export class Units {
     return false;
   }
 
-  /** Step 134: whom a Fire Mountain's lava bomb is aimed at: one of its enemies out in the open within r of `at` (by
+  /** Step 136: whom a Fire Mountain's lava bomb is aimed at: one of its enemies out in the open within r of `at` (by
    * the seed), and where they will be when it lands. Null: no one there. */
   private bombAim(at: readonly number[], r: number, village: number, seed: number, fly: number): V | null {
     const foes = this.list.filter((u) => u.village !== village && u.role !== ROLE_WANDERER && !u.phantomT && !u.vessel && (u.state === ALIVE || u.state === DOWN) && !u.inside && u.eve !== EVE_INSIDE && dist2(u.p, at) <= r * r);
@@ -9343,7 +9342,7 @@ export class Units {
       if (dist2(this.info(b).c, c) > r * r) continue;
       if (!ball.pct) continue;
       this.hurtBuilding(b, Math.trunc(((COMBAT.ballDmg + COMBAT.ballSplash) * COMBAT.ballBuildingPct * ball.pct) / 10000));
-      // Step 134: fireballs wear it down first; it only catches fire once badly damaged.
+      // Step 136: fireballs wear it down first; it only catches fire once badly damaged.
       if (isKinBuilt(b.type) && b.health * 100 <= HEALTH_FULL * COMBAT.ballBurnPct) this.buildings.apply({ kind: 'burn', id: b.id });
     }
   }

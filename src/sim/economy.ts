@@ -286,8 +286,8 @@ export const COMBAT = {
   shoveCm: [150, 300] as readonly number[],
   /** Emberthrower: two fireballs (one from each palm) every fireTicks, leaving fireLeave ticks into the push; each does
    *  ballDmg to a body within directCm of where it lands and ballSplash (falling off) within splashCm, which also
-   *  knocks bodies back knockCm[0]..knockCm[1] (Step 134: further, was 50..150). Flight at fireCmPerTick; reach
-   *  fireRangeCm. Buildings take ballBuildingPct per cent (Step 134: was 300) and catch fire from fireballs only at or
+   *  knocks bodies back knockCm[0]..knockCm[1] (Step 136: further, was 50..150). Flight at fireCmPerTick; reach
+   *  fireRangeCm. Buildings take ballBuildingPct per cent (Step 136: was 300) and catch fire from fireballs only at or
    *  under ballBurnPct per cent of their health (was: at the first hit). */
   fireTicks: 22,
   fireLeave: 5,
@@ -331,7 +331,7 @@ export const COMBAT = {
   knockFly: 7,
   rollExtra: 4,
   knockDown: 5,
-  /** Step 134: flung by a spell: ticks in the air = flingTicks + one more each flingCmPerTick thrown. */
+  /** Step 136: flung by a spell: ticks in the air = flingTicks + one more each flingCmPerTick thrown. */
   flingTicks: 7,
   flingCmPerTick: 220,
   /** Over 2 rolls from this far (cm; the renderer's knocked-down-2). */

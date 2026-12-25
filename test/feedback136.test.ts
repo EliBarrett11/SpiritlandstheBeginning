@@ -1,5 +1,5 @@
 /**
- * Step 134 (play-test feedback, 2026-12-25): Spirit Bolt flings people high; Ember Rain sends the survivors running on
+ * Step 136 (play-test feedback, 2026-12-25): Spirit Bolt flings people high; Ember Rain sends the survivors running on
  * fire and they don't walk back in; Fire Mountain is hard to get away from; fireballs do far less to buildings and
  * knock people further.
  */
@@ -53,7 +53,7 @@ function stage(role: number, count: number, m: number, seed = 1): { w: World; me
   return { w, me, at: at!, foes };
 }
 
-describe('step 134: feedback on the spells and Emberthrowers', () => {
+describe('Step 136: feedback on the spells and Emberthrowers', () => {
   it('Spirit Bolt flings a Shieldbearer about 7 m, through the air (about a second), and even the Kin it kills', () => {
     for (const [role, least] of [[ROLE_SHIELD, 5], [ROLE_KIN, 9]] as const) {
       const { w, me, foes } = stage(role, 1, 24);

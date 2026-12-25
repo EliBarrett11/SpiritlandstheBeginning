@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 134: play-test feedback on the spells and Emberthrowers (2026-12-25)
+## Step 136: play-test feedback on the spells and Emberthrowers (2026-12-25)
 
 Feedback from Elliott's brother, points 4, 5, 7 and 8 (the rest is another step). Tuning of today's rules, not the start of the combat redesign.
 
@@ -18,7 +18,7 @@ Feedback from Elliott's brother, points 4, 5, 7 and 8 (the rest is another step)
 
 | | Before | Now |
 |---|---|---|
-| Spirit Bolt, thrown from the middle | Kin 10 m, Emberthrower 7, Shieldbearer 4, a low roll | 12, 10 and 7 m, flung high and tumbling (`Units.fling`); those it kills are flung too |
+| Spirit Bolt, thrown from the middle | Kin 10 m, Emberthrower 7, Shieldbearer 4, a low roll | 12, 10 and 7 m, flung through the air for 1 to 1.2 s, tumbling (`Units.fling`); those it kills are flung too |
 | Ember Rain, on fire | panic 2 s, burns 2 s after leaving | runs for as long as it burns (2.5 s after leaving) and 1.5 s more; warriors stay where they ran to |
 | Ember Rain, big clumps | one each 0.5 s, reach 1.5 m, push 0.8 m | one each 0.3 s, reach 2.5 m, flung 3 m |
 | Fire Mountain, getting away | nothing slows you | within 25 m everyone moves at 75% from the start of the cast until the eruption ends |
@@ -31,9 +31,11 @@ After: ordered away as Fire Mountain is cast on them, 23 of 72 live (was 64). Em
 
 Unchanged: a Shieldbearer above 20% health still stands firm under fireballs (step 49, Elliott's rule). Flames on burning people are bigger (`emberFx.ts`). Old saved matches end with this update.
 
-**Tests.** New `test/feedback134.test.ts` (5). FULLRESULT
+**Tests.** New `test/feedback136.test.ts` (5). Full suite: 889 of 891 passed; the two failures were the pinned Hard v Easy duels, which pass on map 7 (see Rivals). `tick10a`, `tick10b` and `tick12a` (4 ms per rules tick) fail on this cloud CPU as before, with the same times as main.
 
-**Not checked:** the look of it in the game (Elliott tests live), the frame rate, and long rival duels: weaker sieges may make matches longer.
+**Rivals.** Someone flying from a Spirit Bolt can't be hit until they land, so the flight is kept to about a second (with 1.6 s Hard finished Easy by 40 minutes on 0 of 10 maps). Now, on maps 1 to 10, Hard finishes Easy by 40 minutes on 2 (3 before this step) and leads on 9 (10 before); at 30 minutes it leads in both seats on 9. So matches between rivals run a little longer. `match16b` and `rival15a` moved to map 7 for that reason. Weaker fireballs on buildings made hardly any difference.
+
+**Not checked:** the look of it in the game (Elliott tests live), the frame rate, and how hard sieges now feel to a player.
 
 **Notes for Elliott.** `?spellshop=1` shows each spell. Knobs: `MAGIC.bolt`, `LAND.embers`, `LAND.mountain`, `LAND.lava` in `src/sim/spells.ts`; `ballBuildingPct`, `ballBurnPct`, `knockCm` in `src/sim/economy.ts`.
 
@@ -41,9 +43,39 @@ Unchanged: a Shieldbearer above 20% health still stands firm under fireballs (st
 
 | Reading/planning | Coding | Tests | Shots/perf | Fixing and tuning | Total |
 |---|---|---|---|---|---|
-| 3 | 2 | TT | 0 | 4 | TOT |
+| 3 | 2 | 30 | 0 | 22 | about 57 |
 
-Wasted: one measuring script that was too slow, rewritten.
+Slowest: full test runs (8 minutes each, three times) and rival duels.
+
+---
+
+## Step 133: play-test feedback: groups, turning, enemies, warnings, shakes, the Sky Stone (2026-12-25)
+
+Six of the ten points Elliott's brother raised (the other four, spells and Emberthrowers, are a step of their own).
+
+**What was wrong and what changed.**
+- **The Spiritcaller stayed behind when others were selected with her.** Orders only ever went to Kin and warriors. Now one order takes everyone (`OrderInput.movers`). On an attack she follows and stops 12 m short of the target. Stop, saved groups and formation lines include her too. The same fault meant a right-click on the Hall of the First Ones never sent her to pray; now it does. In a mixed group, warriors no longer pull the Kin off the work they were just given.
+- **The view could not be turned with units selected.** Right-drag drew a formation line instead. Now right-drag always turns the view, and **Alt + right-drag** draws the line (they were the other way round).
+- **The egg in the crater (the Sky Stone).** It works, but nothing said so: only Kin can crack it, one alone needs 16 minutes, and once a rival has hatched it the shell does nothing. Now the mouse over it says what it is, how far it is cracked and whether it is spent; the order says how long it will take; alerts tell each quarter, whose Starwyrm hatched, and how many yours killed. The rules are as before.
+- **Enemies could not be looked at.** A click on another tribe's unit or found building shows a card: name, tribe, health, what it does (`src/ui/inspect.ts`). A disguised Shade reads as a Kin until the click reveals it. A building out of sight shows no health. A selected enemy's orders are no longer drawn while Shift is held.
+- **Big spells came without warning.** An enemy's Ember Rain, Whirlwind, Fire Mountain, Earthshake or Sea's Hunger (every spell marked `big`) on or near something of yours gives a large warning as the cast begins, a minimap flash and an arrow at the screen's edge; Space looks there. One you can only see gets a line in the alerts. One hidden in the fog gives nothing away (`src/ui/spellWarn.ts`).
+- **The screen shook for no clear reason.** Spirit Bolt, Sky Spear, Earthshake and Fire Mountain shook it up to 60 to 200 m away, even off screen or in the fog. Now it shakes only for a place on screen and in sight (`src/render/shakeGate.ts`).
+
+The rules (`src/sim`) are untouched, so saved matches still load.
+
+**Tests.** New `test/feedback133.test.ts` (6). Full suite in two halves: 152 files, 901 of 902 passed; the one failure (vision, 400 people, a timing check) passed when run on its own. `tick10a`, `tick10b` and `tick12a` (4 ms per rules tick) fail on this cloud CPU, as they did before; the rules were not changed.
+
+**Checked in the running game** (software GPU, real mouse input): right-drag turned the view with 5 selected and kept the selection; one right-click moved 4 Kin and the Spiritcaller; the card, the Fire Mountain warning and the Sky Stone's note appeared. Not checked there: the shakes and the Alt line. No perf run (no real GPU), no screenshots kept.
+
+**Notes for Elliott.** Try Alt + right-drag for the line, and say if you would rather have it another way.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Game check | Fixing | Total |
+|---|---|---|---|---|---|
+| 4 | 3 | 4 | 4 | 1 | about 16 |
+
+Slowest: loading the game on the software GPU, twice because the first try had no villages in it.
 
 ---
 

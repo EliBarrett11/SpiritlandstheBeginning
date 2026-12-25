@@ -133,6 +133,11 @@ export class BuildInput {
   /** The build bar is open without a selection (B). */
   barOpen = false;
   hutId = -1;
+  /** Step 133: another tribe's building clicked, to see what it is (-1 none). */
+  foeId = -1;
+  /** Step 133: whether the player has found a building (fog of war), and a few words about what else the mouse is on; main sets them. */
+  known: (b: Building) => boolean = () => true;
+  siteNote: (x: number, y: number) => string = () => '';
   private multi = 0;
   private wheelAt = 0;
   private frame = 0;
@@ -154,6 +159,7 @@ export class BuildInput {
   private noteOn = '';
   private noteSince = 0;
   private hoverTree = -1;
+  private hoverSite = '';
   /** Step 102: a Watch Tower's reach, drawn while one is placed, selected or under the mouse (set by main). */
   reach: SpellGhost | null = null;
   private reachKey = '';
@@ -318,6 +324,13 @@ export class BuildInput {
   clickEmpty(x: number, y: number): void {
     const b = this.hutAt(x, y);
     this.hutId = b ? b.id : -1;
+    this.foeId = b ? -1 : (this.foeAt(x, y)?.id ?? -1);
+  }
+
+  /** Step 133: another tribe's standing building under a screen point, once the player has found it, or null. */
+  foeAt(x: number, y: number): Building | null {
+    const b = this.buildingAt(x, y);
+    return b && b.state !== DESTROYED && this.world.units.villageOfSite(b) !== PLAYER_VILLAGE && this.known(b) ? b : null;
   }
 
   /** Step 10b: the selected finished lodge (null if none). */
@@ -465,6 +478,9 @@ export class BuildInput {
       } else if (this.hutId >= 0) {
         this.hutId = -1;
         take();
+      } else if (this.foeId >= 0) {
+        this.foeId = -1;
+        take();
       } else if (this.barOpen && !this.kin.selected.size) {
         this.barOpen = false;
         take();
@@ -508,7 +524,9 @@ export class BuildInput {
 
   /** Per frame: the ghost and its tooltip, the selected Hut's ring and (a few times a second) its panel. */
   update(pointer: { x: number; y: number }): void {
+    if (this.kin.selected.size || this.placing) this.foeId = -1;
     if (this.kin.selected.size) this.hutId = -1;
+    if (this.hutId >= 0) this.foeId = -1;
     if (this.placing) {
       this.ghost.update(this.world, pointer.x >= 0 ? this.cam.screenToGround(pointer.x, pointer.y) : null, this.check);
       const g = this.ghost.last;
@@ -531,7 +549,12 @@ export class BuildInput {
     const b = this.hutId >= 0 ? this.world.units.building(this.hutId) : undefined;
     if (!b) {
       this.hutId = -1;
-      this.ring.hide();
+      const foe = this.foeId >= 0 ? this.world.units.building(this.foeId) : undefined;
+      if (foe && foe.state !== DESTROYED) this.ring.showBuilding(foe, [1, 0.35, 0.25]);
+      else {
+        this.foeId = -1;
+        this.ring.hide();
+      }
     } else this.ring.showBuilding(b, [1, 0.82, 0.45]); // step 50: square to the building (diagonal Huts too)
     this.hoverUpdate(pointer);
     this.hoverNote(pointer);
@@ -580,8 +603,10 @@ export class BuildInput {
     const b = quiet ? null : this.hover;
     if (quiet || b) this.hoverTree = -1;
     else if (this.frame % 6 === 1) this.hoverTree = this.orders.treeAt(pointer.x, pointer.y);
+    if (this.frame % 6 === 1) this.hoverSite = quiet || b ? '' : this.siteNote(pointer.x, pointer.y);
+    else if (quiet || b) this.hoverSite = '';
     const mine = !!b && isKinMade(b) && b.state !== DESTROYED && this.world.units.villageOfSite(b) === PLAYER_VILLAGE;
-    const on = mine ? `b${b.id}` : this.hoverTree >= 0 ? `t${this.hoverTree}` : '';
+    const on = mine ? `b${b.id}` : this.hoverSite ? 'site' : this.hoverTree >= 0 ? `t${this.hoverTree}` : '';
     const now = performance.now();
     if (on !== this.noteOn) {
       this.noteOn = on;
@@ -594,7 +619,7 @@ export class BuildInput {
     this.note.style.top = `${pointer.y}px`;
     if (this.frame % 6 !== 2 && this.note.dataset.on === on) return;
     this.note.dataset.on = on;
-    const text = mine ? this.buildingNote(b) : this.treeNote(this.hoverTree);
+    const text = mine ? this.buildingNote(b) : this.hoverSite ? this.hoverSite : this.treeNote(this.hoverTree);
     if (this.note.textContent !== text) this.note.textContent = text;
   }
 

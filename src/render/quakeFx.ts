@@ -13,6 +13,7 @@
  */
 import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
+import { shakeGate } from './shakeGate';
 import { QUAKE_LOOK, lookColour, lookNum } from './spellLooks';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -190,7 +191,7 @@ export class QuakeFx {
         this.fire.cloud(foot.clone().addScaledVector(out, 0.3), out.multiplyScalar(4.5 + Math.random() * 2.5).addScaledVector(up, 0.4 + Math.random() * 0.8), 0.35, 1.1, 1.8, DUST0, DUST1, 0.1, 2.2);
       }
       for (let k = 0; k < 16; k++) this.fire.cloud(foot.clone(), new THREE.Vector3(rnd(2), rnd(2), rnd(2)).addScaledVector(up, 3 + Math.random() * 3), 0.05, 0, 1.2, STONE, STONE1, -9.8, 0.2);
-      shake = Math.max(shake, this.n('slamShake') * Math.max(0, 1 - this.cam.distanceTo(foot) / 80));
+      shake = Math.max(shake, this.n('slamShake') * Math.max(0, 1 - this.cam.distanceTo(foot) / 80) * shakeGate.felt(foot));
     }
     for (const k of this.slams) if (!live.has(k)) this.slams.delete(k);
     // ---- the quakes
@@ -243,7 +244,7 @@ export class QuakeFx {
     const roll = env * (0.55 + 0.45 * Math.exp(-waveT * 4));
     if (shaking) this.shakers.push({ at: S.at, r: S.r + 3, k: roll });
     const d = this.cam.distanceTo(S.at);
-    const near = Math.max(0, Math.min(1, (160 - d) / 100));
+    const near = Math.max(0, Math.min(1, (160 - d) / 100)) * shakeGate.felt(S.at);
     let shake = this.n('rollShake') * roll * near;
     // ---- the cracks: the web spreads over the first seconds; glows faintly, pulsing with each wave; dark scars after
     const lift = this.n('crackLift');

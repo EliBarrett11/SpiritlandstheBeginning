@@ -2,6 +2,8 @@
  * Step 17d: the alert feed. A short column of carved notes above the minimap for what a player must not miss:
  *  - your people or a building under attack (one note a place every 10 s; places within 30 m count as one);
  *  - a building of yours finished; warriors ready from a lodge;
+ *  - step 133: an enemy's big spell as it is cast (a large warning when it falls near you); the Sky Stone cracking and its
+ *    Starwyrm;
  *  - your Spiritcaller fallen, and back; the enemy Spiritcaller sighted (after 30 s unseen).
  * Each note fades after 9 s. Click a note (or press Space for the newest) and the camera flies there. Big events also
  * flash on the minimap (the caller passes a ping function). Checked twice a second; reads the rules, writes nothing.
@@ -10,6 +12,10 @@ import type { World } from '../sim';
 import { ALIVE, CALLER, isWarrior, ROLE_WANDERER, unitsFromCm, type Unit } from '../sim/units';
 import { pointIndex } from '../sim/cube';
 import type { Building } from '../sim/buildings';
+import { TRIBE_NAMES } from '../sim/matchOptions';
+import { skyCracked } from '../sim/skystone';
+import { about, crackSeconds } from './skyText';
+import { bigCast, spellWarning } from './spellWarn';
 import { BUILDING_TYPE_NAMES, DESTROYED, PROGRESS_FULL } from '../sim/buildings';
 
 type V3 = [number, number, number];
@@ -33,6 +39,15 @@ export class AlertFeed {
   private callerDown = false;
   private enemySeen = -1e9;
   private primed = false;
+  /** Step 133: the large warning, when it was shown and where it points; casts already told (caster, the tick it began). */
+  private readonly warnEl = document.createElement('div');
+  private warnT = -1e9;
+  private warnAt: V3 | null = null;
+  private readonly told = new Map<number, number>();
+  /** Step 133: the Sky Stone's quarters told, whether its hatching was, and your Starwyrm's kills while it hunts (-1: none). */
+  private skyQuarter = 0;
+  private skyHatched = false;
+  private wyrmKills = -1;
 
   constructor(
     private readonly world: World,
@@ -41,7 +56,14 @@ export class AlertFeed {
     private readonly sees: (u: Unit) => boolean,
     private readonly fly: (at: V3) => void,
     private readonly ping: (at: V3, colour: string) => void,
+    /** Step 133: whether the player sees a place now, and an arrow on the screen's edge towards one. */
+    private readonly seesAt: (p: readonly number[]) => boolean = () => true,
+    private readonly point: (at: V3) => void = () => {},
   ) {
+    this.warnEl.className = 'spell-warning';
+    this.warnEl.style.display = 'none';
+    this.warnEl.addEventListener('click', () => this.warnAt && this.fly(this.warnAt));
+    document.body.appendChild(this.warnEl);
     this.el.className = 'hud alert-feed';
     for (const t of ['pointerdown', 'pointerup', 'contextmenu', 'wheel'] as const) this.el.addEventListener(t, (e) => e.stopPropagation());
     document.body.appendChild(this.el);
@@ -65,7 +87,7 @@ export class AlertFeed {
     if (this.last) this.fly(this.last.at);
   }
 
-  private add(text: string, at: readonly number[], kind: 'attack' | 'good' | 'caller', now: number): void {
+  private add(text: string, at: readonly number[], kind: 'attack' | 'good' | 'caller' | 'spell', now: number): void {
     const el = document.createElement('div');
     el.className = `alert-note alert-${kind}`;
     el.textContent = text;
@@ -75,10 +97,62 @@ export class AlertFeed {
     this.notes.unshift(n);
     this.last = n;
     while (this.notes.length > 5) this.notes.pop()?.el.remove();
-    this.ping(n.at, kind === 'attack' ? '#ff5a3c' : kind === 'caller' ? '#ffd36a' : '#bff3e6');
+    this.ping(n.at, kind === 'attack' || kind === 'spell' ? '#ff5a3c' : kind === 'caller' ? '#ffd36a' : '#bff3e6');
+  }
+
+  /** Step 133: every frame (a cast can be short): an enemy Spiritcaller beginning a big spell. */
+  private watchSpells(now: number): void {
+    const me = this.player();
+    for (const u of this.world.units.list) {
+      if (u.type !== CALLER || u.village === me || !bigCast(u) || this.told.get(u.id) === u.castTick) continue;
+      this.told.set(u.id, u.castTick);
+      const s = spellWarning(this.world, me, u, this.seesAt);
+      if (!s) continue;
+      this.add(s.text, s.at, 'spell', now);
+      if (s.level !== 'warn') continue;
+      this.warnAt = [s.at[0], s.at[1], s.at[2]];
+      this.warnT = now;
+      this.warnEl.textContent = s.text;
+      const hint = document.createElement('small');
+      hint.textContent = 'Space or click: look there';
+      this.warnEl.append(hint);
+      this.warnEl.style.display = '';
+      this.point(this.warnAt);
+    }
+    if (this.warnAt) {
+      const age = now - this.warnT;
+      this.warnEl.style.opacity = String(Math.min(1, Math.max(0, 6 - age)));
+      if (age > 6) {
+        this.warnAt = null;
+        this.warnEl.style.display = 'none';
+      }
+    }
+  }
+
+  /** Step 133: the Sky Stone: how far your Kin have cracked it (each quarter), whose Starwyrm hatched, and what yours did. */
+  private watchSky(me: number, now: number): void {
+    const S = this.world.units.sky;
+    if (!S) return;
+    const q = Math.floor(skyCracked(S) / 250);
+    const hands = S.hammering[me] ?? 0;
+    if (this.primed && q > this.skyQuarter && q < 4 && hands > 0) this.add(`Sky Stone ${q * 25}% cracked: ${about(crackSeconds(S, hands))} to go`, S.p, 'good', now);
+    this.skyQuarter = q;
+    const hatched = S.hatchedAt >= 0;
+    if (this.primed && hatched && !this.skyHatched) {
+      if (S.releasedBy === me) this.add('Your Starwyrm has hatched: it hunts your enemies for 3 min', S.p, 'good', now);
+      else this.add(`A Starwyrm has hatched for the ${TRIBE_NAMES[S.releasedBy % 4]} tribe: it hunts your people for 3 min`, S.p, 'attack', now);
+    }
+    this.skyHatched = hatched;
+    const mine = this.world.units.wyrms.find((w) => w.village === me);
+    if (mine) this.wyrmKills = mine.kills;
+    else if (this.wyrmKills >= 0) {
+      this.add(`Your Starwyrm has flown off: ${this.wyrmKills} ${this.wyrmKills === 1 ? 'kill' : 'kills'}`, S.p, 'good', now);
+      this.wyrmKills = -1;
+    }
   }
 
   update(now: number): void {
+    this.watchSpells(now);
     for (let k = this.notes.length - 1; k >= 0; k--) {
       const age = now - this.notes[k].t;
       if (age > 9) {
@@ -108,6 +182,7 @@ export class AlertFeed {
       if (!b || b.state === DESTROYED || units.villageOfSite(b) !== me) continue;
       attacked(this.pos(b), `Your ${BUILDING_TYPE_NAMES[b.type] ?? 'building'} is under attack`);
     }
+    this.watchSky(me, now);
     // Finished buildings.
     for (const b of w.buildings.list) {
       if (b.state === DESTROYED || b.progress < PROGRESS_FULL || this.finished.has(b.id) || units.villageOfSite(b) !== me) continue;
