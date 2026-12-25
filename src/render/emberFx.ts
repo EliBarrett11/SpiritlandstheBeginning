@@ -225,8 +225,8 @@ export class EmberFx {
     this.emberStep(dt, hot, flame, deep);
     // People on fire.
     for (const p of burning) {
-      if (Math.random() < this.realDt * 14) this.fire.licks(p, 1, 0.25, 0.32);
-      if (Math.random() < this.realDt * 5) this.fire.puffs(p, 1, 0.2, 0.3, 1.6, SMOKE0, SMOKE1, 0.6, 0.8);
+      if (Math.random() < this.realDt * 30) this.fire.licks(p, 1, 0.3, 0.42);
+      if (Math.random() < this.realDt * 7) this.fire.puffs(p, 1, 0.2, 0.3, 1.6, SMOKE0, SMOKE1, 0.6, 0.8);
     }
     this.patchFx(dt);
     const g = this.ribbon.geometry;

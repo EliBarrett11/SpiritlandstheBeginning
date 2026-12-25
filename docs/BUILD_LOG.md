@@ -4,6 +4,49 @@ Newest entry at the top.
 
 ---
 
+## Step 134: play-test feedback on the spells and Emberthrowers (2026-12-25)
+
+Feedback from Elliott's brother, points 4, 5, 7 and 8 (the rest is another step). Tuning of today's rules, not the start of the combat redesign.
+
+**What was wrong, measured** (24 people of each kind, three maps, spell cast right on them):
+- Fire Mountain: 64 of 72 lived when ordered away as it was cast. The heave itself threw people clear of the lava.
+- Ember Rain: the panic lasted 2 s, then the survivors walked back into the fire to their old place.
+- Spirit Bolt: a Shieldbearer was rolled 2 to 4 m along the ground.
+- One Emberthrower could take a Hut in roughly 10 s, and its first hit set it alight.
+
+**The rules now.**
+
+| | Before | Now |
+|---|---|---|
+| Spirit Bolt, thrown from the middle | Kin 10 m, Emberthrower 7, Shieldbearer 4, a low roll | 12, 10 and 7 m, flung high and tumbling (`Units.fling`); those it kills are flung too |
+| Ember Rain, on fire | panic 2 s, burns 2 s after leaving | runs for as long as it burns (2.5 s after leaving) and 1.5 s more; warriors stay where they ran to |
+| Ember Rain, big clumps | one each 0.5 s, reach 1.5 m, push 0.8 m | one each 0.3 s, reach 2.5 m, flung 3 m |
+| Fire Mountain, getting away | nothing slows you | within 25 m everyone moves at 75% from the start of the cast until the eruption ends |
+| Fire Mountain, the heave | thrown 5 to 13 m | flung 4 to 9 m, down for 1 s |
+| Fire Mountain, lava bombs | all land at random, 22 to 46 m out | every 12th is aimed at an enemy within 35 m, where they will be; they fling 5 m |
+| Fireballs on buildings | 300% damage, alight at the first hit | 50%, alight only at half health or less (one Emberthrower: a Hut in about 38 s) |
+| Fireball knock-back | 0.5 to 1.5 m | 1.5 to 3.4 m |
+
+After: ordered away as Fire Mountain is cast on them, 23 of 72 live (was 64). Ember Rain on the middle of a crowd still kills Kin and Emberthrowers; Shieldbearers mostly get out at about 20 of 160 health.
+
+Unchanged: a Shieldbearer above 20% health still stands firm under fireballs (step 49, Elliott's rule). Flames on burning people are bigger (`emberFx.ts`). Old saved matches end with this update.
+
+**Tests.** New `test/feedback134.test.ts` (5). FULLRESULT
+
+**Not checked:** the look of it in the game (Elliott tests live), the frame rate, and long rival duels: weaker sieges may make matches longer.
+
+**Notes for Elliott.** `?spellshop=1` shows each spell. Knobs: `MAGIC.bolt`, `LAND.embers`, `LAND.mountain`, `LAND.lava` in `src/sim/spells.ts`; `ballBuildingPct`, `ballBurnPct`, `knockCm` in `src/sim/economy.ts`.
+
+**Time report** (minutes, a rough guess)
+
+| Reading/planning | Coding | Tests | Shots/perf | Fixing and tuning | Total |
+|---|---|---|---|---|---|
+| 3 | 2 | TT | 0 | 4 | TOT |
+
+Wasted: one measuring script that was too slow, rewritten.
+
+---
+
 ## Step 131: the red and blue tribe looks go live, behind ?proof=1 (2026-12-24)
 
 Elliott: "Push red and blue to live for now. Green and Yellow we'll do later." Steps 112 to 115 (Bison) and 120 to 122 (Lion) joined with main's step 130 (population rules). They touch different files; only the version label and this log needed joining by hand. The green Huts (step 123) stay on their branch. A normal match looks as before: open the game with `?proof=1` for the Bison and `?proof=1&tribe=1` for the Lion.

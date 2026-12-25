@@ -286,7 +286,9 @@ export const COMBAT = {
   shoveCm: [150, 300] as readonly number[],
   /** Emberthrower: two fireballs (one from each palm) every fireTicks, leaving fireLeave ticks into the push; each does
    *  ballDmg to a body within directCm of where it lands and ballSplash (falling off) within splashCm, which also
-   *  knocks bodies back knockCm[0]..knockCm[1]. Flight at fireCmPerTick; reach fireRangeCm. x3 on buildings, which burn. */
+   *  knocks bodies back knockCm[0]..knockCm[1] (Step 134: further, was 50..150). Flight at fireCmPerTick; reach
+   *  fireRangeCm. Buildings take ballBuildingPct per cent (Step 134: was 300) and catch fire from fireballs only at or
+   *  under ballBurnPct per cent of their health (was: at the first hit). */
   fireTicks: 22,
   fireLeave: 5,
   fireCmPerTick: 170,
@@ -298,8 +300,9 @@ export const COMBAT = {
   ballSplash: 6,
   directCm: 80,
   splashCm: 200,
-  knockCm: [50, 150] as readonly number[],
-  ballBuilding: 3,
+  knockCm: [150, 340] as readonly number[],
+  ballBuildingPct: 50,
+  ballBurnPct: 50,
   /** The two balls fly this far apart (cm, each side of the line). */
   twinCm: 30,
   /** The Shieldbearer's shield takes this per cent off fireballs from the front. */
@@ -328,6 +331,9 @@ export const COMBAT = {
   knockFly: 7,
   rollExtra: 4,
   knockDown: 5,
+  /** Step 134: flung by a spell: ticks in the air = flingTicks + one more each flingCmPerTick thrown. */
+  flingTicks: 7,
+  flingCmPerTick: 220,
   /** Over 2 rolls from this far (cm; the renderer's knocked-down-2). */
   twoRollsCm: 350,
   /** Falls: a drop of over fallCm (a cliff) does fallPerM health per metre fallen. */

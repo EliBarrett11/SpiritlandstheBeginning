@@ -57,7 +57,7 @@ import { BUILD, COMBAT, COMBAT2, ECONOMY, FORMATION, PATHING, WAR } from './econ
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
-import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, Spells } from './spells';
+import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, Spells } from './spells';
 import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT } from './buildings';
 import { HEAD_RULES, Heads, type HeadGift } from './heads';
 import { HALL_RULES, hallChecksum, isBlessed, newHall, type Hall } from './hall';
@@ -1288,6 +1288,7 @@ export class Units {
       strike: (at, v) => this.starStrike(at, v),
       heave: (at, v) => this.heave(at, v),
       lavaBomb: (at, v) => this.lavaBomb(at, v),
+      bombAim: (at, r, v, seed, fly) => this.bombAim(at, r, v, seed, fly),
       floodHurt: (flooded, hurt) => this.floodHurt(flooded, hurt),
       wildwood: (at, seed) => this.wildwood(at, seed),
       bless: (spell, v, at, r, until) => this.bless(spell, v, at, r, until),
@@ -2058,10 +2059,14 @@ export class Units {
         const d = isqrt(dist2(u.p, b.to));
         const f = 1000 - Math.trunc((d * 600) / R); // 1000 at the middle, 400 at the edge
         const own = u.id === b.caster;
-        if (!own) this.hurtUnit(u, Math.trunc((M.dmg * f) / 1000), caster && caster.state === ALIVE ? caster : null, b.to);
-        // The weak fly far, the strong a little: the throw scales with a Kin's health over theirs.
-        const thrown = Math.trunc((M.throwCm * f * COMBAT.hp[0]) / (1000 * this.hpMax(u)));
-        if (u.state === ALIVE || u.state === DOWN) this.knock(u, b.to, unitsFromCm(thrown));
+        const dmg = own ? 0 : Math.trunc((M.dmg * f) / 1000);
+        // The weak fly far, the strong less: the throw shrinks with their health (a Kin throwCm at the middle).
+        const thrownCm = Math.trunc((M.throwCm * f * (COMBAT.hp[0] + M.throwEven)) / (1000 * (this.hpMax(u) + M.throwEven)));
+        // Step 134: one it kills is flung too, and dies where it lands (so the throw comes first).
+        const dies = dmg >= u.hp;
+        if (dies) this.fling(u, b.to, thrownCm, COMBAT.knockDown, own ? 0 : M.landDmgPerM);
+        this.hurtUnit(u, dmg, caster && caster.state === ALIVE ? caster : null, b.to);
+        if (!dies) this.fling(u, b.to, thrownCm, COMBAT.knockDown, own ? 0 : M.landDmgPerM);
         this.markOwn(u, own);
       }
       for (const bd of this.buildingsNear(b.to, R + unitsFromCm(200))) this.hurtBuilding(bd, M.buildingDmg);
@@ -2337,6 +2342,18 @@ export class Units {
     return u.type === CALLER && u.village === village;
   }
 
+  /** Step 134: thrown high through the air by a spell, tumbling (the Whirlwind's kind of throw): the further, the longer
+   * and higher it flies. */
+  private fling(u: Unit, src: readonly number[], cm: number, downTicks: number = COMBAT.knockDown, dmgPerM = 0): void {
+    if (u.state !== ALIVE && u.state !== DOWN) return;
+    this.knock(u, src, unitsFromCm(cm));
+    if ((u.state as number) !== FLYING) return; // a Spirit Ward or a canoe held it
+    u.knock = 3;
+    u.flyN = u.stateT = COMBAT.flingTicks + Math.trunc(cm / COMBAT.flingCmPerTick);
+    u.downN = downTicks;
+    u.throwDmg = Math.trunc((cm * dmgPerM) / 100);
+  }
+
   /** Step 50 (Elliott): a Spiritcaller thrown by her own spell: her landing and fall can hurt but never kill her. */
   private markOwn(u: Unit, own: boolean): void {
     if (own && u.state === FLYING) u.ownThrow = true;
@@ -2394,7 +2411,7 @@ export class Units {
       // Badly hurt: from heavePct of its health at the foot to twice that in the middle (a Kin can die near the top).
       // Step 50: she is thrown by her own mountain, never hurt by it.
       if (!own) this.hurtUnit(u, Math.trunc((this.hpMax(u) * (M.heavePct + Math.trunc((M.heavePct * near) / R))) / 100), null, at);
-      if (u.state === ALIVE || u.state === DOWN) this.knock(u, d < unitsFromCm(30) ? [at[0] + 1, at[1], at[2]] : at, unitsFromCm(M.throwMinCm) + Math.trunc((unitsFromCm(M.throwMaxCm - M.throwMinCm) * near) / R));
+      this.fling(u, d < unitsFromCm(30) ? [at[0] + 1, at[1], at[2]] : at, M.throwMinCm + Math.trunc(((M.throwMaxCm - M.throwMinCm) * near) / R), M.downTicks);
       this.markOwn(u, own);
     }
     const ruin = unitsFromCm(M.ruinCm);
@@ -2424,7 +2441,7 @@ export class Units {
       if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || dist2(u.p, at) > r * r) continue;
       const own = this.isCasterOf(u, village);
       if (!own) this.hurtUnit(u, LV.bombDmg, null, at);
-      if (u.state === ALIVE || u.state === DOWN) this.knock(u, at, unitsFromCm(LV.bombKnockCm));
+      this.fling(u, at, LV.bombKnockCm);
       this.markOwn(u, own);
     }
     const fr = unitsFromCm(LV.bombFireCm);
@@ -2661,7 +2678,7 @@ export class Units {
       if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || dist2(u.p, at) > r * r) continue;
       const own = this.isCasterOf(u, v);
       if (!own) this.hurtUnit(u, E.dmg, null, at);
-      if (u.state === ALIVE || u.state === DOWN) this.knock(u, at, unitsFromCm(E.knockCm));
+      this.fling(u, at, E.knockCm);
       this.markOwn(u, own);
     }
     for (const b of this.buildings.list) {
@@ -2679,12 +2696,12 @@ export class Units {
     const E = LAND.embers, T = this.tickNo;
     for (const u of this.list) {
       if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || this.isCasterOf(u, v) || dist2(u.p, at) > r * r) continue;
-      // Newly alight: a 2 s panic, running from the middle (then it can be ordered again, still burning while in it).
-      if (u.burnT <= T && u.type !== CALLER && this.fightable(u)) {
-        this.frighten(u, at, Math.max(u.fearT, T + E.panicTicks));
+      u.burnT = T + E.burnTicks;
+      // Step 134: it runs from the middle for as long as it burns, and panicTicks more (no order holds it).
+      if (u.type !== CALLER && this.fightable(u)) {
+        this.frighten(u, at, Math.max(u.fearT, u.burnT + E.panicTicks));
         u.fearPass = 0;
       }
-      u.burnT = T + E.burnTicks;
     }
     if (!ignite) return;
     for (const b of this.buildings.list) {
@@ -2801,6 +2818,8 @@ export class Units {
   private curseTick(u: Unit): boolean {
     const T = this.tickNo;
     if (u.fearT <= T) return false;
+    // Step 134: a warrior on fire doesn't walk back into it afterwards: its place is where it ran to.
+    if (u.burnT > T && isWarrior(u)) this.setPost(u, u.p);
     if (u.fearPass && (T + u.id) % 5 === 0) {
       const pr = unitsFromCm(LAND.howl.passCm);
       for (const w of this.list)
@@ -5753,9 +5772,35 @@ export class Units {
   /** Top speed on an order: every unit 3.3 m/s (step 38), a sneaking Shade 1.8 m/s; walking somewhere 1.39 m/s; village life 0.87 m/s (14a). */
   private topSpeed(u: Unit): number {
     const v = this.baseSpeed(u);
-    const f = u.swiftT > this.tickNo ? Math.trunc((v * LAND.swift.speedPct) / 100) : v;
+    let f = u.swiftT > this.tickNo ? Math.trunc((v * LAND.swift.speedPct) / 100) : v;
+    if (this.tremors.length && this.onTremor(u)) f = Math.trunc((f * LAND.mountain.slowPct) / 100);
     // Step 59: the sick walk slower.
     return u.sickT > this.tickNo ? Math.trunc((f * LAND.sick.slowPct) / 100) : f;
+  }
+
+  /** Step 134: the ground bucking under a Fire Mountain, from the start of its cast until it stops erupting: where, how
+   * far, whose. Worked out afresh each tick from the casters and the mountains. */
+  private readonly tremors: { at: readonly number[]; r2: number; village: number }[] = [];
+  private tremorTick(): void {
+    this.tremors.length = 0;
+    const r = unitsFromCm(LAND.mountain.slowCm), r2 = r * r;
+    for (const u of this.list)
+      if (u.type === CALLER && u.state === ALIVE && u.order === ORDER_CAST && u.spell === SPELL_MOUNTAIN && u.castTick >= 0) this.tremors.push({ at: u.castAt, r2, village: u.village });
+    for (const e of this.spells.eruptions) if (e.until < 0 || this.tickNo < e.until) this.tremors.push({ at: e.at, r2, village: e.village });
+  }
+  private onTremor(u: Unit): boolean {
+    for (const t of this.tremors) if (dist2(u.p, t.at) < t.r2 && !this.isCasterOf(u, t.village)) return true;
+    return false;
+  }
+
+  /** Step 134: whom a Fire Mountain's lava bomb is aimed at: one of its enemies out in the open within r of `at` (by
+   * the seed), and where they will be when it lands. Null: no one there. */
+  private bombAim(at: readonly number[], r: number, village: number, seed: number, fly: number): V | null {
+    const foes = this.list.filter((u) => u.village !== village && u.role !== ROLE_WANDERER && !u.phantomT && !u.vessel && (u.state === ALIVE || u.state === DOWN) && !u.inside && u.eve !== EVE_INSIDE && dist2(u.p, at) <= r * r);
+    if (!foes.length) return null;
+    const u = foes[seed % foes.length];
+    if (u.state !== ALIVE || u.speed <= 0) return [u.p[0], u.p[1], u.p[2]];
+    return onSphere([u.p[0] + Math.trunc((u.h[0] * u.speed * fly) / Q), u.p[1] + Math.trunc((u.h[1] * u.speed * fly) / Q), u.p[2] + Math.trunc((u.h[2] * u.speed * fly) / Q)]);
   }
 
   private baseSpeed(u: Unit): number {
@@ -7815,6 +7860,7 @@ export class Units {
     }
     this.refreshHuts();
     this.refreshWood();
+    this.tremorTick();
     this.woods.step(this.tickNo);
     this.blowholeTick();
     this.geyserTick();
@@ -9296,8 +9342,9 @@ export class Units {
       const r = this.bRadius(b) + unitsFromCm(50);
       if (dist2(this.info(b).c, c) > r * r) continue;
       if (!ball.pct) continue;
-      this.hurtBuilding(b, Math.trunc(((COMBAT.ballDmg + COMBAT.ballSplash) * COMBAT.ballBuilding * ball.pct) / 100));
-      if (isKinBuilt(b.type)) this.buildings.apply({ kind: 'burn', id: b.id });
+      this.hurtBuilding(b, Math.trunc(((COMBAT.ballDmg + COMBAT.ballSplash) * COMBAT.ballBuildingPct * ball.pct) / 10000));
+      // Step 134: fireballs wear it down first; it only catches fire once badly damaged.
+      if (isKinBuilt(b.type) && b.health * 100 <= HEALTH_FULL * COMBAT.ballBurnPct) this.buildings.apply({ kind: 'burn', id: b.id });
     }
   }
 

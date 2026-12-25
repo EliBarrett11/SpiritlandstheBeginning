@@ -96,13 +96,13 @@ export const SPELLS: readonly SpellInfo[] = [
   { name: "Sea's Hunger", cost: 350, max: 2, rangeCm: 2500, castTicks: 14, big: true, page: 0, ready: true, icon: 2, mark: '',
     effect: 'The land 20 m across tears at its rim and sinks under the sea over about 4 s, from the middle out: deep water in the middle, a shallow wading rim, a beach at the edge; inland it leaves a lake. Buildings on it sink and are wrecked, trees topple in, and anyone left in the deep water drowns. For good; friend or foe.' },
   { name: 'Fire Mountain', cost: 1000, max: 1, rangeCm: 3000, castTicks: 25, big: true, page: 1, ready: true, icon: 3, mark: '',
-    effect: 'The ground heaves up into a volcano 40 m across, throwing off and badly hurting everyone on it and wrecking its buildings. It erupts for 20 s: lava pours down every side, killing anyone it touches and burning what it reaches, and lava bombs crash down far around. It cools to black rock.' },
+    effect: 'The ground bucks (people near stumble and slow), then heaves up into a volcano 40 m across, flinging and badly hurting everyone on it and wrecking its buildings. It erupts for 20 s: lava pours down every side, killing anyone it touches and burning what it reaches, and lava bombs crash down far around, some of them right on your enemies. It cools to black rock.' },
   { name: 'Earthshake', cost: 400, max: 2, rangeCm: 3000, castTicks: 15, big: true, page: 1, ready: true, icon: 7, mark: '',
     effect: 'The ground quakes for 8 s, 20 m across: people are thrown off their feet again and again and drop what they carry, those at the middle are hurt, buildings take heavy damage and trees topple. Deep jagged rifts tear open at the middle and split any building there for good; the land is left rough and broken.' },
   { name: 'Sinking Mire', cost: 250, max: 3, rangeCm: 2500, castTicks: 15, big: false, page: 1, ready: true, icon: 8, mark: '',
     effect: 'A patch of sucking mud about 14 m across, for 3 minutes. Anyone who steps on it is swallowed, and that bit of mud is spent. Friend or foe.' },
   { name: 'Spirit Bolt', cost: 60, max: 4, rangeCm: 2800, castTicks: 2, big: false, page: 2, ready: true, icon: 4, mark: '',
-    effect: 'Three bolts of spirit fire leap from her hand, weave round each other and crash down together: a Kin hit square dies, everyone near is thrown (the weak far, the strong a little), buildings are scorched.' },
+    effect: 'Three bolts of spirit fire leap from her hand, weave round each other and crash down together: a Kin hit square dies, everyone near is flung high through the air (a Kin up to 12 m, a Shieldbearer about 7) and hurt by the landing, buildings are scorched.' },
   { name: 'Stinging Swarm', cost: 160, max: 3, rangeCm: 2500, castTicks: 16, big: false, page: 3, ready: true, icon: 5, mark: '',
     effect: 'A swarm of stinging insects 9 m across flies about for 25 s, darting after crowds of your enemies (never more than 25 m from where it landed). Every enemy it passes through drops what they are doing and runs off in a panic, each a random way, for 6 s: large groups scatter in all directions. No damage; buildings are untouched and your own tribe is never touched.' },
   { name: 'Whirlwind', cost: 320, max: 2, rangeCm: 3000, castTicks: 12, big: true, page: 2, ready: true, icon: 6, mark: '',
@@ -132,7 +132,7 @@ export const SPELLS: readonly SpellInfo[] = [
   { name: 'Sky Spear', cost: 250, max: 3, rangeCm: 3000, castTicks: 6, big: false, page: 2, ready: true, icon: -1, mark: 'ϟ',
     effect: 'Lightning from a storm knot she calls down strikes the person nearest the target (killing anyone but a Spiritcaller, who is left close to dead) and jumps on to up to three people near, hurting and stunning them; with no one there it badly damages and burns a building, or sets a tree alight.' },
   { name: 'Ember Rain', cost: 500, max: 1, rangeCm: 3000, castTicks: 10, big: true, page: 2, ready: true, icon: -1, mark: '☄',
-    effect: 'Fire rains on a circle 24 m across (three Huts close together) for 9 s: everyone standing in it catches fire, burns and runs in a panic (a Kin dies in about 3 s, a Shieldbearer in about 6); big clumps of fire knock people down; buildings and trees in it burn.' },
+    effect: 'Fire rains on a circle 24 m across (three Huts close together) for 9 s: everyone in it catches fire and runs in a blind panic, still burning for 4 s after they get out (a Kin dies in about 3 s, a Shieldbearer in about 6); big clumps of fire blast people off their feet; buildings and trees in it burn.' },
   { name: 'Wasting Fever', cost: 300, max: 2, rangeCm: 2500, castTicks: 18, big: false, page: 3, ready: true, icon: -1, mark: '☣',
     effect: 'She blows a sickly cloud 10 m across onto the target; it hangs there 5 s. Anyone caught falls sick for about 40 s (never your own tribe): they cough, walk slower, lose health (the weakest Kin can die) and cannot work or train. It spreads to their people standing close, weaker with each catch, so it fades out. A Campfire or praying at the Spirit Circle speeds recovery, and the recovered cannot catch it again for a while.' },
   { name: 'Dread Howl', cost: 250, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 3, ready: true, icon: -1, mark: '☠',
@@ -169,7 +169,9 @@ export const isLandSpell = (s: number): boolean => s !== SPELL_BOLT && s !== SPE
  * Step 15c: the three spells that act on people. Lengths in cm, times in ticks, damage in health points (a Kin has
  * COMBAT.hp[0]).
  *  - bolt: flies at speedCm a tick; where it lands everyone within radiusCm takes dmg (less towards the edge: a Kin
- *    hit square dies) and is thrown up to throwCm away, less the stronger they are (throwCm x a Kin's health / theirs);
+ *    hit square dies) and is flung high up to throwCm away, less the stronger they are (throwCm x (a Kin's health + throwEven) /
+ *    (theirs + throwEven): at the middle a Kin 12 m, an Emberthrower 10, a Shieldbearer 7, a Spiritcaller 4); the landing
+ *    hurts landDmgPerM a metre;
  *    buildings within reach take buildingDmg.
  *  - swarm (step 61, Elliott's rules): a swarm radiusCm round flies about for `ticks` at speedCm a tick: every
  *    seekEvery ticks it heads for the thickest knot of her enemies within seekCm (none: a seeded spot to wander to),
@@ -183,7 +185,7 @@ export const isLandSpell = (s: number): boolean => s !== SPELL_BOLT && s !== SPE
  *    trees within treeCm are torn out; buildings within buildingReachCm take buildingDmg every buildingEvery ticks.
  */
 export const MAGIC = {
-  bolt: { speedCm: 450, radiusCm: 320, dmg: 66, throwCm: 1000, buildingDmg: 35 },
+  bolt: { speedCm: 450, radiusCm: 320, dmg: 66, throwCm: 1200, throwEven: 70, landDmgPerM: 2, buildingDmg: 35 },
   swarm: { radiusCm: 450, ticks: 250, every: 2, speedCm: 25, seekCm: 1500, seekEvery: 10, knotCm: 400, roamCm: 2500, panicTicks: 60, fleeCm: 500 },
   /** Step 29 (Elliott: it travels a fair way, weakening, generally the way it was cast, never back or far aside). */
   wind: { formTicks: 10, radiusCm: 200, treeCm: 450, pullCm: 650, pullStepCm: 22, ticks: 170, speedCm: 30, fadeTo: 300, turnEvery: 6, strayCm: 900, throwMinCm: 800, throwMaxCm: 1500, flyTicks: 16, landDmgPerM: 7, buildingEvery: 5, buildingReachCm: 300, buildingDmg: 170 },
@@ -214,8 +216,10 @@ export const LAND = {
   /** Step 60 (Elliott OK'd the design): sinks over about 4 s, from the middle out. */
   hunger: { radiusCm: 1000, coreCm: 400, beachCm: 400, deepCm: -700, rimCm: -120, beachTopCm: 40, ticks: 40, eachTicks: 16 },
   /** Step 31: rises in `ticks`; at heaveTick everyone on it is thrown off (throwMin-Max cm, more near the middle) and
-   * hurt (heavePct of their health at the foot, twice that in the middle), buildings within ruinCm are wrecked outright and its trees torn out. */
-  mountain: { radiusCm: 2000, heightCm: 2100, craterCm: 450, craterDepthCm: 500, ticks: 30, heaveTick: 8, heavePct: 35, throwMinCm: 500, throwMaxCm: 1300, ruinCm: 1800 },
+   * hurt (heavePct of their health at the foot, twice that in the middle), buildings within ruinCm are wrecked outright and its trees torn out.
+   * Step 134 (too easy to dodge): from the start of the cast until it stops erupting everyone within slowCm moves at
+   * slowPct; the heave flings them high but not clear of the slopes, and they lie there downTicks. */
+  mountain: { radiusCm: 2000, heightCm: 2100, craterCm: 450, craterDepthCm: 500, ticks: 30, heaveTick: 8, heavePct: 35, throwMinCm: 400, throwMaxCm: 900, downTicks: 10, ruinCm: 1800, slowCm: 2500, slowPct: 75 },
   /** Lava: volume (cm, summed over the cells it fills), what each cell keeps, how often it flows (ticks), how long
    * the crater pours (ticks), how hot a new cell is (1 heat a tick of cooling: about 2 minutes) and how soon after
    * its last inflow a cell starts to cool. */
@@ -223,7 +227,9 @@ export const LAND = {
   // Lava bombs: every bombEvery ticks while it pours, one lands bombMin-Max cm from the middle (bombFly ticks in the
   // air), bombDmg to people within bombHitCm (thrown), buildings and trees within bombFireCm hurt and set burning.
   lava: { volumeCm: 16000, keepCm: 60, flowEvery: 6, pourTicks: 200, heat: 600, coolAfter: 30, fleeCm: 1000, burnCm: 250, sources: 8,
-    bombEvery: 3, bombMinCm: 2200, bombMaxCm: 4600, bombFly: 14, bombDmg: 140, bombHitCm: 300, bombFireCm: 400, bombHurt: 250, bombKnockCm: 300 },
+    bombEvery: 3, bombMinCm: 2200, bombMaxCm: 4600, bombFly: 14, bombDmg: 140, bombHitCm: 300, bombFireCm: 400, bombHurt: 250, bombKnockCm: 500,
+    // Step 134: every bombAimEvery-th bomb comes down on one of her enemies within bombAimCm (where they will be).
+    bombAimEvery: 12, bombAimCm: 3500 },
   /** Step 14e, Earthshake: the shaken disc (cm), how far each point is thrown up or down at most (cm), how long the
    * whole quake runs and each point takes (ticks), and how far out people are knocked down (cm). Each point's rise or
    * fall is a fixed hash of its id and the cast (no randomness), smaller towards the edge, rippling out from the middle. */
@@ -279,7 +285,7 @@ export const LAND = {
    * Ember Rain (step 50: 9 s, Elliott): stones land every everyTicks for lastTicks over radiusCm, falling fallTicks; each does dmg to people
    * within hitCm (thrown knockCm), and hurt points to buildings it hits, which burn. Dread Howl: enemies within radiusCm flee for ticks; each passes it once to one of theirs within passCm. */
   spear: { pickCm: 400, dmg: 270, chainN: 3, chainCm: 600, chainDmg: 75, hurtPct: 60 },
-  embers: { radiusCm: 1200, lastTicks: 90, burnEvery: 2, burnDmg: 5, burnTicks: 20, panicTicks: 20, igniteAt: 10, everyTicks: 5, fallTicks: 8, hitCm: 150, dmg: 25, knockCm: 80, hurt: 40 },
+  embers: { radiusCm: 1200, lastTicks: 90, burnEvery: 2, burnDmg: 5, burnTicks: 25, panicTicks: 15, igniteAt: 10, everyTicks: 3, fallTicks: 8, hitCm: 250, dmg: 25, knockCm: 300, hurt: 25 },
   /** Step 59, Wasting Fever (replaces Sinking Mire; Elliott 2026-12-19): a sickly cloud radiusCm round the target
    * hangs for cloudTicks; anyone in it (never her own tribe, never a Spiritcaller) falls sick for ticks at full strength (100).
    * The sick lose health all along: at full strength hurtPct per cent of a Kin's full health over the whole sickness
@@ -421,6 +427,8 @@ export interface SpellHost {
   /** Spell book batch 3: a Sky Spear strikes near `at`: returns where it struck (a person, a building, a tree or the
    * ground) and where the lightning jumped on to (the chained people). */
   skySpear(at: readonly number[], village: number): { at: readonly number[]; chain: (readonly number[])[] };
+  /** Step 134: the spot to aim a Fire Mountain's lava bomb at (an enemy of `village` within r of `at`), or null. */
+  bombAim(at: readonly number[], r: number, village: number, seed: number, fly: number): readonly number[] | null;
   /** Spell book batch 3: an Ember Rain stone lands at `at`. */
   emberStone(at: readonly number[], village: number): void;
   /** Step 27b: Ember Rain's fire over its circle (centre, radius in sphere units) this tick: everyone in it catches
@@ -1068,7 +1076,8 @@ export class Spells {
         const h = Spells.hash(this.tick * 7 + e.id, e.id * 31 + 5);
         const p = e.ring[h % e.ring.length];
         const fly = LV.bombFly + ((h >>> 10) % 7);
-        this.bombs.push({ id: this.nextId++, village: e.village, from: e.at, at: [g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]], t0: this.tick, lands: this.tick + fly });
+        const aim = Math.trunc((this.tick - e.t0) / LV.bombEvery) % LV.bombAimEvery === 0 ? this.host.bombAim(e.at, unitsCm(LV.bombAimCm), e.village, h >>> 4, fly) : null;
+        this.bombs.push({ id: this.nextId++, village: e.village, from: e.at, at: aim ? [aim[0], aim[1], aim[2]] : [g.pos[p * 3], g.pos[p * 3 + 1], g.pos[p * 3 + 2]], t0: this.tick, lands: this.tick + fly });
       }
       if (e.t0 >= 0 && this.tick > e.until + 30) this.eruptions.splice(k--, 1);
     }
