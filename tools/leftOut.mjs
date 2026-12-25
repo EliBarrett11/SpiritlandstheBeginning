@@ -1,5 +1,5 @@
 /**
- * Step 144: art in public/ that no part of the game asks for any more (older outfits, unused detail levels and bump maps).
+ * Step 147: art in public/ that no part of the game asks for any more (older outfits, unused detail levels and bump maps).
  * It stays in the repositories and on the dev server; vite.config.ts leaves it out of the published site, which GitHub
  * Pages limits to 1 GB. A build stops if one of these is on the match's list (src/render/matchFiles.json); use an old
  * piece again: take it off here.

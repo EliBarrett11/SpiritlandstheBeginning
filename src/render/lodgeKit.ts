@@ -57,7 +57,7 @@ export function clothBand(C: Builder, at: V3, axis: V3, r: number, h: number, si
  * A doorway in a wall facing `out` at doorP (on the ground, in the wall's plane): two posts, a lintel, a threshold stone,
  * the dark inside and firelight behind (only under the finished roof), and the dyed door hanging.
  */
-function doorway(O: Builder, C: Builder, L: LodOpts, seed: number, doorP: V3, out: V3, o: { postTop: number; lintelHalf: number; floorY?: number; postR?: number; noThreshold?: boolean; hanging?: 'plain' | 'tattered' }): void {
+export function doorway(O: Builder, C: Builder, L: LodOpts, seed: number, doorP: V3, out: V3, o: { postTop: number; lintelHalf: number; floorY?: number; postR?: number; noThreshold?: boolean; hanging?: 'plain' | 'tattered' }): void {
   const side = norm(cross([0, 1, 0], out));
   const fy = o.floorY ?? 0;
   const pr = o.postR ?? 0.085;
@@ -97,7 +97,7 @@ function doorway(O: Builder, C: Builder, L: LodOpts, seed: number, doorP: V3, ou
 }
 
 /** Footing stones along a closed wall (round its foot, leaving the door gap), half buried, 0 - 12 %. */
-function footings(O: Builder, L: LodOpts, W: WallSpec, seed: number, spacing = 0.42, sizeK = 1): void {
+export function footings(O: Builder, L: LodOpts, W: WallSpec, seed: number, spacing = 0.42, sizeK = 1): void {
   const r = rng(seed + 11);
   const gap = doorGap(W);
   const footN = Math.round(((W.rx + W.rz) * Math.PI) / (L.lod >= 2 ? spacing * 1.8 : spacing));
@@ -191,8 +191,8 @@ export function feathers(C: Builder, at: V3, n: number, len0: number, seed: numb
  * x = cx +- hw (height ye). A solid shell under overlapping courses of strand cards on both slopes, a bound ridge roll,
  * verge rolls at both gables and a thick eave edge. tIn spreads over [t0, t1], eaves first.
  */
-interface GableSpec { cx: number; z0: number; z1: number; hw: number; ye: number; top: number; lumps: number; seed: number }
-function gablePoint(G: GableSpec, s: number, t: number, z: number, out = 0): V3 {
+export interface GableSpec { cx: number; z0: number; z1: number; hw: number; ye: number; top: number; lumps: number; seed: number }
+export function gablePoint(G: GableSpec, s: number, t: number, z: number, out = 0): V3 {
   const tc = Math.min(1, t);
   const x = G.cx + s * G.hw * (1 - tc);
   // A slight sag between the rafters and fuller thatch at the eave (never a flat sheet).
@@ -210,7 +210,7 @@ function gablePoint(G: GableSpec, s: number, t: number, z: number, out = 0): V3 
 function gableNormal(G: GableSpec, s: number): V3 {
   return norm([s * (G.top - G.ye), G.hw, 0]);
 }
-function gableThatch(O: Builder, C: Builder, G: GableSpec, L: LodOpts, o: { t0: number; t1: number; igniteZ: number }): { p: V3; spread: number }[] {
+export function gableThatch(O: Builder, C: Builder, G: GableSpec, L: LodOpts, o: { t0: number; t1: number; igniteZ: number }): { p: V3; spread: number }[] {
   const nz = L.seg(36);
   const slope = len([G.hw, G.top - G.ye, 0]);
   const tOf = (t: number): number => o.t0 + (o.t1 - o.t0) * Math.min(1, Math.max(0, t));
@@ -290,7 +290,7 @@ function gableThatch(O: Builder, C: Builder, G: GableSpec, L: LodOpts, o: { t0: 
 }
 
 /** The gable infill (daub) between a straight wall's top and the roof's underside, in the plane z = zw. */
-function gableFill(O: Builder, L: LodOpts, xs: [number, number], zw: number, outZ: number, bottom: (x: number) => number, top: (x: number) => number, tIn: number): void {
+export function gableFill(O: Builder, L: LodOpts, xs: [number, number], zw: number, outZ: number, bottom: (x: number) => number, top: (x: number) => number, tIn: number): void {
   const n = L.lod >= 2 ? 6 : 14;
   O.begin('gable wall', { layer: KL.daub, kind: KIND.wall, tIn, extraB: tIn + 0.1, grounded: false });
   surface(O, 3, n + 1, false, (ri, c) => {

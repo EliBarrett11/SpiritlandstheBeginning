@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { length, smoothstep, uniform, uv } from 'three/tsl';
 import type { World } from '../sim';
-import { ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CHOP, ORDER_GUARD, ORDER_MOVE, ORDER_STAY, ORDER_TRAIN, type QueuedOrder, type Unit } from '../sim/units';
+import { HERD_ID } from '../sim/food';
+import { ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, ORDER_GUARD, ORDER_MOVE, ORDER_STAY, ORDER_TRAIN, type QueuedOrder, type Unit } from '../sim/units';
 import { CUTOUT_LAYER, type TreeView } from './trees';
 import { R } from './terrainMath';
 
@@ -126,7 +127,7 @@ export class OrderMarkers {
       const a = this._a, b = this._p;
       for (const u of world.units.list) {
         if (!selected.has(u.id)) continue;
-        if (u.order !== ORDER_MOVE && u.order !== ORDER_CHOP && u.order !== ORDER_AMOVE && !u.queue.length) continue;
+        if (u.order !== ORDER_MOVE && u.order !== ORDER_CHOP && u.order !== ORDER_AMOVE && u.order !== ORDER_GATHER && !u.queue.length) continue;
         this.at(u.p[0], u.p[1], u.p[2], a);
         if (this.current(world, u, b)) {
           this.seg(a, b);
@@ -177,10 +178,12 @@ export class OrderMarkers {
   private place(world: World, u: Unit, o: QueuedOrder, out: THREE.Vector3): boolean {
     if (o.kind === 'move') return !!this.at(o.target[0], o.target[1], o.target[2], out);
     if (o.kind === 'chop') return !!this.treeAt(o.tree, out);
-    const c = o.cmd as { target?: readonly number[]; site?: number; lodge?: number; tower?: number; building?: number; unit?: number; kind: string };
+    const c = o.cmd as { target?: readonly number[]; site?: number; lodge?: number; tower?: number; building?: number; unit?: number; grove?: number; kind: string };
     if (c.target) return !!this.at(c.target[0], c.target[1], c.target[2], out);
     const id = c.site ?? c.lodge ?? c.tower ?? c.building;
     if (id) return this.building(world, id, out);
+    const grove = c.grove ? world.units.food.grove(c.grove) ?? world.units.food.herds.herd(c.grove - HERD_ID) : undefined;
+    if (grove) return !!this.at(grove.p[0], grove.p[1], grove.p[2], out);
     if (c.unit) {
       const foe = world.units.byId(c.unit);
       return !!foe && !!this.at(foe.p[0], foe.p[1], foe.p[2], out);
@@ -192,6 +195,8 @@ export class OrderMarkers {
   private current(world: World, u: Unit, out: THREE.Vector3): boolean {
     if (u.order === ORDER_MOVE) return !!this.at(u.target[0], u.target[1], u.target[2], out);
     if (u.order === ORDER_CHOP && u.tree >= 0) return !!this.treeAt(u.tree, out);
+    const grove = u.order === ORDER_GATHER ? world.units.food.grove(u.grove) ?? world.units.huntOf(u) : undefined;
+    if (grove) return !!this.at(grove.p[0], grove.p[1], grove.p[2], out);
     if (u.order === ORDER_AMOVE || u.order === ORDER_GUARD) return !!this.at(u.post[0], u.post[1], u.post[2], out);
     if (u.order === ORDER_BUILD) return this.building(world, u.site, out);
     if (u.order === ORDER_STAY) return this.building(world, u.stay, out);

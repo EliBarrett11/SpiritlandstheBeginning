@@ -14,6 +14,8 @@ import { pointIndex } from '../sim/cube';
 import type { Building } from '../sim/buildings';
 import { TRIBE_NAMES } from '../sim/matchOptions';
 import { skyCracked } from '../sim/skystone';
+import { FED_HUNGRY } from '../sim/food';
+import { FOOD } from '../sim/economy';
 import { about, crackSeconds } from './skyText';
 import { bigCast, spellWarning } from './spellWarn';
 import { BUILDING_TYPE_NAMES, DESTROYED, PROGRESS_FULL } from '../sim/buildings';
@@ -48,6 +50,10 @@ export class AlertFeed {
   private skyQuarter = 0;
   private skyHatched = false;
   private wyrmKills = -1;
+  /** Step 145: food: told that it will be needed, that it runs low (the tick), and whether the tribe was hungry. */
+  private foodSoon = false;
+  private foodLowAt = -1e9;
+  private wasHungry = false;
 
   constructor(
     private readonly world: World,
@@ -151,6 +157,24 @@ export class AlertFeed {
     }
   }
 
+  /** Step 145: food: needed soon and no Storehouse, running low, hungry, and fed again. */
+  private watchFood(me: number, now: number): void {
+    const U = this.world.units;
+    if (!U.food.on || !U.food.eaters.includes(me)) return;
+    const at = U.villagePos(me), T = this.world.tick, hungry = U.food.fed[me] === FED_HUNGRY;
+    if (!this.foodSoon && U.population[me] >= U.selfFed() - FOOD.soonPeople) {
+      this.foodSoon = true;
+      if (!U.hasStorehouse(me)) this.add('Your tribe will soon need food: build a Storehouse by fruit', at, 'caller', now);
+    }
+    if (hungry && !this.wasHungry) this.add(`Your tribe is hungry: fewer births and less mana`, at, 'attack', now);
+    else if (!hungry && this.wasHungry) this.add('Your tribe has food again', at, 'good', now);
+    else if (!hungry && U.mouths(me) > 0 && U.hasStorehouse(me) && U.foodLasts(me) < 1200 && T - this.foodLowAt > 3000) {
+      this.foodLowAt = T;
+      this.add('Food is running low', at, 'caller', now);
+    }
+    this.wasHungry = hungry;
+  }
+
   update(now: number): void {
     this.watchSpells(now);
     for (let k = this.notes.length - 1; k >= 0; k--) {
@@ -183,6 +207,7 @@ export class AlertFeed {
       attacked(this.pos(b), `Your ${BUILDING_TYPE_NAMES[b.type] ?? 'building'} is under attack`);
     }
     this.watchSky(me, now);
+    this.watchFood(me, now);
     // Finished buildings.
     for (const b of w.buildings.list) {
       if (b.state === DESTROYED || b.progress < PROGRESS_FULL || this.finished.has(b.id) || units.villageOfSite(b) !== me) continue;

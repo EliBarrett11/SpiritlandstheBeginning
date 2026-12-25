@@ -39,7 +39,7 @@ function fileMarks(): Plugin {
   };
 }
 
-/** Step 144: takes the art nothing uses (tools/leftOut.mjs) out of the built site and says how big the site is. */
+/** Step 147: takes the art nothing uses (tools/leftOut.mjs) out of the built site and says how big the site is. */
 function leaveOut(): Plugin {
   return {
     name: 'leave-out',

@@ -113,6 +113,9 @@ export const ICON_PRAY = svg(`<circle cx="12" cy="5" r="1.9"/><path d="M12 7.4v6
 export const ICON_FIRE = svg(`<path d="M3.5 20.5L12 13l8.5 7.5"/><path d="M12 11.5c-2.6 0-3.6-2.2-2.8-4.2.5.8 1.2 1.2 1.7 1-.5-2.2.5-4.2 2.4-5.3-.3 1.7.9 2.7 1.7 3.9 1 1.6.5 4.6-3 4.6z" fill="${INK}" fill-opacity=".3"/>`);
 /** Step 16a: the Dock (a canoe on the water), the Balloon Hut (a balloon), and Land / get out (an arrow down to the ground). */
 export const ICON_CANOE = svg(`<path d="M2.5 12.5c3 3.2 6 4.5 9.5 4.5s6.5-1.3 9.5-4.5"/><path d="M5 13.8h14"/><path d="M3 19c2 1 4 1 6 0s4-1 6 0 4 1 6 0"/><path d="M15 6l-4 9"/>`);
+/** Step 144: food (a basket heaped with fruit), and the Storehouse (a barn with logs and a basket before it). */
+export const ICON_FOOD = svg(`<path d="M4 11.5h16l-1.8 7a2 2 0 0 1-2 1.5H7.8a2 2 0 0 1-2-1.5z"/><path d="M5 15.5h14" stroke-width="1.2"/><circle cx="8.6" cy="8.8" r="2.3" fill="${INK}" fill-opacity=".3"/><circle cx="15.4" cy="8.8" r="2.3" fill="${INK}" fill-opacity=".3"/><circle cx="12" cy="6" r="2.3" fill="${INK}" fill-opacity=".3"/>`);
+export const ICON_STORE = svg(`<path d="M2.5 11.5L12 4l9.5 7.5"/><path d="M5 10.5v9.5h14v-9.5"/><path d="M8.5 20v-4h7v4"/><circle cx="10.2" cy="14.2" r="1.3"/><circle cx="13.8" cy="14.2" r="1.3"/>`);
 export const ICON_BALLOON = svg(`<path d="M12 2.8c3.9 0 6.5 2.9 6.5 6.4 0 3.2-2.7 5.4-4.3 7.3h-4.4C8.2 14.6 5.5 12.4 5.5 9.2c0-3.5 2.6-6.4 6.5-6.4z"/><path d="M9.8 16.5l.6 2.2M14.2 16.5l-.6 2.2"/><rect x="9.5" y="18.7" width="5" height="2.6" rx=".6"/>`);
 export const ICON_LAND = svg(`<path d="M12 3.5v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M3.5 19.5h17"/>`);
 /** Step 102: patrol: two posts and the beat between them. */

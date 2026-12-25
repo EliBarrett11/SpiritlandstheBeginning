@@ -27,7 +27,7 @@ export function matchFiles(mix: readonly number[], half: boolean): Sizes {
   return out;
 }
 
-/** Step 144: the files of these tribes' warriors (0 Bison, 1 Lion, 2 Serpent, 3 Owl): only the tribes that play load them. */
+/** Step 147: the files of these tribes' warriors (0 Bison, 1 Lion, 2 Serpent, 3 Owl): only the tribes that play load them. */
 export function tribeFiles(tribes: readonly number[]): Sizes {
   return Object.assign({}, ...tribes.map((t) => LIST.tribes[t]));
 }

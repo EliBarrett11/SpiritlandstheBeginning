@@ -454,6 +454,8 @@ export interface SpellHost {
   lavaCooled(pts: readonly number[]): void;
   /** Step 135: who makes a tribe's mana, and its lodges training now (those switched off left out). */
   manaCounts(v: number): ManaCounts;
+  /** Step 145: per cent of that mana it makes now (less when hungry). */
+  manaPct(v: number): number;
   manaTakers(v: number): readonly ManaTaker[];
   /** Step 14e / 32: an Earthshake wave at `at`: people within r (sphere units) are knocked down (and hurt near the
    * middle), its buildings shaken and trees toppled (wave n of the quake). */
@@ -649,7 +651,8 @@ export class Spells {
       if (this.tick % 10 === 0) {
         T.from = this.host.manaCounts(v);
         const full = Spells.income(T.from);
-        const inc = this.darkFor(v) ? Math.trunc((full * LAND.sun.incomePct) / 100) : full;
+        const fed = Math.trunc((full * this.host.manaPct(v)) / 100);
+        const inc = this.darkFor(v) ? Math.trunc((fed * LAND.sun.incomePct) / 100) : fed;
         if (inc !== T.income) this.version++;
         T.income = inc;
       }

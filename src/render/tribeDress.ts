@@ -9,6 +9,7 @@ import {
 } from './hutKit';
 import { buildEmberLodge, buildShadeLodge, buildShieldLodge, buildTower, buildTruthLodge } from './lodgeKit';
 import { buildBalloonHut, buildDock } from './vesselKit';
+import { buildStorehouse } from './storeKit';
 import { BISON, buildBisonHuts } from './bisonHut';
 import { buildLionHuts, LION } from './lionHut';
 import { buildOwlHuts, OWL } from './owlHut';
@@ -137,9 +138,9 @@ function dress(K: LodgeLook): Dress {
 }
 
 /** The other buildings a tribe dresses, in this order (buildings.ts finds them by hutKit's MODEL numbers). */
-const BUILDERS = [buildCampfire, buildCircle, buildShieldLodge, buildEmberLodge, buildTruthLodge, buildShadeLodge, buildTower, buildDock, buildBalloonHut] as const;
+const BUILDERS = [buildCampfire, buildCircle, buildShieldLodge, buildEmberLodge, buildTruthLodge, buildShadeLodge, buildTower, buildDock, buildBalloonHut, buildStorehouse] as const;
 /** hutKit's MODEL number of each of BUILDERS. */
-export const DRESSED_MODELS = [3, 4, 7, 8, 9, 10, 11, 12, 13] as const;
+export const DRESSED_MODELS = [3, 4, 7, 8, 9, 10, 11, 12, 13, 16] as const;
 /** The tribes, in the tribes' order. */
 const LOOKS = [BISON, LION, SERPENT, OWL] as const;
 export const DRESSED_TRIBES = LOOKS.length;

@@ -122,6 +122,12 @@ export const BUILD = {
   dockStageWood: [1, 2, 2, 1] as const,
   balloonWood: 8,
   balloonStageWood: [2, 2, 2, 2] as const,
+  /** Step 144: the Storehouse (type 11, 3 x 3 cells): wood, its split over the four stages, one Kin's work (about 50 s), levelling, builders. */
+  storeWood: 8,
+  storeStageWood: [2, 2, 2, 2] as const,
+  storeWorkTicks: 500,
+  storeLevelWork: 200,
+  storeMaxBuilders: 6,
   yardWorkTicks: 500,
   yardLevelWork: 200,
   yardMaxBuilders: 6,
@@ -191,6 +197,142 @@ export const BUILD = {
   looseLogCm: 8000,
   /** Haulers (a cancelled site's wood back to the woodpile) pick up logs within this of the site (cm). */
   haulReachCm: 1500,
+} as const;
+
+/**
+ * Step 144 (Elliott): food. The plan: https://claude.ai/artifact/Lf4XbFoSCQB42iUPUNAi52. Integers only; times in 10 Hz
+ * ticks, lengths in cm.
+ */
+export const FOOD = {
+  /** A side's own grove: baskets it holds, ticks to grow one (8 a minute), and its plants (one picker each). */
+  groveMax: 40,
+  growTicks: 75,
+  plants: 6,
+  /** A shared grove is richer: 60 baskets, 12 a minute, 8 plants. */
+  sharedMax: 60,
+  sharedGrowTicks: 50,
+  sharedPlants: 8,
+  /** Picked bare, a grove grows at half speed until this full again (per cent). */
+  bareUntilPct: 25,
+  /** A side's own grove: this far from its Spirit Circle, and further from every other side by the third number (the
+   *  first row that finds a place counts). */
+  ownCm: [[7000, 9000, 4000], [6000, 10500, 2500], [5000, 12000, 0], [4000, 15000, 0]] as readonly (readonly [number, number, number])[],
+  /** Shared groves in a match of 2, 3, 4 sides; at least so far from every Spirit Circle; the distances to the sides within
+   *  spreadPct of each other; so far apart. */
+  shared: [3, 3, 4] as readonly number[],
+  sharedMinCm: 10000,
+  /** Not further from a side than the nearest two sides lie apart (this per cent of it), while there is room. */
+  sharedFarPct: 82,
+  /** Where the sides cannot walk to each other: two more of their own, by distance as ownCm. */
+  aloneCm: [[10000, 15000, 0], [9000, 20000, 0], [6000, 25000, 0]] as readonly (readonly [number, number, number])[],
+  alone: 2,
+  spreadPct: [10, 20, 35] as readonly number[],
+  sharedApartCm: 5000,
+  /** Any two groves at least this far apart; from buildings; and at least this far above the sea. */
+  apartCm: 3000,
+  buildingCm: 2000,
+  minHeightCm: 60,
+  /** A Storehouse must have room to stand this near a grove (step 146: or a herd's first place), nearest to furthest. */
+  siteCm: [1700, 1950, 2200, 2450, 2700] as readonly number[],
+  /** Its plants: rings round the middle (cm), a try every ringStep sixtieths of a turn, plants apartPlantCm apart with
+   *  plantRoomCm free round them; the picker stands standCm outside; a plant blocks walking within plantCm. */
+  ringsCm: [420, 560, 700] as readonly number[],
+  ringStep: 3,
+  apartPlantCm: 380,
+  plantRoomCm: 60,
+  standCm: 105,
+  plantCm: 40,
+  /** Nothing is built within this many cells of a grove's middle. */
+  blockCells: 3,
+  /** Ticks to pick a basket. */
+  pickTicks: 40,
+  /** Baskets a Storehouse holds. */
+  storeMax: 100,
+  /** Logs lying this near a Storehouse as it is finished go into it (cm). */
+  logsRoundCm: 900,
+  /** Kin gather on their own from groves within this of one of their Storehouses. */
+  autoCm: 4000,
+  /** One gatherer's baskets a minute (what the number of hands is worked out from). */
+  perHand: 3,
+  /** What the Kin keep in store on their own while nobody needs more (baskets): at least this many, in 'enough' this many per 100
+   *  who eat, in 'plenty' this many per 100 people. */
+  keepMin: 10,
+  enoughPct: 40,
+  plentyPct: 60,
+  /** One more Kin gathers for every so many people while the store is below that. */
+  handsPer: 30,
+  /** With nothing to pick, a Kin you sent waits this long (ticks) before it goes back to the village. */
+  waitTicks: 600,
+  /** Step 145: eating. The first freePct of the match's population limit feed themselves; a basket feeds everyone beyond
+   *  that for basketTicks. A tribe that eats and has had no food for hungryTicks is hungry. */
+  freePct: 30,
+  basketTicks: 3000,
+  hungryTicks: 600,
+  /** Well fed from this many baskets per 100 people, until there are fewer than the second number. */
+  wellPct: 50,
+  wellEndPct: 25,
+  /** How fast children come (per cent), and the mana made, hungry, content and well fed. */
+  birthPct: [75, 100, 130] as const,
+  manaPct: [90, 100, 100] as const,
+  /** Before anyone eats: the interface tells a tribe this many short of its first mouth that it will need food. */
+  soonPeople: 5,
+  /** A destroyed Storehouse: per cent of its wood that lies about as logs (at most spillMax), the rest is lost. */
+  spillPct: 50,
+  spillMax: 24,
+} as const;
+
+/** Step 146: herds to hunt (src/sim/herds.ts). Lengths in cm, times in ticks. */
+export const HERD = {
+  /** Herds in a match of 2, 3, 4 sides; their distances to the sides within spreadPct of each other; at least so far from
+   *  every Spirit Circle, from groves and other herds, and above the sea. */
+  herds: [2, 3, 3] as readonly number[],
+  spreadPct: [12, 18, 24, 30, 36, 60] as readonly number[],
+  minCm: 6000,
+  /** Nor further from a side than this per cent of what the nearest two sides lie apart. */
+  farPct: 82,
+  /** Where the sides cannot walk to each other: a herd each, at most this far off. */
+  aloneCm: 20000,
+  apartCm: 4000,
+  minHeightCm: 60,
+  /** Its grazing places: how many, the nearest and furthest two of them lie apart, how much more uneven the others may lie,
+   *  and how far they keep from groves. */
+  places: 3,
+  legCm: [2200, 5000] as const,
+  placePct: 20,
+  groveCm: 1500,
+  /** The most grid points looked at for a way between two places; ground lower than this is no way for it. */
+  routePoints: 30000,
+  wadeCm: 5,
+  /** Grid points of its way a herd remembers; an animal further than this from the middle takes the straight way. */
+  trail: 16,
+  farCm: 1500,
+  /** Ticks an animal can swim (one left behind by the herd, or one whose land was sunk). */
+  swimTicks: 300,
+  /** Animals in a full herd and in a new one; ticks to a young one (two or more left) and to a new herd once hunted out. */
+  max: 8,
+  newSize: 4,
+  breedTicks: 800,
+  newTicks: 3000,
+  /** It grazes at least this long at a place, up to twice that; within roamCm of its middle, a few steps every strayTicks. */
+  grazeTicks: 700,
+  roamCm: 650,
+  strayTicks: 130,
+  /** Speeds a tick: straying, walking on, running (Kin run 33). */
+  strayCm: 7,
+  walkCm: 11,
+  runCm: 60,
+  /** Hunters a herd at most; how near they come to strike; ticks of blows one animal takes, together; and after how long
+   *  without a blow it is let go. */
+  hunters: 4,
+  reachCm: 190,
+  killWork: 60,
+  loseTicks: 100,
+  /** Baskets on a fallen animal, ticks to cut one off it, and how long it lies before it is no good. */
+  baskets: 8,
+  cutTicks: 30,
+  rotTicks: 3000,
+  /** Kin hunting on their own leave this many alive. */
+  keep: 3,
 } as const;
 
 /**
@@ -354,7 +496,7 @@ export const COMBAT = {
    *  so an outpost can be taken down),
    *  step 16a: Dock, Balloon Hut); melee does
    *  meleeBuildingPct per cent of its damage to them. */
-  buildingHp: [600, 400, 2000, 0, 1000, 1000, 1000, 1000, 900, 800, 700] as readonly number[],
+  buildingHp: [600, 400, 2000, 0, 1000, 1000, 1000, 1000, 900, 800, 700, 800] as readonly number[],
   meleeBuildingPct: 25,
   /** Fire spreads to buildings within spreadCm (edge to edge): one chance in spreadOdds a second each. */
   spreadCm: 300,

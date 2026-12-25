@@ -53,7 +53,7 @@ const TRIBE_OUTFITS: readonly Record<(typeof ALL_TRIBES)[number], Outfit>[] = [
   { shield3: 'shield7', kin: 'kin7', ember: 'ember7', truth: 'truth7', shade: 'shade7' },
 ];
 /**
- * Step 144: the outfits a match loads: the plain Kin (the bodies are cut from it), every tribe's Kin (they live in the
+ * Step 147: the outfits a match loads: the plain Kin (the bodies are cut from it), every tribe's Kin (they live in the
  * villages that do not play too, and a Shade can pose as any of them), and the warriors of the tribes that play only.
  */
 export function outfitsFor(tribes: readonly number[]): readonly Outfit[] {
@@ -1078,6 +1078,29 @@ function makeLog(r: number, len: number): THREE.Group {
   g.add(new THREE.Mesh(geo, [bark, end, end]));
   return g;
 }
+/** Step 144: a round basket heaped with fruit, on its foot (y 0), about 0.4 m across and 0.35 m high. */
+function makeBasket(): THREE.Group {
+  const g = new THREE.Group();
+  const cane = C(0.42, 0.29, 0.15), rim = C(0.3, 0.19, 0.1);
+  const side = new THREE.LatheGeometry([[0.001, 0], [0.13, 0], [0.18, 0.09], [0.2, 0.2], [0.185, 0.21], [0.15, 0.17], [0.001, 0.17]].map(([x, y]) => new THREE.Vector2(x, y)), 14);
+  g.add(new THREE.Mesh(side, cane));
+  for (const [y, r] of [[0.07, 0.172], [0.135, 0.194], [0.205, 0.198]]) {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(r, 0.009, 5, 16), rim);
+    band.rotation.x = Math.PI / 2;
+    band.position.y = y;
+    g.add(band);
+  }
+  const fruit = [C(0.42, 0.06, 0.05), C(0.5, 0.13, 0.05), C(0.3, 0.05, 0.1)];
+  const ball = new THREE.IcosahedronGeometry(0.042, 1);
+  for (let k = 0; k < 19; k++) {
+    // Sunflower spacing, heaped in the middle.
+    const r = 0.155 * Math.sqrt((k + 0.4) / 19), a = k * 2.39996;
+    const m = new THREE.Mesh(ball, fruit[k % 3]);
+    m.position.set(Math.cos(a) * r, 0.285 - 3.6 * r * r, Math.sin(a) * r);
+    g.add(m);
+  }
+  return g;
+}
 function makeDrum(): { frame: THREE.Group; face: THREE.BufferGeometry } {
   const g = new THREE.Group(), R = 0.2, Dp = 0.075;
   const wood = C(0.32, 0.2, 0.11), back = C(0.55, 0.45, 0.33);
@@ -1157,7 +1180,7 @@ async function buildProps(outfits: readonly Outfit[]): Promise<{ props: Record<s
   const dust = new THREE.PlaneGeometry(1, 1);
   dust.rotateX(-Math.PI / 2);
   const props: Record<string, THREE.BufferGeometry> = {
-    axe: bake(makeAxe()), maul: bake(makeHammer()), log: bake(makeLog(0.085, 1.5)), pole: bake(makeLog(0.045, 2.2)), sword: bake(makeSword()), dagger: bake(makeDagger()),
+    axe: bake(makeAxe()), maul: bake(makeHammer()), log: bake(makeLog(0.085, 1.5)), basket: bake(makeBasket()), pole: bake(makeLog(0.045, 2.2)), sword: bake(makeSword()), dagger: bake(makeDagger()),
     shield: bake(sf), shieldFace: shieldFace(), drum: bake(drum.frame), drumFace: drum.face, rattle: makeRattle(), flame: makeFlameCards(), lantern: makeLantern(), lanternGlow: makeLanternGlow(),
     cord: colourOf(cord, new THREE.Color(0.32, 0.22, 0.13)), dust: colourOf(dust, new THREE.Color(1, 1, 1)),
   };
@@ -1544,6 +1567,8 @@ export interface PeopleItem {
   /** Step 117: how far the hips are down on a slope (m, <= 0): what is held goes with them. */
   drop?: number;
   carry: boolean;
+  /** Step 144: what it carries, picks up or puts down is a basket of food, not a log. */
+  basket?: boolean;
   /** Prop overrides: show the clip's own prop (work), the cord's far end (world). */
   workProp: boolean;
   dust: number;
@@ -1843,7 +1868,7 @@ export class PeopleView {
       this.props.set(name, { mesh, n: 0, tribe });
     };
     const propTribe = (): N => varying(attribute('iTribe', 'float'), 'vPropTribe');
-    for (const k of ['axe', 'maul', 'log', 'pole', 'sword', 'dagger', 'shield', 'drum', 'cord']) add(k, lit());
+    for (const k of ['axe', 'maul', 'log', 'pole', 'sword', 'dagger', 'shield', 'drum', 'cord', 'basket']) add(k, lit());
     add('lantern', lit(), 512);
     // Step 21b: the lantern's horn panes, glowing amber from the flame inside.
     const lg = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
@@ -2083,6 +2108,13 @@ export class PeopleView {
     if (p.tribe) p.tribe.array[p.n] = it.tribe;
     p.mesh.setMatrixAt(p.n++, this.pm);
   }
+  /** Step 144: a prop of a clip; a log is a basket in its place, upright, for someone carrying food. */
+  private load(name: string, it: PeopleItem, local: THREE.Matrix4): void {
+    if (name !== 'log' || !it.basket) return this.put(name, it, local);
+    const at = this.tv.setFromMatrixPosition(local);
+    at.y -= 0.085;
+    this.put('basket', it, local.compose(at, IDENT_Q, this.sc2.setScalar(1)));
+  }
   private readonly sc = new THREE.Vector3();
   private readonly sc2 = new THREE.Vector3();
   private readonly tv = new THREE.Vector3();
@@ -2107,10 +2139,10 @@ export class PeopleView {
       const name = kind === 'axe' ? 'axe' : kind === 'hammer' ? 'maul' : kind === 'log' ? 'log' : kind === 'pole' ? 'pole' : kind === 'cord' ? 'cord' : null;
       if (pr.track && name) {
         const B = this.bone(it.sex, pr.bone ?? 'root', lead, frame, this.m4);
-        if (B) this.put(name, it, B.multiply(this.m4b.fromArray(pr.track, 16 * frame)));
+        if (B) this.load(name, it, B.multiply(this.m4b.fromArray(pr.track, 16 * frame)));
       } else if (pr.m && name) {
         const B = this.posed(it, pr.bone, this.m4);
-        if (B) this.put(name, it, B.multiply(this.m4b.fromArray(pr.m)));
+        if (B) this.load(name, it, B.multiply(this.m4b.fromArray(pr.m)));
       } else if (kind === 'cord' && pr.fixture) {
         // Lashing: a cord from the right fist to the joint.
         const fist = this.bone(it.sex, 'middle_01_r', lead, frame, this.m4) ?? this.bone(it.sex, 'hand_r', lead, frame, this.m4)!;
@@ -2135,7 +2167,7 @@ export class PeopleView {
       // Carrying (any clip): the log rides the right shoulder, as in carry-idle.
       const cc = S.file.clips['carry-idle'].prop;
       const B = this.posed(it, cc.bone, this.m4);
-      if (B) this.put('log', it, B.multiply(this.m4b.fromArray(cc.m)));
+      if (B) this.load('log', it, B.multiply(this.m4b.fromArray(cc.m)));
     }
     // Warriors' gear.
     const U = S.units;

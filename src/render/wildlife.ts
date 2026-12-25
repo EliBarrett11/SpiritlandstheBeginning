@@ -135,7 +135,7 @@ const DEER_BONES: readonly { parent: number; pos: readonly number[]; rx: number 
 ];
 const DEER_REST = DEER_BONES.map((b) => b.rx);
 
-function deerBones(): THREE.Bone[] {
+export function deerBones(): THREE.Bone[] {
   const bones = DEER_BONES.map((d) => {
     const b = new THREE.Bone();
     b.position.set(d.pos[0], d.pos[1], d.pos[2]);
@@ -2400,7 +2400,7 @@ function joint(out: THREE.Matrix4, base: THREE.Matrix4, x: number, y: number, z:
 }
 
 /** Poses a deer's bones (rest angles plus gait, grazing, alertness). */
-function poseDeer(a: Animal, bones: THREE.Bone[], time: number): void {
+export function poseDeer(a: Pick<Animal, 'id' | 'speed' | 'gait' | 'head'>, bones: THREE.Bone[], time: number): void {
   const run = Math.min(1, Math.max(0, (a.speed - 2.5) / 3));
   const walk = Math.min(1, a.speed / 1.0);
   const ph = a.gait * Math.PI * 2;

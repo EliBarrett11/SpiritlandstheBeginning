@@ -1,4 +1,6 @@
-import { ICON_BUILD, ICON_CHOP, ICON_HUT, ICON_IDLE, ICON_KIN, ICON_LIFE, ICON_LODGE, ICON_LOOKOUT, ICON_MOVE, ICON_SETTINGS, ICON_SHRINE, ICON_STOP, ICON_WOOD } from './icons';
+import { FOOD } from '../sim/economy';
+import { FED_HUNGRY, FED_WELL } from '../sim/food';
+import { ICON_BUILD, ICON_CHOP, ICON_HUT, ICON_IDLE, ICON_KIN, ICON_LIFE, ICON_LODGE, ICON_LOOKOUT, ICON_MOVE, ICON_SETTINGS, ICON_SHRINE, ICON_STOP, ICON_FOOD, ICON_STORE, ICON_WOOD } from './icons';
 import { MANA, type TribeMagic } from '../sim/spells';
 import { manaLost, manaUse } from './spellBar';
 import { ICON_FIRE, ICON_MANA, ICON_PRAY, ICON_CANOE, ICON_BALLOON, ICON_LAND } from './icons';
@@ -24,6 +26,9 @@ const TRIBE_CAP = 100;
  */
 export interface HudInfo {
   wood: number;
+  /** Step 144: baskets of food in the tribe's Storehouses (undefined: a match without food). Step 145: how it is fed
+   *  (FED_*), how many eat, how many feed themselves, and the whole minutes the food lasts. */
+  food?: { stored: number; stores: number; fed: number; mouths: number; free: number; lasts: number };
   kin: number;
   /** Step 9b: room in the village's Huts. */
   housing: number;
@@ -105,6 +110,7 @@ const LODGE_BTNS: [number, string, number, string][] = [
   [8, 'Watch Tower', 6, 'Watch Tower: sees 45 m round; right-click it with warriors and one stands on its platform, or with your Spiritcaller and she climbs in (her spells reach half as far again; it soaks the first 3 fireballs; an enemy at the door can pull her out). 6 wood, 2 x 2 plot.'],
   [9, 'Dock', 6, 'Dock: a boat shed and pier, half on the shore and half over the water (the plot snaps to the nearest place that fits). Right-click it with Kin: each makes a canoe for five. 6 wood, 2 x 4 plot.'],
   [10, 'Balloon Hut', 8, 'Balloon Hut: right-click it with Kin: each makes a hide balloon for five, which flies over land and water. 8 wood, 3 x 3 plot.'],
+  [11, 'Storehouse', 8, 'Storehouse: keeps wood and up to 100 baskets of food. Kin carry logs and food to the nearest one, builders fetch wood from it, and idle Kin gather food from fruit and herds within 40 m of it. Build it by a grove, by a herd or in an outpost: anywhere you have explored outside enemy land. 8 wood, 3 x 3 plot.'],
   [1, 'Campfire', 2, 'Campfire: build as many as you like. A fire with log seats that lights the night and adds a little land round it (evenings are still spent at the first fire). 2 wood, 2 x 2 plot.'],
   [2, 'Spirit Circle', 10, 'Spirit Circle: one at a time (build a new one if yours is lost). Kin pray there, your Spiritcaller comes back there, and it brings a large area of land round where it stands. 10 wood, 3 x 3 plot.'],
 ];
@@ -135,11 +141,33 @@ const LATER: [string, string][] = [
   ['Shrine', ICON_SHRINE],
 ];
 
+type HudFood = NonNullable<HudInfo['food']>;
+/** Step 145: the food runs out within FOOD_LOW_MIN minutes. */
+export const FOOD_LOW_MIN = 2;
+export const foodLow = (f: HudFood): boolean => f.fed !== FED_HUNGRY && f.mouths > 0 && f.lasts < FOOD_LOW_MIN;
+/** Step 145: the food in the top bar: baskets, then how the tribe is fed or how long it lasts. */
+export function foodText(f: HudFood): string {
+  const more = f.fed === FED_HUNGRY ? 'hungry' : foodLow(f) ? (f.stored ? `${f.lasts || '&lt; 1'} min left` : 'none left') : f.fed === FED_WELL ? 'well fed' : '';
+  return `${f.stored}${more ? `<em> ${more}</em>` : ''}`;
+}
+/** Step 145: what food does, how things stand, and what to do about it. */
+export function foodTip(f: HudFood): string {
+  const how = f.fed === FED_HUNGRY ? `Your tribe is hungry: births ${100 - FOOD.birthPct[0]}% slower, mana ${100 - FOOD.manaPct[0]}% lower, until there is food again.`
+    : f.fed === FED_WELL ? `Well fed: births ${FOOD.birthPct[2] - 100}% faster, and everyone eats.`
+    : f.mouths ? 'Content.' : `Content: your first ${f.free} people feed themselves.`;
+  const eat = f.mouths ? ` ${f.mouths} eat ${Math.max(1, Math.round((f.mouths * 600) / FOOD.basketTicks))} baskets a minute${f.stored ? `; it lasts ${f.lasts || 'less than 1'} min` : ''}.` : '';
+  const next = !f.stores ? ' Build a Storehouse by fruit you have found (the baskets on the map), and Kin fill it.'
+    : f.fed === FED_WELL ? '' : ` Store 1 basket for every 2 people to be well fed (births ${FOOD.birthPct[2] - 100}% faster).`;
+  return `Food: ${f.stored}${f.stores ? ` of ${f.stores * FOOD.storeMax}` : ''} baskets. ${how}${eat}${next}`;
+}
+
 export class Hud {
   readonly root: HTMLElement;
   private readonly top: HTMLElement;
   private readonly panel: HTMLElement;
   private readonly woodEl: HTMLElement;
+  private readonly foodEl: HTMLElement;
+  private readonly foodBox: HTMLElement;
   private readonly kinEl: HTMLElement;
   private readonly idleEl: HTMLElement;
   private readonly idleBox: HTMLElement;
@@ -202,7 +230,8 @@ export class Hud {
     this.top = document.createElement('div');
     this.top.className = 'hud-top hud-wood';
     let w: HTMLElement, k: HTMLElement;
-    [w, this.woodEl] = stat(ICON_WOOD, 'Wood: logs on your woodpile');
+    [w, this.woodEl] = stat(ICON_WOOD, 'Wood: logs on your woodpile and in your Storehouses');
+    [this.foodBox, this.foodEl] = stat(ICON_FOOD, 'Food');
     [k, this.kinEl] = stat(ICON_KIN, "Kin / room in your Huts (full Huts bring new Kin; warriors don't live in Huts)");
     [this.warBox, this.warEl] = stat(ICON_WARRIOR, 'Warriors');
     let tr: HTMLElement;
@@ -223,7 +252,7 @@ export class Hud {
     gear.dataset.tip = 'Settings (Esc)';
     gear.innerHTML = ICON_SETTINGS;
     gear.addEventListener('click', () => h.settings());
-    this.top.append(w, k, this.warBox, tr, this.manaBox, this.idleBox, this.idleWarBox, gear);
+    this.top.append(w, this.foodBox, k, this.warBox, tr, this.manaBox, this.idleBox, this.idleWarBox, gear);
     this.panel = document.createElement('div');
     this.panel.className = 'hud-panel hud-wood';
     this.panel.style.display = 'none';
@@ -289,7 +318,7 @@ export class Hud {
       b.dataset.tip = tip;
       b.dataset.lodge = String(type);
       // Step 17c: each lodge's tile shows the mark of the warrior it trains.
-      const mark = type === 8 ? ICON_LOOKOUT : type === 9 ? ICON_CANOE : type === 10 ? ICON_BALLOON : type === 1 ? ICON_FIRE : type === 2 ? ICON_PRAY : KINDS[type - 3]?.[0] ?? ICON_LODGE;
+      const mark = type === 8 ? ICON_LOOKOUT : type === 9 ? ICON_CANOE : type === 10 ? ICON_BALLOON : type === 11 ? ICON_STORE : type === 1 ? ICON_FIRE : type === 2 ? ICON_PRAY : KINDS[type - 3]?.[0] ?? ICON_LODGE;
       b.innerHTML = `${mark}<span class="hud-label">${name}</span><span class="hud-cost">${ICON_WOOD}${cost}</span>`;
       b.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -477,10 +506,19 @@ export class Hud {
   }
 
   update(i: HudInfo): void {
-    const key = `${i.wood}|${i.kin}|${i.housing}|${i.cap ?? TRIBE_CAP}|${i.idle}|${i.mode}|${i.placing}|${i.placeType}|${i.war.join(',')}|${i.idleWar ?? 0}`;
+    const key = `${i.wood}|${i.food?.stored}|${i.food?.stores}|${i.food?.fed}|${i.food?.mouths}|${i.food?.lasts}|${i.kin}|${i.housing}|${i.cap ?? TRIBE_CAP}|${i.idle}|${i.mode}|${i.placing}|${i.placeType}|${i.war.join(',')}|${i.idleWar ?? 0}`;
     if (key !== this.last) {
       this.last = key;
       this.woodEl.textContent = String(i.wood);
+      this.foodBox.style.display = i.food ? '' : 'none';
+      if (i.food) {
+        this.foodEl.innerHTML = foodText(i.food);
+        this.foodBox.classList.toggle('food-low', foodLow(i.food));
+        this.foodBox.classList.toggle('food-out', i.food.fed === FED_HUNGRY);
+        this.foodBox.classList.toggle('food-well', i.food.fed === FED_WELL);
+        this.foodBox.classList.toggle('hud-none', i.food.stores === 0 && i.food.mouths === 0);
+        this.foodBox.dataset.tip = foodTip(i.food);
+      }
       this.kinEl.innerHTML = `${i.kin}<em> / ${i.housing}</em>`;
       this.idleEl.textContent = `${i.idle} idle`;
       this.idleBox.classList.toggle('hud-none', i.idle === 0);

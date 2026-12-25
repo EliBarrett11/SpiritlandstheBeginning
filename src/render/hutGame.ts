@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { WOODPILE } from '../sim/buildings';
 import { ECONOMY } from '../sim/economy';
 import { SITEPILE_LOGS, woodpileProgress } from './hutKit';
+import { foodpileProgress } from './storeKit';
 import type { World } from '../sim';
 import {
   CAMPFIRE, CIRCLE, DESTROYED, FACING_DIRS, HUT, HEALTH_FULL, PROGRESS_FULL, SIZE_LARGE, STAGE_STARTS, type Building, type PlaceResult,
@@ -10,7 +11,7 @@ import { TICKS_PER_SECOND } from '../sim/world';
 import { hutLit } from '../sim/dayClock';
 import { GRID_N } from '../sim/planetConstants';
 import { hutFrame, hutScale, lodgeScale } from './hutFrame';
-import { BALLOON_HUT, DOCK, isKinMade, isLodge, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, TOWER, typeCells } from '../sim/buildings';
+import { BALLOON_HUT, DOCK, STOREHOUSE, isKinMade, isLodge, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, TOWER, typeCells } from '../sim/buildings';
 import { SITEPILE_T } from './buildings';
 /** Step 19: in a match, a Hut's light follows the local time where it stands (seconds since midnight there). */
 let hutClock: ((dir: readonly number[]) => number) | null = null;
@@ -42,7 +43,7 @@ function placed(b: Building, villages: readonly number[][]): Placed {
       tribe = k;
     }
   });
-  c = { face: b.face, cx16: b.cx16, cy16: b.cy16, facing: b.facing, cells: b.cells.length, type: b.type, dir, fwd, scale: b.type === HUT || b.type === DOCK ? hutScale(b, R) : isLodge(b.type) || b.type === BALLOON_HUT ? lodgeScale(b, R) : [1, 1], tribe };
+  c = { face: b.face, cx16: b.cx16, cy16: b.cy16, facing: b.facing, cells: b.cells.length, type: b.type, dir, fwd, scale: b.type === HUT || b.type === DOCK ? hutScale(b, R) : isLodge(b.type) || b.type === BALLOON_HUT || b.type === STOREHOUSE ? lodgeScale(b, R) : [1, 1], tribe };
   if (placedCache.size > 4096) placedCache.clear();
   placedCache.set(b.id, c);
   return c;
@@ -82,6 +83,12 @@ export function hutTargets(world: World, villages: readonly number[][], alpha: n
       t.finished = false;
       t.use = 0;
     }
+    // Step 144: a Storehouse's logs and baskets.
+    if (b.type === STOREHOUSE) {
+      const t = out[out.length - 1];
+      t.logs = woodpileProgress(Math.min(ECONOMY.pileShown, world.woods.pile.get(b.id) ?? 0));
+      t.food = foodpileProgress(world.units.food.stored(b.id));
+    }
     // Step 9b: a Hut site's logs lie in a heap beside the plot (the rules' drop point), as many as are on site.
     if (isKinMade(b) && b.state !== DESTROYED && (b.kin > 0 || b.siteWood > 0) && ground) {
       const p = sitePileAt(world, b);
@@ -120,7 +127,7 @@ export function hutSites(world: World): Float32Array {
     const [hw, hl] = b.type === CAMPFIRE ? [4.6, 7.5] : b.type === CIRCLE ? [5.2, 5.2] : b.type === WOODPILE ? [3.8, 2.9]
       : b.type === TOWER ? [2.9, 2.9]
       // Step 16a: the Dock's worn ground is its shed half only (the pier stands in the water); the Balloon Hut's fills its plot.
-      : b.type === DOCK ? [3.0, 2.8] : b.type === BALLOON_HUT ? [4.2, 4.2]
+      : b.type === DOCK ? [3.0, 2.8] : b.type === BALLOON_HUT || b.type === STOREHOUSE ? [4.2, 4.2]
             // Step 50: the big lodges' plots are 4 x 4 cells now; the Shade's a small Hut's.
       : b.type === LODGE_SHIELD ? [6.1, 6.1] : b.type === LODGE_EMBER || b.type === LODGE_TRUTH ? [5.9, 5.9] : b.type === LODGE_SHADE ? [2.6, 3.4]
       : large ? [3.2, 6.2] : [3.0, 5.6];

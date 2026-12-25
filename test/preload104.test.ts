@@ -51,7 +51,7 @@ describe('step 104: the preloader', () => {
     expect(half).toContain('textures/bark-colour.bc1');
   });
 
-  it('step 144: a match fetches the warriors of its own tribes only, and every tribe\'s Kin', () => {
+  it('step 147: a match fetches the warriors of its own tribes only, and every tribe\'s Kin', () => {
     const has = (tribes: number[]): string[] => Object.keys({ ...matchFiles([3], false), ...tribeFiles(tribes) });
     for (let t = 0; t < 4; t++) for (const w of ['man', 'woman']) {
       expect(has([])).toContain(`people/${w}_kin${4 + t}.json`);
@@ -63,7 +63,7 @@ describe('step 104: the preloader', () => {
     }
   });
 
-  it('step 144: reads who plays from the address', () => {
+  it('step 147: reads who plays from the address', () => {
     const of = (q: string): number[] => tribesIn(new URLSearchParams(q));
     expect(of('start=match')).toEqual([0, 1]);
     expect(of('start=match&tribe=2')).toEqual([2, 0]);
@@ -74,7 +74,7 @@ describe('step 104: the preloader', () => {
     expect(of('arena=1')).toEqual([0, 1, 2, 3]);
   });
 
-  it('step 144: nothing a match loads is left out of the published site', () => {
+  it('step 147: nothing a match loads is left out of the published site', () => {
     const all = [list.base, ...list.tribes, ...Object.values(list.ground), ...Object.values(list.trees)].flatMap((x) => Object.keys(x));
     expect(all.length).toBeGreaterThan(700);
     expect(all.filter(leftOut)).toEqual([]);
