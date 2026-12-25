@@ -4,6 +4,38 @@ Newest entry at the top.
 
 ---
 
+## Step 145: eating, and what an empty Storehouse costs (2026-12-25)
+
+Second of Elliott's three approved food steps (plan: https://claude.ai/artifact/Lf4XbFoSCQB42iUPUNAi52). Goes live together with step 144.
+
+- **Who eats** (`Food.eat`, `Units.eatTick`): the first 30% of the match's population limit feed themselves; a basket feeds each person beyond that for 5 minutes, from all the tribe's Storehouses together.
+- **Well fed** (a basket for every 2 people): everyone eats, births 30% faster. **Content**: as before. **Hungry** (a full minute without food): births 25% slower, mana 10% lower. Nobody dies and warriors fight the same.
+- **Interface:** the food count shows how long it lasts and turns amber or red; notices for food running low, running out and coming back; a Hut's note says when hunger or plenty changes births; hungry Kin at rest stand bent with their arms over the belly.
+- **Rivals** play by the same rules: scouts find groves, Storehouses go up beside them as the tribe grows (Hard first), and they pick more when they run low. A Storehouse site's spare logs go into it when it is finished.
+- Changed from the plan: well fed births are 30% faster, not 20%; at 20% picking the fruit cost a tribe more growth than it won.
+- Saves from before this version can't be continued (the rules changed); the game says so.
+
+**Measured** (scripted careful player, 4 maps, minutes to 100 people): no food rules 32, food kept at Plenty 33.6, at Enough 35.5, ignored 39. Rival duels with food, 40 min: Hard ahead of Easy on all 12 maps, Normal v Normal even.
+
+**Tests:** full suite in three parts, 926 passed; the three that failed are the rules' speed limits (`tick10a`, `tick10b`, `tick12a`), which fail on this cloud machine for older versions too. New: `food145.test.ts` (6). Shader check (`seed=3`): 79 shaders, all accepted; the whole game loads and starts in the software browser.
+
+**Perf:** not measured (cloud machine): please press F3.
+
+**Time (steps 144 and 145):** reading and planning 10 min, coding 45, measuring and tuning 30, tests 25, fixing 20. Slowest: rivals built their Storehouses far too late, and finding out why took several duels.
+
+---
+
+## Step 144: Storehouses and groves (2026-12-25)
+
+First of the three food steps.
+
+- **Groves** (`src/sim/food.ts`, `src/render/groveView.ts`): every side has one of its own 60 to 100 m from its Spirit Circle, and three richer ones lie at like distances from both. Each of the ten terrains has its own plant, built in code. Fruit grows back; a grove picked bare grows at half speed for a while.
+- **Storehouse:** a new building in each tribe's look, placed anywhere explored that isn't another tribe's land. Holds 100 baskets and also takes wood. Burning one down loses what is in it.
+- **Gathering:** right-click a grove with Kin. Idle Kin pick by themselves within 40 m of a Storehouse; the Food slider in the settings says how much (None, Enough, Plenty).
+- **Interface:** food count, found groves on the map and minimap, hover notes, controls page.
+
+---
+
 ## Step 143: Serpent and Owl live in normal matches (2026-12-25)
 
 Elliott: "Push Green and Yellow." All four tribes now wear their own clothes and build their own buildings in every match (steps 123 and 137 to 142 go live with this).
