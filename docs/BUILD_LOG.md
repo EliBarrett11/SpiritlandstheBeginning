@@ -4,6 +4,22 @@ Newest entry at the top.
 
 ---
 
+## Step 142: the Owl Shade; the Owl is complete (2026-12-25)
+
+Built from Elliott's five pictures (`art/raw/u30`). With it all five Owl units, the Huts and the other nine buildings are done. Still seen only with `?proof=1&tribe=3`; not live.
+
+- **Shade** (`shade7`): a hood that is an owl's head with a hooked beak standing out over the brow, a mantle of barred feathers, a long cape of dark ones, a torn dark tunic, bound legs, a belt of yellow cords with hanging ends, wrist cords, stone dagger and talon necklace.
+- `OWL_PROOF` now covers all of the Owl's clothes, shield, drum and skins as well as its buildings, apart from `SERPENT_PROOF`, so green can go live without yellow.
+- Older outfits rebuilt with the changed tool come out the same (Serpent and Lion Shades, Owl and Lion Shieldbearers checked).
+
+**Tests:** TESTS
+
+**Perf:** not measured (cloud machine). **Pictures:** `/mnt/project-files/art/reboot/tribes/proof/owl_all_five.jpg`, `owl_shade.jpg`.
+
+**Time:** reading 2 min, cutting the pictures 1, outfit and game code 3, checks and fixes 5, tests and shaders 13. Wasted: nothing much.
+
+---
+
 ## Step 141: the Owl's Huts and other buildings (2026-12-25)
 
 No new art was needed: feathers come from the Owl Shieldbearer's and Truthsinger's pictures (`u26`, `u29`), the rest is painted by `tools/tribeArt.mjs`. Seen only with `?proof=1&tribe=3`. Look: `docs/reference/tribes/owl_huts.jpg`.
