@@ -12,7 +12,7 @@ Built from Elliott's five pictures (`art/raw/u30`). With it all five Owl units, 
 - `OWL_PROOF` now covers all of the Owl's clothes, shield, drum and skins as well as its buildings, apart from `SERPENT_PROOF`, so green can go live without yellow.
 - Older outfits rebuilt with the changed tool come out the same (Serpent and Lion Shades, Owl and Lion Shieldbearers checked).
 
-**Tests:** TESTS
+**Tests:** full suite in three parts, 926 of 929 passed; the three that failed are the rules' speed limits (`tick10a`, `tick10b`, `tick12a`), which fail on this cloud machine for older versions too, and `src/sim` is unchanged. Shader check (`proof=1&tribe=3&seed=3`): 79 shaders, all accepted. The full ten-terrain shader check was not run (it runs out of memory here).
 
 **Perf:** not measured (cloud machine). **Pictures:** `/mnt/project-files/art/reboot/tribes/proof/owl_all_five.jpg`, `owl_shade.jpg`.
 
