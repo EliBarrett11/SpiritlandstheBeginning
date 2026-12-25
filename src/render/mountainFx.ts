@@ -15,6 +15,7 @@
  */
 import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
+import { shakeGate } from './shakeGate';
 import { MOUNTAIN_LOOK, lookColour, lookNum } from './spellLooks';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -227,7 +228,7 @@ export class MountainFx {
       const tr = smooth(kneel - 0.3, f.last, f.t) * (f.end < 0 ? 1 : 0);
       if (tr > 0) {
         const near = Math.max(0, 1 - this.cam.distanceTo(f.target) / 150);
-        shake = Math.max(shake, this.n('castShake') * tr * near);
+        shake = Math.max(shake, this.n('castShake') * tr * near * shakeGate.felt(f.target));
         f.dustT += dt * this.n('castDust') * tr;
         const up = f.target.clone().normalize();
         const e1 = this._v.set(0, 1, 0).cross(up).normalize(), e2 = up.clone().cross(e1);
@@ -267,7 +268,7 @@ export class MountainFx {
       }
       this.mountFx(id, M, dt, realDt, crackCol, hotCol, lavaCol, fireSrc);
       const d = this.cam.distanceTo(M.star.at);
-      const near = Math.max(0, Math.min(1, (200 - d) / 120));
+      const near = Math.max(0, Math.min(1, (200 - d) / 120)) * shakeGate.felt(M.star.at);
       const rising = M.erupt < 0 && M.gone < 0;
       if (rising) shake = Math.max(shake, near * (this.n('riseShake') * smooth(0, 2.5, M.t) + this.n('heaveShake') * Math.exp(-(((M.t - this.n('heaveAt')) / 0.15) ** 2))));
       const pour = M.erupt >= 0 ? smooth(0, 1.5, M.erupt) * (1 - smooth(M.last - 2, M.last + 4, M.erupt)) : 0;
@@ -291,7 +292,7 @@ export class MountainFx {
       if (bseen.has(id)) continue;
       this.bombsSeen.delete(id);
       this.land(to, hotCol, fireSrc);
-      shake = Math.max(shake, this.n('bombShake') * Math.max(0, 1 - this.cam.distanceTo(to) / 60));
+      shake = Math.max(shake, this.n('bombShake') * Math.max(0, 1 - this.cam.distanceTo(to) / 60) * shakeGate.felt(to));
     }
     for (let i = this.flashes.length - 1; i >= 0; i--) {
       const f = this.flashes[i];

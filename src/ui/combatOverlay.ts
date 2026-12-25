@@ -156,8 +156,8 @@ export class CombatOverlay {
     this.ms = performance.now() - t0;
   }
 
-  /** Under attack at a place (world): a ping unless that place had one in the last 5 s. */
-  private ping(at: THREE.Vector3, now: number): void {
+  /** Under attack (or, step 133, a big spell coming) at a place (world): a ping unless that place had one in the last 5 s. */
+  ping(at: THREE.Vector3, now: number): void {
     for (let k = this.recent.length - 1; k >= 0; k--) if (now - this.recent[k].t > 5) this.recent.splice(k, 1);
     if (this.recent.some((r) => r.at.distanceTo(at) < 25)) return;
     const p = { at: at.clone(), t: now };

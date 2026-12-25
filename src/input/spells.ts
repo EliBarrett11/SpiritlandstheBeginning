@@ -1,8 +1,8 @@
 /**
  * Step 12a: casting as the player does it. With your Spiritcaller selected the spell bar shows; a button or its key
  * (Q W E R) starts aiming: the targeting ghost follows the cursor and a left-click casts there (she walks into range
- * first, then casts). Right-click or Esc stops aiming; right-click a button switches its charging. Right-click the
- * ground with her selected (not aiming) moves her. Debug (` on): K fills your tribe's spells (Shift+K every tribe).
+ * first, then casts). Right-click or Esc stops aiming; right-click a button switches its charging. Not aiming,
+ * a right-click is an order (orders.ts). Debug (` on): K fills your tribe's spells (Shift+K every tribe).
  */
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
@@ -68,10 +68,6 @@ export class SpellInput {
   private fanAt = new THREE.Vector3(1e9, 0, 0);
   private fanT = 0;
   private readonly _v = new THREE.Vector3();
-  /** Step 16a: the vessel under a screen point (0 none); main sets it. */
-  vesselAt: (x: number, y: number) => number = () => 0;
-  /** Step 54: your finished Watch Tower under a screen point (she climbs in), or null; main sets it. */
-  towerAt: (x: number, y: number) => { id: number } | null = () => null;
 
   constructor(
     private readonly world: World,
@@ -189,34 +185,9 @@ export class SpellInput {
     return true;
   }
 
-  /** A right-click: stops aiming, or moves her. Returns true if it was taken. */
-  rightClick(x: number, y: number, queue = false): boolean {
-    if (this.aiming >= 0) {
-      this.aiming = -1;
-      return true;
-    }
-    const id = this.caster();
-    if (id === null) return false;
-    // Step 16a: a vessel clicked: she climbs in. In one, a right-click steers it.
-    const me = this.world.units.byId(id);
-    const vAt = this.vesselAt(x, y);
-    if (me && !me.vessel && vAt > 0) {
-      this.world.issue({ kind: 'board', ids: [id], vessel: vAt });
-      return true;
-    }
-    // Step 54: your Watch Tower clicked: she climbs in.
-    const tw = me && !me.vessel ? this.towerAt(x, y) : null;
-    if (tw) {
-      this.world.issue({ kind: 'postTower', ids: [id], tower: tw.id });
-      return true;
-    }
-    const g = this.cam.screenToGround(x, y);
-    if (!g) return true;
-    const d = g.clone().normalize().multiplyScalar(SPHERE_UNITS);
-    const target: [number, number, number] = [Math.round(d.x), Math.round(d.y), Math.round(d.z)];
-    if (me?.vessel) this.world.issue({ kind: 'sail', village: PLAYER_VILLAGE, vessel: me.vessel, target });
-    else this.world.issue({ kind: 'moveUnits', ids: [id], target, queue });
-    return true;
+  /** A right-click while aiming: puts the spell away (step 133: her other orders are given with everyone's, in orders.ts). */
+  stopAiming(): void {
+    this.aiming = -1;
   }
 
   private previewKey = '';

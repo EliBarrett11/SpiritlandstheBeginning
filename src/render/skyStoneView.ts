@@ -310,7 +310,12 @@ export class SkyStoneView {
 
   /** Whether a screen point is on the Sky Stone (while it can still be cracked). */
   stoneAt(x: number, y: number, camera: THREE.Camera): boolean {
-    if (!this.sky || this.sky.hatchedAt >= 0) return false;
+    return !!this.sky && this.sky.hatchedAt < 0 && this.over(x, y, camera);
+  }
+
+  /** Step 133: whether a screen point is on the Sky Stone or its broken shell (not through the planet from the far side). */
+  over(x: number, y: number, camera: THREE.Camera): boolean {
+    if (!this.sky || this.group.position.dot(camera.position) < R * R) return false;
     this.ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
     return this.ray.intersectObject(this.pick, false).length > 0;
   }

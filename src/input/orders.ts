@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
-import { ALIVE, CALLER, DEAD, DOWN, DROWNED, isWarrior, KIN, ORDER_NONE, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, type Unit } from '../sim/units';
+import { ALIVE, CALLER, DEAD, DOWN, DROWNED, isWarrior, KIN, ORDER_NONE, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, unitsFromCm, type Unit } from '../sim/units';
+import { crackingText } from '../ui/skyText';
 import { queueMaxOf } from '../sim/lodgeLine';
 import { DESTROYED, LODGE_SHIELD, isKinBuilt, type Building } from '../sim/buildings';
 import { SPHERE_UNITS } from '../sim/cube';
@@ -11,6 +12,8 @@ import type { TreeView } from '../render/trees';
 import { R } from '../render/terrainMath';
 import { Hud } from '../ui/hud';
 import { CURSOR_ATTACK, CURSOR_BUILD, CURSOR_CHOP, CURSOR_MOVE, CURSOR_TRAIN } from '../ui/icons';
+
+const NOBODY: ReadonlySet<number> = new Set();
 
 /** Step 10b: an order button waiting for a click (Move, Chop; the warriors' Attack, Attack-move, Guard). */
 export type OrderMode = 'move' | 'chop' | 'attack' | 'amove' | 'guard' | 'patrol' | 'repair' | 'fire';
@@ -186,6 +189,17 @@ export class OrderInput {
     return out;
   }
 
+  /** Step 133: everyone an order moves: your selected Kin and warriors, and your Spiritcaller when she is among them. */
+  movers(): number[] {
+    return [...this.own(), ...this.herSelected()];
+  }
+
+  /** Step 133: your Spiritcaller's id in a list if she is selected (alive), else an empty one. */
+  private herSelected(): number[] {
+    const her = this.world.units.list.find((u) => u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE && !u.phantomT && this.kin.selected.has(u.id));
+    return her ? [her.id] : [];
+  }
+
   private isOwn(u: { village: number; type: number; state: number; inside?: boolean }): boolean {
     // Step 10b: one training inside a lodge can't be picked.
     return u.village === PLAYER_VILLAGE && u.type === KIN && u.state === ALIVE && !u.inside;
@@ -263,7 +277,7 @@ export class OrderInput {
 
   setMode(m: OrderMode | null): void {
     const war = m === 'amove' || m === 'guard' || m === 'patrol';
-    const need = war ? this.warriors() : m === 'fire' ? this.ofRole(ROLE_SHADE) : m === 'repair' ? this.ofRole(ROLE_KIN) : this.own();
+    const need = war ? this.warriors() : m === 'fire' ? this.ofRole(ROLE_SHADE) : m === 'repair' ? this.ofRole(ROLE_KIN) : m === 'move' ? this.movers() : this.own();
     this.mode = m && need.length ? m : null;
   }
 
@@ -315,13 +329,13 @@ export class OrderInput {
     const units = this.world.units;
     const myTribe = PLAYER_VILLAGE % 4;
     const isClick = x1 - x0 < 6 && y1 - y0 < 6;
-    let near: { id: number; d: number } | null = null;
+    let near: { id: number; d: number; x: number; y: number; ph?: number } | null = null;
     for (const p of pts) {
       const u = units.byId(p.id);
       if (!u || u.village === PLAYER_VILLAGE) continue;
       if (isClick) {
         const d = (p.x - x0) ** 2 + (p.y - y0) ** 2;
-        if (d < 30 * 30 && (!near || d < near.d)) near = { id: p.id, d };
+        if (d < 30 * 30 && (!near || d < near.d)) near = { id: p.id, d, x: p.x, y: p.y, ph: p.ph };
       } else if (u.role === ROLE_SHADE && u.disguisedAs >= 0 && u.tribe !== myTribe && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1)
         this.world.issue({ kind: 'reveal', id: u.id });
     }
@@ -346,6 +360,9 @@ export class OrderInput {
           best = p.id;
         }
       }
+      // Step 133: an enemy clicked right on (nearer the cursor than anyone of yours) is picked, to see what it is.
+      const other = near && !add && (!tight || onBody(near, x0, y0)) ? near : null;
+      if (other && !mine?.has(other.id) && other.d < bd) best = null;
       const dbl = now - this.lastClick.t < 380 && Math.hypot(x0 - this.lastClick.x, y0 - this.lastClick.y) < 12;
       this.lastClick = { t: dbl ? 0 : now, x: x0, y: y0 };
       if ((dbl || same) && best !== null) {
@@ -360,7 +377,7 @@ export class OrderInput {
         // Step 17d: Shift+click on one already selected drops it.
         if (add && this.kin.selected.has(best)) this.kin.selected.delete(best);
         else this.kin.selected.add(best);
-      } else if (near && !add) this.kin.selected.add(near.id);
+      } else if (other) this.kin.selected.add(other.id);
     } else {
       const inBox = pts.filter((p) => ok(p.id) && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1).map((p) => p.id);
       // Step 102: warriors in the box: the Kin among them stay at their work (Ctrl held: everyone).
@@ -439,7 +456,8 @@ export class OrderInput {
 
   /** Orders the selected (own) Kin at a screen point: a tree = Chop, else Move. `want` limits it to one kind. */
   orderAt(x: number, y: number, queue: boolean, want: OrderMode | null = null): boolean {
-    const ids = this.own();
+    // Step 133 (Elliott's brother): your Spiritcaller goes with whoever is selected with her.
+    const ids = this.movers();
     if (!ids.length) return false;
     // Step 16a: people in a vessel steer it (its Emberthrowers still attack an enemy clicked); a vessel clicked with
     // people selected: they climb in (an empty one of another tribe becomes yours).
@@ -476,14 +494,23 @@ export class OrderInput {
     }
     // Step 10b: warriors take the war orders; Kin the work (a mixed selection splits).
     const war = this.warriors();
-    const kinIds = ids.filter((id) => !war.includes(id));
+    const her = this.herSelected().filter((id) => !aboard.includes(id));
+    const kinIds = ids.filter((id) => !war.includes(id) && this.world.units.byId(id)?.type === KIN);
+    // Step 133: those with no order from this click yet: each kind of work takes its people out, and the rest walk there.
+    let rest = ids;
+    const given = (done: readonly number[]): boolean => {
+      rest = rest.filter((id) => !done.includes(id));
+      return rest.length === 0;
+    };
     // Step 11a: an enemy (right-click or Attack): everyone selected fights it (Kin with fists). A disguised Shade
     // can't attack. An enemy building: attacked (Set fire: a Shade lights it).
     if (want === null || want === 'attack') {
       const foe = this.enemyAt(x, y);
       if (foe) {
-        const fighters = ids.filter((id) => { const u = this.world.units.byId(id); return !!u && !(u.role === ROLE_SHADE && u.disguisedAs >= 0); });
+        const fighters = [...war, ...kinIds].filter((id) => { const u = this.world.units.byId(id); return !!u && !(u.role === ROLE_SHADE && u.disguisedAs >= 0); });
         if (fighters.length) this.world.issue({ kind: 'attack', ids: fighters, unit: foe.id, queue });
+        // She has no blow of her own: with fighters she comes up behind them, alone she walks there.
+        this.herAfter(her, foe.p, queue, fighters.length ? 12 : 0);
         this.kin.markTarget(new THREE.Vector3(...(this.kin.personAt(foe.id)?.feet ?? [0, 0, 0])));
         return true;
       }
@@ -495,8 +522,10 @@ export class OrderInput {
       return !!bAt && theirs;
     }
     if (bAt && theirs && (want === 'attack' || (want === null && war.length))) {
-      const fighters = (want === 'attack' ? ids : war).filter((id) => { const u = this.world.units.byId(id); return !!u && !(u.role === ROLE_SHADE && u.disguisedAs >= 0); });
+      const fighters = (want === 'attack' ? [...war, ...kinIds] : war).filter((id) => { const u = this.world.units.byId(id); return !!u && !(u.role === ROLE_SHADE && u.disguisedAs >= 0); });
       if (fighters.length) this.world.issue({ kind: 'attack', ids: fighters, building: bAt.id, queue });
+      const g = her.length ? this.cam.screenToGround(x, y, this._g) : null;
+      if (g) this.herAfter(her, this.toSphere(g), queue, 12);
       return true;
     }
     // Repair (or right-click your burning building): Kin put the fire out, then mend it with wood.
@@ -512,33 +541,38 @@ export class OrderInput {
         this.world.issue({ kind: 'attack', ids: war, dummy: dm, queue });
         const at = this.kin.dummyAt.get(dm);
         if (kinIds.length && at) this.world.issue({ kind: 'moveUnits', ids: kinIds, target: this.toSphere(at), queue });
+        if (at) this.herAfter(her, this.toSphere(at), queue, 6);
         return true;
       }
     }
     // Step 14d: your finished Watch Tower: the nearest warrior climbs to its platform, the rest guard its foot.
     // Step 54: your Spiritcaller climbs in herself (the warriors then guard its foot).
-    const her = ids.filter((id) => this.world.units.byId(id)?.type === CALLER);
     if (!want && (war.length || her.length)) {
       const tower = this.hooks.towerAt(x, y);
       if (tower) {
         this.world.issue({ kind: 'postTower', ids: [...her, ...war], tower: tower.id, queue });
-        if (!kinIds.some((id) => !her.includes(id))) return true;
+        if (given([...her, ...war])) return true;
       }
     }
     // Step 64: the Hall of the First Ones: your Spiritcaller goes up to its altar and prays (once a match).
-    if (!want) {
-      const her = ids.find((id) => this.world.units.byId(id)?.type === CALLER);
-      if (her !== undefined && this.hooks.hallAt(x, y)) {
-        const H = this.world.units.hall;
-        if (H && H.used[PLAYER_VILLAGE]) this.say('Your tribe has already been blessed at the Hall of the First Ones');
-        else this.world.issue({ kind: 'hallPray', id: her });
-        return true;
+    if (!want && her.length && this.hooks.hallAt(x, y)) {
+      const H = this.world.units.hall;
+      if (H && H.used[PLAYER_VILLAGE]) this.say('Your tribe has already been blessed at the Hall of the First Ones');
+      else {
+        this.world.issue({ kind: 'hallPray', id: her[0] });
+        if (given(her)) return true;
       }
     }
     // Step 65: the Sky Stone: the Kin go and hammer at it (it breaks open in the end).
-    if (!want && kinIds.length && this.hooks.skyAt(x, y)) {
-      this.world.issue({ kind: 'crack', ids: kinIds, queue });
-      if (!war.length) return true;
+    if (!want && this.hooks.skyAt(x, y)) {
+      // Step 133: say what happens (the work takes minutes, and only Kin can do it).
+      const hands = this.ofRole(ROLE_KIN).filter((id) => !aboard.includes(id));
+      if (!hands.length) this.say('Only Kin can crack the Sky Stone open');
+      else {
+        this.world.issue({ kind: 'crack', ids: hands, queue });
+        this.say(crackingText(this.world.units.sky, hands.length));
+        if (given(hands)) return true;
+      }
     }
     // Step 62: a Watcher Head: the Kin kneel and pray there (it gives a spell charge); not while it sleeps.
     if (!want && kinIds.length) {
@@ -547,13 +581,13 @@ export class OrderInput {
         const H = this.world.units.heads, h = H.list[head];
         if (h && !H.awake(h)) this.say(`The Watcher Head sleeps (it wakes in ${Math.max(1, Math.ceil((h.sleepUntil - this.world.tick) / 600))} min)`);
         else this.world.issue({ kind: 'worship', ids: kinIds, head, queue });
-        if (!war.length) return true;
+        if (given(kinIds)) return true;
       }
     }
     // Step 12a: your Spirit Circle: the Kin pray there.
     if (!want && kinIds.length && this.onCircle(x, y)) {
       this.world.issue({ kind: 'pray', ids: kinIds, queue });
-      if (!war.length) return true;
+      if (given(kinIds)) return true;
     }
     // A finished lodge of yours: the Kin go and train there (the warriors walk to it).
     if (!want && kinIds.length) {
@@ -566,7 +600,7 @@ export class OrderInput {
         if (room <= 0) this.say(`${this.hooks.lodgeName(lodge.type)}'s line is full (${most})`);
         else if (fresh.length > room) this.say(`Only ${room} more can join the line at ${this.hooks.lodgeName(lodge.type)}`);
         if (fresh.length && room > 0) this.world.issue({ kind: 'trainAt', ids: fresh, lodge: lodge.id, queue });
-        if (!war.length) return true;
+        if (given(kinIds)) return true;
       }
     }
     // Step 130: a finished Hut of yours: as many as it has beds for go inside (births and growth go faster); the rest
@@ -593,33 +627,44 @@ export class OrderInput {
     const site = want || !kinIds.length ? -1 : this.hooks.siteAt(x, y);
     if (site >= 0) {
       this.world.issue({ kind: 'build', ids: kinIds, site, queue });
-      if (!war.length) return true;
+      if (given(kinIds)) return true;
     }
     const tree = (want !== null && want !== 'chop') || !kinIds.length || site >= 0 ? -1 : this.treeAt(x, y);
     if (tree >= 0) {
       this.world.issue({ kind: 'chop', ids: kinIds, tree, queue });
       this.markers.markTree(tree);
-      if (!war.length) return true;
+      if (given(kinIds)) return true;
     }
     if (want === 'chop') return tree >= 0;
     const g = this.cam.screenToGround(x, y, this._g);
     if (!g) return false;
     const target = this.toSphere(g);
-    const rest = site >= 0 || tree >= 0 ? war : ids;
     if (want === 'attack' || want === 'amove' || want === 'guard' || want === 'patrol') {
       this.world.issue({ kind: want === 'guard' ? 'guard' : want === 'patrol' ? 'patrol' : 'attackMove', ids: war, target, queue });
       if (kinIds.length && site < 0 && tree < 0) this.world.issue({ kind: 'moveUnits', ids: kinIds, target, queue });
+      this.herAfter(her, target, queue, 8);
     } else this.world.issue({ kind: 'moveUnits', ids: rest, target, queue });
     this.kin.markTarget(g);
     return true;
   }
 
+  /** Step 133: your Spiritcaller goes after the fighters: to `behind` metres short of the target on her side of it (not at all when she is nearer). */
+  private herAfter(her: readonly number[], target: readonly number[], queue: boolean, behind: number): void {
+    const u = her.length ? this.world.units.byId(her[0]) : undefined;
+    if (!u) return;
+    const d = [0, 1, 2].map((k) => u.p[k] - target[k]);
+    const far = Math.hypot(d[0], d[1], d[2]), back = unitsFromCm(behind * 100);
+    if (far <= back) return;
+    const t = this._v.set(target[0] + (d[0] * back) / far, target[1] + (d[1] * back) / far, target[2] + (d[2] * back) / far);
+    this.world.issue({ kind: 'moveUnits', ids: [u.id], target: this.toSphere(t), queue });
+  }
+
   /**
-   * Step 17a: a right-drag with your people selected draws their front line, from (x0, y0) to (x1, y1): they line up
+   * Step 17a (Alt held since step 133): a right-drag with your people selected draws their front line, from (x0, y0) to (x1, y1): they line up
    * along it, facing away from where they stand (warriors with Shieldbearers in front). Shift queues it.
    */
   lineOrder(x0: number, y0: number, x1: number, y1: number, queue: boolean): boolean {
-    const ids = this.own().filter((id) => !this.world.units.byId(id)?.vessel);
+    const ids = this.movers().filter((id) => !this.world.units.byId(id)?.vessel);
     const a = this.cam.screenToGround(x0, y0, new THREE.Vector3());
     const b = this.cam.screenToGround(x1, y1, new THREE.Vector3());
     if (!ids.length || !a || !b) return false;
@@ -641,7 +686,7 @@ export class OrderInput {
   }
 
   stop(): void {
-    const ids = this.own();
+    const ids = this.movers();
     if (ids.length) this.world.issue({ kind: 'stop', ids });
     this.mode = null;
   }
@@ -835,7 +880,7 @@ export class OrderInput {
       // window Chrome keeps Ctrl+1-9 for its tabs (only full screen, with the keyboard locked, hands them to the
       // page), so Alt+Shift+1-9 does the same (step 9b).
       e.preventDefault();
-      this.groups[Number(dm[1])] = this.own();
+      this.groups[Number(dm[1])] = this.movers();
       this.groupSet = { n: Number(dm[1]), how: e.ctrlKey ? 'ctrl' : 'alt', t: performance.now() };
       return;
     }
@@ -866,7 +911,7 @@ export class OrderInput {
       return;
     }
     if (this.debug) return; // the old debug keys (in main) use the digits, C, H, S...
-    if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || !this.own().length) return;
+    if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || !this.movers().length) return;
     // Step 50 (Elliott): H stop, G attack-move, Z hold (WASD is the camera); village life moved to L, guard to T.
     if (e.code === 'KeyH') this.stop();
     else if (e.code === 'KeyL') this.life();
@@ -905,7 +950,9 @@ export class OrderInput {
 
   /** Per frame: markers, the cursor, and (a few times a second) the interface numbers. */
   update(dt: number): void {
-    this.markers.update(this.world, this.kin.selected, this.shift, dt);
+    // Step 133: another tribe's unit picked to look at: its orders are its own business.
+    const looking = this.kin.selected.size === 1 && this.world.units.byId([...this.kin.selected][0])?.village !== PLAYER_VILLAGE;
+    this.markers.update(this.world, looking && !this.debug ? NOBODY : this.kin.selected, this.shift, dt);
     if (this.sayT > 0) {
       this.sayT -= dt;
       if (this.sayT <= 0) this.sayEl.style.opacity = '0';

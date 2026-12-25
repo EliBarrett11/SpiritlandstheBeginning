@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { buildBisonHuts } from '../src/render/bisonHut';
 import { buildLionHuts } from '../src/render/lionHut';
+import { buildSerpentHuts } from '../src/render/serpentHut';
 import { DOOR_H, LODS } from '../src/render/hutKit';
-import { BISON_ART, LION_ART, TRIBE_ATLAS } from '../src/render/tribeArt';
+import { TRIBE_ARTS, TRIBE_ATLAS } from '../src/render/tribeArt';
 
-describe.each([['Bison', buildBisonHuts], ['Lion', buildLionHuts]] as const)('the %s Huts (?proof=1): small, annex, large', (tribe, build) => {
+describe.each([['Bison', buildBisonHuts], ['Lion', buildLionHuts], ['Serpent', buildSerpentHuts]] as const)('the %s Huts: small, annex, large', (tribe, build) => {
   const models = build();
 
   it('every detail level is lighter than the one before, and none has a broken corner', () => {
@@ -27,14 +28,14 @@ describe.each([['Bison', buildBisonHuts], ['Lion', buildLionHuts]] as const)('th
 
   it('the doors keep their height: one person', () => {
     for (const m of [0, 2]) {
-      const door = models[m][0].parts.find((p) => p.name === (tribe === 'Lion' ? 'lintel' : 'crossbar'))!;
+      const door = models[m][0].parts.find((p) => p.name === (tribe === 'Bison' ? 'crossbar' : 'lintel'))!;
       expect(door.minY).toBeGreaterThan(DOOR_H);
     }
   });
 });
 
 it('the tribes\' painted pieces are numbered in the order buildings.ts reads them and lie inside the atlas, clear of each other', () => {
-  const all = [...Object.values(BISON_ART), ...Object.values(LION_ART)];
+  const all = TRIBE_ARTS.flatMap((a) => Object.values(a));
   all.forEach((a, k) => {
     expect(a.id).toBe(k + 5);
     const [x, y, w, h] = a.rect;

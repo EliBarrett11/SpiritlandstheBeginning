@@ -87,6 +87,9 @@ import { Groundcover, loadPlantTextures, setBareAt, setDesertAt, setJungleAt, se
 import { RockView } from './render/rocks';
 import { WatcherHeadView } from './render/watcherHeads';
 import { HallView } from './render/hallView';
+import { onScreen, shakeGate } from './render/shakeGate';
+import { buildingInfo, InspectCard, unitInfo } from './ui/inspect';
+import { skyNote } from './ui/skyText';
 import { SkyStoneView } from './render/skyStoneView';
 import { BeastBonesView } from './render/beastBones';
 import { SkyArchView } from './render/skyArch';
@@ -130,7 +133,7 @@ import { VesselView } from './render/vesselView';
 /** Step 16a: vessels drawn for the preview only (their rules come later). */
 const vesselPreview: HutTarget[] = [];
 import { BUILD } from './sim/economy';
-import { ALIVE, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, type Unit } from './sim/units';
+import { ALIVE, DEAD, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, type Unit } from './sim/units';
 import { WILD_NORMAL } from './sim/wild';
 import type { Building } from './sim/buildings';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, setHutClock, spawnHuts, toNextStage } from './render/hutGame';
@@ -848,6 +851,31 @@ async function boot(): Promise<void> {
   scene.add(towerRings.mesh);
   const build = new BuildInput(world, kin, cam, orders, ghost, hutRing, hoverRing, renderer.domElement, settingsMenu);
   build.reach = towerRings;
+  // Step 133: other tribes' buildings once found; what the mouse says over the Sky Stone; the card of what was clicked.
+  build.known = (b) => !fogMap || world.vision.knows(PLAYER_VILLAGE % 4, world.units.graph.idOf[b.face][pointIndex(b.i, b.j)]);
+  build.siteNote = (x, y) => {
+    const S = world.units.sky;
+    if (!S || !skyView.over(x, y, cam.camera) || (fogMap && fogMap.at(S.p[0], S.p[1], S.p[2]) <= 0)) return '';
+    return skyNote(S, PLAYER_VILLAGE, TRIBE_NAMES);
+  };
+  const inspectCard = new InspectCard(TRIBE_DYES);
+  if (viewMode || unitView) inspectCard.el.style.display = 'none';
+  const updateInspect = (): void => {
+    if (orders.debug || viewMode || unitView) return inspectCard.update(null);
+    if (build.foeId >= 0) {
+      const b = world.units.building(build.foeId);
+      return inspectCard.update(b ? buildingInfo(world, b, !fogMap || world.vision.sees(PLAYER_VILLAGE % 4, world.units.graph.idOf[b.face][pointIndex(b.i, b.j)])) : null);
+    }
+    const id = kin.selected.size === 1 ? [...kin.selected][0] : -1;
+    const u = id >= 0 ? world.units.byId(id) : undefined;
+    if (!u || u.village === PLAYER_VILLAGE) return inspectCard.update(null);
+    // Dead, gone indoors or into the fog: it is let go.
+    if (u.state === DEAD || u.state === DROWNED || u.inside || kin.hidden.has(id) || callers.hidden.has(id)) {
+      kin.selected.delete(id);
+      return inspectCard.update(null);
+    }
+    inspectCard.update(unitInfo(world, u));
+  };
   orders.hooks = {
     hut: () => (build.placing && build.placeType === HUT ? build.stop() : build.startHut()),
     lodge: (t: number) => (build.placing && build.placeType === t ? build.stop() : build.startHut(t)),
@@ -898,7 +926,11 @@ async function boot(): Promise<void> {
     buildings: () => world.buildings.list,
     hpMax: (u) => world.units.hpMax(u),
     selected: () => kin.selected,
-    selectedBuilding: () => build.hutId,
+    selectedBuilding: () => {
+      if (build.foeId < 0) return build.hutId;
+      const b = world.units.building(build.foeId);
+      return b && (!fogMap || world.vision.sees(PLAYER_VILLAGE % 4, world.units.graph.idOf[b.face][pointIndex(b.i, b.j)])) ? b.id : -1;
+    },
     headOf: (id, out) => kin.headOf(id, out) ?? callers.headOf(id, out),
     buildingTop: (b, out) => {
       const d = hutFrame(b).dir;
@@ -1228,8 +1260,6 @@ async function boot(): Promise<void> {
   /** Step 110: how much of a Mirefen front is over the spot looked at (its low fog thickens, 0..1). */
   let mireRain = 0;
   const weatherAt = [0, 0, 0];
-  spellInput.vesselAt = (x, y) => vesselView.vesselAt(x, y, cam.camera);
-  spellInput.towerAt = (x, y) => build.towerAt(x, y);
   // Step 33: the Spirit console's medallion: her, live, from a camera at her side.
   const herCam = new HerCam(renderer, scene, spellInput.bar.herCanvas, () => [...(csm as unknown as { lights: THREE.DirectionalLight[] }).lights, sun, fireShadow.light], cam.camera);
   budget.register('Her medallion', 0.3);
@@ -1292,7 +1322,14 @@ async function boot(): Promise<void> {
     (u) => !fogMap || world.vision.sees(PLAYER_VILLAGE % 4, u.point),
     (at) => cam.rig.flyTo(new THREE.Vector3(at[0], at[1], at[2]).normalize()),
     (at, colour) => minimap.ping(at, colour),
+    (p) => !fogMap || fogMap.at(p[0], p[1], p[2]) > 0.9,
+    (at) => {
+      const d = new THREE.Vector3(at[0], at[1], at[2]).normalize();
+      combatUi.ping(d.multiplyScalar(R + heightField.groundDir(d.x, d.y, d.z)), performance.now() / 1000);
+    },
   );
+  // Step 133: a spell shakes the screen only where the player can see it happen.
+  shakeGate.felt = (at) => (onScreen(at, cam.camera) && (!fogMap || fogMap.at(at.x, at.y, at.z) > 0.9) ? 1 : 0);
   if (viewMode || unitView) alerts.el.style.display = 'none';
   const playerTribe = PLAYER_VILLAGE % 4;
   let fogMinimapAt = -1e9;
@@ -1336,19 +1373,19 @@ async function boot(): Promise<void> {
   box.style.cssText = 'position:fixed;border:1px solid rgba(240,225,190,0.9);background:rgba(240,225,190,0.12);pointer-events:none;display:none;z-index:5';
   document.body.appendChild(box);
   const sel = { on: false, x0: 0, y0: 0, rightX: 0, rightY: 0, line: false };
-  // Step 17a: a right-drag with your people selected draws their front line (shown as a dashed line while dragging).
+  // Step 17a (Alt held since step 133, so that a plain right-drag always turns the view): a right-drag with your people selected draws their front line (shown as a dashed line while dragging).
   const lineSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   lineSvg.setAttribute('class', 'formation-line');
   lineSvg.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;display:none;z-index:5';
   const lineEl = document.createElementNS('http://www.w3.org/2000/svg', 'line');
   lineSvg.appendChild(lineEl);
   document.body.appendChild(lineSvg);
-  const lineDrag = (x: number, y: number): boolean => !orders.debug && !viewMode && !unitView && !placing && !build.placing && spellInput.aiming < 0 && !orders.mode && orders.own().length > 0 && !!cam.screenToGround(x, y);
+  const lineDrag = (x: number, y: number): boolean => !orders.debug && !viewMode && !unitView && !placing && !build.placing && spellInput.aiming < 0 && !orders.mode && orders.movers().length > 0 && !!cam.screenToGround(x, y);
   cam.rightDragTaken = lineDrag;
   renderer.domElement.addEventListener('pointerdown', (e) => {
     if (viewMode || unitView || placing || build.placing) return;
     if (e.button === 0 && !orders.mode && spellInput.aiming < 0) Object.assign(sel, { on: true, x0: e.clientX, y0: e.clientY });
-    if (e.button === 2) Object.assign(sel, { rightX: e.clientX, rightY: e.clientY, line: !e.altKey && lineDrag(e.clientX, e.clientY) });
+    if (e.button === 2) Object.assign(sel, { rightX: e.clientX, rightY: e.clientY, line: e.altKey && lineDrag(e.clientX, e.clientY) });
   });
   window.addEventListener('pointermove', (e) => {
     if (sel.line && (e.buttons & 2)) {
@@ -1382,8 +1419,8 @@ async function boot(): Promise<void> {
         return;
       }
     }
-    if (e.button === 2 && Math.hypot(e.clientX - sel.rightX, e.clientY - sel.rightY) < 5 && (spellInput.aiming >= 0 || (spellInput.caster() !== null && !orders.own().length))) {
-      spellInput.rightClick(e.clientX, e.clientY, e.shiftKey);
+    if (e.button === 2 && Math.hypot(e.clientX - sel.rightX, e.clientY - sel.rightY) < 5 && spellInput.aiming >= 0) {
+      spellInput.stopAiming();
       return;
     }
     if (e.button === 0 && sel.on) {
@@ -1394,7 +1431,7 @@ async function boot(): Promise<void> {
       const x0 = Math.min(sel.x0, e.clientX), x1 = Math.max(sel.x0, e.clientX), y0 = Math.min(sel.y0, e.clientY), y1 = Math.max(sel.y0, e.clientY);
       // 13a-fix: a click over one of your buildings selects a unit only when it is on the unit itself; else the building.
       const click = x1 - x0 < 6 && y1 - y0 < 6;
-      const over = click ? build.hutAt(e.clientX, e.clientY) : null;
+      const over = click ? build.hutAt(e.clientX, e.clientY) ?? build.foeAt(e.clientX, e.clientY) : null;
       orders.select(pts, x0, y0, x1, y1, e.shiftKey, !!over, e.ctrlKey);
       // Step 9b: a click on no Kin selects the Hut under it (or nothing).
       if (click && !kin.selected.size) build.clickEmpty(e.clientX, e.clientY);
@@ -3537,6 +3574,7 @@ async function boot(): Promise<void> {
       budget.report('Fog', performance.now() - t0);
     }
     if (!viewMode && !unitView) alerts.update(now / 1000);
+    updateInspect();
     if (minimap.el.isConnected) {
       minimap.update(cam.rig.up.toArray(), cam.rig.forward.toArray(), footprint, mapDots, now);
       budget.report('Minimap', minimap.ms);
