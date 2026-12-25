@@ -11,6 +11,7 @@
  */
 import { isqrt } from './cube';
 import { FOOD } from './economy';
+import { Herds } from './herds';
 import { woodUnits } from './wood';
 
 type V = [number, number, number];
@@ -72,11 +73,18 @@ export interface GroveGround {
   clearOfBuildings(p: readonly number[], cm: number): boolean;
   /** The point r cm from c at angle a (in sixtieths of a turn). */
   around(c: readonly number[], rCm: number, a: number): V;
+  /** Whether a Storehouse could stand near by (FOOD.siteCm away). */
+  storeSite(p: readonly number[]): boolean;
   terrainAt(point: number): number;
   heightAt(point: number): number;
 }
 
+/** Step 146: a herd's number where a grove's is asked for: this and its id. */
+export const HERD_ID = 100;
+
 export class Food {
+  /** Step 146: the herds. */
+  readonly herds = new Herds();
   readonly groves: Grove[] = [];
   /** Baskets by Storehouse (building id). */
   readonly stock = new Map<number, number>();
@@ -116,8 +124,8 @@ export class Food {
     });
     const apart = (p: V, cm: number): boolean => this.groves.every((o) => d2(o.p, p) >= sq(cm));
     // 1. Every side's own.
-    sides.forEach((v, k) => {
-      for (const [lo, hi, ahead] of FOOD.ownCm) {
+    const own = (v: number, k: number, rows: readonly (readonly [number, number, number])[]): void => {
+      for (const [lo, hi, ahead] of rows) {
         const l = woodUnits(lo), h = woodUnits(hi), mid = (l + h) >> 1, a = woodUnits(ahead);
         const cand: [number, number][] = [];
         for (let p = 0; p < g.count; p++) {
@@ -132,11 +140,14 @@ export class Food {
         cand.sort((x, y) => y[1] - x[1] || x[0] - y[0]);
         for (const [p] of cand) if (apart(at(p), FOOD.apartCm) && this.put(p, at(p), v, w)) return;
       }
-    });
+    };
+    sides.forEach((v, k) => own(v, k, FOOD.ownCm));
     // 2. The shared ones: about as far from every side, each as far from the others as can be.
     const total = this.groves.length + (FOOD.shared[Math.max(0, Math.min(FOOD.shared.length - 1, sides.length - 2))] ?? 0);
     const minD = woodUnits(FOOD.sharedMinCm);
-    for (const pct of FOOD.spreadPct) {
+    let side = Infinity;
+    centres.forEach((a, k) => { for (const b of centres.slice(0, k)) side = Math.min(side, isqrt(d2(a, b))); });
+    for (const [pct, far] of [FOOD.sharedFarPct, 1000].flatMap((f) => FOOD.spreadPct.map((x) => [x, f]))) {
       if (this.groves.length >= total || sides.length < 2) break;
       const cand: number[] = [];
       for (let p = 0; p < g.count; p++) {
@@ -146,7 +157,7 @@ export class Food {
           mn = Math.min(mn, dist[k][p]);
           mx = Math.max(mx, dist[k][p]);
         }
-        if (!all || mn < minD || (mx - mn) * 100 > mx * pct) continue;
+        if (!all || mn < minD || (mx - mn) * 100 > mx * pct || mx * 100 > side * far) continue;
         cand.push(p);
       }
       const near = new Float64Array(g.count).fill(Number.MAX_SAFE_INTEGER);
@@ -165,12 +176,14 @@ export class Food {
         this.put(best, at(best), -1, w);
       }
     }
+    // 3. On islands of their own: more for each, where it can walk.
+    if (sides.length > 1 && this.groves.every((g) => g.owner >= 0)) for (let n = 0; n < FOOD.alone; n++) sides.forEach((v, k) => own(v, k, FOOD.aloneCm));
     this.version++;
   }
 
   /** A grove at grid point `point`, if enough of its plants find room round it. */
   private put(point: number, c: V, owner: number, w: GroveGround): boolean {
-    if (w.heightAt(point) < FOOD.minHeightCm || !w.clearOfBuildings(c, FOOD.buildingCm) || !w.spotOk(c, 60)) return false;
+    if (w.heightAt(point) < FOOD.minHeightCm || !w.clearOfBuildings(c, FOOD.buildingCm) || !w.spotOk(c, 60) || !w.storeSite(c)) return false;
     const want = owner >= 0 ? FOOD.plants : FOOD.sharedPlants;
     const plants: Plant[] = [];
     // Rings round the middle; every plant keeps apartPlantCm from the others and has room for its picker outside it.
@@ -317,5 +330,6 @@ export class Food {
       for (const id of g.pickers) mix(id);
     }
     for (const [k, n] of this.stock) { mix(k); mix(n); }
+    this.herds.checksum(mix);
   }
 }

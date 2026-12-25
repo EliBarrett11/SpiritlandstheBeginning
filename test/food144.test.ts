@@ -72,7 +72,9 @@ describe('step 144: groves', () => {
   it('a match without food has none, and four tribes get four of their own', () => {
     expect(match(1, [0, 1], 4, 0).units.food.groves).toHaveLength(0);
     const w = match(3, [0, 1, 2, 3], 4);
-    expect(w.units.food.groves.filter((g) => g.owner >= 0)).toHaveLength(4);
+    // (Step 146: where they can't all walk to one grove, each has two more of its own instead of the shared ones.)
+    const F = w.units.food, more = F.groves.some((g) => g.owner < 0) ? 1 : 1 + FOOD.alone;
+    for (const v of [0, 1, 2, 3]) expect(F.groves.filter((g) => g.owner === v)).toHaveLength(more);
   }, 60000);
 
   it('grows back, and at half speed once picked bare until a quarter full', () => {

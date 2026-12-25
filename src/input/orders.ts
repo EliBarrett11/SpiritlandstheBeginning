@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
-import type { Grove } from '../sim/food';
+import { HERD_ID, type Grove } from '../sim/food';
+import type { Herd } from '../sim/herds';
 import { ALIVE, CALLER, DEAD, DOWN, DROWNED, isWarrior, KIN, ORDER_NONE, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, unitsFromCm, type Unit } from '../sim/units';
 import { crackingText } from '../ui/skyText';
 import { queueMaxOf } from '../sim/lodgeLine';
@@ -87,6 +88,8 @@ export class OrderInput {
     hoverOrder: (): string => '',
     /** Step 144: whether the player has ever seen this ground (a grid point). */
     explored: (_point: number): boolean => true,
+    /** Step 146: the player sees this point now. */
+    seen: (_point: number): boolean => true,
     hoverOwn: (): boolean => false,
     /** Step 11a: any building under a screen point; every unit's screen point (Kin, warriors, Spiritcallers);
      *  the rival control switch changed (the renderer's viewer side). */
@@ -405,6 +408,18 @@ export class OrderInput {
     return null;
   }
 
+  /** Step 146: the herd under a screen point (one of its animals, standing or fallen), where the player sees it now. */
+  herdAt(x: number, y: number): Herd | null {
+    const F = this.world.units.food;
+    if (!F.on) return null;
+    const g = this.cam.screenToGround(x, y, this._g);
+    if (!g) return null;
+    const p = this.toSphere(g), r = unitsFromCm(230) ** 2;
+    const near = (q: readonly number[]): boolean => (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2 < r;
+    for (const h of F.herds.list) if (h.beasts.some((b) => near(b.p) && this.hooks.seen(b.point))) return h;
+    return null;
+  }
+
   /** The choppable tree under a screen point (its trunk or lower crown), or -1. */
   treeAt(x: number, y: number): number {
     const g = this.cam.screenToGround(x, y, this._g);
@@ -644,16 +659,17 @@ export class OrderInput {
       this.world.issue({ kind: 'build', ids: kinIds, site, queue });
       if (given(kinIds)) return true;
     }
-    // Step 144: fruit: the Kin gather it and carry it to the nearest Storehouse.
+    // Step 144: fruit (step 146: or a herd): the Kin gather it and carry it to the nearest Storehouse.
     const grove = want || !kinIds.length || site >= 0 ? null : this.groveAt(x, y);
-    if (grove) {
+    const herd = want || !kinIds.length || site >= 0 || grove ? null : this.herdAt(x, y);
+    if (grove || herd) {
       const U = this.world.units;
       if (!U.hasStorehouse(PLAYER_VILLAGE)) {
         this.say('Build a Storehouse first: that is where Kin carry food');
         return true;
       }
       if (U.foodOf(PLAYER_VILLAGE) >= U.foodRoom(PLAYER_VILLAGE)) this.say('Your Storehouses are full of food: build another one');
-      this.world.issue({ kind: 'gather', ids: kinIds, grove: grove.id, queue });
+      this.world.issue({ kind: 'gather', ids: kinIds, grove: grove ? grove.id : HERD_ID + herd!.id, queue });
       if (given(kinIds)) return true;
     }
     const tree = (want !== null && want !== 'chop') || !kinIds.length || site >= 0 ? -1 : this.treeAt(x, y);
@@ -1001,12 +1017,12 @@ export class OrderInput {
     else if (this.ownSel.size && this.mode === 'repair') want = CURSOR_BUILD;
     else if (this.ownSel.size && this.pointer.x >= 0 && !this.hooks.placing()) {
       this.hoverSite = this.mode ? -1 : this.hooks.siteAt(this.pointer.x, this.pointer.y);
-      this.hoverTree = this.mode === 'move' || this.hoverSite >= 0 || this.hooks.hoverOrder() === 'Gather food' ? -1 : this.treeAt(this.pointer.x, this.pointer.y);
+      this.hoverTree = this.mode === 'move' || this.hoverSite >= 0 || this.hooks.hoverOrder() === 'Gather food' || this.hooks.hoverOrder() === 'Hunt' ? -1 : this.treeAt(this.pointer.x, this.pointer.y);
       // 13a-fix: over your finished lodge, the Train cursor (the label beside it is the build input's).
       if (this.hooks.hoverOrder() === 'Train' && this.selKinds[0] > 0 && !this.mode) want = CURSOR_TRAIN;
       else if (this.hoverSite >= 0) want = CURSOR_BUILD;
       else if (this.hoverTree >= 0) want = CURSOR_CHOP;
-      else if (this.hooks.hoverOrder() === 'Gather food') want = 'pointer';
+      else if (this.hooks.hoverOrder() === 'Gather food' || this.hooks.hoverOrder() === 'Hunt') want = 'pointer';
       else if (this.mode !== 'chop' && this.cam.screenToGround(this.pointer.x, this.pointer.y, this._g)) want = CURSOR_MOVE;
     }
     // 13a-fix: nothing selected, over one of your buildings: the hand (a click selects it).

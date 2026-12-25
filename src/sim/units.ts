@@ -53,8 +53,9 @@ import { KIND_NEEDLE, type BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
-import { BUILD, COMBAT, COMBAT2, ECONOMY, FOOD, FORMATION, PATHING, WAR } from './economy';
-import { FED_WELL, Food, GATHER_ENOUGH, GATHER_NONE, GATHER_PLENTY, type Grove, type GroveGround } from './food';
+import { BUILD, COMBAT, COMBAT2, ECONOMY, FOOD, FORMATION, HERD, PATHING, WAR } from './economy';
+import { FED_WELL, Food, GATHER_ENOUGH, GATHER_NONE, GATHER_PLENTY, HERD_ID, type Grove, type GroveGround } from './food';
+import { HERD_GRAZE, Herds, type Herd } from './herds';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
@@ -182,7 +183,9 @@ export const JOB_WAIT = 9;
 /** Step 144: gathering: to a plant and picking there, a basket to the Storehouse (JOB_WAIT: nothing to pick just now). */
 export const JOB_PICK = 10;
 export const JOB_STORE = 11;
-export const JOB_NAMES = ['none', 'to tree', 'cutting', 'to woodpile', 'to log', 'levelling', 'building', 'fetching wood', 'bringing wood', 'waiting', 'picking', 'to Storehouse'] as const;
+/** Step 146: hunting: to the animal, and striking it down. */
+export const JOB_HUNT = 12;
+export const JOB_NAMES = ['none', 'to tree', 'cutting', 'to woodpile', 'to log', 'levelling', 'building', 'fetching wood', 'bringing wood', 'waiting', 'picking', 'to Storehouse', 'hunting'] as const;
 /** Step 9a: an order waiting in a unit's queue (Shift). Step 102: any other order too (the command, for this one unit). */
 export type QueuedOrder =
   | { readonly kind: 'move'; readonly target: readonly [number, number, number] }
@@ -214,7 +217,9 @@ export const DO_FIGHT = 6;
 export const DO_FLEE = 7;
 /** Step 144: picking food off a plant. */
 export const DO_GATHER = 8;
-export const DO_NAMES = ['none', 'chop', 'build', 'level', 'pray', 'dance', 'fight', 'flee', 'gather'] as const;
+/** Step 146: striking an animal down. */
+export const DO_HUNT = 9;
+export const DO_NAMES = ['none', 'chop', 'build', 'level', 'pray', 'dance', 'fight', 'flee', 'gather', 'hunt'] as const;
 /** A sparring partner's reaction to a swing. */
 export const REACT_BLOCK = 1;
 export const REACT_FLINCH = 2;
@@ -441,7 +446,7 @@ type UnitOrder =
   | { readonly kind: 'lodgeMana'; readonly lodge: number; readonly on: boolean }
   /** Step 102: how the village's Kin work on their own: the share (per cent) that stock the woodpile, and how many stay idle. */
   | { readonly kind: 'workPlan'; readonly village: number; readonly woodPct: number; readonly keepFree: number; readonly food?: number }
-  /** Step 144: Kin pick food at a grove (its id) and carry it to the nearest Storehouse, over and over. */
+  /** Step 144: Kin pick food at a grove (its id; step 146: or hunt a herd, HERD_ID and its id) and carry it to the nearest Storehouse, over and over. */
   | { readonly kind: 'gather'; readonly ids: readonly number[]; readonly grove: number }
   /** Step 10b: cancel training: a Kin (id) in the line, or (id 0) the last one waiting, else the one inside. */
   | { readonly kind: 'cancelTrain'; readonly lodge: number; readonly id?: number }
@@ -643,7 +648,7 @@ export interface Unit {
   groundId: number;
   /** The log on its shoulder: 0 none, 1 + species. */
   log: number;
-  /** Step 144: the basket it carries (0 none, 1 + the terrain it grew in), the grove it works at (id, 0 none) and its plant there. */
+  /** Step 144: the basket it carries (0 none, 1 + the terrain it grew in), the grove it works at (id, 0 none; step 146: HERD_ID + a herd's) and its plant there (or the animal). */
   basket: number;
   grove: number;
   plant: number;
@@ -4040,7 +4045,7 @@ export class Units {
     u.store = 0;
     // Step 144: out of its place at the grove; a basket it has not delivered is spilt.
     if (u.grove) {
-      this.food.release(u.grove, u.id);
+      this.leaveFood(u);
       u.grove = 0;
       u.plant = -1;
     }
@@ -5721,10 +5726,29 @@ export class Units {
         const [x, z] = polarCm(rCm, a % 60);
         return this.offset(c, this.basis(c), unitsFromCm(x), unitsFromCm(z));
       },
+      storeSite: (c) => FOOD.siteCm.some((r) => {
+        for (let a = 0; a < 60; a += 5) {
+          const p = this.pointOf(ground.around(c, r, a)), k = this.graph.idx[p];
+          if (this.buildings.check(this.graph.face[p], k % (N + 1), Math.trunc(k / (N + 1)), 0, true, STOREHOUSE).result === 'ok') return true;
+        }
+        return false;
+      }),
       terrainAt: (p) => this.terrain.terrainAt(this.graph.face[p], this.graph.idx[p]),
       heightAt: (p) => this.heightAt(p),
     };
     this.food.place(sides, ground);
+    this.food.herds.place(sides, {
+      ...ground,
+      graph: this.graph,
+      open: (p) => {
+        const c: V = [this.graph.pos[p * 3], this.graph.pos[p * 3 + 1], this.graph.pos[p * 3 + 2]];
+        return this.free(c, p, unitsFromCm(30)) && !this.below(c, p, HERD.wadeCm);
+      },
+      step: (a, b) => this.paths.canStep(a, b),
+      // (Above the water, a hill lake's or a stream's too.)
+      heightAt: (p) => this.wetAt(p),
+      dry: (c, p) => !this.below(c, p, HERD.wadeCm),
+    }, this.food.groves);
     const g = this.graph, N1 = N + 1, pts: number[] = [];
     for (const o of this.food.groves) {
       this.buildings.blockStone(g.face[o.point], g.idx[o.point] % N1, Math.trunc(g.idx[o.point] / N1), FOOD.blockCells);
@@ -5834,29 +5858,162 @@ export class Units {
         best = g;
       }
     }
-    if (!best) return false;
-    this.startGather(u, best, false);
+    // Step 146: or a herd grazing near one, while there are enough of it (or meat lying there).
+    let hunt: Herd | null = null;
+    for (const h of this.food.herds.list) {
+      if ((this.badGroves.get(v * 256 + HERD_ID + h.id) ?? 0) > this.tickNo || h.hunters.length >= HERD.hunters) continue;
+      const meat = this.food.herds.fallen(h, u.p);
+      if (!meat && (Herds.live(h) <= HERD.keep || h.mode !== HERD_GRAZE)) continue;
+      const at = meat?.p ?? h.p, st = this.nearStore(v, at, this.foodSpace);
+      if (!st) return false;
+      const back = isqrt(dist2(st.drop, at));
+      if (back > reach) continue;
+      const d = back + isqrt(dist2(u.p, at));
+      if (d < bd) {
+        bd = d;
+        hunt = h;
+      }
+    }
+    if (hunt) this.startHunt(u, hunt, false);
+    else if (best) this.startGather(u, best, false);
+    else return false;
     u.self = 1;
     return true;
   }
 
   /** The Gather command: Kin to a grove, those it has no place for to others near it. */
   private gatherCommand(ids: readonly number[], grove: number): void {
-    const g = this.food.grove(grove);
+    const herd = this.food.herds.herd(grove - HERD_ID);
+    const g = herd ?? this.food.grove(grove);
     if (!g) return;
     const us = ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && u.role !== ROLE_WANDERER && !isWarrior(u) && this.hasStorehouse(u.village));
     us.sort((a, b) => dist2(a.p, g.p) - dist2(b.p, g.p) || a.id - b.id);
-    for (const u of us) this.startGather(u, g, true);
+    for (const u of us) if (herd) this.startHunt(u, herd, true); else this.startGather(u, g as Grove, true);
   }
 
-  private startGather(u: Unit, g: Grove, keepLook: boolean): void {
+  private beginFood(u: Unit, keepLook: boolean): void {
     this.clearWork(u, keepLook);
     this.stopAct(u);
     this.leaveLife(u);
     if (keepLook) this.leaveWar(u);
     u.order = ORDER_GATHER;
     u.running = true;
+  }
+
+  private startGather(u: Unit, g: Grove, keepLook: boolean): void {
+    this.beginFood(u, keepLook);
     this.toPlant(u, g);
+  }
+
+  // ---------------------------------------------------------------- step 146: hunting
+  private startHunt(u: Unit, h: Herd, keepLook: boolean): void {
+    this.beginFood(u, keepLook);
+    this.toHerd(u, h);
+  }
+
+  /** Out of its place at a grove, or out of the hunting party. */
+  private leaveFood(u: Unit): void {
+    if (u.grove > HERD_ID) this.food.herds.leaveHunt(this.food.herds.herd(u.grove - HERD_ID), u.id);
+    else this.food.release(u.grove, u.id);
+  }
+
+  /** The herd a unit hunts, or undefined. */
+  huntOf(u: Unit): Herd | undefined {
+    return u.order === ORDER_GATHER ? this.food.herds.herd(u.grove - HERD_ID) : undefined;
+  }
+
+  /** To a fallen animal with something on it, else after a live one; the party full or nothing to hunt: it waits near by. */
+  private toHerd(u: Unit, h: Herd): void {
+    const H = this.food.herds;
+    u.act = DO_NONE;
+    u.acting = false;
+    u.work = 0;
+    u.stall = 0;
+    if (u.grove !== HERD_ID + h.id) this.leaveFood(u);
+    u.grove = HERD_ID + h.id;
+    u.plant = -1;
+    const joined = H.join(h, u.id);
+    const b = joined ? H.fallen(h, u.p) ?? (u.self && Herds.live(h) <= HERD.keep ? undefined : H.quarry(h, u.p, this.tickNo)) : undefined;
+    if (!b) {
+      if (u.self) return this.orderDone(u);
+      u.job = JOB_WAIT;
+      u.speed = 0;
+      return;
+    }
+    u.plant = b.id;
+    u.running = true;
+    u.job = b.meat > 0 ? JOB_PICK : JOB_HUNT;
+    this.toBeast(u, b.p);
+  }
+
+  /** To its own side of an animal. */
+  private toBeast(u: Unit, p: readonly number[]): void {
+    const [x, z] = polarCm(120, (u.id * 17) % 60);
+    const by = this.offset(p, this.basis(p), unitsFromCm(x), unitsFromCm(z));
+    const at = this.deep(by, this.pointOf(by)) ? p : by;
+    u.face[0] = p[0]; u.face[1] = p[1]; u.face[2] = p[2];
+    this.setTarget(u, at);
+    this.seek(u, at);
+  }
+
+  /** Each tick: one that hunts or cuts up what fell. */
+  private huntTick(u: Unit, h: Herd): void {
+    const H = this.food.herds, near = unitsFromCm(HERD.reachCm);
+    if (u.job === JOB_WAIT) {
+      u.work++;
+      if (u.self || u.queue.length || u.work >= FOOD.waitTicks) this.orderDone(u);
+      else if ((this.tickNo + u.id) % 10 === 0 && (Herds.live(h) || Herds.meat(h))) this.toHerd(u, h);
+      return;
+    }
+    if (u.job !== JOB_HUNT && u.job !== JOB_PICK) return;
+    const b = h.beasts.find((x) => x.id === u.plant);
+    // Gone, or fallen since: whatever there is now.
+    if (!b || (u.job === JOB_HUNT) !== b.meat < 0) return this.toHerd(u, h);
+    if (dist2(u.p, b.p) > near * near) {
+      u.acting = false;
+      u.act = DO_NONE;
+      u.running = true;
+      if (u.job === JOB_HUNT) H.quarry(h, u.p, this.tickNo);
+      // It moves about: after it.
+      const off = unitsFromCm(150);
+      if ((this.tickNo + u.id) % 5 === 0 && (dist2(u.target, b.p) > off * off || !u.walking)) this.toBeast(u, b.p);
+      if (u.stall === 0) { u.stallP[0] = u.p[0]; u.stallP[1] = u.p[1]; u.stallP[2] = u.p[2]; }
+      if (++u.stall < BUILD.stuckTicks) return;
+      const moved = dist2(u.p, u.stallP) >= unitsFromCm(200) * unitsFromCm(200);
+      u.stall = 0;
+      if (moved) return;
+      this.badGroves.set(u.village * 256 + u.grove, this.tickNo + BUILD.badTreeTicks);
+      return this.orderDone(u);
+    }
+    if (!u.acting) {
+      this.unwait(u);
+      u.path = null;
+      this.setTarget(u, u.p);
+      u.running = false;
+      u.speed = 0;
+      u.acting = true;
+      u.work = 0;
+      u.act = u.job === JOB_HUNT ? DO_HUNT : DO_GATHER;
+    }
+    u.face[0] = b.p[0]; u.face[1] = b.p[1]; u.face[2] = b.p[2];
+    if (u.job === JOB_HUNT) return H.strike(h, this.tickNo);
+    if (++u.work < HERD.cutTicks) return;
+    const st = H.cut(h, b.id) ? this.nearStore(u.village, u.p, this.foodSpace) : undefined;
+    if (!st) return this.orderDone(u);
+    this.food.picked[u.village]++;
+    this.carryBasket(u, st, 1 + h.terrain);
+  }
+
+  private carryBasket(u: Unit, st: Store, basket: number): void {
+    u.act = DO_NONE;
+    u.acting = false;
+    u.work = 0;
+    u.basket = basket;
+    u.carrying = true;
+    u.job = JOB_STORE;
+    u.running = true;
+    u.face[0] = u.face[1] = u.face[2] = 0;
+    this.toStore(u, st);
   }
 
   /** To a free plant of the grove; none free (or nothing on it): it stands and waits. */
@@ -5865,7 +6022,7 @@ export class Units {
     u.acting = false;
     u.work = 0;
     u.stall = 0;
-    if (u.grove !== g.id) this.food.release(u.grove, u.id);
+    if (u.grove !== g.id) this.leaveFood(u);
     u.grove = g.id;
     u.plant = this.food.claim(g, u.id, u.p);
     if (u.plant < 0) {
@@ -5903,7 +6060,7 @@ export class Units {
       return;
     }
     if (u.job !== JOB_STORE) return;
-    const g = this.food.grove(u.grove);
+    const g = this.food.grove(u.grove), h = this.huntOf(u);
     if (u.basket && !this.food.put1(u.store)) {
       // Full (or gone): another one, else the basket is lost and the work is over.
       const st = this.nearStore(u.village, u.p, this.foodSpace);
@@ -5913,14 +6070,22 @@ export class Units {
     u.basket = 0;
     u.carrying = false;
     // Its own idea: it looks at the village's work again. Your order: back for more, unless something waits behind it.
-    if (!g || u.self || u.queue.length || !this.nearStore(u.village, u.p, this.foodSpace)) return this.orderDone(u);
-    this.toPlant(u, g);
+    // (Step 146: Kin of their own mind too fetch the rest of what they brought down.)
+    if (h && u.self && !u.queue.length && Herds.meat(h) > 0 && this.foodHands(u.village)) return this.toHerd(u, h);
+    if ((!g && !h) || u.self || u.queue.length || !this.nearStore(u.village, u.p, this.foodSpace)) return this.orderDone(u);
+    if (h) this.toHerd(u, h);
+    else this.toPlant(u, g!);
   }
 
   /** Each tick: gatherers at their plants pick; those with nothing to pick look again. */
   private pickTick(): void {
     for (const u of this.list) {
       if (u.order !== ORDER_GATHER || u.state !== ALIVE || u.pend) continue;
+      const h = this.huntOf(u);
+      if (h) {
+        this.huntTick(u, h);
+        continue;
+      }
       const g = this.food.grove(u.grove);
       if (!g) {
         this.orderDone(u);
@@ -5937,20 +6102,9 @@ export class Units {
         }
         this.food.release(g.id, u.id);
         u.plant = -1;
-        u.act = DO_NONE;
-        u.acting = false;
-        u.work = 0;
         const st = this.nearStore(u.village, u.p, this.foodSpace);
-        if (!st) {
-          this.orderDone(u);
-          continue;
-        }
-        u.basket = 1 + g.terrain;
-        u.carrying = true;
-        u.job = JOB_STORE;
-        u.running = true;
-        u.face[0] = u.face[1] = u.face[2] = 0;
-        this.toStore(u, st);
+        if (st) this.carryBasket(u, st, 1 + g.terrain);
+        else this.orderDone(u);
       } else if (u.job === JOB_PICK && u.plant >= 0) {
         // It can't get there (12b's rule for trees): it gives the grove up for a while.
         if (u.stall === 0) { u.stallP[0] = u.p[0]; u.stallP[1] = u.p[1]; u.stallP[2] = u.p[2]; }
@@ -8357,6 +8511,7 @@ export class Units {
     if (this.wyrms.length) this.wyrmTick();
     this.workTick();
     if (this.food.on) {
+      this.food.herds.step(this.tickNo);
       this.pickTick();
       this.eatTick();
     }

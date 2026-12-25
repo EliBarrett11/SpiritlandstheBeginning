@@ -69,6 +69,7 @@ export const CONTROLS: readonly Group[] = [
   ]],
   ['Food', [
     ['Right-click a grove', 'The selected Kin gather there and carry baskets to the nearest Storehouse'],
+    ['Right-click a herd', 'Up to four Kin hunt it together; each animal gives 8 baskets'],
     ['Settings: Food', 'How much idle Kin gather on their own (within 40 m of a Storehouse)'],
   ]],
   ['Huts', [

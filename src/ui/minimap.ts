@@ -6,7 +6,7 @@ import { CAP_RAD, dirToMap, groundColour, mapFrame, mapToDir, type MapFrame, typ
 export interface MapDot {
   p: readonly number[];
   tribe: number;
-  kind: 'unit' | 'warrior' | 'caller' | 'building' | 'village' | 'food';
+  kind: 'unit' | 'warrior' | 'caller' | 'building' | 'village' | 'food' | 'herd';
 }
 
 const SIZE = 196;
@@ -208,7 +208,7 @@ export class Minimap {
     // Buildings, then people, then the Spiritcallers on top.
     for (const pass of ['building', 'unit', 'caller'] as const)
       for (const dt of dots) {
-        const k = dt.kind === 'warrior' ? 'unit' : dt.kind === 'village' || dt.kind === 'food' ? 'building' : dt.kind;
+        const k = dt.kind === 'warrior' ? 'unit' : dt.kind === 'village' || dt.kind === 'food' || dt.kind === 'herd' ? 'building' : dt.kind;
         if (k !== pass) continue;
         const q = P(dt.p);
         if (!q.inside) continue;
@@ -225,6 +225,18 @@ export class Minimap {
           g.lineWidth = 1;
           g.beginPath();
           g.arc(q.x, q.y, 2.8, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+        } else if (dt.kind === 'herd') {
+          // Step 146: a herd in sight: a pale hide.
+          g.fillStyle = '#d8b27a';
+          g.strokeStyle = 'rgba(0,0,0,0.75)';
+          g.lineWidth = 1;
+          g.beginPath();
+          g.moveTo(q.x - 3.4, q.y - 2.4);
+          g.lineTo(q.x + 3.4, q.y - 2.4);
+          g.lineTo(q.x, q.y + 3.4);
+          g.closePath();
           g.fill();
           g.stroke();
         } else if (dt.kind === 'village') {

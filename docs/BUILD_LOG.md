@@ -4,6 +4,27 @@ Newest entry at the top.
 
 ---
 
+## Step 146: herds to hunt (2026-12-25)
+
+Third of the three food steps Elliott approved. The next ones (raids and carriers, then feasts, rations, weather and fish) wait until he has played these.
+
+- **Herds** (`src/sim/herds.ts`): two in a 1v1, at like distances from both sides: red deer (Greenwood, Emberleaf), antelope (Sunscar), zebra (Goldgrass), caribou (Frostmoor) and goats (Stonecrown), eight each. A herd grazes at one place, then walks on to the next of its three, so a good Storehouse spot by a herd moves.
+- **Hunting:** right-click a herd with Kin. Up to four hunt together with their belt axes; one animal falls, the rest run to the next place, and it gives 8 baskets, carried one by one. More Kin than that wait near by. Idle Kin hunt by themselves within 40 m of a Storehouse, but leave three alive.
+- Two or more left: a young one about every 80 seconds. Hunted out: a new herd of four after 5 minutes. Any tribe may hunt any herd.
+- **Look** (`src/render/herdView.ts`): the wildlife's own bodies; they walk, run, graze, look up when hunters come and fall on their side. Drawn only where the player sees now, marked on the minimap while in sight. Matches with food no longer show the look-only deer, antelope, zebra, caribou and goats, so every one you see can be hunted.
+- **Fairer food spots:** shared groves and herds no longer land on the far side of the planet, and every one has room for a Storehouse near by. Where the sides can't walk to each other, each gets two more groves and a herd of its own.
+- Saves from before this version can't be continued.
+
+**Measured:** MEASURED
+
+**Tests:** TESTS
+
+**Perf:** not measured (cloud machine): please press F3 near a herd (part "Herds", target 0.1 ms).
+
+**Time:** coding 40 min, fixing 25, tests 25. Slowest: animals crossed ponds and streams in a straight line; they now keep to the herd's trail.
+
+---
+
 ## Step 145: eating, and what an empty Storehouse costs (2026-12-25)
 
 Second of Elliott's three approved food steps (plan: https://claude.ai/artifact/Lf4XbFoSCQB42iUPUNAi52). Goes live together with step 144.

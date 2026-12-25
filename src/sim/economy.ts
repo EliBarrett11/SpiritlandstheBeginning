@@ -221,12 +221,19 @@ export const FOOD = {
    *  spreadPct of each other; so far apart. */
   shared: [3, 3, 4] as readonly number[],
   sharedMinCm: 10000,
+  /** Not further from a side than the nearest two sides lie apart (this per cent of it), while there is room. */
+  sharedFarPct: 82,
+  /** Where the sides cannot walk to each other: two more of their own, by distance as ownCm. */
+  aloneCm: [[10000, 15000, 0], [9000, 20000, 0], [6000, 25000, 0]] as readonly (readonly [number, number, number])[],
+  alone: 2,
   spreadPct: [10, 20, 35] as readonly number[],
   sharedApartCm: 5000,
   /** Any two groves at least this far apart; from buildings; and at least this far above the sea. */
   apartCm: 3000,
   buildingCm: 2000,
   minHeightCm: 60,
+  /** A Storehouse must have room to stand this near a grove (step 146: or a herd's first place), nearest to furthest. */
+  siteCm: [1700, 1950, 2200, 2450, 2700] as readonly number[],
   /** Its plants: rings round the middle (cm), a try every ringStep sixtieths of a turn, plants apartPlantCm apart with
    *  plantRoomCm free round them; the picker stands standCm outside; a plant blocks walking within plantCm. */
   ringsCm: [420, 560, 700] as readonly number[],
@@ -272,6 +279,60 @@ export const FOOD = {
   /** A destroyed Storehouse: per cent of its wood that lies about as logs (at most spillMax), the rest is lost. */
   spillPct: 50,
   spillMax: 24,
+} as const;
+
+/** Step 146: herds to hunt (src/sim/herds.ts). Lengths in cm, times in ticks. */
+export const HERD = {
+  /** Herds in a match of 2, 3, 4 sides; their distances to the sides within spreadPct of each other; at least so far from
+   *  every Spirit Circle, from groves and other herds, and above the sea. */
+  herds: [2, 3, 3] as readonly number[],
+  spreadPct: [12, 18, 24, 30, 36, 60] as readonly number[],
+  minCm: 6000,
+  /** Nor further from a side than this per cent of what the nearest two sides lie apart. */
+  farPct: 82,
+  /** Where the sides cannot walk to each other: a herd each, at most this far off. */
+  aloneCm: 20000,
+  apartCm: 4000,
+  minHeightCm: 60,
+  /** Its grazing places: how many, the nearest and furthest two of them lie apart, how much more uneven the others may lie,
+   *  and how far they keep from groves. */
+  places: 3,
+  legCm: [2200, 5000] as const,
+  placePct: 20,
+  groveCm: 1500,
+  /** The most grid points looked at for a way between two places; ground lower than this is no way for it. */
+  routePoints: 30000,
+  wadeCm: 5,
+  /** Grid points of its way a herd remembers; an animal further than this from the middle takes the straight way. */
+  trail: 16,
+  farCm: 1500,
+  /** Ticks an animal can swim (one left behind by the herd, or one whose land was sunk). */
+  swimTicks: 300,
+  /** Animals in a full herd and in a new one; ticks to a young one (two or more left) and to a new herd once hunted out. */
+  max: 8,
+  newSize: 4,
+  breedTicks: 800,
+  newTicks: 3000,
+  /** It grazes at least this long at a place, up to twice that; within roamCm of its middle, a few steps every strayTicks. */
+  grazeTicks: 700,
+  roamCm: 650,
+  strayTicks: 130,
+  /** Speeds a tick: straying, walking on, running (Kin run 33). */
+  strayCm: 7,
+  walkCm: 11,
+  runCm: 60,
+  /** Hunters a herd at most; how near they come to strike; ticks of blows one animal takes, together; and after how long
+   *  without a blow it is let go. */
+  hunters: 4,
+  reachCm: 190,
+  killWork: 60,
+  loseTicks: 100,
+  /** Baskets on a fallen animal, ticks to cut one off it, and how long it lies before it is no good. */
+  baskets: 8,
+  cutTicks: 30,
+  rotTicks: 3000,
+  /** Kin hunting on their own leave this many alive. */
+  keep: 3,
 } as const;
 
 /**
