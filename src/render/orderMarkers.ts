@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { length, smoothstep, uniform, uv } from 'three/tsl';
 import type { World } from '../sim';
+import { HERD_ID } from '../sim/food';
 import { ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, ORDER_GUARD, ORDER_MOVE, ORDER_STAY, ORDER_TRAIN, type QueuedOrder, type Unit } from '../sim/units';
 import { CUTOUT_LAYER, type TreeView } from './trees';
 import { R } from './terrainMath';
@@ -181,7 +182,7 @@ export class OrderMarkers {
     if (c.target) return !!this.at(c.target[0], c.target[1], c.target[2], out);
     const id = c.site ?? c.lodge ?? c.tower ?? c.building;
     if (id) return this.building(world, id, out);
-    const grove = c.grove ? world.units.food.grove(c.grove) : undefined;
+    const grove = c.grove ? world.units.food.grove(c.grove) ?? world.units.food.herds.herd(c.grove - HERD_ID) : undefined;
     if (grove) return !!this.at(grove.p[0], grove.p[1], grove.p[2], out);
     if (c.unit) {
       const foe = world.units.byId(c.unit);
@@ -194,7 +195,7 @@ export class OrderMarkers {
   private current(world: World, u: Unit, out: THREE.Vector3): boolean {
     if (u.order === ORDER_MOVE) return !!this.at(u.target[0], u.target[1], u.target[2], out);
     if (u.order === ORDER_CHOP && u.tree >= 0) return !!this.treeAt(u.tree, out);
-    const grove = u.order === ORDER_GATHER ? world.units.food.grove(u.grove) : undefined;
+    const grove = u.order === ORDER_GATHER ? world.units.food.grove(u.grove) ?? world.units.huntOf(u) : undefined;
     if (grove) return !!this.at(grove.p[0], grove.p[1], grove.p[2], out);
     if (u.order === ORDER_AMOVE || u.order === ORDER_GUARD) return !!this.at(u.post[0], u.post[1], u.post[2], out);
     if (u.order === ORDER_BUILD) return this.building(world, u.site, out);

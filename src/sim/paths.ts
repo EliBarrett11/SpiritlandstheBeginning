@@ -304,6 +304,12 @@ export class PathFinder {
     return seen;
   }
 
+  /** Step 146: whether a point's neighbour can be stepped to: not too steep. */
+  canStep(a: number, b: number): boolean {
+    for (let k = this.g.nStart[a]; k < this.g.nStart[a + 1]; k++) if (this.g.nList[k] === b) return !this.steep(a, b, k);
+    return false;
+  }
+
   /** Whether a step (neighbour entry k, from a to b) is too steep. */
   private steep(a: number, b: number, k: number): boolean {
     const dh = this.heightAt(b) - this.heightAt(a);

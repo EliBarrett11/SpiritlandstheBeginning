@@ -246,6 +246,8 @@ export class WildlifeBrain {
 
   /** Lowest graphics: fewer deer and antelope (each is a full skinned body). */
   lite = false;
+  /** Step 146: the rules have herds of their own (herdView.ts), so none of the look-only ones that nobody could hunt. */
+  herds = false;
   /** Tools: hold every animal still (for close-up shots). */
   frozen = false;
 
@@ -274,6 +276,7 @@ export class WildlifeBrain {
       const list = this.beside(here, f);
       for (const sp of SPECIES) {
         const r = WILDLIFE_RULES[sp];
+        if (this.herds && isDeerLike(sp)) continue;
         if (fr.altitude > r.maxAltitude || (r.dayOnly && fr.night) || (r.nightOnly && !fr.night)) continue;
         // (The area round a high camera is bigger: more groups, up to the species' cap.)
         const area = Math.min(2.2, Math.max(0.6, (fr.radiusM / 80) ** 2));

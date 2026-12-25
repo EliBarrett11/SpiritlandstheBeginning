@@ -17,7 +17,7 @@ import { BREATHLESS_S, GUARD_HOLD_S, GUARD_M, lookTurn, looksAbout, HUNGRY_KIN, 
 import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT, EVE_WATCH } from '../sim/units';
 import { DRILL_PRACTICE, DRILL_SIT, DUMMY_KIN, HIT_FIRE, isWarrior, ORDER_ATTACK, type Dummy } from '../sim/units';
 import { SKY_RULES } from '../sim/skystone';
-import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_GATHER, DO_LEVEL, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, REACT_BLOCK, type Unit } from '../sim/units';
+import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_GATHER, DO_HUNT, DO_LEVEL, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, REACT_BLOCK, type Unit } from '../sim/units';
 import { faceDown, mixPoses, movePose, ragdollPose, startRagdoll, stepRagdoll, type Ragdoll } from './kinRagdoll';
 import { chopPlacement, lowPoints, propTip, tipTrack, type Placement } from './kinProps';
 import { KinFx } from './kinFx';
@@ -1877,6 +1877,10 @@ export class KinView {
       // Step 144: picking fruit: both hands busy at the bush (the lashing clip, without its cord).
       case DO_GATHER:
         return 'tie';
+      // Step 146: blows with the belt axe.
+      case DO_HUNT:
+        p.prop = 1;
+        return 'hammer';
       case DO_DANCE:
         return ['dance-a', 'dance-b', 'dance-c'][(p.id + p.look.manner) % 3];
       case DO_FIGHT:
