@@ -52,8 +52,8 @@ export class OrderInput {
   private cursor = '';
   private readonly treeBase: Float32Array;
   private readonly treeTop: Float32Array;
-  private readonly counts = { chopping: 0, carrying: 0, moving: 0, idle: 0, building: 0, training: 0, total: 0 };
-  private readonly selCounts = { chopping: 0, carrying: 0, moving: 0, idle: 0, building: 0, training: 0, total: 0 };
+  private readonly counts = { chopping: 0, gathering: 0, carrying: 0, moving: 0, idle: 0, building: 0, training: 0, total: 0 };
+  private readonly selCounts = { chopping: 0, gathering: 0, carrying: 0, moving: 0, idle: 0, building: 0, training: 0, total: 0 };
   private readonly ownSel = new Set<number>();
   private readonly _v = new THREE.Vector3();
   private readonly _w = new THREE.Vector3();

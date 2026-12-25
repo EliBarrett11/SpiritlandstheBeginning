@@ -53,12 +53,13 @@ import { KIND_NEEDLE, type BoulderList } from './boulders';
 import { CAMPFIRE, CIRCLE, DAMAGED, DESTROYED, FACING_DIRS, FINISHED, HEALTH_FULL, HUT, PLOT, PROGRESS_FULL, SIZE_LARGE, nearestFacing, type Building, type Buildings, type PlaceResult } from './buildings';
 import { CLOCK, DayClock, hash32, inWindow } from './dayClock';
 import { CAMPFIRE_LAYOUT, CIRCLE_LAYOUT, campfireSeats, circleStones, polarCm } from './gathering';
-import { BUILD, COMBAT, COMBAT2, ECONOMY, FORMATION, PATHING, WAR } from './economy';
+import { BUILD, COMBAT, COMBAT2, ECONOMY, FOOD, FORMATION, PATHING, WAR } from './economy';
+import { Food, GATHER_ENOUGH, GATHER_NONE, GATHER_PLENTY, type Grove, type GroveGround } from './food';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
 import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, Spells, type ManaCounts, type ManaTaker } from './spells';
-import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT } from './buildings';
+import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT, STOREHOUSE } from './buildings';
 import { HEAD_RULES, Heads, type HeadGift } from './heads';
 import { HALL_RULES, hallChecksum, isBlessed, newHall, type Hall } from './hall';
 import { newSkyStone, SKY_RULES, skyChecksum, skyStep, type SkyStone, type Wyrm } from './skystone';
@@ -124,7 +125,9 @@ export const ORDER_GUARD = 11;
 export const ORDER_CAST = 12;
 /** Step 130: sent inside a Hut (u.stay): walking to its door, then in there until told to come out. */
 export const ORDER_STAY = 13;
-export const ORDER_NAMES = ['none', 'move', 'village life', 'task', 'act', 'chop', 'build', 'haul', 'train', 'attack', 'attack-move', 'guard', 'cast', 'inside'] as const;
+/** Step 137: gathering food: to a grove, picking a basket, carrying it to a Storehouse, and back. */
+export const ORDER_GATHER = 14;
+export const ORDER_NAMES = ['none', 'move', 'village life', 'task', 'act', 'chop', 'build', 'haul', 'train', 'attack', 'attack-move', 'guard', 'cast', 'inside', 'gather'] as const;
 /** Step 10b: a trained warrior (Shieldbearer, Emberthrower, Truthsinger or Shade; not the debug Wanderer). */
 export const isWarrior = (u: { role: number }): boolean => u.role >= ROLE_SHIELD && u.role <= ROLE_SHADE;
 /** Step 10b: an idle warrior's drill: standing, practising, sitting (at night). */
@@ -176,14 +179,17 @@ export const JOB_WORK = 6;
 export const JOB_FETCH = 7;
 export const JOB_BRING = 8;
 export const JOB_WAIT = 9;
-export const JOB_NAMES = ['none', 'to tree', 'cutting', 'to woodpile', 'to log', 'levelling', 'building', 'fetching wood', 'bringing wood', 'waiting'] as const;
+/** Step 137: gathering: to a plant and picking there, a basket to the Storehouse (JOB_WAIT: nothing to pick just now). */
+export const JOB_PICK = 10;
+export const JOB_STORE = 11;
+export const JOB_NAMES = ['none', 'to tree', 'cutting', 'to woodpile', 'to log', 'levelling', 'building', 'fetching wood', 'bringing wood', 'waiting', 'picking', 'to Storehouse'] as const;
 /** Step 9a: an order waiting in a unit's queue (Shift). Step 102: any other order too (the command, for this one unit). */
 export type QueuedOrder =
   | { readonly kind: 'move'; readonly target: readonly [number, number, number] }
   | { readonly kind: 'chop'; readonly tree: number }
   | { readonly kind: 'order'; readonly cmd: UnitCommand };
 /** Step 102: the orders that wait their turn when given with Shift (moves and chops did already). */
-const LINE_UP: ReadonlySet<string> = new Set(['build', 'attack', 'attackMove', 'guard', 'patrol', 'postTower', 'trainAt', 'pray', 'worship', 'crack', 'repair', 'craft', 'board']);
+const LINE_UP: ReadonlySet<string> = new Set(['build', 'attack', 'attackMove', 'guard', 'patrol', 'postTower', 'trainAt', 'pray', 'worship', 'crack', 'repair', 'craft', 'board', 'gather']);
 
 /** Step 7c: what a unit is doing to its body. */
 export const ALIVE = 0;
@@ -206,7 +212,9 @@ export const DO_PRAY = 4;
 export const DO_DANCE = 5;
 export const DO_FIGHT = 6;
 export const DO_FLEE = 7;
-export const DO_NAMES = ['none', 'chop', 'build', 'level', 'pray', 'dance', 'fight', 'flee'] as const;
+/** Step 137: picking food off a plant. */
+export const DO_GATHER = 8;
+export const DO_NAMES = ['none', 'chop', 'build', 'level', 'pray', 'dance', 'fight', 'flee', 'gather'] as const;
 /** A sparring partner's reaction to a swing. */
 export const REACT_BLOCK = 1;
 export const REACT_FLINCH = 2;
@@ -432,7 +440,9 @@ type UnitOrder =
   /** Step 135: the lodge takes mana for its training (on), or none: the one inside waits. */
   | { readonly kind: 'lodgeMana'; readonly lodge: number; readonly on: boolean }
   /** Step 102: how the village's Kin work on their own: the share (per cent) that stock the woodpile, and how many stay idle. */
-  | { readonly kind: 'workPlan'; readonly village: number; readonly woodPct: number; readonly keepFree: number }
+  | { readonly kind: 'workPlan'; readonly village: number; readonly woodPct: number; readonly keepFree: number; readonly food?: number }
+  /** Step 137: Kin pick food at a grove (its id) and carry it to the nearest Storehouse, over and over. */
+  | { readonly kind: 'gather'; readonly ids: readonly number[]; readonly grove: number }
   /** Step 10b: cancel training: a Kin (id) in the line, or (id 0) the last one waiting, else the one inside. */
   | { readonly kind: 'cancelTrain'; readonly lodge: number; readonly id?: number }
   /** Step 10b: a lodge's rally point (null clears it: new warriors stand in its yard). */
@@ -496,7 +506,10 @@ type UnitOrder =
   /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
   | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'growHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'lodgeMana', 'workPlan', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'gather', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'growHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'lodgeMana', 'workPlan', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'holdGround', 'sneak', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
+
+/** What a village's (or a selection's) Kin are doing, for the interface. */
+export interface WorkCounts { chopping: number; gathering: number; carrying: number; moving: number; idle: number; building: number; training: number; total: number }
 
 /** Step 9b: where a Hut site's builders work, where its wood is put down and its door (sphere points), and its village. */
 export interface SiteInfo {
@@ -630,6 +643,12 @@ export interface Unit {
   groundId: number;
   /** The log on its shoulder: 0 none, 1 + species. */
   log: number;
+  /** Step 137: the basket it carries (0 none, 1 + the terrain it grew in), the grove it works at (id, 0 none) and its plant there. */
+  basket: number;
+  grove: number;
+  plant: number;
+  /** Step 137: the store (woodpile or Storehouse, building id) it is on its way to. */
+  store: number;
   /** Step 9b: the Hut it builds (building id; 0 none), its home Hut (0 homeless), where a carried log goes (a site id; 0 the woodpile). */
   site: number;
   homeId: number;
@@ -773,6 +792,17 @@ export interface Raptor {
   struck: number;
   readonly t0: number;
   readonly until: number;
+}
+
+/** Step 9a: a woodpile, or (step 137) a finished Storehouse: where carriers put things down (drop) and which way it looks. */
+export interface Store {
+  readonly id: number;
+  readonly village: number;
+  readonly centre: V;
+  readonly drop: V;
+  readonly front: V;
+  /** Keeps food too (a Storehouse). */
+  readonly food: boolean;
 }
 
 /** Step 11a: a fireball in flight (two leave an Emberthrower's hands at once). */
@@ -1105,9 +1135,17 @@ export class Units {
   private pathLayout = -1;
   /** Spell book: where Wildwood looks for its next spare tree place. */
   private wildNext = 0;
-  /** Per village: its woodpile (building id, where carriers put the log down) and the woodpile's standing search. */
-  readonly piles: ({ id: number; centre: V; drop: V; front: V } | null)[] = [];
-  private readonly fields: (Search | null)[] = [];
+  /** Per village: its woodpile (building id, where carriers put the log down). */
+  readonly piles: (Store | null)[] = [];
+  /** Step 137: per village, every place its wood can lie: the woodpile first, then its finished Storehouses (by id). */
+  readonly stores: Store[][] = [];
+  /** Step 137: every store by building id, and the standing search of each (made when first needed). */
+  private readonly storeById = new Map<number, Store>();
+  private readonly fields = new Map<number, Search>();
+  /** Step 137: food: the groves and the Storehouses' baskets. */
+  readonly food = new Food();
+  /** Step 137, per village: how its Kin gather on their own (GATHER_*). */
+  readonly foodPlan: number[] = [];
   /** Searches units are waiting on (released when the last has read its path). */
   private readonly searchRefs = new Map<Search, number>();
   private nextId = 1;
@@ -1310,6 +1348,7 @@ export class Units {
       this.busy.push(1); // step 12b: Kin work on their own, on by default
       this.woodPct.push(0);
       this.keepFree.push(0);
+      this.foodPlan.push(GATHER_ENOUGH);
       this.kills.push(0);
       this.logsCut.push(0);
       this.casts.push(0);
@@ -1349,7 +1388,7 @@ export class Units {
 
   /** Step 135: a Kin on a job: chopping, building, hauling, crafting a vessel, praying, cracking the Sky Stone, dancing. */
   private atWork(u: Unit): boolean {
-    if (u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_HAUL || u.craft) return true;
+    if (u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_HAUL || u.order === ORDER_GATHER || u.craft) return true;
     if (u.order === ORDER_ACT) return u.act !== DO_FIGHT && u.act !== DO_FLEE;
     return u.order === ORDER_WANDER && u.eve === EVE_DANCE && u.acting;
   }
@@ -2312,7 +2351,7 @@ export class Units {
     if (this.tickNo % 10 === 5 && this.zonesDue < 0) {
       let key = '';
       for (const b of this.buildings.list) {
-        if (b.state === DESTROYED || b.type === WOODPILE) continue;
+        if (b.state === DESTROYED || b.type === WOODPILE || b.type === STOREHOUSE) continue;
         if (b.progress < PROGRESS_FULL && (b.kin === 1 || (b.type !== CIRCLE && b.type !== CAMPFIRE))) continue;
         if (this.villageOfSite(b) >= 0) key += (key ? ',' : '') + b.id;
       }
@@ -2787,7 +2826,7 @@ export class Units {
 
   /** Step 59: the sick cannot work: a Kin chopping, building or hauling goes back to village life. */
   private sickStopWork(u: Unit): void {
-    if (u.type === KIN && !isWarrior(u) && (u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_HAUL)) this.goLife(u);
+    if (u.type === KIN && !isWarrior(u) && (u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_HAUL || u.order === ORDER_GATHER)) this.goLife(u);
   }
 
   /** Step 59: sick in the open: true when this one is (sick or) still sick. */
@@ -3296,7 +3335,7 @@ export class Units {
     const seeds: number[][] = Array.from({ length: V }, () => []);
     const ids: number[] = [];
     for (const b of this.buildings.list) {
-      if (b.state === DESTROYED || b.type === WOODPILE) continue;
+      if (b.state === DESTROYED || b.type === WOODPILE || b.type === STOREHOUSE) continue;
       if (b.progress < PROGRESS_FULL && (b.kin === 1 || (b.type !== CIRCLE && b.type !== CAMPFIRE))) continue;
       const v = this.villageOfSite(b);
       if (v < 0 || v >= V) continue;
@@ -3566,7 +3605,7 @@ export class Units {
       state: ALIVE, stateT: 0, from: [0, 0, 0], land: [0, 0, 0], killed: false,
       act: DO_NONE, acting: false, actId: -1, foe: 0, swing: -1, swingKind: 0, react: -1, reactKind: 0, nextSwing: 0, wading: false, nerve: 100, routed: false, hitT: -1, hitKind: 0, hitBy: 0, atSide: -1,
       eve: EVE_NONE, seat: -1, hutId: 0,
-      path: null, pathI: 0, pend: null, pendRev: -1, job: JOB_NONE, tree: -1, slot: -1, work: 0, groundId: 0, log: 0,
+      path: null, pathI: 0, pend: null, pendRev: -1, job: JOB_NONE, tree: -1, slot: -1, work: 0, groundId: 0, log: 0, basket: 0, grove: 0, plant: -1, store: 0,
       site: 0, homeId: 0, dest: 0, moveIn: 0, born: -1, anchor: [0, 0, 0], queue: [], patrol: null,
       lodge: 0, inside: false, stay: 0, post: [p[0], p[1], p[2]], guard: [0, 0, 0], hold: false, tower: 0, onTower: false, towerSoak: 0, dummy: 0, drill: DRILL_NONE, chant: false, sneak: false,
       spell: -1, castAt: [0, 0, 0], castTick: -1, self: 0, carrier: 0, forSite: 0, stall: 0, stallP: [0, 0, 0],
@@ -3798,6 +3837,7 @@ export class Units {
         if (cmd.village >= 0 && cmd.village < this.busy.length) {
           this.woodPct[cmd.village] = Math.max(0, Math.min(100, cmd.woodPct | 0));
           this.keepFree[cmd.village] = Math.max(0, cmd.keepFree | 0);
+          if (cmd.food !== undefined) this.foodPlan[cmd.village] = Math.max(GATHER_NONE, Math.min(GATHER_PLENTY, cmd.food | 0));
         }
         break;
       case 'trainAt':
@@ -3819,6 +3859,9 @@ export class Units {
         break;
       case 'pray':
         this.pray(cmd.ids);
+        break;
+      case 'gather':
+        this.gatherCommand(cmd.ids, cmd.grove);
         break;
       case 'worship':
         this.worship(cmd.ids, cmd.head);
@@ -3931,7 +3974,7 @@ export class Units {
   // ---------------------------------------------------------------- step 9a: orders, paths and wood
   /** Has an order running (a Shift order waits for it). */
   private ordered(u: Unit): boolean {
-    return u.order === ORDER_MOVE || u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_HAUL || (u.order === ORDER_TASK && u.queue.length > 0);
+    return u.order === ORDER_MOVE || u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_HAUL || u.order === ORDER_GATHER || (u.order === ORDER_TASK && u.queue.length > 0);
   }
 
   /** Step 102: ids whose own job (not your order) the command being applied ends. */
@@ -3993,6 +4036,17 @@ export class Units {
     u.dest = 0;
     u.carrier = 0;
     u.forSite = 0;
+    u.store = 0;
+    // Step 137: out of its place at the grove; a basket it has not delivered is spilt.
+    if (u.grove) {
+      this.food.release(u.grove, u.id);
+      u.grove = 0;
+      u.plant = -1;
+    }
+    if (u.basket) {
+      u.basket = 0;
+      u.carrying = u.log > 0;
+    }
     if (!keepQueue) u.queue.length = 0;
     if (dropLog && u.log) {
       this.woods.drop(u.state === FLYING ? u.land : u.p, u.log - 1);
@@ -4011,7 +4065,7 @@ export class Units {
     if (n > 0) this.searchRefs.set(s, n);
     else {
       this.searchRefs.delete(s);
-      if (!this.fields.includes(s)) this.paths.release(s);
+      if (!this.isField(s)) this.paths.release(s);
     }
   }
 
@@ -4059,22 +4113,39 @@ export class Units {
     this.wait(u, this.paths.request(this.pointOf(goal, u.point), [u.point], maxPoints));
   }
 
-  /** The woodpile's standing search (from its drop point outwards), started when first needed. */
-  private field(v: number): Search | null {
-    const pile = this.piles[v];
-    if (!pile) return null;
-    let f = this.fields[v];
+  /** A store's standing search (from its drop point outwards), started when first needed. */
+  private field(st: Store): Search {
+    let f = this.fields.get(st.id);
     if (!f) {
-      f = this.paths.request(this.pointOf(pile.drop), [], PATHING.pileMaxPoints);
-      this.fields[v] = f;
+      f = this.paths.request(this.pointOf(st.drop), [], PATHING.pileMaxPoints);
+      this.fields.set(st.id, f);
     }
     return f;
   }
 
-  /** To the woodpile with a log (the woodpile's search gives the way; a unit outside it gets a search of its own). */
-  private pileTrip(u: Unit): void {
+  private isField(s: Search): boolean {
+    for (const f of this.fields.values()) if (f === s) return true;
+    return false;
+  }
+
+  /** Step 137: village v's store nearest to p (of those `ok` takes), or null. With no Storehouse: its woodpile. */
+  private nearStore(v: number, p: readonly number[], ok?: (st: Store) => boolean): Store | null {
+    let best: Store | null = null, bd = Infinity;
+    for (const st of this.stores[v % Math.max(1, this.stores.length)] ?? []) {
+      if (ok && !ok(st)) continue;
+      const d = dist2(st.drop, p);
+      if (d < bd) {
+        bd = d;
+        best = st;
+      }
+    }
+    return best;
+  }
+
+  /** To the nearest store with a log (step 137: the woodpile or a Storehouse); `st`: to that one. */
+  private pileTrip(u: Unit, st?: Store): void {
     const v = u.village % Math.max(1, this.piles.length);
-    const pile = this.piles[v];
+    const pile = st ?? this.nearStore(v, u.p);
     u.job = JOB_PILE;
     u.act = DO_NONE;
     u.acting = false;
@@ -4085,21 +4156,42 @@ export class Units {
       this.seek(u, u.target);
       return;
     }
+    this.toStore(u, pile);
+  }
+
+  /** The way to a store (its standing search gives it; a unit outside that gets a search of its own). */
+  private toStore(u: Unit, pile: Store): void {
+    u.store = pile.id;
     // Carriers spread along the pile's front (by id), so they don't all aim at one spot.
     const off = ((u.id * 7) % 5) - 2;
     const sideQ = scaleTo(crossR(pile.drop, pile.front), Q);
     const t = onSphere([pile.drop[0] + Math.trunc((sideQ[0] * unitsFromCm(45) * off) / Q), pile.drop[1] + Math.trunc((sideQ[1] * unitsFromCm(45) * off) / Q), pile.drop[2] + Math.trunc((sideQ[2] * unitsFromCm(45) * off) / Q)]);
     this.setTarget(u, t);
-    const f = this.field(v);
-    if (f && f.done) {
+    const f = this.field(pile);
+    if (f.done) {
       const path = f.pathFrom(u.point);
       if (path) {
         this.unwait(u);
         u.path = path;
         u.pathI = 0;
       } else this.seek(u, t);
-    } else if (f) this.wait(u, f);
-    else this.seek(u, t);
+    } else this.wait(u, f);
+  }
+
+  /** Away from the store it stands at to grid point `to`: the store's search, reversed. False if that gives no way. */
+  private fromStore(u: Unit, to: number): boolean {
+    const st = this.nearStore(u.village, u.p);
+    const f = st ? this.fields.get(st.id) : undefined;
+    if (!st || !f || !f.done || dist2(u.p, st.drop) >= unitsFromCm(800) * unitsFromCm(800)) return false;
+    const back = f.pathFrom(to);
+    if (!back) return false;
+    this.unwait(u);
+    back.pop();
+    back.reverse();
+    back.push(to);
+    u.path = back;
+    u.pathI = 0;
+    return true;
   }
 
   /** Takes a place at tree t and walks there (by path unless near); false if it has no room. */
@@ -4124,22 +4216,7 @@ export class Units {
       return true;
     }
     // From the woodpile: the woodpile's search, reversed.
-    const v = u.village % Math.max(1, this.piles.length);
-    const f = this.fields[v];
-    const pile = this.piles[v];
-    if (f && f.done && pile && dist2(u.p, pile.drop) < unitsFromCm(800) * unitsFromCm(800)) {
-      const tp = this.woods.point[t];
-      const back = f.pathFrom(tp);
-      if (back) {
-        this.unwait(u);
-        back.pop();
-        back.reverse();
-        back.push(tp);
-        u.path = back;
-        u.pathI = 0;
-        return true;
-      }
-    }
+    if (this.fromStore(u, this.woods.point[t])) return true;
     this.seek(u, spot);
     return true;
   }
@@ -4290,7 +4367,7 @@ export class Units {
           path = back;
         }
       } else path = s.pathFrom(u.point) ?? (this.reachedNear(s, u.point));
-      const field = this.fields.includes(s);
+      const field = this.isField(s);
       this.unwait(u);
       if (path) {
         u.path = path;
@@ -4453,8 +4530,9 @@ export class Units {
       return;
     }
     if (u.job === JOB_PILE) {
-      const v = u.village % Math.max(1, this.piles.length);
-      const pile = this.piles[v];
+      const pile = this.storeById.get(u.store);
+      // Step 137: its Storehouse is gone: to the next.
+      if (u.log && !pile && this.nearStore(u.village, u.p)) return this.pileTrip(u);
       if (u.log) {
         if (pile) W.deliver(pile.id, u.tribe);
         else W.drop(u.p, u.log - 1);
@@ -4496,7 +4574,7 @@ export class Units {
     if (u.order !== ORDER_BUILD) return;
     if (u.job === JOB_FETCH) {
       // At the woodpile: a log for the site, if there is one.
-      const pile = this.piles[u.village % Math.max(1, this.piles.length)];
+      const pile = this.storeById.get(u.store);
       const b = this.byBuilding.get(u.site);
       if (pile && b && W.take(pile.id, u.tribe)) {
         u.log = 1 + (u.id & 1);
@@ -4537,11 +4615,17 @@ export class Units {
       this.pathLayout = key;
       this.paths.setBlocked(this.buildings.list.filter((b) => this.blocks(b)), this.fixed, UNIT_RULES.bodyR);
       // The woodpiles' searches are redone with the new layout (units waiting on them wait on the new ones).
-      for (let v = 0; v < this.fields.length; v++) {
-        const f = this.fields[v];
-        if (!f) continue;
-        this.fields[v] = null;
-        const nf = this.field(v) as Search;
+      for (const id of [...this.fields.keys()].sort((a, b) => a - b)) {
+        const f = this.fields.get(id) as Search;
+        this.fields.delete(id);
+        const st = this.storeById.get(id);
+        if (!st) {
+          // Step 137: the Storehouse is gone: those waiting find their own way (and another store when they get there).
+          for (const u of this.list) if (u.pend === f) this.seek(u, u.target);
+          this.paths.release(f);
+          continue;
+        }
+        const nf = this.field(st);
         for (const u of this.list) if (u.pend === f) this.wait(u, nf, u.pendRev);
         this.paths.release(f);
       }
@@ -4608,14 +4692,17 @@ export class Units {
     return this.buildings.woodReady(b);
   }
 
-  /** Step 12b: logs on a village's woodpile not yet promised to a Kin on its way to fetch one. */
+  /** Step 12b: logs in a village's stores (step 137: woodpile and Storehouses) not yet promised to a Kin on its way to fetch one. */
   pileFree(v: number): number {
-    const pile = this.piles[v % Math.max(1, this.piles.length)];
-    if (!pile) return 0;
-    return (this.woods.pile.get(pile.id) ?? 0) - (this.pileRes[v] ?? 0);
+    let n = 0;
+    for (const st of this.stores[v % Math.max(1, this.stores.length)] ?? []) n += this.storeFree(st);
+    return n;
   }
-  /** Per village: Kin on their way to the woodpile for a log (recounted each tick, added to as they set out). */
-  private readonly pileRes: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
+  private storeFree(st: Store): number {
+    return (this.woods.pile.get(st.id) ?? 0) - (this.storeRes.get(st.id) ?? 0);
+  }
+  /** Per store: Kin on their way to it for a log (recounted each tick, added to as they set out). */
+  private readonly storeRes = new Map<number, number>();
 
   /** Step 12b: the nearest loose log (unclaimed, on the ground) within r of p, or null. */
   private looseLog(p: readonly number[], r: number): { id: number; p: V; claim: number } | null {
@@ -4723,9 +4810,11 @@ export class Units {
   /** Step 130: grows a Hut before its bar is full; the logs beyond its own wood are used up at once. */
   private growEarly(b: Building): void {
     const v = this.villageOfSite(b);
-    const pile = this.piles[v];
-    if (!this.canGrow(b) || !pile || this.spareWood(v) < this.growCost(b)) return;
-    for (let n = this.growCost(b) - BUILD.hutWood[b.size + 1]; n > 0; n--) if (this.woods.take(pile.id, v & 3)) this.woods.builtIn++;
+    if (!this.canGrow(b) || !this.stores[v]?.length || this.spareWood(v) < this.growCost(b)) return;
+    for (let n = this.growCost(b) - BUILD.hutWood[b.size + 1]; n > 0; n--) {
+      const st = this.nearStore(v, this.info(b).c, (q) => (this.woods.pile.get(q.id) ?? 0) > 0);
+      if (st && this.woods.take(st.id, v & 3)) this.woods.builtIn++;
+    }
     this.startGrowing(b);
   }
 
@@ -4868,6 +4957,15 @@ export class Units {
     // Step 16a: a Dock's shore half (its first four cells) must be in the village's Dock area (further out than for the rest).
     // Step 50 (Elliott): a Watch Tower may stand anywhere on the map (to claim land away from home).
     if (type === TOWER) return 'ok';
+    // Step 137: so may a Storehouse, but not on land that is another tribe's and not yours.
+    if (type === STOREHOUSE) {
+      for (let k = 0; k < c.cells.length; k += 2)
+        for (let dj = 0; dj <= 1; dj++) for (let di = 0; di <= 1; di++) {
+          const z = this.zone[ids[pointIndex(c.cells[k] + di, c.cells[k + 1] + dj)]];
+          if (z && !(z & (1 << v))) return 'area';
+        }
+      return 'ok';
+    }
     const zone = type === DOCK ? this.dockZone : this.zone;
     const n = type === DOCK ? 8 : c.cells.length;
     const bit = 1 << v;
@@ -5029,10 +5127,11 @@ export class Units {
   private supplyTrip(u: Unit, b: Building, chop: boolean): boolean {
     const v = u.village % this.terrain.villages.length;
     const c = this.info(b).c;
-    if (this.pileFree(v) > 0) {
-      this.pileRes[v]++;
+    const st = this.nearStore(v, c, (q) => this.storeFree(q) > 0);
+    if (st) {
+      this.storeRes.set(st.id, (this.storeRes.get(st.id) ?? 0) + 1);
       b.incoming++;
-      this.fetchTrip(u, b);
+      this.fetchTrip(u, b, st);
       return true;
     }
     const g = this.looseLog(c, unitsFromCm(BUILD.looseLogCm));
@@ -5081,9 +5180,9 @@ export class Units {
     u.work = 0;
   }
 
-  /** To the woodpile for a log for the site. */
-  private fetchTrip(u: Unit, b: Building): void {
-    this.pileTrip(u);
+  /** To a store for a log for the site (the one nearest the site that has some). */
+  private fetchTrip(u: Unit, b: Building, st: Store): void {
+    this.pileTrip(u, st);
     u.job = JOB_FETCH;
     u.dest = b.id;
   }
@@ -5265,8 +5364,7 @@ export class Units {
     this.crewLevel.clear();
     this.crewWork.clear();
     for (const b of this.buildings.list) b.incoming = 0;
-    this.pileRes.fill(0);
-    const nv = this.terrain.villages.length;
+    this.storeRes.clear();
     for (const u of this.list) {
       if (u.state !== ALIVE) continue;
       // Step 12b: wood on its way to a site, and woodpile logs promised to fetchers (the reservations).
@@ -5275,7 +5373,7 @@ export class Units {
         const b = this.building(to);
         if (b) b.incoming++;
       }
-      if (u.job === JOB_FETCH && u.order === ORDER_BUILD) this.pileRes[u.village % nv]++;
+      if (u.job === JOB_FETCH && u.order === ORDER_BUILD) this.storeRes.set(u.store, (this.storeRes.get(u.store) ?? 0) + 1);
       if (u.order !== ORDER_BUILD || !u.site || u.carrier) continue;
       this.crewAll.set(u.site, (this.crewAll.get(u.site) ?? 0) + 1);
       if (u.acting && u.job === JOB_LEVEL) this.crewLevel.set(u.site, (this.crewLevel.get(u.site) ?? 0) + 1);
@@ -5521,6 +5619,7 @@ export class Units {
     if (!this.busy[v]) return false;
     // Step 102: enough Kin stay free; then the share that stocks the woodpile.
     if (this.keepFree[v] && this.idleKin(v, u) < this.keepFree[v]) return false;
+    if (this.food.on && this.gatherFood(u, v)) return true;
     if (this.woodPct[v] && this.stockWood(u, v)) return true;
     const sites = this.workSites(v);
     if (!sites.length) return false;
@@ -5569,12 +5668,12 @@ export class Units {
 
   /** Step 102: a Kin chops for the woodpile when fewer than the village's share of its free workers do (not in the evening). */
   private stockWood(u: Unit, v: number): boolean {
-    const pile = this.piles[v];
+    const pile = this.nearStore(v, u.p);
     if (!pile || u.log || this.eveWant(u) !== 0) return false;
     let hands = 1, chopping = 0;
     for (const w of this.list) {
       if (w === u || w.village !== v || !this.trainable(w)) continue;
-      const own = w.self === 1 && (w.order === ORDER_BUILD || w.order === ORDER_CHOP || w.order === ORDER_HAUL);
+      const own = w.self === 1 && (w.order === ORDER_BUILD || w.order === ORDER_CHOP || w.order === ORDER_HAUL || w.order === ORDER_GATHER);
       if (own || w.order === ORDER_WANDER) hands++;
       if (own && w.order === ORDER_CHOP) chopping++;
     }
@@ -5588,6 +5687,247 @@ export class Units {
     u.self = 1;
     if (!this.goTree(u, t)) this.goLife(u);
     return true;
+  }
+
+  // ---------------------------------------------------------------- step 137: gathering food
+  /** Puts the groves down (World, at the start of a match with food). */
+  placeGroves(sides: readonly number[]): void {
+    this.refreshHuts();
+    const ground: GroveGround = {
+      graph: this.graph,
+      villagePos: (v) => this.villagePos(v),
+      reachFrom: (p) => this.paths.reachFrom(p),
+      spotOk: (p, room) => {
+        const c = onSphere(p), pt = this.pointOf(c);
+        return this.free(c, pt, unitsFromCm(room)) && !this.deep(c, pt);
+      },
+      clearOfBuildings: (p, cm) => {
+        const r = unitsFromCm(cm);
+        return this.buildings.list.every((b) => b.state === DESTROYED || dist2(this.info(b).c, p) >= r * r);
+      },
+      around: (c, rCm, a) => {
+        const [x, z] = polarCm(rCm, a % 60);
+        return this.offset(c, this.basis(c), unitsFromCm(x), unitsFromCm(z));
+      },
+      terrainAt: (p) => this.terrain.terrainAt(this.graph.face[p], this.graph.idx[p]),
+      heightAt: (p) => this.heightAt(p),
+    };
+    this.food.place(sides, ground);
+    const g = this.graph, N1 = N + 1, pts: number[] = [];
+    for (const o of this.food.groves) {
+      this.buildings.blockStone(g.face[o.point], g.idx[o.point] % N1, Math.trunc(g.idx[o.point] / N1), FOOD.blockCells);
+      for (const q of o.plants) {
+        const pt = this.pointOf(q.p);
+        this.fixed.add(q.p, unitsFromCm(FOOD.plantCm), pt);
+        pts.push(pt);
+        for (let k = g.nStart[pt]; k < g.nStart[pt + 1]; k++) pts.push(g.nList[k]);
+      }
+    }
+    this.paths.refreshPoints(pts);
+  }
+
+  /** Whether a village has a finished Storehouse (nobody can gather without one). */
+  hasStorehouse(v: number): boolean {
+    return (this.stores[v] ?? []).some((st) => st.food);
+  }
+
+  /** Baskets a village has stored, all its Storehouses together, and the most they hold. */
+  foodOf(v: number): number {
+    let n = 0;
+    for (const st of this.stores[v] ?? []) if (st.food) n += this.food.stored(st.id);
+    return n;
+  }
+  foodRoom(v: number): number {
+    let n = 0;
+    for (const st of this.stores[v] ?? []) if (st.food) n += FOOD.storeMax;
+    return n;
+  }
+
+  private readonly foodSpace = (st: Store): boolean => st.food && this.food.stored(st.id) < FOOD.storeMax;
+
+  /** The baskets a village's Kin keep in store on their own. */
+  foodAim(v: number): number {
+    const plan = this.foodPlan[v] ?? GATHER_NONE;
+    if (plan === GATHER_NONE) return 0;
+    const n = plan === GATHER_PLENTY ? Math.trunc((this.population[v] * FOOD.plentyPct + 99) / 100) : 0;
+    return Math.min(this.foodRoom(v), Math.max(FOOD.keepMin, n));
+  }
+
+  /** How many Kin a village wants gathering on their own now. */
+  foodHands(v: number): number {
+    if (this.foodOf(v) >= this.foodAim(v)) return 0;
+    return 1 + Math.trunc(this.population[v] / FOOD.handsPer);
+  }
+
+  /** Grove places a Kin could not get to, and the tick until which that grove is left alone (by village and grove). */
+  private readonly badGroves = new Map<number, number>();
+
+  /** A Kin with nothing to do goes gathering, when its village wants more hands at it; false if not. */
+  private gatherFood(u: Unit, v: number): boolean {
+    if (u.log || this.eveWant(u) !== 0 || !this.foodPlan[v]) return false;
+    let want = this.foodHands(v);
+    if (!want) return false;
+    for (const w of this.list) if (w !== u && w.order === ORDER_GATHER && w.village === v && w.state === ALIVE && --want <= 0) return false;
+    // The grove with the shortest round: from here to it, and on to the Storehouse near it.
+    const reach = unitsFromCm(FOOD.autoCm);
+    let best: Grove | null = null, bd = Infinity;
+    for (const g of this.food.groves) {
+      if (g.bare || !this.food.room(g) || (this.badGroves.get(v * 256 + g.id) ?? 0) > this.tickNo) continue;
+      const st = this.nearStore(v, g.p, this.foodSpace);
+      if (!st) return false;
+      const back = isqrt(dist2(st.drop, g.p));
+      if (back > reach) continue;
+      const d = back + isqrt(dist2(u.p, g.p));
+      if (d < bd) {
+        bd = d;
+        best = g;
+      }
+    }
+    if (!best) return false;
+    this.startGather(u, best, false);
+    u.self = 1;
+    return true;
+  }
+
+  /** The Gather command: Kin to a grove, those it has no place for to others near it. */
+  private gatherCommand(ids: readonly number[], grove: number): void {
+    const g = this.food.grove(grove);
+    if (!g) return;
+    const us = ids.map((id) => this.byId(id)).filter((u): u is Unit => !!u && u.state === ALIVE && u.type === KIN && u.role !== ROLE_WANDERER && !isWarrior(u) && this.hasStorehouse(u.village));
+    us.sort((a, b) => dist2(a.p, g.p) - dist2(b.p, g.p) || a.id - b.id);
+    for (const u of us) this.startGather(u, g, true);
+  }
+
+  private startGather(u: Unit, g: Grove, keepLook: boolean): void {
+    this.clearWork(u, keepLook);
+    this.stopAct(u);
+    this.leaveLife(u);
+    if (keepLook) this.leaveWar(u);
+    u.order = ORDER_GATHER;
+    u.running = true;
+    this.toPlant(u, g);
+  }
+
+  /** To a free plant of the grove; none free (or nothing on it): it stands and waits. */
+  private toPlant(u: Unit, g: Grove): void {
+    u.act = DO_NONE;
+    u.acting = false;
+    u.work = 0;
+    u.stall = 0;
+    if (u.grove !== g.id) this.food.release(u.grove, u.id);
+    u.grove = g.id;
+    u.plant = this.food.claim(g, u.id, u.p);
+    if (u.plant < 0) {
+      u.job = JOB_WAIT;
+      u.speed = 0;
+      // Not in its place yet: it waits by the grove.
+      if (dist2(u.p, g.p) > unitsFromCm(1600) * unitsFromCm(1600)) {
+        u.job = JOB_PICK;
+        this.setTarget(u, this.spotNear(g.p, 8 + (u.id % 8), 130));
+        this.seek(u, u.target);
+      }
+      return;
+    }
+    const q = g.plants[u.plant];
+    u.job = JOB_PICK;
+    u.running = true;
+    u.face[0] = q.p[0]; u.face[1] = q.p[1]; u.face[2] = q.p[2];
+    this.setTarget(u, q.stand);
+    if (!this.fromStore(u, this.pointOf(q.stand))) this.seek(u, q.stand);
+  }
+
+  /** A gatherer's walk ended: at its plant, or at the Storehouse with a basket. */
+  private gatherArrived(u: Unit): void {
+    u.running = false;
+    u.speed = 0;
+    if (u.job === JOB_PICK) {
+      if (u.plant < 0) {
+        u.job = JOB_WAIT;
+        u.work = 0;
+        return;
+      }
+      u.act = DO_GATHER;
+      u.acting = true;
+      u.work = 0;
+      return;
+    }
+    if (u.job !== JOB_STORE) return;
+    const g = this.food.grove(u.grove);
+    if (u.basket && !this.food.put1(u.store)) {
+      // Full (or gone): another one, else the basket is lost and the work is over.
+      const st = this.nearStore(u.village, u.p, this.foodSpace);
+      if (st) return this.toStore(u, st);
+      return this.orderDone(u);
+    }
+    u.basket = 0;
+    u.carrying = false;
+    // Its own idea: it looks at the village's work again. Your order: back for more, unless something waits behind it.
+    if (!g || u.self || u.queue.length || !this.nearStore(u.village, u.p, this.foodSpace)) return this.orderDone(u);
+    this.toPlant(u, g);
+  }
+
+  /** Each tick: gatherers at their plants pick; those with nothing to pick look again. */
+  private pickTick(): void {
+    for (const u of this.list) {
+      if (u.order !== ORDER_GATHER || u.state !== ALIVE || u.pend) continue;
+      const g = this.food.grove(u.grove);
+      if (!g) {
+        this.orderDone(u);
+        continue;
+      }
+      if (u.job === JOB_PICK && u.acting) {
+        if (++u.work < FOOD.pickTicks) continue;
+        if (!this.food.pick(g, u.village)) {
+          // Someone else took the last one.
+          this.food.release(g.id, u.id);
+          u.plant = -1;
+          this.nothingHere(u, g);
+          continue;
+        }
+        this.food.release(g.id, u.id);
+        u.plant = -1;
+        u.act = DO_NONE;
+        u.acting = false;
+        u.work = 0;
+        const st = this.nearStore(u.village, u.p, this.foodSpace);
+        if (!st) {
+          this.orderDone(u);
+          continue;
+        }
+        u.basket = 1 + g.terrain;
+        u.carrying = true;
+        u.job = JOB_STORE;
+        u.running = true;
+        u.face[0] = u.face[1] = u.face[2] = 0;
+        this.toStore(u, st);
+      } else if (u.job === JOB_PICK && u.plant >= 0) {
+        // It can't get there (12b's rule for trees): it gives the grove up for a while.
+        if (u.stall === 0) { u.stallP[0] = u.p[0]; u.stallP[1] = u.p[1]; u.stallP[2] = u.p[2]; }
+        if (++u.stall < BUILD.stuckTicks) continue;
+        const moved = dist2(u.p, u.stallP) >= unitsFromCm(200) * unitsFromCm(200);
+        u.stall = 0;
+        if (moved) continue;
+        this.badGroves.set(u.village * 256 + g.id, this.tickNo + BUILD.badTreeTicks);
+        this.orderDone(u);
+      } else if (u.job === JOB_WAIT) {
+        u.work++;
+        if (u.self || u.queue.length || u.work >= FOOD.waitTicks) this.orderDone(u);
+        else if ((this.tickNo + u.id) % 10 === 0 && this.food.room(g)) this.toPlant(u, g);
+      }
+    }
+  }
+
+  /** Nothing left on this grove: another near it with something, else wait here. */
+  private nothingHere(u: Unit, g: Grove): void {
+    const r = unitsFromCm(FOOD.autoCm);
+    let best: Grove | null = null, bd = r * r;
+    for (const o of this.food.groves) {
+      if (o === g || !this.food.room(o)) continue;
+      const d = dist2(o.p, g.p);
+      if (d <= bd) { bd = d; best = o; }
+    }
+    if (u.self) return this.orderDone(u);
+    this.toPlant(u, best ?? g);
   }
 
   /** Step 12b: whether a log can be got for site b: a free one on village v's woodpile, a loose one, or a tree near it. */
@@ -5639,14 +5979,15 @@ export class Units {
   }
 
   /** Units (Kin) with each Chop job, carrying, moving, idle: for the interface (only the ids in only, when given). */
-  workCounts(village: number, only?: ReadonlySet<number>, out = { chopping: 0, carrying: 0, moving: 0, idle: 0, building: 0, training: 0, total: 0 }): { chopping: number; carrying: number; moving: number; idle: number; building: number; training: number; total: number } {
+  workCounts(village: number, only?: ReadonlySet<number>, out: WorkCounts = { chopping: 0, gathering: 0, carrying: 0, moving: 0, idle: 0, building: 0, training: 0, total: 0 }): WorkCounts {
     const c = out;
-    c.chopping = c.carrying = c.moving = c.idle = c.total = c.building = c.training = 0;
+    c.chopping = c.carrying = c.moving = c.idle = c.total = c.building = c.training = c.gathering = 0;
     for (const u of this.list) {
       if (u.village !== village || u.type !== KIN || u.state !== ALIVE || isWarrior(u) || u.role === ROLE_WANDERER) continue;
       if (only && !only.has(u.id)) continue;
       c.total++;
-      if (u.log) c.carrying++;
+      if (u.order === ORDER_GATHER) c.gathering++;
+      else if (u.log) c.carrying++;
       else if (u.order === ORDER_BUILD || u.order === ORDER_HAUL) c.building++;
       else if (u.order === ORDER_CHOP) c.chopping++;
       else if (u.order === ORDER_MOVE || u.order === ORDER_TASK) c.moving++;
@@ -6169,7 +6510,7 @@ export class Units {
     const kin = this.list.filter((u) => u.village === v && this.trainable(u) && u.order !== ORDER_TRAIN && u.order !== ORDER_STAY && !u.vessel);
     if (kin.length <= Math.max(WAR.repeatLeave, this.keepFree[v] ?? 0)) return;
     const idle = kin.filter((u) => !u.log && !u.moveIn && u.sickT <= this.tickNo && (u.order === ORDER_WANDER || u.order === ORDER_NONE));
-    const from = idle.length > (this.keepFree[v] ?? 0) ? idle : kin.filter((u) => u.self === 1 && !u.log && (u.order === ORDER_BUILD || u.order === ORDER_CHOP));
+    const from = idle.length > (this.keepFree[v] ?? 0) ? idle : kin.filter((u) => u.self === 1 && !u.log && (u.order === ORDER_BUILD || u.order === ORDER_CHOP || (u.order === ORDER_GATHER && !u.basket)));
     const door = this.lodgePlaces(b).door;
     let best: Unit | null = null, bd = Infinity;
     for (const u of from) {
@@ -7672,11 +8013,13 @@ export class Units {
     this.fires.length = 0;
     this.circles.length = 0;
     this.piles.length = 0;
+    this.stores.length = 0;
+    this.storeById.clear();
     for (let v = 0; v < nv; v++) {
+      this.stores.push([]);
       this.fires.push(null);
       this.circles.push(null);
       this.piles.push(null);
-      if (this.fields.length < nv) this.fields.push(null);
     }
     for (const b of this.buildings.list) {
       if (b.state === DESTROYED) continue;
@@ -7762,8 +8105,24 @@ export class Units {
         // Step 9a: the village's woodpile; carriers put their logs down in front of it.
         const f = this.siteFrame(b);
         const v = this.villageOf(f.c);
-        if (v >= 0 && !this.piles[v]) this.piles[v] = { id: b.id, centre: f.c, front: f.z, drop: Units.local(f, 0, 150 + ECONOMY.pileDropCm) };
+        if (v >= 0 && !this.piles[v]) {
+          const st: Store = { id: b.id, village: v, centre: f.c, front: f.z, drop: Units.local(f, 0, 150 + ECONOMY.pileDropCm), food: false };
+          this.piles[v] = st;
+          this.stores[v].unshift(st);
+          this.storeById.set(b.id, st);
+        }
         continue;
+      }
+      if (b.type === STOREHOUSE && b.progress >= PROGRESS_FULL) {
+        // Step 137: a Storehouse: things are put down at its open front.
+        const f = this.siteFrame(b), v = this.villageOfSite(b);
+        if (v >= 0 && v < nv) {
+          const st: Store = { id: b.id, village: v, centre: f.c, front: f.z, drop: this.info(b).door, food: true };
+          this.stores[v].push(st);
+          this.storeById.set(b.id, st);
+          if (!this.woods.pile.has(b.id)) this.woods.pile.set(b.id, 0);
+          this.storeOf.set(b.id, st);
+        }
       }
       // The door: two grid points out from the plot's middle the way it faces (a place to stroll to).
       const [di, dj] = FACING_DIRS[b.facing];
@@ -7781,6 +8140,24 @@ export class Units {
           fp.doors.set(b.id, [this.graph.pos[door * 3], this.graph.pos[door * 3 + 1], this.graph.pos[door * 3 + 2]]);
         }
       }
+    }
+  }
+
+  /** Step 137: Storehouses that stood (building id), to notice one that was destroyed. */
+  private readonly storeOf = new Map<number, Store>();
+
+  /** Step 137: a destroyed Storehouse: part of its wood lies about in front of it as logs, the rest and its food are lost. */
+  private lostStores(): void {
+    for (const [id, st] of this.storeOf) {
+      if (this.storeById.has(id)) continue;
+      this.storeOf.delete(id);
+      this.food.stock.delete(id);
+      this.food.version++;
+      const n = this.woods.lose(id, st.village & 3);
+      const lie = Math.min(FOOD.spillMax, Math.trunc((n * FOOD.spillPct) / 100));
+      this.woods.lostWood += n - lie;
+      const e = this.basis(st.drop);
+      for (let k = 0; k < lie; k++) this.woods.drop(this.offset(st.drop, e, unitsFromCm(95) * ((k % 6) - 2), unitsFromCm(60) * (Math.trunc(k / 6) - 1)), k & 1);
     }
   }
 
@@ -7903,9 +8280,11 @@ export class Units {
       this.paths.refreshPoints(pts);
     }
     this.refreshHuts();
+    if (this.storeOf.size) this.lostStores();
     this.refreshWood();
     this.tremorTick();
     this.woods.step(this.tickNo);
+    if (this.food.on) this.food.step((g) => this.heightAt(g.point) > 0);
     this.blowholeTick();
     this.geyserTick();
     this.paths.step();
@@ -7920,6 +8299,7 @@ export class Units {
     if (this.sky && this.tickNo % SKY_RULES.every === 0) this.skyTick();
     if (this.wyrms.length) this.wyrmTick();
     this.workTick();
+    if (this.food.on) this.pickTick();
     // Step 9b: Hut sites, then (once a second) housing, births and growth, and the Busy village option.
     this.buildTick();
     if (this.tickNo % 10 === 5) this.houseTick();
@@ -7954,7 +8334,8 @@ export class Units {
       let obstacleSpace: number = RU.obstacleSpace;
       const life = u.order === ORDER_WANDER;
       const chopWalk = (u.order === ORDER_CHOP && u.job !== JOB_CUT) ||
-        ((u.order === ORDER_BUILD || u.order === ORDER_HAUL) && !u.acting && u.job !== JOB_CUT && !(u.job === JOB_WAIT && u.work));
+        ((u.order === ORDER_BUILD || u.order === ORDER_HAUL) && !u.acting && u.job !== JOB_CUT && !(u.job === JOB_WAIT && u.work)) ||
+        (u.order === ORDER_GATHER && !u.acting && u.job !== JOB_WAIT);
       // Step 10b: the line at a lodge and the warriors' own orders walk while u.walking (so does an idle warrior going back to its place).
       const warWalk = u.walking && (u.order >= ORDER_TRAIN || (u.order === ORDER_NONE && isWarrior(u)));
       const moving = u.order === ORDER_MOVE || u.order === ORDER_TASK || (u.order === ORDER_ACT && !u.acting) || (life && u.walking) || chopWalk || warWalk;
@@ -7997,10 +8378,10 @@ export class Units {
         // A talker goes right to its place in the ring (others stop within RU.arrive of where they were sent).
         // Talkers and actions go right to their place (others stop within RU.arrive of where they were sent).
         const precise = (life && (u.activity === ACT_TALK || u.activity === ACT_EVENING)) || u.order === ORDER_ACT || ((u.order === ORDER_CHOP || u.order === ORDER_BUILD) && u.job === JOB_TREE) ||
-          (u.order === ORDER_BUILD && (u.job === JOB_LEVEL || u.job === JOB_WORK)) || u.order === ORDER_TRAIN || u.order === ORDER_STAY;
+          (u.order === ORDER_BUILD && (u.job === JOB_LEVEL || u.job === JOB_WORK)) || u.order === ORDER_TRAIN || u.order === ORDER_STAY || (u.order === ORDER_GATHER && u.job === JOB_PICK);
         const arriveR = precise ? RU.talkArrive : RU.arrive;
         // 13a-fix: the line's places ring the lodge's walls: like a builder's, the last stretch there is pushed only on contact.
-        if ((u.order === ORDER_ACT || u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_TRAIN || u.order === ORDER_STAY) && d < RU.arriveNear / 2) obstacleSpace = 0;
+        if ((u.order === ORDER_ACT || u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_TRAIN || u.order === ORDER_STAY || u.order === ORDER_GATHER) && d < RU.arriveNear / 2) obstacleSpace = 0;
         if (d <= arriveR || (d <= RU.arriveNear && u.stuck > RU.stuckTicks) || u.stuck > RU.stuckTicks * 6) {
           // Arrived (or as close as the crowd lets it).
           if (u.order === ORDER_MOVE) {
@@ -8010,6 +8391,7 @@ export class Units {
             const next = u.queue.shift();
             if (next) this.startOrder(u, next);
           } else if (u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_HAUL) this.chopArrived(u);
+          else if (u.order === ORDER_GATHER) this.gatherArrived(u);
           else if (warWalk) {
             // Step 10b: in its place in the line, at the dummy, its guard spot or its post; an attack-move ends standing.
             u.walking = false;
@@ -8259,7 +8641,7 @@ export class Units {
           }
         u.point = this.graph.nearest(u.p, u.point);
         // Step 7c: someone doing an action holds its place (others step round it).
-        if ((u.order === ORDER_ACT && u.acting) || (u.order === ORDER_CHOP && u.job === JOB_CUT) || (u.order === ORDER_BUILD && (u.acting || u.job === JOB_CUT))) pinned[k] = 1;
+        if ((u.order === ORDER_ACT && u.acting) || (u.order === ORDER_CHOP && u.job === JOB_CUT) || (u.order === ORDER_BUILD && (u.acting || u.job === JOB_CUT)) || (u.order === ORDER_GATHER && u.acting)) pinned[k] = 1;
         // Step 8: so do the dancers and those sitting at the fire.
         if ((u.eve === EVE_DANCE && u.acting) || (u.eve === EVE_SEAT && !u.walking)) pinned[k] = 1;
         // Step 10b: a warrior standing its ground, or striking a dummy, holds its place.
@@ -9977,6 +10359,7 @@ export class Units {
       mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
       mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.douse); mix(u.knock); mix(u.fallCm); mix(u.throwDmg); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
       mix(u.ownThrow ? 1 : 0); mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.wardT); mix(u.sickT); mix(u.sickPow); mix(u.sickN); mix(u.sickBy); mix(u.sickImm); mix(u.fearT); mix(u.burnT); mix(u.callT); mix(u.callV); mix(u.wildSit ? 1 : 0); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
+      if (u.order === ORDER_GATHER || u.basket) { mix(u.basket); mix(u.grove); mix(u.plant); mix(u.store); }
       mix(u.vessel); mix(u.vSeat); mix(u.board); mix(u.craft); mix(u.craftT);
       mix(u.nerve); mix(u.routed ? 1 : 0); mix(u.hitT); mix(u.hitKind); mix(u.hitBy); mix(u.atSide);
     }
@@ -10019,6 +10402,8 @@ export class Units {
     mix(this.woods.checksum());
     mix(this.groups.size);
     for (const b of this.busy) mix(b);
+    this.food.checksum(mix);
+    for (const n of this.foodPlan) if (n !== GATHER_ENOUGH) mix(-3 - n);
     for (const n of this.woodPct) if (n) mix(n);
     for (const n of this.keepFree) if (n) mix(-n);
     for (const n of this.kills) mix(n);

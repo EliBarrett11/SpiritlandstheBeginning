@@ -47,6 +47,8 @@ export interface MatchCommand {
   readonly wild?: number;
   /** Step 100: the weather (WEATHER_OFF .. WEATHER_WILD; off when left out). Look only. */
   readonly weather?: number;
+  /** Step 137: food: groves in the land (1; none when left out). */
+  readonly food?: number;
 }
 
 export type Command = BuildingCommand | UnitCommand | ClockCommand | MatchCommand;
@@ -187,6 +189,7 @@ export class World {
       else if (cmd.kind === 'startMatch') {
         this.match.start(cmd.villages);
         if (cmd.popCap !== undefined) this.units.popCap = Math.max(1, cmd.popCap | 0);
+        if (cmd.food) this.units.placeGroves(cmd.villages);
         if (cmd.wild) this.wild.start(cmd.wild, this.units, this.match, this.buildings);
         if (cmd.weather) this.weather.start(cmd.weather, cmd.villages.map((v) => ({ village: v, site: this.terrain.villages[v] })), this.tick);
       }

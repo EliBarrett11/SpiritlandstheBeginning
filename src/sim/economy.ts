@@ -122,6 +122,12 @@ export const BUILD = {
   dockStageWood: [1, 2, 2, 1] as const,
   balloonWood: 8,
   balloonStageWood: [2, 2, 2, 2] as const,
+  /** Step 137: the Storehouse (type 11, 3 x 3 cells): wood, its split over the four stages, one Kin's work (about 50 s), levelling, builders. */
+  storeWood: 8,
+  storeStageWood: [2, 2, 2, 2] as const,
+  storeWorkTicks: 500,
+  storeLevelWork: 200,
+  storeMaxBuilders: 6,
   yardWorkTicks: 500,
   yardLevelWork: 200,
   yardMaxBuilders: 6,
@@ -191,6 +197,65 @@ export const BUILD = {
   looseLogCm: 8000,
   /** Haulers (a cancelled site's wood back to the woodpile) pick up logs within this of the site (cm). */
   haulReachCm: 1500,
+} as const;
+
+/**
+ * Step 137 (Elliott): food. The plan: https://claude.ai/artifact/Lf4XbFoSCQB42iUPUNAi52. Integers only; times in 10 Hz
+ * ticks, lengths in cm.
+ */
+export const FOOD = {
+  /** A side's own grove: baskets it holds, ticks to grow one (6 a minute), and its plants (one picker each). */
+  groveMax: 40,
+  growTicks: 100,
+  plants: 6,
+  /** A shared grove is richer: 60 baskets, 9 a minute, 8 plants. */
+  sharedMax: 60,
+  sharedGrowTicks: 67,
+  sharedPlants: 8,
+  /** Picked bare, a grove grows at half speed until this full again (per cent). */
+  bareUntilPct: 25,
+  /** A side's own grove: this far from its Spirit Circle, and further from every other side by the third number (the
+   *  first row that finds a place counts). */
+  ownCm: [[7000, 9000, 4000], [6000, 10500, 2500], [5000, 12000, 0], [4000, 15000, 0]] as readonly (readonly [number, number, number])[],
+  /** Shared groves in a match of 2, 3, 4 sides; at least so far from every Spirit Circle; the distances to the sides within
+   *  spreadPct of each other; so far apart. */
+  shared: [3, 3, 4] as readonly number[],
+  sharedMinCm: 10000,
+  spreadPct: [10, 20, 35] as readonly number[],
+  sharedApartCm: 5000,
+  /** Any two groves at least this far apart; from buildings; and at least this far above the sea. */
+  apartCm: 3000,
+  buildingCm: 2000,
+  minHeightCm: 60,
+  /** Its plants: rings round the middle (cm), a try every ringStep sixtieths of a turn, plants apartPlantCm apart with
+   *  plantRoomCm free round them; the picker stands standCm outside; a plant blocks walking within plantCm. */
+  ringsCm: [420, 560, 700] as readonly number[],
+  ringStep: 3,
+  apartPlantCm: 380,
+  plantRoomCm: 60,
+  standCm: 105,
+  plantCm: 40,
+  /** Nothing is built within this many cells of a grove's middle. */
+  blockCells: 3,
+  /** Ticks to pick a basket. */
+  pickTicks: 60,
+  /** Baskets a Storehouse holds. */
+  storeMax: 100,
+  /** Kin gather on their own from groves within this of one of their Storehouses. */
+  autoCm: 4000,
+  /** One gatherer's baskets a minute (what the number of hands is worked out from). */
+  perHand: 3,
+  /** What the Kin keep in store on their own while nobody needs more (baskets): at least this many, and in 'plenty' this
+   *  many per 100 people. */
+  keepMin: 10,
+  plentyPct: 60,
+  /** One more Kin gathers for every so many people while the store is below that. */
+  handsPer: 30,
+  /** With nothing to pick, a Kin you sent waits this long (ticks) before it goes back to the village. */
+  waitTicks: 600,
+  /** A destroyed Storehouse: per cent of its wood that lies about as logs (at most spillMax), the rest is lost. */
+  spillPct: 50,
+  spillMax: 24,
 } as const;
 
 /**
@@ -354,7 +419,7 @@ export const COMBAT = {
    *  so an outpost can be taken down),
    *  step 16a: Dock, Balloon Hut); melee does
    *  meleeBuildingPct per cent of its damage to them. */
-  buildingHp: [600, 400, 2000, 0, 1000, 1000, 1000, 1000, 900, 800, 700] as readonly number[],
+  buildingHp: [600, 400, 2000, 0, 1000, 1000, 1000, 1000, 900, 800, 700, 800] as readonly number[],
   meleeBuildingPct: 25,
   /** Fire spreads to buildings within spreadCm (edge to edge): one chance in spreadOdds a second each. */
   spreadCm: 300,
