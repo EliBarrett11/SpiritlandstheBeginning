@@ -34,6 +34,8 @@ import {
   SPELL_RAPTOR, SPELL_HUNGER, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
 } from '../sim/spells';
 import { VISION } from '../sim/vision';
+import { SECRET_ARMY, SECRET_SPELLS, SECRET_STORES } from '../sim/scouting';
+import { Spies } from './spies';
 import { HEAD_RULES } from '../sim/heads';
 import { BALLOON, BOAT, VESSEL, type Vessel } from '../sim/vessels';
 
@@ -52,6 +54,7 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
  * are more than this per cent of it.
  * Step 145: storeAt: how many people it has when it builds its first Storehouse; stores: the most it builds; food: how
  * its Kin gather (Easy starts late and so goes hungry for a while).
+ * Step 154: shades: how many Shades it keeps (spies.ts), and shadeAt: how many people it has when it builds their lodge.
  * Step 148: raids: every other wave goes for a Storehouse first.
  * Step 39: the first wave twice as late and waves 1.5 times further apart (Easy 20 / 9, Normal 15 / 7.5, Hard 12 / 6
  * minutes), to fit the slower births.
@@ -59,17 +62,17 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
 export const RIVAL = [
   {
     thinkTicks: 30, firstWave: 12000, waveEvery: 5400, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 5, armyPct: 25, armyMax: 20, homePct: 0, woodPct: 10, prayers: 2, heads: 4, sky: 0,
-    lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, ferry: 0, raids: false, charging: 2, careful: 25, outnumbered: 250, train: 1, storeAt: 34, stores: 1, food: GATHER_ENOUGH,
+    shades: 0, shadeAt: 0, lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, ferry: 0, raids: false, charging: 2, careful: 25, outnumbered: 250, train: 1, storeAt: 34, stores: 1, food: GATHER_ENOUGH,
     spells: [SPELL_BOLT, SPELL_MIRE, SPELL_SWARM, SPELL_MEND],
   },
   {
     thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, homePct: 30, woodPct: 45, prayers: 3, heads: 5, sky: 8,
-    lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, raids: true, charging: 3, careful: 40, outnumbered: 170, train: 2, storeAt: 22, stores: 3, food: GATHER_ENOUGH,
+    shades: 2, shadeAt: 34, lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, raids: true, charging: 3, careful: 40, outnumbered: 170, train: 2, storeAt: 22, stores: 3, food: GATHER_ENOUGH,
     spells: [SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP],
   },
   {
     thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 20, armyPct: 45, armyMax: 60, homePct: 50, woodPct: 80, prayers: 4, heads: 6, sky: 10,
-    lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, raids: true, charging: 4, careful: 50, outnumbered: 140, train: 3, storeAt: 14, stores: 4, food: GATHER_PLENTY,
+    shades: 3, shadeAt: 28, lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, raids: true, charging: 4, careful: 50, outnumbered: 140, train: 3, storeAt: 14, stores: 4, food: GATHER_PLENTY,
     spells: [
       SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,
       SPELL_EMBERS, SPELL_STAR, SPELL_WARD, SPELL_HAVEN, SPELL_SICK, SPELL_TRANCE, SPELL_RAPTOR, SPELL_HUSH, SPELL_SWIFT, SPELL_MOUNTAIN,
@@ -125,6 +128,8 @@ const TOWER_PEOPLE = 30;
 /** Step 130: at most this share of its Kin (per cent) at the Watcher Heads and the Sky Stone together: the rest work, and live at home. */
 const AWAY_PCT = 12;
 const AWAY_LEAST = 3;
+/** Step 154: at most one Shade trained in this long (ticks): lost ones don't drain its Kin. */
+const SHADE_EVERY = 900;
 /** Kin always kept working (not sent to train). */
 const KEEP_KIN = 6;
 /** Step 62: Watcher Heads further than this from home (cm) are left alone. */
@@ -276,12 +281,19 @@ export class Rival {
   /** Step 80: wild men it has seen: id -> where and when. */
   private readonly wildMem = new Map<number, { p: [number, number, number]; at: number }>();
 
+  /** Step 154: its Shades. */
+  readonly spies: Spies;
+  /** The next tick it may train one. */
+  private shadeAt = 0;
+
   /** The village it is fighting now (step 40: in a match of more than two it turns on another side when this one is out). */
   foe: number;
 
   constructor(private readonly world: World, readonly village: number, readonly level: number, foe: number) {
     this.foe = foe;
     this.tune = RIVAL[Math.max(EASY, Math.min(HARD, level))];
+    const self = this;
+    this.spies = new Spies({ world, village, get foe() { return self.foe; }, findRoute: (a, b) => self.findRoute(a, b), enemiesIn: (a, r) => self.enemiesIn(a, r), pos: (b) => self.bPos(b) }, level >= HARD);
     this.nextWave = this.tune.firstWave;
     this.waveSize = this.tune.waveStart;
     this.log = { placed: [], trained: 0, waves: 0, casts: SPELLS.map(() => 0), defends: 0, raids: 0, legs: 0, outposts: 0, retreats: 0, saves: 0, recalls: 0, charged: [], flights: 0 };
@@ -309,6 +321,7 @@ export class Rival {
     this.goods(mine);
     this.craft(mine);
     this.train(mine);
+    if (mine.shades.length) this.spies.step(mine.shades);
     this.ferryTick();
     const defending = this.defend(mine);
     if (!defending) this.attack(mine);
@@ -341,17 +354,18 @@ export class Rival {
   }
 
   // ---------------------------------------------------------------- what it has
-  private people(): { kin: Unit[]; warriors: Unit[]; caller: Unit | null } {
-    const kin: Unit[] = [], warriors: Unit[] = [];
+  private people(): { kin: Unit[]; warriors: Unit[]; shades: Unit[]; caller: Unit | null } {
+    // (Step 154: Shades scout and spy; they don't march with the others.)
+    const kin: Unit[] = [], warriors: Unit[] = [], shades: Unit[] = [];
     let caller: Unit | null = null;
     for (const u of this.world.units.list) {
       // (Step 152: one making a canoe or a balloon is left to finish it.)
       if (u.village !== this.village || u.state !== ALIVE || u.phantomT || u.craft) continue;
       if (u.type === CALLER) caller = u;
-      else if (u.type === KIN && isWarrior(u)) warriors.push(u);
+      else if (u.type === KIN && isWarrior(u)) (u.role === ROLE_SHADE ? shades : warriors).push(u);
       else if (u.type === KIN && u.role === ROLE_KIN) kin.push(u);
     }
-    return { kin, warriors, caller };
+    return { kin, warriors, shades, caller };
   }
 
   /**
@@ -433,10 +447,21 @@ export class Rival {
   private remember(): void {
     const now = this.enemiesIn(null, 0).filter((u) => isWarrior(u)).length;
     const t = this.world.tick;
+    // Step 154: stolen secrets: how many warriors its foe really has, and where its Storehouses stand.
+    if (this.knows(SECRET_ARMY)) {
+      this.seenArmy = this.world.units.warCounts(this.foe)[0];
+      this.seenAt = t;
+      return;
+    }
     if (now >= this.seenArmy || t - this.seenAt > MEMORY_TICKS) {
       this.seenArmy = now;
       this.seenAt = t;
     }
+  }
+
+  /** Step 154: whether it has a secret of its foe's (SECRET_*). */
+  private knows(kind: number): boolean {
+    return this.world.units.secrets.some((k) => k.tribe === this.tribe && k.of === this.foe && k.kind === kind);
   }
 
   /** Enemies it sees now (within r cm of a point, or anywhere when `at` is null): people of other tribes, not Wanderers,
@@ -445,11 +470,14 @@ export class Rival {
     const V2 = this.world.vision;
     const r = unitsFromCm(rCm);
     const out: Unit[] = [];
+    // Step 154: those its Shades have marked too, wherever they are.
+    const marked = new Set(this.world.units.marks.flatMap((k) => (k.tribe === this.tribe ? k.ids : [])));
     for (const u of this.world.units.list) {
       if (u.state !== ALIVE || u.tribe === this.tribe || u.role === ROLE_WANDERER || u.point < 0) continue;
       if (u.role === ROLE_SHADE && u.disguisedAs >= 0) continue; // a disguised Shade looks like one of theirs
       if (at && d2(u.p, at) > r * r) continue;
-      if (!V2.sees(this.tribe, u.point)) continue;
+      if (this.world.units.hiddenFrom(u, this.tribe)) continue;
+      if (!V2.sees(this.tribe, u.point) && !marked.has(u.id)) continue;
       out.push(u);
     }
     return out;
@@ -563,6 +591,8 @@ export class Rival {
     const wanderers = this.wanderersSeen(null, 0).length + this.wildMem.size;
     const foeCaller = this.enemiesIn(null, 0).some((u) => u.type === CALLER);
     const deaths = w.units.callerDeaths[this.village] ?? 0;
+    const foeT = w.units.spells.tribes[this.foe];
+    const threat = !!foeT && this.knows(SECRET_SPELLS) && [SPELL_SPEAR, SPELL_EMBERS, SPELL_MOUNTAIN].some((s) => foeT.charges[s] > 0);
     const worth = (s: number): number => {
       switch (s) {
         case SPELL_BOLT: return minutes < 8 ? 60 : 30;
@@ -578,7 +608,8 @@ export class Rival {
         case SPELL_STEP: return deaths ? 30 + deaths * 10 : 15;
         case SPELL_EMBERS: return minutes >= 15 ? 50 : 5;
         case SPELL_STAR: return minutes >= 18 ? 48 : 0;
-        case SPELL_WARD: return foeArmy >= 8 ? 30 : 5;
+        // Step 154: a big spell its foe holds ready (a stolen secret): a ward against it.
+        case SPELL_WARD: return threat ? 55 : foeArmy >= 8 ? 30 : 5;
         case SPELL_HAVEN: return army >= 12 ? 32 : 0;
         case SPELL_SICK: return foeArmy >= 8 ? 36 : 10;
         case SPELL_TRANCE: return foeArmy >= 6 ? 34 : 0;
@@ -624,6 +655,8 @@ export class Rival {
     else {
       // Step 130: the first lodge at once, each other one as the tribe grows (early wood goes into growing the Huts).
       for (const [k, t] of this.tune.lodges.entries()) if (count(t) === 0 && U.population[v] >= LODGE_PEOPLE * k && !(k && ripe)) { type = t; break; }
+      // Step 154: the Shades' lodge.
+      if (type < 0 && this.tune.shades && !count(LODGE_SHADE) && U.population[v] >= this.tune.shadeAt) type = LODGE_SHADE;
       // No way over land to the foe that a wave can walk: a Dock, to take it over by canoe (step 152), or a Balloon Hut,
       // to fly it over (16b), where canoes can't get there or the Dock is not up after DOCK_TICKS.
       if (type < 0 && this.needFerry()) {
@@ -826,11 +859,19 @@ export class Rival {
   }
 
   // ---------------------------------------------------------------- 3. training
-  private train(m: { kin: Unit[]; warriors: Unit[] }): void {
+  private train(m: { kin: Unit[]; warriors: Unit[]; shades: Unit[] }): void {
     const w = this.world;
     const own = this.ownBuildings();
     const training = m.kin.filter((u) => u.order === ORDER_TRAIN).length;
     const people = m.kin.length + m.warriors.length;
+    // Step 154: its Shades, one at a time.
+    const den = m.shades.length < this.tune.shades && w.tick >= this.shadeAt && training < this.tune.train && m.kin.length > KEEP_KIN * 2 ? own.find((b) => b.type === LODGE_SHADE && b.progress >= PROGRESS_FULL) : undefined;
+    if (den) {
+      this.shadeAt = w.tick + SHADE_EVERY;
+      w.issue({ kind: 'trainCall', lodge: den.id, count: 1 });
+      this.log.trained++;
+      return;
+    }
     // Its share of its people, and more when it has lately seen a big enemy army (as many again, and a few).
     const share = Math.trunc((people * this.tune.armyPct) / 100);
     const answer = w.tick - this.seenAt < MEMORY_TICKS ? this.seenArmy + 4 : 0;
@@ -1125,11 +1166,12 @@ export class Rival {
     const homeV = U.villagePos(this.village);
     const fwd = this.forwardBase();
     const home: [number, number, number] = fwd ? this.bPos(fwd) : [homeV[0], homeV[1], homeV[2]];
+    const stores = this.knows(SECRET_STORES);
     // Step 148: a raid goes for a Storehouse first, and from there on to the village.
     for (const b of w.buildings.list) {
       if (b.type !== STOREHOUSE || b.state === DESTROYED || b.progress < PROGRESS_FULL || U.villageOfSite(b) !== this.foe) continue;
       if (!this.spotted.has(b.id)) this.spotted.set(b.id, w.tick + FOUND_TICKS);
-      if (w.vision.sees(this.tribe, this.pointOf(b))) this.spotted.set(b.id, Math.min(w.tick, this.spotted.get(b.id)!));
+      if (stores || w.vision.sees(this.tribe, this.pointOf(b))) this.spotted.set(b.id, Math.min(w.tick, this.spotted.get(b.id)!));
     }
     if (this.raid && !this.raidable(this.raid)) {
       this.raid = 0;
@@ -1280,9 +1322,9 @@ export class Rival {
       this.route = this.findRoute(this.landAt);
     } else {
       // Every other wave, a Storehouse it has seen: the one nearest its base.
-      const stores = this.tune.raids && this.log.waves % 2 ? [...this.spotted].filter(([id, at]) => at <= w.tick && this.raidable(id)).map(([id]) => id) : [];
+      const raids = this.tune.raids && this.log.waves % 2 ? [...this.spotted].filter(([id, at]) => at <= w.tick && this.raidable(id)).map(([id]) => id) : [];
       const at = (id: number): number => d2(this.bPos(w.buildings.byId(id)!), home);
-      this.raid = stores.sort((a, b) => at(a) - at(b) || a - b)[0] ?? 0;
+      this.raid = raids.sort((a, b) => at(a) - at(b) || a - b)[0] ?? 0;
       this.route = this.findRoute(home, this.raid ? this.bPos(w.buildings.byId(this.raid)!) : undefined);
       if (this.raid && !this.route.length) {
         this.raid = 0;
