@@ -222,6 +222,21 @@ export class SpellView {
     return out.multiplyScalar(R + this.d.ground(out.x, out.y, out.z));
   }
 
+  /**
+   * Where the sea is baked again after a land spell (each SEA_R round): its middle. Step 168: a Rising Path is up to
+   * 60 m long, so spots all along it (only its far end was done, so its near end kept the old depth and surf).
+   */
+  private seaSpots(m: { id: number; spell: number; at: readonly number[] }): number[][] {
+    const ramp = m.spell === SPELL_BRIDGE ? this.d.world.units.spells.ramps.find((r) => r.id === m.id) : undefined;
+    if (!ramp) return [m.at.map((x) => x / SPHERE_UNITS)];
+    const a = ramp.a.map((x) => x / SPHERE_UNITS), b = ramp.b.map((x) => x / SPHERE_UNITS);
+    const n = Math.max(1, Math.ceil((Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * R) / 18));
+    return Array.from({ length: n + 1 }, (_, k) => {
+      const d = a.map((x, i) => x + ((b[i] - x) * k) / n), l = Math.hypot(d[0], d[1], d[2]);
+      return d.map((x) => x / l);
+    });
+  }
+
   /** alpha: how far into the next rules tick this frame is (0..1). */
   update(now: number, dt: number, tick: number, fireSrc: FireSource[], alpha = 0.5): void {
     this.time += dt;
@@ -279,7 +294,7 @@ export class SpellView {
         // The lakes (not after a mountain: it makes no water), then the re-bake: one a frame.
         const dir = f.at.map((x) => x / SPHERE_UNITS);
         if (f.spell !== SPELL_MOUNTAIN) this.seaQueue.push({ dir, r: SEA_R[f.spell], lakes: true });
-        this.seaQueue.push({ dir, r: SEA_R[f.spell], lakes: false });
+        for (const d of this.seaSpots(f)) this.seaQueue.push({ dir: d, r: SEA_R[f.spell], lakes: false });
         if (f.spell === SPELL_MOUNTAIN) this.craters.push({ at: this.dirAt(f.at, new THREE.Vector3()).clone(), t: 0 });
       }
       this.lastFinishedId = S.finished[S.finished.length - 1].id;
@@ -294,7 +309,10 @@ export class SpellView {
       for (const m of S.morphs) {
         if (m.spell !== SPELL_HUNGER && m.spell !== SPELL_BRIDGE) continue;
         const t0 = performance.now();
-        this.d.rebakeSea(m.at.map((x) => x / SPHERE_UNITS), SEA_R[m.spell], false);
+        // (A path: where it is rising now.)
+        const spots = this.seaSpots(m);
+        const k = Math.min(spots.length - 1, Math.max(0, Math.floor(((tick - m.t0) / m.end) * spots.length)));
+        this.d.rebakeSea(spots[k], SEA_R[m.spell], false);
         this.seaWorst = Math.max(this.seaWorst, performance.now() - t0);
         this.seaAt = now;
       }

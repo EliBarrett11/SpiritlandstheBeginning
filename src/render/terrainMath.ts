@@ -1,5 +1,6 @@
 import { GRID_N, PLANET_RADIUS_M, CM_PER_M } from '../sim/planetConstants';
 import { FACES, copiesOf, pointIndex, type Terrain } from '../sim';
+import { rampHeight, type RampGrid } from './ramps';
 
 /**
  * Float terrain maths for drawing (no Three.js, so it is testable in Node).
@@ -182,7 +183,14 @@ export class HeightField {
   /** Per face, W x W metres, index (j + PAD) * W + (i + PAD). */
   readonly h: Float32Array[];
   /** Per face, W x W: how steep each grid point is, 0 (gentler than ~40 degrees) .. 1 (~56 degrees and up). */
-  readonly steep: Float32Array[] = [];
+  readonly steep: Float32Array[] = Array.from({ length: 6 }, () => new Float32Array(W * W));
+  /**
+   * Step 168: where Rising Paths lie, and (once there is one) the ground as it would be without them, like h and steep:
+   * the drawn ground is that ground with each path's exact shape on it, not the grid's rounded one.
+   */
+  private ramps: RampGrid | null = null;
+  private bareH: Float32Array[] | null = null;
+  private bareSteep: Float32Array[] | null = null;
   /**
    * Step 6b: per face, (N+1)^2, 1 on points a building plot levelled. The drawn ground there has no detail noise or
    * cliff shape, so a plot is as flat as the rules made it (footings and posts sink into it by a known depth).
@@ -192,6 +200,9 @@ export class HeightField {
   private readonly wy = [0, 0, 0, 0];
   private readonly dir = new Float64Array(3);
   private readonly tri = new Float64Array(9);
+  private readonly rdir = new Float64Array(3);
+  private readonly rampN = [0, 0, 0, 0];
+  private readonly rampW = [0, 0, 0, 0];
   private readonly fst: FaceST = { face: 0, s: 0, t: 0 };
 
   constructor(terrain: Terrain) {
@@ -203,37 +214,62 @@ export class HeightField {
    * (Re)reads the game's height grid (step 6b: after a plot is levelled) and the levelled-plot points if given.
    * About as costly as building a new one; the terrain view then rebuilds the chunks that changed.
    */
-  rebuild(terrain: Terrain, plotPoints?: readonly Uint8Array[]): void {
-    for (let f = 0; f < 6; f++) {
-      const a = this.h[f];
-      for (let j = 0; j <= N; j++)
-        for (let i = 0; i <= N; i++) a[(j + PAD) * W + i + PAD] = terrain.heightAt(f, i, j) / CM_PER_M;
-      if (plotPoints) {
+  rebuild(terrain: Terrain, plotPoints?: readonly Uint8Array[], ramps: RampGrid | null = this.ramps): void {
+    if (plotPoints)
+      for (let f = 0; f < 6; f++) {
         const p = this.plot[f];
         for (let k = 0; k < p.length; k++) p[k] = plotPoints[f][k];
       }
+    this.readAll(this.h, this.steep, (f, i, j) => terrain.heightAt(f, i, j));
+    this.ramps = ramps?.any ? ramps : null;
+    if (!ramps || !this.ramps) return;
+    this.bareH ??= Array.from({ length: 6 }, () => new Float32Array(W * W));
+    this.bareSteep ??= Array.from({ length: 6 }, () => new Float32Array(W * W));
+    this.readAll(this.bareH, this.bareSteep, (f, i, j) => ramps.bare[f][j * (N + 1) + i]);
+  }
+
+  /** Reads a whole height grid (cm) into h (its ghosts, its cliffs rounded) and its steepness into steep. */
+  private readAll(h: Float32Array[], steep: Float32Array[], cm: (f: number, i: number, j: number) => number): void {
+    for (let f = 0; f < 6; f++) {
+      const a = h[f];
+      for (let j = 0; j <= N; j++)
+        for (let i = 0; i <= N; i++) a[(j + PAD) * W + i + PAD] = cm(f, i, j) / CM_PER_M;
     }
-    this.fillGhosts();
-    this.smoothCliffs();
-    this.fillGhosts();
-    this.measureSteepness();
+    this.fillGhosts(h);
+    this.smoothCliffs(h);
+    this.fillGhosts(h);
+    this.measureSteepness(h, steep);
   }
 
   /**
    * Step 9b: re-reads one region of one face (a plot levelled step by step): its heights, plot points, the cliff
    * rounding and the steepness round it, the same as rebuild gives there. Near a face edge (the ghosts) it rebuilds all.
    */
-  rebuildRegion(terrain: Terrain, plotPoints: readonly Uint8Array[], face: number, i0: number, j0: number, i1: number, j1: number): void {
+  rebuildRegion(terrain: Terrain, plotPoints: readonly Uint8Array[], face: number, i0: number, j0: number, i1: number, j1: number, ramps: RampGrid | null = this.ramps): void {
     const m = 4;
     const I0 = i0 - m, J0 = j0 - m, I1 = i1 + m, J1 = j1 + m;
     if (I0 < 2 || J0 < 2 || I1 > N - 2 || J1 > N - 2) {
-      this.rebuild(terrain, plotPoints);
+      this.rebuild(terrain, plotPoints, ramps);
       return;
     }
-    const a = this.h[face];
+    const p = this.plot[face], src = plotPoints[face];
+    for (let j = J0; j <= J1; j++) for (let i = I0; i <= I1; i++) p[j * (N + 1) + i] = src[j * (N + 1) + i];
+    this.readRegion(this.h[face], this.steep[face], (i, j) => terrain.heightAt(face, i, j), I0, J0, I1, J1);
+    if (!ramps?.any) return;
+    if (!this.ramps || !this.bareH || !this.bareSteep) {
+      // The first path: the ground without it, copied from the ground as it was drawn, then this region read.
+      this.bareH = this.h.map((a) => a.slice());
+      this.bareSteep = this.steep.map((a) => a.slice());
+    }
+    this.ramps = ramps;
+    this.readRegion(this.bareH[face], this.bareSteep[face], (i, j) => ramps.bare[face][j * (N + 1) + i], I0, J0, I1, J1);
+  }
+
+  /** rebuildRegion for one height grid (cm): heights with their cliffs rounded, then the steepness. */
+  private readRegion(a: Float32Array, st: Float32Array, cm: (i: number, j: number) => number, I0: number, J0: number, I1: number, J1: number): void {
     const ww = I1 - I0 + 1;
     const raw = new Float32Array(ww * (J1 - J0 + 1));
-    for (let j = J0; j <= J1; j++) for (let i = I0; i <= I1; i++) raw[(j - J0) * ww + i - I0] = terrain.heightAt(face, i, j) / CM_PER_M;
+    for (let j = J0; j <= J1; j++) for (let i = I0; i <= I1; i++) raw[(j - J0) * ww + i - I0] = cm(i, j) / CM_PER_M;
     const cell = ((Math.PI / 2) * R) / N;
     for (let j = J0 + 1; j < J1; j++)
       for (let i = I0 + 1; i < I1; i++) {
@@ -250,10 +286,7 @@ export class HeightField {
         }
         a[(j + PAD) * W + i + PAD] = v;
       }
-    const p = this.plot[face], src = plotPoints[face];
-    for (let j = J0; j <= J1; j++) for (let i = I0; i <= I1; i++) p[j * (N + 1) + i] = src[j * (N + 1) + i];
     const [a0, a1] = CLIFF_SHAPE_SLOPE;
-    const st = this.steep[face];
     for (let j = J0 + 2; j < J1 - 1; j++)
       for (let i = I0 + 2; i < I1 - 1; i++) {
         const o = (j + PAD) * W + i + PAD;
@@ -276,13 +309,12 @@ export class HeightField {
   }
 
   /** Fills steep[]: the grid slope at each point (central differences across the ghosts), smoothstepped. */
-  private measureSteepness(): void {
+  private measureSteepness(h: Float32Array[], steep: Float32Array[]): void {
     const cell = ((Math.PI / 2) * R) / N;
     const [a0, a1] = CLIFF_SHAPE_SLOPE;
-    this.steep.length = 0;
     for (let f = 0; f < 6; f++) {
-      const a = this.h[f];
-      const out = new Float32Array(W * W);
+      const a = h[f];
+      const out = steep[f];
       for (let j = 1; j < W - 1; j++)
         for (let i = 1; i < W - 1; i++) {
           const o = j * W + i;
@@ -290,17 +322,16 @@ export class HeightField {
           const t = Math.min(1, Math.max(0, (g - a0) / (a1 - a0)));
           out[o] = t * t * (3 - 2 * t);
         }
-      this.steep.push(out);
     }
   }
 
   /** Steepness (0..1) at (face, s, t), bilinear. */
-  steepAt(face: number, s: number, t: number): number {
+  steepAt(face: number, s: number, t: number, steep: readonly Float32Array[] = this.steep): number {
     const x = Math.min(N + PAD - 0.001, Math.max(-PAD + 1, s)) + PAD;
     const y = Math.min(N + PAD - 0.001, Math.max(-PAD + 1, t)) + PAD;
     const i = Math.floor(x), j = Math.floor(y);
     const fx = x - i, fy = y - j;
-    const a = this.steep[face];
+    const a = steep[face];
     const o = j * W + i;
     return (a[o] * (1 - fx) + a[o + 1] * fx) * (1 - fy) + (a[o + W] * (1 - fx) + a[o + W + 1] * fx) * fy;
   }
@@ -310,10 +341,10 @@ export class HeightField {
    * moves most of the way to a 3 x 3 average of its neighbours (at most 3.5 m). Face-edge points are left alone, so the copies on
    * neighbouring faces still agree. The game's height grid is not changed.
    */
-  private smoothCliffs(): void {
+  private smoothCliffs(h: Float32Array[]): void {
     const cell = ((Math.PI / 2) * R) / N;
     for (let f = 0; f < 6; f++) {
-      const a = this.h[f];
+      const a = h[f];
       const out = new Float32Array(a);
       for (let j = 1; j < N; j++) {
         for (let i = 1; i < N; i++) {
@@ -330,12 +361,12 @@ export class HeightField {
           out[o] = a[o] + Math.max(-3.5, Math.min(3.5, (avg - a[o]) * steep));
         }
       }
-      this.h[f] = out;
+      h[f] = out;
     }
   }
 
   /** Fills the ghost border of every face from the face points (folded across edges, extrapolated at corners). */
-  private fillGhosts(): void {
+  private fillGhosts(h: Float32Array[]): void {
     // Ghosts beyond one edge: fold onto the neighbouring face.
     for (let f = 0; f < 6; f++) {
       const { n, u, v } = FACES[f];
@@ -359,13 +390,13 @@ export class HeightField {
             p = [0, 1, 2].map((c) => n[c] * (N - 2 * k) + u[c] * cu + v[c] * sv * N) as [number, number, number];
           }
           const c = copiesOf(p)[0];
-          this.h[f][(j + PAD) * W + i + PAD] = this.h[c.face][(c.j + PAD) * W + c.i + PAD];
+          h[f][(j + PAD) * W + i + PAD] = h[c.face][(c.j + PAD) * W + c.i + PAD];
         }
       }
     }
     // Edge lines beyond a corner: linear extrapolation along the edge (the same on both faces that share it).
     for (let f = 0; f < 6; f++) {
-      const a = this.h[f];
+      const a = h[f];
       const at = (i: number, j: number): number => a[(j + PAD) * W + i + PAD];
       const set = (i: number, j: number, val: number): void => {
         a[(j + PAD) * W + i + PAD] = val;
@@ -405,8 +436,50 @@ export class HeightField {
     return (a[b] * (1 - fx) + a[b + 1] * fx) * (1 - fy) + (a[b + W] * (1 - fx) + a[b + W + 1] * fx) * fy;
   }
 
-  /** Smooth (Catmull-Rom) height of the game grid at (face, s, t), metres. No detail noise. */
+  /** Smooth (Catmull-Rom) height of the game grid at (face, s, t), metres (step 168: with the exact paths). No detail noise. */
   smooth(face: number, s: number, t: number): number {
+    const h = this.curve(this.h, face, s, t);
+    if (!this.ramps || !this.bareH || !this.nearRamp(face, s, t)) return h;
+    const d = this.rdir;
+    cubeToDir(face, s, t, d);
+    return this.withRamps(h, this.curve(this.bareH, face, s, t), d[0], d[1], d[2], 0);
+  }
+
+  /** Step 168: the paths over the four grid points round (face, s, t) and their shares, into rampN and rampW. */
+  private nearRamp(face: number, s: number, t: number): boolean {
+    const own = (this.ramps as RampGrid).own[face];
+    const i = Math.min(N - 1, Math.max(0, Math.floor(s))), j = Math.min(N - 1, Math.max(0, Math.floor(t)));
+    const o = j * (N + 1) + i, n = this.rampN, w = this.rampW;
+    n[0] = own[o]; n[1] = own[o + 1]; n[2] = own[o + N + 1]; n[3] = own[o + N + 2];
+    if (n[0] + n[1] + n[2] + n[3] === 0) return false;
+    const fx = Math.min(1, Math.max(0, s - i)), fy = Math.min(1, Math.max(0, t - j));
+    w[0] = (1 - fx) * (1 - fy); w[1] = fx * (1 - fy); w[2] = (1 - fx) * fy; w[3] = fx * fy;
+    return true;
+  }
+
+  /** Height h with the paths found by nearRamp in its place, over ground `bare` high; rough: a little unevenness on top. */
+  private withRamps(h: number, bare: number, dx: number, dy: number, dz: number, rough: number): number {
+    const n = this.rampN, w = this.rampW, list = (this.ramps as RampGrid).list;
+    let sum = 0;
+    for (let k = 0; k < 4; k++) {
+      if (w[k] === 0) continue;
+      if (!n[k]) {
+        sum += w[k] * h;
+        continue;
+      }
+      // Corners under the same path (nearly always all four) share one look-up.
+      let share = w[k];
+      for (let m = k + 1; m < 4; m++)
+        if (n[m] === n[k]) {
+          share += w[m];
+          w[m] = 0;
+        }
+      sum += share * rampHeight(list, n[k] - 1, dx * R, dy * R, dz * R, bare, rough);
+    }
+    return sum;
+  }
+
+  private curve(h: readonly Float32Array[], face: number, s: number, t: number): number {
     let i = Math.floor(s);
     let j = Math.floor(t);
     if (i > N) i = N;
@@ -417,7 +490,7 @@ export class HeightField {
     const wy = this.wy;
     crw(s - i, wx);
     crw(t - j, wy);
-    const a = this.h[face];
+    const a = h[face];
     let base = (j - 1 + PAD) * W + (i - 1 + PAD);
     let sum = 0;
     for (let r = 0; r < 4; r++) {
@@ -432,11 +505,18 @@ export class HeightField {
     const plot = this.plotAt(face, s, t);
     // On a building plot the ground is straight between the levelled points (the smooth curve would overshoot
     // next to a slope and leave the level floor a few centimetres off).
-    const h = plot > 0 ? this.smooth(face, s, t) * (1 - plot) + this.linear(face, s, t) * plot : this.smooth(face, s, t);
+    const c = this.curve(this.h, face, s, t);
+    const h = plot > 0 ? c * (1 - plot) + this.linear(face, s, t) * plot : c;
     const st = this.steepAt(face, s, t);
     const flat = 1 - plot;
     if (flat === 0) return h;
-    return h + flat * (detailAt(dx, dy, dz) + (st > 0.001 ? st * cliffDetail(dx, dy, dz, h) : 0));
+    const detail = detailAt(dx, dy, dz);
+    const drawn = h + flat * (detail + (st > 0.001 ? st * cliffDetail(dx, dy, dz, h) : 0));
+    if (!this.ramps || !this.bareH || !this.bareSteep || !this.nearRamp(face, s, t)) return drawn;
+    // Step 168: a Rising Path: its exact shape on the ground there was, its top almost even.
+    const b = this.curve(this.bareH, face, s, t), bs = this.steepAt(face, s, t, this.bareSteep);
+    const bare = b + detail + (bs > 0.001 ? bs * cliffDetail(dx, dy, dz, b) : 0);
+    return drawn + flat * (this.withRamps(drawn, bare, dx, dy, dz, detail * 0.35) - drawn);
   }
 
   /** Drawn height at a unit direction. */

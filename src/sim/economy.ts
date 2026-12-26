@@ -51,8 +51,8 @@ export const ECONOMY = {
 export const PATHING = {
   /** Point expansions per tick, all searches together (step 10a: 2500, from 6000: about 1 ms a tick at most). */
   budget: 2500,
-  /** A search gives up after this many points (about 150 m round its goal): beyond, units walk straight. */
-  maxPoints: 9000,
+  /** A search gives up after this many points (about 160 m round its goal): beyond, units walk straight. */
+  maxPoints: 10000,
   /** The woodpile's standing search reaches this far (points; about 100 m round it). */
   pileMaxPoints: 4500,
   /** Slopes steeper than this are walls: rise per 1000 cm of run (tan 35 degrees = 0.700). */
@@ -63,6 +63,10 @@ export const PATHING = {
   passCm: 160,
   /** A wading step costs this many times a dry one, x100 (60 % speed). */
   wadeCostPct: 167,
+  /** Step 168 (Elliott: the fastest route, but not too close to deep water, where a fight throws people in): what a step
+   * costs extra (% of a dry one) on a point beside deep water (0), and one point further off (1; points are 3 m apart).
+   * So a walker goes up to about that much further round to keep clear, and never gives up a real short cut for it. */
+  shoreCostPct: [70, 25] as const,
   /** Step 17a: paths are straightened: a walker aims at the furthest of this many path points ahead in a clear line. */
   lookAhead: 8,
 } as const;

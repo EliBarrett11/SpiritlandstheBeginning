@@ -1290,7 +1290,7 @@ export class Units {
     this.props = new ObstacleMap(this.graph);
     this.maps = [this.fixed, this.huts, this.trunks, this.props];
     this.woods = new Woods(trees, this.graph, (pt) => this.heightAt(pt));
-    this.paths = new PathFinder(this.graph, (pt) => this.heightAt(pt), (pt) => this.wetAt(pt));
+    this.paths = new PathFinder(this.graph, (pt) => this.heightAt(pt), (pt) => this.wetAt(pt), (pt) => this.groundPct(pt), (pt) => this.wadesAt(pt));
     const g = this.graph;
     const treePoints = new Set<number>();
     for (let k = 0; k < trees.count; k++) {
@@ -3775,6 +3775,30 @@ export class Units {
     return true;
   }
 
+  /**
+   * Step 168: the place someone sent to q stands (p: its grid point): q itself, or the nearest free place round it when
+   * a tree or wall is in the way. `dry` (the order was to dry land): not in the water either, so a big group sent to a
+   * narrow strip or a shore packs in on the land; `taken` holds the places given out so far. q if there is none.
+   */
+  private standBy(q: V, pt: number, e: [V, V], dry: boolean, taken: V[]): V {
+    const ok = (a: V, p: number): boolean => this.free(a, p, 0, true) && !(dry && this.below(a, p, 0));
+    if (ok(q, pt)) {
+      taken.push(q);
+      return q;
+    }
+    const gap = 2 * UNIT_RULES.bodyR;
+    let wet: V | null = null;
+    for (const [x, y] of Units.standSlots) {
+      const a = this.offset(q, e, x, y), p = this.graph.nearest(a, pt);
+      if (!this.free(a, p, 0, true)) continue;
+      wet ??= a;
+      if (dry && (this.below(a, p, 0) || taken.some((b) => dist2(a, b) < gap * gap))) continue;
+      taken.push(a);
+      return a;
+    }
+    return wet ?? q;
+  }
+
   /** Places in a hex pattern round a centre, nearest first (a, b offsets in units along the basis). */
   private static hexSlots(count: number, spacing: number): [number, number][] {
     const out: [number, number, number][] = [];
@@ -3788,6 +3812,8 @@ export class Units {
     out.sort((p, q) => p[2] - q[2] || p[1] - q[1] || p[0] - q[0]);
     return out.map(([x, y]) => [x, y]);
   }
+  /** Step 168: standBy's places to try: up to about 11 m off. */
+  private static readonly standSlots = Units.hexSlots(30, unitsFromCm(90));
 
   private newUnit(village: number, p: V, h: V, point: number, life: boolean, type = KIN): Unit {
     const centre = this.villagePos(village);
@@ -3925,6 +3951,8 @@ export class Units {
         const e = this.basis(t);
         const slots = Units.hexSlots(us.length * 2 + 12, UNIT_RULES.groupSpacing);
         let start = this.graph.locate(t);
+        // Step 168: sent to dry land, nobody's place is in the water.
+        const dry = !this.below(t, this.graph.nearest(t, start), 0);
         let s = 0;
         const started: Unit[] = [];
         for (const u of us) {
@@ -3934,7 +3962,7 @@ export class Units {
             const q = this.offset(t, e, a + this.jitter(UNIT_RULES.groupJitter), b + this.jitter(UNIT_RULES.groupJitter));
             const point = this.graph.nearest(q, start);
             start = point;
-            if (this.free(q, point, 0, true)) {
+            if (this.free(q, point, 0, true) && !(dry && this.below(q, point, 0))) {
               p = q;
               break;
             }
@@ -7286,22 +7314,12 @@ export class Units {
     const sorted = [...us].sort((a, b) => a.id - b.id);
     let start = this.pointOf(t);
     const started: Unit[] = [];
+    const dry = !this.below(t, start, 0), taken: V[] = [];
     for (const u of sorted) {
       let q = onSphere([t[0] + u.p[0] - c[0], t[1] + u.p[1] - c[1], t[2] + u.p[2] - c[2]]);
-      let pt = this.graph.nearest(q, start);
+      const pt = this.graph.nearest(q, start);
       start = pt;
-      if (!this.free(q, pt, 0, true)) {
-        const e = this.basis(q);
-        for (const [x, y] of Units.hexSlots(12, unitsFromCm(90))) {
-          const q2 = this.offset(q, e, x, y);
-          const p2 = this.graph.nearest(q2, pt);
-          if (this.free(q2, p2, 0, true)) {
-            q = q2;
-            pt = p2;
-            break;
-          }
-        }
-      }
+      q = this.standBy(q, pt, this.basis(q), dry, taken);
       this.startMove(u, q);
       started.push(u);
     }
@@ -7344,6 +7362,7 @@ export class Units {
     const lat = (u: Unit): number => dot([u.p[0] - t[0], u.p[1] - t[1], u.p[2] - t[2]], side);
     const started: Unit[] = [];
     let start = this.pointOf(t);
+    const dry = !this.below(t, start, 0), taken: V[] = [];
     for (let r = 0; r < rows; r++) {
       const row = sorted.slice(r * cols, (r + 1) * cols);
       row.sort((a, b) => lat(a) - lat(b) || a.id - b.id);
@@ -7353,20 +7372,10 @@ export class Units {
         const a = Math.trunc(((2 * k - (m - 1)) * colU) / 2) + this.jitter(jit);
         const b = Math.trunc(((rows - 1 - 2 * r) * rowU) / 2) + this.jitter(jit);
         let q = this.offset(t, [side, dir], a, b);
-        let pt = this.graph.nearest(q, start);
+        const pt = this.graph.nearest(q, start);
         start = pt;
-        if (!this.free(q, pt, 0, true)) {
-          // Blocked (a tree, a wall): the nearest free place round it.
-          for (const [x, y] of Units.hexSlots(12, unitsFromCm(90))) {
-            const q2 = this.offset(q, [side, dir], x, y);
-            const p2 = this.graph.nearest(q2, pt);
-            if (this.free(q2, p2, 0, true)) {
-              q = q2;
-              pt = p2;
-              break;
-            }
-          }
-        }
+        // Blocked (a tree, a wall; step 168: or in the water): the nearest free place round it.
+        q = this.standBy(q, pt, [side, dir], dry, taken);
         if (queue && this.waits(u)) {
           if (u.queue.length < ECONOMY.queueMax) u.queue.push({ kind: 'move', target: q });
           continue;
@@ -7631,6 +7640,26 @@ export class Units {
       sh += w * (wet ? this.wetAt(q) : this.heightAt(q));
     }
     return sw ? Math.trunc(sh / sw) : wet ? this.wetAt(point) : this.heightAt(point);
+  }
+
+  /** Step 168: walking speed on a point's ground when it is dry (% of the usual; the same as step() walks them at). */
+  private groundPct(pt: number): number {
+    if (this.dry[pt] && this.dry[pt] !== 4) return DESERT_RULES.walkPct;
+    if (this.undergrowth[pt]) return JUNGLE_RULES.walkPct;
+    if (this.openGrass[pt]) return SAVANNA_RULES.walkPct;
+    if (this.snow[pt]) return TUNDRA_RULES.walkPct;
+    if (this.mire[pt] === 1) return MIRE_RULES.walkPct;
+    if (this.stone[pt] === 1) return STONE_RULES.screePct;
+    if (this.shore[pt] === 2) return SHORE_RULES.loosePct;
+    if (this.shore[pt] === 1) return SHORE_RULES.firmPct;
+    return 100;
+  }
+
+  /** Step 168: whether someone standing right on a grid point wades (not on the Lily Lagoon's pads). */
+  private wadesAt(pt: number): boolean {
+    if (this.mire[pt] === 2) return false;
+    const P = this.graph.pos;
+    return this.below([P[pt * 3], P[pt * 3 + 1], P[pt * 3 + 2]], pt, 0);
   }
 
   /** Whether p (on grid point point) is in deep water. */
@@ -8949,8 +8978,12 @@ export class Units {
     // Step 17a: straightened: aim at the furthest of the next few path points that a straight walk reaches.
     if ((u.losPath !== path || u.losAt !== u.pathI) && u.pathI < path.length - 1) {
       const look = Math.min(PATHING.lookAhead, path.length - 1 - u.pathI);
+      // Step 168: a straight line never crosses slower ground, or ground nearer deep water, than the path does.
+      const cost = this.paths.costPct;
+      const most: number[] = [Math.max(cost[u.point], cost[path[u.pathI]])];
+      for (let k = 1; k <= look; k++) most.push(Math.max(most[k - 1], cost[path[u.pathI + k]]));
       for (let k = look; k >= 1; k--)
-        if (this.paths.clearLine(u.point, path[u.pathI + k], 2 * k + 3)) {
+        if (this.paths.clearLine(u.point, path[u.pathI + k], 2 * k + 3, false, most[k])) {
           u.pathI += k;
           u.best = 1 << 30;
           u.stuck = 0;
@@ -9273,22 +9306,12 @@ export class Units {
       // (Step 91: not on the Lily Lagoon's giant pads, which bear a person: walked at full speed.)
       u.wading = !(u.floatT > this.tickNo) && this.mire[u.point] !== 2 && (this.below(u.p, u.point, 0) || this.spells.flooded(u.point));
       if (u.wading) want = Math.trunc((want * RU.wadePct) / 100);
-      // Step 81: dune sand is slower going.
-      // (Step 87: not on a salt pan's hard crust.)
-      else if (this.dry[u.point] && this.dry[u.point] !== 4) want = Math.trunc((want * DESERT_RULES.walkPct) / 100);
-      // Step 83: so is jungle undergrowth.
-      else if (this.undergrowth[u.point]) want = Math.trunc((want * JUNGLE_RULES.walkPct) / 100);
-      // Step 85: open savanna grass is quicker.
-      else if (this.openGrass[u.point]) want = Math.trunc((want * SAVANNA_RULES.walkPct) / 100);
-      // Step 86: Frostmoor snow is slower going.
-      else if (this.snow[u.point]) want = Math.trunc((want * TUNDRA_RULES.walkPct) / 100);
-      // Step 90: so is the Mirefen's mud (its pools are waded, above).
-      else if (this.mire[u.point] === 1) want = Math.trunc((want * MIRE_RULES.walkPct) / 100);
-      // Step 96: and Stonecrown's loose stone.
-      else if (this.stone[u.point] === 1) want = Math.trunc((want * STONE_RULES.screePct) / 100);
-      // Step 98: Saltshore's loose dune sand is slow going, its firm damp sand quick.
-      else if (this.shore[u.point] === 2) want = Math.trunc((want * SHORE_RULES.loosePct) / 100);
-      else if (this.shore[u.point] === 1) want = Math.trunc((want * SHORE_RULES.firmPct) / 100);
+      // Dune sand (step 81; not a salt pan's crust), jungle undergrowth (83), snow (86), the Mirefen's mud (90), loose
+      // stone (96) and loose shore sand (98) are slower going; open savanna grass (85) and firm shore sand quicker.
+      else {
+        const pct = this.groundPct(u.point);
+        if (pct !== 100) want = Math.trunc((want * pct) / 100);
+      }
       // Speed changes smoothly.
       if (u.speed < want) u.speed = Math.min(want, u.speed + RU.accel);
       else u.speed = Math.max(want, u.speed - Math.trunc((RU.accel * 3) / 2));

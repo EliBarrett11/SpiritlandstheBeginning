@@ -195,7 +195,8 @@ describe('step 144: gathering', () => {
     const w = match(2);
     const U = w.units, g = own(w);
     storeBy(w, g);
-    run(w, 2400);
+    // (Step 168: 2500 ticks, from 2400: the last two walk home from the store a few seconds later.)
+    run(w, 2500);
     expect(U.foodOf(0)).toBeGreaterThanOrEqual(FOOD.keepMin);
     expect(U.foodOf(0)).toBeLessThan(FOOD.keepMin + 4);
     expect(kin(w).filter((u) => u.order === ORDER_GATHER).length).toBeLessThanOrEqual(1);

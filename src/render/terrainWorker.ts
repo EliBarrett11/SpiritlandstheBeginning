@@ -1,4 +1,5 @@
 import { Terrain } from '../sim/terrain';
+import { RampGrid } from './ramps';
 import { HeightField } from './terrainMath';
 import { setBuildingSites } from './groundRules';
 import { allocChunk, buildChunk, type ChunkData } from './terrainLod';
@@ -28,6 +29,8 @@ export interface TerrainUpdate {
   heights: Int32Array[];
   plot: Uint8Array[];
   sites: Float32Array;
+  /** Step 168: the Rising Paths (null: none yet). */
+  ramps: Pick<RampGrid, 'own' | 'bare' | 'list'> | null;
 }
 export interface RecycleRequest extends ChunkData {
   type: 'recycle';
@@ -48,6 +51,8 @@ export interface RegionUpdate {
   heights: Int32Array;
   plot: Uint8Array;
   sites: Float32Array;
+  /** Step 168: the Rising Paths over the region's box (null: none yet). */
+  ramps: { own: Uint16Array; bare: Int32Array; list: Float64Array } | null;
 }
 export type BuiltChunk = ChunkData & { type: 'built'; key: string; ms: number };
 
@@ -60,6 +65,7 @@ let hf: HeightField | null = null;
 let terrain: Terrain | null = null;
 let plot: Uint8Array[] = [];
 let villages: number[] = [];
+const ramps = new RampGrid();
 const pool: ChunkData[] = [];
 
 ctx.onmessage = (e) => {
@@ -75,7 +81,14 @@ ctx.onmessage = (e) => {
     setBuildingSites(m.sites);
     terrain = new Terrain(0, m.heights, []);
     plot = m.plot;
-    if (hf) hf.rebuild(terrain, m.plot);
+    if (m.ramps) {
+      for (let f = 0; f < 6; f++) {
+        ramps.own[f].set(m.ramps.own[f]);
+        ramps.bare[f].set(m.ramps.bare[f]);
+      }
+      ramps.list = m.ramps.list;
+    }
+    if (hf) hf.rebuild(terrain, m.plot, ramps);
     return;
   }
   if (m.type === 'sites') {
@@ -91,8 +104,12 @@ ctx.onmessage = (e) => {
       for (let i = m.I0; i <= m.I1; i++) {
         terrain.heights[m.face][j * n + i] = m.heights[(j - m.J0) * w + i - m.I0];
         plot[m.face][j * n + i] = m.plot[(j - m.J0) * w + i - m.I0];
+        if (!m.ramps) continue;
+        ramps.own[m.face][j * n + i] = m.ramps.own[(j - m.J0) * w + i - m.I0];
+        ramps.bare[m.face][j * n + i] = m.ramps.bare[(j - m.J0) * w + i - m.I0];
       }
-    hf.rebuildRegion(terrain, plot, m.face, m.i0, m.j0, m.i1, m.j1);
+    if (m.ramps) ramps.list = m.ramps.list;
+    hf.rebuildRegion(terrain, plot, m.face, m.i0, m.j0, m.i1, m.j1, ramps);
     return;
   }
   if (m.type === 'recycle') {

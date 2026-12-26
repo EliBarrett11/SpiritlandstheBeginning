@@ -1,3 +1,4 @@
+import { RampGrid, type RampSource } from './ramps';
 import { GRID_N, PLANET_RADIUS_M } from '../sim/planetConstants';
 import * as THREE from 'three/webgpu';
 import type { Terrain as TerrainData } from '../sim';
@@ -185,15 +186,20 @@ export class TerrainView {
     return this.queue.length + this.arrived.length + busy;
   }
 
+  /** Step 168: the Rising Paths, as the ground is drawn; main sets where they are read from. */
+  readonly ramps = new RampGrid();
+  rampsFrom: RampSource | null = null;
+
   /**
    * Step 6b: the height grid or the building sites changed. The height field and the workers re-read them, and
    * every chunk touching one of the changed spots (world points with a radius, metres) is rebuilt; the old mesh
    * stays drawn until the new one arrives, so nothing flickers.
    */
   refresh(plotPoints: readonly Uint8Array[], sites: Float32Array, spots: readonly { x: number; y: number; z: number; r: number }[]): void {
-    this.hf.rebuild(this.data, plotPoints);
+    if (this.rampsFrom) this.ramps.read(this.rampsFrom);
+    this.hf.rebuild(this.data, plotPoints, this.ramps);
     setBuildingSites(sites);
-    const msg: TerrainUpdate = { type: 'terrain', heights: this.data.heights.map((a) => a.slice()), plot: plotPoints.map((a) => a.slice()), sites: sites.slice() };
+    const msg: TerrainUpdate = { type: 'terrain', heights: this.data.heights.map((a) => a.slice()), plot: plotPoints.map((a) => a.slice()), sites: sites.slice(), ramps: this.ramps.any ? { own: this.ramps.own, bare: this.ramps.bare, list: this.ramps.list } : null };
     for (const w of this.workers) w.postMessage(msg);
     for (const key of this.requested) this.redo.add(key);
     for (const [key, e] of this.cache) {
@@ -219,7 +225,8 @@ export class TerrainView {
       this.refresh(plotPoints, sites, spots);
       return;
     }
-    this.hf.rebuildRegion(this.data, plotPoints, face, i0, j0, i1, j1);
+    if (this.rampsFrom) this.ramps.read(this.rampsFrom, face, I0, J0, I1, J1);
+    this.hf.rebuildRegion(this.data, plotPoints, face, i0, j0, i1, j1, this.ramps);
     setBuildingSites(sites);
     const w = I1 - I0 + 1, hgt = J1 - J0 + 1;
     for (const wk of this.workers) {
@@ -229,7 +236,16 @@ export class TerrainView {
           heights[(j - J0) * w + i - I0] = this.data.heights[face][j * (N + 1) + i];
           plot[(j - J0) * w + i - I0] = plotPoints[face][j * (N + 1) + i];
         }
-      const msg: RegionUpdate = { type: 'region', face, i0, j0, i1, j1, I0, J0, I1, J1, heights, plot, sites: sites.slice() };
+      const msg: RegionUpdate = { type: 'region', face, i0, j0, i1, j1, I0, J0, I1, J1, heights, plot, sites: sites.slice(), ramps: null };
+      if (this.ramps.any) {
+        const own = new Uint16Array(w * hgt), bare = new Int32Array(w * hgt);
+        for (let j = J0; j <= J1; j++)
+          for (let i = I0; i <= I1; i++) {
+            own[(j - J0) * w + i - I0] = this.ramps.own[face][j * (N + 1) + i];
+            bare[(j - J0) * w + i - I0] = this.ramps.bare[face][j * (N + 1) + i];
+          }
+        msg.ramps = { own, bare, list: this.ramps.list };
+      }
       wk.postMessage(msg, [heights.buffer, plot.buffer]);
     }
     for (const key of this.requested) this.redo.add(key);

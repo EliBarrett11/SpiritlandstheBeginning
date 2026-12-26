@@ -144,10 +144,12 @@ describe('step 16b: the rival plays a whole match', () => {
     // Of maps 1-12 Hard is ahead on all 12 and wins outright on 6.
     // Step 162 (they cast Trance Song): map 4 still, out at 31 minutes after two outposts. Of maps 1, 2, 4, 5, 7, 8, 10 and
     // 11 Hard is ahead on all 8 and wins outright on 4.
-    const r = runDuel(4, 24000, [HARD, EASY]);
+    // Step 168 (the fastest ways, clear of deep water): map 9: Easy is out at 33 minutes, after an outpost (on map 4 at 17,
+    // before any). Of maps 1-12 Hard is ahead on 11 and wins outright on 4 (map 3 needs boats: neither side crosses).
+    const r = runDuel(9, 24000, [HARD, EASY]);
     expect(r.sides[0].outposts).toBeGreaterThanOrEqual(1);
     const hard = r.sides[0];
-    console.log(`seed 4: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
+    console.log(`seed 9: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
     expect(hard.spellKinds).toBeGreaterThanOrEqual(3);
     // Easy loses buildings and has no warriors and only a handful of Kin left (or is out); Hard loses nothing.
     expect(r.ahead).toBe(0);

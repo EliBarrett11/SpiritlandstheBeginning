@@ -393,6 +393,7 @@ async function boot(): Promise<void> {
   console.info('[textures]', textures.compressed ? 'BC compressed' : 'decoded RGBA8 (no BC support)');
   const villageDirs = Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()).flat();
   const terrain = new TerrainView(world.terrain, heightField, textures, villageDirs, groundCube);
+  terrain.rampsFrom = { spells: world.units.spells, graph: world.units.graph, heights: world.terrain.heights, tick: () => world.tick };
   if (software) terrain.uploadsPerFrame = 8;
   scene.add(terrain.group);
   // Trees (step 5a): the rules' tree list, drawn as meshes near the camera and impostors further out.

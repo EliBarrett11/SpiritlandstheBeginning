@@ -7,11 +7,13 @@
  * are spread over the next ticks instead of making one slow tick.
  *
  * What cannot be walked:
- *  - points in deep water (below -PATHING.deepCm; shallow water costs more: wading is at 60 % speed);
+ *  - points in deep water (below -PATHING.deepCm);
  *  - points of a building's footprint (Huts, the Campfire, the Spirit Circle, the woodpile): every corner of every
  *    footprint cell, so no path step crosses a footprint;
  *  - points a trunk or a boulder stands on (its circle plus a body covers the point);
  *  - steps steeper than PATHING.maxGradePerMille (35 degrees), either way.
+ * What a step costs (step 168) is the time it takes: more where walking is slower (wading, snow, sand, mud, undergrowth),
+ * plus a little beside deep water (PATHING.shoreCostPct), so the way is the fastest one that keeps clear of it.
  * A blocked start or goal is still allowed as an end of a path (someone standing in a doorway can walk out).
  */
 import { isqrt, pointIndex, SPHERE_UNITS } from './cube';
@@ -37,6 +39,9 @@ export class Search {
   done = false;
   /** Points expanded so far (for the budget report). */
   spent = 0;
+  /** Step 168: a group of more than 8: one of its points, and a circle round it that holds them all (sphere units). */
+  mid = 0;
+  midR = 0;
   constructor(
     readonly id: number,
     readonly goal: number,
@@ -153,7 +158,11 @@ export class PathFinder {
     private readonly heightAt: (pt: number) => number,
     /** Step 65: height above the water (the sea, or a hill lake's level): deep water and wading go by this. */
     private readonly wetAt: (pt: number) => number = heightAt,
+    /** Step 168: walking speed on a point's dry ground (% of the usual), and whether someone standing on it wades. */
+    private readonly speedAt: (pt: number) => number = () => 100,
+    private readonly wadesAt: (pt: number) => boolean = (pt) => wetAt(pt) < 0,
   ) {
+    this.costPct = new Uint16Array(g.count).fill(100);
     this.blocked = new Uint8Array(g.count);
     this.blockedBy = new Int32Array(g.count);
     this.footBlocked = new Uint8Array(g.count);
@@ -187,6 +196,7 @@ export class PathFinder {
       this.baseFor = circles;
       this.baseBodyR = bodyR;
       for (let p = 0; p < g.count; p++) by[p] = this.blockerOf(p, circles, bodyR);
+      for (let p = 0; p < g.count; p++) this.costPct[p] = this.costOf(p);
     } else {
       for (let p = 0; p < g.count; p++) {
         const o = by[p];
@@ -251,6 +261,26 @@ export class PathFinder {
       this.blockedBy[p] = this.blockerOf(p, circles, this.baseBodyR);
       this.blocked[p] = this.blockedBy[p] === -1 && !this.hot[p] && !this.footBlocked[p] ? 0 : 1;
     }
+    // Step 168: a point's cost goes by the water up to two points away.
+    const g = this.g, near = new Set<number>(pts);
+    for (let ring = 0; ring < 2; ring++) for (const p of [...near]) for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) near.add(g.nList[k]);
+    for (const p of near) this.costPct[p] = this.costOf(p);
+  }
+
+  /** Step 168: what a step onto each point costs (% of a plain dry one; see PATHING.shoreCostPct). */
+  readonly costPct: Uint16Array;
+  private costOf(p: number): number {
+    const g = this.g, deep = -PATHING.deepCm;
+    if (this.wetAt(p) < deep) return PATHING.wadeCostPct;
+    let c = this.wadesAt(p) ? PATHING.wadeCostPct : Math.max(100, Math.trunc(10000 / this.speedAt(p)));
+    let ring = 2;
+    for (let k = g.nStart[p]; k < g.nStart[p + 1] && ring; k++) {
+      const q = g.nList[k];
+      if (this.wetAt(q) < deep) ring = 0;
+      else if (ring === 2) for (let m = g.nStart[q]; m < g.nStart[q + 1]; m++) if (this.wetAt(g.nList[m]) < deep) { ring = 1; break; }
+    }
+    if (ring < 2) c += PATHING.shoreCostPct[ring];
+    return c;
   }
 
   /** Step 12a: hot lava blocks a point until it cools. */
@@ -320,9 +350,9 @@ export class PathFinder {
    * Step 17a: whether a straight walk from point a to point b stays on walkable ground: a greedy walk over the grid
    * (each step to the neighbour nearest b) that meets no blocked point, cut step, too-steep step or wading (a straight
    * cut never wades where the path kept dry) or passes next to deep water, and gets there within maxSteps. Used to
-   * straighten paths.
+   * straighten paths. Step 168: nor may it cross ground costlier than maxCost (the costliest the path itself crosses).
    */
-  clearLine(a: number, b: number, maxSteps: number, partial = false): boolean {
+  clearLine(a: number, b: number, maxSteps: number, partial = false, maxCost = 65535): boolean {
     const g = this.g, P = g.pos, B = this.blocked;
     const bx = P[b * 3], by = P[b * 3 + 1], bz = P[b * 3 + 2];
     let p = a;
@@ -342,6 +372,7 @@ export class PathFinder {
       if (best < 0) return false;
       if ((B[best] && best !== b) || this.edgeBlocked[bk] || this.steep(p, best, bk)) return false;
       if (this.wetAt(best) < 0 && this.wetAt(p) >= 0) return false;
+      if (this.costPct[best] > maxCost) return false;
       // Near deep water a walker keeps to the path itself (single file along a shore or to a pier: a crowd cutting
       // in from all sides there shoves people under).
       for (let k = g.nStart[best]; k < g.nStart[best + 1]; k++) if (this.wetAt(g.nList[k]) < -PATHING.deepCm) return false;
@@ -401,30 +432,44 @@ export class PathFinder {
     const ws = s.ws;
     ws.gen++;
     ws.heapN = 0;
-    const g = this.g;
+    // Step 168: a big group's bound: no start is nearer than this circle round them.
+    if (s.starts.length > 8) {
+      const c = s.starts[s.starts.length >> 1];
+      let far = 0;
+      for (const q of s.starts) far = Math.max(far, this.chord(c, q));
+      s.mid = c;
+      s.midR = far + 2;
+    }
     ws.stamp[s.goal] = ws.gen;
     ws.cost[s.goal] = 0;
     ws.next[s.goal] = s.goal;
     ws.closed[s.goal] = 0;
     ws.push(this.bound(s, s.goal, 0), s.goal);
-    void g;
   }
 
   /** The A* key: cost so far plus a lower bound on the rest (the chord to the nearest start), sphere units. */
   private bound(s: Search, p: number, cost: number): number {
     if (!s.starts.length) return cost;
     const g = this.g;
+    // Up to 8 starts are checked exactly; a bigger group by the circle round it (step 168; it had no bound at all, so
+    // its searches ran out of points sooner). The search only ends once every start is reached.
+    const n = s.starts.length;
+    if (n > 8) return cost + Math.max(0, this.chord(p, s.mid) - s.midR);
     let best = Infinity;
-    // Up to 8 starts are checked exactly; a big group uses its first 8 (still a lower bound for those; the search
-    // only ends once every start is reached).
-    const n = Math.min(8, s.starts.length);
     for (let i = 0; i < n; i++) {
       const q = s.starts[i];
       const x = g.pos[p * 3] - g.pos[q * 3], y = g.pos[p * 3 + 1] - g.pos[q * 3 + 1], z = g.pos[p * 3 + 2] - g.pos[q * 3 + 2];
       const d = x * x + y * y + z * z;
       if (d < best) best = d;
     }
-    return s.starts.length > 8 ? cost : cost + isqrt(best);
+    return cost + isqrt(best);
+  }
+
+  /** The straight distance between two points (sphere units). */
+  private chord(p: number, q: number): number {
+    const P = this.g.pos;
+    const x = P[p * 3] - P[q * 3], y = P[p * 3 + 1] - P[q * 3 + 1], z = P[p * 3 + 2] - P[q * 3 + 2];
+    return isqrt(x * x + y * y + z * z);
   }
 
   /** Expands up to `budget` points of s; returns how many it used. */
@@ -449,14 +494,14 @@ export class PathFinder {
       if (startSet.length && binHas(startSet, p)) remaining--;
       // A blocked point is a dead end unless it is the goal (walking out of a doorway).
       if (B[p] && p !== s.goal) continue;
-      const wade = this.wetAt(p) < 0;
+      const pct = this.costPct[p];
       for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
         const q = g.nList[k];
         if (ws.stamp[q] === ws.gen && ws.closed[q]) continue;
         if (B[q] && !(startSet.length && binHas(startSet, q))) continue;
         if (this.edgeBlocked[k] || this.steep(p, q, k)) continue;
-        // Walking q -> p costs the step, more when p is in water (the cost of entering p).
-        const c = ws.cost[p] + (wade ? Math.trunc((this.stepLen[k] * PATHING.wadeCostPct) / 100) : this.stepLen[k]);
+        // Walking q -> p costs the step, more where p is slow going or beside deep water (the cost of entering p).
+        const c = ws.cost[p] + (pct === 100 ? this.stepLen[k] : Math.trunc((this.stepLen[k] * pct) / 100));
         if (ws.stamp[q] !== ws.gen) {
           ws.stamp[q] = ws.gen;
           ws.closed[q] = 0;

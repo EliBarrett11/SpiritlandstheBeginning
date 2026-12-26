@@ -253,11 +253,14 @@ export function shareOut(amount: number, wants: readonly number[]): number[] {
 export const LAND = {
   /** Step 54 (Elliott): from a Watch Tower (and step 55: a balloon) her spells reach half as far again (%). */
   perchRangePct: 150,
-  /** Step 48, Rising Path (Elliott: reach far enough to join nearby islands, about 4 people wide, a smooth ramp up or
-   * down from her to the target): a straight ramp between the ground at her feet and at the target (never below minCm
-   * where it crosses water), its top halfWidthCm each side of the line; the sides bank up or down to the land over
-   * skirtCm at slopeCmPerM. It rolls out from her end (each point eachTicks; all done by riseTicks). */
-  bridge: { halfWidthCm: 250, skirtCm: 400, minCm: 80, slopeCmPerM: 120, riseTicks: 50, eachTicks: 15 },
+  /** Step 48, Rising Path (Elliott: reach far enough to join nearby islands, a smooth ramp up or down from her to the
+   * target): a straight ramp between the ground at her feet and at the target (never below minCm where it crosses
+   * water). Step 168 (Elliott: about twice as wide, with sharp edges instead of round ones): its top is level right out
+   * to halfWidthCm each side of the line (10 m across; it was 5), then the sides drop steeply (slopeCmPerM, at most
+   * skirtCm out); the ends are square and run out gently (endCmPerM over endCm). The rules' grid is 3 m, so its top is
+   * marginCm wider: all of the drawn top is dry, safe ground. The drawn edge is exact (HeightField, terrainMath.ts).
+   * It rolls out from her end (each point eachTicks; all done by riseTicks). */
+  bridge: { halfWidthCm: 500, marginCm: 100, skirtCm: 400, minCm: 120, slopeCmPerM: 250, endCm: 400, endCmPerM: 45, riseTicks: 50, eachTicks: 15 },
   /** Step 47, Level Ground: a disc radiusCm across flows to the average height of its middle (rift points kept), the
    * edge blending out over edgeCm; it rolls out from the middle in waves (each point eachTicks; all done by ticks).
    * Buildings ride with the ground; one whose plot was tilted more than tiltCm on the way takes tiltDmg (hit points; a Hut has 600). */
@@ -437,6 +440,21 @@ export interface Morph {
   readonly pct: number;
 }
 
+/** Step 168: a Rising Path's line: from a to b (sphere positions), the ground's height at each end (cm). */
+export interface RampLine {
+  readonly a: readonly [number, number, number];
+  readonly b: readonly [number, number, number];
+  readonly ha: number;
+  readonly hb: number;
+}
+/** Step 168: a Rising Path in the world, for drawing its exact edges (`t0`, `end`: its rise, ticks from t0). */
+export interface PathRamp extends RampLine {
+  /** The land change that made it (Morph.id). */
+  readonly id: number;
+  readonly t0: number;
+  readonly end: number;
+}
+
 /** Lava: per grid point its depth (cm), heat (0 cold) and the tick it last flowed in. */
 export interface LavaField {
   readonly vol: Int32Array;
@@ -571,6 +589,12 @@ export class Spells {
   readonly rock: Uint8Array;
   /** Step 47: per point, 1 where an Earthshake rift was torn (Level Ground leaves these deep cracks for good). */
   readonly riftMark: Uint8Array;
+  /** Step 168: the Rising Paths so far, and per point the last one laid over it (its number in `ramps` + 1; 0 none) with
+   * the ground's height before and after it (cm). Only for drawing (sharp edges between the grid's 3 m points). */
+  readonly ramps: PathRamp[] = [];
+  readonly rampOf: Uint16Array;
+  readonly rampH0: Int32Array;
+  readonly rampH1: Int32Array;
   /** Every point rock has ever been set on, in order (the renderer paints only these, not the whole grid). */
   readonly rockPts: number[] = [];
   private readonly pours: Pour[] = [];
@@ -634,6 +658,9 @@ export class Spells {
     this.lava = { vol: new Int32Array(n), heat: new Int16Array(n), fed: new Int32Array(n), own: new Int8Array(n), active: [] };
     this.rock = new Uint8Array(n);
     this.riftMark = new Uint8Array(n);
+    this.rampOf = new Uint16Array(n);
+    this.rampH0 = new Int32Array(n);
+    this.rampH1 = new Int32Array(n);
     this.mire = new Int32Array(n);
     this.mireOf = new Int32Array(n);
     this.flood = new Int32Array(n);
@@ -866,7 +893,8 @@ export class Spells {
       // The first wave at once; the rest every waveTicks (bookTick).
       this.host.quake(at, unitsCm(Math.trunc((LAND.quake.knockCm * pct) / 100)), village, 0);
     }
-    const shape = Spells.shape(this.host.graph, (p) => this.host.heightAt(p), spell, from, at, this.nextId, (p) => this.riftMark[p] === 1, pct);
+    const before = (p: number): number => this.host.heightAt(p);
+    const shape = Spells.shape(this.host.graph, before, spell, from, at, this.nextId, (p) => this.riftMark[p] === 1, pct);
     if (spell === SPELL_MIRE) {
       // The mud is there at once (the ground sinks under it over the next two seconds); land only, not under water.
       const g = this.host.graph;
@@ -893,6 +921,7 @@ export class Spells {
     const end = shape.delay.reduce((m, d, k) => Math.max(m, d + shape.dur[k]), 0);
     const m: Morph = { id: this.nextId++, spell, village, t0: this.tick, ...shape, end, at: [at[0], at[1], at[2]], from: [from[0], from[1], from[2]], pct };
     this.morphs.push(m);
+    if (spell === SPELL_BRIDGE) this.markRamp(from, at, m, before);
     if (spell === SPELL_WALL) {
       const [a, b] = Spells.wallEnds(from, at);
       const W = LAND.wall;
@@ -912,6 +941,62 @@ export class Spells {
     return m;
   }
 
+  /** Step 168: a Rising Path's line from her feet towards the target (as far as it reaches), or null where there is none. */
+  static ramp(g: PointGraph, H: (pt: number) => number, from: readonly number[], at: readonly number[]): RampLine | null {
+    const x = at[0] - from[0], y = at[1] - from[1], z = at[2] - from[2];
+    const L = isqrt(x * x + y * y + z * z), maxL = unitsCm(SPELLS[SPELL_BRIDGE].rangeCm);
+    if (L === 0) return null;
+    const far = L > maxL;
+    const a: [number, number, number] = [from[0], from[1], from[2]];
+    const b: [number, number, number] = far ? [a[0] + Math.trunc((x * maxL) / L), a[1] + Math.trunc((y * maxL) / L), a[2] + Math.trunc((z * maxL) / L)] : [at[0], at[1], at[2]];
+    return { a, b, ha: H(g.nearest(a, g.locate(a))), hb: H(g.nearest(b, g.locate(b))) };
+  }
+
+  /**
+   * Step 168: calls fn for every point within `wide` of the line's sides and `past` of its ends (a search out from its
+   * start): how far along it is (0..1024), how far to the side and how far past an end (sphere units).
+   */
+  static alongRamp(g: PointGraph, line: RampLine, wide: number, past: number, fn: (p: number, tc: number, side: number, past: number) => void): void {
+    const A = line.a;
+    const ab = [line.b[0] - A[0], line.b[1] - A[1], line.b[2] - A[2]];
+    const L2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2], L = isqrt(L2);
+    const first = g.nearest(A, g.locate(A));
+    const seen = new Set<number>([first]);
+    const q = [first];
+    for (let n = 0; n < q.length; n++) {
+      const p = q[n];
+      const px = g.pos[p * 3] - A[0], py = g.pos[p * 3 + 1] - A[1], pz = g.pos[p * 3 + 2] - A[2];
+      // t in 1/1024 of the line.
+      const tn = Math.trunc(((px * ab[0] + py * ab[1] + pz * ab[2]) * 1024) / L2);
+      const cx = px - Math.trunc((ab[0] * tn) / 1024), cy = py - Math.trunc((ab[1] * tn) / 1024), cz = pz - Math.trunc((ab[2] * tn) / 1024);
+      const side = isqrt(cx * cx + cy * cy + cz * cz);
+      const over = Math.trunc(((tn < 0 ? -tn : tn > 1024 ? tn - 1024 : 0) * L) / 1024);
+      if (n > 0 && (side > wide || over > past)) continue;
+      fn(p, clamp(tn, 0, 1024), side, over);
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
+        const nb = g.nList[k];
+        if (seen.has(nb)) continue;
+        seen.add(nb);
+        q.push(nb);
+      }
+    }
+  }
+
+  /** Step 168: notes a Rising Path and the ground it runs over, so its edges can be drawn exactly. */
+  private markRamp(from: readonly number[], at: readonly number[], m: Morph, H: (pt: number) => number): void {
+    const line = Spells.ramp(this.host.graph, H, from, at);
+    if (!line || this.ramps.length >= 65535) return;
+    this.ramps.push({ ...line, id: m.id, t0: m.t0, end: m.end });
+    const B = LAND.bridge, n = this.ramps.length;
+    // Two cells more than it changes: the drawn ground curves that far past a changed point.
+    const more = 700;
+    Spells.alongRamp(this.host.graph, line, unitsCm(B.halfWidthCm + B.marginCm + B.skirtCm + more), unitsCm(B.endCm + more), (p) => {
+      this.rampOf[p] = this.riftMark[p] ? 0 : n;
+      this.rampH0[p] = this.rampH1[p] = H(p);
+    });
+    m.pts.forEach((p, k) => { this.rampH1[p] = m.h1[k]; });
+  }
+
   /**
    * The points a spell changes, with their start and end heights, delays and durations. Pure: the targeting
    * preview uses it too. Step 158, pct: how strong it is on this ground (Sea's Hunger and Earthshake reach that much wider).
@@ -925,53 +1010,20 @@ export class Spells {
       out.pts.push(p); out.h0.push(h0); out.h1.push(h); out.delay.push(delay); out.dur.push(Math.max(1, dur));
     };
     if (spell === SPELL_BRIDGE) {
+      const line = Spells.ramp(g, H, from, at);
+      if (!line) return out;
       const B = LAND.bridge;
-      const A = from;
-      let T: number[] = [at[0], at[1], at[2]];
-      let ab = [T[0] - A[0], T[1] - A[1], T[2] - A[2]];
-      let L2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
-      const maxL = unitsCm(SPELLS[SPELL_BRIDGE].rangeCm);
-      if (L2 > maxL * maxL) {
-        const L = isqrt(L2);
-        T = [A[0] + Math.trunc((ab[0] * maxL) / L), A[1] + Math.trunc((ab[1] * maxL) / L), A[2] + Math.trunc((ab[2] * maxL) / L)];
-        ab = [T[0] - A[0], T[1] - A[1], T[2] - A[2]];
-        L2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
-      }
-      if (L2 === 0) return out;
-      const L = isqrt(L2);
-      const pa = g.nearest(A, g.locate(A)), pb = g.nearest(T, g.locate(T));
-      const hA = H(pa), hB = H(pb);
-      const half = unitsCm(B.halfWidthCm), skirt = unitsCm(B.skirtCm);
-      const reach = half + skirt;
-      // Every point within reach of the segment (a search out from her side).
-      const seen = new Set<number>([pa]);
-      const q = [pa];
-      for (let n = 0; n < q.length; n++) {
-        const p = q[n];
-        const px = g.pos[p * 3] - A[0], py = g.pos[p * 3 + 1] - A[1], pz = g.pos[p * 3 + 2] - A[2];
-        // t in 1/1024 of the segment; the point's distance from it.
-        const tn = Math.trunc(((px * ab[0] + py * ab[1] + pz * ab[2]) * 1024) / L2);
-        const tc = clamp(tn, 0, 1024);
-        const cx = px - Math.trunc((ab[0] * tc) / 1024), cy = py - Math.trunc((ab[1] * tc) / 1024), cz = pz - Math.trunc((ab[2] * tc) / 1024);
-        const d = isqrt(cx * cx + cy * cy + cz * cz);
-        if (d > reach) continue;
-        if (!keep(p) && tn >= -64 && tn <= 1088) {
-          // Step 48: the top is a straight ramp between the ground at her feet and at the target (up or down), at
-          // least minCm above the sea; inside halfWidth it is cut or filled to it, the sides bank to the land.
-          const s = Math.max(hA + Math.trunc(((hB - hA) * tc) / 1024), B.minCm);
-          const off = d > half ? Math.trunc((cmOf(d - half) * B.slopeCmPerM) / 100) : 0;
-          const h0 = H(p);
-          const want = h0 < s - off ? s - off : h0 > s + off ? s + off : h0;
-          if (want !== h0) add(p, want, Math.trunc((tc * (B.riseTicks - B.eachTicks)) / 1024), B.eachTicks);
-        }
-        for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) {
-          const nb = g.nList[k];
-          if (seen.has(nb)) continue;
-          seen.add(nb);
-          if (g.d2(nb, A) > (L + reach) * (L + reach)) continue;
-          q.push(nb);
-        }
-      }
+      Spells.alongRamp(g, line, unitsCm(B.halfWidthCm + B.marginCm + B.skirtCm), unitsCm(B.endCm), (p, tc, side, past) => {
+        if (keep(p)) return;
+        // Step 48: the top is a straight ramp between the ground at her feet and at the target (up or down), at least
+        // minCm above the sea; the ground is cut or filled to it, and the sides and ends bank to the land.
+        const s = Math.max(line.ha + Math.trunc(((line.hb - line.ha) * tc) / 1024), B.minCm);
+        const over = cmOf(side) - B.halfWidthCm - B.marginCm;
+        const off = (over > 0 ? Math.trunc((over * B.slopeCmPerM) / 100) : 0) + Math.trunc((cmOf(past) * B.endCmPerM) / 100);
+        const h0 = H(p);
+        const want = h0 < s - off ? s - off : h0 > s + off ? s + off : h0;
+        if (want !== h0) add(p, want, Math.trunc((tc * (B.riseTicks - B.eachTicks)) / 1024), B.eachTicks);
+      });
       return out;
     }
     if (spell === SPELL_TIDE || spell === SPELL_WILD) return out;
