@@ -4,7 +4,9 @@ Newest entry at the top.
 
 ---
 
-## Step 159: Mist Veil, the first of the seven remaining classic spells (2026-12-26)
+## Step 161: Mist Veil, the first of the seven remaining classic spells (2026-12-26)
+
+(Built as step 159, which the code and its test still say; online play, step 160, went live first.)
 
 Elliott asked for the rest of the classic spells, at the quality of the live ones and tied to the land and the weather, and approved the plan: Mist Veil, Trance Song, Night Raptor, War Fever, Shadow Host, Spirit Step, Last Gathering, one at a time, each shown to him before it goes live. Ends old saves.
 
@@ -17,7 +19,7 @@ Elliott asked for the rest of the classic spells, at the quality of the live one
 - **Spell Workshop:** Mist Veil with three stages (slip past Emberthrowers, ambush a band, your own followers).
 - **Fixed on the way:** a spell cast just as she came to a stop skipped her cast animation (every spell).
 
-**Tests:** 1,046 of 1,047 pass (new: `test/mistVeil159.test.ts`). The one that fails is "rules cost per tick" in `wood.test.ts`, a speed test that fails on the cloud machine with or without this step. `match16b` and `rival15a` moved to other maps, because rivals now cast it. `check:shaders`: nothing refused, 16 textures at most.
+**Tests:** joined with online play, 1,107 of 1,107 pass (the speed limits `tick10a`, `tick10b`, `tick12a` left out, as in every cloud step). New: `test/mistVeil159.test.ts`. `match16b` and `rival15a` moved to other maps, because rivals now cast it. `check:shaders`: nothing refused, 16 textures at most.
 
 **Film:** four shots from the running game (the cast, the mist rolling out, slipping past Emberthrowers, the ambush), 13 s, sent to Elliott before going live.
 
@@ -33,6 +35,30 @@ Elliott asked for the rest of the classic spells, at the quality of the live one
 | **Total** | **165** |
 
 What wasted time: loading the game on a software GPU takes 3 to 6 minutes, a filmed picture 8 to 10 seconds, and a second film browser on the same port had to be started again.
+
+---
+
+## Step 160: online play (2026-12-26)
+
+Elliott: "get the online multiplayer for the new version done. We want to play a 1v1 online in a few days from now." The old game's relay, lobby and lockstep were moved over and fitted to the new rules. How it works: `docs/ONLINE.md`.
+
+- **Title: Play online.** Type a name, then Make a lobby or join with a five-letter code or an invite link (`?join=CODE`). The lobby has four places (two open at first; the host opens the others or gives them to the computer), a tribe for each, Ready, and Start for the host. Match settings opens the usual setup screen without the tribe and rival choices; speed 1x or 2x for the whole match.
+- **The match** starts for everyone when the last player has loaded. F10 opens a menu that does not stop the match: Pause for everyone (three each, a minute at most, anyone can go on), Controls, Leave. Notes say who lost the connection, is back or left. The end screen has the players' names and Back to the lobby.
+- **Dropping out:** after 30 s the computer plays the tribe on. Refreshing the page, or "Return to your online match" on the title, brings the player back: the match is played forward to the present.
+- **Under it:** every game runs the whole match from the same orders on the same ticks; the relay only passes orders and keeps the clock. Computer tribes run in every game alike, so nothing is sent for them. Orders are checked by every game alike to be for one's own tribe (`src/net/orders.ts`), which also keeps the debug keys out. Checksums are compared every 5 s; if two games differ the match stops and offers a report to save.
+- **Versions:** two players need the same rules, not the same build: a mark of the rules' files (`tools/rulesId.mjs`) is compared when joining, so an update that only changes looks keeps working.
+- **The relay** is live at `spiritlands-online.spiritlands.workers.dev` (Cloudflare, free plan). The deploy runs from the old repository (branch `online-relay`), which holds the key. The old game's relay is untouched. After the deploy a short match is played through it: an order came back to both players after 101 ms (from GitHub's machine).
+- Online matches are not saved for Continue, and leave a saved match alone.
+
+**Tests:** 1,100 of 1,100 passed together (the speed limits `tick10a`, `tick10b`, `tick12a` left out, as in every cloud step). New: `test/net/` (50 tests): the relay's room, the connection, and `online160.test.ts`, whole matches between two players over a pretend network with delay and hold-ups, one dropping out, the computer taking over and the page coming back.
+
+**Tried in a browser** (`npm run check:online`, new; software graphics): from the title through lobby, invite link, settings and start to the end screen and back to the lobby, with orders, two pauses, one player dropping out for 2 s and the other refreshing the page for over a minute. Every checksum of both games was the same. The second player's game ran without pictures: two drawn games do not fit in this machine's memory. The check's very last line expected the wrong host after the refresh and was corrected after the run.
+
+**Perf:** not measured on a real GPU; no shader changed. New budget part "Online" (0.2 ms: messages and notes); the rules' ticks count where they did. An order takes effect one trip to the server and back later, plus up to 0.2 s if the connection is uneven.
+
+**For Elliott:** both players refresh before a match, so they have the same version. Not tried yet: two real PCs over the internet.
+
+**Time:** reading 20 min, coding 45, tests 15, browser 50. Wasted: about 25 min on browser runs lost to memory and to servers left running by the run before.
 
 ---
 

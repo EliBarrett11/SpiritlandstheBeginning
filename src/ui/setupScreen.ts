@@ -63,7 +63,8 @@ export class SetupScreen {
   private shown = 0;
   private begun = false;
 
-  constructor(setup: MatchSetup, private readonly h: { begin(setup: MatchSetup): void; back(): void }) {
+  /** Step 160: `online` are the other tribes' villages in an online lobby: the lobby has the tribes and players, this screen the rest. */
+  constructor(setup: MatchSetup, private readonly h: { begin(setup: MatchSetup): void; back(): void }, private readonly online: readonly number[] | null = null) {
     this.setup = { ...setup };
     this.planetMode = PLANET_PRESETS.some((p) => sameSettings(p.settings, setup.planet)) ? 1 : 2;
     this.worker.onmessage = (e: MessageEvent<MapReply>) => {
@@ -118,6 +119,13 @@ export class SetupScreen {
     return m;
   }
 
+  /** The rivals' villages, nearest first where that matters. */
+  private foes(m: SetupMap): number[] {
+    if (!this.online) return rivalsOf(m.villages, this.setup);
+    const order = byDistanceFrom(m.villages, this.setup.tribe), on = order.filter((v) => this.online!.includes(v));
+    return on.length ? on : [order[0]];
+  }
+
   /** The chosen rival village on this map, from its place by distance. */
   private pickRival(m: SetupMap): void {
     const order = byDistanceFrom(m.villages, this.setup.tribe);
@@ -139,12 +147,12 @@ export class SetupScreen {
       const firstMap = this.rivalRank === null;
       this.pickRival(m);
       if (firstMap) { this.refreshAll(); return; } // the Near / Middle / Far buttons know their place now
-      const { seed, planet, tribe, ais } = this.setup;
-      const near = m.villages[rivalsOf(m.villages, this.setup)[0]];
+      const { seed, planet, tribe } = this.setup;
+      const foes = this.foes(m), near = m.villages[foes[0]];
       // Step 44: the planet grows with the tribes (the match loads at that size; the preview keeps this one's shape).
-      const radius = planetFor(ais + 1).radiusM;
+      const radius = planetFor(foes.length + 1).radiusM;
       const d = arcM(m.villages[tribe], near, radius);
-      const who = ais > 1 ? `${ais} rivals, the nearest` : 'rival';
+      const who = foes.length > 1 ? `${foes.length} rivals, the nearest` : 'rival';
       this.mapInfo.textContent = `${Math.round(m.land * 100)}% land · ${who} ${Math.round(d)} m away, about ${Math.max(1, Math.round(d / KIN_MS / 60))} min on foot · planet ${radius * 2} m across`;
       const r = await this.ask({ seed, planet, yours: m.villages[tribe], rival: near });
       if (turn === this.shown) this.drawPreview(m, r.px!);
@@ -162,7 +170,7 @@ export class SetupScreen {
   /** The setup box: a planet preview on the left, the choices on the right, Begin below. */
   private buildSetup(): HTMLElement {
     const box = el('div', 'match-box match-setup hud-wood');
-    box.append(el('div', 'match-head', 'Match setup'));
+    box.append(el('div', 'match-head', this.online ? 'Match settings' : 'Match setup'));
     const cols = el('div', 'setup-cols');
     // Left: the map.
     const left = el('div', 'setup-map');
@@ -215,24 +223,27 @@ export class SetupScreen {
       right.append(row);
       return row;
     };
-    choice('Your tribe', TRIBE_NAMES, TRIBE_TIP, () => this.setup.tribe, (k) => (this.setup.tribe = k));
-    choice('Rivals', ['1', '2', '3'], ['One computer rival.', 'Two computer rivals: every tribe for itself.', 'Three computer rivals: all four tribes, every tribe for itself.'], () => this.setup.ais - 1, (k) => (this.setup.ais = k + 1));
-    choice('Rival strength', LEVELS, LEVEL_TIP, () => this.setup.level, (k) => (this.setup.level = k));
-    const whereRow = choice('Rival village', ['Near', 'Middle', 'Far'], ['The closest of the other village sites: early fights.', 'The middle village site.', 'The farthest village site: more time to grow.'], () => this.rivalRank ?? -1, (k) => (this.rivalRank = k));
-    const whereLabel = whereRow.previousElementSibling as HTMLElement;
-    // With two or three rivals they take the nearest sites: no village to pick.
-    this.refresh.push(() => { for (const e of [whereLabel, whereRow]) e.style.display = this.setup.ais > 1 ? 'none' : ''; });
+    if (!this.online) {
+      choice('Your tribe', TRIBE_NAMES, TRIBE_TIP, () => this.setup.tribe, (k) => (this.setup.tribe = k));
+      choice('Rivals', ['1', '2', '3'], ['One computer rival.', 'Two computer rivals: every tribe for itself.', 'Three computer rivals: all four tribes, every tribe for itself.'], () => this.setup.ais - 1, (k) => (this.setup.ais = k + 1));
+      choice('Rival strength', LEVELS, LEVEL_TIP, () => this.setup.level, (k) => (this.setup.level = k));
+      const whereRow = choice('Rival village', ['Near', 'Middle', 'Far'], ['The closest of the other village sites: early fights.', 'The middle village site.', 'The farthest village site: more time to grow.'], () => this.rivalRank ?? -1, (k) => (this.rivalRank = k));
+      const whereLabel = whereRow.previousElementSibling as HTMLElement;
+      // With two or three rivals they take the nearest sites: no village to pick.
+      this.refresh.push(() => { for (const e of [whereLabel, whereRow]) e.style.display = this.setup.ais > 1 ? 'none' : ''; });
+    }
     choice('Population limit', POP_LIMITS.map(String), POP_LIMITS.map((n) => `At most ${n} people in each tribe.`), () => Math.max(0, POP_LIMITS.indexOf(this.setup.pop as 100)), (k) => (this.setup.pop = POP_LIMITS[k]));
     choice('Wild men', WILD_LEVEL_NAMES, ['No wild men.', 'A few small bands of grey wild men roam the land: call them with Call of Kin.', 'Small bands of grey wild men roam the land and drift towards whoever has fewest people: call them with Call of Kin.', 'Many bands of wild men roam the land.'], () => this.setup.wild, (k) => (this.setup.wild = k));
     choice('Weather', WEATHER_LEVEL_NAMES, ['Always clear skies.', 'Cloud fronts drift over the planet now and then, bringing shade and wind. Every village gets the same share.', 'Twice as many fronts.'], () => this.setup.weather, (k) => (this.setup.weather = k));
     choice('Fog of war', ['On', 'Off'], ['You see only what your people and towers see.', 'The whole planet is in view.'], () => (this.setup.fog ? 0 : 1), (k) => (this.setup.fog = k === 0));
     choice('Starting village', START_SIZES.map((x) => x.name), START_SIZES.map((x) => `${x.kin} Kin, ${x.huts} Huts, ${x.wood} wood, for every tribe.`), () => this.setup.start, (k) => (this.setup.start = k));
-    choice('Game speed', SPEEDS.map((x) => `${x}×`), ['', '', ''], () => Math.max(0, SPEEDS.indexOf(this.setup.speed as 1)), (k) => (this.setup.speed = SPEEDS[k]));
+    const speeds = this.online ? SPEEDS.slice(0, 2) : SPEEDS;
+    choice('Game speed', speeds.map((x) => `${x}×`), ['', '', ''], () => Math.max(0, speeds.indexOf(this.setup.speed as 1)), (k) => (this.setup.speed = speeds[k]));
     cols.append(right);
     box.append(cols);
 
-    const go = el('button', 'match-btn match-go', 'Begin') as HTMLButtonElement;
-    go.dataset.tip = 'Enter';
+    const go = el('button', 'match-btn match-go', this.online ? 'Use these settings' : 'Begin') as HTMLButtonElement;
+    if (!this.online) go.dataset.tip = 'Enter';
     go.addEventListener('click', () => { void this.begin(); });
     const back = el('button', 'match-btn', 'Back') as HTMLButtonElement;
     back.dataset.tip = 'Esc';
@@ -240,7 +251,7 @@ export class SetupScreen {
     const last = el('div', 'match-row setup-last');
     last.append(back, go);
     box.append(last);
-    box.append(el('div', 'match-hint', 'Grow your village, train warriors, and drive the rival tribes from the land. F10 pauses; − and = change the game speed.'));
+    if (!this.online) box.append(el('div', 'match-hint', 'Grow your village, train warriors, and drive the rival tribes from the land. F10 pauses; − and = change the game speed.'));
     return box;
   }
 
@@ -383,7 +394,7 @@ export class SetupScreen {
   private drawPreview(m: SetupMap, px: Uint8ClampedArray<ArrayBuffer>): void {
     const ctx = this.previewCanvas.getContext('2d')!;
     const R = PREVIEW_RES;
-    const foes = rivalsOf(m.villages, this.setup);
+    const foes = this.foes(m);
     const frame = previewFrame(m.villages[this.setup.tribe], m.villages[foes[0]]);
     ctx.putImageData(new ImageData(px, R, R), 0, 0);
     m.villages.forEach((v, k) => {

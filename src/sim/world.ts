@@ -75,6 +75,9 @@ export interface QueuedCommand {
 export const TICKS_PER_SECOND = 10;
 export const TICK_MS = 1000 / TICKS_PER_SECOND;
 
+/** Step 160: what World.sections() adds up, in order. */
+export const SECTION_NAMES = ['clock and chance', 'land', 'trees and rocks', 'buildings', 'people', 'match, weather and wild men'] as const;
+
 /**
  * The deterministic game world. Integers only.
  * Step 2a: a tick counter, a seeded RNG stream and the planet's height grid.
@@ -183,6 +186,10 @@ export class World {
   issue(cmd: Command): QueuedCommand {
     const q = { tick: this.tick + 1, cmd };
     if (this.locked) return q;
+    if (this.send) {
+      this.send(cmd);
+      return q;
+    }
     this.queue.push(q);
     this.onIssue?.(q);
     return q;
@@ -192,6 +199,8 @@ export class World {
   onIssue: ((q: QueuedCommand) => void) | null = null;
   /** Step 102: while a saved match is replayed, commands from anywhere else are dropped. */
   locked = false;
+  /** Step 160: online, commands given here go to the other players first, and come back in a turn (src/net/onlineGame.ts). */
+  send: ((cmd: Command) => void) | null = null;
   /** Step 102: forgets the commands still waiting (a replay gives its own). */
   dropCommands(): void {
     this.queue.length = 0;
@@ -311,6 +320,23 @@ export class World {
       out.push({ point: u.point, p: u.p, tribe: u.tribe, ringM: NIGHT.glowRingM });
     }
     return out;
+  }
+
+  /** Step 160: checksums of the world's parts, to tell which part differs between two games (SECTION_NAMES). */
+  sections(): number[] {
+    const of = (...parts: ((mix: (v: number) => void) => void)[]): number => {
+      let h = 0x811c9dc5;
+      for (const p of parts) p((v) => { h = Math.imul(h ^ (v | 0), 0x01000193); });
+      return h >>> 0;
+    };
+    return [
+      of((mix) => { mix(this.seed); mix(this.tick); mix(this.accum); mix(this.rng.getState()); mix(this.clock.s); mix(this.clock.rate); }),
+      of((mix) => { mix(this.terrain.checksum()); mix(this.terrain.lakes.checksum()); mix(riverChecksum(this.terrain.rivers)); }),
+      of((mix) => { mix(treeChecksum(this.trees)); mix(boulderChecksum(this.boulders)); mix(blowholeChecksum(this.blowholes)); }),
+      of((mix) => mix(this.buildings.checksum())),
+      of((mix) => mix(this.units.checksum())),
+      of((mix) => { this.match.checksum(mix); this.torches.checksum(mix); this.wild.checksum(mix); this.weather.checksum(mix); this.night.checksum(mix); }),
+    ];
   }
 
   /** FNV-1a style 32-bit checksum over all world state. */
