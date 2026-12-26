@@ -44,7 +44,7 @@ const smooth = (a: number, b: number, t: number): number => {
  * leaning slab, chipped at its edges and broken unevenly across the top, with a channel winding up its inner face.
  */
 export function gatherStone(seed: number): THREE.BufferGeometry {
-  const H = 4.1 + ((seed * 37) % 11) * 0.12, W = 0.62 + ((seed * 13) % 7) * 0.035, D = 0.36 + ((seed * 7) % 5) * 0.03;
+  const H = 4.1 + ((seed * 37) % 11) * 0.12, W = 0.84 + ((seed * 13) % 7) * 0.035, D = 0.44 + ((seed * 7) % 5) * 0.03;
   const g = new THREE.BoxGeometry(2, 1, 2, 22, 64, 10), p = g.attributes.position as THREE.BufferAttribute;
   const carve = new Float32Array(p.count), glow = new Float32Array(p.count);
   const vn = (x: number, y: number, z: number): number => valueNoise(x + seed * 9.7, y + seed * 3.1, z + 5.3) - 0.5;
@@ -55,14 +55,16 @@ export function gatherStone(seed: number): THREE.BufferGeometry {
     // Corners worn round: from the square toward a superellipse, more at the top.
     const pw = 5 - 2.2 * f, l = (Math.abs(x) ** pw + Math.abs(z) ** pw) ** (1 / pw), top = f > 0.999, box = Math.max(Math.abs(x), Math.abs(z), 1e-4);
     if (l > 1e-4) { x *= box / l; z *= box / l; }
-    const taper = (1.12 - 0.42 * f ** 1.5) * (1 + 0.1 * Math.sin(f * 5 + seed));
+    const taper = (1.12 - 0.38 * f ** 1.7) * (1 + 0.1 * Math.sin(f * 5 + seed));
     // The break across the top: higher at one side.
     const cut = 1 - 0.09 * (0.5 + 0.5 * Math.sin(x * 1.6 + seed * 2.1)) - 0.07 * (vn(x * 2, z * 2, 1) + 0.5);
     const y = -0.8 + (H + 0.8) * Math.min(f, 1) * (f > 0.5 ? 1 - (1 - cut) * ((f - 0.5) * 2) : 1);
     let px = x * W * taper, pz = z * D * taper;
     const big = vn(px * 1.3, y * 1.1, pz * 1.3) * 0.26 + vn(px * 4.1, y * 3.4, pz * 4.1) * 0.09 + vn(px * 11, y * 9, pz * 11) * 0.03;
     const n = Math.hypot(px, pz) || 1;
-    if (!top) { px += (px / n) * big; pz += (pz / n) * big; }
+    // (The broken top is the same outline drawn in to its middle, or it would stand out like a cap.)
+    const e = top ? Math.min(1, box) : 1;
+    px += (px / n) * big * e; pz += (pz / n) * big * e;
     // The channel: a line that winds up the inner face, branching at three heights into short arms.
     if (z > 0.5 && y > 0.35 && y < H * 0.86) {
       const c = 0.17 * Math.sin(y * 2.3 + seed) + 0.06 * Math.sin(y * 6.1);

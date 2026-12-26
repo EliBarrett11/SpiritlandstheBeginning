@@ -50,7 +50,7 @@ export class HostFx {
 
   constructor(private readonly fire: Pick<FireFx, 'puffs' | 'glow'>, private readonly spawn: Spawn, private readonly ground: (x: number, y: number, z: number) => number) {
     this.group.name = 'shadow-host';
-    this.S = new Strands('shadow-host', { core: lookColour(HOST_LOOK.lightColour), glow: lookColour(HOST_LOOK.darkColour), deep: lookColour(HOST_LOOK.darkColour), coreK: this.num('core'), glowK: 1, pace: 0.7 }, 3000);
+    this.S = new Strands('shadow-host', { core: lookColour(HOST_LOOK.darkColour), glow: lookColour(HOST_LOOK.darkColour), deep: lookColour(HOST_LOOK.darkColour), coreK: 1, glowK: 1, pace: 0.7 }, 3000);
     this.group.add(this.S.mesh);
   }
 
@@ -87,7 +87,7 @@ export class HostFx {
         const n1: N = mx_noise_float(vec3(q.mul(3.2), this.uT.mul(0.35))), n2: N = mx_noise_float(vec3(q.mul(7.5).add(n1), this.uT.mul(0.6)));
         const edge: N = smoothstep(1, 0.45, d.add(n1.mul(0.24)).add(n2.mul(0.1)));
         const c = lookColour(HOST_LOOK.darkColour), l = lookColour(HOST_LOOK.lightColour);
-        const vein: N = smoothstep(0.09, 0, n2.add(n1.mul(0.4)).abs()).mul(edge).mul(this.num('vein'));
+        const vein: N = smoothstep(0.045, 0, n2.add(n1.mul(0.4)).abs()).mul(smoothstep(0.05, 0.45, mx_noise_float(vec3(q.mul(1.7).add(9.1), this.uT.mul(0.5))))).mul(edge).mul(this.num('vein'));
         m.colorNode = vec3(c.r, c.g, c.b).add(vec3(l.r, l.g, l.b).mul(vein));
         m.opacityNode = edge.mul(smoothstep(float(1.02), float(0.9), d)).mul(uK).mul(0.93);
         m.fog = true;
@@ -128,14 +128,15 @@ export class HostFx {
       this.pool(`c${c.key}`, c.to, r, smooth(0.7, 2.1, c.t));
       // Threads of her shadow running over the ground to it.
       const head = smooth(0.35, 1.3, c.t), tail = smooth(1.3, 2.3, c.t);
-      if (head > tail) for (let s = 0; s < 7; s++) {
-        const n = 44, q = (s - 3) / 3;
+      if (head > tail) for (let s = 0; s < 11; s++) {
+        // (Each its own way: some run ahead, some straggle, thick and thin.)
+        const n = 56, h1 = (s * 0.618) % 1, h2 = (s * 0.7549 + 0.3) % 1, q = (s - 5) / 5 + (h1 - 0.5) * 0.35, end = Math.min(1, head * (0.82 + 0.36 * h2)), from = Math.min(end, tail * (0.8 + 0.4 * h1));
         for (let i = 0; i < n; i++) {
-          const f = tail + (head - tail) * (i / (n - 1)), a = f * far;
-          const side = q * (0.35 + Math.sin(f * 3.14) * 2.6 + f * 2.2) + 0.45 * Math.sin(a * 0.8 + s * 2.3 + this.t * 1.4) * Math.sin(f * 3.14);
-          this.lift(S.pts[i].copy(c.feet).lerp(c.to, f).addScaledVector(e2, side), 0.12);
-          S.wid[i] = 0.34 * (0.5 + 0.5 * Math.sin((i / (n - 1)) * 3.14));
-          S.str[i] = Math.sin((i / (n - 1)) * 3.1416) ** 0.5;
+          const f = from + (end - from) * (i / (n - 1)), a = f * far, mid = Math.sin(f * 3.14);
+          const wander = 0.75 * Math.sin(a * (0.31 + 0.2 * h1) + s * 2.3 + this.t * 0.9) + 0.4 * Math.sin(a * (0.9 + 0.5 * h2) + s * 5.1 - this.t * 1.7) + 0.13 * Math.sin(a * 2.7 + s);
+          this.lift(S.pts[i].copy(c.feet).lerp(c.to, f).addScaledVector(e2, q * (0.3 + mid * (1.4 + 1.6 * h2) + f * 2.4) + wander * mid), 0.12);
+          S.wid[i] = (0.3 + 0.75 * h1) * (0.45 + 0.55 * Math.sin((i / (n - 1)) * 3.14)) * (0.8 + 0.35 * Math.sin(a * 1.3 + s * 3));
+          S.str[i] = Math.max(0, Math.sin((i / (n - 1)) * 3.1416)) ** 0.5;
         }
         S.ribbon(n, s * 0.137, true);
       }

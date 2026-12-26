@@ -88,7 +88,7 @@ export class StepFx {
         const f = i / (n - 1), h = f * top, a = this.t * 5 + seed * 7 + s * 2.094 + h * 2.6, r = (0.85 - 0.4 * k) * (1 - 0.45 * f);
         S.pts[i].copy(feet).addScaledVector(e1, Math.cos(a) * r).addScaledVector(e2, Math.sin(a) * r).addScaledVector(up, h + 0.05);
         S.wid[i] = 0.1;
-        S.str[i] = k * Math.sin(f * 3.1416) ** 0.7;
+        S.str[i] = k * Math.max(0, Math.sin(f * 3.1416)) ** 0.7;
       }
       S.ribbon(n, seed + s * 0.21);
     }

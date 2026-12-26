@@ -559,7 +559,6 @@ export const HOST_LOOK: LookValues = {
   lightColour: '#93a8ff', // the cold light in it
   shadeColour: '#0d0d18', // what their own side sees them as
   beadGlow: 1.2,
-  core: 0.55,
   pool: 5, // m across its middle
   vein: 0.35,
   // The shadows.
