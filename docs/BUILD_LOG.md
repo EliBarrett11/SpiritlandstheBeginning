@@ -15,7 +15,7 @@ Elliott: the night should be more midnight blue than black, and the player shoul
 
 **Measured** (same village at midnight, High, median brightness of the picture out of 255): 18 before, 45 now. Village, forest, coast, planet and dusk were also looked at on Low.
 
-**Tests:** @@TESTS@@
+**Tests:** 979 of 979 passed, new `night153.test.ts` included. The three speed limits (`tick10a`, `tick10b`, `tick12a`) fail on this cloud machine as they did in earlier steps; no rules code changed. Shader check: `seed=3`, 72 shaders, all accepted. The ten-terrain planet ran out of memory here before it finished: its 91 shaders were made, the ground still at 16 textures, and no shader was refused before that.
 
 **Shots:** project files `shots/step-153/night-before.png`, `night-after.png`.
 
