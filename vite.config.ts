@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { leftOut } from './tools/leftOut.mjs';
+import { rulesId } from './tools/rulesId.mjs';
 
 /** The commit being built (short hash), shown in the site's version label; 'dev' outside git. */
 function commit(): string {
@@ -70,6 +71,7 @@ export default defineConfig({
   preview: { port: 4173, strictPort: true },
   define: {
     __BUILD_COMMIT__: JSON.stringify(commit()),
+    __RULES_ID__: JSON.stringify(rulesId()),
     __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
   },
   test: { include: ['test/**/*.test.ts'], environment: 'node', testTimeout: 60000 },

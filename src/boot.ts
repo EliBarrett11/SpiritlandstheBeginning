@@ -15,6 +15,8 @@ import { planetFor, setPlanetSize } from './sim/planetConstants';
 
 /** A plain visit: not straight into a match (?start=, Restart), a viewer, a test range, nor ?title=0. */
 function wantsTitle(q: URLSearchParams): boolean {
+  // (Step 160: an invite link, or a refresh in an online match: the title makes the connection first.)
+  if (q.has('join') || q.has('online')) return true;
   if (q.has('start') || q.get('title') === '0' || ['building', 'unit'].includes(q.get('view') ?? '')) return false;
   return !['spelltest', 'spellshop', 'arena', 'weathertest'].some((k) => q.get(k) === '1');
 }

@@ -15,10 +15,12 @@ export interface Settings {
   lightning: boolean;
   /** Grass density quality knob, 0.25..1 (step 5b). URL ?grass=N overrides it. */
   grassDensity: number;
+  /** Step 160: the name other players see online. */
+  playerName: string;
 }
 
 const KEY = 'spiritlands.settings.v1';
-const DEFAULTS: Settings = { graphics: null, graphicsChosen: false, edgeScroll: true, seeThrough: true, tribeRings: false, lightning: true, grassDensity: 1 };
+const DEFAULTS: Settings = { graphics: null, graphicsChosen: false, edgeScroll: true, seeThrough: true, tribeRings: false, lightning: true, grassDensity: 1, playerName: '' };
 
 function load(): Settings {
   try {
