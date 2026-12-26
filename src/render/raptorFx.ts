@@ -13,6 +13,7 @@ import * as tsl from 'three/tsl';
 import { RAPTOR_LOOK, lookColour, lookNum } from './spellLooks';
 import { RAPTOR_JOINTS, raptorShapes, type RaptorShapes } from './raptorModel';
 import { R } from './terrainMath';
+import { Strands } from './strands';
 import type { FireFx } from './fire';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -41,9 +42,12 @@ interface Bird {
   mat: THREE.Material;
   key: number; village: number; seen: number;
   pos: THREE.Vector3; vel: THREE.Vector3; fwd: THREE.Vector3;
-  ph: number; bank: number; pitch: number; fold: number; flare: number; beat: number; flash: number; struckT: number; free: boolean;
+  ph: number; bank: number; pitch: number; fold: number; flare: number; beat: number; flash: number; struckT: number; free: boolean; going: boolean;
+  /** Where its wingtips were (left, right), newest first, and when. */
+  tips: [Tip[], Tip[]];
 }
-interface Sky { mesh: THREE.Mesh; on: N; t: N; key: number; age: number; seen: number; gone: number }
+interface Tip { x: THREE.Vector3; t: number }
+interface Sky { mesh: THREE.Mesh; on: N; t: N; key: number; age: number; seen: number; gone: number; size: number; of: Bird | null }
 interface Loose { x: THREE.Vector3; v: THREE.Vector3; age: number; life: number; size: number; ax: THREE.Vector3; a: number; w: number; ph: number }
 
 export class RaptorFx {
@@ -84,7 +88,7 @@ export class RaptorFx {
     const bars: N = smoothstep(0.35, 0.65, sin(along.mul(24).add(I.z.mul(30))).mul(0.5).add(0.5)).mul(0.35);
     const base: N = mix(c3(dark), c3(pale), I.z.mul(0.75).add(barb.mul(0.14)).add(bars.mul(I.z)).clamp(0, 1));
     m.colorNode = mix(base, c3(claw), hard);
-    m.roughnessNode = mix(float(0.62), float(0.28), hard);
+    m.roughnessNode = mix(float(0.85), float(0.28), hard);
     // Its cold light: on every feather's edge and shaft, most toward the tips, flowing outward; and round its outline.
     const V: N = normalize(cameraPosition.sub(positionWorld));
     const rim: N = pow(float(1).sub(abs(dot(normalWorld, V))), float(2.6));
@@ -122,7 +126,7 @@ export class RaptorFx {
     mesh.renderOrder = 2;
     mesh.frustumCulled = false;
     this.group.add(mesh);
-    return { mesh, on, t, key: 0, age: 0, seen: 0, gone: 0 };
+    return { mesh, on, t, key: 0, age: 0, seen: 0, gone: 0, size: 1, of: null };
   }
 
   private make(key: number, village: number, at: THREE.Vector3, fwd: THREE.Vector3): Bird {
@@ -147,10 +151,10 @@ export class RaptorFx {
       inR.add(outR);
       root.add(part(S.body, [0, 0, 0], 1), inL, inR, legL, legR);
       this.group.add(root);
-      b = { root, inL, inR, outL, outR, legL, legR, whole, mat, key, village, seen: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), fwd: new THREE.Vector3(), ph: 0, bank: 0, pitch: 0, fold: 0, flare: 0, beat: 1, flash: 0, struckT: -1, free: false };
+      b = { root, inL, inR, outL, outR, legL, legR, whole, mat, key, village, seen: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), fwd: new THREE.Vector3(), ph: 0, bank: 0, pitch: 0, fold: 0, flare: 0, beat: 1, flash: 0, struckT: -1, free: false, going: false, tips: [[], []] };
       this.birds.push(b);
     }
-    Object.assign(b, { key, village, ph: 0, bank: 0, pitch: 0, fold: 0, flare: 0, beat: 1, flash: 0, struckT: -1, free: false });
+    Object.assign(b, { key, village, ph: 0, bank: 0, pitch: 0, fold: 0, flare: 0, beat: 1, flash: 0, struckT: -1, free: false, going: false, tips: [[], []] });
     b.pos.copy(at);
     b.fwd.copy(fwd);
     b.vel.copy(fwd).multiplyScalar(6);
@@ -162,6 +166,16 @@ export class RaptorFx {
   private lift(p: THREE.Vector3, h: number): THREE.Vector3 {
     const l = p.length() || 1;
     return p.clone().multiplyScalar((R + this.ground(p.x / l, p.y / l, p.z / l) + h) / l);
+  }
+
+  /** Starts a whirl of dark air at x, or round a bird that is going. */
+  private darken(key: number, x: THREE.Vector3, size: number, of: Bird | null): Sky {
+    let y = this.skies.find((k) => !k.mesh.visible);
+    if (!y) this.skies.push((y = this.makeSky()));
+    Object.assign(y, { key, age: 0, gone: 0, seen: this.frame, size, of });
+    y.mesh.visible = true;
+    y.mesh.position.copy(x);
+    return y;
   }
 
   /** dt: effect time (slowed with the game). */
@@ -181,13 +195,7 @@ export class RaptorFx {
       let b = this.birds.find((x) => !x.free && x.key === c.key);
       // The air darkens and turns where it will be.
       let sky = this.skies.find((x) => x.key === c.key);
-      if (!sky) {
-        sky = this.skies.find((x) => !x.mesh.visible) ?? this.makeSky();
-        if (!this.skies.includes(sky)) this.skies.push(sky);
-        Object.assign(sky, { key: c.key, age: 0, gone: 0 });
-        sky.mesh.visible = true;
-        sky.mesh.position.copy(start).addScaledVector(e1, -2.5);
-      }
+      sky ??= this.darken(c.key, start.clone().addScaledVector(e1, -2.5), 1, null);
       if (c.k <= 0) sky.seen = this.frame;
       if (c.k <= 0 && c.t > 0.3) {
         if (Math.random() < dt * 60) {
@@ -209,11 +217,15 @@ export class RaptorFx {
     for (const y of this.skies) {
       if (!y.mesh.visible) continue;
       y.age += dt;
+      if (y.of) {
+        y.mesh.position.copy(y.of.pos);
+        if (!y.of.free && y.of.whole.value > 0.35) y.seen = this.frame;
+      }
       if (y.seen !== this.frame) y.gone += dt / 1.3;
-      y.on.value = smooth(0.1, 1.3, y.age) * (1 - smooth(0, 1, y.gone));
+      y.on.value = (y.of ? smooth(0, 0.6, y.age) * 0.75 : smooth(0.1, 1.3, y.age)) * (1 - smooth(0, 1, y.gone));
       y.t.value = y.age;
       y.mesh.quaternion.copy(camera.quaternion);
-      y.mesh.scale.setScalar(this.num('sky') * (0.8 + 0.2 * smooth(0, 1.4, y.age) + 0.25 * y.gone));
+      y.mesh.scale.setScalar(this.num('sky') * y.size * (0.8 + 0.2 * smooth(0, 1.4, y.age) + 0.25 * y.gone));
       if (y.gone >= 1) y.mesh.visible = false;
     }
 
@@ -272,10 +284,13 @@ export class RaptorFx {
     for (const b of this.birds) {
       if (b.free) continue;
       if (b.seen !== this.frame) {
+        if (!b.going) {
+          b.going = true;
+          this.darken(b.key - 1e6, b.pos, 0.6, b);
+        }
         b.whole.value = Math.max(0, b.whole.value - dt / 1.2);
         const up = b.pos.clone().normalize();
         this.fly(b, dt, b.pos.clone().addScaledVector(b.fwd, 6).addScaledVector(up, 1.6), 9, 0, 0, 0.6, null);
-        if (Math.random() < dt * 34) this.fire.puffs(b.pos.clone().add(new THREE.Vector3(rnd(1.8), rnd(1), rnd(1.8))), 1, 0.4, 0.8, 1.5, SMOKE0, SMOKE1, 0.2, 0.3);
         if (Math.random() < dt * 12) this.shed(b.pos, 1, 1);
         if (b.whole.value <= 0) {
           b.free = true;
@@ -287,7 +302,36 @@ export class RaptorFx {
     }
     this.counts.birds = live;
     this.drift(dt, camera);
+    this.trails(camera);
   }
+
+  /** Dark air drawn off the wingtips, with a thread of cold light in it. */
+  private trails(camera: THREE.Camera): void {
+    if (!this.birds.length) return;
+    if (!this.strands) {
+      const light = lookColour(RAPTOR_LOOK.lightColour), dark = lookColour(RAPTOR_LOOK.darkColour);
+      this.strands = new Strands('night-raptor-trails', { core: light, glow: dark.clone().lerp(light, 0.04), deep: dark, coreK: 0.6, glowK: 1, pace: 0.5 }, 1600);
+      this.group.add(this.strands.mesh);
+    }
+    const S = this.strands, life = this.num('trail');
+    S.begin(camera, this.t);
+    for (const b of this.birds) {
+      if (b.free) continue;
+      for (const side of [0, 1]) {
+        const T = b.tips[side];
+        while (T.length && this.t - T[T.length - 1].t > life) T.pop();
+        for (let i = 0; i < T.length; i++) {
+          const a = (this.t - T[i].t) / life;
+          S.pts[i].copy(T[i].x);
+          S.wid[i] = 0.08 + 0.42 * Math.sqrt(a);
+          S.str[i] = Math.min(1, i / 2) * (1 - a) * 1.5 * b.whole.value;
+        }
+        S.ribbon(T.length, b.key * 0.37 + side * 0.5);
+      }
+    }
+    S.end();
+  }
+  private strands: Strands | null = null;
 
   /** Flies a bird toward goal at up to `speed` m/s and sets its wings: fold and flare 0..1, beat 0 (gliding) .. 1. */
   private fly(b: Bird, dt: number, goal: THREE.Vector3, speed: number, fold: number, flare: number, beat: number, face: THREE.Vector3 | null, keen = 3.2): void {
@@ -328,12 +372,13 @@ export class RaptorFx {
     b.legL.rotation.x = b.legR.rotation.x = leg;
     b.flash = Math.max(0, b.flash - dt / 0.35);
     root.position.addScaledVector(up, -0.14 * s * A);
-    // Smoke off the wingtips and a thread of cold light behind it.
+    // The dark drawn off its wingtips (trails), and sparks of cold light.
     root.updateMatrixWorld(true);
-    for (const w of [b.outL, b.outR]) if (Math.random() < dt * this.num('smoke') * b.whole.value) {
-      const tip = new THREE.Vector3((w === b.outR ? 1 : -1) * (1.2 + Math.random()), 0, -0.6 - Math.random() * 0.8).applyMatrix4(w.matrixWorld);
-      this.fire.puffs(tip, 1, 0.15, 0.42 * S, 0.9, SMOKE0, SMOKE1, 0.05, 0.1);
-      if (Math.random() < 0.6) this.spawn(tip, b.vel.clone().multiplyScalar(0.15), 0.7, 0.035, 0, lookColour(RAPTOR_LOOK.lightColour).clone(), 0.6, 0);
+    if (b.whole.value > 0.3) for (const side of [0, 1]) {
+      const T = b.tips[side], tip = new THREE.Vector3((side ? 1 : -1) * 2.1, 0, -0.9).applyMatrix4((side ? b.outR : b.outL).matrixWorld);
+      T.unshift({ x: tip, t: this.t });
+      if (T.length > 100) T.pop();
+      if (Math.random() < dt * this.num('sparks')) this.spawn(tip.clone(), b.vel.clone().multiplyScalar(0.15), 0.7, 0.035, 0, lookColour(RAPTOR_LOOK.lightColour).clone(), 0.6, 0);
     }
   }
 

@@ -516,7 +516,7 @@ export const RAPTOR_LOOK: LookValues = {
   // Colours.
   beadColour: '#8fb4ff', // her bead: cold moonlight
   darkColour: '#0b0a16', // its darkest feathers
-  featherColour: '#3a3654', // and the palest
+  featherColour: '#24203a', // and the palest
   lightColour: '#7fa6ff', // the cold light on its edges
   eyeColour: '#ff7a1f',
   clawColour: '#17141c',
@@ -528,7 +528,8 @@ export const RAPTOR_LOOK: LookValues = {
   rimGlow: 0.2,
   eyeGlow: 3.2,
   light: 1.6, // what it throws on the ground
-  smoke: 14, // puffs a second off each wingtip
+  trail: 1.1, // seconds the dark hangs behind its wingtips
+  sparks: 8, // a second off each wingtip
   sky: 17, // m across the dark, turning air it comes out of
 };
 
