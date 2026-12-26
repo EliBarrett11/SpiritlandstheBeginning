@@ -19,9 +19,11 @@ Elliott, from play-testing: the land bridge should be about twice as wide with s
 
 **Tests:** the full suite passes (180 files, 1,138 tests; tick10a, 10b and 12a left out as always on a cloud machine). It was run in three parts at once; two tests that ran out of time under that load pass alone (`lodgeLine13aFix`, `stone96`). New: `test/paths168.test.ts`. Changed because people now arrive a little sooner or later: `food144` (looks 10 seconds later) and `match16b` (Hard against Easy on map 9). Of maps 1 to 12 Hard is ahead on 11 and wins outright on 4 (12 and 6 before); the one it lost is an island map, where it sends an army over the water once in a 40-minute match at best, before this step as well.
 
+**In the running game:** the Spell Workshop's island path, on the software GPU (Low): straight edges, rock sides, no errors.
+
 **Perf:** not measured on a real GPU. Nothing new is drawn; the ground's chunks under a path cost a little more to build, in the workers.
 
-**Time (minutes, about):** reading 8, coding 20, tests and measuring 20.
+**Time (minutes, about):** reading 8, coding 10, tests and measuring 20, running game 20. Wasted: about 10 on a leftover preview server and a screenshot script too heavy for this machine.
 
 ---
 
