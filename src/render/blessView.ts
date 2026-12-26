@@ -91,11 +91,13 @@ export class BlessView {
     let dome = 0;
     for (const z of S.zones) {
       // Step 28/30/59: Call of Kin, Spirit Ward, Wasting Fever and Mist Veil are drawn by callFx.ts / wardFx.ts / feverFx.ts / veilFx.ts.
-      if (z.spell === SPELL_CALL || z.spell === SPELL_WARD || z.spell === SPELL_SICK || z.spell === SPELL_VEIL || z.spell === SPELL_TRANCE || z.spell === SPELL_FEVER) continue; // (tranceFx.ts, warFx.ts)
+      if (z.spell === SPELL_CALL || z.spell === SPELL_WARD || z.spell === SPELL_SICK || z.spell === SPELL_VEIL || z.spell === SPELL_TRANCE || z.spell === SPELL_FEVER || z.spell === SPELL_HOST) continue; // (tranceFx.ts, warFx.ts, hostFx.ts)
       const at = this.onGround(z.at, new THREE.Vector3());
       const up = at.clone().normalize();
       const rM = (z.r * R) / SPHERE_UNITS;
-      const [c0, c1] = COL[z.spell];
+      const col = COL[z.spell];
+      if (!col) continue; // (a mark on the map for a spell with its own look, such as Night Raptor)
+      const [c0, c1] = col;
       const left = z.until - tick;
       const fade = Math.min(1, left / 20, (tick - z.t0 + 1) / 5);
       // The edge: motes rising slowly round the ring.
