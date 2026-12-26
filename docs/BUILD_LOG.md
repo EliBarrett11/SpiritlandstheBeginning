@@ -16,7 +16,7 @@ Elliott: "get the online multiplayer for the new version done. We want to play a
 - **The relay** is live at `spiritlands-online.spiritlands.workers.dev` (Cloudflare, free plan). The deploy runs from the old repository (branch `online-relay`), which holds the key. The old game's relay is untouched. After the deploy a short match is played through it: an order came back to both players after 101 ms (from GitHub's machine).
 - Online matches are not saved for Continue, and leave a saved match alone.
 
-**Tests:** 1,100 of 1,100 passed together (the speed limits `tick10a`, `tick10b`, `tick12a` left out, as in every cloud step). New: `test/net/` (52 tests): the relay's room, the connection, and `online160.test.ts`, whole matches between two players over a pretend network with delay and hold-ups, one dropping out, the computer taking over and the page coming back.
+**Tests:** 1,100 of 1,100 passed together (the speed limits `tick10a`, `tick10b`, `tick12a` left out, as in every cloud step). New: `test/net/` (50 tests): the relay's room, the connection, and `online160.test.ts`, whole matches between two players over a pretend network with delay and hold-ups, one dropping out, the computer taking over and the page coming back.
 
 **Tried in a browser** (`npm run check:online`, new; software graphics): from the title through lobby, invite link, settings and start to the end screen and back to the lobby, with orders, two pauses, one player dropping out for 2 s and the other refreshing the page for over a minute. Every checksum of both games was the same. The second player's game ran without pictures: two drawn games do not fit in this machine's memory. The check's very last line expected the wrong host after the refresh and was corrected after the run.
 
