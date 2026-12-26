@@ -14,13 +14,13 @@ Elliott: "We should go ahead and add the thunderstorms too, I'll check everythin
 - **Nights stay readable**: under any cloud there is more of step 153's soft night light. The same village at midnight, median brightness out of 255: clear 57, storm 29 before this, 40 with it.
 - Test page: `?weathertest=1`, Front: Thunderstorm. Tools: `__game.weather.flash(hold)`, `.storm()`.
 
-**Tests:** TESTS
+**Tests:** 1013 of 1013 passed, new `storms156.test.ts` included. The speed limits (`tick10a`, `tick10b`, `tick12a`) were left out: they fail on this cloud machine for older versions too. Shader check: 76 shaders on Ultra, all accepted (`weathertest=1&seed=3`); the ten-terrain planet runs out of memory here, but no texture was added.
 
 **Shots:** project files `shots/step-156/`.
 
 **Perf:** not measured (cloud machine): please press F3 under a storm. The lightning adds one short sum a pixel to every lit thing, no textures.
 
-**Time:** reading 10 min, coding 10, pictures 45, tests TT. Wasted: 12 min on a build without the people files (`npm run people` first) and old preview servers left running.
+**Time:** reading 10 min, coding 10, pictures 45, tests 10. Wasted: 12 min on a build without the people files (`npm run people` first) and old preview servers left running.
 
 ---
 
