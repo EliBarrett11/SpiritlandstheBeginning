@@ -21,6 +21,8 @@
  *     away longer each time), and casts the spell that does the most good now: harm to enemy knots, Huts and lodges,
  *     her own fighters' help, an escape, Wanderers called in; never on its own people (16b).
  */
+import { chargePct } from '../sim/spellNature';
+import { SKY_STORM } from '../sim/skyKinds';
 import type { World } from '../sim/world';
 import { isqrt, pointIndex } from '../sim/cube';
 import { BALLOON_HUT, CIRCLE, DESTROYED, DOCK, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, nearestFacing, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
@@ -133,6 +135,8 @@ const HEAD_REACH_CM = 25000;
 const MEMORY_TICKS = 3000;
 /** The spells charged are looked at again this often (ticks, 30 s). */
 const CHARGE_EVERY = 300;
+/** Step 158: how far ahead it reads the sky (ticks: a minute). */
+const STORM_AHEAD = 600;
 /** Terrain types P11: when it sends Kin to a far grove for wood (fetchWood). */
 export const WOOD_RULES = {
   everyTicks: 600,
@@ -563,7 +567,13 @@ export class Rival {
     const wanderers = this.wanderersSeen(null, 0).length + this.wildMem.size;
     const foeCaller = this.enemiesIn(null, 0).some((u) => u.type === CALLER);
     const deaths = w.units.callerDeaths[this.village] ?? 0;
+    // Step 158: the sky over its Spiritcaller, now or within a minute (a spell it helps is worth charging, one it hinders less).
+    const sky = m.caller ? w.units.skyAt(m.caller.p) | w.units.skyAt(m.caller.p, STORM_AHEAD >> 1) | w.units.skyAt(m.caller.p, STORM_AHEAD) : 0;
     const worth = (s: number): number => {
+      const v = plain(s), pct = chargePct(s, sky);
+      return !v || pct === 100 ? v : pct > 100 ? v + 25 : Math.trunc((v * pct) / 100);
+    };
+    const plain = (s: number): number => {
       switch (s) {
         case SPELL_BOLT: return minutes < 8 ? 60 : 30;
         case SPELL_SWARM: return 10; // step 61: no damage now (it scatters); charged only when little else is worth it
@@ -1775,20 +1785,26 @@ export class Rival {
     const have = (s: number): boolean => T.charges[s] > 0 && (this.tune.spells as readonly number[]).includes(s) && w.tick - (this.castAt[s] ?? -1000) > 30;
     const harm = (s: number, rCm: number, min: number, armedOnly = true, bonus = 0): void => {
       if (!have(s)) return;
-      const k = knot(s, rCm, armedOnly);
+      // Step 158: on ground that makes it stronger it reaches further and does more.
+      let k = knot(s, rCm, armedOnly);
+      const pct = k ? w.units.strengthAt(s, k.at) : 100;
+      if (pct > 100) {
+        rCm = Math.trunc((rCm * pct) / 100);
+        k = knot(s, rCm, armedOnly);
+      }
       // (Step 61: a Stinging Swarm never touches its own tribe, so it may go into a fight.)
       if (!k || k.v < min || (s !== SPELL_SWARM && ownNear(k.at, rCm) > 0)) return;
       // Step 29: a Whirlwind runs on about 48 m past its target: not if its own people stand on that way.
       if (s === SPELL_WIND) {
         const dx = k.at[0] - c.p[0], dy = k.at[1] - c.p[1], dz = k.at[2] - c.p[2];
         const l = isqrt(dx * dx + dy * dy + dz * dz) || 1;
-        for (const m of [1500, 3000, 4500]) {
+        for (const m of pct > 100 ? [1500, 3000, 4500, 6000] : [1500, 3000, 4500]) {
           const step = unitsFromCm(m);
           const p = onSphere([k.at[0] + Math.trunc((dx * step) / l), k.at[1] + Math.trunc((dy * step) / l), k.at[2] + Math.trunc((dz * step) / l)]);
           if (ownNear(p, MAGIC.wind.pullCm + 900) > 0) return;
         }
       }
-      plans.push({ spell: s, at: k.at, value: k.v * 10 + bonus });
+      plans.push({ spell: s, at: k.at, value: Math.trunc((k.v * 10 * pct) / 100) + bonus });
     };
     harm(SPELL_BOLT, MAGIC.bolt.radiusCm, 2, true);
     // Step 61: a Stinging Swarm does no damage; it scatters a crowd. Kept to save her when enemies close in on her
@@ -1805,7 +1821,10 @@ export class Rival {
     // Sky Spear: the enemy Spiritcaller above all, else a lone warrior.
     if (have(SPELL_SPEAR)) {
       const t = armed.filter((u) => d2(u.p, c.p) < r2(reach(SPELL_SPEAR))).sort((a, b) => weight(b) - weight(a) || a.id - b.id)[0];
-      if (t && ownNear(t.p, LAND.spear.pickCm) === 0) plans.push({ spell: SPELL_SPEAR, at: [t.p[0], t.p[1], t.p[2]], value: weight(t) * 14 });
+      // Step 158: in a thunderstorm it jumps on to more. With one on its way the last charge waits for it, but for an enemy Spiritcaller.
+      const storm = !!t && (w.units.skyAt(t.p) & SKY_STORM) !== 0;
+      const wait = !!t && !storm && t.type !== CALLER && T.charges[SPELL_SPEAR] < 2 && ((w.units.skyAt(t.p, STORM_AHEAD >> 1) | w.units.skyAt(t.p, STORM_AHEAD)) & SKY_STORM) !== 0;
+      if (t && !wait && ownNear(t.p, LAND.spear.pickCm) === 0) plans.push({ spell: SPELL_SPEAR, at: [t.p[0], t.p[1], t.p[2]], value: weight(t) * 14 + (storm ? 20 : 0) });
     }
     // Hush on the enemy Spiritcaller in reach.
     if (have(SPELL_HUSH)) {
@@ -1813,13 +1832,14 @@ export class Rival {
       if (ec) plans.push({ spell: SPELL_HUSH, at: [ec.p[0], ec.p[1], ec.p[2]], value: 45 });
     }
     // Buildings: Earthshake, Falling Star, Fire Mountain, Sea's Hunger (step 60) on the enemy buildings it sees, none of its own near.
-    for (const [s, rCm, min] of [[SPELL_QUAKE, LAND.quake.radiusCm, 2], [SPELL_HUNGER, LAND.hunger.radiusCm + LAND.hunger.beachCm, 3], [SPELL_STAR, LAND.star.rimOutCm, 1], [SPELL_MOUNTAIN, LAND.mountain.radiusCm + 1500, 3]] as const) {
+    for (const [s, r0, min] of [[SPELL_QUAKE, LAND.quake.radiusCm, 2], [SPELL_HUNGER, LAND.hunger.radiusCm + LAND.hunger.beachCm, 3], [SPELL_STAR, LAND.star.rimOutCm, 1], [SPELL_MOUNTAIN, LAND.mountain.radiusCm + 1500, 3]] as const) {
       if (!have(s)) continue;
       for (const b of this.seenBuildings(c.p, reach(s))) {
         const at = this.bPos(b);
+        const pct = w.units.strengthAt(s, at), rCm = Math.trunc((r0 * pct) / 100);
         const hit = this.seenBuildings(at, rCm).length;
         if (hit < min || ownBNear(at, rCm) || ownNear(at, rCm + 400) > 0) continue;
-        plans.push({ spell: s, at, value: hit * 18 + (b.type === TOWER || (b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE) ? 15 : 0) });
+        plans.push({ spell: s, at, value: Math.trunc((hit * 18 * pct) / 100) + (b.type === TOWER || (b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE) ? 15 : 0) });
       }
     }
     // Help for its own fighters: War Fever, Mending Rain, Spirit Haven, Spirit Ward, Swift Wind.

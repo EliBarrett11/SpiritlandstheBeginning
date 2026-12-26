@@ -14,6 +14,7 @@ import { isqrt, SPHERE_UNITS } from './cube';
 import { MAX_HEIGHT_CM, MIN_HEIGHT_CM } from './terrain';
 import { GRID_N, PLANET_RADIUS_M } from './planetConstants';
 import type { PointGraph } from './units';
+import { chargeRates } from './spellNature';
 
 export const SPELL_BRIDGE = 0;
 export const SPELL_LEVEL = 1;
@@ -399,6 +400,9 @@ export interface TribeMagic {
   carry: number;
   /** Who it comes from. */
   from: ManaCounts;
+  /** Step 158: how fast each spell charges under the sky over her (per cent; 100 as ever), and that sky (SKY_ bits). */
+  rate: readonly number[];
+  sky: number;
   /** Spells charging and lodges training in the last tick (each side's share: Spells.shares). */
   charging: number;
   training: number;
@@ -421,6 +425,8 @@ export interface Morph {
   /** The spell's centre (sphere position) and, for the bridge, its start. */
   readonly at: readonly [number, number, number];
   readonly from: readonly [number, number, number];
+  /** Step 158: how strong the ground there makes it (per cent). */
+  readonly pct: number;
 }
 
 /** Lava: per grid point its depth (cm), heat (0 cold) and the tick it last flowed in. */
@@ -457,6 +463,10 @@ export interface SpellHost {
   manaCounts(v: number): ManaCounts;
   /** Step 145: per cent of that mana it makes now (less when hungry). */
   manaPct(v: number): number;
+  /** Step 158: the sky over the tribe's Spiritcaller (SKY_ bits, weather.ts skyAt; 0 with none alive). */
+  skyOver(v: number): number;
+  /** Step 158: how strong a spell is on the ground at a place (per cent, spellNature.ts). */
+  strengthAt(spell: number, at: readonly number[]): number;
   manaTakers(v: number): readonly ManaTaker[];
   /** Step 14e / 32: an Earthshake wave at `at`: people within r (sphere units) are knocked down (and hurt near the
    * middle), its buildings shaken and trees toppled (wave n of the quake). */
@@ -590,8 +600,8 @@ export class Spells {
    * spots (grid points 22-46 m out). */
   /** Step 32: Earthshakes under way (their waves and rifts) and, after, their rifts for the view (grid points along
    * each arm in order; `arms` = where each arm starts in `rift`). Kept riftKeep ticks after the end. */
-  readonly quakes: { readonly id: number; readonly village: number; readonly at: readonly [number, number, number]; readonly t0: number; readonly until: number; readonly rift: number[]; readonly arms: number[] }[] = [];
-  readonly eruptions: { readonly id: number; readonly village: number; readonly at: readonly [number, number, number]; readonly heave: number; t0: number; until: number; ring: number[] }[] = [];
+  readonly quakes: { readonly id: number; readonly village: number; readonly at: readonly [number, number, number]; readonly t0: number; readonly until: number; readonly rift: number[]; readonly arms: number[]; readonly pct: number }[] = [];
+  readonly eruptions: { readonly id: number; readonly village: number; readonly at: readonly [number, number, number]; readonly heave: number; t0: number; until: number; ring: number[]; readonly pct: number }[] = [];
   /** Step 31: lava bombs in the air (from the crater to `at`). */
   readonly bombs: { readonly id: number; readonly village: number; readonly from: readonly [number, number, number]; readonly at: readonly [number, number, number]; readonly t0: number; readonly lands: number }[] = [];
   /** Spell book batch 6: a Swallowed Sun (whose, from when, until when), or null. */
@@ -622,7 +632,7 @@ export class Spells {
     this.floodTop = new Int32Array(n);
     const zeros = (): number[] => Array.from({ length: SPELL_COUNT }, () => 0);
     for (let v = 0; v < villages; v++)
-      this.tribes.push({ start: MANA.startMilli, stored: zeros(), charges: zeros(), on: Array.from({ length: SPELL_COUNT }, () => false), income: 0, carry: 0, from: { caller: 0, working: 0, resting: 0, idle: 0, warMoving: 0, warIdle: 0 }, charging: 0, training: 0, unlimited: false });
+      this.tribes.push({ start: MANA.startMilli, stored: zeros(), charges: zeros(), on: Array.from({ length: SPELL_COUNT }, () => false), income: 0, carry: 0, from: { caller: 0, working: 0, resting: 0, idle: 0, warMoving: 0, warIdle: 0 }, rate: chargeRates(0), sky: 0, charging: 0, training: 0, unlimited: false });
   }
 
   // ---------------------------------------------------------------- mana and charging
@@ -656,6 +666,13 @@ export class Spells {
         const inc = this.darkFor(v) ? Math.trunc((fed * LAND.sun.incomePct) / 100) : fed;
         if (inc !== T.income) this.version++;
         T.income = inc;
+        // Step 158: the sky over her.
+        const sky = this.host.skyOver(v);
+        if (sky !== T.sky) {
+          T.sky = sky;
+          T.rate = chargeRates(sky);
+          this.version++;
+        }
       }
       const sum = T.income + T.carry;
       T.carry = sum % 600;
@@ -675,7 +692,9 @@ export class Spells {
     T.charging = charging.length;
     T.training = lodges.length;
     if (!charging.length && !lodges.length) return;
-    const spellWants = charging.map((s) => (SPELLS[s].max - T.charges[s]) * SPELLS[s].cost * 1000 - T.stored[s]);
+    // (Step 158: a spell the sky helps makes more of each share, one it hinders less.)
+    const left = charging.map((s) => (SPELLS[s].max - T.charges[s]) * SPELLS[s].cost * 1000 - T.stored[s]);
+    const spellWants = left.map((n, k) => (T.rate[charging[k]] === 100 ? n : Math.trunc((n * 100 + T.rate[charging[k]] - 1) / T.rate[charging[k]])));
     const lodgeWants = lodges.map((l) => Math.max(0, Math.min(l.need, l.most)));
     const sum = (a: readonly number[]): number => a.reduce((x, y) => x + y, 0);
     const all = g + T.start;
@@ -683,7 +702,7 @@ export class Spells {
     const [toSpells, toLodges] = shareOut(all, [sum(spellWants), sum(lodgeWants)]);
     shareOut(toSpells, spellWants).forEach((m, k) => {
       const s = charging[k], cost = SPELLS[s].cost * 1000;
-      T.stored[s] += m;
+      T.stored[s] += Math.min(left[k], Math.trunc((m * T.rate[s]) / 100));
       while (T.stored[s] >= cost && T.charges[s] < SPELLS[s].max) {
         T.stored[s] -= cost;
         T.charges[s]++;
@@ -773,10 +792,13 @@ export class Spells {
       if (this.spears.length > 16) this.spears.shift();
       return null;
     }
+    // Step 158: how strong it is on this ground (per cent).
+    const pct = this.host.strengthAt(spell, at);
     if (spell === SPELL_EMBERS) {
       const g = this.host.graph;
-      const pts = Spells.disc(g, g.nearest(at, g.locate(at)), at, unitsCm(LAND.embers.radiusCm)).map(([p]) => p);
-      if (pts.length) this.rains.push({ id: this.nextId++, village, pts, t0: this.tick, until: this.tick + LAND.embers.lastTicks, at: [at[0], at[1], at[2]], r: unitsCm(LAND.embers.radiusCm) });
+      const r = unitsCm(Math.trunc((LAND.embers.radiusCm * pct) / 100));
+      const pts = Spells.disc(g, g.nearest(at, g.locate(at)), at, r).map(([p]) => p);
+      if (pts.length) this.rains.push({ id: this.nextId++, village, pts, t0: this.tick, until: this.tick + LAND.embers.lastTicks, at: [at[0], at[1], at[2]], r });
       return null;
     }
     if (spell === SPELL_SICK) {
@@ -829,13 +851,13 @@ export class Spells {
       return null;
     }
     if (spell === SPELL_QUAKE) {
-      const r = Spells.rift(this.host.graph, at, this.nextId);
+      const r = Spells.rift(this.host.graph, at, this.nextId, pct);
       for (const p of r.pts) this.riftMark[p] = 1;
-      this.quakes.push({ id: this.nextId, village, at: [at[0], at[1], at[2]], t0: this.tick, until: this.tick + LAND.quake.ticks, rift: r.pts, arms: r.arms });
+      this.quakes.push({ id: this.nextId, village, at: [at[0], at[1], at[2]], t0: this.tick, until: this.tick + LAND.quake.ticks, rift: r.pts, arms: r.arms, pct });
       // The first wave at once; the rest every waveTicks (bookTick).
-      this.host.quake(at, unitsCm(LAND.quake.knockCm), village, 0);
+      this.host.quake(at, unitsCm(Math.trunc((LAND.quake.knockCm * pct) / 100)), village, 0);
     }
-    const shape = Spells.shape(this.host.graph, (p) => this.host.heightAt(p), spell, from, at, this.nextId, (p) => this.riftMark[p] === 1);
+    const shape = Spells.shape(this.host.graph, (p) => this.host.heightAt(p), spell, from, at, this.nextId, (p) => this.riftMark[p] === 1, pct);
     if (spell === SPELL_MIRE) {
       // The mud is there at once (the ground sinks under it over the next two seconds); land only, not under water.
       const g = this.host.graph;
@@ -860,7 +882,7 @@ export class Spells {
     if (spell === SPELL_STAR) this.stars.push({ id: this.nextId, at: [at[0], at[1], at[2]], lands: this.tick + LAND.star.delayTicks, t0: this.tick, village });
     if (!shape.pts.length) return null;
     const end = shape.delay.reduce((m, d, k) => Math.max(m, d + shape.dur[k]), 0);
-    const m: Morph = { id: this.nextId++, spell, village, t0: this.tick, ...shape, end, at: [at[0], at[1], at[2]], from: [from[0], from[1], from[2]] };
+    const m: Morph = { id: this.nextId++, spell, village, t0: this.tick, ...shape, end, at: [at[0], at[1], at[2]], from: [from[0], from[1], from[2]], pct };
     this.morphs.push(m);
     if (spell === SPELL_WALL) {
       const [a, b] = Spells.wallEnds(from, at);
@@ -870,7 +892,7 @@ export class Spells {
       this.host.block(shape.pts, true);
     }
     if (spell === SPELL_MOUNTAIN) {
-      this.eruptions.push({ id: m.id, village, at: [at[0], at[1], at[2]], heave: this.tick + LAND.mountain.heaveTick, t0: -1, until: -1, ring: [] });
+      this.eruptions.push({ id: m.id, village, at: [at[0], at[1], at[2]], heave: this.tick + LAND.mountain.heaveTick, t0: -1, until: -1, ring: [], pct });
       for (const p of shape.pts)
         if (this.rock[p] === 0) {
           this.rock[p] = 1;
@@ -883,9 +905,9 @@ export class Spells {
 
   /**
    * The points a spell changes, with their start and end heights, delays and durations. Pure: the targeting
-   * preview uses it too.
+   * preview uses it too. Step 158, pct: how strong it is on this ground (Sea's Hunger and Earthshake reach that much wider).
    */
-  static shape(g: PointGraph, H: (pt: number) => number, spell: number, from: readonly number[], at: readonly number[], seed = 0, keep: (pt: number) => boolean = () => false): { pts: number[]; h0: number[]; h1: number[]; delay: number[]; dur: number[] } {
+  static shape(g: PointGraph, H: (pt: number) => number, spell: number, from: readonly number[], at: readonly number[], seed = 0, keep: (pt: number) => boolean = () => false, pct = 100): { pts: number[]; h0: number[]; h1: number[]; delay: number[]; dur: number[] } {
     const out = { pts: [] as number[], h0: [] as number[], h1: [] as number[], delay: [] as number[], dur: [] as number[] };
     const add = (p: number, h1: number, delay: number, dur: number): void => {
       const h0 = H(p);
@@ -985,24 +1007,24 @@ export class Spells {
     if (spell === SPELL_QUAKE) {
       // Each point jumps up or down by a fixed hash of (point, cast): full at the middle, nothing at the edge; the
       // shaking reaches the edge over the quake's time. Lumps and cracks, not a smooth shape.
-      const Q = LAND.quake;
+      const Q = LAND.quake, qr = Math.trunc((Q.radiusCm * pct) / 100);
       // Step 32: the rifts (deep, for good) and their raised lips; the rest lumps and steps.
-      const rift = new Set(Spells.rift(g, at, seed).pts);
+      const rift = new Set(Spells.rift(g, at, seed, pct).pts);
       const lip = new Set<number>();
       for (const p of rift) for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) if (!rift.has(g.nList[k])) lip.add(g.nList[k]);
       for (const p of rift) add(p, H(p) - Q.riftDepthCm + (Spells.hash(p, seed + 3) % 90), Q.riftTick, 6);
-      for (const [p, d] of Spells.disc(g, centre, at, unitsCm(Q.radiusCm))) {
+      for (const [p, d] of Spells.disc(g, centre, at, unitsCm(qr))) {
         if (rift.has(p)) continue;
         const dc = cmOf(d);
         if (lip.has(p)) {
           add(p, H(p) + Q.lipCm - (Spells.hash(p, seed + 5) % 50), Q.riftTick, 6);
           continue;
         }
-        const w = smooth1000(clamp(Math.trunc(((Q.radiusCm - dc) * 1000) / Q.radiusCm), 0, 1000));
+        const w = smooth1000(clamp(Math.trunc(((qr - dc) * 1000) / qr), 0, 1000));
         const r = (Spells.hash(p, seed) % 2001) - 1000; // -1000..1000
         // Mostly small, sometimes a big step: cube-ish curve keeps the sign.
         const big = Math.trunc((r * Math.abs(r)) / 1000);
-        add(p, H(p) + Math.trunc((((Q.ampCm * big) / 1000) * w) / 1000), Math.trunc((dc * (Q.ticks - Q.eachTicks)) / Q.radiusCm), Q.eachTicks);
+        add(p, H(p) + Math.trunc((((Q.ampCm * big) / 1000) * w) / 1000), Math.trunc((dc * (Q.ticks - Q.eachTicks)) / qr), Q.eachTicks);
       }
       return out;
     }
@@ -1018,7 +1040,8 @@ export class Spells {
       }
       return out;
     }
-    const R = spell === SPELL_LEVEL ? LAND.level.radiusCm + LAND.level.edgeCm : spell === SPELL_HUNGER ? LAND.hunger.radiusCm + LAND.hunger.beachCm : LAND.mountain.radiusCm;
+    const wide = (cm: number): number => Math.trunc((cm * pct) / 100);
+    const R = spell === SPELL_LEVEL ? LAND.level.radiusCm + LAND.level.edgeCm : spell === SPELL_HUNGER ? wide(LAND.hunger.radiusCm) + LAND.hunger.beachCm : LAND.mountain.radiusCm;
     const disc = Spells.disc(g, centre, at, unitsCm(R));
     if (spell === SPELL_LEVEL) {
       // Step 47: the average height of the middle (rift points left out: they stay as they are, for good).
@@ -1039,14 +1062,14 @@ export class Spells {
       return out;
     }
     if (spell === SPELL_HUNGER) {
-      const S = LAND.hunger;
-      const outer = S.radiusCm + S.beachCm;
+      const S = LAND.hunger, core = wide(S.coreCm), rim = wide(S.radiusCm);
+      const outer = rim + S.beachCm;
       for (const [p, d] of disc) {
         const dc = cmOf(d);
         let prof: number;
-        if (dc <= S.coreCm) prof = S.deepCm;
-        else if (dc <= S.radiusCm) prof = S.deepCm + Math.trunc(((S.rimCm - S.deepCm) * (dc - S.coreCm)) / (S.radiusCm - S.coreCm));
-        else prof = S.rimCm + Math.trunc(((S.beachTopCm - S.rimCm) * (dc - S.radiusCm)) / S.beachCm);
+        if (dc <= core) prof = S.deepCm;
+        else if (dc <= rim) prof = S.deepCm + Math.trunc(((S.rimCm - S.deepCm) * (dc - core)) / (rim - core));
+        else prof = S.rimCm + Math.trunc(((S.beachTopCm - S.rimCm) * (dc - rim)) / S.beachCm);
         const h0 = H(p);
         // The beach: a gentle slope up to the land, never above it.
         if (prof < h0) add(p, prof, Math.trunc((dc * (S.ticks - S.eachTicks)) / outer), S.eachTicks);
@@ -1135,7 +1158,7 @@ export class Spells {
     for (let k = 0; k < this.quakes.length; k++) {
       const q = this.quakes[k];
       const t = this.tick - q.t0;
-      if (t > 0 && this.tick < q.until && t % Q.waveTicks === 0) this.host.quake(q.at, unitsCm(Q.knockCm), q.village, Math.trunc(t / Q.waveTicks));
+      if (t > 0 && this.tick < q.until && t % Q.waveTicks === 0) this.host.quake(q.at, unitsCm(Math.trunc((Q.knockCm * q.pct) / 100)), q.village, Math.trunc(t / Q.waveTicks));
       if (t === Q.riftTick) this.host.rift(q.at, q.rift, q.village);
       if (this.tick > q.until + 600) this.quakes.splice(k--, 1);
     }
@@ -1174,7 +1197,7 @@ export class Spells {
       });
       if (pts.length) {
         const at: [number, number, number] = [(w.a[0] + w.b[0]) >> 1, (w.a[1] + w.b[1]) >> 1, (w.a[2] + w.b[2]) >> 1];
-        this.morphs.push({ id: this.nextId++, spell: SPELL_WALL, village: -1, t0: this.tick, pts, h0: a, h1: b, delay: pts.map(() => 0), dur: pts.map(() => LAND.wall.sinkTicks), end: LAND.wall.sinkTicks, at, from: at });
+        this.morphs.push({ id: this.nextId++, spell: SPELL_WALL, village: -1, t0: this.tick, pts, h0: a, h1: b, delay: pts.map(() => 0), dur: pts.map(() => LAND.wall.sinkTicks), end: LAND.wall.sinkTicks, at, from: at, pct: 100 });
       }
     }
     for (let k = 0; k < this.stars.length; k++) {
@@ -1389,12 +1412,14 @@ export class Spells {
     const g = this.host.graph;
     const LV = LAND.lava;
     const sources = Spells.breaches(g, (p) => this.host.heightAt(p), m.at);
-    for (const source of sources) this.pours.push({ source, left: Math.trunc(LV.volumeCm / sources.length), until: this.tick + LV.pourTicks, village: m.village });
+    // Step 158: on ground that makes it stronger it pours that much more, for that much longer (and throws more bombs).
+    const volume = Math.trunc((LV.volumeCm * m.pct) / 100), last = Math.trunc((LV.pourTicks * m.pct) / 100);
+    for (const source of sources) this.pours.push({ source, left: Math.trunc(volume / sources.length), until: this.tick + last, village: m.village });
     // The eruption: bombs while it pours, landing on points 22-46 m out.
     const e = this.eruptions.find((x) => x.id === m.id);
     if (e) {
       e.t0 = this.tick;
-      e.until = this.tick + LV.pourTicks;
+      e.until = this.tick + last;
       const centre = g.nearest(m.at, g.locate(m.at));
       const lo = unitsCm(LV.bombMinCm);
       e.ring = Spells.disc(g, centre, m.at, unitsCm(LV.bombMaxCm)).filter(([, d]) => d >= lo).map(([p]) => p).sort((a, b) => a - b);
@@ -1406,7 +1431,7 @@ export class Spells {
   /** Step 32: an Earthshake's rifts: riftArms jagged arms from the middle (a fixed hash of the cast), each a walk of
    * riftStepCm steps that turns a little now and then, with a fork from its middle. Grid points in order along each arm
    * (no repeats); `arms` = where each arm (and fork) starts. */
-  static rift(g: PointGraph, at: readonly number[], seed: number): { pts: number[]; arms: number[] } {
+  static rift(g: PointGraph, at: readonly number[], seed: number, pct = 100): { pts: number[]; arms: number[] } {
     const Q = LAND.quake;
     const centre = g.nearest(at, g.locate(at));
     const c = [g.pos[centre * 3], g.pos[centre * 3 + 1], g.pos[centre * 3 + 2]];
@@ -1441,7 +1466,7 @@ export class Spells {
     for (let a = 0; a < Q.riftArms; a++) {
       const h = Spells.hash(seed + a * 11, 91);
       const dir = (base + Math.trunc((a * 16) / Q.riftArms) + (h % 3) - 1 + 16) % 16;
-      const len = Q.riftLenCm - (h >>> 4) % 250;
+      const len = Math.trunc((Q.riftLenCm * pct) / 100) - (h >>> 4) % 250;
       walk(0, 0, dir, len, a + 1);
       // A fork from about its middle, off to one side.
       const half = Math.trunc(len / 2);
@@ -1617,7 +1642,7 @@ export class Spells {
    * The targeting preview: where a Fire Mountain at `at` would send its lava, on the ground as it is now plus the cone
    * (a rough fan: the same flow rule, run to the end at once).
    */
-  static lavaPreview(g: PointGraph, H0: (pt: number) => number, at: readonly number[]): number[] {
+  static lavaPreview(g: PointGraph, H0: (pt: number) => number, at: readonly number[], pct = 100): number[] {
     const centre = g.nearest(at, g.locate(at));
     const cone = new Map<number, number>();
     for (const [p, d] of Spells.disc(g, centre, at, unitsCm(LAND.mountain.radiusCm))) cone.set(p, Spells.coneCm(cmOf(d)));
@@ -1628,8 +1653,8 @@ export class Spells {
     const LV = LAND.lava;
     const vol = new Int32Array(g.count);
     const active: number[] = [];
-    const left = sources.map(() => Math.trunc(LV.volumeCm / sources.length));
-    const steps = Math.trunc(LV.pourTicks / LV.flowEvery);
+    const left = sources.map(() => Math.trunc(Math.trunc((LV.volumeCm * pct) / 100) / sources.length));
+    const steps = Math.trunc(Math.trunc((LV.pourTicks * pct) / 100) / LV.flowEvery);
     for (let s = 0; s < steps + 40; s++) {
       sources.forEach((source, i) => {
         const give = left[i] > 0 ? Math.min(left[i], Math.max(LV.keepCm, Math.trunc(left[i] / Math.max(1, steps - s)))) : 0;

@@ -4,6 +4,35 @@ Newest entry at the top.
 
 ---
 
+## Step 158: the land and the sky help spells (2026-12-26)
+
+Elliott: "Can we make certain weather conditions and terrain effect the charge speed and strength of certain spells?", then "These look great!" to the plan. Rules in `sim/spellNature.ts` (what helps what) and `sim/skyKinds.ts` (what falls where); numbers are starting points.
+
+| Spell | Stronger where it lands (25%) | Charges faster under this sky, over your Spiritcaller (50%) |
+|---|---|---|
+| Ember Rain | Ashlands: wider | falling ash; a third slower in rain or snow |
+| Fire Mountain | Ashlands: more lava, for longer, more bombs | |
+| Sea's Hunger | Mirefen, Saltshore: wider | rain |
+| Stinging Swarm | Greenwild, Mirefen: wider | |
+| Whirlwind | Sunscar, Goldgrass: travels further | sandstorm |
+| Earthshake | Stonecrown: wider, longer rifts | |
+| Sky Spear | a thunderstorm there: jumps to 5 people, not 3 | thunderstorm |
+
+- **The rules' sky** (`Weather.skyAt`) uses the same sums and the same mark as the badge, in whole numbers; a test checks the two agree at thousands of places. Where the badge says rain, it counts as rain.
+- **Told**: a helped spell glows gold on the spell bar and shows its faster pace; a hindered one is dimmed. The card says what helps it and whether something does now. Aiming where the ground (or a storm) helps draws a gold ring round the target, at the wider size, with words beside the cursor ("Ashlands: 25% wider").
+- **Rivals** charge what the sky helps now or within a minute, count the extra strength when they pick a target, and keep their last Sky Spear for a storm that is on its way (never when an enemy Spiritcaller is in reach).
+- **Where nothing happens**: weather Off gives no faster charging. A planet that is all Greenwood has no ground that strengthens a spell. Greenwood, Frostmoor and Emberleaf strengthen none; on Goldgrass, Stonecrown and Frostmoor only a thunderstorm speeds one up.
+- Test page: `?weathertest=1` now tells the rules about its front, so the glow shows there.
+- **Old saves end** with this update (the rules changed).
+
+**Tests:** TESTS
+
+**Perf:** not measured (cloud machine). No shader changed. The rules look at the sky once a second for each tribe.
+
+**Time:** TT
+
+---
+
 ## Step 156: thunderstorms (2026-12-26)
 
 Elliott: "We should go ahead and add the thunderstorms too, I'll check everything soon anyway." The first of the weather design's rare events; the others still wait for the speed check. The look only: no rules read it yet (step 158 will).

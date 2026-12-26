@@ -3,7 +3,8 @@
  * Pick a place (the village, each terrain on this planet, the open sea), a front, where it stands (coming in, overhead,
  * going, or drifting past), the time of day there and how high to look from.
  *
- * Interface only: it makes up the fronts that are drawn; the match's own weather is off here.
+ * It makes up the fronts that are drawn; the match's own weather is off here. Step 158: the rules are told where the
+ * front stands (pin), so the spells it helps or hinders show it.
  */
 import { GRID_N, PLANET_RADIUS_M } from '../sim/planetConstants';
 import { EMBERLEAF, FROSTMOOR, GREENWILD, GREENWOOD, MIREFEN, STONECROWN, TERRAINS } from '../sim/planetSettings';
@@ -21,6 +22,8 @@ export interface WeatherTestHooks {
   setView(dir: V3, toward: V3, altitude: number): void;
   /** Makes it this hour at a place; the sky then stands still, or runs on. */
   setHour(dir: V3, hour: number, run: boolean): void;
+  /** Step 158: the front the rules know of (null: none). */
+  pin(front: { dir: V3; radiusM: number; storm: boolean } | null): void;
 }
 
 /** A front of the middle size (150 m across). */
@@ -61,6 +64,7 @@ export class WeatherTest {
   private speed = 1;
   private past = -PAST_M;
   private started = false;
+  private pinned = '';
 
   constructor(private readonly h: WeatherTestHooks) {
     this.spots = [{ name: 'Village', dir: unit(h.home) }, ...findSpots(h.terrain)];
@@ -112,6 +116,11 @@ export class WeatherTest {
       this.set({ place: this.spot });
     }
     if (this.where === PLACES_M.length) this.past = this.past > PAST_M ? -PAST_M : this.past + dt * SPEEDS[this.speed][1];
+    // (Told again only when it has moved 2 m.)
+    const f = this.fronts(0)[0], key = f ? `${this.front}:${f.dir.map((x) => Math.round((x * PLANET_RADIUS_M) / 2)).join()}` : '';
+    if (key === this.pinned) return;
+    this.pinned = key;
+    this.h.pin(f ? { dir: f.dir, radiusM: f.radiusM, storm: f.storm > 0 } : null);
   }
 
   /** The front to draw, `ahead` seconds from now. */

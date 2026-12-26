@@ -25,6 +25,7 @@
  * slab sits in a socket: switched off it stands proud of the stone; switched on it is pushed deep into it, light
  * leaking round its seams.
  */
+import { natureText } from '../sim/spellNature';
 import { LIVE_SPELLS, SPELLS, Spells, type TribeMagic } from '../sim/spells';
 
 /** Step 50 (Elliott): the spells sit on the number row 1-0, a hotbar beside WASD (they were Q to P). */
@@ -156,6 +157,8 @@ export class SpellBar {
   private lastWell = '';
   private lastHer = '';
   private hover = -1;
+  /** Step 158: how fast each spell charges under the sky over her (per cent). */
+  private rate: readonly number[] = [];
   // The orb's state (smoothed), the motes rising from the pool, the trails and their geometry.
   private level = 0;
   private income = 0;
@@ -303,6 +306,11 @@ export class SpellBar {
     const facts = el('div', 'spell-card-facts', this.card);
     facts.innerHTML = `<span><b>${S.cost}</b> mana a charge</span><span>holds <b>${S.max}</b></span><span>range <b>${S.rangeCm / 100} m</b></span>`;
     el('div', 'spell-card-text', this.card).textContent = S.effect;
+    // Step 158: the land and the sky that help it (and, when they do now, that they do).
+    const words = natureText(LIVE_SPELLS[k]);
+    if (words) el('div', 'spell-card-nature', this.card).textContent = words;
+    const pace = this.rate[LIVE_SPELLS[k]] ?? 100;
+    if (pace !== 100) el('div', `spell-card-now${pace < 100 ? ' slow' : ''}`, this.card).textContent = pace > 100 ? 'Charging 50% faster now.' : 'Charging a third slower now.';
     el('div', 'spell-card-how', this.card).textContent = 'Click: aim, then click the ground. The strip or a right-click: charging on or off.';
     this.card.style.display = '';
     // Step 34: beside the column, level with the slab.
@@ -341,7 +349,11 @@ export class SpellBar {
       this.herName.textContent = her.alive ? 'Spiritcaller' : her.backIn >= 0 ? 'Returning' : 'Gone';
     }
     // Each charging spell's share (milli-mana a minute; step 135: half the mana goes to lodges training).
-    const share = Spells.shares(T).spell;
+    const each = Spells.shares(T).spell;
+    if (T.rate !== this.rate) {
+      this.rate = T.rate;
+      if (this.hover >= 0) this.showCard(this.hover);
+    }
     // The orb's words.
     const f = T.from;
     const wk = `${T.income}|${f.working}|${f.resting}|${f.idle}|${f.warMoving + f.warIdle}|${T.charging}|${T.training}|${T.start}`;
@@ -361,6 +373,7 @@ export class SpellBar {
     let ready = 0;
     for (const t of this.tablets) {
       const S = SPELLS[t.s];
+      const pace = T.rate[t.s], share = (each * pace) / 100;
       const c = T.charges[t.s];
       ready += c;
       const full = c >= S.max;
@@ -368,7 +381,7 @@ export class SpellBar {
       const active = T.on[t.s] && !full;
       const pct = full ? 100 : Math.min(100, Math.floor((T.stored[t.s] / (S.cost * 1000)) * 100));
       const secs = active && share > 0 ? Math.ceil(((S.cost * 1000 - T.stored[t.s]) * 60) / share) : 0;
-      const key = `${c}|${pct}|${on}|${active}|${aiming === t.s}|${secs}|${Math.round(share / 1000)}`;
+      const key = `${c}|${pct}|${on}|${active}|${aiming === t.s}|${secs}|${Math.round(share / 1000)}|${pace}`;
       const tr = this.trailFor(t, active, share);
       if (key === t.last) continue;
       t.last = key;
@@ -388,6 +401,8 @@ export class SpellBar {
       t.el.classList.toggle('active', active);
       t.el.classList.toggle('full', full);
       t.el.classList.toggle('lit', c > 0);
+      t.el.classList.toggle('blessed', pace > 100);
+      t.el.classList.toggle('hindered', pace < 100);
       t.el.classList.toggle('aim', aiming === t.s);
       t.share.textContent = full ? 'Ready' : active ? `+${Math.round(share / 1000)}/min · ${secs < 100 ? `${secs}s` : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`}` : c > 0 ? `${c} ready` : 'Resting';
       t.strip.textContent = T.unlimited ? 'Unlimited' : T.on[t.s] ? (full ? 'Full' : 'Charging') : 'Switch on';

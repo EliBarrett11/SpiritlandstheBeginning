@@ -1159,6 +1159,7 @@ async function boot(): Promise<void> {
           const F = skyRun.frame;
           setClock(F ? day.hour + hour - localHour(F, frameSun(F, day.hour), dir) : hour, run ? 1 : 0);
         },
+        pin: (f) => world.issue(f ? { kind: 'weatherPin', at: f.dir.map((x) => Math.round(x * SPHERE_UNITS)) as V3, radiusM: f.radiusM, storm: f.storm } : { kind: 'weatherPin' }),
       })
     : null;
   if (weatherTest && spellTest) spellTest.el.style.display = 'none';
