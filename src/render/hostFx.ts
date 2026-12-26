@@ -1,5 +1,5 @@
 /**
- * Shadow Host's look (step 163). As she lowers her hands the light drains out of the ground at the target into a pool
+ * Shadow Host's look (step 165). As she lowers her hands the light drains out of the ground at the target into a pool
  * of moving dark, with threads of it running there from her own shadow; then she raises her arms, and a warrior rises
  * out of the pool under each of eight columns of black smoke. To the player who called them they are shadows still,
  * edged with cold light (people.ts), trailing smoke as they run; to everyone else they look real. One blow, and the

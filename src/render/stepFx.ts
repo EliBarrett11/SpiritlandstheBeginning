@@ -1,5 +1,5 @@
 /**
- * Spirit Step's look (step 164). She draws a ring of light round herself on the ground, six metres out: everyone of hers
+ * Spirit Step's look (step 166). She draws a ring of light round herself on the ground, six metres out: everyone of hers
  * inside it goes with her. A second ring opens where they are going. Light climbs round each of them in rising threads
  * while their bodies fill with it (people.ts); then every one of them is a streak of light that leaps up, arcs over the
  * land and comes down in the other ring, where they stand solid again as the light runs off them.
@@ -22,7 +22,7 @@ type Spawn = (x: THREE.Vector3, v: THREE.Vector3, life: number, size: number, gr
 const FAR_M = 320;
 /** Seconds a streak takes to reach the other ring, and how long it is (of the way). */
 export const STEP_FLY = 0.45;
-/** The same for those torn away by a Last Gathering (step 165): from all over the planet. */
+/** The same for those torn away by a Last Gathering (step 167): from all over the planet. */
 export const GATHER_FLY = 1.25;
 const TAIL = 0.42;
 const rnd = (s: number): number => (Math.random() * 2 - 1) * s;

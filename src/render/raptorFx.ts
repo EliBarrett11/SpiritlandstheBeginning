@@ -1,5 +1,5 @@
 /**
- * Night Raptor's look (step 161). As she calls, the air high above and behind her darkens and turns; a huge bird of
+ * Night Raptor's look (step 163). As she calls, the air high above and behind her darkens and turns; a huge bird of
  * shadow comes together in it, feather by feather, and passes low over her head toward the target. There it circles
  * on long beats and glides; when it picks someone it folds its wings and stoops, talons forward, throws its wings open
  * at the last moment, strikes in a burst of dark feathers and cold light, and climbs away. When its time is up it comes

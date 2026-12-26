@@ -1547,7 +1547,7 @@ const VEIL_LIGHT = new THREE.Color(0.38, 0.47, 0.5);
 function veilCast(c: Caller): boolean {
   return c.act?.spell === SPELL_VEIL && (c.act.name === 'cast-big' || c.act.name === 'cast-small');
 }
-/** Last Gathering's cast (step 165): her own clip 'spirit-gather' (people repo tools/spells/gather.mjs): staff and
+/** Last Gathering's cast (step 167): her own clip 'spirit-gather' (people repo tools/spells/gather.mjs): staff and
  *  free hand lift slowly together, straining, head back, and at the end (GATHER_CUE) both come down hard, the staff's
  *  foot into the ground; everyone goes as the rules' cast ends (castTicks). */
 const GATHER_CUE = 5;
@@ -1556,7 +1556,7 @@ const GATHER_LIGHT = new THREE.Color(1, 0.62, 0.28);
 function gatherCast(c: Caller): boolean {
   return c.act?.spell === SPELL_GATHER && (c.act.name === 'cast-big' || c.act.name === 'cast-small');
 }
-/** Spirit Step's cast (step 164): her own clip 'spirit-step' (people repo tools/spells/step.mjs): she sweeps her free
+/** Spirit Step's cast (step 166): her own clip 'spirit-step' (people repo tools/spells/step.mjs): she sweeps her free
  *  arm wide and round, drawing everyone in, then both arms fly up; they go as the rules' cast ends (castTicks), and she
  *  lowers them where they land. */
 const STEP_CUE = 1.5;
@@ -1565,7 +1565,7 @@ const STEP_LIGHT = new THREE.Color(0.35, 1, 0.92);
 function stepCast(c: Caller): boolean {
   return c.act?.spell === SPELL_STEP && (c.act.name === 'cast-big' || c.act.name === 'cast-small');
 }
-/** Shadow Host's cast (step 163): her own clip 'spirit-host' (people repo tools/spells/host.mjs): she bends and presses
+/** Shadow Host's cast (step 165): her own clip 'spirit-host' (people repo tools/spells/host.mjs): she bends and presses
  *  the dark into the ground with both hands low, then draws it slowly up, arms rising (from HOST_CUE); they stand as the
  *  rules' cast ends (castTicks). */
 const HOST_CUE = 1.9;
@@ -1574,7 +1574,7 @@ const HOST_LIGHT = new THREE.Color(0.45, 0.52, 1);
 function hostCast(c: Caller): boolean {
   return c.act?.spell === SPELL_HOST && (c.act.name === 'cast-big' || c.act.name === 'cast-small');
 }
-/** War Fever's cast (step 162): her own clip 'spirit-war' (people repo tools/spells/war.mjs): her fist beats her chest
+/** War Fever's cast (step 164): her own clip 'spirit-war' (people repo tools/spells/war.mjs): her fist beats her chest
  *  twice (WAR_BEATS), then is flung up and forward with her war cry (WAR_CUE); it reaches the target as the rules' cast
  *  ends (castTicks). */
 const WAR_CUE = 1.05;
@@ -1583,7 +1583,7 @@ const WAR_LIGHT = new THREE.Color(1, 0.28, 0.08);
 function warCast(c: Caller): boolean {
   return c.act?.spell === SPELL_FEVER && (c.act.name === 'cast-big' || c.act.name === 'cast-small');
 }
-/** Night Raptor's cast (step 161): her own clip 'spirit-raptor' (people repo tools/spells/raptor.mjs): open hand raised to the
+/** Night Raptor's cast (step 163): her own clip 'spirit-raptor' (people repo tools/spells/raptor.mjs): open hand raised to the
  *  sky while she calls, then swept down to point out the prey (RAPTOR_CUE); the bird is over the target as the
  *  rules' cast ends (castTicks). */
 const RAPTOR_CUE = 2.0;
@@ -1592,7 +1592,7 @@ const RAPTOR_LIGHT = new THREE.Color(0.4, 0.55, 1);
 function raptorCast(c: Caller): boolean {
   return c.act?.spell === SPELL_RAPTOR && (c.act.name === 'cast-big' || c.act.name === 'cast-small');
 }
-/** Trance Song's cast (step 160): her own clip 'spirit-trance' (people repo tools/spells/trance.mjs): a breath with her
+/** Trance Song's cast (step 162): her own clip 'spirit-trance' (people repo tools/spells/trance.mjs): a breath with her
  *  hand on her chest, the hand rises past her lips as she sings, then opens out at the target (TRANCE_CUE) in a slow wave;
  *  the song reaches it as the rules' cast ends (castTicks). */
 const TRANCE_CUE = 1.2;

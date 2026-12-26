@@ -26,17 +26,17 @@ export const PEOPLE_CLIPS = [
   'spirit-swarm',
   // Step 159: her Mist Veil cast (woman only).
   'spirit-veil',
-  // Step 160: her Trance Song cast (woman only).
+  // Step 162: her Trance Song cast (woman only).
   'spirit-trance',
-  // Step 161: her Night Raptor cast (woman only).
+  // Step 163: her Night Raptor cast (woman only).
   'spirit-raptor',
-  // Step 162: her War Fever cast (woman only).
+  // Step 164: her War Fever cast (woman only).
   'spirit-war',
-  // Step 163: her Shadow Host cast (woman only).
+  // Step 165: her Shadow Host cast (woman only).
   'spirit-host',
-  // Step 164: her Spirit Step cast (woman only).
+  // Step 166: her Spirit Step cast (woman only).
   'spirit-step',
-  // Step 165: her Last Gathering cast (woman only).
+  // Step 167: her Last Gathering cast (woman only).
   'spirit-gather',
   // Step 116 (tools/idles.mjs): standing about: the Kin's ways, and the warriors' off duty (see rest.ts).
   'rest-hip', 'rest-look', 'rest-fold', 'rest-hips', 'rest-stretch', 'rest-dust', 'shield-rest', 'shield-check', 'ember-rest', 'ember-play',

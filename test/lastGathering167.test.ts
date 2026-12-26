@@ -1,4 +1,4 @@
-/** Step 165: Last Gathering as a live spell: everyone into one ring on open ground, nobody leaves, the last tribe wins the match. */
+/** Step 167: Last Gathering as a live spell: everyone into one ring on open ground, nobody leaves, the last tribe wins the match. */
 import { describe, expect, it } from 'vitest';
 import { SPHERE_UNITS } from '../src/sim/cube';
 import { CLASSIC, cleanSettings, GREENWOOD, TERRAIN_COUNT } from '../src/sim/planetSettings';
@@ -31,7 +31,7 @@ function spawn(w: World, village: number, target: V, count: number, role: number
   return w.units.list.filter((u) => !had.has(u.id) && u.type === KIN && u.role === role && u.village === village);
 }
 
-describe('step 165: Last Gathering', () => {
+describe('step 167: Last Gathering', () => {
   it('is on the player\'s bar and costs more than any other spell', () => {
     expect(LIVE_SPELLS).toContain(SPELL_GATHER);
     expect(Math.max(...SPELLS.map((s) => s.cost))).toBe(SPELLS[SPELL_GATHER].cost);

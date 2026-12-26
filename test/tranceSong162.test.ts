@@ -1,4 +1,4 @@
-/** Step 160: Trance Song as a live spell: they sway, turn on their own, take no orders, go back; wider in Greenwood. */
+/** Step 162: Trance Song as a live spell: they sway, turn on their own, take no orders, go back; wider in Greenwood. */
 import { describe, expect, it } from 'vitest';
 import { SPHERE_UNITS } from '../src/sim/cube';
 import { CLASSIC, cleanSettings, GOLDGRASS, GREENWOOD, TERRAIN_COUNT } from '../src/sim/planetSettings';
@@ -32,7 +32,7 @@ function spawn(w: World, village: number, target: V, count: number, role: number
   return w.units.list.filter((u) => !had.has(u.id) && u.type === KIN && u.role === role && u.village === village);
 }
 
-describe('step 160: Trance Song', () => {
+describe('step 162: Trance Song', () => {
   it('is on the player\'s bar', () => {
     expect(LIVE_SPELLS).toContain(SPELL_TRANCE);
     expect(SPELLS[SPELL_TRANCE].ready).toBe(true);

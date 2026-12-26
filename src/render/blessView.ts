@@ -171,7 +171,7 @@ export class BlessView {
     // Spirit Step and Gate jumps: a burst at both ends.
     for (const j of this.world.units.jumps) {
       if (j.at <= this.jumpSeen) continue;
-      if (j.who.length) continue; // (step 164: Spirit Step has its own look, stepFx.ts)
+      if (j.who.length) continue; // (step 166: Spirit Step has its own look, stepFx.ts)
       const [a, b] = COL[SPELL_STEP];
       for (const end of [j.a, j.b]) {
         const at = this.onGround(end, new THREE.Vector3(), 0.8);

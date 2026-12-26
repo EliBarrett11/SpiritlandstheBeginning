@@ -489,7 +489,7 @@ export const VEIL_LOOK: LookValues = {
   lift: 6, // wisps as it runs out
 };
 
-/** Trance Song (step 160): src/render/tranceFx.ts (the strands of song, the ripples, the coils), the cast in caller.ts. */
+/** Trance Song (step 162): src/render/tranceFx.ts (the strands of song, the ripples, the coils), the cast in caller.ts. */
 export const TRANCE_LOOK: LookValues = {
   // Colours.
   beadColour: '#b98cff', // her bead: violet
@@ -511,7 +511,7 @@ export const TRANCE_LOOK: LookValues = {
   motes: 3, // a second, off each
 };
 
-/** Night Raptor (step 161): src/render/raptorFx.ts (the bird, its flight, the strike), the cast in caller.ts. */
+/** Night Raptor (step 163): src/render/raptorFx.ts (the bird, its flight, the strike), the cast in caller.ts. */
 export const RAPTOR_LOOK: LookValues = {
   // Colours.
   beadColour: '#8fb4ff', // her bead: cold moonlight
@@ -531,7 +531,7 @@ export const RAPTOR_LOOK: LookValues = {
   smoke: 14, // puffs a second off each wingtip
 };
 
-/** War Fever (step 162): src/render/warFx.ts (the beats, the cry, the fire up each one, the arcs), the glow of the
+/** War Fever (step 164): src/render/warFx.ts (the beats, the cry, the fire up each one, the arcs), the glow of the
  *  fevered in people.ts, the cast in caller.ts. */
 export const WAR_LOOK: LookValues = {
   // Colours.
@@ -550,7 +550,7 @@ export const WAR_LOOK: LookValues = {
   sparks: 5, // a second, off each
 };
 
-/** Shadow Host (step 163): src/render/hostFx.ts (the pool, the threads, the smoke), the shadows' own look in people.ts,
+/** Shadow Host (step 165): src/render/hostFx.ts (the pool, the threads, the smoke), the shadows' own look in people.ts,
  *  the cast in caller.ts. */
 export const HOST_LOOK: LookValues = {
   // Colours.
@@ -567,7 +567,7 @@ export const HOST_LOOK: LookValues = {
   trail: 7, // smoke a second off a runner
 };
 
-/** Spirit Step (step 164): src/render/stepFx.ts (the rings, the threads, the streaks), the light in their bodies in
+/** Spirit Step (step 166): src/render/stepFx.ts (the rings, the threads, the streaks), the light in their bodies in
  *  people.ts, the cast in caller.ts. */
 export const STEP_LOOK: LookValues = {
   // Colours.
@@ -583,7 +583,7 @@ export const STEP_LOOK: LookValues = {
   bodyRim: 1.5,
 };
 
-/** Last Gathering (step 165): src/render/gatherFx.ts (the call, the stones, the curtain), stepFx.ts (everyone torn away),
+/** Last Gathering (step 167): src/render/gatherFx.ts (the call, the stones, the curtain), stepFx.ts (everyone torn away),
  *  the cast in caller.ts. */
 export const GATHER_LOOK: LookValues = {
   // Colours.

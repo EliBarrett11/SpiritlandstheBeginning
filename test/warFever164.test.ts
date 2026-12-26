@@ -1,4 +1,4 @@
-/** Step 162: War Fever as a live spell: harder, faster, deaf to Truthsingers; longer on Goldgrass, faster in storms. */
+/** Step 164: War Fever as a live spell: harder, faster, deaf to Truthsingers; longer on Goldgrass, faster in storms. */
 import { describe, expect, it } from 'vitest';
 import { SPHERE_UNITS } from '../src/sim/cube';
 import { CLASSIC, cleanSettings, GOLDGRASS, GREENWOOD, TERRAIN_COUNT } from '../src/sim/planetSettings';
@@ -33,7 +33,7 @@ function spawn(w: World, village: number, target: V, count: number, role: number
   return w.units.list.filter((u) => !had.has(u.id) && u.type === KIN && u.role === role && u.village === village);
 }
 
-describe('step 162: War Fever', () => {
+describe('step 164: War Fever', () => {
   it('is on the player\'s bar', () => {
     expect(LIVE_SPELLS).toContain(SPELL_FEVER);
     expect(SPELLS[SPELL_FEVER].ready).toBe(true);

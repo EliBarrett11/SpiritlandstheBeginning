@@ -142,7 +142,7 @@ describe('step 16b: the rival plays a whole match', () => {
     // outposts (on map 21 it keeps 17 Kin). Of maps 1-10, 15 and 21 Hard is ahead on all, and wins outright on 6.
     // Step 159 (rivals cast Mist Veil): map 4: Easy is out at 30 minutes, after an outpost (on map 1 at 32, before any).
     // Of maps 1-12 Hard is ahead on all 12 and wins outright on 6.
-    // Steps 160-165 (rivals know all seven of the classic spells): map 10: an outpost, Easy down to 2 Kin and 12 buildings
+    // Steps 162-167 (rivals know all seven of the classic spells): map 10: an outpost, Easy down to 2 Kin and 12 buildings
     // lost. Of maps 1-10 Hard is ahead on all, and wins outright on 7, mostly sooner than before.
     const r = runDuel(10, 24000, [HARD, EASY]);
     expect(r.sides[0].outposts).toBeGreaterThanOrEqual(1);

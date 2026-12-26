@@ -47,7 +47,7 @@ export function chargesIn(spell: number): number {
 }
 export const slowedIn = (spell: number): number => (spell === SPELL_EMBERS ? SKY_RAIN | SKY_SNOW : 0);
 
-/** Step 159: whether that ground makes a spell last longer (or, step 163, brings more) rather than reach wider (its target circle stays as it is). */
+/** Step 159: whether that ground makes a spell last longer (or, step 165, brings more) rather than reach wider (its target circle stays as it is). */
 export const lastsLonger = (spell: number): boolean => spell === SPELL_VEIL || spell === SPELL_RAPTOR || spell === SPELL_FEVER || spell === SPELL_HOST;
 
 /** How strong a spell is on a terrain (per cent). */

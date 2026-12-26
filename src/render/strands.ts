@@ -1,5 +1,5 @@
 /**
- * Strands of light (step 160, on its own since step 162): one mesh of ribbons built afresh each frame, for the spells that
+ * Strands of light (step 162, on its own since step 164): one mesh of ribbons built afresh each frame, for the spells that
  * draw with them (Trance Song, War Fever and after). A ribbon is a bright thin core in a soft glow with beats of light
  * running along it; it faces the camera, or lies on the ground. The owner fills pts / wid / str and calls ribbon().
  * Graphics only.

@@ -1,5 +1,5 @@
 /**
- * The Night Raptor's body (step 161): a huge bird of prey built feather by feather, facing +z, y up, about 9 m across the
+ * The Night Raptor's body (step 163): a huge bird of prey built feather by feather, facing +z, y up, about 9 m across the
  * wings. Each wing has two joints (shoulder and wrist) with its own flight feathers and three rows of coverts over them,
  * so it can beat, glide and fold; the body is laid with contour feathers, the head has a hooked beak and a swept-back
  * crest, and the talons hang on legs that swing forward to strike. The shapes only; its look and flight: raptorFx.ts.

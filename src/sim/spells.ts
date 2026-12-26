@@ -353,15 +353,15 @@ export const LAND = {
   /** Step 28: Call of Kin is an orb that flies cmPerTick (at least minTicks); Wanderers within radiusCm of where it
    * lands kneel for kneelTicks, then join her tribe and walk to her side (sideCm from her). */
   call: { radiusCm: 1000, cmPerTick: 150, minTicks: 10, kneelTicks: 25, sideCm: 300 },
-  /** Step 160: first they sway for swayTicks; then each goes for the nearest of its old side within seekCm. */
+  /** Step 162: first they sway for swayTicks; then each goes for the nearest of its old side within seekCm. */
   trance: { radiusCm: 600, ticks: 300, swayTicks: 12, seekCm: 1800 },
   mirror: { ticks: 400 },
   bind: { pickCm: 400 },
-  /** Step 163: frost of them more (a Shieldbearer and an Emberthrower) where the ground suits it. */
+  /** Step 165: frost of them more (a Shieldbearer and an Emberthrower) where the ground suits it. */
   host: { ticks: 400, shield: 5, ember: 3, frost: 2 },
   /** Spell book batch 5. Spirit Step: her people within takeCm go with her. Spirit Gate: rings of ringCm for ticks;
    * one who goes through can't again for againTicks. Feather Walk: radiusCm, ticks. Night Raptor: hunts for ticks
-   * within huntCm of the cast, flying cmPerTick at flyCm up; strikes within strikeCm, then climbs for restTicks (step 161: 3 s,
+   * within huntCm of the cast, flying cmPerTick at flyCm up; strikes within strikeCm, then climbs for restTicks (step 163: 3 s,
    * and firstTicks as it comes) before it picks the next. */
   step: { takeCm: 600 },
   gate: { ringCm: 150, ticks: 600, againTicks: 30 },
@@ -369,7 +369,7 @@ export const LAND = {
   raptor: { ticks: 450, huntCm: 2500, cmPerTick: 140, flyCm: 600, strikeCm: 150, restTicks: 30, firstTicks: 10 },
   /** Spell book batch 6. Last Gathering: the stone ring's least radius (cm), how far they look for a foe (cm). Swallowed Sun: how long (ticks), and what the others
    * keep of their sight and income (per cent). */
-  /** (Step 165: the ring grows with the people in it, perManCm each, up to ringMaxCm; openPct of it must be clear, dry
+  /** (Step 167: the ring grows with the people in it, perManCm each, up to ringMaxCm; openPct of it must be clear, dry
    * ground; each side stands sidePct of its radius out. They stand for holdTicks before
    * they go for each other. After fightTicks everyone in it loses wearPct of full health a
    * second. Those in the air at the start are pulled in for lateTicks more.) */

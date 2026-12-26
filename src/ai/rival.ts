@@ -646,7 +646,7 @@ export class Rival {
         case SPELL_SWIFT: return army >= 10 ? 20 : 0;
         case SPELL_MOUNTAIN: return minutes >= 25 ? 46 : 0;
         case SPELL_HUNGER: return minutes >= 20 ? 20 : 0;
-        // Step 165: the end of it all, once it is clearly the stronger.
+        // Step 167: the end of it all, once it is clearly the stronger.
         case SPELL_GATHER: return minutes >= 25 && army >= 12 && army * 10 > foeArmy * 14 ? 44 : 0;
         default: return 0;
       }
@@ -1911,12 +1911,12 @@ export class Rival {
       const wait = !!t && !storm && t.type !== CALLER && T.charges[SPELL_SPEAR] < 2 && ((w.units.skyAt(t.p, STORM_AHEAD >> 1) | w.units.skyAt(t.p, STORM_AHEAD)) & SKY_STORM) !== 0;
       if (t && !wait && ownNear(t.p, LAND.spear.pickCm) === 0) plans.push({ spell: SPELL_SPEAR, at: [t.p[0], t.p[1], t.p[2]], value: weight(t) * 14 + (storm ? 20 : 0) });
     }
-    // Step 163: a Shadow Host between it and a band of armed enemies coming at it: they spend their blows on smoke.
+    // Step 165: a Shadow Host between it and a band of armed enemies coming at it: they spend their blows on smoke.
     if (have(SPELL_HOST) && armed.length >= 5) {
       const mid = this.middle(armed), at = onSphere([(mid[0] * 2 + c.p[0]) / 3, (mid[1] * 2 + c.p[1]) / 3, (mid[2] * 2 + c.p[2]) / 3].map(Math.trunc) as V);
       if (d2(at, c.p) < r2(reach(SPELL_HOST))) plans.push({ spell: SPELL_HOST, at, value: armed.length * 7 });
     }
-    // Step 165: the Last Gathering, while its warriors clearly outnumber everyone else's put together.
+    // Step 167: the Last Gathering, while its warriors clearly outnumber everyone else's put together.
     if (have(SPELL_GATHER) && !(w.units.gathering && w.units.gathering.winner === -1)) {
       const theirs = w.units.list.filter((u) => u.village !== this.village && u.state === ALIVE && !u.phantomT && isWarrior(u)).length;
       if (m.warriors.length >= 12 && m.warriors.length * 10 > theirs * 14) plans.push({ spell: SPELL_GATHER, at: [c.p[0], c.p[1], c.p[2]], value: 90 });

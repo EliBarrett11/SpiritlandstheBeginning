@@ -1,4 +1,4 @@
-/** Step 161: Night Raptor as a live spell: hunts enemies it can see, longer over Stonecrown, charges faster at night. */
+/** Step 163: Night Raptor as a live spell: hunts enemies it can see, longer over Stonecrown, charges faster at night. */
 import { describe, expect, it } from 'vitest';
 import { SPHERE_UNITS } from '../src/sim/cube';
 import { CLASSIC, cleanSettings, GREENWOOD, STONECROWN, TERRAIN_COUNT } from '../src/sim/planetSettings';
@@ -33,7 +33,7 @@ function spawn(w: World, village: number, target: V, count: number, role: number
   return w.units.list.filter((u) => !had.has(u.id) && u.type === KIN && u.role === role && u.village === village);
 }
 
-describe('step 161: Night Raptor', () => {
+describe('step 163: Night Raptor', () => {
   it('is on the player\'s bar', () => {
     expect(LIVE_SPELLS).toContain(SPELL_RAPTOR);
     expect(SPELLS[SPELL_RAPTOR].ready).toBe(true);

@@ -1,4 +1,4 @@
-/** Step 163: Shadow Host as a live spell: decoys that do no harm and count for nobody; two more in Frostmoor, faster in snow. */
+/** Step 165: Shadow Host as a live spell: decoys that do no harm and count for nobody; two more in Frostmoor, faster in snow. */
 import { describe, expect, it } from 'vitest';
 import { SPHERE_UNITS } from '../src/sim/cube';
 import { CLASSIC, cleanSettings, FROSTMOOR, GREENWOOD, TERRAIN_COUNT } from '../src/sim/planetSettings';
@@ -33,7 +33,7 @@ function spawn(w: World, village: number, target: V, count: number, role: number
   return w.units.list.filter((u) => !had.has(u.id) && u.type === KIN && u.role === role && u.village === village);
 }
 
-describe('step 163: Shadow Host', () => {
+describe('step 165: Shadow Host', () => {
   it('is on the player\'s bar', () => {
     expect(LIVE_SPELLS).toContain(SPELL_HOST);
     expect(SPELLS[SPELL_HOST].ready).toBe(true);

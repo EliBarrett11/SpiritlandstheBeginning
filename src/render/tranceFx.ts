@@ -1,5 +1,5 @@
 /**
- * Trance Song's look (step 160): a song you can see. While she draws breath, fine strands of violet light wind up from
+ * Trance Song's look (step 162): a song you can see. While she draws breath, fine strands of violet light wind up from
  * the ground round her; as she sings, five of them, side by side like strings, stream from her lifted hand and weave
  * over and under each other all the way to the target. There they burst apart into slow ripples running out over the
  * grass, and a strand settles round each enemy it takes: it winds about their head and shoulders as they sway, stays on

@@ -1366,7 +1366,7 @@ export class Units {
       manaPct: (v) => FOOD.manaPct[this.food.fed[v] ?? 1],
       skyOver: (v) => {
         const her = this.list.find((u) => u.type === CALLER && u.village === v && u.state === ALIVE && !u.phantomT);
-        // Step 161: and whether it is night there.
+        // Step 163: and whether it is night there.
         return her ? this.skyAt(her.p) | (this.dayNight && this.dayNight.at(her.p, this.tickNo) >= 50 ? SKY_NIGHT : 0) : 0;
       },
       strengthAt: (spell, at) => this.strengthAt(spell, at),
@@ -1409,7 +1409,7 @@ export class Units {
   // ---------------------------------------------------------------- step 12a: praying, casting, the ground changing
   /** Step 158: the match's weather (World sets it): the sky over a Spiritcaller, and over where a Sky Spear lands. */
   weather: Weather | null = null;
-  /** Step 161: the match's day and night (World sets it): some spells charge faster in the dark. */
+  /** Step 163: the match's day and night (World sets it): some spells charge faster in the dark. */
   dayNight: { at(p: readonly number[], tick: number): number } | null = null;
 
   /** Step 158: the sky over a place (SKY_ bits), `ahead` ticks from now. */
@@ -3128,7 +3128,7 @@ export class Units {
         u.face[0] = f[0]; u.face[1] = f[1]; u.face[2] = f[2];
       }
     } else if (spell === SPELL_TRANCE) {
-      // Step 160: wider on ground that suits it.
+      // Step 162: wider on ground that suits it.
       const r = Math.trunc((unitsFromCm(LAND.trance.radiusCm) * this.strengthAt(SPELL_TRANCE, at)) / 100);
       for (const u of this.list) {
         if (u.village === v || u.type === CALLER || u.role === ROLE_WANDERER || u.phantomT || !this.fightable(u) || dist2(u.p, at) > r * r) continue;
@@ -3160,7 +3160,7 @@ export class Units {
     } else if (spell === SPELL_HOST) {
       const H = LAND.host;
       let k = 0;
-      // Step 163: two more on ground that suits it.
+      // Step 165: two more on ground that suits it.
       const more = this.strengthAt(SPELL_HOST, at) > 100 ? H.frost : 0, shields = H.shield + (more >> 1);
       for (const [p, point] of this.placesAround(onSphere(at), H.shield + H.ember + more)) {
         const e = this.basis(p);
@@ -3195,7 +3195,7 @@ export class Units {
   private nextGate = 1;
 
   /**
-   * The Last Gathering (step 165; spell book batch 6). Its ring stands on open ground as near as can be to halfway
+   * The Last Gathering (step 167; spell book batch 6). Its ring stands on open ground as near as can be to halfway
    * between the caster's village and the nearest other. Every tribe's people (not Wanderers), wherever they are, are
    * put down inside it on their own side, and fight; nobody leaves it. After LAND.gather.fightTicks the ring itself
    * starts to wear them all down, so it always ends. The last tribe standing in it wins the match (match.ts).
@@ -3439,7 +3439,7 @@ export class Units {
     else this.setPost(f, f.p);
   }
 
-  /** Step 160: the song has just taken them: they stand and sway a moment before they turn on their own. */
+  /** Step 162: the song has just taken them: they stand and sway a moment before they turn on their own. */
   swaying(u: Unit): boolean {
     return u.tranceT - this.tickNo > LAND.trance.ticks - LAND.trance.swayTicks;
   }
@@ -3839,7 +3839,7 @@ export class Units {
       });
       cmd = { ...cmd, ids: keep } as UnitCommand;
     }
-    // Step 160: someone in a trance hears only the song: no order from their own tribe reaches them.
+    // Step 162: someone in a trance hears only the song: no order from their own tribe reaches them.
     const sent = (cmd as { ids?: readonly number[] }).ids;
     if (sent && sent.some((id) => this.byId(id)?.tranceT)) cmd = { ...cmd, ids: sent.filter((id) => !this.byId(id)?.tranceT) } as UnitCommand;
     // Step 12b: an order of yours: those Kin are no longer on a job they took on their own.
@@ -5706,7 +5706,7 @@ export class Units {
     this.occupants.clear();
     for (const u of this.list) {
       // Step 80: wild men (Wanderers) belong to no tribe: they count for nobody until they are called.
-      if (u.type !== KIN || u.state === DEAD || u.state === DROWNED || u.role === ROLE_WANDERER || u.phantomT) continue; // (Step 163: nor a Shadow Host.)
+      if (u.type !== KIN || u.state === DEAD || u.state === DROWNED || u.role === ROLE_WANDERER || u.phantomT) continue; // (Step 165: nor a Shadow Host.)
       // Step 10b: the cap of 100 counts Kin and warriors; births follow the Kin (warriors don't live in Huts).
       this.population[u.village % nv]++;
       if (isWarrior(u)) this.warPop[u.village % nv][u.role]++;
@@ -9840,7 +9840,7 @@ export class Units {
    * to, when) for the view's flash at both ends. */
   readonly gates: Gate[] = [];
   readonly raptors: Raptor[] = [];
-  readonly jumps: { readonly a: V; readonly b: V; readonly at: number; /** Step 164: which spell (SPELL_STEP, SPELL_GATHER), and everyone it took with each one's own way. */ readonly spell: number; readonly who: readonly { id: number; a: V; b: V }[] }[] = [];
+  readonly jumps: { readonly a: V; readonly b: V; readonly at: number; /** Step 166: which spell (SPELL_STEP, SPELL_GATHER), and everyone it took with each one's own way. */ readonly spell: number; readonly who: readonly { id: number; a: V; b: V }[] }[] = [];
   /** Spell book batch 6: the Last Gathering (its ring's middle, who cast it, when, the winning tribe: -1 not yet,
    * -2 nobody left), or null. */
   gathering: { readonly at: V; readonly village: number; readonly t0: number; winner: number; ended: number; readonly ringCm: number } | null = null;
@@ -10438,7 +10438,7 @@ export class Units {
     // An automatic fight ends when the enemy gets far away, or the chase has led far from where it began.
     const leash2 = unitsFromCm(COMBAT.leashCm) * unitsFromCm(COMBAT.leashCm);
     // (Step 152: from a tower, as far as it can throw.)
-    if (u.auto && !u.gathered && ((d2v > leash2 && !u.onTower) || dist2(u.p, u.fightAt) > leash2)) return this.endFight(u); // (step 165: nobody gives up in a Last Gathering)
+    if (u.auto && !u.gathered && ((d2v > leash2 && !u.onTower) || dist2(u.p, u.fightAt) > leash2)) return this.endFight(u); // (step 167: nobody gives up in a Last Gathering)
     // Step 152: with an enemy at arm's length an Emberthrower strikes it (a fire swipe).
     if (u.role === ROLE_EMBER && !u.vessel && !u.onTower) {
       const close = this.nearestEnemy(u, u.p, this.meleeReach(u) + unitsFromCm(COMBAT.swipeCm));
@@ -10894,7 +10894,7 @@ export class Units {
         const r = this.meleeReach(a) + unitsFromCm(100);
         if (dist2(a.p, t.p) > r * r) continue;
         this.hurtUnit(t, this.combat2 ? this.blowMods(a, t, h.shove, h.dmg) : h.dmg, a, a.p, true);
-        if (h.shove && !a.phantomT && (t.state === ALIVE || t.state === DOWN)) { // (step 163: a shadow has no weight to shove with)
+        if (h.shove && !a.phantomT && (t.state === ALIVE || t.state === DOWN)) { // (step 165: a shadow has no weight to shove with)
           const lo = unitsFromCm(COMBAT.shoveCm[0]), hi = unitsFromCm(COMBAT.shoveCm[1]);
           this.knock(t, a.p, a.role === ROLE_SHIELD ? lo + this.rng.nextInt(hi - lo + 1) : lo, true);
         }

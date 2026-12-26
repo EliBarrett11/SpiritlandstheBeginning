@@ -780,7 +780,7 @@ interface Person {
   /** Step 159: how far a Mist Veil has closed round them (0..1), and whether they are the player's own. */
   veilW: number;
   veilOwn: boolean;
-  /** Step 162: how strong War Fever is in them (0..1). */
+  /** Step 164: how strong War Fever is in them (0..1). */
   feverW: number;
   /** Step 8: the evening routine's state (rules' EVE_*), the stance it holds (sitting, warming hands) and the fade
    *  going in at a Hut door (1 outside .. 0 inside). */
@@ -905,10 +905,10 @@ export class KinView {
   readonly hidden = new Set<number>();
   /** Step 159: people under a Mist Veil (id -> whether they are the player's own: those stay, half gone; others fade away). */
   readonly veiled = new Map<number, boolean>();
-  /** Step 162: people with War Fever. */
+  /** Step 164: people with War Fever. */
   readonly fevered = new Set<number>();
-  /** Step 163: a Shadow Host's warriors (id -> the player's own, seconds since they rose): the player's own are drawn as shadows. */
-  /** Step 164: on a Spirit Step (id -> how much they are light, and are there at all, 0..1). */
+  /** Step 165: a Shadow Host's warriors (id -> the player's own, seconds since they rose): the player's own are drawn as shadows. */
+  /** Step 166: on a Spirit Step (id -> how much they are light, and are there at all, 0..1). */
   readonly stepping = new Map<number, { light: number; there: number }>();
   readonly shades = new Map<number, { own: boolean; t: number }>();
   /** Step 14a: other selected people drawn elsewhere (the Spiritcallers), ringed with the Kin each frame. */
@@ -1602,8 +1602,8 @@ export class KinView {
     const body = viewerClip === 'auto' && this.bodyRows(p, dt);
     p.eveFade = Math.max(0, Math.min(1, p.eveFade + (p.eve === EVE_INSIDE || p.inside ? -dt : dt) / 1.2));
     const shade = this.shades.get(p.id);
-    if (shade && shade.t < 1) p.fadeMul *= Math.max(0.02, shade.t); // step 163: coming out of the smoke
-    p.fadeMul *= this.stepping.get(p.id)?.there ?? 1; // step 164
+    if (shade && shade.t < 1) p.fadeMul *= Math.max(0.02, shade.t); // step 165: coming out of the smoke
+    p.fadeMul *= this.stepping.get(p.id)?.there ?? 1; // step 166
     p.fadeMul *= p.eveFade * (p.veilOwn ? 1 : 1 - p.veilW); // step 159: enemies under a Mist Veil fade away
     if (body) return;
     if (viewerClip !== 'auto') {

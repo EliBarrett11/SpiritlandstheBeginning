@@ -1,5 +1,5 @@
 /**
- * War Fever's look (step 162). She beats her chest twice and each beat runs out over the ground from her as a ring of
+ * War Fever's look (step 164). She beats her chest twice and each beat runs out over the ground from her as a ring of
  * red heat; then her war cry drives a front of it across the grass to the target. There it rolls out in rings, and
  * every one of hers it reaches catches: two strands of fire run up them from foot to crown and sink in. For as long as
  * it lasts their skin and weapons glow like coals at the edges, beating with their blood (people.ts), sparks rise off

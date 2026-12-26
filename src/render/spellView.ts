@@ -93,13 +93,13 @@ const MUD1 = new THREE.Color(0.13, 0.12, 0.08);
 const SWARM_STIR = 0.25;
 /** Mist Veil (step 159): the mist leaves her hand this many seconds into the cast (caller.ts VEIL_CUE). */
 const VEIL_SEND = 1.0;
-/** Trance Song (step 160): the song leaves her hand this many seconds into the cast (as the hand passes her lips). */
+/** Trance Song (step 162): the song leaves her hand this many seconds into the cast (as the hand passes her lips). */
 const TRANCE_SING = 0.9;
-/** Night Raptor (step 161): she sends the bird this many seconds into the cast (caller.ts RAPTOR_CUE). */
+/** Night Raptor (step 163): she sends the bird this many seconds into the cast (caller.ts RAPTOR_CUE). */
 const RAPTOR_SEND = 1.9;
-/** War Fever (step 162): her cry leaves her this many seconds into the cast (caller.ts WAR_CUE). */
+/** War Fever (step 164): her cry leaves her this many seconds into the cast (caller.ts WAR_CUE). */
 const WAR_CRY = 1.02;
-/** Shadow Host (step 163): she starts to raise them this many seconds into the cast (caller.ts HOST_CUE). */
+/** Shadow Host (step 165): she starts to raise them this many seconds into the cast (caller.ts HOST_CUE). */
 const HOST_RAISE = 1.9;
 const SWARM_THROW = 1.05;
 
@@ -468,7 +468,7 @@ export class SpellView {
   readonly fever: FeverFx;
   /** Step 159: everyone under a Mist Veil and the tick it closed over them. */
   readonly veiledFrom = new Map<number, number>();
-  /** Step 162: everyone with War Fever and the tick it caught them. */
+  /** Step 164: everyone with War Fever and the tick it caught them. */
   private readonly feveredFrom = new Map<number, number>();
   /** Mist Veil's look (src/render/veilFx.ts). */
   readonly veil: VeilFx;
@@ -623,7 +623,7 @@ export class SpellView {
       for (const z of U.spells.zones) if (z.spell === SPELL_VEIL) vBanks.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: (z.r * R) / SPHERE_UNITS, t: (tick + alpha - z.t0) / 10 });
       this.veil.update(dt * this.fxRate, this.d.camera, vCasts, vBanks, ones, ends);
     }
-    // Trance Song (step 160): the breath and the strands of song, the ripples where it lands, everyone it holds.
+    // Trance Song (step 162): the breath and the strands of song, the ripples where it lands, everyone it holds.
     {
       const ct = SPELLS[SPELL_TRANCE].castTicks / 10;
       const tCasts: TranceCast[] = [], tLands: TranceLand[] = [], ones: TranceOne[] = [];
@@ -641,7 +641,7 @@ export class SpellView {
       for (const z of U.spells.zones) if (z.spell === SPELL_TRANCE) tLands.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: (z.r * R) / SPHERE_UNITS, t: (tick + alpha - z.t0) / 10 });
       this.trance.update(dt * this.fxRate, this.d.camera, tCasts, tLands, ones);
     }
-    // Night Raptor (step 161): the bird gathering behind her as she calls, then on the hunt.
+    // Night Raptor (step 163): the bird gathering behind her as she calls, then on the hunt.
     {
       const ct = SPELLS[SPELL_RAPTOR].castTicks / 10, now = tick + alpha;
       const rCasts: RaptorCast[] = [], out: RaptorNow[] = [];
@@ -656,7 +656,7 @@ export class SpellView {
       this.raptor.update(dt * this.fxRate, this.d.camera, rCasts, out);
       this.raptor.lights(fireSrc);
     }
-    // War Fever (step 162): the beats and the cry, the rings where it lands, everyone it burns in.
+    // War Fever (step 164): the beats and the cry, the rings where it lands, everyone it burns in.
     {
       const ct = SPELLS[SPELL_FEVER].castTicks / 10, now = tick + alpha;
       const wCasts: WarCast[] = [], wLands: WarLand[] = [], ones: WarOne[] = [];
@@ -678,7 +678,7 @@ export class SpellView {
       for (const z of U.spells.zones) if (z.spell === SPELL_FEVER && now - z.t0 < 15) wLands.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: (z.r * R) / SPHERE_UNITS, t: (now - z.t0) / 10 });
       this.war.update(dt * this.fxRate, this.d.camera, wCasts, wLands, ones);
     }
-    // Shadow Host (step 163): the pool of dark and the threads to it, the warriors rising, and any phantom's end.
+    // Shadow Host (step 165): the pool of dark and the threads to it, the warriors rising, and any phantom's end.
     {
       const ct = SPELLS[SPELL_HOST].castTicks / 10, now = tick + alpha, me = this.d.viewer();
       const hCasts: HostCast[] = [], hLands: HostLand[] = [], ones: HostOne[] = [], gone: THREE.Vector3[] = [];
@@ -697,7 +697,7 @@ export class SpellView {
       if (U.pops.length) this.popSeen = Math.max(this.popSeen, U.pops[U.pops.length - 1].at);
       this.host.update(dt * this.fxRate, this.d.camera, hCasts, hLands, ones, gone);
     }
-    // Spirit Step (step 164): the rings, who is turning to light, their way over, and them standing solid again.
+    // Spirit Step (step 166): the rings, who is turning to light, their way over, and them standing solid again.
     {
       const ct = SPELLS[SPELL_STEP].castTicks / 10, now = tick + alpha, r = (LAND.step.takeCm / 100) * (SPHERE_UNITS / R);
       const sCasts: StepCast[] = [], sJumps: StepJump[] = [], torn: StepJump[] = [];
@@ -723,7 +723,7 @@ export class SpellView {
       }
       this.step.update(dt * this.fxRate, this.d.camera, sCasts, sJumps);
       this.torn.update(dt * this.fxRate, this.d.camera, [], torn);
-      // Last Gathering (step 165): her call, and the ring.
+      // Last Gathering (step 167): her call, and the ring.
       const gCasts: GatherCast[] = [], G = U.gathering, gt = SPELLS[SPELL_GATHER].castTicks / 10;
       for (const u of U.list) if (u.order === ORDER_CAST && u.spell === SPELL_GATHER && u.castTick >= 0) {
         const t = (now - u.castTick) / 10;

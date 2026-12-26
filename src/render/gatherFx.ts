@@ -1,5 +1,5 @@
 /**
- * Last Gathering's look (step 165). She calls with her staff held up in both hands: threads of ember light climb from
+ * Last Gathering's look (step 167). She calls with her staff held up in both hands: threads of ember light climb from
  * the ground all round her and twist together into a rope that goes straight up into a darkening sky. Then everyone in
  * the world is torn away as a streak of light (stepFx.ts, in this spell's colours), and between the villages a ring of
  * great standing stones heaves up out of the ground, their carved channels filling with fire. A curtain of light hangs

@@ -33,7 +33,7 @@ describe('spell book batch 6: Last Gathering', () => {
     const G = w.units.gathering!;
     expect(G).not.toBeNull();
     const a = w.units.villagePos(0), b = w.units.villagePos(1);
-    expect(Math.abs(dist(G.at, a) - dist(G.at, b))).toBeLessThan(unitsCm(5000)); // (step 165: on the open ground nearest to halfway)
+    expect(Math.abs(dist(G.at, a) - dist(G.at, b))).toBeLessThan(unitsCm(5000)); // (step 167: on the open ground nearest to halfway)
     const inRing = w.units.list.filter((u) => u.gathered);
     expect(inRing.some((u) => u.village === 0)).toBe(true);
     expect(inRing.some((u) => u.village === 1)).toBe(true);

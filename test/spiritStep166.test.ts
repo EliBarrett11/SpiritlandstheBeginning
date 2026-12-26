@@ -1,4 +1,4 @@
-/** Step 164: Spirit Step as a live spell: she and hers within 6 m go; no ground or sky helps it. */
+/** Step 166: Spirit Step as a live spell: she and hers within 6 m go; no ground or sky helps it. */
 import { describe, expect, it } from 'vitest';
 import { SPHERE_UNITS } from '../src/sim/cube';
 import { CLASSIC, cleanSettings, GREENWOOD, TERRAIN_COUNT } from '../src/sim/planetSettings';
@@ -32,7 +32,7 @@ function spawn(w: World, village: number, target: V, count: number, role: number
   return w.units.list.filter((u) => !had.has(u.id) && u.type === KIN && u.role === role && u.village === village);
 }
 
-describe('step 164: Spirit Step', () => {
+describe('step 166: Spirit Step', () => {
   it('is on the player\'s bar, and no ground or sky helps it', () => {
     expect(LIVE_SPELLS).toContain(SPELL_STEP);
     expect(SPELLS[SPELL_STEP].ready).toBe(true);
