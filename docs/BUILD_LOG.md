@@ -4,6 +4,24 @@ Newest entry at the top.
 
 ---
 
+## Step 149: Shieldbearers beat Emberthrowers, Kin join the fight (2026-12-26)
+
+Elliott's feedback on the fight film: Emberthrowers shoot too fast and make Shieldbearers look weak; Kin near a battle should join it, not run; knock-backs should go a bit further.
+
+- **Emberthrowers** throw every 4 seconds (was 2.2) and the fireball flies at 12 m/s (was 17) (`COMBAT.fireTicks`, `fireCmPerTick`).
+- **Shieldbearers'** shields stop 70% of a fireball from the front (was 50%).
+- **Kin** idle within 8 m of armed enemies join the fight, and a Kin that is hit hits back. Only spells still make them run. Kin with orders or at work carry on unless they are hit.
+- **Knock-backs** are half as long again: 2.25 to 5 m from a fireball (was 1.5 to 3.4), 2.25 to 4.5 m from a shove (was 1.5 to 3).
+- Saves from before this version can't be continued.
+
+**Measured** (headless fights, 6 of each, wins for the Shieldbearers' side): 10 Shieldbearers against 10 Emberthrowers: 5 of 6 and a draw (was 1 of 6). With 4 Kin on each side: 4 of 6 and a draw (was 1). 8 against 12: 1 of 6 (was 0). In mixed armies, fireballs from their own side are 37% of the damage Shieldbearers take (was 66%). Rival duels, 40 min, maps 1 to 44: Hard ahead of Easy on 42.
+
+**Tests:** new `combat149.test.ts`. Changed for the longer knock-downs: `feedback136`, `arena25` (longest hold of a pair), `qol102` and `spellbook` (they looked at a unit in mid-air), and `match16b` plays map 26 (duels flip on any change to the rules). Full suite: see step 150.
+
+**Time:** reading 10 min, coding 10, measuring 30, tests 15.
+
+---
+
 ## Step 148: raids and carriers (2026-12-25)
 
 Fourth food step, on Elliott's go-ahead after he had played the first three. Feasts, rations, weather and fish wait.

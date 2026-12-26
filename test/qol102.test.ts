@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { World } from '../src/sim/world';
 import { LODGE_SHIELD, PROGRESS_FULL } from '../src/sim/buildings';
-import { ALIVE, isWarrior, KIN, ORDER_AMOVE, ORDER_BUILD, ORDER_CHOP, ORDER_GUARD, ORDER_MOVE, ORDER_NONE, ROLE_SHIELD, unitsFromCm, type Unit } from '../src/sim/units';
+import { ALIVE, DEAD, isWarrior, KIN, ORDER_AMOVE, ORDER_BUILD, ORDER_CHOP, ORDER_GUARD, ORDER_MOVE, ORDER_NONE, ROLE_SHIELD, unitsFromCm, type Unit } from '../src/sim/units';
 import { pointIndex } from '../src/sim/cube';
 import { finishedLodge, lodgeSpot, matchWorld, mine } from './train10b.helpers';
 
@@ -163,7 +163,8 @@ describe('step 102: patrol', () => {
     w.issue({ kind: 'patrol', ids, target: to });
     w.step();
     const foe = w.units.list.find((u) => u.village === 1 && u.type === KIN)!;
-    expect(until(w, 2400, () => foe.state !== ALIVE)).toBe(true);
+    // (Step 149: it may be knocked down first, now that shoves throw further.)
+    expect(until(w, 2400, () => foe.state === DEAD)).toBe(true);
     expect(w.units.kills[0]).toBe(1);
     run(w, 100);
     const alive = us.filter((u) => u.state === ALIVE);

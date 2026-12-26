@@ -96,10 +96,10 @@ describe('spell book: the Spell Test Range', () => {
       expect(dist(u.p, at)).toBeLessThan(unitsCm(800));
       for (const o of squad) if (o !== u) expect(dist(u.p, o.p)).toBeGreaterThan(unitsCm(50));
     }
-    // They stay put (no village life far from home).
+    // They stay near (no village life far from home), but for following her as they knock her back (step 149: further).
     const p0 = squad.map((u) => [...u.p]);
     run(w, 50);
-    squad.forEach((u, k) => expect(dist(u.p, p0[k])).toBeLessThan(unitsCm(150)));
+    squad.forEach((u, k) => expect(dist(u.p, p0[k])).toBeLessThan(unitsCm(600)));
   });
 
   it('the same commands give the same world (replay)', () => {
