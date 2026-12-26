@@ -17,11 +17,22 @@ Elliott asked for the rest of the classic spells, at the quality of the live one
 - **Spell Workshop:** Mist Veil with three stages (slip past Emberthrowers, ambush a band, your own followers).
 - **Fixed on the way:** a spell cast just as she came to a stop skipped her cast animation (every spell).
 
-TESTS_HERE
+**Tests:** 1,046 of 1,047 pass (new: `test/mistVeil159.test.ts`). The one that fails is "rules cost per tick" in `wood.test.ts`, a speed test that fails on the cloud machine with or without this step. `match16b` and `rival15a` moved to other maps, because rivals now cast it. `check:shaders`: nothing refused, 16 textures at most.
+
+**Film:** four shots from the running game (the cast, the mist rolling out, slipping past Emberthrowers, the ambush), 13 s, sent to Elliott before going live.
 
 **Perf:** not measured on a real GPU. New budget: none of its own; it runs inside the spells' share. One instanced layer of at most 900 soft quads, drawn only while there is mist.
 
-**Time:** TIME_HERE
+| Time (minutes, about) | |
+|---|---|
+| Reading and planning (all seven spells) | 25 |
+| Coding | 35 |
+| Tests | 20 |
+| Film and pictures | 70 |
+| Fixing | 15 |
+| **Total** | **165** |
+
+What wasted time: loading the game on a software GPU takes 3 to 6 minutes, a filmed picture 8 to 10 seconds, and a second film browser on the same port had to be started again.
 
 ---
 
