@@ -140,7 +140,7 @@ export const SPELLS: readonly SpellInfo[] = [
   { name: 'Call of Kin', cost: 450, max: 3, rangeCm: 6000, castTicks: 12, big: false, page: 4, ready: true, icon: -1, mark: '☼',
     effect: 'A slow golden spirit orb drifts out to the target, up to 60 m away, and blooms into a wave of light 20 m across: every grey Wanderer it touches kneels, takes your colours, bows and walks to her side. Only Wanderers: it never touches enemy people or buildings.' },
   { name: 'Trance Song', cost: 1050, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 4, ready: true, icon: -1, mark: '♫',
-    effect: 'Enemy people within 6 m (never a Spiritcaller) fight for you for 30 s, then go back to their own side.' },
+    effect: 'A song rolls out over 12 m: every enemy in it (never a Spiritcaller) sways, takes your colours and turns on their own side for 30 s, then goes back. They choose whom to fight: neither you nor their own tribe can order them.' },
   { name: 'Mirror Spirit', cost: 450, max: 2, rangeCm: 2500, castTicks: 10, big: false, page: 4, ready: true, icon: -1, mark: '⚇',
     effect: 'A phantom copy of your Spiritcaller appears at the target for 40 s. Send it where you like; enemies take it for her; one hit and it is gone. It cannot cast.' },
   { name: 'Soul Bind', cost: 1200, max: 1, rangeCm: 2000, castTicks: 30, big: true, page: 4, ready: true, icon: -1, mark: '∞',
@@ -353,7 +353,8 @@ export const LAND = {
   /** Step 28: Call of Kin is an orb that flies cmPerTick (at least minTicks); Wanderers within radiusCm of where it
    * lands kneel for kneelTicks, then join her tribe and walk to her side (sideCm from her). */
   call: { radiusCm: 1000, cmPerTick: 150, minTicks: 10, kneelTicks: 25, sideCm: 300 },
-  trance: { radiusCm: 600, ticks: 300 },
+  /** Step 160: first they sway for swayTicks; then each goes for the nearest of its old side within seekCm. */
+  trance: { radiusCm: 600, ticks: 300, swayTicks: 12, seekCm: 1800 },
   mirror: { ticks: 400 },
   bind: { pickCm: 400 },
   host: { ticks: 400, shield: 5, ember: 3 },
@@ -840,7 +841,7 @@ export class Spells {
     }
     if (spell >= SPELL_CALL && spell <= SPELL_HOST) {
       const r = spell === SPELL_CALL ? LAND.call.radiusCm : spell === SPELL_TRANCE ? LAND.trance.radiusCm : 300;
-      this.zones.push({ id: this.nextId++, spell, village, at: [at[0], at[1], at[2]], r: unitsCm(r), t0: this.tick, until: this.tick + 20 });
+      this.zones.push({ id: this.nextId++, spell, village, at: [at[0], at[1], at[2]], r: Math.trunc((unitsCm(r) * pct) / 100), t0: this.tick, until: this.tick + 20 });
       this.host.mind(spell, village, at);
       return null;
     }
@@ -1719,4 +1720,4 @@ export class Spells {
  * Step 31: the spells in the live game (the player's Spirit console and the rival's book), in the console's order.
  * The rest stay in the table for the Spell Workshop and the tests, but are not offered in a match.
  */
-export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM, SPELL_VEIL];
+export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM, SPELL_VEIL, SPELL_TRANCE];

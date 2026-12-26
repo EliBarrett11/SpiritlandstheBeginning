@@ -26,7 +26,6 @@ const COL: Record<number, [THREE.Color, THREE.Color]> = {
   [SPELL_SICK]: [new THREE.Color(1.4, 1.8, 0.3), new THREE.Color(0.2, 0.25, 0.02)],
   [SPELL_HOWL]: [new THREE.Color(1.6, 0.2, 0.25), new THREE.Color(0.15, 0.0, 0.02)],
   [SPELL_CALL]: [new THREE.Color(2.4, 2.2, 1.2), new THREE.Color(0.4, 0.3, 0.1)],
-  [SPELL_TRANCE]: [new THREE.Color(1.8, 0.8, 2.4), new THREE.Color(0.2, 0.05, 0.3)],
   [SPELL_MIRROR]: [new THREE.Color(0.8, 1.6, 2.4), new THREE.Color(0.05, 0.2, 0.4)],
   [SPELL_BIND]: [new THREE.Color(2.4, 0.9, 1.8), new THREE.Color(0.3, 0.05, 0.2)],
   [SPELL_HOST]: [new THREE.Color(0.7, 1.2, 2.2), new THREE.Color(0.05, 0.1, 0.3)],
@@ -104,7 +103,7 @@ export class BlessView {
     let dome = 0;
     for (const z of S.zones) {
       // Step 28/30/59: Call of Kin, Spirit Ward, Wasting Fever and Mist Veil are drawn by callFx.ts / wardFx.ts / feverFx.ts / veilFx.ts.
-      if (z.spell === SPELL_CALL || z.spell === SPELL_WARD || z.spell === SPELL_SICK || z.spell === SPELL_VEIL) continue;
+      if (z.spell === SPELL_CALL || z.spell === SPELL_WARD || z.spell === SPELL_SICK || z.spell === SPELL_VEIL || z.spell === SPELL_TRANCE) continue; // (step 160: the song: tranceFx.ts)
       const at = this.onGround(z.at, new THREE.Vector3());
       const up = at.clone().normalize();
       const rM = (z.r * R) / SPHERE_UNITS;
@@ -144,8 +143,8 @@ export class BlessView {
     for (const u of this.world.units.list) {
       if (u.state !== ALIVE && u.state !== DOWN) continue;
       const fev = u.feverT > tick, sw = u.swiftT > tick, sick = u.sickT > tick, fear = u.fearT > tick;
-      const tr = u.tranceT > tick, ph = u.phantomT > 0 && u.village === this.viewer;
-      if (!fev && !sw && !sick && !fear && !tr && !ph) continue;
+      const ph = u.phantomT > 0 && u.village === this.viewer;
+      if (!fev && !sw && !sick && !fear && !ph) continue;
       const p = this.onGround(u.p, this.v, 0.9);
       const up = this.w.copy(p).normalize();
       if (fev && Math.random() < dt * 10) {
@@ -159,12 +158,6 @@ export class BlessView {
       }
       // Step 59: Wasting Fever: a faint sickly haze round the sick (their coughs: feverFx.ts).
       if (sick && Math.random() < dt * 2.5) fire.puffs(p, 1, 0.3, 0.3, 1.6, SICK0, SICK1, 0.05, 0.2);
-      if (tr && Math.random() < dt * 8) {
-        const [a, b] = COL[SPELL_TRANCE];
-        const t = performance.now() / 300 + u.id;
-        const q = p.clone().addScaledVector(up, 1.1).add(new THREE.Vector3(Math.cos(t), Math.sin(t), Math.cos(t * 0.7)).multiplyScalar(0.25));
-        fire.glow(q, up.clone().multiplyScalar(0.2), 0.04, 0.7, a, b, 0, 1);
-      }
       if (ph && Math.random() < dt * 10) {
         const [a, b] = COL[SPELL_HOST];
         fire.glow(p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 0.6)), up.clone().multiplyScalar(0.3), 0.03, 0.9, a, b, 0.2, 0.8);

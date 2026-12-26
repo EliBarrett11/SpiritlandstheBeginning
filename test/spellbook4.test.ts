@@ -88,7 +88,7 @@ describe('spell book batch 4: Trance Song', () => {
     const c = callerOf(w);
     const at = off(c.p, 40, 1, 0, 0);
     const tr = spawn(w, 1, at, 3, ROLE_SHIELD);
-    const [old] = spawn(w, 1, off(at, 7, 0, 1, 0), 1, ROLE_KIN);
+    const [old] = spawn(w, 1, off(at, 10, 0, 1, 0), 1, ROLE_KIN);
     w.units.spells.land(SPELL_TRANCE, 0, c.p, at);
     for (const u of tr) {
       expect(u.tranceT).toBeGreaterThan(w.tick);
@@ -97,7 +97,7 @@ describe('spell book batch 4: Trance Song', () => {
       expect(w.units.hostile(u, old)).toBe(true);
       expect(w.units.hostile(u, c)).toBe(false);
     }
-    run(w, 10);
+    run(w, LAND.trance.swayTicks + 10);
     expect(tr.some((u) => u.foeU === old.id)).toBe(true);
     run(w, LAND.trance.ticks);
     for (const u of tr) if (u.state === ALIVE) {

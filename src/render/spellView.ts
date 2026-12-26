@@ -20,6 +20,7 @@ import { MountainFx, type MountainBomb, type MountainCast, type MountainNow } fr
 import { LevelFx, type LevelNow } from './levelFx';
 import { RiseFx } from './riseFx';
 import { HungerFx, type HungerNow } from './hungerFx';
+import { TranceFx, type TranceCast, type TranceLand, type TranceOne } from './tranceFx';
 import { VeilFx, type VeilBank, type VeilCast, type VeilEnd, type VeilOne } from './veilFx';
 import { FeverFx, type FeverCloud, type FeverFlight, type FeverSick } from './feverFx';
 import { SwarmFx, type SwarmCloud, type SwarmKnot, type SwarmStream } from './swarmFx';
@@ -31,7 +32,7 @@ import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { HEAD_RULES } from '../sim/heads';
 import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, Units, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -85,6 +86,8 @@ const MUD1 = new THREE.Color(0.13, 0.12, 0.08);
 const SWARM_STIR = 0.25;
 /** Mist Veil (step 159): the mist leaves her hand this many seconds into the cast (caller.ts VEIL_CUE). */
 const VEIL_SEND = 1.0;
+/** Trance Song (step 160): the song leaves her hand this many seconds into the cast (as the hand passes her lips). */
+const TRANCE_SING = 0.9;
 const SWARM_THROW = 1.05;
 
 export interface SpellViewDeps {
@@ -160,6 +163,8 @@ export class SpellView {
     this.swarm = new SwarmFx(d.fire, d.ground);
     this.veil = new VeilFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, (p) => this.dayAt(p));
     this.bolts.group.add(this.veil.group);
+    this.trance = new TranceFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.bolts.group.add(this.trance.group);
     this.bolts.group.add(this.swarm.group);
     const sp = d.world.units.spells.spears;
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
@@ -439,6 +444,8 @@ export class SpellView {
   readonly veiledFrom = new Map<number, number>();
   /** Mist Veil's look (src/render/veilFx.ts). */
   readonly veil: VeilFx;
+  /** Trance Song's look (src/render/tranceFx.ts). */
+  readonly trance: TranceFx;
   /** Stinging Swarm's look (src/render/swarmFx.ts). */
   readonly swarm: SwarmFx;
   /** Rising Path's look (src/render/riseFx.ts). */
@@ -574,6 +581,24 @@ export class SpellView {
       const vBanks: VeilBank[] = [];
       for (const z of U.spells.zones) if (z.spell === SPELL_VEIL) vBanks.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: (z.r * R) / SPHERE_UNITS, t: (tick + alpha - z.t0) / 10 });
       this.veil.update(dt * this.fxRate, this.d.camera, vCasts, vBanks, ones, ends);
+    }
+    // Trance Song (step 160): the breath and the strands of song, the ripples where it lands, everyone it holds.
+    {
+      const ct = SPELLS[SPELL_TRANCE].castTicks / 10;
+      const tCasts: TranceCast[] = [], tLands: TranceLand[] = [], ones: TranceOne[] = [];
+      for (const u of U.list) {
+        if (u.order === ORDER_CAST && u.spell === SPELL_TRANCE && u.castTick >= 0) {
+          const s = (tick + alpha - u.castTick) / 10;
+          tCasts.push({ key: u.id * 100000 + u.castTick, palm: this.d.callers.tranceHand(u.id), feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t: s, k: Math.min(1, Math.max(0, (s - TRANCE_SING) / Math.max(0.1, ct - TRANCE_SING))) });
+        }
+        if (u.tranceT <= tick || u.inside || (u.state !== ALIVE && u.state !== DOWN) || !this.d.seen(u)) continue;
+        const feet = this.dirAt(u.p, new THREE.Vector3()), up = feet.clone().normalize();
+        const vel = new THREE.Vector3(u.h[0], u.h[1], u.h[2]);
+        vel.addScaledVector(up, -vel.dot(up)).normalize().multiplyScalar(u.walking ? (u.speed * R * 10) / SPHERE_UNITS : 0);
+        ones.push({ id: u.id, feet, vel, t: (LAND.trance.ticks - (u.tranceT - tick) + alpha) / 10, left: (u.tranceT - tick - alpha) / 10 });
+      }
+      for (const z of U.spells.zones) if (z.spell === SPELL_TRANCE) tLands.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: (z.r * R) / SPHERE_UNITS, t: (tick + alpha - z.t0) / 10 });
+      this.trance.update(dt * this.fxRate, this.d.camera, tCasts, tLands, ones);
     }
     // Whirlwinds (step 29): drawn by WindFx (the funnel, its cloud, dust ring and debris).
     const tw: WindNow[] = U.winds.map((w) => ({

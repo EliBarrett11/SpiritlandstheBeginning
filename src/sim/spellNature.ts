@@ -8,9 +8,9 @@
  *
  * Every spell still works everywhere, and both sides live by the same rules.
  */
-import { ASHLANDS, GOLDGRASS, GREENWILD, MIREFEN, SALTSHORE, STONECROWN, SUNSCAR, TERRAINS } from './planetSettings';
+import { ASHLANDS, GOLDGRASS, GREENWILD, GREENWOOD, MIREFEN, SALTSHORE, STONECROWN, SUNSCAR, TERRAINS } from './planetSettings';
 import { SKY_ASH, SKY_RAIN, SKY_SAND, SKY_SNOW, SKY_STORM } from './skyKinds';
-import { SPELL_COUNT, SPELL_EMBERS, SPELL_HUNGER, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_VEIL, SPELL_WIND } from './spells';
+import { SPELL_COUNT, SPELL_EMBERS, SPELL_HUNGER, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WIND } from './spells';
 
 export const STRONG_PCT = 125, FAST_PCT = 150, SLOW_PCT = 67;
 export const STORM_CHAIN = 5;
@@ -24,6 +24,7 @@ export function strongOn(spell: number): readonly number[] {
     case SPELL_WIND: return [SUNSCAR, GOLDGRASS];
     case SPELL_QUAKE: return [STONECROWN];
     case SPELL_VEIL: return [MIREFEN];
+    case SPELL_TRANCE: return [GREENWOOD];
     default: return [];
   }
 }
@@ -66,7 +67,8 @@ function gain(spell: number): string {
     case SPELL_EMBERS: return '25% wider';
     case SPELL_MOUNTAIN: return '25% more lava, for longer';
     case SPELL_HUNGER: return '25% wider';
-    case SPELL_SWARM: return '25% wider';
+    case SPELL_SWARM:
+    case SPELL_TRANCE: return '25% wider';
     case SPELL_WIND: return 'travels 25% further';
     case SPELL_QUAKE: return 'shakes 25% wider';
     case SPELL_VEIL: return 'lasts 25% longer';

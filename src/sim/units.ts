@@ -3125,7 +3125,8 @@ export class Units {
         u.face[0] = f[0]; u.face[1] = f[1]; u.face[2] = f[2];
       }
     } else if (spell === SPELL_TRANCE) {
-      const r = unitsFromCm(LAND.trance.radiusCm);
+      // Step 160: wider on ground that suits it.
+      const r = Math.trunc((unitsFromCm(LAND.trance.radiusCm) * this.strengthAt(SPELL_TRANCE, at)) / 100);
       for (const u of this.list) {
         if (u.village === v || u.type === CALLER || u.role === ROLE_WANDERER || u.phantomT || !this.fightable(u) || dist2(u.p, at) > r * r) continue;
         this.dropFight(u);
@@ -3368,6 +3369,11 @@ export class Units {
     else this.setPost(f, f.p);
   }
 
+  /** Step 160: the song has just taken them: they stand and sway a moment before they turn on their own. */
+  swaying(u: Unit): boolean {
+    return u.tranceT - this.tickNo > LAND.trance.ticks - LAND.trance.swayTicks;
+  }
+
   /** Each tick for one in a trance: fights the nearest enemy of its new side; when it wears off, back to its own. */
   private tranceTick(u: Unit): void {
     const T = this.tickNo;
@@ -3378,8 +3384,9 @@ export class Units {
       if (u.type === KIN && !isWarrior(u)) this.goLife(u);
       return;
     }
+    if (this.swaying(u)) return;
     if (!u.foeU && !u.foeB && (T + u.id) % COMBAT.scanTicks === 0) {
-      const f = this.nearestEnemy(u, u.p, unitsFromCm(COMBAT.scanCm));
+      const f = this.nearestEnemy(u, u.p, unitsFromCm(LAND.trance.seekCm));
       if (f) this.autoFight(u, f);
     }
   }
@@ -3762,6 +3769,9 @@ export class Units {
       });
       cmd = { ...cmd, ids: keep } as UnitCommand;
     }
+    // Step 160: someone in a trance hears only the song: no order from their own tribe reaches them.
+    const sent = (cmd as { ids?: readonly number[] }).ids;
+    if (sent && sent.some((id) => this.byId(id)?.tranceT)) cmd = { ...cmd, ids: sent.filter((id) => !this.byId(id)?.tranceT) } as UnitCommand;
     // Step 12b: an order of yours: those Kin are no longer on a job they took on their own.
     const ids = (cmd as { ids?: readonly number[] }).ids;
     this.freed.clear();
@@ -11296,7 +11306,7 @@ export class Units {
         // Warriors and Spiritcallers take on enemies near them: idle (stand ground: only within reach), on guard
         // (near the spot), on attack-move. Not while casting, chanting by order, or disguised.
         // Under a Mist Veil they wait unseen until ordered (attacking ends the veil); step 159: attack-moving is such an order.
-        if (u.spell >= 0 || (u.role === ROLE_SHADE && u.disguisedAs >= 0 && !this.combat2) || u.lookout || (u.veilT > T && u.order !== ORDER_AMOVE)) continue;
+        if (u.spell >= 0 || (u.role === ROLE_SHADE && u.disguisedAs >= 0 && !this.combat2) || u.lookout || (u.veilT > T && u.order !== ORDER_AMOVE) || this.swaying(u)) continue;
         const o = u.order;
         if (o !== ORDER_NONE && o !== ORDER_GUARD && o !== ORDER_AMOVE) continue;
         if (u.role === ROLE_SINGER) {
