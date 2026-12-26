@@ -224,7 +224,7 @@ describe('fights (step 11a)', () => {
     expect(near!.fire).toBeGreaterThan(0);
   }, 60000);
 
-  it('Shieldbearers sent to attack Truthsingers do not stop to listen, and finish off the singers near their target', () => {
+  it('Shieldbearers sent to attack Truthsingers stop to listen (step 152); Emberthrowers sent at them, out of the chant, kill them', () => {
     const w = new World(3);
     w.issue({ kind: 'spawnArmy', village: 0, role: ROLE_SINGER, count: 3, at: at(w, 0, 40, 0) });
     w.issue({ kind: 'spawnArmy', village: 1, role: ROLE_SHIELD, count: 2, at: at(w, 0, 40, -25) });
@@ -234,7 +234,16 @@ describe('fights (step 11a)', () => {
     w.issue({ kind: 'chant', ids: S });
     w.issue({ kind: 'attack', ids: G.map((u) => u.id), unit: S[0] });
     for (let t = 0; t < 600; t++) w.step();
-    for (const g of G) expect(g.tribe).toBe(1);
-    expect(live(w, 0, ROLE_SINGER).length).toBe(0);
+    for (const g of G) expect(g.tribe).toBe(0);
+    expect(live(w, 0, ROLE_SINGER).length).toBe(3);
+    const w2 = new World(3);
+    w2.issue({ kind: 'spawnArmy', village: 0, role: ROLE_SINGER, count: 2, at: at(w2, 0, 40, 0) });
+    w2.issue({ kind: 'spawnArmy', village: 1, role: ROLE_EMBER, count: 6, at: at(w2, 0, 40, -25) });
+    w2.step();
+    const S2 = live(w2, 0, ROLE_SINGER).map((u) => u.id);
+    w2.issue({ kind: 'attack', ids: live(w2, 1, ROLE_EMBER).map((u) => u.id), unit: S2[0] });
+    for (let t = 0; t < 900; t++) w2.step();
+    expect(live(w2, 0, ROLE_SINGER).some((u) => u.id === S2[0])).toBe(false);
+    expect(live(w2, 1, ROLE_EMBER).length).toBe(6);
   }, 60000);
 });

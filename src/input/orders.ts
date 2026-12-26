@@ -514,9 +514,12 @@ export class OrderInput {
         if (embers.length) this.world.issue({ kind: 'attack', ids: embers, unit: foe.id });
       } else {
         const g = this.cam.screenToGround(x, y, this._g);
+        // Step 152: an enemy building: a vessel with Emberthrowers comes within range and they throw at it.
+        const at = want === null ? this.hooks.anyBuildingAt(x, y) : null;
+        const siege = at && at.state !== DESTROYED && this.world.units.villageOfSite(at) !== PLAYER_VILLAGE ? at.id : 0;
         if (g) {
           const vs = new Set(aboard.map((id) => this.world.units.byId(id)!.vessel));
-          for (const v of vs) this.world.issue({ kind: 'sail', village: PLAYER_VILLAGE, vessel: v, target: this.toSphere(g) });
+          for (const v of vs) this.world.issue({ kind: 'sail', village: PLAYER_VILLAGE, vessel: v, target: this.toSphere(g), building: siege });
           this.kin.markTarget(g);
         }
       }
@@ -695,6 +698,13 @@ export class OrderInput {
       if (given(kinIds)) return true;
     }
     if (want === 'chop') return tree >= 0;
+    // Step 152: Guard, then your Spiritcaller: they go where she goes and fight off whoever comes near her.
+    const ward = want === 'guard' ? this.herAt(x, y) : null;
+    if (ward && war.length) {
+      this.world.issue({ kind: 'guard', ids: war, target: [ward.p[0], ward.p[1], ward.p[2]], her: true, queue });
+      this.say(war.length > 1 ? `${war.length} warriors guard your Spiritcaller` : 'It guards your Spiritcaller');
+      return true;
+    }
     const g = this.cam.screenToGround(x, y, this._g);
     if (!g) return false;
     const target = this.toSphere(g);
@@ -705,6 +715,16 @@ export class OrderInput {
     } else this.world.issue({ kind: 'moveUnits', ids: rest, target, queue });
     this.kin.markTarget(g);
     return true;
+  }
+
+  /** Step 152: your Spiritcaller, if she is under a screen point (within 30 px of her middle). */
+  private herAt(x: number, y: number): Unit | null {
+    for (const p of this.hooks.points()) {
+      if ((p.x - x) ** 2 + (p.y - y) ** 2 >= 30 * 30) continue;
+      const u = this.world.units.byId(p.id);
+      if (u && u.type === CALLER && u.village === PLAYER_VILLAGE && u.state === ALIVE) return u;
+    }
+    return null;
   }
 
   /** Step 133: your Spiritcaller goes after the fighters: to `behind` metres short of the target on her side of it (not at all when she is nearer). */

@@ -1075,7 +1075,7 @@ async function boot(): Promise<void> {
   const spellGhost = new SpellGhost((x, y, z) => heightField.groundDir(x, y, z));
   scene.add(spellGhost.mesh);
   scene.add(spellGhost.land.group);
-  const spellInput = new SpellInput(world, cam, kin.selected, spellGhost, orders.hud, () => orders.debug);
+  const spellInput = new SpellInput(world, cam, kin.selected, spellGhost, orders.hud, () => orders.debug, (x, y) => orders.enemyAt(x, y));
   if (viewMode || unitView) orders.hud.column.style.display = 'none';
   // Spell book, batch 0: the Spell Test Range panel and its setup (?spelltest=1).
   const spellTest = spellTestOn
@@ -3612,7 +3612,7 @@ async function boot(): Promise<void> {
     // Step 15b: the match clock and her return on the chip; the end screen once someone has won.
     if (screens && world.match.sides.length) {
       const back = world.units.callerReturn(PLAYER_VILLAGE);
-      screens.update(world.tick, back >= 0 ? `Spiritcaller returns in ${Math.ceil(back / 10)} s` : '');
+      screens.update(world.tick, back > 0 ? `Spiritcaller returns in ${Math.ceil(back / 10)} s` : back === 0 && !world.units.circleOf(PLAYER_VILLAGE) ? 'Build a Spirit Circle to bring your Spiritcaller back' : '');
       const M = world.match;
       const mine = M.sides.indexOf(PLAYER_VILLAGE);
       // Step 40: with more than one rival, your match ends when your side is out (the others play on behind it).

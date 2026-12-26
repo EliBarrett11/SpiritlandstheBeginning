@@ -170,7 +170,7 @@ export const isLandSpell = (s: number): boolean => s !== SPELL_BOLT && s !== SPE
  *  - bolt: flies at speedCm a tick; where it lands everyone within radiusCm takes dmg (less towards the edge: a Kin
  *    hit square dies) and is flung high up to throwCm away, less the stronger they are (throwCm x (a Kin's health + throwEven) /
  *    (theirs + throwEven): at the middle a Kin 12 m, an Emberthrower 10, a Shieldbearer 7, a Spiritcaller 4);
- *    buildings within reach take buildingDmg.
+ *    buildings within reach take buildingDmg. Step 152: it follows an enemy within lockCm of where it was aimed.
  *  - swarm (step 61, Elliott's rules): a swarm radiusCm round flies about for `ticks` at speedCm a tick: every
  *    seekEvery ticks it heads for the thickest knot of her enemies within seekCm (none: a seeded spot to wander to),
  *    never more than roamCm from where it landed. Every `every` ticks each of her enemies in it that isn't already
@@ -183,8 +183,9 @@ export const isLandSpell = (s: number): boolean => s !== SPELL_BOLT && s !== SPE
  *    trees within treeCm are torn out; buildings within buildingReachCm take buildingDmg every buildingEvery ticks.
  */
 export const MAGIC = {
-  bolt: { speedCm: 450, radiusCm: 320, dmg: 66, throwCm: 1200, throwEven: 70, buildingDmg: 35 },
-  swarm: { radiusCm: 450, ticks: 250, every: 2, speedCm: 25, seekCm: 1500, seekEvery: 10, knotCm: 400, roamCm: 2500, panicTicks: 60, fleeCm: 500 },
+  bolt: { lockCm: 150, speedCm: 450, radiusCm: 320, dmg: 66, throwCm: 1200, throwEven: 70, buildingDmg: 35 },
+  // (Step 152: leapCm: how far people in a canoe or a balloon leap out of it.)
+  swarm: { leapCm: 250, radiusCm: 450, ticks: 250, every: 2, speedCm: 25, seekCm: 1500, seekEvery: 10, knotCm: 400, roamCm: 2500, panicTicks: 60, fleeCm: 500 },
   /** Step 29 (Elliott: it travels a fair way, weakening, generally the way it was cast, never back or far aside). */
   wind: { formTicks: 10, radiusCm: 200, treeCm: 450, pullCm: 650, pullStepCm: 22, ticks: 170, speedCm: 30, fadeTo: 300, turnEvery: 6, strayCm: 900, throwMinCm: 800, throwMaxCm: 1500, flyTicks: 16, landDmgPerM: 7, buildingEvery: 5, buildingReachCm: 300, buildingDmg: 170 },
 } as const;
@@ -701,6 +702,30 @@ export class Spells {
     T.charges[spell]--;
     this.version++;
     return true;
+  }
+
+  /**
+   * Step 152: pct per cent of tribe v's mana (its charges at their cost, what is gathering, what it started with) goes
+   * to tribe `to`, which spends it on whatever it charges or trains next. Returns how much (milli-mana).
+   */
+  plunder(v: number, to: number, pct: number): number {
+    const T = this.tribes[v], W = this.tribes[to];
+    if (!T || !W || T === W || T.unlimited) return 0;
+    let got = 0;
+    for (let s = 0; s < SPELL_COUNT; s++) {
+      const cost = SPELLS[s].cost * 1000, all = T.charges[s] * cost + T.stored[s];
+      if (all <= 0 || cost <= 0) continue;
+      const cut = Math.trunc((all * pct) / 100);
+      T.charges[s] = Math.trunc((all - cut) / cost);
+      T.stored[s] = (all - cut) % cost;
+      got += cut;
+    }
+    const cut = Math.trunc((T.start * pct) / 100);
+    T.start -= cut;
+    got += cut;
+    W.start += got;
+    this.version++;
+    return got;
   }
 
   /** Step 62: a Watcher Head gives a tribe one charge of a spell (on top of what it has, even past its most). */

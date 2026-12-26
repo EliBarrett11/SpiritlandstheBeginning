@@ -38,6 +38,8 @@ export class AlertFeed {
   private readonly attackAt: { at: V3; t: number }[] = [];
   private readonly finished = new Set<number>();
   private readonly warriors = new Set<number>();
+  /** Step 152: the tick of the last plunder told. */
+  private plunderAt = -1;
   private callerDown = false;
   private enemySeen = -1e9;
   private primed = false;
@@ -243,6 +245,15 @@ export class AlertFeed {
       if (this.primed && down && !this.callerDown) this.add('Your Spiritcaller has fallen', mine.p, 'caller', now);
       if (this.primed && !down && this.callerDown) this.add('Your Spiritcaller has returned', mine.p, 'good', now);
       this.callerDown = down;
+    }
+    // Step 152: mana taken with a Spiritcaller's fall.
+    for (const p of units.plunders) {
+      if (p.at <= this.plunderAt) continue;
+      this.plunderAt = p.at;
+      if (!this.primed || p.milli < 1000 || (p.by !== me && p.from !== me)) continue;
+      const n = Math.round(p.milli / 1000), c = units.villagePos(me);
+      if (p.by === me) this.add(`You felled a Spiritcaller and took ${n} mana`, c, 'good', now);
+      else this.add(`They took ${n} of your mana with her fall`, c, 'caller', now);
     }
     if (enemy) {
       if (this.primed && now - this.enemySeen > 30) this.add('Enemy Spiritcaller sighted', enemy.p, 'caller', now);

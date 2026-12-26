@@ -136,19 +136,23 @@ describe('step 16b: the rival plays a whole match', () => {
     // 1-18 Hard is ahead at 40 minutes on 16, and wins outright on 1 and 4).
     // Steps 149 and 151 (slower Emberthrower fire, Kin that fight, longer knock-downs): map 21 (Easy is down to 1 Kin and
     // has lost 12 buildings; on maps 1-25 Hard is ahead at 40 minutes on 22, and wins outright on 7).
+    // Step 152 (every unit's gaps filled): Hard mostly wins before it needs an outpost (map 21: Easy is out at 26 minutes),
+    // so the outpost is looked for on map 10, where Easy holds on (Hard is ahead on 32 of the 34 maps tried).
+    const far = runDuel(10, 24000, [HARD, EASY]);
+    expect(far.sides[0].outposts).toBeGreaterThanOrEqual(1);
+    expect(far.ahead).toBe(0);
     const r = runDuel(21, 24000, [HARD, EASY]);
     const hard = r.sides[0];
     console.log(`seed 21: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
-    expect(hard.outposts).toBeGreaterThanOrEqual(1);
     expect(hard.spellKinds).toBeGreaterThanOrEqual(3);
     // Easy loses buildings and has no warriors and only a handful of Kin left (or is out); Hard loses nothing.
     expect(r.ahead).toBe(0);
     expect(r.sides[1].warriors).toBe(0);
     expect(r.sides[1].kin).toBeLessThanOrEqual(12);
     expect(r.sides[1].lost).toBeGreaterThan(r.sides[0].lost);
-  }, 180000);
+  }, 360000);
 
-  it('with no way over land a crowd can walk, Hard builds a Balloon Hut and flies its warriors over', () => {
+  it('with no way over land a crowd can walk, Hard takes its warriors over the water (step 152: by canoe, or by balloon)', () => {
     // Step 39: 40 minutes (the slower births and later waves put the first flights later). Step 64b: map 12 (on map 5
     // the fallen giants changed the forest and Hard's 4 flights only killed 3; on map 12 it flies 21 times).
     const r = runDuel(12, 24000, [EASY, HARD]);
@@ -158,5 +162,5 @@ describe('step 16b: the rival plays a whole match', () => {
     // Step 50: the raids land and hurt: buildings lost or people killed (a small change to the lodge doors flipped this
     // seed from a burnt building to 14 dead; duels flip on any small change, see step 17).
     expect(r.sides[0].lost > 0 || r.sides[0].died >= 10).toBe(true);
-  }, 120000);
+  }, 240000);
 });

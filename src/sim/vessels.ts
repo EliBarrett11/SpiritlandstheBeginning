@@ -36,8 +36,8 @@ export const VESSEL = {
   seats: [5, 2] as const,
   /** Seats are this far apart along the vessel (cm): the canoe's in a row, the basket's side by side front and back. */
   seatGapCm: [105, 60] as const,
-  /** Top speed (cm a tick): canoe 4.5 m/s, balloon 3 m/s; they reach it over about 2 s. */
-  speedCm: [45, 30] as const,
+  /** Top speed (cm a tick): canoe 4.5 m/s, balloon 5 m/s (step 152, was 3; people walk 3.3); they reach it over about 2 s. */
+  speedCm: [45, 50] as const,
   accelCm: 3,
   /** A canoe floats where the ground is lower than this (cm, below sea level). */
   floatCm: 45,
@@ -50,12 +50,18 @@ export const VESSEL = {
   boardCm: 200,
   /** Making one at its building (ticks of one Kin's work): canoe 25 s, balloon 35 s. */
   craftTicks: [250, 350] as const,
+  /** Step 152: the wood one takes (canoe, balloon), out of the tribe's stores as it is finished. */
+  wood: [4, 3] as const,
   /** Empty this long (ticks), it falls apart: 3 minutes. */
   decayTicks: 1800,
   /** At most this many vessels a tribe. */
   perTribe: 8,
-  /** Vessels left at the shore keep this far apart (cm). */
+  /** Vessels left at the shore, or sent to the same place (step 152), keep this far apart (cm). */
   mooringGapCm: 650,
+  /** Step 152: people climb out where it is at least this much (cm) shallower than the depth that drowns them. */
+  wadeCm: 25,
+  /** Step 152: a canoe on its way may come this much nearer (cm) to a shallow grid point than to the floating one it is on. */
+  brushCm: 60,
   /** Searches over the water reach at most this many points (about the whole sea of the 200 m planet). */
   searchMax: 40000,
   /** A balloon can carry no further than this from where it lands (the passengers then walk). */
@@ -278,19 +284,48 @@ export class Vessels {
     return this.shorePoint(v);
   }
 
+  /** Step 152: no other vessel of its kind (self: any kind) lies here or is on its way here. */
+  private clear(pt: number, self: Vessel | null): boolean {
+    const gap2 = cm(VESSEL.mooringGapCm) * cm(VESSEL.mooringGapCm);
+    for (const o of this.list) if (o !== self && o.gone < 0 && (!self || o.kind === self.kind) && this.graph.d2(pt, o.target ?? o.p) < gap2) return false;
+    return true;
+  }
+
+  /**
+   * Step 152: sends a vessel where its player pointed, beside any other of its kind already there or on its way there,
+   * so that a fleet does not end in one heap. A canoe sent to land goes to the shore and its people walk on to `t`.
+   */
+  sail(v: Vessel, t: readonly number[]): boolean {
+    const tp = this.graph.nearest(t, v.point);
+    const boat = v.kind === BOAT;
+    const ashore = boat && !this.floats(tp);
+    const goal = ashore ? this.waterBy(tp) : tp;
+    if (goal < 0) return false;
+    let to = t;
+    if (!this.clear(goal, v)) {
+      const ok = (pt: number): boolean => !boat || this.floats(pt);
+      const path = ashore ? null : this.search(goal, (pt) => ok(pt) && this.clear(pt, v), ok, 4000);
+      const spot = ashore ? this.mooring(goal, v) : path && path.length ? path[path.length - 1] : -1;
+      if (spot >= 0) to = this.posOf(spot);
+    }
+    return ashore ? this.send(v, to, THEN_ASHORE, t) : this.send(v, to, THEN_NONE);
+  }
+
+  /** The floating point nearest a point on land, in steps (-1 none). */
+  private waterBy(pt: number): number {
+    const path = this.search(pt, (q) => this.floats(q), () => true, 3000);
+    if (!path) return -1;
+    return path.length ? path[path.length - 1] : pt;
+  }
+
   /** A floating point next to walkable ground, near `near` (in steps over the water), clear of other vessels. -1 none. */
   mooring(near: number, self: Vessel | null): number {
-    const gap2 = cm(VESSEL.mooringGapCm) * cm(VESSEL.mooringGapCm);
-    const clear = (pt: number): boolean => {
-      for (const o of this.list) if (o !== self && o.gone < 0 && this.graph.d2(pt, o.target ?? o.p) < gap2) return false;
-      return true;
-    };
     const atShore = (pt: number): boolean => {
       const g = this.graph;
       for (let k = g.nStart[pt]; k < g.nStart[pt + 1]; k++) if (this.walkable(g.nList[k]) && !this.blocked(g.nList[k])) return true;
       return false;
     };
-    const path = this.search(near, (pt) => this.floats(pt) && atShore(pt) && clear(pt), (pt) => this.floats(pt) || pt === near, 4000);
+    const path = this.search(near, (pt) => this.floats(pt) && atShore(pt) && this.clear(pt, self), (pt) => this.floats(pt) || pt === near, 4000);
     if (!path) return -1;
     return path.length ? path[path.length - 1] : near;
   }
@@ -314,9 +349,8 @@ export class Vessels {
       // The goal: a floating point; for a target on land, the floating point nearest it in steps.
       let goalPt = tp;
       if (!this.floats(tp)) {
-        const toWater = this.search(tp, (q) => this.floats(q), () => true, 3000);
-        if (!toWater) return false;
-        goalPt = toWater.length ? toWater[toWater.length - 1] : tp;
+        goalPt = this.waterBy(tp);
+        if (goalPt < 0) return false;
       }
       const start = this.floats(v.point) ? v.point : this.floatNear(v.point);
       if (start < 0) return false;
@@ -401,9 +435,37 @@ export class Vessels {
   private moveTo(v: Vessel, np: V): boolean {
     const pt = this.graph.nearest(np, v.point);
     // A canoe never runs aground: it stays on floating points (or the one it started from).
-    if (v.kind === BOAT && !this.floats(pt) && pt !== v.point) return false;
+    if (v.kind === BOAT && !this.floats(pt) && pt !== v.point) {
+      // (Step 152: it may brush a shallow corner between two floating points, so tight turns don't stop it.)
+      if (isqrt(this.graph.d2(v.point, np)) - isqrt(this.graph.d2(pt, np)) > cm(VESSEL.brushCm)) return false;
+      v.p[0] = np[0]; v.p[1] = np[1]; v.p[2] = np[2];
+      return true;
+    }
     v.p[0] = np[0]; v.p[1] = np[1]; v.p[2] = np[2];
     v.point = pt;
+    return true;
+  }
+
+  /**
+   * Step 152: a canoe the shore stops (it cut a corner) pulls back to the middle of the water it is on, then looks for
+   * its way again from there. False: it is as near as it can get.
+   */
+  private pullOff(v: Vessel): boolean {
+    const c = this.posOf(v.point);
+    const step = cm(VESSEL.speedCm[BOAT] >> 1);
+    if (dist2(v.p, c) > step * step) {
+      const d = scaleTo([c[0] - v.p[0], c[1] - v.p[1], c[2] - v.p[2]], step);
+      const p = onSphere([v.p[0] + d[0], v.p[1] + d[1], v.p[2] + d[2]]);
+      v.p[0] = p[0]; v.p[1] = p[1]; v.p[2] = p[2];
+      return true;
+    }
+    v.p[0] = c[0]; v.p[1] = c[1]; v.p[2] = c[2];
+    if (!v.path || !v.path.length) return false;
+    const goal = v.path[v.path.length - 1];
+    const path = v.point === goal ? null : this.search(v.point, (q) => q === goal, (q) => this.floats(q), VESSEL.searchMax);
+    if (!path || !path.length) return false;
+    v.path = path;
+    v.pathI = 0;
     return true;
   }
 
@@ -413,17 +475,20 @@ export class Vessels {
       return;
     }
     const top = cm(VESSEL.speedCm[BOAT]);
+    const x = v.p[0], y = v.p[1], z = v.p[2];
+    const stopped = (d: number): boolean => d > cm(40) && v.p[0] === x && v.p[1] === y && v.p[2] === z;
     const pass = cm(PATHING.passCm);
     if (v.path && v.pathI < v.path.length) {
       const pt = v.path[v.pathI];
       const last = v.pathI === v.path.length - 1;
       const aim = last ? v.target : this.posOf(pt);
       const d = this.steer(v, aim, top, last ? cm(300) : 0);
+      if (stopped(d) && this.pullOff(v)) return;
       if (d <= (last ? cm(40) : pass) || (!last && this.graph.d2(pt, v.p) <= pass * pass)) v.pathI++;
       if (v.pathI < v.path.length) return;
     } else {
       const d = this.steer(v, v.target, top, cm(300));
-      if (d > cm(40)) return;
+      if (d > cm(40) && (!stopped(d) || this.pullOff(v))) return;
     }
     v.path = null;
     v.target = null;

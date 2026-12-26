@@ -52,7 +52,7 @@ export const CONTROLS: readonly Group[] = [
     ['F', 'Attack'],
     ['G', 'Move and attack on the way'],
     ['X', 'Patrol to a place and back'],
-    ['T', 'Guard'],
+    ['T', 'Guard a place, or click your Spiritcaller to guard her wherever she goes'],
     ['Z', 'Stand ground'],
     ['K', 'Chant (Truthsingers)'],
     ['V', 'Disguise (Shades; Shift + V takes it off)'],

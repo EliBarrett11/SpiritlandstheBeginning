@@ -4,6 +4,45 @@ Newest entry at the top.
 
 ---
 
+## Step 152: units, canoes and balloons checked against the classics of the genre (2026-12-26)
+
+Elliott compared every unit, then boats and balloons, with the classics: "Let's fix everything you recommend from the research", and for the vessels "Yes fix all of those". The Spiritcaller's death timer stays as it is ("Keep our system"). Ends old saves.
+
+**Units**
+- **Truthsingers:** when one listener is won over the others keep their progress (they started again). Warriors sent to attack one are caught by the chant too; someone trading blows is not. Those under a Mist Veil hear it. Nobody attacks people their own Truthsinger is winning over.
+- **Shades:** an undisguised Shade unmasks enemy Shades within 10 m, or 25 m from a Watch Tower (`spotShades`).
+- **Emberthrowers:** strike an enemy at arm's length; keep out of the chant (`keepOff`); 4 m more range from a tower.
+- **Watch Tower:** whoever is posted there stays up when a fight starts.
+- **Attacking a building:** a unit hit meanwhile fights back, then goes on with the building.
+- **Spiritcaller:** with no Spirit Circle when her time is up she waits, and returns when one stands (she never came back). Guard (T), then a click on her: they follow and protect her. Felling a Spiritcaller takes a quarter of that tribe's mana.
+- **Kin:** those inside a Hut come out to fight raiders and go back in; two idle Kin put out a big fire near them.
+- **Spirit Bolt** follows the person it was aimed at.
+
+**Canoes and balloons**
+- A **Stinging Swarm** drives everyone but a Spiritcaller out: they drown at sea or fall from a balloon.
+- **Balloons** fly at 5 m/s (was 3).
+- **Right-click an enemy building** from a vessel with Emberthrowers: it comes within range and they throw at it (`Units.siege`).
+- **Fleets** sent to one place spread out, 6.5 m apart (`Vessels.sail`).
+- **Wood:** a canoe takes 4, a balloon 3. Logs come to the yard while a Kin works there; with too few, it waits.
+- **Rivals** build a Dock where the sea is in the way and cross five to a canoe; with no place for a Dock, by balloon as before. They make vessels only shortly before a wave.
+
+**Bugs found on the way**
+- Canoes stopped for good at corners of the coast: 75 of 94 long trips on 4 maps; now 0 of 94.
+- People getting out of a canoe were packed on one spot and pushed each other into the deep; each now gets a place of its own.
+- An empty vessel could fall apart while people were walking to it.
+- A Kin called out of a lodge's line and back in the same tick had two places in it, and the line stood still for good.
+- A balloon from a Balloon Hut had three seats, not two.
+
+**Measured** (headless): 10 Shieldbearers beat 10 Emberthrowers in 12 of 12 fights, with fresh orders every 5 s or every 30 s (with the rarer orders it was 6 of 12). 5 Truthsingers now lose to 10 Emberthrowers in 12 of 12 (6 of 12 before) and win over 10 Shieldbearers in 12 of 12 when those get few orders (as before), 0 of 12 when they get new orders all the time. Rival duels, 40 min without food, 34 maps: Hard ahead of Easy on 32 (some land maps were played before the last canoe fixes).
+
+**Tests:** 983 of 985 passed in the full run; the other two are time limits (`vision14c`, `wood`) that slip when four files run at once, and pass on their own. New: `units152` (14) and `vessels152` (8). Changed: `combat11a` (Shieldbearers sent at Truthsingers now listen), `match16b` (its outpost is looked for on map 10), `vessels16a` (vessels take wood). The rules' speed limits (`tick10a`, `tick10b`, `tick12a`) fail on this cloud machine as before; next to step 151 they run about as fast (3.6 to 5.3 ms against 3.6 to 4.2 a tick by day).
+
+**Perf:** not measured on a real GPU (cloud machine): please press F3 in a big fight. No shader changed.
+
+**Time:** about 65 min: planning and reading 10, coding 20, tests and duels 35. Wasted: about 15 min on rivals losing their crossings, which turned out to be the canoe bugs above.
+
+---
+
 ## Step 151: a faster fireball; steps 149 to 151 go live (2026-12-26)
 
 Elliott on the ragdoll clip: "way better than the rolling and dying animations"; the Emberthrowers' fireball had become a little too slow; tune it and push live.

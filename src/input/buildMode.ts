@@ -886,15 +886,17 @@ export class BuildInput {
     const maker = U.list.find((u) => u.craft === b.id && u.craftT > 0);
     const need = VESSEL.craftTicks[dock ? 0 : 1];
     const have = U.vessels.countOf(U.villageOfSite(b));
-    let line = `Right-click it with a Kin to make a ${what} (${Math.round(need / TICKS_PER_SECOND)} s). The tribe has ${have} of ${VESSEL.perTribe} vessels.`;
-    if (maker) line = `Making a ${what}: ${Math.round((maker.craftT / need) * 100)}%`;
+    const wood = VESSEL.wood[dock ? 0 : 1];
+    let line = `Right-click it with a Kin to make a ${what} (${wood} wood, ${Math.round(need / TICKS_PER_SECOND)} s). The tribe has ${have} of ${VESSEL.perTribe} vessels.`;
+    const has = U.yardWood.get(b.id) ?? 0;
+    if (maker) line = maker.craftT >= need - 1 && has < wood ? `The ${what} waits for wood (${has} of ${wood})` : `Making a ${what}: ${Math.round((maker.craftT / need) * 100)}%`;
     else if (have >= VESSEL.perTribe) line = `The tribe has the most vessels it can keep (${VESSEL.perTribe}).`;
     const work = this.workLine(b);
     return {
       title: dock ? 'Dock' : 'Balloon Hut', state, residents: 0, cap: 0, birth: '', growth: '',
       wood: work.text, needsWood: work.noWood,
       builders: open ? U.crewOf(b.id) : 0, canCancel: open,
-      lodge: { trains: built ? line : `Once built, Kin make ${what}s here; five people sit in each.`, ready: built, tower: true },
+      lodge: { trains: built ? line : `Once built, Kin make ${what}s here; ${VESSEL.seats[dock ? 0 : 1] === 5 ? 'five' : 'two'} people sit in each.`, ready: built, tower: true },
     };
   }
 
