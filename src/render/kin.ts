@@ -1318,7 +1318,7 @@ export class KinView {
       camera.updateMatrixWorld();
       const cam = camera as THREE.PerspectiveCamera;
       this.frus.setFromProjectionMatrix(this.frusM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth);
-      this.newMs = { crowd: 0, props: 0 };
+      this.newMs = { crowd: 0, props: 0, falls: 0 };
     }
     this.around = list;
     this.lookClock += dt;
@@ -2532,7 +2532,7 @@ export class KinView {
     if (!t) return;
     // Getting up: begun so as to end RISE_OVER_S after the rules have them on their feet; walking off cuts it short.
     if (p.riseT > 0 || p.ust === ALIVE || (p.ust === DOWN && p.secLeft <= KinView.RISE_S - KinView.RISE_OVER_S)) p.riseT += dt;
-    if (p.ust === ALIVE && (p.riseT >= KinView.RISE_S || (p.speed > 0.6 && p.riseT > 0.55))) {
+    if (p.ust === ALIVE && (p.riseT >= KinView.RISE_S || (p.speed > 0.6 && p.riseT > 0.72))) {
       p.tumble = null;
       p.gu = null;
       p.tumbleCut = true;
@@ -2574,6 +2574,13 @@ export class KinView {
     const [f0, f1, f] = frameAt(C, KinView.RISE_FROM_S + Math.max(0, p.riseT - (KinView.RISE_S - (clipSeconds(C) - KinView.RISE_FROM_S))), true);
     const row = (k: number): number => (V.a.rowBase[S.who] + S.start[KinView.RISE_CLIP] + k) * n;
     const up = clipPose(V.a.boneTex.image.data as Float32Array, S.cols, row(f0), row(f1), f, row(f0), row(f1), f, 0, this.bodyA.subarray(0, n));
+    // The clip has rolled away from where it began: back over the person's own feet.
+    const D0 = V.a.boneTex.image.data as Float32Array, hips = S.rig.at.pelvis * 8, end = row(C.frames - 1) + hips, stand = (V.a.rowBase[S.who] + S.start.idle) * n + hips;
+    const dx = D0[stand + 4] - D0[end + 4], dz = D0[stand + 6] - D0[end + 6];
+    for (let o = 0; o < n; o += 8) {
+      up[o + 4] += dx;
+      up[o + 6] += dz;
+    }
     return risePose(S.rig, now, up, smooth(0, KinView.RISE_S * 0.75, p.riseT), out);
   }
 
@@ -2805,8 +2812,8 @@ export class KinView {
 
   /** The new people (MetaHuman Kin and the first three warriors); null draws everyone the old way. */
   newView: PeopleView | null = null;
-  /** CPU this frame: the new people's poses and batches, their props (ms). */
-  newMs = { crowd: 0, props: 0 };
+  /** CPU this frame: the new people's poses and batches, their props (ms); of the first, the ragdolls' poses. */
+  newMs = { crowd: 0, props: 0, falls: 0 };
   private nearEdge = NEAR_M;
   /** Step 37: most full-detail people at once (NEAR_MAX; fewer on the Lowest graphics preset). */
   nearMax = NEAR_MAX;
@@ -2995,7 +3002,9 @@ export class KinView {
     // Step 150: a ragdoll's pose in place of the clips (which only say what is held).
     const q = this.leaning(p, this.frameQuat(p, this.newQ));
     const scale = this.scaleOf(p);
+    const tf = performance.now();
     const body = p.tumble && !V.bodiesFull ? this.tumbled(p, q, scale) : undefined;
+    if (body) this.newMs.falls += performance.now() - tf;
     let switched = this.poseSwitched(p, pose);
     if (body) switched = false;
     if (p.tumbleCut) {

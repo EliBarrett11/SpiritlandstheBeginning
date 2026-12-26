@@ -4,6 +4,23 @@ Newest entry at the top.
 
 ---
 
+## Step 150: ragdolls (2026-12-26)
+
+Elliott: a ragdoll system for falling, knock-backs and dying would be more fun and look smoother than the rolls and the death clips. On the branch for him to judge from a clip first.
+
+- **`src/render/tumble.ts`** (pure, tested): 18 weighted points at the main joints, links that keep their length, knees that bend only forwards and elbows only backwards, the drawn ground under every point. It starts from the exact pose a person is in, so nothing jumps and the hands keep their grip. Bones follow the points and never stretch.
+- **When** (`KinView.fall` in `kin.ts`): thrown by a fireball, a shove or a spell; killed on their feet (the legs give way little by little and the body topples away from the blow); shaken down by an Earthshake. Whoever survives gets up out of the pose they lie in, in time with the rules, into the end of the old roll. No rules changed: where a body lands and when it is up again are the same.
+- **Drawing** (`people.ts`): the poses are worked out on the CPU and written over the clips' bones by a second small GPU pass. Swords, shields, clothes and shadows follow. The big bone pass stays as it was: with this inside it, the software GPU crashed.
+- **Limits:** 20 bodies moving at once, within 70 m of the camera; the rest fall by the old clips. The Spiritcaller and drowning keep their clips. Bodies fall through each other, and a shield can dip into the ground.
+
+@@RESULTS@@
+
+**Perf:** not measured (cloud machine): please press F3 in a big fight.
+
+**Time:** reading 10 min, coding 25, fixing 25, filming 60, tests @@. Wasted: 20 min on the crash above, and three film runs lost to memory and a script error.
+
+---
+
 ## Step 149: Shieldbearers beat Emberthrowers, Kin join the fight (2026-12-26)
 
 Elliott's feedback on the fight film: Emberthrowers shoot too fast and make Shieldbearers look weak; Kin near a battle should join it, not run; knock-backs should go a bit further.

@@ -507,6 +507,7 @@ async function boot(): Promise<void> {
   const kin = new KinView(kinAssets, standGround);
   scene.add(kin.group);
   // Step 13a: the new people (MetaHuman Kin and the first three warriors), from the private people data.
+  budget.register('Ragdolls', 0.6);
   budget.register('people-crowd', 0.8);
   budget.register('people-near', 0.2);
   budget.register('people-props', 0.5);
@@ -3185,7 +3186,8 @@ async function boot(): Promise<void> {
       budget.measure('Territory border', () => territoryBorder.update(build.placing, world.units.graph, world.units.zone, PLAYER_VILLAGE, PLAYER_VILLAGE % 4, world.units.zoneKey, now / 1000, cam.camera));
       budget.report('spiritcaller-people', callers.peopleMs);
       kin.computePoses(renderer);
-      budget.report('people-crowd', kin.newMs.crowd);
+      budget.report('Ragdolls', kin.ragdollMs + kin.newMs.falls);
+      budget.report('people-crowd', kin.newMs.crowd - kin.newMs.falls);
       budget.report('people-near', people.nearMs);
       budget.report('people-props', Math.max(0, kin.newMs.props - people.nearMs));
       if (unitViewer) viewerActions(unitViewer, unitDt);
