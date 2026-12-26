@@ -4,7 +4,7 @@
  */
 import { World } from '../sim/world';
 import { DESTROYED, HUT, LODGE_SHIELD, TOWER } from '../sim/buildings';
-import { ALIVE, CALLER, DEAD, DROWNED, isWarrior, KIN } from '../sim/units';
+import { ALIVE, CALLER, DEAD, DROWNED, isWarrior, KIN, ROLE_WANDERER } from '../sim/units';
 import { nearestSide, Rival } from './rival';
 
 export interface SideReport {
@@ -33,6 +33,8 @@ export interface SideReport {
   spellKinds: number;
   /** Balloons it sent over the water with warriors aboard. */
   flights: number;
+  /** Hunts for its foe's last people. */
+  hunts: number;
 }
 
 export interface DuelReport {
@@ -52,14 +54,14 @@ export interface DuelReport {
  * Sets up villages as at a match start and lets a rival play each for `ticks` ticks. Two villages by default; step 40:
  * more make a free-for-all (each rival goes for the nearest side and turns on the next when it is out).
  */
-export function runDuel(seed: number, ticks: number, levels: readonly number[] = [1, 1], villages: readonly number[] = [0, 1], every?: (w: World, rivals: readonly Rival[]) => void, wild = 0, food = 0, night = 0): DuelReport {
+export function runDuel(seed: number, ticks: number, levels: readonly number[] = [1, 1], villages: readonly number[] = [0, 1], every?: (w: World, rivals: readonly Rival[]) => void, wild = 0, food = 0, night = 0, weather = 0): DuelReport {
   const w = new World(seed);
   for (const v of villages) {
     w.issue({ kind: 'setupVillage', village: v, huts: 3, kin: 12, wood: 5 });
     w.issue({ kind: 'spawnCaller', village: v });
   }
   // Step 80: wild men, step 145: food, only when asked for (0: none, as before). Step 157: night too.
-  w.issue({ kind: 'startMatch', villages: [...villages], wild, food, night });
+  w.issue({ kind: 'startMatch', villages: [...villages], wild, food, night, weather });
   const rivals = villages.map((v, k) => new Rival(w, v, levels[k] ?? levels[0], nearestSide(w, v, villages)));
   const died = villages.map(() => 0);
   const counted = new Set<number>();
@@ -86,7 +88,8 @@ export function runDuel(seed: number, ticks: number, levels: readonly number[] =
     const U = w.units;
     const own = w.buildings.list.filter((b) => U.villageOfSite(b) === v);
     const alive = own.filter((b) => b.state !== DESTROYED);
-    const people = U.list.filter((u) => u.village === v && u.state === ALIVE);
+    // (Wild men have a village number too, but are nobody's.)
+    const people = U.list.filter((u) => u.village === v && u.state === ALIVE && u.role !== ROLE_WANDERER && !u.phantomT);
     return {
       village: v,
       level: r.level,
@@ -109,6 +112,7 @@ export function runDuel(seed: number, ticks: number, levels: readonly number[] =
       callerDeaths: U.callerDeaths[v] ?? 0,
       spellKinds: r.log.casts.filter((n) => n > 0).length,
       flights: r.log.flights,
+      hunts: r.hunt.log.hunts,
     };
   });
   const score = (s: SideReport): number => s.kin + s.warriors * 2 + s.huts * 3 + s.lodges * 5 - s.lost * 3;
