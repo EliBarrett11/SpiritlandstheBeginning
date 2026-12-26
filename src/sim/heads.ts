@@ -13,7 +13,7 @@
  */
 import { hash32 } from './dayClock';
 import { Rng } from './rng';
-import { LIVE_SPELLS, SPELLS } from './spells';
+import { LIVE_SPELLS, SPELL_GATHER, SPELLS } from './spells';
 
 export const HEAD_RULES = {
   /** A praying Kin's actId at a head: base + the head's id (never a building id). */
@@ -112,7 +112,7 @@ export class Heads {
   /** Three different live spells, drawn from the seed, the head and how often it has woken. */
   private draw(h: WatcherHead): void {
     const rng = new Rng(hash32(h.id * 7919 + h.wakes, this.seed ^ 0x5eed4));
-    const pool = [...LIVE_SPELLS];
+    const pool = LIVE_SPELLS.filter((s) => s !== SPELL_GATHER); // (step 167: the end of the match is not for picking up)
     h.spells = [];
     for (let k = 0; k < HEAD_RULES.perWake && pool.length; k++) h.spells.push(pool.splice(rng.nextInt(pool.length), 1)[0]);
     h.done = 0;

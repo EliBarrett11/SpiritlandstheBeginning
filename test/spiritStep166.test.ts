@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SPHERE_UNITS } from '../src/sim/cube';
 import { CLASSIC, cleanSettings, GREENWOOD, TERRAIN_COUNT } from '../src/sim/planetSettings';
 import { strengthOn } from '../src/sim/spellNature';
-import { LIVE_SPELLS, SPELL_STEP, SPELLS, unitsCm } from '../src/sim/spells';
+import { COMING_SPELLS, LIVE_SPELLS, SPELL_STEP, SPELLS, unitsCm } from '../src/sim/spells';
 import { CALLER, KIN, ROLE_SHIELD, type Unit } from '../src/sim/units';
 import { World } from '../src/sim/world';
 
@@ -33,8 +33,8 @@ function spawn(w: World, village: number, target: V, count: number, role: number
 }
 
 describe('step 166: Spirit Step', () => {
-  it('is on the player\'s bar, and no ground or sky helps it', () => {
-    expect(LIVE_SPELLS).toContain(SPELL_STEP);
+  it('is on the player\'s bar, or next in line for it, and no ground or sky helps it', () => {
+    expect([...LIVE_SPELLS, ...COMING_SPELLS]).toContain(SPELL_STEP);
     expect(SPELLS[SPELL_STEP].ready).toBe(true);
     for (let t = 0; t < 10; t++) expect(strengthOn(SPELL_STEP, t)).toBe(100);
   });

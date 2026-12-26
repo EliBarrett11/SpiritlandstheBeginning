@@ -4,7 +4,7 @@ import { SPHERE_UNITS } from '../src/sim/cube';
 import { CLASSIC, cleanSettings, GREENWOOD, STONECROWN, TERRAIN_COUNT } from '../src/sim/planetSettings';
 import { SKY_NIGHT, SKY_RAIN } from '../src/sim/skyKinds';
 import { aimText, chargePct, lastsLonger, natureText, strengthOn } from '../src/sim/spellNature';
-import { LAND, LIVE_SPELLS, SPELL_RAPTOR, SPELLS } from '../src/sim/spells';
+import { LAND, COMING_SPELLS, LIVE_SPELLS, SPELL_RAPTOR, SPELLS } from '../src/sim/spells';
 import { ALIVE, CALLER, KIN, ROLE_SHIELD, type Unit } from '../src/sim/units';
 import { World } from '../src/sim/world';
 
@@ -34,8 +34,8 @@ function spawn(w: World, village: number, target: V, count: number, role: number
 }
 
 describe('step 163: Night Raptor', () => {
-  it('is on the player\'s bar', () => {
-    expect(LIVE_SPELLS).toContain(SPELL_RAPTOR);
+  it('is on the player\'s bar, or next in line for it', () => {
+    expect([...LIVE_SPELLS, ...COMING_SPELLS]).toContain(SPELL_RAPTOR);
     expect(SPELLS[SPELL_RAPTOR].ready).toBe(true);
   });
 

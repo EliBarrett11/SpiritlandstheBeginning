@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { SPHERE_UNITS } from '../src/sim/cube';
 import { CLASSIC, cleanSettings, GREENWOOD, TERRAIN_COUNT } from '../src/sim/planetSettings';
-import { LAND, LIVE_SPELLS, SPELL_GATHER, SPELLS, unitsCm } from '../src/sim/spells';
+import { LAND, COMING_SPELLS, LIVE_SPELLS, SPELL_GATHER, SPELLS, unitsCm } from '../src/sim/spells';
 import { ALIVE, CALLER, KIN, ROLE_SHIELD, type Unit } from '../src/sim/units';
 import { World } from '../src/sim/world';
 
@@ -32,8 +32,8 @@ function spawn(w: World, village: number, target: V, count: number, role: number
 }
 
 describe('step 167: Last Gathering', () => {
-  it('is on the player\'s bar and costs more than any other spell', () => {
-    expect(LIVE_SPELLS).toContain(SPELL_GATHER);
+  it('is on the player\'s bar, or next in line for it and costs more than any other spell', () => {
+    expect([...LIVE_SPELLS, ...COMING_SPELLS]).toContain(SPELL_GATHER);
     expect(Math.max(...SPELLS.map((s) => s.cost))).toBe(SPELLS[SPELL_GATHER].cost);
   });
 
