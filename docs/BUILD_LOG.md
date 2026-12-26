@@ -15,11 +15,14 @@ The second of the seven remaining classic spells, shown to Elliott as a film bef
 - **On the bar:** Shift+2. **Rivals** on Hard charge and cast it at bands of six and more. **Workshop:** three stages.
 - **Rivals only cast live spells; ancient heads never give Last Gathering** once it is live.
 
-**Tests:** 1,130 of 1,130 pass (179 files; tick10a, 10b and 12a left out as always on a cloud machine). SHADERS_HERE New: `test/tranceSong162.test.ts`, and one for each of the five that wait.
+**Tests:** 1,130 of 1,130 pass (179 files; tick10a, 10b and 12a left out as always on a cloud machine). `check:shaders`: Classic planet accepted, 72 shaders, at most 15 textures. The ten-terrain planet listed all 91 shaders within 16 textures, then the cloud browser ran out of memory before its first picture; v161 does the same on that machine, so it is not from this step, but that planet was not seen running. New: `test/tranceSong162.test.ts`, and one for each of the five that wait.
 
 **Film:** four shots from the running game, sent to Elliott.
 
 **Perf:** not measured on a real GPU. One mesh of ribbons, at most a few thousand points, drawn only while there is a song.
+
+- **Fixed on the way:** casting Night Raptor stopped the drawing (`blessView.ts` had no look for its mark). Not in matches yet, so no player met it.
+- The Workshop shows the live spells; `&coming=1` adds those that wait.
 
 **Time (minutes, about):** coding 40, tests 15, film 75, joining with online play 10. Wasted: 6 on a film browser showing the wrong build.
 
