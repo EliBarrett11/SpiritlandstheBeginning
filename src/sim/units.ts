@@ -34,7 +34,7 @@
  * one). Units are bucketed by that id each tick; points are about 3 m apart, so everyone within 3 m of a unit is in its
  * point's 3 x 3 neighbourhood. Obstacles are registered on every point near them, so a unit checks only its own point.
  */
-import { SKY_STORM } from './skyKinds';
+import { SKY_NIGHT, SKY_STORM } from './skyKinds';
 import { STORM_CHAIN, strengthOn } from './spellNature';
 import type { Weather } from './weather';
 import { cubePos, FACES, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type CubePoint } from './cube';
@@ -1366,7 +1366,8 @@ export class Units {
       manaPct: (v) => FOOD.manaPct[this.food.fed[v] ?? 1],
       skyOver: (v) => {
         const her = this.list.find((u) => u.type === CALLER && u.village === v && u.state === ALIVE && !u.phantomT);
-        return her ? this.skyAt(her.p) : 0;
+        // Step 161: and whether it is night there.
+        return her ? this.skyAt(her.p) | (this.dayNight && this.dayNight.at(her.p, this.tickNo) >= 50 ? SKY_NIGHT : 0) : 0;
       },
       strengthAt: (spell, at) => this.strengthAt(spell, at),
       manaTakers: (v) => this.manaTakers(v),
@@ -1408,6 +1409,8 @@ export class Units {
   // ---------------------------------------------------------------- step 12a: praying, casting, the ground changing
   /** Step 158: the match's weather (World sets it): the sky over a Spiritcaller, and over where a Sky Spear lands. */
   weather: Weather | null = null;
+  /** Step 161: the match's day and night (World sets it): some spells charge faster in the dark. */
+  dayNight: { at(p: readonly number[], tick: number): number } | null = null;
 
   /** Step 158: the sky over a place (SKY_ bits), `ahead` ticks from now. */
   skyAt(p: readonly number[], ahead = 0): number {
@@ -3182,7 +3185,7 @@ export class Units {
       for (const u of this.list) if (u.village === v && u.role !== ROLE_WANDERER && this.fightable(u) && dist2(u.p, at) <= r * r) u.floatT = T + LAND.feather.ticks;
     } else if (spell === SPELL_RAPTOR) {
       const c = onSphere(at);
-      this.raptors.push({ id: this.nextGate++, village: v, home: c, p: [c[0], c[1], c[2]], foe: 0, rest: 0, struck: -1, t0: T, until: T + LAND.raptor.ticks });
+      this.raptors.push({ id: this.nextGate++, village: v, home: c, p: [c[0], c[1], c[2]], foe: 0, rest: T + LAND.raptor.firstTicks, struck: -1, t0: T, until: T + Math.trunc((LAND.raptor.ticks * this.strengthAt(SPELL_RAPTOR, at)) / 100) });
     }
   }
 
@@ -3325,9 +3328,9 @@ export class Units {
     }
   }
 
-  /** Whom a Night Raptor hunts: the enemies of its tribe (people, not Spiritcallers or Wanderers), out in the open. */
+  /** Whom a Night Raptor hunts: the enemies of its tribe (people, not Spiritcallers or Wanderers), out in the open, that it can see. */
   private preyOf(b: Raptor, u: Unit): boolean {
-    return u.village !== b.village && u.tribe !== b.village % 4 && u.type !== CALLER && u.role !== ROLE_WANDERER && u.state === ALIVE && !u.inside && !u.onTower;
+    return u.village !== b.village && u.tribe !== b.village % 4 && u.type !== CALLER && u.role !== ROLE_WANDERER && u.state === ALIVE && !u.inside && !u.onTower && !u.phantomT && !this.hiddenFrom(u, b.village % 4);
   }
 
   /** Out of any fight, work or chant (a mind spell takes it). */

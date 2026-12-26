@@ -162,6 +162,7 @@ export class World {
     this.vision = new Vision(this.units.graph);
     this.torches = new Torches(this.terrain);
     this.night = new Night(this.terrain.villages.map((v) => spherifyInt(cubePos(v.face, v.i, v.j))), this.units.graph.pos, this.units.graph.count);
+    this.units.dayNight = this.night;
   }
 
   /** Step 157: where it is night, and whether the dark shortens sight in this match. */

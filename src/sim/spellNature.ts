@@ -9,8 +9,8 @@
  * Every spell still works everywhere, and both sides live by the same rules.
  */
 import { ASHLANDS, GOLDGRASS, GREENWILD, GREENWOOD, MIREFEN, SALTSHORE, STONECROWN, SUNSCAR, TERRAINS } from './planetSettings';
-import { SKY_ASH, SKY_RAIN, SKY_SAND, SKY_SNOW, SKY_STORM } from './skyKinds';
-import { SPELL_COUNT, SPELL_EMBERS, SPELL_HUNGER, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WIND } from './spells';
+import { SKY_ASH, SKY_NIGHT, SKY_RAIN, SKY_SAND, SKY_SNOW, SKY_STORM } from './skyKinds';
+import { SPELL_COUNT, SPELL_EMBERS, SPELL_HUNGER, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_RAPTOR, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WIND } from './spells';
 
 export const STRONG_PCT = 125, FAST_PCT = 150, SLOW_PCT = 67;
 export const STORM_CHAIN = 5;
@@ -25,6 +25,7 @@ export function strongOn(spell: number): readonly number[] {
     case SPELL_QUAKE: return [STONECROWN];
     case SPELL_VEIL: return [MIREFEN];
     case SPELL_TRANCE: return [GREENWOOD];
+    case SPELL_RAPTOR: return [STONECROWN];
     default: return [];
   }
 }
@@ -36,13 +37,14 @@ export function chargesIn(spell: number): number {
     case SPELL_HUNGER:
     case SPELL_VEIL: return SKY_RAIN;
     case SPELL_EMBERS: return SKY_ASH;
+    case SPELL_RAPTOR: return SKY_NIGHT;
     default: return 0;
   }
 }
 export const slowedIn = (spell: number): number => (spell === SPELL_EMBERS ? SKY_RAIN | SKY_SNOW : 0);
 
 /** Step 159: whether that ground makes a spell last longer rather than reach wider (its target circle stays as it is). */
-export const lastsLonger = (spell: number): boolean => spell === SPELL_VEIL;
+export const lastsLonger = (spell: number): boolean => spell === SPELL_VEIL || spell === SPELL_RAPTOR;
 
 /** How strong a spell is on a terrain (per cent). */
 export const strengthOn = (spell: number, terrain: number): number => (strongOn(spell).includes(terrain) ? STRONG_PCT : 100);
@@ -72,6 +74,7 @@ function gain(spell: number): string {
     case SPELL_WIND: return 'travels 25% further';
     case SPELL_QUAKE: return 'shakes 25% wider';
     case SPELL_VEIL: return 'lasts 25% longer';
+    case SPELL_RAPTOR: return 'hunts 25% longer';
     default: return '';
   }
 }
@@ -81,7 +84,8 @@ export function natureText(spell: number): string {
   const out: string[] = [], on = strongOn(spell), fast = chargesIn(spell), slow = slowedIn(spell);
   if (on.length) out.push(`On ${on.map((t) => TERRAINS[t].name).join(' or ')}: ${gain(spell)}.`);
   if (spell === SPELL_SPEAR) out.push(`In a thunderstorm: jumps on to ${STORM_CHAIN} people.`);
-  if (fast) out.push(`Charges 50% faster with ${skyWords(fast)} over your Spiritcaller${slow ? `, a third slower in ${skyWords(slow)}` : ''}.`);
+  if (fast === SKY_NIGHT) out.push('Charges 50% faster while it is night where your Spiritcaller stands.');
+  else if (fast) out.push(`Charges 50% faster with ${skyWords(fast)} over your Spiritcaller${slow ? `, a third slower in ${skyWords(slow)}` : ''}.`);
   return out.join(' ');
 }
 

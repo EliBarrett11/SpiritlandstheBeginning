@@ -5,7 +5,7 @@
  * Flight, Impact). Graphics only: never read by the rules.
  */
 import * as THREE from 'three/webgpu';
-import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND } from '../sim/spells';
+import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_RAPTOR, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 
 export type LookValues = Record<string, number | string>;
 
@@ -511,7 +511,27 @@ export const TRANCE_LOOK: LookValues = {
   motes: 3, // a second, off each
 };
 
-export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK, [SPELL_QUAKE]: QUAKE_LOOK, [SPELL_LEVEL]: LEVEL_LOOK, [SPELL_BRIDGE]: RISE_LOOK, [SPELL_SICK]: FEVER_LOOK, [SPELL_HUNGER]: HUNGER_LOOK, [SPELL_SWARM]: SWARM_LOOK, [SPELL_VEIL]: VEIL_LOOK, [SPELL_TRANCE]: TRANCE_LOOK };
+/** Night Raptor (step 161): src/render/raptorFx.ts (the bird, its flight, the strike), the cast in caller.ts. */
+export const RAPTOR_LOOK: LookValues = {
+  // Colours.
+  beadColour: '#8fb4ff', // her bead: cold moonlight
+  darkColour: '#0b0a16', // its darkest feathers
+  featherColour: '#3a3654', // and the palest
+  lightColour: '#7fa6ff', // the cold light on its edges
+  eyeColour: '#ff7a1f',
+  clawColour: '#17141c',
+  beadGlow: 1.7,
+  // The bird.
+  size: 1.05, // 1: about 8.5 m across the wings
+  height: 8.5, // m above the ground when it is not stooping
+  edgeGlow: 0.24,
+  rimGlow: 0.2,
+  eyeGlow: 3.2,
+  light: 1.6, // what it throws on the ground
+  smoke: 14, // puffs a second off each wingtip
+};
+
+export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK, [SPELL_QUAKE]: QUAKE_LOOK, [SPELL_LEVEL]: LEVEL_LOOK, [SPELL_BRIDGE]: RISE_LOOK, [SPELL_SICK]: FEVER_LOOK, [SPELL_HUNGER]: HUNGER_LOOK, [SPELL_SWARM]: SWARM_LOOK, [SPELL_VEIL]: VEIL_LOOK, [SPELL_TRANCE]: TRANCE_LOOK, [SPELL_RAPTOR]: RAPTOR_LOOK };
 
 const colours = new Map<string, THREE.Color>();
 /** A colour value as a (cached) THREE.Color. */

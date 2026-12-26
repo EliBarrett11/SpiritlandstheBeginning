@@ -4,7 +4,7 @@ import { SPHERE_UNITS } from '../src/sim/cube';
 import { CLASSIC, cleanSettings, GOLDGRASS, GREENWOOD, TERRAIN_COUNT } from '../src/sim/planetSettings';
 import { aimText, lastsLonger, strengthOn } from '../src/sim/spellNature';
 import { LAND, LIVE_SPELLS, SPELL_TRANCE, SPELLS } from '../src/sim/spells';
-import { ALIVE, CALLER, KIN, ROLE_KIN, ROLE_SHIELD, type Unit } from '../src/sim/units';
+import { CALLER, KIN, ROLE_KIN, ROLE_SHIELD, type Unit } from '../src/sim/units';
 import { World } from '../src/sim/world';
 
 type V = [number, number, number];

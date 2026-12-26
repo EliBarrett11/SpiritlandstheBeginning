@@ -154,7 +154,7 @@ export const SPELLS: readonly SpellInfo[] = [
   { name: 'Feather Walk', cost: 600, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 6, ready: true, icon: -1, mark: '❦',
     effect: 'Your people within 8 m of the target float just above the ground for 30 s: they walk straight over water and cliffs. Over deep water when it ends, they drown.' },
   { name: 'Night Raptor', cost: 1800, max: 1, rangeCm: 3000, castTicks: 30, big: true, page: 6, ready: true, icon: -1, mark: '🜲',
-    effect: 'A great spirit bird hunts enemy people near the target for 45 s, one at a time: it swoops, kills, and goes for the next nearest.' },
+    effect: 'A huge spirit bird comes out of the sky and hunts enemy people within 25 m of the target for 45 s, one at a time: it stoops, kills, climbs and goes for the next nearest. It never takes a Spiritcaller, and people indoors, on a Watch Tower or under a Mist Veil are safe from it.' },
   { name: 'Last Gathering', cost: 6000, max: 1, rangeCm: 100000, castTicks: 50, big: true, page: 6, ready: true, icon: -1, mark: '⨀',
     effect: "Every tribe's people out in the open are pulled into a ring of standing stones halfway between the villages and fight there. The last tribe standing in the ring wins the Gathering." },
   { name: 'Swallowed Sun', cost: 4500, max: 1, rangeCm: 100000, castTicks: 50, big: true, page: 6, ready: true, icon: -1, mark: '◐',
@@ -360,11 +360,12 @@ export const LAND = {
   host: { ticks: 400, shield: 5, ember: 3 },
   /** Spell book batch 5. Spirit Step: her people within takeCm go with her. Spirit Gate: rings of ringCm for ticks;
    * one who goes through can't again for againTicks. Feather Walk: radiusCm, ticks. Night Raptor: hunts for ticks
-   * within huntCm of the cast, flying cmPerTick at flyCm up; strikes within strikeCm, then rests restTicks. */
+   * within huntCm of the cast, flying cmPerTick at flyCm up; strikes within strikeCm, then climbs for restTicks (step 161: 3 s,
+   * and firstTicks as it comes) before it picks the next. */
   step: { takeCm: 600 },
   gate: { ringCm: 150, ticks: 600, againTicks: 30 },
   feather: { radiusCm: 800, ticks: 300 },
-  raptor: { ticks: 450, huntCm: 2500, cmPerTick: 140, flyCm: 600, strikeCm: 150, restTicks: 15 },
+  raptor: { ticks: 450, huntCm: 2500, cmPerTick: 140, flyCm: 600, strikeCm: 150, restTicks: 30, firstTicks: 10 },
   /** Spell book batch 6. Last Gathering: the stone ring's radius (cm), each tribe's people put down this far from its
    * middle on their own side, how far they look for a foe (cm). Swallowed Sun: how long (ticks), and what the others
    * keep of their sight and income (per cent). */
@@ -1720,4 +1721,4 @@ export class Spells {
  * Step 31: the spells in the live game (the player's Spirit console and the rival's book), in the console's order.
  * The rest stay in the table for the Spell Workshop and the tests, but are not offered in a match.
  */
-export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM, SPELL_VEIL, SPELL_TRANCE];
+export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM, SPELL_VEIL, SPELL_TRANCE, SPELL_RAPTOR];

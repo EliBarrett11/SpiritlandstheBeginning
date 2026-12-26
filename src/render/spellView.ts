@@ -20,6 +20,7 @@ import { MountainFx, type MountainBomb, type MountainCast, type MountainNow } fr
 import { LevelFx, type LevelNow } from './levelFx';
 import { RiseFx } from './riseFx';
 import { HungerFx, type HungerNow } from './hungerFx';
+import { RaptorFx, type RaptorCast, type RaptorNow } from './raptorFx';
 import { TranceFx, type TranceCast, type TranceLand, type TranceOne } from './tranceFx';
 import { VeilFx, type VeilBank, type VeilCast, type VeilEnd, type VeilOne } from './veilFx';
 import { FeverFx, type FeverCloud, type FeverFlight, type FeverSick } from './feverFx';
@@ -32,7 +33,7 @@ import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { HEAD_RULES } from '../sim/heads';
 import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, Units, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_RAPTOR, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -88,6 +89,8 @@ const SWARM_STIR = 0.25;
 const VEIL_SEND = 1.0;
 /** Trance Song (step 160): the song leaves her hand this many seconds into the cast (as the hand passes her lips). */
 const TRANCE_SING = 0.9;
+/** Night Raptor (step 161): she sends the bird this many seconds into the cast (caller.ts RAPTOR_CUE). */
+const RAPTOR_SEND = 1.9;
 const SWARM_THROW = 1.05;
 
 export interface SpellViewDeps {
@@ -165,6 +168,8 @@ export class SpellView {
     this.bolts.group.add(this.veil.group);
     this.trance = new TranceFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.trance.group);
+    this.raptor = new RaptorFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.bolts.group.add(this.raptor.group);
     this.bolts.group.add(this.swarm.group);
     const sp = d.world.units.spells.spears;
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
@@ -444,6 +449,8 @@ export class SpellView {
   readonly veiledFrom = new Map<number, number>();
   /** Mist Veil's look (src/render/veilFx.ts). */
   readonly veil: VeilFx;
+  /** Night Raptor's look (src/render/raptorFx.ts). */
+  readonly raptor: RaptorFx;
   /** Trance Song's look (src/render/tranceFx.ts). */
   readonly trance: TranceFx;
   /** Stinging Swarm's look (src/render/swarmFx.ts). */
@@ -599,6 +606,21 @@ export class SpellView {
       }
       for (const z of U.spells.zones) if (z.spell === SPELL_TRANCE) tLands.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: (z.r * R) / SPHERE_UNITS, t: (tick + alpha - z.t0) / 10 });
       this.trance.update(dt * this.fxRate, this.d.camera, tCasts, tLands, ones);
+    }
+    // Night Raptor (step 161): the bird gathering behind her as she calls, then on the hunt.
+    {
+      const ct = SPELLS[SPELL_RAPTOR].castTicks / 10, now = tick + alpha;
+      const rCasts: RaptorCast[] = [], out: RaptorNow[] = [];
+      for (const u of U.list) if (u.order === ORDER_CAST && u.spell === SPELL_RAPTOR && u.castTick >= 0) {
+        const s = (now - u.castTick) / 10;
+        rCasts.push({ key: u.id * 100000 + u.castTick, village: u.village, feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t: s, k: Math.min(1, Math.max(0, (s - RAPTOR_SEND) / Math.max(0.1, ct - RAPTOR_SEND))) });
+      }
+      for (const b of U.raptors) {
+        const foe = b.foe ? U.byId(b.foe) : undefined;
+        out.push({ id: b.id, village: b.village, at: this.dirAt(b.p, new THREE.Vector3()), foe: foe ? this.dirAt(foe.p, new THREE.Vector3()) : null, t: (now - b.t0) / 10, left: (b.until - now) / 10, struck: b.struck < 0 ? -1 : (now - b.struck) / 10 });
+      }
+      this.raptor.update(dt * this.fxRate, this.d.camera, rCasts, out);
+      this.raptor.lights(fireSrc);
     }
     // Whirlwinds (step 29): drawn by WindFx (the funnel, its cloud, dust ring and debris).
     const tw: WindNow[] = U.winds.map((w) => ({
