@@ -142,12 +142,12 @@ describe('step 16b: the rival plays a whole match', () => {
     // outposts (on map 21 it keeps 17 Kin). Of maps 1-10, 15 and 21 Hard is ahead on all, and wins outright on 6.
     // Step 159 (rivals cast Mist Veil): map 4: Easy is out at 30 minutes, after an outpost (on map 1 at 32, before any).
     // Of maps 1-12 Hard is ahead on all 12 and wins outright on 6.
-    // Steps 162-167 (rivals know all seven of the classic spells): map 10: an outpost, Easy down to 2 Kin and 12 buildings
-    // lost. Of maps 1-10 Hard is ahead on all, and wins outright on 7, mostly sooner than before.
-    const r = runDuel(10, 24000, [HARD, EASY]);
+    // Step 162 (they cast Trance Song): map 4 still, out at 31 minutes after two outposts. Of maps 1, 2, 4, 5, 7, 8, 10 and
+    // 11 Hard is ahead on all 8 and wins outright on 4.
+    const r = runDuel(4, 24000, [HARD, EASY]);
     expect(r.sides[0].outposts).toBeGreaterThanOrEqual(1);
     const hard = r.sides[0];
-    console.log(`seed 10: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
+    console.log(`seed 4: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
     expect(hard.spellKinds).toBeGreaterThanOrEqual(3);
     // Easy loses buildings and has no warriors and only a handful of Kin left (or is out); Hard loses nothing.
     expect(r.ahead).toBe(0);

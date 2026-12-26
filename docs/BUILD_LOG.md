@@ -4,6 +4,27 @@ Newest entry at the top.
 
 ---
 
+## Step 162: Trance Song (2026-12-26)
+
+The second of the seven remaining classic spells, shown to Elliott as a film before going live. Ends old saves. The other five are built and wait in `COMING_SPELLS` (`sim/spells.ts`); they join `LIVE_SPELLS` one at a time.
+
+- **What it does:** enemies within 6 m sway for about a second, then fight for the caster's tribe for 30 s: they turn on their own people by themselves, and take no orders. Then they are themselves again. Not Spiritcallers.
+- **Land:** 25% wider in Greenwood.
+- **Her cast:** her own clip `spirit-trance`: she draws the song out of her mouth with her free hand and sends it off.
+- **The look** (`tranceFx.ts`, `TRANCE_LOOK`; the ribbons are the shared `strands.ts`): violet strands wind round her, stream to the target, ring out over the ground and coil round the head of each one taken. They wear the caster's colours meanwhile.
+- **On the bar:** Shift+2. **Rivals** on Hard charge and cast it at bands of six and more. **Workshop:** three stages.
+- **Rivals only cast live spells; ancient heads never give Last Gathering** once it is live.
+
+**Tests:** 1,130 of 1,130 pass (179 files; tick10a, 10b and 12a left out as always on a cloud machine). SHADERS_HERE New: `test/tranceSong162.test.ts`, and one for each of the five that wait.
+
+**Film:** four shots from the running game, sent to Elliott.
+
+**Perf:** not measured on a real GPU. One mesh of ribbons, at most a few thousand points, drawn only while there is a song.
+
+**Time (minutes, about):** coding 40, tests 15, film 75, joining with online play 10. Wasted: 6 on a film browser showing the wrong build.
+
+---
+
 ## Step 161: Mist Veil, the first of the seven remaining classic spells (2026-12-26)
 
 (Built as step 159, which the code and its test still say; online play, step 160, went live first.)
