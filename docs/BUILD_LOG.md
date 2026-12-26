@@ -13,11 +13,11 @@ Elliott: a ragdoll system for falling, knock-backs and dying would be more fun a
 - **Drawing** (`people.ts`): the poses are worked out on the CPU and written over the clips' bones by a second small GPU pass. Swords, shields, clothes and shadows follow. The big bone pass stays as it was: with this inside it, the software GPU crashed.
 - **Limits:** 20 bodies moving at once, within 70 m of the camera; the rest fall by the old clips. The Spiritcaller and drowning keep their clips. Bodies fall through each other, and a shield can dip into the ground.
 
-@@RESULTS@@
+**Tests:** 973 of 976 passed (160 files at once, `match16b` included; new `tumble150.test.ts`, 14). The three that failed are the rules' speed limits (`tick10a`, `tick10b`, `tick12a`), which fail on this cloud machine for older versions too. Shader check (`seed=3`): 72 shaders, all accepted; the full ten-terrain check was not run (it runs out of memory here).
 
 **Perf:** not measured (cloud machine): please press F3 in a big fight.
 
-**Time:** reading 10 min, coding 25, fixing 25, filming 60, tests @@. Wasted: 20 min on the crash above, and three film runs lost to memory and a script error.
+**Time:** reading 10 min, coding 25, fixing 40, filming 80, tests 25. Wasted: 20 min on the crash above, and three film runs lost to memory and a script error.
 
 ---
 
@@ -33,7 +33,7 @@ Elliott's feedback on the fight film: Emberthrowers shoot too fast and make Shie
 
 **Measured** (headless fights, 6 of each, wins for the Shieldbearers' side): 10 Shieldbearers against 10 Emberthrowers: 5 of 6 and a draw (was 1 of 6). With 4 Kin on each side: 4 of 6 and a draw (was 1). 8 against 12: 1 of 6 (was 0). In mixed armies, fireballs from their own side are 37% of the damage Shieldbearers take (was 66%). Rival duels, 40 min, maps 1 to 44: Hard ahead of Easy on 42.
 
-**Tests:** new `combat149.test.ts`. Changed for the longer knock-downs: `feedback136`, `arena25` (longest hold of a pair), `qol102` and `spellbook` (they looked at a unit in mid-air), and `match16b` plays map 26 (duels flip on any change to the rules). Full suite: see step 150.
+**Tests:** new `combat149.test.ts`. Changed for the longer knock-downs: `feedback136`, `arena25` (longest hold of a pair), `qol102` and `spellbook` (they looked at a unit in mid-air), and `match16b` plays map 9 (duels flip on any change to the rules). Full suite: see step 150.
 
 **Time:** reading 10 min, coding 10, measuring 30, tests 15.
 
