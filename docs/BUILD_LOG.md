@@ -4,6 +4,29 @@ Newest entry at the top.
 
 ---
 
+## Step 170: Night Drake (2026-12-26)
+
+The fourth of the seven remaining classic spells. First built as a great bird of shadow; Elliott asked for a dragon that eats people and breathes fire, so it was rebuilt: our own design and name. Ends old saves.
+
+- **What it does:** roams the planet for 3.5 minutes. Every 5 to 6 s it picks someone it can see within 70 m (else the nearest anywhere), who runs for it; it is faster (11.5 m/s against 3.3). It snatches them up and eats them, or, over a knot of three and more, breathes fire along the ground for 1.8 s, burning from the moment the flame is down (its own tribe burns too, and houses are hurt).
+- **Safe from it:** Spiritcallers (its jaws; not its fire), people indoors, on Watch Towers and under a Mist Veil.
+- **Bringing it down:** Emberthrowers with nothing better to do throw at it by themselves within 19 m; about 40 fireballs or 4 Sky Spears.
+- **Land and sky:** hunts 25% longer over Stonecrown; charges half as fast again at night.
+- **The look** (`drakeModel.ts`, `drakeFx.ts`, `DRAKE_LOOK`): about 15 m across the wings. The hide is one mesh laid over a spine and wing bones each frame; a bone mask with horns, teeth and a jaw that opens; its tribe's paint on mask and wings; embers between the scales of its chest that brighten before it breathes. Whoever it catches is drawn in its jaws (`kin.held`).
+- **On the bar:** Shift+4. **Rivals** cast it at bands of eight and more, from minute 20.
+
+**Tests:** 1,145 of 1,145 (tick10a, 10b and 12a left out as always on a cloud machine). In the full run one failed: the boat duel in match16b, pinned to map 12, where Hard now wins with 2 trips instead of 3. It moved to map 14 and that file was run again. `check:shaders` was not repeated: no shader changed since step 169's run, which had the dragon's code in it.
+
+**Rivals:** maps 1 to 18: Hard is ahead of Easy at 40 minutes on 16 and wins outright on 8 (on 3 and 18 neither side crosses the water).
+
+**Film:** four shots from the running game (arrival, bite, fire, fall), sent to Elliott.
+
+**Perf:** not measured on a real GPU. One dragon is one hide of a few thousand triangles, a head, a jaw and two legs, and at most a few hundred flames while it breathes; it exists only while the spell lasts.
+
+**Time (minutes, about):** rules 20, the dragon's shape and flight 60, fire 25, tests and rivals 20, filming 60. Wasted: about 25 on films lost to a full memory and to a preview server left open on the same port.
+
+---
+
 ## Step 169: War Fever (2026-12-26)
 
 The third of the seven remaining classic spells, shown to Elliott as a film before going live (before the Night Drake, which was being rebuilt as a dragon at Elliott's wish). Ends old saves.
@@ -13,7 +36,6 @@ The third of the seven remaining classic spells, shown to Elliott as a film befo
 - **Her cast:** her own clip `spirit-war`: she beats the ground with her staff and cries out.
 - **The look** (`warFx.ts`, `WAR_LOOK`): rings of heat run over the grass, tongues of real flame along their front, fire winds up each warrior and burns small off their shoulders; their blows leave red-hot arcs. Their edges glow like coals, beating as a heart does.
 - **On the bar:** Shift+3. **Rivals** cast it over their own bands in a fight.
-- **Also in this version, waiting for Elliott's yes:** the Night Drake (step 170), in the Workshop with `&coming=1`.
 - **Colours of fire:** the game's tone mapping turns bright orange to salmon; dark, saturated bases keep it fire.
 
 **Tests:** 1,145 of 1,145 pass (tick10a, 10b and 12a left out as always on a cloud machine), run in three parts. `check:shaders` on the classic planet: 72 shaders accepted, at most 15 textures.

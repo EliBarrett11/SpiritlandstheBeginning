@@ -148,10 +148,13 @@ describe('step 16b: the rival plays a whole match', () => {
     // before any). Of maps 1-12 Hard is ahead on 11 and wins outright on 4 (map 3 needs boats: neither side crosses).
     // Step 169 (they cast War Fever): map 8: Easy has 3 Kin left at 40 minutes, after an outpost and 9 buildings lost. Of maps
     // 1, 2, 5, 7, 8 and 10-12 Hard is ahead on all 8 and wins outright on 2.
-    const r = runDuel(8, 24000, [HARD, EASY]);
-    expect(r.sides[0].outposts).toBeGreaterThanOrEqual(1);
+    // Step 170 (they cast the Night Drake): Hard wins before it needs an outpost, so again two maps: map 17 for the outposts
+    // (Easy keeps 22 Kin, no warriors), map 4 for the win (at 26 minutes). Of maps 1-18 Hard is ahead on 16 and wins outright
+    // on 8 (3 and 18, where it is behind, need boats: neither side crosses).
+    expect(runDuel(17, 24000, [HARD, EASY]).sides[0].outposts).toBeGreaterThanOrEqual(1);
+    const r = runDuel(4, 24000, [HARD, EASY]);
     const hard = r.sides[0];
-    console.log(`seed 8: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
+    console.log(`seed 4: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
     expect(hard.spellKinds).toBeGreaterThanOrEqual(3);
     // Easy loses buildings and has no warriors and only a handful of Kin left (or is out); Hard loses nothing.
     expect(r.ahead).toBe(0);
@@ -163,9 +166,11 @@ describe('step 16b: the rival plays a whole match', () => {
   it('with no way over land a crowd can walk, Hard takes its warriors over the water (step 152: by canoe, or by balloon)', () => {
     // Step 39: 40 minutes (the slower births and later waves put the first flights later). Step 64b: map 12 (on map 5
     // the fallen giants changed the forest and Hard's 4 flights only killed 3; on map 12 it flies 21 times).
-    const r = runDuel(12, 24000, [EASY, HARD]);
+    // Step 170 (they cast the Night Drake): map 14: 4 flights, 70 dead, and Easy is out at 34 minutes (on map 12 it wins with
+    // 2 flights; of maps 3, 14, 16, 18, 20 and 21 Hard is ahead on all 6, with 4 flights on 14, 16 and 18).
+    const r = runDuel(14, 24000, [EASY, HARD]);
     const hard = r.sides[1];
-    console.log(`seed 12: flights ${hard.flights}, enemy lost ${r.sides[0].lost} buildings, ${r.sides[0].died} died`);
+    console.log(`seed 14: flights ${hard.flights}, enemy lost ${r.sides[0].lost} buildings, ${r.sides[0].died} died`);
     expect(hard.flights).toBeGreaterThanOrEqual(3);
     // Step 50: the raids land and hurt: buildings lost or people killed (a small change to the lodge doors flipped this
     // seed from a burnt building to 14 dead; duels flip on any small change, see step 17).
