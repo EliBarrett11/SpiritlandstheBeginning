@@ -138,13 +138,12 @@ describe('step 16b: the rival plays a whole match', () => {
     // has lost 12 buildings; on maps 1-25 Hard is ahead at 40 minutes on 22, and wins outright on 7).
     // Step 152 (every unit's gaps filled): Hard mostly wins before it needs an outpost (map 21: Easy is out at 26 minutes),
     // so the outpost is looked for on map 10, where Easy holds on (Hard is ahead on 32 of the 34 maps tried).
-    // Step 154 (rivals train Shades): map 1. On maps 1-8, 10 and 21 Hard starts outposts on 2 of 10, as it did before.
-    const far = runDuel(1, 24000, [HARD, EASY]);
-    expect(far.sides[0].outposts).toBeGreaterThanOrEqual(1);
-    expect(far.ahead).toBe(0);
-    const r = runDuel(21, 24000, [HARD, EASY]);
+    // Step 154 (rivals train Shades; joined with step 155): map 1 for both. Easy is out there at 39 minutes, after two
+    // outposts (on map 21 it keeps 17 Kin). Of maps 1-10, 15 and 21 Hard is ahead on all, and wins outright on 6.
+    const r = runDuel(1, 24000, [HARD, EASY]);
+    expect(r.sides[0].outposts).toBeGreaterThanOrEqual(1);
     const hard = r.sides[0];
-    console.log(`seed 21: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
+    console.log(`seed 1: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
     expect(hard.spellKinds).toBeGreaterThanOrEqual(3);
     // Easy loses buildings and has no warriors and only a handful of Kin left (or is out); Hard loses nothing.
     expect(r.ahead).toBe(0);

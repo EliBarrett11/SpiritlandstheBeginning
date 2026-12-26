@@ -714,7 +714,7 @@ canvas { display: block; touch-action: none; }
 
 /* Step 133: the card of another tribe's unit or building, and the large warning as an enemy casts a big spell. */
 /* Step 154: what your Shades have stolen, left of the minimap. */
-.secret-cards { position: fixed; top: 2.9em; right: calc(var(--map-d) + 30px); z-index: 7; display: flex; flex-direction: column; gap: 0.4em; width: 12.5em; font-size: 0.9em; pointer-events: none; }
+.secret-cards { position: fixed; top: 5em; font-family: 'Palatino Linotype', Georgia, serif; right: calc(var(--map-d) + 30px); z-index: 7; display: flex; flex-direction: column; gap: 0.4em; width: 12.5em; font-size: 0.9em; pointer-events: none; }
 .secret-card { padding: 0.4em 0.7em 0.45em; border-radius: 6px; border-left: 4px solid; color: #f0dfba; background: rgba(38, 25, 16, 0.92); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
 .secret-card div { display: flex; justify-content: space-between; gap: 0.6em; }
 .secret-card span { opacity: 0.75; font-variant-numeric: tabular-nums; }

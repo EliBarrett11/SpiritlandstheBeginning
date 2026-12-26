@@ -4,6 +4,30 @@ Newest entry at the top.
 
 ---
 
+## Step 154: Shades scout and infiltrate (2026-12-26)
+
+Elliott wanted Shades to be a hybrid of scout and infiltrator, trained to learn about the map, the enemy's people and buildings: "That sounds awesome, really cool update" on the plan. (Steps 153 and 155 went live first, so the label stays v155.) Ends old saves.
+
+- **Keen eyes:** a Shade sees 35 m (`VISION.shadeM`).
+- **Lookout (U):** it kneels, and after 3 s still it is hidden and sees 50 m (`VISION.lookoutM`). Enemies notice it within 8 m, an enemy Shade within 15 m, a Watch Tower within 25 m. Moving or fighting ends it. Shift+U queues it after a walk.
+- **Mark (Y, or right-click an enemy while in disguise or on Lookout):** the enemy and up to 11 of its tribe within 8 m of it stay on the map for a minute, through the fog, ringed on the ground view and the minimap. One mark per Shade.
+- **Steal secrets:** right-click an enemy building in disguise. After 5 s inside its reach: a lodge tells the army, a Storehouse or woodpile the food and wood, the Spirit Circle the ready spells. A card beside the minimap shows it, kept up to date, for 2 minutes. The robbed tribe isn't told.
+- **Fair:** same speed as everyone, weak in open fights, found by Shades and towers (step 152).
+- **Rivals:** Normal keeps up to 2 Shades, Hard up to 3 (Easy none). One guards home, the others travel in disguise, mark, steal and come back; on Hard they also set a fire. What they learn feeds their army estimate, raids and Spirit Ward. They don't see your hidden Lookouts.
+- All numbers are in `SCOUT` (`src/sim/scouting.ts`) and `VISION` (`vision.ts`). A unit's plain sight is `World.baseSightM`; `eyes()` then applies terrain and spells. Rival Shades: `src/ai/spies.ts`.
+
+**Tried in a browser** (software graphics, 960 x 540): the mark's rings, stealing from a lodge and its card, Lookout and the unit's status line. The card slid under the top bar in a small window and had the wrong font; both fixed.
+
+**Measured:** rival duels, 40 min without food, maps 1 to 10, 15 and 21: Hard ahead of Easy on all 12, 6 won outright.
+
+**Tests:** 1015 of 1016 passed on the merged version, new `shades154.test.ts` (10) included. The other, `match16b`, pinned map 21, where Easy now keeps 17 Kin (12 allowed); it looks at map 1 instead and passes. On maps 1-8, 10 and 21, before step 155 was merged, Hard started outposts on 2 of 10, as it did on step 153. The speed limits (`tick10a`, `tick10b`, `tick12a`) fail on this cloud machine, as they did before; next to main at step 155 on the same machine the rules run as fast (day 3.5 to 4.0 ms a tick against 3.5 to 4.2).
+
+**Perf:** not measured on a real GPU (cloud machine): please press F3 with Shades about. No shader changed.
+
+**Time:** about 2 h: waiting for step 152 and planning 60 min, coding and tuning rivals 30, tests and browser 45. Wasted: about 20 min on a browser try-out without the people files, and beside the full tests, where the page timed out.
+
+---
+
 ## Step 155: fighters spread out (2026-12-26)
 
 Elliott on a film of Shieldbearers only, before and after: "way better, push this to live". Everyone used to take the nearest enemy, so all ten of a side chased the same front man, followed him when he was knocked back, and the armies ran through each other.
