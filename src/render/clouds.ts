@@ -3,7 +3,7 @@ import * as TSL from 'three/tsl';
 import { ATMO } from './atmosphere';
 import type { Atmosphere } from './atmosphereGpu';
 import { fogU } from './fogTint';
-import { cloudCover } from './weather';
+import { cloudCover, flashInCloud, STORM_MORE } from './weather';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
@@ -128,8 +128,10 @@ export function cloudNode(depth: N, atmo: Atmosphere): N {
                 const sunLit = atmo.transmittanceAt(p, sun).mul(ATMO.sunIntensity * 0.17).mul(direct).mul(h.mul(0.85).add(0.2));
                 const moonLit = atmo.transmittanceAt(p, atmo.uMoonDir).mul(vec3(0.55, 0.7, 1)).mul(ATMO.sunIntensity * 0.05 * 0.3).mul(h.mul(0.6).add(0.4));
                 const sky = atmo.skyIrradiance(p, up, sun).mul(0.13).mul(h.mul(0.65).add(0.35)).add(vec3(0.004, 0.006, 0.012));
+                // Step 156: a thunderstorm's cloud is dark, and its lightning lights it from inside.
+                const storm = smoothstep(1, 1 + STORM_MORE * 0.8, cover);
                 const pass = exp(d.mul(len).mul(-SIGMA));
-                lit.addAssign(sunLit.add(moonLit).add(sky).mul(left).mul(pass.oneMinus()));
+                lit.addAssign(sunLit.mul(storm.mul(-0.86).add(1)).add(moonLit).add(sky.mul(storm.mul(-0.72).add(1))).add(flashInCloud(p).mul(2.2)).mul(left).mul(pass.oneMinus()));
                 left.mulAssign(pass);
               });
             });

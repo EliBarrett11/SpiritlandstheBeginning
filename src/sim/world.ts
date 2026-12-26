@@ -46,13 +46,21 @@ export interface MatchCommand {
   readonly popCap?: number;
   /** Step 80: wild men in the world (WILD_NONE .. WILD_MANY; none when left out). */
   readonly wild?: number;
-  /** Step 100: the weather (WEATHER_OFF .. WEATHER_WILD; off when left out). Look only. */
+  /** Step 100: the weather (WEATHER_OFF .. WEATHER_WILD; off when left out). Step 158: it changes how fast some spells charge. */
   readonly weather?: number;
   /** Step 144: food: groves in the land (1; none when left out). */
   readonly food?: number;
 }
 
-export type Command = BuildingCommand | UnitCommand | ClockCommand | MatchCommand;
+/** Step 158, the weather test page only: a front standing still over a place (none: at left out). */
+export interface WeatherPinCommand {
+  readonly kind: 'weatherPin';
+  readonly at?: readonly [number, number, number];
+  readonly radiusM?: number;
+  readonly storm?: boolean;
+}
+
+export type Command = BuildingCommand | UnitCommand | ClockCommand | MatchCommand | WeatherPinCommand;
 
 /** A command stamped with the tick it runs on (the rules apply them in the order they were issued). */
 export interface QueuedCommand {
@@ -122,6 +130,7 @@ export class World {
     this.buildings.placeVillageSites(this.terrain.villages);
     this.units = new Units(this.terrain, this.trees, this.boulders, this.buildings, this.seed, this.clock);
     this.units.blowholes = this.blowholes;
+    this.units.weather = this.weather;
     // Steps 68-69: cover: the spray at the waterfalls' feet and the reed beds.
     this.reeds = placeReeds(this.terrain, this.seed);
     // (Step 87: and the Green Spires' spray and the Strangler Fig's hollow; step 95: and Emberleaf's leaf-filled hollows; step 99: and Saltshore's Great Shells.)
@@ -194,6 +203,7 @@ export class World {
         if (cmd.wild) this.wild.start(cmd.wild, this.units, this.match, this.buildings);
         if (cmd.weather) this.weather.start(cmd.weather, cmd.villages.map((v) => ({ village: v, site: this.terrain.villages[v] })), this.tick);
       }
+      else if (cmd.kind === 'weatherPin') this.weather.pin(cmd.at ? { at: [cmd.at[0], cmd.at[1], cmd.at[2]], radiusM: cmd.radiusM ?? 75, storm: !!cmd.storm } : null);
       else if (UNIT_COMMAND_KINDS.has(cmd.kind)) this.units.apply(cmd as UnitCommand);
       else this.buildings.apply(cmd as BuildingCommand);
     }

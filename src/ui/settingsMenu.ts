@@ -80,6 +80,10 @@ export class SettingsMenu {
       saveSettings();
       h.tribeRings(v);
     });
+    check('Lightning in storms', 'Thunderstorms flash and throw lightning. Off: they are only dark, wet and windy.', settings.lightning, (v) => {
+      settings.lightning = v;
+      saveSettings();
+    });
     this.edge = check('Edge scrolling', 'The view moves when the mouse is at the screen edge.', edgeOn, (v) => {
       settings.edgeScroll = v;
       saveSettings();

@@ -6,7 +6,7 @@ Newest entry at the top.
 
 ## Step 154: Shades scout and infiltrate (2026-12-26)
 
-Elliott wanted Shades to be a hybrid of scout and infiltrator, trained to learn about the map, the enemy's people and buildings: "That sounds awesome, really cool update" on the plan. (Steps 153 and 155 went live first, so the label stays v155.) Ends old saves.
+Elliott wanted Shades to be a hybrid of scout and infiltrator, trained to learn about the map, the enemy's people and buildings: "That sounds awesome, really cool update" on the plan. (Steps 153, 155, 156 and 158 went live first, so the label stays v158.) Ends old saves.
 
 - **Keen eyes:** a Shade sees 35 m (`VISION.shadeM`).
 - **Lookout (U):** it kneels, and after 3 s still it is hidden and sees 50 m (`VISION.lookoutM`). Enemies notice it within 8 m, an enemy Shade within 15 m, a Watch Tower within 25 m. Moving or fighting ends it. Shift+U queues it after a walk.
@@ -20,11 +20,62 @@ Elliott wanted Shades to be a hybrid of scout and infiltrator, trained to learn 
 
 **Measured:** rival duels, 40 min without food, maps 1 to 10, 15 and 21: Hard ahead of Easy on all 12, 6 won outright.
 
-**Tests:** 1015 of 1016 passed on the merged version, new `shades154.test.ts` (10) included. The other, `match16b`, pinned map 21, where Easy now keeps 17 Kin (12 allowed); it looks at map 1 instead and passes. On maps 1-8, 10 and 21, before step 155 was merged, Hard started outposts on 2 of 10, as it did on step 153. The speed limits (`tick10a`, `tick10b`, `tick12a`) fail on this cloud machine, as they did before; next to main at step 155 on the same machine the rules run as fast (day 3.5 to 4.0 ms a tick against 3.5 to 4.2).
+**Tests:** 1015 of 1016 passed on the merged version, new `shades154.test.ts` (10) included. The other, `match16b`, pinned map 21, where Easy now keeps 17 Kin (12 allowed); it looks at map 1 instead and passes. On maps 1-8, 10 and 21, before step 155 was merged, Hard started outposts on 2 of 10, as it did on step 153. The speed limits (`tick10a`, `tick10b`, `tick12a`) fail on this cloud machine, as they did before; next to main at step 155 on the same machine the rules run as fast (day 3.5 to 4.0 ms a tick against 3.5 to 4.2). Joined with steps 156 and 158 before going live: 1043 of 1043 passed (speed limits left out).
 
 **Perf:** not measured on a real GPU (cloud machine): please press F3 with Shades about. No shader changed.
 
 **Time:** about 2 h: waiting for step 152 and planning 60 min, coding and tuning rivals 30, tests and browser 45. Wasted: about 20 min on a browser try-out without the people files, and beside the full tests, where the page timed out.
+
+---
+
+## Step 158: the land and the sky help spells (2026-12-26)
+
+Elliott: "Can we make certain weather conditions and terrain effect the charge speed and strength of certain spells?", then "These look great!" to the plan. Rules in `sim/spellNature.ts` (what helps what) and `sim/skyKinds.ts` (what falls where); numbers are starting points.
+
+| Spell | Stronger where it lands (25%) | Charges faster under this sky, over your Spiritcaller (50%) |
+|---|---|---|
+| Ember Rain | Ashlands: wider | falling ash; a third slower in rain or snow |
+| Fire Mountain | Ashlands: more lava, for longer, more bombs | |
+| Sea's Hunger | Mirefen, Saltshore: wider | rain |
+| Stinging Swarm | Greenwild, Mirefen: wider | |
+| Whirlwind | Sunscar, Goldgrass: travels further | sandstorm |
+| Earthshake | Stonecrown: wider, longer rifts | |
+| Sky Spear | a thunderstorm there: jumps to 5 people, not 3 | thunderstorm |
+
+- **The rules' sky** (`Weather.skyAt`) uses the same sums and the same mark as the badge, in whole numbers; a test checks the two agree at thousands of places. Where the badge says rain, it counts as rain.
+- **Told**: a helped spell glows gold on the spell bar with "+50%" in its corner; a hindered one is dimmed, with "−33%". The card says what helps it and whether something does now. Aiming where the ground (or a storm) helps draws a gold ring round the target, at the wider size, with words beside the cursor ("Ashlands: 25% wider").
+- **Rivals** charge what the sky helps now or within a minute, count the extra strength when they pick a target, and keep their last Sky Spear for a storm that is on its way (never when an enemy Spiritcaller is in reach).
+- **Where nothing happens**: weather Off gives no faster charging. A planet that is all Greenwood has no ground that strengthens a spell. Greenwood, Frostmoor and Emberleaf strengthen none; on Goldgrass, Stonecrown and Frostmoor only a thunderstorm speeds one up.
+- Test page: `?weathertest=1` now tells the rules about its front, and your Spiritcaller comes along to the place you pick, so the spell bar shows what the front does.
+- **Old saves end** with this update (the rules changed).
+
+**Tests:** 1031 of 1032 passed together, new `spellNature158.test.ts` included. The other, a Stinging Swarm test in `vessels152`, makes its own swarm by hand and needed the new size field; it passes now. The speed limits (`tick10a`, `tick10b`, `tick12a`) were left out: they fail on this cloud machine for older versions too.
+
+**Shots:** project files `shots/step-158/`.
+
+**Perf:** not measured (cloud machine). No shader changed. The rules look at the sky once a second for each tribe.
+
+**Time:** reading 10 min, coding 10, tests 15, pictures 25. Wasted: 5 min on pictures and tests together, which ran the machine out of memory.
+
+---
+
+## Step 156: thunderstorms (2026-12-26)
+
+Elliott: "We should go ahead and add the thunderstorms too, I'll check everything soon anyway." The first of the weather design's rare events; the others still wait for the speed check. The look only: no rules read it yet (step 158 will).
+
+- **Schedule** (`sim/weather.ts`, `Front.storm`): one front in three is a thunderstorm, on Calm and on Wild, and in any three rounds every village gets exactly one. (The design said one rare event in six; storms will matter for spells, and at one in six a village would see one an hour.) Which ones comes from the seed; the fronts themselves are as before.
+- **Look**: a dark, whole cloud, heavier rain and harder wind; over savanna, desert, snow and ash the storm thunders in that land's own weather. Lightning (`render/stormFx.ts`) lights the cloud from inside and the land under it. Bolts come down only on open sea or land above 28 m, 32 m from anyone, so they can't be taken for a Sky Spear. At least 2.6 s between flashes, two soft strokes each. A rainbow stands behind a storm by day.
+- **Told**: the badge says "Thunderstorm"; the minimap shows a darker patch with a lightning mark. Settings has "Lightning in storms" (on).
+- **Nights stay readable**: under any cloud there is more of step 153's soft night light. The same village at midnight, median brightness out of 255: clear 57, storm 29 before this, 40 with it.
+- Test page: `?weathertest=1`, Front: Thunderstorm. Tools: `__game.weather.flash(hold)`, `.storm()`.
+
+**Tests:** 1013 of 1013 passed, new `storms156.test.ts` included. The speed limits (`tick10a`, `tick10b`, `tick12a`) were left out: they fail on this cloud machine for older versions too. Shader check: 76 shaders on Ultra, all accepted (`weathertest=1&seed=3`); the ten-terrain planet runs out of memory here, but no texture was added.
+
+**Shots:** project files `shots/step-156/`.
+
+**Perf:** not measured (cloud machine): please press F3 under a storm. The lightning adds one short sum a pixel to every lit thing, no textures.
+
+**Time:** reading 10 min, coding 10, pictures 45, tests 10. Wasted: 12 min on a build without the people files (`npm run people` first) and old preview servers left running.
 
 ---
 

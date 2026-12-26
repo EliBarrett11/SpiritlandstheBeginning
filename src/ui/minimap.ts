@@ -198,10 +198,22 @@ export class Minimap {
       const x = h + m.x * h, y = h - m.y * h;
       if (f.strength <= 0 || Math.hypot(x - h, y - h) > h + r) continue;
       const soft = g.createRadialGradient(x, y, r * 0.35, x, y, r);
-      soft.addColorStop(0, `rgba(196,204,214,${(0.7 * f.strength).toFixed(3)})`);
-      soft.addColorStop(1, 'rgba(196,204,214,0)');
+      // (Step 156: a thunderstorm is a darker patch with a small lightning mark.)
+      const grey = f.storm > 0.3 ? '92,100,124' : '196,204,214';
+      soft.addColorStop(0, `rgba(${grey},${((f.storm > 0.3 ? 0.85 : 0.7) * f.strength).toFixed(3)})`);
+      soft.addColorStop(1, `rgba(${grey},0)`);
       g.fillStyle = soft;
       g.fillRect(x - r, y - r, r * 2, r * 2);
+      if (f.storm > 0.3 && m.inside) {
+        g.beginPath();
+        for (const [k, [a, b]] of ([[1.5, -7], [-4, 1], [-0.5, 1], [-1.5, 7], [4, -1.5], [0.5, -1.5]] as const).entries()) g[k ? 'lineTo' : 'moveTo'](x + a, y + b);
+        g.closePath();
+        g.fillStyle = '#ffe9a0';
+        g.strokeStyle = 'rgba(0,0,0,0.75)';
+        g.lineWidth = 1.5;
+        g.stroke();
+        g.fill();
+      }
     }
     const P = (p: readonly number[]): { x: number; y: number; inside: boolean } => {
       const m = dirToMap(this.frame, p);

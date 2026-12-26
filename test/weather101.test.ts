@@ -11,7 +11,7 @@ import { PLANET_RADIUS_M } from '../src/sim/planetConstants';
 
 const R = PLANET_RADIUS_M;
 /** A front at the top of the world travelling along +x. */
-const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 1, gaps: 0, cloud: 1, snow: 0, ...o });
+const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 1, gaps: 0, cloud: 1, snow: 0, storm: 0, ...o });
 /** The direction x metres along its way and y across. */
 const at = (x: number, y = 0): number[] => [Math.sin(x / R), Math.cos(x / R) * Math.cos(y / R), Math.sin(y / R)];
 
@@ -38,7 +38,7 @@ describe('rain and wet ground (step 101)', () => {
 
   it('nothing jumps as a front lives and dies', () => {
     const way = Array.from({ length: WEATHER.points }, (_, k) => { const a = (k * 22.5) / R; return [Math.sin(a) * 1e6, Math.cos(a) * 1e6, 0] as [number, number, number]; });
-    const f: Front = { id: 0, village: -1, startTick: 0, radiusM: 80, strength: 100, way };
+    const f: Front = { id: 0, village: -1, startTick: 0, radiusM: 80, strength: 100, storm: false, way };
     const mid = [Math.sin(180 / R), Math.cos(180 / R), 0];
     let last = 0, most = 0;
     for (let t = 0; t <= WEATHER.lifeTicks; t += 5) {

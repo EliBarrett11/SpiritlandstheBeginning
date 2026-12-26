@@ -20,6 +20,8 @@ export interface FrontNow {
   /** Step 109: how thick its cloud is (0..1; thin over desert), and how much of what falls where the camera looks is snow (0..1). */
   cloud: number;
   snow: number;
+  /** Step 156: how much of a thunderstorm it is now (0 none .. 1). */
+  storm: number;
 }
 
 /** The part of a front's radius that rains, and how far behind it the land has dried (m: about 2 minutes at 1 m/s). */
@@ -41,10 +43,12 @@ export function frontAt(f: Front, tick: number): FrontNow {
   const a = f.way[k], b = f.way[k + 1];
   const p = [0, 1, 2].map((c) => a[c] + (b[c] - a[c]) * t);
   const l = Math.hypot(p[0], p[1], p[2]) || 1;
-  const strength = (f.strength / 100) * smooth(0, WEATHER.buildTicks, age) * smooth(WEATHER.lifeTicks, WEATHER.lifeTicks - WEATHER.buildTicks, age);
+  // (Step 156: a thunderstorm always grows to full strength.)
+  const life = smooth(0, WEATHER.buildTicks, age) * smooth(WEATHER.lifeTicks, WEATHER.lifeTicks - WEATHER.buildTicks, age);
+  const strength = (f.storm ? 1 : f.strength / 100) * life;
   const dir: [number, number, number] = [p[0] / l, p[1] / l, p[2] / l];
   const wet = smooth(0, WEATHER.buildTicks, age) * smooth(WEATHER.lifeTicks, WEATHER.lifeTicks - 900, age);
-  return { dir, radiusM: f.radiusM, strength, way: tangent([b[0] - a[0], b[1] - a[1], b[2] - a[2]], dir), wet, rain: 1, gaps: 0, cloud: 1, snow: 0 };
+  return { dir, radiusM: f.radiusM, strength, way: tangent([b[0] - a[0], b[1] - a[1], b[2] - a[2]], dir), wet, rain: 1, gaps: 0, cloud: 1, snow: 0, storm: f.storm ? life : 0 };
 }
 
 /** v as a unit direction along the ground at `up`. */
@@ -108,6 +112,13 @@ export function depthIn(f: FrontNow, dir: readonly number[]): number {
   return ((dir[0] * f.dir[0] + dir[1] * f.dir[1] + dir[2] * f.dir[2]) / l - c) / (1 - c);
 }
 
+/** Step 156: how much of a thunderstorm stands over a direction, 0..1 (inside its rain, so the badge and what is seen agree). */
+export function stormAt(fronts: readonly FrontNow[], dir: readonly number[]): number {
+  let s = 0;
+  for (const f of fronts) if (f.storm > 0) s = Math.max(s, smooth(RAIN_DEPTH[0], RAIN_DEPTH[1], depthIn(f, dir)) * smooth(0.3, 0.7, f.storm));
+  return s;
+}
+
 /** The depths between which the cloud thickens from nothing to whole. */
 export const CLOUD_RIM = [0, 0.5] as const;
 
@@ -118,7 +129,7 @@ export function coverAt(fronts: readonly FrontNow[], dir: readonly number[]): nu
   return c;
 }
 
-export type SkyState = 'clear' | 'gathering' | 'overcast' | 'clearing' | 'rain' | 'snow' | 'sand' | 'wind' | 'drizzle' | 'ash' | 'leaves' | 'peaks';
+export type SkyState = 'clear' | 'gathering' | 'overcast' | 'clearing' | 'rain' | 'snow' | 'sand' | 'wind' | 'drizzle' | 'ash' | 'leaves' | 'peaks' | 'storm';
 
 /** The sky in a word, from the cover now and a little later. */
 export function skyState(now: number, soon: number): SkyState {

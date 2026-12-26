@@ -9,13 +9,14 @@
  * Fair: fronts come in rounds. In every round each village gets one front straight overhead, all of the same size and
  * strength, at the same spacing for everyone; wanderers in between pass over land and sea far from any village.
  *
- * Nothing in the rules reads the weather (it is look only): the schedule lives here, with its own random stream, so
- * every player's game shows the same sky. It draws nothing from the world's stream, so matches play out as before.
+ * The schedule lives here, with its own random stream, so every player's game shows the same sky. Step 158: the rules
+ * read it in one place only (skyAt): the sky over a Spiritcaller changes how fast some spells charge (spellNature.ts).
  */
 import { cubePos, isqrt, SPHERE_UNITS, spherifyInt, type CubePoint, type Vec3i } from './cube';
 import { WEATHER_OFF, WEATHER_WILD } from './matchOptions';
 import { PLANET_RADIUS_M } from './planetConstants';
 import { Rng } from './rng';
+import { fallsOn, SKY_STORM } from './skyKinds';
 
 export { WEATHER_CALM, WEATHER_LEVEL_NAMES, WEATHER_OFF, WEATHER_WILD } from './matchOptions';
 
@@ -39,6 +40,8 @@ export const WEATHER = {
   most: 6,
   /** Points a front's way is given at (every 22.5 m), end points included. */
   points: 17,
+  /** Step 156: one front in this many is a thunderstorm; over that many rounds every village gets exactly one. */
+  stormEvery: 3,
   /** A wanderer's way keeps this far (m) from every village, plus its own radius. */
   clearM: 45,
 } as const;
@@ -55,6 +58,8 @@ export interface Front {
   readonly radiusM: number;
   /** Percent. */
   readonly strength: number;
+  /** Step 156: a thunderstorm. */
+  readonly storm: boolean;
   /** Its centre's way: WEATHER.points sphere positions (radius SPHERE_UNITS), evenly spaced in time over its life. */
   readonly way: readonly Vec3i[];
 }
@@ -63,6 +68,20 @@ export interface Front {
 function onSphere(v: Vec3i): Vec3i {
   const l = Math.max(1, isqrt(dot(v, v)));
   return [Math.trunc((v[0] * SPHERE_UNITS) / l), Math.trunc((v[1] * SPHERE_UNITS) / l), Math.trunc((v[2] * SPHERE_UNITS) / l)];
+}
+
+/** Integer smoothstep: 0 at a, 1000 at b. */
+function ramp(a: number, b: number, x: number): number {
+  const s = Math.max(0, Math.min(1000, Math.trunc(((x - a) * 1000) / (b - a))));
+  return Math.trunc((s * s * (3000 - 2 * s)) / 1_000_000);
+}
+
+/** Step 158: where a front's centre is at a tick (radius SPHERE_UNITS), between the points of its way. */
+export function frontCentre(f: Front, tick: number): Vec3i {
+  const seg = Math.trunc(WEATHER.lifeTicks / (WEATHER.points - 1));
+  const age = Math.max(0, Math.min(WEATHER.lifeTicks, tick - f.startTick));
+  const k = Math.min(f.way.length - 2, Math.trunc(age / seg)), t = age - k * seg, a = f.way[k], b = f.way[k + 1];
+  return onSphere([a[0] + Math.trunc(((b[0] - a[0]) * t) / seg), a[1] + Math.trunc(((b[1] - a[1]) * t) / seg), a[2] + Math.trunc(((b[2] - a[2]) * t) / seg)]);
 }
 
 /** One move of `units` along the wind (sign 1) or against it (-1) from p. */
@@ -90,6 +109,20 @@ export function frontWay(mid: Vec3i, axis: Vec3i): Vec3i[] {
   return [...back, mid, ...on];
 }
 
+/**
+ * Step 158: whether what falls from a front `heavy` (0..1000) falls on p: the same sums as weatherLook.ts fallAt, and
+ * the same mark (over 0.4) as the badge. Depth: 1000 at its centre, 0 at its rim.
+ */
+function under(p: Vec3i, centre: Vec3i, radiusM: number, heavy: number): boolean {
+  const d: Vec3i = [p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]];
+  // The rim's straight-line distance squared: (2R sin(a/2))^2 = r^2 (1 - a^2 / 12).
+  const r = unitsOfM(radiusM), rim = r * r - Math.trunc((r * r * radiusM * radiusM) / (12 * PLANET_RADIUS_M * PLANET_RADIUS_M));
+  const d2 = dot(d, d);
+  if (d2 >= rim) return false;
+  const depth = 1000 - Math.trunc((d2 * 1000) / rim);
+  return ramp(200, 550, depth) * ramp(300, 700, heavy) > 400_000;
+}
+
 export class Weather {
   /** WEATHER_OFF until a match starts with weather. */
   level = WEATHER_OFF;
@@ -108,6 +141,10 @@ export class Weather {
   private nextId = 0;
   private roundRadius = 0;
   private roundStrength = 0;
+  /** Step 156: which of every stormEvery slots brings a storm (from the seed, not the weather's stream: the fronts stay as they were). */
+  private stormSlot = 0;
+  /** Step 158: the weather test page's front, standing still at full strength (never in a match). */
+  private pinned: { at: Vec3i; radiusM: number; storm: boolean } | null = null;
 
   constructor(private readonly seed: number) {}
 
@@ -125,6 +162,7 @@ export class Weather {
       [this.homes[a], this.homes[b]] = [this.homes[b], this.homes[a]];
     }
     const round = WEATHER.roundTicks[this.level], n = this.homes.length;
+    this.stormSlot = ((this.seed ^ SALT) >>> 3) % WEATHER.stormEvery;
     this.wanderers = Math.max(0, Math.min(n, Math.floor((WEATHER.most * round) / WEATHER.lifeTicks) - n));
     this.slotTicks = Math.floor(round / (n + this.wanderers));
     this.startTick = tick + WEATHER.firstTicks - WEATHER.lifeTicks / 2;
@@ -139,6 +177,34 @@ export class Weather {
     while (tick >= this.nextTick) this.launch();
   }
 
+  /** Step 158, the weather test page: a front standing over a place (null: none). */
+  pin(p: { at: Vec3i; radiusM: number; storm: boolean } | null): void {
+    this.pinned = p;
+  }
+
+  /**
+   * Step 158: the sky over a place at a tick (SKY_ bits; 0: nothing falls): what the badge shows there. `ahead` ticks
+   * later than now is a forecast: the fronts alive now, where they will be.
+   */
+  skyAt(p: Vec3i, tick: number, terrain: number, hCm: number): number {
+    let falls = false, storm = false;
+    for (const f of this.fronts) {
+      const age = tick - f.startTick;
+      if (age <= 0 || age >= WEATHER.lifeTicks) continue;
+      const life = Math.trunc((ramp(0, WEATHER.buildTicks, age) * ramp(0, WEATHER.buildTicks, WEATHER.lifeTicks - age)) / 1000);
+      const heavy = f.storm ? life : Math.trunc((life * f.strength) / 100);
+      if (!under(p, frontCentre(f, tick), f.radiusM, heavy)) continue;
+      falls = true;
+      if (f.storm) storm = true;
+    }
+    const q = this.pinned;
+    if (q && under(p, q.at, q.radiusM, 1000)) {
+      falls = true;
+      if (q.storm) storm = true;
+    }
+    return falls ? fallsOn(terrain, hCm) | (storm ? SKY_STORM : 0) : 0;
+  }
+
   private launch(): void {
     const n = this.homes.length, per = n + this.wanderers, k = this.slot % per;
     if (k === 0) {
@@ -147,9 +213,12 @@ export class Weather {
     }
     // Villages and wanderers take turns.
     const home = k < 2 * this.wanderers ? (k % 2 === 0 ? this.homes[k / 2] : null) : this.homes[k - this.wanderers];
+    // (Where a round is a multiple of stormEvery slots long, it shifts by one each round, or one village would get them all.)
+    const shift = per % WEATHER.stormEvery === 0 ? Math.floor(this.slot / per) : 0;
+    const storm = (this.slot + shift) % WEATHER.stormEvery === this.stormSlot;
     const way = home ? frontWay(home.at, this.axis) : this.wander();
     if (way) {
-      this.fronts.push({ id: this.nextId, village: home ? home.village : -1, startTick: this.nextTick, radiusM: this.roundRadius, strength: this.roundStrength, way });
+      this.fronts.push({ id: this.nextId, village: home ? home.village : -1, startTick: this.nextTick, radiusM: this.roundRadius, strength: this.roundStrength, storm, way });
     }
     this.nextId++;
     this.slot++;
@@ -194,6 +263,6 @@ export class Weather {
     mix(this.level);
     mix(this.slot);
     mix(this.rng.getState());
-    for (const f of this.fronts) { mix(f.id); mix(f.way[0][0]); }
+    for (const f of this.fronts) { mix(f.id); mix(f.way[0][0]); mix(f.storm ? 1 : 0); }
   }
 }

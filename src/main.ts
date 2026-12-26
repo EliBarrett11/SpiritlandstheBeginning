@@ -27,7 +27,8 @@ import { SpellShop } from './ui/spellShop';
 import { Arena } from './ui/arena';
 import { WeatherTest } from './ui/weatherTest';
 import { ASH_DUST, DUST, setFronts, uDust, uGreySky, uHere, uHighCloud, uMood, uOvercast } from './render/weather';
-import { coverAt, fallAt, frontAt, skyState, wetAt, type FrontNow, type SkyState } from './render/weatherLook';
+import { StormView } from './render/stormFx';
+import { coverAt, fallAt, frontAt, skyState, stormAt as thunderAt, wetAt, type FrontNow, type SkyState } from './render/weatherLook';
 import { cloudFade, cloudU } from './render/clouds';
 import { RainView } from './render/rainFx';
 import { LeafView, PeakCloudView, PuffView, SandView, SnowView, SparkView } from './render/airFx';
@@ -1172,6 +1173,11 @@ async function boot(): Promise<void> {
           const F = skyRun.frame;
           setClock(F ? day.hour + hour - localHour(F, frameSun(F, day.hour), dir) : hour, run ? 1 : 0);
         },
+        bring: (dir) => {
+          const her = world.units.list.find((u) => u.type === CALLER && u.village === 0 && u.state === ALIVE);
+          if (her) world.issue({ kind: 'warp', ids: [her.id], target: dir.map((x) => Math.round(x * SPHERE_UNITS)) as V3 });
+        },
+        pin: (f) => world.issue(f ? { kind: 'weatherPin', at: f.dir.map((x) => Math.round(x * SPHERE_UNITS)) as V3, radiusM: f.radiusM, storm: f.storm } : { kind: 'weatherPin' }),
       })
     : null;
   if (weatherTest && spellTest) spellTest.el.style.display = 'none';
@@ -1190,7 +1196,16 @@ async function boot(): Promise<void> {
     jungle: (d) => { const q = dirToFace(d.x, d.y, d.z, kindAtDir); return kindMap ? kindMap.jungleAt(q.face, q.s, q.t) : 0; },
     desert: (d) => { const q = dirToFace(d.x, d.y, d.z, kindAtDir); return kindMap && awayFromHomes(d) ? kindMap.desertAt(q.face, q.s, q.t) : 0; },
   });
-  scene.add(rainView.group, snowView.mesh, sandView.mesh, puffView.group);
+  // Step 156: thunderstorms: lightning (never near anyone: it must not look like a Sky Spear) and the rainbow after.
+  const stormView = new StormView({
+    ground: heightAt,
+    taken: (d, m) => {
+      const far = Math.cos(m / R) * SPHERE_UNITS, at = (p: readonly number[]): boolean => d.x * p[0] + d.y * p[1] + d.z * p[2] > far;
+      return world.units.list.some((u) => at(u.p)) || world.buildings.list.some((b) => at(world.units.info(b).c));
+    },
+    rain: (d) => weatherShare(d.toArray(spotDir)).rain,
+  });
+  scene.add(rainView.group, snowView.mesh, sandView.mesh, puffView.group, stormView.group);
   // Step 110: the wave-2 terrains' own, each made only on a planet that has the terrain.
   const ashView = kindMap?.hasAsh ? new SnowView(heightAt, groundCube, 'ash') : null, sparkView = kindMap?.hasAsh ? new SparkView(heightAt, groundCube) : null;
   const leafView = kindMap?.hasEmber ? new LeafView(heightAt, groundCube) : null;
@@ -1215,6 +1230,9 @@ async function boot(): Promise<void> {
     }
     f.gaps = Math.min(1, (gaps / n) * 1.2) * 0.8;
     f.cloud = 1 - (0.6 * sand) / n;
+    // Step 156: a thunderstorm's cloud is whole and thick over any land.
+    f.gaps *= 1 - f.storm;
+    f.cloud += (1 - f.cloud) * f.storm;
     f.rain = here.rain;
     f.snow = here.snow;
   };
@@ -1246,7 +1264,8 @@ async function boot(): Promise<void> {
     uMood.value = on ? 1 : 0;
     // Goldgrass gets the strongest gusts, Sunscar a hot wind; over the savanna the cloud's gaps race by. (Step 110:
     // Emberleaf and Stonecrown get hard wind too, and Stonecrown's high cloud is fast.)
-    uHere.value.set(here.rain, here.snow + here.ash, 1 + 0.9 * here.savanna + 0.5 * here.sand + 0.6 * here.ember + 0.7 * here.stone);
+    const thunder = frontsNow.length ? thunderAt(frontsNow, focus) : 0;
+    uHere.value.set(here.rain, here.snow + here.ash, 1 + 0.5 * thunder + 0.9 * here.savanna + 0.5 * here.sand + 0.6 * here.ember + 0.7 * here.stone);
     const ashy = here.ash / (here.ash + here.snow + 1e-3);
     uDust.value.setRGB(DUST[0] + (ASH_DUST[0] - DUST[0]) * ashy, DUST[1] + (ASH_DUST[1] - DUST[1]) * ashy, DUST[2] + (ASH_DUST[2] - DUST[2]) * ashy);
     uHighCloud.value = on && !gfx.simple ? here.stone * Math.min(1, Math.max(0, (220 - cam.rig.altitude) / 80)) : 0;
@@ -1281,7 +1300,7 @@ async function boot(): Promise<void> {
     const sunUp = Math.min(1, Math.max(0, (sunV.dot(upV.copy(cam.rig.focus).normalize()) + 0.06) / 0.4));
     const amount = gfx.simple ? 0.2 : quality === 'low' ? 0.35 : quality === 'medium' ? 0.5 : 1;
     rainView.amount = snowView.amount = sandView.amount = puffView.amount = amount;
-    rainView.update(upV, alt, about.rain, uWind.value, 1 + 1.4 * rain, sunUp, 1 + 0.7 * here.jungle, here.mire + 0.45 * here.ember);
+    rainView.update(upV, alt, about.rain, uWind.value, 1 + (1.4 + thunder) * rain, sunUp, 1 + Math.max(0.7 * here.jungle, 0.8 * thunder), (here.mire + 0.45 * here.ember) * (1 - thunder));
     snowView.update(upV, alt, about.snow, on && !gfx.simple ? about.calm : 0, uWind.value, sunUp, dt);
     sandView.update(upV, alt, about.sand, uWind.value, sunUp, dt);
     for (const v of [ashView, sparkView, leafView, peakView]) if (v) v.amount = amount;
@@ -1290,6 +1309,7 @@ async function boot(): Promise<void> {
     leafView?.update(upV, alt, about.leaves, uWind.value, sunUp, dt);
     peakView?.update(upV, alt, about.cap, uWind.value, sunUp, dt);
     mireRain = falls * here.mire;
+    stormView.update(frontsNow, upV, cam.camera.position, sunV, sunUp, settings.lightning && !gfx.simple, dt);
     // Steam rises off the jungle once its rain has passed; dust devils spin over clear, warm desert.
     const steam = here.jungle * Math.max(0, (frontsNow.length ? wetAt(frontsNow, focus) : 0) - rain);
     puffView.update(upV, alt, steam, on && here.sand > 0.5 && sunUp > 0.5 && coverAt(frontsNow, focus) < 0.1, uWind.value, sunUp, dt);
@@ -1299,7 +1319,7 @@ async function boot(): Promise<void> {
     rainMistU.strength.value = haze * Math.min(1, Math.max(0, (150 - alt) / 80));
     const tone = (g: number, w: number, d: number, m: number, a: number): number => (((rain + cap) * g + snow * w + sand * d + steam * m + ash * a) / sum) * day;
     rainMistU.colour.value.setRGB(0.02 + tone(0.25, 0.5, 0.52, 0.42, 0.13), 0.027 + tone(0.28, 0.53, 0.34, 0.47, 0.115), 0.04 + tone(0.31, 0.58, 0.19, 0.46, 0.1));
-    skyHere = falls > 0.4 ? (here.sand > 0.5 ? 'sand' : here.savanna > 0.5 ? 'wind' : here.ash > 0.5 ? 'ash' : here.stone > 0.5 && here.snow < 0.5 ? 'peaks' : here.mire > 0.5 && here.snow < 0.5 ? 'drizzle' : here.ember > 0.5 && here.snow < 0.5 ? 'leaves' : snow > rain && snow > 0.2 ? 'snow' : rain > 0.2 ? 'rain' : null) : null;
+    skyHere = thunder > 0.4 ? 'storm' : falls > 0.4 ? (here.sand > 0.5 ? 'sand' : here.savanna > 0.5 ? 'wind' : here.ash > 0.5 ? 'ash' : here.stone > 0.5 && here.snow < 0.5 ? 'peaks' : here.mire > 0.5 && here.snow < 0.5 ? 'drizzle' : here.ember > 0.5 && here.snow < 0.5 ? 'leaves' : snow > rain && snow > 0.2 ? 'snow' : rain > 0.2 ? 'rain' : null) : null;
   };
   const focusAt = [0, 0, 0];
   /** Step 109: what falls where the camera looks, in a word for the badge (null: nothing). */
@@ -1897,6 +1917,9 @@ async function boot(): Promise<void> {
       /** Tools: a dust devil at a direction, for a close look. */
       devil: (dir: readonly number[]) => { puffView.devils.push({ at: new THREE.Vector3(dir[0], dir[1], dir[2]).normalize(), age: 2, life: 600, size: 1 }); },
       test: weatherTest,
+      /** Step 156: a flash of lightning now, and what shows. */
+      flash: (hold = false) => stormView.flashNow(hold),
+      storm: () => stormView.info,
     },
     /** Step 78, tools: the wildlife near the camera (counts by species) and putting a group down at a direction. */
     wildlife: {
