@@ -26,7 +26,7 @@ const UNIT_ABOUT = [
   'A front-line fighter behind a heavy shield. Strong up close, no reach.',
   'Throws fire from a distance and sets buildings alight. Weak up close.',
   'Its chant makes people sit and listen until they join its tribe. Strike it to break the chant.',
-  'Walks among you disguised as one of your Kin and sets fires. Click a suspect to unmask it.',
+  'Scouts from hiding, and walks among you as one of your Kin to steal secrets and set fires. Click a suspect to unmask it.',
 ] as const;
 /** By building type (src/sim/buildings.ts). */
 const BUILDING_ABOUT = [
@@ -37,7 +37,7 @@ const BUILDING_ABOUT = [
   'Trains Shieldbearers, the front line.',
   'Trains Emberthrowers, who throw fire from a distance.',
   'Trains Truthsingers, who win your people over.',
-  'Trains Shades, who come disguised and set fires.',
+  'Trains Shades, who scout, steal secrets in disguise and set fires.',
   'Sees far around, and a warrior can stand on top.',
   'Kin make canoes here.',
   'Kin make balloons here.',

@@ -20,7 +20,7 @@ const NOBODY: ReadonlySet<number> = new Set();
 const GOODS_ORDERS: ReadonlySet<string> = new Set(['Gather food', 'Hunt', 'Fetch']);
 
 /** Step 10b: an order button waiting for a click (Move, Chop; the warriors' Attack, Attack-move, Guard). */
-export type OrderMode = 'move' | 'chop' | 'attack' | 'amove' | 'guard' | 'patrol' | 'repair' | 'fire';
+export type OrderMode = 'move' | 'chop' | 'attack' | 'amove' | 'guard' | 'patrol' | 'repair' | 'fire' | 'mark';
 
 /** The player's village (and tribe). Step 11a: the debug "control the rival" switch changes it (a live binding). */
 export let PLAYER_VILLAGE = 0;
@@ -149,6 +149,8 @@ export class OrderInput {
       pray: () => this.pray(),
       repair: () => this.setMode('repair'),
       setFire: () => this.setMode('fire'),
+      lookout: () => this.lookout(),
+      mark: () => this.setMode('mark'),
       chant: () => this.chant(),
       land: () => this.land(),
       pick: (id, shift) => this.pick(id, shift),
@@ -257,6 +259,14 @@ export class OrderInput {
     this.world.issue({ kind: 'sneak', ids, on: !ids.every((id) => this.world.units.byId(id)?.sneak) });
   }
 
+  /** Step 154: Lookout (U): the selected Shades hide where they stand and see far, or stop if they all do (Shift: after their orders). */
+  lookout(queue = false): void {
+    const ids = this.ofRole(ROLE_SHADE);
+    if (!ids.length) return;
+    this.world.issue({ kind: 'lookout', ids, on: queue || !ids.every((id) => this.world.units.byId(id)?.lookout), queue });
+    this.mode = null;
+  }
+
   /** Step 10b: a kind's icon in the selection panel: keep only that kind selected (role 0 = the Kin). */
   narrow(role: number): void {
     for (const u of this.world.units.list) if (this.kin.selected.has(u.id) && (!this.isOwn(u) || u.role !== role)) this.kin.selected.delete(u.id);
@@ -287,7 +297,7 @@ export class OrderInput {
 
   setMode(m: OrderMode | null): void {
     const war = m === 'amove' || m === 'guard' || m === 'patrol';
-    const need = war ? this.warriors() : m === 'fire' ? this.ofRole(ROLE_SHADE) : m === 'repair' ? this.ofRole(ROLE_KIN) : m === 'move' ? this.movers() : this.own();
+    const need = war ? this.warriors() : m === 'fire' || m === 'mark' ? this.ofRole(ROLE_SHADE) : m === 'repair' ? this.ofRole(ROLE_KIN) : m === 'move' ? this.movers() : this.own();
     this.mode = m && need.length ? m : null;
   }
 
@@ -550,12 +560,21 @@ export class OrderInput {
       rest = rest.filter((id) => !done.includes(id));
       return rest.length === 0;
     };
+    // Step 154: Mark, then a click on an enemy: the nearest Shade marks it and those round it.
+    if (want === 'mark') {
+      const foe = this.enemyAt(x, y);
+      if (foe) this.world.issue({ kind: 'mark', ids: this.ofRole(ROLE_SHADE), unit: foe.id });
+      return !!foe;
+    }
     // Step 11a: an enemy (right-click or Attack): everyone selected fights it (Kin with fists). A disguised Shade
     // can't attack. An enemy building: attacked (Set fire: a Shade lights it).
     if (want === null || want === 'attack') {
       const foe = this.enemyAt(x, y);
       if (foe) {
-        const fighters = [...war, ...kinIds].filter((id) => { const u = this.world.units.byId(id); return !!u && !(u.role === ROLE_SHADE && u.disguisedAs >= 0); });
+        // Step 154: Shades in disguise or on their Lookout mark it instead.
+        const eyes = want === null ? this.ofRole(ROLE_SHADE).filter((id) => { const u = this.world.units.byId(id)!; return u.disguisedAs >= 0 || u.lookout; }) : [];
+        if (eyes.length) this.world.issue({ kind: 'mark', ids: eyes, unit: foe.id });
+        const fighters = [...war, ...kinIds].filter((id) => { const u = this.world.units.byId(id); return !!u && !eyes.includes(id) && !(u.role === ROLE_SHADE && u.disguisedAs >= 0); });
         if (fighters.length) this.world.issue({ kind: 'attack', ids: fighters, unit: foe.id, queue });
         // She has no blow of her own: with fighters she comes up behind them, alone she walks there.
         this.herAfter(her, foe.p, queue, fighters.length ? 12 : 0);
@@ -570,6 +589,12 @@ export class OrderInput {
       return !!bAt && theirs;
     }
     if (bAt && theirs && (want === 'attack' || (want === null && war.length))) {
+      // Step 154: Shades in disguise steal what it can tell.
+      const spies = want === null ? this.ofRole(ROLE_SHADE).filter((id) => this.world.units.byId(id)!.disguisedAs >= 0) : [];
+      if (spies.length) {
+        if (this.world.units.stealable({ village: PLAYER_VILLAGE }, bAt)) this.world.issue({ kind: 'steal', ids: spies, building: bAt.id, queue });
+        else this.say('Nothing to learn there. Try a finished lodge, Storehouse, woodpile or Spirit Circle.');
+      }
       const fighters = (want === 'attack' ? [...war, ...kinIds] : war).filter((id) => { const u = this.world.units.byId(id); return !!u && !(u.role === ROLE_SHADE && u.disguisedAs >= 0); });
       if (fighters.length) this.world.issue({ kind: 'attack', ids: fighters, building: bAt.id, queue });
       const g = her.length ? this.cam.screenToGround(x, y, this._g) : null;
@@ -1001,6 +1026,8 @@ export class OrderInput {
     else if (e.code === 'KeyR' && !this.hooks.placing() && this.ofRole(ROLE_KIN).length) this.setMode('repair');
     else if (e.code === 'KeyK' && this.ofRole(ROLE_SINGER).length) this.chant();
     else if (e.code === 'KeyB' && this.shadeOnly()) this.setMode('fire');
+    else if (e.code === 'KeyU' && this.ofRole(ROLE_SHADE).length) this.lookout(e.shiftKey);
+    else if (e.code === 'KeyY' && this.ofRole(ROLE_SHADE).length) this.setMode('mark');
     // Step 10b: the warriors' orders.
     else if (this.warriors().length) {
       if (e.code === 'KeyF') this.setMode('attack');
@@ -1049,7 +1076,7 @@ export class OrderInput {
     let want = '';
     // Step 10b: a spear point over a dummy (warriors selected), or with Attack / Attack-move waiting.
     const overDummy = warSel > 0 && this.pointer.x >= 0 && this.mode !== 'chop' && this.mode !== 'move' && this.mode !== 'guard' && this.mode !== 'patrol' && this.dummyAt(this.pointer.x, this.pointer.y) >= 0;
-    if (this.ownSel.size && this.pointer.x >= 0 && !this.hooks.placing() && (overDummy || this.mode === 'attack' || this.mode === 'amove' || this.mode === 'patrol' || this.mode === 'fire' || (!this.mode && this.enemyAt(this.pointer.x, this.pointer.y)))) want = CURSOR_ATTACK;
+    if (this.ownSel.size && this.pointer.x >= 0 && !this.hooks.placing() && (overDummy || this.mode === 'attack' || this.mode === 'amove' || this.mode === 'patrol' || this.mode === 'fire' || this.mode === 'mark' || (!this.mode && this.enemyAt(this.pointer.x, this.pointer.y)))) want = CURSOR_ATTACK;
     else if (this.ownSel.size && this.mode === 'repair') want = CURSOR_BUILD;
     else if (this.ownSel.size && this.pointer.x >= 0 && !this.hooks.placing()) {
       this.hoverSite = this.mode ? -1 : this.hooks.siteAt(this.pointer.x, this.pointer.y);

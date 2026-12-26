@@ -86,6 +86,10 @@ export const ICON_GUARD = svg(`<ellipse cx="12" cy="18" rx="8.5" ry="3"/><path d
 export const ICON_HOLD = svg(`<path d="M3.5 19.5h17"/><path d="M8 19.5v-6.5M16 19.5v-6.5M8 13l4-6 4 6"/><circle cx="12" cy="5" r="1.8"/>`);
 /** A face and a mask beside it: Disguise. */
 export const ICON_DISGUISE = svg(`<path d="M4 7c3-1.6 6-1.6 9 0 0 5-2 9-4.5 9S4 12 4 7z"/><path d="M6.5 9.5h1.5M9.5 9.5H11"/><path d="M14 9c2.2-.8 4.2-.6 6 .4 0 4.4-1.6 7.6-4 8.1"/>`);
+/** Step 154: an open eye: Lookout. */
+export const ICON_EYE = svg(`<path d="M2.5 12c5-7.5 14-7.5 19 0-5 7.5-14 7.5-19 0z"/><circle cx="12" cy="12" r="3"/>`);
+/** Step 154: a target in a ring: Mark. */
+export const ICON_MARK = svg(`<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.6"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/>`);
 /** A crouched figure: Sneak. */
 export const ICON_SNEAK = svg(`<circle cx="15" cy="6" r="2.2"/><path d="M13.5 8.3L9 12.5l4.5 1.5-1.5 6.5M9 12.5l-3.5 5M15 10l3 3"/>`);
 /** A figure stepping through a door: Train. */

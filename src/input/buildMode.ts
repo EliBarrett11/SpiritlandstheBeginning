@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
+import { ERRAND_MARK, ERRAND_STEAL, SCOUT } from '../sim/scouting';
 import { STOREHOUSE, BALLOON_HUT, CAMPFIRE, CIRCLE, DESTROYED, DOCK, HEALTH_FULL, HUT, isKinMade, isLodge, isYard, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, STAGE_STARTS, TOWER, maxBuildersOf, woodNeedOf, type Building, type PlaceResult } from '../sim/buildings';
 import { VESSEL } from '../sim/vessels';
 import { BUILD, COMBAT, FOOD, HERD, WAR } from '../sim/economy';
@@ -58,7 +59,7 @@ export const LODGES: readonly { type: number; name: string; trains: string; one:
   { type: LODGE_SHIELD, name: 'Shieldbearer lodge', one: 'Shieldbearer', many: 'Shieldbearers', trains: 'Shieldbearers: the front line, shield and spear.' },
   { type: LODGE_SHIELD + 1, name: 'Emberthrower lodge', one: 'Emberthrower', many: 'Emberthrowers', trains: 'Emberthrowers: they hurl fire from their bare hands.' },
   { type: LODGE_SHIELD + 2, name: 'Truthsinger lodge', one: 'Truthsinger', many: 'Truthsingers', trains: 'Truthsingers: their chant makes enemies sit and listen.' },
-  { type: LODGE_SHIELD + 3, name: 'Shade lodge', one: 'Shade', many: 'Shades', trains: 'Shades: unseen scouts who disguise themselves and set fires.' },
+  { type: LODGE_SHIELD + 3, name: 'Shade lodge', one: 'Shade', many: 'Shades', trains: 'Shades: your eyes: they see furthest, steal secrets in disguise and set fires.' },
 ];
 /** Step 10b: a warrior's name by role (1-4). */
 export const WARRIOR_NAMES = ['Kin', 'Shieldbearer', 'Emberthrower', 'Truthsinger', 'Shade'] as const;
@@ -74,7 +75,8 @@ export function kinDoing(u: Unit, site = 'a Hut', repair = false): string {
   if (u.order === ORDER_STAY) return u.inside ? 'Inside a Hut' : 'Going inside a Hut';
   // Step 11a: fights.
   if (u.listen) return 'Listening to a Truthsinger';
-  if (u.fireB) return 'Setting a fire';
+  if (u.fireB) return u.errand === ERRAND_STEAL ? (u.acting ? 'Stealing secrets · disguised' : 'Going to steal secrets · disguised') : u.errand === ERRAND_MARK ? 'Getting near enough to mark' : 'Setting a fire';
+  if (u.lookout) return `${u.lookT < SCOUT.settleTicks ? 'Settling on lookout' : 'On lookout, hidden'}${u.disguisedAs >= 0 ? ' · disguised' : ''}`;
   if (u.order === ORDER_ATTACK && (u.foeU || u.foeB)) {
     const disg = u.role === ROLE_SHADE && u.disguisedAs >= 0 ? ' · disguised' : '';
     return u.chant ? 'Chanting' : u.foeB ? `Attacking a building${disg}` : `Fighting${disg}`;

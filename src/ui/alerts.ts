@@ -17,6 +17,7 @@ import { skyCracked } from '../sim/skystone';
 import { FED_HUNGRY } from '../sim/food';
 import { FOOD } from '../sim/economy';
 import { about, crackSeconds } from './skyText';
+import { secretTitle } from './secrets';
 import { bigCast, spellWarning } from './spellWarn';
 import { BUILDING_TYPE_NAMES, DESTROYED, PROGRESS_FULL, STOREHOUSE } from '../sim/buildings';
 
@@ -40,6 +41,8 @@ export class AlertFeed {
   private readonly warriors = new Set<number>();
   /** Step 152: the tick of the last plunder told. */
   private plunderAt = -1;
+  /** Step 154: the secrets told (village and kind), by when each runs out. */
+  private readonly secretTold = new Map<number, number>();
   private callerDown = false;
   private enemySeen = -1e9;
   private primed = false;
@@ -254,6 +257,13 @@ export class AlertFeed {
       const n = Math.round(p.milli / 1000), c = units.villagePos(me);
       if (p.by === me) this.add(`You felled a Spiritcaller and took ${n} mana`, c, 'good', now);
       else this.add(`They took ${n} of your mana with her fall`, c, 'caller', now);
+    }
+    // Step 154: a secret your Shades have just stolen.
+    for (const k of units.secrets) {
+      if (k.tribe !== me % 4) continue;
+      const key = k.of * 4 + k.kind;
+      if (this.primed && k.until > (this.secretTold.get(key) ?? 0)) this.add(`Stolen: the ${secretTitle(k)}`, units.villagePos(k.of), 'good', now);
+      this.secretTold.set(key, k.until);
     }
     if (enemy) {
       if (this.primed && now - this.enemySeen > 30) this.add('Enemy Spiritcaller sighted', enemy.p, 'caller', now);
