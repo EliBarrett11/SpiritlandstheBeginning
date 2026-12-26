@@ -529,6 +529,7 @@ export const RAPTOR_LOOK: LookValues = {
   eyeGlow: 3.2,
   light: 1.6, // what it throws on the ground
   smoke: 14, // puffs a second off each wingtip
+  sky: 17, // m across the dark, turning air it comes out of
 };
 
 /** War Fever (step 164): src/render/warFx.ts (the beats, the cry, the fire up each one, the arcs), the glow of the

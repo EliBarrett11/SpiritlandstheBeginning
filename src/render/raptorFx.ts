@@ -17,7 +17,7 @@ import type { FireFx } from './fire';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
-const { abs, attribute, cameraPosition, dot, float, fract, max, mix, mx_noise_float, normalWorld, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, step, uniform, varying, vec3 } = tsl as any;
+const { abs, attribute, cameraPosition, dot, float, fract, max, mix, cos, length, log, mx_noise_float, normalWorld, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, step, uniform, uv, varying, vec2, vec3 } = tsl as any;
 
 /** Her call under way: key, whose, her feet, the target, seconds into it, and the flight to the target 0..1 (0: still gathering). */
 export interface RaptorCast { key: number; village: number; feet: THREE.Vector3; to: THREE.Vector3; t: number; k: number }
@@ -43,6 +43,7 @@ interface Bird {
   pos: THREE.Vector3; vel: THREE.Vector3; fwd: THREE.Vector3;
   ph: number; bank: number; pitch: number; fold: number; flare: number; beat: number; flash: number; struckT: number; free: boolean;
 }
+interface Sky { mesh: THREE.Mesh; on: N; t: N; key: number; age: number; seen: number; gone: number }
 interface Loose { x: THREE.Vector3; v: THREE.Vector3; age: number; life: number; size: number; ax: THREE.Vector3; a: number; w: number; ph: number }
 
 export class RaptorFx {
@@ -51,6 +52,7 @@ export class RaptorFx {
   readonly counts = { birds: 0 };
   private shapes: RaptorShapes | null = null;
   private readonly birds: Bird[] = [];
+  private readonly skies: Sky[] = [];
   private readonly loose: Loose[] = [];
   private feathers: THREE.InstancedMesh | null = null;
   private frame = 0;
@@ -99,6 +101,29 @@ export class RaptorFx {
     return m;
   }
   private readonly uT = uniform(0);
+
+  /** The dark air it comes out of: one torn whirl of shadow facing the camera, drawn into its middle, a cold light on its brink. */
+  private makeSky(): Sky {
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), on = uniform(0), t = uniform(0);
+    const dark = lookColour(RAPTOR_LOOK.darkColour), light = lookColour(RAPTOR_LOOK.lightColour);
+    const p: N = uv().mul(2).sub(1), r: N = length(p);
+    // Turned further the nearer the middle, so the noise is drawn out into arms.
+    const a: N = t.mul(-1.3).sub(log(r.add(0.12)).mul(1.9)), c: N = cos(a), s: N = sin(a);
+    const w: N = vec2(p.x.mul(c).sub(p.y.mul(s)), p.x.mul(s).add(p.y.mul(c)));
+    const n: N = mx_noise_float(vec3(w.mul(2.1), t.mul(0.35))).mul(0.6).add(mx_noise_float(vec3(w.mul(5.2), t.mul(0.6).add(7))).mul(0.3)).add(mx_noise_float(vec3(w.mul(12.5), t.add(3))).mul(0.13));
+    const reach: N = smoothstep(0.98, 0.1, r), cut: N = n.mul(0.8).add(reach.mul(1.25)).sub(float(1.12).sub(on.mul(0.62)));
+    const thick: N = smoothstep(0, 0.55, cut).mul(smoothstep(1, 0.82, r));
+    const brink: N = smoothstep(0, 0.1, cut).mul(smoothstep(0.32, 0.08, cut)).mul(smoothstep(1, 0.7, r));
+    m.colorNode = vec3(dark.r, dark.g, dark.b).mul(float(0.7).add(n.mul(0.5))).add(vec3(light.r, light.g, light.b).mul(brink.mul(0.2).add(smoothstep(0.12, 0.5, n).mul(0.07)).add(smoothstep(0.5, 0, r).mul(smoothstep(-0.1, 0.35, n)).mul(0.1))));
+    m.opacityNode = thick.mul(0.93).mul(smoothstep(0, 0.25, on));
+    m.name = 'night-raptor-sky';
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
+    mesh.name = m.name;
+    mesh.renderOrder = 2;
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
+    return { mesh, on, t, key: 0, age: 0, seen: 0, gone: 0 };
+  }
 
   private make(key: number, village: number, at: THREE.Vector3, fwd: THREE.Vector3): Bird {
     // One that has gone is used again.
@@ -154,13 +179,17 @@ export class RaptorFx {
       const e2 = up.clone().cross(e1);
       const start = this.lift(c.feet.clone().addScaledVector(e1, -7), 9.5);
       let b = this.birds.find((x) => !x.free && x.key === c.key);
-      // Smoke turning in the air where it will be.
+      // The air darkens and turns where it will be.
+      let sky = this.skies.find((x) => x.key === c.key);
+      if (!sky) {
+        sky = this.skies.find((x) => !x.mesh.visible) ?? this.makeSky();
+        if (!this.skies.includes(sky)) this.skies.push(sky);
+        Object.assign(sky, { key: c.key, age: 0, gone: 0 });
+        sky.mesh.visible = true;
+        sky.mesh.position.copy(start).addScaledVector(e1, -2.5);
+      }
+      if (c.k <= 0) sky.seen = this.frame;
       if (c.k <= 0 && c.t > 0.3) {
-        const a = this.t * 5, r = 3.2 * (1 - smooth(0.3, 1.9, c.t) * 0.6);
-        for (let i = 0; i < 2; i++) if (Math.random() < dt * 40) {
-          const g = a + i * 3.14 + rnd(0.5);
-          this.fire.puffs(start.clone().addScaledVector(e2, Math.cos(g) * r).addScaledVector(e1, Math.sin(g) * r * 0.7).addScaledVector(up, rnd(0.9)), 1, 0.3, 0.9, 1.3, SMOKE0, SMOKE1, 0.05, 0.1);
-        }
         if (Math.random() < dt * 60) {
           const g = Math.random() * 6.28, out = e2.clone().multiplyScalar(Math.cos(g)).addScaledVector(e1, Math.sin(g));
           this.spawn(start.clone().addScaledVector(out, 4.2).addScaledVector(up, rnd(1.5)), out.clone().multiplyScalar(-3.4).addScaledVector(up.clone().cross(out), 2.5), 0.9, 0.05, 0, light.clone().multiplyScalar(1.4), 0.2, 0);
@@ -174,6 +203,18 @@ export class RaptorFx {
       // Hanging on slow beats till she sends it; then down over her head and on, climbing at the end.
       const goal = this.lift(start.clone().lerp(c.to, k), 9.5 - 4.2 * Math.sin(Math.min(1, k * 2.2) * 3.14) + 0.35 * Math.sin(this.t * 4) * (1 - k));
       this.fly(b, dt, goal, c.k > 0 ? 14 : 5, 0, 0, c.k > 0 && c.k < 0.6 ? 0.35 : 1, e1);
+    }
+
+    // (Once it has flown, its dark tears open and thins away.)
+    for (const y of this.skies) {
+      if (!y.mesh.visible) continue;
+      y.age += dt;
+      if (y.seen !== this.frame) y.gone += dt / 1.3;
+      y.on.value = smooth(0.1, 1.3, y.age) * (1 - smooth(0, 1, y.gone));
+      y.t.value = y.age;
+      y.mesh.quaternion.copy(camera.quaternion);
+      y.mesh.scale.setScalar(this.num('sky') * (0.8 + 0.2 * smooth(0, 1.4, y.age) + 0.25 * y.gone));
+      if (y.gone >= 1) y.mesh.visible = false;
     }
 
     // ---- hunting
