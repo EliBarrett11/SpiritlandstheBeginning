@@ -3170,6 +3170,8 @@ async function boot(): Promise<void> {
       // Step 159: under a Mist Veil: the player's own go half see-through, others fade away (kin.ts), then are hidden.
       for (const id of spellView.veiledFrom.keys()) kin.veiled.set(id, world.units.byId(id)?.tribe === PLAYER_VILLAGE % 4);
       for (const id of kin.veiled.keys()) if (!spellView.veiledFrom.has(id)) kin.veiled.delete(id);
+      kin.fevered.clear();
+      for (const u of world.units.list) if (u.feverT > world.tick) kin.fevered.add(u.id);
       // Step 14c: people the player cannot see now are not drawn.
       if (fogMap) {
         const tribe = PLAYER_VILLAGE % 4;

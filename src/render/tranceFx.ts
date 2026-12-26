@@ -10,13 +10,9 @@
  * (src/render/spellLooks.ts). Graphics only.
  */
 import * as THREE from 'three/webgpu';
-import * as tsl from 'three/tsl';
 import { TRANCE_LOOK, lookColour, lookNum } from './spellLooks';
+import { Strands } from './strands';
 import { R } from './terrainMath';
-
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type N = any;
-const { attribute, exp, float, mix, sin, uniform, varying, vec3 } = tsl as any;
 
 /** A cast under way: key, her palm (null: not drawn), her feet, the target, seconds into it, and the flight 0..1 (0: not yet sung). */
 export interface TranceCast { key: number; palm: THREE.Vector3 | null; feet: THREE.Vector3; to: THREE.Vector3; t: number; k: number }
@@ -43,60 +39,24 @@ export class TranceFx {
   readonly group = new THREE.Group();
   /** For the tools: what was drawn last frame. */
   readonly counts = { points: 0, tranced: 0 };
-  private readonly geom = new THREE.BufferGeometry();
-  private readonly pos: THREE.BufferAttribute;
-  /** Across (-1..1), strength, metres along, seed. */
-  private readonly inf: THREE.BufferAttribute;
-  private readonly idx: THREE.BufferAttribute;
-  private readonly mesh: THREE.Mesh;
-  private readonly uT = uniform(0);
+  private readonly S: Strands;
   private readonly coils = new Map<number, Coil>();
   private readonly lands = new Map<number, number>();
   private readonly loose: Loose[] = [];
   private frame = 0;
-  private n = 0;
-  private ni = 0;
   private t = 0;
   private readonly cam = new THREE.Vector3();
-  // One ribbon being built: points, half widths, strengths.
-  private readonly pts: THREE.Vector3[] = Array.from({ length: 128 }, () => new THREE.Vector3());
-  private readonly wid = new Float32Array(128);
-  private readonly str = new Float32Array(128);
+  private readonly pts: THREE.Vector3[];
+  private readonly wid: Float32Array;
+  private readonly str: Float32Array;
 
   constructor(private readonly spawn: Spawn, private readonly ground: (x: number, y: number, z: number) => number) {
     this.group.name = 'trance-song';
-    this.pos = new THREE.BufferAttribute(new Float32Array(CAP * 2 * 3), 3);
-    this.inf = new THREE.BufferAttribute(new Float32Array(CAP * 2 * 4), 4);
-    this.idx = new THREE.BufferAttribute(new Uint32Array(CAP * 6), 1);
-    for (const a of [this.pos, this.inf, this.idx]) a.setUsage(THREE.DynamicDrawUsage);
-    this.geom.setAttribute('position', this.pos);
-    this.geom.setAttribute('tI', this.inf);
-    this.geom.setIndex(this.idx);
-    this.geom.setDrawRange(0, 0);
-    this.mesh = new THREE.Mesh(this.geom, this.material());
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 5;
-    this.mesh.visible = false;
-    this.mesh.name = 'trance-song';
-    this.group.add(this.mesh);
-  }
-
-  private material(): THREE.MeshBasicNodeMaterial {
-    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
-    const I: N = varying(attribute('tI', 'vec4'));
-    const x: N = I.x.abs();
-    const core: N = exp(x.mul(x).mul(-90)), halo: N = x.mul(x).oneMinus().max(0).pow(2.2);
-    // Beats of light running along it, no two strands together.
-    const beat: N = sin(I.z.mul(2.6).sub(this.uT.mul(7)).add(I.w.mul(40))).mul(0.5).add(0.5);
-    const beat2: N = sin(I.z.mul(6.1).sub(this.uT.mul(11)).add(I.w.mul(91))).mul(0.5).add(0.5);
-    const b: N = beat.mul(beat).mul(0.7).add(beat2.mul(0.3));
-    const c = lookColour(TRANCE_LOOK.coreColour), g = lookColour(TRANCE_LOOK.glowColour), d = lookColour(TRANCE_LOOK.deepColour);
-    const glow: N = mix(vec3(d.r, d.g, d.b), vec3(g.r, g.g, g.b), b);
-    m.colorNode = mix(glow.mul(lookNum(TRANCE_LOOK, 'glow')), vec3(c.r, c.g, c.b).mul(lookNum(TRANCE_LOOK, 'core')), core.mul(b.mul(0.75).add(0.1)));
-    m.opacityNode = core.mul(b.mul(0.6).add(0.25)).add(halo.mul(b.mul(0.42).add(0.38))).mul(I.y).min(float(1));
-    m.fog = true;
-    m.name = 'trance-song';
-    return m;
+    this.S = new Strands('trance-song', { core: lookColour(TRANCE_LOOK.coreColour), glow: lookColour(TRANCE_LOOK.glowColour), deep: lookColour(TRANCE_LOOK.deepColour), coreK: this.num('core'), glowK: this.num('glow') }, CAP);
+    this.pts = this.S.pts;
+    this.wid = this.S.wid;
+    this.str = this.S.str;
+    this.group.add(this.S.mesh);
   }
 
   private num(k: string): number {
@@ -108,46 +68,12 @@ export class TranceFx {
     return x.setLength(R + this.ground(x.x / l, x.y / l, x.z / l) + lift);
   }
 
-  /** Writes the ribbon in pts[0..n): facing the camera, or (flat) lying on the ground. */
-  private ribbon(n: number, seed: number, flat = false): void {
-    if (n < 2 || this.n + n > CAP) return;
-    const P = this.pos.array as Float32Array, I = this.inf.array as Float32Array, X = this.idx.array as Uint32Array;
-    const tan = this.v1, side = this.v2, first = this.n;
-    let along = 0;
-    for (let i = 0; i < n; i++) {
-      const p = this.pts[i];
-      tan.copy(this.pts[Math.min(n - 1, i + 1)]).sub(this.pts[Math.max(0, i - 1)]);
-      if (i) along += p.distanceTo(this.pts[i - 1]);
-      if (flat) side.copy(p);
-      else side.copy(this.cam).sub(p);
-      side.cross(tan);
-      const l = side.length();
-      side.multiplyScalar(l > 1e-6 ? this.wid[i] / l : 0);
-      const o = this.n * 6, q = this.n * 8;
-      P[o] = p.x - side.x; P[o + 1] = p.y - side.y; P[o + 2] = p.z - side.z;
-      P[o + 3] = p.x + side.x; P[o + 4] = p.y + side.y; P[o + 5] = p.z + side.z;
-      I[q] = -1; I[q + 4] = 1;
-      I[q + 1] = I[q + 5] = this.str[i];
-      I[q + 2] = I[q + 6] = along;
-      I[q + 3] = I[q + 7] = seed;
-      this.n++;
-      if (i) {
-        const a = (first + i - 1) * 2;
-        X[this.ni++] = a; X[this.ni++] = a + 1; X[this.ni++] = a + 2;
-        X[this.ni++] = a + 2; X[this.ni++] = a + 1; X[this.ni++] = a + 3;
-      }
-    }
-  }
-  private readonly v1 = new THREE.Vector3();
-  private readonly v2 = new THREE.Vector3();
-
   /** dt: effect time (slowed with the game). */
   update(dt: number, camera: THREE.Camera, casts: TranceCast[], lands: TranceLand[], people: TranceOne[]): void {
     this.frame++;
     this.t += dt;
-    this.uT.value = this.t;
     this.cam.setFromMatrixPosition(camera.matrixWorld);
-    this.n = this.ni = 0;
+    this.S.begin(camera, this.t);
     const cam = this.cam, mote = lookColour(TRANCE_LOOK.glowColour);
 
     // ---- the cast
@@ -170,7 +96,7 @@ export class TranceFx {
             this.wid[i] = 0.09 + 0.12 * Math.sin(f * 3.14);
             this.str[i] = 0.75 * on * smooth(0, 0.3, f) * smooth(f - 0.25, f + 0.05, on * 1.1);
           }
-          this.ribbon(n, s * 0.31 + 0.1);
+          this.S.ribbon(n, s * 0.31 + 0.1);
         }
         continue;
       }
@@ -194,7 +120,7 @@ export class TranceFx {
           this.wid[i] = this.num('strand') * (0.75 + 0.35 * Math.sin(along * 0.9 + s));
           this.str[i] = 0.95 * smooth(0, 0.35, e) * (1 - smooth(0.93, 1, e) * 0.7);
         }
-        this.ribbon(n, s * 0.217 + 0.05);
+        this.S.ribbon(n, s * 0.217 + 0.05);
         if (Math.random() < dt * 26) {
           const p = this.pts[Math.floor(n * (0.3 + 0.7 * Math.random()))];
           this.spawn(p.clone(), new THREE.Vector3(rnd(0.5), rnd(0.5), rnd(0.5)), 0.7, 0.03, 0, mote.clone().multiplyScalar(1.2), 1, 0.3);
@@ -230,7 +156,7 @@ export class TranceFx {
         // (Its ends are the same point, so it closes.)
         this.wid[n - 1] = this.wid[0];
         this.str[n - 1] = this.str[0];
-        this.ribbon(n, w * 0.4 + 0.2, true);
+        this.S.ribbon(n, w * 0.4 + 0.2, true);
       }
     }
     for (const [id, f] of this.lands) if (f !== this.frame) this.lands.delete(id);
@@ -252,7 +178,7 @@ export class TranceFx {
         this.wid[j] = this.num('strand') * 0.8;
         this.str[j] = 0.85 * Math.sin(e * 3.14) * (1 - g) ** 0.8;
       }
-      this.ribbon(n, L.seed);
+      this.S.ribbon(n, L.seed);
     }
 
     // ---- everyone it holds: a strand winding round head and shoulders
@@ -280,15 +206,9 @@ export class TranceFx {
       else this.coil(S, S.t + S.over);
     }
 
-    this.counts.points = this.n;
+    this.counts.points = this.S.n;
     this.counts.tranced = tranced;
-    this.geom.setDrawRange(0, this.ni);
-    this.mesh.visible = this.ni > 0;
-    if (this.ni) for (const [a, k] of [[this.pos, this.n * 6], [this.inf, this.n * 8], [this.idx, this.ni]] as const) {
-      a.clearUpdateRanges();
-      a.addUpdateRange(0, k);
-      a.needsUpdate = true;
-    }
+    this.S.end();
   }
 
   /** The strand round one person (S.over: seconds since it let go). */
@@ -312,7 +232,7 @@ export class TranceFx {
         this.wid[i] = w * (0.5 + 0.5 * Math.sin(f * 3.14));
         this.str[i] = k * Math.sin(f * 3.14) ** 0.7 * (s ? 0.7 : 1);
       }
-      this.ribbon(n, S.seed + s * 0.5);
+      this.S.ribbon(n, S.seed + s * 0.5);
     }
   }
 }

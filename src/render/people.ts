@@ -31,7 +31,7 @@ import { OUTFITS as ALL_TRIBES, punchStrikeFrame, logRestFrame, spiritShowMask, 
 import { tumbleRig, type TumbleRig } from './tumble';
 import type { Placement } from './kinProps';
 import { outlineMask } from './post';
-import { VEIL_LOOK, lookColour, lookNum } from './spellLooks';
+import { VEIL_LOOK, WAR_LOOK, lookColour, lookNum } from './spellLooks';
 import { STAFF_FEATHERS } from './staff';
 import { crown, headband, owlHeaddress, shawl } from './tribeCloth';
 import { TRIBE_SIGNS } from './tribeSigns';
@@ -1238,7 +1238,7 @@ const nlerp = (a: N, b: N, t: N): N => {
   return q.div(max(float(1e-6), dot(q, q).sqrt()));
 };
 
-/** Instance layout (16 floats): feet xyz + scale | frame quaternion | slot, tribe, skin tint, fade | hair darkness, hover flag + 2 x the Mist Veil in 50ths, sway x, z. */
+/** Instance layout (16 floats): feet xyz + scale | frame quaternion | slot, tribe, skin tint, fade | hair darkness, hover flag + 2 x the Mist Veil (over 1: War Fever) in 50ths, sway x, z. */
 const INST_STRIDE = 16;
 const INST = ['iP', 'iQ', 'iS', 'iL'] as const;
 
@@ -1539,10 +1539,19 @@ function skinned(read: N, cols: number, cloth: Cloth | null = null): Skinned {
   return { pos, nrm: vN, fade: varying(iS.w, 'vPeopleFade'), tribe: varying(iS.y, 'vPeopleTribe'), tint: varying(iS.z, 'vPeopleTint'), hair: hv.x, hl: hv.y, veil: hv.z };
 }
 /** Step 159: someone under a Mist Veil: their colours wash out into the mist, most at the edges of the body. */
-function veiled(col: N, veil: N, n: N | null): N {
+function veiled(col: N, mist: N, n: N | null): N {
+  const veil = mist.mul(step(mist, 1.005));
   const c = lookColour(VEIL_LOOK.ghostColour);
   const rim = n ? pow(float(1).sub(abs(dot(n.normalize(), normalize(cameraPosition.sub(positionWorld))))), float(1.4)) : float(0.4);
   return mix(col, vec3(c.r, c.g, c.b), veil.mul(rim.mul(lookNum(VEIL_LOOK, 'ghostRim')).add(lookNum(VEIL_LOOK, 'ghost'))));
+}
+/** Step 162: the same number over 1 is War Fever (1 + how strong): their edges glow like coals, beating with the blood. */
+function fevered(mist: N, n: N | null): N {
+  const c = lookColour(WAR_LOOK.bodyColour), k = max(float(0), mist.sub(1.005)).min(float(1));
+  const rim = n ? pow(float(1).sub(abs(dot(n.normalize(), normalize(cameraPosition.sub(positionWorld))))), float(1.7)) : float(0.35);
+  // (Two quick beats and a rest, as a heart has.)
+  const beat = pow(sin(time.mul(7.5)).mul(0.5).add(0.5), float(3)).mul(0.5).add(pow(sin(time.mul(7.5).sub(1.1)).mul(0.5).add(0.5), float(3)).mul(0.3)).add(0.5);
+  return vec3(c.r, c.g, c.b).mul(k).mul(beat).mul(rim.mul(lookNum(WAR_LOOK, 'bodyRim')).add(lookNum(WAR_LOOK, 'body')));
 }
 /** Dithered fade: f < 1.5 draws where noise < f; f >= 2 is the other half of a cross-fade (noise >= f - 2). */
 function keep(f: N): N {
@@ -1590,7 +1599,7 @@ export interface PeopleItem {
   /** 0..1 near detail (1 = fully near), and the hut-door fade. */
   near: number;
   fade: number;
-  /** Step 159: how far a Mist Veil has closed round them (0..1). */
+  /** Step 159: how far a Mist Veil has closed round them (0..1); step 162: 1 + how strong War Fever is in them (1..2). */
   veil?: number;
   /** Clip rows (absolute texture rows) and the blend; the clip and frame used for props. */
   clip: string;
@@ -1787,6 +1796,7 @@ export class PeopleView {
     m.roughnessNode = wetRough(mix(float(0.62), float(0.88), step(2.5, pid)), 0.42);
     m.maskNode = keep(sk.fade).and(gar.a.greaterThan(0.45).or(pid.lessThan(3.5)));
     m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm);
+    m.emissiveNode = A.glow ? (m.emissiveNode as N).add(fevered(sk.veil, sk.nrm)) : fevered(sk.veil, sk.nrm);
     m.name = `people-crowd-${w}-${o}`;
     return m;
   }
@@ -1824,8 +1834,9 @@ export class PeopleView {
       // Masks and headdresses (dye 0) keep their colours: as the Bison's (tribe 0), which is the art's own.
       const dyeOn = uniformArray(A.dye.map((x) => x), 'float').element(int(cell));
       m.colorNode = wetColour(recolour(c.rgb, sk.tribe, dyeOn), 0.28);
-      m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm); // step 101: wet clothes
+      m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm);
       if (A.glow) m.emissiveNode = this.embers(c.rgb, uniformArray(A.glow, 'float').element(int(cell)), sk.tint);
+      m.emissiveNode = A.glow ? (m.emissiveNode as N).add(fevered(sk.veil, sk.nrm)) : fevered(sk.veil, sk.nrm);
       m.normalNode = (tsl as any).normalMap(nm.rgb, vec2(0.8, 0.8));
       m.roughnessNode = wetRough(uniformArray(A.rough, 'float').element(int(cell)), 0.45);
       m.maskNode = keepF.and(c.a.greaterThan(0.45));
@@ -1860,6 +1871,7 @@ export class PeopleView {
     m.aoNode = mix(orm.r, float(1), isEye);
     m.metalnessNode = float(0);
     m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm);
+    m.emissiveNode = fevered(sk.veil, sk.nrm);
     // Skin that lies well under the close-up clothes is not drawn (it can never poke through them).
     const hide = orm.b;
     m.maskNode = keep(sk.fade).and(hide.greaterThan(0.5).or(isBody.lessThan(0.5)));
@@ -1913,7 +1925,9 @@ export class PeopleView {
         let c: N = vec4(mat.colorNode ?? (tsl as any).materialColor);
         if (mat.vertexColors && P[name].hasAttribute('color')) c = c.mul(vec4(attribute('color', 'vec3'), 1));
         mat.vertexColors = false;
-        mat.colorNode = vec4(veiled(c.rgb, varying(attribute('iVeil', 'float'), 'vPropVeil'), null), c.a);
+        const v = varying(attribute('iVeil', 'float'), 'vPropVeil');
+        mat.colorNode = vec4(veiled(c.rgb, v, null), c.a);
+        mat.emissiveNode = mat.emissiveNode ? (mat.emissiveNode as N).add(fevered(v, null)) : fevered(v, null);
       }
       const mesh = new THREE.InstancedMesh(P[name], mat, cap);
       mesh.frustumCulled = false;

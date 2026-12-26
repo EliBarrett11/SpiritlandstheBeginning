@@ -22,6 +22,7 @@ import { RiseFx } from './riseFx';
 import { HungerFx, type HungerNow } from './hungerFx';
 import { RaptorFx, type RaptorCast, type RaptorNow } from './raptorFx';
 import { TranceFx, type TranceCast, type TranceLand, type TranceOne } from './tranceFx';
+import { WarFx, type WarCast, type WarLand, type WarOne } from './warFx';
 import { VeilFx, type VeilBank, type VeilCast, type VeilEnd, type VeilOne } from './veilFx';
 import { FeverFx, type FeverCloud, type FeverFlight, type FeverSick } from './feverFx';
 import { SwarmFx, type SwarmCloud, type SwarmKnot, type SwarmStream } from './swarmFx';
@@ -32,8 +33,8 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { HEAD_RULES } from '../sim/heads';
-import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, Units, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_RAPTOR, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
+import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, ROLE_EMBER, Units, type Unit } from '../sim/units';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_RAPTOR, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -91,6 +92,8 @@ const VEIL_SEND = 1.0;
 const TRANCE_SING = 0.9;
 /** Night Raptor (step 161): she sends the bird this many seconds into the cast (caller.ts RAPTOR_CUE). */
 const RAPTOR_SEND = 1.9;
+/** War Fever (step 162): her cry leaves her this many seconds into the cast (caller.ts WAR_CUE). */
+const WAR_CRY = 1.02;
 const SWARM_THROW = 1.05;
 
 export interface SpellViewDeps {
@@ -170,6 +173,8 @@ export class SpellView {
     this.bolts.group.add(this.trance.group);
     this.raptor = new RaptorFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.raptor.group);
+    this.war = new WarFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.bolts.group.add(this.war.group);
     this.bolts.group.add(this.swarm.group);
     const sp = d.world.units.spells.spears;
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
@@ -447,8 +452,12 @@ export class SpellView {
   readonly fever: FeverFx;
   /** Step 159: everyone under a Mist Veil and the tick it closed over them. */
   readonly veiledFrom = new Map<number, number>();
+  /** Step 162: everyone with War Fever and the tick it caught them. */
+  private readonly feveredFrom = new Map<number, number>();
   /** Mist Veil's look (src/render/veilFx.ts). */
   readonly veil: VeilFx;
+  /** War Fever's look (src/render/warFx.ts). */
+  readonly war: WarFx;
   /** Night Raptor's look (src/render/raptorFx.ts). */
   readonly raptor: RaptorFx;
   /** Trance Song's look (src/render/tranceFx.ts). */
@@ -621,6 +630,28 @@ export class SpellView {
       }
       this.raptor.update(dt * this.fxRate, this.d.camera, rCasts, out);
       this.raptor.lights(fireSrc);
+    }
+    // War Fever (step 162): the beats and the cry, the rings where it lands, everyone it burns in.
+    {
+      const ct = SPELLS[SPELL_FEVER].castTicks / 10, now = tick + alpha;
+      const wCasts: WarCast[] = [], wLands: WarLand[] = [], ones: WarOne[] = [];
+      for (const u of U.list) {
+        if (u.order === ORDER_CAST && u.spell === SPELL_FEVER && u.castTick >= 0) {
+          const s = (now - u.castTick) / 10;
+          wCasts.push({ key: u.id * 100000 + u.castTick, feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t: s, k: Math.min(1, Math.max(0, (s - WAR_CRY) / Math.max(0.1, ct - WAR_CRY))) });
+        }
+        if (u.feverT <= tick) {
+          this.feveredFrom.delete(u.id);
+          continue;
+        }
+        if (!this.feveredFrom.has(u.id)) this.feveredFrom.set(u.id, tick);
+        if (u.inside || u.type === CALLER || (u.state !== ALIVE && u.state !== DOWN) || !this.d.seen(u) || U.hiddenFrom(u, this.d.viewer() % 4)) continue;
+        const sw = u.swing >= 0 && u.role !== ROLE_EMBER ? (now - u.swing) / 10 : -1;
+        ones.push({ id: u.id, feet: this.dirAt(u.p, new THREE.Vector3()), fwd: new THREE.Vector3(u.h[0], u.h[1], u.h[2]), t: (now - this.feveredFrom.get(u.id)!) / 10, left: (u.feverT - now) / 10, swing: sw < 0.6 ? sw : -1 });
+      }
+      for (const id of this.feveredFrom.keys()) if (!U.byId(id)) this.feveredFrom.delete(id);
+      for (const z of U.spells.zones) if (z.spell === SPELL_FEVER && now - z.t0 < 15) wLands.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: (z.r * R) / SPHERE_UNITS, t: (now - z.t0) / 10 });
+      this.war.update(dt * this.fxRate, this.d.camera, wCasts, wLands, ones);
     }
     // Whirlwinds (step 29): drawn by WindFx (the funnel, its cloud, dust ring and debris).
     const tw: WindNow[] = U.winds.map((w) => ({

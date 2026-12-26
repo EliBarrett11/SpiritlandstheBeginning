@@ -10,7 +10,7 @@
  */
 import { ASHLANDS, GOLDGRASS, GREENWILD, GREENWOOD, MIREFEN, SALTSHORE, STONECROWN, SUNSCAR, TERRAINS } from './planetSettings';
 import { SKY_ASH, SKY_NIGHT, SKY_RAIN, SKY_SAND, SKY_SNOW, SKY_STORM } from './skyKinds';
-import { SPELL_COUNT, SPELL_EMBERS, SPELL_HUNGER, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_RAPTOR, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WIND } from './spells';
+import { SPELL_COUNT, SPELL_EMBERS, SPELL_FEVER, SPELL_HUNGER, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_RAPTOR, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WIND } from './spells';
 
 export const STRONG_PCT = 125, FAST_PCT = 150, SLOW_PCT = 67;
 export const STORM_CHAIN = 5;
@@ -26,13 +26,15 @@ export function strongOn(spell: number): readonly number[] {
     case SPELL_VEIL: return [MIREFEN];
     case SPELL_TRANCE: return [GREENWOOD];
     case SPELL_RAPTOR: return [STONECROWN];
+    case SPELL_FEVER: return [GOLDGRASS];
     default: return [];
   }
 }
 /** The skies a spell charges faster under, and slower (SKY_ bits). */
 export function chargesIn(spell: number): number {
   switch (spell) {
-    case SPELL_SPEAR: return SKY_STORM;
+    case SPELL_SPEAR:
+    case SPELL_FEVER: return SKY_STORM;
     case SPELL_WIND: return SKY_SAND;
     case SPELL_HUNGER:
     case SPELL_VEIL: return SKY_RAIN;
@@ -44,7 +46,7 @@ export function chargesIn(spell: number): number {
 export const slowedIn = (spell: number): number => (spell === SPELL_EMBERS ? SKY_RAIN | SKY_SNOW : 0);
 
 /** Step 159: whether that ground makes a spell last longer rather than reach wider (its target circle stays as it is). */
-export const lastsLonger = (spell: number): boolean => spell === SPELL_VEIL || spell === SPELL_RAPTOR;
+export const lastsLonger = (spell: number): boolean => spell === SPELL_VEIL || spell === SPELL_RAPTOR || spell === SPELL_FEVER;
 
 /** How strong a spell is on a terrain (per cent). */
 export const strengthOn = (spell: number, terrain: number): number => (strongOn(spell).includes(terrain) ? STRONG_PCT : 100);
@@ -73,7 +75,8 @@ function gain(spell: number): string {
     case SPELL_TRANCE: return '25% wider';
     case SPELL_WIND: return 'travels 25% further';
     case SPELL_QUAKE: return 'shakes 25% wider';
-    case SPELL_VEIL: return 'lasts 25% longer';
+    case SPELL_VEIL:
+    case SPELL_FEVER: return 'lasts 25% longer';
     case SPELL_RAPTOR: return 'hunts 25% longer';
     default: return '';
   }

@@ -16,7 +16,6 @@ import { ALIVE, DOWN } from '../sim/units';
 import { LAND, SPELL_FEATHER, SPELL_GATE, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_HOST, SPELL_MIRROR, SPELL_TRANCE, SPELL_FEVER, SPELL_HAVEN, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_SICK, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD } from '../sim/spells';
 
 const COL: Record<number, [THREE.Color, THREE.Color]> = {
-  [SPELL_FEVER]: [new THREE.Color(3.2, 0.7, 0.25), new THREE.Color(0.5, 0.05, 0.02)],
   [SPELL_WARD]: [new THREE.Color(0.9, 1.8, 2.6), new THREE.Color(0.1, 0.3, 0.6)],
   [SPELL_VEIL]: [new THREE.Color(0.9, 0.95, 1.0), new THREE.Color(0.3, 0.32, 0.35)],
   [SPELL_SWIFT]: [new THREE.Color(1.2, 2.0, 1.5), new THREE.Color(0.1, 0.3, 0.2)],
@@ -98,7 +97,7 @@ export class BlessView {
     let dome = 0;
     for (const z of S.zones) {
       // Step 28/30/59: Call of Kin, Spirit Ward, Wasting Fever and Mist Veil are drawn by callFx.ts / wardFx.ts / feverFx.ts / veilFx.ts.
-      if (z.spell === SPELL_CALL || z.spell === SPELL_WARD || z.spell === SPELL_SICK || z.spell === SPELL_VEIL || z.spell === SPELL_TRANCE) continue; // (step 160: the song: tranceFx.ts)
+      if (z.spell === SPELL_CALL || z.spell === SPELL_WARD || z.spell === SPELL_SICK || z.spell === SPELL_VEIL || z.spell === SPELL_TRANCE || z.spell === SPELL_FEVER) continue; // (tranceFx.ts, warFx.ts)
       const at = this.onGround(z.at, new THREE.Vector3());
       const up = at.clone().normalize();
       const rM = (z.r * R) / SPHERE_UNITS;
@@ -137,15 +136,11 @@ export class BlessView {
     // People carrying a blessing (the view shows every tribe's: the test range only has the player's).
     for (const u of this.world.units.list) {
       if (u.state !== ALIVE && u.state !== DOWN) continue;
-      const fev = u.feverT > tick, sw = u.swiftT > tick, sick = u.sickT > tick, fear = u.fearT > tick;
+      const sw = u.swiftT > tick, sick = u.sickT > tick, fear = u.fearT > tick;
       const ph = u.phantomT > 0 && u.village === this.viewer;
-      if (!fev && !sw && !sick && !fear && !ph) continue;
+      if (!sw && !sick && !fear && !ph) continue;
       const p = this.onGround(u.p, this.v, 0.9);
       const up = this.w.copy(p).normalize();
-      if (fev && Math.random() < dt * 10) {
-        const [a, b] = COL[SPELL_FEVER];
-        fire.glow(p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5)), up.clone().multiplyScalar(1.2), 0.035, 0.8, a, b, 0.5, 0.5);
-      }
       if (sw && u.speed > 0 && Math.random() < dt * 14) {
         const [a, b] = COL[SPELL_SWIFT];
         const foot = p.clone().addScaledVector(up, -0.8);

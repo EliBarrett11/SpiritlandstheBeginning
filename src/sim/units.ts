@@ -10853,7 +10853,7 @@ export class Units {
       let n = listeners.get(s.id) ?? 0;
       for (const f of this.fighters) {
         if (n >= COMBAT.listenMax) break;
-        if (f.state !== ALIVE || f.listen || f.vessel || f.type === CALLER || f.role === ROLE_SINGER || !this.hostile(s, f) || f.wardT > this.tickNo || this.atBlows(f)) continue;
+        if (f.state !== ALIVE || f.listen || f.vessel || f.type === CALLER || f.role === ROLE_SINGER || !this.hostile(s, f) || f.wardT > this.tickNo || f.feverT > this.tickNo || this.atBlows(f)) continue;
         // (Step 152: whatever its orders, it stops and listens; only one trading blows does not hear.)
         if (dist2(f.p, s.p) > R2) continue;
         this.startListen(f, s);
@@ -10912,7 +10912,7 @@ export class Units {
   /** A listener: converted after 8 s (Kin) or 14 s (warriors); released if the chant stops. */
   private listenTick(f: Unit): void {
     const s = this.byId(f.listen);
-    if (!s || s.state !== ALIVE || !s.chant || f.wardT > this.tickNo) {
+    if (!s || s.state !== ALIVE || !s.chant || f.wardT > this.tickNo || f.feverT > this.tickNo) {
       f.listen = 0;
       f.listenT = 0;
       if (f.type === KIN && !isWarrior(f)) this.goLife(f);
