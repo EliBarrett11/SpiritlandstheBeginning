@@ -5,7 +5,7 @@
  * Flight, Impact). Graphics only: never read by the rules.
  */
 import * as THREE from 'three/webgpu';
-import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_HOST, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_RAPTOR, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND } from '../sim/spells';
+import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_HOST, SPELL_STEP, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_RAPTOR, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 
 export type LookValues = Record<string, number | string>;
 
@@ -568,7 +568,23 @@ export const HOST_LOOK: LookValues = {
   trail: 7, // smoke a second off a runner
 };
 
-export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK, [SPELL_QUAKE]: QUAKE_LOOK, [SPELL_LEVEL]: LEVEL_LOOK, [SPELL_BRIDGE]: RISE_LOOK, [SPELL_SICK]: FEVER_LOOK, [SPELL_HUNGER]: HUNGER_LOOK, [SPELL_SWARM]: SWARM_LOOK, [SPELL_VEIL]: VEIL_LOOK, [SPELL_TRANCE]: TRANCE_LOOK, [SPELL_RAPTOR]: RAPTOR_LOOK, [SPELL_FEVER]: WAR_LOOK, [SPELL_HOST]: HOST_LOOK };
+/** Spirit Step (step 164): src/render/stepFx.ts (the rings, the threads, the streaks), the light in their bodies in
+ *  people.ts, the cast in caller.ts. */
+export const STEP_LOOK: LookValues = {
+  // Colours.
+  beadColour: '#7ff0e4', // her bead
+  lightColour: '#3fe0d2', // the light
+  coreColour: '#e9fff8', // its middle
+  deepColour: '#0f7f8f', // its edges
+  beadGlow: 1.3,
+  core: 1.6,
+  glow: 1.1,
+  // Their bodies while they are light.
+  body: 0.9,
+  bodyRim: 1.5,
+};
+
+export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK, [SPELL_QUAKE]: QUAKE_LOOK, [SPELL_LEVEL]: LEVEL_LOOK, [SPELL_BRIDGE]: RISE_LOOK, [SPELL_SICK]: FEVER_LOOK, [SPELL_HUNGER]: HUNGER_LOOK, [SPELL_SWARM]: SWARM_LOOK, [SPELL_VEIL]: VEIL_LOOK, [SPELL_TRANCE]: TRANCE_LOOK, [SPELL_RAPTOR]: RAPTOR_LOOK, [SPELL_FEVER]: WAR_LOOK, [SPELL_HOST]: HOST_LOOK, [SPELL_STEP]: STEP_LOOK };
 
 const colours = new Map<string, THREE.Color>();
 /** A colour value as a (cached) THREE.Color. */

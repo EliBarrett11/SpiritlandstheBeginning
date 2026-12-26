@@ -23,6 +23,7 @@ import { HungerFx, type HungerNow } from './hungerFx';
 import { RaptorFx, type RaptorCast, type RaptorNow } from './raptorFx';
 import { TranceFx, type TranceCast, type TranceLand, type TranceOne } from './tranceFx';
 import { WarFx, type WarCast, type WarLand, type WarOne } from './warFx';
+import { StepFx, stepBody, type StepCast, type StepJump } from './stepFx';
 import { HostFx, type HostCast, type HostLand, type HostOne } from './hostFx';
 import { VeilFx, type VeilBank, type VeilCast, type VeilEnd, type VeilOne } from './veilFx';
 import { FeverFx, type FeverCloud, type FeverFlight, type FeverSick } from './feverFx';
@@ -34,8 +35,8 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { HEAD_RULES } from '../sim/heads';
-import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, ROLE_EMBER, Units, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_HOST, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_RAPTOR, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
+import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, ROLE_WANDERER, ROLE_EMBER, Units, type Unit } from '../sim/units';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_HOST, SPELL_STEP, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_RAPTOR, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -180,6 +181,8 @@ export class SpellView {
     this.bolts.group.add(this.war.group);
     this.host = new HostFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.host.group);
+    this.step = new StepFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.step.takeCm / 100);
+    this.bolts.group.add(this.step.group);
     this.bolts.group.add(this.swarm.group);
     const sp = d.world.units.spells.spears;
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
@@ -461,6 +464,9 @@ export class SpellView {
   private readonly feveredFrom = new Map<number, number>();
   /** Mist Veil's look (src/render/veilFx.ts). */
   readonly veil: VeilFx;
+  /** Spirit Step's look (src/render/stepFx.ts), and who is on one now (id -> light, there: kin.ts draws them so). */
+  readonly step: StepFx;
+  readonly stepping = new Map<number, { light: number; there: number }>();
   /** Shadow Host's look (src/render/hostFx.ts), and the last phantom's end shown. */
   readonly host: HostFx;
   private popSeen = -1;
@@ -679,6 +685,31 @@ export class SpellView {
       for (const p of U.pops) if (p.at > this.popSeen) gone.push(this.dirAt(p.p, new THREE.Vector3()));
       if (U.pops.length) this.popSeen = Math.max(this.popSeen, U.pops[U.pops.length - 1].at);
       this.host.update(dt * this.fxRate, this.d.camera, hCasts, hLands, ones, gone);
+    }
+    // Spirit Step (step 164): the rings, who is turning to light, their way over, and them standing solid again.
+    {
+      const ct = SPELLS[SPELL_STEP].castTicks / 10, now = tick + alpha, r = (LAND.step.takeCm / 100) * (SPHERE_UNITS / R);
+      const sCasts: StepCast[] = [], sJumps: StepJump[] = [];
+      this.stepping.clear();
+      for (const u of U.list) {
+        if (u.order !== ORDER_CAST || u.spell !== SPELL_STEP || u.castTick < 0) continue;
+        const t = (now - u.castTick) / 10, who: THREE.Vector3[] = [], b = stepBody(t - ct);
+        for (const q of U.list) {
+          if (q.village !== u.village || q.role === ROLE_WANDERER || q.state !== ALIVE || q.inside || q.onTower) continue;
+          if (Math.hypot(q.p[0] - u.p[0], q.p[1] - u.p[1], q.p[2] - u.p[2]) > r) continue;
+          who.push(this.dirAt(q.p, new THREE.Vector3()));
+          if (b.light > 0) this.stepping.set(q.id, b);
+        }
+        sCasts.push({ key: u.id * 100000 + u.castTick, feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t, left: ct - t, who });
+      }
+      for (const j of U.jumps) {
+        const t = (now - j.at) / 10;
+        if (!j.who.length || t > 1.8) continue;
+        const b = stepBody(Math.max(0, t));
+        for (const w of j.who) this.stepping.set(w.id, b);
+        sJumps.push({ from: this.dirAt(j.a, new THREE.Vector3()), to: this.dirAt(j.b, new THREE.Vector3()), t: Math.max(0, t), ways: j.who.map((w) => ({ a: this.dirAt(w.a, new THREE.Vector3()), b: this.dirAt(w.b, new THREE.Vector3()) })) });
+      }
+      this.step.update(dt * this.fxRate, this.d.camera, sCasts, sJumps);
     }
     // Whirlwinds (step 29): drawn by WindFx (the funnel, its cloud, dust ring and debris).
     const tw: WindNow[] = U.winds.map((w) => ({

@@ -3178,8 +3178,9 @@ export class Units {
     if (spell === SPELL_STEP) {
       const r = unitsFromCm(LAND.step.takeCm);
       const ids = this.list.filter((u) => u.village === v && u.role !== ROLE_WANDERER && u.state === ALIVE && !u.inside && !u.onTower && dist2(u.p, from) <= r * r).map((u) => u.id);
+      const was = ids.map((id) => [...this.byId(id)!.p] as V);
       this.warp(ids, at);
-      this.jump(from, at);
+      this.jump(from, at, ids.map((id, k) => ({ id, a: was[k], b: [...this.byId(id)!.p] as V })));
     } else if (spell === SPELL_GATE) {
       this.gates.push({ id: this.nextGate++, village: v, a: onSphere(from), b: onSphere(at), t0: T, until: T + LAND.gate.ticks });
     } else if (spell === SPELL_FEATHER) {
@@ -3264,8 +3265,8 @@ export class Units {
     }
   }
 
-  private jump(a: readonly number[], b: readonly number[]): void {
-    this.jumps.push({ a: [a[0], a[1], a[2]], b: [b[0], b[1], b[2]], at: this.tickNo });
+  private jump(a: readonly number[], b: readonly number[], who: readonly { id: number; a: V; b: V }[] = []): void {
+    this.jumps.push({ a: [a[0], a[1], a[2]], b: [b[0], b[1], b[2]], at: this.tickNo, who });
     if (this.jumps.length > 32) this.jumps.shift();
   }
 
@@ -9775,7 +9776,7 @@ export class Units {
    * to, when) for the view's flash at both ends. */
   readonly gates: Gate[] = [];
   readonly raptors: Raptor[] = [];
-  readonly jumps: { readonly a: V; readonly b: V; readonly at: number }[] = [];
+  readonly jumps: { readonly a: V; readonly b: V; readonly at: number; /** Step 164: a Spirit Step's people and each one's own way. */ readonly who: readonly { id: number; a: V; b: V }[] }[] = [];
   /** Spell book batch 6: the Last Gathering (its ring's middle, who cast it, when, the winning tribe: -1 not yet,
    * -2 nobody left), or null. */
   gathering: { readonly at: V; readonly village: number; readonly t0: number; winner: number; ended: number } | null = null;

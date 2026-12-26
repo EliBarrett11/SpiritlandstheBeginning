@@ -148,7 +148,7 @@ export const SPELLS: readonly SpellInfo[] = [
   { name: 'Shadow Host', cost: 1200, max: 1, rangeCm: 2500, castTicks: 30, big: true, page: 4, ready: true, icon: -1, mark: '♞',
     effect: 'Eight shadow warriors (5 Shieldbearers, 3 Emberthrowers) rise from the ground at the target for 40 s under your orders. Enemies see real warriors and fight them, but they do no harm: one hit and each is smoke.' },
   { name: 'Spirit Step', cost: 900, max: 2, rangeCm: 8000, castTicks: 20, big: false, page: 6, ready: true, icon: -1, mark: '⇝',
-    effect: 'She and your people within 6 m of her vanish and appear at the target, up to 80 m away.' },
+    effect: 'She and your people within 6 m of her turn to light and appear at the target, up to 80 m away: over water, over cliffs, out of a lost fight.' },
   { name: 'Spirit Gate', cost: 1050, max: 1, rangeCm: 6000, castTicks: 30, big: true, page: 6, ready: true, icon: -1, mark: '◎',
     effect: 'Two linked rings for 60 s, one at her feet and one at the target (up to 60 m): any of yours who steps into one comes out of the other.' },
   { name: 'Feather Walk', cost: 600, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 6, ready: true, icon: -1, mark: '❦',
@@ -1722,4 +1722,4 @@ export class Spells {
  * Step 31: the spells in the live game (the player's Spirit console and the rival's book), in the console's order.
  * The rest stay in the table for the Spell Workshop and the tests, but are not offered in a match.
  */
-export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM, SPELL_VEIL, SPELL_TRANCE, SPELL_RAPTOR, SPELL_FEVER, SPELL_HOST];
+export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM, SPELL_VEIL, SPELL_TRANCE, SPELL_RAPTOR, SPELL_FEVER, SPELL_HOST, SPELL_STEP];

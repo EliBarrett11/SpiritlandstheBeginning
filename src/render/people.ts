@@ -31,7 +31,7 @@ import { OUTFITS as ALL_TRIBES, punchStrikeFrame, logRestFrame, spiritShowMask, 
 import { tumbleRig, type TumbleRig } from './tumble';
 import type { Placement } from './kinProps';
 import { outlineMask } from './post';
-import { HOST_LOOK, VEIL_LOOK, WAR_LOOK, lookColour, lookNum } from './spellLooks';
+import { HOST_LOOK, STEP_LOOK, VEIL_LOOK, WAR_LOOK, lookColour, lookNum } from './spellLooks';
 import { STAFF_FEATHERS } from './staff';
 import { crown, headband, owlHeaddress, shawl } from './tribeCloth';
 import { TRIBE_SIGNS } from './tribeSigns';
@@ -1238,7 +1238,7 @@ const nlerp = (a: N, b: N, t: N): N => {
   return q.div(max(float(1e-6), dot(q, q).sqrt()));
 };
 
-/** Instance layout (16 floats): feet xyz + scale | frame quaternion | slot, tribe, skin tint, fade | hair darkness, hover flag + 2 x the Mist Veil (over 1: War Fever, over 2: a shadow) in 50ths, sway x, z. */
+/** Instance layout (16 floats): feet xyz + scale | frame quaternion | slot, tribe, skin tint, fade | hair darkness, hover flag + 2 x the Mist Veil (over 1: War Fever, over 2: a shadow, over 3: light) in 50ths, sway x, z. */
 const INST_STRIDE = 16;
 const INST = ['iP', 'iQ', 'iS', 'iL'] as const;
 
@@ -1543,19 +1543,21 @@ function veiled(col: N, mist: N, n: N | null): N {
   const veil = mist.mul(step(mist, 1.005));
   // (Step 163: over 2, one of a Shadow Host as its own side sees it: sunk into the dark.)
   const sh = lookColour(HOST_LOOK.shadeColour);
-  col = mix(col, vec3(sh.r, sh.g, sh.b), max(float(0), mist.sub(2.005)).min(float(1)).mul(lookNum(HOST_LOOK, 'shade')));
+  col = mix(col, vec3(sh.r, sh.g, sh.b), max(float(0), mist.sub(2.005)).min(float(1)).mul(step(mist, 3.005)).mul(lookNum(HOST_LOOK, 'shade')));
   const c = lookColour(VEIL_LOOK.ghostColour);
   const rim = n ? pow(float(1).sub(abs(dot(n.normalize(), normalize(cameraPosition.sub(positionWorld))))), float(1.4)) : float(0.4);
   return mix(col, vec3(c.r, c.g, c.b), veil.mul(rim.mul(lookNum(VEIL_LOOK, 'ghostRim')).add(lookNum(VEIL_LOOK, 'ghost'))));
 }
 /** Step 162: the same number over 1 is War Fever (1 + how strong): their edges glow like coals, beating with the blood. */
 function fevered(mist: N, n: N | null): N {
-  const c = lookColour(WAR_LOOK.bodyColour), k = max(float(0), mist.sub(1.005)).min(float(1)).mul(step(mist, 2.005)), s = max(float(0), mist.sub(2.005)).min(float(1)), h = lookColour(HOST_LOOK.lightColour);
+  const c = lookColour(WAR_LOOK.bodyColour), k = max(float(0), mist.sub(1.005)).min(float(1)).mul(step(mist, 2.005)), s = max(float(0), mist.sub(2.005)).min(float(1)).mul(step(mist, 3.005)), g = max(float(0), mist.sub(3.005)).min(float(1)), l = lookColour(STEP_LOOK.lightColour), w = lookColour(STEP_LOOK.coreColour), h = lookColour(HOST_LOOK.lightColour);
   const rim = n ? pow(float(1).sub(abs(dot(n.normalize(), normalize(cameraPosition.sub(positionWorld))))), float(1.7)) : float(0.35);
   // (Two quick beats and a rest, as a heart has.)
   const beat = pow(sin(time.mul(7.5)).mul(0.5).add(0.5), float(3)).mul(0.5).add(pow(sin(time.mul(7.5).sub(1.1)).mul(0.5).add(0.5), float(3)).mul(0.3)).add(0.5);
   return vec3(c.r, c.g, c.b).mul(k).mul(beat).mul(rim.mul(lookNum(WAR_LOOK, 'bodyRim')).add(lookNum(WAR_LOOK, 'body')))
-    .add(vec3(h.r, h.g, h.b).mul(s).mul(pow(rim, float(1.5))).mul(lookNum(HOST_LOOK, 'shadeRim'))); // (and a Shadow Host's cold edges)
+    .add(vec3(h.r, h.g, h.b).mul(s).mul(pow(rim, float(1.5))).mul(lookNum(HOST_LOOK, 'shadeRim')))
+    // (A Shadow Host's cold edges; step 164: and the light of those on a Spirit Step.)
+    .add(vec3(l.r, l.g, l.b).mul(lookNum(STEP_LOOK, 'body')).add(vec3(w.r, w.g, w.b).mul(rim).mul(lookNum(STEP_LOOK, 'bodyRim'))).mul(g));
 }
 /** Dithered fade: f < 1.5 draws where noise < f; f >= 2 is the other half of a cross-fade (noise >= f - 2). */
 function keep(f: N): N {
@@ -1603,7 +1605,7 @@ export interface PeopleItem {
   /** 0..1 near detail (1 = fully near), and the hut-door fade. */
   near: number;
   fade: number;
-  /** Step 159: how far a Mist Veil has closed round them (0..1); step 162: 1 + how strong War Fever is in them (1..2); step 163: 2 + how much a shadow they are (2..3). */
+  /** Step 159: how far a Mist Veil has closed round them (0..1); step 162: 1 + how strong War Fever is in them (1..2); step 163: 2 + how much a shadow they are (2..3); step 164: 3 + how much they are light, on a Spirit Step (3..4). */
   veil?: number;
   /** Clip rows (absolute texture rows) and the blend; the clip and frame used for props. */
   clip: string;

@@ -3173,6 +3173,8 @@ async function boot(): Promise<void> {
       kin.fevered.clear();
       for (const u of world.units.list) if (u.feverT > world.tick) kin.fevered.add(u.id);
       kin.shades.clear();
+      kin.stepping.clear();
+      for (const [id, b] of spellView.stepping) kin.stepping.set(id, b);
       for (const u of world.units.list) if (u.phantomT && u.type !== CALLER) kin.shades.set(u.id, { own: u.village === PLAYER_VILLAGE, t: (world.tick + alpha - (u.phantomT - LAND.host.ticks)) / 10 });
       // Step 14c: people the player cannot see now are not drawn.
       if (fogMap) {
