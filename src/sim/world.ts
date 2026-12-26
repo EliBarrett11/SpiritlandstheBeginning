@@ -14,7 +14,8 @@ import { Units, UNIT_COMMAND_KINDS, type UnitCommand } from './units';
 import { DayClock } from './dayClock';
 import { Vision, VISION, type Eye } from './vision';
 import { CIRCLE, DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, TOWER } from './buildings';
-import { ALIVE, CALLER, ROLE_KIN, ROLE_WANDERER } from './units';
+import { ALIVE, CALLER, ROLE_KIN, ROLE_SHADE, ROLE_WANDERER, type Unit } from './units';
+import { SCOUT } from './scouting';
 import { DESERT_RULES, SINGING_DUNE } from './desert';
 import { MIRE_RULES } from './mire';
 import { SHORE_RULES } from './shore';
@@ -209,6 +210,13 @@ export class World {
     this.accum = (this.accum + this.rng.nextInt(1000)) | 0;
   }
 
+  /** How far someone sees on plain ground (metres): eyes() then adds what the ground and spells do to it. */
+  private baseSightM(u: Unit): number {
+    if (u.type === CALLER) return VISION.callerM;
+    if (u.role === ROLE_SHADE) return u.lookout && u.lookT >= SCOUT.settleTicks ? VISION.lookoutM : VISION.shadeM;
+    return u.role > ROLE_KIN ? VISION.warriorM : VISION.kinM;
+  }
+
   /** Step 14c: everything that sees: living people (not Wanderers) and standing buildings. */
   eyes(): Eye[] {
     const out: Eye[] = [];
@@ -223,7 +231,7 @@ export class World {
           continue;
         }
       }
-      let sight: number = u.type === CALLER ? VISION.callerM : u.role > ROLE_KIN ? VISION.warriorM : VISION.kinM;
+      let sight: number = this.baseSightM(u);
       // Step 81: open desert: people standing on it see further.
       // (Step 87: much further from the Singing Dune's crest.)
       if (this.units.dry[u.point] === 3) sight = Math.trunc((sight * SINGING_DUNE.sightPct) / 100);

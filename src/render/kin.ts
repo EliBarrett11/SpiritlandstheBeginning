@@ -10,6 +10,7 @@ import { HAIR_TONES, kinLook, SKIN_TONES, type KinLook } from './kinLook';
 import { R } from './terrainMath';
 import { applyLayers, applyLook, blendPose, legacyBlendPose, halfToFloat, linkRatios, qmul, qrot, skeleton, type KinAnim, type Layers, type Q4, type Skeleton, type V3 } from './kinPose';
 import type { FireSource } from './fireLight';
+import { ERRAND_FIRE } from '../sim/scouting';
 import { ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
 import { footShift, gaitOf, hipDrop, newLean, onFeet, SLOPE_MAX, stepLean, type Lean } from './stride';
 import { poseCut } from './deadBlend';
@@ -2025,7 +2026,7 @@ export class KinView {
       else if (u.role === ROLE_SHIELD && (u.acting || (u.drill === DRILL_PRACTICE && !this.idlePractice(u)))) st = 'club-ready';
       else if (u.role === ROLE_SHADE && u.drill === DRILL_PRACTICE) st = 'kneel';
       // Step 11a: a Shade lighting a building kneels at it.
-      if (u.role === ROLE_SHADE && u.fireB && u.acting) st = 'kneel';
+      if (u.role === ROLE_SHADE && ((u.fireB && u.errand === ERRAND_FIRE && u.acting) || u.lookout)) st = 'kneel';
     }
     if (st !== p.warSt) {
       if (p.warSt && p.stance === p.warSt) {

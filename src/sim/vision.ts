@@ -20,6 +20,9 @@ export const VISION = {
   kinM: 18,
   warriorM: 22,
   callerM: 30,
+  /** Step 154: a Shade, and one settled on its Lookout (hidden, standing still). */
+  shadeM: 35,
+  lookoutM: 50,
   hutM: 16,
   lodgeM: 18,
   circleM: 26,

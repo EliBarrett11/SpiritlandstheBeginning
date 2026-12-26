@@ -6,6 +6,8 @@ import { CAP_RAD, dirToMap, groundColour, mapFrame, mapToDir, type MapFrame, typ
 export interface MapDot {
   p: readonly number[];
   tribe: number;
+  /** Step 154: marked by your Shades. */
+  marked?: boolean;
   kind: 'unit' | 'warrior' | 'caller' | 'building' | 'village' | 'food' | 'herd';
 }
 
@@ -267,6 +269,13 @@ export class Minimap {
           g.fillStyle = col;
           const r = dt.kind === 'warrior' ? 2.2 : 1.6;
           g.fillRect(q.x - r, q.y - r, r * 2, r * 2);
+        }
+        if (dt.marked) {
+          g.strokeStyle = '#fff3cf';
+          g.lineWidth = 1.2;
+          g.beginPath();
+          g.arc(q.x, q.y, 4.6, 0, Math.PI * 2);
+          g.stroke();
         }
       }
     // Step 17d: alert flashes: two rings closing in on the place, then fading. Step 102: longer, with a bright spot in

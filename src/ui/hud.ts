@@ -4,7 +4,7 @@ import { ICON_BUILD, ICON_CHOP, ICON_HUT, ICON_IDLE, ICON_KIN, ICON_LIFE, ICON_L
 import { MANA, type TribeMagic } from '../sim/spells';
 import { manaLost, manaUse } from './spellBar';
 import { ICON_FIRE, ICON_MANA, ICON_PRAY, ICON_CANOE, ICON_BALLOON, ICON_LAND } from './icons';
-import { ICON_AMOVE, ICON_ATTACK, ICON_DISGUISE, ICON_EMBER, ICON_GUARD, ICON_HOLD, ICON_PATROL, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_SNEAK, ICON_WARRIOR } from './icons';
+import { ICON_AMOVE, ICON_ATTACK, ICON_DISGUISE, ICON_EMBER, ICON_GUARD, ICON_EYE, ICON_HOLD, ICON_MARK, ICON_PATROL, ICON_SHADE, ICON_SHIELD, ICON_SINGER, ICON_SNEAK, ICON_WARRIOR } from './icons';
 
 /** Step 10b: the kinds in a selection (role 0 Kin .. 4 Shade): icon, one, many. */
 const KINDS: [string, string, string][] = [
@@ -45,7 +45,7 @@ export interface HudInfo {
   /** Step 9b: what the first selected Kin is doing. */
   doing: string;
   /** An order button waiting for a click on the ground or a tree (step 10b: or a dummy). */
-  mode: 'move' | 'chop' | 'attack' | 'amove' | 'guard' | 'patrol' | 'repair' | 'fire' | null;
+  mode: 'move' | 'chop' | 'attack' | 'amove' | 'guard' | 'patrol' | 'repair' | 'fire' | 'mark' | null;
   /** Step 9b: the build bar shown without a selection (B), and a Hut plot being placed. */
   build: boolean;
   placing: boolean;
@@ -80,6 +80,9 @@ export interface HudHandlers {
   hold(): void;
   disguise(): void;
   sneak(): void;
+  /** Step 154: Shades hide and watch from where they stand; mark an enemy. */
+  lookout(): void;
+  mark(): void;
   narrow(role: number): void;
   /** Step 12a: the selected Kin kneel at the Spirit Circle and pray. */
   pray(): void;
@@ -106,7 +109,7 @@ const LODGE_BTNS: [number, string, number, string][] = [
   [4, 'Shieldbearer', 8, 'Shieldbearer lodge: a tall gabled hall; trains Shieldbearers, the front line. 8 wood, 3 x 3 plot.'],
   [5, 'Emberthrower', 10, 'Emberthrower lodge: a stone round house with a chimney; trains Emberthrowers, who hurl fire. 10 wood, 3 x 3 plot.'],
   [6, 'Truthsinger', 10, 'Truthsinger lodge: a painted drum-house; trains Truthsingers, whose chant makes enemies sit. 10 wood, 3 x 3 plot.'],
-  [7, 'Shade', 8, 'Shade lodge: a hidden pit-house, dug first; trains Shades, unseen scouts. 8 wood, 3 x 3 plot.'],
+  [7, 'Shade', 8, 'Shade lodge: a hidden pit-house, dug first; trains Shades, who see furthest, hide on lookout, and steal secrets and set fires in disguise. 8 wood, 3 x 3 plot.'],
   [8, 'Watch Tower', 6, 'Watch Tower: sees 45 m round; right-click it with warriors and one stands on its platform, or with your Spiritcaller and she climbs in (her spells reach half as far again; it soaks the first 3 fireballs; an enemy at the door can pull her out). 6 wood, 2 x 2 plot.'],
   [9, 'Dock', 6, 'Dock: a boat shed and pier, half on the shore and half over the water (the plot snaps to the nearest place that fits). Right-click it with Kin: each makes a canoe for five (4 wood). 6 wood, 2 x 4 plot.'],
   [10, 'Balloon Hut', 8, 'Balloon Hut: right-click it with Kin: each makes a hide balloon for two (3 wood), which flies over land and water. 8 wood, 3 x 3 plot.'],
@@ -124,8 +127,10 @@ const BUTTONS: [Exclude<keyof HudHandlers, 'lodge' | 'narrow' | 'pick' | 'army' 
   ['guard', 'Guard', 'T', ICON_GUARD, 'Guard: then click a spot. They stay within 8 m of it, strike what comes near, and return. Click your Spiritcaller instead and they go wherever she goes.'],
   ['patrol', 'Patrol', 'X', ICON_PATROL, 'Patrol: then click a spot. They walk there and back, over and over, and fight what they meet.'],
   ['hold', 'Stand ground', 'Z', ICON_HOLD, 'Stand ground: they never take a step by themselves, and strike only what is in reach.'],
-  ['disguise', 'Disguise', 'V', ICON_DISGUISE, "Disguise: Shades put on another tribe's look (each press the next tribe, then their own again). Shift+V takes it off."],
+  ['disguise', 'Disguise', 'V', ICON_DISGUISE, "Disguise: Shades put on another tribe's look (each press the next tribe, then their own again). Shift+V takes it off. In disguise, right-click an enemy lodge, Storehouse, woodpile or Spirit Circle to steal its secrets."],
   ['sneak', 'Sneak', 'N', ICON_SNEAK, 'Sneak: Shades go slowly, bent low (1.8 m/s). Press again to walk.'],
+  ['lookout', 'Lookout', 'U', ICON_EYE, 'Lookout: Shades crouch where they stand. After 3 s still they are hidden and see 50 m (35 m otherwise). Enemies notice them within 8 m; enemy Shades and anyone up on a Watch Tower from further. With Shift: after their other orders.'],
+  ['mark', 'Mark', 'Y', ICON_MARK, 'Mark: then click an enemy. It and those of its tribe close by stay on your map for a minute, wherever they go. A Shade keeps one mark at a time. (Right-click does it too, in disguise or on Lookout.)'],
   ['repair', 'Repair', 'R', ICON_BUILD, 'Repair: then click one of your buildings. A burning one: they beat the fire out (two put it out), then mend it with wood (1 log a 100 health).'],
   ['setFire', 'Set fire', 'B', ICON_FIRE, 'Set fire: then click an enemy building. The Shade kneels for 6 s and lights it; the disguise is gone after.'],
   ['chant', 'Chant', 'K', ICON_SINGER, 'Chant: Truthsingers sing where they stand. Enemies within 7 m sit and listen, and join you after 8 s (Kin) or 14 s (warriors). Hurting or moving the singer breaks it.'],
@@ -134,7 +139,7 @@ const BUTTONS: [Exclude<keyof HudHandlers, 'lodge' | 'narrow' | 'pick' | 'army' 
   ['life', 'Village life', 'L', ICON_LIFE, 'Village life: they go home to the village (a carried log is put down).'],
 ];
 /** Step 10b: which buttons need Kin, warriors or Shades in the selection. */
-const NEEDS: Record<string, 'kin' | 'war' | 'shade' | 'singer' | 'aboard'> = { land: 'aboard', chop: 'kin', life: 'kin', pray: 'kin', repair: 'kin', amove: 'war', guard: 'war', patrol: 'war', hold: 'war', disguise: 'shade', sneak: 'shade', setFire: 'shade', chant: 'singer' };
+const NEEDS: Record<string, 'kin' | 'war' | 'shade' | 'singer' | 'aboard'> = { land: 'aboard', chop: 'kin', life: 'kin', pray: 'kin', repair: 'kin', amove: 'war', guard: 'war', patrol: 'war', hold: 'war', disguise: 'shade', sneak: 'shade', lookout: 'shade', mark: 'shade', setFire: 'shade', chant: 'singer' };
 
 /** Step 9b: the build bar: the Hut, and the buildings still to come (greyed). Step 10a: the lodges are in. */
 const LATER: [string, string][] = [
@@ -528,6 +533,7 @@ export class Hud {
       this.btn.get('chop')!.classList.toggle('hud-on', i.mode === 'chop');
       for (const m of ['attack', 'amove', 'guard', 'repair'] as const) this.btn.get(m)!.classList.toggle('hud-on', i.mode === m);
       this.btn.get('setFire')!.classList.toggle('hud-on', i.mode === 'fire');
+      this.btn.get('mark')!.classList.toggle('hud-on', i.mode === 'mark');
       this.warEl.textContent = String(i.war[0]);
       this.warBox.classList.toggle('hud-none', i.war[0] === 0);
       this.warBox.dataset.tip = `Warriors: ${[1, 2, 3, 4].map((r) => `${i.war[r]} ${i.war[r] === 1 ? KINDS[r][1] : KINDS[r][2]}`).join(' · ')}`;

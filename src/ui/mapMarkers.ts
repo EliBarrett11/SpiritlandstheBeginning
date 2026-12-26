@@ -39,6 +39,8 @@ export interface MarkerSources {
   /** What a unit shows: tribe (-1 Wanderer), role (0 Kin .. 4 Shade), whether it is yours. */
   look: (id: number) => { tribe: number; role: number; mine: boolean; caller: boolean } | null;
   selected: () => ReadonlySet<number>;
+  /** Step 154: enemies your Shades have marked: feet (world, written into out), and whether the player sees them now. */
+  marked?: (each: (id: number, feet: THREE.Vector3, seen: boolean) => void) => void;
   /** Standing buildings the player knows of: top (world, written into out), tribe, type, finished. */
   buildings: (each: (top: THREE.Vector3, tribe: number, type: number, done: boolean, mine: boolean) => void) => void;
 }
@@ -300,6 +302,29 @@ export class MapMarkers {
       if (l && l.role > 0) draw(p, 'war');
     }
     for (const p of this.src.callers()) draw(p, 'caller');
+    // Step 154: marked enemies: a ring with four ticks round each, and its marker where the fog hides it.
+    this.src.marked?.((id, feet, seen) => {
+      const look = this.src.look(id);
+      if (!look || behind([feet.x, feet.y, feet.z])) return;
+      const q = this.v.copy(feet).project(camera);
+      if (q.z > 1 || Math.abs(q.x) > 1.02 || Math.abs(q.y) > 1.02) return;
+      const x = ((q.x + 1) / 2) * W, y = ((1 - q.y) / 2) * H;
+      if (!seen) {
+        const s = this.sprite(look.caller ? 'caller' : look.role > 0 ? 'war' : 'kin', TRIBE_MARK[look.tribe & 3], look.mine, look.role > 0 ? ROLE_MARK[look.role] : null);
+        g.globalAlpha = 0.85;
+        if (s) g.drawImage(s, x - 8, y - 8, 16, 16);
+      }
+      g.globalAlpha = 0.9;
+      g.strokeStyle = '#fff3cf';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.arc(x, y, 12, 0, Math.PI * 2);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        g.moveTo(x + dx * 9, y + dy * 9);
+        g.lineTo(x + dx * 16, y + dy * 16);
+      }
+      g.stroke();
+    });
     g.globalAlpha = 1;
     this.ms = performance.now() - t0;
   }

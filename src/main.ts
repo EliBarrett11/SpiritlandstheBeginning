@@ -44,7 +44,7 @@ import { CombatFx } from './render/combatFx';
 import { DizzyFx } from './render/dizzyFx';
 import { TerritoryBorder } from './render/territoryBorder';
 import { CombatOverlay } from './ui/combatOverlay';
-import { MapMarkers } from './ui/mapMarkers';
+import { MapMarkers, TRIBE_MARK } from './ui/mapMarkers';
 import { AlertFeed } from './ui/alerts';
 import { CampfireFx } from './render/campfireFx';
 import { fogU, heatU, jungleMistU, outlineU, PostChain, rainMistU, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
@@ -139,7 +139,8 @@ import { VesselView } from './render/vesselView';
 const vesselPreview: HutTarget[] = [];
 import { BUILD } from './sim/economy';
 import { FED_HUNGRY } from './sim/food';
-import { ALIVE, DEAD, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, type Unit } from './sim/units';
+import { SecretCards } from './ui/secrets';
+import { ALIVE, DEAD, DOWN, ROLE_WANDERER, CALLER, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_LEVEL, DO_PRAY, ROLE_SHADE, ORDER_TRAIN, DUMMY_KIN, DUMMY_STRAW, type Unit } from './sim/units';
 import { WILD_NORMAL } from './sim/wild';
 import type { Building } from './sim/buildings';
 import { PlacementGhost, findHutSpot, hutFrame, hutNear, hutSites, hutSpots, hutTargets, setHutClock, spawnHuts, toNextStage } from './render/hutGame';
@@ -884,7 +885,10 @@ async function boot(): Promise<void> {
   };
   const inspectCard = new InspectCard(TRIBE_DYES);
   if (viewMode || unitView) inspectCard.el.style.display = 'none';
+  const secretCards = new SecretCards(world, TRIBE_MARK);
+  if (viewMode || unitView) secretCards.el.style.display = 'none';
   const updateInspect = (): void => {
+    secretCards.update(PLAYER_VILLAGE % 4);
     if (orders.debug || viewMode || unitView) return inspectCard.update(null);
     if (build.foeId >= 0) {
       const b = world.units.building(build.foeId);
@@ -1023,6 +1027,7 @@ async function boot(): Promise<void> {
     }
   };
   const markerTop = new THREE.Vector3();
+  const markedIds = (): Set<number> => new Set(world.units.marks.flatMap((m) => (m.tribe === PLAYER_VILLAGE % 4 ? m.ids : [])));
   const mapMarkers = new MapMarkers({
     people: () => kin.screenPositions(cam.camera, innerWidth, innerHeight),
     callers: () => callers.screenPositions(cam.camera, innerWidth, innerHeight),
@@ -1036,6 +1041,15 @@ async function boot(): Promise<void> {
       return { tribe: u.tribe, role: u.type === CALLER ? 0 : u.role, mine, caller: u.type === CALLER };
     },
     selected: () => kin.selected,
+    marked: (each) => {
+      for (const id of markedIds()) {
+        const u = world.units.byId(id);
+        if (!u || (u.state !== ALIVE && u.state !== DOWN)) continue;
+        markerTop.set(u.p[0], u.p[1], u.p[2]).normalize();
+        markerTop.multiplyScalar(R + heightField.groundDir(markerTop.x, markerTop.y, markerTop.z) + 0.9);
+        each(id, markerTop, !kin.hidden.has(id) && !callers.hidden.has(id));
+      }
+    },
     buildings: (each) => {
       const tribe = PLAYER_VILLAGE % 4;
       const g = world.units.graph;
@@ -1367,7 +1381,7 @@ async function boot(): Promise<void> {
   const alerts = new AlertFeed(
     world,
     () => PLAYER_VILLAGE,
-    (u) => !fogMap || world.vision.sees(PLAYER_VILLAGE % 4, u.point),
+    (u) => !fogMap || (world.vision.sees(PLAYER_VILLAGE % 4, u.point) && !world.units.hiddenFrom(u, PLAYER_VILLAGE % 4)),
     (at) => cam.rig.flyTo(new THREE.Vector3(at[0], at[1], at[2]).normalize()),
     (at, colour) => minimap.ping(at, colour),
     (p) => !fogMap || fogMap.at(p[0], p[1], p[2]) > 0.9,
@@ -1384,6 +1398,8 @@ async function boot(): Promise<void> {
   if (fogMap) minimap.fogAt = (x, y, z) => fogMap.at(x, y, z);
   const mapDots = (): MapDot[] => {
     const out: MapDot[] = [];
+    // Step 154: enemies your Shades have marked show wherever they are.
+    const markedNow = markedIds();
     // Step 14c: rival villages and buildings only once their ground has been explored.
     const known = (face: number, i: number, j: number): boolean => !fogMap || world.vision.knows(playerTribe, world.units.graph.idOf[face][pointIndex(i, j)]);
     world.terrain.villages.forEach((v, i) => { if (i % 4 === playerTribe || known(v.face, v.i, v.j)) out.push({ p: cubePos(v.face, v.i, v.j), tribe: i % 4, kind: 'village' }); });
@@ -1397,11 +1413,12 @@ async function boot(): Promise<void> {
     for (const h of world.units.food.heaps) if (!fogMap || world.vision.sees(playerTribe, h.point)) out.push({ p: h.p, tribe: -1, kind: 'food' });
     for (const h of world.units.food.herds.list) if (h.beasts.length && (!fogMap || world.vision.sees(playerTribe, h.beasts[0].point))) out.push({ p: h.beasts[0].p, tribe: -1, kind: 'herd' });
     for (const u of world.units.list) {
-      if (u.state !== ALIVE || kin.hidden.has(u.id) || callers.hidden.has(u.id)) continue;
+      const marked = markedNow.has(u.id);
+      if (u.state !== ALIVE || (!marked && (kin.hidden.has(u.id) || callers.hidden.has(u.id)))) continue;
       // A disguised enemy Shade shows as a Kin of the tribe it imitates; Wanderers are grey.
       const masked = u.tribe !== playerTribe && u.disguisedAs >= 0;
       const shown = u.role === ROLE_WANDERER ? -1 : masked ? u.disguisedAs : u.tribe;
-      out.push({ p: u.p, tribe: shown, kind: u.type === CALLER ? 'caller' : u.role > 0 && u.role !== ROLE_WANDERER && !masked ? 'warrior' : 'unit' });
+      out.push({ p: u.p, tribe: shown, kind: u.type === CALLER ? 'caller' : u.role > 0 && u.role !== ROLE_WANDERER && !masked ? 'warrior' : 'unit', marked });
     }
     return out;
   };
@@ -3149,7 +3166,7 @@ async function boot(): Promise<void> {
         kin.hidden.clear();
         callers.hidden.clear();
         for (const u of world.units.list)
-          if (u.tribe !== tribe || u.role === ROLE_WANDERER) if (!world.vision.sees(tribe, u.point)) (u.type === CALLER ? callers.hidden : kin.hidden).add(u.id);
+          if (u.tribe !== tribe || u.role === ROLE_WANDERER) if (!world.vision.sees(tribe, u.point) || world.units.hiddenFrom(u, tribe)) (u.type === CALLER ? callers.hidden : kin.hidden).add(u.id);
       }
       // Step 14d: warriors on a Watch Tower stand on its platform.
       kin.perched.clear();
