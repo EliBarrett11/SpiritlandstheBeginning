@@ -156,7 +156,7 @@ export const SPELLS: readonly SpellInfo[] = [
   { name: 'Night Raptor', cost: 1800, max: 1, rangeCm: 3000, castTicks: 30, big: true, page: 6, ready: true, icon: -1, mark: '🜲',
     effect: 'A huge spirit bird comes out of the sky and hunts enemy people within 25 m of the target for 45 s, one at a time: it stoops, kills, climbs and goes for the next nearest. It never takes a Spiritcaller, and people indoors, on a Watch Tower or under a Mist Veil are safe from it.' },
   { name: 'Last Gathering', cost: 6000, max: 1, rangeCm: 100000, castTicks: 50, big: true, page: 6, ready: true, icon: -1, mark: '⨀',
-    effect: "Every tribe's people out in the open are pulled into a ring of standing stones halfway between the villages and fight there. The last tribe standing in the ring wins the Gathering." },
+    effect: "Everyone of every tribe is torn away into a ring of standing stones between the villages, and nobody leaves it. The last tribe standing wins the match." },
   { name: 'Swallowed Sun', cost: 4500, max: 1, rangeCm: 100000, castTicks: 50, big: true, page: 6, ready: true, icon: -1, mark: '◐',
     effect: 'The sun goes dark for 60 s: every other tribe sees half as far and earns half the mana.' },
 ];
@@ -367,10 +367,13 @@ export const LAND = {
   gate: { ringCm: 150, ticks: 600, againTicks: 30 },
   feather: { radiusCm: 800, ticks: 300 },
   raptor: { ticks: 450, huntCm: 2500, cmPerTick: 140, flyCm: 600, strikeCm: 150, restTicks: 30, firstTicks: 10 },
-  /** Spell book batch 6. Last Gathering: the stone ring's radius (cm), each tribe's people put down this far from its
-   * middle on their own side, how far they look for a foe (cm). Swallowed Sun: how long (ticks), and what the others
+  /** Spell book batch 6. Last Gathering: the stone ring's least radius (cm), how far they look for a foe (cm). Swallowed Sun: how long (ticks), and what the others
    * keep of their sight and income (per cent). */
-  gather: { ringCm: 1800, sideCm: 1100, seekCm: 4000 },
+  /** (Step 165: the ring grows with the people in it, perManCm each, up to ringMaxCm; openPct of it must be clear, dry
+   * ground; each side stands sidePct of its radius out. They stand for holdTicks before
+   * they go for each other. After fightTicks everyone in it loses wearPct of full health a
+   * second. Those in the air at the start are pulled in for lateTicks more.) */
+  gather: { ringCm: 1800, perManCm: 6, ringMaxCm: 3600, sidePct: 58, seekCm: 7500, openPct: 92, holdTicks: 22, fightTicks: 1200, wearPct: 2, lateTicks: 50 },
   sun: { ticks: 600, sightPct: 50, incomePct: 50 },
   /** Ground steeper than this (cm of rise per metre: about 40 degrees) uproots a tree. */
   treeSteepCmPerM: 85,
@@ -1722,4 +1725,4 @@ export class Spells {
  * Step 31: the spells in the live game (the player's Spirit console and the rival's book), in the console's order.
  * The rest stay in the table for the Spell Workshop and the tests, but are not offered in a match.
  */
-export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM, SPELL_VEIL, SPELL_TRANCE, SPELL_RAPTOR, SPELL_FEVER, SPELL_HOST, SPELL_STEP];
+export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM, SPELL_VEIL, SPELL_TRANCE, SPELL_RAPTOR, SPELL_FEVER, SPELL_HOST, SPELL_STEP, SPELL_GATHER];

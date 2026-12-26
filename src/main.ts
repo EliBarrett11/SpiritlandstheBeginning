@@ -48,7 +48,7 @@ import { MapMarkers, TRIBE_MARK } from './ui/mapMarkers';
 import { AlertFeed } from './ui/alerts';
 import { CampfireFx } from './render/campfireFx';
 import { fogU, heatU, jungleMistU, outlineU, PostChain, rainMistU, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
-import { MOUNTAIN_LOOK, lookNum } from './render/spellLooks';
+import { GATHER_LOOK, MOUNTAIN_LOOK, lookNum } from './render/spellLooks';
 import { CLOCK, DAY_S, RATE_DAY, RATE_EVENING } from './sim/dayClock';
 import { dayPart, frameMoon, frameSun, localHour, matchHour, matchSkyFrame, moonDirection, poleAxis, starAngle, sunDirection, wrapHour, type SkyFrame, type V3 } from './render/timeOfDay';
 import { GameCamera, type ViewSpec } from './render/camera';
@@ -1371,6 +1371,7 @@ async function boot(): Promise<void> {
       rebakeHeightCube(groundCube, (x, y, z) => heightField.groundDir(x, y, z), lakeNow, dir, radiusM);
     },
     fire: kin.fire,
+    textures,
     callers,
     camera: cam.camera,
   });
@@ -3471,7 +3472,7 @@ async function boot(): Promise<void> {
       aimLight(sun, sunV);
       aimLight(moon, moonV);
       // Spell book batch 6: the Swallowed Sun dims the sunlight (and the exposure below) while it lasts.
-      sun.tint.setScalar(1 - 0.92 * blessView.dark);
+      sun.tint.setScalar((1 - 0.92 * blessView.dark) * (1 - lookNum(GATHER_LOOK, 'gloom') * spellView.gather.gloom));
       sky.sunDir.copy(sunV);
       sky.moonDir.copy(moonV);
       fogU.sun.value.copy(sunV);

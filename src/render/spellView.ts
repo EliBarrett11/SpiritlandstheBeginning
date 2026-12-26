@@ -23,7 +23,10 @@ import { HungerFx, type HungerNow } from './hungerFx';
 import { RaptorFx, type RaptorCast, type RaptorNow } from './raptorFx';
 import { TranceFx, type TranceCast, type TranceLand, type TranceOne } from './tranceFx';
 import { WarFx, type WarCast, type WarLand, type WarOne } from './warFx';
-import { StepFx, stepBody, type StepCast, type StepJump } from './stepFx';
+import { GatherFx, type GatherCast } from './gatherFx';
+import type { TerrainTextures } from './terrainTextures';
+import { GATHER_LOOK } from './spellLooks';
+import { GATHER_FLY, STEP_FLY, StepFx, stepBody, type StepCast, type StepJump } from './stepFx';
 import { HostFx, type HostCast, type HostLand, type HostOne } from './hostFx';
 import { VeilFx, type VeilBank, type VeilCast, type VeilEnd, type VeilOne } from './veilFx';
 import { FeverFx, type FeverCloud, type FeverFlight, type FeverSick } from './feverFx';
@@ -36,7 +39,7 @@ import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { HEAD_RULES } from '../sim/heads';
 import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, ROLE_WANDERER, ROLE_EMBER, Units, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_HOST, SPELL_STEP, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_RAPTOR, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_RAPTOR, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -112,6 +115,8 @@ export interface SpellViewDeps {
   /** lakes: only work out the lakes again (the whole planet); else re-bake the sea's height cube round dir. */
   rebakeSea: (dir: readonly number[], radiusM: number, lakes: boolean) => void;
   fire: FireFx;
+  /** The ground's rock textures (Last Gathering's stones). */
+  textures: TerrainTextures | null;
   callers: CallerView;
   /** Step 159: the village the player plays (its own veiled stay visible), and whether the player sees someone's place now. */
   viewer: () => number;
@@ -183,6 +188,9 @@ export class SpellView {
     this.bolts.group.add(this.host.group);
     this.step = new StepFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.step.takeCm / 100);
     this.bolts.group.add(this.step.group);
+    this.torn = new StepFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, 0, GATHER_LOOK, GATHER_FLY);
+    this.gather = new GatherFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, d.textures);
+    this.bolts.group.add(this.torn.group, this.gather.group);
     this.bolts.group.add(this.swarm.group);
     const sp = d.world.units.spells.spears;
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
@@ -464,6 +472,9 @@ export class SpellView {
   private readonly feveredFrom = new Map<number, number>();
   /** Mist Veil's look (src/render/veilFx.ts). */
   readonly veil: VeilFx;
+  /** Last Gathering's look (src/render/gatherFx.ts), and its people torn away (stepFx.ts). */
+  readonly gather: GatherFx;
+  readonly torn: StepFx;
   /** Spirit Step's look (src/render/stepFx.ts), and who is on one now (id -> light, there: kin.ts draws them so). */
   readonly step: StepFx;
   readonly stepping = new Map<number, { light: number; there: number }>();
@@ -689,7 +700,7 @@ export class SpellView {
     // Spirit Step (step 164): the rings, who is turning to light, their way over, and them standing solid again.
     {
       const ct = SPELLS[SPELL_STEP].castTicks / 10, now = tick + alpha, r = (LAND.step.takeCm / 100) * (SPHERE_UNITS / R);
-      const sCasts: StepCast[] = [], sJumps: StepJump[] = [];
+      const sCasts: StepCast[] = [], sJumps: StepJump[] = [], torn: StepJump[] = [];
       this.stepping.clear();
       for (const u of U.list) {
         if (u.order !== ORDER_CAST || u.spell !== SPELL_STEP || u.castTick < 0) continue;
@@ -704,12 +715,22 @@ export class SpellView {
       }
       for (const j of U.jumps) {
         const t = (now - j.at) / 10;
-        if (!j.who.length || t > 1.8) continue;
-        const b = stepBody(Math.max(0, t));
+        const far = j.spell === SPELL_GATHER;
+        if (!j.who.length || t > (far ? 2.6 : 1.8)) continue;
+        const b = stepBody(Math.max(0, t), far ? GATHER_FLY : STEP_FLY);
         for (const w of j.who) this.stepping.set(w.id, b);
-        sJumps.push({ from: this.dirAt(j.a, new THREE.Vector3()), to: this.dirAt(j.b, new THREE.Vector3()), t: Math.max(0, t), ways: j.who.map((w) => ({ a: this.dirAt(w.a, new THREE.Vector3()), b: this.dirAt(w.b, new THREE.Vector3()) })) });
+        (far ? torn : sJumps).push({ from: this.dirAt(j.a, new THREE.Vector3()), to: this.dirAt(j.b, new THREE.Vector3()), t: Math.max(0, t), ways: j.who.map((w) => ({ a: this.dirAt(w.a, new THREE.Vector3()), b: this.dirAt(w.b, new THREE.Vector3()) })) });
       }
       this.step.update(dt * this.fxRate, this.d.camera, sCasts, sJumps);
+      this.torn.update(dt * this.fxRate, this.d.camera, [], torn);
+      // Last Gathering (step 165): her call, and the ring.
+      const gCasts: GatherCast[] = [], G = U.gathering, gt = SPELLS[SPELL_GATHER].castTicks / 10;
+      for (const u of U.list) if (u.order === ORDER_CAST && u.spell === SPELL_GATHER && u.castTick >= 0) {
+        const t = (now - u.castTick) / 10;
+        gCasts.push({ key: u.id * 100000 + u.castTick, feet: this.dirAt(u.p, new THREE.Vector3()), t, k: Math.min(1, t / gt) });
+      }
+      const on = !!G && (G.winner === -1 || now - G.ended < 60);
+      this.gather.update(dt * this.fxRate, this.d.camera, gCasts, on ? { id: G.t0, at: this.dirAt(G.at, new THREE.Vector3()), r: G.ringCm / 100, t: (now - G.t0) / 10, ended: G.winner === -1 ? -1 : (now - G.ended) / 10, wear: Math.min(1, Math.max(0, (now - G.t0 - LAND.gather.fightTicks) / 30)) } : null);
     }
     // Whirlwinds (step 29): drawn by WindFx (the funnel, its cloud, dust ring and debris).
     const tw: WindNow[] = U.winds.map((w) => ({

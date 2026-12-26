@@ -5,7 +5,7 @@
  * Flight, Impact). Graphics only: never read by the rules.
  */
 import * as THREE from 'three/webgpu';
-import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_HOST, SPELL_STEP, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_RAPTOR, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND } from '../sim/spells';
+import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_RAPTOR, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 
 export type LookValues = Record<string, number | string>;
 
@@ -584,7 +584,25 @@ export const STEP_LOOK: LookValues = {
   bodyRim: 1.5,
 };
 
-export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK, [SPELL_QUAKE]: QUAKE_LOOK, [SPELL_LEVEL]: LEVEL_LOOK, [SPELL_BRIDGE]: RISE_LOOK, [SPELL_SICK]: FEVER_LOOK, [SPELL_HUNGER]: HUNGER_LOOK, [SPELL_SWARM]: SWARM_LOOK, [SPELL_VEIL]: VEIL_LOOK, [SPELL_TRANCE]: TRANCE_LOOK, [SPELL_RAPTOR]: RAPTOR_LOOK, [SPELL_FEVER]: WAR_LOOK, [SPELL_HOST]: HOST_LOOK, [SPELL_STEP]: STEP_LOOK };
+/** Last Gathering (step 165): src/render/gatherFx.ts (the call, the stones, the curtain), stepFx.ts (everyone torn away),
+ *  the cast in caller.ts. */
+export const GATHER_LOOK: LookValues = {
+  // Colours.
+  beadColour: '#ffb45e', // her bead
+  lightColour: '#ff8a2e', // the light
+  coreColour: '#fff0cf', // its middle
+  deepColour: '#a8280c', // its edges
+  wearColour: '#ff2f14', // the curtain once it wears them down
+  beadGlow: 1.8,
+  core: 1.5,
+  glow: 1.2,
+  curtain: 0.5,
+  stoneGlow: 2.6,
+  embers: 34, // a second, off the curtain
+  gloom: 0.5, // how far the day darkens
+};
+
+export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK, [SPELL_QUAKE]: QUAKE_LOOK, [SPELL_LEVEL]: LEVEL_LOOK, [SPELL_BRIDGE]: RISE_LOOK, [SPELL_SICK]: FEVER_LOOK, [SPELL_HUNGER]: HUNGER_LOOK, [SPELL_SWARM]: SWARM_LOOK, [SPELL_VEIL]: VEIL_LOOK, [SPELL_TRANCE]: TRANCE_LOOK, [SPELL_RAPTOR]: RAPTOR_LOOK, [SPELL_FEVER]: WAR_LOOK, [SPELL_HOST]: HOST_LOOK, [SPELL_STEP]: STEP_LOOK, [SPELL_GATHER]: GATHER_LOOK };
 
 const colours = new Map<string, THREE.Color>();
 /** A colour value as a (cached) THREE.Color. */

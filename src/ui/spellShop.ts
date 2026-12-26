@@ -12,7 +12,7 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { ALIVE, CALLER, DEAD, DROWNED, FLYING, ORDER_ATTACK, ORDER_CAST, ROLE_EMBER, ROLE_KIN, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
-import { LAND, SPELL_HUNGER, SPELL_SICK, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_HOST, SPELL_STEP, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_RAPTOR, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND, SPELLS } from '../sim/spells';
+import { LAND, SPELL_HUNGER, SPELL_SICK, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_RAPTOR, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND, SPELLS } from '../sim/spells';
 import { T_FULL } from '../sim/wood';
 import { pointIndex, SPHERE_UNITS } from '../sim/cube';
 import { DESTROYED, HEALTH_FULL, HUT } from '../sim/buildings';
@@ -32,8 +32,8 @@ export interface SpellShopHooks {
 }
 
 /** What a spell can be cast at on the stage. */
-type Target = 'foes' | 'shield' | 'caller' | 'hut' | 'tree' | 'own' | 'wnear' | 'wfar' | 'wmix' | 'row' | 'crowd' | 'shore' | 'wember' | 'wbolt' | 'wwind' | 'wsong' | 'village' | 'pair' | 'rough' | 'byhut' | 'islands' | 'uphill' | 'downhill' | 'mixed' | 'spread' | 'fight' | 'chase' | 'sneak' | 'ambush' | 'turn' | 'worst' | 'decoy' | 'band' | 'escape';
-const TARGET_NAME: Record<Target, string> = { foes: 'Enemy followers', shield: 'Enemy Shieldbearer', caller: 'Enemy Spiritcaller', hut: 'Enemy Hut', tree: 'A tree', own: 'Your own followers', wnear: 'Wanderers, near', wfar: 'Wanderers, far', wmix: 'Wanderers among enemies', row: 'A row of enemy Huts', crowd: 'An enemy crowd', shore: 'Enemies by the sea', wember: 'Yours vs Emberthrowers', wbolt: 'Yours vs a Spirit Bolt', wwind: 'Yours vs a Whirlwind', wsong: 'Yours vs a Truthsinger', village: 'An enemy village', pair: 'Two close enemy Huts', rough: 'The roughest ground near her', byhut: 'Beside an enemy Hut', islands: 'Island to island', uphill: 'Up a slope', downhill: 'Down a slope', mixed: 'Enemies mixed with yours', spread: 'Spreading to a crowd', fight: 'A fight between bands', chase: 'Enemies off to one side', sneak: 'Slip past Emberthrowers', ambush: 'Ambush a band', turn: 'Turn a band on its own', worst: 'Yours losing a fight', decoy: 'Decoys before a band', band: 'Her and her band', escape: 'Out of a lost fight' };
+type Target = 'foes' | 'shield' | 'caller' | 'hut' | 'tree' | 'own' | 'wnear' | 'wfar' | 'wmix' | 'row' | 'crowd' | 'shore' | 'wember' | 'wbolt' | 'wwind' | 'wsong' | 'village' | 'pair' | 'rough' | 'byhut' | 'islands' | 'uphill' | 'downhill' | 'mixed' | 'spread' | 'fight' | 'chase' | 'sneak' | 'ambush' | 'turn' | 'worst' | 'decoy' | 'band' | 'escape' | 'armies';
+const TARGET_NAME: Record<Target, string> = { foes: 'Enemy followers', shield: 'Enemy Shieldbearer', caller: 'Enemy Spiritcaller', hut: 'Enemy Hut', tree: 'A tree', own: 'Your own followers', wnear: 'Wanderers, near', wfar: 'Wanderers, far', wmix: 'Wanderers among enemies', row: 'A row of enemy Huts', crowd: 'An enemy crowd', shore: 'Enemies by the sea', wember: 'Yours vs Emberthrowers', wbolt: 'Yours vs a Spirit Bolt', wwind: 'Yours vs a Whirlwind', wsong: 'Yours vs a Truthsinger', village: 'An enemy village', pair: 'Two close enemy Huts', rough: 'The roughest ground near her', byhut: 'Beside an enemy Hut', islands: 'Island to island', uphill: 'Up a slope', downhill: 'Down a slope', mixed: 'Enemies mixed with yours', spread: 'Spreading to a crowd', fight: 'A fight between bands', chase: 'Enemies off to one side', sneak: 'Slip past Emberthrowers', ambush: 'Ambush a band', turn: 'Turn a band on its own', worst: 'Yours losing a fight', decoy: 'Decoys before a band', band: 'Her and her band', escape: 'Out of a lost fight', armies: 'Two armies' };
 const TARGET_NOTE: Record<Target, string> = {
   foes: 'An enemy squad (3 Shieldbearers, 3 Kin, 2 Emberthrowers).',
   shield: 'Aimed square at one Shieldbearer of an enemy squad (3 Shieldbearers, 3 Kin, 2 Emberthrowers).',
@@ -62,6 +62,7 @@ const TARGET_NOTE: Record<Target, string> = {
   sneak: 'Your band (5 Shieldbearers, 3 Kin) veiled, then sent walking right past three enemy Emberthrowers: none should throw a fireball while the mist holds.',
   ambush: 'Your band (5 Shieldbearers) veiled, then sent to attack a band of 3 Shieldbearers and 3 Kin 16 m off, who do not see them coming: the mist tears as each strikes.',
   turn: 'An enemy band (4 Shieldbearers, 2 Kin) with 6 more Shieldbearers 11 m behind it: the band should sway, take your colours and turn on the others, then go back after 30 s.',
+  armies: 'Each side gets 8 Shieldbearers, 4 Emberthrowers and a Truthsinger; then everybody on the planet is pulled in. The view goes to the ring.',
   band: 'Four of your Shieldbearers and two Emberthrowers stand round her; two Kin stand outside the ring and stay behind.',
   escape: 'The same band with eight enemy Shieldbearers closing in: they should strike at empty ground.',
   decoy: 'Raised on open ground; an enemy band (4 Shieldbearers, 2 Emberthrowers) stands 14 m beyond. Once up, the shadows are sent at them: the band should fight smoke.',
@@ -71,10 +72,10 @@ const TARGET_NOTE: Record<Target, string> = {
   pair: 'Between the two rival Huts that stand closest together (mended), with 3 Shieldbearers, 5 Kin and 2 Emberthrowers round them. The rifts stay for good, so Replay reloads the page.',
 };
 /** The spells in the workshop so far, and the targets each is tried on. */
-const SHOP_SPELLS = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM, SPELL_VEIL, SPELL_TRANCE, SPELL_RAPTOR, SPELL_FEVER, SPELL_HOST, SPELL_STEP];
+const SHOP_SPELLS = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM, SPELL_VEIL, SPELL_TRANCE, SPELL_RAPTOR, SPELL_FEVER, SPELL_HOST, SPELL_STEP, SPELL_GATHER];
 /** Her distance from the target (m). */
 const CASTER_M = 25;
-const TARGETS: Record<number, Target[]> = { [SPELL_BOLT]: ['foes', 'hut', 'own'], [SPELL_SPEAR]: ['shield', 'caller', 'hut', 'tree', 'own'], [SPELL_EMBERS]: ['foes', 'hut', 'tree', 'own'], [SPELL_CALL]: ['wnear', 'wfar', 'wmix'], [SPELL_WIND]: ['row', 'crowd', 'shore'], [SPELL_WARD]: ['wember', 'wbolt', 'wwind', 'wsong'], [SPELL_MOUNTAIN]: ['village'], [SPELL_QUAKE]: ['pair', 'village'], [SPELL_LEVEL]: ['rough', 'byhut'], [SPELL_BRIDGE]: ['islands', 'uphill', 'downhill'], [SPELL_SICK]: ['foes', 'mixed', 'spread', 'village', 'own'], [SPELL_HUNGER]: ['shore', 'hut', 'foes', 'village'], [SPELL_SWARM]: ['foes', 'chase', 'fight', 'mixed', 'crowd'], [SPELL_VEIL]: ['sneak', 'ambush', 'own'], [SPELL_TRANCE]: ['turn', 'worst', 'foes'], [SPELL_RAPTOR]: ['foes', 'crowd', 'mixed', 'village'], [SPELL_FEVER]: ['fight', 'worst', 'wsong', 'own'], [SPELL_HOST]: ['decoy', 'foes'], [SPELL_STEP]: ['band', 'escape'] };
+const TARGETS: Record<number, Target[]> = { [SPELL_BOLT]: ['foes', 'hut', 'own'], [SPELL_SPEAR]: ['shield', 'caller', 'hut', 'tree', 'own'], [SPELL_EMBERS]: ['foes', 'hut', 'tree', 'own'], [SPELL_CALL]: ['wnear', 'wfar', 'wmix'], [SPELL_WIND]: ['row', 'crowd', 'shore'], [SPELL_WARD]: ['wember', 'wbolt', 'wwind', 'wsong'], [SPELL_MOUNTAIN]: ['village'], [SPELL_QUAKE]: ['pair', 'village'], [SPELL_LEVEL]: ['rough', 'byhut'], [SPELL_BRIDGE]: ['islands', 'uphill', 'downhill'], [SPELL_SICK]: ['foes', 'mixed', 'spread', 'village', 'own'], [SPELL_HUNGER]: ['shore', 'hut', 'foes', 'village'], [SPELL_SWARM]: ['foes', 'chase', 'fight', 'mixed', 'crowd'], [SPELL_VEIL]: ['sneak', 'ambush', 'own'], [SPELL_TRANCE]: ['turn', 'worst', 'foes'], [SPELL_RAPTOR]: ['foes', 'crowd', 'mixed', 'village'], [SPELL_FEVER]: ['fight', 'worst', 'wsong', 'own'], [SPELL_HOST]: ['decoy', 'foes'], [SPELL_STEP]: ['band', 'escape'], [SPELL_GATHER]: ['armies'] };
 /** Her distance from the target for a target that sets its own (m). */
 const CASTER_AT: Partial<Record<Target, number>> = { wfar: 58, wmix: 40, village: 28, pair: 28, rough: 20, byhut: 20 };
 const toSphere = (d: readonly number[]): V3 => {
@@ -514,6 +515,9 @@ export class SpellShop {
       spawn(1, 4, ROLE_SHIELD);
       spawn(1, 2, ROLE_KIN);
       W.issue({ kind: 'spawnAt', village: 1, target: toSphere(along(T, C, -11, this.rM).toArray()), count: 6, role: ROLE_SHIELD });
+    } else if (this.aimAt === 'armies') {
+      for (const [village, d] of [[0, 9], [1, 26]] as const) for (const [count, role] of [[8, ROLE_SHIELD], [4, ROLE_EMBER], [1, ROLE_SINGER]] as const)
+        W.issue({ kind: 'spawnAt', village, target: toSphere(along(C, T, d, this.rM).toArray()), count, role });
     } else if (this.aimAt === 'band' || this.aimAt === 'escape') {
       const near = (d: number, village: number, count: number, role: number): void => { W.issue({ kind: 'spawnAt', village, target: toSphere(along(C, T, d, this.rM).toArray()), count, role }); };
       near(2.6, 0, 4, ROLE_SHIELD);
@@ -620,7 +624,7 @@ export class SpellShop {
       // (Mist Veil: of her own band. Trance Song: of the enemies by the spot, not those further off.)
       const was = this.target;
       const ppl = W.units.list.filter((u) => this.stageIds.includes(u.id) && u.state === ALIVE && ((this.spell !== SPELL_VEIL && this.spell !== SPELL_FEVER) || u.village === 0) && (this.spell !== SPELL_TRANCE || (u.village === 1 && Math.hypot(u.p[0] - was[0], u.p[1] - was[1], u.p[2] - was[2]) * this.rM < 9 * SPHERE_UNITS)));
-      if (this.aimAt !== 'hut' && this.aimAt !== 'tree' && this.aimAt !== 'row' && this.aimAt !== 'shore' && this.aimAt !== 'village' && this.aimAt !== 'pair' && this.aimAt !== 'decoy' && this.aimAt !== 'band' && this.aimAt !== 'escape' && ppl.length) this.target = toSphere(ppl.reduce((m, u) => [m[0] + u.p[0], m[1] + u.p[1], m[2] + u.p[2]], [0, 0, 0]));
+      if (this.aimAt !== 'hut' && this.aimAt !== 'tree' && this.aimAt !== 'row' && this.aimAt !== 'shore' && this.aimAt !== 'village' && this.aimAt !== 'pair' && this.aimAt !== 'decoy' && this.aimAt !== 'armies' && this.aimAt !== 'band' && this.aimAt !== 'escape' && ppl.length) this.target = toSphere(ppl.reduce((m, u) => [m[0] + u.p[0], m[1] + u.p[1], m[2] + u.p[2]], [0, 0, 0]));
       // Square on one Shieldbearer, or on the rival Spiritcaller.
       const shield = ppl.find((u) => u.role === ROLE_SHIELD);
       if (this.aimAt === 'shield' && shield) this.target = [shield.p[0], shield.p[1], shield.p[2]];
@@ -658,6 +662,16 @@ export class SpellShop {
     if (this.landed < 0) return;
     const since = W.tick - this.landed;
     if (this.spell === SPELL_WARD) this.wardPlay(since);
+    // Last Gathering: off to the ring, and nothing more until it is decided.
+    if (this.spell === SPELL_GATHER) {
+      const G = W.units.gathering;
+      if (G && !this.sentIn) {
+        this.sentIn = true;
+        const at = unit(G.at), up = along(at, unit([...W.units.villagePos(0)] as V3), 1, this.rM).sub(at).normalize();
+        this.h.setView(at.toArray() as V3, up.toArray() as V3, G.ringCm / 100 * 3.4);
+      }
+      if (G && (G.winner === -1 || W.tick - G.ended < 60)) return;
+    }
     if (this.spell === SPELL_SICK) {
       for (const u of W.units.list) if (this.stageIds.includes(u.id) && u.sickPow > (this.sickSeen.get(u.id) ?? 0)) this.sickSeen.set(u.id, u.sickPow);
       // Spreading: once the cloud has thinned, the sick walk into the crowd.

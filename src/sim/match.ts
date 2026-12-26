@@ -4,7 +4,7 @@
  *
  * A side is out when it has nobody left: no Kin and no warriors (Kin training inside a lodge count). Empty Huts
  * bring nobody into the world once the whole tribe is gone (birthRoom), and a Spiritcaller alone does not keep a side in.
- * The match is over when one side is left (it wins), or none (a draw).
+ * The match is over when one side is left (it wins), or none (a draw), or when a Last Gathering is won (step 165).
  */
 import { DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, TOWER, type Buildings } from './buildings';
 import { ALIVE, DEAD, DROWNED, isWarrior, KIN, type Units } from './units';
@@ -127,6 +127,17 @@ export class Match {
       if (this.outAt[k] < 0) {
         left++;
         last = this.sides[k];
+      }
+    }
+    // Step 165: the Last Gathering decides it: the last tribe standing in its ring wins, everyone else is out.
+    const G = units.gathering;
+    if (G && G.winner >= 0) {
+      const w = this.sides.findIndex((v) => v % 4 === G.winner);
+      if (w >= 0) {
+        for (let k = 0; k < this.sides.length; k++) if (k !== w && this.outAt[k] < 0) this.outAt[k] = tick;
+        this.winner = this.sides[w];
+        this.endedAt = tick;
+        return;
       }
     }
     if (left <= 1) {

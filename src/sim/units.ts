@@ -62,7 +62,7 @@ import { HERD_GRAZE, Herds, type Herd } from './herds';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
-import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, Spells, type ManaCounts, type ManaTaker } from './spells';
+import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_GATHER, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, Spells, type ManaCounts, type ManaTaker } from './spells';
 import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT, STOREHOUSE } from './buildings';
 import { ERRAND_FIRE, ERRAND_MARK, ERRAND_STEAL, SCOUT, secretOf, type Mark, type Secret } from './scouting';
 import { HEAD_RULES, Heads, type HeadGift } from './heads';
@@ -3195,8 +3195,10 @@ export class Units {
   private nextGate = 1;
 
   /**
-   * Spell book batch 6: the Last Gathering. Its ring stands halfway between the caster's village and the nearest
-   * other; every tribe's people out in the open (not Wanderers) are put down inside it on their own side, and fight.
+   * The Last Gathering (step 165; spell book batch 6). Its ring stands on open ground as near as can be to halfway
+   * between the caster's village and the nearest other. Every tribe's people (not Wanderers), wherever they are, are
+   * put down inside it on their own side, and fight; nobody leaves it. After LAND.gather.fightTicks the ring itself
+   * starts to wear them all down, so it always ends. The last tribe standing in it wins the match (match.ts).
    */
   private gather(v: number): void {
     if (this.gathering && this.gathering.winner === -1) return;
@@ -3204,7 +3206,8 @@ export class Units {
     const home = this.villagePos(v % n);
     let other = -1, od = Infinity;
     for (let w = 0; w < n; w++) {
-      if (w === v % n) continue;
+      // (Only a tribe that still has somebody.)
+      if (w === v % n || !this.list.some((u) => u.village === w && this.gatherable(u))) continue;
       const d = dist2(this.villagePos(w), home);
       if (d < od) {
         od = d;
@@ -3213,42 +3216,103 @@ export class Units {
     }
     if (other < 0) return;
     const there = this.villagePos(other);
-    const at = onSphere([(home[0] + there[0]) >> 1, (home[1] + there[1]) >> 1, (home[2] + there[2]) >> 1]);
-    this.gathering = { at, village: v, t0: this.tickNo, winner: -1, ended: -1 };
-    const side = unitsFromCm(LAND.gather.sideCm);
-    for (let w = 0; w < n; w++) {
-      const ids = this.list.filter((u) => u.village === w && u.role !== ROLE_WANDERER && u.state === ALIVE && !u.inside && !u.onTower && !u.phantomT).map((u) => u.id);
-      if (!ids.length) continue;
-      let dir = scaleTo(tangent([this.villagePos(w)[0] - at[0], this.villagePos(w)[1] - at[1], this.villagePos(w)[2] - at[2]], at), Q);
-      if (!len(dir)) dir = scaleTo(tangent(this.basis(at)[0], at), Q);
-      const spot = onSphere([at[0] + Math.trunc((dir[0] * side) / Q), at[1] + Math.trunc((dir[1] * side) / Q), at[2] + Math.trunc((dir[2] * side) / Q)]);
-      this.warp(ids, spot);
-      for (const id of ids) {
-        const u = this.byId(id)!;
-        u.gathered = true;
-        u.sickT = 0;
-        u.fearT = 0;
-        u.tranceT = 0;
-        u.tribe = u.village % 4;
+    const all = this.list.filter((u) => this.gatherable(u)).length;
+    const ringCm = Math.min(LAND.gather.ringMaxCm, Math.max(LAND.gather.ringCm, 1000 + all * LAND.gather.perManCm));
+    const at = this.openGround(onSphere([(home[0] + there[0]) >> 1, (home[1] + there[1]) >> 1, (home[2] + there[2]) >> 1]), unitsFromCm(ringCm));
+    this.gathering = { at, village: v, t0: this.tickNo, winner: -1, ended: -1, ringCm };
+    const ways: { id: number; a: V; b: V }[] = [];
+    for (let w = 0; w < n; w++) this.pullIn(w, this.list.filter((u) => u.village === w && this.gatherable(u)), ways);
+    this.jump(at, at, ways, SPELL_GATHER);
+  }
+
+  private gatherable(u: Unit): boolean {
+    return u.role !== ROLE_WANDERER && u.state === ALIVE && !u.phantomT && !u.gathered && u.village >= 0 && u.village < this.terrain.villages.length;
+  }
+
+  /** The dry, clear ground nearest to `mid` with room for a ring of radius r (units), or the best there is. */
+  private openGround(mid: V, r: number): V {
+    const e = this.basis(mid), step = Math.trunc(r / 2);
+    let best = mid, most = -1, start = this.graph.locate(mid);
+    const spots = Units.hexSlots(40, Math.trunc(r / 3)).filter(([a, b]) => a * a + b * b <= r * r);
+    for (const [a, b] of Units.hexSlots(120, step).slice(0, 120)) {
+      const c = this.offset(mid, e, a, b), ce = this.basis(c);
+      start = this.graph.nearest(c, start);
+      let good = 0, q = start;
+      for (const [x, y] of spots) {
+        const p = this.offset(c, ce, x, y);
+        q = this.graph.nearest(p, q);
+        if (this.free(p, q, 0)) good++;
       }
+      if (good > most) {
+        most = good;
+        best = c;
+      }
+      if (good * 100 >= spots.length * LAND.gather.openPct) break; // (nearest first: near enough to all of it is good enough)
     }
+    return best;
+  }
+
+  /** Puts these people of village w down in the ring, on their own side, from wherever they are. */
+  private pullIn(w: number, us: readonly Unit[], ways: { id: number; a: V; b: V }[]): void {
+    const G = this.gathering;
+    if (!G || !us.length) return;
+    const { at } = G, home = this.villagePos(w), side = unitsFromCm(Math.trunc((G.ringCm * LAND.gather.sidePct) / 100));
+    const was = us.map((u) => [u.p[0], u.p[1], u.p[2]] as V);
+    for (const u of us) {
+      // Out of boats, Huts, lodges and towers first.
+      if (u.vessel) this.unseat(u);
+      u.stay = u.backIn = u.tower = 0;
+      u.inside = u.onTower = false;
+      this.leaveWar(u);
+      u.queue.length = 0;
+    }
+    let dir = scaleTo(tangent([home[0] - at[0], home[1] - at[1], home[2] - at[2]], at), Q);
+    if (!len(dir)) dir = scaleTo(tangent(this.basis(at)[0], at), Q);
+    const ids = us.map((u) => u.id);
+    this.warp(ids, onSphere([at[0] + Math.trunc((dir[0] * side) / Q), at[1] + Math.trunc((dir[1] * side) / Q), at[2] + Math.trunc((dir[2] * side) / Q)]));
+    us.forEach((u, k) => {
+      u.gathered = true;
+      u.sickT = u.fearT = u.tranceT = 0;
+      u.tribe = u.village % 4;
+      ways.push({ id: u.id, a: was[k], b: [u.p[0], u.p[1], u.p[2]] });
+    });
   }
 
   /** The Last Gathering each tick: everyone in it takes on the nearest enemy; it ends when one tribe (or none) is left. */
   private gatherTick(): void {
     const G = this.gathering;
     if (!G || G.winner !== -1) return;
-    const T = this.tickNo;
+    const T = this.tickNo, age = T - G.t0;
     const left = new Set<number>();
-    const seek = unitsFromCm(LAND.gather.seekCm);
+    const seek = unitsFromCm(LAND.gather.seekCm), ring = unitsFromCm(G.ringCm);
+    // Anyone who was in the air or flat on their back when it began comes too.
+    if (age < LAND.gather.lateTicks && age % 5 === 0)
+      for (let w = 0; w < this.terrain.villages.length; w++) {
+        const ways: { id: number; a: V; b: V }[] = [];
+        this.pullIn(w, this.list.filter((u) => u.village === w && this.gatherable(u)), ways);
+        if (ways.length) this.jump(G.at, G.at, ways, SPELL_GATHER);
+      }
+    const wear = age > LAND.gather.fightTicks && age % 10 === 0;
     for (const u of this.list) {
       if (!u.gathered) continue;
       if (u.state !== ALIVE && u.state !== DOWN && u.state !== FLYING) {
         u.gathered = false;
         continue;
       }
+      if (wear && u.state === ALIVE) {
+        this.hurtUnit(u, Math.max(1, Math.trunc((this.hpMax(u) * LAND.gather.wearPct) / 100)), null, G.at);
+        if (u.state !== ALIVE) continue;
+      }
       left.add(u.tribe);
-      if (u.state !== ALIVE || u.foeU || (T + u.id) % COMBAT.scanTicks !== 0) continue;
+      if (u.state !== ALIVE) continue;
+      const d2v = dist2(u.p, G.at);
+      if (d2v > ring * ring) {
+        // Nobody leaves: back a step or two inside.
+        const d = isqrt(d2v), k = ring - unitsFromCm(150);
+        this.warp([u.id], onSphere([0, 1, 2].map((i) => G.at[i] + Math.trunc(((u.p[i] - G.at[i]) * k) / d))));
+        continue;
+      }
+      if (age < LAND.gather.holdTicks || u.foeU || (T + u.id) % COMBAT.scanTicks !== 0) continue;
       const f = this.nearestEnemy(u, u.p, seek);
       if (f) {
         if (u.order === ORDER_ACT && u.act === DO_FLEE) this.stopAct(u);
@@ -3265,8 +3329,8 @@ export class Units {
     }
   }
 
-  private jump(a: readonly number[], b: readonly number[], who: readonly { id: number; a: V; b: V }[] = []): void {
-    this.jumps.push({ a: [a[0], a[1], a[2]], b: [b[0], b[1], b[2]], at: this.tickNo, who });
+  private jump(a: readonly number[], b: readonly number[], who: readonly { id: number; a: V; b: V }[] = [], spell = SPELL_STEP): void {
+    this.jumps.push({ a: [a[0], a[1], a[2]], b: [b[0], b[1], b[2]], at: this.tickNo, who, spell });
     if (this.jumps.length > 32) this.jumps.shift();
   }
 
@@ -9776,10 +9840,10 @@ export class Units {
    * to, when) for the view's flash at both ends. */
   readonly gates: Gate[] = [];
   readonly raptors: Raptor[] = [];
-  readonly jumps: { readonly a: V; readonly b: V; readonly at: number; /** Step 164: a Spirit Step's people and each one's own way. */ readonly who: readonly { id: number; a: V; b: V }[] }[] = [];
+  readonly jumps: { readonly a: V; readonly b: V; readonly at: number; /** Step 164: which spell (SPELL_STEP, SPELL_GATHER), and everyone it took with each one's own way. */ readonly spell: number; readonly who: readonly { id: number; a: V; b: V }[] }[] = [];
   /** Spell book batch 6: the Last Gathering (its ring's middle, who cast it, when, the winning tribe: -1 not yet,
    * -2 nobody left), or null. */
-  gathering: { readonly at: V; readonly village: number; readonly t0: number; winner: number; ended: number } | null = null;
+  gathering: { readonly at: V; readonly village: number; readonly t0: number; winner: number; ended: number; readonly ringCm: number } | null = null;
   conversions = 0;
   private nextBall = 1;
   /** Spiritcallers coming back: village and tick. */
@@ -10374,7 +10438,7 @@ export class Units {
     // An automatic fight ends when the enemy gets far away, or the chase has led far from where it began.
     const leash2 = unitsFromCm(COMBAT.leashCm) * unitsFromCm(COMBAT.leashCm);
     // (Step 152: from a tower, as far as it can throw.)
-    if (u.auto && ((d2v > leash2 && !u.onTower) || dist2(u.p, u.fightAt) > leash2)) return this.endFight(u);
+    if (u.auto && !u.gathered && ((d2v > leash2 && !u.onTower) || dist2(u.p, u.fightAt) > leash2)) return this.endFight(u); // (step 165: nobody gives up in a Last Gathering)
     // Step 152: with an enemy at arm's length an Emberthrower strikes it (a fire swipe).
     if (u.role === ROLE_EMBER && !u.vessel && !u.onTower) {
       const close = this.nearestEnemy(u, u.p, this.meleeReach(u) + unitsFromCm(COMBAT.swipeCm));

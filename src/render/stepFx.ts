@@ -8,7 +8,7 @@
  * who goes and where they land is the rules'.
  */
 import * as THREE from 'three/webgpu';
-import { STEP_LOOK, lookColour, lookNum } from './spellLooks';
+import { STEP_LOOK, lookColour, lookNum, type LookValues } from './spellLooks';
 import { Strands } from './strands';
 import { R } from './terrainMath';
 
@@ -22,6 +22,8 @@ type Spawn = (x: THREE.Vector3, v: THREE.Vector3, life: number, size: number, gr
 const FAR_M = 320;
 /** Seconds a streak takes to reach the other ring, and how long it is (of the way). */
 export const STEP_FLY = 0.45;
+/** The same for those torn away by a Last Gathering (step 165): from all over the planet. */
+export const GATHER_FLY = 1.25;
 const TAIL = 0.42;
 const rnd = (s: number): number => (Math.random() * 2 - 1) * s;
 const smooth = (a: number, b: number, t: number): number => {
@@ -31,9 +33,9 @@ const smooth = (a: number, b: number, t: number): number => {
 
 /** How much one who is stepping is light (0 themselves .. 1 all light) and is there at all (0..1), `t` seconds after they
  *  went (before: negative). Shared with the figures (spellView.ts, kin.ts). */
-export function stepBody(t: number): { light: number; there: number } {
+export function stepBody(t: number, fly = STEP_FLY): { light: number; there: number } {
   if (t < 0) return { light: smooth(-1.1, -0.15, t), there: 1 - smooth(-0.14, 0, t) };
-  return { light: 1 - smooth(STEP_FLY + 0.1, STEP_FLY + 1.1, t), there: smooth(STEP_FLY - 0.08, STEP_FLY + 0.14, t) };
+  return { light: 1 - smooth(fly + 0.1, fly + 1.1, t), there: smooth(fly - 0.08, fly + 0.14, t) };
 }
 
 export class StepFx {
@@ -42,14 +44,14 @@ export class StepFx {
   private readonly S: Strands;
   private t = 0;
 
-  constructor(private readonly spawn: Spawn, private readonly ground: (x: number, y: number, z: number) => number, private readonly ringM: number) {
+  constructor(private readonly spawn: Spawn, private readonly ground: (x: number, y: number, z: number) => number, private readonly ringM: number, private readonly look: LookValues = STEP_LOOK, private readonly fly = STEP_FLY) {
     this.group.name = 'spirit-step';
-    this.S = new Strands('spirit-step', { core: lookColour(STEP_LOOK.coreColour), glow: lookColour(STEP_LOOK.lightColour), deep: lookColour(STEP_LOOK.deepColour), coreK: this.num('core'), glowK: this.num('glow'), pace: 1.6 }, 9000);
+    this.S = new Strands('spirit-step', { core: lookColour(look.coreColour), glow: lookColour(look.lightColour), deep: lookColour(look.deepColour), coreK: this.num('core'), glowK: this.num('glow'), pace: 1.6 }, 9000);
     this.group.add(this.S.mesh);
   }
 
   private num(k: string): number {
-    return lookNum(STEP_LOOK, k);
+    return lookNum(this.look, k);
   }
 
   private lift(x: THREE.Vector3, h: number): THREE.Vector3 {
@@ -96,7 +98,7 @@ export class StepFx {
   update(dt: number, camera: THREE.Camera, casts: StepCast[], jumps: StepJump[]): void {
     this.t += dt;
     this.counts.rings = this.counts.ways = 0;
-    const S = this.S, cam = camera.position, light = lookColour(STEP_LOOK.lightColour), core = lookColour(STEP_LOOK.coreColour);
+    const S = this.S, cam = camera.position, light = lookColour(this.look.lightColour), core = lookColour(this.look.coreColour);
     const near = (x: THREE.Vector3): boolean => cam.distanceTo(x) < FAR_M;
     S.begin(camera, this.t);
     for (const c of casts) {
@@ -113,11 +115,11 @@ export class StepFx {
       if (near(c.to)) this.ring(c.to, smooth(0.6, 1.5, c.t), 0.75, 0.7);
     }
     for (const j of jumps) {
-      const out = 1 - smooth(0.05, 0.5, j.t), end = j.t - STEP_FLY;
-      if (near(j.from)) this.ring(j.from, 1, out, 0.3, 1 - 0.75 * smooth(0, 0.5, j.t)); // (it closes in where they stood)
-      if (near(j.to)) this.ring(j.to, 1, end < 0 ? 0.75 : 1 - smooth(0.1, 1.1, end), 0.7, 1 + 0.18 * smooth(0, 0.5, end));
+      const out = 1 - smooth(0.05, 0.5, j.t), end = j.t - this.fly;
+      if (this.ringM && near(j.from)) this.ring(j.from, 1, out, 0.3, 1 - 0.75 * smooth(0, 0.5, j.t)); // (it closes in where they stood)
+      if (this.ringM && near(j.to)) this.ring(j.to, 1, end < 0 ? 0.75 : 1 - smooth(0.1, 1.1, end), 0.7, 1 + 0.18 * smooth(0, 0.5, end));
       // The streaks: up, over and down.
-      const head = j.t / STEP_FLY, tail = head - TAIL;
+      const head = j.t / this.fly, tail = head - TAIL;
       if (tail < 1) j.ways.forEach((w, q) => {
         this.counts.ways++;
         const d = w.a.distanceTo(w.b), high = Math.min(16, 3 + d * 0.22), n = 40;

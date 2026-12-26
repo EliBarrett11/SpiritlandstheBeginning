@@ -32,7 +32,7 @@ import { GRID_N } from '../sim/planetConstants';
 import { SKY_RULES } from '../sim/skystone';
 import { ALIVE, CALLER, DO_CHOP, DO_PRAY, isWarrior, KIN, ORDER_STAY, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CAST, ORDER_CHOP, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
 import {
-  LAND, MAGIC, SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE,
+  LAND, MAGIC, SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE,
   SPELL_RAPTOR, SPELL_HUNGER, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
 } from '../sim/spells';
 import { VISION } from '../sim/vision';
@@ -80,7 +80,7 @@ export const RIVAL = [
     spells: [
       SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,
       SPELL_EMBERS, SPELL_STAR, SPELL_WARD, SPELL_HAVEN, SPELL_SICK, SPELL_TRANCE, SPELL_RAPTOR, SPELL_HUSH, SPELL_SWIFT, SPELL_MOUNTAIN,
-      SPELL_HUNGER, SPELL_VEIL, SPELL_HOST,
+      SPELL_HUNGER, SPELL_VEIL, SPELL_HOST, SPELL_GATHER,
     ],
   },
 ] as const;
@@ -646,6 +646,8 @@ export class Rival {
         case SPELL_SWIFT: return army >= 10 ? 20 : 0;
         case SPELL_MOUNTAIN: return minutes >= 25 ? 46 : 0;
         case SPELL_HUNGER: return minutes >= 20 ? 20 : 0;
+        // Step 165: the end of it all, once it is clearly the stronger.
+        case SPELL_GATHER: return minutes >= 25 && army >= 12 && army * 10 > foeArmy * 14 ? 44 : 0;
         default: return 0;
       }
     };
@@ -1913,6 +1915,11 @@ export class Rival {
     if (have(SPELL_HOST) && armed.length >= 5) {
       const mid = this.middle(armed), at = onSphere([(mid[0] * 2 + c.p[0]) / 3, (mid[1] * 2 + c.p[1]) / 3, (mid[2] * 2 + c.p[2]) / 3].map(Math.trunc) as V);
       if (d2(at, c.p) < r2(reach(SPELL_HOST))) plans.push({ spell: SPELL_HOST, at, value: armed.length * 7 });
+    }
+    // Step 165: the Last Gathering, while its warriors clearly outnumber everyone else's put together.
+    if (have(SPELL_GATHER) && !(w.units.gathering && w.units.gathering.winner === -1)) {
+      const theirs = w.units.list.filter((u) => u.village !== this.village && u.state === ALIVE && !u.phantomT && isWarrior(u)).length;
+      if (m.warriors.length >= 12 && m.warriors.length * 10 > theirs * 14) plans.push({ spell: SPELL_GATHER, at: [c.p[0], c.p[1], c.p[2]], value: 90 });
     }
     // Hush on the enemy Spiritcaller in reach.
     if (have(SPELL_HUSH)) {
