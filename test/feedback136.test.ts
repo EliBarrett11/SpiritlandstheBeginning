@@ -134,8 +134,8 @@ describe('Step 136: feedback on the spells and Emberthrowers', () => {
     console.log('hut: hit', firstHit, 'lit', lit, 'gone', gone);
   }, 60000);
 
-  it('fireballs knock a Kin 1.5 to 3.4 m', () => {
-    expect(COMBAT.knockCm[0]).toBeGreaterThanOrEqual(150);
-    expect(COMBAT.knockCm[1]).toBeLessThan(COMBAT.twoRollsCm);
+  it('fireballs knock a Kin 2.25 to 5 m (step 149)', () => {
+    expect(COMBAT.knockCm[0]).toBeGreaterThanOrEqual(225);
+    expect(COMBAT.knockCm[1]).toBeGreaterThan(COMBAT.twoRollsCm);
   });
 });

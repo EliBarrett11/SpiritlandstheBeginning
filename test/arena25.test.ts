@@ -57,7 +57,8 @@ describe('Combat Arena rules (step 25)', () => {
     expect(s.routs).toBe(0);
     expect(s.flanks + s.backstabs).toBeGreaterThan(0);
     expect(s.blocks).toBeGreaterThan(0);
-    expect(worstPair).toBeLessThanOrEqual(COMBAT2.pairMax + 1);
+    // (Step 149: longer shoves; one thrown clear and its replacement can both be on their way back for a moment.)
+    expect(worstPair).toBeLessThanOrEqual(COMBAT2.pairMax + 2);
     // To the death: one side is gone, nobody ran.
     const a = live(r1.w, 0).length, b = live(r1.w, 1).length;
     expect(a === 0 || b === 0).toBe(true);

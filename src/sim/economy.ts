@@ -435,19 +435,20 @@ export const COMBAT = {
   /** A blow lands this many ticks after the swing starts (the punch's and the sword's strike frames). */
   meleeLand: 4,
   /** Shoves (Kin and Shieldbearers): at most one every shoveTicks; one swing in shoveOdds is a shove (when ready);
-   *  it does shoveDmg and throws the target shoveCm[0]..shoveCm[1] away (a Kin's shove: the low end). */
+   *  it does shoveDmg and throws the target shoveCm[0]..shoveCm[1] away (a Kin's shove: the low end; step 149: was 150..300). */
   shoveTicks: 60,
   shoveOdds: 3,
   shoveDmg: [2, 6] as readonly number[],
-  shoveCm: [150, 300] as readonly number[],
+  shoveCm: [225, 450] as readonly number[],
   /** Emberthrower: two fireballs (one from each palm) every fireTicks, leaving fireLeave ticks into the push; each does
    *  ballDmg to a body within directCm of where it lands and ballSplash (falling off) within splashCm, which also
-   *  knocks bodies back knockCm[0]..knockCm[1] (Step 136: further, was 50..150). Flight at fireCmPerTick; reach
+   *  knocks bodies back knockCm[0]..knockCm[1] (Step 149: was 150..340). Flight at fireCmPerTick (step 149: was 170); reach
    *  fireRangeCm. Buildings take ballBuildingPct per cent (Step 136: was 300) and catch fire from fireballs only at or
    *  under ballBurnPct per cent of their health (was: at the first hit). */
-  fireTicks: 22,
+  /** Step 149 (Elliott): slower fire (was 22), so that Shieldbearers beat Emberthrowers. */
+  fireTicks: 40,
   fireLeave: 5,
-  fireCmPerTick: 170,
+  fireCmPerTick: 120,
   /** Step 49 (Elliott): at or under this per cent of full health a unit is nearly dead: fireballs knock a Shieldbearer
    *  back only then, and dizzy stars circle its head. */
   reelPct: 20,
@@ -456,13 +457,13 @@ export const COMBAT = {
   ballSplash: 6,
   directCm: 80,
   splashCm: 200,
-  knockCm: [150, 340] as readonly number[],
+  knockCm: [225, 500] as readonly number[],
   ballBuildingPct: 50,
   ballBurnPct: 50,
   /** The two balls fly this far apart (cm, each side of the line). */
   twinCm: 30,
-  /** The Shieldbearer's shield takes this per cent off fireballs from the front. */
-  shieldPct: 50,
+  /** The Shieldbearer's shield takes this per cent off fireballs from the front (step 149: was 50). */
+  shieldPct: 70,
   /** Emberthrowers step back from melee enemies closer than kiteCm, to kiteToCm away. */
   kiteCm: 400,
   kiteToCm: 700,
@@ -473,7 +474,7 @@ export const COMBAT = {
   scanCm: 1000,
   scanTicks: 5,
   leashCm: 1600,
-  /** Kin flee from enemy warriors within fleeCm (unless ordered). */
+  /** Kin take on enemy warriors within fleeCm (unless ordered; step 149: they fled before). */
   fleeCm: 800,
   /** Healing: 1 health a second after healAfter ticks without being hurt. */
   healAfter: 100,
@@ -541,7 +542,7 @@ export const COMBAT2 = {
   ballDmg: 26,
   ballSplash: 8,
   /** The shield takes this per cent off fireballs from the front. */
-  shieldPct: 60,
+  shieldPct: 70,
   /** Pairing (Elliott 2026-12-17: chaotic battles): up to pairMax melee attackers on one enemy, one on each side (front,
    *  right, back, left); the rest find another, enemies nobody is fighting yet first. */
   pairMax: 4,

@@ -9777,12 +9777,11 @@ export class Units {
       this.kill(t, dot(toward, t.h) > 0);
       return;
     }
-    // A Kin hit by a Kin hits back; by a warrior (or the Spiritcaller) it runs, unless ordered to fight.
+    // A Kin that is hit hits back.
     if (t.routed) return;
     if (from && t.type === KIN && !isWarrior(t) && t.role !== ROLE_WANDERER && t.state === ALIVE && !t.listen && t.order !== ORDER_ATTACK && this.hostile(t, from)) {
-      // Step 25b (COMBAT2): Kin stand and fight (Elliott); only spells make them run.
-      if (this.armedUnit(from) && !this.combat2) this.flee(t, from.p);
-      else this.autoFight(t, from);
+      // Step 149 (Elliott; step 25b in the arena): Kin stand and fight; only spells make them run.
+      this.autoFight(t, from);
     }
     // A warrior or Spiritcaller hit while not fighting turns on the one who hit it.
     if (from && this.armedUnit(t) && t.state === ALIVE && !t.listen && !t.fireB && !t.foeU && !t.foeB && t.spell < 0 && this.hostile(t, from) && !(t.role === ROLE_SHADE && t.disguisedAs >= 0))
@@ -10703,7 +10702,7 @@ export class Units {
           if (this.combat2 && this.melee(u)) this.pairs.set(f.id, (this.pairs.get(f.id) ?? 0) + 1);
         }
       } else if (u.type === KIN && u.role === ROLE_KIN) {
-        // Kin not ordered to fight run from enemy warriors close by (not those on your orders: moving, working).
+        // Step 149 (Elliott): Kin join a fight close by (not those on your orders: moving, working).
         if (u.order === ORDER_ACT || u.order === ORDER_TRAIN || u.order === ORDER_STAY || u.order === ORDER_MOVE || (this.ordered(u) && u.self === 0)) continue;
         // (Not from Truthsingers: Kin stop to hear them.)
         if (this.combat2) {
@@ -10717,7 +10716,7 @@ export class Units {
           continue;
         }
         const f = this.nearestEnemy(u, u.p, fleeR, true);
-        if (f && f.role !== ROLE_SINGER) this.flee(u, f.p);
+        if (f && f.role !== ROLE_SINGER) this.autoFight(u, f);
       }
     }
     this.chantTick(listeners);
