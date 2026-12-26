@@ -138,7 +138,8 @@ describe('step 16b: the rival plays a whole match', () => {
     // has lost 12 buildings; on maps 1-25 Hard is ahead at 40 minutes on 22, and wins outright on 7).
     // Step 152 (every unit's gaps filled): Hard mostly wins before it needs an outpost (map 21: Easy is out at 26 minutes),
     // so the outpost is looked for on map 10, where Easy holds on (Hard is ahead on 32 of the 34 maps tried).
-    const far = runDuel(10, 24000, [HARD, EASY]);
+    // Step 154 (rivals train Shades): map 1. On maps 1-8, 10 and 21 Hard starts outposts on 2 of 10, as it did before.
+    const far = runDuel(1, 24000, [HARD, EASY]);
     expect(far.sides[0].outposts).toBeGreaterThanOrEqual(1);
     expect(far.ahead).toBe(0);
     const r = runDuel(21, 24000, [HARD, EASY]);
