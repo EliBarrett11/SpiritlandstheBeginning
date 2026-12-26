@@ -1,5 +1,5 @@
 /**
- * Step 168 (Elliott): Rising Path is about twice as wide with sharp edges, and people take the fastest way while
+ * Step 168 (Elliott): Rising Path is wider (7.5 m) with sharp edges, and people take the fastest way while
  * keeping clear of deep water: a crowd sent over a path neither wades nor drowns.
  */
 import { describe, expect, it } from 'vitest';
@@ -62,21 +62,21 @@ describe('step 168: Rising Path', () => {
   hf.rebuild(w.terrain, w.buildings.plotPoints, rampsOf(w));
   const drawn = (m: number, s: number): number => hf.groundDir(...at(m, s));
 
-  it('is 10 m across, level to its edges, and drops steeply there', () => {
-    expect(LAND.bridge.halfWidthCm).toBe(500);
+  it('is 7.5 m across, level to its edges, and drops steeply there', () => {
+    expect(LAND.bridge.halfWidthCm).toBe(375);
     for (let m = 8; m <= 30; m += 2) {
       const mid = drawn(m, 0);
       expect(mid).toBeGreaterThan(1);
-      for (const s of [-4, 4]) expect(Math.abs(drawn(m, s) - mid)).toBeLessThan(0.35);
-      // 2.5 m past the edge it has fallen well away (or to the sea bed, if that is higher).
-      for (const s of [-7.5, 7.5]) expect(drawn(m, s)).toBeLessThan(mid - 1.8);
+      for (const s of [-3, 3]) expect(Math.abs(drawn(m, s) - mid)).toBeLessThan(0.35);
+      // 2.55 m past the edge it has fallen well away (or to the sea bed, if that is higher).
+      for (const s of [-6.3, 6.3]) expect(drawn(m, s)).toBeLessThan(mid - 1.8);
     }
   });
 
   it('all of its drawn top is dry, safe ground by the rules', () => {
     const g = w.units.graph;
     for (let m = 2; m <= 36; m += 1)
-      for (let s = -4.75; s <= 4.75; s += 0.5) {
+      for (let s = -3.5; s <= 3.5; s += 0.5) {
         const q = units(at(m, s));
         expect(w.units.groundCm(q, g.nearest(q, g.locate(q)), true)).toBeGreaterThanOrEqual(0);
       }

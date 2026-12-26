@@ -255,12 +255,12 @@ export const LAND = {
   perchRangePct: 150,
   /** Step 48, Rising Path (Elliott: reach far enough to join nearby islands, a smooth ramp up or down from her to the
    * target): a straight ramp between the ground at her feet and at the target (never below minCm where it crosses
-   * water). Step 168 (Elliott: about twice as wide, with sharp edges instead of round ones): its top is level right out
-   * to halfWidthCm each side of the line (10 m across; it was 5), then the sides drop steeply (slopeCmPerM, at most
+   * water). Step 168 (Elliott: wider, with sharp edges instead of round ones; 7.5 m after trying 10): its top is level right out
+   * to halfWidthCm each side of the line (7.5 m across; it was 5), then the sides drop steeply (slopeCmPerM, at most
    * skirtCm out); the ends are square and run out gently (endCmPerM over endCm). The rules' grid is 3 m, so its top is
    * marginCm wider: all of the drawn top is dry, safe ground. The drawn edge is exact (HeightField, terrainMath.ts).
    * It rolls out from her end (each point eachTicks; all done by riseTicks). */
-  bridge: { halfWidthCm: 500, marginCm: 100, skirtCm: 400, minCm: 120, slopeCmPerM: 250, endCm: 400, endCmPerM: 45, riseTicks: 50, eachTicks: 15 },
+  bridge: { halfWidthCm: 375, marginCm: 100, skirtCm: 400, minCm: 120, slopeCmPerM: 250, endCm: 400, endCmPerM: 45, riseTicks: 50, eachTicks: 15 },
   /** Step 47, Level Ground: a disc radiusCm across flows to the average height of its middle (rift points kept), the
    * edge blending out over edgeCm; it rolls out from the middle in waves (each point eachTicks; all done by ticks).
    * Buildings ride with the ground; one whose plot was tilted more than tiltCm on the way takes tiltDmg (hit points; a Hut has 600). */

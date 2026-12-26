@@ -6,16 +6,16 @@ Newest entry at the top.
 
 ## Step 168: a wider, sharper Rising Path, and ways that keep clear of deep water (2026-12-26)
 
-Elliott, from play-testing: the land bridge should be about twice as wide with sharp edges instead of round ones, and people sent over it walked at the water's edge and waded. Ends old saves; both players online need this version. (Steps 163 to 167 are the classic spells that still wait.)
+Elliott, from play-testing: the land bridge should be wider (first asked: about double) with sharp edges instead of round ones, and people sent over it walked at the water's edge and waded. Ends old saves; both players online need this version. (Steps 163 to 167 are the classic spells that still wait.)
 
-- **Rising Path:** 10 m wide (it was 5), level right out to its edges, then steep straight sides and square ends that slope out gently. At least 1.2 m above the sea (it was 0.8).
+- **Rising Path:** 7.5 m wide (it was 5; Elliott found 10 m a little too wide), level right out to its edges, then steep straight sides and square ends that slope out gently. At least 1.2 m above the sea (it was 0.8).
 - **Why it was round:** heights are kept every 3 m, and the drawing smooths steep steps between them, which pulled a narrow path's edges down. The ground now draws a path's exact shape (`src/render/ramps.ts`, `HeightField.hDraw`), also while it rises. Ground that another spell moves later is drawn as before.
 - **Why people waded:** the way-finder judged each 3 m point by its own height, but someone standing there wades or drowns by the ground around them too. It also gave no price to the water's edge.
 - **Ways now:** a step costs the time it takes (wading, snow, sand, mud, undergrowth), plus up to 70% beside deep water (`PATHING.shoreCostPct`). Straightened paths never cut over worse ground than the path itself crosses. A group sent to dry land gets places on dry land only.
 - **Big groups** (more than 8) search towards their people instead of in all directions, so long orders run out of points less often.
 - **The sea along a long path:** its depth and surf were only updated round the far end; now all along it.
 
-**Measured** (40 Shieldbearers sent over a new path, back, and onto its middle, 5 maps, before and after): 23 of 200 drowned before, none now; wading went from up to 14.7% of the walk to 0.1% at most. Over ordinary land (420 routes on 3 maps): steps beside deep water fell from about 3.3% to 0.7%, for about the same distance walked and the same search cost.
+**Measured** (40 Shieldbearers sent over a new path, back, and onto its middle, 5 maps, before and after): 23 of 200 drowned before, none now; wading went from up to 14.7% of the walk to 0.1% at most at 10 m, and 0.7% at the final 7.5 m (still nobody lost). Over ordinary land (420 routes on 3 maps): steps beside deep water fell from about 3.3% to 0.7%, for about the same distance walked and the same search cost.
 
 **Tests:** the full suite passes (180 files, 1,138 tests; tick10a, 10b and 12a left out as always on a cloud machine). It was run in three parts at once; two tests that ran out of time under that load pass alone (`lodgeLine13aFix`, `stone96`). New: `test/paths168.test.ts`. Changed because people now arrive a little sooner or later: `food144` (looks 10 seconds later) and `match16b` (Hard against Easy on map 9). Of maps 1 to 12 Hard is ahead on 11 and wins outright on 4 (12 and 6 before); the one it lost is an island map, where it sends an army over the water once in a 40-minute match at best, before this step as well.
 
