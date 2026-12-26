@@ -20,7 +20,7 @@ import { MountainFx, type MountainBomb, type MountainCast, type MountainNow } fr
 import { LevelFx, type LevelNow } from './levelFx';
 import { RiseFx } from './riseFx';
 import { HungerFx, type HungerNow } from './hungerFx';
-import { RaptorFx, type RaptorCast, type RaptorNow } from './raptorFx';
+import { DrakeFx, type DrakeCast, type DrakeNow } from './drakeFx';
 import { TranceFx, type TranceCast, type TranceLand, type TranceOne } from './tranceFx';
 import { WarFx, type WarCast, type WarLand, type WarOne } from './warFx';
 import { GatherFx, type GatherCast } from './gatherFx';
@@ -39,7 +39,7 @@ import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { HEAD_RULES } from '../sim/heads';
 import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, ROLE_WANDERER, ROLE_EMBER, Units, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_RAPTOR, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_DRAKE, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -95,8 +95,8 @@ const SWARM_STIR = 0.25;
 const VEIL_SEND = 1.0;
 /** Trance Song (step 162): the song leaves her hand this many seconds into the cast (as the hand passes her lips). */
 const TRANCE_SING = 0.9;
-/** Night Raptor (step 163): she sends the bird this many seconds into the cast (caller.ts RAPTOR_CUE). */
-const RAPTOR_SEND = 1.9;
+/** Night Drake (step 170): she sends it this many seconds into the cast (caller.ts DRAKE_CUE). */
+const DRAKE_SEND = 1.9;
 /** War Fever (step 164): her cry leaves her this many seconds into the cast (caller.ts WAR_CUE). */
 const WAR_CRY = 1.02;
 /** Shadow Host (step 165): she starts to raise them this many seconds into the cast (caller.ts HOST_CUE). */
@@ -180,11 +180,11 @@ export class SpellView {
     this.bolts.group.add(this.veil.group);
     this.trance = new TranceFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.trance.group);
-    this.raptor = new RaptorFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
-    this.bolts.group.add(this.raptor.group);
+    this.drake = new DrakeFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.bolts.group.add(this.drake.group);
     this.war = new WarFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.war.group);
-    this.host = new HostFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.host = new HostFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.host.group);
     this.step = new StepFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, LAND.step.takeCm / 100);
     this.bolts.group.add(this.step.group);
@@ -501,8 +501,8 @@ export class SpellView {
   private popSeen = -1;
   /** War Fever's look (src/render/warFx.ts). */
   readonly war: WarFx;
-  /** Night Raptor's look (src/render/raptorFx.ts). */
-  readonly raptor: RaptorFx;
+  /** Night Drake's look (src/render/drakeFx.ts). */
+  readonly drake: DrakeFx;
   /** Trance Song's look (src/render/tranceFx.ts). */
   readonly trance: TranceFx;
   /** Stinging Swarm's look (src/render/swarmFx.ts). */
@@ -659,20 +659,24 @@ export class SpellView {
       for (const z of U.spells.zones) if (z.spell === SPELL_TRANCE) tLands.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: (z.r * R) / SPHERE_UNITS, t: (tick + alpha - z.t0) / 10 });
       this.trance.update(dt * this.fxRate, this.d.camera, tCasts, tLands, ones);
     }
-    // Night Raptor (step 163): the bird gathering behind her as she calls, then on the hunt.
+    // Night Drake (step 170): the dragon gathering behind her as she calls, then on the hunt.
     {
-      const ct = SPELLS[SPELL_RAPTOR].castTicks / 10, now = tick + alpha;
-      const rCasts: RaptorCast[] = [], out: RaptorNow[] = [];
-      for (const u of U.list) if (u.order === ORDER_CAST && u.spell === SPELL_RAPTOR && u.castTick >= 0) {
+      const ct = SPELLS[SPELL_DRAKE].castTicks / 10, now = tick + alpha;
+      const rCasts: DrakeCast[] = [], out: DrakeNow[] = [];
+      for (const u of U.list) if (u.order === ORDER_CAST && u.spell === SPELL_DRAKE && u.castTick >= 0) {
         const s = (now - u.castTick) / 10;
-        rCasts.push({ key: u.id * 100000 + u.castTick, village: u.village, feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t: s, k: Math.min(1, Math.max(0, (s - RAPTOR_SEND) / Math.max(0.1, ct - RAPTOR_SEND))) });
+        rCasts.push({ key: u.id * 100000 + u.castTick, village: u.village, feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t: s, k: Math.min(1, Math.max(0, (s - DRAKE_SEND) / Math.max(0.1, ct - DRAKE_SEND))) });
       }
-      for (const b of U.raptors) {
+      for (const b of U.drakes) {
         const foe = b.foe ? U.byId(b.foe) : undefined;
-        out.push({ id: b.id, village: b.village, at: this.dirAt(b.p, new THREE.Vector3()), foe: foe ? this.dirAt(foe.p, new THREE.Vector3()) : null, t: (now - b.t0) / 10, left: (b.until - now) / 10, struck: b.struck < 0 ? -1 : (now - b.struck) / 10 });
+        const breath = b.fireT >= 0 ? (now - b.fireT) / 10 : -1;
+        out.push({
+          id: b.id, village: b.village, at: this.dirAt(b.p, new THREE.Vector3()), to: new THREE.Vector3(b.h[0], b.h[1], b.h[2]).normalize(), foe: foe ? this.dirAt(foe.p, new THREE.Vector3()) : null, how: b.how,
+          t: (now - b.t0) / 10, left: (b.until - now) / 10, struck: b.struck < 0 ? -1 : (now - b.struck) / 10, prey: b.prey, fire: breath * 10 < LAND.drake.fireTicks ? breath : -1, life: b.hp / LAND.drake.hp, hurt: b.hurt < 0 ? -1 : (now - b.hurt) / 10,
+        });
       }
-      this.raptor.update(dt * this.fxRate, this.d.camera, rCasts, out);
-      this.raptor.lights(fireSrc);
+      this.drake.update(dt * this.fxRate, this.d.camera, rCasts, out, U.drakesDown.map((x) => x.id));
+      this.drake.lights(fireSrc);
     }
     // War Fever (step 164): the beats and the cry, the rings where it lands, everyone it burns in.
     {

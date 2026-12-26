@@ -5,7 +5,7 @@
  * Flight, Impact). Graphics only: never read by the rules.
  */
 import * as THREE from 'three/webgpu';
-import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_RAPTOR, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND } from '../sim/spells';
+import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_DRAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 
 export type LookValues = Record<string, number | string>;
 
@@ -511,26 +511,33 @@ export const TRANCE_LOOK: LookValues = {
   motes: 3, // a second, off each
 };
 
-/** Night Raptor (step 163): src/render/raptorFx.ts (the bird, its flight, the strike), the cast in caller.ts. */
-export const RAPTOR_LOOK: LookValues = {
+/** Night Drake (step 170): src/render/drakeFx.ts (the dragon, its flight, its fire, the bite), the cast in caller.ts. */
+export const DRAKE_LOOK: LookValues = {
   // Colours.
   beadColour: '#8fb4ff', // her bead: cold moonlight
-  darkColour: '#0b0a16', // its darkest feathers
-  featherColour: '#24203a', // and the palest
-  lightColour: '#7fa6ff', // the cold light on its edges
-  eyeColour: '#ff7a1f',
-  clawColour: '#17141c',
+  darkColour: '#040409', // the dark air it comes out of
+  hideColour: '#08070b', // its hide: black, scale over scale
+  hideHigh: '#1a141c', // and the edges of its scales
+  skinColour: '#1c0c0d', // the skin of its wings
+  boneColour: '#6b5a40', // its mask, horns, claws, plates
+  fleshColour: '#5a1210',
+  lightColour: '#7fa6ff', // the cold light in the dark air
+  emberColour: '#f03800', // the fire inside it: eyes, throat, between the scales of its chest
+  fireCore: '#c88000', // its breath, from the mouth outward
+  fireColour: '#8c2c00',
+  fireDeep: '#380500',
   beadGlow: 1.7,
-  // The bird.
-  size: 1.05, // 1: about 8.5 m across the wings
-  height: 8.5, // m above the ground when it is not stooping
-  edgeGlow: 0.24,
-  rimGlow: 0.2,
-  eyeGlow: 3.2,
-  light: 1.6, // what it throws on the ground
-  trail: 1.1, // seconds the dark hangs behind its wingtips
-  sparks: 8, // a second off each wingtip
-  sky: 17, // m across the dark, turning air it comes out of
+  // The dragon.
+  size: 1, // 1: about 15 m across the wings, 12 m long
+  height: 9, // m above the ground when it roams
+  heat: 0.35, // the glow between its scales at rest (it brightens before it breathes)
+  eyeGlow: 0.8,
+  paint: 0.75, // how strong its tribe's colour is on mask and wings
+  light: 0.5, // what it throws on the ground
+  fire: 1, // how bright its breath is
+  fireLight: 60,
+  trail: 0.9, // seconds the dark hangs behind its wingtips
+  sky: 27, // m across the dark, turning air it comes out of
 };
 
 /** War Fever (step 164): src/render/warFx.ts (the beats, the cry, the fire up each one, the arcs), the glow of the
@@ -538,17 +545,21 @@ export const RAPTOR_LOOK: LookValues = {
 export const WAR_LOOK: LookValues = {
   // Colours.
   beadColour: '#ff5a2a', // her bead: hot coal
-  coreColour: '#ffd9a0',
-  glowColour: '#ff4a12',
-  deepColour: '#a80f08',
-  bodyColour: '#ff2e0a', // the glow on the fevered
+  coreColour: '#ffb84a',
+  glowColour: '#f55a00',
+  deepColour: '#9a1800',
+  bodyColour: '#d02000', // the glow on the fevered
+  flameColour: '#8c2c00', // the tongues of flame
+  flameCore: '#c88000',
+  flame: 1,
   beadGlow: 1.8,
-  core: 1.7,
-  glow: 1.3,
+  core: 1.2,
+  glow: 0.42,
   ring: 0.95,
   // The fevered.
-  body: 0.1, // glow over the whole of them
-  bodyRim: 1.15, // and more at their edges
+  body: 0.004, // glow over the whole of them
+  bodyRim: 0.3, // and more at their edges
+  burns: 9, // tongues of flame a second off each
   sparks: 5, // a second, off each
 };
 
@@ -559,13 +570,14 @@ export const HOST_LOOK: LookValues = {
   beadColour: '#7f8cc4', // her bead: a cold dusk
   darkColour: '#06060c', // the dark
   lightColour: '#93a8ff', // the cold light in it
-  shadeColour: '#0d0d18', // what their own side sees them as
+  smokeColour: '#14141f', // its smoke where it thins
+  shadeColour: '#050509', // what their own side sees them as
   beadGlow: 1.2,
   pool: 5, // m across its middle
   vein: 0.35,
   // The shadows.
-  shade: 0.9, // how far their colours sink into the dark
-  shadeRim: 0.75, // the cold light at their edges
+  shade: 0.96, // how far their colours sink into the dark
+  shadeRim: 0.17, // the cold light at their edges
   trail: 7, // smoke a second off a runner
 };
 
@@ -603,7 +615,7 @@ export const GATHER_LOOK: LookValues = {
   gloom: 0.5, // how far the day darkens
 };
 
-export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK, [SPELL_QUAKE]: QUAKE_LOOK, [SPELL_LEVEL]: LEVEL_LOOK, [SPELL_BRIDGE]: RISE_LOOK, [SPELL_SICK]: FEVER_LOOK, [SPELL_HUNGER]: HUNGER_LOOK, [SPELL_SWARM]: SWARM_LOOK, [SPELL_VEIL]: VEIL_LOOK, [SPELL_TRANCE]: TRANCE_LOOK, [SPELL_RAPTOR]: RAPTOR_LOOK, [SPELL_FEVER]: WAR_LOOK, [SPELL_HOST]: HOST_LOOK, [SPELL_STEP]: STEP_LOOK, [SPELL_GATHER]: GATHER_LOOK };
+export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK, [SPELL_QUAKE]: QUAKE_LOOK, [SPELL_LEVEL]: LEVEL_LOOK, [SPELL_BRIDGE]: RISE_LOOK, [SPELL_SICK]: FEVER_LOOK, [SPELL_HUNGER]: HUNGER_LOOK, [SPELL_SWARM]: SWARM_LOOK, [SPELL_VEIL]: VEIL_LOOK, [SPELL_TRANCE]: TRANCE_LOOK, [SPELL_DRAKE]: DRAKE_LOOK, [SPELL_FEVER]: WAR_LOOK, [SPELL_HOST]: HOST_LOOK, [SPELL_STEP]: STEP_LOOK, [SPELL_GATHER]: GATHER_LOOK };
 
 const colours = new Map<string, THREE.Color>();
 /** A colour value as a (cached) THREE.Color. */

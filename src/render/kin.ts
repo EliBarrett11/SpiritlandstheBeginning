@@ -907,9 +907,11 @@ export class KinView {
   readonly veiled = new Map<number, boolean>();
   /** Step 164: people with War Fever. */
   readonly fevered = new Set<number>();
-  /** Step 165: a Shadow Host's warriors (id -> the player's own, seconds since they rose): the player's own are drawn as shadows. */
+  /** Step 170: in a Night Drake's jaws (id -> where their feet are, how they lie, how much of them is left 1..0). */
+  readonly held = new Map<number, { p: THREE.Vector3; q: THREE.Quaternion; k: number }>();
   /** Step 166: on a Spirit Step (id -> how much they are light, and are there at all, 0..1). */
   readonly stepping = new Map<number, { light: number; there: number }>();
+  /** Step 165: a Shadow Host's warriors (id -> the player's own, seconds since they rose): the player's own are drawn as shadows. */
   readonly shades = new Map<number, { own: boolean; t: number }>();
   /** Step 14a: other selected people drawn elsewhere (the Spiritcallers), ringed with the Kin each frame. */
   extraRings: readonly { feet: THREE.Vector3; dir: THREE.Vector3; tribe: number; scale: number }[] = [];
@@ -2385,7 +2387,7 @@ export class KinView {
       const k = Math.min(1, p.fallT / T);
       p.lift = (p.windFly ? 4.9 * T * T : 3.2) * k * (1 - k);
     }
-    if (p.ust === DEAD) p.fadeMul = Math.min(1, p.secLeft / 2.5);
+    if (p.ust === DEAD && !this.held.has(p.id)) p.fadeMul = Math.min(1, p.secLeft / 2.5);
     // Getting up: timed to end as the rules stand the unit up.
     const gName = (p.rag ? faceDown(p.rag) : p.knockFront) ? 'get-up-front' : 'get-up-back';
     if (p.ust === DOWN && !p.gu && p.secLeft <= this.dur(gName)) p.gu = { name: gName, t: this.dur(gName) - p.secLeft, yaw: 0, off: [0, 0, 0], set: false };
@@ -2957,6 +2959,11 @@ export class KinView {
   /** The new clips for a person this frame: two sides, the blend. */
   private newPose(p: Person, file: { clips: Record<string, any>; bones: string[] }): { a: { clip: string; t: number; hold: boolean }; b: { clip: string; t: number; hold: boolean }; w: number } {
     if (p.ust !== ALIVE || p.gu) {
+      // Step 170: in a Night Drake's jaws: arms and legs still going.
+      if (this.held.has(p.id)) {
+        const s = { clip: 'flee', t: p.fallT * 1.3, hold: false };
+        return { a: s, b: s, w: 0 };
+      }
       let clip: string;
       if (p.ust === DROWNED) clip = 'drown';
       else if (p.killed) clip = 'die-landed';
@@ -3022,9 +3029,9 @@ export class KinView {
     const [b0, b1, fb] = frameAt(F.clips[pose.b.clip], pose.b.t, pose.b.hold);
     // Step 150: a ragdoll's pose in place of the clips (which only say what is held).
     const q = this.leaning(p, this.frameQuat(p, this.newQ));
-    const scale = this.scaleOf(p);
+    const scale = this.scaleOf(p) * (this.held.get(p.id)?.k ?? 1);
     const tf = performance.now();
-    const body = p.tumble && !V.bodiesFull ? this.tumbled(p, q, scale) : undefined;
+    const body = p.tumble && !this.held.has(p.id) && !V.bodiesFull ? this.tumbled(p, q, scale) : undefined;
     if (body) this.newMs.falls += performance.now() - tf;
     let switched = this.poseSwitched(p, pose);
     if (body) switched = false;
@@ -3052,6 +3059,11 @@ export class KinView {
       p.feet.copy(p.dir).multiplyScalar(R + p.groundM);
     } else p.danceA = 0;
     q.copy(this.leaning(p, this.frameQuat(p, this.leadQ), false));
+    const jaws = this.held.get(p.id);
+    if (jaws) {
+      p.feet.copy(jaws.p);
+      q.copy(jaws.q);
+    }
     // Work effects: chips as the axe bites (near), the levelling jump's dust.
     const C = F.clips[lead.clip];
     let dust = 0;

@@ -12,8 +12,8 @@ import * as THREE from 'three/webgpu';
 import * as tsl from 'three/tsl';
 import { HOST_LOOK, lookColour, lookNum } from './spellLooks';
 import { Strands } from './strands';
+import { Wisps } from './wisps';
 import { R } from './terrainMath';
-import type { FireFx } from './fire';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -29,7 +29,6 @@ export interface HostOne { id: number; feet: THREE.Vector3; vel: THREE.Vector3; 
 type Spawn = (x: THREE.Vector3, v: THREE.Vector3, life: number, size: number, grow: number, col: THREE.Color, drag?: number, up?: number) => void;
 
 const FAR_M = 240, POOLS = 4, RINGS = 14, SPOKES = 48;
-const SMOKE0 = new THREE.Color(0.035, 0.035, 0.055), SMOKE1 = new THREE.Color(0.09, 0.09, 0.12);
 const rnd = (s: number): number => (Math.random() * 2 - 1) * s;
 const smooth = (a: number, b: number, t: number): number => {
   const x = Math.min(1, Math.max(0, (t - a) / (b - a)));
@@ -43,15 +42,17 @@ export class HostFx {
   readonly group = new THREE.Group();
   readonly counts = { shades: 0 };
   private readonly S: Strands;
+  private readonly smoke: Wisps;
   private readonly pools: Pool[] = [];
   private readonly uT = uniform(0);
   private t = 0;
   private frame = 0;
 
-  constructor(private readonly fire: Pick<FireFx, 'puffs' | 'glow'>, private readonly spawn: Spawn, private readonly ground: (x: number, y: number, z: number) => number) {
+  constructor(private readonly spawn: Spawn, private readonly ground: (x: number, y: number, z: number) => number) {
     this.group.name = 'shadow-host';
     this.S = new Strands('shadow-host', { core: lookColour(HOST_LOOK.darkColour), glow: lookColour(HOST_LOOK.darkColour), deep: lookColour(HOST_LOOK.darkColour), coreK: 1, glowK: 1, pace: 0.7 }, 3000);
-    this.group.add(this.S.mesh);
+    this.smoke = new Wisps('shadow-smoke', lookColour(HOST_LOOK.darkColour), lookColour(HOST_LOOK.smokeColour), 220);
+    this.group.add(this.S.mesh, this.smoke.mesh);
   }
 
   private num(k: string): number {
@@ -142,9 +143,9 @@ export class HostFx {
       }
       // Smoke lifting off the pool, thicker as they come.
       const k = smooth(1, 2, c.t) * (0.35 + 0.65 * c.k);
-      for (let i = 0; i < 4; i++) if (Math.random() < dt * 34 * k) {
+      for (let i = 0; i < 2; i++) if (Math.random() < dt * 26 * k) {
         const a = Math.random() * 6.283, q = Math.sqrt(Math.random()) * r * 0.75;
-        this.fire.puffs(this.lift(c.to.clone().addScaledVector(e1, Math.cos(a) * q).addScaledVector(e2, Math.sin(a) * q), 0.25), 1, 0.3, 0.6 + 0.5 * c.k, 1.4, SMOKE0, SMOKE1, 0.5, 0.5 + 1.2 * c.k);
+        this.smoke.add(this.lift(c.to.clone().addScaledVector(e1, Math.cos(a) * q).addScaledVector(e2, Math.sin(a) * q), 1), up.clone().multiplyScalar(0.7 + 1.5 * c.k), 0.9 + 0.8 * c.k, 1.1, 1.5, 0.75);
       }
     }
     for (const z of lands) if (z.t < 2 && cam.distanceTo(z.at) < FAR_M) this.pool(`c${z.id}`, z.at, r, 1 - smooth(0.4, 2, z.t));
@@ -157,19 +158,20 @@ export class HostFx {
       const up = p.feet.clone().normalize();
       // Rising: a column of black smoke that falls away from them, and a few cold sparks.
       if (p.t < 1.1) {
-        if (Math.random() < dt * 60) this.fire.puffs(p.feet.clone().addScaledVector(up, 0.2 + Math.min(1.6, p.t * 2.2) * Math.random()), 2, 0.35, 0.55, 0.9, SMOKE0, SMOKE1, 0.3, 0.6);
+        if (Math.random() < dt * 22) this.smoke.add(p.feet.clone().addScaledVector(up, 0.3 + Math.min(1.5, p.t * 2.2) * Math.random()).add(new THREE.Vector3(rnd(0.25), rnd(0.25), rnd(0.25))), up.clone().multiplyScalar(0.8), 0.8, 0.8, 1, 0.8);
         if (Math.random() < dt * 14) this.spawn(p.feet.clone().addScaledVector(up, 0.3).add(new THREE.Vector3(rnd(0.4), rnd(0.4), rnd(0.4))), up.clone().multiplyScalar(2.2), 0.8, 0.028, 0, light.clone().multiplyScalar(1.4), 0.8, 0);
       } else if (p.own && Math.random() < dt * (p.vel.length() > 0.5 ? this.num('trail') : this.num('trail') * 0.3) * (p.left < 5 ? 2 : 1))
         // (Only their own side sees the smoke come off them.)
-        this.fire.puffs(p.feet.clone().addScaledVector(up, 0.2 + Math.random() * 1.1).addScaledVector(p.vel, -0.05), 1, 0.15, 0.3, 0.8, SMOKE0, SMOKE1, 0.12, 0.2);
+        this.smoke.add(p.feet.clone().addScaledVector(up, 0.3 + Math.random() * 1.1).addScaledVector(p.vel, -0.06), up.clone().multiplyScalar(0.3), 0.5, 0.7, 0.9, 0.6);
     }
     // Struck, or their time up: the smoke bursts and streams away.
     for (const x of pops) {
       if (cam.distanceTo(x) > FAR_M) continue;
       const up = x.clone().normalize();
-      for (let i = 0; i < 7; i++) this.fire.puffs(x.clone().addScaledVector(up, 0.25 + i * 0.23), 2, 0.4, 0.65, 0.8 + Math.random() * 0.7, SMOKE0, SMOKE1, 0.35, 0.7);
+      for (let i = 0; i < 9; i++) this.smoke.add(x.clone().addScaledVector(up, 0.2 + i * 0.19).add(new THREE.Vector3(rnd(0.2), rnd(0.2), rnd(0.2))), new THREE.Vector3(rnd(1.6), rnd(1.6), rnd(1.6)).addScaledVector(up, 0.9), 0.75, 1.3, 0.9 + Math.random() * 0.7, 0.85);
       for (let i = 0; i < 16; i++) this.spawn(x.clone().addScaledVector(up, 0.3 + Math.random() * 1.4), new THREE.Vector3(rnd(3), rnd(3), rnd(3)).addScaledVector(up, 1), 0.5 + Math.random() * 0.4, 0.032, 0, light.clone().multiplyScalar(1.6), 2, 0);
     }
+    this.smoke.update(dt, camera);
     this.counts.shades = shades;
     S.end();
   }

@@ -62,7 +62,7 @@ import { HERD_GRAZE, Herds, type Herd } from './herds';
 import { queueMaxOf, ringSpot } from './lodgeLine';
 import { PathFinder, type Search } from './paths';
 import { T_GONE, Woods } from './wood';
-import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_GATHER, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, Spells, type ManaCounts, type ManaTaker } from './spells';
+import { isLandSpell, LAND, MAGIC, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, SPELL_FEATHER, SPELL_GATE, SPELL_DRAKE, SPELL_STEP, SPELL_GATHER, SPELL_BIND, SPELL_CALL, SPELL_COUNT, SPELL_FEVER, SPELL_HAVEN, SPELL_HOST, SPELL_MEND, SPELL_MOUNTAIN, SPELL_MIRROR, SPELL_SICK, SPELL_TRANCE, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELLS, Spells, type ManaCounts, type ManaTaker } from './spells';
 import { WOODPILE, isKinBuilt, isKinMade, isLodge, maxBuildersOf, LODGE_SHIELD, TOWER, DOCK, BALLOON_HUT, STOREHOUSE } from './buildings';
 import { ERRAND_FIRE, ERRAND_MARK, ERRAND_STEAL, SCOUT, secretOf, type Mark, type Secret } from './scouting';
 import { HEAD_RULES, Heads, type HeadGift } from './heads';
@@ -811,7 +811,7 @@ export interface Unit {
   craftT: number;
 }
 
-/** Spell book batch 5: a Spirit Gate (two linked rings) and a Night Raptor (a hunting spirit bird). */
+/** Spell book batch 5: a Spirit Gate (two linked rings) and a Night Drake (step 170: a dragon that hunts for her). */
 export interface Gate {
   readonly id: number;
   readonly village: number;
@@ -820,16 +820,25 @@ export interface Gate {
   readonly t0: number;
   readonly until: number;
 }
-export interface Raptor {
+export interface Drake {
   readonly id: number;
   readonly village: number;
-  /** Where it was cast (it hunts round here), where it is (on the sphere; it flies above), whom it hunts. */
-  readonly home: V;
+  /** Where it is (on the sphere; it flies above), the way it flies (unit, Q), where it roams to while it has no prey. */
   readonly p: V;
+  readonly h: V;
+  readonly goal: V;
+  /** Whom it hunts (unit id, 0 none), and how: 0 to eat them, 1 to breathe fire over them. */
   foe: number;
-  /** Resting after a strike until this tick; 0 cruising; the tick it last struck. */
+  how: number;
+  /** Resting until this tick; the tick it last caught someone (-1 never), and who that was. */
   rest: number;
   struck: number;
+  prey: number;
+  /** The tick its last breath of fire began (-1 never), and how many hunts it has begun. */
+  fireT: number;
+  hunts: number;
+  hp: number;
+  hurt: number;
   readonly t0: number;
   readonly until: number;
 }
@@ -863,6 +872,8 @@ export interface Ball {
   /** Step 16a: height above the ground (cm) it leaves from and lands at (a balloon's basket; 0 on the ground or water). */
   readonly fromCm: number;
   readonly toCm: number;
+  /** Step 170: thrown up at this Night Drake. */
+  readonly drake?: number;
 }
 /** Step 11a: where a fireball landed (the renderer's burst and the small ground fire for 5 s). */
 export interface Impact {
@@ -2811,6 +2822,12 @@ export class Units {
       }
       return best;
     };
+    // Step 170: a Night Drake of another tribe overhead takes it.
+    const high = unitsFromCm(LAND.drake.spearCm), drake = this.drakes.find((b) => b.village !== v && dist2(b.p, at) <= high * high);
+    if (drake) {
+      this.hurtDrake(drake, S.dmg);
+      return { at: [drake.p[0], drake.p[1], drake.p[2]], chain: [] };
+    }
     const struck = new Set<number>();
     const best = near(at, pick, struck);
     let hit: readonly number[] = at;
@@ -3186,9 +3203,9 @@ export class Units {
     } else if (spell === SPELL_FEATHER) {
       const r = unitsFromCm(LAND.feather.radiusCm);
       for (const u of this.list) if (u.village === v && u.role !== ROLE_WANDERER && this.fightable(u) && dist2(u.p, at) <= r * r) u.floatT = T + LAND.feather.ticks;
-    } else if (spell === SPELL_RAPTOR) {
+    } else if (spell === SPELL_DRAKE) {
       const c = onSphere(at);
-      this.raptors.push({ id: this.nextGate++, village: v, home: c, p: [c[0], c[1], c[2]], foe: 0, rest: T + LAND.raptor.firstTicks, struck: -1, t0: T, until: T + Math.trunc((LAND.raptor.ticks * this.strengthAt(SPELL_RAPTOR, at)) / 100) });
+      this.drakes.push({ id: this.nextGate++, village: v, p: [c[0], c[1], c[2]], h: scaleTo(tangent([at[0] - from[0], at[1] - from[1], at[2] - from[2]], c), Q), goal: [c[0], c[1], c[2]], foe: 0, how: 0, rest: T + LAND.drake.firstTicks, struck: -1, prey: 0, fireT: -1, hunts: 0, hp: LAND.drake.hp, hurt: -1, t0: T, until: T + Math.trunc((LAND.drake.ticks * this.strengthAt(SPELL_DRAKE, at)) / 100) });
     }
   }
 
@@ -3334,7 +3351,7 @@ export class Units {
     if (this.jumps.length > 32) this.jumps.shift();
   }
 
-  /** Each tick: Spirit Gates take those of theirs who step in to the other ring; Night Raptors hunt. */
+  /** Each tick: Spirit Gates take those of theirs who step in to the other ring; Night Drakes hunt. */
   private travelTick(): void {
     const T = this.tickNo;
     for (let k = 0; k < this.gates.length; k++) {
@@ -3354,49 +3371,176 @@ export class Units {
         this.jump(inA ? g.a : g.b, to);
       }
     }
-    const R2 = LAND.raptor;
-    for (let k = 0; k < this.raptors.length; k++) {
-      const b = this.raptors[k];
-      if (T >= b.until) {
-        this.raptors.splice(k--, 1);
+    for (let k = 0; k < this.drakes.length; k++) {
+      const b = this.drakes[k];
+      if (T < b.until && b.hp > 0) {
+        this.drakeTick(b);
         continue;
       }
-      let foe = b.foe ? this.byId(b.foe) : undefined;
-      if (!foe || !this.preyOf(b, foe)) {
-        foe = undefined;
-        b.foe = 0;
-        if (T >= b.rest) {
-          const hr = unitsFromCm(R2.huntCm);
-          let bd = Infinity;
-          for (const u of this.list) {
-            if (!this.preyOf(b, u) || dist2(u.p, b.home) > hr * hr) continue;
-            const d = dist2(u.p, b.p);
-            if (d < bd || (d === bd && foe && u.id < foe.id)) {
-              bd = d;
-              foe = u;
-            }
-          }
-          if (foe) b.foe = foe.id;
-        }
+      if (b.hp <= 0) {
+        this.drakesDown.push({ id: b.id, p: [b.p[0], b.p[1], b.p[2]], at: T });
+        if (this.drakesDown.length > 8) this.drakesDown.shift();
       }
-      const goal = foe ? foe.p : b.home;
-      const d = isqrt(dist2(b.p, goal));
-      const step = unitsFromCm(R2.cmPerTick);
-      if (d > 0) {
-        const n = onSphere(d <= step ? goal : [b.p[0] + Math.trunc(((goal[0] - b.p[0]) * step) / d), b.p[1] + Math.trunc(((goal[1] - b.p[1]) * step) / d), b.p[2] + Math.trunc(((goal[2] - b.p[2]) * step) / d)]);
-        b.p[0] = n[0]; b.p[1] = n[1]; b.p[2] = n[2];
-      }
-      if (foe && T >= b.rest && dist2(b.p, foe.p) <= unitsFromCm(R2.strikeCm) * unitsFromCm(R2.strikeCm)) {
-        this.hurtUnit(foe, 100000, null, b.p);
-        b.foe = 0;
-        b.struck = T;
-        b.rest = T + R2.restTicks;
-      }
+      this.drakes.splice(k--, 1);
     }
   }
 
-  /** Whom a Night Raptor hunts: the enemies of its tribe (people, not Spiritcallers or Wanderers), out in the open, that it can see. */
-  private preyOf(b: Raptor, u: Unit): boolean {
+  /** A Night Drake's tick: it picks someone out, runs them down and eats them, or breathes fire along the ground over
+   * them; then roams on till it is ready again. Emberthrowers it threatens shoot at it. */
+  private drakeTick(b: Drake): void {
+    const T = this.tickNo, D = LAND.drake;
+    const breathing = b.fireT >= 0 && T < b.fireT + D.fireTicks;
+    let foe = b.foe ? this.byId(b.foe) : undefined;
+    if (!breathing && (!foe || !this.preyOf(b, foe))) {
+      foe = undefined;
+      b.foe = 0;
+      if (T >= b.rest) foe = this.drakePrey(b);
+    }
+    if (foe && !breathing) {
+      // They run for it.
+      if ((T + b.id) % 5 === 0 && this.fightable(foe)) {
+        this.frighten(foe, b.p, T + 12);
+        foe.fearPass = 0;
+      }
+      const d = isqrt(dist2(b.p, foe.p));
+      if (b.how === 1 && d <= unitsFromCm(D.fireFromCm)) {
+        this.turnDrake(b, foe.p);
+        b.fireT = T;
+        this.drakeOn(b, D.fireCm);
+        this.drakeFire(b);
+        return;
+      }
+      this.turnDrake(b, foe.p);
+      this.drakeOn(b, Math.min(D.huntCm, Math.max(1, Math.trunc((d * PLANET_RADIUS_M * 100) / SPHERE_UNITS))));
+      if (b.how === 0 && dist2(b.p, foe.p) <= unitsFromCm(D.biteCm) * unitsFromCm(D.biteCm)) {
+        // Snatched up in its jaws: gone in a moment.
+        if (foe.village >= 0 && b.village < this.kills.length) this.kills[b.village]++;
+        this.hurtUnit(foe, 100000, null, b.p);
+        if (foe.state === DEAD) foe.stateT = D.eatTicks;
+        b.prey = foe.id;
+        b.struck = T;
+        this.drakeRests(b);
+      }
+    } else if (breathing) {
+      this.drakeOn(b, D.fireCm);
+      this.drakeFire(b);
+      if (T + 1 >= b.fireT + D.fireTicks) this.drakeRests(b);
+    } else {
+      // Roaming: on from place to place, a long way round.
+      const near = unitsFromCm(D.roamCm) >> 3;
+      if (dist2(b.p, b.goal) <= near * near) {
+        const side = scaleTo(crossR(b.p, b.h), Q), w = this.rng.nextInt(141) - 70, far = unitsFromCm(D.roamCm);
+        const to = scaleTo([b.h[0] * 100 + side[0] * w, b.h[1] * 100 + side[1] * w, b.h[2] * 100 + side[2] * w], Q);
+        const g = onSphere([b.p[0] + Math.trunc((to[0] * far) / Q), b.p[1] + Math.trunc((to[1] * far) / Q), b.p[2] + Math.trunc((to[2] * far) / Q)]);
+        b.goal[0] = g[0]; b.goal[1] = g[1]; b.goal[2] = g[2];
+      }
+      this.turnDrake(b, b.goal);
+      this.drakeOn(b, D.cruiseCm);
+    }
+    this.shootDrake(b);
+  }
+
+  private drakeRests(b: Drake): void {
+    b.foe = 0;
+    b.rest = this.tickNo + LAND.drake.restTicks;
+    // (On the way it was flying.)
+    const far = unitsFromCm(LAND.drake.roamCm), g = onSphere([b.p[0] + Math.trunc((b.h[0] * far) / Q), b.p[1] + Math.trunc((b.h[1] * far) / Q), b.p[2] + Math.trunc((b.h[2] * far) / Q)]);
+    b.goal[0] = g[0]; b.goal[1] = g[1]; b.goal[2] = g[2];
+  }
+
+  private turnDrake(b: Drake, to: readonly number[]): void {
+    const h = scaleTo(tangent([to[0] - b.p[0], to[1] - b.p[1], to[2] - b.p[2]], b.p), Q);
+    if (len(h)) {
+      b.h[0] = h[0]; b.h[1] = h[1]; b.h[2] = h[2];
+    }
+  }
+
+  /** On by cm along its heading. */
+  private drakeOn(b: Drake, cm: number): void {
+    const s = unitsFromCm(cm), n = onSphere([b.p[0] + Math.trunc((b.h[0] * s) / Q), b.p[1] + Math.trunc((b.h[1] * s) / Q), b.p[2] + Math.trunc((b.h[2] * s) / Q)]);
+    b.p[0] = n[0]; b.p[1] = n[1]; b.p[2] = n[2];
+    const h = scaleTo(tangent(b.h, b.p), Q);
+    if (len(h)) {
+      b.h[0] = h[0]; b.h[1] = h[1]; b.h[2] = h[2];
+    }
+  }
+
+  /** Its next prey: anyone it can see within seekCm, as chance has it (so it ranges about); else the nearest there is. */
+  private drakePrey(b: Drake): Unit | undefined {
+    const D = LAND.drake, r = unitsFromCm(D.seekCm), near: Unit[] = [];
+    let far: Unit | undefined, bd = Infinity;
+    for (const u of this.list) {
+      if (!this.preyOf(b, u)) continue;
+      const d = dist2(u.p, b.p);
+      if (d <= r * r) near.push(u);
+      if (d < bd || (d === bd && far && u.id < far.id)) {
+        bd = d;
+        far = u;
+      }
+    }
+    const foe = near.length ? near[this.rng.nextInt(near.length)] : far;
+    if (!foe) return undefined;
+    b.foe = foe.id;
+    // Fire over a knot of them, every other time; else it wants to eat.
+    const c = unitsFromCm(D.knotCm);
+    let n = 0;
+    for (const u of near) if (dist2(u.p, foe.p) <= c * c) n++;
+    b.how = n >= D.knot && b.hunts % 2 === 1 ? 1 : 0;
+    b.hunts++;
+    return foe;
+  }
+
+  /** One tick of its breath: the ground ahead of and under it burns, and whoever is there (not her). */
+  private drakeFire(b: Drake): void {
+    const D = LAND.drake, T = this.tickNo, a = unitsFromCm(D.aheadCm), r = unitsFromCm(D.flameCm);
+    const at = onSphere([b.p[0] + Math.trunc((b.h[0] * a) / Q), b.p[1] + Math.trunc((b.h[1] * a) / Q), b.p[2] + Math.trunc((b.h[2] * a) / Q)]);
+    if ((T - b.fireT) % 3 === 0) this.impacts.push({ p: at, at: T });
+    for (const u of [...this.list]) {
+      if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || this.isCasterOf(u, b.village) || dist2(u.p, at) > r * r || this.altOf(u) > VESSEL.hitCm) continue;
+      this.hurtUnit(u, D.flameDmg, null, b.p);
+      if (u.state !== ALIVE && u.state !== DOWN) continue;
+      u.burnT = Math.max(u.burnT, T + LAND.embers.burnTicks);
+      if (u.type !== CALLER && this.fightable(u)) {
+        this.frighten(u, b.p, Math.max(u.fearT, T + LAND.embers.panicTicks));
+        u.fearPass = 0;
+      }
+    }
+    for (const h of this.buildings.list) {
+      if (!this.hittable(h) || h.village === b.village) continue;
+      const br = r + this.bRadius(h);
+      if (dist2(this.info(h).c, at) > br * br) continue;
+      this.hurtBuilding(h, D.flameHut);
+      if (isKinBuilt(h.type) && h.health * 100 <= HEALTH_FULL * COMBAT.ballBurnPct) this.buildings.apply({ kind: 'burn', id: h.id });
+    }
+  }
+
+  /** Emberthrowers of the other tribes with nothing better to do throw at it as it comes within reach. */
+  private shootDrake(b: Drake): void {
+    const D = LAND.drake, T = this.tickNo, r = unitsFromCm(D.shotCm);
+    for (const u of this.list) {
+      if (u.role !== ROLE_EMBER || u.type !== KIN || u.state !== ALIVE || u.inside || u.phantomT || u.village === b.village || u.tribe === b.village % 4) continue;
+      if (u.foeU || u.foeB || u.fireB || u.listen || u.fearT > T || T < u.nextSwing || (u.speed > 0 && !u.vessel) || dist2(u.p, b.p) > r * r) continue;
+      const fly = Math.max(2, Math.trunc(isqrt(dist2(u.p, b.p)) / unitsFromCm(COMBAT.fireCmPerTick)) + 1), lead = COMBAT.fireLeave + fly;
+      const on = unitsFromCm((b.foe ? D.huntCm : D.cruiseCm) * lead);
+      const to = onSphere([b.p[0] + Math.trunc((b.h[0] * on) / Q), b.p[1] + Math.trunc((b.h[1] * on) / Q), b.p[2] + Math.trunc((b.h[2] * on) / Q)]);
+      const dir = scaleTo(tangent([to[0] - u.p[0], to[1] - u.p[1], to[2] - u.p[2]], u.p), Q);
+      if (len(dir) && !u.vessel) {
+        u.h[0] = dir[0]; u.h[1] = dir[1]; u.h[2] = dir[2];
+      }
+      u.swing = T;
+      u.swingKind = 1;
+      u.nextSwing = T + COMBAT.fireTicks + this.rng.nextInt(4);
+      for (const s of [-1, 1]) this.balls.push({ id: this.nextBall++, owner: u.id, tribe: u.tribe, from: [u.p[0], u.p[1], u.p[2]], to, t0: T + COMBAT.fireLeave, at: T + lead, side: s, pct: this.ballPct(u), fromCm: this.altOf(u), toCm: D.highCm, drake: b.id });
+    }
+  }
+
+  private hurtDrake(b: Drake, dmg: number): void {
+    b.hp -= dmg;
+    b.hurt = this.tickNo;
+  }
+
+  /** Whom a Night Drake hunts: the enemies of its tribe (people, not Spiritcallers or Wanderers), out in the open, that it can see. */
+  private preyOf(b: Drake, u: Unit): boolean {
     return u.village !== b.village && u.tribe !== b.village % 4 && u.type !== CALLER && u.role !== ROLE_WANDERER && u.state === ALIVE && !u.inside && !u.onTower && !u.phantomT && !this.hiddenFrom(u, b.village % 4);
   }
 
@@ -9859,10 +10003,12 @@ export class Units {
   readonly impacts: Impact[] = [];
   /** Spell book batch 4: phantoms that vanished (where, when), for the view's puff. */
   readonly pops: Impact[] = [];
-  /** Spell book batch 5: Spirit Gates open, Night Raptors hunting, and people moved by a Spirit Step or a Gate (from,
+  /** Spell book batch 5: Spirit Gates open, Night Drakes hunting, and people moved by a Spirit Step or a Gate (from,
    * to, when) for the view's flash at both ends. */
   readonly gates: Gate[] = [];
-  readonly raptors: Raptor[] = [];
+  readonly drakes: Drake[] = [];
+  /** Step 170: Night Drakes shot down lately (for the drawing). */
+  readonly drakesDown: { readonly id: number; readonly p: V; readonly at: number }[] = [];
   readonly jumps: { readonly a: V; readonly b: V; readonly at: number; /** Step 166: which spell (SPELL_STEP, SPELL_GATHER), and everyone it took with each one's own way. */ readonly spell: number; readonly who: readonly { id: number; a: V; b: V }[] }[] = [];
   /** Spell book batch 6: the Last Gathering (its ring's middle, who cast it, when, the winning tribe: -1 not yet,
    * -2 nobody left), or null. */
@@ -10648,6 +10794,11 @@ export class Units {
     const T = this.tickNo;
     const owner = this.byId(ball.owner);
     const c = ball.to;
+    if (ball.drake) {
+      const b = this.drakes.find((x) => x.id === ball.drake), hr = unitsFromCm(LAND.drake.hitCm);
+      if (b && dist2(b.p, c) <= hr * hr) this.hurtDrake(b, Math.trunc(((COMBAT.ballDmg + COMBAT.ballSplash) * ball.pct) / 100));
+      return;
+    }
     this.impacts.push({ p: c, at: T });
     const dR = unitsFromCm(COMBAT.directCm), sR = unitsFromCm(COMBAT.splashCm);
     for (const t of this.fighters) {
@@ -11285,7 +11436,7 @@ export class Units {
   /** Each tick, after the warriors' own orders: everything fighting. */
   private fightTick(): void {
     const T = this.tickNo;
-    if (this.gates.length || this.raptors.length) this.travelTick();
+    if (this.gates.length || this.drakes.length) this.travelTick();
     if (this.gathering) this.gatherTick();
     // Step 31: lava kills anyone who touches it, at once (wards and havens are no help).
     const LA = this.spells.lava;
@@ -11536,7 +11687,7 @@ export class Units {
     for (const w of this.wyrms) { mix(w.id); mix(w.p[0]); mix(w.p[1]); mix(w.p[2]); mix(w.foe); mix(w.rest); mix(w.kills); mix(w.roam[0]); }
     if (this.gathering) { mix(this.gathering.at[0]); mix(this.gathering.winner); mix(this.gathering.t0); }
     for (const g of this.gates) { mix(g.id); mix(g.until); mix(g.a[0]); mix(g.b[0]); }
-    for (const b of this.raptors) { mix(b.id); mix(b.p[0]); mix(b.p[1]); mix(b.p[2]); mix(b.foe); mix(b.rest); }
+    for (const b of this.drakes) { mix(b.id); mix(b.p[0]); mix(b.p[1]); mix(b.p[2]); mix(b.foe); mix(b.rest); mix(b.hp); mix(b.fireT); }
     mix(this.badTrees.size);
     mix(this.uprooting.length);
     mix(this.wrecks.length);

@@ -28,7 +28,7 @@ export const PEOPLE_CLIPS = [
   'spirit-veil',
   // Step 162: her Trance Song cast (woman only).
   'spirit-trance',
-  // Step 163: her Night Raptor cast (woman only).
+  // Step 170: her Night Drake cast (woman only).
   'spirit-raptor',
   // Step 164: her War Fever cast (woman only).
   'spirit-war',
@@ -256,7 +256,7 @@ export function spiritClip(s: SpiritState, tribe = 0): PeopleClip {
   if (s.act === 'cast-swarm') return 'spirit-swarm';
   if (s.act === 'cast-veil') return 'spirit-veil';
   if (s.act === 'cast-trance') return 'spirit-trance';
-  if (s.act === 'cast-raptor') return 'spirit-raptor';
+  if (s.act === 'cast-drake') return 'spirit-raptor';
   if (s.act === 'cast-war') return 'spirit-war';
   if (s.act === 'cast-host') return 'spirit-host';
   if (s.act === 'cast-step') return 'spirit-step';

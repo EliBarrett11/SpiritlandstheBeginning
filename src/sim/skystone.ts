@@ -6,7 +6,7 @@
  *  - The cracks stay: work done is never lost. While Kin of two tribes hammer at it, it cracks for no one.
  *  - When it breaks, it is an egg: a Starwyrm hatches and fights for the tribe whose Kin struck the last blow. It flies
  *    over the whole planet hunting that tribe's enemies for 3 minutes, choosing prey far from its last kill, and
- *    strikes harder than a Night Raptor: its prey dies, those round it are hurt and thrown, enemy buildings there burn.
+ *    strikes harder than a Night Drake: its prey dies, those round it are hurt and thrown, enemy buildings there burn.
  *  - Once hatched, the crater stays empty for the rest of the match.
  *
  * The crater is dug and the stone placed by units.ts (which owns the point graph and the obstacles).

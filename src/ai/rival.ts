@@ -33,7 +33,7 @@ import { SKY_RULES } from '../sim/skystone';
 import { ALIVE, CALLER, DO_CHOP, DO_PRAY, isWarrior, KIN, ORDER_STAY, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CAST, ORDER_CHOP, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
 import {
   LAND, MAGIC, SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE,
-  SPELL_RAPTOR, SPELL_HUNGER, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
+  SPELL_DRAKE, SPELL_HUNGER, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
 } from '../sim/spells';
 import { VISION } from '../sim/vision';
 import { NIGHT } from '../sim/night';
@@ -79,7 +79,7 @@ export const RIVAL = [
     shades: 3, shadeAt: 28, lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, raids: true, nightRaids: true, charging: 4, careful: 50, outnumbered: 140, train: 3, storeAt: 14, stores: 4, food: GATHER_PLENTY,
     spells: [
       SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,
-      SPELL_EMBERS, SPELL_STAR, SPELL_WARD, SPELL_HAVEN, SPELL_SICK, SPELL_TRANCE, SPELL_RAPTOR, SPELL_HUSH, SPELL_SWIFT, SPELL_MOUNTAIN,
+      SPELL_EMBERS, SPELL_STAR, SPELL_WARD, SPELL_HAVEN, SPELL_SICK, SPELL_TRANCE, SPELL_DRAKE, SPELL_HUSH, SPELL_SWIFT, SPELL_MOUNTAIN,
       SPELL_HUNGER, SPELL_VEIL, SPELL_HOST, SPELL_GATHER,
     ],
   },
@@ -641,7 +641,7 @@ export class Rival {
         case SPELL_HOST: return foeArmy >= 6 && minutes >= 10 ? 32 : 0;
         case SPELL_SICK: return foeArmy >= 8 ? 36 : 10;
         case SPELL_TRANCE: return foeArmy >= 6 ? 34 : 0;
-        case SPELL_RAPTOR: return minutes >= 20 ? 45 : 0;
+        case SPELL_DRAKE: return minutes >= 20 ? 45 : 0;
         case SPELL_HUSH: return foeCaller && minutes >= 10 ? 28 : 0;
         case SPELL_SWIFT: return army >= 10 ? 20 : 0;
         case SPELL_MOUNTAIN: return minutes >= 25 ? 46 : 0;
@@ -1902,7 +1902,7 @@ export class Rival {
     harm(SPELL_EMBERS, LAND.embers.radiusCm, 8, false, 20);
     harm(SPELL_WIND, MAGIC.wind.pullCm + 500, 6, false, 5); // step 29: it draws people in from pullCm
     harm(SPELL_TRANCE, LAND.trance.radiusCm, 6, true, 10);
-    harm(SPELL_RAPTOR, LAND.raptor.huntCm, 8, false, 15);
+    harm(SPELL_DRAKE, LAND.drake.knotCm, 8, false, 15);
     // Sky Spear: the enemy Spiritcaller above all, else a lone warrior.
     if (have(SPELL_SPEAR)) {
       const t = armed.filter((u) => d2(u.p, c.p) < r2(reach(SPELL_SPEAR))).sort((a, b) => weight(b) - weight(a) || a.id - b.id)[0];

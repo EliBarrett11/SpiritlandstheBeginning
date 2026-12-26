@@ -96,7 +96,7 @@ export class BlessView {
       const up = at.clone().normalize();
       const rM = (z.r * R) / SPHERE_UNITS;
       const col = COL[z.spell];
-      if (!col) continue; // (a mark on the map for a spell with its own look, such as Night Raptor)
+      if (!col) continue; // (a mark on the map for a spell with its own look, such as Night Drake)
       const [c0, c1] = col;
       const left = z.until - tick;
       const fade = Math.min(1, left / 20, (tick - z.t0 + 1) / 5);

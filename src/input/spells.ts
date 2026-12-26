@@ -8,7 +8,7 @@ import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { CALLER, ALIVE } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
-import { LAND, SPELLS, SPELL_GATHER, SPELL_SUN, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, MAGIC, SPELL_CALL, SPELL_HOST, SPELL_MIRROR, SPELL_TRANCE, SPELL_EMBERS, SPELL_HOWL, SPELL_SICK, SPELL_SPEAR, SPELL_FEVER, SPELL_HAVEN, SPELL_HUSH, SPELL_MEND, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_STAR, SPELL_TIDE, SPELL_WALL, SPELL_WILD, Spells } from '../sim/spells';
+import { LAND, SPELLS, SPELL_GATHER, SPELL_SUN, SPELL_FEATHER, SPELL_GATE, SPELL_DRAKE, SPELL_STEP, SPELL_BIND, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, MAGIC, SPELL_CALL, SPELL_HOST, SPELL_MIRROR, SPELL_TRANCE, SPELL_EMBERS, SPELL_HOWL, SPELL_SICK, SPELL_SPEAR, SPELL_FEVER, SPELL_HAVEN, SPELL_HUSH, SPELL_MEND, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_STAR, SPELL_TIDE, SPELL_WALL, SPELL_WILD, Spells } from '../sim/spells';
 import type { GameCamera } from '../render/camera';
 import { aimText, lastsLonger } from '../sim/spellNature';
 import { GHOST_LAVA, GHOST_OK, SpellGhost } from '../render/spellGhost';
@@ -41,7 +41,7 @@ export const BLESS_COLOURS: Readonly<Record<number, THREE.Color>> = {
   [SPELL_STEP]: new THREE.Color(0.3, 1.0, 0.95),
   [SPELL_GATE]: new THREE.Color(0.3, 0.9, 1.0),
   [SPELL_FEATHER]: new THREE.Color(0.95, 0.95, 1.0),
-  [SPELL_RAPTOR]: new THREE.Color(0.65, 0.35, 1.0),
+  [SPELL_DRAKE]: new THREE.Color(0.65, 0.35, 1.0),
   [SPELL_GATHER]: new THREE.Color(0.9, 0.2, 0.2),
   [SPELL_SUN]: new THREE.Color(0.3, 0.25, 0.4),
 };
@@ -50,7 +50,7 @@ const BLESS_CM: Readonly<Record<number, number>> = {
   [SPELL_MEND]: LAND.mend.radiusCm, [SPELL_HAVEN]: LAND.haven.radiusCm, [SPELL_HUSH]: LAND.hush.radiusCm,
   [SPELL_SPEAR]: LAND.spear.pickCm, [SPELL_EMBERS]: LAND.embers.radiusCm, [SPELL_SICK]: LAND.sick.radiusCm, [SPELL_HOWL]: LAND.howl.radiusCm,
   [SPELL_CALL]: LAND.call.radiusCm, [SPELL_TRANCE]: LAND.trance.radiusCm, [SPELL_MIRROR]: 150, [SPELL_BIND]: LAND.bind.pickCm, [SPELL_HOST]: 400,
-  [SPELL_STEP]: LAND.step.takeCm, [SPELL_GATE]: LAND.gate.ringCm, [SPELL_FEATHER]: LAND.feather.radiusCm, [SPELL_RAPTOR]: LAND.raptor.huntCm,
+  [SPELL_STEP]: LAND.step.takeCm, [SPELL_GATE]: LAND.gate.ringCm, [SPELL_FEATHER]: LAND.feather.radiusCm, [SPELL_DRAKE]: LAND.drake.knotCm,
   [SPELL_GATHER]: 300, [SPELL_SUN]: 300,
 };
 import { R } from '../render/terrainMath';

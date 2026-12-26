@@ -1,11 +1,11 @@
 /**
- * Spell book, batch 5 (travel): Spirit Step, Spirit Gate, Feather Walk, Night Raptor.
+ * Spell book, batch 5 (travel): Spirit Step, Spirit Gate, Feather Walk, Night Drake.
  */
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
 import { isqrt, SPHERE_UNITS } from '../src/sim/cube';
 import { ALIVE, CALLER, DEAD, ROLE_KIN, ROLE_SHIELD, type Unit } from '../src/sim/units';
-import { LAND, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, unitsCm } from '../src/sim/spells';
+import { LAND, SPELL_FEATHER, SPELL_GATE, SPELL_DRAKE, SPELL_STEP, unitsCm } from '../src/sim/spells';
 
 type V = [number, number, number];
 const R = SPHERE_UNITS;
@@ -93,22 +93,22 @@ describe('spell book batch 5: Feather Walk', () => {
   });
 });
 
-describe('spell book batch 5: Night Raptor', () => {
+describe('spell book batch 5: Night Drake', () => {
   it('hunts enemy people near the target one at a time, never Spiritcallers or your own, and leaves after its time', () => {
     const w = matchWorld();
     const c = callerOf(w);
     const at = off(c.p, 30, 1, 0, 0);
     const foes = spawn(w, 1, at, 3, ROLE_KIN);
     const mine = spawn(w, 0, off(at, 3, 0, 1, 0), 2, ROLE_SHIELD);
-    w.units.spells.land(SPELL_RAPTOR, 0, c.p, at);
-    expect(w.units.raptors.length).toBe(1);
+    w.units.spells.land(SPELL_DRAKE, 0, c.p, at);
+    expect(w.units.drakes.length).toBe(1);
     run(w, 150);
     const killed = foes.filter((u) => u.state === DEAD || u.state !== ALIVE).length;
     expect(killed).toBeGreaterThanOrEqual(2);
     for (const u of mine) expect(u.state === ALIVE || u.hp > 0).toBe(true);
     expect(callerOf(w, 1).state).toBe(ALIVE);
-    run(w, LAND.raptor.ticks);
-    expect(w.units.raptors.length).toBe(0);
+    run(w, LAND.drake.ticks);
+    expect(w.units.drakes.length).toBe(0);
   });
 
   it('the same casts give the same game', () => {
@@ -119,7 +119,7 @@ describe('spell book batch 5: Night Raptor', () => {
       spawn(w, 1, at, 5, ROLE_KIN);
       spawn(w, 0, off(c.p, 2, 0, 1, 0), 3, ROLE_SHIELD);
       w.issue({ kind: 'spellTest', village: 0, on: true });
-      for (const s of [SPELL_RAPTOR, SPELL_FEATHER, SPELL_GATE, SPELL_STEP]) w.issue({ kind: 'cast', id: c.id, spell: s, target: at });
+      for (const s of [SPELL_DRAKE, SPELL_FEATHER, SPELL_GATE, SPELL_STEP]) w.issue({ kind: 'cast', id: c.id, spell: s, target: at });
       run(w, 400);
       return w.units.checksum();
     };

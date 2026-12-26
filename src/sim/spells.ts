@@ -55,11 +55,11 @@ export const SPELL_TRANCE = 25;
 export const SPELL_MIRROR = 26;
 export const SPELL_BIND = 27;
 export const SPELL_HOST = 28;
-/** Spell book batch 5, travel: Spirit Step, Spirit Gate, Feather Walk, Night Raptor. */
+/** Spell book batch 5, travel: Spirit Step, Spirit Gate, Feather Walk, Night Drake. */
 export const SPELL_STEP = 29;
 export const SPELL_GATE = 30;
 export const SPELL_FEATHER = 31;
-export const SPELL_RAPTOR = 32;
+export const SPELL_DRAKE = 32;
 /** Spell book batch 6, the great spells: Last Gathering, Swallowed Sun. */
 export const SPELL_GATHER = 33;
 export const SPELL_SUN = 34;
@@ -153,8 +153,8 @@ export const SPELLS: readonly SpellInfo[] = [
     effect: 'Two linked rings for 60 s, one at her feet and one at the target (up to 60 m): any of yours who steps into one comes out of the other.' },
   { name: 'Feather Walk', cost: 600, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 6, ready: true, icon: -1, mark: '❦',
     effect: 'Your people within 8 m of the target float just above the ground for 30 s: they walk straight over water and cliffs. Over deep water when it ends, they drown.' },
-  { name: 'Night Raptor', cost: 1800, max: 1, rangeCm: 3000, castTicks: 30, big: true, page: 6, ready: true, icon: -1, mark: '🜲',
-    effect: 'A huge spirit bird comes out of the sky and hunts enemy people within 25 m of the target for 45 s, one at a time: it stoops, kills, climbs and goes for the next nearest. It never takes a Spiritcaller, and people indoors, on a Watch Tower or under a Mist Veil are safe from it.' },
+  { name: 'Night Drake', cost: 2400, max: 1, rangeCm: 3000, castTicks: 30, big: true, page: 6, ready: true, icon: -1, mark: '🜲',
+    effect: 'A great dragon of shadow comes out of the sky and hunts enemy people all round the planet for 3 and a half minutes. It snatches them up and eats them, or breathes fire along the ground over a group (your own people burn too). They run, but it is faster. It never eats a Spiritcaller, and people indoors, on a Watch Tower or under a Mist Veil are safe from its jaws. About 40 fireballs or 4 Sky Spears bring it down.' },
   { name: 'Last Gathering', cost: 6000, max: 1, rangeCm: 100000, castTicks: 50, big: true, page: 6, ready: true, icon: -1, mark: '⨀',
     effect: "Everyone of every tribe is torn away into a ring of standing stones between the villages, and nobody leaves it. The last tribe standing wins the match." },
   { name: 'Swallowed Sun', cost: 4500, max: 1, rangeCm: 100000, castTicks: 50, big: true, page: 6, ready: true, icon: -1, mark: '◐',
@@ -363,13 +363,17 @@ export const LAND = {
   /** Step 165: frost of them more (a Shieldbearer and an Emberthrower) where the ground suits it. */
   host: { ticks: 400, shield: 5, ember: 3, frost: 2 },
   /** Spell book batch 5. Spirit Step: her people within takeCm go with her. Spirit Gate: rings of ringCm for ticks;
-   * one who goes through can't again for againTicks. Feather Walk: radiusCm, ticks. Night Raptor: hunts for ticks
-   * within huntCm of the cast, flying cmPerTick at flyCm up; strikes within strikeCm, then climbs for restTicks (step 163: 3 s,
-   * and firstTicks as it comes) before it picks the next. */
+   * one who goes through can't again for againTicks. Feather Walk: radiusCm, ticks. */
   step: { takeCm: 600 },
   gate: { ringCm: 150, ticks: 600, againTicks: 30 },
   feather: { radiusCm: 800, ticks: 300 },
-  raptor: { ticks: 450, huntCm: 2500, cmPerTick: 140, flyCm: 600, strikeCm: 150, restTicks: 30, firstTicks: 10 },
+  /** (Step 170: a dragon. It hunts for ticks in all, resting restTicks between; picks from those within seekCm; roams
+   * roamCm at a time. cruiseCm, huntCm, fireCm: how fast it flies (cm a tick). It eats whoever it gets within biteCm of
+   * (eatTicks: how long they are seen in its jaws). Over a knot of people (knot of them within knotCm), every other hunt,
+   * it breathes fire for fireTicks from fireFromCm off: aheadCm ahead of it, flameCm round, flameDmg a tick to people and
+   * flameHut to buildings. hp: the Emberthrowers' fireballs that come within hitCm of it wear it down, thrown from up to
+   * shotCm at one highCm up; a Sky Spear within spearCm of it takes a quarter.) */
+  drake: { ticks: 2100, firstTicks: 15, restTicks: 55, seekCm: 7000, roamCm: 6000, cruiseCm: 85, huntCm: 115, fireCm: 80, biteCm: 160, eatTicks: 13, knot: 3, knotCm: 500, fireFromCm: 1400, fireTicks: 18, aheadCm: 600, flameCm: 230, flameDmg: 11, flameHut: 14, hp: 1080, hitCm: 500, shotCm: 1900, highCm: 800, spearCm: 1200 },
   /** Spell book batch 6. Last Gathering: the stone ring's least radius (cm), how far they look for a foe (cm). Swallowed Sun: how long (ticks), and what the others
    * keep of their sight and income (per cent). */
   /** (Step 167: the ring grows with the people in it, perManCm each, up to ringMaxCm; openPct of it must be clear, dry
@@ -857,7 +861,7 @@ export class Spells {
       this.version++;
       return null;
     }
-    if (spell >= SPELL_STEP && spell <= SPELL_RAPTOR) {
+    if (spell >= SPELL_STEP && spell <= SPELL_DRAKE) {
       const r = spell === SPELL_FEATHER ? LAND.feather.radiusCm : spell === SPELL_STEP ? LAND.step.takeCm : 300;
       this.zones.push({ id: this.nextId++, spell, village, at: [at[0], at[1], at[2]], r: unitsCm(r), t0: this.tick, until: this.tick + 20 });
       this.host.travel(spell, village, from, at);
@@ -1777,6 +1781,6 @@ export class Spells {
  * Step 31: the spells in the live game (the player's Spirit console and the rival's book), in the console's order.
  * The rest stay in the table for the Spell Workshop and the tests, but are not offered in a match.
  */
-export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM, SPELL_VEIL, SPELL_TRANCE];
+export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM, SPELL_VEIL, SPELL_TRANCE, SPELL_FEVER];
 /** Built, but not in matches until Elliott has seen each one: they join LIVE_SPELLS one at a time, in this order. */
-export const COMING_SPELLS: readonly number[] = [SPELL_RAPTOR, SPELL_FEVER, SPELL_HOST, SPELL_STEP, SPELL_GATHER];
+export const COMING_SPELLS: readonly number[] = [SPELL_DRAKE, SPELL_HOST, SPELL_STEP, SPELL_GATHER];

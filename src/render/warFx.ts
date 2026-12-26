@@ -8,10 +8,15 @@
  * Drawn with the shared strands (strands.ts); numbers and colours are in WAR_LOOK (spellLooks.ts). Graphics only.
  */
 import * as THREE from 'three/webgpu';
+import * as tsl from 'three/tsl';
 import { WAR_LOOK, lookColour, lookNum } from './spellLooks';
 import { Strands } from './strands';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type N = any;
+const { attribute, float, mix, mx_noise_float, pow, smoothstep, uv, varying, vec3 } = tsl as any;
 
 /** A cast under way: key, her feet, the target, seconds into it, and the cry's flight 0..1. */
 export interface WarCast { key: number; feet: THREE.Vector3; to: THREE.Vector3; t: number; k: number }
@@ -24,8 +29,7 @@ type Spawn = (x: THREE.Vector3, v: THREE.Vector3, life: number, size: number, gr
 
 /** When each beat on her chest lands (s into the cast): the clip in the people repo, tools/spells/war.mjs. */
 export const WAR_BEATS = [0.38, 0.68] as const;
-const FAR_M = 240;
-const FLAME0 = new THREE.Color(3.4, 1.1, 0.25), FLAME1 = new THREE.Color(0.9, 0.08, 0.02);
+const FAR_M = 240, LICKS = 520;
 const DUST0 = new THREE.Color(0.3, 0.2, 0.13), DUST1 = new THREE.Color(0.2, 0.15, 0.11);
 const rnd = (s: number): number => (Math.random() * 2 - 1) * s;
 const smooth = (a: number, b: number, t: number): number => {
@@ -37,14 +41,17 @@ const seedOf = (id: number): number => { const v = Math.sin(id * 78.233 + 3.1) *
 
 export class WarFx {
   readonly group = new THREE.Group();
+  private readonly licks: { x: THREE.Vector3; v: THREE.Vector3; h: number; age: number; life: number; seed: number }[] = [];
   readonly counts = { points: 0, fevered: 0 };
   private readonly S: Strands;
+  private readonly flames: THREE.InstancedMesh;
   private t = 0;
 
-  constructor(private readonly fire: Pick<FireFx, 'puffs' | 'glow'>, private readonly spawn: Spawn, private readonly ground: (x: number, y: number, z: number) => number) {
+  constructor(private readonly fire: Pick<FireFx, 'puffs'>, private readonly spawn: Spawn, private readonly ground: (x: number, y: number, z: number) => number) {
     this.group.name = 'war-fever';
     this.S = new Strands('war-fever', { core: lookColour(WAR_LOOK.coreColour), glow: lookColour(WAR_LOOK.glowColour), deep: lookColour(WAR_LOOK.deepColour), coreK: this.num('core'), glowK: this.num('glow'), pace: 1.6 }, 9000);
-    this.group.add(this.S.mesh);
+    this.flames = this.makeFlames();
+    this.group.add(this.S.mesh, this.flames);
   }
 
   private num(k: string): number {
@@ -99,10 +106,10 @@ export class WarFx {
         this.ring(c.feet, e1, e2, Math.max(0.6, far * k), 0.8 + 1.1 * k, (1 - 0.17 * w) * smooth(0, 0.1, k), w * 0.23 + 0.3, -spread, spread);
       }
       // Low flames and dust along its edge.
-      for (let i = 0; i < 9; i++) if (Math.random() < dt * 60) {
+      for (let i = 0; i < 9; i++) if (Math.random() < dt * 48) {
         const a = rnd(0.46), x = this.onGround(c.feet.clone().addScaledVector(e1, Math.cos(a) * far * c.k).addScaledVector(e2, Math.sin(a) * far * c.k), 0.15);
         const on = e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a));
-        this.flame(x, on.multiplyScalar(5).addScaledVector(up, 1.2 + Math.random()), 0.3 + Math.random() * 0.3);
+        this.flame(x, on.multiplyScalar(5).addScaledVector(up, 1.2 + Math.random()), 0.4 + Math.random() * 0.45);
         if (i < 3) this.spark(x, up, 3, hot);
         if (i === 4) this.fire.puffs(x, 1, 0.3, 0.7, 0.9, DUST0, DUST1, 0.3, 0.3);
       }
@@ -114,10 +121,10 @@ export class WarFx {
         const g = (z.t - w * 0.16) / 0.8;
         if (g > 0 && g < 1) this.ring(z.at, e1, e2, z.r * (0.12 + 0.88 * (1 - (1 - g) ** 2.4)), 0.7 + 1.3 * g, this.num('ring') * (1 - g) ** 1.2 * (1 - 0.25 * w), w * 0.31 + 0.2);
       }
-      if (z.t < 0.8) for (let i = 0; i < 10; i++) if (Math.random() < dt * 60) {
+      if (z.t < 0.8) for (let i = 0; i < 10; i++) if (Math.random() < dt * 55) {
         const g = z.t / 0.8, a = Math.random() * 6.283, r = z.r * (0.12 + 0.88 * (1 - (1 - g) ** 2.4)), out = e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a));
         const x = this.onGround(z.at.clone().addScaledVector(out, r), 0.15);
-        this.flame(x, out.multiplyScalar(4 * (1 - g)).addScaledVector(up, 1 + Math.random()), (0.25 + Math.random() * 0.3) * (1 - 0.6 * g));
+        this.flame(x, out.multiplyScalar(4 * (1 - g)).addScaledVector(up, 1 + Math.random()), (0.34 + Math.random() * 0.42) * (1 - 0.5 * g));
         if (i < 4) this.spark(x, up, 3.2, hot);
       }
     }
@@ -150,16 +157,77 @@ export class WarFx {
         }
         S.ribbon(m, seed + 0.3);
       }
+      // Small flames run up off their backs and shoulders.
+      if (d < 120 && Math.random() < dt * this.num('burns') * (0.35 + 0.65 * smooth(0, 4, p.left)))
+        this.flame(p.feet.clone().addScaledVector(up, 0.75 + Math.random() * 0.85).addScaledVector(e1, -0.12 + rnd(0.14)).addScaledVector(e2, rnd(0.24)), up.clone().multiplyScalar(0.7).addScaledVector(e1, -0.5), 0.14 + Math.random() * 0.14);
       if (d < 100 && Math.random() < dt * this.num('sparks') * (0.35 + 0.65 * smooth(0, 4, p.left)))
         this.spark(p.feet.clone().addScaledVector(up, 0.7 + Math.random() * 0.9).addScaledVector(e1, rnd(0.25)).addScaledVector(e2, rnd(0.25)), up, 1.1, hot);
     }
+    this.lick(dt, camera);
     this.counts.points = S.n;
     this.counts.fevered = n;
     S.end();
   }
 
-  private flame(x: THREE.Vector3, v: THREE.Vector3, size: number): void {
-    this.fire.glow(x, v, size, 0.3 + Math.random() * 0.25, FLAME0, FLAME1, 0.8, 1.5);
+  /** A tongue of flame starts at x: h metres tall, moving with v. */
+  private flame(x: THREE.Vector3, v: THREE.Vector3, h: number): void {
+    if (this.licks.length < LICKS) this.licks.push({ x: x.clone(), v: v.clone(), h: h * 2.6, age: 0, life: 0.35 + Math.random() * 0.3, seed: Math.random() });
+  }
+
+  /** The tongues lick upward, waver and tear off: upright squares turned to the camera, their shape made by noise. */
+  private lick(dt: number, camera: THREE.Camera): void {
+    const M = this.flames, info = M.geometry.getAttribute('fL') as THREE.InstancedBufferAttribute, up = new THREE.Vector3(), side = new THREE.Vector3(), to = new THREE.Vector3(), at = new THREE.Vector3(), m = new THREE.Matrix4();
+    let n = 0;
+    for (let k = this.licks.length - 1; k >= 0; k--) {
+      const f = this.licks[k];
+      f.age += dt;
+      if (f.age >= f.life) {
+        this.licks.splice(k, 1);
+        continue;
+      }
+      f.v.multiplyScalar(Math.max(0, 1 - 3 * dt));
+      f.x.addScaledVector(f.v, dt);
+      up.copy(f.x).normalize();
+      to.copy(camera.position).sub(f.x);
+      side.copy(up).cross(to).normalize();
+      to.copy(side).cross(up);
+      const w = f.h * 0.75;
+      m.makeBasis(side.multiplyScalar(w), at.copy(up).multiplyScalar(f.h), to);
+      m.setPosition(at.copy(f.x).addScaledVector(up, f.h * 0.42 - 0.15));
+      M.setMatrixAt(n, m);
+      info.setXY(n++, f.age / f.life, f.seed);
+    }
+    M.count = n;
+    M.visible = n > 0;
+    M.instanceMatrix.needsUpdate = info.needsUpdate = true;
+  }
+
+  private makeFlames(): THREE.InstancedMesh {
+    const g = new THREE.PlaneGeometry(1, 1), mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const info = new THREE.InstancedBufferAttribute(new Float32Array(LICKS * 2), 2);
+    info.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('fL', info);
+    const I: N = varying(attribute('fL', 'vec2')), p: N = uv(), y: N = p.y, age: N = I.x, seed: N = I.y;
+    const run: N = age.mul(1.9), n1: N = mx_noise_float(vec3(p.x.mul(2.2).add(seed.mul(37)), y.mul(2.4).sub(run), seed.mul(19)));
+    const n2: N = mx_noise_float(vec3(p.x.mul(6).add(seed.mul(71)), y.mul(5).sub(run.mul(2.2)), seed.mul(53)));
+    // A tongue: round at its foot, drawn to a point, bent about more the higher it goes.
+    const x: N = p.x.sub(0.5).mul(2).add(n1.mul(y).mul(1.15)).abs();
+    const half: N = pow(y.oneMinus().max(0), float(0.75)).mul(smoothstep(-0.05, 0.22, y)).mul(0.72);
+    const body: N = half.sub(x).add(n2.mul(0.2)).sub(age.mul(age).mul(0.55).mul(y.add(0.35)));
+    const thick: N = smoothstep(0, 0.3, body).mul(smoothstep(0, 0.08, y));
+    const c = lookColour(WAR_LOOK.flameCore), f = lookColour(WAR_LOOK.flameColour), d = lookColour(WAR_LOOK.deepColour);
+    const hot: N = smoothstep(0.12, 0.5, body).mul(y.oneMinus().max(0));
+    mat.colorNode = mix(mix(vec3(d.r, d.g, d.b), vec3(f.r, f.g, f.b), smoothstep(0.02, 0.32, body)), vec3(c.r, c.g, c.b), hot).mul(hot.mul(hot).mul(1.8).add(1)).mul(lookNum(WAR_LOOK, 'flame'));
+    mat.opacityNode = thick.mul(0.92).mul(smoothstep(1, 0.75, age));
+    mat.name = 'war-fever-flames';
+    const M = new THREE.InstancedMesh(g, mat, LICKS);
+    M.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    M.name = mat.name;
+    M.frustumCulled = false;
+    M.renderOrder = 5;
+    M.count = 0;
+    M.visible = false;
+    return M;
   }
 
   private spark(x: THREE.Vector3, up: THREE.Vector3, rise: number, col: THREE.Color): void {

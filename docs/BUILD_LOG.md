@@ -4,6 +4,28 @@ Newest entry at the top.
 
 ---
 
+## Step 169: War Fever (2026-12-26)
+
+The third of the seven remaining classic spells, shown to Elliott as a film before going live (before the Night Drake, which was being rebuilt as a dragon at Elliott's wish). Ends old saves.
+
+- **What it does:** your people within 8 m hit 50% harder and 30% faster for 30 s, and no enemy Truthsinger can sway them.
+- **Land and sky:** lasts longer on Goldgrass; charges faster in a storm.
+- **Her cast:** her own clip `spirit-war`: she beats the ground with her staff and cries out.
+- **The look** (`warFx.ts`, `WAR_LOOK`): rings of heat run over the grass, tongues of real flame along their front, fire winds up each warrior and burns small off their shoulders; their blows leave red-hot arcs. Their edges glow like coals, beating as a heart does.
+- **On the bar:** Shift+3. **Rivals** cast it over their own bands in a fight.
+- **Also in this version, waiting for Elliott's yes:** the Night Drake (step 170), in the Workshop with `&coming=1`.
+- **Colours of fire:** the game's tone mapping turns bright orange to salmon; dark, saturated bases keep it fire.
+
+**Tests:** 1,145 of 1,145 pass (tick10a, 10b and 12a left out as always on a cloud machine), run in three parts. `check:shaders` on the classic planet: 72 shaders accepted, at most 15 textures.
+
+**Film:** two shots from the running game, sent to Elliott.
+
+**Perf:** not measured on a real GPU. One mesh of ribbons and one of at most 520 flames, drawn only while the spell is.
+
+**Time (minutes, about):** flames and glow 15, rivals and duel test 10, tests 15, joining with step 168 5, filming 15. Wasted: about 20 on a first film whose colours were wrong.
+
+---
+
 ## Step 168: a wider, sharper Rising Path, and ways that keep clear of deep water (2026-12-26)
 
 Elliott, from play-testing: the land bridge should be wider (first asked: about double) with sharp edges instead of round ones, and people sent over it walked at the water's edge and waded. Ends old saves; both players online need this version. (Steps 163 to 167 are the classic spells that still wait.)
@@ -24,8 +46,6 @@ Elliott, from play-testing: the land bridge should be wider (first asked: about 
 **Perf:** not measured on a real GPU. Nothing new is drawn; the ground's chunks under a path cost a little more to build, in the workers.
 
 **Time (minutes, about):** reading 8, coding 10, tests and measuring 20, running game 20. Wasted: about 10 on a leftover preview server and a screenshot script too heavy for this machine.
-
----
 
 ## Step 162: Trance Song (2026-12-26)
 

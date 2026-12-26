@@ -32,7 +32,7 @@ export const SPELL_PLAN: readonly { readonly his: string; readonly name: string;
   { his: 'Tornado', name: 'Whirlwind', batch: '15c' },
   { his: 'Swamp', name: 'Sinking Mire', batch: '' },
   { his: 'Swarm', name: 'Stinging Swarm', batch: '15c' },
-  { his: 'Angel of Death', name: 'Night Raptor', batch: '5' },
+  { his: 'Angel of Death', name: 'Night Drake', batch: '5' },
   { his: 'Meteor Strike', name: 'Falling Star', batch: '1' },
   { his: 'Plague', name: 'Wasting Fever', batch: '3' },
   { his: 'Silence', name: 'Hush', batch: '2' },

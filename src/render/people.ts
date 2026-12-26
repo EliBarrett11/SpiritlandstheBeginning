@@ -1554,7 +1554,7 @@ function fevered(mist: N, n: N | null): N {
   const rim = n ? pow(float(1).sub(abs(dot(n.normalize(), normalize(cameraPosition.sub(positionWorld))))), float(1.7)) : float(0.35);
   // (Two quick beats and a rest, as a heart has.)
   const beat = pow(sin(time.mul(7.5)).mul(0.5).add(0.5), float(3)).mul(0.5).add(pow(sin(time.mul(7.5).sub(1.1)).mul(0.5).add(0.5), float(3)).mul(0.3)).add(0.5);
-  return vec3(c.r, c.g, c.b).mul(k).mul(beat).mul(rim.mul(lookNum(WAR_LOOK, 'bodyRim')).add(lookNum(WAR_LOOK, 'body')))
+  return vec3(c.r, c.g, c.b).mul(k).mul(beat).mul(pow(rim, float(1.9)).mul(lookNum(WAR_LOOK, 'bodyRim')).add(lookNum(WAR_LOOK, 'body')))
     .add(vec3(h.r, h.g, h.b).mul(s).mul(pow(rim, float(1.5))).mul(lookNum(HOST_LOOK, 'shadeRim')))
     // (A Shadow Host's cold edges; step 166: and the light of those on a Spirit Step.)
     .add(vec3(l.r, l.g, l.b).mul(lookNum(STEP_LOOK, 'body')).add(vec3(w.r, w.g, w.b).mul(rim).mul(lookNum(STEP_LOOK, 'bodyRim'))).mul(g));

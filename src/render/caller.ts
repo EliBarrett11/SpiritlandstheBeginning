@@ -13,7 +13,7 @@ import type { KinAssets } from './kin';
 import { ALIVE, DEAD, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, type Unit } from '../sim/units';
 import { HALL_RULES } from '../sim/hall';
 import { SPHERE_UNITS } from '../sim/cube';
-import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_RAPTOR, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND } from '../sim/spells';
+import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_DRAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 import { WAR_BEATS } from './warFx';
 import { SPIRIT_SCALE, type PeopleItem, type PeopleView } from './people';
 import { GAITS, clipSeconds, frameAt, spiritClip, type PeopleClip } from './peopleClips';
@@ -492,7 +492,7 @@ export class CallerView {
       if (this.hidden.has(c.id)) continue;
       const st = c.ust === DEAD ? 'dead' : c.ust === DROWNED ? 'drowned' : c.ust !== ALIVE ? 'down' : 'alive';
       const tribe = this.tribeOf.get(c.id) ?? c.tribe;
-      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : emberCast(c) ? 'cast-ember' : callCast(c) ? 'cast-call' : windCast(c) ? 'cast-wind' : wardCast(c) ? 'cast-ward' : mountainCast(c) ? 'cast-mountain' : quakeCast(c) ? 'cast-quake' : levelCast(c) ? 'cast-level' : riseCast(c) ? 'cast-rise' : feverCast(c) ? 'cast-fever' : hungerCast(c) ? 'cast-hunger' : swarmCast(c) ? 'cast-swarm' : veilCast(c) ? 'cast-veil' : tranceCast(c) ? 'cast-trance' : raptorCast(c) ? 'cast-raptor' : warCast(c) ? 'cast-war' : hostCast(c) ? 'cast-host' : stepCast(c) ? 'cast-step' : gatherCast(c) ? 'cast-gather' : c.act?.name ?? null }, tribe);
+      const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : emberCast(c) ? 'cast-ember' : callCast(c) ? 'cast-call' : windCast(c) ? 'cast-wind' : wardCast(c) ? 'cast-ward' : mountainCast(c) ? 'cast-mountain' : quakeCast(c) ? 'cast-quake' : levelCast(c) ? 'cast-level' : riseCast(c) ? 'cast-rise' : feverCast(c) ? 'cast-fever' : hungerCast(c) ? 'cast-hunger' : swarmCast(c) ? 'cast-swarm' : veilCast(c) ? 'cast-veil' : tranceCast(c) ? 'cast-trance' : drakeCast(c) ? 'cast-drake' : warCast(c) ? 'cast-war' : hostCast(c) ? 'cast-host' : stepCast(c) ? 'cast-step' : gatherCast(c) ? 'cast-gather' : c.act?.name ?? null }, tribe);
       if (clip !== c.pc) {
         c.prev = { clip: c.pc, t: c.ph, hold: c.pHold };
         c.prevW = 1;
@@ -540,7 +540,7 @@ export class CallerView {
         const glow = c.ust === DEAD || c.ust === DROWNED || !seen || dist > 90 ? 0 : (0.16 + 0.015 * Math.sin(tt * 2.1)) * (1 + 0.35 * Math.max(0, c.glow - 0.4)) * c.fade;
         staffs.add(held, glow, c.crystal, tribe);
       } else c.crystal.copy(c.feet).addScaledVector(c.dir, 1.9);
-      if ((boltCast(c) || callCast(c) || windCast(c) || mountainCast(c) || feverCast(c) || hungerCast(c) || veilCast(c) || tranceCast(c) || raptorCast(c)) && !V.palm({ sex: 'woman', feet: c.feet, q, scale: SPIRIT_SCALE, clip: lead, frame: leadF }, 'l', c.palm))
+      if ((boltCast(c) || callCast(c) || windCast(c) || mountainCast(c) || feverCast(c) || hungerCast(c) || veilCast(c) || tranceCast(c) || drakeCast(c)) && !V.palm({ sex: 'woman', feet: c.feet, q, scale: SPIRIT_SCALE, clip: lead, frame: leadF }, 'l', c.palm))
         c.palm.copy(c.feet).addScaledVector(c.dir, 1.4).addScaledVector(c.head, 0.5);
     }
     staffs.end();
@@ -800,7 +800,7 @@ export class CallerView {
     if (c.act) {
       c.act.t += dt;
       const clip = this.clip[c.act.name];
-      const dur = boltCast(c) ? BOLT_ACT : spearCast(c) ? SPEAR_ACT : emberCast(c) ? EMBER_ACT : callCast(c) ? CALL_ACT : windCast(c) ? WIND_ACT : wardCast(c) ? WARD_ACT : mountainCast(c) ? MOUNTAIN_ACT : quakeCast(c) ? QUAKE_ACT : levelCast(c) ? LEVEL_ACT : riseCast(c) ? RISE_ACT : feverCast(c) ? FEVER_ACT : hungerCast(c) ? HUNGER_ACT : swarmCast(c) ? SWARM_ACT : veilCast(c) ? VEIL_ACT : tranceCast(c) ? TRANCE_ACT : raptorCast(c) ? RAPTOR_ACT : warCast(c) ? WAR_ACT : hostCast(c) ? HOST_ACT : stepCast(c) ? STEP_ACT : gatherCast(c) ? GATHER_ACT : clip.frames / this.manifest.fps;
+      const dur = boltCast(c) ? BOLT_ACT : spearCast(c) ? SPEAR_ACT : emberCast(c) ? EMBER_ACT : callCast(c) ? CALL_ACT : windCast(c) ? WIND_ACT : wardCast(c) ? WARD_ACT : mountainCast(c) ? MOUNTAIN_ACT : quakeCast(c) ? QUAKE_ACT : levelCast(c) ? LEVEL_ACT : riseCast(c) ? RISE_ACT : feverCast(c) ? FEVER_ACT : hungerCast(c) ? HUNGER_ACT : swarmCast(c) ? SWARM_ACT : veilCast(c) ? VEIL_ACT : tranceCast(c) ? TRANCE_ACT : drakeCast(c) ? DRAKE_ACT : warCast(c) ? WAR_ACT : hostCast(c) ? HOST_ACT : stepCast(c) ? STEP_ACT : gatherCast(c) ? GATHER_ACT : clip.frames / this.manifest.fps;
       if (!c.act.loop && c.act.t >= dur) { this.crossFrom(c); c.act = null; }
     }
     // Moving cancels an action (but not a fall). Step 159: a cast begun as she comes to a stop plays all the same.
@@ -979,7 +979,7 @@ export class CallerView {
       up.copy(c.dir);
       const near = c.feet.distanceTo(cam) < 120;
       if (a) {
-        const cue = boltCast(c) ? BOLT_CUE : spearCast(c) ? SPEAR_CUE : emberCast(c) ? EMBER_CUE : callCast(c) ? CALL_CUE : windCast(c) ? WIND_CUE : wardCast(c) ? WARD_CUE : mountainCast(c) ? MOUNTAIN_CUE : quakeCast(c) ? QUAKE_CUE : levelCast(c) ? LEVEL_CUE : riseCast(c) ? RISE_CUE : feverCast(c) ? FEVER_CUE : hungerCast(c) ? HUNGER_CUE : swarmCast(c) ? SWARM_CUE : veilCast(c) ? VEIL_CUE : tranceCast(c) ? TRANCE_CUE : raptorCast(c) ? RAPTOR_CUE : warCast(c) ? WAR_CUE : hostCast(c) ? HOST_CUE : stepCast(c) ? STEP_CUE : gatherCast(c) ? GATHER_CUE : this.clip[a.name].cue ?? 0;
+        const cue = boltCast(c) ? BOLT_CUE : spearCast(c) ? SPEAR_CUE : emberCast(c) ? EMBER_CUE : callCast(c) ? CALL_CUE : windCast(c) ? WIND_CUE : wardCast(c) ? WARD_CUE : mountainCast(c) ? MOUNTAIN_CUE : quakeCast(c) ? QUAKE_CUE : levelCast(c) ? LEVEL_CUE : riseCast(c) ? RISE_CUE : feverCast(c) ? FEVER_CUE : hungerCast(c) ? HUNGER_CUE : swarmCast(c) ? SWARM_CUE : veilCast(c) ? VEIL_CUE : tranceCast(c) ? TRANCE_CUE : drakeCast(c) ? DRAKE_CUE : warCast(c) ? WAR_CUE : hostCast(c) ? HOST_CUE : stepCast(c) ? STEP_CUE : gatherCast(c) ? GATHER_CUE : this.clip[a.name].cue ?? 0;
         const tc = a.t - cue;
         if (boltCast(c)) {
           // Spirit Bolt: spirit light gathers in her free hand as she reaches out, then a flash leaves it.
@@ -1140,10 +1140,10 @@ export class CallerView {
           light = 1 + 3 * beats + 7 * cry;
           dist = 8;
           if (!a.fired && tc >= 0) a.fired = true;
-        } else if (raptorCast(c)) {
-          // Night Raptor: the bead goes cold as moonlight while she calls, sparks streaming up off it into the sky, and
-          // flares as she sends the bird (the bird: raptorFx.ts).
-          const L = SPELL_LOOKS[SPELL_RAPTOR];
+        } else if (drakeCast(c)) {
+          // Night Drake: the bead goes cold as moonlight while she calls, sparks streaming up off it into the sky, and
+          // flares as she sends the dragon (its own look: drakeFx.ts).
+          const L = SPELL_LOOKS[SPELL_DRAKE];
           const on = smooth(0.2, 1.2, a.t), pale = lookColour(L.beadColour);
           glow = 0.35 + lookNum(L, 'beadGlow') * on * (tc < 0 ? 1 : Math.exp(-tc / 0.6));
           light = 1 + 4 * on * (tc < 0 ? 1 : Math.exp(-tc / 0.4)) + 6 * Math.exp(-((tc / 0.12) ** 2));
@@ -1406,7 +1406,7 @@ export class CallerView {
       const p = w.c.crystal.clone().addScaledVector(w.c.dir, 0.15);
       const k = w.light;
       // (Mist Veil: a pale light, half as strong, so the mist round her stays the colour of mist.)
-      const tone = veilCast(w.c) ? VEIL_LIGHT : tranceCast(w.c) ? TRANCE_LIGHT : raptorCast(w.c) ? RAPTOR_LIGHT : warCast(w.c) ? WAR_LIGHT : hostCast(w.c) ? HOST_LIGHT : stepCast(w.c) ? STEP_LIGHT : gatherCast(w.c) ? GATHER_LIGHT : SPIRIT;
+      const tone = veilCast(w.c) ? VEIL_LIGHT : tranceCast(w.c) ? TRANCE_LIGHT : drakeCast(w.c) ? DRAKE_LIGHT : warCast(w.c) ? WAR_LIGHT : hostCast(w.c) ? HOST_LIGHT : stepCast(w.c) ? STEP_LIGHT : gatherCast(w.c) ? GATHER_LIGHT : SPIRIT;
       this.spiritLights.push({ x: p.x, y: p.y, z: p.z, r: tone.r * k, g: tone.g * k, b: tone.b * k, range: w.dist, flicker: 0.08, seed: w.c.id * 0.37 });
     }
     this.lights.forEach((l, i) => {
@@ -1583,14 +1583,14 @@ const WAR_LIGHT = new THREE.Color(1, 0.28, 0.08);
 function warCast(c: Caller): boolean {
   return c.act?.spell === SPELL_FEVER && (c.act.name === 'cast-big' || c.act.name === 'cast-small');
 }
-/** Night Raptor's cast (step 163): her own clip 'spirit-raptor' (people repo tools/spells/raptor.mjs): open hand raised to the
- *  sky while she calls, then swept down to point out the prey (RAPTOR_CUE); the bird is over the target as the
+/** Night Drake's cast (step 170): her own clip 'spirit-raptor' (people repo tools/spells/raptor.mjs): open hand raised to the
+ *  sky while she calls, then swept down to point out the prey (DRAKE_CUE); the dragon is over the target as the
  *  rules' cast ends (castTicks). */
-const RAPTOR_CUE = 2.0;
-const RAPTOR_ACT = 3.3;
-const RAPTOR_LIGHT = new THREE.Color(0.4, 0.55, 1);
-function raptorCast(c: Caller): boolean {
-  return c.act?.spell === SPELL_RAPTOR && (c.act.name === 'cast-big' || c.act.name === 'cast-small');
+const DRAKE_CUE = 2.0;
+const DRAKE_ACT = 3.3;
+const DRAKE_LIGHT = new THREE.Color(0.4, 0.55, 1);
+function drakeCast(c: Caller): boolean {
+  return c.act?.spell === SPELL_DRAKE && (c.act.name === 'cast-big' || c.act.name === 'cast-small');
 }
 /** Trance Song's cast (step 162): her own clip 'spirit-trance' (people repo tools/spells/trance.mjs): a breath with her
  *  hand on her chest, the hand rises past her lips as she sings, then opens out at the target (TRANCE_CUE) in a slow wave;
