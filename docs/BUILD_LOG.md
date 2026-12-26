@@ -4,6 +4,25 @@ Newest entry at the top.
 
 ---
 
+## Step 155: fighters spread out (2026-12-26)
+
+Elliott on a film of Shieldbearers only, before and after: "way better, push this to live". Everyone used to take the nearest enemy, so all ten of a side chased the same front man, followed him when he was knocked back, and the armies ran through each other.
+
+- **Hand-to-hand fighters** (Shieldbearers, unmasked Shades) on their own or on attack-move now take enemies nobody is fighting first, then the least crowded, then the nearest (`pairEnemy`, the Combat Arena's rule since step 25). At most four choose one enemy, and a fifth moves on.
+- A fighter you sent at one enemy picks his next enemy the same way when that one falls.
+- Emberthrowers, Truthsingers, guards and those standing their ground choose as before.
+- (Step 154 is the Shades' step, built separately.) Saves from before this version can't be continued.
+
+**Measured:** in the filmed battle (10 Shieldbearers and 4 Kin a side) 18 of 20 Shieldbearers were hurt after 24 s, was 5, and they had taken five times the damage. Headless fights on maps 1 to 6, both ways round: 10 Shieldbearers beat 10 Emberthrowers 12 of 12 with 9 left standing (was 11 of 12); with 4 Kin each 12 of 12 (was 9); 8 against 12: 10 of 12 (was 2). Rival duels without food, 40 min, maps 1 to 6: Hard ahead of Easy on all, 3 won outright.
+
+**Tests:** 1004 of 1005 passed together, new `melee155.test.ts` included; the other, the speed measurement in `vision14c`, passes on its own. The rival duels (`match16b`) pass on the maps they had. The speed limits (`tick10a`, `tick10b`, `tick12a`) were left out: they fail on this cloud machine for older versions too. No shader changed.
+
+**Perf:** not measured (cloud machine): please press F3 in a big fight.
+
+**Time:** reading 3 min, coding 3, measuring 8, tests 9; the two films before it 70.
+
+---
+
 ## Step 153: midnight blue nights (2026-12-26)
 
 Elliott: the night should be more midnight blue than black, and the player should always be able to tell what is going on. The look only: no rules changed.

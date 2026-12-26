@@ -9926,7 +9926,8 @@ export class Units {
     const resume = u.resume, auto = u.auto, hold = u.hold;
     // Sent by its player and the foe is down: it takes on the next enemy close by, still on that order.
     if (!auto && u.foeU && !hold && u.state === ALIVE && this.armedUnit(u) && u.role !== ROLE_SINGER) {
-      const next = this.nearestEnemy(u, u.p, unitsFromCm(COMBAT.scanCm));
+      const r = unitsFromCm(COMBAT.scanCm);
+      const next = (this.melee(u) ? this.pairEnemy(u, r, null) : undefined) ?? this.nearestEnemy(u, u.p, r);
       if (next && next.id !== u.foeU) {
         u.foeU = next.id;
         u.foeB = 0;
@@ -10243,8 +10244,8 @@ export class Units {
     if (u.foeB && !this.hittable(b)) return this.endFight(u);
     if (u.role === ROLE_SHADE && u.disguisedAs >= 0 && !this.combat2) return this.endFight(u);
     if (((foe && foe.vessel) || u.vessel) && u.role !== ROLE_EMBER) return this.endFight(u);
-    // Step 25 (COMBAT2): a unit that chose its own enemy leaves one swarmed by too many for a free one near it.
-    if (this.combat2 && foe && u.auto && this.melee(u) && (T + u.id) % 10 === 0 && (this.pairs.get(foe.id) ?? 0) > COMBAT2.pairMax) {
+    // Step 25 (step 155: every match): a unit that chose its own enemy leaves one swarmed by too many for a free one near it.
+    if (foe && u.auto && this.melee(u) && (T + u.id) % 10 === 0 && (this.pairs.get(foe.id) ?? 0) > COMBAT2.pairMax) {
       const other = this.pairEnemy(u, unitsFromCm(COMBAT.scanCm), foe);
       if (other) {
         this.pairs.set(foe.id, (this.pairs.get(foe.id) ?? 1) - 1);
@@ -10994,7 +10995,7 @@ export class Units {
     this.fighters = this.list.filter((u) => this.fightable(u));
     this.armed = this.fighters.filter((u) => this.armedUnit(u) && u.state === ALIVE);
     this.fillFighterGrid();
-    if (this.combat2) this.pairTick();
+    this.pairTick();
     this.landBlows();
     if (this.balls.length && this.balls.some((b) => b.at <= T)) {
       const landing = this.balls.filter((b) => b.at <= T);
@@ -11103,14 +11104,15 @@ export class Units {
         let f = u.hold || u.onTower ? this.nearestEnemy(u, u.p, this.attackReach(u, u.point, false))
           : o === ORDER_GUARD ? this.nearestEnemy(u, u.guard, unitsFromCm(WAR.guardCm) + this.attackReach(u, u.point, false))
           : this.nearestEnemy(u, u.p, Math.max(scanR, u.role === ROLE_EMBER ? this.attackReach(u, u.point, false) : 0));
-        // Step 25 (COMBAT2): a disguised Shade goes for the soft back line; melee pairs off (at most two on one).
-        if (f && this.combat2 && !u.hold && o !== ORDER_GUARD) {
-          if (u.role === ROLE_SHADE && u.disguisedAs >= 0) f = this.softEnemy(u, scanR) ?? f;
+        // Step 25: melee spreads out, enemies nobody is fighting first (step 155, Elliott: in every match; everyone took
+        // the nearest, so whole armies chased one man). COMBAT2: a disguised Shade goes for the soft back line.
+        if (f && !u.hold && o !== ORDER_GUARD) {
+          if (this.combat2 && u.role === ROLE_SHADE && u.disguisedAs >= 0) f = this.softEnemy(u, scanR) ?? f;
           else if (this.melee(u)) f = this.pairEnemy(u, scanR, null) ?? f;
         }
         if (f) {
           this.autoFight(u, f);
-          if (this.combat2 && this.melee(u)) this.pairs.set(f.id, (this.pairs.get(f.id) ?? 0) + 1);
+          if (this.melee(u)) this.pairs.set(f.id, (this.pairs.get(f.id) ?? 0) + 1);
         }
       } else if (u.type === KIN && u.role === ROLE_KIN) {
         // Step 149 (Elliott): Kin join a fight close by (not those on your orders: moving, working).
