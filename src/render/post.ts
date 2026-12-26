@@ -32,17 +32,19 @@ export function outlineMask(flag: N): N {
 /**
  * Step 8: the grade for the time of day, one row per moment, blended by the sun's height where the camera looks
  * (sin of its elevation): golden hour, sunset, blue hour, night. Exposure eases towards the row's (slow adaptation).
- * shadows / highs: tints; sat: saturation; gamma: contrast about mid grey; bloom: bloom strength.
+ * moonlit (step 153): how far dark things turn to moonlight's blue (grass by night is not green to the eye); firelight and
+ * the reds of cloth and paint keep their colour. shadows / highs: tints; sat: saturation; gamma: contrast about mid grey; bloom: bloom strength.
  */
-export interface GradeRow { mu: number; exposure: number; shadows: [number, number, number]; highs: [number, number, number]; sat: number; gamma: number; bloom: number }
+export interface GradeRow { mu: number; exposure: number; shadows: [number, number, number]; highs: [number, number, number]; sat: number; gamma: number; bloom: number; moonlit: number }
 export const GRADE_TABLE: GradeRow[] = [
   // Step 21: moonlit nights: a little brighter, bluer shadows; fire-lit highlights stay warm so torches read.
-  { mu: -0.3, exposure: 2.05, shadows: [0.72, 0.92, 1.42], highs: [1.12, 1.0, 0.84], sat: 0.98, gamma: 1.04, bloom: 0.6 },
-  { mu: -0.12, exposure: 2.05, shadows: [0.75, 0.93, 1.36], highs: [1.14, 1.0, 0.82], sat: 1.02, gamma: 1.05, bloom: 0.55 },
-  { mu: -0.04, exposure: 2.2, shadows: [0.84, 0.95, 1.2], highs: [1.2, 0.99, 0.76], sat: 1.12, gamma: 1.08, bloom: 0.45 },
-  { mu: 0.02, exposure: 2.7, shadows: [0.88, 0.95, 1.12], highs: [1.3, 0.98, 0.64], sat: 1.24, gamma: 1.1, bloom: 0.45 },
-  { mu: 0.12, exposure: 3.0, shadows: [0.9, 0.97, 1.08], highs: [1.22, 1.0, 0.72], sat: 1.18, gamma: 1.1, bloom: 0.45 },
-  { mu: 0.35, exposure: 3.2, shadows: [0.92, 0.99, 1.06], highs: [1.12, 1.01, 0.82], sat: 1.12, gamma: 1.1, bloom: 0.45 },
+  // Step 153: midnight blue, not black: the shadows lean further to blue and the contrast is softer.
+  { mu: -0.3, exposure: 2.15, shadows: [0.68, 0.9, 1.5], highs: [1.12, 1.0, 0.84], sat: 0.95, gamma: 1, bloom: 0.6, moonlit: 0.4 },
+  { mu: -0.12, exposure: 2.15, shadows: [0.7, 0.91, 1.46], highs: [1.14, 1.0, 0.82], sat: 0.98, gamma: 1.01, bloom: 0.55, moonlit: 0.38 },
+  { mu: -0.04, exposure: 2.2, shadows: [0.84, 0.95, 1.2], highs: [1.2, 0.99, 0.76], sat: 1.12, gamma: 1.08, bloom: 0.45, moonlit: 0.2 },
+  { mu: 0.02, exposure: 2.7, shadows: [0.88, 0.95, 1.12], highs: [1.3, 0.98, 0.64], sat: 1.24, gamma: 1.1, bloom: 0.45, moonlit: 0 },
+  { mu: 0.12, exposure: 3.0, shadows: [0.9, 0.97, 1.08], highs: [1.22, 1.0, 0.72], sat: 1.18, gamma: 1.1, bloom: 0.45, moonlit: 0 },
+  { mu: 0.35, exposure: 3.2, shadows: [0.92, 0.99, 1.06], highs: [1.12, 1.01, 0.82], sat: 1.12, gamma: 1.1, bloom: 0.45, moonlit: 0 },
 ];
 
 /** The table's row for a sun height (smoothly blended between rows). */
@@ -57,7 +59,7 @@ export function gradeAt(mu: number): GradeRow {
   t = t * t * (3 - 2 * t);
   const l = (x: number, y: number): number => x + (y - x) * t;
   const l3 = (x: number[], y: number[]): [number, number, number] => [l(x[0], y[0]), l(x[1], y[1]), l(x[2], y[2])];
-  return { mu, exposure: l(a.exposure, b.exposure), shadows: l3(a.shadows, b.shadows), highs: l3(a.highs, b.highs), sat: l(a.sat, b.sat), gamma: l(a.gamma, b.gamma), bloom: l(a.bloom, b.bloom) };
+  return { mu, exposure: l(a.exposure, b.exposure), shadows: l3(a.shadows, b.shadows), highs: l3(a.highs, b.highs), sat: l(a.sat, b.sat), gamma: l(a.gamma, b.gamma), bloom: l(a.bloom, b.bloom), moonlit: l(a.moonlit, b.moonlit) };
 }
 
 /** The grade's live values (main.ts sets them each frame from gradeAt). */
@@ -91,6 +93,8 @@ export const gradeU = {
   highs: uniform(new THREE.Vector3(1.12, 1.01, 0.82)),
   sat: uniform(1.12),
   gamma: uniform(1.1),
+  moonlit: uniform(0),
+  moonBlue: uniform(new THREE.Vector3(0.52, 0.94, 2.0)),
 };
 
 /**
@@ -238,7 +242,7 @@ export class PostChain {
       const wp = fogU.camWorld.mul(vec4(vp, 1)).xyz;
       const f = cubeTexture(this.fogCube, wp).r;
       const rgb = color.rgb;
-      const fl = fogLook(rgb, f);
+      const fl = fogLook(rgb, f, wp);
       const sky = smoothstep(0.99995, 1.0, dz);
       const k = fogU.on.mul(float(1).sub(sky));
       color = vec4(mix(rgb, fl.rgb, k), color.a);
@@ -290,7 +294,10 @@ function grade(c: N): N {
   const shadows = float(1).sub(smoothstep(0.02, 0.3, lum));
   const highs = smoothstep(0.25, 2.0, lum);
   // Cool, slightly teal shadows; golden light (style bible r1-1, r1-2). Step 8: by time of day (gradeU).
-  let g: N = rgb.mul(mix(vec3(1), gradeU.shadows, shadows));
+  // Step 153: by night, dark things turn blue in the moonlight, except where they are redder than green (firelight, red cloth).
+  const cool = float(1).sub(smoothstep(0.8, 1.8, rgb.r.div(rgb.g.max(1e-4))));
+  const lit: N = mix(rgb, gradeU.moonBlue.mul(lum), shadows.mul(cool).mul(gradeU.moonlit));
+  let g: N = lit.mul(mix(vec3(1), gradeU.shadows, shadows));
   g = g.mul(mix(vec3(1), gradeU.highs, highs));
   // A little richer colour and contrast (before the tone curve, in linear light: a gentle power about mid grey).
   const l2 = dot(g, vec3(0.2126, 0.7152, 0.0722));

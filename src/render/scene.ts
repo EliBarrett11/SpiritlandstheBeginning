@@ -24,7 +24,7 @@ export function buildScene(): SceneParts {
   scene.add(sun);
   scene.add(sun.target);
 
-  const moon = new SkyBodyLight(0xffffff, ATMO.sunIntensity * 0.05); // step 21: brighter moonlight (was 0.03)
+  const moon = new SkyBodyLight(0xffffff, ATMO.sunIntensity * 0.075); // step 153: brighter moonlight (was 0.05, step 21; 0.03 before)
   moon.name = 'moon';
   moon.isMoon = true;
   moon.tint.setRGB(0.55, 0.7, 1.0); // step 21: bluer

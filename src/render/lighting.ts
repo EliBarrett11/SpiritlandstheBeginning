@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, cameraViewMatrix, clamp, dot, float, normalWorld, positionWorld, pow, reflectVector, uniform, vec3 } from 'three/tsl';
+import { cameraPosition, cameraViewMatrix, clamp, dot, float, normalWorld, positionWorld, pow, reflectVector, smoothstep, uniform, vec3 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import type { Atmosphere } from './atmosphereGpu';
 import { PLANET_RADIUS } from './planet';
@@ -61,11 +61,25 @@ export class SkyLight extends THREE.AmbientLight {
   /** A floor so the darkest night is still readable (deep blue). */
   readonly nightFloor = new THREE.Color(0.015, 0.023, 0.05); // step 8 / step 21: moonlit blue, so the night reads (r2-2)
   /**
+   * Step 153: midnight blue. Extra soft light over the night side only (nightAt), a little stronger on ground that faces
+   * the sky, so the player always sees the land, the people and the buildings. The day is untouched.
+   */
+  readonly nightFill = new THREE.Color(0.085, 0.14, 0.3);
+  /** Step 153: how much more of it people and buildings get (times their userData.nightRim). */
+  nightFigures = 1.6;
+  /**
    * Step 21: a cool moonlit rim on people, buildings and posts at night (materials with userData.nightRim), so
    * their outlines stand out from the dark ground. Fades in only where the sun is down at that point.
    */
   readonly nightRim = new THREE.Color(0.1, 0.16, 0.32);
 }
+
+/** Step 153: how much it is night at a world position, given the sun's direction: 0 by day, 1 once the sun is well down. */
+export function nightAt(p: N, sun: N): N {
+  return smoothstep(NIGHT_FROM, NIGHT_FULL, dot(p.normalize(), sun));
+}
+/** The same, in plain numbers (sin of the sun's height at the place). */
+export const NIGHT_FROM = 0.06, NIGHT_FULL = -0.16;
 
 class SkyLightNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
   static get type(): string {
@@ -86,7 +100,8 @@ class SkyLightNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
       .add(atmo.skyIrradiance(p, n, moon).mul(moonScale).mul(vec3(0.7, 0.82, 1.15)))
       .mul(fill)
       .mul(skyShade()) // step 100: under a weather front (never below the night's floor)
-      .add(floor);
+      .add(floor)
+      .add(uniform(light.nightFill).mul(nightAt(p, sun)).mul(dot(n, p.normalize()).mul(0.3).add(0.7)));
     builder.context.irradiance.addAssign(irr);
     if (builder.material?.userData?.nightRim) {
       // Step 21: the moonlit rim: grazing the silhouette (as the camera sees it), only on the night side.
@@ -94,6 +109,8 @@ class SkyLightNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
       const edge = pow(float(1).sub(clamp(dot(n, v), 0, 1)), 2.5);
       const dark = clamp(float(0.06).sub(dot(p.normalize(), sun)).div(0.16), 0, 1);
       const rimK = float(builder.material.userData.nightRim);
+      // Step 153: and a little more of the night's soft light, so people and buildings stand out from the land.
+      builder.context.irradiance.addAssign(uniform(light.nightFill).mul(nightAt(p, sun)).mul(rimK).mul(uniform(light.nightFigures)));
       builder.context.irradiance.addAssign(uniform(light.nightRim).mul(edge.mul(dark).mul(rimK).mul(1.6)));
     }
     // The sea reflects the real sky itself (sea.ts).

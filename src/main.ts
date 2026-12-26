@@ -3423,6 +3423,7 @@ async function boot(): Promise<void> {
       sun.tint.setScalar(1 - 0.92 * blessView.dark);
       sky.sunDir.copy(sunV);
       sky.moonDir.copy(moonV);
+      fogU.sun.value.copy(sunV);
       starQ.setFromAxisAngle(pole, starAngle(day.hour));
       starM.makeRotationFromQuaternion(starQ);
       atmosphere.uStarRot.value.setFromMatrix4(starM);
@@ -3443,6 +3444,7 @@ async function boot(): Promise<void> {
       gradeU.highs.value.set(...gr.highs);
       gradeU.sat.value = gr.sat;
       gradeU.gamma.value = gr.gamma;
+      gradeU.moonlit.value = gr.moonlit;
       post.bloom.strength.value = gr.bloom;
       post.setAoRadius(Math.min(10, Math.max(1.2, cam.rig.altitude * 0.03)));
     });

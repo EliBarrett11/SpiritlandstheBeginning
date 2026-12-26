@@ -4,6 +4,27 @@ Newest entry at the top.
 
 ---
 
+## Step 153: midnight blue nights (2026-12-26)
+
+Elliott: the night should be more midnight blue than black, and the player should always be able to tell what is going on. The look only: no rules changed. (Step 152 is the unit fixes, on their own branch.)
+
+- **Soft night light** (`SkyLight.nightFill`, `lighting.ts`): blue light over the night side only, fading in as the sun sets at each place. People and buildings get 1.6 times more of it (`nightFigures`), so they stand out. The moon is half as bright again.
+- **Grade** (`post.ts`, `moonlit`): by night dark things lean to blue instead of green or black; firelight and red cloth keep their warm colours.
+- **Fog of war** (`fogTint.ts`): at night, explored land keeps 62% of its light (42% by day) with a blue tint, and land never seen is deep blue instead of black. Enemies out of sight are hidden as before.
+- It works the same on every graphics preset: no new textures, a few sums per pixel.
+
+**Measured** (same village at midnight, High, median brightness of the picture out of 255): 18 before, 45 now. Village, forest, coast, planet and dusk were also looked at on Low.
+
+**Tests:** @@TESTS@@
+
+**Shots:** project files `shots/step-153/night-before.png`, `night-after.png`.
+
+**Perf:** not measured (cloud machine): please press F3 at night.
+
+**Time:** reading 5 min, coding 10, pictures 25, tests 10. Wasted: 12 min on blank pictures and a preview server left running.
+
+---
+
 ## Step 151: a faster fireball; steps 149 to 151 go live (2026-12-26)
 
 Elliott on the ragdoll clip: "way better than the rolling and dying animations"; the Emberthrowers' fireball had become a little too slow; tune it and push live.
