@@ -10,7 +10,7 @@ import { CALLER, ALIVE } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
 import { LAND, SPELLS, SPELL_GATHER, SPELL_SUN, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, MAGIC, SPELL_CALL, SPELL_HOST, SPELL_MIRROR, SPELL_TRANCE, SPELL_EMBERS, SPELL_HOWL, SPELL_SICK, SPELL_SPEAR, SPELL_FEVER, SPELL_HAVEN, SPELL_HUSH, SPELL_MEND, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_STAR, SPELL_TIDE, SPELL_WALL, SPELL_WILD, Spells } from '../sim/spells';
 import type { GameCamera } from '../render/camera';
-import { aimText } from '../sim/spellNature';
+import { aimText, lastsLonger } from '../sim/spellNature';
 import { GHOST_LAVA, GHOST_OK, SpellGhost } from '../render/spellGhost';
 
 /** Step 102: her reach: pale, and amber when the aim is past it (she will walk closer first). */
@@ -54,7 +54,7 @@ const BLESS_CM: Readonly<Record<number, number>> = {
   [SPELL_GATHER]: 300, [SPELL_SUN]: 300,
 };
 import { R } from '../render/terrainMath';
-import { SpellBar, SPELL_KEYS } from '../ui/spellBar';
+import { SpellBar, SPELL_KEYS, spellKey } from '../ui/spellBar';
 import { budget } from '../ui/budget';
 import { TRIBE_DYES } from '../render/buildings';
 import { COMBAT } from '../sim/economy';
@@ -178,7 +178,7 @@ export class SpellInput {
       this.bar.turn(e.shiftKey ? -1 : 1);
       return;
     }
-    const k = (SPELL_KEYS as readonly string[]).indexOf(e.code);
+    const k = (SPELL_KEYS as readonly string[]).indexOf(spellKey(e.code, e.shiftKey));
     const s = k >= 0 ? this.bar.spellAt(k) : -1;
     if (s >= 0 && this.caster() !== null) this.aim(s);
   }
@@ -275,7 +275,7 @@ export class SpellInput {
     const s = this.aiming;
     // Step 158: how strong it is on the ground there (per cent), said beside the cursor.
     const spot = at.clone().normalize().multiplyScalar(SPHERE_UNITS), aim = [Math.round(spot.x), Math.round(spot.y), Math.round(spot.z)];
-    const U = this.world.units, pct = U.strengthAt(s, aim), wide = pct / 100;
+    const U = this.world.units, pct = U.strengthAt(s, aim), wide = lastsLonger(s) ? 1 : pct / 100;
     const words = aimText(s, U.terrainOf(aim), s === SPELL_SPEAR ? U.skyAt(aim) : 0);
     if (words) {
       this.bonus.textContent = words;

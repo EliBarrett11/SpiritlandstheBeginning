@@ -4,7 +4,7 @@ import { SPHERE_UNITS } from '../src/sim/cube';
 import { ASHLANDS, CLASSIC, cleanSettings, FROSTMOOR, GOLDGRASS, GREENWILD, GREENWOOD, MIREFEN, SALTSHORE, STONECROWN, SUNSCAR, TERRAIN_COUNT } from '../src/sim/planetSettings';
 import { fallsOn, SKY_ASH, SKY_RAIN, SKY_SAND, SKY_SNOW, SKY_STORM } from '../src/sim/skyKinds';
 import { aimText, chargePct, chargeRates, natureText, STORM_CHAIN, strengthOn } from '../src/sim/spellNature';
-import { LAND, LIVE_SPELLS, MAGIC, Spells, SPELL_BOLT, SPELL_EMBERS, SPELL_HUNGER, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_WIND, unitsCm } from '../src/sim/spells';
+import { LAND, LIVE_SPELLS, MAGIC, Spells, SPELL_BOLT, SPELL_EMBERS, SPELL_HUNGER, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_VEIL, SPELL_WIND, unitsCm } from '../src/sim/spells';
 import { ALIVE, CALLER, KIN, ROLE_KIN, type Unit } from '../src/sim/units';
 import { frontCentre, WEATHER, Weather, WEATHER_CALM, WEATHER_WILD } from '../src/sim/weather';
 import { World } from '../src/sim/world';
@@ -30,13 +30,13 @@ const pin = (w: World, storm: boolean): void => {
 
 describe('step 158: which spells the land and the sky help', () => {
   it('the ground: Elliott\'s list, a quarter stronger, every other spell and terrain as ever', () => {
-    const strong: [number, number[]][] = [[SPELL_EMBERS, [ASHLANDS]], [SPELL_MOUNTAIN, [ASHLANDS]], [SPELL_HUNGER, [MIREFEN, SALTSHORE]], [SPELL_SWARM, [GREENWILD, MIREFEN]], [SPELL_WIND, [SUNSCAR, GOLDGRASS]], [SPELL_QUAKE, [STONECROWN]]];
+    const strong: [number, number[]][] = [[SPELL_EMBERS, [ASHLANDS]], [SPELL_MOUNTAIN, [ASHLANDS]], [SPELL_HUNGER, [MIREFEN, SALTSHORE]], [SPELL_SWARM, [GREENWILD, MIREFEN]], [SPELL_WIND, [SUNSCAR, GOLDGRASS]], [SPELL_QUAKE, [STONECROWN]], [SPELL_VEIL, [MIREFEN]]];
     for (const s of LIVE_SPELLS) for (let t = 0; t < TERRAIN_COUNT; t++)
       expect(strengthOn(s, t)).toBe(strong.find(([x]) => x === s)?.[1].includes(t) ? 125 : 100);
   });
 
   it('the sky: half as fast again, and fire slower in rain and snow; nothing else is ever hindered', () => {
-    expect([SKY_STORM, SKY_SAND, SKY_RAIN, SKY_ASH].map((k) => LIVE_SPELLS.filter((s) => chargePct(s, k) > 100))).toEqual([[SPELL_SPEAR], [SPELL_WIND], [SPELL_HUNGER], [SPELL_EMBERS]]);
+    expect([SKY_STORM, SKY_SAND, SKY_RAIN, SKY_ASH].map((k) => LIVE_SPELLS.filter((s) => chargePct(s, k) > 100))).toEqual([[SPELL_SPEAR], [SPELL_WIND], [SPELL_HUNGER, SPELL_VEIL], [SPELL_EMBERS]]);
     expect(chargePct(SPELL_EMBERS, SKY_RAIN)).toBe(67);
     expect(chargePct(SPELL_EMBERS, SKY_SNOW | SKY_STORM)).toBe(67);
     for (let sky = 0; sky < 32; sky++) for (const s of LIVE_SPELLS) if (s !== SPELL_EMBERS) expect(chargePct(s, sky)).toBeGreaterThanOrEqual(100);

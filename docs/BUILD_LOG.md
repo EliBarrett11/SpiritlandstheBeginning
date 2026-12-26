@@ -4,6 +4,27 @@ Newest entry at the top.
 
 ---
 
+## Step 159: Mist Veil, the first of the seven remaining classic spells (2026-12-26)
+
+Elliott asked for the rest of the classic spells, at the quality of the live ones and tied to the land and the weather, and approved the plan: Mist Veil, Trance Song, Night Raptor, War Fever, Shadow Host, Spirit Step, Last Gathering, one at a time, each shown to him before it goes live. Ends old saves.
+
+- **What it does:** mist rolls out over 12 m and closes round her people in it (not her). For 30 s enemies cannot see or attack them. Walk them and they slip past; attack-move and they strike from hiding. It ends for each of them as they attack or set a fire. Spells still hit them, an enemy Truthsinger senses them within its chant, and lanterns under a veil give no light away.
+- **Land and sky:** lasts a quarter longer on Mirefen, charges half as fast again in rain (`spellNature.ts`; `lastsLonger` keeps its target circle as it is).
+- **Her cast:** her own clip `spirit-veil` (people repo `tools/spells/veil.mjs`): mist winds up her arm, she draws her hand down before her face, then sends it along the ground.
+- **The look** (`veilFx.ts`, `VEIL_LOOK`): a tongue of mist to the target, a bank that rolls out and hangs 4 s, a shroud round each of the veiled, a trail as they run. The player's own wash out to pale ghosts (`veiled` in `people.ts`, no new textures); an enemy's fade away within a second. The mist is lit by the hour.
+- **On the bar:** Shift+1. The seven new spells take Shift+1 to Shift+7. Its own glyph; controls page updated.
+- **Rivals** (Normal and Hard) charge it when they have an army, and cast it over a wave about to meet the enemy: 1 to 3 times a match.
+- **Spell Workshop:** Mist Veil with three stages (slip past Emberthrowers, ambush a band, your own followers).
+- **Fixed on the way:** a spell cast just as she came to a stop skipped her cast animation (every spell).
+
+TESTS_HERE
+
+**Perf:** not measured on a real GPU. New budget: none of its own; it runs inside the spells' share. One instanced layer of at most 900 soft quads, drawn only while there is mist.
+
+**Time:** TIME_HERE
+
+---
+
 ## Step 157: dangerous nights, and a 10-minute day (2026-12-26)
 
 Elliott: the day/night cycle should influence line of sight, "making night time feel more dangerous, as well as an opportunity to attack", with a 10-minute cycle. Night travels round the planet, so it can be dark at your foe's village and day at yours. Built on the Shade update (step 154). (Steps 154 and 158 went live first, so the label stays v158.) Ends old saves.

@@ -33,7 +33,7 @@ import { SKY_RULES } from '../sim/skystone';
 import { ALIVE, CALLER, DO_CHOP, DO_PRAY, isWarrior, KIN, ORDER_STAY, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CAST, ORDER_CHOP, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
 import {
   LAND, MAGIC, SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_HAVEN, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE,
-  SPELL_RAPTOR, SPELL_HUNGER, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
+  SPELL_RAPTOR, SPELL_HUNGER, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
 } from '../sim/spells';
 import { VISION } from '../sim/vision';
 import { NIGHT } from '../sim/night';
@@ -72,7 +72,7 @@ export const RIVAL = [
   {
     thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, homePct: 30, woodPct: 45, prayers: 3, heads: 5, sky: 8,
     shades: 2, shadeAt: 34, lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, raids: true, nightRaids: true, charging: 3, careful: 40, outnumbered: 170, train: 2, storeAt: 22, stores: 3, food: GATHER_ENOUGH,
-    spells: [SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP],
+    spells: [SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP, SPELL_VEIL],
   },
   {
     thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 20, armyPct: 45, armyMax: 60, homePct: 50, woodPct: 80, prayers: 4, heads: 6, sky: 10,
@@ -80,7 +80,7 @@ export const RIVAL = [
     spells: [
       SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,
       SPELL_EMBERS, SPELL_STAR, SPELL_WARD, SPELL_HAVEN, SPELL_SICK, SPELL_TRANCE, SPELL_RAPTOR, SPELL_HUSH, SPELL_SWIFT, SPELL_MOUNTAIN,
-      SPELL_HUNGER,
+      SPELL_HUNGER, SPELL_VEIL,
     ],
   },
 ] as const;
@@ -170,6 +170,9 @@ const GOODS_CREW = 4;
 /** Step 148: ticks a foe's Storehouse stands before it knows of it unseen. */
 const FOUND_TICKS = 2400;
 const STORE_CREW = 3;
+/** Step 159: a Mist Veil is for at least this many of a wave, with the enemy seen within this of it (cm). */
+const VEIL_WAVE = 5;
+const VEIL_AHEAD_CM = 4000;
 /** Her escort: she keeps this far behind her warriors' middle (cm), and is in danger with enemy warriors this near. */
 const BEHIND_CM = 900;
 const DANGER_CM = 1400;
@@ -633,6 +636,7 @@ export class Rival {
         case SPELL_STAR: return minutes >= 18 ? 48 : 0;
         // Step 154: a big spell its foe holds ready (a stolen secret): a ward against it.
         case SPELL_WARD: return threat ? 55 : foeArmy >= 8 ? 30 : 5;
+        case SPELL_VEIL: return army >= 6 && this.onWave.size ? 34 : army >= 6 ? 26 : 0;
         case SPELL_HAVEN: return army >= 12 ? 32 : 0;
         case SPELL_SICK: return foeArmy >= 8 ? 36 : 10;
         case SPELL_TRANCE: return foeArmy >= 6 ? 34 : 0;
@@ -1932,6 +1936,15 @@ export class Rival {
       }
       if (have(SPELL_HAVEN)) plans.push({ spell: SPELL_HAVEN, at: mid, value: near(LAND.haven.radiusCm).length * 7 });
       if (have(SPELL_WARD) && armed.some((u) => u.role === ROLE_EMBER)) plans.push({ spell: SPELL_WARD, at: mid, value: near(LAND.ward.radiusCm).length * 7 });
+    }
+    // Step 159: Mist Veil over a wave about to come up against the enemy, so it closes in unseen (its attack ends it).
+    if (have(SPELL_VEIL)) {
+      const wave = [...this.onWave].map((id) => w.units.byId(id)).filter((u): u is Unit => !!u && u.type === KIN && u.state === ALIVE && !u.foeU && !u.foeB && u.veilT <= w.tick);
+      if (wave.length >= VEIL_WAVE) {
+        const mid = this.middle(wave), under = wave.filter((u) => d2(u.p, mid) < r2(LAND.veil.radiusCm)).length;
+        const ahead = this.enemiesNear(mid, VEIL_AHEAD_CM).filter((u) => isWarrior(u)).length + this.seenBuildings(mid, VEIL_AHEAD_CM).length;
+        if (under >= VEIL_WAVE && ahead > 0 && d2(mid, c.p) < r2(reach(SPELL_VEIL))) plans.push({ spell: SPELL_VEIL, at: mid, value: under * 6 });
+      }
     }
     if (have(SPELL_SWIFT)) {
       const wave = [...this.onWave].map((id) => w.units.byId(id)).filter((u): u is Unit => !!u && u.type === KIN && u.order === ORDER_AMOVE);

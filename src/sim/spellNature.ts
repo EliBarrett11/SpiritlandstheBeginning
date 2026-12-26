@@ -10,7 +10,7 @@
  */
 import { ASHLANDS, GOLDGRASS, GREENWILD, MIREFEN, SALTSHORE, STONECROWN, SUNSCAR, TERRAINS } from './planetSettings';
 import { SKY_ASH, SKY_RAIN, SKY_SAND, SKY_SNOW, SKY_STORM } from './skyKinds';
-import { SPELL_COUNT, SPELL_EMBERS, SPELL_HUNGER, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_WIND } from './spells';
+import { SPELL_COUNT, SPELL_EMBERS, SPELL_HUNGER, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_VEIL, SPELL_WIND } from './spells';
 
 export const STRONG_PCT = 125, FAST_PCT = 150, SLOW_PCT = 67;
 export const STORM_CHAIN = 5;
@@ -23,6 +23,7 @@ export function strongOn(spell: number): readonly number[] {
     case SPELL_SWARM: return [GREENWILD, MIREFEN];
     case SPELL_WIND: return [SUNSCAR, GOLDGRASS];
     case SPELL_QUAKE: return [STONECROWN];
+    case SPELL_VEIL: return [MIREFEN];
     default: return [];
   }
 }
@@ -31,12 +32,16 @@ export function chargesIn(spell: number): number {
   switch (spell) {
     case SPELL_SPEAR: return SKY_STORM;
     case SPELL_WIND: return SKY_SAND;
-    case SPELL_HUNGER: return SKY_RAIN;
+    case SPELL_HUNGER:
+    case SPELL_VEIL: return SKY_RAIN;
     case SPELL_EMBERS: return SKY_ASH;
     default: return 0;
   }
 }
 export const slowedIn = (spell: number): number => (spell === SPELL_EMBERS ? SKY_RAIN | SKY_SNOW : 0);
+
+/** Step 159: whether that ground makes a spell last longer rather than reach wider (its target circle stays as it is). */
+export const lastsLonger = (spell: number): boolean => spell === SPELL_VEIL;
 
 /** How strong a spell is on a terrain (per cent). */
 export const strengthOn = (spell: number, terrain: number): number => (strongOn(spell).includes(terrain) ? STRONG_PCT : 100);
@@ -64,6 +69,7 @@ function gain(spell: number): string {
     case SPELL_SWARM: return '25% wider';
     case SPELL_WIND: return 'travels 25% further';
     case SPELL_QUAKE: return 'shakes 25% wider';
+    case SPELL_VEIL: return 'lasts 25% longer';
     default: return '';
   }
 }

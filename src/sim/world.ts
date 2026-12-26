@@ -305,7 +305,7 @@ export class World {
     const out: Glow[] = [];
     if (!this.night.on) return out;
     for (const u of this.units.list) {
-      if (u.state !== ALIVE || u.type === CALLER || u.point < 0 || u.inside || u.lookout) continue;
+      if (u.state !== ALIVE || u.type === CALLER || u.point < 0 || u.inside || u.lookout || this.units.veiled(u)) continue;
       if (u.role !== ROLE_KIN && !(u.role === ROLE_SHADE && u.disguisedAs >= 0)) continue;
       if (this.night.at(u.p, this.tick) < NIGHT.darkPct) continue;
       out.push({ point: u.point, p: u.p, tribe: u.tribe, ringM: NIGHT.glowRingM });

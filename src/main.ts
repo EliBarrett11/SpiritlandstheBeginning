@@ -1342,6 +1342,8 @@ async function boot(): Promise<void> {
   document.body.appendChild(greatBanner.el);
   const spellView = new SpellView({
     world,
+    viewer: () => PLAYER_VILLAGE,
+    seen: (u) => !fogMap || world.vision.sees(PLAYER_VILLAGE % 4, u.point),
     ground: (x, y, z) => heightField.groundDir(x, y, z),
     redoRegion: (face, i0, j0, i1, j1) => {
       const d = [0, 0, 0];
@@ -3165,13 +3167,16 @@ async function boot(): Promise<void> {
         }
       budget.measure('Spiritcaller', () => callers.update(callerUnits, world.tick, alpha, cam.camera, unitDt));
       kin.reservedLights = callers.nearLights;
+      // Step 159: under a Mist Veil: the player's own go half see-through, others fade away (kin.ts), then are hidden.
+      for (const id of spellView.veiledFrom.keys()) kin.veiled.set(id, world.units.byId(id)?.tribe === PLAYER_VILLAGE % 4);
+      for (const id of kin.veiled.keys()) if (!spellView.veiledFrom.has(id)) kin.veiled.delete(id);
       // Step 14c: people the player cannot see now are not drawn.
       if (fogMap) {
         const tribe = PLAYER_VILLAGE % 4;
         kin.hidden.clear();
         callers.hidden.clear();
         for (const u of world.units.list)
-          if (u.tribe !== tribe || u.role === ROLE_WANDERER) if (!world.vision.sees(tribe, u.point) || world.units.hiddenFrom(u, tribe)) (u.type === CALLER ? callers.hidden : kin.hidden).add(u.id);
+          if (u.tribe !== tribe || u.role === ROLE_WANDERER) if (!world.vision.sees(tribe, u.point) || (world.units.hiddenFrom(u, tribe) && !spellView.veilClosing(u.id))) (u.type === CALLER ? callers.hidden : kin.hidden).add(u.id);
       }
       // Step 14d: warriors on a Watch Tower stand on its platform.
       kin.perched.clear();

@@ -31,6 +31,7 @@ import { OUTFITS as ALL_TRIBES, punchStrikeFrame, logRestFrame, spiritShowMask, 
 import { tumbleRig, type TumbleRig } from './tumble';
 import type { Placement } from './kinProps';
 import { outlineMask } from './post';
+import { VEIL_LOOK, lookColour, lookNum } from './spellLooks';
 import { STAFF_FEATHERS } from './staff';
 import { crown, headband, owlHeaddress, shawl } from './tribeCloth';
 import { TRIBE_SIGNS } from './tribeSigns';
@@ -40,7 +41,7 @@ type N = any;
 const {
   attribute, float, int, select, ivec2, vec2, vec3, vec4, Fn, If, mix, max, min, clamp, dot, step, smoothstep, fract, floor, texture, textureLoad,
   storage, instanceIndex, uniform, uniformArray, uv, interleavedGradientNoise, screenCoordinate, normalLocal, positionGeometry, normalGeometry,
-  varying, dFdx, dFdy, cross, time, sin, pow, abs,
+  varying, dFdx, dFdy, cross, time, sin, pow, abs, normalize, cameraPosition, positionWorld,
 } = tsl as any;
 
 export type Sex = 'man' | 'woman';
@@ -1237,7 +1238,7 @@ const nlerp = (a: N, b: N, t: N): N => {
   return q.div(max(float(1e-6), dot(q, q).sqrt()));
 };
 
-/** Instance layout (16 floats): feet xyz + scale | frame quaternion | slot, tribe, skin tint, fade | hair darkness, -, -, -. */
+/** Instance layout (16 floats): feet xyz + scale | frame quaternion | slot, tribe, skin tint, fade | hair darkness, hover flag + 2 x the Mist Veil in 50ths, sway x, z. */
 const INST_STRIDE = 16;
 const INST = ['iP', 'iQ', 'iS', 'iL'] as const;
 
@@ -1501,14 +1502,16 @@ function swung(p0: N, rest: N, sw: N, lean: N, phase: N, t: N, C: { legs: N[]; c
  *  the way it faces and its radius, at rest). */
 interface Cloth { legs: { col: number; rest: THREE.Vector3 }[]; clock: N; shield: { col: number; at: THREE.Vector3; out: THREE.Vector3; r: number } | null }
 
-interface Skinned { pos: N; nrm: N; fade: N; tribe: N; tint: N; hair: N; hl: N }
+interface Skinned { pos: N; nrm: N; fade: N; tribe: N; tint: N; hair: N; hl: N; veil: N }
 /** The shared vertex part: skin from the bone pass, scale, turn onto the planet, stand on the feet. */
 function skinned(read: N, cols: number, cloth: Cloth | null = null): Skinned {
   const iP = attribute('iP', 'vec4'), iQ = attribute('iQ', 'vec4'), iS = attribute('iS', 'vec4'), iL = attribute('iL', 'vec4');
   const pI = attribute('pI', 'vec4'), pW = attribute('pW', 'vec4');
   const vN = varying(vec3(0, 1, 0), 'vPeopleN');
   // Hair darkness and (step 22) the hover flag share one varying.
-  const hv = varying(iL.xy, 'vPeopleHair');
+  // (Step 159: with how far a Mist Veil has closed round them.)
+  const mist = floor(iL.y.add(0.01).div(2));
+  const hv = varying(vec3(iL.x, iL.y.sub(mist.mul(2)), mist.div(50)), 'vPeopleHair');
   const pos = Fn(() => {
     const base = int(iS.x).mul(cols * 2);
     let p: N = vec3(0), n: N = vec3(0);
@@ -1533,7 +1536,13 @@ function skinned(read: N, cols: number, cloth: Cloth | null = null): Skinned {
     normalLocal.assign(wn);
     return iP.xyz.add(rotQ(iQ, p.mul(iP.w)));
   })();
-  return { pos, nrm: vN, fade: varying(iS.w, 'vPeopleFade'), tribe: varying(iS.y, 'vPeopleTribe'), tint: varying(iS.z, 'vPeopleTint'), hair: hv.x, hl: hv.y };
+  return { pos, nrm: vN, fade: varying(iS.w, 'vPeopleFade'), tribe: varying(iS.y, 'vPeopleTribe'), tint: varying(iS.z, 'vPeopleTint'), hair: hv.x, hl: hv.y, veil: hv.z };
+}
+/** Step 159: someone under a Mist Veil: their colours wash out into the mist, most at the edges of the body. */
+function veiled(col: N, veil: N, n: N | null): N {
+  const c = lookColour(VEIL_LOOK.ghostColour);
+  const rim = n ? pow(float(1).sub(abs(dot(n.normalize(), normalize(cameraPosition.sub(positionWorld))))), float(1.4)) : float(0.4);
+  return mix(col, vec3(c.r, c.g, c.b), veil.mul(rim.mul(lookNum(VEIL_LOOK, 'ghostRim')).add(lookNum(VEIL_LOOK, 'ghost'))));
 }
 /** Dithered fade: f < 1.5 draws where noise < f; f >= 2 is the other half of a cross-fade (noise >= f - 2). */
 function keep(f: N): N {
@@ -1552,7 +1561,7 @@ interface Batch {
   tris: number;
 }
 /** tribe: whose each one is (only on the props that show it). */
-interface PropBatch { mesh: THREE.InstancedMesh; n: number; tribe?: THREE.InstancedBufferAttribute }
+interface PropBatch { mesh: THREE.InstancedMesh; n: number; tribe?: THREE.InstancedBufferAttribute; veil?: THREE.InstancedBufferAttribute }
 
 /** One person this frame, as KinView hands it over. */
 /** The part of a person that says what pose they are drawn in. */
@@ -1581,6 +1590,8 @@ export interface PeopleItem {
   /** 0..1 near detail (1 = fully near), and the hut-door fade. */
   near: number;
   fade: number;
+  /** Step 159: how far a Mist Veil has closed round them (0..1). */
+  veil?: number;
   /** Clip rows (absolute texture rows) and the blend; the clip and frame used for props. */
   clip: string;
   frame: number;
@@ -1775,6 +1786,7 @@ export class PeopleView {
     if (A.glow) m.emissiveNode = this.embers(gar.rgb, uniformArray(A.glow, 'float').element(int(cell)).mul(step(3.5, pid)), sk.tint);
     m.roughnessNode = wetRough(mix(float(0.62), float(0.88), step(2.5, pid)), 0.42);
     m.maskNode = keep(sk.fade).and(gar.a.greaterThan(0.45).or(pid.lessThan(3.5)));
+    m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm);
     m.name = `people-crowd-${w}-${o}`;
     return m;
   }
@@ -1811,7 +1823,8 @@ export class PeopleView {
       const nm = texture(A.nearN, auv).grad(dx, dy);
       // Masks and headdresses (dye 0) keep their colours: as the Bison's (tribe 0), which is the art's own.
       const dyeOn = uniformArray(A.dye.map((x) => x), 'float').element(int(cell));
-      m.colorNode = wetColour(recolour(c.rgb, sk.tribe, dyeOn), 0.28); // step 101: wet clothes
+      m.colorNode = wetColour(recolour(c.rgb, sk.tribe, dyeOn), 0.28);
+      m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm); // step 101: wet clothes
       if (A.glow) m.emissiveNode = this.embers(c.rgb, uniformArray(A.glow, 'float').element(int(cell)), sk.tint);
       m.normalNode = (tsl as any).normalMap(nm.rgb, vec2(0.8, 0.8));
       m.roughnessNode = wetRough(uniformArray(A.rough, 'float').element(int(cell)), 0.45);
@@ -1846,6 +1859,7 @@ export class PeopleView {
     m.roughnessNode = wetRough(mix(orm.g.max(0.45), float(0.25), isEye), 0.3);
     m.aoNode = mix(orm.r, float(1), isEye);
     m.metalnessNode = float(0);
+    m.colorNode = veiled(m.colorNode, sk.veil, sk.nrm);
     // Skin that lies well under the close-up clothes is not drawn (it can never poke through them).
     const hide = orm.b;
     m.maskNode = keep(sk.fade).and(hide.greaterThan(0.5).or(isBody.lessThan(0.5)));
@@ -1869,7 +1883,7 @@ export class PeopleView {
     if (T.beard) t = mix(t, texture(T.beard, u), step(5.5, part));
     // Darker than the test page: the game's sun and sky are brighter, and dark hair read as grey.
     const dark = vec3(0.012, 0.008, 0.005).mul(sk.hair), tip = vec3(0.04, 0.026, 0.016).mul(sk.hair);
-    m.colorNode = mix(mix(dark, tip, t.r), dark, solid);
+    m.colorNode = veiled(mix(mix(dark, tip, t.r), dark, solid), sk.veil, sk.nrm);
     m.roughnessNode = float(0.82);
     m.maskNode = keep(sk.fade).and(smoothstep(0.04, 0.45, t.a).max(solid).greaterThan(0.3));
     m.alphaToCoverage = true;
@@ -1891,6 +1905,16 @@ export class PeopleView {
     const add = (name: string, mat: THREE.Material, cap = 256, shadow = true, ofTribe = false): void => {
       const tribe = ofTribe ? new THREE.InstancedBufferAttribute(new Float32Array(cap), 1) : undefined;
       if (tribe) P[name].setAttribute('iTribe', tribe);
+      // Step 159: what someone under a Mist Veil holds washes out with them.
+      let veil: THREE.InstancedBufferAttribute | undefined;
+      if (mat instanceof THREE.MeshStandardNodeMaterial) {
+        veil = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
+        P[name].setAttribute('iVeil', veil);
+        let c: N = vec4(mat.colorNode ?? (tsl as any).materialColor);
+        if (mat.vertexColors && P[name].hasAttribute('color')) c = c.mul(vec4(attribute('color', 'vec3'), 1));
+        mat.vertexColors = false;
+        mat.colorNode = vec4(veiled(c.rgb, varying(attribute('iVeil', 'float'), 'vPropVeil'), null), c.a);
+      }
       const mesh = new THREE.InstancedMesh(P[name], mat, cap);
       mesh.frustumCulled = false;
       mesh.count = 0;
@@ -1899,7 +1923,7 @@ export class PeopleView {
       mesh.visible = false;
       mesh.name = `people-prop-${name}`;
       this.group.add(mesh);
-      this.props.set(name, { mesh, n: 0, tribe });
+      this.props.set(name, { mesh, n: 0, tribe, veil });
     };
     const propTribe = (): N => varying(attribute('iTribe', 'float'), 'vPropTribe');
     for (const k of ['axe', 'maul', 'log', 'pole', 'sword', 'dagger', 'shield', 'drum', 'cord', 'basket']) add(k, lit());
@@ -2058,7 +2082,7 @@ export class PeopleView {
     A[o] = it.feet.x; A[o + 1] = it.feet.y; A[o + 2] = it.feet.z; A[o + 3] = it.scale;
     A[o + 4] = it.q.x; A[o + 5] = it.q.y; A[o + 6] = it.q.z; A[o + 7] = it.q.w;
     A[o + 8] = it.slot; A[o + 9] = it.tribe; A[o + 10] = it.tint; A[o + 11] = fade;
-    A[o + 12] = it.hair; A[o + 13] = it.hl ?? 0; A[o + 14] = this.lean.x; A[o + 15] = this.lean.y;
+    A[o + 12] = it.hair; A[o + 13] = (it.hl ?? 0) + 2 * Math.round((it.veil ?? 0) * 50); A[o + 14] = this.lean.x; A[o + 15] = this.lean.y;
     b.n++;
   }
 
@@ -2093,7 +2117,8 @@ export class PeopleView {
       for (const b of this.near.get(nearKey)!) this.write(b, it, nearW < 1 ? nearW : f);
       this.nearMs += performance.now() - t0;
     }
-    if (it.distance < PROP_M) this.addProps(it);
+    // (Someone fading away lets go of what they hold.)
+    if (it.distance < PROP_M && !(it.veil && it.fade < 0.35)) this.addProps(it);
   }
 
   /** Bone matrix (person space) of a prop bone at a clip frame. */
@@ -2155,6 +2180,7 @@ export class PeopleView {
     if (!p || p.n >= p.mesh.instanceMatrix.count) return;
     this.pm.compose(it.feet, it.q, this.sc.setScalar(it.scale)).multiply(local);
     if (p.tribe) p.tribe.array[p.n] = it.tribe;
+    if (p.veil) p.veil.array[p.n] = it.veil ?? 0;
     p.mesh.setMatrixAt(p.n++, this.pm);
   }
   /** Step 144: a prop of a clip; a log is a basket in its place, upright, for someone carrying food. */
@@ -2323,6 +2349,7 @@ export class PeopleView {
       if (p.n) {
         p.mesh.instanceMatrix.needsUpdate = true;
         if (p.tribe) p.tribe.needsUpdate = true;
+        if (p.veil) p.veil.needsUpdate = true;
         if (p.mesh.instanceColor) p.mesh.instanceColor.needsUpdate = true;
         draws++;
         props += p.n;

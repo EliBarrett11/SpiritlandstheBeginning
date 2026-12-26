@@ -120,7 +120,7 @@ export const SPELLS: readonly SpellInfo[] = [
   { name: 'Spirit Ward', cost: 750, max: 2, rangeCm: 2500, castTicks: 9, big: false, page: 5, ready: true, icon: -1, mark: '◯',
     effect: 'Up to 10 of your people within 5 m of the target (not the Spiritcaller) are warded for 30 s: half damage from weapons and fireballs, no spell can throw them, and enemy chants cannot sway them.' },
   { name: 'Mist Veil', cost: 450, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 5, ready: true, icon: -1, mark: '☁',
-    effect: 'Your people within 6 m of the target (not the Spiritcaller) are hidden from enemies for 30 s, or until they attack.' },
+    effect: 'Mist rolls out over 12 m and closes round your people in it (not the Spiritcaller): enemies cannot see or attack them for 30 s, or until they attack or set a fire. Move them and they slip past unseen; attack-move and they strike from hiding. Spells still hit them, and an enemy Truthsinger senses them close by.' },
   { name: 'Swift Wind', cost: 360, max: 3, rangeCm: 2500, castTicks: 10, big: false, page: 5, ready: true, icon: -1, mark: '»',
     effect: 'Your people within 8 m of the target move 60% faster for 30 s.' },
   { name: 'Mending Rain', cost: 600, max: 2, rangeCm: 2500, castTicks: 15, big: false, page: 5, ready: true, icon: -1, mark: '✚',
@@ -321,7 +321,9 @@ export const LAND = {
    * `ticks`: weapons and fireballs do keepPct; no spell knockback or throw; deaf to an enemy chant. The ring on the
    * ground lasts ringTicks. */
   ward: { radiusCm: 500, ticks: 300, max: 10, keepPct: 50, ringTicks: 20 },
-  veil: { radiusCm: 600, ticks: 300 },
+  /** Step 159, Mist Veil: everyone of hers in it (not her) is unseen (Units.hiddenFrom) for `ticks`, or until they attack,
+   * set a fire or are caught by a Truthsinger's chant. The mist hangs on the spot for bankTicks (a look only). */
+  veil: { radiusCm: 600, ticks: 300, bankTicks: 40 },
   swift: { radiusCm: 800, ticks: 300, speedPct: 160 },
   mend: { radiusCm: 1000, ticks: 50 },
   haven: { radiusCm: 750, ticks: 450, keepPct: 50 },
@@ -844,9 +846,10 @@ export class Spells {
     }
     const B = BLESS[spell];
     if (B) {
-      const r = unitsCm(B.radiusCm), until = this.tick + B.ticks;
+      // Step 159: Mist Veil lasts longer on ground that suits it (pct; 100 for the rest).
+      const r = unitsCm(B.radiusCm), until = this.tick + Math.trunc((B.ticks * pct) / 100);
       // (Step 30: a Spirit Ward lives on its people; its circle on the ground is only the landing's.)
-      this.zones.push({ id: this.nextId++, spell, village, at: [at[0], at[1], at[2]], r, t0: this.tick, until: spell === SPELL_WARD ? this.tick + LAND.ward.ringTicks : until });
+      this.zones.push({ id: this.nextId++, spell, village, at: [at[0], at[1], at[2]], r, t0: this.tick, until: spell === SPELL_WARD ? this.tick + LAND.ward.ringTicks : spell === SPELL_VEIL ? this.tick + LAND.veil.bankTicks : until });
       if (spell === SPELL_FEVER || spell === SPELL_VEIL || spell === SPELL_SWIFT || spell === SPELL_WARD) this.host.bless(spell, village, at, r, until);
       return null;
     }
@@ -1716,4 +1719,4 @@ export class Spells {
  * Step 31: the spells in the live game (the player's Spirit console and the rival's book), in the console's order.
  * The rest stay in the table for the Spell Workshop and the tests, but are not offered in a match.
  */
-export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM];
+export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM, SPELL_VEIL];

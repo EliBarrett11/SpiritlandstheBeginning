@@ -41,8 +41,6 @@ const SICK0 = new THREE.Color(0.35, 0.4, 0.12);
 const SICK1 = new THREE.Color(0.25, 0.28, 0.1);
 const DREAD0 = new THREE.Color(0.06, 0.03, 0.04);
 const DREAD1 = new THREE.Color(0.15, 0.1, 0.1);
-const MIST0 = new THREE.Color(0.75, 0.78, 0.8);
-const MIST1 = new THREE.Color(0.55, 0.58, 0.62);
 const HUSH0 = new THREE.Color(0.12, 0.08, 0.18);
 const HUSH1 = new THREE.Color(0.25, 0.2, 0.32);
 const DOMES = 8;
@@ -105,8 +103,8 @@ export class BlessView {
     const fire = this.fire;
     let dome = 0;
     for (const z of S.zones) {
-      // Step 28/30/59: Call of Kin, Spirit Ward and Wasting Fever are drawn by callFx.ts / wardFx.ts / feverFx.ts.
-      if (z.spell === SPELL_CALL || z.spell === SPELL_WARD || z.spell === SPELL_SICK) continue;
+      // Step 28/30/59: Call of Kin, Spirit Ward, Wasting Fever and Mist Veil are drawn by callFx.ts / wardFx.ts / feverFx.ts / veilFx.ts.
+      if (z.spell === SPELL_CALL || z.spell === SPELL_WARD || z.spell === SPELL_SICK || z.spell === SPELL_VEIL) continue;
       const at = this.onGround(z.at, new THREE.Vector3());
       const up = at.clone().normalize();
       const rM = (z.r * R) / SPHERE_UNITS;
@@ -145,9 +143,9 @@ export class BlessView {
     // People carrying a blessing (the view shows every tribe's: the test range only has the player's).
     for (const u of this.world.units.list) {
       if (u.state !== ALIVE && u.state !== DOWN) continue;
-      const fev = u.feverT > tick, sw = u.swiftT > tick, ve = u.veilT > tick, sick = u.sickT > tick, fear = u.fearT > tick;
+      const fev = u.feverT > tick, sw = u.swiftT > tick, sick = u.sickT > tick, fear = u.fearT > tick;
       const tr = u.tranceT > tick, ph = u.phantomT > 0 && u.village === this.viewer;
-      if (!fev && !sw && !ve && !sick && !fear && !tr && !ph) continue;
+      if (!fev && !sw && !sick && !fear && !tr && !ph) continue;
       const p = this.onGround(u.p, this.v, 0.9);
       const up = this.w.copy(p).normalize();
       if (fev && Math.random() < dt * 10) {
@@ -159,7 +157,6 @@ export class BlessView {
         const foot = p.clone().addScaledVector(up, -0.8);
         fire.glow(foot, new THREE.Vector3(-u.h[0], -u.h[1], -u.h[2]).normalize().multiplyScalar(2), 0.05, 0.5, a, b, 0, 2);
       }
-      if (ve && Math.random() < dt * 5) fire.puffs(p, 1, 0.4, 0.5, 1.6, MIST0, MIST1, 0.1, 0.15);
       // Step 59: Wasting Fever: a faint sickly haze round the sick (their coughs: feverFx.ts).
       if (sick && Math.random() < dt * 2.5) fire.puffs(p, 1, 0.3, 0.3, 1.6, SICK0, SICK1, 0.05, 0.2);
       if (tr && Math.random() < dt * 8) {

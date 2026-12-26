@@ -20,6 +20,7 @@ import { MountainFx, type MountainBomb, type MountainCast, type MountainNow } fr
 import { LevelFx, type LevelNow } from './levelFx';
 import { RiseFx } from './riseFx';
 import { HungerFx, type HungerNow } from './hungerFx';
+import { VeilFx, type VeilBank, type VeilCast, type VeilEnd, type VeilOne } from './veilFx';
 import { FeverFx, type FeverCloud, type FeverFlight, type FeverSick } from './feverFx';
 import { SwarmFx, type SwarmCloud, type SwarmKnot, type SwarmStream } from './swarmFx';
 import { QuakeFx, type QuakeBuilding, type QuakeCast, type QuakeNow } from './quakeFx';
@@ -30,7 +31,7 @@ import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { HEAD_RULES } from '../sim/heads';
 import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, Units, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_WARD, SPELL_SICK, SPELL_SWARM, MAGIC, type Morph } from '../sim/spells';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -82,6 +83,8 @@ const MUD1 = new THREE.Color(0.13, 0.12, 0.08);
 /** Stinging Swarm (step 61): the knot gathers round her bead from SWARM_STIR s into the cast; the ribbon leaves it at
  *  SWARM_THROW (her thrust) and reaches the target as the rules' cloud lands (castTicks). */
 const SWARM_STIR = 0.25;
+/** Mist Veil (step 159): the mist leaves her hand this many seconds into the cast (caller.ts VEIL_CUE). */
+const VEIL_SEND = 1.0;
 const SWARM_THROW = 1.05;
 
 export interface SpellViewDeps {
@@ -97,6 +100,9 @@ export interface SpellViewDeps {
   rebakeSea: (dir: readonly number[], radiusM: number, lakes: boolean) => void;
   fire: FireFx;
   callers: CallerView;
+  /** Step 159: the village the player plays (its own veiled stay visible), and whether the player sees someone's place now. */
+  viewer: () => number;
+  seen: (u: { readonly point: number }) => boolean;
   /** The view camera (Spirit Bolt's trails face it). */
   camera: THREE.Camera;
 }
@@ -152,9 +158,24 @@ export class SpellView {
     this.fever = new FeverFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.fever.group);
     this.swarm = new SwarmFx(d.fire, d.ground);
+    this.veil = new VeilFx((x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground, (p) => this.dayAt(p));
+    this.bolts.group.add(this.veil.group);
     this.bolts.group.add(this.swarm.group);
     const sp = d.world.units.spells.spears;
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
+  }
+
+  /** Step 159: whether someone's veil closed over them just now (an enemy is still drawn, fading, for that long). */
+  veilClosing(id: number): boolean {
+    const t = this.veiledFrom.get(id);
+    return t !== undefined && this.d.world.tick - t < 12;
+  }
+
+  /** Step 159: how much it is day at a place (0 in full night .. 1), as the rules' night has it. */
+  private dayAt(p: THREE.Vector3): number {
+    const N = this.d.world.night;
+    const k = SPHERE_UNITS / (p.length() || 1);
+    return N.on ? 1 - N.darkAt([p.x * k, p.y * k, p.z * k], this.d.world.tick) / 100 : 1;
   }
 
   /** A grid point's world position on the drawn ground (m). */
@@ -414,6 +435,10 @@ export class SpellView {
   private readonly hungerState = new Map<number, Uint8Array>();
   /** Wasting Fever's look (src/render/feverFx.ts). */
   readonly fever: FeverFx;
+  /** Step 159: everyone under a Mist Veil and the tick it closed over them. */
+  readonly veiledFrom = new Map<number, number>();
+  /** Mist Veil's look (src/render/veilFx.ts). */
+  readonly veil: VeilFx;
   /** Stinging Swarm's look (src/render/swarmFx.ts). */
   readonly swarm: SwarmFx;
   /** Rising Path's look (src/render/riseFx.ts). */
@@ -522,6 +547,33 @@ export class SpellView {
         }
       }
       this.swarm.update(dt * this.fxRate, this.d.camera, sClouds, sKnots, sStreams);
+    }
+    // Mist Veil (step 159): the gathering and the tongue of mist, the bank where it lands, everyone under it.
+    {
+      const ct = SPELLS[SPELL_VEIL].castTicks / 10, me = this.d.viewer();
+      const vCasts: VeilCast[] = [], ones: VeilOne[] = [], ends: VeilEnd[] = [];
+      for (const u of U.list) {
+        if (u.order === ORDER_CAST && u.spell === SPELL_VEIL && u.castTick >= 0) {
+          const s = (tick + alpha - u.castTick) / 10;
+          vCasts.push({ key: u.id * 100000 + u.castTick, palm: this.d.callers.veilHand(u.id), feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t: s, k: Math.min(1, Math.max(0, (s - VEIL_SEND) / Math.max(0.1, ct - VEIL_SEND))) });
+        }
+        const own = u.tribe === me % 4;
+        if (!U.veiled(u)) {
+          if (this.veiledFrom.delete(u.id) && !u.inside && (own || this.d.seen(u))) ends.push({ feet: this.dirAt(u.p, new THREE.Vector3()), hit: u.swing >= 0 && tick - u.swing < 5 });
+          continue;
+        }
+        if (!this.veiledFrom.has(u.id)) this.veiledFrom.set(u.id, tick);
+        // (An enemy's mist is seen closing round them; after that nothing gives them away.)
+        if (u.inside || (!own && (!this.veilClosing(u.id) || !this.d.seen(u)))) continue;
+        const feet = this.dirAt(u.p, new THREE.Vector3()), up = feet.clone().normalize();
+        const vel = new THREE.Vector3(u.h[0], u.h[1], u.h[2]);
+        vel.addScaledVector(up, -vel.dot(up)).normalize().multiplyScalar(u.walking ? (u.speed * R * 10) / SPHERE_UNITS : 0);
+        ones.push({ id: u.id, feet, vel, own, left: (u.veilT - tick - alpha) / 10 });
+      }
+      for (const id of this.veiledFrom.keys()) if (!U.byId(id)) this.veiledFrom.delete(id);
+      const vBanks: VeilBank[] = [];
+      for (const z of U.spells.zones) if (z.spell === SPELL_VEIL) vBanks.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: (z.r * R) / SPHERE_UNITS, t: (tick + alpha - z.t0) / 10 });
+      this.veil.update(dt * this.fxRate, this.d.camera, vCasts, vBanks, ones, ends);
     }
     // Whirlwinds (step 29): drawn by WindFx (the funnel, its cloud, dust ring and debris).
     const tw: WindNow[] = U.winds.map((w) => ({

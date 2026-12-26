@@ -9833,9 +9833,9 @@ export class Units {
     if (a.tribe === b.tribe || a.role === ROLE_WANDERER || b.role === ROLE_WANDERER) return false;
     // Spell book batch 2: someone under a Mist Veil is not seen.
     // Step 152: but a Truthsinger feels one within its chant.
-    if (b.veilT > this.tickNo && !(a.role === ROLE_SINGER && dist2(a.p, b.p) <= CHANT_U * CHANT_U)) return false;
+    if (this.veiled(b) && !(a.role === ROLE_SINGER && dist2(a.p, b.p) <= CHANT_U * CHANT_U)) return false;
     // Step 154: nor a Shade on its Lookout, until someone of that tribe has noticed it.
-    if (this.hiddenFrom(b, a.tribe)) return false;
+    if (this.onLookout(b, a.tribe)) return false;
     // Step 68: in a waterfall's spray or (step 69) wading in a reed bed, unseen until they attack.
     if (this.cover && this.cover[b.point] === 1 && this.tickNo - b.swing > RIVERS.mistRevealTicks) return false;
     // Step 83: in jungle undergrowth, unseen from further than a few metres until they attack.
@@ -9845,8 +9845,18 @@ export class Units {
     return !(b.role === ROLE_SHADE && b.disguisedAs === a.tribe);
   }
 
-  /** Step 154: whether a Shade on its Lookout is hidden from a tribe. */
+  /** Whether a tribe cannot see someone standing in plain sight: under a Mist Veil (step 159), or a Shade on its Lookout. */
   hiddenFrom(u: Unit, tribe: number): boolean {
+    return (u.tribe !== tribe && this.veiled(u)) || this.onLookout(u, tribe);
+  }
+
+  /** Step 159: under a Mist Veil now (the dead are seen again). */
+  veiled(u: Unit): boolean {
+    return u.veilT > this.tickNo && u.state !== DEAD && u.state !== DROWNED;
+  }
+
+  /** Step 154: whether a Shade on its Lookout is hidden from a tribe. */
+  private onLookout(u: Unit, tribe: number): boolean {
     return u.lookout && u.tribe !== tribe && u.lookT >= SCOUT.settleTicks && !((u.noticed >> tribe) & 1);
   }
 
@@ -10931,6 +10941,7 @@ export class Units {
     }
     this.stand(u, c);
     if (++u.work < COMBAT.setFireTicks) return;
+    u.veilT = 0;
     this.buildings.apply({ kind: 'burn', id: b.id });
     this.buildingHurt.set(b.id, this.tickNo);
     if (u.disguisedAs >= 0) {
@@ -11284,8 +11295,8 @@ export class Units {
       if (this.armedUnit(u)) {
         // Warriors and Spiritcallers take on enemies near them: idle (stand ground: only within reach), on guard
         // (near the spot), on attack-move. Not while casting, chanting by order, or disguised.
-        // Under a Mist Veil they wait unseen until ordered (attacking ends the veil).
-        if (u.spell >= 0 || (u.role === ROLE_SHADE && u.disguisedAs >= 0 && !this.combat2) || u.lookout || u.veilT > T) continue;
+        // Under a Mist Veil they wait unseen until ordered (attacking ends the veil); step 159: attack-moving is such an order.
+        if (u.spell >= 0 || (u.role === ROLE_SHADE && u.disguisedAs >= 0 && !this.combat2) || u.lookout || (u.veilT > T && u.order !== ORDER_AMOVE)) continue;
         const o = u.order;
         if (o !== ORDER_NONE && o !== ORDER_GUARD && o !== ORDER_AMOVE) continue;
         if (u.role === ROLE_SINGER) {

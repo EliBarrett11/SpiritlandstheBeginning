@@ -24,6 +24,8 @@ export const PEOPLE_CLIPS = [
   // Step 60: her Sea's Hunger cast (woman only).
   'spirit-hunger',
   'spirit-swarm',
+  // Step 159: her Mist Veil cast (woman only).
+  'spirit-veil',
   // Step 116 (tools/idles.mjs): standing about: the Kin's ways, and the warriors' off duty (see rest.ts).
   'rest-hip', 'rest-look', 'rest-fold', 'rest-hips', 'rest-stretch', 'rest-dust', 'shield-rest', 'shield-check', 'ember-rest', 'ember-play',
   'truth-rest', 'truth-tap', 'shade-rest', 'shade-watch',
@@ -39,7 +41,7 @@ export const PEOPLE_CLIPS = [
 ] as const;
 export type PeopleClip = (typeof PEOPLE_CLIPS)[number];
 /** Clips only the woman's file has (the Spiritcaller is always a woman). */
-export const WOMAN_ONLY_CLIPS: ReadonlySet<string> = new Set(['spirit-boss', 'spirit-strut', 'spirit-ember', 'spirit-call', 'spirit-wind', 'spirit-ward', 'spirit-mountain', 'spirit-quake', 'spirit-level', 'spirit-rise', 'spirit-fever', 'spirit-hunger', 'spirit-swarm']);
+export const WOMAN_ONLY_CLIPS: ReadonlySet<string> = new Set(['spirit-boss', 'spirit-strut', 'spirit-ember', 'spirit-call', 'spirit-wind', 'spirit-ward', 'spirit-mountain', 'spirit-quake', 'spirit-level', 'spirit-rise', 'spirit-fever', 'spirit-hunger', 'spirit-swarm', 'spirit-veil']);
 
 /** Step 59: the clips a sick person plays 'cough' in place of (standing idle, a warrior's stand, talking, listening). */
 export function coughsFor(clip: string): boolean {
@@ -240,6 +242,7 @@ export function spiritClip(s: SpiritState, tribe = 0): PeopleClip {
   if (s.act === 'cast-fever') return 'spirit-fever';
   if (s.act === 'cast-hunger') return 'spirit-hunger';
   if (s.act === 'cast-swarm') return 'spirit-swarm';
+  if (s.act === 'cast-veil') return 'spirit-veil';
   if (s.act) return 'point';
   return v2 ? 'spirit-boss' : 'spirit-stand';
 }

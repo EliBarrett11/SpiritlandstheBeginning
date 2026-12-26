@@ -89,7 +89,7 @@ export const CONTROLS: readonly Group[] = [
     ['Right-click the ground', 'Where new warriors gather'],
   ]],
   ['Spells', [
-    ['1 to 0, I, O, J', 'Aim the spell in that place (Spiritcaller selected)'],
+    ['1 to 0, I, O, J, Shift + 1 to 7', 'Aim the spell in that place (Spiritcaller selected)'],
     ['Click', 'Cast it there'],
     ['Right-click, Esc', 'Put it away'],
     ['Tab', 'The next page of spells'],

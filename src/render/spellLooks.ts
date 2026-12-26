@@ -5,7 +5,7 @@
  * Flight, Impact). Graphics only: never read by the rules.
  */
 import * as THREE from 'three/webgpu';
-import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_WARD, SPELL_WIND } from '../sim/spells';
+import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_VEIL, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 
 export type LookValues = Record<string, number | string>;
 
@@ -461,7 +461,35 @@ export const SWARM_LOOK: LookValues = {
   writhe: 0.55, // m, its snake-like weave
 };
 
-export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK, [SPELL_QUAKE]: QUAKE_LOOK, [SPELL_LEVEL]: LEVEL_LOOK, [SPELL_BRIDGE]: RISE_LOOK, [SPELL_SICK]: FEVER_LOOK, [SPELL_HUNGER]: HUNGER_LOOK, [SPELL_SWARM]: SWARM_LOOK };
+/** Mist Veil (step 159): src/render/veilFx.ts (the gathering, the tongue of mist, the bank, each one's shroud), the cast
+ *  in caller.ts, how far the veiled fade in kin.ts. */
+export const VEIL_LOOK: LookValues = {
+  // Colours.
+  beadColour: '#dcecf2', // her bead: pale silver
+  mistColour: '#e9efef', // the mist where the sky lights it
+  shadeColour: '#8496a3', // its cooler underside
+  dayLight: 0.8, // how bright it is by day
+  night: 0.13, // and in full night
+  groundFade: 0.45, // m above the ground over which it thins to nothing
+  // The cast.
+  beadGlow: 1.1,
+  gather: 46, // wisps a second winding up to her palm
+  run: 230, // wisps a second in the tongue running to the target
+  // The bank where it lands.
+  burst: 150, // wisps as it breaks and rolls out
+  hang: 44, // wisps a second while it hangs
+  // The veiled.
+  ghostColour: '#c3d3da', // what the player's own wash out to
+  ghost: 0.3, // how far, over the whole body
+  ghostRim: 0.75, // and further at its edges
+  shroud: 0.42, // how thick the mist round each is
+  shroudSize: 0.95, // m
+  trail: 9, // wisps a second streaming off a runner
+  tear: 12, // wisps as a blow tears it
+  lift: 6, // wisps as it runs out
+};
+
+export const SPELL_LOOKS: Record<number, LookValues> = { [SPELL_BOLT]: BOLT_LOOK, [SPELL_SPEAR]: SPEAR_LOOK, [SPELL_EMBERS]: EMBER_LOOK, [SPELL_CALL]: CALL_LOOK, [SPELL_WIND]: WIND_LOOK, [SPELL_WARD]: WARD_LOOK, [SPELL_MOUNTAIN]: MOUNTAIN_LOOK, [SPELL_QUAKE]: QUAKE_LOOK, [SPELL_LEVEL]: LEVEL_LOOK, [SPELL_BRIDGE]: RISE_LOOK, [SPELL_SICK]: FEVER_LOOK, [SPELL_HUNGER]: HUNGER_LOOK, [SPELL_SWARM]: SWARM_LOOK, [SPELL_VEIL]: VEIL_LOOK };
 
 const colours = new Map<string, THREE.Color>();
 /** A colour value as a (cached) THREE.Color. */
