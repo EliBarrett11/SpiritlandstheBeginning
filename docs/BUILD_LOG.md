@@ -19,17 +19,19 @@ Elliott: "Can we make certain weather conditions and terrain effect the charge s
 | Sky Spear | a thunderstorm there: jumps to 5 people, not 3 | thunderstorm |
 
 - **The rules' sky** (`Weather.skyAt`) uses the same sums and the same mark as the badge, in whole numbers; a test checks the two agree at thousands of places. Where the badge says rain, it counts as rain.
-- **Told**: a helped spell glows gold on the spell bar and shows its faster pace; a hindered one is dimmed. The card says what helps it and whether something does now. Aiming where the ground (or a storm) helps draws a gold ring round the target, at the wider size, with words beside the cursor ("Ashlands: 25% wider").
+- **Told**: a helped spell glows gold on the spell bar with "+50%" in its corner; a hindered one is dimmed, with "−33%". The card says what helps it and whether something does now. Aiming where the ground (or a storm) helps draws a gold ring round the target, at the wider size, with words beside the cursor ("Ashlands: 25% wider").
 - **Rivals** charge what the sky helps now or within a minute, count the extra strength when they pick a target, and keep their last Sky Spear for a storm that is on its way (never when an enemy Spiritcaller is in reach).
 - **Where nothing happens**: weather Off gives no faster charging. A planet that is all Greenwood has no ground that strengthens a spell. Greenwood, Frostmoor and Emberleaf strengthen none; on Goldgrass, Stonecrown and Frostmoor only a thunderstorm speeds one up.
-- Test page: `?weathertest=1` now tells the rules about its front, so the glow shows there.
+- Test page: `?weathertest=1` now tells the rules about its front, and your Spiritcaller comes along to the place you pick, so the spell bar shows what the front does.
 - **Old saves end** with this update (the rules changed).
 
-**Tests:** TESTS
+**Tests:** 1031 of 1032 passed together, new `spellNature158.test.ts` included. The other, a Stinging Swarm test in `vessels152`, makes its own swarm by hand and needed the new size field; it passes now. The speed limits (`tick10a`, `tick10b`, `tick12a`) were left out: they fail on this cloud machine for older versions too.
+
+**Shots:** project files `shots/step-158/`.
 
 **Perf:** not measured (cloud machine). No shader changed. The rules look at the sky once a second for each tribe.
 
-**Time:** TT
+**Time:** reading 10 min, coding 10, tests 15, pictures 25. Wasted: 5 min on pictures and tests together, which ran the machine out of memory.
 
 ---
 

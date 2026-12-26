@@ -109,7 +109,8 @@ interface Tablet {
   readonly strip: HTMLButtonElement;
   readonly ring: SVGCircleElement;
   readonly beads: HTMLElement[];
-  readonly share: HTMLElement;
+  readonly pace: HTMLElement;
+  share: HTMLElement;
   charges: number;
   last: string;
 }
@@ -269,6 +270,8 @@ export class SpellBar {
     const beadRow = el('div', 'spell-beads', face);
     const beads: HTMLElement[] = [];
     for (let b = 0; b < S.max; b++) beads.push(el('i', '', beadRow));
+    // Step 158: what the sky does to its charging now (+50%, -33%).
+    const pace = el('b', 'spell-pace', face);
     const share = el('div', 'spell-share', face);
     const strip = el('button', 'spell-strip', slab);
     face.addEventListener('click', (e) => {
@@ -288,7 +291,7 @@ export class SpellBar {
     box.addEventListener('pointerleave', () => {
       if (this.hover === k) this.showCard(-1);
     });
-    return { s, el: box, face, strip, ring, beads, share, charges: -1, last: '' };
+    return { s, el: box, face, strip, ring, beads, pace, share, charges: -1, last: '' };
   }
 
   private showCard(k: number): void {
@@ -401,6 +404,7 @@ export class SpellBar {
       t.el.classList.toggle('active', active);
       t.el.classList.toggle('full', full);
       t.el.classList.toggle('lit', c > 0);
+      t.pace.textContent = pace === 100 ? '' : pace > 100 ? `+${pace - 100}%` : `−${100 - pace}%`;
       t.el.classList.toggle('blessed', pace > 100);
       t.el.classList.toggle('hindered', pace < 100);
       t.el.classList.toggle('aim', aiming === t.s);

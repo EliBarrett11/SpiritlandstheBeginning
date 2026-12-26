@@ -23,11 +23,15 @@ export interface WeatherTestHooks {
   /** Makes it this hour at a place; the sky then stands still, or runs on. */
   setHour(dir: V3, hour: number, run: boolean): void;
   /** Step 158: the front the rules know of (null: none). */
+  /** Step 158: your Spiritcaller is put down at a place (her spells feel the sky there). */
+  bring(dir: V3): void;
   pin(front: { dir: V3; radiusM: number; storm: boolean } | null): void;
 }
 
 /** A front of the middle size (150 m across). */
 const RADIUS_M = 75;
+/** Places she isn't taken to. */
+const NO_VISIT = ['Open sea', 'High peak'];
 const FRONTS = [['None', 0], ['Light', 0.6], ['Heavy', 1], ['Thunderstorm', 1]] as const;
 const THUNDER = 3;
 /** Where the front's centre stands, metres along the wind from the place looked at. */
@@ -94,6 +98,7 @@ export class WeatherTest {
     this.view = c.view ?? this.view;
     this.speed = c.speed ?? this.speed;
     if (moved) this.look();
+    if (c.place !== undefined && !NO_VISIT.includes(this.spots[this.spot].name)) this.h.bring(this.spots[this.spot].dir);
     if (timed) this.h.setHour(this.spots[this.spot].dir, HOURS[this.hour][1], this.run);
     this.draw();
   }

@@ -1159,6 +1159,10 @@ async function boot(): Promise<void> {
           const F = skyRun.frame;
           setClock(F ? day.hour + hour - localHour(F, frameSun(F, day.hour), dir) : hour, run ? 1 : 0);
         },
+        bring: (dir) => {
+          const her = world.units.list.find((u) => u.type === CALLER && u.village === 0 && u.state === ALIVE);
+          if (her) world.issue({ kind: 'warp', ids: [her.id], target: dir.map((x) => Math.round(x * SPHERE_UNITS)) as V3 });
+        },
         pin: (f) => world.issue(f ? { kind: 'weatherPin', at: f.dir.map((x) => Math.round(x * SPHERE_UNITS)) as V3, radiusM: f.radiusM, storm: f.storm } : { kind: 'weatherPin' }),
       })
     : null;

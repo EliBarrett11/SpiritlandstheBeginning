@@ -68,7 +68,7 @@ describe('Step 152: canoes and balloons', () => {
     run(w, 80);
     expect(w.units.altOf(flyers[0])).toBeGreaterThan(1500);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const land = (at: readonly number[]): void => (w.units as any).swarms.push({ id: 900, village: 0, at: [...at], o: [...at], to: [...at], t0: w.tick, until: w.tick + MAGIC.swarm.ticks });
+    const land = (at: readonly number[]): void => (w.units as any).swarms.push({ id: 900, village: 0, at: [...at], o: [...at], to: [...at], t0: w.tick, until: w.tick + MAGIC.swarm.ticks, rCm: MAGIC.swarm.radiusCm });
     land(c.p);
     land(b.p);
     run(w, 60);
