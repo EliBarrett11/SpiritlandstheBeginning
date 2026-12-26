@@ -76,6 +76,8 @@ export class SpellInput {
     private readonly ghost: SpellGhost,
     private readonly hud: Hud,
     private readonly debug: () => boolean,
+    /** Step 152: the enemy under a screen point (a Spirit Bolt follows it), or null. */
+    private readonly enemyAt: (x: number, y: number) => Unit | null = () => null,
   ) {
     // Step 31: the Spirit console (her medallion, the mana well, the spell tablets) inside the bottom console.
     this.bar = new SpellBar({
@@ -177,6 +179,12 @@ export class SpellInput {
   click(x: number, y: number): boolean {
     const id = this.caster();
     if (this.aiming < 0 || id === null) return false;
+    const foe = this.aiming === SPELL_BOLT ? this.enemyAt(x, y) : null;
+    if (foe) {
+      this.world.issue({ kind: 'cast', id, spell: this.aiming, target: [foe.p[0], foe.p[1], foe.p[2]], unit: foe.id });
+      this.aiming = -1;
+      return true;
+    }
     const g = this.cam.screenToGround(x, y);
     if (!g) return true;
     const d = g.clone().normalize().multiplyScalar(SPHERE_UNITS);

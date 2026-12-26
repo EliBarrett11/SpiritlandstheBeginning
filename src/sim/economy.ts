@@ -391,6 +391,9 @@ export const WAR = {
   chantCm: 900,
   /** Guard: stays within this of its spot (cm). */
   guardCm: 800,
+  /** Step 152: guards of the Spiritcaller stand this far apart round her, and move once she is guardStepCm on. */
+  guardHerCm: 220,
+  guardStepCm: 120,
   /** Attack-move looks for dummies this often (ticks). */
   scanEvery: 2,
   /** Formation: places across and rows apart (cm), the jitter on each. */
@@ -468,6 +471,27 @@ export const COMBAT = {
   /** Emberthrowers step back from melee enemies closer than kiteCm, to kiteToCm away. */
   kiteCm: 400,
   kiteToCm: 700,
+  /** Step 152: an Emberthrower strikes an enemy within its melee reach + swipeCm; it runs from an enemy Truthsinger
+   *  closer than singerCm, to singerToCm away. */
+  swipeCm: 40,
+  singerCm: 900,
+  singerToCm: 1250,
+  /** Step 152: one that struck at an enemy within blowsCm in the last blowsTicks is too busy to hear a chant. */
+  blowsCm: 500,
+  blowsTicks: 40,
+  /** Step 152: how near a Shade that isn't disguised unmasks enemy Shades, on foot and from a Watch Tower. */
+  spotCm: 1000,
+  spotTowerCm: 2500,
+  /** Step 152: people come out of a Hut that is hit for enemies within defendCm; calmTicks after the last trouble they go back in. */
+  defendCm: 1500,
+  calmTicks: 100,
+  /** Step 152: a fire this strong (of 1000) brings the nearest `dousers` idle Kin within douseCm, unasked. */
+  douseAt: 400,
+  dousers: 2,
+  douseCm: 3000,
+  /** Step 152: whoever hurt a Spiritcaller within plunderTicks of her death takes plunderPct per cent of her tribe's mana. */
+  plunderPct: 25,
+  plunderTicks: 100,
   /** Height: +1 m of range per 2 m of height advantage, at most +4 m (ranged only). */
   heightMaxCm: 400,
   /** Warriors on guard, attack-move or idle take on enemies within scanCm (scanned every scanTicks); an enemy they

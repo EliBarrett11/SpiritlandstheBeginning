@@ -23,7 +23,7 @@
  */
 import type { World } from '../sim/world';
 import { isqrt, pointIndex } from '../sim/cube';
-import { BALLOON_HUT, CIRCLE, DESTROYED, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, nearestFacing, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
+import { BALLOON_HUT, CIRCLE, DESTROYED, DOCK, HUT, LODGE_EMBER, LODGE_SHADE, LODGE_SHIELD, LODGE_TRUTH, nearestFacing, PROGRESS_FULL, STOREHOUSE, TOWER, WOODPILE, type Building } from '../sim/buildings';
 import { BUILD, COMBAT, FOOD } from '../sim/economy';
 import { GATHER_ENOUGH, GATHER_PLENTY, HEAP_ID, type Grove } from '../sim/food';
 import { GRID_N } from '../sim/planetConstants';
@@ -35,7 +35,7 @@ import {
 } from '../sim/spells';
 import { VISION } from '../sim/vision';
 import { HEAD_RULES } from '../sim/heads';
-import { BALLOON, VESSEL, type Vessel } from '../sim/vessels';
+import { BALLOON, BOAT, VESSEL, type Vessel } from '../sim/vessels';
 
 export const EASY = 0;
 export const NORMAL = 1;
@@ -111,6 +111,14 @@ export const ROUTE_COST = { base: 100, slow: 118, fast: 91, frozen: 450, vent: 9
 const WALK_DEEP_CM = -65;
 /** A flight lands this far from the foe's village centre (cm), on the side nearest home. */
 const LAND_CM = 4000;
+/** Step 152: canoes land no further than this from it, on a shore its people can be reached from. */
+const SHORE_CM = 11000;
+/** Its canoes lie within this of its base (cm); it makes vessels from this long before a wave; and it gives its Dock this long to
+ * be built before it builds a Balloon Hut instead (ticks). */
+const DOCK_NEAR_CM = 20000;
+const CRAFT_AHEAD = 1500;
+const DOCK_TICKS = 6000;
+const DOCK_CREW_EVERY = 600;
 /** Step 130: people for each lodge after the first, and before its Watch Towers. */
 const LODGE_PEOPLE = 24;
 const TOWER_PEOPLE = 30;
@@ -225,7 +233,11 @@ export class Rival {
   /** Step 16b: whether its waves must fly (no route a wave can walk: null not yet known) and when that was found. */
   private ferryNeed: boolean | null = null;
   private ferryAt = 0;
-  /** Balloons on a flight: vessel id -> stage (0 boarding, 1 flying, 2 landing) and the tick it got that stage. */
+  /** Step 152: the way by canoe to its foe: where a Dock can stand (or stands) and where canoes land (null: none). */
+  private sea: { plot: { face: number; i: number; j: number; facing: number } | null; land: [number, number, number] } | null = null;
+  /** The tick it placed its Dock (-1 never). */
+  private dockAt = -1;
+  /** Balloons (step 152: or canoes) on a flight: vessel id -> stage (0 boarding, 1 flying, 2 landing) and the tick it got that stage. */
   private readonly flying = new Map<number, { stage: number; at: number }>();
   /** Where the current flight lands (dry ground on the foe's side), or null. */
   private landAt: [number, number, number] | null = null;
@@ -333,7 +345,8 @@ export class Rival {
     const kin: Unit[] = [], warriors: Unit[] = [];
     let caller: Unit | null = null;
     for (const u of this.world.units.list) {
-      if (u.village !== this.village || u.state !== ALIVE || u.phantomT) continue;
+      // (Step 152: one making a canoe or a balloon is left to finish it.)
+      if (u.village !== this.village || u.state !== ALIVE || u.phantomT || u.craft) continue;
       if (u.type === CALLER) caller = u;
       else if (u.type === KIN && isWarrior(u)) warriors.push(u);
       else if (u.type === KIN && u.role === ROLE_KIN) kin.push(u);
@@ -611,8 +624,12 @@ export class Rival {
     else {
       // Step 130: the first lodge at once, each other one as the tribe grows (early wood goes into growing the Huts).
       for (const [k, t] of this.tune.lodges.entries()) if (count(t) === 0 && U.population[v] >= LODGE_PEOPLE * k && !(k && ripe)) { type = t; break; }
-      // No way over land to the foe that a wave can walk: a Balloon Hut, to fly it over (16b).
-      if (type < 0 && count(BALLOON_HUT) === 0 && this.needFerry()) type = BALLOON_HUT;
+      // No way over land to the foe that a wave can walk: a Dock, to take it over by canoe (step 152), or a Balloon Hut,
+      // to fly it over (16b), where canoes can't get there or the Dock is not up after DOCK_TICKS.
+      if (type < 0 && this.needFerry()) {
+        if (this.sea?.plot && !count(DOCK) && this.dockAt < 0) type = DOCK;
+        else if (count(BALLOON_HUT) === 0 && !this.dock() && (!this.sea || this.world.tick - this.dockAt > DOCK_TICKS)) type = BALLOON_HUT;
+      }
       // Watch Towers: each opens land for an outpost. The first faces its foe (the forward base), the next turn aside.
       if (type < 0 && count(TOWER) < this.tune.towers && huts >= 4 && !ripe && U.population[v] >= TOWER_PEOPLE && !own.some((b) => b.type === TOWER && b.progress < PROGRESS_FULL)) type = TOWER;
       // The forward base gets a lodge of its own (the role its army lacks most), then a Hut.
@@ -639,7 +656,8 @@ export class Rival {
         }
       }
     }
-    const spot = type === TOWER ? this.towerPlot() : this.findPlot(type, anchor);
+    const spot = type === TOWER ? this.towerPlot() : type === DOCK ? this.dockPlot() : this.findPlot(type, anchor);
+    if (type === DOCK) this.dockAt = this.world.tick;
     if (!spot) return;
     this.world.issue({ kind: 'placeHut', village: v, face: spot.face, i: spot.i, j: spot.j, facing: spot.facing, ids: [], type });
     this.log.placed.push(type);
@@ -885,34 +903,108 @@ export class Rival {
     if (this.ferryNeed === null || w.tick - this.ferryAt > 3000) {
       this.ferryNeed = this.routeThrough(undefined, WALK_DEEP_CM, w.units.villagePos(this.foe)).length === 0;
       this.ferryAt = w.tick;
+      this.sea = this.ferryNeed ? this.seaWay() : null;
     }
     return this.ferryNeed;
   }
 
-  /** Its balloons that are whole. */
-  private balloons(): Vessel[] {
-    return this.world.units.vessels.list.filter((v) => v.village === this.village && v.kind === BALLOON && v.gone < 0);
+  /** Its finished Dock. */
+  private dock(): Building | undefined {
+    return this.ownBuildings().find((b) => b.type === DOCK && b.progress >= PROGRESS_FULL);
   }
 
-  /** Kin make balloons at its finished Balloon Hut, one at a time, up to `ferry`. */
-  private craft(m: { kin: Unit[] }): void {
+  /** Step 152: what carries its waves over the water: canoes from its Dock, or else balloons. */
+  private ferryKind(): number {
+    return this.sea && this.dock() ? BOAT : BALLOON;
+  }
+
+  /** Its vessels of that kind that are whole. */
+  private fleet(kind: number): Vessel[] {
+    return this.world.units.vessels.list.filter((v) => v.village === this.village && v.kind === kind && v.gone < 0);
+  }
+
+  /** Step 152: empty ones a wave can climb into now, near enough to its base (a Dock stands further out than a Balloon Hut). */
+  private moored(kind: number, home: V): Vessel[] {
+    const VS = this.world.units.vessels;
+    const near = r2(kind === BOAT ? DOCK_NEAR_CM : 9000);
+    return this.fleet(kind).filter((v) => VS.aboard(v) === 0 && !this.flying.has(v.id) && d2(v.p, home) < near && VS.boardPoint(v) >= 0);
+  }
+
+  /** Step 152: a Dock of its own (or the nearest place for one) from which canoes reach a shore on its foe's side, or null. */
+  private seaWay(): Rival['sea'] {
+    const U = this.world.units, VS = U.vessels, g = U.graph;
+    const own = this.ownBuildings().find((b) => b.type === DOCK);
+    const plot = own ? null : this.dockPlot();
+    const at = own ?? plot;
+    if (!at) return null;
+    const start = VS.floatNear(g.idOf[at.face][pointIndex(at.i, at.j)]);
+    if (start < 0) return null;
+    const water = new Uint8Array(g.count);
+    const q = [start];
+    water[start] = 1;
+    for (let k = 0; k < q.length; k++)
+      for (let n = g.nStart[q[k]]; n < g.nStart[q[k] + 1]; n++) {
+        const p = g.nList[n];
+        if (water[p] || !VS.floats(p)) continue;
+        water[p] = 1;
+        q.push(p);
+      }
+    const land = this.landingSpot(water);
+    return land ? { plot, land } : null;
+  }
+
+  /** Step 152: the plot for a Dock nearest its village that the rules allow. */
+  private dockPlot(): { face: number; i: number; j: number; facing: number } | null {
+    const U = this.world.units, g = U.graph;
+    const home = U.villagePos(this.village), bit = 1 << this.village;
+    const cand: { p: number; d: number }[] = [];
+    for (let p = 0; p < g.count; p++) if (U.dockZone[p] & bit) cand.push({ p, d: d2(this.posOf(p), home) });
+    cand.sort((a, b) => a.d - b.d || a.p - b.p);
+    for (const { p } of cand) {
+      const face = g.face[p], idx = g.idx[p];
+      const i = idx % (GRID_N + 1), j = Math.trunc(idx / (GRID_N + 1));
+      if (i < 1 || j < 1 || i >= GRID_N - 1 || j >= GRID_N - 1) continue;
+      for (const facing of [0, 2, 4, 6]) if (U.canPlaceHut(this.village, face, i, j, facing, DOCK) === 'ok') return { face, i, j, facing };
+    }
+    return null;
+  }
+
+  /** Step 152: its Dock stands far from home, where Kin looking for work seldom come: it sends its builders. */
+  private crewDock(kin: readonly Unit[]): void {
+    const U = this.world.units;
+    const site = this.ownBuildings().find((b) => b.type === DOCK && b.progress < PROGRESS_FULL);
+    if (!site || this.world.tick - this.dockAt < DOCK_CREW_EVERY || this.world.tick % DOCK_CREW_EVERY >= this.tune.thinkTicks) return;
+    const at = this.bPos(site), n = STORE_CREW - U.crewOf(site.id);
+    const free = kin.filter((u) => (u.order === ORDER_WANDER || u.order === ORDER_NONE || u.self === 1) && !u.log && !u.basket && !u.vessel && !u.inside && !u.craft);
+    const ids = free.sort((a, b) => d2(a.p, at) - d2(b.p, at) || a.id - b.id).slice(0, Math.max(0, n)).map((u) => u.id);
+    if (ids.length) this.world.issue({ kind: 'build', ids, site: site.id });
+  }
+
+  /**
+   * Kin make balloons at its finished Balloon Hut up to `ferry`, or canoes at its Dock for a whole wave. Step 152: they
+   * take wood and fall apart when left empty, so only shortly before a wave, and with an army to fill them.
+   */
+  private craft(m: { kin: Unit[]; warriors: Unit[] }): void {
     if (!this.needFerry()) return;
-    const hut = this.ownBuildings().find((b) => b.type === BALLOON_HUT && b.progress >= PROGRESS_FULL);
-    if (!hut) return;
-    const making = m.kin.filter((u) => u.craft === hut.id).length;
-    const want = Math.min(this.tune.ferry, VESSEL.perTribe);
-    if (making >= 4 || this.balloons().length + making >= want || m.kin.length <= KEEP_KIN + 2) return;
+    const w = this.world;
+    this.crewDock(m.kin);
+    const kind = this.ferryKind();
+    const hut = kind === BOAT ? this.dock() : this.ownBuildings().find((b) => b.type === BALLOON_HUT && b.progress >= PROGRESS_FULL);
+    if (!hut || w.tick < this.nextWave - CRAFT_AHEAD || m.warriors.length < this.waveSize) return;
+    const making = w.units.list.filter((u) => u.craft === hut.id).length;
+    const want = Math.min(kind === BOAT ? Math.ceil(this.waveSize / VESSEL.seats[BOAT]) + 1 : this.tune.ferry, VESSEL.perTribe);
+    if (making >= (kind === BOAT ? 2 : 4) || this.fleet(kind).length + making >= want || m.kin.length <= KEEP_KIN + 2) return;
     // (Step 130: with nobody idle, one on a job it took by itself.)
     const idle = (k: Unit): number => (k.order === ORDER_WANDER || k.order === ORDER_NONE ? 0 : 1);
-    const u = m.kin.filter((k) => (!idle(k) || k.self === 1) && !k.log && !k.inside && !k.vessel && !k.craft && k.order !== ORDER_STAY).sort((a, b) => idle(a) - idle(b) || a.id - b.id)[0];
+    const u = m.kin.filter((k) => (!idle(k) || k.self === 1) && !k.log && !k.inside && !k.vessel && !k.craft && k.order !== ORDER_STAY && k.order !== ORDER_TRAIN).sort((a, b) => idle(a) - idle(b) || a.id - b.id)[0];
     if (u) this.world.issue({ kind: 'craft', ids: [u.id], building: hut.id });
   }
 
   /**
    * Dry ground on the foe's own land (where a wave can walk to its village) about LAND_CM from its centre, on the side
-   * nearest home: where a flight lands.
+   * nearest home: where a flight lands. Step 152: water (points canoes can reach): a shore they can land at.
    */
-  private landingSpot(): [number, number, number] | null {
+  private landingSpot(water?: Uint8Array): [number, number, number] | null {
     const U = this.world.units;
     const g = U.graph;
     const H = this.world.terrain.heights;
@@ -924,14 +1016,20 @@ export class Rival {
     const q = [from];
     seen[from] = 1;
     let best = -1, bestD = 0;
-    const lo = r2(LAND_CM - 1000), hi = r2(LAND_CM + 1000);
+    const lo = r2(LAND_CM - 1000), hi = r2(water ? SHORE_CM : LAND_CM + 1000);
+    const lands = (p: number): boolean => {
+      if (!water) return h(p) > 60;
+      for (let k = g.nStart[p]; k < g.nStart[p + 1]; k++) if (water[g.nList[k]]) return true;
+      return false;
+    };
     for (let head = 0; head < q.length && q.length < 12000; head++) {
       const p = q[head];
       const pp = this.posOf(p);
       const df = d2(pp, foe);
       if (df > hi) continue;
-      if (df >= lo && h(p) > 60) {
-        const dh = d2(pp, home);
+      if (df >= lo && lands(p)) {
+        // (Canoes: the shore nearest the foe, for a short march.)
+        const dh = water ? df : d2(pp, home);
         if (best < 0 || dh < bestD) {
           best = p;
           bestD = dh;
@@ -947,7 +1045,7 @@ export class Rival {
     return best < 0 ? null : this.posOf(best);
   }
 
-  /** Balloons on a flight: when full (or after a wait) off they go; over the landing spot they land; empty, done. */
+  /** Balloons (or canoes) on a flight: when full (or after a wait) off they go; over the landing spot they land; empty, done. */
   private ferryTick(): void {
     const w = this.world;
     const VS = w.units.vessels;
@@ -959,11 +1057,11 @@ export class Rival {
       }
       const n = VS.aboard(v);
       if (f.stage === 0) {
-        if (n >= VESSEL.seats[BALLOON] || (n > 0 && w.tick - f.at > 300)) {
+        if (n >= v.seats.length || (n > 0 && w.tick - f.at > (v.kind === BOAT ? 900 : 300))) {
           w.issue({ kind: 'sail', village: this.village, vessel: id, target: this.landAt });
           this.flying.set(id, { stage: 1, at: w.tick });
           this.log.flights++;
-        } else if (w.tick - f.at > 600) this.flying.delete(id);
+        } else if (w.tick - f.at > (v.kind === BOAT ? 1200 : 600)) this.flying.delete(id);
       } else if (f.stage === 1) {
         if (n === 0) this.flying.delete(id);
         else if (!v.target || d2(v.p, this.landAt) < r2(1500) || w.tick - f.at > 2400) {
@@ -971,6 +1069,13 @@ export class Rival {
           this.flying.set(id, { stage: 2, at: w.tick });
         }
       } else if (n === 0 || w.tick - f.at > 600) this.flying.delete(id);
+    }
+    // Step 152: anyone left sitting in one that is on no trip gets out (a canoe far from land goes home first).
+    for (const v of w.units.vessels.list) {
+      if (v.village !== this.village || v.gone >= 0 || v.target || this.flying.has(v.id) || !VS.aboard(v)) continue;
+      const home = w.units.villagePos(this.village);
+      if (v.kind === BALLOON || VS.shorePoint(v) >= 0) w.issue({ kind: 'land', village: this.village, vessel: v.id });
+      else w.issue({ kind: 'sail', village: this.village, vessel: v.id, target: [home[0], home[1], home[2]] });
     }
     // Those who were to board but never got in leave the wave.
     if (!this.flying.size) return;
@@ -980,21 +1085,23 @@ export class Rival {
     }
   }
 
-  /** Puts ready warriors two to a balloon on its grounded empty balloons at home; returns those sent to board. */
+  /** Puts ready warriors on its empty balloons at home (or canoes at its Dock), as many as each holds; returns those sent to board. */
   private boardFlight(ready: Unit[], home: V, caller: Unit | null): number[] {
     const w = this.world;
-    const VS = w.units.vessels;
-    const free = this.balloons().filter((v) => v.grounded && VS.aboard(v) === 0 && !this.flying.has(v.id) && d2(v.p, home) < r2(9000));
+    const kind = this.ferryKind();
+    const free = this.moored(kind, home);
     const ids: number[] = [];
-    const seats = VESSEL.seats[BALLOON];
-    // Normal and Hard send their Spiritcaller along when she is well (in the first balloon, with one guard).
+    const seats = VESSEL.seats[kind === BOAT ? 0 : 1];
+    // Normal and Hard send their Spiritcaller along when she is well (in the first one, its other seats taken by guards).
     const her = this.tune.forward && caller && !caller.vessel && caller.order !== ORDER_CAST && caller.hp * 100 >= COMBAT.callerHp * 80 && d2(caller.p, home) < r2(9000) ? caller : null;
-    this.callerFlew = false;
+    // (Step 152: one still over there from the last flight joins this one's wave when it lands.)
+    this.callerFlew = this.callerFlew && !!caller && d2(caller.p, home) >= r2(9000);
     if (her && free.length && ready.length) {
       const v = free.shift()!;
-      w.issue({ kind: 'board', ids: [her.id, ready[0].id], vessel: v.id });
+      const guards = ready.slice(0, seats - 1).map((u) => u.id);
+      w.issue({ kind: 'board', ids: [her.id, ...guards], vessel: v.id });
       this.flying.set(v.id, { stage: 0, at: w.tick });
-      ids.push(ready[0].id);
+      ids.push(...guards);
       this.callerFlew = true;
     }
     for (const v of free) {
@@ -1163,9 +1270,10 @@ export class Rival {
     this.stop = 0;
     let sent = ids;
     if (this.needFerry()) {
-      // Over the water: by balloon to dry ground on their side, then on foot from there.
-      this.landAt = this.landingSpot();
-      const fit = this.balloons().filter((v) => v.grounded && w.units.vessels.aboard(v) === 0 && d2(v.p, home) < r2(9000)).length * VESSEL.seats[BALLOON];
+      // Over the water: by balloon to dry ground on their side (step 152: or by canoe to a shore), then on foot from there.
+      const kind = this.ferryKind();
+      this.landAt = kind === BOAT ? this.sea!.land : this.landingSpot();
+      const fit = this.moored(kind, home).reduce((n, v) => n + v.seats.length, 0);
       if (!this.landAt || fit < Math.min(this.waveSize, this.tune.ferry)) return;
       sent = this.boardFlight(ready.slice(keep), home, m.caller);
       if (!sent.length) return;
@@ -1487,7 +1595,10 @@ export class Rival {
     const bases = this.bases();
     bases.sort((a, b) => d2(a.at, c.p) - d2(b.at, c.p));
     const homeNear = d2(c.p, homeV) < r2(HOME_CM);
-    if (homeNear) this.callerFlew = false;
+    // (Step 152: not while the flight she is to board still waits for her.)
+    if (homeNear && !this.flying.size) this.callerFlew = false;
+    // Step 152: told to board, on her way to it or across the water: nothing else until they have all landed.
+    if (this.callerFlew && this.flying.size) return true;
     // Over the water with a wave she falls back to where it landed (unless Spirit Step can take her home).
     const away = this.callerFlew && !!this.landAt;
     const safe = away ? this.landAt! : bases[0].at;

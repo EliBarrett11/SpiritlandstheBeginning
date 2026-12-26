@@ -110,7 +110,7 @@ describe('Step 16a: the Dock', () => {
 
 describe('Step 16a: making vessels', () => {
   it('a Kin sent to a finished Dock makes a canoe, takes it to the shore, gets out and goes back to its day', () => {
-    const w = matchWorld(1, 8, 0, 0);
+    const w = matchWorld(1, 8, 10, 0); // (step 152: a vessel takes wood)
     const b = finished(w, dockSpot(w), DOCK);
     const k = mine(w)[0];
     w.issue({ kind: 'craft', ids: [k.id], building: b.id });
@@ -134,7 +134,7 @@ describe('Step 16a: making vessels', () => {
   });
 
   it('a Kin sent to a finished Balloon Hut makes a balloon and sets it down near by, on the ground', () => {
-    const w = matchWorld(1, 8, 0, 0);
+    const w = matchWorld(1, 8, 10, 0); // (step 152: a vessel takes wood)
     const b = finished(w, lodgeSpot(w, BALLOON_HUT, 0), BALLOON_HUT);
     const k = mine(w)[0];
     w.issue({ kind: 'craft', ids: [k.id], building: b.id });
