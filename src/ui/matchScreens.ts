@@ -19,6 +19,15 @@ export interface MatchScreenHandlers {
   leave(): void;
 }
 
+/** Step 160: an online match: nobody can stop or speed it up alone. */
+export interface OnlineScreens {
+  /** Pause for everyone, and how often I still may. */
+  pauseAll(): void;
+  pausesLeft(): number;
+  /** Back to the lobby with everyone, once the match is over. */
+  lobby(): void;
+}
+
 export interface EndInfo {
   /** 'win', 'lose' or 'draw' for you. */
   result: 'win' | 'lose' | 'draw';
@@ -30,6 +39,8 @@ export interface EndInfo {
   tallies: SideTally[];
   /** Step 102: each side's tribe (0 Bison .. 3 Owl), for the graph's colours. */
   tribes: number[];
+  /** Step 160: others still play on (online, with more than two tribes). */
+  goesOn?: boolean;
 }
 
 const el = (tag: string, cls: string, text?: string): HTMLElement => {
@@ -47,6 +58,8 @@ export function clockOf(ticks: number): string {
   return h ? `${h}:${two(m)}:${two(ss)}` : `${m}:${two(ss)}`;
 }
 
+const LEAVE = 'Leave the match';
+
 export class MatchScreens {
   private readonly pauseEl: HTMLElement;
   private readonly endEl: HTMLElement;
@@ -56,18 +69,23 @@ export class MatchScreens {
   private readonly speedBtns: HTMLButtonElement[] = [];
   private lastChip = '';
   private readonly saveNote: HTMLElement;
+  private readonly pauseAll: HTMLButtonElement;
+  private readonly leaveBtn: HTMLButtonElement;
   paused = false;
   speedX = 1;
 
-  constructor(private readonly h: MatchScreenHandlers) {
+  constructor(private readonly h: MatchScreenHandlers, private readonly online: OnlineScreens | null = null) {
     // ---- pause
     this.pauseEl = el('div', 'match-screen match-pause');
     const pb = el('div', 'match-box hud-wood');
-    pb.append(el('div', 'match-head', 'Paused'));
-    const resume = el('button', 'match-btn match-go', 'Resume') as HTMLButtonElement;
+    pb.append(el('div', 'match-head', online ? 'Online match' : 'Paused'));
+    if (online) pb.append(el('div', 'match-sub', 'The match goes on behind this menu.'));
+    const resume = el('button', 'match-btn match-go', online ? 'Back to the match' : 'Resume') as HTMLButtonElement;
     resume.addEventListener('click', () => this.setPaused(false));
     pb.append(resume);
-    pb.append(el('div', 'match-label', 'Game speed'));
+    this.pauseAll = el('button', 'match-btn', '') as HTMLButtonElement;
+    this.pauseAll.addEventListener('click', () => { this.setPaused(false); this.online?.pauseAll(); });
+    if (!online) pb.append(el('div', 'match-label', 'Game speed'));
     const sr = el('div', 'match-row');
     for (const x of SPEEDS) {
       const b = el('button', 'match-btn', `${x}×`) as HTMLButtonElement;
@@ -75,16 +93,20 @@ export class MatchScreens {
       this.speedBtns.push(b);
       sr.append(b);
     }
-    pb.append(sr);
+    if (!online) pb.append(sr);
     const again = el('button', 'match-btn', 'Restart') as HTMLButtonElement;
     again.addEventListener('click', () => this.h.restart());
     // Step 102: leaving keeps the match for Continue on the title.
-    const leave = el('button', 'match-btn', 'Save and leave') as HTMLButtonElement;
-    leave.addEventListener('click', () => this.h.leave());
+    const leave = el('button', 'match-btn', online ? LEAVE : 'Save and leave') as HTMLButtonElement;
+    leave.addEventListener('click', () => {
+      // (Online there is no way back in: asked twice.)
+      if (online && leave.textContent === LEAVE) leave.textContent = 'Really leave?'; else this.h.leave();
+    });
+    this.leaveBtn = leave;
     const keys = el('button', 'match-btn', 'Controls') as HTMLButtonElement;
     keys.addEventListener('click', () => openControls());
     const r2 = el('div', 'match-row');
-    r2.append(leave, keys, again);
+    if (online) r2.append(this.pauseAll, keys, leave); else r2.append(leave, keys, again);
     pb.append(r2);
     this.saveNote = el('div', 'match-hint', '');
     pb.append(this.saveNote);
@@ -98,13 +120,14 @@ export class MatchScreens {
     // ---- chip
     this.chip = el('div', 'hud hud-wood match-chip');
     const pauseBtn = el('button', 'match-chip-btn', '❚❚') as HTMLButtonElement;
-    pauseBtn.dataset.tip = 'Pause (F10)';
+    pauseBtn.dataset.tip = online ? 'Match menu (F10)' : 'Pause (F10)';
+    if (online) pauseBtn.textContent = '☰';
     pauseBtn.addEventListener('click', () => this.setPaused(!this.paused));
     this.chipSpeed = el('button', 'match-chip-btn', '1×');
     this.chipSpeed.dataset.tip = 'Game speed (− and =)';
     this.chipSpeed.addEventListener('click', () => this.setSpeed(SPEEDS[(SPEEDS.indexOf(this.speedX as 1) + 1) % SPEEDS.length]));
     this.chipNote = el('span', 'match-chip-note', '');
-    this.chip.append(pauseBtn, this.chipSpeed, this.chipNote);
+    if (online) this.chip.append(pauseBtn, this.chipNote); else this.chip.append(pauseBtn, this.chipSpeed, this.chipNote);
     this.chip.style.display = 'none';
 
     for (const e of [this.pauseEl, this.endEl, this.chip]) {
@@ -117,7 +140,8 @@ export class MatchScreens {
       if (e.code === 'F10' || e.code === 'Pause') {
         e.preventDefault();
         this.setPaused(!this.paused);
-      } else if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.setSpeed(SPEEDS[Math.max(0, SPEEDS.indexOf(this.speedX as 1) - 1)]);
+      } else if (this.online) return;
+      else if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.setSpeed(SPEEDS[Math.max(0, SPEEDS.indexOf(this.speedX as 1) - 1)]);
       else if (e.code === 'Equal' || e.code === 'NumpadAdd') this.setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(this.speedX as 1) + 1)]);
     });
   }
@@ -139,6 +163,13 @@ export class MatchScreens {
   setPaused(on: boolean): void {
     this.paused = on;
     this.pauseEl.style.display = on ? '' : 'none';
+    if (on && this.online) {
+      const n = this.online.pausesLeft();
+      this.pauseAll.textContent = `Pause for everyone (${n} left)`;
+      this.pauseAll.disabled = n < 1;
+      this.leaveBtn.textContent = LEAVE;
+      this.saveNote.textContent = 'A pause lasts up to a minute. If you leave, the computer plays your tribe on and you cannot come back.';
+    }
     this.h.pause(on);
     this.lastChip = '';
   }
@@ -157,7 +188,7 @@ export class MatchScreens {
 
   /** Per frame: the match clock and a note (her return), only when they change. */
   update(ticks: number, note: string): void {
-    const s = `${clockOf(ticks)}${note ? ` · ${note}` : ''}${this.paused ? ' · paused' : ''}`;
+    const s = `${clockOf(ticks)}${note ? ` · ${note}` : ''}${this.paused && !this.online ? ' · paused' : ''}`;
     if (s === this.lastChip) return;
     this.lastChip = s;
     this.chipNote.textContent = s;
@@ -169,7 +200,7 @@ export class MatchScreens {
     e.replaceChildren();
     const box = el('div', 'match-box hud-wood');
     box.append(el('div', `match-head match-${info.result}`, info.result === 'win' ? 'Victory' : info.result === 'lose' ? 'Defeat' : 'Draw'));
-    box.append(el('div', 'match-sub', info.result === 'win' ? ((info.rivals ?? 1) > 1 ? 'The rival tribes are gone from the land.' : 'The rival tribe is gone from the land.') : info.result === 'lose' ? 'Your village is gone.' : 'No one is left.'));
+    box.append(el('div', 'match-sub', info.result === 'win' ? ((info.rivals ?? 1) > 1 ? 'The rival tribes are gone from the land.' : 'The rival tribe is gone from the land.') : info.result === 'lose' ? (info.goesOn ? 'Your village is gone. The others play on.' : 'Your village is gone.') : 'No one is left.'));
     box.append(el('div', 'match-label', `Match time ${clockOf(info.ticks)}`));
     const table = el('table', 'match-table');
     const head = document.createElement('tr');
@@ -197,11 +228,16 @@ export class MatchScreens {
     const r = el('div', 'match-row');
     const again = el('button', 'match-btn match-go', 'Play again') as HTMLButtonElement;
     again.addEventListener('click', () => this.h.restart());
-    const watch = el('button', 'match-btn', 'Keep looking') as HTMLButtonElement;
+    const watch = el('button', 'match-btn', info.goesOn ? 'Keep watching' : 'Keep looking') as HTMLButtonElement;
     watch.addEventListener('click', () => { e.style.display = 'none'; e.dataset.closed = '1'; });
     const leave = el('button', 'match-btn', 'Leave to the title') as HTMLButtonElement;
     leave.addEventListener('click', () => this.h.leave());
-    r.append(again, watch, leave);
+    if (this.online && info.goesOn) r.append(watch, leave);
+    else if (this.online) {
+      const lobby = el('button', 'match-btn match-go', 'Back to the lobby') as HTMLButtonElement;
+      lobby.addEventListener('click', () => this.online!.lobby());
+      r.append(lobby, watch, leave);
+    } else r.append(again, watch, leave);
     box.append(r);
     e.append(box);
     e.style.display = '';

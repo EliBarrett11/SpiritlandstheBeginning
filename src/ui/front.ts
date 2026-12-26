@@ -7,7 +7,9 @@ import './style.css';
 import { probeChip } from '../render/gpuProbe';
 import { startPreset, PRESETS } from './graphics';
 import { GraphicsMenu } from './graphicsMenu';
+import { lastingRejoin } from '../net/session';
 import { openControls } from './controlsPage';
+import { LobbyScreen, onlineMatchUrl } from './lobby';
 import { readSetup, setupUrl } from './matchSetup';
 import { resumeUrl, savedInfo } from './saveSlot';
 import { backgroundOk } from '../render/preload';
@@ -77,17 +79,32 @@ export function runFront(): Promise<void> {
     root.append(setup.el);
     const settingsEl = el('div', 'match-screen match-title');
     root.append(settingsEl);
+    // Step 160: playing online. The lobby's connection lives on into the match (src/net/session.ts).
+    let onlineSetup: SetupScreen | null = null;
+    const closeSetup = (): void => { onlineSetup?.dispose(); onlineSetup = null; };
+    const lobby = new LobbyScreen({
+      start: (start, slot, code) => { closeSetup(); go(onlineMatchUrl(location.href, start, slot, code)); },
+      back: () => { closeSetup(); show('title'); },
+      settings: (now, foes) => {
+        closeSetup();
+        onlineSetup = new SetupScreen(now, { begin: (c) => { lobby.use(c); closeSetup(); show('online'); }, back: () => { closeSetup(); show('online'); } }, foes);
+        root.append(onlineSetup.el);
+        show('onlineSetup');
+      },
+    });
+    root.append(lobby.el);
 
-    let at: 'title' | 'setup' | 'settings' = 'title';
+    let at: 'title' | 'setup' | 'settings' | 'online' | 'onlineSetup' = 'title';
     const show = (to: typeof at): void => {
       at = to;
       menu.style.display = to === 'title' ? '' : 'none';
       setup.el.style.display = to === 'setup' ? '' : 'none';
       settingsEl.style.display = to === 'settings' ? '' : 'none';
+      lobby.el.style.display = to === 'online' ? '' : 'none';
       if (to === 'title') play.focus({ preventScroll: true });
     };
     const play = button('Play', 'title-play', () => show('setup'));
-    buttons.append(play, button('Settings', '', () => {
+    buttons.append(play, button('Play online', '', () => { show('online'); lobby.open(); }), button('Settings', '', () => {
       void settingsBox(() => show('title')).then((box) => { settingsEl.replaceChildren(box); show('settings'); });
     }));
     // Step 102: the match left unfinished, and every key and mouse control.
@@ -101,14 +118,24 @@ export function runFront(): Promise<void> {
       cont.append(what);
       buttons.prepend(cont);
     }
+    // Step 160: an online match this browser was closed in the middle of.
+    const left = lastingRejoin();
+    if (left) buttons.prepend(button('Return to your online match', '', () => { show('online'); lobby.open({ back: left.code }); }));
     buttons.append(button('Controls', '', openControls));
     const keys = (e: KeyboardEvent): void => {
-      if (e.code === 'Escape' && at !== 'title') show('title');
+      if (e.code === 'Escape' && at === 'onlineSetup') { closeSetup(); show('online'); }
+      else if (e.code === 'Escape' && at !== 'title' && !(at === 'online' && lobby.inLobby)) show('title');
       // (On a focused button Enter presses that button, as everywhere.)
       else if (e.code === 'Enter' && at === 'setup' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); void setup.begin(); }
     };
     window.addEventListener('keydown', keys);
     show('title');
+    // Step 160: an invite link, or a refresh in a lobby or an online match.
+    const q = new URLSearchParams(location.search);
+    if (q.has('online') || q.has('join')) {
+      show('online');
+      lobby.open({ back: q.get('online'), join: q.get('join') });
+    }
     // Step 104: the files every match needs come in while the player looks round (once the title itself is there).
     if (backgroundOk()) window.setTimeout(() => { void preloadMatch('every match'); startShapes(); }, 300);
   });

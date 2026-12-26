@@ -68,6 +68,10 @@ import { EASY, HARD, NORMAL, nearestSide, Rival } from './ai/rival';
 import { DayNightBadge } from './ui/dayNight';
 import { loading } from './ui/loading';
 import { clockOf, MatchScreens } from './ui/matchScreens';
+import { OnlineMatch } from './ui/onlineMatch';
+import { lobbyUrl } from './ui/lobby';
+import { OnlineGame } from './net/onlineGame';
+import { online } from './net/session';
 import { POP_LIMITS, readSetup, rivalsOf, START_SIZES } from './ui/matchSetup';
 import { TW } from './render/lodgeKit';
 import { TRIBE_DYES, TRIBE_NAMES } from './render/buildings';
@@ -165,6 +169,12 @@ async function boot(): Promise<void> {
   const tribeParam = Number(params.get('tribe') ?? 0) | 0;
   if (tribeParam >= 1 && tribeParam <= 3) setPlayerVillage(tribeParam);
   const app = document.getElementById('app') as HTMLElement;
+  // Step 160: an online match: the title made the connection and has the match's start (src/ui/lobby.ts); its settings
+  // are in the address like any match's. From here on ticks run as their turns arrive (src/net/lockstep.ts).
+  const netMatch = params.get('online') && online.session?.net ? new OnlineMatch(online.session) : null;
+  if (params.get('online') && !netMatch) { location.replace(lobbyUrl(location.href, params.get('online'))); return; }
+  const net = netMatch?.net ?? null;
+  let netGame: OnlineGame | null = null;
 
   // Step 18: graphics settings. ?gfx=low|medium|high|ultra sets them for this visit only. The speed and screenshot
   // tools (a driven browser) keep Ultra, as before. A first start picks from the graphics chip; until the player picks
@@ -566,7 +576,7 @@ async function boot(): Promise<void> {
     screens.setSaveNote(ok ? 'Your match is saved. Continue on the title picks it up.' : 'This browser has no room to save the match.');
     return ok;
   };
-  let endShown = false;
+  let endShown = false, netEnded = false;
   const beginMatch = (level: number, pop = popLimit, wild = wildLevel, weather = weatherLevel): void => {
     // Step 40: every rival first goes for the nearest other side (ties: the lower village); when that side is out it
     // turns on the next nearest (Rival.retarget).
@@ -590,14 +600,15 @@ async function boot(): Promise<void> {
     pause: (on) => { if (on) keepMatch(true); },
     speed: () => {},
     restart: () => location.reload(),
-    leave: () => { keepMatch(true); location.href = leaveUrl(); },
-  }) : null;
+    leave: () => { if (netMatch) { netMatch.leave(); return; } keepMatch(true); location.href = leaveUrl(); },
+  }, netMatch && { pauseAll: () => netMatch.net.pause(true), pausesLeft: () => netMatch.pausesLeft, lobby: () => netMatch.toLobby() }) : null;
   /** One rules tick, the rival thinking first (its commands go in like a player's). */
   const stepWorld = (): void => {
     if (rivals.length) budget.measure('Rival', () => recorder.rivals(() => { for (const r of rivals) r.step(); }));
     world.step();
   };
-  if (startMode === 'match') {
+  if (net) { /* (Step 160: OnlineGame sets the villages up, the same in every player's game.) */ }
+  else if (startMode === 'match') {
     const own = Math.min(startSize.kin, standInCount);
     world.issue({ kind: 'setupVillage', village: me, huts: own > 0 ? startSize.huts : 0, kin: own, wood: startSize.wood });
     // Step 15a: each computer rival's village starts like yours; the rest of the stand-ins live in the villages not
@@ -718,7 +729,7 @@ async function boot(): Promise<void> {
   }
   const callerParam = params.get('callers');
   const callerCount = callerParam === null ? (standInCount > 0 && !unitView ? 4 : 0) : Math.max(0, Number(callerParam) | 0);
-  for (let v = 0; v < Math.min(4, callerCount); v++) world.issue({ kind: 'spawnCaller', village: v });
+  if (!net) for (let v = 0; v < Math.min(4, callerCount); v++) world.issue({ kind: 'spawnCaller', village: v });
   const kinUnits: Unit[] = [], callerUnits: Unit[] = [];
   let camOverride: { pos: number[]; target: number[]; up: number[] } | null = null;
   const callerSelected = (): number[] => [...kin.selected].filter((id) => callers.callers.has(id));
@@ -1439,7 +1450,7 @@ async function boot(): Promise<void> {
     return pts;
   };
   function debugKeys(): boolean {
-    return orders.debug;
+    return orders.debug && !net;
   }
   const box = document.createElement('div');
   box.className = 'select-box';
@@ -1937,6 +1948,8 @@ async function boot(): Promise<void> {
         return wildView.brain.skein(from, over, n, alt);
       },
     },
+    /** Step 160, tools: the online match (its Lockstep, the game it feeds), or null. */
+    online: net && { net, game: () => netGame, screens: () => screens, match: netMatch },
     /** Step 12a: spells for the tools: fill a tribe, select its Spiritcaller, cast (target: a unit direction), state, costs. */
     /** Step 15b, tools: the match (sides, out, winner, tallies), the screens, and ending it now for a shot. */
     match: {
@@ -3092,13 +3105,19 @@ async function boot(): Promise<void> {
     settingsMenu.setBusy(!!world.units.busy[me]);
     screens.setSpeed(savedGame.speed);
     screens.setPaused(true);
+  } else if (net) {
+    budget.register('Online', 0.2);
+    netGame = new OnlineGame(world, net, setup);
+    netGame.measure = (fn) => budget.measure('Rival', fn);
+    if (weatherLevel !== WEATHER_OFF && !gfx.simple) post.addClouds(atmosphere, seeThrough.over);
+    screens?.showChip(true);
   } else if (matchMode) {
     // Step 15b: the match begins at once; its clock starts when the loading screen has gone (matchRate).
     if (screens && setup.speed !== 1) screens.setSpeed(setup.speed);
     beginMatch(aiLevel);
   }
   /** The rules' pace: 0 behind the loading screen and while paused; else the chosen game speed. */
-  const matchRate = (): number => (!screens ? 1 : loading.shown || screens.paused || controlsOpen() ? 0 : screens.speedX);
+  const matchRate = (): number => (net ? (net.running ? net.start.speed : 0) : !screens ? 1 : loading.shown || screens.paused || controlsOpen() ? 0 : screens.speedX);
   let savedAt = performance.now();
   addEventListener('pagehide', () => keepMatch(true));
 
@@ -3109,19 +3128,44 @@ async function boot(): Promise<void> {
     if (!m.isMesh || Array.isArray(mat) || !mat?.transparent || mat.depthWrite || m.layers.mask !== 1) return;
     if ((m.geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry || (m as THREE.InstancedMesh).isInstancedMesh) m.layers.set(CUTOUT_LAYER);
   });
+  /**
+   * Step 160: online the loading screen stays until everyone's game is ready; and it comes back while a match is played
+   * forward to the present (after a refresh, or a tab that slept).
+   */
+  const loadedOnline = (): void => {
+    if (framesDrawn === LOADED_FRAMES) net!.markLoaded();
+    if (framesDrawn < LOADED_FRAMES) return;
+    if (net!.replaying && (loading.shown || net!.behind > 300)) {
+      loading.show();
+      loading.replay(net!.progress, clockOf(world.tick));
+    } else if (!net!.begun && loading.shown && !netMatch!.session.done) loading.wait(netMatch!.waiting);
+    else if (loading.shown && !net!.replaying) loading.done();
+  };
   renderer.setAnimationLoop((time: number) => {
     framesDrawn++;
     // Step 103: the first frames build what the warm-up left; then the loading screen goes.
-    if (framesDrawn === LOADED_FRAMES) loading.done();
+    if (net) loadedOnline();
+    else if (framesDrawn === LOADED_FRAMES) loading.done();
     const now = time;
     const dt = last < 0 ? 16.67 : now - last;
     last = now;
     const dts = Math.min(dt, 100) / 1000;
 
     const t0 = performance.now();
-    accumulator += Math.min(dt, 250) * simSpeed * matchRate();
     let ticks = 0;
-    while (accumulator >= TICK_MS && ticks < MAX_TICKS_PER_FRAME) {
+    if (net) {
+      // Step 160: the ticks whose turns are here (far behind: as many as fit, until the match is caught up with).
+      ticks = net.frame(performance.now());
+      const tms = performance.now() - t0;
+      if (ticks) {
+        ruleTimes.ms += tms;
+        ruleTimes.n += ticks;
+        if (!net.replaying && tms / ticks > ruleTimes.worst) ruleTimes.worst = tms / ticks;
+      }
+      accumulator = net.alpha * TICK_MS;
+      budget.measure('Online', () => { netMatch!.session.pump(); netMatch!.update(performance.now(), endShown); });
+    } else accumulator += Math.min(dt, 250) * simSpeed * matchRate();
+    while (!net && accumulator >= TICK_MS && ticks < MAX_TICKS_PER_FRAME) {
       const tt = performance.now();
       stepWorld();
       const tms = performance.now() - tt;
@@ -3131,12 +3175,14 @@ async function boot(): Promise<void> {
       accumulator -= TICK_MS;
       ticks++;
     }
-    if (ticks === MAX_TICKS_PER_FRAME) accumulator = 0;
+    if (!net && ticks === MAX_TICKS_PER_FRAME) accumulator = 0;
     // Step 102: the match is kept every minute (without a checksum, which would cost the frame a few ms).
     if (ticks && now - savedAt > 60000) {
       savedAt = now;
       keepMatch(false);
     }
+    // Step 160: while the match is played forward to the present nothing is drawn: it is over much sooner.
+    if (net?.replaying && framesDrawn > LOADED_FRAMES) return;
     const alpha = accumulator / TICK_MS; // interpolation factor for rendering between ticks
     void alpha;
     budget.report('Game rules and interface', performance.now() - t0);
@@ -3659,15 +3705,24 @@ async function boot(): Promise<void> {
       const mine = M.sides.indexOf(PLAYER_VILLAGE);
       // Step 40: with more than one rival, your match ends when your side is out (the others play on behind it).
       const outAt = mine >= 0 && M.sides.length > 2 ? M.outAt[mine] : -1;
-      if ((M.endedAt >= 0 || outAt >= 0) && !endShown) {
+      if (net && outAt >= 0) net.defeated();
+      if (net && M.endedAt >= 0 && !netEnded) {
+        // (Shown again when the others finish, now with the way back to the lobby.)
+        netEnded = true;
+        endShown = false;
+        net.ended(M.endedAt, M.winner >= 0 ? net.start.tribes.findIndex((t) => t.village === M.winner) : -1);
+        netMatch!.session.forget();
+      }
+      if ((M.endedAt >= 0 || outAt >= 0) && !endShown && !net?.replaying) {
         endShown = true;
-        dropMatch(); // step 102: nothing left to continue
+        if (!net) dropMatch(); // step 102: nothing left to continue
         const order = [mine, ...M.sides.map((_, k) => k).filter((k) => k !== mine)];
         screens.showEnd({
           result: M.winner === PLAYER_VILLAGE ? 'win' : M.winner === -2 && outAt < 0 ? 'draw' : 'lose',
           ticks: outAt >= 0 && M.endedAt < 0 ? outAt : M.endedAt,
           rivals: M.sides.length - 1,
-          names: order.map((k) => (k === mine ? 'Your tribe' : M.sides.length > 2 ? TRIBE_NAMES[M.sides[k] % 4] : 'Rival')),
+          goesOn: !!net && M.endedAt < 0,
+          names: order.map((k) => (netMatch ? netMatch.nameOf(M.sides[k]) : k === mine ? 'Your tribe' : M.sides.length > 2 ? TRIBE_NAMES[M.sides[k] % 4] : 'Rival')),
           tallies: order.map((k) => M.tally[k]),
           tribes: order.map((k) => M.sides[k] % 4),
         });

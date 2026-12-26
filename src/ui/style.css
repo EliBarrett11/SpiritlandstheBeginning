@@ -749,3 +749,40 @@ canvas { display: block; touch-action: none; }
 .spell-card-now { font-size: 0.85em; margin-top: 0.25em; font-weight: 700; color: #ffe2a0; }
 .spell-card-now.slow { color: #9fb4c8; }
 .spell-aim-bonus { position: fixed; z-index: 30; pointer-events: none; padding: 0.25em 0.6em; border-radius: 0.4em; font: 700 15px/1.3 'Palatino Linotype', 'Book Antiqua', Georgia, serif; color: #ffe2a0; background: rgba(20, 14, 8, 0.82); border: 1px solid rgba(255, 214, 120, 0.7); box-shadow: 0 0 0.8em rgba(255, 200, 90, 0.35); white-space: nowrap; }
+
+/* Step 160: playing online: the lobby on the title, and what a match shows over the game. */
+.match-btn:disabled { opacity: .45; cursor: default; filter: none; }
+.lobby-box { min-width: min(640px, calc(100vw - 80px)); max-width: 760px; max-height: calc(100vh - 24px); overflow-y: auto; box-sizing: border-box; }
+.lobby-input { font: inherit; color: #ead6ae; background: rgba(20, 12, 7, .75); border: 1px solid rgba(234, 214, 174, .3); border-radius: 7px; padding: .45em .7em; width: 14em; text-align: center; }
+.lobby-input:focus { outline: 2px solid rgba(110, 230, 210, .65); }
+.lobby-code-input { width: 7em; letter-spacing: .2em; text-transform: uppercase; }
+.lobby-join { align-items: center; }
+.lobby-join .match-go { margin: 0; }
+.lobby-note { min-height: 1.4em; margin: .9em 0 .6em; opacity: .9; }
+.lobby-invite { align-items: center; margin: .2em 0 1em; }
+.lobby-code-name { font-size: 14px; letter-spacing: .12em; text-transform: uppercase; opacity: .7; }
+.lobby-code { font-size: 26px; letter-spacing: .16em; color: #f3e2bd; user-select: text; }
+.lobby-places { display: flex; flex-direction: column; gap: .4em; }
+.lobby-place { display: flex; align-items: center; justify-content: space-between; gap: 1em; min-height: 2.6em; padding: .25em .8em; border-radius: 8px; background: rgba(16, 10, 6, .45); text-align: left; }
+.lobby-place.me { box-shadow: inset 0 0 0 1px rgba(110, 230, 210, .4); }
+.lobby-place.empty .lobby-who { opacity: .55; font-style: italic; }
+.lobby-who { display: flex; flex-direction: column; min-width: 7.5em; line-height: 1.2; }
+.lobby-who small { font-size: 12px; opacity: .7; }
+.lobby-right { display: flex; align-items: center; gap: .5em; flex-wrap: wrap; justify-content: flex-end; }
+.lobby-tribes { display: flex; gap: .3em; }
+.lobby-tribe, .lobby-small { font-size: 14px; padding: .3em .7em; }
+.lobby-tribe.on { opacity: 1; }
+.lobby-tribe::before { content: ''; display: inline-block; width: .65em; height: .65em; border-radius: 50%; margin-right: .4em; background: #e8664f; }
+.lobby-tribe.tribe-1::before { background: #8aa0ff; }
+.lobby-tribe.tribe-2::before { background: #62c47a; }
+.lobby-tribe.tribe-3::before { background: #f2bd45; }
+.lobby-ready { font-size: 13px; opacity: .6; min-width: 4.6em; text-align: center; }
+.lobby-ready.yes { opacity: 1; color: #8fe0a2; }
+.lobby-settings { font-size: 14px; opacity: .85; line-height: 1.5; }
+.lobby-box .lobby-small { margin-top: .4em; }
+.lobby-right .lobby-small { margin-top: 0; }
+.online-notes { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 31; display: flex; flex-direction: column; align-items: center; gap: .4em; pointer-events: none; width: min(620px, 92vw); }
+.online-note { padding: .4em 1.1em; border-radius: 8px; color: #ead6ae; font: 500 16px/1.35 'Palatino Linotype', 'Book Antiqua', Georgia, serif; }
+.online-cover { z-index: 45; }
+/* The end's tally stays within a small window. */
+.match-end .match-box { max-height: calc(100vh - 24px); overflow-y: auto; box-sizing: border-box; }

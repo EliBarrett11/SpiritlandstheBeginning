@@ -112,6 +112,15 @@ class Loading {
     this.pct.textContent = `${Math.floor(share * 100)}%`;
   }
 
+  /** Step 160: this computer is ready, another player's is not yet. */
+  wait(text: string): void {
+    if (!this.el || this.text.textContent === text) return;
+    preload.onFile = null;
+    this.text.textContent = text;
+    this.pct.textContent = '';
+    this.bar.style.transform = 'scaleX(1)';
+  }
+
   /** Loading failed: say so, with a way to try again (or another button). */
   fail(err: unknown, text = 'The game could not finish loading. Check your connection and try again.', button = 'Try again', act = (): void => location.reload()): void {
     this.show();

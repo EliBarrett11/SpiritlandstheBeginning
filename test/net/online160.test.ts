@@ -2,15 +2,17 @@
  * Step 160: a whole online match without a browser: the relay's room with a pretend clock, two players' sessions over a
  * pretend network with delay, jitter and hold-ups, and the real rules in each. Their worlds must stay the same.
  */
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { RelayRoom, type RelaySocket } from '../../server/relay/room';
 import { MemoryStore, type SocketLike } from '../../src/net/connection';
 import { OnlineGame } from '../../src/net/onlineGame';
-import { allowed } from '../../src/net/orders';
+import { allowed, isOrder } from '../../src/net/orders';
 import { AI_TAKEOVER_MS, SUM_EVERY } from '../../src/net/protocol';
 import { cleanCode, inviteLink, OnlineSession, relayUrl } from '../../src/net/session';
 import { ALIVE, CALLER, KIN } from '../../src/sim/units';
 import { type Command, SECTION_NAMES, World } from '../../src/sim/world';
+import { lobbyUrl, onlineMatchUrl, settingsLine, setupOf, sharedSetup } from '../../src/ui/lobby';
 import { readSetup } from '../../src/ui/matchSetup';
 
 /** A small repeatable generator for the delays. */
@@ -234,9 +236,32 @@ describe('step 160: online', () => {
     for (const kind of ['warp', 'heal', 'burn', 'clock', 'setupVillage', 'startMatch', 'blast', 'train', 'spawnKin']) expect(ok({ kind, ids: mine, village: 0, id: mine[0] } as unknown as Command)).toBe(false);
   });
 
+  it('every order the interface gives may be given online', () => {
+    const kinds = new Set<string>();
+    for (const f of readdirSync('src/input')) for (const m of readFileSync(`src/input/${f}`, 'utf8').matchAll(/kind: '(\w+)'/g)) kinds.add(m[1]);
+    expect(kinds.size).toBeGreaterThan(20);
+    // (A new one goes into src/net/orders.ts, with whom it is for.)
+    // The two left out belong to the test ranges and the debug keys.
+    expect([...kinds].filter((k) => !isOrder(k)).sort()).toEqual(['fillSpells', 'spawnArmy']);
+  });
+
   it('codes, links and relays', () => {
     expect(cleanCode(' ab-cde ')).toBe('ABCDE');
     expect(cleanCode('ABCD0')).toBeNull();
+    // The lobby's settings reach the match in every player's address, whatever else was in it.
+    const c = { ...readSetup(new URLSearchParams('')), seed: 77, pop: 150, fog: false, speed: 2, tribe: 3, level: 2 };
+    const shared = { setup: sharedSetup(c), speed: 2 };
+    expect(shared.setup).toMatch(/^[\w=&.%~-]{1,600}$/);
+    expect(setupOf(shared)).toEqual({ ...c, tribe: 0, level: 1 });
+    expect(settingsLine(shared)).toContain('Map 77');
+    const start = { tribes: [{ slot: 0, village: 2, ai: null, name: 'Ann' }, { slot: 1, village: 0, ai: null, name: 'Ben' }], setup: shared.setup, speed: 2, build: '', proto: 1 };
+    for (const [slot, tribe, rivals] of [[0, '2', '0'], [1, '0', '2']] as const) {
+      const u = new URL(onlineMatchUrl('https://e.test/G/?join=ABCDE&seed=9&planet=4&land=x&pop=50&perf=1', start, slot, 'ABCDE'));
+      const q = Object.fromEntries(u.searchParams);
+      expect(q).toMatchObject({ seed: '77', pop: '150', fog: '0', tribe, rivals, online: 'ABCDE', start: 'match', perf: '1' });
+      for (const k of ['join', 'planet', 'land', 'ais', 'speed']) expect(q).not.toHaveProperty(k);
+      expect(lobbyUrl(u.href, 'ABCDE')).toBe('https://e.test/G/?perf=1&online=ABCDE');
+    }
     expect(inviteLink('https://e.github.io/Game/?start=match&seed=4#x', 'ABCDE')).toBe('https://e.github.io/Game/?join=ABCDE');
     expect(relayUrl('')).toMatch(/^wss:/);
     expect(relayUrl('?relay=dev')).toBe('ws://localhost:8787');
