@@ -12,7 +12,7 @@ import type { FireFx } from './fire';
 import type { FireSource } from './fireLight';
 import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
-import { ALIVE, DOWN } from '../sim/units';
+import { ALIVE, CALLER, DOWN } from '../sim/units';
 import { LAND, SPELL_FEATHER, SPELL_GATE, SPELL_STEP, SPELL_BIND, SPELL_CALL, SPELL_HOST, SPELL_MIRROR, SPELL_TRANCE, SPELL_FEVER, SPELL_HAVEN, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_SICK, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD } from '../sim/spells';
 
 const COL: Record<number, [THREE.Color, THREE.Color]> = {
@@ -32,8 +32,6 @@ const COL: Record<number, [THREE.Color, THREE.Color]> = {
 COL[SPELL_STEP] = [new THREE.Color(0.6, 2.2, 2.0), new THREE.Color(0.05, 0.3, 0.3)];
 COL[SPELL_GATE] = [new THREE.Color(0.5, 2.0, 2.4), new THREE.Color(0.05, 0.25, 0.35)];
 COL[SPELL_FEATHER] = [new THREE.Color(2.2, 2.2, 2.4), new THREE.Color(0.3, 0.3, 0.4)];
-const SHADE0 = new THREE.Color(0.25, 0.3, 0.4);
-const SHADE1 = new THREE.Color(0.12, 0.14, 0.2);
 const SICK0 = new THREE.Color(0.35, 0.4, 0.12);
 const SICK1 = new THREE.Color(0.25, 0.28, 0.1);
 const DREAD0 = new THREE.Color(0.06, 0.03, 0.04);
@@ -47,7 +45,6 @@ export class BlessView {
   private readonly domes: THREE.Mesh[] = [];
   private readonly domeMat: THREE.MeshBasicMaterial;
   private breakSeen = -1;
-  private popSeen = -1;
   /** Whose phantoms show their shimmer (the player's village; the other side sees them as real). */
   viewer = 0;
   private jumpSeen = -1;
@@ -137,7 +134,7 @@ export class BlessView {
     for (const u of this.world.units.list) {
       if (u.state !== ALIVE && u.state !== DOWN) continue;
       const sw = u.swiftT > tick, sick = u.sickT > tick, fear = u.fearT > tick;
-      const ph = u.phantomT > 0 && u.village === this.viewer;
+      const ph = u.phantomT > 0 && u.type === CALLER && u.village === this.viewer; // (a Shadow Host: hostFx.ts)
       if (!sw && !sick && !fear && !ph) continue;
       const p = this.onGround(u.p, this.v, 0.9);
       const up = this.w.copy(p).normalize();
@@ -186,16 +183,6 @@ export class BlessView {
     const jumps = this.world.units.jumps;
     if (jumps.length) this.jumpSeen = Math.max(this.jumpSeen, jumps[jumps.length - 1].at);
     this.greatView(dt, tick);
-    // A phantom gone: a puff of grey-blue smoke and a few motes.
-    for (const pp of this.world.units.pops) {
-      if (pp.at <= this.popSeen) continue;
-      const at = this.onGround(pp.p, new THREE.Vector3(), 0.9);
-      fire.puffs(at, 8, 0.4, 0.6, 1.4, SHADE0, SHADE1, 0.4, 0.6);
-      const [a, b] = COL[SPELL_HOST];
-      for (let i = 0; i < 16; i++) fire.glow(at, new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(3), 0.04, 0.8, a, b, 0.5, 1.5);
-    }
-    const pops = this.world.units.pops;
-    if (pops.length) this.popSeen = Math.max(this.popSeen, pops[pops.length - 1].at);
     // Breaks on a ward: a bright flash.
     for (const b of S.breaks) {
       if (b.tick <= this.breakSeen) continue;

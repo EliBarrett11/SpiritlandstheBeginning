@@ -3160,10 +3160,12 @@ export class Units {
     } else if (spell === SPELL_HOST) {
       const H = LAND.host;
       let k = 0;
-      for (const [p, point] of this.placesAround(onSphere(at), H.shield + H.ember)) {
+      // Step 163: two more on ground that suits it.
+      const more = this.strengthAt(SPELL_HOST, at) > 100 ? H.frost : 0, shields = H.shield + (more >> 1);
+      for (const [p, point] of this.placesAround(onSphere(at), H.shield + H.ember + more)) {
         const e = this.basis(p);
         const u = this.newUnit(v, p, scaleTo(tangent(e[0], p), Q), point, false);
-        u.role = k++ < H.shield ? ROLE_SHIELD : ROLE_EMBER;
+        u.role = k++ < shields ? ROLE_SHIELD : ROLE_EMBER;
         u.hp = this.hpMax(u);
         u.phantomT = T + H.ticks;
       }
@@ -5639,7 +5641,7 @@ export class Units {
     this.occupants.clear();
     for (const u of this.list) {
       // Step 80: wild men (Wanderers) belong to no tribe: they count for nobody until they are called.
-      if (u.type !== KIN || u.state === DEAD || u.state === DROWNED || u.role === ROLE_WANDERER) continue;
+      if (u.type !== KIN || u.state === DEAD || u.state === DROWNED || u.role === ROLE_WANDERER || u.phantomT) continue; // (Step 163: nor a Shadow Host.)
       // Step 10b: the cap of 100 counts Kin and warriors; births follow the Kin (warriors don't live in Huts).
       this.population[u.village % nv]++;
       if (isWarrior(u)) this.warPop[u.village % nv][u.role]++;
@@ -10827,7 +10829,7 @@ export class Units {
         const r = this.meleeReach(a) + unitsFromCm(100);
         if (dist2(a.p, t.p) > r * r) continue;
         this.hurtUnit(t, this.combat2 ? this.blowMods(a, t, h.shove, h.dmg) : h.dmg, a, a.p, true);
-        if (h.shove && (t.state === ALIVE || t.state === DOWN)) {
+        if (h.shove && !a.phantomT && (t.state === ALIVE || t.state === DOWN)) { // (step 163: a shadow has no weight to shove with)
           const lo = unitsFromCm(COMBAT.shoveCm[0]), hi = unitsFromCm(COMBAT.shoveCm[1]);
           this.knock(t, a.p, a.role === ROLE_SHIELD ? lo + this.rng.nextInt(hi - lo + 1) : lo, true);
         }

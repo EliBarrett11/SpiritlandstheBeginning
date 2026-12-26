@@ -907,6 +907,8 @@ export class KinView {
   readonly veiled = new Map<number, boolean>();
   /** Step 162: people with War Fever. */
   readonly fevered = new Set<number>();
+  /** Step 163: a Shadow Host's warriors (id -> the player's own, seconds since they rose): the player's own are drawn as shadows. */
+  readonly shades = new Map<number, { own: boolean; t: number }>();
   /** Step 14a: other selected people drawn elsewhere (the Spiritcallers), ringed with the Kin each frame. */
   extraRings: readonly { feet: THREE.Vector3; dir: THREE.Vector3; tribe: number; scale: number }[] = [];
   /** Step 9a: whether a tree (index) lies fallen (set by main from the rules' wood state). */
@@ -1597,6 +1599,8 @@ export class KinView {
     const c = p.carrying;
     const body = viewerClip === 'auto' && this.bodyRows(p, dt);
     p.eveFade = Math.max(0, Math.min(1, p.eveFade + (p.eve === EVE_INSIDE || p.inside ? -dt : dt) / 1.2));
+    const shade = this.shades.get(p.id);
+    if (shade && shade.t < 1) p.fadeMul *= Math.max(0.02, shade.t); // step 163: coming out of the smoke
     p.fadeMul *= p.eveFade * (p.veilOwn ? 1 : 1 - p.veilW); // step 159: enemies under a Mist Veil fade away
     if (body) return;
     if (viewerClip !== 'auto') {
@@ -3070,7 +3074,7 @@ export class KinView {
       slot, id: p.id, sex, outfit: outfitOf(p.drawRole), feet: p.feet, q, scale, tribe: p.drawTribe,
       tint: 0.92 + 0.14 * seedU(p.id * 2654435761, 32), hair: 0.75 + 0.5 * seedU(p.id * 2654435761, 33),
       seen: this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(p.feet).addScaledVector(p.dir, 0.9 * scale), (body ? 3.5 : 1.4) * scale)),
-      near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1, veil: p.veilW > 0 ? p.veilW : p.feverW > 0.01 ? 1 + p.feverW : 0,
+      near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1, veil: this.shades.get(p.id)?.own && p.veilW <= 0 ? 3 : p.veilW > 0 ? p.veilW : p.feverW > 0.01 ? 1 + p.feverW : 0,
       clip: pose.a.clip, frame: a0, clipB: pose.b.clip, frameB: b0, blend: pose.w, frame1: a1, frac: fa, frameB1: b1, fracB: fb, drop: p.slope.drop,
       body, carry: p.carryVis && !body, basket: p.basket, workProp: p.act !== DO_GATHER && !body, dust, flame: p.drawRole === ROLE_EMBER ? p.fire : 0, distance: d,
       torch: this.torchOf(p),

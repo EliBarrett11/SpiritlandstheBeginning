@@ -78,7 +78,7 @@ export class Match {
     const seat = (v: number): number => this.sides.indexOf(v);
     for (const u of units.list) {
       const k = seat(u.village);
-      if (k < 0 || u.type !== KIN || u.role > 4) continue;
+      if (k < 0 || u.type !== KIN || u.role > 4 || u.phantomT) continue; // (step 163: a Shadow Host is nobody)
       if (u.state === ALIVE) {
         people[k]++;
         if (isWarrior(u)) army[k]++;

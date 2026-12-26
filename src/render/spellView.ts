@@ -23,6 +23,7 @@ import { HungerFx, type HungerNow } from './hungerFx';
 import { RaptorFx, type RaptorCast, type RaptorNow } from './raptorFx';
 import { TranceFx, type TranceCast, type TranceLand, type TranceOne } from './tranceFx';
 import { WarFx, type WarCast, type WarLand, type WarOne } from './warFx';
+import { HostFx, type HostCast, type HostLand, type HostOne } from './hostFx';
 import { VeilFx, type VeilBank, type VeilCast, type VeilEnd, type VeilOne } from './veilFx';
 import { FeverFx, type FeverCloud, type FeverFlight, type FeverSick } from './feverFx';
 import { SwarmFx, type SwarmCloud, type SwarmKnot, type SwarmStream } from './swarmFx';
@@ -34,7 +35,7 @@ import type { World } from '../sim/world';
 import { SPHERE_UNITS } from '../sim/cube';
 import { HEAD_RULES } from '../sim/heads';
 import { ALIVE, DEAD, DOWN, DROWNED, CALLER, DO_PRAY, KIN, ORDER_ACT, ORDER_CAST, ROLE_EMBER, Units, type Unit } from '../sim/units';
-import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_RAPTOR, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
+import { LAND, SPELLS, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_SPEAR, SPELL_EMBERS, SPELL_FEVER, SPELL_HOST, SPELL_WARD, SPELL_SICK, SPELL_SWARM, SPELL_RAPTOR, SPELL_TRANCE, SPELL_VEIL, MAGIC, type Morph } from '../sim/spells';
 import { T_FALLEN } from '../sim/wood';
 import { R } from './terrainMath';
 import type { FireFx } from './fire';
@@ -94,6 +95,8 @@ const TRANCE_SING = 0.9;
 const RAPTOR_SEND = 1.9;
 /** War Fever (step 162): her cry leaves her this many seconds into the cast (caller.ts WAR_CUE). */
 const WAR_CRY = 1.02;
+/** Shadow Host (step 163): she starts to raise them this many seconds into the cast (caller.ts HOST_CUE). */
+const HOST_RAISE = 1.9;
 const SWARM_THROW = 1.05;
 
 export interface SpellViewDeps {
@@ -175,6 +178,8 @@ export class SpellView {
     this.bolts.group.add(this.raptor.group);
     this.war = new WarFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
     this.bolts.group.add(this.war.group);
+    this.host = new HostFx(d.fire, (x, v, life, size, grow, col, drag, up) => d.callers.fx.spawn(x, v, life, size, grow, col, drag, up), d.ground);
+    this.bolts.group.add(this.host.group);
     this.bolts.group.add(this.swarm.group);
     const sp = d.world.units.spells.spears;
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
@@ -456,6 +461,9 @@ export class SpellView {
   private readonly feveredFrom = new Map<number, number>();
   /** Mist Veil's look (src/render/veilFx.ts). */
   readonly veil: VeilFx;
+  /** Shadow Host's look (src/render/hostFx.ts), and the last phantom's end shown. */
+  readonly host: HostFx;
+  private popSeen = -1;
   /** War Fever's look (src/render/warFx.ts). */
   readonly war: WarFx;
   /** Night Raptor's look (src/render/raptorFx.ts). */
@@ -652,6 +660,25 @@ export class SpellView {
       for (const id of this.feveredFrom.keys()) if (!U.byId(id)) this.feveredFrom.delete(id);
       for (const z of U.spells.zones) if (z.spell === SPELL_FEVER && now - z.t0 < 15) wLands.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), r: (z.r * R) / SPHERE_UNITS, t: (now - z.t0) / 10 });
       this.war.update(dt * this.fxRate, this.d.camera, wCasts, wLands, ones);
+    }
+    // Shadow Host (step 163): the pool of dark and the threads to it, the warriors rising, and any phantom's end.
+    {
+      const ct = SPELLS[SPELL_HOST].castTicks / 10, now = tick + alpha, me = this.d.viewer();
+      const hCasts: HostCast[] = [], hLands: HostLand[] = [], ones: HostOne[] = [], gone: THREE.Vector3[] = [];
+      for (const u of U.list) {
+        if (u.order === ORDER_CAST && u.spell === SPELL_HOST && u.castTick >= 0) {
+          const s = (now - u.castTick) / 10;
+          hCasts.push({ key: u.id * 100000 + u.castTick, feet: this.dirAt(u.p, new THREE.Vector3()), to: this.dirAt(u.castAt, new THREE.Vector3()), t: s, k: Math.min(1, Math.max(0, (s - HOST_RAISE) / Math.max(0.1, ct - HOST_RAISE))) });
+        }
+        if (!u.phantomT || u.type === CALLER || u.state !== ALIVE || !this.d.seen(u)) continue;
+        const feet = this.dirAt(u.p, new THREE.Vector3()), up = feet.clone().normalize(), vel = new THREE.Vector3(u.h[0], u.h[1], u.h[2]);
+        vel.addScaledVector(up, -vel.dot(up)).normalize().multiplyScalar(u.walking ? (u.speed * R * 10) / SPHERE_UNITS : 0);
+        ones.push({ id: u.id, feet, vel, own: u.village === me, t: (now - (u.phantomT - LAND.host.ticks)) / 10, left: (u.phantomT - now) / 10 });
+      }
+      for (const z of U.spells.zones) if (z.spell === SPELL_HOST) hLands.push({ id: z.id, at: this.dirAt(z.at, new THREE.Vector3()), t: (now - z.t0) / 10 });
+      for (const p of U.pops) if (p.at > this.popSeen) gone.push(this.dirAt(p.p, new THREE.Vector3()));
+      if (U.pops.length) this.popSeen = Math.max(this.popSeen, U.pops[U.pops.length - 1].at);
+      this.host.update(dt * this.fxRate, this.d.camera, hCasts, hLands, ones, gone);
     }
     // Whirlwinds (step 29): drawn by WindFx (the funnel, its cloud, dust ring and debris).
     const tw: WindNow[] = U.winds.map((w) => ({

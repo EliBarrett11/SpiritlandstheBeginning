@@ -21,7 +21,7 @@ import { controlsOpen, openControls } from './ui/controlsPage';
 import { dropMatch, loadMatch, saveMatch } from './ui/saveSlot';
 import { SpellInput } from './input/spells';
 import { spellSpots } from './render/spellSpots';
-import { SPELL_NAMES, SPELLS } from './sim/spells';
+import { LAND, SPELL_NAMES, SPELLS } from './sim/spells';
 import { SpellTestRange } from './ui/spellTest';
 import { SpellShop } from './ui/spellShop';
 import { Arena } from './ui/arena';
@@ -3172,6 +3172,8 @@ async function boot(): Promise<void> {
       for (const id of kin.veiled.keys()) if (!spellView.veiledFrom.has(id)) kin.veiled.delete(id);
       kin.fevered.clear();
       for (const u of world.units.list) if (u.feverT > world.tick) kin.fevered.add(u.id);
+      kin.shades.clear();
+      for (const u of world.units.list) if (u.phantomT && u.type !== CALLER) kin.shades.set(u.id, { own: u.village === PLAYER_VILLAGE, t: (world.tick + alpha - (u.phantomT - LAND.host.ticks)) / 10 });
       // Step 14c: people the player cannot see now are not drawn.
       if (fogMap) {
         const tribe = PLAYER_VILLAGE % 4;

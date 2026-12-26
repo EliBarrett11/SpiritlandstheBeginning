@@ -146,7 +146,7 @@ export const SPELLS: readonly SpellInfo[] = [
   { name: 'Soul Bind', cost: 1200, max: 1, rangeCm: 2000, castTicks: 30, big: true, page: 4, ready: true, icon: -1, mark: '∞',
     effect: 'The enemy person nearest the target (within 4 m, never a Spiritcaller) joins your tribe for good.' },
   { name: 'Shadow Host', cost: 1200, max: 1, rangeCm: 2500, castTicks: 30, big: true, page: 4, ready: true, icon: -1, mark: '♞',
-    effect: 'Eight phantom warriors (5 Shieldbearers, 3 Emberthrowers) appear at the target for 40 s under your orders. Enemies fight them, but they do no harm; one hit and each is gone.' },
+    effect: 'Eight shadow warriors (5 Shieldbearers, 3 Emberthrowers) rise from the ground at the target for 40 s under your orders. Enemies see real warriors and fight them, but they do no harm: one hit and each is smoke.' },
   { name: 'Spirit Step', cost: 900, max: 2, rangeCm: 8000, castTicks: 20, big: false, page: 6, ready: true, icon: -1, mark: '⇝',
     effect: 'She and your people within 6 m of her vanish and appear at the target, up to 80 m away.' },
   { name: 'Spirit Gate', cost: 1050, max: 1, rangeCm: 6000, castTicks: 30, big: true, page: 6, ready: true, icon: -1, mark: '◎',
@@ -357,7 +357,8 @@ export const LAND = {
   trance: { radiusCm: 600, ticks: 300, swayTicks: 12, seekCm: 1800 },
   mirror: { ticks: 400 },
   bind: { pickCm: 400 },
-  host: { ticks: 400, shield: 5, ember: 3 },
+  /** Step 163: frost of them more (a Shieldbearer and an Emberthrower) where the ground suits it. */
+  host: { ticks: 400, shield: 5, ember: 3, frost: 2 },
   /** Spell book batch 5. Spirit Step: her people within takeCm go with her. Spirit Gate: rings of ringCm for ticks;
    * one who goes through can't again for againTicks. Feather Walk: radiusCm, ticks. Night Raptor: hunts for ticks
    * within huntCm of the cast, flying cmPerTick at flyCm up; strikes within strikeCm, then climbs for restTicks (step 161: 3 s,
@@ -1721,4 +1722,4 @@ export class Spells {
  * Step 31: the spells in the live game (the player's Spirit console and the rival's book), in the console's order.
  * The rest stay in the table for the Spell Workshop and the tests, but are not offered in a match.
  */
-export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM, SPELL_VEIL, SPELL_TRANCE, SPELL_RAPTOR, SPELL_FEVER];
+export const LIVE_SPELLS: readonly number[] = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM, SPELL_VEIL, SPELL_TRANCE, SPELL_RAPTOR, SPELL_FEVER, SPELL_HOST];

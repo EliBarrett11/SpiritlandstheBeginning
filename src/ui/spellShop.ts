@@ -12,7 +12,7 @@
 import * as THREE from 'three/webgpu';
 import type { World } from '../sim';
 import { ALIVE, CALLER, DEAD, DROWNED, FLYING, ORDER_ATTACK, ORDER_CAST, ROLE_EMBER, ROLE_KIN, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER } from '../sim/units';
-import { LAND, SPELL_HUNGER, SPELL_SICK, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_RAPTOR, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND, SPELLS } from '../sim/spells';
+import { LAND, SPELL_HUNGER, SPELL_SICK, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_HOST, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_RAPTOR, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND, SPELLS } from '../sim/spells';
 import { T_FULL } from '../sim/wood';
 import { pointIndex, SPHERE_UNITS } from '../sim/cube';
 import { DESTROYED, HEALTH_FULL, HUT } from '../sim/buildings';
@@ -32,8 +32,8 @@ export interface SpellShopHooks {
 }
 
 /** What a spell can be cast at on the stage. */
-type Target = 'foes' | 'shield' | 'caller' | 'hut' | 'tree' | 'own' | 'wnear' | 'wfar' | 'wmix' | 'row' | 'crowd' | 'shore' | 'wember' | 'wbolt' | 'wwind' | 'wsong' | 'village' | 'pair' | 'rough' | 'byhut' | 'islands' | 'uphill' | 'downhill' | 'mixed' | 'spread' | 'fight' | 'chase' | 'sneak' | 'ambush' | 'turn' | 'worst';
-const TARGET_NAME: Record<Target, string> = { foes: 'Enemy followers', shield: 'Enemy Shieldbearer', caller: 'Enemy Spiritcaller', hut: 'Enemy Hut', tree: 'A tree', own: 'Your own followers', wnear: 'Wanderers, near', wfar: 'Wanderers, far', wmix: 'Wanderers among enemies', row: 'A row of enemy Huts', crowd: 'An enemy crowd', shore: 'Enemies by the sea', wember: 'Yours vs Emberthrowers', wbolt: 'Yours vs a Spirit Bolt', wwind: 'Yours vs a Whirlwind', wsong: 'Yours vs a Truthsinger', village: 'An enemy village', pair: 'Two close enemy Huts', rough: 'The roughest ground near her', byhut: 'Beside an enemy Hut', islands: 'Island to island', uphill: 'Up a slope', downhill: 'Down a slope', mixed: 'Enemies mixed with yours', spread: 'Spreading to a crowd', fight: 'A fight between bands', chase: 'Enemies off to one side', sneak: 'Slip past Emberthrowers', ambush: 'Ambush a band', turn: 'Turn a band on its own', worst: 'Yours losing a fight' };
+type Target = 'foes' | 'shield' | 'caller' | 'hut' | 'tree' | 'own' | 'wnear' | 'wfar' | 'wmix' | 'row' | 'crowd' | 'shore' | 'wember' | 'wbolt' | 'wwind' | 'wsong' | 'village' | 'pair' | 'rough' | 'byhut' | 'islands' | 'uphill' | 'downhill' | 'mixed' | 'spread' | 'fight' | 'chase' | 'sneak' | 'ambush' | 'turn' | 'worst' | 'decoy';
+const TARGET_NAME: Record<Target, string> = { foes: 'Enemy followers', shield: 'Enemy Shieldbearer', caller: 'Enemy Spiritcaller', hut: 'Enemy Hut', tree: 'A tree', own: 'Your own followers', wnear: 'Wanderers, near', wfar: 'Wanderers, far', wmix: 'Wanderers among enemies', row: 'A row of enemy Huts', crowd: 'An enemy crowd', shore: 'Enemies by the sea', wember: 'Yours vs Emberthrowers', wbolt: 'Yours vs a Spirit Bolt', wwind: 'Yours vs a Whirlwind', wsong: 'Yours vs a Truthsinger', village: 'An enemy village', pair: 'Two close enemy Huts', rough: 'The roughest ground near her', byhut: 'Beside an enemy Hut', islands: 'Island to island', uphill: 'Up a slope', downhill: 'Down a slope', mixed: 'Enemies mixed with yours', spread: 'Spreading to a crowd', fight: 'A fight between bands', chase: 'Enemies off to one side', sneak: 'Slip past Emberthrowers', ambush: 'Ambush a band', turn: 'Turn a band on its own', worst: 'Yours losing a fight', decoy: 'Decoys before a band' };
 const TARGET_NOTE: Record<Target, string> = {
   foes: 'An enemy squad (3 Shieldbearers, 3 Kin, 2 Emberthrowers).',
   shield: 'Aimed square at one Shieldbearer of an enemy squad (3 Shieldbearers, 3 Kin, 2 Emberthrowers).',
@@ -62,16 +62,17 @@ const TARGET_NOTE: Record<Target, string> = {
   sneak: 'Your band (5 Shieldbearers, 3 Kin) veiled, then sent walking right past three enemy Emberthrowers: none should throw a fireball while the mist holds.',
   ambush: 'Your band (5 Shieldbearers) veiled, then sent to attack a band of 3 Shieldbearers and 3 Kin 16 m off, who do not see them coming: the mist tears as each strikes.',
   turn: 'An enemy band (4 Shieldbearers, 2 Kin) with 6 more Shieldbearers 11 m behind it: the band should sway, take your colours and turn on the others, then go back after 30 s.',
+  decoy: 'Raised on open ground; an enemy band (4 Shieldbearers, 2 Emberthrowers) stands 14 m beyond. Once up, the shadows are sent at them: the band should fight smoke.',
   worst: 'Three of your Shieldbearers against seven enemy Shieldbearers: those the song takes should change sides on the spot.',
   spread: 'Four enemy Kin in the cloud; 9 m off, a crowd of eight more. Once the cloud has thinned, the sick walk into the crowd: watch it spread, weaker each catch, and fade out.',
   byhut: 'Half on the plot of the rival Hut nearest her (mended): the Hut should ride up or down with the ground, unharmed. Replay reloads the page.',
   pair: 'Between the two rival Huts that stand closest together (mended), with 3 Shieldbearers, 5 Kin and 2 Emberthrowers round them. The rifts stay for good, so Replay reloads the page.',
 };
 /** The spells in the workshop so far, and the targets each is tried on. */
-const SHOP_SPELLS = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM, SPELL_VEIL, SPELL_TRANCE, SPELL_RAPTOR, SPELL_FEVER];
+const SHOP_SPELLS = [SPELL_BOLT, SPELL_SPEAR, SPELL_EMBERS, SPELL_CALL, SPELL_WIND, SPELL_WARD, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_LEVEL, SPELL_BRIDGE, SPELL_SICK, SPELL_HUNGER, SPELL_SWARM, SPELL_VEIL, SPELL_TRANCE, SPELL_RAPTOR, SPELL_FEVER, SPELL_HOST];
 /** Her distance from the target (m). */
 const CASTER_M = 25;
-const TARGETS: Record<number, Target[]> = { [SPELL_BOLT]: ['foes', 'hut', 'own'], [SPELL_SPEAR]: ['shield', 'caller', 'hut', 'tree', 'own'], [SPELL_EMBERS]: ['foes', 'hut', 'tree', 'own'], [SPELL_CALL]: ['wnear', 'wfar', 'wmix'], [SPELL_WIND]: ['row', 'crowd', 'shore'], [SPELL_WARD]: ['wember', 'wbolt', 'wwind', 'wsong'], [SPELL_MOUNTAIN]: ['village'], [SPELL_QUAKE]: ['pair', 'village'], [SPELL_LEVEL]: ['rough', 'byhut'], [SPELL_BRIDGE]: ['islands', 'uphill', 'downhill'], [SPELL_SICK]: ['foes', 'mixed', 'spread', 'village', 'own'], [SPELL_HUNGER]: ['shore', 'hut', 'foes', 'village'], [SPELL_SWARM]: ['foes', 'chase', 'fight', 'mixed', 'crowd'], [SPELL_VEIL]: ['sneak', 'ambush', 'own'], [SPELL_TRANCE]: ['turn', 'worst', 'foes'], [SPELL_RAPTOR]: ['foes', 'crowd', 'mixed', 'village'], [SPELL_FEVER]: ['fight', 'worst', 'wsong', 'own'] };
+const TARGETS: Record<number, Target[]> = { [SPELL_BOLT]: ['foes', 'hut', 'own'], [SPELL_SPEAR]: ['shield', 'caller', 'hut', 'tree', 'own'], [SPELL_EMBERS]: ['foes', 'hut', 'tree', 'own'], [SPELL_CALL]: ['wnear', 'wfar', 'wmix'], [SPELL_WIND]: ['row', 'crowd', 'shore'], [SPELL_WARD]: ['wember', 'wbolt', 'wwind', 'wsong'], [SPELL_MOUNTAIN]: ['village'], [SPELL_QUAKE]: ['pair', 'village'], [SPELL_LEVEL]: ['rough', 'byhut'], [SPELL_BRIDGE]: ['islands', 'uphill', 'downhill'], [SPELL_SICK]: ['foes', 'mixed', 'spread', 'village', 'own'], [SPELL_HUNGER]: ['shore', 'hut', 'foes', 'village'], [SPELL_SWARM]: ['foes', 'chase', 'fight', 'mixed', 'crowd'], [SPELL_VEIL]: ['sneak', 'ambush', 'own'], [SPELL_TRANCE]: ['turn', 'worst', 'foes'], [SPELL_RAPTOR]: ['foes', 'crowd', 'mixed', 'village'], [SPELL_FEVER]: ['fight', 'worst', 'wsong', 'own'], [SPELL_HOST]: ['decoy', 'foes'] };
 /** Her distance from the target for a target that sets its own (m). */
 const CASTER_AT: Partial<Record<Target, number>> = { wfar: 58, wmix: 40, village: 28, pair: 28, rough: 20, byhut: 20 };
 const toSphere = (d: readonly number[]): V3 => {
@@ -511,6 +512,10 @@ export class SpellShop {
       spawn(1, 4, ROLE_SHIELD);
       spawn(1, 2, ROLE_KIN);
       W.issue({ kind: 'spawnAt', village: 1, target: toSphere(along(T, C, -11, this.rM).toArray()), count: 6, role: ROLE_SHIELD });
+    } else if (this.aimAt === 'decoy') {
+      this.crowdSpot = toSphere(along(T, C, -14, this.rM).toArray());
+      W.issue({ kind: 'spawnAt', village: 1, target: this.crowdSpot, count: 4, role: ROLE_SHIELD });
+      W.issue({ kind: 'spawnAt', village: 1, target: this.crowdSpot, count: 2, role: ROLE_EMBER });
     } else if (this.aimAt === 'worst') {
       spawn(1, 7, ROLE_SHIELD);
       spawn(0, 3, ROLE_SHIELD);
@@ -571,8 +576,8 @@ export class SpellShop {
     // Centred on the stage and side-on to the throw (looking along -side), back far enough to see her and the
     // target together; for Sky Spear centred nearer the target and farther back, to see the storm knot over it.
     const sky = this.spell === SPELL_SPEAR || this.spell === SPELL_EMBERS;
-    const focus = this.spell === SPELL_RAPTOR || this.spell === SPELL_FEVER ? C.clone().lerp(T, 0.8).normalize() : this.spell === SPELL_VEIL || this.spell === SPELL_TRANCE ? C.clone().lerp(T, 1.05).normalize() : this.spell === SPELL_SWARM ? C.clone().lerp(T, 0.7).normalize() : this.spell === SPELL_HUNGER ? C.clone().lerp(T, 0.75).normalize() : this.spell === SPELL_SICK ? C.clone().lerp(T, this.aimAt === 'spread' ? 0.85 : 0.65).normalize() : this.spell === SPELL_BRIDGE ? C.clone().lerp(T, 0.7).normalize() : this.spell === SPELL_LEVEL ? C.clone().lerp(T, 0.85).normalize() : this.spell === SPELL_QUAKE ? C.clone().lerp(T, 0.92).normalize() : this.spell === SPELL_MOUNTAIN ? C.clone().lerp(T, 0.7).normalize() : this.spell === SPELL_WARD ? C.clone().lerp(T, 0.8).normalize() : this.spell === SPELL_WIND ? C.clone().lerp(T, 1.5).normalize() : sky ? C.clone().lerp(T, 0.65).normalize() : this.spell === SPELL_CALL ? C.clone().lerp(T, 0.6).normalize() : mid;
-    const alt = this.spell === SPELL_FEVER ? (this.wide ? 70 : 38) : this.spell === SPELL_RAPTOR ? (this.wide ? 80 : 50) : this.spell === SPELL_VEIL || this.spell === SPELL_TRANCE ? (this.wide ? 75 : 45) : this.spell === SPELL_SWARM ? (this.wide ? 85 : 55) : this.spell === SPELL_HUNGER ? (this.wide ? 80 : 50) : this.spell === SPELL_SICK ? (this.wide ? 75 : this.aimAt === 'village' ? 55 : 42) : this.spell === SPELL_BRIDGE ? (this.wide ? 90 : 60) : this.spell === SPELL_LEVEL ? (this.wide ? 80 : 42) : this.spell === SPELL_QUAKE ? (this.wide ? 100 : 55) : this.spell === SPELL_MOUNTAIN ? (this.wide ? 135 : 80) : this.spell === SPELL_WARD ? (this.wide ? 70 : this.aimAt === 'wwind' || this.aimAt === 'wbolt' ? 46 : 36) : this.spell === SPELL_WIND ? (this.wide ? 110 : 70) : this.spell === SPELL_CALL ? (this.aimAt === 'wnear' ? (this.wide ? 55 : 34) : this.aimAt === 'wfar' ? (this.wide ? 110 : 75) : this.wide ? 85 : 55) : this.spell === SPELL_EMBERS ? (this.wide ? 95 : 62) : sky ? (this.wide ? 75 : 48) : this.wide ? 55 : 30;
+    const focus = this.spell === SPELL_RAPTOR || this.spell === SPELL_FEVER || this.spell === SPELL_HOST ? C.clone().lerp(T, 0.8).normalize() : this.spell === SPELL_VEIL || this.spell === SPELL_TRANCE ? C.clone().lerp(T, 1.05).normalize() : this.spell === SPELL_SWARM ? C.clone().lerp(T, 0.7).normalize() : this.spell === SPELL_HUNGER ? C.clone().lerp(T, 0.75).normalize() : this.spell === SPELL_SICK ? C.clone().lerp(T, this.aimAt === 'spread' ? 0.85 : 0.65).normalize() : this.spell === SPELL_BRIDGE ? C.clone().lerp(T, 0.7).normalize() : this.spell === SPELL_LEVEL ? C.clone().lerp(T, 0.85).normalize() : this.spell === SPELL_QUAKE ? C.clone().lerp(T, 0.92).normalize() : this.spell === SPELL_MOUNTAIN ? C.clone().lerp(T, 0.7).normalize() : this.spell === SPELL_WARD ? C.clone().lerp(T, 0.8).normalize() : this.spell === SPELL_WIND ? C.clone().lerp(T, 1.5).normalize() : sky ? C.clone().lerp(T, 0.65).normalize() : this.spell === SPELL_CALL ? C.clone().lerp(T, 0.6).normalize() : mid;
+    const alt = this.spell === SPELL_FEVER || this.spell === SPELL_HOST ? (this.wide ? 70 : 38) : this.spell === SPELL_RAPTOR ? (this.wide ? 80 : 50) : this.spell === SPELL_VEIL || this.spell === SPELL_TRANCE ? (this.wide ? 75 : 45) : this.spell === SPELL_SWARM ? (this.wide ? 85 : 55) : this.spell === SPELL_HUNGER ? (this.wide ? 80 : 50) : this.spell === SPELL_SICK ? (this.wide ? 75 : this.aimAt === 'village' ? 55 : 42) : this.spell === SPELL_BRIDGE ? (this.wide ? 90 : 60) : this.spell === SPELL_LEVEL ? (this.wide ? 80 : 42) : this.spell === SPELL_QUAKE ? (this.wide ? 100 : 55) : this.spell === SPELL_MOUNTAIN ? (this.wide ? 135 : 80) : this.spell === SPELL_WARD ? (this.wide ? 70 : this.aimAt === 'wwind' || this.aimAt === 'wbolt' ? 46 : 36) : this.spell === SPELL_WIND ? (this.wide ? 110 : 70) : this.spell === SPELL_CALL ? (this.aimAt === 'wnear' ? (this.wide ? 55 : 34) : this.aimAt === 'wfar' ? (this.wide ? 110 : 75) : this.wide ? 85 : 55) : this.spell === SPELL_EMBERS ? (this.wide ? 95 : 62) : sky ? (this.wide ? 75 : 48) : this.wide ? 55 : 30;
     this.h.setView(focus.toArray() as V3, side.clone().negate().toArray() as V3, alt);
   }
 
@@ -607,7 +612,7 @@ export class SpellShop {
       // (Mist Veil: of her own band. Trance Song: of the enemies by the spot, not those further off.)
       const was = this.target;
       const ppl = W.units.list.filter((u) => this.stageIds.includes(u.id) && u.state === ALIVE && ((this.spell !== SPELL_VEIL && this.spell !== SPELL_FEVER) || u.village === 0) && (this.spell !== SPELL_TRANCE || (u.village === 1 && Math.hypot(u.p[0] - was[0], u.p[1] - was[1], u.p[2] - was[2]) * this.rM < 9 * SPHERE_UNITS)));
-      if (this.aimAt !== 'hut' && this.aimAt !== 'tree' && this.aimAt !== 'row' && this.aimAt !== 'shore' && this.aimAt !== 'village' && this.aimAt !== 'pair' && ppl.length) this.target = toSphere(ppl.reduce((m, u) => [m[0] + u.p[0], m[1] + u.p[1], m[2] + u.p[2]], [0, 0, 0]));
+      if (this.aimAt !== 'hut' && this.aimAt !== 'tree' && this.aimAt !== 'row' && this.aimAt !== 'shore' && this.aimAt !== 'village' && this.aimAt !== 'pair' && this.aimAt !== 'decoy' && ppl.length) this.target = toSphere(ppl.reduce((m, u) => [m[0] + u.p[0], m[1] + u.p[1], m[2] + u.p[2]], [0, 0, 0]));
       // Square on one Shieldbearer, or on the rival Spiritcaller.
       const shield = ppl.find((u) => u.role === ROLE_SHIELD);
       if (this.aimAt === 'shield' && shield) this.target = [shield.p[0], shield.p[1], shield.p[2]];
@@ -654,6 +659,13 @@ export class SpellShop {
         if (ids.length) W.issue({ kind: 'moveUnits', ids, target: this.crowdSpot });
       }
     }
+    if (this.spell === SPELL_HOST && this.aimAt === 'decoy' && !this.sentIn && since >= 12) {
+      const ids = W.units.list.filter((u) => u.phantomT && u.village === 0 && u.state === ALIVE).map((u) => u.id);
+      if (ids.length) {
+        this.sentIn = true;
+        W.issue({ kind: 'attackMove', ids, target: this.crowdSpot });
+      }
+    }
     if (this.spell === SPELL_VEIL) {
       const mine = W.units.list.filter((u) => this.stageIds.includes(u.id) && u.village === 0 && u.state === ALIVE);
       if (!this.wardedN) this.wardedN = mine.filter((u) => W.units.veiled(u)).length;
@@ -674,9 +686,9 @@ export class SpellShop {
     // The bolt flies on after her cast ends: report once it has hit and the thrown have come down.
     // (Wasting Fever: reported 20 s in, once it has had time to spread; the sickness itself runs 40 s.)
     // (Stinging Swarm: reported as the swarm thins, 25 s in.)
-    const late = this.spell === SPELL_WARD ? 120 : this.spell === SPELL_SICK ? 200 : this.spell === SPELL_SWARM ? 252 : this.spell === SPELL_VEIL || this.spell === SPELL_TRANCE ? 160 : this.spell === SPELL_RAPTOR ? 240 : this.spell === SPELL_FEVER ? 150 : 40;
+    const late = this.spell === SPELL_WARD ? 120 : this.spell === SPELL_SICK ? 200 : this.spell === SPELL_SWARM ? 252 : this.spell === SPELL_VEIL || this.spell === SPELL_TRANCE ? 160 : this.spell === SPELL_RAPTOR ? 240 : this.spell === SPELL_FEVER || this.spell === SPELL_HOST ? 150 : 40;
     if (since >= late && !this.result) this.report();
-    if (this.auto && !this.raised && since >= (this.spell === SPELL_WARD ? 340 : this.spell === SPELL_SICK ? 450 : this.spell === SPELL_SWARM ? 300 : this.spell === SPELL_VEIL ? 330 : this.spell === SPELL_TRANCE ? 360 : this.spell === SPELL_RAPTOR ? 480 : this.spell === SPELL_FEVER ? 330 : 70)) this.replay();
+    if (this.auto && !this.raised && since >= (this.spell === SPELL_WARD ? 340 : this.spell === SPELL_SICK ? 450 : this.spell === SPELL_SWARM ? 300 : this.spell === SPELL_VEIL ? 330 : this.spell === SPELL_TRANCE ? 360 : this.spell === SPELL_RAPTOR ? 480 : this.spell === SPELL_FEVER || this.spell === SPELL_HOST ? 330 : 70)) this.replay();
   }
 
   /** Step 30: once her ward is on, the enemy strikes at her band (Emberthrowers open fire, the rival Spiritcaller casts
