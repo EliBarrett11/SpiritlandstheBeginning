@@ -54,6 +54,8 @@ export const MAX_LOBBY_MS = 4 * 60 * 60_000;
 export const FLOOD_CLOSE_SECONDS = 3;
 /** A rejoin's turn log comes in `turns` messages of at most this many ticks each. */
 export const TURNS_CHUNK = 2_000;
+/** A player's name has at most this many characters. */
+export const MAX_NAME = 20;
 /** The lobby chat keeps this many lines; new joiners get them as `chat` messages. */
 export const CHAT_LINES = 50;
 
@@ -230,10 +232,10 @@ export type RelayMessage =
 export const REFUSE_MESSAGES: Record<RefuseReason, string> = {
   outdated: 'Your game is out of date: refresh the page',
   serverOld: 'The server is being updated: try again in a minute',
-  build: 'Your game is a different version from this lobby: refresh the page (if it keeps happening, the host should refresh too)',
+  build: 'Your game is a different version from the one this lobby was made with: refresh the page. If that does not help, the host refreshes too and makes a new lobby',
   full: 'This lobby is full',
   noLobby: 'There is no lobby with that code',
-  running: 'A match is already running in this lobby: you can watch it',
+  running: 'A match is already running in this lobby',
   kicked: 'The host removed you from the lobby',
   origin: 'This page may not use the relay',
   flood: 'Too many messages: disconnected',

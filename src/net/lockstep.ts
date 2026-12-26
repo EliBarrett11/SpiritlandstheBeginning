@@ -7,7 +7,7 @@
  *   more ticks a frame; far behind (a page that came back, a tab that slept) it plays forward without drawing.
  * - Checksums: every SUM_EVERY ticks, sent to the relay, which tells everyone if two games differ.
  */
-import { SUM_EVERY, type ClientMessage, type Order, type PlayerView, type RelayMessage, type StartInfo, type SumReport, type TribeStatus, type TurnEntry } from './protocol';
+import { PAUSES_PER_PLAYER, SUM_EVERY, type ClientMessage, type Order, type PlayerView, type RelayMessage, type StartInfo, type SumReport, type TribeStatus, type TurnEntry } from './protocol';
 
 /** The match itself, as this file needs it (src/net/onlineGame.ts). */
 export interface LockstepGame {
@@ -59,6 +59,7 @@ export class Lockstep {
   hitches = 0;
   /** Turns held back now. */
   buffer = 0;
+  private left: number[] | null = null;
   private game: LockstepGame | null = null;
   private loadedSent = false;
   private caughtUpSent = false;
@@ -135,6 +136,11 @@ export class Lockstep {
     return true;
   }
 
+  /** Pauses I have left (as far as told: PAUSES_PER_PLAYER until the first pause). */
+  get pausesLeft(): number {
+    return this.left?.[this.me] ?? PAUSES_PER_PLAYER;
+  }
+
   pause(on: boolean): void {
     if (on !== !!this.paused) this.send({ t: on ? 'pause' : 'resume' });
   }
@@ -169,6 +175,7 @@ export class Lockstep {
         if (this.status[msg.tribe] !== undefined) this.setStatus(msg.tribe, ({ dropped: 'dropped', back: 'playing', ai: 'ai', left: 'left' } as const)[msg.what]);
         break;
       case 'paused':
+        this.left = [...msg.left];
         this.paused = { by: msg.by, until: this.now() + msg.ms, left: [...msg.left] };
         break;
       case 'resumed':

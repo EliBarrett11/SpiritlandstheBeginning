@@ -29,6 +29,7 @@ export class OnlineGame implements LockstepGame {
 
   constructor(readonly world: World, readonly net: Lockstep, setup: MatchSetup) {
     if (world.tick !== 0) throw new Error('an online match starts on a new world');
+    world.dropCommands(); // (nothing the page did before counts)
     const sides = sidesOf(net.start), size = START_SIZES[setup.start];
     for (const v of sides) world.issue({ kind: 'setupVillage', village: v, huts: size.huts, kin: size.kin, wood: size.wood });
     const homes = world.terrain.villages.map((_, v) => v).filter((v) => !sides.includes(v));

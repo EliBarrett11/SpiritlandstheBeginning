@@ -6,6 +6,7 @@
 // fake clock. It knows nothing of the game's rules (see src/net/protocol.ts).
 
 import {
+  MAX_NAME,
   AI_TAKEOVER_MS,
   CHAT_LINES,
   CODE_ALPHABET,
@@ -92,7 +93,6 @@ const TURNS_CHUNK_CHARS = 256 * 1024;
 const MAX_DECIDED = 20_000;
 /** Ticks waiting for reports kept at most (about 10 minutes at 2x). */
 const MAX_PENDING_SUMS = 1_200;
-const MAX_NAME = 20;
 const MAX_CHAT = 200;
 /** The longest setup text (matchSetup.ts writes well under half of this). */
 const MAX_SETUP = 600;
