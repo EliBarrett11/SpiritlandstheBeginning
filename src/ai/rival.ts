@@ -34,6 +34,7 @@ import {
   SPELL_RAPTOR, SPELL_HUNGER, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
 } from '../sim/spells';
 import { VISION } from '../sim/vision';
+import { NIGHT } from '../sim/night';
 import { SECRET_ARMY, SECRET_SPELLS, SECRET_STORES } from '../sim/scouting';
 import { Spies } from './spies';
 import { HEAD_RULES } from '../sim/heads';
@@ -55,6 +56,7 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
  * Step 145: storeAt: how many people it has when it builds its first Storehouse; stores: the most it builds; food: how
  * its Kin gather (Easy starts late and so goes hungry for a while).
  * Step 154: shades: how many Shades it keeps (spies.ts), and shadeAt: how many people it has when it builds their lodge.
+ * Step 157: nightRaids: its waves set off so as to arrive in the dark, and more of its warriors stay home by night.
  * Step 148: raids: every other wave goes for a Storehouse first.
  * Step 39: the first wave twice as late and waves 1.5 times further apart (Easy 20 / 9, Normal 15 / 7.5, Hard 12 / 6
  * minutes), to fit the slower births.
@@ -62,17 +64,17 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
 export const RIVAL = [
   {
     thinkTicks: 30, firstWave: 12000, waveEvery: 5400, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 5, armyPct: 25, armyMax: 20, homePct: 0, woodPct: 10, prayers: 2, heads: 4, sky: 0,
-    shades: 0, shadeAt: 0, lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, ferry: 0, raids: false, charging: 2, careful: 25, outnumbered: 250, train: 1, storeAt: 34, stores: 1, food: GATHER_ENOUGH,
+    shades: 0, shadeAt: 0, lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, ferry: 0, raids: false, nightRaids: false, charging: 2, careful: 25, outnumbered: 250, train: 1, storeAt: 34, stores: 1, food: GATHER_ENOUGH,
     spells: [SPELL_BOLT, SPELL_MIRE, SPELL_SWARM, SPELL_MEND],
   },
   {
     thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, homePct: 30, woodPct: 45, prayers: 3, heads: 5, sky: 8,
-    shades: 2, shadeAt: 34, lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, raids: true, charging: 3, careful: 40, outnumbered: 170, train: 2, storeAt: 22, stores: 3, food: GATHER_ENOUGH,
+    shades: 2, shadeAt: 34, lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, raids: true, nightRaids: true, charging: 3, careful: 40, outnumbered: 170, train: 2, storeAt: 22, stores: 3, food: GATHER_ENOUGH,
     spells: [SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP],
   },
   {
     thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 20, armyPct: 45, armyMax: 60, homePct: 50, woodPct: 80, prayers: 4, heads: 6, sky: 10,
-    shades: 3, shadeAt: 28, lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, raids: true, charging: 4, careful: 50, outnumbered: 140, train: 3, storeAt: 14, stores: 4, food: GATHER_PLENTY,
+    shades: 3, shadeAt: 28, lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, raids: true, nightRaids: true, charging: 4, careful: 50, outnumbered: 140, train: 3, storeAt: 14, stores: 4, food: GATHER_PLENTY,
     spells: [
       SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,
       SPELL_EMBERS, SPELL_STAR, SPELL_WARD, SPELL_HAVEN, SPELL_SICK, SPELL_TRANCE, SPELL_RAPTOR, SPELL_HUSH, SPELL_SWIFT, SPELL_MOUNTAIN,
@@ -175,6 +177,15 @@ const MIRE_KEEP_CM = 1000;
 const STUCK_TICKS = 450;
 /** A wave that has not reached its route stop in this long goes on to the next (ticks: 75 s). */
 const STOP_TICKS = 750;
+/**
+ * Step 157: a wave that is ready waits up to this long (ticks) to reach its foe in the dark; the walk is reckoned from the
+ * distance at this pace (cm a tick: a wave waits for its stragglers, so well under a walk) and this per cent of detour.
+ */
+const NIGHT_WAIT = 3000;
+const MARCH_CM = 26;
+/** ... and it must have been dark there for this long (ticks): waves that make good time still come after dusk. */
+const DUSK_SPARE = 300;
+const MARCH_DETOUR_PCT = 130;
 /** A wave out longer than this (ticks, 8 min) comes home. */
 const WAVE_TICKS = 4800;
 /** Step 80: wild men it saw are remembered this long (ticks); it fetches those within WILD_TRIP_CM of home, walking
@@ -261,6 +272,8 @@ export class Rival {
   private readonly castAt: number[] = [];
   /** The tick the wave was pulled back (it waits before the next). */
   private retreatAt = -10000;
+  /** Step 157: since when the next wave has been waiting for the dark (-1: it isn't). */
+  private darkWait = -1;
   /** The tick the wave out set off. */
   private waveAt = 0;
   /** Towers placed so far (outposts), to turn each new one a different way. */
@@ -1297,13 +1310,27 @@ export class Rival {
     // Warriors gather at the forward base (or home) first; the wave goes when enough stand there and it does not
     // expect to be badly outnumbered (by what it last saw of the enemy army).
     const hr = r2(HOME_CM);
-    const free = m.warriors.filter((u) => u.order !== ORDER_ATTACK && !u.foeU && !u.foeB && u.order !== ORDER_TRAIN && !u.onTower);
+    let free = m.warriors.filter((u) => u.order !== ORDER_ATTACK && !u.foeU && !u.foeB && u.order !== ORDER_TRAIN && !u.onTower);
+    // Step 157: by night a quarter of them keep watch in the village (not at the forward base, nor on the wave).
+    if (this.tune.nightRaids && w.night.at(homeV, w.tick) >= NIGHT.darkPct) {
+      const watch = [...free].sort((a, b) => a.id - b.id).slice(0, Math.trunc(free.length / 4));
+      const off = watch.filter((u) => d2(u.p, homeV) >= hr && !(u.order === ORDER_MOVE && u.walking)).map((u) => u.id);
+      if (off.length) w.issue({ kind: 'moveUnits', ids: off, target: [homeV[0], homeV[1], homeV[2]] });
+      const kept = new Set(watch);
+      free = free.filter((u) => !kept.has(u));
+    }
     const ready = free.filter((u) => d2(u.p, home) < hr);
     // Everyone free gathers there (from home, other outposts, a wave that came back).
     const far = free.filter((u) => d2(u.p, home) >= hr && !(u.order === ORDER_MOVE && u.walking)).map((u) => u.id);
     if (far.length) w.issue({ kind: 'moveUnits', ids: far, target: home });
     const expect = w.tick - this.seenAt < MEMORY_TICKS ? this.seenArmy : 0;
     if (ready.length < this.waveSize || (expect * 100 > ready.length * this.tune.outnumbered && ready.length < this.tune.waveMax)) return;
+    // Step 157: it would rather come in the dark, and waits a while for it.
+    const due = this.darkWait < 0 ? w.tick : this.darkWait;
+    if (this.tune.nightRaids && w.night.on && !this.arrivesInDark(home, target) && w.tick - due < NIGHT_WAIT) {
+      this.darkWait = due;
+      return;
+    }
     ready.sort((a, b) => a.id - b.id);
     // A few stay home when it has many.
     const keep = Math.trunc(ready.length / 5);
@@ -1339,8 +1366,17 @@ export class Rival {
     for (const id of sent) this.onWave.add(id);
     this.log.waves++;
     this.waveAt = w.tick;
-    this.nextWave = w.tick + this.tune.waveEvery;
+    // (The time spent waiting for the dark counts towards the next wave, up to half the time between two.)
+    this.nextWave = Math.max(due + this.tune.waveEvery, w.tick + Math.trunc(this.tune.waveEvery / 2));
+    this.darkWait = -1;
     this.waveSize = Math.min(this.tune.waveMax, this.waveSize + this.tune.waveGrow);
+  }
+
+  /** Step 157: whether a wave leaving now gets there in the dark. */
+  private arrivesInDark(from: V, to: V): boolean {
+    const w = this.world, m = Math.trunc(isqrt(Math.trunc(d2(from, to))) / unitsFromCm(100));
+    const walk = Math.trunc((m * MARCH_DETOUR_PCT) / MARCH_CM);
+    return w.night.at(to, w.tick + walk) >= NIGHT.darkPct && w.night.at(to, w.tick + Math.max(0, walk - DUSK_SPARE)) >= NIGHT.darkPct;
   }
 
   /** Step 148: a Storehouse of its foe that still stands. */

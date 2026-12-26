@@ -12,7 +12,7 @@ const seeds = range(process.env.SEEDS || '1-10');
 const minutes = Number(process.env.MINUTES || 30);
 const LV = { easy: 0, normal: 1, hard: 2 };
 const levels = (process.env.LEVELS || 'normal,normal').split(',').map((x) => LV[x.trim()] ?? 1);
-// FOOD=0: without food (step 145).
+// FOOD=0: without food (step 145). NIGHT=0: without night (step 157).
 // VILLAGES=2,3: which village sites the rivals play (step 40: 3 or 4 make a free-for-all) (0 Bison, 1 Lion, 2 Serpent, 3 Owl; default 0,1).
 const villages = (process.env.VILLAGES || '0,1').split(',').map(Number);
 
@@ -23,7 +23,7 @@ try {
   const wins = villages.map(() => 0).concat(0);
   for (const seed of seeds) {
     const t0 = Date.now();
-    const r = runDuel(seed, minutes * 600, levels, villages, undefined, 0, Number(process.env.FOOD ?? 1));
+    const r = runDuel(seed, minutes * 600, levels, villages, undefined, 0, Number(process.env.FOOD ?? 1), Number(process.env.NIGHT ?? 1));
     const s = r.sides.map((x) => `v${x.village}: kin ${x.kin} war ${x.warriors} huts ${x.huts} lodges ${x.lodges} lost ${x.lost} died ${x.died} waves ${x.waves} out ${x.outposts} back ${x.retreats} casts ${x.casts}/${x.spellKinds} kinds, her deaths ${x.callerDeaths} flights ${x.flights}`);
     console.log(`seed ${seed}: ${r.winner >= 0 ? `side ${r.winner} WON at ${Math.round(r.endedAt / 600)} min` : r.ahead < 0 ? 'even' : `side ${r.ahead} ahead`} (${((Date.now() - t0) / 1000).toFixed(1)} s)  ${s.join('  |  ')}`);
     wins[r.ahead < 0 ? villages.length : r.ahead]++;

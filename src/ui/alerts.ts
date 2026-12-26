@@ -59,6 +59,7 @@ export class AlertFeed {
   private foodSoon = false;
   private foodLowAt = -1e9;
   private wasHungry = false;
+  private nightTold = false;
 
   constructor(
     private readonly world: World,
@@ -180,6 +181,18 @@ export class AlertFeed {
     this.wasHungry = hungry;
   }
 
+  /** Step 157: night falls on your village: everyone sees less far. */
+  private watchNight(me: number, now: number): void {
+    const N = this.world.night;
+    if (!N.on) return;
+    const at = this.world.units.villagePos(me), dark = N.at(at, this.world.tick);
+    // (Told as the light goes; again only after a morning.)
+    if (!this.nightTold && dark >= 20) {
+      this.nightTold = true;
+      if (this.primed) this.add('Night is falling: your people see less far. Stay near your torches', at, 'caller', now);
+    } else if (this.nightTold && dark === 0) this.nightTold = false;
+  }
+
   update(now: number): void {
     this.watchSpells(now);
     for (let k = this.notes.length - 1; k >= 0; k--) {
@@ -219,6 +232,7 @@ export class AlertFeed {
     }
     this.watchSky(me, now);
     this.watchFood(me, now);
+    this.watchNight(me, now);
     // Finished buildings.
     for (const b of w.buildings.list) {
       if (b.state === DESTROYED || b.progress < PROGRESS_FULL || this.finished.has(b.id) || units.villageOfSite(b) !== me) continue;

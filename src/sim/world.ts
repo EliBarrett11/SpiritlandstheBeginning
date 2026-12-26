@@ -12,8 +12,9 @@ import { Buildings, type BuildingCommand } from './buildings';
 import { Match } from './match';
 import { Units, UNIT_COMMAND_KINDS, type UnitCommand } from './units';
 import { DayClock } from './dayClock';
-import { Vision, VISION, type Eye } from './vision';
-import { CIRCLE, DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, TOWER } from './buildings';
+import { Vision, VISION, type Eye, type Glow } from './vision';
+import { Night, NIGHT, nightSight } from './night';
+import { CAMPFIRE, CIRCLE, DESTROYED, HUT, LODGE_SHADE, LODGE_SHIELD, PROGRESS_FULL, TOWER } from './buildings';
 import { ALIVE, CALLER, ROLE_KIN, ROLE_SHADE, ROLE_WANDERER, type Unit } from './units';
 import { SCOUT } from './scouting';
 import { DESERT_RULES, SINGING_DUNE } from './desert';
@@ -24,9 +25,9 @@ import { TABLE_ROCK } from './savanna';
 import { emberCover } from './ember';
 import { shoreCover } from './shoreMarks';
 import { jungleCover, JUNGLE_RULES } from './jungle';
-import { pointIndex } from './cube';
+import { cubePos, pointIndex, spherifyInt } from './cube';
 import { LAND } from './spells';
-import { Torches } from './torches';
+import { PATH_BRAZIER, Torches } from './torches';
 import { Wild } from './wild';
 import { Weather } from './weather';
 
@@ -50,6 +51,8 @@ export interface MatchCommand {
   readonly weather?: number;
   /** Step 144: food: groves in the land (1; none when left out). */
   readonly food?: number;
+  /** Step 157: the dark shortens sight (1; no change when left out). */
+  readonly night?: number;
 }
 
 export type Command = BuildingCommand | UnitCommand | ClockCommand | MatchCommand;
@@ -149,7 +152,11 @@ export class World {
     }
     this.vision = new Vision(this.units.graph);
     this.torches = new Torches(this.terrain);
+    this.night = new Night(this.terrain.villages.map((v) => spherifyInt(cubePos(v.face, v.i, v.j))), this.units.graph.pos, this.units.graph.count);
   }
+
+  /** Step 157: where it is night, and whether the dark shortens sight in this match. */
+  readonly night: Night;
 
   /** Step 15b: who is playing, who is out, who won. */
   readonly match = new Match();
@@ -190,6 +197,8 @@ export class World {
       else if (cmd.kind === 'startMatch') {
         this.match.start(cmd.villages);
         if (cmd.popCap !== undefined) this.units.popCap = Math.max(1, cmd.popCap | 0);
+        this.night.on = !!cmd.night;
+        this.units.seenBy = cmd.night ? (tribe, point) => this.vision.sees(tribe, point) : null;
         if (cmd.food) this.units.placeGroves(cmd.villages);
         if (cmd.wild) this.wild.start(cmd.wild, this.units, this.match, this.buildings);
         if (cmd.weather) this.weather.start(cmd.weather, cmd.villages.map((v) => ({ village: v, site: this.terrain.villages[v] })), this.tick);
@@ -203,7 +212,7 @@ export class World {
     this.terrain.stepLakes();
     this.units.step();
     if (this.wild.level) this.wild.measure(() => this.wild.step(this.tick, this.units, this.match, this.buildings));
-    this.vision.step(this.tick, () => this.eyes());
+    this.vision.step(this.tick, () => this.eyes(), () => this.glows());
     this.match.step(this.tick, this.units, this.buildings);
     this.torches.step(this.tick, this.buildings, this.units);
     this.weather.step(this.tick);
@@ -220,6 +229,7 @@ export class World {
   /** Step 14c: everything that sees: living people (not Wanderers) and standing buildings. */
   eyes(): Eye[] {
     const out: Eye[] = [];
+    const T = this.tick, N = this.night;
     for (const u of this.units.list) {
       if (u.state !== ALIVE || u.role === ROLE_WANDERER || u.point < 0) continue;
       if (u.onTower) {
@@ -227,7 +237,8 @@ export class World {
         const b = this.buildings.byId(u.tower);
         if (b) {
           const g = this.units.graph, point = g.idOf[b.face][pointIndex(b.i, b.j)];
-          out.push({ point, p: [g.pos[point * 3], g.pos[point * 3 + 1], g.pos[point * 3 + 2]], tribe: u.tribe, sightM: VISION.towerM });
+          const p: [number, number, number] = [g.pos[point * 3], g.pos[point * 3 + 1], g.pos[point * 3 + 2]], dark = N.at(p, T);
+          out.push({ point, p, tribe: u.tribe, sightM: nightSight(VISION.towerM, NIGHT.towerPct, dark), glowM: dark ? NIGHT.towerGlowM : 0 });
           continue;
         }
       }
@@ -249,7 +260,10 @@ export class World {
       // Step 98: out on Saltshore's open sand they see further.
       else if (this.units.shore[u.point] & 1) sight = Math.trunc((sight * SHORE_RULES.sightPct) / 100);
       // Spell book batch 6: under another tribe's Swallowed Sun it sees half as far.
-      out.push({ point: u.point, p: u.p, tribe: u.tribe, sightM: this.units.spells.darkFor(u.village) ? Math.trunc((sight * LAND.sun.sightPct) / 100) : sight });
+      // Step 157: in the dark everyone but a Shade sees less far, but a lantern from a long way off.
+      const dark = N.at(u.p, T);
+      if (dark && u.role !== ROLE_SHADE) sight = nightSight(sight, NIGHT.sightPct, dark);
+      out.push({ point: u.point, p: u.p, tribe: u.tribe, glowM: dark ? NIGHT.glowM : 0, sightM: this.units.spells.darkFor(u.village) ? Math.trunc((sight * LAND.sun.sightPct) / 100) : sight });
     }
     const g = this.units.graph;
     for (const b of this.buildings.list) {
@@ -257,8 +271,34 @@ export class World {
       const v = b.village >= 0 ? b.village : this.units.villageOfSite(b);
       if (v < 0) continue;
       const point = g.idOf[b.face][pointIndex(b.i, b.j)];
-      const sightM = b.type === TOWER ? (b.progress >= PROGRESS_FULL ? VISION.towerM : VISION.hutM) : b.type === CIRCLE ? VISION.circleM : b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE ? VISION.lodgeM : b.type === HUT ? VISION.hutM : VISION.hutM;
-      out.push({ point, p: [g.pos[point * 3], g.pos[point * 3 + 1], g.pos[point * 3 + 2]], tribe: v % VISION.tribes, sightM: this.units.spells.darkFor(v) ? Math.trunc((sightM * LAND.sun.sightPct) / 100) : sightM });
+      const p: [number, number, number] = [g.pos[point * 3], g.pos[point * 3 + 1], g.pos[point * 3 + 2]], dark = N.at(p, T);
+      const tower = b.type === TOWER && b.progress >= PROGRESS_FULL;
+      const byDay = b.type === TOWER ? (b.progress >= PROGRESS_FULL ? VISION.towerM : VISION.hutM) : b.type === CIRCLE ? VISION.circleM : b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE ? VISION.lodgeM : b.type === HUT ? VISION.hutM : VISION.hutM;
+      let sightM: number = nightSight(byDay, tower ? NIGHT.towerPct : b.type === CIRCLE ? NIGHT.circlePct : NIGHT.buildingPct, dark);
+      // Step 157: a Campfire's light shows the ground round it.
+      if (dark && b.type === CAMPFIRE && b.progress >= PROGRESS_FULL) sightM = Math.max(sightM, NIGHT.fireM);
+      out.push({ point, p, tribe: v % VISION.tribes, glowM: tower && dark ? NIGHT.towerGlowM : 0, sightM: this.units.spells.darkFor(v) ? Math.trunc((sightM * LAND.sun.sightPct) / 100) : sightM });
+    }
+    // Step 157: so do the torches by the doors and the braziers on the paths, as long as they burn.
+    if (N.on)
+      for (const t of this.torches.list) {
+        if (!t.lit) continue;
+        const dark = N.at(t.p, T);
+        if (dark < NIGHT.darkPct) continue;
+        out.push({ point: g.idOf[t.face][pointIndex(t.i, t.j)], p: t.p, tribe: t.tribe, sightM: t.kind === PATH_BRAZIER ? NIGHT.brazierM : NIGHT.torchM });
+      }
+    return out;
+  }
+
+  /** Step 157: the lanterns of Kin out in the dark (a disguised Shade carries one like the rest). */
+  glows(): Glow[] {
+    const out: Glow[] = [];
+    if (!this.night.on) return out;
+    for (const u of this.units.list) {
+      if (u.state !== ALIVE || u.type === CALLER || u.point < 0 || u.inside || u.lookout) continue;
+      if (u.role !== ROLE_KIN && !(u.role === ROLE_SHADE && u.disguisedAs >= 0)) continue;
+      if (this.night.at(u.p, this.tick) < NIGHT.darkPct) continue;
+      out.push({ point: u.point, p: u.p, tribe: u.tribe, ringM: NIGHT.glowRingM });
     }
     return out;
   }
@@ -285,6 +325,7 @@ export class World {
     this.torches.checksum(mix);
     this.wild.checksum(mix);
     this.weather.checksum(mix);
+    this.night.checksum(mix);
     mix(this.clock.s);
     mix(this.clock.rate);
     return h >>> 0;

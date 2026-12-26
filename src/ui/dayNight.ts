@@ -19,7 +19,7 @@ export class DayNightBadge {
   constructor(parent: HTMLElement) {
     this.el = document.createElement('div');
     this.el.className = 'daynight hud-wood';
-    this.el.dataset.tip = 'Day or night where you are looking, the time and the weather there. One day and night lasts about 5 minutes.';
+    this.el.dataset.tip = 'Day or night where you are looking, the time and the weather there. One day and night lasts about 10 minutes. At night everyone but Shades sees less far: torches, fires and Watch Towers guard a village, and Kin with lanterns are seen from far off.';
     this.icon = document.createElement('span');
     this.icon.className = 'daynight-icon';
     this.text = document.createElement('span');

@@ -6,6 +6,8 @@
  * afternoon light of the key art. One game day is DAY_SECONDS of real time when the day cycle runs.
  * Plain numbers (no Three.js), so the tests can check it.
  */
+import { NIGHT } from '../sim/night';
+
 export const HOME_LATITUDE_DEG = 42;
 /** 14:15: the sun 38 degrees above home's horizon, from the south-west. */
 export const DEFAULT_HOUR = 14.25;
@@ -95,10 +97,10 @@ export function wrapHour(h: number): number {
 }
 
 // ---------------------------------------------------------------- step 19: the running day of a match
-/** One day and night of a match: 5 real minutes at 1x (3000 rules ticks). */
-export const MATCH_DAY_TICKS = 3000;
-/** Home's hour when a match begins (morning: the first dusk comes after about two minutes). */
-export const MATCH_START_HOUR = 8;
+/** One day and night of a match: 10 real minutes at 1x (step 157; the rules' night runs on the same clock). */
+export const MATCH_DAY_TICKS = NIGHT.dayTicks;
+/** Home's hour when a match begins (morning: the first dusk comes after about four minutes). */
+export const MATCH_START_HOUR = NIGHT.startHour;
 
 /**
  * The sky's frame for a match: the planet's turning axis (pole), the direction under the noon sun on home's meridian
@@ -118,25 +120,12 @@ const norm3 = (a: readonly number[]): V3 => {
 };
 const cross3 = (a: readonly number[], b: readonly number[]): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-/** The match's sky frame from the village directions (village 0 is home). Same villages, same frame. */
-export function matchSkyFrame(villages: readonly (readonly number[])[]): SkyFrame {
-  const vs = villages.map(norm3);
-  const home = vs[0];
-  // Candidate axes on a Fibonacci sphere (one hemisphere is enough: an axis and its opposite are the same turning).
-  let best: V3 = [0, 1, 0], bestScore = Infinity;
-  const n = 4000, ga = Math.PI * (3 - Math.sqrt(5));
-  for (let k = 0; k < n; k++) {
-    const y = 1 - (k + 0.5) / n;
-    const r = Math.sqrt(Math.max(0, 1 - y * y));
-    const p: V3 = [Math.cos(ga * k) * r, y, Math.sin(ga * k) * r];
-    let worst = 0;
-    for (const v of vs) worst = Math.max(worst, Math.abs(dot3(p, v)));
-    // Ties go to the axis nearest world up (a steadier, more familiar sky).
-    const score = worst - 1e-4 * y;
-    if (score < bestScore) { bestScore = score; best = p; }
-  }
-  // North is the side of the axis home leans to (or +Y-ward when home sits on the equator).
-  const pole = dot3(best, home) < -1e-6 ? ([-best[0], -best[1], -best[2]] as V3) : best;
+/**
+ * The match's sky frame from the village directions (village 0 is home) and the axis the rules turn the sun about
+ * (sim/night.ts). Same villages, same frame.
+ */
+export function matchSkyFrame(villages: readonly (readonly number[])[], axis: readonly number[]): SkyFrame {
+  const home = norm3(villages[0]), pole = norm3(axis);
   const d = dot3(home, pole);
   const e0 = norm3([home[0] - pole[0] * d, home[1] - pole[1] * d, home[2] - pole[2] * d]);
   return { pole, e0, east: cross3(pole, e0) };

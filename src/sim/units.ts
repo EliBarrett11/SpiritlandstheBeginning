@@ -11004,6 +11004,14 @@ export class Units {
     }
   }
 
+  /** Step 157: whether a tribe sees a point now (set in matches with night: nobody throws at what is hidden in the dark). */
+  seenBy: ((tribe: number, point: number) => boolean) | null = null;
+  /** Step 157: an enemy further off than a warrior looks for a fight, and out of the tribe's sight. */
+  private unseen(u: Unit, f: Unit): boolean {
+    const r = unitsFromCm(COMBAT.scanCm);
+    return !!this.seenBy && dist2(f.p, u.p) > r * r && !this.seenBy(u.tribe, f.point);
+  }
+
   /** Step 152: a Shade that isn't disguised itself sees through any enemy Shade's disguise near it (much further from a Watch Tower). */
   private spotShades(): void {
     const hidden = this.fighters.filter((u) => u.role === ROLE_SHADE && u.disguisedAs >= 0 && u.state === ALIVE);
@@ -11256,6 +11264,7 @@ export class Units {
         let f = u.hold || u.onTower ? this.nearestEnemy(u, u.p, this.attackReach(u, u.point, false))
           : o === ORDER_GUARD ? this.nearestEnemy(u, u.guard, unitsFromCm(WAR.guardCm) + this.attackReach(u, u.point, false))
           : this.nearestEnemy(u, u.p, Math.max(scanR, u.role === ROLE_EMBER ? this.attackReach(u, u.point, false) : 0));
+        if (f && this.unseen(u, f)) f = undefined;
         // Step 25: melee spreads out, enemies nobody is fighting first (step 155, Elliott: in every match; everyone took
         // the nearest, so whole armies chased one man). COMBAT2: a disguised Shade goes for the soft back line.
         if (f && !u.hold && o !== ORDER_GUARD) {

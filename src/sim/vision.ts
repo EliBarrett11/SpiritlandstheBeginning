@@ -44,6 +44,17 @@ export interface Eye {
   p: readonly number[];
   tribe: number;
   sightM: number;
+  /** Step 157: how far it sees a lantern in the dark, metres (people and Watch Towers; left out: no further than its sight). */
+  glowM?: number;
+}
+
+/** Step 157: a lantern carried in the dark: other tribes see it, and the ground right round it, from Eye.glowM away. */
+export interface Glow {
+  point: number;
+  p: readonly number[];
+  tribe: number;
+  /** What its light shows round it, metres. */
+  ringM: number;
 }
 
 export class Vision {
@@ -88,14 +99,14 @@ export class Vision {
   }
 
   /** Per tick: redo one tribe's sight (tick % every), from the eyes given (all tribes'; others are skipped). */
-  step(tick: number, eyes: () => readonly Eye[]): void {
+  step(tick: number, eyes: () => readonly Eye[], glows: () => readonly Glow[] = () => []): void {
     const t = tick % VISION.every;
     if (t >= VISION.tribes) return;
-    this.redo(t, eyes());
+    this.redo(t, eyes(), glows());
   }
 
   /** Redo one tribe's sight now. */
-  redo(tribe: number, eyes: readonly Eye[]): void {
+  redo(tribe: number, eyes: readonly Eye[], glows: readonly Glow[] = []): void {
     const vis = this.visible[tribe], exp = this.explored[tribe];
     vis.fill(0);
     this.srcNow++;
@@ -116,6 +127,19 @@ export class Vision {
       this.fp.push(e.p[0], e.p[1], e.p[2]);
       this.fr.push(r);
       visits += this.flood(e.point, e.p, r * r, vis);
+    }
+    // Step 157: other tribes' lanterns in the dark within reach of an eye that would miss them otherwise.
+    for (const l of glows) {
+      if (l.tribe === tribe || l.point < 0 || vis[l.point]) continue;
+      for (const e of eyes) {
+        if (e.tribe !== tribe || !e.glowM) continue;
+        const r = unitsFromM(e.glowM);
+        const dx = e.p[0] - l.p[0], dy = e.p[1] - l.p[1], dz = e.p[2] - l.p[2];
+        if (dx * dx + dy * dy + dz * dz > r * r) continue;
+        const q = unitsFromM(l.ringM);
+        visits += this.flood(l.point, l.p, q * q, vis);
+        break;
+      }
     }
     for (let k = 0; k < vis.length; k++) if (vis[k]) exp[k] = 1;
     this.version[tribe]++;

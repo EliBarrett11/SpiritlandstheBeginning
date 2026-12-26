@@ -4,6 +4,28 @@ Newest entry at the top.
 
 ---
 
+## Step 157: dangerous nights, and a 10-minute day (2026-12-26)
+
+Elliott: the day/night cycle should influence line of sight, "making night time feel more dangerous, as well as an opportunity to attack", with a 10-minute cycle. Night travels round the planet, so it can be dark at your foe's village and day at yours. Built on the Shade update (step 154). Ends old saves.
+
+- **The rules know the night** (`sim/night.ts`, integers only): the sun's axis and the length of the day live there and the drawing uses them, so what looks dark is dark. On in every match (`startMatch.night`; `?night=0` off); off in the test ranges.
+- **Sight in full night**: people 60% (a warrior 22 m to 13), Spirit Circle 50%, Watch Towers 85% (45 m to 38), other buildings 25%. Shades keep all of theirs. It fades with the light. Nobody is stronger or weaker in a fight.
+- **Light is safety**: a lit door torch shows its tribe 12 m round it, a path brazier and a Campfire 14 m. Enemies put torches out within 3 m (as before), which opens a dark way in until a Kin passes and lights them again.
+- **Lanterns**: a Kin's lantern is seen from 30 m (45 m from a Watch Tower), with the 4 m round it. Warriors carry none; a disguised Shade does.
+- **Emberthrowers** no longer throw by themselves at an enemy over 10 m off that their tribe can't see.
+- **Notice**: "Night is falling" when it gets dark at your village. The badge's tip explains the rest.
+- **Rivals** (Normal and Hard): a wave that is ready waits up to 5 minutes to arrive in the dark, and by night a quarter of the free warriors watch the village. The wait counts towards the next wave.
+
+**Measured** (headless, no food, 40 min, Hard against Easy): maps 1 to 13: 22 of 30 raids came in the dark (Hard's 16 of 22); Hard ahead on 11 of 13. Without night on maps 1 to 14: 11 of 14. The rules take about 0.05 ms a tick more (0.62 against 0.57 at 50 people).
+
+**Tests:** full suite: 1,030 of 1,031 passed together; the last (400 people's sight pass under 2 ms) took 2.18 ms with everything running at once and passed by itself. The three speed tests `tick10a`, `tick10b`, `tick12a`, which miss their limits on this cloud machine in every step, were left out of that run. `test/night157.test.ts` is new (6 tests). In a real match in the browser the notice came at nightfall, with no errors.
+
+**Perf:** not measured on a real GPU; no shader changed.
+
+**Time:** reading 10 min, coding 15, measuring 25, tests 15.
+
+---
+
 ## Step 156: thunderstorms (2026-12-26)
 
 Elliott: "We should go ahead and add the thunderstorms too, I'll check everything soon anyway." The first of the weather design's rare events; the others still wait for the speed check. The look only: no rules read it yet (step 158 will).

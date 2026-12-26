@@ -1,5 +1,5 @@
 // Step 45 probe: the rules' tick and the AI's think time as tribes grow towards 200 each (4 tribes, 285 m planet).
-// TRIBES=4 MINUTES=30 SEED=1 LEVEL=hard BIRTH=a,b,c (fast births to reach the cap) PEACE=1 (no waves/spells) CAP=200
+// NIGHT=0 (no night) TRIBES=4 MINUTES=30 SEED=1 LEVEL=hard BIRTH=a,b,c (fast births to reach the cap) PEACE=1 (no waves/spells) CAP=200
 import { createServer } from 'vite';
 import { Session } from 'node:inspector/promises';
 import fs from 'node:fs';
@@ -21,7 +21,7 @@ try {
   const w = new World(seed);
   const sides = [0, 1, 2, 3].slice(0, tribes);
   for (const v of sides) { w.issue({ kind: 'setupVillage', village: v, huts: 3, kin: 12, wood: 5 }); w.issue({ kind: 'spawnCaller', village: v }); }
-  w.issue({ kind: 'startMatch', villages: sides, popCap: BUILD.popCap });
+  w.issue({ kind: 'startMatch', villages: sides, popCap: BUILD.popCap, night: Number(process.env.NIGHT ?? 1) });
   const rs = sides.map((v) => new RV.Rival(w, v, level, RV.nearestSide(w, v, sides)));
   let seg = [], ai = [];
   console.log(`planet ${p.radiusM} m, grid ${p.grid}, ${tribes} tribes, cap ${BUILD.popCap}`);

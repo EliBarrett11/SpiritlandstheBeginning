@@ -352,7 +352,7 @@ async function boot(): Promise<void> {
   // Step 8: the time of day is the rules' clock (World.clock); the renderer follows it (between ticks too). Setting it
   // goes through a command; until that runs, the hour asked for is shown.
   const day = { hour: timeParam === null ? CLOCK.start / 3600 : wrapHour(Number(timeParam)), evening: false, pending: 0 };
-  // Step 19: in a match the sky runs on its own day (5 minutes at 1x, from the rules' tick): the sun and moon circle the
+  // Step 19: in a match the sky runs on its own day (10 minutes at 1x, from the rules' tick): the sun and moon circle the
   // planet about an axis that puts every village near the equator. The rules' clock (village evenings) stays put,
   // so the Kin keep working through the night. The time keys and tools shift or hold this sky instead.
   const skyRun = { frame: null as SkyFrame | null, on: true, shift: 0 };
@@ -532,7 +532,7 @@ async function boot(): Promise<void> {
   // Step 15b: the match's screens (pause, end, the chip).
   const matchMode = startMode === 'match' && !viewMode && !unitView;
   if (matchMode && timeParam === null) {
-    skyRun.frame = matchSkyFrame(world.terrain.villages.map((v) => { const d = [0, 0, 0]; cubeToDir(v.face, v.i, v.j, d); return d; }));
+    skyRun.frame = matchSkyFrame(world.terrain.villages.map((v) => { const d = [0, 0, 0]; cubeToDir(v.face, v.i, v.j, d); return d; }), world.night.axis);
     pole.fromArray(skyRun.frame.pole);
     const F = skyRun.frame;
     const sunNow = [0, 0, 0];
@@ -576,7 +576,7 @@ async function boot(): Promise<void> {
     recorder.rivals(() => (rivals = rivalVillages.map((v) => new Rival(world, v, level, nearestSide(world, v, sides)))));
     rival = rivals[0] ?? null;
     // (Step 102: a saved match brings its own start command.)
-    if (rivals.length && !world.locked && !resuming) world.issue({ kind: 'startMatch', villages: sides, popCap: pop, wild: spellTestOn ? 0 : wild, weather: spellTestOn ? WEATHER_OFF : weather, food: spellTestOn || params.get('food') === '0' ? 0 : 1 });
+    if (rivals.length && !world.locked && !resuming) world.issue({ kind: 'startMatch', villages: sides, popCap: pop, wild: spellTestOn ? 0 : wild, weather: spellTestOn ? WEATHER_OFF : weather, food: spellTestOn || params.get('food') === '0' ? 0 : 1, night: spellTestOn || params.get('night') === '0' ? 0 : 1 });
     if (rivals.length && !spellTestOn && weather !== WEATHER_OFF && !gfx.simple) post.addClouds(atmosphere, seeThrough.over);
     screens?.showChip(true);
   };
