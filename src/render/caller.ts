@@ -1345,7 +1345,9 @@ export class CallerView {
       if (w.light <= 0.001) continue;
       const p = w.c.crystal.clone().addScaledVector(w.c.dir, 0.15);
       const k = w.light;
-      this.spiritLights.push({ x: p.x, y: p.y, z: p.z, r: SPIRIT.r * k, g: SPIRIT.g * k, b: SPIRIT.b * k, range: w.dist, flicker: 0.08, seed: w.c.id * 0.37 });
+      // (Mist Veil: a pale light, half as strong, so the mist round her stays the colour of mist.)
+      const tone = veilCast(w.c) ? VEIL_LIGHT : SPIRIT;
+      this.spiritLights.push({ x: p.x, y: p.y, z: p.z, r: tone.r * k, g: tone.g * k, b: tone.b * k, range: w.dist, flicker: 0.08, seed: w.c.id * 0.37 });
     }
     this.lights.forEach((l, i) => {
       const w = want[i];
@@ -1481,6 +1483,7 @@ function swarmCast(c: Caller): boolean {
  *  target as the rules' cast ends (castTicks 15). */
 const VEIL_CUE = 1.05;
 const VEIL_ACT = 1.9;
+const VEIL_LIGHT = new THREE.Color(0.38, 0.47, 0.5);
 function veilCast(c: Caller): boolean {
   return c.act?.spell === SPELL_VEIL && (c.act.name === 'cast-big' || c.act.name === 'cast-small');
 }

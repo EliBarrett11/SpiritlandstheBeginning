@@ -140,7 +140,7 @@ export class VeilFx {
     const d: N = length(vQ);
     // Soft from the middle out, torn into wisps by the noise.
     const soft: N = d.mul(d).oneMinus().max(0);
-    const body: N = soft.mul(soft).mul(smoothstep(0.3, 0.82, n.add(soft.mul(0.12))));
+    const body: N = soft.mul(soft).mul(smoothstep(0.36, 0.84, n.add(soft.mul(0.1))));
     // Thinned to nothing where it sinks into the ground.
     const h: N = dot(vW, vUp).sub(vG);
     const alpha: N = body.mul(vB.x).mul(smoothstep(-0.05, lookNum(VEIL_LOOK, 'groundFade'), h));
@@ -251,7 +251,7 @@ export class VeilFx {
             // (Drag 1.7: it comes to rest speed / 1.7 further out.)
             // Its front rolls up highest; all of it turns a little as it goes.
             const round = up.clone().cross(out).multiplyScalar(1.4 + 1.2 * s);
-            this.puff(x, out.multiplyScalar(b.r * 1.5 * s).add(round).addScaledVector(up, 0.1 + Math.random() * 0.35 + 0.35 * s * s), 0.6 + Math.random() * 0.7, 0.5, 2.0 + Math.random() * 2.2, 0.22 + Math.random() * 0.3, 1.7);
+            this.puff(x, out.multiplyScalar(b.r * 1.5 * s).add(round).addScaledVector(up, 0.1 + Math.random() * 0.35 + 0.35 * s * s), 0.6 + Math.random() * 0.7, 0.5, 1.8 + Math.random() * 2.2, 0.1 + Math.random() * 0.3, 1.7);
           }
         }
       }
@@ -263,7 +263,7 @@ export class VeilFx {
         const a = Math.random() * 6.28, rr = Math.sqrt(Math.random()) * b.r * 0.95;
         const x = b.at.clone().addScaledVector(e1, Math.cos(a) * rr).addScaledVector(e2, Math.sin(a) * rr);
         x.setLength(this.groundR(x) + 0.2 + Math.random() * 1.2);
-        this.puff(x, e1.clone().multiplyScalar(-Math.sin(a) * 0.9).addScaledVector(e2, Math.cos(a) * 0.9).addScaledVector(up, 0.08), 0.8 + Math.random() * 0.8, 0.3, 2.0 + Math.random() * 1.6, 0.16 + Math.random() * 0.2, 0.3);
+        this.puff(x, e1.clone().multiplyScalar(-Math.sin(a) * 0.9).addScaledVector(e2, Math.cos(a) * 0.9).addScaledVector(up, 0.08), 0.8 + Math.random() * 0.8, 0.3, 2.0 + Math.random() * 1.6, 0.1 + Math.random() * 0.24, 0.3);
       }
     }
     for (const [k, S] of this.banks) if (S.seen !== this.frame) this.banks.delete(k);

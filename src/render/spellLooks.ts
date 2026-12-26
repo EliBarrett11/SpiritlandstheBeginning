@@ -476,8 +476,8 @@ export const VEIL_LOOK: LookValues = {
   gather: 46, // wisps a second winding up to her palm
   run: 230, // wisps a second in the tongue running to the target
   // The bank where it lands.
-  burst: 150, // wisps as it breaks and rolls out
-  hang: 44, // wisps a second while it hangs
+  burst: 120, // wisps as it breaks and rolls out
+  hang: 34, // wisps a second while it hangs
   // The veiled.
   ghostColour: '#c3d3da', // what the player's own wash out to
   ghost: 0.3, // how far, over the whole body
