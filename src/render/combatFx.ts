@@ -259,9 +259,9 @@ export class CombatFx {
     // New impacts: a quick flash, the blast (flames, sparks, smoke) and a short, small ground fire.
     for (const im of impacts) {
       if (im.at <= this.lastImpact) continue;
-      const at = this.at(im.p, 0.15, new THREE.Vector3());
-      this.fire.burst(at.clone());
       this.fire.blaze(this.at(im.p, 0, new THREE.Vector3()), L.groundFireS, L.groundFireSize);
+      if (im.breath) continue;
+      this.fire.burst(this.at(im.p, 0.15, new THREE.Vector3()));
       this.flashes.push({ at: this.at(im.p, 0.4, new THREE.Vector3()), t: this.clock });
     }
     if (impacts.length) this.lastImpact = Math.max(this.lastImpact, impacts[impacts.length - 1].at);

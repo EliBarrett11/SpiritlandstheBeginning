@@ -879,6 +879,8 @@ export interface Ball {
 export interface Impact {
   readonly p: V;
   readonly at: number;
+  /** Step 170: a Night Drake's breath, not a fireball: the ground fire alone, no blast. */
+  readonly breath?: boolean;
 }
 /** Step 11a: a blow on its way (lands at tick at). */
 interface Blow {
@@ -3493,8 +3495,10 @@ export class Units {
   /** One tick of its breath: the ground ahead of and under it burns, and whoever is there (not her). */
   private drakeFire(b: Drake): void {
     const D = LAND.drake, T = this.tickNo, a = unitsFromCm(D.aheadCm), r = unitsFromCm(D.flameCm);
+    // (The flame takes a moment to come down.)
+    if (T < b.fireT + D.reachTicks) return;
     const at = onSphere([b.p[0] + Math.trunc((b.h[0] * a) / Q), b.p[1] + Math.trunc((b.h[1] * a) / Q), b.p[2] + Math.trunc((b.h[2] * a) / Q)]);
-    if ((T - b.fireT) % 3 === 0) this.impacts.push({ p: at, at: T });
+    if ((T - b.fireT) % 3 === 0) this.impacts.push({ p: at, at: T, breath: true });
     for (const u of [...this.list]) {
       if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || this.isCasterOf(u, b.village) || dist2(u.p, at) > r * r || this.altOf(u) > VESSEL.hitCm) continue;
       this.hurtUnit(u, D.flameDmg, null, b.p);

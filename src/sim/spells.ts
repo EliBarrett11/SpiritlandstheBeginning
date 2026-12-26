@@ -370,10 +370,10 @@ export const LAND = {
   /** (Step 170: a dragon. It hunts for ticks in all, resting restTicks between; picks from those within seekCm; roams
    * roamCm at a time. cruiseCm, huntCm, fireCm: how fast it flies (cm a tick). It eats whoever it gets within biteCm of
    * (eatTicks: how long they are seen in its jaws). Over a knot of people (knot of them within knotCm), every other hunt,
-   * it breathes fire for fireTicks from fireFromCm off: aheadCm ahead of it, flameCm round, flameDmg a tick to people and
+   * it breathes fire for fireTicks from fireFromCm off, which reaches the ground after reachTicks: aheadCm ahead of it, flameCm round, flameDmg a tick to people and
    * flameHut to buildings. hp: the Emberthrowers' fireballs that come within hitCm of it wear it down, thrown from up to
    * shotCm at one highCm up; a Sky Spear within spearCm of it takes a quarter.) */
-  drake: { ticks: 2100, firstTicks: 15, restTicks: 55, seekCm: 7000, roamCm: 6000, cruiseCm: 85, huntCm: 115, fireCm: 80, biteCm: 160, eatTicks: 13, knot: 3, knotCm: 500, fireFromCm: 1400, fireTicks: 18, aheadCm: 600, flameCm: 230, flameDmg: 11, flameHut: 14, hp: 1080, hitCm: 500, shotCm: 1900, highCm: 800, spearCm: 1200 },
+  drake: { ticks: 2100, firstTicks: 15, restTicks: 55, seekCm: 7000, roamCm: 6000, cruiseCm: 85, huntCm: 115, fireCm: 80, biteCm: 160, eatTicks: 13, knot: 3, knotCm: 500, fireFromCm: 1400, fireTicks: 18, reachTicks: 4, aheadCm: 600, flameCm: 230, flameDmg: 11, flameHut: 14, hp: 1080, hitCm: 500, shotCm: 1900, highCm: 800, spearCm: 1200 },
   /** Spell book batch 6. Last Gathering: the stone ring's least radius (cm), how far they look for a foe (cm). Swallowed Sun: how long (ticks), and what the others
    * keep of their sight and income (per cent). */
   /** (Step 167: the ring grows with the people in it, perManCm each, up to ringMaxCm; openPct of it must be clear, dry
