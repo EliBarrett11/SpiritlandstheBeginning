@@ -6,7 +6,7 @@ Newest entry at the top.
 
 ## Step 157: dangerous nights, and a 10-minute day (2026-12-26)
 
-Elliott: the day/night cycle should influence line of sight, "making night time feel more dangerous, as well as an opportunity to attack", with a 10-minute cycle. Night travels round the planet, so it can be dark at your foe's village and day at yours. Built on the Shade update (step 154). Ends old saves.
+Elliott: the day/night cycle should influence line of sight, "making night time feel more dangerous, as well as an opportunity to attack", with a 10-minute cycle. Night travels round the planet, so it can be dark at your foe's village and day at yours. Built on the Shade update (step 154). (Steps 154 and 158 went live first, so the label stays v158.) Ends old saves.
 
 - **The rules know the night** (`sim/night.ts`, integers only): the sun's axis and the length of the day live there and the drawing uses them, so what looks dark is dark. On in every match (`startMatch.night`; `?night=0` off); off in the test ranges.
 - **Sight in full night**: people 60% (a warrior 22 m to 13), Spirit Circle 50%, Watch Towers 85% (45 m to 38), other buildings 25%. Shades keep all of theirs. It fades with the light. Nobody is stronger or weaker in a fight.
@@ -18,11 +18,66 @@ Elliott: the day/night cycle should influence line of sight, "making night time 
 
 **Measured** (headless, no food, 40 min, Hard against Easy): maps 1 to 13: 22 of 30 raids came in the dark (Hard's 16 of 22); Hard ahead on 11 of 13. Without night on maps 1 to 14: 11 of 14. The rules take about 0.05 ms a tick more (0.62 against 0.57 at 50 people).
 
-**Tests:** full suite: 1,030 of 1,031 passed together; the last (400 people's sight pass under 2 ms) took 2.18 ms with everything running at once and passed by itself. The three speed tests `tick10a`, `tick10b`, `tick12a`, which miss their limits on this cloud machine in every step, were left out of that run. `test/night157.test.ts` is new (6 tests). In a real match in the browser the notice came at nightfall, with no errors.
+**Tests:** full suite: 1,030 of 1,031 passed together; the last (400 people's sight pass under 2 ms) took 2.18 ms with everything running at once and passed by itself. The three speed tests `tick10a`, `tick10b`, `tick12a`, which miss their limits on this cloud machine in every step, were left out of that run. `test/night157.test.ts` is new (6 tests). In a real match in the browser the notice came at nightfall, with no errors. After joining steps 154, 156 and 158: 1,049 of 1,050 together, the same speed limit passing by itself.
 
 **Perf:** not measured on a real GPU; no shader changed.
 
 **Time:** reading 10 min, coding 15, measuring 25, tests 15.
+
+---
+
+## Step 154: Shades scout and infiltrate (2026-12-26)
+
+Elliott wanted Shades to be a hybrid of scout and infiltrator, trained to learn about the map, the enemy's people and buildings: "That sounds awesome, really cool update" on the plan. (Steps 153, 155, 156 and 158 went live first, so the label stays v158.) Ends old saves.
+
+- **Keen eyes:** a Shade sees 35 m (`VISION.shadeM`).
+- **Lookout (U):** it kneels, and after 3 s still it is hidden and sees 50 m (`VISION.lookoutM`). Enemies notice it within 8 m, an enemy Shade within 15 m, a Watch Tower within 25 m. Moving or fighting ends it. Shift+U queues it after a walk.
+- **Mark (Y, or right-click an enemy while in disguise or on Lookout):** the enemy and up to 11 of its tribe within 8 m of it stay on the map for a minute, through the fog, ringed on the ground view and the minimap. One mark per Shade.
+- **Steal secrets:** right-click an enemy building in disguise. After 5 s inside its reach: a lodge tells the army, a Storehouse or woodpile the food and wood, the Spirit Circle the ready spells. A card beside the minimap shows it, kept up to date, for 2 minutes. The robbed tribe isn't told.
+- **Fair:** same speed as everyone, weak in open fights, found by Shades and towers (step 152).
+- **Rivals:** Normal keeps up to 2 Shades, Hard up to 3 (Easy none). One guards home, the others travel in disguise, mark, steal and come back; on Hard they also set a fire. What they learn feeds their army estimate, raids and Spirit Ward. They don't see your hidden Lookouts.
+- All numbers are in `SCOUT` (`src/sim/scouting.ts`) and `VISION` (`vision.ts`). A unit's plain sight is `World.baseSightM`; `eyes()` then applies terrain and spells. Rival Shades: `src/ai/spies.ts`.
+
+**Tried in a browser** (software graphics, 960 x 540): the mark's rings, stealing from a lodge and its card, Lookout and the unit's status line. The card slid under the top bar in a small window and had the wrong font; both fixed.
+
+**Measured:** rival duels, 40 min without food, maps 1 to 10, 15 and 21: Hard ahead of Easy on all 12, 6 won outright.
+
+**Tests:** 1015 of 1016 passed on the merged version, new `shades154.test.ts` (10) included. The other, `match16b`, pinned map 21, where Easy now keeps 17 Kin (12 allowed); it looks at map 1 instead and passes. On maps 1-8, 10 and 21, before step 155 was merged, Hard started outposts on 2 of 10, as it did on step 153. The speed limits (`tick10a`, `tick10b`, `tick12a`) fail on this cloud machine, as they did before; next to main at step 155 on the same machine the rules run as fast (day 3.5 to 4.0 ms a tick against 3.5 to 4.2). Joined with steps 156 and 158 before going live: 1043 of 1043 passed (speed limits left out).
+
+**Perf:** not measured on a real GPU (cloud machine): please press F3 with Shades about. No shader changed.
+
+**Time:** about 2 h: waiting for step 152 and planning 60 min, coding and tuning rivals 30, tests and browser 45. Wasted: about 20 min on a browser try-out without the people files, and beside the full tests, where the page timed out.
+
+---
+
+## Step 158: the land and the sky help spells (2026-12-26)
+
+Elliott: "Can we make certain weather conditions and terrain effect the charge speed and strength of certain spells?", then "These look great!" to the plan. Rules in `sim/spellNature.ts` (what helps what) and `sim/skyKinds.ts` (what falls where); numbers are starting points.
+
+| Spell | Stronger where it lands (25%) | Charges faster under this sky, over your Spiritcaller (50%) |
+|---|---|---|
+| Ember Rain | Ashlands: wider | falling ash; a third slower in rain or snow |
+| Fire Mountain | Ashlands: more lava, for longer, more bombs | |
+| Sea's Hunger | Mirefen, Saltshore: wider | rain |
+| Stinging Swarm | Greenwild, Mirefen: wider | |
+| Whirlwind | Sunscar, Goldgrass: travels further | sandstorm |
+| Earthshake | Stonecrown: wider, longer rifts | |
+| Sky Spear | a thunderstorm there: jumps to 5 people, not 3 | thunderstorm |
+
+- **The rules' sky** (`Weather.skyAt`) uses the same sums and the same mark as the badge, in whole numbers; a test checks the two agree at thousands of places. Where the badge says rain, it counts as rain.
+- **Told**: a helped spell glows gold on the spell bar with "+50%" in its corner; a hindered one is dimmed, with "−33%". The card says what helps it and whether something does now. Aiming where the ground (or a storm) helps draws a gold ring round the target, at the wider size, with words beside the cursor ("Ashlands: 25% wider").
+- **Rivals** charge what the sky helps now or within a minute, count the extra strength when they pick a target, and keep their last Sky Spear for a storm that is on its way (never when an enemy Spiritcaller is in reach).
+- **Where nothing happens**: weather Off gives no faster charging. A planet that is all Greenwood has no ground that strengthens a spell. Greenwood, Frostmoor and Emberleaf strengthen none; on Goldgrass, Stonecrown and Frostmoor only a thunderstorm speeds one up.
+- Test page: `?weathertest=1` now tells the rules about its front, and your Spiritcaller comes along to the place you pick, so the spell bar shows what the front does.
+- **Old saves end** with this update (the rules changed).
+
+**Tests:** 1031 of 1032 passed together, new `spellNature158.test.ts` included. The other, a Stinging Swarm test in `vessels152`, makes its own swarm by hand and needed the new size field; it passes now. The speed limits (`tick10a`, `tick10b`, `tick12a`) were left out: they fail on this cloud machine for older versions too.
+
+**Shots:** project files `shots/step-158/`.
+
+**Perf:** not measured (cloud machine). No shader changed. The rules look at the sky once a second for each tribe.
+
+**Time:** reading 10 min, coding 10, tests 15, pictures 25. Wasted: 5 min on pictures and tests together, which ran the machine out of memory.
 
 ---
 
@@ -43,30 +98,6 @@ Elliott: "We should go ahead and add the thunderstorms too, I'll check everythin
 **Perf:** not measured (cloud machine): please press F3 under a storm. The lightning adds one short sum a pixel to every lit thing, no textures.
 
 **Time:** reading 10 min, coding 10, pictures 45, tests 10. Wasted: 12 min on a build without the people files (`npm run people` first) and old preview servers left running.
-
----
-
-## Step 154: Shades scout and infiltrate (2026-12-26)
-
-Elliott wanted Shades to be a hybrid of scout and infiltrator, trained to learn about the map, the enemy's people and buildings: "That sounds awesome, really cool update" on the plan. (Steps 153 and 155 went live first, so the label stays v155.) Ends old saves.
-
-- **Keen eyes:** a Shade sees 35 m (`VISION.shadeM`).
-- **Lookout (U):** it kneels, and after 3 s still it is hidden and sees 50 m (`VISION.lookoutM`). Enemies notice it within 8 m, an enemy Shade within 15 m, a Watch Tower within 25 m. Moving or fighting ends it. Shift+U queues it after a walk.
-- **Mark (Y, or right-click an enemy while in disguise or on Lookout):** the enemy and up to 11 of its tribe within 8 m of it stay on the map for a minute, through the fog, ringed on the ground view and the minimap. One mark per Shade.
-- **Steal secrets:** right-click an enemy building in disguise. After 5 s inside its reach: a lodge tells the army, a Storehouse or woodpile the food and wood, the Spirit Circle the ready spells. A card beside the minimap shows it, kept up to date, for 2 minutes. The robbed tribe isn't told.
-- **Fair:** same speed as everyone, weak in open fights, found by Shades and towers (step 152).
-- **Rivals:** Normal keeps up to 2 Shades, Hard up to 3 (Easy none). One guards home, the others travel in disguise, mark, steal and come back; on Hard they also set a fire. What they learn feeds their army estimate, raids and Spirit Ward. They don't see your hidden Lookouts.
-- All numbers are in `SCOUT` (`src/sim/scouting.ts`) and `VISION` (`vision.ts`). A unit's plain sight is `World.baseSightM`; `eyes()` then applies terrain and spells. Rival Shades: `src/ai/spies.ts`.
-
-**Tried in a browser** (software graphics, 960 x 540): the mark's rings, stealing from a lodge and its card, Lookout and the unit's status line. The card slid under the top bar in a small window and had the wrong font; both fixed.
-
-**Measured:** rival duels, 40 min without food, maps 1 to 10, 15 and 21: Hard ahead of Easy on all 12, 6 won outright.
-
-**Tests:** 1015 of 1016 passed on the merged version, new `shades154.test.ts` (10) included. The other, `match16b`, pinned map 21, where Easy now keeps 17 Kin (12 allowed); it looks at map 1 instead and passes. On maps 1-8, 10 and 21, before step 155 was merged, Hard started outposts on 2 of 10, as it did on step 153. The speed limits (`tick10a`, `tick10b`, `tick12a`) fail on this cloud machine, as they did before; next to main at step 155 on the same machine the rules run as fast (day 3.5 to 4.0 ms a tick against 3.5 to 4.2).
-
-**Perf:** not measured on a real GPU (cloud machine): please press F3 with Shades about. No shader changed.
-
-**Time:** about 2 h: waiting for step 152 and planning 60 min, coding and tuning rivals 30, tests and browser 45. Wasted: about 20 min on a browser try-out without the people files, and beside the full tests, where the page timed out.
 
 ---
 

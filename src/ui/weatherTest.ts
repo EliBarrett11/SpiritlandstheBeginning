@@ -3,7 +3,8 @@
  * Pick a place (the village, each terrain on this planet, the open sea), a front, where it stands (coming in, overhead,
  * going, or drifting past), the time of day there and how high to look from.
  *
- * Interface only: it makes up the fronts that are drawn; the match's own weather is off here.
+ * It makes up the fronts that are drawn; the match's own weather is off here. Step 158: the rules are told where the
+ * front stands (pin), so the spells it helps or hinders show it.
  */
 import { GRID_N, PLANET_RADIUS_M } from '../sim/planetConstants';
 import { EMBERLEAF, FROSTMOOR, GREENWILD, GREENWOOD, MIREFEN, STONECROWN, TERRAINS } from '../sim/planetSettings';
@@ -21,10 +22,16 @@ export interface WeatherTestHooks {
   setView(dir: V3, toward: V3, altitude: number): void;
   /** Makes it this hour at a place; the sky then stands still, or runs on. */
   setHour(dir: V3, hour: number, run: boolean): void;
+  /** Step 158: the front the rules know of (null: none). */
+  /** Step 158: your Spiritcaller is put down at a place (her spells feel the sky there). */
+  bring(dir: V3): void;
+  pin(front: { dir: V3; radiusM: number; storm: boolean } | null): void;
 }
 
 /** A front of the middle size (150 m across). */
 const RADIUS_M = 75;
+/** Places she isn't taken to. */
+const NO_VISIT = ['Open sea', 'High peak'];
 const FRONTS = [['None', 0], ['Light', 0.6], ['Heavy', 1], ['Thunderstorm', 1]] as const;
 const THUNDER = 3;
 /** Where the front's centre stands, metres along the wind from the place looked at. */
@@ -61,6 +68,7 @@ export class WeatherTest {
   private speed = 1;
   private past = -PAST_M;
   private started = false;
+  private pinned = '';
 
   constructor(private readonly h: WeatherTestHooks) {
     this.spots = [{ name: 'Village', dir: unit(h.home) }, ...findSpots(h.terrain)];
@@ -90,6 +98,7 @@ export class WeatherTest {
     this.view = c.view ?? this.view;
     this.speed = c.speed ?? this.speed;
     if (moved) this.look();
+    if (c.place !== undefined && !NO_VISIT.includes(this.spots[this.spot].name)) this.h.bring(this.spots[this.spot].dir);
     if (timed) this.h.setHour(this.spots[this.spot].dir, HOURS[this.hour][1], this.run);
     this.draw();
   }
@@ -112,6 +121,11 @@ export class WeatherTest {
       this.set({ place: this.spot });
     }
     if (this.where === PLACES_M.length) this.past = this.past > PAST_M ? -PAST_M : this.past + dt * SPEEDS[this.speed][1];
+    // (Told again only when it has moved 2 m.)
+    const f = this.fronts(0)[0], key = f ? `${this.front}:${f.dir.map((x) => Math.round((x * PLANET_RADIUS_M) / 2)).join()}` : '';
+    if (key === this.pinned) return;
+    this.pinned = key;
+    this.h.pin(f ? { dir: f.dir, radiusM: f.radiusM, storm: f.storm > 0 } : null);
   }
 
   /** The front to draw, `ahead` seconds from now. */

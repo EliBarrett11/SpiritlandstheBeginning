@@ -731,3 +731,21 @@ canvas { display: block; touch-action: none; }
 .spell-warning small { display: block; font-size: 13px; font-weight: 500; opacity: 0.85; }
 .alert-spell { border-left-color: #ff7a3c; color: #ffdcc4; }
 @media (max-width: 1500px) { .inspect-card { left: auto; right: 1em; transform: none; } }
+
+/* Step 158: a spell the sky helps glows and breathes; one it hinders is dimmed. */
+.spell-tablet.blessed { outline: 0.1em solid rgba(255, 214, 120, 0.9); outline-offset: -0.06em; filter: brightness(1.12) saturate(1.15); animation: spell-blessed 2.4s ease-in-out infinite; }
+.spell-tablet.blessed .spell-share, .spell-tablet.on.blessed .spell-share { color: #ffd678; }
+.spell-tablet.hindered .spell-share, .spell-tablet.on.hindered .spell-share { color: #9fb4c8; }
+.spell-tablet.hindered .spell-glyph { opacity: 0.6; }
+.spell-pace { position: absolute; right: 0.3em; top: 0.3em; font: 700 0.6em/1 system-ui, 'Segoe UI', sans-serif; padding: 0.2em 0.3em; border-radius: 0.3em; color: #2a1a04; background: #ffd678; }
+.spell-pace:empty { display: none; }
+.spell-tablet.hindered .spell-pace { color: #dfe9f2; background: #3d5066; }
+@keyframes spell-blessed {
+  0%, 100% { box-shadow: 0 0 0.5em rgba(255, 200, 90, 0.45), inset 0 0 0.6em rgba(255, 200, 90, 0.2); }
+  50% { box-shadow: 0 0 1.3em rgba(255, 200, 90, 0.95), inset 0 0 1em rgba(255, 200, 90, 0.4); }
+}
+@media (prefers-reduced-motion: reduce) { .spell-tablet.blessed { animation: none; box-shadow: 0 0 1em rgba(255, 200, 90, 0.8); } }
+.spell-card-nature { font-size: 0.85em; margin-top: 0.45em; color: #ffd678; }
+.spell-card-now { font-size: 0.85em; margin-top: 0.25em; font-weight: 700; color: #ffe2a0; }
+.spell-card-now.slow { color: #9fb4c8; }
+.spell-aim-bonus { position: fixed; z-index: 30; pointer-events: none; padding: 0.25em 0.6em; border-radius: 0.4em; font: 700 15px/1.3 'Palatino Linotype', 'Book Antiqua', Georgia, serif; color: #ffe2a0; background: rgba(20, 14, 8, 0.82); border: 1px solid rgba(255, 214, 120, 0.7); box-shadow: 0 0 0.8em rgba(255, 200, 90, 0.35); white-space: nowrap; }

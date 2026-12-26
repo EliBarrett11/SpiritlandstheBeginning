@@ -34,6 +34,9 @@
  * one). Units are bucketed by that id each tick; points are about 3 m apart, so everyone within 3 m of a unit is in its
  * point's 3 x 3 neighbourhood. Obstacles are registered on every point near them, so a unit checks only its own point.
  */
+import { SKY_STORM } from './skyKinds';
+import { STORM_CHAIN, strengthOn } from './spellNature';
+import type { Weather } from './weather';
 import { cubePos, FACES, isqrt, pointIndex, spherifyInt, SPHERE_UNITS, type CubePoint } from './cube';
 import { FACE_POINTS, GRID_N, MATCH_SCALE, PLANET_RADIUS_M } from './planetConstants';
 import { Rng } from './rng';
@@ -1361,6 +1364,11 @@ export class Units {
       lavaCooled: (pts) => { for (const pt of pts) this.paths.setHot(pt, false); },
       manaCounts: (v) => this.manaCounts(v),
       manaPct: (v) => FOOD.manaPct[this.food.fed[v] ?? 1],
+      skyOver: (v) => {
+        const her = this.list.find((u) => u.type === CALLER && u.village === v && u.state === ALIVE && !u.phantomT);
+        return her ? this.skyAt(her.p) : 0;
+      },
+      strengthAt: (spell, at) => this.strengthAt(spell, at),
       manaTakers: (v) => this.manaTakers(v),
       quake: (at, r, village, wave) => this.quake(at, r, village, wave),
       rift: (at, pts, village) => this.rift(at, pts, village),
@@ -1398,6 +1406,28 @@ export class Units {
   }
 
   // ---------------------------------------------------------------- step 12a: praying, casting, the ground changing
+  /** Step 158: the match's weather (World sets it): the sky over a Spiritcaller, and over where a Sky Spear lands. */
+  weather: Weather | null = null;
+
+  /** Step 158: the sky over a place (SKY_ bits), `ahead` ticks from now. */
+  skyAt(p: readonly number[], ahead = 0): number {
+    const W = this.weather;
+    if (!W) return 0;
+    const g = this.graph, pt = g.nearest(p, g.locate(p));
+    return W.skyAt([p[0], p[1], p[2]], this.tickNo + ahead, this.terrain.terrainAt(g.face[pt], g.idx[pt]), this.heightAt(pt));
+  }
+
+  /** Step 158: how strong a spell is on the ground at a place (per cent, spellNature.ts). */
+  strengthAt(spell: number, at: readonly number[]): number {
+    return strengthOn(spell, this.terrainOf(at));
+  }
+
+  /** Step 158: the terrain at a place (planetSettings.ts). */
+  terrainOf(at: readonly number[]): number {
+    const g = this.graph, pt = g.nearest(at, g.locate(at));
+    return this.terrain.terrainAt(g.face[pt], g.idx[pt]);
+  }
+
   /** Step 135: who makes a village's mana, by what they are doing (never a phantom or a Wanderer). */
   manaCounts(v: number): ManaCounts {
     const c: ManaCounts = { caller: 0, working: 0, resting: 0, idle: 0, warMoving: 0, warIdle: 0 };
@@ -2147,7 +2177,7 @@ export class Units {
   readonly bolts: { id: number; village: number; caster: number; from: V; to: V; t0: number; arrive: number; /** Step 152: the enemy it follows (none: 0). */ mark?: number }[] = [];
   /** Swarms: over `at` until tick `until`. */
   /** Swarms: where each is now (`at`, step 61: it creeps after her enemies), where it landed (`o`), and where it is going. */
-  readonly swarms: { id: number; village: number; at: V; o: V; to: V; t0: number; until: number }[] = [];
+  readonly swarms: { id: number; village: number; at: V; o: V; to: V; t0: number; until: number; /** Step 158: how far round it stings (cm). */ rCm: number }[] = [];
   /** Whirlwinds: at `p`, moving along `dir` (a tangent, length Q) until tick `until`. */
   readonly winds: Wind[] = [];
   /** Step 30: hits on Spirit Wards (the warded one, where the blow or spell came from, when; spell: a throw it
@@ -2164,17 +2194,19 @@ export class Units {
       return;
     }
     const id = this.magicId++;
+    // Step 158: how strong it is on this ground (a wider swarm, a whirlwind that goes on further).
+    const pct = this.strengthAt(u.spell, at);
     if (u.spell === SPELL_BOLT) {
       const from: V = [u.p[0], u.p[1], u.p[2]];
       const cm = Math.trunc((isqrt(dist2(from, at)) * PLANET_RADIUS_M * 100) / SPHERE_UNITS);
       this.bolts.push({ id, village: u.village, caster: u.id, from, to: at, t0: this.tickNo, arrive: this.tickNo + Math.max(1, Math.trunc(cm / MAGIC.bolt.speedCm)), mark: u.castU });
     } else if (u.spell === SPELL_SWARM) {
-      this.swarms.push({ id, village: u.village, at, o: [at[0], at[1], at[2]], to: [at[0], at[1], at[2]], t0: this.tickNo, until: this.tickNo + MAGIC.swarm.ticks });
+      this.swarms.push({ id, village: u.village, at, o: [at[0], at[1], at[2]], to: [at[0], at[1], at[2]], t0: this.tickNo, until: this.tickNo + MAGIC.swarm.ticks, rCm: Math.trunc((MAGIC.swarm.radiusCm * pct) / 100) });
     } else if (u.spell === SPELL_WIND) {
       let dir = scaleTo(tangent([at[0] - u.p[0], at[1] - u.p[1], at[2] - u.p[2]], at), Q);
       if (!len(dir)) dir = scaleTo(tangent([u.h[0], u.h[1], u.h[2]], at), Q);
       const side = scaleTo(crossR(at, dir), Q);
-      this.winds.push({ id, village: u.village, p: at, dir: [dir[0], dir[1], dir[2]], base: dir, o: [at[0], at[1], at[2]], side0: side, ang: 0, t0: this.tickNo, until: this.tickNo + MAGIC.wind.ticks });
+      this.winds.push({ id, village: u.village, p: at, dir: [dir[0], dir[1], dir[2]], base: dir, o: [at[0], at[1], at[2]], side0: side, ang: 0, t0: this.tickNo, until: this.tickNo + Math.trunc((MAGIC.wind.ticks * pct) / 100) });
     }
   }
 
@@ -2788,7 +2820,9 @@ export class Units {
       if (best.state === ALIVE || best.state === DOWN) this.knock(best, hit, 0);
       // The chain: each jump from the last one hit to the nearest not yet struck.
       let from = hit;
-      for (let k = 0; k < S.chainN; k++) {
+      // Step 158: in a thunderstorm it jumps on to more.
+      const jumps = this.skyAt(hit) & SKY_STORM ? STORM_CHAIN : S.chainN;
+      for (let k = 0; k < jumps; k++) {
         const n = near(from, unitsFromCm(S.chainCm), struck);
         if (!n) break;
         struck.add(n.id);
@@ -3006,7 +3040,7 @@ export class Units {
 
   /** Step 61 (Elliott): a Stinging Swarm flies about after crowds of her enemies (never far from where it landed);
    * every enemy it passes through runs off a random way in a panic for a while. No damage; never her own tribe. */
-  private swarmTick(s: { id: number; village: number; at: V; o: V; to: V; t0: number }, T: number): void {
+  private swarmTick(s: { id: number; village: number; at: V; o: V; to: V; t0: number; rCm: number }, T: number): void {
     const M = MAGIC.swarm;
     const foe = (u: Unit): boolean => u.village !== s.village && !u.phantomT;
     const roam = unitsFromCm(M.roamCm);
@@ -3045,7 +3079,7 @@ export class Units {
     }
     if ((T - s.t0) % M.every !== 0) return;
     const fr = unitsFromCm(M.fleeCm);
-    for (const u of this.peopleNear(s.at, unitsFromCm(M.radiusCm))) {
+    for (const u of this.peopleNear(s.at, unitsFromCm(s.rCm))) {
       if (!foe(u) || u.state !== ALIVE || u.type === CALLER || u.fearT > T) continue;
       // Step 152: those in a canoe or a balloon leap out of it (all but a Spiritcaller).
       if (u.vessel) {

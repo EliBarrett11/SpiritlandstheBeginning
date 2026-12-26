@@ -468,7 +468,7 @@ export class SpellView {
         burning.push(p.addScaledVector(p.clone().normalize(), u.state === DOWN ? 0.3 : 0.9));
       }
     }
-    const storms: EmberStorm[] = U.spells.rains.map((r) => ({ id: r.id, at: this.dirAt(r.at, new THREE.Vector3()), r: LAND.embers.radiusCm / 100, t: (tick + alpha - r.t0) / 10, last: (r.until - r.t0) / 10 }));
+    const storms: EmberStorm[] = U.spells.rains.map((r) => ({ id: r.id, at: this.dirAt(r.at, new THREE.Vector3()), r: (r.r * R) / SPHERE_UNITS, t: (tick + alpha - r.t0) / 10, last: (r.until - r.t0) / 10 }));
     const clumps: EmberClump[] = U.spells.stones.map((st) => ({ id: st.id, at: this.dirAt(st.at, new THREE.Vector3()), k: Math.min(1, Math.max(0, (tick + alpha - st.t0) / Math.max(1, st.lands - st.t0))) }));
     this.embers.update(dt * this.fxRate, this.d.camera, eCasts, storms, clumps, burning, fireSrc, dt);
     // Call of Kin: orbs in flight (from her hand as it opened), the called kneeling in light, each one as it turns.
@@ -501,7 +501,6 @@ export class SpellView {
     // Stinging Swarm (step 61): the knot round her bead as she whirls, the ribbon to the target from her thrust, the
     // swarm while the rules have it, and a knot round each head it panicked (near it).
     {
-      const SW = MAGIC.swarm;
       const ct = SPELLS[SPELL_SWARM].castTicks;
       const sKnots: SwarmKnot[] = [], sStreams: SwarmStream[] = [];
       for (const u of U.list) {
@@ -511,9 +510,9 @@ export class SpellView {
         if (bead && s >= SWARM_STIR && s < SWARM_THROW + 0.15) sKnots.push({ at: bead.clone(), k: Math.min(1, (s - SWARM_STIR) / 0.4) * (s < SWARM_THROW ? 1 : 1 - (s - SWARM_THROW) / 0.15) });
         if (s >= SWARM_THROW) sStreams.push({ key: u.id * 100000 + u.castTick, from: bead, to: this.dirAt(u.castAt, new THREE.Vector3()), k: Math.min(1, (s - SWARM_THROW) / Math.max(0.1, ct / 10 - SWARM_THROW)) });
       }
-      const sClouds: SwarmCloud[] = U.swarms.map((sw) => ({ id: sw.id, at: this.dirAt(sw.at, new THREE.Vector3()), r: SW.radiusCm / 100, t: (tick + alpha - sw.t0) / 10, left: (sw.until - tick - alpha) / 10 }));
+      const sClouds: SwarmCloud[] = U.swarms.map((sw) => ({ id: sw.id, at: this.dirAt(sw.at, new THREE.Vector3()), r: sw.rCm / 100, t: (tick + alpha - sw.t0) / 10, left: (sw.until - tick - alpha) / 10 }));
       if (U.swarms.length) {
-        const kr = ((SW.radiusCm + 900) * SPHERE_UNITS) / (R * 100);
+        const kr = ((Math.max(...U.swarms.map((sw) => sw.rCm)) + 900) * SPHERE_UNITS) / (R * 100);
         const near = (a: readonly number[], b: readonly number[]): boolean => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2 <= kr * kr;
         for (const u of U.list) {
           if (u.fearT <= tick || u.state !== ALIVE || u.inside || !U.swarms.some((sw) => near(u.p, sw.at))) continue;
@@ -562,7 +561,7 @@ export class SpellView {
       at: this.dirAt(e.at, new THREE.Vector3()),
       t: (tick + alpha - (e.heave - LAND.mountain.heaveTick)) / 10,
       erupt: e.t0 >= 0 ? (tick + alpha - e.t0) / 10 : -1,
-      last: LAND.lava.pourTicks / 10,
+      last: (LAND.lava.pourTicks * e.pct) / 1000,
     }));
     const mBombs: MountainBomb[] = U.spells.bombs.map((b) => ({ id: b.id, from: this.dirAt(b.from, new THREE.Vector3()), to: this.dirAt(b.at, new THREE.Vector3()), k: Math.min(1, Math.max(0, (tick + alpha - b.t0) / Math.max(1, b.lands - b.t0))), fly: (b.lands - b.t0) / 10 }));
     this.mountain.update(dt * this.fxRate, this.d.camera, mCasts, mounts, mBombs, fireSrc, dt);
@@ -580,7 +579,7 @@ export class SpellView {
         for (let i = q.arms[a]; i < end; i++) arm.push(this.pointAt(q.rift[i], new THREE.Vector3()));
         arms.push(arm);
       }
-      return { id: q.id, at: this.dirAt(q.at, new THREE.Vector3()), t: (tick + alpha - q.t0) / 10, last: LQ.ticks / 10, riftAt: LQ.riftTick / 10, arms, r: LQ.radiusCm / 100, wave: LQ.waveTicks / 10 };
+      return { id: q.id, at: this.dirAt(q.at, new THREE.Vector3()), t: (tick + alpha - q.t0) / 10, last: LQ.ticks / 10, riftAt: LQ.riftTick / 10, arms, r: (LQ.radiusCm * q.pct) / 10000, wave: LQ.waveTicks / 10 };
     });
     const near = (at: THREE.Vector3, r: number): QuakeBuilding[] => {
       const out: QuakeBuilding[] = [];
@@ -627,7 +626,7 @@ export class SpellView {
     const HG = LAND.hunger;
     const hNow: HungerNow[] = [];
     for (const m of U.spells.morphs)
-      if (m.spell === SPELL_HUNGER) hNow.push({ id: m.id, at: this.dirAt(m.at, new THREE.Vector3()), r: HG.radiusCm / 100, t: (tick + alpha - m.t0) / 10, last: m.end / 10 });
+      if (m.spell === SPELL_HUNGER) hNow.push({ id: m.id, at: this.dirAt(m.at, new THREE.Vector3()), r: (HG.radiusCm * m.pct) / 10000, t: (tick + alpha - m.t0) / 10, last: m.end / 10 });
     this.hunger.update(dt * this.fxRate, this.d.camera.position, hNow, fireSrc);
   }
 

@@ -10,11 +10,14 @@ import { CALLER, ALIVE } from '../sim/units';
 import { SPHERE_UNITS } from '../sim/cube';
 import { LAND, SPELLS, SPELL_GATHER, SPELL_SUN, SPELL_FEATHER, SPELL_GATE, SPELL_RAPTOR, SPELL_STEP, SPELL_BIND, SPELL_BOLT, SPELL_SWARM, SPELL_WIND, MAGIC, SPELL_CALL, SPELL_HOST, SPELL_MIRROR, SPELL_TRANCE, SPELL_EMBERS, SPELL_HOWL, SPELL_SICK, SPELL_SPEAR, SPELL_FEVER, SPELL_HAVEN, SPELL_HUSH, SPELL_MEND, SPELL_SWIFT, SPELL_VEIL, SPELL_WARD, SPELL_BRIDGE, SPELL_COUNT, SPELL_HUNGER, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_STAR, SPELL_TIDE, SPELL_WALL, SPELL_WILD, Spells } from '../sim/spells';
 import type { GameCamera } from '../render/camera';
+import { aimText } from '../sim/spellNature';
 import { GHOST_LAVA, GHOST_OK, SpellGhost } from '../render/spellGhost';
 
 /** Step 102: her reach: pale, and amber when the aim is past it (she will walk closer first). */
 const REACH = new THREE.Color(0.95, 0.92, 0.8);
 const REACH_FAR = new THREE.Color(1.0, 0.62, 0.2);
+/** Step 158: the ring round a spell the ground (or a thunderstorm) makes stronger. */
+const GHOST_BONUS = new THREE.Color(1.0, 0.78, 0.3);
 const GHOST_WATER = new THREE.Color(0.35, 0.65, 1.0);
 const GHOST_LEAF = new THREE.Color(0.45, 0.9, 0.3);
 /** Batch 2: each blessing's ring colour (shared with the view's zone rings). */
@@ -67,6 +70,8 @@ export class SpellInput {
   private fan: THREE.Vector3[] = [];
   private fanAt = new THREE.Vector3(1e9, 0, 0);
   private fanT = 0;
+  /** Step 158: what the spell aimed gains where it is aimed, in words beside the cursor. */
+  private readonly bonus = document.createElement('div');
   private readonly _v = new THREE.Vector3();
 
   constructor(
@@ -86,6 +91,9 @@ export class SpellInput {
       her: (double) => this.her(double),
     }, TRIBE_DYES[PLAYER_VILLAGE % TRIBE_DYES.length]);
     hud.mountSpells(this.bar.spirit, this.bar.el, this.bar.trails);
+    this.bonus.className = 'spell-aim-bonus';
+    this.bonus.style.display = 'none';
+    document.body.append(this.bonus);
     const taken = cam.keyTaken;
     // Q W E R T Y are the spells while she is selected (Q E: the camera's turn keys otherwise; T Y: the clock).
     cam.keyTaken = (code) => (((SPELL_KEYS as readonly string[]).includes(code) || code === 'Tab') && this.caster() !== null) || taken(code);
@@ -221,8 +229,14 @@ export class SpellInput {
     if (now - this.previewT < 80 && this.previewKey) return;
     this.previewKey = key;
     this.previewT = now;
-    const sh = Spells.shape(gph, H, s, toS(from), aim, 0, (p) => W.units.spells.riftMark[p] === 1);
+    const sh = Spells.shape(gph, H, s, toS(from), aim, 0, (p) => W.units.spells.riftMark[p] === 1, W.units.strengthAt(s, aim));
     this.ghost.land.show(gph, sh.pts, sh.h1, H, 1, s === SPELL_HUNGER);
+  }
+
+  /** Step 158: how far round its target a spell works (m, before the ground's help), for the gold ring. */
+  private reachOf(s: number): number {
+    const cm = s === SPELL_HUNGER ? LAND.hunger.radiusCm : s === SPELL_MOUNTAIN ? LAND.mountain.radiusCm : s === SPELL_QUAKE ? LAND.quake.radiusCm : s === SPELL_SWARM ? MAGIC.swarm.radiusCm : s === SPELL_WIND ? MAGIC.wind.pullCm : BLESS_CM[s] ?? 300;
+    return cm / 100;
   }
 
   /** Per frame: the bar, mana in the top bar, and the ghost. */
@@ -244,6 +258,7 @@ export class SpellInput {
       this.hud.setSpells(this.bar.ready, id !== null);
     });
     this.hud.setMana(T);
+    this.bonus.style.display = 'none';
     if (this.aiming < 0 || id === null || this.pointer.x < 0) {
       this.ghost.hide();
       return;
@@ -258,6 +273,16 @@ export class SpellInput {
     const at = g.clone();
     this.ghost.begin();
     const s = this.aiming;
+    // Step 158: how strong it is on the ground there (per cent), said beside the cursor.
+    const spot = at.clone().normalize().multiplyScalar(SPHERE_UNITS), aim = [Math.round(spot.x), Math.round(spot.y), Math.round(spot.z)];
+    const U = this.world.units, pct = U.strengthAt(s, aim), wide = pct / 100;
+    const words = aimText(s, U.terrainOf(aim), s === SPELL_SPEAR ? U.skyAt(aim) : 0);
+    if (words) {
+      this.bonus.textContent = words;
+      this.bonus.style.display = '';
+      this.bonus.style.left = `${this.pointer.x + 22}px`;
+      this.bonus.style.top = `${this.pointer.y + 18}px`;
+    }
     // Step 102: how far she reaches from where she stands (past it she walks closer first).
     const reach = this.world.units.spellRangeCm(me, s) / 100;
     const near = from.clone().normalize().angleTo(at.clone().normalize()) * R <= reach;
@@ -275,8 +300,8 @@ export class SpellInput {
       this.ghost.ring(at, r - 0.25, r + 0.25, GHOST_OK, 0.7, 0.7);
       this.ghost.ring(at, r, r + e, GHOST_OK, 0.18, 0);
     } else if (s === SPELL_HUNGER) {
-      const r = LAND.hunger.radiusCm / 100, b = LAND.hunger.beachCm / 100;
-      this.ghost.ring(at, 0, LAND.hunger.coreCm / 100, GHOST_OK, 0.22, 0.18);
+      const r = (LAND.hunger.radiusCm / 100) * wide, b = LAND.hunger.beachCm / 100;
+      this.ghost.ring(at, 0, (LAND.hunger.coreCm / 100) * wide, GHOST_OK, 0.22, 0.18);
       this.ghost.ring(at, r - 0.3, r + 0.3, GHOST_OK, 0.75, 0.75);
       this.ghost.ring(at, r + b - 0.15, r + b + 0.15, GHOST_OK, 0.35, 0.35);
     } else if (s === SPELL_MOUNTAIN) {
@@ -292,12 +317,12 @@ export class SpellInput {
         const gph = W.units.graph;
         const H = (p: number): number => W.terrain.heights[gph.face[p]][gph.idx[p]];
         const d = at.clone().normalize().multiplyScalar(SPHERE_UNITS);
-        const cells = Spells.lavaPreview(gph, H, [Math.round(d.x), Math.round(d.y), Math.round(d.z)]);
+        const cells = Spells.lavaPreview(gph, H, [Math.round(d.x), Math.round(d.y), Math.round(d.z)], pct);
         this.fan = cells.map((p) => new THREE.Vector3(gph.pos[p * 3], gph.pos[p * 3 + 1], gph.pos[p * 3 + 2]).normalize().multiplyScalar(R));
       }
       this.ghost.dots(this.fan, 2.6, GHOST_LAVA, 0.45);
     } else if (s === SPELL_QUAKE) {
-      const r = LAND.quake.radiusCm / 100, k = LAND.quake.knockCm / 100;
+      const r = (LAND.quake.radiusCm / 100) * wide, k = (LAND.quake.knockCm / 100) * wide;
       this.ghost.ring(at, 0, r, GHOST_LAVA, 0.14, 0.04);
       this.ghost.ring(at, r - 0.3, r + 0.3, GHOST_LAVA, 0.75, 0.75);
       this.ghost.ring(at, k - 0.12, k + 0.12, GHOST_OK, 0.4, 0.4);
@@ -329,21 +354,27 @@ export class SpellInput {
       this.ghost.ring(at, S.radiusCm / 100 - 0.2, S.radiusCm / 100 + 0.2, GHOST_LAVA, 0.8, 0.8);
       this.ghost.ring(at, S.hurtCm / 100 - 0.15, S.hurtCm / 100 + 0.15, GHOST_OK, 0.4, 0.4);
     } else if (BLESS_CM[s] !== undefined) {
-      const r = BLESS_CM[s] / 100, c = BLESS_COLOURS[s];
+      const r = (BLESS_CM[s] / 100) * wide, c = BLESS_COLOURS[s];
       this.ghost.ring(at, 0, r, c, 0.16, 0.06);
       this.ghost.ring(at, r - 0.2, r + 0.2, c, 0.75, 0.75);
     } else if (s === SPELL_BOLT || s === SPELL_SWARM) {
-      const r = (s === SPELL_BOLT ? MAGIC.bolt.radiusCm : MAGIC.swarm.radiusCm) / 100;
+      const r = ((s === SPELL_BOLT ? MAGIC.bolt.radiusCm : MAGIC.swarm.radiusCm) / 100) * wide;
       this.ghost.ring(at, 0, r, GHOST_LAVA, 0.2, 0.1);
       this.ghost.ring(at, r - 0.2, r + 0.2, GHOST_LAVA, 0.75, 0.75);
     } else if (s === SPELL_WIND) {
       // Its path: from the target on, away from her, for the length it travels.
-      const len = (MAGIC.wind.speedCm * MAGIC.wind.ticks) / 100;
+      const len = ((MAGIC.wind.speedCm * MAGIC.wind.ticks) / 100) * wide;
       const dir = at.clone().sub(from);
       const end = at.clone().addScaledVector(dir.normalize(), len).normalize().multiplyScalar(R);
       this.ghost.ribbon(at, end, MAGIC.wind.radiusCm / 100, len + 1, 0.45);
     }
     void SPELL_COUNT;
+    // Step 158: a gold ring just outside its own.
+    if (words) {
+      const r = this.reachOf(s) * wide + 0.6;
+      this.ghost.ring(at, r - 0.12, r + 0.28, GHOST_BONUS, 0.95, 0.95);
+      this.ghost.ring(at, r + 0.28, r + 1.8, GHOST_BONUS, 0.4, 0);
+    }
     this.ghost.end();
   }
 }
