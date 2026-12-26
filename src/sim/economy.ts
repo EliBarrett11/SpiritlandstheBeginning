@@ -442,13 +442,14 @@ export const COMBAT = {
   shoveCm: [225, 450] as readonly number[],
   /** Emberthrower: two fireballs (one from each palm) every fireTicks, leaving fireLeave ticks into the push; each does
    *  ballDmg to a body within directCm of where it lands and ballSplash (falling off) within splashCm, which also
-   *  knocks bodies back knockCm[0]..knockCm[1] (Step 149: was 150..340). Flight at fireCmPerTick (step 149: was 170); reach
+   *  knocks bodies back knockCm[0]..knockCm[1] (Step 149: was 150..340). Flight at fireCmPerTick (step 149: was 170, then 120; step 151: 145); reach
    *  fireRangeCm. Buildings take ballBuildingPct per cent (Step 136: was 300) and catch fire from fireballs only at or
    *  under ballBurnPct per cent of their health (was: at the first hit). */
-  /** Step 149 (Elliott): slower fire (was 22), so that Shieldbearers beat Emberthrowers. */
-  fireTicks: 40,
+  /** Step 149 (Elliott): slower fire (was 22), so that Shieldbearers beat Emberthrowers. Step 151: 40 to 43, which makes
+   *  up for the faster ball. */
+  fireTicks: 43,
   fireLeave: 5,
-  fireCmPerTick: 120,
+  fireCmPerTick: 145,
   /** Step 49 (Elliott): at or under this per cent of full health a unit is nearly dead: fireballs knock a Shieldbearer
    *  back only then, and dizzy stars circle its head. */
   reelPct: 20,

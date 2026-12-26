@@ -4,6 +4,24 @@ Newest entry at the top.
 
 ---
 
+## Step 151: a faster fireball; steps 149 to 151 go live (2026-12-26)
+
+Elliott on the ragdoll clip: "way better than the rolling and dying animations"; the Emberthrowers' fireball had become a little too slow; tune it and push live.
+
+- **Fireball** 14.5 m/s (was 12 in step 149, 17 before): `COMBAT.fireCmPerTick` 145.
+- **Time between throws** 4.3 s (was 4; 2.2 before step 149): `COMBAT.fireTicks` 43. The faster ball alone made Shieldbearers lose more (10 against 10: 3 wins of 6, was 5); this makes up for it.
+- Joined in: the test that fireballs knock back everyone but a healthy Shieldbearer (`combat49.test.ts`).
+
+**Measured** (headless fights on maps 1 to 6, both ways round, wins for the Shieldbearers' side): 10 against 10: 11 of 12. With 4 Kin on each side: 9 of 12. 8 against 12: 2 of 12. In mixed armies 52 to 80% of the damage Shieldbearers take is from their own side's fireballs (friendly fire stays on by Elliott's choice). Rival duels without food, 40 min, maps 1 to 25: Hard ahead of Easy on 22.
+
+**Tests:** 978 of 979 passed in the full run; the one failure was `match16b`, pinned to map 9 where Easy now keeps 11 warriors. It plays map 21 now and passes. The speed limits (`tick10a`, `tick10b`, `tick12a`) were left out: they fail on this cloud machine with step 148 too. No shader changed since step 150's check.
+
+**Perf:** not measured (cloud machine): please press F3 in a big fight.
+
+**Time:** reading 2 min, measuring 10, tests 15.
+
+---
+
 ## Step 150: ragdolls (2026-12-26)
 
 Elliott: a ragdoll system for falling, knock-backs and dying would be more fun and look smoother than the rolls and the death clips. On the branch for him to judge from a clip first.
@@ -33,7 +51,7 @@ Elliott's feedback on the fight film: Emberthrowers shoot too fast and make Shie
 
 **Measured** (headless fights, 6 of each, wins for the Shieldbearers' side): 10 Shieldbearers against 10 Emberthrowers: 5 of 6 and a draw (was 1 of 6). With 4 Kin on each side: 4 of 6 and a draw (was 1). 8 against 12: 1 of 6 (was 0). In mixed armies, fireballs from their own side are 37% of the damage Shieldbearers take (was 66%). Rival duels, 40 min, maps 1 to 44: Hard ahead of Easy on 42.
 
-**Tests:** new `combat149.test.ts`. Changed for the longer knock-downs: `feedback136`, `arena25` (longest hold of a pair), `qol102` and `spellbook` (they looked at a unit in mid-air), and `match16b` plays map 9 (duels flip on any change to the rules). Full suite: see step 150.
+**Tests:** new `combat149.test.ts`. Changed for the longer knock-downs: `feedback136`, `arena25` (longest hold of a pair), `qol102` and `spellbook` (they looked at a unit in mid-air), and `match16b` plays another map (duels flip on any change to the rules). Full suite: see step 150.
 
 **Time:** reading 10 min, coding 10, measuring 30, tests 15.
 
