@@ -28,6 +28,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TRIBE_LOOKS, TRIBE_DYES, TRIBE_LIGHT, SHADOW_LAYER } from './buildings';
 import { FIRE_SHADOW_LAYER } from './fireLight';
 import { OUTFITS as ALL_TRIBES, punchStrikeFrame, logRestFrame, spiritShowMask, spiritKeepsColour, spiritV2, type ClipsFile, type DrawOutfit, type Outfit } from './peopleClips';
+import { tumbleRig, type TumbleRig } from './tumble';
 import type { Placement } from './kinProps';
 import { outlineMask } from './post';
 import { STAFF_FEATHERS } from './staff';
@@ -363,6 +364,8 @@ export interface SexData {
   legs: number[];
   /** Column of each prop bone. */
   boneCols: Record<string, number>;
+  /** Step 150: how the bones hang together (ragdolls). */
+  rig: TumbleRig;
 }
 
 export interface PeopleAssets {
@@ -542,6 +545,8 @@ async function loadSex(who: Sex, wear: readonly Outfit[]): Promise<{ data: SexDa
       }
     }
   }
+  const parentOf = new Map(order.map((o, i) => [o.name, anc[i]?.name ?? null]));
+  const rig = tumbleRig(animated, (n) => parentOf.get(n) ?? null);
   const rest = new Float32Array(cols * 8);
   for (const o of order) {
     const at = colOf.get(o)! * 8;
@@ -719,7 +724,7 @@ async function loadSex(who: Sex, wear: readonly Outfit[]): Promise<{ data: SexDa
     data: {
       who, file, start, cols, propBones, headLook, units, chop, punchStrike: punchStrikeFrame(file),
       putDownRest: logRestFrame(file.clips['put-down'] as any, true), pickUpLeave: logRestFrame(file.clips['pick-up'] as any, false),
-      crowd, near, shadow, tex: {}, eyes: { y: eyeY },
+      crowd, near, shadow, rig, tex: {}, eyes: { y: eyeY },
       legs: ['thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r', 'pelvis', 'spine_05'].map(colOfName),
       boneCols: Object.fromEntries([...PROP_BONES, 'neck_01', 'neck_02', 'head', 'calf_l', 'ball_l', 'thigh_r', 'calf_r', 'ball_r'].map((b) => [b, colOfName(b)])),
     },
@@ -1239,6 +1244,8 @@ const INST = ['iP', 'iQ', 'iS', 'iL'] as const;
 /** Step 58: people with a pose history (for dead blending), and what a job holds (floats). */
 export const HIST_CAP = 1024;
 const JOB_FLOATS = 20;
+/** Step 150: people drawn from a ragdoll's pose at once (falling, lying or getting up). */
+export const TUMBLE_CAP = 48;
 /** Step 58 (dead blending): how fast the old motion's speed dies away after a switch (1/s), and its largest turn (rad). */
 export const DEAD_DECAY = 9;
 const DEAD_MAX_TURN = 0.6;
@@ -1247,6 +1254,8 @@ const DEAD_MAX_TURN = 0.6;
  * The bone pass: per person (slot), each column's turn and shift, blended from two clips (each between two frames).
  * Jobs: (rowA0, rowA1, fracA, restRow), (rowB0, rowB1, fracB, weight B), (history, seconds since a switch, the
  * switch's length, 1 on the frame of a switch), (the head's turn to the left, down, and to its left side; -), (the ground's rise per metre to the left, ahead; the hips' drop, m; -).
+ * Step 150: after the jobs in the same buffer come the ragdolls' poses (tumble.ts, 2 vec4 a bone: the turn; the joint and 1 + its
+ * person's slot), written over the clips' by a second pass.
  *
  * Step 58 (Elliott: switching between animations super smooth): dead blending. Each person keeps their last two
  * output poses (by a history index that stays theirs). When their clips switch in a way a cross-fade can't hide (a
@@ -1254,15 +1263,15 @@ const DEAD_MAX_TURN = 0.6;
  * motion, carries that motion on while it dies away, and fades from it to the new clips over the switch's length. Any
  * move can cut into any other without a pop.
  */
-function boneCompute(a: PeopleAssets, neck: number, head: number, above: ReadonlySet<number>, legs: readonly (readonly number[])[]): { jobs: THREE.StorageBufferAttribute; count: N; node: N; read: N; dt: N } {
+function boneCompute(a: PeopleAssets, neck: number, head: number, above: ReadonlySet<number>, legs: readonly (readonly number[])[]): { jobs: THREE.StorageBufferAttribute; count: N; node: N; fallen: N; read: N; dt: N } {
   const COLS = a.cols;
-  const jobs = new THREE.StorageBufferAttribute(new Float32Array(PEOPLE_CAP * JOB_FLOATS), 4);
+  const jobs = new THREE.StorageBufferAttribute(new Float32Array(PEOPLE_CAP * JOB_FLOATS + TUMBLE_CAP * COLS * 8), 4);
   const hist = (): THREE.StorageBufferAttribute => new THREE.StorageBufferAttribute(new Float32Array(HIST_CAP * COLS * 2 * 4), 4);
   const Hlast = storage(hist(), 'vec4', HIST_CAP * COLS * 2), Hprev = storage(hist(), 'vec4', HIST_CAP * COLS * 2);
   const Hfrom = storage(hist(), 'vec4', HIST_CAP * COLS * 2), Hvel = storage(hist(), 'vec4', HIST_CAP * COLS * 2);
   const dtU = uniform(1 / 60);
   const out = new THREE.StorageBufferAttribute(new Float32Array(PEOPLE_CAP * COLS * 2 * 4), 4);
-  const J = storage(jobs, 'vec4', PEOPLE_CAP * 5).toReadOnly();
+  const J = storage(jobs, 'vec4', PEOPLE_CAP * 5 + TUMBLE_CAP * COLS * 2).toReadOnly();
   const O = storage(out, 'vec4', PEOPLE_CAP * COLS * 2);
   const read = storage(out, 'vec4', PEOPLE_CAP * COLS * 2).toReadOnly();
   const count = uniform(0);
@@ -1394,7 +1403,26 @@ function boneCompute(a: PeopleAssets, neck: number, head: number, above: Readonl
       for (const c of legCols) write(c, legQ.get(c), legP.get(c));
     });
   })().compute(PEOPLE_CAP);
-  return { jobs, count, node, read, dt: dtU };
+  // Step 150: then the ragdolls' bones over the clips', one a thread (its own small pass: the one above is near the size
+  // that software GPUs can build). They go into the history too, so getting up fades into the clips like any switch.
+  const fallen = Fn(() => {
+    const k = int(instanceIndex), o = k.mul(2).add(PEOPLE_CAP * 5);
+    const q = J.element(o).toVar(), p = J.element(o.add(1)).toVar();
+    If(p.w.greaterThan(0.5), () => {
+      const i = int(p.w).sub(1), c = k.mod(COLS);
+      const rr = int(J.element(i.mul(5)).w), h = int(J.element(i.mul(5).add(2)).x);
+      const rest = textureLoad(T, ivec2(rr.mod(BONE_FOLD).mul(COLS * 2).add(c.mul(2)).add(1), rr.div(BONE_FOLD))).xyz;
+      const to = i.mul(COLS).add(c).mul(2);
+      O.element(to).assign(q);
+      O.element(to.add(1)).assign(vec4(p.xyz.sub(rotQ(q, rest)), 0));
+      If(h.greaterThanEqual(0), () => {
+        const at = h.mul(COLS).add(c).mul(2);
+        Hlast.element(at).assign(q);
+        Hlast.element(at.add(1)).assign(vec4(p.xyz, 0));
+      });
+    });
+  })().compute(TUMBLE_CAP * COLS);
+  return { jobs, count, node, fallen, read, dt: dtU };
 }
 
 const LUM = vec3(0.2126, 0.7152, 0.0722);
@@ -1528,7 +1556,7 @@ interface PropBatch { mesh: THREE.InstancedMesh; n: number; tribe?: THREE.Instan
 
 /** One person this frame, as KinView hands it over. */
 /** The part of a person that says what pose they are drawn in. */
-export type Posed = Pick<PeopleItem, 'sex' | 'clip' | 'frame' | 'frame1' | 'frac' | 'frameB1' | 'fracB' | 'drop'> & Partial<Pick<PeopleItem, 'clipB' | 'frameB' | 'blend'>>;
+export type Posed = Pick<PeopleItem, 'sex' | 'clip' | 'frame' | 'frame1' | 'frac' | 'frameB1' | 'fracB' | 'drop'> & Partial<Pick<PeopleItem, 'clipB' | 'frameB' | 'blend' | 'body'>>;
 
 /** a towards b by w, the short way (as the bone pass blends turns). */
 function nlerpQ(a: THREE.Quaternion, b: THREE.Quaternion, w: number): THREE.Quaternion {
@@ -1566,6 +1594,8 @@ export interface PeopleItem {
   fracB?: number;
   /** Step 117: how far the hips are down on a slope (m, <= 0): what is held goes with them. */
   drop?: number;
+  /** Step 150: the ragdoll's pose drawn in place of the clips (what is held goes with it). */
+  body?: Float32Array;
   carry: boolean;
   /** Step 144: what it carries, picks up or puts down is a basket of food, not a log. */
   basket?: boolean;
@@ -1594,6 +1624,10 @@ export class PeopleView {
   private spiritGarm!: Batch;
   private readonly props = new Map<string, PropBatch>();
   private jobN = 0;
+  /** Step 150: ragdoll poses this frame. */
+  private bodyN = 0;
+  private bodyWas = 0;
+  get bodiesFull(): boolean { return this.bodyN >= TUMBLE_CAP; }
   stats = { crowd: 0, near: 0, props: 0, draws: 0, triangles: 0 };
   private readonly m4 = new THREE.Matrix4();
   private readonly m4b = new THREE.Matrix4();
@@ -1932,8 +1966,9 @@ export class PeopleView {
   /**
    * Reserves a bone slot for a person this frame: their two clips (absolute rows), each between two frames. Step 58:
    * `blend` (person id, seconds since their last switch, its length, a switch this frame) for dead blending.
+   * Step 150: `body`, a ragdoll's pose to draw in place of the clips.
    */
-  slot(sex: Sex, a0: number, a1: number, fa: number, b0: number, b1: number, fb: number, w: number, blend?: { id: number; since: number; dur: number; switched: boolean }, look?: { x: number; y: number; z: number }, slope?: { x: number; z: number; drop: number }): number {
+  slot(sex: Sex, a0: number, a1: number, fa: number, b0: number, b1: number, fb: number, w: number, blend?: { id: number; since: number; dur: number; switched: boolean }, look?: { x: number; y: number; z: number }, slope?: { x: number; z: number; drop: number }, body?: Float32Array): number {
     const k = this.jobN++;
     const J = this.gpu.jobs.array as Float32Array;
     const o = k * JOB_FLOATS;
@@ -1960,6 +1995,11 @@ export class PeopleView {
       if (e) e.seen = this.frameNo;
     }
     J[o + 16] = slope?.x ?? 0; J[o + 17] = slope?.z ?? 0; J[o + 18] = slope?.drop ?? 0;
+    if (body && this.bodyN < TUMBLE_CAP) {
+      const at = PEOPLE_CAP * JOB_FLOATS + this.bodyN++ * body.length;
+      J.set(body, at);
+      for (let c = at + 7; c < at + body.length; c += 8) J[c] = k + 1;
+    }
     J[o + 12] = look?.x ?? 0; J[o + 13] = look?.y ?? 0; J[o + 14] = look?.z ?? 0;
     J[o + 8] = h; J[o + 9] = since; J[o + 10] = blend?.dur ?? 0; J[o + 11] = switched ? 1 : 0;
     return k;
@@ -1999,6 +2039,7 @@ export class PeopleView {
     this.dtS = dt;
     if (this.frameNo % 256 === 0) for (const [id, s] of this.sways) if (this.frameNo - s.seen > 60) this.sways.delete(id);
     this.jobN = 0;
+    this.bodyN = 0;
     this.frameNo++;
     this.gpu.dt.value = Math.max(1 / 240, Math.min(0.1, dt));
     this.nearMs = 0;
@@ -2068,6 +2109,14 @@ export class PeopleView {
     const S = this.a.sexes[it.sex];
     const arr = S.propBones[name];
     if (!arr) return null;
+    if (it.body) {
+      // How the bone sits in its column in any clip frame, carried to where the ragdoll has that column.
+      const c = S.boneCols[name] * 8, D = this.a.boneTex.image.data as Float32Array;
+      const o = (this.a.rowBase[it.sex] + S.start[it.clip] + it.frame) * S.cols * 8 + c;
+      this.bm.compose(this.bpA.fromArray(D, o + 4), this.bqA.fromArray(D, o), this.bs.setScalar(1)).invert();
+      out.compose(this.bpA.fromArray(it.body, c + 4), this.bqA.fromArray(it.body, c), this.bs);
+      return out.multiply(this.bm).multiply(this.bm.fromArray(arr, (S.start[it.clip] + it.frame) * 16));
+    }
     const w = it.clipB === undefined ? 0 : it.blend ?? 0;
     const side = (clip: string, f0: number, f1: number, f: number, q: THREE.Quaternion, p: THREE.Vector3): void => {
       const o = S.start[clip];
@@ -2283,6 +2332,11 @@ export class PeopleView {
     if (this.jobN) {
       this.gpu.jobs.clearUpdateRanges();
       this.gpu.jobs.addUpdateRange(0, this.jobN * JOB_FLOATS);
+      // The ragdolls' rows, those used last frame cleared.
+      const row = this.a.cols * 8, from = PEOPLE_CAP * JOB_FLOATS, rows = Math.max(this.bodyN, this.bodyWas);
+      if (this.bodyWas > this.bodyN) (this.gpu.jobs.array as Float32Array).fill(0, from + this.bodyN * row, from + rows * row);
+      if (rows) this.gpu.jobs.addUpdateRange(from, rows * row);
+      this.bodyWas = this.bodyN;
       this.gpu.jobs.needsUpdate = true;
     }
     this.stats = { crowd, near, props, draws, triangles: tris };
@@ -2290,6 +2344,7 @@ export class PeopleView {
 
   compute(renderer: THREE.WebGPURenderer): void {
     if (this.jobN) renderer.compute(this.gpu.node);
+    if (this.bodyN) renderer.compute(this.gpu.fallen);
   }
 
   /** The first frames: every batch once (out of sight), so WebGPU builds the pipelines while the game loads. */
