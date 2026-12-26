@@ -39,6 +39,8 @@ export const WEATHER = {
   most: 6,
   /** Points a front's way is given at (every 22.5 m), end points included. */
   points: 17,
+  /** Step 156: one front in this many is a thunderstorm; over that many rounds every village gets exactly one. */
+  stormEvery: 3,
   /** A wanderer's way keeps this far (m) from every village, plus its own radius. */
   clearM: 45,
 } as const;
@@ -55,6 +57,8 @@ export interface Front {
   readonly radiusM: number;
   /** Percent. */
   readonly strength: number;
+  /** Step 156: a thunderstorm. */
+  readonly storm: boolean;
   /** Its centre's way: WEATHER.points sphere positions (radius SPHERE_UNITS), evenly spaced in time over its life. */
   readonly way: readonly Vec3i[];
 }
@@ -108,6 +112,8 @@ export class Weather {
   private nextId = 0;
   private roundRadius = 0;
   private roundStrength = 0;
+  /** Step 156: which of every stormEvery slots brings a storm (from the seed, not the weather's stream: the fronts stay as they were). */
+  private stormSlot = 0;
 
   constructor(private readonly seed: number) {}
 
@@ -125,6 +131,7 @@ export class Weather {
       [this.homes[a], this.homes[b]] = [this.homes[b], this.homes[a]];
     }
     const round = WEATHER.roundTicks[this.level], n = this.homes.length;
+    this.stormSlot = ((this.seed ^ SALT) >>> 3) % WEATHER.stormEvery;
     this.wanderers = Math.max(0, Math.min(n, Math.floor((WEATHER.most * round) / WEATHER.lifeTicks) - n));
     this.slotTicks = Math.floor(round / (n + this.wanderers));
     this.startTick = tick + WEATHER.firstTicks - WEATHER.lifeTicks / 2;
@@ -147,9 +154,12 @@ export class Weather {
     }
     // Villages and wanderers take turns.
     const home = k < 2 * this.wanderers ? (k % 2 === 0 ? this.homes[k / 2] : null) : this.homes[k - this.wanderers];
+    // (Where a round is a multiple of stormEvery slots long, it shifts by one each round, or one village would get them all.)
+    const shift = per % WEATHER.stormEvery === 0 ? Math.floor(this.slot / per) : 0;
+    const storm = (this.slot + shift) % WEATHER.stormEvery === this.stormSlot;
     const way = home ? frontWay(home.at, this.axis) : this.wander();
     if (way) {
-      this.fronts.push({ id: this.nextId, village: home ? home.village : -1, startTick: this.nextTick, radiusM: this.roundRadius, strength: this.roundStrength, way });
+      this.fronts.push({ id: this.nextId, village: home ? home.village : -1, startTick: this.nextTick, radiusM: this.roundRadius, strength: this.roundStrength, storm, way });
     }
     this.nextId++;
     this.slot++;

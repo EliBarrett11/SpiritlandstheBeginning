@@ -3,7 +3,7 @@ import { cameraPosition, cameraViewMatrix, clamp, dot, float, normalWorld, posit
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import type { Atmosphere } from './atmosphereGpu';
 import { PLANET_RADIUS } from './planet';
-import { moonShade, skyShade, sunShade } from './weather';
+import { flashLight, moonShade, nightUnderCloud, skyShade, sunShade } from './weather';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
 type N = any;
@@ -101,7 +101,8 @@ class SkyLightNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
       .mul(fill)
       .mul(skyShade()) // step 100: under a weather front (never below the night's floor)
       .add(floor)
-      .add(uniform(light.nightFill).mul(nightAt(p, sun)).mul(dot(n, p.normalize()).mul(0.3).add(0.7)));
+      .add(flashLight(p)) // step 156: lightning
+      .add(uniform(light.nightFill).mul(nightUnderCloud()).mul(nightAt(p, sun)).mul(dot(n, p.normalize()).mul(0.3).add(0.7)));
     builder.context.irradiance.addAssign(irr);
     if (builder.material?.userData?.nightRim) {
       // Step 21: the moonlit rim: grazing the silhouette (as the camera sees it), only on the night side.
@@ -110,7 +111,7 @@ class SkyLightNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
       const dark = clamp(float(0.06).sub(dot(p.normalize(), sun)).div(0.16), 0, 1);
       const rimK = float(builder.material.userData.nightRim);
       // Step 153: and a little more of the night's soft light, so people and buildings stand out from the land.
-      builder.context.irradiance.addAssign(uniform(light.nightFill).mul(nightAt(p, sun)).mul(rimK).mul(uniform(light.nightFigures)));
+      builder.context.irradiance.addAssign(uniform(light.nightFill).mul(nightUnderCloud()).mul(nightAt(p, sun)).mul(rimK).mul(uniform(light.nightFigures)));
       builder.context.irradiance.addAssign(uniform(light.nightRim).mul(edge.mul(dark).mul(rimK).mul(1.6)));
     }
     // The sea reflects the real sky itself (sea.ts).

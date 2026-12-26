@@ -39,6 +39,22 @@ export const uMood = uniform(0);
 export const uDust = uniform(new THREE.Color(0.72, 0.74, 0.77));
 /** Step 110: shadows of the fast, high cloud over Stonecrown between fronts (0..1). */
 export const uHighCloud = uniform(0);
+/**
+ * Step 156: lightning's light: xyz where in the sky it flashes (unit direction), w how bright it is now (0 most of the
+ * time). It lights the land under it (lighting.ts) and the cloud from inside (clouds.ts).
+ */
+export const uFlash = uniform(new THREE.Vector4(0, 1, 0, 0));
+const FLASH = [0.78, 0.88, 1.2] as const;
+/** The flash's light on the ground at a world position: whole within 25 m, gone by 130 m. */
+export const flashLight = (p: N): N => vec3(...FLASH).mul(uFlash.w.mul(smoothstep(Math.cos(130 / PLANET_RADIUS_M), Math.cos(25 / PLANET_RADIUS_M), dot(normalize(p), uFlash.xyz))));
+/** The same inside the cloud at a world position. */
+export function flashInCloud(p: N): N {
+  const d = length(p.sub(uFlash.xyz.mul(PLANET_RADIUS_M + 52))).div(13);
+  return vec3(...FLASH).mul(uFlash.w.div(d.mul(d).add(1)));
+}
+/** Step 156: a thunderstorm's cloud counts for this much more than a whole one: darker below, and how clouds.ts knows it. */
+export const STORM_MORE = 0.08;
+
 /** The wind (unit). */
 export const uWindDir = uniform(new THREE.Vector3(1, 0, 0));
 /** How far the ragged cloud edges have drifted (m, world). */
@@ -80,6 +96,9 @@ const SKY_LEFT = [0.6, 0.65, 0.74] as const;
 export const sunShade = (): N => mix(vec3(1), vec3(...SUN_LEFT), coverHere).mul(float(1).sub(highHere));
 export const moonShade = (): N => mix(vec3(1), vec3(MOON_LEFT), coverHere);
 export const skyShade = (): N => mix(vec3(1), vec3(...SKY_LEFT), coverHere);
+
+/** Step 156: under cloud there is more of the night's soft light, making up for the moon it hides: a storm by night stays readable. */
+export const nightUnderCloud = (): N => coverHere.mul(0.9).add(1);
 
 /** How much harder the wind blows at a world position (1 = as on a clear day): it rises ahead of the cloud. */
 export function windBoost(p: N): N {
@@ -201,7 +220,7 @@ export function setFronts(now: readonly FrontNow[], wind: THREE.Vector3, driftM:
     }
     const c = Math.cos(f.radiusM / PLANET_RADIUS_M), i = 1 / (1 - c);
     u.disc.value.set(f.dir[0] * i, f.dir[1] * i, f.dir[2] * i, -c * i);
-    u.what.value.set(f.strength, f.gaps, f.strength * f.cloud, f.wet);
+    u.what.value.set(f.strength, f.gaps, f.strength * f.cloud * (1 + STORM_MORE * f.storm), f.wet);
     const R = PLANET_RADIUS_M, [a, b] = [f.way, f.dir];
     u.way.value.set(a[0] * R, a[1] * R, a[2] * R, f.radiusM * RAIN_CORE);
     u.side.value.set((a[1] * b[2] - a[2] * b[1]) * R, (a[2] * b[0] - a[0] * b[2]) * R, (a[0] * b[1] - a[1] * b[0]) * R, 0);

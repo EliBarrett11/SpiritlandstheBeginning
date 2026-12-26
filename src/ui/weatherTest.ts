@@ -25,7 +25,8 @@ export interface WeatherTestHooks {
 
 /** A front of the middle size (150 m across). */
 const RADIUS_M = 75;
-const FRONTS = [['None', 0], ['Light', 0.6], ['Heavy', 1]] as const;
+const FRONTS = [['None', 0], ['Light', 0.6], ['Heavy', 1], ['Thunderstorm', 1]] as const;
+const THUNDER = 3;
 /** Where the front's centre stands, metres along the wind from the place looked at. */
 const PLACES_M = [['Coming in', -70], ['Overhead', 0], ['Going', 70]] as const;
 const HOURS = [['Morning', 8], ['Midday', 13], ['Sunset', 17.6], ['Night', 0]] as const;
@@ -120,7 +121,7 @@ export class WeatherTest {
     const at = this.spots[this.spot].dir;
     const m = this.where === PLACES_M.length ? this.past + ahead * SPEEDS[this.speed][1] : PLACES_M[this.where][1];
     const dir = along(at, this.windAt(at), m);
-    return [{ dir, radiusM: RADIUS_M, strength, way: tangent(this.h.wind, dir), wet: 1, rain: 1, gaps: 0, cloud: 1, snow: 0 }];
+    return [{ dir, radiusM: RADIUS_M, strength, way: tangent(this.h.wind, dir), wet: 1, rain: 1, gaps: 0, cloud: 1, snow: 0, storm: this.front === THUNDER ? 1 : 0 }];
   }
 
   private draw(): void {

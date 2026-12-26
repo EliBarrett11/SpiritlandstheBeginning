@@ -11,12 +11,14 @@ export interface Settings {
   seeThrough: boolean;
   /** Step 108: a thin ring in the tribe's colour under every person (off unless the player wants it). */
   tribeRings: boolean;
+  /** Step 156: thunderstorms flash with lightning. */
+  lightning: boolean;
   /** Grass density quality knob, 0.25..1 (step 5b). URL ?grass=N overrides it. */
   grassDensity: number;
 }
 
 const KEY = 'spiritlands.settings.v1';
-const DEFAULTS: Settings = { graphics: null, graphicsChosen: false, edgeScroll: true, seeThrough: true, tribeRings: false, grassDensity: 1 };
+const DEFAULTS: Settings = { graphics: null, graphicsChosen: false, edgeScroll: true, seeThrough: true, tribeRings: false, lightning: true, grassDensity: 1 };
 
 function load(): Settings {
   try {

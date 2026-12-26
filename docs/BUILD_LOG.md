@@ -4,6 +4,26 @@ Newest entry at the top.
 
 ---
 
+## Step 156: thunderstorms (2026-12-26)
+
+Elliott: "We should go ahead and add the thunderstorms too, I'll check everything soon anyway." The first of the weather design's rare events; the others still wait for the speed check. The look only: no rules read it yet (step 158 will).
+
+- **Schedule** (`sim/weather.ts`, `Front.storm`): one front in three is a thunderstorm, on Calm and on Wild, and in any three rounds every village gets exactly one. (The design said one rare event in six; storms will matter for spells, and at one in six a village would see one an hour.) Which ones comes from the seed; the fronts themselves are as before.
+- **Look**: a dark, whole cloud, heavier rain and harder wind; over savanna, desert, snow and ash the storm thunders in that land's own weather. Lightning (`render/stormFx.ts`) lights the cloud from inside and the land under it. Bolts come down only on open sea or land above 28 m, 32 m from anyone, so they can't be taken for a Sky Spear. At least 2.6 s between flashes, two soft strokes each. A rainbow stands behind a storm by day.
+- **Told**: the badge says "Thunderstorm"; the minimap shows a darker patch with a lightning mark. Settings has "Lightning in storms" (on).
+- **Nights stay readable**: under any cloud there is more of step 153's soft night light. The same village at midnight, median brightness out of 255: clear 57, storm 29 before this, 40 with it.
+- Test page: `?weathertest=1`, Front: Thunderstorm. Tools: `__game.weather.flash(hold)`, `.storm()`.
+
+**Tests:** TESTS
+
+**Shots:** project files `shots/step-156/`.
+
+**Perf:** not measured (cloud machine): please press F3 under a storm. The lightning adds one short sum a pixel to every lit thing, no textures.
+
+**Time:** reading 10 min, coding 10, pictures 45, tests TT. Wasted: 12 min on a build without the people files (`npm run people` first) and old preview servers left running.
+
+---
+
 ## Step 155: fighters spread out (2026-12-26)
 
 Elliott on a film of Shieldbearers only, before and after: "way better, push this to live". Everyone used to take the nearest enemy, so all ten of a side chased the same front man, followed him when he was knocked back, and the armies ran through each other.

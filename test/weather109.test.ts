@@ -10,7 +10,7 @@ import { FLY, SHELTERS, WildlifeBrain, isBird, type WildEnv, type WildFrame } fr
 import { PLANET_RADIUS_M as R } from '../src/sim/planetConstants';
 
 const w = (o: Partial<Weights>): Weights => ({ desert: 0, jungle: 0, savanna: 0, tundra: 0, plain: 0, ...o });
-const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 1, gaps: 0, cloud: 1, snow: 1, ...o });
+const front = (o: Partial<FrontNow> = {}): FrontNow => ({ dir: [0, 1, 0], radiusM: 75, strength: 1, way: [1, 0, 0], wet: 1, rain: 1, gaps: 0, cloud: 1, snow: 1, storm: 0, ...o });
 const at = (x: number): number[] => [Math.sin(x / R), Math.cos(x / R), 0];
 
 describe('weather by terrain (step 109)', () => {
