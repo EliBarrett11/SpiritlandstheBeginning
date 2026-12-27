@@ -8,6 +8,7 @@
  * (units.bolts); this draws it.
  */
 import * as THREE from 'three/webgpu';
+import { discGeometry, layDisc } from './groundDisc';
 import * as tsl from 'three/tsl';
 import { shakeGate } from './shakeGate';
 import { BOLT_LOOK, lookColour, lookNum } from './spellLooks';
@@ -69,7 +70,8 @@ export class BoltFx {
   shake = 0;
   private readonly camPos = new THREE.Vector3();
 
-  constructor(private readonly fire: FireFx, private readonly spawn: (x: THREE.Vector3, v: THREE.Vector3, life: number, size: number, grow: number, col: THREE.Color, drag?: number, up?: number) => void) {
+  constructor(private readonly fire: FireFx, private readonly spawn: (x: THREE.Vector3, v: THREE.Vector3, life: number, size: number, grow: number, col: THREE.Color, drag?: number, up?: number) => void,
+    private readonly ground: (x: number, y: number, z: number) => number) {
     this.group.name = 'spirit-bolts';
     const g = new THREE.BufferGeometry();
     this.pos = new Float32Array(MAX_SEG * 6 * 3);
@@ -90,9 +92,8 @@ export class BoltFx {
     this.ribbon.renderOrder = 5;
     this.group.add(this.ribbon);
     for (let i = 0; i < POOL; i++) {
-      const plane = new THREE.PlaneGeometry(1, 1);
-      const shock = new THREE.Mesh(plane, groundMaterial('shock').mat);
-      const scorch = new THREE.Mesh(plane, groundMaterial('scorch').mat);
+      const shock = new THREE.Mesh(discGeometry(), groundMaterial('shock').mat);
+      const scorch = new THREE.Mesh(discGeometry(), groundMaterial('scorch').mat);
       shock.visible = scorch.visible = false;
       shock.frustumCulled = scorch.frustumCulled = false;
       shock.renderOrder = scorch.renderOrder = 4;
@@ -269,13 +270,8 @@ export class BoltFx {
     // Shockwave and scorch: two ground discs from the pool.
     const slot = this.pool.find((p) => !p.busy) ?? this.pool[0];
     slot.busy = true;
-    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), up);
-    for (const m of [slot.shock, slot.scorch]) {
-      m.position.copy(at).addScaledVector(up, 0.08);
-      m.quaternion.copy(q);
-      m.visible = true;
-    }
-    slot.scorch.position.addScaledVector(up, 0.02);
+    layDisc([slot.shock], at, r * this.n('shockRadius') * 2, 0.1, this.ground);
+    layDisc([slot.scorch], at, r * 2.2, 0.12, this.ground);
     this.hits.push({ at: at.clone(), up, r, t: 0, shock: slot.shock, scorch: slot.scorch });
     // The thump: full within 15 m of the camera, gone by 60 m.
     const d = this.camPos.distanceTo(at);
@@ -290,14 +286,11 @@ export class BoltFx {
       const ks = Math.min(1, h.t / shockT);
       const sm = h.shock.material as THREE.MeshBasicNodeMaterial, cm = h.scorch.material as THREE.MeshBasicNodeMaterial;
       const su = uniformsOf(sm), cu = uniformsOf(cm);
-      const size = h.r * this.n('shockRadius') * 2;
-      h.shock.scale.setScalar(size);
       h.shock.visible = ks < 1;
       su.t.value = 1 - Math.pow(1 - ks, 2.2);
       su.amp.value = this.n('shockGlow');
       su.col.value.copy(tint);
       const kc = Math.min(1, h.t / scorchT);
-      h.scorch.scale.setScalar(h.r * 2.2);
       cu.t.value = kc;
       cu.amp.value = this.n('scorchGlow') * Math.pow(1 - kc, 2) * Math.min(1, h.t / 0.05);
       cu.col.value.copy(tint).lerp(core, Math.max(0, 1 - h.t / 0.3));

@@ -11,6 +11,7 @@
  * (spells.spears, the caster's cast); this draws it. No sound yet (the game has no sound system).
  */
 import * as THREE from 'three/webgpu';
+import { discGeometry, layDisc } from './groundDisc';
 import * as tsl from 'three/tsl';
 import { shakeGate } from './shakeGate';
 import { SPEAR_LOOK, lookColour, lookNum } from './spellLooks';
@@ -116,7 +117,7 @@ export class SpearFx {
     this.ribbon.renderOrder = 6;
     this.group.add(this.ribbon);
     for (let i = 0; i < SCARS; i++) {
-      const plane = new THREE.PlaneGeometry(1, 1);
+      const plane = discGeometry();
       const dark = new THREE.Mesh(plane, scarMaterial('dark'));
       const veins = new THREE.Mesh(plane, scarMaterial('veins'));
       dark.visible = veins.visible = false;
@@ -247,15 +248,8 @@ export class SpearFx {
     const slot = this.scars.find((x) => !x.busy) ?? this.scars.reduce((a, b) => (a.t > b.t ? a : b));
     slot.busy = true;
     slot.t = 0;
-    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), up);
-    const size = this.n('scarSize');
-    for (const [m, h] of [[slot.dark, 0.12], [slot.veins, 0.14]] as const) {
-      m.position.copy(at).addScaledVector(up, h);
-      m.quaternion.copy(q);
-      m.scale.setScalar(size);
-      m.visible = true;
-      SCAR_UNI.get(m.material as THREE.Material)!.seed.value = Math.random() * 6.28;
-    }
+    layDisc([slot.dark, slot.veins], at, this.n('scarSize'), 0.13, this.ground);
+    for (const m of [slot.dark, slot.veins]) SCAR_UNI.get(m.material as THREE.Material)!.seed.value = Math.random() * 6.28;
     s.scar = slot;
     // Shake: sharp, full within 20 m of the camera, none past 80 m.
     const d = this.camPos.distanceTo(at);
