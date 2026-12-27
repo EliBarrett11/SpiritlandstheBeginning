@@ -5,10 +5,12 @@ import type { Atmosphere } from './atmosphereGpu';
 import { fogU } from './fogTint';
 import { cloudCover, flashInCloud, STORM_MORE } from './weather';
 import { PLANET_RADIUS_M } from '../sim/planetConstants';
+import * as shared from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
 type N = any;
-const { Break, Fn, If, Loop, clamp, dot, exp, float, getViewPosition, interleavedGradientNoise, length, max, min, normalize, screenCoordinate, smoothstep, sqrt, texture3D, uniform, uv, vec3, vec4 } = TSL as any;
+const { Break, Fn, If, Loop, clamp, dot, exp, float, getViewPosition, interleavedGradientNoise, length, max, min, normalize, screenCoordinate, smoothstep, sqrt, texture3D, uv, vec3, vec4 } = TSL as any;
+const { uniform } = shared as any;
 
 /** The cloud lies between these heights above the sea (m). */
 const BASE_M = 40, TOP_M = 74;

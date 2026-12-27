@@ -61,6 +61,21 @@ export class HerCam {
     }
   }
 
+  /** While the game loads: builds the pipelines of everything visible for this camera's own small target. */
+  async compile(): Promise<void> {
+    this.cam.layers.mask = this.main.layers.mask;
+    const prevRt = this.renderer.getRenderTarget(), prevMrt = this.renderer.getMRT();
+    this.renderer.setRenderTarget(this.rt);
+    this.renderer.setMRT(this.mrt);
+    // (Put back only when it is done: Three sets the outputs it was called with again after every part.)
+    try {
+      await this.renderer.compileAsync(this.scene, this.cam);
+    } finally {
+      this.renderer.setMRT(prevMrt);
+      this.renderer.setRenderTarget(prevRt);
+    }
+  }
+
   /**
    * Per frame: where she stands (feet, up) and the way she faces, or null when she is gone (the medallion shows her
    * mask). Renders and reads back a few times a second.

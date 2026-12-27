@@ -3,7 +3,7 @@ import { getFile } from './getFile';
 import {
   abs, attribute, batchColor, cameraPosition, cameraViewMatrix, clamp, cross, dot, float, floor, Fn, fract, fwidth,
   interleavedGradientNoise, length, log2, max, mix, normalize, positionGeometry, positionLocal, positionWorld, pow,
-  screenCoordinate, select, sin, smoothstep, sqrt, texture, transformNormalToView, uniform, uniformArray, uv, varying,
+  screenCoordinate, select, sin, smoothstep, sqrt, texture, transformNormalToView, uniformArray, uv, varying,
   vec2, vec3, vec4, atan, asin, int, mod, min, output,
 } from 'three/tsl';
 import type { TreeList } from '../sim/trees';
@@ -19,6 +19,7 @@ import {
   buildAll, speciesSet, impostorBandColumns, IMPOSTOR_AZIMUTHS, IMPOSTOR_ELEVATIONS, IMPOSTOR_VIEWS, impostorLayout, impostorViewDir,
   treeScale, buildElder, ELDER, type CardInfo, type TreePart, type TreeShape,
 } from './treeShapes';
+import { uniform } from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -775,6 +776,7 @@ export class TreeView {
   private readonly hiddenT: Uint8Array;
   private dirty = false;
   private specN = 0;
+  private readonly specWas = new Float32Array(SPECIALS * 17);
   /** Step 95: the Crimson Elder (its index in the list, or -1) and its geometry, drawn at every distance. */
   private elder = -1;
   private elderGeom = 0;
@@ -1019,6 +1021,9 @@ export class TreeView {
       const sp = list[i];
       const k = sp.k;
       this._v4.set(p.tint[k * 3], p.tint[k * 3 + 1], p.tint[k * 3 + 2], 2 + i);
+      (uSpec.array[i] as THREE.Vector4).set(sp.clip, sp.wind, sp.trimA, sp.trimY);
+      // (One that has not moved is left as it is: any change sends every tree's place to the graphics card again.)
+      if (i < this.specN && !this.specMoved(i, k, sp.m)) continue;
       for (let lod = 0; lod < 2; lod++) {
         const slot = this.capacity + i * 2 + lod;
         for (const m of [this.bark, this.leaves]) {
@@ -1028,12 +1033,26 @@ export class TreeView {
           m.setVisibleAt(slot, true);
         }
       }
-      (uSpec.array[i] as THREE.Vector4).set(sp.clip, sp.wind, sp.trimA, sp.trimY);
     }
     for (let i = n; i < this.specN; i++)
       for (let lod = 0; lod < 2; lod++)
         for (const m of [this.bark, this.leaves]) m.setVisibleAt(this.capacity + i * 2 + lod, false);
     this.specN = n;
+  }
+
+  /** Whether special i is another tree, or somewhere else, than when it was last written (and notes it). */
+  private specMoved(i: number, k: number, m: THREE.Matrix4): boolean {
+    const was = this.specWas, o = i * 17, e = m.elements;
+    let moved = was[o] !== k;
+    was[o] = k;
+    for (let j = 0; j < 16; j++) {
+      const v = Math.fround(e[j]);
+      if (was[o + 1 + j] !== v) {
+        was[o + 1 + j] = v;
+        moved = true;
+      }
+    }
+    return moved;
   }
 
   /** Step 77: where the mid level ends (MID_END, or 90 m on the Lowest preset: impostors beyond); redone next frame. */

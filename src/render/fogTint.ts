@@ -7,10 +7,12 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { nightAt } from './lighting';
 import { PLANET_RADIUS } from './planet';
+import * as shared from './sharedUniforms';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
-const { cameraPosition, cubeTexture, dot, float, mix, normalize, select, smoothstep, uniform, vec3 } = TSL as N;
+const { cameraPosition, cubeTexture, dot, float, mix, normalize, select, smoothstep, vec3 } = TSL as N;
+const { uniform } = shared as N;
 
 /** `on` 0 switches it off (the viewers, ?fog=0). */
 export const fogU = {

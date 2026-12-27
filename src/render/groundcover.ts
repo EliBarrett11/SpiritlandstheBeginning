@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { getFile } from './getFile';
 import {
   abs, attribute, cos, cross, dot, float, Fn, fract, int, length, max, mix, normalize, positionGeometry, pow, select, sin,
-  smoothstep, step, texture, transformNormalToView, uniform, uniformArray, uv, varying, vec2, vec3, vec4,
+  smoothstep, step, texture, transformNormalToView, uniformArray, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { GRID_N } from '../sim/planetConstants';
 import { decodeBC3, decodeBC5 } from './bcDecode';
@@ -12,6 +12,8 @@ import { grassVariation } from './terrainLod';
 import { cubeToDir, dirToFace, R, valueNoise, type FaceST, type HeightField } from './terrainMath';
 import { gustAt, uWind } from './trees';
 import { grassWave, sunShade, uHere } from './weather';
+import { uniform } from './sharedUniforms';
+import { BIG_GROWS, BIG_PLACES, BIG_THIN, BLOCK, BLOCKS, bigPlantAt } from './bigPlants';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -227,7 +229,7 @@ export class CellCache {
   private readonly d = new Float64Array(3);
 
   /** Cell info at (face, i, j). */
-  private info(face: number, i: number, j: number): CellInfo {
+  info(face: number, i: number, j: number): CellInfo {
     const s = i + 0.5, t = j + 0.5;
     const d = [0, 0, 0];
     cubeToDir(face, s, t, d);
@@ -302,6 +304,17 @@ export class CellCache {
       return { face, i, j, w, h, c, forest, village, grassVar: 0, lake: 0, snow: 0, dry: 0, wild: 0, gold: 0, cold: 0, fen: 0, ash: 0, ember: 0, stone: 0, salt: 0, saltBack: 0, dir: d };
     }
     return { face, i, j, w, h, c, forest, village, grassVar: grassVariation(d[0], d[1], d[2]), lake: this.lake(d[0], d[1], d[2]), snow: snowWeight(numOps, h, c), dry, wild, gold, cold, fen, ash, ember, stone, salt, saltBack, dir: d };
+  }
+
+  /** The ground (world, metres, and its height) at grid (face, s, t). */
+  groundAt(face: number, s: number, t: number, o: number[]): void {
+    const d = this.d;
+    cubeToDir(face, s, t, d);
+    const g = this.hf.groundAt(face, s, t);
+    o[0] = d[0] * (R + g);
+    o[1] = d[1] * (R + g);
+    o[2] = d[2] * (R + g);
+    o[3] = g;
   }
 
   private build(key: number): Float32Array {
@@ -482,7 +495,7 @@ function frame(ip: N, yaw: N): { up: N; ax: N; az: N } {
  * Builds the vertex position for a card or blade instance: scaled into its frame, thinned and shrunk with
  * distance (end = draw distance), bent by the wind (the trees' gusts, stronger on grass).
  */
-function instancePosition(end: number, windScale: number): { pos: N; up: N; dist: N; az: N } {
+function instancePosition(end: number, windScale: number, big = false): { pos: N; up: N; dist: N; az: N } {
   const ip = attribute('iPos', 'vec4').xyz;
   const ia = attribute('iA', 'vec4');
   const ib = attribute('iB', 'vec4');
@@ -490,11 +503,15 @@ function instancePosition(end: number, windScale: number): { pos: N; up: N; dist
   const dist = length(ip.sub(uEye));
   // Density falls from 1 (near) to ~0.35 at 70% of the draw distance, then 0; the knob scales the far part.
   const density = mix(float(1), float(0.35).mul(uDensity), smoothstep(end * 0.12, end * 0.7, dist)).mul(float(1).sub(smoothstep(end * 0.7, end, dist)));
-  const keep = ib.x.lessThan(density.mul(select(dist.lessThan(end * 0.12), float(1), uDensity.mul(0.5).add(0.5))));
-  const shrink = float(1).sub(smoothstep(end * 0.6, end, dist));
+  // (Step 184: the large plants: fewer the further off, as bigShare says; one that goes sinks away over a stretch.)
+  const share: N = BIG_THIN.slice(1).reduce((v: N, [d, y], k) => v.add(smoothstep(BIG_THIN[k][0], d, dist).mul(y - BIG_THIN[k][1])), float(1.06));
+  const keep = big ? ib.x.lessThan(share) : ib.x.lessThan(density.mul(select(dist.lessThan(end * 0.12), float(1), uDensity.mul(0.5).add(0.5))));
+  let shrink: N = big ? smoothstep(0, 0.06, share.sub(ib.x)) : float(1).sub(smoothstep(end * 0.6, end, dist));
   const g = positionGeometry;
+  // (And those left in the highest views stand larger, or they would be specks.)
+  if (big) shrink = shrink.mul(smoothstep(BIG_GROWS[0], BIG_GROWS[1], dist).mul(BIG_GROWS[2]).add(1));
   const height = ia.y.mul(shrink);
-  const width = ia.z.mul(shrink.mul(0.5).add(0.5));
+  const width = ia.z.mul(big ? shrink : shrink.mul(0.5).add(0.5));
   let p: N = ax.mul(g.x.mul(width)).add(up.mul(g.y.mul(height))).add(az.mul(g.z.mul(width)));
   // Wind: lean with the gust plus a sway, more towards the tip (y^2); a little flutter on top.
   const wdir: N = normalize(uWind.sub(up.mul(dot(up, uWind))));
@@ -523,9 +540,9 @@ function translucency(albedo: N, tip: N): N {
 }
 
 /** Card material (grass clumps and plants): photographed cards, alpha-tested with alpha to coverage. */
-function cardMaterial(tex: PlantTextures, end: number, windScale: number, groundAvg: number[], layerMatch: THREE.Vector3[], name: string): THREE.MeshStandardNodeMaterial {
+function cardMaterial(tex: PlantTextures, end: number, windScale: number, groundAvg: number[], layerMatch: THREE.Vector3[], name: string, big = false): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial();
-  const { pos, up, dist } = instancePosition(end, windScale);
+  const { pos, up, dist } = instancePosition(end, windScale, big);
   mat.positionNode = Fn(() => pos)();
   const ia = attribute('iA', 'vec4');
   const ib = attribute('iB', 'vec4');
@@ -549,7 +566,7 @@ function cardMaterial(tex: PlantTextures, end: number, windScale: number, ground
   // Far: towards the ground's own grass colour (with the same darkening), as the field thins into the texture.
   const dv: N = varying(dist);
   // (Step 81: the desert's plants, layers 8+, keep their own colour: there is no grass texture for them to melt into.)
-  const farCol = select(layer.greaterThanEqual(int(8)), col, vec3(groundAvg[0], groundAvg[1], groundAvg[2]).mul(ao.mul(0.4).add(0.6)));
+  const farCol = big ? col : select(layer.greaterThanEqual(int(8)), col, vec3(groundAvg[0], groundAvg[1], groundAvg[2]).mul(ao.mul(0.4).add(0.6)));
   col = mix(col, farCol, smoothstep(end * 0.45, end, dv));
   mat.colorNode = vec4(col, c.a as N);
   mat.alphaTest = 0.5;
@@ -607,6 +624,28 @@ function fanClump(lean: number, count = 5): THREE.InstancedBufferGeometry {
       const out = 0.06 + y * Math.sin(l);
       pos.push(tx * x + rx * out, y * Math.cos(l), tz * x + rz * out);
       uvs.push(x + 0.5, y);
+    }
+    idx.push(b, b + 1, b + 2, b + 2, b + 1, b + 3);
+  }
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setIndex(idx);
+  return g;
+}
+
+/** Step 184: a bush: nine cards of different sizes standing across each other at odd angles, the outer ones leaning out. */
+function bushClump(): THREE.InstancedBufferGeometry {
+  const pos: number[] = [], uvs: number[] = [], idx: number[] = [];
+  for (let k = 0; k < 9; k++) {
+    const out = k / 8, a = k * 2.4 + hashU(k, 1, 9), at = 0.11 * Math.sqrt(out);
+    const face = a + (hashU(k, 2, 5) - 0.5) * 1.1, lean = 0.12 + 0.95 * Math.sqrt(out) * (0.8 + 0.3 * hashU(k, 7, 3)), size = 1 - 0.3 * out * hashU(k, 4, 8) - 0.08 * (k % 2);
+    const nx = Math.cos(face), nz = Math.sin(face), flip = k % 3 === 1 ? -1 : 1;
+    const b = pos.length / 3;
+    for (const [x, y] of [[-0.5, 0], [0.5, 0], [-0.5, 1], [0.5, 1]]) {
+      const o = y * Math.sin(lean) * size;
+      pos.push(Math.cos(a) * at - nz * x * size + nx * o, y * Math.cos(lean) * size, Math.sin(a) * at + nx * x * size + nz * o);
+      uvs.push(x * flip + 0.5, y);
     }
     idx.push(b, b + 1, b + 2, b + 2, b + 1, b + 3);
   }
@@ -675,8 +714,12 @@ export class Groundcover {
   readonly grass: Layer;
   readonly blades: Layer;
   readonly plants: Layer;
+  /** Step 184: the large plants, over the whole planet. */
+  readonly big: THREE.Mesh;
+  private readonly bigAt: (number[] | null)[] = [];
+  private readonly aspect: number[];
   /** Instances drawn per layer after the last update (before the shader's distance thinning). */
-  counts = { grass: 0, blades: 0, plants: 0 };
+  counts = { grass: 0, blades: 0, plants: 0, big: 0 };
   private density = 1;
 
   constructor(tex: PlantTextures, groundGrassAvg: number[], hf: HeightField, villages: ArrayLike<number>, lake: (x: number, y: number, z: number) => number) {
@@ -684,7 +727,7 @@ export class Groundcover {
     const match = cards.map((c) => new THREE.Vector3(...[0, 1, 2].map((k) => Math.min(1.5, Math.max(0.5, groundGrassAvg[k] / Math.max(1e-3, c.avgLinear[k]))))));
     // Plants keep their own colours (only grass cards are matched to the ground).
     for (let k = 4; k < match.length; k++) match[k].set(1, 1, 1);
-    const aspect = cards.map((c) => c.aspect);
+    const aspect = this.aspect = cards.map((c) => c.aspect);
 
     this.grass = this.layer('grass', 90000, GRASS_END, fanClump(0.5), cardMaterial(tex, GRASS_END, 0.55, groundGrassAvg, match, 'grass'),
       new CellCache('grass', STRIDE, 90000, hf, villages, lake, (cell, out, place) => grassCell(cell, out, place, aspect)));
@@ -692,6 +735,48 @@ export class Groundcover {
       new CellCache('blades', STRIDE, 60000, hf, villages, lake, (cell, out, place) => bladeCell(cell, out, place)));
     this.plants = this.layer('plants', 20000, PLANTS_END, fanClump(0.38, 4), cardMaterial(tex, PLANTS_END, 0.35, groundGrassAvg, match, 'plants'),
       new CellCache('plants', STRIDE, 20000, hf, villages, lake, (cell, out, place) => plantCell(cell, out, place, aspect)));
+    this.big = this.bigLayer(cardMaterial(tex, PLANTS_END, 0.3, groundGrassAvg, match, 'big-plants', true));
+  }
+
+  private bigLayer(mat: THREE.Material): THREE.Mesh {
+    const geom = bushClump();
+    for (const k of ['iPos', 'iA', 'iB']) geom.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(BIG_PLACES * 4), 4));
+    geom.instanceCount = 0;
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.frustumCulled = false;
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.name = 'big-plants';
+    this.group.add(mesh);
+    return mesh;
+  }
+
+  /** Looks again at the places of large plants within radius (m) of a ground point (all, without one), and sends the list. */
+  private placeBig(x = 0, y = 0, z = 0, radius = Infinity): void {
+    const c = this.plants.cache, o = [0, 0, 0, 0];
+    let any = false;
+    for (let k = 0; k < BIG_PLACES; k++) {
+      const face = Math.floor(k / (BLOCKS * BLOCKS)), bj = Math.floor(k / BLOCKS) % BLOCKS, bi = k % BLOCKS;
+      if (radius !== Infinity) {
+        cubeToDir(face, Math.min(GRID_N, (bi + 0.5) * BLOCK), Math.min(GRID_N, (bj + 0.5) * BLOCK), o);
+        // (Along the ground, whatever its height; a block is some 9 m across.)
+        const l = Math.hypot(x, y, z);
+        if (Math.hypot(o[0] - x / l, o[1] - y / l, o[2] - z / l) * R > radius + 7) continue;
+      }
+      this.bigAt[k] = bigPlantAt(face, bi, bj, (f, i, j) => c.info(f, i, j), (f, s, t, at) => c.groundAt(f, s, t, at), hashU, this.aspect);
+      any = true;
+    }
+    if (!any) return;
+    const g = this.big.geometry as THREE.InstancedBufferGeometry;
+    const [P, A, B] = ['iPos', 'iA', 'iB'].map((k) => g.getAttribute(k) as THREE.InstancedBufferAttribute);
+    let n = 0;
+    for (const v of this.bigAt) if (v) {
+      P.setXYZ(n, v[0], v[1], v[2]);
+      A.setXYZW(n, v[3], v[4], v[5], v[6]);
+      B.setXYZW(n++, v[7], v[8], v[9], v[10]);
+    }
+    P.needsUpdate = A.needsUpdate = B.needsUpdate = true;
+    g.instanceCount = n;
+    this.counts.big = n;
   }
 
   private layer(name: string, cap: number, end: number, geom: THREE.InstancedBufferGeometry, mat: THREE.Material, cache: CellCache): Layer {
@@ -736,6 +821,7 @@ export class Groundcover {
 
   /** Per frame: small plants (after updateGrass). */
   updatePlants(camera: THREE.Camera, budgetMs = 0.3): void {
+    if (!this.bigAt.length) this.placeBig();
     this.updateLayers(camera, [['plants', this.plants]], budgetMs);
   }
 
@@ -767,6 +853,7 @@ export class Groundcover {
   /** Step 6b: rebuild the grass and plants near a changed spot (a new plot's levelled, trampled ground). */
   invalidate(x: number, y: number, z: number, radius: number): void {
     for (const l of [this.grass, this.blades, this.plants]) l.cache.invalidate(x, y, z, radius);
+    if (this.bigAt.length) this.placeBig(x, y, z, radius);
   }
 
   /** Cells still to be built (all layers): tools wait for 0 before a screenshot. */

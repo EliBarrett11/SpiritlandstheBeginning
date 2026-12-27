@@ -196,6 +196,22 @@ export class SpellView {
     this.spearSeen = sp.length ? sp[sp.length - 1].id : 0;
   }
 
+  private readonly first: THREE.Object3D[] = [];
+
+  /**
+   * While the game loads: makes the effects that were made on their first cast, for the warm-up. Those that throw a
+   * shadow are drawn in the first frames, behind the loading screen, until prepared(): only a drawn frame builds those.
+   */
+  prepare(): void {
+    this.first.push(...this.drake.prepare(this.d.camera), ...this.gather.prepare());
+    this.host.prepare();
+  }
+
+  prepared(): void {
+    for (const o of this.first) o.visible = false;
+    this.first.length = 0;
+  }
+
   /** Step 159: whether someone's veil closed over them just now (an enemy is still drawn, fading, for that long). */
   veilClosing(id: number): boolean {
     const t = this.veiledFrom.get(id);

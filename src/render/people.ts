@@ -16,6 +16,7 @@
  * The assets are never in this repo (licence): `npm run people` copies them from the private repo into public/people/.
  * Geometry here is in "person space": Y up, metres, facing +Z, feet at the origin (the test page's holder frame).
  */
+import { sharedCorners } from './sharedCorners';
 import { daggerOut } from './brawl';
 import { getFile } from './getFile';
 import * as THREE from 'three/webgpu';
@@ -1728,7 +1729,8 @@ export class PeopleView {
     this.makeProps();
   }
 
-  private batch(g: THREE.BufferGeometry, mat: THREE.Material, name: string, shadow: boolean): Batch {
+  private batch(shape: THREE.BufferGeometry, mat: THREE.Material, name: string, shadow: boolean): Batch {
+    const g = sharedCorners(shape);
     const geom = new THREE.InstancedBufferGeometry();
     for (const k of Object.keys(g.attributes)) geom.setAttribute(k, g.attributes[k]);
     if (g.index) geom.setIndex(g.index);
@@ -1944,7 +1946,7 @@ export class PeopleView {
         mat.colorNode = vec4(veiled(c.rgb, v, null), c.a);
         mat.emissiveNode = mat.emissiveNode ? (mat.emissiveNode as N).add(fevered(v, null)) : fevered(v, null);
       }
-      const mesh = new THREE.InstancedMesh(P[name], mat, cap);
+      const mesh = new THREE.InstancedMesh(sharedCorners(P[name]), mat, cap);
       mesh.frustumCulled = false;
       mesh.count = 0;
       mesh.castShadow = shadow;

@@ -115,6 +115,21 @@ export class GatherFx {
     this.group.add(this.S.mesh);
   }
 
+  /**
+   * Builds one stone and the curtain while the game loads and keeps them, so the warm-up can build their pipelines (a
+   * ring's own materials go with it, and the pipelines with the last of them). Returned to be hidden after the first frames.
+   */
+  prepare(): THREE.Object3D[] {
+    if (this.ring || this.group.getObjectByName('gathering-kept')) return [];
+    this.build(new THREE.Vector3(0, R, 0), 10);
+    const kept = this.ring! as THREE.Group;
+    kept.remove(...this.stones.slice(1).map((s) => s.m));
+    kept.name = 'gathering-kept';
+    this.ring = null;
+    this.stones = [];
+    return [kept];
+  }
+
   private num(k: string): number {
     return lookNum(GATHER_LOOK, k);
   }

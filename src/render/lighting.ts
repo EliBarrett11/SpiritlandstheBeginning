@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, cameraViewMatrix, clamp, dot, float, normalWorld, positionWorld, pow, reflectVector, smoothstep, uniform, vec3 } from 'three/tsl';
+import { cameraPosition, cameraViewMatrix, clamp, dot, float, normalWorld, positionWorld, pow, reflectVector, smoothstep, vec3 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import type { Atmosphere } from './atmosphereGpu';
 import { PLANET_RADIUS } from './planet';
 import { flashLight, moonShade, nightUnderCloud, skyShade, sunShade } from './weather';
+import { uniform } from './sharedUniforms';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL node types are loose. */
 type N = any;
@@ -26,14 +27,21 @@ export class SkyBodyLight extends THREE.DirectionalLight {
   isMoon = false;
 }
 
+/** A light's shader values, made once: every lit material reads the same ones. */
+function once<T>(cache: WeakMap<object, T>, light: object, make: () => T): T {
+  let v = cache.get(light);
+  if (!v) cache.set(light, (v = make()));
+  return v;
+}
+const bodyU = new WeakMap<object, { dir: N; tint: N }>(), skyU = new WeakMap<object, Record<'sun' | 'moon' | 'moonScale' | 'floor' | 'fill' | 'nightFill' | 'nightFigures' | 'nightRim', N>>();
+
 class SkyBodyLightNode extends THREE.DirectionalLightNode {
   static get type(): string {
     return 'SkyBodyLightNode';
   }
   override setupDirect(): { lightDirection: N; lightColor: N } {
     const light = this.light as SkyBodyLight;
-    const dir = uniform(light.worldDir);
-    const tint = uniform(light.tint);
+    const { dir, tint } = once(bodyU, light, () => ({ dir: uniform(light.worldDir), tint: uniform(light.tint) }));
     const trans = atmo ? atmo.transmittanceAt(positionWorld, dir) : vec3(1);
     const lightColor = (this as unknown as { colorNode: N }).colorNode.mul(trans).mul(tint).mul(light.isMoon ? moonShade() : sunShade());
     // The lighting model wants the direction in view space.
@@ -88,11 +96,10 @@ class SkyLightNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
   override setup(builder: N): null {
     if (!atmo) return null;
     const light = this.light as unknown as SkyLight;
-    const sun = uniform(light.sunDir);
-    const moon = uniform(light.moonDir);
-    const moonScale = uniform(light.moonScale);
-    const floor = uniform(light.nightFloor);
-    const fill = uniform(light.fill);
+    const { sun, moon, moonScale, floor, fill, nightFill, nightFigures, nightRim } = once(skyU, light, () => ({
+      sun: uniform(light.sunDir), moon: uniform(light.moonDir), moonScale: uniform(light.moonScale), floor: uniform(light.nightFloor),
+      fill: uniform(light.fill), nightFill: uniform(light.nightFill), nightFigures: uniform(light.nightFigures), nightRim: uniform(light.nightRim),
+    }));
     const n = normalWorld;
     const p = positionWorld;
     const irr = atmo
@@ -102,7 +109,7 @@ class SkyLightNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
       .mul(skyShade()) // step 100: under a weather front (never below the night's floor)
       .add(floor)
       .add(flashLight(p)) // step 156: lightning
-      .add(uniform(light.nightFill).mul(nightUnderCloud()).mul(nightAt(p, sun)).mul(dot(n, p.normalize()).mul(0.3).add(0.7)));
+      .add(nightFill.mul(nightUnderCloud()).mul(nightAt(p, sun)).mul(dot(n, p.normalize()).mul(0.3).add(0.7)));
     builder.context.irradiance.addAssign(irr);
     if (builder.material?.userData?.nightRim) {
       // Step 21: the moonlit rim: grazing the silhouette (as the camera sees it), only on the night side.
@@ -111,8 +118,8 @@ class SkyLightNode extends THREE.AnalyticLightNode<THREE.AmbientLight> {
       const dark = clamp(float(0.06).sub(dot(p.normalize(), sun)).div(0.16), 0, 1);
       const rimK = float(builder.material.userData.nightRim);
       // Step 153: and a little more of the night's soft light, so people and buildings stand out from the land.
-      builder.context.irradiance.addAssign(uniform(light.nightFill).mul(nightUnderCloud()).mul(nightAt(p, sun)).mul(rimK).mul(uniform(light.nightFigures)));
-      builder.context.irradiance.addAssign(uniform(light.nightRim).mul(edge.mul(dark).mul(rimK).mul(1.6)));
+      builder.context.irradiance.addAssign(nightFill.mul(nightUnderCloud()).mul(nightAt(p, sun)).mul(rimK).mul(nightFigures));
+      builder.context.irradiance.addAssign(nightRim.mul(edge.mul(dark).mul(rimK).mul(1.6)));
     }
     // The sea reflects the real sky itself (sea.ts).
     if (builder.material?.userData?.ownSkyReflection) return null;

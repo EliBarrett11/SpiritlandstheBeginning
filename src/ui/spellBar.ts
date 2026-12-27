@@ -457,8 +457,17 @@ export class SpellBar {
     }
   }
 
+  /** The canvases whose size is up to date, and the pixel ratio it was worked out for (0: has to be looked at again). */
+  private readonly sized = new Map<Element, number>();
+  private readonly resized = new ResizeObserver((list) => { for (const e of list) this.sized.set(e.target, 0); });
+
   private sizeCanvas(c: HTMLCanvasElement): number {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
+    // (Asking the page for a size makes it work out its whole layout there and then: only after one has changed.)
+    const known = this.sized.get(c);
+    if (known === undefined) this.resized.observe(c);
+    else if (known === dpr) return dpr;
+    this.sized.set(c, dpr);
     const w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
     if (w > 0 && h > 0 && (c.width !== w || c.height !== h)) {
       c.width = w;

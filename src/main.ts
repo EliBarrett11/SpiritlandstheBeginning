@@ -2,6 +2,7 @@ import { GroveView } from './render/groveView';
 import { HerdView } from './render/herdView';
 import { HeapView } from './render/heapView';
 import { warmPipelines } from './render/warmup';
+import { EmptyMeshes } from './render/emptyMeshes';
 import './ui/style.css';
 import { World, TICK_MS, DEFAULT_SEED } from './sim';
 import { ASHLANDS, EMBERLEAF, CLASSIC, GREENWOOD, MIREFEN, parsePlanetCode, SALTSHORE, STONECROWN } from './sim/planetSettings';
@@ -1939,7 +1940,7 @@ async function boot(): Promise<void> {
     terrain.setCoarse(!!g.simple);
     trees.setMidEnd(g.simple ? 90 : MID_END);
     if (grassParam === null) {
-      ground.grass.mesh.visible = ground.blades.mesh.visible = ground.plants.mesh.visible = g.grass > 0;
+      ground.grass.mesh.visible = ground.blades.mesh.visible = ground.plants.mesh.visible = ground.big.visible = g.grass > 0;
       if (g.grass > 0) ground.setDensity(g.grass);
     }
     stats.graphics = `${presetOf(g) ? PRESET_NAMES[presetOf(g)!] : 'Custom'} · ${Math.round(renderer.getPixelRatio() * 100)}% pixels${g.antialias ? ' · MSAA' : ''} · shadows ${g.shadows}${g.simple ? ' · simple' : ''}`;
@@ -2920,7 +2921,7 @@ async function boot(): Promise<void> {
       if (e.mist !== undefined) fireOn.mist = e.mist;
       if (e.campfire !== undefined) campFx.group.visible = e.campfire;
       if (e.grass !== undefined) ground.grass.mesh.visible = ground.blades.mesh.visible = e.grass;
-      if (e.plants !== undefined) ground.plants.mesh.visible = e.plants;
+      if (e.plants !== undefined) ground.plants.mesh.visible = ground.big.visible = e.plants;
       if (e.rocks !== undefined) rocks.group.visible = e.rocks;
       if (e.buildings !== undefined) huts.group.visible = e.buildings;
       if (e.units !== undefined) kin.group.visible = e.units;
@@ -3153,7 +3154,12 @@ async function boot(): Promise<void> {
   await loading.stage('light');
   // Step 14a: pipelines built during load, not on the first flight (not on the software GPU: minutes there).
   if (!software && params.get('warmup') !== '0') {
-    const ms = await warmPipelines(renderer, scene, cam.camera);
+    spellView.prepare();
+    tideWater.prepare();
+    const ms = await warmPipelines(scene, async () => {
+      await post.compile(renderer);
+      await herCam.compile();
+    });
     (window as unknown as { __warmupMs?: number }).__warmupMs = Math.round(ms);
   }
 
@@ -3217,8 +3223,10 @@ async function boot(): Promise<void> {
     } else if (!net!.begun && loading.shown && !netMatch!.session.done) loading.wait(netMatch!.waiting);
     else if (loading.shown && !net!.replaying) loading.done();
   };
+  const emptyMeshes = new EmptyMeshes(scene);
   renderer.setAnimationLoop((time: number) => {
     framesDrawn++;
+    if (framesDrawn === LOADED_FRAMES) spellView.prepared();
     // Step 103: the first frames build what the warm-up left; then the loading screen goes.
     if (net) loadedOnline();
     else if (framesDrawn === LOADED_FRAMES) loading.done();
@@ -3779,6 +3787,10 @@ async function boot(): Promise<void> {
       shakeOff = shakeOff ? shakeOff.add(roll) : roll;
     }
     if (shakeOff) cam.camera.position.add(shakeOff);
+    if (framesDrawn > LOADED_FRAMES) emptyMeshes.hide();
+    // (Where everything stands is worked out once, not again for each pass: nothing moves while a frame is drawn.)
+    scene.updateMatrixWorld();
+    scene.matrixWorldAutoUpdate = false;
     post.render();
     if (shakeOff) cam.camera.position.sub(shakeOff);
     budget.measure('Her medallion', () => {
@@ -3786,6 +3798,8 @@ async function boot(): Promise<void> {
       herCam.update(me ? callers.poseOf(me.id) : null, dts);
       spellInput.bar.setLive(herCam.live && !!me);
     });
+    scene.matrixWorldAutoUpdate = true;
+    emptyMeshes.show();
     // Step 15b: the match clock and her return on the chip; the end screen once someone has won.
     if (screens && world.match.sides.length) {
       const back = world.units.callerReturn(PLAYER_VILLAGE);

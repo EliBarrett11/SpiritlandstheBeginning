@@ -72,6 +72,24 @@ export class TideWater {
     this.geo.computeVertexNormals();
   }
 
+  private sheet(): { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial } {
+    const mat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(0.16, 0.2, 0.16), roughness: 0.08, metalness: 0.0, transparent: true, opacity: 0.82,
+      alphaMap: this.alpha, depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(this.geo, mat);
+    mesh.renderOrder = 2;
+    mesh.frustumCulled = false;
+    return { mesh, mat };
+  }
+
+  /** One hidden sheet while the game loads, kept, so the warm-up builds the pipelines every tide then uses. */
+  prepare(): void {
+    const { mesh } = this.sheet();
+    mesh.visible = false;
+    this.group.add(mesh);
+  }
+
   /** Per frame: tides from the rules (centre in sphere units, surface cm, ticks), the rules' tick and time between ticks. */
   update(tides: readonly { id: number; at: readonly number[]; topCm: number; until: number; t0: number }[], tick: number, frac: number): void {
     const seen = new Set<number>();
@@ -79,13 +97,7 @@ export class TideWater {
       seen.add(t.id);
       let L = this.live.get(t.id);
       if (!L) {
-        const mat = new THREE.MeshStandardMaterial({
-          color: new THREE.Color(0.16, 0.2, 0.16), roughness: 0.08, metalness: 0.0, transparent: true, opacity: 0.82,
-          alphaMap: this.alpha, depthWrite: false,
-        });
-        const mesh = new THREE.Mesh(this.geo, mat);
-        mesh.renderOrder = 2;
-        mesh.frustumCulled = false;
+        const { mesh, mat } = this.sheet();
         const up = new THREE.Vector3(t.at[0], t.at[1], t.at[2]).normalize();
         L = { mesh, mat, up, topM: t.topCm / 100, t0: t.t0, until: t.until };
         // The disc's frame: y along the surface normal at the centre, scaled to the flooded radius plus a margin.

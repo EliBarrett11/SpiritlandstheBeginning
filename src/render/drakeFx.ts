@@ -94,6 +94,22 @@ export class DrakeFx {
     this.group.add(this.smoke.mesh);
   }
 
+  /**
+   * Makes the first drake, whirl, fire and trails while the game loads (the first cast uses them), so the warm-up can
+   * build their pipelines: built as she cast, they stopped the game for up to two seconds. All hidden but the drake
+   * itself, returned to be hidden after the first frames: they build its shadow's pipelines.
+   */
+  prepare(camera: THREE.Camera): THREE.Object3D[] {
+    if (this.drakes.length) return [];
+    const b = this.make(0, 0, new THREE.Vector3(0, R, 0), new THREE.Vector3(1, 0, 0));
+    b.free = true;
+    this.skies.push(this.makeSky());
+    this.skies[0].mesh.visible = false;
+    if (!this.fireMesh) this.group.add((this.fireMesh = this.makeFire()));
+    this.trails(camera);
+    return [b.root];
+  }
+
   private num(k: string): number {
     return lookNum(DRAKE_LOOK, k);
   }

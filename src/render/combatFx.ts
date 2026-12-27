@@ -117,6 +117,10 @@ export class CombatFx {
   private readonly v1 = new THREE.Vector3();
   private readonly v2 = new THREE.Vector3();
   private readonly toCam = new THREE.Vector3();
+  /** The ball whose two ends are worked out, and them. */
+  private endsOf: Ball | null = null;
+  private readonly endA = new THREE.Vector3();
+  private readonly endZ = new THREE.Vector3();
   private readonly flashes: Flash[] = [];
   private lastImpact = -1;
   private clock = 0;
@@ -151,8 +155,14 @@ export class CombatFx {
 
   /** Where a ball is at flight fraction k (0 in the palm, 1 landed): out of the palm on a low arc to the target. */
   private ballAt(b: Ball, k: number, out: THREE.Vector3): THREE.Vector3 {
-    const a = this.at(b.from, 1.3, this.v1);
-    const z = this.at(b.to, 0.9, this.v2);
+    // (Asked for some 30 times a frame for one ball: the ground at both ends is looked up once.)
+    if (this.endsOf !== b) {
+      this.endsOf = b;
+      this.at(b.from, 1.3, this.endA);
+      this.at(b.to, 0.9, this.endZ);
+    }
+    const a = this.v1.copy(this.endA);
+    const z = this.v2.copy(this.endZ);
     const up = this.s.copy(a).normalize();
     const fwd = out.copy(z).sub(a);
     const dist = fwd.length();
@@ -190,6 +200,7 @@ export class CombatFx {
       this.glow.setColorAt(ng, this.c);
       ng++;
     };
+    this.endsOf = null;
     this.ribbon.n = 0;
     this.lit.length = 0;
     const hot = new THREE.Color(1, 0.82, 0.45), mid = new THREE.Color(1, 0.42, 0.08), cool = new THREE.Color(0.55, 0.1, 0.02);
