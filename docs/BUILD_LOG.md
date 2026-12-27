@@ -4,6 +4,62 @@ Newest entry at the top.
 
 ---
 
+## Step 193: a match has only the tribes chosen (2026-12-27)
+
+Elliott: "I selected to have 1 rival in a 1 vs 1 against the AI, when the match started, there were all four tribes in the match, but two of them were not playing ... The number of tribes spawned into a match should reflect the number of opponents chosen."
+
+**Why.** A leftover from the early speed tests: every match held 400 people, and those the playing tribes did not need (376 in a 1 vs 1) were put in the villages nobody plays, with a Spiritcaller each. Every village also gets its Campfire, Spirit Circle and woodpile when the planet is made.
+
+**Now**
+- One rival: two tribes. Two rivals: three. Three rivals: four. The other villages have no people, no Spiritcaller, no buildings, no mark on the map and no trodden ground; they are open meadow. Online matches the same.
+- The rules take the empty villages' buildings away when the match starts (`Buildings.clearSites`, from `startMatch`). The test ranges, and tools that ask for a crowd with `?standins=N`, still get one.
+- It ends older saved matches, and online play needs both players on this version.
+
+**Tests:** 1,234 of 1,234 passed in the main run, joined with steps 190 and 192. The worst-tick tests (under 4 ms) miss on the cloud machine (about 5 to 15 ms), as they did before; they start no match, so this change does not reach them. New: `test/sides193.test.ts` (1, 2 and 3 rivals: only their people and buildings exist). Two tests were changed because small shifts in a match moved what they looked at: the food store is no longer read on one set tick (`food144`), and the outposts are looked for on map 11 (`match16b`). Hard against Easy on 12 maps: ahead on all 12 with and without the change, outright wins 5 with, 6 without. A 1 vs 1 and a 3-tribe match were loaded in a browser on the cloud machine: the right tribes, and grass where an unused village was.
+
+**Perf:** 376 fewer people in a 1 vs 1; not measured on a real GPU. `?standins=400` still gives the 400-person speed test.
+
+**Time (minutes, about):** reading 2, coding 3, tests and whole AI matches 65. Wasted: about 15 on running tests and the browser at the same time.
+
+---
+
+## Step 192: background music (2026-12-27)
+
+Elliott, on ten samples: "these are all perfect, I can't choose between them I sort of want them all in the game somehow." The game's first sound. The rules did not change, so saves go on.
+
+- **Ten tracks** (`public/music`, 19 MB, 1 to 2 minutes each): every one but War Drums begins as its sample and is carried on from it. War Drums is a part of its long version that runs round without a gap.
+- **What plays when** (`src/ui/music.ts`): your tribe's theme on the title, the setup and as the match begins; First Light at dawn, Village Work and your theme by day, Night Fires and Low Chant at dusk and night, where the camera looks; Low Chant also when you are close to your Spirit Circle; War Drums when 8 or more people fight in a battle you are in or can see; Strings and Drums when you win, and among the day's tracks after 20 minutes. Low Chant when you lose.
+- It fades between them, rests 20 s between calm tracks, and stops while the tab is hidden. Fights the player cannot see never count.
+- **Settings** (title and match): Music on or off, and its volume (60% at first).
+- Only the track that plays is fetched, as it plays, so the game starts as fast as before.
+- **Room on the site:** 954 MB with the music, was 994. `tools/leftOut.mjs` now also leaves out the shared warriors' clothes that only `?proof=0` asked for (60 MB). They stay in the repositories, and `?proof=0` works on the dev server only.
+
+**Tests:** 1,229 passed in the main run. `tick10a` and `tick12a` (worst rules tick under 4 ms) miss at about 5 to 6 ms on this PC, as they did before; no rules changed. New: `test/music192.test.ts` and `npm run check:music`, which passed in Chrome on the RTX card: theme, battle, quiet after it, volume, and no file missing from the site in matches with every tribe, the arena and the unit viewer.
+
+**Perf:** the match is looked at twice a second (budget "Music", 0.05 ms); `npm run perf` was not run.
+
+**Not done:** nobody but Elliott can judge how the tracks sound; they were checked by measurement only.
+
+---
+
+## Step 190: only finished buildings see through the fog (2026-12-27)
+
+Elliott: "placing down a watch tower building should not immediately grant visibility through fog of war, only buildings that are fully constructed should provide vision."
+
+- A plot or a building still going up sees nothing, whatever its type. It used to see 16 to 26 m from the moment it was placed. When it is finished it gets its full sight, as before (Watch Tower 45 m).
+- A Hut growing to the next size was finished before, so it keeps its sight while it grows.
+- The Kin who build it still see round themselves, so the land shows once they get there.
+- The computer tribes follow the same rule. It ends older saved matches, and online play needs both players on this version.
+- The rule is in `World.eyes()` (`src/sim/world.ts`).
+
+**Tests:** 1,205 passed, 16 skipped in the full run. The three worst-tick tests (10a, 10b, 12a: under 4 ms) fail on the cloud machine; v189 fails them there by the same amount (5 to 10 ms), and they pass at the site's own build limit (16 ms). New: a test in `test/tower14d.test.ts` that a Watch Tower, a lodge and a Hut see nothing at 0 and 99.9 %, see when finished, and that a growing Hut keeps its sight.
+
+**Perf:** nothing added (fewer buildings to look from); not measured on a real GPU.
+
+**Time (minutes, about):** reading 1, coding 1, tests 19 (15 of them the full run).
+
+---
+
 ## Step 189: a panel for the Dock and the Balloon Hut (2026-12-27)
 
 Elliott: "It needs to be much more clear how to construct these with elegant, smart UI showing the progress and details of construction of the vehicles as well. However you think is best." The rules did not change after step 188, so its saves go on.

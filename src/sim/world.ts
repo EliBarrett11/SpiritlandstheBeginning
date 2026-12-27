@@ -247,7 +247,7 @@ export class World {
     return u.role > ROLE_KIN ? VISION.warriorM : VISION.kinM;
   }
 
-  /** Step 14c: everything that sees: living people (not Wanderers) and standing buildings. */
+  /** Step 14c: everything that sees: living people (not Wanderers) and standing buildings that are (step 190) finished. */
   eyes(): Eye[] {
     const out: Eye[] = [];
     const T = this.tick, N = this.night;
@@ -288,16 +288,17 @@ export class World {
     }
     const g = this.units.graph;
     for (const b of this.buildings.list) {
-      if (b.state === DESTROYED) continue;
+      // Step 190: a plot or a building still going up sees nothing. (A Hut growing a size bigger was finished before.)
+      if (b.state === DESTROYED || (b.progress < PROGRESS_FULL && b.fromSize < 0)) continue;
       const v = b.village >= 0 ? b.village : this.units.villageOfSite(b);
       if (v < 0) continue;
       const point = g.idOf[b.face][pointIndex(b.i, b.j)];
       const p: [number, number, number] = [g.pos[point * 3], g.pos[point * 3 + 1], g.pos[point * 3 + 2]], dark = N.at(p, T);
-      const tower = b.type === TOWER && b.progress >= PROGRESS_FULL;
-      const byDay = b.type === TOWER ? (b.progress >= PROGRESS_FULL ? VISION.towerM : VISION.hutM) : b.type === CIRCLE ? VISION.circleM : b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE ? VISION.lodgeM : b.type === HUT ? VISION.hutM : VISION.hutM;
+      const tower = b.type === TOWER;
+      const byDay = tower ? VISION.towerM : b.type === CIRCLE ? VISION.circleM : b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE ? VISION.lodgeM : b.type === HUT ? VISION.hutM : VISION.hutM;
       let sightM: number = nightSight(byDay, tower ? NIGHT.towerPct : b.type === CIRCLE ? NIGHT.circlePct : NIGHT.buildingPct, dark);
       // Step 157: a Campfire's light shows the ground round it.
-      if (dark && b.type === CAMPFIRE && b.progress >= PROGRESS_FULL) sightM = Math.max(sightM, NIGHT.fireM);
+      if (dark && b.type === CAMPFIRE) sightM = Math.max(sightM, NIGHT.fireM);
       out.push({ point, p, tribe: v % VISION.tribes, glowM: tower && dark ? NIGHT.towerGlowM : 0, sightM: this.units.spells.darkFor(v) ? Math.trunc((sightM * LAND.sun.sightPct) / 100) : sightM });
     }
     // Step 157: so do the torches by the doors and the braziers on the paths, as long as they burn.

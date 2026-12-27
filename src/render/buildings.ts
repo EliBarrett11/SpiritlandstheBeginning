@@ -446,8 +446,8 @@ function buildingDraws(s: { type?: number; shownSize: number; fromSize: number; 
 
 const PROOF = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('proof') : '0';
 /** Every tribe wears its own clothes and builds its own buildings (steps 134, 143); ?proof=0 brings the shared ones
- *  back (to compare speed). */
-export const TRIBE_LOOKS = PROOF !== '0';
+ *  back (to compare speed), on the dev server only: step 192 leaves their art out of the site (tools/leftOut.mjs). */
+export const TRIBE_LOOKS = PROOF !== '0' || import.meta.env.PROD;
 
 /** Step 16a: the T8 art atlas (public/textures/kit-decals.png) and each piece's rectangle (x, y, w, h in 0..1, from the top left). */
 export interface KitArt {
