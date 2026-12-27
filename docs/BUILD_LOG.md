@@ -4,6 +4,27 @@ Newest entry at the top.
 
 ---
 
+## Step 186: a cast that has begun goes off (2026-12-27)
+
+Elliott: "I cast a Volcano but then moved my Shaman, the spell didn't go off and I didn't get the spell charge back." The rule asked for: once she casts, nothing interrupts it but an enemy Spiritcaller's spell; she can't move and takes no other damage meanwhile. Ends old saves.
+
+- **The cause:** the charge is spent as the cast begins, but any order (move, stop, attack, even a second spell) ended the cast. So did a fireball or a shove that knocked her over.
+- **Orders wait:** what she is told mid-cast she does as soon as the spell is away (`keepForLater`, as for people lying on the ground). The last order counts; Shift adds to it.
+- **She stands fast:** crowds don't push her aside. Blows, shoves, fireballs, geysers, blowholes and hot vents do nothing to her, and nobody pulls her out of a Watch Tower, until the spell is away (`casting` in `units.ts`).
+- **Her own spells** no longer throw her out of her next cast.
+- **Another tribe's spell** that throws or knocks her down (or a kill, or a Hush) still breaks it off. The charge is then lost, as before: Elliott's words left this open. A Spirit Ward stops the throw, so it protects the cast. Burning and sickness still hurt her, but don't break it off.
+- **As before:** while she is still walking into range nothing is spent, so another order calls the spell off for free. A canoe or balloon she casts from still moves.
+
+**Rivals:** the same for them. Hard v Easy, 13 maps, 40 minutes: Hard ahead on 12 (behind on map 5, where neither side lost a building), won outright on 8.
+
+**Tests:** 1,189 passed, 16 skipped (they need the people files; tick10a, 10b and 12a left out as always on a cloud machine). New: `test/cast186.test.ts` (8).
+
+**Perf:** nothing drawn differently; not measured on a real GPU. No screenshots.
+
+**Time (minutes, about):** reading 3, coding 3, tests 45, rival maps 25. Wasted: about 10 on a map survey whose output was lost.
+
+---
+
 ## Step 185: idle warriors stay where you left them (2026-12-27)
 
 Elliott: "Combat units when idle should stay where they are, they do not help with any task that a Kin does. The player needs to know that they will be able to find them where they left them." Ends old saves.
