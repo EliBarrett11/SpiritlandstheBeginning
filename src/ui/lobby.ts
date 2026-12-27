@@ -8,7 +8,7 @@ import { MAX_NAME, type LobbySettings, type SlotInfo, type StartInfo } from '../
 import { cleanCode, inviteLink, lastingRejoin, online, OnlineSession, relayUrl } from '../net/session';
 import { TRIBE_NAMES, WEATHER_LEVEL_NAMES, WILD_LEVEL_NAMES } from '../sim/matchOptions';
 import { PLANET_PRESETS, sameSettings } from '../sim/planetSettings';
-import { readSetup, setupUrl, START_SIZES, type MatchSetup } from './matchSetup';
+import { newLuck, readSetup, setupUrl, START_SIZES, type MatchSetup } from './matchSetup';
 import { saveSettings, settings } from './settings';
 
 const AI_NAMES = ['Easy', 'Normal', 'Hard'] as const;
@@ -153,6 +153,7 @@ export class LobbyScreen {
       const code = await createLobby(relayUrl(location.search));
       const c = readSetup(new URLSearchParams(location.search));
       if (!new URLSearchParams(location.search).has('seed')) c.seed = 1 + Math.floor(Math.random() * 9999);
+      c.luck = newLuck();
       this.first = { setup: sharedSetup(c), speed: c.speed === 2 ? 2 : 1 };
       this.connect(code);
     } catch (e) {

@@ -21,6 +21,10 @@ export interface MatchSetup {
   seed: number;
   /** The rival's difficulty, 0 Easy .. 2 Hard. */
   level: number;
+  /** How the rivals play: 0 each tribe its own way, 1 any tribe any way. */
+  ways: number;
+  /** A number drawn for each match: which of their plans the rivals pick (0: none drawn). */
+  luck: number;
   /** The rival's village (0 .. 3, not yours) when there is one rival. */
   rival: number;
   /** Step 43: your tribe (village) 0 Bison, 1 Lion, 2 Serpent, 3 Owl. */
@@ -58,6 +62,8 @@ export function rivalsOf(villages: readonly (readonly number[])[], c: Pick<Match
   if (c.ais <= 1) return [order.includes(c.rival) ? c.rival : order[0]];
   return order.slice(0, Math.min(c.ais, order.length));
 }
+/** A number for a new match (MatchSetup.luck). */
+export const newLuck = (): number => 1 + Math.floor(Math.random() * 999999);
 const LEVEL_PARAM = ['easy', 'normal', 'hard'];
 
 /** The choices in an address. The rival is -1 when the address names none (the setup then takes the first other village). */
@@ -71,6 +77,8 @@ export function readSetup(q: URLSearchParams): MatchSetup {
   return {
     seed: q.get('seed') === null ? DEFAULT_SEED : Number(q.get('seed')) | 0,
     level: LEVEL_PARAM.includes(q.get('ai') ?? '') ? LEVEL_PARAM.indexOf(q.get('ai')!) : 1,
+    ways: q.get('ways') === 'any' ? 1 : 0,
+    luck: Math.max(0, Number(q.get('luck')) | 0),
     rival: rival === tribe ? -1 : rival,
     tribe,
     ais: oneOf('ais', [2, 3], 1),
@@ -95,6 +103,8 @@ export function setupUrl(href: string, c: MatchSetup, start: boolean): string {
   };
   put('seed', c.seed, false);
   put('ai', LEVEL_PARAM[c.level], false);
+  put('ways', 'any', c.ways === 0);
+  put('luck', c.luck, c.luck === 0);
   if (u.searchParams.get('rivals') === null) {
     put('tribe', c.tribe, c.tribe === 0);
     put('ais', c.ais, c.ais <= 1);

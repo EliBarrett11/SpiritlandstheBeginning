@@ -65,6 +65,7 @@ import { SPHERE_UNITS, cubePos, pointIndex } from './sim/cube';
 import { Minimap, type MapDot } from './ui/minimap';
 import { FogMap } from './render/fogMap';
 import { EASY, HARD, NORMAL, nearestSide, Rival } from './ai/rival';
+import { characterOf } from './ai/nature';
 import { DayNightBadge } from './ui/dayNight';
 import { loading } from './ui/loading';
 import { clockOf, MatchScreens } from './ui/matchScreens';
@@ -72,7 +73,7 @@ import { OnlineMatch } from './ui/onlineMatch';
 import { lobbyUrl } from './ui/lobby';
 import { OnlineGame } from './net/onlineGame';
 import { online } from './net/session';
-import { POP_LIMITS, readSetup, rivalsOf, START_SIZES } from './ui/matchSetup';
+import { newLuck, POP_LIMITS, readSetup, rivalsOf, START_SIZES } from './ui/matchSetup';
 import { TW } from './render/lodgeKit';
 import { TRIBE_DYES, TRIBE_NAMES } from './render/buildings';
 import { setVillages, villageCount, villageDir } from './render/villages';
@@ -584,7 +585,7 @@ async function boot(): Promise<void> {
     const sides = [me, ...rivalVillages];
     recorder.begin = world.tick;
     levelNow = level;
-    recorder.rivals(() => (rivals = rivalVillages.map((v) => new Rival(world, v, level, nearestSide(world, v, sides)))));
+    recorder.rivals(() => (rivals = rivalVillages.map((v) => new Rival(world, v, level, nearestSide(world, v, sides), characterOf(world.terrain.seed, setup.luck, v, setup.ways === 1)))));
     rival = rivals[0] ?? null;
     // (Step 102: a saved match brings its own start command.)
     if (rivals.length && !world.locked && !resuming) world.issue({ kind: 'startMatch', villages: sides, popCap: pop, wild: spellTestOn ? 0 : wild, weather: spellTestOn ? WEATHER_OFF : weather, food: spellTestOn || params.get('food') === '0' ? 0 : 1, night: spellTestOn || params.get('night') === '0' ? 0 : 1 });
@@ -600,7 +601,13 @@ async function boot(): Promise<void> {
   const screens = matchMode ? new MatchScreens({
     pause: (on) => { if (on) keepMatch(true); },
     speed: () => {},
-    restart: () => location.reload(),
+    // (A new number: the rivals may take other plans this time.)
+    restart: () => {
+      const u = new URL(location.href);
+      if (u.searchParams.has('luck')) u.searchParams.set('luck', String(newLuck()));
+      history.replaceState(null, '', u);
+      location.reload();
+    },
     leave: () => { if (netMatch) { netMatch.leave(); return; } keepMatch(true); location.href = leaveUrl(); },
   }, netMatch && { pauseAll: () => netMatch.net.pause(true), pausesLeft: () => netMatch.pausesLeft, lobby: () => netMatch.toLobby() }) : null;
   /** One rules tick, the rival thinking first (its commands go in like a player's). */

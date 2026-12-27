@@ -63,6 +63,8 @@ export interface Plan {
   readonly shadeAtPct?: number;
   readonly moreTowers?: number;
   readonly moreSky?: number;
+  /** More Kin at prayer, and one more spell charging at a time (from Normal up). */
+  readonly prayers?: number;
   readonly outnumberedPct?: number;
   /** Every wave goes for a Storehouse first, every other one (the difficulty's way), or none does. */
   readonly raids?: 'all' | 'none';
@@ -79,17 +81,13 @@ export interface Plan {
 }
 
 export interface Nature {
-  readonly name: string;
-  /** What the match setup tells the player. */
-  readonly tip: string;
   readonly plans: readonly Plan[];
 }
 
-/** By tribe: Bison, Lion, Serpent, Owl. */
+/** By tribe: Bison, Lion, Serpent, Owl (what the player is told of them: TRIBE_WAYS in src/sim/matchOptions.ts). */
 export const NATURES: readonly Nature[] = [
   {
-    name: 'The hammer',
-    tip: 'Builds a strong home, then marches with a great army of Shieldbearers.',
+    // The hammer.
     plans: [
       { name: 'The great march', firstPct: 125, everyPct: 120, startPct: 160, maxPct: 130, armyPct: 118, mix: [85, 10, 5], raids: 'none', night: false, outnumberedPct: 130, loves: [SPELL_QUAKE, SPELL_FEVER] },
       { name: 'Siege', firstPct: 110, everyPct: 105, startPct: 130, maxPct: 115, armyPct: 110, mix: [70, 25, 5], moreTowers: 1, raids: 'none', night: false, outnumberedPct: 115, loves: [SPELL_QUAKE, SPELL_WARD, SPELL_MOUNTAIN] },
@@ -97,8 +95,7 @@ export const NATURES: readonly Nature[] = [
     ],
   },
   {
-    name: 'The raider',
-    tip: 'Strikes early and often, and hunts your Kin, wood and food.',
+    // The raider.
     plans: [
       { name: 'Raiding season', firstPct: 70, everyPct: 70, startPct: 80, armyPct: 110, mix: [80, 20, 0], raids: 'all', bandsEvery: 2400, feint: true, outnumberedPct: 90, loves: [SPELL_FEVER, SPELL_WIND] },
       { name: 'The pride rushes', firstPct: 62, everyPct: 75, startPct: 85, armyPct: 125, mix: [100, 0, 0], night: false, outnumberedPct: 115, loves: [SPELL_FEVER, SPELL_SPEAR], until: 12000 },
@@ -106,8 +103,7 @@ export const NATURES: readonly Nature[] = [
     ],
   },
   {
-    name: 'The trickster',
-    tip: 'Sends Shades among your people, comes in the night, and sings your warriors to its side.',
+    // The trickster.
     plans: [
       { name: 'Whispers', firstPct: 105, armyPct: 105, mix: [70, 5, 25], moreShades: 2, shadeAtPct: 65, night: true, feint: true, loves: [SPELL_TRANCE, SPELL_VEIL, SPELL_SPEAR] },
       { name: 'Night knives', firstPct: 90, everyPct: 90, armyPct: 108, mix: [85, 0, 15], moreShades: 1, shadeAtPct: 65, raids: 'all', night: true, bandsEvery: 2700, loves: [SPELL_VEIL, SPELL_SWARM, SPELL_SICK] },
@@ -115,12 +111,11 @@ export const NATURES: readonly Nature[] = [
     ],
   },
   {
-    name: 'The schemer',
-    tip: 'Sits behind its towers, works at the Sky Stone, and saves for a terrible spell.',
+    // The schemer.
     plans: [
-      { name: 'The long watch', firstPct: 130, everyPct: 120, startPct: 130, armyPct: 105, mix: [65, 30, 5], moreTowers: 2, moreSky: 4, outnumberedPct: 85, loves: [SPELL_DRAKE, SPELL_WARD, SPELL_SPEAR] },
-      { name: 'Fire from the sky', firstPct: 115, everyPct: 110, startPct: 115, armyPct: 108, mix: [70, 30, 0], moreTowers: 1, moreSky: 2, loves: [SPELL_EMBERS, SPELL_MOUNTAIN, SPELL_DRAKE] },
-      { name: 'Drowned lands', firstPct: 105, everyPct: 105, armyPct: 110, mix: [75, 20, 5], moreTowers: 1, feint: true, loves: [SPELL_HUNGER, SPELL_SPEAR, SPELL_WIND] },
+      { name: 'The long watch', firstPct: 115, everyPct: 110, startPct: 130, armyPct: 115, mix: [80, 20, 0], moreTowers: 2, moreSky: 4, prayers: 2, outnumberedPct: 85, loves: [SPELL_DRAKE, SPELL_WARD, SPELL_SPEAR] },
+      { name: 'Fire from the sky', firstPct: 105, everyPct: 105, startPct: 115, armyPct: 115, mix: [80, 20, 0], moreTowers: 1, moreSky: 2, prayers: 3, loves: [SPELL_EMBERS, SPELL_MOUNTAIN, SPELL_DRAKE] },
+      { name: 'Drowned lands', firstPct: 100, everyPct: 100, startPct: 110, armyPct: 115, mix: [85, 15, 0], moreTowers: 1, prayers: 2, feint: true, loves: [SPELL_HUNGER, SPELL_SPEAR, SPELL_WIND] },
     ],
   },
 ];
@@ -147,6 +142,8 @@ export function planned(base: Tune, plan: Plan, level: number): Tune {
     shades: base.shades ? base.shades + (plan.moreShades ?? 0) : plan.moreShades ? 1 : 0,
     shadeAt: pct(base.shadeAt || 40, plan.shadeAtPct),
     towers: base.towers + (plan.moreTowers ?? 0),
+    prayers: base.prayers + (plan.prayers ?? 0),
+    charging: base.charging + (plan.prayers && level > 0 ? 1 : 0),
     sky: base.sky ? base.sky + (plan.moreSky ?? 0) : 0,
     outnumbered: pct(base.outnumbered, plan.outnumberedPct),
     raids: plan.raids ? plan.raids === 'all' : base.raids,

@@ -4,6 +4,7 @@
  * the same thoughts on the same ticks, so nothing about them is sent. No DOM and nothing drawn (tests run it whole).
  */
 import { NORMAL, nearestSide, Rival } from '../ai/rival';
+import { characterOf } from '../ai/nature';
 import type { Command, World } from '../sim/world';
 import { START_SIZES, type MatchSetup } from '../ui/matchSetup';
 import type { Lockstep, LockstepGame } from './lockstep';
@@ -27,7 +28,7 @@ export class OnlineGame implements LockstepGame {
   /** The interface gave an order that can't be sent (told once per kind). */
   private readonly odd = new Set<string>();
 
-  constructor(readonly world: World, readonly net: Lockstep, setup: MatchSetup) {
+  constructor(readonly world: World, readonly net: Lockstep, private readonly setup: MatchSetup) {
     if (world.tick !== 0) throw new Error('an online match starts on a new world');
     world.dropCommands(); // (nothing the page did before counts)
     const sides = sidesOf(net.start), size = START_SIZES[setup.start];
@@ -59,7 +60,7 @@ export class OnlineGame implements LockstepGame {
 
   private takeOver(v: number, level: number): void {
     if (this.rivals.some((r) => r.village === v)) return;
-    this.rivals.push(new Rival(this.world, v, level, nearestSide(this.world, v, sidesOf(this.net.start))));
+    this.rivals.push(new Rival(this.world, v, level, nearestSide(this.world, v, sidesOf(this.net.start)), characterOf(this.world.terrain.seed, this.setup.luck, v, this.setup.ways === 1)));
     this.rivals.sort((a, b) => a.village - b.village);
   }
 
