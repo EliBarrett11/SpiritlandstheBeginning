@@ -4,6 +4,52 @@ Newest entry at the top.
 
 ---
 
+## Step 184: 60 fps in big fights, no freeze at a first cast, larger plants (2026-12-27)
+
+Elliott: "do what you can to reach our performance goals", and plants to be seen at normal play height: "keep the small plants and add the sporadic larger ones, we should see at least some plants at all zoom levels with less plants the further zoomed out". The rules did not change, so saves go on.
+
+- **First casts:** the spells' drawing programs were built the first time each spell was cast. They are now built while loading, in parts of 60 objects (`warmup.ts`, `spellView.ts`). The loading screen itself is shorter too.
+- **People's corners:** the people's and their gear's models brought every triangle its own three corners, so a corner was posed up to six times. Corners equal to the last bit are now shared (`sharedCorners.ts`): the same picture for a quarter less graphics card time in a 200 v 200 fight.
+- **Work per frame:** light, weather and fire values are sent once a pass, not compared and sent for each object (`sharedUniforms.ts`); instanced meshes with no instances are left out (`emptyMeshes.ts`); positions are worked out once a frame, not once a pass; the ground under a fireball is looked up once; the Drake's normals, felled trees and the spell panel no longer repeat their work.
+- **Fixed on the way:** the storm's lightning ribbon never drew, because its shader used a reserved word (`boltFrom` in `stormFx.ts`).
+- **Larger plants** (`bigPlants.ts`): bushes, ferns, reeds, palms, heather and shrubs, 1 to 3 m, by land, from the plant pictures the game already has. One drawing for the whole planet: 1,100 to 2,800 of them. All stand close by, half at 130 m, one in five from the highest view, where they grow so they can still be seen. None in water, on steep ground, or on a village's or building's trodden earth. They hide nobody in the rules.
+
+**Speed** (Elliott's PC, RTX 4070 Ti Super, 2560 x 1440, Ultra; live v183 and this step in turn, two runs each, 40 m up):
+
+| Fight | Frames a second, before | Now | Processor ms | Graphics card ms |
+|---|---|---|---|---|
+| None | 60 | 60 | 12.8 -> 9.4 | 8.6 -> 7.5 |
+| 40 v 40 | 57 | 60 | 16.2 -> 12.5 | 11.0 -> 9.7 |
+| 100 v 100 | 47 | 60 | 19.6 -> 13.9 | 13.5 -> 11.2 |
+| 200 v 200 | 37 | 51 | 25.4 -> 17.5 | 17.6 -> 13.7 |
+
+| First cast (40 v 40), longest frame | Before | Now |
+|---|---|---|
+| Fire Mountain | 1,818 ms | 34 ms |
+| Night Drake | 901 ms | 34 ms |
+| Whirlwind | 634 ms | 67 ms |
+| Shadow Host | 434 ms | 33 ms |
+| Last Gathering | 317 ms | 67 ms |
+| Ember Rain | 134 ms | 33 ms |
+| Rushing Tide | 117 ms | 34 ms |
+
+(The first-cast runs were done before the per-frame work and the plants.) From opening the page to smooth play: about 60 s before, 51 s now, with empty caches.
+
+**Standard test** (400 people, `docs/perf/step-184.json`): 59.9 fps, graphics card 9.1 ms. Flying low over the ground, side by side: 54 before, 59 now.
+
+**Not reached:** 200 v 200 is still under 60. What is left is spread over some hundreds of small drawings; the next real gain would change the look or merge the huts' and staffs' pieces.
+
+**Tests:** 1,192 of 1,193 in the full run; the other (`wood`, a speed limit) passes run alone. The worst-tick tests (under 4 ms): 10b passes, 10a and 12a miss at about 5 ms on this PC too. They run only the rules, which did not change, so v183 misses them as well. New: `bigPlants`, `sharedCorners`, `drakeNormals`.
+
+**Shader check:** 159 shaders with all ten terrains and 129 on Classic, all accepted, at most 16 textures.
+
+**Look:** compared with v183 by eye at the same views by day, calm and in fights; the larger plants seen in all ten lands at 40 and 130 m. Also at sunset, at night and in a thunderstorm on Classic. Pictures: `docs/shots/step-184/`.
+
+**Site size:** 994 MB of 1,000, no art added.
+
+**Time (minutes, about):** setting the PC up 25, reading 15, coding 25, measuring and pictures 75, tests 10. Wasted: about 25 on a black picture from my first version of the shader building, and 20 on test pages that stopped (a minimised window, and a mistake in my own test script).
+
+---
 ## Step 183: Emberthrowers fight behind their own front line (2026-12-27)
 
 Elliott: "fix Emberthrowers to how you think they should be". The aim: every army has a counter, and mixing the two is worth it. Ends old saves.
