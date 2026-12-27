@@ -4,6 +4,27 @@ Newest entry at the top.
 
 ---
 
+## Step 172: Spirit Step (2026-12-27)
+
+The sixth of the seven remaining classic spells. Ends old saves.
+
+- **What it does:** she and her people within 6 m turn to light and appear at the target, up to 80 m away: over water, over cliffs, out of a lost fight.
+- **Land and sky:** no bonus, as agreed in the plan.
+- **The look** (`stepFx.ts`, `STEP_LOOK`): a ring of light threads round them, threads winding up each of them as they turn to light, streaks across the sky, and the same in reverse where they land. In the first film she herself stayed dark while her people glowed: she turns to light with them now (`callers.stepping`), and is out of sight on the way, staff and all; the streaks have round heads, and an Emberthrower's hand flames travel with their owner, not ahead.
+- **On the bar:** Shift+6. **Rivals** use it to bring her home when she is losing.
+
+**Tests:** 1,145 of 1,145 (tick10a, 10b and 12a left out as always on a cloud machine); the tests that touch the drawing were run again after the last look fixes. `check:shaders` was not repeated: no shader changed since step 171's run.
+
+**Rivals:** maps 1, 2, 4, 5, 7, 8, 10, 12, 14 and 17: Hard is ahead of Easy on all 10 and wins outright on 3 (6 before: it saves some mana for its way home).
+
+**Film:** three shots from the running game (leaving, arriving, the whole way), sent to Elliott.
+
+**Perf:** not measured on a real GPU. One mesh of ribbons, only while a step lasts.
+
+**Time (minutes, about):** rules and look 30, her light 10, tests and rivals 15, filming 25.
+
+---
+
 ## Step 171: Shadow Host (2026-12-26)
 
 The fifth of the seven remaining classic spells. Ends old saves.
