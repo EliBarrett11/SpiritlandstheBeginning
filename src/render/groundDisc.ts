@@ -1,5 +1,5 @@
 /**
- * Step 174: a square patch laid over the ground, for burn marks, glows and shock rings. A flat square sinks into any
+ * step 175: a square patch laid over the ground, for burn marks, glows and shock rings. A flat square sinks into any
  * slope and loses half its picture; this one is a small grid whose points are each set on the ground when it is laid.
  */
 import * as THREE from 'three/webgpu';

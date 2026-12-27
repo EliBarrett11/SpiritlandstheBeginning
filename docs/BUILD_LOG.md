@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 174: spell marks on hills, Spirit Ward on everyone (2026-12-27)
+## Step 175: spell marks on hills, Spirit Ward on everyone (2026-12-27)
 
 Found while filming the older spells for Elliott. Look only: the rules did not change, so this step alone does not end old saves.
 
@@ -12,7 +12,7 @@ Found while filming the older spells for Elliott. Look only: the rules did not c
 - **The fix** (`src/render/groundDisc.ts`): each patch is a small grid (18 by 18) whose points are set on the ground once, when it is laid. Used by `boltFx.ts`, `spearFx.ts` and `emberFx.ts`.
 - **Colours:** Ember Rain's flames and Sky Spear's glowing cracks are darker and fuller, or sunlight turns them pink.
 
-- **Spirit Ward:** everyone in the ward was protected, but only the first of them was drawn with a bubble and rising marks. `wardFx.ts` set how many copies to draw on a plain shape, which Three.js ignores; it now uses an instanced one. No other effect had this mistake (`test/ward174.test.ts`). The bubble was also a solid white egg: its rim was worked out from `positionLocal`, which Three.js replaces with the placed point once `positionNode` is set. It now uses `positionGeometry`, so the clear glass, the honeycomb ripple and the ice cracks of step 30's design show at last; the rim is softer (0.55, was 1.0).
+- **Spirit Ward:** everyone in the ward was protected, but only the first of them was drawn with a bubble and rising marks. `wardFx.ts` set how many copies to draw on a plain shape, which Three.js ignores; it now uses an instanced one. No other effect had this mistake (`test/ward175.test.ts`). The bubble was also a solid white egg: its rim was worked out from `positionLocal`, which Three.js replaces with the placed point once `positionNode` is set. It now uses `positionGeometry`, so the clear glass, the honeycomb ripple and the ice cracks of step 30's design show at last; the rim is softer (0.55, was 1.0).
 
 **Tests:** 1,147 of 1,147 (tick10a, 10b and 12a left out as always on a cloud machine). In the full run, three parts at once beside a graphics check, two files ran out of time and two speed measurements were over their limit; all four files (herds146, stone96, vision14c, wood) passed when run again on their own. `check:shaders` on the classic planet: 72 shaders accepted, at most 15 textures.
 
@@ -21,6 +21,43 @@ Found while filming the older spells for Elliott. Look only: the rules did not c
 **Perf:** not measured on a real GPU. About 360 ground look-ups per patch, once per cast.
 
 **Time (minutes, about):** finding it 10, coding 10, filming 45.
+
+---
+
+## Step 174: rivals that play like real players (2026-12-27)
+
+Elliott agreed to the plan: difficulty says how well a rival plays, its tribe's personality what it wants. Ends old saves.
+
+**Playing better (every rival)**
+- **Finishes what it has won** (`src/ai/hunt.ts`): with nobody left in its foe's village, its warriors split into parties and look where the last people were seen, at the Storehouses, the Sky Stone, the Watcher Heads and the groves. Before, the last three Kin could stay at the Sky Stone for good.
+- **Builds its lodges:** it never sent builders, so a first lodge could stand empty for 20 minutes with the wood for it in store. After 5 minutes it now sends some.
+- **Crosses the sea** (`src/ai/crossing.ts`): its Spiritcaller raises a Rising Path over a narrow sea from minute 8, over a wide one from minute 20. Before that it saves its wood for canoes or balloons. Sea maps used to stall.
+- **Guards its Kin** at the Sky Stone and the Watcher Heads, sends nobody where enemies were just seen, and calls them home from a raid.
+- A far stronger army no longer waits for the night or for the wave timer.
+
+**Personalities** (`src/ai/nature.ts`, three plans each, one drawn for each match)
+- **Bison:** great Shieldbearer armies, Earthshake. **Lion:** early and frequent waves on Storehouses, small bands after working Kin, War Fever. **Serpent:** more and earlier Shades, night attacks, Truthsingers, Mist Veil. **Owl:** more Watch Towers, more prayer and one more spell charging, the Sky Stone, Night Drake and Fire Mountain.
+- **Plans:** after two failed waves in a row (not on Easy) a rival takes up its next plan; the early rushes last only for the start.
+- **Answers what it scouts:** more Shieldbearers against Emberthrowers, more Emberthrowers against Truthsingers.
+- **Feints** (`src/ai/band.ts`; Hard, and Normal at times): part of a wave shows itself elsewhere 40 s before the rest leave.
+- **Grudges** (three or four tribes): it may turn on whoever hurt it most, or on the one growing too great.
+- **Mistakes:** Easy takes 7 s to notice an attack, Normal 2.5 s.
+- **Match setup:** "Rival ways": Their own, or Surprise me (any tribe may play any way). Also online. `?ways=any`, `?luck=N`.
+
+**AI matches**
+- Plain Hard against Hard on maps 1 to 16: 12 end within 75 minutes (8 before).
+- Hard against Easy: ahead in all 22 matches tried (20 maps), at 32 or 40 minutes. On maps 1, 2, 4 to 11, 14 and 17 it wins 8 of 12 outright within 40 minutes, as the live game does.
+- Joined with steps 172 and 173: Hard ahead of Easy on 13 of 14 maps at 40 minutes (behind on map 5), 9 won outright.
+- Personalities, Hard, 45 minutes: 42 matches, 21 won outright. Ahead at the end: Serpent 13 of 18, Owl 13 of 27, Lion 8 of 18, Bison 8 of 21. With 24 more on new maps the Serpent was ahead in 30 of 42, so its army is now smaller: 25 of the same 42.
+- **Known gap:** the Owl is ahead of the Serpent in only 2 of 17 (against Bison 6 of 9, Lion 4 of 9). A bigger Owl army with more Shieldbearers did not help (3 of 17, and worse against the others), so that was undone.
+
+**A mistake found by the old tests:** rivals first sent builders to an empty lodge after 20 s (Hard). That pulled Kin off their work, and Hard won only 1 of those 12 maps. They now wait 5 minutes; waiting for bigger waves instead did not cure it. Main's rival tests pass unchanged again, but for the flights over the sea (2 or more, was 3), since its waves now also walk over Rising Paths.
+
+**Tests:** all 1161 pass on the joined version (one, in match16b, after its outposts moved to map 8). The three tick-speed tests (tick10a, tick10b, tick12a: no tick over 4 ms) fail on the cloud machine, and fail there on step 171 as well. New: `test/rivalFinish.test.ts`, `test/nature.test.ts`. The build passes. `check:online`: a whole match from lobby to end, 11 checksums compared, none different; it still reports that the host's first work order did not arrive (0,0,0,43), and reports the same on step 171, so that is older (not looked into).
+
+**Perf:** a rival's think is 0.4 ms on average (cloud; not compared with the old code). Not measured on a real GPU; nothing drawn changed.
+
+**Time (minutes, about):** reading 5, coding 35, tests 40, AI matches 85 (partly alongside), fixing 25. Wasted: about 10 on a wood-saving rule for canoes that made them later, and about 40 of matches played with the 20 s builders.
 
 ---
 

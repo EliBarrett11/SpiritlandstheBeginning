@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { discGeometry, layDisc } from '../src/render/groundDisc';
 import { PLANET_RADIUS_M as R } from '../src/sim/planetConstants';
 
-describe('step 174: patches laid on the ground', () => {
+describe('step 175: patches laid on the ground', () => {
   it('sits the same height above a steep slope everywhere, for every patch that shares the grid', () => {
     // A hillside: 1 m up for every 2 m along x, with bumps.
     const ground = (x: number, y: number, z: number): number => 20 + x * R * 0.5 + Math.sin(z * R) * 0.3 + y * 0;

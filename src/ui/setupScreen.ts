@@ -3,13 +3,13 @@
  * and the rest, then Begin. Step 103: it runs before the game is loaded, over the title's painting; the planets are shaped
  * in a worker (setupWorker.ts). May not import anything that derives from the planet's size (src/sim/matchOptions.ts).
  */
-import { TRIBE_NAMES, WEATHER_LEVEL_NAMES, WILD_LEVEL_NAMES } from '../sim/matchOptions';
+import { TRIBE_NAMES, TRIBE_WAYS, WEATHER_LEVEL_NAMES, WILD_LEVEL_NAMES } from '../sim/matchOptions';
 import { planetFor } from '../sim/planetConstants';
 import {
   cleanSettings, LANDMARK_LEVELS, MIX_MAX, MOUNTAIN_LEVELS, parsePlanetCode, PLANET_PRESETS, planetCode, SALTSHORE, sameSettings, TERRAINS,
   WATER_LEVELS, type PlanetSettings,
 } from '../sim/planetSettings';
-import { arcM, byDistanceFrom, POP_LIMITS, rivalsOf, SPEEDS, START_SIZES, type MatchSetup } from './matchSetup';
+import { arcM, byDistanceFrom, newLuck, POP_LIMITS, rivalsOf, SPEEDS, START_SIZES, type MatchSetup } from './matchSetup';
 import { onDisc, PREVIEW_RES, previewFrame } from './setupPreview';
 import type { MapAsk, MapReply } from './setupWorker';
 
@@ -96,7 +96,7 @@ export class SetupScreen {
     } catch (e) {
       console.warn('[setup]', e); // the match itself shapes the planet again
     }
-    this.h.begin({ ...this.setup });
+    this.h.begin({ ...this.setup, luck: newLuck() });
   }
 
   private ask(a: Omit<MapAsk, 'id'>): Promise<MapReply> {
@@ -232,6 +232,7 @@ export class SetupScreen {
       // With two or three rivals they take the nearest sites: no village to pick.
       this.refresh.push(() => { for (const e of [whereLabel, whereRow]) e.style.display = this.setup.ais > 1 ? 'none' : ''; });
     }
+    choice('Rival ways', ['Their own', 'Surprise me'], [`Each tribe plays its own way, with a few plans to pick from: ${TRIBE_WAYS.join('; ')}.`, 'Any tribe may play any way: you find out when you meet them.'], () => this.setup.ways, (k) => (this.setup.ways = k));
     choice('Population limit', POP_LIMITS.map(String), POP_LIMITS.map((n) => `At most ${n} people in each tribe.`), () => Math.max(0, POP_LIMITS.indexOf(this.setup.pop as 100)), (k) => (this.setup.pop = POP_LIMITS[k]));
     choice('Wild men', WILD_LEVEL_NAMES, ['No wild men.', 'A few small bands of grey wild men roam the land: call them with Call of Kin.', 'Small bands of grey wild men roam the land and drift towards whoever has fewest people: call them with Call of Kin.', 'Many bands of wild men roam the land.'], () => this.setup.wild, (k) => (this.setup.wild = k));
     choice('Weather', WEATHER_LEVEL_NAMES, ['Always clear skies.', 'Cloud fronts drift over the planet now and then, bringing shade and wind. Every village gets the same share.', 'Twice as many fronts.'], () => this.setup.weather, (k) => (this.setup.weather = k));

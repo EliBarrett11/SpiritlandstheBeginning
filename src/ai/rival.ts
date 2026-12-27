@@ -30,15 +30,19 @@ import { BUILD, COMBAT, FOOD } from '../sim/economy';
 import { GATHER_ENOUGH, GATHER_PLENTY, HEAP_ID, type Grove } from '../sim/food';
 import { GRID_N } from '../sim/planetConstants';
 import { SKY_RULES } from '../sim/skystone';
-import { ALIVE, CALLER, DO_CHOP, DO_PRAY, isWarrior, KIN, ORDER_STAY, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CAST, ORDER_CHOP, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
+import { ALIVE, CALLER, DO_CHOP, DO_PRAY, isWarrior, KIN, ORDER_STAY, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CAST, ORDER_CHOP, ORDER_GUARD, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
 import {
-  LAND, MAGIC, SPELL_BOLT, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE,
+  LAND, MAGIC, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE,
   SPELL_DRAKE, SPELL_HUNGER, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
 } from '../sim/spells';
 import { VISION } from '../sim/vision';
 import { NIGHT } from '../sim/night';
 import { SECRET_ARMY, SECRET_SPELLS, SECRET_STORES } from '../sim/scouting';
 import { Spies } from './spies';
+import { Hunt } from './hunt';
+import { Band } from './band';
+import { NATURES, planned, type Character, type Plan, type Tune } from './nature';
+import { findCrossing, type Crossing } from './crossing';
 import { HEAD_RULES } from '../sim/heads';
 import { BALLOON, BOAT, VESSEL, type Vessel } from '../sim/vessels';
 
@@ -60,27 +64,29 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
  * Step 154: shades: how many Shades it keeps (spies.ts), and shadeAt: how many people it has when it builds their lodge.
  * Step 157: nightRaids: its waves set off so as to arrive in the dark, and more of its warriors stay home by night.
  * Step 148: raids: every other wave goes for a Storehouse first.
+ * crewAfter: how long a building of its stands without builders before it sends some (ticks); sitePct: the share of its
+ * warriors (per cent) that guards its Kin at the Sky Stone and the Watcher Heads.
  * Step 39: the first wave twice as late and waves 1.5 times further apart (Easy 20 / 9, Normal 15 / 7.5, Hard 12 / 6
  * minutes), to fit the slower births.
  */
 export const RIVAL = [
   {
-    thinkTicks: 30, firstWave: 12000, waveEvery: 5400, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 5, armyPct: 25, armyMax: 20, homePct: 0, woodPct: 10, prayers: 2, heads: 4, sky: 0,
+    thinkTicks: 30, firstWave: 12000, waveEvery: 5400, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 5, armyPct: 25, armyMax: 20, homePct: 0, woodPct: 10, prayers: 2, heads: 4, sky: 0, crewAfter: 3000, sitePct: 0,
     shades: 0, shadeAt: 0, lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, ferry: 0, raids: false, nightRaids: false, charging: 2, careful: 25, outnumbered: 250, train: 1, storeAt: 34, stores: 1, food: GATHER_ENOUGH,
     spells: [SPELL_BOLT, SPELL_MIRE, SPELL_SWARM, SPELL_MEND],
   },
   {
-    thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, homePct: 30, woodPct: 45, prayers: 3, heads: 5, sky: 8,
+    thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, homePct: 30, woodPct: 45, prayers: 3, heads: 5, sky: 8, crewAfter: 3000, sitePct: 25,
     shades: 2, shadeAt: 34, lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, raids: true, nightRaids: true, charging: 3, careful: 40, outnumbered: 170, train: 2, storeAt: 22, stores: 3, food: GATHER_ENOUGH,
-    spells: [SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP, SPELL_VEIL],
+    spells: [SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP, SPELL_VEIL, SPELL_BRIDGE],
   },
   {
-    thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 20, armyPct: 45, armyMax: 60, homePct: 50, woodPct: 80, prayers: 4, heads: 6, sky: 10,
+    thinkTicks: 10, firstWave: 7200, waveEvery: 3600, waveStart: 8, waveGrow: 3, waveMax: 30, sites: 3, maxHuts: 20, armyPct: 45, armyMax: 60, homePct: 50, woodPct: 80, prayers: 4, heads: 6, sky: 10, crewAfter: 3000, sitePct: 25,
     shades: 3, shadeAt: 28, lodges: [LODGE_SHIELD, LODGE_EMBER, LODGE_TRUTH], mix: [0, 45, 40, 15, 0], towers: 5, forward: true, ferry: 8, raids: true, nightRaids: true, charging: 4, careful: 50, outnumbered: 140, train: 3, storeAt: 14, stores: 4, food: GATHER_PLENTY,
     spells: [
       SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP,
       SPELL_EMBERS, SPELL_STAR, SPELL_WARD, SPELL_HAVEN, SPELL_SICK, SPELL_TRANCE, SPELL_DRAKE, SPELL_HUSH, SPELL_SWIFT, SPELL_MOUNTAIN,
-      SPELL_HUNGER, SPELL_VEIL, SPELL_HOST, SPELL_GATHER,
+      SPELL_HUNGER, SPELL_VEIL, SPELL_HOST, SPELL_GATHER, SPELL_BRIDGE,
     ],
   },
 ] as const;
@@ -134,6 +140,39 @@ const AWAY_PCT = 12;
 const AWAY_LEAST = 3;
 /** Step 154: at most one Shade trained in this long (ticks): lost ones don't drain its Kin. */
 const SHADE_EVERY = 900;
+/**
+ * Kin at the Sky Stone and the Watcher Heads: they run home from armed enemies this near (cm) and nobody goes back for this long
+ * (ticks); enemies seen this lately (ticks) near a site keep them away too. With fewer Kin than this they all come home.
+ */
+const SITE_DANGER_CM = 4000;
+const SITE_SHUN = 1200;
+const SITE_MEMORY = 900;
+const SITE_LEAST_KIN = 9;
+const SITE_GUARDS = 6;
+/**
+ * A sea between it and its foe: it raises Rising Paths across a narrow one (at most this much water, in grid steps of about 3 m)
+ * from this tick on, and across a wider one from the later tick, if its canoes and balloons have not settled it by then.
+ */
+const NARROW_STEPS = 16;
+const BRIDGE_FROM = 4800;
+const BRIDGE_WIDE_FROM = 12000;
+/** She is on the spot within this (cm); each path reaches this far (cm), a little less than the spell does. */
+const BRIDGE_AT_CM = 250;
+const BRIDGE_REACH_CM = 5700;
+/** Bands (Lion's raiders above all): so many warriors; a feint is out this long before its wave leaves (ticks). */
+const BAND_SIZE = 5;
+const FEINT_LEAD = 400;
+/** It answers an army it has seen at least this many of. */
+const ANSWER_LEAST = 4;
+/** With three or four tribes: how often it asks itself whom to fight (ticks), and how much of a grudge stays by then (per cent). */
+const CHOOSE_EVERY = 600;
+const GRUDGE_KEEP_PCT = 85;
+/** How long it takes to notice an attack on a base (ticks), by difficulty. */
+const NOTICE = [70, 25, 0];
+/** People of its foe it saw are remembered this long (ticks: 10 min). */
+const KNOWN_TICKS = 6000;
+/** Its army counts as far the stronger from this many per cent of what it last saw of its foe's: it then waits for nothing. */
+const STRONG_PCT = 200;
 /** Kin always kept working (not sent to train). */
 const KEEP_KIN = 6;
 /** Step 62: Watcher Heads further than this from home (cm) are left alone. */
@@ -227,6 +266,10 @@ export interface RivalLog {
   flights: number;
   /** Terrain types P11: Kin sent to a far grove for wood. */
   woodTrips?: number;
+  /** Plans changed, feints, and foes changed for a grudge. */
+  plans: number;
+  feints: number;
+  grudges: number;
 }
 
 /** A cast it could make now and how much good it would do. */
@@ -237,7 +280,10 @@ interface CastPlan {
 }
 
 export class Rival {
-  readonly tune: (typeof RIVAL)[number];
+  /** The numbers it plays by: its difficulty's, changed by its plan when it has a character (nature.ts). */
+  tune: Tune;
+  /** Its plan now (null: none, the difficulty alone). */
+  plan: Plan | null = null;
   readonly log: RivalLog;
   private nextWave: number;
   private waveSize: number;
@@ -301,6 +347,34 @@ export class Rival {
   /** Step 80: wild men it has seen: id -> where and when. */
   private readonly wildMem = new Map<number, { p: [number, number, number]; at: number }>();
 
+  /** Where it last saw its foe's people: id -> where, when, and whether armed. */
+  private readonly known = new Map<number, { p: [number, number, number]; at: number; armed: boolean; role: number }>();
+  /** Until when its Kin keep away from a site (by its grid point), and its warriors on guard there. */
+  private readonly shun = new Map<number, number>();
+  private readonly siteGuards = new Set<number>();
+  /** Since when each unfinished building has had no builders. */
+  private readonly bareSince = new Map<number, number>();
+  /** The sea between it and its foe, when its waves can't walk there. */
+  private crossing: Crossing | null = null;
+  /** Looking for its foe's last people. */
+  readonly hunt: Hunt;
+  /** A few warriors sent apart from its waves: after working Kin, or as a feint. */
+  readonly band: Band;
+  private bandAt = 0;
+  /** The next wave has its feint out, and waits until this tick. */
+  private feinted = false;
+  private holdUntil = 0;
+  /** The wave out: who went, and its tribe's kills when it left; waves in a row that failed. */
+  private waveIds: number[] = [];
+  private waveKills = 0;
+  private failed = 0;
+  private planNo = 0;
+  /** What each other tribe has done to it (step by step forgotten), and when it last looked whom to fight. */
+  private readonly grudge = new Map<number, number>();
+  private chooseAt = 0;
+  /** Since when it has seen enemies at one of its bases (-1: none). */
+  private alarmAt = -1;
+
   /** Step 154: its Shades. */
   readonly spies: Spies;
   /** The next tick it may train one. */
@@ -309,14 +383,21 @@ export class Rival {
   /** The village it is fighting now (step 40: in a match of more than two it turns on another side when this one is out). */
   foe: number;
 
-  constructor(private readonly world: World, readonly village: number, readonly level: number, foe: number) {
+  constructor(private readonly world: World, readonly village: number, readonly level: number, foe: number, readonly character: Character | null = null) {
     this.foe = foe;
-    this.tune = RIVAL[Math.max(EASY, Math.min(HARD, level))];
+    this.level = Math.max(EASY, Math.min(HARD, level));
+    this.tune = RIVAL[this.level];
+    if (character) this.follow(character.plan);
     const self = this;
+    this.band = new Band({ world, village, enemiesIn: (a, r) => self.enemiesIn(a, r), buildingNear: (a, r) => self.bestSeenBuilding(a, r) });
     this.spies = new Spies({ world, village, get foe() { return self.foe; }, findRoute: (a, b) => self.findRoute(a, b), enemiesIn: (a, r) => self.enemiesIn(a, r), pos: (b) => self.bPos(b) }, level >= HARD);
+    this.hunt = new Hunt({
+      world, village, known: this.known, get foe() { return self.foe; }, findRoute: (a, b) => self.findRoute(a, b), enemiesIn: (a, r) => self.enemiesIn(a, r), buildingNear: (a, r) => self.bestSeenBuilding(a, r),
+      stores: () => [...self.spotted].filter(([id, at]) => at <= world.tick && self.raidable(id)).map(([id]) => self.bPos(world.buildings.byId(id)!)),
+    });
     this.nextWave = this.tune.firstWave;
     this.waveSize = this.tune.waveStart;
-    this.log = { placed: [], trained: 0, waves: 0, casts: SPELLS.map(() => 0), defends: 0, raids: 0, legs: 0, outposts: 0, retreats: 0, saves: 0, recalls: 0, charged: [], flights: 0 };
+    this.log = { placed: [], trained: 0, waves: 0, casts: SPELLS.map(() => 0), defends: 0, raids: 0, legs: 0, outposts: 0, retreats: 0, saves: 0, recalls: 0, charged: [], flights: 0, plans: 0, feints: 0, grudges: 0 };
   }
 
   get tribe(): number {
@@ -332,8 +413,11 @@ export class Rival {
     const U = this.world.units;
     if (U.food.on && U.foodPlan[this.village] !== this.tune.food) this.world.issue({ kind: 'workPlan', village: this.village, woodPct: U.woodPct[this.village], keepFree: 0, food: this.tune.food });
     this.remember();
+    this.remindGrudges();
+    this.reckon();
     this.stayHome(mine);
     this.pray(mine);
+    this.watchSites(mine);
     this.worship(mine);
     this.crackStone(mine);
     this.charge(mine);
@@ -343,12 +427,151 @@ export class Rival {
     this.train(mine);
     if (mine.shades.length) this.spies.step(mine.shades);
     this.ferryTick();
+    this.band.step();
     const defending = this.defend(mine);
-    if (!defending) this.attack(mine);
+    if (!defending) {
+      this.manTowers(mine);
+      this.attack(mine);
+      this.sendBand(mine);
+    }
     const busy = this.guardCaller(mine);
-    if (!busy) this.cast(mine);
-    if (!busy) this.fetchWild(mine);
+    if (!busy && !this.bridge(mine)) {
+      this.cast(mine);
+      this.fetchWild(mine);
+    }
     this.fetchWood(mine);
+    this.crewSites(mine);
+  }
+
+  // ---------------------------------------------------------------- its character: plans and grudges
+  /** Takes up one of its nature's plans. */
+  private follow(k: number): void {
+    const plans = NATURES[this.character!.nature].plans;
+    this.planNo = k % plans.length;
+    this.plan = plans[this.planNo];
+    this.tune = planned(RIVAL[this.level], this.plan, this.level);
+    this.failed = 0;
+  }
+
+  /** The next of its plans: the last one failed, or was only for the start. The next wave comes in its time. */
+  private changePlan(): void {
+    this.follow(this.planNo + 1);
+    this.log.plans++;
+    this.nextWave = Math.max(this.nextWave, this.world.tick + Math.trunc(this.tune.waveEvery / 2));
+    this.waveSize = Math.max(this.waveSize, Math.min(this.tune.waveStart, this.tune.waveMax));
+  }
+
+  /**
+   * How the last wave went, once none of it is left out there: it failed when it lost more people than it killed twice
+   * over. After two failures in a row (Easy never learns) it changes its plan.
+   */
+  private reckon(): void {
+    if (!this.plan) return;
+    const w = this.world, U = w.units;
+    if (this.plan.until && w.tick > this.plan.until && !this.onWave.size && !this.hunt.on) return this.changePlan();
+    if (!this.waveIds.length || this.onWave.size || this.hunt.on) return;
+    const lost = this.waveIds.filter((id) => U.byId(id)?.state !== ALIVE).length;
+    this.failed = lost >= 3 && ((U.kills[this.village] ?? 0) - this.waveKills) * 2 < lost ? this.failed + 1 : 0;
+    this.waveIds = [];
+    if (this.level > EASY && this.failed >= 2) this.changePlan();
+  }
+
+  /** Who has hurt it lately. */
+  private remindGrudges(): void {
+    const w = this.world, M = w.match;
+    if (!this.character || M.sides.length < 3) return;
+    for (const u of w.units.list) if (u.village === this.village && u.hitV >= 0 && u.hitV !== this.village && u.hitVT > w.tick - this.tune.thinkTicks) this.grudge.set(u.hitV, (this.grudge.get(u.hitV) ?? 0) + (u.type === CALLER ? 6 : 1));
+    if (w.tick - this.chooseAt < CHOOSE_EVERY) return;
+    this.chooseAt = w.tick;
+    for (const [v, n] of this.grudge) this.grudge.set(v, Math.trunc((n * GRUDGE_KEEP_PCT) / 100));
+    if (this.onWave.size || this.hunt.on || this.band.ids.length || this.flying.size) return;
+    const home = w.units.villagePos(this.village), pop = w.units.population;
+    const left = M.sides.filter((v, k) => v !== this.village && M.outAt[k] < 0);
+    if (left.length < 2) return;
+    const mean = Math.trunc(left.reduce((n, v) => n + pop[v], pop[this.village]) / (left.length + 1));
+    // Nearness, what it owes them, and the one growing too great for everybody; it keeps to its foe unless another is clearly better.
+    const score = (v: number): number => {
+      const m = Math.trunc(isqrt(d2(w.units.villagePos(v), home)) / unitsFromCm(100));
+      return -Math.trunc(m / 4) + Math.min(120, this.grudge.get(v) ?? 0) + (this.level > EASY && pop[v] * 2 > mean * 3 ? 40 : 0) + (v === this.foe ? 20 : 0);
+    };
+    const next = left.map((v) => ({ v, s: score(v) })).sort((a, b) => b.s - a.s || a.v - b.v)[0].v;
+    if (next !== this.foe) {
+      this.turnOn(next);
+      this.log.grudges++;
+    }
+  }
+
+  /** Its mix of warriors, leaning to what beats the army it has seen: Shieldbearers cut Emberthrowers down, whose fire reaches Truthsingers. */
+  private answerMix(): readonly number[] {
+    const mix = this.tune.mix;
+    if (!this.plan || this.level === EASY) return mix;
+    const seen = [0, 0, 0, 0, 0];
+    for (const k of this.known.values()) if (k.armed && this.world.tick - k.at < MEMORY_TICKS) seen[k.role]++;
+    const all = seen[ROLE_SHIELD] + seen[ROLE_EMBER] + seen[ROLE_SINGER];
+    if (all < ANSWER_LEAST) return mix;
+    const lean = this.level >= HARD ? 60 : 30, out = [...mix];
+    out[ROLE_SHIELD] += Math.trunc((lean * seen[ROLE_EMBER]) / all);
+    if (out[ROLE_EMBER] || this.tune.lodges.includes(LODGE_EMBER)) out[ROLE_EMBER] += Math.trunc((lean * seen[ROLE_SINGER]) / all);
+    const sum = out.reduce((a, b) => a + b, 0);
+    return out.map((n) => Math.trunc((n * 100) / sum));
+  }
+
+  /** Warriors at home that nobody needs just now. */
+  private idleWarriors(m: { warriors: Unit[] }): Unit[] {
+    const home = this.world.units.villagePos(this.village);
+    return m.warriors.filter((u) => !this.out(u.id) && !u.foeU && !u.foeB && !u.onTower && !u.tower && u.order !== ORDER_ATTACK && d2(u.p, home) < r2(HOME_CM)).sort((a, b) => a.id - b.id);
+  }
+
+  /** A band goes after the Kin that work away from its foe's village: at the Sky Stone, a Storehouse, a grove or where it saw some. */
+  private sendBand(m: { warriors: Unit[] }): void {
+    const w = this.world, every = this.plan?.bandsEvery;
+    if (!every || this.level === EASY || this.band.ids.length || this.hunt.on || this.needFerry() || w.tick < Math.trunc(this.tune.firstWave / 2) || w.tick - this.bandAt < every) return;
+    const idle = this.idleWarriors(m);
+    if (idle.length < BAND_SIZE + 3) return;
+    this.bandAt = w.tick;
+    const at = this.softSpot(w.units.villagePos(this.village));
+    const route = at ? this.findRoute(undefined, at) : [];
+    if (route.length) this.band.begin(idle.slice(0, BAND_SIZE).map((u) => u.id), route);
+  }
+
+  /** A place of its foe's away from its village where few warriors were seen, the nearest to `from` (each time the next kind of place). */
+  private softSpot(from: V): V | null {
+    const w = this.world, U = w.units, home = U.villagePos(this.foe);
+    const list: V[] = [];
+    for (const k of this.known.values()) if (!k.armed && d2(k.p, home) > r2(DEFEND_CM)) list.push(k.p);
+    for (const [id, at] of this.spotted) if (at <= w.tick && this.raidable(id)) list.push(this.bPos(w.buildings.byId(id)!));
+    if (U.sky && U.sky.hatchedAt < 0 && w.tick > 4800) list.push(U.sky.p);
+    if (U.food.on) for (const g of U.food.groves) if (g.owner === this.foe) list.push(g.p);
+    const calm = list.filter((p) => ![...this.known.values()].some((k) => k.armed && w.tick - k.at < SITE_MEMORY && d2(k.p, p) < r2(SITE_DANGER_CM)));
+    calm.sort((a, b) => d2(a, from) - d2(b, from) || a[0] - b[0] || a[1] - b[1]);
+    return calm.length ? calm[this.band.sent % Math.min(3, calm.length)] : null;
+  }
+
+  /** A part of the wave goes ahead to another place; the rest wait a while. False when there is no such place. */
+  private feint(ready: Unit[]): boolean {
+    const n = Math.max(4, Math.trunc(ready.length / 4));
+    if (!this.plan?.feint || this.feinted || this.band.ids.length || this.needFerry() || ready.length - n < this.waveSize || ready.length < 12) return false;
+    if (this.level === EASY || (this.level === NORMAL && this.log.waves % 2 === 0)) return false;
+    const at = this.softSpot(this.world.units.villagePos(this.foe));
+    const route = at ? this.findRoute(this.middle(ready), at) : [];
+    if (!route.length) return false;
+    this.band.begin(ready.slice(-n).map((u) => u.id), route);
+    this.feinted = true;
+    this.holdUntil = this.world.tick + FEINT_LEAD;
+    this.log.feints++;
+    return true;
+  }
+
+  /** Its finished Watch Towers near home each get someone up on them (Emberthrowers first), with warriors to spare. */
+  private manTowers(m: { warriors: Unit[] }): void {
+    const w = this.world, U = w.units;
+    if (!this.plan || this.level === EASY || m.warriors.length < 6 || w.tick % 200 >= this.tune.thinkTicks) return;
+    const manned = new Set(m.warriors.map((u) => u.tower));
+    const b = this.ownBuildings().find((x) => U.towerReady(x) && !manned.has(x.id));
+    if (!b || manned.size > Math.trunc(m.warriors.length / 5)) return;
+    const at = this.bPos(b);
+    const u = this.idleWarriors(m).sort((a, z) => (a.role === ROLE_EMBER ? 0 : 1) - (z.role === ROLE_EMBER ? 0 : 1) || d2(a.p, at) - d2(z.p, at) || a.id - z.id)[0];
+    if (u) w.issue({ kind: 'postTower', ids: [u.id], tower: b.id });
   }
 
   /**
@@ -363,7 +586,11 @@ export class Rival {
     const left = M.sides.filter((v, j) => v !== this.village && M.outAt[j] < 0);
     if (!left.length) return;
     const next = nearestSide(this.world, this.village, left);
-    if (next === this.foe) return;
+    if (next !== this.foe) this.turnOn(next);
+  }
+
+  /** Another side is its foe from now on: what it knew of the old one is forgotten. */
+  private turnOn(next: number): void {
     this.foe = next;
     this.route = [];
     this.stop = 0;
@@ -371,6 +598,8 @@ export class Rival {
     this.ferryNeed = null;
     this.landAt = null;
     this.seenArmy = 0;
+    this.known.clear();
+    this.hunt.end();
   }
 
   // ---------------------------------------------------------------- what it has
@@ -392,11 +621,11 @@ export class Rival {
    * Step 130: some of its Kin go inside its Huts, and Huts grow early when there is wood to
    * spare. With hardly anyone left to work, they all come out again.
    */
-  private stayHome(m: { kin: Unit[] }): void {
-    const w = this.world, U = w.units;
+  private stayHome(m: { kin: Unit[]; warriors: Unit[] }): void {
+    const w = this.world, U = w.units, saves = this.savesWood(m.warriors.length);
     // Its choppers rest while the woodpile is well stocked.
     const wood = U.spareWood(this.village), now = U.woodPct[this.village];
-    const chop = wood > 40 ? 0 : wood < 20 ? this.tune.woodPct : now;
+    const chop = saves ? 100 : wood > 40 ? 0 : wood < 20 ? this.tune.woodPct : now > this.tune.woodPct ? this.tune.woodPct : now;
     if (now !== chop) w.issue({ kind: 'workPlan', village: this.village, woodPct: chop, keepFree: 0 });
     const inside = m.kin.filter((u) => u.order === ORDER_STAY);
     if (m.kin.length - inside.length < 4) {
@@ -409,7 +638,7 @@ export class Rival {
     huts.sort((a, b) => next(b) - next(a) || U.bedsOf(b) - U.bedsOf(a) || a.id - b.id);
     // Wood to spare: the Hut nearest to growing grows now.
     const ripe = huts.find((b) => U.canGrow(b));
-    if (ripe && wood >= U.growCost(ripe) + 12) w.issue({ kind: 'growHut', hut: ripe.id });
+    if (ripe && !saves && wood >= U.growCost(ripe) + 12) w.issue({ kind: 'growHut', hut: ripe.id });
     let want = Math.min(Math.trunc((m.kin.length * this.tune.homePct) / 100) - inside.length, m.kin.length - inside.length - 4);
     if (want <= 0) return;
     const free = m.kin
@@ -465,8 +694,12 @@ export class Rival {
   // ---------------------------------------------------------------- what it knows of its foe
   /** The enemy army it sees now, kept in mind for a while. */
   private remember(): void {
-    const now = this.enemiesIn(null, 0).filter((u) => isWarrior(u)).length;
-    const t = this.world.tick;
+    const seen = this.enemiesIn(null, 0), now = seen.filter((u) => isWarrior(u)).length;
+    const t = this.world.tick, V2 = this.world.vision, g = this.world.units.graph;
+    // Its foe's people, where it last saw each: forgotten when it looks there again and they are gone.
+    const ids = new Set(seen.map((u) => u.id));
+    for (const [id, k] of this.known) if (!ids.has(id) && (t - k.at > KNOWN_TICKS || V2.sees(this.tribe, g.nearest(k.p, g.locate(k.p))))) this.known.delete(id);
+    for (const u of seen) if (u.village === this.foe && u.type === KIN) this.known.set(u.id, { p: [u.p[0], u.p[1], u.p[2]], at: t, armed: isWarrior(u), role: u.role });
     // Step 154: stolen secrets: how many warriors its foe really has, and where its Storehouses stand.
     if (this.knows(SECRET_ARMY)) {
       this.seenArmy = this.world.units.warCounts(this.foe)[0];
@@ -520,7 +753,7 @@ export class Rival {
    */
   private worship(m: { kin: Unit[] }): void {
     const H = this.world.units.heads;
-    if (!H.list.length || m.kin.length < KEEP_KIN + 8) return;
+    if (this.hunt.on || !H.list.length || m.kin.length < KEEP_KIN + 8) return;
     const at = m.kin.filter((u) => u.order === ORDER_ACT && u.act === DO_PRAY && u.actId >= HEAD_RULES.idBase);
     if (at.length >= this.tune.heads) return;
     if (this.world.tick - this.headReachAt > 3000) {
@@ -529,8 +762,8 @@ export class Rival {
     }
     const home = this.world.units.villagePos(this.village);
     const busyHead = at.length ? H.byActId(at[0].actId) : undefined;
-    const head = busyHead && H.awake(busyHead) ? busyHead : H.list
-      .filter((h) => H.awake(h) && this.headReach[h.id] && d2(h.p, home) < r2(HEAD_REACH_CM) && h.praying.every((n, v) => v === this.village || n === 0))
+    const head = busyHead && H.awake(busyHead) && !this.siteDanger(busyHead.point, busyHead.p) ? busyHead : H.list
+      .filter((h) => H.awake(h) && !this.siteDanger(h.point, h.p) && this.headReach[h.id] && d2(h.p, home) < r2(HEAD_REACH_CM) && h.praying.every((n, v) => v === this.village || n === 0))
       .sort((a, b) => d2(a.p, home) - d2(b.p, home) || a.id - b.id)[0];
     if (!head) return;
     const idle = m.kin.filter((u) => (u.order === ORDER_WANDER || u.order === ORDER_NONE) && !u.log).sort((a, b) => a.id - b.id);
@@ -546,7 +779,7 @@ export class Rival {
   private crackStone(m: { kin: Unit[] }): void {
     const S = this.world.units.sky;
     if (!S || !this.tune.sky || S.hatchedAt >= 0 || this.world.tick < 4800 || m.kin.length < KEEP_KIN + 12) return;
-    if (S.hammering.some((n, v) => v !== this.village && n > 0)) return;
+    if (S.hammering.some((n, v) => v !== this.village && n > 0) || this.siteDanger(S.point, S.p)) return;
     if (this.world.tick - this.skyReachAt > 3000) {
       this.skyReachAt = this.world.tick;
       this.skyReach = this.reachable([S.point])[0];
@@ -557,6 +790,66 @@ export class Rival {
     const idle = m.kin.filter((u) => (u.order === ORDER_WANDER || u.order === ORDER_NONE) && !u.log).sort((a, b) => a.id - b.id);
     const ids = idle.slice(0, Math.min(this.tune.sky - at.length, this.spareHands(m))).map((u) => u.id);
     if (ids.length) this.world.issue({ kind: 'crack', ids });
+  }
+
+  /** Its Kin at a site away from home (the Sky Stone or a Watcher Head), or on their way there. */
+  private atSite(u: Unit): boolean {
+    return u.order === ORDER_ACT && ((u.act === DO_PRAY && u.actId >= HEAD_RULES.idBase) || (u.act === DO_CHOP && u.actId === SKY_RULES.actId));
+  }
+
+  /** Whether its Kin keep away from a site: armed enemies seen near it a short while ago, or it was driven off. */
+  private siteDanger(point: number, at: V): boolean {
+    const w = this.world;
+    if ((this.shun.get(point) ?? 0) > w.tick) return true;
+    const r = r2(SITE_DANGER_CM);
+    if ([...this.known.values()].some((k) => k.armed && w.tick - k.at < SITE_MEMORY && d2(k.p, at) < r)) return true;
+    return this.enemiesNear(at, SITE_DANGER_CM).some((u) => isWarrior(u) || u.type === CALLER);
+  }
+
+  /**
+   * Its Kin at the Sky Stone and the Watcher Heads: they run home from armed enemies their guards can't hold (Easy sees them
+   * only when they are close), and come home when hardly any Kin are left. A few warriors stand guard with them.
+   */
+  private watchSites(m: { kin: Unit[]; warriors: Unit[] }): void {
+    const w = this.world, U = w.units, home = U.villagePos(this.village);
+    const sites = new Map<number, { point: number; p: V; ids: number[] }>();
+    for (const u of m.kin) {
+      if (!this.atSite(u)) continue;
+      const at = u.act === DO_CHOP ? U.sky : U.heads.byActId(u.actId);
+      if (!at) continue;
+      if (!sites.has(at.point)) sites.set(at.point, { point: at.point, p: at.p, ids: [] });
+      sites.get(at.point)!.ids.push(u.id);
+    }
+    const guards = m.warriors.filter((u) => this.siteGuards.has(u.id));
+    this.siteGuards.clear();
+    const goHome = (ids: number[]): void => void w.issue({ kind: 'moveUnits', ids, target: [home[0], home[1], home[2]] });
+    const near = this.tune.sitePct ? SITE_DANGER_CM : SITE_DANGER_CM >> 1;
+    let main: { point: number; p: V; ids: number[] } | null = null;
+    for (const s of sites.values()) {
+      const kin = s.ids.map((id) => U.byId(id)!);
+      const foes = this.enemiesIn(null, 0).filter((e) => (isWarrior(e) || e.type === CALLER) && (d2(e.p, s.p) < r2(near) || kin.some((u) => d2(e.p, u.p) < r2(near)))).length;
+      if (foes > guards.filter((u) => d2(u.p, s.p) < r2(SITE_DANGER_CM)).length || m.kin.length < SITE_LEAST_KIN) {
+        goHome(s.ids);
+        this.shun.set(s.point, w.tick + SITE_SHUN);
+      } else if (!main || s.ids.length > main.ids.length) main = s;
+    }
+    const want = main && !this.hunt.on ? Math.min(SITE_GUARDS, Math.trunc((m.warriors.length * this.tune.sitePct) / 100)) : 0;
+    if (!main || !want) {
+      const back = guards.filter((u) => !u.foeU && d2(u.p, home) > r2(HOME_CM)).map((u) => u.id);
+      if (back.length) goHome(back);
+      return;
+    }
+    const at = main.p;
+    const free = m.warriors.filter((u) => guards.includes(u) || (!this.out(u.id) && !u.foeU && !u.foeB && !u.onTower && u.order !== ORDER_ATTACK));
+    const post = free.sort((a, b) => (guards.includes(a) ? 0 : 1) - (guards.includes(b) ? 0 : 1) || d2(a.p, at) - d2(b.p, at) || a.id - b.id).slice(0, want);
+    for (const u of post) this.siteGuards.add(u.id);
+    const go = post.filter((u) => u.order !== ORDER_GUARD && !u.foeU).map((u) => u.id);
+    if (go.length) w.issue({ kind: 'guard', ids: go, target: [at[0], at[1], at[2]] });
+  }
+
+  /** On a wave, on the hunt or on guard at a site. */
+  private out(id: number): boolean {
+    return this.onWave.has(id) || this.hunt.has(id) || this.siteGuards.has(id) || this.band.has(id);
   }
 
   /** Step 62: which of these points its Kin can walk to from home (wading the shallows, as the routes do). */
@@ -605,7 +898,7 @@ export class Rival {
     this.chargeAt = w.tick;
     const T = w.units.spells.tribes[this.village];
     if (!T) return;
-    const minutes = Math.trunc(w.tick / 600);
+    const clock = Math.trunc(w.tick / 600);
     const army = m.warriors.length;
     const foeArmy = this.seenArmy;
     const wanderers = this.wanderersSeen(null, 0).length + this.wildMem.size;
@@ -615,12 +908,19 @@ export class Rival {
     const threat = !!foeT && this.knows(SECRET_SPELLS) && [SPELL_SPEAR, SPELL_EMBERS, SPELL_MOUNTAIN].some((s) => foeT.charges[s] > 0);
     // Step 158: the sky over its Spiritcaller, now or within a minute (a spell it helps is worth charging, one it hinders less).
     const sky = m.caller ? w.units.skyAt(m.caller.p) | w.units.skyAt(m.caller.p, STORM_AHEAD >> 1) | w.units.skyAt(m.caller.p, STORM_AHEAD) : 0;
+    const loves = this.plan?.loves ?? [];
     const worth = (s: number): number => {
-      const v = plain(s), pct = chargePct(s, sky);
+      // (What its plan loves, it charges sooner and before the rest.)
+      const v = loved(s), pct = chargePct(s, sky);
       return !v || pct === 100 ? v : pct > 100 ? v + 25 : Math.trunc((v * pct) / 100);
     };
-    const plain = (s: number): number => {
+    const loved = (s: number): number => {
+      const k = loves.indexOf(s), v = plain(s, k < 0 ? clock : clock + 5);
+      return v && k >= 0 ? v + 24 - k * 4 : v;
+    };
+    const plain = (s: number, minutes: number): number => {
       switch (s) {
+        case SPELL_BRIDGE: return this.needFerry() && this.crossing ? (this.narrowSea() || minutes >= 14 ? 90 : 0) : 0;
         case SPELL_BOLT: return minutes < 8 ? 60 : 30;
         case SPELL_SWARM: return 10; // step 61: no damage now (it scatters); charged only when little else is worth it
         case SPELL_MIRE: return 50 + Math.min(40, foeArmy * 4);
@@ -667,12 +967,13 @@ export class Rival {
   }
 
   // ---------------------------------------------------------------- 2. building
-  private build(m: { kin: Unit[] }): void {
+  private build(m: { kin: Unit[]; warriors: Unit[] }): void {
     const U = this.world.units;
+    if (this.savesWood(m.warriors.length)) return;
     const own = this.ownBuildings();
     const sites = own.filter((b) => b.progress < PROGRESS_FULL && (b.type === HUT || b.type === STOREHOUSE || (b.type >= LODGE_SHIELD && b.type <= TOWER))).length;
     const most = this.tune.sites + (m.kin.length >= 30 ? 1 : 0);
-    if (m.kin.length < 4 || this.storehouse(m, own, sites < most) || sites >= most) return;
+    if (m.kin.length < 2 || this.storehouse(m, own, sites < most) || sites >= most) return;
     const count = (t: number): number => own.filter((b) => b.type === t).length;
     const huts = count(HUT);
     const v = this.village;
@@ -689,7 +990,7 @@ export class Rival {
       if (type < 0 && this.tune.shades && !count(LODGE_SHADE) && U.population[v] >= this.tune.shadeAt) type = LODGE_SHADE;
       // No way over land to the foe that a wave can walk: a Dock, to take it over by canoe (step 152), or a Balloon Hut,
       // to fly it over (16b), where canoes can't get there or the Dock is not up after DOCK_TICKS.
-      if (type < 0 && this.needFerry()) {
+      if (type < 0 && this.needFerry() && !this.narrowSea()) {
         if (this.sea?.plot && !count(DOCK) && this.dockAt < 0) type = DOCK;
         else if (count(BALLOON_HUT) === 0 && !this.dock() && (!this.sea || this.world.tick - this.dockAt > DOCK_TICKS)) type = BALLOON_HUT;
       }
@@ -888,6 +1189,33 @@ export class Rival {
     return best;
   }
 
+  /**
+   * A building of its own that has stood without builders for tune.crewAfter gets some: lodges first, then towers and Huts.
+   * (Kin looking for work by themselves often leave one for many minutes, while the wood for it lies in the store.)
+   */
+  private crewSites(m: { kin: Unit[] }): void {
+    const w = this.world, U = w.units;
+    const rank = (b: Building): number => (b.type >= LODGE_SHIELD && b.type <= LODGE_SHADE ? 0 : b.type === TOWER ? 1 : 2);
+    const bare: Building[] = [];
+    for (const b of this.ownBuildings()) {
+      if (b.progress >= PROGRESS_FULL || b.type === WOODPILE || b.type === CIRCLE || b.type === STOREHOUSE || b.type === DOCK || U.crewOf(b.id) >= 2) this.bareSince.delete(b.id);
+      else if (!this.bareSince.has(b.id)) this.bareSince.set(b.id, w.tick);
+      else if (w.tick - this.bareSince.get(b.id)! >= this.tune.crewAfter) bare.push(b);
+    }
+    const b = bare.sort((a, z) => rank(a) - rank(z) || a.id - z.id)[0];
+    if (!b) return;
+    const at = this.bPos(b);
+    const idle = (u: Unit): number => (u.order === ORDER_WANDER || u.order === ORDER_NONE ? 0 : 1);
+    const ids = m.kin
+      .filter((u) => (!idle(u) || (u.self === 1 && u.order !== ORDER_BUILD)) && !u.log && !u.basket && !u.vessel && !u.inside)
+      .sort((a, z) => idle(a) - idle(z) || d2(a.p, at) - d2(z.p, at) || a.id - z.id)
+      .slice(0, STORE_CREW - U.crewOf(b.id))
+      .map((u) => u.id);
+    if (!ids.length) return;
+    w.issue({ kind: 'build', ids, site: b.id });
+    this.bareSince.set(b.id, w.tick);
+  }
+
   // ---------------------------------------------------------------- 3. training
   private train(m: { kin: Unit[]; warriors: Unit[]; shades: Unit[] }): void {
     const w = this.world;
@@ -908,12 +1236,13 @@ export class Rival {
     const want = Math.min(this.tune.armyMax, Math.max(share, answer));
     if (m.warriors.length + training >= want || m.kin.length - training <= KEEP_KIN || training >= this.tune.train) return;
     // The role furthest below its share of the mix, that has a finished lodge (the forward base's first).
+    const mix = this.answerMix();
     let pick = -1, gap = 0;
     for (let r = ROLE_SHIELD; r <= ROLE_SHADE; r++) {
-      if (!this.tune.mix[r]) continue;
+      if (!mix[r]) continue;
       if (!own.some((b) => b.type === LODGE_OF_ROLE[r] && b.progress >= PROGRESS_FULL)) continue;
       const have = m.warriors.filter((u) => u.role === r).length;
-      const g = Math.trunc(((m.warriors.length + 1) * this.tune.mix[r]) / 100) - have;
+      const g = Math.trunc(((m.warriors.length + 1) * mix[r]) / 100) - have;
       if (pick < 0 || g > gap) {
         pick = r;
         gap = g;
@@ -941,11 +1270,17 @@ export class Rival {
       const foes = this.enemiesNear(b.at, b.rCm).filter((u) => u.type === CALLER || isWarrior(u));
       if (foes.length && (!worst || foes.length > worst.foes.length)) worst = { at: b.at, foes };
     }
-    if (!worst) return false;
+    if (!worst) {
+      this.alarmAt = -1;
+      return false;
+    }
+    // Nobody notices at once: Easy least of all.
+    if (this.alarmAt < 0) this.alarmAt = this.world.tick;
+    if (this.plan && this.world.tick - this.alarmAt < NOTICE[this.level]) return false;
     const at = worst.at;
-    const ids = m.warriors.filter((u) => !this.onWave.has(u.id) && u.order !== ORDER_ATTACK && !u.foeU && !u.foeB).map((u) => u.id);
+    const ids = m.warriors.filter((u) => !this.out(u.id) && u.order !== ORDER_ATTACK && !u.foeU && !u.foeB && !u.onTower).map((u) => u.id);
     // Real danger at home (more of them than it has at home): the wave out comes back.
-    const atHome = m.warriors.filter((u) => !this.onWave.has(u.id)).length;
+    const atHome = m.warriors.filter((u) => !this.out(u.id)).length;
     if (this.onWave.size && worst.foes.length > atHome + 2 && !this.needFerry()) {
       const wave = [...this.onWave].filter((id) => this.world.units.byId(id)?.type === KIN);
       if (wave.length) {
@@ -954,6 +1289,7 @@ export class Rival {
         this.log.recalls++;
       }
     }
+    if (this.hunt.on && worst.foes.length > atHome + 2 && !this.needFerry()) this.endHunt(at);
     // Nobody free to send: the waves and the rest go on as they were.
     if (!ids.length) return false;
     worst.foes.sort((a, b) => d2(a.p, at) - d2(b.p, at) || a.id - b.id);
@@ -975,8 +1311,37 @@ export class Rival {
       this.ferryNeed = this.routeThrough(undefined, WALK_DEEP_CM, w.units.villagePos(this.foe)).length === 0;
       this.ferryAt = w.tick;
       this.sea = this.ferryNeed ? this.seaWay() : null;
+      this.crossing = this.ferryNeed ? findCrossing(w, w.units.villagePos(this.village), w.units.villagePos(this.foe)) : null;
     }
     return this.ferryNeed;
+  }
+
+  /** Whether it means to raise Rising Paths over the sea to its foe now. */
+  private bridges(): boolean {
+    const x = this.needFerry() ? this.crossing : null;
+    return !!x && this.world.tick >= (x.water <= NARROW_STEPS ? BRIDGE_FROM : BRIDGE_WIDE_FROM);
+  }
+
+  /** Whether the sea is so narrow that it needs no Dock or Balloon Hut. */
+  private narrowSea(): boolean {
+    return this.needFerry() && !!this.crossing && this.crossing.water <= NARROW_STEPS;
+  }
+
+  /** Its Spiritcaller goes to the shore and raises a Rising Path over the next gap. True while she is on it. */
+  private bridge(m: { caller: Unit | null }): boolean {
+    const w = this.world, c = m.caller, T = w.units.spells.tribes[this.village];
+    if (!c || !T || !this.tune.spells.includes(SPELL_BRIDGE) || T.charges[SPELL_BRIDGE] <= 0 || !this.bridges() || this.flying.size) return false;
+    if (c.order === ORDER_CAST || c.vessel || c.board || this.callerFlew) return false;
+    const x = this.crossing!;
+    if (d2(c.p, x.from) > r2(BRIDGE_AT_CM)) {
+      if (c.order !== ORDER_MOVE || !c.walking) w.issue({ kind: 'moveUnits', ids: [c.id], target: x.from });
+      return true;
+    }
+    w.issue({ kind: 'cast', id: c.id, spell: SPELL_BRIDGE, target: this.waypointFrom(c.p, x.to, BRIDGE_REACH_CM) });
+    this.log.casts[SPELL_BRIDGE]++;
+    // (It looks again once the path stands.)
+    this.ferryAt = w.tick - 3000 + LAND.bridge.riseTicks * 2;
+    return true;
   }
 
   /** Its finished Dock. */
@@ -1051,6 +1416,16 @@ export class Rival {
     if (ids.length) this.world.issue({ kind: 'build', ids, site: site.id });
   }
 
+  /** Whether it saves its wood for vessels now: a wave over the water is due soon, and there are warriors for it. */
+  private savesWood(warriors: number): boolean {
+    return this.needFerry() && this.world.tick >= this.nextWave - CRAFT_AHEAD * 2 && warriors >= this.waveSize && !this.flying.size && !!(this.dock() ?? this.ownBuildings().find((b) => b.type === BALLOON_HUT && b.progress >= PROGRESS_FULL));
+  }
+
+  /** How many vessels a wave needs. */
+  private vesselsWanted(kind: number): number {
+    return Math.min(kind === BOAT ? Math.ceil(this.waveSize / VESSEL.seats[BOAT]) + 1 : this.tune.ferry, VESSEL.perTribe);
+  }
+
   /**
    * Kin make balloons at its finished Balloon Hut up to `ferry`, or canoes at its Dock for a whole wave. Step 152: they
    * take wood and fall apart when left empty, so only shortly before a wave, and with an army to fill them.
@@ -1063,8 +1438,10 @@ export class Rival {
     const hut = kind === BOAT ? this.dock() : this.ownBuildings().find((b) => b.type === BALLOON_HUT && b.progress >= PROGRESS_FULL);
     if (!hut || w.tick < this.nextWave - CRAFT_AHEAD || m.warriors.length < this.waveSize) return;
     const making = w.units.list.filter((u) => u.craft === hut.id).length;
-    const want = Math.min(kind === BOAT ? Math.ceil(this.waveSize / VESSEL.seats[BOAT]) + 1 : this.tune.ferry, VESSEL.perTribe);
-    if (making >= (kind === BOAT ? 2 : 4) || this.fleet(kind).length + making >= want || m.kin.length <= KEEP_KIN + 2) return;
+    const want = this.vesselsWanted(kind), have = this.fleet(kind).length + making;
+    // They fall apart when left empty: none is begun before there is wood for the first.
+    if (!have && w.units.pileFree(this.village) < VESSEL.wood[kind]) return;
+    if (making >= 4 || this.fleet(kind).length + making >= want || m.kin.length <= KEEP_KIN + 2) return;
     // (Step 130: with nobody idle, one on a job it took by itself.)
     const idle = (k: Unit): number => (k.order === ORDER_WANDER || k.order === ORDER_NONE ? 0 : 1);
     const u = m.kin.filter((k) => (!idle(k) || k.self === 1) && !k.log && !k.inside && !k.vessel && !k.craft && k.order !== ORDER_STAY && k.order !== ORDER_TRAIN).sort((a, b) => idle(a) - idle(b) || a.id - b.id)[0];
@@ -1186,6 +1563,39 @@ export class Rival {
   }
 
   // ---------------------------------------------------------------- 5. waves
+  /** Its foe has an army after all, or it is needed at home: the hunters come back to `to`. */
+  private endHunt(to: V): void {
+    const ids = this.hunt.ids();
+    this.hunt.end();
+    if (!this.needFerry()) this.onWave.clear();
+    if (ids.length && !this.needFerry()) this.world.issue({ kind: 'attackMove', ids, target: [to[0], to[1], to[2]] });
+    this.nextWave = Math.min(this.nextWave, this.world.tick + 1200);
+  }
+
+  /** The wave out goes on the hunt. */
+  private toHunt(): void {
+    if (this.hunt.on) this.hunt.join([...this.onWave]);
+    else this.hunt.begin([...this.onWave]);
+    if (this.needFerry()) this.onWave.clear();
+  }
+
+  /** The hunt for its foe's last people: those out go on, and new warriors at home follow in parties of their own. */
+  private huntOn(m: { warriors: Unit[] }, home: V): void {
+    if (!this.hunt.step()) return this.endHunt(home);
+    // Over the water its next waves go on as ever, and join when they get there.
+    if (this.needFerry()) {
+      if (!this.hunt.ids().length) this.hunt.end();
+      return;
+    }
+    if (this.hunt.room) {
+      const free = m.warriors.filter((u) => !this.out(u.id) && !u.foeU && !u.foeB && !u.onTower && u.order !== ORDER_ATTACK && d2(u.p, home) < r2(HOME_CM)).sort((a, b) => a.id - b.id);
+      if (free.length >= this.tune.waveStart + 3) this.hunt.join(free.slice(3).map((u) => u.id));
+    }
+    this.onWave.clear();
+    for (const id of this.hunt.first()) this.onWave.add(id);
+    if (!this.hunt.ids().length) this.endHunt(home);
+  }
+
   private attack(m: { warriors: Unit[]; caller: Unit | null }): void {
     const w = this.world;
     const U = w.units;
@@ -1196,6 +1606,10 @@ export class Rival {
     const homeV = U.villagePos(this.village);
     const fwd = this.forwardBase();
     const home: [number, number, number] = fwd ? this.bPos(fwd) : [homeV[0], homeV[1], homeV[2]];
+    if (this.hunt.on) {
+      this.huntOn(m, home);
+      if (!this.needFerry()) return;
+    }
     const stores = this.knows(SECRET_STORES);
     // Step 148: a raid goes for a Storehouse first, and from there on to the village.
     for (const b of w.buildings.list) {
@@ -1228,6 +1642,8 @@ export class Rival {
       this.onWave.clear();
       return;
     }
+    // Over the water the few left of a wave fight on as they can, so the next one can come.
+    if (over && fighters.length && fighters.length < Math.max(3, Math.trunc(this.waveSize / 3))) return this.toHunt();
     if (fighters.length) {
       // Clearly beaten: the enemies round the wave far outnumber it: back to its base (the Spiritcaller too).
       const centre = this.middle(fighters);
@@ -1277,7 +1693,8 @@ export class Rival {
       }
       // Some still fighting (a building, a straggler): the rest wait for them.
       if (free.length < wave.length) return;
-      const there = d2(mid, target) <= r2(2500);
+      // (Or as near as it can get.)
+      const there = d2(mid, target) <= r2(2500) || (this.stop >= this.route.length - 1 && w.tick - this.stopAt > STOP_TICKS * 2);
       // Then buildings (towers and lodges before Huts).
       const prize = this.raid && there ? this.world.buildings.byId(this.raid)! : null;
       const b = prize && w.vision.sees(this.tribe, this.pointOf(prize)) ? prize : this.bestSeenBuilding(mid, there ? 9000 : 4000);
@@ -1295,10 +1712,16 @@ export class Rival {
         return;
       }
       if (there) {
-        // Nothing left to see there: back to its base (over the water, it stays and waits for what comes).
-        if (over) return;
-        w.issue({ kind: 'moveUnits', ids, target: home });
-        this.onWave.clear();
+        // Nothing left to see at a Storehouse it raided: on to the village. In the village: the hunt for the rest.
+        if (this.raid) {
+          this.raid = 0;
+          this.route = this.findRoute(mid);
+          this.stop = 0;
+          this.goal = -1;
+          this.stopAt = w.tick;
+          return;
+        }
+        this.toHunt();
         return;
       }
       // On along the route: the next stop once over half the wave stands near this one (or it has been at it long
@@ -1323,11 +1746,14 @@ export class Rival {
     }
     // A full army does not wait for the wave timer (a player at the cap goes and uses it).
     const maxed = m.warriors.length >= Math.min(this.tune.armyMax, this.tune.waveMax + 6);
-    if ((w.tick < this.nextWave && !maxed) || w.tick - this.retreatAt < 1200) return;
+    // Nor does one far stronger than what it lately saw of its foe's.
+    const fresh = w.tick - this.seenAt < MEMORY_TICKS;
+    const strong = this.log.waves > 0 && fresh && m.warriors.length >= this.waveSize && m.warriors.length * 100 >= this.seenArmy * STRONG_PCT;
+    if (w.tick < this.holdUntil || (w.tick < this.nextWave && !maxed && !(strong && w.tick - this.waveAt > this.tune.waveEvery >> 1)) || w.tick - this.retreatAt < 1200) return;
     // Warriors gather at the forward base (or home) first; the wave goes when enough stand there and it does not
     // expect to be badly outnumbered (by what it last saw of the enemy army).
     const hr = r2(HOME_CM);
-    let free = m.warriors.filter((u) => u.order !== ORDER_ATTACK && !u.foeU && !u.foeB && u.order !== ORDER_TRAIN && !u.onTower);
+    let free = m.warriors.filter((u) => !this.out(u.id) && u.order !== ORDER_ATTACK && !u.foeU && !u.foeB && u.order !== ORDER_TRAIN && !u.onTower);
     // Step 157: by night a quarter of them keep watch in the village (not at the forward base, nor on the wave).
     if (this.tune.nightRaids && w.night.at(homeV, w.tick) >= NIGHT.darkPct) {
       const watch = [...free].sort((a, b) => a.id - b.id).slice(0, Math.trunc(free.length / 4));
@@ -1344,11 +1770,12 @@ export class Rival {
     if (ready.length < this.waveSize || (expect * 100 > ready.length * this.tune.outnumbered && ready.length < this.tune.waveMax)) return;
     // Step 157: it would rather come in the dark, and waits a while for it.
     const due = this.darkWait < 0 ? w.tick : this.darkWait;
-    if (this.tune.nightRaids && w.night.on && !this.arrivesInDark(home, target) && w.tick - due < NIGHT_WAIT) {
+    if (this.tune.nightRaids && w.night.on && !strong && !this.needFerry() && !this.arrivesInDark(home, target) && w.tick - due < NIGHT_WAIT) {
       this.darkWait = due;
       return;
     }
     ready.sort((a, b) => a.id - b.id);
+    if (this.feint(ready)) return;
     // A few stay home when it has many.
     const keep = Math.trunc(ready.length / 5);
     const ids = ready.slice(keep).map((u) => u.id);
@@ -1366,7 +1793,7 @@ export class Rival {
       this.route = this.findRoute(this.landAt);
     } else {
       // Every other wave, a Storehouse it has seen: the one nearest its base.
-      const raids = this.tune.raids && this.log.waves % 2 ? [...this.spotted].filter(([id, at]) => at <= w.tick && this.raidable(id)).map(([id]) => id) : [];
+      const raids = this.tune.raids && (this.log.waves % 2 || this.plan?.raids === 'all') ? [...this.spotted].filter(([id, at]) => at <= w.tick && this.raidable(id)).map(([id]) => id) : [];
       const at = (id: number): number => d2(this.bPos(w.buildings.byId(id)!), home);
       this.raid = raids.sort((a, b) => at(a) - at(b) || a - b)[0] ?? 0;
       this.route = this.findRoute(home, this.raid ? this.bPos(w.buildings.byId(this.raid)!) : undefined);
@@ -1382,6 +1809,9 @@ export class Rival {
     if (!this.flying.size) w.issue({ kind: 'attackMove', ids, target: this.route.length ? this.route[0] : [target[0], target[1], target[2]] });
     for (const id of sent) this.onWave.add(id);
     this.log.waves++;
+    this.feinted = false;
+    this.waveIds = [...sent];
+    this.waveKills = U.kills[this.village] ?? 0;
     this.waveAt = w.tick;
     // (The time spent waiting for the dark counts towards the next wave, up to half the time between two.)
     this.nextWave = Math.max(due + this.tune.waveEvery, w.tick + Math.trunc(this.tune.waveEvery / 2));
@@ -1698,7 +2128,7 @@ export class Rival {
     const away = this.callerFlew && !!this.landAt;
     const safe = away ? this.landAt! : bases[0].at;
     const T0 = w.units.spells.tribes[this.village];
-    const canStep = !!T0 && T0.charges[SPELL_STEP] > 0 && this.tune.spells.includes(SPELL_STEP as never) && d2(c.p, homeV) < r2(SPELLS[SPELL_STEP].rangeCm);
+    const canStep = !!T0 && T0.charges[SPELL_STEP] > 0 && this.tune.spells.includes(SPELL_STEP) && d2(c.p, homeV) < r2(SPELLS[SPELL_STEP].rangeCm);
     if (away && !this.onWave.size && canStep) {
       w.issue({ kind: 'cast', id: c.id, spell: SPELL_STEP, target: [homeV[0], homeV[1], homeV[2]] });
       this.log.casts[SPELL_STEP]++;
@@ -1709,7 +2139,7 @@ export class Rival {
       if (d2(c.p, safe) < r2(1500) && d2(c.p, homeV) < r2(1500)) return false; // already home: fight from there
       // Spirit Step home if it is charged and she is far out; else walk.
       const T = w.units.spells.tribes[this.village];
-      if (T && T.charges[SPELL_STEP] > 0 && this.tune.spells.includes(SPELL_STEP as never) && d2(c.p, homeV) < r2(SPELLS[SPELL_STEP].rangeCm) && d2(c.p, homeV) > r2(3000)) {
+      if (T && T.charges[SPELL_STEP] > 0 && this.tune.spells.includes(SPELL_STEP) && d2(c.p, homeV) < r2(SPELLS[SPELL_STEP].rangeCm) && d2(c.p, homeV) > r2(3000)) {
         w.issue({ kind: 'cast', id: c.id, spell: SPELL_STEP, target: [homeV[0], homeV[1], homeV[2]] });
         this.log.casts[SPELL_STEP]++;
       } else if (c.order !== ORDER_MOVE || !c.walking) {
@@ -1807,7 +2237,7 @@ export class Rival {
     }
     if (!c || c.order === ORDER_CAST || c.vessel || c.board || this.onWave.size) return;
     const T = w.units.spells.tribes[this.village];
-    if (!T || T.charges[SPELL_CALL] <= 0 || !(this.tune.spells as readonly number[]).includes(SPELL_CALL)) return;
+    if (!T || T.charges[SPELL_CALL] <= 0 || !this.tune.spells.includes(SPELL_CALL)) return;
     const home = w.units.villagePos(this.village);
     let best: [number, number, number] | null = null, bestD = 0;
     for (const x of this.wildMem.values()) {
@@ -1867,7 +2297,7 @@ export class Rival {
       return best;
     };
     const plans: CastPlan[] = [];
-    const have = (s: number): boolean => T.charges[s] > 0 && (this.tune.spells as readonly number[]).includes(s) && w.tick - (this.castAt[s] ?? -1000) > 30;
+    const have = (s: number): boolean => T.charges[s] > 0 && this.tune.spells.includes(s) && w.tick - (this.castAt[s] ?? -1000) > 30;
     const harm = (s: number, rCm: number, min: number, armedOnly = true, bonus = 0): void => {
       if (!have(s)) return;
       // Step 158: on ground that makes it stronger it reaches further and does more.
@@ -1976,6 +2406,7 @@ export class Rival {
       if (best) plans.push(best);
     }
     if (!plans.length) return;
+    if (this.plan) for (const p of plans) if (this.plan.loves.includes(p.spell)) p.value = Math.trunc((p.value * 13) / 10);
     plans.sort((a, b) => b.value - a.value || a.spell - b.spell);
     const p = plans[0];
     w.issue({ kind: 'cast', id: c.id, spell: p.spell, target: p.at });

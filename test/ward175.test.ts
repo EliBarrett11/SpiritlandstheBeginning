@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { WardFx } from '../src/render/wardFx';
 import { PLANET_RADIUS_M as R } from '../src/sim/planetConstants';
 
-describe('step 174: Spirit Ward shows on everyone it protects', () => {
+describe('step 175: Spirit Ward shows on everyone it protects', () => {
   it('draws one bubble for each warded person', () => {
     const fx = new WardFx(() => {}, () => 0);
     const wards = [0, 1, 2, 3, 4, 5, 6].map((id) => ({ id, feet: new THREE.Vector3(id * 1.5, R, 0).setLength(R), t: 1, left: 20, tribe: 0 }));

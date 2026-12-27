@@ -151,7 +151,9 @@ describe('step 16b: the rival plays a whole match', () => {
     // Step 170 (they cast the Night Drake): Hard wins before it needs an outpost, so again two maps: map 17 for the outposts
     // (Easy keeps 22 Kin, no warriors), map 4 for the win (at 26 minutes). Of maps 1-18 Hard is ahead on 16 and wins outright
     // on 8 (3 and 18, where it is behind, need boats: neither side crosses).
-    expect(runDuel(17, 24000, [HARD, EASY]).sides[0].outposts).toBeGreaterThanOrEqual(1);
+    // Step 174 (rivals with plans, joined with Spirit Step and Last Gathering): map 8 for the outposts (on map 17 Hard wins at
+    // 29 minutes, before any; of maps 1, 2, 4-14 and 17 it is ahead on 13 of 14, behind on 5, and wins outright on 9).
+    expect(runDuel(8, 24000, [HARD, EASY]).sides[0].outposts).toBeGreaterThanOrEqual(1);
     const r = runDuel(4, 24000, [HARD, EASY]);
     const hard = r.sides[0];
     console.log(`seed 4: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
@@ -171,7 +173,9 @@ describe('step 16b: the rival plays a whole match', () => {
     const r = runDuel(14, 24000, [EASY, HARD]);
     const hard = r.sides[1];
     console.log(`seed 14: flights ${hard.flights}, enemy lost ${r.sides[0].lost} buildings, ${r.sides[0].died} died`);
-    expect(hard.flights).toBeGreaterThanOrEqual(3);
+    // Step 174: its Spiritcaller also raises Rising Paths over the sea (test/rivalFinish.test.ts), after which its waves walk:
+    // fewer flights (2 here, was 4; Easy still loses 70 people and 6 buildings).
+    expect(hard.flights).toBeGreaterThanOrEqual(2);
     // Step 50: the raids land and hurt: buildings lost or people killed (a small change to the lodge doors flipped this
     // seed from a burnt building to 14 dead; duels flip on any small change, see step 17).
     expect(r.sides[0].lost > 0 || r.sides[0].died >= 10).toBe(true);
