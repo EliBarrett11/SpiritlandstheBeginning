@@ -17,7 +17,7 @@ import { SPHERE_UNITS } from '../sim/cube';
 import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_DRAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 import { WAR_BEATS } from './warFx';
 import { SPIRIT_SCALE, type PeopleItem, type PeopleView } from './people';
-import { GAITS, clipSeconds, frameAt, spiritClip, type PeopleClip } from './peopleClips';
+import { GAITS, clipSeconds, frameAt, knockDownTime, spiritClip, type PeopleClip } from './peopleClips';
 import type { SpiritStaffs } from './staff';
 
 /** 14e: she walks at the one unit speed (3.3 m/s); her walk plays at most this fast (x its natural pace) so it stays a
@@ -504,7 +504,8 @@ export class CallerView {
       }
       const C = F.clips[clip];
       // Time in her clip: falls from the fall, gaits by the step (no foot slide), casts and prayer from the action.
-      if (st !== 'alive') { c.ph = c.fallT; c.pHold = true; }
+      if (clip === 'knocked-down') { c.ph = knockDownTime(clip, C, c.fallT, c.ust === DOWN ? c.stateT / 10 : Infinity); c.pHold = true; }
+      else if (st !== 'alive') { c.ph = c.fallT; c.pHold = true; }
       else if (GAITS.has(clip)) { c.ph += Math.min(CALLER_MAX_RATE * dt, (dt * c.speed) / Math.max(0.1, C.speed * SPIRIT_SCALE)); c.pHold = false; }
       else if (clip === 'point') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = true; }
       // Spirit Bolt: the left jab of the punch clip, quick (reaches out by BOLT_CUE) and held out until the act ends.
@@ -664,7 +665,7 @@ export class CallerView {
         c.fallT = 0;
         if (u.state !== ALIVE) c.act = null;
       }
-      c.stateT = u.stateT;
+      c.stateT = Math.max(0, u.stateT - alpha);
       c.wading = u.wading && u.state === ALIVE;
       // Step 64: kneeling in prayer at the Hall of the First Ones.
       const hallPraying = u.state === ALIVE && u.order === ORDER_ACT && u.act === DO_PRAY && u.acting && u.actId === HALL_RULES.actId;

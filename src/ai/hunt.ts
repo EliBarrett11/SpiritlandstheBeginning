@@ -6,7 +6,7 @@
  */
 import { isqrt } from '../sim/cube';
 import type { Building } from '../sim/buildings';
-import { ALIVE, CALLER, isWarrior, ORDER_ATTACK, ORDER_CAST, unitsFromCm, type Unit } from '../sim/units';
+import { CALLER, inFight, isWarrior, ORDER_ATTACK, ORDER_CAST, unitsFromCm, type Unit } from '../sim/units';
 import type { World } from '../sim/world';
 
 type V3 = [number, number, number];
@@ -115,7 +115,7 @@ export class Hunt {
     for (const party of [...this.parties]) {
       party.ids = party.ids.filter((id) => {
         const u = U.byId(id);
-        return !!u && u.state === ALIVE && u.village === this.host.village && isWarrior(u);
+        return !!u && inFight(u) && u.village === this.host.village && isWarrior(u);
       });
       if (!party.ids.length) {
         this.parties.splice(this.parties.indexOf(party), 1);

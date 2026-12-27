@@ -4,7 +4,7 @@
  * more than it can take, and comes home.
  */
 import type { Building } from '../sim/buildings';
-import { ALIVE, CALLER, isWarrior, ORDER_ATTACK, unitsFromCm, type Unit } from '../sim/units';
+import { CALLER, inFight, isWarrior, ORDER_ATTACK, unitsFromCm, type Unit } from '../sim/units';
 import type { World } from '../sim/world';
 
 type V3 = [number, number, number];
@@ -69,7 +69,7 @@ export class Band {
     if (!this.ids.length) return;
     this.ids = this.ids.filter((id) => {
       const u = U.byId(id);
-      return !!u && u.state === ALIVE && u.village === this.host.village && isWarrior(u);
+      return !!u && inFight(u) && u.village === this.host.village && isWarrior(u);
     });
     if (!this.ids.length) return;
     const us = this.ids.map((id) => U.byId(id)!), lead = us[0];
