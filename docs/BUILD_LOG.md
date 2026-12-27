@@ -13,7 +13,7 @@ Elliott: "Building Balloons and Boats is currently not working at all from the B
 - **Room:** at most 5 are made at one building at a time, and never more than the tribe's 8. Ordering a Kin already at work there no longer starts its vehicle again; a maker sent elsewhere or stopped is off the job at once.
 - New orders for the coming panel: `yardCall` (the building calls the nearest idle Kin) and `yardCancel`, online too.
 
-**Tests:** TESTS_HERE New: `test/yards187.test.ts`.
+**Tests:** 1,194 passed, 16 skipped (they need the people files; tick10a, 10b and 12a left out as always on a cloud machine). New: `test/yards187.test.ts`.
 
 **Perf:** nothing drawn differently; not measured on a real GPU. No screenshots.
 
