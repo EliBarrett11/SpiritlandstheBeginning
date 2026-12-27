@@ -14,9 +14,9 @@ Found while filming the older spells for Elliott. Look only: the rules did not c
 
 - **Spirit Ward:** everyone in the ward was protected, but only the first of them was drawn with a bubble and rising marks. `wardFx.ts` set how many copies to draw on a plain shape, which Three.js ignores; it now uses an instanced one. No other effect had this mistake (`test/ward174.test.ts`). The bubble was also a solid white egg: its rim was worked out from `positionLocal`, which Three.js replaces with the placed point once `positionNode` is set. It now uses `positionGeometry`, so the clear glass, the honeycomb ripple and the ice cracks of step 30's design show at last; the rim is softer (0.55, was 1.0).
 
-**Tests:** TESTS
+**Tests:** 1,147 of 1,147 (tick10a, 10b and 12a left out as always on a cloud machine). In the full run, three parts at once beside a graphics check, two files ran out of time and two speed measurements were over their limit; all four files (herds146, stone96, vision14c, wood) passed when run again on their own. `check:shaders` on the classic planet: 72 shaders accepted, at most 15 textures.
 
-**Film:** all three spells filmed with the fix; before and after picture sent to Elliott.
+**Film:** all four spells filmed with the fix; before and after picture sent to Elliott.
 
 **Perf:** not measured on a real GPU. About 360 ground look-ups per patch, once per cast.
 
