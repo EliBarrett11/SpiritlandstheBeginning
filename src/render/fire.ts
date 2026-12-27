@@ -11,7 +11,7 @@ import type { FireSource } from './fireLight';
 import { farBoost } from './farFx';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { instanceColor, length, smoothstep, uv: uvNode, float } = tsl as any;
+const { attribute, instanceColor, length, max: atLeast, positionWorld, sin, smoothstep, uv: uvNode, vec2 } = tsl as any;
 
 interface Bit {
   x: THREE.Vector3;
@@ -25,6 +25,11 @@ interface Bit {
   c1: THREE.Color;
   up: number;
   drag: number;
+  /** Smoke: which ragged shape (0..100) and how it lies (radians). Set as it is born. */
+  seed?: number;
+  turn?: number;
+  /** Smoke: the ground under it, m from the planet's middle. */
+  floor?: number;
 }
 
 interface Ball {
@@ -47,6 +52,8 @@ const EMBER = new THREE.Color(4, 1.4, 0.3);
 const SMOKE0 = new THREE.Color(0.16, 0.14, 0.12);
 const SMOKE1 = new THREE.Color(0.32, 0.31, 0.3);
 
+const Z = new THREE.Vector3(0, 0, 1);
+
 class Particles {
   readonly mesh: THREE.InstancedMesh;
   readonly bits: Bit[] = [];
@@ -54,14 +61,36 @@ class Particles {
   private readonly s = new THREE.Vector3();
   private readonly c = new THREE.Color();
   private readonly q = new THREE.Quaternion();
-  constructor(readonly max: number, additive: boolean, name: string) {
+  private readonly spin = new THREE.Quaternion();
+  /** Smoke: each puff's shape number, how solid it is now, the ground under it and how high it thins out over it (m). */
+  private readonly puff: THREE.InstancedBufferAttribute | null = null;
+  private frame = 0;
+  constructor(readonly max: number, additive: boolean, name: string, private readonly floorAt: (p: THREE.Vector3) => number) {
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, side: THREE.DoubleSide });
     const d = length(uvNode().sub(0.5)).mul(2);
     mat.colorNode = instanceColor;
-    mat.opacityNode = additive ? smoothstep(1, 0.0, d).pow(1.8) : smoothstep(1, 0.2, d).mul(float(0.55));
+    const g = new THREE.PlaneGeometry(1, 1);
+    if (additive) mat.opacityNode = smoothstep(1, 0.0, d).pow(1.8);
+    else {
+      // A torn, wispy puff, never a clean disc: folds of waves bent by one another (cheap, no texture) eat into the
+      // soft round shape from its edge, each puff from its own seed.
+      this.puff = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute('puff', this.puff);
+      const seed = attribute('puff', 'vec4').x;
+      const p = uvNode().sub(0.5).mul(2).add(vec2(seed, seed.mul(1.7)));
+      const bend = vec2(sin(p.y.mul(3.1).add(seed)), sin(p.x.mul(2.7).add(seed.mul(2.3)))).mul(0.45);
+      const w = p.add(bend);
+      const coarse = sin(w.x.mul(3.6)).mul(sin(w.y.mul(4.1).add(1.3)));
+      const fine = sin(w.x.mul(8.3).add(w.y.mul(3.7))).mul(sin(w.y.mul(9.1).sub(w.x.mul(2.9))));
+      // It thins out as it nears the ground, so the ground never cuts it off in a straight line.
+      const over = length(positionWorld).sub(attribute('puff', 'vec4').z).div(atLeast(attribute('puff', 'vec4').w, 0.01));
+      const clear = smoothstep(0, 1, over);
+      const body = d.oneMinus().add(coarse.mul(0.3)).add(fine.mul(0.08));
+      mat.opacityNode = smoothstep(0, 1, body).mul(smoothstep(1, 0.7, d)).mul(attribute('puff', 'vec4').y).mul(clear);
+    }
     mat.name = name;
     mat.fog = true;
-    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, max);
+    this.mesh = new THREE.InstancedMesh(g, mat, max);
     this.mesh.frustumCulled = false;
     // Never zero instances (the pipeline would build the first time one appears: a hitch).
     this.mesh.count = 1;
@@ -71,6 +100,11 @@ class Particles {
   }
   add(b: Bit): void {
     if (this.bits.length >= this.max - 1) this.bits.shift();
+    if (this.puff) {
+      b.seed = Math.random() * 100;
+      b.turn = Math.random() * Math.PI * 2;
+      b.floor = this.floorAt(b.x);
+    }
     this.bits.push(b);
   }
   update(dt: number, camera: THREE.Camera, smoke: boolean): void {
@@ -86,13 +120,22 @@ class Particles {
       b.x.addScaledVector(b.v, dt);
     }
     this.q.copy(camera.quaternion);
+    this.frame++;
     let n = 1;
     for (const b of this.bits) {
       const k = b.age / b.life;
       const env = smoke ? Math.min(1, k * 4) * (1 - k) : Math.min(1, k * 10) * (1 - k) ** 1.2;
       // Step 17e: bigger far away (farFx.ts), so fire and smoke read from the planet view.
-      const sz = (b.size + b.grow * b.age) * (smoke ? Math.min(1, (1 - k) * 3) : 1) * farBoost(camera.position, b.x);
-      this.m.compose(b.x, this.q, this.s.set(sz, sz, sz));
+      const sz = (b.size + b.grow * b.age) * farBoost(camera.position, b.x);
+      let q = this.q;
+      if (this.puff) {
+        // It turns slowly as it drifts, comes in softly and thins away (it used to shrink to nothing).
+        q = this.spin.setFromAxisAngle(Z, b.turn! + (b.seed! > 50 ? 0.35 : -0.35) * b.age).premultiply(this.q);
+        // (The ground may move under it and it drifts: looked up again every 16 frames.)
+        if ((n + this.frame) % 16 === 0) b.floor = this.floorAt(b.x);
+        this.puff.setXYZW(n, b.seed!, 0.7 * Math.min(1, k * 6) * Math.min(1, (1 - k) * 1.8), b.floor!, sz * 0.45);
+      }
+      this.m.compose(b.x, q, this.s.set(sz, sz, sz));
       this.mesh.setMatrixAt(n, this.m);
       this.c.copy(b.c0).lerp(b.c1, k).multiplyScalar(smoke ? 1 : env);
       this.mesh.setColorAt(n, this.c);
@@ -100,14 +143,19 @@ class Particles {
     }
     this.mesh.count = n;
     this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.puff) this.puff.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
 }
 
 export class FireFx {
   readonly group = new THREE.Group();
-  private readonly flames = new Particles(1400, true, 'fire-flames');
-  private readonly smoke = new Particles(800, false, 'fire-smoke');
+  private readonly floorAt = (p: THREE.Vector3): number => {
+    const l = p.length() || 1;
+    return R + Math.max(0, this.ground(p.x / l, p.y / l, p.z / l));
+  };
+  private readonly flames = new Particles(1400, true, 'fire-flames', this.floorAt);
+  private readonly smoke = new Particles(800, false, 'fire-smoke', this.floorAt);
   private readonly balls: Ball[] = [];
   private readonly blazes: Blaze[] = [];
   private readonly t = new THREE.Vector3();

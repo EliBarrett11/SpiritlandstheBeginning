@@ -43,7 +43,7 @@ function groundMaterial(kind: 'shock' | 'scorch'): { mat: THREE.MeshBasicNodeMat
     // A bright thin front at radius t with a soft wash inside it, fading as it goes.
     const front = tsl.smoothstep(tsl.float(0.12), tsl.float(0), tsl.abs(d.sub(t))).pow(2);
     const wash = tsl.smoothstep(t, t.mul(0.2), d).mul(0.25);
-    mat.colorNode = col.mul(front.add(wash)).mul(tsl.float(1).sub(t).pow(1.5)).mul(amp).mul(tsl.step(d, tsl.float(1)));
+    mat.colorNode = col.mul(front.add(wash)).mul(tsl.float(1).sub(t).max(0).pow(1.5)).mul(amp).mul(tsl.step(d, tsl.float(1)));
   } else {
     // A cyan-hot patch cooling to nothing, with a ragged edge (rings of noise from the angle).
     const a = tsl.atan(tsl.uv().y.sub(0.5), tsl.uv().x.sub(0.5));
@@ -84,7 +84,8 @@ export class BoltFx {
     g.setDrawRange(0, 0);
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     // Soft across the ribbon: brightest down its middle line.
-    const across = tsl.float(1).sub(tsl.abs(tsl.uv().y.mul(2).sub(1)));
+    // (Never below 0, even by a hair at the edge: a power of that is no number, and the bloom smears it into a white ball.)
+    const across = tsl.float(1).sub(tsl.abs(tsl.uv().y.mul(2).sub(1))).max(0);
     mat.colorNode = tsl.attribute('color', 'vec3').mul(across.pow(1.6));
     mat.name = 'bolt-ribbon';
     this.ribbon = new THREE.Mesh(g, mat);

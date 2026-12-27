@@ -4,6 +4,28 @@ Newest entry at the top.
 
 ---
 
+## Step 184: cleaner land spells (2026-12-27)
+
+Elliott saw a clip of every spell, and asked for the flaws in the land spells to be fixed. Look only: the rules did not change, so this step alone does not end old saves.
+
+- **Dust, mist, smoke and spray** (every spell, `fire.ts`): each puff was the same plain disc, never turned, and went by shrinking. Now each has its own torn shape (waves in the shader, no texture), turns slowly, fades away, and thins out just above the ground or the sea, so nothing is cut off in a straight line.
+- **White balls of light** (Fire Mountain, Earthshake; the same line was in Spirit Bolt, Ember Rain and Sky Spear): the glowing cracks raised their distance from the edge to a power. At the very edge that is a hair below zero, which gives a pixel that is no number, and the bloom smeared it into a white ball. Now it never goes below zero. Proven by changing the running game in the middle of an Earthshake: the ball went in the next frame.
+- **Fire Mountain's cracks** are a darker red (the bright one washed out to salmon pink).
+- **Sea's Hunger:** grass, plants and small stones hung over the hole for up to a second, as they were only placed again once a second. Now they go just before the ground drops (`uproot` / `letGrow` in `groundcover.ts`) and grow again at the end.
+- **Rising Path** (and every moving cliff): strips of bare earth on the fresh rock. Rock needs the ground to be steep over about 7 m, read from a map that is only made again when the spell ends. While a spell moves the ground, the slope as it is now decides there (`movingGround` in `terrainMaterial.ts`).
+
+**Tests:** TESTS
+
+**Shader check:** SHADERS
+
+**Look:** LOOKS
+
+**Perf:** not measured on a real GPU. The puffs' shader does a little more sums per pixel and no more texture reads; one ground lookup per puff every 16 frames.
+
+**Time (minutes, about):** TIME
+
+---
+
 ## Step 182: easier to spot (2026-12-27)
 
 Elliott, for himself and his brother: army badges, more markers, a bigger map and a line round what can be gathered. Look and interface only: the rules did not change, so this step alone does not end old saves.

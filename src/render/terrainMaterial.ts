@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, bitXor, cross, cubeTexture, uniformArray, shiftRight, uint, cameraPosition, clamp, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, max, mix,
+  abs, attribute, bitXor, cross, cubeTexture, uniformArray, shiftRight, uint, cameraPosition, clamp, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, max, min, mix,
   normalGeometry, normalize, positionGeometry, positionWorld, pow, select, sin, smoothstep, sqrt, texture,
   transformNormalToView, uniform, vec2, vec3, vec4, Fn, If,
 } from 'three/tsl';
@@ -119,6 +119,12 @@ type N = any;
  * depth passes draw the terrain from other cameras and must morph it exactly as the main view does.
  */
 export const morphEye = uniform(new THREE.Vector3());
+/**
+ * Where a land spell is moving the ground: its middle (unit direction), how far round it (m) and how much it counts
+ * (0..1). The broad slope below comes from a map that is only made again when a spell ends, so until then a fresh
+ * cliff there showed strips of bare earth: here the slope as it is now decides.
+ */
+export const movingGround = { dir: uniform(new THREE.Vector3(0, 1, 0)), reach: uniform(1), k: uniform(0) };
 /** 1 = cliff walls drawn with level strata, ledge shading and wet streaks (step 5b); 0 = off (speed checks). */
 export const uCliffs = uniform(1);
 /** Step 77: the chunks' split distance factor (lodSplit.k in terrainLod.ts; the morph must end where chunks split). */
@@ -304,7 +310,9 @@ export function makeTerrainMaterial(tex: TerrainTextures, groundCube: THREE.Cube
   const gCube = cubeTexture(groundCube, p).toVar('gCube');
   const steepBroad = gCube.g;
   const lake = max(gCube.b, inland.area); // 1 in and around enclosed lakes (no waves there), hill lakes and rivers too
-  const cBroad = float(1).div(sqrt(steepBroad.mul(steepBroad).add(1)));
+  const cMap = float(1).div(sqrt(steepBroad.mul(steepBroad).add(1)));
+  const moving = smoothstep(1, 0.88, length(up.sub(movingGround.dir)).mul(R).div(movingGround.reach)).mul(movingGround.k);
+  const cBroad = mix(cMap, min(cMap, c), moving);
   const wBase = materialWeights(tslOps, h.add(shoreJitter), c, aux.z, vFrayed, cBroad);
   // Wet band is mostly damp sand (darker, smoother, slightly glossy); the pebbly wet-sand texture only in patches.
   const pebbles = smoothstep(0.62, 0.8, noise3(p.mul(1 / 1.6).add(vec3(1.7, 8.2, 4.4)))).toVar('pebbles');

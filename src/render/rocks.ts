@@ -375,6 +375,14 @@ export class RockView {
     this.stoneCache.invalidate(x, y, z, radius);
   }
 
+  /** The small stones on ground a land spell is about to drop go, until letGrow. */
+  uproot(dir: THREE.Vector3, radius: number): void {
+    this.stoneCache.uproot(dir, radius);
+  }
+  letGrow(): void {
+    this.stoneCache.letGrow();
+  }
+
   /** Step 12a: boulders near a spot (world, metres) sit on the ground as it is now (a land spell moved it). */
   reground(x: number, y: number, z: number, radius: number, ground: (x: number, y: number, z: number) => number): number {
     const a = this.all;

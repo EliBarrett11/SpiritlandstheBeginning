@@ -46,11 +46,15 @@ import type { FireFx } from './fire';
 import type { FireSource } from './fireLight';
 import type { CallerView } from './caller';
 import { volcanic } from './volcanic';
+import { movingGround } from './terrainMaterial';
 
 const REDO_MS = 130;
 const GRASS_MS = 1000;
 const REGROUND_MS = 500;
 const SEA_MS = 1000;
+/** Sea's Hunger: how often the plants ahead of the fall go, and how far ahead of it (rules ticks). */
+const UPROOT_MS = 250;
+const UPROOT_AHEAD = 3;
 /**
  * Whether the sea is also re-baked while a bite or a bridge is still moving (a 3-8 ms frame each second at closest
  * zoom, which missed frames there): off; the sea follows the new coast once, when the spell has finished.
@@ -111,6 +115,9 @@ export interface SpellViewDeps {
   /** Stand trees and boulders on the ground again near a spot; place grass, plants and stones again. */
   reground: (x: number, y: number, z: number, r: number) => void;
   replant: (x: number, y: number, z: number, r: number) => void;
+  /** Grass, plants and small stones within r m of a direction go (the ground falls from under them), until letGrow. */
+  uproot: (dir: THREE.Vector3, r: number) => void;
+  letGrow: () => void;
   /** Re-bake the sea's height cube round a direction (radius m); whole: also work out lakes again first. */
   /** lakes: only work out the lakes again (the whole planet); else re-bake the sea's height cube round dir. */
   rebakeSea: (dir: readonly number[], radiusM: number, lakes: boolean) => void;
@@ -150,6 +157,9 @@ export class SpellView {
   seaWorst = 0;
   private readonly regroundSpots: { x: number; y: number; z: number; r: number }[] = [];
   private regroundAt = 0;
+  private uprootAt = 0;
+  private movingId = -1;
+  private bare = false;
   private readonly seaQueue: { dir: number[]; r: number; lakes: boolean }[] = [];
   lavaWorst = 0;
   private time = 0;
@@ -282,6 +292,7 @@ export class SpellView {
       this.regroundSpots.length = 0;
       this.regroundAt = now;
     }
+    this.movingFx(now, dt, tick);
     if (this.grassSpots.length && (now - this.grassAt > GRASS_MS || (ending && !S.edits.length))) {
       for (const p of this.grassSpots) this.d.replant(p.x, p.y, p.z, p.r + 6);
       this.grassSpots.length = 0;
@@ -925,6 +936,45 @@ export class SpellView {
       }
       const s = Math.max(0, 1 - p.t / 1.2) * 18;
       fireSrc.push({ x: p.at.x + up.x * 1.2, y: p.at.y + up.y * 1.2, z: p.at.z + up.z * 1.2, r: SPIRIT.r * s, g: SPIRIT.g * s, b: SPIRIT.b * s, range: p.r + 8, flicker: 0, seed: i });
+    }
+  }
+
+  /**
+   * The ground a land spell is moving: its fresh cliffs are painted as rock at once (terrainMaterial.ts), and under
+   * Sea's Hunger the grass and stones go just before the ground drops, instead of hanging over the hole.
+   */
+  private movingFx(now: number, dt: number, tick: number): void {
+    const S = this.d.world.units.spells;
+    const m = S.morphs[S.morphs.length - 1];
+    if (!m) {
+      if (this.bare) this.d.letGrow();
+      this.bare = false;
+      // (Held until the slope map there is made again, then handed over softly.)
+      if (!this.seaQueue.length) movingGround.k.value = Math.max(0, movingGround.k.value - dt);
+      this.movingId = -1;
+      return;
+    }
+    if (m.id !== this.movingId) {
+      this.movingId = m.id;
+      const mid = new THREE.Vector3();
+      for (const p of m.pts) mid.add(this.pointAt(p, this.v, 0));
+      mid.normalize();
+      let far = 0;
+      for (const p of m.pts) far = Math.max(far, this.pointAt(p, this.v, 0).angleTo(mid) * R);
+      movingGround.dir.value.copy(mid);
+      movingGround.reach.value = far + 4;
+      movingGround.k.value = 1;
+    }
+    if (now - this.uprootAt < UPROOT_MS) return;
+    this.uprootAt = now;
+    for (const h of S.morphs) {
+      if (h.spell !== SPELL_HUNGER) continue;
+      const c = this.dirAt(h.at, new THREE.Vector3()).normalize();
+      let r = 0;
+      for (let i = 0; i < h.pts.length; i++)
+        if (h.delay[i] <= tick - h.t0 + UPROOT_AHEAD && h.h0[i] - h.h1[i] > 30) r = Math.max(r, this.pointAt(h.pts[i], this.v, 0).angleTo(c) * R);
+      if (r > 0) this.d.uproot(c, r + 1);
+      this.bare = true;
     }
   }
 

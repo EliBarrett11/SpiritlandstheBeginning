@@ -241,7 +241,7 @@ export const WARD_LOOK: LookValues = {
 /** Fire Mountain (step 31): src/render/mountainFx.ts, plus the cast's bead and cracks in caller.ts. */
 export const MOUNTAIN_LOOK: LookValues = {
   // Colours.
-  crackColour: '#ff2a06', // the glowing cracks (deep red-orange, hot white-orange down the middle)
+  crackColour: '#b81800', // the glowing cracks (a dark deep red: brighter ones wash out to salmon pink)
   hotColour: '#ffc46a', // the hottest light: blast, bombs' cores, thrown rock
   lavaColour: '#ff5a10', // lava thrown up, bombs' skins, the lit underside of the ash column
   beadColour: '#ff2a08', // her bead burning deep red as she casts

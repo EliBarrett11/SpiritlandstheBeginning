@@ -112,7 +112,8 @@ export class MountainFx {
     g.setDrawRange(0, 0);
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     // Hot white-orange in the middle of the crack, deep red at its edges.
-    const across = tsl.float(1).sub(tsl.abs(tsl.uv().y.mul(2).sub(1)));
+    // (Never below 0, even by a hair at the edge: a power of that is no number, and the bloom smears it into a white ball.)
+    const across = tsl.float(1).sub(tsl.abs(tsl.uv().y.mul(2).sub(1))).max(0);
     mat.colorNode = tsl.attribute('color', 'vec3').mul(across.pow(1.6).add(across.pow(8).mul(1.5)));
     mat.name = 'mountain-cracks';
     this.ribbon = new THREE.Mesh(g, mat);

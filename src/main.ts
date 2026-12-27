@@ -1421,6 +1421,14 @@ async function boot(): Promise<void> {
       ground.invalidate(x, y, z, r);
       rocks.invalidate(x, y, z, r);
     },
+    uproot: (dir, r) => {
+      ground.uproot(dir, r);
+      rocks.uproot(dir, r);
+    },
+    letGrow: () => {
+      ground.letGrow();
+      rocks.letGrow();
+    },
     rebakeSea: (dir, radiusM, lakes) => {
       if (lakes) {
         lakeNow = lakeField(world.terrain.heights);

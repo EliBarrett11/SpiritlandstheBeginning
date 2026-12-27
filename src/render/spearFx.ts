@@ -109,7 +109,8 @@ export class SpearFx {
     g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     g.setDrawRange(0, 0);
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-    const across = tsl.float(1).sub(tsl.abs(tsl.uv().y.mul(2).sub(1)));
+    // (Never below 0, even by a hair at the edge: a power of that is no number, and the bloom smears it into a white ball.)
+    const across = tsl.float(1).sub(tsl.abs(tsl.uv().y.mul(2).sub(1))).max(0);
     mat.colorNode = tsl.attribute('color', 'vec3').mul(across.pow(1.4));
     mat.name = 'spear-ribbon';
     this.ribbon = new THREE.Mesh(g, mat);

@@ -83,7 +83,8 @@ export class Ribbon {
     g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     g.setDrawRange(0, 0);
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: glow ? THREE.AdditiveBlending : THREE.NormalBlending });
-    const across = tsl.float(1).sub(tsl.abs(tsl.uv().y.mul(2).sub(1)));
+    // (Never below 0, even by a hair at the edge: a power of that is no number, and the bloom smears it into a white ball.)
+    const across = tsl.float(1).sub(tsl.abs(tsl.uv().y.mul(2).sub(1))).max(0);
     if (glow) mat.colorNode = tsl.attribute('color', 'vec3').mul(across.pow(1.8).add(across.pow(8)));
     else {
       // A dark ragged scar: darkest down its middle, its edges soft.

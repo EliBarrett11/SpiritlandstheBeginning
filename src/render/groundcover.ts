@@ -220,6 +220,9 @@ export class CellCache {
    */
   keep: (dist: number) => number = () => 1;
   private readonly centres = new Map<number, number[]>();
+  /** Ground kept bare for now (a land spell is about to drop it): directions, and the cosine of how far round each. */
+  private readonly bare: { x: number; y: number; z: number; cos: number }[] = [];
+  private readonly _c = [0, 0, 0];
   private lastFill = 0;
   private unsent = 0;
 
@@ -354,7 +357,7 @@ export class CellCache {
     if (moved || this.pending > 0) {
       const t0 = performance.now();
       for (const key of this.wanted) {
-        if (this.cells.has(key)) continue;
+        if (this.cells.has(key) || (this.bare.length && this.isBare(key))) continue;
         if (performance.now() - t0 > budgetMs) {
           pending++;
           continue;
@@ -433,6 +436,35 @@ export class CellCache {
 
   get pendingCells(): number {
     return this.pending;
+  }
+
+  private isBare(key: number): boolean {
+    const i = key % GRID_N, fj = (key - i) / GRID_N, j = fj % GRID_N;
+    const c = this._c;
+    cubeToDir((fj - j) / GRID_N, i + 0.5, j + 0.5, c);
+    return this.bare.some((b) => c[0] * b.x + c[1] * b.y + c[2] * b.z >= b.cos);
+  }
+
+  /** Takes the cells within radius (m, along the ground) of a direction away, and keeps that ground bare until letGrow. */
+  uproot(dir: THREE.Vector3, radius: number): void {
+    const cos = Math.cos(radius / R);
+    const same = this.bare.find((b) => b.x === dir.x && b.y === dir.y && b.z === dir.z);
+    if (same && same.cos <= cos) return;
+    if (same) same.cos = cos;
+    else this.bare.push({ x: dir.x, y: dir.y, z: dir.z, cos });
+    for (const key of this.centres.keys()) {
+      if (!this.isBare(key)) continue;
+      this.cells.delete(key);
+      this.centres.delete(key);
+    }
+    this.lastEye.set(1e9, 0, 0);
+  }
+
+  /** The bare ground may grow again (as it is now). */
+  letGrow(): void {
+    if (!this.bare.length) return;
+    this.bare.length = 0;
+    this.lastEye.set(1e9, 0, 0);
   }
 
   /** Step 6b: forgets the cells within radius (m) of a ground point (world), so they are rebuilt next frame. */
@@ -767,6 +799,14 @@ export class Groundcover {
   /** Step 6b: rebuild the grass and plants near a changed spot (a new plot's levelled, trampled ground). */
   invalidate(x: number, y: number, z: number, radius: number): void {
     for (const l of [this.grass, this.blades, this.plants]) l.cache.invalidate(x, y, z, radius);
+  }
+
+  /** A land spell is about to drop this ground: its grass and plants go, until letGrow. */
+  uproot(dir: THREE.Vector3, radius: number): void {
+    for (const l of [this.grass, this.blades, this.plants]) l.cache.uproot(dir, radius);
+  }
+  letGrow(): void {
+    for (const l of [this.grass, this.blades, this.plants]) l.cache.letGrow();
   }
 
   /** Cells still to be built (all layers): tools wait for 0 before a screenshot. */
