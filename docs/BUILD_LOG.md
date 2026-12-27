@@ -4,6 +4,42 @@ Newest entry at the top.
 
 ---
 
+## Step 172: rivals that play like real players (2026-12-27)
+
+Elliott agreed to the plan: difficulty says how well a rival plays, its tribe's personality what it wants. Ends old saves.
+
+**Playing better (every rival)**
+- **Finishes what it has won** (`src/ai/hunt.ts`): with nobody left in its foe's village, its warriors split into parties and look where the last people were seen, at the Storehouses, the Sky Stone, the Watcher Heads and the groves. Before, the last three Kin could stay at the Sky Stone for good.
+- **Builds its lodges:** it never sent builders, so a first lodge could stand empty for 20 minutes with the wood for it in store. After 5 minutes it now sends some.
+- **Crosses the sea** (`src/ai/crossing.ts`): its Spiritcaller raises a Rising Path over a narrow sea from minute 8, over a wide one from minute 20. Before that it saves its wood for canoes or balloons. Sea maps used to stall.
+- **Guards its Kin** at the Sky Stone and the Watcher Heads, sends nobody where enemies were just seen, and calls them home from a raid.
+- A far stronger army no longer waits for the night or for the wave timer.
+
+**Personalities** (`src/ai/nature.ts`, three plans each, one drawn for each match)
+- **Bison:** great Shieldbearer armies, Earthshake. **Lion:** early and frequent waves on Storehouses, small bands after working Kin, War Fever. **Serpent:** more and earlier Shades, night attacks, Truthsingers, Mist Veil. **Owl:** more Watch Towers, more prayer and one more spell charging, the Sky Stone, Night Drake and Fire Mountain.
+- **Plans:** after two failed waves in a row (not on Easy) a rival takes up its next plan; the early rushes last only for the start.
+- **Answers what it scouts:** more Shieldbearers against Emberthrowers, more Emberthrowers against Truthsingers.
+- **Feints** (`src/ai/band.ts`; Hard, and Normal at times): part of a wave shows itself elsewhere 40 s before the rest leave.
+- **Grudges** (three or four tribes): it may turn on whoever hurt it most, or on the one growing too great.
+- **Mistakes:** Easy takes 7 s to notice an attack, Normal 2.5 s.
+- **Match setup:** "Rival ways": Their own, or Surprise me (any tribe may play any way). Also online. `?ways=any`, `?luck=N`.
+
+**AI matches**
+- Plain Hard against Hard on maps 1 to 16: 12 end within 75 minutes (8 before).
+- Hard against Easy: ahead in all 22 matches tried (20 maps), at 32 or 40 minutes. On maps 1, 2, 4 to 11, 14 and 17 it wins 8 of 12 outright within 40 minutes, as the live game does.
+- Personalities, Hard, 45 minutes: 42 matches, 21 won outright. Ahead at the end: Serpent 13 of 18, Owl 13 of 27, Lion 8 of 18, Bison 8 of 21. With 24 more on new maps the Serpent was ahead in 30 of 42, so its army is now smaller: 25 of the same 42.
+- **Known gap:** the Owl is ahead of the Serpent in only 2 of 17 (against Bison 6 of 9, Lion 4 of 9). A bigger Owl army with more Shieldbearers did not help (3 of 17, and worse against the others), so that was undone.
+
+**A mistake found by the old tests:** rivals first sent builders to an empty lodge after 20 s (Hard). That pulled Kin off their work, and Hard won only 1 of those 12 maps. They now wait 5 minutes; waiting for bigger waves instead did not cure it. Main's rival tests pass unchanged again, but for the flights over the sea (2 or more, was 3), since its waves now also walk over Rising Paths.
+
+**Tests:** 1145 passed, 16 skipped. The three tick-speed tests (tick10a, tick10b, tick12a: no tick over 4 ms) fail on the cloud machine, and fail there on step 171 as well. New: `test/rivalFinish.test.ts`, `test/nature.test.ts`.
+
+**Perf:** a rival's think is 0.4 ms on average (cloud; not compared with the old code). Not measured on a real GPU; nothing drawn changed.
+
+**Time (minutes, about):** reading 5, coding 35, tests 40, AI matches 85 (partly alongside), fixing 25. Wasted: about 10 on a wood-saving rule for canoes that made them later, and about 40 of matches played with the 20 s builders.
+
+---
+
 ## Step 171: Shadow Host (2026-12-26)
 
 The fifth of the seven remaining classic spells. Ends old saves.

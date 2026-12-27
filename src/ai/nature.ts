@@ -103,11 +103,11 @@ export const NATURES: readonly Nature[] = [
     ],
   },
   {
-    // The trickster.
+    // The trickster: a smaller army than the others' (its Shades, nights and Truthsingers win the rest).
     plans: [
-      { name: 'Whispers', firstPct: 105, armyPct: 105, mix: [70, 5, 25], moreShades: 2, shadeAtPct: 65, night: true, feint: true, loves: [SPELL_TRANCE, SPELL_VEIL, SPELL_SPEAR] },
-      { name: 'Night knives', firstPct: 90, everyPct: 90, armyPct: 108, mix: [85, 0, 15], moreShades: 1, shadeAtPct: 65, raids: 'all', night: true, bandsEvery: 2700, loves: [SPELL_VEIL, SPELL_SWARM, SPELL_SICK] },
-      { name: 'The open hand', firstPct: 115, startPct: 115, armyPct: 108, mix: [75, 0, 25], moreShades: 1, shadeAtPct: 80, night: true, feint: true, loves: [SPELL_CALL, SPELL_TRANCE, SPELL_SICK] },
+      { name: 'Whispers', firstPct: 105, armyPct: 94, mix: [70, 5, 25], moreShades: 2, shadeAtPct: 65, night: true, feint: true, loves: [SPELL_TRANCE, SPELL_VEIL, SPELL_SPEAR] },
+      { name: 'Night knives', firstPct: 90, everyPct: 90, armyPct: 97, mix: [85, 0, 15], moreShades: 1, shadeAtPct: 65, raids: 'all', night: true, bandsEvery: 2700, loves: [SPELL_VEIL, SPELL_SWARM, SPELL_SICK] },
+      { name: 'The open hand', firstPct: 115, startPct: 115, armyPct: 97, mix: [75, 0, 25], moreShades: 1, shadeAtPct: 80, night: true, feint: true, loves: [SPELL_CALL, SPELL_TRANCE, SPELL_SICK] },
     ],
   },
   {
