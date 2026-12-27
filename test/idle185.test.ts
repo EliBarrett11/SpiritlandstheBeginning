@@ -116,4 +116,21 @@ describe('Step 185: idle warriors stay where they were left', () => {
     run(w, 500);
     expect(metres(u.p, post)).toBeLessThan(3.5);
   });
+
+  it('step 186: thrown while idle, it stays where it landed; thrown on the march, it still goes where it was sent', () => {
+    const w = matchWorld(1, 12, 0, 0);
+    const u = idle(w, ROLE_SHIELD), m = idle(w, ROLE_SHIELD);
+    const from = copy(u.p), to = off(m, m.p, 25);
+    w.issue({ kind: 'moveUnits', ids: [m.id], target: to });
+    run(w, 20);
+    const knock = (x: Unit, cm: number): void => (w.units as unknown as { knock(u: Unit, src: readonly number[], d: number): void }).knock(x, off(x, x.p, 2), unitsFromCm(cm));
+    knock(u, 700);
+    knock(m, 400);
+    const land = copy(u.land);
+    expect(metres(land, from)).toBeGreaterThan(6);
+    run(w, 400);
+    expect(u.state).toBe(ALIVE);
+    expect(metres(u.p, land)).toBeLessThan(0.5);
+    expect(metres(m.p, to)).toBeLessThan(3.5);
+  });
 });

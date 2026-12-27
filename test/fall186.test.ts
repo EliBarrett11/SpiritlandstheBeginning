@@ -1,4 +1,4 @@
-/** Step 185: every fall is a ragdoll that comes to rest where the rules land it, and the person gets up from there (drawing only). */
+/** Step 186: every fall is a ragdoll that comes to rest where the rules land it, and the person gets up from there (drawing only). */
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
@@ -61,7 +61,7 @@ function thrown(far: number, flyS: number, slope: number, seed: number, high = 0
   return { f, hips, restAt, over, flat, stand: on(land).addScaledVector(land, 0.95) };
 }
 
-describe('step 185: falls', () => {
+describe('step 186: falls', () => {
   it('they come to rest on the spot the rules land them, near or far, on the flat and on slopes', () => {
     for (const [far, flyS] of [[2.5, 0.7], [4.5, 1.1], [9, 1.1]] as const) for (const slope of [0, 0.35, -0.35]) for (const fine of [true, false]) for (let seed = 1; seed <= 6; seed++) {
       const r = thrown(far, flyS, slope, seed, 0, fine);
