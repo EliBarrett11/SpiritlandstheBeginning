@@ -4,6 +4,38 @@ Newest entry at the top.
 
 ---
 
+## Step 179: Emberthrowers, stronger and safe to their own side (2026-12-27)
+
+Elliott: fireballs should not damage your own team, and 12 Emberthrowers should kill at least a few of 12 Shieldbearers. Ends old saves.
+
+- **No fireball hurts or knocks over its own tribe**, or damages its buildings (`landBall`). Spells still hurt both sides, as Elliott chose. Someone in a Trance Song counts as the side they fight for.
+- **A throw that is ready goes first.** With an enemy closer than 4 m an Emberthrower used to back away without throwing, even with its fire ready: 12 of them got off about 16 throws in a whole fight. Now they throw, then back away. The time between throws did not change (Elliott wanted it slow).
+- **Stronger:** `ballDmg` 20 to 24; the shield stops 40 % of a fireball from the front (was 70 %). The arena's own numbers (`COMBAT2`) did not change.
+
+**Fights, 12 of each (won - lost; average left standing), before and after:**
+
+| Fight | Before | After |
+|---|---|---|
+| 12 Shieldbearers v 12 Emberthrowers, Shieldbearers attack | 12-0 (11.4) | 12-0 (9.1) |
+| the same, both attack | 12-0 (11.6) | 12-0 (9.6) |
+| 8 Shieldbearers v 12 Emberthrowers | 11-1 | 2-10 |
+| 24 Kin v 8 Emberthrowers | 12-0 | 11-1 |
+| 6 Shieldbearers + 6 Emberthrowers v 12 Shieldbearers | 0-12 (12 left) | 0-12 (8.7 left) |
+| 12 + 12 v 24 Shieldbearers | 0-12 (24 left) | 1-11 |
+| 6 Shieldbearers + 6 Emberthrowers v 12 Emberthrowers | 12-0 | 5-7 |
+
+So equal numbers of Shieldbearers alone still beat a mixed army.
+
+**Rivals:** Hard v Easy, 8 maps, 40 minutes: ahead on 8 before and after; won outright on 5, now 6.
+
+**Tests:** full run 1,155 of 1,172, 16 skipped; the one that failed is a timing check (`vision14c`) that passes run alone (tick10a, 10b and 12a left out as always on a cloud machine). New: `test/ember179.test.ts`; `combat11a`'s friendly-fire test now asks that the own side is unhurt.
+
+**Perf:** nothing drawn differently; not measured on a real GPU.
+
+**Time (minutes, about):** reading 3, coding 3, fights and tuning 8, tests 15.
+
+---
+
 ## Step 178: Wasting Fever, who is sick (2026-12-27)
 
 Elliott's ask after the Wasting Fever clip: make it easier to see who has the fever. Look only: the rules did not change, so this step alone does not end old saves.

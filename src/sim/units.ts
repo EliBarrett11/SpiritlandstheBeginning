@@ -10668,8 +10668,8 @@ export class Units {
     }
     // Step 152: they keep out of a Truthsinger's chant: away from it at a run, throwing when a throw is ready.
     if (u.role === ROLE_EMBER && !hold && this.keepOff(u)) return;
-    // Emberthrowers step back from melee enemies.
-    if (u.role === ROLE_EMBER && !hold) {
+    // Emberthrowers step back from melee enemies between throws (step 179: a throw that is ready goes first).
+    if (u.role === ROLE_EMBER && !hold && T < u.nextSwing && !(u.swing >= 0 && T - u.swing <= COMBAT.fireLeave)) {
       const near = this.nearestEnemy(u, u.p, unitsFromCm(COMBAT.kiteCm), true);
       if (near && near.role !== ROLE_EMBER && near.state === ALIVE) {
         this.closeIn(u, near.p, unitsFromCm(COMBAT.kiteToCm));
@@ -10838,7 +10838,8 @@ export class Units {
     }
   }
 
-  /** A fireball lands: damage and splash (friendly fire on), knock-backs, buildings hit catch fire. */
+  /** A fireball lands: damage and splash, knock-backs, buildings hit catch fire. Step 179 (Elliott): never to the
+   *  thrower's own tribe, its people or its buildings (spells still hurt them). */
   private landBall(ball: Ball): void {
     const T = this.tickNo;
     const owner = this.byId(ball.owner);
@@ -10853,7 +10854,7 @@ export class Units {
     for (const t of this.fighters) {
       // A body the twin ball knocked over this same tick is still hit.
       const justThrown = t.state === FLYING && t.knock > 0 && t.stateT === t.flyN;
-      if (!(this.fightable(t) || justThrown) || (t.state === FLYING && !justThrown)) continue;
+      if (t.tribe === ball.tribe || !(this.fightable(t) || justThrown) || (t.state === FLYING && !justThrown)) continue;
       const d2v = dist2(justThrown ? t.from : t.p, c);
       if (d2v > sR * sR) continue;
       // Step 16a: a ball thrown up at a balloon misses the ground under it, and one thrown at the ground misses a balloon.
@@ -10866,7 +10867,7 @@ export class Units {
       const d = isqrt(d2v);
       const bSplash = this.combat2 ? COMBAT2.ballSplash : COMBAT.ballSplash, bDmg = this.combat2 ? COMBAT2.ballDmg : COMBAT.ballDmg;
       let dmg = Math.trunc(((Math.trunc((bSplash * (sR - d)) / sR) + (d <= dR ? bDmg : 0)) * ball.pct) / 100);
-      // The shield takes half off a fireball from the front.
+      // The shield takes part of a fireball from the front.
       if (t.role === ROLE_SHIELD && dot([ball.from[0] - t.p[0], ball.from[1] - t.p[1], ball.from[2] - t.p[2]], t.h) > 0) dmg = Math.trunc((dmg * (100 - (this.combat2 ? COMBAT2.shieldPct : COMBAT.shieldPct))) / 100);
       this.hurtUnit(t, dmg, owner && owner.state === ALIVE ? owner : null, ball.from, true);
       // Step 49 (Elliott): a Shieldbearer stands firm under fireballs; only one nearly dead (hp at or under
@@ -10878,7 +10879,7 @@ export class Units {
       }
     }
     for (const b of this.buildings.list) {
-      if (!this.hittable(b) || ball.toCm > VESSEL.hitCm) continue;
+      if (!this.hittable(b) || ball.toCm > VESSEL.hitCm || this.villageOfSite(b) % 4 === ball.tribe) continue;
       const r = this.bRadius(b) + unitsFromCm(50);
       if (dist2(this.info(b).c, c) > r * r) continue;
       if (!ball.pct) continue;
