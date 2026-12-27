@@ -54,6 +54,10 @@ export const VESSEL = {
   wood: [4, 3] as const,
   /** Empty this long (ticks), it falls apart: 3 minutes. */
   decayTicks: 1800,
+  /** Step 187: at most this many being made at one Dock or Balloon Hut at a time (each by its own Kin). */
+  yardMost: 5,
+  /** Step 187: with no wood in store for them, up to this many Kin of a tribe cut some at a time. */
+  cutters: 4,
   /** At most this many vessels a tribe. */
   perTribe: 8,
   /** Vessels left at the shore, or sent to the same place (step 152), keep this far apart (cm). */

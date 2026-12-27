@@ -4,6 +4,21 @@ Newest entry at the top.
 
 ---
 
+## Step 187: the Dock and the Balloon Hut make their vehicles again (2026-12-27)
+
+Elliott: "Building Balloons and Boats is currently not working at all from the Balloon Lodge and Dock buildings." The new panel for them follows in the next step. Ends old saves.
+
+- **Clicks missed both buildings.** The click test (`buildingPick.ts`) had no box for either since step 16a, so a click on one went through it to the ground behind: Kin sent there only walked, and the panel seldom opened. Both have boxes now, and a test asks for one for every building Kin make.
+- **Nobody cut wood for them.** Since step 152 a canoe takes 4 wood and a balloon 3 out of the store, but the village's work did not count that. With an empty store, as in most matches, the makers stood at the yard for ever. Up to 4 Kin now cut what is missing, day or night (`cutForYards`). In a test village with no wood, three makers made 0 vehicles in 4 minutes on six tries out of six; now all 3 each time.
+- **Room:** at most 5 are made at one building at a time, and never more than the tribe's 8. Ordering a Kin already at work there no longer starts its vehicle again; a maker sent elsewhere or stopped is off the job at once.
+- New orders for the coming panel: `yardCall` (the building calls the nearest idle Kin) and `yardCancel`, online too.
+
+**Tests:** TESTS_HERE New: `test/yards187.test.ts`.
+
+**Perf:** nothing drawn differently; not measured on a real GPU. No screenshots.
+
+---
+
 ## Step 186: a cast that has begun goes off (2026-12-27)
 
 Elliott: "I cast a Volcano but then moved my Shaman, the spell didn't go off and I didn't get the spell charge back." The rule asked for: once she casts, nothing interrupts it but an enemy Spiritcaller's spell; she can't move and takes no other damage meanwhile. Ends old saves.
