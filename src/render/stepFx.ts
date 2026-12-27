@@ -127,7 +127,9 @@ export class StepFx {
           const f = Math.min(1, Math.max(0, tail + (head - tail) * (i / (n - 1)))), p = S.pts[i].copy(w.a).lerp(w.b, f), l = p.length();
           const la = w.a.length(), lb = w.b.length();
           p.multiplyScalar((la + (lb - la) * f + 1 + high * 4 * f * (1 - f)) / l);
-          S.wid[i] = 0.42 * (0.25 + 0.75 * (i / (n - 1)));
+          // (Its head round, not cut square.)
+          const e = i / (n - 1), h = Math.max(0, (e - 0.82) / 0.18);
+          S.wid[i] = 0.42 * (0.25 + 0.75 * e) * Math.sqrt(Math.max(0, 1 - h * h));
           S.str[i] = Math.min(1, (i / (n - 1)) * 1.6) * (1 - smooth(1, 1 + TAIL, head) * 0.6);
         }
         S.ribbon(n, q * 0.173);

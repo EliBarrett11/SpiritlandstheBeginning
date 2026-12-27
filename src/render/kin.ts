@@ -2129,7 +2129,7 @@ export class KinView {
     const ev = p.roleEv;
     if (ev) ev.t += dt;
     if (p.drawRole === ROLE_EMBER && near) {
-      if (p.fire > 0.03 && (!this.isNew(p) || (p.feet.distanceTo(cam) < (p.dir.dot(this.sunDir) < 0 ? 80 : 40) && this.palmLights++ < (p.dir.dot(this.sunDir) < 0 ? 12 : 6)))) {
+      if (p.fire > 0.03 && (this.stepping.get(p.id)?.there ?? 1) > 0.5 && (!this.isNew(p) || (p.feet.distanceTo(cam) < (p.dir.dot(this.sunDir) < 0 ? 80 : 40) && this.palmLights++ < (p.dir.dot(this.sunDir) < 0 ? 12 : 6)))) {
         const [r, l] = this.palms(p);
         this.fire.palm(r, p.fire, dt);
         this.fire.palm(l, p.fire * 0.8, dt);
@@ -3091,7 +3091,7 @@ export class KinView {
       seen: this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(p.feet).addScaledVector(p.dir, 0.9 * scale), (body ? 3.5 : 1.4) * scale)),
       near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1, veil: (this.stepping.get(p.id)?.light ?? 0) > 0 ? 3.01 + 0.99 * this.stepping.get(p.id)!.light : this.shades.get(p.id)?.own && p.veilW <= 0 ? 3 : p.veilW > 0 ? p.veilW : p.feverW > 0.01 ? 1 + p.feverW : 0,
       clip: pose.a.clip, frame: a0, clipB: pose.b.clip, frameB: b0, blend: pose.w, frame1: a1, frac: fa, frameB1: b1, fracB: fb, drop: p.slope.drop,
-      body, carry: p.carryVis && !body, basket: p.basket, workProp: p.act !== DO_GATHER && !body, dust, flame: p.drawRole === ROLE_EMBER ? p.fire : 0, distance: d,
+      body, carry: p.carryVis && !body, basket: p.basket, workProp: p.act !== DO_GATHER && !body, dust, flame: p.drawRole === ROLE_EMBER ? p.fire * (this.stepping.get(p.id)?.there ?? 1) : 0, distance: d,
       torch: this.torchOf(p),
       hl: p.id === this.hoverId && p.id >= 0 ? 1 : 0,
     };
