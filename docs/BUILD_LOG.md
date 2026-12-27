@@ -4,6 +4,21 @@ Newest entry at the top.
 
 ---
 
+## Step 176: no order is lost online (2026-12-27)
+
+Elliott: "Fix the online bug" (a player's first order in an online match sometimes never arrived; found in step 174's browser check). Both players need this version to play together; saves are not affected.
+
+- **The cause:** an order given while this player's game was more than 5 s behind the match was thrown away without a word. That happens when the first pictures of a match take long, and after a tab was in the background. Orders given while the connection was being made again, or on their way when it broke, were lost as well.
+- **The fix** (`src/net/lockstep.ts`): such orders wait (at most 40) and go out, in the order given, as soon as the server takes them. After a reconnect, orders that are in none of the match's turns are sent again. The server did not change.
+
+**Tests:** @@T@@
+
+**Perf:** nothing drawn or measured differently.
+
+**Time (minutes, about):** finding it 3, coding 5, tests and browser 25.
+
+---
+
 ## Step 175: spell marks on hills, Spirit Ward on everyone (2026-12-27)
 
 Found while filming the older spells for Elliott. Look only: the rules did not change, so this step alone does not end old saves.
