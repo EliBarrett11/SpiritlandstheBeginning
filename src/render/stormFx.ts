@@ -82,11 +82,11 @@ export class StormView {
     this.a = new THREE.InstancedBufferAttribute(new Float32Array(SEGMENTS * 4), 4);
     this.b = new THREE.InstancedBufferAttribute(new Float32Array(SEGMENTS * 4), 4);
     for (const x of [this.a, this.b]) x.setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('from', this.a);
+    g.setAttribute('boltFrom', this.a);
     g.setAttribute('to', this.b);
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     m.name = 'storm bolt';
-    const from: N = attribute('from', 'vec4'), to: N = attribute('to', 'vec4');
+    const from: N = attribute('boltFrom', 'vec4'), to: N = attribute('to', 'vec4');
     const on = mix(from, to, positionGeometry.y);
     const view = (TSL as any).cameraPosition.sub(on.xyz);
     const side = (TSL as any).normalize((TSL as any).cross(to.xyz.sub(from.xyz), view));

@@ -55,6 +55,11 @@ export class HostFx {
     this.group.add(this.S.mesh, this.smoke.mesh);
   }
 
+  /** Makes the first pool while the game loads, hidden (the first cast uses it), so the warm-up can build its pipelines. */
+  prepare(): void {
+    if (!this.pools.length) this.makePool().mesh.visible = false;
+  }
+
   private num(k: string): number {
     return lookNum(HOST_LOOK, k);
   }
@@ -64,6 +69,38 @@ export class HostFx {
     return x.setLength(R + this.ground(x.x / l, x.y / l, x.z / l) + h);
   }
 
+  private makePool(): Pool {
+    const geo = new THREE.BufferGeometry(), n = RINGS * (SPOKES + 1), uv = new Float32Array(n * 2), idx: number[] = [];
+    for (let i = 0; i < RINGS; i++) for (let j = 0; j <= SPOKES; j++) {
+      const o = i * (SPOKES + 1) + j, a = (j / SPOKES) * Math.PI * 2, f = i / (RINGS - 1);
+      uv[o * 2] = Math.cos(a) * f;
+      uv[o * 2 + 1] = Math.sin(a) * f;
+      if (i && j) idx.push(o - SPOKES - 2, o - SPOKES - 1, o - 1, o - 1, o - SPOKES - 1, o);
+    }
+    const pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
+    geo.setAttribute('position', pos);
+    geo.setAttribute('pU', new THREE.BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    const uK = uniform(0), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const q: N = varying(attribute('pU', 'vec2')), d: N = length(q);
+    // Dark that turns slowly on itself, its edge fingering outward; threads of cold light deep in it.
+    const n1: N = mx_noise_float(vec3(q.mul(3.2), this.uT.mul(0.35))), n2: N = mx_noise_float(vec3(q.mul(7.5).add(n1), this.uT.mul(0.6)));
+    const edge: N = smoothstep(1, 0.45, d.add(n1.mul(0.24)).add(n2.mul(0.1)));
+    const c = lookColour(HOST_LOOK.darkColour), l = lookColour(HOST_LOOK.lightColour);
+    const vein: N = smoothstep(0.018, 0, n2.add(n1.mul(0.4)).abs()).mul(smoothstep(0.05, 0.45, mx_noise_float(vec3(q.mul(1.7).add(9.1), this.uT.mul(0.5))))).mul(edge).mul(this.num('vein'));
+    m.colorNode = vec3(c.r, c.g, c.b).add(vec3(l.r, l.g, l.b).mul(vein));
+    m.opacityNode = edge.mul(smoothstep(float(1.02), float(0.9), d)).mul(uK).mul(0.93);
+    m.fog = true;
+    m.name = 'shadow-pool';
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 3;
+    const p: Pool = { mesh, pos, k: uK, key: '', seen: -2 };
+    this.pools.push(p);
+    this.group.add(mesh);
+    return p;
+  }
+
   /** The pool for one cast (or the landing it became), laid over the ground at `at`. */
   private pool(key: string, at: THREE.Vector3, r: number, k: number): void {
     let p = this.pools.find((q) => q.key === key);
@@ -71,34 +108,7 @@ export class HostFx {
       p = this.pools.find((q) => q.seen < this.frame - 1);
       if (!p) {
         if (this.pools.length >= POOLS) return;
-        const geo = new THREE.BufferGeometry(), n = RINGS * (SPOKES + 1), uv = new Float32Array(n * 2), idx: number[] = [];
-        for (let i = 0; i < RINGS; i++) for (let j = 0; j <= SPOKES; j++) {
-          const o = i * (SPOKES + 1) + j, a = (j / SPOKES) * Math.PI * 2, f = i / (RINGS - 1);
-          uv[o * 2] = Math.cos(a) * f;
-          uv[o * 2 + 1] = Math.sin(a) * f;
-          if (i && j) idx.push(o - SPOKES - 2, o - SPOKES - 1, o - 1, o - 1, o - SPOKES - 1, o);
-        }
-        const pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
-        geo.setAttribute('position', pos);
-        geo.setAttribute('pU', new THREE.BufferAttribute(uv, 2));
-        geo.setIndex(idx);
-        const uK = uniform(0), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-        const q: N = varying(attribute('pU', 'vec2')), d: N = length(q);
-        // Dark that turns slowly on itself, its edge fingering outward; threads of cold light deep in it.
-        const n1: N = mx_noise_float(vec3(q.mul(3.2), this.uT.mul(0.35))), n2: N = mx_noise_float(vec3(q.mul(7.5).add(n1), this.uT.mul(0.6)));
-        const edge: N = smoothstep(1, 0.45, d.add(n1.mul(0.24)).add(n2.mul(0.1)));
-        const c = lookColour(HOST_LOOK.darkColour), l = lookColour(HOST_LOOK.lightColour);
-        const vein: N = smoothstep(0.018, 0, n2.add(n1.mul(0.4)).abs()).mul(smoothstep(0.05, 0.45, mx_noise_float(vec3(q.mul(1.7).add(9.1), this.uT.mul(0.5))))).mul(edge).mul(this.num('vein'));
-        m.colorNode = vec3(c.r, c.g, c.b).add(vec3(l.r, l.g, l.b).mul(vein));
-        m.opacityNode = edge.mul(smoothstep(float(1.02), float(0.9), d)).mul(uK).mul(0.93);
-        m.fog = true;
-        m.name = 'shadow-pool';
-        const mesh = new THREE.Mesh(geo, m);
-        mesh.frustumCulled = false;
-        mesh.renderOrder = 3;
-        p = { mesh, pos, k: uK, key, seen: 0 };
-        this.pools.push(p);
-        this.group.add(mesh);
+        p = this.makePool();
       }
       p.key = key;
       const up = at.clone().normalize(), e1 = new THREE.Vector3(0.31, 0.87, 0.38).cross(up).normalize(), e2 = up.clone().cross(e1), x = new THREE.Vector3();

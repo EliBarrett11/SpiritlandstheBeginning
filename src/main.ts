@@ -3153,7 +3153,12 @@ async function boot(): Promise<void> {
   await loading.stage('light');
   // Step 14a: pipelines built during load, not on the first flight (not on the software GPU: minutes there).
   if (!software && params.get('warmup') !== '0') {
-    const ms = await warmPipelines(renderer, scene, cam.camera);
+    spellView.prepare();
+    tideWater.prepare();
+    const ms = await warmPipelines(scene, async () => {
+      await post.compile(renderer);
+      await herCam.compile();
+    });
     (window as unknown as { __warmupMs?: number }).__warmupMs = Math.round(ms);
   }
 
@@ -3219,6 +3224,7 @@ async function boot(): Promise<void> {
   };
   renderer.setAnimationLoop((time: number) => {
     framesDrawn++;
+    if (framesDrawn === LOADED_FRAMES) spellView.prepared();
     // Step 103: the first frames build what the warm-up left; then the loading screen goes.
     if (net) loadedOnline();
     else if (framesDrawn === LOADED_FRAMES) loading.done();

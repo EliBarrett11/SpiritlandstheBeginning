@@ -274,6 +274,21 @@ export class PostChain {
     this.pipeline.needsUpdate = true;
   }
 
+  /**
+   * Builds the pipelines of everything visible in the scene for this chain's own passes (their render targets, MSAA,
+   * outline mask and ambient shade), as render() will ask for them. Nothing of it is drawn.
+   */
+  async compile(renderer: THREE.WebGPURenderer): Promise<void> {
+    await this.scenePass.compileAsync(renderer);
+    const { scene, overrideMaterial } = this.prePass;
+    const was = scene.overrideMaterial;
+    scene.overrideMaterial = overrideMaterial;
+    // (Everything is listed before the first wait, so the scene has its own materials back at once.)
+    const done = this.prePass.compileAsync(renderer);
+    scene.overrideMaterial = was;
+    await done;
+  }
+
   render(): void {
     this.preCamera.copy(this.mainCamera, false);
     this.preCamera.layers.set(0);
