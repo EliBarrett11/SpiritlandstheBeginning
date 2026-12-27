@@ -16,6 +16,7 @@ import { TRIBE_NAMES } from '../sim/matchOptions';
 import { skyCracked } from '../sim/skystone';
 import { FED_HUNGRY } from '../sim/food';
 import { FOOD } from '../sim/economy';
+import { VESSEL_NAMES } from '../sim/vessels';
 import { about, crackSeconds } from './skyText';
 import { secretTitle } from './secrets';
 import { bigCast, spellWarning } from './spellWarn';
@@ -60,6 +61,8 @@ export class AlertFeed {
   private foodLowAt = -1e9;
   private wasHungry = false;
   private nightTold = false;
+  /** Step 188: the vehicles (ids) told ready. */
+  private readonly vessels = new Set<number>();
 
   constructor(
     private readonly world: World,
@@ -181,6 +184,15 @@ export class AlertFeed {
     this.wasHungry = hungry;
   }
 
+  /** Step 188: a new canoe or balloon of yours, once its maker has left it: where it is and how to use it. */
+  private watchVessels(me: number, now: number): void {
+    for (const v of this.world.units.vessels.list) {
+      if (!v.home || this.vessels.has(v.id) || v.emptySince < 0 || v.target) continue;
+      this.vessels.add(v.id);
+      if (this.primed && v.village === me && v.gone < 0) this.add(`${VESSEL_NAMES[v.kind]} ready: select people and right-click it to climb in`, v.p, 'good', now);
+    }
+  }
+
   /** Step 157: night falls on your village: everyone sees less far. */
   private watchNight(me: number, now: number): void {
     const N = this.world.night;
@@ -233,6 +245,7 @@ export class AlertFeed {
     this.watchSky(me, now);
     this.watchFood(me, now);
     this.watchNight(me, now);
+    this.watchVessels(me, now);
     // Finished buildings.
     for (const b of w.buildings.list) {
       if (b.state === DESTROYED || b.progress < PROGRESS_FULL || this.finished.has(b.id) || units.villageOfSite(b) !== me) continue;

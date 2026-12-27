@@ -71,6 +71,7 @@ export const CONTROLS: readonly Group[] = [
     ['Click', 'Place it'],
     ['Shift + click', 'Place it and keep placing; the selected Kin build them in turn'],
     ['Delete', 'Cancel the selected plot or building work'],
+    ['T', 'Dock or Balloon Hut selected: build a canoe or balloon (Shift + T: three; Delete: call the last one off)'],
   ]],
   ['Food', [
     ['Right-click a grove', 'The selected Kin gather there and carry baskets to the nearest Storehouse'],

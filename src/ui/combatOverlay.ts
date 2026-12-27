@@ -30,6 +30,8 @@ export interface OverlaySources {
   /** The rules' tick and each building's last hit tick. */
   tick: () => number;
   buildingHurt: () => ReadonlyMap<number, number>;
+  /** Step 188: your Docks and Balloon Huts at work: the one furthest on (0..100), whether it waits for wood, and how many more. */
+  yards?: () => readonly { b: Building; boat: boolean; part: number; wait: boolean; more: number }[];
 }
 
 interface Ping {
@@ -61,6 +63,48 @@ export class CombatOverlay {
     g.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
     g.fillStyle = colour;
     g.fillRect(x - w / 2, y, Math.max(0, w * frac), h);
+  }
+
+  private yardSign(x: number, y: number, s: { boat: boolean; part: number; wait: boolean; more: number }): void {
+    const g = this.g, w = s.more ? 98 : 76, l = x - w / 2;
+    g.save();
+    g.fillStyle = 'rgba(30,19,12,0.86)';
+    g.strokeStyle = s.wait ? 'rgba(240,178,90,0.8)' : 'rgba(255,220,160,0.28)';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.roundRect(l, y, w, 24, 6);
+    g.fill();
+    g.stroke();
+    g.strokeStyle = '#ead6ae';
+    g.lineWidth = 1.5;
+    g.lineJoin = g.lineCap = 'round';
+    g.beginPath();
+    if (s.boat) {
+      g.moveTo(l + 6, y + 13);
+      g.quadraticCurveTo(l + 14, y + 23, l + 22, y + 13);
+      g.closePath();
+      g.moveTo(l + 13, y + 13);
+      g.lineTo(l + 13, y + 5);
+      g.lineTo(l + 19, y + 12);
+    } else {
+      g.arc(l + 14, y + 9, 5, 0.8 * Math.PI, 0.2 * Math.PI);
+      g.lineTo(l + 16, y + 16);
+      g.lineTo(l + 12, y + 16);
+      g.closePath();
+      g.rect(l + 12, y + 18, 4, 2.5);
+    }
+    g.stroke();
+    g.fillStyle = 'rgba(255,220,160,0.18)';
+    g.fillRect(l + 28, y + 10, 40, 5);
+    g.fillStyle = s.wait ? '#a2673a' : '#f0c070';
+    g.fillRect(l + 28, y + 10, (40 * s.part) / 100, 5);
+    if (s.more) {
+      g.fillStyle = '#ead6ae';
+      g.font = "600 12px 'Palatino Linotype', Georgia, serif";
+      g.textBaseline = 'middle';
+      g.fillText(`+${s.more}`, l + 74, y + 12.5);
+    }
+    g.restore();
   }
 
   update(camera: THREE.Camera, now: number): void {
@@ -114,6 +158,11 @@ export class CombatOverlay {
         g.font = '600 12px sans-serif';
         g.fillText('🔥', s.x + w / 2 + 3, s.y - 4);
       }
+    }
+    // Step 188: a small sign over a busy yard: the vehicle, its bar, and how many more are in work.
+    for (const y of this.src.yards?.() ?? []) {
+      const s = proj(this.src.buildingTop(y.b, head));
+      if (s.on && s.d <= 260) this.yardSign(s.x, s.y - 44, y);
     }
     // Edge pings: an arrow on the screen's edge towards the place, fading over 2.5 s.
     for (let k = this.pings.length - 1; k >= 0; k--) {

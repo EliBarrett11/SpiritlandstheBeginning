@@ -4,6 +4,24 @@ Newest entry at the top.
 
 ---
 
+## Step 188: a panel for the Dock and the Balloon Hut (2026-12-27)
+
+Elliott: "It needs to be much more clear how to construct these with elegant, smart UI showing the progress and details of construction of the vehicles as well. However you think is best." The rules did not change after step 187, so saves from it go on.
+
+- **Click a finished Dock or Balloon Hut** (`ui/yardPanel.ts`, what it says: `ui/yardInfo.ts`): a drawing of the vehicle in the tribe's colour fills from the ground up as the one furthest on is built, with its seats, wood and time. A row for each one being made (up to 5): its maker on the way and how far off, its logs, its bar, the seconds left, or that it needs wood; × calls it off. Eight dots count the tribe's vehicles, made and in work.
+- **Build a canoe / balloon** (T; +3 or Shift + T for three): the nearest idle Kin comes by itself. Right-clicking with your own Kin still works, and now says how many go. Delete calls off the last.
+- **Show ready** flies to the finished empty ones in turn, and counts down when one is about to fall apart.
+- **In the world:** a small sign with a bar over a busy Dock or Balloon Hut; a note when a vehicle is ready (click or Space flies there); "Climb in · 5 of 5 seats free" by the cursor over one with people selected.
+- It wears the game's current look; the new UI look, once approved, can restyle its `.yard-` classes.
+
+**Tests:** TESTS_HERE New: `test/yardPanel188.test.ts`. The panel was looked at in a browser on its own; the whole game was not played on this machine.
+
+**Perf:** the panel is worked out every sixth frame and only while open, the signs only while something is made; not measured on a real GPU.
+
+**Time, steps 187 and 188 (minutes, about):** reading 4, coding 5, tests TIME_HERE. Wasted: 1 on a test page that did not load.
+
+---
+
 ## Step 187: the Dock and the Balloon Hut make their vehicles again (2026-12-27)
 
 Elliott: "Building Balloons and Boats is currently not working at all from the Balloon Lodge and Dock buildings." The new panel for them follows in the next step. Ends old saves.
@@ -13,7 +31,7 @@ Elliott: "Building Balloons and Boats is currently not working at all from the B
 - **Room:** at most 5 are made at one building at a time, and never more than the tribe's 8. Ordering a Kin already at work there no longer starts its vehicle again; a maker sent elsewhere or stopped is off the job at once.
 - New orders for the coming panel: `yardCall` (the building calls the nearest idle Kin) and `yardCancel`, online too.
 
-**Tests:** TESTS_HERE New: `test/yards187.test.ts`.
+**Tests:** 1,194 passed, 16 skipped (they need the people files; tick10a, 10b and 12a left out as always on a cloud machine). New: `test/yards187.test.ts`.
 
 **Perf:** nothing drawn differently; not measured on a real GPU. No screenshots.
 

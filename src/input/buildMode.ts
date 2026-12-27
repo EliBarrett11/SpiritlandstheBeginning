@@ -22,12 +22,14 @@ import {
 } from '../sim/units';
 import { kinLook, SKIN_TONES, HAIR_TONES } from '../render/kinLook';
 import { pointIndex, SPHERE_UNITS } from '../sim/cube';
-import { TICKS_PER_SECOND } from '../sim/world';
 import type { GameCamera } from '../render/camera';
 import { hutFrame, type PlacementGhost } from '../render/hutGame';
 import type { KinView } from '../render/kin';
 import { R } from '../render/terrainMath';
 import { HutPanel, type HutInfo } from '../ui/hutPanel';
+import { TRIBE_DYES } from '../render/buildings';
+import { YardPanel } from '../ui/yardPanel';
+import { readyVessels, yardInfo } from '../ui/yardInfo';
 import { PLAYER_VILLAGE, type OrderInput } from './orders';
 
 const REACH_FIRE = new THREE.Color(1.0, 0.55, 0.2);
@@ -152,6 +154,9 @@ export class BuildInput {
   private frame = 0;
   private readonly tip = document.createElement('div');
   readonly panel: HutPanel;
+  /** Step 188: a finished Dock's or Balloon Hut's own panel, and the empty vehicle it last flew to. */
+  readonly yardPanel: YardPanel;
+  private shown = 0;
   private readonly _g = new THREE.Vector3();
   /** 13a-fix: the building picker (the camera ray against each building's box). */
   private readonly ray = new THREE.Raycaster();
@@ -161,7 +166,7 @@ export class BuildInput {
   private itemList: PickItem[] = [];
   /** 13a-fix: the building under the cursor (this frame), the right-click order it takes, and its label. */
   hover: Building | null = null;
-  hoverOrder: '' | 'Train' | 'Help build' | 'Pray' | 'Make a canoe' | 'Make a balloon' | 'Go inside' | 'Gather food' | 'Hunt' | 'Fetch' | 'Send goods here' = '';
+  hoverOrder: '' | 'Train' | 'Help build' | 'Pray' | 'Make a canoe' | 'Make a balloon' | 'Climb in' | 'Go inside' | 'Gather food' | 'Hunt' | 'Fetch' | 'Send goods here' = '';
   private readonly tag = document.createElement('div');
   /** Step 102: a few words about the tree or the building of yours the mouse rests on. */
   private readonly note = document.createElement('div');
@@ -198,6 +203,7 @@ export class BuildInput {
     document.body.appendChild(this.note);
     budget.register('building-pick', 0.1);
     this.panel = new HutPanel(() => this.cancel(), (n) => this.train(n), (id) => this.cancelQueued(id), () => this.repeat(), (w) => this.hutOrder(w), () => this.lodgeMana(), (what) => this.routeOrder(what));
+    this.yardPanel = new YardPanel((n) => this.makeVessels(n), (id) => this.callOff(id), () => this.showReady());
     cam.wheelTaken = (e) => {
       if (!this.placing) return false;
       const now = performance.now();
@@ -374,6 +380,40 @@ export class BuildInput {
     this.world.issue({ kind: 'trainCall', lodge: b.id, count });
   }
 
+  /** Step 188: the selected finished Dock or Balloon Hut (null if none). */
+  yard(): Building | null {
+    const b = this.hutId >= 0 ? this.world.units.building(this.hutId) : undefined;
+    return b && this.world.units.yardReady(b) && this.world.units.villageOfSite(b) === PLAYER_VILLAGE ? b : null;
+  }
+
+  /** Step 188: the panel's Build button (T, Shift + T three): the yard calls the nearest idle Kin. */
+  private makeVessels(count: number): void {
+    const b = this.yard();
+    if (!b) return;
+    const U = this.world.units;
+    const y = yardInfo(this.world, b, '');
+    if (y.room <= 0) this.orders.say(y.full);
+    else if (!U.list.some((u) => u.village === PLAYER_VILLAGE && u.type === KIN && !isWarrior(u) && u.state === ALIVE && !u.craft && u.order !== ORDER_TRAIN)) this.orders.say('No Kin to make one');
+    else this.world.issue({ kind: 'yardCall', building: b.id, count });
+  }
+
+  /** Step 188: one being made is called off (0: the last begun). */
+  private callOff(id: number): void {
+    const b = this.yard();
+    if (b) this.world.issue({ kind: 'yardCancel', building: b.id, id });
+  }
+
+  /** Step 188: flies to the empty vehicles ready to climb into, one after another. */
+  private showReady(): void {
+    const b = this.yard();
+    if (!b) return;
+    const all = readyVessels(this.world, b);
+    if (!all.length) return;
+    const v = all[(all.findIndex((x) => x.id === this.shown) + 1) % all.length];
+    this.shown = v.id;
+    this.cam.rig.flyTo(new THREE.Vector3(v.p[0], v.p[1], v.p[2]).normalize());
+  }
+
   /** Step 102: the selected lodge goes on training by itself, or stops doing so (Y). */
   repeat(): void {
     const b = this.lodge();
@@ -512,6 +552,7 @@ export class BuildInput {
       if (this.world.units.queueOf(b.id)?.ids.length) this.world.issue({ kind: 'cancelTrain', lodge: b.id });
       return;
     }
+    if (this.yard()) return this.callOff(0);
     if (b && this.world.units.siteOpen(b)) {
       this.world.issue({ kind: 'cancelSite', id: b.id });
       if (b.fromSize < 0) this.hutId = -1;
@@ -575,6 +616,10 @@ export class BuildInput {
       take();
       this.train(e.shiftKey ? 5 : 1);
     }
+    if (e.code === 'KeyT' && this.yard()) {
+      take();
+      this.makeVessels(e.shiftKey ? 3 : 1);
+    }
     if (e.code === 'KeyY' && this.lodge()) {
       take();
       this.repeat();
@@ -631,7 +676,11 @@ export class BuildInput {
     this.hoverNote(pointer);
     this.towerReach(b ?? null);
     this.orders.hud.hidden = !!b;
-    if (this.frame++ % 6 === 0) this.panel.update(b ? this.info(b) : null);
+    if (this.frame++ % 6 === 0) {
+      const yard = this.yard();
+      this.yardPanel.update(yard ? yardInfo(this.world, yard, TRIBE_DYES[PLAYER_VILLAGE % 4]) : null);
+      this.panel.update(b && !yard ? this.info(b) : null);
+    }
   }
 
   /**
@@ -661,12 +710,23 @@ export class BuildInput {
     if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.herdAt(pointer.x, pointer.y)) order = 'Hunt';
     // Step 148: a Storehouse selected, the pointer on another store.
     if (!order && b && mine && b.id !== this.hutId && !this.orders.own().length && this.store() && U.stores[PLAYER_VILLAGE].some((s) => s.id === b.id)) order = 'Send goods here';
+    // Step 188: a canoe or balloon your selected people can climb into, with its free seats.
+    let label: string = order;
+    if (order === 'Make a canoe' || order === 'Make a balloon') label = b && U.yardRoom(b) > 0 ? `${order} · ${VESSEL.wood[b.type === DOCK ? 0 : 1]} wood` : `No room to make more now`;
+    const v = pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.own().some((id) => !U.byId(id)?.vessel) ? U.vessels.byId(this.orders.hooks.vesselAt(pointer.x, pointer.y)) : undefined;
+    if (v && v.gone < 0) {
+      const free = v.seats.filter((s) => !s).length;
+      if (free && U.vessels.boardPoint(v) >= 0 && (v.village === PLAYER_VILLAGE || free === v.seats.length)) {
+        order = 'Climb in';
+        label = v.village === PLAYER_VILLAGE ? `Climb in · ${free} of ${v.seats.length} seats free` : `Take it · ${free} seats`;
+      }
+    }
     this.hover = b;
     this.hoverOrder = order;
     // Step 22: the building itself is outlined now (main.ts, hover outline); the ground rectangle is no longer shown.
     this.hoverRing.hide();
     if (order) {
-      if (this.tag.textContent !== order) this.tag.textContent = order;
+      if (this.tag.textContent !== label) this.tag.textContent = label;
       this.tag.style.left = `${pointer.x}px`;
       this.tag.style.top = `${pointer.y}px`;
       this.tag.style.display = '';
@@ -894,14 +954,9 @@ export class BuildInput {
       else if (b.levelNeed > 0 && b.levelWork < b.levelNeed) state = `Levelling the plot ${Math.round((b.levelWork / b.levelNeed) * 100)}%`;
       else state = `Building ${pct}%`;
     }
-    const maker = U.list.find((u) => u.craft === b.id && u.craftT > 0);
-    const need = VESSEL.craftTicks[dock ? 0 : 1];
-    const have = U.vessels.countOf(U.villageOfSite(b));
-    const wood = VESSEL.wood[dock ? 0 : 1];
-    let line = `Right-click it with a Kin to make a ${what} (${wood} wood, ${Math.round(need / TICKS_PER_SECOND)} s). The tribe has ${have} of ${VESSEL.perTribe} vessels.`;
-    const has = U.yardWood.get(b.id) ?? 0;
-    if (maker) line = maker.craftT >= need - 1 && has < wood ? `The ${what} waits for wood (${has} of ${wood})` : `Making a ${what}: ${Math.round((maker.craftT / need) * 100)}%`;
-    else if (have >= VESSEL.perTribe) line = `The tribe has the most vessels it can keep (${VESSEL.perTribe}).`;
+    // (Step 188: once it is finished its own panel shows it, ui/yardPanel.ts; this line is the hover note.)
+    const y = built ? yardInfo(this.world, b, '') : null;
+    const line = !y ? '' : y.jobs.length ? `${y.jobs.length > 1 ? `${y.jobs.length} ${what}s · ` : `A ${what} · `}${y.jobs[0].doing.toLowerCase()}${y.jobs[0].part ? ` ${y.jobs[0].part}%` : ''}` : y.ready ? `${y.ready} ${y.ready === 1 ? what : `${what}s`} ready` : `Click it to build a ${what}`;
     const work = this.workLine(b);
     return {
       title: dock ? 'Dock' : 'Balloon Hut', state, residents: 0, cap: 0, birth: '', growth: '',

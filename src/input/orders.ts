@@ -5,7 +5,7 @@ import type { Herd } from '../sim/herds';
 import { ALIVE, CALLER, DEAD, DOWN, DROWNED, isWarrior, KIN, ORDER_NONE, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, unitsFromCm, type Unit } from '../sim/units';
 import { crackingText } from '../ui/skyText';
 import { queueMaxOf } from '../sim/lodgeLine';
-import { DESTROYED, LODGE_SHIELD, isKinBuilt, type Building } from '../sim/buildings';
+import { DESTROYED, DOCK, LODGE_SHIELD, isKinBuilt, type Building } from '../sim/buildings';
 import { SPHERE_UNITS } from '../sim/cube';
 import type { GameCamera } from '../render/camera';
 import type { KinView } from '../render/kin';
@@ -546,6 +546,12 @@ export class OrderInput {
       const kinOnly = out.filter((id) => { const u = this.world.units.byId(id); return !!u && u.type === KIN && !isWarrior(u); });
       const yard = kinOnly.length ? this.hooks.yardAt(x, y) : null;
       if (yard) {
+        // Step 188: say what happens: how many go, or why none.
+        const b = this.world.buildings.byId(yard.id), what = yard.type === DOCK ? 'canoe' : 'balloon';
+        const fresh = kinOnly.filter((id) => this.world.units.byId(id)?.craft !== yard.id);
+        const go = b ? Math.min(fresh.length, this.world.units.yardRoom(b)) : 0;
+        if (go) this.say(go === 1 ? `One Kin goes to make a ${what}` : `${go} Kin go to make a ${what} each${go < fresh.length ? ' (no room for more)' : ''}`);
+        else if (fresh.length) this.say(`No more ${what}s can be begun now`);
         this.world.issue({ kind: 'craft', ids: kinOnly, building: yard.id, queue });
         return true;
       }

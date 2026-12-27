@@ -143,6 +143,7 @@ import { showGpuBadge } from './ui/gpuBadge';
 import { showVersion } from './ui/version';
 import { BuildingView, SHADOW_LAYER, CANOE_T, BALLOON_T, type HutTarget } from './render/buildings';
 import { VesselView } from './render/vesselView';
+import { yardJobs } from './ui/yardInfo';
 /** Step 16a: vessels drawn for the preview only (their rules come later). */
 const vesselPreview: HutTarget[] = [];
 import { BUILD } from './sim/economy';
@@ -972,7 +973,7 @@ async function boot(): Promise<void> {
     hallAt: (x: number, y: number) => !!hallView?.hallAt(x, y, cam.camera),
     skyAt: (x: number, y: number) => !!skyView?.stoneAt(x, y, cam.camera),
   };
-  if (viewMode || unitView) build.panel.el.style.display = 'none';
+  if (viewMode || unitView) build.panel.el.style.display = build.yardPanel.el.style.display = 'none';
   // Step 11a: health bars over the hurt and the selected, and the under-attack ping.
   const combatUi = new CombatOverlay({
     units: () => world.units.list,
@@ -992,6 +993,16 @@ async function boot(): Promise<void> {
     },
     shownTribe: (u) => (u.role === ROLE_SHADE && u.disguisedAs >= 0 && u.village !== PLAYER_VILLAGE && !kin.selected.has(u.id) ? u.disguisedAs : u.tribe),
     villageOf: (b) => world.units.villageOfSite(b),
+    yards: () => {
+      if (!world.units.list.some((u) => u.craft && u.village === PLAYER_VILLAGE)) return [];
+      const out = [];
+      for (const b of world.buildings.list) {
+        if (!world.units.yardReady(b) || world.units.villageOfSite(b) !== PLAYER_VILLAGE) continue;
+        const jobs = yardJobs(world, b);
+        if (jobs.length) out.push({ b, boat: b.type === DOCK, part: jobs[0].part, wait: jobs[0].wait, more: jobs.length - 1 });
+      }
+      return out;
+    },
     player: () => PLAYER_VILLAGE,
     tick: () => world.tick,
     buildingHurt: () => world.units.buildingHurt,
