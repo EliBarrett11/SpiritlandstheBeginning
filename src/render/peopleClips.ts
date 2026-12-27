@@ -76,8 +76,6 @@ export const STAND_OF: Record<number, PeopleClip> = { [ROLE_SHIELD]: 'shield-sta
 
 /** Walking slower than this (m/s) plays `walk` (0.87 m/s); faster, `brisk` (1.39 m/s). */
 export const BRISK_FROM = 1.12;
-/** A throw longer than this (m) rolls twice (`knocked-down-2`). */
-export const TWO_ROLLS_FROM_M = 3.5;
 
 /**
  * The game's action clips (the old renderer's names, src/render/kin.ts) to the approved clips. `null`: no clip (Elliott:
@@ -223,13 +221,14 @@ export interface SpiritState {
   /** Her action (caller.ts names): cast-small, cast-big, channel, appear, strike, prayer, cast-bolt, cast-spear; or null. */
   act: string | null;
 }
-/** Her clip: spirit-stand idle, the normal gaits, pray, die, drown, knocked down; every cast points at its target.
+/** Her clip: spirit-stand idle, the normal gaits, pray, die, drown; every cast points at its target.
  *  U10 tribes (spiritV2): the boss stance for her idle and the strut (long strides at the Kin's run pace) for every gait. */
 export function spiritClip(s: SpiritState, tribe = 0): PeopleClip {
   const v2 = spiritV2(tribe);
   if (s.state === 'dead') return 'die';
   if (s.state === 'drowned') return 'drown';
-  if (s.state === 'down') return 'knocked-down';
+  // (Drawn only when there is no room for her ragdoll: caller.ts.)
+  if (s.state === 'down') return 'die-landed';
   if (s.wading && s.speed > 0.1) return 'wade';
   // 14e: she never runs; at the Kin's jog she keeps her brisk walk (caller.ts caps its playback rate).
   if (s.speed > 0.3) return v2 ? 'spirit-strut' : s.speed < BRISK_FROM ? 'walk' : 'brisk';
@@ -282,17 +281,6 @@ export interface ClipsFile {
 }
 
 export const clipSeconds = (c: ClipData): number => c.frames / c.fps;
-
-/** Seconds into the two knock-down clips where they lie flat on their back (their hips at their lowest). */
-const LIE_S = { 'knocked-down': 13 / 30, 'knocked-down-2': 23.5 / 30 } as const;
-/**
- * Step 176: where a knock-down clip is `fallT` seconds after the throw: down on their back, lying there, and getting up
- * so as to stand when the rules have them up (`left` seconds on the ground to go; Infinity while still in the air).
- */
-export function knockDownTime(clip: keyof typeof LIE_S, c: ClipData, fallT: number, left: number): number {
-  const lie = LIE_S[clip];
-  return fallT < lie ? fallT : Math.max(lie, clipSeconds(c) - left);
-}
 
 /**
  * The frame of a clip at time t (s): loops wrap, held clips (and one-shots asked to hold) stop on their last frame.

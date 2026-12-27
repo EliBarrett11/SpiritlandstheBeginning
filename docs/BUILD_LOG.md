@@ -6,7 +6,7 @@ Newest entry at the top.
 
 ## Step 189: a panel for the Dock and the Balloon Hut (2026-12-27)
 
-Elliott: "It needs to be much more clear how to construct these with elegant, smart UI showing the progress and details of construction of the vehicles as well. However you think is best." The rules did not change after step 187, so saves from it go on.
+Elliott: "It needs to be much more clear how to construct these with elegant, smart UI showing the progress and details of construction of the vehicles as well. However you think is best." The rules did not change after step 188, so its saves go on.
 
 - **Click a finished Dock or Balloon Hut** (`ui/yardPanel.ts`, what it says: `ui/yardInfo.ts`): a drawing of the vehicle in the tribe's colour fills from the ground up as the one furthest on is built, with its seats, wood and time. A row for each one being made (up to 5): its maker on the way and how far off, its logs, its bar, the seconds left, or that it needs wood; × calls it off. Eight dots count the tribe's vehicles, made and in work.
 - **Build a canoe / balloon** (T; +3 or Shift + T for three): the nearest idle Kin comes by itself. Right-clicking with your own Kin still works, and now says how many go. Delete calls off the last.
@@ -15,13 +15,46 @@ Elliott: "It needs to be much more clear how to construct these with elegant, sm
 - A note when a vehicle is ready (click or Space flies there); "Climb in · 5 of 5 seats free" by the cursor over one with people selected.
 - It wears the game's current look; the new UI look, once approved, can restyle its `.yard-` classes.
 
-**Tests:** 1,196 passed, 16 skipped, before it was joined with step 188 and the sign over the building changed; JOIN_HERE New: `test/yardPanel189.test.ts`. The panel was looked at in a browser on its own; the whole game was not played on this machine.
+**Tests:** 1,196 passed, 16 skipped, before it was joined with step 188 and the sign over the building changed; after that the 232 tests of the interface, vehicles, falls and online orders, all passed. New: `test/yardPanel189.test.ts`. The panel was looked at in a browser on its own; the whole game was not played on this machine.
 
 **Perf:** the panel is worked out every sixth frame and only while open, the floating vehicle only while one is hovered; not measured on a real GPU.
 
 **Time, steps 187 and 189 (minutes, about):** reading 4, coding 5, tests 25. Wasted: 1 on a test page that did not load.
 
 ---
+
+## Step 188: every fall is a ragdoll, and people get up where they landed (2026-12-27)
+
+Elliott: "The new rag-doll feature has not fully replaced the roll animation yet, and units seem to fly back to their original position after getting rag-dolled."
+
+**Why.** Mostly the old roll clip: the body travels 1.5 to 3 m backwards inside the clip, on top of the throw, and when the clip ended the person was drawn at their real place again. The roll still played for anyone over 70 m from the camera, beyond 20 people falling at once, beyond 48 bodies on the ground, for anyone knocked off a tower or out of a balloon, and always for the Spiritcaller. The ragdolls also came to rest up to about 1 m from their real place and slid back while getting up.
+
+**Now**
+- Nobody rolls. Thrown, killed or shaken, near or far, everyone falls as a ragdoll, the Spiritcaller (staff in hand) too. Drowning and a Night Drake's jaws keep their own animation. Room for 256 bodies at once; past that they simply lie down.
+- The rules decide where a body lands (the same for every player online), and the fall is led to that spot from its first moment. It comes to rest there, and the person gets up there and goes on from there.
+- Knocked off a tower or out of a balloon, they fall from up there.
+- `src/render/fall.ts` holds a person's whole fall (used by `kin.ts` and `caller.ts`); `tumble.ts` is still the body's physics. The roll's timing code is gone.
+
+- One rule changed: an idle warrior thrown off its spot used to walk back to it after getting up. Where it lands is now its place. One thrown on the march still goes on to where it was sent, and one in a fight goes on fighting.
+
+That rule ends older saved matches (as steps 185 to 187 did). Online play needs both players on the new version, as always.
+
+**Cost.** Bodies at rest are no longer worked out every frame; past 32 moving at once they take turns (every 2nd or 3rd frame). Measured on the cloud machine's slow processor, all 80 of a crowd thrown at the same moment: about 2 to 3 ms a frame while they fall, 0.5 ms afterwards; 20: about 1 ms. The target ('Ragdolls', 0.6 ms) has not been measured on Elliott's PC.
+
+**Tests:** 1,213 of 1,213 in the full run, joined with step 186; after joining step 187, the 440 tests that play matches, again all passed. The three worst-tick tests (10a, 10b, 12a: under 4 ms) fail on the cloud machine, as they did before. Rivals: one match test (Hard's outposts, map 12) failed before this was joined with step 186 and passes after it. Hard against Easy on 24 maps, step 185 alone against this rule: ahead on all with the rule; it wins outright on 14 (17 without: 8 against 5 on the first twelve maps, 9 against 9 on twelve more). New: `test/fall188.test.ts` (throws of 2.5 to 9 m on the flat and on slopes: at rest within 0.2 m of the landing place, no jump while getting up, no way back, falls from a tower, crowds taking turns). The roll's timing test went with the roll. Filmed frame by frame: a Shieldbearer and a Spiritcaller thrown 4.5 m, both stand up where they lay.
+
+**Shader check:** Classic planet: 73 shaders accepted, at most 15 textures. The ten-terrain planet asked for all 92 with at most 16 textures, but the cloud machine's software GPU then ran out of memory; v185 without this change does the same there. No shader changed except the number of bodies.
+
+**For Elliott:** look at a Spiritcaller being knocked back, and a big fight from high up; F3 'Ragdolls' in a big spell hit.
+
+| Time (min) | |
+|---|---|
+| Reading, finding the cause | 15 |
+| Coding | 8 |
+| Filming and measuring | 10 |
+| Tests and checks | 65 |
+
+Wasted: a film run that waited on a wrong import, and a shader check blocked by a leftover preview server.
 
 ## Step 187: the Dock and the Balloon Hut make their vehicles again (2026-12-27)
 

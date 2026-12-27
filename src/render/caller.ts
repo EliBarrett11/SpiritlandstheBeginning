@@ -17,7 +17,9 @@ import { SPHERE_UNITS } from '../sim/cube';
 import { SPELL_BOLT, SPELL_BRIDGE, SPELL_HUNGER, SPELL_SICK, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HOST, SPELL_STEP, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_QUAKE, SPELL_DRAKE, SPELL_SPEAR, SPELL_SWARM, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND } from '../sim/spells';
 import { WAR_BEATS } from './warFx';
 import { SPIRIT_SCALE, type PeopleItem, type PeopleView } from './people';
-import { GAITS, clipSeconds, frameAt, knockDownTime, spiritClip, type PeopleClip } from './peopleClips';
+import { GAITS, clipSeconds, frameAt, spiritClip, type PeopleClip } from './peopleClips';
+import { drawFall, poseOf, startFall, stepFall, type Fall, type FallWhy } from './fall';
+import { seedU } from './kinLook';
 import type { SpiritStaffs } from './staff';
 
 /** 14e: she walks at the one unit speed (3.3 m/s); her walk plays at most this fast (x its natural pace) so it stays a
@@ -298,6 +300,12 @@ interface Caller {
   wading: boolean;
   pc: PeopleClip; ph: number; pHold: boolean;
   prev: { clip: PeopleClip; t: number; hold: boolean } | null; prevW: number;
+  /** Step 188: her fall (fall.ts), one asked for, and what it starts from: how high she was drawn (m over the sea), the pose. */
+  fall: Fall | null; wantFall: FallWhy | null;
+  land: THREE.Vector3; flyS: number; wind: boolean; front: boolean;
+  drawnM: number; lastPose: Parameters<typeof poseOf>[2];
+  /** Seconds since her pose last changed at once (into a fall, out of it): the bone pass fades over it. */
+  cutT: number;
 }
 
 /** Particles: billboards on the CPU, additive. */
@@ -497,15 +505,14 @@ export class CallerView {
       const tribe = this.tribeOf.get(c.id) ?? c.tribe;
       const clip = spiritClip({ state: st, speed: c.speed, wading: c.wading, act: boltCast(c) ? 'cast-bolt' : spearCast(c) ? 'cast-spear' : emberCast(c) ? 'cast-ember' : callCast(c) ? 'cast-call' : windCast(c) ? 'cast-wind' : wardCast(c) ? 'cast-ward' : mountainCast(c) ? 'cast-mountain' : quakeCast(c) ? 'cast-quake' : levelCast(c) ? 'cast-level' : riseCast(c) ? 'cast-rise' : feverCast(c) ? 'cast-fever' : hungerCast(c) ? 'cast-hunger' : swarmCast(c) ? 'cast-swarm' : veilCast(c) ? 'cast-veil' : tranceCast(c) ? 'cast-trance' : drakeCast(c) ? 'cast-drake' : warCast(c) ? 'cast-war' : hostCast(c) ? 'cast-host' : stepCast(c) ? 'cast-step' : gatherCast(c) ? 'cast-gather' : c.act?.name ?? null }, tribe);
       if (clip !== c.pc) {
-        c.prev = { clip: c.pc, t: c.ph, hold: c.pHold };
+        if (!c.fall) c.prev = { clip: c.pc, t: c.ph, hold: c.pHold };
         c.prevW = 1;
         c.pc = clip;
         c.ph = 0;
       }
       const C = F.clips[clip];
       // Time in her clip: falls from the fall, gaits by the step (no foot slide), casts and prayer from the action.
-      if (clip === 'knocked-down') { c.ph = knockDownTime(clip, C, c.fallT, c.ust === DOWN ? c.stateT / 10 : Infinity); c.pHold = true; }
-      else if (st !== 'alive') { c.ph = c.fallT; c.pHold = true; }
+      if (st !== 'alive') { c.ph = c.fallT; c.pHold = true; }
       else if (GAITS.has(clip)) { c.ph += Math.min(CALLER_MAX_RATE * dt, (dt * c.speed) / Math.max(0.1, C.speed * SPIRIT_SCALE)); c.pHold = false; }
       else if (clip === 'point') { c.ph = c.act ? c.act.t : c.ph + dt; c.pHold = true; }
       // Spirit Bolt: the left jab of the punch clip, quick (reaches out by BOLT_CUE) and held out until the act ends.
@@ -523,23 +530,27 @@ export class CallerView {
       const w = c.prev ? 1 - c.prevW : 0;
       const [a0, a1, fa] = frameAt(F.clips[A.clip], A.t, A.hold);
       const [b0, b1, fb] = frameAt(C, c.ph, c.pHold);
-      const slot = V.slot('woman', S.start[A.clip] + a0, S.start[A.clip] + a1, fa, S.start[clip] + b0, S.start[clip] + b1, fb, w);
       // Whirlwind (step 29): she spins once on the spot (the clip holds her arms out for it).
       const q = this.basisQuat(c, windCast(c) && c.act ? windSpin(c.act.t) : 0);
+      // Step 188: her ragdoll's pose in place of the clips.
+      const body = c.fall && !V.bodiesFull ? drawFall(c.fall, V.a, 'woman', q, c.feet, SPIRIT_SCALE) : undefined;
+      c.drawnM = c.feet.length() - R;
+      c.lastPose = { a: A.clip, at: A.t, ah: A.hold, b: clip, bt: c.ph, bh: c.pHold, w };
+      const slot = V.slot('woman', S.start[A.clip] + a0, S.start[A.clip] + a1, fa, S.start[clip] + b0, S.start[clip] + b1, fb, w, { id: c.id, since: c.cutT, dur: body ? 0.08 : 0.25, switched: c.cutT === 0 }, undefined, undefined, body);
       const lead = w >= 0.5 ? clip : A.clip, leadF = w >= 0.5 ? b0 : a0;
       const dist = cam ? c.feet.distanceTo(cam.position) : 0;
-      const seen = !cam || this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(c.feet).addScaledVector(c.dir, 1.1), 1.8));
+      const seen = !cam || this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(c.feet).addScaledVector(c.dir, 1.1), c.fall ? (c.wind && c.ust === FLYING ? 9 : 3.5) : 1.8));
       const step = this.stepping.get(c.id);
       const it: PeopleItem = {
         slot, seen, sex: 'woman', outfit: 'spirit', feet: c.feet, q, scale: SPIRIT_SCALE, tribe,
         tint: 1, hair: 1, near: 1, fade: Math.max(0.001, c.fade * (step?.there ?? 1)), veil: step && step.light > 0 ? steppingVeil(step) : 0,
         clip: A.clip, frame: a0, clipB: clip, frameB: b0, blend: w, carry: false, workProp: false, dust: 0, flame: 0, distance: dist,
-        hl: c.id === this.hoverId ? 1 : 0,
+        hl: c.id === this.hoverId ? 1 : 0, body,
       };
       V.add(it);
       drawn++;
       // The staff in her hand (the sword's grip), the stone's glow: brighter as she casts.
-      const held = V.heldStaff({ sex: 'woman', feet: c.feet, q, scale: SPIRIT_SCALE, clip: lead, frame: leadF }, this.staffM);
+      const held = V.heldStaff({ sex: 'woman', feet: c.feet, q, scale: SPIRIT_SCALE, clip: lead, frame: leadF, body }, this.staffM);
       if (held && (step?.there ?? 1) > 0.5) {
         const tt = this.time + c.id * 1.7;
         const glow = c.ust === DEAD || c.ust === DROWNED || !seen || dist > 90 ? 0 : (0.16 + 0.015 * Math.sin(tt * 2.1)) * (1 + 0.35 * Math.max(0, c.glow - 0.4)) * c.fade;
@@ -637,6 +648,26 @@ export class CallerView {
     } else c.feet.copy(c.dir).multiplyScalar(R + this.ground(c.dir.x, c.dir.y, c.dir.z));
   }
 
+  /** Step 188: thrown, killed or shaken off her feet she falls as everyone does (fall.ts), and gets up where she came to rest. */
+  private falling(c: Caller, dt: number): void {
+    c.cutT += dt;
+    const a = this.people!.a, floor = this.perched.get(c.id), ground = floor ? () => floor.groundM : this.ground;
+    if (c.wantFall) {
+      const why = c.wantFall, g = c.feet.length() - R, high = why === 'thrown' && c.lastPose && c.drawnM - g > 1 ? c.drawnM - g : 0;
+      c.wantFall = null;
+      c.fall = startFall(a, 'woman', {
+        why, pose: c.fall?.pose ?? poseOf(a, 'woman', c.lastPose), q: this.basisQuat(c), feet: c.dir.clone().multiplyScalar(R + g + high), scale: SPIRIT_SCALE,
+        land: c.land, flyS: c.flyS, wind: c.wind, front: c.front, speed: c.speed, high, rnd: (k) => seedU((c.id * 2654435761 + this.frameNo * 40503) >>> 0, k) * 2 - 1,
+      });
+      c.cutT = 0;
+    }
+    if (c.fall && !stepFall(c.fall, dt, c.ust, c.stateT / 10, c.speed, c.feet, SPIRIT_SCALE, ground, true)) {
+      c.fall = null;
+      c.prev = null;
+      c.cutT = 0;
+    }
+  }
+
   update(units: readonly Unit[], tick: number, alpha: number, camera: THREE.Camera, dt: number): void {
     const t0 = performance.now();
     this.frameNo++;
@@ -661,6 +692,16 @@ export class CallerView {
       }
       if (u.state !== c.ust) {
         this.crossFrom(c);
+        if (u.state === FLYING) {
+          c.wantFall = 'thrown';
+          c.land.set(u.land[0] / S, u.land[1] / S, u.land[2] / S).normalize();
+          c.flyS = u.flyN / 10;
+          c.wind = u.knock === 3;
+        } else if (u.state === DROWNED) c.fall = c.wantFall = null;
+        else if (c.ust === ALIVE && u.state === DEAD) {
+          c.wantFall = 'dies';
+          c.front = !u.deathBack;
+        } else if (c.ust === ALIVE && u.state === DOWN) c.wantFall = 'shaken';
         c.ust = u.state;
         c.fallT = 0;
         if (u.state !== ALIVE) c.act = null;
@@ -698,6 +739,7 @@ export class CallerView {
       for (const c of list) {
         this.placeFeet(c);
         this.animate(c, dt);
+        this.falling(c, dt);
       }
       const tL = performance.now();
       this.spirit(list, dt, camera);
@@ -774,6 +816,7 @@ export class CallerView {
       ust: ALIVE, stateT: 0, fallT: 0, fade: 1, spring: new THREE.Vector3(), springV: new THREE.Vector3(), vel: new THREE.Vector3(), lift: 0,
       glow: 0.2, inlay: 0, yawOff: 0, look: { yaw: 0, pitch: 0 }, light: 0, crystal: new THREE.Vector3(), palm: new THREE.Vector3(), seen: 0,
       wading: false, pc: 'spirit-stand', ph: 0, pHold: false, prev: null, prevW: 0,
+      fall: null, wantFall: null, land: d.clone(), flyS: 0, wind: false, front: false, drawnM: 0, lastPose: null, cutT: 1e3,
     };
   }
 
