@@ -1940,7 +1940,7 @@ async function boot(): Promise<void> {
     terrain.setCoarse(!!g.simple);
     trees.setMidEnd(g.simple ? 90 : MID_END);
     if (grassParam === null) {
-      ground.grass.mesh.visible = ground.blades.mesh.visible = ground.plants.mesh.visible = g.grass > 0;
+      ground.grass.mesh.visible = ground.blades.mesh.visible = ground.plants.mesh.visible = ground.big.visible = g.grass > 0;
       if (g.grass > 0) ground.setDensity(g.grass);
     }
     stats.graphics = `${presetOf(g) ? PRESET_NAMES[presetOf(g)!] : 'Custom'} · ${Math.round(renderer.getPixelRatio() * 100)}% pixels${g.antialias ? ' · MSAA' : ''} · shadows ${g.shadows}${g.simple ? ' · simple' : ''}`;
@@ -2921,7 +2921,7 @@ async function boot(): Promise<void> {
       if (e.mist !== undefined) fireOn.mist = e.mist;
       if (e.campfire !== undefined) campFx.group.visible = e.campfire;
       if (e.grass !== undefined) ground.grass.mesh.visible = ground.blades.mesh.visible = e.grass;
-      if (e.plants !== undefined) ground.plants.mesh.visible = e.plants;
+      if (e.plants !== undefined) ground.plants.mesh.visible = ground.big.visible = e.plants;
       if (e.rocks !== undefined) rocks.group.visible = e.rocks;
       if (e.buildings !== undefined) huts.group.visible = e.buildings;
       if (e.units !== undefined) kin.group.visible = e.units;
