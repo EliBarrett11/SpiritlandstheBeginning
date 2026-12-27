@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { getFile } from './getFile';
 import { lookColour, lookNum, SPELL_LOOKS } from './spellLooks';
+import { steppingVeil, type Stepping } from './stepFx';
 import { farBoost } from './farFx';
 import * as tsl from 'three/tsl';
 import { loadTerrainTextures, type TerrainTextures } from './terrainTextures';
@@ -368,7 +369,7 @@ export class CallerView {
   /** Step 16a: a Spiritcaller aboard a canoe or balloon stands in it: her place and floor height (m) by id. */
   readonly perched = new Map<number, { dir: THREE.Vector3; groundM: number }>();
   /** Step 172: one on a Spirit Step (or torn to a Gathering): how far she is light, and how much of her is there. */
-  readonly stepping = new Map<number, { light: number; there: number }>();
+  readonly stepping = new Map<number, Stepping>();
   /** Render-only tribe overrides (debug key T cycles the mask and dye). */
   readonly tribeOf = new Map<number, number>();
   readonly lights: THREE.PointLight[] = [];
@@ -530,7 +531,7 @@ export class CallerView {
       const step = this.stepping.get(c.id);
       const it: PeopleItem = {
         slot, seen, sex: 'woman', outfit: 'spirit', feet: c.feet, q, scale: SPIRIT_SCALE, tribe,
-        tint: 1, hair: 1, near: 1, fade: Math.max(0.001, c.fade * (step?.there ?? 1)), veil: step && step.light > 0 ? 3.01 + 0.99 * step.light : 0,
+        tint: 1, hair: 1, near: 1, fade: Math.max(0.001, c.fade * (step?.there ?? 1)), veil: step && step.light > 0 ? steppingVeil(step) : 0,
         clip: A.clip, frame: a0, clipB: clip, frameB: b0, blend: w, carry: false, workProp: false, dust: 0, flame: 0, distance: dist,
         hl: c.id === this.hoverId ? 1 : 0,
       };

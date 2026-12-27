@@ -606,6 +606,7 @@ export const GATHER_LOOK: LookValues = {
   lightColour: '#b83c00', // the light
   coreColour: '#f09a1c', // its middle
   deepColour: '#5a0c00', // its edges
+  bodyColour: '#a83200', // the light in those torn away to it
   wearColour: '#c01000', // the curtain once it wears them down
   beadGlow: 1.8,
   core: 1.1,

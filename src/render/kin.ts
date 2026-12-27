@@ -30,6 +30,7 @@ import { seedU } from './kinLook';
 import { NEAR_M, NEAR_MAX, FADE_M, type PeopleView, type Posed, type Sex } from './people';
 import { BLOW_S, CAST_S, FIGHT_STAND, blowOf, fightGait } from './brawl';
 import { BRISK_FROM, GAITS, PEOPLE_ROLES, TWO_ROLLS_FROM_M, chopTime, clipSeconds, coughsFor, contactFrame, frameAt, livelier, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, STAND_OF, type ClipContext } from './peopleClips';
+import { steppingVeil, type Stepping } from './stepFx';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -910,7 +911,7 @@ export class KinView {
   /** Step 170: in a Night Drake's jaws (id -> where their feet are, how they lie, how much of them is left 1..0). */
   readonly held = new Map<number, { p: THREE.Vector3; q: THREE.Quaternion; k: number }>();
   /** Step 166: on a Spirit Step (id -> how much they are light, and are there at all, 0..1). */
-  readonly stepping = new Map<number, { light: number; there: number }>();
+  readonly stepping = new Map<number, Stepping>();
   /** Step 165: a Shadow Host's warriors (id -> the player's own, seconds since they rose): the player's own are drawn as shadows. */
   readonly shades = new Map<number, { own: boolean; t: number }>();
   /** Step 14a: other selected people drawn elsewhere (the Spiritcallers), ringed with the Kin each frame. */
@@ -3089,7 +3090,7 @@ export class KinView {
       slot, id: p.id, sex, outfit: outfitOf(p.drawRole), feet: p.feet, q, scale, tribe: p.drawTribe,
       tint: 0.92 + 0.14 * seedU(p.id * 2654435761, 32), hair: 0.75 + 0.5 * seedU(p.id * 2654435761, 33),
       seen: this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(p.feet).addScaledVector(p.dir, 0.9 * scale), (body ? 3.5 : 1.4) * scale)),
-      near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1, veil: (this.stepping.get(p.id)?.light ?? 0) > 0 ? 3.01 + 0.99 * this.stepping.get(p.id)!.light : this.shades.get(p.id)?.own && p.veilW <= 0 ? 3 : p.veilW > 0 ? p.veilW : p.feverW > 0.01 ? 1 + p.feverW : 0,
+      near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1, veil: (this.stepping.get(p.id)?.light ?? 0) > 0 ? steppingVeil(this.stepping.get(p.id)!) : this.shades.get(p.id)?.own && p.veilW <= 0 ? 3 : p.veilW > 0 ? p.veilW : p.feverW > 0.01 ? 1 + p.feverW : 0,
       clip: pose.a.clip, frame: a0, clipB: pose.b.clip, frameB: b0, blend: pose.w, frame1: a1, frac: fa, frameB1: b1, fracB: fb, drop: p.slope.drop,
       body, carry: p.carryVis && !body, basket: p.basket, workProp: p.act !== DO_GATHER && !body, dust, flame: p.drawRole === ROLE_EMBER ? p.fire * (this.stepping.get(p.id)?.there ?? 1) : 0, distance: d,
       torch: this.torchOf(p),

@@ -26,7 +26,7 @@ import { WarFx, type WarCast, type WarLand, type WarOne } from './warFx';
 import { GatherFx, type GatherCast } from './gatherFx';
 import type { TerrainTextures } from './terrainTextures';
 import { GATHER_LOOK } from './spellLooks';
-import { GATHER_FLY, STEP_FLY, StepFx, stepBody, type StepCast, type StepJump } from './stepFx';
+import { GATHER_FLY, STEP_FLY, StepFx, stepBody, type Stepping, type StepCast, type StepJump } from './stepFx';
 import { HostFx, type HostCast, type HostLand, type HostOne } from './hostFx';
 import { VeilFx, type VeilBank, type VeilCast, type VeilEnd, type VeilOne } from './veilFx';
 import { FeverFx, type FeverCloud, type FeverFlight, type FeverSick } from './feverFx';
@@ -495,7 +495,7 @@ export class SpellView {
   readonly torn: StepFx;
   /** Spirit Step's look (src/render/stepFx.ts), and who is on one now (id -> light, there: kin.ts draws them so). */
   readonly step: StepFx;
-  readonly stepping = new Map<number, { light: number; there: number }>();
+  readonly stepping = new Map<number, Stepping>();
   /** Shadow Host's look (src/render/hostFx.ts), and the last phantom's end shown. */
   readonly host: HostFx;
   private popSeen = -1;
@@ -739,7 +739,7 @@ export class SpellView {
         const t = (now - j.at) / 10;
         const far = j.spell === SPELL_GATHER;
         if (!j.who.length || t > (far ? 2.6 : 1.8)) continue;
-        const b = stepBody(Math.max(0, t), far ? GATHER_FLY : STEP_FLY);
+        const b: Stepping = { ...stepBody(Math.max(0, t), far ? GATHER_FLY : STEP_FLY), ember: far };
         for (const w of j.who) this.stepping.set(w.id, b);
         (far ? torn : sJumps).push({ from: this.dirAt(j.a, new THREE.Vector3()), to: this.dirAt(j.b, new THREE.Vector3()), t: Math.max(0, t), ways: j.who.map((w) => ({ a: this.dirAt(w.a, new THREE.Vector3()), b: this.dirAt(w.b, new THREE.Vector3()) })) });
       }
