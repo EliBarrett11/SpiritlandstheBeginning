@@ -13,6 +13,11 @@ export const LEFT_OUT = [
   /^people\/u10O_(band|tufts)(_n)?\./, /^people\/u10S_(band|snake_[fs])(_n)?\./,
   /^people\/u3_feathers(_n)?\./, /^people\/u5_(drum|rattle)_n\./, /^people\/u_(wraps_[cn]|shield_face)\./,
   /^people\/(man|woman)_(lash|teeth)\./, /^people\/today\.jpg$/,
+  // The shared warriors' clothes and building cloths from before every tribe had its own: only ?proof=0 (dev server) asks
+  // for them. (u3_legwrap, u5_drum, u5_rattle and the bodies are still worn.)
+  /^people\/(man|woman)_(ember|shade|shield3|truth)(_lo)?\.json$/, /^people\/(man|woman)_(body|head)_c_ember\.jpg$/,
+  /^people\/u3_(harness|necklace|pouch|sash|skirt)(_n)?\./, /^people\/u5_(boot|cuff|feathers|poncho|robe|sleeve|yoke)(_n)?\./, /^people\/u(6|9)_/,
+  /^textures\/kit-decals\.png$/,
   // Detail levels and bump maps that are not drawn.
   /^people\/Hair_\w+_LOD0\./, /^people\/(Hair_S_LowPonytail_Group0_LOD3|Beard_S_Full_Group0_LOD2)\./,
   /^textures\/(plants|unitcards)-normal\.bc5$/,

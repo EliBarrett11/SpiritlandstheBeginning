@@ -49,6 +49,8 @@ import { MapMarkers, MARK_FOOD, MARK_GOODS, MARK_HERD, MARK_SKY, TRIBE_MARK } fr
 import { HerdMemory } from './ui/herdMemory';
 import { HoverShape, logsTarget, treeTarget, type HoverTarget } from './render/hoverShape';
 import { AlertFeed } from './ui/alerts';
+import { music } from './ui/music';
+import { fightSize, within } from './ui/musicMatch';
 import { CampfireFx } from './render/campfireFx';
 import { fogU, heatU, jungleMistU, outlineU, PostChain, rainMistU, gradeAt, gradeU, shimmerU, type Effects } from './render/post';
 import { GATHER_LOOK, MOUNTAIN_LOOK, lookNum } from './render/spellLooks';
@@ -1479,6 +1481,25 @@ async function boot(): Promise<void> {
       combatUi.ping(d.multiplyScalar(R + heightField.groundDir(d.x, d.y, d.z)), performance.now() / 1000);
     },
   );
+  // Step 192: the music follows the match: the time of day where the camera looks, fights, your Spirit Circle, the end.
+  budget.register('Music', 0.05);
+  let musicAt = -1e9;
+  const tellMusic = (now: number): void => {
+    if (now - musicAt < 500 || loading.shown || net?.replaying) return;
+    musicAt = now;
+    const F = cam.rig.focus.toArray([] as number[]), circle = world.units.circleCentreOf(PLAYER_VILLAGE), M = world.match;
+    const mine = M.sides.indexOf(PLAYER_VILLAGE), out = mine >= 0 && M.outAt[mine] >= 0;
+    music.set({
+      tribe: PLAYER_VILLAGE % 4,
+      match: true,
+      part: skyRun.frame ? dayPart(frameSun(skyRun.frame, day.hour), F, localHour(skyRun.frame, frameSun(skyRun.frame, day.hour), F)) : 'day',
+      fight: fightSize(world, PLAYER_VILLAGE, F, R, (u) => !fogMap || (world.vision.sees(PLAYER_VILLAGE % 4, u.point) && !world.units.hiddenFrom(u, PLAYER_VILLAGE % 4))),
+      circle: !!circle && cam.rig.altitude < 60 && within(circle, F, 18, R),
+      seconds: world.tick / 10,
+      end: M.winner === PLAYER_VILLAGE ? 'win' : M.endedAt >= 0 || out ? 'lose' : null,
+    });
+  };
+  if (matchMode && !viewMode && !unitView) music.start(PLAYER_VILLAGE % 4);
   // Step 133: a spell shakes the screen only where the player can see it happen.
   shakeGate.felt = (at) => (onScreen(at, cam.camera) && (!fogMap || fogMap.at(at.x, at.y, at.z) > 0.9) ? 1 : 0);
   if (viewMode || unitView) alerts.el.style.display = 'none';
@@ -2035,6 +2056,8 @@ async function boot(): Promise<void> {
     /** Step 160, tools: the online match (its Lockstep, the game it feeds), or null. */
     online: net && { net, game: () => netGame, screens: () => screens, match: netMatch },
     /** Step 12a: spells for the tools: fill a tribe, select its Spiritcaller, cast (target: a unit direction), state, costs. */
+    /** Step 192, tools: what music plays, and why. */
+    music: () => music.info,
     /** Step 15b, tools: the match (sides, out, winner, tallies), the screens, and ending it now for a shot. */
     match: {
       info: () => ({ sides: [...world.match.sides], outAt: [...world.match.outAt], winner: world.match.winner, endedAt: world.match.endedAt, tally: world.match.tally.map((t) => ({ ...t })), paused: screens?.paused ?? false, speed: screens?.speedX ?? 1 }),
@@ -3848,6 +3871,7 @@ async function boot(): Promise<void> {
       budget.report('Fog', performance.now() - t0);
     }
     if (!viewMode && !unitView) alerts.update(now / 1000);
+    if (matchMode && !viewMode && !unitView) budget.measure('Music', () => tellMusic(now));
     updateInspect();
     if (minimap.el.isConnected) {
       minimap.update(cam.rig.up.toArray(), cam.rig.forward.toArray(), footprint, mapDots, now);

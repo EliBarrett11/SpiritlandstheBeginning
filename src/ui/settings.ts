@@ -17,10 +17,13 @@ export interface Settings {
   grassDensity: number;
   /** Step 160: the name other players see online. */
   playerName: string;
+  /** Step 192: background music, and how loud (0 .. 100). */
+  music: boolean;
+  musicVolume: number;
 }
 
 const KEY = 'spiritlands.settings.v1';
-const DEFAULTS: Settings = { graphics: null, graphicsChosen: false, edgeScroll: true, seeThrough: true, tribeRings: false, lightning: true, grassDensity: 1, playerName: '' };
+const DEFAULTS: Settings = { graphics: null, graphicsChosen: false, edgeScroll: true, seeThrough: true, tribeRings: false, lightning: true, grassDensity: 1, playerName: '', music: true, musicVolume: 60 };
 
 function load(): Settings {
   try {
