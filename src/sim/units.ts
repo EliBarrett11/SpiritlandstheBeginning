@@ -201,6 +201,8 @@ export type QueuedOrder =
 const LINE_UP: ReadonlySet<string> = new Set(['build', 'attack', 'attackMove', 'guard', 'patrol', 'postTower', 'trainAt', 'pray', 'worship', 'crack', 'repair', 'craft', 'board', 'gather', 'lookout', 'steal']);
 /** Step 176: the orders someone lying on the ground remembers and carries out once up. */
 const WHEN_UP: ReadonlySet<string> = new Set([...LINE_UP, 'moveUnits', 'chop', 'stop', 'enterHut', 'holdGround', 'chant', 'cast']);
+/** Step 186: the commands (tests and workshops) that reach a Spiritcaller even in the middle of a cast. */
+const MID_CAST: ReadonlySet<string> = new Set(['warp', 'heal', 'despawn', 'toggleCarry']);
 
 /** Step 7c: what a unit is doing to its body. */
 export const ALIVE = 0;
@@ -1394,7 +1396,7 @@ export class Units {
       manaTakers: (v) => this.manaTakers(v),
       quake: (at, r, village, wave) => this.quake(at, r, village, wave),
       rift: (at, pts, village) => this.rift(at, pts, village),
-      shoveOff: (a, b, r, d) => this.shoveOff(a, b, r, d),
+      shoveOff: (a, b, r, d, v) => this.shoveOff(a, b, r, d, v),
       block: (pts, on) => { for (const pt of pts) this.paths.setHot(pt, on); },
       wave: (at, r, d, v) => this.wave(at, r, d, v),
       strike: (at, v) => this.starStrike(at, v),
@@ -2007,7 +2009,7 @@ export class Units {
   /** Step 64: a Spiritcaller is told to pray at the Hall: she walks to its altar (if she can get up) and kneels. */
   private hallPray(id: number): void {
     const u = this.byId(id), H = this.hall;
-    if (!H || !u || u.type !== CALLER || u.state !== ALIVE || u.phantomT || u.vessel || H.used[u.village]) return;
+    if (!H || !u || u.type !== CALLER || u.state !== ALIVE || u.phantomT || u.vessel || this.casting(u) || H.used[u.village]) return;
     const spot = this.hallKneel()!;
     this.clearWork(u, false);
     this.stopAct(u);
@@ -2071,10 +2073,17 @@ export class Units {
     }
   }
 
+  /** Step 186 (Elliott): a Spiritcaller whose cast has begun (its charge spent). Until the spell is away she stands fast,
+   * weapons, fire and the land don't touch her, and her orders wait; only another tribe's spell breaks it off (the
+   * charge is then lost). */
+  private casting(u: Unit | undefined): boolean {
+    return !!u && u.type === CALLER && u.state === ALIVE && u.order === ORDER_CAST && u.castTick >= 0;
+  }
+
   /** A Spiritcaller is told to cast: refused with no charge; otherwise she walks into range (if she must). */
   private castOrder(id: number, spell: number, target: readonly number[], unit = 0): void {
     const u = this.byId(id);
-    if (!u || u.type !== CALLER || u.state !== ALIVE || u.phantomT || !(spell >= 0 && spell < SPELL_COUNT)) return;
+    if (!u || u.type !== CALLER || u.state !== ALIVE || u.phantomT || this.casting(u) || !(spell >= 0 && spell < SPELL_COUNT)) return;
     const T = this.spells.tribes[u.village];
     if (!T || T.charges[spell] <= 0 || !SPELLS[spell].ready) return;
     this.clearWork(u, false);
@@ -2153,6 +2162,7 @@ export class Units {
 
   /** Casting Spiritcallers: in range she stops and the cast begins (a charge spent); when it ends, the spell lands. */
   private castTick(): void {
+    const done: Unit[] = [];
     for (const u of this.list) {
       if (u.order !== ORDER_CAST || u.type !== CALLER) continue;
       if (u.state !== ALIVE) {
@@ -2182,8 +2192,11 @@ export class Units {
         if (isLandSpell(u.spell)) this.spells.land(u.spell, u.village, u.p, u.castAt);
         else this.magic(u);
         this.endCast(u);
+        // Step 186: then what she was told meanwhile.
+        if (u.later.length && (u.state as number) === ALIVE) done.push(u);
       }
     }
+    if (done.length) this.takeLater(done);
   }
 
   private endCast(u: Unit): void {
@@ -2270,6 +2283,7 @@ export class Units {
         const d = isqrt(dist2(u.p, b.to));
         const f = 1000 - Math.trunc((d * 600) / R); // 1000 at the middle, 400 at the edge
         const own = u.id === b.caster;
+        if (own && this.casting(u)) continue; // (step 186: her own spells never break off her cast)
         const dmg = own ? 0 : Math.trunc((M.dmg * f) / 1000);
         // The weak fly far, the strong less: the throw shrinks with their health (a Kin throwCm at the middle).
         const thrownCm = Math.trunc((M.throwCm * f * (COMBAT.hp[0] + M.throwEven)) / (1000 * (this.hpMax(u) + M.throwEven)));
@@ -2342,7 +2356,7 @@ export class Units {
     const pullStep = unitsFromCm(Math.trunc((M.pullStepCm * s) / 1000));
     for (const u of this.peopleNear(w.p, pull)) {
       if (u.state !== ALIVE && u.state !== DOWN) continue;
-      if (u.vessel || u.inside || u.onTower) continue;
+      if (u.vessel || u.inside || u.onTower || (this.isCasterOf(u, w.village) && this.casting(u))) continue;
       const d2 = dist2(u.p, w.p);
       if (d2 <= core * core) {
         // Caught: lifted, spun and flung a random way, hurt by the landing (throwDmg).
@@ -2578,11 +2592,11 @@ export class Units {
   }
 
   /** Wall of Earth: people within r of the wall's line are pushed off to the side they stand on (dist away). */
-  private shoveOff(a: readonly number[], b: readonly number[], r: number, dist: number): void {
+  private shoveOff(a: readonly number[], b: readonly number[], r: number, dist: number, village: number): void {
     const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     const L2 = dot(ab, ab);
     for (const u of this.list) {
-      if (u.state !== ALIVE && u.state !== DOWN) continue;
+      if ((u.state !== ALIVE && u.state !== DOWN) || (this.isCasterOf(u, village) && this.casting(u))) continue;
       const ap = [u.p[0] - a[0], u.p[1] - a[1], u.p[2] - a[2]];
       const t = L2 ? Math.max(0, Math.min(1024, Math.trunc((dot(ap, ab) * 1024) / L2))) : 0;
       const c: V = [a[0] + Math.trunc((ab[0] * t) / 1024), a[1] + Math.trunc((ab[1] * t) / 1024), a[2] + Math.trunc((ab[2] * t) / 1024)];
@@ -2622,6 +2636,7 @@ export class Units {
     for (const u of this.list) {
       if ((u.state !== ALIVE && u.state !== DOWN) || u.inside) continue;
       const own = this.isCasterOf(u, village);
+      if (own && this.casting(u)) continue;
       const d2v = dist2(u.p, at);
       if (d2v >= R * R) continue;
       const d = isqrt(d2v);
@@ -2659,6 +2674,7 @@ export class Units {
     for (const u of this.list) {
       if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || dist2(u.p, at) > r * r) continue;
       const own = this.isCasterOf(u, village);
+      if (own && this.casting(u)) continue;
       this.credit(u, village);
       if (!own) this.hurtUnit(u, LV.bombDmg, null, at);
       this.fling(u, at, LV.bombKnockCm);
@@ -2906,6 +2922,7 @@ export class Units {
     for (const u of this.list) {
       if ((u.state !== ALIVE && u.state !== DOWN) || u.inside || dist2(u.p, at) > r * r) continue;
       const own = this.isCasterOf(u, v);
+      if (own && this.casting(u)) continue;
       this.credit(u, v);
       if (!own) this.hurtUnit(u, E.dmg, null, at);
       this.fling(u, at, E.knockCm);
@@ -3372,7 +3389,7 @@ export class Units {
       }
       const r = unitsFromCm(LAND.gate.ringCm);
       for (const u of this.list) {
-        if (u.village !== g.village || u.state !== ALIVE || u.inside || u.gateT > T) continue;
+        if (u.village !== g.village || u.state !== ALIVE || u.inside || u.gateT > T || this.casting(u)) continue;
         const inA = dist2(u.p, g.a) <= r * r, inB = !inA && dist2(u.p, g.b) <= r * r;
         if (!inA && !inB) continue;
         const to = inA ? g.b : g.a;
@@ -4025,6 +4042,9 @@ export class Units {
     const sent = (cmd as { ids?: readonly number[] }).ids;
     if (sent && sent.some((id) => this.byId(id)?.tranceT)) cmd = { ...cmd, ids: sent.filter((id) => !this.byId(id)?.tranceT) } as UnitCommand;
     this.keepForLater(cmd);
+    // Step 186 (Elliott): nothing her own player orders breaks off a cast: she does it once the spell is away.
+    const told = (cmd as { ids?: readonly number[] }).ids;
+    if (told && !MID_CAST.has(cmd.kind) && told.some((id) => this.casting(this.byId(id)))) cmd = { ...cmd, ids: told.filter((id) => !this.casting(this.byId(id))) } as UnitCommand;
     // Step 12b: an order of yours: those Kin are no longer on a job they took on their own.
     const ids = (cmd as { ids?: readonly number[] }).ids;
     this.freed.clear();
@@ -4381,14 +4401,17 @@ export class Units {
     return u.order === ORDER_MOVE || u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_HAUL || u.order === ORDER_GATHER || (u.order === ORDER_TASK && u.queue.length > 0);
   }
 
-  /** Step 176: whoever is thrown or down takes the order once up (a new order replaces those kept, unless Shift). */
+  /** Step 176: whoever is thrown or down takes the order once up (a new order replaces those kept, unless Shift). Step
+   * 186: a Spiritcaller in the middle of a cast, once it is done. */
   private keepForLater(cmd: UnitCommand): void {
-    if (!WHEN_UP.has(cmd.kind)) return;
-    const ids = cmd.kind === 'cast' ? [cmd.id] : (cmd as { ids: readonly number[] }).ids;
+    if (MID_CAST.has(cmd.kind)) return;
+    const ids = cmd.kind === 'cast' || cmd.kind === 'hallPray' ? [cmd.id] : (cmd as { ids?: readonly number[] }).ids;
+    if (!ids) return;
+    const up = WHEN_UP.has(cmd.kind);
     for (const id of ids) {
       const u = this.byId(id);
-      if (!u || (u.state !== FLYING && u.state !== DOWN)) continue;
-      if (!cmd.queue) u.later.length = 0;
+      if (!u || !((up && (u.state === FLYING || u.state === DOWN)) || this.casting(u))) continue;
+      if (!(cmd as { queue?: boolean }).queue) u.later.length = 0;
       if (u.later.length < ECONOMY.queueMax) u.later.push(cmd);
     }
   }
@@ -4404,7 +4427,7 @@ export class Units {
       }
       u.later.length = 0;
     }
-    for (const [c, ids] of kept) this.apply(c.kind === 'cast' ? c : ({ ...c, ids } as UnitCommand));
+    for (const [c, ids] of kept) this.apply(c.kind === 'cast' || c.kind === 'hallPray' ? c : ({ ...c, ids } as UnitCommand));
   }
 
   /** Step 102: ids whose own job (not your order) the command being applied ends. */
@@ -7983,7 +8006,7 @@ export class Units {
     for (const t of fall) this.uprootTree(t, at, false);
     for (const u of this.list) {
       // Step 50 (Elliott): her own quake throws her down too (it never hurts her).
-      if (u.state !== ALIVE || u.inside || dist2(u.p, at) >= r * r) continue;
+      if (u.state !== ALIVE || u.inside || dist2(u.p, at) >= r * r || (this.isCasterOf(u, village) && this.casting(u))) continue;
       this.clearWork(u, true);
       this.leaveLife(u);
       this.stopAct(u);
@@ -8068,7 +8091,10 @@ export class Units {
       this.clearWork(u, true);
       this.leaveLife(u);
       this.stopAct(u);
-      if (u.order === ORDER_CAST) this.endCast(u);
+      if (u.order === ORDER_CAST) {
+        this.endCast(u);
+        u.later.length = 0;
+      }
       u.order = ORDER_NONE;
       u.running = false;
       u.walking = false;
@@ -9451,7 +9477,7 @@ export class Units {
         }
         u.press = pushL > RU.pressAt ? u.press + 1 : 0;
         // Step 10b: standing ground never gives way.
-        if (u.press >= RU.pressTicks && !u.hold) step = scaleTo(pushT, RU.sidestep);
+        if (u.press >= RU.pressTicks && !u.hold && !this.casting(u)) step = scaleTo(pushT, RU.sidestep);
       }
       // Uphill is slower.
       if (want > 0) {
@@ -9562,7 +9588,7 @@ export class Units {
         // Step 8: so do the dancers and those sitting at the fire.
         if ((u.eve === EVE_DANCE && u.acting) || (u.eve === EVE_SEAT && !u.walking)) pinned[k] = 1;
         // Step 10b: a warrior standing its ground, or striking a dummy, holds its place.
-        if ((u.hold && !u.walking) || (u.order === ORDER_ATTACK && u.acting)) pinned[k] = 1;
+        if ((u.hold && !u.walking) || (u.order === ORDER_ATTACK && u.acting) || this.casting(u)) pinned[k] = 1;
       }
       this.bucket();
       for (const q of dl) dirty[q] = 0;
@@ -9620,7 +9646,7 @@ export class Units {
     // Step 92: an Ashlands hot vent scalds whoever stands on it (not a balloon's crew, not someone afloat).
     if (this.tickNo % ASH_RULES.ventEveryTicks === 0 && this.vent.includes(1))
       for (const u of list)
-        if (u.state === ALIVE && u.point >= 0 && this.vent[u.point] && !u.vessel && !(u.floatT > this.tickNo)) this.hurtUnit(u, ASH_RULES.ventHurt, null, u.p);
+        if (u.state === ALIVE && u.point >= 0 && this.vent[u.point] && !u.vessel && !(u.floatT > this.tickNo) && !this.casting(u)) this.hurtUnit(u, ASH_RULES.ventHurt, null, u.p);
     if (this.ringsToFix.size) this.fixRings();
     this.tickNo++;
     this.version++;
@@ -10008,6 +10034,12 @@ export class Units {
       const here = v.kind === BOAT ? this.vessels.posOf(ashore[Math.min(ashore.length - 1, n - 1)]) : this.deep(p, pt) ? at : p;
       u.p[0] = here[0]; u.p[1] = here[1]; u.p[2] = here[2];
       u.point = this.graph.nearest(here, lp);
+      if (this.casting(u)) {
+        // Step 186: put ashore mid-cast she casts on, and walks after.
+        this.setTarget(u, u.p);
+        if (walkTo) u.later = [{ kind: 'moveUnits', ids: [u.id], target: this.offset(walkTo, this.basis(walkTo), a, b) }];
+        continue;
+      }
       this.halt(u);
       if (maker) this.goLife(u);
       else if (walkTo) {
@@ -10280,6 +10312,7 @@ export class Units {
 
   /** Takes on an enemy it found itself; it goes back to `resume` (its order before) when the fight ends. */
   private autoFight(u: Unit, foe: Unit): void {
+    if (this.casting(u)) return;
     // Step 16a: only Emberthrowers fight from a vessel, and only they can reach someone in one.
     if ((u.vessel || foe.vessel) && u.role !== ROLE_EMBER) return;
     const resume = u.order === ORDER_ATTACK ? u.resume : u.order;
@@ -10362,6 +10395,8 @@ export class Units {
   private hurtUnit(t: Unit, dmg: number, from: Unit | null, src: readonly number[], weapon = false): void {
     if (!(this.fightable(t) || t.state === FLYING) || dmg <= 0) return;
     if (t.phantomT) return this.vanish(t);
+    // Step 186: mid-cast only spells hurt her.
+    if (weapon && this.casting(t)) return;
     // Step 30: a Spirit Ward ripples where it is struck; weapons and fireballs do half.
     if (t.wardT > this.tickNo) {
       this.wardHit(t, src, !weapon);
@@ -10455,6 +10490,7 @@ export class Units {
 
   /** Step 54: a melee enemy pulls someone out of a tower: down at its door, knocked over. */
   private pullOut(u: Unit, by: Unit): void {
+    if (this.casting(u)) return; // (step 186: not before her spell is away)
     this.offTower(u);
     this.knock(u, by.p, unitsFromCm(COMBAT.pullOutCm), true);
   }
@@ -10475,7 +10511,7 @@ export class Units {
       if (!geyserBlows(g, this.tickNo)) continue;
       const v = g.pos;
       for (const u of this.list) {
-        if ((u.state !== ALIVE && u.state !== DOWN) || u.vessel || dist2(u.p, v) > reach * reach) continue;
+        if ((u.state !== ALIVE && u.state !== DOWN) || u.vessel || this.casting(u) || dist2(u.p, v) > reach * reach) continue;
         // Right on the vent there is no "away": thrown the way they face (backwards off it).
         const src = dist2(u.p, v) < unitsFromCm(30) * unitsFromCm(30) ? [u.p[0] + u.h[0], u.p[1] + u.h[1], u.p[2] + u.h[2]] : v;
         this.knock(u, src, knock);
@@ -10492,7 +10528,7 @@ export class Units {
       if (!blowsAt(b, k, this.tickNo)) continue;
       const v = [b.pos[k * 3], b.pos[k * 3 + 1], b.pos[k * 3 + 2]];
       for (const u of this.list) {
-        if ((u.state !== ALIVE && u.state !== DOWN) || u.vessel || dist2(u.p, v) > reach * reach) continue;
+        if ((u.state !== ALIVE && u.state !== DOWN) || u.vessel || this.casting(u) || dist2(u.p, v) > reach * reach) continue;
         // Right on the vent there is no "away": thrown inland, away from a point a metre out to sea.
         const off = unitsFromCm(100);
         const src = dist2(u.p, v) < unitsFromCm(40) * unitsFromCm(40) ? [v[0] + Math.trunc((b.sea[k * 3] * off) / 1024), v[1] + Math.trunc((b.sea[k * 3 + 1] * off) / 1024), v[2] + Math.trunc((b.sea[k * 3 + 2] * off) / 1024)] : v;
@@ -10509,6 +10545,8 @@ export class Units {
   /** Knocked over: thrown dist (units) away from src, rolling once or twice, then up again. */
   private knock(u: Unit, src: readonly number[], dist: number, weapon = false, out = false): void {
     if (u.state !== ALIVE && u.state !== DOWN) return;
+    // Step 186: mid-cast only spells throw her.
+    if (weapon && this.casting(u)) return;
     // Step 30: a Spirit Ward stops every spell's knockback and throw (it sparks).
     if (!weapon && u.wardT > this.tickNo) return this.wardHit(u, src, true);
     // Step 16a: a blast knocks the weak out of a vessel (into the water, or a long fall from a balloon); a Shieldbearer

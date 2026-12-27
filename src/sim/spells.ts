@@ -505,7 +505,7 @@ export interface SpellHost {
   /** Step 32: an Earthshake's rifts open (grid points): what stands on them is split. */
   rift(at: readonly number[], pts: readonly number[], village: number): void;
   /** Spell book: people within r (sphere units) of the segment a-b are pushed off it, dist (units) to its side. */
-  shoveOff(a: readonly number[], b: readonly number[], r: number, dist: number): void;
+  shoveOff(a: readonly number[], b: readonly number[], r: number, dist: number, village: number): void;
   /** Spell book: points that cannot be walked (a wall) or can again. */
   block(pts: readonly number[], on: boolean): void;
   /** Spell book: a wave (Rushing Tide) at `at`: people within r thrown up to dist away (units), building fires put out;
@@ -931,7 +931,7 @@ export class Spells {
       const [a, b] = Spells.wallEnds(from, at);
       const W = LAND.wall;
       this.walls.push({ pts: [...shape.pts], add: shape.pts.map((_, k) => shape.h1[k] - shape.h0[k]), until: this.tick + W.lastTicks, a, b });
-      this.host.shoveOff(a, b, unitsCm(W.coreCm + 60), unitsCm(W.shoveCm));
+      this.host.shoveOff(a, b, unitsCm(W.coreCm + 60), unitsCm(W.shoveCm), village);
       this.host.block(shape.pts, true);
     }
     if (spell === SPELL_MOUNTAIN) {
