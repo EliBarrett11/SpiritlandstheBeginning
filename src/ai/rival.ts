@@ -30,7 +30,7 @@ import { BUILD, COMBAT, FOOD } from '../sim/economy';
 import { GATHER_ENOUGH, GATHER_PLENTY, HEAP_ID, type Grove } from '../sim/food';
 import { GRID_N } from '../sim/planetConstants';
 import { SKY_RULES } from '../sim/skystone';
-import { ALIVE, CALLER, DO_CHOP, DO_PRAY, isWarrior, KIN, ORDER_STAY, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CAST, ORDER_CHOP, ORDER_GUARD, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
+import { ALIVE, CALLER, DO_CHOP, DO_PRAY, inFight, isWarrior, KIN, ORDER_STAY, ORDER_ACT, ORDER_AMOVE, ORDER_ATTACK, ORDER_BUILD, ORDER_CAST, ORDER_CHOP, ORDER_GUARD, ORDER_MOVE, ORDER_NONE, ORDER_TRAIN, ORDER_WANDER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SHIELD, ROLE_SINGER, ROLE_WANDERER, onSphere, unitsFromCm, type Unit } from '../sim/units';
 import {
   LAND, MAGIC, SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_EMBERS, SPELL_FEVER, SPELL_GATHER, SPELL_HAVEN, SPELL_HOST, SPELL_HOWL, SPELL_HUSH, SPELL_MEND, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_QUAKE,
   SPELL_DRAKE, SPELL_HUNGER, SPELL_SICK, SPELL_SPEAR, SPELL_STAR, SPELL_STEP, SPELL_SWARM, SPELL_SWIFT, SPELL_TRANCE, SPELL_VEIL, SPELL_WARD, SPELL_WIND, SPELLS, LIVE_SPELLS, unitsCm,
@@ -470,7 +470,7 @@ export class Rival {
     const w = this.world, U = w.units;
     if (this.plan.until && w.tick > this.plan.until && !this.onWave.size && !this.hunt.on) return this.changePlan();
     if (!this.waveIds.length || this.onWave.size || this.hunt.on) return;
-    const lost = this.waveIds.filter((id) => U.byId(id)?.state !== ALIVE).length;
+    const lost = this.waveIds.filter((id) => { const u = U.byId(id); return !u || !inFight(u); }).length;
     this.failed = lost >= 3 && ((U.kills[this.village] ?? 0) - this.waveKills) * 2 < lost ? this.failed + 1 : 0;
     this.waveIds = [];
     if (this.level > EASY && this.failed >= 2) this.changePlan();
@@ -1601,7 +1601,7 @@ export class Rival {
     const U = w.units;
     for (const id of [...this.onWave]) {
       const u = U.byId(id);
-      if (!u || u.state !== ALIVE) this.onWave.delete(id);
+      if (!u || !inFight(u)) this.onWave.delete(id);
     }
     const homeV = U.villagePos(this.village);
     const fwd = this.forwardBase();

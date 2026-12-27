@@ -271,7 +271,7 @@ export const LAND = {
    * hurt (heavePct of their health at the foot, twice that in the middle), buildings within ruinCm are wrecked outright and its trees torn out.
    * Step 136 (too easy to dodge): from the start of the cast until it stops erupting everyone within slowCm moves at
    * slowPct; the heave flings them high but not clear of the slopes, and they lie there downTicks. */
-  mountain: { radiusCm: 2000, heightCm: 2100, craterCm: 450, craterDepthCm: 500, ticks: 30, heaveTick: 8, heavePct: 35, throwMinCm: 400, throwMaxCm: 900, downTicks: 10, ruinCm: 1800, slowCm: 2500, slowPct: 75 },
+  mountain: { radiusCm: 2000, heightCm: 2100, craterCm: 450, craterDepthCm: 500, ticks: 30, heaveTick: 8, heavePct: 35, throwMinCm: 400, throwMaxCm: 900, downTicks: 20, ruinCm: 1800, slowCm: 2500, slowPct: 75 },
   /** Lava: volume (cm, summed over the cells it fills), what each cell keeps, how often it flows (ticks), how long
    * the crater pours (ticks), how hot a new cell is (1 heat a tick of cooling: about 2 minutes) and how soon after
    * its last inflow a cell starts to cool. */
@@ -291,6 +291,7 @@ export const LAND = {
   // open from the middle (riftArms arms, riftLenCm long, riftDepthCm deep, their lips raised lipCm): for good. Any
   // building with its middle within coreCm of the middle, or within riftCm of a rift point, is split and destroyed;
   // anyone standing on a rift falls in (fallPct of their health).
+  // Step 175: downTicks between waves; after the last wave they lie as long as after any knock-down.
   quake: { radiusCm: 1000, ampCm: 140, ticks: 80, eachTicks: 14, knockCm: 1000, waveTicks: 15, centreCm: 400, centrePct: 8,
     buildDmg: 150, buildEdgeDmg: 30, treePct: 18, riftTick: 30, riftArms: 3, riftLenCm: 950, riftStepCm: 140, riftDepthCm: 420,
     lipCm: 70, coreCm: 500, riftCm: 250, fallPct: 45, downTicks: 11 },

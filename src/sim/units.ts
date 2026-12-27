@@ -199,6 +199,8 @@ export type QueuedOrder =
   | { readonly kind: 'order'; readonly cmd: UnitCommand };
 /** Step 102: the orders that wait their turn when given with Shift (moves and chops did already). */
 const LINE_UP: ReadonlySet<string> = new Set(['build', 'attack', 'attackMove', 'guard', 'patrol', 'postTower', 'trainAt', 'pray', 'worship', 'crack', 'repair', 'craft', 'board', 'gather', 'lookout', 'steal']);
+/** Step 175: the orders someone lying on the ground remembers and carries out once up. */
+const WHEN_UP: ReadonlySet<string> = new Set([...LINE_UP, 'moveUnits', 'chop', 'stop', 'enterHut', 'holdGround', 'chant', 'cast']);
 
 /** Step 7c: what a unit is doing to its body. */
 export const ALIVE = 0;
@@ -210,6 +212,8 @@ export const DOWN = 2;
 export const DEAD = 3;
 /** Drowned in deep water (gone after UNIT_RULES.drownTicks; no body). */
 export const DROWNED = 4;
+/** Step 175: on its feet, or thrown or knocked down and soon up again. */
+export const inFight = (u: { readonly state: number }): boolean => u.state === ALIVE || u.state === FLYING || u.state === DOWN;
 export const STATE_NAMES = ['alive', 'flying', 'down', 'dead', 'drowned'] as const;
 
 /** Step 7c, debug actions (ORDER_ACT). */
@@ -784,6 +788,10 @@ export interface Unit {
   burnT: number;
   /** Step 50 (Elliott): thrown by her own spell (a Spiritcaller): the landing and the fall hurt, but never kill. */
   ownThrow: boolean;
+  /** Step 175: orders given while it was thrown or down, carried out once it is up. */
+  later: UnitCommand[];
+  /** Step 175: steady on its feet until this tick: shoves don't throw it (it has just got up). */
+  steadyT: number;
   /** Step 28: Call of Kin: the tick this Wanderer, kneeling, joins village callV (0: not called). */
   callT: number;
   callV: number;
@@ -2548,7 +2556,7 @@ export class Units {
 
   /** Step 136: thrown high through the air by a spell, tumbling (the Whirlwind's kind of throw): the further, the longer
    * and higher it flies. */
-  private fling(u: Unit, src: readonly number[], cm: number, downTicks: number = COMBAT.knockDown): void {
+  private fling(u: Unit, src: readonly number[], cm: number, downTicks: number = this.lieTicks(u)): void {
     if (u.state !== ALIVE && u.state !== DOWN) return;
     this.knock(u, src, unitsFromCm(cm));
     if ((u.state as number) !== FLYING) return; // a Spirit Ward or a canoe held it
@@ -3995,7 +4003,7 @@ export class Units {
       hp: type === CALLER ? COMBAT.callerHp : COMBAT.hp[ROLE_KIN], hurt: -1, foeU: 0, foeB: 0, auto: false, resume: ORDER_NONE, shoveAt: 0,
       chantOn: false, chantCool: 0, listen: 0, listenT: 0, converted: -1, revealed: -1, fireB: 0, errand: ERRAND_FIRE, lookout: false, lookT: 0, noticed: 0, douse: 0, backB: 0, guardSlot: -1, backIn: 0, castU: 0, hitV: -1, hitVT: 0,
       flyN: UNIT_RULES.flyTicks, downN: UNIT_RULES.downTicks, knock: 0, fallCm: 0, throwDmg: 0, deathBack: false, fightAt: [0, 0, 0],
-      feverT: 0, swiftT: 0, veilT: 0, wardT: 0, sickT: 0, sickPow: 0, sickN: 0, sickBy: -1, sickImm: 0, fearT: 0, burnT: 0, ownThrow: false, callT: 0, callV: 0, wildSit: false, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
+      feverT: 0, swiftT: 0, veilT: 0, wardT: 0, sickT: 0, sickPow: 0, sickN: 0, sickBy: -1, sickImm: 0, fearT: 0, burnT: 0, ownThrow: false, later: [], steadyT: 0, callT: 0, callV: 0, wildSit: false, fearPass: 0, fearFrom: [0, 0, 0], tranceT: 0, phantomT: 0, floatT: 0, gateT: 0, gathered: false,
       vessel: 0, vSeat: -1, board: 0, craft: 0, craftT: 0,
     };
     this.list.push(u);
@@ -4016,6 +4024,7 @@ export class Units {
     // Step 162: someone in a trance hears only the song: no order from their own tribe reaches them.
     const sent = (cmd as { ids?: readonly number[] }).ids;
     if (sent && sent.some((id) => this.byId(id)?.tranceT)) cmd = { ...cmd, ids: sent.filter((id) => !this.byId(id)?.tranceT) } as UnitCommand;
+    this.keepForLater(cmd);
     // Step 12b: an order of yours: those Kin are no longer on a job they took on their own.
     const ids = (cmd as { ids?: readonly number[] }).ids;
     this.freed.clear();
@@ -4370,6 +4379,32 @@ export class Units {
   /** Has an order running (a Shift order waits for it). */
   private ordered(u: Unit): boolean {
     return u.order === ORDER_MOVE || u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_HAUL || u.order === ORDER_GATHER || (u.order === ORDER_TASK && u.queue.length > 0);
+  }
+
+  /** Step 175: whoever is thrown or down takes the order once up (a new order replaces those kept, unless Shift). */
+  private keepForLater(cmd: UnitCommand): void {
+    if (!WHEN_UP.has(cmd.kind)) return;
+    const ids = cmd.kind === 'cast' ? [cmd.id] : (cmd as { ids: readonly number[] }).ids;
+    for (const id of ids) {
+      const u = this.byId(id);
+      if (!u || (u.state !== FLYING && u.state !== DOWN)) continue;
+      if (!cmd.queue) u.later.length = 0;
+      if (u.later.length < ECONOMY.queueMax) u.later.push(cmd);
+    }
+  }
+
+  /** Step 175: those just up carry out the orders kept for them, everyone with the same order together. */
+  private takeLater(up: readonly Unit[]): void {
+    const kept = new Map<UnitCommand, number[]>();
+    for (const u of up) {
+      for (const c of u.later) {
+        const ids = kept.get(c);
+        if (ids) ids.push(u.id);
+        else kept.set(c, [u.id]);
+      }
+      u.later.length = 0;
+    }
+    for (const [c, ids] of kept) this.apply(c.kind === 'cast' ? c : ({ ...c, ids } as UnitCommand));
   }
 
   /** Step 102: ids whose own job (not your order) the command being applied ends. */
@@ -7937,10 +7972,11 @@ export class Units {
 
   /**
    * Step 14e: an Earthshake knocks everyone standing within r of `at` off their feet (they drop what they were doing
-   * and get up after UNIT_RULES.downTicks). Friend and foe alike.
+   * and get up after LAND.quake.downTicks). Friend and foe alike.
    */
   private quake(at: readonly number[], r: number, village = -1, wave = 0): void {
     const Q = LAND.quake;
+    const last = (wave + 1) * Q.waveTicks >= Q.ticks;
     // Step 32: near the middle the shaking hurts (each wave); everyone standing in it is thrown down again.
     const cr = unitsFromCm(Q.centreCm);
     for (const u of this.list) {
@@ -7977,8 +8013,8 @@ export class Units {
       u.listenT = 0;
       u.knock = 0;
       u.fallCm = 0;
-      // (Step 32: down a moment, up, and down again at the next wave.)
-      u.downN = Q.downTicks;
+      // (Step 32: down a moment, up, and down again at the next wave. Step 175: after the last one they lie a beat.)
+      u.downN = last ? this.lieTicks(u) : Q.downTicks;
       if (!(u.foeU || u.foeB)) u.order = ORDER_NONE;
       u.running = false;
       u.walking = false;
@@ -7987,7 +8023,7 @@ export class Units {
       this.setTarget(u, u.p);
       u.speed = 0;
       u.state = DOWN;
-      u.stateT = Q.downTicks;
+      u.stateT = u.downN;
     }
   }
 
@@ -8155,6 +8191,7 @@ export class Units {
   /** Thrown, down, dead and drowned units: the throw, landing, getting up, and removal. Before moving. */
   private bodyTick(): void {
     const RU = UNIT_RULES;
+    const up: Unit[] = [];
     for (const u of this.list) {
       if (u.state === ALIVE) continue;
       if (u.state === FLYING) {
@@ -8197,9 +8234,12 @@ export class Units {
           // Step 11a: a fighter gets up still fighting; warriors stand where they landed.
           if (this.safe[u.point] === u.village && !u.foeU && !u.foeB && (u.type !== KIN || !isWarrior(u))) this.enterLife(u);
           else if (u.type === KIN && !isWarrior(u) && !u.foeU && !u.foeB) this.goLife(u);
+          u.steadyT = this.tickNo + COMBAT.steadyTicks;
+          if (u.later.length) up.push(u);
         }
       }
     }
+    if (up.length) this.takeLater(up);
     // The dead and drowned are gone when their time is up.
     let w = 0;
     for (const u of this.list) if (!((u.state === DEAD || u.state === DROWNED) && u.stateT <= 0)) this.list[w++] = u;
@@ -10466,6 +10506,11 @@ export class Units {
     }
   }
 
+  /** Step 175: how long someone knocked over now stays down. */
+  private lieTicks(u: Unit): number {
+    return COMBAT.knockDown + (Math.imul(u.id, 7) + this.tickNo) % (COMBAT.knockDownMore + 1);
+  }
+
   /** Knocked over: thrown dist (units) away from src, rolling once or twice, then up again. */
   private knock(u: Unit, src: readonly number[], dist: number, weapon = false, out = false): void {
     if (u.state !== ALIVE && u.state !== DOWN) return;
@@ -10502,7 +10547,7 @@ export class Units {
     const rolls = dist >= unitsFromCm(COMBAT.twoRollsCm) ? 2 : 1;
     u.knock = rolls;
     u.flyN = COMBAT.knockFly + (rolls - 1) * COMBAT.rollExtra;
-    u.downN = COMBAT.knockDown;
+    u.downN = this.lieTicks(u);
     u.stateT = u.flyN;
     u.killed = false;
     u.from[0] = u.p[0]; u.from[1] = u.p[1]; u.from[2] = u.p[2];
@@ -10723,7 +10768,7 @@ export class Units {
     const T = this.tickNo;
     let s: Unit | undefined, bd = unitsFromCm(COMBAT.singerCm) * unitsFromCm(COMBAT.singerCm);
     this.nearFighters(u.p, unitsFromCm(COMBAT.singerCm), (w) => {
-      if (w.role !== ROLE_SINGER || w.state !== ALIVE || w.vessel || !this.hostile(u, w)) return;
+      if (w.role !== ROLE_SINGER || !inFight(w) || w.vessel || !this.hostile(u, w)) return;
       const d = dist2(u.p, w.p);
       if (d < bd || (d === bd && s && w.id < s.id)) {
         bd = d;
@@ -10757,7 +10802,7 @@ export class Units {
       return;
     }
     const k = u.type === CALLER ? -1 : u.role;
-    const canShove = !!foe && (k === ROLE_KIN || k === ROLE_SHIELD) && T >= u.shoveAt && foe.state === ALIVE;
+    const canShove = !!foe && (k === ROLE_KIN || k === ROLE_SHIELD) && T >= u.shoveAt && foe.state === ALIVE && T >= foe.steadyT;
     const shove = canShove && this.rng.nextInt(COMBAT.shoveOdds) === 0;
     u.swingKind = shove ? 2 : this.rng.nextInt(2);
     if (shove) u.shoveAt = T + COMBAT.shoveTicks;
@@ -11072,7 +11117,7 @@ export class Units {
         const r = this.meleeReach(a) + unitsFromCm(100);
         if (dist2(a.p, t.p) > r * r) continue;
         this.hurtUnit(t, this.combat2 ? this.blowMods(a, t, h.shove, h.dmg) : h.dmg, a, a.p, true);
-        if (h.shove && !a.phantomT && (t.state === ALIVE || t.state === DOWN)) { // (step 165: a shadow has no weight to shove with)
+        if (h.shove && !a.phantomT && t.state === ALIVE && this.tickNo >= t.steadyT) { // (step 165: a shadow has no weight to shove with; step 175: nor anyone lying or just up)
           const lo = unitsFromCm(COMBAT.shoveCm[0]), hi = unitsFromCm(COMBAT.shoveCm[1]);
           this.knock(t, a.p, a.role === ROLE_SHIELD ? lo + this.rng.nextInt(hi - lo + 1) : lo, true);
         }
@@ -11662,7 +11707,7 @@ export class Units {
       mix(u.self); mix(u.carrier); mix(u.forSite); mix(u.stall); mix(u.stallP[0]);
       mix(u.hp); mix(u.hurt); mix(u.foeU); mix(u.foeB); mix(u.auto ? 1 : 0); mix(u.resume); mix(u.shoveAt); mix(u.chantOn ? 1 : 0); mix(u.chantCool);
       mix(u.listen); mix(u.listenT); mix(u.tribe); mix(u.village); mix(u.fireB); mix(u.errand); if (u.lookout) { mix(u.lookT); mix(u.noticed); } mix(u.douse); mix(u.backB); mix(u.guardSlot); mix(u.backIn); mix(u.castU); mix(u.hitV); mix(u.knock); mix(u.fallCm); mix(u.throwDmg); mix(u.fightAt[0]); mix(u.fightAt[1]); mix(u.fightAt[2]);
-      mix(u.ownThrow ? 1 : 0); mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.wardT); mix(u.sickT); mix(u.sickPow); mix(u.sickN); mix(u.sickBy); mix(u.sickImm); mix(u.fearT); mix(u.burnT); mix(u.callT); mix(u.callV); mix(u.wildSit ? 1 : 0); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
+      mix(u.ownThrow ? 1 : 0); mix(u.later.length); mix(u.steadyT); mix(u.feverT); mix(u.swiftT); mix(u.veilT); mix(u.wardT); mix(u.sickT); mix(u.sickPow); mix(u.sickN); mix(u.sickBy); mix(u.sickImm); mix(u.fearT); mix(u.burnT); mix(u.callT); mix(u.callV); mix(u.wildSit ? 1 : 0); mix(u.fearPass); mix(u.tranceT); mix(u.phantomT); mix(u.floatT); mix(u.gateT); mix(u.gathered ? 1 : 0);
       if (u.order === ORDER_GATHER || u.basket) { mix(u.basket); mix(u.load); mix(u.grove); mix(u.plant); mix(u.store); }
       mix(u.vessel); mix(u.vSeat); mix(u.board); mix(u.craft); mix(u.craftT);
       mix(u.nerve); mix(u.routed ? 1 : 0); mix(u.hitT); mix(u.hitKind); mix(u.hitBy); mix(u.atSide);

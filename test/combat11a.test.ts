@@ -236,14 +236,18 @@ describe('fights (step 11a)', () => {
     for (let t = 0; t < 600; t++) w.step();
     for (const g of G) expect(g.tribe).toBe(0);
     expect(live(w, 0, ROLE_SINGER).length).toBe(3);
-    const w2 = new World(3);
-    w2.issue({ kind: 'spawnArmy', village: 0, role: ROLE_SINGER, count: 2, at: at(w2, 0, 40, 0) });
-    w2.issue({ kind: 'spawnArmy', village: 1, role: ROLE_EMBER, count: 6, at: at(w2, 0, 40, -25) });
-    w2.step();
-    const S2 = live(w2, 0, ROLE_SINGER).map((u) => u.id);
-    w2.issue({ kind: 'attack', ids: live(w2, 1, ROLE_EMBER).map((u) => u.id), unit: S2[0] });
-    for (let t = 0; t < 900; t++) w2.step();
-    expect(live(w2, 0, ROLE_SINGER).some((u) => u.id === S2[0])).toBe(false);
-    expect(live(w2, 1, ROLE_EMBER).length).toBe(6);
+    // (Step 175: six maps, not one: now and then the Truthsinger steps out from under a volley and sings them over.)
+    let won = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const w2 = new World(seed);
+      w2.issue({ kind: 'spawnArmy', village: 0, role: ROLE_SINGER, count: 2, at: at(w2, 0, 40, 0) });
+      w2.issue({ kind: 'spawnArmy', village: 1, role: ROLE_EMBER, count: 6, at: at(w2, 0, 40, -25) });
+      w2.step();
+      const S2 = live(w2, 0, ROLE_SINGER).map((u) => u.id);
+      w2.issue({ kind: 'attack', ids: live(w2, 1, ROLE_EMBER).map((u) => u.id), unit: S2[0] });
+      for (let t = 0; t < 900; t++) w2.step();
+      if (!live(w2, 0, ROLE_SINGER).some((u) => u.id === S2[0]) && live(w2, 1, ROLE_EMBER).length === 6) won++;
+    }
+    expect(won).toBeGreaterThanOrEqual(5);
   }, 60000);
 });

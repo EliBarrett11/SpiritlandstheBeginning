@@ -29,7 +29,7 @@ import { COMBAT, ECONOMY, WAR } from '../sim/economy';
 import { seedU } from './kinLook';
 import { NEAR_M, NEAR_MAX, FADE_M, type PeopleView, type Posed, type Sex } from './people';
 import { BLOW_S, CAST_S, FIGHT_STAND, blowOf, fightGait } from './brawl';
-import { BRISK_FROM, GAITS, PEOPLE_ROLES, TWO_ROLLS_FROM_M, chopTime, clipSeconds, coughsFor, contactFrame, frameAt, livelier, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, STAND_OF, type ClipContext } from './peopleClips';
+import { BRISK_FROM, GAITS, PEOPLE_ROLES, TWO_ROLLS_FROM_M, chopTime, clipSeconds, coughsFor, contactFrame, frameAt, knockDownTime, livelier, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, STAND_OF, type ClipContext } from './peopleClips';
 import { steppingVeil, type Stepping } from './stepFx';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -2485,7 +2485,7 @@ export class KinView {
   }
 
   /** Step 150: seconds a knocked-over person takes to get up, and how long of it goes on after the rules have them standing. */
-  private static readonly RISE_S = 0.85;
+  private static readonly RISE_S = 1.1;
   private static readonly RISE_OVER_S = 0.25;
   /** The get-up's clip and where in it they come out of the roll, crouched (s). */
   private static readonly RISE_CLIP = 'knocked-down';
@@ -2556,7 +2556,7 @@ export class KinView {
     if (!t) return;
     // Getting up: begun so as to end RISE_OVER_S after the rules have them on their feet; walking off cuts it short.
     if (p.riseT > 0 || p.ust === ALIVE || (p.ust === DOWN && p.secLeft <= KinView.RISE_S - KinView.RISE_OVER_S)) p.riseT += dt;
-    if (p.ust === ALIVE && (p.riseT >= KinView.RISE_S || (p.speed > 0.6 && p.riseT > 0.72))) {
+    if (p.ust === ALIVE && (p.riseT >= KinView.RISE_S || (p.speed > 0.6 && p.riseT > KinView.RISE_S - 0.13))) {
       p.tumble = null;
       p.gu = null;
       p.tumbleCut = true;
@@ -2970,7 +2970,8 @@ export class KinView {
       else if (p.killed) clip = 'die-landed';
       else if (p.ust === DEAD) clip = p.knockFront ? 'die' : 'die-back';
       else clip = p.from.distanceTo(p.land) * R > TWO_ROLLS_FROM_M ? 'knocked-down-2' : 'knocked-down';
-      const s = { clip, t: p.fallT, hold: true };
+      const down = clip === 'knocked-down' || clip === 'knocked-down-2';
+      const s = { clip, t: down ? knockDownTime(clip as 'knocked-down', file.clips[clip], p.fallT, p.ust === DOWN ? p.secLeft : Infinity) : p.fallT, hold: true };
       return { a: s, b: s, w: 0 };
     }
     let a = this.newSide(p, p.rowA, file);

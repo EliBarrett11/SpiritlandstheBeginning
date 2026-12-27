@@ -283,6 +283,17 @@ export interface ClipsFile {
 
 export const clipSeconds = (c: ClipData): number => c.frames / c.fps;
 
+/** Seconds into the two knock-down clips where they lie flat on their back (their hips at their lowest). */
+const LIE_S = { 'knocked-down': 13 / 30, 'knocked-down-2': 23.5 / 30 } as const;
+/**
+ * Step 175: where a knock-down clip is `fallT` seconds after the throw: down on their back, lying there, and getting up
+ * so as to stand when the rules have them up (`left` seconds on the ground to go; Infinity while still in the air).
+ */
+export function knockDownTime(clip: keyof typeof LIE_S, c: ClipData, fallT: number, left: number): number {
+  const lie = LIE_S[clip];
+  return fallT < lie ? fallT : Math.max(lie, clipSeconds(c) - left);
+}
+
 /**
  * The frame of a clip at time t (s): loops wrap, held clips (and one-shots asked to hold) stop on their last frame.
  * Returns the two frames to blend and the fraction.

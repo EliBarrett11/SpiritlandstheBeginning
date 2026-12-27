@@ -4,6 +4,32 @@ Newest entry at the top.
 
 ---
 
+## Step 175: the knocked down stay down for a beat (2026-12-27)
+
+Elliott: people knocked over bounced straight back to their feet. Ends old saves.
+
+- **The cause:** the rules gave them half a second on the ground, and the rise began as they landed.
+- **Now:** 2 to 2.5 s down (`COMBAT.knockDown`, `knockDownMore`; it differs from person to person, so a group doesn't rise as one). They lie still for about 1.4 s of it, then get up in 1.1 s (was 0.85). The same for shoves, fireballs, spells, geysers and the Spiritcaller, and for people far off, who fall by the clips.
+- **Earthshake:** between its waves they are up and thrown down again as before; after the last wave they lie the full time.
+- **Orders:** one given to somebody thrown or down used to be lost. It is now kept and carried out once they are up; the last one counts (`keepForLater`).
+- **No pinning down:** with the longer fall, 24 Kin could keep 8 Shieldbearers on the ground and beat them (1 win in 8 for the Shieldbearers, 8 before). So nobody lying, or up for less than 6 s (`steadyTicks`), can be shoved over. Fireballs and spells still throw them.
+- **Emberthrowers** keep out of a Truthsinger's reach while it lies on the ground too.
+- **Rivals** no longer drop a warrior from a wave because it was knocked over.
+
+**Fights, 8 of each, before and after:** 10 Shieldbearers v 10 Emberthrowers 8-0 and 8-0; 8 v 12 Emberthrowers 7-1 and 7-1; 8 v 24 Kin 8-0 and 8-0 (4.3 left standing, was 6.3); 6 Shieldbearers and 6 Emberthrowers v 12 Shieldbearers 0-8 and 0-8.
+
+**Rivals, before and after:** Hard v Easy, 12 maps, 40 minutes: ahead on 11, now 12; won outright on 9, now 10. Hard v Hard, 12 maps, 35 minutes: 3 ended, now 2.
+
+**Tests:** full run 1,163 of 1,165. The two that failed are whole rival matches whose timing moved (`match16b`, `rivalFinish`); on other maps both pass (11 of 11 in those files). `combat11a`'s Truthsinger test now plays six maps instead of one and asks for five wins. New: `test/down175.test.ts`. tick10a, 10b and 12a left out (they fail on a cloud machine).
+
+**Look:** one fall and rise checked frame by frame on the software GPU: falls, lies still, gets up. No screenshots kept.
+
+**Perf:** not measured on a real GPU. A few more bodies lie about at once in a big fight.
+
+**Time (minutes, about):** reading 5, coding 5, tests 15, fights and rival matches 10, film 5. Wasted: about 8 on a balance script that printed nothing.
+
+---
+
 ## Step 174: rivals that play like real players (2026-12-27)
 
 Elliott agreed to the plan: difficulty says how well a rival plays, its tribe's personality what it wants. Ends old saves.

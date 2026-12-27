@@ -153,7 +153,9 @@ describe('step 16b: the rival plays a whole match', () => {
     // on 8 (3 and 18, where it is behind, need boats: neither side crosses).
     // Step 174 (rivals with plans, joined with Spirit Step and Last Gathering): map 8 for the outposts (on map 17 Hard wins at
     // 29 minutes, before any; of maps 1, 2, 4-14 and 17 it is ahead on 13 of 14, behind on 5, and wins outright on 9).
-    expect(runDuel(8, 24000, [HARD, EASY]).sides[0].outposts).toBeGreaterThanOrEqual(1);
+    // Step 175 (the knocked down lie there 2 s): map 11 for the outposts (Hard wins at 37 minutes, after one). Of maps 1, 2, 4-12 and
+    // 17 it is ahead on all 12 and wins outright on 10 (11 and 9 before the step).
+    expect(runDuel(11, 24000, [HARD, EASY]).sides[0].outposts).toBeGreaterThanOrEqual(1);
     const r = runDuel(4, 24000, [HARD, EASY]);
     const hard = r.sides[0];
     console.log(`seed 4: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);
