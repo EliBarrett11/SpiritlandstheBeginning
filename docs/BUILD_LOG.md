@@ -4,6 +4,28 @@ Newest entry at the top.
 
 ---
 
+## Step 171: Shadow Host (2026-12-26)
+
+The fifth of the seven remaining classic spells. Ends old saves.
+
+- **What it does:** eight shadow warriors (5 Shieldbearers, 3 Emberthrowers) rise at the target for 40 s under your orders. The enemy sees real warriors and fights them; they do no harm, and one hit turns each to smoke.
+- **Land and sky:** two more of them in Frostmoor; charges half as fast again in snow.
+- **The look** (`hostFx.ts`, `HOST_LOOK`): threads of her shadow run over the ground and pool; hair-thin cold light turns in the pool; they rise from low black smoke. Their own side sees them as dark figures with a thin cold edge and smoke off their heels; the enemy sees ordinary warriors.
+- **After the first film:** the smoke hid them as they rose (now low about their legs), the threads of light were thick, and their edge light washed whole shields lavender (now narrow and deeper).
+- **On the bar:** Shift+5. **Rivals** cast it against armies of six and more, from minute 10.
+
+**Tests:** 1,145 of 1,145 (tick10a, 10b and 12a left out as always on a cloud machine). `check:shaders` on the classic planet: 72 shaders accepted, at most 15 textures.
+
+**Rivals:** maps 1, 2, 4, 5, 7, 8, 10, 12, 14 and 17: Hard is ahead of Easy on all 10 and wins outright on 6.
+
+**Film:** three shots from the running game (cast, rising, fight), sent to Elliott.
+
+**Perf:** not measured on a real GPU. One laid pool per cast and smoke sprites; its warriors are ordinary people.
+
+**Time (minutes, about):** rules and look 35, tests and rivals 15, filming 60. Wasted: about 25 on film retakes (the film's far camera made the game enlarge smoke; a shot begun too early).
+
+---
+
 ## Step 170: Night Drake (2026-12-26)
 
 The fourth of the seven remaining classic spells. First built as a great bird of shadow; Elliott asked for a dragon that eats people and breathes fire, so it was rebuilt: our own design and name. Ends old saves.

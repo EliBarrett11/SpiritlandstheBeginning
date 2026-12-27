@@ -88,7 +88,7 @@ export class HostFx {
         const n1: N = mx_noise_float(vec3(q.mul(3.2), this.uT.mul(0.35))), n2: N = mx_noise_float(vec3(q.mul(7.5).add(n1), this.uT.mul(0.6)));
         const edge: N = smoothstep(1, 0.45, d.add(n1.mul(0.24)).add(n2.mul(0.1)));
         const c = lookColour(HOST_LOOK.darkColour), l = lookColour(HOST_LOOK.lightColour);
-        const vein: N = smoothstep(0.045, 0, n2.add(n1.mul(0.4)).abs()).mul(smoothstep(0.05, 0.45, mx_noise_float(vec3(q.mul(1.7).add(9.1), this.uT.mul(0.5))))).mul(edge).mul(this.num('vein'));
+        const vein: N = smoothstep(0.018, 0, n2.add(n1.mul(0.4)).abs()).mul(smoothstep(0.05, 0.45, mx_noise_float(vec3(q.mul(1.7).add(9.1), this.uT.mul(0.5))))).mul(edge).mul(this.num('vein'));
         m.colorNode = vec3(c.r, c.g, c.b).add(vec3(l.r, l.g, l.b).mul(vein));
         m.opacityNode = edge.mul(smoothstep(float(1.02), float(0.9), d)).mul(uK).mul(0.93);
         m.fog = true;
@@ -143,9 +143,9 @@ export class HostFx {
       }
       // Smoke lifting off the pool, thicker as they come.
       const k = smooth(1, 2, c.t) * (0.35 + 0.65 * c.k);
-      for (let i = 0; i < 2; i++) if (Math.random() < dt * 26 * k) {
+      for (let i = 0; i < 2; i++) if (Math.random() < dt * 20 * k) {
         const a = Math.random() * 6.283, q = Math.sqrt(Math.random()) * r * 0.75;
-        this.smoke.add(this.lift(c.to.clone().addScaledVector(e1, Math.cos(a) * q).addScaledVector(e2, Math.sin(a) * q), 1), up.clone().multiplyScalar(0.7 + 1.5 * c.k), 0.9 + 0.8 * c.k, 1.1, 1.5, 0.75);
+        this.smoke.add(this.lift(c.to.clone().addScaledVector(e1, Math.cos(a) * q).addScaledVector(e2, Math.sin(a) * q), 1), up.clone().multiplyScalar(0.4 + 0.5 * c.k), 0.8, 1, 1.4, 0.7);
       }
     }
     for (const z of lands) if (z.t < 2 && cam.distanceTo(z.at) < FAR_M) this.pool(`c${z.id}`, z.at, r, 1 - smooth(0.4, 2, z.t));
@@ -156,9 +156,10 @@ export class HostFx {
       shades++;
       if (d > 160) continue;
       const up = p.feet.clone().normalize();
-      // Rising: a column of black smoke that falls away from them, and a few cold sparks.
+      // Rising: black smoke that falls away from them, and a few cold sparks.
       if (p.t < 1.1) {
-        if (Math.random() < dt * 22) this.smoke.add(p.feet.clone().addScaledVector(up, 0.3 + Math.min(1.5, p.t * 2.2) * Math.random()).add(new THREE.Vector3(rnd(0.25), rnd(0.25), rnd(0.25))), up.clone().multiplyScalar(0.8), 0.8, 0.8, 1, 0.8);
+        // (Low about their legs, thinning as they stand: it must not hide them.)
+        if (Math.random() < dt * 20 * (1.1 - p.t)) this.smoke.add(p.feet.clone().addScaledVector(up, 0.1 + 0.5 * Math.random()).add(new THREE.Vector3(rnd(0.35), rnd(0.35), rnd(0.35))), up.clone().multiplyScalar(0.35), 0.5, 0.6, 0.7, 0.65);
         if (Math.random() < dt * 14) this.spawn(p.feet.clone().addScaledVector(up, 0.3).add(new THREE.Vector3(rnd(0.4), rnd(0.4), rnd(0.4))), up.clone().multiplyScalar(2.2), 0.8, 0.028, 0, light.clone().multiplyScalar(1.4), 0.8, 0);
       } else if (p.own && Math.random() < dt * (p.vel.length() > 0.5 ? this.num('trail') : this.num('trail') * 0.3) * (p.left < 5 ? 2 : 1))
         // (Only their own side sees the smoke come off them.)

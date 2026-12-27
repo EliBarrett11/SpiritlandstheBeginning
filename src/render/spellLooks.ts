@@ -572,12 +572,13 @@ export const HOST_LOOK: LookValues = {
   lightColour: '#93a8ff', // the cold light in it
   smokeColour: '#14141f', // its smoke where it thins
   shadeColour: '#050509', // what their own side sees them as
+  rimColour: '#4a62d6', // the cold light at their edges
   beadGlow: 1.2,
   pool: 5, // m across its middle
-  vein: 0.35,
+  vein: 0.25,
   // The shadows.
-  shade: 0.96, // how far their colours sink into the dark
-  shadeRim: 0.17, // the cold light at their edges
+  shade: 0.985, // how far their colours sink into the dark
+  shadeRim: 0.3, // the cold light at their edges
   trail: 7, // smoke a second off a runner
 };
 
