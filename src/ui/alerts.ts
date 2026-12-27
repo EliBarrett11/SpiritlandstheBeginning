@@ -61,7 +61,7 @@ export class AlertFeed {
   private foodLowAt = -1e9;
   private wasHungry = false;
   private nightTold = false;
-  /** Step 188: the vehicles (ids) told ready. */
+  /** Step 189: the vehicles (ids) told ready. */
   private readonly vessels = new Set<number>();
 
   constructor(
@@ -184,7 +184,7 @@ export class AlertFeed {
     this.wasHungry = hungry;
   }
 
-  /** Step 188: a new canoe or balloon of yours, once its maker has left it: where it is and how to use it. */
+  /** Step 189: a new canoe or balloon of yours, once its maker has left it: where it is and how to use it. */
   private watchVessels(me: number, now: number): void {
     for (const v of this.world.units.vessels.list) {
       if (!v.home || this.vessels.has(v.id) || v.emptySince < 0 || v.target) continue;

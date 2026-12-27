@@ -799,7 +799,7 @@ canvas { display: block; touch-action: none; }
 .map-filters .hud-btn.on { background: #b8874e; color: #1f1209; border-color: rgba(255, 222, 164, 0.8); }
 .minimap.big .daynight.with-sky { left: 50%; right: auto; transform: translateX(-50%); }
 
-/* Step 188: the panel of a Dock or Balloon Hut (yardPanel.ts). */
+/* Step 189: the panel of a Dock or Balloon Hut (yardPanel.ts). */
 .yard-panel { width: min(35em, calc(100vw - var(--col-w, 0px) - 1.5em)); gap: 0.55em; padding: 0.7em 0.9em 0.8em; box-sizing: border-box; }
 .yard-head { display: flex; align-items: center; justify-content: space-between; align-self: stretch; gap: 1em; }
 .yard-head .hud-count { font-size: 1.15em; }

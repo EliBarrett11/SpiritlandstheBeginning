@@ -13,7 +13,7 @@ export const ICON_WOOD = svg(
   `<circle cx="7" cy="16" r="3.6"/><circle cx="17" cy="16" r="3.6"/><circle cx="12" cy="8.2" r="3.6"/>` +
     `<circle cx="7" cy="16" r="1.2"/><circle cx="17" cy="16" r="1.2"/><circle cx="12" cy="8.2" r="1.2"/>`,
 );
-/** Step 188: an hourglass (how long it takes). */
+/** Step 189: an hourglass (how long it takes). */
 export const ICON_TIME = svg(`<path d="M6.5 3.5h11M6.5 20.5h11M8 3.5c0 5 3 6 4 8.5 1-2.5 4-3.5 4-8.5M8 20.5c0-5 3-6 4-8.5 1 2.5 4 3.5 4 8.5"/>`);
 /** A standing figure. */
 export const ICON_KIN = svg(`<circle cx="12" cy="5.5" r="2.6"/><path d="M12 8.5v7M7.5 11.5l4.5-2 4.5 2M9 21l3-5.5 3 5.5"/>`);

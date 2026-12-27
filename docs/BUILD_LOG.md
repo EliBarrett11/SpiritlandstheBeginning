@@ -4,21 +4,22 @@ Newest entry at the top.
 
 ---
 
-## Step 188: a panel for the Dock and the Balloon Hut (2026-12-27)
+## Step 189: a panel for the Dock and the Balloon Hut (2026-12-27)
 
 Elliott: "It needs to be much more clear how to construct these with elegant, smart UI showing the progress and details of construction of the vehicles as well. However you think is best." The rules did not change after step 187, so saves from it go on.
 
 - **Click a finished Dock or Balloon Hut** (`ui/yardPanel.ts`, what it says: `ui/yardInfo.ts`): a drawing of the vehicle in the tribe's colour fills from the ground up as the one furthest on is built, with its seats, wood and time. A row for each one being made (up to 5): its maker on the way and how far off, its logs, its bar, the seconds left, or that it needs wood; × calls it off. Eight dots count the tribe's vehicles, made and in work.
 - **Build a canoe / balloon** (T; +3 or Shift + T for three): the nearest idle Kin comes by itself. Right-clicking with your own Kin still works, and now says how many go. Delete calls off the last.
 - **Show ready** flies to the finished empty ones in turn, and counts down when one is about to fall apart.
-- **In the world:** a small sign with a bar over a busy Dock or Balloon Hut; a note when a vehicle is ready (click or Space flies there); "Climb in · 5 of 5 seats free" by the cursor over one with people selected.
+- **In the world** (Elliott 2026-12-27: no text boxes there, it floats over the building on hover and fades in and out): the vehicle itself floats over a hovered Dock or Balloon Hut and fills with colour as it is built, with a mark for each one ready or in work.
+- A note when a vehicle is ready (click or Space flies there); "Climb in · 5 of 5 seats free" by the cursor over one with people selected.
 - It wears the game's current look; the new UI look, once approved, can restyle its `.yard-` classes.
 
-**Tests:** TESTS_HERE New: `test/yardPanel188.test.ts`. The panel was looked at in a browser on its own; the whole game was not played on this machine.
+**Tests:** 1,196 passed, 16 skipped, before it was joined with step 188 and the sign over the building changed; JOIN_HERE New: `test/yardPanel189.test.ts`. The panel was looked at in a browser on its own; the whole game was not played on this machine.
 
-**Perf:** the panel is worked out every sixth frame and only while open, the signs only while something is made; not measured on a real GPU.
+**Perf:** the panel is worked out every sixth frame and only while open, the floating vehicle only while one is hovered; not measured on a real GPU.
 
-**Time, steps 187 and 188 (minutes, about):** reading 4, coding 5, tests TIME_HERE. Wasted: 1 on a test page that did not load.
+**Time, steps 187 and 189 (minutes, about):** reading 4, coding 5, tests 25. Wasted: 1 on a test page that did not load.
 
 ---
 

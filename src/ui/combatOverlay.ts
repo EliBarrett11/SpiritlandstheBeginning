@@ -9,6 +9,7 @@
 import * as THREE from 'three/webgpu';
 import { ROLE_WANDERER, type Unit } from '../sim/units';
 import type { Building } from '../sim/buildings';
+import { vehicleShapes } from './yardPanel';
 
 /** The tribes' bar colours (Bison red, Lion blue, Serpent green, Owl ochre: the style bible's dyes, brightened). */
 const TRIBE_BAR = ['#c8402c', '#3d6fc4', '#3f9a52', '#d2a234'];
@@ -30,9 +31,12 @@ export interface OverlaySources {
   /** The rules' tick and each building's last hit tick. */
   tick: () => number;
   buildingHurt: () => ReadonlyMap<number, number>;
-  /** Step 188: your Docks and Balloon Huts at work: the one furthest on (0..100), whether it waits for wood, and how many more. */
-  yards?: () => readonly { b: Building; boat: boolean; part: number; wait: boolean; more: number }[];
+  /** Step 189: your finished Dock or Balloon Hut under the pointer (null: none). */
+  yard?: () => YardSign | null;
 }
+
+/** Step 189: what floats over a hovered Dock or Balloon Hut: how far on the first is (0..100), how many in work and ready. */
+export interface YardSign { b: Building; boat: boolean; dye: string; part: number; wait: boolean; jobs: number; ready: number }
 
 interface Ping {
   at: THREE.Vector3;
@@ -44,6 +48,9 @@ export class CombatOverlay {
   private readonly g: CanvasRenderingContext2D;
   private readonly v = new THREE.Vector3();
   private readonly pings: Ping[] = [];
+  /** Step 189: the signs over yards, with how far each has faded in (under 0: waiting to). */
+  private readonly signs = new Map<number, { s: YardSign; a: number }>();
+  private signAt = 0;
   /** Places pinged lately (5 s each). */
   private readonly recent: Ping[] = [];
   ms = 0;
@@ -65,44 +72,53 @@ export class CombatOverlay {
     g.fillRect(x - w / 2, y, Math.max(0, w * frac), h);
   }
 
-  private yardSign(x: number, y: number, s: { boat: boolean; part: number; wait: boolean; more: number }): void {
-    const g = this.g, w = s.more ? 98 : 76, l = x - w / 2;
+  /**
+   * Step 189 (Elliott 2026-12-27: what appears in the world is in the world, not in a box; it floats over the building
+   * when hovered and fades in and out): the vehicle itself over a hovered Dock or Balloon Hut, a ghost that fills with
+   * colour as it is built, with a mark for each one more in work or ready below it. a: 0..1 how far it has faded in.
+   */
+  private yardSign(x: number, y: number, size: number, a: number, now: number, s: YardSign): void {
+    const g = this.g, k = size / 160, v = vehicleShapes(s.boat);
     g.save();
-    g.fillStyle = 'rgba(30,19,12,0.86)';
-    g.strokeStyle = s.wait ? 'rgba(240,178,90,0.8)' : 'rgba(255,220,160,0.28)';
-    g.lineWidth = 1;
-    g.beginPath();
-    g.roundRect(l, y, w, 24, 6);
-    g.fill();
-    g.stroke();
-    g.strokeStyle = '#ead6ae';
-    g.lineWidth = 1.5;
+    // It rises a little as it appears, and then rides the air.
+    g.translate(x - size / 2, y - size * 0.8 + (1 - a) * size * 0.12 + Math.sin(now * 1.4) * size * 0.015);
+    g.scale(k, k);
     g.lineJoin = g.lineCap = 'round';
-    g.beginPath();
-    if (s.boat) {
-      g.moveTo(l + 6, y + 13);
-      g.quadraticCurveTo(l + 14, y + 23, l + 22, y + 13);
-      g.closePath();
-      g.moveTo(l + 13, y + 13);
-      g.lineTo(l + 13, y + 5);
-      g.lineTo(l + 19, y + 12);
-    } else {
-      g.arc(l + 14, y + 9, 5, 0.8 * Math.PI, 0.2 * Math.PI);
-      g.lineTo(l + 16, y + 16);
-      g.lineTo(l + 12, y + 16);
-      g.closePath();
-      g.rect(l + 12, y + 18, 4, 2.5);
+    g.shadowColor = 'rgba(0,0,0,0.7)';
+    g.shadowBlur = 5;
+    g.globalAlpha = a * 0.75;
+    g.strokeStyle = '#f1dfb8';
+    g.lineWidth = 1.6 / Math.min(1, k);
+    for (const p of v.line) g.stroke(p);
+    if (s.part > 0) {
+      const top = 118 - 1.14 * s.part;
+      g.save();
+      g.beginPath();
+      g.rect(-10, top, 180, 124);
+      g.clip();
+      g.shadowBlur = 0;
+      g.globalAlpha = a * 0.95;
+      g.fillStyle = s.boat ? '#8a5f38' : '#c9a777';
+      for (const p of v.body) g.fill(p);
+      g.fillStyle = s.dye;
+      g.fill(v.dye[0]);
+      g.strokeStyle = '#1e120a';
+      for (const p of v.line) g.stroke(p);
+      g.restore();
     }
-    g.stroke();
-    g.fillStyle = 'rgba(255,220,160,0.18)';
-    g.fillRect(l + 28, y + 10, 40, 5);
-    g.fillStyle = s.wait ? '#a2673a' : '#f0c070';
-    g.fillRect(l + 28, y + 10, (40 * s.part) / 100, 5);
-    if (s.more) {
-      g.fillStyle = '#ead6ae';
-      g.font = "600 12px 'Palatino Linotype', Georgia, serif";
-      g.textBaseline = 'middle';
-      g.fillText(`+${s.more}`, l + 74, y + 12.5);
+    // One mark for each: ready (bright), in work (amber, breathing while it waits for wood).
+    const marks = s.ready + s.jobs;
+    for (let n = 0; n < marks; n++) {
+      const done = n < s.ready;
+      g.globalAlpha = a * (!done && s.wait && n === s.ready ? 0.55 + 0.45 * Math.sin(now * 4) : 1);
+      g.fillStyle = done ? '#fff0d0' : '#f0a040';
+      g.beginPath();
+      const mx = 80 + (n - (marks - 1) / 2) * 15;
+      g.moveTo(mx, 129);
+      g.lineTo(mx + 4.5, 135);
+      g.lineTo(mx, 141);
+      g.lineTo(mx - 4.5, 135);
+      g.fill();
     }
     g.restore();
   }
@@ -159,10 +175,22 @@ export class CombatOverlay {
         g.fillText('🔥', s.x + w / 2 + 3, s.y - 4);
       }
     }
-    // Step 188: a small sign over a busy yard: the vehicle, its bar, and how many more are in work.
-    for (const y of this.src.yards?.() ?? []) {
-      const s = proj(this.src.buildingTop(y.b, head));
-      if (s.on && s.d <= 260) this.yardSign(s.x, s.y - 44, y);
+    // Step 189: the vehicle over a hovered yard: it comes after a moment's rest there, and goes slowly.
+    const over = this.src.yard?.() ?? null;
+    const dt = Math.min(0.1, Math.max(0, now - this.signAt));
+    this.signAt = now;
+    if (over && !this.signs.has(over.b.id)) this.signs.set(over.b.id, { s: over, a: -0.35 });
+    for (const [id, f] of this.signs) {
+      const on = over?.b.id === id;
+      if (on) f.s = over;
+      f.a = on ? Math.min(1, f.a + dt / 0.35) : Math.min(f.a, 1) - dt / 0.55;
+      if (f.a <= 0 && !on) {
+        this.signs.delete(id);
+        continue;
+      }
+      if (f.a <= 0) continue;
+      const p = proj(this.src.buildingTop(f.s.b, head));
+      if (p.on && p.d <= 260) this.yardSign(p.x, p.y, Math.max(56, Math.min(150, 6500 / p.d)), f.a * f.a * (3 - 2 * f.a), now, f.s);
     }
     // Edge pings: an arrow on the screen's edge towards the place, fading over 2.5 s.
     for (let k = this.pings.length - 1; k >= 0; k--) {

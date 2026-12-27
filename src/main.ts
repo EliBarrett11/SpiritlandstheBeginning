@@ -143,7 +143,7 @@ import { showGpuBadge } from './ui/gpuBadge';
 import { showVersion } from './ui/version';
 import { BuildingView, SHADOW_LAYER, CANOE_T, BALLOON_T, type HutTarget } from './render/buildings';
 import { VesselView } from './render/vesselView';
-import { yardJobs } from './ui/yardInfo';
+import { readyVessels, yardJobs } from './ui/yardInfo';
 /** Step 16a: vessels drawn for the preview only (their rules come later). */
 const vesselPreview: HutTarget[] = [];
 import { BUILD } from './sim/economy';
@@ -993,15 +993,11 @@ async function boot(): Promise<void> {
     },
     shownTribe: (u) => (u.role === ROLE_SHADE && u.disguisedAs >= 0 && u.village !== PLAYER_VILLAGE && !kin.selected.has(u.id) ? u.disguisedAs : u.tribe),
     villageOf: (b) => world.units.villageOfSite(b),
-    yards: () => {
-      if (!world.units.list.some((u) => u.craft && u.village === PLAYER_VILLAGE)) return [];
-      const out = [];
-      for (const b of world.buildings.list) {
-        if (!world.units.yardReady(b) || world.units.villageOfSite(b) !== PLAYER_VILLAGE) continue;
-        const jobs = yardJobs(world, b);
-        if (jobs.length) out.push({ b, boat: b.type === DOCK, part: jobs[0].part, wait: jobs[0].wait, more: jobs.length - 1 });
-      }
-      return out;
+    yard: () => {
+      const b = build.hover;
+      if (!b || !world.units.yardReady(b) || world.units.villageOfSite(b) !== PLAYER_VILLAGE) return null;
+      const jobs = yardJobs(world, b);
+      return { b, boat: b.type === DOCK, dye: TRIBE_DYES[PLAYER_VILLAGE % 4], part: jobs[0]?.part ?? 0, wait: jobs[0]?.wait ?? false, jobs: jobs.length, ready: readyVessels(world, b).length };
     },
     player: () => PLAYER_VILLAGE,
     tick: () => world.tick,

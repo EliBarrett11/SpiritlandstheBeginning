@@ -1,7 +1,7 @@
 import { ICON_KIN, ICON_TIME, ICON_WOOD } from './icons';
 
 /**
- * Step 188 (Elliott 2026-12-27: "much more clear how to construct these with elegant, smart UI showing the progress and
+ * Step 189 (Elliott 2026-12-27: "much more clear how to construct these with elegant, smart UI showing the progress and
  * details of construction of the vehicles as well"): the panel of a finished Dock or Balloon Hut. On the left the vehicle
  * itself, a ghost that fills with colour as the one furthest on is built, and what it carries and takes. On the right a
  * row for every one being made: what its maker is doing, its logs, a bar and the time left. Below: build one or three,
@@ -58,6 +58,14 @@ const BALLOON = {
   line: '<path d="M80 6C108 6 126 26 126 48C126 66 108 78 98 88H62C52 78 34 66 34 48C34 26 52 6 80 6ZM80 6C68 16 62 32 62 48C62 66 68 78 72 88M80 6C92 16 98 32 98 48C98 66 92 78 88 88M62 88L66 98M98 88L94 98M64 98H96L93 114H67ZM66 104H94"/>',
   under: '<path d="M44 117H116"/>',
 };
+/** The same drawings for a canvas (combatOverlay.ts: the vehicle floating over its building). */
+type Shapes = { body: Path2D[]; dye: Path2D[]; line: Path2D[] };
+const shapes: (Shapes | undefined)[] = [];
+export function vehicleShapes(boat: boolean): Shapes {
+  const paths = (s: string): Path2D[] => [...s.matchAll(/ d="([^"]+)"/g)].map((m) => new Path2D(m[1]));
+  const v = boat ? CANOE : BALLOON;
+  return (shapes[boat ? 1 : 0] ??= { body: paths(v.body), dye: paths(v.dye), line: paths(v.line) });
+}
 /** The parts of the picture, from the bottom up, that a vehicle `part` (0..100) done shows in colour. */
 const TOP = 4, FOOT = 118;
 

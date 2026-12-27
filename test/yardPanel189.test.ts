@@ -1,11 +1,11 @@
-/** Step 188: what the panel of a Dock or Balloon Hut says while its vehicles are made. */
+/** Step 189: what the panel of a Dock or Balloon Hut says while its vehicles are made. */
 import { describe, expect, it } from 'vitest';
 import { BALLOON_HUT } from '../src/sim/buildings';
 import { VESSEL } from '../src/sim/vessels';
 import { readyVessels, yardInfo } from '../src/ui/yardInfo';
 import { finishedLodge, matchWorld } from './train10b.helpers';
 
-describe('Step 188: the panel of a Dock or Balloon Hut', () => {
+describe('Step 189: the panel of a Dock or Balloon Hut', () => {
   it('follows a balloon from the call to standing ready', () => {
     const w = matchWorld(1, 16, 10, 2);
     const b = finishedLodge(w, BALLOON_HUT);

@@ -154,7 +154,7 @@ export class BuildInput {
   private frame = 0;
   private readonly tip = document.createElement('div');
   readonly panel: HutPanel;
-  /** Step 188: a finished Dock's or Balloon Hut's own panel, and the empty vehicle it last flew to. */
+  /** Step 189: a finished Dock's or Balloon Hut's own panel, and the empty vehicle it last flew to. */
   readonly yardPanel: YardPanel;
   private shown = 0;
   private readonly _g = new THREE.Vector3();
@@ -380,13 +380,13 @@ export class BuildInput {
     this.world.issue({ kind: 'trainCall', lodge: b.id, count });
   }
 
-  /** Step 188: the selected finished Dock or Balloon Hut (null if none). */
+  /** Step 189: the selected finished Dock or Balloon Hut (null if none). */
   yard(): Building | null {
     const b = this.hutId >= 0 ? this.world.units.building(this.hutId) : undefined;
     return b && this.world.units.yardReady(b) && this.world.units.villageOfSite(b) === PLAYER_VILLAGE ? b : null;
   }
 
-  /** Step 188: the panel's Build button (T, Shift + T three): the yard calls the nearest idle Kin. */
+  /** Step 189: the panel's Build button (T, Shift + T three): the yard calls the nearest idle Kin. */
   private makeVessels(count: number): void {
     const b = this.yard();
     if (!b) return;
@@ -397,13 +397,13 @@ export class BuildInput {
     else this.world.issue({ kind: 'yardCall', building: b.id, count });
   }
 
-  /** Step 188: one being made is called off (0: the last begun). */
+  /** Step 189: one being made is called off (0: the last begun). */
   private callOff(id: number): void {
     const b = this.yard();
     if (b) this.world.issue({ kind: 'yardCancel', building: b.id, id });
   }
 
-  /** Step 188: flies to the empty vehicles ready to climb into, one after another. */
+  /** Step 189: flies to the empty vehicles ready to climb into, one after another. */
   private showReady(): void {
     const b = this.yard();
     if (!b) return;
@@ -710,7 +710,7 @@ export class BuildInput {
     if (!order && !b && kinSel && pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.herdAt(pointer.x, pointer.y)) order = 'Hunt';
     // Step 148: a Storehouse selected, the pointer on another store.
     if (!order && b && mine && b.id !== this.hutId && !this.orders.own().length && this.store() && U.stores[PLAYER_VILLAGE].some((s) => s.id === b.id)) order = 'Send goods here';
-    // Step 188: a canoe or balloon your selected people can climb into, with its free seats.
+    // Step 189: a canoe or balloon your selected people can climb into, with its free seats.
     let label: string = order;
     if (order === 'Make a canoe' || order === 'Make a balloon') label = b && U.yardRoom(b) > 0 ? `${order} · ${VESSEL.wood[b.type === DOCK ? 0 : 1]} wood` : `No room to make more now`;
     const v = pointer.x >= 0 && !this.placing && !this.settings.open && this.orders.own().some((id) => !U.byId(id)?.vessel) ? U.vessels.byId(this.orders.hooks.vesselAt(pointer.x, pointer.y)) : undefined;
@@ -751,7 +751,8 @@ export class BuildInput {
       this.noteOn = on;
       this.noteSince = now;
     }
-    const show = on !== '' && now - this.noteSince > 300 && !(b && b.id === this.hutId);
+    // (Step 189: a finished Dock or Balloon Hut shows its vehicle floating over it instead, combatOverlay.ts.)
+    const show = on !== '' && now - this.noteSince > 300 && !(b && (b.id === this.hutId || this.world.units.yardReady(b)));
     this.note.style.display = show ? '' : 'none';
     if (!show) return;
     this.note.style.left = `${pointer.x}px`;
@@ -954,15 +955,12 @@ export class BuildInput {
       else if (b.levelNeed > 0 && b.levelWork < b.levelNeed) state = `Levelling the plot ${Math.round((b.levelWork / b.levelNeed) * 100)}%`;
       else state = `Building ${pct}%`;
     }
-    // (Step 188: once it is finished its own panel shows it, ui/yardPanel.ts; this line is the hover note.)
-    const y = built ? yardInfo(this.world, b, '') : null;
-    const line = !y ? '' : y.jobs.length ? `${y.jobs.length > 1 ? `${y.jobs.length} ${what}s · ` : `A ${what} · `}${y.jobs[0].doing.toLowerCase()}${y.jobs[0].part ? ` ${y.jobs[0].part}%` : ''}` : y.ready ? `${y.ready} ${y.ready === 1 ? what : `${what}s`} ready` : `Click it to build a ${what}`;
     const work = this.workLine(b);
     return {
       title: dock ? 'Dock' : 'Balloon Hut', state, residents: 0, cap: 0, birth: '', growth: '',
       wood: work.text, needsWood: work.noWood,
       builders: open ? U.crewOf(b.id) : 0, canCancel: open,
-      lodge: { trains: built ? line : `Once built, Kin make ${what}s here; ${VESSEL.seats[dock ? 0 : 1] === 5 ? 'five' : 'two'} people sit in each.`, ready: built, tower: true },
+      lodge: { trains: built ? '' : `Once built, Kin make ${what}s here; ${VESSEL.seats[dock ? 0 : 1] === 5 ? 'five' : 'two'} people sit in each.`, ready: built, tower: true },
     };
   }
 

@@ -6,7 +6,7 @@ import { BALLOON, BOAT, VESSEL, type Vessel } from '../sim/vessels';
 import type { World } from '../sim';
 import type { YardInfo, YardJob } from './yardPanel';
 
-/** Step 188: what a finished Dock's or Balloon Hut's panel, its hover note and the sign over it say, from the rules. */
+/** Step 189: what a finished Dock's or Balloon Hut's panel, its hover note and the sign over it say, from the rules. */
 
 const TICKS = 10;
 /** An empty one is counted down in the panel once it has this long left (ticks). */

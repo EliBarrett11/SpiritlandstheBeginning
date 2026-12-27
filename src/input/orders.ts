@@ -546,7 +546,7 @@ export class OrderInput {
       const kinOnly = out.filter((id) => { const u = this.world.units.byId(id); return !!u && u.type === KIN && !isWarrior(u); });
       const yard = kinOnly.length ? this.hooks.yardAt(x, y) : null;
       if (yard) {
-        // Step 188: say what happens: how many go, or why none.
+        // Step 189: say what happens: how many go, or why none.
         const b = this.world.buildings.byId(yard.id), what = yard.type === DOCK ? 'canoe' : 'balloon';
         const fresh = kinOnly.filter((id) => this.world.units.byId(id)?.craft !== yard.id);
         const go = b ? Math.min(fresh.length, this.world.units.yardRoom(b)) : 0;
