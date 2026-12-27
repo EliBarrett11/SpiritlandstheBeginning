@@ -603,14 +603,14 @@ export const STEP_LOOK: LookValues = {
 export const GATHER_LOOK: LookValues = {
   // Colours.
   beadColour: '#ffb45e', // her bead
-  lightColour: '#ff8a2e', // the light
-  coreColour: '#fff0cf', // its middle
-  deepColour: '#a8280c', // its edges
-  wearColour: '#ff2f14', // the curtain once it wears them down
+  lightColour: '#b83c00', // the light
+  coreColour: '#f09a1c', // its middle
+  deepColour: '#5a0c00', // its edges
+  wearColour: '#c01000', // the curtain once it wears them down
   beadGlow: 1.8,
-  core: 1.5,
-  glow: 1.2,
-  curtain: 0.5,
+  core: 1.1,
+  glow: 0.6,
+  curtain: 0.85,
   stoneGlow: 2.6,
   embers: 34, // a second, off the curtain
   gloom: 0.5, // how far the day darkens
