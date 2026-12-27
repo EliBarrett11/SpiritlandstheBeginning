@@ -24,6 +24,39 @@ Elliott saw a clip of every spell, and asked for the flaws in the land spells to
 
 **Time (minutes, about):** TIME
 
+## Step 183: Emberthrowers fight behind their own front line (2026-12-27)
+
+Elliott: "fix Emberthrowers to how you think they should be". The aim: every army has a counter, and mixing the two is worth it. Ends old saves.
+
+- **Behind the line:** with one of their own Shieldbearers within 16 m, Emberthrowers run to 5 m behind it from a melee enemy closer than 6 m (`behindLine`). Alone they still back off at a walk. A throw that is ready still goes first.
+- **Shieldbearers protect them:** choosing an enemy, a Shieldbearer first takes one that is after an Emberthrower of its tribe (`pairEnemy`).
+- **They finish people off:** an Emberthrower choosing for itself throws at an enemy within 4 m, else at the weakest in reach (`fireAt`). Your own attack orders are kept.
+- **A busy shield doesn't help:** a Shieldbearer fighting someone hand to hand can't turn its shield to the fire, and fireballs do 175 % to it (`pinned`, `pinnedPct`). This is what makes a front line and fire behind it strong together, and it does nothing for Emberthrowers alone.
+- **The shield** stops 30 % of a fireball from the front (was 40), so 12 Emberthrowers alone still cost 12 Shieldbearers a few.
+
+**Fights (won - lost; average left standing), step 182 and now, 12 of each (8 where marked *):**
+
+| Fight | Before | Now |
+|---|---|---|
+| 12 Shieldbearers v 12 Emberthrowers | 12-0 (9.6) | 12-0 (8.3) |
+| 6 Shieldbearers + 6 Emberthrowers v 12 Shieldbearers | 0-12 | 7-5 |
+| 8 + 4 v 12 Shieldbearers | 1-7* | 4-8 |
+| 10 + 2 v 12 Shieldbearers | not measured | 9-3 |
+| 12 + 12 v 24 Shieldbearers | 1-11 | 9-3 |
+| 6 + 6 v 12 Emberthrowers | 5-7 | 3-9 |
+| 8 Shieldbearers v 12 Emberthrowers | 2-10 | 0-12 |
+| 24 Kin v 8 Emberthrowers | 11-1 | 10-2 |
+
+So Shieldbearers beat Emberthrowers, Emberthrowers alone beat an even mix, and an even mix is level with or ahead of Shieldbearers.
+
+**Rivals:** Hard v Easy, 8 maps, 40 minutes: ahead on 8, won outright on 6, before and after.
+
+**Tests:** full run 1,171 passed, 16 skipped (they need the people files; tick10a, 10b and 12a left out as always on a cloud machine). New in `test/ember179.test.ts`: the mixed army holds its own; an Emberthrower gets behind a Shieldbearer.
+
+**Perf:** nothing drawn differently; not measured on a real GPU.
+
+**Time (minutes, about):** reading 2, coding 5, fights and tuning 15, tests 20.
+
 ---
 
 ## Step 182: easier to spot (2026-12-27)

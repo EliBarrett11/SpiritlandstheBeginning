@@ -471,12 +471,20 @@ export const COMBAT = {
   ballBurnPct: 50,
   /** The two balls fly this far apart (cm, each side of the line). */
   twinCm: 30,
-  /** The Shieldbearer's shield takes this per cent off fireballs from the front (step 149: 50 to 70; step 179: 40, as
+  /** The Shieldbearer's shield takes this per cent off fireballs from the front (step 149: 50 to 70; step 179: 40, step 183: 30, as
    *  their own side's fireballs no longer hurt them). */
-  shieldPct: 40,
+  shieldPct: 30,
   /** Emberthrowers step back from melee enemies closer than kiteCm, to kiteToCm away. */
   kiteCm: 400,
   kiteToCm: 700,
+  /** Step 183: with Shieldbearers of their own within lineCm, Emberthrowers run behind them, behindCm further back, from a
+   *  melee enemy closer than wardCm (alone they still back off at a walk). */
+  lineCm: 1600,
+  behindCm: 500,
+  wardCm: 600,
+  /** Step 183: a Shieldbearer busy with a melee enemy within pinCm can't turn its shield to fireballs: they do pinnedPct per cent. */
+  pinCm: 250,
+  pinnedPct: 175,
   /** Step 152: an Emberthrower strikes an enemy within its melee reach + swipeCm; it runs from an enemy Truthsinger
    *  closer than singerCm, to singerToCm away. */
   swipeCm: 40,

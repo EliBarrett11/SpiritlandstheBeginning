@@ -10591,8 +10591,8 @@ export class Units {
   }
 
   /** Walks to (or keeps) a place to fight from: near the target, on the attacker's side of it. */
-  private closeIn(u: Unit, tp: readonly number[], stayU: number): void {
-    let dir = scaleTo(tangent([u.p[0] - tp[0], u.p[1] - tp[1], u.p[2] - tp[2]], tp), Q);
+  private closeIn(u: Unit, tp: readonly number[], stayU: number, side: readonly number[] = u.p): void {
+    let dir = scaleTo(tangent([side[0] - tp[0], side[1] - tp[1], side[2] - tp[2]], tp), Q);
     if (!len(dir)) dir = [-u.h[0], -u.h[1], -u.h[2]];
     const spot = onSphere([tp[0] + Math.trunc((dir[0] * stayU) / Q), tp[1] + Math.trunc((dir[1] * stayU) / Q), tp[2] + Math.trunc((dir[2] * stayU) / Q)]);
     if (u.walking && dist2(u.target, spot) <= unitsFromCm(60) * unitsFromCm(60)) return;
@@ -10650,6 +10650,14 @@ export class Units {
         return;
       }
     }
+    // Step 183: with a throw ready, an Emberthrower that chose its own enemy looks again for the best one.
+    if (foe && u.auto && u.role === ROLE_EMBER && !u.vessel && !u.onTower && T >= u.nextSwing) {
+      const f = this.fireAt(u);
+      if (f) {
+        foe = f;
+        u.foeU = f.id;
+      }
+    }
     const tp = foe ? foe.p : this.info(b as Building).c;
     const tPoint = foe ? foe.point : this.pointOf(tp, u.point);
     const d2v = dist2(u.p, tp);
@@ -10670,6 +10678,7 @@ export class Units {
     if (u.role === ROLE_EMBER && !hold && this.keepOff(u)) return;
     // Emberthrowers step back from melee enemies between throws (step 179: a throw that is ready goes first).
     if (u.role === ROLE_EMBER && !hold && T < u.nextSwing && !(u.swing >= 0 && T - u.swing <= COMBAT.fireLeave)) {
+      if (this.behindLine(u)) return;
       const near = this.nearestEnemy(u, u.p, unitsFromCm(COMBAT.kiteCm), true);
       if (near && near.role !== ROLE_EMBER && near.state === ALIVE) {
         this.closeIn(u, near.p, unitsFromCm(COMBAT.kiteToCm));
@@ -10761,6 +10770,52 @@ export class Units {
     const table = this.combat2 ? COMBAT2.meleeDmg : COMBAT.meleeDmg;
     const dmg = u.phantomT ? 0 : u.feverT > T ? Math.trunc((table[ROLE_EMBER] * LAND.fever.dmgPct) / 100) : table[ROLE_EMBER];
     this.blows.push({ from: u.id, to: foe.id, b: 0, at: T + COMBAT.meleeLand, dmg, shove: false });
+  }
+
+  /** Step 183: busy hand to hand (its enemy within arm's reach): its shield is turned to that one, not to the fire. */
+  private pinned(t: Unit): boolean {
+    if (t.role !== ROLE_SHIELD || t.order !== ORDER_ATTACK || !t.foeU) return false;
+    const f = this.byId(t.foeU), r = unitsFromCm(COMBAT.pinCm);
+    return !!f && f.state === ALIVE && this.melee(f) && dist2(f.p, t.p) <= r * r;
+  }
+
+  /** Step 183: a melee enemy near and Shieldbearers of its own about: the Emberthrower runs to behind the nearest one. True: it runs. */
+  private behindLine(u: Unit): boolean {
+    const near = this.nearestEnemy(u, u.p, unitsFromCm(COMBAT.wardCm), true);
+    if (!near || !this.melee(near) || near.state !== ALIVE || near.type === CALLER) return false;
+    const r = unitsFromCm(COMBAT.lineCm);
+    let s: Unit | undefined, bd = r * r;
+    this.nearFighters(u.p, r, (w) => {
+      if (w.role !== ROLE_SHIELD || w.tribe !== u.tribe || w.state !== ALIVE || w.vessel || w.onTower || w.phantomT) return;
+      const d = dist2(u.p, w.p);
+      if (d < bd || (d === bd && s && w.id < s.id)) {
+        bd = d;
+        s = w;
+      }
+    });
+    if (!s) return false;
+    // Straight past the Shieldbearer as seen from the enemy, so that it stands between the two.
+    this.closeIn(u, near.p, isqrt(dist2(s.p, near.p)) + unitsFromCm(COMBAT.behindCm), s.p);
+    return true;
+  }
+
+  /** Step 183: whom an Emberthrower throws at when it chooses itself: an enemy close by first, else the one nearest to falling. */
+  private fireAt(u: Unit): Unit | undefined {
+    const close = this.nearestEnemy(u, u.p, unitsFromCm(COMBAT.kiteCm));
+    if (close) return close;
+    const r = Math.min(this.attackReach(u, u.point, false), unitsFromCm(COMBAT.leashCm));
+    let best: Unit | undefined, bh = Infinity, bd = 0;
+    this.nearFighters(u.p, r, (w) => {
+      if (w === u || w.vessel || w.listen || w.onTower || !this.fightable(w) || !this.hostile(u, w) || this.unseen(u, w)) return;
+      const d = dist2(u.p, w.p);
+      if (d > r * r) return;
+      if (w.hp < bh || (w.hp === bh && best && (d < bd || (d === bd && w.id < best.id)))) {
+        bh = w.hp;
+        bd = d;
+        best = w;
+      }
+    });
+    return best;
   }
 
   /** Step 152: an enemy Truthsinger near: the Emberthrower turns on it, and runs from it between throws. True: it runs (or finishes its throw). */
@@ -10868,7 +10923,9 @@ export class Units {
       const bSplash = this.combat2 ? COMBAT2.ballSplash : COMBAT.ballSplash, bDmg = this.combat2 ? COMBAT2.ballDmg : COMBAT.ballDmg;
       let dmg = Math.trunc(((Math.trunc((bSplash * (sR - d)) / sR) + (d <= dR ? bDmg : 0)) * ball.pct) / 100);
       // The shield takes part of a fireball from the front.
-      if (t.role === ROLE_SHIELD && dot([ball.from[0] - t.p[0], ball.from[1] - t.p[1], ball.from[2] - t.p[2]], t.h) > 0) dmg = Math.trunc((dmg * (100 - (this.combat2 ? COMBAT2.shieldPct : COMBAT.shieldPct))) / 100);
+      const pinned = this.pinned(t);
+      if (pinned) dmg = Math.trunc((dmg * COMBAT.pinnedPct) / 100);
+      else if (t.role === ROLE_SHIELD && dot([ball.from[0] - t.p[0], ball.from[1] - t.p[1], ball.from[2] - t.p[2]], t.h) > 0) dmg = Math.trunc((dmg * (100 - (this.combat2 ? COMBAT2.shieldPct : COMBAT.shieldPct))) / 100);
       this.hurtUnit(t, dmg, owner && owner.state === ALIVE ? owner : null, ball.from, true);
       // Step 49 (Elliott): a Shieldbearer stands firm under fireballs; only one nearly dead (hp at or under
       // COMBAT.reelPct of full) is knocked back.
@@ -10906,14 +10963,24 @@ export class Units {
     }
   }
 
+  /** Step 183: whether u is a Shieldbearer and w is after an Emberthrower of its tribe. */
+  private afterEmber(u: Unit, w: Unit): boolean {
+    if (u.role !== ROLE_SHIELD || w.order !== ORDER_ATTACK || !w.foeU) return false;
+    const e = this.byId(w.foeU);
+    return !!e && e.role === ROLE_EMBER && e.tribe === u.tribe;
+  }
+
   /** The nearest enemy within r that fewer than pairMax melee attackers have chosen (not `not`). */
   private pairEnemy(u: Unit, r: number, not: Unit | null): Unit | undefined {
     let best: Unit | undefined, bd = Infinity;
     this.nearFighters(u.p, r, (w) => {
       if (w === u || w === not || !this.fightable(w) || !this.hostile(u, w) || w.vessel) return;
-      const n = this.pairs.get(w.id) ?? 0;
+      // Step 183: whoever goes for one of their Emberthrowers comes before all others.
+      const saves = this.afterEmber(u, w);
+      let n = this.pairs.get(w.id) ?? 0;
       if (n >= COMBAT2.pairMax) return;
-      const d = dist2(u.p, w.p);
+      if (saves) n = 0;
+      const d = Math.trunc(dist2(u.p, w.p) / (saves ? 4 : 1));
       if (d > r * r) return;
       // Enemies nobody is fighting yet first, then the least swarmed, then the nearest.
       const score = n * (r * r + 1) + d;
