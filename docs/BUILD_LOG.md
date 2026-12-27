@@ -27,6 +27,56 @@ Nothing shows what the fog hides.
 
 ---
 
+## Step 180: choosing a planet (2026-12-27)
+
+Elliott's yes to four updates of the match setup. The rules did not change, so this step alone neither ends saves nor parts online players.
+
+- **Random** gives a planet with a character: one leading terrain and one to three more, every pair of them suited (`SUITED` in the new `src/ui/planetChoices.ts`). Beaches always come with a fair sea; a desert without beaches is never a wet planet. Before, every random planet had all ten terrains.
+- **Five new presets:** Tropics (jungle, beaches), Badlands (desert, savanna, highlands), Fire and Ice (volcanic, tundra), Four Seasons (woods, savanna, autumn woods, tundra) and All Ten.
+- **Clearer screen:** presets in three groups (One terrain, Mixed terrains, Shape of the land); under the map, the planet's terrains with a plain word for each, and its water, mountains and landmarks. The button by the map number is now "New map" (it was a second "Random"); it changes the land and keeps the kind of planet.
+- Balanced no longer says "all five terrains". The "Coming with the next updates" note in Custom is gone.
+- **Online lobby:** a planet that is no preset is named by its terrains instead of "own planet".
+
+**Tests:** full run 1,158 passed, 16 skipped, none failed (tick10a, 10b and 12a left out as always on a cloud machine); after it only line breaks and a button's name changed. New: `test/planetChoices180.test.ts` (3,000 random planets, and the land of every new preset). The setup screen was used in a browser. Not looked at: the new planets inside a match.
+
+**Perf:** nothing drawn differently in a match; not measured on a real GPU.
+
+**Time (minutes, about):** reading 2, coding 3, tests 10, browser 5. Wasted: about 2 on a browser script that lost a button because of its tip.
+
+---
+
+## Step 179: Emberthrowers, stronger and safe to their own side (2026-12-27)
+
+Elliott: fireballs should not damage your own team, and 12 Emberthrowers should kill at least a few of 12 Shieldbearers. Ends old saves.
+
+- **No fireball hurts or knocks over its own tribe**, or damages its buildings (`landBall`). Spells still hurt both sides, as Elliott chose. Someone in a Trance Song counts as the side they fight for.
+- **A throw that is ready goes first.** With an enemy closer than 4 m an Emberthrower used to back away without throwing, even with its fire ready: 12 of them got off about 16 throws in a whole fight. Now they throw, then back away. The time between throws did not change (Elliott wanted it slow).
+- **Stronger:** `ballDmg` 20 to 24; the shield stops 40 % of a fireball from the front (was 70 %). The arena's own numbers (`COMBAT2`) did not change.
+
+**Fights, 12 of each (won - lost; average left standing), before and after:**
+
+| Fight | Before | After |
+|---|---|---|
+| 12 Shieldbearers v 12 Emberthrowers, Shieldbearers attack | 12-0 (11.4) | 12-0 (9.1) |
+| the same, both attack | 12-0 (11.6) | 12-0 (9.6) |
+| 8 Shieldbearers v 12 Emberthrowers | 11-1 | 2-10 |
+| 24 Kin v 8 Emberthrowers | 12-0 | 11-1 |
+| 6 Shieldbearers + 6 Emberthrowers v 12 Shieldbearers | 0-12 (12 left) | 0-12 (8.7 left) |
+| 12 + 12 v 24 Shieldbearers | 0-12 (24 left) | 1-11 |
+| 6 Shieldbearers + 6 Emberthrowers v 12 Emberthrowers | 12-0 | 5-7 |
+
+So equal numbers of Shieldbearers alone still beat a mixed army.
+
+**Rivals:** Hard v Easy, 8 maps, 40 minutes: ahead on 8 before and after; won outright on 5, now 6.
+
+**Tests:** full run 1,155 of 1,172, 16 skipped; the one that failed is a timing check (`vision14c`) that passes run alone (tick10a, 10b and 12a left out as always on a cloud machine). New: `test/ember179.test.ts`; `combat11a`'s friendly-fire test now asks that the own side is unhurt.
+
+**Perf:** nothing drawn differently; not measured on a real GPU.
+
+**Time (minutes, about):** reading 3, coding 3, fights and tuning 8, tests 15.
+
+---
+
 ## Step 178: Wasting Fever, who is sick (2026-12-27)
 
 Elliott's ask after the Wasting Fever clip: make it easier to see who has the fever. Look only: the rules did not change, so this step alone does not end old saves.

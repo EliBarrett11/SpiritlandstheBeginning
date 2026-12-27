@@ -191,7 +191,7 @@ describe('fights (step 11a)', () => {
     expect(b.state).toBe(DROWNED);
   }, 60000);
 
-  it('friendly fire: a fireball into a mixed crowd hurts both sides', () => {
+  it('a fireball into a mixed crowd hurts only the enemy (step 179; it hurt both sides before)', () => {
     const w = new World(2);
     w.issue({ kind: 'spawnArmy', village: 1, role: ROLE_KIN, count: 3, at: at(w, 0, 40, 0) });
     w.issue({ kind: 'spawnArmy', village: 0, role: ROLE_KIN, count: 3, at: at(w, 0, 40, 0) });
@@ -203,7 +203,8 @@ describe('fights (step 11a)', () => {
     for (let k = 0; k < 120; k++) w.step();
     const full = COMBAT.hp[ROLE_KIN];
     expect(foe.some((u) => u.hp < full)).toBe(true);
-    expect(own.some((u) => u.hp < full)).toBe(true);
+    expect(own.length).toBe(3);
+    expect(own.every((u) => u.hp === full && u.state === ALIVE)).toBe(true);
   }, 60000);
 
   it('a burning Hut spreads its fire to a neighbour within 3 m', () => {

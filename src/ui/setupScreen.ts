@@ -6,9 +6,10 @@
 import { TRIBE_NAMES, TRIBE_WAYS, WEATHER_LEVEL_NAMES, WILD_LEVEL_NAMES } from '../sim/matchOptions';
 import { planetFor } from '../sim/planetConstants';
 import {
-  cleanSettings, LANDMARK_LEVELS, MIX_MAX, MOUNTAIN_LEVELS, parsePlanetCode, PLANET_PRESETS, planetCode, SALTSHORE, sameSettings, TERRAINS,
+  cleanSettings, LANDMARK_LEVELS, MIX_MAX, MOUNTAIN_LEVELS, parsePlanetCode, planetCode, SALTSHORE, sameSettings, TERRAINS,
   WATER_LEVELS, type PlanetSettings,
 } from '../sim/planetSettings';
+import { landLine, PRESET_GROUPS, presetOf, randomPlanet, terrainLine } from './planetChoices';
 import { arcM, byDistanceFrom, newLuck, POP_LIMITS, rivalsOf, SPEEDS, START_SIZES, type MatchSetup } from './matchSetup';
 import { onDisc, PREVIEW_RES, previewFrame } from './setupPreview';
 import type { MapAsk, MapReply } from './setupWorker';
@@ -66,7 +67,7 @@ export class SetupScreen {
   /** Step 160: `online` are the other tribes' villages in an online lobby: the lobby has the tribes and players, this screen the rest. */
   constructor(setup: MatchSetup, private readonly h: { begin(setup: MatchSetup): void; back(): void }, private readonly online: readonly number[] | null = null) {
     this.setup = { ...setup };
-    this.planetMode = PLANET_PRESETS.some((p) => sameSettings(p.settings, setup.planet)) ? 1 : 2;
+    this.planetMode = presetOf(setup.planet) ? 1 : 2;
     this.worker.onmessage = (e: MessageEvent<MapReply>) => {
       this.waiting.get(e.data.id)?.ok(e.data);
       this.waiting.delete(e.data.id);
@@ -186,8 +187,8 @@ export class SetupScreen {
     this.seedLabel = el('span', 'setup-seed-name', '');
     const next = el('button', 'match-btn', '▶') as HTMLButtonElement;
     next.dataset.tip = 'The next map';
-    const rnd = el('button', 'match-btn', 'Random') as HTMLButtonElement;
-    rnd.dataset.tip = 'Any of 9,999 maps';
+    const rnd = el('button', 'match-btn', 'New map') as HTMLButtonElement;
+    rnd.dataset.tip = 'Any of 9,999 maps: other land, the same kind of planet.';
     const setSeed = (seed: number): void => {
       this.setup.seed = ((seed - 1 + MAP_MAX) % MAP_MAX) + 1;
       this.seedLabel.textContent = `Map ${this.setup.seed}`;
@@ -203,6 +204,12 @@ export class SetupScreen {
     left.append(pick);
     this.mapInfo = el('div', 'setup-info', '');
     left.append(this.mapInfo);
+    const terrains = el('div', 'setup-terrains'), shape = el('div', 'setup-info');
+    left.append(terrains, shape);
+    this.refresh.push(() => {
+      terrains.textContent = terrainLine(this.setup.planet);
+      shape.textContent = landLine(this.setup.planet);
+    });
     left.append(this.buildPlanetPanel(setSeed));
     this.refresh.push(() => { void this.showMap(); });
     cols.append(left);
@@ -275,15 +282,13 @@ export class SetupScreen {
     };
     const pickInt = (n: number): number => Math.floor(Math.random() * n);
     const roll = (): void => {
-      const built = TERRAINS.map((t) => t.built);
-      const mix = built.map((b) => (b ? 1 + pickInt(MIX_MAX) : 0));
-      this.setup.planet = cleanSettings({ mix, water: pickInt(WATER_LEVELS.length), mountains: pickInt(MOUNTAIN_LEVELS.length), landmarks: 1 + pickInt(LANDMARK_LEVELS.length - 1), mixedStarts: false });
+      this.setup.planet = randomPlanet(pickInt);
       setSeed(1 + pickInt(MAP_MAX));
     };
     // Modes.
     const modes = el('div', 'match-row');
     const modeNames = ['Random', 'Preset', 'Custom'];
-    const modeTips = ['A new planet each press: any map, any mix.', 'Ready-made planets.', 'Set how much of each terrain, water, mountains and landmarks.'];
+    const modeTips = ['A new planet each press: another map, with two to four terrains that suit each other.', 'Ready-made planets.', 'Set how much of each terrain, water, mountains and landmarks.'];
     const modeBtns = modeNames.map((name, k) => {
       const b = el('button', 'match-btn', name) as HTMLButtonElement;
       b.dataset.tip = modeTips[k];
@@ -297,13 +302,17 @@ export class SetupScreen {
     });
     box.append(modes);
     // Presets.
-    const presets = el('div', 'match-row setup-presets');
-    const presetBtns = PLANET_PRESETS.map((p) => {
-      const b = el('button', 'match-btn', p.name) as HTMLButtonElement;
-      b.dataset.tip = p.tip;
-      b.addEventListener('click', () => setPlanet(p.settings));
-      presets.append(b);
-      return b;
+    const presets = el('div', 'setup-presets');
+    const presetBtns = PRESET_GROUPS.flatMap((g) => {
+      const row = el('div', 'match-row');
+      presets.append(el('div', 'setup-sub', g.name), row);
+      return g.presets.map((p) => {
+        const b = el('button', 'match-btn', p.name) as HTMLButtonElement;
+        b.dataset.tip = p.tip;
+        b.addEventListener('click', () => setPlanet(p.settings));
+        row.append(b);
+        return { b, p };
+      });
     });
     box.append(presets);
     // Custom.
@@ -326,18 +335,14 @@ export class SetupScreen {
     };
     const syncs: (() => void)[] = [];
     custom.append(el('div', 'setup-sub', 'Terrain'));
-    // (A slider per built terrain once there are two to mix; until then only the note.)
-    const mixable = TERRAINS.filter((t) => t.built).length > 1;
     TERRAINS.forEach((t, k) => {
-      if (!t.built || !mixable) return;
+      if (!t.built) return;
       syncs.push(sliderRow(t.name, `How much ${t.name} the planet has.`, MIX_MAX, null, () => this.setup.planet.mix[k], (x) => {
         const mix = [...this.setup.planet.mix];
         mix[k] = x;
         setPlanet({ mix });
       }));
     });
-    const soon = TERRAINS.filter((t) => !t.built).map((t) => t.name);
-    custom.append(el('div', 'setup-soon', `Greenwood for now. Coming with the next updates: ${soon.join(', ')}.`));
     custom.append(el('div', 'setup-sub', 'The whole planet'));
     syncs.push(sliderRow('Water', 'How much of the planet is sea.', WATER_LEVELS.length - 1, WATER_LEVELS, () => this.setup.planet.water, (x) => setPlanet({ water: x })));
     syncs.push(sliderRow('Mountains', 'How tall the mountain ranges stand.', MOUNTAIN_LEVELS.length - 1, MOUNTAIN_LEVELS, () => this.setup.planet.mountains, (x) => setPlanet({ mountains: x })));
@@ -366,7 +371,7 @@ export class SetupScreen {
       if (!got) { code.classList.add('bad'); return; }
       code.classList.remove('bad');
       this.setup.planet = got.settings;
-      this.planetMode = PLANET_PRESETS.some((p) => sameSettings(p.settings, got.settings)) ? 1 : 2;
+      this.planetMode = presetOf(got.settings) ? 1 : 2;
       if (got.seed !== null) setSeed(got.seed); else redraw();
     };
     code.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') load(); });
@@ -379,7 +384,7 @@ export class SetupScreen {
       modeBtns.forEach((b, k) => b.classList.toggle('on', k === this.planetMode));
       presets.style.display = this.planetMode === 1 ? '' : 'none';
       custom.style.display = this.planetMode === 2 ? '' : 'none';
-      presetBtns.forEach((b, k) => b.classList.toggle('on', sameSettings(PLANET_PRESETS[k].settings, p)));
+      presetBtns.forEach((x) => x.b.classList.toggle('on', sameSettings(x.p.settings, p)));
       for (const f of syncs) f();
       // (Step 98: Saltshore is only the coast: nobody starts in it.)
       const several = p.mix.filter((x, k) => x > 0 && k !== SALTSHORE).length > 1;
