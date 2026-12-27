@@ -15,7 +15,9 @@ Elliott, for himself and his brother: army badges, more markers, a bigger map an
 
 Nothing shows what the fog hides.
 
-**Tests:** TESTS
+**Tests:** 1,184 passed, none failed, after joining with steps 179 and 180. tick10a, 10b and 12a miss their 4 ms on the cloud machine, as always there. New: `test/spot181.test.ts`.
+
+**Shader check** (Ultra, no shader over 16 textures anywhere): accepted on Classic and on seven other terrains. Savanna and tundra gave no answer: the software GPU ran out of the machine's 16 GB, and it does the same on the live version without this step.
 
 **Look:** each part seen in a match on the software GPU. Not looked at: a line round dropped logs (only round baskets), the faded herd badge (its rules are tested), and all of it on a real graphics card. No screenshots kept.
 
@@ -23,7 +25,7 @@ Nothing shows what the fog hides.
 
 **Site size:** 994 MB of the 1,000 MB GitHub Pages takes. This step added no art.
 
-**Time (minutes, about):** reading 5, coding 5, looking at it 30, tests 10. Wasted: about 15 on restarting the slow software-GPU match.
+**Time (minutes, about):** reading 5, coding 5, looking at it 30, tests 15, shader check 25. Wasted: about 15 on restarting the slow software-GPU match, and 15 on the shader check running out of memory.
 
 ---
 
