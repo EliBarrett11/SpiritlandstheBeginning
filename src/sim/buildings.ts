@@ -867,6 +867,11 @@ export class Buildings {
     this.version++;
   }
 
+  /** Step 193: a match has only its own tribes: what placeVillageSites put up in the other villages goes. */
+  clearSites(playing: readonly number[], villageOf: (b: Building) => number): void {
+    for (const b of this.list.filter((x) => !isKinMade(x) && !playing.includes(villageOf(x)))) this.removeRecord(b);
+  }
+
   private removeRecord(b: Building): void {
     const occ = this.occupied[b.face];
     for (let c = 0; c < b.cells.length; c += 2) occ[cellKey(b.cells[c], b.cells[c + 1])] = 0;

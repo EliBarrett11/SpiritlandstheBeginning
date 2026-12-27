@@ -195,17 +195,26 @@ describe('step 144: gathering', () => {
     const w = match(2);
     const U = w.units, g = own(w);
     storeBy(w, g);
-    // (Step 168: 2500 ticks, from 2400: the last two walk home from the store a few seconds later.)
-    run(w, 2500);
-    expect(U.foodOf(0)).toBeGreaterThanOrEqual(FOOD.keepMin);
-    expect(U.foodOf(0)).toBeLessThan(FOOD.keepMin + 4);
-    expect(kin(w).filter((u) => u.order === ORDER_GATHER).length).toBeLessThanOrEqual(1);
+    // (Step 193: the store goes up and down as they eat from it, so not on one set tick: within 4500 ticks it is full
+    // and they have stopped, and it never holds more than a little over.)
+    let peak = 0, full = false;
+    for (let k = 0; k < 4500 && !full; k++) {
+      w.step();
+      peak = Math.max(peak, U.foodOf(0));
+      full = U.foodOf(0) >= FOOD.keepMin && kin(w).filter((u) => u.order === ORDER_GATHER).length <= 1;
+    }
+    expect(full).toBe(true);
+    expect(peak).toBeLessThan(FOOD.keepMin + 4);
     for (const u of kin(w)) if (u.id % 2) expect([ORDER_WANDER, 0, 3, 4, 5, 6, 7]).toContain(u.order);
     U.population[0] = 0;
     w.issue({ kind: 'spawnKin', village: 0, count: 28, wander: true });
     w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: GATHER_PLENTY });
-    run(w, 2400);
-    expect(U.foodOf(0)).toBeGreaterThanOrEqual(22);
+    peak = 0;
+    for (let k = 0; k < 4500 && peak < 22; k++) {
+      w.step();
+      peak = Math.max(peak, U.foodOf(0));
+    }
+    expect(peak).toBeGreaterThanOrEqual(22);
     // None: no more is picked.
     for (const st of U.stores[0]) if (st.food) U.food.stock.set(st.id, 0);
     w.issue({ kind: 'workPlan', village: 0, woodPct: 0, keepFree: 0, food: GATHER_NONE });

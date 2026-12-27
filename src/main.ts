@@ -396,8 +396,37 @@ async function boot(): Promise<void> {
   await loading.stage('land');
   const textures = await loadTerrainTextures(renderer, software, 'terrain', [...(kindMap?.hasDesert ? ['desert' as const] : []), ...(kindMap?.hasJungle ? ['jungle' as const] : []), ...(kindMap?.hasSavanna ? ['savanna' as const] : []), ...(kindMap?.hasTundra ? ['tundra' as const] : []), ...(kindMap?.hasMire ? ['mire' as const] : []), ...(kindMap?.hasAsh ? ['ash' as const] : []), ...(kindMap?.hasEmber ? ['ember' as const] : []), ...(kindMap?.hasStone ? ['stone' as const] : []), ...(kindMap?.hasSalt ? ['salt' as const] : [])]);
   console.info('[textures]', textures.compressed ? 'BC compressed' : 'decoded RGBA8 (no BC support)');
+  // Step 9b: the match start (default): village 0 has its Spirit Circle, Campfire, woodpile, 3 small Huts, 12 Kin and
+  // 5 wood; the other stand-ins live in the other villages. ?start=showcase keeps the old full village 0.
+  const startMode = viewMode || unitView ? 'showcase' : params.get('start') === 'showcase' ? 'showcase' : 'match';
+  // Spell book, batch 0: ?spelltest=1 is the Spell Test Range (a match; unlimited spells, no fog, a rival to hit).
+  // The Spell Workshop (?spellshop=1) is built on the Spell Test Range: same setup, its own panels.
+  const spellShopOn = startMode === 'match' && params.get('spellshop') === '1';
+  // Step 25: the Combat Arena (?arena=1), built on the Spell Test Range too (no fog, no rival AI, no title screen).
+  const arenaOn = startMode === 'match' && params.get('arena') === '1' && !spellShopOn;
+  // Step 100: the weather test page (?weathertest=1), built on the Spell Test Range too: plays any weather on demand.
+  const weatherTestOn = startMode === 'match' && params.get('weathertest') === '1' && !spellShopOn && !arenaOn;
+  const spellTestOn = startMode === 'match' && (params.get('spelltest') === '1' || spellShopOn || arenaOn || weatherTestOn);
+  // Step 15a: a computer rival in matches (the Spell Test Range: none unless ?rival= is given; ?rival=off: none; ?rival=2: in village 2; ?ai=easy|normal|hard).
+  const rivalParam = params.get('rival');
+  const me = PLAYER_VILLAGE;
+  const others = Array.from({ length: world.terrain.villages.length }, (_, v) => v).filter((v) => v !== me);
+  const rivalsOn = !(startMode !== 'match' || rivalParam === 'off' || (spellTestOn && rivalParam === null && params.get('rivals') === null) || standInCount === 0);
+  // Step 40: ?rivals=1,2,3 puts a computer rival in each of those villages (a free-for-all); ?rival=N one rival (as
+  // before; with ?tribe, ?rival=0 is the Bison village). Without either: one rival in the next village after yours.
+  // Step 43 (the setup screen): ?ais=2|3 puts that many rivals in the sites nearest yours (a free-for-all).
+  const aisParam = Number(params.get('ais')) | 0;
+  const siteDirs = world.terrain.villages.map((v) => { const d = [0, 0, 0]; cubeToDir(v.face, v.i, v.j, d); return d; });
+  const rivalVillages = !rivalsOn ? [] : params.get('rivals') !== null
+    ? [...new Set(params.get('rivals')!.split(',').map((x) => Number(x) | 0))].filter((v) => others.includes(v))
+    : aisParam > 1 ? rivalsOf(siteDirs, { tribe: me, ais: aisParam, rival: -1 })
+    : rivalParam === null ? [others[0]] : rivalParam === '0' && me === 0 ? [] : [Number(rivalParam) | 0].filter((v) => others.includes(v));
+  /** Step 193: a real match (not a test range): only the tribes playing have people, a Spiritcaller, buildings and trodden earth. */
+  const inMatch = startMode === 'match' && !spellTestOn && rivalVillages.length > 0;
+  const plays = (v: number): boolean => !inMatch || v === me || rivalVillages.includes(v);
   const villageDirs = Array.from({ length: villageCount() }, (_, i) => villageDir(i).toArray()).flat();
-  const terrain = new TerrainView(world.terrain, heightField, textures, villageDirs, groundCube);
+  const homeDirs = villageDirs.map((c, k) => (plays(Math.trunc(k / 3)) ? c : 0));
+  const terrain = new TerrainView(world.terrain, heightField, textures, villageDirs, homeDirs, groundCube);
   terrain.rampsFrom = { spells: world.units.spells, graph: world.units.graph, heights: world.terrain.heights, tick: () => world.tick };
   if (software) terrain.uploadsPerFrame = 8;
   scene.add(terrain.group);
@@ -418,7 +447,7 @@ async function boot(): Promise<void> {
   const lake = lakeField(world.terrain.heights);
   const grassAvg = textures.manifest.materials[0].avgLinear;
   const plantTextures = await loadPlantTextures(renderer, software);
-  const ground = new Groundcover(plantTextures, grassAvg, heightField, villageDirs, lake);
+  const ground = new Groundcover(plantTextures, grassAvg, heightField, villageDirs, homeDirs, lake);
   const grassParam = params.get('grass');
   ground.setDensity(grassParam === null ? Math.max(0.25, gfx.grass) : Number(grassParam));
   scene.add(ground.group);
@@ -489,33 +518,8 @@ async function boot(): Promise<void> {
   // Leaf cards and impostors are on their own layer (kept out of the ambient-occlusion depth); the view sees both.
   cam.camera.layers.enable(CUTOUT_LAYER);
 
-  // Step 9b: the match start (default): village 0 has its Spirit Circle, Campfire, woodpile, 3 small Huts, 12 Kin and
-  // 5 wood; the other stand-ins live in the other villages. ?start=showcase keeps the old full village 0.
-  const startMode = viewMode || unitView ? 'showcase' : params.get('start') === 'showcase' ? 'showcase' : 'match';
-  // Spell book, batch 0: ?spelltest=1 is the Spell Test Range (a match; unlimited spells, no fog, a rival to hit).
-  // The Spell Workshop (?spellshop=1) is built on the Spell Test Range: same setup, its own panels.
-  const spellShopOn = startMode === 'match' && params.get('spellshop') === '1';
-  // Step 25: the Combat Arena (?arena=1), built on the Spell Test Range too (no fog, no rival AI, no title screen).
-  const arenaOn = startMode === 'match' && params.get('arena') === '1' && !spellShopOn;
-  // Step 100: the weather test page (?weathertest=1), built on the Spell Test Range too: plays any weather on demand.
-  const weatherTestOn = startMode === 'match' && params.get('weathertest') === '1' && !spellShopOn && !arenaOn;
-  const spellTestOn = startMode === 'match' && (params.get('spelltest') === '1' || spellShopOn || arenaOn || weatherTestOn);
-  // Step 15a: a computer rival in matches (the Spell Test Range: none unless ?rival= is given; ?rival=off: none; ?rival=2: in village 2; ?ai=easy|normal|hard).
-  const rivalParam = params.get('rival');
-  const me = PLAYER_VILLAGE;
-  const others = Array.from({ length: world.terrain.villages.length }, (_, v) => v).filter((v) => v !== me);
-  const rivalsOn = !(startMode !== 'match' || rivalParam === 'off' || (spellTestOn && rivalParam === null && params.get('rivals') === null) || standInCount === 0);
-  // Step 40: ?rivals=1,2,3 puts a computer rival in each of those villages (a free-for-all); ?rival=N one rival (as
-  // before; with ?tribe, ?rival=0 is the Bison village). Without either: one rival in the next village after yours.
-  // Step 43 (the setup screen): ?ais=2|3 puts that many rivals in the sites nearest yours (a free-for-all).
-  const aisParam = Number(params.get('ais')) | 0;
-  const siteDirs = world.terrain.villages.map((v) => { const d = [0, 0, 0]; cubeToDir(v.face, v.i, v.j, d); return d; });
-  const rivalVillages = !rivalsOn ? [] : params.get('rivals') !== null
-    ? [...new Set(params.get('rivals')!.split(',').map((x) => Number(x) | 0))].filter((v) => others.includes(v))
-    : aisParam > 1 ? rivalsOf(siteDirs, { tribe: me, ais: aisParam, rival: -1 })
-    : rivalParam === null ? [others[0]] : rivalParam === '0' && me === 0 ? [] : [Number(rivalParam) | 0].filter((v) => others.includes(v));
   /** Step 147: the tribes whose warriors are loaded: the ones in this match (every tribe outside a match and in the test ranges). */
-  const dressed = startMode === 'match' && !spellTestOn && rivalVillages.length ? [me, ...rivalVillages].map((v) => v % 4) : [0, 1, 2, 3];
+  const dressed = inMatch ? [me, ...rivalVillages].map((v) => v % 4) : [0, 1, 2, 3];
   if (params.get('preload') !== '0') preload.add(tribeFiles(dressed));
 
   // Step 7b: the Kin. The rules move them (src/sim/units.ts); here they are drawn and animated.
@@ -623,10 +627,10 @@ async function boot(): Promise<void> {
   else if (startMode === 'match') {
     const own = Math.min(startSize.kin, standInCount);
     world.issue({ kind: 'setupVillage', village: me, huts: own > 0 ? startSize.huts : 0, kin: own, wood: startSize.wood });
-    // Step 15a: each computer rival's village starts like yours; the rest of the stand-ins live in the villages not
-    // playing (step 40: none when every village plays).
+    // Step 15a: each computer rival's village starts like yours. Outside a real match (and for tools that ask for a
+    // crowd with ?standins=) the rest of the stand-ins live in the villages not playing.
     for (const v of rivalVillages) world.issue({ kind: 'setupVillage', village: v, huts: startSize.huts, kin: startSize.kin, wood: startSize.wood });
-    const rest = standInCount - own - rivalVillages.length * startSize.kin;
+    const rest = inMatch && params.get('standins') === null ? 0 : standInCount - own - rivalVillages.length * startSize.kin;
     const homes = others.filter((v) => !rivalVillages.includes(v));
     for (let k = 0; k < homes.length && rest > 0; k++) {
       const n = Math.trunc(rest / homes.length) + (k < rest % homes.length ? 1 : 0);
@@ -741,7 +745,7 @@ async function boot(): Promise<void> {
   }
   const callerParam = params.get('callers');
   const callerCount = callerParam === null ? (standInCount > 0 && !unitView ? 4 : 0) : Math.max(0, Number(callerParam) | 0);
-  if (!net) for (let v = 0; v < Math.min(4, callerCount); v++) world.issue({ kind: 'spawnCaller', village: v });
+  if (!net) for (let v = 0; v < Math.min(4, callerCount); v++) if (callerParam !== null || plays(v)) world.issue({ kind: 'spawnCaller', village: v });
   const kinUnits: Unit[] = [], callerUnits: Unit[] = [];
   let camOverride: { pos: number[]; target: number[]; up: number[] } | null = null;
   const callerSelected = (): number[] => [...kin.selected].filter((id) => callers.callers.has(id));
@@ -1491,7 +1495,7 @@ async function boot(): Promise<void> {
     const markedNow = markedIds();
     // Step 14c: rival villages and buildings only once their ground has been explored.
     const known = (face: number, i: number, j: number): boolean => !fogMap || world.vision.knows(playerTribe, world.units.graph.idOf[face][pointIndex(i, j)]);
-    world.terrain.villages.forEach((v, i) => { if (i % 4 === playerTribe || known(v.face, v.i, v.j)) out.push({ p: cubePos(v.face, v.i, v.j), tribe: i % 4, kind: 'village', mine: i === PLAYER_VILLAGE }); });
+    world.terrain.villages.forEach((v, i) => { if (plays(i) && (i % 4 === playerTribe || known(v.face, v.i, v.j))) out.push({ p: cubePos(v.face, v.i, v.j), tribe: i % 4, kind: 'village', mine: i === PLAYER_VILLAGE }); });
     for (const b of world.buildings.list) {
       if (b.destroyedTick >= 0) continue;
       // (Step 182: a Spirit Circle too is its village's.)
@@ -2547,7 +2551,7 @@ async function boot(): Promise<void> {
       },
       ballsInAir: () => world.units.balls.length,
       /** The building sites the ground rules see (main thread), and the trampled-earth value at a direction. */
-      earth: (dir: number[]) => ({ sites: buildingSites().length / 10, at: earthMask(dir[0], dir[1], dir[2], villageDirs) }),
+      earth: (dir: number[]) => ({ sites: buildingSites().length / 10, at: earthMask(dir[0], dir[1], dir[2], homeDirs) }),
       /** Step 10b, tools: training, warriors and practice dummies. */
       war: {
         lodges: () => world.buildings.list.filter((b) => isLodge(b.type)).map((b) => {

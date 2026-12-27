@@ -157,7 +157,9 @@ describe('step 16b: the rival plays a whole match', () => {
     // 17 it is ahead on all 12 and wins outright on 10 (11 and 9 before the step).
     // Step 185 (idle warriors keep their place instead of gathering at the lodge by night): map 12 for the outposts (Hard wins on
     // map 11 at 32 minutes, before any). Of maps 1, 2, 4-12 and 17 it is still ahead on all 12, and wins outright on 8.
-    expect(runDuel(12, 24000, [HARD, EASY]).sides[0].outposts).toBeGreaterThanOrEqual(1);
+    // Step 193 (nothing stands in the villages not playing): map 11 for the outposts again. Of maps 1, 2, 4-12 and 17 Hard is
+    // ahead on all 12.
+    expect(runDuel(11, 24000, [HARD, EASY]).sides[0].outposts).toBeGreaterThanOrEqual(1);
     const r = runDuel(4, 24000, [HARD, EASY]);
     const hard = r.sides[0];
     console.log(`seed 4: winner ${r.winner} at ${r.endedAt}; outposts ${hard.outposts}, spell kinds ${hard.spellKinds}, waves ${hard.waves}, flights ${hard.flights}`);

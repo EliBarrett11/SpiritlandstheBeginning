@@ -22,6 +22,8 @@ export interface InitRequest {
   heights: Int32Array[];
   /** Village centre directions, x, y, z per village. */
   villages: number[];
+  /** Step 193: the villages people live in (trodden earth); the others are 0, 0, 0. */
+  homes: number[];
 }
 /** Step 6b: the height grid changed (a plot was levelled) or the building sites did. */
 export interface TerrainUpdate {
@@ -65,6 +67,7 @@ let hf: HeightField | null = null;
 let terrain: Terrain | null = null;
 let plot: Uint8Array[] = [];
 let villages: number[] = [];
+let homes: number[] = [];
 const ramps = new RampGrid();
 const pool: ChunkData[] = [];
 
@@ -75,6 +78,7 @@ ctx.onmessage = (e) => {
     hf = new HeightField(terrain);
     plot = Array.from({ length: 6 }, () => new Uint8Array(m.heights[0].length));
     villages = m.villages;
+    homes = m.homes;
     return;
   }
   if (m.type === 'terrain') {
@@ -118,7 +122,7 @@ ctx.onmessage = (e) => {
   }
   if (!hf) return;
   const t0 = performance.now();
-  const d = buildChunk(hf, m.face, m.level, m.x0, m.y0, villages, pool.pop() ?? allocChunk());
+  const d = buildChunk(hf, m.face, m.level, m.x0, m.y0, villages, pool.pop() ?? allocChunk(), homes);
   ctx.postMessage(
     { type: 'built', key: m.key, ms: performance.now() - t0, ...d },
     [d.position.buffer, d.normal.buffer, d.coarsePos.buffer, d.coarseNormal.buffer, d.aux.buffer],

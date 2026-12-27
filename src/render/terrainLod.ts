@@ -154,9 +154,9 @@ export function allocChunk(): ChunkData {
 
 let _parentN: Float32Array | null = null;
 
-/** Builds one chunk. Pass `out` to reuse its arrays (every value is overwritten). */
+/** Builds one chunk. Pass `out` to reuse its arrays (every value is overwritten); `homes`: the villages with trodden earth. */
 export function buildChunk(
-  hf: HeightField, face: number, level: number, x0: number, y0: number, villages: ArrayLike<number> = [], out: ChunkData = allocChunk(),
+  hf: HeightField, face: number, level: number, x0: number, y0: number, villages: ArrayLike<number> = [], out: ChunkData = allocChunk(), homes = villages,
 ): ChunkData {
   const size = GRID_N / 2 ** level;
   const step = size / P;
@@ -182,7 +182,7 @@ export function buildChunk(
       aux[k * AUX] = level;
       aux[k * AUX + 1] = grassVariation(d[0], d[1], d[2]);
       aux[k * AUX + 2] = forestMask(d[0], d[1], d[2], villages);
-      aux[k * AUX + 3] = earthMask(d[0], d[1], d[2], villages);
+      aux[k * AUX + 3] = earthMask(d[0], d[1], d[2], homes);
     }
   }
   // Coarse (parent) shape: even vertices stay; odd ones sit on the parent's edge or diagonal midpoints.

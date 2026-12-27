@@ -212,6 +212,8 @@ export class CellCache {
     private readonly villages: ArrayLike<number>,
     private readonly lake: (x: number, y: number, z: number) => number,
     private readonly gen: (cell: CellInfo, out: number[], place: (s: number, t: number, o: number[]) => void) => void,
+    /** Step 193: the villages with trodden earth (all, unless told). */
+    private readonly homes: ArrayLike<number> = villages,
   ) {}
 
   /** Draw distance (m from the eye) of this layer: set by the quality knob. */
@@ -241,7 +243,7 @@ export class CellCache {
     const gy = (hf.smooth(face, s, t + 0.5) - hf.smooth(face, s, t - 0.5)) / cell;
     const c = 1 / Math.sqrt(1 + gx * gx + gy * gy);
     const forest = forestMask(d[0], d[1], d[2], this.villages);
-    const village = earthMask(d[0], d[1], d[2], this.villages);
+    const village = earthMask(d[0], d[1], d[2], this.homes);
     // Broad slope ~ the cell slope here (cells are ~3 m); a little gentler so short banks stay grassy.
     const w = materialWeights(numOps, h, c, forest, village, Math.min(1, c * 1.04));
     // Step 79: no meadow grass or woodland plants on desert ground (its own plants come with the desert's life).
@@ -722,7 +724,7 @@ export class Groundcover {
   counts = { grass: 0, blades: 0, plants: 0, big: 0 };
   private density = 1;
 
-  constructor(tex: PlantTextures, groundGrassAvg: number[], hf: HeightField, villages: ArrayLike<number>, lake: (x: number, y: number, z: number) => number) {
+  constructor(tex: PlantTextures, groundGrassAvg: number[], hf: HeightField, villages: ArrayLike<number>, homes: ArrayLike<number>, lake: (x: number, y: number, z: number) => number) {
     const cards = tex.manifest.cards;
     const match = cards.map((c) => new THREE.Vector3(...[0, 1, 2].map((k) => Math.min(1.5, Math.max(0.5, groundGrassAvg[k] / Math.max(1e-3, c.avgLinear[k]))))));
     // Plants keep their own colours (only grass cards are matched to the ground).
@@ -730,11 +732,11 @@ export class Groundcover {
     const aspect = this.aspect = cards.map((c) => c.aspect);
 
     this.grass = this.layer('grass', 90000, GRASS_END, fanClump(0.5), cardMaterial(tex, GRASS_END, 0.55, groundGrassAvg, match, 'grass'),
-      new CellCache('grass', STRIDE, 90000, hf, villages, lake, (cell, out, place) => grassCell(cell, out, place, aspect)));
+      new CellCache('grass', STRIDE, 90000, hf, villages, lake, (cell, out, place) => grassCell(cell, out, place, aspect), homes));
     this.blades = this.layer('blades', 60000, BLADES_END, bladeTuft(), bladeMaterial(BLADES_END, groundGrassAvg),
-      new CellCache('blades', STRIDE, 60000, hf, villages, lake, (cell, out, place) => bladeCell(cell, out, place)));
+      new CellCache('blades', STRIDE, 60000, hf, villages, lake, (cell, out, place) => bladeCell(cell, out, place), homes));
     this.plants = this.layer('plants', 20000, PLANTS_END, fanClump(0.38, 4), cardMaterial(tex, PLANTS_END, 0.35, groundGrassAvg, match, 'plants'),
-      new CellCache('plants', STRIDE, 20000, hf, villages, lake, (cell, out, place) => plantCell(cell, out, place, aspect)));
+      new CellCache('plants', STRIDE, 20000, hf, villages, lake, (cell, out, place) => plantCell(cell, out, place, aspect), homes));
     this.big = this.bigLayer(cardMaterial(tex, PLANTS_END, 0.3, groundGrassAvg, match, 'big-plants', true));
   }
 

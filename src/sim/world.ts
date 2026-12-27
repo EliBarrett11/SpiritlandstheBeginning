@@ -215,6 +215,7 @@ export class World {
       if (cmd.kind === 'clock') this.clock.set(cmd.s, cmd.rate);
       else if (cmd.kind === 'startMatch') {
         this.match.start(cmd.villages);
+        this.buildings.clearSites(cmd.villages, (b) => this.units.villageOfSite(b));
         if (cmd.popCap !== undefined) this.units.popCap = Math.max(1, cmd.popCap | 0);
         this.night.on = !!cmd.night;
         this.units.seenBy = cmd.night ? (tribe, point) => this.vision.sees(tribe, point) : null;

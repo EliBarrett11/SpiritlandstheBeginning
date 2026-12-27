@@ -11,10 +11,6 @@ import type { Lockstep, LockstepGame } from './lockstep';
 import { allowed, isOrder } from './orders';
 import { plainIntegerJson, type Order, type StartInfo, type TurnEntry } from './protocol';
 
-/** People living in the villages nobody plays, and Spiritcallers: as in a match against the computer. */
-const PEOPLE = 400;
-const CALLERS = 4;
-
 /** The villages playing, lowest first (the order everything is set up in). */
 export function sidesOf(start: StartInfo): number[] {
   return start.tribes.map((t) => t.village).sort((a, b) => a - b);
@@ -33,10 +29,8 @@ export class OnlineGame implements LockstepGame {
     world.dropCommands(); // (nothing the page did before counts)
     const sides = sidesOf(net.start), size = START_SIZES[setup.start];
     for (const v of sides) world.issue({ kind: 'setupVillage', village: v, huts: size.huts, kin: size.kin, wood: size.wood });
-    const homes = world.terrain.villages.map((_, v) => v).filter((v) => !sides.includes(v));
-    const rest = PEOPLE - sides.length * size.kin;
-    homes.forEach((v, k) => world.issue({ kind: 'spawnKin', village: v, count: Math.trunc(rest / homes.length) + (k < rest % homes.length ? 1 : 0), wander: true }));
-    for (let v = 0; v < Math.min(CALLERS, world.terrain.villages.length); v++) world.issue({ kind: 'spawnCaller', village: v });
+    // (Step 193: nobody lives in the villages no one plays.)
+    for (const v of sides) world.issue({ kind: 'spawnCaller', village: v });
     for (const v of sides) {
       const ai = net.start.tribes.find((t) => t.village === v)!.ai;
       if (ai !== null) this.takeOver(v, ai);

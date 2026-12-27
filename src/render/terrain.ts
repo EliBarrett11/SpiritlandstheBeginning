@@ -104,7 +104,7 @@ export class TerrainView {
   /** Chunk uploads allowed per frame. */
   uploadsPerFrame = UPLOADS_PER_FRAME;
 
-  constructor(data: TerrainData, hf: HeightField, private readonly textures: TerrainTextures, villages: number[], private readonly groundCube: THREE.CubeTexture) {
+  constructor(data: TerrainData, hf: HeightField, private readonly textures: TerrainTextures, villages: number[], homes: number[], private readonly groundCube: THREE.CubeTexture) {
     this.hf = hf;
     this.data = data;
     this.bounds = new HeightBounds(hf);
@@ -117,7 +117,7 @@ export class TerrainView {
     const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2));
     for (let i = 0; i < n; i++) {
       const w = new Worker(new URL('./terrainWorkerBoot.ts', import.meta.url), { type: 'module', name: `planet:${PLANET_RADIUS_M}:${GRID_N}` });
-      const init: InitRequest = { type: 'init', seed: data.seed, heights: data.heights, villages };
+      const init: InitRequest = { type: 'init', seed: data.seed, heights: data.heights, villages, homes };
       w.postMessage(init);
       w.onmessage = (e: MessageEvent<BuiltChunk>) => {
         this.busy[i]--;
