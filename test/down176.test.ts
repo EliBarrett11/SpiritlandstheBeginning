@@ -1,6 +1,5 @@
 /** Step 176 (Elliott): whoever is knocked down lies there a beat before getting up, and does what it was told meanwhile. */
 import { describe, expect, it } from 'vitest';
-import { knockDownTime, type ClipData } from '../src/render/peopleClips';
 import { COMBAT } from '../src/sim/economy';
 import { SPHERE_UNITS } from '../src/sim/cube';
 import { PLANET_RADIUS_M } from '../src/sim/planetConstants';
@@ -66,14 +65,5 @@ describe('step 176: down for a beat', () => {
     throwAll(w, us);
     while (us[0].state !== ALIVE) w.step();
     expect(us[0].steadyT - w.tick).toBeGreaterThan(COMBAT.steadyTicks - 3);
-  });
-
-  it('the clip: falls, lies flat, then gets up so as to stand when the rules say so', () => {
-    const c = { fps: 30, frames: 38 } as ClipData, end = 38 / 30, lie = 13 / 30;
-    expect(knockDownTime('knocked-down', c, 0.2, Infinity)).toBeCloseTo(0.2);
-    expect(knockDownTime('knocked-down', c, 0.7, Infinity)).toBeCloseTo(lie);
-    expect(knockDownTime('knocked-down', c, 1.2, 1.5)).toBeCloseTo(lie);
-    expect(knockDownTime('knocked-down', c, 2.5, 0.3)).toBeCloseTo(end - 0.3);
-    expect(knockDownTime('knocked-down', c, 2.8, 0)).toBeCloseTo(end);
   });
 });

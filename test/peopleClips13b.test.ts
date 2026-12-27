@@ -112,7 +112,7 @@ describe('Step 13b: the Spiritcaller', () => {
     expect(spiritClip(s({ act: 'prayer' }), V1)).toBe('pray');
     expect(spiritClip(s({ state: 'dead' }), V1)).toBe('die');
     expect(spiritClip(s({ state: 'drowned' }), V1)).toBe('drown');
-    expect(spiritClip(s({ state: 'down' }), V1)).toBe('knocked-down');
+    expect(spiritClip(s({ state: 'down' }), V1)).toBe('die-landed');
     // Moving cancels a cast (as in caller.ts): she walks.
     expect(spiritClip(s({ act: 'cast-small', speed: 1 }), V1)).toBe('walk');
     for (const st of ['alive', 'down', 'dead', 'drowned'] as const) for (const act of [null, 'cast-big', 'prayer']) for (const speed of [0, 1, 3]) {

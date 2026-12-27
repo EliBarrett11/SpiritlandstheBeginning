@@ -19,7 +19,7 @@ import { ACT_EVENING, EVE_DANCE, EVE_INSIDE, EVE_SEAT, EVE_WATCH } from '../sim/
 import { DRILL_PRACTICE, DRILL_SIT, DUMMY_KIN, HIT_FIRE, isWarrior, ORDER_ATTACK, type Dummy } from '../sim/units';
 import { SKY_RULES } from '../sim/skystone';
 import { ALIVE, DEAD, DO_BUILD, DO_CHOP, DO_DANCE, DO_FIGHT, DO_FLEE, DO_GATHER, DO_HUNT, DO_LEVEL, DO_PRAY, DOWN, DROWNED, FLYING, ORDER_ACT, ORDER_BUILD, ORDER_CHOP, ORDER_GATHER, REACT_BLOCK, type Unit } from '../sim/units';
-import { clipPose, movePose as moveBody, risePose, startTumble, stepTumble, tumblePose, upFor, TUMBLE_STEP, type Tumble } from './tumble';
+import { drawFall, poseOf, startFall, stepFall, type Fall, type FallWhy } from './fall';
 import { faceDown, mixPoses, movePose, ragdollPose, startRagdoll, stepRagdoll, type Ragdoll } from './kinRagdoll';
 import { chopPlacement, lowPoints, propTip, tipTrack, type Placement } from './kinProps';
 import { KinFx } from './kinFx';
@@ -29,7 +29,7 @@ import { COMBAT, ECONOMY, WAR } from '../sim/economy';
 import { seedU } from './kinLook';
 import { NEAR_M, NEAR_MAX, FADE_M, type PeopleView, type Posed, type Sex } from './people';
 import { BLOW_S, CAST_S, FIGHT_STAND, blowOf, fightGait } from './brawl';
-import { BRISK_FROM, GAITS, PEOPLE_ROLES, TWO_ROLLS_FROM_M, chopTime, clipSeconds, coughsFor, contactFrame, frameAt, knockDownTime, livelier, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, STAND_OF, type ClipContext } from './peopleClips';
+import { BRISK_FROM, GAITS, PEOPLE_ROLES, chopTime, clipSeconds, coughsFor, contactFrame, frameAt, livelier, logClipStart, logRestFrame, mapClip, outfitOf, punchStart, shadeLook, STAND_OF, type ClipContext } from './peopleClips';
 import { steppingVeil, type Stepping } from './stepFx';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -756,11 +756,11 @@ interface Person {
   ragFeet: THREE.Vector3;
   ragAcc: number;
   wantRag: boolean;
-  /** Step 150: the new people's ragdoll (in ragQ, ragFeet's frame), its pose drawn (in today's frame), one asked for, and seconds into getting up. */
-  tumble: Tumble | null;
-  tumblePose: Float32Array | null;
-  wantTumble: 'thrown' | 'dies' | 'shaken' | null;
-  riseT: number;
+  /** Step 150: the new people's fall (fall.ts), and one asked for. */
+  tumble: Fall | null;
+  wantTumble: FallWhy | null;
+  /** Step 185: how high they were last drawn over sea level (m): where a fall from a tower begins. */
+  drawnM: number;
   /** The fall ended this frame or began: the bone pass fades over the change. */
   tumbleCut: boolean;
   /** Step 29: flung by a Whirlwind: seconds in the air (0: an ordinary knock). */
@@ -1248,6 +1248,8 @@ export class KinView {
     let tRag = 0;
     let tFire = 0;
     this.ragdolls = 0;
+    this.movingWas = this.moving;
+    this.moving = 0;
     for (const p of list) {
       // Step 77: on the Lowest preset someone drawn as a far figure last frame animates every 4th frame (with the
       // time saved up), keeping only its place on the ground in between. Far figures show no pose, so nothing changes.
@@ -1524,7 +1526,7 @@ export class KinView {
       prop: 0, logKind: 0, buck: false, carryVis: false, basket: false, hungry: false, ust: ALIVE, secLeft: 0, fallT: 0, knockFront: false, killed: false, from: d.clone(), land: d.clone(),
       act: 0, acting: false, actT: 0, face: d.clone(), swingTick: -1, reactTick: -1, reactAt: -1, reactKind: 0, hitTick: -1, jolt: 0, joltDir: new THREE.Vector3(), inFight: false, blow: '', ov: null,
       wading: false, sick: false, wadeW: 0, rate: 0.95 + Math.random() * 0.1, loopOff: Math.random() * 30,
-      rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), tumble: null, tumblePose: null, wantTumble: null, riseT: 0, tumbleCut: false, ragAcc: 0, wantRag: false, flyS: 0, windFly: 0, gu: null, holdRow: 0,
+      rag: null, ragQ: new THREE.Quaternion(), ragFeet: new THREE.Vector3(), tumble: null, wantTumble: null, drawnM: 0, tumbleCut: false, ragAcc: 0, wantRag: false, flyS: 0, windFly: 0, gu: null, holdRow: 0,
       role: 0, disguisedAs: -1, drawRole: 0, drawTribe: tribe, stance: null, sneak: false, fire: 0, fireWant: 0, roleEv: null, tribeShift: 0, faceTo: null, vesselFace: null, lastPose: null, deadT: 1e3, deadDur: 0.3,
       lift: 0, floating: false, floatM: 0, sink: 0, fadeMul: 1, veilW: 0, veilOwn: true, feverW: 0, sickW: 0, eve: 0, eveStance: null, eveFade: 1, chopW: 0, evName: '', evF: -1, stepPh: 0, rippleT: 0,
       inside: false, uSneak: false, warSt: null, dummyHit: -1, converted: -2, work: 0, danceA: 0, item: null,
@@ -2487,129 +2489,49 @@ export class KinView {
     }
   }
 
-  /** Step 150: seconds a knocked-over person takes to get up, and how long of it goes on after the rules have them standing. */
-  private static readonly RISE_S = 1.1;
-  private static readonly RISE_OVER_S = 0.25;
-  /** The get-up's clip and where in it they come out of the roll, crouched (s). */
-  private static readonly RISE_CLIP = 'knocked-down';
-  private static readonly RISE_FROM_S = 0.93;
+  /** Step 185: ragdolls moving at once before they take turns (each is then worked out every 2nd or 3rd frame). */
+  static readonly EVERY_FRAME = 32;
+  /** Beyond this (m) a falling body feels one slope, not the ground under every joint. */
+  private static readonly FINE_GROUND_M = 18;
+  /** Ragdolls falling or getting up, this frame and last. */
+  private moving = 0;
+  private movingWas = 0;
 
   /**
-   * Step 150: the new people's ragdolls. Thrown, killed or shaken off their feet, they fall from the pose they are in
-   * (up to MAX_RAGDOLLS moving at once, within 70 m; anyone else falls by the clips); the knocked-over get up again as
-   * the rules stand them up.
+   * Step 150, all of them since step 185: thrown, killed or shaken off their feet, the new people fall as ragdolls
+   * from the pose they are in (fall.ts); the knocked-over get up where they came to rest as the rules stand them up.
    */
   private fall(p: Person, dt: number, cam: THREE.Vector3): void {
-    const V = this.newView!, S = V.a.sexes[p.look.man ? 'man' : 'woman'], cols = S.cols;
-    const sc = this.scaleOf(p);
+    const a = this.newView!.a, sex: Sex = p.look.man ? 'man' : 'woman', sc = this.scaleOf(p);
+    // On a tower or aboard, the floor is flat under them.
+    const floor = this.perched.get(p.id);
+    const ground = floor ? () => floor.groundM : this.ground;
     if (p.wantTumble) {
-      const why = p.wantTumble;
+      const why = p.wantTumble, L = p.lastPose, high = why === 'thrown' && L ? p.drawnM - p.groundM : 0;
       p.wantTumble = null;
-      let n = 0;
-      for (const o of this.people.values()) if (o.tumble && o !== p && o.tumble.still < 0.5) n++;
-      const L = p.lastPose;
-      if (n >= KinView.MAX_RAGDOLLS || p.feet.distanceTo(cam) > 70 || (!L && !p.tumble) || this.perched.has(p.id)) p.tumble = null;
-      else {
-        // The pose they are in: the ragdoll's (thrown again while down), or last frame's clips.
-        let pose: Float32Array;
-        if (p.tumble && p.tumblePose) pose = p.tumblePose;
-        else {
-          const row = (c: string, f: number): number => (V.a.rowBase[S.who] + S.start[c] + f) * cols * 8;
-          const A = frameAt(S.file.clips[L!.a], L!.at, L!.ah), B = frameAt(S.file.clips[L!.b], L!.bt, L!.bh);
-          pose = clipPose(V.a.boneTex.image.data as Float32Array, cols, row(L!.a, A[0]), row(L!.a, A[1]), A[2], row(L!.b, B[0]), row(L!.b, B[1]), B[2], L!.w);
-        }
-        p.ragQ.copy(this.frameQuat(p));
-        p.ragFeet.copy(p.feet);
-        const qi = p.ragQ.clone().invert();
-        const r = (k: number): number => seedU((p.id * 2654435761 + this.frameNo * 40503) >>> 0, k) * 2 - 1;
-        let vel: V3, tip: V3, spin: number, topple: Tumble['topple'] = null;
-        if (why === 'thrown') {
-          const T = p.flyS || 0.7;
-          const v = p.land.clone().sub(p.from).multiplyScalar(R / T / sc).applyQuaternion(qi);
-          v.y = 0;
-          const speed = v.length(), dir = speed > 1e-3 ? v.clone().divideScalar(speed) : new THREE.Vector3(0, 0, -1);
-          // Hit at the chest (the legs trail), or now and then low (the legs are swept from under them).
-          const over = p.windFly ? 6 * (r(1) > 0 ? 1 : -1) : (r(1) > -0.6 ? 1 : -0.7) * (1.6 + 0.35 * speed + 0.5 * r(2));
-          // Down again after three quarters of the throw, then bouncing and sliding the rest.
-          vel = [v.x, Math.max(1.3, upFor(T * (p.windFly ? 0.95 : 0.75))), v.z];
-          tip = [dir.x * over, 0, dir.z * over];
-          spin = (p.windFly ? 5 : 2.2) * r(3);
-        } else if (why === 'shaken') {
-          const a = r(1) * Math.PI;
-          vel = [Math.sin(a) * 0.6, 0.8, Math.cos(a) * 0.6];
-          tip = [Math.sin(a) * 1.4, 0, Math.cos(a) * 1.4];
-          spin = 1.5 * r(3);
-        } else {
-          // Killed where they stand: away from the blow, keeping some of the speed they had.
-          const a = (p.knockFront ? 0 : Math.PI) + r(1) * 0.6, k = p.knockFront ? 0.5 : 0.9;
-          vel = [Math.sin(a) * k, 0.3, Math.cos(a) * k + Math.min(3, p.speed) * 0.7];
-          tip = [Math.sin(a) * (1.1 + 0.4 * r(2)), 0, Math.cos(a) * (1.1 + 0.4 * r(2))];
-          spin = 1.6 * r(3);
-          topple = { x: Math.sin(a) * 4, z: Math.cos(a) * 4, hold: 1 + 0.5 * r(4) };
-        }
-        p.tumble = startTumble(S.rig, pose, vel, tip, spin, r);
-        p.tumble.topple = topple;
-        p.tumblePose ??= new Float32Array(cols * 8);
-        p.ragAcc = 0;
-        p.riseT = 0;
-        p.tumbleCut = true;
-      }
+      // Knocked off a tower or out of a balloon: from up there.
+      const feet = this.fallV.copy(p.dir).multiplyScalar(R + p.groundM + (high > 1 ? high : 0));
+      p.tumble = startFall(a, sex, {
+        why, pose: p.tumble?.pose ?? poseOf(a, sex, L), q: this.frameQuat(p), feet, scale: sc, land: p.land, flyS: p.flyS, wind: p.windFly > 0,
+        front: p.knockFront, speed: p.speed, high: high > 1 ? high : 0, rnd: (k) => seedU((p.id * 2654435761 + this.frameNo * 40503) >>> 0, k) * 2 - 1,
+      });
+      // Seen for the first time already on the ground: they lie there.
+      if (!L && why !== 'thrown') for (let k = 0; k < 40; k++) stepFall(p.tumble, 0.083, DEAD, 9, 0, p.feet, sc, ground, false);
+      p.tumbleCut = true;
     }
-    const t = p.tumble;
-    if (!t) return;
-    // Getting up: begun so as to end RISE_OVER_S after the rules have them on their feet; walking off cuts it short.
-    if (p.riseT > 0 || p.ust === ALIVE || (p.ust === DOWN && p.secLeft <= KinView.RISE_S - KinView.RISE_OVER_S)) p.riseT += dt;
-    if (p.ust === ALIVE && (p.riseT >= KinView.RISE_S || (p.speed > 0.6 && p.riseT > KinView.RISE_S - 0.13))) {
+    const f = p.tumble;
+    if (!f) return;
+    this.ragdolls++;
+    if (f.t.still < 0.5 || f.riseT > 0) this.moving++;
+    const turns = Math.min(3, Math.ceil(this.movingWas / KinView.EVERY_FRAME));
+    const wait = turns > 1 && (this.frameNo + p.id) % turns !== 0;
+    if (!stepFall(f, dt, p.ust, p.secLeft, p.speed, p.feet, sc, ground, p.feet.distanceTo(cam) < KinView.FINE_GROUND_M, wait)) {
       p.tumble = null;
       p.gu = null;
       p.tumbleCut = true;
-      return;
-    }
-    this.ragdolls++;
-    if (p.riseT <= 0 && (p.ust === FLYING || t.still < 0.5)) {
-      const qi = this.ragQi.copy(p.ragQ).invert(), v = this.ragV;
-      const ground = (x: number, z: number): number => {
-        v.set(x * sc, 0, z * sc).applyQuaternion(p.ragQ).add(p.ragFeet).normalize();
-        const h = this.ground(v.x, v.y, v.z);
-        return v.multiplyScalar(R + h).sub(p.ragFeet).applyQuaternion(qi).y / sc;
-      };
-      const to = v.copy(p.feet).sub(p.ragFeet).applyQuaternion(qi).divideScalar(sc);
-      const target: [number, number] = [to.x, to.z];
-      p.ragAcc = Math.min(p.ragAcc + dt, 5 * TUMBLE_STEP);
-      while (p.ragAcc >= TUMBLE_STEP) {
-        p.ragAcc -= TUMBLE_STEP;
-        stepTumble(t, ground, p.ust === DEAD && !p.killed ? null : target, p.ust === FLYING ? 0.03 : 0.012);
-      }
     }
   }
-  private readonly ragQi = new THREE.Quaternion();
-  private readonly ragV = new THREE.Vector3();
-  private readonly bodyA = new Float32Array(64 * 8);
-  private readonly bodyB = new Float32Array(64 * 8);
-
-  /** Step 150: this frame's ragdoll pose in the person's drawn frame (q, their feet), eased into the get-up. */
-  private tumbled(p: Person, q: THREE.Quaternion, scale: number): Float32Array {
-    const V = this.newView!, S = V.a.sexes[p.look.man ? 'man' : 'woman'], n = S.cols * 8;
-    const lying = tumblePose(p.tumble!, S.rig, this.bodyA.subarray(0, n));
-    const qn = this.ragQi.copy(q).invert();
-    const off = this.ragV.copy(p.ragFeet).sub(p.feet).applyQuaternion(qn);
-    const D = qn.multiply(p.ragQ);
-    const out = p.tumblePose!;
-    if (p.riseT <= 0) return moveBody(lying, [D.x, D.y, D.z, D.w], [off.x, off.y, off.z], scale, out);
-    const now = moveBody(lying, [D.x, D.y, D.z, D.w], [off.x, off.y, off.z], scale, this.bodyB.subarray(0, n));
-    const C = S.file.clips[KinView.RISE_CLIP];
-    const [f0, f1, f] = frameAt(C, KinView.RISE_FROM_S + Math.max(0, p.riseT - (KinView.RISE_S - (clipSeconds(C) - KinView.RISE_FROM_S))), true);
-    const row = (k: number): number => (V.a.rowBase[S.who] + S.start[KinView.RISE_CLIP] + k) * n;
-    const up = clipPose(V.a.boneTex.image.data as Float32Array, S.cols, row(f0), row(f1), f, row(f0), row(f1), f, 0, this.bodyA.subarray(0, n));
-    // The clip has rolled away from where it began: back over the person's own feet.
-    const D0 = V.a.boneTex.image.data as Float32Array, hips = S.rig.at.pelvis * 8, end = row(C.frames - 1) + hips, stand = (V.a.rowBase[S.who] + S.start.idle) * n + hips;
-    const dx = D0[stand + 4] - D0[end + 4], dz = D0[stand + 6] - D0[end + 6];
-    for (let o = 0; o < n; o += 8) {
-      up[o + 4] += dx;
-      up[o + 6] += dz;
-    }
-    return risePose(S.rig, now, up, smooth(0, KinView.RISE_S * 0.75, p.riseT), out);
-  }
+  private readonly fallV = new THREE.Vector3();
 
   /** Effects: tool strokes (posed people only: the tool's real tip), footfall dust and splashes, wading ripples. */
   private effects(p: Person, dt: number, cam: THREE.Vector3): void {
@@ -2968,13 +2890,8 @@ export class KinView {
         const s = { clip: 'flee', t: p.fallT * 1.3, hold: false };
         return { a: s, b: s, w: 0 };
       }
-      let clip: string;
-      if (p.ust === DROWNED) clip = 'drown';
-      else if (p.killed) clip = 'die-landed';
-      else if (p.ust === DEAD) clip = p.knockFront ? 'die' : 'die-back';
-      else clip = p.from.distanceTo(p.land) * R > TWO_ROLLS_FROM_M ? 'knocked-down-2' : 'knocked-down';
-      const down = clip === 'knocked-down' || clip === 'knocked-down-2';
-      const s = { clip, t: down ? knockDownTime(clip as 'knocked-down', file.clips[clip], p.fallT, p.ust === DOWN ? p.secLeft : Infinity) : p.fallT, hold: true };
+      // (A fall is a ragdoll: this shows only when more bodies are drawn than there is room for. They just lie there.)
+      const s = { clip: p.ust === DROWNED ? 'drown' : 'die-landed', t: p.fallT, hold: true };
       return { a: s, b: s, w: 0 };
     }
     let a = this.newSide(p, p.rowA, file);
@@ -3036,7 +2953,8 @@ export class KinView {
     const q = this.leaning(p, this.frameQuat(p, this.newQ));
     const scale = this.scaleOf(p) * (this.held.get(p.id)?.k ?? 1);
     const tf = performance.now();
-    const body = p.tumble && !this.held.has(p.id) && !V.bodiesFull ? this.tumbled(p, q, scale) : undefined;
+    const body = p.tumble && !this.held.has(p.id) && !V.bodiesFull ? drawFall(p.tumble, V.a, sex, q, p.feet, scale) : undefined;
+    p.drawnM = p.feet.length() - R;
     if (body) this.newMs.falls += performance.now() - tf;
     let switched = this.poseSwitched(p, pose);
     if (body) switched = false;
@@ -3093,7 +3011,7 @@ export class KinView {
     const item = {
       slot, id: p.id, sex, outfit: outfitOf(p.drawRole), feet: p.feet, q, scale, tribe: p.drawTribe,
       tint: 0.92 + 0.14 * seedU(p.id * 2654435761, 32), hair: 0.75 + 0.5 * seedU(p.id * 2654435761, 33),
-      seen: this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(p.feet).addScaledVector(p.dir, 0.9 * scale), (body ? 3.5 : 1.4) * scale)),
+      seen: this.frus.intersectsSphere(this.frusS.set(this.frusS.center.copy(p.feet).addScaledVector(p.dir, 0.9 * scale), (body ? (p.windFly && p.ust === FLYING ? 9 : 3.5) : 1.4) * scale)),
       near: nearW, fade: p.fadeMul < 0.999 ? Math.max(0.001, p.fadeMul) : 1, veil: (this.stepping.get(p.id)?.light ?? 0) > 0 ? steppingVeil(this.stepping.get(p.id)!) : this.shades.get(p.id)?.own && p.veilW <= 0 ? 3 : p.veilW > 0 ? p.veilW : p.feverW > 0.01 ? 1 + p.feverW : p.sickW > 0.01 ? 5 + p.sickW : 0,
       clip: pose.a.clip, frame: a0, clipB: pose.b.clip, frameB: b0, blend: pose.w, frame1: a1, frac: fa, frameB1: b1, fracB: fb, drop: p.slope.drop,
       body, carry: p.carryVis && !body, basket: p.basket, workProp: p.act !== DO_GATHER && !body, dust, flame: p.drawRole === ROLE_EMBER ? p.fire * (this.stepping.get(p.id)?.there ?? 1) : 0, distance: d,

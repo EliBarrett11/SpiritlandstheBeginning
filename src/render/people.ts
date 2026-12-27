@@ -1247,7 +1247,7 @@ const INST = ['iP', 'iQ', 'iS', 'iL'] as const;
 export const HIST_CAP = 1024;
 const JOB_FLOATS = 20;
 /** Step 150: people drawn from a ragdoll's pose at once (falling, lying or getting up). */
-export const TUMBLE_CAP = 48;
+export const TUMBLE_CAP = 256;
 /** Step 58 (dead blending): how fast the old motion's speed dies away after a switch (1/s), and its largest turn (rad). */
 export const DEAD_DECAY = 9;
 const DEAD_MAX_TURN = 0.6;
@@ -1590,6 +1590,8 @@ interface PropBatch { mesh: THREE.InstancedMesh; n: number; tribe?: THREE.Instan
 
 /** One person this frame, as KinView hands it over. */
 /** The part of a person that says what pose they are drawn in. */
+/** Somebody holding something: a clip's frame, or a ragdoll's pose. */
+type Handed = { sex: Sex; feet: THREE.Vector3; q: THREE.Quaternion; scale: number; clip: string; frame: number; body?: Float32Array };
 export type Posed = Pick<PeopleItem, 'sex' | 'clip' | 'frame' | 'frame1' | 'frac' | 'frameB1' | 'fracB' | 'drop'> & Partial<Pick<PeopleItem, 'clipB' | 'frameB' | 'blend' | 'body'>>;
 
 /** a towards b by w, the short way (as the bone pass blends turns). */
@@ -2327,16 +2329,16 @@ export class PeopleView {
   }
 
   /** Step 13b: a held unit prop's frame in the world (the Spiritcaller's staff on the sword's bone), or null. */
-  held(it: { sex: Sex; feet: THREE.Vector3; q: THREE.Quaternion; scale: number; clip: string; frame: number }, key: string, out: THREE.Matrix4): THREE.Matrix4 | null {
+  held(it: Handed, key: string, out: THREE.Matrix4): THREE.Matrix4 | null {
     const u = this.a.sexes[it.sex].units[key];
-    const B = u && this.bone(it.sex, u.bone, it.clip, it.frame, this.m4);
+    const B = u && (it.body ? this.posed(it, u.bone, this.m4) : this.bone(it.sex, u.bone, it.clip, it.frame, this.m4));
     if (!B) return null;
     return out.compose(it.feet, it.q, this.sc.setScalar(it.scale)).multiply(B).multiply(u.m);
   }
 
   /** U10: the Spiritcaller's staff: a clip may carry its own grip (the strut's level carry: prop {kind 'staff', bone, m}),
    *  else the sword's grip. */
-  heldStaff(it: { sex: Sex; feet: THREE.Vector3; q: THREE.Quaternion; scale: number; clip: string; frame: number }, out: THREE.Matrix4): THREE.Matrix4 | null {
+  heldStaff(it: Handed, out: THREE.Matrix4): THREE.Matrix4 | null {
     const S = this.a.sexes[it.sex];
     const pr = (S.file.clips[it.clip] as any)?.prop;
     if (pr?.kind === 'staff' && pr.m && pr.bone) {
