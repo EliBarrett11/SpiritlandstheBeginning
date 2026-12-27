@@ -2,7 +2,7 @@
 // its platform (and sees from there) until given another order.
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/sim/world';
-import { TOWER, PROGRESS_FULL, woodNeedOf, typeCells, isKinBuilt } from '../src/sim/buildings';
+import { TOWER, HUT, LODGE_SHIELD, PROGRESS_FULL, woodNeedOf, typeCells, isKinBuilt } from '../src/sim/buildings';
 import { BUILD } from '../src/sim/economy';
 import { pointIndex, SPHERE_UNITS } from '../src/sim/cube';
 import { ROLE_SHIELD, ROLE_KIN, ORDER_GUARD } from '../src/sim/units';
@@ -43,7 +43,7 @@ describe('Step 14d: the Watch Tower', () => {
     expect(b.woodUsed).toBe(6);
   });
 
-  it('a finished tower sees 45 m round; one being built only 16 m', () => {
+  it('a finished tower sees 45 m round', () => {
     const w = matchWorld(1, 6, 0, 0);
     const b = finishedTower(w);
     run(w, 8);
@@ -60,6 +60,30 @@ describe('Step 14d: the Watch Tower', () => {
     }
     expect(n).toBeGreaterThan(30);
     expect(seen).toBe(n);
+  });
+
+  it('step 190: a building sees nothing until it is finished; a Hut growing bigger keeps its sight', () => {
+    const w = matchWorld(1, 6, 0, 0);
+    const eyeOf = (b: { face: number; i: number; j: number }) => {
+      const at = w.units.graph.idOf[b.face][pointIndex(b.i, b.j)];
+      return w.eyes().find((e) => e.tribe === 0 && e.point === at && !w.units.list.some((u) => u.p === e.p));
+    };
+    for (const type of [TOWER, LODGE_SHIELD, HUT]) {
+      const before = w.buildings.list.length;
+      w.issue({ kind: 'place', ...lodgeSpot(w, type, 0), progress: 0, type });
+      w.step();
+      const b = w.buildings.list[before];
+      expect(b.type).toBe(type);
+      b.village = 0;
+      expect(eyeOf(b)).toBeUndefined();
+      b.progress = PROGRESS_FULL - 1;
+      expect(eyeOf(b)).toBeUndefined();
+      b.progress = PROGRESS_FULL;
+      expect(eyeOf(b)).toBeDefined();
+      if (type !== HUT) continue;
+      expect(w.buildings.startGrowth(b)).toBe(true);
+      expect(eyeOf(b)).toBeDefined();
+    }
   });
 
   it('a warrior sent to it climbs to the platform and sees from there; another order brings it down', () => {

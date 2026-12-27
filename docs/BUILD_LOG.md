@@ -4,6 +4,24 @@ Newest entry at the top.
 
 ---
 
+## Step 190: only finished buildings see through the fog (2026-12-27)
+
+Elliott: "placing down a watch tower building should not immediately grant visibility through fog of war, only buildings that are fully constructed should provide vision."
+
+- A plot or a building still going up sees nothing, whatever its type. It used to see 16 to 26 m from the moment it was placed. When it is finished it gets its full sight, as before (Watch Tower 45 m).
+- A Hut growing to the next size was finished before, so it keeps its sight while it grows.
+- The Kin who build it still see round themselves, so the land shows once they get there.
+- The computer tribes follow the same rule. It ends older saved matches, and online play needs both players on this version.
+- The rule is in `World.eyes()` (`src/sim/world.ts`).
+
+**Tests:** 1,205 passed, 16 skipped in the full run. The three worst-tick tests (10a, 10b, 12a: under 4 ms) fail on the cloud machine; v189 fails them there by the same amount (5 to 10 ms), and they pass at the site's own build limit (16 ms). New: a test in `test/tower14d.test.ts` that a Watch Tower, a lodge and a Hut see nothing at 0 and 99.9 %, see when finished, and that a growing Hut keeps its sight.
+
+**Perf:** nothing added (fewer buildings to look from); not measured on a real GPU.
+
+**Time (minutes, about):** reading 1, coding 1, tests 19 (15 of them the full run).
+
+---
+
 ## Step 189: a panel for the Dock and the Balloon Hut (2026-12-27)
 
 Elliott: "It needs to be much more clear how to construct these with elegant, smart UI showing the progress and details of construction of the vehicles as well. However you think is best." The rules did not change after step 188, so its saves go on.
