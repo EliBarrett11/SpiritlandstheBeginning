@@ -4,6 +4,25 @@ Newest entry at the top.
 
 ---
 
+## Step 192: background music (2026-12-27)
+
+Elliott, on ten samples: "these are all perfect, I can't choose between them I sort of want them all in the game somehow." The game's first sound. The rules did not change, so saves go on.
+
+- **Ten tracks** (`public/music`, 19 MB, 1 to 2 minutes each): every one but War Drums begins as its sample and is carried on from it. War Drums is a part of its long version that runs round without a gap.
+- **What plays when** (`src/ui/music.ts`): your tribe's theme on the title, the setup and as the match begins; First Light at dawn, Village Work and your theme by day, Night Fires and Low Chant at dusk and night, where the camera looks; Low Chant also when you are close to your Spirit Circle; War Drums when 8 or more people fight in a battle you are in or can see; Strings and Drums when you win, and among the day's tracks after 20 minutes. Low Chant when you lose.
+- It fades between them, rests 20 s between calm tracks, and stops while the tab is hidden. Fights the player cannot see never count.
+- **Settings** (title and match): Music on or off, and its volume (60% at first).
+- Only the track that plays is fetched, as it plays, so the game starts as fast as before.
+- **Room on the site:** 954 MB with the music, was 994. `tools/leftOut.mjs` now also leaves out the shared warriors' clothes that only `?proof=0` asked for (60 MB). They stay in the repositories, and `?proof=0` works on the dev server only.
+
+**Tests:** 1,229 passed in the main run. `tick10a` and `tick12a` (worst rules tick under 4 ms) miss at about 5 to 6 ms on this PC, as they did before; no rules changed. New: `test/music192.test.ts` and `npm run check:music`, which passed in Chrome on the RTX card: theme, battle, quiet after it, volume, and no file missing from the site in matches with every tribe, the arena and the unit viewer.
+
+**Perf:** the match is looked at twice a second (budget "Music", 0.05 ms); `npm run perf` was not run.
+
+**Not done:** nobody but Elliott can judge how the tracks sound; they were checked by measurement only.
+
+---
+
 ## Step 190: only finished buildings see through the fog (2026-12-27)
 
 Elliott: "placing down a watch tower building should not immediately grant visibility through fog of war, only buildings that are fully constructed should provide vision."
