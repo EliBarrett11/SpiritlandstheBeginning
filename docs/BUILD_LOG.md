@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 181: easier to spot (2026-12-27)
+## Step 182: easier to spot (2026-12-27)
 
 Elliott, for himself and his brother: army badges, more markers, a bigger map and a line round what can be gathered. Look and interface only: the rules did not change, so this step alone does not end old saves.
 
@@ -15,7 +15,7 @@ Elliott, for himself and his brother: army badges, more markers, a bigger map an
 
 Nothing shows what the fog hides.
 
-**Tests:** 1,184 passed, none failed, after joining with steps 179 and 180. tick10a, 10b and 12a miss their 4 ms on the cloud machine, as always there. New: `test/spot181.test.ts`.
+**Tests:** 1,184 passed, none failed, after joining with steps 179 and 180. tick10a, 10b and 12a miss their 4 ms on the cloud machine, as always there. New: `test/spot182.test.ts`.
 
 **Shader check** (Ultra, no shader over 16 textures anywhere): accepted on Classic and on seven other terrains. Savanna and tundra gave no answer: the software GPU ran out of the machine's 16 GB, and it does the same on the live version without this step.
 

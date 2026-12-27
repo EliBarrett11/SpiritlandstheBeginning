@@ -1,5 +1,5 @@
 /**
- * Step 181 (Elliott): where the player last saw each herd. A herd in sight is marked where it is; one lost sight of
+ * Step 182 (Elliott): where the player last saw each herd. A herd in sight is marked where it is; one lost sight of
  * leaves a faded mark there, until the player looks at that place again and it is empty. Only what the player has seen:
  * it never tells where a hidden herd went. Interface only (the rules know nothing of it).
  */

@@ -9,7 +9,7 @@
  *  - Building badges. As buildings get small on screen, each standing building gets a round badge over it in its
  *    tribe's dye with its type's mark (Hut, the four lodges, Watch Tower, Dock, Balloon Hut, Spirit Circle); a site
  *    being built shows a dashed rim.
- *  - Step 181: armies. Far out, three or more warriors of a tribe close together are one shield with their number
+ *  - Step 182: armies. Far out, three or more warriors of a tribe close together are one shield with their number
  *    (armyGroups.ts); a click on one of yours selects them all (main). Herds, goods on the ground and the Sky Stone have
  *    badges too; a herd lost sight of leaves a faded one with a question mark where it was last seen (herdMemory.ts).
  * Only what the player can see is marked (fog of war: other tribes' people in sight, buildings once known). People on
@@ -51,7 +51,7 @@ export interface MarkerSources {
 
 /** Badge mark by building type (rules types 0 Hut .. 11 Storehouse, then a food grove; Campfire and Woodpile get none). */
 const BUILDING_MARK: (string | null)[] = [ICON_HUT, null, ICON_SHRINE, null, ICON_SHIELD, ICON_EMBER, ICON_SINGER, ICON_SHADE, ICON_LOOKOUT, ICON_CANOE, ICON_BALLOON, ICON_STORE, ICON_FOOD, ICON_HERD, ICON_GOODS, ICON_SKY];
-/** Step 181: the marks after the buildings' own, and their colours (none of them a tribe's). */
+/** Step 182: the marks after the buildings' own, and their colours (none of them a tribe's). */
 export const MARK_FOOD = 12, MARK_HERD = 13, MARK_GOODS = 14, MARK_SKY = 15;
 const THING_DYE: Readonly<Record<number, string>> = { [MARK_FOOD]: '#b8562a', [MARK_HERD]: '#94713f', [MARK_GOODS]: '#6f5a3c', [MARK_SKY]: '#7d5cc4' };
 /** People shorter than this on screen (px) are gathered into army badges, wholly so from ARMY_PX - 5. */
@@ -211,7 +211,7 @@ export class MapMarkers {
     return c;
   }
 
-  /** Step 181: a building's or thing's badge, for the big map (null while its picture loads, or for one without a mark). */
+  /** Step 182: a building's or thing's badge, for the big map (null while its picture loads, or for one without a mark). */
   badge(type: number, tribe: number, mine: boolean, done = true): HTMLCanvasElement | null {
     const mark = BUILDING_MARK[type];
     return mark ? this.sprite('badge', THING_DYE[type] ?? (tribe < 0 ? WANDERER : TRIBE_MARK[tribe & 3]), mine, mark, !done) : null;
@@ -392,7 +392,7 @@ export class MapMarkers {
   }
 
   /**
-   * Step 181: the armies among these people: their badges drawn, and those of them that are fading into a badge drawn
+   * Step 182: the armies among these people: their badges drawn, and those of them that are fading into a badge drawn
    * fainter (`faint`). Returns the warriors in no army, to be drawn as before. (Grouped again five times a second; in
    * between the badges move with their people.)
    */

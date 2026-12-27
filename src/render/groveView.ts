@@ -121,7 +121,7 @@ interface Drawn {
   n: number;
   /** The ground under each plant when it was last built (m). */
   lay: number[];
-  /** Step 181: its leaves as balls (world), for the line round it, and how often it has been built. */
+  /** Step 182: its leaves as balls (world), for the line round it, and how often it has been built. */
   balls: number[];
   built: number;
 }
@@ -161,7 +161,7 @@ export class GroveView {
     this.leafMat = mat;
     this.trunkMat.name = 'grove-trunks';
     this.fruitMat.name = 'grove-fruit';
-    // Step 181: the trunks and the fruit of the grove under the cursor are in the outline mask (its leaves: hoverShape.ts).
+    // Step 182: the trunks and the fruit of the grove under the cursor are in the outline mask (its leaves: hoverShape.ts).
     for (const m of [this.trunkMat, this.fruitMat]) m.mrtNode = outlineMask((userData as N)('hl', 'float'));
     // One plant out of sight until the match has its groves, so the shaders are ready with the rest (warmPipelines).
     this.sample = this.build({ id: 1, owner: -1, p: [0, 1, 0], point: 0, terrain: 1, max: 1, growTicks: 1, plants: [], pickers: [], food: 1, grow: 0, bare: false });
@@ -317,7 +317,7 @@ export class GroveView {
     }
   }
 
-  /** Step 181: the grove under the cursor (null: none): what the line goes round, or null when it is not drawn. */
+  /** Step 182: the grove under the cursor (null: none): what the line goes round, or null when it is not drawn. */
   hover(g: Grove | null): HoverTarget | null {
     let on: Drawn | null = null;
     for (const d of this.drawn) {

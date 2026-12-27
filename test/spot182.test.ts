@@ -1,4 +1,4 @@
-// Step 181: easier to spot: army badges, last seen herds, the big map's filters and reach, the line round a tree.
+// Step 182: easier to spot: army badges, last seen herds, the big map's filters and reach, the line round a tree.
 import { describe, expect, it } from 'vitest';
 import { ArmyGroups, type GroupPoint } from '../src/ui/armyGroups';
 import { HerdMemory } from '../src/ui/herdMemory';
@@ -8,7 +8,7 @@ import { cardBalls } from '../src/render/hoverShape';
 const band = (from: number, n: number, x: number, y: number, side = 1, role = 1): GroupPoint[] =>
   Array.from({ length: n }, (_, k) => ({ id: from + k, side, role, x: x + (k % 5) * 4, y: y + Math.floor(k / 5) * 4 }));
 
-describe('Step 181: army badges', () => {
+describe('Step 182: army badges', () => {
   it('a band is one group with everyone in it, at its middle, showing its commonest kind', () => {
     const pts = [...band(1, 10, 100, 100), ...band(50, 4, 104, 104, 1, 2)];
     const g = new ArmyGroups().regroup(pts, 44);
@@ -47,7 +47,7 @@ describe('Step 181: army badges', () => {
   });
 });
 
-describe('Step 181: herds last seen', () => {
+describe('Step 182: herds last seen', () => {
   const herd = (point: number) => ({ id: 1, beasts: [{ id: 1, p: [point, 0, 0] as [number, number, number], point, goal: [0, 0, 0] as [number, number, number], meat: -1, fell: 0, wet: 0 }] });
   it('is marked where it is, then where it was last seen, never where it went; gone once that place is seen empty', () => {
     const M = new HerdMemory();
@@ -67,7 +67,7 @@ describe('Step 181: herds last seen', () => {
   });
 });
 
-describe('Step 181: the big map', () => {
+describe('Step 182: the big map', () => {
   it('reaches further than the small one, and a click on it finds the place under it', () => {
     const F = mapFrame([0.3, 0.8, 0.52], [0, 0.2, -1]);
     const far = mapToDir(F, 0, 0.95, [0, 0, 0], BIG_CAP_RAD)!;
@@ -89,7 +89,7 @@ describe('Step 181: the big map', () => {
   });
 });
 
-it('Step 181: a leaf card is filled with balls along its longer side; the bare trees\' tiny card gets none', () => {
+it('Step 182: a leaf card is filled with balls along its longer side; the bare trees\' tiny card gets none', () => {
   const out: number[] = [];
   cardBalls([[0, 0, 0], [1, 0, 0], [0, 3, 0], [1, 3, 0]], out);
   expect(out).toHaveLength(12);

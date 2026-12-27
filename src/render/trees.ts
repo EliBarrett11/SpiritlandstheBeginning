@@ -779,7 +779,7 @@ export class TreeView {
   private elder = -1;
   private elderGeom = 0;
   private elderWhole: TreeShape | null = null;
-  /** Step 181: the trees drawn on their own now (setSpecials). */
+  /** Step 182: the trees drawn on their own now (setSpecials). */
   private specials: readonly TreeSpecial[] = [];
   private readonly _v4 = new THREE.Vector4();
 
@@ -991,7 +991,7 @@ export class TreeView {
   }
 
   /**
-   * Step 181: how a tree is drawn now: its shape (the simpler level: enough for a line round it), where it stands or
+   * Step 182: how a tree is drawn now: its shape (the simpler level: enough for a line round it), where it stands or
    * lies, and, felled, what is left of it (null: nothing to draw).
    */
   drawnOf(k: number): { shape: TreeShape; m: THREE.Matrix4; spec: TreeSpecial | null } | null {

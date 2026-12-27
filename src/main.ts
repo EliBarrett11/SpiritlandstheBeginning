@@ -1002,7 +1002,7 @@ async function boot(): Promise<void> {
   // a building (its pick box). White for your own and for neutral things, the tribe's dye for another tribe's (a
   // disguised Shade: the tribe it poses as). Enemy buildings in the fog are not outlined. Picked every other frame.
   budget.register('Hover outline', 0.15);
-  // Step 181 (Elliott): and what can be gathered: trees, food groves, herds, goods on the ground, with a golden line.
+  // Step 182 (Elliott): and what can be gathered: trees, food groves, herds, goods on the ground, with a golden line.
   const hoverShape = new HoverShape();
   scene.add(hoverShape.group);
   /** Trees further off than this get none: a line would run after the mouse through the woods (m). */
@@ -1066,7 +1066,7 @@ async function boot(): Promise<void> {
     }
   };
   const markerTop = new THREE.Vector3();
-  // Step 181: where each herd was last seen (looked at on every tick of the rules).
+  // Step 182: where each herd was last seen (looked at on every tick of the rules).
   const herdMemory = new HerdMemory();
   let herdTick = -1;
   const lookForHerds = (): void => {
@@ -1121,7 +1121,7 @@ async function boot(): Promise<void> {
         each(markerTop, -1, type, true, true, lost);
       };
       for (const o of world.units.food.groves) if (!fogMap || world.vision.knows(tribe, o.point)) thing(o.p, 4, MARK_FOOD);
-      // Step 181: goods on the ground and herds in sight, herds where they were last seen, the Sky Stone.
+      // Step 182: goods on the ground and herds in sight, herds where they were last seen, the Sky Stone.
       for (const o of world.units.food.heaps) if (!fogMap || world.vision.sees(tribe, o.point)) thing(o.p, 1.5, MARK_GOODS);
       lookForHerds();
       for (const h of herdMemory.sights.values()) thing(h.p, 3, MARK_HERD, !h.now);
@@ -1440,7 +1440,7 @@ async function boot(): Promise<void> {
   budget.register('Minimap', 0.5);
   const minimap = new Minimap((x, y, z) => heightField.groundDir(x, y, z), TRIBE_DYES, (d) => cam.rig.flyTo(new THREE.Vector3(...d), cam.rig.targetAltitude), mapMarkers);
   budget.register('Big map', 1);
-  // Step 181: Enter, or M with nobody selected (else it is Move), opens and closes the big map; Esc closes it.
+  // Step 182: Enter, or M with nobody selected (else it is Move), opens and closes the big map; Esc closes it.
   build.closeMap = () => {
     const open = minimap.big;
     if (open) minimap.setBig(false);
@@ -1486,7 +1486,7 @@ async function boot(): Promise<void> {
     world.terrain.villages.forEach((v, i) => { if (i % 4 === playerTribe || known(v.face, v.i, v.j)) out.push({ p: cubePos(v.face, v.i, v.j), tribe: i % 4, kind: 'village', mine: i === PLAYER_VILLAGE }); });
     for (const b of world.buildings.list) {
       if (b.destroyedTick >= 0) continue;
-      // (Step 181: a Spirit Circle too is its village's.)
+      // (Step 182: a Spirit Circle too is its village's.)
       const home = world.units.villageOfSite(b), t = home >= 0 ? home % 4 : -1;
       if (t !== playerTribe && !known(b.face, b.i, b.j)) continue;
       out.push({ p: cubePos(b.face, b.i, b.j), tribe: t, kind: 'building', mine: home === PLAYER_VILLAGE, type: b.type, done: b.progress >= PROGRESS_FULL, store: b.type === STOREHOUSE });
@@ -1500,7 +1500,7 @@ async function boot(): Promise<void> {
     for (const u of world.units.list) {
       const marked = markedNow.has(u.id);
       if (u.state !== ALIVE || (!marked && (kin.hidden.has(u.id) || callers.hidden.has(u.id)))) continue;
-      // A disguised enemy Shade shows as a Kin of the tribe it imitates (step 181: as one of yours, if yours); Wanderers are grey.
+      // A disguised enemy Shade shows as a Kin of the tribe it imitates (step 182: as one of yours, if yours); Wanderers are grey.
       const masked = u.tribe !== playerTribe && u.disguisedAs >= 0;
       const shown = u.role === ROLE_WANDERER ? -1 : masked ? u.disguisedAs : u.tribe;
       out.push({ p: u.p, tribe: shown, kind: u.type === CALLER ? 'caller' : u.role > 0 && u.role !== ROLE_WANDERER && !masked ? 'warrior' : 'unit', marked, id: u.id, role: u.role, mine: shown === playerTribe });
@@ -1585,7 +1585,7 @@ async function boot(): Promise<void> {
       // 13a-fix: a click over one of your buildings selects a unit only when it is on the unit itself; else the building.
       const click = x1 - x0 < 6 && y1 - y0 < 6;
       const over = click ? build.hutAt(e.clientX, e.clientY) ?? build.foeAt(e.clientX, e.clientY) : null;
-      // Step 181: a click on one of your army badges takes that whole band (Shift adds it).
+      // Step 182: a click on one of your army badges takes that whole band (Shift adds it).
       const army = click && !orders.debug ? mapMarkers.armyAt(e.clientX, e.clientY) : null;
       if (army) {
         if (!e.shiftKey) kin.selected.clear();

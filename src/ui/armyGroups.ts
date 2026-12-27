@@ -1,5 +1,5 @@
 /**
- * Step 181 (Elliott): armies as one badge. Seen from far off a band of warriors is a heap of overlapping markers, so
+ * Step 182 (Elliott): armies as one badge. Seen from far off a band of warriors is a heap of overlapping markers, so
  * those of one tribe standing close together on the screen (or on the big map) are gathered into groups, each drawn as
  * one shield with its number. Pure: points in, groups out.
  *

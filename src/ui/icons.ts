@@ -120,7 +120,7 @@ export const ICON_CANOE = svg(`<path d="M2.5 12.5c3 3.2 6 4.5 9.5 4.5s6.5-1.3 9.
 /** Step 144: food (a basket heaped with fruit), and the Storehouse (a barn with logs and a basket before it). */
 export const ICON_FOOD = svg(`<path d="M4 11.5h16l-1.8 7a2 2 0 0 1-2 1.5H7.8a2 2 0 0 1-2-1.5z"/><path d="M5 15.5h14" stroke-width="1.2"/><circle cx="8.6" cy="8.8" r="2.3" fill="${INK}" fill-opacity=".3"/><circle cx="15.4" cy="8.8" r="2.3" fill="${INK}" fill-opacity=".3"/><circle cx="12" cy="6" r="2.3" fill="${INK}" fill-opacity=".3"/>`);
 export const ICON_STORE = svg(`<path d="M2.5 11.5L12 4l9.5 7.5"/><path d="M5 10.5v9.5h14v-9.5"/><path d="M8.5 20v-4h7v4"/><circle cx="10.2" cy="14.2" r="1.3"/><circle cx="13.8" cy="14.2" r="1.3"/>`);
-/** Step 181: an antlered head (a herd), a basket and a log (goods on the ground), a fallen star cracking (the Sky Stone). */
+/** Step 182: an antlered head (a herd), a basket and a log (goods on the ground), a fallen star cracking (the Sky Stone). */
 export const ICON_HERD = svg(`<path d="M9 11.5c0 5 1.2 9 3 9s3-4 3-9c-1.6-1.4-4.4-1.4-6 0z" fill="${INK}" fill-opacity=".3"/><path d="M9.6 11C6.5 10.4 4.8 8 4.6 4M6.2 8.6L3 8M14.4 11c3.1-.6 4.8-3 5-7M17.8 8.6L21 8"/>`);
 export const ICON_GOODS = svg(`<path d="M3 11.5h10l-1.2 6.6a1.6 1.6 0 0 1-1.6 1.4H5.8a1.6 1.6 0 0 1-1.6-1.4z"/><path d="M4.4 11.5a3.6 3.6 0 0 1 7.2 0" stroke-width="1.4"/><circle cx="18" cy="16.4" r="3.2"/><circle cx="18" cy="16.4" r="1"/>`);
 export const ICON_SKY = svg(`<path d="M12 3c3.6 2.8 5.6 6.6 5.6 10.4 0 4.2-2.4 7.1-5.6 7.1s-5.6-2.9-5.6-7.1C6.4 9.6 8.4 5.8 12 3z" fill="${INK}" fill-opacity=".2"/><path d="M12 6.5l-1.8 4 3.4 2.4-2.2 4.2"/>`);

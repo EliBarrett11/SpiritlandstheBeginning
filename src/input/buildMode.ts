@@ -585,10 +585,10 @@ export class BuildInput {
     }
   }
 
-  /** Step 181: Esc puts the big map away first (true when it was open). */
+  /** Step 182: Esc puts the big map away first (true when it was open). */
   closeMap: () => boolean = () => false;
 
-  /** Step 181: what can be gathered under the cursor, for the line round it: goods, a grove, a herd or a tree. */
+  /** Step 182: what can be gathered under the cursor, for the line round it: goods, a grove, a herd or a tree. */
   get hoverThing(): { heap: Heap | null; grove: Grove | null; herd: Herd | null; tree: number } {
     return { heap: this.hoverHeap, grove: this.hoverGrove, herd: this.hoverHerd, tree: this.hoverTree };
   }

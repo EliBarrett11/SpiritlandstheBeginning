@@ -6,10 +6,10 @@
  */
 export const CAP_RAD = (100 * Math.PI) / 180;
 
-/** Step 181: the big map shows more of the planet: 130 degrees out, all but the far side (which would be smeared round the rim). */
+/** Step 182: the big map shows more of the planet: 130 degrees out, all but the far side (which would be smeared round the rim). */
 export const BIG_CAP_RAD = (130 * Math.PI) / 180;
 
-/** Step 181: what the big map shows: everything, or only one kind of thing. */
+/** Step 182: what the big map shows: everything, or only one kind of thing. */
 export const MAP_FILTERS = [['all', 'Everything'], ['food', 'Food and goods'], ['warriors', 'My warriors'], ['enemies', 'Enemies']] as const;
 export type MapFilter = (typeof MAP_FILTERS)[number][0];
 

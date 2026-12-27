@@ -1,5 +1,5 @@
 /**
- * Step 181 (Elliott): the line round the tree or grove under the cursor. Leaves are cards full of holes, so a line round
+ * Step 182 (Elliott): the line round the tree or grove under the cursor. Leaves are cards full of holes, so a line round
  * their own pixels would be a scribble; instead the crown is drawn as a cloud of balls, one or a few to a leaf card, and
  * the trunk as it is, into the outline mask only (post.ts): nothing of it is seen but the line round the whole.
  */

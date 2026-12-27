@@ -57,7 +57,7 @@ export class HeapView {
   private readonly y = new THREE.Vector3(0, 1, 0);
   private readonly e = new THREE.Euler();
   private frame = 0;
-  /** Step 181: per basket, 1 where it lies in the heap under the cursor (for the line round it), and that heap. */
+  /** Step 182: per basket, 1 where it lies in the heap under the cursor (for the line round it), and that heap. */
   private readonly hl = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1);
   private hoverId = -1;
   /** Whether there were heaps when it last looked. */
@@ -90,7 +90,7 @@ export class HeapView {
     this.mesh.setMatrixAt(at, this.m.compose(this.p, this.q, this.s.setScalar(1.15 + 0.15 * ((k * 0.618) % 1))));
   }
 
-  /** Step 181: the heap under the cursor (-1: none). */
+  /** Step 182: the heap under the cursor (-1: none). */
   hover(id: number): void {
     if (id === this.hoverId) return;
     this.hoverId = id;

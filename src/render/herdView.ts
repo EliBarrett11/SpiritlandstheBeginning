@@ -38,7 +38,7 @@ export class HerdView {
   private readonly geo = new Map<Look, THREE.BufferGeometry>();
   private readonly mat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
   private time = 0;
-  /** Step 181: the herd under the cursor (its id, -1 none). */
+  /** Step 182: the herd under the cursor (its id, -1 none). */
   hoverId = -1;
   private warmed = 0;
   private readonly v = new THREE.Vector3();
@@ -53,7 +53,7 @@ export class HerdView {
   constructor(private readonly herds: Herds, private readonly ground: (x: number, y: number, z: number) => number, private readonly sees: (point: number) => boolean) {
     this.group.name = 'herds';
     this.mat.name = 'herds';
-    // Step 181: the herd under the cursor gets a line round each animal.
+    // Step 182: the herd under the cursor gets a line round each animal.
     this.mat.mrtNode = outlineMask((userData as any)('hl', 'float')); // eslint-disable-line @typescript-eslint/no-explicit-any
   }
 

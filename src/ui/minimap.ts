@@ -11,7 +11,7 @@ export interface MapDot {
   /** Step 154: marked by your Shades. */
   marked?: boolean;
   kind: 'unit' | 'warrior' | 'caller' | 'building' | 'village' | 'food' | 'herd' | 'goods' | 'sky';
-  /** Step 181, for the big map: yours; a unit's id and kind (ROLE_*); a badge's type (mapMarkers.ts), whether that
+  /** Step 182, for the big map: yours; a unit's id and kind (ROLE_*); a badge's type (mapMarkers.ts), whether that
    *  building is finished, whether it is a Storehouse; a herd no longer in sight, where it was last seen. */
   mine?: boolean;
   id?: number;
@@ -26,7 +26,7 @@ type Place = (p: readonly number[]) => { x: number; y: number; inside: boolean }
 
 const SIZE = 196;
 const RES = 128;
-/** Step 181: the big map's ground picture, and the rows of it redrawn a frame. */
+/** Step 182: the big map's ground picture, and the rows of it redrawn a frame. */
 const BIG_RES = 256;
 const BIG_ROWS = 12;
 /** Rows of the ground picture redrawn a frame (the picture is swapped in once whole: no tearing). */
@@ -39,7 +39,7 @@ const ROWS_PER_FRAME = 16;
  * The ground picture is redrawn a few rows a frame whenever the view has moved (or the land changed), into a hidden
  * canvas that is shown once complete. The dots are redrawn 10 times a second.
  *
- * Step 181: the big map (Enter, M or its button): the same map over the middle of the screen, showing more of the planet,
+ * Step 182: the big map (Enter, M or its button): the same map over the middle of the screen, showing more of the planet,
  * with the buildings' own badges, bands of warriors with their numbers, and buttons to show only one kind of thing. The
  * match goes on round it.
  */
@@ -56,7 +56,7 @@ export class Minimap {
   private readonly shownCtx: CanvasRenderingContext2D;
   private img: ImageData;
   private hRow = new Float32Array(BIG_RES + 1).fill(NaN);
-  /** Step 181: the big map is open; how far out it reaches (radians) and its picture's size; the shown picture's reach. */
+  /** Step 182: the big map is open; how far out it reaches (radians) and its picture's size; the shown picture's reach. */
   big = false;
   private cap = CAP_RAD;
   private res = RES;
@@ -114,7 +114,7 @@ export class Minimap {
     this.canvas.addEventListener('pointerup', () => (this.dragging = false));
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this.canvas.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
-    // Step 181: the button on its rim, and the big map's own buttons under it.
+    // Step 182: the button on its rim, and the big map's own buttons under it.
     this.toggleBtn.className = 'hud-btn map-toggle';
     this.toggleBtn.addEventListener('click', () => {
       this.toggleBtn.blur();
@@ -145,7 +145,7 @@ export class Minimap {
     this.lastDots = -1;
   }
 
-  /** Step 181: opens the big map, or goes back to the small one. */
+  /** Step 182: opens the big map, or goes back to the small one. */
   setBig(on: boolean): void {
     this.big = on;
     this.el.classList.toggle('big', on);
@@ -283,7 +283,7 @@ export class Minimap {
           g.fill();
           g.stroke();
         } else if (dt.kind === 'herd') {
-          // Step 146: a herd in sight: a pale hide. Step 181: one lost sight of: only its outline, where it was last seen.
+          // Step 146: a herd in sight: a pale hide. Step 182: one lost sight of: only its outline, where it was last seen.
           g.fillStyle = '#d8b27a';
           g.strokeStyle = dt.lost ? 'rgba(216,178,122,0.9)' : 'rgba(0,0,0,0.75)';
           g.lineWidth = 1;
@@ -295,14 +295,14 @@ export class Minimap {
           if (!dt.lost) g.fill();
           g.stroke();
         } else if (dt.kind === 'goods') {
-          // Step 181: goods on the ground: a small brown bundle.
+          // Step 182: goods on the ground: a small brown bundle.
           g.fillStyle = '#b08a55';
           g.strokeStyle = 'rgba(0,0,0,0.75)';
           g.lineWidth = 1;
           g.fillRect(q.x - 1.8, q.y - 1.8, 3.6, 3.6);
           g.strokeRect(q.x - 1.8, q.y - 1.8, 3.6, 3.6);
         } else if (dt.kind === 'sky') {
-          // Step 181: the Sky Stone: a pale violet star.
+          // Step 182: the Sky Stone: a pale violet star.
           g.fillStyle = '#c9b3ff';
           g.strokeStyle = 'rgba(0,0,0,0.8)';
           g.lineWidth = 1;
@@ -349,7 +349,7 @@ export class Minimap {
   }
 
   /**
-   * Step 181: the marks on the big map: the same badges as over the land, each building with its own picture, warriors as
+   * Step 182: the marks on the big map: the same badges as over the land, each building with its own picture, warriors as
    * shields and bands of them as one shield with a number. Only what the chosen filter lets through.
    */
   private bigDots(dots: readonly MapDot[], P: Place, h: number): void {
