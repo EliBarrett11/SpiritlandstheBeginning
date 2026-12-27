@@ -25,7 +25,7 @@ import { SITE_STRIDE } from './groundRules';
 import { cubeToDir, dirToFace, type HeightField, R } from './terrainMath';
 
 /**
- * Where a building stands (frame, plot stretch, nearest village): fixed once it is placed, so worked out once per
+ * Where a building stands (frame, plot stretch, tribe): fixed once it is placed, so worked out once per
  * building (and again only if its plot changes, e.g. an upgrade), not every frame.
  */
 interface Placed { face: number; cx16: number; cy16: number; facing: number; cells: number; type: number; dir: number[]; fwd: number[]; scale: number[]; tribe: number }
@@ -35,7 +35,8 @@ function placed(b: Building, villages: readonly number[][]): Placed {
   let c = placedCache.get(b.id);
   if (c && c.face === b.face && c.cx16 === b.cx16 && c.cy16 === b.cy16 && c.facing === b.facing && c.cells === b.cells.length && c.type === b.type) return c;
   const { dir, fwd } = hutFrame(b);
-  let tribe = 0, best = -2;
+  // Its builders' tribe, wherever it stands (an outpost may be nearer another village); without one, the nearest village's.
+  let tribe = Math.max(0, b.village), best = b.village >= 0 ? 2 : -2;
   villages.forEach((v, k) => {
     const d = v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2];
     if (d > best) {
@@ -49,7 +50,7 @@ function placed(b: Building, villages: readonly number[][]): Placed {
   return c;
 }
 
-/** The rules' building list as the renderer sees it (stage, damage, fire, ruin time, tribe from the nearest village). */
+/** The rules' building list as the renderer sees it (stage, damage, fire, ruin time, tribe). */
 export function hutTargets(world: World, villages: readonly number[][], alpha: number, override?: Partial<HutTarget>, ground?: (x: number, y: number, z: number) => number): HutTarget[] {
   const out: HutTarget[] = [];
   // Step 9b: births in the last 3 s swing their Hut's door hanging (strongest as the newborn steps out).
