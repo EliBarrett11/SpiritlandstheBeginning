@@ -4,6 +4,28 @@ Newest entry at the top.
 
 ---
 
+## Step 173: Last Gathering (2026-12-27)
+
+The last of the seven remaining classic spells: with it the book Elliott asked for is whole (20 live spells). Ends old saves.
+
+- **What it does:** everyone of every tribe is torn away into a ring of standing stones on open ground between the villages. Nobody leaves it. The last tribe standing wins the match. After two minutes the ring wears everyone down (2% of full health a second), so it always ends.
+- **Land and sky:** no bonus, as agreed in the plan.
+- **The look** (`gatherFx.ts`, `GATHER_LOOK`): threads of ember light creep in over the ground, wind round her and climb as a rope into a darkening sky; everyone flies off as a streak; the stones heave up one after another, fire fills their carved channels, and a curtain of light hangs between them. It burns red and high once it wears them down, and goes up in one sheet at the end.
+- **After the first film:** her call was salmon pink and its strands hung like an octopus's arms; redone in dark, saturated ember colours, along the ground. The last flare no longer ends in a flat line.
+- **On the bar:** Shift+7. **Rivals:** Hard only, from minute 25, when clearly stronger.
+
+**Tests:** 1,145 of 1,145 (tick10a, 10b and 12a left out as always on a cloud machine), run on the finished version in three parts. `check:shaders` on the classic planet: 72 shaders accepted, at most 15 textures.
+
+**Rivals:** maps 1, 2, 4, 5, 7, 8, 10, 12, 14 and 17: Hard is ahead of Easy on all 10 and wins outright on 5, three of them with this spell late in the match.
+
+**Film:** three shots from the running game (her call, everyone arriving, the battle), sent to Elliott.
+
+**Perf:** not measured on a real GPU. The dearest moment is everyone in one ring: ask Elliott for F3 there in a big match.
+
+**Time (minutes, about):** rules and look 45, the call again 15, tests and rivals 15, filming 40.
+
+---
+
 ## Step 172: Spirit Step (2026-12-27)
 
 The sixth of the seven remaining classic spells. Ends old saves.
