@@ -148,10 +148,16 @@ try {
   if (process.env.SOFTWARE_GPU === '1') await a.setViewportSize({ width: 640, height: 400 });
   await inMatch(a);
   say('Ann is loaded: the match is on');
+  const given = await tick(a);
   await annOrders(a);
   orders({ net: ben.net, game: () => ben!.game! });
   await reach(a, ben, 160);
   await same(a, ben);
+  // (Without a GPU a picture takes seconds: Ann's orders may leave late, but must come.)
+  const annsFirst = (): number => ben!.net.turns.findIndex((t) => t.some((e) => 'c' in e && e.v === 0 && e.c.kind === 'workPlan'));
+  const benAt = ben.net.tick;
+  await until("Ann's first orders", () => annsFirst() >= 0 && ben!.net.tick > annsFirst() + 2, 60_000).catch(() => {});
+  say(`Ann's first orders: given at tick ${given}, came in turn ${annsFirst()} (Ben was at ${benAt})`);
   const plan = ben.game!.world.units.woodPct;
   if (plan[0] !== 40 || plan[3] !== 43) problems.push(`orders did not arrive: ${plan}`);
   await shot(a, '06-match');

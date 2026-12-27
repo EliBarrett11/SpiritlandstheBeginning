@@ -212,6 +212,43 @@ describe('step 160: online', () => {
     expect(a.net.tick).toBe(stopped);
   }, 180_000);
 
+  it('no order is lost: given while catching up, while the connection is gone, or on its way when it broke', () => {
+    const t = new Table(), a = new Player('Ann', 20), b = new Player('Ben', 60);
+    t.visit(a);
+    t.visit(b);
+    t.start(a, b);
+    const plan = (p: Player, woodPct: number): void => { p.world.issue({ kind: 'workPlan', village: p.net.village, woodPct, keepFree: 2 }); };
+    /** Ann's wood plans, as they came in the turns. */
+    const plans = (p: Player): number[] => p.net.turns.flat().flatMap((e) => ('c' in e && e.v === 0 && e.c.kind === 'workPlan' ? [e.c.woodPct as number] : []));
+    // The first frames took so long that the match is seconds ahead: an order given right then (it used to vanish).
+    const game = a.game!;
+    a.game = null;
+    t.until(() => false, 8000);
+    a.game = game;
+    a.net.replaying = true;
+    plan(a, 31);
+    expect(t.until(() => plans(b).length === 1, 3000)).toBe(true);
+    // On its way when the connection breaks, and two more before it is back.
+    plan(a, 32);
+    a.cut!();
+    plan(a, 33);
+    t.until(() => false, 200);
+    plan(a, 34);
+    expect(t.until(() => plans(b).length === 4 && plans(a).length === 4, 10_000)).toBe(true);
+    // During a pause: after it.
+    b.net.pause(true);
+    expect(t.until(() => !!a.net.paused, 1000)).toBe(true);
+    plan(a, 35);
+    t.until(() => false, 1000);
+    b.net.pause(false);
+    expect(t.until(() => plans(a).length === 5, 2000)).toBe(true);
+    t.until(() => false, 30_000);
+    expect(plans(a)).toEqual([31, 32, 33, 34, 35]);
+    expect(plans(b)).toEqual([31, 32, 33, 34, 35]);
+    expect(a.world.units.woodPct[0]).toBe(35);
+    same(a, b);
+  }, 180_000);
+
   it('keeps orders to your own', () => {
     const w = new World(3);
     for (const v of [0, 1]) {

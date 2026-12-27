@@ -1538,7 +1538,7 @@ function skinned(read: N, cols: number, cloth: Cloth | null = null): Skinned {
   })();
   return { pos, nrm: vN, fade: varying(iS.w, 'vPeopleFade'), tribe: varying(iS.y, 'vPeopleTribe'), tint: varying(iS.z, 'vPeopleTint'), hair: hv.x, hl: hv.y, veil: hv.z };
 }
-/** Step 176: how sick they look (0..1): the part of the number over 5. */
+/** Step 178: how sick they look (0..1): the part of the number over 5. */
 function sickly(mist: N): N {
   return max(float(0), mist.sub(5.005)).min(float(1));
 }
@@ -1548,7 +1548,7 @@ function veiled(col: N, mist: N, n: N | null): N {
   // (Step 165: over 2, one of a Shadow Host as its own side sees it: sunk into the dark.)
   const sh = lookColour(HOST_LOOK.shadeColour);
   col = mix(col, vec3(sh.r, sh.g, sh.b), max(float(0), mist.sub(2.005)).min(float(1)).mul(step(mist, 3.005)).mul(lookNum(HOST_LOOK, 'shade')));
-  // (Step 176: over 5, someone with the Wasting Fever: their colour drains to a sallow green.)
+  // (Step 178: over 5, someone with the Wasting Fever: their colour drains to a sallow green.)
   const pale = lookColour(FEVER_LOOK.bodyColour);
   col = mix(col, vec3(pale.r, pale.g, pale.b).mul(dot(col, vec3(0.3, 0.59, 0.11)).mul(lookNum(FEVER_LOOK, 'bodyGain')).add(lookNum(FEVER_LOOK, 'bodyLift'))), sickly(mist).mul(lookNum(FEVER_LOOK, 'body')));
   const c = lookColour(VEIL_LOOK.ghostColour);
@@ -1565,7 +1565,7 @@ function fevered(mist: N, n: N | null): N {
     .add(vec3(h.r, h.g, h.b).mul(s).mul(pow(rim, float(3))).mul(lookNum(HOST_LOOK, 'shadeRim')))
     // (A Shadow Host's cold edges; step 166: and the light of those on a Spirit Step; over 4 in the ember of a Last Gathering.)
     .add(mix(vec3(l.r, l.g, l.b), vec3(l2.r, l2.g, l2.b), ember).mul(lookNum(STEP_LOOK, 'body')).add(mix(vec3(w.r, w.g, w.b), vec3(w2.r, w2.g, w2.b), ember).mul(rim).mul(lookNum(STEP_LOOK, 'bodyRim'))).mul(g))
-    // (Step 176: the sick: a slow, unwell green at their edges, swelling and sinking like a shallow breath.)
+    // (step 178: the sick: a slow, unwell green at their edges, swelling and sinking like a shallow breath.)
     .add(vec3(sk.r, sk.g, sk.b).mul(sickly(mist)).mul(sin(time.mul(2.6)).mul(0.3).add(0.7)).mul(pow(rim, float(1.4)).mul(lookNum(FEVER_LOOK, 'bodyRim')).add(lookNum(FEVER_LOOK, 'bodyGlow'))));
 }
 /** Dithered fade: f < 1.5 draws where noise < f; f >= 2 is the other half of a cross-fade (noise >= f - 2). */
@@ -1614,7 +1614,7 @@ export interface PeopleItem {
   /** 0..1 near detail (1 = fully near), and the hut-door fade. */
   near: number;
   fade: number;
-  /** Step 159: how far a Mist Veil has closed round them (0..1); step 164: 1 + how strong War Fever is in them (1..2); step 165: 2 + how much a shadow they are (2..3); step 166: 3 + how much they are light, on a Spirit Step (3..4; 4..5 in a Last Gathering's ember); step 176: 5 + how sick the Wasting Fever has made them (5..6). */
+  /** Step 159: how far a Mist Veil has closed round them (0..1); step 164: 1 + how strong War Fever is in them (1..2); step 165: 2 + how much a shadow they are (2..3); step 166: 3 + how much they are light, on a Spirit Step (3..4; 4..5 in a Last Gathering's ember); step 178: 5 + how sick the Wasting Fever has made them (5..6). */
   veil?: number;
   /** Clip rows (absolute texture rows) and the blend; the clip and frame used for props. */
   clip: string;

@@ -159,6 +159,7 @@ export class OnlineSession {
       return;
     }
     this.broken = true;
+    this.net?.disconnected();
     this.on.lost?.('Connection lost. Trying again…', true);
     (this.o.setTimer ?? ((fn, ms) => { setTimeout(fn, ms); }))(() => { if (!this.done) this.conn.reconnect(); }, RECONNECT_WAITS[this.tries++]);
   }

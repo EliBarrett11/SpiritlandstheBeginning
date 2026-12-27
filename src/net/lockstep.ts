@@ -35,6 +35,9 @@ export const REPLAY_SUM_EVERY = 500;
 /** ... up to this many ticks before the first live turn. */
 export const LIVE_SUM_MARGIN = 100;
 
+/** Orders kept at most while none can be sent (the oldest go). */
+export const MAX_HELD = 40;
+
 export class Lockstep {
   /** My tribe's place in start.tribes (-1: not playing) and my village. */
   readonly me: number;
@@ -67,6 +70,10 @@ export class Lockstep {
   private defeatSent = false;
   /** Waiting for the store of turns to fill (at the start, and after running dry). */
   private filling = true;
+  /** Orders waiting to be sent, and those sent that have not come back in a turn yet. */
+  private readonly held: Order[] = [];
+  private readonly sent: string[] = [];
+  private linked = true;
   private lastFrame = -1;
   private lastTickAt = -1;
   private lastHitchAt = 0;
@@ -129,11 +136,41 @@ export class Lockstep {
     return this.me >= 0 && this.status[this.me] === 'playing' && this.running;
   }
 
-  /** An order of mine: to the relay; it comes back in a turn. False when it goes nowhere now. */
+  /**
+   * An order of mine: to the relay; it comes back in a turn. One given while the relay would not take it (this game is
+   * catching up, the connection is being made again, a pause) waits and goes out as soon as it can. False when I have
+   * nothing to order any more.
+   */
   order(cmd: Order): boolean {
-    if (!this.canOrder) return false;
-    this.send({ t: 'cmd', cmd });
+    const st = this.status[this.me];
+    if (this.me < 0 || this.desync || st === 'left' || st === 'defeated') return false;
+    this.held.push(cmd);
+    if (this.held.length > MAX_HELD) this.held.shift();
+    this.flush();
     return true;
+  }
+
+  private flush(): void {
+    while (this.held.length && this.linked && this.canOrder) {
+      const cmd = this.held.shift()!;
+      this.sent.push(JSON.stringify(cmd));
+      this.send({ t: 'cmd', cmd });
+    }
+  }
+
+  /** The connection broke: orders wait until the relay has us back and has told everything that happened. */
+  disconnected(): void {
+    this.linked = false;
+  }
+
+  /** My orders in turns that arrived: they (and any before them) are no longer on their way. */
+  private arrived(turn: readonly TurnEntry[]): void {
+    if (!this.sent.length) return;
+    for (const e of turn) {
+      if (!('c' in e) || e.v !== this.village) continue;
+      const k = this.sent.indexOf(JSON.stringify(e.c));
+      if (k >= 0) this.sent.splice(0, k + 1);
+    }
   }
 
   /** Pauses I have left (as far as told: PAUSES_PER_PLAYER until the first pause). */
@@ -201,6 +238,7 @@ export class Lockstep {
       this.replayFrom = this.tick;
     }
     const ran = this.replaying ? this.playForward(REPLAY_BUDGET_MS) : this.pace(now, elapsed);
+    this.flush(); // (at once when the catching up is over, not after a slow picture)
     // Everything played again: the computer gives my tribe back.
     if (!this.replaying && this.me >= 0 && this.status[this.me] === 'ai' && !this.caughtUpSent && this.behind <= this.buffer + 2) {
       this.caughtUpSent = true;
@@ -283,7 +321,11 @@ export class Lockstep {
 
   private take(from: number, list: readonly (readonly TurnEntry[])[]): void {
     // (After a reconnect the relay sends all the turns again: the ones here already are left.)
-    list.forEach((t, k) => { this.turns[from + k] ??= t; });
+    list.forEach((t, k) => {
+      if (this.turns[from + k] !== undefined) return;
+      this.turns[from + k] = t;
+      this.arrived(t);
+    });
     while (this.turns[this.received] !== undefined) this.received++;
   }
 
@@ -293,6 +335,10 @@ export class Lockstep {
       this.setStatus(p.tribe, p.status);
       this.pings[p.tribe] = p.ping;
     }
+    if (this.linked) return;
+    // Back in, with every turn there: my orders in none of them were lost with the connection, and go again.
+    this.linked = true;
+    this.held.unshift(...this.sent.splice(0).map((c) => JSON.parse(c) as Order));
   }
 
   private setStatus(tribe: number, st: TribeStatus): void {

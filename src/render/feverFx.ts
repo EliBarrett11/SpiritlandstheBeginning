@@ -159,7 +159,7 @@ export class FeverFx {
     for (const [id, C] of this.clouds) if (C.seen !== this.frame) this.clouds.delete(id);
     // ---- the sick: a fit of three coughs now and then, each a little puff from the mouth
     const cc = lookColour(FEVER_LOOK.coughColour);
-    // (Step 176: and a thin haze that clings to head and shoulders all the while; shared out when many are sick.)
+    // (Step 178: and a thin haze that clings to head and shoulders all the while; shared out when many are sick.)
     const haze = Math.min(this.n('hazeRate'), this.n('hazeMost') / Math.max(1, sick.length)) * dt;
     for (const p of sick) {
       let K = this.coughs.get(p.id);

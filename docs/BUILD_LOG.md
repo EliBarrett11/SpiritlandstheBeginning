@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 176: Wasting Fever, who is sick (2026-12-27)
+## Step 178: Wasting Fever, who is sick (2026-12-27)
 
 Elliott's ask after the Wasting Fever clip: make it easier to see who has the fever. Look only: the rules did not change, so this step alone does not end old saves.
 
@@ -12,11 +12,52 @@ Elliott's ask after the Wasting Fever clip: make it easier to see who has the fe
 - **A thin haze clings to head and shoulders** the whole time (`feverFx.ts`), seen up to 130 m away; until now there was only a small puff at each cough, up to 90 m. A big sick crowd shares at most 140 wisps a second.
 - War Fever, Mist Veil, Spirit Step and Last Gathering show first if someone has one of those as well; the haze still shows.
 
-**Tests:** 1,165 of 1,165 (tick10a, 10b and 12a left out as always on a cloud machine); only the colours were tuned after that, and the tests of both fevers and the new `test/sickLook176.test.ts` were run again (13 pass). SHADERS
+**Tests:** 1,165 of 1,165 (tick10a, 10b and 12a left out as always on a cloud machine); only the colours were tuned after that, and the tests of both fevers and the new `test/sickLook178.test.ts` were run again (13 pass). SHADERS
 
 **Perf:** not measured on a real GPU.
 
 **Time (minutes, about):** coding 10, tuning the look on film 45, tests 20.
+
+---
+
+## Step 177: no order is lost online (2026-12-27)
+
+Elliott: "Fix the online bug" (a player's first order in an online match sometimes never arrived; found in step 174's browser check). Both players need this version to play together; this step alone does not end old saves.
+
+- **The cause:** an order given while this player's game was more than 5 s behind the match was thrown away without a word. That happens when the first pictures of a match take long, and after a tab was in the background. Orders given while the connection was being made again, or on their way when it broke, were lost as well.
+- **The fix** (`src/net/lockstep.ts`): such orders wait (at most 40) and go out, in the order given, as soon as the server takes them. After a reconnect, orders that are in none of the match's turns are sent again. The server did not change.
+
+**Tests:** full run 1,163 of 1,164 (tick10a, 10b and 12a left out, they fail on a cloud machine); the one that failed wanted the newest people files, which this machine did not have yet, and passes with them. After joining with step 176: the files either step touched. New in `test/net/online160.test.ts`: orders given while catching up, during a pause, while the connection is gone and on their way when it broke all arrive once, in order; it fails on the version before. `check:online`: a whole match from lobby to end, no checksum differed. Ann's first order, given on tick 1 while her game was 30 s behind (software graphics), came as soon as she had caught up. The check now waits for it.
+
+**Perf:** nothing drawn or measured differently.
+
+**Time (minutes, about):** finding it 3, coding 5, tests and browser 25.
+
+---
+
+## Step 176: the knocked down stay down for a beat (2026-12-27)
+
+Elliott: people knocked over bounced straight back to their feet. Ends old saves.
+
+- **The cause:** the rules gave them half a second on the ground, and the rise began as they landed.
+- **Now:** 2 to 2.5 s down (`COMBAT.knockDown`, `knockDownMore`; it differs from person to person, so a group doesn't rise as one). They lie still for about 1.4 s of it, then get up in 1.1 s (was 0.85). The same for shoves, fireballs, spells, geysers and the Spiritcaller, and for people far off, who fall by the clips.
+- **Earthshake:** between its waves they are up and thrown down again as before; after the last wave they lie the full time.
+- **Orders:** one given to somebody thrown or down used to be lost. It is now kept and carried out once they are up; the last one counts (`keepForLater`).
+- **No pinning down:** with the longer fall, 24 Kin could keep 8 Shieldbearers on the ground and beat them (1 win in 8 for the Shieldbearers, 8 before). So nobody lying, or up for less than 6 s (`steadyTicks`), can be shoved over. Fireballs and spells still throw them.
+- **Emberthrowers** keep out of a Truthsinger's reach while it lies on the ground too.
+- **Rivals** no longer drop a warrior from a wave because it was knocked over.
+
+**Fights, 8 of each, before and after:** 10 Shieldbearers v 10 Emberthrowers 8-0 and 8-0; 8 v 12 Emberthrowers 7-1 and 7-1; 8 v 24 Kin 8-0 and 8-0 (4.3 left standing, was 6.3); 6 Shieldbearers and 6 Emberthrowers v 12 Shieldbearers 0-8 and 0-8.
+
+**Rivals, before and after:** Hard v Easy, 12 maps, 40 minutes: ahead on 11, now 12; won outright on 9, now 10. Hard v Hard, 12 maps, 35 minutes: 3 ended, now 2.
+
+**Tests:** full run 1,163 of 1,165. The two that failed are whole rival matches whose timing moved (`match16b`, `rivalFinish`); on other maps both pass (11 of 11 in those files). `combat11a`'s Truthsinger test now plays six maps instead of one and asks for five wins. New: `test/down176.test.ts`. tick10a, 10b and 12a left out (they fail on a cloud machine). The full run was before joining with step 175, which changed only drawing; after it: the files either step touched.
+
+**Look:** one fall and rise checked frame by frame on the software GPU: falls, lies still, gets up. No screenshots kept.
+
+**Perf:** not measured on a real GPU. A few more bodies lie about at once in a big fight.
+
+**Time (minutes, about):** reading 5, coding 5, tests 15, fights and rival matches 10, film 5. Wasted: about 8 on a balance script that printed nothing.
 
 ---
 

@@ -17,7 +17,7 @@ function haze(n: number, far: number): number {
   return puffs / 20;
 }
 
-describe('step 176: the sick can be told from the healthy', () => {
+describe('step 178: the sick can be told from the healthy', () => {
   it('a haze clings to each one, seen further off than the coughs', () => {
     // (100 m off there are no coughs: every puff is the haze.)
     expect(haze(20, 100)).toBeGreaterThan(20 * lookNum(FEVER_LOOK, 'hazeRate') * 0.7);
