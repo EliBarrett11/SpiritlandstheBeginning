@@ -4,6 +4,20 @@ Newest entry at the top.
 
 ---
 
+## Step 181: buildings far from home keep their tribe's look (2026-12-27)
+
+Found while filming the food system. The rules did not change, so saves go on.
+
+- A building was drawn in the look of the village nearest to it, so a Storehouse built far from home, nearer to another tribe's village, wore that tribe's colours. Now it wears its own tribe's (`placed` in `src/render/hutGame.ts`); the nearest village only counts for a building that belongs to none.
+
+**Tests:** full run 1,167 passed, 6 skipped, 5 failed (tick10a, 10b and 12a left out as always on a cloud machine). Four of the five were timing only (herds146, stone96, vision14c, wood) and passed when run alone; the fifth (peopleClips13a) was an old copy of the people files on the test machine and passed with the newest. New: `test/outpostLook178.test.ts`. Seen in the game: an enemy Storehouse at an outpost is blue.
+
+**Perf:** nothing more is drawn; not measured (cloud machine).
+
+**Time (minutes, about):** reading 5, coding 3, tests 20, fixing 0, total 28. Wasted: about 5 on old people files.
+
+---
+
 ## Step 180: choosing a planet (2026-12-27)
 
 Elliott's yes to four updates of the match setup. The rules did not change, so this step alone neither ends saves nor parts online players.
