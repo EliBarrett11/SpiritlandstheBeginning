@@ -524,6 +524,10 @@ type UnitOrder =
   | { readonly kind: 'spawnArmy'; readonly village: number; readonly role: number; readonly count: number; readonly at: readonly [number, number, number] }
   /** Step 16a: Kin go to a finished Dock or Balloon Hut and each make a canoe or balloon there. */
   | { readonly kind: 'craft'; readonly ids: readonly number[]; readonly building: number }
+  /** Step 187: a Dock or Balloon Hut calls the nearest idle Kin (else working ones) to make `count` vessels. */
+  | { readonly kind: 'yardCall'; readonly building: number; readonly count?: number }
+  /** Step 187: a Kin making a vessel there (id; none: the last to begin) stops and goes back to village life. */
+  | { readonly kind: 'yardCancel'; readonly building: number; readonly id?: number }
   /** Step 16a: units climb into a vessel (an empty one of another tribe becomes theirs). */
   | { readonly kind: 'board'; readonly ids: readonly number[]; readonly vessel: number }
   /** Step 16a: a vessel with people aboard goes somewhere (a canoe sent onto land goes ashore and its people walk there). */
@@ -533,7 +537,7 @@ type UnitOrder =
   /** Step 16a (debug, tools): a finished vessel at a place (a canoe needs water deep enough to float it). */
   | { readonly kind: 'spawnVessel'; readonly village: number; readonly vkind: number; readonly at: readonly [number, number, number] };
 
-export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'gather', 'link', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'growHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'lodgeMana', 'workPlan', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'holdGround', 'sneak', 'lookout', 'mark', 'steal', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'board', 'sail', 'land', 'spawnVessel']);
+export const UNIT_COMMAND_KINDS: ReadonlySet<string> = new Set(['spawnKin', 'moveUnits', 'chop', 'gather', 'link', 'stop', 'taskRun', 'toggleCarry', 'wander', 'act', 'blast', 'talk', 'spawnCaller', 'train', 'disguise', 'reveal', 'placeHut', 'build', 'cancelSite', 'enterHut', 'leaveHut', 'growHut', 'setBusy', 'setupVillage', 'trainAt', 'trainCall', 'cancelTrain', 'repeatTrain', 'lodgeMana', 'workPlan', 'rally', 'attack', 'attackMove', 'patrol', 'guard', 'postTower', 'holdGround', 'sneak', 'lookout', 'mark', 'steal', 'placeDummy', 'clearDummies', 'pray', 'worship', 'hallPray', 'crack', 'cast', 'spellCharge', 'fillSpells', 'chant', 'setFire', 'repair', 'spawnArmy', 'spellTest', 'combatRules', 'openLand', 'warp', 'despawn', 'heal', 'spawnAt', 'craft', 'yardCall', 'yardCancel', 'board', 'sail', 'land', 'spawnVessel']);
 
 /** What a village's (or a selection's) Kin are doing, for the interface. */
 export interface WorkCounts { chopping: number; gathering: number; carrying: number; moving: number; idle: number; building: number; training: number; total: number }
@@ -4167,6 +4171,7 @@ export class Units {
           this.stopAct(u);
           this.leaveLife(u);
           this.leaveWar(u);
+          u.craft = u.craftT = 0;
           u.order = ORDER_NONE;
           u.running = false;
           this.setTarget(u, u.p);
@@ -4359,6 +4364,8 @@ export class Units {
         this.fightCommand(cmd);
         break;
       case 'craft':
+      case 'yardCall':
+      case 'yardCancel':
       case 'board':
       case 'sail':
       case 'land':
@@ -4543,6 +4550,7 @@ export class Units {
     this.leaveWar(u);
     this.setPost(u, p);
     this.setTarget(u, p);
+    u.craft = u.craftT = 0; // step 187: sent elsewhere, it makes no vessel
     u.order = ORDER_MOVE;
     // Step 7d: a Spiritcaller walks, and runs only to a place more than 25 m away.
     u.running = u.type !== CALLER || dist2(u.p, p) > UNIT_RULES.callerRunD2;
@@ -9673,24 +9681,69 @@ export class Units {
     return b.type === DOCK ? Units.local(f, 0, -(this.plotHalfCm(b, f) + 120)) : Units.local(f, 0, this.plotHalfCm(b, f) + 120);
   }
 
+  /** Step 187: the Kin making a vessel at a Dock or Balloon Hut (or on the way to), the furthest on first. */
+  makersAt(building: number): Unit[] {
+    return this.list.filter((u) => u.craft === building && u.state === ALIVE).sort((a, b) => b.craftT - a.craftT || (a.order === ORDER_NONE ? 0 : 1) - (b.order === ORDER_NONE ? 0 : 1) || a.id - b.id);
+  }
+
+  /** Step 187: how many more vessels can be begun at a Dock or Balloon Hut now (the yard's most, and the tribe's). */
+  yardRoom(b: Building): number {
+    const v = this.villageOfSite(b);
+    let here = 0, all = 0;
+    for (const u of this.list) {
+      if (!u.craft || u.state !== ALIVE || u.village !== v) continue;
+      all++;
+      if (u.craft === b.id) here++;
+    }
+    return Math.max(0, Math.min(VESSEL.yardMost - here, VESSEL.perTribe - this.vessels.countOf(v) - all));
+  }
+
+  /** Sends a Kin to a Dock or Balloon Hut to make a vessel. */
+  private sendMaker(u: Unit, b: Building): void {
+    const spot = this.yardSpot(b);
+    this.startMove(u, spot);
+    // (A Dock can stand well away from the village: a longer search.)
+    this.seek(u, spot, VESSEL.walkSearch);
+    u.craft = b.id;
+    u.craftT = 0;
+    u.board = 0;
+  }
+
   private vesselCommand(cmd: UnitCommand): void {
     const VS = this.vessels;
     switch (cmd.kind) {
       case 'craft': {
         const b = this.building(cmd.building);
         if (!this.yardReady(b)) return;
-        const spot = this.yardSpot(b);
+        // (Step 187: as many as there is room for; those already at it here go on with theirs.)
+        let room = this.yardRoom(b);
         for (const id of cmd.ids) {
           const u = this.byId(id);
           if (!u || u.state !== ALIVE || u.type !== KIN || isWarrior(u) || u.role === ROLE_WANDERER || u.inside || u.listen || u.vessel) continue;
+          if (u.craft === b.id || room <= 0) continue;
           if (u.village !== b.village && b.village >= 0) continue;
-          this.startMove(u, spot);
-          // (A Dock can stand well away from the village: a longer search.)
-          this.seek(u, spot, VESSEL.walkSearch);
-          u.craft = b.id;
-          u.craftT = 0;
-          u.board = 0;
+          this.sendMaker(u, b);
+          room--;
         }
+        return;
+      }
+      case 'yardCall': {
+        const b = this.building(cmd.building);
+        if (!this.yardReady(b)) return;
+        const v = this.villageOfSite(b), spot = this.yardSpot(b);
+        const free = this.list.filter((u) => u.village === v && this.trainable(u) && !u.craft && !u.board && !u.vessel && !u.inside && !u.listen && !u.moveIn && u.sickT <= this.tickNo && u.order !== ORDER_TRAIN && u.order !== ORDER_STAY);
+        // The nearest idle Kin; then those on jobs of their own; then the rest (as a lodge's Train does).
+        const rank = (u: Unit): number => (!u.log && (u.order === ORDER_WANDER || u.order === ORDER_NONE) ? 0 : u.self && !u.log ? 1 : 2);
+        const by = free.map((u) => ({ u, r: rank(u), d: dist2(u.p, spot) })).sort((a, z) => a.r - z.r || a.d - z.d || a.u.id - z.u.id);
+        for (const { u } of by.slice(0, Math.min(Math.max(1, cmd.count ?? 1), this.yardRoom(b)))) this.sendMaker(u, b);
+        return;
+      }
+      case 'yardCancel': {
+        const at = this.makersAt(cmd.building);
+        const u = cmd.id ? at.find((w) => w.id === cmd.id) : at[at.length - 1];
+        if (!u) return;
+        u.craft = u.craftT = 0;
+        this.goLife(u);
         return;
       }
       case 'board': {
@@ -9770,6 +9823,7 @@ export class Units {
     const T = this.tickNo;
     const VS = this.vessels;
     if (!VS.list.length && !this.list.some((u) => u.craft || u.board)) return;
+    if (T % 10 === 5) this.cutForYards();
     for (const u of this.list) {
       if (u.craft) this.craftTick(u);
       if (u.board) this.boardTick(u);
@@ -9871,6 +9925,49 @@ export class Units {
 
   /** Step 152: logs waiting at each Dock and Balloon Hut (building id) for the vessels made there. */
   readonly yardWood = new Map<number, number>();
+
+  /**
+   * Step 187: once a second: the logs a tribe's vessels still need beyond what lies in its stores. A few Kin cut them
+   * (idle ones, else ones on jobs of their own), day or night; stockYard then takes them to the yard. Before, nobody
+   * did: with an empty woodpile the makers stood at the yard for ever.
+   */
+  private cutForYards(): void {
+    for (let v = 0; v < this.terrain.villages.length; v++) {
+      if (!this.busy[v]) continue;
+      let short = 0;
+      let at: Building | null = null;
+      for (const b of this.buildings.list) {
+        if (!this.yardReady(b) || this.villageOfSite(b) !== v) continue;
+        const n = this.makersAt(b.id).length * VESSEL.wood[b.type === DOCK ? BOAT : BALLOON] - (this.yardWood.get(b.id) ?? 0);
+        if (n <= 0) continue;
+        short += n;
+        at ??= b;
+      }
+      if (!at) continue;
+      short -= this.woods.wood[v & 3];
+      for (const u of this.list) if (u.village === v && u.self === 1 && u.order === ORDER_CHOP && u.state === ALIVE) short--;
+      if (short <= 0) continue;
+      const pile = this.nearStore(v, this.info(at).c);
+      if (!pile) continue;
+      let spare = this.idleKin(v) - (this.keepFree[v] ?? 0);
+      const can = this.list.filter((u) => u.village === v && this.trainable(u) && !u.log && !u.basket && !u.craft && !u.board && !u.vessel && !u.inside && !u.listen && !u.moveIn && u.sickT <= this.tickNo && (u.order === ORDER_WANDER || (u.self === 1 && u.order === ORDER_BUILD)));
+      const by = can.map((u) => ({ u, r: u.order === ORDER_WANDER ? 0 : 1, d: dist2(u.p, pile.drop) })).sort((a, z) => a.r - z.r || a.d - z.d || a.u.id - z.u.id);
+      let n = Math.min(short, VESSEL.cutters);
+      for (const { u, r } of by) {
+        if (n <= 0) break;
+        if (r === 0 && spare-- <= 0) continue;
+        const t = this.treeFor(pile.drop, unitsFromCm(BUILD.chopForSiteCm));
+        if (t < 0) break;
+        this.clearWork(u, false);
+        this.stopAct(u);
+        this.leaveLife(u);
+        u.order = ORDER_CHOP;
+        u.self = 1;
+        if (!this.goTree(u, t)) this.goLife(u);
+        n--;
+      }
+    }
+  }
 
   /** One log more for the yard from the nearest store that has one (before the builders get it), while it has not enough for all its makers. */
   private stockYard(b: Building, v: number, each: number): void {
