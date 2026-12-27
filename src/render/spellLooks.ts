@@ -62,7 +62,7 @@ export const SPEAR_LOOK: LookValues = {
   coreColour: '#f6f0ff', // white-hot core of the bolt
   glowColour: '#a98bff', // violet glow round it, arcs, sparks
   deepColour: '#5a3cff', // the glow's outer edge, the knot's inner flicker
-  emberColour: '#ff7a2a', // the scar's glowing veins
+  emberColour: '#b03c00', // the scar's glowing veins (dark and full, or the sunlit picture turns it pink)
   // Cast: the storm knot over the target.
   knotHeight: 14, // m above the target
   knotRadius: 3.2, // m
@@ -108,8 +108,8 @@ export const SPEAR_LOOK: LookValues = {
 export const EMBER_LOOK: LookValues = {
   // Colours.
   hotColour: '#fff1c4', // white-hot heads
-  flameColour: '#ff7418', // flame orange: streaks, light, splashes
-  deepColour: '#9a1a04', // streak tails, cooling
+  flameColour: '#c44c00', // flame orange: streaks, light, splashes (dark and full, or it turns pink)
+  deepColour: '#6a1000', // streak tails, cooling
   skyColour: '#ff3a12', // the sky's red glow
   // Cast.
   castSparks: 60, // sparks a second whirling round her
@@ -223,8 +223,8 @@ export const WARD_LOOK: LookValues = {
   // The bubble.
   width: 0.6, // m (half: across)
   height: 1.08, // m (half: up)
-  rim: 1.0, // the rim's strength once settled (subtle)
-  formFlash: 2.6, // the rim's strength as it forms
+  rim: 0.55, // the rim's strength once settled (subtle)
+  formFlash: 1.5, // the rim's strength as it forms
   motes: 2.5, // drifting motes a second on each
   flickerFrom: 4, // s before the end it starts to flicker
   // A hit.

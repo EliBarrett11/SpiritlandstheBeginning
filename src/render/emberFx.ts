@@ -12,6 +12,7 @@
  * Every number and colour is in EMBER_LOOK (src/render/spellLooks.ts). Graphics only. No sound yet.
  */
 import * as THREE from 'three/webgpu';
+import { discGeometry, layDisc } from './groundDisc';
 import * as tsl from 'three/tsl';
 import { EMBER_LOOK, lookColour, lookNum } from './spellLooks';
 import { R } from './terrainMath';
@@ -113,7 +114,7 @@ export class EmberFx {
     this.ribbon.renderOrder = 5;
     this.group.add(this.ribbon);
     for (let i = 0; i < PATCHES; i++) {
-      const plane = new THREE.PlaneGeometry(1, 1);
+      const plane = discGeometry();
       const dark = new THREE.Mesh(plane, patchMaterial('dark'));
       const specks = new THREE.Mesh(plane, patchMaterial('specks'));
       dark.visible = specks.visible = false;
@@ -358,14 +359,8 @@ export class EmberFx {
     const slot = this.patches.find((x) => !x.busy) ?? this.patches.reduce((a, b) => (a.t > b.t ? a : b));
     slot.busy = true;
     slot.t = -this.n('stormFor');
-    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), s.up);
-    for (const [m, h] of [[slot.dark, 0.12], [slot.specks, 0.14]] as const) {
-      m.position.copy(s.at).addScaledVector(s.up, h);
-      m.quaternion.copy(q);
-      m.scale.setScalar(s.r * 2.3);
-      m.visible = true;
-      PATCH_UNI.get(m.material as THREE.Material)!.seed.value = Math.random() * 6.28;
-    }
+    layDisc([slot.dark, slot.specks], s.at, s.r * 2.3, 0.13, this.ground);
+    for (const m of [slot.dark, slot.specks]) PATCH_UNI.get(m.material as THREE.Material)!.seed.value = Math.random() * 6.28;
   }
 
   private patchFx(dt: number): void {

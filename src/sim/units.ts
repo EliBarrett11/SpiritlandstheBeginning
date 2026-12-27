@@ -199,7 +199,7 @@ export type QueuedOrder =
   | { readonly kind: 'order'; readonly cmd: UnitCommand };
 /** Step 102: the orders that wait their turn when given with Shift (moves and chops did already). */
 const LINE_UP: ReadonlySet<string> = new Set(['build', 'attack', 'attackMove', 'guard', 'patrol', 'postTower', 'trainAt', 'pray', 'worship', 'crack', 'repair', 'craft', 'board', 'gather', 'lookout', 'steal']);
-/** Step 175: the orders someone lying on the ground remembers and carries out once up. */
+/** Step 176: the orders someone lying on the ground remembers and carries out once up. */
 const WHEN_UP: ReadonlySet<string> = new Set([...LINE_UP, 'moveUnits', 'chop', 'stop', 'enterHut', 'holdGround', 'chant', 'cast']);
 
 /** Step 7c: what a unit is doing to its body. */
@@ -212,7 +212,7 @@ export const DOWN = 2;
 export const DEAD = 3;
 /** Drowned in deep water (gone after UNIT_RULES.drownTicks; no body). */
 export const DROWNED = 4;
-/** Step 175: on its feet, or thrown or knocked down and soon up again. */
+/** Step 176: on its feet, or thrown or knocked down and soon up again. */
 export const inFight = (u: { readonly state: number }): boolean => u.state === ALIVE || u.state === FLYING || u.state === DOWN;
 export const STATE_NAMES = ['alive', 'flying', 'down', 'dead', 'drowned'] as const;
 
@@ -788,9 +788,9 @@ export interface Unit {
   burnT: number;
   /** Step 50 (Elliott): thrown by her own spell (a Spiritcaller): the landing and the fall hurt, but never kill. */
   ownThrow: boolean;
-  /** Step 175: orders given while it was thrown or down, carried out once it is up. */
+  /** Step 176: orders given while it was thrown or down, carried out once it is up. */
   later: UnitCommand[];
-  /** Step 175: steady on its feet until this tick: shoves don't throw it (it has just got up). */
+  /** Step 176: steady on its feet until this tick: shoves don't throw it (it has just got up). */
   steadyT: number;
   /** Step 28: Call of Kin: the tick this Wanderer, kneeling, joins village callV (0: not called). */
   callT: number;
@@ -4381,7 +4381,7 @@ export class Units {
     return u.order === ORDER_MOVE || u.order === ORDER_CHOP || u.order === ORDER_BUILD || u.order === ORDER_HAUL || u.order === ORDER_GATHER || (u.order === ORDER_TASK && u.queue.length > 0);
   }
 
-  /** Step 175: whoever is thrown or down takes the order once up (a new order replaces those kept, unless Shift). */
+  /** Step 176: whoever is thrown or down takes the order once up (a new order replaces those kept, unless Shift). */
   private keepForLater(cmd: UnitCommand): void {
     if (!WHEN_UP.has(cmd.kind)) return;
     const ids = cmd.kind === 'cast' ? [cmd.id] : (cmd as { ids: readonly number[] }).ids;
@@ -4393,7 +4393,7 @@ export class Units {
     }
   }
 
-  /** Step 175: those just up carry out the orders kept for them, everyone with the same order together. */
+  /** Step 176: those just up carry out the orders kept for them, everyone with the same order together. */
   private takeLater(up: readonly Unit[]): void {
     const kept = new Map<UnitCommand, number[]>();
     for (const u of up) {
@@ -8013,7 +8013,7 @@ export class Units {
       u.listenT = 0;
       u.knock = 0;
       u.fallCm = 0;
-      // (Step 32: down a moment, up, and down again at the next wave. Step 175: after the last one they lie a beat.)
+      // (Step 32: down a moment, up, and down again at the next wave. Step 176: after the last one they lie a beat.)
       u.downN = last ? this.lieTicks(u) : Q.downTicks;
       if (!(u.foeU || u.foeB)) u.order = ORDER_NONE;
       u.running = false;
@@ -10506,7 +10506,7 @@ export class Units {
     }
   }
 
-  /** Step 175: how long someone knocked over now stays down. */
+  /** Step 176: how long someone knocked over now stays down. */
   private lieTicks(u: Unit): number {
     return COMBAT.knockDown + (Math.imul(u.id, 7) + this.tickNo) % (COMBAT.knockDownMore + 1);
   }
@@ -11117,7 +11117,7 @@ export class Units {
         const r = this.meleeReach(a) + unitsFromCm(100);
         if (dist2(a.p, t.p) > r * r) continue;
         this.hurtUnit(t, this.combat2 ? this.blowMods(a, t, h.shove, h.dmg) : h.dmg, a, a.p, true);
-        if (h.shove && !a.phantomT && t.state === ALIVE && this.tickNo >= t.steadyT) { // (step 165: a shadow has no weight to shove with; step 175: nor anyone lying or just up)
+        if (h.shove && !a.phantomT && t.state === ALIVE && this.tickNo >= t.steadyT) { // (step 165: a shadow has no weight to shove with; step 176: nor anyone lying or just up)
           const lo = unitsFromCm(COMBAT.shoveCm[0]), hi = unitsFromCm(COMBAT.shoveCm[1]);
           this.knock(t, a.p, a.role === ROLE_SHIELD ? lo + this.rng.nextInt(hi - lo + 1) : lo, true);
         }

@@ -236,7 +236,7 @@ describe('fights (step 11a)', () => {
     for (let t = 0; t < 600; t++) w.step();
     for (const g of G) expect(g.tribe).toBe(0);
     expect(live(w, 0, ROLE_SINGER).length).toBe(3);
-    // (Step 175: six maps, not one: now and then the Truthsinger steps out from under a volley and sings them over.)
+    // (Step 176: six maps, not one: now and then the Truthsinger steps out from under a volley and sings them over.)
     let won = 0;
     for (let seed = 1; seed <= 6; seed++) {
       const w2 = new World(seed);

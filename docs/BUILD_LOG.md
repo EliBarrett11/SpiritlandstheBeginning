@@ -4,7 +4,7 @@ Newest entry at the top.
 
 ---
 
-## Step 175: the knocked down stay down for a beat (2026-12-27)
+## Step 176: the knocked down stay down for a beat (2026-12-27)
 
 Elliott: people knocked over bounced straight back to their feet. Ends old saves.
 
@@ -20,13 +20,33 @@ Elliott: people knocked over bounced straight back to their feet. Ends old saves
 
 **Rivals, before and after:** Hard v Easy, 12 maps, 40 minutes: ahead on 11, now 12; won outright on 9, now 10. Hard v Hard, 12 maps, 35 minutes: 3 ended, now 2.
 
-**Tests:** full run 1,163 of 1,165. The two that failed are whole rival matches whose timing moved (`match16b`, `rivalFinish`); on other maps both pass (11 of 11 in those files). `combat11a`'s Truthsinger test now plays six maps instead of one and asks for five wins. New: `test/down175.test.ts`. tick10a, 10b and 12a left out (they fail on a cloud machine).
+**Tests:** full run 1,163 of 1,165. The two that failed are whole rival matches whose timing moved (`match16b`, `rivalFinish`); on other maps both pass (11 of 11 in those files). `combat11a`'s Truthsinger test now plays six maps instead of one and asks for five wins. New: `test/down176.test.ts`. tick10a, 10b and 12a left out (they fail on a cloud machine). The full run was before joining with step 175, which changed only drawing; after it: the files either step touched.
 
 **Look:** one fall and rise checked frame by frame on the software GPU: falls, lies still, gets up. No screenshots kept.
 
 **Perf:** not measured on a real GPU. A few more bodies lie about at once in a big fight.
 
 **Time (minutes, about):** reading 5, coding 5, tests 15, fights and rival matches 10, film 5. Wasted: about 8 on a balance script that printed nothing.
+
+---
+
+## Step 175: spell marks on hills, Spirit Ward on everyone (2026-12-27)
+
+Found while filming the older spells for Elliott. Look only: the rules did not change, so this step alone does not end old saves.
+
+- **The flaw:** the ring and glow of Spirit Bolt, the burn scar of Sky Spear and the scorched patch of Ember Rain were flat squares laid at the point of impact, so any slope swallowed part of them.
+- **The fix** (`src/render/groundDisc.ts`): each patch is a small grid (18 by 18) whose points are set on the ground once, when it is laid. Used by `boltFx.ts`, `spearFx.ts` and `emberFx.ts`.
+- **Colours:** Ember Rain's flames and Sky Spear's glowing cracks are darker and fuller, or sunlight turns them pink.
+
+- **Spirit Ward:** everyone in the ward was protected, but only the first of them was drawn with a bubble and rising marks. `wardFx.ts` set how many copies to draw on a plain shape, which Three.js ignores; it now uses an instanced one. No other effect had this mistake (`test/ward175.test.ts`). The bubble was also a solid white egg: its rim was worked out from `positionLocal`, which Three.js replaces with the placed point once `positionNode` is set. It now uses `positionGeometry`, so the clear glass, the honeycomb ripple and the ice cracks of step 30's design show at last; the rim is softer (0.55, was 1.0).
+
+**Tests:** 1,163 of 1,163 on the version joined with step 174 (tick10a, 10b and 12a left out as always on a cloud machine). `check:shaders` on the classic planet, before the join (step 174 has no drawing code): 72 shaders accepted, at most 15 textures.
+
+**Film:** all four spells filmed with the fix; before and after picture sent to Elliott.
+
+**Perf:** not measured on a real GPU. About 360 ground look-ups per patch, once per cast.
+
+**Time (minutes, about):** finding it 10, coding 10, filming 45.
 
 ---
 

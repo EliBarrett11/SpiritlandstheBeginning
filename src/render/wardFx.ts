@@ -19,7 +19,7 @@ import { R } from './terrainMath';
 
 const {
   float, vec2, vec3, vec4, attribute, varying, normalize, cross, dot, abs, max, mix, smoothstep, mod, select, acos, clamp, exp, uv,
-  positionLocal, cameraPosition, mx_fractal_noise_float, time, texture, sin,
+  positionLocal, positionGeometry, cameraPosition, mx_fractal_noise_float, time, texture, sin,
 } = tsl as any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -37,6 +37,15 @@ type Spawn = (x: THREE.Vector3, v: THREE.Vector3, life: number, size: number, gr
 
 const TRIBE_GLOW = ['#ff8a5c', '#7aa8ff', '#6ee09a', '#ffd25a'];
 const CAP = 64;
+
+/** The same shape, set to be drawn many times over (a plain shape is only ever drawn once, whatever its count says). */
+function instanced(g: THREE.BufferGeometry): THREE.InstancedBufferGeometry {
+  const out = new THREE.InstancedBufferGeometry();
+  out.setIndex(g.index);
+  for (const k of Object.keys(g.attributes)) out.setAttribute(k, g.attributes[k]);
+  out.instanceCount = 0;
+  return out;
+}
 const MARK_CAP = CAP * 6;
 const CENTRE = 0.95; // m above the feet
 const rnd = (s: number): number => (Math.random() * 2 - 1) * s;
@@ -108,12 +117,12 @@ function markAtlas(): THREE.Texture {
 export class WardFx {
   readonly group = new THREE.Group();
   private readonly bubbles = new Map<number, Bubble>();
-  private readonly geo: THREE.BufferGeometry;
+  private readonly geo: THREE.InstancedBufferGeometry;
   private readonly bA: THREE.InstancedBufferAttribute;
   private readonly bB: THREE.InstancedBufferAttribute;
   private readonly bC: THREE.InstancedBufferAttribute;
   private readonly mesh: THREE.Mesh;
-  private readonly mGeo: THREE.BufferGeometry;
+  private readonly mGeo: THREE.InstancedBufferGeometry;
   private readonly mA: THREE.InstancedBufferAttribute;
   private readonly mB: THREE.InstancedBufferAttribute;
   private readonly mC: THREE.InstancedBufferAttribute;
@@ -130,7 +139,7 @@ export class WardFx {
   ) {
     this.group.name = 'spirit-wards';
     // ---- the bubbles
-    this.geo = new THREE.SphereGeometry(1, 36, 24);
+    this.geo = instanced(new THREE.SphereGeometry(1, 36, 24));
     this.bA = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4);
     this.bB = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4);
     this.bC = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4);
@@ -138,14 +147,14 @@ export class WardFx {
     this.geo.setAttribute('wA', this.bA);
     this.geo.setAttribute('wB', this.bB);
     this.geo.setAttribute('wC', this.bC);
-    (this.geo as unknown as { instanceCount: number }).instanceCount = 0;
+    this.geo.instanceCount = 0;
     this.mesh = new THREE.Mesh(this.geo, this.bubbleMaterial());
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;
     this.mesh.visible = false;
     this.group.add(this.mesh);
     // ---- the marks
-    this.mGeo = new THREE.PlaneGeometry(1, 1);
+    this.mGeo = instanced(new THREE.PlaneGeometry(1, 1));
     this.mA = new THREE.InstancedBufferAttribute(new Float32Array(MARK_CAP * 4), 4);
     this.mB = new THREE.InstancedBufferAttribute(new Float32Array(MARK_CAP * 4), 4);
     this.mC = new THREE.InstancedBufferAttribute(new Float32Array(MARK_CAP * 4), 4);
@@ -155,7 +164,7 @@ export class WardFx {
     this.mGeo.setAttribute('mB', this.mB);
     this.mGeo.setAttribute('mC', this.mC);
     this.mGeo.setAttribute('mD', this.mD);
-    (this.mGeo as unknown as { instanceCount: number }).instanceCount = 0;
+    this.mGeo.instanceCount = 0;
     this.marks = new THREE.Mesh(this.mGeo, this.markMaterial());
     this.marks.frustumCulled = false;
     this.marks.renderOrder = 5;
@@ -170,7 +179,8 @@ export class WardFx {
     const up: N = normalize(A.xyz);
     const t1: N = normalize(cross(up, vec3(0.31, 0.87, 0.38)));
     const t2: N = cross(up, t1);
-    const p: N = positionLocal;
+    // The shape's own points: positionLocal turns into the placed point once positionNode is set, and the rim needs these.
+    const p: N = positionGeometry;
     const rx = float(lookNum(L, 'width')), ry = float(lookNum(L, 'height'));
     // Breathing a touch (slow ripple of its skin).
     const wob: N = float(1).add(sin(p.y.mul(6).add(time.mul(2.1)).add(A.x.mul(3))).mul(0.012));
@@ -419,10 +429,10 @@ export class WardFx {
         }
       }
     }
-    (this.geo as unknown as { instanceCount: number }).instanceCount = n;
+    this.geo.instanceCount = n;
     this.mesh.visible = n > 0;
     if (n) for (const a of [this.bA, this.bB, this.bC]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; }
-    (this.mGeo as unknown as { instanceCount: number }).instanceCount = nm;
+    this.mGeo.instanceCount = nm;
     this.marks.visible = nm > 0;
     if (nm) for (const a of [this.mA, this.mB, this.mC, this.mD]) { a.clearUpdateRanges(); a.addUpdateRange(0, nm * 4); a.needsUpdate = true; }
   }

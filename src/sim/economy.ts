@@ -514,13 +514,13 @@ export const COMBAT = {
   convertWarrior: 140,
   chantCool: 40,
   /** Knock-downs: ticks in the air and on the ground (one roll; two rolls take rollExtra more in the air).
-   *  Step 175 (Elliott): they lie there a beat before getting up: knockDown ticks, up to knockDownMore longer (a group
+   *  Step 176 (Elliott): they lie there a beat before getting up: knockDown ticks, up to knockDownMore longer (a group
    *  thrown together doesn't rise as one); the getting up is the last of it. */
   knockFly: 7,
   rollExtra: 4,
   knockDown: 20,
   knockDownMore: 5,
-  /** Step 175: nobody is shoved over again until steadyTicks after getting up (a crowd can't keep one man on the ground). */
+  /** Step 176: nobody is shoved over again until steadyTicks after getting up (a crowd can't keep one man on the ground). */
   steadyTicks: 60,
   /** Step 136: flung by a spell: ticks in the air = flingTicks + one more each flingCmPerTick thrown. */
   flingTicks: 7,

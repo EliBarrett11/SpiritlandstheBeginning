@@ -291,7 +291,7 @@ export const LAND = {
   // open from the middle (riftArms arms, riftLenCm long, riftDepthCm deep, their lips raised lipCm): for good. Any
   // building with its middle within coreCm of the middle, or within riftCm of a rift point, is split and destroyed;
   // anyone standing on a rift falls in (fallPct of their health).
-  // Step 175: downTicks between waves; after the last wave they lie as long as after any knock-down.
+  // Step 176: downTicks between waves; after the last wave they lie as long as after any knock-down.
   quake: { radiusCm: 1000, ampCm: 140, ticks: 80, eachTicks: 14, knockCm: 1000, waveTicks: 15, centreCm: 400, centrePct: 8,
     buildDmg: 150, buildEdgeDmg: 30, treePct: 18, riftTick: 30, riftArms: 3, riftLenCm: 950, riftStepCm: 140, riftDepthCm: 420,
     lipCm: 70, coreCm: 500, riftCm: 250, fallPct: 45, downTicks: 11 },

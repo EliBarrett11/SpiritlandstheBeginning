@@ -1,4 +1,4 @@
-/** Step 175 (Elliott): whoever is knocked down lies there a beat before getting up, and does what it was told meanwhile. */
+/** Step 176 (Elliott): whoever is knocked down lies there a beat before getting up, and does what it was told meanwhile. */
 import { describe, expect, it } from 'vitest';
 import { knockDownTime, type ClipData } from '../src/render/peopleClips';
 import { COMBAT } from '../src/sim/economy';
@@ -28,7 +28,7 @@ function shields(count: number): { w: World; us: Unit[] } {
 }
 const throwAll = (w: World, us: readonly Unit[]): void => { for (const u of us) (w.units as unknown as Rules).knock(u, at(w, 40, 20), unitsFromCm(250)); };
 
-describe('step 175: down for a beat', () => {
+describe('step 176: down for a beat', () => {
   it('they lie about 2 to 2.5 s, and a group does not get up as one', () => {
     const { w, us } = shields(8);
     throwAll(w, us);
