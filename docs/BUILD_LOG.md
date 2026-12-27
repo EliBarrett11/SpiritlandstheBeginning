@@ -4,6 +4,39 @@ Newest entry at the top.
 
 ---
 
+## Step 188: every fall is a ragdoll, and people get up where they landed (2026-12-27)
+
+Elliott: "The new rag-doll feature has not fully replaced the roll animation yet, and units seem to fly back to their original position after getting rag-dolled."
+
+**Why.** Mostly the old roll clip: the body travels 1.5 to 3 m backwards inside the clip, on top of the throw, and when the clip ended the person was drawn at their real place again. The roll still played for anyone over 70 m from the camera, beyond 20 people falling at once, beyond 48 bodies on the ground, for anyone knocked off a tower or out of a balloon, and always for the Spiritcaller. The ragdolls also came to rest up to about 1 m from their real place and slid back while getting up.
+
+**Now**
+- Nobody rolls. Thrown, killed or shaken, near or far, everyone falls as a ragdoll, the Spiritcaller (staff in hand) too. Drowning and a Night Drake's jaws keep their own animation. Room for 256 bodies at once; past that they simply lie down.
+- The rules decide where a body lands (the same for every player online), and the fall is led to that spot from its first moment. It comes to rest there, and the person gets up there and goes on from there.
+- Knocked off a tower or out of a balloon, they fall from up there.
+- `src/render/fall.ts` holds a person's whole fall (used by `kin.ts` and `caller.ts`); `tumble.ts` is still the body's physics. The roll's timing code is gone.
+
+- One rule changed: an idle warrior thrown off its spot used to walk back to it after getting up. Where it lands is now its place. One thrown on the march still goes on to where it was sent, and one in a fight goes on fighting.
+
+That rule ends older saved matches (as steps 185 to 187 did). Online play needs both players on the new version, as always.
+
+**Cost.** Bodies at rest are no longer worked out every frame; past 32 moving at once they take turns (every 2nd or 3rd frame). Measured on the cloud machine's slow processor, all 80 of a crowd thrown at the same moment: about 2 to 3 ms a frame while they fall, 0.5 ms afterwards; 20: about 1 ms. The target ('Ragdolls', 0.6 ms) has not been measured on Elliott's PC.
+
+**Tests:** 1,213 of 1,213 in the full run, joined with step 186; after joining step 187, the tests of falls, fights, vessels, towers and rival matches again. Rivals: one match test (Hard's outposts, map 12) failed before this was joined with step 186 and passes after it. Hard against Easy on 24 maps, step 185 alone against this rule: ahead on all with the rule; it wins outright on 14 (17 without: 8 against 5 on the first twelve maps, 9 against 9 on twelve more). New: `test/fall188.test.ts` (throws of 2.5 to 9 m on the flat and on slopes: at rest within 0.2 m of the landing place, no jump while getting up, no way back, falls from a tower, crowds taking turns). The roll's timing test went with the roll. Filmed frame by frame: a Shieldbearer and a Spiritcaller thrown 4.5 m, both stand up where they lay.
+
+**Shader check:** Classic planet: 73 shaders accepted, at most 15 textures. The ten-terrain planet asked for all 92 with at most 16 textures, but the cloud machine's software GPU then ran out of memory; v185 without this change does the same there. No shader changed except the number of bodies.
+
+**For Elliott:** look at a Spiritcaller being knocked back, and a big fight from high up; F3 'Ragdolls' in a big spell hit.
+
+| Time (min) | |
+|---|---|
+| Reading, finding the cause | 15 |
+| Coding | 8 |
+| Filming and measuring | 10 |
+| Tests and checks | 65 |
+
+Wasted: a film run that waited on a wrong import, and a shader check blocked by a leftover preview server.
+
 ## Step 186: a cast that has begun goes off (2026-12-27)
 
 Elliott: "I cast a Volcano but then moved my Shaman, the spell didn't go off and I didn't get the spell charge back." The rule asked for: once she casts, nothing interrupts it but an enemy Spiritcaller's spell; she can't move and takes no other damage meanwhile. Ends old saves.

@@ -300,7 +300,7 @@ interface Caller {
   wading: boolean;
   pc: PeopleClip; ph: number; pHold: boolean;
   prev: { clip: PeopleClip; t: number; hold: boolean } | null; prevW: number;
-  /** Step 186: her fall (fall.ts), one asked for, and what it starts from: how high she was drawn (m over the sea), the pose. */
+  /** Step 188: her fall (fall.ts), one asked for, and what it starts from: how high she was drawn (m over the sea), the pose. */
   fall: Fall | null; wantFall: FallWhy | null;
   land: THREE.Vector3; flyS: number; wind: boolean; front: boolean;
   drawnM: number; lastPose: Parameters<typeof poseOf>[2];
@@ -532,7 +532,7 @@ export class CallerView {
       const [b0, b1, fb] = frameAt(C, c.ph, c.pHold);
       // Whirlwind (step 29): she spins once on the spot (the clip holds her arms out for it).
       const q = this.basisQuat(c, windCast(c) && c.act ? windSpin(c.act.t) : 0);
-      // Step 186: her ragdoll's pose in place of the clips.
+      // Step 188: her ragdoll's pose in place of the clips.
       const body = c.fall && !V.bodiesFull ? drawFall(c.fall, V.a, 'woman', q, c.feet, SPIRIT_SCALE) : undefined;
       c.drawnM = c.feet.length() - R;
       c.lastPose = { a: A.clip, at: A.t, ah: A.hold, b: clip, bt: c.ph, bh: c.pHold, w };
@@ -648,7 +648,7 @@ export class CallerView {
     } else c.feet.copy(c.dir).multiplyScalar(R + this.ground(c.dir.x, c.dir.y, c.dir.z));
   }
 
-  /** Step 186: thrown, killed or shaken off her feet she falls as everyone does (fall.ts), and gets up where she came to rest. */
+  /** Step 188: thrown, killed or shaken off her feet she falls as everyone does (fall.ts), and gets up where she came to rest. */
   private falling(c: Caller, dt: number): void {
     c.cutT += dt;
     const a = this.people!.a, floor = this.perched.get(c.id), ground = floor ? () => floor.groundM : this.ground;

@@ -759,7 +759,7 @@ interface Person {
   /** Step 150: the new people's fall (fall.ts), and one asked for. */
   tumble: Fall | null;
   wantTumble: FallWhy | null;
-  /** Step 186: how high they were last drawn over sea level (m): where a fall from a tower begins. */
+  /** Step 188: how high they were last drawn over sea level (m): where a fall from a tower begins. */
   drawnM: number;
   /** The fall ended this frame or began: the bone pass fades over the change. */
   tumbleCut: boolean;
@@ -2489,7 +2489,7 @@ export class KinView {
     }
   }
 
-  /** Step 186: ragdolls moving at once before they take turns (each is then worked out every 2nd or 3rd frame). */
+  /** Step 188: ragdolls moving at once before they take turns (each is then worked out every 2nd or 3rd frame). */
   static readonly EVERY_FRAME = 32;
   /** Beyond this (m) a falling body feels one slope, not the ground under every joint. */
   private static readonly FINE_GROUND_M = 18;
@@ -2498,7 +2498,7 @@ export class KinView {
   private movingWas = 0;
 
   /**
-   * Step 150, all of them since step 186: thrown, killed or shaken off their feet, the new people fall as ragdolls
+   * Step 150, all of them since step 188: thrown, killed or shaken off their feet, the new people fall as ragdolls
    * from the pose they are in (fall.ts); the knocked-over get up where they came to rest as the rules stand them up.
    */
   private fall(p: Person, dt: number, cam: THREE.Vector3): void {

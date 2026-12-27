@@ -1,5 +1,5 @@
 /**
- * Step 186: one person's fall, from the blow until they stand again (drawing only; tumble.ts has the body's physics).
+ * Step 188: one person's fall, from the blow until they stand again (drawing only; tumble.ts has the body's physics).
  * Everyone falls this way, the Spiritcaller too.
  *
  * The rules decide where a body lands, the same for every player online. The fall is led there from its first moment

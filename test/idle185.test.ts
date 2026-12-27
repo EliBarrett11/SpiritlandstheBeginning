@@ -117,7 +117,7 @@ describe('Step 185: idle warriors stay where they were left', () => {
     expect(metres(u.p, post)).toBeLessThan(3.5);
   });
 
-  it('step 186: thrown while idle, it stays where it landed; thrown on the march, it still goes where it was sent', () => {
+  it('step 188: thrown while idle, it stays where it landed; thrown on the march, it still goes where it was sent', () => {
     const w = matchWorld(1, 12, 0, 0);
     const u = idle(w, ROLE_SHIELD), m = idle(w, ROLE_SHIELD);
     const from = copy(u.p), to = off(m, m.p, 25);

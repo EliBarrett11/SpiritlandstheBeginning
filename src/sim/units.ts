@@ -10591,7 +10591,7 @@ export class Units {
     if (keep.foeU || keep.foeB) {
       u.foeU = keep.foeU; u.foeB = keep.foeB; u.auto = keep.auto; u.resume = keep.resume; u.order = keep.order;
     } else if (u.type === KIN && !isWarrior(u)) u.order = ORDER_NONE;
-    // Step 186 (Elliott): an idle warrior stays where it lands; it does not walk back to where it stood.
+    // Step 188 (Elliott): an idle warrior stays where it lands; it does not walk back to where it stood.
     else if (isWarrior(u) && u.order === ORDER_NONE) this.setPost(u, u.land);
   }
 
