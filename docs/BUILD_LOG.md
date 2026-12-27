@@ -12,7 +12,7 @@ Elliott's ask after the Wasting Fever clip: make it easier to see who has the fe
 - **A thin haze clings to head and shoulders** the whole time (`feverFx.ts`), seen up to 130 m away; until now there was only a small puff at each cough, up to 90 m. A big sick crowd shares at most 140 wisps a second.
 - War Fever, Mist Veil, Spirit Step and Last Gathering show first if someone has one of those as well; the haze still shows.
 
-**Tests:** 1,165 of 1,165 (tick10a, 10b and 12a left out as always on a cloud machine); only the colours were tuned after that, and the tests of both fevers and the new `test/sickLook178.test.ts` were run again (13 pass). SHADERS
+**Tests:** 1,170 of 1,170 on the version joined with steps 176 and 177 (tick10a, 10b and 12a left out as always on a cloud machine). `check:shaders` on the classic planet: 72 shaders accepted, at most 15 textures.
 
 **Perf:** not measured on a real GPU.
 
