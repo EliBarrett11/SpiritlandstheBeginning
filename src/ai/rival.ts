@@ -69,12 +69,12 @@ export const LEVEL_NAMES = ['Easy', 'Normal', 'Hard'] as const;
  */
 export const RIVAL = [
   {
-    thinkTicks: 30, firstWave: 12000, waveEvery: 5400, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 5, armyPct: 25, armyMax: 20, homePct: 0, woodPct: 10, prayers: 2, heads: 4, sky: 0, crewAfter: 1200, sitePct: 0,
+    thinkTicks: 30, firstWave: 12000, waveEvery: 5400, waveStart: 4, waveGrow: 2, waveMax: 16, sites: 1, maxHuts: 5, armyPct: 25, armyMax: 20, homePct: 0, woodPct: 10, prayers: 2, heads: 4, sky: 0, crewAfter: 3000, sitePct: 0,
     shades: 0, shadeAt: 0, lodges: [LODGE_SHIELD], mix: [0, 100, 0, 0, 0], towers: 1, forward: false, ferry: 0, raids: false, nightRaids: false, charging: 2, careful: 25, outnumbered: 250, train: 1, storeAt: 34, stores: 1, food: GATHER_ENOUGH,
     spells: [SPELL_BOLT, SPELL_MIRE, SPELL_SWARM, SPELL_MEND],
   },
   {
-    thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, homePct: 30, woodPct: 45, prayers: 3, heads: 5, sky: 8, crewAfter: 500, sitePct: 25,
+    thinkTicks: 20, firstWave: 9000, waveEvery: 4500, waveStart: 6, waveGrow: 2, waveMax: 24, sites: 2, maxHuts: 14, armyPct: 35, armyMax: 40, homePct: 30, woodPct: 45, prayers: 3, heads: 5, sky: 8, crewAfter: 900, sitePct: 25,
     shades: 2, shadeAt: 34, lodges: [LODGE_SHIELD, LODGE_EMBER], mix: [0, 60, 40, 0, 0], towers: 3, forward: true, ferry: 6, raids: true, nightRaids: true, charging: 3, careful: 40, outnumbered: 170, train: 2, storeAt: 22, stores: 3, food: GATHER_ENOUGH,
     spells: [SPELL_BOLT, SPELL_SWARM, SPELL_MIRE, SPELL_QUAKE, SPELL_FEVER, SPELL_MEND, SPELL_SPEAR, SPELL_CALL, SPELL_HOWL, SPELL_WIND, SPELL_STEP, SPELL_VEIL, SPELL_BRIDGE],
   },
@@ -382,7 +382,6 @@ export class Rival {
     this.crackStone(mine);
     this.charge(mine);
     this.build(mine);
-    this.crewSites(mine);
     this.goods(mine);
     this.craft(mine);
     this.train(mine);
@@ -396,6 +395,7 @@ export class Rival {
       this.fetchWild(mine);
     }
     this.fetchWood(mine);
+    this.crewSites(mine);
   }
 
   /**
@@ -1246,8 +1246,8 @@ export class Rival {
     if (!hut || w.tick < this.nextWave - CRAFT_AHEAD || m.warriors.length < this.waveSize) return;
     const making = w.units.list.filter((u) => u.craft === hut.id).length;
     const want = this.vesselsWanted(kind), have = this.fleet(kind).length + making;
-    // They fall apart when left empty: none is begun before there is wood for most of them.
-    if (!have && w.units.pileFree(this.village) < Math.trunc((want * VESSEL.wood[kind] * 2) / 3)) return;
+    // They fall apart when left empty: none is begun before there is wood for the first.
+    if (!have && w.units.pileFree(this.village) < VESSEL.wood[kind]) return;
     if (making >= 4 || this.fleet(kind).length + making >= want || m.kin.length <= KEEP_KIN + 2) return;
     // (Step 130: with nobody idle, one on a job it took by itself.)
     const idle = (k: Unit): number => (k.order === ORDER_WANDER || k.order === ORDER_NONE ? 0 : 1);
