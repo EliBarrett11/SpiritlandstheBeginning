@@ -31,6 +31,8 @@ interface Crack { pts: number[]; w: number; from: number }
 interface Shake { id: number; at: THREE.Vector3; up: THREE.Vector3; e1: THREE.Vector3; e2: THREE.Vector3; web: Crack[]; t: number; last: number; riftAt: number; r: number; wave: number; arms: THREE.Vector3[][]; end: number; lastWave: number; rifted: boolean; dustT: number; stoneT: number }
 
 const MAX_SEG = 2400;
+/** The longest straight piece of crack, m. */
+const LAY_M = 0.6;
 const rnd = (s: number): number => (Math.random() * 2 - 1) * s;
 const smooth = (a: number, b: number, t: number): number => {
   const x = Math.min(1, Math.max(0, (t - a) / (b - a)));
@@ -70,7 +72,9 @@ export class Ribbon {
   private readonly a: Float32Array;
   n = 0;
   private readonly side = new THREE.Vector3();
-  constructor(glow: boolean, name: string) {
+  private readonly corner = new THREE.Vector3();
+  /** torn: a crack in the ground, ragged and glowing in patches, not a smooth strip of light. */
+  constructor(glow: boolean, name: string, torn = false) {
     const g = new THREE.BufferGeometry();
     this.pos = new Float32Array(MAX_SEG * 18);
     this.col = new Float32Array(MAX_SEG * 18);
@@ -85,27 +89,40 @@ export class Ribbon {
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: glow ? THREE.AdditiveBlending : THREE.NormalBlending });
     // (Never below 0, even by a hair at the edge: a power of that is no number, and the bloom smears it into a white ball.)
     const across = tsl.float(1).sub(tsl.abs(tsl.uv().y.mul(2).sub(1))).max(0);
-    if (glow) mat.colorNode = tsl.attribute('color', 'vec3').mul(across.pow(1.8).add(across.pow(8)));
+    // Bent waves over the ground, 0 to 1: `bite` eats into the edges, `patch` is where it glows.
+    const p = tsl.positionLocal;
+    const wave = (x: number, y: number, z: number, bend: number) => tsl.sin(p.dot(tsl.vec3(x, y, z)).add(tsl.sin(p.dot(tsl.vec3(y, z, x)).mul(0.7)).mul(bend)));
+    const bite = wave(5.1, 3.7, -4.3, 1.6).add(wave(-9.7, 11.3, 8.9, 1.2).mul(0.6)).mul(0.3125).add(0.5);
+    const patch = wave(1.9, -1.3, 2.2, 1.4).add(wave(-3.1, 4.4, 2.7, 1.1).mul(0.7)).mul(0.294).add(0.5);
+    if (glow && torn) {
+      const deep = across.sub(bite.mul(0.55)).max(0).mul(1.9).min(1);
+      const heat = patch.mul(0.85).add(0.15);
+      const col = tsl.attribute('color', 'vec3');
+      mat.colorNode = col.mul(tsl.smoothstep(0, 0.35, deep)).mul(heat.mul(heat)).mul(0.16).add(col.mul(tsl.vec3(1, 3.2, 1)).mul(deep.pow(4)).mul(heat.pow(3)).mul(0.9));
+    } else if (glow) mat.colorNode = tsl.attribute('color', 'vec3').mul(across.pow(1.8).add(across.pow(8)));
     else {
       // A dark ragged scar: darkest down its middle, its edges soft.
       mat.colorNode = tsl.attribute('color', 'vec3');
-      mat.opacityNode = tsl.attribute('alpha', 'float').mul(tsl.smoothstep(tsl.float(0), tsl.float(0.55), across));
+      mat.opacityNode = tsl.attribute('alpha', 'float').mul(torn ? tsl.smoothstep(0.02, 0.22, across.sub(bite.mul(0.4))) : tsl.smoothstep(tsl.float(0), tsl.float(0.55), across));
     }
     mat.name = name;
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = glow ? 5 : 4;
   }
-  quad(a: THREE.Vector3, b: THREE.Vector3, up: THREE.Vector3, w: number, c: THREE.Color, k: number, alpha: number): void {
+  /** snap: puts a corner on the ground (for wide pieces, which would hang over a slope). */
+  quad(a: THREE.Vector3, b: THREE.Vector3, up: THREE.Vector3, w: number, c: THREE.Color, k: number, alpha: number, snap?: (p: THREE.Vector3) => void): void {
     if (this.n >= MAX_SEG) return;
     const side = this.side.subVectors(b, a).cross(up);
     if (side.lengthSq() < 1e-8) return;
     side.normalize().multiplyScalar(w * 0.5);
     const o = this.n * 18, P = this.pos;
     const set = (i: number, p: THREE.Vector3, sgn: number): void => {
-      P[o + i * 3] = p.x + side.x * sgn;
-      P[o + i * 3 + 1] = p.y + side.y * sgn;
-      P[o + i * 3 + 2] = p.z + side.z * sgn;
+      const q = this.corner.copy(p).addScaledVector(side, sgn);
+      snap?.(q);
+      P[o + i * 3] = q.x;
+      P[o + i * 3 + 1] = q.y;
+      P[o + i * 3 + 2] = q.z;
     };
     set(0, a, -1); set(1, a, 1); set(2, b, -1); set(3, b, -1); set(4, a, 1); set(5, b, 1);
     for (let i = 0; i < 6; i++) {
@@ -134,11 +151,13 @@ export class QuakeFx {
   readonly shakers: { at: THREE.Vector3; r: number; k: number }[] = [];
   /** For the tools: crack quads drawn last frame. */
   readonly counts = { glow: 0, scar: 0 };
-  private readonly glow = new Ribbon(true, 'quake-cracks-glow');
-  private readonly scar = new Ribbon(false, 'quake-cracks-scar');
+  private readonly glow = new Ribbon(true, 'quake-cracks-glow', true);
+  private readonly scar = new Ribbon(false, 'quake-cracks-scar', true);
   private readonly quakes = new Map<number, Shake>();
   private readonly slams = new Set<number>();
   private readonly cam = new THREE.Vector3();
+  private readonly _p = new THREE.Vector3();
+  private readonly _q = new THREE.Vector3();
   private readonly _a = new THREE.Vector3();
   private readonly _b = new THREE.Vector3();
   private readonly _v = new THREE.Vector3();
@@ -158,6 +177,18 @@ export class QuakeFx {
   private onGround(p: THREE.Vector3, lift: number, out = new THREE.Vector3()): THREE.Vector3 {
     out.copy(p).normalize();
     return out.multiplyScalar(R + this.ground(out.x, out.y, out.z) + lift);
+  }
+
+  /** A piece of crack from a to b, in short lengths that lie on the ground: one long one hung over the torn ground's dips. */
+  private lay(rib: Ribbon, a: THREE.Vector3, b: THREE.Vector3, up: THREE.Vector3, w: number, lift: number, c: THREE.Color, k: number, alpha: number): void {
+    const n = Math.max(1, Math.ceil(a.distanceTo(b) / LAY_M));
+    const snap = w > 0.5 ? (p: THREE.Vector3): void => void this.onGround(p, lift, p) : undefined;
+    const p = this._p.copy(a), q = this._q;
+    for (let i = 1; i <= n; i++) {
+      this.onGround(q.lerpVectors(a, b, i / n), lift, q);
+      rib.quad(p, q, up, w, c, k, alpha, snap);
+      p.copy(q);
+    }
   }
 
   private flat(q: Shake, x: number, y: number, lift: number, out: THREE.Vector3): THREE.Vector3 {
@@ -262,8 +293,8 @@ export class QuakeFx {
         const x1 = x0 + (c.pts[i * 2 + 2] - x0) * f, y1 = y0 + (c.pts[i * 2 + 3] - y0) * f;
         const w = c.w * (1 - 0.6 * (i / n));
         const a = this.flat(S, x0, y0, lift, this._a), b = this.flat(S, x1, y1, lift, this._b);
-        if (scarK > 0.01) this.scar.quad(a, b, up, w * 1.8, scarCol, 1, scarK * this.n('scarDark'));
-        if (glowK > 0.01) this.glow.quad(a, b, up, w, glowCol, glowK, 1);
+        if (scarK > 0.01) this.lay(this.scar, a, b, up, w * 1.8, lift, scarCol, 1, scarK * this.n('scarDark'));
+        if (glowK > 0.01) this.lay(this.glow, a, b, up, w, lift, glowCol, glowK, 1);
       }
     }
     // ---- the rifts: a jolt and a burst of dust as they tear open, a hot glow from their depths that dies down
@@ -284,8 +315,8 @@ export class QuakeFx {
         // Arms are grid points in order (about 1.4 m apart, the fork starting mid-arm): skip long jumps.
         if (arm[i].distanceTo(arm[i + 1]) > 3.5) continue;
         const a = this.onGround(arm[i], lift, this._a), b = this.onGround(arm[i + 1], lift, this._b);
-        if (sk > 0.01) this.scar.quad(a, b, up, this.n('riftWidth') * 1.6, scarCol, 1, sk);
-        if (hot > 0.02) this.glow.quad(a, b, up, this.n('riftWidth'), riftCol, hot, 1);
+        if (sk > 0.01) this.lay(this.scar, a, b, up, this.n('riftWidth') * 1.6, lift, scarCol, 1, sk);
+        if (hot > 0.02) this.lay(this.glow, a, b, up, this.n('riftWidth'), lift, riftCol, hot, 1);
       }
       if (hot > 0.05 && S.arms[0]?.length) {
         const c = this.onGround(S.arms[0][0], 0.5, this._v);

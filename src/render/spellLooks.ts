@@ -295,8 +295,8 @@ export const MOUNTAIN_LOOK: LookValues = {
 export const QUAKE_LOOK: LookValues = {
   // Colours.
   amberColour: '#ffb040', // her bead as she raises the staff, and the grit at the slam
-  glowColour: '#ff7a24', // the faint glow from under the web of cracks
-  riftColour: '#ff5a14', // the hot glow down in the rifts as they tear open
+  glowColour: '#c83a00', // the faint glow from under the web of cracks
+  riftColour: '#c02200', // the hot glow down in the rifts as they tear open
   scarColour: '#1a130d', // the dark scars the cracks leave
   // The cast.
   beadGlow: 2,

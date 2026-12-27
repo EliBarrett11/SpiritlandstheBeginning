@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { CellCache } from '../src/render/groundcover';
 import { FireFx } from '../src/render/fire';
+import { QuakeFx } from '../src/render/quakeFx';
 import { R } from '../src/render/terrainMath';
 
 /** A flat planet: the least a cell cache asks of the height field. */
@@ -69,5 +70,30 @@ describe('step 184: how the land spells look', () => {
       expect(src, f).toMatch(/const across = .*\.max\(0\);/);
     }
     expect(ribbons).toBeGreaterThanOrEqual(5);
+  });
+
+  it('lays an Earthshake\'s cracks on the torn ground, with no long piece over a dip', () => {
+    // Ground in waves 3 m high and 6 m long.
+    const height = (x: number, y: number, _z: number): number => 5 + 1.5 * Math.sin(x * R) * Math.cos(y * R);
+    const quake = new QuakeFx(new FireFx(height), height);
+    const cam = new THREE.PerspectiveCamera();
+    cam.position.set(0, 0, R + 30);
+    const point = (m: number): THREE.Vector3 => new THREE.Vector3(m / R, 0.3 * (m / R), 1).normalize().multiplyScalar(R + 5);
+    const now = (t: number) => [{ id: 1, at: new THREE.Vector3(0, 0, 1), t, last: 10, riftAt: 1, arms: [[0, 2.8, 5.6, 8.4].map(point)], r: 12, wave: 2 }];
+    for (let t = 0.1; t < 4; t += 0.1) quake.update(0.1, cam, [], now(t), () => [], []);
+    let seen = 0;
+    quake.group.traverse((m) => {
+      const g = (m as THREE.Mesh).geometry;
+      if (!g || !Number.isFinite(g.drawRange.count)) return;
+      const p = g.getAttribute('position'), v = new THREE.Vector3(), mid = new THREE.Vector3();
+      for (let i = 0; i < g.drawRange.count; i += 6) {
+        mid.fromBufferAttribute(p, i + 2).add(v.fromBufferAttribute(p, i + 1)).multiplyScalar(0.5);
+        const l = mid.length();
+        mid.divideScalar(l);
+        expect(Math.abs(l - R - height(mid.x, mid.y, mid.z))).toBeLessThan(0.5); // (was over 1.1)
+        seen++;
+      }
+    });
+    expect(seen).toBeGreaterThan(200);
   });
 });
